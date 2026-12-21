@@ -12,19 +12,18 @@ public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.StatisticalDistance
 
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.StatisticalDistance.Event
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-Box Fuzzy Mapping and Statistical Fuzzy PSI Compiler
@@ -188,10 +187,8 @@ private theorem uniform_hit_range_le {nR : ℕ} {Y : Type*} [Fintype Y] [Nonempt
       (nR : ℝ) / (Fintype.card Y : ℝ) := by
   classical
   rw [Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal,
-    show (Finset.univ.filter (· ∈ {u : Y | ∃ j : Fin nR, u = rTags j})) =
-      Finset.univ.image rTags by
-        ext u
-        simp [eq_comm]]
+    show Finset.univ.filter (· ∈ {u : Y | ∃ j : Fin nR, u = rTags j}) = Finset.univ.image rTags from
+      Finset.ext fun _ ↦ by simp [eq_comm]]
   exact div_le_div_of_nonneg_right
     (Nat.cast_le.mpr (Finset.card_image_le.trans (by simp))) (Nat.cast_nonneg _)
 
@@ -212,10 +209,8 @@ variable {nR : ℕ} {X Y Msg1 Msg2 St K : Type*}
 /-- Marginalizing `FuzzyMapping.exec R` to `msg1` recovers `(fm.fmGen R).map Prod.snd`. -/
 theorem exec_map_msg1 (fm : FuzzyMapping nR X Y Msg1 Msg2 St K) (R : Fin nR → X) :
     (fm.exec R).map ExecTrace.msg1 = (fm.fmGen R).map Prod.snd := by
-  simp only [exec, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  change (fm.fmGen R).bind (fun p ↦ (fm.fmEval p.2).map (Function.const _ p.2)) = _
-  simp only [PMF.map_const]
-  exact PMF.bind_pure_comp Prod.snd (fm.fmGen R)
+  simp only [exec, pmf_norm]
+  exact (congrArg _ <| funext fun _ ↦ PMF.map_const _ _).trans (PMF.bind_pure_comp _ _)
 
 /-- `ε_corr`-consistency of a `FuzzyMapping` over `fm.exec`. -/
 @[expose] def IsConsistent (fm : FuzzyMapping nR X Y Msg1 Msg2 St K)
@@ -363,49 +358,14 @@ open Classical in
     PMF (ReceiverJoint Y Msg1 Msg2 St nS) :=
   (psiSimReceiverView fm R inter matchIdx).map fun v ↦ ⟨v, inter⟩
 
-private theorem outOfBall_collision_le [Fintype St] [Fintype Msg1] [Fintype Msg2]
-    [Fintype Y] [Nonempty Y] (fm : FuzzyMapping nR X Y Msg1 Msg2 St K)
-    (ball : X → Set X) (ValidR : (Fin nR → X) → Prop) {ε_out : ℝ}
-    (hout : fm.IsOutOfBallUniform ball ValidR ε_out)
-    {R : Fin nR → X} (hR : ValidR R) {x : X} (hx : ∀ j : Fin nR, x ∉ ball (R j)) :
-    ((fm.exec R).toOuterMeasure
-      {t | ∃ j : Fin nR, fm.fmSenderMap t.key x = fm.fmReceiverDerive t.st t.msg2 j}).toReal ≤
-      (nR : ℝ) / (Fintype.card Y : ℝ) + ε_out := by
-  let E : Set (OutOfBallSample Y Msg1 Msg2 St 0) :=
-    {z | ∃ j : Fin nR, z.targetTag = fm.fmReceiverDerive z.st z.msg2 j}
-  have hreal_eq : (fm.outOfBallReal R Fin.elim0 x).toOuterMeasure E =
-      (fm.exec R).toOuterMeasure
-        {t | ∃ j : Fin nR, fm.fmSenderMap t.key x = fm.fmReceiverDerive t.st t.msg2 j} := by
-    rw [FuzzyMapping.outOfBallReal, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hideal_le : ((fm.outOfBallIdeal R Fin.elim0).toOuterMeasure E).toReal ≤
-      (nR : ℝ) / (Fintype.card Y : ℝ) := by
-    refine (Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le (fm.exec R) _ Set.univ E
-      (error := (nR : ℝ) / (Fintype.card Y : ℝ)) (by positivity) fun t _ _ ↦ ?_).trans_eq
-        (by simp)
-    rw [PMF.toOuterMeasure_map_apply]
-    exact uniform_hit_range_le (fm.fmReceiverDerive t.st t.msg2)
-  have htv := Cslib.Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist
-    (fm.outOfBallReal R Fin.elim0 x) (fm.outOfBallIdeal R Fin.elim0) E
-  rw [hreal_eq] at htv
-  linarith [(abs_le.mp htv).2, hout R hR x hx 0 Fin.elim0 (fun i ↦ i.elim0)]
-
 private theorem psiOutput_ne_inter_subset [DecidableEq Y]
     (rTags : Fin nR → Y) (sTags : Fin nS → Y) (inter : Finset (Fin nS))
     (hne : psiOutput rTags sTags ≠ inter) :
     ∃ i : Fin nS, (i ∈ inter ∧ ∀ j : Fin nR, sTags i ≠ rTags j) ∨
       (i ∉ inter ∧ ∃ j : Fin nR, sTags i = rTags j) := by
-  have ⟨i, hi⟩ : ∃ i : Fin nS, (i ∈ psiOutput rTags sTags) ≠ (i ∈ inter) := by
-    by_contra hall
-    push Not at hall
-    exact hne (Finset.ext fun i ↦ iff_of_eq (hall i))
-  by_cases hmi : i ∈ inter
-  · have hn : i ∉ psiOutput rTags sTags := fun hm ↦ hi (by simp [hm, hmi])
-    exact ⟨i, Or.inl ⟨hmi, by simpa [psiOutput] using hn⟩⟩
-  · have hm : i ∈ psiOutput rTags sTags := by
-      by_contra hn
-      exact hi (by simp [hn, hmi])
-    exact ⟨i, Or.inr ⟨hmi, by simpa [psiOutput] using hm⟩⟩
+  by_contra hall
+  refine hne <| Finset.ext fun i ↦ ?_
+  by_cases hmi : i ∈ inter <;> simp_all [psiOutput]
 
 /-- Correctness of the black-box Fuzzy PSI compiler step (motivated by [vanBaarsenPu2024]):
 `Pr[output ≠ fuzzyInter] ≤ nS * ε_corr + (nS * nR : ℝ) / |Y| + nS * ε_out`. -/
@@ -421,31 +381,38 @@ theorem fuzzyPSI_of_fuzzyMapping_correct
       (nS : ℝ) * ε_corr + ((nS : ℝ) * (nR : ℝ)) / (Fintype.card Y : ℝ) +
         (nS : ℝ) * ε_out := by
   classical
-  let bad : Fin nS → Set (ExecTrace Msg1 Msg2 St K) := fun i ↦
+  let bad (i : Fin nS) : Set (ExecTrace Msg1 Msg2 St K) :=
     {t | (i ∈ fuzzyInter ball R S ∧
-            ∀ j : Fin nR, fm.fmSenderMap t.key (S i) ≠ fm.fmReceiverDerive t.st t.msg2 j) ∨
-         (i ∉ fuzzyInter ball R S ∧
-            ∃ j : Fin nR, fm.fmSenderMap t.key (S i) = fm.fmReceiverDerive t.st t.msg2 j)}
+        ∀ j : Fin nR, fm.fmSenderMap t.key (S i) ≠ fm.fmReceiverDerive t.st t.msg2 j) ∨
+      (i ∉ fuzzyInter ball R S ∧
+        ∃ j : Fin nR, fm.fmSenderMap t.key (S i) = fm.fmReceiverDerive t.st t.msg2 j)}
   rw [psiOutputDist, PMF.toOuterMeasure_map_apply]
   refine (Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul (fm.exec R) Finset.univ bad
     (c := ε_corr + (nR : ℝ) / (Fintype.card Y : ℝ) + ε_out)
-    (fun t ht ↦ ?_) fun i _ ↦ ?_).trans_eq (by
-      simp
-      ring)
-  · rcases psiOutput_ne_inter_subset _ _ _ ht with ⟨i, hi⟩
-    exact ⟨i, Finset.mem_univ i, hi⟩
-  · by_cases hmi : i ∈ fuzzyInter ball R S
-    · rcases (by simpa [fuzzyInter] using hmi : ∃ j : Fin nR, S i ∈ ball (R j)) with ⟨j, hj⟩
-      have h1 := (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (fm.exec R)
-        fun t (ht : t ∈ bad i) ↦ ht.elim (fun h ↦ h.2 j) (fun h ↦ absurd hmi h.1)).trans
-        (hcorr R hR j (S i) hj)
-      have : (0 : ℝ) ≤ (nR : ℝ) / (Fintype.card Y : ℝ) := by positivity
-      linarith
-    · have hnot : ∀ j : Fin nR, S i ∉ ball (R j) := by simpa [fuzzyInter] using hmi
-      have h1 := (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (fm.exec R)
-        fun t (ht : t ∈ bad i) ↦ ht.elim (fun h ↦ absurd h.1 hmi) (fun h ↦ h.2)).trans
-        (outOfBall_collision_le fm ball ValidR hout hR hnot)
-      linarith
+    (fun _ ht ↦ (psiOutput_ne_inter_subset _ _ _ ht).imp fun i hi ↦ ⟨Finset.mem_univ i, hi⟩)
+    fun i _ ↦ ?_).trans_eq (by simp [mul_add, mul_div_assoc])
+  by_cases hmi : i ∈ fuzzyInter ball R S
+  · rcases (by simpa [fuzzyInter] using hmi : ∃ j : Fin nR, S i ∈ ball (R j)) with ⟨j, hj⟩
+    have h1 := (Cslib.Probability.PMF.toOuterMeasure_toReal_mono (fm.exec R)
+      (s := bad i) fun _ ht ↦ ht.elim (·.2 j) (absurd hmi ·.1)).trans (hcorr R hR j (S i) hj)
+    linarith [div_nonneg (Nat.cast_nonneg (α := ℝ) nR) (Nat.cast_nonneg (α := ℝ) (Fintype.card Y))]
+  · let E : Set (OutOfBallSample Y Msg1 Msg2 St 0) :=
+      {z | ∃ j : Fin nR, z.targetTag = fm.fmReceiverDerive z.st z.msg2 j}
+    have hideal : ((fm.outOfBallIdeal R Fin.elim0).toOuterMeasure E).toReal ≤
+        (nR : ℝ) / (Fintype.card Y : ℝ) :=
+      (Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le (fm.exec R) _
+        Set.univ E (error := (nR : ℝ) / (Fintype.card Y : ℝ)) (by positivity) fun t _ _ ↦ by
+          rw [PMF.toOuterMeasure_map_apply]
+          exact uniform_hit_range_le (fm.fmReceiverDerive t.st t.msg2)).trans_eq (by simp)
+    have htv := (abs_le.mp <| Cslib.Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist
+      (fm.outOfBallReal R Fin.elim0 (S i)) (fm.outOfBallIdeal R Fin.elim0) E).2
+    rw [show (fm.outOfBallReal R Fin.elim0 (S i)).toOuterMeasure E = (fm.exec R).toOuterMeasure
+      {t | ∃ j, fm.fmSenderMap t.key (S i) = fm.fmReceiverDerive t.st t.msg2 j} from
+      PMF.toOuterMeasure_map_apply _ _ _] at htv
+    have h1 := Cslib.Probability.PMF.toOuterMeasure_toReal_mono (fm.exec R) (s := bad i)
+      (t := {t | ∃ j, fm.fmSenderMap t.key (S i) = fm.fmReceiverDerive t.st t.msg2 j})
+      fun _ ht ↦ ht.elim (absurd ·.1 hmi) (·.2)
+    linarith [hout R hR (S i) (by simpa [fuzzyInter] using hmi) 0 Fin.elim0 fun j ↦ j.elim0]
 
 private theorem psiSenderView_eq_bind_msg1 (fm : FuzzyMapping nR X Y Msg1 Msg2 St K)
     (R : Fin nR → X) (S : Fin nS → X) :
@@ -453,8 +420,7 @@ private theorem psiSenderView_eq_bind_msg1 (fm : FuzzyMapping nR X Y Msg1 Msg2 S
       ((fm.exec R).map ExecTrace.msg1).bind fun m1 ↦
         (fm.fmEval m1).map fun q ↦ ⟨m1, q.1, q.2, fun i ↦ fm.fmSenderMap q.1 (S i)⟩ := by
   rw [FuzzyMapping.exec_map_msg1]
-  simp only [psiSenderView, FuzzyMapping.exec, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-    Function.comp_def]
+  simp only [psiSenderView, FuzzyMapping.exec, pmf_norm]
 
 /-- Receiver privacy of the black-box Fuzzy PSI compiler step (motivated by [vanBaarsenPu2024]):
 full semi-honest sender view hides the valid receiver set up to statistical distance `ε_hide`. -/
@@ -477,14 +443,8 @@ theorem fuzzyPSI_of_fuzzyMapping_receiver_private_adv [Fintype Msg1]
     (S : Fin nS → X) (D : SenderView Y Msg1 Msg2 K nS → PMF Bool) :
     |(((psiSenderView fm R₁ S).bind D) true).toReal -
       (((psiSenderView fm R₂ S).bind D) true).toReal| ≤ ε_hide := by
-  let kernel : Msg1 → PMF Bool := fun m1 ↦
-    ((fm.fmEval m1).map fun q ↦
-      (⟨m1, q.1, q.2, fun i ↦ fm.fmSenderMap q.1 (S i)⟩ : SenderView Y Msg1 Msg2 K nS)).bind D
-  have hfac : ∀ R, (psiSenderView fm R S).bind D =
-      ((fm.exec R).map ExecTrace.msg1).bind kernel :=
-    fun R ↦ by rw [psiSenderView_eq_bind_msg1, PMF.bind_bind]
-  rw [hfac R₁, hfac R₂]
-  exact (Cslib.Probability.PMF.abs_bind_apply_toReal_sub_le_dist _ _ kernel true).trans
+  rw [psiSenderView_eq_bind_msg1, psiSenderView_eq_bind_msg1, PMF.bind_bind, PMF.bind_bind]
+  exact (Cslib.Probability.PMF.abs_bind_apply_toReal_sub_le_dist _ _ _ true).trans
     (hpriv R₁ R₂ hR₁ hR₂)
 
 private def psiHybridView [Fintype Y] [Nonempty Y] (fm : FuzzyMapping nR X Y Msg1 Msg2 St K)
@@ -507,91 +467,44 @@ private theorem psiHybridView_step [Fintype St] [Fintype Msg1] [Fintype Msg2]
   | succ m =>
     let idx : Fin (m + 1) := ⟨r, hr⟩
     by_cases hmem : idx ∈ fuzzyInter ball R S
-    · have heq : psiHybridView fm ball R S r = psiHybridView fm ball R S (r + 1) :=
-        congrArg (fm.exec R).bind <| funext fun t ↦ congrArg (uniformOfFintype _).map <|
-          funext fun u ↦ ReceiverView.ext rfl rfl rfl <| funext fun i ↦ by
-            by_cases hi : i ∈ fuzzyInter ball R S
-            · simp [hi]
-            · have hne : i.val ≠ r := fun hv ↦ hi ((Fin.ext hv : i = idx) ▸ hmem)
-              simp [hi, show (i.val < r) ↔ (i.val < r + 1) by omega]
-      simpa [heq] using hεo
+    · suffices psiHybridView fm ball R S r = psiHybridView fm ball R S (r + 1) by
+        simpa [this] using hεo
+      refine congrArg (fm.exec R).bind <| funext fun t ↦ congrArg (uniformOfFintype _).map <|
+        funext fun u ↦ ReceiverView.ext rfl rfl rfl <| funext fun i ↦ ?_
+      by_cases hi : i = idx
+      · simp [hi, hmem]
+      · have : i.val ≠ r := Fin.val_ne_of_ne hi
+        simp [show (i.val < r) ↔ (i.val < r + 1) by omega]
     · let qs : Fin m → X := fun j ↦ S (idx.succAbove j)
-      let combine : OutOfBallSample Y Msg1 Msg2 St m →
+      let combine (z : OutOfBallSample Y Msg1 Msg2 St m) :
           PMF (ReceiverView Y Msg1 Msg2 St (m + 1)) :=
-        fun z ↦ (uniformOfFintype (Fin (m + 1) → Y)).map fun u ↦ ⟨z.st, z.msg1, z.msg2, fun i ↦
+        (uniformOfFintype (Fin (m + 1) → Y)).map fun u ↦ ⟨z.st, z.msg1, z.msg2, fun i ↦
           if hne : i = idx then z.targetTag
-          else if i ∉ fuzzyInter ball R S ∧ i.val < idx.val then u i
+          else if i ∉ fuzzyInter ball R S ∧ i.val < r then u i
           else z.auxTags (Classical.choose (Fin.exists_succAbove_eq hne))⟩
-      have hL : psiHybridView fm ball R S r = (fm.outOfBallReal R qs (S idx)).bind combine := by
-        simp only [psiHybridView, FuzzyMapping.outOfBallReal, combine, pmf_norm]
-        refine congrArg (fm.exec R).bind <| funext fun t ↦ congrArg (uniformOfFintype _).map <|
-          funext fun u ↦ ReceiverView.ext rfl rfl rfl <| funext fun i ↦ ?_
-        by_cases hne : i = idx
-        · simp [hne, hmem, idx]
-        · simp [hne, qs, Classical.choose_spec (Fin.exists_succAbove_eq hne), idx]
-      have hR_eq : psiHybridView fm ball R S (r + 1) =
-          (fm.outOfBallIdeal R qs).bind combine := by
-        simp only [psiHybridView, FuzzyMapping.outOfBallIdeal, combine, pmf_norm]
-        refine congrArg (fm.exec R).bind (funext fun t ↦ ?_)
-        simp_rw [← PMF.bind_pure_comp, Function.comp_def]
-        rw [PMF.bind_comm, ← Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
-          (fun _ ↦ idx) (fun _ _ ↦ rfl) _]
-        refine congrArg (uniformOfFintype _).bind <| funext fun u ↦
-          congrArg (uniformOfFintype Y).bind <| funext fun y ↦ congrArg PMF.pure <|
+      rw [show psiHybridView fm ball R S r = (fm.outOfBallReal R qs (S idx)).bind combine by
+          simp only [psiHybridView, FuzzyMapping.outOfBallReal, combine, pmf_norm]
+          refine congrArg (fm.exec R).bind <| funext fun t ↦ congrArg (uniformOfFintype _).map <|
+            funext fun u ↦ ReceiverView.ext rfl rfl rfl <| funext fun i ↦ ?_
+          by_cases hne : i = idx
+          · simp [hne, hmem, idx]
+          · simp [hne, qs, Classical.choose_spec (Fin.exists_succAbove_eq hne)],
+        show psiHybridView fm ball R S (r + 1) = (fm.outOfBallIdeal R qs).bind combine by
+          simp only [psiHybridView, FuzzyMapping.outOfBallIdeal, combine, pmf_norm]
+          refine congrArg _ <| funext fun t ↦ ?_
+          simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+          rw [PMF.bind_comm, ← Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
+            (fun _ ↦ idx) (fun _ _ ↦ rfl)]
+          refine congrArg _ <| funext fun u ↦ congrArg _ <| funext fun y ↦ congrArg PMF.pure <|
             ReceiverView.ext rfl rfl rfl <| funext fun i ↦ ?_
-        by_cases hne : i = idx
-        · simp [hne, hmem, idx]
-        · have : i.val ≠ r := fun hv ↦ hne (Fin.ext hv)
-          simp [hne, qs, Classical.choose_spec (Fin.exists_succAbove_eq hne), idx,
-            show (i.val ≤ r) ↔ (i.val < r) by omega]
-      rw [hL, hR_eq]
+          by_cases hne : i = idx
+          · simp [hne, hmem, idx]
+          · have : i.val ≠ r := Fin.val_ne_of_ne hne
+            simp [hne, qs, Classical.choose_spec (Fin.exists_succAbove_eq hne),
+              show (i.val ≤ r) ↔ (i.val < r) by omega]]
       exact (Cslib.Probability.PMF.dist_bind_le _ _ _).trans <|
         hout R hR (S idx) (by simpa [fuzzyInter, idx] using hmem) m qs
           (fun j h ↦ Fin.succAbove_ne idx j (hS h))
-
-private theorem psiHybridView_dist_sim_le
-    [Fintype St] [Fintype Msg1] [Fintype Msg2] [Fintype Y] [Nonempty Y]
-    (fm : FuzzyMapping nR X Y Msg1 Msg2 St K)
-    (ball : X → Set X) (ValidR : (Fin nR → X) → Prop) {ε_corr : ℝ} (hεc : 0 ≤ ε_corr)
-    (hcorr : fm.IsConsistent ball ValidR ε_corr)
-    {R : Fin nR → X} (hR : ValidR R) (S : Fin nS → X) (matchIdx : Fin nS → Fin nR)
-    (hmatch : ∀ i, i ∈ fuzzyInter ball R S → S i ∈ ball (R (matchIdx i))) :
-    dist (psiHybridView fm ball R S nS)
-      (psiSimReceiverView fm R (fuzzyInter ball R S) matchIdx) ≤ (nS : ℝ) * ε_corr := by
-  let inter := fuzzyInter ball R S
-  let base := (fm.exec R).bind fun t ↦ (uniformOfFintype (Fin nS → Y)).map fun u ↦ (t, u)
-  let fH : ExecTrace Msg1 Msg2 St K × (Fin nS → Y) → ReceiverView Y Msg1 Msg2 St nS := fun p ↦
-    ⟨p.1.st, p.1.msg1, p.1.msg2, fun i ↦ if i ∈ inter then fm.fmSenderMap p.1.key (S i) else p.2 i⟩
-  let fS : ExecTrace Msg1 Msg2 St K × (Fin nS → Y) → ReceiverView Y Msg1 Msg2 St nS := fun p ↦
-    ⟨p.1.st, p.1.msg1, p.1.msg2,
-      fun i ↦ if i ∈ inter then fm.fmReceiverDerive p.1.st p.1.msg2 (matchIdx i) else p.2 i⟩
-  have hH_eq : psiHybridView fm ball R S nS = base.map fH := by
-    simp only [psiHybridView, base, fH, pmf_norm]
-    refine congrArg (fm.exec R).bind <| funext fun t ↦ congrArg (uniformOfFintype _).map <|
-      funext fun u ↦ ReceiverView.ext rfl rfl rfl <| funext fun i ↦ by simp [inter, i.isLt]
-  have hbase : base.map Prod.fst = fm.exec R := by
-    simp only [base, pmf_norm]
-    exact (congrArg (fm.exec R).bind (funext fun _ ↦ PMF.map_const _ _)).trans (PMF.bind_pure _)
-  rw [hH_eq, show psiSimReceiverView fm R inter matchIdx = base.map fS by
-    simp only [psiSimReceiverView, base, fS, pmf_norm]]
-  refine (Cslib.Probability.PMF.dist_map_map_le base fH fS).trans ?_
-  let bad : Fin nS → Set (ExecTrace Msg1 Msg2 St K × (Fin nS → Y)) := fun i ↦
-    {p | i ∈ inter ∧ fm.fmSenderMap p.1.key (S i) ≠
-        fm.fmReceiverDerive p.1.st p.1.msg2 (matchIdx i)}
-  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul base Finset.univ bad
-    (c := ε_corr) (fun p hp ↦ ?_) fun i _ ↦ ?_).trans_eq (by simp)
-  · obtain ⟨i, hi⟩ : ∃ i : Fin nS, (fH p).senderTags i ≠ (fS p).senderTags i := by
-      by_contra hall
-      exact hp (ReceiverView.ext rfl rfl rfl (funext fun i ↦ not_ne_iff.mp (not_exists.mp hall i)))
-    by_cases hmi : i ∈ inter
-    · exact ⟨i, Finset.mem_univ i, hmi, by simpa [fH, fS, hmi] using hi⟩
-    · exact absurd (by simp [fH, fS, hmi]) hi
-  · rw [show bad i = Prod.fst ⁻¹' {t | i ∈ inter ∧ fm.fmSenderMap t.key (S i) ≠
-          fm.fmReceiverDerive t.st t.msg2 (matchIdx i)} from rfl,
-      ← PMF.toOuterMeasure_map_apply, hbase]
-    by_cases hmi : i ∈ inter
-    · simpa [hmi] using hcorr R hR (matchIdx i) (S i) (hmatch i hmi)
-    · simp [hmi, hεc]
 
 /-- `matchIdx`-parameterized receiver-view simulation bound for the Fuzzy PSI compiler step: real
 semi-honest receiver view (including `msg1`) is within statistical distance
@@ -609,26 +522,40 @@ theorem fuzzyPSI_of_fuzzyMapping_receiverView_private_of_matchIdx
     dist (psiRealReceiverView fm R S)
       (psiSimReceiverView fm R (fuzzyInter ball R S) matchIdx) ≤
       (nS : ℝ) * ε_corr + (nS : ℝ) * ε_out := by
-  have hhyb : ∀ r ≤ nS,
-      dist (psiHybridView fm ball R S 0) (psiHybridView fm ball R S r) ≤ (r : ℝ) * ε_out := by
-    intro r
-    induction r with
-    | zero => exact fun _ ↦ by simp
-    | succ k ih =>
-      intro hk
-      have htri := dist_triangle (psiHybridView fm ball R S 0)
-        (psiHybridView fm ball R S k) (psiHybridView fm ball R S (k + 1))
-      have hstep := psiHybridView_step fm ball ValidR hεo hout hR hS (Nat.lt_of_succ_le hk)
-      cast_linarith [ih (Nat.le_of_succ_le hk)]
-  have h0 : psiRealReceiverView fm R S = psiHybridView fm ball R S 0 := by
-    simp only [psiRealReceiverView, psiHybridView, Nat.not_lt_zero, and_false, ↓reduceIte]
-    exact ((congrArg (fm.exec R).bind (funext fun _ ↦ PMF.map_const _ _)).trans
-      (PMF.bind_pure_comp _ (fm.exec R))).symm
-  have h1 : dist (psiRealReceiverView fm R S) (psiHybridView fm ball R S nS) ≤ (nS : ℝ) * ε_out :=
-    h0 ▸ hhyb nS le_rfl
-  have h2 := psiHybridView_dist_sim_le fm ball ValidR hεc hcorr hR S matchIdx hmatch
-  linarith [dist_triangle (psiRealReceiverView fm R S)
-    (psiHybridView fm ball R S nS) (psiSimReceiverView fm R (fuzzyInter ball R S) matchIdx)]
+  let inter := fuzzyInter ball R S
+  let bad (i : Fin nS) : Set (ExecTrace Msg1 Msg2 St K) :=
+    {t | i ∈ inter ∧ fm.fmSenderMap t.key (S i) ≠ fm.fmReceiverDerive t.st t.msg2 (matchIdx i)}
+  have h1 :
+      dist (psiRealReceiverView fm R S) (psiHybridView fm ball R S nS) ≤ (nS : ℝ) * ε_out := by
+    rw [show psiRealReceiverView fm R S = psiHybridView fm ball R S 0 by
+      simp only [psiRealReceiverView, psiHybridView, Nat.not_lt_zero, and_false, ↓reduceIte]
+      exact ((congrArg _ <| funext fun _ ↦ PMF.map_const _ _).trans (PMF.bind_pure_comp _ _)).symm]
+    exact (dist_le_range_sum_dist (psiHybridView fm ball R S) nS).trans <|
+      (Finset.sum_le_card_nsmul _ _ _ fun r hr ↦
+        psiHybridView_step fm ball ValidR hεo hout hR hS (Finset.mem_range.mp hr)).trans_eq
+        (by simp)
+  have h2 : dist (psiHybridView fm ball R S nS) (psiSimReceiverView fm R inter matchIdx) ≤
+      (nS : ℝ) * ε_corr :=
+    ((show Cslib.Probability.CloseTo _ _ ((fm.exec R).toOuterMeasure (⋃ i, bad i)) from fun E ↦ by
+      simpa only [psiHybridView, psiSimReceiverView, add_zero] using
+        Cslib.Probability.PMF.toOuterMeasure_bind_le_add_of_le (fm.exec R) _ _
+          E E (⋃ i, bad i) 0 fun t _ ht ↦ by
+          rw [add_zero]
+          refine le_of_eq <| congrArg (PMF.toOuterMeasure · E) <|
+            congrArg (uniformOfFintype (Fin nS → Y)).map <| funext fun u ↦
+              ReceiverView.ext rfl rfl rfl <| funext fun i ↦ ?_
+          by_cases hmi : i ∈ inter
+          · simp only [inter, hmi, not_true_eq_false, false_and, ↓reduceIte]
+            exact not_ne_iff.mp fun hne ↦ ht <| Set.mem_iUnion.mpr ⟨i, hmi, hne⟩
+          · simp [inter, hmi, i.isLt]).coupledWithin.dist_le
+      (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)).trans <|
+      (Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul (fm.exec R) Finset.univ bad
+        (fun _ ht ↦ (Set.mem_iUnion.mp ht).imp fun i hi ↦ ⟨Finset.mem_univ i, hi⟩) fun i _ ↦ by
+          by_cases hmi : i ∈ inter
+          · simpa [bad, hmi] using hcorr R hR (matchIdx i) (S i) (hmatch i hmi)
+          · simp [bad, hmi, hεc]).trans_eq (by simp)
+  linarith [dist_triangle (psiRealReceiverView fm R S) (psiHybridView fm ball R S nS)
+    (psiSimReceiverView fm R inter matchIdx)]
 
 /-- False-positive simulation gap when pairing `psiSimReceiverView` with computed `psiOutput` vs.
 the ideal intersection `inter`: at most `(nS * nR : ℝ) / |Y|`. -/
@@ -641,32 +568,26 @@ theorem psiSimReceiverView_joint_dist_ideal_le
           ReceiverJoint Y Msg1 Msg2 St nS))
       (psiIdealReceiverJoint fm R inter matchIdx) ≤
       ((nS : ℝ) * (nR : ℝ)) / (Fintype.card Y : ℝ) := by
-  have hid_eq : psiIdealReceiverJoint fm R inter matchIdx =
-      (psiSimReceiverView fm R inter matchIdx).map fun v ↦ ⟨v, inter⟩ := by
-    simp only [psiIdealReceiverJoint]
-  rw [hid_eq]
   refine (Cslib.Probability.PMF.dist_map_map_le _ _ _).trans ?_
   rw [psiSimReceiverView]
   refine (Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le (fm.exec R) _ Set.univ _
     (error := ((nS : ℝ) * (nR : ℝ)) / (Fintype.card Y : ℝ))
     (by positivity) fun t _ _ ↦ ?_).trans_eq (by simp)
-  let rTags := fm.fmReceiverDerive t.st t.msg2
-  let mapU : (Fin nS → Y) → ReceiverView Y Msg1 Msg2 St nS :=
-    fun u ↦ ⟨t.st, t.msg1, t.msg2, fun i ↦ if i ∈ inter then rTags (matchIdx i) else u i⟩
   rw [PMF.toOuterMeasure_map_apply]
   refine (Cslib.Probability.PMF.toOuterMeasure_toReal_le_card_mul
-    (uniformOfFintype (Fin nS → Y)) Finset.univ (fun i ↦ {u | ∃ j : Fin nR, u i = rTags j})
+    (uniformOfFintype (Fin nS → Y)) Finset.univ
+    (fun i ↦ {u | ∃ j : Fin nR, u i = fm.fmReceiverDerive t.st t.msg2 j})
     (c := (nR : ℝ) / (Fintype.card Y : ℝ))
     (fun u hu ↦ ?_) fun i _ ↦ ?_).trans_eq (by simp [mul_div_assoc])
-  · rcases psiOutput_ne_inter_subset rTags (mapU u).senderTags inter
-      (fun h ↦ hu (by dsimp; rw [h])) with ⟨i, ⟨hmi, hall⟩ | ⟨hmi, hex⟩⟩
-    · exact absurd (by simp [mapU, hmi] : (mapU u).senderTags i = rTags (matchIdx i))
-        (hall (matchIdx i))
-    · exact ⟨i, Finset.mem_univ i, by simpa [mapU, hmi] using hex⟩
-  · rw [show {u : Fin nS → Y | ∃ j : Fin nR, u i = rTags j} =
-        (fun u : Fin nS → Y ↦ u i) ⁻¹' {y | ∃ j : Fin nR, y = rTags j} from rfl,
+  · rcases psiOutput_ne_inter_subset (fm.fmReceiverDerive t.st t.msg2) _ inter
+      (fun h ↦ hu (congrArg _ h)) with ⟨i, ⟨hmi, hall⟩ | ⟨hmi, hex⟩⟩
+    · exact absurd (by simp [hmi]) (hall (matchIdx i))
+    · exact ⟨i, Finset.mem_univ i, by simpa [hmi] using hex⟩
+  · rw [show {u : Fin nS → Y | ∃ j : Fin nR, u i = fm.fmReceiverDerive t.st t.msg2 j} =
+        (fun u : Fin nS → Y ↦ u i) ⁻¹' {y | ∃ j : Fin nR, y = fm.fmReceiverDerive t.st t.msg2 j}
+        from rfl,
       ← PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.uniformOfFintype_pi_map_eval]
-    exact uniform_hit_range_le rTags
+    exact uniform_hit_range_le _
 
 /-- `matchIdx`-parameterized sender privacy of the black-box Fuzzy PSI compiler step (motivated by
 [vanBaarsenPu2024]): statistical distance between real and ideal receiver joint `(view, output)`
@@ -684,14 +605,12 @@ theorem fuzzyPSI_of_fuzzyMapping_sender_private_of_matchIdx
     dist (psiRealReceiverJoint fm R S)
       (psiIdealReceiverJoint fm R (fuzzyInter ball R S) matchIdx) ≤
       (nS : ℝ) * ε_corr + (nS : ℝ) * ε_out +
-        ((nS : ℝ) * (nR : ℝ)) / (Fintype.card Y : ℝ) := by
-  let addOut : ReceiverView Y Msg1 Msg2 St nS → ReceiverJoint Y Msg1 Msg2 St nS :=
-    fun v ↦ ⟨v, psiOutput (fm.fmReceiverDerive v.st v.msg2) v.senderTags⟩
-  have hview := fuzzyPSI_of_fuzzyMapping_receiverView_private_of_matchIdx fm ball ValidR hεc hεo
-    hcorr hout hR hS matchIdx hmatch
-  have hid := psiSimReceiverView_joint_dist_ideal_le fm R (fuzzyInter ball R S) matchIdx
-  exact (dist_triangle _ _ _).trans
-    (add_le_add ((Cslib.Probability.PMF.dist_map_le _ _ addOut).trans hview) hid)
+        ((nS : ℝ) * (nR : ℝ)) / (Fintype.card Y : ℝ) :=
+  (dist_triangle _ _ _).trans <| add_le_add
+    ((Cslib.Probability.PMF.dist_map_le _ _ _).trans <|
+      fuzzyPSI_of_fuzzyMapping_receiverView_private_of_matchIdx fm ball ValidR hεc hεo hcorr hout
+        hR hS matchIdx hmatch)
+    (psiSimReceiverView_joint_dist_ideal_le fm R (fuzzyInter ball R S) matchIdx)
 
 end FuzzyPSICompiler
 
@@ -721,19 +640,12 @@ theorem dhOPRF2ExactFuzzyMapping_consistent {q : ℕ} {G : Type}
     [AddCommGroup G] [NeZero q] [Module (ZMod q) G] (g : G) (H : X → G) :
     (dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).IsConsistent
       (fun c ↦ {c}) (fun _ ↦ True) 0 := by
-  intro R _ j x hx
-  have hmem : x = R j := by simpa using hx
-  subst hmem
-  have hzero : ((dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).exec R).toOuterMeasure
-      {t | (dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).fmSenderMap t.key (R j) ≠
-          (dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).fmReceiverDerive
-            t.st t.msg2 j} = 0 := by
-    refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun t ht ↦ ?_
+  intro R _ j _ rfl
+  rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun t ht ↦ by
     simp only [FuzzyMapping.exec, dhOPRF2ExactFuzzyMapping] at ht
     supp_cases ht
-    simp [dhOPRF2ExactFuzzyMapping,
-      Cslib.Crypto.Protocols.OPRF.maskedUnblind_smul_maskedBlind]
-  simp [hzero]
+    simp [dhOPRF2ExactFuzzyMapping, Cslib.Crypto.Protocols.OPRF.maskedUnblind_smul_maskedBlind]]
+  simp
 
 /-- Exact statistical receiver privacy (`ε_hide = 0`) of `dhOPRF2ExactFuzzyMapping` when `g`
 generates `G`. -/
@@ -741,27 +653,18 @@ theorem dhOPRF2ExactFuzzyMapping_receiver_private {q : ℕ} {G : Type}
     [AddCommGroup G] [Fintype G] [NeZero q] [Module (ZMod q) G]
     {g : G} (hg : Function.Surjective fun c : ZMod q ↦ c • g) (H : X → G) :
     (dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).IsReceiverPrivate (fun _ ↦ True) 0 := by
-  have hlaw : ∀ R : Fin nR → X,
+  have hlaw (R : Fin nR → X) :
       ((dhOPRF2ExactFuzzyMapping (nR := nR) (q := q) g H).exec R).map ExecTrace.msg1 =
-        (uniformOfFintype (Fin nR → ZMod q)).map fun τ j ↦ τ j • g := fun R ↦ by
+        (uniformOfFintype (Fin nR → ZMod q)).map fun τ j ↦ τ j • g := by
     rw [FuzzyMapping.exec_map_msg1]
-    simp only [dhOPRF2ExactFuzzyMapping, PMF.map_comp, Function.comp_def]
-    rw [← Cslib.Probability.PMF.uniformOfFintype_bind_map
-      (fun (ρ : Fin nR → (ZMod q)ˣ) (τ : Fin nR → ZMod q) j ↦
-        Cslib.Crypto.Protocols.OPRF.maskedBlind g (ρ j) (τ j) (H (R j)))]
-    have hfixed : ∀ ρ : Fin nR → (ZMod q)ˣ,
-        ((uniformOfFintype (Fin nR → ZMod q)).map fun τ j ↦
-          Cslib.Crypto.Protocols.OPRF.maskedBlind g (ρ j) (τ j) (H (R j))) =
-        (uniformOfFintype (Fin nR → ZMod q)).map fun τ j ↦ τ j • g := fun ρ ↦ by
-      let shift : Fin nR → ZMod q := fun j ↦ Classical.choose (hg (ρ j • H (R j)))
-      relabel_uniform (Equiv.addRight shift) with τ
-      funext j
-      simp only [Equiv.coe_addRight, Pi.add_apply, add_smul,
-        Cslib.Crypto.Protocols.OPRF.maskedBlind, add_comm]
-      congr 1
-      exact (Classical.choose_spec (hg (ρ j • H (R j)))).symm
-    simp_rw [hfixed]
-    exact PMF.bind_const _ _
+    simp only [dhOPRF2ExactFuzzyMapping, pmf_norm]
+    rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.map_bind]
+    simp only [pmf_norm]
+    refine (congrArg _ <| funext fun ρ ↦ ?_).trans (PMF.bind_const _ _)
+    relabel_uniform (Equiv.addRight fun j ↦ Classical.choose (hg (ρ j • H (R j)))) with τ
+    funext j
+    simp [Cslib.Crypto.Protocols.OPRF.maskedBlind, add_smul, add_comm,
+      Classical.choose_spec (hg (ρ j • H (R j)))]
   intro R₁ R₂ _ _
   rw [hlaw R₁, hlaw R₂, dist_self]
 
@@ -782,51 +685,33 @@ private noncomputable def exactTableFM :
 
 private theorem exactTableFM_consistent :
     exactTableFM.IsConsistent (fun c ↦ {c}) Function.Injective 0 := by
-  intro R hR j x hx
-  have hx' : x = R j := by simpa using hx
-  subst hx'
-  have hzero : (exactTableFM.exec R).toOuterMeasure
-      {t | exactTableFM.fmSenderMap t.key (R j) ≠
-          exactTableFM.fmReceiverDerive t.st t.msg2 j} = 0 := by
-    refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun t ht ↦ ?_
+  intro R hR j _ rfl
+  rw [Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun t ht ↦ by
     simp only [FuzzyMapping.exec, exactTableFM] at ht
     supp_cases ht
-    simp [exactTableFM, hR.extend_apply]
-  simp [hzero]
+    simp [exactTableFM, hR.extend_apply]]
+  simp
 
 private theorem exactTableFM_outOfBallUniform :
     exactTableFM.IsOutOfBallUniform (fun c ↦ {c}) Function.Injective 0 := by
   intro R _ x hx q qs hqs
   have hxnot : ¬ ∃ j : Fin 2, R j = x := fun ⟨j, hj⟩ ↦ hx j hj.symm
-  have heq : exactTableFM.outOfBallReal R qs x = exactTableFM.outOfBallIdeal R qs := by
-    simp only [FuzzyMapping.outOfBallReal, FuzzyMapping.outOfBallIdeal, FuzzyMapping.exec,
-      exactTableFM, pmf_norm]
-    rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp_rw [pmf_norm]
-    refine congrArg (uniformOfFintype (Fin 2 → ZMod 17)).bind (funext fun tag ↦ ?_)
-    have hres : ∀ (f : Fin 4 → ZMod 17) (u : ZMod 17),
-        (⟨(), R, tag, (fun i ↦ exactTableFM.fmSenderMap (R, tag, Function.update f x u) (qs i)),
-          exactTableFM.fmSenderMap (R, tag, Function.update f x u) x⟩ :
-            OutOfBallSample (ZMod 17) (Fin 2 → Fin 4) (Fin 2 → ZMod 17) Unit q) =
-        ⟨(), R, tag, (fun i ↦ exactTableFM.fmSenderMap (R, tag, f) (qs i)), u⟩ := fun f u ↦ by
-      refine OutOfBallSample.ext rfl rfl rfl (funext fun i ↦ ?_) ?_
-      · simp only [exactTableFM]
-        by_cases hq : ∃ j, R j = qs i
-        · simp [Function.extend_def, hq]
-        · simp only [Function.extend_apply' _ _ _ hq]
-          update_simp [hqs i]
-      · simp [exactTableFM, Function.extend_apply' _ _ _ hxnot]
-    have hadapt := Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
-      (fun (_ : Fin 4 → ZMod 17) ↦ x) (fun _ _ ↦ rfl)
-      (fun f ↦ PMF.pure (⟨(), R, tag, (fun i ↦ exactTableFM.fmSenderMap (R, tag, f) (qs i)),
-        exactTableFM.fmSenderMap (R, tag, f) x⟩ :
-          OutOfBallSample (ZMod 17) (Fin 2 → Fin 4) (Fin 2 → ZMod 17) Unit q))
-    dsimp only [exactTableFM] at hadapt hres
-    rw [← PMF.bind_pure_comp]
-    dsimp only [Function.comp_def]
-    rw [← hadapt]
-    simp_rw [hres, ← PMF.bind_pure_comp, Function.comp_def]
-  rw [heq, dist_self]
+  suffices exactTableFM.outOfBallReal R qs x = exactTableFM.outOfBallIdeal R qs by
+    rw [this, dist_self]
+  simp only [FuzzyMapping.outOfBallReal, FuzzyMapping.outOfBallIdeal, FuzzyMapping.exec,
+    exactTableFM, pmf_norm]
+  rw [← Cslib.Probability.PMF.uniformOfFintype_prod]
+  simp only [pmf_norm]
+  refine congrArg _ <| funext fun tag ↦ ?_
+  simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ ↦ x) (fun _ _ ↦ rfl)]
+  refine congrArg _ <| funext fun f ↦ congrArg _ <| funext fun u ↦ congrArg PMF.pure <|
+    OutOfBallSample.ext rfl rfl rfl (funext fun i ↦ ?_)
+      (by simp [Function.extend_apply' _ _ _ hxnot])
+  by_cases hq : ∃ j, R j = qs i
+  · simp [Function.extend_def, hq]
+  · simp only [Function.extend_apply' _ _ _ hq]
+    update_simp [hqs i]
 
 /-- Non-vacuity and out-of-ball boundary witness for `dhOPRF2ExactFuzzyMapping` over `ZMod 17`:
 receiver privacy holds with distance `0` while statistical out-of-ball distance is `≥ 16 / 17`
@@ -854,10 +739,9 @@ private example :
     simp [E_dh]
     ring
   have hreal : ((dh.outOfBallReal R_oprf Fin.elim0 2).toOuterMeasure E_dh).toReal = 1 := by
-    linarith [Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
-      (dh.outOfBallReal R_oprf Fin.elim0 2) E_dh,
-      show ((dh.outOfBallReal R_oprf Fin.elim0 2).toOuterMeasure E_dhᶜ).toReal = 0 by
-        simp [hreal_compl]]
+    simpa [hreal_compl] using
+      Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
+        (dh.outOfBallReal R_oprf Fin.elim0 2) E_dh
   have hideal : ((dh.outOfBallIdeal R_oprf Fin.elim0).toOuterMeasure E_dh).toReal ≤
       (1 : ℝ) / 17 := by
     rw [FuzzyMapping.outOfBallIdeal]
@@ -891,25 +775,20 @@ private example :
     ((4 : ℝ) / 17 < 1) := by
   intro R_tbl S_tbl inter matchIdx
   have hinter : inter = {0} := by
-    ext i
-    revert i
-    rw [Fin.forall_fin_two]
+    rw [Finset.ext_iff, Fin.forall_fin_two]
     simp [inter, fuzzyInter, R_tbl, S_tbl]
   have hR_inj : Function.Injective R_tbl := by decide
   have hS_inj : Function.Injective S_tbl := by decide
-  have hmatch : ∀ i, i ∈ inter → S_tbl i ∈ ({R_tbl (matchIdx i)} : Set (Fin 4)) := by
-    intro i hi
-    rw [hinter, Finset.mem_singleton] at hi
-    subst hi
-    decide
+  have hmatch : ∀ i, i ∈ inter → S_tbl i ∈ ({R_tbl (matchIdx i)} : Set (Fin 4)) :=
+    fun _ hi ↦ (Finset.mem_singleton.mp (hinter ▸ hi)) ▸ by decide
   exact ⟨hinter,
     (fuzzyPSI_of_fuzzyMapping_correct exactTableFM (fun c ↦ {c}) Function.Injective
       (le_refl 0) (le_refl 0) exactTableFM_consistent exactTableFM_outOfBallUniform
-      hR_inj S_tbl).trans_eq (by rw [ZMod.card]; norm_num),
+      hR_inj S_tbl).trans_eq (by norm_num [ZMod.card]),
     (fuzzyPSI_of_fuzzyMapping_sender_private_of_matchIdx exactTableFM (fun c ↦ {c})
       Function.Injective (le_refl 0) (le_refl 0) exactTableFM_consistent
       exactTableFM_outOfBallUniform hR_inj hS_inj matchIdx hmatch).trans_eq
-      (by rw [ZMod.card]; norm_num),
+      (by norm_num [ZMod.card]),
     by norm_num⟩
 
 /-- `matchIdx`-separation witness for `exactTableFM` over `ZMod 17`: `S₁ = ![0, 1]` and
@@ -935,42 +814,27 @@ private example :
     supp_cases hv
     simpa [E_sep, exactTableFM, R_tbl] using hR_inj.extend_apply _ _ 0
   have h1 : ((psiRealReceiverView exactTableFM R_tbl ![0, 1]).toOuterMeasure E_sep).toReal = 1 := by
-    linarith [Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
-      (psiRealReceiverView exactTableFM R_tbl ![0, 1]) E_sep,
-      show ((psiRealReceiverView exactTableFM R_tbl ![0, 1]).toOuterMeasure E_sepᶜ).toReal = 0 by
-        simp [h1_compl]]
+    simpa [h1_compl] using Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl
+      (psiRealReceiverView exactTableFM R_tbl ![0, 1]) E_sep
   have h2 : ((psiRealReceiverView exactTableFM R_tbl ![2, 1]).toOuterMeasure E_sep).toReal ≤
       (1 : ℝ) / 17 := by
-    have hmap : psiRealReceiverView exactTableFM R_tbl ![2, 1] =
-        (uniformOfFintype ((Fin 2 → ZMod 17) × (Fin 4 → ZMod 17))).map fun p ↦
-          (⟨(), R_tbl, p.1, fun i ↦ exactTableFM.fmSenderMap (R_tbl, p.1, p.2) (![2, 1] i)⟩ :
-            ReceiverView (ZMod 17) (Fin 2 → Fin 4) (Fin 2 → ZMod 17) Unit 2) := by
-      simp only [psiRealReceiverView, FuzzyMapping.exec, exactTableFM, pmf_norm]
-    rw [hmap, PMF.toOuterMeasure_map_apply,
-      show (fun p : (Fin 2 → ZMod 17) × (Fin 4 → ZMod 17) ↦ (⟨(), R_tbl, p.1,
-          fun i ↦ exactTableFM.fmSenderMap (R_tbl, p.1, p.2) (![2, 1] i)⟩ :
-            ReceiverView (ZMod 17) (Fin 2 → Fin 4) (Fin 2 → ZMod 17) Unit 2)) ⁻¹' E_sep =
+    simp only [psiRealReceiverView, FuzzyMapping.exec, exactTableFM, pmf_norm,
+      PMF.toOuterMeasure_map_apply]
+    rw [show (fun p : (Fin 2 → ZMod 17) × (Fin 4 → ZMod 17) ↦
+          (⟨(), R_tbl, p.1, fun i ↦ Function.extend R_tbl p.1 p.2 (![2, 1] i)⟩ :
+            ReceiverView _ _ _ _ 2)) ⁻¹' E_sep =
           Prod.fst ⁻¹' {tag : Fin 2 → ZMod 17 | tag 1 = tag 0} from by
         ext p
-        simp only [Set.mem_preimage, Set.mem_ofPred_eq, E_sep, exactTableFM, Matrix.cons_val_zero]
-        rw [show Function.extend R_tbl p.1 p.2 2 = p.1 1 by
-          simpa [R_tbl] using hR_inj.extend_apply p.1 p.2 1],
-      ← PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.uniformOfFintype_prod_map_fst]
-    let e2 : ZMod 17 × ZMod 17 ≃ (Fin 2 → ZMod 17) :=
-      ⟨fun p ↦ ![p.1, p.2], fun v ↦ (v 0, v 1), fun ⟨_, _⟩ ↦ rfl, fun v ↦ by
-        rw [funext_iff, Fin.forall_fin_two]
-        exact ⟨rfl, rfl⟩⟩
-    rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv e2, PMF.toOuterMeasure_map_apply,
-      ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    refine (Cslib.Probability.PMF.toOuterMeasure_bind_failure_toReal_le _ _ Set.univ _
-      (error := (1 : ℝ) / 17) (by positivity) fun t0 _ _ ↦ ?_).trans_eq (by simp)
-    rw [PMF.toOuterMeasure_map_apply, show (fun t1 : ZMod 17 ↦ (t0, t1)) ⁻¹'
-        (e2 ⁻¹' {tag : Fin 2 → ZMod 17 | tag 1 = tag 0}) = {u : ZMod 17 | u = t0} from by
-      ext t1
-      simp [e2]]
-    simpa only [exists_const] using (uniform_hit_range_le (fun _ : Fin 1 ↦ t0)).trans_eq
-      (show ((1 : ℕ) : ℝ) / (Fintype.card (ZMod 17) : ℝ) = (1 : ℝ) / 17 by
-        norm_num [ZMod.card])
+        simpa [E_sep, exactTableFM, R_tbl] using
+          congrArg (· = p.1 0) (hR_inj.extend_apply p.1 p.2 1),
+      ← PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.uniformOfFintype_prod_map_fst,
+      Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+    have hcard : (Finset.univ.filter (· ∈ {tag : Fin 2 → ZMod 17 | tag 1 = tag 0})).card = 17 :=
+      (Finset.card_bij (fun tag _ ↦ tag 0) (fun _ _ ↦ Finset.mem_univ _)
+        (fun a ha b hb h ↦ funext fun i ↦ by fin_cases i <;> simp_all)
+        fun x _ ↦ ⟨fun _ ↦ x, by simp, rfl⟩).trans (by simp [ZMod.card])
+    rw [hcard, Fintype.card_fun, Fintype.card_fin, ZMod.card]
+    norm_num
   have htv := (abs_le.mp (Cslib.Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist
     (psiRealReceiverView exactTableFM R_tbl ![0, 1])
     (psiRealReceiverView exactTableFM R_tbl ![2, 1]) E_sep)).2

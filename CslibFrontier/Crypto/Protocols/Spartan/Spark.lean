@@ -20,7 +20,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.NormNum.Prime
-import Mathlib.Tactic.Ring
 
 /-!
 # Sparse Matrix `Spark` Encoding and Offline Memory Checking IOP
@@ -175,78 +174,67 @@ theorem honestMemTrace_valid {ι J V F : Type*} [Fintype ι] [Fintype J] [Decida
     (honestMemTrace (F := F) T addr).Valid T := by
   classical
   let e := Fintype.equivFin J
-  let mk (a : ι) (t : F) : MemEntry ι V F := ⟨a, T a, t⟩
-  let tsB (S : Finset J) (j : J) : F :=
-    ((S.filter fun j' => addr j' = addr j ∧ e j' < e j).card : F)
-  let tsT (S : Finset J) (a : ι) : F := ((S.filter fun j => addr j = a).card : F)
-  let R (S : Finset J) := S.val.map fun j => mk (addr j) (tsB S j)
-  let W (S : Finset J) := S.val.map fun j => mk (addr j) (tsB S j + 1)
-  let A (S : Finset J) := Finset.univ.val.map fun a => mk a (tsT S a)
-  suffices h : ∀ n (S : Finset J), S.card = n → initMultiset T + W S = R S + A S by
-    simpa [MemTrace.Valid, honestMemTrace, readMultiset, writeMultiset, auditMultiset, mk, R, W, A,
-      tsB, tsT] using h (Fintype.card J) Finset.univ Finset.card_univ
-  intro n
-  induction n with
-  | zero => exact fun S hS => by simp [Finset.card_eq_zero.mp hS, initMultiset, mk, R, W, A, tsT]
-  | succ n ih =>
-    intro S hS
-    obtain ⟨j₀, hj₀, hmax⟩ := Finset.exists_max_image S e (Finset.card_pos.mp (by omega))
-    let S' := S.erase j₀
-    let a₀ := addr j₀
-    have htsB_old (j : J) (hj : j ∈ S') : tsB S j = tsB S' j := by
-      have hnot : j₀ ∉ S.filter fun j' => addr j' = addr j ∧ e j' < e j := by
-        simp [not_lt.mpr (hmax j (Finset.mem_of_mem_erase hj))]
-      simp only [tsB, S', Finset.filter_erase, Finset.erase_eq_of_notMem hnot]
-    have htsB_max : tsB S j₀ = tsT S' a₀ := by
-      refine congrArg Nat.cast (congrArg Finset.card (Finset.ext fun j' => ?_))
-      simp only [Finset.mem_filter, S', Finset.mem_erase, a₀]
-      exact ⟨fun ⟨h1, h2, h3⟩ => ⟨⟨fun heq => (heq ▸ h3).ne rfl, h1⟩, h2⟩,
-        fun ⟨⟨hne, h1⟩, h2⟩ => ⟨h1, h2, lt_of_le_of_ne (hmax j' h1) (e.injective.ne hne)⟩⟩
-    have htsT_self : tsT S a₀ = tsT S' a₀ + 1 := by
-      have hmem : j₀ ∈ S.filter (addr · = a₀) := Finset.mem_filter.mpr ⟨hj₀, rfl⟩
-      simp only [tsT, S', Finset.filter_erase, ← Finset.card_erase_add_one hmem, Nat.cast_add,
-        Nat.cast_one]
-    have htsT_ne (a : ι) (ha : a ≠ a₀) : tsT S a = tsT S' a := by
-      have hnot : j₀ ∉ S.filter (addr · = a) := by simp [a₀, Ne.symm ha]
-      simp only [tsT, S', Finset.filter_erase, Finset.erase_eq_of_notMem hnot]
-    have hAudit : A S + {mk a₀ (tsT S' a₀)} = A S' + {mk a₀ (tsT S' a₀ + 1)} := by
-      have hrest : (Finset.univ.val.erase a₀).map (fun a => mk a (tsT S a)) =
-          (Finset.univ.val.erase a₀).map (fun a => mk a (tsT S' a)) :=
-        Multiset.map_congr rfl fun a ha => by
-          rw [htsT_ne a (Finset.mem_erase.mp (by rwa [← Finset.erase_val] at ha)).1]
-      have hsplit := (Multiset.cons_erase (Finset.mem_univ a₀)).symm
-      rw [show A S = _ from congrArg (Multiset.map _) hsplit,
-        show A S' = _ from congrArg (Multiset.map _) hsplit]
-      simp only [Multiset.map_cons, hrest, htsT_self]
-      rw [← Multiset.singleton_add, ← Multiset.singleton_add, add_right_comm,
-        add_comm ({mk a₀ (tsT S' a₀ + 1)} : Multiset _), add_right_comm]
-    have hmap (f : F → F) : S.val.map (fun j => mk (addr j) (f (tsB S j))) =
-        mk a₀ (f (tsT S' a₀)) ::ₘ S'.val.map (fun j => mk (addr j) (f (tsB S' j))) := by
-      have hSval : S.val = j₀ ::ₘ S'.val := (Multiset.cons_erase hj₀).symm
-      simp only [hSval, Multiset.map_cons, htsB_max, a₀]
-      exact congrArg _ (Multiset.map_congr rfl fun j hj => by rw [htsB_old j hj])
-    have hih := ih S' ((Finset.card_erase_of_mem hj₀).trans (hS ▸ rfl))
-    rw [show W S = _ from hmap (· + 1), show R S = _ from hmap id, Multiset.add_cons,
-      Multiset.cons_add, hih, ← Multiset.singleton_add, ← Multiset.singleton_add]
-    calc {mk a₀ (tsT S' a₀ + 1)} + (R S' + A S')
-        = R S' + (A S' + {mk a₀ (tsT S' a₀ + 1)}) := by ac_rfl
-      _ = R S' + (A S + {mk a₀ (tsT S' a₀)}) := by rw [← hAudit]
-      _ = {mk a₀ (tsT S' a₀)} + (R S' + A S) := by ac_rfl
+  let r (j : J) : ℕ := (Finset.univ.filter fun j' => addr j' = addr j ∧ e j' < e j).card
+  suffices h : Finset.univ.val.map (fun a : ι => (a, 0)) +
+      Finset.univ.val.map (fun j : J => (addr j, r j + 1)) =
+    Finset.univ.val.map (fun j : J => (addr j, r j)) +
+      Finset.univ.val.map (fun a : ι => (a, (Finset.univ.filter fun j => addr j = a).card)) by
+    simpa [MemTrace.Valid, honestMemTrace, initMultiset, writeMultiset, readMultiset,
+      auditMultiset, r, e, Multiset.map_map, Function.comp_def] using
+      congrArg (Multiset.map fun p : ι × ℕ => MemEntry.mk p.1 (T p.1) (p.2 : F)) h
+  ext ⟨a, m⟩
+  let Fa := Finset.univ.filter fun j : J => addr j = a
+  have hlt {j₁ j₂} (h₁ : j₁ ∈ Fa) (h₂ : j₂ ∈ Fa) (he : e j₁ < e j₂) : r j₁ < r j₂ := by
+    simp only [Fa, Finset.mem_filter, Finset.mem_univ, true_and] at h₁ h₂
+    exact Finset.card_lt_card <| (Finset.ssubset_iff_of_subset fun j' hj' => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj' ⊢
+      exact ⟨hj'.1.trans (h₁.trans h₂.symm), hj'.2.trans he⟩).mpr
+      ⟨j₁, by simp [h₁, h₂, he], by simp⟩
+  have hinj : Set.InjOn r Fa := fun j₁ h₁ j₂ h₂ heq =>
+    (lt_trichotomy (e j₁) (e j₂)).elim (fun h => ((hlt h₁ h₂ h).ne heq).elim) fun h =>
+      h.elim e.injective.eq_iff.mp fun h => ((hlt h₂ h₁ h).ne heq.symm).elim
+  have hrange : Fa.val.map r = (Finset.range Fa.card).val :=
+    (Fa.nodup.map_on hinj).dedup.symm.trans <| congrArg Finset.val <|
+      Finset.eq_of_subset_of_card_le (Finset.image_subset_iff.mpr fun j hj =>
+        Finset.mem_range.mpr <| Finset.card_lt_card <|
+          (Finset.ssubset_iff_of_subset fun j' hj' => by
+            simp only [Fa, Finset.mem_filter, Finset.mem_univ, true_and] at hj hj' ⊢
+            exact hj'.1.trans hj).mpr ⟨j, hj, by simp⟩)
+        (by rw [Finset.card_range, Finset.card_image_of_injOn hinj])
+  have hcnt (f : J → ℕ) :
+      Multiset.count (a, m) (Finset.univ.val.map fun j : J => (addr j, f j)) =
+        Multiset.count m (Fa.val.map f) := by
+    simp only [Fa, Multiset.count_map, Finset.filter_val, Multiset.filter_filter]
+    exact congrArg Multiset.card
+      (Multiset.filter_congr fun _ _ => by simp [Prod.mk.injEq, eq_comm, and_comm])
+  have hι (g : ι → ℕ) :
+      Multiset.count (a, m) (Finset.univ.val.map fun x : ι => (x, g x)) =
+        if m = g a then 1 else 0 := by
+    rw [Multiset.count_map, ← Finset.filter_val, ← Finset.card_def, Finset.card_filter]
+    simp only [Prod.mk.injEq, ite_and, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  simp only [Multiset.count_add, hcnt, hι]
+  rw [show Fa.val.map (fun j => r j + 1) = (Fa.val.map r).map (· + 1) from
+    (Multiset.map_map _ _ _).symm, hrange]
+  cases m with
+  | zero =>
+    rw [Multiset.count_eq_zero.mpr (by simp),
+      Multiset.count_eq_of_nodup (Finset.range Fa.card).nodup]
+    simp only [Finset.mem_val, Finset.mem_range, ↓reduceIte, add_zero, Fa]
+    split_ifs <;> omega
+  | succ m =>
+    rw [Multiset.count_map_eq_count' (· + 1) _ Nat.succ_injective,
+      Multiset.count_eq_of_nodup (Finset.range Fa.card).nodup,
+      Multiset.count_eq_of_nodup (Finset.range Fa.card).nodup]
+    simp only [Finset.mem_val, Finset.mem_range, Nat.succ_ne_zero, ↓reduceIte, zero_add, Fa]
+    split_ifs <;> omega
 
 private lemma natCast_inj_of_lt_ringChar {F : Type*} [Ring F] {m n : ℕ}
     (hchar : ringChar F = 0 ∨ m < ringChar F ∧ n < ringChar F)
     (heq : (m : F) = (n : F)) : m = n := by
+  have hmod := (CharP.natCast_eq_natCast F (ringChar F)).mp heq
   rcases hchar with h0 | ⟨hm, hn⟩
-  · have : CharP F 0 := h0 ▸ ringChar.charP F
-    have : CharZero F := CharP.charP_to_charZero F
-    exact Nat.cast_injective heq
-  · wlog hle : m ≤ n generalizing m n
-    · exact (this heq.symm hn hm (by omega)).symm
-    have hsub : ((n - m : ℕ) : F) = 0 := by
-      rw [Nat.cast_sub hle, heq, sub_self]
-    have hdvd : ringChar F ∣ n - m := (ringChar.spec F (n - m)).mp hsub
-    have hzero : n - m = 0 := Nat.eq_zero_of_dvd_of_lt hdvd (by omega)
-    omega
+  · simpa [h0, Nat.ModEq] using hmod
+  · exact hmod.eq_of_lt_of_lt hm hn
 
 /-- Offline memory-checking soundness: over any ring `F` whose characteristic is `0` or
 strictly larger than `Fintype.card J`, any trace satisfying `Init + WS = RS + Audit` returns the
@@ -257,50 +245,29 @@ theorem memTrace_val_eq_of_valid {ι J V F : Type*} [Fintype ι] [Fintype J] [Ri
     tr.val j₀ = T (tr.addr j₀) := by
   classical
   by_contra hne
-  let a := tr.addr j₀
-  let v := tr.val j₀
   let S : Finset F :=
-    (Finset.univ.filter fun j : J => tr.addr j = a ∧ tr.val j = v).image tr.readTS
-  have hstep : ∀ t ∈ S, t - 1 ∈ S := by
-    intro t ht
-    obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp ht
-    obtain ⟨_, hja, hjv⟩ := Finset.mem_filter.mp hj
-    have hmem : MemEntry.mk a v (tr.readTS j) ∈ initMultiset T + writeMultiset tr := by
-      rw [hvalid]
-      exact Multiset.mem_add.mpr (Or.inl (Multiset.mem_map.mpr
+    (Finset.univ.filter fun j : J => tr.addr j = tr.addr j₀ ∧ tr.val j = tr.val j₀).image tr.readTS
+  have hstep {t} (ht : t ∈ S) : t - 1 ∈ S := by
+    simp only [S, Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and] at ht ⊢
+    obtain ⟨j, ⟨hja, hjv⟩, rfl⟩ := ht
+    have hmem : MemEntry.mk (tr.addr j₀) (tr.val j₀) (tr.readTS j) ∈
+        initMultiset T + writeMultiset tr :=
+      hvalid ▸ Multiset.mem_add.mpr (Or.inl (Multiset.mem_map.mpr
         ⟨j, Finset.mem_univ j, by simp [hja, hjv]⟩))
-    rcases Multiset.mem_add.mp hmem with hinit | hwrite
-    · obtain ⟨a', _, ha'⟩ := Multiset.mem_map.mp hinit
-      rcases MemEntry.mk.inj ha' with ⟨haEq, hvEq, _⟩
-      exact absurd (hvEq.symm.trans (congrArg T haEq)) hne
-    · obtain ⟨j', _, hj'⟩ := Multiset.mem_map.mp hwrite
-      rcases MemEntry.mk.inj hj' with ⟨haEq, hvEq, htsEq⟩
-      exact Finset.mem_image.mpr ⟨j', Finset.mem_filter.mpr ⟨Finset.mem_univ j', haEq, hvEq⟩,
-        eq_sub_of_add_eq htsEq⟩
-  have hiter : ∀ n : ℕ, tr.readTS j₀ - (n : F) ∈ S := by
-    intro n
-    induction n with
-    | zero =>
-      rw [Nat.cast_zero, sub_zero]
-      exact Finset.mem_image.mpr ⟨j₀, Finset.mem_filter.mpr ⟨Finset.mem_univ j₀, rfl, rfl⟩, rfl⟩
-    | succ n ih =>
-      rw [Nat.cast_succ, sub_add_eq_sub_sub]
-      exact hstep _ ih
+    simp only [initMultiset, writeMultiset, Multiset.mem_add, Multiset.mem_map, Finset.mem_val,
+      Finset.mem_univ, true_and, MemEntry.mk.injEq] at hmem
+    exact hmem.elim (fun ⟨_, rfl, hvEq, _⟩ => (hne hvEq.symm).elim) fun ⟨j', haEq, hvEq, htsEq⟩ =>
+      ⟨j', ⟨haEq, hvEq⟩, eq_sub_of_add_eq htsEq⟩
+  have hiter : ∀ n : ℕ, tr.readTS j₀ - (n : F) ∈ S := Nat.rec
+    (by simpa [S] using ⟨j₀, ⟨rfl, rfl⟩, rfl⟩)
+    fun _ ih => by simpa only [Nat.cast_succ, sub_add_eq_sub_sub] using hstep ih
   have hScard : S.card ≤ Fintype.card J :=
     Finset.card_image_le.trans ((Finset.card_filter_le _ _).trans_eq Finset.card_univ)
-  rcases hchar with h0 | hlt
-  · have hinj : Function.Injective (fun k : Fin (S.card + 1) => tr.readTS j₀ - (k.val : F)) :=
-      fun _ _ h => Fin.ext (natCast_inj_of_lt_ringChar (Or.inl h0) (sub_right_inj.mp h))
-    have hle := Finset.card_le_card_of_injOn (s := (Finset.univ : Finset (Fin (S.card + 1))))
-      (fun k => tr.readTS j₀ - (k.val : F)) (fun k _ => hiter k.val) (fun _ _ _ _ h => hinj h)
-    simp at hle
-  · have hinj : Function.Injective (fun k : Fin (ringChar F) => tr.readTS j₀ - (k.val : F)) :=
-      fun k₁ k₂ h =>
-        Fin.ext (natCast_inj_of_lt_ringChar (Or.inr ⟨k₁.isLt, k₂.isLt⟩) (sub_right_inj.mp h))
-    have hle := Finset.card_le_card_of_injOn (s := (Finset.univ : Finset (Fin (ringChar F))))
-      (fun k => tr.readTS j₀ - (k.val : F)) (fun k _ => hiter k.val) (fun _ _ _ _ h => hinj h)
-    simp only [Finset.card_univ, Fintype.card_fin] at hle
-    omega
+  exact Nat.not_succ_le_self S.card <| by
+    simpa using Finset.card_le_card_of_injOn (s := (Finset.univ : Finset (Fin (S.card + 1))))
+      (fun k => tr.readTS j₀ - (k.val : F)) (fun k _ => hiter k.val) fun k₁ _ k₂ _ h =>
+        Fin.ext <| natCast_inj_of_lt_ringChar
+          (hchar.imp id fun hlt => ⟨by omega, by omega⟩) (sub_right_inj.mp h)
 
 end OfflineMemoryChecking
 
@@ -328,13 +295,12 @@ private noncomputable def bivarGrandProd {F : Type*} [CommRing F] (L : List (Mem
 private lemma eval_bivarGrandProd {F : Type*} [CommRing F] (L : List (MemEntry F F F))
     (z : Fin 2 → F) :
     MvPolynomial.eval z (bivarGrandProd L) = tripleGrandProd (Multiset.ofList L) (z 0) (z 1) := by
-  rw [bivarGrandProd, tripleGrandProd, Multiset.map_coe, Multiset.prod_coe,
+  simp only [bivarGrandProd, tripleGrandProd, Multiset.map_coe, Multiset.prod_coe,
     map_list_prod, List.map_map]
-  congr 1
-  refine List.map_congr_left fun e _ => ?_
-  simp only [Function.comp_apply, triplePoly, tripleFingerprint, map_add, map_mul, map_pow,
-    eval_X, eval_C]
-  ring
+  exact congrArg List.prod <| List.map_congr_left fun e _ => by
+    simp only [Function.comp_apply, triplePoly, tripleFingerprint, map_add, map_mul, map_pow,
+      eval_X, eval_C]
+    ring
 
 private lemma totalDegree_bivarGrandProd_le {F : Type*} [CommRing F] (L : List (MemEntry F F F)) :
     (bivarGrandProd L).totalDegree ≤ 2 * L.length := by
@@ -348,32 +314,24 @@ private lemma totalDegree_bivarGrandProd_le {F : Type*} [CommRing F] (L : List (
 private lemma bivarGrandProd_ne_of_ne {F : Type*} [CommRing F] [IsDomain F]
     {L₁ L₂ : List (MemEntry F F F)} (hne : Multiset.ofList L₁ ≠ Multiset.ofList L₂) :
     bivarGrandProd L₁ - bivarGrandProd L₂ ≠ 0 := by
-  let enc : MemEntry F F F → Polynomial F := fun e =>
+  let enc (e : MemEntry F F F) : Polynomial F :=
     Polynomial.C e.addr + Polynomial.C e.val * Polynomial.X + Polynomial.C e.ts * Polynomial.X ^ 2
-  have henc_inj : Function.Injective enc := by
-    intro ⟨a₁, b₁, c₁⟩ ⟨a₂, b₂, c₂⟩ h
-    have h0 := congrArg (fun p : Polynomial F => p.coeff 0) h
-    have h1 := congrArg (fun p : Polynomial F => p.coeff 1) h
-    have h2 := congrArg (fun p : Polynomial F => p.coeff 2) h
-    simp only [enc, Polynomial.coeff_add, Polynomial.coeff_C, Polynomial.coeff_C_mul,
-      Polynomial.coeff_X, Polynomial.coeff_X_pow, ↓reduceIte, mul_zero, mul_one, add_zero,
-      zero_add, OfNat.zero_ne_ofNat, OfNat.one_ne_ofNat, Nat.reduceEqDiff] at h0 h1 h2
-    exact MemEntry.ext h0 h1 h2
   let φ : MvPolynomial (Fin 2) F →+* Polynomial (Polynomial F) :=
     MvPolynomial.eval₂Hom (Polynomial.C.comp Polynomial.C)
       ![Polynomial.C Polynomial.X, Polynomial.X]
-  have hφ : ∀ L : List (MemEntry F F F), φ (bivarGrandProd L) = grandProdPoly (L.map enc) := by
-    intro L
-    rw [bivarGrandProd, grandProdPoly, map_list_prod, List.map_map, List.map_map]
-    congr 1
-    refine List.map_congr_left fun e _ => ?_
-    simp only [Function.comp_apply, φ, triplePoly, enc, map_add, map_mul, map_pow,
-      eval₂Hom_X', eval₂Hom_C, Matrix.cons_val_zero, Matrix.cons_val_one, RingHom.comp_apply]
-    ring
+  have hφ (L : List (MemEntry F F F)) : φ (bivarGrandProd L) = grandProdPoly (L.map enc) := by
+    simp only [bivarGrandProd, grandProdPoly, map_list_prod, List.map_map]
+    exact congrArg List.prod <| List.map_congr_left fun e _ => by
+      simp only [Function.comp_apply, φ, triplePoly, enc, map_add, map_mul, map_pow,
+        eval₂Hom_X', eval₂Hom_C, Matrix.cons_val_zero, Matrix.cons_val_one, RingHom.comp_apply]
+      ring
   intro hzero
   have heq := congrArg φ (sub_eq_zero.mp hzero)
   rw [hφ L₁, hφ L₂, grandProdPoly_eq_iff, ← Multiset.map_coe, ← Multiset.map_coe] at heq
-  exact hne (Multiset.map_injective henc_inj heq)
+  exact hne <| Multiset.map_injective (fun ⟨_, _, _⟩ ⟨_, _, _⟩ h =>
+    MemEntry.ext (by simpa [enc] using congrArg (·.coeff 0) h)
+      (by simpa [enc] using congrArg (·.coeff 1) h)
+      (by simpa [enc] using congrArg (·.coeff 2) h)) heq
 
 /-- Fingerprinted grand-product soundness: distinct multisets `M₁ ≠ M₂` of field entries
 collide under the random `(τ, γ)`-fingerprinted grand product with probability at most
@@ -385,24 +343,11 @@ theorem toOuterMeasure_tripleGrandProd_eq_le {F : Type} [Field F] [Fintype F]
       ((2 * max M₁.card M₂.card : ℕ) : ℝ≥0∞) / Fintype.card F := by
   induction M₁ using Quot.ind with | _ L₁ =>
   induction M₂ using Quot.ind with | _ L₂ =>
-  change Multiset.ofList L₁ ≠ Multiset.ofList L₂ at hne
-  have hset : {z : Fin 2 → F |
-        tripleGrandProd (Multiset.ofList L₁) (z 0) (z 1) =
-          tripleGrandProd (Multiset.ofList L₂) (z 0) (z 1)} =
-      {z : Fin 2 → F | MvPolynomial.eval z (bivarGrandProd L₁ - bivarGrandProd L₂) = 0} := by
-    ext z
-    simp only [Set.mem_ofPred_eq, map_sub, sub_eq_zero, eval_bivarGrandProd]
-  change (ProbComp.eval (ProbComp.uniform (Fin 2 → F))).toOuterMeasure
-      {z : Fin 2 → F | tripleGrandProd (Multiset.ofList L₁) (z 0) (z 1) =
-        tripleGrandProd (Multiset.ofList L₂) (z 0) (z 1)} ≤
-    ((2 * max L₁.length L₂.length : ℕ) : ℝ≥0∞) / Fintype.card F
-  rw [hset]
-  have hdeg : (bivarGrandProd L₁ - bivarGrandProd L₂).totalDegree ≤
-      2 * max L₁.length L₂.length := by
-    refine (totalDegree_sub _ _).trans (max_le ?_ ?_)
-    · exact (totalDegree_bivarGrandProd_le L₁).trans (Nat.mul_le_mul_left 2 (le_max_left _ _))
-    · exact (totalDegree_bivarGrandProd_le L₂).trans (Nat.mul_le_mul_left 2 (le_max_right _ _))
-  exact Sumcheck.toOuterMeasure_eval_eq_zero_le (bivarGrandProd_ne_of_ne hne) hdeg
+  refine le_of_eq_of_le (congrArg _ (Set.ext fun z => by simp [eval_bivarGrandProd, sub_eq_zero]))
+    (Sumcheck.toOuterMeasure_eval_eq_zero_le (bivarGrandProd_ne_of_ne hne)
+      ((totalDegree_sub _ _).trans (max_le
+        ((totalDegree_bivarGrandProd_le L₁).trans (Nat.mul_le_mul_left 2 (le_max_left _ _)))
+        ((totalDegree_bivarGrandProd_le L₂).trans (Nat.mul_le_mul_left 2 (le_max_right _ _))))))
 
 /-- Left-hand fingerprinted grand product (`Init + WS`) of a memory trace under `addrEnc`. -/
 @[expose] def memCheckLHS {ι J F : Type*} [Fintype ι] [Fintype J] [CommRing F]
@@ -428,26 +373,18 @@ theorem toOuterMeasure_memCheck_le {ι J : Type*} {F : Type} [Fintype ι] [Finty
     (ProbComp.eval (ProbComp.uniform (Fin 2 → F))).toOuterMeasure
         {z | memCheckLHS addrEnc T tr (z 0) (z 1) = memCheckRHS addrEnc T tr (z 0) (z 1)} ≤
       ((2 * (Fintype.card ι + Fintype.card J) : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  have hne_raw : initMultiset T + writeMultiset tr ≠ readMultiset tr + auditMultiset T tr := by
-    intro hvalid
-    obtain ⟨j, hj⟩ := hbad
-    exact hj (memTrace_val_eq_of_valid (Or.inr hchar) hvalid j)
   let f : MemEntry ι F F → MemEntry F F F := fun e => ⟨addrEnc e.addr, e.val, e.ts⟩
-  have hinj : Function.Injective f := by
-    intro ⟨a₁, v₁, t₁⟩ ⟨a₂, v₂, t₂⟩ h
-    rcases MemEntry.mk.inj h with ⟨ha, hv, ht⟩
-    exact MemEntry.ext (addrEnc.injective ha) hv ht
-  have hne : (initMultiset T + writeMultiset tr).map f ≠
-      (readMultiset tr + auditMultiset T tr).map f :=
-    fun h => hne_raw (Multiset.map_injective hinj h)
-  have hbound := toOuterMeasure_tripleGrandProd_eq_le hne
-  have hcard1 : ((initMultiset T + writeMultiset tr).map f).card =
-      Fintype.card ι + Fintype.card J := by
-    simp [initMultiset, writeMultiset]
-  have hcard2 : ((readMultiset tr + auditMultiset T tr).map f).card =
-      Fintype.card J + Fintype.card ι := by
-    simp [readMultiset, auditMultiset]
-  rw [hcard1, hcard2, Nat.add_comm (Fintype.card J), max_self] at hbound
+  have hinj : Function.Injective f := fun ⟨_, _, _⟩ ⟨_, _, _⟩ h => by
+    rcases MemEntry.mk.inj h with ⟨ha, rfl, rfl⟩
+    exact congrArg (MemEntry.mk · _ _) (addrEnc.injective ha)
+  have hbound := toOuterMeasure_tripleGrandProd_eq_le
+    (M₁ := (initMultiset T + writeMultiset tr).map f)
+    (M₂ := (readMultiset tr + auditMultiset T tr).map f) fun h =>
+      let ⟨j, hj⟩ := hbad
+      hj (memTrace_val_eq_of_valid (Or.inr hchar) (Multiset.map_injective hinj h) j)
+  simp only [Multiset.card_map, Multiset.card_add, initMultiset, writeMultiset, readMultiset,
+    auditMultiset, Finset.card_val, Finset.card_univ, Nat.add_comm (Fintype.card J),
+    max_self] at hbound
   exact hbound
 
 /-- Canonical MSB-first embedding of `s`-bit hypercube addresses into a ring `F` whose
@@ -455,15 +392,10 @@ characteristic is `0` or at least `2 ^ s`. -/
 def addrEncBits {s : ℕ} {F : Type*} [Ring F] (hs : ringChar F = 0 ∨ 2 ^ s ≤ ringChar F) :
     (Fin s → Bool) ↪ F where
   toFun a := (binaryValue (List.ofFn a) : F)
-  inj' a b h := by
-    have ha : binaryValue (List.ofFn a) < 2 ^ s := by
-      simpa using binaryValue_lt_two_pow (List.ofFn a)
-    have hb : binaryValue (List.ofFn b) < 2 ^ s := by
-      simpa using binaryValue_lt_two_pow (List.ofFn b)
-    have hnat : binaryValue (List.ofFn a) = binaryValue (List.ofFn b) :=
-      natCast_inj_of_lt_ringChar (hs.imp id fun hp => ⟨lt_of_lt_of_le ha hp, lt_of_lt_of_le hb hp⟩)
-        h
-    exact List.ofFn_injective (binaryValue_injective_of_length_eq (by simp) hnat)
+  inj' a b h := List.ofFn_injective <| binaryValue_injective_of_length_eq (by simp) <|
+    natCast_inj_of_lt_ringChar (hs.imp id fun hp =>
+      ⟨lt_of_lt_of_le (by simpa using binaryValue_lt_two_pow (List.ofFn a)) hp,
+       lt_of_lt_of_le (by simpa using binaryValue_lt_two_pow (List.ofFn b)) hp⟩) h
 
 /-- Application law for `addrEncBits`. -/
 @[simp] theorem addrEncBits_apply {s : ℕ} {F : Type*} [Ring F]
@@ -507,22 +439,15 @@ theorem SparseMatrix.evalMLE_eq_sum {F : Type} [CommRing F] {s k : ℕ}
       ∑ j : Fin k → Bool,
         M.val j * MvPolynomial.eval (bitPoint (R := F) (M.row j)) (eqPoly rx) *
           MvPolynomial.eval (bitPoint (R := F) (M.col j)) (eqPoly ry) := by
-  have hinner (y : Fin s → Bool) :
-      MvPolynomial.eval rx (multilinearExtension fun x => M.toDense x y) =
-        ∑ j : Fin k → Bool,
-          if M.col j = y then
-            M.val j * MvPolynomial.eval (bitPoint (R := F) (M.row j)) (eqPoly rx)
-          else 0 := by
-    rw [eval_multilinearExtension_eq_sum]
-    simp only [eval_eqPoly_bitPoint, SparseMatrix.toDense, Finset.sum_mul]
+  simp only [SparseMatrix.evalMLE, eval_multilinearExtension_eq_sum, eval_eqPoly_bitPoint,
+    SparseMatrix.toDense, Finset.sum_mul, ite_mul, zero_mul]
+  conv_lhs =>
+    arg 2
+    ext y
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    by_cases hy : M.col j = y <;> simp [hy]
-  rw [SparseMatrix.evalMLE, eval_multilinearExtension_eq_sum]
-  simp only [eval_eqPoly_bitPoint, hinner, Finset.sum_mul]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
-  simp
+  simp [ite_and]
 
 end SparseMatrix
 
@@ -597,21 +522,18 @@ private noncomputable def sparkPoly {F : Type} [CommRing F] {s k : ℕ}
 
 private lemma degreeOf_sparkPoly_le {F : Type} [CommRing F] {s k : ℕ}
     (p : SparkSumParam F s k) (i : Fin k) :
-    (sparkPoly p).degreeOf i ≤ 3 := by
-  have h1 := degreeOf_multilinearExtension_le_one p.mat.val i
-  have h2 := degreeOf_multilinearExtension_le_one p.evalRow i
-  have h3 := degreeOf_multilinearExtension_le_one p.evalCol i
-  have h12 : (multilinearExtension p.mat.val * multilinearExtension p.evalRow).degreeOf i ≤ 2 :=
-    (degreeOf_mul_le i _ _).trans (by omega)
-  exact (degreeOf_mul_le i _ _).trans (by omega)
+    (sparkPoly p).degreeOf i ≤ 3 :=
+  (degreeOf_mul_le i _ _).trans <| Nat.add_le_add
+    ((degreeOf_mul_le i _ _).trans <| Nat.add_le_add
+      (degreeOf_multilinearExtension_le_one _ _) (degreeOf_multilinearExtension_le_one _ _))
+    (degreeOf_multilinearExtension_le_one _ _)
 
 private lemma partialSum_sparkPoly_zero {F : Type} [Field F] {s k : ℕ}
     (p : SparkSumParam F s k) (r0 : Fin 0 → F) :
     Sumcheck.partialSum (sparkPoly p) r0 =
       ∑ j : Fin k → Bool, p.mat.val j * p.evalRow j * p.evalCol j := by
-  rw [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum]
-  refine Finset.sum_congr rfl fun j _ => ?_
-  simp only [sparkPoly, map_mul, eval_multilinearExtension]
+  simp [Subsingleton.elim r0 Fin.elim0, Sumcheck.partialSum_zero_eq_sum, sparkPoly,
+    eval_multilinearExtension]
 
 private def sparkSumStartLang : Set (SparkSumStart F s k) :=
   {x | x.2 ∈ language (Sumcheck.rel (sparkPoly x.1) 0)}
@@ -667,25 +589,20 @@ private theorem sparkMemStep_complete (k : ℕ) (addrEnc : (Fin s → Bool) ↪ 
     (sparkMemStep (F := F) k addrEnc).Complete World.plain
       (fun st _ => st.Holds) (fun x _ => x ∈ sparkSumStartLang) 0 := by
   intro st _ hHolds
-  have hacc (τ γ : F) : sparkMemAccepts addrEnc st (honestSparkMsg st) τ γ := by
-    have hR : (honestSparkMsg st).rowTrace st.mat =
-        honestMemTrace (F := F) (eqTable st.rx) st.mat.row := rfl
-    have hC : (honestSparkMsg st).colTrace st.mat =
-        honestMemTrace (F := F) (eqTable st.ry) st.mat.col := rfl
-    refine ⟨?_, ?_⟩
-    · simp only [memCheckLHS, memCheckRHS, hR]
-      rw [honestMemTrace_valid (F := F) (eqTable st.rx) st.mat.row]
-    · simp only [memCheckLHS, memCheckRHS, hC]
-      rw [honestMemTrace_valid (F := F) (eqTable st.ry) st.mat.col]
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [sparkMemStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
+  have hvalid (r : Fin s → F) (a : (Fin k → Bool) → Fin s → Bool) (τ γ : F) :
+      memCheckLHS addrEnc (eqTable r) (honestMemTrace (F := F) (eqTable r) a) τ γ =
+        memCheckRHS addrEnc (eqTable r) (honestMemTrace (F := F) (eqTable r) a) τ γ := by
+    unfold memCheckLHS memCheckRHS
+    exact congrArg (fun M => tripleGrandProd (M.map fun e : MemEntry (Fin s → Bool) F F =>
+      ⟨addrEnc e.addr, e.val, e.ts⟩) τ γ) (honestMemTrace_valid (eqTable r) a)
+  simp only [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply,
+    sparkMemStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample,
     PMF.pure_bind, PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
   refine Probability.PMF.tsum_mul_le_of_forall_le _ fun z => le_of_eq <|
-    (PMF.toOuterMeasure_pure_apply _ _).trans <|
-      ite_eq_right fun h => h ⟨ite_eq_left (hacc (z 0) (z 1)), ⟨(), ?_⟩⟩
-  change Sumcheck.partialSum (sparkPoly ⟨st.mat, (honestSparkMsg st).evalRow,
-    (honestSparkMsg st).evalCol⟩) Fin.elim0 = st.claim
-  rw [partialSum_sparkPoly_zero, ← hHolds, SparseMatrix.evalMLE_eq_sum]
+    (PMF.toOuterMeasure_pure_apply _ _).trans <| ite_eq_right fun h =>
+      h ⟨ite_eq_left ⟨hvalid st.rx st.mat.row (z 0) (z 1), hvalid st.ry st.mat.col (z 0) (z 1)⟩,
+        ⟨(), ?_⟩⟩
+  rw [Sumcheck.rel, partialSum_sparkPoly_zero, ← hHolds, SparseMatrix.evalMLE_eq_sum]
   rfl
 
 private theorem sparkMemStep_rbrSound (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F)
@@ -703,48 +620,28 @@ private theorem sparkMemStep_rbrSound (k : ℕ) (addrEnc : (Fin s → Bool) ↪ 
     | some (msg, some (z, _)) =>
         sparkMemAccepts addrEnc st msg (z 0) (z 1) ∧
         ∑ j : Fin k → Bool, st.mat.val j * msg.evalRow j * msg.evalCol j = st.claim,
-    fun _ hst h => hst h, fun st => ⟨fun hS msg ⟨hR, hC, hsum⟩ => ?_, fun msg => ⟨fun hS => ?_,
+    fun _ hst h => hst h, fun st => ⟨fun hS msg ⟨hR, hC, hsum⟩ => hS ?_, fun msg => ⟨fun hS => ?_,
       fun z hS ⟨y, ⟨_, hy⟩, hout⟩ => ?_⟩⟩⟩
-  · apply hS
-    rw [SparkStatement.Holds, SparseMatrix.evalMLE_eq_sum]
-    rw [← hsum]
-    exact Finset.sum_congr rfl fun j _ => by
-      rw [hR j, hC j]
-      rfl
-  · change (ProbComp.eval (ProbComp.uniform (Fin 2 → F))).toOuterMeasure
-        {z | sparkMemAccepts addrEnc st msg (z 0) (z 1) ∧
-          ∑ j : Fin k → Bool, st.mat.val j * msg.evalRow j * msg.evalCol j = st.claim} ≤
-      ((2 * (2 ^ s + 2 ^ k) : ℕ) : ℝ≥0∞) / Fintype.card F
-    by_cases hsum : ∑ j : Fin k → Bool, st.mat.val j * msg.evalRow j * msg.evalCol j = st.claim
-    · have hbad : (∃ j, msg.evalRow j ≠ eqTable st.rx (st.mat.row j)) ∨
-          (∃ j, msg.evalCol j ≠ eqTable st.ry (st.mat.col j)) := by
-        by_contra hall
-        push Not at hall
-        exact hS ⟨hall.1, hall.2, hsum⟩
-      rcases hbad with hbadR | hbadC
-      · have hle := toOuterMeasure_memCheck_le hcardK addrEnc
-          (T := eqTable st.rx) (tr := msg.rowTrace st.mat) hbadR
+  · change st.mat.evalMLE st.rx st.ry = st.claim
+    rw [SparseMatrix.evalMLE_eq_sum, ← hsum]
+    exact Finset.sum_congr rfl fun j _ => by simp [hR j, hC j, eqTable]
+  · by_cases hsum : ∑ j : Fin k → Bool, st.mat.val j * msg.evalRow j * msg.evalCol j = st.claim
+    · by_cases hR : ∀ j, msg.evalRow j = eqTable st.rx (st.mat.row j)
+      · have hle := toOuterMeasure_memCheck_le hcardK addrEnc (tr := msg.colTrace st.mat)
+          (not_forall.mp fun hC => hS ⟨hR, hC, hsum⟩)
         simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hle
-        refine le_trans ?_ hle
-        exact MeasureTheory.OuterMeasure.mono _ fun z hz => hz.1.1
-      · have hle := toOuterMeasure_memCheck_le hcardK addrEnc
-          (T := eqTable st.ry) (tr := msg.colTrace st.mat) hbadC
+        exact ge_trans hle (MeasureTheory.OuterMeasure.mono _ fun _ hz => hz.1.2)
+      · have hle := toOuterMeasure_memCheck_le hcardK addrEnc (tr := msg.rowTrace st.mat)
+          (not_forall.mp hR)
         simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hle
-        refine le_trans ?_ hle
-        exact MeasureTheory.OuterMeasure.mono _ fun z hz => hz.1.2
-    · have hempty : {z : Fin 2 → F | sparkMemAccepts addrEnc st msg (z 0) (z 1) ∧
-          ∑ j : Fin k → Bool, st.mat.val j * msg.evalRow j * msg.evalCol j = st.claim} = ∅ :=
-        Set.ext fun _ => ⟨fun h => hsum h.2, False.elim⟩
-      simp [hempty]
+        exact ge_trans hle (MeasureTheory.OuterMeasure.mono _ fun _ hz => hz.1.1)
+    · simp [hsum]
   · change (if sparkMemAccepts addrEnc st msg (z 0) (z 1)
         then some ⟨⟨st.mat, msg.evalRow, msg.evalCol⟩, ⟨Fin.elim0, st.claim⟩⟩ else none) =
       some y at hout
     split_ifs at hout with hacc
     obtain rfl := Option.some.inj hout
-    change Sumcheck.partialSum (sparkPoly ⟨st.mat, msg.evalRow, msg.evalCol⟩) Fin.elim0 =
-      st.claim at hy
-    rw [partialSum_sparkPoly_zero] at hy
-    exact hS ⟨hacc, hy⟩
+    exact hS ⟨hacc, by simpa [Sumcheck.rel, partialSum_sparkPoly_zero] using hy⟩
 
 private noncomputable def sparkSumcheckStage (k : ℕ) :
     Reduction OracleSpec.empty OracleSpec.empty (sparkSumcheckSpec F k)
@@ -768,32 +665,24 @@ private theorem sparkFinalStep_complete {F : Type} [Field F] [DecidableEq F] {s 
       (fun x _ => x.2 ∈ language (Sumcheck.rel (sparkPoly x.1) k)) Accept 0 := by
   rintro ⟨p, claim⟩ _ ⟨_, hrel⟩
   rw [Sumcheck.rel, Sumcheck.partialSum_self] at hrel
-  have hchk : claim.value =
-      MvPolynomial.eval claim.challenges (multilinearExtension p.mat.val) *
-        MvPolynomial.eval claim.challenges (multilinearExtension p.evalRow) *
-        MvPolynomial.eval claim.challenges (multilinearExtension p.evalCol) := by
-    simpa only [sparkPoly, map_mul] using hrel.symm
   rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
   simp only [sparkFinalStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
-  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
-    ite_eq_right fun h => h ⟨ite_eq_left hchk, trivial⟩
+  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <| ite_eq_right fun h =>
+    h ⟨ite_eq_left (by simpa only [sparkPoly, map_mul] using hrel.symm), trivial⟩
 
 private theorem sparkFinalStep_rbrSound {F : Type} [Field F] [DecidableEq F] {s : ℕ} (k : ℕ) :
     (sparkFinalStep (F := F) (s := s) k).verifier.RbrSound
       {x | x.2 ∈ language (Sumcheck.rel (sparkPoly x.1) k)} Set.univ () := by
   refine ⟨fun x _ => x.2 ∈ language (Sumcheck.rel (sparkPoly x.1) k),
-    fun _ hx h => hx h, fun x hS ⟨_, _, hout⟩ => ?_⟩
-  rcases x with ⟨p, claim⟩
+    fun _ hx h => hx h, fun ⟨p, claim⟩ hS ⟨_, _, hout⟩ => ?_⟩
   change (if claim.value =
       MvPolynomial.eval claim.challenges (multilinearExtension p.mat.val) *
         MvPolynomial.eval claim.challenges (multilinearExtension p.evalRow) *
         MvPolynomial.eval claim.challenges (multilinearExtension p.evalCol)
     then some () else none) = some _ at hout
   split_ifs at hout with hchk
-  apply hS
-  refine ⟨(), ?_⟩
-  rw [Sumcheck.rel, Sumcheck.partialSum_self]
-  simpa only [sparkPoly, map_mul] using hchk.symm
+  exact hS ⟨(), by
+    simpa only [Sumcheck.rel, Sumcheck.partialSum_self, sparkPoly, map_mul] using hchk.symm⟩
 
 /-- Round specification of the complete 3-stage Spark sparse multilinear evaluation IOP. -/
 abbrev sparkSpec (F : Type) [Semiring F] (s k : ℕ) : Spec :=
@@ -845,32 +734,29 @@ theorem sum_sparkRbrError :
 st.claim`), the honest prover convinces `sparkVerifier k addrEnc` with probability `1`. -/
 theorem sparkIOP_complete (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) :
     (sparkIOP k addrEnc).Complete World.plain (fun st _ => st.Holds) Accept 0 := by
-  have h1 := sparkMemStep_complete (F := F) k addrEnc
-  have h2 := Sumcheck.bundleRounds_complete 3 (le_rfl (a := k))
-    (sparkPoly (F := F) (s := s) (k := k)) degreeOf_sparkPoly_le
-  have h3 := sparkFinalStep_complete (F := F) (s := s) k
   unfold sparkIOP sparkSumcheckStage
-  simpa only [add_zero] using (h1.append h2).append h3
+  simpa only [add_zero] using ((sparkMemStep_complete (F := F) k addrEnc).append
+    (Sumcheck.bundleRounds_complete 3 (le_rfl (a := k))
+      (sparkPoly (F := F) (s := s) (k := k)) degreeOf_sparkPoly_le)).append
+    (sparkFinalStep_complete (F := F) (s := s) k)
 
 /-- Round-by-round soundness of `sparkVerifier`: whenever `2 ^ k < ringChar F`, `sparkVerifier
 k addrEnc` is round-by-round sound for `{st | st.Holds}` with error `2 * (2^s + 2^k) / |F|` on the
 memory-check challenge `(τ, γ)` and `3 / |F|` on each of the `k` sumcheck rounds. -/
 theorem sparkIOP_rbrSound (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) (hk : 2 ^ k < ringChar F) :
-    (sparkVerifier k addrEnc).RbrSound {st | st.Holds} Set.univ (sparkRbrError F s k) := by
-  have h1 := sparkMemStep_rbrSound (F := F) k addrEnc hk
-  have h2 := Sumcheck.bundleRounds_rbrSound 3 (le_rfl (a := k))
-    (sparkPoly (F := F) (s := s) (k := k)) degreeOf_sparkPoly_le
-  have h3 := sparkFinalStep_rbrSound (F := F) (s := s) k
-  exact (h1.append h2).append h3
+    (sparkVerifier k addrEnc).RbrSound {st | st.Holds} Set.univ (sparkRbrError F s k) :=
+  ((sparkMemStep_rbrSound (F := F) k addrEnc hk).append
+    (Sumcheck.bundleRounds_rbrSound 3 (le_rfl (a := k))
+      (sparkPoly (F := F) (s := s) (k := k)) degreeOf_sparkPoly_le)).append
+    (sparkFinalStep_rbrSound (F := F) (s := s) k)
 
 /-- Unconditional `ℝ≥0∞` soundness of `sparkVerifier`: whenever `2 ^ k < ringChar F`, every
 plain-model prover strategy convinces `sparkVerifier k addrEnc` on a false statement `¬ st.Holds`
 with probability at most `(2 * (2 ^ s + 2 ^ k) + 3 * k) / |F|`. -/
 theorem sparkIOP_sound (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) (hk : 2 ^ k < ringChar F) :
     (sparkVerifier k addrEnc).Sound (oP := OracleSpec.empty) World.plain {st | st.Holds} Set.univ
-      (((2 * (2 ^ s + 2 ^ k) + 3 * k : ℕ) : ℝ≥0∞) / Fintype.card F) := by
-  rw [← sum_sparkRbrError (F := F) (s := s) (k := k)]
-  exact (sparkIOP_rbrSound k addrEnc hk).sound
+      (((2 * (2 ^ s + 2 ^ k) + 3 * k : ℕ) : ℝ≥0∞) / Fintype.card F) :=
+  sum_sparkRbrError (F := F) (s := s) (k := k) ▸ (sparkIOP_rbrSound k addrEnc hk).sound
 
 /-- Real-valued soundness bound for `sparkVerifier`: whenever `2 ^ k < ringChar F` and
 `¬ st.Holds`, every plain-model prover strategy is accepted with probability at most
@@ -883,15 +769,12 @@ theorem sparkIOP_sound_le (k : ℕ) (addrEnc : (Fin s → Bool) ↪ F) (hk : 2 ^
         {r | r.output = some ()}).toReal ≤
       (2 * (2 ^ s + 2 ^ k) + 3 * k : ℝ) / Fintype.card F := by
   have hsnd := sparkIOP_sound k addrEnc hk st hFalse α P
-  have hset : {r : Execution (sparkSpec F s k) Unit α | r.output = some ()} =
-      {r | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'} := by
-    ext r
-    exact ⟨fun h => ⟨(), trivial, h⟩, fun ⟨⟨⟩, _, h⟩ => h⟩
-  rw [hset]
+  rw [show {r : Execution (sparkSpec F s k) Unit α | r.output = some ()} =
+      {r | ∃ x' ∈ (Set.univ : Set Unit), r.output = some x'} by
+    ext
+    simp [Unique.exists_iff]]
   ennreal_to_real at hsnd
-  refine hsnd.trans_eq ?_
-  push_cast
-  rfl
+  simpa using hsnd
 
 end SparkIOP
 
@@ -908,14 +791,8 @@ private example :
         readTS := fun j => (j.val : ZMod 3)
         finalTS := fun _ => 0 }
     tr.Valid T ∧ tr.val 0 ≠ T (tr.addr 0) := by
-  refine ⟨?_, by decide⟩
   simp only [MemTrace.Valid, initMultiset, auditMultiset, readMultiset, writeMultiset]
-  have hRW : (Finset.univ : Finset (Fin 3)).val.map
-        (fun j => MemEntry.mk (0 : Fin 1) (1 : ZMod 3) ((j.val : ZMod 3) + 1)) =
-      (Finset.univ : Finset (Fin 3)).val.map
-        (fun j => MemEntry.mk (0 : Fin 1) (1 : ZMod 3) (j.val : ZMod 3)) := by
-    decide
-  rw [hRW, add_comm]
+  decide
 
 /- Non-vacuity of `sparkIOP` over `ZMod 101` (`s = 2`, `k = 1`, `addrEncBits`): a 2-entry sparse
 `4 × 4` matrix evaluated at `rx = (2, 3)`, `ry = (5, 7)` has an exact valid claim satisfying
@@ -943,15 +820,9 @@ private example :
             {r | r.output = some ()}).toReal ≤ (15 : ℝ) / 101) ∧
       ((15 : ℝ) / 101 < 1) := by
   intro _ hs addrEnc M rx ry stTrue stFalse
-  have hk : 2 ^ 1 < ringChar (ZMod 101) := by
-    rw [ZMod.ringChar_zmod_n]
-    norm_num
-  have hFalse : ¬ stFalse.Holds := by
-    simp [SparkStatement.Holds, stFalse]
-  refine ⟨rfl, hFalse, sparkIOP_complete 1 addrEnc, fun P => ?_, by norm_num⟩
-  have h := sparkIOP_sound_le 1 addrEnc hk hFalse P
-  refine h.trans_eq ?_
-  rw [ZMod.card 101]
-  norm_num
+  have hk : 2 ^ 1 < ringChar (ZMod 101) := by simp [ZMod.ringChar_zmod_n]
+  have hFalse : ¬ stFalse.Holds := by simp [SparkStatement.Holds, stFalse]
+  refine ⟨rfl, hFalse, sparkIOP_complete 1 addrEnc, fun P =>
+    (sparkIOP_sound_le 1 addrEnc hk hFalse P).trans_eq (by norm_num [ZMod.card]), by norm_num⟩
 
 end Cslib.Crypto.Protocols.Spartan

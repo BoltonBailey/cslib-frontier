@@ -11,14 +11,11 @@ public import CslibFrontier.Crypto.Computational.Paillier.Algebra
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Probability.StatisticalDistance
 
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Lindell '17 Two-Party ECDSA: Algebraic Core and Fixed-Instance Steps
@@ -134,7 +131,6 @@ public section
 namespace Cslib.Crypto.Protocols.Threshold
 
 open Cslib Cslib.Crypto Cslib.Crypto.Paillier Cslib.Crypto.Protocols
-open Cslib.Crypto.Protocols.SigmaProtocol
 open Cslib.Probability Cslib.Probability.PMF
 open scoped Cslib.Probability.PMF ENNReal NNReal
 
@@ -194,15 +190,8 @@ private theorem ecdsaRecoverNoncePoint_ecdsaSign_cand (g : G) (rx : G → ZMod q
     let sig := ecdsaSign g rx x k m'
     ecdsaRecoverNoncePoint g (ecdsaPublicKey g x) m' (sig.1, s') =
       (s'⁻¹ * ((k : ZMod q) * sig.2)) • g := by
-  intro sig
-  have hk0 : (k : ZMod q) ≠ 0 := Units.ne_zero k
-  have hks : (k : ZMod q) * sig.2 = m' + sig.1 * (x : ZMod q) := by
-    simp only [sig, ecdsaSign, mul_inv_cancel_left₀ hk0]
-  calc ecdsaRecoverNoncePoint g (ecdsaPublicKey g x) m' (sig.1, s')
-      = (s'⁻¹ * m' + s'⁻¹ * sig.1 * (x : ZMod q)) • g := by
-          rw [ecdsaRecoverNoncePoint, ecdsaPublicKey, smul_smul, ← add_smul, mul_assoc]
-    _ = (s'⁻¹ * (m' + sig.1 * (x : ZMod q))) • g := by congr 1; ring
-    _ = (s'⁻¹ * ((k : ZMod q) * sig.2)) • g := by rw [hks]
+  simp only [ecdsaRecoverNoncePoint, ecdsaPublicKey, ecdsaSign, smul_smul, ← add_smul,
+    mul_inv_cancel_left₀ (Units.ne_zero k), mul_assoc, ← mul_add]
 
 /-- Whenever `s ≠ 0`, `ecdsaRecoverNoncePoint` recovers the exact nonce point `R = k • g` from
 `(Q, m', r, s)`. -/
@@ -210,19 +199,16 @@ theorem ecdsaRecoverNoncePoint_ecdsaSign (g : G) (rx : G → ZMod q) (x k : (ZMo
     (m' : ZMod q) (hs : (ecdsaSign g rx x k m').2 ≠ 0) :
     ecdsaRecoverNoncePoint g (ecdsaPublicKey g x) m' (ecdsaSign g rx x k m') =
       (k : ZMod q) • g := by
-  rw [ecdsaRecoverNoncePoint_ecdsaSign_cand g rx x k m' (ecdsaSign g rx x k m').2]
-  congr 1
-  field_simp [hs]
+  rw [ecdsaRecoverNoncePoint_ecdsaSign_cand g rx x k m' _, mul_left_comm, inv_mul_cancel₀ hs,
+    mul_one]
 
 /-- **ECDSA correctness**: every signature `(r, s) = ecdsaSign g rx x k m'` with `r ≠ 0` and
 `s ≠ 0` verifies under `Q = x • g`. -/
 theorem ecdsaVerify_ecdsaSign (g : G) (rx : G → ZMod q) (x k : (ZMod q)ˣ) (m' : ZMod q)
     (hr : (ecdsaSign g rx x k m').1 ≠ 0) (hs : (ecdsaSign g rx x k m').2 ≠ 0) :
     ecdsaVerify g rx (ecdsaPublicKey g x) m' (ecdsaSign g rx x k m') = true := by
-  rw [ecdsaVerify_eq_true_iff]
-  refine ⟨hr, hs, ?_⟩
-  rw [ecdsaRecoverNoncePoint_ecdsaSign g rx x k m' hs]
-  rfl
+  rw [ecdsaVerify_eq_true_iff, ecdsaRecoverNoncePoint_ecdsaSign g rx x k m' hs]
+  exact ⟨hr, hs, rfl⟩
 
 /-- Unified single-party ECDSA key-and-signing session sampling uniform `x, k ∈ (ZMod q)ˣ` and
 returning `ECDSASignSession`. Both fixed-instance simulation steps align their ideal worlds with
@@ -291,19 +277,8 @@ theorem lindellEvalC3_eq_paillier (N : ℕ) [NeZero N] (q : ℕ) (x₁_nat : ℕ
         (oneAddPowHom N (.ofAdd (x₁_nat : ZMod N)) * powSelfHom N r_key) mTilde vTilde ρ r₃ =
       oneAddPowHom N (.ofAdd ((ρ * q + mTilde + vTilde * x₁_nat : ℕ) : ZMod N)) *
         powSelfHom N (r_key ^ vTilde * r₃) := by
-  unfold lindellEvalC3
-  rw [mul_pow, oneAddPowHom_pow, ← map_pow (powSelfHom N),
-    ← mul_assoc (oneAddPowHom N (.ofAdd ((ρ * q + mTilde : ℕ) : ZMod N)))
-      (oneAddPowHom N (.ofAdd ((vTilde : ZMod N) * (x₁_nat : ZMod N))))
-      (powSelfHom N (r_key ^ vTilde)),
-    mul_assoc (oneAddPowHom N (.ofAdd ((ρ * q + mTilde : ℕ) : ZMod N)) *
-      oneAddPowHom N (.ofAdd ((vTilde : ZMod N) * (x₁_nat : ZMod N)))),
-    ← map_mul (oneAddPowHom N), ← map_mul (powSelfHom N)]
-  congr 2
-  change Multiplicative.ofAdd
-    (((ρ * q + mTilde : ℕ) : ZMod N) + (vTilde : ZMod N) * (x₁_nat : ZMod N)) = _
-  push_cast
-  rfl
+  simp only [lindellEvalC3, mul_pow, oneAddPowHom_pow, map_mul, map_pow, Nat.cast_add,
+    Nat.cast_mul, ofAdd_add, mul_assoc]
 
 /-- Decryption of `lindellEvalC3` yields `ρ * q + m̃ + ṽ * x₁_nat` modulo `N`. -/
 theorem paillierDecrypt_lindellEvalC3 {N : ℕ} [NeZero N] (hcop : N.Coprime N.totient)
@@ -316,34 +291,13 @@ theorem paillierDecrypt_lindellEvalC3 {N : ℕ} [NeZero N] (hcop : N.Coprime N.t
   rw [lindellEvalC3_eq_paillier, paillierDecrypt_oneAddPowHom_mul hcop]
   rfl
 
-private theorem lindell_mta_unblinded_lt_sq {mTilde vTilde x₁_val : ℕ}
-    (hm : mTilde < q) (hv : vTilde < q) (hx : x₁_val < q) :
-    mTilde + vTilde * x₁_val < q ^ 2 := by
-  have h1 : vTilde ≤ q - 1 := Nat.le_sub_one_of_lt hv
-  have h2 : x₁_val ≤ q - 1 := Nat.le_sub_one_of_lt hx
-  have hq : 1 ≤ q := Nat.Prime.one_le Fact.out
-  have hmul : vTilde * x₁_val ≤ (q - 1) * (q - 1) := Nat.mul_le_mul h1 h2
-  nlinarith [sq q]
-
 /-- **No-wraparound guard**: when `B_ρ * q + q ^ 2 ≤ N`, the integer plaintext
 `ρ * q + m̃ + ṽ * x₁` stays strictly below `N` and therefore never wraps around modulo `N`. -/
 theorem lindell_mta_no_wraparound {N B_ρ mTilde vTilde x₁_val : ℕ} (ρ : Fin B_ρ)
     (hm : mTilde < q) (hv : vTilde < q) (hx : x₁_val < q) (hguard : B_ρ * q + q ^ 2 ≤ N) :
     ρ.val * q + mTilde + vTilde * x₁_val < N := by
-  have hunblind : mTilde + vTilde * x₁_val < q ^ 2 := lindell_mta_unblinded_lt_sq hm hv hx
-  have hρ : ρ.val * q < B_ρ * q :=
-    Nat.mul_lt_mul_of_pos_right ρ.isLt (Nat.Prime.pos Fact.out)
-  omega
-
-private theorem lindell_sPrime_nat_eq {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N.totient)
-    (hguard : B_ρ * q + q ^ 2 ≤ N) {x₁ : (ZMod q)ˣ} {c_key : (ZMod (N ^ 2))ˣ}
-    (hc_key : c_key ∈ (ProbComp.eval (paillierEncrypt N ((x₁ : ZMod q).val : ZMod N))).support)
-    (x₂ k₂ : (ZMod q)ˣ) (r m' : ZMod q) (ρ : Fin B_ρ) (r₃ : (ZMod N)ˣ) :
-    (paillierDecrypt N N.totient (lindellParty2Msg N q B_ρ c_key x₂ k₂ r m' ρ r₃)).val =
-      ρ.val * q + lindellMtilde k₂ m' + lindellVtilde k₂ x₂ r * (x₁ : ZMod q).val := by
-  rw [lindellParty2Msg, paillierDecrypt_lindellEvalC3 hcop q _ _ _ _ hc_key r₃, ZMod.val_natCast]
-  exact Nat.mod_eq_of_lt (lindell_mta_no_wraparound ρ
-    (ZMod.val_lt _) (ZMod.val_lt _) (ZMod.val_lt _) hguard)
+  have hρ := Nat.mul_lt_mul_of_pos_right ρ.isLt (Nat.Prime.pos (Fact.out : q.Prime))
+  nlinarith
 
 /-- **Exact algebraic equivalence**: under `B_ρ * q + q ^ 2 ≤ N`, `lindell2PSign` outputs the
 exact same `(r, s)` pair as single-party `ecdsaSign` with joint key `x₁ * x₂` and joint nonce
@@ -355,12 +309,13 @@ theorem lindell2PSign_eq_ecdsaSign {N B_ρ : ℕ} [NeZero N] (hcop : N.Coprime N
     (x₂ k₁ k₂ : (ZMod q)ˣ) (m' : ZMod q) (ρ : Fin B_ρ) (r₃ : (ZMod N)ˣ) :
     lindell2PSign N g rx c_key x₂ k₁ k₂ m' ρ r₃ =
       ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m' := by
-  unfold lindell2PSign lindellParty1Finish ecdsaSign
-  dsimp only
   refine Prod.ext rfl ?_
-  rw [lindell_sPrime_nat_eq hcop hguard hc_key]
-  simp only [lindellMtilde, lindellVtilde, Nat.cast_add, Nat.cast_mul, ZMod.natCast_self,
-    mul_zero, zero_add, ZMod.natCast_zmod_val, Units.val_mul, mul_inv]
+  dsimp only [lindell2PSign, lindellParty1Finish, lindellParty2Msg, ecdsaSign]
+  rw [paillierDecrypt_lindellEvalC3 hcop q _ _ _ _ hc_key, ZMod.val_natCast,
+    Nat.mod_eq_of_lt (lindell_mta_no_wraparound (mTilde := lindellMtilde k₂ m')
+      (vTilde := lindellVtilde k₂ x₂ _) ρ (ZMod.val_lt _) (ZMod.val_lt _) (ZMod.val_lt _) hguard)]
+  simp only [lindellMtilde, lindellVtilde, Nat.cast_add, Nat.cast_mul, ZMod.natCast_self, mul_zero,
+    zero_add, ZMod.natCast_zmod_val, Units.val_mul, mul_inv]
   ring
 
 /-- **Two-party ECDSA correctness**: under the no-wraparound guard `B_ρ * q + q ^ 2 ≤ N`, any
@@ -461,27 +416,24 @@ theorem lindell_party1_stat_sim_le (N B_ρ : ℕ) [NeZero N] [NeZero B_ρ]
       (lindellParty1SimSPrime N q B_ρ k₁ s) ≤ (q : ℝ) / B_ρ := by
   intro s
   set α : ℕ := lindellMtilde k₂ m' + lindellVtilde k₂ x₂ r * (x₁ : ZMod q).val
-  set d : ℕ := α / q
   have hα_mod : α % q = ((k₁ : ZMod q) * s).val := by
-    rw [← ZMod.val_natCast (n := q) α]
-    refine congrArg ZMod.val ?_
+    refine (ZMod.val_natCast (n := q) α).symm.trans (congrArg ZMod.val ?_)
     simp only [α, s, lindellMtilde, lindellVtilde, Nat.cast_add, Nat.cast_mul,
       ZMod.natCast_zmod_val, Units.val_mul, mul_inv]
     field_simp [Units.ne_zero k₁]
-  have hd_lt : d < q := (Nat.div_lt_iff_lt_mul (Nat.Prime.pos Fact.out)).2 <|
-    (lindell_mta_unblinded_lt_sq (ZMod.val_lt _) (ZMod.val_lt _) (ZMod.val_lt _)).trans_eq (sq q)
-  have hreal : lindellParty1RealSPrime N q B_ρ x₁ x₂ k₂ r m' =
-      (PMF.uniformOfFintype (Fin B_ρ)).map fun ρ =>
-        (((ρ.val + d) * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N) := by
-    refine congrArg (PMF.map · _) (funext fun ρ => congrArg (Nat.cast : ℕ → ZMod N) ?_)
-    have hdiv : q * d + ((k₁ : ZMod q) * s).val = α := hα_mod ▸ Nat.div_add_mod α q
-    rw [Nat.add_assoc (ρ.val * q)]
-    change ρ.val * q + α = (ρ.val + d) * q + ((k₁ : ZMod q) * s).val
-    nlinarith
-  rw [hreal, lindellParty1SimSPrime]
-  refine (dist_uniformOfFintype_fin_map_add_le B_ρ d
-    (fun n => ((n * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N))).trans ?_
-  exact div_le_div_of_nonneg_right (Nat.cast_le.2 hd_lt.le) (Nat.cast_nonneg _)
+  have hd_lt : α / q < q := Nat.div_lt_of_lt_mul (by
+    dsimp only [α, lindellMtilde, lindellVtilde]
+    nlinarith [ZMod.val_lt ((k₂ : ZMod q)⁻¹ * m'),
+      ZMod.val_lt ((k₂ : ZMod q)⁻¹ * r * (x₂ : ZMod q)), ZMod.val_lt (x₁ : ZMod q)])
+  rw [lindellParty1RealSPrime, lindellParty1SimSPrime]
+  convert (dist_uniformOfFintype_fin_map_add_le B_ρ (α / q)
+      (fun n : ℕ => ((n * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N))).trans
+    (div_le_div_of_nonneg_right (Nat.cast_le.2 hd_lt.le) (Nat.cast_nonneg _)) using 3
+  funext ρ
+  have hα_eq := hα_mod ▸ Nat.div_add_mod α q
+  refine congrArg Nat.cast ?_
+  dsimp only [α] at hα_eq ⊢
+  nlinarith
 
 /-- Fixed-instance ciphertext statistical simulation step (tracked in #13744): for fixed shares
 and a supported `c_key`, Party 2's rerandomized `c₃` is within statistical distance `q / B_ρ` of
@@ -495,16 +447,11 @@ theorem lindell_party1_c3_stat_sim_le (N B_ρ : ℕ) [NeZero N] [NeZero B_ρ]
     dist (lindellParty1RealC3 N q B_ρ c_key x₂ k₂ r m')
       (lindellParty1SimC3 N q B_ρ k₁ s) ≤ (q : ℝ) / B_ρ := by
   intro s
-  have hreal : lindellParty1RealC3 N q B_ρ c_key x₂ k₂ r m' =
-      (lindellParty1RealSPrime N q B_ρ x₁ x₂ k₂ r m').bind fun m =>
-        ProbComp.eval (paillierEncrypt N m) := by
-    rw [lindellParty1RealC3, lindellParty1RealSPrime, PMF.bind_map]
-    congr 1
-    funext ρ
-    unfold lindellParty2Msg
-    exact eval_lindellEvalC3_uniform_eq_paillierEncrypt q _ _ _ _ hc_key
-  rw [hreal, lindellParty1SimC3]
-  exact (dist_bind_le _ _ _).trans (lindell_party1_stat_sim_le N B_ρ x₁ x₂ k₁ k₂ r m')
+  rw [lindellParty1SimC3]
+  refine (le_of_eq (congrArg (dist · _) ?_)).trans
+    ((dist_bind_le _ _ _).trans (lindell_party1_stat_sim_le N B_ρ x₁ x₂ k₁ k₂ r m'))
+  rw [lindellParty1RealC3, lindellParty1RealSPrime, PMF.bind_map]
+  exact congrArg _ (funext fun ρ => eval_lindellEvalC3_uniform_eq_paillierEncrypt q _ _ _ _ hc_key)
 
 /-- Real Corrupt-Party-1 session view when honest Party 2 draws uniform `(x₂, k₂)` against
 fixed `(x₁, k₁, c_key)` and Party 1 finishes `s` by decrypting `c₃` via `lindellParty1Finish`. -/
@@ -548,48 +495,26 @@ theorem lindell_party1_session_view_stat_sim_le [Fintype G] (N B_ρ : ℕ) [NeZe
     (k₁ : (ZMod q)ˣ) (m' : ZMod q) :
     dist (lindellParty1RealView N B_ρ g rx c_key x₁ k₁ m')
       (lindellParty1SimView N B_ρ g rx x₁ k₁ m') ≤ (q : ℝ) / B_ρ := by
-  have hsim_reparam : lindellParty1SimView N B_ρ g rx x₁ k₁ m' =
-      (PMF.uniformOfFintype (ZMod q)ˣ).bind fun x₂ =>
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind fun k₂ =>
-          let Q := lindellJointPublicKey g x₁ x₂
-          let Q₂ := ecdsaPublicKey g x₂
-          let R := ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g
-          let R₂ := (k₂ : ZMod q) • g
-          let sig := ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m'
-          (lindellParty1SimC3 N q B_ρ k₁ sig.2).map fun c₃ =>
-            ⟨Q, Q₂, R, R₂, sig, c₃⟩ := by
-    simp only [lindellParty1SimView, ecdsaSignSession, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    relabel_uniform ← (Equiv.mulLeft x₁) with x₂
-    relabel_uniform ← (Equiv.mulLeft k₁) with k₂
-    have hQ2 : (x₁ : ZMod q)⁻¹ • ecdsaPublicKey g (x₁ * x₂) = ecdsaPublicKey g x₂ := by
-      rw [ecdsaPublicKey, ecdsaPublicKey, Units.val_mul, smul_smul,
-        inv_mul_cancel_left₀ (Units.ne_zero x₁)]
-    have hR2 : (k₁ : ZMod q)⁻¹ • ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g = (k₂ : ZMod q) • g := by
-      rw [Units.val_mul, smul_smul, inv_mul_cancel_left₀ (Units.ne_zero k₁)]
-    dsimp only [Equiv.coe_mulLeft]
-    rw [hQ2, hR2]
-    rfl
-  rw [lindellParty1RealView, hsim_reparam, ← closeTo_ofReal_iff_dist_le (by positivity)]
+  rw [← closeTo_ofReal_iff_dist_le (by positivity)]
+  simp only [lindellParty1RealView, lindellParty1SimView, ecdsaSignSession, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+  conv =>
+    arg 2
+    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft x₁)]
+    enter [2, x₂]
+    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft k₁)]
   peel_binds x₂ k₂
-  have hmap_real :
-      (lindellParty1RealC3 N q B_ρ c_key x₂ k₂ (rx (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g))
-          m').map (fun c₃ => (⟨lindellJointPublicKey g x₁ x₂, ecdsaPublicKey g x₂,
-            ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g, (k₂ : ZMod q) • g,
-            (rx (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g),
-              lindellParty1Finish N q N.totient k₁ c₃), c₃⟩ : LindellParty1View N q G)) =
-        (lindellParty1RealC3 N q B_ρ c_key x₂ k₂ (rx (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g))
-          m').map fun c₃ => ⟨lindellJointPublicKey g x₁ x₂, ecdsaPublicKey g x₂,
-            ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g, (k₂ : ZMod q) • g,
-            ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m', c₃⟩ := by
-    simp only [lindellParty1RealC3, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin B_ρ))) (funext fun ρ =>
-      congrArg (PMF.map · (PMF.uniformOfFintype (ZMod N)ˣ)) (funext fun r₃ => ?_))
-    exact congrArg (LindellParty1View.mk (lindellJointPublicKey g x₁ x₂) (ecdsaPublicKey g x₂)
-      (((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g) ((k₂ : ZMod q) • g) · _)
-      (lindell2PSign_eq_ecdsaSign hcop hguard g rx hc_key x₂ k₁ k₂ m' ρ r₃)
-  rw [hmap_real, closeTo_ofReal_iff_dist_le (by positivity)]
-  exact (dist_map_le _ _ _).trans (lindell_party1_c3_stat_sim_le N B_ρ hc_key x₂ k₁ k₂ _ m')
+  simp only [Equiv.coe_mulLeft, lindellJointPublicKey, ecdsaPublicKey, Units.val_mul, smul_smul,
+    inv_mul_cancel_left₀ (Units.ne_zero x₁), inv_mul_cancel_left₀ (Units.ne_zero k₁)]
+  rw [closeTo_ofReal_iff_dist_le (by positivity)]
+  refine (le_of_eq (congrArg (dist · _) ?_)).trans
+    ((dist_map_le _ _ _).trans (lindell_party1_c3_stat_sim_le N B_ρ hc_key x₂ k₁ k₂ _ m'))
+  rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
+  refine PMF.bind_congr_on_support _ _ _ fun c₃ hc₃ => ?_
+  simp only [lindellParty1RealC3, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hc₃
+  obtain ⟨ρ, _, r₃, _, rfl⟩ := hc₃
+  exact congrArg (fun s => PMF.pure (LindellParty1View.mk _ _ _ _ s _))
+    (lindell2PSign_eq_ecdsaSign hcop hguard g rx hc_key x₂ k₁ k₂ m' ρ r₃)
 
 end CorruptParty1
 
@@ -598,16 +523,10 @@ end CorruptParty1
 theorem lindell_modulus_sizing_bound {q N B_ρ σ : ℕ} [NeZero B_ρ]
     (hguard : B_ρ * q + q ^ 2 ≤ N) (hstat : (q : ℝ) / B_ρ ≤ 1 / (2 ^ σ : ℝ)) :
     q ^ 2 * 2 ^ σ + q ^ 2 ≤ N := by
-  have hBpos : (0 : ℝ) < B_ρ := Nat.cast_pos.mpr (NeZero.pos B_ρ)
-  have h2pos : (0 : ℝ) < (2 ^ σ : ℝ) := by positivity
-  have hBge : (q : ℝ) * (2 ^ σ : ℝ) ≤ (B_ρ : ℝ) := by
-    rw [div_le_div_iff₀ hBpos h2pos] at hstat
-    linarith
-  have hBnat : q * 2 ^ σ ≤ B_ρ := by exact_mod_cast hBge
-  have hmul : q ^ 2 * 2 ^ σ ≤ B_ρ * q := by
-    calc q ^ 2 * 2 ^ σ = (q * 2 ^ σ) * q := by ring
-      _ ≤ B_ρ * q := Nat.mul_le_mul_right q hBnat
-  omega
+  have hBnat : q * 2 ^ σ ≤ B_ρ := by
+    have := (div_le_div_iff₀ (Nat.cast_pos.2 (NeZero.pos B_ρ)) (by positivity)).1 hstat
+    exact_mod_cast (by linarith : (q : ℝ) * 2 ^ σ ≤ B_ρ)
+  nlinarith
 
 /-! ### 3B. Semi-Honest Corrupt-Party-2 Hybrid Step -/
 
@@ -615,34 +534,6 @@ section CorruptParty2
 
 variable {q : ℕ} [Fact q.Prime] {G C : Type} [AddCommGroup G] [Module (ZMod q) G]
   [Fintype C] [Nonempty C]
-
-private theorem schnorr_eval_eq_sim {α : Type*} (ι : C ↪ ZMod q) (g : G) (x : ZMod q)
-    (f : G × C × ZMod q → PMF α) :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype C).bind fun c => f (r • g, c, r + ι c * x)) =
-      ((PMF.uniformOfFintype C).bind fun c =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun z => f (z • g - ι c • (x • g), c, z)) := by
-  classical
-  have hconv : ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype C).map fun c => (r • g, c, r + ι c * x)) =
-      ((PMF.uniformOfFintype C).bind fun c =>
-        (PMF.uniformOfFintype (ZMod q)).map fun z => (z • g - ι c • (x • g), c, z)) := by
-    have hlhs : ((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-        (PMF.uniformOfFintype C).map fun c => (r • g, c, r + ι c * x)) =
-        (SigmaProtocol.schnorr ι g).conversation x (x • g) := by
-      simp only [SigmaProtocol.conversation, SigmaProtocol.schnorr, SigmaProtocol.linear,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, LinearMap.toSpanSingleton_apply,
-        smul_eq_mul, ← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    rw [hlhs, (schnorr_specialHVZK (ι := ι) (g := g)).conversation_eq rfl]
-    simp only [linearSimulate, LinearMap.toSpanSingleton_apply, id_eq, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-  calc _ = (((PMF.uniformOfFintype (ZMod q)).bind fun r =>
-      (PMF.uniformOfFintype C).map fun c => (r • g, c, r + ι c * x)).bind f) := by
-        simp only [← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    _ = (((PMF.uniformOfFintype C).bind fun c =>
-      (PMF.uniformOfFintype (ZMod q)).map fun z => (z • g - ι c • (x • g), c, z)).bind f) :=
-        congrArg (·.bind f) hconv
-    _ = _ := by simp only [← PMF.bind_pure_comp, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
 
 /-- Non-ciphertext ECDSA and Schnorr portion of a semi-honest Corrupt-Party-2 view. -/
 @[ext] structure LindellParty2State (q : ℕ) (G C : Type) where
@@ -715,37 +606,20 @@ theorem eval_lindellParty2RealView_eq_hybrid (N : ℕ) [NeZero N] (ι : C ↪ ZM
     (g : G) (rx : G → ZMod q) (x₂ k₂ : (ZMod q)ˣ) (m' : ZMod q) :
     ProbComp.eval (lindellParty2RealView N ι g rx x₂ k₂ m') =
       ProbComp.eval (lindellParty2HybridView N ι g rx x₂ k₂ m') := by
-  classical
   simp only [lindellParty2RealView, lindellParty2HybridView, ecdsaSignSession,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
   relabel_uniform (Equiv.mulRight x₂) with x₁
   relabel_uniform (Equiv.mulRight k₂) with k₁
-  have hQ₁ : (x₂ : ZMod q)⁻¹ • ecdsaPublicKey g (x₁ * x₂) = (x₁ : ZMod q) • g := by
-    rw [ecdsaPublicKey, Units.val_mul, smul_smul, mul_comm (x₁ : ZMod q),
-      inv_mul_cancel_left₀ (Units.ne_zero x₂)]
-  have hR₁ : (k₂ : ZMod q)⁻¹ • ((k₁ * k₂ : (ZMod q)ˣ) : ZMod q) • g = (k₁ : ZMod q) • g := by
-    rw [Units.val_mul, smul_smul, mul_comm (k₁ : ZMod q), inv_mul_cancel_left₀ (Units.ne_zero k₂)]
-  dsimp only [Equiv.coe_mulRight]
-  rw [mul_inv_cancel_right, hQ₁, hR₁]
-  simp only [lindellJointPublicKey, ecdsaPublicKey]
-  let tail : (G × C × ZMod q) → (G × C × ZMod q) → PMF (LindellParty2View N q G C) :=
-    fun πQ₁ πR₁ =>
-      (ProbComp.eval (paillierEncrypt N ((x₁ : ZMod q).val : ZMod N))).bind fun a_4 =>
-        PMF.pure ({
-          state :=
-            { pk := ((x₁ * x₂ : (ZMod q)ˣ) : ZMod q) • g, pk1 := (x₁ : ZMod q) • g,
-              pokKey1 := πQ₁, noncePoint1 := (k₁ : ZMod q) • g, pokNonce1 := πR₁,
-              sig := ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m' },
-          cKey := a_4 } : LindellParty2View N q G C)
-  have h1 := schnorr_eval_eq_sim ι g (x₁ : ZMod q) fun πQ₁ =>
-    (PMF.uniformOfFintype (ZMod q)).bind fun a_2 =>
-      (PMF.uniformOfFintype C).bind fun a_3 =>
-        tail πQ₁ (a_2 • g, a_3, a_2 + ι a_3 * (k₁ : ZMod q))
-  have h2 (a : C) (a_1 : ZMod q) := schnorr_eval_eq_sim ι g (k₁ : ZMod q)
-    (tail (a_1 • g - ι a • (x₁ : ZMod q) • g, a, a_1))
-  refine h1.trans ?_
-  congr 1; funext a; congr 1; funext a_1
-  exact h2 a a_1
+  simp only [Equiv.coe_mulRight, lindellJointPublicKey, ecdsaPublicKey, Units.val_mul, smul_smul,
+    mul_inv_cancel_right, mul_comm (x₁ : ZMod q), mul_comm (k₁ : ZMod q),
+    inv_mul_cancel_left₀ (Units.ne_zero x₂), inv_mul_cancel_left₀ (Units.ne_zero k₂)]
+  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q))]
+  peel_binds cQ₁
+  relabel_uniform (Equiv.addRight (ι cQ₁ * (x₁ : ZMod q))) with rQ
+  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod q))]
+  peel_binds cR₁
+  relabel_uniform (Equiv.addRight (ι cR₁ * (k₁ : ZMod q))) with rR
+  simp only [Equiv.coe_addRight, add_smul, add_sub_cancel_right]
 
 end CorruptParty2
 
@@ -771,29 +645,6 @@ well-formedness checks on `c_key` and `c₃` are omitted. -/
     (mTilde vTilde τ : ℕ) (r₃ : (ZMod N)ˣ) : (ZMod (N ^ 2))ˣ :=
   lindellEvalC3 N q c_key (lindellMaliciousOffset N q mTilde vTilde τ) (vTilde + q) 0 r₃
 
-private theorem lindellMalicious_bounds {N mTilde vTilde τ x₁_val : ℕ}
-    (hv : vTilde < q) (hτ1 : 1 ≤ τ) (hτq : τ < q) (hx : x₁_val < q) (hN : 2 * q ^ 2 ≤ N) :
-    let v_mal := vTilde + q
-    let Δ := lindellMaliciousOffset N q mTilde vTilde τ
-    (x₁_val < τ → Δ + v_mal * x₁_val < N) ∧
-    (τ ≤ x₁_val → N ≤ Δ + v_mal * x₁_val ∧ Δ + v_mal * x₁_val < 2 * N) := by
-  intro v_mal Δ
-  have hv_lt : v_mal < 2 * q := by omega
-  have hvτ_lt : v_mal * τ < 2 * q ^ 2 := by simpa [sq, mul_assoc] using Nat.mul_lt_mul'' hv_lt hτq
-  have hshift : (mTilde + q - (N - v_mal * τ) % q) % q < q := Nat.mod_lt _ (Nat.Prime.pos Fact.out)
-  refine ⟨fun hlt => ?_, fun hge => ?_⟩
-  · have hmul : v_mal * x₁_val ≤ v_mal * (τ - 1) := Nat.mul_le_mul_left v_mal (by omega)
-    have hstep : v_mal * (τ - 1) + v_mal = v_mal * τ := by
-      rw [← Nat.mul_succ, Nat.succ_eq_add_one, Nat.sub_add_cancel hτ1]
-    change N - v_mal * τ + (mTilde + q - (N - v_mal * τ) % q) % q + v_mal * x₁_val < N; omega
-  · have hlo := Nat.mul_le_mul_left v_mal hge
-    have hhi : v_mal * x₁_val < 2 * q ^ 2 := by
-      simpa [sq, mul_assoc] using Nat.mul_lt_mul'' hv_lt hx
-    have hv_le := Nat.le_mul_of_pos_right v_mal hτ1
-    change N ≤ N - v_mal * τ + (mTilde + q - (N - v_mal * τ) % q) % q + v_mal * x₁_val ∧
-      N - v_mal * τ + (mTilde + q - (N - v_mal * τ) % q) % q + v_mal * x₁_val < 2 * N
-    omega
-
 /-- **Active Selective-Failure Counterexample (Omitting ZK Verification)**: when a malicious
 Party 2 omits ZK well-formedness proofs and submits `lindellMaliciousC3` for threshold
 `1 ≤ τ < q`, Party 1's finished signature `s_mal` equals the honest signature `s_honest` iff
@@ -817,42 +668,38 @@ theorem lindell_malformed_c3_leakage {N : ℕ} [NeZero N] (hcop : N.Coprime N.to
   set Δ := lindellMaliciousOffset N q mTilde vTilde τ
   set raw := Δ + (vTilde + q) * (x₁ : ZMod q).val
   have hdec : (paillierDecrypt N N.totient c₃_mal).val = raw % N := by
-    have h := paillierDecrypt_lindellEvalC3 hcop q (x₁ : ZMod q).val Δ (vTilde + q) 0 hc_key r₃
-    simp only [zero_mul, zero_add] at h
-    change (paillierDecrypt N N.totient (lindellEvalC3 N q c_key Δ (vTilde + q) 0 r₃)).val = raw % N
-    rw [h, ZMod.val_natCast]
+    simpa only [c₃_mal, lindellMaliciousC3, zero_mul, zero_add, ZMod.val_natCast] using
+      congrArg ZMod.val (paillierDecrypt_lindellEvalC3 hcop q _ Δ (vTilde + q) 0 hc_key r₃)
   have hΔq : (Δ : ZMod q) = (mTilde : ZMod q) := by
-    have hq : 0 < q := Nat.Prime.pos Fact.out
-    set L := N - (vTilde + q) * τ
-    have hL : L % q < q := Nat.mod_lt L hq
-    exact (ZMod.natCast_eq_natCast_iff' _ _ _).2 <| by
-      calc (L + (mTilde + q - L % q) % q) % q
-          = (L % q + (mTilde + q - L % q) % q) % q := by rw [Nat.add_mod, Nat.mod_mod]
-        _ = (L % q + (mTilde + q - L % q)) % q := Nat.add_mod_mod _ _ _
-        _ = mTilde % q := by rw [show L % q + (mTilde + q - L % q) = mTilde + q by omega,
-            Nat.add_mod_right]
+    have hle := (Nat.mod_lt (N - (vTilde + q) * τ) (Nat.Prime.pos (Fact.out : q.Prime))).le.trans
+      (Nat.le_add_left q mTilde)
+    simp [Δ, lindellMaliciousOffset, Nat.cast_sub hle]
   have hk1 : (k₁ : ZMod q) ≠ 0 := Units.ne_zero k₁
   have hraw_q : (raw : ZMod q) = (k₁ : ZMod q) * s_honest := by
     simp only [raw, Nat.cast_add, Nat.cast_mul, hΔq, ZMod.natCast_self, add_zero, mTilde, vTilde,
       lindellMtilde, lindellVtilde, ZMod.natCast_zmod_val, s_honest, ecdsaSign, r, Units.val_mul,
       mul_inv]
     field_simp [hk1]
-  have hbounds := lindellMalicious_bounds (N := N) (mTilde := mTilde) (vTilde := vTilde) (τ := τ)
-    (x₁_val := (x₁ : ZMod q).val) (ZMod.val_lt _) hτ1 hτq (ZMod.val_lt _) hN
-  constructor
-  · intro hlt
-    have hmod : raw % N = raw := Nat.mod_eq_of_lt (hbounds.1 hlt)
-    rw [show s_mal = (k₁ : ZMod q)⁻¹ * ((paillierDecrypt N N.totient c₃_mal).val : ZMod q)
-      from rfl, hdec, hmod, hraw_q, inv_mul_cancel_left₀ hk1]
-  · intro hge
-    obtain ⟨hlo, hhi⟩ := hbounds.2 hge
-    have hmod : raw % N = raw - N := by
-      rw [Nat.mod_eq_sub_mod hlo, Nat.mod_eq_of_lt (by omega)]
+  have hv_lt : vTilde < q := ZMod.val_lt _
+  have hbounds : (vTilde + q) * τ < 2 * q ^ 2 ∧ (vTilde + q) * (x₁ : ZMod q).val < 2 * q ^ 2 ∧
+      vTilde + q ≤ (vTilde + q) * τ :=
+    ⟨by nlinarith, by nlinarith [ZMod.val_lt (x₁ : ZMod q)], Nat.le_mul_of_pos_right _ hτ1⟩
+  have hshift := Nat.mod_lt (mTilde + q - (N - (vTilde + q) * τ) % q)
+    (Nat.Prime.pos (Fact.out : q.Prime))
+  refine ⟨fun hlt => ?_, fun hge => ?_⟩
+  · have : (vTilde + q) * (x₁ : ZMod q).val + (vTilde + q) ≤ (vTilde + q) * τ := by nlinarith
+    simp only [s_mal, lindellParty1Finish, hdec, Nat.mod_eq_of_lt (show raw < N by
+      dsimp only [raw, Δ, lindellMaliciousOffset]
+      omega), hraw_q, inv_mul_cancel_left₀ hk1]
+  · have ⟨hlo, hhi⟩ : N ≤ raw ∧ raw - N < N := by
+      have : (vTilde + q) * τ ≤ (vTilde + q) * (x₁ : ZMod q).val := Nat.mul_le_mul_left _ hge
+      dsimp only [raw, Δ, lindellMaliciousOffset]
+      omega
     have hs_eq : s_mal = s_honest - (k₁ : ZMod q)⁻¹ * (N : ZMod q) := by
-      rw [show s_mal = (k₁ : ZMod q)⁻¹ * ((paillierDecrypt N N.totient c₃_mal).val : ZMod q)
-        from rfl, hdec, hmod, Nat.cast_sub hlo, hraw_q, mul_sub, inv_mul_cancel_left₀ hk1]
-    refine ⟨hs_eq, fun heq => hndvd ((ZMod.natCast_eq_zero_iff N q).mp ?_)⟩
-    exact (mul_eq_zero.mp (sub_eq_self.mp (hs_eq ▸ heq))).resolve_left (inv_ne_zero hk1)
+      simp only [s_mal, lindellParty1Finish, hdec, Nat.mod_eq_sub_mod hlo, Nat.mod_eq_of_lt hhi,
+        Nat.cast_sub hlo, hraw_q, mul_sub, inv_mul_cancel_left₀ hk1]
+    exact ⟨hs_eq, fun heq => hndvd ((ZMod.natCast_eq_zero_iff N q).mp
+      ((mul_eq_zero.mp (sub_eq_self.mp (hs_eq ▸ heq))).resolve_left (inv_ne_zero hk1)))⟩
 
 /-- **Exact 1-Bit Selective-Failure Oracle**: under the elliptic-curve 2-to-1 `x`-coordinate
 symmetry condition `∀ a b, rx (a • g) = rx (b • g) → a = b ∨ a = -b` (which holds both for
@@ -878,40 +725,18 @@ theorem lindell_malformed_c3_verify_eq_decide {N : ℕ} [NeZero N] (hcop : N.Cop
   have hleak := lindell_malformed_c3_leakage hcop hndvd hN hτ1 hτq g rx hc_key x₂ k₁ k₂ m' r₃
   dsimp only at hleak
   by_cases hlt : (x₁ : ZMod q).val < τ
-  · have hsm : s_mal = (ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').2 := hleak.1 hlt
-    rw [decide_eq_true hlt, hsm]
+  · rw [decide_eq_true hlt, show s_mal = _ from hleak.1 hlt]
     exact ecdsaVerify_ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m' hr hs
-  · rw [decide_eq_false hlt, Bool.eq_false_iff]
-    intro hver
-    rw [ecdsaVerify_eq_true_iff] at hver
-    obtain ⟨_, hsmal0, hrx⟩ := hver
+  · rw [decide_eq_false hlt, Bool.eq_false_iff, Ne, ecdsaVerify_eq_true_iff]
+    rintro ⟨_, hsmal0, hrx⟩
     obtain ⟨hshift, hne⟩ := hleak.2 (Nat.le_of_not_lt hlt)
-    set k : (ZMod q)ˣ := k₁ * k₂
-    set s_hon : ZMod q := (ecdsaSign g rx (x₁ * x₂) k m').2
-    change rx (ecdsaRecoverNoncePoint g (ecdsaPublicKey g (x₁ * x₂)) m'
-      ((ecdsaSign g rx (x₁ * x₂) k m').1, s_mal)) = rx ((k : ZMod q) • g) at hrx
-    rw [ecdsaRecoverNoncePoint_ecdsaSign_cand] at hrx
-    have hk0 : (k : ZMod q) ≠ 0 := Units.ne_zero k
-    rcases hrx_sym _ _ hrx with heq_a | hneg_a
-    · apply hne
-      have hmul : s_mal⁻¹ * s_hon = 1 := mul_left_cancel₀ hk0 (by
-        simpa [mul_comm, mul_left_comm, mul_assoc] using heq_a)
-      have := congrArg (s_mal * ·) hmul
-      simpa [mul_inv_cancel_left₀ hsmal0] using this.symm
-    · have hmul : s_mal⁻¹ * s_hon = -1 := mul_left_cancel₀ hk0 (by
-        calc (k : ZMod q) * (s_mal⁻¹ * s_hon) = s_mal⁻¹ * ((k : ZMod q) * s_hon) := by ring
-          _ = -(k : ZMod q) := hneg_a
-          _ = (k : ZMod q) * (-1) := by ring)
-      have hs_neg : s_hon = -s_mal := by
-        have := congrArg (s_mal * ·) hmul
-        simpa [mul_inv_cancel_left₀ hsmal0] using this
-      apply hne_neg
-      have h2s : 2 * s_hon = (k₁ : ZMod q)⁻¹ * (N : ZMod q) := by
-        have hs_eq : s_mal = s_hon - (k₁ : ZMod q)⁻¹ * (N : ZMod q) := hshift
-        rw [hs_eq] at hs_neg
-        linear_combination hs_neg
-      calc 2 * (k₁ : ZMod q) * s_hon = (k₁ : ZMod q) * (2 * s_hon) := by ring
-        _ = (N : ZMod q) := by rw [h2s, mul_inv_cancel_left₀ (Units.ne_zero k₁)]
+    rw [lindellJointPublicKey, show (r, s_mal) = ((ecdsaSign g rx (x₁ * x₂) (k₁ * k₂) m').1, s_mal)
+      from rfl, ecdsaRecoverNoncePoint_ecdsaSign_cand] at hrx
+    rcases hrx_sym _ _ hrx with h | h <;> field_simp [hsmal0] at h
+    · exact hne h.symm
+    · rw [show s_mal = _ from hshift] at h
+      field_simp [Units.ne_zero k₁] at h
+      exact hne_neg (by linear_combination h)
 
 end SelectiveFailureAttack
 

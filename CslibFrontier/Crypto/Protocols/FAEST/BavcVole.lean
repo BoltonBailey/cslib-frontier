@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.FAEST.Challenge
 public import CslibFrontier.Crypto.Protocols.FAEST.Conversion
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 import CslibFrontier.Foundations.Data.Nat.Div
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-Tree FAEST v2.0 BAVC, OneTree Co-Path Counting, and BAVC-to-VOLE Conversion
@@ -114,65 +113,34 @@ abbrev treeDepth (p : FaestBavcParams) (i : ℕ) : ℕ := p.chal.blockWidth i
   p.tau1 * 2 ^ p.largeDepth + p.tau0 * 2 ^ (p.largeDepth - 1)
 
 /-- Every `FaestBavcParams` has at least one total leaf (`1 ≤ L`). -/
-theorem totalLeavesL_pos (p : FaestBavcParams) : 1 ≤ p.totalLeavesL := by
-  dsimp only [totalLeavesL, tau0, tau1]
-  have hpos : 0 < p.chal.repetitions := p.chal.repetitions_pos
-  have hsum := p.chal.smallCount_add_largeCount
-  have hpow1 : 1 ≤ 2 ^ p.largeDepth := Nat.one_le_two_pow
-  have hpow0 : 1 ≤ 2 ^ (p.largeDepth - 1) := Nat.one_le_two_pow
-  by_cases h1 : p.chal.largeCount = 0
-  · have hmul := Nat.mul_le_mul (show 1 ≤ p.chal.smallCount by omega) hpow0
-    omega
-  · have hmul := Nat.mul_le_mul (show 1 ≤ p.chal.largeCount by omega) hpow1
-    omega
+theorem totalLeavesL_pos (p : FaestBavcParams) : 1 ≤ p.totalLeavesL :=
+  Nat.le_trans (Nat.succ_le_of_lt p.chal.repetitions_pos) <| by
+    rw [← p.chal.smallCount_add_largeCount, Nat.add_comm]
+    simpa only [totalLeavesL, tau0, tau1, mul_one] using Nat.add_le_add
+      (Nat.mul_le_mul_left p.chal.largeCount (Nat.one_le_two_pow (n := p.largeDepth)))
+      (Nat.mul_le_mul_left p.chal.smallCount (Nat.one_le_two_pow (n := p.largeDepth - 1)))
 
 end FaestBavcParams
-
-private theorem sum_treeDepth_prefix (p : FaestBavcParams) (n : ℕ) :
-    ∑ i : Fin n, p.treeDepth i.val = p.chal.blockOffset n := by
-  induction n with
-  | zero =>
-    simp only [Finset.univ_eq_empty, Finset.sum_empty, ChallengeParams.blockOffset_zero]
-  | succ m ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last]
-    rw [ih, ChallengeParams.blockOffset_succ]
 
 /-- **Exact challenge bit-width identity**: the `τ` tree depths sum to exactly `n_Δ = λ - w`. -/
 theorem sum_treeDepth_eq_nDelta (p : FaestBavcParams) :
     ∑ i : Fin p.tau, p.treeDepth i.val = p.nDelta := by
-  rw [sum_treeDepth_prefix]
-  exact p.chal.blockOffset_repetitions
+  suffices ∀ n, ∑ i : Fin n, p.treeDepth i.val = p.chal.blockOffset n from
+    (this p.tau).trans p.chal.blockOffset_repetitions
+  intro n
+  induction n with
+  | zero => simp [ChallengeParams.blockOffset_zero]
+  | succ m ih => simp [Fin.sum_univ_castSucc, ih, ChallengeParams.blockOffset_succ]
 
 /-- **Exact total leaf-count identity**: `∑_{i < τ} 2 ^ d_i = L = τ₁ · 2^k + τ₀ · 2^{k-1}`. -/
 theorem sum_treeLeaves_eq_totalLeavesL (p : FaestBavcParams) :
     ∑ i : Fin p.tau, 2 ^ p.treeDepth i.val = p.totalLeavesL := by
-  have hrew : ∑ i : Fin p.tau, 2 ^ p.treeDepth i.val =
-      ∑ i : Fin p.tau,
-        if i.val < p.tau1 then 2 ^ p.largeDepth else 2 ^ (p.largeDepth - 1) := by
-    refine Finset.sum_congr rfl fun i _ => ?_
-    dsimp only [FaestBavcParams.treeDepth, ChallengeParams.blockWidth, FaestBavcParams.tau1,
-      FaestBavcParams.largeDepth]
-    by_cases h : i.val < p.chal.largeCount <;> simp only [h, ↓reduceIte]
-  rw [hrew, Finset.sum_ite, Finset.sum_const, Finset.sum_const, smul_eq_mul, smul_eq_mul]
-  have hle : p.tau1 ≤ p.tau := p.chal.largeCount_le
-  have hc1 : (Finset.univ.filter fun i : Fin p.tau => i.val < p.tau1).card = p.tau1 := by
-    have hbij : (Finset.univ.filter fun i : Fin p.tau => i.val < p.tau1).card =
-        (Finset.univ : Finset (Fin p.tau1)).card :=
-      Finset.card_bij (fun i hi => ⟨i.val, (Finset.mem_filter.mp hi).2⟩)
-        (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-        (fun j _ => ⟨⟨j.val, lt_of_lt_of_le j.isLt hle⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩, Fin.ext rfl⟩)
-    rw [hbij, Finset.card_univ, Fintype.card_fin]
-  have hc2 : (Finset.univ.filter fun i : Fin p.tau => ¬ i.val < p.tau1).card = p.tau0 := by
-    have hadd := Finset.card_filter_add_card_filter_not
-      (s := (Finset.univ : Finset (Fin p.tau))) (p := fun i : Fin p.tau => i.val < p.tau1)
-    rw [hc1, Finset.card_univ, Fintype.card_fin] at hadd
-    dsimp only [FaestBavcParams.tau0, FaestBavcParams.tau, FaestBavcParams.tau1,
-      ChallengeParams.smallCount] at hadd ⊢
-    omega
-  rw [hc1, hc2]
-  rfl
+  rw [Fin.sum_univ_eq_sum_range (fun i => 2 ^ p.treeDepth i),
+    show p.tau = p.tau1 + p.tau0 from
+      ((Nat.add_comm ..).trans p.chal.smallCount_add_largeCount).symm,
+    Finset.sum_range_add, Finset.sum_congr rfl (g := fun _ => 2 ^ p.largeDepth) fun i hi => by
+      simp [ChallengeParams.blockWidth, Finset.mem_range.mp hi]]
+  simp [ChallengeParams.blockWidth, FaestBavcParams.totalLeavesL]
 
 /-! ### 2. OneTree Leaf Placement (`posInTree`), Marking, and Co-Path Counting -/
 
@@ -186,46 +154,35 @@ theorem sum_treeLeaves_eq_totalLeavesL (p : FaestBavcParams) :
   else
     (p.totalLeavesL - 1) + p.tau * half + p.tau1 * (j.val - half) + i.val
 
-private theorem two_pow_largeDepth_eq (p : FaestBavcParams) :
-    2 ^ p.largeDepth = 2 * 2 ^ (p.largeDepth - 1) := by
-  have hk : 1 ≤ p.largeDepth := p.chal.largeWidth_pos
-  have hsucc : p.largeDepth = (p.largeDepth - 1) + 1 := by omega
-  conv_lhs => rw [hsucc, Nat.pow_succ, Nat.mul_comm]
-
 private theorem largeIndex_of_ge_half (p : FaestBavcParams) (i : Fin p.tau)
     (j : Fin (2 ^ p.treeDepth i.val)) (hge : ¬ j.val < 2 ^ (p.largeDepth - 1)) :
-    i.val < p.tau1 := by
-  by_contra h
-  have hd : p.treeDepth i.val = p.largeDepth - 1 := by
-    simp only [ChallengeParams.blockWidth, h, ↓reduceIte]
-  exact hge (Nat.lt_of_lt_of_eq j.isLt (congrArg (2 ^ ·) hd))
+    i.val < p.tau1 :=
+  Decidable.byContradiction fun h =>
+    hge (by simpa only [ChallengeParams.blockWidth, h, ↓reduceIte] using j.isLt)
 
 /-- Every `posInTree p i j` lies strictly inside the OneTree leaf band `[L - 1, 2 * L - 1)`. -/
 theorem posInTree_bounds (p : FaestBavcParams) (i : Fin p.tau)
     (j : Fin (2 ^ p.treeDepth i.val)) :
     p.totalLeavesL - 1 ≤ posInTree p i j ∧ posInTree p i j < 2 * p.totalLeavesL - 1 := by
-  have hL : 1 ≤ p.totalLeavesL := p.totalLeavesL_pos
-  have htot : p.tau * 2 ^ (p.largeDepth - 1) +
-      p.tau1 * 2 ^ (p.largeDepth - 1) = p.totalLeavesL := by
+  have hL := p.totalLeavesL_pos
+  have h2 : 2 ^ p.largeDepth = 2 * 2 ^ (p.largeDepth - 1) :=
+    (congrArg (2 ^ ·) (Nat.sub_add_cancel p.chal.largeWidth_pos).symm).trans
+      ((Nat.pow_succ ..).trans (Nat.mul_comm ..))
+  have htot :
+      p.tau * 2 ^ (p.largeDepth - 1) + p.tau1 * 2 ^ (p.largeDepth - 1) = p.totalLeavesL := by
     have hsum : p.tau0 + p.tau1 = p.tau := p.chal.smallCount_add_largeCount
-    unfold FaestBavcParams.totalLeavesL
-    rw [two_pow_largeDepth_eq, ← hsum]
+    rw [FaestBavcParams.totalLeavesL, ← hsum, h2]
     ring
-  unfold posInTree
-  dsimp only
+  dsimp only [posInTree]
   split_ifs with hlt
-  · have h1 := Nat.mul_add_lt_mul_of_lt_of_lt hlt i.isLt
-    rw [Nat.mul_comm (2 ^ (p.largeDepth - 1))] at h1
+  · have := Nat.mul_succ p.tau j.val ▸ Nat.mul_le_mul_left p.tau hlt
     omega
-  · have hi1 : i.val < p.tau1 := largeIndex_of_ge_half p i j hlt
-    have hd : p.treeDepth i.val = p.largeDepth := by
-      simp only [ChallengeParams.blockWidth, hi1, ↓reduceIte]
-    have hj : j.val < 2 ^ p.largeDepth := Nat.lt_of_lt_of_eq j.isLt (congrArg (2 ^ ·) hd)
-    have h2 := Nat.mul_add_lt_mul_of_lt_of_lt
-      (show j.val - 2 ^ (p.largeDepth - 1) < 2 ^ (p.largeDepth - 1) by
-        have := two_pow_largeDepth_eq p
-        omega) hi1
-    rw [Nat.mul_comm (2 ^ (p.largeDepth - 1))] at h2
+  · have hi1 := largeIndex_of_ge_half p i j hlt
+    have hj : j.val < 2 ^ p.largeDepth := by
+      simpa only [ChallengeParams.blockWidth, hi1, ↓reduceIte] using j.isLt
+    have := Nat.mul_succ p.tau1 (j.val - 2 ^ (p.largeDepth - 1)) ▸
+      Nat.mul_le_mul_left p.tau1
+        (show j.val - 2 ^ (p.largeDepth - 1) + 1 ≤ 2 ^ (p.largeDepth - 1) by omega)
     omega
 
 /-- Typed OneTree leaf index in `Fin (2 * L - 1)` produced by `posInTree`. -/
@@ -239,32 +196,24 @@ theorem posInTree_injective (p : FaestBavcParams) :
     Function.Injective (fun q : Σ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val) =>
       posInTree p q.1 q.2) := by
   rintro ⟨i₁, j₁⟩ ⟨i₂, j₂⟩ heq
-  unfold posInTree at heq
-  dsimp only at heq
+  dsimp only [posInTree] at heq
   split_ifs at heq with h1 h2 h2
   · obtain ⟨hj, hi⟩ := Nat.mul_add_inj_right (a₁ := j₁.val) (a₂ := j₂.val) i₁.isLt i₂.isLt (by
       rw [Nat.mul_comm j₁.val, Nat.mul_comm j₂.val]
       omega)
-    have hfi : i₁ = i₂ := Fin.ext hi
-    subst hfi
+    cases Fin.ext hi
     exact Sigma.ext rfl (heq_of_eq (Fin.ext hj))
-  · exfalso
-    have hlt := Nat.mul_add_lt_mul_of_lt_of_lt h1 i₁.isLt
-    rw [Nat.mul_comm (2 ^ (p.largeDepth - 1))] at hlt
+  · have := Nat.mul_succ p.tau j₁.val ▸ Nat.mul_le_mul_left p.tau h1
     omega
-  · exfalso
-    have hlt := Nat.mul_add_lt_mul_of_lt_of_lt h2 i₂.isLt
-    rw [Nat.mul_comm (2 ^ (p.largeDepth - 1))] at hlt
+  · have := Nat.mul_succ p.tau j₂.val ▸ Nat.mul_le_mul_left p.tau h2
     omega
-  · have hi1 := largeIndex_of_ge_half p i₁ j₁ h1
-    have hi2 := largeIndex_of_ge_half p i₂ j₂ h2
-    obtain ⟨hj, hi⟩ := Nat.mul_add_inj_right
-      (a₁ := j₁.val - 2 ^ (p.largeDepth - 1)) (a₂ := j₂.val - 2 ^ (p.largeDepth - 1)) hi1 hi2 (by
+  · obtain ⟨hj, hi⟩ := Nat.mul_add_inj_right
+      (a₁ := j₁.val - 2 ^ (p.largeDepth - 1)) (a₂ := j₂.val - 2 ^ (p.largeDepth - 1))
+      (largeIndex_of_ge_half p i₁ j₁ h1) (largeIndex_of_ge_half p i₂ j₂ h2) (by
         rw [Nat.mul_comm (j₁.val - _), Nat.mul_comm (j₂.val - _)]
         omega)
-    have hfi : i₁ = i₂ := Fin.ext hi
-    subst hfi
     have hjeq : j₁.val = j₂.val := by omega
+    cases Fin.ext hi
     exact Sigma.ext rfl (heq_of_eq (Fin.ext hjeq))
 
 /-- Heap parent index `(α - 1) / 2` of a non-root OneTree node `α > 0`. -/
@@ -307,14 +256,11 @@ theorem isMarkedClosure_markedSet {L : ℕ} {S : Finset (Fin (2 * L - 1))}
     IsMarkedClosure L S (markedSet L S) where
   leavesOnly := hS
   leafMem x hx := by
-    simp only [markedSet, Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [markOneTree]
-    have hnot : ¬ x.val < L - 1 := by omega
-    simp only [hnot, ↓reduceDIte, decide_eq_true_eq]
+    rw [markedSet, Finset.mem_filter, markOneTree]
+    simp [Nat.not_lt.mpr hx]
   internalMem x hx := by
-    simp only [markedSet, Finset.mem_filter, Finset.mem_univ, true_and]
-    conv_lhs => rw [markOneTree]
-    simp only [hx, ↓reduceDIte, Bool.or_eq_true]
+    conv_lhs => rw [markedSet, Finset.mem_filter, markOneTree]
+    simp [markedSet, hx]
 
 /-- Co-path sibling set: all non-root unmarked nodes whose parent is marked. -/
 @[expose] def copathSiblings (L : ℕ) (M : Finset (Fin (2 * L - 1))) : Finset (Fin (2 * L - 1)) :=
@@ -324,20 +270,13 @@ private theorem parent_mem_of_mem_isMarkedClosure {L : ℕ}
     {S M : Finset (Fin (2 * L - 1))} (hM : IsMarkedClosure L S M)
     {x : Fin (2 * L - 1)} (hx0 : 0 < x.val) (hxm : x ∈ M) :
     oneTreeParent x ∈ M := by
-  have hp_lt : (oneTreeParent x).val < L - 1 := by
-    have hxi := x.isLt
-    rw [oneTreeParent_val]
-    omega
-  rw [hM.internalMem (oneTreeParent x) hp_lt]
+  have hp := oneTreeParent_val x
+  rw [hM.internalMem (oneTreeParent x) (by omega)]
   by_cases hpar : x.val % 2 = 1
-  · left
-    exact Eq.mp (congrArg (· ∈ M) (Fin.ext (by
-      dsimp only [oneTreeParent]
-      omega) : x = ⟨2 * (oneTreeParent x).val + 1, by omega⟩)) hxm
-  · right
-    exact Eq.mp (congrArg (· ∈ M) (Fin.ext (by
-      dsimp only [oneTreeParent]
-      omega) : x = ⟨2 * (oneTreeParent x).val + 2, by omega⟩)) hxm
+  · exact Or.inl
+      ((congrArg (· ∈ M) (Fin.ext (show 2 * (oneTreeParent x).val + 1 = x.val by omega))).mpr hxm)
+  · exact Or.inr
+      ((congrArg (· ∈ M) (Fin.ext (show 2 * (oneTreeParent x).val + 2 = x.val by omega))).mpr hxm)
 
 /-- The root `0` belongs to any marked ancestor closure `M` of a nonempty leaf set `S`. -/
 theorem root_mem_of_isMarkedClosure {L : ℕ}
@@ -345,24 +284,14 @@ theorem root_mem_of_isMarkedClosure {L : ℕ}
     (⟨0, by
       have := hne.choose.isLt
       omega⟩ : Fin (2 * L - 1)) ∈ M := by
-  have hs_lt := hne.choose.isLt
-  have hup : ∀ (k : ℕ) (x : Fin (2 * L - 1)), x.val ≤ k → x ∈ M →
-      (⟨0, by omega⟩ : Fin (2 * L - 1)) ∈ M := by
-    intro k
-    induction k with
-    | zero =>
-      intro x hx hxm
-      exact (Fin.ext (Nat.le_zero.mp hx) : x = ⟨0, by omega⟩) ▸ hxm
-    | succ m ih =>
-      intro x hx hxm
-      by_cases hx0 : x.val = 0
-      · exact (Fin.ext hx0 : x = ⟨0, by omega⟩) ▸ hxm
-      · exact ih (oneTreeParent x) (by
-          rw [oneTreeParent_val]
-          omega)
-          (parent_mem_of_mem_isMarkedClosure hM (Nat.pos_of_ne_zero hx0) hxm)
   obtain ⟨s, hs⟩ := hne
-  exact hup s.val s le_rfl ((hM.leafMem s (hM.leavesOnly s hs)).mpr hs)
+  refine (measure Fin.val).wf.induction (C := fun x => x ∈ M → _) s (fun x ih hxm => ?_)
+    ((hM.leafMem s (hM.leavesOnly s hs)).mpr hs)
+  have hp := oneTreeParent_val x
+  by_cases hx0 : x.val = 0
+  · exact (Fin.ext hx0 : x = ⟨0, Nat.zero_lt_of_lt x.isLt⟩) ▸ hxm
+  · exact ih (oneTreeParent x) (show (oneTreeParent x).val < x.val by omega)
+      (parent_mem_of_mem_isMarkedClosure hM (by omega) hxm)
 
 /-- **Exact OneTree co-path sibling counting identity**:
 for any nonempty set of marked leaves `S` and ancestor closure `M`,
@@ -370,63 +299,39 @@ for any nonempty set of marked leaves `S` and ancestor closure `M`,
 theorem card_copathSiblings_eq {L : ℕ}
     {S M : Finset (Fin (2 * L - 1))} (hM : IsMarkedClosure L S M) (hne : S.Nonempty) :
     (copathSiblings L M).card + 2 * S.card = M.card + 1 := by
-  have hs_lt := hne.choose.isLt
-  let I : Finset (Fin (2 * L - 1)) := M.filter fun p => p.val < L - 1
-  let C : Finset (Fin (2 * L - 1)) :=
-    Finset.univ.filter fun x => 0 < x.val ∧ oneTreeParent x ∈ M
-  have hC_card : 2 * I.card = C.card := by
-    let f (bp : Bool × Fin (2 * L - 1)) (h : bp.2.val < L - 1) : Fin (2 * L - 1) :=
-      ⟨2 * bp.2.val + if bp.1 then 1 else 2, by split_ifs <;> omega⟩
-    calc 2 * I.card = ((Finset.univ : Finset Bool) ×ˢ I).card := by
-          simp only [Finset.card_product, Finset.card_univ, Fintype.card_bool]
-      _ = C.card := Finset.card_bij
-        (fun bp hbp => f bp (Finset.mem_filter.mp (Finset.mem_product.mp hbp).2).2)
-        (fun bp hbp => by
-          obtain ⟨hpm, hlt⟩ := Finset.mem_filter.mp (Finset.mem_product.mp hbp).2
-          have hpar : oneTreeParent (f bp hlt) = bp.2 := Fin.ext (by
-            dsimp only [f, oneTreeParent]
-            split_ifs <;> omega)
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-            dsimp only [f]
-            split_ifs <;> omega, hpar.symm ▸ hpm⟩)
-        (fun bp₁ _ bp₂ _ heq => by
-          have hv := congrArg Fin.val heq
-          cases b₁ : bp₁.1 <;> cases b₂ : bp₂.1 <;>
-            simp only [f, b₁, b₂, Bool.false_eq_true, ↓reduceIte] at hv <;>
-            first | omega | exact Prod.ext (b₁.trans b₂.symm) (Fin.ext (by omega)))
-        (fun x hx => by
-          obtain ⟨_, hx0, hpm⟩ := Finset.mem_filter.mp hx
-          have hxi := x.isLt
-          refine ⟨(decide (x.val % 2 = 1), oneTreeParent x), Finset.mem_product.mpr
-            ⟨Finset.mem_univ _, Finset.mem_filter.mpr ⟨hpm, by
-              rw [oneTreeParent_val]
-              omega⟩⟩, Fin.ext ?_⟩
-          by_cases hodd : x.val % 2 = 1 <;>
-            simp only [f, hodd, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte,
-              oneTreeParent_val] <;> omega)
-  have hC_split : (M.filter fun x => 0 < x.val).card + (copathSiblings L M).card = C.card := by
-    simpa only [
-      show C.filter (· ∈ M) = M.filter fun x => 0 < x.val from Finset.ext fun x => by
-        simp only [C, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun ⟨⟨hx0, _⟩, hxm⟩ => ⟨hxm, hx0⟩,
-          fun ⟨hxm, hx0⟩ => ⟨⟨hx0, parent_mem_of_mem_isMarkedClosure hM hx0 hxm⟩, hxm⟩⟩,
-      show C.filter (· ∉ M) = copathSiblings L M from Finset.ext fun x => by
-        simp only [C, copathSiblings, Finset.mem_filter, Finset.mem_univ, true_and]
-        exact ⟨fun ⟨⟨hx0, hpm⟩, hxnm⟩ => ⟨hx0, hxnm, hpm⟩,
-          fun ⟨hx0, hxnm, hpm⟩ => ⟨⟨hx0, hpm⟩, hxnm⟩⟩] using
-      Finset.card_filter_add_card_filter_not (s := C) (p := (· ∈ M))
-  have hM0 : (M.filter fun x => 0 < x.val).card + 1 = M.card := by
-    have hr : (⟨0, by omega⟩ : Fin (2 * L - 1)) ∈ M := root_mem_of_isMarkedClosure hM hne
-    simpa only [show M.erase ⟨0, by omega⟩ = M.filter fun x => 0 < x.val from Finset.ext fun x => by
-      simp only [Finset.mem_erase, Finset.mem_filter, ne_eq, Fin.ext_iff]
-      exact ⟨fun ⟨h0, hxm⟩ => ⟨hxm, Nat.pos_of_ne_zero h0⟩,
-        fun ⟨hxm, hx0⟩ => ⟨Nat.ne_of_gt hx0, hxm⟩⟩] using Finset.card_erase_add_one hr
-  have hMsplit : I.card + S.card = M.card := by
-    simpa only [show (M.filter fun x => ¬ x.val < L - 1) = S from Finset.ext fun x => by
-      simp only [Finset.mem_filter, Nat.not_lt]
-      exact ⟨fun ⟨hxm, hx⟩ => (hM.leafMem x hx).mp hxm,
-        fun hx => ⟨(hM.leafMem x (hM.leavesOnly x hx)).mpr hx, hM.leavesOnly x hx⟩⟩] using
-      Finset.card_filter_add_card_filter_not (s := M) (p := fun x => x.val < L - 1)
+  let I := M.filter fun p => p.val < L - 1
+  let C := Finset.univ.filter fun x : Fin (2 * L - 1) => 0 < x.val ∧ oneTreeParent x ∈ M
+  have hC_card : C.card = I.card * 2 := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := oneTreeParent) (t := I) fun x hx => by
+      simp only [C, I, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
+        oneTreeParent_val] at hx ⊢
+      exact ⟨hx.2, by omega⟩, Finset.sum_congr rfl fun p hp => ?_, Finset.sum_const, smul_eq_mul]
+    obtain ⟨hpm, hlt⟩ := Finset.mem_filter.mp hp
+    rw [show (C.filter fun x => oneTreeParent x = p) =
+        {⟨2 * p.val + 1, by omega⟩, ⟨2 * p.val + 2, by omega⟩} from Finset.ext fun x => by
+      simp only [C, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+        Finset.mem_singleton]
+      rw [show ((0 < x.val ∧ oneTreeParent x ∈ M) ∧ oneTreeParent x = p) ↔
+          0 < x.val ∧ oneTreeParent x = p from
+        ⟨fun h => ⟨h.1.1, h.2⟩, fun h => ⟨⟨h.1, h.2 ▸ hpm⟩, h.2⟩⟩]
+      simp only [Fin.ext_iff, oneTreeParent_val]
+      omega, Finset.card_pair (by simp [Fin.ext_iff])]
+  have hC_split := Finset.card_filter_add_card_filter_not (s := C) (p := (· ∈ M))
+  rw [show C.filter (· ∈ M) = M.erase ⟨0, by have := hne.choose.isLt; omega⟩ from
+      Finset.ext fun x => by
+      simp only [C, Finset.mem_erase, Finset.mem_filter, Finset.mem_univ, true_and, ne_eq,
+        Fin.ext_iff]
+      exact ⟨fun h => ⟨Nat.ne_of_gt h.1.1, h.2⟩, fun h => ⟨⟨Nat.pos_of_ne_zero h.1,
+        parent_mem_of_mem_isMarkedClosure hM (Nat.pos_of_ne_zero h.1) h.2⟩, h.2⟩⟩,
+    show C.filter (· ∉ M) = copathSiblings L M from Finset.ext fun x => by
+      simp [C, copathSiblings, and_left_comm, and_comm]] at hC_split
+  have hM0 := Finset.card_erase_add_one (root_mem_of_isMarkedClosure hM hne)
+  have hMsplit := Finset.card_filter_add_card_filter_not (s := M) (p := fun x => x.val < L - 1)
+  rw [show (M.filter fun x => ¬ x.val < L - 1) = S from Finset.ext fun x => by
+    simp only [Finset.mem_filter, Nat.not_lt]
+    exact ⟨fun h => (hM.leafMem x h.2).mp h.1,
+      fun hx => ⟨(hM.leafMem x (hM.leavesOnly x hx)).mpr hx, hM.leavesOnly x hx⟩⟩] at hMsplit
+  dsimp only [I] at hC_card
   omega
 
 /-- Target leaf set `S(iDelta) ⊆ Fin (2 * L - 1)` of a decoded `DecodeAllChall3` vector. -/
@@ -447,13 +352,10 @@ theorem challengedLeafSet_leaves (p : FaestBavcParams)
 theorem card_challengedLeafSet (p : FaestBavcParams)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val)) :
     (challengedLeafSet p iDelta).card = p.tau := by
-  unfold challengedLeafSet
-  rw [Finset.card_image_of_injective]
-  · rw [Finset.card_univ, Fintype.card_fin]
-  · intro i₁ i₂ heq
-    have hval : posInTree p i₁ (iDelta i₁) = posInTree p i₂ (iDelta i₂) := congrArg Fin.val heq
-    have hsig := posInTree_injective p (a₁ := ⟨i₁, iDelta i₁⟩) (a₂ := ⟨i₂, iDelta i₂⟩) hval
-    exact congrArg Sigma.fst hsig
+  rw [challengedLeafSet, Finset.card_image_of_injective _ fun i₁ i₂ heq =>
+    congrArg Sigma.fst (posInTree_injective p (a₁ := ⟨i₁, _⟩) (a₂ := ⟨i₂, _⟩)
+      (congrArg Fin.val heq))]
+  simp
 
 /-- `challengedLeafSet` is always nonempty (`0 < τ`). -/
 theorem challengedLeafSet_nonempty (p : FaestBavcParams)
@@ -472,14 +374,10 @@ theorem tOpenAccepted_iff_nh_le (p : FaestBavcParams)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val)) :
     let M := markedSet p.totalLeavesL (challengedLeafSet p iDelta)
     tOpenAccepted p iDelta = true ↔ M.card + 1 ≤ p.tOpen + 2 * p.tau := by
-  intro M
-  have hid := card_copathSiblings_eq
+  have hid := card_challengedLeafSet p iDelta ▸ card_copathSiblings_eq
     (isMarkedClosure_markedSet (challengedLeafSet_leaves p iDelta))
     (challengedLeafSet_nonempty p iDelta)
-  rw [card_challengedLeafSet] at hid
-  unfold tOpenAccepted
-  simp only [decide_eq_true_eq]
-  dsimp only [M] at *
+  simp only [tOpenAccepted, decide_eq_true_eq]
   omega
 
 /-- Every non-challenged leaf `(i, j)` (`j ≠ iDelta i`) lies outside the marked ancestor closure
@@ -488,12 +386,11 @@ theorem posInTreeFin_not_mem_markedSet (p : FaestBavcParams)
     (iDelta : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val))
     {i : Fin p.tau} {j : Fin (2 ^ p.treeDepth i.val)} (hji : j ≠ iDelta i) :
     posInTreeFin p i j ∉ markedSet p.totalLeavesL (challengedLeafSet p iDelta) := by
-  have hM := isMarkedClosure_markedSet (challengedLeafSet_leaves p iDelta)
-  rw [hM.leafMem _ (posInTree_bounds p i j).1]
-  intro hin
-  obtain ⟨i', _, heq⟩ := Finset.mem_image.mp hin
-  have hsig := posInTree_injective p (a₁ := ⟨i', iDelta i'⟩) (a₂ := ⟨i, j⟩) (congrArg Fin.val heq)
-  obtain ⟨rfl, hj⟩ := Sigma.ext_iff.mp hsig
+  rw [(isMarkedClosure_markedSet (challengedLeafSet_leaves p iDelta)).leafMem _
+    (posInTree_bounds p i j).1, challengedLeafSet, Finset.mem_image]
+  rintro ⟨i', _, heq⟩
+  obtain ⟨rfl, hj⟩ := Sigma.ext_iff.mp
+    (posInTree_injective p (a₁ := ⟨i', iDelta i'⟩) (a₂ := ⟨i, j⟩) (congrArg Fin.val heq))
   exact hji (eq_of_heq hj).symm
 
 /-! ### 3. OneTree Seed Expansion, Co-Path Localization, and Reconstruction Completeness -/
@@ -537,35 +434,19 @@ theorem reconstructOneTreeSeed_eq_of_copath_agree {Seed : Type*} {L : ℕ}
     (c₁ c₂ : Fin (2 * L - 1) → Seed)
     (hcop : ∀ x ∈ copathSiblings L M, c₁ x = c₂ x) :
     ∀ α : Fin (2 * L - 1), α ∉ M →
-      reconstructOneTreeSeed expand M c₁ α = reconstructOneTreeSeed expand M c₂ α := by
-  have hstrong : ∀ (n : ℕ) (α : Fin (2 * L - 1)), α.val ≤ n → α ∉ M →
-      reconstructOneTreeSeed expand M c₁ α = reconstructOneTreeSeed expand M c₂ α := by
-    intro n
-    induction n with
-    | zero =>
-      intro α hle hnm
-      have hpos : 0 < 2 * L - 1 := by
-        have := α.isLt
-        omega
-      exact False.elim (hnm ((Fin.ext (Nat.le_zero.mp hle) : α = ⟨0, hpos⟩) ▸ hroot hpos))
-    | succ m ih =>
-      intro α hle hnm
-      by_cases h0 : α.val = 0
-      · have hpos : 0 < 2 * L - 1 := by
-          have := α.isLt
-          omega
-        exact False.elim (hnm ((Fin.ext h0 : α = ⟨0, hpos⟩) ▸ hroot hpos))
-      · rw [reconstructOneTreeSeed, reconstructOneTreeSeed]
-        simp only [h0, ↓reduceIte]
-        by_cases hpm : oneTreeParent α ∈ M
-        · simp only [hpm, ↓reduceIte]
-          exact hcop α (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, hnm, hpm⟩)
-        · simp only [hpm, ↓reduceIte]
-          rw [ih (oneTreeParent α) (by
-            rw [oneTreeParent_val]
-            omega) hpm]
-  intro α hnm
-  exact hstrong α.val α le_rfl hnm
+      reconstructOneTreeSeed expand M c₁ α = reconstructOneTreeSeed expand M c₂ α := fun α₀ =>
+  (measure Fin.val).wf.induction
+    (C := fun α => α ∉ M → reconstructOneTreeSeed expand M c₁ α =
+      reconstructOneTreeSeed expand M c₂ α) α₀ fun α ih hnm => by
+    have hp := oneTreeParent_val α
+    rw [reconstructOneTreeSeed, reconstructOneTreeSeed]
+    by_cases h0 : α.val = 0
+    · exact False.elim (hnm ((Fin.ext h0 : α = ⟨0, Nat.zero_lt_of_lt α.isLt⟩) ▸ hroot _))
+    · by_cases hpm : oneTreeParent α ∈ M
+      · simpa only [h0, hpm, ↓reduceIte] using
+          hcop α (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, hnm, hpm⟩)
+      · simp only [h0, hpm, ↓reduceIte,
+          ih (oneTreeParent α) (show (oneTreeParent α).val < α.val by omega) hpm]
 
 /-- **OneTree BAVC seed-reconstruction completeness**: whenever `M` contains the root `0` and
 `copathVal` agrees with `oneTreeSeed` on every node in `copathSiblings L M`,
@@ -578,34 +459,20 @@ theorem reconstructOneTreeSeed_eq_oneTreeSeed {Seed : Type*} {L : ℕ}
     (copathVal : Fin (2 * L - 1) → Seed)
     (hcop : ∀ x ∈ copathSiblings L M, copathVal x = oneTreeSeed expand rootSeed x) :
     ∀ α : Fin (2 * L - 1), α ∉ M →
-      reconstructOneTreeSeed expand M copathVal α = oneTreeSeed expand rootSeed α := by
-  have hself : ∀ (n : ℕ) (α : Fin (2 * L - 1)), α.val ≤ n →
-      reconstructOneTreeSeed expand M (oneTreeSeed expand rootSeed) α =
-        oneTreeSeed expand rootSeed α := by
-    intro n
-    induction n with
-    | zero =>
-      intro α hle
-      rw [reconstructOneTreeSeed]
-      simp only [Nat.le_zero.mp hle, ↓reduceIte]
-    | succ m ih =>
-      intro α hle
-      by_cases h0 : α.val = 0
-      · rw [reconstructOneTreeSeed]
-        simp only [h0, ↓reduceIte]
-      · rw [reconstructOneTreeSeed]
-        simp only [h0, ↓reduceIte]
-        by_cases hpm : oneTreeParent α ∈ M
-        · simp only [hpm, ↓reduceIte]
-        · simp only [hpm, ↓reduceIte]
-          conv_rhs => rw [oneTreeSeed]
-          simp only [h0, ↓reduceIte]
-          rw [ih (oneTreeParent α) (by
-            rw [oneTreeParent_val]
-            omega)]
-  intro α hnm
-  exact (reconstructOneTreeSeed_eq_of_copath_agree expand hroot copathVal
-    (oneTreeSeed expand rootSeed) hcop α hnm).trans (hself α.val α le_rfl)
+      reconstructOneTreeSeed expand M copathVal α = oneTreeSeed expand rootSeed α := fun α₀ =>
+  (measure Fin.val).wf.induction
+    (C := fun α => α ∉ M → reconstructOneTreeSeed expand M copathVal α =
+      oneTreeSeed expand rootSeed α) α₀ fun α ih hnm => by
+    have hp := oneTreeParent_val α
+    rw [reconstructOneTreeSeed]
+    by_cases h0 : α.val = 0
+    · exact False.elim (hnm ((Fin.ext h0 : α = ⟨0, Nat.zero_lt_of_lt α.isLt⟩) ▸ hroot _))
+    · by_cases hpm : oneTreeParent α ∈ M
+      · simpa only [h0, hpm, ↓reduceIte] using
+          hcop α (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by omega, hnm, hpm⟩)
+      · rw [oneTreeSeed]
+        simp only [h0, hpm, ↓reduceIte,
+          ih (oneTreeParent α) (show (oneTreeParent α).val < α.val by omega) hpm]
 
 /-! ### 4. Multi-Tree BAVC-to-VOLE Conversion -/
 
@@ -666,35 +533,17 @@ theorem multiTreeVole_from_decodeAllChall3_valid (p : FaestBavcParams) {outLen :
         omega⟩
       chall3 idx = false ∧ (grindingTailCorrelation (multiTreeU0 p rows) (chall3 idx)).Valid) := by
   have hgrind : grindingAccepted p.chal chall3 = true := by
-    have his := decodeAllChallenge_isSome_iff p.chal chall3
-    rw [hdec] at his
-    exact his.symm
-  have hiDelta : iDelta = fun i =>
-      BitString.equivFin (p.chal.blockWidth i.val) (challengeBlock p.chal chall3 i) := by
-    have hsome := decodeAllChallenge_eq_some p.chal chall3 hgrind
-    rw [hdec] at hsome
-    exact Option.some.inj hsome
-  constructor
-  · intro i j
-    refine ⟨multiTreeConversionCorrelation_valid p rows i (iDelta i) j, ?_⟩
-    dsimp only [multiTreeConversionCorrelation, VOLECorrelation.commitWitness,
-      conversionCorrelation]
-    conv_lhs => rw [hiDelta]
-    change (BitString.equivFin (p.chal.blockWidth i.val)).symm
-      (BitString.equivFin (p.chal.blockWidth i.val) (challengeBlock p.chal chall3 i)) j = _
-    rw [Equiv.symm_apply_apply]
-    exact challengeBlock_apply p.chal chall3 i j
-  · intro g
-    have hbit : chall3 ⟨p.nDelta + g.val, by
-      have hg := g.isLt
-      have hle := p.chal.grindingBits_le
-      dsimp only [FaestBavcParams.nDelta, FaestBavcParams.lambdaBits,
-        FaestBavcParams.wGrind, ChallengeParams.nonGrindingBits] at hg ⊢
-      omega⟩ = false :=
-      (grindingAccepted_eq_true_iff p.chal chall3).mp hgrind g
+    simpa only [hdec, Option.isSome_some] using (decodeAllChallenge_isSome_iff p.chal chall3).symm
+  have hiDelta := Option.some.inj
+    (hdec.symm.trans (decodeAllChallenge_eq_some p.chal chall3 hgrind))
+  refine ⟨fun i j => ⟨multiTreeConversionCorrelation_valid p rows i (iDelta i) j, ?_⟩, fun g => ?_⟩
+  · simpa only [multiTreeConversionCorrelation, VOLECorrelation.commitWitness,
+      conversionCorrelation, hiDelta, challengeBlock_apply] using
+      congrFun (Equiv.symm_apply_apply (BitString.equivFin (p.chal.blockWidth i.val))
+        (challengeBlock p.chal chall3 i)) j
+  · have hbit := (grindingAccepted_eq_true_iff p.chal chall3).mp hgrind g
     refine ⟨hbit, fun k => ?_⟩
-    dsimp only [grindingTailCorrelation]
-    rw [hbit]
+    simp only [grindingTailCorrelation, hbit]
     cases multiTreeU0 p rows k <;> rfl
 
 -- Concrete `L = 4` OneTree witness: `S = {3, 6}`, ancestor closure `M = {0, 1, 2, 3, 6}`,
