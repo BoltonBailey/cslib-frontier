@@ -58,54 +58,50 @@ private theorem outer_lemma_update_of_val_ge {U V n cells w : ℕ} {α_V c_w γ 
       ((T.blockSize ℓ : ℝ) / 2) * Real.logb 2 V -
         (T.blockSize ℓ : ℝ) * Real.logb 2 ((U : ℝ) / (n : ℝ)) := by
     clear hF_lo
-    have hn_pos : (0 : ℝ) < n := Nat.cast_pos.mpr (by omega)
-    have hU_pos : (0 : ℝ) < U := Nat.cast_pos.mpr (by omega)
-    have hV_pos : (0 : ℝ) < V := Nat.cast_pos.mpr hV
-    have hlogU_nn : 0 ≤ Real.logb 2 U :=
-      Real.logb_nonneg (by norm_num) (by exact_mod_cast (show 1 ≤ U by omega))
-    have hlogV_nn : 0 ≤ Real.logb 2 V :=
-      Real.logb_nonneg (by norm_num) (by exact_mod_cast hV)
+    have hn1 : 1 ≤ n := Nat.le_trans (Nat.le_succ 1) hn
+    have hU1 : 1 ≤ U := hn1.trans ((Nat.le_mul_of_pos_left n (Nat.succ_pos 2)).trans hU)
+    have hU_pos : (0 : ℝ) < U := Nat.cast_pos.mpr hU1
+    have hlogU_nn : 0 ≤ Real.logb 2 U := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr hU1)
+    have hlogV_nn : 0 ≤ Real.logb 2 V := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr hV)
     have hlog_V_lo : (2 + α_V) * Real.logb 2 U ≤ Real.logb 2 V + 2 * Real.logb 2 n := by
-      have hl := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-        (Real.rpow_pos_of_pos hU_pos _) hV_lo
+      have hl := Real.logb_le_logb_of_le one_lt_two (Real.rpow_pos_of_pos hU_pos _) hV_lo
       rwa [Real.logb_rpow_eq_mul_logb_of_pos hU_pos,
-        Real.logb_mul hV_pos.ne' (pow_ne_zero 2 hn_pos.ne'), Real.logb_pow, Nat.cast_ofNat] at hl
+        Real.logb_mul (Nat.cast_pos.mpr hV).ne' (pow_ne_zero 2 (Nat.cast_pos.mpr hn1).ne'),
+        Real.logb_pow, Nat.cast_ofNat] at hl
     set gap := (1 / 2) * Real.logb 2 V - Real.logb 2 U + Real.logb 2 n
-    have hgap1 : (α_V / 2) * Real.logb 2 U ≤ gap := by dsimp only [gap]; linarith
+    have hgap1 : (α_V / 2) * Real.logb 2 U ≤ gap := by
+      dsimp only [gap]
+      linarith only [hlog_V_lo]
     set η := min (1 / 4) (α_V / 16)
-    have hη_pos : 0 < η := by dsimp only [η]; positivity
+    have hη_pos : 0 < η := lt_min (by linarith only) (div_pos hα_V (by linarith only))
+    have hη_le1 : η ≤ 1 / 4 := min_le_left _ _
     have hconv1 : 4 * η * Real.logb 2 U ≤ (1 - 2 * η) * gap := by
       have h1 : 4 * η ≤ (1 - 2 * η) * (α_V / 2) :=
-        calc 4 * η = (1 / 2) * (8 * η) := by ring
-          _ ≤ (1 - 2 * η) * (α_V / 2) :=
-            mul_le_mul (by linarith [min_le_left (1 / 4 : ℝ) (α_V / 16)])
-              (by linarith [min_le_right (1 / 4 : ℝ) (α_V / 16)]) (by positivity)
-              (by linarith [min_le_left (1 / 4 : ℝ) (α_V / 16)])
-      calc 4 * η * Real.logb 2 U
-          ≤ (1 - 2 * η) * (α_V / 2) * Real.logb 2 U := mul_le_mul_of_nonneg_right h1 hlogU_nn
-        _ = (1 - 2 * η) * ((α_V / 2) * Real.logb 2 U) := mul_assoc _ _ _
-        _ ≤ (1 - 2 * η) * gap :=
-            mul_le_mul_of_nonneg_left hgap1 (by linarith [min_le_left (1 / 4 : ℝ) (α_V / 16)])
+        (by linarith only : 4 * η = (1 / 2) * (8 * η)) ▸
+          mul_le_mul (by linarith only [hη_le1])
+            (by linarith only [min_le_right (1 / 4 : ℝ) (α_V / 16)])
+            (mul_nonneg (by linarith only) hη_pos.le) (by linarith only [hη_le1])
+      exact (mul_le_mul_of_nonneg_right h1 hlogU_nn).trans <|
+        (mul_assoc _ _ _).trans_le (mul_le_mul_of_nonneg_left hgap1 (by linarith only [hη_le1]))
     have hgap_lb : η * (Real.logb 2 U + Real.logb 2 V) ≤ gap := by
       have hUV : Real.logb 2 U + Real.logb 2 V ≤ 3 * Real.logb 2 U + 2 * gap := by
         dsimp only [gap]
-        linarith [Real.logb_nonneg (by norm_num : (1 : ℝ) < 2)
-          (by exact_mod_cast (show 1 ≤ n by omega) : (1 : ℝ) ≤ n)]
-      linarith [mul_le_mul_of_nonneg_left hUV hη_pos.le, mul_nonneg hη_pos.le hlogU_nn]
+        linarith only [Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr hn1)]
+      linarith only [mul_le_mul_of_nonneg_left hUV hη_pos.le, hconv1, mul_nonneg hη_pos.le hlogU_nn]
     set m := (T.blockSize ℓ : ℝ)
     have hm_nn : 0 ≤ m := Nat.cast_nonneg _
-    have h3 : γ * m * (w : ℝ) ≤ c_w * γ * m * (Real.logb 2 U + Real.logb 2 V) := by
-      linarith [mul_le_mul_of_nonneg_left hw (by positivity : 0 ≤ γ * m)]
     have h4 : 5 * γ * m * Real.logb 2 U ≤ 5 * γ * m * (Real.logb 2 U + Real.logb 2 V) :=
-      mul_le_mul_of_nonneg_left (le_add_of_nonneg_right hlogV_nn) (by positivity)
+      mul_le_mul_of_nonneg_left (le_add_of_nonneg_right hlogV_nn)
+        (mul_nonneg (mul_nonneg (by linarith only) hγ.le) hm_nn)
     have h56 : ((5 + c_w) * γ) * (m * (Real.logb 2 U + Real.logb 2 V)) ≤ m * gap :=
-      (mul_le_mul_of_nonneg_right hγ_le (by positivity)).trans
-        ((mul_le_mul_of_nonneg_left hgap_lb hm_nn).trans_eq' (by ring))
-    have hrhs : (m / 2) * Real.logb 2 V - m * Real.logb 2 ((U : ℝ) / (n : ℝ)) = m * gap := by
-      rw [Real.logb_div hU_pos.ne' hn_pos.ne']
-      ring
-    rw [hrhs]
-    linarith [outer_budget_time_le hγ hm_nn h11 ht_hi]
+      (mul_le_mul_of_nonneg_right hγ_le (mul_nonneg hm_nn (add_nonneg hlogU_nn hlogV_nn))).trans <|
+        (mul_left_comm η m _).trans_le (mul_le_mul_of_nonneg_left hgap_lb hm_nn)
+    rw [show (m / 2) * Real.logb 2 V - m * Real.logb 2 ((U : ℝ) / (n : ℝ)) = m * gap by
+      rw [Real.logb_div hU_pos.ne' (Nat.cast_pos.mpr hn1).ne']
+      dsimp only [gap]
+      linarith only]
+    linarith only [hR_in, mul_le_mul_of_nonneg_left hw (mul_nonneg hγ.le hm_nn), h4, h56,
+      outer_budget_time_le hγ hm_nn h11 ht_hi]
   exact outer_lemma_insertDelete hU hV hspace hspace T hcorr hγ ht hℓ ht_stop hF_lo hF_hi
     hR_outer hbud
 
@@ -135,7 +131,7 @@ theorem det_expectedSeqProbes_update_ge_iterLog {α_V c_R c_w : ℝ}
   exact ⟨c, hc, fun {_U _V n _k _cells _w} hn hU hV hV_lo hk_lo hk_hi hw hspace {_D_det} hcorr =>
     hmode hn (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV hk_lo hk_hi hspace
       (by simpa only [modeHorizon, modeStride, Bool.false_eq_true, ↓reduceIte,
-        show n + 2 * n = 3 * n by ring] using hcorr)
+        (Nat.add_comm (2 * n) n).symm.trans (Nat.succ_mul 2 n).symm] using hcorr)
       (outer_lemma_update_of_val_ge hα_V hγ hγ_le hn hU hV hV_lo hw hcorr)⟩
 
 /-- Zero-error randomized **Theorem 1.3(1)** ([LiLiangYuZhou2023], Section 1, p. 2 / PDF p. 3 and
@@ -229,7 +225,7 @@ theorem det_expectedSeqProbes_update_ge_sublinear {α_V c_w : ℝ}
   exact ⟨c, hc, fun {_U _V n _cells _w _R} hn hU hV hV_lo hR_hi hw hspace {_D_det} hcorr =>
     hmode hn (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV hR_hi hspace
       (by simpa only [modeHorizon, modeStride, Bool.false_eq_true, ↓reduceIte,
-        show n + 2 * n = 3 * n by ring] using hcorr)
+        (Nat.add_comm (2 * n) n).symm.trans (Nat.succ_mul 2 n).symm] using hcorr)
       (outer_lemma_update_of_val_ge hα_V hγ hγ_le hn hU hV hV_lo hw hcorr)⟩
 
 /-- Zero-error randomized **Theorem 1.3(2)** ([LiLiangYuZhou2023], Section 1, p. 2 / PDF p. 3 and
@@ -274,10 +270,10 @@ theorem det_expectedSeqProbes_update_ge_iterLogStar_add_log_div {α_V c_R c_w : 
             (D_det.seqProbes ops : ℝ) := by
   obtain ⟨c₁, hc₁, hdet₁⟩ := det_expectedSeqProbes_update_ge_iterLogStar hα_V hcR hcw
   obtain ⟨c₂, hc₂, hdet₂⟩ := det_expectedSeqProbes_update_ge_sublinear hα_V hcw
-  exact ⟨min c₁ c₂ / 2, by positivity, fun hn hU hV hV_lo hR_hi hw hspace _ hcorr =>
+  exact ⟨min c₁ c₂ / 2, half_pos (lt_min hc₁ hc₂), fun hn hU hV hV_lo hR_hi hw hspace _ hcorr =>
     combine_iterLogStar_and_sublinear hn (Nat.cast_nonneg _)
       (tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _))
-      (hdet₁ hn hU hV hV_lo hw (hspace.trans (by linarith)) hcorr)
+      (hdet₁ hn hU hV hV_lo hw (hspace.trans (add_le_add le_rfl hR_hi)) hcorr)
       fun hRn => hdet₂ hn hU hV hV_lo hRn hw hspace hcorr⟩
 
 /-- Combined zero-error randomized **Theorem 1.3(1)–(2)**

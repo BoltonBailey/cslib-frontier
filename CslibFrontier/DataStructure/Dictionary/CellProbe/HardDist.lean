@@ -16,10 +16,6 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Probability.PMF.Symmetry
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.Fintype.Sort
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Hard Operational Sequence Distributions and Yao Setup for Dynamic Dictionaries
@@ -159,63 +155,55 @@ def validOps (U V : ℕ) : Finset (Dynamic.Op U) :=
   queryOps U ∪ deleteOps U ∪ insertOps U V
 
 @[simp]
-theorem query_mem_validOps (U V : ℕ) (u : Fin U) : .query u ∈ validOps U V := by
-  simp [validOps, queryOps]
+theorem query_mem_validOps (U V : ℕ) (u : Fin U) : .query u ∈ validOps U V :=
+  Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_image_of_mem _ (Finset.mem_univ u)))
 
 @[simp]
-theorem delete_mem_validOps (U V : ℕ) (u : Fin U) : .delete u ∈ validOps U V := by
-  simp [validOps, deleteOps]
+theorem delete_mem_validOps (U V : ℕ) (u : Fin U) : .delete u ∈ validOps U V :=
+  Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ u)))
 
 @[simp]
 theorem insert_mem_validOps_iff {U V : ℕ} {u : Fin U} {v : ℕ} :
     .insert u v ∈ validOps U V ↔ v < V := by
-  simp [validOps, queryOps, deleteOps, insertOps]
+  simp only [validOps, queryOps, deleteOps, insertOps, Finset.mem_union, Finset.mem_image,
+    Finset.mem_univ, Finset.mem_product, Finset.mem_range, true_and, reduceCtorEq,
+    Dynamic.Op.insert.injEq, exists_false, or_false, false_or, Prod.exists,
+    exists_eq_right_right, exists_eq_right]
 
 /-- Membership characterization for `validOps U V`. -/
 theorem mem_validOps_iff {U V : ℕ} {o : Dynamic.Op U} :
     o ∈ validOps U V ↔
       (∃ u, o = .query u) ∨ (∃ u, o = .delete u) ∨ (∃ u v, v < V ∧ o = .insert u v) := by
   cases o with
-  | query u => simp
-  | delete u => simp
+  | query u => exact ⟨fun _ => Or.inl ⟨u, rfl⟩, fun _ => query_mem_validOps U V u⟩
+  | delete u => exact ⟨fun _ => Or.inr (Or.inl ⟨u, rfl⟩), fun _ => delete_mem_validOps U V u⟩
   | insert u v =>
-    simp only [insert_mem_validOps_iff, reduceCtorEq, exists_false, Dynamic.Op.insert.injEq,
-      false_or]
-    exact ⟨fun hv => ⟨u, v, hv, rfl, rfl⟩,
-      fun ⟨_, _, hv, rfl, rfl⟩ => hv⟩
+    simp only [insert_mem_validOps_iff, reduceCtorEq, exists_false, false_or,
+      Dynamic.Op.insert.injEq]
+    exact ⟨fun hv => ⟨u, v, hv, rfl, rfl⟩, fun ⟨_, _, hv, _, hvv⟩ => hvv ▸ hv⟩
 
 /-- `validOps U V` contains `2 * U + U * V` distinct operations. -/
 theorem card_validOps (U V : ℕ) : (validOps U V).card = 2 * U + U * V := by
-  have hdisj₁ : Disjoint (queryOps U) (deleteOps U) := by
-    rw [Finset.disjoint_left]
-    rintro _ hq hd
-    simp only [queryOps, Finset.mem_image, Finset.mem_univ, true_and] at hq
-    simp only [deleteOps, Finset.mem_image, Finset.mem_univ, true_and] at hd
+  have hdisj₁ : Disjoint (queryOps U) (deleteOps U) := Finset.disjoint_left.mpr fun _ hq hd => by
+    simp only [queryOps, deleteOps, Finset.mem_image, Finset.mem_univ, true_and] at hq hd
     obtain ⟨_, rfl⟩ := hq
-    obtain ⟨_, h⟩ := hd
-    cases h
-  have hdisj₂ : Disjoint (queryOps U ∪ deleteOps U) (insertOps U V) := by
-    rw [Finset.disjoint_left]
-    rintro _ hqd hins
-    simp only [insertOps, Finset.mem_image, Finset.mem_product, Finset.mem_univ, true_and,
-      Prod.exists] at hins
-    obtain ⟨_, _, _, rfl⟩ := hins
-    simp only [Finset.mem_union, queryOps, deleteOps, Finset.mem_image, Finset.mem_univ,
-      true_and] at hqd
-    rcases hqd with ⟨_, h⟩ | ⟨_, h⟩ <;> cases h
-  have hcard_q : (queryOps U).card = U := by
-    rw [queryOps, Finset.card_image_of_injective _ (fun _ _ h => by injection h)]
-    simp
-  have hcard_d : (deleteOps U).card = U := by
-    rw [deleteOps, Finset.card_image_of_injective _ (fun _ _ h => by injection h)]
-    simp
+    obtain ⟨_, hc⟩ := hd
+    cases hc
+  have hdisj₂ : Disjoint (queryOps U ∪ deleteOps U) (insertOps U V) :=
+    Finset.disjoint_left.mpr fun _ hqd hins => by
+      simp only [queryOps, deleteOps, insertOps, Finset.mem_union, Finset.mem_image,
+        Finset.mem_univ, true_and] at hqd hins
+      obtain ⟨_, _, rfl⟩ := hins
+      rcases hqd with ⟨_, hc⟩ | ⟨_, hc⟩ <;> cases hc
   have hcard_i : (insertOps U V).card = U * V := by
-    rw [insertOps, Finset.card_image_of_injective _ (fun p₁ p₂ h => by
-      cases p₁; cases p₂; injection h with h₁ h₂; subst h₁ h₂; rfl)]
-    simp
+    rw [insertOps, Finset.card_image_of_injective _ fun ⟨_, _⟩ ⟨_, _⟩ h => by
+      injection h with h₁ h₂
+      exact Prod.ext h₁ h₂, Finset.card_product, Finset.card_fin, Finset.card_range]
   rw [validOps, Finset.card_union_of_disjoint hdisj₂, Finset.card_union_of_disjoint hdisj₁,
-    hcard_q, hcard_d, hcard_i]
-  ring
+    queryOps, deleteOps,
+    (Finset.card_image_of_injective _ fun _ _ h => by injection h).trans (Finset.card_fin U),
+    (Finset.card_image_of_injective _ fun _ _ h => by injection h).trans (Finset.card_fin U),
+    hcard_i, ← Nat.two_mul]
 
 /-- Every operation admissible under `Dynamic.spec U V n_max` from any state `s` belongs to
 `validOps U V`. -/
@@ -467,16 +455,15 @@ theorem dictOfEmb_apply_eq_none {U V n : ℕ} (f : Fin n ↪ Fin U) (v : Fin n �
 theorem dom_dictOfEmb {U V n : ℕ} (f : Fin n ↪ Fin U) (v : Fin n → Fin V) :
     Dictionary.dom (dictOfEmb f v) = Finset.univ.map f := by
   ext u
+  rw [Finset.mem_map]
   constructor
   · intro hu
     obtain ⟨w, hw⟩ := Dictionary.mem_dom_iff.mp hu
     by_contra hnot
-    simp only [Finset.mem_map, Finset.mem_univ, true_and, not_exists] at hnot
-    rw [dictOfEmb_apply_eq_none f v hnot] at hw
-    cases hw
-  · simp only [Finset.mem_map, Finset.mem_univ, true_and]
-    rintro ⟨i, rfl⟩
-    simp
+    simp only [Finset.mem_univ, true_and, not_exists] at hnot
+    exact nomatch (dictOfEmb_apply_eq_none f v hnot).symm.trans hw
+  · rintro ⟨i, _, rfl⟩
+    exact Dictionary.mem_dom_iff.mpr ⟨(v i).val, dictOfEmb_apply_self f v i⟩
 
 theorem card_dom_dictOfEmb {U V n : ℕ} (f : Fin n ↪ Fin U) (v : Fin n → Fin V) :
     (Dictionary.dom (dictOfEmb f v)).card = n := by
@@ -635,26 +622,17 @@ theorem activeWindowDict_zero {U V n : ℕ} (keys : Fin (2 * n) ↪ Fin U)
   change dictOfEmb (windowEmb (permKeys keys delPerm) 0 (Nat.zero_le n))
       (windowVals (permVals vals delPerm) 0 (Nat.zero_le n)) =
     dictOfEmb (windowEmb keys 0 (Nat.zero_le n)) (windowVals vals 0 (Nat.zero_le n))
-  have hemb : ∀ k : Fin n,
-      windowEmb (permKeys keys delPerm) 0 (Nat.zero_le n) k =
-        windowEmb keys 0 (Nat.zero_le n) (delPerm k) := fun k => by
-    simp [permKeys]
-  have hval : ∀ k : Fin n,
-      windowVals (permVals vals delPerm) 0 (Nat.zero_le n) k =
-        windowVals vals 0 (Nat.zero_le n) (delPerm k) := fun k => by
-    simp [permVals]
+  have hemb (k : Fin n) : windowEmb (permKeys keys delPerm) 0 (Nat.zero_le n) k =
+      windowEmb keys 0 (Nat.zero_le n) (delPerm k) := by simp [permKeys]
   funext u
   by_cases hex : ∃ i : Fin n, windowEmb keys 0 (Nat.zero_le n) i = u
   · obtain ⟨i, rfl⟩ := hex
-    have hk : windowEmb (permKeys keys delPerm) 0 (Nat.zero_le n) (delPerm.symm i) =
-        windowEmb keys 0 (Nat.zero_le n) i := by
-      rw [hemb, Equiv.apply_symm_apply]
-    rw [dictOfEmb_apply_self, ← hk, dictOfEmb_apply_self, hval, Equiv.apply_symm_apply]
+    have hk := (hemb (delPerm.symm i)).trans (congrArg _ (Equiv.apply_symm_apply _ i))
+    rw [dictOfEmb_apply_self, ← hk, dictOfEmb_apply_self]
+    simp [permVals]
   · push Not at hex
-    rw [dictOfEmb_apply_eq_none _ _ hex, dictOfEmb_apply_eq_none]
-    intro k
-    rw [hemb]
-    exact hex (delPerm k)
+    exact (dictOfEmb_apply_eq_none _ _ fun k => (hemb k).symm ▸ hex (delPerm k)).trans
+      (dictOfEmb_apply_eq_none _ _ hex).symm
 
 /-- Initial phase of `n` key-value insertions `keys 0, …, keys (n - 1)`. -/
 @[expose] def initInsertSeq {U V n : ℕ} (keys : Fin (2 * n) ↪ Fin U) (vals : Fin (2 * n) → Fin V) :
@@ -740,8 +718,8 @@ private theorem length_hardSeq {U V n : ℕ} (c : ℕ)
     (metaOp : Fin n → List (Dynamic.Op U)) (hc : ∀ j, (metaOp j).length = c) :
     (initInsertSeq keys vals ++ (List.finRange n).flatMap metaOp).length = (c + 1) * n := by
   rw [List.length_append, length_initInsertSeq,
-    List.length_flatMap_of_forall_length_eq (fun j _ => hc j), List.length_finRange]
-  ring
+    List.length_flatMap_of_forall_length_eq (fun j _ => hc j), List.length_finRange,
+    Nat.add_comm, Nat.mul_comm n c, ← Nat.succ_mul]
 
 @[simp]
 theorem length_insertQueryDeleteSeq {U V n : ℕ}
@@ -898,19 +876,16 @@ private theorem step_windowDict_deleteInsertMetaOp {U V n : ℕ}
       (deleteInsertMetaOp keys vals (Equiv.refl (Fin n)) ⟨j, hj⟩)).1 =
       (windowDict keys vals (j + 1) hj).val := by
   set s_j := (windowDict keys vals j hj.le).val
-  have hn_pos : 0 < n := by omega
-  have heq₀ : windowEmb keys j hj.le ⟨0, hn_pos⟩ = keys ⟨j, by omega⟩ := by
-    simp only [windowEmb_apply]
-    exact congrArg keys (Fin.ext (Nat.add_zero j))
   have hs_j_at : s_j (keys ⟨j, by omega⟩) = some (vals ⟨j, by omega⟩).val := by
+    have heq₀ : windowEmb keys j hj.le ⟨0, by omega⟩ = keys ⟨j, by omega⟩ :=
+      (windowEmb_apply ..).trans (congrArg keys (Fin.ext (Nat.add_zero j)))
     rw [← heq₀]
     exact (dictOfEmb_apply_self (windowEmb keys j hj.le) (windowVals vals j hj.le)
-      ⟨0, hn_pos⟩).trans (congrArg (fun idx => some (vals idx).val) (Fin.ext (Nat.add_zero j)))
-  have hisSome : (s_j (keys ⟨j, by omega⟩)).isSome := by
-    rw [hs_j_at]; rfl
+      ⟨0, by omega⟩).trans (congrArg (fun idx => some (vals idx).val) (Fin.ext (Nat.add_zero j)))
   have hcard_del :
       (Dictionary.dom (Function.update s_j (keys ⟨j, by omega⟩) none)).card < n := by
-    rw [Dynamic.card_dom_delete_eq_of_isSome hisSome, (windowDict keys vals j hj.le).property.1]
+    rw [Dynamic.card_dom_delete_eq_of_isSome (by rw [hs_j_at]; rfl),
+      (windowDict keys vals j hj.le).property.1]
     omega
   refine ⟨⟨trivial, ⟨Or.inl hcard_del, (vals ⟨n + j, by omega⟩).isLt⟩, trivial⟩, ?_⟩
   change Function.update (Function.update s_j (keys ⟨j, by omega⟩) none)
@@ -921,45 +896,39 @@ private theorem step_windowDict_deleteInsertMetaOp {U V n : ℕ}
   · obtain ⟨k, rfl⟩ := hex
     rw [dictOfEmb_apply_self]
     by_cases hlast : k.val = n - 1
-    · have hidx : (⟨j + 1 + k.val, by omega⟩ : Fin (2 * n)) = ⟨n + j, by omega⟩ :=
-        Fin.ext (by dsimp only; omega)
-      simp only [windowEmb_apply, windowVals_apply, hidx, Function.update_self]
-    · have hk_lt : k.val + 1 < n := by omega
-      have hne_ins : keys ⟨j + 1 + k.val, by omega⟩ ≠ keys ⟨n + j, by omega⟩ := fun heq => by
-        have := congrArg Fin.val (keys.injective heq); dsimp only at this; omega
-      have hne_del : keys ⟨j + 1 + k.val, by omega⟩ ≠ keys ⟨j, by omega⟩ := fun heq => by
-        have := congrArg Fin.val (keys.injective heq); dsimp only at this; omega
-      simp only [windowEmb_apply, windowVals_apply,
-        Function.update_of_ne hne_ins, Function.update_of_ne hne_del]
-      have hshift : (⟨j + 1 + k.val, by omega⟩ : Fin (2 * n)) = ⟨j + (k.val + 1), by omega⟩ :=
-        Fin.ext (by dsimp only; omega)
-      rw [hshift]
-      exact dictOfEmb_apply_self (windowEmb keys j hj.le) (windowVals vals j hj.le)
-        ⟨k.val + 1, hk_lt⟩
+    · simp only [windowEmb_apply, windowVals_apply,
+        show (⟨j + 1 + k.val, by omega⟩ : Fin (2 * n)) = ⟨n + j, by omega⟩ from
+          Fin.ext (by dsimp only; omega), Function.update_self]
+    · have hne_ins : keys ⟨j + 1 + k.val, by omega⟩ ≠ keys ⟨n + j, by omega⟩ := fun h => by
+        have := congrArg Fin.val (keys.injective h)
+        dsimp only at this
+        omega
+      have hne_del : keys ⟨j + 1 + k.val, by omega⟩ ≠ keys ⟨j, by omega⟩ := fun h => by
+        have := congrArg Fin.val (keys.injective h)
+        dsimp only at this
+        omega
+      rw [windowEmb_apply, windowVals_apply, Function.update_of_ne hne_ins,
+        Function.update_of_ne hne_del,
+        show (⟨j + 1 + k.val, by omega⟩ : Fin (2 * n)) = ⟨j + (k.val + 1), by omega⟩ from
+          Fin.ext (by dsimp only; omega),
+        ← windowEmb_apply keys j hj.le ⟨k.val + 1, by omega⟩]
+      exact (dictOfEmb_apply_self (windowEmb keys j hj.le) (windowVals vals j hj.le)
+        ⟨k.val + 1, by omega⟩).trans (congrArg (some ∘ Fin.val) (windowVals_apply ..))
   · push Not at hex
-    rw [dictOfEmb_apply_eq_none _ _ hex]
-    have hne_ins : u ≠ keys ⟨n + j, by omega⟩ := by
-      intro rfl
-      refine hex ⟨n - 1, by omega⟩ ?_
-      rw [windowEmb_apply]
-      exact congrArg keys (Fin.ext (by dsimp only; omega))
-    rw [Function.update_of_ne hne_ins]
+    rw [dictOfEmb_apply_eq_none _ _ hex, Function.update_of_ne fun h =>
+      hex ⟨n - 1, by omega⟩ ((windowEmb_apply ..).trans <|
+        (congrArg keys (Fin.ext (by dsimp only; omega))).trans h.symm)]
     by_cases hudel : u = keys ⟨j, by omega⟩
-    · subst hudel; simp
+    · rw [hudel, Function.update_self]
     · rw [Function.update_of_ne hudel]
-      refine dictOfEmb_apply_eq_none (windowEmb keys j hj.le) (windowVals vals j hj.le) ?_
-      intro k'
+      refine dictOfEmb_apply_eq_none (windowEmb keys j hj.le) (windowVals vals j hj.le)
+        fun k' heq => ?_
       by_cases hk0 : k'.val = 0
-      · rw [windowEmb_apply]
-        intro heq
-        refine hudel ?_
-        rw [← heq]
-        exact congrArg keys (Fin.ext (by dsimp only; omega))
-      · have hprev : k'.val - 1 < n := by omega
-        intro heq
-        refine hex ⟨k'.val - 1, hprev⟩ ?_
-        rw [← heq, windowEmb_apply, windowEmb_apply]
-        exact congrArg keys (Fin.ext (by dsimp only; omega))
+      · exact hudel (heq.symm.trans ((windowEmb_apply ..).trans
+          (congrArg keys (Fin.ext (by dsimp only; omega)))))
+      · exact hex ⟨k'.val - 1, by omega⟩ ((windowEmb_apply ..).trans <|
+          (congrArg keys (Fin.ext (by dsimp only; omega))).trans
+            ((windowEmb_apply ..).symm.trans heq))
 
 private theorem step_activeWindowDict_deleteInsertMetaOp {U V n : ℕ}
     (keys : Fin (2 * n) ↪ Fin U) (vals : Fin (2 * n) → Fin V)
@@ -993,7 +962,7 @@ private theorem take_mul_flatMap {α β : Type*} (c : ℕ) (xs : List α) (f : �
     cases t with
     | zero => simp
     | succ t =>
-      have hmul : c * (t + 1) = (f x).length + c * t := by rw [hf x]; ring
+      have hmul : c * (t + 1) = (f x).length + c * t := by rw [hf x, Nat.mul_succ, Nat.add_comm]
       rw [List.flatMap_cons, hmul, List.take_append,
         List.take_of_length_le (Nat.le_add_right _ _), Nat.add_sub_cancel_left,
         ih t, List.take_succ_cons, List.flatMap_cons]
@@ -1077,7 +1046,7 @@ private theorem drop_take_hardSeq {U V n : ℕ} (c : ℕ)
     ((initInsertSeq keys vals ++ (List.finRange n).flatMap metaOp).drop (n + c * j.val)).take c =
       metaOp j := by
   have htake := take_hardSeq c (j.val + 1) keys vals metaOp hc
-  have hidx : n + c * (j.val + 1) = (n + c * j.val) + c := by ring
+  have hidx : n + c * (j.val + 1) = (n + c * j.val) + c := by rw [Nat.mul_succ, Nat.add_assoc]
   rw [hidx, List.take_succ_finRange j.isLt, List.flatMap_append, List.flatMap_cons,
     List.flatMap_nil, List.append_nil, ← List.append_assoc] at htake
   rw [List.take_drop, htake]
@@ -1176,8 +1145,8 @@ private noncomputable def sampleHardDist {U V n : ℕ} (hU : 2 * n ≤ U) (hV : 
     (seq : (Fin (2 * n) ↪ Fin U) → (Fin (2 * n) → Fin V) →
       Equiv.Perm (Fin n) → List (Dynamic.Op U)) :
     PMF (List (Dynamic.Op U)) :=
-  letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
-  letI : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
+  let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
+  let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   do
     let keys ← PMF.uniformOfFintype (Fin (2 * n) ↪ Fin U)
     let vals ← PMF.uniformOfFintype (Fin (2 * n) → Fin V)
@@ -1192,8 +1161,8 @@ deletion permutation `delPerm : Equiv.Perm (Fin n)` independently and uniformly,
 `insertQueryDeleteSeq keys vals delPerm` (`4 * n` operations). -/
 noncomputable def insertQueryDeleteDist (U V n : ℕ) (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
     PMF (List (Dynamic.Op U)) :=
-  letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
-  letI : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
+  let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
+  let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   do
     let keys ← PMF.uniformOfFintype (Fin (2 * n) ↪ Fin U)
     let vals ← PMF.uniformOfFintype (Fin (2 * n) → Fin V)
@@ -1206,8 +1175,8 @@ and deletion permutation `delPerm : Equiv.Perm (Fin n)` independently and unifor
 `insertDeleteSeq keys vals delPerm` (`3 * n` operations, zero `.query` calls). -/
 noncomputable def insertDeleteDist (U V n : ℕ) (hU : 2 * n ≤ U) (hV : 1 ≤ V) :
     PMF (List (Dynamic.Op U)) :=
-  letI : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
-  letI : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
+  let _ : Nonempty (Fin (2 * n) ↪ Fin U) := ⟨Fin.castLEEmb hU⟩
+  let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   do
     let keys ← PMF.uniformOfFintype (Fin (2 * n) ↪ Fin U)
     let vals ← PMF.uniformOfFintype (Fin (2 * n) → Fin V)
@@ -1402,10 +1371,11 @@ private theorem map_windowDict_uniformOfFintype {U V n t : ℕ}
   let _ : Nonempty (Fin V) := ⟨⟨0, hV⟩⟩
   let _ : Nonempty (SizedDict U V n) := nonempty_sizedDict (by omega) hV
   let valOf (d : SizedDict U V n) (u : Fin U) : Fin V :=
-    match hu : d.val u with | some v => ⟨v, d.property.2 u v hu⟩ | none => ⟨0, hV⟩
+    if h : (d.val u).isSome then ⟨(d.val u).get h, d.property.2 u _ (Option.some_get h).symm⟩
+    else ⟨0, hV⟩
   have hvalOf (d : SizedDict U V n) {u : Fin U} {v : ℕ} (hv : d.val u = some v) :
       valOf d u = ⟨v, d.property.2 u v hv⟩ := by
-    apply Fin.ext; simp only [valOf]; split <;> simp_all
+    simp only [valOf, hv, Option.isSome_some, ↓reduceDIte, Option.get_some]
   refine PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
     (fun p : (Fin (2 * n) ↪ Fin U) × (Fin (2 * n) → Fin V) => windowDict p.1 p.2 t ht)
     Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun d₁ _ d₂ _ => ?_
@@ -1428,7 +1398,8 @@ private theorem map_windowDict_uniformOfFintype {U V n t : ℕ}
       rw [windowDict_coe, windowDict_coe, ← hku, dictOfEmb_apply_self, hku, ← hk,
         dictOfEmb_apply_self]
       simp only [Option.map_some, Fin.is_lt, dite_true, Fin.eta]
-      change some (ψ (windowEmb p.1 t ht k) (windowVals p.2 t ht k)).val = _; rw [hk]
+      change some (ψ (windowEmb p.1 t ht k) (windowVals p.2 t ht k)).val = _
+      rw [hk]
     · push Not at hmem
       rw [windowDict_coe, dictOfEmb_apply_eq_none _ _ fun k h => hmem k (τ.eq_symm_apply.mpr h),
         windowDict_coe, dictOfEmb_apply_eq_none _ _ hmem, Option.map_none]
@@ -1440,10 +1411,9 @@ private theorem map_windowDict_uniformOfFintype {U V n t : ℕ}
       · rfl
       · obtain ⟨x, hx, hxu⟩ := Finset.mem_map.mp (hτ.symm ▸ Dictionary.mem_dom_iff.mpr ⟨w, h2⟩)
         obtain ⟨v, hv⟩ := Dictionary.mem_dom_iff.mp hx
-        rw [τ.eq_symm_apply.mpr hxu, h1] at hv; exact nomatch hv
-    · have hdom₂ : u ∈ Dictionary.dom d₂.val :=
-        hτ ▸ Finset.mem_map.mpr ⟨τ.symm u, Dictionary.mem_dom_iff.mpr ⟨v, h1⟩, τ.apply_symm_apply u⟩
-      obtain ⟨w, hw⟩ := Dictionary.mem_dom_iff.mp hdom₂
+        exact nomatch (τ.eq_symm_apply.mpr hxu ▸ hv).symm.trans h1
+    · obtain ⟨w, hw⟩ := Dictionary.mem_dom_iff.mp (hτ ▸ Finset.mem_map.mpr
+        ⟨τ.symm u, Dictionary.mem_dom_iff.mpr ⟨v, h1⟩, τ.apply_symm_apply u⟩)
       simp only [Option.map_some, d₁.property.2 _ _ h1, dite_true, hw, ψ, ← hvalOf d₁ h1,
         τ.apply_symm_apply, Equiv.swap_apply_left, hvalOf d₂ hw]
   refine ⟨e, fun p => ⟨fun h => Subtype.ext <| funext fun u => ?_,

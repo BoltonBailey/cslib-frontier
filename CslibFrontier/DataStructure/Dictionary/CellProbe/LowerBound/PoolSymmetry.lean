@@ -10,8 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.CandidateReplay
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Symmetry
-import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.RealLog
 
 /-!
 # Query-Free Inner Pool Symmetry and `stateFiber` Markov Bound
@@ -81,14 +79,10 @@ private theorem sizedDict_val_eq_ite {U V n : ℕ} [NeZero V] (p : SizedDict U V
 open Classical in
 private theorem dictKV_sizedDictOfFinset {U V n : ℕ} [NeZero V] (S : Finset (Fin U))
     (hS : S.card = n) (kv : Fin U → Fin V) {u : Fin U} (hu : u ∈ S) :
-    dictKV (sizedDictOfFinset S hS kv) u = kv u := by
-  apply Fin.ext
-  have his : ((sizedDictOfFinset S hS kv).val u).isSome := by
-    simp only [sizedDictOfFinset, hu, ↓reduceIte, Option.isSome_some]
-  simp only [dictKV, dite_eq_left his]
-  exact Option.some.inj (by
-    rw [Option.some_get]
-    simp only [sizedDictOfFinset, hu, ↓reduceIte])
+    dictKV (sizedDictOfFinset S hS kv) u = kv u :=
+  Fin.ext <| by
+    simp only [dictKV, sizedDictOfFinset, hu, ↓reduceIte, Option.isSome_some, ↓reduceDIte,
+      Option.get_some]
 
 open Classical in
 private theorem sizedDictOfFinset_ext {U V n : ℕ} {S₁ S₂ : Finset (Fin U)} (hS₁ : S₁.card = n)
@@ -109,9 +103,13 @@ private noncomputable def actSizedDictEquiv {U V n : ℕ} [NeZero V]
     (by rw [Finset.card_map]; exact p.property.1) (fun u => dictKV p (τ u) - δ (τ u))
   left_inv p := Subtype.ext (funext fun u => by
     rw [sizedDict_val_eq_ite p u]
-    dsimp only; rw [sizedDictOfFinset_apply, dom_sizedDictOfFinset, Finset.map_map]
+    dsimp only
+    rw [sizedDictOfFinset_apply, dom_sizedDictOfFinset, Finset.map_map]
     rw [show (Dictionary.dom p.val).map (τ.toEmbedding.trans τ.symm.toEmbedding) =
-        Dictionary.dom p.val by ext x; simp]
+        Dictionary.dom p.val by
+      ext x
+      simp only [Finset.mem_map, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+        Equiv.symm_apply_apply, exists_eq_right]]
     by_cases hu : u ∈ Dictionary.dom p.val
     · have hτu : τ u ∈ (Dictionary.dom p.val).map τ.toEmbedding := Finset.mem_map.mpr ⟨u, hu, rfl⟩
       simp only [hu, ↓reduceIte, dictKV_sizedDictOfFinset _ _ _ hτu,
@@ -119,9 +117,13 @@ private noncomputable def actSizedDictEquiv {U V n : ℕ} [NeZero V]
     · simp only [hu, ↓reduceIte])
   right_inv p := Subtype.ext (funext fun u => by
     rw [sizedDict_val_eq_ite p u]
-    dsimp only; rw [sizedDictOfFinset_apply, dom_sizedDictOfFinset, Finset.map_map]
+    dsimp only
+    rw [sizedDictOfFinset_apply, dom_sizedDictOfFinset, Finset.map_map]
     rw [show (Dictionary.dom p.val).map (τ.symm.toEmbedding.trans τ.toEmbedding) =
-        Dictionary.dom p.val by ext x; simp]
+        Dictionary.dom p.val by
+      ext x
+      simp only [Finset.mem_map, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+        Equiv.apply_symm_apply, exists_eq_right]]
     by_cases hu : u ∈ Dictionary.dom p.val
     · have hτu : τ.symm u ∈ (Dictionary.dom p.val).map τ.symm.toEmbedding :=
         Finset.mem_map.mpr ⟨u, hu, rfl⟩
@@ -170,34 +172,30 @@ private theorem actSizedDictEquiv_pairBOf {U V n t₀ m : ℕ} [NeZero V] (ht₀
       S₀.map τ.toEmbedding := by
     dsimp only [S₀]
     rw [actSeed8Equiv_activeKeys, actSeed8Equiv_deletedSet, Finset.map_union, Finset.map_sdiff]
-  have hcard : (((actSeed8Equiv τ δ s).activeKeys t₀ (Nat.le_of_add_right_le ht₀) \
-        Finset.univ.image (segDeletedKeys (actSeed8Equiv τ δ s).keys
-          (actSeed8Equiv τ δ s).delPerm t₀ m ht₀)) ∪ B.map τ.toEmbedding).card = S₀.card := by
-    rw [hmap_S₀, Finset.card_map]
+  have hcard := (congrArg Finset.card hmap_S₀).trans (Finset.card_map _)
+  have hkv_eq {T : Finset (Fin U)} (hT : T.card = n) {u : Fin U} (hu : u ∈ T.map τ.toEmbedding) :
+      (actSeed8Equiv τ δ s).kv u = dictKV (sizedDictOfFinset T hT s.kv) (τ.symm u) + δ u := by
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hu
+    simp only [Equiv.coe_toEmbedding, Equiv.symm_apply_apply,
+      dictKV_sizedDictOfFinset T hT s.kv hx, actSeed8Equiv, Equiv.coe_fn_mk]
   dsimp only [pairBOf, actSizedDictEquiv, Equiv.coe_fn_mk]
   by_cases hc : S₀.card = n
   · rw [dite_eq_left (hcard.trans hc), dite_eq_left hc]
-    refine sizedDictOfFinset_ext _ _ (by rw [dom_sizedDictOfFinset, hmap_S₀]) fun u hu => ?_
-    obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp (hmap_S₀ ▸ hu)
-    simp only [Equiv.coe_toEmbedding, Equiv.symm_apply_apply]
-    rw [dictKV_sizedDictOfFinset S₀ hc s.kv hx]
-    simp only [actSeed8Equiv, Equiv.coe_fn_mk, Equiv.symm_apply_apply]
+    exact sizedDictOfFinset_ext _ _ (dom_sizedDictOfFinset .. ▸ hmap_S₀) fun _ hu =>
+      hkv_eq hc (hmap_S₀ ▸ hu)
   · rw [dite_eq_right (hcard.trans_ne hc), dite_eq_right hc]
-    refine sizedDictOfFinset_ext _ _
-      (by rw [dom_sizedDictOfFinset, actSeed8Equiv_activeKeys]) fun u hu => ?_
-    have hu' := actSeed8Equiv_activeKeys τ δ s t₀ (Nat.le_of_add_right_le ht₀) ▸ hu
-    obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp hu'
-    simp only [Equiv.coe_toEmbedding, Equiv.symm_apply_apply]
-    rw [dictKV_sizedDictOfFinset _ (card_activeKeys s _) s.kv hx]
-    simp only [actSeed8Equiv, Equiv.coe_fn_mk, Equiv.symm_apply_apply]
+    exact sizedDictOfFinset_ext _ _ (dom_sizedDictOfFinset .. ▸ actSeed8Equiv_activeKeys τ δ s t₀ _)
+      fun _ hu => hkv_eq (card_activeKeys s _) (actSeed8Equiv_activeKeys τ δ s t₀ _ ▸ hu)
 
 private theorem card_sdiff_deleted_union_eq {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
     (ht₀ : t₀ + m ≤ n) {B : Finset (Fin U)} (hB : B.card = m)
     (hdisj : Disjoint B (s.activeKeys t₀ (Nat.le_of_add_right_le ht₀))) :
     ((s.activeKeys t₀ (Nat.le_of_add_right_le ht₀) \
       Finset.univ.image (segDeletedKeys s.keys s.delPerm t₀ m ht₀)) ∪ B).card = n := by
-  finset_card [segDeletedKeys_subset_activeKeys s ht₀,
-    card_activeKeys s (Nat.le_of_add_right_le ht₀), card_deletedSet s ht₀]
+  rw [Finset.card_union_of_disjoint (Disjoint.mono_left Finset.sdiff_subset hdisj.symm),
+    Finset.card_sdiff_of_subset (segDeletedKeys_subset_activeKeys s ht₀),
+    card_activeKeys s (Nat.le_of_add_right_le ht₀), card_deletedSet s ht₀, hB]
+  exact Nat.sub_add_cancel (Nat.le_trans (Nat.le_add_left m t₀) ht₀)
 
 open Classical in
 theorem val_pairBOf_eq {U V n t₀ m : ℕ} (s : HardKeyValSeed U V n)
@@ -222,7 +220,7 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
     (((μ_g.map fun sb => decide (M_cap <
       ((stateFiber D_det stepIdx (pairBOf t₀ m ht₀ sb).val).card : ℝ))) true).toReal) ≤
       (1 / 2) * (U : ℝ) ^ (-γ * (m : ℝ)) := by
-  let _ : NeZero V := ⟨by omega⟩
+  let _ : NeZero V := ⟨Nat.ne_of_gt hV⟩
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
   let μ_g := innerPoolDist hU hV ctx.Fg ctx.hne
   let M_cap := (2 : ℝ) ^ (R + 1) * (U : ℝ) ^ (γ * (m : ℝ))
@@ -234,9 +232,10 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
       (fun sb => toReal_innerPoolDist_actSeed8Equiv hU hV ctx τ δ sb.1 sb.2)
       (fun sb => actSizedDictEquiv_pairBOf ht₀ τ δ sb) p₁).symm
   let N_tot := Fintype.card (SizedDict U V n)
+  have hnU : n ≤ U := Nat.le_trans (Nat.le_mul_of_pos_left n Nat.two_pos) hU
   have hN_eq : N_tot = U.choose n * V ^ n := card_sizedDict U V n
-  have hN_pos : (0 : ℝ) < (N_tot : ℝ) := by
-    rw [hN_eq]; exact_mod_cast Nat.mul_pos (Nat.choose_pos (by omega)) (Nat.pow_pos hV)
+  have hN_pos : (0 : ℝ) < (N_tot : ℝ) :=
+    hN_eq ▸ Nat.cast_pos.mpr (Nat.mul_pos (Nat.choose_pos hnU) (Nat.pow_pos hV))
   have hpair_prob := PMF.toReal_eq_inv_card_of_const (μ_g.map (pairBOf t₀ m ht₀)) hunif_pair
   have hexp_fiber : (∑ sb : HardKeyValSeed U V n × Finset (Fin U),
       (μ_g sb).toReal *
@@ -245,21 +244,19 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
     rw [← PMF.sum_map_mul μ_g (pairBOf t₀ m ht₀)
       (fun p => ((stateFiber D_det stepIdx p.val).card : ℝ))]
     simp_rw [hpair_prob, ← Finset.mul_sum]
-    have hsum_le : (∑ p : SizedDict U V n,
-        ((stateFiber D_det stepIdx p.val).card : ℝ)) ≤ (2 : ℝ) ^ (cells * w) :=
-      mod_cast sum_card_stateFiber_le D_det stepIdx
+    have hlogN : Real.logb 2 (N_tot : ℝ) = benchmarkBits U V n := by
+      rw [hN_eq, benchmarkBits_eq, Nat.cast_mul, Nat.cast_pow,
+        Real.logb_mul (Nat.cast_pos.mpr (Nat.choose_pos hnU)).ne'
+          (pow_pos (Nat.cast_pos.mpr hV) n).ne',
+        Real.logb_pow]
     have h2cw : (2 : ℝ) ^ (cells * w) ≤ (N_tot : ℝ) * (2 : ℝ) ^ R := by
-      have hV_pos : (0 : ℝ) < V := by exact_mod_cast hV
-      have hC_pos : (0 : ℝ) < U.choose n := by exact_mod_cast Nat.choose_pos (by omega)
-      rw [benchmarkBits_eq] at hspace
-      rw [hN_eq]
-      real_log [Real.logb, hspace]
-    calc (N_tot : ℝ)⁻¹ * ∑ p : SizedDict U V n, ((stateFiber D_det stepIdx p.val).card : ℝ)
-        ≤ (N_tot : ℝ)⁻¹ * ((N_tot : ℝ) * (2 : ℝ) ^ R) := by gcongr; exact hsum_le.trans h2cw
-      _ = (2 : ℝ) ^ R := inv_mul_cancel_left₀ hN_pos.ne' _
-  have hU_pos : (0 : ℝ) < (U : ℝ) := by exact_mod_cast hU_pos_nat
-  have hM_pos : 0 < M_cap := mul_pos (Real.rpow_pos_of_pos (by norm_num) _)
-    (Real.rpow_pos_of_pos hU_pos _)
+      have h2 := Real.rpow_le_rpow_of_exponent_le one_le_two (hlogN ▸ hspace)
+      rwa [Real.rpow_natCast, Real.rpow_add two_pos,
+        Real.rpow_logb two_pos one_lt_two.ne' hN_pos] at h2
+    exact (mul_le_mul_of_nonneg_left
+      ((mod_cast sum_card_stateFiber_le D_det stepIdx : _ ≤ (2 : ℝ) ^ (cells * w)).trans h2cw)
+      (inv_nonneg.mpr hN_pos.le)).trans_eq (inv_mul_cancel_left₀ hN_pos.ne' _)
+  have hU_pos : (0 : ℝ) < (U : ℝ) := Nat.cast_pos.mpr hU_pos_nat
   have hmarkov : (((μ_g.map fun sb => decide (M_cap <
       ((stateFiber D_det stepIdx (pairBOf t₀ m ht₀ sb).val).card : ℝ))) true).toReal) *
         M_cap ≤
@@ -272,8 +269,13 @@ theorem prob_gt_cap_stateFiber_le {U V n t₀ m g P_size cells w : ℕ} {γ R : 
       exact mul_le_mul_of_nonneg_left hgt.le ENNReal.toReal_nonneg
     · simp only [hgt, decide_false, Bool.true_eq_false, ↓reduceIte, zero_mul]
       exact mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _)
-  have hdiv : (2 : ℝ) ^ R / M_cap = (1 / 2) * (U : ℝ) ^ (-γ * (m : ℝ)) := by real_log [M_cap]
-  rw [← hdiv, le_div_iff₀ hM_pos]
-  exact hmarkov.trans hexp_fiber
+  calc _ ≤ (2 : ℝ) ^ R / M_cap :=
+        (le_div_iff₀ (mul_pos (Real.rpow_pos_of_pos two_pos _)
+          (Real.rpow_pos_of_pos hU_pos _))).mpr (hmarkov.trans hexp_fiber)
+    _ = (1 / 2) * (U : ℝ) ^ (-γ * (m : ℝ)) := by
+        dsimp only [M_cap]
+        rw [Real.rpow_add two_pos, Real.rpow_one, mul_assoc, div_mul_eq_div_div,
+          div_self (Real.rpow_pos_of_pos two_pos R).ne', div_mul_eq_div_div, div_eq_mul_inv,
+          ← Real.rpow_neg hU_pos.le, neg_mul]
 
 end Cslib.DataStructure.Dictionary.CellProbe

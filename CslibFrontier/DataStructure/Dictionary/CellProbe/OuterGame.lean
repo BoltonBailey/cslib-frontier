@@ -9,14 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
-import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Symmetry
-import CslibFrontier.Tactic.SumRing
 import Mathlib.GroupTheory.Perm.ViaEmbedding
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Multi-Round Outer Communication Game and Outer Lemma
@@ -175,50 +172,48 @@ private theorem conditionalEntropy_endMem_le (withQueries : Bool) {U V n cells w
     dsimp only [inferKvEnd, bobOuterObsOf, kvEndOfMem, endMem, t_end]
     rw [s.decodeDict_memAt_modeOps withQueries hcorr (Nat.le_of_add_right_le ht_end),
       s.decodeDict_memAt_modeOps withQueries hcorr ht_end, s.activeKeys_add ht_end]
-    congr 1
-    funext u
+    refine congrArg (extractKeySetVals hnU hV) (funext fun u => ?_)
     simp only [Finset.mem_union, Finset.mem_sdiff]
     by_cases hA : u ∈ s.insertedSet t_st (F * m) ht_end
     · simp only [hA, or_true, ↓reduceIte]
-    · by_cases hD : u ∈ Finset.univ.image (segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end)
-      · simp only [hA, hD, not_true_eq_false, and_false, or_false, ↓reduceIte]
-      · simp only [hA, hD, not_false_eq_true, and_true, or_false, ↓reduceIte]
+    · by_cases hD : u ∈ Finset.univ.image (segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end) <;>
+        simp only [hA, hD, not_true_eq_false, not_false_eq_true, and_false, and_true, or_false,
+          ↓reduceIte]
   have hinj_mem : PMF.entropy (μ.map fun s => (kvEndOfMem (endMem s), endMem s)) =
       PMF.entropy (μ.map endMem) := by
     simpa only [_root_.PMF.map_comp, Function.comp_def] using
       PMF.entropy_map_of_injective (μ.map endMem) (f := fun C => (kvEndOfMem C, C))
         fun _ _ h => congrArg Prod.snd h
   have hmem_le : PMF.entropy (μ.map endMem) ≤ ((cells * w : ℕ) : ℝ) :=
-    (PMF.entropy_le_log_card _).trans_eq (by
+    (PMF.entropy_le_log_card _).trans_eq <| by
       rw [card_mem, ← pow_mul, mul_comm w, Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow,
-        Real.logb_self_eq_one one_lt_two, mul_one])
+        Real.logb_self_eq_one one_lt_two, mul_one]
   let _ : Nonempty ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) :=
     ⟨sizedDictEquiv U V n (nonempty_sizedDict hnU hV).some⟩
+  have hunif : μ.map (fun s => kvEndOfMem (endMem s)) =
+      PMF.uniformOfFintype ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) := by
+    have hfn : (fun s : HardKeyValSeed U V n => kvEndOfMem (endMem s)) =
+        (fun ops => extractKeySetVals hnU hV
+          ((Dynamic.spec U V n).run (Dictionary.empty U)
+            (ops.take (n + modeStride withQueries * t_end))).1) ∘
+          HardKeyValSeed.modeOps withQueries := funext fun s => by
+      dsimp only [Function.comp_apply, kvEndOfMem, endMem, t_end]
+      rw [s.decodeDict_memAt_modeOps withQueries hcorr ht_end,
+        s.run_take_modeOps_fst withQueries ht_end, s.windowDict_eq_ite ht_end]
+    rw [hfn, ← _root_.PMF.map_comp, map_modeOps_uniformOfFintype_hardKeyValSeed withQueries hU hV]
+    cases withQueries
+    · simpa only [modeDist_false, modeStride, Bool.false_eq_true, ↓reduceIte] using
+        map_extractKeySetVals_insertDeleteDist hU hV ht_end hnU
+    · simpa only [modeDist_true, modeStride, ↓reduceIte] using
+        map_extractKeySetVals_insertQueryDeleteDist hU hV ht_end hnU
   have hkv_ent : PMF.entropy ((μ.map fun s => (kvEndOfMem (endMem s), endMem s)).map Prod.fst) =
       benchmarkBits U V n := by
-    have hunif : μ.map (fun s => kvEndOfMem (endMem s)) =
-        PMF.uniformOfFintype ({ K : Finset (Fin U) // K.card = n } × (Fin n → Fin V)) := by
-      have hfn : (fun s : HardKeyValSeed U V n => kvEndOfMem (endMem s)) =
-          (fun ops => extractKeySetVals hnU hV
-            ((Dynamic.spec U V n).run (Dictionary.empty U)
-              (ops.take (n + modeStride withQueries * t_end))).1) ∘
-            HardKeyValSeed.modeOps withQueries := funext fun s => by
-        dsimp only [Function.comp_apply, kvEndOfMem, endMem, t_end]
-        rw [s.decodeDict_memAt_modeOps withQueries hcorr ht_end,
-          s.run_take_modeOps_fst withQueries ht_end, s.windowDict_eq_ite ht_end]
-      rw [hfn, ← _root_.PMF.map_comp, map_modeOps_uniformOfFintype_hardKeyValSeed withQueries hU hV]
-      cases withQueries
-      · simpa only [modeDist_false, modeStride, Bool.false_eq_true, ↓reduceIte] using
-          map_extractKeySetVals_insertDeleteDist hU hV ht_end hnU
-      · simpa only [modeDist_true, modeStride, ↓reduceIte] using
-          map_extractKeySetVals_insertQueryDeleteDist hU hV ht_end hnU
     rw [_root_.PMF.map_comp,
       show Prod.fst ∘ (fun s => (kvEndOfMem (endMem s), endMem s)) =
-        fun s => kvEndOfMem (endMem s) from rfl,
-      hunif, PMF.entropy_uniform,
+        fun s => kvEndOfMem (endMem s) from rfl, hunif,
+      PMF.entropy_uniform,
       (Fintype.ofEquiv_card (sizedDictEquiv U V n).symm).symm.trans (card_sizedDict U V n),
-      Nat.cast_mul, Nat.cast_pow,
-      Real.logb_mul (by exact_mod_cast (Nat.choose_pos hnU).ne')
+      Nat.cast_mul, Nat.cast_pow, Real.logb_mul (by exact_mod_cast (Nat.choose_pos hnU).ne')
         (pow_pos (by exact_mod_cast hV) n).ne', Real.logb_pow]
     rfl
   have hce_step := PMF.conditionalEntropy_map_fst_ge
@@ -300,7 +295,9 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
   rw [← hlog_M]
   refine logb_le_conditionalEntropy_of_fiber_le μ obs tgt (Nat.cast_pos.mpr hM_pos_nat)
     fun o P => ?_
-  let G := Equiv.Perm (Fin (F * m)); let H := Fin F → Equiv.Perm (Fin m)
+  let G := Equiv.Perm (Fin (F * m))
+  let _ : Nonempty G := ⟨1⟩
+  let H := Fin F → Equiv.Perm (Fin m)
   let act := actInsSeed (U := U) (V := V) t_st (F * m) ht_end
   have htake_eq (γ : G) (s : HardKeyValSeed U V n) :
       ((act γ s).modeOps withQueries).take (n + modeStride withQueries * t_st) =
@@ -319,10 +316,9 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     all_goals
       obtain ⟨r, hr, hget⟩ := List.mem_take_iff_getElem.mp hj
       simp only [List.length_finRange, lt_min_iff, List.getElem_finRange] at hr hget
-      have hj_lt : j.val < t_st := hget ▸ hr.1
       dsimp only [deleteInsertMetaOp, queryDeleteInsertMetaOp]
       rw [hk ⟨(s.delPerm j).val, by omega⟩ (Nat.lt_add_right t_st (s.delPerm j).isLt),
-        hk ⟨n + j.val, by omega⟩ (Nat.add_lt_add_left hj_lt n)]
+        hk ⟨n + j.val, by omega⟩ (Nat.add_lt_add_left (hget ▸ hr.1) n)]
   have hseg_full (γ : G) (s : HardKeyValSeed U V n) :
       segInsertedKeys (act γ s).keys t_st (F * m) ht_end =
         γ.toEmbedding.trans (segInsertedKeys s.keys t_st (F * m) ht_end) :=
@@ -339,25 +335,20 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
       (congrArg (fun e : Fin (F * m) ↪ Fin U => e (finProdFinEquiv (i, r))) (hseg_full γ s))
     simp only [segInsertedKeys_apply]
     exact congrArg (act γ s).keys (Fin.ext (by
-      simp [finProdFinEquiv]
-      ring))
-  have hA_inv (γ : G) (s : HardKeyValSeed U V n) :
-      (act γ s).insertedSet t_st (F * m) ht_end = s.insertedSet t_st (F * m) ht_end := by
-    rw [HardKeyValSeed.insertedSet, HardKeyValSeed.insertedSet, hseg_full, image_perm_trans]
-  have hd_inv (γ : G) (s : HardKeyValSeed U V n) :
-      (fun r => segDeletedKeys (act γ s).keys s.delPerm t_st (F * m) ht_end r) =
-        fun r => segDeletedKeys s.keys s.delPerm t_st (F * m) ht_end r := funext fun r => by
-    simp only [segDeletedKeys_apply, act, actInsSeed, Equiv.coe_fn_mk,
-      Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
-    exact congrArg s.keys
-      (actInsKeyPerm_lt ht_end γ (Nat.lt_add_right t_st (s.delPerm ⟨t_st + r.val, by omega⟩).isLt))
+      simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk, Nat.mul_comm, Nat.add_assoc,
+        Nat.add_comm r.val]))
   let piOf (s : HardKeyValSeed U V n) : H := fun i =>
     (embSetPermEquiv (Fin U) m
       (segInsertedKeys s.keys (t_st + i.val * m) m (block_end_le ht_end i))).2
   have hobs_eq (γ : G) (s : HardKeyValSeed U V n) :
-      obs (act γ s) = { obs s with blockPerms := piOf (act γ s) } := by
-    refine BobOuterObs.ext ?_ (hA_inv γ s) (hd_inv γ s) rfl rfl
-    exact congrArg (fun ops => (D_det.runSeq ops).2) (htake_eq γ s)
+      obs (act γ s) = { obs s with blockPerms := piOf (act γ s) } :=
+    BobOuterObs.ext (congrArg (fun ops => (D_det.runSeq ops).2) (htake_eq γ s))
+      (by simp only [obs, bobOuterObsOf, HardKeyValSeed.insertedSet, hseg_full, image_perm_trans])
+      (funext fun r => by
+        simp only [obs, bobOuterObsOf, segDeletedKeys_apply, act, actInsSeed, Equiv.coe_fn_mk,
+          Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+        exact congrArg s.keys (actInsKeyPerm_lt ht_end γ
+          (Nat.lt_add_right t_st (s.delPerm ⟨t_st + r.val, by omega⟩).isLt))) rfl rfl
   have hinj_orbit (s : HardKeyValSeed U V n) :
       Function.Injective (fun γ : G => (piOf (act γ s), tgt (act γ s))) := by
     intro γ₁ γ₂ heq; rcases Prod.mk.inj heq with ⟨hpi, htgt⟩
@@ -369,16 +360,16 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     exact congrArg Fin.val ((segInsertedKeys s.keys t_st (F * m) ht_end).injective
       ((hseg_eq γ₁ s i r).symm.trans (hfeq.trans (hseg_eq γ₂ s i r))))
   have hpi_block (δ : H) (γ : G) (s : HardKeyValSeed U V n) :
-      piOf (act ((blockPerm δ).trans γ) s) = fun i => (δ i).trans (piOf (act γ s) i) := by
-    funext i
-    have hseg_b : segInsertedKeys (act ((blockPerm δ).trans γ) s).keys (t_st + i.val * m) m
-          (block_end_le ht_end i) =
-        (δ i).toEmbedding.trans (segInsertedKeys (act γ s).keys (t_st + i.val * m) m
-          (block_end_le ht_end i)) :=
-      Function.Embedding.ext fun r => by
-        rw [hseg_eq _ s i r, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
-          hseg_eq γ s i (δ i r), Equiv.trans_apply, blockPerm_apply δ i r]
-    dsimp only [piOf]; rw [hseg_b]; exact embSetPermEquiv_perm_trans (δ i) _
+      piOf (act ((blockPerm δ).trans γ) s) = fun i => (δ i).trans (piOf (act γ s) i) :=
+    funext fun i => by
+      have hseg_b : segInsertedKeys (act ((blockPerm δ).trans γ) s).keys (t_st + i.val * m) m
+            (block_end_le ht_end i) =
+          (δ i).toEmbedding.trans (segInsertedKeys (act γ s).keys (t_st + i.val * m) m
+            (block_end_le ht_end i)) :=
+        Function.Embedding.ext fun r => by
+          rw [hseg_eq _ s i r, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
+            hseg_eq γ s i (δ i r), Equiv.trans_apply, blockPerm_apply δ i r]
+      dsimp only [piOf]; rw [hseg_b]; exact embSetPermEquiv_perm_trans (δ i) _
   have hcard_pi_fiber (s : HardKeyValSeed U V n) (π₀ : H) :
       (Finset.univ.filter fun γ : G => piOf (act γ s) = π₀).card = M_nat := by
     have hpart := PMF.card_mul_card_filter_eq_of_equiv Finset.univ (fun γ : G => piOf (act γ s))
@@ -551,9 +542,9 @@ private theorem mem_outerQualCandidates_self (withQueries : Bool) {U V n cells w
   have hq := T.isQualified_elemSlice_of_isGoodSeg D_det n (modeStride withQueries)
     (s.modeOps withQueries) ℓ b i hgood
   have hsp : T.nodeStop ℓ (b * T.fanout (ℓ + 1) + i.val) =
-      T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ := by
-    rw [T.nodeStop_child]
-    ring
+      T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ + T.blockSize ℓ :=
+    (T.nodeStop_child ℓ b i.val).trans <|
+      (congrArg (T.nodeStart (ℓ + 1) b + ·) (Nat.succ_mul i.val _)).trans (Nat.add_assoc ..).symm
   simpa only [T.nodeStart_child, hsp] using hq
 
 private theorem mem_outerRoundCandidates_self (withQueries : Bool) {U V n cells w : ℕ}
@@ -598,7 +589,6 @@ private theorem prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth (withQueries 
           T.IsGoodSeg D_det n (modeStride withQueries) (s.modeOps withQueries) γ t ℓ b i
         then (1 : ℝ) else 0)) ≤ 1 / 8 := by
   let _ : Nonempty (HardKeyValSeed U V n) := ⟨⟨Fin.castLEEmb hU, fun _ => ⟨0, hV⟩, 1⟩⟩
-  let μ := PMF.uniformOfFintype (HardKeyValSeed U V n)
   let F := T.fanout (ℓ + 1)
   let m := T.blockSize ℓ
   let t₀ := T.nodeStart (ℓ + 1) b + i.val * m
@@ -617,36 +607,42 @@ private theorem prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth (withQueries 
       have hcc := T.isCappedConsistent_of_isGoodSeg D_det n (modeStride withQueries)
         (s.modeOps withQueries) ℓ b i (ops_B := s.modeCandidateOps withQueries t₀ m ht₀ B hB_card)
         hbad.2 (by rwa [T.nodeStart_child])
-      have hsp : T.nodeStop ℓ (b * F + i.val) = t₀ + m := by
-        rw [T.nodeStop_child]
-        ring
-      rw [T.nodeStart_child, hsp] at hcc
-      have hlt : (s.insertedSet t₀ m ht₀ ∩ B).card < m / 2 :=
-        lt_of_not_ge fun hge => hBnbr (Finset.mem_filter.mpr ⟨hB_all, hge⟩)
-      exact_mod_cast Finset.card_pos.mpr ⟨B, Finset.mem_filter.mpr
-        ⟨Finset.mem_filter.mpr ⟨hB_all, hlt⟩,
-          (⟨hB_card, hcc⟩ : IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s B)⟩⟩
+      rw [T.nodeStart_child, (T.nodeStop_child ℓ b i.val).trans
+        ((congrArg (T.nodeStart (ℓ + 1) b + ·) (Nat.succ_mul i.val m)).trans
+          (Nat.add_assoc ..).symm)] at hcc
+      exact Nat.one_le_cast.mpr (Finset.card_pos.mpr ⟨B, Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr ⟨hB_all, lt_of_not_ge fun hge =>
+            hBnbr (Finset.mem_filter.mpr ⟨hB_all, hge⟩)⟩,
+          (⟨hB_card, hcc⟩ : IsModeSeedConsistent withQueries D_det t₀ m ht₀ γ t s B)⟩⟩)
     · exact Nat.cast_nonneg _
   have hchoose_le : (((F - i.val) * m).choose m : ℝ) ≤ (2 : ℝ) ^ ((F : ℝ) * (m : ℝ)) := by
     rw [← Nat.cast_mul, Real.rpow_natCast]
     exact_mod_cast (Nat.choose_le_choose m (Nat.mul_le_mul_right m (Nat.sub_le F i.val))).trans
       (Nat.choose_le_two_pow (F * m) m)
-  have hU_pos : (0 : ℝ) < (U : ℝ) := by positivity
+  have hU_pos : (0 : ℝ) < (U : ℝ) := Nat.cast_pos.mpr (Nat.lt_of_lt_of_le Nat.two_pos hU2)
   have hUrpow : (U : ℝ) ^ (-γ * (m : ℝ)) = (2 : ℝ) ^ (-(γ * (m : ℝ) * Real.logb 2 U)) := by
-    conv_lhs => rw [← Real.rpow_logb two_pos (by norm_num) hU_pos]
+    conv_lhs => rw [← Real.rpow_logb two_pos one_lt_two.ne' hU_pos]
     rw [← Real.rpow_mul zero_le_two, mul_comm, neg_mul, neg_mul]
-  have hm_ge1 : (1 : ℝ) ≤ (m : ℝ) := mod_cast T.blockSize_pos ℓ
-  have hF6 : (6 : ℝ) ≤ (F : ℝ) := mod_cast le_trans (by decide : 6 ≤ 2 ^ 64) hF_lo
+  have hexp_le : (F : ℝ) * (m : ℝ) - γ * (m : ℝ) * Real.logb 2 U ≤ (-3 : ℝ) := by
+    have hm_ge1 : (1 : ℝ) ≤ (m : ℝ) := mod_cast T.blockSize_pos ℓ
+    have hF6 : (6 : ℝ) ≤ (F : ℝ) := mod_cast le_trans (by decide : 6 ≤ 2 ^ 64) hF_lo
+    have h1 := mul_le_mul_of_nonneg_right
+      (by linarith only [hF_hi] : 2 * (F : ℝ) ≤ γ * Real.logb 2 U) (zero_le_one.trans hm_ge1)
+    rw [mul_right_comm γ (Real.logb 2 U) m] at h1
+    linarith only [h1,
+      (mul_one (6 : ℝ)) ▸ mul_le_mul hF6 hm_ge1 zero_le_one (by linarith only [hF6])]
   calc _ ≤ (((F - i.val) * m).choose m : ℝ) * (U : ℝ) ^ (-γ * (m : ℝ)) :=
         (Finset.sum_le_sum fun s _ =>
           mul_le_mul_of_nonneg_left (hpt s) ENNReal.toReal_nonneg).trans hexp
     _ ≤ ((2 : ℝ) ^ ((F : ℝ) * (m : ℝ))) * ((U : ℝ) ^ (-γ * (m : ℝ))) :=
-        mul_le_mul_of_nonneg_right hchoose_le (by positivity)
+        mul_le_mul_of_nonneg_right hchoose_le (Real.rpow_nonneg hU_pos.le _)
     _ = (2 : ℝ) ^ ((F : ℝ) * (m : ℝ) - γ * (m : ℝ) * Real.logb 2 U) := by
         rw [hUrpow, ← Real.rpow_add two_pos, sub_eq_add_neg]
-    _ ≤ (2 : ℝ) ^ (-3 : ℝ) :=
-        Real.rpow_le_rpow_of_exponent_le (by norm_num) (by nlinarith only [hF_hi, hm_ge1, hF6])
-    _ = 1 / 8 := by norm_num
+    _ ≤ (2 : ℝ) ^ (-3 : ℝ) := Real.rpow_le_rpow_of_exponent_le one_le_two hexp_le
+    _ = 1 / 8 := by
+        rw [show (-3 : ℝ) = -((3 : ℕ) : ℝ) from by rw [Nat.cast_ofNat],
+          Real.rpow_neg zero_le_two, Real.rpow_natCast, one_div]
+        exact congrArg (·⁻¹) (by exact_mod_cast (rfl : 2 ^ 3 = 8))
 
 /-! ### Protocol 1 decodability, Eq. (3), and Lemma 3.2 (`OuterLemma`) -/
 
@@ -720,20 +716,15 @@ private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w
         congrArg BobOuterObs.startMem hobs
     | succ k ih =>
       let j : Fin F := ⟨k, lt_of_lt_of_le (Nat.lt_succ_self k) (hk.trans i.isLt.le)⟩
-      have hsp : t_st + (k + 1) * m = t_st + j.val * m + m := by
-        dsimp [j]
-        ring
-      rw [hsp, memAt_eq_runInterval_elemSlice D_det n stride _ (Nat.le_add_right _ m),
+      rw [(congrArg (t_st + ·) (Nat.succ_mul k m)).trans (Nat.add_assoc ..).symm,
+        memAt_eq_runInterval_elemSlice D_det n stride _ (Nat.le_add_right _ m),
         memAt_eq_runInterval_elemSlice D_det n stride _ (Nat.le_add_right _ m),
         ih (Nat.le_of_succ_le hk),
         s₁.elemSlice_modeOps_eq_trueCandidate withQueries (seg_stop_le T ht_stop j),
         s₂.elemSlice_modeOps_eq_trueCandidate withQueries (seg_stop_le T ht_stop j)]
       refine congrArg (fun ops => (D_det.runInterval _ _ ops).2) ?_
-      have hj_eq : s₁.insertedSet (T.nodeStart (ℓ + 1) b + j.val * T.blockSize ℓ) (T.blockSize ℓ)
-            (seg_stop_le T ht_stop j) =
-          s₂.insertedSet (T.nodeStart (ℓ + 1) b + j.val * T.blockSize ℓ) (T.blockSize ℓ)
-            (seg_stop_le T ht_stop j) :=
-        hprev j (lt_of_lt_of_le (Nat.lt_succ_self k) hk)
+      have hj_eq := hprev j (lt_of_lt_of_le (Nat.lt_succ_self k) hk)
+      dsimp only [outerTarget] at hj_eq
       simp only [hj_eq]
       exact modeCandidateOps_eq_of_bobOuterObs_eq withQueries T D_det ℓ b ht_stop hobs j _ _
   have hfm : i.val * m + (F - i.val) * m = F * m := by
@@ -749,7 +740,7 @@ private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w
       true_and, outerTarget, HardKeyValSeed.insertedSet, segInsertedKeys_apply, Finset.mem_image]
     constructor
     · rintro ⟨r, rfl⟩
-      refine ⟨⟨⟨i.val * m + r.val, by omega⟩, congrArg s.keys (Fin.ext (by dsimp; ring))⟩, ?_⟩
+      refine ⟨⟨⟨i.val * m + r.val, by omega⟩, congrArg s.keys (Fin.ext (by dsimp only; omega))⟩, ?_⟩
       rintro ⟨j, hj, r', heq⟩
       have hval := congrArg Fin.val (s.keys.injective heq)
       have hjm : j.val * m + m ≤ i.val * m :=
@@ -761,13 +752,12 @@ private theorem outerAll_and_qual_eq_of_prev (withQueries : Bool) {U V n cells w
       obtain ⟨⟨j, r'⟩, hx⟩ := finProdFinEquiv.surjective x
       have hx_val : x.val = j.val * m + r'.val := by
         rw [← hx]
-        simp [finProdFinEquiv]
-        ring
+        simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk, Nat.mul_comm, Nat.add_comm]
       by_cases hj : j.val < i.val
       · exact (hnot ⟨j, hj, r', congrArg s.keys (Fin.ext (by dsimp; omega))⟩).elim
-      · have h0 := Nat.mul_le_mul_right m (Nat.le_of_not_lt hj)
-        have h1 := x.isLt
-        exact ⟨⟨x.val - i.val * m, by omega⟩, congrArg s.keys (Fin.ext (by dsimp; omega))⟩
+      · have := Nat.mul_le_mul_right m (Nat.le_of_not_lt hj)
+        exact ⟨⟨x.val - i.val * m, by have := x.isLt; omega⟩,
+          congrArg s.keys (Fin.ext (by dsimp; omega))⟩
   have hA_eq : s₁.insertedSet t_st (F * m) ht_end = s₂.insertedSet t_st (F * m) ht_end :=
     congrArg BobOuterObs.inserted hobs
   have hall : outerAllCandidates T ℓ b ht_stop s₁ i = outerAllCandidates T ℓ b ht_stop s₂ i := by
@@ -889,14 +879,10 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
   let m := T.blockSize ℓ
   let t_st := T.nodeStart (ℓ + 1) b
   let stride := modeStride withQueries
-  have hF_pos_nat : 0 < F := (Nat.pow_pos (by omega : 0 < 2)).trans_le hF_lo
-  have hF_20 : 2 ^ 20 ≤ F :=
-    (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 20 ≤ 64)).trans hF_lo
+  have hF_pos_nat : 0 < F := (Nat.pow_pos Nat.two_pos).trans_le hF_lo
   have hnodeStop : t_st + F * m = T.nodeStop (ℓ + 1) b := (T.nodeStop_succ ℓ b).symm
   have ht_end : t_st + F * m ≤ n := hnodeStop.trans_le ht_stop
-  have hm_even : 2 ∣ m := T.even_blockSize hℓ
-  have hm_ge2 : 2 ≤ m :=
-    (Nat.pow_le_pow_right (by omega) hℓ).trans (T.two_pow_le_blockSize ℓ)
+  have hm_ge2 : 2 ≤ m := (Nat.pow_le_pow_right Nat.two_pos hℓ).trans (T.two_pow_le_blockSize ℓ)
   have hF_even : 2 ∣ F := T.even_fanout (ℓ + 1) (Nat.le_add_left 1 ℓ)
   have hexp (f : List (Dynamic.Op U) → ℕ) :
       ∑' ops, (modeDist withQueries U V n hU hV ops).toReal * (f ops : ℝ) =
@@ -912,22 +898,19 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
     memAt D_det (s.modeOps withQueries) (n + stride * (t_st + F * m))
   let tgt (s : HardKeyValSeed U V n) := outerTarget t_st F m ht_end s
   let msg (s : HardKeyValSeed U V n) := outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s
-  have hend_eq (s : HardKeyValSeed U V n) :
-      endMem s = memAt D_det (s.modeOps withQueries) (n + stride * T.nodeStop (ℓ + 1) b) := by
-    dsimp only [endMem]
-    rw [hnodeStop]
   -- Eq. (1), Eq. (2), and prefix-free compression -> Eq. (3)
-  have heq1 := sum_logb_choose_le_conditionalEntropy_outerTarget withQueries hU hV D_det t_st F m
-    ht_end
-  have heq2 := conditionalEntropy_endMem_le withQueries hU hV hspace_outer hcorr t_st F m ht_end
-  have hchain := PMF.conditionalEntropy_le_add_conditionalEntropy μ obs endMem tgt
-  have hpf_len : PMF.conditionalEntropy (μ.map fun s => ((obs s, endMem s), tgt s)) ≤
-      ∑ s, (μ s).toReal * ((msg s).length : ℝ) :=
-    conditionalEntropy_map_le_expected_length_of_prefix_imp μ (fun s => (obs s, endMem s)) tgt msg
-      fun s₁ _ s₂ _ hoc hp => outerProtocolMsg_prefix_imp withQueries T D_det γ t ℓ b ht_stop
-        (Prod.mk.inj hoc).1 ((hend_eq s₁).symm.trans ((Prod.mk.inj hoc).2.trans (hend_eq s₂))) hp
   have heq3 : (∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m)) - R_outer ≤
-      ∑ s, (μ s).toReal * ((msg s).length : ℝ) := by linarith only [heq1, heq2, hchain, hpf_len]
+      ∑ s, (μ s).toReal * ((msg s).length : ℝ) := by
+    have hpf_len : PMF.conditionalEntropy (μ.map fun s => ((obs s, endMem s), tgt s)) ≤
+        ∑ s, (μ s).toReal * ((msg s).length : ℝ) :=
+      conditionalEntropy_map_le_expected_length_of_prefix_imp μ (fun s => (obs s, endMem s))
+        tgt msg fun s₁ _ s₂ _ hoc hp =>
+          outerProtocolMsg_prefix_imp withQueries T D_det γ t ℓ b ht_stop (Prod.mk.inj hoc).1
+            (by dsimp only [endMem] at hoc; rw [← hnodeStop]; exact (Prod.mk.inj hoc).2) hp
+    linarith only [
+      sum_logb_choose_le_conditionalEntropy_outerTarget withQueries hU hV D_det t_st F m ht_end,
+      conditionalEntropy_endMem_le withQueries hU hV hspace_outer hcorr t_st F m ht_end,
+      PMF.conditionalEntropy_le_add_conditionalEntropy μ obs endMem tgt, hpf_len]
   -- Upper bound E[|msg|] via Eq. (4) + Claims 4.1, 4.2, and 4.6
   set halfSet := Finset.univ.filter fun i : Fin F => i.val < F / 2
   set gap : ℝ := (1 / 4) * (m : ℝ) * Real.logb 2 F
@@ -949,12 +932,10 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
       (s.insertedSet (T.nodeStart (ℓ + 1) b + i.val * T.blockSize ℓ)
         ((T.fanout (ℓ + 1) - i.val) * T.blockSize ℓ)
         (nodeStart_add_rest_le T ht_stop i.val i.isLt.le)).card = (F - i.val) * m :=
-    (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans
-      (Finset.card_fin ((F - i.val) * m))
+    (Finset.card_image_of_injective _ (segInsertedKeys _ _ _ _).injective).trans (Finset.card_fin _)
   have hFA_card (s : HardKeyValSeed U V n) (i : Fin F) :
-      (outerAllCandidates T ℓ b ht_stop s i).card = ((F - i.val) * m).choose m := by
-    dsimp only [outerAllCandidates]
-    rw [Finset.card_powersetCard, hrest_card]
+      (outerAllCandidates T ℓ b ht_stop s i).card = ((F - i.val) * m).choose m :=
+    (Finset.card_powersetCard _ _).trans (congrArg (·.choose m) (hrest_card s i))
   have hround_le (s : HardKeyValSeed U V n) (i : Fin F) :
       ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) ≤
         (2 + Real.logb 2 (((F - i.val) * m).choose m)) +
@@ -973,8 +954,8 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
           (by rw [show C = _ from ite_eq_left hhi.2.1]; exact hhi.2.2)))
       have hmA := Finset.mem_powersetCard.mp (mem_outerAllCandidates_self T ℓ b ht_stop s i)
       have hi_lt : i.val < F / 2 := (Finset.mem_filter.mp hhi.1).2
-      have hgap := quarter_mul_logb_le_logb_powersetCard_sub_nbr hm_even hm_ge2 hF_even hF_20
-        hmA.1 hmA.2
+      have hgap := quarter_mul_logb_le_logb_powersetCard_sub_nbr (T.even_blockSize hℓ) hm_ge2
+        hF_even ((Nat.pow_le_pow_right Nat.two_pos (by decide : 20 ≤ 64)).trans hF_lo) hmA.1 hmA.2
         (by rw [hrest_card]; exact Nat.mul_le_mul_right m (by obtain ⟨q, hq⟩ := hF_even; omega))
         (by rw [hrest_card]; exact Nat.mul_le_mul_right m (Nat.sub_le F i.val))
       change gap ≤ Real.logb 2 (outerAllCandidates T ℓ b ht_stop s i).card -
@@ -987,33 +968,36 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
         split_ifs
         exacts [Finset.filter_subset _ _, subset_rfl]
       have hclog := clog_two_lt_logb_add_one_of_le hC_pos (b := (((F - i.val) * m).choose m : ℝ))
-        (by rw [← hFA_card s i]; exact_mod_cast Finset.card_le_card hC_sub)
+        (hFA_card s i ▸ Nat.cast_le.mpr (Finset.card_le_card hC_sub))
       rw [hlen, ite_eq_right hhi]
       linarith only [hclog]
   have hlogF_ge : (64 : ℝ) ≤ Real.logb 2 F := by
-    rw [Real.le_logb_iff_rpow_le one_lt_two (Nat.cast_pos.mpr hF_pos_nat),
-      show (2 : ℝ) ^ (64 : ℝ) = ((2 ^ 64 : ℕ) : ℝ) by norm_num]
-    exact_mod_cast hF_lo
+    simpa only [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one, Nat.cast_ofNat] using
+      Real.logb_le_logb_of_le one_lt_two (pow_pos two_pos 64)
+        (by exact_mod_cast hF_lo : (2 : ℝ) ^ 64 ≤ F)
   have hsum_half : (∑ i : Fin F, ∑ s, (μ s).toReal *
         (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) = halfSum indGoodXY := by
     rw [← Finset.sum_subset (Finset.subset_univ halfSet) fun i _ hi => by
       simp only [hi, false_and, ↓reduceIte, mul_zero, Finset.sum_const_zero]]
     refine Finset.sum_congr rfl fun i hi => Finset.sum_congr rfl fun s _ => ?_
     dsimp only [indGoodXY]
-    by_cases h : goodXY s i <;> simp [hi, h]
+    by_cases h : goodXY s i <;> simp only [hi, h, and_self, and_false, ↓reduceIte]
   have hexp_msg_le : (∑ s, (μ s).toReal * ((msg s).length : ℝ)) ≤
       2 * (F : ℝ) + (∑ i : Fin F, Real.logb 2 (((F - i.val) * m).choose m)) -
         halfSum indGoodXY * gap := by
     calc (∑ s, (μ s).toReal * ((msg s).length : ℝ))
         = ∑ i : Fin F, ∑ s, (μ s).toReal *
             ((outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s i).length : ℝ) := by
-          sum_ring [msg, outerProtocolMsg, List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum]
+          dsimp only [msg, outerProtocolMsg]
+          simp_rw [List.length_flatMap, ← Fin.sum_univ_def, Nat.cast_sum, Finset.mul_sum]
+          rw [Finset.sum_comm]
       _ ≤ ∑ i : Fin F, ((2 + Real.logb 2 (((F - i.val) * m).choose m)) +
             (-gap) * ∑ s, (μ s).toReal * (if i ∈ halfSet ∧ goodXY s i then (1 : ℝ) else 0)) :=
           Finset.sum_le_sum fun i _ => PMF.sum_le_affine μ (fun s => hround_le s i)
       _ = _ := by
-          rw [← hsum_half]
-          sum_ring [Fintype.card_fin]
+          simp_rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+            nsmul_eq_mul, ← Finset.mul_sum, hsum_half, neg_mul, ← sub_eq_add_neg,
+            mul_comm (F : ℝ) 2, mul_comm gap]
   -- Bound halfSum indGoodXY ≥ (3 / 16) * F
   have hclaim41 : (F : ℝ) / 4 ≤ halfSum indGood :=
     T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ
@@ -1035,22 +1019,25 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
       dsimp only [indGoodXY, indGood, indBad, goodXY]
       by_cases h1 : T.IsGoodSeg D_det n stride (s.modeOps withQueries) γ t ℓ b i <;>
         by_cases h2 : outerQualCandidates withQueries T D_det γ t ℓ b ht_stop s i ⊆
-          outerNbrCandidates T ℓ b ht_stop s i <;> simp [h1, h2]
+          outerNbrCandidates T ℓ b ht_stop s i <;>
+        simp only [h1, h2, not_true_eq_false, not_false_eq_true, and_self, and_false, false_and,
+          ↓reduceIte, sub_zero, sub_self]
     linarith only [hdiff, hclaim41, hclaim42_sum]
-  have hblock : (T.blockSize (ℓ + 1) : ℝ) = (m : ℝ) * (F : ℝ) := by simp [m, F]
   have hF_pos : (0 : ℝ) < (F : ℝ) := Nat.cast_pos.mpr hF_pos_nat
-  have h2F : 2 * (F : ℝ) ≤ (1 / 64) * ((m : ℝ) * (F : ℝ) * Real.logb 2 F) := by
-    have hm_real : (2 : ℝ) ≤ (m : ℝ) := mod_cast hm_ge2
-    have h128 : (128 : ℝ) ≤ (m : ℝ) * Real.logb 2 F := by nlinarith only [hm_real, hlogF_ge]
-    nlinarith only [h128, hF_pos]
-  have hprod_ge : (3 / 64 : ℝ) * ((m : ℝ) * (F : ℝ) * Real.logb 2 F) ≤
-      halfSum indGoodXY * gap := by
+  have h128F := mul_le_mul_of_nonneg_right
+    ((show (128 : ℝ) = 2 * 64 by linarith only) ▸
+      mul_le_mul (mod_cast hm_ge2 : (2 : ℝ) ≤ m) hlogF_ge (by linarith only) (by linarith only))
+    hF_pos.le
+  rw [mul_right_comm (m : ℝ) (Real.logb 2 F) (F : ℝ)] at h128F
+  have hprod_ge : (3 / 64 : ℝ) * ((m : ℝ) * (F : ℝ) * Real.logb 2 F) ≤ halfSum indGoodXY * gap := by
     have h := mul_le_mul_of_nonneg_right hgoodXY_ge
-      (show (0 : ℝ) ≤ gap by dsimp only [gap]; positivity)
-    dsimp only [gap] at h ⊢
+      (mul_nonneg (mul_nonneg (by linarith only : (0 : ℝ) ≤ 1 / 4) (Nat.cast_nonneg m))
+        (by linarith only [hlogF_ge]))
+    change _ ≤ halfSum indGoodXY * gap at h
     linarith only [h]
-  rw [hblock] at hR_outer
-  linarith only [heq3, hexp_msg_le, hR_outer, h2F, hprod_ge, hF_pos]
+  rw [show (T.blockSize (ℓ + 1) : ℝ) = (m : ℝ) * (F : ℝ) by
+    simp only [MetaTree.blockSize_succ, Nat.cast_mul, m, F]] at hR_outer
+  linarith only [heq3, hexp_msg_le, hR_outer, h128F, hprod_ge, hF_pos]
 
 /-- **Lemma 3.2 (`OuterLemma`)** on `insertQueryDeleteDist` ([LiLiangYuZhou2023], Section 3,
 Lemma 3.2, p. 12 / PDF p. 13 and Section 4, pp. 13–20 / PDF pp. 14–21, with independent
@@ -1090,7 +1077,7 @@ theorem outer_lemma_insertQueryDelete {U V n cells w : ℕ} {R_outer R_inner γ 
   exact
     outer_node_lower_bound true (by omega) hU2 hV hspace_outer T
       (by simpa only [modeHorizon, modeStride, ↓reduceIte,
-        show n + 3 * n = 4 * n by ring] using hcorr)
+        (Nat.add_comm (3 * n) n).symm.trans (Nat.succ_mul 3 n).symm] using hcorr)
       hγ ht hℓ ht_stop hF_lo hF_hi hR_outer fun i hi => by
         have hrest_ge : 2 * T.blockSize ℓ ≤ (T.fanout (ℓ + 1) - i.val) * T.blockSize ℓ :=
           Nat.mul_le_mul_right _ (by

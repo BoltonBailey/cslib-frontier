@@ -11,15 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Tactic.Bound
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Zify
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Divisibility-Free Meta-Operation Tree, LCA Probe Attribution, and Mixed-State Replay
@@ -196,18 +189,19 @@ theorem even_blockSize (T : MetaTree) {ℓ : ℕ} (hℓ : 1 ≤ ℓ) : 2 ∣ T.b
 
 theorem two_pow_le_blockSize (T : MetaTree) (ℓ : ℕ) : 2 ^ ℓ ≤ T.blockSize ℓ := by
   induction ℓ with
-  | zero => simp
+  | zero => exact Nat.le_refl 1
   | succ ℓ ih =>
     rw [Nat.pow_succ, blockSize_succ]
     exact Nat.mul_le_mul ih (T.two_le_fanout (Nat.le_add_left 1 ℓ))
 
 theorem blockSize_strictMono (T : MetaTree) : StrictMono T.blockSize :=
   strictMono_nat_of_lt_succ fun ℓ =>
-    lt_mul_of_one_lt_right (T.blockSize_pos ℓ) (T.two_le_fanout (Nat.le_add_left 1 ℓ))
+    Nat.mul_one (T.blockSize ℓ) ▸
+      Nat.mul_lt_mul_of_pos_left (T.two_le_fanout (Nat.le_add_left 1 ℓ)) (T.blockSize_pos ℓ)
 
 @[simp]
-theorem nodeCount_zero (T : MetaTree) : T.nodeCount 0 = T.horizon := by
-  simp [nodeCount]
+theorem nodeCount_zero (T : MetaTree) : T.nodeCount 0 = T.horizon :=
+  Nat.div_one T.horizon
 
 theorem nodeCount_mul_fanout_le (T : MetaTree) (ℓ : ℕ) :
     T.nodeCount (ℓ + 1) * T.fanout (ℓ + 1) ≤ T.nodeCount ℓ := by
@@ -217,13 +211,9 @@ theorem nodeCount_mul_fanout_le (T : MetaTree) (ℓ : ℕ) :
 
 theorem child_lt_nodeCount (T : MetaTree) {ℓ b : ℕ} (hb : b < T.nodeCount (ℓ + 1))
     (i : Fin (T.fanout (ℓ + 1))) :
-    b * T.fanout (ℓ + 1) + i.val < T.nodeCount ℓ := by
-  have h1 : (b + 1) * T.fanout (ℓ + 1) ≤ T.nodeCount (ℓ + 1) * T.fanout (ℓ + 1) :=
-    Nat.mul_le_mul_right _ hb
-  have h2 := T.nodeCount_mul_fanout_le ℓ
-  have hi := i.isLt
-  rw [Nat.succ_mul] at h1
-  omega
+    b * T.fanout (ℓ + 1) + i.val < T.nodeCount ℓ :=
+  Nat.lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) <|
+    (Nat.succ_mul b _ ▸ Nat.mul_le_mul_right _ hb).trans (T.nodeCount_mul_fanout_le ℓ)
 
 theorem nodeStop_le_horizon (T : MetaTree) {ℓ b : ℕ} (hb : b < T.nodeCount ℓ) :
     T.nodeStop ℓ b ≤ T.horizon :=
@@ -231,18 +221,17 @@ theorem nodeStop_le_horizon (T : MetaTree) {ℓ b : ℕ} (hb : b < T.nodeCount �
 
 theorem nodeStart_child (T : MetaTree) (ℓ b i : ℕ) :
     T.nodeStart ℓ (b * T.fanout (ℓ + 1) + i) = T.nodeStart (ℓ + 1) b + i * T.blockSize ℓ := by
-  simp only [nodeStart, blockSize_succ]
-  ring
+  rw [nodeStart, nodeStart, blockSize_succ, Nat.add_mul, Nat.mul_comm (T.blockSize ℓ),
+    Nat.mul_assoc]
 
 theorem nodeStop_child (T : MetaTree) (ℓ b i : ℕ) :
     T.nodeStop ℓ (b * T.fanout (ℓ + 1) + i) = T.nodeStart (ℓ + 1) b + (i + 1) * T.blockSize ℓ := by
-  simp only [nodeStart, nodeStop, blockSize_succ]
-  ring
+  rw [nodeStop, nodeStart, blockSize_succ, Nat.add_assoc, Nat.add_mul,
+    Nat.mul_comm (T.blockSize ℓ), Nat.mul_assoc]
 
 theorem nodeStop_succ (T : MetaTree) (ℓ b : ℕ) :
     T.nodeStop (ℓ + 1) b = T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ := by
-  simp only [nodeStart, nodeStop, blockSize_succ]
-  ring
+  rw [nodeStop, nodeStart, blockSize_succ, Nat.add_mul, Nat.one_mul, Nat.mul_comm (T.blockSize ℓ)]
 
 /-- Divisibility-free packing lower bound: whenever `blockSize ℓ ≤ horizon`, full level-`ℓ` nodes
 cover at least half of `[0, horizon)` (`horizon ≤ 2 * (nodeCount ℓ * blockSize ℓ)`). -/
@@ -250,21 +239,19 @@ theorem horizon_le_two_mul_nodeCount_mul_blockSize (T : MetaTree) {ℓ : ℕ}
     (h : T.blockSize ℓ ≤ T.horizon) :
     T.horizon ≤ 2 * (T.nodeCount ℓ * T.blockSize ℓ) := by
   have hpos := T.blockSize_pos ℓ
-  have hdiv_pos : 1 ≤ T.horizon / T.blockSize ℓ := (Nat.le_div_iff_mul_le hpos).mpr (by omega)
+  have hmul_ge : T.blockSize ℓ ≤ T.nodeCount ℓ * T.blockSize ℓ :=
+    Nat.le_mul_of_pos_left _ ((Nat.le_div_iff_mul_le hpos).mpr (Nat.one_mul _ ▸ h))
   have hrem := Nat.mod_lt T.horizon hpos
-  have hmul_ge : T.blockSize ℓ ≤ (T.horizon / T.blockSize ℓ) * T.blockSize ℓ :=
-    Nat.le_mul_of_pos_left _ hdiv_pos
-  have hmod := Nat.div_add_mod T.horizon (T.blockSize ℓ)
-  rw [mul_comm] at hmod
-  simp only [nodeCount]
+  have hmod :=
+    Nat.mul_comm (T.blockSize ℓ) (T.nodeCount ℓ) ▸ Nat.div_add_mod T.horizon (T.blockSize ℓ)
   omega
 
 theorem horizon_div_two_mul_blockSize_le_nodeCount (T : MetaTree) {ℓ : ℕ}
     (h : T.blockSize ℓ ≤ T.horizon) :
     T.horizon / (2 * T.blockSize ℓ) ≤ T.nodeCount ℓ :=
   Nat.div_le_of_le_mul (by
-    have := T.horizon_le_two_mul_nodeCount_mul_blockSize h
-    linarith)
+    rw [Nat.mul_assoc, Nat.mul_comm (T.blockSize ℓ)]
+    exact T.horizon_le_two_mul_nodeCount_mul_blockSize h)
 
 end MetaTree
 
@@ -328,13 +315,14 @@ theorem ofFanout_fanout (horizon : ℕ) (fanout : ℕ → ℕ) (hpos) (heven) :
 theorem lt_blockSize_height_ofFanout_succ (horizon : ℕ) (fanout : ℕ → ℕ) (hpos) (heven) :
     let T := ofFanout horizon fanout hpos heven
     horizon / 2 < T.blockSize (T.height + 1) := by
-  set T := ofFanout horizon fanout hpos heven
-  have h2pow : horizon / 2 < T.blockSize (0 + horizon + 1) := by
-    have hpow := T.two_pow_le_blockSize (horizon + 1)
-    have hlt := (Nat.lt_two_pow_self (n := horizon)).trans
-      (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self horizon))
-    rw [Nat.zero_add]; omega
-  simpa only [T, ofFanout, blockSize, Nat.zero_add] using
+  have hlt := (Nat.lt_two_pow_self (n := horizon)).trans
+    (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self horizon))
+  have h2pow : horizon / 2 <
+      rawBlockSize fanout (0 + horizon + 1) := by
+    have hpow := (ofFanout horizon fanout hpos heven).two_pow_le_blockSize (horizon + 1)
+    rw [Nat.zero_add]
+    exact (Nat.div_le_self horizon 2).trans_lt (hlt.trans_le hpow)
+  simpa only [ofFanout, blockSize, Nat.zero_add] using
     lt_rawBlockSize_countLevels_succ horizon 0 h2pow
 
 theorem le_height_ofFanout_iff {horizon : ℕ} (hn : 2 ≤ horizon) (fanout : ℕ → ℕ)
@@ -344,13 +332,11 @@ theorem le_height_ofFanout_iff {horizon : ℕ} (hn : 2 ≤ horizon) (fanout : �
   set T := ofFanout horizon fanout hpos heven
   have hle_height : T.blockSize T.height ≤ horizon / 2 := by
     simpa only [T, ofFanout, blockSize, Nat.zero_add] using
-      rawBlockSize_countLevels_le horizon 0 (by change 1 ≤ horizon / 2; omega)
-  have hgt_succ : horizon / 2 < T.blockSize (T.height + 1) :=
-    lt_blockSize_height_ofFanout_succ horizon fanout hpos heven
-  exact ⟨fun hℓ => (T.blockSize_strictMono.monotone hℓ).trans hle_height, fun hle => by
-    by_contra hnot
-    have := T.blockSize_strictMono.monotone (show T.height + 1 ≤ ℓ by omega)
-    omega⟩
+      rawBlockSize_countLevels_le horizon 0 (Nat.le_div_iff_mul_le Nat.two_pos |>.mpr hn)
+  exact ⟨fun hℓ => (T.blockSize_strictMono.monotone hℓ).trans hle_height, fun hle =>
+    Nat.le_of_not_lt fun hlt => Nat.not_lt.mpr hle <|
+      (lt_blockSize_height_ofFanout_succ horizon fanout hpos heven).trans_le
+        (T.blockSize_strictMono.monotone hlt)⟩
 
 end MetaTree
 
@@ -366,16 +352,14 @@ Theorems 1.2 and 1.3(2)): `blockSize 1 = 2 * max 1 m₁_half` (even) and constan
 `2 ^ 64` at all levels `ℓ ≥ 2`. -/
 def geomMetaTree (n m₁_half : ℕ) : MetaTree :=
   MetaTree.ofFanout n (geomFanout m₁_half)
-    (fun ℓ hℓ => by
-      match ℓ with
-      | 0 => omega
-      | 1 => simp [geomFanout]
-      | _ + 2 => norm_num [geomFanout])
-    (fun ℓ hℓ => by
-      match ℓ with
-      | 0 => omega
-      | 1 => exact ⟨max 1 m₁_half, rfl⟩
-      | _ + 2 => exact ⟨2 ^ 63, by norm_num [geomFanout]⟩)
+    (fun ℓ hℓ => match ℓ with
+      | 0 => absurd hℓ (Nat.not_succ_le_zero 0)
+      | 1 => Nat.mul_pos Nat.two_pos (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 m₁_half))
+      | _ + 2 => Nat.pow_pos Nat.two_pos)
+    (fun ℓ hℓ => match ℓ with
+      | 0 => absurd hℓ (Nat.not_succ_le_zero 0)
+      | 1 => ⟨max 1 m₁_half, rfl⟩
+      | _ + 2 => ⟨2 ^ 63, Nat.pow_succ' (m := 2) (n := 63)⟩)
 
 @[simp]
 theorem geomMetaTree_horizon (n m₁_half : ℕ) :
@@ -401,35 +385,33 @@ theorem blockSize_le_horizon_of_le_height_geomMetaTree {n m₁_half ℓ : ℕ} (
 theorem blockSize_geomMetaTree (n m₁_half : ℕ) {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
     (geomMetaTree n m₁_half).blockSize ℓ = (2 * max 1 m₁_half) * (2 ^ 64) ^ (ℓ - 1) := by
   induction ℓ, hℓ using Nat.le_induction with
-  | base => change 1 * geomFanout m₁_half 1 = _; simp [geomFanout]
+  | base => exact (Nat.one_mul _).trans (Nat.mul_one _).symm
   | succ k hk ih =>
-    cases k with
-    | zero => omega
-    | succ d =>
-      rw [(geomMetaTree n m₁_half).blockSize_succ (d + 1), ih]
-      change (2 * max 1 m₁_half * (2 ^ 64) ^ d) * geomFanout m₁_half (d + 2) = _
-      simp only [geomFanout, Nat.add_sub_cancel, Nat.pow_succ]; ring
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hk)
+    rw [(geomMetaTree n m₁_half).blockSize_succ (d + 1), ih, Nat.add_sub_cancel, Nat.pow_succ,
+      Nat.mul_assoc]
+    rfl
 
 /-- Multiplicative height lower bound for `geomMetaTree`:
 `n < 4 * max 1 m₁_half * (2 ^ 64) ^ (geomMetaTree n m₁_half).height`. -/
 theorem lt_mul_pow_height_geomMetaTree (n m₁_half : ℕ) :
     n < 4 * max 1 m₁_half * (2 ^ 64) ^ (geomMetaTree n m₁_half).height := by
-  have hgt := MetaTree.lt_blockSize_height_ofFanout_succ n (geomFanout m₁_half)
-    (geomMetaTree n m₁_half).fanout_pos (geomMetaTree n m₁_half).even_fanout
-  change n / 2 < (geomMetaTree n m₁_half).blockSize ((geomMetaTree n m₁_half).height + 1) at hgt
+  have hgt : n / 2 < (geomMetaTree n m₁_half).blockSize ((geomMetaTree n m₁_half).height + 1) :=
+    MetaTree.lt_blockSize_height_ofFanout_succ n (geomFanout m₁_half)
+      (geomMetaTree n m₁_half).fanout_pos (geomMetaTree n m₁_half).even_fanout
   rw [blockSize_geomMetaTree n m₁_half (Nat.le_add_left 1 _), Nat.add_sub_cancel] at hgt
-  rw [show 4 * max 1 m₁_half * (2 ^ 64) ^ (geomMetaTree n m₁_half).height =
-    2 * ((2 * max 1 m₁_half) * (2 ^ 64) ^ (geomMetaTree n m₁_half).height) by ring]
+  rw [show 4 = 2 * 2 from rfl, Nat.mul_assoc 2, Nat.mul_assoc 2]
   omega
 
 /-- Logarithmic level-count lower bound for `geomMetaTree`. -/
 theorem log_div_le_mul_height_geomMetaTree (n m₁_half : ℕ) :
     Nat.log 2 (n / (4 * max 1 m₁_half)) ≤ 64 * (geomMetaTree n m₁_half).height := by
-  set M := 4 * max 1 m₁_half
-  rcases Nat.eq_zero_or_pos (n / M) with h0 | hpos
-  · simp [h0]
-  · have hdiv_lt : n / M < 2 ^ (64 * (geomMetaTree n m₁_half).height) := by
-      rw [Nat.div_lt_iff_lt_mul (by positivity), mul_comm _ M, Nat.pow_mul]
+  rcases Nat.eq_zero_or_pos (n / (4 * max 1 m₁_half)) with h0 | hpos
+  · exact h0 ▸ Nat.zero_le _
+  · have hM_pos : 0 < 4 * max 1 m₁_half :=
+      Nat.mul_pos (by decide) (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 m₁_half))
+    have hdiv_lt : n / (4 * max 1 m₁_half) < 2 ^ (64 * (geomMetaTree n m₁_half).height) := by
+      rw [Nat.div_lt_iff_lt_mul hM_pos, Nat.mul_comm _ (4 * max 1 m₁_half), Nat.pow_mul]
       exact lt_mul_pow_height_geomMetaTree n m₁_half
     exact Nat.lt_succ_iff.mp ((Nat.log_lt_iff_lt_pow Nat.one_lt_two hpos.ne').mpr
       (hdiv_lt.trans (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _))))
@@ -446,19 +428,15 @@ theorem log_div_le_mul_height_geomMetaTree (n m₁_half : ℕ) :
 Theorems 1.1 and 1.3(1)). -/
 def iterLogMetaTree (n k c : ℕ) : MetaTree :=
   MetaTree.ofFanout n (iterLogFanout n k c)
-    (fun ℓ hℓ => by
-      match ℓ with
-      | 0 => omega
-      | 1 => simp [iterLogFanout]
-      | d + 2 =>
-        have hpos : 0 < max (2 ^ 63) (Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n)) :=
-          lt_of_lt_of_le (by positivity) (_root_.le_max_left _ _)
-        exact Nat.mul_pos Nat.two_pos hpos)
-    (fun ℓ hℓ => by
-      match ℓ with
-      | 0 => omega
-      | 1 => exact ⟨_, rfl⟩
-      | _ + 2 => exact ⟨_, rfl⟩)
+    (fun ℓ hℓ => match ℓ with
+      | 0 => absurd hℓ (Nat.not_succ_le_zero 0)
+      | 1 => Nat.mul_pos Nat.two_pos (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _))
+      | _ + 2 => Nat.mul_pos Nat.two_pos
+          (Nat.lt_of_lt_of_le (Nat.pow_pos Nat.two_pos) (_root_.le_max_left _ _)))
+    (fun ℓ hℓ => match ℓ with
+      | 0 => absurd hℓ (Nat.not_succ_le_zero 0)
+      | 1 => ⟨_, rfl⟩
+      | _ + 2 => ⟨_, rfl⟩)
 
 @[simp]
 theorem iterLogMetaTree_horizon (n k c : ℕ) :
@@ -482,19 +460,21 @@ theorem blockSize_le_horizon_of_le_height_iterLogMetaTree {n k c ℓ : ℕ} (hn 
   ((le_height_iterLogMetaTree_iff hn k c ℓ).mp hℓ).trans (Nat.div_le_self n 2)
 
 theorem two_pow_le_fanout_iterLogMetaTree (n k c : ℕ) {ℓ : ℕ} (hℓ : 2 ≤ ℓ) :
-    2 ^ 64 ≤ (iterLogMetaTree n k c).fanout ℓ := by
-  rcases ℓ with _ | _ | d <;> try omega
-  change 2 ^ 64 ≤ 2 * max (2 ^ 63) (Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n))
-  calc (2 ^ 64 : ℕ) = 2 * 2 ^ 63 := by norm_num
-    _ ≤ _ := Nat.mul_le_mul_left 2 (_root_.le_max_left _ _)
+    2 ^ 64 ≤ (iterLogMetaTree n k c).fanout ℓ :=
+  match ℓ, hℓ with
+  | _ + 2, _ => Nat.pow_succ' (m := 2) (n := 63) ▸ Nat.mul_le_mul_left 2 (_root_.le_max_left _ _)
 
 private theorem two_pow_sixty_four_mul_le_two_pow {x : ℕ} (hx : 71 ≤ x) :
     2 ^ 64 * x ≤ 2 ^ x :=
-  Nat.le_induction (by decide) (fun _ _ ih => by rw [Nat.pow_succ]; omega) x hx
+  Nat.le_induction
+    (Nat.pow_add 2 64 7 ▸ Nat.mul_le_mul_left (2 ^ 64) (by decide : 71 ≤ 2 ^ 7))
+    (fun _ _ ih => by rw [Nat.pow_succ]; omega) x hx
 
 private theorem eight_mul_add_four_le_two_pow {y : ℕ} (hy : 35 ≤ y) :
     8 * y + 4 ≤ 2 ^ y :=
-  Nat.le_induction (by decide) (fun _ _ ih => by rw [Nat.pow_succ]; omega) y hy
+  Nat.le_induction
+    ((by decide : 8 * 35 + 4 ≤ 2 ^ 9).trans (Nat.pow_le_pow_right Nat.two_pos (by decide : 9 ≤ 35)))
+    (fun _ _ ih => by rw [Nat.pow_succ]; omega) y hy
 
 private theorem four_mul_mul_two_pow_div_two_le_two_pow {x : ℕ} (hx : 71 ≤ x) :
     4 * x * 2 ^ (x / 2) ≤ 2 ^ x := by
@@ -512,20 +492,17 @@ satisfies `fanout ℓ * iterLog ℓ n ≤ iterLog (ℓ - 1) n`. -/
 theorem fanout_mul_iterLog_le_iterLogMetaTree (n k c : ℕ) {ℓ : ℕ}
     (hℓ : 2 ≤ ℓ) (hx : 71 ≤ Nat.iterLog ℓ n) :
     (iterLogMetaTree n k c).fanout ℓ * Nat.iterLog ℓ n ≤ Nat.iterLog (ℓ - 1) n := by
-  match ℓ with
-  | 0 | 1 => omega
-  | d + 2 =>
-    have hx1 : 1 ≤ Nat.iterLog ((d + 1) + 1) n := by
-      simpa only [Nat.add_assoc] using (show 1 ≤ Nat.iterLog (d + 2) n by omega)
+  match ℓ, hℓ with
+  | d + 2, _ =>
     have hpow : 2 ^ 64 * Nat.iterLog (d + 2) n ≤ Nat.iterLog (d + 1) n :=
-      (two_pow_sixty_four_mul_le_two_pow hx).trans (two_pow_le_prev_iterLog hx1)
+      (two_pow_sixty_four_mul_le_two_pow hx).trans
+        (two_pow_le_prev_iterLog (j := d + 1) (Nat.le_trans (by decide) hx))
     have hdiv : 2 ^ 63 ≤ Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n) :=
-      (Nat.le_div_iff_mul_le (by omega)).mpr (by
-        rw [show 2 ^ 63 * (2 * Nat.iterLog (d + 2) n) = 2 ^ 64 * Nat.iterLog (d + 2) n by ring]
-        exact hpow)
+      (Nat.le_div_iff_mul_le (Nat.mul_pos Nat.two_pos (Nat.lt_of_lt_of_le (by decide) hx))).mpr
+        (by rw [← Nat.mul_assoc, Nat.mul_comm (2 ^ 63) 2, ← Nat.pow_succ']; exact hpow)
     change 2 * max (2 ^ 63) (Nat.iterLog (d + 1) n / (2 * Nat.iterLog (d + 2) n)) *
         Nat.iterLog (d + 2) n ≤ Nat.iterLog (d + 1) n
-    rw [max_eq_right hdiv, mul_assoc, mul_left_comm 2]
+    rw [max_eq_right hdiv, Nat.mul_assoc, Nat.mul_left_comm 2]
     exact Nat.div_mul_le_self _ _
 
 /-- Upper bound on `blockSize ℓ * iterLog ℓ n` for `iterLogMetaTree`: for all `1 ≤ ℓ` with
@@ -536,17 +513,17 @@ theorem blockSize_mul_iterLog_le_iterLogMetaTree (n k c : ℕ) {ℓ : ℕ}
       max (2 * Nat.iterLog 1 n) (c * n * Nat.iterLog k n) := by
   induction ℓ, hℓ using Nat.le_induction with
   | base =>
-    change (1 * iterLogFanout n k c 1) * Nat.iterLog 1 n ≤ _
-    simp only [Nat.one_mul, iterLogFanout]
+    change 1 * iterLogFanout n k c 1 * Nat.iterLog 1 n ≤ _
+    rw [Nat.one_mul, iterLogFanout]
     rcases le_total 1 ((c * n * Nat.iterLog k n) / (2 * Nat.iterLog 1 n)) with hmax | hmax
-    · rw [max_eq_right hmax, mul_assoc, mul_left_comm 2]
+    · rw [max_eq_right hmax, Nat.mul_assoc, Nat.mul_left_comm 2]
       exact (Nat.div_mul_le_self _ _).trans (_root_.le_max_right _ _)
     · rw [max_eq_left hmax, Nat.mul_one]
       exact _root_.le_max_left _ _
   | succ m hm ih =>
-    have hfan := fanout_mul_iterLog_le_iterLogMetaTree n k c (by omega) hx
-    simp only [Nat.add_sub_cancel] at hfan
-    rw [(iterLogMetaTree n k c).blockSize_succ m, mul_assoc]
+    have hfan := Nat.add_sub_cancel m 1 ▸
+      fanout_mul_iterLog_le_iterLogMetaTree n k c (Nat.succ_le_succ hm) hx
+    rw [(iterLogMetaTree n k c).blockSize_succ m, Nat.mul_assoc]
     exact (Nat.mul_le_mul_left _ hfan).trans
       (ih (hx.trans (Nat.iterLog_anti_left n (Nat.le_succ m))))
 
@@ -555,20 +532,18 @@ theorem blockSize_mul_iterLog_le_iterLogMetaTree (n k c : ℕ) {ℓ : ℕ}
 theorem mul_iterLog_le_blockSize_one_add_iterLogMetaTree {n : ℕ} (hn : 2 ≤ n) (k c : ℕ) :
     c * n * Nat.iterLog k n ≤
       (iterLogMetaTree n k c).blockSize 1 * Nat.iterLog 1 n + 2 * Nat.iterLog 1 n := by
-  have hpos : 0 < Nat.iterLog 1 n := Nat.log_pos Nat.one_lt_two hn
+  have hpos : 0 < 2 * Nat.iterLog 1 n := Nat.mul_pos Nat.two_pos (Nat.log_pos Nat.one_lt_two hn)
   change c * n * Nat.iterLog k n ≤
-      (1 * iterLogFanout n k c 1) * Nat.iterLog 1 n + 2 * Nat.iterLog 1 n
-  simp only [Nat.one_mul, iterLogFanout]
+      1 * iterLogFanout n k c 1 * Nat.iterLog 1 n + 2 * Nat.iterLog 1 n
+  rw [Nat.one_mul, iterLogFanout]
   let q := (c * n * Nat.iterLog k n) / (2 * Nat.iterLog 1 n)
-  have hmod := Nat.div_add_mod (c * n * Nat.iterLog k n) (2 * Nat.iterLog 1 n)
-  have hlt : (c * n * Nat.iterLog k n) % (2 * Nat.iterLog 1 n) < 2 * Nat.iterLog 1 n :=
-    Nat.mod_lt _ (by omega)
-  have hrem : c * n * Nat.iterLog k n ≤ q * (2 * Nat.iterLog 1 n) + 2 * Nat.iterLog 1 n := by
-    rw [mul_comm (2 * Nat.iterLog 1 n)] at hmod; dsimp only [q]; omega
-  have hmul : q * (2 * Nat.iterLog 1 n) ≤ 2 * max 1 q * Nat.iterLog 1 n := by
-    rw [← mul_assoc, mul_comm q 2]
-    exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 (_root_.le_max_right 1 q))
-  exact hrem.trans (Nat.add_le_add_right hmul _)
+  have hrem : c * n * Nat.iterLog k n ≤ 2 * q * Nat.iterLog 1 n + 2 * Nat.iterLog 1 n := by
+    have hmod := Nat.div_add_mod (c * n * Nat.iterLog k n) (2 * Nat.iterLog 1 n)
+    have hlt := Nat.mod_lt (c * n * Nat.iterLog k n) hpos
+    rw [Nat.mul_right_comm 2 q]
+    exact hmod ▸ Nat.add_le_add_left hlt.le _
+  exact hrem.trans <| Nat.add_le_add_right
+    (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 (_root_.le_max_right 1 q))) _
 
 private theorem pow_pred_mul_blockSize_one_le (n k c : ℕ) {ℓ : ℕ}
     (hℓ : 1 ≤ ℓ) (hx : 71 ≤ Nat.iterLog ℓ n) :
@@ -579,46 +554,52 @@ private theorem pow_pred_mul_blockSize_one_le (n k c : ℕ) {ℓ : ℕ}
   induction ℓ, hℓ using Nat.le_induction with
   | base => exact Nat.mul_le_mul_right _ (Nat.sub_le _ 1)
   | succ m hm ih =>
-    match m with
-    | 0 => omega
-    | d + 1 =>
-      set x := Nat.iterLog (d + 2) n; set y := Nat.iterLog (d + 1) n
-      set P := 2 ^ (x / 2); set Q := 2 ^ (y / 2); set F := T.fanout (d + 2)
-      have hpow_xy : 4 * x * P ≤ y := (four_mul_mul_two_pow_div_two_le_two_pow hx).trans
-        (two_pow_le_prev_iterLog (by simpa only [Nat.add_assoc] using (show 1 ≤ x by omega)))
-      have hP_ge : 2 ≤ P := show 2 ^ 1 ≤ P from Nat.pow_le_pow_right Nat.two_pos (by omega)
-      have h8x_le_y : 8 * x ≤ y := by have := Nat.mul_le_mul_left (4 * x) hP_ge; omega
-      have h2P_le_Q : 2 * P ≤ Q := by
-        rw [← Nat.pow_succ']; exact Nat.pow_le_pow_right Nat.two_pos (by omega)
-      have hy_le_Fx : y ≤ F * x + 2 * x := by
-        have hmul : 2 * (y / (2 * x)) * x ≤ F * x :=
-          Nat.mul_le_mul_right x (Nat.mul_le_mul_left 2 (_root_.le_max_right (2 ^ 63) _))
-        have hmod := Nat.div_add_mod y (2 * x)
-        have hlt := Nat.mod_lt y (by omega : 0 < 2 * x)
-        rw [mul_right_comm 2 _ x] at hmul; omega
-      have hQP : (Q - 1) * P * (2 * x) ≤ (Q - P) * y := calc
-        (Q - 1) * P * (2 * x) ≤ Q * P * (2 * x) :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.sub_le Q 1))
-        _ ≤ 2 * (Q - P) * (2 * x * P) := by
-          rw [show Q * P * (2 * x) = Q * (2 * x * P) by ring]
-          exact Nat.mul_le_mul_right _ (by omega)
-        _ ≤ (Q - P) * y := by
-          rw [show 2 * (Q - P) * (2 * x * P) = (Q - P) * (4 * x * P) by ring]
-          exact Nat.mul_le_mul_left _ hpow_xy
-      have hident : Q * (P - 1) + (Q - P) = (Q - 1) * P := by
-        zify [show 1 ≤ P by omega, show P ≤ Q by omega, show 1 ≤ Q by omega]; ring
-      have hstep_xy : Q * (P - 1) * y ≤ (Q - 1) * P * (F * x) := Nat.le_of_add_le_add_right (calc
-        Q * (P - 1) * y + (Q - 1) * P * (2 * x) ≤ Q * (P - 1) * y + (Q - P) * y := by gcongr
-        _ ≤ (Q - 1) * P * (F * x + 2 * x) := by
-          rw [← add_mul, hident]; exact Nat.mul_le_mul_left _ hy_le_Fx
-        _ = (Q - 1) * P * (F * x) + (Q - 1) * P * (2 * x) := by ring)
-      refine Nat.le_of_mul_le_mul_left ?_ (show 0 < Q - 1 by omega)
-      calc (Q - 1) * ((P - 1) * (T.blockSize 1 * Nat.iterLog 1 n))
-        _ = (P - 1) * ((Q - 1) * (T.blockSize 1 * Nat.iterLog 1 n)) := by ring
-        _ ≤ (P - 1) * (Q * (T.blockSize (d + 1) * y)) := Nat.mul_le_mul_left _ (ih (by omega))
-        _ = (Q * (P - 1) * y) * T.blockSize (d + 1) := by ring
-        _ ≤ (Q - 1) * P * (F * x) * T.blockSize (d + 1) := Nat.mul_le_mul_right _ hstep_xy
-        _ = (Q - 1) * (P * (T.blockSize (d + 2) * x)) := by rw [T.blockSize_succ (d + 1)]; ring
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_of_gt hm)
+    set x := Nat.iterLog (d + 2) n
+    set y := Nat.iterLog (d + 1) n
+    set P := 2 ^ (x / 2)
+    set Q := 2 ^ (y / 2)
+    set F := T.fanout (d + 2)
+    have hpow_xy : 4 * x * P ≤ y := (four_mul_mul_two_pow_div_two_le_two_pow hx).trans
+      (two_pow_le_prev_iterLog (j := d + 1) (Nat.le_trans (by decide) hx))
+    have hP_ge : 2 ≤ P := Nat.pow_le_pow_right Nat.two_pos (by omega : 1 ≤ x / 2)
+    have h8x : 8 * x ≤ y := ((Nat.mul_le_mul_left (4 * x) hP_ge).trans_eq' (by omega)).trans hpow_xy
+    have h2P_le_Q : 2 * P ≤ Q :=
+      Nat.pow_succ' (m := 2) (n := x / 2) ▸ Nat.pow_le_pow_right Nat.two_pos (by omega)
+    have hy_le_Fx : y ≤ F * x + 2 * x := by
+      have hmul : 2 * (y / (2 * x)) * x ≤ F * x :=
+        Nat.mul_le_mul_right x (Nat.mul_le_mul_left 2 (_root_.le_max_right (2 ^ 63) (y / (2 * x))))
+      have hmod := Nat.div_add_mod y (2 * x)
+      have hlt := Nat.mod_lt y (by omega : 0 < 2 * x)
+      rw [Nat.mul_right_comm 2 _ x] at hmul
+      omega
+    have hQP : (Q - 1) * P * (2 * x) ≤ (Q - P) * y :=
+      ((Nat.mul_comm (2 * x) P ▸ Nat.mul_assoc Q P (2 * x) ▸
+          Nat.mul_le_mul_right (2 * x) (Nat.mul_le_mul_right P (Nat.sub_le Q 1))).trans
+        (by
+          rw [show 4 * x = 2 * (2 * x) from Nat.mul_assoc 2 2 x, Nat.mul_assoc 2 (2 * x) P,
+            ← Nat.mul_assoc (Q - P) 2, Nat.mul_comm (Q - P) 2]
+          exact Nat.mul_le_mul_right _ (by omega))).trans (Nat.mul_le_mul_left _ hpow_xy)
+    have hstep_xy : Q * (P - 1) * y ≤ (Q - 1) * P * (F * x) :=
+      Nat.le_of_add_le_add_right (b := (Q - 1) * P * (2 * x)) <|
+        (Nat.add_le_add_left hQP _).trans <| by
+          have hQP_le : Q ≤ Q * P := Nat.le_mul_of_pos_right Q (by omega)
+          have hident : Q * (P - 1) + (Q - P) = (Q - 1) * P := by
+            rw [Nat.mul_sub, Nat.sub_mul, Nat.mul_one, Nat.one_mul]
+            omega
+          rw [← Nat.add_mul, hident, ← Nat.mul_add]
+          exact Nat.mul_le_mul_left _ hy_le_Fx
+    refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < Q - 1)
+    calc (Q - 1) * ((P - 1) * (T.blockSize 1 * Nat.iterLog 1 n))
+        = (P - 1) * ((Q - 1) * (T.blockSize 1 * Nat.iterLog 1 n)) := Nat.mul_left_comm ..
+      _ ≤ (P - 1) * (Q * (T.blockSize (d + 1) * y)) := Nat.mul_le_mul_left _ (ih (by omega))
+      _ = Q * (P - 1) * y * T.blockSize (d + 1) := by
+          rw [Nat.mul_left_comm (P - 1) Q, Nat.mul_comm (T.blockSize (d + 1)) y, ← Nat.mul_assoc,
+            ← Nat.mul_assoc]
+      _ ≤ (Q - 1) * P * (F * x) * T.blockSize (d + 1) := Nat.mul_le_mul_right _ hstep_xy
+      _ = (Q - 1) * (P * (T.blockSize (d + 2) * x)) := by
+          rw [T.blockSize_succ (d + 1), Nat.mul_assoc (Q - 1), Nat.mul_assoc (Q - 1),
+            Nat.mul_assoc P, Nat.mul_comm (F * x), ← Nat.mul_assoc (T.blockSize (d + 1))]
 
 /-- Telescoping ratio preservation for `iterLogMetaTree`: at every level `1 ≤ ℓ` with
 `71 ≤ iterLog ℓ n`, floor truncation across intermediate fanouts loses in total at most a factor
@@ -629,14 +610,14 @@ theorem blockSize_one_mul_iterLog_le_two_mul_iterLogMetaTree (n k c : ℕ) {ℓ 
       2 * ((iterLogMetaTree n k c).blockSize ℓ * Nat.iterLog ℓ n) := by
   set T := iterLogMetaTree n k c
   set P := 2 ^ (Nat.iterLog ℓ n / 2)
-  have hP_ge : 2 ≤ P := show 2 ^ 1 ≤ P from Nat.pow_le_pow_right Nat.two_pos (by omega)
+  have hP_ge : 2 ≤ P := Nat.pow_le_pow_right Nat.two_pos (by omega : 1 ≤ Nat.iterLog ℓ n / 2)
   refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < P)
   calc P * (T.blockSize 1 * Nat.iterLog 1 n)
-    _ ≤ (2 * (P - 1)) * (T.blockSize 1 * Nat.iterLog 1 n) := Nat.mul_le_mul_right _ (by omega)
-    _ = 2 * ((P - 1) * (T.blockSize 1 * Nat.iterLog 1 n)) := by ring
+      ≤ 2 * (P - 1) * (T.blockSize 1 * Nat.iterLog 1 n) := Nat.mul_le_mul_right _ (by omega)
+    _ = 2 * ((P - 1) * (T.blockSize 1 * Nat.iterLog 1 n)) := Nat.mul_assoc ..
     _ ≤ 2 * (P * (T.blockSize ℓ * Nat.iterLog ℓ n)) :=
         Nat.mul_le_mul_left 2 (pow_pred_mul_blockSize_one_le n k c hℓ hx)
-    _ = P * (2 * (T.blockSize ℓ * Nat.iterLog ℓ n)) := by ring
+    _ = P * (2 * (T.blockSize ℓ * Nat.iterLog ℓ n)) := Nat.mul_left_comm ..
 
 /-- Height lower bound for `iterLogMetaTree`: whenever `2 ≤ n`, `1 ≤ iterLog k n`, and
 `2 * iterLog 1 n ≤ c * n * iterLog k n`, the tree height is within an `O(log* c)` additive
@@ -657,7 +638,9 @@ theorem le_height_iterLogMetaTree_add {n k c : ℕ}
       by_contra hlt
       have hle1 := Nat.iterLog_le_one_iff_lt_twoTower.mpr (lt_of_not_ge hlt)
       rw [show k = (s + 1) + ℓ by omega, Nat.iterLog_add, Nat.iterLog_succ] at hk
-      rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle1 with h0 | h1 <;> simp_all
+      have h0 : Nat.log 2 (Nat.iterLog s (Nat.iterLog ℓ n)) ≤ 0 :=
+        Nat.log_one_right 2 ▸ Nat.log_mono_right hle1
+      omega
     have hxℓ_71 : 71 ≤ Nat.iterLog ℓ n :=
       (_root_.le_max_left 71 _).trans (hM_le_tower.trans htower_le_xℓ)
     have h4c_le : 4 * c * Nat.iterLog k n ≤ Nat.iterLog ℓ n := by
@@ -665,30 +648,28 @@ theorem le_height_iterLogMetaTree_add {n k c : ℕ}
       · have hp := two_pow_le_prev_iterLog (j := k - 1) (n := n)
           (by rwa [show k - 1 + 1 = k by omega])
         rw [show k - 1 + 1 = k by omega] at hp
-        have hy_le_pow : Nat.iterLog k n ≤ 2 ^ (Nat.iterLog k n / 2) := by
-          have := eight_mul_add_four_le_two_pow (y := Nat.iterLog k n / 2) (by omega); omega
+        have hy_le_pow : Nat.iterLog k n ≤ 2 ^ (Nat.iterLog k n / 2) :=
+          (by have := eight_mul_add_four_le_two_pow (y := Nat.iterLog k n / 2) (by omega); omega)
         calc 4 * c * Nat.iterLog k n
-          _ ≤ Nat.iterLog k n * Nat.iterLog k n := Nat.mul_le_mul_right _ (by omega)
+            ≤ Nat.iterLog k n * Nat.iterLog k n := Nat.mul_le_mul_right _ (by omega)
           _ ≤ 4 * Nat.iterLog k n * 2 ^ (Nat.iterLog k n / 2) :=
-            (Nat.mul_le_mul_left _ hy_le_pow).trans (Nat.mul_le_mul_right _ (by omega))
+              (Nat.mul_le_mul_left _ hy_le_pow).trans (Nat.mul_le_mul_right _ (by omega))
           _ ≤ 2 ^ Nat.iterLog k n := four_mul_mul_two_pow_div_two_le_two_pow (by omega)
           _ ≤ Nat.iterLog ℓ n := hp.trans (Nat.iterLog_anti_left n (by omega))
       · exact ((Nat.mul_le_mul_left _ (by omega : Nat.iterLog k n ≤ 4 * c + 71)).trans
           (_root_.le_max_right 71 _)).trans (hM_le_tower.trans htower_le_xℓ)
     have hB_mul : (iterLogMetaTree n k c).blockSize ℓ * Nat.iterLog ℓ n ≤
-        c * n * Nat.iterLog k n := by
-      simpa only [max_eq_right hc] using blockSize_mul_iterLog_le_iterLogMetaTree n k c
-        (by omega : 1 ≤ ℓ) hxℓ_71
-    have hcn_le : c * n * Nat.iterLog k n ≤ (n / 2) * Nat.iterLog ℓ n := by
-      have hn4 : c * n * Nat.iterLog k n ≤ (n / 2) * (4 * c * Nat.iterLog k n) := by
-        rw [show c * n * Nat.iterLog k n = n * (c * Nat.iterLog k n) by ring,
-          show (n / 2) * (4 * c * Nat.iterLog k n) = (4 * (n / 2)) * (c * Nat.iterLog k n) by ring]
-        exact Nat.mul_le_mul_right _ (by omega)
-      exact hn4.trans (Nat.mul_le_mul_left _ h4c_le)
+        (n / 2) * Nat.iterLog ℓ n :=
+      (max_eq_right hc ▸ blockSize_mul_iterLog_le_iterLogMetaTree n k c
+          (by omega : 1 ≤ ℓ) hxℓ_71).trans <|
+        (by
+          rw [Nat.mul_comm c n, Nat.mul_assoc n, Nat.mul_assoc 4, ← Nat.mul_assoc (n / 2) 4]
+          exact Nat.mul_le_mul_right _ (by omega) :
+          c * n * Nat.iterLog k n ≤ (n / 2) * (4 * c * Nat.iterLog k n)).trans
+          (Nat.mul_le_mul_left _ h4c_le)
     have hℓ_le_h : ℓ ≤ (iterLogMetaTree n k c).height :=
-      (MetaTree.le_height_ofFanout_iff hn (iterLogFanout n k c)
-        (iterLogMetaTree n k c).fanout_pos (iterLogMetaTree n k c).even_fanout ℓ).mpr
-        (Nat.le_of_mul_le_mul_right (hB_mul.trans hcn_le) (by omega : 0 < Nat.iterLog ℓ n))
+      (le_height_iterLogMetaTree_iff hn k c ℓ).mpr
+        (Nat.le_of_mul_le_mul_right hB_mul (by omega : 0 < Nat.iterLog ℓ n))
     omega
 
 /-! ### Step-indexed meta-operation execution and LCA probe accounting -/
@@ -735,13 +716,15 @@ operations (`stride = 3` for `insertQueryDeleteDist`, `stride = 2` for `insertDe
 theorem rangeProbes_self (D : IndexedScheme Op Result cells w) (initLen stride : ℕ)
     (ops : List Op) (t : ℕ) :
     rangeProbes D initLen stride ops t t = 0 := by
-  simp [rangeProbes, elemSlice]
+  simp only [rangeProbes, elemSlice, Nat.sub_self, Nat.mul_zero, List.take_zero,
+    IndexedScheme.probesInterval_nil]
 
 @[simp]
 theorem rangeProbedCells_self (D : IndexedScheme Op Result cells w) (initLen stride : ℕ)
     (ops : List Op) (t : ℕ) :
     rangeProbedCells D initLen stride ops t t = ∅ := by
-  simp [rangeProbedCells, elemSlice]
+  simp only [rangeProbedCells, elemSlice, Nat.sub_self, Nat.mul_zero, List.take_zero,
+    IndexedScheme.probedCellsInterval_nil]
 
 theorem card_rangeProbedCells_le_rangeProbes (D : IndexedScheme Op Result cells w)
     (initLen stride : ℕ) (ops : List Op) (t₁ t₂ : ℕ) :
@@ -762,18 +745,16 @@ theorem memAt_eq_runInterval_elemSlice (D : IndexedScheme Op Result cells w)
   · have hsplit : ops.take (initLen + stride * t₂) =
         ops.take a ++ elemSlice initLen stride ops t₁ t₂ := by
       rw [show initLen + stride * t₂ = a + stride * (t₂ - t₁) by
-        rw [Nat.mul_sub_left_distrib]; omega, List.take_add]
-      rfl
-    change (D.runInterval 0 D.init (ops.take (initLen + stride * t₂))).2 =
-      (D.runInterval a (memAt D ops a) (elemSlice initLen stride ops t₁ t₂)).2
-    rw [hsplit, D.runInterval_append, Nat.zero_add, List.length_take_of_le halen]; rfl
-  · have ha_le : ops.length ≤ initLen + stride * t₁ := Nat.le_of_not_ge halen
-    have hb_le : ops.length ≤ initLen + stride * t₂ := by omega
-    change (D.runInterval 0 D.init (ops.take (initLen + stride * t₂))).2 =
-      (D.runInterval (initLen + stride * t₁) (memAt D ops (initLen + stride * t₁))
-        ((ops.drop (initLen + stride * t₁)).take (stride * (t₂ - t₁)))).2
-    rw [List.take_of_length_le hb_le, List.drop_of_length_le ha_le, List.take_nil]
-    simp [memAt, IndexedScheme.runSeq, List.take_of_length_le ha_le]
+        rw [Nat.mul_sub_left_distrib]
+        omega]
+      exact List.take_add
+    rw [memAt, IndexedScheme.runSeq, hsplit, D.runInterval_append, Nat.zero_add,
+      List.length_take_of_le halen]
+    rfl
+  · have ha_le : ops.length ≤ a := Nat.le_of_not_ge halen
+    rw [memAt, memAt, elemSlice, List.take_of_length_le (by omega),
+      List.take_of_length_le ha_le, List.drop_of_length_le ha_le, List.take_nil,
+      IndexedScheme.runInterval_nil]
 
 private theorem elemSlice_append {initLen stride : ℕ} (ops : List Op) {t₁ t₂ t₃ : ℕ}
     (h₁₂ : t₁ ≤ t₂) (h₂₃ : t₂ ≤ t₃) :
@@ -838,17 +819,12 @@ theorem rangeProbes_le_seqProbes (D : IndexedScheme Op Result cells w) (initLen 
       simp only [elemSlice, a, List.take_append_drop]
     have hseq := D.probesInterval_append 0 D.init (ops.take a)
       (elemSlice initLen stride ops t₁ t₂ ++ (ops.drop a).drop (stride * (t₂ - t₁)))
-    rw [← hsplit, Nat.zero_add, List.length_take_of_le halen] at hseq
-    have htail := D.probesInterval_append a (memAt D ops a)
-      (elemSlice initLen stride ops t₁ t₂) ((ops.drop a).drop (stride * (t₂ - t₁)))
-    change D.probesInterval a (memAt D ops a) (elemSlice initLen stride ops t₁ t₂) ≤
-      D.probesInterval 0 D.init ops
-    have hmem : (D.runInterval 0 D.init (ops.take a)).2 = memAt D ops a := rfl
-    rw [hmem] at hseq
-    omega
-  · have hdrop : ops.drop (initLen + stride * t₁) = [] :=
-      List.drop_of_length_le (Nat.le_of_not_ge halen)
-    simp [rangeProbes, elemSlice, hdrop]
+    rw [← hsplit, Nat.zero_add, List.length_take_of_le halen, D.probesInterval_append] at hseq
+    rw [IndexedScheme.seqProbes, hseq]
+    exact Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_left _ _)
+  · rw [rangeProbes, elemSlice, List.drop_of_length_le (Nat.le_of_not_ge halen), List.take_nil,
+      IndexedScheme.probesInterval_nil]
+    exact Nat.zero_le _
 
 private theorem rangeProbes_add_mul (D : IndexedScheme Op Result cells w) (initLen stride : ℕ)
     (ops : List Op) (t₀ m q : ℕ) :
@@ -1020,9 +996,8 @@ theorem sum_card_segProbedCells_inter_badCells_le_two_mul_nodeCost (T : MetaTree
       (T.segProbedCells D initLen stride ops ℓ b i ∩
         T.badCells D initLen stride ops ℓ b).card ≤
       2 * T.nodeCost D initLen stride ops ℓ b := by
-  set bad := T.badCells D initLen stride ops ℓ b
-  rw [T.sum_card_segProbedCells_inter_eq_sum_segHitCount D initLen stride ops ℓ b bad,
-    nodeCost, Finset.mul_sum]
+  rw [T.sum_card_segProbedCells_inter_eq_sum_segHitCount, nodeCost, Nat.two_mul,
+    ← Finset.sum_add_distrib]
   refine (Finset.sum_le_sum fun j hj => ?_).trans
     (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
   have h2 := (T.mem_badCells_iff D initLen stride ops ℓ b j).mp hj
@@ -1055,24 +1030,19 @@ private theorem sum_nodeCost_level_add_le (T : MetaTree)
         (T.nodeProbedCells D initLen stride ops (ℓ + 1) b).card) ≤
       ∑ c ∈ Finset.range (T.nodeCount ℓ),
         (T.nodeProbedCells D initLen stride ops ℓ c).card := by
-  rw [← Finset.sum_add_distrib]
-  set q := T.nodeCount (ℓ + 1)
-  set F := T.fanout (ℓ + 1)
-  have hrow : ∑ b ∈ Finset.range q,
-        (T.nodeCost D initLen stride ops ℓ b +
-          (T.nodeProbedCells D initLen stride ops (ℓ + 1) b).card) =
-      ∑ b ∈ Finset.range q, ∑ i ∈ Finset.range F,
-        (T.nodeProbedCells D initLen stride ops ℓ (b * F + i)).card :=
-    Finset.sum_congr rfl fun b _ => by
-      rw [T.nodeCost_add_card_nodeProbedCells, ← Fin.sum_univ_eq_sum_range]; rfl
+  rw [← Finset.sum_add_distrib, Finset.sum_congr rfl fun b _ =>
+    (T.nodeCost_add_card_nodeProbedCells D initLen stride ops ℓ b).trans
+      (Fin.sum_univ_eq_sum_range (fun i =>
+        (T.nodeProbedCells D initLen stride ops ℓ (b * T.fanout (ℓ + 1) + i)).card) _)]
   have hflat : ∀ m : ℕ,
-      ∑ b ∈ Finset.range m, ∑ i ∈ Finset.range F,
-        (T.nodeProbedCells D initLen stride ops ℓ (b * F + i)).card =
-      ∑ c ∈ Finset.range (m * F),
-        (T.nodeProbedCells D initLen stride ops ℓ c).card := by
-    intro m; induction m with | zero => simp | succ m ih =>
-      rw [Finset.sum_range_succ, ih, Nat.succ_mul, Finset.sum_range_add]
-  rw [hrow, hflat q]
+      ∑ b ∈ Finset.range m, ∑ i ∈ Finset.range (T.fanout (ℓ + 1)),
+        (T.nodeProbedCells D initLen stride ops ℓ (b * T.fanout (ℓ + 1) + i)).card =
+      ∑ c ∈ Finset.range (m * T.fanout (ℓ + 1)),
+        (T.nodeProbedCells D initLen stride ops ℓ c).card := fun m => by
+    induction m with
+    | zero => simp only [Finset.range_zero, Finset.sum_empty, Nat.zero_mul]
+    | succ m ih => rw [Finset.sum_range_succ, ih, Nat.succ_mul, Finset.sum_range_add]
+  rw [hflat]
   exact Finset.sum_le_sum_of_subset (Finset.range_mono (T.nodeCount_mul_fanout_le ℓ))
 
 /-- **Global LCA probe conservation** ([LiLiangYuZhou2023], Section 3, p. 11 / PDF p. 12):
@@ -1117,23 +1087,27 @@ private theorem mem_badCells_of_seg_memAt_ne (T : MetaTree)
     j ∈ T.badCells D initLen stride ops ℓ b := by
   let t₁ := T.nodeStart (ℓ + 1) b + i₀ * T.blockSize ℓ
   let t₂ := T.nodeStart (ℓ + 1) b + (i₀ + q) * T.blockSize ℓ
-  have hadd : t₂ = t₁ + q * T.blockSize ℓ := by dsimp [t₁, t₂]; ring
+  have hadd : t₂ = t₁ + q * T.blockSize ℓ :=
+    (congrArg (T.nodeStart (ℓ + 1) b + ·) (Nat.add_mul i₀ q _)).trans (Nat.add_assoc ..).symm
   have hj_range : j ∈ rangeProbedCells D initLen stride ops t₁ t₂ := by
     by_contra hnot
     have heq := D.nextMem_runInterval_eq_of_notMem_probedCellsInterval
       (initLen + stride * t₁) (memAt D ops (initLen + stride * t₁))
       (elemSlice initLen stride ops t₁ t₂) hnot
-    rw [← memAt_eq_runInterval_elemSlice D initLen stride ops (by omega : t₁ ≤ t₂)] at heq
+    rw [← memAt_eq_runInterval_elemSlice D initLen stride ops (hadd ▸ Nat.le_add_right t₁ _)] at heq
     exact hne heq.symm
   rw [hadd, rangeProbedCells_add_mul] at hj_range
   rcases Finset.mem_biUnion.mp hj_range with ⟨r, hr, hj_r⟩
   obtain ⟨hlt, hne_val⟩ := hrange r (Finset.mem_range.mp hr)
   let i' : Fin (T.fanout (ℓ + 1)) := ⟨i₀ + r, hlt⟩
   have hj_i' : j ∈ T.segProbedCells D initLen stride ops ℓ b i' := by
-    rwa [show t₁ + r * T.blockSize ℓ = T.nodeStart ℓ (b * T.fanout (ℓ + 1) + i'.val) by
-        rw [T.nodeStart_child]; dsimp [t₁, i']; ring,
-      show t₁ + (r + 1) * T.blockSize ℓ = T.nodeStop ℓ (b * T.fanout (ℓ + 1) + i'.val) by
-        rw [T.nodeStop_child]; dsimp [t₁, i']; ring] at hj_r
+    rwa [show t₁ + r * T.blockSize ℓ = T.nodeStart ℓ (b * T.fanout (ℓ + 1) + i'.val) from
+        (Nat.add_assoc ..).trans ((congrArg (T.nodeStart (ℓ + 1) b + ·) (Nat.add_mul ..).symm).trans
+          (T.nodeStart_child ℓ b i'.val).symm),
+      show t₁ + (r + 1) * T.blockSize ℓ = T.nodeStop ℓ (b * T.fanout (ℓ + 1) + i'.val) from
+        (Nat.add_assoc ..).trans ((congrArg (T.nodeStart (ℓ + 1) b + ·)
+          ((Nat.add_mul ..).symm.trans (Nat.add_assoc i₀ r 1 ▸ rfl))).trans
+          (T.nodeStop_child ℓ b i'.val).symm)] at hj_r
   exact T.mem_badCells_of_mem_segProbedCells_ne D initLen stride ops ℓ b
     (fun h => hne_val (congrArg Fin.val h)) hj_i' hj
 
@@ -1165,10 +1139,10 @@ theorem card_filter_seg_preMem_ne_node_preMem_le (T : MetaTree)
           memAt D ops (initLen + stride * T.nodeStart (ℓ + 1) b) j).card ≤
       (T.segProbedCells D initLen stride ops ℓ b i ∩
         T.badCells D initLen stride ops ℓ b).card :=
-  Finset.card_le_card fun _ hj => by
-    rw [Finset.mem_filter] at hj
-    exact Finset.mem_inter.mpr
-      ⟨hj.1, T.mem_badCells_of_seg_preMem_ne_node_preMem D initLen stride ops ℓ b i hj.1 hj.2⟩
+  Finset.card_le_card fun _ hj =>
+    let ⟨hj₁, hj₂⟩ := Finset.mem_filter.mp hj
+    Finset.mem_inter.mpr
+      ⟨hj₁, T.mem_badCells_of_seg_preMem_ne_node_preMem D initLen stride ops ℓ b i hj₁ hj₂⟩
 
 /-- **Post-memory qualification soundness** ([LiLiangYuZhou2023], Section 4.2, pp. 14–15 /
 PDF pp. 15–16 and Section 4.3, Claim 4.2, p. 17 / PDF p. 18): if cell `j` is probed during child
@@ -1199,10 +1173,10 @@ theorem card_filter_seg_postMem_ne_node_postMem_le (T : MetaTree)
           memAt D ops (initLen + stride * T.nodeStop (ℓ + 1) b) j).card ≤
       (T.segProbedCells D initLen stride ops ℓ b i ∩
         T.badCells D initLen stride ops ℓ b).card :=
-  Finset.card_le_card fun _ hj => by
-    rw [Finset.mem_filter] at hj
-    exact Finset.mem_inter.mpr
-      ⟨hj.1, T.mem_badCells_of_seg_postMem_ne_node_postMem D initLen stride ops ℓ b i hj.1 hj.2⟩
+  Finset.card_le_card fun _ hj =>
+    let ⟨hj₁, hj₂⟩ := Finset.mem_filter.mp hj
+    Finset.mem_inter.mpr
+      ⟨hj₁, T.mem_badCells_of_seg_postMem_ne_node_postMem D initLen stride ops ℓ b i hj₁ hj₂⟩
 
 end MetaTree
 
@@ -1217,14 +1191,14 @@ post-segment memory `m_after` outside `mask`. -/
 @[simp]
 theorem mixMem_of_mem {m_bef m_after : Mem cells w} {mask : Finset (Fin cells)} {j : Fin cells}
     (hj : j ∈ mask) :
-    mixMem m_bef m_after mask j = m_bef j := by
-  simp [mixMem, hj]
+    mixMem m_bef m_after mask j = m_bef j :=
+  ite_eq_left hj
 
 @[simp]
 theorem mixMem_of_notMem {m_bef m_after : Mem cells w} {mask : Finset (Fin cells)} {j : Fin cells}
     (hj : j ∉ mask) :
-    mixMem m_bef m_after mask j = m_after j := by
-  simp [mixMem, hj]
+    mixMem m_bef m_after mask j = m_after j :=
+  ite_eq_right hj
 
 /-- **Mixed-memory interval replay:** whenever `D.probedCellsInterval t₀ m_bef ops_B ⊆ mask`,
 simulating `ops_B` from `(t₀, mixMem m_bef m_after mask)` produces the exact same transcript,

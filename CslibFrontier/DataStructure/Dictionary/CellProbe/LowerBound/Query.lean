@@ -52,50 +52,50 @@ private theorem outer_lemma_both_val_regimes {U V n cells w : ℕ} {α c_w γ : 
       (D_det.runSeq ops).1 = ((Dynamic.spec U V n).run (Dictionary.empty U) ops).2) :
     NodeOuterHyp true (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV γ D_det := by
   intro R t hspace T ht ℓ b hℓ ht_stop hF_lo h11 ht_hi hm_lo hF_hi hR_outer hR_in
-  have hα_frac : α / (1 + α) ≤ 1 := (div_le_one (by positivity)).mpr (by linarith)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (show 0 < n by clear hF_lo; omega)
-  have hU_pos : (0 : ℝ) < (U : ℝ) := by exact_mod_cast (show 0 < U by clear hF_lo; omega)
-  have hV_pos : (0 : ℝ) < (V : ℝ) := by exact_mod_cast hV
-  have hlogU_nn : 0 ≤ Real.logb 2 U :=
-    Real.logb_nonneg (by norm_num) (by exact_mod_cast (show 1 ≤ U by clear hF_lo; omega))
-  have hlogn_nn : 0 ≤ Real.logb 2 n :=
-    Real.logb_nonneg (by norm_num) (by exact_mod_cast (show 1 ≤ n by clear hF_lo; omega))
-  have h11_mul : 11 ≤ γ * Real.logb 2 U := by have := (div_le_iff₀ hγ).mp h11; linarith
+  have h1α : 0 < 1 + α := add_pos one_pos hα
+  have hα_frac : α / (1 + α) ≤ 1 := (div_le_one h1α).mpr (le_add_of_nonneg_left zero_le_one)
+  have hn1 : 1 ≤ n := Nat.le_trans (Nat.le_succ 1) hn
+  have hU1 : 1 ≤ U := hn1.trans ((Nat.le_mul_of_pos_left n (Nat.succ_pos 3)).trans hU)
+  have hlogU_nn : 0 ≤ Real.logb 2 U := Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr hU1)
+  have h11_mul : 11 ≤ γ * Real.logb 2 U := mul_comm (Real.logb 2 U) γ ▸ (div_le_iff₀ hγ).mp h11
   set m := (T.blockSize ℓ : ℝ)
   have hm_nn : 0 ≤ m := Nat.cast_nonneg _
+  have hγm : 0 ≤ γ * m := mul_nonneg hγ.le hm_nn
   by_cases hV3 : (V : ℝ) ≤ (U : ℝ) ^ 3
   · have hbud : R + 11 * m + 6 * m * t + γ * m * (w : ℝ) + (3 / 2) * γ * m * Real.logb 2 U ≤
         (m / 2) * Real.logb 2 ((U : ℝ) / (n : ℝ)) := by
       clear hF_lo
       have hlogV : Real.logb 2 V ≤ 3 * Real.logb 2 U := by
         simpa only [Real.logb_pow, Nat.cast_ofNat] using
-          Real.logb_le_logb_of_le one_lt_two hV_pos hV3
-      have hsumV : Real.logb 2 U + Real.logb 2 V ≤ 4 * Real.logb 2 U := by linarith only [hlogV]
-      have hw_le : (w : ℝ) ≤ 4 * c_w * Real.logb 2 U := by
-        linarith only [hw, mul_le_mul_of_nonneg_left hsumV hcw]
+          Real.logb_le_logb_of_le one_lt_two (Nat.cast_pos.mpr hV) hV3
+      have hw_le : (w : ℝ) ≤ 4 * c_w * Real.logb 2 U :=
+        hw.trans <| (mul_le_mul_of_nonneg_left
+          (by linarith only [hlogV] : Real.logb 2 U + Real.logb 2 V ≤ 4 * Real.logb 2 U)
+          hcw).trans_eq (by rw [← mul_assoc, mul_comm c_w 4])
       have hlog_poly : (1 + α) * Real.logb 2 n ≤ Real.logb 2 U := by
-        simpa only [Real.logb_rpow_eq_mul_logb_of_pos hn_pos] using
-          Real.logb_le_logb_of_le one_lt_two (Real.rpow_pos_of_pos hn_pos _) hU_poly
+        simpa only [Real.logb_rpow_eq_mul_logb_of_pos (Nat.cast_pos.mpr hn1)] using
+          Real.logb_le_logb_of_le one_lt_two (Real.rpow_pos_of_pos (Nat.cast_pos.mpr hn1) _) hU_poly
       have hlog_div : (α / (1 + α)) * Real.logb 2 U ≤ Real.logb 2 ((U : ℝ) / (n : ℝ)) := by
-        rw [Real.logb_div hU_pos.ne' hn_pos.ne']
+        rw [Real.logb_div (Nat.cast_pos.mpr hU1).ne' (Nat.cast_pos.mpr hn1).ne']
         have h1 : Real.logb 2 n ≤ Real.logb 2 U / (1 + α) :=
-          (le_div_iff₀ (by positivity : 0 < 1 + α)).mpr (by linarith)
+          (le_div_iff₀ h1α).mpr (mul_comm (Real.logb 2 n) (1 + α) ▸ hlog_poly)
         have hid : Real.logb 2 U - Real.logb 2 U / (1 + α) = (α / (1 + α)) * Real.logb 2 U := by
-          field_simp; ring
-        linarith
+          rw [sub_eq_iff_eq_add, div_eq_mul_inv (Real.logb 2 U), mul_comm (Real.logb 2 U),
+            ← add_mul, div_eq_mul_inv α, ← add_one_mul, add_comm α 1, mul_inv_cancel₀ h1α.ne',
+            one_mul]
+        exact hid ▸ sub_le_sub_left h1 _
       have hcoef : (4 + 4 * c_w) * γ ≤ α / (2 * (1 + α)) := by
         rw [mul_comm 2 (1 + α), ← div_div, ← hγ_eq]
         linarith only [mul_nonneg hcw hγ.le, hγ]
-      have h4 : ((4 + 4 * c_w) * γ) * (m * Real.logb 2 U) ≤
-          (α / (2 * (1 + α))) * (m * Real.logb 2 U) :=
-        mul_le_mul_of_nonneg_right hcoef (by positivity)
-      have h5 : (α / (2 * (1 + α))) * (m * Real.logb 2 U) ≤
+      have h45 : ((4 + 4 * c_w) * γ) * (m * Real.logb 2 U) ≤
           (m / 2) * Real.logb 2 ((U : ℝ) / (n : ℝ)) :=
-        calc _ = (m / 2) * ((α / (1 + α)) * Real.logb 2 U) := by rw [div_mul_eq_div_div]; ring
-          _ ≤ _ := mul_le_mul_of_nonneg_left hlog_div (by positivity)
-      have hγm : 0 ≤ γ * m := by positivity
+        (mul_le_mul_of_nonneg_right hcoef (mul_nonneg hm_nn hlogU_nn)).trans <|
+          (by rw [div_mul_eq_mul_div, div_mul_eq_mul_div α (1 + α), div_mul_div_comm,
+            mul_left_comm α m] :
+            α / (2 * (1 + α)) * (m * Real.logb 2 U) = m / 2 * (α / (1 + α) * Real.logb 2 U)) ▸
+          mul_le_mul_of_nonneg_left hlog_div (div_nonneg hm_nn zero_le_two)
       linarith only [hR_in, mul_le_mul_of_nonneg_right h11_mul hm_nn,
-        mul_le_mul_of_nonneg_right ht_hi hm_nn, mul_le_mul_of_nonneg_left hw_le hγm, h4, h5]
+        mul_le_mul_of_nonneg_right ht_hi hm_nn, mul_le_mul_of_nonneg_left hw_le hγm, h45]
     exact outer_lemma_insertQueryDelete hU hV hspace hspace T hcorr hγ ht hℓ ht_stop hm_lo hF_lo
       hF_hi hR_outer hbud
   · push Not at hV3
@@ -104,25 +104,23 @@ private theorem outer_lemma_both_val_regimes {U V n cells w : ℕ} {α c_w γ : 
       clear hF_lo
       have hlogV : 3 * Real.logb 2 U ≤ Real.logb 2 V := by
         simpa only [Real.logb_pow, Nat.cast_ofNat] using
-          (Real.logb_lt_logb one_lt_two (by positivity) hV3).le
-      have hsumV : Real.logb 2 U + Real.logb 2 V ≤ 2 * Real.logb 2 V := by
-        linarith only [hlogV, hlogU_nn]
-      have hw_le : (w : ℝ) ≤ 2 * c_w * Real.logb 2 V := by
-        linarith only [hw, mul_le_mul_of_nonneg_left hsumV hcw]
-      have hγ20 : 5 * γ ≤ 1 / 4 := by linarith only [mul_nonneg hcw hγ.le, hγ_eq, hα_frac]
-      have hcw12 : 2 * c_w * γ ≤ 1 / 12 := by linarith only [hγ, hγ_eq, hα_frac]
+          (Real.logb_lt_logb one_lt_two (pow_pos (Nat.cast_pos.mpr hU1) 3) hV3).le
+      have hw_le : (w : ℝ) ≤ 2 * c_w * Real.logb 2 V :=
+        hw.trans <| (mul_le_mul_of_nonneg_left
+          (by linarith only [hlogV, hlogU_nn] : Real.logb 2 U + Real.logb 2 V ≤ 2 * Real.logb 2 V)
+          hcw).trans_eq (by rw [← mul_assoc, mul_comm c_w 2])
       have hgap_V : (1 / 4) * Real.logb 2 U + (1 / 12) * Real.logb 2 V ≤
           (1 / 2) * Real.logb 2 V - Real.logb 2 ((U : ℝ) / (n : ℝ)) := by
-        rw [Real.logb_div hU_pos.ne' hn_pos.ne']; linarith only [hlogV, hlogn_nn]
-      have h12 : 7 * m + 2 * m * t ≤ 2 * γ * m * Real.logb 2 U :=
-        outer_budget_time_le hγ hm_nn h11 ht_hi
-      have h4 : (5 * γ) * (m * Real.logb 2 U) ≤ (1 / 4) * (m * Real.logb 2 U) :=
-        mul_le_mul_of_nonneg_right hγ20 (by positivity)
-      have h5 : (2 * c_w * γ) * (m * Real.logb 2 V) ≤ (1 / 12) * (m * Real.logb 2 V) :=
-        mul_le_mul_of_nonneg_right hcw12 (mul_nonneg hm_nn (by linarith only [hlogV, hlogU_nn]))
-      have h6 := mul_le_mul_of_nonneg_left hgap_V hm_nn
-      have hγm : 0 ≤ γ * m := by positivity
-      linarith only [hR_in, h12, mul_le_mul_of_nonneg_left hw_le hγm, h4, h5, h6]
+        rw [Real.logb_div (Nat.cast_pos.mpr hU1).ne' (Nat.cast_pos.mpr hn1).ne']
+        linarith only [hlogV, Real.logb_nonneg one_lt_two (Nat.one_le_cast.mpr hn1)]
+      have h4 := mul_le_mul_of_nonneg_right
+        (by linarith only [mul_nonneg hcw hγ.le, hγ_eq, hα_frac] : 5 * γ ≤ 1 / 4)
+        (mul_nonneg hm_nn hlogU_nn)
+      have h5 := mul_le_mul_of_nonneg_right
+        (by linarith only [hγ, hγ_eq, hα_frac] : 2 * c_w * γ ≤ 1 / 12)
+        (mul_nonneg hm_nn (by linarith only [hlogV, hlogU_nn] : 0 ≤ Real.logb 2 V))
+      linarith only [hR_in, outer_budget_time_le hγ hm_nn h11 ht_hi,
+        mul_le_mul_of_nonneg_left hw_le hγm, h4, h5, mul_le_mul_of_nonneg_left hgap_V hm_nn]
     exact outer_lemma_largeVal_insertQueryDelete
       (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV hspace hspace T hcorr hγ
       ht hℓ ht_stop hF_lo hF_hi hR_outer hbud
@@ -154,7 +152,7 @@ theorem det_expectedSeqProbes_ge_of_iterLog_redundancy {α c_R c_w : ℝ}
   exact ⟨c, hc, fun {_U _V n _k _cells _w} hn hU hU_poly hV hk_lo hk_hi hw hspace {_D_det} hcorr =>
     hmode hn (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV hk_lo hk_hi hspace
       (by
-        have h4n : n + 3 * n = 4 * n := by omega
+        have h4n : n + 3 * n = 4 * n := (Nat.add_comm (3 * n) n).symm.trans (Nat.succ_mul 3 n).symm
         simpa only [modeHorizon, modeStride, ↓reduceIte, h4n] using hcorr)
       (outer_lemma_both_val_regimes hα hcw hγ hγ_eq hn hU hU_poly hV hw hcorr)⟩
 
@@ -254,7 +252,7 @@ theorem det_expectedSeqProbes_ge_of_sublinear_redundancy {α c_w : ℝ}
   exact ⟨c, hc, fun {_U _V n _cells _w _R} hn hU hU_poly hV hR_hi hw hspace {_D_det} hcorr =>
     hmode hn (Nat.le_trans (Nat.mul_le_mul_right n (by decide)) hU) hV hR_hi hspace
       (by
-        have h4n : n + 3 * n = 4 * n := by omega
+        have h4n : n + 3 * n = 4 * n := (Nat.add_comm (3 * n) n).symm.trans (Nat.succ_mul 3 n).symm
         simpa only [modeHorizon, modeStride, ↓reduceIte, h4n] using hcorr)
       (outer_lemma_both_val_regimes hα hcw hγ hγ_eq hn hU hU_poly hV hw hcorr)⟩
 
@@ -302,10 +300,10 @@ theorem det_expectedSeqProbes_ge_iterLogStar_add_log_div {α c_R c_w : ℝ}
             (D_det.seqProbes ops : ℝ) := by
   obtain ⟨c₁, hc₁, hdet₁⟩ := det_expectedSeqProbes_ge_iterLogStar hα hcR hcw
   obtain ⟨c₂, hc₂, hdet₂⟩ := det_expectedSeqProbes_ge_of_sublinear_redundancy hα hcw
-  exact ⟨min c₁ c₂ / 2, by positivity, fun hn hU hU_poly hV hR_hi hw hspace _ hcorr =>
+  exact ⟨min c₁ c₂ / 2, half_pos (lt_min hc₁ hc₂), fun hn hU hU_poly hV hR_hi hw hspace _ hcorr =>
     combine_iterLogStar_and_sublinear hn (Nat.cast_nonneg _)
       (tsum_nonneg fun _ => mul_nonneg ENNReal.toReal_nonneg (Nat.cast_nonneg _))
-      (hdet₁ hn hU hU_poly hV hw (hspace.trans (by linarith)) hcorr)
+      (hdet₁ hn hU hU_poly hV hw (hspace.trans (add_le_add le_rfl hR_hi)) hcorr)
       fun hRn => hdet₂ hn hU hU_poly hV hRn hw hspace hcorr⟩
 
 /-- Combined zero-error randomized **Theorems 1.1 & 1.2**
