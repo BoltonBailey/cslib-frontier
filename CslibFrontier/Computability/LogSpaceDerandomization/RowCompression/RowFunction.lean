@@ -185,8 +185,8 @@ private theorem boundedLoss_root_bound :
     have hq : |min T (firstRank s K z (raw+loss))-
         min T (firstRank s K z (truth+loss))| ≤ B*ε := by
       simp only [firstRank, min_max_distrib_left]
-      rw [← kthLargest_min (f := fun x => (raw+loss) x 0) hK hT.le,
-        ← kthLargest_min (f := fun x => (truth+loss) x 0) hK hT.le]
+      rw [← kthLargest_min (f := fun x => (raw+loss) x 0) hT.le,
+        ← kthLargest_min (f := fun x => (truth+loss) x 0) hT.le]
       exact (abs_max_sub_max_le_max _ _ _ _).trans (max_le
         (by simpa only [sub_self, abs_zero] using mul_nonneg hB hε)
         (abs_kthLargest_sub_kthLargest_le hK (mul_nonneg hB hε) hc))

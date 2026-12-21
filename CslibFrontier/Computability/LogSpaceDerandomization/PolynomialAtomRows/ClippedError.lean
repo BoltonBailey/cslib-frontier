@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.RootError
 import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Saturation
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
-import CslibFrontier.Foundations.Data.Finset.KthLargest
-import Mathlib.Algebra.Order.Group.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -96,8 +94,8 @@ theorem exists_commonLoss_root_bound (hθ : 0 < θ) :
     have hq : |min θ (firstRank s K z (raw + loss)) -
         min θ (firstRank s K z (truth + loss))| ≤ B * ε := by
       simp only [firstRank, min_max_distrib_left]
-      rw [← kthLargest_min (f := fun x => (raw + loss) x 0) hK hθ.le,
-        ← kthLargest_min (f := fun x => (truth + loss) x 0) hK hθ.le]
+      rw [← kthLargest_min (f := fun x => (raw + loss) x 0) hθ.le,
+        ← kthLargest_min (f := fun x => (truth + loss) x 0) hθ.le]
       exact (abs_max_sub_max_le_max _ _ _ _).trans (max_le
         (by simpa only [sub_self, abs_zero] using mul_nonneg hB hε)
         (abs_kthLargest_sub_kthLargest_le hK (mul_nonneg hB hε) hcap))

@@ -99,6 +99,24 @@ theorem valid_scale {c : ℚ} {x : NumExpr ι} (hx : x.Valid a) (h : |c * x.eval
   · change |(scale c x).eval a| ≤ 1
     rwa [eval_scale]
 
+/-- Rescaling from the unit `2 ^ s` to the unit `2 ^ c`: if `2 ^ s` times the value of `x` is a
+number `v` with `2 * |v| ≤ 2 ^ c`, then `x` scaled by `2 ^ s / 2 ^ c` is normalized, at most `1 / 2`
+in absolute value, and `2 ^ c` times its value is `v`. -/
+theorem scale_two_pow_spec {x : NumExpr ι} (hx : x.Valid a) {s c : ℕ} {v : ℝ}
+    (hv : (2 : ℝ) ^ s * x.eval a = v) (hc : 2 * |v| ≤ 2 ^ c) :
+    (scale (2 ^ s / 2 ^ c) x).Valid a ∧ |(scale (2 ^ s / 2 ^ c) x).eval a| ≤ 1 / 2 ∧
+      (2 : ℝ) ^ c * (scale (2 ^ s / 2 ^ c) x).eval a = v := by
+  have hcalc : ((2 ^ s / 2 ^ c : ℚ) : ℝ) * x.eval a = v / 2 ^ c := by
+    rw [← hv]
+    push_cast
+    field_simp
+  have hnorm : |((2 ^ s / 2 ^ c : ℚ) : ℝ) * x.eval a| ≤ 1 / 2 := by
+    rw [hcalc, abs_div, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ c), div_le_iff₀ (by positivity)]
+    linarith
+  rw [eval_scale]
+  exact ⟨valid_scale hx (hnorm.trans (by norm_num)), hnorm,
+    by rw [hcalc, mul_div_cancel₀ _ (by positivity)]⟩
+
 /-- The complement `1 - x`. -/
 def compl (x : NumExpr ι) : NumExpr ι := add 1 1 (rat 1) (neg x)
 

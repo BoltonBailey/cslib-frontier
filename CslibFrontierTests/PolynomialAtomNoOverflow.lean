@@ -100,7 +100,7 @@ example : signedLoss 0 1 = 1000 ∧ signedLoss 1 1 = -1000 ∧
 -- Upper capping also preserves zero padding when the rank exceeds the retained cardinality
 -- and an uncapped input is negative.
 example : kthLargest 3 univ (fun y : Fin 2 => min (1 : ℝ) ((![-4, 1000] : Fin 2 → ℝ) y)) = 0 := by
-  rw [kthLargest_min (by norm_num) (by norm_num)]
+  rw [kthLargest_min (by norm_num)]
   norm_num [kthLargest, Fin.univ_succ, filter_insert, filter_singleton]
 
 -- The empty schedule has a positive final-prefix output error and an exactly zero preloss sum.

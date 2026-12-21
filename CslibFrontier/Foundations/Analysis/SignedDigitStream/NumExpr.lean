@@ -109,6 +109,13 @@ theorem abs_eval_le_one {a : ι → ℝ} : ∀ {e : NumExpr ι}, e.Valid a → |
     rw [eval, abs_of_nonneg (by positivity), div_le_one (by linarith)]
     linarith
 
+/-- The average of two normalized expressions is normalized. -/
+theorem valid_halfAdd {a : ι → ℝ} {x y : NumExpr ι}
+    (hx : x.Valid a) (hy : y.Valid a) : (.add 0 1 x y : NumExpr ι).Valid a := by
+  refine ⟨hx, hy, le_rfl, ?_⟩
+  rw [pow_zero, pow_one, abs_mul, abs_of_nonneg (by positivity)]
+  linarith [abs_add_le (x.eval a) (y.eval a), abs_eval_le_one hx, abs_eval_le_one hy]
+
 end NumExpr
 
 end Cslib.SignedDigitStream
