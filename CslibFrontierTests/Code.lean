@@ -310,6 +310,19 @@ example :
 
 /-! ### The binary Hamming code -/
 
+open Cslib.Code.SystematicBinary in
+/-- A systematic `[5, 2, 3]` code. The first basis message shows both the parity order
+and that the lower bound is attained. -/
+example :
+    let P : Matrix (Fin 3) (Fin 2) Bool := !![true, true; true, false; false, true]
+    encode P ![true, false] = ![true, true, false, true, false] ∧
+      hammingDist (encode P 0) (encode P ![true, false]) = 3 ∧
+      ∀ a b, a ≠ b → 3 ≤ hammingDist (encode P a) (encode P b) := by
+  intro P
+  refine ⟨by decide +kernel, by decide +kernel, fun _ _ h => ?_⟩
+  exact three_le_hammingDist_encode P (by decide +kernel)
+    (by unfold Function.Injective; decide +kernel) h
+
 /-- The `[7, 4, 3]` binary Hamming code has `16` words, minimum distance `3`, and is perfect: every
 word of length `7` is within distance `1` of a codeword. -/
 example :
