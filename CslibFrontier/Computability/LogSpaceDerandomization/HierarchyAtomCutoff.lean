@@ -29,6 +29,8 @@ root regularity, a recursive error bound or the global estimator.
 
 * `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff_eq`: agreement on the true nonnegative
   input range.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff_div_eq_of_isCorrectionSeq`: agreement
+  on the normalized input of any correction sequence within `i ≤ P.k`.
 * `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff_le`: uniform bound for arbitrary real
   inputs.
 -/
@@ -70,6 +72,17 @@ theorem atomCutoff_eq {d : ℝ} (hd : 0 ≤ d) (hdk : d ≤ (P.k : ℝ) + 1) :
     P.atomCutoff d = P.Q d := by
   have hcap : d ≤ P.atomCap := hdk.trans ((le_max_left _ _).trans P.atomCap_gt.le)
   simp only [atomCutoff, max_eq_right hd, min_eq_right hcap]
+
+/-- For any correction sequence `E` within `i ≤ P.k`, the bounded scalar cutoff `P.atomCutoff`
+agrees with the exact cutoff `P.Q` on the normalized raw input `(C + E i * C) x y / f`. -/
+theorem atomCutoff_div_eq_of_isCorrectionSeq {V : Type*} [Fintype V]
+    {f : ℝ} {C : Matrix V V ℝ} {E : ℕ → Matrix V V ℝ}
+    (hseq : IsCorrectionSeq C E) (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
+    (hC1 : C *ᵥ 1 ≤ 1) (hCf : ∀ x y, C x y ≤ f) {i : ℕ} (hi : i ≤ P.k) (x y : V) :
+    P.atomCutoff ((C + E i * C) x y / f) = P.Q ((C + E i * C) x y / f) :=
+  P.atomCutoff_eq (div_nonneg (hseq.input_nonneg hC i x y) hf.le) <|
+    (div_le_iff₀ hf).mpr <| (hseq.input_le_mul hCf hf.le hC1 i x y).trans <|
+      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le
 
 /-- Nonpositive estimates give zero, as required by the source extension. -/
 theorem atomCutoff_eq_zero {d : ℝ} (hd : d ≤ 0) : P.atomCutoff d = 0 := by

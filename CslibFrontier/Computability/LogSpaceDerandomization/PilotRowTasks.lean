@@ -108,17 +108,12 @@ normalization through its proved conditional mean; deterministic inputs are reta
 theorem rank_lt_of_mem_children {parent child : PilotRowTask} (h : child ∈ parent.children) :
     child.rank < parent.rank := by
   match parent with
-  | .pilot (.correction 0) | .pilot .base => simp [children, PilotTask.children] at h
-  | .pilot (.correction (i + 1)) | .normalized i =>
-    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl | rfl <;> simp only [rank, PilotTask.rank] <;> omega
-  | .pilot (.input i) | .pilot (.score i) | .pilot (.detector i) | .pilot (.maximum i) =>
+  | .pilot (.correction (i + 1)) | .normalized i | .preparation i =>
+    grind [children, rank, PilotTask.rank]
+  | .pilot .base | .pilot (.correction 0) | .pilot (.input _) | .pilot (.score _)
+  | .pilot (.detector _) | .pilot (.maximum _) =>
     obtain ⟨s, hs, rfl⟩ := List.mem_map.mp h
-    have := PilotTask.rank_lt_of_mem_children hs
-    simp only [rank]; omega
-  | .preparation i =>
-    obtain rfl := List.mem_singleton.mp h
-    simp only [rank, PilotTask.rank]; omega
+    exact Nat.mul_lt_mul_of_pos_left (PilotTask.rank_lt_of_mem_children hs) (by decide)
 
 /-- Expanded tasks have a fixed number of slots per finite pilot iteration. -/
 @[expose] def iteration : PilotRowTask → ℕ
@@ -129,10 +124,8 @@ theorem rank_lt_of_mem_children {parent child : PilotRowTask} (h : child ∈ par
 theorem rank_le {t : PilotRowTask} {k : ℕ} (h : t.iteration ≤ k) :
     t.rank ≤ 15 * k + 20 := by
   cases t with
-  | pilot t =>
-    have := PilotTask.rank_le h
-    simp only [rank]; omega
-  | preparation _ | normalized _ => simp only [iteration, rank] at *; omega
+  | pilot t => exact (Nat.mul_le_mul_left 3 (PilotTask.rank_le h)).trans (by omega)
+  | _ => grind [iteration, rank]
 
 /-- The original rank is preserved up to a fixed factor on deterministic tasks. -/
 theorem rank_pilot (t : PilotTask) : (pilot t).rank = 3 * t.rank := rfl
@@ -171,9 +164,7 @@ theorem input_request_cost_le {f u a A : ℝ} {i : ℕ} {r : PilotTask.Request}
       (2 : ℝ) ^ (-Cslib.LogSpaceEstimation.precision (16 * c) A M
         (pilot (.input i)).rank a u - A + (d : ℝ) / (16 * c) + 1 / 16) *
           Cslib.LogSpaceEstimation.scaleMajorant h := by
-  obtain ⟨rfl, hrates⟩ : r.endRate = f ∧ u ≤ r.sourceRate := by
-    simp only [PilotTask.inputRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl <;> exact ⟨rfl, by first | exact le_rfl | exact huf⟩
+  obtain ⟨rfl, hrates⟩ : r.endRate = f ∧ u ≤ r.sourceRate := by grind [PilotTask.inputRequests]
   exact Cslib.LogSpaceEstimation.scheduled_child_cost_le hA M d c
     (pilot (.input i)).rank (pilot r.task).rank hc h (rank_lt_of_mem_inputRequests hr)
     ha hf hu hrates hscale
@@ -203,8 +194,7 @@ omit [Fintype κ] in
 theorem score_mem_Icc (hρ : ∀ r, 0 ≤ P.ρ r) (input : Matrix V V ℝ) (t : κ) (x y : V) :
     score P Y f input t x y ∈ Set.Icc 0 1 :=
   ⟨mul_nonneg (P.ϕ_nonneg _) (hρ _),
-    (mul_le_mul_of_nonneg_left (P.ρ_le_one _) (P.ϕ_nonneg _)).trans
-      (by simpa only [mul_one] using P.ϕ_le_one _)⟩
+    (mul_le_of_le_one_right (P.ϕ_nonneg _) (P.ρ_le_one _)).trans (P.ϕ_le_one _)⟩
 
 /-- The detector reads the whole score child and averages its padded rank on the broad stage
 source/terminal roles. Vector answers are clipped as prescribed after (7.5). -/
@@ -310,8 +300,8 @@ theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
     (hQ : ∀ d, d ≤ e → P.Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
-      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K := by
-  exact CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
+      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K :=
+  CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
     A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK
     (fun d hd => P.atomCutoff_eq_zero_of_Q_eq_zero (hQ d hd)) hg hρ
 
@@ -322,8 +312,8 @@ theorem card_filter_normalizedRecipe_col_ne_zero_lt (input : Matrix V V ℝ)
     (hKc : 0 < A.Kc) (hIQ : ∀ v r, P.Q v ≠ 0 → A.ρ r ≠ 0 → A.I v r = 1)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → A.τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
-      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.Kc := by
-  exact CorrectionRowRecipe.card_filter_normalized_col_ne_zero_lt
+      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.Kc :=
+  CorrectionRowRecipe.card_filter_normalized_col_ne_zero_lt
     A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ y hKc
     (fun v r hv hr => hIQ v r
       (fun h0 => hv (P.atomCutoff_eq_zero_of_Q_eq_zero h0)) hr) hg hτ
@@ -359,25 +349,25 @@ theorem value_score_recipe (j : ℕ) : A.value (.pilot (.score j)) =
 theorem value_detector_recipe (j : ℕ) : A.value (.pilot (.detector j)) =
     PilotRowRecipe.detector P X Y (A.value (.pilot (.score j))) := by
   ext y
-  let c := columnDetector X Y P.ϕ P.ρ P.J P.K f
-    (PilotTask.value P X Y f C (.input j)) y
-  change c = min 1 (max 0 c)
+  change _ = min 1 (max 0 (columnDetector X Y P.ϕ P.ρ P.J P.K f _ y))
   rw [max_eq_right (columnDetector_nonneg ..),
     min_eq_right (columnDetector_le_one P.ϕ_nonneg P.ϕ_le_one P.ρ_le_one)]
+  rfl
+
+/-- The maximum child includes the current detector. -/
+theorem value_maximum_succ (j : ℕ) : A.value (.pilot (.maximum (j + 1))) =
+    A.value (.pilot (.maximum j)) ⊔ A.value (.pilot (.detector j)) :=
+  PilotTask.value_maximum_succ P X Y f C j
 
 /-- The true running maximum stays in the vector range at every iteration. -/
 theorem value_maximum_mem_Icc (j : ℕ) (y : V) :
     A.value (.pilot (.maximum j)) y ∈ Set.Icc 0 1 := by
   induction j with
-  | zero =>
-    change pilotMax _ _ _ _ 0 y ∈ Set.Icc (0 : ℝ) 1
-    exact pilotMax_zero (V := V) ▸ ⟨le_rfl, zero_le_one⟩
+  | zero => simp [value, PilotRowRecipe.value, PilotTask.value]
   | succ j ih =>
-    have hd := A.value_detector_recipe j ▸
-      PilotRowRecipe.detector_mem_Icc P X Y (A.value (.pilot (.score j))) y
-    change PilotTask.value P X Y f C (.maximum (j + 1)) y ∈ Set.Icc (0 : ℝ) 1
-    rw [PilotTask.value_maximum_succ, Pi.sup_apply]
-    exact ⟨ih.1.trans (le_max_left _ _), max_le ih.2 hd.2⟩
+    rw [A.value_maximum_succ, Pi.sup_apply]
+    exact ⟨ih.1.trans (le_max_left _ _),
+      max_le ih.2 (columnDetector_le_one P.ϕ_nonneg P.ϕ_le_one P.ρ_le_one)⟩
 
 /-- Substituting the two earlier vector children gives the actual current maximum. -/
 theorem value_maximum_recipe (j : ℕ) : A.value (.pilot (.maximum (j + 1))) =
@@ -385,16 +375,8 @@ theorem value_maximum_recipe (j : ℕ) : A.value (.pilot (.maximum (j + 1))) =
       (A.value (.pilot (.detector j))) := by
   ext y
   have hm := A.value_maximum_mem_Icc (j + 1) y
-  have hv : A.value (.pilot (.maximum (j + 1))) y =
-      max (A.value (.pilot (.maximum j)) y) (A.value (.pilot (.detector j)) y) :=
-    congrFun (PilotTask.value_maximum_succ P X Y f C j) y
-  rw [hv] at hm ⊢
+  rw [A.value_maximum_succ, Pi.sup_apply] at hm ⊢
   simp only [PilotRowRecipe.maximum, max_eq_right hm.1, min_eq_right hm.2]
-
-/-- The maximum child includes the current detector. -/
-theorem value_maximum_succ (j : ℕ) : A.value (.pilot (.maximum (j + 1))) =
-    A.value (.pilot (.maximum j)) ⊔ A.value (.pilot (.detector j)) :=
-  PilotTask.value_maximum_succ P X Y f C j
 
 /-- True-input clipping agreement follows from the pilot's correction-sequence entry bound. -/
 theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
@@ -404,16 +386,12 @@ theorem normalizedRecipe_eq_atom (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
       correctionAtom A.I A.τ A.K A.Kc f (PilotTask.value P X Y f C (.input i))
         Xs Z Zt P.Q A.h A.ρ
         (fun y => P.γ (PilotTask.value P X Y f C (.maximum (i + 1)) y)) σ x y := by
-  have hb := PilotTask.value_input_bounds P X Y f C hf hC hC1 i
-  have hseq := PilotTask.isCorrectionSeq P X Y f C hf hC
-  have hd0 : 0 ≤ PilotTask.value P X Y f C (.input i) x y / f :=
-    div_nonneg (hb.1 x y) hf.le
-  have hdk : PilotTask.value P X Y f C (.input i) x y / f ≤ (P.k : ℝ) + 1 :=
-    (div_le_iff₀ hf).mpr <| (hseq.input_le_mul hCf hf.le hC1 i x y).trans
-      (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le)
+  have hcut : P.atomCutoff (PilotTask.value P X Y f C (.input i) x y / f) =
+      P.Q (PilotTask.value P X Y f C (.input i) x y / f) :=
+    P.atomCutoff_div_eq_of_isCorrectionSeq (PilotTask.isCorrectionSeq P X Y f C hf hC)
+      hf hC hC1 hCf hi x y
   simp only [value, PilotRowRecipe.value, normalizedRecipe, CorrectionRowRecipe.normalized,
-    correctionAtom,
-    P.atomCutoff_eq hd0 hdk]
+    correctionAtom, hcut]
   rfl
 
 /-- On the source/usage slice, the normalized pilot row has the exact pilot correction mean. -/
@@ -422,10 +400,9 @@ theorem expect_normalizedRecipe (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     {x : V} (hx : ({s | Xs s x} : Finset Γ).Nonempty) (y : V) :
     (𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ ({t | Zt t y} : Finset Δ),
       f * A.value (.normalized i) σ x y) = A.value (.pilot (.correction (i + 1))) x y := by
+  have hb := PilotTask.value_input_bounds P X Y f C hf hC hC1 i
   simp_rw [A.normalizedRecipe_eq_atom hf hC hC1 hCf hi]
-  rw [← mul_expect, A.toCorrectionSamplingLaws.expect_atom hf
-    (PilotTask.value_input_bounds P X Y f C hf hC hC1 i).1
-    (PilotTask.value_input_bounds P X Y f C hf hC hC1 i).2 hx y]
+  rw [← mul_expect, A.toCorrectionSamplingLaws.expect_atom hf hb.1 hb.2 hx y]
   simp only [value, PilotRowRecipe.value, PilotTask.value_correction_succ]; ring
 
 /-- The actual deterministic correction constructor is the mean of its earlier normalized child.
@@ -436,10 +413,9 @@ theorem value_correction_mean (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y)
     A.value (.pilot (.correction (i + 1))) x y =
       𝔼 σ ∈ ({s | Xs s x} : Finset Γ) ×ˢ (univ : Finset Δ),
         (f / A.π) * A.value (.normalized i) σ x y := by
+  have hb := PilotTask.value_input_bounds P X Y f C hf hC hC1 i
   simp_rw [A.normalizedRecipe_eq_atom hf hC hC1 hCf hi]
-  rw [A.toCorrectionSamplingLaws.expect_atom_unconditioned hf
-    (PilotTask.value_input_bounds P X Y f C hf hC hC1 i).1
-    (PilotTask.value_input_bounds P X Y f C hf hC hC1 i).2 hx y]
+  rw [A.toCorrectionSamplingLaws.expect_atom_unconditioned hf hb.1 hb.2 hx y]
   exact PilotTask.value_correction_succ P X Y f C i x y
 
 /-- The second signal uses the same preparatory child and narrower channel functions. -/

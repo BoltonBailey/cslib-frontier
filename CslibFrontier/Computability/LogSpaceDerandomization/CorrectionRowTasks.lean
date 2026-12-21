@@ -148,14 +148,8 @@ This is a local bound; no global stage recursion is defined here. -/
 theorem rank_le {t : CorrectionRowTask} {k : ℕ} (h : t.iteration ≤ k) :
     t.rank k ≤ 20 * k + 26 := by
   cases t with
-  | pilot t =>
-    have := PilotRowTask.rank_le h
-    simp only [rank]
-    omega
-  | correction i | input i | preparation i | normalized i | reward i | projectedReward i =>
-    simp only [iteration, rank] at *
-    omega
-  | previousReward | weights => simp only [rank]; omega
+  | pilot t => exact (PilotRowTask.rank_le h).trans (by omega)
+  | _ => grind [iteration, rank]
 
 /-- Every actual child is earlier, including preparation and the final pilot multiplier. -/
 theorem rank_lt_of_mem_children {k : ℕ} {parent child : CorrectionRowTask}
@@ -164,22 +158,11 @@ theorem rank_lt_of_mem_children {k : ℕ} {parent child : CorrectionRowTask}
   | pilot t =>
     obtain ⟨s, hs, rfl⟩ := List.mem_map.mp h
     exact PilotRowTask.rank_lt_of_mem_children hs
-  | previousReward => simp [children] at h
-  | correction i =>
-    cases i with
-    | zero => simp [children] at h
-    | succ i =>
-      simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-      rcases h with rfl | rfl | rfl <;>
-        simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
-  | projectedReward i =>
-    cases i <;>
-      (simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-       rcases h with rfl | rfl | rfl | rfl <;> simp only [rank] <;> omega)
+  | correction i | projectedReward i =>
+    cases i <;> (dsimp only [children] at h; grind [rank, PilotRowTask.rank, PilotTask.rank])
   | _ =>
-    simp only [children, List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl | rfl <;>
-      simp only [rank, PilotRowTask.rank, PilotTask.rank] <;> omega
+    dsimp only [children] at h
+    grind [rank, PilotRowTask.rank, PilotTask.rank]
 
 /-- A channel argument includes its role, rate and already inherited padding.
 The suffix type is abstract: this does not introduce a native identifier encoding. -/
@@ -231,8 +214,7 @@ Channels may already include fixed copy-symbol padding and inherited suffixes. -
 theorem inputRequest_mem_children {Role Suffix : Type*}
     {source midpoint terminal : Channel Role Suffix} {i k : ℕ} {r : Request Role Suffix}
     (hr : r ∈ inputRequests source midpoint terminal i) : r.task ∈ (input i).children k := by
-  simp only [inputRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl <;> simp [children]
+  grind [inputRequests, children]
 
 /-- The task of every request in `rewardRequests` is a child of `projectedReward (i + 1)`, so it
 has smaller rank (`rank_lt_of_mem_children`). -/
@@ -240,8 +222,7 @@ theorem rewardRequest_mem_children {Role Suffix : Type*}
     {source broadSource midpoint : Channel Role Suffix} {i k : ℕ} {r : Request Role Suffix}
     (hr : r ∈ rewardRequests source broadSource midpoint i) :
     r.task ∈ (projectedReward (i + 1)).children k := by
-  simp only [rewardRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl <;> simp [children]
+  grind [rewardRequests, children]
 
 /-- The unified constructor order pays the existing fourth-moment precision cost. -/
 theorem scheduled_child_cost_le {k : ℕ} {parent child : CorrectionRowTask}
@@ -263,12 +244,7 @@ private theorem rewardRequest_source_rate_le {Role Suffix : Type*}
     (hr : r ∈ rewardRequests source broadSource midpoint i)
     {f : ℝ} (hbroad : broadSource.rate = f) (hmid : midpoint.rate = f) (huf : source.rate ≤ f) :
     source.rate ≤ r.source.rate := by
-  simp only [rewardRequests, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl
-  · exact hbroad.symm ▸ huf
-  · exact le_rfl
-  · exact le_rfl
-  · exact hmid.symm ▸ huf
+  grind [rewardRequests]
 
 /-- Calls of the concrete copy/reward recipe pay for their inherited or reset source rate.
 The broad detector and midpoint channels are at the stage rate, as in (7.5). -/
@@ -310,11 +286,9 @@ theorem atomCutoff_correctionInput_div {q cπ Cπ Cpair Cvar : ℝ}
     (hf : 0 < f) (hC : ∀ x y, 0 ≤ C x y) (hC1 : C *ᵥ 1 ≤ 1)
     (hCf : ∀ x y, C x y ≤ f) (hi : i ≤ P.k) (x y : V) :
     P.atomCutoff (P.correctionInput X Y f C i x y / f) =
-      P.Q (P.correctionInput X Y f C i x y / f) := by
-  have hb := P.correctionInput_bounds (X := X) (Y := Y) hf hC hC1 hCf i
-  exact P.atomCutoff_eq (div_nonneg (hb.1 x y) hf.le) <|
-    (div_le_iff₀ hf).mpr <| (hb.2.2 x y).trans <|
-      mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.add_le_add_right hi 1) hf.le
+      P.Q (P.correctionInput X Y f C i x y / f) :=
+  P.atomCutoff_div_eq_of_isCorrectionSeq (P.isCorrectionSeq_correctionIter hf hC)
+    hf hC hC1 hCf hi x y
 
 namespace CorrectionSampling
 
@@ -344,8 +318,8 @@ products are evaluated on child functions before the conditional average is take
 child and final-pilot child are arbitrary functions; no error hypothesis is required. -/
 theorem normalizedRecipe_mem_Icc (input : Matrix V V ℝ)
     (prep : Γ × Ζ → Matrix V V ℝ) (maximum : V → ℝ) (σ : Γ × Ζ) (x y : V) :
-    A.normalizedRecipe input prep maximum σ x y ∈ Set.Icc 0 (2 * P.Q P.atomCap) := by
-  exact CorrectionRowRecipe.normalized_mem_Icc A.I A.τ A.ρ P.atomCutoff P.γ
+    A.normalizedRecipe input prep maximum σ x y ∈ Set.Icc 0 (2 * P.Q P.atomCap) :=
+  CorrectionRowRecipe.normalized_mem_Icc A.I A.τ A.ρ P.atomCutoff P.γ
     A.K A.Kc f Xs Z Zt (P.Q_nonneg _) P.atomCutoff_nonneg P.atomCutoff_le
     A.ρ_nonneg A.ρ_le_one A.τ_nonneg A.τ_le_one P.γ_nonneg P.γ_le_one
     input prep maximum σ x y
@@ -371,8 +345,8 @@ theorem card_filter_normalizedRecipe_row_ne_zero_lt (input : Matrix V V ℝ)
     (hQ : ∀ d, d ≤ e → P.Q d = 0) (hg : g ≤ e)
     (hρ : ∀ r, g ≤ r → A.ρ r = 0) :
     #{y ∈ ({w | Z σ.2 w} : Finset V) |
-      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K := by
-  exact CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
+      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.K :=
+  CorrectionRowRecipe.card_filter_normalized_row_ne_zero_lt
     A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ x hK
     (fun d hd => P.atomCutoff_eq_zero_of_Q_eq_zero (hQ d hd)) hg hρ
 
@@ -383,8 +357,8 @@ theorem card_filter_normalizedRecipe_col_ne_zero_lt (input : Matrix V V ℝ)
     (hKc : 0 < A.Kc) (hIQ : ∀ v r, P.Q v ≠ 0 → A.ρ r ≠ 0 → A.I v r = 1)
     {g : ℝ} (hg : g ≤ 1) (hτ : ∀ r, g ≤ r → A.τ r = 0) :
     #{x ∈ ({w | Xs σ.1 w} : Finset V) |
-      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.Kc := by
-  exact CorrectionRowRecipe.card_filter_normalized_col_ne_zero_lt
+      A.normalizedRecipe input prep maximum σ x y ≠ 0} < A.Kc :=
+  CorrectionRowRecipe.card_filter_normalized_col_ne_zero_lt
     A.I A.τ A.ρ P.atomCutoff P.γ A.K A.Kc f Xs Z Zt input prep maximum σ y hKc
     (fun v r hv hr => hIQ v r
       (fun h0 => hv (P.atomCutoff_eq_zero_of_Q_eq_zero h0)) hr) hg hτ
