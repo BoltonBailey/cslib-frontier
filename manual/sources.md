@@ -10323,7 +10323,11 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [StreamWriter.lean](../CslibFrontier/Computability/WordRAM/Trace/StreamWriter.lean) gives the native begin, append and length-header routines with instruction bounds.
 Appending requires the caller to supply a binary payload and check the record and chunk capacities.
 The header encodes the length modulo `2 ^ width` and recovers the original length when it fits.
-The surrounding dispatcher must reject malformed jobs and zero-pad unused chunk space as part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[The native verdict](../CslibFrontier/Computability/WordRAM/Trace/StreamTapeVerdict.lean) agrees with the command parser, including rejection of malformed jobs.
+For accepted tapes, [the timed writer theorem](../CslibFrontier/Computability/WordRAM/Trace/StreamTapeCorrect.lean) identifies every reserved output cell.
+Unused cells stay zero because the output region starts zeroed.
+The capacity bound covers writer execution.
+A separate native read pass would need a bound covering its own addresses.
 These are the writing operations of [the job stream](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L131-L149).
 
 <a id="openai-lamps26"></a>

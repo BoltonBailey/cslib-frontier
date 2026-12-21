@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Huffman.Kraft
 public import CslibFrontier.Computability.WordRAM.Record
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import Mathlib.Tactic.FinCases
 
 /-!
 # Native online job stream writes
@@ -324,6 +325,41 @@ theorem closeCode_exec (w : ℕ) (x : Data 12) (hone : x.regs one = 1) (h1 : Fit
     dsimp only at hmem
     rw [hmem]
     cases (bitsOfNat (x.regs width) (x.regs len))[j]'(by omega) <;> simp [fits_zero, h1]
+
+/-- Record allocation leaves the pending payload independent of the cursor and header. -/
+theorem begin_set_payload (x : Data 12) (v : ℕ) :
+    beginData (x.set Reg.payload v) = (beginData x).set Reg.payload v := by
+  have haddr : beginAddress (x.set Reg.payload v) = beginAddress x := by
+    wram_simp [beginAddress]
+  by_cases h : x.regs Reg.limit < x.regs Reg.cursor + x.regs Reg.largest
+  all_goals
+    ext i : 2
+    · fin_cases i <;> wram_simp [beginData, haddr, h]
+    · wram_simp [beginData, haddr, h]
+      rfl
+
+private theorem digit_set_payload (x : Data 12) (v : ℕ) :
+    digitData (x.set Reg.payload v) = (digitData x).set Reg.payload v := by
+  ext i : 2
+  · fin_cases i <;> wram_simp [digitData]
+  · wram_simp [digitData]
+    rfl
+
+private theorem writeLength_set_payload (k : ℕ) (x : Data 12) (v : ℕ) :
+    writeLength k (x.set Reg.payload v) = (writeLength k x).set Reg.payload v := by
+  induction k generalizing x with
+  | zero => rfl
+  | succ k ih => rw [writeLength, digit_set_payload, ih, writeLength]
+
+/-- Writing the length header commutes with replacing the pending payload. -/
+theorem close_set_payload (x : Data 12) (v : ℕ) :
+    closeData (x.set Reg.payload v) = (closeData x).set Reg.payload v := by
+  have hwidth : (x.set Reg.payload v).regs Reg.width = x.regs Reg.width := by wram_simp
+  have hprep : closeSetupData (x.set Reg.payload v) = (closeSetupData x).set Reg.payload v := by
+    ext i : 2
+    · fin_cases i <;> wram_simp [closeSetupData]
+    · rfl
+  simp only [closeData, hwidth, hprep, writeLength_set_payload]
 
 private example :
     let x : Data 12 := ⟨![0, 4, 4, 4, 3, 5, 1, 1, 0, 1, 0, 0], fun _ => 0⟩
