@@ -81,44 +81,27 @@ variable {α : Type u}
 private theorem isRegular_spliceStep_singleton (r : PixtonRule α) {L : _root_.Language α}
     (hL : L.IsRegular) : (spliceStep {r} L).IsRegular := by
   rw [spliceStep_singleton_eq]
-  have h1 : _root_.Language.IsRegular
-      (show _root_.Language α from {x₁ : List α | ∃ x₂, x₁ ++ r.left ++ x₂ ∈ L}) := by
-    have heq : (show _root_.Language α from {x₁ : List α | ∃ x₂, x₁ ++ r.left ++ x₂ ∈ L}) =
-        {x₁ | ∃ y ∈ ({r.left} * ⊤ : _root_.Language α), x₁ ++ y ∈ L} := by
-      ext x₁
-      simp only [Language.mem_mul]
-      constructor
-      · rintro ⟨x₂, hx⟩
-        exact ⟨r.left ++ x₂, ⟨r.left, rfl, x₂, trivial, rfl⟩,
-          by simpa [List.append_assoc] using hx⟩
-      · rintro ⟨_, ⟨_, rfl, x₂, -, rfl⟩, hx⟩
-        exact ⟨x₂, by simpa [List.append_assoc] using hx⟩
-    exact heq ▸ IsRegular.rightQuotient ({r.left} * ⊤) hL
-  have h2 : _root_.Language.IsRegular
-      (show _root_.Language α from {y₂ : List α | ∃ y₁, y₁ ++ r.right ++ y₂ ∈ L}) := by
-    have heq : (show _root_.Language α from {y₂ : List α | ∃ y₁, y₁ ++ r.right ++ y₂ ∈ L}) =
-        {y₂ | ∃ x ∈ (⊤ * {r.right} : _root_.Language α), x ++ y₂ ∈ L} := by
-      ext y₂
-      simp only [Language.mem_mul]
-      constructor
-      · rintro ⟨y₁, hy⟩
-        exact ⟨y₁ ++ r.right, ⟨y₁, trivial, r.right, rfl, rfl⟩, hy⟩
-      · rintro ⟨_, ⟨y₁, -, _, rfl, rfl⟩, hy⟩
-        exact ⟨y₁, hy⟩
-    exact heq ▸ IsRegular.leftQuotient (⊤ * {r.right}) hL
-  exact IsRegular.mul (IsRegular.mul h1 (IsRegular.singleton r.middle)) h2
+  have h1 : (show _root_.Language α from {x₁ : List α | ∃ x₂, x₁ ++ r.left ++ x₂ ∈ L}) =
+      {x₁ | ∃ y ∈ ({r.left} * ⊤ : _root_.Language α), x₁ ++ y ∈ L} :=
+    Set.ext fun x₁ => ⟨fun ⟨x₂, hx⟩ => ⟨r.left ++ x₂, ⟨r.left, rfl, x₂, trivial, rfl⟩,
+        by simpa [List.append_assoc] using hx⟩,
+      fun ⟨_, ⟨_, rfl, x₂, _, rfl⟩, hx⟩ => ⟨x₂, by simpa [List.append_assoc] using hx⟩⟩
+  have h2 : (show _root_.Language α from {y₂ : List α | ∃ y₁, y₁ ++ r.right ++ y₂ ∈ L}) =
+      {y₂ | ∃ x ∈ (⊤ * {r.right} : _root_.Language α), x ++ y₂ ∈ L} :=
+    Set.ext fun y₂ => ⟨fun ⟨y₁, hy⟩ => ⟨y₁ ++ r.right, ⟨y₁, trivial, r.right, rfl, rfl⟩, hy⟩,
+      fun ⟨_, ⟨y₁, _, _, rfl, rfl⟩, hy⟩ => ⟨y₁, hy⟩⟩
+  exact IsRegular.mul
+    (IsRegular.mul (h1 ▸ IsRegular.rightQuotient ({r.left} * ⊤) hL) (IsRegular.singleton r.middle))
+    (h2 ▸ IsRegular.leftQuotient (⊤ * {r.right}) hL)
 
 /-- One-step splicing of a regular language under finitely many Pixton splicing rules is
 regular. -/
 theorem IsRegular.spliceStep {R : Set (PixtonRule α)} {L : _root_.Language α}
     (hR : R.Finite) (hL : L.IsRegular) : (Cslib.Language.spliceStep R L).IsRegular := by
   have : Finite R := hR.to_subtype
-  have heq : Cslib.Language.spliceStep R L =
-      ⨆ (r : R) (_ : r ∈ (Set.univ : Set R)), Cslib.Language.spliceStep {r.val} L := by
-    rw [spliceStep_eq_biSup]
-    simp [iSup_subtype']
-  rw [heq]
-  exact IsRegular.iSup fun r _ => isRegular_spliceStep_singleton r.val hL
+  rw [spliceStep_eq_biSup]
+  simpa [iSup_subtype'] using
+    IsRegular.iSup (s := (Set.univ : Set R)) fun r _ => isRegular_spliceStep_singleton r.val hL
 
 end SingleStep
 
@@ -171,139 +154,88 @@ private def CanReachWord {Q : Type} {n : ℕ} (M : DA.FinAcc Q α) (rules : Fin 
     (t : SatS Q rules) : Prop :=
   ∃ μs : List (Option α), μs.reduceOption = w ∧ (satENFA M rules E).MTr s μs t
 
-private theorem drop_take_cons {l : List α} {j t : ℕ} {a : α}
-    (hjt : j + 1 ≤ t) (ha : l[j]? = some a) :
-    a :: (l.drop (j + 1)).take (t - (j + 1)) = (l.drop j).take (t - j) := by
-  have hj : j < l.length := by
-    by_contra hge
-    simp [List.getElem?_eq_none (Nat.le_of_not_lt hge)] at ha
-  rw [List.getElem?_eq_getElem hj, Option.some.injEq] at ha
-  subst ha
-  rw [List.drop_eq_getElem_cons hj, show t - j = (t - (j + 1)) + 1 from by omega,
-    List.take_succ_cons]
-
 section WithAutomaton
 
 variable {Q : Type} {n : ℕ} (M : DA.FinAcc Q α) (rules : Fin n → PixtonRule α)
 
-private theorem canReachWord_refl {E} (s : SatS Q rules) :
-    CanReachWord M rules E s [] s :=
-  ⟨[], rfl, .refl⟩
-
 private theorem canReachWord_trans {E} {s t r : SatS Q rules} {u v : List α}
     (h₁ : CanReachWord M rules E s u t) (h₂ : CanReachWord M rules E t v r) :
-    CanReachWord M rules E s (u ++ v) r := by
-  obtain ⟨μs₁, rfl, hm₁⟩ := h₁
-  obtain ⟨μs₂, rfl, hm₂⟩ := h₂
-  exact ⟨μs₁ ++ μs₂, List.reduceOption_append μs₁ μs₂, hm₁.comp _ hm₂⟩
-
-private theorem canReachWord_mono {E₁ E₂} (hE : E₁ ⊆ E₂) {s t : SatS Q rules} {w : List α}
-    (h : CanReachWord M rules E₁ s w t) : CanReachWord M rules E₂ s w t := by
-  obtain ⟨μs, rfl, hm⟩ := h
-  refine ⟨μs, rfl, ?_⟩
-  induction hm with
-  | refl => exact .refl
-  | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
-    cases μ with
-    | some a => exact .stepL htr ih
-    | none => exact .stepL (hE htr) ih
+    CanReachWord M rules E s (u ++ v) r :=
+  let ⟨μ₁, hμ₁, m₁⟩ := h₁
+  let ⟨μ₂, hμ₂, m₂⟩ := h₂
+  ⟨μ₁ ++ μ₂, by rw [List.reduceOption_append, hμ₁, hμ₂], m₁.comp _ m₂⟩
 
 private theorem canReachWord_append_iff {E} {s r : SatS Q rules} {u v : List α} :
     CanReachWord M rules E s (u ++ v) r ↔
       ∃ t, CanReachWord M rules E s u t ∧ CanReachWord M rules E t v r := by
-  constructor
-  · rintro ⟨μs, hred, hm⟩
-    obtain ⟨μs₁, μs₂, rfl, h₁, h₂⟩ := (List.reduceOption_eq_append_iff μs u v).1 hred
-    obtain ⟨t, hm₁, hm₂⟩ := hm.split
-    exact ⟨t, ⟨μs₁, h₁, hm₁⟩, ⟨μs₂, h₂, hm₂⟩⟩
-  · rintro ⟨t, h₁, h₂⟩
-    exact canReachWord_trans M rules h₁ h₂
+  refine ⟨fun ⟨μs, hred, hm⟩ => ?_, fun ⟨_, h₁, h₂⟩ => canReachWord_trans M rules h₁ h₂⟩
+  obtain ⟨μs₁, μs₂, rfl, h₁, h₂⟩ := (List.reduceOption_eq_append_iff μs u v).1 hred
+  obtain ⟨t, hm₁, hm₂⟩ := hm.split
+  exact ⟨t, ⟨μs₁, h₁, hm₁⟩, ⟨μs₂, h₂, hm₂⟩⟩
 
-private theorem canReachWord_eps {E} {s t : SatS Q rules} (h : (s, t) ∈ E) :
-    CanReachWord M rules E s [] t :=
-  ⟨[none], rfl, LTS.MTr.single _ h⟩
-
-private theorem canReachWord_letter {E} {s t : SatS Q rules} {a : α} (h : baseTr M rules s a t) :
-    CanReachWord M rules E s [a] t :=
-  ⟨[some a], rfl, LTS.MTr.single _ h⟩
-
-private theorem canReachWord_bridge_slice {E} (i : Fin n)
-    {j t : Fin ((rules i).middle.length + 1)} (hjt : j.val ≤ t.val) :
-    CanReachWord M rules E (.bridge i j)
-      (((rules i).middle.drop j.val).take (t.val - j.val)) (.bridge i t) := by
-  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hjt
+private theorem canReachWord_bridge_suffix {E} (i : Fin n)
+    (j : Fin ((rules i).middle.length + 1)) :
+    CanReachWord M rules E (.bridge i j) ((rules i).middle.drop j.val) (bridgeEnd rules i) := by
+  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Nat.le_of_lt_succ j.isLt)
   induction d generalizing j with
   | zero =>
-    have hjeq : j = t := Fin.ext (by omega)
-    subst hjeq
-    simpa using canReachWord_refl M rules (.bridge i j)
+    obtain rfl : j = ⟨(rules i).middle.length, Nat.lt_succ_self _⟩ :=
+      Fin.ext (by simpa using hd.symm)
+    exact ⟨[], by simp, .refl⟩
   | succ d ih =>
     have hjlt : j.val < (rules i).middle.length := by omega
-    let j' : Fin ((rules i).middle.length + 1) := ⟨j.val + 1, by omega⟩
-    have hj'val : j'.val = j.val + 1 := rfl
-    have hstep : baseTr M rules (.bridge i j) ((rules i).middle[j.val]) (.bridge i j') :=
-      ⟨rfl, rfl, List.getElem?_eq_getElem hjlt⟩
-    have hrest := ih (j := j') (by omega) (by omega)
-    have hword : (rules i).middle[j.val] :: ((rules i).middle.drop j'.val).take (t.val - j'.val) =
-        ((rules i).middle.drop j.val).take (t.val - j.val) :=
-      drop_take_cons (by omega) (List.getElem?_eq_getElem hjlt)
-    rw [← hword, ← List.singleton_append]
-    exact canReachWord_trans M rules (canReachWord_letter M rules hstep) hrest
+    simpa only [List.singleton_append, ← List.drop_eq_getElem_cons hjlt] using
+      canReachWord_trans M rules
+        (show CanReachWord M rules E (.bridge i j) [(rules i).middle[j.val]]
+            (.bridge i ⟨j.val + 1, by omega⟩) from
+          ⟨[some _], rfl, LTS.MTr.single _ ⟨rfl, rfl, List.getElem?_eq_getElem hjlt⟩⟩)
+        (ih ⟨j.val + 1, by omega⟩ (show (rules i).middle.length = j.val + 1 + d by omega))
 
-private theorem canReachWord_orig_empty_iff (q q' : Q) (w : List α) :
-    CanReachWord M rules ∅ (.orig q) w (.orig q') ↔ M.mtr q w = q' := by
-  constructor
-  · rintro ⟨μs, rfl, hm⟩
-    generalize hs : (SatState.orig q : SatS Q rules) = s at hm
-    generalize ht : (SatState.orig q' : SatS Q rules) = t at hm
-    induction hm generalizing q with
-    | refl =>
-      cases hs.trans ht.symm
-      rfl
-    | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
-      subst hs
-      cases μ with
-      | none => exact False.elim htr
-      | some a =>
-        cases s₂ with
-        | bridge _ _ => exact False.elim htr
-        | orig q₂ =>
-          change M.tr q a = q₂ at htr
-          have := ih q₂ rfl ht
-          simpa [List.reduceOption, FLTS.mtr, htr] using this
-  · intro hm
-    induction w generalizing q with
-    | nil =>
-      cases hm
-      exact canReachWord_refl M rules (.orig q)
-    | cons a w ih =>
-      have h1 : CanReachWord M rules ∅ (.orig q) [a] (.orig (M.tr q a)) :=
-        canReachWord_letter M rules rfl
-      exact canReachWord_trans M rules h1 (ih (M.tr q a) hm)
+private theorem canReachWord_orig_of_mtr {E} (q : Q) (w : List α) :
+    CanReachWord M rules E (.orig q) w (.orig (M.mtr q w)) := by
+  induction w generalizing q with
+  | nil => exact ⟨[], rfl, .refl⟩
+  | cons a w ih =>
+    exact canReachWord_trans M rules
+      (show CanReachWord M rules E (.orig q) [a] (.orig (M.tr q a)) from
+        ⟨[some a], rfl, LTS.MTr.single _ rfl⟩)
+      (ih (M.tr q a))
 
-private theorem canReachWord_empty_same_kind {s t : SatS Q rules} {w : List α}
-    (h : CanReachWord M rules ∅ s w t) :
-    (∃ q, s = .orig q) ↔ (∃ q', t = .orig q') := by
-  obtain ⟨μs, -, hm⟩ := h
+private theorem canReachWord_empty {s t : SatS Q rules} {v : List α}
+    (h : CanReachWord M rules ∅ s v t) :
+    (∀ q, s = .orig q → t = .orig (M.mtr q v)) ∧
+    (∀ i p, s = .bridge i p →
+      ∃ p', t = .bridge i p' ∧
+        v ++ (rules i).middle.drop p'.val = (rules i).middle.drop p.val) := by
+  obtain ⟨μs, rfl, hm⟩ := h
   induction hm with
-  | refl => rfl
-  | @stepL s₁ μ s₂ _ _ htr _ ih =>
+  | refl => exact ⟨fun _ h => h, fun _ p h => ⟨p, h, rfl⟩⟩
+  | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
     cases μ with
     | none => exact False.elim htr
-    | some _ =>
-      cases s₁ <;> cases s₂ <;> first | exact False.elim htr | simpa using ih
+    | some a =>
+      constructor
+      · rintro q rfl
+        rcases s₂ with q₂ | ⟨_, _⟩
+        · change M.tr q a = q₂ at htr
+          simpa [List.reduceOption, FLTS.mtr, htr] using ih.1 q₂ rfl
+        · exact False.elim htr
+      · rintro i p rfl
+        rcases s₂ with _ | ⟨i', p'⟩
+        · exact False.elim htr
+        · obtain ⟨rfl, hp', ha⟩ := htr
+          obtain ⟨p₂, rfl, hv⟩ := ih.2 i' p' rfl
+          obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp ha
+          exact ⟨p₂, rfl, by
+            rw [List.reduceOption_cons_of_some, List.cons_append, hv, hp',
+              List.drop_eq_getElem_cons hlt]⟩
 
 private theorem mem_language_satENFA_iff {E} {w : List α} :
     w ∈ Acceptor.language (satENFA M rules E) ↔
       ∃ q ∈ M.accept, CanReachWord M rules E (.orig M.start) w (.orig q) := by
   rw [εNA.FinAcc.mem_language_iff]
-  constructor
-  · rintro ⟨s, hs, t, ⟨q, hq, rfl⟩, μs, hred, hm⟩
-    have hs' : s = .orig M.start := hs
-    subst hs'
-    exact ⟨q, hq, μs, hred, hm⟩
-  · rintro ⟨q, hq, μs, hred, hm⟩
-    exact ⟨.orig M.start, rfl, .orig q, ⟨q, hq, rfl⟩, μs, hred, hm⟩
+  exact ⟨fun ⟨_, hs, _, ⟨q, hq, rfl⟩, h⟩ => ⟨q, hq, (show _ = SatState.orig M.start from hs) ▸ h⟩,
+    fun ⟨q, hq, h⟩ => ⟨.orig M.start, rfl, .orig q, ⟨q, hq, rfl⟩, h⟩⟩
 
 private def entryCond (E : Set (SatS Q rules × SatS Q rules))
     (p : SatS Q rules) (i : Fin n) : Prop :=
@@ -326,334 +258,124 @@ private def stageEdges : ℕ → Set (SatS Q rules × SatS Q rules)
 private theorem stageEdges_mono : Monotone (stageEdges M rules) :=
   monotone_nat_of_le_succ fun _ _ he => Or.inl (Or.inl he)
 
-private theorem stageEdges_succ_mem_cases (k : ℕ) {s t : SatS Q rules}
-    (h : (s, t) ∈ stageEdges M rules (k + 1)) :
-    (∃ i, t = bridgeStart rules i ∧ entryCond M rules (stageEdges M rules k) s i) ∨
-    (∃ i, s = bridgeEnd rules i ∧ exitCond M rules (stageEdges M rules k) i t) := by
-  induction k with
-  | zero =>
-    rcases h with (h0 | ⟨p, i, hcond, heq⟩) | ⟨i, q, hcond, heq⟩
-    · exact False.elim h0
-    · cases heq
-      exact Or.inl ⟨i, rfl, hcond⟩
-    · cases heq
-      exact Or.inr ⟨i, rfl, hcond⟩
-  | succ k ih =>
-    rcases h with (hold | ⟨p, i, hcond, heq⟩) | ⟨i, q, hcond, heq⟩
-    · rcases ih hold with ⟨i, rfl, x₂, q, hq, hreach⟩ | ⟨i, rfl, y₁, hreach⟩
-      · exact Or.inl ⟨i, rfl, x₂, q, hq,
-          canReachWord_mono M rules (stageEdges_mono M rules (Nat.le_succ k)) hreach⟩
-      · exact Or.inr ⟨i, rfl, y₁,
-          canReachWord_mono M rules (stageEdges_mono M rules (Nat.le_succ k)) hreach⟩
-    · cases heq
-      exact Or.inl ⟨i, rfl, hcond⟩
-    · cases heq
-      exact Or.inr ⟨i, rfl, hcond⟩
-
-private inductive TimedRun (E_old E : Set (SatS Q rules × SatS Q rules)) :
-    SatS Q rules → List α → SatS Q rules → ℕ → ℕ → Prop where
-  | refl (s : SatS Q rules) : TimedRun E_old E s [] s 0 0
-  | letter {s s' t : SatS Q rules} {a : α} {w : List α} {len nc : ℕ} :
-      baseTr M rules s a s' →
-      TimedRun E_old E s' w t len nc →
-      TimedRun E_old E s (a :: w) t (len + 1) nc
-  | oldEps {s s' t : SatS Q rules} {w : List α} {len nc : ℕ} :
-      (s, s') ∈ E_old →
-      TimedRun E_old E s' w t len nc →
-      TimedRun E_old E s w t (len + 1) nc
-  | newEps {s s' t : SatS Q rules} {w : List α} {len nc : ℕ} :
-      (s, s') ∈ E → (s, s') ∉ E_old →
-      TimedRun E_old E s' w t len nc →
-      TimedRun E_old E s w t (len + 1) (nc + 1)
-
-private theorem timedRun_of_canReachWord {E_old E} {s t : SatS Q rules} {w : List α}
-    (h : CanReachWord M rules E s w t) :
-    ∃ len nc, TimedRun M rules E_old E s w t len nc := by
-  obtain ⟨μs, rfl, hm⟩ := h
-  induction hm with
-  | refl => exact ⟨0, 0, .refl _⟩
-  | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
-    obtain ⟨len, nc, hr⟩ := ih
-    cases μ with
-    | some a => exact ⟨len + 1, nc, .letter htr hr⟩
-    | none =>
-      by_cases hold : (s₁, s₂) ∈ E_old
-      · exact ⟨len + 1, nc, .oldEps hold hr⟩
-      · exact ⟨len + 1, nc + 1, .newEps htr hold hr⟩
-
-private theorem timedRun_of_canReachWord_old {E_old E} {s t : SatS Q rules} {w : List α}
-    (h : CanReachWord M rules E_old s w t) :
-    ∃ len, TimedRun M rules E_old E s w t len 0 := by
-  obtain ⟨μs, rfl, hm⟩ := h
-  induction hm with
-  | refl => exact ⟨0, .refl _⟩
-  | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
-    obtain ⟨len, hr⟩ := ih
-    cases μ with
-    | some a => exact ⟨len + 1, .letter htr hr⟩
-    | none => exact ⟨len + 1, .oldEps htr hr⟩
-
-private theorem canReachWord_old_of_timedRun_zero {E_old E} {s t : SatS Q rules}
-    {w : List α} {len : ℕ} (h : TimedRun M rules E_old E s w t len 0) :
-    CanReachWord M rules E_old s w t := by
-  generalize hnc : (0 : ℕ) = nc at h
-  induction h with
-  | refl s => exact canReachWord_refl M rules s
-  | letter htr _ ih =>
-    rw [← List.singleton_append]
-    exact canReachWord_trans M rules (canReachWord_letter M rules htr) (ih hnc)
-  | oldEps hold _ ih =>
-    simpa using canReachWord_trans M rules (canReachWord_eps M rules hold) (ih hnc)
-  | newEps _ _ _ _ => cases hnc
-
-private theorem timedRun_trans {E_old E} {s t r : SatS Q rules} {u v : List α}
-    {l₁ l₂ n₁ n₂ : ℕ} (h₁ : TimedRun M rules E_old E s u t l₁ n₁)
-    (h₂ : TimedRun M rules E_old E t v r l₂ n₂) :
-    TimedRun M rules E_old E s (u ++ v) r (l₁ + l₂) (n₁ + n₂) := by
-  induction h₁ with
-  | refl _ => simpa using h₂
-  | letter htr _ ih =>
-    rw [List.cons_append, Nat.succ_add]
-    exact .letter htr (ih h₂)
-  | oldEps hold _ ih =>
-    rw [Nat.succ_add]
-    exact .oldEps hold (ih h₂)
-  | newEps hE hnot _ ih =>
-    rw [Nat.succ_add, Nat.succ_add]
-    exact .newEps hE hnot (ih h₂)
-
-private theorem timedRun_split_first_new {E_old E} {s t : SatS Q rules}
-    {w : List α} {len nc : ℕ} (h : TimedRun M rules E_old E s w t len (nc + 1)) :
-    ∃ u v p q len', w = u ++ v ∧ CanReachWord M rules E_old s u p ∧
-      (p, q) ∈ E ∧ (p, q) ∉ E_old ∧ TimedRun M rules E_old E q v t len' nc := by
-  generalize hm : nc + 1 = m at h
-  induction h with
-  | refl _ => cases hm
-  | letter htr _ ih =>
-    obtain ⟨u, v, p, q, len', rfl, hu, hE, hnot, hv⟩ := ih hm
-    exact ⟨_ :: u, v, p, q, len', rfl,
-      canReachWord_trans M rules (canReachWord_letter M rules htr) hu, hE, hnot, hv⟩
-  | oldEps hold _ ih =>
-    obtain ⟨u, v, p, q, len', rfl, hu, hE, hnot, hv⟩ := ih hm
-    exact ⟨u, v, p, q, len', rfl,
-      by simpa using canReachWord_trans M rules (canReachWord_eps M rules hold) hu,
-      hE, hnot, hv⟩
-  | newEps hE hnot hr _ =>
-    cases hm
-    exact ⟨[], _, _, _, _, rfl, canReachWord_refl M rules _, hE, hnot, hr⟩
-
-private theorem timedRun_bridge_exit {E_old E} (hsub : E_old ⊆ E) {q : Q} {i : Fin n}
-    {j : Fin ((rules i).middle.length + 1)} {v : List α} {len nc : ℕ}
-    (h : TimedRun M rules E_old E (.bridge i j) v (.orig q) len nc) :
-    ∃ (t : Fin ((rules i).middle.length + 1)) (s' : SatS Q rules) (v' : List α) (len' nc' : ℕ),
-      j.val ≤ t.val ∧ len' < len ∧ nc' ≤ nc ∧
-      v = ((rules i).middle.drop j.val).take (t.val - j.val) ++ v' ∧
-      (SatState.bridge i t, s') ∈ E ∧
-      TimedRun M rules E_old E s' v' (.orig q) len' nc' := by
-  generalize hs : (SatState.bridge i j : SatS Q rules) = s at h
-  generalize ht : (SatState.orig q : SatS Q rules) = t at h
-  induction h generalizing j with
-  | refl _ => cases hs.trans ht.symm
-  | @letter _ s₂ _ _ _ _ _ htr _ ih =>
-    subst hs
-    cases s₂ with
-    | orig _ => exact False.elim htr
-    | bridge i' j' =>
-      obtain ⟨rfl, hj', ha⟩ := htr
-      obtain ⟨t, s', v', len', nc', hjt, hlt, hnc, rfl, hE, hr'⟩ := ih rfl ht
-      refine ⟨t, s', v', len', nc', by omega, by omega, hnc, ?_, hE, hr'⟩
-      rw [← List.cons_append, hj', drop_take_cons (by omega) ha]
-  | oldEps hold hr _ =>
-    subst hs ht
-    exact ⟨j, _, _, _, _, le_rfl, Nat.lt_succ_self _, le_rfl, by simp, hsub hold, hr⟩
-  | newEps hE _ hr _ =>
-    subst hs ht
-    exact ⟨j, _, _, _, _, le_rfl, Nat.lt_succ_self _, Nat.le_succ _, by simp, hE, hr⟩
-
-private theorem mTr_bridge_enter {E} {s : SatS Q rules} {μs : List (Option α)} {i : Fin n}
-    {t : Fin ((rules i).middle.length + 1)}
-    (hm : (satENFA M rules E).MTr s μs (.bridge i t)) :
-    (∃ j : Fin ((rules i).middle.length + 1), s = .bridge i j ∧ j.val ≤ t.val ∧
-      μs.reduceOption = ((rules i).middle.drop j.val).take (t.val - j.val)) ∨
-    (∃ (j : Fin ((rules i).middle.length + 1)) (s' : SatS Q rules) (μs' : List (Option α)),
-      j.val ≤ t.val ∧ μs'.length < μs.length ∧
-      μs.reduceOption = μs'.reduceOption ++ ((rules i).middle.drop j.val).take (t.val - j.val) ∧
-      (s', SatState.bridge i j) ∈ E ∧ (satENFA M rules E).MTr s μs' s') := by
-  generalize hdest : (SatState.bridge i t : SatS Q rules) = dst at hm
-  induction hm with
-  | refl =>
-    subst hdest
-    exact Or.inl ⟨t, rfl, le_rfl, by simp⟩
-  | @stepL s₁ μ s₂ μs₁ _ htr _ ih =>
-    rcases ih hdest with ⟨j, rfl, hjt, hred⟩ | ⟨j, s', μs', hjt, hlt, hred, hE, hm'⟩
-    · cases μ with
-      | none => exact Or.inr ⟨j, s₁, [], hjt, Nat.zero_lt_succ _, by simpa using hred, htr, .refl⟩
-      | some a =>
-        cases s₁ with
-        | orig _ => exact False.elim htr
-        | bridge i₁ j₁ =>
-          obtain ⟨rfl, hj₁, ha⟩ := htr
-          refine Or.inl ⟨j₁, rfl, by omega, ?_⟩
-          rw [List.reduceOption_cons_of_some, hred, hj₁, drop_take_cons (by omega) ha]
-    · exact Or.inr ⟨j, s', μ :: μs', hjt, Nat.succ_lt_succ hlt,
-        by cases μ <;> simpa [List.reduceOption] using hred, hE, .stepL htr hm'⟩
-
 private abbrev TargetLang : _root_.Language α :=
   spliceClosure (Set.range rules) (Acceptor.language M)
 
-private def StageInvariant (k : ℕ) : Prop :=
-  (∀ w, (∃ q ∈ M.accept, CanReachWord M rules (stageEdges M rules k) (.orig M.start) w (.orig q)) →
-    w ∈ TargetLang M rules) ∧
-  (∀ u i v, (∃ x₂, u ++ (rules i).left ++ x₂ ∈ TargetLang M rules) →
-    (∃ q ∈ M.accept, CanReachWord M rules (stageEdges M rules k)
-      (bridgeStart rules i) v (.orig q)) →
-    u ++ v ∈ TargetLang M rules) ∧
-  (∀ u i v, CanReachWord M rules (stageEdges M rules k) (.orig M.start) u (bridgeEnd rules i) →
-    (∃ y₁, y₁ ++ (rules i).right ++ v ∈ TargetLang M rules) →
-    u ++ v ∈ TargetLang M rules)
+private def LeftOk (s : SatS Q rules) (u : List α) : Prop :=
+  (s = .orig M.start ∧ u = []) ∨
+  (∃ i, s = bridgeStart rules i ∧ ∃ x₂, u ++ (rules i).left ++ x₂ ∈ TargetLang M rules)
 
-private theorem stageInvariant_zero : StageInvariant M rules 0 := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro w ⟨q, hq, hreach⟩
-    have hm : M.mtr M.start w = q := (canReachWord_orig_empty_iff M rules M.start q w).1 hreach
-    exact subset_spliceClosure _ _ (show M.mtr M.start w ∈ M.accept from hm.symm ▸ hq)
-  · rintro u i v _ ⟨q, _, hreach⟩
-    obtain ⟨_, h⟩ := (canReachWord_empty_same_kind M rules hreach).2 ⟨q, rfl⟩
-    cases h
-  · rintro u i v hreach _
-    obtain ⟨_, h⟩ := (canReachWord_empty_same_kind M rules hreach).1 ⟨M.start, rfl⟩
-    cases h
+private def RightOk (t : SatS Q rules) (w : List α) : Prop :=
+  (∃ q ∈ M.accept, t = .orig q ∧ w = []) ∨
+  (∃ j, t = bridgeEnd rules j ∧ ∃ y₁, y₁ ++ (rules j).right ++ w ∈ TargetLang M rules)
 
-private theorem stageInvariant_step_inner {k : ℕ} (hk : StageInvariant M rules k) (m : ℕ) :
-    (∀ w len nc, nc ≤ m →
-      (∃ q ∈ M.accept,
-        TimedRun M rules (stageEdges M rules k) (stageEdges M rules (k + 1))
-          (.orig M.start) w (.orig q) len nc) →
-      w ∈ TargetLang M rules) ∧
-    (∀ u i v len nc, nc ≤ m →
-      (∃ x₂, u ++ (rules i).left ++ x₂ ∈ TargetLang M rules) →
-      (∃ q ∈ M.accept,
-        TimedRun M rules (stageEdges M rules k) (stageEdges M rules (k + 1))
-          (bridgeStart rules i) v (.orig q) len nc) →
-      u ++ v ∈ TargetLang M rules) := by
-  set E_old := stageEdges M rules k
-  set E := stageEdges M rules (k + 1)
-  have hsub : E_old ⊆ E := stageEdges_mono M rules (Nat.le_succ k)
-  obtain ⟨hSk, hLk, hRk⟩ := hk
-  induction m using Nat.strong_induction_on with
-  | ind m ihm =>
-    have hSm : ∀ w len nc, nc ≤ m →
-        (∃ q ∈ M.accept, TimedRun M rules E_old E (.orig M.start) w (.orig q) len nc) →
-        w ∈ TargetLang M rules := by
-      rintro w len nc hnc ⟨q, hq, hr⟩
-      cases nc with
-      | zero => exact hSk w ⟨q, hq, canReachWord_old_of_timedRun_zero M rules hr⟩
-      | succ nc' =>
-        obtain ⟨u, v, p, s', len', rfl, hu, hE, _, hv⟩ := timedRun_split_first_new M rules hr
-        obtain ⟨hSprev, hLprev⟩ := ihm nc' (by omega)
-        rcases stageEdges_succ_mem_cases M rules k hE with
-          ⟨i, rfl, x₂, q₂, hq₂, hx₂⟩ | ⟨i, rfl, y₁, hy₁⟩
-        · have hx : u ++ (rules i).left ++ x₂ ∈ TargetLang M rules := by
-            refine hSk _ ⟨q₂, hq₂, ?_⟩
-            rw [List.append_assoc]
-            exact canReachWord_trans M rules hu hx₂
-          exact hLprev u i v len' nc' le_rfl ⟨x₂, hx⟩ ⟨q, hq, hv⟩
-        · obtain ⟨ly, hry⟩ := timedRun_of_canReachWord_old M rules (E := E) hy₁
-          have hy : y₁ ++ (rules i).right ++ v ∈ TargetLang M rules :=
-            hSprev _ (ly + len') (0 + nc') (by omega) ⟨q, hq, timedRun_trans M rules hry hv⟩
-          exact hRk u i v hu ⟨y₁, hy⟩
-    refine ⟨hSm, ?_⟩
-    intro u i v len
-    induction len using Nat.strong_induction_on generalizing u i v with
-    | ind len ihlen =>
-      rintro nc hnc ⟨x₂, hx⟩ ⟨q, hq, hr⟩
-      obtain ⟨t, s', v', len', nc', _, hlt, hnc', rfl, hE, hr'⟩ :=
-        timedRun_bridge_exit M rules hsub hr
-      let seg := ((rules i).middle.drop 0).take (t.val - 0)
-      rcases stageEdges_succ_mem_cases M rules k hE with
-        ⟨i', rfl, x₂', q₂, hq₂, hx₂'⟩ | ⟨i', heq, y₁, hy₁⟩
-      · have hpre : CanReachWord M rules E_old (bridgeStart rules i)
-            (seg ++ ((rules i').left ++ x₂')) (.orig q₂) :=
-          canReachWord_trans M rules (canReachWord_bridge_slice M rules i (Nat.zero_le t.val)) hx₂'
-        have hmem : (u ++ seg) ++ (rules i').left ++ x₂' ∈ TargetLang M rules := by
-          simpa [List.append_assoc] using hLk u i _ ⟨x₂, hx⟩ ⟨q₂, hq₂, hpre⟩
-        simpa [seg, List.append_assoc] using
-          ihlen len' hlt (u ++ seg) i' v' nc' (le_trans hnc' hnc) ⟨x₂', hmem⟩ ⟨q, hq, hr'⟩
-      · cases heq
-        obtain ⟨ly, hry⟩ := timedRun_of_canReachWord_old M rules (E := E) hy₁
-        have hy : y₁ ++ (rules i).right ++ v' ∈ TargetLang M rules :=
-          hSm _ (ly + len') (0 + nc') (by omega) ⟨q, hq, timedRun_trans M rules hry hr'⟩
-        have hseg : seg = (rules i).middle := by simp [seg]
-        rw [show u ++ (seg ++ v') = u ++ (rules i).middle ++ v' by rw [hseg, List.append_assoc]]
-        exact .splice ⟨i, rfl⟩ hx hy ⟨u, x₂, y₁, v', rfl, rfl, rfl⟩
+private def StageInv (E : Set (SatS Q rules × SatS Q rules)) : Prop :=
+  ∀ s t u v w, LeftOk M rules s u → CanReachWord M rules E s v t → RightOk M rules t w →
+    u ++ v ++ w ∈ TargetLang M rules
 
-private theorem stageInvariant_step_right {k : ℕ}
-    (hRk : ∀ u i v,
-      CanReachWord M rules (stageEdges M rules k) (.orig M.start) u (bridgeEnd rules i) →
-      (∃ y₁, y₁ ++ (rules i).right ++ v ∈ TargetLang M rules) → u ++ v ∈ TargetLang M rules)
-    (hS1 : ∀ w, (∃ q ∈ M.accept,
-      CanReachWord M rules (stageEdges M rules (k + 1)) (.orig M.start) w (.orig q)) →
-      w ∈ TargetLang M rules) :
-    ∀ u i v,
-      CanReachWord M rules (stageEdges M rules (k + 1)) (.orig M.start) u (bridgeEnd rules i) →
-      (∃ y₁, y₁ ++ (rules i).right ++ v ∈ TargetLang M rules) → u ++ v ∈ TargetLang M rules := by
-  rintro u i v ⟨μs, rfl, hm⟩ hy
-  induction hlen : μs.length using Nat.strong_induction_on generalizing μs i v with
-  | ind len ih =>
-    obtain ⟨y₁, hy⟩ := hy
-    rcases mTr_bridge_enter M rules hm with ⟨_, h, _, _⟩ | ⟨j, s', μs', hjt, hlt, hred, hE, hm'⟩
-    · cases h
-    · let seg := ((rules i).middle.drop j.val).take ((rules i).middle.length - j.val)
-      rw [hred]
-      rcases stageEdges_succ_mem_cases M rules k hE with
-        ⟨i', heq, x₂, q₂, hq₂, hx₂⟩ | ⟨i', rfl, y₁', hy₁'⟩
-      · cases heq
-        have hx : μs'.reduceOption ++ (rules i).left ++ x₂ ∈ TargetLang M rules :=
-          hS1 _ ⟨q₂, hq₂, by
-            rw [List.append_assoc]
-            exact canReachWord_trans M rules ⟨μs', rfl, hm'⟩
-              (canReachWord_mono M rules (stageEdges_mono M rules (Nat.le_succ k)) hx₂)⟩
-        simpa using (show μs'.reduceOption ++ (rules i).middle ++ v ∈ TargetLang M rules from
-          .splice ⟨i, rfl⟩ hx hy ⟨μs'.reduceOption, x₂, y₁, v, rfl, rfl, rfl⟩)
-      · have hsuf := canReachWord_trans M rules hy₁' (canReachWord_bridge_slice M rules i hjt)
-        have hmem : y₁' ++ (rules i').right ++ (seg ++ v) ∈ TargetLang M rules := by
-          simpa [List.append_assoc] using hRk _ i v hsuf ⟨y₁, hy⟩
-        simpa [List.append_assoc] using
-          ih μs'.length (hlen ▸ hlt) i' (seg ++ v) μs' hm' ⟨y₁', hmem⟩ rfl
+private def ReachN (E_old E : Set (SatS Q rules × SatS Q rules)) :
+    ℕ → SatS Q rules → List α → SatS Q rules → Prop
+  | 0, s, v, t => CanReachWord M rules E_old s v t
+  | n + 1, s, v, t =>
+      ReachN E_old E n s v t ∨
+      ∃ v₁ v₂ p q, v = v₁ ++ v₂ ∧ CanReachWord M rules E_old s v₁ p ∧ (p, q) ∈ E ∧
+        ReachN E_old E n q v₂ t
 
-private theorem stageInvariant_all (k : ℕ) : StageInvariant M rules k := by
-  induction k with
-  | zero => exact stageInvariant_zero M rules
-  | succ k ih =>
-    have hS1 : ∀ w, (∃ q ∈ M.accept,
-        CanReachWord M rules (stageEdges M rules (k + 1)) (.orig M.start) w (.orig q)) →
-        w ∈ TargetLang M rules := by
-      rintro w ⟨q, hq, hreach⟩
-      obtain ⟨len, nc, hr⟩ := timedRun_of_canReachWord M rules hreach
-      exact (stageInvariant_step_inner M rules ih nc).1 w len nc le_rfl ⟨q, hq, hr⟩
-    refine ⟨hS1, ?_, stageInvariant_step_right M rules ih.2.2 hS1⟩
-    rintro u i v hx ⟨q, hq, hreach⟩
-    obtain ⟨len, nc, hr⟩ := timedRun_of_canReachWord M rules hreach
-    exact (stageInvariant_step_inner M rules ih nc).2 u i v len nc le_rfl hx ⟨q, hq, hr⟩
+private theorem reachN_prepend_old {E_old E} {n : ℕ} {s s' t : SatS Q rules} {u v : List α}
+    (h₁ : CanReachWord M rules E_old s u s') (h₂ : ReachN M rules E_old E n s' v t) :
+    ReachN M rules E_old E n s (u ++ v) t := by
+  induction n generalizing s u v with
+  | zero => exact canReachWord_trans M rules h₁ h₂
+  | succ n ih =>
+    rcases h₂ with h₂ | ⟨v₁, v₂, p, q, rfl, hv₁, hE, hv₂⟩
+    · exact Or.inl (ih h₁ h₂)
+    · exact Or.inr ⟨u ++ v₁, v₂, p, q, (List.append_assoc ..).symm,
+        canReachWord_trans M rules h₁ hv₁, hE, hv₂⟩
+
+private theorem exists_reachN_of_canReachWord {E_old E} {s t : SatS Q rules} {v : List α}
+    (h : CanReachWord M rules E s v t) : ∃ n, ReachN M rules E_old E n s v t := by
+  obtain ⟨μs, rfl, hm⟩ := h
+  induction hm with
+  | refl => exact ⟨0, ⟨[], rfl, .refl⟩⟩
+  | @stepL s₁ μ s₂ μs s₃ htr _ ih =>
+    obtain ⟨n, hr⟩ := ih
+    cases μ with
+    | some a =>
+      exact ⟨n, reachN_prepend_old M rules
+        (show CanReachWord M rules E_old s₁ [a] s₂ from ⟨[some a], rfl, LTS.MTr.single _ htr⟩) hr⟩
+    | none => exact ⟨n + 1, Or.inr ⟨[], _, s₁, s₂, rfl, ⟨[], rfl, .refl⟩, htr, hr⟩⟩
+
+private theorem stageInv_zero : StageInv M rules ∅ := by
+  rintro s t u v w hL hreach hR
+  have ⟨horig, hbr⟩ := canReachWord_empty M rules hreach
+  rcases hL with ⟨rfl, rfl⟩ | ⟨i, rfl, x₂, hx⟩
+  · rcases hR with ⟨q, hq, rfl, rfl⟩ | ⟨j, rfl, _⟩
+    · cases horig M.start rfl
+      rw [List.nil_append, List.append_nil]
+      exact subset_spliceClosure _ _ hq
+    · cases horig M.start rfl
+  · obtain ⟨p', ht, hv⟩ := hbr i _ rfl
+    rcases hR with ⟨q, _, rfl, _⟩ | ⟨j, rfl, y₁, hy⟩
+    · cases ht
+    · cases ht
+      simp only [List.drop_length, List.append_nil, List.drop_zero] at hv
+      exact hv ▸ .splice ⟨i, rfl⟩ hx hy ⟨u, x₂, y₁, w, rfl, rfl, rfl⟩
+
+private theorem stageInv_step {E : Set (SatS Q rules × SatS Q rules)}
+    (hE : StageInv M rules E) : StageInv M rules (stepEdges M rules E) := by
+  have key : ∀ n s t u v w, LeftOk M rules s u →
+      ReachN M rules E (stepEdges M rules E) n s v t → RightOk M rules t w →
+      u ++ v ++ w ∈ TargetLang M rules := by
+    intro n
+    induction n with
+    | zero => exact hE
+    | succ n ih =>
+      rintro s t u v w hL (hr | ⟨v₁, v₂, p, q, rfl, hv₁, hpq, hv₂⟩) hR
+      · exact ih s t u v w hL hr hR
+      · rcases hpq with (hold | ⟨p', i, ⟨x₂, q', hq', hx₂⟩, heq⟩) | ⟨j, q', ⟨y₁, hy₁⟩, heq⟩
+        · exact ih s t u (v₁ ++ v₂) w hL
+            (reachN_prepend_old M rules
+              (by simpa using
+                canReachWord_trans M rules hv₁ ⟨[none], rfl, LTS.MTr.single _ hold⟩) hv₂) hR
+        · cases heq
+          have hpre := hE s (.orig q') u (v₁ ++ ((rules i).left ++ x₂)) [] hL
+            (canReachWord_trans M rules hv₁ hx₂) (Or.inl ⟨q', hq', rfl, rfl⟩)
+          simpa only [List.append_assoc] using ih (bridgeStart rules i) t (u ++ v₁) v₂ w
+            (Or.inr ⟨i, rfl, x₂, by simpa only [List.append_assoc, List.append_nil] using hpre⟩)
+            hv₂ hR
+        · cases heq
+          have hsuf := ih (.orig M.start) t [] ((y₁ ++ (rules j).right) ++ v₂) w
+            (Or.inl ⟨rfl, rfl⟩) (reachN_prepend_old M rules hy₁ hv₂) hR
+          simpa only [List.append_assoc] using hE s (bridgeEnd rules j) u v₁ (v₂ ++ w) hL hv₁
+            (Or.inr ⟨j, rfl, y₁, by simpa only [List.nil_append, List.append_assoc] using hsuf⟩)
+  rintro s t u v w hL hreach hR
+  obtain ⟨n, hr⟩ := exists_reachN_of_canReachWord M rules hreach
+  exact key n s t u v w hL hr hR
 
 private theorem exists_stageEdges_fixed [Finite Q] :
-    ∃ K : ℕ, stageEdges M rules (K + 1) = stageEdges M rules K := by
-  obtain ⟨K, hK⟩ := WellFoundedGT.monotone_chain_condition
+    ∃ K : ℕ, stageEdges M rules (K + 1) = stageEdges M rules K :=
+  let ⟨K, hK⟩ := WellFoundedGT.monotone_chain_condition
     ⟨stageEdges M rules, stageEdges_mono M rules⟩
-  exact ⟨K, (hK (K + 1) (Nat.le_succ K)).symm⟩
+  ⟨K, (hK (K + 1) (Nat.le_succ K)).symm⟩
 
 private theorem language_satENFA_fixed_eq {K : ℕ}
     (hfix : stageEdges M rules (K + 1) = stageEdges M rules K) :
     Acceptor.language (satENFA M rules (stageEdges M rules K)) = TargetLang M rules := by
   set E := stageEdges M rules K
+  have hInv : StageInv M rules E :=
+    Nat.rec (motive := fun k => StageInv M rules (stageEdges M rules k))
+      (stageInv_zero M rules) (fun _ ih => stageInv_step M rules ih) K
   refine le_antisymm
-    (fun w hw => (stageInvariant_all M rules K).1 w ((mem_language_satENFA_iff M rules).1 hw))
+    (fun w hw => by
+      obtain ⟨q, hq, hr⟩ := (mem_language_satENFA_iff M rules).1 hw
+      have hmem := hInv _ _ [] w [] (Or.inl ⟨rfl, rfl⟩) hr (Or.inl ⟨q, hq, rfl, rfl⟩)
+      rw [List.nil_append, List.append_nil] at hmem
+      exact hmem)
     fun w hw => ?_
   induction hw with
   | base hL =>
-    exact (mem_language_satENFA_iff M rules).2 ⟨M.mtr M.start _, hL,
-      canReachWord_mono M rules (Set.empty_subset E)
-        ((canReachWord_orig_empty_iff M rules M.start (M.mtr M.start _) _).2 rfl)⟩
+    exact (mem_language_satENFA_iff M rules).2
+      ⟨M.mtr M.start _, hL, canReachWord_orig_of_mtr M rules M.start _⟩
   | @splice r x y z hr _ _ happ ihx ihy =>
     obtain ⟨i, rfl⟩ := hr
     obtain ⟨x₁, x₂, y₁, y₂, rfl, rfl, rfl⟩ := happ
@@ -661,22 +383,19 @@ private theorem language_satENFA_fixed_eq {K : ℕ}
     obtain ⟨qy, hqy, hry⟩ := (mem_language_satENFA_iff M rules).1 ihy
     obtain ⟨p, hrx₁, hrx₂⟩ := (canReachWord_append_iff M rules).1 (List.append_assoc .. ▸ hrx)
     obtain ⟨q, hry₁, hry₂⟩ := (canReachWord_append_iff M rules).1 hry
-    have hentry : (p, bridgeStart rules i) ∈ E :=
-      hfix ▸ Or.inl (Or.inr ⟨p, i, ⟨x₂, qx, hqx, hrx₂⟩, rfl⟩)
-    have hexit : (bridgeEnd rules i, q) ∈ E :=
-      hfix ▸ Or.inr ⟨i, q, ⟨y₁, hry₁⟩, rfl⟩
-    have hmid : CanReachWord M rules E (bridgeStart rules i) (rules i).middle
-        (bridgeEnd rules i) := by
-      simpa [bridgeStart, bridgeEnd] using
-        canReachWord_bridge_slice M rules (E := E) i
-          (j := ⟨0, Nat.zero_lt_succ _⟩) (t := ⟨(rules i).middle.length, Nat.lt_succ_self _⟩)
-          (Nat.zero_le _)
+    have he1 : (p, bridgeStart rules i) ∈ stageEdges M rules (K + 1) :=
+      Or.inl (Or.inr ⟨p, i, ⟨x₂, qx, hqx, hrx₂⟩, rfl⟩)
+    have he2 : (bridgeEnd rules i, q) ∈ stageEdges M rules (K + 1) :=
+      Or.inr ⟨i, q, ⟨y₁, hry₁⟩, rfl⟩
     have h1 : CanReachWord M rules E (.orig M.start) x₁ (bridgeStart rules i) := by
-      simpa using canReachWord_trans M rules hrx₁ (canReachWord_eps M rules hentry)
-    have h2 : CanReachWord M rules E (.orig M.start) (x₁ ++ (rules i).middle) q := by
-      simpa using canReachWord_trans M rules (canReachWord_trans M rules h1 hmid)
-        (canReachWord_eps M rules hexit)
-    exact (mem_language_satENFA_iff M rules).2 ⟨qy, hqy, canReachWord_trans M rules h2 hry₂⟩
+      simpa using canReachWord_trans M rules hrx₁
+        ⟨[none], rfl, LTS.MTr.single _ (hfix ▸ he1)⟩
+    have hmid : CanReachWord M rules E (.orig M.start) (x₁ ++ (rules i).middle) q := by
+      simpa using canReachWord_trans M rules
+        (canReachWord_trans M rules h1
+          (canReachWord_bridge_suffix M rules i ⟨0, Nat.zero_lt_succ _⟩))
+        ⟨[none], rfl, LTS.MTr.single _ (hfix ▸ he2)⟩
+    exact (mem_language_satENFA_iff M rules).2 ⟨qy, hqy, canReachWord_trans M rules hmid hry₂⟩
 
 end WithAutomaton
 
@@ -689,12 +408,11 @@ theorem IsRegular.spliceClosure {R : Set (PixtonRule α)} {L : _root_.Language �
   have : Finite R := hR.to_subtype
   obtain ⟨n, ⟨e⟩⟩ := Finite.exists_equiv_fin R
   let rules : Fin n → PixtonRule α := fun i => (e.symm i).val
-  have hrange : Set.range rules = R := by
-    ext r
-    exact ⟨fun ⟨i, hi⟩ => hi ▸ (e.symm i).property, fun hr => ⟨e ⟨r, hr⟩, by simp [rules]⟩⟩
+  have hrange : Set.range rules = R :=
+    Set.ext fun r =>
+      ⟨fun ⟨i, hi⟩ => hi ▸ (e.symm i).property, fun hr => ⟨e ⟨r, hr⟩, by simp [rules]⟩⟩
   obtain ⟨K, hfix⟩ := exists_stageEdges_fixed M rules
-  rw [← hrange]
-  exact IsRegular.iff_epsilon_nfa.2
+  exact hrange ▸ IsRegular.iff_epsilon_nfa.2
     ⟨SatS Q rules, inferInstance, satENFA M rules (stageEdges M rules K),
       language_satENFA_fixed_eq M rules hfix⟩
 
@@ -737,13 +455,12 @@ theorem exists_isRegular_not_finiteSplicing [Nonempty α] :
   obtain ⟨a⟩ := ‹Nonempty α›
   refine ⟨{w : List α | ∃ n : ℕ, w = List.replicate (2 * n) a}, ?_,
     fun R A hA => not_eq_spliceClosure_evenReplicate a R hA⟩
-  have hflat : ∀ n : ℕ, (List.replicate n [a, a]).flatten = List.replicate (2 * n) a := by
-    intro n
+  have hflat (n : ℕ) : (List.replicate n [a, a]).flatten = List.replicate (2 * n) a := by
     induction n with
     | zero => rfl
     | succ n ih =>
-      rw [List.replicate_succ, List.flatten_cons, ih,
-        show 2 * (n + 1) = 2 + 2 * n from by omega, List.replicate_add]
+      simp only [List.replicate_succ, List.flatten_cons, ih, show 2 * (n + 1) = 2 + 2 * n by omega,
+        List.replicate_add]
       rfl
   have heq : ({w : List α | ∃ n : ℕ, w = List.replicate (2 * n) a} : _root_.Language α) =
       ({[a, a]} : _root_.Language α)∗ := by
@@ -761,8 +478,8 @@ theorem ExtendedHSystem.isRegular_language {β : Type v} (H : ExtendedHSystem α
   have heq : H.language = H.generated.preimage f := by
     ext w
     change w.map Sum.inl ∈ H.generated ↔ f w ∈ H.generated
-    rw [show f w = List.flatMap (fun a => [Sum.inl a]) w from
-      congrFun (_root_.Language.Hom.lift_eq_flatMap _) w, ← List.map_eq_flatMap]
+    rw [show f w = w.map Sum.inl from
+      (congrFun (_root_.Language.Hom.lift_eq_flatMap _) w).trans (List.map_eq_flatMap ..).symm]
   exact heq ▸ IsRegular.preimage f (IsRegular.spliceClosure (hR.image _) hA)
 
 /-! ### DFA simulation by a finite extended H-system (`REG ⊆ EH(FIN, FIN)`) -/
@@ -812,136 +529,101 @@ private theorem append_state_unique {Q : Type} {k : ℕ}
     (hpre : ∀ r, Sum.inr (AuxSym.state r) ∉ pre)
     (heq : pre ++ [Sum.inr (.state q')] = x₁ ++ [Sum.inr (.state q)] ++ x₂) :
     x₁ = pre ∧ q' = q ∧ x₂ = [] := by
-  have hx₂ : x₂ = [] := by
-    rcases List.eq_nil_or_concat x₂ with rfl | ⟨y, c, rfl⟩
-    · rfl
-    · rw [List.concat_eq_append] at heq
-      have hdrop := congrArg List.dropLast heq
-      have h1 : (pre ++ [Sum.inr (AuxSym.state (k := k) q')]).dropLast = pre := by simp
-      have h2 : (x₁ ++ [Sum.inr (AuxSym.state (k := k) q)] ++ (y ++ [c])).dropLast =
-          x₁ ++ [Sum.inr (AuxSym.state (k := k) q)] ++ y := by
-        rw [← List.append_assoc, List.dropLast_concat]
-      rw [h1, h2] at hdrop
-      exact False.elim (hpre q (hdrop ▸ (by simp)))
-  subst hx₂
-  simp only [List.append_nil] at heq
-  have h1 : pre = x₁ := List.append_inj_left' heq rfl
-  have h2 : [Sum.inr (AuxSym.state (k := k) q')] = [Sum.inr (AuxSym.state (k := k) q)] :=
-    List.append_inj_right' heq rfl
-  simp only [List.cons.injEq, Sum.inr.injEq, AuxSym.state.injEq, and_true] at h2
-  exact ⟨h1.symm, h2, rfl⟩
+  rcases List.eq_nil_or_concat x₂ with rfl | ⟨y, c, rfl⟩
+  · simp only [List.append_nil] at heq
+    have h1 := List.append_inj_left' heq rfl
+    have h2 := List.append_inj_right' heq rfl
+    simp_all
+  · rw [List.concat_eq_append, ← List.append_assoc] at heq
+    exact (hpre q (List.append_inj_left' heq rfl ▸ by simp)).elim
+
+private def ValidPre {Q : Type} {k : ℕ} (M : DA.FinAcc Q α) (e : α ≃ Fin k)
+    (pre : List (α ⊕ AuxSym Q k)) (q : Q) : Prop :=
+  (∃ v : List α, M.mtr M.start v = q ∧ pre = v.map Sum.inl) ∨
+  (∃ (q₀ : Q) (a : α) (v : List α), M.mtr q₀ (a :: v) = q ∧
+    pre = [Sum.inr (.step q₀ (e a))] ++ (a :: v).map Sum.inl)
 
 private def simInvariant {Q : Type} {k : ℕ} (M : DA.FinAcc Q α) (e : α ≃ Fin k) :
     _root_.Language (α ⊕ AuxSym Q k) :=
-  {w |
+  {w | w = [Sum.inr .done] ∨
+    (∃ pre q, ValidPre M e pre q ∧ w = pre ++ [Sum.inr (.state q)]) ∨
     (∃ v : List α, M.mtr M.start v ∈ M.accept ∧ w = v.map Sum.inl) ∨
-    (∃ v : List α, w = v.map Sum.inl ++ [Sum.inr (.state (M.mtr M.start v))]) ∨
-    (∃ (q : Q) (a : α) (v : List α),
-      w = [Sum.inr (.step q (e a))] ++ (a :: v).map Sum.inl ++
-            [Sum.inr (.state (M.mtr q (a :: v)))] ∨
-      w = [Sum.inr (.step q (e a))] ++ (a :: v).map Sum.inl) ∨
-    w = [Sum.inr .done]}
+    (∃ q₀ a v, w = [Sum.inr (.step q₀ (e a))] ++ (a :: v).map Sum.inl)}
 
 private theorem simInvariant_eq_state_split {Q : Type} {k : ℕ}
     {M : DA.FinAcc Q α} {e : α ≃ Fin k} {x x₁ x₂ : List (α ⊕ AuxSym Q k)} {q : Q}
     (hx : x ∈ simInvariant M e) (heq : x = x₁ ++ [Sum.inr (.state q)] ++ x₂) :
-    (∃ v : List α, M.mtr M.start v = q ∧ x₁ = v.map Sum.inl) ∨
-    (∃ (q₀ : Q) (a₀ : α) (v : List α),
-      M.mtr q₀ (a₀ :: v) = q ∧ x₁ = [Sum.inr (.step q₀ (e a₀))] ++ (a₀ :: v).map Sum.inl) := by
+    ValidPre M e x₁ q ∧ x₂ = [] := by
   have hmem : Sum.inr (AuxSym.state q) ∈ x := heq ▸ by simp
-  rcases hx with ⟨v, _, rfl⟩ | ⟨v, rfl⟩ | ⟨q₀, a₀, v, rfl | rfl⟩ | rfl <;> simp at hmem
-  · obtain ⟨rfl, hqeq, _⟩ := append_state_unique (fun _ h => by simp at h) heq
-    exact Or.inl ⟨v, hqeq, rfl⟩
-  · obtain ⟨rfl, hqeq, _⟩ := append_state_unique (fun _ h => by simp at h) heq
-    exact Or.inr ⟨q₀, a₀, v, hqeq, rfl⟩
+  rcases hx with rfl | ⟨pre, q', hpre, rfl⟩ | ⟨v, _, rfl⟩ | ⟨q₀, a₀, v, rfl⟩
+  · simp at hmem
+  · have hno : ∀ r, Sum.inr (AuxSym.state r) ∉ pre := by
+      rcases hpre with ⟨v, _, rfl⟩ | ⟨q₀, a₀, v, _, rfl⟩ <;> intro r <;> simp
+    obtain ⟨rfl, rfl, rfl⟩ := append_state_unique hno heq
+    exact ⟨hpre, rfl⟩
+  · simp at hmem
+  · simp at hmem
 
 private theorem dfaExtendedHSystem_generated_le_simInvariant {Q : Type} {k : ℕ}
     (M : DA.FinAcc Q α) (e : α ≃ Fin k) :
     (dfaExtendedHSystem M e).generated ≤ simInvariant M e := by
   refine spliceClosure_le ?_ ?_
-  · intro w hw
-    rcases hw with (rfl | ⟨⟨q, a⟩, rfl⟩) | rfl
-    · exact Or.inr (Or.inl ⟨[], rfl⟩)
-    · exact Or.inr (Or.inr (Or.inl ⟨q, a, [], Or.inl (by simp [FLTS.mtr])⟩))
-    · exact Or.inr (Or.inr (Or.inr rfl))
+  · rintro w ((rfl | ⟨⟨q, a⟩, rfl⟩) | rfl)
+    · exact Or.inr (Or.inl ⟨[], M.start, Or.inl ⟨[], rfl, rfl⟩, rfl⟩)
+    · exact Or.inr (Or.inl ⟨_, M.tr q a, Or.inr ⟨q, a, [], rfl, rfl⟩, rfl⟩)
+    · exact Or.inl rfl
   · rintro z ⟨_, ⟨r, hr, rfl⟩, x, hx, y, hy, x₁, x₂, y₁, y₂, hxeq, hyeq, rfl⟩
     rcases hr with ⟨⟨q, a⟩, rfl⟩ | ⟨⟨q, hq⟩, rfl⟩
     · simp only [stepRule, SplicingRule.toPixton, List.nil_append, List.cons_append] at hxeq hyeq ⊢
-      have hy₂ : y₂ = [] := by
-        have hstep : Sum.inr (AuxSym.step q (e a)) ∈ y := hyeq ▸ by simp
-        have hst : Sum.inr (AuxSym.state (M.tr q a)) ∈ y := hyeq ▸ by simp
-        rcases hy with ⟨v, _, rfl⟩ | ⟨v, rfl⟩ | ⟨q₀, a₀, v, rfl | rfl⟩ | rfl <;>
-          try first | (solve | simp at hstep) | (solve | simp at hst)
-        have hyeq' : ([Sum.inr (AuxSym.step q₀ (e a₀))] ++ (a₀ :: v).map Sum.inl) ++
-              [Sum.inr (.state (M.mtr q₀ (a₀ :: v)))] =
-            (y₁ ++ [Sum.inr (.step q (e a)), Sum.inl a]) ++
-              [Sum.inr (.state (M.tr q a))] ++ y₂ := by
-          simpa [List.append_assoc] using hyeq
-        exact (append_state_unique (fun _ h => by simp at h) hyeq').2.2
-      subst hy₂
-      simp only [List.append_nil]
-      rcases simInvariant_eq_state_split hx hxeq with ⟨v, hqeq, rfl⟩ | ⟨q₀, a₀, v, hqeq, rfl⟩
-      · refine Or.inr (Or.inl ⟨v ++ [a], ?_⟩)
-        rw [List.map_append, FLTS.mtr_append_eq, hqeq]
-        simp [FLTS.mtr, List.append_assoc]
-      · refine Or.inr (Or.inr (Or.inl ⟨q₀, a₀, v ++ [a], Or.inl ?_⟩))
-        have hstep : M.mtr q₀ (a₀ :: (v ++ [a])) = M.tr q a := by
-          rw [show a₀ :: (v ++ [a]) = (a₀ :: v) ++ [a] from rfl, FLTS.mtr_append_eq, hqeq]
-          rfl
-        rw [hstep, show a₀ :: (v ++ [a]) = (a₀ :: v) ++ [a] from rfl, List.map_append]
-        simp [List.append_assoc]
+      obtain ⟨_, rfl⟩ := simInvariant_eq_state_split hy
+        (show y = (y₁ ++ [Sum.inr (.step q (e a)), Sum.inl a]) ++
+            [Sum.inr (.state (M.tr q a))] ++ y₂ by simpa [List.append_assoc] using hyeq)
+      refine Or.inr (Or.inl ⟨x₁ ++ [Sum.inl a], M.tr q a, ?_, by simp [List.append_assoc]⟩)
+      rcases (simInvariant_eq_state_split hx hxeq).1 with ⟨v, hqeq, rfl⟩ | ⟨q₀, a₀, v, hqeq, rfl⟩
+      · exact Or.inl ⟨v ++ [a], (FLTS.mtr_append_eq ..).trans (hqeq ▸ rfl), by simp⟩
+      · exact Or.inr ⟨q₀, a₀, v ++ [a],
+          (FLTS.mtr_append_eq (μs1 := a₀ :: v) (μs2 := [a])).trans (hqeq ▸ rfl), by simp⟩
     · simp only [acceptRule, SplicingRule.toPixton, List.nil_append, List.append_nil] at hxeq hyeq ⊢
       have hy₂ : y₂ = [] := by
         have hdn : Sum.inr (AuxSym.done (Q := Q) (k := k)) ∈ y := hyeq ▸ by simp
-        rcases hy with ⟨v, _, rfl⟩ | ⟨v, rfl⟩ | ⟨q₀, a₀, v, rfl | rfl⟩ | rfl <;>
-          try (solve | simp at hdn)
-        have hlen := congrArg List.length hyeq
-        simp only [List.length_cons, List.length_nil, List.length_append] at hlen
-        exact List.eq_nil_of_length_eq_zero (by omega)
+        rcases hy with rfl | ⟨_, _, hpre, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩
+        · have hlen := congrArg List.length hyeq
+          simp only [List.length_cons, List.length_nil, List.length_append] at hlen
+          exact List.eq_nil_of_length_eq_zero (by omega)
+        · rcases hpre with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> simp at hdn
+        · simp at hdn
+        · simp at hdn
       subst hy₂
-      simp only [List.append_nil]
-      rcases simInvariant_eq_state_split hx hxeq with ⟨v, hqeq, rfl⟩ | ⟨q₀, a₀, v, _, rfl⟩
-      · exact Or.inl ⟨v, hqeq.symm ▸ hq, rfl⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨q₀, a₀, v, Or.inr rfl⟩))
+      rw [List.append_nil]
+      rcases (simInvariant_eq_state_split hx hxeq).1 with ⟨v, hqeq, rfl⟩ | ⟨q₀, a₀, v, _, rfl⟩
+      · exact Or.inr (Or.inr (Or.inl ⟨v, hqeq.symm ▸ hq, rfl⟩))
+      · exact Or.inr (Or.inr (Or.inr ⟨q₀, a₀, v, rfl⟩))
 
 private theorem dfaExtendedHSystem_language_eq {Q : Type} {k : ℕ}
     (M : DA.FinAcc Q α) (e : α ≃ Fin k) :
     (dfaExtendedHSystem M e).language = Acceptor.language M := by
-  ext w
-  constructor
-  · intro hw
-    rcases dfaExtendedHSystem_generated_le_simInvariant M e hw with
-      ⟨v, hv, hveq⟩ | ⟨v, heq⟩ | ⟨q₀, a₀, v, heq | heq⟩ | heq
-    · exact (List.map_injective_iff.2 Sum.inl_injective hveq) ▸ hv
-    all_goals
-      have hmem := congrArg (fun l => ∃ s : AuxSym Q k, Sum.inr s ∈ l) heq
-      simp at hmem
-  · intro hw
-    have hactive : ∀ v : List α,
+  refine Set.ext fun w => ⟨fun hw => ?_, fun hw => ?_⟩
+  · rcases dfaExtendedHSystem_generated_le_simInvariant M e hw with
+      heq | ⟨_, _, _, heq⟩ | ⟨v, hv, hveq⟩ | ⟨_, _, _, heq⟩ <;>
+    first
+    | exact (List.map_injective_iff.2 Sum.inl_injective hveq) ▸ hv
+    | exact absurd (congrArg (fun l => ∃ s : AuxSym Q k, Sum.inr s ∈ l) heq) (by simp)
+  · have hactive : ∀ v : List α,
         v.map Sum.inl ++ [Sum.inr (.state (M.mtr M.start v))] ∈
-          (dfaExtendedHSystem M e).generated := by
-      intro v
+          (dfaExtendedHSystem M e).generated := fun v => by
       induction v using List.reverseRecOn with
       | nil => exact subset_spliceClosure _ _ (Or.inl (Or.inl rfl))
       | append_singleton v a ih =>
-        let q := M.mtr M.start v
-        have hax : [Sum.inr (.step q (e a)), Sum.inl a, Sum.inr (.state (M.tr q a))] ∈
+        have hres : v.map Sum.inl ++ [Sum.inl a, Sum.inr (.state (M.tr (M.mtr M.start v) a))] ∈
             (dfaExtendedHSystem M e).generated :=
-          subset_spliceClosure _ _ (Or.inl (Or.inr ⟨(q, a), rfl⟩))
-        have hrule : (stepRule M e q a).toPixton ∈
-            SplicingRule.toPixton '' (dfaExtendedHSystem M e).rules :=
-          ⟨_, Or.inl ⟨(q, a), rfl⟩, rfl⟩
-        have hres : v.map Sum.inl ++ [Sum.inl a, Sum.inr (.state (M.tr q a))] ∈
-            (dfaExtendedHSystem M e).generated := by
-          refine .splice hrule ih hax ⟨v.map Sum.inl, [], [], [], ?_, ?_, ?_⟩ <;>
-            simp [q, stepRule, SplicingRule.toPixton]
-        simpa [q, List.map_append, FLTS.mtr_append_eq, FLTS.mtr, List.append_assoc] using hres
-    have hdone : [Sum.inr AuxSym.done] ∈ (dfaExtendedHSystem M e).generated :=
-      subset_spliceClosure _ _ (Or.inr rfl)
-    have hacc : (acceptRule (M.mtr M.start w)).toPixton ∈
-        SplicingRule.toPixton '' (dfaExtendedHSystem M e).rules :=
-      ⟨_, Or.inr ⟨⟨M.mtr M.start w, hw⟩, rfl⟩, rfl⟩
-    refine .splice hacc (hactive w) hdone ⟨w.map Sum.inl, [], [], [], ?_, ?_, ?_⟩ <;>
+          .splice ⟨_, Or.inl ⟨(M.mtr M.start v, a), rfl⟩, rfl⟩ ih
+            (subset_spliceClosure _ _ (Or.inl (Or.inr ⟨(M.mtr M.start v, a), rfl⟩)))
+            ⟨v.map Sum.inl, [], [], [], by simp [stepRule, SplicingRule.toPixton],
+              by simp [stepRule, SplicingRule.toPixton],
+              by simp [stepRule, SplicingRule.toPixton]⟩
+        simpa [List.map_append, FLTS.mtr_append_eq, FLTS.mtr, List.append_assoc] using hres
+    refine .splice ⟨_, Or.inr ⟨⟨M.mtr M.start w, hw⟩, rfl⟩, rfl⟩ (hactive w)
+      (subset_spliceClosure _ _ (Or.inr rfl)) ⟨w.map Sum.inl, [], [], [], ?_, ?_, ?_⟩ <;>
       simp [acceptRule, SplicingRule.toPixton]
 
 end ExtendedSimulation
@@ -953,18 +635,16 @@ theorem isRegular_iff_exists_finite_extendedHSystem [Finite α] {L : _root_.Lang
     L.IsRegular ↔
       ∃ (β : Type) (_ : Finite β) (H : ExtendedHSystem α β),
         H.rules.Finite ∧ Set.Finite (H.axioms : Set (List (α ⊕ β))) ∧ H.language = L := by
-  constructor
-  · intro hL
-    obtain ⟨Q, hQ, M, rfl⟩ := IsRegular.iff_dfa.1 hL
-    obtain ⟨k, ⟨e⟩⟩ := Finite.exists_equiv_fin α
-    refine ⟨AuxSym Q k, inferInstance, dfaExtendedHSystem M e, ?_, ?_,
-      dfaExtendedHSystem_language_eq M e⟩
-    · exact (Set.finite_range (f := fun p : Q × α => _)).union
-        (Set.finite_range (f := fun q : {q // q ∈ M.accept} => _))
-    · exact ((Set.finite_singleton _).union
-        (Set.finite_range (f := fun p : Q × α => _))).union (Set.finite_singleton _)
-  · rintro ⟨β, _, H, hR, hA, rfl⟩
-    exact H.isRegular_language hR (IsRegular.of_finite hA)
+  refine ⟨fun hL => ?_,
+    fun ⟨_, _, H, hR, hA, h⟩ => h ▸ H.isRegular_language hR (IsRegular.of_finite hA)⟩
+  obtain ⟨Q, hQ, M, rfl⟩ := IsRegular.iff_dfa.1 hL
+  obtain ⟨k, ⟨e⟩⟩ := Finite.exists_equiv_fin α
+  exact ⟨AuxSym Q k, inferInstance, dfaExtendedHSystem M e,
+    (Set.finite_range (f := fun p : Q × α => _)).union
+      (Set.finite_range (f := fun q : {q // q ∈ M.accept} => _)),
+    ((Set.finite_singleton _).union (Set.finite_range (f := fun p : Q × α => _))).union
+      (Set.finite_singleton _),
+    dfaExtendedHSystem_language_eq M e⟩
 
 /-- Over an infinite alphabet `α`, the regular language `⊤` of all words cannot be generated by any
 extended H-system with finitely many rules and finitely many axioms, showing that `[Finite α]` is
@@ -973,17 +653,11 @@ theorem not_exists_finite_extendedHSystem_top [Infinite α] :
     ¬ ∃ (β : Type v) (H : ExtendedHSystem α β),
         H.rules.Finite ∧ Set.Finite (H.axioms : Set (List (α ⊕ β))) ∧ H.language = ⊤ := by
   rintro ⟨β, H, hR, hA, htop⟩
-  let S : Set (α ⊕ β) :=
-    (⋃ v ∈ H.axioms, {x | x ∈ v}) ∪ (⋃ r ∈ H.rules, {x | x ∈ r.toPixton.middle})
-  have hS : S.Finite :=
-    (hA.biUnion fun v _ => v.finite_toSet).union
-      (hR.biUnion fun r _ => r.toPixton.middle.finite_toSet)
-  have hpre : (Sum.inl ⁻¹' S : Set α).Finite := hS.preimage Sum.inl_injective.injOn
-  obtain ⟨c, hc⟩ := hpre.exists_notMem
-  have hmem : [Sum.inl c] ∈ H.generated := by
-    have : [c] ∈ H.language := htop.symm ▸ trivial
-    exact this
-  rcases mem_letters_of_mem_spliceClosure hmem List.mem_cons_self with
+  obtain ⟨c, hc⟩ := (((hA.biUnion fun v _ => v.finite_toSet).union
+    (hR.biUnion fun r _ => r.toPixton.middle.finite_toSet)).preimage
+      Sum.inl_injective.injOn).exists_notMem
+  rcases mem_letters_of_mem_spliceClosure
+      (show [c] ∈ H.language from htop.symm ▸ trivial) List.mem_cons_self with
     ⟨v, hv, hcv⟩ | ⟨_, ⟨r, hr, rfl⟩, hcr⟩
   · exact hc (Or.inl (Set.mem_biUnion hv hcv))
   · exact hc (Or.inr (Set.mem_biUnion hr hcr))

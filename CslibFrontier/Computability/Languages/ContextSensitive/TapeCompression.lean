@@ -135,62 +135,42 @@ private def stepEff {K : ℕ} (hK : 0 < K) (isOrigin : Bool) (s : Slot K) : Sign
 private def stepCoord {K : ℕ} (hK : 0 < K) (isOrigin : Bool) (s : Slot K) (dir : SignType) :
     StepRes K := stepEff hK isOrigin s (effectiveDir s.isNeg dir)
 
-private theorem div_mod_succ {K : ℕ} (hK : 0 < K) (n : ℕ) :
-    (n % K + 1 < K → (n + 1) / K = n / K ∧ (n + 1) % K = n % K + 1) ∧
-    (¬ n % K + 1 < K → (n + 1) / K = n / K + 1 ∧ (n + 1) % K = 0) := by
+private theorem stepEff_spec {K : ℕ} (hK : 0 < K) (isNeg : Bool) (n : ℕ) :
+    (let r := stepEff hK (decide (n / K = 0)) ⟨isNeg, ⟨n % K, Nat.mod_lt n hK⟩⟩ .pos
+     ((n / K : ℕ) : ℤ) + r.move = (((n + 1) / K : ℕ) : ℤ) ∧
+       r.slot = ⟨isNeg, ⟨(n + 1) % K, Nat.mod_lt _ hK⟩⟩) ∧
+    (let r := stepEff hK (decide ((n + 1) / K = 0)) ⟨isNeg, ⟨(n + 1) % K, Nat.mod_lt _ hK⟩⟩ .neg
+     (((n + 1) / K : ℕ) : ℤ) + r.move = ((n / K : ℕ) : ℤ) ∧
+       r.slot = ⟨isNeg, ⟨n % K, Nat.mod_lt n hK⟩⟩) := by
   have hdm := Nat.mod_add_div n K
   have hlt := Nat.mod_lt n hK
-  refine ⟨fun h => (Nat.div_mod_unique hK).mpr ⟨by omega, h⟩, fun h => ?_⟩
-  have hmul : 0 + K * (n / K + 1) = n + 1 := by
-    rw [Nat.mul_add_one]
-    omega
-  exact (Nat.div_mod_unique hK).mpr ⟨hmul, hK⟩
-private theorem stepEff_pos {K : ℕ} (hK : 0 < K) (isNeg : Bool) (n : ℕ) :
-    let res := stepEff hK (decide (n / K = 0)) ⟨isNeg, ⟨n % K, Nat.mod_lt n hK⟩⟩ .pos
-    ((n / K : ℕ) : ℤ) + res.move = (((n + 1) / K : ℕ) : ℤ) ∧
-      res.slot = ⟨isNeg, ⟨(n + 1) % K, Nat.mod_lt _ hK⟩⟩ := by
-  dsimp only [stepEff]
+  have hmul := Nat.mul_add_one K (n / K)
   by_cases h : n % K + 1 < K
-  · obtain ⟨hq, hr⟩ := (div_mod_succ hK n).1 h
-    rw [dite_eq_left h]
-    exact ⟨by simp [hq], congrArg (Slot.mk isNeg) (Fin.ext hr.symm)⟩
-  · obtain ⟨hq, hr⟩ := (div_mod_succ hK n).2 h
-    rw [dite_eq_right h]
-    exact ⟨by simp [hq, SignType.cast], congrArg (Slot.mk isNeg) (Fin.ext hr.symm)⟩
-private theorem stepEff_neg {K : ℕ} (hK : 0 < K) (isNeg : Bool) (m : ℕ) :
-    let res := stepEff hK (decide ((m + 1) / K = 0)) ⟨isNeg, ⟨(m + 1) % K, Nat.mod_lt _ hK⟩⟩ .neg
-    (((m + 1) / K : ℕ) : ℤ) + res.move = ((m / K : ℕ) : ℤ) ∧
-      res.slot = ⟨isNeg, ⟨m % K, Nat.mod_lt m hK⟩⟩ := by
-  dsimp only [stepEff]
-  by_cases h : m % K + 1 < K
-  · obtain ⟨hq, hr⟩ := (div_mod_succ hK m).1 h
-    rw [dite_eq_left (hr ▸ Nat.succ_pos _)]
-    exact ⟨by simp [hq], congrArg (Slot.mk isNeg) (Fin.ext (by simp [hr]))⟩
-  · obtain ⟨hq, hr⟩ := (div_mod_succ hK m).2 h
-    have hlt := Nat.mod_lt m hK
-    rw [dite_eq_right (hr ▸ Nat.lt_irrefl 0), decide_eq_false (hq ▸ Nat.succ_ne_zero _)]
-    refine ⟨by simp [hq, SignType.cast], congrArg (Slot.mk isNeg) (Fin.ext ?_)⟩
-    dsimp only
-    omega
+  · have ⟨hq, hr⟩ : (n + 1) / K = n / K ∧ (n + 1) % K = n % K + 1 :=
+      (Nat.div_mod_unique hK).mpr ⟨by omega, h⟩
+    simp [stepEff, h, hq, hr]
+  · have ⟨hq, hr⟩ : (n + 1) / K = n / K + 1 ∧ (n + 1) % K = 0 :=
+      (Nat.div_mod_unique hK).mpr ⟨by omega, hK⟩
+    have hmod : n % K = K - 1 := by omega
+    simp [stepEff, hq, hr, hmod, show ¬ K - 1 + 1 < K by omega, SignType.cast]
 private theorem stepCoord_spec {K : ℕ} (hK : 0 < K) (z : ℤ) (dir : SignType) :
     let res := stepCoord hK (decide (blockOfInt K z = 0)) (slotOfInt hK z) dir
     (blockOfInt K z : ℤ) + res.move = (blockOfInt K (z + dir) : ℤ) ∧
       res.slot = slotOfInt hK (z + dir) := by
   match z, dir with
   | .ofNat _, .zero | .negSucc _, .zero => simp [stepCoord, stepEff, effectiveDir, slotOfInt]
-  | .ofNat n, .pos => exact stepEff_pos hK false n
+  | .ofNat n, .pos => exact (stepEff_spec hK false n).1
   | .ofNat 0, .neg =>
     rw [show Int.ofNat 0 + (SignType.neg.cast : ℤ) = Int.negSucc 0 from rfl]
     simp [stepCoord, stepEff, effectiveDir, blockOfInt, slotOfInt, magOfInt]
   | .ofNat (m + 1), .neg =>
     rw [show Int.ofNat (m + 1) + (SignType.neg.cast : ℤ) = Int.ofNat m from
       Int.add_neg_cancel_right (m : ℤ) 1]
-    exact stepEff_neg hK false m
-  | .negSucc n, .neg => exact stepEff_pos hK true n
+    exact (stepEff_spec hK false m).2
+  | .negSucc n, .neg => exact (stepEff_spec hK true n).1
   | .negSucc 0, .pos =>
-    rw [show Int.negSucc 0 + (SignType.pos.cast : ℤ) = Int.ofNat 0 from rfl]
-    simp [stepCoord, stepEff, effectiveDir, blockOfInt, slotOfInt, magOfInt]
-  | .negSucc (m + 1), .pos => exact stepEff_neg hK true m
+    simp [stepCoord, stepEff, effectiveDir, blockOfInt, slotOfInt, magOfInt, SignType.cast]
+  | .negSucc (m + 1), .pos => exact (stepEff_spec hK true m).2
 
 /-! ### Compressed machine and step simulation -/
 
@@ -276,90 +256,72 @@ private theorem SimRel.apply {c : Cfg 1 M.Symbol M.State inp} {c' : CompCfg M K 
     (h : SimRel M hK c c') (act : Action 1 M.Symbol M.State) :
     SimRel M hK (act.apply c)
       ((compAction hK (slotOfInt hK (c.workTapePos 0)) (c'.workTapeSymbols 0) act).apply c') := by
-  let z := c.workTapePos 0
-  let b₀ := blockOfInt K z
-  have horig : (decodeCell (c'.workTapeSymbols 0)).isOrigin = decide (b₀ = 0) := by
-    simp only [Cfg.workTapeSymbols, h.workTapePos, h.originMark, b₀, z]
-  have hsc := stepCoord_spec hK z (act.workTapes 0).2
-  rw [← horig] at hsc
-  refine ⟨by simp only [Action.apply, compAction, hsc.2, z], ?_,
-    by simp only [Action.apply, compAction, h.workTapePos, hsc.1, z], ?_, ?_, ?_⟩
-  · have h1 := val_moveInputPos_eq c'.inputPos act.inputTape
-    have h2 := val_moveInputPos_eq c.inputPos act.inputTape
-    have hlen : (ioMap K inp).length = inp.length := List.length_map _
-    have hpos := h.inputPos
-    dsimp only [Action.apply, compAction]
+  have horig : (decodeCell (c'.workTapeSymbols 0)).isOrigin =
+      decide (blockOfInt K (c.workTapePos 0) = 0) := by
+    simp only [Cfg.workTapeSymbols, h.workTapePos, h.originMark]
+  have hsc := horig ▸ stepCoord_spec hK (c.workTapePos 0) (act.workTapes 0).2
+  refine ⟨by simp only [Action.apply, compAction, hsc.2], ?_,
+    by simp only [Action.apply, compAction, h.workTapePos, hsc.1], ?_, ?_,
+    by rcases ho : act.output with _ | a <;> simp [Action.apply, compAction, ioMap, h.output, ho]⟩
+  · have := val_moveInputPos_eq c'.inputPos act.inputTape
+    have := val_moveInputPos_eq c.inputPos act.inputTape
+    have := h.inputPos
+    simp only [Action.apply, compAction, ioMap, List.length_map] at *
     omega
   · intro b
-    cases hw : (act.workTapes 0).1 with
-    | none => simp only [Action.apply, compAction, hw, h.originMark]
-    | some sym =>
-      simp only [Action.apply, compAction, hw, h.workTapePos]
-      by_cases hb : b = b₀
+    rcases hw : (act.workTapes 0).1 with _ | sym
+    · simp [Action.apply, compAction, hw, h.originMark]
+    · simp only [Action.apply, compAction, hw, h.workTapePos]
+      by_cases hb : b = blockOfInt K (c.workTapePos 0)
       · rw [hb]
-        update_simp
-        exact horig
+        update_simp using horig
       · update_simp using h.originMark b
   · intro z'
-    cases hw : (act.workTapes 0).1 with
-    | none => simp only [Action.apply, compAction, hw, h.tapeContents]
-    | some sym =>
-      simp only [Action.apply, compAction, hw, h.workTapePos]
-      by_cases hb : blockOfInt K z' = b₀
+    rcases hw : (act.workTapes 0).1 with _ | sym
+    · simp [Action.apply, compAction, hw, h.tapeContents]
+    · simp only [Action.apply, compAction, hw, h.workTapePos]
+      by_cases hb : blockOfInt K z' = blockOfInt K (c.workTapePos 0)
       · rw [hb]
         update_simp
-        rw [decodeCell]
-        dsimp only
+        change Function.update (decodeCell (c'.workTapeSymbols 0)).cells _ sym _ = _
         by_cases hs : slotOfInt hK z' = slotOfInt hK (c.workTapePos 0)
         · rw [hs, eq_of_coord_eq hb hs]
           update_simp
         · have hz : z' ≠ c.workTapePos 0 := fun h' => hs (h' ▸ rfl)
-          have hb' : blockOfInt K z' = blockOfInt K (c.workTapePos 0) := hb
           update_simp
-          rw [Cfg.workTapeSymbols, h.workTapePos, ← hb', h.tapeContents]
-      · have hz : z' ≠ c.workTapePos 0 := fun h' => hb (h' ▸ rfl)
+          simp [Cfg.workTapeSymbols, h.workTapePos, ← hb, h.tapeContents]
+      · have hz : z' ≠ c.workTapePos 0 := fun h' => hb (congrArg (blockOfInt K) h')
         update_simp using h.tapeContents z'
-  · simp only [Action.apply, compAction, ioMap, h.output, List.map_append]
-    cases act.output <;> rfl
 private theorem simRel_step_forward {c c₂ : Cfg 1 M.Symbol M.State inp} {c' : CompCfg M K inp}
     (h : SimRel M hK c c') (hstep : M.ntm.Step c c₂) :
     ∃ c₂', (compNTM M hK).Step c' c₂' ∧ SimRel M hK c₂ c₂' := by
   rcases hq : c.state with _ | q
-  · rw [(MultiTapeNTM.step_of_halt hq).mp hstep]
-    exact ⟨c', (MultiTapeNTM.step_of_halt (show c'.state = none from h.state.trans (hq ▸ rfl))).mpr
-      rfl, h⟩
+  · exact ⟨c', (MultiTapeNTM.step_of_halt (h.state.trans (hq ▸ rfl))).mpr rfl,
+      (MultiTapeNTM.step_of_halt hq).mp hstep ▸ h⟩
   · simp only [MultiTapeNTM.Step, hq] at hstep
     obtain ⟨act, htr, rfl⟩ := hstep
     obtain ⟨hinp, hwork⟩ := h.decode_heads
-    have hq' : c'.state = some (.sim q (slotOfInt hK (c.workTapePos 0))) := h.state.trans (hq ▸ rfl)
     refine ⟨_, ?_, h.apply act⟩
-    rw [MultiTapeNTM.Step, hq']
+    rw [MultiTapeNTM.Step, h.state, hq, Option.map_some]
     exact ⟨_, ⟨act, by rwa [hinp, hwork], rfl⟩, rfl⟩
 private theorem simRel_step_backward {c : Cfg 1 M.Symbol M.State inp} {c' c₂' : CompCfg M K inp}
     (h : SimRel M hK c c') (hstep : (compNTM M hK).Step c' c₂') :
     ∃ c₂, M.ntm.Step c c₂ ∧ SimRel M hK c₂ c₂' := by
   rcases hq : c.state with _ | q
-  · rw [(MultiTapeNTM.step_of_halt (show c'.state = none from h.state.trans (hq ▸ rfl))).mp hstep]
-    exact ⟨c, (MultiTapeNTM.step_of_halt hq).mpr rfl, h⟩
-  · have hq' : c'.state = some (.sim q (slotOfInt hK (c.workTapePos 0))) := h.state.trans (hq ▸ rfl)
-    simp only [MultiTapeNTM.Step, hq', compNTM] at hstep
+  · exact ⟨c, (MultiTapeNTM.step_of_halt hq).mpr rfl,
+      (MultiTapeNTM.step_of_halt (h.state.trans (hq ▸ rfl))).mp hstep ▸ h⟩
+  · simp only [MultiTapeNTM.Step, h.state, hq, Option.map_some, compNTM] at hstep
     obtain ⟨_, ⟨act, htr, rfl⟩, rfl⟩ := hstep
     obtain ⟨hinp, hwork⟩ := h.decode_heads
-    rw [hinp, hwork] at htr
     refine ⟨act.apply c, ?_, h.apply act⟩
     rw [MultiTapeNTM.Step, hq]
-    exact ⟨act, htr, rfl⟩
+    exact ⟨act, by rwa [← hinp, ← hwork], rfl⟩
 
-private theorem eq_head_of_length_zero {α : Type*} {r : SetRel α α} {p : RelSeries r}
-    (h0 : p.length = 0) {x : α} (hx : x ∈ p) : x = p.head :=
-  let ⟨_, hj⟩ := hx
-  hj ▸ congrArg p (Fin.ext (by omega))
 private theorem compNTM_lift_forward (hK : 0 < K)
     (p : M.ntm.RunPath inp) (hp : p.head = M.ntm.initCfg inp) :
     ∃ p' : (compNTM M hK).ComputationPath (ioMap K inp), SimRel M hK p.last p'.last := by
   induction p using RelSeries.inductionOn' with
   | singleton c =>
-    simp only [RelSeries.head_singleton] at hp
     subst hp
     let c₀' := (compNTM M hK).initCfg (ioMap K inp)
     exact ⟨⟨(RelSeries.singleton _ c₀').snoc _ (⟨initAction M hK, rfl, rfl⟩ :
@@ -373,35 +335,28 @@ private theorem compNTM_lift_forward (hK : 0 < K)
 private theorem compNTM_lift_backward (hK : 0 < K)
     (p' : (compNTM M hK).RunPath (ioMap K inp))
     (hp' : p'.head = (compNTM M hK).initCfg (ioMap K inp)) :
-    p'.length = 0 ∨
+    (p'.last = (compNTM M hK).initCfg (ioMap K inp) ∧ ∀ c' ∈ p', c'.workTapePos 0 = 0) ∨
       ∃ p : M.ntm.ComputationPath inp, SimRel M hK p.last p'.last ∧
         ∀ c' ∈ p', c'.workTapePos 0 = 0 ∨
           ∃ c ∈ p.toRunPath, c'.workTapePos 0 = (blockOfInt K (c.workTapePos 0) : ℤ) := by
-  let c₀' := (compNTM M hK).initCfg (ioMap K inp)
   induction p' using RelSeries.inductionOn' with
-  | singleton c' => exact .inl rfl
+  | singleton c' => exact .inl ⟨hp', fun _ ⟨_, hi⟩ => hi ▸ congrArg (·.workTapePos 0) hp'⟩
   | snoc q' c' hc' ih =>
-    have hq' : q'.head = c₀' := (RelSeries.head_snoc q' c' hc').symm.trans hp'
-    rcases ih hq' with hlen0 | ⟨p, hrel, hpos⟩
-    · right
-      have hc'_eq : c' = (initAction M hK).apply c₀' := by
-        change (compNTM M hK).Step q'.last c' at hc'
-        rw [(eq_head_of_length_zero hlen0 q'.last_mem).trans hq'] at hc'
-        obtain ⟨_, rfl, rfl⟩ := hc'
-        rfl
-      refine ⟨⟨RelSeries.singleton _ (M.ntm.initCfg inp), rfl⟩,
-        by simpa only [RelSeries.last_snoc, RelSeries.last_singleton, hc'_eq] using
-          simRel_init M hK inp, fun x hx => .inl ?_⟩
-      rcases RelSeries.mem_snoc.mp hx with hx | rfl
-      · exact congrArg (·.workTapePos 0) ((eq_head_of_length_zero hlen0 hx).trans hq')
-      · simp [hc'_eq, initAction, Action.apply, c₀']
-    · right
-      obtain ⟨c, hstep, hrel'⟩ := simRel_step_backward hrel hc'
-      refine ⟨⟨p.toRunPath.snoc c hstep, (RelSeries.head_snoc _ _ _).trans p.head_eq⟩,
-        by simpa only [RelSeries.last_snoc] using hrel', fun x hx => ?_⟩
-      rcases RelSeries.mem_snoc.mp hx with hx | rfl
-      · exact (hpos x hx).imp_right fun ⟨y, hy, hp⟩ => ⟨y, by simp [RelSeries.mem_snoc, hy], hp⟩
-      · exact .inr ⟨c, by simp [RelSeries.mem_snoc], hrel'.workTapePos⟩
+    rcases ih ((RelSeries.head_snoc q' c' hc').symm.trans hp') with ⟨hlast, hzero⟩ | ⟨p, hrel, hpos⟩
+    · change (compNTM M hK).Step q'.last c' at hc'
+      rw [hlast] at hc'
+      obtain ⟨_, rfl, rfl⟩ := hc'
+      exact .inr ⟨⟨RelSeries.singleton _ (M.ntm.initCfg inp), rfl⟩,
+        by simpa only [RelSeries.last_snoc, RelSeries.last_singleton] using simRel_init M hK inp,
+        fun x hx => .inl <| (RelSeries.mem_snoc.mp hx).elim (hzero x)
+          fun h => h ▸ by simp [initAction, Action.apply]⟩
+    · obtain ⟨c, hstep, hrel'⟩ := simRel_step_backward hrel hc'
+      exact .inr ⟨⟨p.toRunPath.snoc c hstep, (RelSeries.head_snoc _ _ _).trans p.head_eq⟩,
+        by simpa only [RelSeries.last_snoc] using hrel',
+        fun x hx => (RelSeries.mem_snoc.mp hx).elim
+          (fun hx => (hpos x hx).imp_right
+            fun ⟨y, hy, hp⟩ => ⟨y, by simp [RelSeries.mem_snoc, hy], hp⟩)
+          fun h => .inr ⟨c, by simp [RelSeries.mem_snoc], h ▸ hrel'.workTapePos⟩⟩
 private theorem compNTM_runsInSpace (hK : 0 < K) {s : ℕ} (hs : M.ntm.RunsInSpace inp s) :
     (compNTM M hK).RunsInSpace (ioMap K inp) ((s - 1) / K + 1) := by
   intro p'
@@ -410,10 +365,9 @@ private theorem compNTM_runsInSpace (hK : 0 < K) {s : ℕ} (hs : M.ntm.RunsInSpa
   refine (MultiTapeNTM.RunPath.space_le_sum_card p'.toRunPath (S := fun _ => S)
     fun c' hc' i => ?_).trans (by simp [S, Int.card_Icc])
   rw [Fin.eq_zero i]
-  rcases compNTM_lift_backward hK p'.toRunPath p'.head_eq with hlen0 | ⟨p, -, hpos⟩
-  · exact (congrArg (·.workTapePos 0) ((eq_head_of_length_zero hlen0 hc').trans p'.head_eq)).symm ▸
-      hmem0
-  · rcases hpos c' hc' with h0 | ⟨c, ⟨j, rfl⟩, hce⟩
+  rcases compNTM_lift_backward hK p'.toRunPath p'.head_eq with ⟨-, hzero⟩ | ⟨p, -, hpos⟩
+  · exact hzero c' hc' ▸ hmem0
+  · rcases hpos c' hc' with h0 | ⟨_, ⟨j, rfl⟩, hce⟩
     · exact h0 ▸ hmem0
     · have hhead := (RelSeries.head_take p.toRunPath j).trans p.head_eq
       have hlt := (MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape (p.toRunPath.take j) 0
@@ -422,11 +376,12 @@ private theorem compNTM_runsInSpace (hK : 0 < K) {s : ℕ} (hs : M.ntm.RunsInSpa
         simpa [MultiTapeNTM.ComputationPath.space, MultiTapeNTM.RunPath.space,
           MultiTapeNTM.RunPath.spaceUsedByTape] using Finset.card_le_card
           (MultiTapeNTM.RunPath.visitedByTapeHead_take_subset p.toRunPath j 0)
-      have hmag : ∀ z : ℤ, magOfInt z ≤ z.natAbs := fun z => by cases z <;> simp [magOfInt]
-      rw [RelSeries.last_take] at hlt
+      have hmag :
+          magOfInt ((p.toRunPath j).workTapePos 0) ≤ ((p.toRunPath j).workTapePos 0).natAbs := by
+        cases (p.toRunPath j).workTapePos 0 <;> simp [magOfInt]
       exact hce ▸ Finset.mem_Icc.mpr ⟨Int.natCast_nonneg _, Int.ofNat_le.mpr <|
-        Nat.div_le_div_right ((hmag _).trans (Nat.le_sub_one_of_lt (hlt.trans_le (hsub.trans
-          (hs p)))))⟩
+        Nat.div_le_div_right (hmag.trans (Nat.le_sub_one_of_lt
+          (((RelSeries.last_take p.toRunPath j) ▸ hlt).trans_le (hsub.trans (hs p)))))⟩
 
 end Simulation
 
@@ -480,10 +435,8 @@ theorem compress_language (M : LinearBoundedAutomaton T) (K : ℕ) (hK : 0 < K) 
     (ioMap_framedInput M K w).symm]
   constructor
   · rintro ⟨p', hhalt', hout'⟩
-    rcases compNTM_lift_backward hK p'.toRunPath p'.head_eq with hlen0 | ⟨p, hrel, -⟩
-    · exact absurd ((congrArg Cfg.state
-        ((eq_head_of_length_zero hlen0 p'.toRunPath.last_mem).trans p'.head_eq)).symm.trans hhalt')
-        (Option.some_ne_none _)
+    rcases compNTM_lift_backward hK p'.toRunPath p'.head_eq with ⟨hlast, -⟩ | ⟨p, hrel, -⟩
+    · exact absurd (congrArg Cfg.state hlast |>.symm.trans hhalt') (Option.some_ne_none _)
     · exact ⟨p, Option.map_eq_none_iff.mp (hrel.state.symm.trans hhalt'),
         List.map_injective_iff.mpr (fun _ _ h => CompSymbol.io.inj h)
           (hrel.output.symm.trans hout')⟩
@@ -497,11 +450,9 @@ theorem compress_isExactSpace (M : LinearBoundedAutomaton T) :
   intro w
   refine (M.compress_runsInSpace (M.spaceCoeff + M.spaceConst + 1) (Nat.succ_pos _)
     (M.runsInLinearSpace w)).mono (Nat.succ_le_of_lt (Nat.div_lt_of_lt_mul ?_))
-  have h1 := Nat.le_mul_of_pos_right M.spaceConst (Nat.le_max_right w.length 1)
-  have h2 := Nat.mul_le_mul_left M.spaceCoeff (Nat.le_max_left w.length 1)
-  have hmul : (M.spaceCoeff + M.spaceConst + 1) * max w.length 1 =
-      M.spaceCoeff * max w.length 1 + M.spaceConst * max w.length 1 + max w.length 1 := by
-    simp only [Nat.add_mul, Nat.one_mul]
+  have := Nat.le_mul_of_pos_right M.spaceConst (Nat.le_max_right w.length 1)
+  have := Nat.mul_le_mul_left M.spaceCoeff (Nat.le_max_left w.length 1)
+  simp only [Nat.add_mul, Nat.one_mul]
   omega
 
 /-- Every linear-bounded automaton has an equivalent exact-space linear-bounded automaton. -/

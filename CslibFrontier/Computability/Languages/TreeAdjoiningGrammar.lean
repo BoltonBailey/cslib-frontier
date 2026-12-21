@@ -158,34 +158,32 @@ variable {A : RankedAlphabet.{u}} {C : Type u} [Fintype C] [DecidableEq C]
 
 @[simp] theorem RTree.forgetConstraint_setRootConstraint (c : C)
     (t : RTree (A.withConstraint C)) :
-    (t.setRootConstraint c).forgetConstraint = t.forgetConstraint := by
-  cases t
-  rfl
+    (t.setRootConstraint c).forgetConstraint = t.forgetConstraint :=
+  match t with | .node _ _ => rfl
 
-private theorem RTree.forgetConstraint_tagConstraint (c : C) (t : RTree A) :
-    (t.tagConstraint c).forgetConstraint = t := by
-  induction t with
-  | node f children ih =>
-    simp [RTree.tagConstraint, ih]
+private theorem RTree.forgetConstraint_tagConstraint (c : C) :
+    ∀ t : RTree A, (t.tagConstraint c).forgetConstraint = t
+  | .node _ ch =>
+      congrArg (RTree.node _) (funext fun i => forgetConstraint_tagConstraint c (ch i))
 
 /-- Erasing constraints commutes with single-hole context substitution. -/
 theorem Context.forgetConstraint_subst (ctx : Context (A.withConstraint C))
     (t : RTree (A.withConstraint C)) :
-    (ctx.subst t).forgetConstraint = ctx.forgetConstraint.subst t.forgetConstraint := by
-  fun_induction ctx.subst t with
-  | case1 => rfl
-  | case2 _ _ _ _ _ ih =>
-    simp only [RTree.forgetConstraint_node, forgetConstraint_node, subst_node,
-      apply_dite RTree.forgetConstraint, ih]
+    (ctx.subst t).forgetConstraint = ctx.forgetConstraint.subst t.forgetConstraint :=
+  match ctx with
+  | .hole => rfl
+  | .node _ _ hc _ => by
+      simp only [RTree.forgetConstraint_node, forgetConstraint_node, subst_node,
+        apply_dite RTree.forgetConstraint, forgetConstraint_subst hc t]
 
 /-- Erasing constraints commutes with iterated single-hole context substitution. -/
 theorem Context.forgetConstraint_iter (ctx : Context (A.withConstraint C)) (n : ℕ)
     (t : RTree (A.withConstraint C)) :
-    (ctx.iter n t).forgetConstraint = ctx.forgetConstraint.iter n t.forgetConstraint := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [iter_succ, iter_succ, forgetConstraint_subst, ih]
+    (ctx.iter n t).forgetConstraint = ctx.forgetConstraint.iter n t.forgetConstraint :=
+  match n with
+  | 0 => rfl
+  | n + 1 => by
+      rw [iter_succ, iter_succ, forgetConstraint_subst, forgetConstraint_iter ctx n t]
 
 end ConstraintLaws
 
@@ -361,22 +359,18 @@ abbrev Derives (G : TreeAdjoiningGrammar T) :
 /-- A single TAG step lifts into any enclosing single-hole context. -/
 theorem Step.in_context {G : TreeAdjoiningGrammar T} (c₀ : Context G.annotatedAlphabet)
     {t₁ t₂ : RTree G.annotatedAlphabet} (h : G.Step t₁ t₂) :
-    G.Step (c₀.subst t₁) (c₀.subst t₂) := by
-  cases h with
-  | subst c s κ ch X i hleaf hroot =>
-    rw [← Context.comp_subst, ← Context.comp_subst]
-    exact .subst (c₀.comp c) s κ ch X i hleaf hroot
-  | adjoin c t X b hnode hallow haux =>
-    rw [← Context.comp_subst, ← Context.comp_subst]
-    exact .adjoin (c₀.comp c) t X b hnode hallow haux
+    G.Step (c₀.subst t₁) (c₀.subst t₂) :=
+  match h with
+  | .subst c s κ ch X i hleaf hroot =>
+      Context.comp_subst .. ▸ Context.comp_subst .. ▸ .subst (c₀.comp c) s κ ch X i hleaf hroot
+  | .adjoin c t X b hnode hallow haux =>
+      Context.comp_subst .. ▸ Context.comp_subst .. ▸ .adjoin (c₀.comp c) t X b hnode hallow haux
 
 /-- Multi-step TAG derivations lift into any enclosing single-hole context. -/
 theorem Derives.in_context {G : TreeAdjoiningGrammar T} (c₀ : Context G.annotatedAlphabet)
     {t₁ t₂ : RTree G.annotatedAlphabet} (h : G.Derives t₁ t₂) :
-    G.Derives (c₀.subst t₁) (c₀.subst t₂) := by
-  induction h with
-  | refl => exact .refl
-  | tail _ hs ih => exact ih.tail (hs.in_context c₀)
+    G.Derives (c₀.subst t₁) (c₀.subst t₂) :=
+  Relation.ReflTransGen.lift c₀.subst (fun _ _ => Step.in_context c₀) _ _ h
 
 /-- Frontier yield law for TAG substitution: replacing the hole of `c` by `α` inserts `α`'s yield
 between the left and right frontier yields of `c`. -/
@@ -400,9 +394,8 @@ theorem yield_step_adjoin (c : Context G.annotatedAlphabet) (t : RTree G.annotat
         t.forgetConstraint.yield.map G.termLabel ++
         (G.auxTree b).ctx.forgetConstraint.rightYield.map G.termLabel ++
         c.forgetConstraint.rightYield.map G.termLabel := by
-  rw [Context.forgetConstraint_subst, Context.forgetConstraint_subst,
-    RTree.forgetConstraint_setRootConstraint, Context.yield_subst, Context.yield_subst]
-  simp only [List.map_append, List.append_assoc]
+  simp only [Context.forgetConstraint_subst, RTree.forgetConstraint_setRootConstraint,
+    Context.yield_subst, List.map_append, List.append_assoc]
 
 /-- An annotated derived tree is *complete* when it contains no unresolved substitution leaves
 and no node with an unsatisfied obligatory adjoining (`OA`) constraint. -/
@@ -507,32 +500,12 @@ private def cfgEmbed {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
       | .inl _ => rfl
       | .inr _ => rfl)
 
-private theorem cfgEmbed_apply_leaf {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
-    (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    (a : T₀) (ch : Fin 0 → RTree ((ruleAlphabet g₀).withLeaves T₀)) :
-    (cfgEmbed g₀).apply (.node (.inr a) ch) = .node (.inr a) Fin.elim0 := by
-  rw [TreeHom.apply_node]
-  simp only [cfgEmbed, TreeHom.ofRelabeling, RTreeTerm.subst]
-  exact congrArg (RTree.node _) (Subsingleton.elim _ _)
-
-private theorem cfgEmbed_apply_rule {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
-    (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    (r : { r // r ∈ g₀.rules })
-    (ch : Fin r.val.output.length → RTree ((ruleAlphabet g₀).withLeaves T₀)) :
-    (cfgEmbed g₀).apply (.node (.inl r) ch) =
-      .node (.inl (.inl r)) fun i => (cfgEmbed g₀).apply (ch i) := by
-  rw [TreeHom.apply_node]
-  rfl
-
 private theorem cfgEmbed_yield {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
-    (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    (d : RTree ((ruleAlphabet g₀).withLeaves T₀)) :
-    ((cfgEmbed g₀).apply d).yield = d.yield := by
-  induction d with
-  | node s ch ih =>
-    cases s with
-    | inr a => rw [cfgEmbed_apply_leaf]; rfl
-    | inl r => rw [cfgEmbed_apply_rule, RTree.yield_node, RTree.yield_node]; simp [ih]
+    (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT] :
+    ∀ d : RTree ((ruleAlphabet g₀).withLeaves T₀), ((cfgEmbed g₀).apply d).yield = d.yield
+  | .node (.inr _) _ => rfl
+  | .node (.inl _) ch =>
+      congrArg (List.flatten ∘ List.ofFn) (funext fun i => cfgEmbed_yield g₀ (ch i))
 
 private inductive IsPartialDeriv {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT] :
@@ -550,146 +523,104 @@ private theorem isPartialDeriv_initTree {T₀ : Type} [Fintype T₀] [DecidableE
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
     {T : Type u} (toT : T₀ → T) (r : { r // r ∈ g₀.rules }) :
     IsPartialDeriv g₀ (.nonterminal r.val.input)
-      ((ofFinCFG g₀ toT).initTree r).forgetConstraint := by
-  refine .rule r _ fun i => ?_
-  cases hsym : r.val.output[i] with
-  | terminal a => simpa [ofFinCFG, hsym] using IsPartialDeriv.terminal (g₀ := g₀) a _
-  | nonterminal B => simpa [ofFinCFG, hsym] using IsPartialDeriv.subst (g₀ := g₀) B _
+      ((ofFinCFG g₀ toT).initTree r).forgetConstraint :=
+  .rule r _ fun i => by
+    cases h : r.val.output[i] <;>
+      simp only [ofFinCFG, h, RTree.forgetConstraint_node] <;> constructor
 
 private theorem isPartialDeriv_subst_context {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    (c : Context ((cfgOpAlphabet g₀).withLeaves T₀))
     {X : g₀.NT} {ch : Fin 0 → RTree ((cfgOpAlphabet g₀).withLeaves T₀)}
     {u : RTree ((cfgOpAlphabet g₀).withLeaves T₀)} (hu : IsPartialDeriv g₀ (.nonterminal X) u) :
-    ∀ {s : Symbol T₀ g₀.NT},
+    ∀ (c : Context ((cfgOpAlphabet g₀).withLeaves T₀)) {s : Symbol T₀ g₀.NT},
       IsPartialDeriv g₀ s (c.subst (.node (.inl (.inr X)) ch)) →
-      IsPartialDeriv g₀ s (c.subst u) := by
-  induction c with
-  | hole =>
-    rintro _ ⟨⟩
-    exact hu
-  | node sym idx hc oc ih =>
-    intro s h
-    rcases sym with (r | _) | _
-    · cases h with
-      | rule _ _ hch =>
-        refine .rule r _ fun i => ?_
+      IsPartialDeriv g₀ s (c.subst u)
+  | .hole, _, .subst _ _ => hu
+  | .node (.inl (.inl r)) _ hc _, _, .rule _ _ hch =>
+      .rule r _ fun i => by
         split_ifs with hi
-        · exact hi ▸ ih (by simpa [hi] using hch i)
+        · exact hi ▸ isPartialDeriv_subst_context g₀ hu hc (by simpa [hi] using hch i)
         · simpa [hi] using hch i
-    · exact idx.elim0
-    · exact idx.elim0
+  | .node (.inl (.inr _)) idx _ _, _, _ | .node (.inr _) idx _ _, _, _ => idx.elim0
 
 private theorem isPartialDeriv_of_step {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
     {T : Type u} (toT : T₀ → T) {s : Symbol T₀ g₀.NT}
     {t₁ t₂ : RTree (ofFinCFG g₀ toT).annotatedAlphabet}
-    (hp : IsPartialDeriv g₀ s t₁.forgetConstraint) (hstep : (ofFinCFG g₀ toT).Step t₁ t₂) :
-    IsPartialDeriv g₀ s t₂.forgetConstraint := by
-  cases hstep with
-  | adjoin _ _ _ b => exact Empty.elim b
-  | subst c sym κ ch X r hleaf hroot =>
-    rw [Context.forgetConstraint_subst] at hp ⊢
-    rcases sym with (_ | Y) | _
-    · simp [TreeAdjoiningGrammar.substNT?, ofFinCFG] at hleaf
-    · simp only [TreeAdjoiningGrammar.substNT?, TreeAdjoiningGrammar.internalNT?, ofFinCFG,
-        RTree.rootSym_node, Option.some.injEq] at hleaf hroot
-      subst hleaf
-      exact isPartialDeriv_subst_context g₀ c.forgetConstraint
-        (hroot ▸ isPartialDeriv_initTree g₀ toT r) hp
-    · simp [TreeAdjoiningGrammar.substNT?] at hleaf
+    (hp : IsPartialDeriv g₀ s t₁.forgetConstraint) :
+    (ofFinCFG g₀ toT).Step t₁ t₂ → IsPartialDeriv g₀ s t₂.forgetConstraint
+  | .adjoin _ _ _ b .. => Empty.elim b
+  | .subst c (Sum.inl (Sum.inr _)) _ _ _ r rfl rfl =>
+      Context.forgetConstraint_subst c _ ▸
+        isPartialDeriv_subst_context g₀ (isPartialDeriv_initTree g₀ toT r) c.forgetConstraint
+          (Context.forgetConstraint_subst c _ ▸ hp)
+  | .subst _ (Sum.inl (Sum.inl _)) _ _ _ _ hleaf _
+  | .subst _ (Sum.inr _) _ _ _ _ hleaf _ => nomatch hleaf
 
 private theorem exists_derivationTree_of_partialDeriv {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    {T : Type u} (toT : T₀ → T)
-    (t' : RTree (ofFinCFG g₀ toT).annotatedAlphabet) :
-    ∀ {s : Symbol T₀ g₀.NT},
+    {T : Type u} (toT : T₀ → T) :
+    ∀ (t' : RTree (ofFinCFG g₀ toT).annotatedAlphabet) {s : Symbol T₀ g₀.NT},
       IsPartialDeriv g₀ s t'.forgetConstraint → (ofFinCFG g₀ toT).IsComplete t' →
       ∃ d : RTree ((ruleAlphabet g₀).withLeaves T₀),
-        IsDerivationTree g₀ s d ∧ (cfgEmbed g₀).apply d = t'.forgetConstraint := by
-  induction t' with
-  | node sym ch ih =>
-    rintro s hp ⟨hnosub, -, hch_comp⟩
-    rcases sym with ⟨sym, κ⟩
-    cases hp with
-    | terminal a _ =>
-      refine ⟨.node (.inr a) Fin.elim0, .terminal a Fin.elim0, ?_⟩
-      rw [cfgEmbed_apply_leaf, RTree.forgetConstraint_node]
-      exact congrArg (RTree.node _) (Subsingleton.elim _ _)
-    | subst _ _ => simp [TreeAdjoiningGrammar.substNT?, ofFinCFG] at hnosub
-    | rule r _ hch_p =>
-      choose d hd heq using fun i => ih i (hch_p i) (hch_comp i)
-      refine ⟨.node (.inl r) d, .rule r d hd, ?_⟩
-      rw [cfgEmbed_apply_rule, RTree.forgetConstraint_node]
-      exact congrArg (RTree.node _) (funext heq)
+        IsDerivationTree g₀ s d ∧ (cfgEmbed g₀).apply d = t'.forgetConstraint
+  | .node ⟨.inr a, _⟩ _, _, .terminal _ _, _ =>
+      ⟨.node (.inr a) Fin.elim0, .terminal a _, congrArg (RTree.node _) (Subsingleton.elim _ _)⟩
+  | .node ⟨.inl (.inr _), _⟩ _, _, .subst _ _, ⟨hnosub, _, _⟩ => nomatch hnosub
+  | .node ⟨.inl (.inl r), _⟩ ch, _, .rule _ _ hch_p, ⟨_, _, hch_c⟩ => by
+      choose d hd heq using fun i =>
+        exists_derivationTree_of_partialDeriv g₀ toT (ch i) (hch_p i) (hch_c i)
+      exact ⟨.node (.inl r) d, .rule r d hd, congrArg (RTree.node _) (funext heq)⟩
 
 private theorem derives_of_isDerivationTree {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    {T : Type u} (toT : T₀ → T)
-    (d : RTree ((ruleAlphabet g₀).withLeaves T₀)) :
-    ∀ X : g₀.NT, IsDerivationTree g₀ (.nonterminal X) d →
-      ∃ r : { r // r ∈ g₀.rules }, r.val.input = X ∧
-        (ofFinCFG g₀ toT).Derives ((ofFinCFG g₀ toT).initTree r)
-          (((cfgEmbed g₀).apply d).tagConstraint .na) := by
-  induction d with
-  | node sym ch ih =>
-    intro X hd
-    rcases sym with r | a
-    · rcases isDerivationTree_rule_iff.mp hd with ⟨hX, hch⟩
-      refine ⟨r, (Symbol.nonterminal.inj hX).symm, ?_⟩
-      rw [cfgEmbed_apply_rule]
-      simp only [RTree.tagConstraint, ofFinCFG]
-      refine TreeAdjoiningGrammar.Derives.node_children (G := ofFinCFG g₀ toT) _ _ _ fun i => ?_
-      cases hsym : r.val.output[i] with
-      | terminal a =>
-        have hi : IsDerivationTree g₀ (.terminal a) (ch i) := hsym ▸ hch i
-        generalize ch i = c at hi ⊢
-        cases hi
-        rw [cfgEmbed_apply_leaf]
-        simp only [RTree.tagConstraint]
-        exact congrArg (RTree.node (A := (ofFinCFG g₀ toT).annotatedAlphabet) ⟨.inr a, .na⟩)
+    {T : Type u} (toT : T₀ → T) :
+    ∀ {s : Symbol T₀ g₀.NT} {d : RTree ((ruleAlphabet g₀).withLeaves T₀)},
+      IsDerivationTree g₀ s d →
+      (ofFinCFG g₀ toT).Derives
+        (match s with
+          | .terminal a => .node ⟨.inr a, .na⟩ Fin.elim0
+          | .nonterminal B => .node ⟨.inl (.inr B), .na⟩ Fin.elim0)
+        (((cfgEmbed g₀).apply d).tagConstraint .na)
+  | _, _, .terminal a _ =>
+      show (ofFinCFG g₀ toT).Derives (.node ⟨.inr a, .na⟩ _) (.node ⟨.inr a, .na⟩ _) from
+        congrArg (RTree.node (A := (ofFinCFG g₀ toT).annotatedAlphabet) ⟨.inr a, .na⟩)
           (Subsingleton.elim _ _) ▸ .refl
-      | nonterminal B =>
-        obtain ⟨r', hr'in, hr'der⟩ := ih i B (hsym ▸ hch i)
-        exact .head (.subst (G := ofFinCFG g₀ toT) .hole (.inl (.inr B)) .na Fin.elim0 B r' rfl
-          (by simp [TreeAdjoiningGrammar.internalNT?, ofFinCFG, hr'in])) hr'der
-    · cases hd
+  | _, _, .rule r _ hch =>
+      .head (.subst (G := ofFinCFG g₀ toT) .hole (.inl (.inr r.val.input)) .na Fin.elim0
+        r.val.input r rfl rfl)
+        (TreeAdjoiningGrammar.Derives.node_children _ _ _ fun i =>
+          derives_of_isDerivationTree g₀ toT (hch i))
 
 private theorem isComplete_cfgEmbed_tagNA {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
-    {T : Type u} (toT : T₀ → T) (d : RTree ((ruleAlphabet g₀).withLeaves T₀)) :
-    (ofFinCFG g₀ toT).IsComplete (((cfgEmbed g₀).apply d).tagConstraint .na) := by
-  induction d with
-  | node s ch ih =>
-    cases s with
-    | inr a =>
-      rw [cfgEmbed_apply_leaf]
-      exact ⟨rfl, rfl, fun i => i.elim0⟩
-    | inl r =>
-      rw [cfgEmbed_apply_rule]
-      exact ⟨rfl, rfl, fun i => ih i⟩
+    {T : Type u} (toT : T₀ → T) :
+    ∀ d : RTree ((ruleAlphabet g₀).withLeaves T₀),
+      (ofFinCFG g₀ toT).IsComplete (((cfgEmbed g₀).apply d).tagConstraint .na)
+  | .node (.inr _) _ => ⟨rfl, rfl, fun i => i.elim0⟩
+  | .node (.inl _) ch => ⟨rfl, rfl, fun i => isComplete_cfgEmbed_tagNA g₀ toT (ch i)⟩
 
 private theorem treeLanguage_ofFinCFG {T₀ : Type} [Fintype T₀] [DecidableEq T₀]
     (g₀ : ContextFreeGrammar T₀) [Fintype g₀.NT] [DecidableEq g₀.NT]
     {T : Type u} (toT : T₀ → T) :
-    (ofFinCFG g₀ toT).treeLanguage = (cfgEmbed g₀).apply '' derivationTrees g₀ := by
-  ext t
-  constructor
-  · rintro ⟨r, t', hroot, hder, hcomp, rfl⟩
-    simp only [TreeAdjoiningGrammar.internalNT?, ofFinCFG, RTree.rootSym_node,
-      Option.some.injEq] at hroot
-    have hp : IsPartialDeriv g₀ (.nonterminal g₀.initial) t'.forgetConstraint := by
-      clear hcomp
-      induction hder with
-      | refl => exact hroot ▸ isPartialDeriv_initTree g₀ toT r
-      | tail _ hstep ih => exact isPartialDeriv_of_step g₀ toT ih hstep
-    exact exists_derivationTree_of_partialDeriv g₀ toT t' hp hcomp
-  · rintro ⟨d, hd, rfl⟩
-    obtain ⟨r, hrin, hder⟩ := derives_of_isDerivationTree g₀ toT d g₀.initial hd
-    exact ⟨r, ((cfgEmbed g₀).apply d).tagConstraint AdjoinConstraint.na,
-      by simp [TreeAdjoiningGrammar.internalNT?, ofFinCFG, hrin],
-      hder, isComplete_cfgEmbed_tagNA g₀ toT d,
-      RTree.forgetConstraint_tagConstraint AdjoinConstraint.na _⟩
+    (ofFinCFG g₀ toT).treeLanguage = (cfgEmbed g₀).apply '' derivationTrees g₀ :=
+  Set.ext fun _ =>
+    ⟨fun ⟨r, t', hroot, hder, hcomp, hrfl⟩ => hrfl ▸
+      exists_derivationTree_of_partialDeriv g₀ toT t'
+        (hder.rec ((show r.val.input = g₀.initial from Option.some.inj hroot) ▸
+          isPartialDeriv_initTree g₀ toT r)
+          fun _ hs ih => isPartialDeriv_of_step g₀ toT ih hs) hcomp,
+     fun ⟨_, hd, hrfl⟩ => hrfl ▸ by
+      change IsDerivationTree g₀ (.nonterminal g₀.initial) _ at hd
+      generalize hX : g₀.initial = X at hd
+      cases hd with
+      | rule r ch hch =>
+        exact ⟨r, ((cfgEmbed g₀).apply (.node (.inl r) ch)).tagConstraint .na,
+          congrArg some hX.symm,
+          TreeAdjoiningGrammar.Derives.node_children _ _ _ fun i =>
+            derives_of_isDerivationTree g₀ toT (hch i),
+          isComplete_cfgEmbed_tagNA g₀ toT (.node (.inl r) ch),
+          RTree.forgetConstraint_tagConstraint AdjoinConstraint.na _⟩⟩
 
 open Classical in
 private noncomputable def finUsedNTs {T : Type u} (g : ContextFreeGrammar T) : Finset g.NT :=
@@ -741,32 +672,23 @@ private noncomputable abbrev finCFG {T : Type u} (g : ContextFreeGrammar T) :
 private theorem finCFG_language {T : Type u} (g : ContextFreeGrammar T) :
     g.language = (List.map (finToT g)) '' (finCFG g).language := by
   classical
-  have hNT_inj : Function.Injective (finToNT g) :=
-    Subtype.val_injective.comp (finUsedNTs g).equivFin.symm.injective
   have hround {r : ContextFreeRule T g.NT} (hr : r ∈ g.rules) :
       (finUnliftRule g r).map (finToT g) (finToNT g) = r := by
     rcases r with ⟨inp, out⟩
-    simp only [finUnliftRule, ContextFreeRule.map, finToNT, List.map_map,
-      ContextFreeRule.mk.injEq,
-      dite_eq_left (show inp ∈ finUsedNTs g by
-        simpa [finUsedNTs] using Or.inr ⟨⟨inp, out⟩, hr, Or.inl rfl⟩),
-      Equiv.symm_apply_apply, true_and]
+    simp only [finUnliftRule, ContextFreeRule.map, finToNT, List.map_map, ContextFreeRule.mk.injEq,
+      dite_eq_left (by simpa [finUsedNTs] using Or.inr ⟨⟨inp, out⟩, hr, Or.inl rfl⟩ :
+        inp ∈ finUsedNTs g), Equiv.symm_apply_apply, true_and]
     refine (List.map_congr_left fun s hs => ?_).trans (List.map_id _)
     cases s with
-    | terminal a =>
-      simp [finUnliftSym, Symbol.map, finToT, dite_eq_left
-        (show a ∈ finUsedTerms g by
-          simpa [finUsedTerms] using ⟨⟨inp, out⟩, hr, .terminal a, hs, rfl⟩)]
-    | nonterminal A =>
-      simp [finUnliftSym, Symbol.map, finToNT, dite_eq_left
-        (show A ∈ finUsedNTs g by
-          simpa [finUsedNTs] using Or.inr ⟨⟨inp, out⟩, hr, Or.inr ⟨.nonterminal A, hs, rfl⟩⟩)]
-  exact ContextFreeGrammar.language_eq_map (g₁ := finCFG g) (g₂ := g)
-    (f := finToT g) (h := finToNT g) hNT_inj (by simp [finToNT]) fun r₂ =>
-      ⟨fun hr₂ => ⟨finUnliftRule g r₂, Finset.mem_image_of_mem _ hr₂, hround hr₂⟩,
-       fun ⟨_, hr₁, hEq⟩ => by
-         obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hr₁
-         rwa [← hEq, hround hr]⟩
+    | terminal a => simp [finUnliftSym, Symbol.map, finToT, dite_eq_left
+        (by simpa [finUsedTerms] using ⟨⟨inp, out⟩, hr, .terminal a, hs, rfl⟩ : a ∈ finUsedTerms g)]
+    | nonterminal A => simp [finUnliftSym, Symbol.map, finToNT, dite_eq_left
+        (by simpa [finUsedNTs] using Or.inr ⟨⟨inp, out⟩, hr, Or.inr ⟨.nonterminal A, hs, rfl⟩⟩ :
+          A ∈ finUsedNTs g)]
+  exact ContextFreeGrammar.language_eq_map (g₁ := finCFG g) (g₂ := g) (h := finToNT g)
+    (Subtype.val_injective.comp (finUsedNTs g).equivFin.symm.injective) (by simp [finToNT])
+    fun r₂ => ⟨fun hr₂ => ⟨_, Finset.mem_image_of_mem _ hr₂, hround hr₂⟩, fun ⟨_, hr₁, hEq⟩ =>
+      (Finset.mem_image.mp hr₁).elim fun _ ⟨hr, h⟩ => ((h ▸ hround hr).symm.trans hEq) ▸ hr⟩
 
 /-- Embed any Mathlib `ContextFreeGrammar T` into a substitution-only `TreeAdjoiningGrammar T`
 (with `IsEmpty (ofCFG g).AuxId`, witnessed by `isEmpty_auxId_ofCFG`) by restricting `g` to its
@@ -784,27 +706,25 @@ theorem TreeAdjoiningGrammar.isEmpty_auxId_ofCFG {T : Type u} (g : ContextFreeGr
 /-- The parse-tree language of the substitution-only TAG `TreeAdjoiningGrammar.ofCFG g` is a
 regular tree language in the sense of `Cslib.Automata.Tree.IsRegular`. -/
 theorem TreeAdjoiningGrammar.isRegular_treeLanguage_ofCFG {T : Type u} (g : ContextFreeGrammar T) :
-    IsRegular (TreeAdjoiningGrammar.ofCFG g).treeLanguage := by
-  rw [TreeAdjoiningGrammar.ofCFG, treeLanguage_ofFinCFG]
-  exact (isRegular_derivationTrees (finCFG g)).image_treeHom_of_isLinear (cfgEmbed (finCFG g))
-    (TreeHom.isLinear_ofRelabeling _ _)
+    IsRegular (TreeAdjoiningGrammar.ofCFG g).treeLanguage :=
+  treeLanguage_ofFinCFG (finCFG g) (finToT g) ▸
+    (isRegular_derivationTrees (finCFG g)).image_treeHom_of_isLinear _
+      (TreeHom.isLinear_ofRelabeling _ _)
 
 /-- The frontier string language of `TreeAdjoiningGrammar.ofCFG g` equals `g.language`. -/
 theorem TreeAdjoiningGrammar.stringLanguage_ofCFG {T : Type u} (g : ContextFreeGrammar T) :
     (TreeAdjoiningGrammar.ofCFG g).stringLanguage = g.language := by
-  rw [TreeAdjoiningGrammar.ofCFG, TreeAdjoiningGrammar.stringLanguage, treeLanguage_ofFinCFG]
-  have hy : yieldLanguage ((cfgEmbed (finCFG g)).apply '' derivationTrees (finCFG g)) =
-      yieldLanguage (derivationTrees (finCFG g)) := by
-    simp only [yieldLanguage, Set.image_image, cfgEmbed_yield]
-    rfl
-  rw [hy, yieldLanguage_derivationTrees, ← finCFG_language]
+  rw [ofCFG, stringLanguage, treeLanguage_ofFinCFG, finCFG_language,
+    ← yieldLanguage_derivationTrees]
+  congr 1
+  simp [yieldLanguage, Set.image_image, cfgEmbed_yield]
 
 /-- **Inclusion `CFL ⊆ TAL`** [JoshiSchabes1997]: every Mathlib context-free language
 is a tree-adjoining language (generated using substitution alone, with no auxiliary trees). -/
 theorem ForMathlib.Language.IsContextFree.isTreeAdjoining {T : Type u} {L : _root_.Language T}
-    (hL : L.IsContextFree) : Cslib.Language.IsTreeAdjoining L := by
-  rcases hL with ⟨g, rfl⟩
-  exact ⟨TreeAdjoiningGrammar.ofCFG g, TreeAdjoiningGrammar.stringLanguage_ofCFG g⟩
+    (hL : L.IsContextFree) : Cslib.Language.IsTreeAdjoining L :=
+  let ⟨g, hg⟩ := hL
+  ⟨TreeAdjoiningGrammar.ofCFG g, (TreeAdjoiningGrammar.stringLanguage_ofCFG g).trans hg⟩
 
 end ContextFreeEmbedding
 

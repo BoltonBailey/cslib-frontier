@@ -109,24 +109,24 @@ namespace AdjSwap
 
 variable {I : SimpleGraph α}
 
-theorem symm {u v : List α} (h : AdjSwap I u v) : AdjSwap I v u := by
-  rcases h with ⟨p, a, b, s, hab, rfl, rfl⟩
-  exact ⟨p, b, a, s, hab.symm, rfl, rfl⟩
+theorem symm {u v : List α} (h : AdjSwap I u v) : AdjSwap I v u :=
+  let ⟨p, a, b, s, hab, hu, hv⟩ := h
+  ⟨p, b, a, s, hab.symm, hv, hu⟩
 
 theorem append_left (q : List α) {u v : List α} (h : AdjSwap I u v) :
     AdjSwap I (q ++ u) (q ++ v) := by
   rcases h with ⟨p, a, b, s, hab, rfl, rfl⟩
-  refine ⟨q ++ p, a, b, s, hab, ?_, ?_⟩ <;> simp only [List.append_assoc]
+  exact ⟨q ++ p, a, b, s, hab, by simp only [List.append_assoc], by simp only [List.append_assoc]⟩
 
 theorem append_right {u v : List α} (h : AdjSwap I u v) (q : List α) :
     AdjSwap I (u ++ q) (v ++ q) := by
   rcases h with ⟨p, a, b, s, hab, rfl, rfl⟩
-  refine ⟨p, a, b, s ++ q, hab, ?_, ?_⟩ <;> simp only [List.append_assoc]
+  exact ⟨p, a, b, s ++ q, hab, by simp only [List.append_assoc], by simp only [List.append_assoc]⟩
 
 theorem perm {u v : List α} (h : AdjSwap I u v) : u.Perm v := by
   rcases h with ⟨p, a, b, s, _, rfl, rfl⟩
-  simp only [List.append_assoc, List.cons_append, List.nil_append]
-  exact List.Perm.append_left p (List.Perm.swap b a s)
+  simpa only [List.append_assoc, List.cons_append, List.nil_append] using
+    (List.Perm.swap b a s).append_left p
 
 end AdjSwap
 
@@ -171,20 +171,16 @@ theorem ofList_singleton (a : α) : Trace.ofList I [a] = Trace.of I a := by rfl
 /-- Independent letters commute in `Trace I`. -/
 theorem commute_of (I : SimpleGraph α) {a b : α} (h : I.Adj a b) :
     Commute (Trace.of I a) (Trace.of I b) := by
-  change Trace.mk I (FreeMonoid.of a) * Trace.mk I (FreeMonoid.of b) =
-    Trace.mk I (FreeMonoid.of b) * Trace.mk I (FreeMonoid.of a)
-  rw [← map_mul, ← map_mul]
-  exact (Con.eq (traceCon I)).mpr (ConGen.Rel.of _ _ ⟨a, b, h, rfl, rfl⟩)
+  simpa only [Commute, SemiconjBy, of, ← map_mul] using
+    mk_eq_iff.mpr (ConGen.Rel.of _ _ ⟨a, b, h, rfl, rfl⟩)
 
 /-- A word whose letters are all independent of `a` commutes with `Trace.of I a`. -/
 theorem commute_ofList_of {w : List α} {a : α} (h : ∀ b ∈ w, I.Adj b a) :
-    Commute (Trace.ofList I w) (Trace.of I a) := by
-  induction w with
-  | nil => simp only [ofList_nil, Commute.one_left]
-  | cons b bs ih =>
-    rw [ofList_cons]
-    exact (commute_of I (h b List.mem_cons_self)).mul_left
-      (ih fun c hc => h c (List.mem_cons_of_mem b hc))
+    Commute (Trace.ofList I w) (Trace.of I a) :=
+  match w with
+  | [] => ofList_nil ▸ .one_left _
+  | b :: bs => ofList_cons b bs ▸ (commute_of I (h b List.mem_cons_self)).mul_left
+      (commute_ofList_of fun c hc => h c (List.mem_cons_of_mem b hc))
 
 /-- Universal property of `Trace I`: any map into a monoid sending independent letters to commuting
 elements lifts to a monoid homomorphism from `Trace I`. -/
@@ -211,17 +207,13 @@ def lift {M : Type*} [Monoid M] (I : SimpleGraph α) (f : α → M)
 /-- Induction principle on `Trace I` via representative words. -/
 @[elab_as_elim]
 theorem induction_on {motive : Trace I → Prop} (t : Trace I)
-    (h : ∀ w : List α, motive (Trace.ofList I w)) : motive t := by
-  induction t using Con.induction_on with
-  | H x => exact h x.toList
+    (h : ∀ w : List α, motive (Trace.ofList I w)) : motive t :=
+  Con.induction_on t fun x => h x.toList
 
 /-- Two monoid homomorphisms out of `Trace I` agree if they agree on every letter. -/
 theorem hom_ext {M : Type*} [Monoid M] {f g : Trace I →* M}
-    (h : ∀ a : α, f (Trace.of I a) = g (Trace.of I a)) : f = g := by
-  apply Con.hom_ext
-  apply FreeMonoid.hom_eq
-  intro a
-  exact h a
+    (h : ∀ a : α, f (Trace.of I a) = g (Trace.of I a)) : f = g :=
+  Con.hom_ext (FreeMonoid.hom_eq h)
 
 /-- Adjacent-swap equivalence on `FreeMonoid α`, packaged as a `Con`. -/
 private def adjSwapCon (I : SimpleGraph α) : Con (FreeMonoid α) where
@@ -241,39 +233,26 @@ private def adjSwapCon (I : SimpleGraph α) : Con (FreeMonoid α) where
 theorem ofList_eq_ofList_of_adjSwap {u v : List α} (h : AdjSwap I u v) :
     Trace.ofList I u = Trace.ofList I v := by
   rcases h with ⟨p, a, b, s, hab, rfl, rfl⟩
-  simp only [ofList_append, ofList_cons, ofList_nil, mul_one]
-  rw [(commute_of I hab).eq]
+  simp only [ofList_append, ofList_cons, ofList_nil, mul_one, (commute_of I hab).eq]
 
 /-- Two words denote the same trace if and only if they are connected by a finite sequence of
 adjacent swaps of independent letters. -/
 theorem ofList_eq_iff {u v : List α} :
-    Trace.ofList I u = Trace.ofList I v ↔ Relation.ReflTransGen (AdjSwap I) u v := by
-  constructor
-  · intro h
-    have hcon : traceCon I ≤ adjSwapCon I := by
-      rw [traceCon, Con.conGen_le]
-      rintro x y ⟨a, b, hab, rfl, rfl⟩
-      exact Relation.ReflTransGen.single ⟨[], a, b, [], hab, rfl, rfl⟩
-    exact hcon ((Con.eq (traceCon I)).mp h)
-  · intro h
-    induction h with
-    | refl => rfl
-    | tail _ hstep ih => exact ih.trans (ofList_eq_ofList_of_adjSwap hstep)
+    Trace.ofList I u = Trace.ofList I v ↔ Relation.ReflTransGen (AdjSwap I) u v :=
+  ⟨fun h => (Con.conGen_le.mpr fun _ _ ⟨a, b, hab, hx, hy⟩ =>
+      .single ⟨[], a, b, [], hab, hx ▸ rfl, hy ▸ rfl⟩ : traceCon I ≤ adjSwapCon I)
+      ((Con.eq (traceCon I)).mp h),
+    fun h => h.head_induction_on rfl fun hs _ ih => (ofList_eq_ofList_of_adjSwap hs).trans ih⟩
 
 /-- Two elements of `FreeMonoid α` are related by `traceCon I` iff their underlying words are
 connected by a finite sequence of adjacent swaps of independent letters. -/
 theorem _root_.Cslib.Language.traceCon_iff {x y : FreeMonoid α} :
-    traceCon I x y ↔ Relation.ReflTransGen (AdjSwap I) x.toList y.toList := by
-  rw [← Trace.mk_eq_iff, ← FreeMonoid.ofList_toList x, ← FreeMonoid.ofList_toList y,
-    Trace.mk_ofList, Trace.mk_ofList, Trace.ofList_eq_iff]
+    traceCon I x y ↔ Relation.ReflTransGen (AdjSwap I) x.toList y.toList :=
+  Trace.mk_eq_iff.symm.trans Trace.ofList_eq_iff
 
 /-- Equivalent words in a trace are permutations of each other. -/
-theorem perm_of_ofList_eq {u v : List α} (h : Trace.ofList I u = Trace.ofList I v) : u.Perm v := by
-  have hrt := ofList_eq_iff.mp h
-  clear h
-  induction hrt with
-  | refl => exact List.Perm.refl _
-  | tail _ hstep ih => exact ih.trans hstep.perm
+theorem perm_of_ofList_eq {u v : List α} (h : Trace.ofList I u = Trace.ofList I v) : u.Perm v :=
+  (ofList_eq_iff.mp h).head_induction_on (.refl _) fun hs _ ih => hs.perm.trans ih
 
 /-- Define a function on `Trace I` from a function on words invariant under adjacent swaps of
 independent letters. -/
@@ -307,21 +286,13 @@ def length (t : Trace I) : ℕ :=
 
 @[simp] theorem length_ofList (w : List α) : (Trace.ofList I w).length = w.length := by
   induction w with
-  | nil => simp only [ofList_nil, length_one, List.length_nil]
-  | cons a w ih =>
-    simp only [ofList_cons, length_mul, length_of, ih, List.length_cons]
-    omega
+  | nil => rfl
+  | cons a w ih => simp [ih, Nat.add_comm]
 
-@[simp] theorem length_eq_zero_iff {t : Trace I} : t.length = 0 ↔ t = 1 := by
-  induction t using Trace.induction_on with
-  | h w =>
-    rw [length_ofList, List.length_eq_zero_iff]
-    constructor
-    · rintro rfl
-      exact ofList_nil
-    · intro h
-      have hlen := congrArg Trace.length h
-      simpa only [length_ofList, length_one, List.length_eq_zero_iff] using hlen
+@[simp] theorem length_eq_zero_iff {t : Trace I} : t.length = 0 ↔ t = 1 :=
+  t.induction_on fun w =>
+    ⟨fun h => (List.length_eq_zero_iff.mp (length_ofList w ▸ h)).symm ▸ ofList_nil,
+      fun h => h ▸ rfl⟩
 
 @[simp] theorem mul_eq_one_iff {t₁ t₂ : Trace I} : t₁ * t₂ = 1 ↔ t₁ = 1 ∧ t₂ = 1 := by
   rw [← length_eq_zero_iff, ← length_eq_zero_iff, ← length_eq_zero_iff, length_mul,
@@ -345,14 +316,10 @@ def count [DecidableEq α] (a : α) (t : Trace I) : ℕ :=
 @[simp] theorem count_ofList [DecidableEq α] (a : α) (w : List α) :
     (Trace.ofList I w).count a = w.count a := by
   induction w with
-  | nil => simp only [ofList_nil, count_one, List.count_nil]
+  | nil => rfl
   | cons b w ih =>
-    rw [ofList_cons, count_mul, count_of, ih, List.count_cons]
-    by_cases h : b = a
-    · subst h
-      simp only [↓reduceIte, beq_self_eq_true, Nat.add_comm]
-    · simp only [h, ↓reduceIte, beq_eq_false_iff_ne.mpr h, Bool.false_eq_true, Nat.zero_add,
-        Nat.add_zero]
+    simp only [ofList_cons, count_mul, count_of, ih, List.count_cons, beq_iff_eq]
+    grind
 
 /-- Letter occurrence in a trace, without requiring `DecidableEq α`. -/
 instance : Membership α (Trace I) where
@@ -361,21 +328,15 @@ instance : Membership α (Trace I) where
 
 @[simp] theorem mem_ofList {a : α} {w : List α} : a ∈ Trace.ofList I w ↔ a ∈ w := by rfl
 
-@[simp] theorem notMem_one (a : α) : a ∉ (1 : Trace I) := by
-  exact List.not_mem_nil
+@[simp] theorem notMem_one (a : α) : a ∉ (1 : Trace I) := List.not_mem_nil
 
-@[simp] theorem mem_of {a b : α} : a ∈ Trace.of I b ↔ a = b := by
-  exact List.mem_singleton
+@[simp] theorem mem_of {a b : α} : a ∈ Trace.of I b ↔ a = b := List.mem_singleton
 
-@[simp] theorem mem_mul {a : α} {t₁ t₂ : Trace I} : a ∈ t₁ * t₂ ↔ a ∈ t₁ ∨ a ∈ t₂ := by
-  induction t₁ using Trace.induction_on with
-  | h u =>
-    induction t₂ using Trace.induction_on with
-    | h v => simp only [← ofList_append, mem_ofList, List.mem_append]
+@[simp] theorem mem_mul {a : α} {t₁ t₂ : Trace I} : a ∈ t₁ * t₂ ↔ a ∈ t₁ ∨ a ∈ t₂ :=
+  t₁.induction_on fun u => t₂.induction_on fun v => by simp [← ofList_append]
 
-theorem mem_iff_count_pos [DecidableEq α] {a : α} {t : Trace I} : a ∈ t ↔ 0 < t.count a := by
-  induction t using Trace.induction_on with
-  | h w => simp only [mem_ofList, count_ofList, List.count_pos_iff]
+theorem mem_iff_count_pos [DecidableEq α] {a : α} {t : Trace I} : a ∈ t ↔ 0 < t.count a :=
+  t.induction_on fun w => by simp [List.count_pos_iff]
 
 /-- Projection homomorphism from `Trace I` to `FreeMonoid α` retaining only letters satisfying a
 pairwise-dependent predicate `P`. -/
@@ -397,42 +358,33 @@ theorem toList_filter_ofList (P : α → Prop) [DecidablePred P]
     (hdep : ∀ a b, P a → P b → ¬ I.Adj a b) (w : List α) :
     (Trace.filter I P hdep (Trace.ofList I w)).toList = w.filter (fun x => decide (P x)) := by
   induction w with
-  | nil => simp only [ofList_nil, map_one, FreeMonoid.toList_one, List.filter_nil]
-  | cons a w ih =>
-    rw [ofList_cons, map_mul, FreeMonoid.toList_mul, ih, filter_of, List.filter_cons]
-    by_cases ha : P a
-    · simp only [ha, ↓reduceIte, decide_true, FreeMonoid.toList_of, List.singleton_append]
-    · simp only [ha, ↓reduceIte, decide_false, Bool.false_eq_true, FreeMonoid.toList_one,
-        List.nil_append]
+  | nil => rfl
+  | cons a w ih => by_cases ha : P a <;> simp [ha, ih]
 
 /-- Pairwise-dependent proof for a pair of dependent letters `{a, b}`. -/
 private theorem pair_dep {a b : α} (hab : ¬ I.Adj a b) :
     ∀ x y, (x = a ∨ x = b) → (y = a ∨ y = b) → ¬ I.Adj x y := by
-  rintro x y (rfl | rfl) (rfl | rfl)
-  · exact I.loopless.irrefl _
-  · exact hab
-  · exact fun h => hab h.symm
-  · exact I.loopless.irrefl _
+  rintro x y (rfl | rfl) (rfl | rfl) <;>
+    first | exact I.loopless.irrefl _ | exact hab | exact fun h => hab h.symm
 
-/-- If `a ∉ w₁` and `b ∈ w₁`, filtering `w₁ ++ a :: w₂` to `{a, b}` begins with `b`. -/
-private theorem filter_pair_head_eq_of_mem_left [DecidableEq α] {a b : α} {w₁ w₂ : List α}
-    (ha : a ∉ w₁) (hb : b ∈ w₁) :
-    ((w₁ ++ a :: w₂).filter (fun x => decide (x = a ∨ x = b))).head? = some b := by
-  induction w₁ with
-  | nil => cases hb
-  | cons x xs ih =>
-    have hxa : x ≠ a := fun h => ha (h ▸ List.mem_cons_self)
-    have hxs : a ∉ xs := fun h => ha (List.mem_cons_of_mem x h)
-    rw [List.cons_append, List.filter_cons]
-    by_cases hxb : x = b
-    · subst hxb
-      simp only [or_true, decide_true, ↓reduceIte, List.head?_cons]
-    · have hmem : b ∈ xs := (List.mem_cons.mp hb).resolve_left (Ne.symm hxb)
-      have hcond : decide (x = a ∨ x = b) = false :=
-        decide_eq_false (not_or.mpr ⟨hxa, hxb⟩)
-      rw [hcond]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ih hxs hmem
+/-- If `a :: u` and `v` agree on every dependent pair `{a, b}`, then `v` splits at its first
+occurrence of `a` after a prefix of letters independent of `a`. -/
+private theorem exists_split_of_filter_pair_cons [DecidableEq α] {a : α} {u v : List α}
+    (h : ∀ b, ¬ I.Adj a b →
+      (a :: u).filter (fun x => decide (x = a ∨ x = b)) =
+        v.filter (fun x => decide (x = a ∨ x = b))) :
+    ∃ v₁ v₂, v = v₁ ++ a :: v₂ ∧ ∀ b ∈ v₁, I.Adj b a := by
+  have hav : a ∈ v := by simpa using congrArg (a ∈ ·) (h a (I.loopless.irrefl a))
+  obtain ⟨v₁, _, v₂, rfl, rfl, hv₁⟩ :=
+    List.exists_eq_append_cons_of_exists_mem (p := (a = ·)) ⟨a, hav, rfl⟩
+  refine ⟨v₁, v₂, rfl, fun b hb => by_contra fun hdep => ?_⟩
+  obtain ⟨c, cs, hc⟩ := List.exists_cons_of_ne_nil
+    (List.ne_nil_of_mem (List.mem_filter.mpr ⟨hb, by simp⟩) :
+      v₁.filter (fun x => decide (x = a ∨ x = b)) ≠ [])
+  have hca := h b fun h => hdep h.symm
+  simp only [List.filter_cons, List.filter_append, hc, List.cons_append, true_or, decide_true,
+    ↓reduceIte, List.cons.injEq] at hca
+  exact hv₁ c (List.mem_filter.mp (hc ▸ List.mem_cons_self)).1 hca.1
 
 /-- **Cori–Perrin projection lemma** [DiekertMetivier1997]: two words represent the same
 trace if and only if they have the same projection onto every pair of dependent letters. -/
@@ -441,52 +393,26 @@ theorem ofList_eq_iff_filter_pair [DecidableEq α] {u v : List α} :
       ∀ a b, ¬ I.Adj a b →
         u.filter (fun x => decide (x = a ∨ x = b)) =
           v.filter (fun x => decide (x = a ∨ x = b)) := by
-  constructor
-  · intro h a b hab
-    rw [← toList_filter_ofList (I := I) _ (pair_dep hab) u,
-      ← toList_filter_ofList (I := I) _ (pair_dep hab) v, h]
-  · intro hfilt
-    induction u generalizing v with
-    | nil =>
-      cases v with
-      | nil => rfl
-      | cons b bs =>
-        have hb := hfilt b b (I.loopless.irrefl b)
-        simp only [List.filter_nil, List.filter_cons, or_self, decide_true, ↓reduceIte] at hb
-        exact (List.cons_ne_nil _ _ hb.symm).elim
-    | cons a u ih =>
-      have hav : a ∈ v := by
-        have ha := hfilt a a (I.loopless.irrefl a)
-        have hmem : a ∈ (a :: u).filter (fun x => decide (x = a ∨ x = a)) := by
-          simp only [List.filter_cons, or_self, decide_true, ↓reduceIte, List.mem_cons, true_or]
-        rw [ha] at hmem
-        exact (List.mem_filter.mp hmem).1
-      obtain ⟨v₁, _, v₂, rfl, rfl, hv₁⟩ :=
-        List.exists_eq_append_cons_of_exists_mem (p := (a = ·)) ⟨a, hav, rfl⟩
-      have hav₁ : a ∉ v₁ := fun h => hv₁ a h rfl
-      have hindep : ∀ b ∈ v₁, I.Adj b a := by
-        intro b hb
-        by_contra hdep
-        have hpair := congrArg List.head? (hfilt a b (fun h => hdep h.symm))
-        rw [filter_pair_head_eq_of_mem_left hav₁ hb] at hpair
-        simp only [List.filter_cons, true_or, decide_true, ↓reduceIte, List.head?_cons,
-          Option.some.injEq] at hpair
-        exact hav₁ (hpair ▸ hb)
-      have hv_eq : Trace.ofList I (v₁ ++ a :: v₂) = Trace.ofList I (a :: (v₁ ++ v₂)) := by
-        simp only [ofList_append, ofList_cons]
-        rw [← mul_assoc, (commute_ofList_of hindep).eq, mul_assoc]
-      have hsub : ∀ x y, ¬ I.Adj x y →
-          u.filter (fun z => decide (z = x ∨ z = y)) =
-            (v₁ ++ v₂).filter (fun z => decide (z = x ∨ z = y)) := by
-        intro x y hxy
-        have heq := (hfilt x y hxy).trans <| by
-          rw [← toList_filter_ofList (I := I) _ (pair_dep hxy) (v₁ ++ a :: v₂), hv_eq,
-            toList_filter_ofList (I := I) _ (pair_dep hxy) (a :: (v₁ ++ v₂))]
-        simp only [List.filter_cons] at heq
-        cases hax : decide (a = x ∨ a = y)
-        · simpa only [hax, Bool.false_eq_true, ↓reduceIte] using heq
-        · simpa only [hax, ↓reduceIte, List.cons.injEq, true_and] using heq
-      rw [hv_eq, ofList_cons, ofList_cons, ih hsub]
+  refine ⟨fun h a b hab => by
+      rw [← toList_filter_ofList (I := I) _ (pair_dep hab) u,
+        ← toList_filter_ofList (I := I) _ (pair_dep hab) v, h], fun hfilt => ?_⟩
+  induction u generalizing v with
+  | nil =>
+    cases v with
+    | nil => rfl
+    | cons b _ => exact absurd (hfilt b b (I.loopless.irrefl b)) (by simp)
+  | cons a u ih =>
+    obtain ⟨v₁, v₂, rfl, hindep⟩ := exists_split_of_filter_pair_cons (hfilt a)
+    have hv_eq : Trace.ofList I (v₁ ++ a :: v₂) = Trace.ofList I (a :: (v₁ ++ v₂)) := by
+      simp only [ofList_append, ofList_cons, ← mul_assoc, (commute_ofList_of hindep).eq]
+    rw [hv_eq, ofList_cons, ofList_cons, ih fun x y hxy => ?_]
+    have heq := (hfilt x y hxy).trans (by
+      rw [← toList_filter_ofList (I := I) _ (pair_dep hxy) (v₁ ++ a :: v₂), hv_eq,
+        toList_filter_ofList])
+    simp only [List.filter_cons] at heq
+    split_ifs at heq
+    · exact (List.cons.inj heq).2
+    · exact heq
 
 /-- Every trace monoid is left- and right-cancellative. -/
 instance : IsCancelMul (Trace I) where
@@ -516,109 +442,66 @@ letter in `w₁` is independent of `a`. -/
 theorem of_dvd_ofList_iff {a : α} {w : List α} :
     Trace.of I a ∣ Trace.ofList I w ↔ ∃ w₁ w₂, w = w₁ ++ a :: w₂ ∧ ∀ b ∈ w₁, I.Adj b a := by
   classical
-  constructor
-  · rintro ⟨t', ht'⟩
-    induction t' using Trace.induction_on with
-    | h u =>
-      have heq : Trace.ofList I w = Trace.ofList I (a :: u) := by
-        simpa only [ofList_cons] using ht'
-      have haw : a ∈ w := (perm_of_ofList_eq heq).mem_iff.mpr List.mem_cons_self
-      obtain ⟨w₁, _, w₂, rfl, rfl, hw₁⟩ :=
-        List.exists_eq_append_cons_of_exists_mem (p := (a = ·)) ⟨a, haw, rfl⟩
-      have haw₁ : a ∉ w₁ := fun h => hw₁ a h rfl
-      refine ⟨w₁, w₂, rfl, fun b hb => ?_⟩
-      by_contra hdep
-      have hpair :=
-        congrArg List.head? (ofList_eq_iff_filter_pair.mp heq a b (fun h => hdep h.symm))
-      rw [filter_pair_head_eq_of_mem_left haw₁ hb] at hpair
-      simp only [List.filter_cons, true_or, decide_true, ↓reduceIte, List.head?_cons,
-        Option.some.injEq] at hpair
-      exact haw₁ (hpair ▸ hb)
-  · rintro ⟨w₁, w₂, rfl, hindep⟩
-    refine ⟨Trace.ofList I (w₁ ++ w₂), ?_⟩
-    simp only [ofList_append, ofList_cons]
-    rw [← mul_assoc, (commute_ofList_of hindep).eq, mul_assoc]
+  refine ⟨fun ⟨t', ht'⟩ => t'.induction_on (motive := fun t' => Trace.ofList I w = _ * t' → _)
+      (fun u hu => exists_split_of_filter_pair_cons fun b hb =>
+        ofList_eq_iff_filter_pair.mp (by simpa only [ofList_cons] using hu.symm) a b hb) ht', ?_⟩
+  rintro ⟨w₁, w₂, rfl, hindep⟩
+  exact ⟨Trace.ofList I (w₁ ++ w₂), by
+    simp only [ofList_append, ofList_cons, ← mul_assoc, (commute_ofList_of hindep).eq]⟩
 
 /-- Distinct initial letters of a trace are independent. -/
 theorem adj_of_of_dvd_of_of_dvd {t : Trace I} {a b : α}
     (ha : Trace.of I a ∣ t) (hb : Trace.of I b ∣ t) (hne : a ≠ b) : I.Adj a b := by
   classical
   by_contra hdep
-  rcases ha with ⟨t₁, ht₁⟩
+  rcases ha with ⟨t₁, rfl⟩
   rcases hb with ⟨t₂, ht₂⟩
-  induction t₁ using Trace.induction_on with
-  | h u₁ =>
-    induction t₂ using Trace.induction_on with
-    | h u₂ =>
-      have heq : Trace.ofList I (a :: u₁) = Trace.ofList I (b :: u₂) := by
-        rw [ofList_cons, ofList_cons, ← ht₁, ← ht₂]
-      have hpair := congrArg List.head? (ofList_eq_iff_filter_pair.mp heq a b hdep)
-      simp only [List.filter_cons, true_or, or_true, decide_true, ↓reduceIte, List.head?_cons,
-        Option.some.injEq] at hpair
-      exact hne hpair
+  have h := congrArg
+    (fun x => (Trace.filter I (fun c => c = a ∨ c = b) (pair_dep hdep) x).toList) ht₂
+  simp only [map_mul, filter_of, true_or, or_true, ↓reduceIte, FreeMonoid.toList_mul,
+    FreeMonoid.toList_of, List.singleton_append, List.cons.injEq] at h
+  exact hne h.1
 
 /-- `Trace.of I a` left-divides `u * v` iff it left-divides `u`, or every letter of `u` is
 independent of `a` and it left-divides `v`. -/
 theorem of_dvd_mul_iff {a : α} {u v : Trace I} :
-    Trace.of I a ∣ u * v ↔ Trace.of I a ∣ u ∨ (∀ b ∈ u, I.Adj b a) ∧ Trace.of I a ∣ v := by
-  induction u using Trace.induction_on with
-  | h w₁ =>
-    induction v using Trace.induction_on with
-    | h w₂ =>
-      constructor
-      · intro hdvd
-        rw [← ofList_append, of_dvd_ofList_iff] at hdvd
-        rcases hdvd with ⟨p, q, hpq, hp⟩
-        by_cases hlen : w₁.length ≤ p.length
-        · right
-          refine ⟨fun b hb => ?_, of_dvd_ofList_iff.mpr ⟨p.drop w₁.length, q, ?_,
-            fun b hb => hp b (List.mem_of_mem_drop hb)⟩⟩
-          · have htake := congrArg (List.take w₁.length) hpq
-            rw [List.take_left, List.take_append_of_le_length hlen] at htake
-            exact hp b (List.mem_of_mem_take (htake ▸ mem_ofList.mp hb))
-          · have hdrop := congrArg (List.drop w₁.length) hpq
-            rw [List.drop_left, List.drop_append_of_le_length hlen] at hdrop
-            exact hdrop
-        · left
-          have htake := congrArg (List.take w₁.length) hpq
-          rw [List.take_left, List.take_append, List.take_of_length_le (by omega),
-            show w₁.length - p.length = (w₁.length - p.length - 1) + 1 by omega,
-            List.take_succ_cons] at htake
-          exact of_dvd_ofList_iff.mpr ⟨p, q.take (w₁.length - p.length - 1), htake, hp⟩
-      · rintro (h | ⟨hadj, ⟨t', ht'⟩⟩)
-        · exact dvd_mul_of_dvd_left h _
-        · refine ⟨Trace.ofList I w₁ * t', ?_⟩
-          rw [ht', ← mul_assoc, (commute_ofList_of fun b hb => hadj b (mem_ofList.mpr hb)).eq,
-            mul_assoc]
+    Trace.of I a ∣ u * v ↔ Trace.of I a ∣ u ∨ (∀ b ∈ u, I.Adj b a) ∧ Trace.of I a ∣ v :=
+  u.induction_on fun w₁ => v.induction_on fun w₂ =>
+    ⟨fun hdvd => by
+      rcases of_dvd_ofList_iff.mp (ofList_append w₁ w₂ ▸ hdvd) with ⟨p, q, hpq, hp⟩
+      rcases List.append_eq_append_iff.mp hpq with ⟨r, rfl, rfl⟩ | ⟨r, rfl, hr⟩
+      · exact Or.inr ⟨fun b hb => hp b (List.mem_append_left r hb),
+          of_dvd_ofList_iff.mpr ⟨r, q, rfl, fun b hb => hp b (List.mem_append_right w₁ hb)⟩⟩
+      · cases r with
+        | nil => exact Or.inr ⟨by simpa only [List.append_nil, mem_ofList] using hp,
+            of_dvd_ofList_iff.mpr ⟨[], q, hr.symm, fun _ h => (List.not_mem_nil h).elim⟩⟩
+        | cons _ r' => exact Or.inl (of_dvd_ofList_iff.mpr ⟨p, r', (List.cons.inj hr).1 ▸ rfl, hp⟩),
+    fun h => h.elim (fun hd => dvd_mul_of_dvd_left hd _) fun ⟨hadj, t', ht'⟩ =>
+      ⟨Trace.ofList I w₁ * t', by
+        rw [ht', ← mul_assoc, (commute_ofList_of fun b hb => hadj b hb).eq, mul_assoc]⟩⟩
 
 /-- Every non-identity trace is left-divisible by some letter. -/
-theorem exists_of_dvd_of_ne_one {t : Trace I} (ht : t ≠ 1) : ∃ a : α, Trace.of I a ∣ t := by
-  induction t using Trace.induction_on with
-  | h w =>
-    cases w with
-    | nil => exact (ht ofList_nil).elim
-    | cons a ws => exact ⟨a, Trace.ofList I ws, ofList_cons a ws⟩
+theorem exists_of_dvd_of_ne_one {t : Trace I} (ht : t ≠ 1) : ∃ a : α, Trace.of I a ∣ t :=
+  t.induction_on (motive := fun t => t ≠ 1 → ∃ a, Trace.of I a ∣ t) (fun
+    | [], ht => (ht ofList_nil).elim
+    | a :: ws, _ => ⟨a, Trace.ofList I ws, ofList_cons a ws⟩) ht
 
 /-! ### Alphabet, finite fibers, pairwise independence, and clique-cover embeddings -/
 
 /-- Every trace is represented by at least one word. -/
-theorem ofList_surjective (I : SimpleGraph α) : Function.Surjective (Trace.ofList I) := by
-  intro t
-  induction t using Trace.induction_on with
-  | h w => exact ⟨w, rfl⟩
+theorem ofList_surjective (I : SimpleGraph α) : Function.Surjective (Trace.ofList I) :=
+  fun t => t.induction_on fun w => ⟨w, rfl⟩
 
 /-- Every trace equivalence class of words is finite, even over an infinite alphabet. -/
 theorem finite_fiber_ofList (I : SimpleGraph α) (t : Trace I) :
-    Set.Finite {w : List α | Trace.ofList I w = t} := by
-  obtain ⟨u, rfl⟩ := ofList_surjective I t
-  refine u.permutations.finite_toSet.subset ?_
-  intro w hw
-  exact List.mem_permutations.mpr (perm_of_ofList_eq hw)
+    Set.Finite {w : List α | Trace.ofList I w = t} :=
+  t.induction_on fun u => u.permutations.finite_toSet.subset fun _ hw =>
+    List.mem_permutations.mpr (perm_of_ofList_eq hw)
 
 @[simp] theorem count_pow [DecidableEq α] (a : α) (t : Trace I) (n : ℕ) :
     (t ^ n).count a = n * t.count a := by
   induction n with
-  | zero => simp only [pow_zero, count_one, Nat.zero_mul]
+  | zero => simp
   | succ n ih => rw [pow_succ, count_mul, ih, Nat.succ_mul]
 
 /-- The set of letters occurring in a trace. -/
@@ -626,39 +509,25 @@ theorem finite_fiber_ofList (I : SimpleGraph α) (t : Trace I) :
 
 @[simp] theorem mem_alphabet {a : α} {t : Trace I} : a ∈ t.alphabet ↔ a ∈ t := Iff.rfl
 
-@[simp] theorem alphabet_one : (1 : Trace I).alphabet = ∅ := by
-  ext a
-  simp only [mem_alphabet, notMem_one, Set.mem_empty_iff_false]
+@[simp] theorem alphabet_one : (1 : Trace I).alphabet = ∅ := Set.ext fun _ => by simp
 
-@[simp] theorem alphabet_of (a : α) : (Trace.of I a).alphabet = {a} := by
-  ext b
-  simp only [mem_alphabet, mem_of, Set.mem_singleton_iff]
+@[simp] theorem alphabet_of (a : α) : (Trace.of I a).alphabet = {a} := Set.ext fun _ => by simp
 
-@[simp] theorem alphabet_mul (x y : Trace I) : (x * y).alphabet = x.alphabet ∪ y.alphabet := by
-  ext a
-  simp only [mem_alphabet, mem_mul, Set.mem_union]
+@[simp] theorem alphabet_mul (x y : Trace I) : (x * y).alphabet = x.alphabet ∪ y.alphabet :=
+  Set.ext fun _ => by simp
 
-theorem alphabet_ofList (w : List α) : (Trace.ofList I w).alphabet = {a | a ∈ w} := by
-  ext a
-  exact mem_ofList (I := I)
+theorem alphabet_ofList (w : List α) : (Trace.ofList I w).alphabet = {a | a ∈ w} :=
+  Set.ext fun _ => mem_ofList (I := I)
 
-theorem finite_alphabet (t : Trace I) : t.alphabet.Finite := by
-  induction t using Trace.induction_on with
-  | h w =>
-    rw [alphabet_ofList]
-    exact w.finite_toSet
+theorem finite_alphabet (t : Trace I) : t.alphabet.Finite :=
+  t.induction_on fun w => w.finite_toSet
 
-theorem alphabet_eq_empty_iff {t : Trace I} : t.alphabet = ∅ ↔ t = 1 := by
-  constructor
-  · induction t using Trace.induction_on with
-    | h w =>
-      intro h
-      have hw : w = [] := List.eq_nil_iff_forall_not_mem.mpr fun a ha => by
-        have : a ∈ (∅ : Set α) := h ▸ (mem_ofList (I := I)).mpr ha
-        exact this
-      rw [hw, ofList_nil]
-  · rintro rfl
-    exact alphabet_one
+theorem alphabet_eq_empty_iff {t : Trace I} : t.alphabet = ∅ ↔ t = 1 :=
+  t.induction_on fun w =>
+    ⟨fun h => by
+      rw [List.eq_nil_iff_forall_not_mem.mpr fun a ha =>
+        (Set.ext_iff.mp h a).mp ((mem_ofList (I := I)).mpr ha), ofList_nil],
+      fun h => h ▸ alphabet_one⟩
 
 /-- Two traces are independent if every letter occurring in the first is independent of every
 letter occurring in the second. -/
@@ -668,21 +537,15 @@ letter occurring in the second. -/
 theorem Indep.symm {x y : Trace I} (h : Trace.Indep x y) : Trace.Indep y x :=
   fun b hb a ha => (h a ha b hb).symm
 
-theorem indep_one_left (y : Trace I) : Trace.Indep (1 : Trace I) y := by
-  intro a ha
-  exact (notMem_one a ha).elim
+theorem indep_one_left (y : Trace I) : Trace.Indep (1 : Trace I) y :=
+  fun a ha => (notMem_one a ha).elim
 
 theorem indep_one_right (x : Trace I) : Trace.Indep x (1 : Trace I) :=
   (indep_one_left x).symm
 
 theorem indep_mul_left_iff {x₁ x₂ y : Trace I} :
     Trace.Indep (x₁ * x₂) y ↔ Trace.Indep x₁ y ∧ Trace.Indep x₂ y := by
-  constructor
-  · intro h
-    exact ⟨fun a ha b hb => h a (mem_mul.mpr (Or.inl ha)) b hb,
-      fun a ha b hb => h a (mem_mul.mpr (Or.inr ha)) b hb⟩
-  · rintro ⟨h₁, h₂⟩ a ha b hb
-    exact (mem_mul.mp ha).elim (fun h => h₁ a h b hb) (fun h => h₂ a h b hb)
+  simp only [Indep, mem_mul, or_imp, forall_and]
 
 theorem indep_mul_right_iff {x y₁ y₂ : Trace I} :
     Trace.Indep x (y₁ * y₂) ↔ Trace.Indep x y₁ ∧ Trace.Indep x y₂ :=
@@ -694,13 +557,11 @@ theorem Indep.commute {x y : Trace I} (h : Trace.Indep x y) : Commute x y := by
   induction x using Trace.induction_on with | h u =>
   induction y using Trace.induction_on with | h v =>
   induction u with
-  | nil => simp only [ofList_nil, Commute.one_left]
+  | nil => simp
   | cons a u ih =>
-    rw [ofList_cons] at h ⊢
-    obtain ⟨ha, hu⟩ := indep_mul_left_iff.mp h
-    have hcomm_a : Commute (Trace.of I a) (Trace.ofList I v) :=
-      (commute_ofList_of fun b hb => (ha a (mem_of.mpr rfl) b (mem_ofList.mpr hb)).symm).symm
-    exact hcomm_a.mul_left (ih hu)
+    obtain ⟨ha, hu⟩ := indep_mul_left_iff.mp (ofList_cons a u ▸ h)
+    exact ofList_cons a u ▸
+      (commute_ofList_of fun b hb => (ha a (mem_of.mpr rfl) b hb).symm).symm.mul_left (ih hu)
 
 /-- Projection homomorphism from `Trace I` to `FreeMonoid α` retaining only letters in a dependent
 pair `{a, b}`. -/
@@ -720,18 +581,14 @@ def filterPair [DecidableEq α] (I : SimpleGraph α) {a b : α} (hdep : ¬ I.Adj
 
 /-- Trace-level form of the Cori–Perrin projection lemma [CoriPerrin1985; DiekertMetivier1997]. -/
 theorem eq_iff_filterPair [DecidableEq α] {x y : Trace I} :
-    x = y ↔ ∀ a b (hdep : ¬ I.Adj a b), Trace.filterPair I hdep x = Trace.filterPair I hdep y := by
-  induction x using Trace.induction_on with | h u =>
-  induction y using Trace.induction_on with | h v =>
-  rw [ofList_eq_iff_filter_pair]
-  constructor
-  · intro h a b hdep
-    ext1
-    rw [toList_filterPair_ofList, toList_filterPair_ofList]
-    exact h a b hdep
-  · intro h a b hdep
-    have hp := congrArg FreeMonoid.toList (h a b hdep)
-    rwa [toList_filterPair_ofList, toList_filterPair_ofList] at hp
+    x = y ↔ ∀ a b (hdep : ¬ I.Adj a b), Trace.filterPair I hdep x = Trace.filterPair I hdep y :=
+  x.induction_on fun u => y.induction_on fun v => by
+    rw [ofList_eq_iff_filter_pair]
+    refine forall₃_congr fun a b hdep => ?_
+    rw [← toList_filterPair_ofList (I := I) hdep u, ← toList_filterPair_ofList (I := I) hdep v]
+    exact ⟨fun h => (FreeMonoid.ofList_toList _).symm.trans
+      ((congrArg FreeMonoid.ofList h).trans (FreeMonoid.ofList_toList _)),
+      congrArg FreeMonoid.toList⟩
 
 /-- Any clique cover of the dependence graph yields an injective monoid embedding of `Trace I` into
 a direct product of free monoids [CoriPerrin1985; DiekertMetivier1997]. -/
@@ -741,27 +598,15 @@ theorem injective_cliqueCoverFilter {ι : Type*} (P : ι → α → Prop) [∀ i
     Function.Injective (fun t : Trace I => fun i => Trace.filter I (P i) (hdep i) t) := by
   classical
   intro x y hxy
-  rw [eq_iff_filterPair]
-  intro a b hab
+  refine eq_iff_filterPair.mpr fun a b hab => ?_
   obtain ⟨i, ha, hb⟩ := hcover a b hab
-  have hi := congrFun hxy i
-  induction x using Trace.induction_on with | h u =>
-  induction y using Trace.induction_on with | h v =>
-  ext1
-  have hfilt : u.filter (fun z => decide (P i z)) = v.filter (fun z => decide (P i z)) := by
-    have hp := congrArg FreeMonoid.toList hi
-    rwa [toList_filter_ofList, toList_filter_ofList] at hp
-  have hsub : ∀ w : List α,
-      (w.filter (fun z => decide (P i z))).filter (fun z => decide (z = a ∨ z = b)) =
-        w.filter (fun z => decide (z = a ∨ z = b)) := by
-    intro w
-    rw [List.filter_filter]
-    congr 1
-    funext z
-    by_cases hz : z = a ∨ z = b
-    · rcases hz with rfl | rfl <;> simp only [ha, hb, true_or, or_true, decide_true, Bool.and_self]
-    · simp only [hz, decide_false, Bool.false_and]
-  rw [toList_filterPair_ofList, toList_filterPair_ofList, ← hsub u, ← hsub v, hfilt]
+  let π : FreeMonoid α →* FreeMonoid α :=
+    FreeMonoid.lift fun z => if z = a ∨ z = b then FreeMonoid.of z else 1
+  have hcomp : Trace.filterPair I hab = π.comp (Trace.filter I (P i) (hdep i)) :=
+    hom_ext fun c => by
+      by_cases hca : c = a <;> by_cases hcb : c = b <;> by_cases hc : P i c <;>
+        simp [π, hca, hcb, hc, ha, hb]
+  exact hcomp ▸ congrArg π (congrFun hxy i)
 
 /-! ### Levi's equidivisibility lemma -/
 
@@ -772,43 +617,28 @@ theorem mul_eq_mul_iff {x y z w : Trace I} :
     x * y = z * w ↔
       ∃ u r s v : Trace I,
         x = u * r ∧ y = s * v ∧ z = u * s ∧ w = r * v ∧ Trace.Indep r s := by
-  constructor
-  · intro h
-    obtain ⟨xs, rfl⟩ := ofList_surjective I x
+  refine ⟨fun h => ?_, fun ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ => ?_⟩
+  · obtain ⟨xs, rfl⟩ := ofList_surjective I x
     induction xs generalizing y z w with
     | nil =>
-      refine ⟨1, 1, z, w, by simp only [ofList_nil, one_mul], ?_, by simp only [one_mul],
-        by simp only [one_mul], indep_one_left z⟩
-      simpa only [ofList_nil, one_mul] using h
+      exact ⟨1, 1, z, w, by simp, by simpa using h, by simp, by simp, indep_one_left z⟩
     | cons a xs ih =>
       rw [ofList_cons] at h ⊢
-      have hdvd : Trace.of I a ∣ z * w := ⟨Trace.ofList I xs * y, by rw [← h, mul_assoc]⟩
-      rcases of_dvd_mul_iff.mp hdvd with ⟨z', rfl⟩ | ⟨hz_adj, w', rfl⟩
-      · have h' : Trace.ofList I xs * y = z' * w :=
-          _root_.mul_left_cancel (a := Trace.of I a) (by simpa only [mul_assoc] using h)
-        obtain ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ := ih h'
+      rcases of_dvd_mul_iff.mp ⟨Trace.ofList I xs * y, by rw [← h, mul_assoc]⟩ with
+        ⟨z', rfl⟩ | ⟨hz_adj, w', rfl⟩
+      · obtain ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ := ih
+          (_root_.mul_left_cancel (a := Trace.of I a) (by simpa only [mul_assoc] using h))
         exact ⟨Trace.of I a * u, r, s, v, by rw [hx, mul_assoc], hy, by rw [hz, mul_assoc], hw, hrs⟩
       · have hz_indep : Trace.Indep (Trace.of I a) z := fun c hc b hb =>
           (mem_of.mp hc ▸ hz_adj b hb).symm
-        have h' : Trace.ofList I xs * y = z * w' := by
-          apply _root_.mul_left_cancel (a := Trace.of I a)
-          calc
-            Trace.of I a * (Trace.ofList I xs * y) = z * (Trace.of I a * w') := by
-              simpa only [mul_assoc] using h
-            _ = (z * Trace.of I a) * w' := (mul_assoc _ _ _).symm
-            _ = (Trace.of I a * z) * w' := by rw [hz_indep.commute.eq]
-            _ = Trace.of I a * (z * w') := mul_assoc _ _ _
-        obtain ⟨u, r, s, v, hx, hy, hz, hw, hrs⟩ := ih h'
-        subst hz
-        obtain ⟨hu_indep, hs_indep⟩ := indep_mul_right_iff.mp hz_indep
-        refine ⟨u, Trace.of I a * r, s, v, ?_, hy, rfl, by rw [hw, mul_assoc],
-          indep_mul_left_iff.mpr ⟨hs_indep, hrs⟩⟩
-        rw [hx, ← mul_assoc, hu_indep.commute.eq, mul_assoc]
-  · rintro ⟨u, r, s, v, rfl, rfl, rfl, rfl, hrs⟩
-    calc
-      u * r * (s * v) = u * (r * s) * v := by simp only [mul_assoc]
-      _ = u * (s * r) * v := by rw [hrs.commute.eq]
-      _ = u * s * (r * v) := by simp only [mul_assoc]
+        have h' : Trace.ofList I xs * y = z * w' :=
+          _root_.mul_left_cancel (a := Trace.of I a) (by
+            rw [← mul_assoc, h, ← mul_assoc, ← hz_indep.commute.eq, mul_assoc])
+        obtain ⟨u, r, s, v, hx, hy, rfl, hw, hrs⟩ := ih h'
+        obtain ⟨hu, hs⟩ := indep_mul_right_iff.mp hz_indep
+        exact ⟨u, Trace.of I a * r, s, v, by rw [hx, ← mul_assoc, hu.commute.eq, mul_assoc], hy,
+          rfl, by rw [hw, mul_assoc], indep_mul_left_iff.mpr ⟨hs, hrs⟩⟩
+  · rw [hx, hy, hz, hw, mul_assoc u, ← mul_assoc r, hrs.commute.eq, mul_assoc s, ← mul_assoc u]
 
 /-! ### Computable decidability of trace equality -/
 
@@ -826,39 +656,25 @@ theorem wordEquivBool_eq_true_iff (I : SimpleGraph α) [DecidableEq α] [Decidab
     (u v : List α) : wordEquivBool I u v = true ↔ Trace.ofList I u = Trace.ofList I v := by
   rw [ofList_eq_iff_filter_pair]
   simp only [wordEquivBool, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-  have hdrop : ∀ {w : List α} {x y : α}, y ∉ w →
-      w.filter (fun z => decide (z = x ∨ z = y)) = w.filter (fun z => decide (z = x ∨ z = x)) :=
-    fun {_ _ y} hy => List.filter_congr fun z hz => by
-      have hzy : z ≠ y := fun h => hy (h ▸ hz)
-      simp only [hzy, or_false, or_self]
-  have hcomm : ∀ (w : List α) (a b : α),
-      w.filter (fun z => decide (z = a ∨ z = b)) = w.filter (fun z => decide (z = b ∨ z = a)) :=
-    fun _ _ _ => List.filter_congr fun _ _ => by simp only [or_comm]
-  constructor
-  · rintro ⟨hv_sub, hpair⟩ a b hdep
-    by_cases ha : a ∈ u <;> by_cases hb : b ∈ u
-    · simpa only [hdep, ↓reduceIte, decide_eq_true_eq] using hpair a ha b hb
-    · have hbv : b ∉ v := fun h => hb (hv_sub b h)
-      have haa := hpair a ha a ha
-      simp only [I.loopless.irrefl a, ↓reduceIte, decide_eq_true_eq] at haa
-      rw [hdrop hb, hdrop hbv, haa]
-    · have hav : a ∉ v := fun h => ha (hv_sub a h)
-      have hbb := hpair b hb b hb
-      simp only [I.loopless.irrefl b, ↓reduceIte, decide_eq_true_eq] at hbb
-      rw [hcomm u, hcomm v, hdrop ha, hdrop hav, hbb]
-    · have hnil : ∀ {w : List α}, a ∉ w → b ∉ w →
-          w.filter (fun z => decide (z = a ∨ z = b)) = [] := fun haw hbw =>
-        List.filter_eq_nil_iff.mpr fun z hz => by
-          simp only [show z ≠ a from fun h => haw (h ▸ hz),
-            show z ≠ b from fun h => hbw (h ▸ hz), or_self, decide_false, Bool.false_eq_true,
-            not_false_eq_true]
-      rw [hnil ha hb, hnil (fun h => ha (hv_sub a h)) (fun h => hb (hv_sub b h))]
-  · intro h
-    refine ⟨fun c hc => (perm_of_ofList_eq (ofList_eq_iff_filter_pair.mpr h)).mem_iff.mpr hc, ?_⟩
-    intro a _ b _
-    split_ifs with hab
-    · rfl
-    · exact decide_eq_true (h a b hab)
+  refine ⟨fun ⟨hv, hp⟩ a b hdep => ?_, fun h =>
+    ⟨fun c hc => (perm_of_ofList_eq (ofList_eq_iff_filter_pair.mpr h)).mem_iff.mpr hc,
+      fun a _ b _ => by
+        split_ifs with hab
+        · rfl
+        · exact decide_eq_true (h a b hab)⟩⟩
+  have hone (c : α) (hc : c ∈ u) (heq : ∀ z ∈ u, (z = a ∨ z = b) ↔ (z = c ∨ z = c)) :
+      u.filter (fun z => decide (z = a ∨ z = b)) = v.filter (fun z => decide (z = a ∨ z = b)) := by
+    rw [List.filter_congr (q := fun z => decide (z = c ∨ z = c))
+        fun z hz => decide_eq_decide.mpr (heq z hz),
+      List.filter_congr (l := v) (q := fun z => decide (z = c ∨ z = c)) fun z hz =>
+        decide_eq_decide.mpr (heq z (hv z hz))]
+    simpa only [I.loopless.irrefl c, ↓reduceIte, decide_eq_true_eq] using hp c hc c hc
+  by_cases ha : a ∈ u <;> by_cases hb : b ∈ u
+  · simpa only [hdep, ↓reduceIte, decide_eq_true_eq] using hp a ha b hb
+  · exact hone a ha fun z hz => by grind
+  · exact hone b hb fun z hz => by grind
+  · rw [List.filter_eq_nil_iff.mpr fun z hz => by grind,
+      List.filter_eq_nil_iff.mpr fun z hz => by grind]
 
 /-- Computable decidability of the trace congruence relation. -/
 instance _root_.Cslib.Language.instDecidableRelTraceCon (I : SimpleGraph α)
@@ -876,30 +692,22 @@ instance instDecidableEq (I : SimpleGraph α) [DecidableEq α] [DecidableRel I.A
 
 /-- When `I = ⊥` (no independent letters), `Trace.ofList` is injective: `Trace ⊥` is the free
 monoid. -/
-theorem ofList_injective_bot : Function.Injective (Trace.ofList (⊥ : SimpleGraph α)) := by
-  intro u v h
-  have hr := ofList_eq_iff.mp h
-  induction hr with
-  | refl => rfl
-  | tail _ hstep _ =>
-    rcases hstep with ⟨_, _, _, _, hab, _, _⟩
-    exact False.elim hab
+theorem ofList_injective_bot : Function.Injective (Trace.ofList (⊥ : SimpleGraph α)) :=
+  fun _ _ h => (ofList_eq_iff.mp h).head_induction_on rfl fun ⟨_, _, _, _, hab, _, _⟩ _ => hab.elim
 
 /-- When `I = ⊤` (all distinct letters are independent), two words represent the same trace if and
 only if they are permutations of one another (`Trace ⊤` is the free commutative monoid). -/
 theorem ofList_eq_iff_perm_top {u v : List α} :
-    Trace.ofList (⊤ : SimpleGraph α) u = Trace.ofList (⊤ : SimpleGraph α) v ↔ u.Perm v := by
-  refine ⟨perm_of_ofList_eq, fun h => ?_⟩
-  induction h with
-  | nil => rfl
-  | cons a _ ih => simp only [ofList_cons, ih]
-  | swap x y l =>
-    by_cases hxy : x = y
-    · subst hxy
-      rfl
-    · simp only [ofList_cons, ← mul_assoc]
-      rw [(commute_of (⊤ : SimpleGraph α) (show y ≠ x from Ne.symm hxy)).eq]
-  | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂
+    Trace.ofList (⊤ : SimpleGraph α) u = Trace.ofList (⊤ : SimpleGraph α) v ↔ u.Perm v :=
+  ⟨perm_of_ofList_eq, fun h => by
+    induction h with
+    | nil => rfl
+    | cons a _ ih => simp only [ofList_cons, ih]
+    | swap x y l =>
+      rcases eq_or_ne x y with rfl | hxy
+      · rfl
+      · simp only [ofList_cons, ← mul_assoc, (commute_of (⊤ : SimpleGraph α) hxy.symm).eq]
+    | trans _ _ ih₁ ih₂ => exact ih₁.trans ih₂⟩
 
 end Trace
 

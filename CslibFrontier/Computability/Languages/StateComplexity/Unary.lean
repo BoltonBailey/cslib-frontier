@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.StateComplexity
 
 import Mathlib.NumberTheory.FrobeniusNumber
+import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State complexity of catenation and star over a unary alphabet
@@ -49,9 +50,8 @@ public section
 
 namespace Cslib.ForMathlib.Language
 
-open _root_.Language (mem_leftQuotient mem_mul stateComplexity_le_of_forall_exists
-  le_stateComplexity_of_injective one_le_stateComplexity mem_kstar nil_mem_kstar
-  append_mem_mul stateComplexity_compl)
+open _root_.Language (mem_leftQuotient stateComplexity_le_of_forall_exists
+  le_stateComplexity_of_injective mem_kstar nil_mem_kstar append_mem_mul stateComplexity_compl)
 open scoped Computability
 
 variable {α : Type*}
@@ -60,108 +60,67 @@ variable {α : Type*}
 private def lengthIn (S : Set ℕ) : Language α :=
   {w | w.length ∈ S}
 
+@[local simp]
 private theorem mem_lengthIn {S : Set ℕ} {w : List α} : w ∈ lengthIn S ↔ w.length ∈ S :=
   Iff.rfl
 
+@[local simp]
 private theorem leftQuotient_lengthIn (S : Set ℕ) (x : List α) :
     (lengthIn S).leftQuotient x = lengthIn {k | x.length + k ∈ S} := by
   ext y
-  simp [mem_leftQuotient, mem_lengthIn]
+  simp [mem_leftQuotient]
 
 private theorem lengthIn_mul_lengthIn (S T : Set ℕ) :
-    (lengthIn S * lengthIn T : Language α) = lengthIn {k | ∃ i ∈ S, ∃ j ∈ T, i + j = k} := by
-  ext w
-  rw [mem_mul, mem_lengthIn]
-  constructor
-  · rintro ⟨x, hx, y, hy, rfl⟩
-    exact ⟨_, hx, _, hy, (List.length_append ..).symm⟩
-  · rintro ⟨i, hi, j, hj, hk⟩
-    refine ⟨w.take i, ?_, w.drop i, ?_, List.take_append_drop i w⟩
-    · rw [mem_lengthIn, List.length_take, Nat.min_eq_left (by omega)]
-      exact hi
-    · rw [mem_lengthIn, List.length_drop, show w.length - i = j by omega]
-      exact hj
+    (lengthIn S * lengthIn T : Language α) = lengthIn {k | ∃ i ∈ S, ∃ j ∈ T, i + j = k} :=
+  Set.ext fun w => ⟨fun ⟨_, hx, _, hy, h⟩ => ⟨_, hx, _, hy, h ▸ (List.length_append ..).symm⟩,
+    fun ⟨i, hi, j, hj, hk⟩ => ⟨w.take i,
+      show (w.take i).length ∈ S by simpa [Nat.min_eq_left (by omega : i ≤ w.length)] using hi,
+      w.drop i, show (w.drop i).length ∈ T by simpa [show w.length - i = j by omega] using hj,
+      List.take_append_drop i w⟩⟩
 
 /-- A length set containing every length from `N` on gives at most `N + 1` left quotients. -/
 private theorem stateComplexity_lengthIn_le {S : Set ℕ} {N : ℕ} (hS : ∀ k ≥ N, k ∈ S) :
     (lengthIn S : Language α).stateComplexity ≤ N + 1 := by
-  have := stateComplexity_le_of_forall_exists (L := (lengthIn S : Language α))
-    (fun i : Fin (N + 1) => lengthIn {k | (i : ℕ) + k ∈ S}) fun x => by
-      rw [leftQuotient_lengthIn]
-      by_cases hx : x.length ≤ N
-      · exact ⟨⟨x.length, by omega⟩, rfl⟩
-      · refine ⟨Fin.last N, ?_⟩
+  simpa using stateComplexity_le_of_forall_exists (L := (lengthIn S : Language α))
+    (fun i : Fin (N + 1) => lengthIn {k | (i : ℕ) + k ∈ S}) fun x =>
+      ⟨⟨min x.length N, by omega⟩, by
         ext y
-        simp only [mem_lengthIn, Set.mem_ofPred_eq, Fin.val_last]
-        exact iff_of_true (hS _ (by omega)) (hS _ (by omega))
-  simpa using this
+        rcases le_or_gt x.length N with hx | hx
+        · simp [Nat.min_eq_left hx]
+        · simp [Nat.min_eq_right hx.le, hS _ (by omega : N ≤ x.length + y.length),
+            hS _ (Nat.le_add_right N y.length)]⟩
 
 /-- If `N` is the largest length missing from `S`, the words with length in `S` have state
 complexity `N + 2`, over a nonempty alphabet: the words of length `0, …, N + 1` have pairwise
 distinct left quotients, separated by the missing length `N`. -/
 private theorem stateComplexity_lengthIn_eq (a : α) {S : Set ℕ} {N : ℕ} (hN : N ∉ S)
     (hS : ∀ k > N, k ∈ S) : (lengthIn S : Language α).stateComplexity = N + 2 := by
-  refine (stateComplexity_lengthIn_le (N := N + 1) hS).antisymm ?_
-  have key : ∀ i j : ℕ, i < j → j ≤ N + 1 →
-      (lengthIn S).leftQuotient (List.replicate i a) ≠
-        (lengthIn S).leftQuotient (List.replicate j a) := by
-    intro i j hij hj heq
-    have hmem : List.replicate (N - i) a ∈ (lengthIn S).leftQuotient (List.replicate j a) := by
-      rw [leftQuotient_lengthIn, mem_lengthIn]
-      exact hS _ (by simp only [List.length_replicate]; omega)
-    rw [← heq, leftQuotient_lengthIn, mem_lengthIn] at hmem
-    simp only [List.length_replicate, Set.mem_ofPred_eq] at hmem
-    exact hN (by rwa [show i + (N - i) = N by omega] at hmem)
-  have := le_stateComplexity_of_injective (L := (lengthIn S : Language α))
+  refine le_antisymm ((stateComplexity_lengthIn_le (N := N + 1) hS).trans_eq
+    (by rw [Nat.cast_succ, add_assoc, one_add_one_eq_two])) ?_
+  simpa [Nat.cast_add] using le_stateComplexity_of_injective (L := (lengthIn S : Language α))
     (fun i : Fin (N + 2) => List.replicate i a) fun i j h => by
-      simp only [Function.comp_apply] at h
-      rcases lt_trichotomy (i : ℕ) j with hij | hij | hij
-      · exact absurd h (key i j hij (by omega))
-      · exact Fin.ext hij
-      · exact absurd h.symm (key j i hij (by omega))
-  rw [ENat.card_eq_coe_fintype_card, Fintype.card_fin] at this
-  refine le_trans (le_of_eq ?_) this
-  push_cast
-  ring
-
-/-- The words of length `≡ r (mod m)` have at most `m` left quotients. -/
-private theorem stateComplexity_lengthIn_mod_le {m : ℕ} (hm : 0 < m) (r : ℕ) :
-    (lengthIn {k | k % m = r} : Language α).stateComplexity ≤ m := by
-  have := stateComplexity_le_of_forall_exists (L := (lengthIn {k | k % m = r} : Language α))
-    (fun i : Fin m => lengthIn {k | ((i : ℕ) + k) % m = r}) fun x =>
-      ⟨⟨x.length % m, Nat.mod_lt _ hm⟩, by
-        rw [leftQuotient_lengthIn]
-        ext y
-        simp [mem_lengthIn, Nat.add_mod]⟩
-  simpa using this
+      by_contra hne
+      wlog hij : i < j generalizing i j
+      · exact this j i h.symm (Ne.symm hne) (lt_of_le_of_ne (not_lt.mp hij) (Ne.symm hne))
+      have hmem := iff_of_eq (congrArg (List.replicate (N - i) a ∈ ·) h)
+      simp only [Function.comp_apply, leftQuotient_lengthIn, mem_lengthIn, Set.mem_ofPred_eq,
+        List.length_replicate, show (i : ℕ) + (N - i) = N by omega] at hmem
+      exact hN (hmem.mpr (hS _ (by omega)))
 
 /-- The words of length `≡ m - 1 (mod m)` have state complexity `m`, over a nonempty alphabet. -/
 private theorem stateComplexity_lengthIn_mod (a : α) {m : ℕ} (hm : 0 < m) :
     (lengthIn {k | k % m = m - 1} : Language α).stateComplexity = m := by
-  refine (stateComplexity_lengthIn_mod_le hm _).antisymm ?_
-  have := le_stateComplexity_of_injective (L := (lengthIn {k | k % m = m - 1} : Language α))
-    (fun i : Fin m => List.replicate i a) fun i j h => by
-      have key : ∀ i j : Fin m, i ≤ j →
-          List.replicate (m - 1 - i) a ∈ (lengthIn {k | k % m = m - 1}).leftQuotient
-            (List.replicate j a) → i = j := by
-        intro i j hij hmem
-        rw [leftQuotient_lengthIn, mem_lengthIn] at hmem
-        simp only [List.length_replicate, Set.mem_ofPred_eq] at hmem
-        by_contra hne
-        have hlt : (i : ℕ) < j := lt_of_le_of_ne hij (Fin.val_ne_of_ne hne)
-        rw [show (j : ℕ) + (m - 1 - i) = (j - i - 1) + m by omega, Nat.add_mod_right,
-          Nat.mod_eq_of_lt (by omega)] at hmem
-        omega
-      have self : ∀ i : Fin m, List.replicate (m - 1 - i) a ∈
-          (lengthIn {k | k % m = m - 1}).leftQuotient (List.replicate i a) := fun i => by
-        rw [leftQuotient_lengthIn, mem_lengthIn]
-        simp only [List.length_replicate, Set.mem_ofPred_eq]
-        rw [show (i : ℕ) + (m - 1 - i) = m - 1 by omega, Nat.mod_eq_of_lt (by omega)]
-      simp only [Function.comp_apply] at h
-      rcases le_total i j with hij | hji
-      · exact key i j hij (h ▸ self i)
-      · exact (key j i hji (h ▸ self j)).symm
-  simpa using this
+  refine le_antisymm ?_ ?_
+  · simpa using stateComplexity_le_of_forall_exists
+      (L := (lengthIn {k | k % m = m - 1} : Language α))
+      (fun i : Fin m => lengthIn {k | ((i : ℕ) + k) % m = m - 1}) fun x =>
+        ⟨⟨x.length % m, Nat.mod_lt _ hm⟩, Set.ext fun y => by simp [Nat.add_mod]⟩
+  · simpa using le_stateComplexity_of_injective
+      (L := (lengthIn {k | k % m = m - 1} : Language α))
+      (fun i : Fin m => List.replicate i a) fun i j h => Fin.ext <| by
+        simpa [leftQuotient_lengthIn, Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt i.isLt,
+          Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt j.isLt, eq_comm] using
+          iff_of_eq (congrArg (List.replicate (m - 1 - i) a ∈ ·) h)
 
 /-- **Unary catenation** [Yu1997, §5.1, p. 97]: for coprime `m, n ≥ 1`, over any nonempty
 alphabet (in particular a unary one) there are languages of state complexities `m` and `n` whose
@@ -170,137 +129,103 @@ theorem exists_stateComplexity_mul_eq_mul_of_coprime (a : α) {m n : ℕ} (hm : 
     (hn : 0 < n) (cop : m.Coprime n) :
     ∃ L M : Language α, L.stateComplexity = m ∧ M.stateComplexity = n ∧
       (L * M).stateComplexity = m * n := by
+  rcases eq_or_ne (m * n) 1 with h1 | hne
+  · obtain ⟨rfl, rfl⟩ := mul_eq_one.mp h1
+    exact ⟨⊤, ⊤, by simp, by simp, by
+      simp [top_unique (show (⊤ : Language α) ≤ ⊤ * ⊤ from
+        fun w _ => ⟨[], trivial, w, trivial, rfl⟩)]⟩
   refine ⟨lengthIn {k | k % m = m - 1}, lengthIn {k | k % n = n - 1},
-    stateComplexity_lengthIn_mod a (by omega), stateComplexity_lengthIn_mod a (by omega), ?_⟩
-  -- the catenation contains the words of length `m + n - 2 + k`, `k ∈ ⟨m, n⟩`
+    stateComplexity_lengthIn_mod a hm, stateComplexity_lengthIn_mod a hn, ?_⟩
   rw [lengthIn_mul_lengthIn]
-  generalize hT : {k | ∃ i ∈ {k | k % m = m - 1}, ∃ j ∈ {k | k % n = n - 1}, i + j = k} = T
-  have memT : ∀ k, k ∈ T ↔ m + n - 2 ≤ k ∧ k - (m + n - 2) ∈ AddSubmonoid.closure {m, n} := by
-    intro k
-    subst hT
-    simp only [Set.mem_ofPred_eq, AddSubmonoid.mem_closure_pair, smul_eq_mul]
-    constructor
-    · rintro ⟨i, hi, j, hj, rfl⟩
-      refine ⟨by have := Nat.mod_le i m; have := Nat.mod_le j n; omega,
-        i / m, j / n, ?_⟩
-      have := Nat.div_add_mod i m
-      have := Nat.div_add_mod j n
-      rw [mul_comm (i / m), mul_comm (j / n)]
-      omega
-    · rintro ⟨hk, p, q, hpq⟩
-      refine ⟨m - 1 + p * m, ?_, n - 1 + q * n, ?_, by omega⟩
-      · rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-      · rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-  by_cases h2 : 2 ≤ m ∧ 2 ≤ n
-  · -- by the Chicken McNugget theorem the largest missing length is `mn - 2`
-    obtain ⟨hF, hgt⟩ := frobeniusNumber_iff.mp (frobeniusNumber_pair cop (by omega) (by omega))
-    have hmn : m + n ≤ m * n := Nat.add_le_mul (by omega) (by omega)
-    have hmiss : m * n - 2 ∉ T := fun h =>
-      hF (by
-        rw [show m * n - m - n = m * n - 2 - (m + n - 2) by omega]
-        exact ((memT _).mp h).2)
-    rw [stateComplexity_lengthIn_eq a hmiss fun k hk => (memT k).mpr ⟨by omega, hgt _ (by omega)⟩]
-    norm_cast
-    omega
-  · -- if `m = 1` or `n = 1`, the catenation is the words of length at least `m + n - 2`
-    have h1 : m = 1 ∨ n = 1 := by omega
-    have hall : ∀ k, k ∈ T ↔ m + n - 2 ≤ k := fun k => by
-      refine (memT k).trans (and_iff_left_of_imp fun _ => (AddSubmonoid.mem_closure_pair ..).mpr ?_)
-      rcases h1 with rfl | rfl
-      · exact ⟨k - (1 + n - 2), 0, by simp⟩
-      · exact ⟨0, k - (m + 1 - 2), by simp⟩
-    rcases Nat.eq_zero_or_pos (m + n - 2) with h0 | h0
-    · obtain ⟨rfl, rfl⟩ : m = 1 ∧ n = 1 := by omega
-      refine le_antisymm ?_ (by simpa using one_le_stateComplexity _)
-      simpa using stateComplexity_lengthIn_le (α := α) (N := 0) fun k _ => (hall k).mpr (by omega)
-    · rw [stateComplexity_lengthIn_eq (N := m + n - 3) a (fun h => by have := (hall _).mp h; omega)
-        fun k hk => (hall k).mpr (by omega)]
-      rcases h1 with rfl | rfl <;> norm_cast <;> omega
+  have memT : ∀ k, k ∈ {k | ∃ i ∈ {k | k % m = m - 1}, ∃ j ∈ {k | k % n = n - 1}, i + j = k} ↔
+      m + n - 2 ≤ k ∧ k - (m + n - 2) ∈ AddSubmonoid.closure {m, n} := fun k => by
+    rw [AddSubmonoid.mem_closure_pair]
+    refine ⟨fun ⟨i, hi, j, hj, h⟩ => ?_, fun ⟨hk, p, q, hpq⟩ => ⟨m - 1 + p * m,
+      by simp [Nat.add_mul_mod_self_right], n - 1 + q * n, by simp [Nat.add_mul_mod_self_right], by
+        simp only [smul_eq_mul] at hpq
+        omega⟩⟩
+    have hi' : m * (i / m) + (m - 1) = i := hi ▸ Nat.div_add_mod i m
+    have hj' : n * (j / n) + (n - 1) = j := hj ▸ Nat.div_add_mod j n
+    exact ⟨by omega, i / m, j / n, by
+      simpa [mul_comm _ m, mul_comm _ n] using
+        (by omega : m * (i / m) + n * (j / n) = k - (m + n - 2))⟩
+  suffices h : m * n - 2 ∉ _ ∧ ∀ k > m * n - 2,
+      k ∈ {k | ∃ i ∈ {k | k % m = m - 1}, ∃ j ∈ {k | k % n = n - 1}, i + j = k} by
+    rw [stateComplexity_lengthIn_eq a h.1 h.2]
+    exact_mod_cast Nat.sub_add_cancel (Nat.lt_of_le_of_ne (Nat.mul_pos hm hn) hne.symm)
+  rcases (show m = 1 ∨ n = 1 ∨ (2 ≤ m ∧ 2 ≤ n) by omega) with rfl | rfl | ⟨hm2, hn2⟩
+  · exact ⟨fun h => Nat.not_le.mpr (by omega) ((memT _).mp h).1, fun k hk =>
+      (memT k).mpr ⟨by omega, (AddSubmonoid.mem_closure_pair ..).mpr ⟨k - (1 + n - 2), 0, by simp⟩⟩⟩
+  · exact ⟨fun h => Nat.not_le.mpr (by omega) ((memT _).mp h).1, fun k hk =>
+      (memT k).mpr ⟨by omega, (AddSubmonoid.mem_closure_pair ..).mpr ⟨0, k - (m + 1 - 2), by simp⟩⟩⟩
+  · obtain ⟨hF, hgt⟩ := frobeniusNumber_iff.mp (frobeniusNumber_pair cop hm2 hn2)
+    have hmn := Nat.add_le_mul hm2 hn2
+    exact ⟨fun h =>
+        hF ((show m * n - 2 - (m + n - 2) = m * n - m - n by omega) ▸ ((memT _).mp h).2),
+      fun k hk => (memT k).mpr ⟨by omega, hgt _ (by omega)⟩⟩
 
 private theorem kstar_lengthIn (S : Set ℕ) :
     (lengthIn S : Language α)∗ = lengthIn (AddSubmonoid.closure S : Set ℕ) := by
   ext w
-  rw [mem_lengthIn]
-  constructor
-  · rw [mem_kstar]
-    rintro ⟨L, rfl, hL⟩
-    rw [List.length_flatten]
-    refine list_sum_mem fun k hk => ?_
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hk
-    exact AddSubmonoid.subset_closure (hL y hy)
-  · suffices ∀ k ∈ AddSubmonoid.closure S, ∀ w : List α, w.length = k →
-        w ∈ (lengthIn S : Language α)∗ from fun h => this _ h w rfl
-    intro k hk
-    induction hk using AddSubmonoid.closure_induction with
-    | mem k hk =>
-      exact fun w hw => (le_kstar : (lengthIn S : Language α) ≤ _)
-        (show w ∈ (lengthIn S : Language α) from mem_lengthIn.mpr (hw.symm ▸ hk))
-    | zero => exact fun w hw => List.length_eq_zero_iff.mp hw ▸ nil_mem_kstar _
+  refine ⟨fun hw => ?_, fun h => ?_⟩
+  · obtain ⟨L, rfl, hL⟩ := mem_kstar.mp hw
+    rw [mem_lengthIn, List.length_flatten]
+    exact list_sum_mem fun _ hk =>
+      let ⟨_, hy, hyk⟩ := List.mem_map.mp hk
+      hyk ▸ AddSubmonoid.subset_closure (hL _ hy)
+  · rw [mem_lengthIn] at h
+    generalize hk : w.length = k at h
+    induction h using AddSubmonoid.closure_induction generalizing w with
+    | mem _ hx =>
+      exact (le_kstar : (lengthIn S : Language α) ≤ _) (show w.length ∈ S from hk.symm ▸ hx)
+    | zero => exact List.length_eq_zero_iff.mp hk ▸ nil_mem_kstar _
     | add i j _ _ hi hj =>
-      intro w hw
-      have := append_mem_mul (hi (w.take i) (by simp; omega)) (hj (w.drop i) (by simp; omega))
-      rwa [kstar_mul_kstar, List.take_append_drop] at this
-
-/-- A sum of lengths `≡ n - 1 (mod n)` is `≡ -t (mod n)` and at least `t (n - 1)`, where `t` is
-the number of summands. -/
-private theorem exists_of_mem_closure_mod {n k : ℕ} (hn : 0 < n) (hk : k ∈ AddSubmonoid.closure
-    {k | k % n = n - 1}) : ∃ t, n ∣ k + t ∧ t * (n - 1) ≤ k ∧ (t = 0 → k = 0) := by
-  induction hk using AddSubmonoid.closure_induction with
-  | mem k hk =>
-    refine ⟨1, ?_, by have := Nat.div_add_mod k n; simp only [Set.mem_ofPred_eq] at hk; omega,
-      by omega⟩
-    simp only [Set.mem_ofPred_eq] at hk
-    exact (Nat.dvd_iff_mod_eq_zero ..).mpr (by rw [Nat.add_mod, hk]; simp [Nat.sub_add_cancel hn])
-  | zero => exact ⟨0, by simp, by simp, fun _ => rfl⟩
-  | add i j _ _ hi hj =>
-    obtain ⟨t, ht, ht', ht0⟩ := hi
-    obtain ⟨u, hu, hu', hu0⟩ := hj
-    refine ⟨t + u, by convert dvd_add ht hu using 1; ring, by rw [add_mul]; omega, fun h => ?_⟩
-    rw [ht0 (by omega), hu0 (by omega)]
+      rw [← List.take_append_drop i w, ← kstar_mul_kstar]
+      exact append_mem_mul (hi _ (by simp [Nat.min_eq_left (by omega : i ≤ w.length)]))
+        (hj _ (by simp [show w.length - i = j by omega]))
 
 /-- For `n ≥ 3`, the star of the words of length `≡ n - 1 (mod n)` has state complexity
 `(n - 1)^2 + 1`: its largest missing length is `n (n - 2)`. -/
 private theorem stateComplexity_kstar_lengthIn_mod (a : α) {n : ℕ} (hn : 3 ≤ n) :
     (lengthIn {k | k % n = n - 1} : Language α)∗.stateComplexity = ((n - 1) ^ 2 + 1 : ℕ) := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 3 := ⟨n - 3, by omega⟩
-  -- the largest missing length is `n (n - 2)`
-  have hmiss : (m + 3) * (m + 1) ∉ AddSubmonoid.closure {k | k % (m + 3) = m + 3 - 1} := by
-    intro h
-    obtain ⟨t, ht, ht', ht0⟩ := exists_of_mem_closure_mod (by omega) h
-    obtain ⟨c, hc⟩ := (Nat.dvd_add_right (dvd_mul_right _ _)).mp ht
-    rcases c with _ | c
-    · have := ht0 (by simpa using hc)
-      simp at this
-    · rw [hc, show m + 3 - 1 = m + 2 by omega, mul_assoc] at ht'
-      have := Nat.le_of_mul_le_mul_left ht' (by omega)
-      nlinarith
-  have hall : ∀ k > (m + 3) * (m + 1), k ∈ AddSubmonoid.closure {k | k % (m + 3) = m + 3 - 1} := by
-    intro k hk
-    -- `k = (t - 1) (n - 1) + (n - 1 + s n)` with `t = n - k % n` (or `n` if `n ∣ k`)
-    obtain ⟨q, r, hr, rfl⟩ : ∃ q r, r < m + 3 ∧ k = (m + 3) * q + r :=
-      ⟨k / (m + 3), k % (m + 3), Nat.mod_lt _ (by omega), (Nat.div_add_mod k _).symm⟩
-    have hmem : ∀ s, m + 2 + s * (m + 3) ∈ AddSubmonoid.closure {k | k % (m + 3) = m + 3 - 1} :=
-      fun s => AddSubmonoid.subset_closure (by
-        simp only [Set.mem_ofPred_eq, Nat.add_mul_mod_self_right]
-        rw [Nat.mod_eq_of_lt (by omega)]
-        omega)
-    rcases Nat.eq_zero_or_pos r with rfl | hr0
-    · have hq : m + 2 ≤ q := by nlinarith
-      have := add_mem (nsmul_mem (hmem 0) (m + 2)) (hmem (q - (m + 2)))
-      convert this using 1
-      simp only [smul_eq_mul, zero_mul, add_zero]
-      zify [hq]
-      ring
-    · have hq : m + 1 ≤ q := by nlinarith
-      have := add_mem (nsmul_mem (hmem 0) (m + 2 - r)) (hmem (q + r - (m + 2)))
-      convert this using 1
-      simp only [smul_eq_mul, zero_mul, add_zero]
-      zify [show r ≤ m + 2 by omega, show m + 2 ≤ q + r by omega]
-      ring
-  rw [kstar_lengthIn, stateComplexity_lengthIn_eq a hmiss hall]
-  norm_cast
-  simp only [show m + 3 - 1 = m + 2 by omega]
-  ring
+  have hchar : ∀ k, k ∈ AddSubmonoid.closure {k | k % n = n - 1} ↔
+      k = 0 ∨ n - 1 ≤ k ∧ k - (n - 1) ∈ AddSubmonoid.closure {n - 1, n} := fun k => by
+    refine ⟨fun hk => ?_, ?_⟩
+    · induction hk using AddSubmonoid.closure_induction with
+      | zero => exact Or.inl rfl
+      | mem k hk =>
+        have hdiv : n * (k / n) + (n - 1) = k := hk ▸ Nat.div_add_mod k n
+        exact Or.inr ⟨by omega, (AddSubmonoid.mem_closure_pair ..).mpr
+          ⟨0, k / n, by simpa [mul_comm (k / n)] using (by omega : n * (k / n) = k - (n - 1))⟩⟩
+      | add i j _ _ hi hj =>
+        rcases hi with rfl | ⟨hi1, hi2⟩
+        · simpa using hj
+        rcases hj with rfl | ⟨hj1, hj2⟩
+        · exact Or.inr ⟨hi1, hi2⟩
+        exact Or.inr ⟨by omega,
+          (show i + j - (n - 1) = (n - 1) + (i - (n - 1)) + (j - (n - 1)) by omega) ▸
+            add_mem (add_mem (AddSubmonoid.subset_closure (by simp)) hi2) hj2⟩
+    · rintro (rfl | ⟨hk, hmem⟩)
+      · exact zero_mem _
+      · obtain ⟨t, q, h⟩ := (AddSubmonoid.mem_closure_pair ..).mp hmem
+        have hgen : ∀ s, n - 1 + s * n ∈ AddSubmonoid.closure {k | k % n = n - 1} := fun s =>
+          AddSubmonoid.subset_closure (by simp [Nat.add_mul_mod_self_right])
+        exact (show t • (n - 1 + 0 * n) + (n - 1 + q * n) = k by
+          simp only [smul_eq_mul, zero_mul, add_zero] at h ⊢
+          omega) ▸ add_mem (nsmul_mem (hgen 0) t) (hgen q)
+  have hcop : (n - 1).Coprime n :=
+    (show n - 1 + 1 = n by omega) ▸ Nat.coprime_self_add_right.mpr (Nat.coprime_one_right _)
+  obtain ⟨hF, hgt⟩ := frobeniusNumber_iff.mp (frobeniusNumber_pair hcop (by omega) (by omega))
+  have hmul : (n - 1) * n = n * (n - 2) + n := by
+    rw [mul_comm, ← Nat.mul_succ, show (n - 2).succ = n - 1 by omega]
+  have hle : n ≤ n * (n - 2) := Nat.le_mul_of_pos_right n (by omega)
+  rw [kstar_lengthIn, stateComplexity_lengthIn_eq (N := n * (n - 2)) a
+    (fun h => ((hchar _).mp h).elim (by omega) fun ⟨_, hm⟩ =>
+      hF ((show n * (n - 2) - (n - 1) = (n - 1) * n - (n - 1) - n by omega) ▸ hm))
+    fun k hk => (hchar k).mpr (Or.inr ⟨by omega, hgt _ (by omega)⟩)]
+  exact_mod_cast (show n * (n - 2) + 2 = (n - 1) ^ 2 + 1 by
+    zify [show 1 ≤ n by omega, show 2 ≤ n by omega]
+    ring)
 
 /-- **Unary star** [Yu1997, §5.1, p. 97]: for `n ≥ 1`, over any nonempty alphabet (in particular
 a unary one) there is a language of state complexity `n` whose Kleene star has state complexity
@@ -310,34 +235,15 @@ theorem exists_stateComplexity_kstar_eq_of_unary (a : α) {n : ℕ} (hn : 0 < n)
     ∃ L : Language α, L.stateComplexity = n ∧
       L∗.stateComplexity = ((n - 1) ^ 2 + 1 : ℕ) := by
   rcases (show n = 1 ∨ n = 2 ∨ 3 ≤ n by omega) with rfl | rfl | hn
-  · -- all words: the star is again all words
-    refine ⟨lengthIn {k | k % 1 = 1 - 1}, stateComplexity_lengthIn_mod a one_pos, ?_⟩
-    rw [kstar_lengthIn]
-    refine le_antisymm ?_ (by simpa using one_le_stateComplexity _)
-    simpa using stateComplexity_lengthIn_le (α := α) (N := 0) fun k _ =>
-      AddSubmonoid.subset_closure (by simp [Nat.mod_one])
-  · -- the words of even length are closed under catenation
-    have hc : (lengthIn {k | k % 2 = 0} : Language α) = (lengthIn {k | k % 2 = 2 - 1})ᶜ := by
-      ext w
-      change w.length % 2 = 0 ↔ ¬ w.length % 2 = 2 - 1
-      omega
-    have h2 : (lengthIn {k | k % 2 = 0} : Language α).stateComplexity = 2 := by
-      rw [hc, stateComplexity_compl]
-      exact stateComplexity_lengthIn_mod a two_pos
-    have hcl : (AddSubmonoid.closure {k | k % 2 = 0} : Set ℕ) = {k | k % 2 = 0} := by
-      refine Set.Subset.antisymm (fun k hk => ?_) fun k hk => AddSubmonoid.subset_closure hk
-      induction hk using AddSubmonoid.closure_induction with
-      | mem x hx => exact hx
-      | zero => rfl
-      | add x y _ _ hx hy =>
-        change x % 2 = 0 at hx
-        change y % 2 = 0 at hy
-        change (x + y) % 2 = 0
-        omega
-    refine ⟨lengthIn {k | k % 2 = 0}, h2, ?_⟩
-    rw [kstar_lengthIn, hcl, h2]
-    rfl
-  exact ⟨_, stateComplexity_lengthIn_mod a (by omega), stateComplexity_kstar_lengthIn_mod a hn⟩
+  · exact ⟨⊤, by simp, by simp [top_unique le_kstar]⟩
+  · have h1 : (1 : Language α).stateComplexity = 2 := by
+      rw [show (1 : Language α) = (lengthIn {k | 0 < k})ᶜ from Set.ext fun w => by
+          change w = [] ↔ ¬ 0 < w.length
+          simp,
+        stateComplexity_compl, stateComplexity_lengthIn_eq (N := 0) a (by simp) fun _ h => h]
+      rfl
+    exact ⟨1, h1, by simpa using h1⟩
+  · exact ⟨_, stateComplexity_lengthIn_mod a (by omega), stateComplexity_kstar_lengthIn_mod a hn⟩
 
 end Cslib.ForMathlib.Language
 

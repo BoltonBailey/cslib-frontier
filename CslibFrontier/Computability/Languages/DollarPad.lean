@@ -101,24 +101,7 @@ theorem dollarSep_eq_dollarBlocks (xs : List (List α)) :
     dollarSep xs = dollarBlocks (List.replicate xs.length 0) xs 0 := by
   induction xs with
   | nil => rfl
-  | cons x xs ih =>
-    rw [dollarSep_cons, ih]
-    simp [dollarBlocks, List.replicate_succ]
-
-private theorem dollarBlocks_cons (n : ℕ) (ns : List ℕ) (x : List α) (xs : List (List α))
-    (k : ℕ) : dollarBlocks (n :: ns) (x :: xs) k =
-      List.replicate (n + 1) none ++ (x.map some ++ dollarBlocks ns xs k) := by
-  simp [dollarBlocks]
-
-private theorem dollarBlocks_eq_cons {ns : List ℕ} {xs : List (List α)} {k : ℕ}
-    (h : ns.length = xs.length) : ∃ t, dollarBlocks ns xs k = none :: t := by
-  cases xs with
-  | nil =>
-    obtain rfl : ns = [] := List.eq_nil_of_length_eq_zero h
-    exact ⟨List.replicate k none, by simp [dollarBlocks, List.replicate_succ]⟩
-  | cons x xs =>
-    obtain ⟨n, ns, rfl⟩ := List.exists_cons_of_length_eq_add_one h
-    exact ⟨_, by rw [dollarBlocks_cons, List.replicate_succ]; rfl⟩
+  | cons x xs ih => simp [dollarSep_cons, ih, dollarBlocks, List.replicate_succ]
 
 /-- A word `$⁺x₁$⁺ ⋯ $⁺xₘ$⁺` equal to `$a₁$a₂ ⋯ $aₙ$` has blocks `xᵢ = aᵢ`. -/
 private theorem eq_of_dollarBlocks_eq_dollarSep {ns : List ℕ} {xs : List (List α)} {k : ℕ}
@@ -127,103 +110,52 @@ private theorem eq_of_dollarBlocks_eq_dollarSep {ns : List ℕ} {xs : List (List
     xs = s.map fun a => [a] := by
   induction xs generalizing ns s with
   | nil =>
-    obtain rfl : ns = [] := List.eq_nil_of_length_eq_zero hn
-    cases s with
-    | nil => rfl
-    | cons a s =>
-      have : some a ∈ dollarBlocks [] ([] : List (List α)) k := by
-        rw [h, List.map_cons, dollarSep_cons]; simp
-      simp [dollarBlocks, List.mem_replicate] at this
+    cases ns <;> cases s <;> cases k <;>
+      simp [dollarBlocks, dollarSep, List.replicate_succ] at hn h ⊢
   | cons x xs ih =>
-    obtain ⟨n, ns, rfl⟩ := List.exists_cons_of_length_eq_add_one hn
-    obtain ⟨t, ht⟩ := dollarBlocks_eq_cons (k := k) (Nat.succ.inj hn)
-    rw [dollarBlocks_cons, ht] at h
-    cases s with
-    | nil =>
-      have := congrArg List.length h
-      simp [dollarSep] at this
-      omega
-    | cons a s =>
-      rw [List.map_cons, dollarSep_cons] at h
-      cases n with
-      | succ n => simp [List.replicate_succ] at h
-      | zero =>
-        simp only [Nat.zero_add, List.replicate_one, List.cons.injEq,
-          true_and, List.map_cons, List.map_nil, List.cons_append, List.nil_append] at h
-        rcases x with _ | ⟨b, _ | ⟨c, x⟩⟩
-        · simp at h
-        · simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append,
-            List.cons.injEq, Option.some.injEq] at h
-          obtain ⟨rfl, h⟩ := h
-          rw [List.map_cons, ih (Nat.succ.inj hn) (by rw [ht]; exact h)]
-        · obtain ⟨-, h⟩ := List.cons.inj h
-          obtain ⟨t', ht'⟩ : ∃ t', dollarSep (s.map fun a => [a]) = none :: t' := ⟨_, rfl⟩
-          rw [ht'] at h
-          simp at h
-
-private theorem exists_eq_dollarSep_aux :
-    ∀ w : List (Option α), (w = [] ∨ w.getLast? = some none) →
-      ∃ xs : List (List α), w = (xs.map fun x => x.map some ++ [none]).flatten
-  | [], _ => ⟨[], rfl⟩
-  | none :: t, h => by
-    obtain ⟨xs, hxs⟩ := exists_eq_dollarSep_aux t (by
-      rcases t with _ | ⟨d, t⟩
-      · exact Or.inl rfl
-      · rcases h with h | h
-        · simp at h
-        · exact Or.inr (by rwa [List.getLast?_cons_cons] at h))
-    exact ⟨[] :: xs, by simp [hxs]⟩
-  | some a :: t, h => by
-    rcases t with _ | ⟨d, t⟩
-    · rcases h with h | h <;> simp at h
-    · have h' : (d :: t).getLast? = some none := by
-        rcases h with h | h
-        · simp at h
-        · rwa [List.getLast?_cons_cons] at h
-      obtain ⟨xs, hxs⟩ := exists_eq_dollarSep_aux (d :: t) (Or.inr h')
-      rcases xs with _ | ⟨x, xs⟩
-      · simp at hxs
-      · exact ⟨(a :: x) :: xs, by simp [hxs]⟩
+    rcases ns with _ | ⟨_ | n, ns⟩
+    · simp at hn
+    · rcases s with _ | ⟨a, s⟩
+      · simp [dollarBlocks, dollarSep, List.replicate_succ] at h
+      rcases x with _ | ⟨b, _ | ⟨c, x⟩⟩
+      · cases ns <;> cases xs <;> cases k <;>
+          simp [dollarBlocks, dollarSep, List.replicate_succ] at h
+      · obtain ⟨hb, h'⟩ := List.cons.inj (List.cons.inj h).2
+        rw [List.map_cons, Option.some.inj hb, ih (Nat.succ.inj hn) h']
+      · simp [dollarBlocks, dollarSep, List.replicate_succ] at h
+    · cases s <;> simp [dollarBlocks, dollarSep, List.replicate_succ] at h
 
 /-- Every word that starts and ends with `$` is `$x₁$x₂ ⋯ $xₙ$` for some blocks `xᵢ ∈ Σ*`. -/
 theorem exists_eq_dollarSep {w : List (Option α)} (h₁ : w.head? = some none)
     (h₂ : w.getLast? = some none) : ∃ xs : List (List α), w = dollarSep xs := by
-  rcases w with _ | ⟨c, t⟩
+  let rec aux : ∀ t : List (Option α), t.getLast? = some none →
+      ∃ (x : List α) (xs : List (List α)), t = x.map some ++ dollarSep xs
+    | [], ht => by simp at ht
+    | [_], ht => ⟨[], [], by simpa [dollarSep] using ht⟩
+    | c :: d :: t, ht =>
+      let ⟨x, xs, hxs⟩ := aux (d :: t) (by simpa [List.getLast?_cons_cons] using ht)
+      match c with
+      | none => ⟨[], x :: xs, by simp [dollarSep_cons, hxs]⟩
+      | some a => ⟨a :: x, xs, by simp [hxs]⟩
+  obtain ⟨_ | ⟨a, x⟩, xs, rfl⟩ := aux w h₂
+  · exact ⟨xs, rfl⟩
   · simp at h₁
-  · obtain rfl : c = none := by simpa using h₁
-    obtain ⟨xs, hxs⟩ := exists_eq_dollarSep_aux t (by
-      rcases t with _ | ⟨d, t⟩
-      · exact Or.inl rfl
-      · exact Or.inr (by rwa [List.getLast?_cons_cons] at h₂))
-    exact ⟨xs, by rw [dollarSep, hxs]⟩
-
-private theorem exists_eq_map_singleton {xs : List (List α)} (h : ∀ x ∈ xs, x.length = 1) :
-    ∃ s : List α, xs = s.map fun a => [a] := by
-  induction xs with
-  | nil => exact ⟨[], rfl⟩
-  | cons x xs ih =>
-    obtain ⟨s, rfl⟩ := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
-    match x, h x List.mem_cons_self with
-    | [a], _ => exact ⟨a :: s, rfl⟩
 
 /-- Membership of `$x₁$x₂ ⋯ $xₙ$` in `L$`: some block has length `≠ 1`, or the blocks are the
 letters of a word of `L`. -/
 theorem mem_dollarPad_dollarSep_iff {L : Language α} {xs : List (List α)} :
     dollarSep xs ∈ dollarPad L ↔
       (∃ x ∈ xs, x.length ≠ 1) ∨ ∃ s ∈ L, xs = s.map fun a => [a] := by
-  constructor
-  · intro hmem
-    by_cases hx : ∃ x ∈ xs, x.length ≠ 1
-    · exact Or.inl hx
-    · push Not at hx
-      obtain ⟨s, rfl⟩ := exists_eq_map_singleton hx
-      rcases hmem with ⟨ns, as, has, k, hn, h⟩ | ⟨ns, ys, k, hn, ⟨y, hy, hy1⟩, h⟩
-      · have := eq_of_dollarBlocks_eq_dollarSep (by simpa using hn) h.symm
-        obtain rfl := List.map_injective_iff.mpr (fun a b h => by simpa using h) this
-        exact Or.inr ⟨as, has, rfl⟩
-      · rw [eq_of_dollarBlocks_eq_dollarSep hn h.symm] at hy
-        obtain ⟨a, -, rfl⟩ := List.mem_map.mp hy
-        exact absurd rfl hy1
+  refine ⟨fun hmem => or_iff_not_imp_left.mpr fun hx => ?_, ?_⟩
+  · have hxs : xs = xs.flatten.map ([·]) := by
+      rw [List.map_flatten, List.map_congr_left (g := ([·])) fun x h => by
+        rcases x with _ | ⟨a, _ | _⟩ <;> first | rfl | exact absurd ⟨_, h, by simp⟩ hx,
+        ← List.flatMap_def, List.flatMap_singleton']
+    rcases hmem with ⟨ns, as, has, k, hn, h⟩ | ⟨ns, ys, k, hn, ⟨y, hy, hy1⟩, h⟩
+    · have heq := eq_of_dollarBlocks_eq_dollarSep (by simpa using hn) (hxs ▸ h.symm)
+      exact ⟨_, List.map_injective_iff.mpr (fun _ _ h => (List.cons.inj h).1) heq ▸ has, hxs⟩
+    · obtain ⟨_, -, rfl⟩ := List.mem_map.mp (eq_of_dollarBlocks_eq_dollarSep hn (hxs ▸ h.symm) ▸ hy)
+      exact absurd rfl hy1
   · rintro (hx | ⟨s, hs, rfl⟩)
     · exact Or.inr ⟨List.replicate xs.length 0, xs, 0, List.length_replicate .., hx,
         dollarSep_eq_dollarBlocks xs⟩
@@ -233,12 +165,11 @@ theorem mem_dollarPad_dollarSep_iff {L : Language α} {xs : List (List α)} :
 private theorem dollarSep_singletons_mem_iff {L : Language α} {s : List α} :
     dollarSep (s.map fun a => [a]) ∈ dollarPad L ↔ s ∈ L := by
   rw [mem_dollarPad_dollarSep_iff]
-  constructor
-  · rintro (⟨x, hx, hx1⟩ | ⟨s', hs', h⟩)
-    · obtain ⟨a, -, rfl⟩ := List.mem_map.mp hx
-      exact absurd rfl hx1
-    · rwa [List.map_injective_iff.mpr (fun a b h => by simpa using h) h]
-  · exact fun hs => Or.inr ⟨s, hs, rfl⟩
+  refine ⟨?_, fun hs => Or.inr ⟨s, hs, rfl⟩⟩
+  rintro (⟨_, hx, hx1⟩ | ⟨s', hs', heq⟩)
+  · obtain ⟨a, -, rfl⟩ := List.mem_map.mp hx
+    exact absurd rfl hx1
+  · rwa [List.map_injective_iff.mpr (fun _ _ h => (List.cons.inj h).1) heq]
 
 private theorem dollarSep_singletons (s : List α) :
     dollarSep (s.map fun a => [a]) = none :: (s.map fun a => [some a, none]).flatten := by
@@ -249,61 +180,15 @@ under `a₁ ⋯ aₘ ↦ $a₁$ ⋯ $aₘ$`. -/
 theorem IsRegular.of_dollarPad {L : Language α} (h : (dollarPad L).IsRegular) :
     L.IsRegular := by
   obtain ⟨σ, _, M, hM⟩ := h
-  refine ⟨σ, inferInstance,
-    ⟨fun q a => M.step (M.step q (some a)) none, M.step M.start none, M.accept⟩, ?_⟩
+  let M' : DFA α σ := ⟨fun q a => M.step (M.step q (some a)) none, M.step M.start none, M.accept⟩
+  refine ⟨σ, inferInstance, M', ?_⟩
   ext s
-  have key : ∀ q, (⟨fun q a => M.step (M.step q (some a)) none, M.step M.start none,
-      M.accept⟩ : DFA α σ).evalFrom q s = M.evalFrom q (s.map fun a => [some a, none]).flatten := by
+  have key : ∀ q, M'.evalFrom q s = M.evalFrom q (s.map fun a => [some a, none]).flatten := by
     induction s with
     | nil => simp
-    | cons a s ih => intro q; simp [DFA.evalFrom_cons, ih]
-  change (DFA.evalFrom _ _ s) ∈ M.accept ↔ s ∈ L
-  rw [key, ← dollarSep_singletons_mem_iff, dollarSep_singletons, ← hM]
-  rfl
-
-private theorem isChain_dollarSep_singletons (s : List α) :
-    List.IsChain (· ≠ ·) (dollarSep (s.map fun a => [a])) := by
-  induction s with
-  | nil => simp [dollarSep]
-  | cons a s ih =>
-    rw [List.map_cons, dollarSep_cons]
-    obtain ⟨t, ht⟩ : ∃ t, dollarSep (s.map fun a => [a]) = none :: t := ⟨_, rfl⟩
-    rw [ht] at ih ⊢
-    simp only [List.map_cons, List.map_nil, List.cons_append, List.nil_append]
-    exact List.isChain_cons_cons.mpr ⟨by simp, List.isChain_cons_cons.mpr ⟨by simp, ih⟩⟩
-
-private theorem count_dollarSep_singletons (s : List Unit) :
-    (dollarSep (s.map fun a => [a])).count (some ()) = s.length := by
-  induction s with
-  | nil => simp [dollarSep]
-  | cons a s ih =>
-    rw [List.map_cons, dollarSep_cons]
-    simp [ih]
-
-/-- A unary word starting and ending with `$` lies in `L₀$` if its number of letters is not
-prime. -/
-private theorem mem_dollarPad_nonPrimeLength {w : List (Option Unit)}
-    (h₁ : w.head? = some none) (h₂ : w.getLast? = some none) (hw : ¬ (w.count (some ())).Prime) :
-    w ∈ dollarPad nonPrimeLength := by
-  obtain ⟨xs, rfl⟩ := exists_eq_dollarSep h₁ h₂
-  rw [mem_dollarPad_dollarSep_iff]
-  by_cases hx : ∃ x ∈ xs, x.length ≠ 1
-  · exact Or.inl hx
-  · push Not at hx
-    obtain ⟨s, rfl⟩ := exists_eq_map_singleton hx
-    exact Or.inr ⟨s, by rwa [count_dollarSep_singletons] at hw, rfl⟩
-
-/-- A word starting and ending with `$` with two equal adjacent symbols lies in `L$`. -/
-private theorem mem_dollarPad_of_not_isChain {L : Language α} {w : List (Option α)}
-    (h₁ : w.head? = some none) (h₂ : w.getLast? = some none) (hw : ¬ List.IsChain (· ≠ ·) w) :
-    w ∈ dollarPad L := by
-  obtain ⟨xs, rfl⟩ := exists_eq_dollarSep h₁ h₂
-  rw [mem_dollarPad_dollarSep_iff]
-  by_cases hx : ∃ x ∈ xs, x.length ≠ 1
-  · exact Or.inl hx
-  · push Not at hx
-    obtain ⟨s, rfl⟩ := exists_eq_map_singleton hx
-    exact absurd (isChain_dollarSep_singletons s) hw
+    | cons a s ih => exact fun q => by simp [M', DFA.evalFrom_cons, ih]
+  rw [← dollarSep_singletons_mem_iff (L := L), dollarSep_singletons, ← hM]
+  exact iff_of_eq (congrArg (· ∈ M.accept) (key _))
 
 /-- The unary words of nonprime length are not regular: pumping a prime length `p` by a factor
 of length `c` repeated `p + 1` times gives the composite length `p (1 + c)`. -/
@@ -313,16 +198,14 @@ theorem not_isRegular_nonPrimeLength : ¬ nonPrimeLength.IsRegular := by
   obtain ⟨p, hpq, hp⟩ := Nat.exists_infinite_primes q
   obtain ⟨a, b, c, habc, -, hb, hsub⟩ := hq (List.replicate p ())
     (fun h' => h' (by simpa using hp)) (by simpa using hpq)
-  have hlen := congrArg List.length habc
+  have hlen : a.length + b.length + c.length = p := by
+    simpa [Nat.add_assoc] using congrArg List.length habc.symm
   have hb0 := List.length_pos_of_ne_nil hb
-  simp only [List.length_replicate, List.length_append] at hlen
-  have hmem := hsub (Cslib.Language.mem_pumpSet_iff.mpr ⟨p + 1, rfl⟩)
-  apply hmem
-  simp only [nonPrimeLength, Set.mem_ofPred_eq, List.length_append, List.length_flatten,
-    List.map_replicate, List.sum_replicate, smul_eq_mul]
-  have : a.length + (p + 1) * b.length + c.length = p * (1 + b.length) := by
-    rw [Nat.add_mul, Nat.one_mul] at *; nlinarith
-  rw [this]
+  refine hsub (Cslib.Language.mem_pumpSet_iff.mpr ⟨p + 1, rfl⟩) (show ¬ Nat.Prime _ from ?_)
+  rw [show (a ++ (List.replicate (p + 1) b).flatten ++ c).length = p * (1 + b.length) by
+    simp only [List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
+      smul_eq_mul, Nat.add_one_mul, Nat.mul_add, Nat.mul_one]
+    omega]
   exact Nat.not_prime_mul hp.one_lt.ne' (by omega)
 
 /-- **Example 4.3 fails** [Yu1997, §4.1, p. 85]: for the nonregular unary language `L₀` of words
@@ -333,52 +216,49 @@ theorem not_pumping_in_context_dollarPad_nonPrimeLength :
   rintro ⟨k, hk⟩
   obtain ⟨p, hkp, hp⟩ := Nat.exists_infinite_primes (k + 2)
   set W : List (Option Unit) := (List.replicate (p - 1) [some (), none]).flatten with hW
-  obtain ⟨x, y, z, hw, hy, ht⟩ := hk [none] [some (), none] W (by simp [hW]; omega)
+  obtain ⟨x, y, z, hw, hy, ht⟩ := hk [none] [some (), none] W
+    (by simpa [hW] using (show k ≤ (p - 1) * 2 by omega))
   have hnot : [none] ++ W ++ [some (), none] ∉ dollarPad nonPrimeLength := by
-    have : [none] ++ W ++ [some (), none] = dollarSep ((List.replicate p ()).map fun a => [a]) := by
-      rw [dollarSep_singletons, hW, List.map_replicate]
-      obtain ⟨p', rfl⟩ : ∃ p', p = p' + 1 := ⟨p - 1, by have := hp.one_lt; omega⟩
-      simp [List.replicate_succ']
-    rw [this, dollarSep_singletons_mem_iff]
+    rw [show [none] ++ W ++ [some (), none] = dollarSep ((List.replicate p ()).map ([·])) by
+      rw [dollarSep_singletons, hW, List.map_replicate, ← Nat.sub_add_cancel hp.one_lt.le]
+      simp [List.replicate_succ'], dollarSep_singletons_mem_iff]
     exact fun h' => h' (by simpa using hp)
-  have hends : ∀ t, (([none] ++ x ++ (List.replicate t y).flatten ++ z ++ [some (), none]).head?
-      = some none) ∧
-      ([none] ++ x ++ (List.replicate t y).flatten ++ z ++ [some (), none]).getLast? =
-        some none := fun t => ⟨by simp, by rw [List.getLast?_append_of_ne_nil _ (by simp)]; rfl⟩
-  obtain ⟨h0, hl⟩ : ∃ h l, y.head? = some h ∧ y.getLast? = some l := by
-    obtain ⟨h, y', rfl⟩ := List.exists_cons_of_ne_nil hy
-    exact ⟨_, _, rfl, List.getLast?_eq_some_getLast (List.cons_ne_nil h y')⟩
-  rcases hl with ⟨l, hh, hl⟩
+  let w t := [none] ++ x ++ (List.replicate t y).flatten ++ z ++ [some (), none]
+  have hpump : ∀ t, ∃ s : List Unit, s.length.Prime ∧ w t = dollarSep (s.map ([·])) := fun t => by
+    obtain ⟨xs, hxs⟩ := exists_eq_dollarSep (w := w t) (by simp [w])
+      (List.getLast?_append_of_ne_nil _ (by simp))
+    have hmem := mem_dollarPad_dollarSep_iff.not.mp
+      (hxs ▸ (mt (ht t).mp hnot : w t ∉ dollarPad nonPrimeLength))
+    have hxs' : xs = xs.flatten.map ([·]) := by
+      rw [List.map_flatten, List.map_congr_left (g := ([·])) fun u hu => by
+        rcases u with _ | ⟨a, _ | _⟩ <;> first | rfl | exact absurd (Or.inl ⟨_, hu, by simp⟩) hmem,
+        ← List.flatMap_def, List.flatMap_singleton']
+    exact ⟨xs.flatten, not_not.mp fun hnp => hmem (Or.inr ⟨_, hnp, hxs'⟩), hxs' ▸ hxs⟩
+  obtain ⟨h0, y', rfl⟩ := List.exists_cons_of_ne_nil hy
+  set l := (h0 :: y').getLast (List.cons_ne_nil _ _)
   by_cases hhl : h0 = l
-  · subst hhl
-    refine hnot ((ht 2).mp (mem_dollarPad_of_not_isChain (hends 2).1 (hends 2).2 ?_))
-    intro hc
-    have hyy : List.IsChain (· ≠ ·) (y ++ y) := hc.infix
-      ⟨[none] ++ x, z ++ [some (), none], by simp [List.replicate_succ, List.append_assoc]⟩
-    exact (List.isChain_append.mp hyy).2.2 h0 hl h0 hh rfl
-  · have hc : 0 < y.count (some ()) := by
-      rw [List.count_pos_iff]
-      rcases h0 with _ | ⟨⟨⟩⟩
-      · rcases l with _ | ⟨⟨⟩⟩
-        · exact absurd rfl hhl
-        · exact List.mem_of_getLast? hl
-      · exact List.mem_of_mem_head? hh
-    have hcount := congrArg (List.count (some ())) hw
-    simp only [hW, List.count_append, List.count_flatten, List.map_replicate,
-      List.sum_replicate, smul_eq_mul] at hcount
-    refine hnot ((ht (p + 1)).mp (mem_dollarPad_nonPrimeLength (hends _).1 (hends _).2 ?_))
-    simp only [List.count_append, List.count_flatten, List.map_replicate, List.sum_replicate,
-      smul_eq_mul]
-    have h1 : List.count (some ()) [some (), (none : Option Unit)] = 1 := by decide
-    have h2 : List.count (some ()) [(none : Option Unit)] = 0 := by decide
-    rw [h1, Nat.mul_one] at hcount
-    have e : p = x.count (some ()) + y.count (some ()) + z.count (some ()) + 1 := by
-      have := hp.one_lt; omega
-    have : List.count (some ()) [none] + List.count (some ()) x +
-        (p + 1) * List.count (some ()) y + List.count (some ()) z +
-        List.count (some ()) [some (), none] = p * (1 + y.count (some ())) := by
-      rw [h1, h2, e]; ring
-    rw [this]
-    exact Nat.not_prime_mul hp.one_lt.ne' (by omega)
+  · obtain ⟨s, -, hs⟩ := hpump 2
+    have hchain : ∀ s : List Unit, List.IsChain (· ≠ ·) (dollarSep (s.map ([·]))) := fun s => by
+      induction s with
+      | nil => simp [dollarSep]
+      | cons _ s ih => cases s <;> simp_all [dollarSep]
+    have hyy : List.IsChain (· ≠ ·) ((h0 :: y') ++ (h0 :: y')) := (hs ▸ hchain s).infix
+      ⟨[none] ++ x, z ++ [some (), none], by simp [w, List.replicate_succ, List.append_assoc]⟩
+    exact (List.isChain_append.mp hyy).2.2 l (List.getLast?_eq_some_getLast _) h0 rfl hhl.symm
+  · set c := (h0 :: y').count (some ())
+    have hc : 0 < c := List.count_pos_iff.mpr <| by
+      have : l ∈ h0 :: y' := List.getLast_mem _
+      rcases h0 with _ | ⟨⟨⟩⟩ <;> rcases l with _ | ⟨⟨⟩⟩ <;> simp_all
+    obtain ⟨s, hs, heq⟩ := hpump (p + 1)
+    have h1 : x.count (some ()) + c + z.count (some ()) = p - 1 := by
+      rw [← List.count_append, ← List.count_append, ← hw, hW]
+      simp [List.count_flatten]
+    have h2 : x.count (some ()) + (p * c + c + (z.count (some ()) + 1)) = s.length := by
+      simpa [w, c, dollarSep_singletons, List.count_flatten, Function.comp_def, Nat.add_assoc,
+        Nat.add_one_mul] using congrArg (List.count (some ())) heq
+    exact Nat.not_prime_mul hp.one_lt.ne' (by omega) ((by
+      have := hp.one_lt
+      rw [Nat.mul_add, Nat.mul_one]
+      omega : s.length = p * (1 + c)) ▸ hs)
 
 end Cslib.ForMathlib.Language

@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Languages.StateComplexity
 public import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!
 # State Complexity of Catenation
@@ -78,19 +75,7 @@ theorem mem_catStates {x : List α} {p : τ} :
 
 theorem mem_catStates_nil {p : τ} :
     p ∈ catStates A B [] ↔ A.start ∈ A.accept ∧ p = B.start := by
-  simp only [mem_catStates, List.append_eq_nil_iff, _root_.DFA.mem_accepts, _root_.DFA.eval]
-  constructor
-  · rintro ⟨u, v, ⟨rfl, rfl⟩, hu, rfl⟩
-    exact ⟨hu, rfl⟩
-  · rintro ⟨h, rfl⟩
-    exact ⟨[], [], ⟨rfl, rfl⟩, h, rfl⟩
-
-private theorem mem_sup_iff {L M : Language α} {x : List α} : x ∈ L ⊔ M ↔ x ∈ L ∨ x ∈ M :=
-  Iff.rfl
-
-private theorem mem_biSup_iff {C : Set τ} {f : τ → Language α} {x : List α} :
-    x ∈ ⨆ p ∈ C, f p ↔ ∃ p ∈ C, x ∈ f p := by
-  simp only [mem_iSup, exists_prop]
+  simp [mem_catStates, _root_.DFA.mem_accepts, _root_.DFA.eval, eq_comm]
 
 theorem start_mem_catStates {x : List α} (hx : A.eval x ∈ A.accept) :
     B.start ∈ catStates A B x :=
@@ -102,27 +87,18 @@ theorem leftQuotient_mul_eq (x : List α) :
     (A.accepts * B.accepts).leftQuotient x =
       A.acceptsFrom (A.eval x) * B.accepts ⊔ ⨆ p ∈ catStates A B x, B.acceptsFrom p := by
   ext y
-  simp only [mem_leftQuotient, mem_mul, mem_sup_iff, mem_biSup_iff]
+  change x ++ y ∈ A.accepts * B.accepts ↔
+    y ∈ A.acceptsFrom (A.eval x) * B.accepts ∨ y ∈ ⨆ p ∈ catStates A B x, B.acceptsFrom p
+  simp only [mem_mul, mem_iSup, exists_prop, _root_.DFA.mem_accepts, mem_acceptsFrom,
+    _root_.DFA.eval, mem_catStates]
   constructor
   · rintro ⟨u, hu, w, hw, h⟩
     rcases List.append_eq_append_iff.mp h with ⟨c, rfl, rfl⟩ | ⟨c, rfl, rfl⟩
-    · refine Or.inr ⟨B.eval c, ⟨u, c, rfl, hu, rfl⟩, ?_⟩
-      change B.evalFrom (B.evalFrom B.start c) y ∈ B.accept
-      rw [← evalFrom_of_append]
-      exact hw
-    · refine Or.inl ⟨c, ?_, w, hw, rfl⟩
-      change A.evalFrom (A.evalFrom A.start x) c ∈ A.accept
-      rw [← evalFrom_of_append]
-      exact hu
-  · rintro (⟨c, hc, w, hw, rfl⟩ | ⟨p, ⟨u, v, rfl, hu, rfl⟩, hy⟩)
-    · refine ⟨x ++ c, ?_, w, hw, by simp⟩
-      change A.evalFrom A.start (x ++ c) ∈ A.accept
-      rw [evalFrom_of_append]
-      exact hc
-    · refine ⟨u, hu, v ++ y, ?_, by simp⟩
-      change B.evalFrom B.start (v ++ y) ∈ B.accept
-      rw [evalFrom_of_append]
-      exact hy
+    · exact Or.inr ⟨_, ⟨u, c, rfl, hu, rfl⟩, evalFrom_of_append .. ▸ hw⟩
+    · exact Or.inl ⟨c, evalFrom_of_append .. ▸ hu, w, hw, rfl⟩
+  · rintro (⟨c, hc, w, hw, rfl⟩ | ⟨_, ⟨u, v, rfl, hu, rfl⟩, hy⟩)
+    · exact ⟨x ++ c, (evalFrom_of_append ..).symm ▸ hc, w, hw, List.append_assoc ..⟩
+    · exact ⟨u, hu, v ++ y, (evalFrom_of_append ..).symm ▸ hy, (List.append_assoc ..).symm⟩
 
 /-- One step of Yu's catenation automaton [Yu1997, §5.1.1, proof of Theorem 5.2]: move every
 state of `B`, and add the start state of `B` when `A` reaches an accepting state. -/
@@ -133,26 +109,20 @@ theorem mem_catStates_append_singleton {x : List α} {c : α} {p : τ} :
   constructor
   · rintro ⟨u, v, h, hu, rfl⟩
     rcases List.eq_nil_or_concat' v with rfl | ⟨v', c', rfl⟩
-    · rw [List.append_nil] at h
-      subst h
-      exact Or.inr ⟨rfl, hu⟩
+    · exact Or.inr ⟨rfl, (List.append_nil u ▸ h) ▸ hu⟩
     · rw [← List.append_assoc] at h
       obtain ⟨rfl, hc⟩ := List.append_inj' h rfl
-      obtain rfl : c' = c := by simpa using hc
-      exact Or.inl ⟨B.eval v', ⟨u, v', rfl, hu, rfl⟩, (eval_append_singleton _ _ _).symm⟩
-  · rintro (⟨p', ⟨u, v, rfl, hu, rfl⟩, rfl⟩ | ⟨rfl, hx⟩)
-    · exact ⟨u, v ++ [c], by simp, hu, eval_append_singleton _ _ _⟩
+      exact Or.inl ⟨_, ⟨u, v', rfl, hu, rfl⟩,
+        (List.cons.inj hc).1 ▸ (eval_append_singleton ..).symm⟩
+  · rintro (⟨_, ⟨u, v, rfl, hu, rfl⟩, rfl⟩ | ⟨rfl, hx⟩)
+    · exact ⟨u, v ++ [c], (List.append_assoc ..).symm, hu, eval_append_singleton ..⟩
     · exact start_mem_catStates hx
 
 /-- A word lies in a catenation exactly when some catenation state is accepting. -/
 theorem mem_mul_iff_catStates {x : List α} :
-    x ∈ A.accepts * B.accepts ↔ ∃ p ∈ catStates A B x, p ∈ B.accept := by
-  rw [_root_.Language.mem_mul]
-  constructor
-  · rintro ⟨u, hu, v, hv, rfl⟩
-    exact ⟨B.eval v, ⟨u, v, rfl, hu, rfl⟩, hv⟩
-  · rintro ⟨_, ⟨u, v, rfl, hu, rfl⟩, hv⟩
-    exact ⟨u, hu, v, hv, rfl⟩
+    x ∈ A.accepts * B.accepts ↔ ∃ p ∈ catStates A B x, p ∈ B.accept :=
+  ⟨fun ⟨u, hu, v, hv, h⟩ => ⟨_, ⟨u, v, h, hu, rfl⟩, hv⟩,
+   fun ⟨_, ⟨u, v, h, hu, rfl⟩, hv⟩ => ⟨u, hu, v, hv, h⟩⟩
 
 end Cslib.ForMathlib.DFA
 
@@ -163,23 +133,22 @@ open _root_.DFA (mem_acceptsFrom)
 
 variable {α : Type u} {σ : Type v} {τ : Type w} {A : DFA α σ} {B : DFA α τ}
 
-private theorem card_index [Fintype σ] [Fintype τ] (F : Set σ) (s : τ) :
-    ENat.card ({q // q ∉ F} × Set τ ⊕ {q // q ∈ F} × Set {p // p ≠ s}) =
+private theorem card_validPairs [Fintype σ] [Fintype τ] (F : Set σ) (s : τ) :
+    ENat.card {p : σ × Set τ // p.1 ∈ F → s ∈ p.2} =
       (Fintype.card σ * 2 ^ Fintype.card τ - Nat.card {q // q ∈ F} * 2 ^ (Fintype.card τ - 1) :
         ℕ) := by
   classical
-  have hn : 1 ≤ Fintype.card τ := Fintype.card_pos_iff.mpr ⟨s⟩
-  have hk : Fintype.card {q // q ∈ F} ≤ Fintype.card σ := Fintype.card_subtype_le _
-  have hpow : 2 ^ Fintype.card τ = 2 * 2 ^ (Fintype.card τ - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hn]
-  rw [ENat.card_eq_coe_fintype_card, Nat.card_eq_fintype_card]
-  congr 1
-  simp only [Fintype.card_sum, Fintype.card_prod, Fintype.card_set, Fintype.card_subtype_compl,
-    Fintype.card_subtype_eq]
-  rw [hpow]
-  obtain ⟨r, hr⟩ := Nat.exists_eq_add_of_le hk
-  rw [hr, Nat.add_sub_cancel_left]
-  exact (Nat.sub_eq_of_eq_add (by ring)).symm
+  let e : {p : σ × Set τ // ¬ (p.1 ∈ F → s ∈ p.2)} ≃ {q // q ∈ F} × Set {t : τ // t ≠ s} :=
+    { toFun p := (⟨p.val.1, (not_imp.mp p.property).1⟩, Subtype.val ⁻¹' p.val.2)
+      invFun q :=
+        ⟨(q.1.val, Subtype.val '' q.2), not_imp.mpr ⟨q.1.property, fun ⟨t, _, ht⟩ => t.property ht⟩⟩
+      left_inv p := Subtype.ext (Prod.ext rfl (Set.ext fun t => by
+        by_cases ht : t = s <;> simp [ht, (not_imp.mp p.property).2]))
+      right_inv q := Prod.ext rfl (Set.ext fun t => by simp) }
+  rw [ENat.card_eq_coe_fintype_card, Nat.card_eq_fintype_card,
+    ← Nat.sub_sub_self (Fintype.card_subtype_le (fun p : σ × Set τ => p.1 ∈ F → s ∈ p.2)),
+    ← Fintype.card_subtype_compl, Fintype.card_congr e]
+  simp [Fintype.card_subtype_compl]
 
 /-- **State complexity of catenation** [Yu1997, §5.1.1, Theorem 5.2]: if `L₁` and `L₂` are
 accepted by complete DFAs with `m` and `n` states, and the first has `k` accepting states, then
@@ -189,26 +158,13 @@ theorem stateComplexity_accepts_mul_le_sub [Fintype σ] [Fintype τ] :
       Fintype.card σ * 2 ^ Fintype.card τ -
         Nat.card {q // q ∈ A.accept} * 2 ^ (Fintype.card τ - 1) := by
   classical
-  let Φ : σ → Set τ → Language α := fun q C =>
-    A.acceptsFrom q * B.accepts ⊔ ⨆ p ∈ C, B.acceptsFrom p
-  let g : {q // q ∉ A.accept} × Set τ ⊕ {q // q ∈ A.accept} × Set {p // p ≠ B.start} →
-      Language α
-    | .inl (q, C) => Φ q C
-    | .inr (q, T) => Φ q (insert B.start (Subtype.val '' T))
-  refine (stateComplexity_le_of_forall_exists g fun x => ?_).trans ?_
-  · by_cases hx : A.eval x ∈ A.accept
-    · refine ⟨.inr (⟨_, hx⟩, Subtype.val ⁻¹' catStates A B x), ?_⟩
-      rw [leftQuotient_mul_eq]
-      simp only [g, Φ]
-      congr 2
-      ext p
-      by_cases hp : p = B.start
-      · subst hp
-        simp [start_mem_catStates hx]
-      · simp [hp]
-    · exact ⟨.inl (⟨_, hx⟩, catStates A B x), leftQuotient_mul_eq x⟩
-  · rw [card_index]
-    norm_cast
+  refine (stateComplexity_le_of_forall_exists
+    (fun p : {p : σ × Set τ // p.1 ∈ A.accept → B.start ∈ p.2} =>
+      A.acceptsFrom p.val.1 * B.accepts ⊔ ⨆ q ∈ p.val.2, B.acceptsFrom q)
+    fun x => ⟨⟨(A.eval x, catStates A B x), start_mem_catStates⟩,
+      leftQuotient_mul_eq x⟩).trans (by
+    rw [card_validPairs]
+    norm_cast)
 
 /-- The bound of `stateComplexity_accepts_mul_le_sub` in the worst case of one accepting state:
 the catenation of languages accepted by complete DFAs with `m` and `n` states has state
@@ -217,32 +173,18 @@ theorem stateComplexity_accepts_mul_le [Fintype σ] [Fintype τ] :
     (A.accepts * B.accepts).stateComplexity ≤
       Fintype.card σ * 2 ^ Fintype.card τ - 2 ^ (Fintype.card τ - 1) := by
   classical
-  set m := Fintype.card σ
-  set n := Fintype.card τ
-  have hm : 1 ≤ m := Fintype.card_pos_iff.mpr ⟨A.start⟩
-  have hn : 1 ≤ n := Fintype.card_pos_iff.mpr ⟨B.start⟩
-  have hpow : 2 ^ n = 2 * 2 ^ (n - 1) := by
-    rw [← pow_succ', Nat.sub_add_cancel hn]
   by_cases hf : ∃ f, f ∈ A.accept
   · obtain ⟨f, hf⟩ := hf
     have hk : 1 ≤ Nat.card {q // q ∈ A.accept} := Nat.card_pos_iff.mpr ⟨⟨⟨f, hf⟩⟩, inferInstance⟩
-    refine stateComplexity_accepts_mul_le_sub.trans ?_
-    have : m * 2 ^ n - Nat.card {q // q ∈ A.accept} * 2 ^ (n - 1) ≤
-        m * 2 ^ n - 2 ^ (n - 1) :=
-      Nat.sub_le_sub_left (Nat.le_mul_of_pos_left _ hk) _
-    exact_mod_cast this
-  · push Not at hf
-    have h0 : A.accepts = 0 := by
-      ext x
-      exact ⟨fun hx => hf _ hx, fun hx => absurd hx (Set.notMem_empty x)⟩
-    rw [h0, zero_mul]
-    refine stateComplexity_zero.le.trans ?_
-    have key : 1 + 2 ^ (n - 1) ≤ m * 2 ^ n := by
-      rw [hpow]
-      have := Nat.one_le_two_pow (n := n - 1)
-      nlinarith
-    have := Nat.le_sub_of_add_le key
-    exact_mod_cast this
+    exact stateComplexity_accepts_mul_le_sub.trans
+      (by exact_mod_cast Nat.sub_le_sub_left (Nat.le_mul_of_pos_left _ hk) _)
+  · rw [show A.accepts = 0 from Set.ext fun _ => ⟨fun hx => hf ⟨_, hx⟩, False.elim⟩,
+      zero_mul, stateComplexity_zero]
+    have hm := Nat.le_mul_of_pos_left (2 ^ Fintype.card τ) (Fintype.card_pos_iff.mpr ⟨A.start⟩)
+    have hpow : 2 ^ Fintype.card τ = 2 * 2 ^ (Fintype.card τ - 1) := by
+      rw [← pow_succ', Nat.sub_add_cancel (Fintype.card_pos_iff.mpr ⟨B.start⟩)]
+    have : 1 ≤ 2 ^ (Fintype.card τ - 1) := Nat.one_le_two_pow
+    exact_mod_cast Nat.le_sub_of_add_le (by omega : 1 + 2 ^ (Fintype.card τ - 1) ≤ _)
 
 /-- **Catenation with a one-state language** [Yu1997, §5.1.1, Theorem 5.3]: if the second DFA
 has a single state, then `L₁ L₂` has state complexity at most `m`. -/
@@ -251,447 +193,252 @@ theorem stateComplexity_accepts_mul_le_of_card_eq_one [Fintype σ] [Fintype τ]
   classical
   have hτ : ∀ p : τ, p = B.start := fun p => Fintype.card_le_one_iff.mp hB.le p B.start
   by_cases hacc : B.start ∈ B.accept
-  · have hfrom : ∀ p : τ, B.acceptsFrom p = ⊤ := fun p => by
-      ext y
-      simp only [mem_acceptsFrom, hτ (B.evalFrom p y)]
-      exact ⟨fun _ => trivial, fun _ => hacc⟩
-    let g : σ → Language α := fun q => if q ∈ A.accept then ⊤ else A.acceptsFrom q * B.accepts
-    have := stateComplexity_le_of_forall_exists (L := A.accepts * B.accepts) g fun x => by
-      rw [leftQuotient_mul_eq]
-      by_cases hC : (catStates A B x).Nonempty
-      · obtain ⟨p, u, v, rfl, hu, rfl⟩ := hC
-        refine ⟨A.eval u, ?_⟩
-        simp only [g, show A.eval u ∈ A.accept from hu, ↓reduceIte]
-        refine eq_top_iff.mpr fun y _ => mem_sup_iff.mpr (Or.inr ?_)
-        exact mem_biSup_iff.mpr ⟨B.eval v, ⟨u, v, rfl, hu, rfl⟩, by rw [hfrom]; trivial⟩
-      · refine ⟨A.eval x, ?_⟩
-        have hx : A.eval x ∉ A.accept := fun hx => hC ⟨_, start_mem_catStates hx⟩
-        simp only [g, hx, ↓reduceIte]
-        rw [Set.not_nonempty_iff_eq_empty.mp hC]
-        simp
-    simpa using this
-  · have h0 : B.accepts = 0 := by
-      ext x
-      exact ⟨fun hx => hacc (hτ _ ▸ hx), fun hx => absurd hx (Set.notMem_empty x)⟩
-    rw [h0, mul_zero]
-    exact stateComplexity_zero.le.trans (by exact_mod_cast Fintype.card_pos_iff.mpr ⟨A.start⟩)
+  · simpa using stateComplexity_le_of_forall_exists (L := A.accepts * B.accepts)
+      (fun q => if q ∈ A.accept then ⊤ else A.acceptsFrom q * B.accepts) fun x => by
+        rw [leftQuotient_mul_eq]
+        by_cases hC : (catStates A B x).Nonempty
+        · obtain ⟨_, u, v, rfl, hu, rfl⟩ := hC
+          refine ⟨A.eval u, ?_⟩
+          simp only [show A.eval u ∈ A.accept from hu, ↓reduceIte]
+          exact eq_top_iff.mpr fun y _ => Or.inr (mem_iSup.mpr ⟨B.eval v,
+            mem_iSup.mpr ⟨⟨u, v, rfl, hu, rfl⟩, by simpa [mem_acceptsFrom, hτ _] using hacc⟩⟩)
+        · exact ⟨A.eval x, by
+            simp [show A.eval x ∉ A.accept from fun hx => hC ⟨_, start_mem_catStates hx⟩,
+              Set.not_nonempty_iff_eq_empty.mp hC]⟩
+  · rw [show B.accepts = 0 from Set.ext fun _ => ⟨fun hx => hacc (hτ _ ▸ hx), False.elim⟩,
+      mul_zero, stateComplexity_zero]
+    exact_mod_cast Fintype.card_pos_iff.mpr ⟨A.start⟩
 
 end Cslib.ForMathlib.DFA
 
 namespace DFA.CatWitness
 
-open Language
-open Cslib.ForMathlib.DFA (catStates mem_catStates_append_singleton mem_mul_iff_catStates
-  card_index stateComplexity_accepts_mul_le stateComplexity_accepts_mul_le_of_card_eq_one)
+open Language Fin.NatCast
+open Cslib.ForMathlib.DFA (catStates mem_catStates_nil mem_catStates_append_singleton
+  mem_mul_iff_catStates card_validPairs stateComplexity_accepts_mul_le)
 
 variable {α : Type u}
 
-/-- Successor modulo `k`. -/
-private def cyc {k : ℕ} (hk : 0 < k) (i : Fin k) : Fin k :=
-  ⟨(i.val + 1) % k, Nat.mod_lt _ hk⟩
-
-private theorem val_cyc {k : ℕ} (hk : 0 < k) (i : Fin k) : (cyc hk i).val = (i.val + 1) % k :=
-  rfl
-
-private theorem val_evalFrom_replicate {k : ℕ} (hk : 0 < k) (M : DFA α (Fin k)) {d : α}
-    (hd : ∀ q, M.step q d = cyc hk q) (q : Fin k) (s : ℕ) :
-    (M.evalFrom q (List.replicate s d)).val = (q.val + s) % k := by
+private theorem evalFrom_replicate {k : ℕ} (M : DFA α (Fin (k + 1))) {d : α}
+    (hd : ∀ q, M.step q d = q + 1) (q : Fin (k + 1)) (s : ℕ) :
+    M.evalFrom q (List.replicate s d) = q + (s : Fin (k + 1)) := by
   induction s with
-  | zero => simp [Nat.mod_eq_of_lt q.isLt]
+  | zero => simp
   | succ s ih =>
-    rw [List.replicate_succ', evalFrom_append_singleton, hd, val_cyc, ih, Nat.mod_add_mod,
-      Nat.add_assoc]
+    rw [List.replicate_succ', evalFrom_append_singleton, hd, ih, Nat.cast_succ, add_assoc]
 
-private theorem two_pow_sub_two_pow_pred {n : ℕ} (hn : 1 ≤ n) :
-    2 ^ n - 2 ^ (n - 1) = 2 ^ (n - 1) := by
-  have : 2 ^ n = 2 * 2 ^ (n - 1) := by rw [← pow_succ', Nat.sub_add_cancel hn]
-  omega
-
-/-- Shift by `t` modulo `k`. -/
-private def shift {k : ℕ} (hk : 0 < k) (t : ℕ) (p : Fin k) : Fin k :=
-  ⟨(p.val + t) % k, Nat.mod_lt _ hk⟩
-
-/-- Shifting by `k - 1 - i` moves exactly `i` to the last position. -/
-private theorem exists_shift_eq_pred_iff {k : ℕ} (hk : 0 < k) (S : Set (Fin k)) (i : Fin k) :
-    (∃ r ∈ shift hk (k - 1 - i.val) '' S, r.val = k - 1) ↔ i ∈ S := by
-  constructor
-  · rintro ⟨_, ⟨r, hr, rfl⟩, hri⟩
-    exact (Fin.ext ((Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt r.isLt).mp hri) : r = i) ▸ hr
-  · exact fun hi =>
-      ⟨_, ⟨i, hi, rfl⟩, (Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt i.isLt).mpr rfl⟩
-
-/-- Every set avoiding `0` arises from `∅` by rotations `cyc`, each optionally preceded by
-inserting `0`. Both reachability proofs of [Yu1997, §5.1.1, proof of Theorem 5.1] follow this
-induction. -/
-private theorem cyc_induction {k : ℕ} (hk : 0 < k) {P : Set (Fin k) → Prop} (hnil : P ∅)
-    (hcyc : ∀ S, P S → P (cyc hk '' S))
-    (hins : ∀ S, ⟨0, hk⟩ ∉ S → P S → P (cyc hk '' insert ⟨0, hk⟩ S)) (S : Set (Fin k))
-    (hS : ⟨0, hk⟩ ∉ S) : P S := by
-  suffices ∀ t, ∀ S : Set (Fin k), (∀ p ∈ S, p.val < t) → ⟨0, hk⟩ ∉ S → P S from
-    this k S (fun p _ => p.isLt) hS
+/-- Every set avoiding `0` arises from `∅` by shifts `· + 1`, each optionally preceded by inserting
+`0`. Both reachability proofs of [Yu1997, §5.1.1, proof of Theorem 5.1] follow this induction. -/
+private theorem cyc_induction {k : ℕ} {P : Set (Fin (k + 1)) → Prop} (hnil : P ∅)
+    (hcyc : ∀ S, P S → P ((· + 1) '' S))
+    (hins : ∀ S, (0 : Fin (k + 1)) ∉ S → P S → P ((· + 1) '' insert 0 S))
+    (S : Set (Fin (k + 1))) (hS : 0 ∉ S) : P S := by
+  suffices ∀ t, ∀ S : Set (Fin (k + 1)), (∀ p ∈ S, p.val < t) → 0 ∉ S → P S from
+    this (k + 1) S (fun p _ => p.isLt) hS
   intro t
   induction t with
   | zero =>
-    intro S hS _
-    convert hnil
-    exact Set.eq_empty_of_forall_notMem fun p hp => absurd (hS p hp) (Nat.not_lt_zero _)
+    exact fun S hS _ =>
+      (Set.eq_empty_of_forall_notMem fun p hp => Nat.not_lt_zero _ (hS p hp)).symm ▸ hnil
   | succ t ih =>
     intro S ht hS
-    -- `S` is the rotation of its set of predecessors `S'`, which is bounded by `t`.
-    set S' : Set (Fin k) := {p | cyc hk p ∈ S}
+    set S' := (· - 1) '' S
     have hS't : ∀ p ∈ S', p.val < t := by
-      intro p hp
-      have := p.isLt
-      have hp1 : p.val + 1 < k := by
-        by_contra hge
-        exact hS (by rwa [show (⟨0, hk⟩ : Fin k) = cyc hk p from
-          Fin.ext (by rw [val_cyc, show p.val + 1 = k by omega, Nat.mod_self])])
-      have := ht _ hp
-      rw [val_cyc, Nat.mod_eq_of_lt hp1] at this
-      omega
-    have hSS : cyc hk '' S' = S := by
-      ext q
-      refine ⟨fun ⟨p, hp, hpq⟩ => hpq ▸ hp, fun hq => ?_⟩
-      have hq0 : q.val ≠ 0 := fun h => hS (by rwa [show (⟨0, hk⟩ : Fin k) = q from Fin.ext h.symm])
-      have hc : cyc hk ⟨q.val - 1, by omega⟩ = q :=
-        Fin.ext (by rw [val_cyc, Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt q.isLt])
-      exact ⟨_, show cyc hk _ ∈ S by rwa [hc], hc⟩
-    by_cases h0 : ⟨0, hk⟩ ∈ S'
-    · have := hins (S' \ {⟨0, hk⟩}) (fun h => h.2 rfl)
+      rintro _ ⟨q, hq, rfl⟩
+      have hq0 : q ≠ 0 := fun h => hS (h ▸ hq)
+      rw [Fin.val_sub_one_of_ne_zero hq0]
+      exact Nat.sub_one_lt_of_le (Nat.pos_of_ne_zero (Fin.val_ne_of_ne hq0))
+        (Nat.lt_succ_iff.mp (ht q hq))
+    have hSS : (· + 1) '' S' = S := by simp [S', Set.image_image]
+    by_cases h0 : (0 : Fin (k + 1)) ∈ S'
+    · have := hins (S' \ {0}) (fun h => h.2 rfl)
         (ih _ (fun p hp => hS't p hp.1) (fun h => h.2 rfl))
       rwa [Set.insert_sdiff_singleton, Set.insert_eq_of_mem h0, hSS] at this
     · exact hSS ▸ hcyc S' (ih S' hS't h0)
 
-/-- A cyclic counter on the letter `d` that accepts in its last state has state complexity `k`. -/
-private theorem stateComplexity_counter {k : ℕ} (hk : 0 < k) (M : DFA α (Fin k)) {d : α}
-    (hd : ∀ q, M.step q d = cyc hk q) (hstart : M.start.val = 0)
-    (hacc : ∀ q, q ∈ M.accept ↔ q.val = k - 1) : M.accepts.stateComplexity = k := by
+/-- A cyclic counter on `d` accepting in its last state has state complexity `k + 1`. -/
+private theorem stateComplexity_counter {k : ℕ} (M : DFA α (Fin (k + 1))) {d : α}
+    (hd : ∀ q, M.step q d = q + 1) (hstart : M.start = 0) (hacc : M.accept = {Fin.last k}) :
+    M.accepts.stateComplexity = (k + 1 : ℕ) := by
   refine le_antisymm (by simpa using stateComplexity_accepts_le_card M) ?_
-  have key : ∀ i i' : Fin k, List.replicate (k - 1 - i.val) d ∈
-      M.accepts.leftQuotient (List.replicate i'.val d) ↔ i' = i := by
-    intro i i'
-    rw [mem_leftQuotient, ← List.replicate_add, mem_accepts]
-    change M.evalFrom M.start _ ∈ M.accept ↔ _
-    rw [hacc, val_evalFrom_replicate hk M hd, hstart, zero_add,
-      Nat.add_sub_one_sub_mod_eq_sub_one_iff i.isLt i'.isLt, Fin.ext_iff]
-  have := le_stateComplexity_of_injective (L := M.accepts)
-    (fun i : Fin k => List.replicate i.val d) fun i i' h => by
-      have hi := (key i i).mpr rfl
-      simp only [Function.comp_apply] at h
-      rw [h] at hi
-      exact ((key i i').mp hi).symm
-  simpa using this
+  simpa using le_stateComplexity_of_injective (L := M.accepts)
+    (fun i : Fin (k + 1) => List.replicate i.val d) fun i i' h => by
+      have hmem := iff_of_eq (congrArg (List.replicate (Fin.last k - i).val d ∈ ·) h)
+      simp only [Function.comp_apply, mem_leftQuotient, ← List.replicate_add, mem_accepts,
+        DFA.eval, hstart, hacc, evalFrom_replicate M hd, Set.mem_singleton_iff, Nat.cast_add,
+        Fin.cast_val_eq_self, zero_add, add_sub_cancel, true_iff] at hmem
+      exact (by simpa [← eq_sub_iff_add_eq] using hmem : i' = i).symm
 
 variable [DecidableEq α]
 
-/-- The state `0` of the second automaton. -/
-private def zeroB {n : ℕ} (hn : 2 ≤ n) : Fin n := ⟨0, Nat.zero_lt_of_lt hn⟩
+/-- Yu's first automaton [Yu1997, §5.1.1, Fig. 15]: `a` counts modulo `m' + 2`, `b` resets, and
+every other letter is ignored; the last state accepts. -/
+private def dfaA (a b : α) (m' : ℕ) : DFA α (Fin (m' + 2)) where
+  step i x := if x = a then i + 1 else if x = b then 0 else i
+  start := 0
+  accept := {Fin.last (m' + 1)}
 
-/-- Yu's first automaton [Yu1997, §5.1.1, Fig. 15]: `a` counts modulo `m`, `b` resets, and every
-other letter is ignored; the last state accepts. -/
-private def dfaA (a b : α) {m : ℕ} (hm : 2 ≤ m) : DFA α (Fin m) where
-  step i x :=
-    if x = a then cyc (Nat.zero_lt_of_lt hm) i else if x = b then ⟨0, Nat.zero_lt_of_lt hm⟩ else i
-  start := ⟨0, Nat.zero_lt_of_lt hm⟩
-  accept := {i | i.val = m - 1}
+/-- Yu's second automaton [Yu1997, §5.1.1, Fig. 16]: `b` counts modulo `n' + 2`, `a` is ignored,
+and every other letter moves to state `1`; the last state accepts. -/
+private def dfaB (a b : α) (n' : ℕ) : DFA α (Fin (n' + 2)) where
+  step p x := if x = b then p + 1 else if x = a then p else 1
+  start := 0
+  accept := {Fin.last (n' + 1)}
 
-/-- Yu's second automaton [Yu1997, §5.1.1, Fig. 16]: `b` counts modulo `n`, `a` is ignored, and
-every other letter moves to state `1`; the last state accepts. -/
-private def dfaB (a b : α) {n : ℕ} (hn : 2 ≤ n) : DFA α (Fin n) where
-  step p x := if x = b then cyc (Nat.zero_lt_of_lt hn) p else if x = a then p else ⟨1, hn⟩
-  start := zeroB hn
-  accept := {p | p.val = n - 1}
+section AB
 
-variable {a b c : α} {m n : ℕ} {hm : 2 ≤ m} {hn : 2 ≤ n}
+variable {a b c : α} {m' n' : ℕ}
 
-private theorem stepA_a (i : Fin m) : (dfaA a b hm).step i a = cyc (Nat.zero_lt_of_lt hm) i := by
-  simp [dfaA]
-
-private theorem stepA_b (hab : a ≠ b) (i : Fin m) :
-    (dfaA a b hm).step i b = ⟨0, Nat.zero_lt_of_lt hm⟩ := by
-  simp [dfaA, hab.symm]
-
-private theorem stepA_c (hca : c ≠ a) (hcb : c ≠ b) (i : Fin m) : (dfaA a b hm).step i c = i := by
-  simp [dfaA, hca, hcb]
-
-private theorem stepB_b (p : Fin n) : (dfaB a b hn).step p b = cyc (Nat.zero_lt_of_lt hn) p := by
-  simp [dfaB]
-
-private theorem stepB_a (hab : a ≠ b) (p : Fin n) : (dfaB a b hn).step p a = p := by
-  simp [dfaB, hab]
-
-private theorem stepB_c (hca : c ≠ a) (hcb : c ≠ b) (p : Fin n) :
-    (dfaB a b hn).step p c = ⟨1, hn⟩ := by
-  simp [dfaB, hca, hcb]
-
-private theorem mem_acceptA {i : Fin m} : i ∈ (dfaA a b hm).accept ↔ i.val = m - 1 := Iff.rfl
-
-private theorem mem_acceptB {p : Fin n} : p ∈ (dfaB a b hn).accept ↔ p.val = n - 1 := Iff.rfl
-
-private theorem eq_zeroB_iff {p : Fin n} : p = zeroB hn ↔ p.val = 0 := Fin.ext_iff
-
-private theorem startB : (dfaB a b hn).start = zeroB hn := rfl
-
-variable (a b hm hn) in
+variable (a b m' n') in
 /-- After reading `x`, Yu's catenation automaton is in the pair `(j, S)`. -/
-private def Realizes (x : List α) (j : ℕ) (S : Set (Fin n)) : Prop :=
-  ((dfaA a b hm).eval x).val = j ∧ catStates (dfaA a b hm) (dfaB a b hn) x = S
+private def Realizes (x : List α) (j : Fin (m' + 2)) (S : Set (Fin (n' + 2))) : Prop :=
+  (dfaA a b m').eval x = j ∧ catStates (dfaA a b m') (dfaB a b n') x = S
 
-private theorem Realizes.congr {x : List α} {j : ℕ} {S T : Set (Fin n)}
-    (h : Realizes a b hm hn x j S) (hST : S = T) : Realizes a b hm hn x j T :=
-  hST ▸ h
+private theorem realizes_nil : Realizes a b m' n' [] 0 ∅ :=
+  ⟨rfl, Set.eq_empty_of_forall_notMem fun _ hp => by
+    simp [mem_catStates_nil, dfaA, Fin.ext_iff] at hp⟩
 
-private theorem realizes_nil : Realizes a b hm hn [] 0 ∅ := by
-  refine ⟨rfl, Set.eq_empty_of_forall_notMem fun p ⟨u, v, h, hu, _⟩ => ?_⟩
-  obtain ⟨rfl, -⟩ := List.append_eq_nil_iff.mp h
-  change (0 : ℕ) = m - 1 at hu
-  omega
+private theorem Realizes.append_a (hab : a ≠ b) {x : List α} {j : Fin (m' + 2)}
+    {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S) :
+    Realizes a b m' n' (x ++ [a]) (j + 1)
+      (if j + 1 = Fin.last (m' + 1) then insert 0 S else S) := by
+  have hj : (dfaA a b m').eval (x ++ [a]) = j + 1 :=
+    (eval_append_singleton ..).trans (h.1 ▸ by simp [dfaA])
+  refine ⟨hj, Set.ext fun p => ?_⟩
+  rw [mem_catStates_append_singleton, h.2, hj]
+  split_ifs with h' <;> simp [dfaA, dfaB, hab, h', or_comm]
 
-private theorem Realizes.append_a (hab : a ≠ b) {x : List α} {j : ℕ} {S : Set (Fin n)}
-    (h : Realizes a b hm hn x j S) :
-    Realizes a b hm hn (x ++ [a]) ((j + 1) % m) (S ∪ {p | p.val = 0 ∧ (j + 1) % m = m - 1}) := by
-  obtain ⟨hj, hS⟩ := h
-  have hj' : ((dfaA a b hm).eval (x ++ [a])).val = (j + 1) % m := by
-    rw [eval_append_singleton, stepA_a, val_cyc, hj]
-  refine ⟨hj', ?_⟩
-  ext p
-  rw [mem_catStates_append_singleton, mem_acceptA, hj', hS, startB, eq_zeroB_iff]
-  simp [stepB_a hab]
+private theorem Realizes.append_b (hab : a ≠ b) {x : List α} {j : Fin (m' + 2)}
+    {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S) :
+    Realizes a b m' n' (x ++ [b]) 0 ((· + 1) '' S) := by
+  have hj : (dfaA a b m').eval (x ++ [b]) = 0 :=
+    (eval_append_singleton ..).trans (by simp [dfaA, hab.symm])
+  refine ⟨hj, Set.ext fun p => ?_⟩
+  rw [mem_catStates_append_singleton, h.2, hj]
+  simp [dfaA, dfaB, Fin.ne_of_val_ne (by simp : (0 : Fin (m' + 2)).val ≠ (Fin.last (m' + 1)).val)]
 
-private theorem Realizes.append_b (hab : a ≠ b) {x : List α} {j : ℕ} {S : Set (Fin n)}
-    (h : Realizes a b hm hn x j S) :
-    Realizes a b hm hn (x ++ [b]) 0 (cyc (Nat.zero_lt_of_lt hn) '' S) := by
-  obtain ⟨-, hS⟩ := h
-  have hj' : ((dfaA a b hm).eval (x ++ [b])).val = 0 := by
-    rw [eval_append_singleton, stepA_b hab]
-  refine ⟨hj', ?_⟩
-  ext p
-  rw [mem_catStates_append_singleton, mem_acceptA, hj', hS]
-  have : (0 : ℕ) ≠ m - 1 := by omega
-  simp [stepB_b, this]
+private theorem Realizes.append_c (hca : c ≠ a) (hcb : c ≠ b) {x : List α} {j : Fin (m' + 2)}
+    {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S) :
+    ∃ T, Realizes a b m' n' (x ++ [c]) j T ∧ (0 ∈ T ↔ j = Fin.last (m' + 1)) := by
+  have hj : (dfaA a b m').eval (x ++ [c]) = j :=
+    (eval_append_singleton ..).trans (h.1 ▸ by simp [dfaA, hca, hcb])
+  refine ⟨_, ⟨hj, rfl⟩, ?_⟩
+  rw [mem_catStates_append_singleton, hj]
+  simp [dfaA, dfaB, hca, hcb,
+    Fin.ne_of_val_ne (by simp : (1 : Fin (n' + 2)).val ≠ (0 : Fin (n' + 2)).val)]
 
-private theorem Realizes.append_c (hca : c ≠ a) (hcb : c ≠ b) {x : List α} {j : ℕ}
-    {S : Set (Fin n)} (h : Realizes a b hm hn x j S) :
-    ∃ T, Realizes a b hm hn (x ++ [c]) j T ∧ (zeroB hn ∈ T ↔ j = m - 1) := by
-  obtain ⟨hj, hS⟩ := h
-  have hj' : ((dfaA a b hm).eval (x ++ [c])).val = j := by
-    rw [eval_append_singleton, stepA_c hca hcb, hj]
-  refine ⟨_, ⟨hj', rfl⟩, ?_⟩
-  rw [mem_catStates_append_singleton, mem_acceptA, hj']
-  simp [startB, stepB_c hca hcb, zeroB, Fin.ext_iff]
-
-private theorem Realizes.append_replicate_b (hab : a ≠ b) {x : List α} {j : ℕ}
-    {S : Set (Fin n)} (h : Realizes a b hm hn x j S) (t : ℕ) :
-    Realizes a b hm hn (x ++ List.replicate (t + 1) b) 0
-      (shift (Nat.zero_lt_of_lt hn) (t + 1) '' S) := by
-  induction t with
-  | zero =>
-    refine (h.append_b hab).congr ?_
-    rfl
-  | succ t ih =>
-    rw [List.replicate_succ', ← List.append_assoc]
-    refine (ih.append_b hab).congr ?_
-    rw [Set.image_image]
-    refine Set.image_congr fun p _ => Fin.ext ?_
-    simp only [shift, val_cyc, Nat.mod_add_mod, Nat.add_assoc]
-
-private theorem Realizes.append_replicate_a (hab : a ≠ b) {x : List α} {j : ℕ}
-    {S : Set (Fin n)} (h : Realizes a b hm hn x j S) {s : ℕ} (hs : j + s ≤ m - 1) :
-    Realizes a b hm hn (x ++ List.replicate s a) (j + s)
-      (S ∪ {p | p.val = 0 ∧ 0 < s ∧ j + s = m - 1}) := by
-  induction s with
-  | zero => simpa using h
-  | succ s ih =>
-    rw [List.replicate_succ', ← List.append_assoc]
-    have h' := (ih (by omega)).append_a hab
-    rw [Nat.mod_eq_of_lt (by omega : j + s + 1 < m)] at h'
-    refine h'.congr ?_
-    ext p
-    by_cases hp : p ∈ S <;> simp [hp]
-    omega
-
-private theorem Realizes.append_replicate_a_of_mem (hab : a ≠ b) {x : List α} {j : ℕ}
-    {S : Set (Fin n)} (h : Realizes a b hm hn x j S) (h0 : zeroB hn ∈ S) (s : ℕ) :
-    Realizes a b hm hn (x ++ List.replicate s a) ((j + s) % m) S := by
+private theorem Realizes.append_replicate_a (hab : a ≠ b) {x : List α} {j : Fin (m' + 2)}
+    {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S) (hj : j ≠ Fin.last (m' + 1))
+    (s : ℕ) :
+    Realizes a b m' n' (x ++ List.replicate s a) (j + (s : Fin (m' + 2)))
+      (if m' + 1 ≤ j.val + s then insert 0 S else S) := by
   induction s with
   | zero =>
-    have hj : j < m := h.1 ▸ ((dfaA a b hm).eval x).isLt
-    simpa [Nat.mod_eq_of_lt hj] using h
+    simpa [Nat.not_le.mpr (lt_of_le_of_ne (Nat.le_of_lt_succ j.isLt) (Fin.val_ne_of_ne hj))] using h
   | succ s ih =>
     rw [List.replicate_succ', ← List.append_assoc]
     have h' := ih.append_a hab
-    rw [Nat.mod_add_mod] at h'
-    rw [← Nat.add_assoc]
-    refine h'.congr (Set.union_eq_left.mpr fun p hp => ?_)
-    rw [Set.mem_ofPred_eq, ← eq_zeroB_iff (hn := hn)] at hp
-    exact hp.1 ▸ h0
-
-private theorem Realizes.mem_iff {x : List α} {j : ℕ} {S : Set (Fin n)}
-    (h : Realizes a b hm hn x j S) :
-    x ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts ↔ ∃ p ∈ S, p.val = n - 1 := by
-  rw [mem_mul_iff_catStates, h.2]
-  rfl
+    rw [add_assoc, ← Nat.cast_succ] at h'
+    refine ⟨h'.1, h'.2.trans ?_⟩
+    by_cases hle : m' + 1 ≤ j.val + s
+    · simp only [hle, show m' + 1 ≤ j.val + (s + 1) by omega, ↓reduceIte]
+      split_ifs <;> simp
+    · simp only [hle, ↓reduceIte, Fin.ext_iff, Fin.val_add, Fin.val_natCast, Fin.val_last,
+        Nat.add_mod_mod, Nat.mod_eq_of_lt (by omega : j.val + (s + 1) < m' + 2),
+        show j.val + (s + 1) = m' + 1 ↔ m' + 1 ≤ j.val + (s + 1) by omega]
 
 /-- Reading `b^(n-1-k)` tests whether `k` belongs to the second component. -/
-private theorem Realizes.mem_replicate_b_iff (hab : a ≠ b) {x : List α} {j : ℕ}
-    {S : Set (Fin n)} (h : Realizes a b hm hn x j S) (k : Fin n) :
-    x ++ List.replicate (n - 1 - k.val) b ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts ↔
-      k ∈ S := by
-  obtain ht | ⟨t, ht⟩ : n - 1 - k.val = 0 ∨ ∃ t, n - 1 - k.val = t + 1 := by
-    rcases h' : n - 1 - k.val with _ | t
-    · exact Or.inl rfl
-    · exact Or.inr ⟨t, rfl⟩
-  · rw [ht, List.replicate_zero, List.append_nil, h.mem_iff]
-    have hk : k.val = n - 1 := by have := k.isLt; omega
-    exact ⟨fun ⟨p, hp, hpk⟩ => (Fin.ext (hpk.trans hk.symm) : p = k) ▸ hp,
-      fun hk' => ⟨k, hk', hk⟩⟩
-  · rw [ht, (h.append_replicate_b hab t).mem_iff, ← ht]
-    exact exists_shift_eq_pred_iff _ S k
+private theorem Realizes.mem_replicate_b_iff (hab : a ≠ b) {x : List α} {j : Fin (m' + 2)}
+    {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S) (k : Fin (n' + 2)) :
+    x ++ List.replicate (Fin.last (n' + 1) - k).val b ∈
+        (dfaA a b m').accepts * (dfaB a b n').accepts ↔ k ∈ S := by
+  have hcat : ∀ t, catStates (dfaA a b m') (dfaB a b n') (x ++ List.replicate t b) =
+      (· + (t : Fin (n' + 2))) '' S := fun t => by
+    induction t with
+    | zero => simpa using h.2
+    | succ t ih =>
+      rw [List.replicate_succ', ← List.append_assoc,
+        (Realizes.append_b hab (⟨rfl, ih⟩ : Realizes a b m' n' _ _ _)).2, Set.image_image]
+      simp [Nat.cast_succ, add_assoc]
+  rw [mem_mul_iff_catStates, hcat]
+  simp [dfaB, ← eq_sub_iff_add_eq]
 
 /-- Reading `c a^(m-1-i) b^(n-1)` from a state `j ≤ i` accepts exactly when `j = i`
 [Yu1997, §5.1.1, proof of Theorem 5.1]. -/
 private theorem Realizes.mem_test_iff (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) {x : List α}
-    {j : ℕ} {S : Set (Fin n)} (h : Realizes a b hm hn x j S) {i : ℕ} (hji : j ≤ i)
-    (hi : i < m) :
-    x ++ ([c] ++ List.replicate (m - 1 - i) a ++ List.replicate (n - 1) b) ∈
-        (dfaA a b hm).accepts * (dfaB a b hn).accepts ↔ j = i := by
+    {j : Fin (m' + 2)} {S : Set (Fin (n' + 2))} (h : Realizes a b m' n' x j S)
+    {i : Fin (m' + 2)} (hji : j ≤ i) :
+    x ++ ([c] ++ List.replicate (m' + 1 - i.val) a ++
+        List.replicate (Fin.last (n' + 1) - 0).val b) ∈
+        (dfaA a b m').accepts * (dfaB a b n').accepts ↔ j = i := by
   obtain ⟨T, hT, hT0⟩ := h.append_c hca hcb
-  have h' := hT.append_replicate_a hab (s := m - 1 - i) (by omega)
-  have h'' := h'.mem_replicate_b_iff hab (zeroB hn)
-  rw [show n - 1 - (zeroB hn).val = n - 1 from Nat.sub_zero _] at h''
-  simp only [List.append_assoc] at h'' ⊢
-  rw [h'']
-  rw [Set.mem_union, hT0, Set.mem_ofPred_eq]
-  simp only [zeroB, true_and]
-  omega
+  simp only [← List.append_assoc]
+  by_cases hjm : j = Fin.last (m' + 1)
+  · have hi : i = Fin.last (m' + 1) := le_antisymm (Fin.le_last i) (hjm ▸ hji)
+    rw [hi, Fin.val_last, Nat.sub_self, List.replicate_zero, List.append_nil,
+      hT.mem_replicate_b_iff hab, hT0]
+  · rw [(hT.append_replicate_a hab hjm (m' + 1 - i.val)).mem_replicate_b_iff hab]
+    split_ifs with hle
+    · simp only [Set.mem_insert_iff, true_or, true_iff]
+      have := i.isLt
+      exact Fin.ext (by omega)
+    · rw [hT0]
+      exact iff_of_false hjm fun heq =>
+        hle (heq ▸ (Nat.add_sub_of_le (Nat.le_of_lt_succ j.isLt)).ge)
 
 /-- Two states of Yu's catenation automaton with different left quotients. -/
 private theorem Realizes.eq_of_leftQuotient_eq (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b)
-    {x y : List α} {j j' : ℕ} {S S' : Set (Fin n)} (hx : Realizes a b hm hn x j S)
-    (hy : Realizes a b hm hn y j' S')
-    (h : ((dfaA a b hm).accepts * (dfaB a b hn).accepts).leftQuotient x =
-      ((dfaA a b hm).accepts * (dfaB a b hn).accepts).leftQuotient y) : j = j' ∧ S = S' := by
-  have hmem : ∀ w, x ++ w ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts ↔
-      y ++ w ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts := fun w => by
-    rw [← mem_leftQuotient, h, mem_leftQuotient]
-  have hj : j < m := hx.1 ▸ ((dfaA a b hm).eval x).isLt
-  have hj' : j' < m := hy.1 ▸ ((dfaA a b hm).eval y).isLt
-  refine ⟨?_, Set.ext fun k => ?_⟩
-  · have key : ∀ {x y : List α} {j j' : ℕ} {S S' : Set (Fin n)},
-        Realizes a b hm hn x j S → Realizes a b hm hn y j' S' → j < j' → j' < m →
-          (∀ w, x ++ w ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts ↔
-            y ++ w ∈ (dfaA a b hm).accepts * (dfaB a b hn).accepts) → False := by
-      intro x y j j' S S' hx hy hlt hj' hmem
-      have h1 := hx.mem_test_iff hab hca hcb hlt.le hj'
-      have h2 := hy.mem_test_iff hab hca hcb le_rfl hj'
-      rw [hmem] at h1
-      exact hlt.ne (h1.mp (h2.mpr rfl))
-    rcases lt_trichotomy j j' with hlt | heq | hgt
-    · exact (key hx hy hlt hj' hmem).elim
-    · exact heq
-    · exact (key hy hx hgt hj fun w => (hmem w).symm).elim
-  · rw [← hx.mem_replicate_b_iff hab, ← hy.mem_replicate_b_iff hab, hmem]
-
-private theorem sdiff_zero_union {S : Set (Fin n)} {P : Prop} (hP : zeroB hn ∈ S ↔ P) :
-    {p | p ∈ S ∧ p ≠ zeroB hn} ∪ {p : Fin n | p.val = 0 ∧ P} = S := by
-  ext p
-  change (p ∈ S ∧ p ≠ zeroB hn) ∨ (p.val = 0 ∧ P) ↔ p ∈ S
-  rw [← eq_zeroB_iff (hn := hn)]
-  by_cases hp : p = zeroB hn
-  · subst hp
-    simp [hP]
-  · simp [hp]
-
-/-- Every second component avoiding `0` is reached together with the first component `0`
-[Yu1997, §5.1.1, proof of Theorem 5.1]. -/
-private theorem exists_realizes_zero (hab : a ≠ b) (S : Set (Fin n)) (h0 : zeroB hn ∉ S) :
-    ∃ x, Realizes a b hm hn x 0 S :=
-  cyc_induction (Nat.zero_lt_of_lt hn) (P := fun S => ∃ x, Realizes a b hm hn x 0 S)
-    ⟨[], realizes_nil⟩ (fun _ ⟨_, hy⟩ => ⟨_, hy.append_b hab⟩)
-    (fun _ _ ⟨_, hy⟩ => ⟨_, ((hy.append_replicate_a hab (s := m - 1) (by omega)).congr (by
-      have : 0 < m - 1 := by omega
-      ext p
-      simp only [Set.mem_union, Set.mem_insert_iff, Set.mem_ofPred_eq, this, zero_add, and_true]
-      exact or_comm.trans (or_congr_left (Fin.ext_iff (b := ⟨0, _⟩)).symm))).append_b hab⟩) S h0
+    {x y : List α} {j j' : Fin (m' + 2)} {S S' : Set (Fin (n' + 2))}
+    (hx : Realizes a b m' n' x j S) (hy : Realizes a b m' n' y j' S')
+    (h : ((dfaA a b m').accepts * (dfaB a b n').accepts).leftQuotient x =
+      ((dfaA a b m').accepts * (dfaB a b n').accepts).leftQuotient y) : j = j' ∧ S = S' := by
+  have hmem : ∀ w, x ++ w ∈ (dfaA a b m').accepts * (dfaB a b n').accepts ↔
+      y ++ w ∈ (dfaA a b m').accepts * (dfaB a b n').accepts :=
+    fun w => iff_of_eq (congrArg (w ∈ ·) h)
+  refine ⟨?_, Set.ext fun k => by
+    rw [← hx.mem_replicate_b_iff hab, ← hy.mem_replicate_b_iff hab, hmem]⟩
+  by_contra hne
+  wlog hlt : j < j' generalizing x y j j' S S'
+  · exact this hy hx h.symm (fun w => (hmem w).symm) (Ne.symm hne)
+      (lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hne))
+  exact hlt.ne ((hx.mem_test_iff hab hca hcb hlt.le).mp
+    ((hmem _).mpr ((hy.mem_test_iff hab hca hcb le_rfl).mpr rfl)))
 
 /-- Every pair `(j, S)` with `0 ∈ S` whenever `j` is accepting is reached
 [Yu1997, §5.1.1, proof of Theorem 5.1]. -/
-private theorem exists_realizes (hab : a ≠ b) (j : Fin m) (S : Set (Fin n))
-    (h : j.val = m - 1 → zeroB hn ∈ S) : ∃ x, Realizes a b hm hn x j.val S := by
-  obtain ⟨y, hy⟩ := exists_realizes_zero (hm := hm) hab {p | p ∈ S ∧ p ≠ zeroB hn}
-    (fun h => h.2 rfl)
-  by_cases hz : zeroB hn ∈ S
-  · have h1 := (hy.append_replicate_a hab (s := m - 1) (by omega)).congr
-      (sdiff_zero_union (iff_of_true hz ⟨by omega, by omega⟩))
-    have h2 := h1.append_replicate_a_of_mem hab hz (j.val + 1)
-    rw [show 0 + (m - 1) + (j.val + 1) = j.val + m by omega, Nat.add_mod_right,
-      Nat.mod_eq_of_lt j.isLt] at h2
-    exact ⟨_, h2⟩
-  · have hj : j.val < m - 1 := by
-      have := j.isLt
-      by_contra hge
-      exact hz (h (by omega))
-    have h1 := (hy.append_replicate_a hab (s := j.val) (by omega)).congr
-      (sdiff_zero_union (iff_of_false hz (by omega)))
-    rw [zero_add] at h1
-    exact ⟨_, h1⟩
-
-private theorem insert_zeroB_inj {T T' : Set {p : Fin n // p ≠ zeroB hn}}
-    (h : insert (zeroB hn) (Subtype.val '' T) = insert (zeroB hn) (Subtype.val '' T')) :
-    T = T' := by
-  have key : ∀ {T T' : Set {p : Fin n // p ≠ zeroB hn}},
-      insert (zeroB hn) (Subtype.val '' T) = insert (zeroB hn) (Subtype.val '' T') → T ⊆ T' := by
-    intro T T' h t ht
-    have : t.val ∈ insert (zeroB hn) (Subtype.val '' T') := h ▸ Set.mem_insert_of_mem _ ⟨t, ht, rfl⟩
-    rcases this with h0 | ⟨t', ht', he⟩
-    · exact (t.property h0).elim
-    · exact Subtype.ext he ▸ ht'
-  exact (key h).antisymm (key h.symm)
-
-private theorem natCard_acceptA : Nat.card {q // q ∈ (dfaA a b hm).accept} = 1 := by
-  rw [Nat.card_eq_one_iff_unique]
-  exact ⟨⟨fun x y => Subtype.ext (Fin.ext (x.property.trans y.property.symm))⟩,
-    ⟨⟨⟨m - 1, by omega⟩, rfl⟩⟩⟩
+private theorem exists_realizes (hab : a ≠ b) (j : Fin (m' + 2)) (S : Set (Fin (n' + 2)))
+    (h : j = Fin.last (m' + 1) → 0 ∈ S) : ∃ x, Realizes a b m' n' x j S := by
+  have h0ne : (0 : Fin (m' + 2)) ≠ Fin.last (m' + 1) := Fin.ne_of_val_ne (by simp)
+  obtain ⟨y, hy⟩ := cyc_induction (P := fun S => ∃ x, Realizes a b m' n' x 0 S)
+    ⟨[], realizes_nil⟩ (fun _ ⟨_, hy⟩ => ⟨_, hy.append_b hab⟩)
+    (fun _ _ ⟨_, hy⟩ => ⟨_, by simpa using (hy.append_replicate_a hab h0ne (m' + 1)).append_b hab⟩)
+    (S \ {0}) (fun h => h.2 rfl)
+  by_cases hz : (0 : Fin (n' + 2)) ∈ S
+  · exact ⟨_, by simpa [show m' + 1 ≤ m' + 2 + j.val by omega, Set.insert_eq_of_mem hz]
+      using hy.append_replicate_a hab h0ne (m' + 2 + j.val)⟩
+  · have hj : j.val < m' + 1 := lt_of_le_of_ne (Nat.le_of_lt_succ j.isLt)
+      (Fin.val_ne_of_ne fun heq => hz (h heq))
+    exact ⟨_, by simpa [Nat.not_le.mpr hj, Set.sdiff_singleton_eq_self hz]
+      using hy.append_replicate_a hab h0ne j.val⟩
 
 /-- Yu's witness attains the catenation bound [Yu1997, §5.1.1, Theorem 5.1]. -/
 private theorem stateComplexity_mul_dfa (hab : a ≠ b) (hca : c ≠ a) (hcb : c ≠ b) :
-    ((dfaA a b hm).accepts * (dfaB a b hn).accepts).stateComplexity =
-      m * 2 ^ n - 2 ^ (n - 1) := by
-  refine le_antisymm ?_ ?_
-  · simpa using stateComplexity_accepts_mul_le (A := dfaA a b hm) (B := dfaB a b hn)
-  let ι := {q // q ∉ (dfaA a b hm).accept} × Set (Fin n) ⊕
-    {q // q ∈ (dfaA a b hm).accept} × Set {p // p ≠ (dfaB a b hn).start}
-  let pair : ι → Fin m × Set (Fin n)
-    | .inl (q, S) => (q.val, S)
-    | .inr (q, T) => (q.val, insert (zeroB hn) (Subtype.val '' T))
-  have hpair : ∀ i, ∃ x, Realizes a b hm hn x (pair i).1.val (pair i).2 := by
-    rintro (⟨q, S⟩ | ⟨q, T⟩)
-    · exact exists_realizes hab q.val S fun h => absurd (mem_acceptA.mpr h) q.property
-    · exact exists_realizes hab q.val _ fun _ => Set.mem_insert _ _
-  choose w hw using hpair
-  have hinj : Function.Injective pair := by
-    rintro (⟨q, S⟩ | ⟨q, T⟩) (⟨q', S'⟩ | ⟨q', T'⟩) h <;>
-      simp only [pair, Prod.mk.injEq] at h
-    · obtain ⟨h1, rfl⟩ := h
-      rw [Subtype.ext h1]
-    · exact (q.property (h.1 ▸ q'.property)).elim
-    · exact (q'.property (h.1 ▸ q.property)).elim
-    · rw [Subtype.ext h.1, insert_zeroB_inj h.2]
-  have := le_stateComplexity_of_injective
-    (L := (dfaA a b hm).accepts * (dfaB a b hn).accepts) w fun i i' h => by
-      obtain ⟨h1, h2⟩ := (hw i).eq_of_leftQuotient_eq hab hca hcb (hw i') h
-      exact hinj (Prod.ext (Fin.ext h1) h2)
-  refine le_of_eq_of_le ?_ this
-  rw [card_index, natCard_acceptA, one_mul]
-  simp only [Fintype.card_fin]
-  norm_cast
+    ((dfaA a b m').accepts * (dfaB a b n').accepts).stateComplexity =
+      ((m' + 2) * 2 ^ (n' + 2) - 2 ^ (n' + 1) : ℕ) := by
+  refine le_antisymm
+    (by simpa using stateComplexity_accepts_mul_le (A := dfaA a b m') (B := dfaB a b n')) ?_
+  choose w hw using fun p : {p : Fin (m' + 2) × Set (Fin (n' + 2)) //
+      p.1 ∈ (dfaA a b m').accept → (dfaB a b n').start ∈ p.2} =>
+    exists_realizes (a := a) (b := b) (m' := m') (n' := n') hab p.val.1 p.val.2 p.property
+  have hle := le_stateComplexity_of_injective
+    (L := (dfaA a b m').accepts * (dfaB a b n').accepts) w fun p q h =>
+      let ⟨h1, h2⟩ := (hw p).eq_of_leftQuotient_eq hab hca hcb (hw q) h
+      Subtype.ext (Prod.ext h1 h2)
+  rw [card_validPairs, show Nat.card {q // q ∈ (dfaA a b m').accept} = 1 by
+    simp [dfaA, Nat.card_eq_fintype_card], one_mul, Fintype.card_fin, Fintype.card_fin] at hle
+  exact hle
 
-/-- The automaton of Yu's proof of Theorem 5.3 [Yu1997, §5.1.1]: `a` counts modulo `m`, every
-other letter is ignored, and the last state accepts. -/
-private def counter (a : α) {m : ℕ} (hm : 0 < m) : DFA α (Fin m) where
-  step i x := if x = a then cyc hm i else i
-  start := ⟨0, hm⟩
-  accept := {i | i.val = m - 1}
+end AB
 
 /-- A one-state automaton accepting every word. -/
 private def univDFA : DFA α Unit where
@@ -700,277 +447,116 @@ private def univDFA : DFA α Unit where
   accept := Set.univ
 
 omit [DecidableEq α] in
-private theorem accepts_univDFA : (univDFA : DFA α Unit).accepts = ⊤ := by
-  ext x
-  exact ⟨fun _ => trivial, fun _ => Set.mem_univ _⟩
-
-private theorem replicate_mem_counter_mul_top_iff {hm : 0 < m} {t : ℕ} :
-    List.replicate t a ∈ (counter a hm).accepts * ⊤ ↔ m - 1 ≤ t := by
-  have hcount : ∀ s, List.replicate s a ∈ (counter a hm).accepts ↔ s % m = m - 1 := fun s => by
-    rw [mem_accepts]
-    change ((counter a hm).evalFrom ⟨0, hm⟩ _).val = m - 1 ↔ _
-    rw [val_evalFrom_replicate hm _ (fun q => by simp [counter]), zero_add]
-  rw [Language.mem_mul]
-  constructor
-  · rintro ⟨u, hu, v, -, h⟩
-    obtain ⟨hlen, hu', -⟩ := List.append_eq_replicate_iff.mp h
-    rw [hu', hcount] at hu
-    have := Nat.mod_le u.length m
-    omega
-  · intro ht
-    refine ⟨List.replicate (m - 1) a, (hcount _).mpr (Nat.mod_eq_of_lt (by omega)),
-      List.replicate (t - (m - 1)) a, trivial, ?_⟩
-    rw [← List.replicate_add, Nat.add_sub_cancel' ht]
-
-/-- Yu's witness for Theorem 5.3 [Yu1997, §5.1.1]. -/
-private theorem stateComplexity_counter_mul_top {hm : 0 < m} :
-    ((counter a hm).accepts * ⊤).stateComplexity = m := by
-  refine le_antisymm ?_ ?_
-  · rw [← accepts_univDFA]
-    simpa using stateComplexity_accepts_mul_le_of_card_eq_one (A := counter a hm)
-      (B := (univDFA : DFA α Unit)) rfl
-  · have key : ∀ i i' : Fin m, i.val < i'.val →
-        List.replicate (m - 1 - i'.val) a ∈ ((counter a hm).accepts * ⊤).leftQuotient
-          (List.replicate i'.val a) ∧
-        List.replicate (m - 1 - i'.val) a ∉ ((counter a hm).accepts * ⊤).leftQuotient
-          (List.replicate i.val a) := by
-      intro i i' hii'
-      have := i'.isLt
-      simp only [mem_leftQuotient, ← List.replicate_add, replicate_mem_counter_mul_top_iff]
-      omega
-    have := le_stateComplexity_of_injective (L := (counter a hm).accepts * ⊤)
-      (fun i : Fin m => List.replicate i.val a) fun i i' h => by
-        simp only [Function.comp_apply] at h
-        rcases lt_trichotomy i.val i'.val with hlt | heq | hgt
-        · obtain ⟨h1, h2⟩ := key i i' hlt
-          exact (h2 (h ▸ h1)).elim
-        · exact Fin.ext heq
-        · obtain ⟨h1, h2⟩ := key i' i hgt
-          exact (h2 (h.symm ▸ h1)).elim
-    simpa using this
+private theorem accepts_univDFA : (univDFA : DFA α Unit).accepts = ⊤ :=
+  Set.ext fun _ => ⟨fun _ => trivial, fun _ => Set.mem_univ _⟩
 
 /-! ### The case `m = 1` of Theorem 5.1 -/
 
-private theorem pred_pos {k : ℕ} (hk : 2 ≤ k) : 0 < k - 1 := by omega
+/-- Yu's automaton for `m = 1` [Yu1997, §5.1.1, Fig. 14]: `none` is the start state, looping on
+`a` and moving to `some 0` on any other letter; `some r` cycles modulo `n' + 1` on `a` and loops on
+any other letter; `some (Fin.last n')` accepts. -/
+private def dfaC (a : α) (n' : ℕ) : DFA α (Option (Fin (n' + 1))) where
+  step
+    | none, x => if x = a then none else some 0
+    | some r, x => if x = a then some (r + 1) else some r
+  start := none
+  accept := {some (Fin.last n')}
 
-private theorem mod_pred_add_one_lt {k : ℕ} (hk : 2 ≤ k) (p : ℕ) : p % (k - 1) + 1 < k := by
-  have := Nat.mod_lt p (pred_pos hk)
-  omega
+section C
 
-/-- Yu's automaton for `m = 1` [Yu1997, §5.1.1, Fig. 14]: on `a` the start state loops and the
-states `1, …, n-1` form a cycle; on any other letter the start state moves to `1` and the other
-states loop. The last state accepts. -/
-private def dfaC (a : α) {n : ℕ} (hn : 2 ≤ n) : DFA α (Fin n) where
-  step p x :=
-    if p.val = 0 then (if x = a then p else ⟨1, hn⟩)
-    else if x = a then ⟨p.val % (n - 1) + 1, mod_pred_add_one_lt hn p.val⟩
-    else p
-  start := ⟨0, Nat.zero_lt_of_lt hn⟩
-  accept := {p | p.val = n - 1}
+variable {a b : α} {n' : ℕ}
 
-private theorem stepC_a_zero {p : Fin n} (hp : p.val = 0) : (dfaC a hn).step p a = p := by
-  simp [dfaC, hp]
-
-private theorem val_stepC_a {p : Fin n} (hp : p.val ≠ 0) :
-    ((dfaC a hn).step p a).val = p.val % (n - 1) + 1 := by
-  simp [dfaC, hp]
-
-private theorem val_stepC_b (hba : b ≠ a) {p : Fin n} (hp : p.val = 0) :
-    ((dfaC a hn).step p b).val = 1 := by
-  simp [dfaC, hp, hba]
-
-private theorem stepC_b (hba : b ≠ a) {p : Fin n} (hp : p.val ≠ 0) :
-    (dfaC a hn).step p b = p := by
-  simp [dfaC, hp, hba]
-
-private theorem evalFrom_replicate_a_zero {p : Fin n} (hp : p.val = 0) (j : ℕ) :
-    (dfaC a hn).evalFrom p (List.replicate j a) = p := by
+private theorem evalFrom_dfaC_replicate_a (q : Option (Fin (n' + 1))) (j : ℕ) :
+    (dfaC a n').evalFrom q (List.replicate j a) = q.map (· + (j : Fin (n' + 1))) := by
   induction j with
-  | zero => rfl
-  | succ j ih => rw [List.replicate_succ', evalFrom_append_singleton, ih, stepC_a_zero hp]
-
-private theorem val_evalFrom_replicate_a {p : Fin n} (hp : p.val ≠ 0) (j : ℕ) :
-    ((dfaC a hn).evalFrom p (List.replicate j a)).val = (p.val - 1 + j) % (n - 1) + 1 := by
-  induction j with
-  | zero =>
-    have := p.isLt
-    simp only [List.replicate_zero, evalFrom_nil, Nat.add_zero]
-    rw [Nat.mod_eq_of_lt (by omega)]
-    omega
+  | zero => cases q <;> simp
   | succ j ih =>
-    rw [List.replicate_succ', evalFrom_append_singleton, val_stepC_a (by omega), ih,
-      Nat.mod_add_mod, Nat.add_assoc]
+    rw [List.replicate_succ', DFA.evalFrom_append_singleton, ih]
+    cases q <;> simp [dfaC, Nat.cast_succ, add_assoc]
 
-/-- Yu's automaton for `m = 1` has `n` distinguishable reachable states. -/
+/-- Yu's automaton for `m = 1` has `n' + 2` distinguishable reachable states. -/
 private theorem stateComplexity_dfaC (hba : b ≠ a) :
-    (dfaC a hn).accepts.stateComplexity = n := by
-  refine le_antisymm (by simpa using stateComplexity_accepts_le_card (dfaC a hn)) ?_
-  have hmem : ∀ p q : Fin n, p.val ≠ 0 →
-      (List.replicate (n - 1 - p.val) a ∈ (dfaC a hn).acceptsFrom q ↔ q = p) := by
-    intro p q hp
-    rw [mem_acceptsFrom]
-    change ((dfaC a hn).evalFrom q _).val = n - 1 ↔ _
-    by_cases hq : q.val = 0
-    · rw [evalFrom_replicate_a_zero hq, hq]
-      constructor
-      · omega
-      · rintro rfl
-        exact absurd hq hp
-    · rw [val_evalFrom_replicate_a hq, Fin.ext_iff]
-      have hp' := p.isLt
-      have hq' := q.isLt
-      have key := Nat.add_sub_one_sub_mod_eq_sub_one_iff (k := n - 1) (i := p.val - 1)
-        (i' := q.val - 1) (by omega) (by omega)
-      rw [show n - 1 - 1 - (p.val - 1) = n - 1 - p.val by omega] at key
-      omega
-  have hreach : ∀ p : Fin n, ∃ x, (dfaC a hn).eval x = p := by
-    intro p
-    by_cases hp : p.val = 0
-    · exact ⟨[], Fin.ext hp.symm⟩
-    · refine ⟨b :: List.replicate (p.val - 1) a, Fin.ext ?_⟩
-      change ((dfaC a hn).evalFrom ((dfaC a hn).step ⟨0, _⟩ b) _).val = _
-      have h1 : ((dfaC a hn).step ⟨0, Nat.zero_lt_of_lt hn⟩ b).val = 1 := val_stepC_b hba rfl
-      rw [val_evalFrom_replicate_a (by omega), h1, Nat.mod_eq_of_lt (by have := p.isLt; omega)]
-      omega
-  choose w hw using hreach
-  have := le_stateComplexity_of_injective (L := (dfaC a hn).accepts) w fun p q h => by
-    simp only [Function.comp_apply, leftQuotient_accepts_apply, hw] at h
-    by_contra hpq
-    by_cases hp : p.val = 0
-    · have hq : q.val ≠ 0 := fun hq => hpq (Fin.ext (hp.trans hq.symm))
-      exact hpq ((hmem q p hq).mp (h ▸ (hmem q q hq).mpr rfl))
-    · exact hpq ((hmem p q hp).mp (h ▸ (hmem p p hp).mpr rfl)).symm
-  simpa using this
+    (dfaC a n').accepts.stateComplexity = (n' + 2 : ℕ) := by
+  refine le_antisymm (by simpa [add_assoc] using stateComplexity_accepts_le_card (dfaC a n')) ?_
+  have hmem : ∀ (r : Fin (n' + 1)) (q : Option (Fin (n' + 1))),
+      List.replicate (Fin.last n' - r).val a ∈ (dfaC a n').acceptsFrom q ↔
+        q = some r := fun r q => by
+    rw [mem_acceptsFrom, evalFrom_dfaC_replicate_a]
+    cases q <;> simp [dfaC, ← eq_sub_iff_add_eq]
+  have hw : ∀ q : Option (Fin (n' + 1)),
+      (dfaC a n').eval (q.elim [] fun r => b :: List.replicate r.val a) = q := fun
+    | none => rfl
+    | some r => by
+      change (dfaC a n').evalFrom ((dfaC a n').step none b) (List.replicate r.val a) = some r
+      rw [show (dfaC a n').step none b = some 0 by simp [dfaC, hba], evalFrom_dfaC_replicate_a]
+      simp
+  simpa [add_assoc] using le_stateComplexity_of_injective (L := (dfaC a n').accepts)
+    (fun q : Option (Fin (n' + 1)) => q.elim [] fun r => b :: List.replicate r.val a)
+    fun p q h => by
+      simp only [Function.comp_apply, leftQuotient_accepts_apply, hw] at h
+      rcases p with _ | r
+      · rcases q with _ | r'
+        · rfl
+        · exact (hmem r' none).mp (h.symm ▸ (hmem r' (some r')).mpr rfl)
+      · exact ((hmem r q).mp (h ▸ (hmem r (some r)).mpr rfl)).symm
 
-variable (a hn) in
-/-- The second components that occur in the catenation `⊤ · L(dfaC)`: the start state, and the
-states `r + 1` for `r ∈ S`. -/
-private def RealizesC (x : List α) (S : Set (Fin (n - 1))) : Prop :=
-  ∀ p : Fin n, p ∈ catStates (univDFA : DFA α Unit) (dfaC a hn) x ↔
-    p.val = 0 ∨ ∃ r ∈ S, p.val = r.val + 1
+private theorem catStates_dfaC_append_a {x : List α} {T : Set (Fin (n' + 1))}
+    (h : catStates (univDFA : DFA α Unit) (dfaC a n') x = insert none (some '' T)) :
+    catStates (univDFA : DFA α Unit) (dfaC a n') (x ++ [a]) =
+      insert none (some '' ((· + 1) '' T)) := by
+  ext q
+  rw [mem_catStates_append_singleton, h]
+  simp [univDFA, dfaC, or_comm, eq_comm]
 
-private theorem RealizesC.congr' {x : List α} {S T : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) (hST : S = T) : RealizesC a hn x T :=
-  hST ▸ h
+private theorem exists_catStates_dfaC (hba : b ≠ a) (S : Set (Fin (n' + 1))) :
+    ∃ x, catStates (univDFA : DFA α Unit) (dfaC a n') x = insert none (some '' S) := by
+  have hb : ∀ {x T}, catStates (univDFA : DFA α Unit) (dfaC a n') x = insert none (some '' T) →
+      catStates (univDFA : DFA α Unit) (dfaC a n') (x ++ [b]) =
+        insert none (some '' insert 0 T) := fun h => by
+    ext q
+    rw [mem_catStates_append_singleton, h]
+    simp [univDFA, dfaC, hba.symm, or_comm, eq_comm]
+  obtain ⟨y, hy⟩ := cyc_induction
+    (P := fun T => ∃ x, catStates (univDFA : DFA α Unit) (dfaC a n') x = insert none (some '' T))
+    ⟨[], Set.ext fun _ => by simp [mem_catStates_nil, univDFA, dfaC]⟩
+    (fun _ ⟨_, hx⟩ => ⟨_, catStates_dfaC_append_a hx⟩)
+    (fun _ _ ⟨_, hx⟩ => ⟨_, catStates_dfaC_append_a (hb hx)⟩)
+    (S \ {0}) (fun h => h.2 rfl)
+  by_cases h0 : (0 : Fin (n' + 1)) ∈ S
+  · exact ⟨_, by simpa [Set.insert_eq_of_mem h0] using hb hy⟩
+  · exact ⟨_, by simpa [Set.sdiff_singleton_eq_self h0] using hy⟩
 
-private theorem realizesC_nil : RealizesC a hn [] ∅ := by
-  intro p
-  constructor
-  · rintro ⟨u, v, h, -, rfl⟩
-    obtain ⟨rfl, rfl⟩ := List.append_eq_nil_iff.mp h
-    exact Or.inl rfl
-  · rintro (h | ⟨r, hr, -⟩)
-    · exact ⟨[], [], rfl, Set.mem_univ _, Fin.ext h.symm⟩
-    · exact hr.elim
-
-private theorem RealizesC.append_a {x : List α} {S : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) :
-    RealizesC a hn (x ++ [a]) (cyc (pred_pos hn) '' S) := by
-  intro p
-  rw [mem_catStates_append_singleton]
-  constructor
-  · rintro (⟨p', hp', rfl⟩ | ⟨rfl, -⟩)
-    · rcases (h p').mp hp' with h0 | ⟨r, hr, hpr⟩
-      · left
-        rw [stepC_a_zero (a := a) (hn := hn) h0]
-        exact h0
-      · refine Or.inr ⟨_, ⟨r, hr, rfl⟩, ?_⟩
-        rw [val_stepC_a (by omega), hpr, val_cyc]
-    · exact Or.inl rfl
-  · rintro (h0 | ⟨_, ⟨r, hr, rfl⟩, hpr⟩)
-    · exact Or.inr ⟨Fin.ext h0, Set.mem_univ _⟩
-    · refine Or.inl ⟨⟨r.val + 1, by have := r.isLt; omega⟩, (h _).mpr (Or.inr ⟨r, hr, rfl⟩),
-        Fin.ext ?_⟩
-      rw [val_stepC_a (by simp), hpr, val_cyc]
-
-private theorem RealizesC.append_b (hba : b ≠ a) {x : List α} {S : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) :
-    RealizesC a hn (x ++ [b]) (insert ⟨0, pred_pos hn⟩ S) := by
-  intro p
-  rw [mem_catStates_append_singleton]
-  constructor
-  · rintro (⟨p', hp', rfl⟩ | ⟨rfl, -⟩)
-    · rcases (h p').mp hp' with h0 | ⟨r, hr, hpr⟩
-      · exact Or.inr ⟨_, Set.mem_insert _ _, by rw [val_stepC_b hba h0]⟩
-      · rw [stepC_b hba (by omega)]
-        exact Or.inr ⟨r, Set.mem_insert_of_mem _ hr, hpr⟩
-    · exact Or.inl rfl
-  · rintro (h0 | ⟨r, hr, hpr⟩)
-    · exact Or.inr ⟨Fin.ext h0, Set.mem_univ _⟩
-    · rcases hr with rfl | hr
-      · exact Or.inl ⟨⟨0, Nat.zero_lt_of_lt hn⟩, (h _).mpr (Or.inl rfl),
-          Fin.ext ((val_stepC_b hba rfl).trans hpr.symm)⟩
-      · exact Or.inl ⟨p, (h p).mpr (Or.inr ⟨r, hr, hpr⟩), stepC_b hba (by omega)⟩
-
-private theorem RealizesC.append_replicate_a {x : List α} {S : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) (j : ℕ) :
-    RealizesC a hn (x ++ List.replicate j a) (shift (pred_pos hn) j '' S) := by
-  induction j with
-  | zero =>
-    convert h using 1
-    · simp
-    · refine (Set.image_congr fun r _ => Fin.ext ?_).trans (Set.image_id S)
-      exact Nat.mod_eq_of_lt (by simp)
-  | succ j ih =>
-    rw [List.replicate_succ', ← List.append_assoc]
-    convert ih.append_a using 1
-    rw [Set.image_image]
-    refine Set.image_congr fun r _ => Fin.ext ?_
-    simp only [shift, val_cyc, Nat.mod_add_mod, Nat.add_assoc]
-
-private theorem RealizesC.mem_iff {x : List α} {S : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) :
-    x ∈ (univDFA : DFA α Unit).accepts * (dfaC a hn).accepts ↔ ∃ r ∈ S, r.val = n - 2 := by
-  rw [mem_mul_iff_catStates]
-  constructor
-  · rintro ⟨p, hp, hpF⟩
-    change p.val = n - 1 at hpF
-    rcases (h p).mp hp with h0 | ⟨r, hr, hpr⟩
-    · omega
-    · exact ⟨r, hr, by omega⟩
-  · rintro ⟨r, hr, hrn⟩
-    exact ⟨⟨n - 1, by omega⟩, (h _).mpr (Or.inr ⟨r, hr, by simp; omega⟩), rfl⟩
-
-/-- Reading `a^(n-2-i)` tests whether `i` belongs to `S` [Yu1997, §5.1.1, proof of
-Theorem 5.1]. -/
-private theorem RealizesC.mem_replicate_a_iff {x : List α} {S : Set (Fin (n - 1))}
-    (h : RealizesC a hn x S) (i : Fin (n - 1)) :
-    x ++ List.replicate (n - 2 - i.val) a ∈
-        (univDFA : DFA α Unit).accepts * (dfaC a hn).accepts ↔ i ∈ S := by
-  rw [show n - 2 - i.val = n - 1 - 1 - i.val by omega, (h.append_replicate_a _).mem_iff,
-    show n - 2 = n - 1 - 1 by omega]
-  exact exists_shift_eq_pred_iff _ S i
-
-private theorem exists_realizesC (hba : b ≠ a) (S : Set (Fin (n - 1))) :
-    ∃ x, RealizesC a hn x S := by
-  obtain ⟨y, hy⟩ := cyc_induction (pred_pos hn) (P := fun S => ∃ x, RealizesC a hn x S)
-    ⟨[], realizesC_nil⟩ (fun _ ⟨_, hy⟩ => ⟨_, hy.append_a⟩)
-    (fun _ _ ⟨_, hy⟩ => ⟨_, (hy.append_b hba).append_a⟩) (S \ {⟨0, pred_pos hn⟩})
-    (fun h => h.2 rfl)
-  by_cases h0 : (⟨0, pred_pos hn⟩ : Fin (n - 1)) ∈ S
-  · exact ⟨_, (hy.append_b hba).congr' (by
-      rw [Set.insert_sdiff_singleton, Set.insert_eq_of_mem h0])⟩
-  · exact ⟨_, hy.congr' (Set.sdiff_singleton_eq_self h0)⟩
-
-/-- Yu's witness for `m = 1` attains `2^(n-1) = 1·2^n − 2^(n-1)` [Yu1997, §5.1.1, proof of
-Theorem 5.1]. -/
+/-- Yu's witness for `m = 1` attains `2^(n' + 1) = 1·2^(n' + 2) − 2^(n' + 1)` [Yu1997, §5.1.1,
+proof of Theorem 5.1]. -/
 private theorem stateComplexity_top_mul_dfaC (hba : b ≠ a) :
-    ((univDFA : DFA α Unit).accepts * (dfaC a hn).accepts).stateComplexity = 2 ^ (n - 1) := by
+    ((univDFA : DFA α Unit).accepts * (dfaC a n').accepts).stateComplexity = 2 ^ (n' + 1) := by
   refine le_antisymm ?_ ?_
-  · have := stateComplexity_accepts_mul_le (A := (univDFA : DFA α Unit)) (B := dfaC a hn)
-    simp only [Fintype.card_unit, Fintype.card_fin, Nat.cast_one, one_mul] at this
-    refine this.trans (le_of_eq ?_)
-    exact_mod_cast two_pow_sub_two_pow_pred (by omega)
-  · have hw : ∀ S : Set (Fin (n - 1)), ∃ x, RealizesC a hn x S := fun S =>
-      exists_realizesC hba S
-    choose w hw using hw
-    have := le_stateComplexity_of_injective
-      (L := (univDFA : DFA α Unit).accepts * (dfaC a hn).accepts) w fun S S' h => by
-        ext i
-        simp only [Function.comp_apply] at h
-        rw [← (hw S).mem_replicate_a_iff, ← (hw S').mem_replicate_a_iff, ← mem_leftQuotient, h,
-          mem_leftQuotient]
-    simpa using this
+  · have hle := stateComplexity_accepts_mul_le (A := (univDFA : DFA α Unit)) (B := dfaC a n')
+    simp only [Fintype.card_unit, Fintype.card_option, Fintype.card_fin, Nat.cast_one, one_mul,
+      Nat.add_sub_cancel] at hle
+    exact hle.trans (le_of_eq (by
+      exact_mod_cast (by rw [pow_succ', two_mul, Nat.add_sub_cancel] :
+        2 ^ (n' + 1 + 1) - 2 ^ (n' + 1) = 2 ^ (n' + 1))))
+  · have hcat : ∀ x T j, catStates (univDFA : DFA α Unit) (dfaC a n') x = insert none (some '' T) →
+        catStates (univDFA : DFA α Unit) (dfaC a n') (x ++ List.replicate j a) =
+          insert none (some '' ((· + (j : Fin (n' + 1))) '' T)) := fun x T j h => by
+      induction j with
+      | zero => simpa using h
+      | succ j ih =>
+        rw [List.replicate_succ', ← List.append_assoc, catStates_dfaC_append_a ih,
+          Set.image_image (g := (· + 1))]
+        simp [Nat.cast_succ, add_assoc]
+    choose w hw using exists_catStates_dfaC (a := a) (n' := n') hba
+    simpa [ENat.card_eq_coe_fintype_card, Fintype.card_set] using le_stateComplexity_of_injective
+      (L := (univDFA : DFA α Unit).accepts * (dfaC a n').accepts) w fun S S' h =>
+        Set.ext fun i => by
+          have hmem := iff_of_eq (congrArg (List.replicate (Fin.last n' - i).val a ∈ ·) h)
+          rw [Function.comp_apply, Function.comp_apply, mem_leftQuotient, mem_leftQuotient,
+            mem_mul_iff_catStates, mem_mul_iff_catStates, hcat _ _ _ (hw S),
+            hcat _ _ _ (hw S')] at hmem
+          simpa [dfaC, ← eq_sub_iff_add_eq] using hmem
+
+end C
 
 end DFA.CatWitness
 
@@ -986,27 +572,49 @@ theorem exists_stateComplexity_mul_eq {α : Type u} {a b c : α} (hab : a ≠ b)
     ∃ L M : Language α, L.stateComplexity = m ∧ M.stateComplexity = n ∧
       (L * M).stateComplexity = m * 2 ^ n - 2 ^ (n - 1) := by
   classical
-  rcases Nat.lt_or_ge m 2 with hm1 | hm2
-  · obtain rfl : m = 1 := by omega
-    refine ⟨(univDFA : DFA α Unit).accepts, (dfaC a hn).accepts, ?_,
-      stateComplexity_dfaC hab.symm, ?_⟩
-    · rw [accepts_univDFA, _root_.Language.stateComplexity_top, Nat.cast_one]
-    · rw [stateComplexity_top_mul_dfaC hab.symm]
-      exact_mod_cast (show (1 * 2 ^ n - 2 ^ (n - 1) : ℕ) = 2 ^ (n - 1) by
-        rw [one_mul, two_pow_sub_two_pow_pred (by omega)]).symm
-  refine ⟨(dfaA a b hm2).accepts, (dfaB a b hn).accepts, ?_, ?_,
-    stateComplexity_mul_dfa hab hca hcb⟩
-  · exact stateComplexity_counter (Nat.zero_lt_of_lt hm2) _ stepA_a rfl fun _ => mem_acceptA
-  · exact stateComplexity_counter (Nat.zero_lt_of_lt hn) _ stepB_b rfl fun _ => mem_acceptB
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 2 := ⟨n - 2, by omega⟩
+  obtain rfl | hm2 := eq_or_lt_of_le hm
+  · refine ⟨(univDFA : DFA α Unit).accepts, (dfaC a n').accepts,
+      by simp [accepts_univDFA], stateComplexity_dfaC hab.symm, ?_⟩
+    rw [stateComplexity_top_mul_dfaC hab.symm]
+    exact_mod_cast (by
+      rw [one_mul, show n' + 2 - 1 = n' + 1 from rfl, pow_succ' 2 (n' + 1), two_mul,
+        Nat.add_sub_cancel] : 2 ^ (n' + 1) = 1 * 2 ^ (n' + 2) - 2 ^ (n' + 2 - 1))
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 2 := ⟨m - 2, by omega⟩
+  exact ⟨(dfaA a b m').accepts, (dfaB a b n').accepts,
+    stateComplexity_counter _ (d := a) (by simp [dfaA]) rfl rfl,
+    stateComplexity_counter _ (d := b) (by simp [dfaB]) rfl rfl,
+    by simpa using stateComplexity_mul_dfa (m' := m') (n' := n') hab hca hcb⟩
 
-open DFA.CatWitness in
 /-- **Tightness of the catenation bound with a one-state language** [Yu1997, §5.1.1,
 Theorem 5.3]: for every `m ≥ 1` there is a language of state complexity `m` whose catenation with
 the one-state language `⊤` still has state complexity `m`. -/
 theorem exists_stateComplexity_mul_top_eq {α : Type u} (a : α) {m : ℕ} (hm : 0 < m) :
     ∃ L : Language α, L.stateComplexity = m ∧ (L * ⊤).stateComplexity = m := by
-  classical
-  refine ⟨(counter a hm).accepts, ?_, stateComplexity_counter_mul_top⟩
-  exact stateComplexity_counter hm _ (d := a) (fun q => by simp [counter]) rfl fun _ => Iff.rfl
+  let L : Language α := {w | m - 1 ≤ w.length}
+  have hmul : L * ⊤ = L := Set.ext fun w =>
+    ⟨fun ⟨u, hu, v, _, h⟩ => h ▸ show m - 1 ≤ (u ++ v).length from
+      List.length_append.symm ▸ le_trans hu (Nat.le_add_right u.length v.length),
+     fun hw => ⟨w, hw, [], trivial, List.append_nil w⟩⟩
+  have hsc : L.stateComplexity = m := by
+    refine le_antisymm ?_ ?_
+    · simpa using _root_.Language.stateComplexity_le_of_forall_exists (L := L)
+        (fun i : Fin m => ({y : List α | m - 1 ≤ i.val + y.length} : Language α)) fun x =>
+          ⟨⟨min x.length (m - 1), by omega⟩, Set.ext fun y => by
+            change m - 1 ≤ (x ++ y).length ↔ m - 1 ≤ min x.length (m - 1) + y.length
+            rw [List.length_append]
+            omega⟩
+    · simpa using _root_.Language.le_stateComplexity_of_injective (L := L)
+        (fun i : Fin m => List.replicate i.val a) fun i j h => by
+          by_contra hne
+          wlog hlt : i < j generalizing i j
+          · exact this j i h.symm (Ne.symm hne) (lt_of_le_of_ne (not_lt.mp hlt) (Ne.symm hne))
+          have hmem := iff_of_eq (congrArg (List.replicate (m - 1 - j.val) a ∈ ·) h)
+          change m - 1 ≤ (List.replicate i.val a ++ List.replicate (m - 1 - j.val) a).length ↔
+            m - 1 ≤ (List.replicate j.val a ++ List.replicate (m - 1 - j.val) a).length at hmem
+          simp only [List.length_append, List.length_replicate] at hmem
+          have := j.isLt
+          omega
+  exact ⟨L, hsc, hmul.symm ▸ hsc⟩
 
 end Cslib.ForMathlib.Language

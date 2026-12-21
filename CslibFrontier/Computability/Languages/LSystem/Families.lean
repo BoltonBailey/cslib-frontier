@@ -110,11 +110,9 @@ variable {T : Type*} (G : ED0LSystem T)
   finiteNT := G.finiteNT
   toOLSystem := G.toD0LSystem.toOLSystem
 
-@[simp] theorem toE0LSystem_language : G.toE0LSystem.language = G.language := by
-  ext w
-  change w.map Symbol.terminal ∈ G.toD0LSystem.toOLSystem.language ↔
-    w.map Symbol.terminal ∈ G.toD0LSystem.language
-  rw [D0LSystem.toOLSystem_language]
+@[simp] theorem toE0LSystem_language : G.toE0LSystem.language = G.language :=
+  Set.ext fun w =>
+    congrArg (w.map Symbol.terminal ∈ ·) G.toD0LSystem.toOLSystem_language |>.to_iff
 
 end ED0LSystem
 
@@ -150,14 +148,16 @@ variable {α : Type*}
   Finite α ∧ ∃ G : E0LSystem α, G.language = L
 
 theorem IsPD0L.isD0L {L : _root_.Language α} (h : IsPD0L L) : IsD0L L :=
-  let ⟨hfin, G, _, hL⟩ := h; ⟨hfin, G, hL⟩
+  let ⟨hfin, G, _, hL⟩ := h
+  ⟨hfin, G, hL⟩
 
 theorem IsPD0L.isP0L {L : _root_.Language α} (h : IsPD0L L) : IsP0L L :=
   let ⟨hfin, G, hP, hL⟩ := h
   ⟨hfin, G.toOLSystem, G.toOLSystem_isPropagating_iff.mpr hP, G.toOLSystem_language.trans hL⟩
 
 theorem IsP0L.is0L {L : _root_.Language α} (h : IsP0L L) : Is0L L :=
-  let ⟨hfin, G, _, hL⟩ := h; ⟨hfin, G, hL⟩
+  let ⟨hfin, G, _, hL⟩ := h
+  ⟨hfin, G, hL⟩
 
 theorem IsD0L.is0L {L : _root_.Language α} (h : IsD0L L) : Is0L L :=
   let ⟨hfin, G, hL⟩ := h
@@ -167,97 +167,50 @@ theorem IsED0L.isE0L {L : _root_.Language α} (h : IsED0L L) : IsE0L L :=
   let ⟨hfin, G, hL⟩ := h
   ⟨hfin, G.toE0LSystem, G.toE0LSystem_language.trans hL⟩
 
-private def untermEmpty : Symbol α Empty → α
-  | .terminal a => a
-  | .nonterminal e => e.elim
-
-private theorem map_terminal_untermEmpty (w : List (Symbol α Empty)) :
-    (w.map untermEmpty).map Symbol.terminal = w := by
-  induction w with
-  | nil => rfl
-  | cons s u ih =>
-    cases s with
-    | terminal a => exact congrArg (Symbol.terminal a :: ·) ih
-    | nonterminal e => exact e.elim
-
-private theorem map_untermEmpty_terminal (w : List α) :
-    (w.map Symbol.terminal : List (Symbol α Empty)).map untermEmpty = w := by
-  induction w with
-  | nil => rfl
-  | cons a u ih => exact congrArg (a :: ·) ih
+private def termEmptyEquiv : α ≃ Symbol α Empty where
+  toFun := Symbol.terminal
+  invFun
+    | .terminal a => a
+    | .nonterminal e => e.elim
+  left_inv _ := rfl
+  right_inv
+    | .terminal _ => rfl
+    | .nonterminal e => e.elim
 
 /-- Every D0L language is an ED0L language (using no nonterminals). -/
 theorem IsD0L.isED0L {L : _root_.Language α} (h : IsD0L L) : IsED0L L := by
   obtain ⟨hfin, G, rfl⟩ := h
-  let e : α ≃ Symbol α Empty :=
-    { toFun := Symbol.terminal
-      invFun := untermEmpty
-      left_inv := fun _ => rfl
-      right_inv := fun | .terminal _ => rfl | .nonterminal e => e.elim }
-  refine ⟨hfin, ⟨Empty, inferInstance, G.mapEquiv e⟩, ?_⟩
+  refine ⟨hfin, ⟨Empty, inferInstance, G.mapEquiv termEmptyEquiv⟩, ?_⟩
   ext w
-  change w.map Symbol.terminal ∈ (G.mapEquiv e).language ↔ w ∈ G.language
-  simp only [D0LSystem.mem_language_iff, D0LSystem.word_mapEquiv]
-  exact ⟨fun ⟨n, hn⟩ => ⟨n, List.map_injective_iff.mpr e.injective hn⟩,
-    fun ⟨n, hn⟩ => ⟨n, congrArg (List.map Symbol.terminal) hn⟩⟩
+  simp only [ED0LSystem.language, D0LSystem.mem_language_iff, D0LSystem.word_mapEquiv]
+  exact exists_congr fun _ => (List.map_injective_iff.mpr termEmptyEquiv.injective).eq_iff
 
 /-- Every 0L language is an E0L language (using no nonterminals). -/
 theorem Is0L.isE0L {L : _root_.Language α} (h : Is0L L) : IsE0L L := by
   obtain ⟨hfin, G, rfl⟩ := h
-  let rules' : Symbol α Empty → _root_.Language (Symbol α Empty) := fun s =>
-    _root_.Language.map Symbol.terminal (G.rules (untermEmpty s))
+  let e : α ≃ Symbol α Empty := termEmptyEquiv
+  let rules' : Symbol α Empty → _root_.Language (Symbol α Empty) :=
+    fun s => _root_.Language.map e (G.rules (e.symm s))
   let E : E0LSystem α :=
     ⟨Empty, inferInstance,
       ⟨rules',
-        fun s => let ⟨v, hv⟩ := G.complete (untermEmpty s); ⟨v.map Symbol.terminal, v, hv, rfl⟩,
-        fun s => (G.finite_rules (untermEmpty s)).image (List.map Symbol.terminal),
-        G.axiomWord.map Symbol.terminal⟩⟩
-  have hstep : ∀ u v : List α,
-      E.toOLSystem.Step (u.map Symbol.terminal) (v.map Symbol.terminal) ↔ G.Step u v := by
-    intro u v
-    induction u generalizing v with
-    | nil =>
-      simp only [List.map_nil, OLSystem.step_nil_iff, List.map_eq_nil_iff]
-    | cons a u ih =>
-      rw [List.map_cons, ← List.singleton_append (l := u.map Symbol.terminal),
-        OLSystem.step_append_iff]
-      rw [← List.singleton_append (l := u), OLSystem.step_append_iff]
-      constructor
-      · rintro ⟨x', y', hx', hy', hxy⟩
-        obtain ⟨x, hxG, rfl⟩ := hx'
-        let y := y'.map untermEmpty
-        have hy'eq : y.map Symbol.terminal = y' := map_terminal_untermEmpty y'
-        rw [← hy'eq] at hy' hxy
-        have hxy' : v = x ++ y :=
-          List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj)
-            (by rw [List.map_append]; exact hxy)
-        exact ⟨x, y, hxG, (ih y).mp hy', hxy'⟩
-      · rintro ⟨x, y, hx, hy, rfl⟩
-        refine ⟨x.map Symbol.terminal, y.map Symbol.terminal, ?_, (ih y).mpr hy,
-          List.map_append⟩
-        exact ⟨x, hx, rfl⟩
-  have hder : ∀ u v : List α,
-      E.toOLSystem.Derives (u.map Symbol.terminal) (v.map Symbol.terminal) ↔ G.Derives u v := by
-    intro u v
-    constructor
-    · intro hd
-      have hgen : ∀ u' v', E.toOLSystem.Derives u' v' →
-          G.Derives (u'.map untermEmpty) (v'.map untermEmpty) := by
-        intro u' v' h'
-        induction h' with
-        | refl => exact .refl
-        | tail _ hs ih =>
-          refine ih.tail ((hstep _ _).mp ?_)
-          rwa [map_terminal_untermEmpty, map_terminal_untermEmpty]
-      have hres := hgen _ _ hd
-      rwa [map_untermEmpty_terminal, map_untermEmpty_terminal] at hres
-    · intro hd
-      induction hd with
-      | refl => exact .refl
-      | tail _ hs ih => exact ih.tail ((hstep _ _).mpr hs)
-  refine ⟨hfin, E, ?_⟩
-  ext w
-  exact hder G.axiomWord w
+        fun s => (G.complete (e.symm s)).elim fun v hv => ⟨v.map e, v, hv, rfl⟩,
+        fun s => (G.finite_rules (e.symm s)).image (List.map e),
+        G.axiomWord.map e⟩⟩
+  have hmap (M : _root_.Language α) : _root_.Language.map e M = subst (fun a => {[e a]}) M :=
+    (_root_.Language.map_eq_image_lift e M).trans (subst_singleton_hom ..).symm
+  have hsemi :
+      Function.Semiconj (_root_.Language.map e) (subst G.rules) (subst rules') := fun M => by
+    simp only [hmap, ← RingHom.comp_apply, subst_comp, subst_singleton, substWord_singleton, rules',
+      e.symm_apply_apply]
+  refine ⟨hfin, E, Set.ext fun w => ?_⟩
+  simp only [E0LSystem.language, OLSystem.language,
+    OLSystem.derives_iff_exists_mem_iterate_subst, E]
+  refine exists_congr fun n => ?_
+  rw [show ({G.axiomWord.map e} : _root_.Language _) = _root_.Language.map e {G.axiomWord} from
+    (Set.image_singleton (f := List.map e)).symm, ← hsemi.iterate_right n {G.axiomWord}]
+  exact ⟨fun ⟨u, hu, heq⟩ => (List.map_injective_iff.mpr e.injective heq) ▸ hu,
+    fun hu => ⟨w, hu, rfl⟩⟩
 
 end Families
 
@@ -270,11 +223,7 @@ private def embedSymbol {T N : Type*} {P : N → Prop} :
 
 private theorem embedSymbol_injective {T N : Type*} {P : N → Prop} :
     Function.Injective (@embedSymbol T N P) := by
-  intro x y h
-  cases x <;> cases y <;>
-    simp only [embedSymbol, Symbol.terminal.injEq, Symbol.nonterminal.injEq, reduceCtorEq] at h
-  · rw [h]
-  · exact congrArg Symbol.nonterminal (Subtype.ext h)
+  rintro (_ | _) (_ | _) h <;> simp_all [embedSymbol, Subtype.ext_iff]
 
 open Classical in
 /-- The finite set of nonterminals occurring in the initial symbol or rules of a context-free
@@ -286,14 +235,6 @@ private noncomputable def usedNonterminals {T : Type*} (G : ContextFreeGrammar T
       (r.output.filterMap fun
         | .nonterminal A => some A
         | .terminal _ => none).toFinset)
-
-private theorem mem_usedNonterminals_of_output {T : Type*} {G : ContextFreeGrammar T}
-    {r : ContextFreeRule T G.NT} (hr : r ∈ G.rules) {A : G.NT}
-    (hA : Symbol.nonterminal A ∈ r.output) : A ∈ usedNonterminals G := by
-  classical
-  refine Finset.mem_insert_of_mem (Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem ?_⟩)
-  rw [List.mem_toFinset, List.mem_filterMap]
-  exact ⟨.nonterminal A, hA, rfl⟩
 
 private theorem ofContextFree_rules_finite {T : Type*} (G : ContextFreeGrammar T)
     (s : Symbol T {A : G.NT // A ∈ usedNonterminals G}) :
@@ -307,13 +248,9 @@ private theorem ofContextFree_rules_finite {T : Type*} (G : ContextFreeGrammar T
   cases s with
   | terminal t => exact Set.finite_singleton _
   | nonterminal A =>
-    have hinj : Function.Injective (List.map (@embedSymbol T G.NT (· ∈ usedNonterminals G))) :=
-      List.map_injective_iff.mpr embedSymbol_injective
-    have hpre :
-        ((List.map (@embedSymbol T G.NT (· ∈ usedNonterminals G))) ⁻¹'
-          (ContextFreeRule.output '' (G.rules : Set (ContextFreeRule T G.NT)))).Finite :=
-      (G.rules.finite_toSet.image ContextFreeRule.output).preimage hinj.injOn
-    refine ((Set.finite_singleton [.nonterminal A]).union hpre).subset ?_
+    refine ((Set.finite_singleton [.nonterminal A]).union
+      ((G.rules.finite_toSet.image ContextFreeRule.output).preimage
+        (List.map_injective_iff.mpr embedSymbol_injective).injOn)).subset ?_
     rintro v (rfl | ⟨r, hr, -, hmap⟩)
     · exact Or.inl rfl
     · exact Or.inr ⟨r, hr, hmap.symm⟩
@@ -345,87 +282,67 @@ noncomputable def E0LSystem.ofContextFree {T : Type*} (G : ContextFreeGrammar T)
 /-- `E0LSystem.ofContextFree G` generates the exact same language as `G`. -/
 theorem E0LSystem.ofContextFree_language {T : Type*} (G : ContextFreeGrammar T) :
     (E0LSystem.ofContextFree G).language = G.language := by
+  classical
   have hstep : ∀ {u v : List (Symbol T {A : G.NT // A ∈ usedNonterminals G})},
       (ofContextFreeOL G).Step u v → G.Derives (u.map embedSymbol) (v.map embedSymbol) := by
     intro u v hst
     induction u generalizing v with
     | nil => rw [(ofContextFreeOL G).step_nil_iff.mp hst]
     | cons s u ih =>
-      rw [← List.singleton_append, OLSystem.step_append_iff] at hst
-      obtain ⟨x, y, hx, hy, rfl⟩ := hst
+      obtain ⟨x, hx, y, hy, rfl⟩ := mem_mul.mp (by rwa [OLSystem.Step, substWord_cons] at hst)
       rw [List.map_cons, ← List.singleton_append, List.map_append]
-      refine ContextFreeGrammar.Derives.append ?_ (ih hy)
-      cases s with
-      | terminal t =>
-        rw [show x = [.terminal t] from hx]
-        exact .refl _
-      | nonterminal A =>
-        rcases hx with rfl | ⟨r, hr, hA, hmap⟩
+      refine (?_ : G.Derives [embedSymbol s] (x.map embedSymbol)).append (ih hy)
+      rcases s with t | A
+      · exact (show x = [.terminal t] from hx) ▸ .refl _
+      · rcases hx with rfl | ⟨r, hr, hA, hmap⟩
         · exact .refl _
         · rw [hmap, embedSymbol, ← hA]
-          exact ContextFreeGrammar.Produces.single
-            (ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨r, hr, rfl, rfl⟩)
+          exact (ContextFreeGrammar.produces_nonterminal_iff.mpr ⟨r, hr, rfl, rfl⟩).single
   have hself (zs : List (Symbol T {A : G.NT // A ∈ usedNonterminals G})) :
-      (ofContextFreeOL G).Step zs zs :=
-    (ofContextFreeOL G).step_iff_exists_forall₂.mpr
-      ⟨zs.map List.singleton, List.forall₂_map_right_iff.mpr
-        (List.forall₂_same.mpr fun z _ => by cases z <;> [exact rfl; exact Or.inl rfl]),
-        by induction zs <;> simp [List.singleton, *]⟩
-  have hlift : ∀ w : List (Symbol T G.NT),
-      (∀ A, Symbol.nonterminal A ∈ w → A ∈ usedNonterminals G) →
-      ∃ w' : List (Symbol T {A : G.NT // A ∈ usedNonterminals G}), w'.map embedSymbol = w := by
-    intro w hw
-    induction w with
-    | nil => exact ⟨[], rfl⟩
-    | cons s u ih =>
-      obtain ⟨u', hu'⟩ := ih fun A hA => hw A (List.mem_cons_of_mem s hA)
-      cases s with
-      | terminal t => exact ⟨.terminal t :: u', by simp [embedSymbol, hu']⟩
-      | nonterminal A =>
-        exact ⟨.nonterminal ⟨A, hw A List.mem_cons_self⟩ :: u', by simp [embedSymbol, hu']⟩
-  have hterm (w : List T) :
-      (w.map (Symbol.terminal : T → Symbol T {A : G.NT // A ∈ usedNonterminals G})).map
-        embedSymbol = w.map Symbol.terminal := by
-    rw [List.map_map]; rfl
+      (ofContextFreeOL G).Step zs zs := by
+    induction zs with
+    | nil => exact (ofContextFreeOL G).step_nil_iff.mpr rfl
+    | cons z _ ih =>
+      rw [OLSystem.Step, substWord_cons, ← List.singleton_append]
+      exact append_mem_mul (match z with | .terminal _ => rfl | .nonterminal _ => Or.inl rfl) ih
   ext w
   rw [ContextFreeGrammar.mem_language_iff]
   change (ofContextFreeOL G).Derives (ofContextFreeOL G).axiomWord (w.map Symbol.terminal) ↔ _
   constructor
   · intro hd
-    generalize hv : (w.map Symbol.terminal :
-        List (Symbol T {A : G.NT // A ∈ usedNonterminals G})) = v at hd
-    rw [← hterm w, hv]
-    clear hv
-    induction hd with
-    | refl => exact .refl _
-    | tail _ hs ih => exact ih.trans (hstep hs)
+    simpa only [List.map_map, Function.comp_def, embedSymbol] using
+      hd.rec (motive := fun v _ => G.Derives [.nonterminal G.initial] (v.map embedSymbol))
+        (.refl _) fun _ hs ih => ih.trans (hstep hs)
   · intro hd
-    have hlift_der : ∀ {v}, G.Derives ((ofContextFreeOL G).axiomWord.map embedSymbol) v →
-        ∃ v' : List (Symbol T {A : G.NT // A ∈ usedNonterminals G}), v'.map embedSymbol = v ∧
-          (ofContextFreeOL G).Derives (ofContextFreeOL G).axiomWord v' := fun hv => by
+    have hlift : ∀ {v}, G.Derives [.nonterminal G.initial] v →
+        ∃ v', v'.map embedSymbol = v ∧
+          (ofContextFreeOL G).Derives (ofContextFreeOL G).axiomWord v' := by
+      intro v hv
       induction hv with
-      | refl => exact ⟨(ofContextFreeOL G).axiomWord, rfl, .refl⟩
+      | refl => exact ⟨_, rfl, .refl⟩
       | tail _ hp ih =>
         obtain ⟨u', rfl, hu'⟩ := ih
         obtain ⟨r, hr, hrw⟩ := hp
         obtain ⟨p, q, hpq, rfl⟩ := hrw.exists_parts
-        rw [List.append_assoc] at hpq
-        obtain ⟨p', _ | ⟨s, q'⟩, rfl, hp', hrest'⟩ := List.map_eq_append_iff.mp hpq
-        · simp at hrest'
-        simp only [List.map_cons, List.singleton_append, List.cons.injEq] at hrest'
-        obtain ⟨hs, hq'⟩ := hrest'
-        cases s with
-        | terminal _ => simp [embedSymbol] at hs
-        | nonterminal A =>
-          simp only [embedSymbol, Symbol.nonterminal.injEq] at hs
-          obtain ⟨o', ho'⟩ := hlift r.output (fun _ hA => mem_usedNonterminals_of_output hr hA)
+        obtain ⟨p', r', rfl, hp', hrest⟩ := List.map_eq_append_iff.mp (List.append_assoc .. ▸ hpq)
+        obtain ⟨_ | A, q', rfl, hs, hq'⟩ := List.map_eq_cons_iff.mp hrest
+        · cases hs
+        · let o' : List (Symbol T {A : G.NT // A ∈ usedNonterminals G}) :=
+            r.output.attach.map fun ⟨s, hs⟩ => match s with
+              | .terminal t => .terminal t
+              | .nonterminal B => .nonterminal ⟨B, Finset.mem_insert_of_mem <|
+                  Finset.mem_biUnion.mpr ⟨r, hr, Finset.mem_insert_of_mem <|
+                    List.mem_toFinset.mpr <| List.mem_filterMap.mpr ⟨.nonterminal B, hs, rfl⟩⟩⟩
+          have ho' : o'.map embedSymbol = r.output :=
+            List.map_map.trans <| (List.map_congr_left fun ⟨s, _⟩ _ => by cases s <;> rfl).trans
+              (List.attach_map_subtype_val r.output)
           refine ⟨p' ++ o' ++ q', by simp [hp', ho', hq'], hu'.tail ?_⟩
-          rw [List.append_assoc, OLSystem.step_append_iff]
-          refine ⟨p', o' ++ q', hself p', ?_, rfl⟩
-          rw [← List.singleton_append, OLSystem.step_append_iff]
-          exact ⟨o', q', Or.inr ⟨r, hr, hs.symm, ho'⟩, hself q', rfl⟩
-    obtain ⟨v', hv', hdv'⟩ := hlift_der (by simpa [ofContextFreeOL, embedSymbol] using hd)
-    exact (List.map_injective_iff.mpr embedSymbol_injective (hv'.trans (hterm w).symm)) ▸ hdv'
+          rw [List.append_assoc, OLSystem.Step, substWord_append, substWord_cons]
+          exact append_mem_mul (hself p')
+            (append_mem_mul (Or.inr ⟨r, hr, (Symbol.nonterminal.inj hs).symm, ho'⟩) (hself q'))
+    obtain ⟨v', hv', hdv'⟩ := hlift hd
+    exact (List.map_injective_iff.mpr embedSymbol_injective
+      (hv'.trans (List.map_map (g := embedSymbol) (f := Symbol.terminal)).symm)) ▸ hdv'
 
 /-- Finite-alphabet inclusion step, after [KariRozenbergSalomaa1997]: every context-free
 language over a finite alphabet is an E0L language (`CF ⊆ E0L`). This is a model-specific
@@ -450,63 +367,35 @@ theorem pow2D0L_word (n : ℕ) : pow2D0L.word n = List.replicate (2 ^ n) () := b
   | zero => rfl
   | succ n ih =>
     rw [pow2D0L.word_succ, ih]
-    apply List.ext_getElem
-    · simp [pow2D0L, Hom.lift_eq_flatMap, List.length_flatMap, pow_succ, Nat.mul_comm]
-    · intro _ _ _
-      rfl
+    exact List.eq_replicate_iff.mpr
+      ⟨by simp [pow2D0L, Hom.lift_eq_flatMap, pow_succ, Nat.mul_comm], fun _ _ => rfl⟩
 
 theorem pow2D0L_language : pow2D0L.language = {w : List Unit | ∃ n, w.length = 2 ^ n} := by
   ext w
   simp only [D0LSystem.mem_language_iff, pow2D0L_word]
-  change (∃ n, List.replicate (2 ^ n) () = w) ↔ ∃ n, w.length = 2 ^ n
-  constructor
-  · rintro ⟨n, rfl⟩
-    exact ⟨n, List.length_replicate⟩
-  · rintro ⟨n, hn⟩
-    refine ⟨n, List.ext_getElem (by simp [hn]) fun _ _ _ => rfl⟩
-
-/-- The unary power-of-two language `{a ^ (2 ^ n) | n : ℕ}` is not regular. -/
-theorem not_isRegular_pow2D0L_language : ¬ pow2D0L.language.IsRegular := by
-  rintro ⟨Q, hfin, M, hM⟩
-  have : Finite Q := Fintype.finite hfin
-  obtain ⟨a, b, hne, heq⟩ := Finite.exists_ne_map_eq_of_infinite
-    (fun k : ℕ => M.eval (List.replicate k ()))
-  wlog hab : a < b generalizing a b
-  · exact this b a hne.symm heq.symm (lt_of_le_of_ne (Nat.le_of_not_lt hab) hne.symm)
-  have hlt2 : b < 2 ^ b := Nat.lt_two_pow_self
-  let r := 2 ^ b - a
-  have har : a + r = 2 ^ b := by omega
-  have heval : M.eval (List.replicate (a + r) ()) = M.eval (List.replicate (b + r) ()) := by
-    simp only [List.replicate_add, DFA.eval, DFA.evalFrom_of_append]
-    exact congrArg (M.evalFrom · (List.replicate r ())) heq
-  have hmem_a : List.replicate (a + r) () ∈ pow2D0L.language := by
-    rw [pow2D0L_language]
-    exact ⟨b, by simp [har]⟩
-  have hmem_b : List.replicate (b + r) () ∈ pow2D0L.language := by
-    rw [← hM, DFA.mem_accepts] at hmem_a ⊢
-    rwa [← heval]
-  rw [pow2D0L_language] at hmem_b
-  obtain ⟨k, hk⟩ := hmem_b
-  rw [List.length_replicate] at hk
-  have hgt : 2 ^ b < 2 ^ k := by omega
-  have hlt : 2 ^ k < 2 ^ (b + 1) := by
-    rw [pow_succ]
-    omega
-  have h1 : b < k := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hgt
-  have h2 : k < b + 1 := (Nat.pow_lt_pow_iff_right (by omega : 1 < 2)).mp hlt
-  omega
+  exact exists_congr fun n => ⟨fun h => h ▸ List.length_replicate,
+    fun h => (List.eq_replicate_iff.mpr ⟨h, fun _ _ => rfl⟩).symm⟩
 
 /-- Over any nonempty alphabet, the language of words whose length is a power of two is not
 regular. Restricting a hypothetical DFA to one letter would recognize `pow2D0L.language`. -/
 theorem not_isRegular_pow2Length (α : Type*) [Nonempty α] :
     ¬ IsRegular {w : List α | ∃ k : ℕ, w.length = 2 ^ k} := by
-  rintro ⟨σ, hσ, M, hM⟩
   obtain ⟨a⟩ := ‹Nonempty α›
-  apply not_isRegular_pow2D0L_language
-  refine ⟨σ, hσ, M.comap (fun _ : Unit => a), ?_⟩
-  rw [DFA.accepts_comap, hM, pow2D0L_language]
-  ext w
-  simp
+  refine IsRegular.not_of_distinguishing (fun k : ℕ => List.replicate (2 ^ k) a)
+    (fun k => List.replicate (2 ^ k) a) (fun k => ⟨k + 1, by simp [pow_succ, Nat.mul_two]⟩)
+    fun k j hkj ⟨m, hm⟩ => ?_
+  have hpos := Nat.two_pow_pos k
+  have hlt := Nat.pow_lt_pow_right (by omega : 1 < 2) hkj
+  simp only [List.length_append, List.length_replicate] at hm
+  have h1 := (Nat.pow_lt_pow_iff_right (a := 2) (by omega)).mp (by omega : 2 ^ j < 2 ^ m)
+  have h2 := (Nat.pow_lt_pow_iff_right (a := 2) (by omega)).mp (by
+    rw [pow_succ]
+    omega : 2 ^ m < 2 ^ (j + 1))
+  omega
+
+/-- The unary power-of-two language `{a ^ (2 ^ n) | n : ℕ}` is not regular. -/
+theorem not_isRegular_pow2D0L_language : ¬ pow2D0L.language.IsRegular :=
+  pow2D0L_language ▸ not_isRegular_pow2Length Unit
 
 /-- Some PD0L language is not regular (`PD0L ⊈ Reg`). -/
 theorem exists_isPD0L_not_isRegular : ∃ L : _root_.Language Unit, IsPD0L L ∧ ¬ L.IsRegular :=
@@ -518,50 +407,27 @@ theorem exists_isPD0L_not_isRegular : ∃ L : _root_.Language Unit, IsPD0L L ∧
 private theorem eq_of_rules_eq_singleton_unit {G : OLSystem Unit}
     (hrules : ∀ r ∈ G.rules (), r = [()]) {w₁ w₂ : List Unit}
     (h₁ : w₁ ∈ G.language) (h₂ : w₂ ∈ G.language) : w₁ = w₂ := by
-  have hstep : ∀ u v, G.Step u v → v = u := by
-    intro u v hst
-    induction u generalizing v with
-    | nil => exact G.step_nil_iff.mp hst
-    | cons a u ih =>
-      cases a
-      rw [← List.singleton_append, OLSystem.step_append_iff] at hst
-      obtain ⟨x, y, hx, hy, rfl⟩ := hst
-      rw [hrules x hx, ih y hy]
-      rfl
-  have hder : ∀ u v, G.Derives u v → v = u := by
-    intro u v hd
-    induction hd with
-    | refl => rfl
-    | tail _ hst ih => rw [hstep _ _ hst, ih]
-  exact (hder _ _ h₁).trans (hder _ _ h₂).symm
+  have hEq : G.rules = fun a => {Hom.id [a]} := funext fun () =>
+    Set.eq_singleton_iff_nonempty_unique_mem.mpr ⟨G.complete (), hrules⟩
+  have hder : ∀ {u v}, G.Derives u v → v = u := fun h =>
+    h.rec rfl fun _ hs ih =>
+      (show _ = _ by rwa [OLSystem.Step, hEq, substWord_singleton_hom] at hs).trans ih
+  exact (hder h₁).trans (hder h₂).symm
 
 /-- The two-word unary language `{[()], [(), ()]}` is not a 0L language. -/
 theorem not_is0L_one_two : ¬ Is0L ({[()], [(), ()]} : _root_.Language Unit) := by
   rintro ⟨_, G, hG⟩
   have h1 : [()] ∈ G.language := hG.symm ▸ Or.inl rfl
   have h2 : [(), ()] ∈ G.language := hG.symm ▸ Or.inr rfl
-  have hrules_eq : ∀ r ∈ G.rules (), r = [()] := by
-    intro r hr
-    cases r with
-    | nil =>
-      have hstep : G.Step [(), ()] [] := G.step_to_nil_iff.mpr fun a _ => by cases a; exact hr
-      have hnil : [] ∈ G.language := h2.tail hstep
-      rw [hG] at hnil
-      rcases hnil with h | h <;> cases h
-    | cons x rest =>
-      cases rest with
-      | nil => cases x; rfl
-      | cons y zs =>
-        have hstep : G.Step [(), ()] ((x :: y :: zs) ++ (x :: y :: zs)) := by
-          rw [show ([(), ()] : List Unit) = [()] ++ [()] from rfl, OLSystem.step_append_iff]
-          exact ⟨x :: y :: zs, x :: y :: zs, hr, hr, rfl⟩
-        have hlong : (x :: y :: zs) ++ (x :: y :: zs) ∈ G.language := h2.tail hstep
-        rw [hG] at hlong
-        rcases hlong with h | h
-        · have := congrArg List.length h; simp at this
-        · change (x :: y :: zs) ++ (x :: y :: zs) = [(), ()] at h
-          have := congrArg List.length h; simp at this
-  exact absurd (eq_of_rules_eq_singleton_unit hrules_eq h1 h2) (by decide)
+  refine absurd (eq_of_rules_eq_singleton_unit (fun r hr => ?_) h1 h2) (by decide)
+  have hrr : r ++ r ∈ ({[()], [(), ()]} : _root_.Language Unit) :=
+    hG ▸ h2.tail (G.step_append_iff (u₁ := [()]) (u₂ := [()]).mpr ⟨r, r, hr, hr, rfl⟩)
+  exact show r = List.replicate 1 () from List.eq_replicate_iff.mpr ⟨by
+    rcases hrr with h | h <;>
+    · have := congrArg List.length h
+      simp only [List.length_append, List.length_cons, List.length_nil] at this
+      omega,
+    fun () _ => rfl⟩
 
 /-- Some regular (in fact finite) language is not 0L (`Reg ⊈ 0L`). -/
 theorem exists_isRegular_not_is0L : ∃ L : _root_.Language Unit, L.IsRegular ∧ ¬ Is0L L :=
@@ -579,71 +445,43 @@ theorem exists_isE0L_not_is0L : ∃ L : _root_.Language Unit, IsE0L L ∧ ¬ Is0
 private theorem isPD0L_singleton (w : List Unit) : IsPD0L ({w} : _root_.Language Unit) := by
   refine ⟨inferInstance, ⟨Hom.id, w⟩, fun () => by simp, ?_⟩
   ext u
-  have hiter : ∀ n, (Hom.id : Hom Unit Unit)^[n] w = w := fun n => by
-    induction n with
-    | zero => rfl
-    | succ n ih => rw [Function.iterate_succ_apply', ih, Hom.id_apply]
-  simp only [D0LSystem.mem_language_iff, D0LSystem.word, hiter, exists_const]
+  simp only [D0LSystem.mem_language_iff, D0LSystem.word, ← Hom.pow_apply,
+    show (Hom.id : Hom Unit Unit) = 1 from rfl, one_pow, Hom.one_apply, exists_const]
   exact eq_comm
 
 /-- Neither 0L nor any of P0L, D0L, PD0L is closed under union. -/
 theorem not_is0L_closed_add :
-    ∃ L₁ L₂ : _root_.Language Unit, IsPD0L L₁ ∧ IsPD0L L₂ ∧ ¬ Is0L (L₁ + L₂) := by
-  refine ⟨{[()]}, {[(), ()]}, isPD0L_singleton [()], isPD0L_singleton [(), ()], ?_⟩
-  have hsum : ({[()]} + {[(), ()]} : _root_.Language Unit) = {[()], [(), ()]} := by
-    ext w; rfl
-  rw [hsum]
-  exact not_is0L_one_two
+    ∃ L₁ L₂ : _root_.Language Unit, IsPD0L L₁ ∧ IsPD0L L₂ ∧ ¬ Is0L (L₁ + L₂) :=
+  ⟨{[()]}, {[(), ()]}, isPD0L_singleton [()], isPD0L_singleton [(), ()], not_is0L_one_two⟩
 
 /-- Neither 0L nor any of P0L, D0L, PD0L is closed under concatenation. -/
 theorem not_is0L_closed_mul :
     ∃ L₁ L₂ : _root_.Language Unit, IsPD0L L₁ ∧ IsPD0L L₂ ∧ ¬ Is0L (L₁ * L₂) := by
   refine ⟨{[()]}, pow2D0L.language, isPD0L_singleton [()],
-    ⟨inferInstance, pow2D0L, pow2D0L_isPropagating, rfl⟩, ?_⟩
-  rintro ⟨_, G, hG⟩
-  have h2 : [(), ()] ∈ G.language :=
-    hG.symm ▸ _root_.Language.mem_mul.mpr ⟨[()], rfl, [()], ⟨0, rfl⟩, rfl⟩
-  have h3 : [(), (), ()] ∈ G.language :=
-    hG.symm ▸ _root_.Language.mem_mul.mpr ⟨[()], rfl, [(), ()], ⟨1, rfl⟩, rfl⟩
-  have hrules_eq : ∀ r ∈ G.rules (), r = [()] := by
-    intro r hr
-    have hstep : G.Step [(), ()] (r ++ r) := by
-      rw [show ([(), ()] : List Unit) = [()] ++ [()] from rfl, OLSystem.step_append_iff]
-      exact ⟨r, r, hr, hr, rfl⟩
-    have hrr : r ++ r ∈ ({[()]} * pow2D0L.language : _root_.Language Unit) := hG ▸ h2.tail hstep
-    obtain ⟨x, hx, y, hy, hxy⟩ := _root_.Language.mem_mul.mp hrr
-    rw [pow2D0L_language] at hy
-    obtain ⟨m, hm⟩ := hy
-    have hlen : r.length + r.length = 2 ^ m + 1 := by
-      have := congrArg List.length hxy
-      rw [List.length_append, List.length_append, show x = [()] from hx, hm] at this
-      simp at this
-      omega
-    cases m with
-    | zero =>
-      rcases r with _ | ⟨⟨⟩, _ | _⟩
-      · simp at hlen
-      · rfl
-      · simp at hlen
-        omega
-    | succ k =>
-      rw [pow_succ] at hlen
-      omega
-  exact absurd (eq_of_rules_eq_singleton_unit hrules_eq h2 h3) (by decide)
+    ⟨inferInstance, pow2D0L, pow2D0L_isPropagating, rfl⟩, fun ⟨_, G, hG⟩ => ?_⟩
+  have h2 : [(), ()] ∈ G.language := hG.symm ▸ ⟨[()], rfl, [()], ⟨0, rfl⟩, rfl⟩
+  have h3 : [(), (), ()] ∈ G.language := hG.symm ▸ ⟨[()], rfl, [(), ()], ⟨1, rfl⟩, rfl⟩
+  refine absurd (eq_of_rules_eq_singleton_unit (fun r hr => ?_) h2 h3) (by decide)
+  obtain ⟨x, hx, y, hy, hxy⟩ := _root_.Language.mem_mul.mp
+    (show r ++ r ∈ ({[()]} * pow2D0L.language : _root_.Language Unit) from
+      hG ▸ h2.tail (G.step_append_iff (u₁ := [()]) (u₂ := [()]).mpr ⟨r, r, hr, hr, rfl⟩))
+  obtain ⟨m, hm⟩ := pow2D0L_language ▸ hy
+  have hlen := congrArg List.length hxy
+  rw [show x = [()] from hx] at hlen
+  simp only [List.length_append, List.length_cons, List.length_nil, hm] at hlen
+  cases m with
+  | zero =>
+    exact show r = List.replicate 1 () from List.eq_replicate_iff.mpr ⟨by omega, fun () _ => rfl⟩
+  | succ k =>
+    rw [pow_succ] at hlen
+    omega
 
 /-- Neither 0L nor any of P0L, D0L, PD0L is closed under intersection with regular languages. -/
 theorem not_is0L_closed_inter_regular :
     ∃ L R : _root_.Language Unit, IsPD0L L ∧ R.IsRegular ∧ ¬ Is0L (L ⊓ R) := by
   refine ⟨pow2D0L.language, {[()], [(), ()]}, ⟨inferInstance, pow2D0L, pow2D0L_isPropagating, rfl⟩,
     IsRegular.of_finite ((Set.finite_singleton [()]).union (Set.finite_singleton [(), ()])), ?_⟩
-  have hinter :
-      pow2D0L.language ⊓ ({[()], [(), ()]} : _root_.Language Unit) = {[()], [(), ()]} := by
-    ext w
-    refine ⟨And.right, ?_⟩
-    rintro (rfl | rfl)
-    · exact ⟨⟨0, rfl⟩, Or.inl rfl⟩
-    · exact ⟨⟨1, rfl⟩, Or.inr rfl⟩
-  rw [hinter]
+  rw [inf_eq_right.mpr fun w hw => hw.elim (· ▸ ⟨0, rfl⟩) (· ▸ ⟨1, rfl⟩)]
   exact not_is0L_one_two
 
 /-- Neither 0L nor any of P0L, D0L, PD0L is closed under propagating word morphisms. -/
@@ -651,37 +489,20 @@ theorem not_is0L_closed_image :
     ∃ (L : _root_.Language Bool) (h : Hom Bool Unit),
       IsPD0L L ∧ h.IsPropagating ∧ ¬ Is0L (L.image h) := by
   let G : D0LSystem Bool := ⟨Hom.lift fun _ => [true], [false]⟩
-  have hG : G.language = {[false], [true]} := by
-    ext w
-    simp only [D0LSystem.mem_language_iff]
-    constructor
-    · rintro ⟨n, rfl⟩
-      cases n with
-      | zero => exact Or.inl rfl
-      | succ n =>
-        right
-        induction n with
-        | zero => rfl
-        | succ n ih => rw [G.word_succ, ih]; rfl
-    · rintro (rfl | rfl)
-      · exact ⟨0, rfl⟩
-      · exact ⟨1, rfl⟩
+  have hword (n : ℕ) : G.word (n + 1) = [true] :=
+    Nat.rec rfl (fun k ih => (G.word_succ (k + 1)).trans (congrArg G.morphism ih)) n
+  have hG : G.language = {[false], [true]} := Set.ext fun _ =>
+    ⟨fun ⟨n, hn⟩ => match n, hn with
+        | 0, hn => Or.inl hn.symm
+        | k + 1, hn => Or.inr (hn.symm.trans (hword k)),
+      fun h => h.elim (· ▸ ⟨0, rfl⟩) (· ▸ ⟨1, rfl⟩)⟩
   let h : Hom Bool Unit := Hom.lift fun b => if b then [(), ()] else [()]
   have himg : G.language.image h = {[()], [(), ()]} := by
     rw [hG]
     ext w
-    rw [_root_.Language.mem_image]
-    constructor
-    · rintro ⟨u, hu, rfl⟩
-      rcases hu with hu' | hu'
-      · have : u = [false] := hu'; subst this; exact Or.inl rfl
-      · have : u = [true] := hu'; subst this; exact Or.inr rfl
-    · rintro (rfl | rfl)
-      · exact ⟨[false], Or.inl rfl, rfl⟩
-      · exact ⟨[true], Or.inr rfl, rfl⟩
-  refine ⟨G.language, h, ⟨inferInstance, G, fun b => by cases b <;> decide, rfl⟩,
-    fun b => by cases b <;> decide, ?_⟩
-  rw [himg]
-  exact not_is0L_one_two
+    change (∃ as, (as = [false] ∨ as = [true]) ∧ h as = w) ↔ w = [()] ∨ w = [(), ()]
+    simp [h, Hom.lift_eq_flatMap, eq_comm]
+  exact ⟨G.language, h, ⟨inferInstance, G, fun b => by cases b <;> decide, rfl⟩,
+    fun b => by cases b <;> decide, himg ▸ not_is0L_one_two⟩
 
 end Cslib.Language
