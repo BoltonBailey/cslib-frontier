@@ -11,19 +11,13 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.WatersIBE.Coupling
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.GameHop
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive-ID IND-ID-CPA Security of Waters-Style IBE under Decision BDH
@@ -94,32 +88,29 @@ private theorem waters_poly_div_two_pow_eventually_le (C D C' D' : ℕ) :
     (negligible_geometric (by norm_num : (2⁻¹ : ℝ≥0) < 1)) (D + D' + 1)
   filter_upwards [hneg, Filter.eventually_ge_atTop (C * 2 ^ (D + D') * 8 * (C' + 1) + 1)]
     with n hlt hn
-  have hn1 : 1 ≤ n := by omega
   have h2_lt : ((n : ℝ≥0) ^ (D + D' + 1)) < 2 ^ n := by
-    have h2pow : (2⁻¹ : ℝ≥0) ^ n < 1 / (n : ℝ≥0) ^ (D + D' + 1) := by simpa only [pow_add] using hlt
     rw [inv_pow, one_div, inv_lt_inv₀ (pow_pos (by norm_num) _)
-      (pow_pos (by exact_mod_cast hn1) _)] at h2pow
-    exact h2pow
+      (pow_pos (by exact_mod_cast (by omega : 1 ≤ n)) _)] at hlt
+    exact hlt
   have hpowLe : (n + 1) ^ D * (n + 1) ^ D' ≤ 2 ^ (D + D') * n ^ (D + D') := by
     rw [← pow_add, ← mul_pow]
     exact Nat.pow_le_pow_left (by omega : n + 1 ≤ 2 * n) _
   have hmul : (C * (n + 1) ^ D) * (8 * (C' + 1) * (n + 1) ^ D') ≤ n * n ^ (D + D') :=
-    calc (C * (n + 1) ^ D) * (8 * (C' + 1) * (n + 1) ^ D')
-        = (C * 8 * (C' + 1)) * ((n + 1) ^ D * (n + 1) ^ D') := by ring
-      _ ≤ (C * 8 * (C' + 1)) * (2 ^ (D + D') * n ^ (D + D')) := Nat.mul_le_mul_left _ hpowLe
-      _ = (C * 2 ^ (D + D') * 8 * (C' + 1)) * n ^ (D + D') := by ring
+    calc _ = C * (8 * (C' + 1)) * ((n + 1) ^ D * (n + 1) ^ D') := by rw [Nat.mul_mul_mul_comm]
+      _ ≤ C * (8 * (C' + 1)) * (2 ^ (D + D') * n ^ (D + D')) := Nat.mul_le_mul_left _ hpowLe
+      _ = C * 2 ^ (D + D') * 8 * (C' + 1) * n ^ (D + D') := by
+          rw [← Nat.mul_assoc, ← Nat.mul_assoc C 8, Nat.mul_right_comm (C * 8) (C' + 1),
+            Nat.mul_right_comm C 8]
       _ ≤ n * n ^ (D + D') := Nat.mul_le_mul_right _ (by omega)
   have hpowN : (C * (n + 1) ^ D) * (8 * (C' + 1) * (n + 1) ^ D') ≤ 2 ^ n := by
     have h1 : ((C * (n + 1) ^ D : ℕ) : ℝ≥0) * ((8 * (C' + 1) * (n + 1) ^ D' : ℕ) : ℝ≥0) < 2 ^ n :=
-      lt_of_le_of_lt (by exact_mod_cast hmul :
-        ((C * (n + 1) ^ D : ℕ) : ℝ≥0) * ((8 * (C' + 1) * (n + 1) ^ D' : ℕ) : ℝ≥0) ≤
-          ((n * n ^ (D + D') : ℕ) : ℝ≥0))
+      (by exact_mod_cast hmul : _ ≤ ((n * n ^ (D + D') : ℕ) : ℝ≥0)).trans_lt
         (by simpa only [Nat.cast_mul, Nat.cast_pow, pow_succ'] using h2_lt)
     exact_mod_cast h1.le
-  have hden : (0 : ℝ≥0) < ((8 * (C' + 1) * (n + 1) ^ D' : ℕ) : ℝ≥0) := by positivity
-  rw [div_le_iff₀ (pow_pos (by norm_num) _), le_inv_mul_iff₀ hden]
-  exact_mod_cast (by rw [mul_comm]; exact hpowN :
-    (8 * (C' + 1) * (n + 1) ^ D') * (C * (n + 1) ^ D) ≤ 2 ^ n)
+  rw [div_le_iff₀ (pow_pos (by norm_num) _),
+    le_inv_mul_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos (Nat.mul_pos (Nat.succ_pos 7) (Nat.succ_pos _))
+      (Nat.pow_pos (Nat.succ_pos _)))), mul_comm]
+  exact_mod_cast hpowN
 
 private theorem waters_group_order_eventually_gt (P : PairingGroupFamily) {d : ℕ → P.G₀.Desc}
     (hDBDH : P.DecisionBDH fun n => PMF.pure (d n)) (C D : ℕ) :
@@ -132,7 +123,7 @@ private theorem waters_group_order_eventually_gt (P : PairingGroupFamily) {d : �
     rwa [one_div, inv_lt_inv₀ hq_pos (pow_pos hn_pos _)] at hlt
   have hleN : C * (n + 1) ^ D ≤ n ^ (D + 1) :=
     calc C * (n + 1) ^ D ≤ C * (2 * n) ^ D := by gcongr; omega
-      _ = (C * 2 ^ D) * n ^ D := by rw [mul_pow]; ring
+      _ = (C * 2 ^ D) * n ^ D := by rw [mul_pow, ← Nat.mul_assoc]
       _ ≤ n * n ^ D := Nat.mul_le_mul_right _ (by omega)
       _ = n ^ (D + 1) := by rw [pow_succ']
   exact_mod_cast lt_of_le_of_lt (by exact_mod_cast hleN : ((C * (n + 1) ^ D : ℕ) : ℝ≥0) ≤ _) hlt'
@@ -152,39 +143,30 @@ private theorem waters_ibe_unif_adv_lo (P : PairingGroupFamily)
     ((3 : ℝ≥0) / 4) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0)⁻¹ ≤
       Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
         (watersIBEUnifGame P d ℓ isElemT adv true n) := by
-  have hadv_lo : (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0)⁻¹ ≤ Game.advantage
-      (Encryption.privateIBEGameOn (watersValidEncoded P d ℓ isElemT)
-        (WatersIBE.watersEncodedIBE P d ℓ) adv.toPrivate false n).eval
-      (Encryption.privateIBEGameOn (watersValidEncoded P d ℓ isElemT)
-        (WatersIBE.watersEncodedIBE P d ℓ) adv.toPrivate true n).eval :=
-    (inv_anti₀ (pow_pos (by exact_mod_cast hn1 : (0 : ℝ≥0) < n) k)
-      (by exact_mod_cast Nat.pow_le_pow_left (Nat.le_succ n) k :
-        (n : ℝ≥0) ^ k ≤ (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0))).trans
-      (by simpa only [one_div] using hnadv)
-  have htri : Game.advantage
-      (Encryption.privateIBEGameOn (watersValidEncoded P d ℓ isElemT)
-        (WatersIBE.watersEncodedIBE P d ℓ) adv.toPrivate false n).eval
-      (Encryption.privateIBEGameOn (watersValidEncoded P d ℓ isElemT)
-        (WatersIBE.watersEncodedIBE P d ℓ) adv.toPrivate true n).eval ≤
-      ((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n +
-        Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
-          (watersIBEUnifGame P d ℓ isElemT adv true n) +
-        ((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n := by
-    game_trans [watersIBEUnifGame P d ℓ isElemT adv false n,
-      watersIBEUnifGame P d ℓ isElemT adv true n]
-    · exact advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) false
-    · exact le_rfl
-    · exact (Game.advantage_comm _ _).trans_le
-        (advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) true)
-    · exact le_rfl
+  have hstep {a b c d : Game} {e x : ℝ≥0}
+      (hlo : x ≤ Game.advantage a b) (h0 : Game.advantage a c ≤ e) (h1 : Game.advantage b d ≤ e)
+      (he : 2 * e ≤ (4 : ℝ≥0)⁻¹ * x) : ((3 : ℝ≥0) / 4) * x ≤ Game.advantage c d := by
+    have htri := (Game.advantage_triangle a d b).trans (add_le_add
+      ((Game.advantage_triangle a c d).trans (add_le_add h0 le_rfl))
+      ((Game.advantage_comm d b).trans_le h1))
+    have hsum := hlo.trans (htri.trans ((le_of_eq (by
+      rw [add_right_comm, ← two_mul, add_comm (2 * e)])).trans (add_le_add le_rfl he)))
+    exact le_of_add_le_add_right (a := (4 : ℝ≥0)⁻¹ * x) <|
+      (show ((3 : ℝ≥0) / 4) * x + (4 : ℝ≥0)⁻¹ * x = x by
+        rw [← add_mul, show (3 : ℝ≥0) / 4 + 4⁻¹ = 1 by norm_num, one_mul]).trans_le hsum
   have hdr_le : 2 * (((4 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / 2 ^ n) ≤
       (4 : ℝ≥0)⁻¹ * (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0)⁻¹ := by
     rw [← mul_div_assoc]
     refine herr1.trans ?_
-    simp only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
-    rw [mul_inv]; gcongr; norm_num
-  rw [← NNReal.coe_le_coe]
-  cast_linarith [hadv_lo, htri, hdr_le]
+    rw [Nat.cast_mul, Nat.cast_ofNat, mul_inv]
+    exact mul_le_mul_of_nonneg_right (inv_anti₀ (by norm_num) (by norm_num)) bot_le
+  exact hstep ((inv_anti₀ (pow_pos (by exact_mod_cast hn1 : (0 : ℝ≥0) < n) k)
+      (by exact_mod_cast Nat.pow_le_pow_left (Nat.le_succ n) k :
+        (n : ℝ≥0) ^ k ≤ (((n + 1 : ℕ) ^ k : ℕ) : ℝ≥0))).trans
+      (by simpa only [one_div] using hnadv))
+    (advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) false)
+    (advantage_privateIBEGameOn_watersIBEUnifGame_le_at P hisElem_sound (B.at n) true)
+    hdr_le
 
 private theorem waters_dbdh_step_at_n (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} (M_bound : ℕ → ℕ)
@@ -215,56 +197,58 @@ private theorem waters_dbdh_step_at_n (P : PairingGroupFamily)
   let L := Cslib.Probability.dyadicSize (ℓ n)
   let m := Cslib.Probability.dyadicSize (M_bound n)
   let γ : ℝ≥0 := ((L * m : ℕ) : ℝ≥0)⁻¹
+  let step : ℝ := (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹
   have hLpos : 0 < L := Cslib.Probability.dyadicSize_pos _
   have hmpos : 0 < m := Cslib.Probability.dyadicSize_pos _
-  have h1p : 1 ≤ (n + 1) ^ k := Nat.one_le_pow k (n + 1) (Nat.succ_pos n)
   have hdec := waters_decouple_window_at P hisElem_sound (M_bound := M_bound) (B.at n) hq
+  have hsumHi := waters_dbdh_adv_sum_hi_at P M_bound hisElem_sound (B.at n)
   have hδ_le : (((B.qChoose n + B.qGuess n : ℕ) : ℝ≥0) / ((L * m * m : ℕ) : ℝ≥0) : ℝ) ≤
-      (8 : ℝ)⁻¹ * (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ := by
-    have hmulN : (B.qChoose n + B.qGuess n) * 8 * (L * m) * (n + 1) ^ k ≤ L * m ^ 2 := by
-      have h1 : 8 * (B.qChoose n + B.qGuess n) * (n + 1) ^ k ≤ m := by nlinarith
-      calc _ = L * m * (8 * (B.qChoose n + B.qGuess n) * (n + 1) ^ k) := by ring
-        _ ≤ L * m * m := Nat.mul_le_mul_left _ h1
-        _ = L * m ^ 2 := by ring
-    rw [div_le_iff₀ (by positivity)]
-    simp only [γ, NNReal.coe_inv, NNReal.coe_natCast, Nat.cast_mul]
-    field_simp [(by exact_mod_cast hLpos.ne' : (L : ℝ) ≠ 0),
-      (by exact_mod_cast hmpos.ne' : (m : ℝ) ≠ 0),
-      (by positivity : (((n + 1 : ℕ) ^ k : ℕ) : ℝ) ≠ 0)]
-    exact_mod_cast hmulN
+      (8 : ℝ)⁻¹ * step := by
+    have h1 : (B.qChoose n + B.qGuess n) * (8 * (n + 1) ^ k) ≤ m := by
+      rw [← Nat.mul_assoc, Nat.mul_comm _ 8]
+      exact (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 (Nat.le_succ _))).trans hm_gt.le
+    have h2 : ((B.qChoose n + B.qGuess n : ℕ) : ℝ) / (m : ℝ) ≤
+        (8 : ℝ)⁻¹ * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ := by
+      rw [div_le_iff₀ (Nat.cast_pos.mpr hmpos), ← mul_inv, mul_comm,
+        le_mul_inv_iff₀ (mul_pos (by norm_num) (Nat.cast_pos.mpr (Nat.pow_pos (Nat.succ_pos n))))]
+      exact_mod_cast h1
+    simpa only [step, γ, Nat.cast_mul, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_inv,
+      NNReal.coe_natCast, div_eq_mul_inv, mul_inv, mul_left_comm, mul_assoc] using
+      mul_le_mul_of_nonneg_left h2 (NNReal.coe_nonneg γ)
   have hgamma_floor : (((cLm + 1) * (n + 1) ^ dLm : ℕ) : ℝ)⁻¹ ≤ (γ : ℝ) := by
     simpa only [γ, NNReal.coe_inv, NNReal.coe_natCast] using inv_anti₀
-      (by exact_mod_cast Nat.mul_pos hLpos hmpos)
-      (by exact_mod_cast hLm_le.trans (Nat.mul_le_mul_right _ (Nat.le_succ _)))
-  have hinvSplit (a : ℕ) : (((a * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ))⁻¹ =
-      (a : ℝ)⁻¹ * (((cLm + 1) * (n + 1) ^ dLm : ℕ) : ℝ)⁻¹ * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ := by
-    simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one, pow_add, mul_inv]
-    ring
-  have herr2' : 2 * (((1 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ) / 2 ^ n) ≤
-      (8 : ℝ)⁻¹ * (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ :=
-    (herr2.trans_eq (by simpa only [Nat.cast_ofNat] using hinvSplit 8)).trans (by gcongr)
-  have hgam_lo : ((5 : ℝ) / 8) * (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ ≤
-      (Game.advantage (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv false n)
-        (watersDBDHDistinguisherUnifGame P d ℓ M_bound isElemT adv true n) : ℝ) := by
-    have h1 : (3 : ℝ) / 4 * ((γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹) ≤
-        (γ : ℝ) * (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
-          (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) := by
-      have hunifR : (3 : ℝ) / 4 * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ ≤
-          (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
-            (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) := by exact_mod_cast hunif_lo
-      linarith [mul_le_mul_of_nonneg_left hunifR (NNReal.coe_nonneg γ)]
-    dsimp only [L, m, γ, WatersAdvBounds.at] at h1 hdec hδ_le ⊢
-    rw [NNReal.coe_div] at hdec
-    linarith [h1, hdec, hδ_le]
-  have h64 : (((64 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) ≤
-      (2 : ℝ)⁻¹ * (γ : ℝ) * (((n + 1 : ℕ) ^ k : ℕ) : ℝ)⁻¹ := by
-    have h2 : (((64 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) ≤
-        (((2 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) :=
-      inv_anti₀ (by positivity) (by norm_cast; gcongr; omega)
-    exact (h2.trans_eq (by simpa only [Nat.cast_ofNat] using hinvSplit 2)).trans (by gcongr)
-  have hsumHi := waters_dbdh_adv_sum_hi_at P M_bound hisElem_sound (B.at n)
-  dsimp only [L, m, γ, WatersAdvBounds.at] at h64 hgam_lo herr2' hsumHi ⊢
-  cast_linarith [h64, hgam_lo, hsumHi, herr2']
+      (Nat.cast_pos.mpr (Nat.mul_pos hLpos hmpos))
+      (Nat.cast_le.mpr (hLm_le.trans (Nat.mul_le_mul_right _ (Nat.le_succ _))))
+  have hinv_le (a : ℕ) : (((a * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ))⁻¹ ≤
+      (a : ℝ)⁻¹ * step := by
+    rw [show a * (cLm + 1) * (n + 1) ^ (dLm + k) = a * (((cLm + 1) * (n + 1) ^ dLm) * (n + 1) ^ k)
+        from by rw [pow_add, Nat.mul_assoc a, ← Nat.mul_assoc (cLm + 1)],
+      Nat.cast_mul a, Nat.cast_mul ((cLm + 1) * (n + 1) ^ dLm), mul_inv, mul_inv]
+    exact mul_le_mul_of_nonneg_left
+      (mul_le_mul_of_nonneg_right hgamma_floor (inv_nonneg.mpr (Nat.cast_nonneg _)))
+      (inv_nonneg.mpr (Nat.cast_nonneg _))
+  have herr2' : 2 * (((1 + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ) / 2 ^ n) ≤ (8 : ℝ)⁻¹ * step :=
+    herr2.trans (by simpa only [Nat.cast_ofNat] using hinv_le 8)
+  have h64 : (((64 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ)⁻¹) ≤ (2 : ℝ)⁻¹ * step :=
+    (hinv_le 64).trans (mul_le_mul_of_nonneg_right
+      (inv_anti₀ (by norm_num) (by norm_num))
+      (mul_nonneg (NNReal.coe_nonneg γ) (inv_nonneg.mpr (Nat.cast_nonneg _))))
+  have h1 : (3 : ℝ) / 4 * step ≤
+      (γ : ℝ) * (Game.advantage (watersIBEUnifGame P d ℓ isElemT adv false n)
+        (watersIBEUnifGame P d ℓ isElemT adv true n) : ℝ) :=
+    (le_of_eq (mul_left_comm ((3 : ℝ) / 4) (γ : ℝ) _)).trans
+      (mul_le_mul_of_nonneg_left (by simpa only [NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
+        NNReal.coe_ofNat, NNReal.coe_natCast] using NNReal.coe_le_coe.mpr hunif_lo)
+        (NNReal.coe_nonneg γ))
+  dsimp only [L, m, γ, WatersAdvBounds.at] at h1 hdec hδ_le h64 herr2' hsumHi ⊢
+  rw [NNReal.coe_div] at hdec
+  have hhalf := le_of_add_le_add_right (a := (8 : ℝ)⁻¹ * step + (8 : ℝ)⁻¹ * step) <|
+    (show (2 : ℝ)⁻¹ * step + ((8 : ℝ)⁻¹ * step + (8 : ℝ)⁻¹ * step) = (3 : ℝ) / 4 * step by
+      rw [← add_mul, ← add_mul, show (2 : ℝ)⁻¹ + ((8 : ℝ)⁻¹ + 8⁻¹) = 3 / 4 by norm_num]).trans_le
+      ((h1.trans (hdec.trans (add_le_add hsumHi hδ_le))).trans
+        ((add_assoc _ _ _).le.trans (add_le_add le_rfl (add_le_add herr2' le_rfl))))
+  exact NNReal.coe_le_coe.mp (by
+    simpa only [NNReal.coe_add, NNReal.coe_inv, NNReal.coe_natCast] using h64.trans hhalf)
 
 private theorem waters_dbdh_pigeonhole {f0 f1 : ℕ → ℝ≥0} {A E : ℕ}
     (hsum : ∃ᶠ n in Filter.atTop, ((64 * A * (n + 1) ^ E : ℕ) : ℝ≥0)⁻¹ ≤ f0 n + f1 n) :
@@ -272,11 +256,16 @@ private theorem waters_dbdh_pigeonhole {f0 f1 : ℕ → ℝ≥0} {A E : ℕ}
       (∃ᶠ n in Filter.atTop, ((128 * A * (n + 1) ^ E : ℕ) : ℝ≥0)⁻¹ ≤ f1 n) := by
   rw [← Filter.frequently_or_distrib]
   refine hsum.mono fun n hn => ?_
-  have h64' : (((64 * A * (n + 1) ^ E : ℕ) : ℝ)⁻¹) =
-      2 * (((128 * A * (n + 1) ^ E : ℕ) : ℝ)⁻¹) := by push_cast; ring
+  have h64' : (((64 * A * (n + 1) ^ E : ℕ) : ℝ≥0)⁻¹) =
+      ((128 * A * (n + 1) ^ E : ℕ) : ℝ≥0)⁻¹ + ((128 * A * (n + 1) ^ E : ℕ) : ℝ≥0)⁻¹ := by
+    rw [← two_mul,
+      show 128 * A * (n + 1) ^ E = 2 * (64 * A * (n + 1) ^ E) from by
+        rw [show (128 : ℕ) = 2 * 64 from rfl, Nat.mul_assoc 2, Nat.mul_assoc 2],
+      Nat.cast_mul 2, Nat.cast_ofNat, mul_inv, ← mul_assoc, mul_inv_cancel₀ (by norm_num),
+      one_mul]
   by_contra hboth
   push Not at hboth
-  cast_linarith [hn, h64', hboth.1, hboth.2]
+  exact lt_irrefl _ ((h64'.symm.trans_le hn).trans_lt (add_lt_add hboth.1 hboth.2))
 
 private theorem waters_ibe_sumFreq_exists (P : PairingGroupFamily)
     {d : ℕ → P.G₀.Desc} {ℓ : ℕ → ℕ} {isElemT : P.G₀.Desc × List Bool → Bool}
@@ -291,30 +280,22 @@ private theorem waters_ibe_sumFreq_exists (P : PairingGroupFamily)
           (watersEncodedIBE P d ℓ) adv.toPrivate false n).eval
         (Encryption.privateIBEGameOn (watersValidEncoded P d ℓ isElemT)
           (watersEncodedIBE P d ℓ) adv.toPrivate true n).eval)
-    (hM_cpt : ComputableInPolyTime (fun n => 8 * (B.qChoose n + B.qGuess n + 1) * (n + 1) ^ k)
-      encUnary encUnary) :
+    (M_bound : ℕ → ℕ)
+    (hM_def : M_bound = fun n => 8 * (B.qChoose n + B.qGuess n + 1) * (n + 1) ^ k)
+    (hM_cpt : ComputableInPolyTime M_bound encUnary encUnary) :
     ∃ cLm dLm : ℕ, ∃ᶠ n in Filter.atTop,
       ((64 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ≥0)⁻¹ ≤
         Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
-          (watersDBDHDistinguisher P d ℓ
-            (fun m => 8 * (B.qChoose m + B.qGuess m + 1) * (m + 1) ^ k) isElemT adv false) n)
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n)
           (P.dbdhRandomGame (fun j => PMF.pure (d j))
-            (watersDBDHDistinguisher P d ℓ
-              (fun m => 8 * (B.qChoose m + B.qGuess m + 1) * (m + 1) ^ k) isElemT adv false) n) +
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false) n) +
         Game.advantage (P.dbdhRealGame (fun j => PMF.pure (d j))
-          (watersDBDHDistinguisher P d ℓ
-            (fun m => 8 * (B.qChoose m + B.qGuess m + 1) * (m + 1) ^ k) isElemT adv true) n)
+          (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n)
           (P.dbdhRandomGame (fun j => PMF.pure (d j))
-            (watersDBDHDistinguisher P d ℓ
-              (fun m => 8 * (B.qChoose m + B.qGuess m + 1) * (m + 1) ^ k)
-              isElemT adv true) n) := by
+            (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n) := by
   let Q (n : ℕ) : ℕ := B.qChoose n + B.qGuess n
-  let M_bound (n : ℕ) : ℕ := 8 * (Q n + 1) * (n + 1) ^ k
   obtain ⟨cL, dL, hℓb⟩ := poly_monomial_bound ℓ hℓ
-  obtain ⟨cQ, dQ, hQb⟩ := poly_monomial_bound Q (by
-    have _ := B.hQ_choose_cpt
-    have _ := B.hQ_guess_cpt
-    realize_ppt [Q])
+  obtain ⟨cQ, dQ, hQb⟩ := poly_monomial_bound Q (B.hQ_choose_cpt.unary_add' B.hQ_guess_cpt)
   obtain ⟨cDyL, dDyL, hDyLb⟩ := poly_monomial_bound (fun n => Cslib.Probability.dyadicSize (ℓ n))
     (ComputableInPolyTime.unary_dyadicSize.comp hℓ)
   obtain ⟨cDyM, dDyM, hDyMb⟩ := poly_monomial_bound
@@ -329,42 +310,39 @@ private theorem waters_ibe_sumFreq_exists (P : PairingGroupFamily)
     cLm (dLm + k)
   refine ⟨cLm, dLm, (hfreq.and_eventually ((Filter.eventually_ge_atTop 1).and
     (hOrd.and (hErr1.and hErr2)))).mono fun n ⟨hnadv, hn1, hord, herr1, herr2⟩ => ?_⟩
-  have hmax_le {v c d₁ d₂ : ℕ} (hv : v ≤ c * (n + 1) ^ d₁) (hd : d₁ ≤ d₂) :
-      v ≤ c * (n + 1) ^ d₂ :=
-    hv.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) hd))
+  have hsum3 {a b c ca cb cc da db dc D : ℕ} (ha : a ≤ ca * (n + 1) ^ da)
+      (hb : b ≤ cb * (n + 1) ^ db) (hc : c ≤ cc * (n + 1) ^ dc)
+      (hda : da ≤ D) (hdb : db ≤ D) (hdc : dc ≤ D) :
+      a + b + c ≤ (ca + cb + cc) * (n + 1) ^ D := by
+    have ha' := ha.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega : 0 < n + 1) hda))
+    have hb' := hb.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega : 0 < n + 1) hdb))
+    have hc' := hc.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega : 0 < n + 1) hdc))
+    simp only [Nat.add_mul]
+    omega
   have hcast (k₀ : ℕ) : (2 * ((k₀ + ℓ n + B.qChoose n + B.qGuess n : ℕ) : ℝ≥0)) ≤
       ((2 * (k₀ + cL + cQ) * (n + 1) ^ max dL dQ : ℕ) : ℝ≥0) := by
-    have h1 := hmax_le (hℓb n) (le_max_left dL dQ)
-    have h2 : B.qChoose n + B.qGuess n ≤ cQ * (n + 1) ^ max dL dQ :=
-      hmax_le (hQb n) (le_max_right dL dQ)
-    have hp1 : 1 ≤ (n + 1) ^ max dL dQ := Nat.one_le_pow _ _ (Nat.succ_pos n)
-    rw [← Nat.cast_two, ← Nat.cast_mul]
-    exact_mod_cast (by nlinarith :
-      2 * (k₀ + ℓ n + B.qChoose n + B.qGuess n) ≤ 2 * (k₀ + cL + cQ) * (n + 1) ^ max dL dQ)
+    rw [← Nat.cast_two, ← Nat.cast_mul, Nat.mul_assoc 2]
+    exact Nat.cast_le.mpr (Nat.mul_le_mul_left 2 (by
+      simpa only [Nat.add_assoc] using hsum3
+        (show k₀ ≤ k₀ * (n + 1) ^ 0 by simp) (hℓb n) (hQb n)
+        (Nat.zero_le _) (le_max_left dL dQ) (le_max_right dL dQ)))
   have hLm_le : Cslib.Probability.dyadicSize (ℓ n) * Cslib.Probability.dyadicSize (M_bound n) ≤
-      cLm * (n + 1) ^ dLm := by
-    calc _ ≤ (cDyL * (n + 1) ^ dDyL) * (cDyM * (n + 1) ^ dDyM) :=
-          Nat.mul_le_mul (hDyLb n) (hDyMb n)
-      _ = cLm * (n + 1) ^ dLm := by rw [pow_add]; ring
+      cLm * (n + 1) ^ dLm :=
+    (Nat.mul_le_mul (hDyLb n) (hDyMb n)).trans_eq (by rw [pow_add, Nat.mul_mul_mul_comm])
   have hq_lt : (Cslib.Probability.dyadicSize (ℓ n) + ℓ n + 1) *
-      Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n) := by
-    have hp' : 1 ≤ (n + 1) ^ max dDyL dL := Nat.one_le_pow _ _ (Nat.succ_pos n)
-    have ha' := hmax_le (hDyLb n) (le_max_left dDyL dL)
-    have hb' := hmax_le (hℓb n) (le_max_right dDyL dL)
-    refine lt_of_le_of_lt ?_ hord
-    calc _ ≤ ((cDyL + cL + 1) * (n + 1) ^ max dDyL dL) * (cDyM * (n + 1) ^ dDyM) :=
-          Nat.mul_le_mul (by nlinarith) (hDyMb n)
-      _ = (cDyL + cL + 1) * cDyM * (n + 1) ^ (max dDyL dL + dDyM) := by rw [pow_add]; ring
+      Cslib.Probability.dyadicSize (M_bound n) < P.G₀.order (d n) :=
+    lt_of_le_of_lt ((Nat.mul_le_mul
+      (hsum3 (hDyLb n) (hℓb n) (by simp : 1 ≤ 1 * (n + 1) ^ 0)
+        (le_max_left dDyL dL) (le_max_right dDyL dL) (Nat.zero_le _))
+      (hDyMb n)).trans_eq (by rw [pow_add, Nat.mul_mul_mul_comm])) hord
   exact waters_dbdh_step_at_n P M_bound hisElem_sound B k cLm dLm n hq_lt
-    (Cslib.Probability.lt_dyadicSize _) hLm_le
+    (hM_def ▸ Cslib.Probability.lt_dyadicSize _) hLm_le
     (waters_ibe_unif_adv_lo P hisElem_sound B k n hn1 hnadv
-      ((div_le_div_of_nonneg_right (hcast 4) (by positivity)).trans
+      ((div_le_div_of_nonneg_right (hcast 4) bot_le).trans
         (by simpa only [zero_add, mul_one] using herr1)))
-    (by
-      have hR := NNReal.coe_le_coe.mpr
-        ((div_le_div_of_nonneg_right (hcast 1) (by positivity)).trans herr2)
-      simpa only [← mul_div_assoc, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
-        NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv] using hR)
+    (by simpa only [← mul_div_assoc, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
+      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv] using
+      NNReal.coe_le_coe.mpr ((div_le_div_of_nonneg_right (hcast 1) bot_le).trans herr2))
 
 namespace PairingGroupFamily
 
@@ -383,34 +361,44 @@ theorem DecisionBDH.ibeSemanticOn_watersEncodedIBE (P : PairingGroupFamily)
       ∀ dn w, isElemT (dn, w) = true → ∃ m : P.GT.Carrier dn, w = P.GT.encode dn m) :
     Encryption.IBESemanticOn (watersValidEncoded P d ℓ isElemT) encBits
       (watersEncodedIBE P d ℓ) := by
-  intro adv hadv
-  by_contra hnot
-  obtain ⟨B⟩ := watersAdvBounds_exists P hd hℓ hadv
-  have hnotLt : ∃ k : ℕ, ∃ᶠ (n : ℕ) in Filter.atTop,
-      1 / (n : ℝ≥0) ^ k ≤ Game.advantage
-        (privateIBEGameOn (watersValidEncoded P d ℓ isElemT) (watersEncodedIBE P d ℓ)
-          adv.toPrivate false n).eval
-        (privateIBEGameOn (watersValidEncoded P d ℓ isElemT) (watersEncodedIBE P d ℓ)
-          adv.toPrivate true n).eval := by
+  have hnot_neg_witness {f : ℕ → ℝ≥0} (hnot : ¬ Negligible f) :
+      ∃ k : ℕ, ∃ᶠ (n : ℕ) in Filter.atTop, 1 / (n : ℝ≥0) ^ k ≤ f n := by
     by_contra hno
     push Not at hno
     exact hnot (negligible_iff_eventually_lt_inv_pow.mpr hno)
-  obtain ⟨k, hfreq⟩ := hnotLt
+  intro adv hadv
+  by_contra hnot
+  obtain ⟨B⟩ := watersAdvBounds_exists P hd hℓ hadv
+  obtain ⟨k, hfreq⟩ := hnot_neg_witness hnot
   let M_bound (n : ℕ) : ℕ := 8 * (B.qChoose n + B.qGuess n + 1) * (n + 1) ^ k
-  have hM_cpt : ComputableInPolyTime M_bound encUnary encUnary := by
-    have _ := B.hQ_choose_cpt; have _ := B.hQ_guess_cpt; realize_ppt [M_bound]
+  have hM_cpt : ComputableInPolyTime M_bound encUnary encUnary :=
+    ((ComputableInPolyTime.const 8).unary_mul'
+      ((B.hQ_choose_cpt.unary_add' B.hQ_guess_cpt).unary_add'
+        (ComputableInPolyTime.const 1))).unary_mul'
+      ((ComputableInPolyTime.unary_pow k).comp
+        (ComputableInPolyTime.id'.unary_add' (ComputableInPolyTime.const 1)))
   obtain ⟨cLm, dLm, hsumFreq⟩ :=
-    waters_ibe_sumFreq_exists P hDBDH hℓ hisElem_sound B k hfreq hM_cpt
+    waters_ibe_sumFreq_exists P hDBDH hℓ hisElem_sound B k hfreq M_bound rfl hM_cpt
   have hpoly : PolynomiallyBoundedNNReal fun n =>
       ((128 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ≥0) :=
     PolynomiallyBoundedNNReal.natCast (by fun_prop)
+  have hpos (n : ℕ) : (0 : ℝ≥0) < ((128 * (cLm + 1) * (n + 1) ^ (dLm + k) : ℕ) : ℝ≥0) :=
+    Nat.cast_pos.mpr (Nat.mul_pos (Nat.mul_pos (Nat.succ_pos 127) (Nat.succ_pos _))
+      (Nat.pow_pos (Nat.succ_pos _)))
+  have hnot_dbdh {g₀ g₁ : P.DBDHDistinguisher → ℕ → Game}
+      (hInd : Game.Indistinguishable g₀ g₁ PairingGroupFamily.DBDHDistinguisher.IsPPT)
+      (D : P.DBDHDistinguisher) (hD : D.IsPPT) {P_ : ℕ → ℝ≥0}
+      (hP : PolynomiallyBoundedNNReal P_)
+      (hfreqD : ∃ᶠ n in Filter.atTop, 0 < P_ n ∧ (P_ n)⁻¹ ≤ Game.advantage (g₀ D n) (g₁ D n)) :
+      False :=
+    not_negligible_of_frequently_inv_le hP hfreqD (hInd D hD)
   rcases waters_dbdh_pigeonhole hsumFreq with hF | hT
-  · exact not_negligible_of_frequently_inv_le hpoly (hF.mono fun n hn => ⟨by positivity, hn⟩)
-      (hDBDH (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false)
-        (isPPT_watersDBDHDistinguisher P hd hℓ hM_cpt hisElem_cpt hadv false))
-  · exact not_negligible_of_frequently_inv_le hpoly (hT.mono fun n hn => ⟨by positivity, hn⟩)
-      (hDBDH (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true)
-        (isPPT_watersDBDHDistinguisher P hd hℓ hM_cpt hisElem_cpt hadv true))
+  · exact hnot_dbdh hDBDH (watersDBDHDistinguisher P d ℓ M_bound isElemT adv false)
+      (isPPT_watersDBDHDistinguisher P hd hℓ hM_cpt hisElem_cpt hadv false) hpoly
+      (hF.mono fun n hn => ⟨hpos n, hn⟩)
+  · exact hnot_dbdh hDBDH (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true)
+      (isPPT_watersDBDHDistinguisher P hd hℓ hM_cpt hisElem_cpt hadv true) hpoly
+      (hT.mono fun n hn => ⟨hpos n, hn⟩)
 
 /-! ### Part 2: Single-Bit Waters IBE Security (`watersBitIBE`) -/
 
@@ -480,6 +468,24 @@ theorem eval_privateIBEGameOn_watersBitIBE_eq (P : PairingGroupFamily) (d : ℕ 
   · simp only [hv, ↓reduceIte]; cases bit <;> rfl
   · simp only [hv, Bool.false_eq_true, ↓reduceIte]
 
+private theorem ibeSemanticOn_of_advantage_le {Msg₁ Msg₂ : Type}
+    {v₁ : ℕ → List Bool → List Bool × Msg₁ → List Bool × Msg₁ → Bool}
+    {v₂ : ℕ → List Bool → List Bool × Msg₂ → List Bool × Msg₂ → Bool}
+    {enc₁ : Msg₁ ↪ List Bool} {enc₂ : Msg₂ ↪ List Bool}
+    {E₁ : WordIBE Msg₁} {E₂ : WordIBE Msg₂}
+    (hSec : Encryption.IBESemanticOn v₂ enc₂ E₂)
+    (hstep : ∀ a : Encryption.IBEAdversaryOf Msg₁, a.IsPPT enc₁ →
+      ∃ (b : Encryption.IBEAdversaryOf Msg₂) (p : ℕ → ℕ),
+        b.IsPPT enc₂ ∧ PolynomiallyBounded p ∧ ∀ n,
+          Game.advantage (ProbComp.eval (Encryption.privateIBEGameOn v₁ E₁ a.toPrivate false n))
+            (ProbComp.eval (Encryption.privateIBEGameOn v₁ E₁ a.toPrivate true n)) ≤
+          p n * Game.advantage
+            (ProbComp.eval (Encryption.privateIBEGameOn v₂ E₂ b.toPrivate false n))
+            (ProbComp.eval (Encryption.privateIBEGameOn v₂ E₂ b.toPrivate true n))) :
+    Encryption.IBESemanticOn v₁ enc₁ E₁ := fun a ha => by
+  obtain ⟨b, p, hb, hp, hle⟩ := hstep a ha
+  exact negligible_of_le ((hSec b hb).polynomiallyBounded_mul hp) hle
+
 /-- **Adaptive-ID IND-ID-CPA security of `watersBitIBE`** under `P.DecisionBDH` (unregistered
 development step toward Waters, EUROCRYPT 2005 and Bellare–Ristenpart, EUROCRYPT 2009; primary-
 source locator verification and registration tracked in `#5293`). -/
@@ -488,12 +494,14 @@ theorem DecisionBDH.ibeSemanticOn_watersBitIBE (P : PairingGroupFamily)
     (hDBDH : P.DecisionBDH fun n => PMF.pure (d n))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    Encryption.IBESemanticOn (watersValid ℓ) encBool (watersBitIBE P d ℓ) := by
-  have hEnc := DecisionBDH.ibeSemanticOn_watersEncodedIBE P hDBDH hd hℓ
-    (watersBitIsElem_cpt P) (watersBitIsElem_sound P)
-  intro adv hadv
-  simpa only [eval_privateIBEGameOn_watersBitIBE_eq] using
-    hEnc (watersBitToEncodedAdv P d adv) (isPPT_watersBitToEncodedAdv P hd hadv)
+    Encryption.IBESemanticOn (watersValid ℓ) encBool (watersBitIBE P d ℓ) :=
+  ibeSemanticOn_of_advantage_le
+    (DecisionBDH.ibeSemanticOn_watersEncodedIBE P hDBDH hd hℓ
+      (watersBitIsElem_cpt P) (watersBitIsElem_sound P))
+    fun adv hadv => ⟨watersBitToEncodedAdv P d adv, fun _ => 1,
+      isPPT_watersBitToEncodedAdv P hd hadv, PolynomiallyBounded.const 1, fun n => by
+        rw [Nat.cast_one, one_mul, eval_privateIBEGameOn_watersBitIBE_eq P d ℓ adv false n,
+          eval_privateIBEGameOn_watersBitIBE_eq P d ℓ adv true n]⟩
 
 /-! ### Part 3: Arbitrary Bitstring Waters IBE Security (`watersWordIBE`) -/
 
@@ -560,16 +568,20 @@ private theorem exists_watersWord_maxLen (P : PairingGroupFamily) {d : ℕ → P
   obtain ⟨cS, dS, hSetupLen⟩ := (isPPTOn_watersSetup P hd hℓ).length_le
   obtain ⟨cC, dC, hChooseLen⟩ := hadv.choose.on.length_le
   let maxLen (n : ℕ) : ℕ := cC * (2 * n + 2 + cS * (n + 1) ^ dS) ^ dC
-  refine ⟨maxLen, by dsimp only [maxLen]; fun_prop, by dsimp only [maxLen]; fun_prop,
+  have hmax_cpt : ComputableInPolyTime maxLen encUnary encUnary := by fun_prop
+  refine ⟨maxLen, hmax_cpt, hmax_cpt.polynomiallyBounded,
     fun n keys hkeys ident m₀ m₁ st log₁ hout => ?_⟩
   have hS := hSetupLen n keys hkeys
-  have hkeys1 : keys.1.length ≤ cS * (n + 1) ^ dS := by enc_len at hS ⊢
-  have hC := hChooseLen (n, keys.1) _ _ [] log₁ ((ident, m₀, m₁), st) hout
+  simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate] at hS
   have hin : (encProd encUnary encBits (n, keys.1)).length + 1 ≤
-      2 * n + 2 + cS * (n + 1) ^ dS := by enc_len
-  have houtLen : m₀.length ≤ (Encryption.encIBEChoice encBits ((ident, m₀, m₁), st)).length := by
-    enc_len [Encryption.encIBEChoice]
-  exact houtLen.trans (hC.trans (Nat.mul_le_mul_left cC (Nat.pow_le_pow_left hin dC)))
+      2 * n + 2 + cS * (n + 1) ^ dS := by
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
+    omega
+  exact (by
+      simp only [Encryption.encIBEChoice, length_encProd, encBits_apply]
+      omega : m₀.length ≤ (Encryption.encIBEChoice encBits ((ident, m₀, m₁), st)).length).trans <|
+    (hChooseLen (n, keys.1) _ _ [] log₁ ((ident, m₀, m₁), st) hout).trans
+      (Nat.mul_le_mul_left cC (Nat.pow_le_pow_left hin dC))
 
 private theorem eval_privateIBEGameOn_watersWordIBE_eq_hybrid (P : PairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (ℓ maxLen : ℕ → ℕ) (adv : Encryption.IBEAdversaryOf (List Bool))
@@ -757,8 +769,9 @@ private theorem eval_watersWordToBit_branch (P : PairingGroupFamily) (d : ℕ �
         (ident, m₁.getD split false) = true := by
       simp only [Bool.and_eq_true] at hact
       simp only [watersValid, hact.1.1.1, Bool.and_self]
-    simp only [ProbComp.eval_map, hval, ↓reduceIte, watersWordToBit, watersWordStateDec.decode_enc,
-      ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
+    simp only [ProbComp.eval_map, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, PMF.map_comp,
+      Function.comp_def, hval, ↓reduceIte, watersWordToBit, watersWordStateDec.decode_enc,
+      ProbComp.eval_bind, ProbComp.eval_pure]
     refine congrArg (PMF.bind _) (funext fun front => congrArg (PMF.bind _) (funext fun back =>
       congrArg (PMF.bind _) (funext fun ct => ?_)))
     unfold Encryption.ibeKeyOracle
@@ -789,7 +802,8 @@ private theorem eval_privateIBEGameOn_watersWordToBit (P : PairingGroupFamily)
     rw [OracleComp.interpret_map, StateT.run_map, ProbComp.eval_map, PMF.bind_map,
       ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample_bind,
       ProbComp.eval_sampleDyadicIndex, PMF.bind_map, PMF.bind_bind]
-  peel_binds split
+  rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun split => ?_)
   dsimp only [Function.comp_def]
   by_cases hs : split.val < maxLen n
   · simp only [hs, ↓reduceIte, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
@@ -851,16 +865,18 @@ theorem choose_state_watersWordToBit (P : PairingGroupFamily) (d : ℕ → P.G�
       ∀ ct ∈ (ProbComp.eval ((watersBitIBE P d ℓ n).encrypt mpk ident b)).support,
         ct.length ≤ bitCTLen) :
     res.2.length ≤ watersWordStateLen (maxLen n) bitCTLen stateLenA := by
-  simp only [watersWordToBit, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample] at hmem
-  supp_cases hmem with ⟨⟨split, _⟩, ⟨_, -, hs0⟩, ⟨⟨⟨ident, m₀, m₁⟩, stateA⟩, st1⟩, hout, hmem2⟩
+  simp only [watersWordToBit, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+    PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
+  rcases hmem with ⟨⟨split, _⟩, ⟨_, _, hs0⟩, ⟨⟨⟨ident, m₀, m₁⟩, stateA⟩, st1⟩, hout, hmem2⟩
   cases congrArg Prod.snd hs0
   have hlenA : stateA.length ≤ stateLenA := hStateA _ st1 hout
   by_cases hact : ((ident.length == ℓ n) && (m₀.length == m₁.length) &&
       decide (m₀.length ≤ maxLen n) && decide (split < m₀.length)) = true
   · simp only [hact, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-      ProbOracleComp.runWith_pure] at hmem2
-    supp_cases hmem2 with
-      ⟨⟨_, _⟩, ⟨_, ⟨ctsF, hctsF, rfl⟩, hFrEq⟩, ⟨_, _⟩, ⟨_, ⟨ctsB, hctsB, rfl⟩, hBkEq⟩, hmk, _⟩
+      ProbOracleComp.runWith_pure, ProbComp.eval_map, PMF.mem_support_bind_iff,
+      PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hmem2
+    rcases hmem2 with
+      ⟨⟨_, _⟩, ⟨_, ⟨ctsF, hctsF, rfl⟩, hFrEq⟩, ⟨_, _⟩, ⟨_, ⟨ctsB, hctsB, rfl⟩, hBkEq⟩, hmk⟩
     cases congrArg Prod.fst hFrEq
     cases congrArg Prod.fst hBkEq
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hact
@@ -872,20 +888,14 @@ theorem choose_state_watersWordToBit (P : PairingGroupFamily) (d : ℕ → P.G�
       intro bs cts hbs hcts
       have hfa := (ProbComp.mem_support_mapM_iff _ bs cts).mp hcts
       have hmem : ∀ c ∈ cts, (encBits c).length ≤ bitCTLen := by
-        have hgo : ∀ {bs' cts'},
-            List.Forall₂
-              (fun a b => b ∈ ((watersBitIBE P d ℓ n).encrypt mpk ident a).eval.support)
-              bs' cts' →
-            ∀ c ∈ cts', (encBits c).length ≤ bitCTLen := by
-          intro bs' cts' h
-          induction h with
-          | nil => simp
-          | cons hab _ ih =>
-            intro c hc
-            rcases List.mem_cons.mp hc with rfl | hc'
-            · simpa only [encBits_apply] using hBitCT ident _ hid _ hab
-            · exact ih c hc'
-        exact hgo hfa
+        clear hbs hcts
+        induction hfa with
+        | nil => simp
+        | cons hab _ ih =>
+          intro c hc
+          rcases List.mem_cons.mp hc with rfl | hc'
+          · simpa only [encBits_apply] using hBitCT ident _ hid _ hab
+          · exact ih c hc'
       exact (Turing.MultiTapeTM.length_encList_le encBits cts hmem).trans
         (Nat.mul_le_mul (hfa.length_eq ▸ hbs) (by omega))
     have hfrontLe := hMapEnc (m₁.take split) ctsF
@@ -894,18 +904,15 @@ theorem choose_state_watersWordToBit (P : PairingGroupFamily) (d : ℕ → P.G�
       (List.length_drop.le.trans ((Nat.sub_le _ _).trans hmle)) hctsB
     have hstEq : res.2 = encProd encBool (encProd encBits (encProd encBits encBits))
         (true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, stateA) :=
-      congrArg Prod.snd hmk
+      congrArg (fun p => p.1.2) hmk
     rw [hstEq]
-    dsimp only [watersWordStateLen]
-    have hlenEnc : (encProd encBool (encProd encBits (encProd encBits encBits))
-        (true, Encoding.encList encBits ctsF, Encoding.encList encBits ctsB, stateA)).length =
-        2 * 1 + 1 + (2 * (Encoding.encList encBits ctsF).length + 1 +
-          (2 * (Encoding.encList encBits ctsB).length + 1 + stateA.length)) := by
-      enc_len
-    nlinarith
-  · simp only [hact, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure] at hmem2
-    supp_cases hmem2 with ⟨hmk, _⟩
-    rw [congrArg Prod.snd hmk]
+    simp only [watersWordStateLen, length_encProd, show (encBool true).length = 1 from rfl,
+      encBits_apply]
+    rw [Nat.mul_assoc 4]
+    omega
+  · simp only [hact, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem2
+    rw [congrArg Prod.snd hmem2.1]
     have hlenEnc : (encWatersWordState ⟨false, [], [], []⟩).length ≤ 5 := by decide
     dsimp only [watersWordStateLen]
     omega
@@ -924,33 +931,18 @@ theorem isQueryBounded_watersWordToBit_guess (P : PairingGroupFamily) (d : ℕ �
   let dec := watersWordStateDec.decode state
   by_cases ha : dec.active = true
   · simp only [dec, ha, ↓reduceIte]
-    have hDecStruct : dec =
-        ((Decoder.bool.decode (undelimit state),
-          Decoder.bits.decode (undelimit (dropDelimited state)),
-          Decoder.bits.decode (undelimit (dropDelimited (dropDelimited state))),
-          Decoder.bits.decode (dropDelimited (dropDelimited (dropDelimited state)))) |>
-        fun p : Bool × List Bool × List Bool × List Bool =>
-          (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : WatersWordState)) := rfl
-    have hfront : dec.front.length ≤ state.length := by
-      rw [hDecStruct]
-      exact (length_undelimit_le _).trans (length_dropDelimited_le _)
-    have hback : dec.back.length ≤ state.length := by
-      rw [hDecStruct]
-      exact (length_undelimit_le _).trans
+    have hfront : dec.front.length ≤ state.length :=
+      (length_undelimit_le _).trans (length_dropDelimited_le _)
+    have hback : dec.back.length ≤ state.length :=
+      (length_undelimit_le _).trans ((length_dropDelimited_le _).trans (length_dropDelimited_le _))
+    have hstA : dec.stateA.length ≤ state.length :=
+      (length_dropDelimited_le _).trans
         ((length_dropDelimited_le _).trans (length_dropDelimited_le _))
-    have hstA : dec.stateA.length ≤ state.length := by
-      rw [hDecStruct]
-      exact (length_dropDelimited_le _).trans
-        ((length_dropDelimited_le _).trans (length_dropDelimited_le _))
-    have hctW : (true :: (dec.front ++ Encoding.encList encBits [ct] ++ dec.back)).length ≤
-        2 * state.length + 2 * ct.length + 4 := by
-      have hc : (Encoding.encList encBits [ct]).length ≤ 2 * ct.length + 3 := by
-        simp only [Encoding.encList_cons, Encoding.encList_nil, List.append_nil, length_delimit,
-          encBits_apply]
-        omega
-      simp only [List.length_cons, List.length_append]
-      omega
-    exact hGuess dec.stateA _ hstA hctW
+    refine hGuess dec.stateA _ hstA ?_
+    dsimp only [dec] at hfront hback
+    simp only [List.length_cons, List.length_append, Encoding.encList_cons, Encoding.encList_nil,
+      List.append_nil, length_delimit, encBits_apply]
+    omega
   · simp only [dec, Bool.eq_false_iff.mpr ha, Bool.false_eq_true, ↓reduceIte]
     exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le q₂)
 
@@ -983,24 +975,12 @@ private theorem watersWordToBitTail_active_eq (P : PairingGroupFamily)
       (adv.guess n stateA (true :: Encoding.encList encBits cts))).run log₁)).bind
         fun out₂ => PMF.pure (out₂.1 && !(out₂.2.contains ident))
   let bMid := if bit then m₁.getD split false else m₀.getD split false
-  have hcomm :
-      (ProbComp.eval ((m₁.take split).mapM
-          (fun b => (watersBitIBE P d ℓ n).encrypt keys.1 ident b))).bind (fun front =>
-        (ProbComp.eval ((m₀.drop (split + 1)).mapM
-          (fun b => (watersBitIBE P d ℓ n).encrypt keys.1 ident b))).bind fun back =>
-        (ProbComp.eval ((watersBitIBE P d ℓ n).encrypt keys.1 ident bMid)).bind fun ct =>
-          tail (front ++ ct :: back)) =
-      (ProbComp.eval ((watersBitIBE P d ℓ n).encrypt keys.1 ident bMid)).bind fun ct =>
-        (ProbComp.eval ((m₁.take split).mapM
-          (fun b => (watersBitIBE P d ℓ n).encrypt keys.1 ident b))).bind fun front =>
-        (ProbComp.eval ((m₀.drop (split + 1)).mapM
-          (fun b => (watersBitIBE P d ℓ n).encrypt keys.1 ident b))).bind fun back =>
-          tail (front ++ ct :: back) := by pmf_swap
   have hsplice := congrArg (fun p : PMF (List (List Bool)) => p.bind tail)
     (ProbComp.eval_mapM_splice (fun b => (watersBitIBE P d ℓ n).encrypt keys.1 ident b)
       (m₁.take split) bMid (m₀.drop (split + 1)))
   simp only [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind] at hsplice
-  rw [hcomm, hsplice]
+  conv_lhs => arg 2; ext front; rw [PMF.bind_comm]
+  rw [PMF.bind_comm, hsplice]
   cases bit
   · simp only [bMid, Bool.false_eq_true, ↓reduceIte, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hs, Option.getD_some, List.getElem_cons_drop, watersBitIBE, tail]
@@ -1100,15 +1080,14 @@ theorem DecisionBDH.ibeSemanticOn_watersWordIBE (P : PairingGroupFamily)
     (hDBDH : P.DecisionBDH fun n => PMF.pure (d n))
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    Encryption.IBESemanticOn (watersValidWord ℓ) encBits (watersWordIBE P d ℓ) := by
-  have hBit := DecisionBDH.ibeSemanticOn_watersBitIBE P hDBDH hd hℓ
-  intro adv hadv
-  obtain ⟨maxLen, hmax_cpt, hmax_pb, hmax⟩ := exists_watersWord_maxLen P hd hℓ hadv
-  have hBitAdv := hBit (watersWordToBit P d ℓ maxLen adv)
-    (isPPT_watersWordToBit P hd hℓ hmax_cpt hadv)
-  have hbound (n : ℕ) :=
-    advantage_watersWordIBE_le_watersBitIBE P d ℓ maxLen adv n (hmax n)
-  negligible using hbound
+    Encryption.IBESemanticOn (watersValidWord ℓ) encBits (watersWordIBE P d ℓ) :=
+  ibeSemanticOn_of_advantage_le (DecisionBDH.ibeSemanticOn_watersBitIBE P hDBDH hd hℓ)
+    fun adv hadv => by
+      obtain ⟨maxLen, hmax_cpt, hmax_pb, hmax⟩ := exists_watersWord_maxLen P hd hℓ hadv
+      exact ⟨watersWordToBit P d ℓ maxLen adv, fun n => Probability.dyadicSize (maxLen n),
+        isPPT_watersWordToBit P hd hℓ hmax_cpt hadv,
+        Probability.dyadicSize_polynomiallyBounded.comp hmax_pb,
+        fun n => advantage_watersWordIBE_le_watersBitIBE P d ℓ maxLen adv n (hmax n)⟩
 
 end PairingGroupFamily
 

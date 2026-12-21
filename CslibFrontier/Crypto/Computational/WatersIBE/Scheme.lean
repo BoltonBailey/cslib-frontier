@@ -17,9 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Waters-Style Identity-Based Encryption: Scheme, Word Encoding, and Correctness
@@ -261,25 +259,23 @@ private theorem typedDecrypt_eq_message (P : PairingGroupFamily) (d : P.G₀.Des
       P.pair_smul_generator_smul_generator, ← add_smul]
   have he2 : P.pair d (r • P.G₀.generator d) (t • (h • P.G₁.generator d)) =
       (r * h * t) • P.GT.generator d := by
-    rw [smul_smul t h, P.pair_smul_generator_smul_generator]
-    congr 1; ring
+    rw [smul_smul t h, P.pair_smul_generator_smul_generator, mul_comm t h, mul_assoc]
   have he0 : t • P.pair d (b • P.G₀.generator d) (a • P.G₁.generator d) =
       (a * b * t) • P.GT.generator d := by
-    rw [P.pair_smul_generator_smul_generator, smul_smul]
-    congr 1; ring
+    rw [P.pair_smul_generator_smul_generator, smul_smul, mul_comm b a, mul_comm t]
   dsimp only [typedDecrypt]
-  rw [he1, he2, he0, sub_eq_add_neg, ← neg_smul, add_assoc m, ← add_smul, add_assoc m, ← add_smul]
-  have hz : a * b * t + -(a * b * t + r * h * t) + r * h * t = 0 := by ring
-  rw [hz, zero_smul, add_zero]
+  rw [he1, he2, he0, sub_eq_add_neg, ← neg_smul, add_assoc m, ← add_smul, add_assoc m, ← add_smul,
+    neg_add, add_neg_cancel_left, neg_add_cancel, zero_smul, add_zero]
 
 /-- **Unconditional typed `IBE.Correct`** for `watersTypedIBE P d ℓ n`. -/
 theorem watersTypedIBE_correct (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc) (ℓ : ℕ → ℕ)
     (n : ℕ) : (watersTypedIBE P d ℓ n).Correct := by
   intro keys hkeys ident m sk hsk ct hct
-  simp only [watersTypedIBE] at hkeys hsk hct ⊢
-  supp_cases hkeys [typedSetup] with ⟨a, ha, b, hb, zh, hzh, zt, hzt, rfl⟩
-  supp_cases hsk [typedKeyGen] with ⟨r, hr, rfl⟩
-  supp_cases hct [typedEncrypt] with ⟨t, ht, rfl⟩
+  simp only [watersTypedIBE, typedSetup, typedKeyGen, typedEncrypt, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys hsk hct ⊢
+  rcases hkeys with ⟨a, _, b, _, zh, _, zt, _, rfl⟩
+  rcases hsk with ⟨r, _, rfl⟩
+  rcases hct with ⟨t, _, rfl⟩
   rw [watersTypedHash_smul (P.G₀.generator (d n)), watersTypedHash_smul (P.G₁.generator (d n))]
   simpa only [Nat.cast_mul] using typedDecrypt_eq_message P (d n) a b r t
     (watersScalarHash (P.G₀.order (d n)) zh zt ident.val) m
@@ -344,18 +340,14 @@ theorem computableInPolyTime_watersHashWord (F : PrimeOrderGroupFamily) :
       (fun p : F.Desc × List (List Bool) × List Bool => watersHashWord F p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd (encList encBits) encBits)) encBits := by
   let E := encProd F.encDesc (encProd (encList encBits) encBits)
-  have hinit : ComputableInPolyTime
-      (fun p : F.Desc × List (List Bool) × List Bool =>
-        if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []) E encBits := by
-    polytime
-  have hcap : ComputableInPolyTime
-      (fun p : F.Desc × List (List Bool) × List Bool =>
-        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length
-          (F.elemLenBound p.1)) E encUnary := by
-    polytime
+  let initFn (p : F.Desc × List (List Bool) × List Bool) :=
+    if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []
+  let capFn (p : F.Desc × List (List Bool) × List Bool) :=
+    max (initFn p).length (F.elemLenBound p.1)
+  have hinit : ComputableInPolyTime initFn E encBits := by polytime
+  have hcap : ComputableInPolyTime capFn E encUnary := by polytime
   have hlist : ComputableInPolyTime (fun p : F.Desc × List (List Bool) × List Bool =>
-      p.2.2.zip p.2.1.tail) E (encList (encProd encBool encBits)) := by
-    polytime
+      p.2.2.zip p.2.1.tail) E (encList (encProd encBool encBits)) := by polytime
   have hstep : ComputableInPolyTime
       (fun q : ((F.Desc × ℕ) × List Bool) × (Bool × List Bool) =>
         if q.2.1 then
@@ -363,33 +355,20 @@ theorem computableInPolyTime_watersHashWord (F : PrimeOrderGroupFamily) :
           if next.length ≤ q.1.1.2 then next else q.1.2
         else q.1.2)
       (encProd (encProd (encProd F.encDesc encUnary) encBits) (encProd encBool encBits))
-      encBits := by
-    polytime
-  have hpar : ComputableInPolyTime
-      (fun p : F.Desc × List (List Bool) × List Bool =>
-        (p.1, max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length
-          (F.elemLenBound p.1))) E (encProd F.encDesc encUnary) :=
-    (by fun_prop : ComputableInPolyTime (fun p : _ => p.1) E F.encDesc).prod hcap
+      encBits := by polytime
   refine ComputableInPolyTime.foldlWith_inv
     (step := fun (par : F.Desc × ℕ) (acc : List Bool) (a : Bool × List Bool) =>
       if a.1 then
         let next := F.add (par.1, acc, a.2)
         if next.length ≤ par.2 then next else acc
       else acc)
-    hpar hlist hinit hstep
-    (fun p acc => (encBits acc).length ≤
-      max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (F.elemLenBound p.1))
+    ((ComputableInPolyTime.fst F.encDesc _).prod hcap) hlist hinit hstep
+    (fun p acc => (encBits acc).length ≤ capFn p)
     (fun _ => Nat.le_max_left _ _) (fun p acc a _ hacc => ?_)
     hcap.polyBounded_length (fun _ _ h => by
       simpa only [encUnary_apply, List.length_replicate] using h)
-  dsimp only
-  by_cases ha : a.1
-  · simp only [ha, ↓reduceIte]
-    by_cases hlen : (F.add (p.1, acc, a.2)).length ≤
-        max (if p.2.1.isEmpty then F.encode p.1 0 else p.2.1.headD []).length (F.elemLenBound p.1)
-    · simp only [hlen, ↓reduceIte, encBits_apply]
-    · simp only [hlen, ↓reduceIte, hacc]
-  · simp only [ha, Bool.false_eq_true, ↓reduceIte, hacc]
+  dsimp only [encBits_apply] at hacc ⊢
+  split_ifs <;> assumption
 
 /-- Pack a Waters master public key `(g1One, g2Zero, uZero, uOne)` into a bit word. -/
 @[expose]
@@ -436,15 +415,13 @@ private def ctC1Word (ct : List Bool) : List Bool := undelimit (dropDelimited ct
 private def ctC2Word (ct : List Bool) : List Bool := dropDelimited (dropDelimited ct)
 
 /-- Packed secret keys are always non-empty. -/
-theorem packSK_ne_nil (d1 d2 : List Bool) : packSK d1 d2 ≠ [] := by
-  intro h
-  have hlen := congrArg List.length h
-  enc_len [packSK] at hlen
+theorem packSK_ne_nil (d1 d2 : List Bool) : packSK d1 d2 ≠ [] :=
+  List.ne_nil_of_length_pos
+    ((length_encProd encBits encBits (d1, d2)).symm ▸ Nat.add_pos_left (Nat.succ_pos _) _)
 
-private theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] := by
-  intro h
-  have hlen := congrArg List.length h
-  enc_len [packCT] at hlen
+private theorem packCT_ne_nil (c0 c1 c2 : List Bool) : packCT c0 c1 c2 ≠ [] :=
+  List.ne_nil_of_length_pos
+    ((length_encProd encBits _ (c0, c1, c2)).symm ▸ Nat.add_pos_left (Nat.succ_pos _) _)
 
 @[simp] theorem mpkG1One_packMPK (g1 g2 : List Bool) (u0 u1 : List (List Bool)) :
     mpkG1One (packMPK g1 g2 u0 u1) = g1 := by
@@ -521,37 +498,37 @@ section PolyTimePack
     (hg2 : ComputableInPolyTime g2 encIn encBits)
     (hu0 : ComputableInPolyTime u0 encIn (encList encBits))
     (hu1 : ComputableInPolyTime u1 encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => packMPK (g1 a) (g2 a) (u0 a) (u1 a)) encIn encBits := by
-  polytime [packMPK]
+    ComputableInPolyTime (fun a => packMPK (g1 a) (g2 a) (u0 a) (u1 a)) encIn encBits :=
+  ComputableInPolyTime.encoding_comp (hg1.prod (hg2.prod (hu0.prod hu1)))
 
 @[fun_prop] theorem computableInPolyTime_packSK {α : Type} {encIn : α ↪ List Bool}
     {d1 d2 : α → List Bool}
     (hd1 : ComputableInPolyTime d1 encIn encBits)
     (hd2 : ComputableInPolyTime d2 encIn encBits) :
-    ComputableInPolyTime (fun a => packSK (d1 a) (d2 a)) encIn encBits := by
-  polytime [packSK]
+    ComputableInPolyTime (fun a => packSK (d1 a) (d2 a)) encIn encBits :=
+  ComputableInPolyTime.encoding_comp (hd1.prod hd2)
 
 @[fun_prop] theorem computableInPolyTime_packCT {α : Type} {encIn : α ↪ List Bool}
     {c0 c1 c2 : α → List Bool}
     (hc0 : ComputableInPolyTime c0 encIn encBits)
     (hc1 : ComputableInPolyTime c1 encIn encBits)
     (hc2 : ComputableInPolyTime c2 encIn encBits) :
-    ComputableInPolyTime (fun a => packCT (c0 a) (c1 a) (c2 a)) encIn encBits := by
-  polytime [packCT]
+    ComputableInPolyTime (fun a => packCT (c0 a) (c1 a) (c2 a)) encIn encBits :=
+  ComputableInPolyTime.encoding_comp (hc0.prod (hc1.prod hc2))
 
 /-- Extracting the `G₁`-side `g₁^α` word `mpkG1One` from an encoded MPK is computable in
 polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_mpkG1One {α : Type} {encIn : α ↪ List Bool}
     {mpk : α → List Bool} (h : ComputableInPolyTime mpk encIn encBits) :
-    ComputableInPolyTime (fun a => mpkG1One (mpk a)) encIn encBits := by
-  polytime [mpkG1One]
+    ComputableInPolyTime (fun a => mpkG1One (mpk a)) encIn encBits :=
+  ComputableInPolyTime.undelimit.comp h
 
 /-- Extracting the `G₀`-side `g₂` word `mpkG2Zero` from an encoded MPK is computable in
 polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_mpkG2Zero {α : Type} {encIn : α ↪ List Bool}
     {mpk : α → List Bool} (h : ComputableInPolyTime mpk encIn encBits) :
-    ComputableInPolyTime (fun a => mpkG2Zero (mpk a)) encIn encBits := by
-  polytime [mpkG2Zero]
+    ComputableInPolyTime (fun a => mpkG2Zero (mpk a)) encIn encBits :=
+  ComputableInPolyTime.undelimit.comp (ComputableInPolyTime.dropDelimited.comp h)
 
 end PolyTimePack
 
@@ -760,8 +737,12 @@ theorem computableInPolyTime_watersDecryptEncoded (P : PairingGroupFamily) {d : 
 @[fun_prop]
 theorem computableInPolyTime_bitToGTWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun p : P.G₀.Desc × Bool => bitToGTWord P p.1 p.2)
-      (encProd P.G₀.encDesc encBool) encBits := by
-  polytime [bitToGTWord]
+      (encProd P.G₀.encDesc encBool) encBits :=
+  ComputableInPolyTime.ite (ComputableInPolyTime.snd P.G₀.encDesc encBool)
+    (P.GT.toFamily.computableInPolyTime_encode_generator
+      (ComputableInPolyTime.fst P.G₀.encDesc encBool))
+    (P.GT.toFamily.computableInPolyTime_encode_zero
+      (ComputableInPolyTime.fst P.G₀.encDesc encBool))
 
 /-- `watersDecryptBit` is computable in polynomial time. -/
 @[fun_prop]
@@ -859,8 +840,8 @@ private theorem eval_watersSetup_eq_map (P : PairingGroupFamily) (d : ℕ → P.
         (fun km => (km.1.encode, km.2.encode)) := by
   simp only [watersSetup, typedSetup, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
     PMF.pure_map]
-  refine congrArg _ (funext fun a => congrArg _ (funext fun b =>
-    congrArg _ (funext fun zHead => congrArg _ (funext fun zTail => ?_))))
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
+    congrArg (PMF.bind _) (funext fun zHead => congrArg (PMF.bind _) (funext fun zTail => ?_))))
   simp only [TypedMPK.encode, TypedMSK.encode, List.map_cons, List.map_map, Function.comp_def,
     P.G₀.smul_encode, P.G₁.smul_encode]
 
@@ -872,7 +853,7 @@ private theorem eval_watersKeyGen_encode (P : PairingGroupFamily) (d : ℕ → P
   simp only [watersKeyGen, typedKeyGen, hlen, ↓reduceIte, TypedMSK.encode, mskSecretWord_packMSK,
     mskUZero_packMSK, watersHashWord_encode, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
     PMF.pure_map]
-  refine congrArg _ (funext fun r => ?_)
+  refine congrArg (PMF.bind _) (funext fun r => ?_)
   simp only [TypedSK.encode, P.G₀.smul_encode, P.G₀.add_encode]
 
 private theorem eval_watersEncryptEncoded_encode (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
@@ -884,7 +865,7 @@ private theorem eval_watersEncryptEncoded_encode (P : PairingGroupFamily) (d : �
   simp only [watersEncryptEncoded, typedEncrypt, hlen, ↓reduceIte, TypedMPK.encode,
     mpkUOne_packMPK, mpkG2Zero_packMPK, mpkG1One_packMPK, watersHashWord_encode P.G₁.toFamily,
     P.pairEncoded_encode, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  refine congrArg _ (funext fun t => ?_)
+  refine congrArg (PMF.bind _) (funext fun t => ?_)
   simp only [TypedCiphertext.encode, P.GT.smul_encode, P.GT.add_encode, P.G₁.smul_encode]
 
 /-- Word-level `watersDecryptEncoded` on `sk.encode` and `ct.encode` agrees with `typedDecrypt`
@@ -924,8 +905,9 @@ theorem decrypt_watersEncryptEncoded (P : PairingGroupFamily) (d : ℕ → P.G�
   obtain ⟨skT, hskT, rfl⟩ := hsk
   rw [eval_watersEncryptEncoded_encode P d ℓ n mpk idSub m, PMF.mem_support_map_iff] at hct
   obtain ⟨ctT, hctT, rfl⟩ := hct
-  have hdec := watersTypedIBE_correct P d ℓ n (mpk, msk) hkm idSub m skT hskT ctT hctT
-  dsimp only [watersTypedIBE] at hdec
+  have hcorr := watersTypedIBE_correct P d ℓ n
+  dsimp only [IBE.Correct, watersTypedIBE] at hcorr
+  have hdec := hcorr (mpk, msk) hkm idSub m skT hskT ctT hctT
   rw [watersDecryptEncoded_encode, hdec, Option.map_some]
 
 /-- **Word-level correctness of `watersBitIBE`** for every identity of length `ℓ n` and every bit
@@ -961,12 +943,13 @@ theorem decrypt_watersEncryptWord (P : PairingGroupFamily) (d : ℕ → P.G₀.D
     {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (watersEncryptWord P d ℓ n keys.1 ident m)).support) :
     watersDecryptWord P d n sk ct = some m := by
-  simp only [watersEncryptWord, hlen, beq_self_eq_true, ↓reduceIte] at hct
-  supp_cases hct with ⟨cts, hcts, rfl⟩
+  simp only [watersEncryptWord, hlen, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hct
+  rcases hct with ⟨cts, hcts, rfl⟩
   have hskEmpty : sk.isEmpty = false := by
-    supp_cases hkeys [watersSetup] with ⟨_, _, _, _, _, _, _, _, rfl⟩
-    simp only [watersKeyGen, hlen, beq_self_eq_true, ↓reduceIte] at hsk
-    supp_cases hsk with ⟨_, _, rfl⟩
+    simp only [watersKeyGen, hlen, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsk
+    rcases hsk with ⟨_, _, rfl⟩
     exact List.isEmpty_eq_false_iff.mpr (packSK_ne_nil _ _)
   have hall : ∀ (ms : List Bool) (cs : List (List Bool)),
       cs ∈ (ProbComp.eval (ms.mapM fun b =>
@@ -976,21 +959,20 @@ theorem decrypt_watersEncryptWord (P : PairingGroupFamily) (d : ℕ → P.G₀.D
     intro ms cs hcs
     induction ms generalizing cs with
     | nil =>
-      rw [List.mapM_nil] at hcs
-      supp_cases hcs with ⟨rfl⟩
+      rcases (PMF.mem_support_pure_iff _ _).mp hcs with rfl
       exact ⟨rfl, rfl⟩
     | cons b ms ih =>
-      rw [List.mapM_cons] at hcs
-      supp_cases hcs with ⟨c, hc, cs', hcs', rfl⟩
-      have hbit := decrypt_watersEncryptBit P d ℓ n hkeys hlen b hsk hc
-      dsimp only [watersBitIBE] at hbit
+      simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcs
+      rcases hcs with ⟨c, hc, cs', hcs', rfl⟩
+      have hbit : watersDecryptBit P d n sk c = some b :=
+        decrypt_watersEncryptBit P d ℓ n hkeys hlen b hsk hc
       obtain ⟨hrest, hmap⟩ := ih cs' hcs'
       simp only [List.all_cons, List.map_cons, hbit, Option.isSome_some, Bool.true_and,
         Option.getD_some, hrest, hmap, and_self]
   obtain ⟨h1, h2⟩ := hall m cts hcts
-  have hmapId : List.map (⇑encBits) cts = cts := List.map_id cts
   simp only [watersDecryptWord, hskEmpty, Bool.false_eq_true, ↓reduceIte, frames_encList,
-    hmapId, h1, h2]
+    show List.map (⇑encBits) cts = cts from List.map_id cts, h1, h2]
 
 end WatersIBE
 

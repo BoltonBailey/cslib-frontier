@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.WatersIBE.Partition
 public import CslibFrontier.Crypto.Computational.WatersIBE.Scheme
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Decision BDH Simulator and Reduction Efficiency for Waters-Style IBE
@@ -260,6 +257,22 @@ private theorem watersSimKeyHandler_eq (P : PairingGroupFamily) (ℓ : ℕ → �
   unfold watersSimKeyHandler watersSimKeyReply
   split_ifs <;> simp
 
+private theorem computableInPolyTime_watersSimFMod :
+    ComputableInPolyTime
+      (fun p : ℕ × ℕ × ℕ × ℕ × List ℕ × List Bool =>
+        watersSimFMod p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
+      (encProd encNat (encProd encNat (encProd encNat (encProd encNat
+        (encProd (encList encNat) encBits))))) encNat := by
+  realize_ppt [watersSimFMod]
+
+private theorem computableInPolyTime_watersSimChallengeCT (P : PairingGroupFamily) :
+    ComputableInPolyTime
+      (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × ℕ × List ℕ × List Bool =>
+        watersSimChallengeCT P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2)
+      (encProd P.G₀.encDesc (encProd encBits (encProd encBits (encProd encBits
+        (encProd encNat (encProd (encList encNat) encBits)))))) encBits := by
+  realize_ppt [watersSimChallengeCT]
+
 private theorem isPPTOn_watersSimKeyReply (P : PairingGroupFamily) {ℓ : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
     IsPPTOn (encProd (encWatersSimCaller P) encBits) (encProd encBits encBool)
@@ -267,7 +280,8 @@ private theorem isPPTOn_watersSimKeyReply (P : PairingGroupFamily) {ℓ : ℕ �
   have _ : ComputableInPolyTime
       (fun p : WatersSimCaller P × List Bool × ℕ => watersSimKeyWord P p.1 p.2.1 p.2.2)
       (encProd (encWatersSimCaller P) (encProd encBits encNat)) (encProd encBits encBool) := by
-    realize_ppt [watersSimKeyWord, watersSimFMod]
+    have _ := computableInPolyTime_watersSimFMod
+    realize_ppt [watersSimKeyWord]
   realize_ppt [watersSimKeyReply]
 
 @[local fun_prop]
@@ -303,15 +317,19 @@ private theorem isPPTOn_run_watersSimKeyHandler (P : PairingGroupFamily) {ℓ : 
     (initial := init) (resources := resources)
     harg hhandler hinit (fun _ _ => True) (fun _ => trivial) (by realize_ppt [resources])
   refine hrun fun a req st _ res hres => ?_
-  rw [watersSimKeyHandler_eq] at hres
-  supp_cases hres with ⟨r, hr, rfl⟩
+  rw [watersSimKeyHandler_eq, ProbComp.eval_map, PMF.mem_support_map_iff] at hres
+  rcases hres with ⟨r, hr, rfl⟩
   have hrlen := hR (caller a, req.2) r hr
   have hbool (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   refine ⟨trivial, ?_, ?_⟩
   · dsimp only [resources]
-    enc_len [hbool] at hrlen ⊢
+    rw [length_encProd, encBits_apply] at hrlen
+    omega
   · dsimp only [resources]
-    enc_len [encWatersSimState_apply, hbool]
+    rw [encWatersSimState_apply, encWatersSimState_apply, length_encProd, length_encProd,
+      hbool, hbool, encList_cons, List.length_append, length_delimit, encBits_apply]
+    dsimp only
+    omega
 
 @[local fun_prop]
 private theorem isPPTOn_run_watersSimKeyHandler_choose (P : PairingGroupFamily) {ℓ : ℕ → ℕ}
@@ -353,6 +371,23 @@ private theorem isPPTOn_run_watersSimKeyHandler_guess (P : PairingGroupFamily) {
         (program (nFn a) (stFn a) (ctFn a))).run (init a)) :=
   isPPTOn_run_watersSimKeyHandler P hℓ hprogram hcaller (hn.prod (hst.prod hct)) hinit
 
+private theorem computableInPolyTime_watersSimBuild (P : PairingGroupFamily) {M_bound : ℕ → ℕ}
+    (hM : ComputableInPolyTime M_bound encUnary encUnary) :
+    ComputableInPolyTime
+      (fun p : ℕ × P.G₀.Desc × List Bool × List Bool × List Bool ×
+          ℕ × ℕ × List ℕ × ℕ × List ℕ =>
+        watersSimBuild P M_bound p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1
+          p.2.2.2.2.2.1 p.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1
+          p.2.2.2.2.2.2.2.2.2)
+      (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits (encProd encBits
+        (encProd encNat (encProd encNat (encProd (encList encNat)
+          (encProd encNat (encList encNat))))))))))
+      (encWatersSimCaller P) := by
+  have _ : ComputableInPolyTime (fun n => Cslib.Probability.dyadicSize (M_bound n))
+      encUnary encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_dyadicSize.comp hM)
+  realize_ppt [watersSimBuild]
+
 @[local fun_prop]
 private theorem isPPTOn_watersSimSetup (P : PairingGroupFamily) {ℓ M_bound : ℕ → ℕ}
     (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
@@ -360,16 +395,14 @@ private theorem isPPTOn_watersSimSetup (P : PairingGroupFamily) {ℓ M_bound : �
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits))))
       (encWatersSimCaller P)
       (fun p => watersSimSetup P ℓ M_bound p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  have _ : ComputableInPolyTime (fun n => Cslib.Probability.dyadicSize (M_bound n))
-      encUnary encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_dyadicSize.comp hM)
+  have _ := computableInPolyTime_watersSimBuild P hM
   have _ : IsPPTOn encUnary encNat (fun n => ProbComp.sampleDyadicIndex (ℓ n)) :=
     ((isPPTOn_sampleDyadicIndex hℓ).map ComputableInPolyTime.unary_to_binary).congr fun n => by
       simp only [ProbComp.eval_map]; exact PMF.map_id _
   have _ : IsPPTOn encUnary encNat (fun n => ProbComp.sampleDyadicIndex (M_bound n)) :=
     ((isPPTOn_sampleDyadicIndex hM).map ComputableInPolyTime.unary_to_binary).congr fun n => by
       simp only [ProbComp.eval_map]; exact PMF.map_id _
-  realize_ppt [watersSimSetup, watersSimBuild]
+  realize_ppt [watersSimSetup]
 
 /-- **The adaptive Waters Decision BDH distinguisher is uniform strict PPT** whenever `d`, `ℓ`,
 `M_bound`, and `isElemT` are polynomial-time and `adv` is uniform strict oracle PPT. -/
@@ -383,11 +416,13 @@ theorem isPPT_watersDBDHDistinguisher (P : PairingGroupFamily)
     (hisElem : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
     (hadv : adv.IsPPT encBits) (bit : Bool) :
     (watersDBDHDistinguisher P d ℓ M_bound isElemT adv bit).IsPPT := by
+  have _ := computableInPolyTime_watersSimFMod
+  have _ := computableInPolyTime_watersSimChallengeCT P
   have _ := isPPTOn_watersSimSetup P hℓ hM
   have _ := hadv.choose.on
   have _ := hadv.guess
   realize_ppt [PairingGroupFamily.DBDHDistinguisher.IsPPT, watersDBDHDistinguisher,
-    watersSimChallengeCT, watersSimFMod, choiceId, choiceMsg₀, choiceMsg₁, choiceState]
+    choiceId, choiceMsg₀, choiceMsg₁, choiceState]
 
 /-! ### Random Decision BDH World Hides the Challenge Bit -/
 
@@ -429,7 +464,7 @@ private theorem eval_dbdhRandom_mask (P : PairingGroupFamily)
         return !out2.2.aborted &&
           watersValidEncoded P d ℓ isElemT n caller.mpk (ident, m0) (ident, m1) &&
           !(out2.2.queried.contains ident) && fZero && out2.1)) := by
-  relabel_uniform (Equiv.addLeft mLog) with u
+  conv_rhs => rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft mLog)]
   simp only [watersSimChallengeCT, hmW, P.GT.add_encode, Equiv.coe_addLeft, add_smul]
 
 /-- **Random Decision BDH world hides the challenge bit**: when `isElemT` admits only canonical
@@ -445,39 +480,15 @@ theorem dbdhRandomGame_watersDBDHDistinguisher_eq (P : PairingGroupFamily)
         (watersDBDHDistinguisher P d ℓ M_bound isElemT adv true) n := by
   simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup, eval_dbdhRandomExperiment,
     PMF.pure_bind]
-  refine congrArg _ (funext fun a => congrArg _ (funext fun b => congrArg _ (funext fun c => ?_)))
-  have hswap (bit : Bool) :
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun zS =>
-        ProbComp.eval (watersDBDHDistinguisher P d ℓ M_bound isElemT adv bit n (d n)
-          (a • P.G₀.generator (d n)) (a • P.G₁.generator (d n)) (b • P.G₀.generator (d n))
-          (c • P.G₁.generator (d n)) (zS • P.GT.generator (d n)))) =
-      (ProbComp.eval (watersSimSetup P ℓ M_bound n (d n)
-        (P.G₀.encode (d n) (a • P.G₀.generator (d n)))
-        (P.G₁.encode (d n) (a • P.G₁.generator (d n)))
-        (P.G₀.encode (d n) (b • P.G₀.generator (d n))))).bind fun caller =>
-      (ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-          (watersSimKeyHandler P ℓ caller))
-        (adv.choose n caller.mpk)).run ⟨false, []⟩)).bind fun out1 =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order (d n)))).bind fun zS =>
-        ProbComp.eval (do
-          let ct := watersSimChallengeCT P (d n) (P.G₁.encode (d n) (c • P.G₁.generator (d n)))
-            (P.GT.encode (d n) (zS • P.GT.generator (d n)))
-            (if bit then choiceMsg₁ out1 else choiceMsg₀ out1) caller.yH caller.yT (choiceId out1)
-          let out2 ← (OracleComp.interpret
-            (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-              (watersSimKeyHandler P ℓ caller))
-            (adv.guess n (choiceState out1) ct)).run out1.2
-          let fZero := watersSimFMod (P.G₀.order (d n)) caller.kIdx caller.mMod caller.xH caller.xT
-            (choiceId out1) == 0
-          return !out2.2.aborted &&
-            watersValidEncoded P d ℓ isElemT n caller.mpk
-              (choiceId out1, choiceMsg₀ out1) (choiceId out1, choiceMsg₁ out1) &&
-            !(out2.2.queried.contains (choiceId out1)) && fZero && out2.1) := by
-    simp only [watersDBDHDistinguisher]
-    pmf_swap
-  rw [hswap false, hswap true]
-  refine congrArg _ (funext fun caller => congrArg _ (funext fun out1 => ?_))
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b =>
+    congrArg (PMF.bind _) (funext fun c => ?_)))
+  simp only [watersDBDHDistinguisher, ProbComp.eval_bind]
+  conv_lhs => rw [PMF.bind_comm]
+  conv_rhs => rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun caller => ?_)
+  conv_lhs => rw [PMF.bind_comm]
+  conv_rhs => rw [PMF.bind_comm]
+  refine congrArg (PMF.bind _) (funext fun out1 => ?_)
   rcases out1 with ⟨⟨⟨ident, m0, m1⟩, state1⟩, st1⟩
   dsimp only [choiceId, choiceMsg₀, choiceMsg₁, choiceState]
   by_cases hvalid :
@@ -489,12 +500,11 @@ theorem dbdhRandomGame_watersDBDHDistinguisher_eq (P : PairingGroupFamily)
     obtain ⟨m0Log, rfl⟩ := P.GT.toFamily.smul_generator_surjective (d n) m0G
     obtain ⟨m1Log, rfl⟩ := P.GT.toFamily.smul_generator_surjective (d n) m1G
     simp only [Bool.false_eq_true, ↓reduceIte]
-    exact (eval_dbdhRandom_mask P d ℓ isElemT adv n caller st1 state1 ident m0 m1 c m0Log
-      hm0).trans (eval_dbdhRandom_mask P d ℓ isElemT adv n caller st1 state1 ident m0 m1 c m1Log
-      hm1).symm
+    simpa only [ProbComp.eval_bind] using
+      (eval_dbdhRandom_mask P d ℓ isElemT adv n caller st1 state1 ident m0 m1 c m0Log hm0).trans
+        (eval_dbdhRandom_mask P d ℓ isElemT adv n caller st1 state1 ident m0 m1 c m1Log hm1).symm
   · have hvf : watersValidEncoded P d ℓ isElemT n caller.mpk (ident, m0) (ident, m1) = false :=
       Bool.eq_false_iff.mpr hvalid
-    simp only [hvf, Bool.and_false, Bool.false_and, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_const]
+    simp only [hvf, Bool.and_false, Bool.false_and, ProbComp.eval_pure, PMF.bind_const]
 
 end Cslib.Crypto.WatersIBE
