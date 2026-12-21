@@ -187,14 +187,18 @@ private theorem prior_exec (space : Space T n j r w) (v u : Fin n) (x : Data 16)
   · wram_exec [addPrior, index, vertex, cfg.vertex, h]
     exact ⟨rfl, by rw [ite_eq_right h, Nat.xor_zero]; rfl⟩
 
+/-- Agreement on the eight input registers preserves the query configuration. -/
+theorem Ready.of_agree {x y : Data 16} {v : ℕ} (cfg : Ready T j v x)
+    (eq : ∀ h : Fin 16, h.val < 8 → y.regs h = x.regs h) : Ready T j v y := by
+  have atReg (i : Fin 16) (hi : i.val < 8 := by decide) := eq i hi
+  exact ⟨(atReg 0).trans cfg.vertex, (atReg 1).trans cfg.degree, (atReg 2).trans cfg.targets,
+    (atReg 3).trans cfg.inverse, (atReg 4).trans cfg.shifts, (atReg 5).trans cfg.offsets,
+    (atReg 6).trans cfg.low, (atReg 7).trans cfg.palette⟩
+
 private theorem ready_of_run {x y : Data 16} {c : Code .exact 16} {t v : ℕ}
     (cfg : Ready T j v x) (run : ExecWithin w c x y t) (keep : 8 ≤ c.writeStart) :
-    Ready T j v y := by
-  have eq (i : Fin 16) (hi : i.val < 8 := by decide) : y.regs i = x.regs i :=
-    run.regs_eq (Code.preserves_of_writeStart keep hi)
-  exact ⟨(eq 0).trans cfg.vertex, (eq 1).trans cfg.degree, (eq 2).trans cfg.targets,
-    (eq 3).trans cfg.inverse, (eq 4).trans cfg.shifts, (eq 5).trans cfg.offsets,
-    (eq 6).trans cfg.low, (eq 7).trans cfg.palette⟩
+    Ready T j v y :=
+  cfg.of_agree (fun _ hi => run.regs_eq (Code.preserves_of_writeStart keep hi))
 
 private theorem local_keep {d : ℕ} (site : Fin 16) (a : Fin (d + 1)) :
     8 ≤ (addLocal site a).writeStart := by
