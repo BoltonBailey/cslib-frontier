@@ -102,14 +102,6 @@ local notation "widths" =>
 local notation "key" => step.incidentSlotKey v piece
 local notation "eval" => step.preparedTerm N term S grid
 
-/-- Renumbering a family of bit strings preserves each width and word together. -/
-private theorem numberedWord_eq {X Y : Type} (f : X ≃ Y) (w : X → ℕ)
-    (supplied : (b : Y) → BitString (w (f.symm b))) (a : X) :
-    (⟨w a, ((Equiv.piCongrLeft' (fun x => BitString (w x)) f).symm supplied) a⟩ :
-      PreparedWord) = ⟨w (f.symm (f a)), supplied (f a)⟩ := by
-  rw [Equiv.piCongrLeft'_symm_apply]
-  exact Sigma.ext (congrArg w (f.symm_apply_apply a).symm) (by simp)
-
 /-- The immediate prepared departure or arrival record at this piece is the exact numbered
 word transported by the output arc numbering. -/
 theorem prepare_mapPieceChild :
@@ -119,7 +111,7 @@ theorem prepare_mapPieceChild :
   let z := B.route a
   have physical : (⟨widths i, step.packedArguments term v bits piece⟩ : PreparedWord) =
       ⟨(step.outputNumbering.network term.network).width a, bits a⟩ :=
-    numberedWord_eq step.outputNumbering.edges term.network.width bits (piece).val
+    PreparedWord.reindex_eq step.outputNumbering.edges term.network.width bits (piece).val
   change (step.prepareWord N term v S grid h bits
     (.inl (if BinaryLane.site a = v then .inl a.slot else .inr (Arc.slot z)))) = _
   have atHere : BinaryLane.site a = v ∨ BinaryLane.site z = v := by

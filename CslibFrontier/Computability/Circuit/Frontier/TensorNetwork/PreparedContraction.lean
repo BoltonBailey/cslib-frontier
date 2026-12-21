@@ -58,6 +58,14 @@ open Finset Compressor
 /-- A prepared bit field with its exact physical width. -/
 abbrev PreparedWord := (width : ℕ) × BitString width
 
+/-- Renumbering a family of bit strings preserves each width and word together. -/
+theorem PreparedWord.reindex_eq {X Y : Type*} (f : X ≃ Y) (w : X → ℕ)
+    (supplied : (b : Y) → BitString (w (f.symm b))) (a : X) :
+    (⟨w a, ((Equiv.piCongrLeft' (fun x => BitString (w x)) f).symm supplied) a⟩ :
+      PreparedWord) = ⟨w (f.symm (f a)), supplied (f a)⟩ := by
+  rw [Equiv.piCongrLeft'_symm_apply]
+  exact Sigma.ext (congrArg w (f.symm_apply_apply a).symm) (by simp)
+
 /-- The local contraction data of a chosen physical history. -/
 structure PreparedContraction {V E W F K : Type} [Finite V] [CommSemiring K]
     {src dst : E → V} {src' dst' : F → W}

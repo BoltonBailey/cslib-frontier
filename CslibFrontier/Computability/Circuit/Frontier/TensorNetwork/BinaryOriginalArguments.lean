@@ -24,12 +24,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
 open Geometry
 
-private theorem transport_packedWord {A : Type} (width : A → ℕ) {a b : A}
-    (h : a = b) (word : BitString (width a)) :
-    (⟨width b, h ▸ word⟩ : PreparedWord) = ⟨width a, word⟩ := by
-  cases h
-  rfl
-
 private theorem oldAssignment_departure {X T L : Type} {d : ℕ}
     [DecidableEq X] [DecidableEq T] [DecidableEq L] (G : Geometry X T L d)
     (width : Dart X T L d → ℕ) (u : OldPosition X T L d) (args : G.OldArgs width u)
@@ -69,11 +63,7 @@ private theorem originalArguments_numberedWord (e : Arc n (2 ^ j) (shrinkBits j 
       PreparedWord) = ⟨(step.inputNetwork N).width (num.edges e), assignment (num.edges e)⟩ := by
   intro num assignment
   let transported (b) : BitString (N.width (num.edges.symm b)) := assignment b
-  change (⟨N.width e, (Equiv.piCongrLeft' (fun a => BitString (N.width a)) num.edges).symm
-    transported e⟩ : PreparedWord) = ⟨N.width (num.edges.symm (num.edges e)),
-      transported (num.edges e)⟩
-  rw [Equiv.piCongrLeft'_symm_apply]
-  exact transport_packedWord N.width (num.edges.symm_apply_apply e) _
+  exact PreparedWord.reindex_eq num.edges N.width transported e
 
 /-- The original callback reads the supplied departure half-field on that
 same numbered dart. Equality of packed words includes equality of widths. -/
