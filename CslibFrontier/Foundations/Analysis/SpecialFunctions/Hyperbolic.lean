@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
+import Mathlib.Analysis.SpecialFunctions.Exp
 
 /-!
 # Elementary bounds for hyperbolic functions
@@ -20,6 +21,8 @@ power series term by term.
 
 * `Real.sinh_le_mul_exp_half_sq`: `sinh x ≤ x · exp (x² / 2)` for `x ≥ 0`.
 * `Real.cosh_add_mul_sinh_le_exp`: `cosh s + m · sinh s ≤ exp (m s + s² / 2)` for `m, s ≥ 0`.
+* `Cslib.ForMathlib.Real.exp_abs_div_two_le_cosh`: `exp |x| / 2 ≤ cosh x`.
+* `Cslib.ForMathlib.Real.tendsto_tanh_atTop`: `tanh x → 1` as `x → ∞`.
 * `Cslib.ForMathlib.Real.tanh_nonneg_iff`: `0 ≤ tanh x ↔ 0 ≤ x`.
 * `Real.sinh_le_mul_cosh`, `Cslib.ForMathlib.Real.tanh_le_self`: `sinh x ≤ x · cosh x` and
   `tanh x ≤ x` for `x ≥ 0`.
@@ -86,6 +89,11 @@ theorem tanh_le_self {x : ℝ} (hx : 0 ≤ x) : tanh x ≤ x := by
   rw [tanh_eq_sinh_div_cosh, div_le_iff₀ (cosh_pos x)]
   exact sinh_le_mul_cosh hx
 
+/-- `exp |x| / 2 ≤ cosh x` for every `x : ℝ`. -/
+theorem exp_abs_div_two_le_cosh (x : ℝ) : exp |x| / 2 ≤ cosh x := by
+  rw [← cosh_abs, cosh_eq]
+  linarith [exp_pos (-|x|)]
+
 end Cslib.ForMathlib.Real
 
 namespace Real
@@ -102,3 +110,22 @@ theorem tanh_half_le_exp_sub_one {x : ℝ} (hx : 0 ≤ x) : tanh (x / 2) ≤ exp
   exact div_le_self (by linarith [one_le_exp hx]) (by linarith [exp_pos x])
 
 end Real
+
+namespace Cslib.ForMathlib.Real
+
+/-- `tanh x` tends to `1` as `x → ∞`. -/
+theorem tendsto_tanh_atTop : Filter.Tendsto tanh Filter.atTop (nhds 1) := by
+  have hlim : Filter.Tendsto
+      (fun x : ℝ => (1 - exp (-(2 * x))) / (1 + exp (-(2 * x)))) Filter.atTop (nhds 1) := by
+    have hexp : Filter.Tendsto (fun x : ℝ => exp (-(2 * x))) Filter.atTop (nhds 0) :=
+      tendsto_exp_atBot.comp (Filter.tendsto_neg_atBot_iff.mpr
+        (Filter.tendsto_id.const_mul_atTop zero_lt_two))
+    simpa [Pi.div_def] using (tendsto_const_nhds.sub hexp).div (tendsto_const_nhds.add hexp)
+      (show (1 + 0 : ℝ) ≠ 0 by simp)
+  refine hlim.congr fun x => ?_
+  simpa [mul_div_cancel_left₀ _ (two_ne_zero : (2 : ℝ) ≠ 0), exp_neg] using
+    (show (1 - (exp (2 * x))⁻¹) / (1 + (exp (2 * x))⁻¹) =
+        (exp (2 * x) - 1) / (exp (2 * x) + 1) by
+      field_simp [(exp_pos (2 * x)).ne']).trans (tanh_half_eq_exp_sub_one_div (2 * x)).symm
+
+end Cslib.ForMathlib.Real

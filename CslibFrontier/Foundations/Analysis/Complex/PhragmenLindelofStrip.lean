@@ -30,6 +30,8 @@ Mathlib's vertical-strip Phragmén–Lindelöf principle (`PhragmenLindelof.vert
 * `Cslib.ForMathlib.Complex.norm_le_on_closed_strip_of_quadratic_exp_growth`: extends a constant
   vertical-edge bound `‖f s‖ ≤ C` across the closed strip `a ≤ s.re ≤ b` under
   quadratic-exponential growth.
+* `Cslib.ForMathlib.Complex.add_re_le_norm_add_ofReal`: lower bound `a + Q ≤ ‖s + Q‖` for
+  `a ≤ s.re`.
 * `Cslib.ForMathlib.Complex.norm_le_on_closed_strip_of_norm_add_pow_le`: extends a shifted
   power boundary bound `‖f s‖ ≤ H * ‖s + Q‖ ^ k` (`0 < a + Q`, `k : ℕ`) across `a ≤ s.re ≤ b`
   with no constant loss.
@@ -124,7 +126,7 @@ theorem norm_le_on_closed_strip_of_quadratic_exp_growth {E : Type*}
     (isBigO_exp_exp_of_quadratic_exp_growth hab hgrowth) hleft hright hs.1 hs.2
 
 /-- Lower bound `a + Q ≤ ‖s + (Q : ℂ)‖` on the half-plane `a ≤ s.re`. -/
-private theorem add_re_le_norm_add_ofReal {a Q : ℝ} {s : ℂ} (hs : a ≤ s.re) :
+theorem add_re_le_norm_add_ofReal {a Q : ℝ} {s : ℂ} (hs : a ≤ s.re) :
     a + Q ≤ ‖s + (Q : ℂ)‖ := by
   have hre : a + Q ≤ (s + (Q : ℂ)).re := by simp [hs]
   exact hre.trans (Complex.re_le_norm _)

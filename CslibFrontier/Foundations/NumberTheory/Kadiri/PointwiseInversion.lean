@@ -14,8 +14,9 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 
 import CslibFrontier.Foundations.Analysis.LaplaceTransform.BilateralInversion
+import CslibFrontier.Foundations.MeasureTheory.Integral.ExpDecay
+import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.MeasureTheory.Integral.Asymptotics
-import Mathlib.MeasureTheory.Integral.ExpDecay
 
 /-!
 # Pointwise Truncated Vertical-Line Inversion for Kadiri Test Functions
@@ -55,20 +56,6 @@ open Complex Filter MeasureTheory
 open Cslib.ForMathlib.LaplaceTransform
 open scoped Topology
 
-private lemma integrable_exp_neg_mul_abs {c : ℝ} (hc : 0 < c) :
-    Integrable (fun y : ℝ => Real.exp (-c * |y|)) := by
-  have hloc : LocallyIntegrable (fun y : ℝ => Real.exp (-c * |y|)) volume :=
-    (by fun_prop : Continuous fun y : ℝ => Real.exp (-c * |y|)).locallyIntegrable
-  have hsymm : (norm ∘ fun y : ℝ => Real.exp (-c * |y|)) =ᵐ[volume]
-      (norm ∘ (fun y : ℝ => Real.exp (-c * |y|)) ∘ Neg.neg) :=
-    Filter.Eventually.of_forall fun y => by simp [abs_neg]
-  have ho : (fun y : ℝ => Real.exp (-c * |y|)) =O[Filter.atTop] fun y : ℝ => Real.exp (-c * y) :=
-    Asymptotics.IsBigO.of_bound 1 (Filter.eventually_ge_atTop (0 : ℝ) |>.mono fun y hy => by
-      rw [Real.norm_of_nonneg (Real.exp_pos _).le, Real.norm_of_nonneg (Real.exp_pos _).le,
-        abs_of_nonneg hy, one_mul])
-  exact hloc.integrable_of_isBigO_atTop_of_norm_isNegInvariant hsymm ho
-    ⟨Set.Ioi 0, Filter.Ioi_mem_atTop 0, exp_neg_integrableOn_Ioi 0 hc⟩
-
 private lemma kadiri_laplace_source_integrable_of_decay {φ : ℝ → ℂ} (hφ : Differentiable ℝ φ)
     {b : ℝ}
     (hφ_decay : (fun x : ℝ => φ x * Complex.exp ((x : ℂ) / 2))
@@ -106,7 +93,7 @@ private lemma kadiri_laplace_source_integrable_of_decay {φ : ℝ → ℂ} (hφ 
           rw [Real.norm_of_nonneg (Real.exp_pos _).le]
           exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr hexp) (le_max_right C 0))
   exact hg_loc.integrable_of_isBigO_cocompact hbig
-    ((integrable_exp_neg_mul_abs hc).integrableAtFilter _)
+    ((Cslib.ForMathlib.MeasureTheory.integrable_exp_neg_mul_abs hc).integrableAtFilter _)
 
 private lemma kadiri_weighted_source_differentiable {φ : ℝ → ℂ} (hφ : Differentiable ℝ φ)
     {a : ℝ} :
