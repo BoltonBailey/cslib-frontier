@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Step
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputMap
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -29,17 +29,6 @@ namespace Turing.MultiTapeTM.HennieStearns
 variable {k : ℕ} {Symbol State : Type} {x : List Symbol}
 
 /-! ### Reading the input -/
-
-private lemma inputSymbol_hcfg {st : Option (HState k State)}
-    {p : Fin ((x.map Sum.inl).length + 2)}
-    {A B : ℤ → Option (HSym k Symbol)} {pA pB : ℤ} {out : List (HSym k Symbol)}
-    {c : Cfg k Symbol State x} (hp : p.val = c.inputPos.val) :
-    (hcfg st p A B pA pB out).inputSymbol = c.inputSymbol.map Sum.inl := by
-  rw [Cfg.inputSymbol_eq_inputAt, Cfg.inputSymbol_eq_inputAt]
-  change inputAt (x.map Sum.inl) p.val = (inputAt x c.inputPos.val).map Sum.inl
-  rw [hp]
-  simp only [inputAt]
-  split_ifs <;> simp
 
 private lemma readIn_map (v : Option Symbol) : readIn (k := k) (v.map Sum.inl) = v := by
   cases v <;> rfl
@@ -158,7 +147,7 @@ private lemma actOf_rep {c : Cfg k Symbol State x} {Z : Fin k → ZTrack Symbol}
     actOf tm q (readIn (hcfg (some (HState.apply q)) h.inputPos (encA Z J none)
       (encB [] []) 0 1 (c.output.map Sum.inl)).inputSymbol) Z =
       tm.tr q c.inputSymbol c.workTapeSymbols := by
-  rw [inputSymbol_hcfg hR.pos, readIn_map]
+  rw [InputMap.inputSymbol_map_of_inputPos_eq (c' := hcfg _ _ _ _ _ _ _) Sum.inl hR.pos, readIn_map]
   simp only [actOf]
   congr 1
   funext i
