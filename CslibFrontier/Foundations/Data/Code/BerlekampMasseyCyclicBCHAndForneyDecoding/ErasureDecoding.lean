@@ -168,6 +168,39 @@ theorem recoverOn_eq {v c w : Fin n → F} {U : Finset (Fin n)}
   · rw [recoverOn, ite_eq_right hi]
     exact not_ne_iff.mp fun h => hi (cover i h)
 
+/-- Filling the marked positions enforces the first `U.card` weighted checks on
+any input, even when no codeword is supplied. Only the marked locators must be
+distinct and only the marked weights must be nonzero. -/
+theorem sum_recoverOn_mul_pow_eq_zero {v : Fin n → F} {U : Finset (Fin n)}
+    (hne : ∀ i ∈ U, v i ≠ 0) (hinj : Set.InjOn loc U) (w : Fin n → F) (j : ℕ) (hj : j < U.card) :
+    ∑ i, (recoverOn loc v U w * v) i * loc i ^ j = 0 := by
+  -- Interpolate the check monomial on the marked coordinates.
+  have interp (a : F) : a ^ j = ∑ i ∈ U,
+      loc i ^ j / (∏ b ∈ U.erase i, (loc i - loc b)) * ∏ b ∈ U.erase i, (a - loc b) := by
+    have hp := eq_interpolate (f := (X : F[X]) ^ j) hinj (by
+      rw [degree_X_pow]
+      exact_mod_cast hj)
+    rw [interpolate_eq_sum] at hp
+    simpa only [eval_pow, eval_X, eval_finsetSum, eval_mul, eval_C, eval_prod, eval_sub] using
+      congrArg (Polynomial.eval a) hp
+  -- The correction is supported on U and has the same check as the input.
+  refine (sub_eq_self (a := ∑ i, w i * v i * loc i ^ j)).mp ?_
+  rw [← sum_sub_distrib, ← sum_subset (subset_univ U) (by
+    intro i _ hi
+    simp [recoverOn, hi])]
+  calc
+    _ = ∑ i ∈ U, ∑ l, w l * v l * (loc i ^ j / (∏ b ∈ U.erase i, (loc i - loc b)) *
+          ∏ b ∈ U.erase i, (loc l - loc b)) := by
+      refine sum_congr rfl fun i hi => ?_
+      simp only [Pi.mul_apply, recoverOn, hi, ↓reduceIte, sub_mul, sub_sub_cancel,
+        div_eq_mul_inv, mul_inv_rev, sum_mul]
+      refine sum_congr rfl fun l _ => ?_
+      rw [← mul_assoc _ _ (v i)⁻¹, inv_mul_cancel_right₀ (hne i hi)]
+      ac_rfl
+    _ = _ := by
+      rw [sum_comm]
+      exact sum_congr rfl fun l _ => by rw [← mul_sum, ← interp]
+
 private theorem scale_ne_zero (hinj : Function.Injective loc) {E : Finset (Fin n)}
     {i : Fin n} (hi : i ∉ E) : (nodal E loc).eval (loc i) ≠ 0 :=
   eval_nodal_not_at_node fun _ hj => hinj.ne (ne_of_mem_of_not_mem hj hi).symm

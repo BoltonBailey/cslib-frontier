@@ -13,9 +13,11 @@ import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import Batteries.Data.Vector.Lemmas
 
 /-!
-# Executable systematic words in a prescribed order of roots of unity
+# Executable systematic words with consecutive power checks
 
-These are original applications of direct recovery and mixed correction.
+These are original applications of direct recovery and mixed correction. Distinct
+nonzero locators suffice for the consecutive checks. When all locators are `N`th roots
+of unity, the encoder also agrees with the evaluation Reed–Solomon code.
 Use the first positions for known zeros followed by message symbols. Solve the remaining
 checks by marking every parity position. To decode, pad the received word, mark the
 punctures, correct a full word and check the candidate by encoding its message again.
@@ -53,12 +55,13 @@ theorem encodeVectorAt_systematic (x : Fin N → F) (m : Fin k → F) :
 
 variable (hi : Function.Injective x) (hx : ∀ i, x i ^ N = 1)
 
-include hx in
-private theorem point_ne_zero (i : Fin N) : x i ≠ 0 :=
-  ne_zero_pow (Nat.zero_lt_of_lt i.isLt).ne' ((hx i).trans_ne one_ne_zero)
+private theorem card_parityPositions :
+    ((univ.filter fun i : Fin N => i.val < N - p.parity)ᶜ : Finset (Fin N)).card = p.parity := by
+  have := p.fits
+  rw [card_compl, Fintype.card_fin, Fin.card_filter_val_lt]
+  omega
 
-include hi hx
-
+include hi hx in
 /-- Any evaluation word with the prescribed zero prefix and message yields exactly
 the transmitted vector computed by direct parity recovery. -/
 theorem encodeVectorAt_eq (m : Fin k → F) {c : Fin N → F}
@@ -66,16 +69,14 @@ theorem encodeVectorAt_eq (m : Fin k → F) {c : Fin N → F}
     (hz : ∀ i : Fin N, i.val < p.zeros → c i = 0) (hs : p.project c ∘ Fin.castLE p.data_le = m) :
     (p.encodeVectorAt x m).get = p.project c := by
   let U := (univ.filter fun i : Fin N => i.val < N - p.parity)ᶜ
-  have size : U.card = p.parity := by
-    have := p.fits
-    rw [card_compl, Fintype.card_fin, Fin.card_filter_val_lt]
-    omega
   have eq := mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hx _ |>.mp hc
   rw [encodeVectorAt, funext (Vector.get_ofFn _)]
   apply congrArg p.project
-  apply recoverOn_eq (U := U) (fun i _ => point_ne_zero hx i) hi.injOn
+  apply recoverOn_eq (U := U) (fun i _ =>
+    ne_zero_pow (Nat.zero_lt_of_lt i.isLt).ne' ((hx i).trans_ne one_ne_zero)) hi.injOn
   · intro j hj
-    simpa only [Pi.mul_apply, pow_add, pow_one, mul_assoc] using eq j (hj.trans_eq size)
+    simpa only [Pi.mul_apply, pow_add, pow_one, mul_assoc] using
+      eq j (hj.trans_eq p.card_parityPositions)
   · intro i h
     rw [mem_compl, mem_filter]
     rintro ⟨_, hlt⟩
@@ -88,45 +89,31 @@ theorem encodeVectorAt_eq (m : Fin k → F) {c : Fin N → F}
       omega
     exact extend_emb (Fin.castLEEmb p.info.length_le) _ ⟨i.val, hn⟩
 
-variable [DecidableEq F]
+variable [DecidableEq F] (hne : ∀ i, x i ≠ 0)
 
-omit hi hx in
 /-- Correct the restored word and retain the transmitted interval. -/
 def candidateVectorAt (x : Fin N → F) (E : Finset (Fin n)) (w : Fin n → F) : Vector F n :=
   let padded := Vector.ofFn (p.pad w)
   let result := mixedCandidate x 1 p.parity (p.erasures E) padded.get
   Vector.ofFn (p.project result.get)
 
+include hi hne in
 /-- Recover the transmitted word throughout the mixed radius. -/
 theorem candidateVectorAt_eq (m : Fin k → F) {w : Fin n → F} {E : Finset (Fin n)}
     (budget : 2 * (disagreementsOutside E w (p.encodeVectorAt x m).get).card + E.card ≤ n - k) :
     (p.candidateVectorAt x E w).get = (p.encodeVectorAt x m).get := by
-  let I := univ.filter fun i : Fin N => i.val < N - p.parity
-  let q := Lagrange.interpolate I x (p.info.pad m)
-  let c := fun i => q.eval (x i)
-  have hc : c ∈ reedSolomon x (N - p.parity) := by
-    apply eval_mem_reedSolomon
-    have hI : I.card = N - p.parity := by rw [Fin.card_filter_val_lt]; omega
-    rw [← hI]
-    exact Lagrange.degree_interpolate_lt (p.info.pad m) hi.injOn
-  have h (i : Fin N) (h : i.val < N - p.parity) : c i = p.info.pad m i :=
-    Lagrange.eval_interpolate_at_node (p.info.pad m) hi.injOn
-      (show i ∈ I from mem_filter.mpr ⟨mem_univ _, h⟩)
-  have hz (i : Fin N) (h' : i.val < p.zeros) : c i = 0 := by
-    rw [h i (by unfold zeros at h'; omega), pad_apply, dite_eq_right (fun a => h'.not_ge a.1)]
-  have hs : p.info.project c = m := by
-    rw [← p.info.project_pad m]
-    apply funext
-    intro i
-    apply h
-    have := p.fits
-    change p.zeros + i.val < N - p.parity
-    unfold zeros
-    omega
-  rw [p.encodeVectorAt_eq hi hx m hc hz hs] at budget ⊢
-  have eq := mixedCandidate_eq (point_ne_zero hx) hi
-    ((mem_reedSolomon_iff_syndromes_of_pow_eq_one hi hx _).mp hc)
-    ((p.budget_pad_iff E w hz).mpr budget)
+  let U := (univ.filter fun i : Fin N => i.val < N - p.parity)ᶜ
+  let c := recoverOn x x U (p.info.pad m)
+  have hz (i : Fin N) (h : i.val < p.zeros) : c i = 0 := by
+    have hi : i ∉ U := notMem_compl.mpr (mem_filter.mpr ⟨mem_univ _, by unfold zeros at h; omega⟩)
+    rw [show c i = p.info.pad m i from ite_eq_right hi, pad_apply,
+      dite_eq_right (fun a => h.not_ge a.1)]
+  have hc (j : ℕ) (hj : j < p.parity) : ∑ i, c i * x i ^ (1 + j) = 0 := by
+    simpa only [c, Pi.mul_apply, pow_add, pow_one, mul_assoc] using
+      sum_recoverOn_mul_pow_eq_zero (U := U) (fun i _ => hne i) hi.injOn (p.info.pad m) j
+        (hj.trans_eq p.card_parityPositions.symm)
+  rw [encodeVectorAt, funext (Vector.get_ofFn _)] at budget ⊢
+  have eq := mixedCandidate_eq hne hi hc ((p.budget_pad_iff E w hz).mpr budget)
   dsimp only [candidateVectorAt]
   rw [funext (Vector.get_ofFn _), funext (Vector.get_ofFn _), eq, funext (Vector.get_ofFn _)]
 
@@ -138,6 +125,7 @@ def decodeVectorAt (x : Fin N → F) (E : Finset (Fin n)) (w : Fin n → F) : Op
   let c := p.encodeVectorAt x m
   if 2 * (disagreementsOutside E w c.get).card + E.card ≤ n - k then some m else none
 
+include hi hne in
 /-- Exact acceptance for every received word, including rejection when no
 message fits the errors-and-erasures budget. -/
 theorem decodeVectorAt_eq_some_iff (E : Finset (Fin n)) (w : Fin n → F) (m : Fin k → F) :
@@ -150,6 +138,6 @@ theorem decodeVectorAt_eq_some_iff (E : Finset (Fin n)) (w : Fin n → F) (m : F
     · exact Option.some.inj h ▸ ‹_ ≤ n - k›
     · contradiction
   · intro h
-    rw [p.candidateVectorAt_eq hi hx m h, p.encodeVectorAt_systematic x, ite_eq_left h]
+    rw [p.candidateVectorAt_eq hi hne m h, p.encodeVectorAt_systematic x, ite_eq_left h]
 
 end Cslib.Code.ReedSolomonLayout
