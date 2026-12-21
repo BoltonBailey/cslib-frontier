@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Protocols.Threshold.Coalition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -171,11 +171,8 @@ private def decodePartyShares (w : List Bool) : List PartyShare :=
 private theorem decodePartyShares_encList (shs : List PartyShare) :
     decodePartyShares (encList encPartyShare shs) = shs := by
   rw [decodePartyShares, frames_encList, List.map_map]
-  conv_rhs => rw [← List.map_id shs]
-  refine List.map_congr_left fun sh _ => ?_
-  simp only [Function.comp_def, encPartyShare_apply, encProd_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, ofBits_encNat, PartyShare.ext_iff]
-  exact ⟨rfl, rfl⟩
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp [encPartyShare_apply, encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append]
 
 @[local fun_prop, local program_certificate]
 private theorem computableInPolyTime_decodePartyShares {α : Type} {enc : α ↪ List Bool}
@@ -249,19 +246,15 @@ private theorem simulateViewFromExps_congr_mod (F : PrimeOrderGroupFamily) (d : 
     (params : ThresholdParams) (corrupt : List ℕ) (u : F.Carrier d) (exps : List ℕ) :
     simulateViewFromExps F d params corrupt u exps =
       simulateViewFromExps F d params corrupt u (exps.map (· % F.order d)) := by
-  apply AdversaryView.ext
-  · refine PublicKey.ext rfl rfl rfl ?_
-    simp only [simulateViewFromExps]
-    congr 1; funext x
-    congr 2; congr 1
-    apply List.ext_getElem (by simp)
-    intro k hk1 _
-    simp only [List.getElem_map, List.getElem_zip, ZMod.natCast_mod]
-  · simp only [simulateViewFromExps]
-    congr 1
-    apply List.ext_getElem (by simp)
-    intro k hk1 _
-    simp only [List.getElem_map, List.getElem_zip, Nat.mod_mod]
+  have hzip {β : Type} (f : ℕ → ℕ → β) (hf : ∀ a b, f a (b % F.order d) = f a b) :
+      ((extendCorruptList params.numParties (params.threshold - 1) corrupt).zip exps).map
+        (fun q => f q.1 q.2) =
+      ((extendCorruptList params.numParties (params.threshold - 1) corrupt).zip
+        (exps.map (· % F.order d))).map (fun q => f q.1 q.2) :=
+    List.ext_getElem (by simp) fun k hk _ => by simp [hf]
+  simp only [simulateViewFromExps,
+    hzip (fun a b => (a + 1, (b : ZMod (F.order d)) • F.generator d)) (by simp),
+    hzip (fun a b => (⟨a + 1, b % F.order d⟩ : PartyShare)) (by simp)]
 
 /-- Polynomial-time computability of `simulateViewFromExps` from polynomial-time schedules and
 exponent lists. -/
@@ -278,27 +271,20 @@ theorem computableInPolyTime_simulateViewFromExps (F : PrimeOrderGroupFamily) {�
       (encAdversaryView F.Desc F.encDesc) := by
   let pairs (a : α) :=
     (extendCorruptList (params a).numParties ((params a).threshold - 1) (corrupt a)).zip (exps a)
-  let nodes (a : α) : List (ℕ × F.Carrier (d a)) :=
-    (0, u a) :: (pairs a).map fun q => (q.1 + 1, (q.2 : ZMod (F.order (d a))) • F.generator (d a))
+  have _ := F.computableInPolyTime_encodeElGamalPublicKey
   have hnodes : ComputableInPolyTime
-      (fun q : α × ℕ => (nodes q.1).map fun s => (s.1, F.encode (d q.1) s.2))
-      (encProd enc encNat) (encList (encProd encNat encBits)) := by
-    have _ := F.computableInPolyTime_encodeElGamalPublicKey
-    refine (by realize_ppt : ComputableInPolyTime
-      (fun q : α × ℕ => (0, F.encode (d q.1) (u q.1)) :: (pairs q.1).map fun r =>
-        (r.1 + 1, F.encodeElGamalPublicKey (d q.1, r.2)))
-      (encProd enc encNat) (encList (encProd encNat encBits))).of_enc_eq fun q => by
-        simp [nodes, F.encodeElGamalPublicKey_eq_encode, List.map_map, Function.comp_def]
-  have hvks : ComputableInPolyTime
-      (fun a => ((List.range (params a).numParties).map (· + 1)).map fun x =>
-        F.encode (d a) (F.lagrangeCombine (d a) x (nodes a))) enc (encList encBits) :=
-    ComputableInPolyTime.mapWith
-      (F.computableInPolyTime_encode_lagrangeCombine (by realize_ppt) (.snd enc encNat) hnodes)
-      .id' (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun a =>
-        (simulateViewFromExps F (d a) (params a) (corrupt a) (u a) (exps a)).publicKey.verifyKeys)
-      enc (encList encBits) := hvks
+      (fun q : α × ℕ => ((0, u q.1) :: (pairs q.1).map fun r =>
+        (r.1 + 1, (r.2 : ZMod (F.order (d q.1))) • F.generator (d q.1))).map
+        fun s => (s.1, F.encode (d q.1) s.2))
+      (encProd enc encNat) (encList (encProd encNat encBits)) :=
+    (by realize_ppt : ComputableInPolyTime (fun q : α × ℕ => (0, F.encode (d q.1) (u q.1)) ::
+      (pairs q.1).map fun r => (r.1 + 1, F.encodeElGamalPublicKey (d q.1, r.2)))
+      (encProd enc encNat) (encList (encProd encNat encBits))).of_enc_eq
+      fun q => by simp [F.encodeElGamalPublicKey_eq_encode, List.map_map, Function.comp_def]
+  have _ := ComputableInPolyTime.mapWith
+    (F.computableInPolyTime_encode_lagrangeCombine (by realize_ppt) (.snd enc encNat) hnodes) .id'
+    (by realize_ppt : ComputableInPolyTime
+      (fun a => (List.range (params a).numParties).map (· + 1)) enc (encList encNat))
   realize_ppt [simulateViewFromExps]
 
 private theorem evalCoeffListMod_eq_share_val (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -307,17 +293,11 @@ private theorem evalCoeffListMod_eq_share_val (F : PrimeOrderGroupFamily) (d : F
     Polynomial.evalCoeffListMod (F.order d) (i.val + 1) (α.val :: (List.ofFn r).map ZMod.val) =
       (Shamir.share (params.shamirParams F d h) r α i).val := by
   have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have hlt := Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) (i.val + 1)
-    (α.val :: (List.ofFn r).map ZMod.val)
-  have hlen : ((List.ofFn r).map ZMod.val).length = params.threshold - 1 := by
-    simp [ThresholdParams.shamirParams, Shamir.zmodShamirParams]
-  have hcast :=
-    evalCoeffListMod_cast_eq_share F d params h α.val ((List.ofFn r).map ZMod.val) hlen i
-  have heq : (Polynomial.evalCoeffListMod (F.order d) (i.val + 1)
-      (α.val :: (List.ofFn r).map ZMod.val) : ZMod (F.order d)) =
-      Shamir.share (params.shamirParams F d h) r α i := by
-    simpa [ThresholdParams.shamirParams, Shamir.zmodShamirParams, ZMod.natCast_zmod_val] using hcast
-  rw [← ZMod.val_natCast_of_lt hlt, heq]
+  rw [← ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) _ _)]
+  congr 1
+  simpa [ThresholdParams.shamirParams, Shamir.zmodShamirParams, ZMod.natCast_zmod_val] using
+    evalCoeffListMod_cast_eq_share F d params h α.val ((List.ofFn r).map ZMod.val)
+      (by simp [ThresholdParams.shamirParams, Shamir.zmodShamirParams]) i
 
 /-- **Algebraic simulation identity**: the real `AdversaryView` dealt by `dealKeySharesWord` from
 `(α, r)` equals `simulateViewFromExps` evaluated at `(α • g)` and the honest shares of `(α, r)` on
@@ -338,82 +318,49 @@ private theorem view_dealKeySharesWord_eq (F : PrimeOrderGroupFamily) (d : F.Des
   intro bundle full exps
   let P := params.shamirParams F d h
   let f := Shamir.Polynomial.sharingPolynomial α (Shamir.Polynomial.tailPolynomial P.threshold r)
-  have hfull_len : full.length = params.threshold - 1 :=
-    extendCorruptList_length (by have := h.2.1; omega) hle
+  have hlen : full.length = params.threshold - 1 :=
+    extendCorruptList_length ((Nat.sub_le _ _).trans h.2.1) hle
   have hfull_lt : ∀ i ∈ full, i < params.numParties := fun _ hi => extendCorruptList_lt hbound hi
-  have hfdeg : f.degree < (0 :: full.map (· + 1)).length := by
-    rw [List.length_cons, List.length_map, hfull_len]
-    exact (_root_.Polynomial.degree_le_natDegree.trans <| WithBot.coe_le_coe.mpr <|
+  have hfdeg : f.degree < (0 :: full.map (· + 1)).length :=
+    (_root_.Polynomial.degree_le_natDegree.trans <| WithBot.coe_le_coe.mpr <|
       Shamir.Polynomial.natDegree_sharingPolynomial_le α _
-        (Shamir.Polynomial.tailPolynomial_degree_lt _ r)).trans_lt
-      (WithBot.coe_lt_coe.mpr (by change params.threshold - 1 < params.threshold - 1 + 1; omega))
+        (Shamir.Polynomial.tailPolynomial_degree_lt _ r)).trans_lt <|
+      WithBot.coe_lt_coe.mpr (by
+        simp [ThresholdParams.shamirParams, Shamir.zmodShamirParams, hlen])
   have hnodes : ((0 :: full.map (· + 1)).map (Nat.cast : ℕ → ZMod (F.order d))).Nodup := by
-    rw [List.map_cons, List.nodup_cons, List.map_map]
-    refine ⟨?_, (extendCorruptList_nodup hnodup).map_on fun i hi j hj hij =>
-      Fin.val_eq_of_eq (P.point_injective (a₁ := ⟨i, hfull_lt i hi⟩) (a₂ := ⟨j, hfull_lt j hj⟩)
-        hij)⟩
-    simp only [List.mem_map, Function.comp_def, Nat.cast_zero]
-    rintro ⟨j, hj, hz⟩
-    exact P.point_nonzero ⟨j, hfull_lt j hj⟩ hz
-  have hnodesEq :
-      (0, α • F.generator d) :: (full.zip exps).map (fun q =>
+    simp only [List.map_cons, List.nodup_cons, List.map_map, List.mem_map, Function.comp_def,
+      Nat.cast_zero, not_exists, not_and]
+    exact ⟨fun j hj => P.point_nonzero ⟨j, hfull_lt j hj⟩, (extendCorruptList_nodup hnodup).map_on
+      fun i hi j hj hij => Fin.val_eq_of_eq (P.point_injective (a₁ := ⟨i, hfull_lt i hi⟩)
+        (a₂ := ⟨j, hfull_lt j hj⟩) hij)⟩
+  have hnodesEq : (0, α • F.generator d) :: (full.zip exps).map (fun q =>
         (q.1 + 1, (q.2 : ZMod (F.order d)) • F.generator d)) =
-        (0 :: full.map (· + 1)).map fun (j : ℕ) =>
-          (j, f.eval (j : ZMod (F.order d)) • F.generator d) := by
-    simp only [List.map_cons]
-    refine congrArg₂ List.cons (by simp [f, Shamir.Polynomial.sharingPolynomial_eval]) ?_
-    refine List.ext_getElem (by simp [exps]) fun k hk _ => ?_
-    have hlt : full[k]'(by simpa [exps] using hk) < params.numParties :=
-      hfull_lt _ (List.getElem_mem _)
-    simp [exps, hlt, Shamir.share, f, P, ThresholdParams.shamirParams, Shamir.zmodShamirParams]
+      (0 :: full.map (· + 1)).map fun (j : ℕ) =>
+        (j, f.eval (j : ZMod (F.order d)) • F.generator d) :=
+    congrArg₂ List.cons (by simp [f, Shamir.Polynomial.sharingPolynomial_eval]) <|
+      List.ext_getElem (by simp [exps]) fun k hk _ => by
+        simp [exps, hfull_lt _ (List.getElem_mem (by simpa [exps] using hk : k < full.length)),
+          Shamir.share, f, P, ThresholdParams.shamirParams, Shamir.zmodShamirParams]
+  dsimp only [full] at hlen
   refine AdversaryView.ext (PublicKey.ext rfl rfl
-    (by simp [bundle, dealKeySharesWord, simulateViewFromExps,
-      F.encodeElGamalPublicKey_eq_encode]) ?_) ?_
-  · refine List.ext_getElem (by simp [bundle, dealKeySharesWord, simulateViewFromExps])
-      fun i hi _ => ?_
-    have hi' : i < params.numParties := by simpa [bundle, dealKeySharesWord] using hi
-    simp only [bundle, dealKeySharesWord, simulateViewFromExps, List.getElem_map,
-      List.getElem_range, F.encodeElGamalPublicKey_eq_encode,
-      evalCoeffListMod_eq_share_val F d params h α r ⟨i, hi'⟩, ZMod.natCast_zmod_val]
-    rw [hnodesEq, F.lagrangeCombine_eval_smul d hnodes hfdeg (i + 1) (F.generator d)]
-    simp only [Shamir.share, f, P, ThresholdParams.shamirParams, Shamir.point_zmodShamirParams]
-  · refine List.ext_getElem ?_ fun k hk _ => ?_
-    · dsimp only [full] at hfull_len
-      simp only [corruptPartyShares, simulateViewFromExps, exps, full, List.length_map,
-        List.length_take, List.length_zip, min_self, hfull_len]
-      omega
-    · have hk' : k < corrupt.length := by simpa [corruptPartyShares] using hk
-      have hlt : corrupt[k] < params.numParties := hbound _ (List.getElem_mem hk')
-      have hidx : full[k]'(lt_of_lt_of_le hk' (hle.trans hfull_len.ge)) = corrupt[k] :=
-        List.getElem_append_left hk'
-      dsimp only [full] at hidx
+    (by simp [bundle, dealKeySharesWord, simulateViewFromExps, F.encodeElGamalPublicKey_eq_encode])
+    (List.ext_getElem (by simp [bundle, dealKeySharesWord, simulateViewFromExps]) fun i hi _ => by
+      simp only [bundle, dealKeySharesWord, simulateViewFromExps, List.getElem_map,
+        List.getElem_range, F.encodeElGamalPublicKey_eq_encode,
+        evalCoeffListMod_eq_share_val F d params h α r
+          ⟨i, by simpa [bundle, dealKeySharesWord] using hi⟩, ZMod.natCast_zmod_val]
+      rw [hnodesEq, F.lagrangeCombine_eval_smul d hnodes hfdeg (i + 1) (F.generator d)]
+      simp only [Shamir.share, f, P, ThresholdParams.shamirParams, Shamir.point_zmodShamirParams]))
+    (List.ext_getElem (by simp only [corruptPartyShares, simulateViewFromExps, exps, full,
+      List.length_map, List.length_take, List.length_zip, min_self, hlen]; omega) fun k hk _ => by
+      have hk' : k < corrupt.length := by simpa [corruptPartyShares] using hk
+      have hlt := hbound _ (List.getElem_mem hk')
       simp only [corruptPartyShares, simulateViewFromExps, List.getElem_take, List.getElem_map,
         List.getElem_zip, exps]
       rw [List.getD_eq_getElem _ _ (by simp [bundle, dealKeySharesWord, hlt])]
-      simp only [bundle, dealKeySharesWord, full, List.getElem_map, List.getElem_range,
-        evalCoeffListMod_eq_share_val F d params h α r ⟨corrupt[k], hlt⟩, hidx, hlt, ↓reduceDIte,
-        Nat.mod_eq_of_lt (ZMod.val_lt _)]
-
-private theorem map_shamir_share_equiv (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (params : ThresholdParams) (h : params.Valid F d) (α : ZMod (F.order d))
-    (s : Finset (Fin params.numParties))
-    (hcard : s.card ≤ (params.shamirParams F d h).threshold)
-    (e : Fin (params.threshold - 1) ≃ s) :
-    (PMF.uniformOfFintype (Shamir.Randomness (params.shamirParams F d h))).map
-      (fun r (k : Fin (params.threshold - 1)) =>
-        Shamir.share (params.shamirParams F d h) r α (e k).val) =
-      PMF.uniformOfFintype (Fin (params.threshold - 1) → ZMod (F.order d)) := by
-  let ePi : (s → ZMod (F.order d)) ≃ (Fin (params.threshold - 1) → ZMod (F.order d)) :=
-    Equiv.piCongrLeft' (fun _ => ZMod (F.order d)) e.symm
-  let : Nonempty (ZMod (F.order d)) := ⟨0⟩
-  have hsh := Shamir.uniformOfFintype_map_restrict_share (params.shamirParams F d h) s hcard α
-  have h1 : (fun r (k : Fin (params.threshold - 1)) =>
-      Shamir.share (params.shamirParams F d h) r α (e k).val) =
-      ePi ∘ (fun r (i : s) => Shamir.share (params.shamirParams F d h) r α i.val) := by
-    ext r k
-    simp only [Function.comp_apply, ePi, Equiv.piCongrLeft'_apply, Equiv.symm_symm]
-  rw [h1, ← PMF.map_comp, hsh, ← PMF.map_id (PMF.uniformOfFintype _)]
-  relabel_uniform ePi
+      simp only [bundle, dealKeySharesWord, full, extendCorruptList, List.getElem_map,
+        List.getElem_range, evalCoeffListMod_eq_share_val F d params h α r ⟨corrupt[k], hlt⟩,
+        List.getElem_append_left hk', hlt, ↓reduceDIte, Nat.mod_eq_of_lt (ZMod.val_lt _)])
 
 /-- **Exact share simulation distribution identity**: for any secret `α : ZMod (F.order d)` and
 any unauthorized `Nodup` coalition, the Shamir shares on `extendCorruptList` induced by a
@@ -431,46 +378,31 @@ theorem map_restrict_fill_uniform (F : PrimeOrderGroupFamily) (d : F.Desc)
       (PMF.uniformOfFintype (Fin (params.threshold - 1) → ZMod (F.order d))).map
         (fun y => List.ofFn fun k : Fin (params.threshold - 1) => (y k).val) := by
   let full := extendCorruptList params.numParties (params.threshold - 1) corrupt
-  have hfull_len : full.length = params.threshold - 1 :=
-    extendCorruptList_length (by have := h.2.1; omega) hle
-  have hfull_nodup : full.Nodup := extendCorruptList_nodup hnodup
+  have hlen : full.length = params.threshold - 1 :=
+    extendCorruptList_length ((Nat.sub_le _ _).trans h.2.1) hle
   have hfull_lt : ∀ i ∈ full, i < params.numParties := fun _ hi => extendCorruptList_lt hbound hi
-  let fullFin : List (Fin params.numParties) :=
-    full.attach.map fun ⟨i, hi⟩ => ⟨i, hfull_lt i hi⟩
-  have hfin_len : fullFin.length = params.threshold - 1 := by simp [fullFin, hfull_len]
+  let fullFin : List (Fin params.numParties) := full.attach.map fun ⟨i, hi⟩ => ⟨i, hfull_lt i hi⟩
   have hfin_nodup : fullFin.Nodup :=
-    (List.nodup_attach.mpr hfull_nodup).map_on fun _ _ _ _ hab => Subtype.ext (Fin.mk.inj hab)
+    (List.nodup_attach.mpr (extendCorruptList_nodup hnodup)).map_on fun _ _ _ _ hab =>
+      Subtype.ext (Fin.mk.inj hab)
   let e : Fin (params.threshold - 1) ≃ fullFin.toFinset :=
-    { toFun := fun k => ⟨fullFin[k.val]'(by omega), List.mem_toFinset.mpr (List.getElem_mem _)⟩
-      invFun := fun i =>
-        ⟨fullFin.idxOf i.val,
-          hfin_len ▸ List.idxOf_lt_length_iff.mpr (List.mem_toFinset.mp i.property)⟩
-      left_inv := fun k => Fin.ext (hfin_nodup.idxOf_getElem k.val (by omega))
+    { toFun := fun k => ⟨fullFin[k.val]'(by simp [fullFin, hlen]),
+        List.mem_toFinset.mpr (List.getElem_mem _)⟩
+      invFun := fun i => ⟨fullFin.idxOf i.val, by
+        simpa [fullFin, hlen] using List.idxOf_lt_length_iff.mpr (List.mem_toFinset.mp i.property)⟩
+      left_inv := fun k => Fin.ext (hfin_nodup.idxOf_getElem k.val (by simp [fullFin, hlen]))
       right_inv := fun i => Subtype.ext (List.getElem_idxOf _) }
+  have hsh := Shamir.uniformOfFintype_map_restrict_share (params.shamirParams F d h)
+    fullFin.toFinset (le_of_eq ((List.toFinset_card_of_nodup hfin_nodup).trans
+      (by simp [fullFin, hlen, ThresholdParams.shamirParams, Shamir.zmodShamirParams]))) α
   let : Nonempty (ZMod (F.order d)) := ⟨0⟩
-  have heVal := map_shamir_share_equiv F d params h α fullFin.toFinset
-    (by rw [List.toFinset_card_of_nodup hfin_nodup, hfin_len]; exact le_rfl) e
-  have hlist (r : Shamir.Randomness (params.shamirParams F d h)) :
-      (full.map fun idx =>
-        if hlt : idx < params.numParties then
-          (Shamir.share (params.shamirParams F d h) r α ⟨idx, hlt⟩).val
-        else 0) =
-        List.ofFn fun k : Fin (params.threshold - 1) =>
-          (Shamir.share (params.shamirParams F d h) r α (e k).val).val := by
-    apply List.ext_getElem (by simp [hfull_len])
-    intro k hk1 _
-    have hk : k < full.length := by simpa using hk1
-    simp only [List.getElem_map, List.getElem_ofFn, e, fullFin, List.getElem_attach,
-      hfull_lt _ (List.getElem_mem hk), ↓reduceDIte]
-    exact congrArg (fun p => (Shamir.share (params.shamirParams F d h) r α p).val) (Fin.ext rfl)
-  dsimp only [full] at hlist
-  simp_rw [hlist]
-  change (PMF.uniformOfFintype (Shamir.Randomness (params.shamirParams F d h))).map
-      ((fun y : Fin (params.threshold - 1) → ZMod (F.order d) =>
-        List.ofFn fun k => (y k).val) ∘
-       (fun r (k : Fin (params.threshold - 1)) =>
-         Shamir.share (params.shamirParams F d h) r α (e k).val)) = _
-  rw [← PMF.map_comp, heVal]
+  trans (PMF.uniformOfFintype (fullFin.toFinset → ZMod (F.order d))).map
+      (fun g => List.ofFn fun k : Fin (params.threshold - 1) => (g (e k)).val)
+  · rw [← hsh, PMF.map_comp]
+    refine congrArg (PMF.map · _) (funext fun r =>
+      List.ext_getElem (by simp [full, hlen]) fun k hk _ => by
+        simp [full, fullFin, e, hfull_lt _ (List.getElem_mem (by simpa [full] using hk))])
+  · relabel_uniform (Equiv.piCongrLeft' (fun _ => ZMod (F.order d)) e.symm)
 
 /-! ## Ideal IND-CPA game, certified DDH reduction, and `Encryption.INDCPAOn` -/
 
@@ -554,45 +486,44 @@ theorem isPPT_thresholdToDDHDistinguisher {F : PrimeOrderGroupFamily}
     {adversary : Encryption.AdversaryOf Msg}
     (hA : Encryption.AdversaryOf.IsPPT encMsg adversary) (bit : Bool) :
     (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary bit).IsPPT := by
-  have _ := hA.choose.on
-  have _ := hA.guess
+  have hch := hA.choose.on
+  have hgu := hA.guess
   have _ := @F.encDDHInput_secParam_polyTime
   have _ := @F.encDDHInput_groupParameters_polyTime
   have _ := @F.encDDHInput_leftPublic_polyTime
   have _ := @F.encDDHInput_rightPublic_polyTime
   have _ := @F.encDDHInput_candidateShared_polyTime
-  have hsim : ComputableInPolyTime
-      (fun q : F.DDHInput × List ℕ =>
-        encAdversaryView F.Desc F.encDesc
-          (simulateViewFromExps F q.1.groupParameters (params q.1.secParam) (corrupt q.1.secParam)
-            q.1.leftPublic q.2))
-      (encProd F.encDDHInput (encList encNat)) encBits :=
-    (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt) (by realize_ppt)).encoding_comp
-  have _ := hsim
+  have _ := (computableInPolyTime_simulateViewFromExps F
+    (enc := encProd F.encDDHInput (encList encNat)) (d := fun q => q.1.groupParameters)
+    (params := fun q => params q.1.secParam) (corrupt := fun q => corrupt q.1.secParam)
+    (u := fun q => q.1.leftPublic) (exps := fun q => q.2) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt)).encoding_comp
   realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
     CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, thresholdToDDHDistinguisher]
+
+private noncomputable def thresholdCPACont (F : PrimeOrderGroupFamily) {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
+    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) (d : F.Desc)
+    (α : ZMod (F.order d)) (view : AdversaryView F.Desc) : Game :=
+  let viewWord := encAdversaryView F.Desc F.encDesc view
+  (ProbComp.eval (adversary.choose n viewWord)).bind fun choice =>
+    if valid n viewWord choice.msg₀ choice.msg₁ then
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
+        ProbComp.eval (adversary.guess n choice.state (encCiphertext
+          ⟨F.encode d (β • F.generator d), F.add (d, F.encode d ((α * β) • F.generator d),
+            encodeMsg d (if bit then choice.msg₁ else choice.msg₀))⟩))
+    else PMF.pure false
 
 private noncomputable def thresholdElGamalSimGame (F : PrimeOrderGroupFamily) {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
     (setup : ℕ → PMF F.Desc) (params : ℕ → ThresholdParams) (corrupt : ℕ → List ℕ)
-    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game := do
-  let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  let y ← PMF.uniformOfFintype (Fin ((params n).threshold - 1) → ZMod (F.order d))
-  let viewWord := encAdversaryView F.Desc F.encDesc
-    (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d)
-      (List.ofFn fun k => (y k).val))
-  let choice ← ProbComp.eval (adversary.choose n viewWord)
-  if valid n viewWord choice.msg₀ choice.msg₁ then
-    let β ← PMF.uniformOfFintype (ZMod (F.order d))
-    let m := if bit then choice.msg₁ else choice.msg₀
-    let ct : Ciphertext :=
-      ⟨F.encode d (β • F.generator d),
-        F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m)⟩
-    ProbComp.eval (adversary.guess n choice.state (encCiphertext ct))
-  else
-    PMF.pure false
+    (adversary : Encryption.AdversaryOf Msg) (bit : Bool) (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+      (PMF.uniformOfFintype (Fin ((params n).threshold - 1) → ZMod (F.order d))).bind fun y =>
+        thresholdCPACont F valid encodeMsg adversary bit n d α
+          (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d)
+            (List.ofFn fun k => (y k).val))
 
 private theorem thresholdElGamalSimGame_eq_cpaGameOn (F : PrimeOrderGroupFamily) {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
@@ -604,44 +535,17 @@ private theorem thresholdElGamalSimGame_eq_cpaGameOn (F : PrimeOrderGroupFamily)
     thresholdElGamalCPAGameOn F valid encodeMsg setup params corrupt adversary bit n =
       thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary bit n := by
   simp only [thresholdElGamalCPAGameOn, thresholdElGamalSimGame, pmf_norm]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_
-  let cont (v : AdversaryView F.Desc) : Game :=
-    let viewWord := encAdversaryView F.Desc F.encDesc v
-    (ProbComp.eval (adversary.choose n viewWord)).bind fun choice =>
-      if valid n viewWord choice.msg₀ choice.msg₁ then
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          let m := if bit then choice.msg₁ else choice.msg₀
-          let ct : Ciphertext := ⟨F.encode d (β • F.generator d),
-            F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m)⟩
-          ProbComp.eval (adversary.guess n choice.state (encCiphertext ct))
-      else
-        PMF.pure false
-  let viewOfCoeffs (coeffs : List ℕ) : AdversaryView F.Desc :=
-    let bundle := dealKeySharesWord F d (params n) coeffs
-    ⟨bundle.publicKey, corruptPartyShares bundle.shares (corrupt n)⟩
-  have h1 :
-      (PMF.uniformOfFintype (Fin ((params n).threshold - 1) → ZMod (F.order d))).bind
-        (fun r => cont (viewOfCoeffs (α.val :: (List.ofFn r).map ZMod.val))) =
-        ((PMF.uniformOfFintype
-          (Shamir.Randomness ((params n).shamirParams F d (hvalid d hd)))).map
-          (fun r =>
-            (extendCorruptList (params n).numParties ((params n).threshold - 1) (corrupt n)).map
-              fun idx => if hlt : idx < (params n).numParties then
-                (Shamir.share ((params n).shamirParams F d (hvalid d hd)) r α ⟨idx, hlt⟩).val
-              else 0)).bind fun exps =>
-          cont (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d) exps) := by
-    rw [PMF.bind_map]
-    change (PMF.uniformOfFintype
-        (Shamir.Randomness ((params n).shamirParams F d (hvalid d hd)))).bind
-        (fun r : Shamir.Randomness ((params n).shamirParams F d (hvalid d hd)) =>
-          cont (viewOfCoeffs (α.val :: (List.ofFn r).map ZMod.val))) = _
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-    exact congrArg cont (view_dealKeySharesWord_eq F d (params n) (hvalid d hd)
-      (corrupt n) hnodup hbound hle α r)
-  rw [h1, map_restrict_fill_uniform F d (params n) (hvalid d hd) (corrupt n) hnodup hbound hle α,
-    PMF.bind_map]
-  rfl
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun α _ => ?_
+  refine Eq.trans ?_
+    ((congrArg (PMF.bind · fun exps => thresholdCPACont F valid encodeMsg adversary bit n d α
+        (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d) exps))
+      (map_restrict_fill_uniform F d (params n) (hvalid d hd)
+        (corrupt n) hnodup hbound hle α)).trans (PMF.bind_map ..))
+  rw [PMF.bind_map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ =>
+    congrArg (thresholdCPACont F valid encodeMsg adversary bit n d α)
+      (view_dealKeySharesWord_eq F d (params n) (hvalid d hd) (corrupt n) hnodup hbound hle α r)
 
 private theorem advantage_ddhRealGame_thresholdElGamalSimGame_le (F : PrimeOrderGroupFamily)
     {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
@@ -653,33 +557,24 @@ private theorem advantage_ddhRealGame_thresholdElGamalSimGame_le (F : PrimeOrder
       (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary bit n) ≤
       (((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n := by
   rw [F.ddhRealGame_eq]
-  refine Game.advantage_bind_le_of_support (setup n) _ _ fun d _ => ?_
-  let K (a : Fin ((params n).threshold - 1) → ZMod (F.order d)) : Game := do
-    let α ← PMF.uniformOfFintype (ZMod (F.order d))
-    let β ← PMF.uniformOfFintype (ZMod (F.order d))
-    let viewWord := encAdversaryView F.Desc F.encDesc
-      (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d)
-        (List.ofFn fun k => (a k).val))
-    let choice ← ProbComp.eval (adversary.choose n viewWord)
-    if valid n viewWord choice.msg₀ choice.msg₁ then
-      let m := if bit then choice.msg₁ else choice.msg₀
-      let ct : Ciphertext := ⟨F.encode d (β • F.generator d),
-        F.add (d, F.encode d ((α * β) • F.generator d), encodeMsg d m)⟩
-      ProbComp.eval (adversary.guess n choice.state (encCiphertext ct))
-    else
-      PMF.pure false
-  refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    (F.advantage_bind_iid_sampleExp_le n d ((params n).threshold - 1) K)
-  · simp only [eval_ddhRealExperiment, thresholdToDDHDistinguisher, pmf_norm,
+  refine Game.advantage_bind_le_of_support (setup n) _ _ fun d _ =>
+    le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
+      (F.advantage_bind_iid_sampleExp_le n d ((params n).threshold - 1) fun a =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          thresholdCPACont F valid encodeMsg adversary bit n d α
+            (simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d)
+              (List.ofFn fun k => (a k).val)))
+  · simp only [eval_ddhRealExperiment, thresholdToDDHDistinguisher, thresholdCPACont, pmf_norm,
       ProbComp.eval_replicate_iid]
-    dsimp only [K]
-    pmf_swap with e α β
+    pmf_swap with e α
     simp only [simulateViewFromExps_congr_mod F d (params n) (corrupt n)
       (α • F.generator d) (List.ofFn e), List.map_ofFn, Function.comp_def, ← ZMod.val_natCast,
       apply_ite ProbComp.eval, ProbComp.eval_pure, pmf_norm]
-  · simp only [PMF.iid_uniformOfFintype, pmf_norm, K]
-    pmf_swap with y α choice
+    pmf_swap with choice
     split_ifs <;> simp only [PMF.bind_const]
+  · simp only [PMF.iid_uniformOfFintype, pmf_norm]
+    pmf_swap with y α
+    rfl
 
 private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : PrimeOrderGroupFamily)
     {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
@@ -691,22 +586,17 @@ private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : Pri
       F.ddhRandomGame setup
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n := by
   simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
-    thresholdToDDHDistinguisher, ProbComp.eval_bind,
-    Bool.false_eq_true, ↓reduceIte, apply_ite ProbComp.eval, ProbComp.eval_pure]
+    thresholdToDDHDistinguisher, ProbComp.eval_bind, Bool.false_eq_true, ↓reduceIte,
+    apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   pmf_swap with α β exps choice
-  let view := simulateViewFromExps F d (params n) (corrupt n) (α • F.generator d) exps
-  let viewWord := encAdversaryView F.Desc F.encDesc view
-  by_cases hv : valid n viewWord choice.msg₀ choice.msg₁ = true
-  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound n d hd view.publicKey.params view.publicKey.jointKey
-      view.publicKey.verifyKeys view.corruptShares choice.msg₀ choice.msg₁ hv
-    dsimp only [viewWord, view] at hv
-    simp only [hv, ↓reduceIte, hx₀, hx₁, F.add_encode]
+  split_ifs with hv
+  · obtain ⟨⟨x₀, hx₀⟩, ⟨x₁, hx₁⟩⟩ := hsound n d hd _ _ _ _ _ _ hv
+    simp only [hx₀, hx₁, F.add_encode]
     let k x := ProbComp.eval (adversary.guess n choice.state
       (encCiphertext ⟨F.encode d (β • F.generator d), F.encode d x⟩))
     exact (F.uniform_smul_generator_add d x₀ k).trans (F.uniform_smul_generator_add d x₁ k).symm
-  · dsimp only [viewWord, view] at hv
-    simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · rfl
 
 /-- Ideal-sampling step toward `DDH.indcpaOn_thresholdElGamal`, not the cited result: quantitative
 DDH bound for the ideal-exponent threshold IND-CPA game `thresholdElGamalCPAGameOn`. -/
@@ -736,39 +626,18 @@ theorem advantage_thresholdElGamalCPAGameOn_le_ideal (F : PrimeOrderGroupFamily)
       hvalid hnodup hbound hle,
     thresholdElGamalSimGame_eq_cpaGameOn F valid encodeMsg setup params corrupt adversary true n
       hvalid hnodup hbound hle]
-  let rF := F.ddhRealGame setup
-    (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary false) n
-  let rT := F.ddhRealGame setup
-    (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n
-  let randF := F.ddhRandomGame setup
-    (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary false) n
-  let randT := F.ddhRandomGame setup
-    (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n
-  have h1 := advantage_ddhRealGame_thresholdElGamalSimGame_le F valid encodeMsg setup params corrupt
-    adversary false n
-  have h2 := advantage_ddhRealGame_thresholdElGamalSimGame_le F valid encodeMsg setup params corrupt
-    adversary true n
-  have hbound' :
-      Game.advantage
-          (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary false n)
-          (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary true n) ≤
-        Game.advantage rF randF + Game.advantage rT randT +
-          (Game.advantage rF
-            (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary false n) +
-           Game.advantage rT
-            (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary true n)) := by
-    game_trans [rF, randF, randT, rT] using
-      [by rw [Game.advantage_comm], le_rfl,
-       ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true F valid encodeMsg setup params
-         corrupt adversary n hsound,
-       le_rfl, le_rfl]
-  calc Game.advantage _ _
-      ≤ _ := hbound'
-    _ ≤ Game.advantage rF randF + Game.advantage rT randT +
-          ((((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n +
-           (((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n) :=
-        add_le_add le_rfl (add_le_add h1 h2)
-    _ = _ := by ring
+  let D := thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary
+  have hsim (b : Bool) := (Game.advantage_comm ..).trans_le
+    (advantage_ddhRealGame_thresholdElGamalSimGame_le F valid encodeMsg setup params corrupt
+      adversary b n)
+  have htri := (Game.advantage_triangle (F.ddhRealGame setup (D false) n)
+    (F.ddhRandomGame setup (D false) n) (F.ddhRealGame setup (D true) n)).trans_eq <|
+    congrArg (Game.advantage _ _ + ·) <| by
+      rw [ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true F valid encodeMsg setup params
+        corrupt adversary n hsound, Game.advantage_comm]
+  have hring (a b e : ℝ≥0) : e + (a + b) + e = a + b + 2 * e := by ring
+  exact (Game.advantage_four_hop_le (hsim false) (hsim true)).trans
+    ((add_le_add (add_le_add le_rfl htri) le_rfl).trans_eq (hring _ _ _))
 
 /-- Ideal-sampling step toward `DDH.indcpaOn_thresholdElGamal`, not the cited result: ideal-exponent
 threshold ElGamal IND-CPA negligibility under `DDH` over an arbitrary setup law
@@ -797,41 +666,10 @@ theorem negligible_thresholdElGamalCPAGameOn_ideal {F : PrimeOrderGroupFamily}
         (thresholdElGamalCPAGameOn F valid encodeMsg setup params corrupt adversary true n) := by
   have h0 := hDDH _ (isPPT_thresholdToDDHDistinguisher hp hc hvalid hencMsg hA false)
   have h1 := hDDH _ (isPPT_thresholdToDDHDistinguisher hp hc hvalid hencMsg hA true)
-  have hpb := (ComputableInPolyTime.unary_sub'
-    (encThresholdParams_threshold_polyTime hp) (ComputableInPolyTime.const 1)).polynomiallyBounded
-  have herr : Negligible fun n => 2 * ((((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    hpb.negligible_div_two_pow.const_mul 2
-  negligible using fun n =>
-    advantage_thresholdElGamalCPAGameOn_le_ideal F valid encodeMsg setup params corrupt adversary n
-      (hpValid n) (hnodup n) (hbound n) (hle n) hsound
-
-private theorem dealKeySharesWord_congr_mod (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (params : ThresholdParams) (a₀ : ℕ) (cs : List ℕ) :
-    dealKeySharesWord F d params (a₀ :: cs) =
-      dealKeySharesWord F d params (a₀ % F.order d :: cs.map (· % F.order d)) := by
-  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
-  have heval (x : ℕ) :
-      Polynomial.evalCoeffListMod (F.order d) x (a₀ :: cs) =
-        Polynomial.evalCoeffListMod (F.order d) x (a₀ % F.order d :: cs.map (· % F.order d)) := by
-    have hcast :
-        (Polynomial.evalCoeffListMod (F.order d) x (a₀ :: cs) : ZMod (F.order d)) =
-          (Polynomial.evalCoeffListMod (F.order d) x
-            (a₀ % F.order d :: cs.map (· % F.order d)) : ZMod (F.order d)) := by
-      rw [Polynomial.natCast_evalCoeffListMod, Polynomial.natCast_evalCoeffListMod]
-      simp [List.map_map, Function.comp_def, ZMod.natCast_mod]
-    exact (ZMod.val_natCast_of_lt
-        (Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) x _)).symm.trans
-      ((congrArg ZMod.val hcast).trans
-        (ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) x _)))
-  have hsh :
-      ((List.range params.numParties).map (· + 1)).map
-        (fun p => (⟨p, Polynomial.evalCoeffListMod (F.order d) p (a₀ :: cs)⟩ : PartyShare)) =
-      ((List.range params.numParties).map (· + 1)).map
-        (fun p => (⟨p, Polynomial.evalCoeffListMod (F.order d) p
-          (a₀ % F.order d :: cs.map (· % F.order d))⟩ : PartyShare)) :=
-    List.map_congr_left fun p _ => by simp [heval p]
-  simp only [dealKeySharesWord, hsh, List.headD_cons, F.encodeElGamalPublicKey_eq_encode,
-    ZMod.natCast_mod]
+  have herr := ((ComputableInPolyTime.unary_sub' (encThresholdParams_threshold_polyTime hp)
+    (ComputableInPolyTime.const 1)).polynomiallyBounded.negligible_div_two_pow).const_mul 2
+  negligible using fun n => advantage_thresholdElGamalCPAGameOn_le_ideal F valid encodeMsg setup
+    params corrupt adversary n (hpValid n) (hnodup n) (hbound n) (hle n) hsound
 
 private theorem dealKeySharesWord_ofFn_cons (F : PrimeOrderGroupFamily) (d : F.Desc)
     (params : ThresholdParams) {m : ℕ} (a₀ : ℕ) (cs : Fin m → ℕ) :
@@ -839,11 +677,18 @@ private theorem dealKeySharesWord_ofFn_cons (F : PrimeOrderGroupFamily) (d : F.D
       dealKeySharesWord F d params
         ((a₀ : ZMod (F.order d)).val ::
           (List.ofFn fun j : Fin m => (cs j : ZMod (F.order d))).map ZMod.val) := by
-  rw [List.ofFn_succ, dealKeySharesWord_congr_mod]
-  symm
-  rw [dealKeySharesWord_congr_mod]
-  simp only [List.map_ofFn, Function.comp_def, ZMod.val_natCast, Fin.cons_zero, Fin.cons_succ,
-    Nat.mod_mod]
+  have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
+  have heval (x : ℕ) : Polynomial.evalCoeffListMod (F.order d) x
+      (List.ofFn (@Fin.cons m (fun _ => ℕ) a₀ cs)) =
+      Polynomial.evalCoeffListMod (F.order d) x ((a₀ : ZMod (F.order d)).val ::
+        (List.ofFn fun j : Fin m => (cs j : ZMod (F.order d))).map ZMod.val) := by
+    rw [← ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) x _),
+      ← ZMod.val_natCast_of_lt (Polynomial.evalCoeffListMod_lt_modulus (p := F.order d) x
+        ((a₀ : ZMod (F.order d)).val :: _))]
+    exact congrArg ZMod.val (by
+      simp [Polynomial.natCast_evalCoeffListMod, List.ofFn_succ, List.map_ofFn, Function.comp_def])
+  simp only [dealKeySharesWord, heval]
+  simp [List.ofFn_succ, F.encodeElGamalPublicKey_eq_encode]
 
 /-- The strict-PPT experiment `Encryption.gameOn` for
 `(thresholdElGamalKeyGenProb, thresholdElGamalEncryptProb)` is within statistical distance
@@ -862,57 +707,44 @@ theorem advantage_gameOn_thresholdElGamal_le_ideal (F : PrimeOrderGroupFamily) {
       (((params n).threshold + 1 : ℕ) : ℝ≥0) / 2 ^ n := by
   let m := (params n).threshold - 1
   have hm : (params n).threshold = m + 1 := (Nat.sub_add_cancel ht1).symm
-  have hm2 : (params n).threshold + 1 = m + 2 := by omega
   let K (v : Fin (m + 2) → ZMod (F.order (d n))) : Game :=
-    let β := v 0
-    let α := v (Fin.succ 0)
-    let r : Fin m → ZMod (F.order (d n)) := fun j => v j.succ.succ
-    let coeffs := α.val :: (List.ofFn r).map ZMod.val
-    let bundle := dealKeySharesWord F (d n) (params n) coeffs
-    let view : AdversaryView F.Desc :=
-      ⟨bundle.publicKey, corruptPartyShares bundle.shares (corrupt n)⟩
-    let viewWord := encAdversaryView F.Desc F.encDesc view
-    (ProbComp.eval (adversary.choose n viewWord)).bind fun choice =>
-      if valid n viewWord choice.msg₀ choice.msg₁ then
-        let msg := if bit then choice.msg₁ else choice.msg₀
-        let ct : Ciphertext := ⟨F.encode (d n) (β • F.generator (d n)),
-          F.add (d n, F.encode (d n) ((α * β) • F.generator (d n)), encodeMsg (d n) msg)⟩
-        ProbComp.eval (adversary.guess n choice.state (encCiphertext ct))
-      else
-        PMF.pure false
-  rw [hm2]
+    let b := dealKeySharesWord F (d n) (params n)
+      ((v (Fin.succ 0)).val :: (List.ofFn fun j : Fin m => v j.succ.succ).map ZMod.val)
+    let vw := encAdversaryView _ F.encDesc ⟨b.publicKey, corruptPartyShares b.shares (corrupt n)⟩
+    (ProbComp.eval (adversary.choose n vw)).bind fun ch => if valid n vw ch.msg₀ ch.msg₁ then
+      ProbComp.eval (adversary.guess n ch.state (encCiphertext
+        ⟨F.encode (d n) (v 0 • F.generator (d n)),
+          F.add (d n, F.encode (d n) ((v (Fin.succ 0) * v 0) • F.generator (d n)),
+            encodeMsg (d n) (if bit then ch.msg₁ else ch.msg₀))⟩))
+    else PMF.pure false
+  have hK {α : Type} (p : PMF α) (f : (Fin (m + 2) → α) → Game) : (PMF.iid p (m + 2)).bind f =
+    p.bind fun a => p.bind fun b => (PMF.iid p m).bind fun r => f (Fin.cons b (Fin.cons a r)) := by
+    rw [PMF.iid, PMF.iid]
+    simp only [pmf_norm, PMF.bind_map, Function.comp_def]
+    exact PMF.bind_comm p p _
+  rw [show (params n).threshold + 1 = m + 2 by omega]
   refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
     (F.advantage_bind_iid_sampleExp_le n (d n) (m + 2) K)
-  · conv_lhs =>
-      simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, hm,
-        thresholdElGamalEncryptProb, pmf_norm, ProbComp.eval_replicate_iid,
-        extractJointKeyWord_encAdversaryView]
-      rw [PMF.iid]
-      simp only [pmf_norm, PMF.bind_map, dealKeySharesWord_ofFn_cons]
-    conv_rhs =>
-      rw [PMF.iid, PMF.iid]
-      simp only [pmf_norm, PMF.bind_map, Function.comp_def, K, Fin.cons_zero, Fin.cons_succ]
-      rw [PMF.bind_comm]
-    congr 1
-    funext a₀
+  · rw [hK]
+    simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, hm,
+      thresholdElGamalEncryptProb, pmf_norm, ProbComp.eval_replicate_iid,
+      extractJointKeyWord_encAdversaryView, PMF.iid, PMF.bind_map, dealKeySharesWord_ofFn_cons,
+      K, Fin.cons_zero, Fin.cons_succ]
+    refine congrArg (PMF.bind _) (funext fun a₀ => ?_)
     pmf_swap with cs choice
     split_ifs <;> first
       | exact (PMF.bind_const _ _).symm
       | (simp only [pmf_norm]
-         refine Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-         simp only [dealKeySharesWord, List.headD_cons,
-           PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
-           PrimeOrderGroupFamily.encodeElGamalEncrypt, PrimeOrderGroupFamily.encRand,
-           PrimeOrderGroupFamily.encPk, PrimeOrderGroupFamily.encMsg,
-           PrimeOrderGroupFamily.smul_encode, ZMod.natCast_zmod_val, smul_smul]
-         rw [mul_comm (b : ZMod (F.order (d n))) (a₀ : ZMod (F.order (d n)))])
-  · conv_rhs =>
-      rw [PMF.iid, PMF.iid]
-      simp only [pmf_norm, PMF.bind_map, Function.comp_def, K, Fin.cons_zero, Fin.cons_succ]
-      rw [PMF.bind_comm]
-    simp only [thresholdElGamalCPAGameOn, pmf_norm, ← PMF.iid_uniformOfFintype]
-    congr 1
-    funext α
+         exact Probability.PMF.bind_congr_on_support _ _ _ fun b _ => by
+           simp [dealKeySharesWord, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
+             PrimeOrderGroupFamily.encodeElGamalEncrypt, PrimeOrderGroupFamily.encRand,
+             PrimeOrderGroupFamily.encPk, PrimeOrderGroupFamily.encMsg,
+             PrimeOrderGroupFamily.smul_encode, smul_smul,
+             mul_comm (b : ZMod (F.order (d n))) (a₀ : ZMod (F.order (d n)))])
+  · rw [hK]
+    simp only [thresholdElGamalCPAGameOn, pmf_norm, ← PMF.iid_uniformOfFintype, K, Fin.cons_zero,
+      Fin.cons_succ]
+    refine congrArg (PMF.bind _) (funext fun α => ?_)
     pmf_swap with r choice
     split_ifs <;> first | rfl | exact (PMF.bind_const _ _).symm
 
@@ -952,11 +784,9 @@ theorem DDH.indcpaOn_thresholdElGamal {F : PrimeOrderGroupFamily}
       (thresholdElGamalEncryptProb F encodeMsg d) := by
   intro adversary hA
   have hmid := negligible_thresholdElGamalCPAGameOn_ideal hDDH hp hc hvalid hencMsg hsound
-    (fun n _ hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; exact hpValid n)
-    hnodup hbound hle hA
-  have hpb := (ComputableInPolyTime.unary_add'
-    (encThresholdParams_threshold_polyTime hp) (ComputableInPolyTime.const 1)).polynomiallyBounded
-  have herr := hpb.negligible_div_two_pow
+    (fun n _ hd => (PMF.mem_support_pure_iff ..).mp hd ▸ hpValid n) hnodup hbound hle hA
+  have herr := (ComputableInPolyTime.unary_add' (encThresholdParams_threshold_polyTime hp)
+    (ComputableInPolyTime.const 1)).polynomiallyBounded.negligible_div_two_pow
   negligible using fun n => Game.advantage_four_hop_le
     (advantage_gameOn_thresholdElGamal_le_ideal F valid encodeMsg d params corrupt adversary false
       n (hpValid n).1)
@@ -1025,56 +855,33 @@ private theorem thresholdDecrypt_dealKeySharesWord_eq (F : DecodablePrimeOrderGr
       partialDecryptWord F.toPrimeOrderGroupFamily d sh ct
     thresholdDecryptWord F d dShares ct = F.encode d m := by
   intro bundle ctWord ct dShares
-  have ht1 : 1 ≤ params.threshold := h.1
-  have hc_ne : coeffs ≠ [] := by
-    intro hempty; simp [hempty] at hlen; omega
-  rcases List.exists_cons_of_ne_nil hc_ne with ⟨sk, rList, rfl⟩
-  have hrl : rList.length = params.threshold - 1 := by simp at hlen; omega
-  let P := params.shamirParams F.toPrimeOrderGroupFamily d h
-  let r : Shamir.Randomness P := fun j =>
-    (rList[j.val]'(by
-      dsimp only [P, ThresholdParams.shamirParams, Shamir.zmodShamirParams] at j
-      exact lt_of_lt_of_eq j.isLt hrl.symm) :
-      ZMod (F.order d))
-  let skZ : ZMod (F.order d) := (sk : ZMod (F.order d))
-  let sList : List (Fin params.numParties) :=
-    coalition.attach.map fun ⟨i, hi⟩ => ⟨i, hbound i hi⟩
-  have hs : sList.Nodup :=
-    (List.nodup_attach.mpr hnodup).map_on fun _ _ _ _ hab => Subtype.ext (Fin.mk.inj hab)
-  have hlenS : params.threshold ≤ sList.length := by simpa [sList] using hge
-  let βZ : ZMod (F.order d) := (β : ZMod (F.order d))
-  have hct_eq : ct =
-      ⟨F.encode d (βZ • F.generator d), F.encode d (βZ • (skZ • F.generator d) + m)⟩ := by
-    have hpk : bundle.publicKey.jointKey = F.encode d (skZ • F.generator d) := by
-      simp [bundle, dealKeySharesWord, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode, skZ]
-    simp only [ct, ctWord, hpk, PrimeOrderGroupFamily.encodeElGamalEncrypt_encode,
-      PrimeOrderGroupFamily.elGamalEncrypt, ElGamal.encrypt, smul_smul, mul_comm βZ skZ, βZ, skZ]
-  have hd_eq :
-      dShares = sList.map fun i =>
-        (⟨i.val + 1, F.encode d
-          (Protocols.SecretSharing.ThresholdElGamal.partialDecrypt (Shamir.share P r skZ i)
-            (βZ • F.generator d, βZ • (skZ • F.generator d) + m))⟩ : DecryptionShare) := by
-    dsimp only [dShares]
-    simp_rw [hct_eq]
-    apply List.ext_getElem (by simp [corruptPartyShares, sList])
-    intro k hk1 _
-    have hk : k < coalition.length := by simpa [corruptPartyShares] using hk1
-    have hlt : coalition[k] < params.numParties := hbound _ (List.getElem_mem hk)
-    have hsh_len : bundle.shares.length = params.numParties := by simp [bundle, dealKeySharesWord]
-    have hcast :
-        ((Polynomial.evalCoeffListMod (F.order d) (coalition[k] + 1) (sk :: rList) : ℕ) :
-            ZMod (F.order d)) =
-          Shamir.share P r skZ ⟨coalition[k], hlt⟩ :=
-      evalCoeffListMod_cast_eq_share F.toPrimeOrderGroupFamily d params h sk rList hrl
-        ⟨coalition[k], hlt⟩
-    simp only [corruptPartyShares, sList, List.getElem_map, List.getElem_attach]
-    rw [List.getD_eq_getElem _ _ (hsh_len ▸ hlt)]
+  rcases coeffs with _ | ⟨sk, rList⟩
+  · exact absurd (hlen ▸ h.1) (by decide)
+  have hrl : rList.length = params.threshold - 1 := by simp only [List.length_cons] at hlen; omega
+  let r : Shamir.Randomness (params.shamirParams F.toPrimeOrderGroupFamily d h) := fun j =>
+    (rList[j.val]'(lt_of_lt_of_eq j.isLt hrl.symm) : ZMod (F.order d))
+  let sList : List (Fin params.numParties) := coalition.attach.map fun ⟨i, hi⟩ => ⟨i, hbound i hi⟩
+  have hct_eq : ct = ⟨F.encode d ((β : ZMod (F.order d)) • F.generator d),
+      F.encode d ((β : ZMod (F.order d)) • ((sk : ZMod (F.order d)) • F.generator d) + m)⟩ := by
+    simp only [ct, ctWord, bundle, dealKeySharesWord, List.headD_cons,
+      PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
+      PrimeOrderGroupFamily.encodeElGamalEncrypt_encode, PrimeOrderGroupFamily.elGamalEncrypt,
+      ElGamal.encrypt, smul_smul, mul_comm (β : ZMod (F.order d)) (sk : ZMod (F.order d))]
+  rw [hct_eq]
+  refine (congrArg (thresholdDecryptWord F d · _) ?_).trans
+    (thresholdDecryptWord_smul F d params h r sk m β (sList := sList)
+      ((List.nodup_attach.mpr hnodup).map_on fun _ _ _ _ hab => Subtype.ext (Fin.mk.inj hab))
+      (by simpa [sList] using hge))
+  refine List.ext_getElem (by simp [dShares, corruptPartyShares, sList]) fun k hk _ => by
+    have hk' : k < coalition.length := by simpa [dShares, corruptPartyShares] using hk
+    have hlt := hbound _ (List.getElem_mem hk')
+    simp only [dShares, hct_eq, corruptPartyShares, sList, List.getElem_map, List.getElem_attach]
+    rw [List.getD_eq_getElem _ _ (by simp [bundle, dealKeySharesWord, hlt])]
     simp only [bundle, dealKeySharesWord, List.getElem_map, List.getElem_range,
-      partialDecryptWord_encode]
-    congr 1
-    simp only [Protocols.SecretSharing.ThresholdElGamal.partialDecrypt, hcast]
-  rw [hd_eq, hct_eq]
-  exact thresholdDecryptWord_smul F d params h r skZ m βZ hs hlenS
+      partialDecryptWord_encode, Protocols.SecretSharing.ThresholdElGamal.partialDecrypt,
+      evalCoeffListMod_cast_eq_share F.toPrimeOrderGroupFamily d params h sk rList hrl
+        ⟨coalition[k], hlt⟩]
+    rfl
 
 /-- **Threshold ElGamal decryption correctness on `ProbComp` outputs**: for any `(viewWord, skWord)`
 in the support of `thresholdElGamalKeyGenProb`, any group element `m : F.Carrier (d n)`, any
@@ -1131,23 +938,12 @@ theorem isPPT_corruptCoalitionBitAdversary (F : DecodablePrimeOrderGroupFamily)
   choose := by realize_ppt [corruptCoalitionBitAdversary]
   guess := by
     have _ := F.toPrimeOrderGroupFamily.computableInPolyTime_encodeBit
-    have hcs : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool => decodePartyShares (dropDelimited p.2.1))
-        encGuessInput (encList encPartyShare) :=
-      computableInPolyTime_decodePartyShares (by realize_ppt)
-    have hdShares : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          (decodePartyShares (dropDelimited p.2.1)).map fun sh =>
-            partialDecryptWord F.toPrimeOrderGroupFamily (d p.1) sh
-              ⟨undelimit p.2.2, dropDelimited p.2.2⟩)
-        encGuessInput (encList encDecryptionShare) :=
-      ComputableInPolyTime.mapWith
-        (encP := encProd F.encDesc encCiphertext) (encA := encPartyShare)
-        (encB := encDecryptionShare)
-        (f := fun q => partialDecryptWord F.toPrimeOrderGroupFamily q.1.1 q.2 q.1.2)
-        (par := fun p => (d p.1, ⟨undelimit p.2.2, dropDelimited p.2.2⟩))
-        (by realize_ppt) (by realize_ppt) hcs
-    have _ := hdShares
+    have _ := ComputableInPolyTime.mapWith (encIn := encGuessInput)
+      (f := fun q : (F.Desc × Ciphertext) × PartyShare =>
+        partialDecryptWord F.toPrimeOrderGroupFamily q.1.1 q.2 q.1.2)
+      (par := fun p : ℕ × List Bool × List Bool => (d p.1, ⟨undelimit p.2.2, dropDelimited p.2.2⟩))
+      (by realize_ppt) (by realize_ppt)
+      (computableInPolyTime_decodePartyShares (w := fun p => dropDelimited p.2.1) (by realize_ppt))
     realize_ppt [corruptCoalitionBitAdversary]
 
 /-- Whenever `corrupt n` contains at least `(params n).threshold` distinct valid party indices,
@@ -1175,37 +971,19 @@ theorem advantage_corruptCoalitionBitAdversary_eq_one (F : DecodablePrimeOrderGr
         F.toPrimeOrderGroupFamily.encodeBit d)
       (corruptCoalitionBitAdversary F d) b n) = PMF.pure b := by
     simp only [gameOn, corruptCoalitionBitAdversary, ite_true, pmf_norm]
-    rw [← PMF.bind_const _ (PMF.pure b)]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+    refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
     supp_cases hkeys [thresholdElGamalKeyGenProb, thresholdKeyGenWord] with
       ⟨_, ⟨coeffs, hrep, rfl⟩, rfl⟩
     rw [ProbComp.mem_support_replicate_iff] at hrep
-    have hdec (β : ℕ) :
-        let bundle := dealKeySharesWord F.toPrimeOrderGroupFamily (d n) (params n) coeffs
-        let ctWord := F.toPrimeOrderGroupFamily.encodeElGamalEncrypt
-          (d n, bundle.publicKey.jointKey, F.toPrimeOrderGroupFamily.encodeBit (d n) b, β)
-        let ct : Ciphertext := ⟨ctWord.1, ctWord.2⟩
-        let dShares := (corruptPartyShares bundle.shares (corrupt n)).map fun sh =>
-          partialDecryptWord F.toPrimeOrderGroupFamily (d n) sh ct
-        thresholdDecryptWord F (d n) dShares ct =
-          F.toPrimeOrderGroupFamily.encodeBit (d n) b := by
-      simpa only [PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement] using
-        thresholdDecrypt_dealKeySharesWord_eq F (d n) (params n) hvalid (corrupt n)
-          hnodup hbound hge coeffs hrep.1
-          (F.toPrimeOrderGroupFamily.bitElement (d n) b) β
     simp only [thresholdElGamalEncryptProb, extractJointKeyWord_encAdversaryView, pmf_norm]
     simp only [encAdversaryView_apply, encProd_apply, dropDelimited_delimit_append,
       decodePartyShares_encList, encCiphertext_apply, undelimit_delimit_append, encBits_apply]
-    rw [← PMF.bind_const _ (PMF.pure b)]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun β _ => ?_
-    cases b
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [show _ = F.toPrimeOrderGroupFamily.encodeBit (d n) false from hdec β, beq_false_of_ne]
-      simp only [PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement]
-      exact fun heq => Bool.false_ne_true (F.toPrimeOrderGroupFamily.bitElement_injective (d n)
-        (F.toPrimeOrderGroupFamily.encode_injective (d n) heq))
-    · simp only [↓reduceIte]
-      rw [show _ = F.toPrimeOrderGroupFamily.encodeBit (d n) true from hdec β, beq_self_eq_true]
+    refine (PMF.bind_congr_on_support _ _ _ fun β _ => ?_).trans (PMF.bind_const _ _)
+    have hdec := thresholdDecrypt_dealKeySharesWord_eq F (d n) (params n) hvalid (corrupt n)
+      hnodup hbound hge coeffs hrep.1 (F.toPrimeOrderGroupFamily.bitElement (d n) b) β
+    cases b <;> simp [hdec, beq_false_of_ne (fun heq => Bool.false_ne_true
+      (F.toPrimeOrderGroupFamily.bitElement_injective (d n)
+        (F.toPrimeOrderGroupFamily.encode_injective (d n) heq)))]
   rw [hside false, hside true, Game.advantage_comm, Game.advantage_pure_false]
   simp [Game.succProbability]
 
@@ -1222,14 +1000,11 @@ theorem not_thresholdINDCPA_corruptThreshold (F : DecodablePrimeOrderGroupFamily
     ¬ Encryption.INDCPA
       (thresholdElGamalKeyGenProb F.toPrimeOrderGroupFamily d params corrupt)
       (thresholdElGamalEncryptProb F.toPrimeOrderGroupFamily
-        F.toPrimeOrderGroupFamily.encodeBit d) := by
-  intro hsec
-  have hneg := hsec (corruptCoalitionBitAdversary F d) (isPPT_corruptCoalitionBitAdversary F hd)
-  have hadv (n : ℕ) : _ = (1 : ℝ≥0) :=
-    advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
-      (hvalid n) (hnodup n) (hbound n) (hge n)
-  simp only [hadv] at hneg
-  exact not_negligible_const one_ne_zero hneg
+        F.toPrimeOrderGroupFamily.encodeBit d) :=
+  fun hsec => not_negligible_const one_ne_zero <|
+    (hsec (corruptCoalitionBitAdversary F d) (isPPT_corruptCoalitionBitAdversary F hd)).congr
+      fun n => advantage_corruptCoalitionBitAdversary_eq_one F d params corrupt n
+        (hvalid n) (hnodup n) (hbound n) (hge n)
 
 /-- Uniform strict-PPT adversary testing whether the joint public key on fixed group `d₀`
 represents the identity element `0` (i.e., zero secret key). -/
@@ -1245,94 +1020,28 @@ theorem isPPT_zeroSecretBitAdversary (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
   choose := by realize_ppt [zeroSecretBitAdversary]
   guess := by realize_ppt [zeroSecretBitAdversary]
 
-/-- On challenge bit `false`, `zeroSecretBitAdversary` always outputs `false`. -/
-private theorem eval_game_zeroSecret_false (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (n : ℕ) :
+/-- On challenge bit `bit`, `zeroSecretBitAdversary` outputs `bit && decide (sk ≡ 0 mod q)`. -/
+private theorem eval_game_zeroSecret (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
+    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (bit : Bool) (n : ℕ) :
     ProbComp.eval (gameOn (fun _ _ _ _ => true)
       (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
       (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-      (zeroSecretBitAdversary F d₀) false n) = PMF.pure false := by
-  simp only [gameOn, zeroSecretBitAdversary, ite_true, pmf_norm]
-  rw [← PMF.bind_const _ (PMF.pure false)]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-  supp_cases hkeys [thresholdElGamalKeyGenProb, thresholdKeyGenWord] with ⟨_, ⟨coeffs, _, rfl⟩, rfl⟩
-  simp only [thresholdElGamalEncryptProb, extractJointKeyWord_encAdversaryView, pmf_norm,
-    encCiphertext_apply, encProd_apply, dropDelimited_delimit_append]
-  rw [← PMF.bind_const _ (PMF.pure false)]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun β _ => ?_
-  simp only [dealKeySharesWord, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
-    PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement,
-    PrimeOrderGroupFamily.encodeElGamalEncrypt_encode, PrimeOrderGroupFamily.elGamalEncrypt,
-    ElGamal.encrypt, encBits_apply, Bool.false_eq_true, ↓reduceIte]
-  by_cases h0 : (coeffs.headD 0 : ZMod (F.order d₀)) • F.generator d₀ = 0
-  · rw [h0, smul_zero, zero_add, beq_false_of_ne fun he =>
-      Bool.false_ne_true (F.bitElement_injective d₀ (F.encode_injective d₀ he)), Bool.and_false]
-  · rw [beq_false_of_ne ((F.encode_injective d₀).ne h0), Bool.false_and]
-
-/-- On challenge bit `true` when `1 ≤ params₀.threshold`, `zeroSecretBitAdversary` detects whether
-the sampled secret scalar `a` vanishes modulo `F.order d₀`. -/
-private theorem eval_game_zeroSecret_true (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (ht1 : 1 ≤ params₀.threshold) (n : ℕ) :
-    ProbComp.eval (gameOn (fun _ _ _ _ => true)
-      (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-      (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-      (zeroSecretBitAdversary F d₀) true n) =
-      (ProbComp.eval (F.sampleExp n d₀)).bind fun a =>
-        PMF.pure (decide ((a : ZMod (F.order d₀)) = 0)) := by
-  let m := params₀.threshold - 1
-  have hm : params₀.threshold = m + 1 := (Nat.sub_add_cancel ht1).symm
-  simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, hm,
-    thresholdElGamalEncryptProb, zeroSecretBitAdversary, pmf_norm, ProbComp.eval_replicate_iid,
-    extractJointKeyWord_encAdversaryView, encCiphertext_apply, encProd_apply]
-  conv_lhs => enter [1]; rw [PMF.iid]
-  simp only [pmf_norm, PMF.bind_map, Function.comp_def, dealKeySharesWord, List.ofFn_succ,
-    List.headD_cons, Fin.cons_zero, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
-    PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement,
-    PrimeOrderGroupFamily.encodeElGamalEncrypt_encode, PrimeOrderGroupFamily.elGamalEncrypt,
-    ElGamal.encrypt]
-  congr 1; funext a₀
-  by_cases hz : (a₀ : ZMod (F.order d₀)) = 0
-  · simp only [hz, zero_smul, smul_zero, zero_add, beq_self_eq_true, Bool.true_and,
-      encBits_apply, dropDelimited_delimit_append, ite_true, decide_true, pmf_norm, PMF.bind_const]
-  · have hne : (F.encode d₀ ((a₀ : ZMod (F.order d₀)) • F.generator d₀) == F.encode d₀ 0) = false :=
-      beq_false_of_ne ((F.encode_injective d₀).ne (smul_ne_zero hz (F.generator_ne_zero d₀)))
-    simp only [hne, Bool.false_and, ite_true, hz, decide_false, pmf_norm, PMF.bind_const]
-
-/-- When `params₀.threshold = 0`, `zeroSecretBitAdversary` achieves distinguishing advantage `1` at
-every security parameter `n` because the shared key is always `0 • g = 0`. -/
-private theorem advantage_zeroSecret_threshold_zero_eq_one (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
-    (params₀ : ThresholdParams) (corrupt₀ : List ℕ) (ht0 : params₀.threshold = 0) (n : ℕ) :
-    Game.advantage
-      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-        (zeroSecretBitAdversary F d₀) false n))
-      (ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-        (zeroSecretBitAdversary F d₀) true n)) = 1 := by
-  have hgf :
-      ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-        (zeroSecretBitAdversary F d₀) false n) = PMF.pure false :=
-    eval_game_zeroSecret_false F d₀ params₀ corrupt₀ n
-  have ht :
-      ProbComp.eval (gameOn (fun _ _ _ _ => true)
-        (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
-        (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
-        (zeroSecretBitAdversary F d₀) true n) = PMF.pure true := by
-    simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, ht0,
-      OracleComp.replicate_zero, thresholdElGamalEncryptProb, zeroSecretBitAdversary,
-      dealKeySharesWord, ite_true, List.headD_nil,
-      Nat.cast_zero, zero_smul, PrimeOrderGroupFamily.encodeElGamalPublicKey_eq_encode,
-      PrimeOrderGroupFamily.encodeBit_eq_encode_bitElement,
-      PrimeOrderGroupFamily.encodeElGamalEncrypt_encode, PrimeOrderGroupFamily.elGamalEncrypt,
-      ElGamal.encrypt, extractJointKeyWord_encAdversaryView, encCiphertext_apply,
-      encProd_apply, encBits_apply, dropDelimited_delimit_append, smul_zero, zero_add,
-      beq_self_eq_true, Bool.true_and, pmf_norm, PMF.bind_const]
-  rw [hgf, ht, Game.advantage_comm, Game.advantage_pure_false]
-  simp [Game.succProbability]
+      (zeroSecretBitAdversary F d₀) bit n) =
+      (ProbComp.eval (OracleComp.replicate params₀.threshold (F.sampleExp n d₀))).bind
+        fun coeffs => PMF.pure (bit && decide ((coeffs.headD 0 : ZMod (F.order d₀)) = 0)) := by
+  simp only [gameOn, thresholdElGamalKeyGenProb, thresholdKeyGenWord, thresholdElGamalEncryptProb,
+    zeroSecretBitAdversary, extractJointKeyWord_encAdversaryView, encCiphertext_apply,
+    encProd_apply, encBits_apply, dropDelimited_delimit_append, ite_true, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun coeffs => ?_)
+  simp only [dealKeySharesWord, F.encodeElGamalPublicKey_eq_encode,
+    F.encodeBit_eq_encode_bitElement, F.encodeElGamalEncrypt_encode,
+    PrimeOrderGroupFamily.elGamalEncrypt, ElGamal.encrypt]
+  by_cases hz : (coeffs.headD 0 : ZMod (F.order d₀)) = 0
+  · cases bit <;> simp [-List.headD_eq_head?_getD, hz, beq_false_of_ne (fun he => Bool.false_ne_true
+      (F.bitElement_injective d₀ (F.encode_injective d₀ he))), pmf_norm]
+  · simp [-List.headD_eq_head?_getD, hz,
+      beq_false_of_ne ((F.encode_injective d₀).ne (smul_ne_zero hz (F.generator_ne_zero d₀))),
+      pmf_norm]
 
 /-- `zeroSecretBitAdversary` detects a vanishing secret scalar with advantage at least
 `(F.order d₀ : ℝ≥0)⁻¹ - 1 / 2 ^ n` for every `params₀` (achieving advantage `1` when
@@ -1349,25 +1058,33 @@ theorem inv_order_le_advantage_zeroSecret_add (F : PrimeOrderGroupFamily) (d₀ 
           (thresholdElGamalKeyGenProb F (fun _ => d₀) (fun _ => params₀) (fun _ => corrupt₀))
           (thresholdElGamalEncryptProb F F.encodeBit (fun _ => d₀))
           (zeroSecretBitAdversary F d₀) true n)) + (1 : ℝ≥0) / 2 ^ n := by
+  rw [eval_game_zeroSecret F d₀ params₀ corrupt₀ false n,
+    eval_game_zeroSecret F d₀ params₀ corrupt₀ true n]
+  simp only [Bool.false_and, Bool.true_and, PMF.bind_const]
   rcases Nat.eq_zero_or_pos params₀.threshold with ht0 | ht1
-  · rw [advantage_zeroSecret_threshold_zero_eq_one F d₀ params₀ corrupt₀ ht0 n]
-    have h1 : (1 : ℝ≥0) ≤ F.order d₀ := by exact_mod_cast (F.prime_order d₀).one_lt.le
-    exact (inv_le_one_of_one_le₀ h1).trans le_self_add
+  · simp only [ht0, OracleComp.replicate_zero, ProbComp.eval_pure, PMF.pure_bind, List.headD_nil,
+      Nat.cast_zero, decide_true]
+    rw [Game.advantage_comm, Game.advantage_pure_false]
+    simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    exact (inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order d₀).one_lt.le)).trans le_self_add
   · let idealZ : Game := (PMF.uniformOfFintype (ZMod (F.order d₀))).bind fun a =>
-      PMF.pure (decide (a = 0))
+      PMF.pure (decide (0 = a))
     have hideal : Game.advantage (PMF.pure false) idealZ = (F.order d₀ : ℝ≥0)⁻¹ := by
-      have h0 := PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (F.order d₀))
-      rw [ZMod.card] at h0
       rw [Game.advantage_comm, Game.advantage_pure_false, Game.succProbability, ← ENNReal.coe_inj,
         ENNReal.coe_toNNReal (idealZ.apply_ne_top _),
-        ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero),
-        ENNReal.coe_natCast, ← h0]
-      exact congrArg (fun f => (PMF.uniformOfFintype (ZMod (F.order d₀))).bind f true)
-        (funext fun x => by simp [eq_comm])
-    rw [← hideal, ← eval_game_zeroSecret_false F d₀ params₀ corrupt₀ n]
-    refine (Game.advantage_triangle _ _ idealZ).trans (add_le_add le_rfl ?_)
-    rw [eval_game_zeroSecret_true F d₀ params₀ corrupt₀ ht1 n]
-    exact F.advantage_bind_sampleExp_le n d₀ fun a => PMF.pure (decide (a = 0))
+        ENNReal.coe_inv (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero), ENNReal.coe_natCast,
+        ← ZMod.card (F.order d₀), ← PMF.uniformOfFintype_bind_decide_eq_apply_true 0]
+    rw [← hideal, show PMF.bind (ProbComp.eval (OracleComp.replicate params₀.threshold
+        (F.sampleExp n d₀))) (fun c => PMF.pure (decide ((c.headD 0 : ZMod (F.order d₀)) = 0))) =
+        (ProbComp.eval (F.sampleExp n d₀)).bind
+          (fun a => PMF.pure (decide (0 = (a : ZMod (F.order d₀))))) by
+      rw [← Nat.sub_add_cancel ht1, ProbComp.eval_replicate_iid, PMF.iid]
+      simp only [pmf_norm, PMF.bind_map, Function.comp_def]
+      exact congrArg (PMF.bind _) (funext fun a =>
+        (congrArg (PMF.bind _) (funext fun x => congrArg PMF.pure (by simp [eq_comm]))).trans
+          (PMF.bind_const _ _))]
+    exact (Game.advantage_triangle _ _ idealZ).trans <| add_le_add le_rfl <|
+      F.advantage_bind_sampleExp_le n d₀ fun a => PMF.pure (decide (0 = a))
 
 /-- **Unconditional fixed-group non-vacuity**: for every prime-order group family `F`, every fixed
 group description `d₀`, and any constant `(params₀, corrupt₀)` (even `corrupt₀ = []` or
@@ -1382,10 +1099,7 @@ theorem not_thresholdINDCPA_const (F : PrimeOrderGroupFamily) (d₀ : F.Desc)
   intro hsec
   have hneg := hsec (zeroSecretBitAdversary F d₀) (isPPT_zeroSecretBitAdversary F d₀)
   have hpow : Negligible fun n => (1 : ℝ≥0) / 2 ^ n := by simpa using negligible_inv_two_pow
-  have hconst : Negligible fun _ : ℕ => (F.order d₀ : ℝ≥0)⁻¹ := by
-    negligible using fun n =>
-      inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ n
   exact not_negligible_const (inv_ne_zero (Nat.cast_ne_zero.mpr (F.prime_order d₀).ne_zero))
-    hconst
+    (by negligible using fun n => inv_order_le_advantage_zeroSecret_add F d₀ params₀ corrupt₀ n)
 
 end Cslib.Crypto.ThresholdElGamal

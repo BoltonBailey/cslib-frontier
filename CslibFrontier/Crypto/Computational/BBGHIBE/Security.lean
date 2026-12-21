@@ -16,7 +16,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
-import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -24,7 +23,6 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizeOraclePPT
 import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Certified selective-ID reduction for word-level BBG '05 HIBE to `DecisionBDHEHard`
@@ -105,59 +103,38 @@ private theorem firstDiffIdxNat_spec {ids target : List ℕ} (hpos : ∀ x ∈ i
     (hnp : ¬ (ids <+: target)) :
     firstDiffIdxNat ids target < ids.length ∧
       ids.getD (firstDiffIdxNat ids target) 0 ≠ target.getD (firstDiffIdxNat ids target) 0 := by
-  set p : ℕ → Bool := fun i => decide (ids.getD i 0 ≠ target.getD i 0)
-  have hex : ∃ i ∈ List.range ids.length, p i = true := by
+  have hex : ∃ i ∈ List.range ids.length, decide (ids.getD i 0 ≠ target.getD i 0) = true := by
     by_contra hall
-    have heq (i : ℕ) (hi : i < ids.length) : ids.getD i 0 = target.getD i 0 := by
-      have hp : p i ≠ true := fun h => hall ⟨i, List.mem_range.mpr hi, h⟩
-      simpa [p] using hp
+    have heq {i} (hi : i < ids.length) : ids.getD i 0 = target.getD i 0 := by
+      simpa using fun h => hall ⟨i, List.mem_range.mpr hi, h⟩
     by_cases hlen : ids.length ≤ target.length
-    · refine hnp ⟨target.drop ids.length, List.ext_getElem (by simp [hlen]) fun i hi _ => ?_⟩
-      by_cases h : i < ids.length
-      · simpa [List.getElem_append_left h, List.getD_eq_getElem?_getD, h,
-          lt_of_lt_of_le h hlen] using heq i h
-      · simp [List.getElem_append_right (Nat.le_of_not_lt h),
-          Nat.add_sub_cancel' (Nat.le_of_not_lt h)]
-    · have htlt : target.length < ids.length := Nat.lt_of_not_le hlen
-      have hz := heq target.length htlt
-      simp only [List.getD_eq_getElem?_getD, htlt, getElem?_pos, Option.getD_some,
-        List.getElem?_eq_none le_rfl, Option.getD_none] at hz
-      exact Nat.ne_of_gt (hpos ids[target.length] (List.getElem_mem htlt)) hz
-  have hlt : (List.range ids.length).findIdx p < (List.range ids.length).length :=
-    List.findIdx_lt_length.mpr hex
-  have hsat := List.findIdx_getElem (xs := List.range ids.length) (p := p) (w := hlt)
-  simp only [List.length_range, List.getElem_range] at hlt hsat
-  exact ⟨hlt, by simpa [firstDiffIdxNat, p] using hsat⟩
+    · refine hnp (List.prefix_iff_eq_take.mpr (List.ext_getElem (by simp [hlen]) fun i hi _ => ?_))
+      simpa [List.getD_eq_getElem?_getD, hi, lt_of_lt_of_le hi hlen] using heq hi
+    · have htlt : target.length < ids.length := by omega
+      have hz := heq htlt
+      simp only [List.getD_eq_getElem?_getD, htlt, getElem?_pos, List.getElem?_eq_none le_rfl,
+        Option.getD_some, Option.getD_none] at hz
+      exact Nat.ne_of_gt (hpos _ (List.getElem_mem htlt)) hz
+  have hlt := List.findIdx_lt_length.mpr hex
+  exact ⟨by simpa [firstDiffIdxNat] using hlt,
+    by simpa [firstDiffIdxNat] using List.findIdx_getElem (w := hlt)⟩
 
 @[local fun_prop]
 private theorem computableInPolyTime_firstDiffIdxNat {γ : Type} {encIn : γ ↪ List Bool}
     {ids target : γ → List ℕ} (hi : ComputableInPolyTime ids encIn (encList encNat))
     (ht : ComputableInPolyTime target encIn (encList encNat)) :
-    ComputableInPolyTime (fun a => firstDiffIdxNat (ids a) (target a)) encIn encUnary := by
-  have hrange :
-      ComputableInPolyTime (fun a => List.range (ids a).length) encIn (encList encUnary) :=
-    ComputableInPolyTime.range.comp (by fun_prop)
-  have hpred : ComputableInPolyTime
-      (fun p : γ × ℕ => decide ((ids p.1).getD p.2 0 ≠ (target p.1).getD p.2 0))
-      (encProd encIn encUnary) encBool := by
-    have _ : ComputableInPolyTime (fun p : γ × ℕ => (ids p.1).getD p.2 0)
-        (encProd encIn encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (hi.comp (by fun_prop)) (by fun_prop) 0
-    have _ : ComputableInPolyTime (fun p : γ × ℕ => (target p.1).getD p.2 0)
-        (encProd encIn encUnary) encNat :=
-      ComputableInPolyTime.listGetDWithInput (ht.comp (by fun_prop)) (by fun_prop) 0
-    realize_ppt
-  exact ComputableInPolyTime.findIdxWithInput hrange hpred
+    ComputableInPolyTime (fun a => firstDiffIdxNat (ids a) (target a)) encIn encUnary :=
+  ComputableInPolyTime.findIdxWithInput (by realize_ppt) (by realize_ppt)
 
 @[local fun_prop]
 private theorem computableInPolyTime_isPrefixOf_nat {γ : Type} {encIn : γ ↪ List Bool}
     {a b : γ → List ℕ} (ha : ComputableInPolyTime a encIn (encList encNat))
     (hb : ComputableInPolyTime b encIn (encList encNat)) :
     ComputableInPolyTime (fun x => (a x).isPrefixOf (b x)) encIn encBool := by
-  have h : (fun x => (a x).isPrefixOf (b x)) = fun x => (b x).take (a x).length == a x :=
+  rw [show (fun x => (a x).isPrefixOf (b x)) = fun x => (b x).take (a x).length == a x from
     funext fun x => by
-      rw [Bool.eq_iff_iff, List.isPrefixOf_iff_prefix, List.prefix_iff_eq_take, beq_iff_eq, eq_comm]
-  rw [h]
+      rw [Bool.eq_iff_iff, List.isPrefixOf_iff_prefix, List.prefix_iff_eq_take, beq_iff_eq,
+        eq_comm]]
   exact (ComputableInPolyTime.listTakeWithInput hb (by fun_prop)).beq ha
 
 /-! ### Selective-ID experiment and word-level reduction -/
@@ -355,33 +332,6 @@ noncomputable def bbgWordSelectiveToBDHE (isElemT : P.G₀.Desc × List Bool →
 
 /-! #### Uniform strict-PPT certification of `bbgWordSelectiveToBDHE` -/
 
-private theorem computableInPolyTime_bbgSimTerms (F : PrimeOrderGroupFamily)
-    {α : Type} {encIn : α ↪ List Bool}
-    {d : α → F.Desc} {y : α → List (List Bool)} {ℓ : α → ℕ} {tgt : α → List ℕ}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hy : ComputableInPolyTime y encIn (encList encBits))
-    (hℓ : ComputableInPolyTime ℓ encIn encUnary)
-    (htgt : ComputableInPolyTime tgt encIn (encList encNat)) :
-    ComputableInPolyTime
-      (fun a => (List.range (ℓ a)).map fun i =>
-        F.smul (d a, (tgt a).getD i 0, (y a).getD (ℓ a - i) []))
-      encIn (encList encBits) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hℓ) (by realize_ppt)
-
-private theorem computableInPolyTime_bbgSimHsList (F : PrimeOrderGroupFamily)
-    {α : Type} {encIn : α ↪ List Bool}
-    {d : α → F.Desc} {y : α → List (List Bool)} {ℓ : α → ℕ} {γ : α → List ℕ}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hy : ComputableInPolyTime y encIn (encList encBits))
-    (hℓ : ComputableInPolyTime ℓ encIn encUnary)
-    (hγ : ComputableInPolyTime γ encIn (encList encNat)) :
-    ComputableInPolyTime
-      (fun a => (List.range (ℓ a)).map fun i =>
-        F.add (d a, F.smul (d a, (γ a).getD i 0, F.encode (d a) (F.generator (d a))),
-          (y a).getD (ℓ a - i) []))
-      encIn (encList encBits) :=
-  ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hℓ) (by realize_ppt)
-
 @[local fun_prop]
 private theorem computableInPolyTime_bbgSimMPKWord {α : Type} {encIn : α ↪ List Bool}
     {d : α → P.G₀.Desc} {ℓ : α → ℕ} {g₁P g₂P : α → List (List Bool)} {β' δ' : α → ℕ}
@@ -397,22 +347,7 @@ private theorem computableInPolyTime_bbgSimMPKWord {α : Type} {encIn : α ↪ L
     ComputableInPolyTime
       (fun a => bbgSimMPKWord P (d a) (ℓ a) (g₁P a) (g₂P a) (β' a) (δ' a) (γ a) (tgt a))
       encIn (encBBGWordMPK P) := by
-  have _ := computableInPolyTime_bbgSimTerms P.G₀ hd hg₁ hℓ htgt
-  have _ := computableInPolyTime_bbgSimTerms P.G₁.toFamily hd hg₂ hℓ htgt
-  have _ := computableInPolyTime_bbgSimHsList P.G₀ hd hg₁ hℓ hγ
-  have _ := computableInPolyTime_bbgSimHsList P.G₁.toFamily hd hg₂ hℓ hγ
   realize_ppt [bbgSimMPKWord]
-
-@[local fun_prop]
-private theorem computableInPolyTime_bbgSimCTWord {α : Type} {encIn : α ↪ List Bool}
-    {c : α → BBGSimCaller P} {hW cand m : α → List Bool}
-    (hc : ComputableInPolyTime c encIn (encBBGSimCaller P))
-    (hh : ComputableInPolyTime hW encIn encBits)
-    (hcand : ComputableInPolyTime cand encIn encBits)
-    (hm : ComputableInPolyTime m encIn encBits) :
-    ComputableInPolyTime (fun a => bbgSimCTWord P (c a) (hW a) (cand a) (m a))
-      encIn encBBGWordCT := by
-  realize_ppt [bbgSimCTWord]
 
 @[local fun_prop]
 private theorem computableInPolyTime_bbgFirstDiffInv {α : Type} {encIn : α ↪ List Bool}
@@ -431,149 +366,25 @@ private theorem computableInPolyTime_bbgSimKeyWord {α : Type} {encIn : α ↪ L
     (hids : ComputableInPolyTime ids encIn (encList encNat))
     (hr' : ComputableInPolyTime r' encIn encNat) :
     ComputableInPolyTime (fun a => bbgSimKeyWord P (c a) (ids a) (r' a)) encIn encBBGWordSK := by
-  have hhash : ComputableInPolyTime
-      (fun a => (List.range (ids a).length).map fun i =>
-        P.G₀.smul ((c a).groupParameters, (ids a).getD i 0,
-          (c a).mpk.hsZero.getD i (P.G₀.encode (c a).groupParameters 0)))
+  have hhs (idx : α × ℕ → ℕ) (hidx : ComputableInPolyTime idx (encProd encIn encUnary) encUnary) :=
+    ComputableInPolyTime.listGetD_dyn (list := fun p : α × ℕ => (c p.1).mpk.hsZero) (index := idx)
+      (fallback := fun p => P.G₀.encode (c p.1).groupParameters 0) (by fun_prop) hidx (by fun_prop)
+  have : ComputableInPolyTime (fun a => (List.range (ids a).length).map fun i => P.G₀.smul
+      ((c a).groupParameters, (ids a).getD i 0,
+        (c a).mpk.hsZero.getD i (P.G₀.encode (c a).groupParameters 0)))
       encIn (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by realize_ppt)
-      (by
-        have _ := ComputableInPolyTime.listGetD_dyn (encIn := encProd encIn encUnary)
-          (list := fun p : α × ℕ => (c p.1).mpk.hsZero) (index := fun p => p.2)
-          (fallback := fun p => P.G₀.encode (c p.1).groupParameters 0)
-          (by fun_prop) (by fun_prop) (by fun_prop)
-        realize_ppt)
-  have hcross : ComputableInPolyTime
-      (fun a =>
-        let d := (c a).groupParameters
-        let q := P.G₀.order d
-        let j := firstDiffIdxNat (ids a) (c a).targetID
-        let inv := bbgFirstDiffInv q (ids a) (c a).targetID
-        (List.range (c a).depthVal).map fun i =>
-          if i = j then P.G₀.encode d 0
-          else P.G₀.smul (d,
-            (inv * PrimeOrderGroupFamily.subModNat q ((ids a).getD i 0)
-              ((c a).targetID.getD i 0)) % q,
-            (c a).g₁Powers.getD ((c a).depthVal - i + j + 1) []))
-      encIn (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by realize_ppt) (by realize_ppt)
-  have hbs : ComputableInPolyTime
-      (fun a =>
-        let d := (c a).groupParameters
-        let q := P.G₀.order d
-        let ℓ := (c a).depthVal
-        let zero₀ := P.G₀.encode d 0
-        let j := firstDiffIdxNat (ids a) (c a).targetID
-        let inv := bbgFirstDiffInv q (ids a) (c a).targetID
-        let yj := (c a).g₁Powers.getD (j + 1) []
-        (List.range (ℓ - (ids a).length)).map fun m =>
-          let k := (ids a).length + m
-          P.G₀.wordSub d (P.G₀.wordSub d
-            (P.G₀.smul (d, r' a, (c a).mpk.hsZero.getD k zero₀))
-            (P.G₀.smul (d, (inv * (c a).γ.getD k 0) % q, yj)))
-            (P.G₀.smul (d, inv, (c a).g₁Powers.getD (ℓ - k + j + 1) [])))
-      encIn (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (by realize_ppt)
-      (by
-        have _ := ComputableInPolyTime.listGetD_dyn (encIn := encProd encIn encUnary)
-          (list := fun p : α × ℕ => (c p.1).mpk.hsZero)
-          (index := fun p => (ids p.1).length + p.2)
-          (fallback := fun p => P.G₀.encode (c p.1).groupParameters 0)
-          (by fun_prop) (by realize_ppt) (by fun_prop)
-        realize_ppt)
-  refine encBBGWordSK_mk_polyTime ?_ ?_ hbs
-  · realize_ppt
-  · realize_ppt
+    ComputableInPolyTime.mapWithInput (by realize_ppt) (by
+      have := hhs Prod.snd (by fun_prop)
+      realize_ppt)
+  exact encBBGWordSK_mk_polyTime (by realize_ppt) (by realize_ppt)
+    (ComputableInPolyTime.mapWithInput (by realize_ppt) (by
+      have := hhs (fun p => (ids p.1).length + p.2) (by realize_ppt)
+      realize_ppt))
 
 private theorem isPPTOn_bbgSimKeyOracleWord :
     IsPPTOn (encProd (encBBGSimCaller P) (encProd encUnit encBits)) encBits
       (fun p => bbgSimKeyOracleWord P p.1 p.2) := by
-  set E := encProd (encBBGSimCaller P) (encProd encUnit encBits)
-  have hdec : ComputableInPolyTime
-      (fun p : BBGSimCaller P × Unit × List Bool =>
-        decodeValidBBGID (P.G₀.order p.1.groupParameters) p.1.depthVal p.2.2)
-      E (encSilentOption (encList encNat)) := by fun_prop
-  have hcond : ComputableInPolyTime
-      (fun p : (BBGSimCaller P × Unit × List Bool) × List ℕ =>
-        !p.2.isPrefixOf p.1.1.targetID)
-      (encProd E (encList encNat)) encBool := by realize_ppt
-  have hsamp : IsPPTOn (encProd E (encList encNat)) encNat
-      (fun p : (BBGSimCaller P × Unit × List Bool) × List ℕ =>
-        P.G₀.sampleExp p.1.1.secParam p.1.1.groupParameters) := by fun_prop
-  have hskEnc : ComputableInPolyTime
-      (fun p : ((BBGSimCaller P × Unit × List Bool) × List ℕ) × ℕ =>
-        encBBGWordSK (bbgSimKeyWord P p.1.1.1 p.1.2 p.2))
-      (encProd (encProd E (encList encNat)) encNat) encBits :=
-    (computableInPolyTime_bbgSimKeyWord P (by fun_prop) (by fun_prop) (by fun_prop)).encoding_comp
-  exact IsPPTOn.optionElim hdec (ComputableInPolyTime.const []).isPPTOn
-    (IsPPTOn.cond hcond (hsamp.map_with hskEnc) (ComputableInPolyTime.const []).isPPTOn)
-
-@[local program_certificate]
-private theorem isPPTOn_bbgSimChoose {γ : Type} {encIn : γ ↪ List Bool}
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits)
-    {caller : γ → BBGSimCaller P} {st : γ → List Bool}
-    (hc : ComputableInPolyTime caller encIn (encBBGSimCaller P))
-    (hst : ComputableInPolyTime st encIn encBits) :
-    IsPPTOn encIn (Encryption.encChoiceOut encBits) fun a =>
-      (A.choose (caller a).secParam (st a) (encBBGWordMPK P (caller a).mpk)).run
-        (bbgSimKeyOracleWord P (caller a)) := by
-  have _ := hA.choose
-  have _ := isPPTOn_bbgSimKeyOracleWord P
-  realize_oracle_ppt
-
-@[local program_certificate]
-private theorem isPPTOn_bbgSimGuess {γ : Type} {encIn : γ ↪ List Bool}
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits)
-    {caller : γ → BBGSimCaller P} {st : γ → List Bool} {ct : γ → BBGWordCT}
-    (hc : ComputableInPolyTime caller encIn (encBBGSimCaller P))
-    (hst : ComputableInPolyTime st encIn encBits)
-    (hct : ComputableInPolyTime ct encIn encBBGWordCT) :
-    IsPPTOn encIn encBool fun a =>
-      (A.guess (caller a).secParam (st a) (encBBGWordCT (ct a))).run
-        (bbgSimKeyOracleWord P (caller a)) := by
-  have _ := hA.guess
-  have _ := isPPTOn_bbgSimKeyOracleWord P
-  realize_oracle_ppt
-
-@[local program_certificate]
-private theorem isPPTOn_bbgSimBody {α : Type} {encIn : α ↪ List Bool}
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) (bit : Bool)
-    {caller : α → BBGSimCaller P} {st₀ hWord candWord : α → List Bool}
-    (hc : ComputableInPolyTime caller encIn (encBBGSimCaller P))
-    (hst : ComputableInPolyTime st₀ encIn encBits)
-    (hh : ComputableInPolyTime hWord encIn encBits)
-    (hcand : ComputableInPolyTime candWord encIn encBits) :
-    IsPPTOn encIn encBool fun a =>
-      bbgSimBody P isElemT A bit (caller a) (st₀ a) (hWord a) (candWord a) := by
-  refine IsPPTOn.bind_with (isPPTOn_bbgSimChoose P hA hc hst) ?_
-  have hmsg : ComputableInPolyTime
-      (fun q : α × Encryption.ChoiceOut (List Bool) => if bit then q.2.msg₁ else q.2.msg₀)
-      (encProd encIn (Encryption.encChoiceOut encBits)) encBits := by
-    cases bit <;> fun_prop
-  have hguess := isPPTOn_bbgSimGuess P hA (caller := fun q => caller q.1)
-    (st := fun q => q.2.state)
-    (by fun_prop) (by fun_prop)
-    (computableInPolyTime_bbgSimCTWord P (c := fun q => caller q.1) (hW := fun q => hWord q.1)
-      (cand := fun q => candWord q.1) (by fun_prop) (by fun_prop) (by fun_prop) hmsg)
-  exact IsPPTOn.cond (by realize_ppt) hguess (by realize_ppt)
-
-private theorem isPPTOn_bbgSimSample {isElemT : P.G₀.Desc × List Bool → Bool}
-    (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) (bit : Bool) :
-    IsPPTOn
-      (encProd (encProd encUnary (BGWBroadcastEnc.encBDHEInput P))
-        (encProd encBits (encList encNat))) encBool
-      fun q => bbgSimSample P isElemT A bit q.1.1 q.1.2 q.2.1 q.2.2 := by
-  have _ := fun {α : Type} {encIn : α ↪ List Bool}
-      {caller : α → BBGSimCaller P} {st₀ hWord candWord : α → List Bool}
-      (hc : ComputableInPolyTime caller encIn (encBBGSimCaller P))
-      (hst : ComputableInPolyTime st₀ encIn encBits)
-      (hh : ComputableInPolyTime hWord encIn encBits)
-      (hcand : ComputableInPolyTime candWord encIn encBits) =>
-    isPPTOn_bbgSimBody P hT hA bit hc hst hh hcand
-  realize_ppt [bbgSimSample]
+  realize_ppt [bbgSimKeyOracleWord]
 
 /-- **Uniform strict-PPT certificate for `bbgWordSelectiveToBDHE`**: for a polynomial-time `G_T`
 membership test `isElemT` and a uniform strict (oracle) PPT selective adversary `A`, the
@@ -583,10 +394,26 @@ theorem isPPT_bbgWordSelectiveToBDHE {isElemT : P.G₀.Desc × List Bool → Boo
     (hT : ComputableInPolyTime isElemT (encProd P.G₀.encDesc encBits) encBool)
     {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) (bit : Bool) :
     (bbgWordSelectiveToBDHE P isElemT A bit).IsPPT := by
-  have _ := hA.target
-  have _ := isPPTOn_bbgSimSample P hT hA bit
-  unfold BGWBroadcastEnc.BDHEAdversary.IsPPT
-  realize_ppt [bbgWordSelectiveToBDHE]
+  have := hA.target
+  have := hA.choose
+  have := hA.guess
+  have := isPPTOn_bbgSimKeyOracleWord P
+  let EBody := encProd (encProd (encBBGSimCaller P) encBits) (encProd encBits encBits)
+  have hguess : IsPPTOn (encProd EBody (Encryption.encChoiceOut encBits)) encBool
+      fun p => (A.guess p.1.1.1.secParam p.2.state (encBBGWordCT (bbgSimCTWord P p.1.1.1
+        p.1.2.1 p.1.2.2 (if bit then p.2.msg₁ else p.2.msg₀)))).run
+        (bbgSimKeyOracleWord P p.1.1.1) := by
+    have : ComputableInPolyTime (fun p : _ × Encryption.ChoiceOut (List Bool) =>
+        bbgSimCTWord P p.1.1.1 p.1.2.1 p.1.2.2 (if bit then p.2.msg₁ else p.2.msg₀))
+        (encProd EBody (Encryption.encChoiceOut encBits)) encBBGWordCT := by
+      cases bit <;> realize_ppt [bbgSimCTWord]
+    realize_oracle_ppt
+  have : IsPPTOn EBody encBool fun p => bbgSimBody P isElemT A bit p.1.1 p.1.2 p.2.1 p.2.2 :=
+    (by realize_oracle_ppt : IsPPTOn EBody (Encryption.encChoiceOut encBits) fun p =>
+      (A.choose p.1.1.secParam p.1.2 (encBBGWordMPK P p.1.1.mpk)).run
+        (bbgSimKeyOracleWord P p.1.1)).bind_with
+      (hguess.cond (by realize_ppt) (ComputableInPolyTime.const false).isPPTOn)
+  realize_ppt [BGWBroadcastEnc.BDHEAdversary.IsPPT, bbgWordSelectiveToBDHE, bbgSimSample]
 
 end Reduction
 
@@ -603,6 +430,13 @@ private def bbgImplicitMSK {d : P.G₀.Desc} {ℓ : ℕ}
   β := α ^ ℓ + β'
   δ := δ' - ∑ i : Fin ℓ, bbgPadID ℓ targetID i * α ^ (ℓ - i.val)
   h i := γ i + α ^ (ℓ - i.val)
+
+private noncomputable def bbgWordCTOfScalar {d : P.G₀.Desc} {ℓ : ℕ} (msk : BBGMSK P d ℓ)
+    (targetID : List ℕ) (s : ZMod (P.G₀.order d)) (m : List Bool) : BBGWordCT :=
+  ⟨P.G₁.encode d (s • P.G₁.generator d),
+   P.G₁.encode d (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast)),
+   P.GT.toFamily.add (d,
+     P.GT.encode d (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁), m)⟩
 
 private theorem bbgIdSum_implicit {d : P.G₀.Desc} {ℓ : ℕ}
     (α β' δ' : ZMod (P.G₀.order d)) (γ : Fin ℓ → ZMod (P.G₀.order d))
@@ -623,20 +457,18 @@ private theorem natCast_subModNat {q : ℕ} [NeZero q] (a b : ℕ) :
   rw [PrimeOrderGroupFamily.subModNat, ZMod.natCast_add_sub_mod_eq_sub, ZMod.natCast_mod]
 
 private theorem cappedAddFold_range_encode (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
-    (w : ℕ → List Bool) (v : ℕ → F.Carrier d) (hw : ∀ i < ℓ, w i = F.encode d (v i)) :
+    (w : ℕ → List Bool) (v : Fin ℓ → F.Carrier d) (hw : ∀ i : Fin ℓ, w i.val = F.encode d (v i)) :
     F.cappedAddFold (F.elemLenBound d) d (F.encode d 0) ((List.range ℓ).map w) =
-      F.encode d (∑ i : Fin ℓ, v i.val) := by
-  have hmap : (List.range ℓ).map w = ((List.range ℓ).map v).map (F.encode d) := by
-    rw [List.map_map]
-    exact List.map_congr_left fun i hi => hw i (List.mem_range.mp hi)
-  rw [hmap, F.cappedAddFold_eq_encode _ d (F.length_encode_le_elemLenBound d), zero_add,
-    List.map_range_eq_ofFn, List.sum_ofFn]
+      F.encode d (∑ i : Fin ℓ, v i) := by
+  rw [List.map_range_eq_ofFn, show (List.ofFn fun i : Fin ℓ => w i.val) =
+      (List.ofFn v).map (F.encode d) by simp [List.map_ofFn, Function.comp_def, hw],
+    F.cappedAddFold_eq_encode _ d (F.length_encode_le_elemLenBound d), zero_add, List.sum_ofFn]
 
 private theorem bbgSimMPK_hash_eq (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ : ℕ}
     (α : ZMod (F.order d)) (powWords : List (List Bool))
     (hpow : ∀ k, 1 ≤ k → k ≤ ℓ →
       powWords.getD k [] = F.encode d (α ^ k • F.generator d))
-    (δ' : ℕ) (γ : List ℕ) (hγ : γ.length = ℓ) (targetID : List ℕ) :
+    (δ' : ℕ) (γ targetID : List ℕ) :
     F.wordSub d (F.smul (d, δ', F.encode d (F.generator d)))
         (F.cappedAddFold (F.elemLenBound d) d (F.encode d 0)
           ((List.range ℓ).map fun i =>
@@ -647,76 +479,64 @@ private theorem bbgSimMPK_hash_eq (F : PrimeOrderGroupFamily) (d : F.Desc) {ℓ 
       F.add (d, F.smul (d, γ.getD i 0, F.encode d (F.generator d)),
         powWords.getD (ℓ - i) [])) =
       List.ofFn fun i : Fin ℓ =>
-        F.encode d (((γ[i.val]'(by omega) : ZMod (F.order d)) + α ^ (ℓ - i.val)) •
+        F.encode d (((γ.getD i.val 0 : ZMod (F.order d)) + α ^ (ℓ - i.val)) •
           F.generator d) := by
   refine ⟨?_, List.ext_getElem (by simp) fun i hi₁ _ => ?_⟩
   · rw [cappedAddFold_range_encode F d _
-      (fun i => (targetID.getD i 0 : ZMod (F.order d)) • (α ^ (ℓ - i) • F.generator d))
-      (fun i hi => by rw [hpow (ℓ - i) (by omega) (by omega), F.smul_encode]),
-      F.smul_encode, F.wordSub_encode]
-    congr 1
-    simp only [sub_smul, Finset.sum_smul, smul_smul, natCast_getD_eq_bbgPadID]
+      (fun i : Fin ℓ => (bbgPadID ℓ (targetID.map Nat.cast) i * α ^ (ℓ - i.val)) • F.generator d)
+      (fun i => by
+        rw [hpow (ℓ - i.val) (by omega) (by omega), F.smul_encode, smul_smul,
+          natCast_getD_eq_bbgPadID]),
+      F.smul_encode, F.wordSub_encode, ← Finset.sum_smul, ← sub_smul]
   · simp only [List.length_map, List.length_range] at hi₁
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn,
-      hpow (ℓ - i) (by omega) (by omega)]
-    simp only [List.getD_eq_getElem?_getD, show i < γ.length by omega, getElem?_pos,
-      Option.getD_some, F.smul_encode, F.add_encode, add_smul]
+      hpow (ℓ - i) (by omega) (by omega), F.smul_encode, F.add_encode, add_smul]
 
 private theorem bbgSimMPKWord_eq {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
-    (α : ZMod (P.G₀.order d)) (β' δ' : ℕ) (γ : List ℕ) (hγ : γ.length = ℓ)
-    (targetID : List ℕ) :
-    let γZ : Fin ℓ → ZMod (P.G₀.order d) := fun i => (γ[i.val]'(by omega) : ZMod (P.G₀.order d))
-    let msk := bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d)) γZ
-      (targetID.map Nat.cast)
+    (α : ZMod (P.G₀.order d)) (β' δ' : ℕ) (γ targetID : List ℕ) :
     bbgSimMPKWord P d ℓ (BGWBroadcastEnc.bdheG₁Powers P d ℓ α) (P.G₁.toFamily.powerTable d ℓ α)
         β' δ' γ targetID =
-      bbgWordMPKOfTyped P (bbgMPKOf P msk) := by
-  intro γZ msk
-  have ⟨hh₀₀, hhs₀⟩ := bbgSimMPK_hash_eq P.G₀ d α (BGWBroadcastEnc.bdheG₁Powers P d ℓ α)
-    (fun k _ hk => BGWBroadcastEnc.getD_bdheG₁Powers P d ℓ α (by omega) (by omega))
-    δ' γ hγ targetID
-  have ⟨hh₀₁, hhs₁⟩ := bbgSimMPK_hash_eq P.G₁.toFamily d α (P.G₁.toFamily.powerTable d ℓ α)
-    (fun k _ hk => P.G₁.toFamily.getD_powerTable d ℓ α hk) δ' γ hγ targetID
-  refine BBGWordMPK.ext rfl ?_ ?_ hh₀₀ hhs₀ hh₀₁ hhs₁
-  · simpa [bbgSimMPKWord, bbgWordMPKOfTyped, bbgMPKOf, msk, bbgImplicitMSK, pow_one] using
-      P.G₁.toFamily.getD_powerTable d ℓ α hℓ
-  · simp only [bbgSimMPKWord,
+      bbgWordMPKOfTyped P (bbgMPKOf P (bbgImplicitMSK P α (β' : ZMod (P.G₀.order d))
+        (δ' : ZMod (P.G₀.order d)) (fun i : Fin ℓ => (γ.getD i.val 0 : ZMod (P.G₀.order d)))
+        (targetID.map Nat.cast))) := by
+  have h₀ := bbgSimMPK_hash_eq P.G₀ d (ℓ := ℓ) α _
+    (fun k _ hk => BGWBroadcastEnc.getD_bdheG₁Powers P d ℓ α (by omega) (by omega)) δ' γ targetID
+  have h₁ := bbgSimMPK_hash_eq P.G₁.toFamily d (ℓ := ℓ) α _
+    (fun k _ hk => P.G₁.toFamily.getD_powerTable d ℓ α hk) δ' γ targetID
+  exact BBGWordMPK.ext rfl
+    (by simpa [bbgSimMPKWord, bbgWordMPKOfTyped, bbgMPKOf, bbgImplicitMSK] using
+      P.G₁.toFamily.getD_powerTable d ℓ α hℓ)
+    (by simp only [bbgSimMPKWord,
       BGWBroadcastEnc.getD_bdheG₁Powers P d ℓ α (k := ℓ) (by omega) (by omega),
       BGWBroadcastEnc.pkPow, P.G₀.smul_encode, P.G₀.add_encode, bbgWordMPKOfTyped, bbgMPKOf,
-      msk, bbgImplicitMSK, add_smul]
+      bbgImplicitMSK, add_smul])
+    h₀.1 h₀.2 h₁.1 h₁.2
 
 private theorem bbgSimCTWord_eq {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (α s : ZMod (P.G₀.order d)) (β' δ' : ℕ) (γ : List ℕ) (hγ : γ.length = ℓ)
     (targetID : List ℕ) (mpkW : BBGWordMPK P) (m : List Bool) :
-    let γZ : Fin ℓ → ZMod (P.G₀.order d) := fun i => (γ[i.val]'(by omega) : ZMod (P.G₀.order d))
-    let msk := bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d)) γZ
-      (targetID.map Nat.cast)
-    let c : BBGSimCaller P :=
-      ⟨n, d, ℓ, BGWBroadcastEnc.bdheG₁Powers P d ℓ α, mpkW, β', δ', γ, targetID⟩
-    bbgSimCTWord P c (P.G₁.encode d (s • P.G₁.generator d))
+    bbgSimCTWord P ⟨n, d, ℓ, BGWBroadcastEnc.bdheG₁Powers P d ℓ α, mpkW, β', δ', γ, targetID⟩
+        (P.G₁.encode d (s • P.G₁.generator d))
         (P.GT.encode d ((s * α ^ (ℓ + 1)) • P.GT.generator d)) m =
-      ⟨P.G₁.encode d (s • P.G₁.generator d),
-       P.G₁.encode d (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast)),
-       P.GT.toFamily.add (d,
-         P.GT.encode d (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁), m)⟩ := by
+      bbgWordCTOfScalar P (bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d))
+        (fun i : Fin ℓ => (γ.getD i.val 0 : ZMod (P.G₀.order d))) (targetID.map Nat.cast))
+        targetID s m := by
   subst hγ
-  intro γZ msk c
-  have hC : (((δ' + PrimeOrderGroupFamily.dotProductNat (P.G₀.order d) targetID γ) %
-      P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) =
-      bbgIdSum msk.δ msk.h (targetID.map Nat.cast) := by
-    rw [ZMod.natCast_mod, Nat.cast_add, natCast_add_dotProductNat_eq_bbgIdSum,
-      bbgIdSum_eq_sum_padID, bbgIdSum_implicit P α _ _ γZ (targetID.map Nat.cast)
-        (targetID.map Nat.cast)]
-    simp only [sub_self, zero_mul, Finset.sum_const_zero, add_zero, γZ]
-    rfl
+  let msk := bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d))
+    (fun i : Fin γ.length => (γ.getD i.val 0 : ZMod (P.G₀.order d))) (targetID.map Nat.cast)
   refine BBGWordCT.ext rfl ?_ ?_
-  · simp only [bbgSimCTWord, c, PrimeOrderGroupFamily.Companion.toFamily, P.G₁.smul_encode, hC,
-      bbgHash₁_mpkOf, smul_smul, mul_comm]
-  · simp only [bbgSimCTWord, c,
+  · have hC : (((δ' + PrimeOrderGroupFamily.dotProductNat (P.G₀.order d) targetID γ) %
+        P.G₀.order d : ℕ) : ZMod _) = bbgIdSum msk.δ msk.h (targetID.map Nat.cast) := by
+      rw [ZMod.natCast_mod, Nat.cast_add, natCast_add_dotProductNat_eq_bbgIdSum,
+        bbgIdSum_implicit, bbgIdSum_eq_sum_padID]
+      simp [List.getD_eq_getElem?_getD]
+    simp [bbgSimCTWord, bbgWordCTOfScalar, PrimeOrderGroupFamily.Companion.toFamily,
+      P.G₁.smul_encode, hC, bbgHash₁_mpkOf, smul_smul, mul_comm, msk]
+  · simp only [bbgSimCTWord, bbgWordCTOfScalar,
       BGWBroadcastEnc.getD_bdheG₁Powers P d γ.length α (k := 1) (by omega) (by omega),
       BGWBroadcastEnc.pkPow, pow_one, P.pairEncoded_encode, P.pair_smul_generator_smul_generator,
       PrimeOrderGroupFamily.Companion.toFamily, P.GT.smul_encode, P.GT.add_encode,
-      bbgMPKOf, msk, bbgImplicitMSK, smul_smul, ← add_smul]
+      bbgMPKOf, bbgImplicitMSK, smul_smul, ← add_smul]
     exact congrArg (fun x => P.GT.add (d, P.GT.encode d (x • P.GT.generator d), m)) (by ring)
 
 private theorem natCast_modInv_firstDiff {q : ℕ} (hq : Nat.Prime q) {targetID ids : List ℕ}
@@ -733,13 +553,14 @@ private theorem natCast_modInv_firstDiff {q : ℕ} (hq : Nat.Prime q) {targetID 
   have hlt (l : List ℕ) (hl : ∀ x ∈ l, 0 < x ∧ x < q) : l.getD j 0 < q := by
     by_cases h : j < l.length
     · simpa [List.getD_eq_getElem?_getD, h] using (hl _ (List.getElem_mem h)).2
-    · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h), hq.pos]
+    · simp [List.getD_eq_getElem?_getD, h, hq.pos]
   have hdiffZ : (ids.getD j 0 : ZMod q) ≠ (targetID.getD j 0 : ZMod q) := fun h =>
-    hdiff_nat (by rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (hlt ids hi),
-      Nat.mod_eq_of_lt (hlt targetID ht)] at h)
+    hdiff_nat (by
+      rwa [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (hlt ids hi),
+        Nat.mod_eq_of_lt (hlt targetID ht)] at h)
   exact ⟨hj_lt, hdiffZ, by
-    rw [bbgFirstDiffInv, PrimeOrderGroupFamily.invModNat_cast (by
-      rw [natCast_subModNat]; exact sub_ne_zero.mpr hdiffZ), natCast_subModNat]⟩
+    rw [bbgFirstDiffInv, PrimeOrderGroupFamily.invModNat_cast
+      (by rw [natCast_subModNat]; exact sub_ne_zero.mpr hdiffZ), natCast_subModNat]⟩
 
 private theorem bbgSimKeyWord_eq {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (α : ZMod (P.G₀.order d)) (β' δ' : ℕ) (γ : List ℕ) (hγ : γ.length = ℓ)
@@ -747,9 +568,8 @@ private theorem bbgSimKeyWord_eq {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ :
     (ht : ∀ x ∈ targetID, 0 < x ∧ x < P.G₀.order d)
     (hi_len : ids.length ≤ ℓ) (hi : ∀ x ∈ ids, 0 < x ∧ x < P.G₀.order d)
     (hnp : ¬ (ids <+: targetID)) (r' : ℕ) :
-    let γZ : Fin ℓ → ZMod (P.G₀.order d) := fun i => (γ[i.val]'(by omega) : ZMod (P.G₀.order d))
-    let msk := bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d)) γZ
-      (targetID.map Nat.cast)
+    let msk := bbgImplicitMSK P α (β' : ZMod (P.G₀.order d)) (δ' : ZMod (P.G₀.order d))
+      (fun i : Fin ℓ => (γ.getD i.val 0 : ZMod (P.G₀.order d))) (targetID.map Nat.cast)
     let j := firstDiffIdxNat ids targetID
     let inv := ((ids.getD j 0 : ZMod (P.G₀.order d)) - (targetID.getD j 0 : ZMod (P.G₀.order d)))⁻¹
     let c : BBGSimCaller P :=
@@ -759,14 +579,14 @@ private theorem bbgSimKeyWord_eq {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ :
       bbgWordSKOfTyped P (bbgSecretKey P msk (ids.map Nat.cast)
         ((r' : ZMod (P.G₀.order d)) - inv * α ^ (j + 1))) := by
   subst hγ
-  intro γZ msk j inv c
+  intro msk j inv c
   obtain ⟨hj_lt, hdiffZ, hinv_cast⟩ := natCast_modInv_firstDiff (P.G₀.prime_order d) ht hi hnp
   have hjℓ : j < γ.length := lt_of_lt_of_le hj_lt hi_len
   let Δ (i : Fin γ.length) : ZMod (P.G₀.order d) :=
     bbgPadID γ.length (ids.map Nat.cast) i - bbgPadID γ.length (targetID.map Nat.cast) i
   have hpow (k : ℕ) : α ^ (j + 1) * α ^ (γ.length - k) = α ^ (γ.length - k + j + 1) := by
     rw [← pow_add, Nat.add_comm (j + 1), ← Nat.add_assoc]
-  have hbdhe {k : ℕ} (hk : k ≤ 2 * γ.length) (hne : k ≠ γ.length + 1) :
+  have hbdhe {k} (hk : k ≤ 2 * γ.length) (hne : k ≠ γ.length + 1) :
       (BGWBroadcastEnc.bdheG₁Powers P d γ.length α).getD k [] =
         P.G₀.encode d (α ^ k • P.G₀.generator d) :=
     BGWBroadcastEnc.getD_bdheG₁Powers P d γ.length α hk hne
@@ -774,48 +594,48 @@ private theorem bbgSimKeyWord_eq {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ :
   refine BBGWordSK.ext ?_ ?_ ?_ <;> dsimp only [bbgSimKeyWord, bbgWordSKOfTyped, bbgSecretKey, c]
   · rw [hbdhe (k := 1) (by omega) (by omega), hyj, cappedAddFold_hash₀, bbgHash₀_mpkOf,
       cappedAddFold_range_encode P.G₀ d _
-        (fun i => if hi : i < γ.length ∧ i ≠ j then
-          ((inv * Δ ⟨i, hi.1⟩) * α ^ (γ.length - i + j + 1)) • P.G₀.generator d else 0)
-        (fun i hi => by
-          by_cases hij : i = j
+        (fun i : Fin γ.length => (if i.val = j then (0 : ZMod (P.G₀.order d))
+          else inv * Δ i * α ^ (γ.length - i.val + j + 1)) • P.G₀.generator d)
+        (fun i => by
+          by_cases hij : i.val = j
           · simp [hij, j]
-          · simp only [hi, hij, ne_eq, not_false_eq_true, and_self, ↓reduceDIte, ↓reduceIte,
-              hbdhe (k := γ.length - i + j + 1) (by omega) (by omega), P.G₀.smul_encode,
-              ZMod.natCast_mod, Nat.cast_mul, hinv_cast, natCast_subModNat, smul_smul,
-              Δ, inv, j, ← natCast_getD_eq_bbgPadID]),
-      ← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin γ.length)),
-      Finset.sum_congr rfl (g := fun i : Fin γ.length =>
-        ((inv * Δ i) * α ^ (γ.length - i.val + j + 1)) • P.G₀.generator d) fun i hi => by
-        simp [i.isLt, show i.val ≠ j from fun h => (Finset.mem_erase.mp hi).1 (Fin.ext h)]]
-    simp only [P.G₀.smul_encode, P.G₀.add_encode, P.G₀.wordSub_encode, ne_eq, not_true_eq_false,
-      and_false, ↓reduceDIte, zero_add, ← Finset.sum_smul, ZMod.natCast_mod, Nat.cast_mul,
-      hinv_cast, smul_smul, ← add_smul, ← sub_smul, pow_one]
-    congr 2
-    have hmulsum : inv * α ^ (j + 1) * (∑ i : Fin γ.length, Δ i * α ^ (γ.length - i.val)) =
-        α ^ (γ.length + 1) + ∑ i ∈ Finset.univ.erase (⟨j, hjℓ⟩ : Fin γ.length),
-          (inv * Δ i) * α ^ (γ.length - i.val + j + 1) := by
-      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin γ.length)),
-        show α ^ (γ.length + 1) = (inv * Δ ⟨j, hjℓ⟩) * (α ^ (j + 1) * α ^ (γ.length - j)) by
+          · rw [hbdhe (k := γ.length - i.val + j + 1) (by omega) (by omega)]
+            simp [hij, P.G₀.smul_encode, ZMod.natCast_mod, hinv_cast, natCast_subModNat, smul_smul,
+              Δ, inv, j, ← natCast_getD_eq_bbgPadID])]
+    have hcross : (∑ i : Fin γ.length, if i.val = j then (0 : ZMod (P.G₀.order d))
+        else inv * Δ i * α ^ (γ.length - i.val + j + 1)) =
+        inv * α ^ (j + 1) * (∑ i : Fin γ.length, Δ i * α ^ (γ.length - i.val)) -
+          α ^ (γ.length + 1) := by
+      rw [eq_sub_iff_add_eq, Finset.mul_sum,
+        ← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin γ.length)),
+        ← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨j, hjℓ⟩ : Fin γ.length))]
+      simp only [↓reduceIte, zero_add]
+      rw [add_comm, mul_mul_mul_comm, show inv * Δ ⟨j, hjℓ⟩ = 1 by
           simp only [Δ, inv, j, ← natCast_getD_eq_bbgPadID,
-            inv_mul_cancel₀ (sub_ne_zero.mpr hdiffZ), one_mul, hpow,
-            Nat.sub_add_cancel (le_of_lt hjℓ)]]
-      sum_ring [← hpow]
-    rw [bbgIdSum_implicit P α _ _ γZ (targetID.map Nat.cast) (ids.map Nat.cast), sub_mul,
-      mul_add (inv * α ^ (j + 1)), hmulsum, Nat.cast_add,
-      natCast_add_dotProductNat_eq_bbgIdSum, bbgIdSum_eq_sum_padID]
-    simp only [msk, bbgImplicitMSK, γZ, inv, j, Fin.getElem_fin]
-    ring
-  · rw [hyj]
-    simp only [P.G₀.smul_encode, P.G₀.wordSub_encode, hinv_cast, smul_smul, ← sub_smul, inv, j]
+            inv_mul_cancel₀ (sub_ne_zero.mpr hdiffZ)],
+        one_mul, hpow, Nat.sub_add_cancel hjℓ.le]
+      exact congrArg (_ + ·) (Finset.sum_congr rfl fun i hi => by
+        simp only [show i.val ≠ j from fun h => (Finset.mem_erase.mp hi).1 (Fin.ext h),
+          ↓reduceIte, ← hpow]
+        ring)
+    rw [← Finset.sum_smul, hcross]
+    simp only [P.G₀.smul_encode, P.G₀.add_encode, P.G₀.wordSub_encode, ZMod.natCast_mod,
+      Nat.cast_mul, hinv_cast, smul_smul, ← add_smul, ← sub_smul, pow_one, Nat.cast_add,
+      natCast_add_dotProductNat_eq_bbgIdSum, bbgIdSum_eq_sum_padID, msk, bbgImplicitMSK,
+      List.getD_eq_getElem?_getD, Fin.isLt, getElem?_pos, Option.getD_some, inv, j]
+    congr 2
+    sum_ring [Δ, Fin.getElem_fin]
+  · rw [show firstDiffIdxNat ids targetID = j from rfl, hyj]
+    simp [P.G₀.smul_encode, P.G₀.wordSub_encode, hinv_cast, smul_smul, ← sub_smul, inv, j]
   · refine List.ext_getElem (by simp) fun m hm₁ _ => ?_
     have hkm : ids.length + m < γ.length := Nat.add_lt_of_lt_sub' (by simpa using hm₁)
     simp only [List.getElem_map, List.getElem_range, List.length_map, hkm, ↓reduceDIte]
-    rw [hyj, hbdhe (k := γ.length - (ids.length + m) + j + 1) (by omega) (by omega),
+    rw [show firstDiffIdxNat ids targetID = j from rfl, hyj,
+      hbdhe (k := γ.length - (ids.length + m) + j + 1) (by omega) (by omega),
       ← hpow (ids.length + m)]
-    simp only [bbgWordMPKOfTyped, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, List.getElem?_eq_getElem hkm, hkm, ↓reduceDIte, Option.getD_some,
-      P.G₀.smul_encode, P.G₀.wordSub_encode, ZMod.natCast_mod, Nat.cast_mul, hinv_cast, bbgMPKOf,
-      msk, bbgImplicitMSK, γZ, inv, j, smul_smul, ← sub_smul]
+    simp only [bbgWordMPKOfTyped, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hkm, ↓reduceDIte,
+      Option.getD_some, P.G₀.smul_encode, P.G₀.wordSub_encode, ZMod.natCast_mod, Nat.cast_mul,
+      hinv_cast, bbgMPKOf, msk, bbgImplicitMSK, inv, j, smul_smul, ← sub_smul]
     congr 2
     ring
 
@@ -837,13 +657,12 @@ private theorem closeTo_bbgExp_ct (isElemT : P.G₀.Desc × List Bool → Bool)
     {ct₁ ct₂ : List Bool → PMF BBGWordCT} {ε : ℝ≥0∞} (h : ∀ m, CloseTo (ct₁ m) (ct₂ m) ε)
     (bit : Bool) :
     CloseTo (bbgExp P isElemT A d O n st₀ mpkWord ct₁ bit)
-      (bbgExp P isElemT A d O n st₀ mpkWord ct₂ bit) ε := by
-  refine CloseTo.bind_right _ fun out₁ _ => ?_
-  by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true
-  · simp only [hv, ↓reduceIte]
-    exact (h _).bind_left _
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-    exact (CloseTo.refl _).mono zero_le
+      (bbgExp P isElemT A d O n st₀ mpkWord ct₂ bit) ε :=
+  CloseTo.bind_right _ fun out₁ _ => by
+    by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true <;>
+      simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    · exact (h _).bind_left _
+    · exact (CloseTo.refl _).mono zero_le
 
 private theorem closeTo_bbgExp_oracle (isElemT : P.G₀.Desc × List Bool → Bool)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (d : P.G₀.Desc)
@@ -857,25 +676,15 @@ private theorem closeTo_bbgExp_oracle (isElemT : P.G₀.Desc × List Bool → Bo
           ProbOracleComp.IsQueryBounded (A.guess n out₁.state (encBBGWordCT ct)) Q₂) :
     CloseTo (bbgExp P isElemT A d O₁ n st₀ mpkWord ctDist bit)
       (bbgExp P isElemT A d O₂ n st₀ mpkWord ctDist bit) ((Q₁ + Q₂ : ℕ) * ε) := by
-  let cont (out₁ : Encryption.ChoiceOut (List Bool)) : PMF Bool :=
-    if isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁) then
-      (ctDist (if bit then out₁.msg₁ else out₁.msg₀)).bind fun ct =>
-        ProbComp.eval ((A.guess n out₁.state (encBBGWordCT ct)).run O₂)
-    else PMF.pure false
-  have h₂ : CloseTo (bbgExp P isElemT A d O₁ n st₀ mpkWord ctDist bit)
-      ((ProbComp.eval ((A.choose n st₀ mpkWord).run O₁)).bind cont) (Q₂ * ε) := by
-    refine CloseTo.bind_right _ fun out₁ hout => ?_
-    dsimp only [cont]
-    by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true
-    · simp only [hv, ↓reduceIte]
-      exact CloseTo.bind_right _ fun ct hct =>
-        ProbOracleComp.closeTo_run_of_isQueryBounded O₁ O₂ (hQ₂ out₁ hout hv ct hct) h
-    · simp only [hv, Bool.false_eq_true, ↓reduceIte]
-      exact (CloseTo.refl _).mono zero_le
-  have h₁ := (ProbOracleComp.closeTo_run_of_isQueryBounded O₁ O₂ hQ₁ h).bind_left cont
-  refine (h₂.trans h₁).mono (le_of_eq ?_)
-  push_cast
-  ring
+  refine (CloseTo.trans
+    (CloseTo.bind_right _ fun out₁ hout => by
+      by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true <;>
+        simp only [hv, Bool.false_eq_true, ↓reduceIte]
+      · exact CloseTo.bind_right _ fun ct hct =>
+          ProbOracleComp.closeTo_run_of_isQueryBounded O₁ O₂ (hQ₂ out₁ hout hv ct hct) h
+      · exact (CloseTo.refl _).mono zero_le)
+    ((ProbOracleComp.closeTo_run_of_isQueryBounded O₁ O₂ hQ₁ h).bind_left _)).mono
+      (le_of_eq (by push_cast; ring))
 
 private theorem bbgExp_map_ct {Γ : Type} (isElemT : P.G₀.Desc × List Bool → Bool)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (d : P.G₀.Desc)
@@ -885,9 +694,7 @@ private theorem bbgExp_map_ct {Γ : Type} (isElemT : P.G₀.Desc × List Bool �
       μ.bind fun γ => bbgExp P isElemT A d O n st₀ mpkWord (fun m => PMF.pure (F γ m)) bit := by
   simp only [bbgExp]
   pmf_swap with out₁
-  by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true
-  · simp only [hv, ↓reduceIte, Function.comp_def, PMF.bind_map, PMF.pure_bind]
-  · simp [hv]
+  split_ifs <;> simp [pmf_norm]
 
 private theorem bbgExp_bit_eq (isElemT : P.G₀.Desc × List Bool → Bool)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (d : P.G₀.Desc)
@@ -897,10 +704,10 @@ private theorem bbgExp_bit_eq (isElemT : P.G₀.Desc × List Bool → Bool)
     bbgExp P isElemT A d O n st₀ mpkWord ctDist false =
       bbgExp P isElemT A d O n st₀ mpkWord ctDist true := by
   simp only [bbgExp]
-  refine congrArg _ (funext fun out₁ => ?_)
+  peel_binds out₁
   by_cases hv : (isElemT (d, out₁.msg₀) && isElemT (d, out₁.msg₁)) = true
-  · simp only [hv, ↓reduceIte, Bool.false_eq_true, h _ _ hv]
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+  · simp [hv, h _ _ hv]
+  · simp [hv]
 
 private noncomputable def bbgRealOracleZ (n : ℕ) {d : P.G₀.Desc} {ℓ : ℕ} (msk : BBGMSK P d ℓ)
     (targetID : List ℕ) (req : Unit × List Bool) : ProbComp (List Bool) :=
@@ -924,19 +731,12 @@ private noncomputable def bbgSimOracleZ (n : ℕ) {d : P.G₀.Desc} {ℓ : ℕ} 
         P.G₀.sampleExp n d
     else pure []
 
-private noncomputable def bbgWordCTOfScalar {d : P.G₀.Desc} {ℓ : ℕ} (msk : BBGMSK P d ℓ)
-    (targetID : List ℕ) (s : ZMod (P.G₀.order d)) (m : List Bool) : BBGWordCT :=
-  ⟨P.G₁.encode d (s • P.G₁.generator d),
-   P.G₁.encode d (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast)),
-   P.GT.toFamily.add (d,
-     P.GT.encode d (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁), m)⟩
-
 private theorem closeTo_sampleExp_map {α : Type} (n : ℕ) (d : P.G₀.Desc)
     (f : ZMod (P.G₀.order d) → α) :
     CloseTo ((ProbComp.eval (P.G₀.sampleExp n d)).map fun r : ℕ => f r)
       ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).map f) ((2 : ℝ≥0∞) ^ n)⁻¹ := by
-  have h := (P.G₀.closeTo_map_uniform_sampleExp n d f).symm
-  simpa only [ProbComp.eval_map, PMF.map_comp, one_div, Function.comp_def] using h
+  simpa only [ProbComp.eval_map, PMF.map_comp, one_div, Function.comp_def] using
+    (P.G₀.closeTo_map_uniform_sampleExp n d f).symm
 
 private theorem closeTo_replicate_sampleExp (n : ℕ) (d : P.G₀.Desc) (ℓ : ℕ)
     (k : (Fin ℓ → ZMod (P.G₀.order d)) → Game) :
@@ -945,21 +745,11 @@ private theorem closeTo_replicate_sampleExp (n : ℕ) (d : P.G₀.Desc) (ℓ : �
         k fun i : Fin ℓ => (hs.getD i.val 0 : ZMod (P.G₀.order d)))
       ((PMF.uniformOfFintype (Fin ℓ → ZMod (P.G₀.order d))).bind k)
       ((ℓ : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
-  rw [ProbComp.eval_replicate_iid, PMF.bind_map]
-  have hget (a : Fin ℓ → ℕ) :
-      (fun i : Fin ℓ => ((List.ofFn a).getD i.val 0 : ZMod (P.G₀.order d))) =
-        fun i : Fin ℓ => (a i : ZMod (P.G₀.order d)) := by
-    funext i
-    simp [List.getD_eq_getElem?_getD, i.isLt]
-  simp only [Function.comp_def, hget]
-  have hiid : PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) ℓ =
-      PMF.uniformOfFintype (Fin ℓ → ZMod (P.G₀.order d)) := by
-    rw [PMF.iid_eq_pi, PMF.pi_uniformOfFintype]
-  rw [← hiid]
-  have h := Game.closeTo_iff_advantage_le.2 (P.G₀.advantage_bind_iid_sampleExp_le n d ℓ k)
-  rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
-    ENNReal.coe_ofNat, div_eq_mul_inv] at h
-  exact h
+  rw [ProbComp.eval_replicate_iid, PMF.bind_map, ← PMF.pi_uniformOfFintype, ← PMF.iid_eq_pi]
+  simpa only [Function.comp_def, List.getD_ofFn, div_eq_mul_inv, ENNReal.coe_mul,
+    ENNReal.coe_inv (show (2 : ℝ≥0) ^ n ≠ 0 by positivity), ENNReal.coe_natCast,
+    ENNReal.coe_pow, ENNReal.coe_ofNat] using
+    Game.closeTo_iff_advantage_le.2 (P.G₀.advantage_bind_iid_sampleExp_le n d ℓ k)
 
 private theorem closeTo_realOracleZ_simOracleZ (n : ℕ) {d : P.G₀.Desc} {ℓ : ℕ}
     (msk : BBGMSK P d ℓ) (targetID : List ℕ) (q : Unit × List Bool) :
@@ -972,17 +762,16 @@ private theorem closeTo_realOracleZ_simOracleZ (n : ℕ) {d : P.G₀.Desc} {ℓ 
     simp only [Option.elim_some]
     split_ifs
     · simp only [ProbComp.eval_map]
-      let j := firstDiffIdxNat ids targetID
-      let shift : ZMod (P.G₀.order d) :=
-        ((ids.getD j 0 : ZMod (P.G₀.order d)) - (targetID.getD j 0 : ZMod (P.G₀.order d)))⁻¹ *
-          msk.α ^ (j + 1)
-      let f : ZMod (P.G₀.order d) → List Bool := fun x =>
+      let f (x : ZMod (P.G₀.order d)) :=
         encBBGWordSK (bbgWordSKOfTyped P (bbgSecretKey P msk (ids.map Nat.cast) x))
-      have hsub : (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (fun x => f (x - shift)) =
+      let j := firstDiffIdxNat ids targetID
+      let sh : ZMod (P.G₀.order d) :=
+        ((ids.getD j 0 : ZMod _) - (targetID.getD j 0 : ZMod _))⁻¹ * msk.α ^ (j + 1)
+      have hsh : (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (fun x => f (x - sh)) =
           (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map f := by
-        relabel_uniform (Equiv.subRight shift) with x'
+        relabel_uniform (Equiv.subRight sh) with x'
       exact ((closeTo_sampleExp_map P n d f).trans
-        (hsub ▸ (closeTo_sampleExp_map P n d fun x => f (x - shift)).symm)).mono
+        (hsh ▸ (closeTo_sampleExp_map P n d fun x => f (x - sh)).symm)).mono
         (le_of_eq (two_mul _).symm)
     · exact (CloseTo.refl _).mono zero_le
 
@@ -998,19 +787,16 @@ private theorem bbgWordCTZ_mask {n : ℕ} {d : P.G₀.Desc} {ℓ : ℕ} (hℓ : 
       bbgSimCTWord P c (P.G₁.encode d (s • P.G₁.generator d))
         (P.GT.encode d (z • P.GT.generator d)) (P.GT.encode d 0) := by
   intro c
-  set c₁ := P.G₁.toFamily.smul (d,
-    (δ' + PrimeOrderGroupFamily.dotProductNat (P.G₀.order d) targetID γ) % P.G₀.order d,
-    P.G₁.encode d (s • P.G₁.generator d))
-  have hy1 := BGWBroadcastEnc.getD_bdheG₁Powers P d ℓ α (k := 1) (by omega) (by omega)
-  simp only [bbgSimCTWord, c, hy1, BGWBroadcastEnc.pkPow, pow_one, P.pairEncoded_encode,
-    PrimeOrderGroupFamily.Companion.toFamily, P.GT.smul_encode, P.GT.add_encode, add_zero,
-    ← PMF.bind_pure_comp, Function.comp_def]
-  set shift := (β' : ZMod (P.G₀.order d)) • P.pair d (α • P.G₀.generator d) (s • P.G₁.generator d)
-  have h1 := P.GT.toFamily.uniform_smul_generator_add d (shift + x) fun y =>
-    PMF.pure (BBGWordCT.mk (P.G₁.encode d (s • P.G₁.generator d)) c₁ (P.GT.encode d y))
-  have h2 := P.GT.toFamily.uniform_smul_generator_add d shift fun y =>
-    PMF.pure (BBGWordCT.mk (P.G₁.encode d (s • P.G₁.generator d)) c₁ (P.GT.encode d y))
-  simpa only [add_assoc, c₁, c, PrimeOrderGroupFamily.Companion.toFamily] using h1.trans h2.symm
+  simp only [bbgSimCTWord, c,
+    BGWBroadcastEnc.getD_bdheG₁Powers P d ℓ α (k := 1) (by omega) (by omega),
+    BGWBroadcastEnc.pkPow, pow_one, P.pairEncoded_encode, PrimeOrderGroupFamily.Companion.toFamily,
+    P.GT.smul_encode, P.GT.add_encode, add_zero, ← PMF.bind_pure_comp, Function.comp_def, add_assoc]
+  let k (y : P.GT.Carrier d) : PMF BBGWordCT :=
+    PMF.pure ⟨P.G₁.encode d (s • P.G₁.generator d), P.G₁.toFamily.smul (d,
+      (δ' + PrimeOrderGroupFamily.dotProductNat (P.G₀.order d) targetID γ) % P.G₀.order d,
+      P.G₁.encode d (s • P.G₁.generator d)), P.GT.encode d y⟩
+  exact (P.GT.toFamily.uniform_smul_generator_add d (_ + x) k).trans
+    (P.GT.toFamily.uniform_smul_generator_add d _ k).symm
 
 /-- Shared evaluated simulation run factoring the target/sampling wrapper of
 `bbgWordSelectiveToBDHE` across the real and random BDHE worlds. -/
@@ -1038,17 +824,12 @@ private theorem eval_bbgWordSelectiveToBDHE_eq {d : P.G₀.Desc} {ℓ : ℕ} (h�
         hWord, candWord⟩) =
     bbgSimRun P isElemT A bit n d ℓ α fun c m =>
       PMF.pure (bbgSimCTWord P c hWord candWord m) := by
-  have hne : ℓ ≠ 0 := by omega
-  unfold bbgWordSelectiveToBDHE bbgSimSample bbgSimBody bbgSimRun
-  simp only [PrimeOrderGroupFamily.length_powerTable, Nat.add_sub_cancel, hne, ↓reduceIte,
+  simp only [bbgWordSelectiveToBDHE, bbgSimSample, bbgSimBody, bbgSimRun,
+    PrimeOrderGroupFamily.length_powerTable, Nat.add_sub_cancel, show ℓ ≠ 0 by omega, ↓reduceIte,
     ProbComp.eval_bind]
   peel_binds t
-  cases decodeValidBBGID (P.G₀.order d) ℓ t.1 with
-  | none => simp [Option.elim_none, ProbComp.eval_pure]
-  | some targetID =>
-    simp only [Option.elim_some, ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    peel_binds β' δ' γ
-    simp only [bbgExp, PMF.pure_bind]
+  cases decodeValidBBGID (P.G₀.order d) ℓ t.1 <;>
+    simp [bbgExp, ProbComp.eval_bind, ProbComp.eval_pure, apply_ite ProbComp.eval, PMF.pure_bind]
 
 /-- **Random-world bit independence for `bbgWordSelectiveToBDHE`**: in
 `BGWBroadcastEnc.bdheRandomGame`, whenever `isElemT` admits only encoded `G_T` elements, the
@@ -1062,44 +843,23 @@ theorem bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true
     BGWBroadcastEnc.bdheRandomGame P depth setup (bbgWordSelectiveToBDHE P isElemT A false) n =
       BGWBroadcastEnc.bdheRandomGame P depth setup (bbgWordSelectiveToBDHE P isElemT A true) n := by
   by_cases h0 : depth n = 0
-  · simp only [BGWBroadcastEnc.bdheRandomGame, PMF.monad_bind_eq_bind, bbgWordSelectiveToBDHE,
-      PrimeOrderGroupFamily.length_powerTable, Nat.add_sub_cancel, h0, ↓reduceIte,
-      ProbComp.eval_pure]
-  · have hℓ : 1 ≤ depth n := Nat.pos_of_ne_zero h0
-    simp only [BGWBroadcastEnc.bdheRandomGame, PMF.monad_bind_eq_bind,
-      eval_bbgWordSelectiveToBDHE_eq P hℓ]
+  · simp [BGWBroadcastEnc.bdheRandomGame, bbgWordSelectiveToBDHE, h0]
+  · simp only [BGWBroadcastEnc.bdheRandomGame, PMF.monad_bind_eq_bind,
+      eval_bbgWordSelectiveToBDHE_eq P (Nat.pos_of_ne_zero h0), bbgSimRun]
     peel_binds d α s
-    have hpull (bit : Bool) :
-        ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun z =>
-          bbgSimRun P isElemT A bit n d (depth n) α fun c m =>
-            PMF.pure (bbgSimCTWord P c (P.G₁.encode d (s • P.G₁.generator d))
-              (P.GT.encode d (z • P.GT.generator d)) m)) =
-        bbgSimRun P isElemT A bit n d (depth n) α fun c m =>
-          (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun z =>
-            bbgSimCTWord P c (P.G₁.encode d (s • P.G₁.generator d))
-              (P.GT.encode d (z • P.GT.generator d)) m := by
-      unfold bbgSimRun
-      pmf_swap with t
-      cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
-      | none => simp [PMF.bind_const]
-      | some targetID =>
-        simp only [Option.elim_some]
-        pmf_swap with β' δ' γ
-        exact (bbgExp_map_ct P isElemT A d _ n t.2 _ _ _ bit).symm
-    refine (hpull false).trans (Eq.trans ?_ (hpull true).symm)
-    unfold bbgSimRun
+    simp only [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
     peel_binds t
     cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
-    | none => rfl
+    | none => simp [PMF.bind_const]
     | some targetID =>
-      simp only [Option.elim_some]
+      simp only [Option.elim_some, PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
       peel_binds β' δ' γ
+      rw [← bbgExp_map_ct, ← bbgExp_map_ct]
       refine bbgExp_bit_eq P isElemT A d _ n t.2 _ _ fun m₀ m₁ hv => ?_
-      simp only [Bool.and_eq_true] at hv
-      obtain ⟨x₀, hx₀⟩ := hT d m₀ hv.1
-      obtain ⟨x₁, hx₁⟩ := hT d m₁ hv.2
-      rw [← hx₀, ← hx₁, bbgWordCTZ_mask P hℓ α s _ β' δ' γ targetID x₀,
-        bbgWordCTZ_mask P hℓ α s _ β' δ' γ targetID x₁]
+      obtain ⟨x₀, rfl⟩ := hT d m₀ (Bool.and_eq_true _ _ |>.mp hv).1
+      obtain ⟨x₁, rfl⟩ := hT d m₁ (Bool.and_eq_true _ _ |>.mp hv).2
+      rw [bbgWordCTZ_mask P (Nat.pos_of_ne_zero h0) α s _ β' δ' γ targetID x₀,
+        bbgWordCTZ_mask P (Nat.pos_of_ne_zero h0) α s _ β' δ' γ targetID x₁]
 
 private theorem bind_uniform_bbgImplicitMSK {d : P.G₀.Desc} {ℓ : ℕ}
     (targetID : List (ZMod (P.G₀.order d))) (f : BBGMSK P d ℓ → Game) :
@@ -1157,58 +917,51 @@ private theorem closeTo_bbgWord_target_core (isElemT : P.G₀.Desc × List Bool 
                   (targetID.map Nat.cast)) s)
       ((6 + 2 * ℓ + 2 * (Q₁ + Q₂) : ℕ) * ((2 : ℝ≥0∞) ^ n)⁻¹) := by
   intro rb sb
-  set U := PMF.uniformOfFintype (ZMod (P.G₀.order d))
-  set Uℓ := PMF.uniformOfFintype (Fin ℓ → ZMod (P.G₀.order d))
+  let q := P.G₀.order d
+  set U := PMF.uniformOfFintype (ZMod q)
+  set Uℓ := PMF.uniformOfFintype (Fin ℓ → ZMod q)
   set Sℓ := ProbComp.eval (OracleComp.replicate ℓ (P.G₀.sampleExp n d))
-  set ε : ℝ≥0∞ := ((2 : ℝ≥0∞) ^ n)⁻¹
-  let toFin (xs : List ℕ) : Fin ℓ → ZMod (P.G₀.order d) := fun i => (xs.getD i.val 0 : ZMod _)
+  let toFin (xs : List ℕ) : Fin ℓ → ZMod q := fun i => (xs.getD i.val 0 : ZMod _)
   let imp α β' δ' γ : BBGMSK P d ℓ := bbgImplicitMSK P α β' δ' γ (targetID.map Nat.cast)
+  let mpkW (msk : BBGMSK P d ℓ) := encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))
+  let ct (msk : BBGMSK P d ℓ) := bbgWordCTOfScalar P msk targetID
   let uBody (mkO : BBGMSK P d ℓ → Unit × List Bool → ProbComp (List Bool)) (msk : BBGMSK P d ℓ) :=
-    bbgExp P isElemT A d (mkO msk) n st₀
-      (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))
-      (fun m => U.map fun s => bbgWordCTOfScalar P msk targetID s m) bit
-  let G1 := U.bind fun α => U.bind fun β => U.bind fun δ => Sℓ.bind fun hs => rb ⟨α, β, δ, toFin hs⟩
-  let G2 := U.bind fun α => U.bind fun β => U.bind fun δ => Uℓ.bind fun h => rb ⟨α, β, δ, h⟩
-  let G4 := U.bind fun α => U.bind fun β' => U.bind fun δ' =>
-    Uℓ.bind fun γ => uBody (bbgRealOracleZ P n · targetID) (imp α β' δ' γ)
-  let G6 := U.bind fun α => U.bind fun s => U.bind fun β' => U.bind fun δ' =>
-    Uℓ.bind fun γ => sb (imp α β' δ' γ) s
-  let G7 := U.bind fun α => U.bind fun s => U.bind fun β' => U.bind fun δ' =>
-    Sℓ.bind fun γ => sb (imp α β' δ' (toFin γ)) s
-  have h1 := Game.closeTo_iff_advantage_le.2 (P.G₀.advantage_bind_sampleExp_triple_le n d
-    fun α β δ => Sℓ.bind fun hs => rb ⟨α, β, δ, toFin hs⟩)
-  have h2 : CloseTo G1 G2 ((ℓ : ℝ≥0∞) * ε) := by
-    peel_binds α β δ
-    exact closeTo_replicate_sampleExp P n d ℓ fun h => rb ⟨α, β, δ, h⟩
-  have h3 : CloseTo G2 G4 ε := by
-    dsimp only [G2, G4, imp]
-    rw [← bind_uniform_bbgImplicitMSK P]
-    peel_binds α β δ h
-    exact closeTo_bbgExp_ct P isElemT A d _ n st₀ _
-      (fun m => closeTo_sampleExp_map P n d fun s => bbgWordCTOfScalar P ⟨α, β, δ, h⟩ targetID s m)
-      bit
-  have h5 : CloseTo G4 G6 (((Q₁ + Q₂ : ℕ) : ℝ≥0∞) * (2 * ε)) := by
-    rw [show G6 = U.bind fun α => U.bind fun β' => U.bind fun δ' => Uℓ.bind fun γ =>
-        uBody (bbgSimOracleZ P n · targetID) (imp α β' δ' γ) by
-      peel_binds α
-      simp only [uBody, sb, bbgExp_map_ct]
-      pmf_swap]
-    peel_binds α β' δ' γ
-    exact closeTo_bbgExp_oracle P isElemT A d (closeTo_realOracleZ_simOracleZ P n _ targetID)
-      n st₀ _ _ bit (hQ₁ _) fun out₁ hout hv ct hct => by
-        obtain ⟨s, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hct
-        exact hQ₂ _ _ out₁ hout hv s
-  have h7 : CloseTo G6 G7 ((ℓ : ℝ≥0∞) * ε) := by
-    peel_binds α s β' δ'
-    exact (closeTo_replicate_sampleExp P n d ℓ fun γ => sb (imp α β' δ' γ) s).symm
-  have h8 := CloseTo.bind_right U fun α _ => CloseTo.bind_right U fun s _ =>
-    (Game.closeTo_iff_advantage_le.2 (P.G₀.advantage_bind_sampleExp_pair_le n d
-      fun β' δ' => Sℓ.bind fun γ => sb (imp α β' δ' (toFin γ)) s)).symm
-  game_trans using [h1, h2, h3, h5, h7, h8]
-  refine le_of_eq ?_
-  simp only [ε, div_eq_mul_inv]
-  push_cast
-  ring
+    bbgExp P isElemT A d (mkO msk) n st₀ (mpkW msk) (fun m => U.map fun s => ct msk s m) bit
+  have hB2 {f g : ZMod q → ZMod q → Game} {e} (h : ∀ α s, CloseTo (f α s) (g α s) e) :=
+    CloseTo.bind_right U fun α _ => CloseTo.bind_right U fun s _ => h α s
+  have hB4 {f g : ZMod q → ZMod q → ZMod q → (Fin ℓ → ZMod q) → Game} {e}
+      (h : ∀ α β δ h', CloseTo (f α β δ h') (g α β δ h') e) :=
+    hB2 fun α β => CloseTo.bind_right U fun δ _ => CloseTo.bind_right Uℓ fun h' _ => h α β δ h'
+  have h3 := hB4 fun α β δ h => closeTo_bbgExp_ct P isElemT A d
+    (bbgRealOracleZ P n ⟨α, β, δ, h⟩ targetID) n st₀ (mpkW ⟨α, β, δ, h⟩)
+    (fun m => closeTo_sampleExp_map P n d fun s => ct ⟨α, β, δ, h⟩ s m) bit
+  rw [bind_uniform_bbgImplicitMSK P (targetID.map Nat.cast)
+    (uBody (bbgRealOracleZ P n · targetID))] at h3
+  have h5 := hB4 fun α β' δ' γ => closeTo_bbgExp_oracle P isElemT A d
+    (closeTo_realOracleZ_simOracleZ P n (imp α β' δ' γ) targetID) n st₀ (mpkW (imp α β' δ' γ))
+    (fun m => U.map fun s => ct (imp α β' δ' γ) s m) bit (hQ₁ _)
+    fun out₁ hout hv ct hct => by
+      obtain ⟨s, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hct
+      exact hQ₂ _ _ out₁ hout hv s
+  rw [show (U.bind fun α => U.bind fun β' => U.bind fun δ' => Uℓ.bind fun γ =>
+        uBody (bbgSimOracleZ P n · targetID) (imp α β' δ' γ)) =
+      U.bind fun α => U.bind fun s => U.bind fun β' => U.bind fun δ' => Uℓ.bind fun γ =>
+        sb (imp α β' δ' γ) s by
+    peel_binds α
+    simp only [uBody, sb, mpkW, ct, bbgExp_map_ct]
+    pmf_swap] at h5
+  game_trans using
+    [Game.closeTo_iff_advantage_le.2 (P.G₀.advantage_bind_sampleExp_triple_le n d fun α β δ =>
+       Sℓ.bind fun hs => rb ⟨α, β, δ, toFin hs⟩),
+     hB2 fun α β => CloseTo.bind_right U fun δ _ =>
+       closeTo_replicate_sampleExp P n d ℓ fun h => rb ⟨α, β, δ, h⟩,
+     h3, h5,
+     hB2 fun α s => hB2 fun β' δ' =>
+       (closeTo_replicate_sampleExp P n d ℓ fun γ => sb (imp α β' δ' γ) s).symm,
+     hB2 fun α s => (Game.closeTo_iff_advantage_le.2
+       (P.G₀.advantage_bind_sampleExp_pair_le n d fun β' δ' =>
+         Sℓ.bind fun γ => sb (imp α β' δ' (toFin γ)) s)).symm]
+  refine le_of_eq (by simp only [div_eq_mul_inv]; push_cast; ring)
 
 /-- Encoded length bound for a word-level `BBGWordMPK` converted from a typed `BBGMPK`. -/
 theorem bbgWordMPKOfTyped_length_le {d : P.G₀.Desc} {ℓ LD EL : ℕ}
@@ -1219,20 +972,18 @@ theorem bbgWordMPKOfTyped_length_le {d : P.G₀.Desc} {ℓ LD EL : ℕ}
     (encBBGWordMPK P (bbgWordMPKOfTyped P mpk)).length ≤
       2 * LD + 1 + (2 * EL + 1 + (2 * EL + 1 + (2 * EL + 1 +
         (2 * (ℓ * (2 * EL + 1)) + 1 + (2 * EL + 1 + ℓ * (2 * EL + 1)))))) := by
-  have h1 := hE₁ mpk.u₁
-  have h2 := hE₀ mpk.g₂
-  have h3 := hE₀ mpk.h₀Zero
-  have h4 := hE₁ mpk.h₀One
   have hlist {α : Type} (f : Fin ℓ → α) (e : α → List Bool) (he : ∀ x, (e x).length ≤ EL) :
       (encList encBits (List.ofFn fun i => e (f i))).length ≤ ℓ * (2 * EL + 1) := by
     simpa using length_encList_le encBits (List.ofFn fun i => e (f i)) fun w hw => by
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hw
       exact he _
-  have h5 := hlist mpk.hsZero (P.G₀.encode d) hE₀
-  have h6 := hlist mpk.hsOne (P.G₁.encode d) hE₁
-  rw [encBBGWordMPK_apply]
-  dsimp only [bbgWordMPKOfTyped]
-  enc_len
+  have := hE₁ mpk.u₁
+  have := hE₀ mpk.g₂
+  have := hE₀ mpk.h₀Zero
+  have := hE₁ mpk.h₀One
+  have := hlist mpk.hsZero (P.G₀.encode d) hE₀
+  have := hlist mpk.hsOne (P.G₁.encode d) hE₁
+  enc_len [encBBGWordMPK_apply, bbgWordMPKOfTyped]
 
 /-- Encoded length bound for a word-level `BBGWordCT` built from typed group elements. -/
 theorem bbgWordCT_length_le {d : P.G₀.Desc} {EL : ℕ}
@@ -1241,56 +992,10 @@ theorem bbgWordCT_length_le {d : P.G₀.Desc} {EL : ℕ}
     (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d) :
     (encBBGWordCT ⟨P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂⟩).length ≤
       2 * EL + 1 + (2 * EL + 1 + EL) := by
-  have h1 := hE₁ c₀
-  have h2 := hE₁ c₁
-  have h3 := hET c₂
-  rw [encBBGWordCT_apply]
-  enc_len
-
-private theorem eval_bbgWordRealBody_eq (isElemT : P.G₀.Desc × List Bool → Bool)
-    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
-    {ℓ : ℕ} (α β δ : ℕ) (hs : List ℕ) (hlen : hs.length = ℓ) (st₀ : List Bool)
-    (targetID : List ℕ) :
-    let mskW : BBGWordMSK P := ⟨d, α, β, δ, hs⟩
-    let mpkW := bbgWordMPKOf P d α β δ hs
-    let msk : BBGMSK P d ℓ :=
-      ⟨α, β, δ, fun i : Fin ℓ => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩
-    bbgExp P isElemT A d (bbgWordRealKeyOracle P n mskW targetID) n st₀ (encBBGWordMPK P mpkW)
-      (fun m => ProbComp.eval (bbgWordEncrypt P n mpkW targetID m)) bit =
-    bbgExp P isElemT A d (bbgRealOracleZ P n msk targetID) n st₀
-      (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))
-      (fun m => (ProbComp.eval (P.G₀.sampleExp n d)).map fun s : ℕ =>
-        bbgWordCTOfScalar P msk targetID s m) bit := by
-  subst hlen
-  have hmskEq : bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩ =
-      ⟨α, β, δ, fun i : Fin hs.length => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩ := by
-    unfold bbgTypedMSKOf
-    congr 1
-    funext i
-    simp [List.getD_eq_getElem?_getD, i.isLt]
-  have hmpkEq : bbgWordMPKOf P d α β δ hs =
-      bbgWordMPKOfTyped P (bbgMPKOf P ⟨α, β, δ,
-        fun i : Fin hs.length => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩) := by
-    rw [bbgWordMPKOf_eq, hmskEq]
-  have horEq : bbgWordRealKeyOracle P n ⟨d, α, β, δ, hs⟩ targetID =
-      bbgRealOracleZ P n ⟨α, β, δ,
-        fun i : Fin hs.length => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩ targetID := by
-    funext req
-    simp only [bbgWordRealKeyOracle, bbgRealOracleZ, bbgWordSecretKey_eq, hmskEq]
-  have hctEq (m : List Bool) :
-      ProbComp.eval (bbgWordEncrypt P n (bbgWordMPKOf P d α β δ hs) targetID m) =
-      (ProbComp.eval (P.G₀.sampleExp n d)).map fun s : ℕ =>
-        bbgWordCTOfScalar P ⟨α, β, δ,
-          fun i : Fin hs.length => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩ targetID s m := by
-    rw [hmpkEq]
-    simp only [bbgWordEncrypt, ProbComp.eval_map, bbgWordEncryptDet]
-    refine congrArg (fun f => (ProbComp.eval (P.G₀.sampleExp n d)).map f) (funext fun s => ?_)
-    rw [show (bbgWordMPKOfTyped P _).desc = d from rfl, cappedAddFold_hash₁]
-    simp only [bbgWordMPKOfTyped, P.pairEncoded_encode, PrimeOrderGroupFamily.Companion.toFamily,
-      P.G₁.smul_encode, P.GT.smul_encode, bbgWordCTOfScalar]
-  dsimp only
-  rw [show (fun m => ProbComp.eval (bbgWordEncrypt P n (bbgWordMPKOf P d α β δ hs) targetID m)) = _
-      from funext hctEq, hmpkEq, horEq]
+  have := hE₁ c₀
+  have := hE₁ c₁
+  have := hET c₂
+  enc_len [encBBGWordCT_apply]
 
 private theorem eval_bbgWordSelectiveExperiment_eq {depth : ℕ → ℕ}
     (gen : ℕ → ProbComp P.G₀.Desc) (isElemT : P.G₀.Desc × List Bool → Bool)
@@ -1308,19 +1013,38 @@ private theorem eval_bbgWordSelectiveExperiment_eq {depth : ℕ → ℕ}
                     (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))
                     (fun m => (ProbComp.eval (P.G₀.sampleExp n d)).map fun s : ℕ =>
                       bbgWordCTOfScalar P msk targetID s m) bit := by
-  have hdesc (d : P.G₀.Desc) (α β δ : ℕ) (hs : List ℕ) : (bbgWordMPKOf P d α β δ hs).desc = d :=
-    rfl
   simp only [bbgWordSelectiveExperiment, bbgWordSetup, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, hdesc]
+    PMF.bind_bind, PMF.pure_bind, show ∀ d α β δ hs, (bbgWordMPKOf P d α β δ hs).desc = d from
+      fun _ _ _ _ _ => rfl]
   pmf_swap with d t
   cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
-  | none => simp [Option.elim_none, ProbComp.eval_pure, PMF.bind_const]
+  | none => simp [ProbComp.eval_pure, PMF.bind_const]
   | some targetID =>
     simp only [Option.elim_some, ProbComp.eval_bind, apply_ite ProbComp.eval, ProbComp.eval_pure]
-    peel_binds α β δ
-    refine PMF.bind_congr_on_support _ _ _ fun hs hhs => ?_
-    exact eval_bbgWordRealBody_eq P isElemT A bit n d α β δ hs
-      ((ProbComp.mem_support_replicate_iff _ _ _).mp hhs).1 t.2 targetID
+    generalize hℓ : depth n = ℓ
+    peel_binds α β δ hs
+    have hlen : hs.length = ℓ := ((ProbComp.mem_support_replicate_iff _ _ _).mp hs_mem).1
+    subst hlen
+    let msk : BBGMSK P d hs.length := ⟨α, β, δ, fun i => (hs.getD i.val 0 : ZMod (P.G₀.order d))⟩
+    have hmskEq : bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩ = msk :=
+      congrArg (BBGMSK.mk _ _ _) (funext fun i => by simp [List.getD_eq_getElem?_getD, i.isLt])
+    have hmpkEq : bbgWordMPKOf P d α β δ hs = bbgWordMPKOfTyped P (bbgMPKOf P msk) :=
+      hmskEq ▸ bbgWordMPKOf_eq P d α β δ hs
+    have hctEq (m) : ProbComp.eval (bbgWordEncrypt P n (bbgWordMPKOf P d α β δ hs) targetID m) =
+        (ProbComp.eval (P.G₀.sampleExp n d)).map fun s : ℕ =>
+          bbgWordCTOfScalar P msk targetID s m := by
+      rw [hmpkEq]
+      refine (ProbComp.eval_map _ _).trans (congrArg _ (funext fun s => ?_))
+      dsimp only [bbgWordEncryptDet]
+      rw [show (bbgWordMPKOfTyped P (bbgMPKOf P msk)).desc = d from rfl, cappedAddFold_hash₁]
+      simp [bbgWordMPKOfTyped, P.pairEncoded_encode, PrimeOrderGroupFamily.Companion.toFamily,
+        P.G₁.smul_encode, P.GT.smul_encode, bbgWordCTOfScalar]
+    have horEq : bbgWordRealKeyOracle P n ⟨d, α, β, δ, hs⟩ targetID =
+        bbgRealOracleZ P n msk targetID :=
+      funext fun req => by
+        simp [bbgWordRealKeyOracle, bbgRealOracleZ, bbgWordSecretKey_eq, hmskEq, msk]
+    simp only [bbgExp, hctEq, horEq]
+    simp only [hmpkEq, msk]
 
 private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
     (gen : ℕ → ProbComp P.G₀.Desc)
@@ -1343,9 +1067,8 @@ private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
                       bbgExp P isElemT A d (bbgSimOracleZ P n msk targetID) n t.2
                         (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))
                         (fun m => PMF.pure (bbgWordCTOfScalar P msk targetID s m)) bit := by
-  have hℓ := hdepth_pos
   simp only [BGWBroadcastEnc.bdheRealGame, BGWBroadcastEnc.sessionKey, P.pair_generator,
-    PMF.monad_bind_eq_bind, eval_bbgWordSelectiveToBDHE_eq P hℓ, bbgSimRun]
+    PMF.monad_bind_eq_bind, eval_bbgWordSelectiveToBDHE_eq P hdepth_pos, bbgSimRun]
   peel_binds d
   pmf_swap with t
   cases hdec : decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
@@ -1355,41 +1078,29 @@ private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
     simp only [Option.elim_some]
     peel_binds α s β' δ' γ
     have hlen : γ.length = depth n := ((ProbComp.mem_support_replicate_iff _ _ _).mp γ_mem).1
-    have hγZ : (fun i : Fin (depth n) => (γ[i.val]'(by omega) : ZMod (P.G₀.order d))) =
-        fun i : Fin (depth n) => (γ.getD i.val 0 : ZMod (P.G₀.order d)) := by
-      funext i
-      simp [List.getD_eq_getElem?_getD, show i.val < γ.length by omega]
     let g₁P := BGWBroadcastEnc.bdheG₁Powers P d (depth n) α
-    let mpkW := bbgSimMPKWord P d (depth n) g₁P (P.G₁.toFamily.powerTable d (depth n) α)
+    let mpkS := bbgSimMPKWord P d (depth n) g₁P (P.G₁.toFamily.powerTable d (depth n) α)
       β' δ' γ targetID
-    have hmpkEq := bbgSimMPKWord_eq P hℓ α β' δ' γ hlen targetID
-    have hctEq (m : List Bool) := bbgSimCTWord_eq P (n := n) hℓ α s β' δ' γ hlen targetID mpkW m
-    simp only [hγZ] at hmpkEq hctEq
-    have horEq : bbgSimKeyOracleWord P ⟨n, d, depth n, g₁P, mpkW, β', δ', γ, targetID⟩ =
-        bbgSimOracleZ P n (bbgImplicitMSK P α β' δ'
-          (fun i : Fin (depth n) => (γ.getD i.val 0 : ZMod (P.G₀.order d)))
-          (targetID.map Nat.cast)) targetID := by
-      funext req
-      simp only [bbgSimKeyOracleWord, bbgSimOracleZ]
+    let msk := bbgImplicitMSK P α β' δ'
+      (fun i : Fin (depth n) => (γ.getD i.val 0 : ZMod (P.G₀.order d))) (targetID.map Nat.cast)
+    have hmpkEq : mpkS = _ := bbgSimMPKWord_eq P hdepth_pos α β' δ' γ targetID
+    have hctEq (m) := bbgSimCTWord_eq P (n := n) hdepth_pos α s β' δ' γ hlen targetID mpkS m
+    have horEq : bbgSimKeyOracleWord P ⟨n, d, depth n, g₁P, mpkS, β', δ', γ, targetID⟩ =
+        bbgSimOracleZ P n msk targetID := funext fun req => by
       cases hq : decodeValidBBGID (P.G₀.order d) (depth n) req.2 with
-      | none => rfl
+      | none => simp [bbgSimKeyOracleWord, bbgSimOracleZ, hq]
       | some ids =>
-        simp only [Option.elim_some]
-        by_cases hnp : (!ids.isPrefixOf targetID) = true
-        · have hnp' : ¬ (ids <+: targetID) := by
-            simpa [← List.isPrefixOf_iff_prefix] using hnp
-          have ⟨_, hidsLen, hidsRange⟩ := decodeValidBBGID_eq_some_iff.mp hq
-          simp only [hnp, ↓reduceIte]
-          congr 1
-          funext r'
-          have hk := bbgSimKeyWord_eq P (n := n) hℓ α β' δ' γ hlen htRange hidsLen hidsRange hnp' r'
-          simp only [hγZ] at hk
-          rw [show mpkW = _ from hmpkEq]
-          exact congrArg encBBGWordSK hk
-        · simp [hnp]
-    dsimp only [g₁P, mpkW] at hctEq horEq
+        simp only [bbgSimKeyOracleWord, bbgSimOracleZ, hq, Option.elim_some]
+        split_ifs with hnp
+        · obtain ⟨_, hidsLen, hidsRange⟩ := decodeValidBBGID_eq_some_iff.mp hq
+          exact congrArg (· <$> _) (funext fun r' => congrArg encBBGWordSK (by
+            rw [hmpkEq]
+            exact bbgSimKeyWord_eq P (n := n) hdepth_pos α β' δ' γ hlen htRange hidsLen hidsRange
+              (by simpa [← List.isPrefixOf_iff_prefix] using hnp) r'))
+        · rfl
+    dsimp only [g₁P, mpkS] at horEq hctEq hmpkEq
     simp only [horEq, hctEq]
-    simp only [hmpkEq, bbgWordCTOfScalar]
+    simp only [hmpkEq, msk]
 
 /-- **Pointwise selective-to-BDHE distribution closeness bound** at fixed security parameter `n`,
 challenge bit `bit`, and stage query caps `(Q₁, Q₂)`: whenever `A.choose` and valid `A.guess`
@@ -1430,82 +1141,21 @@ theorem advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
   cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
   | none => exact (CloseTo.refl _).mono zero_le
   | some targetID =>
-    refine (closeTo_bbgWord_target_core P isElemT A bit n d t.2 targetID
-      (fun msk => hQ₁ d d_mem t t_mem msk)
-      (fun msk O out₁ hout hv s => by
-        obtain ⟨x, hx⟩ : ∃ x, P.GT.encode d x = if bit then out₁.msg₁ else out₁.msg₀ := by
-          cases bit <;> exact hTsound d _ (by simp_all)
-        have hmem : (out₁, ()) ∈ (ProbOracleComp.runWith
-            (fun q (s : Unit) => (ProbComp.eval (O q)).map (·, s))
-            (A.choose n t.2 (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))))
-              ()).support := by
-          rw [ProbOracleComp.runWith_memoryless, OracleComp.evalWith_eq_interpret,
-            ← ProbOracleComp.eval_run, PMF.mem_support_map_iff]
-          exact ⟨out₁, hout, rfl⟩
-        have hguess := hQ₂ d d_mem t t_mem msk _ out₁ hmem (by simp_all) (by simp_all)
-          (s • P.G₁.generator d)
-          (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast))
-          (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁ + x)
-        rw [← P.GT.add_encode, hx] at hguess
-        exact hguess)).mono ?_
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), div_eq_mul_inv]
-    simp only [ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, le_rfl]
-
-private theorem exists_advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
-    (hdepth_pos : ∀ n, 1 ≤ depth n) (hdepth_poly : PolynomiallyBounded depth)
-    {gen : ℕ → ProbComp P.G₀.Desc}
-    (hgen : ∃ c k, ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
-      (P.G₀.encDesc d).length ≤ c * (n + 1) ^ k)
-    {isElemT : P.G₀.Desc × List Bool → Bool}
-    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
-    {A : Encryption.SelectiveIBEAdversaryOf (List Bool)} (hA : A.IsPPT encBits) :
-    ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧ ∀ n bit,
-      Game.advantage
-        (ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT A bit n))
-        (BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
-          (bbgWordSelectiveToBDHE P isElemT A bit) n) ≤
-        (p n : ℝ≥0) / 2 ^ n := by
-  obtain ⟨cG, kG, hG⟩ := hgen
-  obtain ⟨cD, kD, hD⟩ := polynomiallyBounded_iff_le.mp hdepth_poly
-  obtain ⟨c₀, k₀, hE₀⟩ := P.G₀.exists_length_encode_le
-  obtain ⟨cE, kE, hE₁⟩ := P.G₁.toFamily.exists_length_encode_le
-  obtain ⟨cF, kF, hET⟩ := P.GT.toFamily.exists_length_encode_le
-  let LD (n : ℕ) := cG * (n + 1) ^ kG
-  let Dp (n : ℕ) := cD * (n + 1) ^ kD
-  let E (n : ℕ) := c₀ * (LD n + 1) ^ k₀ + cE * (LD n + 1) ^ kE + cF * (LD n + 1) ^ kF
-  let MpkL (n : ℕ) := 2 * LD n + 1 + (2 * E n + 1 + (2 * E n + 1 + (2 * E n + 1 +
-      (2 * (Dp n * (2 * E n + 1)) + 1 + (2 * E n + 1 + Dp n * (2 * E n + 1))))))
-  let CtL (n : ℕ) := 2 * E n + 1 + (2 * E n + 1 + E n)
-  obtain ⟨Q₁, Q₂, hQ₁p, hQ₂p, hQ⟩ :=
-    hA.exists_poly_query_bounds (pkLen := MpkL) (ctLen := CtL) (by fun_prop) (by fun_prop)
-  refine ⟨fun n => 6 + 2 * Dp n + 2 * (Q₁ n + Q₂ n), by fun_prop, fun n bit => ?_⟩
-  have hEL {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support) :
-      (P.G₀.encDesc d).length ≤ LD n ∧
-        (∀ x, (P.G₀.encode d x).length ≤ E n) ∧
-        (∀ x, (P.G₁.encode d x).length ≤ E n) ∧
-        (∀ x, (P.GT.encode d x).length ≤ E n) := by
-    have hdesc : (P.G₀.encDesc d).length ≤ LD n := hG n d hd
-    have hmono (c k : ℕ) : c * ((P.G₀.encDesc d).length + 1) ^ k ≤ c * (LD n + 1) ^ k := by gcongr
-    refine ⟨hdesc, fun x => (hE₀ d x).trans ((hmono c₀ k₀).trans (by dsimp only [E]; omega)),
-      fun x => (hE₁ d x).trans ((hmono cE kE).trans (by dsimp only [E]; omega)),
-      fun x => (hET d x).trans ((hmono cF kF).trans (by dsimp only [E]; omega))⟩
-  have hmpk {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support)
-      (msk : BBGMSK P d (depth n)) :
-      (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))).length ≤ MpkL n := by
-    obtain ⟨hdesc, h0, h1, -⟩ := hEL hd
-    have hℓle : depth n ≤ Dp n := hD n
-    refine (bbgWordMPKOfTyped_length_le P hdesc h0 h1 _).trans ?_
-    dsimp only [MpkL]
-    gcongr
-  refine (advantage_bbgWord_bdheReal_le P hTsound A n (hdepth_pos n) bit (Q₁ n) (Q₂ n)
-    (fun d hd t ht msk => (hQ n n le_rfl t ht _ (hmpk hd msk)).1)
-    fun d hd t ht msk O out₁ hmem _ _ c₀ c₁ c₂ => by
-      obtain ⟨-, -, h1, hT'⟩ := hEL hd
-      exact (hQ n n le_rfl t ht _ (hmpk hd msk)).2 () O out₁ () hmem _
-        (bbgWordCT_length_le P h1 hT' c₀ c₁ c₂)).trans ?_
-  have hℓle : depth n ≤ Dp n := hD n
-  dsimp only
-  gcongr
+    refine (closeTo_bbgWord_target_core P isElemT A bit n d t.2 targetID (Q₂ := Q₂)
+      (hQ₁ d d_mem t t_mem) fun msk O out₁ hout hv s => ?_).mono (by
+        simp only [div_eq_mul_inv, ENNReal.coe_mul,
+          ENNReal.coe_inv (show (2 : ℝ≥0) ^ n ≠ 0 by positivity),
+          ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, le_rfl])
+    obtain ⟨x, hx⟩ : ∃ x, P.GT.encode d x = if bit then out₁.msg₁ else out₁.msg₀ := by
+      cases bit <;> exact hTsound d _ (by simp_all)
+    have hmem := (PMF.mem_support_map_iff (·, ()) _ (out₁, ())).2 ⟨out₁, hout, rfl⟩
+    rw [ProbOracleComp.eval_run, ← OracleComp.evalWith_eq_interpret,
+      ← ProbOracleComp.runWith_memoryless] at hmem
+    simpa only [bbgWordCTOfScalar, PrimeOrderGroupFamily.Companion.toFamily, ← hx,
+      P.GT.add_encode] using
+      hQ₂ d d_mem t t_mem msk _ out₁ hmem (by simp_all) (by simp_all)
+        (s • P.G₁.generator d) (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast))
+        (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁ + x)
 
 /-- **Concrete selective-ID reduction bound for word-level BBG '05 HIBE**: an intermediate
 selective-ID step targeting the novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` games (not
@@ -1538,18 +1188,46 @@ theorem exists_advantage_bbgWordHIBE_le {depth : ℕ → ℕ}
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
         ((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) / 2 ^ n) := by
-  obtain ⟨p, hp, hle⟩ :=
-    exists_advantage_bbgWord_bdheReal_le P hdepth_pos hdepth_poly hgen hTsound hA
-  refine ⟨p, hp, fun n => ?_⟩
-  set setup : ℕ → PMF P.G₀.Desc := fun n => ProbComp.eval (gen n)
-  set R : Bool → Game := fun bit =>
-    BGWBroadcastEnc.bdheRealGame P depth setup (bbgWordSelectiveToBDHE P isElemT A bit) n
-  set W : Bool → Game := fun bit =>
-    BGWBroadcastEnc.bdheRandomGame P depth setup (bbgWordSelectiveToBDHE P isElemT A bit) n
-  have hW : W false = W true :=
-    bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true P isElemT hTsound A setup n
+  obtain ⟨cG, kG, hG⟩ := hgen
+  obtain ⟨cD, kD, hD⟩ := polynomiallyBounded_iff_le.mp hdepth_poly
+  obtain ⟨c₀, k₀, hE₀⟩ := P.G₀.exists_length_encode_le
+  obtain ⟨cE, kE, hE₁⟩ := P.G₁.toFamily.exists_length_encode_le
+  obtain ⟨cF, kF, hET⟩ := P.GT.toFamily.exists_length_encode_le
+  let LD (n : ℕ) := cG * (n + 1) ^ kG
+  let Dp (n : ℕ) := cD * (n + 1) ^ kD
+  let E (n : ℕ) := c₀ * (LD n + 1) ^ k₀ + cE * (LD n + 1) ^ kE + cF * (LD n + 1) ^ kF
+  let MpkL (n : ℕ) := 2 * LD n + 1 + (2 * E n + 1 + (2 * E n + 1 + (2 * E n + 1 +
+      (2 * (Dp n * (2 * E n + 1)) + 1 + (2 * E n + 1 + Dp n * (2 * E n + 1))))))
+  obtain ⟨Q₁, Q₂, hQ₁p, hQ₂p, hQ⟩ := hA.exists_poly_query_bounds (pkLen := MpkL)
+    (ctLen := fun n => 2 * E n + 1 + (2 * E n + 1 + E n)) (by fun_prop) (by fun_prop)
+  refine ⟨fun n => 6 + 2 * Dp n + 2 * (Q₁ n + Q₂ n), by fun_prop, fun n => ?_⟩
+  have hDn := hD n
+  have hEL {d} (hd : d ∈ (ProbComp.eval (gen n)).support) : (P.G₀.encDesc d).length ≤ LD n ∧
+      (∀ x, (P.G₀.encode d x).length ≤ E n) ∧ (∀ x, (P.G₁.encode d x).length ≤ E n) ∧
+      (∀ x, (P.GT.encode d x).length ≤ E n) := by
+    have hm (c k) :=
+      Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right (hG n d hd) 1) k)
+    exact ⟨hG n d hd, fun x => (hE₀ d x).trans ((hm c₀ k₀).trans (by dsimp only [E, LD]; omega)),
+      fun x => (hE₁ d x).trans ((hm cE kE).trans (by dsimp only [E, LD]; omega)),
+      fun x => (hET d x).trans ((hm cF kF).trans (by dsimp only [E, LD]; omega))⟩
+  have hmpk {d} (hd : d ∈ (ProbComp.eval (gen n)).support) (msk : BBGMSK P d (depth n)) :=
+    (bbgWordMPKOfTyped_length_le P (hEL hd).1 (hEL hd).2.1 (hEL hd).2.2.1 (bbgMPKOf P msk)).trans
+      (by
+        dsimp only [MpkL]
+        gcongr : _ ≤ MpkL n)
+  have hle (bit : Bool) :=
+    (advantage_bbgWord_bdheReal_le P hTsound A n (hdepth_pos n) bit (Q₁ n) (Q₂ n)
+      (fun d hd t ht msk => (hQ n n le_rfl t ht _ (hmpk hd msk)).1)
+      fun d hd t ht msk O out₁ hmem _ _ c₀ c₁ c₂ =>
+        (hQ n n le_rfl t ht _ (hmpk hd msk)).2 () O out₁ () hmem _
+          (bbgWordCT_length_le P (hEL hd).2.2.1 (hEL hd).2.2.2 c₀ c₁ c₂)).trans
+      (by gcongr : _ ≤ ((6 + 2 * Dp n + 2 * (Q₁ n + Q₂ n) : ℕ) : ℝ≥0) / 2 ^ n)
+  let S n := ProbComp.eval (gen n)
+  let R b := BGWBroadcastEnc.bdheRealGame P depth S (bbgWordSelectiveToBDHE P isElemT A b) n
+  let W b := BGWBroadcastEnc.bdheRandomGame P depth S (bbgWordSelectiveToBDHE P isElemT A b) n
   game_trans [R false, W false, W true, R true] using
-    [hle n false, le_rfl, hW, le_rfl, hle n true]
+    [hle false, le_rfl, bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true P isElemT hTsound A S n,
+      le_rfl, hle true]
 
 /-- Intermediate selective-ID IND-sID-CPA security step for word-level BBG '05 HIBE under the novel
 asymmetric `BGWBroadcastEnc.DecisionBDHEHard` assumption — this is **not** the cited
@@ -1571,10 +1249,9 @@ theorem bbgWordHIBE_selective_of_decisionBDHEHard {depth : ℕ → ℕ}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d)) :
     BBGWordSelectiveSecure P depth gen isElemT := by
   intro A hA
-  obtain ⟨p, hp, hle⟩ :=
-    exists_advantage_bbgWordHIBE_le P hdepth_pos hdepth_poly hgen hTsound hA
-  have h₀ := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA false)
-  have h₁ := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA true)
+  obtain ⟨p, hp, hle⟩ := exists_advantage_bbgWordHIBE_le P hdepth_pos hdepth_poly hgen hTsound hA
+  have := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA false)
+  have := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA true)
   negligible using hle
 
 end SecurityProof

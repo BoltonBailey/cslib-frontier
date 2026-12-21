@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -202,12 +201,10 @@ theorem isOraclePPT_firstBitDistinguisher {adversary : OracleDistinguisher}
 /-- Truncating every oracle reply to `1` bit preserves external query budgets. -/
 theorem isQueryBounded_firstBitDistinguisher {adversary : OracleDistinguisher} {n q : ℕ}
     {aux : List Bool} (hadversary : (adversary n aux).IsQueryBounded q) :
-    (firstBitDistinguisher adversary n aux).IsQueryBounded q := by
-  refine hadversary.interpret fun q => ?_
-  rcases q with k | _
-  · exact ProbOracleComp.IsQueryBounded.sample _
-  · simpa only [OracleComp.sumHandler, firstBitQuery, ProbOracleComp.IsQueryBounded,
-      OracleComp.isCostBounded_map_iff, Sum.elim_inr] using ProbOracleComp.IsQueryBounded.query _
+    (firstBitDistinguisher adversary n aux).IsQueryBounded q :=
+  hadversary.interpret fun
+    | .inl _ => ProbOracleComp.IsQueryBounded.sample _
+    | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
 
 /-- Whenever `oracle` agrees on `List.take 1` with `booleanOracle n f`, evaluating
 `firstBitDistinguisher adversary` against `oracle` matches `evalBooleanOracle adversary n f`. -/
@@ -217,11 +214,8 @@ theorem evalBooleanOracle_eq_run_firstBit (adversary : OracleDistinguisher) {n :
     evalBooleanOracle adversary n f =
       ProbComp.eval ((firstBitDistinguisher adversary n []).run
         fun request => pure (oracle request.2)) := by
-  unfold evalBooleanOracle ProbOracleComp.run
-  rw [interpret_firstBitDistinguisher]
-  refine congrArg (fun h => ProbComp.eval (OracleComp.interpret
-    (OracleComp.sumHandler ProbComp.unifFin h) (adversary n []))) (funext fun request => ?_)
-  simp only [map_pure, hagree]
+  simp only [evalBooleanOracle, ProbOracleComp.run, interpret_firstBitDistinguisher, map_pure,
+    hagree]
 
 /-- For `0 < n`, the real `BooleanPRF` game on `prfFirstBitEnsemble family` agrees with the real
 `PseudorandomFunction` game of `firstBitDistinguisher adversary`. -/
@@ -232,14 +226,13 @@ theorem booleanPRFRealGame_prfFirstBitEnsemble_eq {family : List Bool → List B
       ProbComp.eval (prfRealGame id family (firstBitDistinguisher adversary) n) := by
   simp only [booleanPRFRealGame, prfFirstBitEnsemble, PMF.bind_map, prfRealGame, id_eq,
     ProbOracleComp.run, ProbComp.eval_bind, BitString.eval_sampleList]
-  refine PMF.bind_congr_on_support _ _ _ fun key hkey => ?_
-  have hklen := BitString.length_of_mem_support_uniformList hkey
-  refine evalBooleanOracle_eq_run_firstBit adversary (prfOracle family n key) fun q => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun key hkey =>
+    evalBooleanOracle_eq_run_firstBit adversary (prfOracle family n key) fun q => ?_
   by_cases hq : q.length = n
   · simp only [booleanOracle, hq, ↓reduceIte, KabanetsCai.restriction, Nat.sub_self,
       List.replicate_zero, List.nil_append, BitString.ofFn_ofList hq, prfOracle]
-    have hout : (family key q).length = n := hklen ▸ hlen key q (hq.trans hklen.symm)
-    cases hfam : family key q <;> simp_all
+    have := hlen key q (hq.trans (BitString.length_of_mem_support_uniformList hkey).symm)
+    cases hfam : family key q <;> simp_all [BitString.length_of_mem_support_uniformList hkey]
   · simp only [booleanOracle, prfOracle, hq, ↓reduceIte, List.take_nil]
 
 /-- For `0 < n`, the ideal `BooleanPRF` game agrees with the ideal `PseudorandomFunction` game of
@@ -248,31 +241,27 @@ theorem booleanPRFIdealGame_eq_prfIdealGame (adversary : OracleDistinguisher) {n
     (hn : 0 < n) :
     booleanPRFIdealGame adversary n =
       ProbComp.eval (prfIdealGame id id (firstBitDistinguisher adversary) n) := by
-  rw [booleanPRFIdealGame, ← KabanetsCai.uniformOfFintype_map_restrictTable hn le_rfl,
-    PMF.bind_map]
+  rw [booleanPRFIdealGame, ← KabanetsCai.uniformOfFintype_map_restrictTable hn le_rfl, PMF.bind_map]
   simp only [prfIdealGame, id_eq, ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine PMF.bind_congr_on_support _ _ _ fun table _ => ?_
-  refine evalBooleanOracle_eq_run_firstBit adversary (randomFunctionOracle n table) fun q => ?_
+  refine PMF.bind_congr_on_support _ _ _ fun table _ =>
+    evalBooleanOracle_eq_run_firstBit adversary (randomFunctionOracle n table) fun q => ?_
   by_cases hq : q.length = n
-  · simp only [booleanOracle, hq, ↓reduceIte, KabanetsCai.restrictTable, AddMonoidHom.coe_mk,
+  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+    simp only [booleanOracle, hq, ↓reduceIte, KabanetsCai.restrictTable, AddMonoidHom.coe_mk,
       ZeroHom.coe_mk, Nat.sub_self, List.replicate_zero, List.nil_append, BitString.ofList_ofFn,
       randomFunctionOracle]
-    obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
-    simp only [List.ofFn_succ, List.take_succ_cons, List.take_zero]
-    rfl
+    simp [List.ofFn_succ]
   · simp only [booleanOracle, randomFunctionOracle, hq, ↓reduceIte, List.take_nil]
 
 /-- **First-bit projection of a PRF is a `BooleanPRF`**: any `PseudorandomFunction` induces a
 `BooleanPRF` via its first output bit on `n`-bit inputs. -/
 theorem PseudorandomFunction.booleanPRF {family : List Bool → List Bool → List Bool}
-    (hF : PseudorandomFunction family) : BooleanPRF (prfFirstBitEnsemble family) := by
-  intro adversary hadversary
-  have hsec := hF.secure (firstBitDistinguisher adversary)
-    (isOraclePPT_firstBitDistinguisher hadversary)
-  refine negligible_of_eventually_le hsec ?_
-  filter_upwards [Filter.eventually_gt_atTop 0] with n hn
-  rw [booleanPRFRealGame_prfFirstBitEnsemble_eq hF.length_eq adversary hn,
-    booleanPRFIdealGame_eq_prfIdealGame adversary hn]
+    (hF : PseudorandomFunction family) : BooleanPRF (prfFirstBitEnsemble family) :=
+  fun adversary hadversary =>
+    negligible_of_eventually_le (hF.secure _ (isOraclePPT_firstBitDistinguisher hadversary))
+      ((Filter.eventually_gt_atTop 0).mono fun n hn => by
+        simp only [booleanPRFRealGame_prfFirstBitEnsemble_eq hF.length_eq adversary hn,
+          booleanPRFIdealGame_eq_prfIdealGame adversary hn, le_rfl])
 
 /-! ### Bit-splicing and deterministic distinct restrictions -/
 
@@ -289,69 +278,28 @@ private theorem insertBitAt_inj {w₁ w₂ : List Bool} {i : ℕ} {b₁ b₂ : B
     (hi₁ : i ≤ w₁.length) (hi₂ : i ≤ w₂.length)
     (h : insertBitAt w₁ i b₁ = insertBitAt w₂ i b₂) :
     w₁ = w₂ ∧ b₁ = b₂ := by
-  have hlen : (w₁.take i).length = (w₂.take i).length := by
-    simp only [List.length_take]
-    omega
-  obtain ⟨htake, hcons⟩ := List.append_inj h hlen
+  obtain ⟨htake, hcons⟩ := List.append_inj h (by simp only [List.length_take]; omega)
   injection hcons with hb hdrop
-  refine ⟨?_, hb⟩
-  rw [← List.take_append_drop i w₁, ← List.take_append_drop i w₂, htake, hdrop]
+  exact ⟨by rw [← List.take_append_drop i w₁, ← List.take_append_drop i w₂, htake, hdrop], hb⟩
 
-private theorem getD_insertBitAt_eq {w : List Bool} {i : ℕ} (hi : i ≤ w.length) (b : Bool) :
-    (insertBitAt w i b).getD i false = b := by
+private theorem getD_insertBitAt {w : List Bool} {k i : ℕ} (hi : i ≤ w.length) (b : Bool) :
+    (insertBitAt w i b).getD k false =
+      if k = i then b else w.getD (if k < i then k else k - 1) false := by
   have hlen : (w.take i).length = i := List.length_take_of_le hi
-  simp only [insertBitAt, List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (by omega : (w.take i).length ≤ i), hlen, Nat.sub_self,
-    List.getElem?_cons_zero, Option.getD_some]
-
-private theorem getD_insertBitAt_of_lt {w : List Bool} {k i : ℕ} (hk : k < i) (hi : i ≤ w.length)
-    (b : Bool) :
-    (insertBitAt w i b).getD k false = w.getD k false := by
-  have hlen : (w.take i).length = i := List.length_take_of_le hi
-  simp only [insertBitAt, List.getD_eq_getElem?_getD,
-    List.getElem?_append_left (by omega : k < (w.take i).length),
-    List.getElem?_take_of_lt hk]
-
-private theorem getD_insertBitAt_of_gt {w : List Bool} {k i : ℕ} (hi : i ≤ w.length) (hk : i < k)
-    (b : Bool) :
-    (insertBitAt w i b).getD k false = w.getD (k - 1) false := by
-  have hlen : (w.take i).length = i := List.length_take_of_le hi
-  obtain ⟨d, rfl⟩ : ∃ d, k = i + 1 + d := ⟨k - i - 1, by omega⟩
-  simp only [insertBitAt, List.getD_eq_getElem?_getD,
-    List.getElem?_append_right (by omega : (w.take i).length ≤ i + 1 + d), hlen,
-    show i + 1 + d - i = d + 1 by omega, List.getElem?_cons_succ, List.getElem?_drop,
-    show i + d = i + 1 + d - 1 by omega]
-
-private theorem getD_insertBitAt_ne {w : List Bool} {k i : ℕ} (hi : i ≤ w.length) (hne : k ≠ i)
-    (b b' : Bool) :
-    (insertBitAt w i b).getD k false = (insertBitAt w i b').getD k false := by
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · rw [getD_insertBitAt_of_lt hlt hi, getD_insertBitAt_of_lt hlt hi]
-  · rw [getD_insertBitAt_of_gt hi hgt, getD_insertBitAt_of_gt hi hgt]
-
-private theorem ofList_insertBitAt {n : ℕ} {w : List Bool} (hw : w.length = n - 1) (x : Fin n)
-    (b : Bool) :
-    BitString.ofList n (insertBitAt w x.val b) =
-      Function.update (BitString.ofList n (insertBitAt w x.val false)) x b := by
-  have hxle : x.val ≤ w.length := by omega
-  funext j
-  by_cases hj : j = x
-  · subst hj; simp only [BitString.ofList, Function.update_self, getD_insertBitAt_eq hxle]
-  · simp only [Function.update_of_ne hj, BitString.ofList]
-    exact getD_insertBitAt_ne hxle (Fin.val_ne_of_ne hj) b false
-
-private theorem le_two_pow_sub_one {n : ℕ} (hn : 2 ≤ n) : n ≤ 2 ^ (n - 1) := by
-  have := Nat.lt_two_pow_self (n := n - 1)
-  omega
+  simp only [insertBitAt, List.getD_eq_getElem?_getD]
+  split_ifs with h1 h2
+  · simp [h1, hlen]
+  · simp [List.getElem?_append_left (by omega : k < (w.take i).length), List.getElem?_take_of_lt h2]
+  · obtain ⟨d, rfl⟩ : ∃ d, k = i + 1 + d := ⟨k - i - 1, by omega⟩
+    simp only [List.getElem?_append_right (by omega : (w.take i).length ≤ i + 1 + d), hlen,
+      show i + 1 + d - i = d + 1 by omega, List.getElem?_cons_succ, List.getElem?_drop,
+      show i + d = i + 1 + d - 1 by omega]
 
 private theorem le_two_pow_sub_two {n : ℕ} (hn : 5 ≤ n) : n ≤ 2 ^ (n - 2) := by
-  obtain ⟨k, rfl⟩ : ∃ k, n = k + 5 := ⟨n - 5, by omega⟩
-  clear hn
-  induction k with
-  | zero => decide
-  | succ k ih =>
-    rw [show k + 5 - 2 = k + 3 by omega] at ih
-    rw [show k + 1 + 5 - 2 = k + 3 + 1 by omega, Nat.pow_succ]
+  induction n, hn using Nat.le_induction with
+  | base => decide
+  | succ k hk ih =>
+    rw [show k + 1 - 2 = (k - 2) + 1 by omega, Nat.pow_succ]
     omega
 
 private def spliceOne (n x t : ℕ) (b : Bool) : List Bool :=
@@ -365,38 +313,29 @@ private theorem length_spliceOne {n : ℕ} (hn : 1 ≤ n) (x t : ℕ) (b : Bool)
 
 private theorem ofList_spliceOne {n : ℕ} (x : Fin n) (t : ℕ) (b : Bool) :
     BitString.ofList n (spliceOne n x.val t b) =
-      Function.update (BitString.ofList n (spliceOne n x.val t false)) x b :=
-  ofList_insertBitAt (BitString.length_lowBits (n - 1) t) x b
+      Function.update (BitString.ofList n (spliceOne n x.val t false)) x b := by
+  funext j
+  simp only [BitString.ofList, spliceOne, Function.update_apply, Fin.ext_iff]
+  rw [getD_insertBitAt (by simp; omega), getD_insertBitAt (by simp; omega)]
+  split_ifs <;> rfl
 
 private theorem ofList_spliceOne_eq {n : ℕ} (x t : Fin n) (b : Bool) :
     BitString.ofList n (spliceOne n x.val t.val b) = fun j : Fin n =>
       if j = x then b else t.val.testBit (if j < x then j.val else j.val - 1) := by
-  have hx : x.val ≤ (BitString.lowBits (n - 1) t.val).length := by
-    simp only [BitString.length_lowBits]; omega
   funext j
-  simp only [BitString.ofList, spliceOne]
-  split_ifs with h1 h2
-  · rw [h1, getD_insertBitAt_eq hx]
-  · rw [getD_insertBitAt_of_lt h2 hx, BitString.getD_lowBits (by omega)]
-  · have hlt : x.val < j.val :=
-      Nat.lt_of_le_of_ne (Nat.not_lt.mp h2) (Fin.val_ne_of_ne h1).symm
-    rw [getD_insertBitAt_of_gt hx hlt, BitString.getD_lowBits (by omega)]
+  simp only [BitString.ofList, spliceOne, Fin.ext_iff, Fin.lt_def]
+  rw [getD_insertBitAt (by simp; omega)]
+  split_ifs <;> first | rfl | exact BitString.getD_lowBits (by omega)
 
 private theorem ofList_spliceOne_injective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) :
     Function.Injective fun p : Fin n × Bool =>
       BitString.ofList n (spliceOne n x.val p.1.val p.2) := by
   rintro ⟨t₁, b₁⟩ ⟨t₂, b₂⟩ h
-  have hlist := BitString.ofList_injOn n (length_spliceOne (by omega) x.val t₁.val b₁)
-    (length_spliceOne (by omega) x.val t₂.val b₂) h
-  dsimp only [spliceOne] at hlist
-  have hxle : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 1) t).length := by
-    intro t
-    simp only [BitString.length_lowBits]
-    omega
-  obtain ⟨hlow, rfl⟩ := insertBitAt_inj (hxle t₁.val) (hxle t₂.val) hlist
-  have hpow := le_two_pow_sub_one hn
-  have ht := BitString.lowBits_injective_of_lt (t₁.isLt.trans_le hpow) (t₂.isLt.trans_le hpow) hlow
-  exact Prod.ext (Fin.ext ht) rfl
+  obtain ⟨hlow, rfl⟩ := insertBitAt_inj (by simp; omega) (by simp; omega)
+    (BitString.ofList_injOn n (length_spliceOne (by omega) ..) (length_spliceOne (by omega) ..) h)
+  have hpow : n ≤ 2 ^ (n - 1) := by have := Nat.lt_two_pow_self (n := n - 1); omega
+  exact Prod.ext (Fin.ext (BitString.lowBits_injective_of_lt
+    (t₁.isLt.trans_le hpow) (t₂.isLt.trans_le hpow) hlow)) rfl
 
 private def spliceTwo (n x y t : ℕ) (bx by_ : Bool) : List Bool :=
   insertBitAt (insertBitAt (BitString.lowBits (n - 2) t) x bx) y by_
@@ -411,107 +350,81 @@ private theorem ofList_spliceTwo {n : ℕ} {x y : Fin n} (hxy : x < y) (t : ℕ)
     BitString.ofList n (spliceTwo n x.val y.val t bx by_) =
       Function.update (Function.update
         (BitString.ofList n (spliceTwo n x.val y.val t false false)) x bx) y by_ := by
-  have hxle : x.val ≤ (BitString.lowBits (n - 2) t).length := by
-    simp only [BitString.length_lowBits]; omega
-  have hyle (b : Bool) : y.val ≤ (insertBitAt (BitString.lowBits (n - 2) t) x.val b).length := by
-    simp only [length_insertBitAt, BitString.length_lowBits]; omega
+  have : x.val < y.val := hxy
   funext j
-  by_cases hjy : j = y
-  · subst hjy
-    simp only [Function.update_self, BitString.ofList, spliceTwo, getD_insertBitAt_eq (hyle bx)]
-  · simp only [Function.update_of_ne hjy]
-    by_cases hjx : j = x
-    · subst hjx
-      simp only [Function.update_self, BitString.ofList, spliceTwo,
-        getD_insertBitAt_of_lt hxy (hyle bx), getD_insertBitAt_eq hxle]
-    · simp only [Function.update_of_ne hjx, BitString.ofList, spliceTwo]
-      rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hjy) with hlty | hgty
-      · rw [getD_insertBitAt_of_lt hlty (hyle bx), getD_insertBitAt_of_lt hlty (hyle false)]
-        exact getD_insertBitAt_ne hxle (Fin.val_ne_of_ne hjx) bx false
-      · rw [getD_insertBitAt_of_gt (hyle bx) hgty, getD_insertBitAt_of_gt (hyle false) hgty]
-        exact getD_insertBitAt_ne hxle (by have : x.val < y.val := hxy; omega) bx false
+  simp only [BitString.ofList, spliceTwo, Function.update_apply, Fin.ext_iff]
+  rw [getD_insertBitAt (by simp; omega), getD_insertBitAt (by simp; omega),
+    getD_insertBitAt (by simp; omega), getD_insertBitAt (by simp; omega)]
+  split_ifs <;> first | rfl | omega
 
 private theorem ofList_spliceTwo_injective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n} (hxy : x < y) :
     Function.Injective fun p : Fin n × Bool × Bool =>
       BitString.ofList n (spliceTwo n x.val y.val p.1.val p.2.1 p.2.2) := by
+  have : x.val < y.val := hxy
   rintro ⟨t₁, bx₁, by₁⟩ ⟨t₂, bx₂, by₂⟩ h
-  have hlist := BitString.ofList_injOn n (length_spliceTwo (by omega) x.val y.val t₁.val bx₁ by₁)
-    (length_spliceTwo (by omega) x.val y.val t₂.val bx₂ by₂) h
-  have hlowLen : ∀ t : ℕ, x.val ≤ (BitString.lowBits (n - 2) t).length := fun t => by
-    simp only [BitString.length_lowBits]; have : x.val < y.val := hxy; omega
-  have hmidLen : ∀ t b, y.val ≤ (insertBitAt (BitString.lowBits (n - 2) t) x.val b).length :=
-    fun t b => by simp only [length_insertBitAt, BitString.length_lowBits]; omega
-  obtain ⟨hmid, rfl⟩ := insertBitAt_inj (hmidLen t₁.val bx₁) (hmidLen t₂.val bx₂) hlist
-  obtain ⟨hlow, rfl⟩ := insertBitAt_inj (hlowLen t₁.val) (hlowLen t₂.val) hmid
-  have hpow := le_two_pow_sub_two hn
+  obtain ⟨hmid, rfl⟩ := insertBitAt_inj (by simp; omega) (by simp; omega)
+    (BitString.ofList_injOn n (length_spliceTwo (by omega) ..) (length_spliceTwo (by omega) ..) h)
+  obtain ⟨hlow, rfl⟩ := insertBitAt_inj (by simp; omega) (by simp; omega) hmid
   exact Prod.ext (Fin.ext (BitString.lowBits_injective_of_lt
-    (t₁.isLt.trans_le hpow) (t₂.isLt.trans_le hpow) hlow)) rfl
+    (t₁.isLt.trans_le (le_two_pow_sub_two hn)) (t₂.isLt.trans_le (le_two_pow_sub_two hn)) hlow)) rfl
 
 private theorem ofList_spliceTwo_eq {n : ℕ} {x y : Fin n} (hxy : x < y) (t : Fin n)
     (bx by_ : Bool) :
     BitString.ofList n (spliceTwo n x.val y.val t.val bx by_) = fun j : Fin n =>
       if j = x then bx else if j = y then by_ else
         t.val.testBit (if j < x then j.val else if j < y then j.val - 1 else j.val - 2) := by
-  have hx : x.val ≤ (BitString.lowBits (n - 2) t.val).length := by
-    simp only [BitString.length_lowBits]; have : x.val < y.val := hxy; omega
-  have hy : y.val ≤ (insertBitAt (BitString.lowBits (n - 2) t.val) x.val bx).length := by
-    simp only [length_insertBitAt, BitString.length_lowBits]; omega
+  have : x.val < y.val := hxy
   funext j
-  simp only [BitString.ofList, spliceTwo]
-  split_ifs with h1 h2 h3 h4
-  · rw [h1, getD_insertBitAt_of_lt hxy hy, getD_insertBitAt_eq hx]
-  · rw [h2, getD_insertBitAt_eq hy]
-  · rw [getD_insertBitAt_of_lt (lt_trans h3 hxy) hy, getD_insertBitAt_of_lt h3 hx,
-      BitString.getD_lowBits (by have : x.val < y.val := hxy; omega)]
-  · have hxlt : x.val < j.val :=
-      Nat.lt_of_le_of_ne (Nat.not_lt.mp h3) (Fin.val_ne_of_ne h1).symm
-    rw [getD_insertBitAt_of_lt h4 hy, getD_insertBitAt_of_gt hx hxlt,
-      BitString.getD_lowBits (by omega)]
-  · have hylt : y.val < j.val :=
-      Nat.lt_of_le_of_ne (Nat.not_lt.mp h4) (Fin.val_ne_of_ne h2).symm
-    have hxlt : x.val < j.val - 1 := by have : x.val < y.val := hxy; omega
-    rw [getD_insertBitAt_of_gt hy hylt, getD_insertBitAt_of_gt hx hxlt, Nat.sub_sub,
-      BitString.getD_lowBits (by omega)]
+  simp only [BitString.ofList, spliceTwo, Fin.ext_iff, Fin.lt_def]
+  rw [getD_insertBitAt (by simp; omega), getD_insertBitAt (by simp; omega)]
+  split_ifs <;> first | rfl | omega | exact BitString.getD_lowBits (by omega)
 
 /-! ### Uniform finite-probability helpers -/
 
-private theorem uniformOfFintype_exists_le {α ι : Type*} [Fintype α] [Nonempty α] [Fintype ι]
-    (P : ι → α → Bool) [DecidablePred fun a => ∃ i, P i a = true] :
-    ((PMF.uniformOfFintype α).map (fun a => decide (∃ i, P i a = true)) true).toNNReal ≤
-      ∑ i : ι, ((PMF.uniformOfFintype α).map (fun a => P i a) true).toNNReal := by
-  ennreal_to_nnreal using PMF.map_true_le_sum (PMF.uniformOfFintype α) Finset.univ
-    (E := fun a => decide (∃ i, P i a = true)) (F := P) fun a _ ha => by
-      obtain ⟨i, hi⟩ := of_decide_eq_true ha
-      exact ⟨i, Finset.mem_univ i, hi⟩
+private theorem evalBooleanOracle_queryTable {adv : OracleDistinguisher} {n : ℕ}
+    {queries : List (List Bool)} {check : List Bool → Bool}
+    (h : adv n [] = check <$> KabanetsCai.queryTable queries) (f : BooleanFunction n) :
+    evalBooleanOracle adv n f =
+      PMF.pure (check (queries.map fun word => (booleanOracle n f word).headD false)) := by
+  simp only [evalBooleanOracle, ProbOracleComp.run, h, OracleComp.interpret_map,
+    KabanetsCai.interpret_queryTable, map_pure, ProbComp.eval_pure]
 
-private theorem uniformOfFintype_hom_forall_fin_eq {α β : Type*} [AddGroup α] [Fintype α]
-    [AddGroup β] [Fintype β] {n : ℕ} (hom : α →+ Fin n → β)
-    (hs : Function.Surjective hom) (q : β → Bool) (c : ℕ)
-    (hc : (Finset.univ.filter fun b : β => q b = true).card = c) :
-    ((PMF.uniformOfFintype α).map
-      (fun f => decide (∀ t : Fin n, q (hom f t) = true)) true).toNNReal =
-      ((c : ℝ≥0) / Fintype.card β) ^ n := by
+private theorem succProbability_booleanPRFIdealGame_exists_hom_le {ι β : Type*} [Fintype ι]
+    [AddGroup β] [Fintype β] {adv : OracleDistinguisher} {n : ℕ}
+    (hom : ι → BooleanFunction n →+ Fin n → β) (hs : ∀ i, Function.Surjective (hom i))
+    (q : ι → β → Bool) (c : ι → ℕ)
+    (hc : ∀ i, (Finset.univ.filter fun b : β => q i b = true).card = c i)
+    (heq : ∀ f : BooleanFunction n,
+      evalBooleanOracle adv n f = PMF.pure (decide (∃ i, ∀ t : Fin n, q i (hom i f t) = true))) :
+    Game.succProbability (booleanPRFIdealGame adv n) ≤
+      ∑ i : ι, ((c i : ℝ≥0) / Fintype.card β) ^ n := by
   classical
-  have hcomp : (fun f : α => decide (∀ t : Fin n, q (hom f t) = true)) =
-      (fun T : Fin n → β => decide (∀ t : Fin n, q (T t) = true)) ∘ hom := rfl
-  rw [hcomp, ← _root_.PMF.map_comp, PMF.uniformOfFintype_map_addHom hom hs,
-    PMF.uniformOfFintype_map_apply, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast,
-    ENNReal.toNNReal_natCast]
-  have hequiv : {T : Fin n → β // decide (∀ t : Fin n, q (T t) = true) = true} ≃
-      (Fin n → {b : β // q b = true}) :=
-    (Equiv.subtypeEquivRight (fun _ => decide_eq_true_iff)).trans
-      (Equiv.subtypePiEquivPi (β := fun _ : Fin n => β) (p := fun _ b => q b = true))
-  rw [Nat.card_congr hequiv, Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_fin,
-    Fintype.card_subtype, hc, Fintype.card_fun, Fintype.card_fin]
-  push_cast
-  rw [div_pow]
+  rw [Game.succProbability, booleanPRFIdealGame, PMF.bind_congr_on_support _ _ _ fun f _ => heq f,
+    show ((PMF.uniformOfFintype (BooleanFunction n)).bind fun f => PMF.pure _) =
+      (PMF.uniformOfFintype (BooleanFunction n)).map _ from PMF.bind_pure_comp _ _]
+  refine (ENNReal.toNNReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _)
+    (PMF.map_true_le_sum (PMF.uniformOfFintype (BooleanFunction n)) Finset.univ
+      (E := fun f => decide (∃ i, ∀ t : Fin n, q i (hom i f t) = true))
+      (F := fun i f => decide (∀ t : Fin n, q i (hom i f t) = true)) fun f _ hf =>
+        let ⟨i, hi⟩ := of_decide_eq_true hf; ⟨i, Finset.mem_univ i, decide_eq_true hi⟩)).trans ?_
+  rw [ENNReal.toNNReal_sum fun _ _ => PMF.apply_ne_top _ _]
+  refine Finset.sum_le_sum fun i _ => le_of_eq ?_
+  rw [show (fun f : BooleanFunction n => decide (∀ t : Fin n, q i (hom i f t) = true)) =
+      (fun T : Fin n → β => decide (∀ t : Fin n, q i (T t) = true)) ∘ hom i from rfl,
+    ← _root_.PMF.map_comp, PMF.uniformOfFintype_map_addHom (hom i) (hs i),
+    PMF.uniformOfFintype_map_apply,
+    Nat.card_congr ((Equiv.subtypeEquivRight fun _ => decide_eq_true_iff).trans
+      (Equiv.subtypePiEquivPi (β := fun _ : Fin n => β) (p := fun _ b => q i b = true)))]
+  simp only [ENNReal.toNNReal_div, ENNReal.toNNReal_pow, ENNReal.toNNReal_natCast,
+    Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_fin, Fintype.card_subtype, hc i,
+    Nat.cast_pow, div_pow]
 
 private theorem listRow_range_flatMap {n w : ℕ} (f : ℕ → List Bool)
     (hf : ∀ i < n, (f i).length = w) {i : ℕ} (hi : i < n) :
     BitString.listRow w i ((List.range n).flatMap f) = f i := by
-  have hrow := BitString.listRow_flatMap_append (width := w) f (List.range n)
-    (fun k hk => hf k (List.mem_range.mp hk)) [] i (by simpa only [List.length_range])
-  simpa only [List.append_nil, List.getElem_range] using hrow
+  have h := BitString.listRow_flatMap_append (width := w) f (List.range n)
+    (fun k hk => hf k (List.mem_range.mp hk)) [] i (by simpa using hi)
+  simpa using h
 
 /-! ### Lemma 7.3: Distinguishing isolated variables -/
 
@@ -548,61 +461,38 @@ private theorem computableInPolyTime_checkIsoAnswers :
 
 /-- `isolatedVarDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_isolatedVarDistinguisher : IsOraclePPT encBool isolatedVarDistinguisher := by
-  have _ := computableInPolyTime_isoQueries
-  have _ := computableInPolyTime_checkIsoAnswers
+  have hq := computableInPolyTime_isoQueries
+  have hc := computableInPolyTime_checkIsoAnswers
   realize_ppt [isolatedVarDistinguisher]
-
-private theorem length_isoQueries (n : ℕ) : (isoQueries n).length = 2 * n ^ 2 := by
-  simp only [isoQueries, List.length_flatMap, List.map_const', List.length_range,
-    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
-  ring
 
 /-- `isolatedVarDistinguisher` makes at most `2 * n ^ 2` external oracle queries on every run. -/
 theorem isQueryBounded_isolatedVarDistinguisher (n : ℕ) (aux : List Bool) :
     (isolatedVarDistinguisher n aux).IsQueryBounded (2 * n ^ 2) := by
+  have hlen : (isoQueries n).length = 2 * n ^ 2 := by simp [isoQueries]; ring
   simpa only [isolatedVarDistinguisher, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff, length_isoQueries] using
+    OracleComp.isCostBounded_map_iff, hlen] using
     KabanetsCai.isQueryBounded_queryTable (isoQueries n)
-
-private theorem evalBooleanOracle_isolatedVarDistinguisher_raw (n : ℕ) (f : BooleanFunction n) :
-    evalBooleanOracle isolatedVarDistinguisher n f =
-      PMF.pure (checkIsoAnswers n
-        ((isoQueries n).map fun word => (booleanOracle n f word).headD false)) := by
-  simp only [evalBooleanOracle, ProbOracleComp.run, isolatedVarDistinguisher,
-    OracleComp.interpret_map,
-    KabanetsCai.interpret_queryTable, map_pure, ProbComp.eval_pure]
 
 private theorem checkIsoAnswers_map_isoQueries {n : ℕ} (hn : 1 ≤ n) (f : BooleanFunction n) :
     checkIsoAnswers n ((isoQueries n).map fun word => (booleanOracle n f word).headD false) =
       decide (∃ x : Fin n, ∀ t : Fin n,
         f (BitString.ofList n (spliceOne n x.val t.val false)) =
           f (BitString.ofList n (spliceOne n x.val t.val true))) := by
-  set answers := (isoQueries n).map fun word => (booleanOracle n f word).headD false
-  let rowT (x t : ℕ) : List Bool :=
-    [f (BitString.ofList n (spliceOne n x t false)),
-     f (BitString.ofList n (spliceOne n x t true))]
-  have hg (x t : ℕ) (b : Bool) :
-      (booleanOracle n f (spliceOne n x t b)).headD false =
-        f (BitString.ofList n (spliceOne n x t b)) := by
-    simp only [booleanOracle, length_spliceOne hn, ↓reduceIte, List.headD_cons]
-  have houter (x : ℕ) (hx : x < n) :
-      BitString.listRow (2 * n) x answers = (List.range n).flatMap (rowT x) := by
-    have hmap : answers =
-        (List.range n).flatMap fun x' => (List.range n).flatMap (rowT x') := by
-      simp only [answers, isoQueries, List.map_flatMap, List.map_cons, List.map_nil, hg, rowT]
-    rw [hmap]
-    refine listRow_range_flatMap _ (fun x' _ => ?_) hx
-    simp only [List.length_flatMap, rowT, List.length_cons, List.length_nil, Nat.reduceAdd,
-      List.map_const', List.length_range, List.sum_replicate, smul_eq_mul, Nat.mul_comm]
-  have hinner (x t : ℕ) (hx : x < n) (ht : t < n) :
-      BitString.listRow 2 t (BitString.listRow (2 * n) x answers) = rowT x t := by
-    rw [houter x hx]
+  let rowT x t :=
+    [f (BitString.ofList n (spliceOne n x t false)), f (BitString.ofList n (spliceOne n x t true))]
+  have hrow (x t : ℕ) (hx : x < n) (ht : t < n) :
+      BitString.listRow 2 t (BitString.listRow (2 * n) x
+        ((isoQueries n).map fun word => (booleanOracle n f word).headD false)) = rowT x t := by
+    rw [show ((isoQueries n).map fun word => (booleanOracle n f word).headD false) =
+        (List.range n).flatMap fun x => (List.range n).flatMap (rowT x) by
+          simp [isoQueries, booleanOracle, length_spliceOne hn, rowT, List.map_flatMap],
+      listRow_range_flatMap _ (fun x' _ => by simp [List.length_flatMap, rowT, Nat.mul_comm]) hx]
     exact listRow_range_flatMap (rowT x) (fun _ _ => rfl) ht
   rw [Bool.eq_iff_iff]
   simp only [checkIsoAnswers, rowEq2, List.any_eq_true, List.mem_range, List.all_eq_true,
     beq_iff_eq, decide_eq_true_eq, Fin.exists_iff, Fin.forall_iff, exists_prop]
-  refine exists_congr fun x => and_congr_right fun hx => forall₂_congr fun t ht => ?_
-  simp only [hinner x t hx ht, rowT, List.getD_cons_zero, List.getD_cons_succ]
+  exact exists_congr fun x => and_congr_right fun hx => forall₂_congr fun t ht => by
+    simp only [hrow x t hx ht, rowT, List.getD_cons_zero, List.getD_cons_succ]
 
 /-- Deterministic evaluation law for `isolatedVarDistinguisher` against `booleanOracle n f`. -/
 theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunction n) :
@@ -612,12 +502,10 @@ theorem evalBooleanOracle_isolatedVarDistinguisher (n : ℕ) (f : BooleanFunctio
           if j = x then false else t.val.testBit (if j < x then j.val else j.val - 1)) =
         f (fun j : Fin n =>
           if j = x then true else t.val.testBit (if j < x then j.val else j.val - 1)))) := by
-  rw [evalBooleanOracle_isolatedVarDistinguisher_raw]
+  rw [evalBooleanOracle_queryTable (queries := isoQueries n) (check := checkIsoAnswers n) rfl]
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [isoQueries, checkIsoAnswers, List.range_zero, List.flatMap_nil, List.map_nil,
-      List.any_nil, Fin.exists_fin_zero, decide_false]
-  · rw [checkIsoAnswers_map_isoQueries hn]
-    simp only [ofList_spliceOne_eq]
+  · simp [isoQueries, checkIsoAnswers]
+  · simp only [checkIsoAnswers_map_isoQueries hn, ofList_spliceOne_eq]
 
 /-- **Fan–Li–Yang Lemma 7.3 (completeness)**: if `C` computes `single f` (`1 ≤ n`) and has an
 isolated variable, `isolatedVarDistinguisher` accepts `f` with probability `1`. -/
@@ -626,21 +514,14 @@ theorem succProbability_isolatedVarDistinguisher_of_hasIsolatedVar {n : ℕ} (hn
     (hcomp : C.Computes fullInterpretation (single f)) (hiso : C.HasIsolatedVar) :
     Game.succProbability (evalBooleanOracle isolatedVarDistinguisher n f) = 1 := by
   obtain ⟨x, hout, hnotOut⟩ := hiso
-  have hindep : ∀ (ρ : BitString n) (b : Bool), f (Function.update ρ x b) = f ρ := by
-    intro ρ b
-    have h1 := Circuit.computes_single_iff.mp hcomp (Function.update ρ x b)
-    have h2 := Circuit.computes_single_iff.mp hcomp ρ
-    have h3 := congrFun (C.eval_update_of_outDeg_input_eq_zero fullInterpretation
-      hout hnotOut ρ b) 0
-    exact h1.symm.trans (h3.trans h2)
-  have htrue :
-      checkIsoAnswers n ((isoQueries n).map fun word => (booleanOracle n f word).headD false) =
-        true := by
-    rw [checkIsoAnswers_map_isoQueries hn, decide_eq_true_eq]
-    refine ⟨x, fun t => ?_⟩
-    have hup := ofList_spliceOne x t.val true
-    rw [hup, hindep]
-  rw [evalBooleanOracle_isolatedVarDistinguisher_raw, htrue, Game.succProbability_pure_true]
+  rw [evalBooleanOracle_queryTable (queries := isoQueries n) (check := checkIsoAnswers n) rfl,
+    checkIsoAnswers_map_isoQueries hn,
+    decide_eq_true (⟨x, fun t => by
+      rw [ofList_spliceOne x t.val true, ← Circuit.computes_single_iff.mp hcomp,
+        ← Circuit.computes_single_iff.mp hcomp,
+        congrFun (C.eval_update_of_outDeg_input_eq_zero fullInterpretation hout hnotOut _ true)
+          0]⟩),
+    Game.succProbability_pure_true]
 
 private def evalSingleHom (n : ℕ) (x : Fin n) : BooleanFunction n →+ (Fin n → Bool × Bool) where
   toFun f t :=
@@ -650,13 +531,10 @@ private def evalSingleHom (n : ℕ) (x : Fin n) : BooleanFunction n →+ (Fin n 
   map_add' _ _ := rfl
 
 private theorem evalSingleHom_surjective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) :
-    Function.Surjective (evalSingleHom n x) := by
-  intro φ
-  let emb : Fin n × Bool → BitString n :=
-    fun p => BitString.ofList n (spliceOne n x.val p.1.val p.2)
+    Function.Surjective (evalSingleHom n x) := fun φ => by
   let g : Fin n × Bool → Bool := fun p => if p.2 then (φ p.1).2 else (φ p.1).1
   have hext := (ofList_spliceOne_injective hn x).extend_apply g (fun _ => false)
-  exact ⟨Function.extend emb g (fun _ => false),
+  exact ⟨Function.extend _ g (fun _ => false),
     funext fun t => Prod.ext (hext (t, false)) (hext (t, true))⟩
 
 /-- **Fan–Li–Yang Lemma 7.3 (soundness against random functions)**: for `2 ≤ n`,
@@ -665,32 +543,15 @@ private theorem evalSingleHom_surjective {n : ℕ} (hn : 2 ≤ n) (x : Fin n) :
 theorem succProbability_booleanPRFIdealGame_isolatedVarDistinguisher_le {n : ℕ} (hn : 2 ≤ n) :
     Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) ≤
       (n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n := by
-  have heq : booleanPRFIdealGame isolatedVarDistinguisher n =
-      (PMF.uniformOfFintype (BooleanFunction n)).map fun f =>
-        decide (∃ x : Fin n,
-          decide (∀ t : Fin n,
-            ((evalSingleHom n x f t).1 == (evalSingleHom n x f t).2) = true) = true) := by
-    rw [booleanPRFIdealGame, ← _root_.PMF.bind_pure_comp]
-    refine PMF.bind_congr_on_support _ _ _ fun f _ => ?_
-    rw [evalBooleanOracle_isolatedVarDistinguisher_raw,
-      checkIsoAnswers_map_isoQueries (by omega : 1 ≤ n)]
-    simp only [Function.comp_apply, evalSingleHom, AddMonoidHom.coe_mk, ZeroHom.coe_mk,
-      beq_iff_eq, decide_eq_true_eq]
-  rw [Game.succProbability, heq]
-  refine (uniformOfFintype_exists_le (fun (x : Fin n) (f : BooleanFunction n) =>
-    decide (∀ t : Fin n,
-      ((evalSingleHom n x f t).1 == (evalSingleHom n x f t).2) = true))).trans ?_
-  have hterm (x : Fin n) :
-      ((PMF.uniformOfFintype (BooleanFunction n)).map
-        (fun f => decide (∀ t : Fin n,
-          ((evalSingleHom n x f t).1 == (evalSingleHom n x f t).2) = true)) true).toNNReal =
-        (1 / 2 : ℝ≥0) ^ n := by
-    rw [uniformOfFintype_hom_forall_fin_eq (evalSingleHom n x) (evalSingleHom_surjective hn x)
-      (fun p : Bool × Bool => p.1 == p.2) 2 (by decide),
-      (by decide : Fintype.card (Bool × Bool) = 4)]
-    norm_num
-  simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-  exact le_rfl
+  refine (succProbability_booleanPRFIdealGame_exists_hom_le (evalSingleHom n)
+    (evalSingleHom_surjective hn) (fun _ p => p.1 == p.2) (fun _ => 2) (fun _ => by decide)
+    fun f => by
+      rw [evalBooleanOracle_queryTable (queries := isoQueries n) (check := checkIsoAnswers n) rfl,
+        checkIsoAnswers_map_isoQueries (by omega : 1 ≤ n)]
+      simp [evalSingleHom]).trans ?_
+  simp only [(by decide : Fintype.card (Bool × Bool) = 4), Finset.sum_const,
+    Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  norm_num
 
 /-- The ideal-game acceptance probability of `isolatedVarDistinguisher` is negligible. -/
 theorem negligible_booleanPRFIdealGame_isolatedVarDistinguisher :
@@ -774,29 +635,17 @@ private theorem computableInPolyTime_checkCritAnswers :
 
 /-- `criticalPathDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_criticalPathDistinguisher : IsOraclePPT encBool criticalPathDistinguisher := by
-  have _ := computableInPolyTime_critQueries
-  have _ := computableInPolyTime_checkCritAnswers
+  have hq := computableInPolyTime_critQueries
+  have hc := computableInPolyTime_checkCritAnswers
   realize_ppt [criticalPathDistinguisher]
-
-private theorem length_critQueries (n : ℕ) : (critQueries n).length = 4 * n ^ 3 := by
-  simp only [critQueries, List.length_flatMap, List.map_const', List.length_range,
-    List.sum_replicate, smul_eq_mul, List.length_cons, List.length_nil]
-  ring
 
 /-- `criticalPathDistinguisher` makes at most `4 * n ^ 3` external oracle queries on every run. -/
 theorem isQueryBounded_criticalPathDistinguisher (n : ℕ) (aux : List Bool) :
     (criticalPathDistinguisher n aux).IsQueryBounded (4 * n ^ 3) := by
+  have hlen : (critQueries n).length = 4 * n ^ 3 := by simp [critQueries]; ring
   simpa only [criticalPathDistinguisher, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff, length_critQueries] using
+    OracleComp.isCostBounded_map_iff, hlen] using
     KabanetsCai.isQueryBounded_queryTable (critQueries n)
-
-private theorem evalBooleanOracle_criticalPathDistinguisher_raw (n : ℕ) (f : BooleanFunction n) :
-    evalBooleanOracle criticalPathDistinguisher n f =
-      PMF.pure (checkCritAnswers n
-        ((critQueries n).map fun word => (booleanOracle n f word).headD false)) := by
-  simp only [evalBooleanOracle, ProbOracleComp.run, criticalPathDistinguisher,
-    OracleComp.interpret_map,
-    KabanetsCai.interpret_queryTable, map_pure, ProbComp.eval_pure]
 
 private def quadAt (n : ℕ) (x y : Fin n) (f : BooleanFunction n) (t : Fin n) : QuadBool :=
   (f (BitString.ofList n (spliceTwo n x.val y.val t.val false false)),
@@ -813,52 +662,30 @@ private theorem checkCritAnswers_map_critQueries {n : ℕ} (hn : 2 ≤ n) (f : B
          (∀ t : Fin n,
             (!isXor4 (quadAt n x y f t).1 (quadAt n x y f t).2.1
               (quadAt n x y f t).2.2.1 (quadAt n x y f t).2.2.2) = true))) := by
-  set answers := (critQueries n).map fun word => (booleanOracle n f word).headD false
-  let rowT (x y t : ℕ) : List Bool :=
+  let rowT x y t :=
     [f (BitString.ofList n (spliceTwo n x y t false false)),
      f (BitString.ofList n (spliceTwo n x y t true false)),
      f (BitString.ofList n (spliceTwo n x y t false true)),
      f (BitString.ofList n (spliceTwo n x y t true true))]
-  have hg (x y t : ℕ) (bx by_ : Bool) :
-      (booleanOracle n f (spliceTwo n x y t bx by_)).headD false =
-        f (BitString.ofList n (spliceTwo n x y t bx by_)) := by
-    simp only [booleanOracle, length_spliceTwo hn, ↓reduceIte, List.headD_cons]
-  have hlenY (x' y : ℕ) : ((List.range n).flatMap (rowT x' y)).length = 4 * n := by
-    simp only [List.length_flatMap, rowT, List.length_cons, List.length_nil, Nat.reduceAdd,
-      List.map_const', List.length_range, List.sum_replicate, smul_eq_mul, Nat.mul_comm]
-  have hrowX (x : ℕ) (hx : x < n) :
-      BitString.listRow (n * (4 * n)) x answers =
-        (List.range n).flatMap fun y => (List.range n).flatMap (rowT x y) := by
-    have hmap : answers = (List.range n).flatMap fun x' =>
-        (List.range n).flatMap fun y => (List.range n).flatMap (rowT x' y) := by
-      simp only [answers, critQueries, List.map_flatMap, List.map_cons, List.map_nil, hg, rowT]
-    rw [hmap]
-    refine listRow_range_flatMap _ (fun x' _ => ?_) hx
-    rw [List.length_flatMap, List.map_congr_left fun y _ => hlenY x' y]
-    simp only [List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
-  have hrowXY (x y : ℕ) (hx : x < n) (hy : y < n) :
-      BitString.listRow (4 * n) y (BitString.listRow (n * (4 * n)) x answers) =
-        (List.range n).flatMap (rowT x y) := by
-    rw [hrowX x hx]
-    exact listRow_range_flatMap _ (fun y' _ => hlenY x y') hy
-  have hrowXYT (x y t : ℕ) (hx : x < n) (hy : y < n) (ht : t < n) :
-      BitString.listRow 4 t
-          (BitString.listRow (4 * n) y (BitString.listRow (n * (4 * n)) x answers)) =
-        rowT x y t := by
-    rw [hrowXY x y hx hy]
+  have hrow (x y t : ℕ) (hx : x < n) (hy : y < n) (ht : t < n) :
+      BitString.listRow 4 t (BitString.listRow (4 * n) y (BitString.listRow (n * (4 * n)) x
+        ((critQueries n).map fun word => (booleanOracle n f word).headD false))) = rowT x y t := by
+    rw [show ((critQueries n).map fun word => (booleanOracle n f word).headD false) =
+        (List.range n).flatMap fun x => (List.range n).flatMap fun y =>
+          (List.range n).flatMap (rowT x y) by
+            simp [critQueries, booleanOracle, length_spliceTwo hn, rowT, List.map_flatMap],
+      listRow_range_flatMap _ (fun x' _ => by simp [List.length_flatMap, rowT, Nat.mul_comm]) hx,
+      listRow_range_flatMap _ (fun y' _ => by simp [List.length_flatMap, rowT, Nat.mul_comm]) hy]
     exact listRow_range_flatMap (rowT x y) (fun _ _ => rfl) ht
   rw [Bool.eq_iff_iff]
   simp only [checkCritAnswers, rowNotAnd4, rowNotXor4, List.any_eq_true, List.mem_range,
-    Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true]
-  constructor
-  · rintro ⟨x, hx, y, hy, hlt, hor⟩
-    refine ⟨⟨x, hx⟩, ⟨y, hy⟩, hlt, hor.imp (fun h t => ?_) (fun h t => ?_)⟩ <;>
-    · simpa only [hrowXYT x y t.val hx hy t.isLt, rowT, quadAt, List.getD_cons_zero,
-        List.getD_cons_succ] using h t.val t.isLt
-  · rintro ⟨x, y, hlt, hor⟩
-    refine ⟨x.val, x.isLt, y.val, y.isLt, hlt, hor.imp (fun h t ht => ?_) (fun h t ht => ?_)⟩ <;>
-    · simpa only [hrowXYT x.val y.val t x.isLt y.isLt ht, rowT, quadAt, List.getD_cons_zero,
-        List.getD_cons_succ] using h ⟨t, ht⟩
+    Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true, Fin.exists_iff,
+    Fin.forall_iff, Fin.mk_lt_mk]
+  refine exists_congr fun x => exists_prop.symm.trans (exists_congr fun hx =>
+    exists_congr fun y => exists_prop.symm.trans (exists_congr fun hy =>
+      and_congr_right fun _ =>
+        or_congr (forall₂_congr fun t ht => ?_) (forall₂_congr fun t ht => ?_))) <;>
+    simp only [hrow x y t hx hy ht, rowT, quadAt, List.getD_cons_zero, List.getD_cons_succ]
 
 /-- Deterministic evaluation law for `criticalPathDistinguisher` against `booleanOracle n f`. -/
 theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFunction n) :
@@ -872,26 +699,19 @@ theorem evalBooleanOracle_criticalPathDistinguisher (n : ℕ) (f : BooleanFuncti
             if j = x then bx else if j = y then by_ else
               t.val.testBit
                 (if j < x then j.val else if j < y then j.val - 1 else j.val - 2))))))) := by
-  rw [evalBooleanOracle_criticalPathDistinguisher_raw]
+  rw [evalBooleanOracle_queryTable (queries := critQueries n) (check := checkCritAnswers n) rfl]
   rcases Nat.lt_or_ge n 2 with hlt | hn
-  · have hfalse : ∀ x y : Fin n, ¬ x < y := fun x y hxy => by
-      have : x.val < y.val := hxy
-      omega
-    rw [decide_eq_false (fun ⟨x, y, hxy, _⟩ => hfalse x y hxy)]
+  · rw [decide_eq_false (fun ⟨x, y, hxy, _⟩ => by have : x.val < y.val := hxy; omega)]
     interval_cases n <;> simp [critQueries, checkCritAnswers]
   · rw [checkCritAnswers_map_critQueries hn]
-    congr 1
-    rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-    refine exists_congr fun x => exists_congr fun y => and_congr_right fun hxy =>
-      or_congr (forall_congr' fun t => ?_) (forall_congr' fun t => ?_)
-    · simp only [quadAt, ofList_spliceTwo_eq hxy]
-      exact not_isAnd4_eq_true_iff (fun bx by_ => f fun j : Fin n =>
-        if j = x then bx else if j = y then by_ else
-          t.val.testBit (if j < x then j.val else if j < y then j.val - 1 else j.val - 2))
-    · simp only [quadAt, ofList_spliceTwo_eq hxy]
-      exact not_isXor4_eq_true_iff (fun bx by_ => f fun j : Fin n =>
-        if j = x then bx else if j = y then by_ else
-          t.val.testBit (if j < x then j.val else if j < y then j.val - 1 else j.val - 2))
+    refine congrArg PMF.pure (Bool.eq_iff_iff.mpr (by
+      simp only [decide_eq_true_eq]
+      refine exists_congr fun x => exists_congr fun y => and_congr_right fun hxy =>
+        or_congr (forall_congr' fun t => ?_) (forall_congr' fun t => ?_)
+      · simpa only [quadAt, ofList_spliceTwo_eq hxy] using not_isAnd4_eq_true_iff fun bx by_ =>
+          f (BitString.ofList n (spliceTwo n x.val y.val t.val bx by_))
+      · simpa only [quadAt, ofList_spliceTwo_eq hxy] using not_isXor4_eq_true_iff fun bx by_ =>
+          f (BitString.ofList n (spliceTwo n x.val y.val t.val bx by_))))
 
 /-- **Fan–Li–Yang Lemma 7.2 (completeness)**: if `C` is a single-output `B₂` circuit with
 `NoDeadGates` (*normalized* in [FanLiYang2022]) computing `single f` (`2 ≤ n`) whose critical paths
@@ -902,51 +722,37 @@ theorem succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath {
     (hnotDisj :
       ¬ Pairwise fun x y => Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset) :
     Game.succProbability (evalBooleanOracle criticalPathDistinguisher n f) = 1 := by
-  have hfeq : ∀ z : BitString n, C.eval fullInterpretation z 0 = f z :=
-    Circuit.computes_single_iff.mp hcomp
-  unfold Pairwise at hnotDisj
-  push Not at hnotDisj
-  obtain ⟨x₀, y₀, hne, hinter⟩ := hnotDisj
-  obtain ⟨x, y, hxy, hne', hinter'⟩ : ∃ x y : Fin n, x < y ∧ x ≠ y ∧
-      ¬ Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset :=
-    (lt_or_gt_of_ne hne).elim (fun h => ⟨x₀, y₀, h, hne, hinter⟩)
-      (fun h => ⟨y₀, x₀, h, hne.symm, fun hd => hinter hd.symm⟩)
-  have hor := not_isAndType_or_not_isXorType_of_not_disjoint_criticalPath C hnoDead hne' hinter'
-  simp only [hfeq] at hor
-  have htrue :
-      checkCritAnswers n ((critQueries n).map fun word => (booleanOracle n f word).headD false) =
-        true := by
-    rw [checkCritAnswers_map_critQueries hn, decide_eq_true_eq]
-    have hq (t : Fin n) : quadAt n x y f t =
-        (let ρ := BitString.ofList n (spliceTwo n x.val y.val t.val false false)
-         let h : Bool → Bool → Bool := fun bx by_ =>
-           f (Function.update (Function.update ρ x bx) y by_)
-         (h false false, h true false, h false true, h true true)) := by
-      simp only [quadAt, ← ofList_spliceTwo hxy]
-    refine ⟨x, y, hxy, hor.imp (fun hand t => ?_) (fun hxor t => ?_)⟩
-    · rw [hq t]; dsimp only; exact (not_isAnd4_eq_true_iff _).mpr (hand _)
-    · rw [hq t]; dsimp only; exact (not_isXor4_eq_true_iff _).mpr (hxor _)
-  rw [evalBooleanOracle_criticalPathDistinguisher_raw, htrue, Game.succProbability_pure_true]
+  obtain ⟨x, y, hne, hinter⟩ : ∃ x y, x ≠ y ∧
+      ¬ Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset := by
+    simpa [Pairwise] using hnotDisj
+  wlog hxy : x < y generalizing x y
+  · exact this y x hne.symm (fun hd => hinter hd.symm) ((lt_or_gt_of_ne hne).resolve_left hxy)
+  have hor := not_isAndType_or_not_isXorType_of_not_disjoint_criticalPath C hnoDead hxy.ne hinter
+  simp only [Circuit.computes_single_iff.mp hcomp] at hor
+  let z (t : Fin n) := BitString.ofList n (spliceTwo n x.val y.val t.val false false)
+  rw [evalBooleanOracle_queryTable (queries := critQueries n) (check := checkCritAnswers n) rfl,
+    checkCritAnswers_map_critQueries hn,
+    decide_eq_true ⟨x, y, hxy, hor.imp
+      (fun h t => by
+        simpa only [quadAt, z, ← ofList_spliceTwo hxy] using
+          (not_isAnd4_eq_true_iff _).mpr (h (z t)))
+      (fun h t => by
+        simpa only [quadAt, z, ← ofList_spliceTwo hxy] using
+          (not_isXor4_eq_true_iff _).mpr (h (z t)))⟩,
+    Game.succProbability_pure_true]
 
 private def evalPairHom (n : ℕ) (x y : Fin n) : BooleanFunction n →+ (Fin n → QuadBool) where
   toFun f t := quadAt n x y f t
   map_zero' := rfl
   map_add' _ _ := rfl
 
-@[simp]
-private theorem evalPairHom_apply (n : ℕ) (x y : Fin n) (f : BooleanFunction n) (t : Fin n) :
-    evalPairHom n x y f t = quadAt n x y f t := rfl
-
 private theorem evalPairHom_surjective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n} (hxy : x < y) :
-    Function.Surjective (evalPairHom n x y) := by
-  intro φ
-  let emb : Fin n × Bool × Bool → BitString n :=
-    fun p => BitString.ofList n (spliceTwo n x.val y.val p.1.val p.2.1 p.2.2)
+    Function.Surjective (evalPairHom n x y) := fun φ => by
   let g : Fin n × Bool × Bool → Bool := fun p => match p.2.1, p.2.2 with
     | false, false => (φ p.1).1 | true, false => (φ p.1).2.1
     | false, true => (φ p.1).2.2.1 | true, true => (φ p.1).2.2.2
   have hext := (ofList_spliceTwo_injective hn hxy).extend_apply g (fun _ => false)
-  exact ⟨Function.extend emb g (fun _ => false), funext fun t => Prod.ext (hext (t, false, false))
+  exact ⟨Function.extend _ g (fun _ => false), funext fun t => Prod.ext (hext (t, false, false))
     (Prod.ext (hext (t, true, false)) (Prod.ext (hext (t, false, true)) (hext (t, true, true))))⟩
 
 /-- **Fan–Li–Yang Lemma 7.2 (soundness against random functions)**: for `5 ≤ n`,
@@ -956,49 +762,29 @@ theorem succProbability_booleanPRFIdealGame_criticalPathDistinguisher_le {n : �
     Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n) ≤
       (n : ℝ≥0) ^ 2 * ((1 / 2 : ℝ≥0) ^ n + (7 / 8 : ℝ≥0) ^ n) := by
   let PairLt := {p : Fin n × Fin n // p.1 < p.2}
-  let test : Bool → QuadBool → Bool := fun b q =>
+  let test (b : Bool) (q : QuadBool) :=
     if b then !isXor4 q.1 q.2.1 q.2.2.1 q.2.2.2 else !isAnd4 q.1 q.2.1 q.2.2.1 q.2.2.2
-  let P : PairLt × Bool → BooleanFunction n → Bool := fun idx f =>
-    decide (∀ t : Fin n, test idx.2 (evalPairHom n idx.1.val.1 idx.1.val.2 f t) = true)
-  have heq : booleanPRFIdealGame criticalPathDistinguisher n =
-      (PMF.uniformOfFintype (BooleanFunction n)).map fun f =>
-        decide (∃ idx : PairLt × Bool, P idx f = true) := by
-    rw [booleanPRFIdealGame, ← _root_.PMF.bind_pure_comp]
-    refine PMF.bind_congr_on_support _ _ _ fun f _ => ?_
-    rw [evalBooleanOracle_criticalPathDistinguisher_raw,
-      checkCritAnswers_map_critQueries (by omega : 2 ≤ n)]
-    dsimp only [Function.comp_apply]
-    congr 1
-    rw [Bool.eq_iff_iff]
-    simp only [decide_eq_true_eq, P, test, evalPairHom_apply]
-    refine ⟨?_, ?_⟩
-    · rintro ⟨x, y, hxy, hand | hxor⟩
-      · exact ⟨(⟨(x, y), hxy⟩, false), by simpa using hand⟩
-      · exact ⟨(⟨(x, y), hxy⟩, true), by simpa using hxor⟩
-    · rintro ⟨⟨⟨⟨x, y⟩, hxy⟩, false | true⟩, hb⟩
-      · exact ⟨x, y, hxy, Or.inl (by simpa using hb)⟩
-      · exact ⟨x, y, hxy, Or.inr (by simpa using hb)⟩
-  rw [Game.succProbability, heq]
-  refine (uniformOfFintype_exists_le P).trans ?_
-  have hc2 : Fintype.card QuadBool = 16 := by decide
-  have hAnd (p : PairLt) :
-      ((PMF.uniformOfFintype (BooleanFunction n)).map (P (p, false)) true).toNNReal =
-        (1 / 2 : ℝ≥0) ^ n := by
-    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.val.1 p.val.2)
-      (evalPairHom_surjective hn p.property) (test false) 8 (by decide), hc2]
-    norm_num
-  have hXor (p : PairLt) :
-      ((PMF.uniformOfFintype (BooleanFunction n)).map (P (p, true)) true).toNNReal =
-        (7 / 8 : ℝ≥0) ^ n := by
-    rw [uniformOfFintype_hom_forall_fin_eq (evalPairHom n p.val.1 p.val.2)
-      (evalPairHom_surjective hn p.property) (test true) 14 (by decide), hc2]
-    norm_num
+  refine (succProbability_booleanPRFIdealGame_exists_hom_le
+    (fun idx : PairLt × Bool => evalPairHom n idx.1.val.1 idx.1.val.2)
+    (fun idx => evalPairHom_surjective hn idx.1.property) (fun idx => test idx.2)
+    (fun idx => if idx.2 then 14 else 8) (fun idx => by cases idx.2 <;> decide)
+    fun f => by
+      rw [evalBooleanOracle_queryTable (queries := critQueries n) (check := checkCritAnswers n) rfl,
+        checkCritAnswers_map_critQueries (by omega : 2 ≤ n)]
+      refine congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
+      simp only [decide_eq_true_eq, test,
+        show ∀ x y t, evalPairHom n x y f t = quadAt n x y f t from fun _ _ _ => rfl]
+      exact ⟨fun ⟨x, y, hxy, h⟩ => h.elim (fun h => ⟨(⟨(x, y), hxy⟩, false), by simpa using h⟩)
+        (fun h => ⟨(⟨(x, y), hxy⟩, true), by simpa using h⟩),
+        fun ⟨⟨⟨⟨x, y⟩, hxy⟩, b⟩, hb⟩ => ⟨x, y, hxy, by
+          cases b <;> [exact .inl (by simpa using hb); exact .inr (by simpa using hb)]⟩⟩).trans ?_
   rw [Fintype.sum_prod_type]
-  simp_rw [Fintype.sum_bool, hXor, hAnd, add_comm]
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  have hcard : Fintype.card PairLt ≤ n ^ 2 :=
-    (Fintype.card_subtype_le _).trans_eq (by simp only [Fintype.card_prod, Fintype.card_fin, sq])
-  exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
+  simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true,
+    (by decide : Fintype.card QuadBool = 16), Nat.cast_ofNat,
+    show (8 : ℝ≥0) / 16 = 1 / 2 by norm_num, show (14 : ℝ≥0) / 16 = 7 / 8 by norm_num,
+    add_comm, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+  exact_mod_cast (Fintype.card_subtype_le _).trans_eq (by simp [sq])
 
 /-- The ideal-game acceptance probability of `criticalPathDistinguisher` is negligible. -/
 theorem negligible_booleanPRFIdealGame_criticalPathDistinguisher :
@@ -1017,21 +803,14 @@ private theorem lt_two_mul_sub_two_distinguishers_ge_one {n : ℕ} (hn : 2 ≤ n
   obtain ⟨C₀, hC₀comp, hC₀size⟩ :=
     exists_computes_size_eq_complexity (I := fullInterpretation (k := 2)) (f := single f)
   obtain ⟨C, hCnoDead, hCsize, hCeval, -⟩ := C₀.exists_noDeadGates
-  have hCcomp : C.Computes fullInterpretation (single f) := by
-    rw [Circuit.computes_single_iff]
-    exact fun z => (congrFun (hCeval fullInterpretation z) 0).trans
-      (Circuit.computes_single_iff.mp hC₀comp z)
+  have hCcomp : C.Computes fullInterpretation (single f) := Circuit.computes_single_iff.mpr fun z =>
+    (congrFun (hCeval fullInterpretation z) 0).trans (Circuit.computes_single_iff.mp hC₀comp z)
   by_cases hiso : C.HasIsolatedVar
-  · rw [succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega : 1 ≤ n) hCcomp hiso]
-    exact le_self_add
-  · have hnotDisj :
-        ¬ Pairwise fun x y =>
-          Disjoint (C.criticalPath x).toFinset (C.criticalPath y).toFinset := fun hdisj => by
-      have := C.two_mul_sub_two_mul_le_size C.fanInAtMost_fullSignature hCnoDead hiso hdisj
-      omega
-    rw [succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath
-      hn hCcomp hCnoDead hnotDisj]
-    exact le_add_self
+  · exact (succProbability_isolatedVarDistinguisher_of_hasIsolatedVar (by omega)
+      hCcomp hiso).ge.trans le_self_add
+  · exact (succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath hn hCcomp
+      hCnoDead fun hdisj => absurd (C.two_mul_sub_two_mul_le_size C.fanInAtMost_fullSignature
+        hCnoDead hiso hdisj) (by omega)).ge.trans le_add_self
 
 /-- Finite-`n` advantage decomposition of the `2 * n - 2` `B₂`-circuit failure probability
 (`2 ≤ n`), before substituting explicit random-function bounds for `isolatedVarDistinguisher`
@@ -1050,27 +829,19 @@ theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
           Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n)) := by
   refine (Game.succProbability_bind_le_add_on_support (D n)
     (g₁ := evalBooleanOracle isolatedVarDistinguisher n)
-    (g₂ := evalBooleanOracle criticalPathDistinguisher n) fun f _ => ?_).trans ?_
-  · by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
-    · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability_pure_true] using
-        lt_two_mul_sub_two_distinguishers_ge_one hn hlt
-    · simp only [Function.comp_apply, hlt, decide_false, Game.succProbability_pure_false, zero_le]
-  have h1 := Game.succProbability_le_add_of_advantage_le
-    (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
-    (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl
-  have h2 := Game.succProbability_le_add_of_advantage_le
-    (g₀ := booleanPRFRealGame D criticalPathDistinguisher n)
-    (g₁ := booleanPRFIdealGame criticalPathDistinguisher n) le_rfl
-  calc
-    Game.succProbability (booleanPRFRealGame D isolatedVarDistinguisher n) +
-        Game.succProbability (booleanPRFRealGame D criticalPathDistinguisher n) ≤
-      (Game.succProbability (booleanPRFIdealGame isolatedVarDistinguisher n) +
-        Game.advantage (booleanPRFRealGame D isolatedVarDistinguisher n)
-          (booleanPRFIdealGame isolatedVarDistinguisher n)) +
-      (Game.succProbability (booleanPRFIdealGame criticalPathDistinguisher n) +
-        Game.advantage (booleanPRFRealGame D criticalPathDistinguisher n)
-          (booleanPRFIdealGame criticalPathDistinguisher n)) := add_le_add h1 h2
-    _ = _ := by rw [add_add_add_comm, add_comm]
+    (g₂ := evalBooleanOracle criticalPathDistinguisher n) fun f _ => by
+      by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
+      · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability_pure_true] using
+          lt_two_mul_sub_two_distinguishers_ge_one hn hlt
+      · simp [hlt, Game.succProbability]).trans
+    ((add_le_add
+      (Game.succProbability_le_add_of_advantage_le
+        (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
+        (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl)
+      (Game.succProbability_le_add_of_advantage_le
+        (g₀ := booleanPRFRealGame D criticalPathDistinguisher n)
+        (g₁ := booleanPRFIdealGame criticalPathDistinguisher n) le_rfl)).trans_eq
+      (by rw [add_add_add_comm, add_comm]))
 
 /-- Distributional strengthening of [FanLiYang2022, Theorem 7.5]. For every Boolean PRF
 ensemble, the probability of sampling a function with `B₂`-circuit complexity strictly below
@@ -1081,10 +852,10 @@ theorem BooleanPRF.negligible_complexity_lt_two_mul_sub_two {D : ∀ n, PMF (Boo
       ((D n).map (fun f =>
         decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))
         true).toNNReal) := by
-  have _ := hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher
-  have _ := hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher
-  have _ := negligible_booleanPRFIdealGame_isolatedVarDistinguisher
-  have _ := negligible_booleanPRFIdealGame_criticalPathDistinguisher
+  have h1 := hD isolatedVarDistinguisher isOraclePPT_isolatedVarDistinguisher
+  have h2 := hD criticalPathDistinguisher isOraclePPT_criticalPathDistinguisher
+  have h3 := negligible_booleanPRFIdealGame_isolatedVarDistinguisher
+  have h4 := negligible_booleanPRFIdealGame_criticalPathDistinguisher
   negligible eventually (Filter.eventually_ge_atTop 2).mono fun _ hn =>
     prob_complexity_lt_two_mul_sub_two_le_advantage_ideal D hn
 
@@ -1099,12 +870,7 @@ theorem exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one
     ∃ f ∈ (D n).support,
       2 * n - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) := by
   by_contra! hall
-  have hmap : ((D n).map (fun f =>
-      decide (complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2))) =
-      PMF.pure true :=
-    Probability.PMF.map_eq_pure_iff.mpr fun f hf => decide_eq_true (hall f hf)
-  rw [hmap, PMF.pure_apply_self, ENNReal.toNNReal_one] at hlt
-  exact lt_irrefl 1 hlt
+  simp [Probability.PMF.map_eq_pure_iff.mpr fun f hf => decide_eq_true (hall f hf)] at hlt
 
 /-- The worst-case lower bound of [FanLiYang2022, §7.1, Theorem 7.5, p. 41]. For every
 `BooleanPRF D` and all sufficiently large `n`, a function in the support of `D n` needs at least
@@ -1114,14 +880,11 @@ constant at the same cost in the source’s `B₂` basis. -/
 theorem BooleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity
     {D : ∀ n, PMF (BooleanFunction n)} (hD : BooleanPRF D) :
     ∀ᶠ n in Filter.atTop,
-      ∃ f ∈ (D n).support, 2 * n - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) := by
-  have hnegl := hD.negligible_complexity_lt_two_mul_sub_two
-  have hev := hnegl.eventually_le_inv_polynomial (p := fun _ => 2)
-    (PolynomiallyBounded.const 2) (fun _ => by omega)
-  filter_upwards [hev] with n hn
-  refine exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one ?_
-  rw [← NNReal.coe_lt_coe]
-  exact hn.trans_lt (by norm_num)
+      ∃ f ∈ (D n).support, 2 * n - 2 ≤ complexity (fullInterpretation (k := 2)) (single f) :=
+  (hD.negligible_complexity_lt_two_mul_sub_two.eventually_le_inv_polynomial
+    (p := fun _ => 2) (PolynomiallyBounded.const 2) (fun _ => by omega)).mono fun _ hn =>
+    exists_mem_support_two_mul_sub_two_le_complexity_of_lt_one
+      (NNReal.coe_lt_coe.mp (hn.trans_lt (by norm_num)))
 
 /-- For a uniform key of a word-valued PRF, the probability that its first output bit is
 computable with fewer than `2 * n - 2` gates is negligible. -/
@@ -1144,30 +907,19 @@ theorem PseudorandomFunction.negligible_complexity_lt_two_mul_sub_two
         decide (complexity (fullInterpretation (k := 2))
           (fun x : BitString n => BitString.ofList n (family key (List.ofFn x))) <
             2 * n - 2)) true).toNNReal) := by
-  refine negligible_of_eventually_le hF.negligible_complexity_restriction_lt_two_mul_sub_two ?_
-  filter_upwards [Filter.eventually_gt_atTop 0] with n hn
-  have hproj : ∀ key : List Bool,
-      complexity (fullInterpretation (k := 2))
-        (single (KabanetsCai.restriction (family key) n n)) ≤
-      complexity (fullInterpretation (k := 2))
-        (fun x : BitString n => BitString.ofList n (family key (List.ofFn x))) := by
-    intro key
-    let F : BitString n → BitString n :=
-      fun x => BitString.ofList n (family key (List.ofFn x))
-    let w : Fin 1 → Fin n := fun _ => ⟨0, hn⟩
-    have hcomp := complexity_comp_le (I := fullInterpretation (k := 2)) F
-      (fun y : BitString n => y ∘ w)
-    have hfun : (fun y : BitString n => y ∘ w) ∘ F =
-        single (KabanetsCai.restriction (family key) n n) := by
-      funext x j
+  refine negligible_of_eventually_le hF.negligible_complexity_restriction_lt_two_mul_sub_two
+    ((Filter.eventually_gt_atTop 0).mono fun n hn => ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
+      (PMF.map_true_mono _ fun key _ hlt => decide_eq_true ?_))
+  have hcomp := complexity_comp_le (I := fullInterpretation (k := 2))
+    (fun x : BitString n => BitString.ofList n (family key (List.ofFn x)))
+    (· ∘ fun _ : Fin 1 => ⟨0, hn⟩)
+  rw [complexity_wiring, Nat.add_zero] at hcomp
+  exact (show ((· ∘ fun _ : Fin 1 => ⟨0, hn⟩) ∘
+      fun x : BitString n => BitString.ofList n (family key (List.ofFn x))) =
+      single (KabanetsCai.restriction (family key) n n) from funext fun x => funext fun j => by
       rw [Subsingleton.elim j 0]
-      simp only [Function.comp_apply, F, w, BitString.ofList, single_apply, KabanetsCai.restriction,
-        Nat.sub_self, List.replicate_zero, List.nil_append]
-      cases family key (List.ofFn x) <;> rfl
-    rwa [hfun, complexity_wiring w, Nat.add_zero] at hcomp
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    (PMF.map_true_mono _ fun key _ hlt =>
-      decide_eq_true ((hproj key).trans_lt (of_decide_eq_true hlt)))
+      cases h : family key (List.ofFn x) <;> simp [BitString.ofList, KabanetsCai.restriction, h]) ▸
+    hcomp.trans_lt (of_decide_eq_true hlt)
 
 /-- For every `PseudorandomFunction family` and all sufficiently large `n`, there exists an `n`-bit
 key whose first-output-bit function has `B₂`-circuit complexity at least `2 * n - 2`. -/
@@ -1178,11 +930,10 @@ theorem PseudorandomFunction.eventually_exists_key_two_mul_sub_two_le_complexity
         2 * n - 2 ≤ complexity (fullInterpretation (k := 2))
           (single (KabanetsCai.restriction (family (List.ofFn key)) n n)) := by
   filter_upwards [hF.booleanPRF.eventually_exists_mem_support_two_mul_sub_two_le_complexity]
-    with n ⟨f, hf, hle⟩
-  simp only [prfFirstBitEnsemble, PMF.mem_support_map_iff] at hf
-  obtain ⟨keyList, hkey, rfl⟩ := hf
-  have hklen := BitString.length_of_mem_support_uniformList hkey
-  refine ⟨BitString.ofList n keyList, ?_⟩
-  rwa [BitString.ofFn_ofList hklen]
+    with n ⟨_, hf, hle⟩
+  obtain ⟨keyList, hkey, rfl⟩ : ∃ keyList ∈ (BitString.uniformList n).support, _ = _ :=
+    PMF.support_map .. ▸ hf
+  exact ⟨BitString.ofList n keyList,
+    (BitString.ofFn_ofList (BitString.length_of_mem_support_uniformList hkey)).symm ▸ hle⟩
 
 end Cslib.Crypto

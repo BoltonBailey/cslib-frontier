@@ -357,10 +357,9 @@ def decodeCramerShoupPublicKeyWords (w : List Bool) : CramerShoupPublicKey (List
 
 theorem decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords
     (pk : CramerShoupPublicKey (List Bool)) :
-    decodeCramerShoupPublicKeyWords (encCramerShoupPublicKeyWords pk) = pk := by
-  rcases pk with ⟨u, h, h₁, h₂⟩
-  change decodeCramerShoupPublicKeyWords (encBits4 (u, h, h₁, h₂)) = _
-  simp only [decodeCramerShoupPublicKeyWords, decodeBits4_encBits4]
+    decodeCramerShoupPublicKeyWords (encCramerShoupPublicKeyWords pk) = pk :=
+  congrArg (fun (u, h, h₁, h₂) => (⟨u, h, h₁, h₂⟩ : CramerShoupPublicKey _))
+    (decodeBits4_encBits4 (pk.u, pk.h, pk.h₁, pk.h₂))
 
 @[simp]
 theorem decodeCramerShoupPublicKeyWords_encBits4 (u h h₁ h₁' : List Bool) :
@@ -374,10 +373,9 @@ def decodeCramerShoupCiphertextWords (w : List Bool) : CramerShoupCiphertext (Li
 
 theorem decodeCramerShoupCiphertextWords_encCramerShoupCiphertextWords
     (ct : CramerShoupCiphertext (List Bool)) :
-    decodeCramerShoupCiphertextWords (encCramerShoupCiphertextWords ct) = ct := by
-  rcases ct with ⟨v, w, e, z'⟩
-  change decodeCramerShoupCiphertextWords (encBits4 (v, w, e, z')) = _
-  simp only [decodeCramerShoupCiphertextWords, decodeBits4_encBits4]
+    decodeCramerShoupCiphertextWords (encCramerShoupCiphertextWords ct) = ct :=
+  congrArg (fun (v, w, e, z') => (⟨v, w, e, z'⟩ : CramerShoupCiphertext _))
+    (decodeBits4_encBits4 (ct.v, ct.w, ct.e, ct.z'))
 
 @[simp]
 theorem decodeCramerShoupCiphertextWords_encBits4 (v w e z' : List Bool) :
@@ -479,21 +477,13 @@ theorem isCramerShoupHashInput_iff (hasAD : Bool) {isElem : F.Desc × List Bool 
     F.isCramerShoupHashInput hasAD isElem d x = true ↔
       ∃ (v w e : F.Carrier d) (ad : List Bool), (hasAD = true ∨ ad = []) ∧
         F.encodeCramerShoupTuple d v w e ad = x := by
-  constructor
-  · intro h
-    generalize hparts : decodeBits4 x = parts at h
-    obtain ⟨a, b, c, ad⟩ := parts
-    simp only [isCramerShoupHashInput, hparts, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true]
-      at h
-    obtain ⟨⟨⟨⟨hx, ha⟩, hb⟩, hc⟩, had⟩ := h
-    obtain ⟨v, rfl⟩ := (hmem d a).mp ha
-    obtain ⟨w, rfl⟩ := (hmem d b).mp hb
-    obtain ⟨e, rfl⟩ := (hmem d c).mp hc
-    exact ⟨v, w, e, ad, had, hx⟩
-  · rintro ⟨v, w, e, ad, had, rfl⟩
-    simp only [isCramerShoupHashInput, encodeCramerShoupTuple, decodeBits4_encBits4,
-      beq_self_eq_true, (hmem d _).mpr ⟨_, rfl⟩, Bool.true_and, Bool.or_eq_true, beq_iff_eq,
-      had]
+  refine ⟨fun h => ?_, fun ⟨v, w, e, ad, had, h⟩ => by
+    subst h; simp [isCramerShoupHashInput, encodeCramerShoupTuple, (hmem d _).mpr ⟨_, rfl⟩, had]⟩
+  rcases hparts : decodeBits4 x with ⟨a, b, c, ad⟩
+  simp only [isCramerShoupHashInput, hparts, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
+    hmem, Set.mem_range] at h
+  obtain ⟨⟨⟨⟨hx, v, rfl⟩, w, rfl⟩, e, rfl⟩, had⟩ := h
+  exact ⟨v, w, e, ad, had, hx⟩
 
 /-- `isCramerShoupHashInput` is decidable in polynomial time whenever `isElem` is. -/
 theorem computableInPolyTime_isCramerShoupHashInput (hasAD : Bool)
@@ -534,16 +524,9 @@ theorem cramerShoupEncrypt_cramerShoupPublicKey (H : F.Desc × List Bool → Lis
       let ρ := F.cramerShoupHashMod H d (F.encodeCramerShoupTuple d v w e ad)
       let z' := projHash2 F d σ₁ τ₁ σ₂ τ₂ ρ v w
       ⟨v, w, e, z'⟩ := by
-  dsimp only [cramerShoupEncrypt, cramerShoupPublicKey]
   have hw : β • (α • F.generator d) = (α * β) • F.generator d := by rw [smul_smul, mul_comm]
-  have he : projHash F d σ τ (β • F.generator d) ((α * β) • F.generator d) =
-      β • projHashAux F d σ τ (α • F.generator d) := by rw [← hw, projHash_smul_generator]
-  have hz' (ρ : ZMod (F.order d)) :
-      projHash2 F d σ₁ τ₁ σ₂ τ₂ ρ (β • F.generator d) ((α * β) • F.generator d) =
-        β • ((projHash2Aux F d σ₁ τ₁ σ₂ τ₂ (α • F.generator d)).1 +
-          ρ • (projHash2Aux F d σ₁ τ₁ σ₂ τ₂ (α • F.generator d)).2) := by
-    rw [← hw, projHash2_smul_generator]
-  rw [hw, ← he, ← hz']
+  simp only [cramerShoupEncrypt, cramerShoupPublicKey, ← hw, projHash_smul_generator,
+    projHash2_smul_generator]
 
 /-- Algebraic Multiplicative Cramer–Shoup decryption $D(sk, (v, w, e, z'), ad)$
 ([BonehShoup2023], Exercise 12.27, printed p. 522): check
@@ -716,17 +699,12 @@ theorem decodeCramerShoup_encode
     (ct : CramerShoupCiphertext (F.Carrier d)) (ad : List Bool) :
     F.decodeCramerShoup H isElem d sk (F.encodeCramerShoupCiphertext d ct) ad =
       (F.cramerShoupDecrypt H d (sk.map Nat.cast) ct ad).map (F.encode d) := by
-  rcases ct with ⟨v, w, e, z'⟩
-  have hv : isElem (d, F.encode d v) = true := (hmem d _).mpr ⟨v, rfl⟩
-  have hw : isElem (d, F.encode d w) = true := (hmem d _).mpr ⟨w, rfl⟩
-  have he : isElem (d, F.encode d e) = true := (hmem d _).mpr ⟨e, rfl⟩
-  have hinj : ∀ a b : F.Carrier d, (F.encode d a == F.encode d b) = decide (a = b) := fun a b => by
-    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]; exact (F.encode_injective d).eq_iff
+  have hE (x : F.Carrier d) : isElem (d, F.encode d x) = true := (hmem d _).mpr ⟨x, rfl⟩
   simp only [decodeCramerShoup, encodeCramerShoupCiphertext, CramerShoupCiphertext.map,
     CramerShoupSK.map, decodeCramerShoupCiphertextWords_encCramerShoupCiphertextWords,
-    beq_self_eq_true, hv, hw, he, Bool.true_and, encodeProjHash2_encode, hinj,
-    encodeProjHash_encode, encodeGroupNeg_encode, F.add_encode, cramerShoupDecrypt,
-    encodeCramerShoupTuple, cramerShoupHashMod, sub_eq_add_neg, decide_eq_true_eq]
+    beq_self_eq_true, hE, Bool.true_and, encodeProjHash2_encode, encodeProjHash_encode,
+    encodeGroupNeg_encode, F.add_encode, cramerShoupDecrypt, encodeCramerShoupTuple,
+    cramerShoupHashMod, sub_eq_add_neg, beq_iff_eq, (F.encode_injective d).eq_iff]
   split_ifs <;> rfl
 
 /-- Decryption rejects every ciphertext whose hashed tuple `extractCramerShoupTuple ct ad` is not a
@@ -736,15 +714,11 @@ theorem decodeCramerShoup_eq_none_of_isCramerShoupHashInput_eq_false (hasAD : Bo
     (sk : CramerShoupSK ℕ) (ct ad : List Bool) (had : hasAD = true ∨ ad = [])
     (h : F.isCramerShoupHashInput hasAD isElem d (extractCramerShoupTuple ct ad) = false) :
     F.decodeCramerShoup H isElem d sk ct ad = none := by
-  have hAD : (hasAD || ad == []) = true := by rcases had with rfl | rfl <;> simp
   simp only [isCramerShoupHashInput, extractCramerShoupTuple, decodeBits4_encBits4,
-    beq_self_eq_true, Bool.true_and, hAD, Bool.and_true] at h
+    beq_self_eq_true, Bool.true_and,
+    show (hasAD || ad == []) = true by rcases had with rfl | rfl <;> simp, Bool.and_true] at h
   simp only [decodeCramerShoup]
-  split_ifs with hc
-  · simp only [Bool.and_eq_true] at hc
-    obtain ⟨⟨⟨⟨-, hv⟩, hw⟩, he⟩, -⟩ := hc
-    simp [hv, hw, he] at h
-  · rfl
+  split_ifs <;> simp_all
 
 /-- **Word-level Cramer–Shoup decryption of an honest encryption recovers
 `some (F.encode d m)`**. -/
@@ -762,10 +736,8 @@ theorem decodeCramerShoup_cramerShoupEncrypt
             (sk.s₁ : ZMod (F.order d)) (sk.t₁ : ZMod (F.order d))
             (sk.s₂ : ZMod (F.order d)) (sk.t₂ : ZMod (F.order d)))
           m ad β)) ad = some (F.encode d m) := by
-  classical
   rw [F.decodeCramerShoup_encode H isElem hmem]
-  simp only [CramerShoupSK.map, F.cramerShoupDecrypt_cramerShoupEncrypt]
-  rfl
+  simp [CramerShoupSK.map]
 
 /-! ### Polynomial-time certificates for word-level operations -/
 
@@ -981,120 +953,20 @@ private theorem decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad
     F.decodeCramerShoupDH H isElem d α δ δ₁ δ₂ ct_q ad_q := by
   unfold decodeCramerShoupDH
   let parts := decodeCramerShoupCiphertextWords ct_q
-  by_cases hdh : (parts.w == F.smul (d, α.val, parts.v)) = true
-  · simp only [parts, hdh, ↓reduceIte]
-    unfold decodeCramerShoup
+  rcases Bool.eq_false_or_eq_true (parts.w == F.smul (d, α.val, parts.v)) with hdh | hdh
+  · simp only [parts, hdh, ↓reduceIte, decodeCramerShoup]
     by_cases hv : isElem (d, parts.v) = true
     · obtain ⟨vElem, hvElem⟩ := (hmem d _).mp hv
       obtain ⟨β', rfl⟩ := F.smul_generator_surjective d vElem
       have hwElem : parts.w = F.encode d ((α * β') • F.generator d) := by
         rw [beq_iff_eq.mp hdh, ← hvElem, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
-      have hproj1 :
-          F.encodeProjHash d (δ - α * τ).val τ.val parts.v parts.w =
-            F.encodeProjHash d δ.val 0 parts.v parts.w := by
-        rw [← hvElem, hwElem, encodeProjHash_encode, encodeProjHash_encode]
-        simp only [ZMod.natCast_zmod_val, Nat.cast_zero,
-          projHash_fiber_eq F d α β' (α * β'), sub_self, zero_mul, add_zero]
-        simpa only [mul_zero, sub_zero, sub_self, zero_mul, add_zero] using
-          congrArg (F.encode d) (projHash_fiber_eq F d α β' (α * β') δ 0).symm
-      have hproj2 (r : ℕ) :
-          F.encodeProjHash2 d (δ₁ - α * τ₁).val τ₁.val (δ₂ - α * τ₂).val τ₂.val r
-            parts.v parts.w =
-          F.encodeProjHash2 d δ₁.val 0 δ₂.val 0 r parts.v parts.w := by
-        rw [← hvElem, hwElem, encodeProjHash2_encode, encodeProjHash2_encode]
-        simpa only [ZMod.natCast_zmod_val, Nat.cast_zero, mul_zero, sub_zero] using
-          congrArg (F.encode d) ((projHash2_fiber_dh F d α β' δ₁ δ₂ τ₁ τ₂ r).trans
-            (projHash2_fiber_dh F d α β' δ₁ δ₂ 0 0 r).symm)
-      simp only [parts, skNatOfZMod, ZMod.val_zero, hproj1, hproj2]
-    · simp only [Bool.not_eq_true] at hv
-      simp only [parts, hv, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  · simp only [Bool.not_eq_true] at hdh
-    simp only [parts, hdh, Bool.false_eq_true, ↓reduceIte]
-    have hne : (parts.w != F.smul (d, α.val, parts.v)) = true := by
-      simpa only [bne, Bool.not_eq_true'] using hdh
-    unfold decodeCramerShoup; dsimp only; rw [ite_eq_right_iff]
-    intro h
-    simp only [isCramerShoupBadDH, parts, hne, Bool.and_true] at hbad
-    exact absurd (hbad.symm.trans h) Bool.false_ne_true
-
-private theorem cramerShoupPhase1Reply_fiber_eq_of_not_bad
-    (hasAD : Bool) (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : F.Desc) (α δ τ δ₁ τ₁ δ₂ τ₂ : ZMod (F.order d)) (req : List Bool)
-    (hbad : F.isCramerShoupBadDH H isElem d α
-      (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂)
-      (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2 = false) :
-    F.cramerShoupPhase1Reply hasAD H isElem d
-      (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) req =
-    F.cramerShoupDHPhase1Reply hasAD H isElem d α δ δ₁ δ₂ req := by
-  simp only [cramerShoupPhase1Reply, cramerShoupDHPhase1Reply,
-    F.decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad
-      H isElem hmem d α δ τ δ₁ τ₁ δ₂ τ₂ _ _ hbad]
-
-private theorem cramerShoupCollisionPhase2Reply_fiber_eq_of_not_bad
-    (hasAD : Bool) (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : F.Desc) (α δ τ δ₁ τ₁ δ₂ τ₂ : ZMod (F.order d)) (ct ad req : List Bool)
-    (hbad : (let q := splitCramerShoupQuery hasAD req
-      !(((q.1 == ct) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 ct ad) &&
-      F.isCramerShoupBadDH H isElem d α
-        (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) q.1 q.2) = false) :
-    F.cramerShoupCollisionPhase2Reply hasAD H isElem d
-      (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) ct ad req =
-    F.cramerShoupDHPhase2Reply hasAD H isElem d α δ δ₁ δ₂ ct ad req := by
-  unfold cramerShoupCollisionPhase2Reply cramerShoupDHPhase2Reply
-  dsimp only
-  let q := splitCramerShoupQuery hasAD req
-  by_cases hrej :
-      (((q.1 == ct) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 ct ad) = true
-  · simp only [q, hrej, ↓reduceIte]
-  · simp only [Bool.not_eq_true] at hrej
-    have hbad' : F.isCramerShoupBadDH H isElem d α
-        (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) q.1 q.2 = false := by
-      simpa only [q, hrej, Bool.not_false, Bool.true_and] using hbad
-    simp only [q, hrej, Bool.false_eq_true, ↓reduceIte,
-      F.decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad
-        H isElem hmem d α δ τ δ₁ τ₁ δ₂ τ₂ q.1 q.2 hbad']
-
-private theorem tsum_uniform_smul_generator_eq {d : F.Desc}
-    (e : ZMod (F.order d) ≃ ZMod (F.order d)) (z' : List Bool) :
-    (∑' τ : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) τ *
-      if F.encode d (e τ • F.generator d) == z' then (1 : ℝ≥0∞) else 0) ≤
-      (F.order d : ℝ≥0∞)⁻¹ := by
-  by_cases hz : z' ∈ Set.range (F.encode d)
-  · obtain ⟨tElem, rfl⟩ := hz; obtain ⟨ζ, rfl⟩ := F.smul_generator_surjective d tElem
-    have heq (τ : ZMod (F.order d)) :
-        (F.encode d (e τ • F.generator d) == F.encode d (ζ • F.generator d)) =
-          decide (τ = e.symm ζ) := by
-      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq,
-        (F.encode_injective d).eq_iff, (F.smul_generator_bijective d).1.eq_iff, ← e.eq_symm_apply]
-    simp_rw [heq, decide_eq_true_eq, mul_ite, mul_one, mul_zero, tsum_ite_eq,
-      PMF.uniformOfFintype_apply, ZMod.card]
-    exact le_rfl
-  · have hfalse (τ : ZMod (F.order d)) : (F.encode d (e τ • F.generator d) == z') = false :=
-      beq_eq_false_iff_ne.mpr fun h => hz ⟨e τ • F.generator d, h⟩
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte, mul_zero, tsum_zero, zero_le]
-
-private theorem exists_nonDH_of_badDH_pre
-    (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : F.Desc) (α : ZMod (F.order d)) (ct_q : List Bool)
-    (hpre : (let parts := decodeCramerShoupCiphertextWords ct_q
-      (encCramerShoupCiphertextWords parts == ct_q) && isElem (d, parts.v) &&
-        isElem (d, parts.w) && isElem (d, parts.e) &&
-        (parts.w != F.smul (d, α.val, parts.v))) = true) :
-    ∃ β' γ' : ZMod (F.order d),
-      F.encode d (β' • F.generator d) = (decodeCramerShoupCiphertextWords ct_q).v ∧
-      F.encode d (γ' • F.generator d) = (decodeCramerShoupCiphertextWords ct_q).w ∧
-      γ' ≠ α * β' := by
-  dsimp only at hpre
-  simp only [Bool.and_eq_true] at hpre
-  obtain ⟨⟨⟨⟨-, hv⟩, hw⟩, -⟩, hne⟩ := hpre
-  obtain ⟨vElem, hvElem⟩ := (hmem d _).mp hv; obtain ⟨wElem, hwElem⟩ := (hmem d _).mp hw
-  obtain ⟨β', rfl⟩ := F.smul_generator_surjective d vElem
-  obtain ⟨γ', rfl⟩ := F.smul_generator_surjective d wElem
-  refine ⟨β', γ', hvElem, hwElem, fun hEq => (bne_iff_ne.mp hne) ?_⟩
-  rw [← hvElem, ← hwElem, hEq, F.smul_encode, ZMod.natCast_zmod_val, smul_smul]
+      simp only [parts, skNatOfZMod, ← hvElem, hwElem, encodeProjHash_encode,
+        encodeProjHash2_encode, ZMod.natCast_zmod_val, ZMod.val_zero, Nat.cast_zero,
+        projHash_fiber_eq, projHash2_fiber_dh, sub_self, zero_mul, add_zero]
+      simp [projHash, smul_smul, mul_comm]
+    · simp [parts, hv]
+  · simp only [isCramerShoupBadDH, parts, bne, hdh, Bool.not_false, Bool.and_true] at hbad
+    simp only [parts, hdh, Bool.false_eq_true, ↓reduceIte, decodeCramerShoup, hbad]
 
 private theorem tsum_and_isCramerShoupBadDH_le
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -1114,63 +986,38 @@ private theorem tsum_and_isCramerShoupBadDH_le
       if (cond && F.isCramerShoupBadDH H isElem d α (sk τ) ct_q ad_q)
       then (1 : ℝ≥0∞) else 0) ≤ (F.order d : ℝ≥0∞)⁻¹ := by
   let parts := decodeCramerShoupCiphertextWords ct_q
-  let r := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q)))
-  by_cases hpre :
+  rcases Bool.eq_false_or_eq_true
       ((encCramerShoupCiphertextWords parts == ct_q) && isElem (d, parts.v) &&
-        isElem (d, parts.w) && isElem (d, parts.e) &&
-        (parts.w != F.smul (d, α.val, parts.v))) = true
-  · obtain ⟨β', γ', hvElem, hwElem, hγ'⟩ :=
-      F.exists_nonDH_of_badDH_pre isElem hmem d α ct_q hpre
-    obtain ⟨e_equiv, he_equiv⟩ := hequiv β' γ' hγ'
-    have hle (τ : ZMod (F.order d)) :
-        (if (cond && F.isCramerShoupBadDH H isElem d α (sk τ) ct_q ad_q)
-        then (1 : ℝ≥0∞) else 0) ≤
-        if F.encode d (e_equiv τ • F.generator d) == parts.z' then 1 else 0 := by
-      have hbad_eq :
-          F.isCramerShoupBadDH H isElem d α (sk τ) ct_q ad_q =
-            (F.encode d (e_equiv τ • F.generator d) == parts.z') := by
-        change (((encCramerShoupCiphertextWords parts == ct_q) && isElem (d, parts.v) &&
-          isElem (d, parts.w) && isElem (d, parts.e) &&
-          (parts.w != F.smul (d, α.val, parts.v))) &&
-          (F.encodeProjHash2 d (sk τ).s₁ (sk τ).t₁ (sk τ).s₂ (sk τ).t₂ r
-            parts.v parts.w == parts.z')) = _
-        rw [hpre, Bool.true_and, ← hvElem, ← hwElem, encodeProjHash2_encode, he_equiv τ]
-      rw [hbad_eq]
-      cases cond <;> cases F.encode d (e_equiv τ • F.generator d) == parts.z' <;>
-        simp only [Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-          le_rfl, zero_le]
-    exact (tsum_le_tsum fun τ =>
-      mul_le_mul_of_nonneg_left (hle τ) zero_le).trans
-        (F.tsum_uniform_smul_generator_eq e_equiv parts.z')
-  · simp only [Bool.not_eq_true] at hpre
-    have hfalse (τ : ZMod (F.order d)) :
-        (cond && F.isCramerShoupBadDH H isElem d α (sk τ) ct_q ad_q) = false := by
-      rw [Bool.and_eq_false_iff]; right
-      change (((encCramerShoupCiphertextWords parts == ct_q) && isElem (d, parts.v) &&
-        isElem (d, parts.w) && isElem (d, parts.e) &&
-        (parts.w != F.smul (d, α.val, parts.v))) && _) = false
-      simp only [hpre, Bool.false_and]
-    simp_rw [hfalse]
-    simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, tsum_zero, zero_le]
-
-private theorem tsum_isCramerShoupBadDH_phase1_le
-    (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
-    (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))
-    (d : F.Desc) (α δ τ δ₁ δ₂ τ₂ : ZMod (F.order d)) (ct_q ad_q : List Bool) :
-    (∑' τ₁ : ZMod (F.order d), PMF.uniformOfFintype (ZMod (F.order d)) τ₁ *
-      if F.isCramerShoupBadDH H isElem d α
-        (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) ct_q ad_q
-      then (1 : ℝ≥0∞) else 0) ≤ (F.order d : ℝ≥0∞)⁻¹ := by
-  simpa only [Bool.true_and] using F.tsum_and_isCramerShoupBadDH_le H isElem hmem d α
-    (fun τ₁ => F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂) true ct_q ad_q
-    fun β' γ' hγ' => by
-      let parts := decodeCramerShoupCiphertextWords ct_q
-      let ρ' : ZMod (F.order d) :=
-        (ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q))) : ZMod (F.order d))
-      refine ⟨(Equiv.addRight (ρ' * τ₂)).trans (projHashFiberEquiv F d hγ' (δ₁ + ρ' * δ₂)),
-        fun τ₁ => ?_⟩
-      simp only [skNatOfZMod, ZMod.natCast_zmod_val, projHash2_fiber_eq, Equiv.trans_apply,
-        Equiv.coe_addRight, projHashFiberEquiv_apply, ρ', parts]
+        isElem (d, parts.w) && isElem (d, parts.e) && (parts.w != F.smul (d, α.val, parts.v))) with
+      hpre | hpre
+  · have hpre' := hpre
+    simp only [Bool.and_eq_true, hmem, Set.mem_range, bne_iff_ne] at hpre'
+    obtain ⟨⟨⟨⟨-, vElem, hvElem⟩, wElem, hwElem⟩, -⟩, hne⟩ := hpre'
+    obtain ⟨β', rfl⟩ := F.smul_generator_surjective d vElem
+    obtain ⟨γ', rfl⟩ := F.smul_generator_surjective d wElem
+    obtain ⟨e_equiv, he_equiv⟩ := hequiv β' γ' fun h => hne (by
+      rw [← hvElem, ← hwElem, h, F.smul_encode, ZMod.natCast_zmod_val, smul_smul])
+    have hbad (τ) : F.isCramerShoupBadDH H isElem d α (sk τ) ct_q ad_q =
+        (F.encode d (e_equiv τ • F.generator d) == parts.z') := by
+      dsimp only [isCramerShoupBadDH]
+      rw [show _ = true from hpre, Bool.true_and]
+      generalize hr : ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q))) = r
+      rw [← hvElem, ← hwElem, encodeProjHash2_encode, ← hr, he_equiv τ]
+    refine (tsum_le_tsum fun τ => mul_le_mul_of_nonneg_left
+      (c := if F.encode d (e_equiv τ • F.generator d) == parts.z' then (1 : ℝ≥0∞) else 0)
+      (by rw [hbad]; split_ifs <;> simp_all) zero_le).trans ?_
+    by_cases hz : parts.z' ∈ Set.range (F.encode d)
+    · obtain ⟨tElem, ht⟩ := hz
+      obtain ⟨ζ, rfl⟩ := F.smul_generator_surjective d tElem
+      have heq (τ) : (F.encode d (e_equiv τ • F.generator d) == parts.z') =
+          decide (τ = e_equiv.symm ζ) := by
+        rw [← ht, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, (F.encode_injective d).eq_iff,
+          (F.smul_generator_bijective d).1.eq_iff, ← e_equiv.eq_symm_apply]
+      simp [heq, mul_ite, PMF.uniformOfFintype_apply, ZMod.card]
+    · simp [fun τ => beq_eq_false_iff_ne.mpr fun h => hz ⟨e_equiv τ • F.generator d, h⟩]
+  · dsimp only [parts] at hpre
+    simp only [isCramerShoupBadDH, hpre, Bool.false_and, Bool.and_false]
+    simp
 
 private theorem tsum_isCramerShoupBadDH_phase2_le
     (H : F.Desc × List Bool → List Bool) (isElem : F.Desc × List Bool → Bool)
@@ -1188,72 +1035,36 @@ private theorem tsum_isCramerShoupBadDH_phase2_le
       then (1 : ℝ≥0∞) else 0) ≤ (F.order d : ℝ≥0∞)⁻¹ := by
   intro v w ρ ct
   let parts := decodeCramerShoupCiphertextWords ct_q
-  let r' := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q)))
-  let ρ' : ZMod (F.order d) := (r' : ZMod (F.order d))
+  let ρ' : ZMod (F.order d) := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad_q)))
   by_cases hρ : ρ' = ρ
-  · have hfalse (τ₂ : ZMod (F.order d)) :
-        (!(((ct_q == ct) && (ad_q == ad)) || F.isCramerShoupCollision H d ct_q ad_q ct ad) &&
-          F.isCramerShoupBadDH H isElem d α
-            (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂)
-              (δ₂ - α * τ₂) τ₂) ct_q ad_q) = false := by
-      rw [Bool.and_eq_false_iff]
-      by_cases hrej :
-          (((ct_q == ct) && (ad_q == ad)) || F.isCramerShoupCollision H d ct_q ad_q ct ad) = true
-      · left; simp only [hrej, Bool.not_true]
-      · right
-        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hrej
-        rcases hrej with ⟨hne_ct_ad, hnot_coll⟩
-        by_cases hframe : (encCramerShoupCiphertextWords parts == ct_q) = true
-        · have hreq_eq : encBits4 (parts.v, parts.w, parts.e, parts.z') = ct_q :=
-            beq_iff_eq.mp hframe
-          have htuple_eq :
-              encBits4 (parts.v, parts.w, parts.e, ad_q) = encBits4 (v, w, e, ad) := by
-            by_contra hne_tuple
-            have hcoll : F.isCramerShoupCollision H d ct_q ad_q ct ad = true := by
-              rw [F.isCramerShoupCollision_eq_isCollisionFor H 0 d ct_q ad_q ct ad,
-                isCollisionFor_eq_true_iff]
-              refine ⟨rfl, rfl, ?_, ?_⟩
-              · simpa only [ct, extractCramerShoupTuple, decodeCramerShoupCiphertextWords_encBits4,
-                  parts] using hne_tuple
-              · simpa only [ct, extractCramerShoupTuple, decodeCramerShoupCiphertextWords_encBits4,
-                  parts, cramerShoupHashMod, ρ', ρ, r'] using hρ
-            exact Bool.false_ne_true (hnot_coll.symm.trans hcoll)
-          obtain ⟨hv_eq, hw_eq, he_eq, had_eq⟩ :
-              parts.v = v ∧ parts.w = w ∧ parts.e = e ∧ ad_q = ad := by
-            simpa only [Prod.mk.injEq] using encBits4.injective htuple_eq
-          have hne_ct : ct_q ≠ ct := fun hct_eq => Bool.false_ne_true
-            (hne_ct_ad.symm.trans (by simp only [hct_eq, had_eq, beq_self_eq_true, Bool.and_self]))
-          have hr'_eq : (r' : ZMod (F.order d)) = ρ := hρ
-          have htag_eq :
-              F.encodeProjHash2 d (δ₁ - α * (ξ - ρ * τ₂)).val (ξ - ρ * τ₂).val
-                (δ₂ - α * τ₂).val τ₂.val r' parts.v parts.w =
-              F.encode d ((β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ) • F.generator d) := by
-            rw [hv_eq, hw_eq, encodeProjHash2_encode]
-            simp only [ZMod.natCast_zmod_val, hr'_eq, projHash2_fiber_challenge_eq]
-          have hz_ne :
-              (F.encodeProjHash2 d (δ₁ - α * (ξ - ρ * τ₂)).val (ξ - ρ * τ₂).val
-                (δ₂ - α * τ₂).val τ₂.val r' parts.v parts.w == parts.z') =
-                false := by
-            rw [htag_eq, beq_eq_false_iff_ne]
-            exact fun hz_eq => hne_ct (by rw [← hreq_eq, hv_eq, hw_eq, he_eq, ← hz_eq])
-          simp only [isCramerShoupBadDH, parts, r', skNatOfZMod, hz_ne, Bool.and_false]
-        · simp only [Bool.not_eq_true] at hframe
-          unfold isCramerShoupBadDH; simp only [parts, hframe, Bool.false_and]
-    simp_rw [hfalse]
-    simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, tsum_zero, zero_le]
+  · refine (tsum_congr fun τ₂ => congrArg (_ * ·) (ite_eq_right fun h => False.elim ?_)).trans_le
+      (by simp)
+    simp only [isCramerShoupCollision, isCramerShoupBadDH, extractCramerShoupTuple, ct,
+      decodeCramerShoupCiphertextWords_encBits4, skNatOfZMod, Bool.and_eq_true, Bool.not_eq_true',
+      Bool.or_eq_false_iff, Bool.and_eq_false_iff, beq_eq_false_iff_ne, bne_eq_false_iff_eq,
+      beq_iff_eq] at h
+    obtain ⟨⟨hne_pair, hcoll⟩, ⟨⟨⟨⟨⟨hframe, -⟩, -⟩, -⟩, -⟩, htag⟩⟩ := h
+    obtain ⟨hv_eq, hw_eq, he_eq, had_eq⟩ : parts.v = v ∧ parts.w = w ∧ parts.e = e ∧ ad_q = ad := by
+      simpa only [Prod.mk.injEq] using encBits4.injective
+        (hcoll.elim id fun hmod => absurd ((ZMod.natCast_eq_natCast_iff' _ _ _).mp hρ) hmod)
+    rw [hv_eq, hw_eq, he_eq, had_eq, encodeProjHash2_encode] at htag
+    simp only [ZMod.natCast_zmod_val,
+      show (ofBits (H (d, encBits4 (v, w, e, ad))) : ZMod (F.order d)) = ρ from rfl,
+      projHash2_fiber_challenge_eq] at htag
+    exact hne_pair.elim (fun hne => hne (by
+      rw [← show encBits4 (parts.v, parts.w, parts.e, parts.z') = ct_q from hframe,
+        hv_eq, hw_eq, he_eq, ← htag]))
+      (· had_eq)
   · exact F.tsum_and_isCramerShoupBadDH_le H isElem hmem d α
       (fun τ₂ => F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂)
         (δ₂ - α * τ₂) τ₂)
-      (!(((ct_q == ct) && (ad_q == ad)) || F.isCramerShoupCollision H d ct_q ad_q ct ad)) ct_q ad_q
-      fun β' γ' hγ' => ⟨projHash2QueryFiberEquiv F d hγ' hρ δ₁ δ₂ ξ, fun τ₂ => by
+      _ ct_q ad_q fun β' γ' hγ' => ⟨projHash2QueryFiberEquiv F d hγ' hρ δ₁ δ₂ ξ, fun τ₂ => by
         simp only [skNatOfZMod, ZMod.natCast_zmod_val, projHash2_fiber_query_eq,
-          projHash2QueryFiberEquiv_apply, ρ', r', parts]⟩
+          projHash2QueryFiberEquiv_apply, ρ', parts]⟩
 
 theorem div_order_le_div_of_le {d : F.Desc} {Q m : ℕ} (hm0 : 0 < m) (hm : m ≤ F.order d) :
     (Q : ℝ≥0) / (F.order d : ℝ≥0) ≤ (Q : ℝ≥0) / (m : ℝ≥0) := by
-  have hm_pos : (0 : ℝ≥0) < (m : ℝ≥0) := Nat.cast_pos.mpr hm0
-  have hm_le : (m : ℝ≥0) ≤ (F.order d : ℝ≥0) := Nat.cast_le.mpr hm
-  gcongr
+  exact div_le_div_of_nonneg_left zero_le (Nat.cast_pos.mpr hm0) (Nat.cast_le.mpr hm)
 
 /-- Phase 1 query bound on honest public keys at security parameter `n`. -/
 def HonestPhase1QueryBound {Msg AD : Type} (setup : ℕ → PMF F.Desc)
@@ -1338,24 +1149,33 @@ theorem advantage_cramerShoupGame3_game3Half_le
   peel_binds δ τ
   rw [← PMF.uniformOfFintype_bind_bind_sub_right _ (fun τ => α * τ)]
   peel_binds δ₁
-  conv_lhs =>
-    enter [1, 2, τ₁]; rw [← PMF.uniformOfFintype_bind_bind_sub_right _ (fun τ => α * τ)]
+  conv_lhs => enter [1, 2, τ₁]; rw [← PMF.uniformOfFintype_bind_bind_sub_right _ (fun τ => α * τ)]
   simp only [F.encodeCramerShoupPublicKey_fiber_eq]
   let U := PMF.uniformOfFintype (ZMod (F.order d))
-  rw [advantage_bind_comm U U]; peel_binds δ₂
-  rw [advantage_bind_comm U U]; peel_binds τ₂
-  exact (advantage_runStatelessOracle_bind_le U
-    (fun τ₁ => F.cramerShoupPhase1Reply hasAD H isElem d
-      (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂))
-    (F.cramerShoupDHPhase1Reply hasAD H isElem d α δ δ₁ δ₂)
-    (fun τ₁ req => F.isCramerShoupBadDH H isElem d α
-      (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂)
+  rw [advantage_bind_comm U U]
+  peel_binds δ₂
+  rw [advantage_bind_comm U U]
+  peel_binds τ₂
+  let sk (τ₁) := F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂
+  exact (advantage_runStatelessOracle_bind_le U _ _
+    (fun τ₁ req => F.isCramerShoupBadDH H isElem d α (sk τ₁)
       (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2)
     _ (hQ₁ d d_mem α δ δ₁ δ₂)
-    (fun τ₁ req hbad =>
-      F.cramerShoupPhase1Reply_fiber_eq_of_not_bad hasAD H isElem hmem d α δ τ δ₁ τ₁ δ₂ τ₂ req hbad)
-    (fun req => F.tsum_isCramerShoupBadDH_phase1_le H isElem hmem d α δ τ δ₁ δ₂ τ₂
-      (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2)).trans
+    (fun τ₁ req hbad => by
+      simp only [cramerShoupPhase1Reply, cramerShoupDHPhase1Reply,
+        F.decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad H isElem hmem d α δ τ δ₁ τ₁
+          δ₂ τ₂ _ _ hbad])
+    (fun req => by
+      simpa only [Bool.true_and] using F.tsum_and_isCramerShoupBadDH_le H isElem hmem d α sk true
+        (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2 fun β' γ' hγ' =>
+          let parts := decodeCramerShoupCiphertextWords (splitCramerShoupQuery hasAD req).1
+          let ρ' : ZMod (F.order d) := ofBits (H (d, encBits4 (parts.v, parts.w, parts.e,
+            (splitCramerShoupQuery hasAD req).2)))
+          ⟨(Equiv.addRight (ρ' * τ₂)).trans (projHashFiberEquiv F d hγ' (δ₁ + ρ' * δ₂)),
+            fun τ₁ => by
+              simp only [sk, skNatOfZMod, ZMod.natCast_zmod_val, projHash2_fiber_eq,
+                Equiv.trans_apply, Equiv.coe_addRight, projHashFiberEquiv_apply, ρ',
+                parts]⟩)).trans
       (F.div_order_le_div_of_le hm0 (hm d d_mem))
 
 /-- **Game 4** (corresponding to Game 5 of [BonehShoup2023], Section 12.5.3, printed p. 492,
@@ -1423,51 +1243,39 @@ theorem advantage_cramerShoupGame3Half_game4_le
   · simp only [hvalid, ↓reduceIte]
     obtain ⟨mElem, hmElem⟩ := F.exists_encode_selected_msg hmem bit hvalid
     let v := F.encode d (β • F.generator d); let w := F.encode d (γ • F.generator d)
-    let m_msg :=
-      if bit then encodeMsg (d, choiceOut.1.msg₁)
-      else encodeMsg (d, choiceOut.1.msg₀)
+    let m_msg := if bit then encodeMsg (d, choiceOut.1.msg₁) else encodeMsg (d, choiceOut.1.msg₀)
     let ad := encodeAD (d, choiceOut.1.ad)
     let e := F.add (d, F.encodeProjHash d (δ - α * τ).val τ.val v w, m_msg)
     let ρ := F.cramerShoupHashMod H d (encBits4 (v, w, e, ad))
-    let ct₀ (ξ : ZMod (F.order d)) :=
-      encBits4 (v, w, e, F.encode d ((β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ) • F.generator d))
-    conv_lhs => enter [1]; rw [← PMF.uniformOfFintype_bind_bind_sub_right U (fun τ₂ => ρ * τ₂)]
-    conv_lhs => enter [2]; rw [← PMF.uniformOfFintype_bind_bind_sub_right U (fun τ₂ => ρ * τ₂)]
+    conv_lhs => args <;> rw [← PMF.uniformOfFintype_bind_bind_sub_right U (fun τ₂ => ρ * τ₂)]
     peel_binds ξ
-    have hct_eq : ∀ τ₂ : ZMod (F.order d),
-        F.encodeCramerShoupChallenge H d
-          (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂)
-            (δ₂ - α * τ₂) τ₂) v w m_msg ad = ct₀ ξ :=
-      fun τ₂ => F.encodeCramerShoupChallenge_fiber_eq H d α β γ δ τ δ₁ δ₂ ξ τ₂ m_msg ad
-    dsimp only [v, w, m_msg, ad] at hct_eq; simp_rw [hct_eq]
-    have he_eq :
-        e = F.encode d
-          (projHash F d (δ - α * τ) τ (β • F.generator d) (γ • F.generator d) + mElem) := by
-      simp only [e, v, w, m_msg, ← hmElem, encodeProjHash_encode, F.add_encode,
-        ZMod.natCast_zmod_val]
-    have hq2 : (adversary.guess n choiceOut.1.state (ct₀ ξ)).IsQueryBounded Q₂ := by
-      simpa only [ct₀, v, w, ad, ρ, he_eq] using
-        hQ₂ d d_mem α β γ δ τ δ₁ δ₂ ξ choiceOut choiceOut_mem mElem
-    exact (advantage_runStatelessOracle_bind_le U
-      (fun τ₂ => F.cramerShoupCollisionPhase2Reply hasAD H isElem d
-        (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂)
-          (δ₂ - α * τ₂) τ₂) (ct₀ ξ) ad)
-      (F.cramerShoupDHPhase2Reply hasAD H isElem d α δ δ₁ δ₂ (ct₀ ξ) ad)
-      (fun τ₂ req =>
-        let q := splitCramerShoupQuery hasAD req
-        !(((q.1 == ct₀ ξ) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 (ct₀ ξ) ad) &&
-          F.isCramerShoupBadDH H isElem d α
-            (F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂)
-              (δ₂ - α * τ₂) τ₂) q.1 q.2)
-      (fun _ => PMF.pure) hq2
-      (fun τ₂ req hbad =>
-        F.cramerShoupCollisionPhase2Reply_fiber_eq_of_not_bad hasAD H isElem hmem d
-          α δ τ δ₁ (ξ - ρ * τ₂) δ₂ τ₂ (ct₀ ξ) ad req hbad)
-      (fun req =>
-        F.tsum_isCramerShoupBadDH_phase2_le H isElem hmem d α β γ δ τ δ₁ δ₂ ξ e ad
-          (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2)).trans
+    let ct₀ := encBits4 (v, w, e,
+      F.encode d ((β * (δ₁ + ρ * δ₂) + (γ - α * β) * ξ) • F.generator d))
+    have hct (τ₂) : F.encodeCramerShoupChallenge H d (F.skNatOfZMod d (δ - α * τ) τ
+        (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂) (δ₂ - α * τ₂) τ₂) v w m_msg ad = ct₀ :=
+      F.encodeCramerShoupChallenge_fiber_eq H d α β γ δ τ δ₁ δ₂ ξ τ₂ m_msg ad
+    dsimp only [v, w, m_msg, ad] at hct
+    simp_rw [hct]
+    exact (advantage_runStatelessOracle_bind_le U _ _
+      (fun τ₂ req => let q := splitCramerShoupQuery hasAD req
+        !(((q.1 == ct₀) && (q.2 == ad)) || F.isCramerShoupCollision H d q.1 q.2 ct₀ ad) &&
+          F.isCramerShoupBadDH H isElem d α (F.skNatOfZMod d (δ - α * τ) τ
+            (δ₁ - α * (ξ - ρ * τ₂)) (ξ - ρ * τ₂) (δ₂ - α * τ₂) τ₂) q.1 q.2) _
+      (by simpa only [ct₀, e, v, w, ad, ρ, m_msg, ← hmElem, encodeProjHash_encode, F.add_encode,
+        ZMod.natCast_zmod_val] using hQ₂ d d_mem α β γ δ τ δ₁ δ₂ ξ choiceOut choiceOut_mem mElem)
+      (fun τ₂ req hbad => by
+        simp only [cramerShoupCollisionPhase2Reply, cramerShoupDHPhase2Reply]
+        split_ifs with hrej
+        · rfl
+        · dsimp only [ct₀, v, w, e, ad, ρ, m_msg] at hbad hrej
+          rw [Bool.eq_false_iff.mpr hrej, Bool.not_false, Bool.true_and] at hbad
+          exact congrArg (encSilentOption encBits)
+            (F.decodeCramerShoup_fiber_eq_decodeCramerShoupDH_of_not_bad H isElem hmem d α δ τ δ₁
+              (ξ - ρ * τ₂) δ₂ τ₂ _ _ hbad))
+      (fun req => F.tsum_isCramerShoupBadDH_phase2_le H isElem hmem d α β γ δ τ δ₁ δ₂ ξ e ad
+        (splitCramerShoupQuery hasAD req).1 (splitCramerShoupQuery hasAD req).2)).trans
       (F.div_order_le_div_of_le hm0 (hm d d_mem))
-  · simp only [hvalid, Bool.false_eq_true, ↓reduceIte, PMF.bind_const, Game.advantage_self, zero_le]
+  · simp [hvalid]
 
 /-- **Game 3 $\to$ Game 4 bound** (Games 4 $\to$ 5 of [BonehShoup2023], Section 12.5.3,
 equations (12.26)–(12.27), printed pp. 492–493, using Lemma 12.8, printed p. 488): if `isElem`
@@ -1563,42 +1371,25 @@ theorem advantage_cramerShoupGame4_game5_le
   peel_binds d α β
   refine (advantage_uniform_bind_of_eq_of_ne (α * β) _ _ fun γ hγ => ?_).trans
     (by simpa only [Nat.cast_one] using F.div_order_le_div_of_le (Q := 1) hm0 (hm d d_mem))
-  have hswap {μ : PMF (ZMod (F.order d))} {f g : _ → _ → Game}
-      (h : ∀ y, μ.bind (f · y) = μ.bind (g · y)) :
-      μ.bind (fun x => μ.bind (f x)) = μ.bind (fun x => μ.bind (g x)) :=
-    (PMF.bind_comm μ μ f).trans ((congrArg _ (funext h)).trans (PMF.bind_comm μ μ g).symm)
-  refine congrArg _ (funext fun δ =>
-    hswap fun δ₁ => hswap fun τ₁ => hswap fun δ₂ => hswap fun τ₂ => ?_)
+  iterate 4 pmf_hoist (occ := 6) (PMF.uniformOfFintype _)
+  iterate 4 pmf_hoist (occ := 12) (PMF.uniformOfFintype _)
+  pmf_swap with δ₁ τ₁ δ₂ τ₂ δ
   pmf_hoist [bind_runStatelessOracle_comm] (runStatelessOracle _ _)
   refine congrArg _ (funext fun choice => ?_)
   by_cases hvalid : (isElem (d, encodeMsg (d, choice.msg₀)) &&
       isElem (d, encodeMsg (d, choice.msg₁))) = true
   · simp only [hvalid, ↓reduceIte]
     obtain ⟨mElem, hmElem⟩ := F.exists_encode_selected_msg hmem bit hvalid
-    let v := F.encode d (β • F.generator d); let w := F.encode d (γ • F.generator d)
-    let ad := encodeAD (d, choice.ad)
-    let k (e_elem : F.Carrier d) : Game :=
-      let e := F.encode d e_elem
-      let r := ofBits (H (d, encBits4 (v, w, e, ad)))
-      let z' := F.encodeProjHash2 d (δ₁ - α * τ₁).val τ₁.val (δ₂ - α * τ₂).val τ₂.val r v w
-      let ct := encBits4 (v, w, e, z')
+    have hce (a b c e) : encCramerShoupCiphertextWords ⟨a, b, c, e⟩ = encBits4 (a, b, c, e) := rfl
+    simp only [encodeCramerShoupChallenge, skNatOfZMod, ← hmElem, encodeProjHash_encode,
+      F.add_encode, ZMod.natCast_zmod_val, hce]
+    exact uniform_projHash_fiber_add F d hγ δ mElem fun e_elem =>
+      let v := F.encode d (β • F.generator d); let w := F.encode d (γ • F.generator d)
+      let e := F.encode d e_elem; let ad := encodeAD (d, choice.ad)
+      let ct := encBits4 (v, w, e, F.encodeProjHash2 d (δ₁ - α * τ₁).val τ₁.val
+        (δ₂ - α * τ₂).val τ₂.val (ofBits (H (d, encBits4 (v, w, e, ad)))) v w)
       runStatelessOracle (F.cramerShoupDHPhase2Reply hasAD H isElem d α δ δ₁ δ₂ ct ad)
         (adversary.guess n choice.state ct) PMF.pure
-    have h4 :
-        (fun τ : ZMod (F.order d) =>
-          let sk := F.skNatOfZMod d (δ - α * τ) τ (δ₁ - α * τ₁) τ₁ (δ₂ - α * τ₂) τ₂
-          let m_msg :=
-            if bit then encodeMsg (d, choice.msg₁) else encodeMsg (d, choice.msg₀)
-          let ct := F.encodeCramerShoupChallenge H d sk v w m_msg ad
-          runStatelessOracle (F.cramerShoupDHPhase2Reply hasAD H isElem d α δ δ₁ δ₂ ct ad)
-            (adversary.guess n choice.state ct) PMF.pure) =
-        fun τ : ZMod (F.order d) =>
-          k (projHash F d (δ - α * τ) τ (β • F.generator d) (γ • F.generator d) + mElem) := by
-      funext τ
-      simp only [encodeCramerShoupChallenge, skNatOfZMod, v, w, ad, ← hmElem, encodeProjHash_encode,
-        F.add_encode, ZMod.natCast_zmod_val, k]
-      rfl
-    rw [h4]; exact uniform_projHash_fiber_add F d hγ δ mElem k
   · simp only [hvalid, Bool.false_eq_true, ↓reduceIte]
 
 end Cslib.Crypto.PrimeOrderGroupFamily

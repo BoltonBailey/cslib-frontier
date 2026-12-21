@@ -127,10 +127,9 @@ theorem schnorrOptSigma_verify_none (y : F.Carrier d) (c : BitString m) (z : ZMo
 theorem schnorrOptSigma_specialSoundness :
     (F.schnorrOptSigma d hm).SpecialSoundness (fun α u => α • F.generator d = u)
       (F.schnorrOptExtract d hm) := by
-  intro u t? c z c' z' hne h₁ h₂
-  cases t? with
-  | none => simp [SigmaProtocol.Accepts] at h₁
-  | some t => exact schnorr_specialSoundness u t c z c' z' hne h₁ h₂
+  rintro u (_ | t) c z c' z' hne h₁ h₂
+  · simp [SigmaProtocol.Accepts] at h₁
+  · exact schnorr_specialSoundness u t c z c' z' hne h₁ h₂
 
 /-- `schnorrOptSigma` is special-HVZK with simulator `schnorrOptSimulate`. -/
 theorem schnorrOptSigma_specialHVZK :
@@ -138,28 +137,23 @@ theorem schnorrOptSigma_specialHVZK :
       (F.schnorrOptSimulate d hm) where
   accepts u c tz htz := by
     obtain ⟨z, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htz
-    change (F.schnorrBitSigma d hm).Accepts u _ c z
-    rw [schnorrBitSigma, schnorr_accepts_iff, sub_add_cancel]
+    exact schnorr_accepts_iff.mpr (sub_add_cancel _ _).symm
   transcript_eq x u hxu c := by
     simp only [SigmaProtocol.transcript, schnorrOptSigma, schnorrOptSimulate, schnorrBitSigma,
       schnorr, linear, PMF.map_comp, Function.comp_def]
     relabel_uniform ← (· + F.challengeEmbedding d hm c * x) with r
-    simp only [add_smul, mul_smul, hxu, add_sub_cancel_right, LinearMap.toSpanSingleton_apply,
-      smul_eq_mul]
+    simp [add_smul, mul_smul, hxu]
 
 /-- `schnorrOptSigma` has unpredictable commitments with collision bound `(F.order d)⁻¹`. -/
 theorem schnorrOptSigma_unpredictableCommitments :
     (F.schnorrOptSigma d hm).UnpredictableCommitments (fun α u => α • F.generator d = u)
       (F.order d : ℝ≥0)⁻¹ := by
-  intro x y hxy t?
-  have hmap : ((F.schnorrOptSigma d hm).commit x y).map Prod.fst =
-      (((F.schnorrBitSigma d hm).commit x y).map Prod.fst).map some := by
-    simp only [schnorrOptSigma, PMF.map_comp]
-    rfl
-  rw [hmap, PMF.map_apply]
-  cases t? with
-  | none => simp
-  | some t =>
+  rintro x y hxy (_ | t)
+  · simp [schnorrOptSigma, PMF.map_comp, PMF.map_apply]
+  · rw [show ((F.schnorrOptSigma d hm).commit x y).map Prod.fst =
+        (((F.schnorrBitSigma d hm).commit x y).map Prod.fst).map some from by
+      simp only [schnorrOptSigma, PMF.map_comp]
+      rfl, PMF.map_apply]
     simp only [Option.some.injEq, tsum_ite_eq']
     exact schnorr_unpredictableCommitments (F.generator_ne_zero d) x y hxy t
 
@@ -170,16 +164,12 @@ theorem schnorrOptSigma_verify_decode (u : F.Carrier d) (tW zW : List Bool) (c :
   cases hdec : F.decode d tW with
   | none => simp [DecodablePrimeOrderGroupFamily.isElem, hdec]
   | some t =>
-    rw [F.encode_eq_of_decode_eq_some hdec]
-    simp only [schnorrOptSigma, DecodablePrimeOrderGroupFamily.isElem, F.decode_encode,
-      Option.isSome_some, Bool.true_and]
-    apply Bool.eq_iff_iff.mpr
-    change (F.schnorrBitSigma d hm).Accepts u t c (ofBits zW : ZMod (F.order d)) ↔ _
-    rw [F.encodeSchnorrVerify_eq_true_iff, schnorrBitSigma, schnorr_accepts_iff,
-      (F.encode_injective d).eq_iff]
-    change _ = t + (ofBits (List.ofFn c) : ZMod (F.order d)) • u ↔
-      t = _ - (ofBits (List.ofFn c) : ZMod (F.order d)) • u
-    exact ⟨fun h => eq_sub_iff_add_eq.mpr h.symm, fun h => by rw [h, sub_add_cancel]⟩
+    simp only [schnorrOptSigma, DecodablePrimeOrderGroupFamily.isElem,
+      F.encode_eq_of_decode_eq_some hdec, F.decode_encode, Option.isSome_some, Bool.true_and]
+    rw [Bool.eq_iff_iff, F.encodeSchnorrVerify_eq_true_iff, (F.encode_injective d).eq_iff]
+    refine (schnorr_accepts_iff (ι := F.challengeEmbedding d hm)).trans ?_
+    rw [eq_sub_iff_add_eq, eq_comm]
+    rfl
 
 end OptSigma
 
@@ -211,10 +201,10 @@ private theorem decodeNIZKPoint_eq_some_iff (d : F.Desc) (word : List Bool) (y t
   · intro h
     simp only [decodeNIZKPoint] at h
     split_ifs at h with hrt
-    cases hy : F.decode d ((Decoder.bits.pair Decoder.bits).decode word).1 <;>
-      cases ht : F.decode d ((Decoder.bits.pair Decoder.bits).decode word).2 <;>
+    rcases hy : F.decode d ((Decoder.bits.pair Decoder.bits).decode word).1 with _ | y' <;>
+      rcases ht : F.decode d ((Decoder.bits.pair Decoder.bits).decode word).2 with _ | t' <;>
       simp only [hy, ht, Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
-    obtain ⟨rfl, rfl⟩ := h
+    rcases h with ⟨rfl, rfl⟩
     rw [← beq_iff_eq.mp hrt, encodeNIZKPoint, ← F.encode_eq_of_decode_eq_some hy,
       ← F.encode_eq_of_decode_eq_some ht]
   · rintro rfl
@@ -224,10 +214,7 @@ private theorem decodeNIZKPoint_eq_some_iff (d : F.Desc) (word : List Bool) (y t
 private theorem isCanonNIZKPoint_eq_isSome (d : F.Desc) (word : List Bool) :
     F.isCanonNIZKPoint d word = (F.decodeNIZKPoint d word).isSome := by
   simp only [isCanonNIZKPoint, decodeNIZKPoint, DecodablePrimeOrderGroupFamily.isElem]
-  cases hrt : (encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode word) == word)
-  · simp
-  · cases F.decode d ((Decoder.bits.pair Decoder.bits).decode word).1 <;>
-      cases F.decode d ((Decoder.bits.pair Decoder.bits).decode word).2 <;> simp
+  split_ifs <;> cases F.decode d _ <;> cases F.decode d _ <;> simp_all
 
 @[local fun_prop] private theorem computableInPolyTime_isCanonNIZKPoint :
     ComputableInPolyTime (fun p : F.Desc × List Bool => F.isCanonNIZKPoint p.1 p.2)
@@ -442,19 +429,15 @@ theorem callBounded_schnorrNIZKSimProver {k : ℕ} {Control : Type}
     (F.schnorrNIZKSimProver machine c e keyC keyD n d m decodeOuter checkWitness u).CallBounded
       (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n) := by
   intro coins
-  have hroute : ∀ op word, IsQueryBounded (F.schnorrNIZKSimRoute d m checkWitness op word) 1 := by
-    rintro (_ | _) word
-    · dsimp only [schnorrNIZKSimRoute]
-      cases F.decode d (if checkWitness then (Decoder.bits.pair Decoder.bits).decode word
-          else ([], word)).2 with
-      | none => exact .pure _ _
-      | some _ => exact (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _)
-    · dsimp only [schnorrNIZKSimRoute]
-      cases F.decodeNIZKPoint d word with
-      | none => exact .pure _ _
-      | some _ => exact (isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _)
-  have htotal := (isCostBounded_map_iff (F.decodeNIZKOutput d decodeOuter u) _ _).mpr
-    (isQueryBounded_savedWordReplay machine _ hroute c e keyC keyD n (F.encode d u) coins)
+  have htotal := (isCostBounded_map_iff (F.decodeNIZKOutput d decodeOuter u) _ _).mpr <|
+    isQueryBounded_savedWordReplay machine (F.schnorrNIZKSimRoute d m checkWitness) (by
+      rintro (_ | _) word <;> dsimp only [schnorrNIZKSimRoute] <;>
+        first
+        | cases F.decode d _ <;>
+            [exact .pure _ _; exact (isCostBounded_map_iff _ _ _).mpr (.query _)]
+        | cases F.decodeNIZKPoint d word <;>
+            [exact .pure _ _; exact (isCostBounded_map_iff _ _ _).mpr (.query _)])
+      c e keyC keyD n (F.encode d u) coins
   exact ⟨htotal.of_le fun q => by cases q <;> simp, htotal.of_le fun q => by cases q <;> simp⟩
 
 /-! ### Unified native forking pass structures and step -/
@@ -610,15 +593,14 @@ private theorem computableInPolyTime_schnorrNIZKForkStep (checkWitness : Bool) :
       (encProd (encNIZKForkPassInput F) (encProd (encProd encBool encBits) encNIZKForkState))
       (encProd encBits encNIZKForkState) := by
   have _ := (Decoder.bits.pair Decoder.bits).computableInPolyTime
-  have _ : ComputableInPolyTime ofBits encBits encNat := ComputableInPolyTime.bitsToNat
+  have _ := ComputableInPolyTime.bitsToNat
   have _ := F.computableInPolyTime_isElem
   have _ := F.computableInPolyTime_schnorrRecoverCommitBits
   have _ : ComputableInPolyTime (fun p : List (List Bool) × ℕ => p.1[p.2]?)
       (encProd (encList encBits) encUnary) (encOption encBits) :=
     ComputableInPolyTime.getElem? (by fun_prop) (by fun_prop)
-  have _ : ComputableInPolyTime (fun p : F.Desc × ℕ => (p.2 % F.order p.1).bits)
-      (encProd F.encDesc encNat) encBits :=
-    PrimeOrderGroupFamily.computableInPolyTime_mod_order_bits (by fun_prop) (by fun_prop)
+  have _ := F.toPrimeOrderGroupFamily.computableInPolyTime_mod_order_bits
+    (encIn := encProd F.encDesc encNat) (d := Prod.fst) (k := Prod.snd) (by fun_prop) (by fun_prop)
   unfold schnorrNIZKForkStep schnorrNIZKSimCommit nizkSelectCoin
   cases checkWitness <;>
     simp only [Bool.not_true, Bool.not_false, Bool.false_or, Bool.true_or, ↓reduceIte,
@@ -641,16 +623,6 @@ private noncomputable def schnorrNIZKForkRun {k : ℕ} {Control : Type}
 private def NIZKForkInvariant (banks : NIZKForkBanks) (state : NIZKForkState) : Prop :=
   ∀ entry ∈ state.table, entry.challenge.length ≤ (encNIZKForkBanks banks).length
 
-private theorem length_coin_le_banks (cs : List NIZKSimCoin) (used : ℕ) :
-    (encNIZKSimCoin (cs.getD used ⟨[], 0⟩)).length ≤ (encList encNIZKSimCoin cs).length + 2 := by
-  rw [List.getD_eq_getElem?_getD]
-  cases hget : cs[used]? with
-  | none => simp [encNIZKSimCoin_apply]
-  | some c =>
-    have hmem := length_le_encList_of_mem encNIZKSimCoin (List.mem_of_getElem? hget)
-    simp only [Option.getD_some]
-    omega
-
 private theorem nizkForkInvariant_step (d : F.Desc) (checkWitness : Bool) (banks : NIZKForkBanks)
     (request : Bool × List Bool) (state : NIZKForkState) (h : NIZKForkInvariant banks state)
     {cE dE : ℕ} (henc : ∀ d' u, (F.encode d' u).length ≤ cE * ((F.encDesc d').length + 1) ^ dE) :
@@ -662,79 +634,56 @@ private theorem nizkForkInvariant_step (d : F.Desc) (checkWitness : Bool) (banks
         (encNIZKForkState state).length +
           40 * ((encNIZKForkBanks banks).length + cE * ((F.encDesc d).length + 1) ^ dE +
             request.2.length + 1) := by
-  obtain ⟨coins₁, coins₂, prevQ, answers⟩ := banks
-  obtain ⟨table, log, queried, count, used⟩ := state
   rcases request with ⟨_ | _, word⟩
   · simp only [schnorrNIZKForkStep, Bool.false_eq_true, ite_false]
     set xy := if checkWitness then (Decoder.bits.pair Decoder.bits).decode word else ([], word)
-    cases helem : F.isElem (d, xy.2) with
-    | false => exact ⟨h, by simp, by simp⟩
-    | true =>
-      simp only [ite_true]
-      cases ((!checkWitness) || (F.smul (d, ofBits xy.1, F.encode d (F.generator d)) == xy.2)) with
-      | false =>
-        simp only [Bool.false_eq_true, ite_false]
-        exact ⟨h, by simp, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
-      | true =>
-        simp only [ite_true]
-        have hy : xy.2.length ≤ word.length := by
-          cases checkWitness
-          · exact le_rfl
-          · exact length_dropDelimited_le word
-        obtain ⟨y, _, hyEnc⟩ := F.exists_decode_eq_some_of_isElem helem
-        set coin := nizkSelectCoin ⟨coins₁, coins₂, prevQ, answers⟩ used xy.2
-        have hcoinEnc : (encNIZKSimCoin coin).length ≤
-            (encNIZKForkBanks ⟨coins₁, coins₂, prevQ, answers⟩).length := by
-          have hbanks : (encList encNIZKSimCoin coins₁).length +
-              (encList encNIZKSimCoin coins₂).length + 2 ≤
-              (encNIZKForkBanks ⟨coins₁, coins₂, prevQ, answers⟩).length := by
-            enc_len [encNIZKForkBanks_apply]
-          dsimp only [coin, nizkSelectCoin]
-          split_ifs <;> exact (length_coin_le_banks _ used).trans (by omega)
-        have hmod : (coin.exponent % F.order d).bits.length ≤ (encNat coin.exponent).length := by
-          rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-          exact Nat.size_le_size (Nat.mod_le _ _)
-        have hchB : coin.challenge.length ≤
-            (encNIZKForkBanks ⟨coins₁, coins₂, prevQ, answers⟩).length := by
-          enc_len [encNIZKSimCoin_apply] at hcoinEnc ⊢
-        have hzB : (coin.exponent % F.order d).bits.length ≤
-            (encNIZKForkBanks ⟨coins₁, coins₂, prevQ, answers⟩).length := by
-          enc_len [encNIZKSimCoin_apply] at hcoinEnc hmod ⊢
-        have htLen : (F.schnorrNIZKSimCommit d xy.2 coin).length ≤
-            cE * ((F.encDesc d).length + 1) ^ dE :=
-          hyEnc ▸ F.schnorrNIZKSimCommit_encode d y coin ▸ henc d _
-        refine ⟨fun e he => (List.mem_cons.mp he).elim (· ▸ hchB) (h e),
-          by enc_len at htLen hy hchB hzB ⊢,
-          by enc_len [encNIZKForkState_apply, encSchnorrForkEntry_apply,
-            encNIZKQuerySlot_apply] at htLen hy hchB hzB ⊢⟩
-  · have hbanks : (encList encBits answers).length ≤
-        (encNIZKForkBanks ⟨coins₁, coins₂, prevQ, answers⟩).length := by
-      enc_len [encNIZKForkBanks_apply]
-    simp only [schnorrNIZKForkStep, ite_true]
-    cases F.isCanonNIZKPoint d word with
-    | false => exact ⟨h, by simp, by simp⟩
-    | true =>
-      simp only [ite_true]
-      cases hfind : table.find? (fun entry => entry.point == word) with
-      | some entry =>
-        have hch := h _ (List.mem_of_find?_eq_some hfind)
-        simp only [Option.elim_some]
-        exact ⟨h, by omega, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
-      | none =>
-        cases hget : answers[count]? with
-        | none =>
-          simp only [Option.elim_none]
-          exact ⟨h, by simp, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
-        | some ch =>
-          have hch : ch.length ≤ (encList encBits answers).length := by
+    split_ifs with helem hgate
+    · have hy : xy.2.length ≤ word.length := by
+        cases checkWitness <;> [exact le_rfl; exact length_dropDelimited_le word]
+      obtain ⟨y, _, hyEnc⟩ := F.exists_decode_eq_some_of_isElem helem
+      set coin := nizkSelectCoin banks state.used xy.2
+      have hcoinEnc : (encNIZKSimCoin coin).length ≤ (encNIZKForkBanks banks).length := by
+        have hget (cs : List NIZKSimCoin) :
+            (encNIZKSimCoin (cs.getD state.used ⟨[], 0⟩)).length ≤
+              (encList encNIZKSimCoin cs).length + 2 := by
+          rw [List.getD_eq_getElem?_getD]
+          cases hcs : cs[state.used]? <;>
+            [simp [encNIZKSimCoin_apply];
+             simpa using (length_le_encList_of_mem encNIZKSimCoin
+               (List.mem_of_getElem? hcs)).trans (Nat.le_add_right _ 2)]
+        dsimp only [coin, nizkSelectCoin]
+        split_ifs <;> exact (hget _).trans (by enc_len [encNIZKForkBanks_apply])
+      have hmod : (coin.exponent % F.order d).bits.length ≤ (encNat coin.exponent).length := by
+        simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.mod_le _ _)
+      have htLen := hyEnc ▸ F.schnorrNIZKSimCommit_encode d y coin ▸ henc d _
+      exact ⟨fun e he => (List.mem_cons.mp he).elim
+          (· ▸ by enc_len [encNIZKSimCoin_apply] at hcoinEnc ⊢) (h e),
+        by enc_len [encNIZKSimCoin_apply] at hcoinEnc hmod htLen hy ⊢,
+        by enc_len [encNIZKForkState_apply, encSchnorrForkEntry_apply, encNIZKQuerySlot_apply,
+          encNIZKSimCoin_apply] at hcoinEnc hmod htLen hy ⊢⟩
+    · exact ⟨h, by simp, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
+    · exact ⟨h, by simp, by simp⟩
+  · simp only [schnorrNIZKForkStep, ite_true]
+    split_ifs
+    · cases hfind : state.table.find? (fun entry => entry.point == word) <;>
+        simp only [Option.elim_none, Option.elim_some]
+      · cases hget : banks.answers[state.count]? <;>
+          simp only [Option.elim_none, Option.elim_some]
+        · exact ⟨h, by simp, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
+        · rename_i ch
+          have hch : ch.length ≤ (encList encBits banks.answers).length := by
             simpa only [encBits_apply] using
               length_le_encList_of_mem encBits (List.mem_of_getElem? hget)
-          have hcount : count < answers.length := (List.getElem?_eq_some_iff.mp hget).1
-          have hlen := length_le_length_encList encBits answers
-          simp only [Option.elim_none, Option.elim_some]
-          refine ⟨fun e he => (List.mem_cons.mp he).elim (· ▸ hch.trans hbanks) (h e),
-            by omega, by enc_len [encNIZKForkState_apply, encSchnorrForkEntry_apply,
-              encNIZKQuerySlot_apply] at hch hbanks hlen ⊢⟩
+          have hlen := length_le_length_encList encBits banks.answers
+          have := (List.getElem?_eq_some_iff.mp hget).1
+          have hbk : (encList encBits banks.answers).length ≤ (encNIZKForkBanks banks).length := by
+            enc_len [encNIZKForkBanks_apply]
+          exact ⟨fun e he => (List.mem_cons.mp he).elim (· ▸ hch.trans hbk) (h e), by omega,
+            by enc_len [encNIZKForkState_apply, encSchnorrForkEntry_apply,
+              encNIZKQuerySlot_apply] at hch hbk hlen ⊢⟩
+      · have := h _ (List.mem_of_find?_eq_some hfind)
+        exact ⟨h, by omega, by enc_len [encNIZKForkState_apply, encNIZKQuerySlot_apply]⟩
+    · exact ⟨h, by simp, by simp⟩
 
 /-- The unified native NIZK forking run is uniform strict PPT in its full input. -/
 private theorem isPPTOn_schnorrNIZKForkRun {k : ℕ} {Control : Type} [Finite Control]
@@ -743,33 +692,20 @@ private theorem isPPTOn_schnorrNIZKForkRun {k : ℕ} {Control : Type} [Finite Co
     IsPPTOn (encNIZKForkPassInput F) (encProd (encProd encBits encBits) encNIZKForkState)
       (F.schnorrNIZKForkRun machine c e keyC keyD checkWitness) := by
   obtain ⟨cE, dE, henc⟩ := F.toPrimeOrderGroupFamily.exists_length_encode_le
-  have hhandler : IsPPTOn
-      (encProd (encNIZKForkPassInput F) (encProd (encProd encBool encBits) encNIZKForkState))
-      (encProd encBits encNIZKForkState)
-      (fun ⟨caller, request, state⟩ =>
-        pure (F.schnorrNIZKForkStep caller.desc checkWitness caller.banks request state)) :=
-    (F.computableInPolyTime_schnorrNIZKForkStep checkWitness).isPPTOn
   refine (isOraclePPTOn_savedWordReplay machine c e keyC keyD).run_interpret_preprocess
     (input := encNIZKForkPassInput F) (operationEncoding := encBool)
-    (stateEncoding := encNIZKForkState)
-    (handler := fun caller request state =>
-      pure (F.schnorrNIZKForkStep caller.desc checkWitness caller.banks request state))
-    (prepare := fun caller : NIZKForkPassInput F => (caller.secParam, caller.publicKey,
-      caller.tape))
-    (initial := fun _ => (⟨[], [], [], 0, 0⟩ : NIZKForkState))
-    (resources := fun caller word =>
-      40 * ((encNIZKForkPassInput F caller).length +
-        cE * ((F.encDesc caller.desc).length + 1) ^ dE + word.length + 1))
-    (by fun_prop) hhandler (ComputableInPolyTime.const _)
-    (fun caller state => NIZKForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) ?_
-  intro caller request state hstate result hresult
-  simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-  subst hresult
+    (stateEncoding := encNIZKForkState) (initial := fun _ => ⟨[], [], [], 0, 0⟩)
+    (prepare := fun c : NIZKForkPassInput F => (c.secParam, c.publicKey, c.tape))
+    (resources := fun c w => 40 * ((encNIZKForkPassInput F c).length +
+      cE * ((F.encDesc c.desc).length + 1) ^ dE + w.length + 1))
+    (by fun_prop) (F.computableInPolyTime_schnorrNIZKForkStep checkWitness).isPPTOn
+    (ComputableInPolyTime.const _) (fun c st => NIZKForkInvariant c.banks st)
+    (fun _ _ => by simp) (by fun_prop) fun x request state hstate result hresult => ?_
+  obtain rfl : result = F.schnorrNIZKForkStep x.desc checkWitness x.banks request state := by
+    simpa [ProbComp.eval_pure] using hresult
   obtain ⟨hinv, hreply, hgrowth⟩ :=
-    nizkForkInvariant_step F caller.desc checkWitness caller.banks request state hstate henc
-  have hbanks : (encNIZKForkBanks caller.banks).length ≤
-      (encNIZKForkPassInput F caller).length := by
+    nizkForkInvariant_step F x.desc checkWitness x.banks request state hstate henc
+  have : (encNIZKForkBanks x.banks).length ≤ (encNIZKForkPassInput F x).length := by
     enc_len [encNIZKForkPassInput_apply]
   exact ⟨hinv, by omega, by omega⟩
 
@@ -872,33 +808,31 @@ private theorem find?_nizkNativeTable (d : F.Desc) {m : ℕ}
   induction table with
   | nil => rfl
   | cons hd tl ih =>
-    obtain ⟨⟨y', _ | t'⟩, ch, pos⟩ := hd
-    · exact absurd (hcanon _ _ (List.mem_cons_self ..)) (by simp)
-    · by_cases h : (y, some t) = (y', some t')
-      · obtain ⟨rfl, htEq⟩ := Prod.mk.inj h
-        cases Option.some.inj htEq
-        simp [nizkNativeEntry, List.lookup]
-      · have hne : (encodeNIZKPointOpt F d (y', some t') == F.encodeNIZKPoint d y t) = false :=
-          Bool.eq_false_iff.mpr fun heq => by
-            obtain ⟨rfl, rfl⟩ := (encodeNIZKPointOpt_eq_iff F d y' y t' t).mp (beq_iff_eq.mp heq)
-            exact h rfl
-        have hbeq : @BEq.beq _ instBEqOfDecidableEq (y, some t) (y', some t') = false :=
-          decide_eq_false h
-        simp only [List.map_cons, List.find?_cons, nizkNativeEntry, hne, List.lookup, hbeq]
-        exact ih fun pt v hm => hcanon pt v (List.mem_cons_of_mem _ hm)
+    rcases hd with ⟨⟨y', _ | t'⟩, ch, pos⟩
+    · exact absurd (hcanon _ _ List.mem_cons_self) (by simp)
+    · by_cases h : y = y' ∧ t = t'
+      · rcases h with ⟨rfl, rfl⟩
+        simp [nizkNativeEntry]
+      · have hne : F.encodeNIZKPoint d y' t' ≠ F.encodeNIZKPoint d y t := fun he =>
+          let ⟨hy, ht⟩ := (encodeNIZKPointOpt_eq_iff F d y' y t' t).mp he
+          h ⟨hy.symm, ht.symm⟩
+        simp [List.lookup, nizkNativeEntry, beq_false_of_ne hne,
+          show @BEq.beq _ instBEqOfDecidableEq (y, some t) (y', some t') = false from
+            decide_eq_false (by simp [h]),
+          ih fun pt v hm => hcanon pt v (.tail _ hm)]
 
 private theorem contains_nizkNativeLog (d : F.Desc)
     (log : List (F.Carrier d × Option (F.Carrier d)))
     (hcanon : ∀ l ∈ log, l.2.isSome = true) (y t : F.Carrier d) :
     (log.map (encodeNIZKPointOpt F d)).contains (F.encodeNIZKPoint d y t) =
       @List.contains _ instBEqOfDecidableEq log (y, some t) := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [List.contains_iff_mem, List.mem_map]
-  refine ⟨?_, fun hmem => ⟨(y, some t), hmem, rfl⟩⟩
-  rintro ⟨⟨y', _ | t'⟩, hmem, heq⟩
-  · exact absurd (hcanon _ hmem) (by simp)
-  · obtain ⟨rfl, rfl⟩ := (encodeNIZKPointOpt_eq_iff F d y' y t' t).mp heq
-    exact hmem
+  refine Bool.eq_iff_iff.mpr <| by
+    simp only [List.contains_iff_mem, List.mem_map]
+    refine ⟨?_, fun hm => ⟨(y, some t), hm, rfl⟩⟩
+    rintro ⟨⟨y', _ | t'⟩, hm, heq⟩
+    · exact absurd (hcanon _ hm) (by simp)
+    · rcases (encodeNIZKPointOpt_eq_iff F d y' y t' t).mp heq with ⟨rfl, rfl⟩
+      exact hm
 
 /-- Slot-wise native-vs-typed simulator coin agreement at index `i`. -/
 @[expose] def NIZKBanksMatch {m : ℕ} (d : F.Desc) {S : Type}
@@ -1042,48 +976,35 @@ theorem runWithAnswers_nizkTypedSimRawStep_cases (d : F.Desc) {m : ℕ} {S : Typ
     cases hdec : F.decode d xy.2 with
     | none =>
       exact Or.inl ⟨by simp [nizkQuerySlotOf, xy, hdec],
-        fun samples => by simp [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec]⟩
+        fun _ => by simp [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec]⟩
     | some y =>
       cases hv : F.schnorrNIZKValid d checkWitness (ofBits xy.1) y with
       | true =>
         refine Or.inr (Or.inr ⟨word, y, rfl, hdec, hv, by simp [nizkQuerySlotOf, xy, hdec, hv],
           fun samples => ?_⟩)
-        simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec, OracleComp.interpret_map,
-          OracleComp.interpret_query]
-        rw [StateT.run_map]
         dsimp only [xy] at hv
+        simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec, interp_norm]
         simp only [ForkingReduction.handler, StateT.run, FiatShamirNIZK.signer,
           ForkingReduction.State.record, hv]
         rcases simEval (samples.headD fallback) y with ⟨_ | t, c, z⟩ <;> simp [nizkProveOut]
       | false =>
-        refine Or.inr (Or.inl ⟨by simp [nizkQuerySlotOf, xy, hdec, hv],
-          Or.inr ⟨word, y, rfl, hdec, hv, fun samples => ?_⟩⟩)
-        simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec, OracleComp.interpret_map,
-          OracleComp.interpret_query]
-        rw [StateT.run_map]
-        dsimp only [xy] at hv
-        simp [ForkingReduction.handler, StateT.run, FiatShamirNIZK.signer,
-          ForkingReduction.State.record, hv]
+        exact Or.inr (Or.inl ⟨by simp [nizkQuerySlotOf, xy, hdec, hv],
+          Or.inr ⟨word, y, rfl, hdec, hv, fun _ => by
+            dsimp only [xy] at hv
+            simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, xy, hdec, interp_norm]
+            simp [ForkingReduction.handler, StateT.run, FiatShamirNIZK.signer,
+              ForkingReduction.State.record, hv]⟩⟩)
   · cases hdec : F.decodeNIZKPoint d word with
     | none =>
       exact Or.inl ⟨by simp [nizkQuerySlotOf, hdec],
-        fun samples => by simp [nizkTypedSimRawStep, schnorrNIZKSimRoute, hdec]⟩
+        fun _ => by simp [nizkTypedSimRawStep, schnorrNIZKSimRoute, hdec]⟩
     | some yt =>
-      obtain ⟨y, t⟩ := yt
-      refine Or.inr (Or.inl ⟨by simp [nizkQuerySlotOf, hdec], Or.inl ⟨word, y, t, rfl, hdec, ?_⟩⟩)
-      cases hlook : @List.lookup _ _ instBEqOfDecidableEq (y, some t) table with
-      | some e =>
-        intro samples
-        simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, hdec, OracleComp.interpret_map,
-          OracleComp.interpret_query]
-        rw [StateT.run_map]
-        simp [ForkingReduction.handler, StateT.run, hlook]
-      | none =>
-        intro samples
-        simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, hdec, OracleComp.interpret_map,
-          OracleComp.interpret_query]
-        rw [StateT.run_map]
-        simp [ForkingReduction.handler, StateT.run, hlook, OracleComp.runWithAnswers_map_query]
+      refine Or.inr (Or.inl ⟨by simp [nizkQuerySlotOf, hdec],
+        Or.inl ⟨word, yt.1, yt.2, rfl, hdec, ?_⟩⟩)
+      cases hlook : @List.lookup _ _ instBEqOfDecidableEq (yt.1, some yt.2) table <;>
+        exact fun _ => by
+          simp only [nizkTypedSimRawStep, schnorrNIZKSimRoute, hdec, interp_norm]
+          simp [ForkingReduction.handler, StateT.run, hlook, OracleComp.runWithAnswers_map_query]
 
 private abbrev NIZKTypedSigner (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
     (S : Type) :=
@@ -1101,24 +1022,6 @@ private abbrev nizkNativeHandler (F : DecodablePrimeOrderGroupFamily) (d : F.Des
 section NativeAgree
 
 variable {d : F.Desc}
-
-private theorem runWithAnswers_interpret_query_bind {m : ℕ} {S α : Type}
-    (step : Bool × List Bool → StateT (NIZKTypedState F d m S)
-      (OracleComp (NIZKHashSpec (F.Carrier d) (Option (F.Carrier d)) (BitString m))) (List Bool))
-    (default : BitString m) (answers : List (BitString m))
-    (q : Bool × List Bool) (cont : List Bool → OracleComp RawWordSpec α)
-    (st st₁ : NIZKTypedState F d m S) (reply : List Bool)
-    (qs₁ : List (F.Carrier d × Option (F.Carrier d)))
-    (hrun₁ : OracleComp.runWithAnswers default ((step q).run st) (answers.drop st.count) =
-      ((reply, st₁), qs₁))
-    (hcount₁ : st₁.count = st.count + qs₁.length) :
-    OracleComp.runWithAnswers default
-      ((OracleComp.interpret step (OracleComp.query q >>= cont)).run st) (answers.drop st.count) =
-      let r := OracleComp.runWithAnswers default
-        ((OracleComp.interpret step (cont reply)).run st₁) (answers.drop st₁.count)
-      (r.1, qs₁ ++ r.2) := by
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-    OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop, ← hcount₁]
 
 private theorem run_nizkNativeHandler_agree {m : ℕ} {S : Type} (checkWitness : Bool)
     (sig : NIZKTypedSigner F d m S)
@@ -1158,42 +1061,24 @@ private theorem run_nizkNativeHandler_agree {m : ℕ} {S : Type} (checkWitness :
     exact ⟨queried, used, by simp [ProbComp.eval_pure], hcanon, hsamples, by simp, by simp,
       by simp [show F.nizkTypedRunLog d checkWitness sig default answers (pure a) st = [] from rfl]⟩
   | liftBind q cont n hcont ih =>
-    obtain ⟨q₁, u₁, hs, hcanon₁, hsamples₁, hcount₁, hlen₁, hu₁, hlog₁⟩ :=
-      hstep st queried used hcanon hsamples (by omega) (by omega) q
-    generalize hrun₁ : OracleComp.runWithAnswers default
-      ((F.nizkTypedSimRawStep d checkWitness sig q).run st)
-      (answers.drop st.count) = run₁ at hs hcanon₁ hsamples₁ hcount₁ hlen₁
-    obtain ⟨⟨reply, st₁⟩, qs₁⟩ := run₁
-    dsimp only at hs hcanon₁ hsamples₁ hcount₁ hlen₁ hu₁ hlog₁
-    have hrunBind := runWithAnswers_interpret_query_bind F
-      (F.nizkTypedSimRawStep d checkWitness sig) default answers q cont st st₁ reply qs₁ hrun₁
-      hcount₁
-    obtain ⟨q', u', heval, hcanon', hsamples', hcount', hlen', hlog'⟩ :=
-      ih reply st₁ q₁ u₁ hcanon₁ hsamples₁ (by omega) (by omega)
+    rcases hrun₁ : OracleComp.runWithAnswers default
+      ((F.nizkTypedSimRawStep d checkWitness sig q).run st) (answers.drop st.count) with
+      ⟨⟨reply, st₁⟩, qs₁⟩
+    obtain ⟨q₁, u₁, hs, hcanon₁, hsamples₁, hcount₁, hlen₁, hu₁, hlog₁⟩ := by
+      simpa only [hrun₁] using hstep st queried used hcanon hsamples (by omega) (by omega) q
     rcases hrun₂ : OracleComp.runWithAnswers default
       ((OracleComp.interpret (F.nizkTypedSimRawStep d checkWitness sig) (cont reply)).run st₁)
       (answers.drop st₁.count) with ⟨⟨out', st'⟩, qs'⟩
-    simp only [hrun₂] at heval hcanon' hsamples' hcount' hlen' hlog' hrunBind
-    rw [hrunBind]
-    refine ⟨q', u', ?_, hcanon', hsamples', ?_, ?_, ?_⟩
-    · have hq : (nizkNativeHandler F d checkWitness banks q).run
-            (nizkNativeState F d st queried used) =
-          pure (reply, nizkNativeState F d st₁ q₁ u₁) :=
-        congrArg pure hs
-      simp only [interp_norm, pmf_norm, hq, heval]
-    · simp only [List.length_append]
-      omega
-    · simp only [List.length_append]
-      omega
-    · have hlb : (F.nizkTypedRunLog d checkWitness sig default answers
-            (OracleComp.query q >>= cont) st).map (F.encodeQuerySlot d) =
-          (F.nizkQuerySlotOf d checkWitness q).map (F.encodeQuerySlot d) ++
-            (F.nizkTypedRunLog d checkWitness sig default answers (cont reply) st₁).map
-              (F.encodeQuerySlot d) := by
-        change (F.nizkTypedRunLog d checkWitness sig default answers (.liftBind q cont) st).map _ =
-          _
-        rw [nizkTypedRunLog, hrun₁, List.map_append]
-      rw [hlb, ← List.append_assoc, ← hlog₁, hlog']
+    obtain ⟨q', u', heval, hcanon', hsamples', hcount', hlen', hlog'⟩ := by
+      simpa only [hrun₂] using ih reply st₁ q₁ u₁ hcanon₁ hsamples₁ (by omega) (by omega)
+    dsimp only [StateT.run] at heval
+    simp only [interp_norm, OracleComp.runWithAnswers_bind, hrun₁, List.drop_drop, ← hcount₁, hrun₂]
+    exact ⟨q', u', by simp [nizkNativeHandler, StateT.run, hs, pmf_norm, heval], hcanon', hsamples',
+      by simp only [List.length_append]; omega, by simp only [List.length_append]; omega, by
+      change _ = queried.reverse ++ (F.nizkTypedRunLog d checkWitness sig default answers
+        (.liftBind q cont) st).map _
+      rw [nizkTypedRunLog, hrun₁]
+      simp [hlog₁, hlog']⟩
 
 private theorem TypedStateCanon.cons_table {m : ℕ} {S : Type}
     {table : List ((F.Carrier d × Option (F.Carrier d)) × BitString m × Option ℕ)}
@@ -1250,64 +1135,48 @@ private theorem nizkForkStep_sim_agree {m : ℕ} {S : Type} (checkWitness : Bool
   · rw [hrun samples, hslot]
     refine ⟨queried, used, ?_, hcanon, hsamples, by simp, by simp, by omega, by simp⟩
     rcases q with ⟨_ | _, word⟩
-    · have hnone : F.decode d (if checkWitness then (Decoder.bits.pair Decoder.bits).decode word
-          else ([], word)).2 = none := by
-        cases hd : F.decode d (if checkWitness then (Decoder.bits.pair Decoder.bits).decode word
-            else ([], word)).2 with
-        | none => rfl
-        | some y =>
-          simp only [nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte, hd] at hslot
-          split_ifs at hslot
-      simp [schnorrNIZKForkStep, DecodablePrimeOrderGroupFamily.isElem, hnone]
+    · simp only [nizkQuerySlotOf, Bool.false_eq_true, ↓reduceIte] at hslot
+      cases hd : F.decode d (if checkWitness then (Decoder.bits.pair Decoder.bits).decode word
+          else ([], word)).2
+      · simp [schnorrNIZKForkStep, DecodablePrimeOrderGroupFamily.isElem, hd]
+      · simp only [hd] at hslot
+        split_ifs at hslot
     · simp [schnorrNIZKForkStep, F.isCanonNIZKPoint_eq_isSome,
         show F.decodeNIZKPoint d word = none by
           simpa [nizkQuerySlotOf, Option.isSome_eq_false_iff] using hslot]
-  · have hcanonT : F.isCanonNIZKPoint d word = true := by simp [F.isCanonNIZKPoint_eq_isSome, hdec]
-    have hword := (F.decodeNIZKPoint_eq_some_iff d word y t).mp hdec
+  · have hword := (F.decodeNIZKPoint_eq_some_iff d word y t).mp hdec
+    have hcanonT : F.isCanonNIZKPoint d (F.encodeNIZKPoint d y t) = true := by
+      simp [← hword, F.isCanonNIZKPoint_eq_isSome, hdec]
     have hfind := find?_nizkNativeTable F d table hcanon.1 y t
-    cases hlk : @List.lookup _ _ instBEqOfDecidableEq (y, some t) table with
-    | some e =>
-      rw [hlk] at hlook hfind
-      rw [hlook samples, hslot]
-      refine ⟨⟨false, []⟩ :: queried, used + 1, ?_, hcanon, by simp [hsamples, List.tail_drop],
+    cases hlk : @List.lookup _ _ instBEqOfDecidableEq (y, some t) table <;>
+      rw [hlk] at hlook hfind <;>
+      rw [hlook samples, hslot] <;>
+      refine ⟨⟨false, []⟩ :: queried, used + 1, ?_, ?_, by simp [hsamples, List.tail_drop],
         by simp, by simp, le_rfl, by simp⟩
-      simp only [schnorrNIZKForkStep, ite_true, hcanonT, nizkNativeState]
-      rw [hword, hfind]
-      simp [nizkNativeEntry]
-    | none =>
-      rw [hlk] at hlook hfind
-      rw [hlook samples, hslot]
-      have hhead : (answers.drop count).headD default = answers[count] := by
-        simp [List.headD_eq_head?_getD, List.head?_drop, hcount]
-      refine ⟨⟨false, []⟩ :: queried, used + 1, ?_,
-        ⟨TypedStateCanon.cons_table F hcanon y t _, hcanon.2⟩,
-        by simp [hsamples, List.tail_drop], by simp, by simp, le_rfl, by simp⟩
-      simp only [schnorrNIZKForkStep, ite_true, hcanonT, nizkNativeState]
-      rw [hword, hfind, hhead]
-      simp [hansEq, hcount, nizkNativeEntry]
+    · simp [schnorrNIZKForkStep, hword, hcanonT, nizkNativeState, hfind, hansEq, hcount,
+        List.headD_eq_head?_getD, List.head?_drop, nizkNativeEntry]
+    · exact ⟨TypedStateCanon.cons_table F hcanon y t _, hcanon.2⟩
+    · simp [schnorrNIZKForkStep, hword, hcanonT, nizkNativeState, hfind, nizkNativeEntry]
+    · exact hcanon
   · rw [hrun samples, hslot]
-    refine ⟨⟨false, []⟩ :: queried, used + 1, ?_, hcanon, by simp [hsamples, List.tail_drop],
-      by simp, by simp, le_rfl, by simp⟩
-    simp [schnorrNIZKForkStep, DecodablePrimeOrderGroupFamily.isElem, hdec,
-      nizkProveGate_of_decode F checkWitness word hdec hv, nizkNativeState]
+    exact ⟨⟨false, []⟩ :: queried, used + 1, by
+      simp [schnorrNIZKForkStep, DecodablePrimeOrderGroupFamily.isElem, hdec,
+        nizkProveGate_of_decode F checkWitness word hdec hv, nizkNativeState],
+      hcanon, by simp [hsamples, List.tail_drop], by simp, by simp, le_rfl, by simp⟩
   · rw [hrun samples, hslot]
-    have hhead : samples.headD fallback = trs.getD used fallback := by
-      rw [hsamples, List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD]
-    obtain ⟨t, ht, hcommit, hch, hz⟩ := hmatch used hused y
-    rcases hvEq : simEval (trs.getD used fallback) y with ⟨optT, ch, z⟩
-    rw [hvEq] at ht hch hz
-    dsimp only at ht hch hz
-    subst ht
-    rw [hhead, hvEq]
+    rcases hvEq : simEval (trs.getD used fallback) y with ⟨_, ch, z⟩
+    obtain ⟨t, rfl, hcommit, hch, hz⟩ := by simpa only [hvEq] using hmatch used hused y
+    rw [show samples.headD fallback = trs.getD used fallback by
+      simp [hsamples, List.headD_eq_head?_getD, List.head?_drop, List.getD_eq_getElem?_getD], hvEq]
     refine ⟨⟨true, F.encode d y⟩ :: queried, used + 1, ?_,
       ⟨TypedStateCanon.cons_table F hcanon y t _,
-        fun l hl => (List.mem_cons.mp hl).elim (fun h => h ▸ rfl) (hcanon.2 l)⟩,
+        fun l hl => (List.mem_cons.mp hl).elim (· ▸ rfl) (hcanon.2 l)⟩,
       by simp [hsamples, List.tail_drop], by simp, by simp, le_rfl, by simp⟩
     simp only [schnorrNIZKForkStep, Bool.false_eq_true, ite_false,
       DecodablePrimeOrderGroupFamily.isElem, hdec, Option.isSome_some, ite_true,
       nizkProveGate_of_decode F checkWitness word hdec hv, nizkNativeState]
-    rw [F.encode_eq_of_decode_eq_some hdec, hcommit, hch, hz]
-    simp [nizkProveOut, nizkNativeEntry, encodeNIZKPoint]
+    simp [F.encode_eq_of_decode_eq_some hdec, hcommit, hch, hz, nizkProveOut, nizkNativeEntry,
+      encodeNIZKPoint]
 
 /-- Final-check agreement: `schnorrNIZKForkFinish` matches `forkIndexCode` of `validIndex`, and
 whenever the typed fork succeeds (`index = some j`), matches its challenge, response scalar, and
@@ -1341,69 +1210,52 @@ private theorem schnorrNIZKForkFinish_agree {m : ℕ} (hm : 2 ^ m ≤ F.order d)
     have htypedOut : F.decodeNIZKOutput d decodeOuter u (a, b) =
         (u, (some t, (ofBits tz.2 : ZMod (F.order d)))) := by
       cases decodeOuter <;> simp_all [decodeNIZKOutput, yW, tz, F.decode_encode]
-    have hfind := find?_nizkNativeTable F d st.table hcanon.1 u t
-    have hlog := contains_nizkNativeLog F d st.log hcanon.2 u t
-    have hver (c : BitString m) :
-        (F.schnorrOptSigma d hm).verify u (some t) c (ofBits tz.2 : ZMod (F.order d)) =
-          F.encodeSchnorrVerify d (F.encode d u) (F.encode d t) (List.ofFn c) tz.2 := by
-      simpa [F.decode_encode, F.isElem_encode] using
-        F.schnorrOptSigma_verify_decode d hm u (F.encode d t) tz.2 c
+    have hver (c : BitString m) :=
+      (F.decode_encode d t ▸ F.schnorrOptSigma_verify_decode d hm u (F.encode d t) tz.2 c).trans
+        (by rw [F.isElem_encode, Bool.true_and])
     dsimp only [tz] at hver
-    have hpt : encProd encBits encBits (F.encode d u, F.encode d t) = F.encodeNIZKPoint d u t := rfl
-    dsimp only
-    rw [htypedOut]
+    rw [show F.decodeNIZKOutput d decodeOuter u (a, b) = _ from htypedOut]
     simp only [schnorrNIZKForkFinish, yW, tz, hy.1, F.encode_eq_of_decode_eq_some htDec,
-      F.isElem_encode, beq_self_eq_true, Bool.true_and, nizkNativeState, List.length_map, hpt,
-      hfind, hlog, ForkingReduction.finish, FiatShamirNIZK.check]
-    cases hlookup : @List.lookup _ _ instBEqOfDecidableEq (u, some t) st.table with
-    | some entry =>
-      obtain ⟨ch, _ | j⟩ := entry
-      · simp [nizkNativeEntry, OracleComp.runWithAnswers_pure, ForkingReduction.verdict,
-          forkIndexCode, OracleComp.validIndex]
-      · simp only [nizkNativeEntry, Option.map_some, Option.elim_some,
-          OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, decide_true,
-          ite_self, Bool.true_and, hver, ← hcount, forkIndexCode_validIndex]
-        exact ⟨rfl, fun _ _ => by simp⟩
-    | none =>
-      have hans : answers[st.count]? = some answers[st.count] := List.getElem?_eq_getElem hlt
-      have hget : (answers.map List.ofFn).getD st.count [] = List.ofFn answers[st.count] := by
-        simp [List.getD_eq_getElem?_getD, hans]
-      simp only [Option.map_none, Option.elim_none, hget, OracleComp.runWithAnswers_map_query,
+      F.isElem_encode, beq_self_eq_true, Bool.true_and, nizkNativeState, List.length_map,
+      show encProd encBits encBits (F.encode d u, F.encode d t) = F.encodeNIZKPoint d u t from rfl,
+      find?_nizkNativeTable F d st.table hcanon.1 u t,
+      contains_nizkNativeLog F d st.log hcanon.2 u t, ForkingReduction.finish,
+      FiatShamirNIZK.check]
+    rcases @List.lookup _ _ instBEqOfDecidableEq (u, some t) st.table with _ | ⟨ch, _ | j⟩
+    · have hans := List.getElem?_eq_getElem hlt
+      simp only [Option.map_none, Option.elim_none, List.getD_eq_getElem?_getD, List.getElem?_map,
+        hans, Option.map_some, Option.getD_some, OracleComp.runWithAnswers_map_query,
         ForkingReduction.verdict, decide_true, ite_self, Bool.true_and, hver, List.length_append,
         List.length_singleton, ← hcount, forkIndexCode_validIndex]
       simp [hans]
-  · have hwonFalse : ((yW == F.encode d u) && F.isElem (d, tz.1)) = false := by
-      cases h1 : (yW == F.encode d u) <;> cases h2 : F.isElem (d, tz.1) <;> simp_all
+    · simp [nizkNativeEntry, OracleComp.runWithAnswers_pure, ForkingReduction.verdict,
+        forkIndexCode, OracleComp.validIndex]
+    · simp only [nizkNativeEntry, Option.map_some, Option.elim_some,
+        OracleComp.runWithAnswers_pure, List.append_nil, ForkingReduction.verdict, decide_true,
+        ite_self, Bool.true_and, hver, ← hcount, forkIndexCode_validIndex]
+      exact ⟨rfl, fun _ _ => by simp⟩
+  · have hwonFalse : ((yW == F.encode d u) && F.isElem (d, tz.1)) = false :=
+      Bool.eq_false_iff.mpr fun h => hy (by simpa [Bool.and_eq_true, beq_iff_eq] using h)
     have htypedFalse (c : BitString m) :
-        let (my, mt, mz) := F.decodeNIZKOutput d decodeOuter u (a, b)
         (FiatShamirNIZK.check (F.schnorrOptSigma d hm)
-          (fun y => if decodeOuter then decide (y = u) else true)).accepts my mt c mz = false := by
-      cases decodeOuter with
-      | false =>
-        have hdec : F.decode d a = none := by
-          simpa [yW, tz, DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using
-            hwonFalse
-        simp [decodeNIZKOutput, FiatShamirNIZK.check, hdec]
-      | true =>
-        simp only [decodeNIZKOutput, ite_true]
-        cases hyDec : F.decode d a with
-        | none => simp [FiatShamirNIZK.check]
-        | some y =>
-          by_cases hyu : y = u
-          · subst hyu
-            have hdec : F.decode d ((Decoder.bits.pair Decoder.bits).decode b).1 = none := by
-              simpa [yW, tz, F.encode_eq_of_decode_eq_some hyDec,
-                DecodablePrimeOrderGroupFamily.isElem, Option.isSome_eq_false_iff] using hwonFalse
-            simp [FiatShamirNIZK.check, hdec]
-          · simp [FiatShamirNIZK.check, hyu]
-    dsimp only
-    rcases hdecOut : F.decodeNIZKOutput d decodeOuter u (a, b) with ⟨my, mt, mz⟩
-    rw [hdecOut] at htypedFalse
-    dsimp only at htypedFalse
+          (fun y => if decodeOuter then decide (y = u) else true)).accepts
+          (F.decodeNIZKOutput d decodeOuter u (a, b)).1
+          (F.decodeNIZKOutput d decodeOuter u (a, b)).2.1 c
+          (F.decodeNIZKOutput d decodeOuter u (a, b)).2.2 = false := by
+      cases decodeOuter <;> simp only [decodeNIZKOutput, FiatShamirNIZK.check, yW, tz,
+        Bool.false_eq_true, ↓reduceIte] at hwonFalse ⊢
+      · cases ha : F.decode d a <;>
+          simp_all [DecodablePrimeOrderGroupFamily.isElem, schnorrOptSigma]
+      · rcases ha : F.decode d a with _ | y
+        · simp [schnorrOptSigma]
+        · cases ht : F.decode d ((Decoder.bits.pair Decoder.bits).decode b).1
+          · simp [schnorrOptSigma]
+          · simp only [DecodablePrimeOrderGroupFamily.isElem, ht, Option.isSome_some,
+              Bool.and_true, beq_eq_false_iff_ne] at hwonFalse
+            simp [show y ≠ u from fun h => hwonFalse (h ▸ F.encode_eq_of_decode_eq_some ha)]
     simp only [schnorrNIZKForkFinish, yW, tz, hwonFalse, Bool.false_and, Bool.false_eq_true,
       ite_false, ForkingReduction.finish]
-    cases @List.lookup _ _ instBEqOfDecidableEq ((FiatShamirNIZK.check (F.schnorrOptSigma d hm)
-        (fun y => if decodeOuter then decide (y = u) else true)).point my mt) st.table <;>
+    cases @List.lookup _ _ instBEqOfDecidableEq _ st.table <;>
       simp only [OracleComp.runWithAnswers_pure, OracleComp.runWithAnswers_map_query,
         ForkingReduction.verdict, htypedFalse, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
         OracleComp.validIndex, forkIndexCode] <;>
@@ -1451,49 +1303,37 @@ theorem eval_schnorrNIZKSimForkPass {m k : ℕ} {Control : Type}
   let rawProg : OracleComp RawWordSpec (List Bool × List Bool) :=
     savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
       c e keyC keyD (n, F.encode d u, coins)
-  have hR : IsQueryBounded rawProg B :=
-    isQueryBounded_savedWordReplay machine _ (fun _ _ => IsCostBounded.query _) c e keyC keyD n
-      (F.encode d u) coins
   let st₀ : NIZKTypedState F d m src.Coins := ⟨[], [], 0, trs⟩
-  let valid : ZMod (F.order d) → F.Carrier d → Bool := F.schnorrNIZKValid d checkWitness
-  obtain ⟨q', u', heval, hcanon, -, hcount, hlen, hlog⟩ := run_nizkNativeHandler_agree F
-    checkWitness (simSigner src valid) banks trs (List.ofFn answers) default B
+  let valid := F.schnorrNIZKValid d checkWitness
+  have hagree := run_nizkNativeHandler_agree F checkWitness (simSigner src valid) banks trs
+    (List.ofFn answers) default B
     (nizkForkStep_sim_agree F checkWitness src.eval src.coins.support_nonempty.some banks trs
       (List.ofFn answers) default B hansEq hmatch)
-    hR st₀ [] 0 ⟨by simp [st₀], by simp [st₀]⟩ (by simp [st₀]) (by omega) (by simp [st₀, B])
-  generalize hrun : OracleComp.runWithAnswers default
+    (isQueryBounded_savedWordReplay machine (fun op word => OracleComp.query (spec := RawWordSpec)
+      (op, word)) (fun _ _ => IsCostBounded.query _) c e keyC keyD n (F.encode d u) coins)
+    st₀ [] 0 ⟨by simp [st₀], by simp [st₀]⟩ (by simp [st₀]) (by omega) (by simp [st₀])
+  rcases hrun : OracleComp.runWithAnswers default
     ((OracleComp.interpret (F.nizkTypedSimRawStep d checkWitness (simSigner src valid)) rawProg).run
-      st₀) ((List.ofFn answers).drop st₀.count) = run at heval hcanon hcount hlen
-  obtain ⟨⟨out, st⟩, qs⟩ := run
-  simp only [st₀, List.drop_zero, Nat.zero_add] at hrun hcount hcanon hlen
-  have hforge : (OracleComp.interpret (ForkingReduction.handler (simSigner src valid))
-      ((F.schnorrNIZKSimProver machine c e keyC keyD n d m decodeOuter checkWitness u).prove
-        coins)).run st₀ =
-      Prod.map (F.decodeNIZKOutput d decodeOuter u) id <$>
-        (OracleComp.interpret (F.nizkTypedSimRawStep d checkWitness (simSigner src valid))
-          rawProg).run st₀ := by
-    simp only [schnorrNIZKSimProver, rawProg]
-    rw [savedWordReplay_eq_interpret, OracleComp.interpret_map, OracleComp.interpret_interpret,
-      StateT.run_map]
-    rfl
-  have hfin := schnorrNIZKForkFinish_agree F hm decodeOuter u (List.ofFn answers)
-    default out st q' u' qs hcanon hcount (by
-      rw [List.length_ofFn]
-      omega)
+      st₀) ((List.ofFn answers).drop st₀.count) with ⟨⟨out, st⟩, qs⟩
+  rw [hrun] at hagree
+  obtain ⟨q', u', heval, hcanon, -, hcount, hlen, hlog⟩ := hagree
+  simp only [st₀, List.drop_zero, Nat.zero_add] at hrun hcount
+  have hfin := schnorrNIZKForkFinish_agree F hm decodeOuter u (List.ofFn answers) default out st q'
+    u' qs hcanon hcount (by simp only [List.length_ofFn]; omega)
   rw [List.length_ofFn] at hfin
-  refine ⟨F.schnorrNIZKForkFinish d decodeOuter (F.encode d u) ((List.ofFn answers).map List.ofFn)
-    (out, nizkNativeState F d st q' u'), ?_, ?_, by simpa [schnorrNIZKForkFinish, nizkNativeState]
-      using hlog, ?_⟩
-  · simp only [schnorrNIZKForkPass, schnorrNIZKForkRun, interpret_sumHandler_savedWordReplay,
-      ProbComp.eval_map, hansEq]
-    change (ProbComp.eval ((OracleComp.interpret (nizkNativeHandler F d checkWitness banks)
-      rawProg).run (nizkNativeState F d st₀ [] 0))).map _ = _
-    rw [heval, PMF.pure_map]
-  · simp only [simForkingProg, ForkingReduction.program, OracleComp.runWithAnswers_bind]
-    rw [hforge, OracleComp.runWithAnswers_map, hrun]
-    exact hfin.1
-  · simp only [simForkingProg, ForkingReduction.program, OracleComp.runWithAnswers_bind]
-    rw [hforge, OracleComp.runWithAnswers_map, hrun]
-    exact hfin.2
+  dsimp only [OracleComp.forkingAlgorithm, simForkingProg, ForkingReduction.program,
+    schnorrNIZKSimProver]
+  dsimp only [rawProg, st₀] at hrun
+  rw [OracleComp.runWithAnswers_bind, savedWordReplay_eq_interpret, OracleComp.interpret_map,
+    OracleComp.interpret_interpret, StateT.run_map, OracleComp.runWithAnswers_map,
+    show (fun q => OracleComp.interpret (ForkingReduction.handler (simSigner src valid))
+      (F.schnorrNIZKSimRoute d m checkWitness q.1 q.2)) =
+      F.nizkTypedSimRawStep d checkWitness (simSigner src valid) from rfl, hrun]
+  refine ⟨F.schnorrNIZKForkFinish d decodeOuter (F.encode d u)
+      ((List.ofFn answers).map List.ofFn) (out, nizkNativeState F d st q' u'),
+    ?_, hfin.1, by simpa [schnorrNIZKForkFinish, nizkNativeState] using hlog, hfin.2⟩
+  simp only [schnorrNIZKForkPass, schnorrNIZKForkRun, interpret_sumHandler_savedWordReplay,
+    ProbComp.eval_map, hansEq]
+  exact (congrArg (PMF.map _) heval).trans (PMF.pure_map ..)
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
