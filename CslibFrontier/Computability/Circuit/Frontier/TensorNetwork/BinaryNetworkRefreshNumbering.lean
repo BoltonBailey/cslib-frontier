@@ -23,6 +23,7 @@ three kinds of physical slots directly on the new level.
 * `RefreshNumbering.base` and `RefreshNumbering.arrival` route the block and port.
 * `RefreshNumbering.input` splits the old lane into a port and suffix.
 * `RefreshNumbering.output` sends physical slots to numbered darts of the refreshed level.
+* `RefreshNumbering.nodes_trans` identifies the numbering transition with `vertices`.
 -/
 
 @[expose] public section
@@ -91,5 +92,18 @@ def output (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
     · change (finProdFinEquiv (x, finRotate _ j), g + 0) =
         (finProdFinEquiv (x, finRotate _ j), g)
       rw [add_zero]
+
+/-- Move the reserved port into the base index without changing the suffix. -/
+def vertices (n p r : ℕ) :
+    Fin n × BitString (p + r) ≃ Fin (n * 2 ^ p) × BitString r :=
+  ((Equiv.refl (Fin n)).prodCongr (portSplit p r)).trans
+    ((Equiv.prodAssoc _ _ _).symm.trans (finProdFinEquiv.prodCongr (Equiv.refl _)))
+
+/-- The physical input and output numberings induce exactly this position map. -/
+theorem nodes_trans {n p r d₀ pad : ℕ} {D : Type}
+    (A : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
+    (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀) :
+    (input A).nodes.trans (output A ports hn nl slots).nodes = vertices n p r := by
+  ext x <;> rfl
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
