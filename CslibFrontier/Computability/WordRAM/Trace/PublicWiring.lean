@@ -109,12 +109,10 @@ abbrev Row (r k : ℕ) := Column r → Fin (2 ^ k)
 @[expose] def header {r k : ℕ} (y : Row r k) : BitString (2 * k) :=
   buses k ![(y .status).val,(y .value).val]
 
-private theorem lowBits_word (n x : ℕ) (h : Fits n x) :
+private theorem lowBits_word (n x : ℕ) :
     BitString.lowBits n x = List.ofFn (word n x) := by
-  have e : (Fin.ofNat (2 ^ n) x) = (⟨x,h⟩ : Fin (2 ^ n)) := Fin.ext (Nat.mod_eq_of_lt h)
-  unfold word
-  rw [e]
-  exact BitString.lowBits_eq_ofFn_equivFin_symm n (⟨x,h⟩ : Fin (2 ^ n))
+  rw [word, ← BitString.lowBits_eq_ofFn_equivFin_symm, Fin.val_ofNat,
+    BitString.lowBits_mod_two_pow]
 
 /-- The computed address is exact, including the out-of-bounds and terminal cases. -/
 theorem address_correct (f : AddressFamily) {r k : ℕ} (L : ℕ) (y : Row r k) :
@@ -127,9 +125,7 @@ theorem address_correct (f : AddressFamily) {r k : ℕ} (L : ℕ) (y : Row r k) 
   simp only [Fin.val_zero, Fin.val_one, Matrix.cons_val_zero, Matrix.cons_val_one] at h0 h1
   unfold header
   simp only [addressTape, h0, h1]
-  apply lowBits_word
-  split <;> exact (by first | exact (min_le_right _ _).trans_lt (pc_table_bounds L).1
-                            | exact (pc_table_bounds L).1)
+  exact lowBits_word _ _
 
 /-- Attach the generated address bank to one shared ROM and all of its request outputs. -/
 @[expose] def fetchRows (f : AddressFamily) {r : ℕ} (w k t : ℕ) (p : List (Instruction .exact r)) :
@@ -168,5 +164,94 @@ theorem fetchRows_correct (f : AddressFamily) {r : ℕ} (w k t : ℕ) (p : List 
         List.getElem?_eq_none (by omega : p.length ≤ ((ys j) .value).val)]
       simp
   · simp
+
+/-! ## Selecting the running or terminal comparison words -/
+
+private def words (k : ℕ) (v : Fin 10 → ℕ) : List Bool :=
+  (List.finRange 10).flatMap (fun i => BitString.lowBits k (v i))
+
+private theorem words_poly {α : Type} {enc : α ↪ List Bool} {k : α → ℕ}
+    (v : α → Fin 10 → ℕ) (hk : ComputableInPolyTime k enc encUnary)
+    (hv : ∀ i, ComputableInPolyTime (fun x => v x i) enc encNat) :
+    ComputableInPolyTime (fun x => words (k x) (v x)) enc encBits := by
+  suffices ∀ is : List (Fin 10), ComputableInPolyTime
+      (fun x => is.flatMap (fun i => BitString.lowBits (k x) (v x i))) enc encBits from
+    this (List.finRange 10)
+  intro is
+  induction is with
+  | nil => exact const []
+  | cons i is ih => exact bitsAppend (bitsLow hk (hv i)) ih
+
+private theorem words_eq {k : ℕ} (v : Fin 10 → ℕ) :
+    words k v = List.ofFn (buses k v) := by
+  rw [buses, BitString.ofFn_blocksEquiv_symm]
+  simp only [words, List.flatMap_def, List.ofFn_eq_map, lowBits_word]
+
+/-- Terminal selection on thirteen physical words. The first ten words are an unchanged
+running comparison. The final three are the prior status, load claim, and binary choice. -/
+@[expose] def normalize (v : Fin 13 → ℕ) (i : Fin 10) : ℕ :=
+  if v 10 = 0 then v (Fin.castLE (by decide) i)
+  else
+    let ok := v 11 = 0 ∧ v 12 = 0
+    let mode := if ok then (if v 10 = 1 then 4 else if v 10 = 2 then 2 else 0) else 0
+    let a := if ok ∧ v 10 = 1 then v 5 else 0
+    if i = 0 then mode else if i = 1 then a else if i = 4 then v 4 else if i = 9 then v 9 else 0
+
+/-- Tape evaluator selecting the complete inputs of one successor-word comparator. -/
+def selectTape (p : ℕ × ℕ) (u : List Bool) : List Bool :=
+  words p.2 (normalize (fun i => getWord p.2 u i.val))
+
+/-- The row width controls both the terminal selector and its physical output buses. -/
+abbrev SelectFamily := BusFamily (fun p => 13 * p.2) (fun p => 10 * p.2) selectTape
+
+/-- Generate the terminal/active choice gates, including both canonical padding tests. -/
+theorem exists_select : Nonempty SelectFamily := by
+  have hk := snd encNat encUnary
+  apply compile (unary_mul' (const 13) hk) (unary_mul' (const 10) hk) _ ?_
+  · let par := fst params encBits
+    have hw := hk.comp par
+    have hu := snd params encBits
+    apply words_poly _ hw
+    intro i
+    have hv (j : Fin 13) := getWord_poly hw hu j.val
+    have hcmp := hv (Fin.castLE (by decide) i)
+    have h4 := hv 4
+    have h5 := hv 5
+    have h9 := hv 9
+    have h10 := hv 10
+    have h11 := hv 11
+    have h12 := hv 12
+    unfold normalize
+    dsimp only
+    apply ite_decide (by fun_prop) hcmp
+    split_ifs <;> fun_prop
+  · intro p u
+    unfold selectTape words
+    simp [List.length_flatMap]
+    omega
+
+/-- The selector reads the status, claim and choice exactly. The forwarded words and the
+output modes need no fit hypotheses because both buses retain the same low bits. -/
+theorem select_correct (f : SelectFamily) (k : ℕ) (v : Fin 13 → ℕ)
+    (hs : Fits k (v 10)) (hq : Fits k (v 11)) (hb : Fits k (v 12)) :
+    (f.circuitry (0, k)).eval interpretation (buses k v) = buses k (normalize v) := by
+  apply List.ofFn_inj.mp
+  rw [f.correct, selectTape, words_eq]
+  let u : Fin 13 → ℕ := fun i => getWord k (List.ofFn (buses k v)) i.val
+  have hu (i : Fin 13) : word k (u i) = word k (v i) := by
+    simp only [u, getWord, BitString.listBlock_ofFn, buses, BitString.block_blocksEquiv_symm,
+      ofBits_ofFn, word, Equiv.apply_symm_apply]
+    apply congrArg (BitString.equivFin k).symm
+    apply Fin.ext
+    simp only [Fin.val_ofNat, Nat.mod_mod]
+  change List.ofFn (buses k (normalize u)) = _
+  apply congrArg List.ofFn
+  apply congrArg BitString.blocksEquiv.symm
+  funext i
+  have h10 : u 10 = v 10 := getWord_buses v 10 hs
+  have h11 : u 11 = v 11 := getWord_buses v 11 hq
+  have h12 : u 12 = v 12 := getWord_buses v 12 hb
+  simp only [normalize, h10, h11, h12]
+  split_ifs <;> first | rfl | exact hu _
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicWiring
