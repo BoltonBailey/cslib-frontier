@@ -85,6 +85,56 @@ theorem loop_permuteRows {B : Basis} {r w ticks count width : ℕ} (visit : Code
   refine ⟨y, ?_, fixed, fun i c => saved i c i.isLt, frame⟩
   simpa only [Nat.sub_zero, Nat.mul_comm count] using run
 
+/-- Each visit writes a rectangular block given by its cells and preserves all other words.
+The caller tracks the loop registers. The scan tracks the completed blocks and memory frame. -/
+theorem loop_writeBlocks {B : Basis} {r w ticks count height width : ℕ} (visit : Code B r)
+    (index limit : Fin r) (x : Data r) (base : ℕ)
+    (cells : Fin count → Fin height → Fin width → ℕ)
+    (state : ℕ → Data r → Prop) (initial : state 0 x)
+    (test : ∀ k z, state k z → ((Cond.lt index limit).Holds z ↔ k < count))
+    (step : ∀ (j : Fin count) z, state j.val z →
+      (∀ a, a < base ∨ base + count * (width * height) ≤ a → z.mem a = x.mem a) →
+      let dst := base + j.val * (width * height)
+      ∃ y, ExecWithin w visit z y ticks ∧ state (j.val + 1) y ∧
+        (∀ (i : Fin height) (c : Fin width), y.mem (dst + width * i.val + c.val) = cells j i c) ∧
+        ∀ a, a < dst ∨ dst + width * height ≤ a → y.mem a = z.mem a) :
+    ∃ y, ExecWithin w (.loop (.lt index limit) visit) x y ((ticks + 2) * count + 2) ∧
+      state count y ∧
+      (∀ (j : Fin count) (i : Fin height) (c : Fin width),
+        y.mem (base + j.val * (width * height) + width * i.val + c.val) =
+        cells j i c) ∧
+      ∀ a, a < base ∨ base + count * (width * height) ≤ a → y.mem a = x.mem a := by
+  let pos : Fin height × Fin width ≃ Fin (width * height) :=
+    finProdFinEquiv.trans (finCongr (Nat.mul_comm ..))
+  let flat (j : Fin count) (k : Fin (width * height)) := Function.uncurry (cells j) (pos.symm k)
+  have addr (d : ℕ) (i : Fin height) (c : Fin width) :
+      d + (pos (i, c)).val = d + width * i.val + c.val := by
+    change d + (c.val + width * i.val) = _
+    omega
+  have read (j : Fin count) (i : Fin height) (c : Fin width) :
+      flat j (pos (i, c)) = cells j i c := by simp [flat]
+  have run := loop_permuteRows (w := w) (ticks := ticks) visit (.lt index limit) x base
+    (Equiv.refl _) flat state initial test
+  simp only [Equiv.refl_apply, Nat.mul_comm (width * height)] at run
+  obtain ⟨y, trace, done, saved, frame⟩ := run (by
+    intro j z hz old
+    obtain ⟨y, trace, next, stored, outside⟩ := step j z hz old
+    refine ⟨y, trace, next, ?_⟩
+    let d := base + j.val * (width * height)
+    funext a
+    by_cases inside : d ≤ a ∧ a < d + width * height
+    · let k : Fin (width * height) := ⟨a - d, by omega⟩
+      have eq : a = d + k.val := (Nat.add_sub_of_le inside.1).symm
+      rw [eq, writeWords_add_fin]
+      obtain ⟨⟨i, c⟩, hk⟩ := pos.surjective k
+      rw [← hk, addr, read]
+      exact stored i c
+    · rw [writeWords_of_not_owns inside]
+      exact outside a (by change a < d ∨ d + width * height ≤ a; omega))
+  refine ⟨y, trace, done, ?_, frame⟩
+  intro j i c
+  rw [← addr, saved, read]
+
 /-- A register-controlled loop writes records in an arbitrary destination order.
 Setting the permutation to the identity gives a sequential table scan. -/
 theorem loop_scatterRows {B : Basis} {r w ticks count width : ℕ} (visit : Code B r)
