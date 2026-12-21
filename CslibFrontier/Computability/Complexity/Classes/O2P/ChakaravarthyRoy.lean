@@ -13,20 +13,16 @@ public import CslibFrontier.Computability.Complexity.Classes.O2P
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 
-import CslibFrontier.Computability.Circuit.Boolean.Advice
-import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Foundations.Combinatorics.Lautemann
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Chakaravarthy–Roy theorem: `NP ⊆ P/poly ↔ PH = O₂P ↔ SAT ∈ O₂P`
+# Chakaravarthy–Roy theorems: `BPP ⊆ O₂P` and `NP ⊆ P/poly ↔ PH = O₂P ↔ SAT ∈ O₂P`
 
 Venkatesan T. Chakaravarthy and Sambuddha Roy ([ChakaravarthyRoy2006]) sharpened both the
 Karp–Lipton theorem (`PH = Σ₂`) and the Cai–Sengupta theorem (`PH = S₂P`) to an exact
@@ -40,6 +36,11 @@ biconditional with oblivious symmetric alternation `O₂P`:
 * **`PH_eq_O2P_of_SAT`**: under `SAT ∈ P/poly`, `PH enc = O2P enc` for every encoding `enc`.
 * **`NP_subset_PPolyOn_iff_PH_eq_O2P`**: `NP encBits ⊆ PPolyOn encBits ↔ PH encBits = O2P encBits`.
 * **`SAT_mem_PPolyOn_iff_SAT_mem_O2P`**: `SAT ∈ PPolyOn encCNF ↔ SAT ∈ O2P encCNF`.
+* **`BPP_subset_O2P`**: `BPP enc ⊆ O2P enc` for every instance encoding `enc`
+  ([GajulapalliLiVolkovich2024], Section 1.1.2, p. 23:3, footnote 4, and Section 2.1, Definition
+  10, p. 23:9; historically introduced in [ChakaravarthyRoy2006]), proved by amplifying the error
+  exponent and taking simultaneous Lautemann shift covers and refuting challenge tuples over all
+  `≤ 2 ^ n` encoded inputs of length `n`.
 
 ## Main results
 
@@ -47,10 +48,14 @@ biconditional with oblivious symmetric alternation `O₂P`:
 * `Cslib.Complexity.PH_eq_O2P_of_SAT`: `SAT ∈ P/poly ⇒ PH = O₂P`.
 * `Cslib.Complexity.NP_subset_PPolyOn_iff_PH_eq_O2P`: `NP ⊆ P/poly ↔ PH = O₂P`.
 * `Cslib.Complexity.SAT_mem_PPolyOn_iff_SAT_mem_O2P`: `SAT ∈ P/poly ↔ SAT ∈ O₂P`.
+* `Cslib.Complexity.BPP_subset_O2P`: `BPP ⊆ O₂P`.
 
 ## References
 
 * [V. T. Chakaravarthy and S. Roy, *Oblivious Symmetric Alternation*][ChakaravarthyRoy2006]
+* [K. Gajulapalli, Z. Li, and I. Volkovich, *Oblivious Complexity Classes Revisited: Lower Bounds
+  and Hierarchies*, Section 1.1.2 (p. 23:3, footnote 4) and Section 2.1 Definition 10
+  (p. 23:9)][GajulapalliLiVolkovich2024]
 * [R. M. Karp and R. J. Lipton, *Some connections between nonuniform and uniform complexity
   classes*][KarpLipton1980]
 * [J.-Y. Cai, *$S_2^p \subseteq \mathrm{ZPP}^{\mathrm{NP}}$*][Cai2007]
@@ -311,5 +316,143 @@ theorem SAT_mem_PPolyOn_iff_SAT_mem_O2P :
     rw [← PH_eq_O2P_of_SAT hSAT]
     exact SigmaP_subset_PH 1 (SigmaP_one (enc := encCNF) ▸ SAT.mem_NP)
   · exact fun h => O2P_subset_PPolyOn h
+
+/-! ### Chakaravarthy–Roy: `BPP ⊆ O₂P` -/
+
+section BPPToO2P
+
+open Finset
+
+private theorem two_mul_bppO2PShifts_le_two_pow (m₀ n : ℕ) :
+    2 * (12 * (m₀ + n + 12) * m₀ + n + 1) ≤ 2 ^ (m₀ + n + 12) := by
+  have hpow (t : ℕ) : 24 * (t + 13) * (t + 13) ≤ 2 ^ (t + 12) := by
+    induction t with
+    | zero => decide
+    | succ k ih =>
+      calc 24 * (k + 1 + 13) * (k + 1 + 13)
+          ≤ 2 * (24 * (k + 13) * (k + 13)) := by nlinarith
+        _ ≤ 2 * 2 ^ (k + 12) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ (k + 1 + 12) := by rw [← pow_succ', show k + 12 + 1 = k + 1 + 12 by omega]
+  exact (by nlinarith : 2 * (12 * (m₀ + n + 12) * m₀ + n + 1) ≤
+    24 * (m₀ + n + 13) * (m₀ + n + 13)).trans (hpow (m₀ + n))
+
+/-- Lift a per-instance `ErrorExponentAt` bound on `S` across an injective encoding `enc` to a
+uniform error bound over all `n`-bit strings `x : BitString n`. -/
+private theorem card_filter_exists_enc_error_le {e p : Polynomial ℕ} {V : α × List Bool → Bool}
+    {S : Set α} {b : Bool} (herr : ∀ a ∈ S, ErrorExponentAt enc e p V a b) (n : ℕ)
+    (x : BitString n) [DecidablePred fun r : BitString (p.eval n) =>
+      ∃ a : α, enc a = List.ofFn x ∧ a ∈ S ∧ V (a, List.ofFn r) = !b] :
+    2 ^ e.eval n *
+        #{r : BitString (p.eval n) |
+          ∃ a : α, enc a = List.ofFn x ∧ a ∈ S ∧ V (a, List.ofFn r) = !b} ≤
+      2 ^ p.eval n := by
+  by_cases hex : ∃ a : α, enc a = List.ofFn x ∧ a ∈ S
+  · obtain ⟨a, ha, haS⟩ := hex
+    cases show (enc a).length = n by rw [ha, List.length_ofFn]
+    have hfilt : (univ.filter fun r : BitString (p.eval (enc a).length) =>
+        ∃ c : α, enc c = List.ofFn x ∧ c ∈ S ∧ V (c, List.ofFn r) = !b) =
+        univ.filter fun r : BitString (p.eval (enc a).length) => V (a, List.ofFn r) = !b :=
+      Finset.ext fun r => by
+        simp only [mem_filter, mem_univ, true_and]
+        exact ⟨fun ⟨c, hc, _, hVc⟩ =>
+          (congrArg (fun d => V (d, List.ofFn r))
+            (enc.injective (hc.trans ha.symm))).symm.trans hVc,
+          fun hVa => ⟨a, ha, haS, hVa⟩⟩
+    exact hfilt ▸ herr a haS
+  · rw [card_eq_zero.2 (filter_eq_empty_iff.2 fun _ _ ⟨a, ha, haS, _⟩ => hex ⟨a, ha, haS⟩)]
+    simp
+
+/-- Input-oblivious shift-cover verifier for `BPP ⊆ O₂P`: checks whether each of `k` challenge
+blocks from the NO witness is covered by at least one of `s` shift blocks from the YES witness. -/
+private def bppO2PVerifier (enc : α ↪ List Bool) (pAmp sPoly kPoly : Polynomial ℕ)
+    (V : α × List Bool → Bool) (x : α × List Bool) : Bool :=
+  let n := (enc x.1).length
+  let m := pAmp.eval n
+  let s := sPoly.eval n
+  let k := kPoly.eval n
+  (List.range k).all fun j =>
+    (List.range s).any fun i =>
+      V (x.1, List.zipWith Bool.xor (BitString.listRow m j (x.2.drop (s * m)))
+        (BitString.listRow m i (x.2.take (s * m))))
+
+private theorem bppO2PVerifier_append_eq_true {pAmp sPoly kPoly : Polynomial ℕ}
+    {V : α × List Bool → Bool} {a : α} {n : ℕ} {y z : List Bool}
+    (ha : (enc a).length = n) (hy : y.length = sPoly.eval n * pAmp.eval n) :
+    bppO2PVerifier enc pAmp sPoly kPoly V (a, y ++ z) = true ↔
+      ∀ j : Fin (kPoly.eval n), ∃ i : Fin (sPoly.eval n),
+        V (a, List.ofFn (BitString.block (BitString.ofList (kPoly.eval n * pAmp.eval n) z) j +
+          BitString.block (BitString.ofList (sPoly.eval n * pAmp.eval n) y) i)) = true := by
+  simp only [bppO2PVerifier, ha, List.all_eq_true, List.mem_range, List.any_eq_true,
+    List.drop_left' hy, List.take_left' hy]
+  refine ⟨fun h j => ?_, fun h j hj => ?_⟩
+  · obtain ⟨i, hi, hVi⟩ := h j.val j.isLt
+    exact ⟨⟨i, hi⟩, by rwa [BitString.listRow_eq_ofFn _ j z,
+      BitString.listRow_eq_ofFn _ ⟨i, hi⟩ y, ← BitString.ofFn_add] at hVi⟩
+  · obtain ⟨i, hVi⟩ := h ⟨j, hj⟩
+    exact ⟨i.val, i.isLt, by rwa [BitString.listRow_eq_ofFn _ ⟨j, hj⟩ z,
+      BitString.listRow_eq_ofFn _ i y, ← BitString.ofFn_add]⟩
+
+end BPPToO2P
+
+/-- **Chakaravarthy–Roy (`BPP ⊆ O₂P`)** ([GajulapalliLiVolkovich2024], Section 1.1.2, p. 23:3,
+footnote 4, and Section 2.1, Definition 10, p. 23:9; historically introduced in
+[ChakaravarthyRoy2006]): amplifying a `BPP` verifier and taking a union bound over all `≤ 2 ^ n`
+inputs of encoded length `n` yields input-oblivious Lautemann shift covers for YES instances and
+input-oblivious refuting challenge tuples for NO instances. -/
+theorem BPP_subset_O2P : BPP enc ⊆ O2P enc := by
+  rintro A ⟨p₀, V₀, hV₀, hdec⟩
+  set e : Polynomial ℕ := p₀ + Polynomial.X + Polynomial.C 12
+  set pAmp : Polynomial ℕ := 12 * e * p₀
+  let V : α × List Bool → Bool := Complexity.repeatMajority enc (6 * e) p₀ V₀
+  have hV := computableInPolyTime_repeatMajority hV₀ (6 * e) p₀
+  have hAmp : DecidesWithErrorExponent enc e pAmp V A := hdec.repeatMajority e
+  set sPoly : Polynomial ℕ := pAmp + Polynomial.X + 1
+  set kPoly : Polynomial ℕ := sPoly * pAmp + Polynomial.X + 1
+  refine ⟨sPoly * pAmp, kPoly * pAmp, bppO2PVerifier enc pAmp sPoly kPoly V,
+    by polytime [bppO2PVerifier], fun n => ?_⟩
+  classical
+  set m₀ := p₀.eval n
+  set E := e.eval n
+  set m := pAmp.eval n
+  set s := sPoly.eval n
+  set k := kPoly.eval n
+  have hparams : E = m₀ + n + 12 ∧ m = 12 * E * m₀ ∧ s = m + n + 1 ∧ k = s * m + n + 1 := by
+    simp [E, e, m, pAmp, s, sPoly, k, kPoly, m₀]
+  obtain ⟨u, hu⟩ := BitString.exists_forall_forall_exists_add_mem (e := E) (s := s)
+    (fun x : BitString n => Finset.univ.filter fun r : BitString m =>
+      ¬ (∃ a : α, enc a = List.ofFn x ∧ a ∈ A ∧ V (a, List.ofFn r) = false))
+    (fun x => by
+      simpa [Finset.compl_filter] using
+        card_filter_exists_enc_error_le (S := A) (b := true) (fun a => (hAmp a).1) n x)
+    (by
+      rw [BitString.card, ← pow_add]
+      exact Nat.pow_lt_pow_right one_lt_two
+        (lt_of_lt_of_le (by omega : n + m < 1 * s) (Nat.mul_le_mul_right s (by omega))))
+  obtain ⟨zVec, hzVec⟩ := BitString.exists_forall_exists_forall_add_notMem (e := E) (s := s)
+    (k := k) (fun x : BitString n => Finset.univ.filter fun r : BitString m =>
+      ∃ a : α, enc a = List.ofFn x ∧ a ∈ Aᶜ ∧ V (a, List.ofFn r) = true)
+    (fun x => card_filter_exists_enc_error_le (S := Aᶜ) (b := false) (fun a => (hAmp a).2) n x)
+    (by
+      rw [hparams.2.2.1, hparams.2.1, hparams.1]
+      exact two_mul_bppO2PShifts_le_two_pow m₀ n)
+    (by
+      rw [BitString.card, ← pow_add]
+      exact Nat.pow_lt_pow_right one_lt_two (by omega))
+  let y : List Bool := List.ofFn (BitString.blocksEquiv.symm u)
+  let z : List Bool := List.ofFn (BitString.blocksEquiv.symm zVec)
+  have hy_len : y.length = s * m := by simp [y]
+  refine ⟨y, z, by simpa [s, m] using hy_len, by simp [z, k, m], fun a ha => ?_⟩
+  have ha_ofFn : enc a = List.ofFn (BitString.ofList n (enc a)) := (BitString.ofFn_ofList ha).symm
+  refine ⟨fun hmem z' _ => (bppO2PVerifier_append_eq_true ha hy_len).2 fun j => ?_,
+    fun hnot y' hy' => Bool.eq_false_iff.2 fun htrue => ?_⟩
+  · obtain ⟨i, hi⟩ := hu (BitString.ofList n (enc a))
+      (BitString.block (BitString.ofList (k * m) z') j)
+    exact ⟨i, by simpa only [y, BitString.ofList_ofFn, BitString.block_blocksEquiv_symm] using
+      Bool.eq_true_of_not_eq_false fun hf => (Finset.mem_filter.1 hi).2 ⟨a, ha_ofFn, hmem, hf⟩⟩
+  · obtain ⟨j, hj⟩ := hzVec (BitString.ofList n (enc a))
+      (BitString.block (BitString.ofList (s * m) y'))
+    obtain ⟨i, hVi⟩ := (bppO2PVerifier_append_eq_true ha (by simpa [s, m] using hy')).1 htrue j
+    exact hj i (Finset.mem_filter.2 ⟨Finset.mem_univ _, a, ha_ofFn, hnot, by
+      simpa only [z, BitString.ofList_ofFn, BitString.block_blocksEquiv_symm] using hVi⟩)
 
 end Cslib.Complexity

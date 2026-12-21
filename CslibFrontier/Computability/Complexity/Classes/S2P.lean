@@ -433,32 +433,25 @@ theorem MA_subset_S2P : MA enc ⊆ S2P enc := by
         (by simp [Nat.succ_eq_add_one]; nlinarith : _ ≤ 2 * (24 * (t + 12) * (t + 12))).trans <|
           (Nat.mul_le_mul_left 2 ih).trans_eq (Nat.add_right_comm t 1 12 ▸ (pow_succ' 2 _).symm)) t
       simp [s, sPoly, pAmp, e]; nlinarith [hsq (p₀.eval (enc a).length)]
-    let B (yu : BitString W × (Fin s → BitString m)) := Fintype.piFinset fun _ : Fin k =>
-      univ.filter fun r => ∃ i, V (a, List.ofFn yu.1 ++ List.ofFn (r + yu.2 i)) = true
-    obtain ⟨zv, -, hzv⟩ := exists_mem_notMem_of_card_lt_card (s := univ.biUnion B) (t := univ) <|
-      Nat.lt_of_mul_lt_mul_left (a := 2 ^ k) <|
-        ((Nat.mul_le_mul_left (2 ^ k) card_biUnion_le).trans_eq (Finset.mul_sum ..)).trans_lt <|
-          (sum_le_sum (f := fun yu => 2 ^ k * #(B yu)) (g := fun _ => (2 ^ m) ^ k) fun yu _ => by
-            rw [Fintype.card_piFinset_const, ← mul_pow]
-            exact Nat.pow_le_pow_left (by
-              simpa using BitString.two_mul_card_filter_exists_add_mem_le
-                (univ.filter fun r => V (a, List.ofFn yu.1 ++ List.ofFn r) = true)
-                (by simpa [ErrorExponentAt] using (hAmp a).2 ha yu.1) h2s yu.2) k).trans_lt (by
-            simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_fun, Fintype.card_fin,
-              Fintype.card_bool, smul_eq_mul, ← pow_mul, mul_comm m s, ← pow_add]
-            exact Nat.pow_lt_pow_right one_lt_two (by simp [k, kPoly, W, s, m]))
+    obtain ⟨zv, hzv⟩ := BitString.exists_forall_exists_forall_add_notMem (k := k)
+      (fun y₀ : BitString W => univ.filter fun r : BitString m =>
+        V (a, List.ofFn y₀ ++ List.ofFn r) = true)
+      (fun y₀ => by simpa [ErrorExponentAt] using (hAmp a).2 ha y₀) h2s
+      (by
+        rw [BitString.card, ← pow_add]
+        exact Nat.pow_lt_pow_right one_lt_two (by simp [k, kPoly, W, s, m]))
     refine ⟨List.ofFn (BitString.blocksEquiv.symm zv), by simp [k, m],
       fun y hy => Bool.eq_false_iff.2 fun htrue => ?_⟩
     have hyW : q.eval (enc a).length ≤ y.length := by simp [hy]
     simp only [maS2PVerifier, List.take_append_of_le_length hyW, List.drop_append_of_le_length hyW,
       List.all_eq_true, List.mem_range, List.any_eq_true] at htrue
-    exact hzv (mem_biUnion.2 ⟨(BitString.ofList W (y.take W),
-      BitString.block (BitString.ofList (s * m) (y.drop W))), mem_univ _,
-      Fintype.mem_piFinset.2 fun j => mem_filter.2 ⟨mem_univ _,
-        (htrue j.val j.isLt).elim fun i ⟨hi, hv⟩ => ⟨⟨i, hi⟩, by
-          rw [listRow_append_blocks (by simp [hy]) ⟨i, hi⟩ j] at hv
-          simpa only [W, BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
-            Equiv.apply_symm_apply, BitString.ofFn_ofList (List.length_take_of_le hyW)] using hv⟩⟩⟩)
+    obtain ⟨j, hj⟩ := hzv (BitString.ofList W (y.take W))
+      (BitString.block (BitString.ofList (s * m) (y.drop W)))
+    obtain ⟨i, hi, hv⟩ := htrue j.val j.isLt
+    rw [listRow_append_blocks (by simp [hy]) ⟨i, hi⟩ j] at hv
+    exact hj ⟨i, hi⟩ (mem_filter.2 ⟨mem_univ _, by
+      simpa only [W, BitString.ofList_ofFn, ← BitString.blocksEquiv_apply,
+        Equiv.apply_symm_apply, BitString.ofFn_ofList (List.length_take_of_le hyW)] using hv⟩)
 
 /-- **`BPP ⊆ S₂P`** ([Canetti1996], [RussellSundaram1998]; sharpens Sipser–Lautemann
 `BPP ⊆ Σ₂P ∩ Π₂P`). -/
