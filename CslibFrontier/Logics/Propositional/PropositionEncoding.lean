@@ -93,16 +93,13 @@ private theorem propConnToSum_ofSum (s : Bool ⊕ Bool) : propConnToSum (propCon
   rcases s with (_ | _) | (_ | _) <;> rfl
 
 private def encPropConn : PropConn ↪ List Bool :=
-  ⟨fun c => encSum encBool encBool (propConnToSum c),
-    fun a b h => by
-      have hs := (encSum encBool encBool).injective h
-      rw [← propConnOfSum_toSum a, ← propConnOfSum_toSum b, hs]⟩
+  ⟨fun c => encSum encBool encBool (propConnToSum c), fun _ _ h => by
+    simpa [propConnOfSum_toSum] using
+      congrArg propConnOfSum ((encSum encBool encBool).injective h)⟩
 
 private def propConnDecoder : Decoder encPropConn :=
   (Decoder.sum .bool .bool).map propConnOfSum propConnToSum propConnOfSum_toSum
-    fun s => by
-      change encSum encBool encBool (propConnToSum (propConnOfSum s)) = encSum encBool encBool s
-      rw [propConnToSum_ofSum]
+    fun s => congrArg (encSum encBool encBool) (propConnToSum_ofSum s)
 
 /-- Single token in the postfix (RPN) representation of a `Proposition ℕ`. -/
 private inductive PropToken : Type
@@ -126,17 +123,13 @@ private theorem propTokenToSum_ofSum (s : ℕ ⊕ PropConn) :
   cases s <;> rfl
 
 private def encPropToken : PropToken ↪ List Bool :=
-  ⟨fun t => encSum encNat encPropConn (propTokenToSum t),
-    fun a b h => by
-      have hs := (encSum encNat encPropConn).injective h
-      rw [← propTokenOfSum_toSum a, ← propTokenOfSum_toSum b, hs]⟩
+  ⟨fun t => encSum encNat encPropConn (propTokenToSum t), fun _ _ h => by
+    simpa [propTokenOfSum_toSum] using
+      congrArg propTokenOfSum ((encSum encNat encPropConn).injective h)⟩
 
 private def propTokenDecoder : Decoder encPropToken :=
   (Decoder.sum .nat propConnDecoder).map propTokenOfSum propTokenToSum propTokenOfSum_toSum
-    fun s => by
-      change encSum encNat encPropConn (propTokenToSum (propTokenOfSum s)) =
-        encSum encNat encPropConn s
-      rw [propTokenToSum_ofSum]
+    fun s => congrArg (encSum encNat encPropConn) (propTokenToSum_ofSum s)
 
 private theorem length_encPropToken_atom (v : ℕ) :
     (encPropToken (.atom v)).length = (encNat v).length + 1 := rfl
@@ -243,32 +236,34 @@ theorem length_encProposition_atom (v : ℕ) :
     length_delimit, length_encPropToken_atom]
   omega
 
+private theorem length_encProposition_bin (A B : Proposition ℕ) (c : PropConn) :
+    (encList encPropToken (toRPN A ++ toRPN B ++ [.conn c])).length =
+      (encProposition A).length + (encProposition B).length + 7 := by
+  simp only [encProposition_apply, encList_append, List.length_append,
+    length_encProposition_conn_singleton]
+
 /-- Encoded bit-length of `A ∧ B` under `encProposition`. -/
 theorem length_encProposition_and (A B : Proposition ℕ) :
     (encProposition (.and A B)).length =
-      (encProposition A).length + (encProposition B).length + 7 := by
-  simp only [encProposition_apply, toRPN, encList_append, List.length_append,
-    length_encProposition_conn_singleton]
+      (encProposition A).length + (encProposition B).length + 7 :=
+  length_encProposition_bin A B .and
 
 /-- Encoded bit-length of `A ∨ B` under `encProposition`. -/
 theorem length_encProposition_or (A B : Proposition ℕ) :
     (encProposition (.or A B)).length =
-      (encProposition A).length + (encProposition B).length + 7 := by
-  simp only [encProposition_apply, toRPN, encList_append, List.length_append,
-    length_encProposition_conn_singleton]
+      (encProposition A).length + (encProposition B).length + 7 :=
+  length_encProposition_bin A B .or
 
 /-- Encoded bit-length of `A → B` under `encProposition`. -/
 theorem length_encProposition_imp (A B : Proposition ℕ) :
     (encProposition (.imp A B)).length =
-      (encProposition A).length + (encProposition B).length + 7 := by
-  simp only [encProposition_apply, toRPN, encList_append, List.length_append,
-    length_encProposition_conn_singleton]
+      (encProposition A).length + (encProposition B).length + 7 :=
+  length_encProposition_bin A B .imp
 
 /-- Every proposition has symbol size at most the bit-length of its `encProposition` encoding. -/
 theorem Proposition.size_le_length_encProposition (F : Proposition ℕ) :
-    F.size ≤ (encProposition F).length := by
-  rw [← length_toRPN F, encProposition_apply]
-  exact length_le_length_encList encPropToken (toRPN F)
+    F.size ≤ (encProposition F).length :=
+  length_toRPN F ▸ length_le_length_encList encPropToken (toRPN F)
 
 /-- Upper bound on the encoded bit-length of a proposition in terms of its size and atom
 encoding bound. -/
@@ -277,23 +272,15 @@ theorem length_encProposition_le_of_atoms {F : Proposition ℕ} {B : ℕ}
     (encProposition F).length ≤ (2 * B + 7) * F.size := by
   induction F with
   | atom v =>
-    have hv := hB v (by simp only [Proposition.atoms, List.mem_singleton])
-    simp only [length_encProposition_atom, Proposition.size]
-    omega
-  | falsum =>
-    simp only [length_encProposition_falsum, Proposition.size]
-    omega
+    have := hB v List.mem_cons_self
+    grind [length_encProposition_atom, Proposition.size]
+  | falsum => simp [length_encProposition_falsum, Proposition.size]
   | and A₁ A₂ ih₁ ih₂ | or A₁ A₂ ih₁ ih₂ | imp A₁ A₂ ih₁ ih₂ =>
-    have h₁ := ih₁ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_left _ hv)
-    have h₂ :=
-      ih₂ fun v hv => hB v (by rw [Proposition.atoms]; exact List.mem_append_right _ hv)
-    first
-      | rw [length_encProposition_and, Proposition.size]
-      | rw [length_encProposition_or, Proposition.size]
-      | rw [length_encProposition_imp, Proposition.size]
-    calc (encProposition A₁).length + (encProposition A₂).length + 7
-        ≤ (2 * B + 7) * A₁.size + (2 * B + 7) * A₂.size + (2 * B + 7) * 1 := by omega
-      _ = (2 * B + 7) * (A₁.size + A₂.size + 1) := by ring
+    have := ih₁ fun v hv => hB v (List.mem_append_left _ hv)
+    have := ih₂ fun v hv => hB v (List.mem_append_right _ hv)
+    simp only [length_encProposition_and, length_encProposition_or, length_encProposition_imp,
+      Proposition.size, Nat.mul_add, Nat.mul_one]
+    omega
 
 /-! ### Polynomial-time constructors, decoder, atom listing, and subformula projections -/
 
@@ -379,33 +366,21 @@ private def applyBinaryStack (op : Proposition ℕ → Proposition ℕ → Propo
 
 private theorem applyConn_eq (c : PropConn) (stk : List (Proposition ℕ)) :
     applyConn c stk =
-      if c = .falsum then
-        .falsum :: stk
-      else if c = .and then
-        applyBinaryStack Proposition.and stk
-      else if c = .or then
-        applyBinaryStack Proposition.or stk
-      else
-        applyBinaryStack Proposition.imp stk := by
+      if decide (c = .falsum) then .falsum :: stk
+      else if decide (c = .and) then applyBinaryStack Proposition.and stk
+      else if decide (c = .or) then applyBinaryStack Proposition.or stk
+      else applyBinaryStack Proposition.imp stk := by
   cases c <;> rcases stk with _ | ⟨B, _ | ⟨A, rest⟩⟩ <;> rfl
 
 @[fun_prop]
 private theorem computableInPolyTime_applyConn :
     ComputableInPolyTime (fun p : PropConn × List (Proposition ℕ) => applyConn p.1 p.2)
       (encProd encPropConn (encList encProposition)) (encList encProposition) := by
-  have heq : (fun p : PropConn × List (Proposition ℕ) => applyConn p.1 p.2) =
-      fun p =>
-        if decide (p.1 = .falsum) then
-          .falsum :: p.2
-        else if decide (p.1 = .and) then
-          applyBinaryStack Proposition.and p.2
-        else if decide (p.1 = .or) then
-          applyBinaryStack Proposition.or p.2
-        else
-          applyBinaryStack Proposition.imp p.2 := by
-    funext ⟨c, stk⟩
-    simpa only [decide_eq_true_eq] using applyConn_eq c stk
-  rw [heq]
+  rw [show (fun p : PropConn × List (Proposition ℕ) => applyConn p.1 p.2) = fun p =>
+      if decide (p.1 = .falsum) then .falsum :: p.2
+      else if decide (p.1 = .and) then applyBinaryStack Proposition.and p.2
+      else if decide (p.1 = .or) then applyBinaryStack Proposition.or p.2
+      else applyBinaryStack Proposition.imp p.2 from funext fun ⟨c, stk⟩ => applyConn_eq c stk]
   unfold applyBinaryStack
   polytime
 
@@ -413,12 +388,9 @@ private theorem computableInPolyTime_applyConn :
 private theorem computableInPolyTime_evalRPNStep :
     ComputableInPolyTime (fun p : List (Proposition ℕ) × PropToken => evalRPNStep p.1 p.2)
       (encProd (encList encProposition) encPropToken) (encList encProposition) := by
-  have heq : (fun p : List (Proposition ℕ) × PropToken => evalRPNStep p.1 p.2) =
+  rw [show (fun p : List (Proposition ℕ) × PropToken => evalRPNStep p.1 p.2) =
       fun p => (propTokenToSum p.2).elim (fun v => Proposition.atom v :: p.1)
-        (fun c => applyConn c p.1) := by
-    funext ⟨stk, tok⟩
-    cases tok <;> rfl
-  rw [heq]
+        (fun c => applyConn c p.1) from funext fun ⟨_, tok⟩ => by cases tok <;> rfl]
   exact sumElimWithInput (by polytime) (by polytime) (by polytime)
 
 private theorem length_evalRPNStep_le {ts : List PropToken} (stk : List (Proposition ℕ))
@@ -427,10 +399,9 @@ private theorem length_evalRPNStep_le {ts : List PropToken} (stk : List (Proposi
       (encList encProposition stk).length + (4 * (encList encPropToken ts).length + 15) := by
   cases tok with
   | atom v =>
-    have hmem := length_le_encList_of_mem encPropToken htok
-    simp only [length_encPropToken_atom] at hmem
+    have := length_le_encList_of_mem encPropToken htok
     simp only [evalRPNStep, encList_cons, length_delimit, length_encProposition_atom,
-      List.length_append]
+      List.length_append, length_encPropToken_atom] at this ⊢
     omega
   | conn c =>
     cases c with
@@ -439,11 +410,11 @@ private theorem length_evalRPNStep_le {ts : List PropToken} (stk : List (Proposi
         List.length_append]
       omega
     | and | or | imp =>
-      rcases stk with _ | ⟨B, _ | ⟨A, rest⟩⟩
-      · simp only [evalRPNStep, applyConn]; omega
-      · simp only [evalRPNStep, applyConn]; omega
-      · simp only [evalRPNStep, applyConn, encList_cons, length_delimit, length_encProposition_and,
-          length_encProposition_or, length_encProposition_imp, List.length_append]
+      match stk with
+      | [] | [_] => exact Nat.le_add_right _ _
+      | _ :: _ :: _ =>
+        simp only [evalRPNStep, applyConn, encList_cons, length_delimit, List.length_append,
+          length_encProposition_and, length_encProposition_or, length_encProposition_imp]
         omega
 
 @[fun_prop]
@@ -478,28 +449,21 @@ private def tokenVars : PropToken → List ℕ
 private theorem atoms_eq_flatMap_toRPN (F : Proposition ℕ) :
     F.atoms = (toRPN F).flatMap tokenVars := by
   induction F with
-  | atom _ | falsum =>
-    simp only [Proposition.atoms, toRPN, List.flatMap_cons, List.flatMap_nil, tokenVars,
-      List.append_nil]
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    simp only [Proposition.atoms, toRPN, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      tokenVars, List.append_nil, ihA, ihB]
+  | atom _ | falsum => rfl
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
+    simp [Proposition.atoms, toRPN, tokenVars, ihA, ihB]
 
 private theorem computableInPolyTime_tokenVars :
     ComputableInPolyTime tokenVars encPropToken (encList encNat) := by
-  have heq : tokenVars = fun t => (propTokenToSum t).elim (fun v => [v]) (fun _ => []) := by
-    funext t
-    cases t <;> rfl
-  rw [heq]
+  rw [show tokenVars = fun t => (propTokenToSum t).elim (fun v => [v]) (fun _ => []) from
+    funext fun t => by cases t <;> rfl]
   exact sumElimWithInput computableInPolyTime_propToken_toSum (by fun_prop) (const [])
 
 /-- Listing all atom occurrences of a `Proposition ℕ` is polynomial-time. -/
 @[fun_prop]
 theorem Proposition.computableInPolyTime_atoms :
     ComputableInPolyTime (Proposition.atoms (Atom := ℕ)) encProposition (encList encNat) := by
-  have heq : (Proposition.atoms (Atom := ℕ)) = fun F => (toRPN F).flatMap tokenVars :=
-    funext atoms_eq_flatMap_toRPN
-  rw [heq]
+  rw [funext atoms_eq_flatMap_toRPN]
   exact flatMapWithInput computableInPolyTime_toRPN
     (computableInPolyTime_tokenVars.comp (snd encProposition encPropToken))
 
@@ -535,21 +499,13 @@ on atoms and `⊥`. -/
 private def subStack (F : Proposition ℕ) : List (Proposition ℕ) :=
   evalRPNStack (toRPN F).reverse.tail.reverse
 
-private theorem subStack_binary (A B : Proposition ℕ) (c : PropConn) :
-    evalRPNStack (toRPN A ++ toRPN B ++ [PropToken.conn c]).reverse.tail.reverse = [B, A] := by
-  have hrev : (toRPN A ++ toRPN B ++ [PropToken.conn c]).reverse.tail.reverse =
-      toRPN A ++ toRPN B := by
-    rw [List.reverse_append]
-    simp only [List.reverse_singleton, List.singleton_append, List.tail_cons, List.reverse_reverse]
-  rw [hrev, evalRPNStack, List.foldl_append, foldl_evalRPNStep_toRPN, foldl_evalRPNStep_toRPN]
-
 private theorem subStack_eq (F : Proposition ℕ) :
     (F.leftSub, F.rightSub) = ((subStack F).tail.headD .falsum, (subStack F).headD .falsum) := by
   cases F with
   | atom _ | falsum => rfl
-  | and A B | or A B | imp A B =>
-    simp only [Proposition.leftSub, Proposition.rightSub, subStack, toRPN, subStack_binary]
-    rfl
+  | and _ _ | or _ _ | imp _ _ =>
+    simp [Proposition.leftSub, Proposition.rightSub, subStack, toRPN, evalRPNStack,
+      foldl_evalRPNStep_toRPN]
 
 @[fun_prop]
 private theorem computableInPolyTime_subStack :

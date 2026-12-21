@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Logics.Propositional.CNF.Parity
 import CslibFrontier.Foundations.Data.List.SumBounds
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Ring.BooleanRing
 
 /-!
 # Tseitin formulas
@@ -103,18 +101,13 @@ theorem exists_forall_parityOn_incidence_eq_xor [Finite V]
   suffices hR : R = univ by simpa [R] using (hR ▸ mem_univ w : w ∈ R)
   by_contra hR
   have hu : u ∈ R := by
-    simp only [R, mem_filter, mem_univ, true_and, Bool.xor_self]
-    exact ⟨fun _ => false, fun _ => by simp [parityOn]⟩
+    simpa [R] using ⟨fun _ => false, fun _ => by simp [parityOn]⟩
   obtain ⟨e, he⟩ := ((Multigraph.connected_toSimpleGraph_iff ends).1 hG).2 R ⟨u, hu⟩ hR
   obtain ⟨a, ha, b, hb, hab⟩ := Multigraph.mem_edgeCut.1 he
   obtain ⟨τ, hτ⟩ := by simpa [R] using ha
   have hne : a ≠ b := fun h => mem_compl.1 hb (h ▸ ha)
-  -- flipping `e` moves the parity `1` from `a` to `b`
-  refine mem_compl.1 hb ?_
-  simp only [R, mem_filter, mem_univ, true_and]
-  refine ⟨update τ e !τ e, fun v => ?_⟩
-  rw [parityOn_incidence_update_not, hτ]
-  simp only [Multigraph.mem_incidence_of_ends_eq hab]
+  refine mem_compl.1 hb (mem_filter.2 ⟨mem_univ _, update τ e !τ e, fun v => ?_⟩)
+  simp only [parityOn_incidence_update_not, hτ, Multigraph.mem_incidence_of_ends_eq hab]
   rcases eq_or_ne v a with rfl | hva <;> rcases eq_or_ne v b with rfl | hvb <;> simp [*]
 
 variable [Fintype V]
@@ -126,13 +119,11 @@ theorem parityOn_univ_parityOn_incidence_eq_false (σ : E → Bool) :
   simp only [parityOn_eq_sum]
   rw [sum_comm' (t' := univ) (s' := fun e => {v | v ∈ ends e ∧ ¬(ends e).IsDiag}) (by simp)]
   refine sum_eq_zero fun e _ => ?_
-  obtain ⟨a, b, hab⟩ : ∃ a b, ends e = s(a, b) := Sym2.ind (motive := fun z => ∃ a b, z = s(a, b))
-    (fun a b => ⟨a, b, rfl⟩) (ends e)
+  induction hab : ends e using Sym2.ind with | _ a b =>
   by_cases h : a = b
-  · rw [filter_false_of_mem fun v _ => by simp [hab, h], sum_empty]
-  · rw [show ({v | v ∈ ends e ∧ ¬(ends e).IsDiag} : Finset V) = {a, b} by
-      ext v
-      simp [hab, h], sum_pair h, BooleanRing.add_self]
+  · rw [filter_false_of_mem fun v _ => by simp [h], sum_empty]
+  · rw [show ({v | v ∈ s(a, b) ∧ ¬(s(a, b)).IsDiag} : Finset V) = {a, b} by ext; simp [h],
+      sum_pair h, BooleanRing.add_self]
 
 /-- An assignment satisfying the constraints of all vertices has even total charge. -/
 theorem parityOn_univ_eq_false_of_forall {σ : E → Bool} {χ : V → Bool}
@@ -149,30 +140,26 @@ theorem exists_forall_parityOn_incidence_eq (hG : (Multigraph.toSimpleGraph ends
       parityOn (Multigraph.incidence ends v) σ = ((parityOn univ χ && decide (v = u)) ^^ χ v) := by
   choose τ hτ using exists_forall_parityOn_incidence_eq_xor hG u
   refine ⟨∑ w, if χ w then τ w else 0, fun v => ?_⟩
-  have hite (b x : Bool) : (if b then x else 0) = b * x := by cases b <;> rfl
   have key : parityOn (Multigraph.incidence ends v) (∑ w, if χ w then τ w else 0) =
       ∑ w, χ w * (decide (v = u) + decide (v = w)) := by
     rw [← parityOnAddMonoidHom_apply, map_sum]
     refine sum_congr rfl fun w _ => ?_
-    rw [apply_ite (parityOnAddMonoidHom _), map_zero, parityOnAddMonoidHom_apply, hτ, hite]
-    rfl
-  have hv : ∑ w, χ w * decide (v = w) = χ v := by
-    rw [sum_eq_single v (fun _ _ hw => mul_eq_zero_of_right _ (decide_eq_false hw.symm))
-      (by simp), decide_eq_true rfl]
-    exact mul_one _
-  rw [key, parityOn_eq_sum]
-  simp only [mul_add, sum_add_distrib, ← sum_mul, hv]
+    rw [apply_ite (parityOnAddMonoidHom _), map_zero, parityOnAddMonoidHom_apply, hτ]
+    cases χ w <;> rfl
+  have hv : ∑ w, χ w * decide (v = w) = χ v :=
+    (sum_eq_single v (fun _ _ hw => mul_eq_zero_of_right _ (decide_eq_false hw.symm))
+      (by simp)).trans ((congrArg (χ v * ·) (decide_eq_true rfl)).trans (mul_one _))
+  simp only [key, parityOn_eq_sum, mul_add, sum_add_distrib, ← sum_mul, hv]
   rfl
 
 /-- **Satisfiable subsystems**: on a connected multigraph, the constraints of the vertices of any
 set other than the set of all vertices are satisfiable, whatever the charges. -/
 theorem exists_forall_mem_parityOn_incidence_eq (hG : (Multigraph.toSimpleGraph ends).Connected)
     (χ : V → Bool) {S : Finset V} (hS : S ≠ univ) :
-    ∃ σ : E → Bool, ∀ v ∈ S, parityOn (Multigraph.incidence ends v) σ = χ v := by
-  obtain ⟨u, hu⟩ := Classical.not_forall.1 fun h => hS (eq_univ_of_forall h)
-  obtain ⟨σ, hσ⟩ := exists_forall_parityOn_incidence_eq hG χ u
-  exact ⟨σ, fun v hv => by
-    rw [hσ, decide_eq_false (ne_of_mem_of_not_mem hv hu), Bool.and_false, Bool.false_xor]⟩
+    ∃ σ : E → Bool, ∀ v ∈ S, parityOn (Multigraph.incidence ends v) σ = χ v :=
+  let ⟨u, hu⟩ := Classical.not_forall.1 fun h => hS (eq_univ_of_forall h)
+  (exists_forall_parityOn_incidence_eq hG χ u).imp fun _ hσ v hv => by
+    rw [hσ, decide_eq_false (ne_of_mem_of_not_mem hv hu), Bool.and_false, Bool.false_xor]
 
 end Parity
 
@@ -211,20 +198,20 @@ theorem eval_tseitinFormula_eq_true_iff (σ : E → Bool) :
 [Urquhart][Urquhart1987]. -/
 theorem not_satisfiable_tseitinFormula (h : parityOn univ χ = true) :
     ¬ (tseitinFormula ends χ).Satisfiable :=
-  fun ⟨σ, hσ⟩ => by
-    rw [Tseitin.parityOn_univ_eq_false_of_forall ((eval_tseitinFormula_eq_true_iff σ).1 hσ)] at h
-    exact Bool.false_ne_true h
+  fun ⟨σ, hσ⟩ => Bool.false_ne_true
+    ((Tseitin.parityOn_univ_eq_false_of_forall
+      ((eval_tseitinFormula_eq_true_iff σ).1 hσ)).symm.trans h)
 
 /-- On a connected multigraph, **the Tseitin formula is satisfiable exactly when the total charge
 is even** [Urquhart][Urquhart1987]. -/
 theorem satisfiable_tseitinFormula_iff (hG : (Multigraph.toSimpleGraph ends).Connected) :
-    (tseitinFormula ends χ).Satisfiable ↔ parityOn univ χ = false := by
-  refine ⟨fun ⟨σ, hσ⟩ => Tseitin.parityOn_univ_eq_false_of_forall
-    ((eval_tseitinFormula_eq_true_iff σ).1 hσ), fun h => ?_⟩
-  obtain ⟨u⟩ := hG.nonempty
-  obtain ⟨σ, hσ⟩ := Tseitin.exists_forall_parityOn_incidence_eq hG χ u
-  exact ⟨σ, (eval_tseitinFormula_eq_true_iff σ).2 fun v => by
-    rw [hσ, h, Bool.false_and, Bool.false_xor]⟩
+    (tseitinFormula ends χ).Satisfiable ↔ parityOn univ χ = false :=
+  ⟨fun ⟨σ, hσ⟩ =>
+      Tseitin.parityOn_univ_eq_false_of_forall ((eval_tseitinFormula_eq_true_iff σ).1 hσ),
+    fun h =>
+      let ⟨u⟩ := hG.nonempty
+      let ⟨σ, hσ⟩ := Tseitin.exists_forall_parityOn_incidence_eq hG χ u
+      ⟨σ, (eval_tseitinFormula_eq_true_iff σ).2 fun v => by simp [hσ, h]⟩⟩
 
 /-- If every vertex has at most `k` edges other than self-loops, the clauses of the Tseitin
 formula have at most `k` literals. -/

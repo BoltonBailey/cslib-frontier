@@ -130,20 +130,18 @@ theorem mem_tseitinDefs_of_mem_plaistedGreenbaumDefs {pol : Bool} {A : Propositi
 transformation.** -/
 theorem mem_tseitinCNF_of_mem_plaistedGreenbaumCNF {A : Proposition Atom}
     {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ A.plaistedGreenbaumCNF) :
-    c ∈ A.tseitinCNF := by
-  rcases List.mem_cons.mp hc with rfl | hc
-  · exact List.mem_cons_self
-  · exact List.mem_cons_of_mem _ (mem_tseitinDefs_of_mem_plaistedGreenbaumDefs hc)
+    c ∈ A.tseitinCNF :=
+  (List.mem_cons.mp hc).elim (· ▸ List.mem_cons_self)
+    fun hc => .tail _ (mem_tseitinDefs_of_mem_plaistedGreenbaumDefs hc)
 
 /-- Positive-polarity Plaisted–Greenbaum definitional clauses of a list of propositions are
 Tseitin definitional clauses of those propositions. -/
 theorem mem_tseitinDefs_flatMap_of_mem_plaistedGreenbaumDefs_flatMap
     {fs : List (Proposition Atom)} {c : Clause (Atom ⊕ Proposition Atom)}
     (hc : c ∈ fs.flatMap (Proposition.plaistedGreenbaumDefs true)) :
-    c ∈ fs.flatMap Proposition.tseitinDefs := by
-  rw [List.mem_flatMap] at hc ⊢
-  obtain ⟨A, hA, hcA⟩ := hc
-  exact ⟨A, hA, mem_tseitinDefs_of_mem_plaistedGreenbaumDefs hcA⟩
+    c ∈ fs.flatMap Proposition.tseitinDefs :=
+  let ⟨A, hA, hcA⟩ := List.mem_flatMap.1 hc
+  List.mem_flatMap.2 ⟨A, hA, mem_tseitinDefs_of_mem_plaistedGreenbaumDefs hcA⟩
 
 /-! ### Semantics -/
 
@@ -153,22 +151,18 @@ theorem eval_plaistedGreenbaumCNF_tseitinExtend (v : Atom → Bool) (A : Proposi
     A.plaistedGreenbaumCNF.eval (tseitinExtend v) = A.eval v := by
   cases h : A.eval v
   · simp [plaistedGreenbaumCNF, h]
-  · rw [CNF.eval_eq_true_iff]
-    intro c hc
-    have := (eval_tseitinCNF_tseitinExtend v A).trans h
-    rw [CNF.eval_eq_true_iff] at this
-    exact this c (mem_tseitinCNF_of_mem_plaistedGreenbaumCNF hc)
+  · exact (CNF.eval_eq_true_iff _ _).2 fun c hc =>
+      (CNF.eval_eq_true_iff _ _).1 ((eval_tseitinCNF_tseitinExtend v A).trans h) c
+        (mem_tseitinCNF_of_mem_plaistedGreenbaumCNF hc)
 
 /-- The positive-polarity Plaisted–Greenbaum definitional clauses of a list of propositions hold
 under the Tseitin extension of any atom assignment. -/
 theorem eval_plaistedGreenbaumDefs_flatMap_tseitinExtend (v : Atom → Bool)
     (fs : List (Proposition Atom)) :
-    CNF.eval (tseitinExtend v) (fs.flatMap (Proposition.plaistedGreenbaumDefs true)) = true := by
-  rw [CNF.eval_eq_true_iff]
-  intro c hc
-  have hts := eval_tseitinDefs_flatMap_tseitinExtend v fs
-  rw [CNF.eval_eq_true_iff] at hts
-  exact hts c (mem_tseitinDefs_flatMap_of_mem_plaistedGreenbaumDefs_flatMap hc)
+    CNF.eval (tseitinExtend v) (fs.flatMap (Proposition.plaistedGreenbaumDefs true)) = true :=
+  (CNF.eval_eq_true_iff _ _).2 fun c hc =>
+    (CNF.eval_eq_true_iff _ _).1 (eval_tseitinDefs_flatMap_tseitinExtend v fs) c
+      (mem_tseitinDefs_flatMap_of_mem_plaistedGreenbaumDefs_flatMap hc)
 
 /-- Under an assignment satisfying the definitional clauses needed at polarity `pol`, if the
 variable of `A` has the value `pol` then so does `A` at the atoms. -/
@@ -176,21 +170,16 @@ theorem eval_eq_of_eval_plaistedGreenbaumDefs {σ : Atom ⊕ Proposition Atom �
     {A : Proposition Atom} (h : (A.plaistedGreenbaumDefs pol).eval σ = true)
     (hvar : σ A.tseitinVar = pol) : A.eval (σ ∘ Sum.inl) = pol := by
   induction A generalizing pol with
-  | atom x => exact hvar
+  | atom _ => exact hvar
   | falsum => cases pol <;> simp_all [plaistedGreenbaumDefs, tseitinVar]
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
+    simp only [tseitinVar] at hvar
     cases pol <;>
-    · simp only [plaistedGreenbaumDefs, CNF.eval_append, Bool.and_eq_true] at h
-      obtain ⟨⟨hgate, hA⟩, hB⟩ := h
-      simp only [tseitinVar] at hvar
-      simp only [CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, CNF.eval_nil, Clause.eval_nil,
-        hvar] at hgate
-      have ihA' := @ihA
-      have ihB' := @ihB
+    · simp only [plaistedGreenbaumDefs, CNF.eval_append, CNF.eval_cons, Clause.eval_cons,
+        Literal.eval_mk, CNF.eval_nil, Clause.eval_nil, Bool.and_eq_true, hvar] at h
       simp only [eval_and_bool, eval_or_bool, eval_imp_bool]
-      revert hgate ihA' ihB' hA hB
-      cases σ A.tseitinVar <;> cases σ B.tseitinVar <;>
-        cases A.eval (σ ∘ Sum.inl) <;> cases B.eval (σ ∘ Sum.inl) <;> simp_all
+      cases hA : σ A.tseitinVar <;> cases hB : σ B.tseitinVar <;>
+        cases hEA : A.eval (σ ∘ Sum.inl) <;> cases hEB : B.eval (σ ∘ Sum.inl) <;> simp_all
 
 /-- **Every model of the Plaisted–Greenbaum transformation restricts to a model of `A`.** -/
 theorem eval_of_eval_plaistedGreenbaumCNF {σ : Atom ⊕ Proposition Atom → Bool}
@@ -206,18 +195,15 @@ conjunction occurs positively, so with `x` true its variable may be true or fals
 theorem not_forall_eq_of_eval_plaistedGreenbaumCNF [Nonempty Atom] :
     ¬ ∀ (A : Proposition Atom) (σ τ : Atom ⊕ Proposition Atom → Bool),
       A.plaistedGreenbaumCNF.eval σ = true → A.plaistedGreenbaumCNF.eval τ = true →
-        σ ∘ Sum.inl = τ ∘ Sum.inl → ∀ y ∈ A.plaistedGreenbaumCNF.vars, σ y = τ y := by
-  intro h
-  obtain ⟨x⟩ := ‹Nonempty Atom›
+        σ ∘ Sum.inl = τ ∘ Sum.inl → ∀ y ∈ A.plaistedGreenbaumCNF.vars, σ y = τ y := fun h =>
+  let ⟨x⟩ := ‹Nonempty Atom›
   let τ : Atom ⊕ Proposition Atom → Bool
     | .inr (.and _ _) => false
     | _ => true
-  have := h (.or (.and (.atom x) (.atom x)) (.atom x)) (fun _ => true) τ rfl rfl rfl
+  Bool.noConfusion <| h (.or (.and (.atom x) (.atom x)) (.atom x)) (fun _ => true) τ rfl rfl rfl
     (.inr (.and (.atom x) (.atom x)))
     (CNF.mem_vars.2 ⟨[(.inr (.and (.atom x) (.atom x)), false), (.inl x, true)],
-      by simp [plaistedGreenbaumCNF, plaistedGreenbaumDefs, tseitinVar], false,
-      List.mem_cons_self⟩)
-  exact Bool.noConfusion this
+      by simp [plaistedGreenbaumCNF, plaistedGreenbaumDefs, tseitinVar], false, List.mem_cons_self⟩)
 
 /-- **The Plaisted–Greenbaum transformation preserves satisfiability.** -/
 theorem satisfiable_plaistedGreenbaumCNF_iff (A : Proposition Atom) :
@@ -230,13 +216,13 @@ theorem satisfiable_plaistedGreenbaumCNF_iff (A : Proposition Atom) :
 theorem length_plaistedGreenbaumDefs_le (pol : Bool) (A : Proposition Atom) :
     (A.plaistedGreenbaumDefs pol).length ≤ 2 * A.size := by
   induction A generalizing pol with
-  | atom x => simp [plaistedGreenbaumDefs]
+  | atom _ => simp [plaistedGreenbaumDefs]
   | falsum => cases pol <;> simp [plaistedGreenbaumDefs, size]
-  | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    have := ihA true; have := ihA false; have := ihB true; have := ihB false
+  | and _ _ ihA ihB | or _ _ ihA ihB | imp _ _ ihA ihB =>
     cases pol <;>
       simp only [plaistedGreenbaumDefs, List.length_append, List.length_cons, List.length_nil,
-        size] <;> omega
+        size] <;>
+      grind
 
 /-- **The Plaisted–Greenbaum transformation has at most two clauses per node**, and one more. -/
 theorem length_plaistedGreenbaumCNF_le (A : Proposition Atom) :
@@ -250,10 +236,8 @@ theorem length_plaistedGreenbaumDefs_flatMap_le (fs : List (Proposition Atom)) :
       2 * (fs.map Proposition.size).sum := by
   induction fs with
   | nil => simp
-  | cons A fs ih =>
-    simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-    have hA := length_plaistedGreenbaumDefs_le true A
-    omega
+  | cons A _ ih =>
+    simpa [Nat.mul_add] using Nat.add_le_add (length_plaistedGreenbaumDefs_le true A) ih
 
 /-- Every Plaisted–Greenbaum definitional clause of `A` has at most three literals. -/
 theorem length_le_three_of_mem_plaistedGreenbaumDefs {pol : Bool} {A : Proposition Atom}

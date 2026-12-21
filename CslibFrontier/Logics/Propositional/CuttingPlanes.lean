@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.LineProof
 public import Mathlib.LinearAlgebra.Finsupp.LinearCombination
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Cutting planes
@@ -282,14 +281,12 @@ theorem Holds.div {σ : V → Bool} {I : Ineq V} {c : ℕ}
 of `J` and `⌈b_I / c⌉ = b_J`. -/
 theorem div_eq_of {I J : Ineq V} {c : ℕ} (hcoeff : I.coeff = (c : ℤ) • J.coeff)
     (hlo : c * (J.bound - 1) < I.bound) (hhi : I.bound ≤ c * J.bound) : I.div c = J := by
-  have hc : 0 < c := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, Nat.cast_zero, zero_mul] at hlo hhi
-    omega
-  have hc' : (0 : ℤ) < c := by exact_mod_cast hc
+  have hc : 0 < c := Nat.pos_of_ne_zero fun h0 => by grind
+  have hc' : (0 : ℤ) < c := Int.natCast_pos.2 hc
   ext v
   · rw [coeff_div, hcoeff, smul_apply, smul_eq_mul, Int.mul_ediv_cancel_left _ hc'.ne']
   · refine le_antisymm ((bound_div_le_iff hc).2 hhi) ?_
-    rw [bound_div, le_neg, Int.ediv_le_iff_le_mul hc']
+    rw [bound_div, le_neg, Int.ediv_le_iff_le_mul hc', neg_mul, mul_comm]
     linarith
 
 /-! ### Renaming variables -/
@@ -357,11 +354,10 @@ theorem dvd_coeff_relabel (f : V → W) {I : Ineq V} {c : ℕ} (hdvd : ∀ v, (c
 theorem relabel_div_of_dvd (f : V → W) {I : Ineq V} {c : ℕ} (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) :
     (I.div c).relabel f = (I.relabel f).div c := by
   ext w
-  · rw [coeff_div, coeff_relabel_eq_smul_div f hdvd, smul_apply, smul_eq_mul]
-    rcases Nat.eq_zero_or_pos c with rfl | hc
-    · have h0 : (I.div 0).coeff = 0 := by ext v; simp
-      simp [coeff_relabel, h0]
-    · exact (Int.mul_ediv_cancel_left _ (Int.natCast_pos.2 hc).ne').symm
+  · rcases Nat.eq_zero_or_pos c with rfl | hc
+    · simp [coeff_relabel, show (I.div 0).coeff = 0 by ext; simp]
+    · rw [coeff_div, coeff_relabel_eq_smul_div f hdvd, smul_apply, smul_eq_mul,
+        Int.mul_ediv_cancel_left _ (Int.natCast_pos.2 hc).ne']
   · rfl
 
 end Ineq
@@ -390,7 +386,8 @@ private def slack (σ : V → Bool) (I : Ineq V) : ℤ := I.lhs σ - I.bound
 
 private theorem slack_add (σ : V → Bool) (I J : Ineq V) :
     slack σ (I + J) = slack σ I + slack σ J := by
-  simp only [slack, lhs_add, bound_add]; ring
+  simp only [slack, lhs_add, bound_add]
+  exact (sub_add_sub_comm _ _ _ _).symm
 
 private theorem slack_sum (σ : V → Bool) {ι : Type*} (s : Finset ι) (f : ι → Ineq V) :
     slack σ (∑ i ∈ s, f i) = ∑ i ∈ s, slack σ (f i) := by
@@ -405,20 +402,17 @@ private theorem slack_toIneq (σ : V → Bool) (l : Literal V) :
 satisfies `c`. -/
 theorem Clause.holds_toIneq_iff [DecidableEq V] (σ : V → Bool) (c : Clause V) :
     c.toIneq.Holds σ ↔ c.eval σ = true := by
+  have hpos := sum_pos_iff_of_nonneg (s := c.toFinset) (f := fun l => (Literal.eval σ l).toInt)
+    fun l _ => by cases Literal.eval σ l <;> decide
   have hs : slack σ c.toIneq = -1 + ∑ l ∈ c.toFinset, (Literal.eval σ l).toInt := by
     simp only [toIneq, slack_add, slack_sum, slack_toIneq]
     simp [slack, lhs]
-  have hnn : ∀ l ∈ c.toFinset, (0 : ℤ) ≤ (Literal.eval σ l).toInt := fun l _ => by
-    cases Literal.eval σ l <;> simp
-  have hpos := sum_pos_iff_of_nonneg hnn
-  rw [Holds, ← sub_nonneg, ← slack, hs, Clause.eval_eq_true_iff]
-  constructor
-  · intro h
-    obtain ⟨l, hl, hl'⟩ := hpos.1 (by linarith)
-    exact ⟨l, List.mem_toFinset.1 hl, (Literal.eval_eq_true_iff σ l).1
-      (by cases h' : Literal.eval σ l <;> simp_all)⟩
-  · rintro ⟨l, hl, hl'⟩
-    linarith [hpos.2 ⟨l, List.mem_toFinset.2 hl, by simp [(Literal.eval_eq_true_iff σ l).2 hl']⟩]
+  rw [Holds, ← sub_nonneg, ← slack, hs,
+    show (0 : ℤ) ≤ -1 + ∑ l ∈ c.toFinset, (Literal.eval σ l).toInt ↔
+      0 < ∑ l ∈ c.toFinset, (Literal.eval σ l).toInt by omega, hpos, Clause.eval_eq_true_iff]
+  simp only [List.mem_toFinset]
+  exact exists_congr fun l => and_congr_right fun _ => by
+    cases h' : Literal.eval σ l <;> simp [← Literal.eval_eq_true_iff, h']
 
 /-- The empty clause translates to `0 ≥ 1`. -/
 @[simp] theorem Clause.toIneq_nil [DecidableEq V] : Clause.toIneq ([] : Clause V) = contra := by
@@ -453,10 +447,9 @@ theorem Literal.relabel_toIneq {W : Type*} (f : V → W) (l : Literal V) :
 /-- Along an injective renaming, the inequality of a renamed clause is the renamed inequality. -/
 theorem Clause.toIneq_relabel [DecidableEq V] {W : Type*} [DecidableEq W] {f : V → W}
     (hf : f.Injective) (c : Clause V) : (c.relabel f).toIneq = c.toIneq.relabel f := by
-  have himage : (c.map (Prod.map f id)).toFinset = c.toFinset.image (Prod.map f id) := by
-    ext; simp
   rw [Clause.toIneq, Clause.toIneq, relabel_add, relabel_contra, relabel_sum, Clause.relabel,
-    himage, Finset.sum_image fun _ _ _ _ h => (hf.prodMap Function.injective_id) h]
+    show (c.map (Prod.map f id)).toFinset = c.toFinset.image (Prod.map f id) by ext; simp,
+    Finset.sum_image fun _ _ _ _ h => (hf.prodMap Function.injective_id) h]
   simp only [Literal.relabel_toIneq]
 
 /-- Along an injective renaming, the inequalities of a renamed CNF are the renamed
@@ -464,11 +457,7 @@ inequalities. -/
 theorem CNF.toIneqs_relabel [DecidableEq V] {W : Type*} [DecidableEq W] {f : V → W}
     (hf : f.Injective) (φ : CNF V) : (φ.relabel f).toIneqs = Ineq.relabel f '' φ.toIneqs := by
   ext I
-  simp only [CNF.toIneqs, CNF.relabel, List.mem_map, Set.mem_image, Set.mem_ofPred_eq]
-  exact ⟨fun ⟨_, ⟨c, hc, hc'⟩, hI⟩ =>
-      ⟨c.toIneq, ⟨c, hc, rfl⟩, hI ▸ hc' ▸ (Clause.toIneq_relabel hf c).symm⟩,
-    fun ⟨_, ⟨c, hc, hc'⟩, hI⟩ =>
-      ⟨c.relabel f, ⟨c, hc, rfl⟩, hI ▸ hc' ▸ Clause.toIneq_relabel hf c⟩⟩
+  simp [CNF.toIneqs, CNF.relabel, Clause.toIneq_relabel hf]
 
 /-! ### Proofs -/
 
@@ -524,42 +513,31 @@ theorem rules_premises_length_le {r : LineRule (Ineq V)} (hr : r ∈ rules V) :
 theorem rules_sound {r : LineRule (Ineq V)} (hr : r ∈ rules V) {σ : V → Bool}
     (hp : ∀ I ∈ r.premises, I.Holds σ) : r.concl.Holds σ := by
   rcases hr with ⟨v, rfl⟩ | ⟨v, rfl⟩ | ⟨I, J, rfl⟩ | ⟨I, c, -, rfl⟩ | ⟨I, c, -, hdvd, rfl⟩
-  · exact holds_nonneg σ v
-  · exact holds_leOne σ v
-  · exact (hp I (by simp)).add (hp J (by simp))
-  · exact (hp I (by simp)).nsmul c
-  · exact (hp I (by simp)).div hdvd
+  exacts [holds_nonneg σ v, holds_leOne σ v, (hp I (by simp)).add (hp J (by simp)),
+    (hp I (by simp)).nsmul c, (hp I (by simp)).div hdvd]
 
 /-- **Cutting planes proofs as `LineProof` derivations.** -/
 theorem isProof_iff_lineProof : IsProof Γ ls ↔ LineProof (rules V) Γ ls := by
-  constructor
-  · intro h
-    induction h with
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · induction h with
     | nil => exact .nil
     | hyp _ hI ih => exact ih.hyp hI
-    | nonneg _ v ih => exact ih.step (r := ⟨[], Ineq.nonneg v⟩) (Or.inl ⟨v, rfl⟩) (by simp)
-    | leOne _ v ih =>
-      exact ih.step (r := ⟨[], Ineq.leOne v⟩) (Or.inr (Or.inl ⟨v, rfl⟩)) (by simp)
+    | nonneg _ v ih => exact ih.step (r := ⟨[], Ineq.nonneg v⟩) (by simp [rules]) (by simp)
+    | leOne _ v ih => exact ih.step (r := ⟨[], Ineq.leOne v⟩) (by simp [rules]) (by simp)
     | @add _ I J _ hI hJ ih =>
-      exact ih.step (r := ⟨[I, J], I + J⟩) (Or.inr (Or.inr (Or.inl ⟨I, J, rfl⟩)))
-        (by simp [hI, hJ])
+      exact ih.step (r := ⟨[I, J], I + J⟩) (by simp [rules]) (by simp [hI, hJ])
     | @smul _ I _ c hc hI ih =>
-      exact ih.step (r := ⟨[I], c • I⟩) (Or.inr (Or.inr (Or.inr (Or.inl ⟨I, c, hc, rfl⟩))))
-        (by simp [hI])
+      exact ih.step (r := ⟨[I], c • I⟩) (.inr (.inr (.inr (.inl ⟨I, c, hc, rfl⟩)))) (by simp [hI])
     | @div _ I _ c hc hdvd hI ih =>
-      exact ih.step (r := ⟨[I], I.div c⟩)
-        (Or.inr (Or.inr (Or.inr (Or.inr ⟨I, c, hc, hdvd, rfl⟩)))) (by simp [hI])
-  · intro h
-    induction h with
+      exact ih.step (r := ⟨[I], I.div c⟩) (.inr (.inr (.inr (.inr ⟨I, c, hc, hdvd, rfl⟩))))
+        (by simp [hI])
+  · induction h with
     | nil => exact .nil
     | hyp _ hI ih => exact ih.hyp hI
     | step _ hr hp ih =>
       rcases hr with ⟨v, rfl⟩ | ⟨v, rfl⟩ | ⟨I, J, rfl⟩ | ⟨I, c, hc, rfl⟩ | ⟨I, c, hc, hdvd, rfl⟩
-      · exact ih.nonneg v
-      · exact ih.leOne v
-      · exact ih.add (hp I (by simp)) (hp J (by simp))
-      · exact ih.smul c hc (hp I (by simp))
-      · exact ih.div c hc hdvd (hp I (by simp))
+      exacts [ih.nonneg v, ih.leOne v, ih.add (hp I (by simp)) (hp J (by simp)),
+        ih.smul c hc (hp I (by simp)), ih.div c hc hdvd (hp I (by simp))]
 
 namespace IsProof
 
@@ -636,24 +614,24 @@ theorem mono (h : DerivableInSize Γ I s) (hst : s ≤ t) : DerivableInSize Γ I
 theorem relabel {W : Type*} (f : V → W) (h : DerivableInSize Γ I s) :
     DerivableInSize (Ineq.relabel f '' Γ) (I.relabel f) s :=
   let ⟨_, h, hI, hlen⟩ := h
-  ⟨_, h.relabel f, List.mem_map_of_mem hI, by simpa using hlen⟩
+  ⟨_, h.relabel f, List.mem_map_of_mem hI, List.length_map (f := Ineq.relabel f) ▸ hlen⟩
 
 theorem add (hI : DerivableInSize Γ I s) (hJ : DerivableInSize Γ J t) :
     DerivableInSize Γ (I + J) (s + t + 1) :=
   let ⟨_, h, hI, hlen⟩ := hI
   let ⟨_, h', hJ, hlen'⟩ := hJ
   ⟨_, (h.append h').add (List.mem_append_left _ hI) (List.mem_append_right _ hJ),
-    List.mem_cons_self, by simp only [List.length_cons, List.length_append]; omega⟩
+    List.mem_cons_self, Nat.succ_le_succ (List.length_append.trans_le (Nat.add_le_add hlen hlen'))⟩
 
 theorem smul (hI : DerivableInSize Γ I s) (c : ℕ) (hc : 0 < c) :
     DerivableInSize Γ (c • I) (s + 1) :=
   let ⟨_, h, hI, hlen⟩ := hI
-  ⟨_, h.smul c hc hI, List.mem_cons_self, by simpa using hlen⟩
+  ⟨_, h.smul c hc hI, List.mem_cons_self, Nat.succ_le_succ hlen⟩
 
 theorem div (hI : DerivableInSize Γ I s) (c : ℕ) (hc : 0 < c)
     (hdvd : ∀ v, (c : ℤ) ∣ I.coeff v) : DerivableInSize Γ (I.div c) (s + 1) :=
   let ⟨_, h, hI, hlen⟩ := hI
-  ⟨_, h.div c hc hdvd hI, List.mem_cons_self, by simpa using hlen⟩
+  ⟨_, h.div c hc hdvd hI, List.mem_cons_self, Nat.succ_le_succ hlen⟩
 
 /-- Adding a family of derivable inequalities to a derivable inequality, one at a time. -/
 theorem add_sum {ι : Type*} {f : ι → Ineq V} {r : ℕ} (u : Finset ι)
@@ -665,7 +643,7 @@ theorem add_sum {ι : Type*} {f : ι → Ineq V} {r : ℕ} (u : Finset ι)
   | @insert a u ha ih =>
     have := (ih fun i hi => hf i (mem_insert_of_mem hi)).add (hf a (mem_insert_self a u))
     rw [sum_insert ha, card_insert_of_notMem ha, ← add_assoc, add_right_comm I]
-    exact this.mono (by rw [Nat.succ_mul]; omega)
+    exact this.mono (by linarith [Nat.succ_mul #u (r + 1)])
 
 /-- The sum of a nonempty family of derivable inequalities. -/
 theorem sum {ι : Type*} {f : ι → Ineq V} {r : ℕ} {u : Finset ι} (hu : u.Nonempty)
@@ -676,7 +654,7 @@ theorem sum {ι : Type*} {f : ι → Ineq V} {r : ℕ} {u : Finset ι} (hu : u.N
   | cons a u ha hu ih =>
     have := (hf a (mem_cons_self a u)).add (ih fun i hi => hf i (mem_cons.2 (Or.inr hi)))
     rw [sum_cons, card_cons]
-    exact this.mono (by rw [Nat.succ_mul]; omega)
+    exact this.mono (by linarith [Nat.succ_mul #u (r + 1)])
 
 /-- **Soundness** of derivations. -/
 theorem holds (h : DerivableInSize Γ I s) {σ : V → Bool} (hσ : ∀ J ∈ Γ, J.Holds σ) : I.Holds σ :=

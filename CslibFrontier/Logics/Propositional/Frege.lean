@@ -11,7 +11,6 @@ public import Cslib.Logics.Propositional.Defs
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Semantics
 public import Mathlib.Data.List.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Frege proofs
@@ -143,11 +142,9 @@ and modus ponens. -/
 
 /-- Every Frege rule preserves truth under any assignment. -/
 theorem rules_sound {r : LineRule (Formula V)} (hr : r ∈ rules V) {σ : V → Bool}
-    (hp : ∀ φ ∈ r.premises, φ.eval σ = true) : r.concl.eval σ = true := by
-  rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
-  · exact hax.eval σ
-  · have e₂ := hp (imp φ ψ) (by simp)
-    simpa only [Proposition.eval_imp_bool, hp φ (by simp), Bool.not_true, Bool.false_or] using e₂
+    (hp : ∀ φ ∈ r.premises, φ.eval σ = true) : r.concl.eval σ = true :=
+  hr.elim (fun ⟨_, hax⟩ => hax.eval σ) fun ⟨φ, ψ, h⟩ =>
+    h ▸ by simpa [Proposition.eval_imp_bool, hp φ (by simp [h])] using hp (imp φ ψ) (by simp [h])
 
 /-- **Frege proofs as `LineProof` derivations.** -/
 theorem isProof_iff_lineProof {Γ L : List (Formula V)} :
@@ -164,8 +161,7 @@ theorem isProof_iff_lineProof {Γ L : List (Formula V)} :
     | hyp _ hφ ih => exact ih.hyp hφ
     | step _ hr hp ih =>
       rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
-      · exact ih.ax hax
-      · exact ih.mp (hp φ (by simp)) (hp (imp φ ψ) (by simp))
+      exacts [ih.ax hax, ih.mp (hp φ (by simp)) (hp (imp φ ψ) (by simp))]
 
 /-- **Soundness**: under an assignment satisfying every hypothesis, every line is true. -/
 theorem IsProof.eval {Γ L : List (Formula V)} (h : IsProof Γ L) {σ : V → Bool}
@@ -205,10 +201,10 @@ theorem grows_mp {Γ L : List (Formula V)} (h : IsProof Γ L) {φ ψ : Formula V
 formula of `Δ`, with at most as many new lines. -/
 theorem IsProof.cut {Γ Δ M L : List (Formula V)} (hM : IsProof (Γ ++ Δ) M) (hL : IsProof Γ L)
     (hΔ : ∀ δ ∈ Δ, δ ∈ L) :
-    ∃ M', IsProof Γ (M' ++ L) ∧ M'.length ≤ M.length ∧ ∀ φ ∈ M, φ ∈ M' ++ L := by
-  obtain ⟨M', hM', hmem, hsub, -, -⟩ := (isProof_iff_lineProof.1 hM).comp
+    ∃ M', IsProof Γ (M' ++ L) ∧ M'.length ≤ M.length ∧ ∀ φ ∈ M, φ ∈ M' ++ L :=
+  let ⟨M', hM', hmem, hsub, _, _⟩ := (isProof_iff_lineProof.1 hM).comp
     (isProof_iff_lineProof.1 hL) fun x hx => (List.mem_append.1 hx).imp_right (hΔ x)
-  exact ⟨M', isProof_iff_lineProof.2 hM', hsub.length_le, hmem⟩
+  ⟨M', isProof_iff_lineProof.2 hM', hsub.length_le, hmem⟩
 
 /-- Proofs are monotone in the hypotheses. -/
 theorem IsProof.mono {Γ Γ' L : List (Formula V)} (h : IsProof Γ L) (hΓ : Γ ⊆ Γ') :
@@ -273,7 +269,7 @@ theorem imp_imps_self (a : Formula V) (Δ : List (Formula V)) :
   | nil => exact id a
   | cons b Δ ih =>
     exact (((ax (.s a (imps Δ a) (imp b (imps Δ a)))).mp
-      ((ax (.k (imps Δ a) b)).lift a)).mp ih).mono (by simp; omega)
+      ((ax (.k (imps Δ a) b)).lift a)).mp ih).mono (by simp [Nat.mul_add]; omega)
 
 /-- `b₁ → ⋯ → bₖ → a` for `a` among the `bᵢ`. -/
 theorem imps_mem {a : Formula V} {Δ : List (Formula V)} (h : a ∈ Δ) :
@@ -281,9 +277,8 @@ theorem imps_mem {a : Formula V} {Δ : List (Formula V)} (h : a ∈ Δ) :
   induction Δ with
   | nil => simp at h
   | cons b Δ ih =>
-    by_cases hab : a = b
-    · exact hab ▸ (imp_imps_self a Δ).mono (by simp; omega)
-    · exact ((ih ((List.mem_cons.1 h).resolve_left hab)).lift b).mono (by simp; omega)
+    exact (List.mem_cons.1 h).elim (fun hab => hab ▸ (imp_imps_self a Δ).mono (by simp; omega))
+      fun hΔ => ((ih hΔ).lift b).mono (by simp; omega)
 
 /-- Distribution of `b₁ → ⋯ → bₖ →` over implication. -/
 theorem imps_dist (Δ : List (Formula V)) (φ ψ : Formula V) :
@@ -311,7 +306,7 @@ theorem Grows.imps_of_mem {Γ L : List (Formula V)} (hL : IsProof Γ L) {φ : Fo
   induction Δ with
   | nil => exact ⟨L, Grows.refl hL, hφ⟩
   | cons a Δ ih =>
-    obtain ⟨L₁, g₁, h₁⟩ := ih
+    obtain ⟨_, g₁, h₁⟩ := ih
     have g₂ := grows_ax g₁.proof (.k (imps Δ φ) a)
     exact ⟨_, ((g₁.trans g₂).trans (grows_mp g₂.proof (List.mem_cons_of_mem _ h₁)
       List.mem_cons_self)).mono (by simp; omega), List.mem_cons_self⟩
@@ -321,22 +316,19 @@ theorem Grows.imps_of_mem {Γ L : List (Formula V)} (hL : IsProof Γ L) {φ : Fo
 theorem IsProof.deduction {Γ Δ M : List (Formula V)} (hM : IsProof (Γ ++ Δ) M)
     {L : List (Formula V)} (hL : IsProof Γ L) :
     ∃ L', Grows Γ L L' (10 * (Δ.length + 1) * M.length) ∧ ∀ φ ∈ M, imps Δ φ ∈ L' :=
+  have hlift {L₁ : List (Formula V)} {φ : Formula V} (g₂ : Grows Γ L₁ (φ :: L₁) 1) :=
+    let ⟨L₃, g₃, h₃⟩ := Grows.imps_of_mem g₂.proof List.mem_cons_self Δ
+    ⟨L₃, (g₂.trans g₃).mono (show 1 + 2 * Δ.length ≤ 10 * (Δ.length + 1) by omega), h₃⟩
   LineProof.Grows.simulate (imps Δ) (10 * (Δ.length + 1))
     (isProof_iff_lineProof.1 hM) (isProof_iff_lineProof.1 hL)
-    (fun h' φ hφ _ => by
-      rcases List.mem_append.1 hφ with hφ | hφ
-      · have g₂ := grows_hyp (isProof_iff_lineProof.2 h') hφ
-        obtain ⟨L₃, g₃, h₃⟩ := Grows.imps_of_mem g₂.proof List.mem_cons_self Δ
-        exact ⟨L₃, (g₂.trans g₃).mono (by omega), h₃⟩
-      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
-          (DerivableInLines.imps_mem (Γ := Γ) hφ)
-        exact ⟨L₂, g₂.mono (by omega), h₂⟩)
-    fun h' r hr _ hp => by
-      rcases hr with ⟨-, hax⟩ | ⟨φ, ψ, rfl⟩
-      · have g₂ := grows_ax (isProof_iff_lineProof.2 h') hax
-        obtain ⟨L₃, g₃, h₃⟩ := Grows.imps_of_mem g₂.proof List.mem_cons_self Δ
-        exact ⟨L₃, (g₂.trans g₃).mono (by omega), h₃⟩
-      · obtain ⟨L₂, g₂, h₂⟩ := Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
+    (fun h' _ hφ _ => (List.mem_append.1 hφ).elim
+      (fun hφ => hlift (grows_hyp (isProof_iff_lineProof.2 h') hφ))
+      fun hφ => (Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
+        (DerivableInLines.imps_mem (Γ := Γ) hφ)).imp fun _ ⟨g₂, h₂⟩ => ⟨g₂.mono (by omega), h₂⟩)
+    fun h' _ hr _ hp => hr.elim (fun ⟨_, hax⟩ => hlift (grows_ax (isProof_iff_lineProof.2 h') hax))
+      fun ⟨φ, ψ, h⟩ => by
+        subst h
+        obtain ⟨_, g₂, h₂⟩ := Grows.of_derivableInLines (isProof_iff_lineProof.2 h')
           (DerivableInLines.imps_dist (Γ := Γ) Δ φ ψ)
         have g₃ := grows_mp g₂.proof (g₂.subset (hp (imp φ ψ) (by simp)).2) h₂
         have g₄ := grows_mp g₃.proof

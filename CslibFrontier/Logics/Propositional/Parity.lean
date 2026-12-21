@@ -11,8 +11,6 @@ public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Logics.Propositional.DNF
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Normal forms for parity
@@ -63,13 +61,11 @@ variable {n : ℕ}
 bits has `2 ^ (n - 1)` isolated inputs with either value. -/
 theorem _root_.Cslib.BitString.card_isolatedInputs_parity (hn : 1 ≤ n) (b : Bool) :
     #(BitString.isolatedInputs (parity n) b) = 2 ^ (n - 1) := by
-  have hcard : #{x : BitString n | parity n x = b} = 2 ^ (n - 1) := by
-    cases b
-    exacts [card_filter_parity_eq_false hn, card_filter_parity_eq_true hn]
-  rw [← hcard]
-  congr 1
-  ext x
-  simp +contextual [parity_update_not]
+  rw [show BitString.isolatedInputs (parity n) b = ({x | parity n x = b} : Finset (BitString n)) by
+    ext
+    simp +contextual [parity_update_not]]
+  cases b
+  exacts [card_filter_parity_eq_false hn, card_filter_parity_eq_true hn]
 
 /-- **A formula in disjunctive normal form has a term per isolated true input** of the function it
 computes. -/
@@ -77,42 +73,32 @@ theorem DNF.card_isolatedInputs_le_length {g : BitString n → Bool} {D : DNF (F
     (hD : ∀ x, D.eval x = g x) :
     #(BitString.isolatedInputs g true) ≤ D.length := by
   set S := BitString.isolatedInputs g true
-  -- an isolated true input chooses a term holding there
   have hchoose : ∀ x ∈ S, ∃ t ∈ D, t.eval x = true :=
     fun x hx => (DNF.eval_eq_true_iff x D).1 ((hD x).trans (BitString.mem_isolatedInputs.1 hx).1)
   choose! T hT hTx using hchoose
-  -- such a term mentions every variable, so it determines the input
-  have hall : ∀ x ∈ S, ∀ i : Fin n, ∃ b, (i, b) ∈ T x := fun x hx i => by
-    by_contra h'
-    have h := not_exists.1 h'
+  have hall (x) (hx : x ∈ S) (i : Fin n) : ∃ b, (i, b) ∈ T x := by
+    by_contra! h'
     have hflip : (T x).eval (update x i !x i) = true :=
-      (Term.eval_update_of_forall_ne (fun l hl hli => h l.2 (hli ▸ hl)) x _).trans (hTx x hx)
-    have h1 := (hD _).symm.trans ((DNF.eval_eq_true_iff _ D).2 ⟨T x, hT x hx, hflip⟩)
-    rw [(BitString.mem_isolatedInputs.1 hx).2 i] at h1
-    exact Bool.false_ne_true h1
-  have hinj : Set.InjOn T S := by
-    intro x hx y hy hxy
-    funext i
-    obtain ⟨b, hb⟩ := hall x hx i
-    have h₁ := (Term.eval_eq_true_iff x _).1 (hTx x hx) _ hb
-    have h₂ := (Term.eval_eq_true_iff y _).1 (hTx y hy) _ (hxy ▸ hb)
-    exact h₁.trans h₂.symm
-  calc #S
-      = #(S.image T) := (card_image_of_injOn hinj).symm
-    _ ≤ #D.toFinset := card_le_card fun t ht => by
-        obtain ⟨x, hx, rfl⟩ := mem_image.1 ht
-        exact List.mem_toFinset.2 (hT x hx)
-    _ ≤ D.length := List.toFinset_card_le D
+      (Term.eval_update_of_forall_ne (fun l hl hli => h' l.2 (hli ▸ hl)) x _).trans (hTx x hx)
+    exact Bool.false_ne_true ((by simpa using (BitString.mem_isolatedInputs.1 hx).2 i :
+      g (update x i !x i) = false) ▸ (hD _).symm.trans
+        ((DNF.eval_eq_true_iff _ D).2 ⟨T x, hT x hx, hflip⟩))
+  have hinj : Set.InjOn T S := fun x hx y hy hxy => funext fun i =>
+    let ⟨_, hb⟩ := hall x hx i
+    ((Term.eval_eq_true_iff x _).1 (hTx x hx) _ hb).trans
+      ((Term.eval_eq_true_iff y _).1 (hTx y hy) _ (hxy ▸ hb)).symm
+  exact (card_image_of_injOn hinj).symm.trans_le ((card_le_card fun _ ht =>
+    let ⟨x, hx, htx⟩ := mem_image.1 ht
+    List.mem_toFinset.2 (htx ▸ hT x hx)).trans (List.toFinset_card_le D))
 
 /-- **A formula in conjunctive normal form has a clause per isolated false input** of the function
 it computes: its negation is a formula in disjunctive normal form for the negated function. -/
 theorem CNF.card_isolatedInputs_le_length {g : BitString n → Bool} {φ : CNF (Fin n)}
     (hφ : ∀ x, φ.eval x = g x) :
     #(BitString.isolatedInputs g false) ≤ φ.length := by
-  have h := DNF.card_isolatedInputs_le_length (g := fun x => !g x) (D := φ.negate) fun x => by
-    rw [CNF.eval_negate, hφ]
-  rw [CNF.negate, List.length_map, BitString.isolatedInputs_not] at h
-  exact h
+  simpa [CNF.negate, BitString.isolatedInputs_not] using
+    DNF.card_isolatedInputs_le_length (g := fun x => !g x) (D := φ.negate) fun x => by
+      rw [CNF.eval_negate, hφ]
 
 /-- **Formulas in disjunctive normal form for parity** of `n ≥ 1` bits have at least
 `2 ^ (n - 1)` terms. -/
@@ -134,37 +120,27 @@ of the bits filled in by `ρ`, up to negation: a satisfied term misses a free bi
 keeps the term satisfied but flips the parity. -/
 theorem DNF.not_forall_eval_eq_parity_fill_bne {ρ : BitString.PartialAssignment (Fin n)}
     {D : DNF (Fin n)} (hD : ∀ t ∈ D, t.length < #ρ.free) (hρ : ρ.free.Nonempty) (c : Bool) :
-    ¬ ∀ y, DNF.eval y D = (parity n (ρ.fill y) != c) := by
-  intro h
-  -- flipping a free bit flips restricted parity
-  have hflip : ∀ y i, i ∈ ρ.free → parity n (ρ.fill (update y i !y i)) = !parity n (ρ.fill y) :=
-    fun y i hi => by
-      have hρi := BitString.PartialAssignment.mem_free.1 hi
-      rw [BitString.PartialAssignment.fill_update_of_eq_none hρi,
-        ← BitString.PartialAssignment.fill_of_eq_none hρi y, parity_update_not]
-  -- some input makes the right side true
+    ¬ ∀ y, DNF.eval y D = (parity n (ρ.fill y) != c) := fun h => by
+  have hflip (y i) (hi : i ∈ ρ.free) :
+      parity n (ρ.fill (update y i !y i)) = !parity n (ρ.fill y) := by
+    have hρi := BitString.PartialAssignment.mem_free.1 hi
+    rw [BitString.PartialAssignment.fill_update_of_eq_none hρi,
+      ← BitString.PartialAssignment.fill_of_eq_none hρi y, parity_update_not]
   obtain ⟨i₀, hi₀⟩ := hρ
-  obtain ⟨y, hy⟩ : ∃ y, (parity n (ρ.fill y) != c) = true := by
-    by_cases h0 : (parity n (ρ.fill fun _ => false) != c) = true
-    · exact ⟨_, h0⟩
-    · refine ⟨update (fun _ => false) i₀ (!false), ?_⟩
+  obtain ⟨y, hy⟩ : ∃ y, (parity n (ρ.fill y) != c) = true :=
+    if h0 : (parity n (ρ.fill fun _ => false) != c) = true then ⟨_, h0⟩
+    else ⟨update (fun _ => false) i₀ (!false), by
       rw [hflip _ i₀ hi₀]
-      revert h0
-      cases parity n (ρ.fill fun _ => false) <;> cases c <;> simp
+      cases h' : parity n (ρ.fill fun _ => false) <;> cases c <;> simp_all⟩
   obtain ⟨t, ht, hty⟩ := (DNF.eval_eq_true_iff y D).1 ((h y).trans hy)
-  -- the term misses a free bit, and stays true when it flips
   obtain ⟨i, hi, hit⟩ : ∃ i ∈ ρ.free, i ∉ t.map Prod.fst := by
     by_contra! hsub
-    have hle : #ρ.free ≤ t.length :=
-      (card_le_card fun i hi => List.mem_toFinset.2 (hsub i hi)).trans
-        ((List.toFinset_card_le _).trans_eq (by simp))
-    exact absurd (hD t ht) (by omega)
-  have hty' : t.eval (update y i !y i) = true :=
+    exact (hD t ht).not_ge ((card_le_card fun i hi => List.mem_toFinset.2 (hsub i hi)).trans
+      ((List.toFinset_card_le _).trans_eq (by simp)))
+  have h1 := (h (update y i !y i)).symm.trans ((DNF.eval_eq_true_iff _ D).2 ⟨t, ht,
     (Term.eval_update_of_forall_ne (fun l hl hli => hit (List.mem_map.2 ⟨l, hl, hli⟩)) y _).trans
-      hty
-  have h1 := (h _).symm.trans ((DNF.eval_eq_true_iff _ D).2 ⟨t, ht, hty'⟩)
+      hty⟩)
   rw [hflip y i hi] at h1
-  revert hy h1
-  cases parity n (ρ.fill y) <;> cases c <;> simp
+  cases hp : parity n (ρ.fill y) <;> cases c <;> simp_all
 
 end Cslib.Logic.PL

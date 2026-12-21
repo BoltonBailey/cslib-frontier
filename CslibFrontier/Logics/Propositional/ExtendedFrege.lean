@@ -139,59 +139,39 @@ theorem IsProof.exists_eval {Γ L : List (Formula V)} {φ : Formula V} (h : IsPr
   classical
   induction h with
   | nil => exact ⟨σ, fun _ _ => rfl, by simp⟩
-  | @hyp L ψ _ hψ ih =>
+  | @hyp _ ψ _ hψ ih =>
+    exact ih.imp fun σ' ⟨hagree, hL⟩ => ⟨hagree, List.forall_mem_cons.2
+      ⟨(Proposition.eval_congr fun u hu => hagree u (.inr ⟨ψ, hψ, hu⟩)).trans (hσ ψ hψ), hL⟩⟩
+  | ax _ hψ ih =>
+    exact ih.imp fun σ' ⟨hagree, hL⟩ => ⟨hagree, List.forall_mem_cons.2 ⟨hψ.eval σ', hL⟩⟩
+  | @mp _ ψ _ _ h₁ h₂ ih =>
+    exact ih.imp fun _ ⟨hagree, hL⟩ => ⟨hagree, List.forall_mem_cons.2
+      ⟨by simpa [Proposition.eval_imp_bool, hL ψ h₁] using hL (imp ψ _) h₂, hL⟩⟩
+  | @ext _ v ψ _ hvψ hvΓ hvφ hvL ih =>
     obtain ⟨σ', hagree, hL⟩ := ih
-    refine ⟨σ', hagree, List.forall_mem_cons.2 ⟨?_, hL⟩⟩
-    rw [Proposition.eval_congr fun u hu => hagree u (.inr ⟨ψ, hψ, hu⟩)]
-    exact hσ ψ hψ
-  | @ax L ψ _ hψ ih =>
-    obtain ⟨σ', hagree, hL⟩ := ih
-    exact ⟨σ', hagree, List.forall_mem_cons.2 ⟨hψ.eval σ', hL⟩⟩
-  | @mp L ψ χ _ h₁ h₂ ih =>
-    obtain ⟨σ', hagree, hL⟩ := ih
-    have e₁ := hL ψ h₁
-    have e₂ := hL (imp ψ χ) h₂
-    simp only [Proposition.eval_imp_bool, e₁, Bool.not_true, Bool.false_or] at e₂
-    exact ⟨σ', hagree, List.forall_mem_cons.2 ⟨e₂, hL⟩⟩
-  | @ext L v ψ _ hvψ hvΓ hvφ hvL ih =>
-    obtain ⟨σ', hagree, hL⟩ := ih
-    refine ⟨Function.update σ' v (ψ.eval σ'), fun u hu => ?_,
-      List.forall_mem_cons.2 ⟨?_, fun χ hχ => ?_⟩⟩
-    · have huv : u ≠ v := by
-        rcases hu with huφ | ⟨γ, hγ, huγ⟩
-        · exact fun h => hvφ (h ▸ huφ)
-        · exact fun h => hvΓ γ hγ (h ▸ huγ)
-      rw [Function.update_of_ne huv, hagree u hu]
-    · have hψ_eq : ψ.eval (Function.update σ' v (ψ.eval σ')) = ψ.eval σ' :=
-        Proposition.eval_congr fun u hu =>
-          Function.update_of_ne (fun h : u = v => hvψ (h ▸ hu)) _ _
-      simp [Formula.eval_iff, hψ_eq]
-    · rw [Proposition.eval_congr fun u hu =>
-        Function.update_of_ne (fun h : u = v => hvL χ hχ (h ▸ hu)) _ _]
-      exact hL χ hχ
+    have hup {χ : Formula V} (hv : v ∉ χ.atoms) :=
+      Proposition.eval_congr (v := Function.update σ' v (ψ.eval σ')) (w := σ')
+        fun u hu => Function.update_of_ne (fun (heq : u = v) => hv (heq ▸ hu)) _ _
+    exact ⟨_, fun u hu => by grind [Function.update_of_ne], List.forall_mem_cons.2
+      ⟨by simp [Formula.eval_iff, hup hvψ], fun χ hχ => (hup (hvL χ hχ)).trans (hL χ hχ)⟩⟩
 
 /-- **Soundness of Extended Frege**: if `L` is an `EF` proof of `φ` from `Γ` containing `φ`, then
 every assignment satisfying `Γ` also satisfies `φ`. -/
 theorem IsProof.eval {Γ L : List (Formula V)} {φ : Formula V} (h : IsProof Γ φ L) (hφ : φ ∈ L)
     {σ : V → Bool} (hσ : ∀ γ ∈ Γ, γ.eval σ = true) : φ.eval σ = true := by
   obtain ⟨σ', hagree, hL⟩ := h.exists_eval hσ
-  rw [← Proposition.eval_congr fun u hu => hagree u (.inl hu)]
-  exact hL φ hφ
+  exact (Proposition.eval_congr fun u hu => hagree u (.inl hu)) ▸ hL φ hφ
 
 /-- An Extended Frege refutation of `Γ` rules out any assignment satisfying every formula of `Γ`. -/
 theorem RefutableInSize.not_exists_eval {Γ : List (Formula V)} {s : ℕ} (h : RefutableInSize Γ s) :
-    ¬ ∃ σ : V → Bool, ∀ γ ∈ Γ, γ.eval σ = true := by
-  rintro ⟨σ, hσ⟩
-  obtain ⟨L, hL, hbot, -⟩ := h
-  have := hL.eval hbot hσ
-  simp at this
+    ¬ ∃ σ : V → Bool, ∀ γ ∈ Γ, γ.eval σ = true :=
+  fun ⟨_, hσ⟩ => let ⟨_, hL, hbot, _⟩ := h; Bool.false_ne_true (hL.eval hbot hσ)
 
 private theorem mem_atoms_of_mem_atoms_subst_var_comp {α β : Type*} {f : α → β}
     (hf : Function.Injective f) {ψ : Formula α} {v : α}
     (hv : f v ∈ (ψ.subst (var ∘ f)).atoms) : v ∈ ψ.atoms := by
   obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff _ ψ (f v)).1 hv
-  simp only [Function.comp_apply, Proposition.atoms, List.mem_singleton] at hva
-  exact hf hva ▸ ha
+  exact hf (List.mem_singleton.1 hva) ▸ ha
 
 /-- **Injective atom relabelling with hypothesis/target change for Extended Frege**: mapping an
 injective `f : α → β` across proof lines preserves `EF.IsProof` for any new hypotheses `Γ'` and
@@ -209,24 +189,23 @@ theorem IsProof.mapAtoms_to {α β : Type*} {f : α → β} (hf : Function.Injec
   | hyp _ hψ ih => exact ih.hyp (hΓ_sub _ hψ)
   | ax _ hax ih => exact ih.ax (hax.subst _)
   | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
-  | @ext L₀ v ψ _ hvψ hvΓ hvφ hvL ih =>
+  | @ext _ v _ _ hvψ hvΓ hvφ hvL ih =>
     simp only [List.map_cons, Frege.subst_iff]
-    refine ih.ext (fun hv => hvψ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
-      (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) ?_
-    intro χ' hχ' hv
-    obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
-    exact hvL χ hχ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
+    exact ih.ext (fun hv => hvψ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
+      (hΓ_fresh v hvΓ hvφ) (hφ_fresh v hvΓ hvφ) fun _ hχ' hv =>
+        let ⟨χ, hχ, heq⟩ := List.mem_map.1 hχ'
+        hvL χ hχ (mem_atoms_of_mem_atoms_subst_var_comp hf (heq ▸ hv))
 
 /-- **Injective atom relabelling for Extended Frege**: mapping an injective `f : α → β` across
 hypotheses, target, and proof lines preserves `EF.IsProof`. -/
 theorem IsProof.mapAtoms {α β : Type*} {f : α → β} (hf : Function.Injective f)
     {Γ L : List (Formula α)} {φ : Formula α} (h : IsProof Γ φ L) :
     IsProof (Γ.map (Proposition.subst (var ∘ f))) (φ.subst (var ∘ f))
-      (L.map (Proposition.subst (var ∘ f))) := by
-  refine h.mapAtoms_to hf (fun _ hγ => List.mem_map_of_mem hγ) (fun v hvΓ _ γ' hγ' hv => ?_)
-    (fun v _ hvφ hv => hvφ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
-  obtain ⟨γ, hγ, rfl⟩ := List.mem_map.1 hγ'
-  exact hvΓ γ hγ (mem_atoms_of_mem_atoms_subst_var_comp hf hv)
+      (L.map (Proposition.subst (var ∘ f))) :=
+  h.mapAtoms_to hf (fun _ => List.mem_map_of_mem)
+    (fun _ hvΓ _ _ hγ' hv => let ⟨γ, hγ, heq⟩ := List.mem_map.1 hγ'
+      hvΓ γ hγ (mem_atoms_of_mem_atoms_subst_var_comp hf (heq ▸ hv)))
+    (fun _ _ hvφ hv => hvφ (mem_atoms_of_mem_atoms_subst_var_comp hf hv))
 
 /-- **Linear-size partial constant substitution for closed `EF` proofs**: in any `EF` proof of a
 target formula `φ` from no hypotheses (`Γ = []`), substituting Boolean constants (`⊤` / `⊥`) on
@@ -237,36 +216,26 @@ theorem IsProof.subst_const {V : Type*} {φ : Formula V} {L : List (Formula V)}
     (hconst : ∀ v, σ v = var v ∨ (v ∈ φ.atoms ∧ ∃ b : Bool, σ v = boolConst b)) :
     IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) ∧
       proofSize (L.map (Proposition.subst σ)) ≤ 3 * proofSize L := by
-  have hnotmem : ∀ (ψ : Formula V) (v : V), v ∉ φ.atoms → v ∉ ψ.atoms →
-      v ∉ (ψ.subst σ).atoms := by
-    intro ψ v hvφ hvψ hmem
+  have hnotmem (ψ : Formula V) (v : V) (hvψ : v ∉ ψ.atoms) (hmem : v ∈ (ψ.subst σ).atoms) :
+      False := by
     obtain ⟨a, ha, hva⟩ := (Frege.mem_atoms_subst_iff σ ψ v).1 hmem
-    rcases hconst a with hvar | ⟨-, b, hb⟩
-    · rw [hvar, Proposition.atoms, List.mem_singleton] at hva
-      exact hvψ (hva ▸ ha)
-    · rw [hb, atoms_boolConst] at hva
-      cases hva
-  have hproof : IsProof [] (φ.subst σ) (L.map (Proposition.subst σ)) := by
-    induction h with
+    rcases hconst a with hvar | ⟨-, _, hb⟩ <;> simp_all [Proposition.atoms]
+  refine ⟨?_, ?_⟩
+  · induction h with
     | nil => exact .nil
-    | hyp _ hψ _ => cases hψ
+    | hyp _ hψ => cases hψ
     | ax _ hax ih => exact ih.ax (hax.subst σ)
     | mp _ h₁ h₂ ih => exact ih.mp (List.mem_map_of_mem h₁) (List.mem_map_of_mem h₂)
-    | @ext L₀ v ψ _ hvψ _ hvφ hvL ih =>
-      simp only [List.map_cons, Frege.subst_iff]
-      have hσv : (var v).subst σ = var v := (hconst v).elim id fun ⟨hm, _⟩ => absurd hm hvφ
-      rw [hσv]
-      refine ih.ext (hnotmem ψ v hvφ hvψ) (by simp) (hnotmem φ v hvφ hvφ) ?_
-      intro χ' hχ'
-      obtain ⟨χ, hχ, rfl⟩ := List.mem_map.1 hχ'
-      exact hnotmem χ v hvφ (hvL χ hχ)
-  have hM : ∀ v, (σ v).size ≤ 3 := fun v => by
-    rcases hconst v with hvar | ⟨-, b, hb⟩
-    · rw [hvar]; simp [Proposition.size]
-    · rw [hb]; exact size_boolConst_le b
-  have hsize := Frege.proofSize_map_subst_le (L := L) (fun _ _ a _ => hM a)
-  rw [show max 1 3 = 3 from rfl, mul_comm] at hsize
-  exact ⟨hproof, hsize⟩
+    | @ext _ v ψ _ hvψ _ hvφ hvL ih =>
+      simp only [List.map_cons, Frege.subst_iff,
+        show (var v).subst σ = var v from (hconst v).elim id fun ⟨hm, _⟩ => absurd hm hvφ]
+      exact ih.ext (hnotmem ψ v hvψ) (by simp) (hnotmem φ v hvφ) fun _ hχ' =>
+        let ⟨χ, hχ, heq⟩ := List.mem_map.1 hχ'
+        heq ▸ hnotmem χ v (hvL χ hχ)
+  · exact (Frege.proofSize_map_subst_le (L := L) (M := 3) fun _ _ a _ =>
+      (hconst a).elim (fun h => by simp [h, Proposition.size]) fun ⟨_, b, hb⟩ =>
+        hb ▸ size_boolConst_le b).trans_eq
+      ((mul_comm _ _).trans (congrArg (· * proofSize L) (show max 1 3 = 3 from rfl)))
 
 end EF
 
@@ -291,6 +260,17 @@ theorem EF.exists_isProof_iff_forall_eval {V : Type*} {Γ : List (Formula V)} {�
     let ⟨L, hL, hφ⟩ := Frege.exists_isProof_iff_forall_eval.2 h
     ⟨L, hL.toEF φ, hφ⟩⟩
 
+private theorem EF.cut_frege_step {V : Type*} {Γ L M₀ : List (Formula V)} {φ χ : Formula V}
+    (ih : ∃ M', EF.IsProof Γ φ (M' ++ L) ∧ M'.length ≤ M₀.length ∧
+      proofSize M' ≤ proofSize M₀ ∧ ∀ ψ ∈ M₀, ψ ∈ M' ++ L)
+    (h : ∀ {M'}, EF.IsProof Γ φ (M' ++ L) → (∀ ψ ∈ M₀, ψ ∈ M' ++ L) →
+      EF.IsProof Γ φ (χ :: M' ++ L)) :
+    ∃ M'', EF.IsProof Γ φ (M'' ++ L) ∧ M''.length ≤ (χ :: M₀).length ∧
+      proofSize M'' ≤ proofSize (χ :: M₀) ∧ ∀ ψ ∈ χ :: M₀, ψ ∈ M'' ++ L :=
+  let ⟨M', hM', hlen, hsize, hmem⟩ := ih
+  ⟨χ :: M', h hM' hmem, Nat.succ_le_succ hlen, Nat.add_le_add_left hsize _,
+    List.forall_mem_cons.2 ⟨List.mem_cons_self, fun _ hx => .tail _ (hmem _ hx)⟩⟩
+
 /-- **Replay of a Frege derivation over an Extended Frege prefix**: if `L` is an `EF` derivation of
 `φ` from `Γ` and `M` is a Frege proof from `Γ ++ Δ` whose extra hypotheses `Δ` already appear in
 `L`, then `M` replays on top of `L` with no new extension variables, adding at most `M.length`
@@ -301,22 +281,13 @@ theorem EF.IsProof.cut_frege {V : Type*} {Γ Δ M L : List (Formula V)} {φ : Fo
       proofSize M' ≤ proofSize M ∧ ∀ χ ∈ M, χ ∈ M' ++ L := by
   induction hM with
   | nil => exact ⟨[], hL, le_rfl, le_rfl, by simp⟩
-  | @hyp M₀ ψ _ hψ ih =>
-    obtain ⟨M', hM', hlen, hsize, hmem⟩ := ih
-    rcases List.mem_append.1 hψ with hΓ | hΔ'
-    · exact ⟨ψ :: M', hM'.hyp hΓ, Nat.succ_le_succ hlen, Nat.add_le_add_left hsize _,
-        List.forall_mem_cons.2 ⟨List.mem_cons_self, fun x hx => List.mem_cons_of_mem _ (hmem x hx)⟩⟩
-    · exact ⟨M', hM', hlen.trans (Nat.le_succ _), hsize.trans (Nat.le_add_left _ _),
-        List.forall_mem_cons.2 ⟨List.mem_append_right _ (hΔ ψ hΔ'), hmem⟩⟩
-  | @ax M₀ ψ _ hax ih =>
-    obtain ⟨M', hM', hlen, hsize, hmem⟩ := ih
-    exact ⟨ψ :: M', hM'.ax hax, Nat.succ_le_succ hlen, Nat.add_le_add_left hsize _,
-      List.forall_mem_cons.2 ⟨List.mem_cons_self, fun x hx => List.mem_cons_of_mem _ (hmem x hx)⟩⟩
-  | @mp M₀ ψ χ _ h₁ h₂ ih =>
-    obtain ⟨M', hM', hlen, hsize, hmem⟩ := ih
-    exact ⟨χ :: M', hM'.mp (hmem _ h₁) (hmem _ h₂), Nat.succ_le_succ hlen,
-      Nat.add_le_add_left hsize _,
-      List.forall_mem_cons.2 ⟨List.mem_cons_self, fun x hx => List.mem_cons_of_mem _ (hmem x hx)⟩⟩
+  | @hyp _ ψ _ hψ ih =>
+    exact (List.mem_append.1 hψ).elim (fun hΓ => EF.cut_frege_step ih fun hM' _ => hM'.hyp hΓ)
+      fun hΔ' => ih.imp fun _ ⟨hM', hlen, hsize, hmem⟩ =>
+        ⟨hM', hlen.trans (Nat.le_succ _), hsize.trans (Nat.le_add_left _ _),
+          List.forall_mem_cons.2 ⟨List.mem_append_right _ (hΔ ψ hΔ'), hmem⟩⟩
+  | ax _ hax ih => exact EF.cut_frege_step ih fun hM' _ => hM'.ax hax
+  | mp _ h₁ h₂ ih => exact EF.cut_frege_step ih fun hM' hmem => hM'.mp (hmem _ h₁) (hmem _ h₂)
 
 section CNFRefutation
 
@@ -325,20 +296,18 @@ variable {V : Type*} [DecidableEq V]
 /-- **CNF refutation soundness for Extended Frege**: if `φ.map Clause.toFormula` has an `EF`
 refutation within symbol size `s`, then `φ` is unsatisfiable. -/
 theorem CNF.not_satisfiable_of_ef {φ : CNF V} {s : ℕ}
-    (h : EF.RefutableInSize (φ.map Clause.toFormula) s) : ¬ φ.Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  refine h.not_exists_eval ⟨σ, fun γ hγ => ?_⟩
-  obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hγ
-  rw [Clause.eval_toFormula]
-  exact (CNF.eval_eq_true_iff σ φ).1 hσ c hc
+    (h : EF.RefutableInSize (φ.map Clause.toFormula) s) : ¬ φ.Satisfiable :=
+  fun ⟨σ, hσ⟩ => h.not_exists_eval ⟨σ, fun _ hγ =>
+    let ⟨c, hc, hce⟩ := List.mem_map.1 hγ
+    hce ▸ (Clause.eval_toFormula σ c).trans ((CNF.eval_eq_true_iff σ φ).1 hσ c hc)⟩
 
 /-- **Extended Frege refutes exactly the unsatisfiable CNFs**: `φ.map Clause.toFormula` has an `EF`
 refutation iff `φ` is unsatisfiable. -/
 theorem CNF.exists_ef_refutation_iff_not_satisfiable {φ : CNF V} :
-    (∃ L, EF.IsProof (φ.map Clause.toFormula) ⊥ L ∧ (⊥ : Formula V) ∈ L) ↔ ¬ φ.Satisfiable := by
-  refine ⟨fun ⟨L, hL, hbot⟩ => CNF.not_satisfiable_of_ef ⟨L, hL, hbot, le_rfl⟩, fun h => ?_⟩
-  obtain ⟨L, hL, hbot⟩ := CNF.exists_frege_refutation_iff_not_satisfiable.2 h
-  exact ⟨L, hL.toEF ⊥, hbot⟩
+    (∃ L, EF.IsProof (φ.map Clause.toFormula) ⊥ L ∧ (⊥ : Formula V) ∈ L) ↔ ¬ φ.Satisfiable :=
+  ⟨fun ⟨L, hL, hbot⟩ => CNF.not_satisfiable_of_ef ⟨L, hL, hbot, le_rfl⟩, fun h =>
+    let ⟨L, hL, hbot⟩ := CNF.exists_frege_refutation_iff_not_satisfiable.2 h
+    ⟨L, hL.toEF ⊥, hbot⟩⟩
 
 end CNFRefutation
 
@@ -392,27 +361,19 @@ theorem mem_atoms_gateFormula {n g : ℕ} {w : Wire n g → V} {line : Line Bool
   obtain ⟨op, ws⟩ := line
   cases op with
   | const b => cases b <;> simp [gateFormula, Proposition.atoms] at hv
-  | not =>
-    simp only [gateFormula, Proposition.neg, Proposition.atoms, List.append_nil,
-      List.mem_singleton] at hv
-    exact ⟨0, hv⟩
+  | not => exact ⟨0, by simpa [gateFormula, Proposition.neg, Proposition.atoms] using hv⟩
   | and | or =>
-    simp only [gateFormula, Proposition.atoms, List.mem_append, List.mem_singleton] at hv
-    rcases hv with rfl | rfl
-    · exact ⟨0, rfl⟩
-    · exact ⟨1, rfl⟩
+    rcases (by simpa [gateFormula, Proposition.atoms] using hv : v = w (ws 0) ∨ v = w (ws 1)) with
+      rfl | rfl
+    exacts [⟨0, rfl⟩, ⟨1, rfl⟩]
 
 /-- Every De Morgan gate formula has symbol size at most `3`. -/
 theorem size_gateFormula_le {n g : ℕ} (w : Wire n g → V)
     (line : Line Boolean.signature n g) : (gateFormula w line).size ≤ 3 := by
   obtain ⟨op, ws⟩ := line
   cases op with
-  | const b =>
-    cases b <;> simp only [gateFormula, Top.top, Proposition.verum, Bot.bot, Proposition.size] <;>
-      omega
-  | not | and | or =>
-    simp only [gateFormula, Proposition.neg, Bot.bot, Proposition.size]
-    omega
+  | const b => cases b <;> simp [gateFormula, Top.top, Proposition.verum, Bot.bot, Proposition.size]
+  | not | and | or => simp [gateFormula, Proposition.neg, Bot.bot, Proposition.size]
 
 /-- **Wire-extension lines for a De Morgan straight-line program**: for a program
 `p : Program Boolean.signature n g` and wire-to-atom naming `w : Wire n g → V`, emits one
@@ -447,9 +408,9 @@ theorem proofSize_circuitExtLines_le {n g : ℕ} (w : Wire n g → V)
     (p : Program Boolean.signature n g) : proofSize (circuitExtLines w p) ≤ 11 * g := by
   induction p with
   | empty => simp [circuitExtLines]
-  | @gate k q line ih =>
-    have hgate := size_gateFormula_le (w ∘ Wire.castSucc) line
-    have htail := ih (w ∘ Wire.castSucc)
+  | gate _ line ih =>
+    have := size_gateFormula_le (w ∘ Wire.castSucc) line
+    have := ih (w ∘ Wire.castSucc)
     simp only [circuitExtLines, proofSize_cons, Formula.size_iff, Proposition.size]
     omega
 
@@ -458,10 +419,10 @@ theorem size_mem_circuitExtLines_le {n g : ℕ} (w : Wire n g → V)
     (p : Program Boolean.signature n g) {χ : Formula V} (hχ : χ ∈ circuitExtLines w p) :
     χ.size ≤ 11 := by
   induction p with
-  | empty => simp [circuitExtLines] at hχ
-  | @gate k q line ih =>
+  | empty => cases hχ
+  | gate _ line ih =>
     rcases List.mem_cons.1 hχ with rfl | hχ
-    · have hgate := size_gateFormula_le (w ∘ Wire.castSucc) line
+    · have := size_gateFormula_le (w ∘ Wire.castSucc) line
       simp only [Formula.size_iff, Proposition.size]
       omega
     · exact ih (w ∘ Wire.castSucc) hχ
@@ -471,25 +432,22 @@ theorem mem_range_of_mem_atoms_circuitExtLines {n g : ℕ} {w : Wire n g → V}
     {p : Program Boolean.signature n g} {χ : Formula V} (hχ : χ ∈ circuitExtLines w p) {v : V}
     (hv : v ∈ χ.atoms) : ∃ u : Wire n g, v = w u := by
   induction p with
-  | empty => simp [circuitExtLines] at hχ
-  | @gate k q line ih =>
+  | empty => cases hχ
+  | @gate k _ line ih =>
     rcases List.mem_cons.1 hχ with rfl | hχ
-    · simp only [Formula.iff, Proposition.atoms, List.mem_append, List.mem_singleton] at hv
+    · have hgate (hv' : v ∈ (gateFormula (w ∘ Wire.castSucc) line).atoms) :
+          ∃ u : Wire n (k + 1), v = w u :=
+        let ⟨a, ha⟩ := mem_atoms_gateFormula hv'
+        ⟨(line.wires a).castSucc, ha⟩
+      simp only [Formula.iff, Proposition.atoms, List.mem_append, List.mem_singleton] at hv
       rcases hv with (rfl | hv) | (hv | rfl)
-      · exact ⟨.gate (Fin.last k), rfl⟩
-      · obtain ⟨a, ha⟩ := mem_atoms_gateFormula hv
-        exact ⟨(line.wires a).castSucc, ha⟩
-      · obtain ⟨a, ha⟩ := mem_atoms_gateFormula hv
-        exact ⟨(line.wires a).castSucc, ha⟩
-      · exact ⟨.gate (Fin.last k), rfl⟩
-    · obtain ⟨u, hu⟩ := ih hχ
-      exact ⟨u.castSucc, hu⟩
+      exacts [⟨.gate (Fin.last k), rfl⟩, hgate hv, hgate hv, ⟨.gate (Fin.last k), rfl⟩]
+    · exact let ⟨u, hu⟩ := ih hχ
+        ⟨u.castSucc, hu⟩
 
 private theorem castSucc_ne_gate_last {n k : ℕ} (u : Wire n k) :
     u.castSucc ≠ (.gate (Fin.last k) : Wire n (k + 1)) := by
-  cases u with
-  | input i => simp [Wire.castSucc]
-  | gate j => simp [Wire.castSucc, Fin.castSucc_ne_last]
+  cases u <;> simp [Wire.castSucc, Fin.castSucc_ne_last]
 
 /-- **Validity of Boolean circuit wire extensions in Extended Frege**: if each gate wire
 `w (.gate k)` has a distinct atom disjoint from all input wire atoms (so no other wire maps to
@@ -504,19 +462,14 @@ theorem isProof_circuitExtLines {n g : ℕ} {w : Wire n g → V}
     IsProof Γ φ (circuitExtLines w p) := by
   induction p with
   | empty => exact .nil
-  | @gate k q line ih =>
-    have hw' : ∀ (j : Fin k) (u : Wire n k),
-        (w ∘ Wire.castSucc) u = (w ∘ Wire.castSucc) (.gate j) → u = .gate j := fun j u hu =>
-      Wire.castSucc_injective (hw j.castSucc u.castSucc hu)
-    have hq : IsProof Γ φ (circuitExtLines (w ∘ Wire.castSucc) q) :=
-      ih hw' (fun j γ hγ => hΓ j.castSucc γ hγ) (fun j => hφ j.castSucc)
-    refine hq.ext ?_ (hΓ (Fin.last k)) (hφ (Fin.last k)) ?_
-    · intro hv
-      obtain ⟨a, ha⟩ := mem_atoms_gateFormula hv
-      exact castSucc_ne_gate_last (line.wires a) (hw (Fin.last k) _ ha.symm)
-    · intro χ hχ hv
-      obtain ⟨u, hu⟩ := mem_range_of_mem_atoms_circuitExtLines hχ hv
-      exact castSucc_ne_gate_last u (hw (Fin.last k) _ hu.symm)
+  | @gate k _ line ih =>
+    refine (ih (fun j u hu => Wire.castSucc_injective (hw j.castSucc u.castSucc hu))
+        (fun j => hΓ j.castSucc) (fun j => hφ j.castSucc)).ext
+      (fun hv => let ⟨a, ha⟩ := mem_atoms_gateFormula hv
+        castSucc_ne_gate_last (line.wires a) (hw (Fin.last k) _ ha.symm))
+      (hΓ (Fin.last k)) (hφ (Fin.last k))
+      fun _ hχ hv => let ⟨u, hu⟩ := mem_range_of_mem_atoms_circuitExtLines hχ hv
+        castSucc_ne_gate_last u (hw (Fin.last k) _ hu.symm)
 
 /-- **Semantic characterization of Boolean circuit wire extensions**: a valuation `σ : V → Bool`
 satisfies every extension axiom in `circuitExtLines w p` if and only if every wire `u : Wire n g`
@@ -526,32 +479,20 @@ theorem eval_circuitExtLines_iff_eq_trace {n g : ℕ} (w : Wire n g → V)
     (∀ χ ∈ circuitExtLines w p, χ.eval σ = true) ↔
       ∀ u : Wire n g, σ (w u) = p.trace Boolean.interpretation (fun i => σ (w (.input i))) u := by
   induction p with
-  | empty =>
-    refine ⟨fun _ u => ?_, fun _ => by simp [circuitExtLines]⟩
-    cases u with
-    | input i => rfl
-    | gate j => exact j.elim0
+  | empty => exact ⟨fun _ u => by cases u with | input _ => rfl | gate j => exact j.elim0, by simp⟩
   | @gate k q line ih =>
-    have hih := ih (w ∘ Wire.castSucc)
     simp only [circuitExtLines, List.forall_mem_cons, Formula.eval_iff, Proposition.eval_atom_bool,
-      decide_eq_true_eq, eval_gateFormula, Function.comp_apply, Wire.castSucc_input] at hih ⊢
-    constructor
-    · rintro ⟨hhead, htail⟩ u
-      have hu := hih.1 htail
-      cases u using Wire.lastCases with
+      decide_eq_true_eq, eval_gateFormula, Function.comp_apply, Wire.castSucc_input,
+      ih (w ∘ Wire.castSucc)]
+    refine ⟨fun ⟨hhead, hu⟩ u => ?_, fun h => ?_⟩
+    · cases u using Wire.lastCases with
       | last =>
         rw [hhead, Program.trace_gate_last]
         exact congrArg (Boolean.interpretation line.op) (funext fun a => hu (line.wires a))
-      | castSucc u' =>
-        rw [Program.trace_gate_castSucc]
-        exact hu u'
-    · intro h
-      have hu : ∀ u' : Wire n k,
-          σ (w u'.castSucc) = q.trace Boolean.interpretation (fun i => σ (w (.input i))) u' :=
-        fun u' => (h u'.castSucc).trans (Program.trace_gate_castSucc q line _ _ u')
-      refine ⟨?_, hih.2 hu⟩
-      rw [h (.gate (Fin.last k)), Program.trace_gate_last]
-      exact congrArg (Boolean.interpretation line.op) (funext fun a => (hu (line.wires a)).symm)
+      | castSucc u' => exact (hu u').trans (Program.trace_gate_castSucc q line _ _ u').symm
+    · have hu (u' : Wire n k) := (h u'.castSucc).trans (Program.trace_gate_castSucc q line _ _ u')
+      exact ⟨(h (.gate (Fin.last k))).trans ((Program.trace_gate_last q line _ _).trans
+        (congrArg (Boolean.interpretation line.op) (funext fun a => (hu (line.wires a)).symm))), hu⟩
 
 end EF
 

@@ -150,59 +150,40 @@ theorem eval_clique_eq_true_iff (σ : Fin (edgeCount n) ⊕ Fin k × Fin n → B
         (∀ u v, u < v → ∀ i, σ (.inr (u, i)) = true → σ (.inr (v, i)) = false) ∧
           ∀ u v, u < v → ∀ (i j : Fin n) (h : i ≠ j), σ (.inr (u, i)) = true →
             σ (.inr (v, j)) = true → σ (.inl (edgeEquiv n (edge h))) = true := by
-  rw [eval_eq_true_iff]
-  constructor
-  · intro h
-    refine ⟨fun u => (eval_cliqueMemberClause σ u).1 (h _ (mem_clique.2 (.inl ⟨u, rfl⟩))),
-      fun u v huv i hu => ?_, fun u v huv i j hij hu hv => ?_⟩
-    · simpa [hu] using h _ (mem_clique.2 (.inr (.inl ⟨u, v, huv, i, rfl⟩)))
-    · simpa [hu, hv] using h _ (mem_clique.2 (.inr (.inr ⟨u, v, huv, i, j, hij, rfl⟩)))
-  · rintro ⟨hmem, hdist, hedge⟩ c hc
-    rcases mem_clique.1 hc with ⟨u, rfl⟩ | ⟨u, v, huv, i, rfl⟩ | ⟨u, v, huv, i, j, hij, rfl⟩
-    · exact (eval_cliqueMemberClause σ u).2 (hmem u)
-    · simpa [Classical.or_iff_not_imp_left] using hdist u v huv i
-    · simpa [or_assoc, Classical.or_iff_not_imp_left] using hedge u v huv i j hij
+  have hswap {u v : Fin k} {i j : Fin n} {r : ¬i = j → Prop} :
+      (u < v → ∀ h : ¬i = j, r h) ↔ ∀ h : ¬i = j, u < v → r h :=
+    ⟨fun f h huv => f huv h, fun f huv h => f h huv⟩
+  simp only [eval_eq_true_iff, mem_clique, or_imp, forall_and, forall_exists_index, and_imp]
+  simp [Classical.or_iff_not_imp_left, imp_forall_iff, hswap]
 
 /-- **Extendibility for the clique formula.** An assignment `x` of the edges extends to a model of
 the clique formula exactly when the graph of `x` has a `k`-clique. -/
 theorem exists_eval_clique_iff (x : Fin (edgeCount n) → Bool) :
     (∃ q, (clique n k).eval (Sum.elim x q) = true) ↔ Circuits.clique n k x = true := by
   rw [clique_eq_true_iff]
-  constructor
-  · rintro ⟨q, hq⟩
-    obtain ⟨hmem, hdist, hedge⟩ := (eval_clique_eq_true_iff _).1 hq
+  refine ⟨fun ⟨q, hq⟩ => ?_, fun ⟨s, hs⟩ => ?_⟩
+  · obtain ⟨hmem, hdist, hedge⟩ := (eval_clique_eq_true_iff _).1 hq
     simp only [Sum.elim_inr, Sum.elim_inl] at hmem hdist hedge
     choose f hf using hmem
-    have hinj : Function.Injective f := by
-      intro u v huv
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with h | h
-      · exact Bool.noConfusion ((hf v).symm.trans (huv ▸ hdist u v h (f u) (hf u)))
-      · exact Bool.noConfusion ((hf u).symm.trans (huv.symm ▸ hdist v u h (f v) (hf v)))
-    refine ⟨Finset.univ.image f, (SimpleGraph.isNClique_iff _).2 ⟨?_, ?_⟩⟩
-    · intro i hi j hj hij
-      simp only [Finset.coe_image, Finset.coe_univ, Set.image_univ, Set.mem_range] at hi hj
-      obtain ⟨u, rfl⟩ := hi
-      obtain ⟨v, rfl⟩ := hj
-      rw [graph_adj hij]
-      rcases lt_or_gt_of_ne fun h => hij (congrArg f h) with h | h
-      · exact hedge u v h _ _ hij (hf u) (hf v)
-      · rw [edge_comm]
-        exact hedge v u h _ _ _ (hf v) (hf u)
-    · rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
-  · rintro ⟨s, hs⟩
-    let e := s.orderEmbOfFin hs.card_eq
-    refine ⟨fun ⟨u, i⟩ => decide (e u = i), (eval_clique_eq_true_iff _).2 ⟨?_, ?_, ?_⟩⟩
-    · exact fun u => ⟨e u, by simp⟩
-    · intro u v huv i hu
-      simp only [Sum.elim_inr, decide_eq_true_eq, decide_eq_false_iff_not] at hu ⊢
-      intro hv
-      exact huv.ne (e.injective (hu.trans hv.symm))
-    · intro u v _ i j hij hu hv
-      simp only [Sum.elim_inr, Sum.elim_inl, decide_eq_true_eq] at hu hv ⊢
-      subst hu hv
-      exact (graph_adj hij).1 (hs.isClique (s.orderEmbOfFin_mem hs.card_eq u)
-        (s.orderEmbOfFin_mem hs.card_eq v) hij)
+    have hinj : Function.Injective f := fun u v huv => by_contra fun hne =>
+      (lt_or_gt_of_ne hne).elim (fun h => by have := hdist u v h (f u) (hf u); grind)
+        fun h => by have := hdist v u h (f v) (hf v); grind
+    refine ⟨Finset.univ.image f, (SimpleGraph.isNClique_iff _).2 ⟨fun i hi j hj hij => ?_,
+      by rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]⟩⟩
+    obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hi
+    obtain ⟨v, -, rfl⟩ := Finset.mem_image.1 hj
+    rw [graph_adj hij]
+    exact (lt_or_gt_of_ne fun h => hij (congrArg f h)).elim
+      (fun h => hedge u v h _ _ hij (hf u) (hf v))
+      fun h => edge_comm hij ▸ hedge v u h _ _ _ (hf v) (hf u)
+  · let e := s.orderEmbOfFin hs.card_eq
+    refine ⟨fun ⟨u, i⟩ => decide (e u = i), (eval_clique_eq_true_iff _).2
+      ⟨fun u => ⟨e u, by simp⟩, fun _ _ huv _ hu => by grind [e.injective],
+        fun _ _ _ _ _ hij hu hv => ?_⟩⟩
+    simp only [Sum.elim_inr, Sum.elim_inl, decide_eq_true_eq] at hu hv ⊢
+    subst hu hv
+    exact (graph_adj hij).1 (hs.isClique (s.orderEmbOfFin_mem hs.card_eq _)
+      (s.orderEmbOfFin_mem hs.card_eq _) hij)
 
 /-- The edge variables occur only positively in the clique formula. -/
 theorem eq_true_of_mem_clique {d : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)}
@@ -274,44 +255,27 @@ theorem eval_coloring_eq_true_iff (σ : Fin (edgeCount n) ⊕ Fin n × Fin r →
         (∀ i a b, a < b → σ (.inr (i, a)) = true → σ (.inr (i, b)) = false) ∧
           ∀ a, ∀ (i j : Fin n) (h : i < j), σ (.inr (i, a)) = true →
             σ (.inr (j, a)) = true → σ (.inl (edgeEquiv n (edge h.ne))) = false := by
-  rw [eval_eq_true_iff]
-  constructor
-  · intro h
-    refine ⟨fun i => (eval_colorVertexClause σ i).1 (h _ (mem_coloring.2 (.inl ⟨i, rfl⟩))),
-      fun i a b hab ha => ?_, fun a i j hij hi hj => ?_⟩
-    · simpa [ha] using h _ (mem_coloring.2 (.inr (.inl ⟨i, a, b, hab, rfl⟩)))
-    · simpa [hi, hj] using h _ (mem_coloring.2 (.inr (.inr ⟨a, i, j, hij, rfl⟩)))
-  · rintro ⟨hcol, huniq, hedge⟩ c hc
-    rcases mem_coloring.1 hc with ⟨i, rfl⟩ | ⟨i, a, b, hab, rfl⟩ | ⟨a, i, j, hij, rfl⟩
-    · exact (eval_colorVertexClause σ i).2 (hcol i)
-    · simpa [Classical.or_iff_not_imp_left] using huniq i a b hab
-    · simpa [or_assoc, Classical.or_iff_not_imp_left] using hedge a i j hij
+  simp only [eval_eq_true_iff, mem_coloring, or_imp, forall_and, forall_exists_index]
+  simp [Classical.or_iff_not_imp_left]
 
 /-- **Extendibility for the colouring formula.** An assignment `x` of the edges extends to a model
 of the colouring formula exactly when the graph of `x` is `r`-colourable. -/
 theorem exists_eval_coloring_iff (x : Fin (edgeCount n) → Bool) :
     (∃ z, (coloring n r).eval (Sum.elim x z) = true) ↔ (graph x).Colorable r := by
-  constructor
-  · rintro ⟨z, hz⟩
-    obtain ⟨hcol, -, hedge⟩ := (eval_coloring_eq_true_iff _).1 hz
+  refine ⟨fun ⟨z, hz⟩ => ?_, fun ⟨C⟩ => ?_⟩
+  · obtain ⟨hcol, -, hedge⟩ := (eval_coloring_eq_true_iff _).1 hz
     simp only [Sum.elim_inr, Sum.elim_inl] at hcol hedge
     choose c hc using hcol
     refine ⟨SimpleGraph.Coloring.mk c fun {i j} hij hcij => ?_⟩
     have hx := (graph_adj hij.ne).1 hij
-    rcases lt_or_gt_of_ne hij.ne with h | h
-    · exact Bool.noConfusion (hx.symm.trans (hedge (c i) i j h (hc i) (hcij ▸ hc j)))
-    · rw [edge_comm] at hx
-      exact Bool.noConfusion (hx.symm.trans (hedge (c j) j i h (hc j) (hcij.symm ▸ hc i)))
-  · rintro ⟨C⟩
-    refine ⟨fun ⟨i, a⟩ => decide (C i = a), (eval_coloring_eq_true_iff _).2 ⟨?_, ?_, ?_⟩⟩
-    · exact fun i => ⟨C i, by simp⟩
-    · intro i a b hab ha
-      simp only [Sum.elim_inr, decide_eq_true_eq, decide_eq_false_iff_not] at ha ⊢
-      exact fun hb => hab.ne (ha.symm.trans hb)
-    · intro a i j hij hi hj
-      simp only [Sum.elim_inr, Sum.elim_inl, decide_eq_true_eq] at hi hj ⊢
-      by_contra hx
-      exact C.valid ((graph_adj hij.ne).2 (Bool.not_eq_false _ ▸ hx)) (hi.trans hj.symm)
+    exact (lt_or_gt_of_ne hij.ne).elim
+      (fun h => Bool.false_ne_true ((hedge (c i) i j h (hc i) (hcij ▸ hc j)).symm.trans hx))
+      fun h => Bool.false_ne_true
+        ((hedge (c j) j i h (hc j) (hcij.symm ▸ hc i)).symm.trans (edge_comm hij.ne ▸ hx))
+  · refine ⟨fun ⟨i, a⟩ => decide (C i = a), (eval_coloring_eq_true_iff _).2
+      ⟨fun i => ⟨C i, by simp⟩, fun _ _ _ hab ha => by grind, fun _ _ _ hij hi hj => ?_⟩⟩
+    simp only [Sum.elim_inr, Sum.elim_inl, decide_eq_true_eq] at hi hj ⊢
+    exact Bool.eq_false_iff.2 fun hx => C.valid ((graph_adj hij.ne).2 hx) (hi.trans hj.symm)
 
 /-- The edge variables occur only negatively in the colouring formula. -/
 theorem eq_false_of_mem_coloring {d : Clause (Fin (edgeCount n) ⊕ Fin n × Fin r)}

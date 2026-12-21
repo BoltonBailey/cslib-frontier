@@ -163,31 +163,32 @@ theorem eq_tseitinExtend_of_eval_tseitinDefs {σ : Atom ⊕ Proposition Atom →
     (hy : y = A.tseitinVar ∨ y ∈ A.tseitinDefs.vars) :
     σ y = tseitinExtend (σ ∘ Sum.inl) y := by
   induction A with
-  | atom x =>
+  | atom _ =>
     rcases hy with rfl | hy
     · rfl
     · simp [tseitinDefs, CNF.vars] at hy
   | falsum =>
-    have hy : y = falsum.tseitinVar := by simpa [tseitinDefs, CNF.vars, tseitinVar] using hy
-    subst hy
+    obtain rfl : y = falsum.tseitinVar := by simpa [tseitinDefs, CNF.vars, tseitinVar] using hy
     rw [eval_tseitinVar_of_eval_tseitinDefs h, tseitinExtend_tseitinVar]
   | and A B ihA ihB | or A B ihA ihB | imp A B ihA ihB =>
-    have hAB := h
-    simp only [tseitinDefs, CNF.eval_append, Bool.and_eq_true] at hAB
-    obtain ⟨⟨-, hA⟩, hB⟩ := hAB
-    have hself : σ (.inr _) = tseitinExtend (σ ∘ Sum.inl) (.inr _) :=
-      (eval_tseitinVar_of_eval_tseitinDefs h).trans (tseitinExtend_tseitinVar _ _).symm
-    rcases hy with rfl | hy
+    obtain ⟨⟨-, hA⟩, hB⟩ := by simpa only [tseitinDefs, CNF.eval_append, Bool.and_eq_true] using h
+    have hself := (eval_tseitinVar_of_eval_tseitinDefs h).trans (tseitinExtend_tseitinVar _ _).symm
+    have hA' := ihA hA
+    have hB' := ihB hB
+    simp only [CNF.mem_vars, tseitinDefs, List.mem_append, List.mem_cons, List.not_mem_nil,
+      or_false, tseitinVar] at hy hself
+    rcases hy with rfl | ⟨c, (hc0 | hcA) | hcB, b, hb⟩
     · exact hself
-    · obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hy
-      simp only [tseitinDefs, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc
-      rcases hc with ((rfl | rfl | rfl) | hc) | hc
-      all_goals first
-        | exact ihA hA (.inr (CNF.mem_vars.2 ⟨c, hc, b, hb⟩))
-        | exact ihB hB (.inr (CNF.mem_vars.2 ⟨c, hc, b, hb⟩))
-        | (simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hb
-           rcases hb with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;>
-             first | exact hself | exact ihA hA (.inl rfl) | exact ihB hB (.inl rfl))
+    · rcases hc0 with rfl | rfl | rfl <;>
+        simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at hb
+      · rcases hb with ⟨rfl, _⟩ | ⟨rfl, _⟩
+        exacts [hself, hA' (.inl rfl)]
+      · rcases hb with ⟨rfl, _⟩ | ⟨rfl, _⟩
+        exacts [hself, hB' (.inl rfl)]
+      · rcases hb with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨rfl, _⟩
+        exacts [hself, hA' (.inl rfl), hB' (.inl rfl)]
+    · exact hA' (.inr (CNF.mem_vars.2 ⟨c, hcA, b, hb⟩))
+    · exact hB' (.inr (CNF.mem_vars.2 ⟨c, hcB, b, hb⟩))
 
 /-- **The models of the Tseitin transformation**: an assignment satisfies `A.tseitinCNF` exactly
 when its restriction to the atoms satisfies `A` and it agrees, on the variables of the formula,
@@ -196,15 +197,13 @@ theorem eval_tseitinCNF_eq_true_iff (σ : Atom ⊕ Proposition Atom → Bool) (A
     A.tseitinCNF.eval σ = true ↔
       A.eval (σ ∘ Sum.inl) = true ∧
         ∀ y ∈ A.tseitinCNF.vars, σ y = tseitinExtend (σ ∘ Sum.inl) y := by
-  refine ⟨fun h => ?_, fun ⟨hA, hagree⟩ => ?_⟩
-  · simp only [tseitinCNF, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
-      Bool.or_false, beq_iff_eq, Bool.and_eq_true] at h
-    refine ⟨(eval_tseitinVar_of_eval_tseitinDefs h.2).symm.trans h.1, fun y hy => ?_⟩
-    simp only [tseitinCNF, CNF.vars, List.flatten_cons, List.map_cons, List.cons_append,
-      List.nil_append, List.mem_cons] at hy
-    exact eq_tseitinExtend_of_eval_tseitinDefs h.2 hy
-  · rw [CNF.eval_congr hagree]
-    simp [tseitinCNF, eval_tseitinDefs_tseitinExtend, hA]
+  refine ⟨fun h => ?_, fun ⟨hA, hagree⟩ => by
+    rw [CNF.eval_congr hagree]
+    simp [tseitinCNF, eval_tseitinDefs_tseitinExtend, hA]⟩
+  simp only [tseitinCNF, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
+    Bool.or_false, beq_iff_eq, Bool.and_eq_true] at h
+  exact ⟨(eval_tseitinVar_of_eval_tseitinDefs h.2).symm.trans h.1, fun _ hy =>
+    eq_tseitinExtend_of_eval_tseitinDefs h.2 (by simpa [tseitinCNF, CNF.vars] using hy)⟩
 
 /-- **Every model of `A` extends to a model of `A.tseitinCNF`**: the value of the Tseitin
 transformation under the extension of an assignment is the value of `A`. -/
@@ -241,8 +240,7 @@ theorem eq_tseitinExtend_of_eval_tseitinDefs_flatMap {σ : Atom ⊕ Proposition 
     {y : Atom ⊕ Proposition Atom} (hy : y ∈ CNF.vars (fs.flatMap Proposition.tseitinDefs)) :
     σ y = tseitinExtend (σ ∘ Sum.inl) y := by
   obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hy
-  rw [List.mem_flatMap] at hc
-  obtain ⟨A, hA, hcA⟩ := hc
+  obtain ⟨A, hA, hcA⟩ := List.mem_flatMap.1 hc
   exact eq_tseitinExtend_of_eval_tseitinDefs
     ((CNF.eval_flatMap_eq_true_iff σ fs Proposition.tseitinDefs).1 hσ A hA)
     (.inr (CNF.mem_vars.2 ⟨c, hcA, b, hb⟩))
@@ -273,10 +271,8 @@ theorem length_tseitinDefs_flatMap_le (fs : List (Proposition Atom)) :
     (fs.flatMap Proposition.tseitinDefs).length ≤ 3 * (fs.map Proposition.size).sum := by
   induction fs with
   | nil => simp
-  | cons A fs ih =>
-    simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-    have hA := length_tseitinDefs_le A
-    omega
+  | cons A _ ih =>
+    simpa [Nat.mul_add] using Nat.add_le_add (length_tseitinDefs_le A) ih
 
 /-- **The Tseitin transformation has linearly many clauses.** -/
 theorem length_tseitinCNF_le (A : Proposition Atom) : A.tseitinCNF.length ≤ 3 * A.size + 1 := by

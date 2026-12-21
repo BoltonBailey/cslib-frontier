@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Data.Finset.Card
-import Mathlib.Data.List.Infix
 
 /-!
 # Resolution
@@ -80,15 +79,13 @@ theorem Clause.length_resolvent_le (c₁ c₂ : Clause V) (v : V) :
 
 /-- A literal of `c₁` missing from `c₁.resolvent c₂ v` is the resolved literal `(v, true)`. -/
 theorem Clause.eq_of_mem_of_notMem_resolvent_left {c₁ c₂ : Clause V} {v : V} {l : Literal V}
-    (hl : l ∈ c₁) (h : l ∉ c₁.resolvent c₂ v) : l = (v, true) := by
-  by_contra hne
-  exact h (mem_resolvent.2 (Or.inl ⟨hl, hne⟩))
+    (hl : l ∈ c₁) (h : l ∉ c₁.resolvent c₂ v) : l = (v, true) :=
+  Decidable.byContradiction fun hne => h (mem_resolvent.2 (.inl ⟨hl, hne⟩))
 
 /-- A literal of `c₂` missing from `c₁.resolvent c₂ v` is the resolved literal `(v, false)`. -/
 theorem Clause.eq_of_mem_of_notMem_resolvent_right {c₁ c₂ : Clause V} {v : V} {l : Literal V}
-    (hl : l ∈ c₂) (h : l ∉ c₁.resolvent c₂ v) : l = (v, false) := by
-  by_contra hne
-  exact h (mem_resolvent.2 (Or.inr ⟨hl, hne⟩))
+    (hl : l ∈ c₂) (h : l ∉ c₁.resolvent c₂ v) : l = (v, false) :=
+  Decidable.byContradiction fun hne => h (mem_resolvent.2 (.inr ⟨hl, hne⟩))
 
 /-- A subclause of `c₁` without the resolved literal `(v, true)` is a subclause of the
 resolvent. -/
@@ -112,10 +109,10 @@ theorem Clause.resolvent_subset_resolvent {c₁ c₂ d₁ d₂ : Clause V} {v : 
 clause that has, besides literals of the resolvent of `c₁` and `c₂`, at most `x`. -/
 theorem Clause.resolvent_subset_resolvent_or_eq {c₁ c₂ d₁ d₂ : Clause V} {v : V}
     {x : Literal V} (h₁ : ∀ l ∈ d₁, l ∈ c₁ ∨ l = x) (h₂ : ∀ l ∈ d₂, l ∈ c₂ ∨ l = x) :
-    ∀ l ∈ d₁.resolvent d₂ v, l ∈ c₁.resolvent c₂ v ∨ l = x := fun l hl => by
-  rcases mem_resolvent.1 hl with ⟨hl, hne⟩ | ⟨hl, hne⟩
-  · exact (h₁ l hl).imp_left fun hl' => mem_resolvent.2 (Or.inl ⟨hl', hne⟩)
-  · exact (h₂ l hl).imp_left fun hl' => mem_resolvent.2 (Or.inr ⟨hl', hne⟩)
+    ∀ l ∈ d₁.resolvent d₂ v, l ∈ c₁.resolvent c₂ v ∨ l = x := fun l hl =>
+  (mem_resolvent.1 hl).elim
+    (fun ⟨hl, hne⟩ => (h₁ l hl).imp_left fun hl' => mem_resolvent.2 (.inl ⟨hl', hne⟩))
+    (fun ⟨hl, hne⟩ => (h₂ l hl).imp_left fun hl' => mem_resolvent.2 (.inr ⟨hl', hne⟩))
 
 /-- **Soundness of one resolution step**: an assignment satisfying both parents satisfies the
 resolvent. -/
@@ -125,12 +122,8 @@ theorem Clause.eval_resolvent {σ : V → Bool} {c₁ c₂ : Clause V} (v : V)
   obtain ⟨l₁, hl₁, he₁⟩ := h₁
   obtain ⟨l₂, hl₂, he₂⟩ := h₂
   cases hv : σ v
-  · refine ⟨l₁, mem_resolvent.2 (Or.inl ⟨hl₁, ?_⟩), he₁⟩
-    rintro rfl
-    simp [hv] at he₁
-  · refine ⟨l₂, mem_resolvent.2 (Or.inr ⟨hl₂, ?_⟩), he₂⟩
-    rintro rfl
-    simp [hv] at he₂
+  · exact ⟨l₁, mem_resolvent.2 (.inl ⟨hl₁, fun h => by simp [h, hv] at he₁⟩), he₁⟩
+  · exact ⟨l₂, mem_resolvent.2 (.inr ⟨hl₂, fun h => by simp [h, hv] at he₂⟩), he₂⟩
 
 /-- Relabelling along a map that separates `v` from all other variables of `c₁` and `c₂` commutes
 with resolution. -/
@@ -138,16 +131,12 @@ theorem Clause.relabel_resolvent_of_injOn {W : Type*} [DecidableEq W] {f : V →
     {c₁ c₂ : Clause V} {v : V}
     (h₁ : ∀ l ∈ c₁, l.1 ≠ v → f l.1 ≠ f v) (h₂ : ∀ l ∈ c₂, l.1 ≠ v → f l.1 ≠ f v) :
     (c₁.resolvent c₂ v).relabel f = (c₁.relabel f).resolvent (c₂.relabel f) (f v) := by
-  simp only [resolvent, relabel, List.map_append, List.filter_map]
-  congr 2
-  · refine List.filter_congr fun ⟨u, a⟩ hu => ?_
-    by_cases huv : u = v
-    · subst huv; simp [Function.comp_apply]
-    · simp [Function.comp_apply, huv, h₁ ⟨u, a⟩ hu huv]
-  · refine List.filter_congr fun ⟨u, a⟩ hu => ?_
-    by_cases huv : u = v
-    · subst huv; simp [Function.comp_apply]
-    · simp [Function.comp_apply, huv, h₂ ⟨u, a⟩ hu huv]
+  have hflt (c : Clause V) (hc : ∀ l ∈ c, l.1 ≠ v → f l.1 ≠ f v) (b : Bool) :
+      c.filter (· ≠ (v, b)) = c.filter ((· ≠ (f v, b)) ∘ Prod.map f id) :=
+    List.filter_congr fun ⟨u, a⟩ hu => by
+      by_cases huv : u = v <;> simp [Function.comp_apply, huv, hc ⟨u, a⟩ hu]
+  simp only [resolvent, relabel, List.map_append, List.filter_map,
+    hflt c₁ h₁ true, hflt c₂ h₂ false]
 
 /-- Relabelling along an injective map commutes with resolution. -/
 theorem Clause.relabel_resolvent {W : Type*} [DecidableEq W] {f : V → W}
@@ -228,24 +217,21 @@ theorem fst_ne_of_mem_restrict {c : Clause V} (hc : c ∈ φ.restrict v b) {l : 
 /-- The variables of a restricted formula are variables of the formula other than the fixed one. -/
 theorem vars_restrict_subset : (φ.restrict v b).vars.toFinset ⊆ φ.vars.toFinset.erase v := by
   intro u hu
-  obtain ⟨l, ⟨c, hc, hl⟩, rfl⟩ := by
-    simpa only [List.mem_toFinset, vars, List.mem_map, List.mem_flatten] using hu
+  obtain ⟨c, hc, a, hl⟩ := CNF.mem_vars.1 (List.mem_toFinset.1 hu)
   obtain ⟨d, hd, hvd, rfl⟩ := mem_restrict.1 hc
   exact Finset.mem_erase.2 ⟨fst_ne_of_mem_restrict (mem_restrict.2 ⟨d, hd, hvd, rfl⟩) hl,
-    List.mem_toFinset.2
-      (List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨d, hd, (List.mem_filter.1 hl).1⟩, rfl⟩)⟩
+    List.mem_toFinset.2 (CNF.mem_vars.2 ⟨d, hd, a, (List.mem_filter.1 hl).1⟩)⟩
 
 /-- If `σ` satisfies the restricted formula, then `σ` with `v` set to `b` satisfies the formula. -/
 theorem eval_update_of_eval_restrict {σ : V → Bool} (h : (φ.restrict v b).eval σ = true) :
-    φ.eval (Function.update σ v b) = true := by
-  rw [CNF.eval_eq_true_iff] at h ⊢
-  intro d hd
-  by_cases hvd : (v, b) ∈ d
-  · exact (Clause.eval_eq_true_iff _ _).2 ⟨_, hvd, by simp⟩
-  · have hmem := mem_restrict.2 ⟨d, hd, hvd, rfl⟩
-    obtain ⟨⟨u, a⟩, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 (h _ hmem)
-    exact (Clause.eval_eq_true_iff _ _).2 ⟨(u, a), (List.mem_filter.1 hl).1,
-      by simpa [Function.update_of_ne (fst_ne_of_mem_restrict hmem hl)] using he⟩
+    φ.eval (Function.update σ v b) = true :=
+  (CNF.eval_eq_true_iff _ _).2 fun d hd => by
+    by_cases hvd : (v, b) ∈ d
+    · exact (Clause.eval_eq_true_iff _ _).2 ⟨_, hvd, by simp⟩
+    · have hmem := mem_restrict.2 ⟨d, hd, hvd, rfl⟩
+      obtain ⟨l, hl, he⟩ := (Clause.eval_eq_true_iff _ _).1 ((CNF.eval_eq_true_iff _ _).1 h _ hmem)
+      exact (Clause.eval_eq_true_iff _ _).2 ⟨l, (List.mem_filter.1 hl).1,
+        by simpa [Function.update_of_ne (fst_ne_of_mem_restrict hmem hl)] using he⟩
 
 /-- Fixing a variable of an unsatisfiable formula leaves an unsatisfiable formula. -/
 theorem not_satisfiable_restrict (h : ¬ φ.Satisfiable) : ¬ (φ.restrict v b).Satisfiable :=
@@ -267,35 +253,29 @@ theorem Derives.exists_of_restrict {c : Clause V} (h : (φ.restrict v b).Derives
 
 omit [DecidableEq V] in
 /-- A formula without variables is unsatisfiable only if it has the empty clause. -/
-theorem nil_mem_of_vars_eq_nil (hφ : φ.vars = []) (h : ¬ φ.Satisfiable) : [] ∈ φ := by
-  by_contra hnil
-  refine h ⟨fun _ => false, (CNF.eval_eq_true_iff _ _).2 fun c hc => ?_⟩
-  obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hc' => hnil (hc' ▸ hc)
-  have : l.1 ∈ φ.vars := List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨c, hc, hl⟩, rfl⟩
-  simp [hφ] at this
+theorem nil_mem_of_vars_eq_nil (hφ : φ.vars = []) (h : ¬ φ.Satisfiable) : [] ∈ φ :=
+  by_contra fun hnil => h ⟨fun _ => false, (CNF.eval_eq_true_iff _ _).2 fun c hc =>
+    let ⟨l, hl⟩ := List.exists_mem_of_ne_nil c fun hc' => hnil (hc' ▸ hc)
+    (List.not_mem_nil (a := l.1) (hφ ▸ CNF.mem_vars.2 ⟨c, hc, l.2, hl⟩)).elim⟩
 
 /-- **Refutation completeness of resolution**: the empty clause is derivable from every
 unsatisfiable formula. -/
 theorem derives_nil_of_not_satisfiable {φ : CNF V} (h : ¬ φ.Satisfiable) : φ.Derives [] := by
   rcases hφ : φ.vars with _ | ⟨v, _⟩
   · exact .mem (nil_mem_of_vars_eq_nil hφ h)
-  have hv : v ∈ φ.vars.toFinset := by simp [hφ]
-  -- derivations from both restrictions, by induction on the number of variables
   have hlt (b : Bool) : (φ.restrict v b).vars.toFinset.card < φ.vars.toFinset.card :=
-    (Finset.card_le_card vars_restrict_subset).trans_lt (Finset.card_erase_lt_of_mem hv)
+    (Finset.card_le_card vars_restrict_subset).trans_lt (Finset.card_erase_lt_of_mem (by simp [hφ]))
   obtain ⟨d₀, hd₀, h₀, -⟩ := (derives_nil_of_not_satisfiable (φ := φ.restrict v false)
     (not_satisfiable_restrict h)).exists_of_restrict
   obtain ⟨d₁, hd₁, h₁, -⟩ := (derives_nil_of_not_satisfiable (φ := φ.restrict v true)
     (not_satisfiable_restrict h)).exists_of_restrict
-  -- `d₀` only has `v` and `d₁` only has `¬v`; either one is empty, or they resolve to `[]`
   have h₀' : ∀ l ∈ d₀, l = (v, true) := fun l hl => (h₀ l hl).resolve_left List.not_mem_nil
   have h₁' : ∀ l ∈ d₁, l = (v, false) := fun l hl => (h₁ l hl).resolve_left List.not_mem_nil
   by_cases hv₀ : (v, true) ∈ d₀
   · by_cases hv₁ : (v, false) ∈ d₁
-    · convert Derives.resolvent v hd₀ hd₁ hv₀ hv₁ using 1
-      exact (List.eq_nil_iff_forall_not_mem.2 fun l hl =>
+    · exact (List.eq_nil_iff_forall_not_mem.2 fun l hl =>
         (Clause.mem_resolvent.1 hl).elim (fun h => h.2 (h₀' l h.1))
-          (fun h => h.2 (h₁' l h.1))).symm
+          (fun h => h.2 (h₁' l h.1))) ▸ Derives.resolvent v hd₀ hd₁ hv₀ hv₁
     · rwa [List.eq_nil_iff_forall_not_mem.2 fun l hl => hv₁ (h₁' l hl ▸ hl)] at hd₁
   · rwa [List.eq_nil_iff_forall_not_mem.2 fun l hl => hv₀ (h₀' l hl ▸ hl)] at hd₀
 termination_by φ.vars.toFinset.card

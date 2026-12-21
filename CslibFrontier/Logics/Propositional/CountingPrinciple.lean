@@ -14,7 +14,6 @@ public import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Ring
 
 /-!
 # Odd-set `MOD₂` Counting Principle (`Count₂`)
@@ -85,39 +84,20 @@ abbrev CountEdge.snd {m : ℕ} (e : CountEdge m) : Fin m := e.val.2
 theorem countEdgeOfNe_comm {m : ℕ} {u v : Fin m} (h : u ≠ v) :
     countEdgeOfNe u v h = countEdgeOfNe v u h.symm := by
   unfold countEdgeOfNe
-  rcases lt_or_gt_of_ne h with hlt | hgt
-  · have hnot : ¬ v < u := not_lt.mpr hlt.le
-    simp only [hlt, hnot, ↓reduceDIte]
-  · have hnot : ¬ u < v := not_lt.mpr hgt.le
-    simp only [hgt, hnot, ↓reduceDIte]
+  rcases lt_or_gt_of_ne h with h | h <;> simp [h, not_lt.mpr h.le]
 
 /-- Equality of `countEdgeOfNe` values means the two unordered vertex pairs coincide. -/
 theorem countEdgeOfNe_eq_iff {m : ℕ} {u₁ v₁ u₂ v₂ : Fin m} (h₁ : u₁ ≠ v₁) (h₂ : u₂ ≠ v₂) :
     countEdgeOfNe u₁ v₁ h₁ = countEdgeOfNe u₂ v₂ h₂ ↔
       (u₁ = u₂ ∧ v₁ = v₂) ∨ (u₁ = v₂ ∧ v₁ = u₂) := by
-  have hlt_iff : ∀ {a₁ b₁ a₂ b₂ : Fin m} (ha : a₁ < b₁) (hb : a₂ < b₂),
-      countEdgeOfNe a₁ b₁ ha.ne = countEdgeOfNe a₂ b₂ hb.ne ↔
-        (a₁ = a₂ ∧ b₁ = b₂) ∨ (a₁ = b₂ ∧ b₁ = a₂) := by
-    intro a₁ b₁ a₂ b₂ ha hb
-    simp only [countEdgeOfNe, ha, hb, ↓reduceDIte, Subtype.mk.injEq, Prod.mk.injEq]
-    refine ⟨Or.inl, fun h => h.elim id ?_⟩
-    rintro ⟨rfl, rfl⟩
-    exact absurd hb (not_lt.mpr ha.le)
-  rcases lt_or_gt_of_ne h₁ with h1 | h1 <;> rcases lt_or_gt_of_ne h₂ with h2 | h2
-  · exact hlt_iff h1 h2
-  · rw [countEdgeOfNe_comm h₂, hlt_iff h1 h2]
-    exact or_comm
-  · rw [countEdgeOfNe_comm h₁, hlt_iff h1 h2]
-    tauto
-  · rw [countEdgeOfNe_comm h₁, countEdgeOfNe_comm h₂, hlt_iff h1 h2]
-    tauto
+  simp only [countEdgeOfNe]
+  split_ifs <;> simp only [Subtype.mk.injEq, Prod.mk.injEq] <;> grind
 
 /-- `countEdgeOfNe u v h` equals an edge `e` iff `{u, v} = {e.fst, e.snd}`. -/
 theorem countEdgeOfNe_eq_edge_iff {m : ℕ} {u v : Fin m} (h : u ≠ v) (e : CountEdge m) :
     countEdgeOfNe u v h = e ↔ (u = e.fst ∧ v = e.snd) ∨ (u = e.snd ∧ v = e.fst) := by
-  have he : e = countEdgeOfNe e.fst e.snd e.property.ne := by
-    simp [countEdgeOfNe, e.property]
-  conv_lhs => rw [he]
+  conv_lhs => rw [← show countEdgeOfNe e.fst e.snd e.property.ne = e by
+    simp [countEdgeOfNe, e.property]]
   exact countEdgeOfNe_eq_iff h e.property.ne
 
 /-- Rewriting `countEdgeOfNe` on the canonical endpoints of an edge `e` recovers `e`. -/
@@ -160,34 +140,19 @@ theorem mem_countTwo {c : Clause (CountEdge m)} :
       ∃ (u v w : Fin m) (_ : v < w) (huv : u ≠ v) (huw : u ≠ w),
         c = atMostOneClause u v w huv huw := by
   simp only [countTwo, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_flatMap, List.mem_filterMap]
-  constructor
-  · rintro (⟨u, rfl⟩ | ⟨u, v, w, hw⟩)
-    · exact Or.inl ⟨u, rfl⟩
-    · split_ifs at hw with h
-      · injection hw with hc
-        exact Or.inr ⟨u, v, w, h.1, h.2.1, h.2.2, hc.symm⟩
-  · rintro (⟨u, rfl⟩ | ⟨u, v, w, _, huv, huw, rfl⟩)
-    · exact Or.inl ⟨u, rfl⟩
-    · refine Or.inr ⟨u, v, w, ?_⟩
-      have h : v < w ∧ u ≠ v ∧ u ≠ w := ⟨by assumption, huv, huw⟩
-      simp [h]
+    List.mem_flatMap, List.mem_filterMap, Option.dite_none_right_eq_some, Option.some.injEq,
+    eq_comm (a := c)]
+  exact or_congr_right
+    ⟨fun ⟨u, v, w, ⟨hvw, huv, huw⟩, h⟩ => ⟨u, v, w, hvw, huv, huw, h⟩,
+     fun ⟨u, v, w, hvw, huv, huw, h⟩ => ⟨u, v, w, ⟨hvw, huv, huw⟩, h⟩⟩
 
 /-- `atLeastOneClause u` evaluates to `true` under `σ` iff some edge incident to `u` is `true`. -/
 @[simp] theorem eval_atLeastOneClause (σ : CountEdge m → Bool) (u : Fin m) :
     (atLeastOneClause u).eval σ = true ↔
       ∃ (v : Fin m) (h : u ≠ v), σ (countEdgeOfNe u v h) = true := by
-  rw [atLeastOneClause, Clause.eval_eq_true_iff]
-  simp only [List.mem_filterMap, List.mem_finRange, true_and]
-  constructor
-  · rintro ⟨⟨e, b⟩, ⟨v, hv⟩, heval⟩
-    split_ifs at hv with hne
-    · injection hv with hpair
-      injection hpair with he hb
-      subst he; subst hb
-      exact ⟨v, hne, by simpa using heval⟩
-  · rintro ⟨v, hne, hv⟩
-    exact ⟨(countEdgeOfNe u v hne, true), ⟨v, by simp [hne]⟩, by simp [hv]⟩
+  simp only [atLeastOneClause, Clause.eval_eq_true_iff, List.mem_filterMap, List.mem_finRange,
+    true_and, Option.dite_none_right_eq_some, Option.some.injEq]
+  exact ⟨fun ⟨_, ⟨v, h, rfl⟩, hσ⟩ => ⟨v, h, hσ⟩, fun ⟨v, h, hσ⟩ => ⟨_, ⟨v, h, rfl⟩, hσ⟩⟩
 
 /-- `atMostOneClause u v w huv huw` evaluates to `true` under `σ` iff at least one of the two edges
 incident to `u` is `false`. -/
@@ -205,28 +170,14 @@ theorem eval_countTwo_eq_true_iff (σ : CountEdge m → Bool) :
       (∀ (u v w : Fin m) (huv : u ≠ v) (huw : u ≠ w),
         σ (countEdgeOfNe u v huv) = true → σ (countEdgeOfNe u w huw) = true → v = w) := by
   rw [eval_eq_true_iff]
-  constructor
-  · intro h
-    refine ⟨fun u => (eval_atLeastOneClause σ u).mp (h _ (mem_countTwo.mpr (Or.inl ⟨u, rfl⟩))),
-      fun u v w huv huw hv hw => by_contra fun hvw => ?_⟩
-    rcases lt_or_gt_of_ne hvw with hlt | hgt
-    · have hcl := (eval_atMostOneClause σ huv huw).mp
-        (h _ (mem_countTwo.mpr (Or.inr ⟨u, v, w, hlt, huv, huw, rfl⟩)))
-      rw [hv, hw] at hcl; simp at hcl
-    · have hcl := (eval_atMostOneClause σ huw huv).mp
-        (h _ (mem_countTwo.mpr (Or.inr ⟨u, w, v, hgt, huw, huv, rfl⟩)))
-      rw [hv, hw] at hcl; simp at hcl
-  · rintro ⟨hlo, hhi⟩ c hc
-    rcases mem_countTwo.mp hc with ⟨u, rfl⟩ | ⟨u, v, w, hvw, huv, huw, rfl⟩
-    · exact (eval_atLeastOneClause σ u).mpr (hlo u)
-    · rw [eval_atMostOneClause]
-      by_contra hboth
-      push Not at hboth
-      have hv : σ (countEdgeOfNe u v huv) = true := by
-        cases h : σ (countEdgeOfNe u v huv) <;> simp_all
-      have hw : σ (countEdgeOfNe u w huw) = true := by
-        cases h : σ (countEdgeOfNe u w huw) <;> simp_all
-      exact hvw.ne (hhi u v w huv huw hv hw)
+  refine ⟨fun h => ⟨fun u => (eval_atLeastOneClause σ u).1 (h _ (mem_countTwo.2 (.inl ⟨u, rfl⟩))),
+    fun u v w huv huw hv hw => by_contra fun hvw => (lt_or_gt_of_ne hvw).elim
+      (fun hlt => by simpa [hv, hw] using h _ (mem_countTwo.2 (.inr ⟨u, v, w, hlt, huv, huw, rfl⟩)))
+      fun hgt => by
+        simpa [hv, hw] using h _ (mem_countTwo.2 (.inr ⟨u, w, v, hgt, huw, huv, rfl⟩))⟩,
+    fun ⟨hlo, hhi⟩ _ hc => (mem_countTwo.1 hc).elim
+      (fun ⟨u, hu⟩ => hu ▸ (eval_atLeastOneClause σ u).2 (hlo u))
+      fun ⟨u, v, w, _, huv, huw, he⟩ => he ▸ (eval_atMostOneClause σ huv huw).2 (by grind)⟩
 
 /-- **Unsatisfiability of `Count₂(2n + 1)`**: no Boolean assignment satisfies
 `CNF.countTwo (2 * n + 1)`. -/
@@ -234,16 +185,12 @@ theorem not_satisfiable_countTwo (n : ℕ) : ¬ (countTwo (2 * n + 1)).Satisfiab
   rintro ⟨σ, hσ⟩
   obtain ⟨hlo, hhi⟩ := (eval_countTwo_eq_true_iff σ).mp hσ
   choose partner hne hmatch using hlo
-  have hinv : ∀ u, partner (partner u) = u := fun u => by
-    have h1 := hmatch (partner u)
-    have h2 : σ (countEdgeOfNe (partner u) u (hne u).symm) = true := by
-      rw [countEdgeOfNe_comm]; exact hmatch u
-    exact hhi (partner u) (partner (partner u)) u (hne (partner u)) (hne u).symm h1 h2
-  have heven : Even (Finset.univ : Finset (Fin (2 * n + 1))).card :=
-    Finset.even_card_of_involution partner (fun _ _ => Finset.mem_univ _)
-      (fun u _ => hinv u) (fun u _ => (hne u).symm)
-  rw [Finset.card_univ, Fintype.card_fin] at heven
-  obtain ⟨k, hk⟩ := heven
+  obtain ⟨k, hk⟩ := Finset.even_card_of_involution (T := (Finset.univ : Finset (Fin (2 * n + 1))))
+    partner (fun _ _ => Finset.mem_univ _)
+    (fun u _ => hhi _ _ u (hne _) (hne u).symm (hmatch _)
+      (by rw [countEdgeOfNe_comm]; exact hmatch u))
+    (fun u _ => (hne u).symm)
+  simp only [Finset.card_univ, Fintype.card_fin] at hk
   omega
 
 /-- **Satisfiability witness for even `m = 2 * k`**: pairing consecutive vertices `2 * i` and
@@ -251,34 +198,23 @@ theorem not_satisfiable_countTwo (n : ℕ) : ¬ (countTwo (2 * n + 1)).Satisfiab
 theorem satisfiable_countTwo_two_mul (k : ℕ) : (countTwo (2 * k)).Satisfiable := by
   let σ : CountEdge (2 * k) → Bool := fun e =>
     decide (e.val.1.val % 2 = 0 ∧ e.val.2.val = e.val.1.val + 1)
-  refine ⟨σ, (eval_countTwo_eq_true_iff σ).mpr ⟨?_, ?_⟩⟩
-  · intro u
-    by_cases hpar : u.val % 2 = 0
-    · let v : Fin (2 * k) := ⟨u.val + 1, by omega⟩
-      have huv : u ≠ v := by intro h; have := congrArg Fin.val h; dsimp only [v] at this; omega
-      have hlt : u < v := by simp [Fin.lt_def, v]
-      refine ⟨v, huv, ?_⟩
-      simp only [σ, countEdgeOfNe, hlt, ↓reduceDIte, decide_eq_true_eq, hpar, v, and_self]
-    · let v : Fin (2 * k) := ⟨u.val - 1, by omega⟩
-      have huv : u ≠ v := by intro h; have := congrArg Fin.val h; dsimp only [v] at this; omega
-      have hnot : ¬ u < v := by simp only [Fin.lt_def, v]; omega
-      refine ⟨v, huv, ?_⟩
-      simp only [σ, countEdgeOfNe, hnot, ↓reduceDIte, decide_eq_true_eq, v]
+  refine ⟨σ, (eval_countTwo_eq_true_iff σ).mpr ⟨fun u => ?_, fun u v w _ _ hv hw => ?_⟩⟩
+  · by_cases hpar : u.val % 2 = 0
+    · refine ⟨⟨u.val + 1, by omega⟩, Fin.ne_of_val_ne (by dsimp; omega), ?_⟩
+      simp [σ, countEdgeOfNe, Fin.lt_def, hpar]
+    · refine ⟨⟨u.val - 1, by omega⟩, Fin.ne_of_val_ne (by dsimp; omega), ?_⟩
+      have hnot : ¬ u < ⟨u.val - 1, by omega⟩ := by simp only [Fin.lt_def]; omega
+      simp only [σ, countEdgeOfNe, hnot, ↓reduceDIte, decide_eq_true_eq]
       omega
-  · intro u v w huv huw hv hw
-    simp only [σ, countEdgeOfNe, decide_eq_true_eq] at hv hw
-    split_ifs at hv with h1 <;> split_ifs at hw with h2 <;> dsimp only at hv hw
-    · exact Fin.ext (by omega)
-    · exfalso; omega
-    · exfalso; omega
-    · exact Fin.ext (by omega)
+  · simp only [σ, countEdgeOfNe, decide_eq_true_eq] at hv hw
+    split_ifs at hv <;> split_ifs at hw <;> dsimp only at hv hw <;> exact Fin.ext (by omega)
 
 /-- **`Count₂(m)` is satisfiable if and only if `m` is even.** -/
 theorem satisfiable_countTwo_iff (m : ℕ) : (countTwo m).Satisfiable ↔ Even m := by
   rcases Nat.even_or_odd m with ⟨k, rfl⟩ | ⟨n, rfl⟩
   · rw [← two_mul]
     exact iff_of_true (satisfiable_countTwo_two_mul k) ⟨k, two_mul k⟩
-  · exact iff_of_false (not_satisfiable_countTwo n) (by rintro ⟨k, hk⟩; omega)
+  · exact iff_of_false (not_satisfiable_countTwo n) fun ⟨_, hk⟩ => by omega
 
 /-- Every clause of `CNF.countTwo m` has at most `m` literals. -/
 theorem length_le_of_mem_countTwo {c : Clause (CountEdge m)} (hc : c ∈ countTwo m) :
@@ -286,23 +222,16 @@ theorem length_le_of_mem_countTwo {c : Clause (CountEdge m)} (hc : c ∈ countTw
   rcases mem_countTwo.mp hc with ⟨u, rfl⟩ | ⟨u, v, w, hvw, huv, huw, rfl⟩
   · exact (List.length_filterMap_le _ _).trans (by simp)
   · simp only [atMostOneClause, List.length_cons, List.length_nil]
-    have := u.isLt
-    have := v.isLt
-    have := w.isLt
-    have := Fin.val_ne_of_ne huv
-    have := Fin.val_ne_of_ne huw
-    have : v.val < w.val := hvw
-    omega
+    grind
 
 /-- `CNF.countTwo m` has at most `m + m ^ 3` clauses. -/
 theorem length_countTwo_le (m : ℕ) : (countTwo m).length ≤ m + m ^ 3 := by
   rw [countTwo, List.length_append, List.length_map, List.length_finRange]
-  refine Nat.add_le_add_left ?_ m
-  refine (List.length_flatMap_le (k := m ^ 2) fun u _ => ?_).trans_eq (by
-    rw [List.length_finRange]; ring)
-  refine (List.length_flatMap_le (k := m) fun v _ => ?_).trans_eq (by
-    rw [List.length_finRange]; ring)
-  exact (List.length_filterMap_le _ _).trans_eq (List.length_finRange)
+  refine Nat.add_le_add_left ((List.length_flatMap_le (k := m ^ 2) fun _ _ => ?_).trans_eq
+    (by rw [List.length_finRange, ← pow_succ'])) m
+  exact (List.length_flatMap_le (k := m) fun _ _ =>
+    (List.length_filterMap_le _ _).trans_eq List.length_finRange).trans_eq
+    (by rw [List.length_finRange, sq])
 
 end CNF
 

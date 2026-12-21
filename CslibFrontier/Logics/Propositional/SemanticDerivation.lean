@@ -126,26 +126,19 @@ theorem IsSemanticDerivation.mem_of_forall_mem {init : Set (Set W)} {D : Fin k �
 
 /-- A semantic refutation certifies that no point lies in every initial set. -/
 theorem IsSemanticRefutation.not_exists_forall_mem {init : Set (Set W)} {D : Fin k → Set W}
-    (hD : IsSemanticRefutation init D) : ¬ ∃ w, ∀ S ∈ init, w ∈ S := by
-  rintro ⟨w, hw⟩
-  obtain ⟨j, hj⟩ := hD.2
-  exact absurd (hD.1.mem_of_forall_mem hw j) (by simp [hj])
+    (hD : IsSemanticRefutation init D) : ¬ ∃ w, ∀ S ∈ init, w ∈ S :=
+  fun ⟨_, hw⟩ => let ⟨j, hj⟩ := hD.2; by simpa [hj] using hD.1.mem_of_forall_mem hw j
 
 /-- **Semantic refutations pull back**: the preimages under any map of the lines of a semantic
 refutation form a semantic refutation of the preimages of the initial sets. Restricting a
 refutation to a set of points is the preimage under its inclusion. -/
 theorem IsSemanticRefutation.preimage {X : Type*} {init : Set (Set W)} {D : Fin k → Set W}
     (h : IsSemanticRefutation init D) (φ : X → W) :
-    IsSemanticRefutation (Set.preimage φ '' init) fun j => φ ⁻¹' D j := by
-  refine ⟨fun j => ?_, ?_⟩
-  · rcases h.1 j with hj | hj | ⟨i₁, i₂, h₁, h₂, hsub⟩
-    · exact Or.inl ⟨D j, hj, rfl⟩
-    · exact Or.inr (Or.inl (by simp [hj]))
-    · exact Or.inr (Or.inr ⟨i₁, i₂, h₁, h₂, by
-        rw [← Set.preimage_inter]
-        exact Set.preimage_mono hsub⟩)
-  · obtain ⟨j, hj⟩ := h.2
-    exact ⟨j, by simp [hj]⟩
+    IsSemanticRefutation (Set.preimage φ '' init) fun j => φ ⁻¹' D j :=
+  ⟨fun j => (h.1 j).elim (fun hj => .inl ⟨_, hj, rfl⟩)
+    (fun hj => hj.elim (fun hu => .inr (.inl (by simp [hu])))
+      fun ⟨i₁, i₂, h₁, h₂, hsub⟩ => .inr (.inr ⟨i₁, i₂, h₁, h₂, Set.preimage_mono hsub⟩)),
+    let ⟨j, hj⟩ := h.2; ⟨j, by simp [hj]⟩⟩
 
 namespace SemanticDerivation
 
@@ -267,28 +260,26 @@ private theorem nodeStep_spec (hD : IsSemanticDerivation (initSets 𝒜 ℬ) D)
   have hm (i) : (mp i).run a b = true ↔ MemRight (D i) a b := hmp i a ha b hb
   unfold nodeStep
   split_ifs with h hA
-  · obtain ⟨h₁, h₂, hsub⟩ := h.choose_spec.choose_spec
+  · obtain ⟨-, -, hsub⟩ := h.choose_spec.choose_spec
     cases hj : (mp j).run a b
     · have hnj : ¬ MemRight (D j) a b := fun h' => Bool.false_ne_true (hj ▸ (hm j).2 h')
       simp only [Protocol.run_bind, hj, Bool.cond_false, Protocol.run_output, reduceCtorEq, hnj,
         true_and, Option.some.injEq, forall_eq']
-      cases hi : (mp h.choose).run a b <;> simp only [Bool.cond_false, Bool.cond_true,
-        Sum.elim_inl, Fin.castLE_mk, Fin.eta]
-      · exact fun h' => Bool.false_ne_true (hi ▸ (hm _).2 h')
-      · exact fun h' => hnj (hsub ⟨(hm _).1 hi, h'⟩)
+      cases hi : (mp h.choose).run a b <;>
+        simp only [Bool.cond_false, Bool.cond_true, Sum.elim_inl, Fin.castLE_mk, Fin.eta]
+      exacts [fun h' => Bool.false_ne_true (hi ▸ (hm _).2 h'),
+        fun h' => hnj (hsub ⟨(hm _).1 hi, h'⟩)]
     · simp [Protocol.run_bind, hj, (hm j).1 hj]
   · obtain ⟨S, hS, hSD, hsol⟩ := hsp j hA
     cases hj : (mp j).run a b
     · have hnj : ¬ MemRight (D j) a b := fun h' => Bool.false_ne_true (hj ▸ (hm j).2 h')
-      obtain ⟨i, hi, hR⟩ := hsol a ha b hb (ha S hS)
+      obtain ⟨_, hi, hR⟩ := hsol a ha b hb (ha S hS)
         (by rwa [MemRight, ← hSD, mem_leftCylinder] at hnj)
       simp [Protocol.run_bind, hj, Option.mem_def.1 hi, hnj, hR]
     · simp [Protocol.run_bind, hj, (hm j).1 hj]
   · rcases hD j with (hA' | ⟨S, hS, hSD⟩) | huniv | hder
-    · exact absurd hA' hA
-    · simp [MemRight, ← hSD, mem_rightCylinder, hb S hS]
-    · simp [MemRight, huniv]
-    · exact absurd hder h
+    exacts [absurd hA' hA, by simp [MemRight, ← hSD, mem_rightCylinder, hb S hS],
+      by simp [MemRight, huniv], absurd hder h]
 
 /-- The dag-like protocol of the proof of [Krajíček, Theorem 5.1][Krajicek1997]: one inner node
 per line, the source at the line `D j₀ = ∅`, and the tree protocols `nodeStep` run on the inputs
@@ -308,31 +299,25 @@ private theorem semanticProtocol_solves {j₀ : Fin k}
     (hsp : ∀ j, (∃ S ∈ 𝒜, leftCylinder S = D j) →
       ∃ S ∈ 𝒜, leftCylinder S = D j ∧ (sp j).Solves (Search S R) (Models 𝒜) (Models ℬ)) :
     (semanticProtocol 𝒜 ℬ D mp sp j₀).Solves R {u | ∃ q, (u, q) ∈ Models 𝒜}
-      {v | ∃ r, (v, r) ∈ Models ℬ} := by
-  have hspec := fun u (hu : ∃ q, (u, q) ∈ Models 𝒜) v (hv : ∃ r, (v, r) ∈ Models ℬ) =>
+      {v | ∃ r, (v, r) ∈ Models ℬ} :=
+  have hspec {u v} (hu : ∃ q, (u, q) ∈ Models 𝒜) (hv : ∃ r, (v, r) ∈ Models ℬ) :=
     nodeStep_spec (R := R) hD hmp hsp (witnessLeft_mem hu) (witnessRight_mem hv)
-  refine ⟨fun u hu v hv => ?_, fun j u hu v hv s hs => ?_⟩
-  · simp only [semanticProtocol, DagProtocol.consistent_inl, Protocol.run_comap, ne_eq,
-      (hspec u hu v hv j₀).1, MemRight, hj₀, Set.mem_empty_iff_false, not_false_eq_true]
-  · simp only [semanticProtocol, Protocol.run_comap] at hs
-    have := (hspec u hu v hv j).2 s hs
-    rcases s with i | x
-    · simp only [semanticProtocol, DagProtocol.node_inl, DagProtocol.consistent_inl,
-        Protocol.run_comap, ne_eq, (hspec u hu v hv _).1]
-      exact this
-    · exact this
+  ⟨fun _ hu _ hv => by simp [semanticProtocol, (hspec hu hv j₀).1, MemRight, hj₀],
+    fun j _ hu _ hv s hs => match s, (hspec hu hv j).2 s (by simpa [semanticProtocol] using hs) with
+      | .inl _, h => by simpa [semanticProtocol, (hspec hu hv _).1] using h
+      | .inr _, h => h⟩
 
 private theorem depth_semanticProtocol_le {j₀ : Fin k} (hmp : ∀ j, (mp j).depth ≤ t)
     (hsp : ∀ j, (sp j).depth ≤ t) : (semanticProtocol 𝒜 ℬ D mp sp j₀).depth ≤ 2 * t := by
   refine Finset.sup_le fun j _ => ?_
+  have hmj := hmp j
   simp only [semanticProtocol, Protocol.depth_comap, nodeStep]
   split_ifs
-  · refine (Protocol.depth_bind_le (d := t) ?_).trans (by have := hmp j; omega)
-    rintro (_ | _)
-    · exact (Protocol.depth_bind_le (d := 0) fun _ => le_rfl).trans (by simpa using hmp _)
-    · simp
-  · refine (Protocol.depth_bind_le (d := t) ?_).trans (by have := hmp j; omega)
-    rintro (_ | _) <;> simp [hsp j]
+  · exact (Protocol.depth_bind_le (d := t) fun
+      | false => (Protocol.depth_bind_le (d := 0) fun _ => le_rfl).trans (by simpa using hmp _)
+      | true => by simp).trans (by omega)
+  · exact (Protocol.depth_bind_le (d := t) fun | false => by simp [hsp j] | true => by simp).trans
+      (by omega)
   · simp
 
 end Construction
@@ -392,11 +377,10 @@ theorem IsSemanticRefutation.exists_circuit {n : ℕ} {𝒜 : Set (Set (Fin n �
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
       (∀ u q, (u, q) ∈ Models 𝒜 → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (v, r) ∈ Models ℬ → C.eval Boolean.interpretation v 0 = false := by
-  obtain ⟨P, hd, hP⟩ := hD.exists_dagProtocol hmem hsearch
-  obtain ⟨C, hsize, hU, hV⟩ := hP.exists_circuit
-  exact ⟨C, hsize.trans (size_bound_mono hd), fun u q h => hU u ⟨q, h⟩,
-    fun v r h => hV v ⟨r, h⟩⟩
+      ∀ v r, (v, r) ∈ Models ℬ → C.eval Boolean.interpretation v 0 = false :=
+  let ⟨_, hd, hP⟩ := hD.exists_dagProtocol hmem hsearch
+  let ⟨C, hsize, hU, hV⟩ := hP.exists_circuit
+  ⟨C, hsize.trans (size_bound_mono hd), fun u q h => hU u ⟨q, h⟩, fun v r h => hV v ⟨r, h⟩⟩
 
 /-- **Monotone interpolation for semantic refutations.** Under the hypotheses of
 `IsSemanticRefutation.exists_dagProtocol` for `ExceedsAt`, a monotone circuit with at most
@@ -411,11 +395,10 @@ theorem IsSemanticRefutation.exists_monotone_circuit {n : ℕ} {𝒜 : Set (Set 
     ∃ C : Circuit Monotone.signature n 1,
       C.size ≤ (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
       (∀ u q, (u, q) ∈ Models 𝒜 → C.eval Monotone.interpretation u 0 = true) ∧
-      ∀ v r, (v, r) ∈ Models ℬ → C.eval Monotone.interpretation v 0 = false := by
-  obtain ⟨P, hd, hP⟩ := hD.exists_dagProtocol hmem hsearch
-  obtain ⟨C, hsize, hU, hV⟩ := hP.exists_monotone_circuit
-  exact ⟨C, hsize.trans (size_bound_mono hd), fun u q h => hU u ⟨q, h⟩,
-    fun v r h => hV v ⟨r, h⟩⟩
+      ∀ v r, (v, r) ∈ Models ℬ → C.eval Monotone.interpretation v 0 = false :=
+  let ⟨_, hd, hP⟩ := hD.exists_dagProtocol hmem hsearch
+  let ⟨C, hsize, hU, hV⟩ := hP.exists_monotone_circuit
+  ⟨C, hsize.trans (size_bound_mono hd), fun u q h => hU u ⟨q, h⟩, fun v r h => hV v ⟨r, h⟩⟩
 
 /-- **Lower bounds on the number of lines from monotone circuit lower bounds.** If every monotone
 circuit that is true on the shared parts of the models of `𝒜` and false on those of `ℬ` has more
@@ -430,9 +413,9 @@ theorem IsSemanticRefutation.lt_of_forall_lt_size {n L : ℕ} {𝒜 : Set (Set (
     (hL : ∀ C : Circuit Monotone.signature n 1,
       (∀ u q, (u, q) ∈ Models 𝒜 → C.eval Monotone.interpretation u 0 = true) →
       (∀ v r, (v, r) ∈ Models ℬ → C.eval Monotone.interpretation v 0 = false) → L < C.size) :
-    L < (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) := by
-  obtain ⟨C, hsize, hU, hV⟩ := hD.exists_monotone_circuit hmem hsearch
-  exact (hL C hU hV).trans_le hsize
+    L < (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) :=
+  let ⟨C, hsize, hU, hV⟩ := hD.exists_monotone_circuit hmem hsearch
+  (hL C hU hV).trans_le hsize
 
 /-! ### Krajíček's communication complexity of a set of assignments -/
 
@@ -483,17 +466,17 @@ theorem IsSemanticRefutation.exists_circuit_of_commComplexity_le {n : ℕ}
     ∃ C : Circuit Boolean.signature n 1,
       C.size ≤ (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
       (∀ u q, (u, q) ∈ Models 𝒜 → C.eval Boolean.interpretation u 0 = true) ∧
-      ∀ v r, (v, r) ∈ Models ℬ → C.eval Boolean.interpretation v 0 = false := by
-  refine hD.exists_circuit (fun j => ?_) fun j S hS hSD => ?_
-  · exact (Protocol.ecomplexity_mono (Set.subset_univ _) (Set.subset_univ _)).trans
-      ((ecomplexity_memRight_le_commComplexity _).trans (hcc j))
-  · obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 ((le_max_right _ _).trans (hcc j) :)
-    have hs : (p.map some).Solves (Search S DiffersAt) (Models 𝒜) (Models ℬ) := by
+      ∀ v r, (v, r) ∈ Models ℬ → C.eval Boolean.interpretation v 0 = false :=
+  hD.exists_circuit
+    (fun j => (Protocol.ecomplexity_mono (Set.subset_univ _) (Set.subset_univ _)).trans
+      ((ecomplexity_memRight_le_commComplexity _).trans (hcc j)))
+    fun j S _ hSD => by
+      obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 ((le_max_right _ _).trans (hcc j) :)
+      refine (Protocol.ecomplexity_le_depth (p := p.map some) ?_).trans (by simpa using hd)
       intro a _ b _ h₁ h₂
       refine ⟨p.run a b, by simp, hp a trivial b trivial fun h => ?_⟩
       rw [MemLeft, MemRight, ← hSD, mem_leftCylinder, mem_leftCylinder] at h
       exact h₂ (h.1 h₁)
-    exact (Protocol.ecomplexity_le_depth hs).trans (by simpa using hd)
 
 /-- **Krajíček's monotone interpolation theorem for semantic derivations**
 [Krajíček, Theorem 5.1][Krajicek1997]. Suppose that the models of `𝒜` are upward closed in the
@@ -510,20 +493,21 @@ theorem IsSemanticRefutation.exists_monotone_circuit_of_monotoneCommComplexity_l
     ∃ C : Circuit Monotone.signature n 1,
       C.size ≤ (k * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
       (∀ u q, (u, q) ∈ Models 𝒜 → C.eval Monotone.interpretation u 0 = true) ∧
-      ∀ v r, (v, r) ∈ Models ℬ → C.eval Monotone.interpretation v 0 = false := by
-  refine hD.exists_monotone_circuit (fun j => ?_) fun j S hS hSD => ?_
-  · exact (Protocol.ecomplexity_mono (Set.subset_univ _) (Set.subset_univ _)).trans
+      ∀ v r, (v, r) ∈ Models ℬ → C.eval Monotone.interpretation v 0 = false :=
+  hD.exists_monotone_circuit
+    (fun j => (Protocol.ecomplexity_mono (Set.subset_univ _) (Set.subset_univ _)).trans
       ((ecomplexity_memRight_le_commComplexity _).trans
-        ((commComplexity_le_monotoneCommComplexity _).trans (hmcc j)))
-  · obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 (((le_max_right _ _).trans (hmcc j) :) :)
-    refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
-    intro a ha b _ h₁ h₂
-    have hrun := hp a trivial b trivial (by rwa [MemLeft, ← hSD, mem_leftCylinder])
-      (by rwa [MemRight, ← hSD, mem_leftCylinder])
-    cases ho : p.run a b <;> rw [ho] at hrun
-    · obtain ⟨u', hu', hn⟩ := hrun
-      rw [MemLeft, ← hSD, mem_leftCylinder] at hn
-      exact absurd (hmono a.1 u' a.2 ha hu' S hS) hn
-    · exact ⟨_, rfl, hrun⟩
+        ((commComplexity_le_monotoneCommComplexity _).trans (hmcc j))))
+    fun j S hS hSD => by
+      obtain ⟨p, hp, hd⟩ := Protocol.ecomplexity_le_iff.1 (((le_max_right _ _).trans (hmcc j) :) :)
+      refine (Protocol.ecomplexity_le_depth (p := p) ?_).trans (by exact_mod_cast hd)
+      intro a ha b _ h₁ h₂
+      have hrun := hp a trivial b trivial (by rwa [MemLeft, ← hSD, mem_leftCylinder])
+        (by rwa [MemRight, ← hSD, mem_leftCylinder])
+      cases ho : p.run a b <;> rw [ho] at hrun
+      · obtain ⟨u', hu', hn⟩ := hrun
+        exact absurd (hmono a.1 u' a.2 ha hu' S hS)
+          (by rwa [MemLeft, ← hSD, mem_leftCylinder] at hn)
+      · exact ⟨_, rfl, hrun⟩
 
 end Cslib.Logic.PL

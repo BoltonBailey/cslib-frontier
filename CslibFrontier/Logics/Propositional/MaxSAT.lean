@@ -98,29 +98,34 @@ private theorem minCostOf_eq_top_iff {α : Type*}
     minCostOf feas cost = ⊤ ↔ ¬ ∃ σ : α → Bool, feas σ := by
   classical
   unfold minCostOf
-  split_ifs with h
-  · simpa [WithTop.coe_ne_top] using h
-  · exact iff_of_true rfl h
+  split_ifs with h <;> simp [h]
 
 private theorem exists_feas_cost_eq_minCostOf {α : Type*}
     {feas : (α → Bool) → Prop} {cost : (α → Bool) → ℕ} (h : ∃ σ : α → Bool, feas σ) :
     ∃ σ : α → Bool, feas σ ∧ (cost σ : WithTop ℕ) = minCostOf feas cost := by
   classical
-  unfold minCostOf
-  rw [dite_eq_left h]
-  obtain ⟨σ, hσ, hcost⟩ :=
-    Nat.find_spec (⟨cost h.choose, h.choose, h.choose_spec, rfl⟩ :
-      ∃ k : ℕ, ∃ σ : α → Bool, feas σ ∧ cost σ = k)
-  exact ⟨σ, hσ, congrArg ((↑) : ℕ → WithTop ℕ) hcost⟩
+  rw [minCostOf, dite_eq_left h]
+  exact (Nat.find_spec (⟨cost h.choose, h.choose, h.choose_spec, rfl⟩ :
+    ∃ k : ℕ, ∃ σ : α → Bool, feas σ ∧ cost σ = k)).imp fun _ ⟨hσ, hcost⟩ =>
+      ⟨hσ, congrArg ((↑) : ℕ → WithTop ℕ) hcost⟩
 
 private theorem minCostOf_le_cost {α : Type*}
     {feas : (α → Bool) → Prop} {cost : (α → Bool) → ℕ} {σ : α → Bool} (hσ : feas σ) :
     minCostOf feas cost ≤ (cost σ : WithTop ℕ) := by
   classical
-  have h : ∃ σ : α → Bool, feas σ := ⟨σ, hσ⟩
-  unfold minCostOf
-  rw [dite_eq_left h]
+  rw [minCostOf, dite_eq_left ⟨σ, hσ⟩]
   exact WithTop.coe_le_coe.2 (Nat.find_min' _ ⟨σ, hσ, rfl⟩)
+
+private theorem minCostOf_le_minCostOf {α β : Type*}
+    {feas₁ : (α → Bool) → Prop} {cost₁ : (α → Bool) → ℕ}
+    {feas₂ : (β → Bool) → Prop} {cost₂ : (β → Bool) → ℕ}
+    (h : ∀ τ, feas₂ τ → ∃ σ, feas₁ σ ∧ cost₁ σ ≤ cost₂ τ) :
+    minCostOf feas₁ cost₁ ≤ minCostOf feas₂ cost₂ := by
+  by_cases hsat : ∃ τ, feas₂ τ
+  · obtain ⟨τ, hτ, hopt⟩ := exists_feas_cost_eq_minCostOf hsat
+    obtain ⟨σ, hσ, hle⟩ := h τ hτ
+    exact (minCostOf_le_cost hσ).trans ((WithTop.coe_le_coe.2 hle).trans_eq hopt)
+  · simp [(minCostOf_eq_top_iff feas₂ cost₂).2 hsat]
 
 private theorem le_minCostOf_iff {α : Type*}
     {feas : (α → Bool) → Prop} {cost : (α → Bool) → ℕ} {k : ℕ} :
@@ -128,10 +133,8 @@ private theorem le_minCostOf_iff {α : Type*}
   refine ⟨fun hk σ hσ => WithTop.coe_le_coe.1 (hk.trans (minCostOf_le_cost hσ)), fun hk => ?_⟩
   by_cases hsat : ∃ σ : α → Bool, feas σ
   · obtain ⟨σ, hσ, hopt⟩ := exists_feas_cost_eq_minCostOf hsat
-    rw [← hopt]
-    exact WithTop.coe_le_coe.2 (hk σ hσ)
-  · rw [(minCostOf_eq_top_iff feas cost).2 hsat]
-    exact le_top
+    exact hopt ▸ WithTop.coe_le_coe.2 (hk σ hσ)
+  · simp [(minCostOf_eq_top_iff feas cost).2 hsat]
 
 /-- Branch-and-enumerate minimum cost over a finite variable list `vs`, starting from base
 assignment `σ`. -/
@@ -149,26 +152,13 @@ private theorem branchMinCost_le_of_agree {α : Type*} [DecidableEq α]
     branchMinCost feas cost vs σ ≤ (cost τ : WithTop ℕ) := by
   induction vs generalizing σ with
   | nil =>
-    have heq : τ = σ := funext fun w => hout w List.not_mem_nil
-    subst heq
-    simp only [branchMinCost, hτ]
-    exact le_rfl
-  | cons v vs ih =>
-    simp only [branchMinCost]
-    have hnot : ∀ w, w ∉ vs → w ≠ v → τ w = σ w := fun w hw hne =>
-      hout w fun hm => by
-        rcases List.mem_cons.1 hm with rfl | hm
-        · exact hne rfl
-        · exact hw hm
+    obtain rfl : τ = σ := funext fun w => hout w List.not_mem_nil
+    simp [branchMinCost, hτ]
+  | cons v _ ih =>
+    have hstep (b : Bool) (hb : τ v = b) :=
+      ih (fun w => if w = v then b else σ w) fun w hw => by grind
     cases hv : τ v
-    · refine min_le_of_right_le (ih (fun w => if w = v then false else σ w) fun w hw => ?_)
-      by_cases hweq : w = v
-      · simp [hweq, hv]
-      · simp [hweq, hnot w hw hweq]
-    · refine min_le_of_left_le (ih (fun w => if w = v then true else σ w) fun w hw => ?_)
-      by_cases hweq : w = v
-      · simp [hweq, hv]
-      · simp [hweq, hnot w hw hweq]
+    exacts [min_le_of_right_le (hstep false hv), min_le_of_left_le (hstep true hv)]
 
 private theorem branchMinCost_witness_or_top {α : Type*} [DecidableEq α]
     (feas : (α → Bool) → Bool) (cost : (α → Bool) → ℕ) (vs : List α)
@@ -178,29 +168,17 @@ private theorem branchMinCost_witness_or_top {α : Type*} [DecidableEq α]
         feas τ = true ∧ branchMinCost feas cost vs σ = (cost τ : WithTop ℕ) := by
   induction vs generalizing σ with
   | nil =>
-    simp only [branchMinCost]
-    split_ifs with h
-    · exact .inr ⟨σ, fun _ _ => rfl, h, rfl⟩
-    · exact .inl rfl
+    by_cases h : feas σ = true
+    · exact .inr ⟨σ, fun _ _ => rfl, h, by simp [branchMinCost, h]⟩
+    · exact .inl (by simp [branchMinCost, h])
   | cons v vs ih =>
-    simp only [branchMinCost]
-    set σt : α → Bool := fun w => if w = v then true else σ w
-    set σf : α → Bool := fun w => if w = v then false else σ w
-    rcases le_total (branchMinCost feas cost vs σt) (branchMinCost feas cost vs σf) with hle | hle
+    dsimp only [branchMinCost]
+    rcases le_total (branchMinCost feas cost vs fun w => if w = v then true else σ w)
+      (branchMinCost feas cost vs fun w => if w = v then false else σ w) with hle | hle
     · rw [min_eq_left hle]
-      rcases ih σt with ht | ⟨τ, hout, hfeas, hcost⟩
-      · exact .inl ht
-      · refine .inr ⟨τ, fun w hw => ?_, hfeas, hcost⟩
-        have hnotvs : w ∉ vs := fun hm => hw (List.mem_cons_of_mem v hm)
-        have hne : w ≠ v := fun heq => hw (heq ▸ List.mem_cons_self)
-        simpa [σt, hne] using hout w hnotvs
+      exact (ih _).imp_right fun ⟨τ, hout, hfeas, hcost⟩ => ⟨τ, fun w hw => by grind, hfeas, hcost⟩
     · rw [min_eq_right hle]
-      rcases ih σf with hf | ⟨τ, hout, hfeas, hcost⟩
-      · exact .inl hf
-      · refine .inr ⟨τ, fun w hw => ?_, hfeas, hcost⟩
-        have hnotvs : w ∉ vs := fun hm => hw (List.mem_cons_of_mem v hm)
-        have hne : w ≠ v := fun heq => hw (heq ▸ List.mem_cons_self)
-        simpa [σf, hne] using hout w hnotvs
+      exact (ih _).imp_right fun ⟨τ, hout, hfeas, hcost⟩ => ⟨τ, fun w hw => by grind, hfeas, hcost⟩
 
 private theorem branchMinCost_eq_minCostOf {α : Type*} [DecidableEq α]
     (feas : (α → Bool) → Bool) (cost : (α → Bool) → ℕ) (vs : List α)
@@ -209,27 +187,18 @@ private theorem branchMinCost_eq_minCostOf {α : Type*} [DecidableEq α]
     (σ : α → Bool) :
     branchMinCost feas cost vs σ = minCostOf (fun τ => feas τ = true) cost := by
   classical
-  have hbound : ∀ ρ : α → Bool, feas ρ = true →
+  have hbound (ρ : α → Bool) (hρ : feas ρ = true) :
       branchMinCost feas cost vs σ ≤ (cost ρ : WithTop ℕ) := by
-    intro ρ hρ
-    let ρ' : α → Bool := fun w => if w ∈ vs then ρ w else σ w
-    have hagree : ∀ w ∈ vs, ρ' w = ρ w := fun w hw => by simp [ρ', hw]
-    have hρ' : feas ρ' = true := (hfeas_congr hagree).trans hρ
-    have hle := branchMinCost_le_of_agree feas cost vs σ ρ' hρ' (fun w hw => by simp [ρ', hw])
-    rwa [hcost_congr hagree] at hle
+    have hagree : ∀ w ∈ vs, (fun w => if w ∈ vs then ρ w else σ w) w = ρ w :=
+      fun _ hw => by simp [hw]
+    simpa [hcost_congr hagree] using branchMinCost_le_of_agree feas cost vs σ _
+      ((hfeas_congr hagree).trans hρ) fun _ hw => by simp [hw]
   rcases branchMinCost_witness_or_top feas cost vs σ with htop | ⟨τ, _, hfeas, hcost⟩
-  · have hunsat : ¬ ∃ ρ : α → Bool, feas ρ = true := by
-      rintro ⟨ρ, hρ⟩
-      have hle := hbound ρ hρ
-      rw [htop, top_le_iff] at hle
-      exact absurd hle (by simp)
-    rw [htop, (minCostOf_eq_top_iff (fun τ => feas τ = true) cost).2 hunsat]
-  · refine le_antisymm ?_ (hcost ▸ minCostOf_le_cost hfeas)
-    by_cases hsat : ∃ ρ : α → Bool, feas ρ = true
-    · obtain ⟨ρ, hρ, hopt⟩ := exists_feas_cost_eq_minCostOf hsat
-      exact (hbound ρ hρ).trans_eq hopt
-    · rw [(minCostOf_eq_top_iff (fun τ => feas τ = true) cost).2 hsat]
-      exact le_top
+  · rw [htop, (minCostOf_eq_top_iff _ cost).2 fun ⟨ρ, hρ⟩ =>
+      WithTop.coe_ne_top (top_le_iff.1 (htop ▸ hbound ρ hρ))]
+  · obtain ⟨ρ, hρ, hopt⟩ :=
+      exists_feas_cost_eq_minCostOf (feas := fun ρ => feas ρ = true) (cost := cost) ⟨τ, hfeas⟩
+    exact le_antisymm ((hbound ρ hρ).trans_eq hopt) (hcost ▸ minCostOf_le_cost hfeas)
 
 /-! ### Clausal weighted partial MaxSAT -/
 
@@ -272,53 +241,38 @@ variable {V : Type*}
 
 theorem cost_add_satisfiedWeight (φ : MaxSAT V) (σ : V → Bool) :
     φ.cost σ + φ.satisfiedWeight σ = φ.totalWeight := by
-  unfold cost satisfiedWeight totalWeight
-  rw [← List.sum_map_add]
-  congr 1
-  refine List.map_congr_left fun cw _ => ?_
-  cases cw.1.eval σ <;> simp
+  rw [cost, satisfiedWeight, totalWeight, ← List.sum_map_add]
+  exact congrArg List.sum (List.map_congr_left fun cw _ => by cases cw.1.eval σ <;> simp)
 
-theorem cost_le_totalWeight (φ : MaxSAT V) (σ : V → Bool) : φ.cost σ ≤ φ.totalWeight := by
-  have h := φ.cost_add_satisfiedWeight σ
-  omega
+theorem cost_le_totalWeight (φ : MaxSAT V) (σ : V → Bool) : φ.cost σ ≤ φ.totalWeight :=
+  Nat.le_of_add_right_le (φ.cost_add_satisfiedWeight σ).le
 
 theorem satisfiedWeight_le_totalWeight (φ : MaxSAT V) (σ : V → Bool) :
-    φ.satisfiedWeight σ ≤ φ.totalWeight := by
-  have h := φ.cost_add_satisfiedWeight σ
-  omega
+    φ.satisfiedWeight σ ≤ φ.totalWeight :=
+  Nat.le_of_add_left_le (φ.cost_add_satisfiedWeight σ).le
 
 theorem satisfiedWeight_eq_totalWeight_sub_cost (φ : MaxSAT V) (σ : V → Bool) :
-    φ.satisfiedWeight σ = φ.totalWeight - φ.cost σ := by
-  have h := φ.cost_add_satisfiedWeight σ
-  omega
+    φ.satisfiedWeight σ = φ.totalWeight - φ.cost σ :=
+  Nat.eq_sub_of_add_eq' (φ.cost_add_satisfiedWeight σ)
 
 theorem cost_eq_totalWeight_sub_satisfiedWeight (φ : MaxSAT V) (σ : V → Bool) :
-    φ.cost σ = φ.totalWeight - φ.satisfiedWeight σ := by
-  have h := φ.cost_add_satisfiedWeight σ
-  omega
+    φ.cost σ = φ.totalWeight - φ.satisfiedWeight σ :=
+  Nat.eq_sub_of_add_eq (φ.cost_add_satisfiedWeight σ)
 
 theorem feasible_congr {φ : MaxSAT V} {σ τ : V → Bool}
     (h : ∀ v ∈ φ.vars, σ v = τ v) : φ.feasible σ ↔ φ.feasible τ := by
-  have heq : φ.hard.eval σ = φ.hard.eval τ :=
-    CNF.eval_congr fun v hv => h v (List.mem_append_left _ hv)
-  simp only [feasible, heq]
+  simp only [feasible, CNF.eval_congr fun v hv => h v (List.mem_append_left _ hv)]
 
 theorem cost_congr {φ : MaxSAT V} {σ τ : V → Bool}
-    (h : ∀ v ∈ φ.vars, σ v = τ v) : φ.cost σ = φ.cost τ := by
-  unfold cost
-  congr 1
-  refine List.map_congr_left fun cw hcw => ?_
-  have hcl : cw.1.eval σ = cw.1.eval τ := Clause.eval_congr fun l hl => by
-    refine h l.1 (List.mem_append_right _ (CNF.mem_vars.2 ?_))
-    exact ⟨cw.1, List.mem_map.2 ⟨cw, hcw, rfl⟩, l.2, hl⟩
-  rw [hcl]
+    (h : ∀ v ∈ φ.vars, σ v = τ v) : φ.cost σ = φ.cost τ :=
+  congrArg List.sum (List.map_congr_left fun cw hcw => by
+    rw [Clause.eval_congr fun l hl =>
+      h l.1 (List.mem_append_right _ (CNF.mem_vars.2 ⟨cw.1, List.mem_map_of_mem hcw, l.2, hl⟩))])
 
 theorem satisfiedWeight_congr {φ : MaxSAT V} {σ τ : V → Bool}
     (h : ∀ v ∈ φ.vars, σ v = τ v) : φ.satisfiedWeight σ = φ.satisfiedWeight τ := by
-  have hc := cost_congr h
-  have hs := φ.cost_add_satisfiedWeight σ
-  have ht := φ.cost_add_satisfiedWeight τ
-  omega
+  rw [satisfiedWeight_eq_totalWeight_sub_cost, satisfiedWeight_eq_totalWeight_sub_cost,
+    cost_congr h]
 
 /-- Minimum cost among feasible assignments of `φ`, or `⊤` when `φ.hard` is unsatisfiable. -/
 noncomputable def optimum (φ : MaxSAT V) : WithTop ℕ :=
@@ -344,9 +298,9 @@ theorem exists_feasible_cost_eq_optimum_support {φ : MaxSAT V} (h : φ.hard.Sat
   classical
   obtain ⟨σ, hfeas, hopt⟩ := exists_feasible_cost_eq_optimum h
   let τ : V → Bool := fun v => if v ∈ φ.vars then σ v else false
-  have hagree : ∀ v ∈ φ.vars, τ v = σ v := fun v hv => by simp [τ, hv]
-  refine ⟨τ, fun v hv => by simp [τ, hv], (feasible_congr hagree).2 hfeas, ?_⟩
-  rw [cost_congr hagree, hopt]
+  have hagree : ∀ v ∈ φ.vars, τ v = σ v := fun _ hv => by simp [τ, hv]
+  exact ⟨τ, fun _ hv => by simp [τ, hv], (feasible_congr hagree).2 hfeas,
+    (cost_congr hagree).symm ▸ hopt⟩
 
 theorem optimum_le_cost {φ : MaxSAT V} {σ : V → Bool} (hσ : φ.feasible σ) :
     φ.optimum ≤ (φ.cost σ : WithTop ℕ) :=
@@ -357,37 +311,32 @@ theorem le_optimum_iff {φ : MaxSAT V} {k : ℕ} :
   le_minCostOf_iff
 
 theorem optimum_le_iff {φ : MaxSAT V} {k : ℕ} :
-    φ.optimum ≤ (k : WithTop ℕ) ↔ ∃ σ : V → Bool, φ.feasible σ ∧ φ.cost σ ≤ k := by
-  refine ⟨fun hk => ?_, fun ⟨σ, hσ, hcost⟩ =>
-    (optimum_le_cost hσ).trans (WithTop.coe_le_coe.2 hcost)⟩
-  have hne : φ.optimum ≠ ⊤ := ne_of_lt (lt_of_le_of_lt hk (WithTop.coe_lt_top k))
-  obtain ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum (φ.optimum_ne_top_iff.1 hne)
-  exact ⟨σ, hσ, WithTop.coe_le_coe.1 (hopt.trans_le hk)⟩
+    φ.optimum ≤ (k : WithTop ℕ) ↔ ∃ σ : V → Bool, φ.feasible σ ∧ φ.cost σ ≤ k :=
+  ⟨fun hk =>
+    let ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum
+      (φ.optimum_ne_top_iff.1 (ne_of_lt (lt_of_le_of_lt hk (WithTop.coe_lt_top k))))
+    ⟨σ, hσ, WithTop.coe_le_coe.1 (hopt.trans_le hk)⟩,
+  fun ⟨_, hσ, hcost⟩ => (optimum_le_cost hσ).trans (WithTop.coe_le_coe.2 hcost)⟩
 
 theorem optimum_eq_coe_iff {φ : MaxSAT V} {k : ℕ} :
     φ.optimum = (k : WithTop ℕ) ↔
       (∃ σ : V → Bool, φ.feasible σ ∧ φ.cost σ = k) ∧
-        (∀ σ : V → Bool, φ.feasible σ → k ≤ φ.cost σ) := by
-  refine ⟨fun h => ?_, fun ⟨⟨σ, hσ, hc⟩, hmin⟩ =>
-    le_antisymm ((optimum_le_cost hσ).trans (by rw [hc])) (le_optimum_iff.2 hmin)⟩
-  have hne : φ.optimum ≠ ⊤ := by simp [h]
-  obtain ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum (φ.optimum_ne_top_iff.1 hne)
-  exact ⟨⟨σ, hσ, WithTop.coe_eq_coe.1 (hopt.trans h)⟩, le_optimum_iff.1 h.ge⟩
+        (∀ σ : V → Bool, φ.feasible σ → k ≤ φ.cost σ) :=
+  ⟨fun h =>
+    let ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum (φ.optimum_ne_top_iff.1 (by simp [h]))
+    ⟨⟨σ, hσ, WithTop.coe_eq_coe.1 (hopt.trans h)⟩, le_optimum_iff.1 h.ge⟩,
+  fun ⟨⟨_, hσ, hc⟩, hmin⟩ =>
+    le_antisymm ((optimum_le_cost hσ).trans (hc ▸ le_rfl)) (le_optimum_iff.2 hmin)⟩
 
 theorem optimum_le_totalWeight_of_satisfiable {φ : MaxSAT V} (h : φ.hard.Satisfiable) :
-    φ.optimum ≤ (φ.totalWeight : WithTop ℕ) := by
-  obtain ⟨σ, hσ⟩ := h
-  exact (optimum_le_cost hσ).trans (WithTop.coe_le_coe.2 (φ.cost_le_totalWeight σ))
+    φ.optimum ≤ (φ.totalWeight : WithTop ℕ) :=
+  let ⟨σ, hσ⟩ := h
+  (optimum_le_cost hσ).trans (WithTop.coe_le_coe.2 (φ.cost_le_totalWeight σ))
 
 theorem optimum_le_optimum_of_forall {W : Type*} {φ : MaxSAT V} {ψ : MaxSAT W}
     (h : ∀ τ : W → Bool, ψ.feasible τ → ∃ σ : V → Bool, φ.feasible σ ∧ φ.cost σ ≤ ψ.cost τ) :
-    φ.optimum ≤ ψ.optimum := by
-  by_cases hsat : ψ.hard.Satisfiable
-  · obtain ⟨τ, hτ, hopt⟩ := exists_feasible_cost_eq_optimum hsat
-    obtain ⟨σ, hσ, hle⟩ := h τ hτ
-    exact (optimum_le_cost hσ).trans ((WithTop.coe_le_coe.2 hle).trans_eq hopt)
-  · rw [ψ.optimum_eq_top_iff.2 hsat]
-    exact le_top
+    φ.optimum ≤ ψ.optimum :=
+  minCostOf_le_minCostOf h
 
 /-! ### Decision version and maximum satisfied weight -/
 
@@ -406,14 +355,10 @@ least `t`. -/
 
 theorem hasSatisfiedWeightAtLeast_iff {φ : MaxSAT V} {t : ℕ} :
     φ.HasSatisfiedWeightAtLeast t ↔
-      t ≤ φ.totalWeight ∧ φ.HasCostAtMost (φ.totalWeight - t) := by
-  constructor
-  · rintro ⟨σ, hσ, ht⟩
-    have hsum := φ.cost_add_satisfiedWeight σ
-    exact ⟨ht.trans (φ.satisfiedWeight_le_totalWeight σ), ⟨σ, hσ, by omega⟩⟩
-  · rintro ⟨ht, ⟨σ, hσ, hc⟩⟩
-    have hsum := φ.cost_add_satisfiedWeight σ
-    exact ⟨σ, hσ, by omega⟩
+      t ≤ φ.totalWeight ∧ φ.HasCostAtMost (φ.totalWeight - t) :=
+  ⟨fun ⟨σ, hσ, ht⟩ => ⟨ht.trans (φ.satisfiedWeight_le_totalWeight σ),
+      σ, hσ, Nat.le_sub_of_add_le (φ.cost_add_satisfiedWeight σ ▸ Nat.add_le_add_left ht _)⟩,
+    fun ⟨ht, σ, hσ, hc⟩ => ⟨σ, hσ, by have := φ.cost_add_satisfiedWeight σ; omega⟩⟩
 
 /-- Maximum weight of soft clauses simultaneously satisfied by a feasible assignment, or `⊥` when
 `φ.hard` is unsatisfiable. -/
@@ -422,80 +367,66 @@ noncomputable def maxSatisfiedWeight (φ : MaxSAT V) : WithBot ℕ :=
   | ⊤ => ⊥
   | (k : ℕ) => ((φ.totalWeight - k : ℕ) : WithBot ℕ)
 
+private theorem maxSatisfiedWeight_eq_coe {φ : MaxSAT V} {k : ℕ}
+    (h : φ.optimum = (k : WithTop ℕ)) :
+    φ.maxSatisfiedWeight = ((φ.totalWeight - k : ℕ) : WithBot ℕ) := by
+  simp [maxSatisfiedWeight, h]
+
 theorem maxSatisfiedWeight_eq_bot_iff (φ : MaxSAT V) :
     φ.maxSatisfiedWeight = ⊥ ↔ ¬ φ.hard.Satisfiable := by
-  unfold maxSatisfiedWeight
   cases h : φ.optimum with
-  | top => simpa [WithTop.none_eq_top] using φ.optimum_eq_top_iff.1 h
-  | coe k =>
-    have hne : φ.optimum ≠ ⊤ := by simp [h, WithTop.coe_ne_top]
-    simpa [WithTop.optionSome_eq_some, WithBot.coe_ne_bot] using φ.optimum_ne_top_iff.1 hne
+  | top => simpa [maxSatisfiedWeight, h] using φ.optimum_eq_top_iff.1 h
+  | coe _ => simpa [maxSatisfiedWeight_eq_coe h] using φ.optimum_ne_top_iff.1 (by simp [h])
 
 theorem satisfiedWeight_le_maxSatisfiedWeight {φ : MaxSAT V} {σ : V → Bool} (hσ : φ.feasible σ) :
     (φ.satisfiedWeight σ : WithBot ℕ) ≤ φ.maxSatisfiedWeight := by
-  unfold maxSatisfiedWeight
-  have hne : φ.optimum ≠ ⊤ := φ.optimum_ne_top_iff.2 ⟨σ, hσ⟩
   cases h : φ.optimum with
-  | top => exact absurd h hne
+  | top => exact absurd h (φ.optimum_ne_top_iff.2 ⟨σ, hσ⟩)
   | coe k =>
-    have hk : k ≤ φ.cost σ := WithTop.coe_le_coe.1 (h ▸ optimum_le_cost hσ)
-    have hsum := φ.cost_add_satisfiedWeight σ
-    have hle : φ.satisfiedWeight σ ≤ φ.totalWeight - k := by omega
-    exact WithBot.coe_le_coe.2 hle
+    exact (maxSatisfiedWeight_eq_coe h).symm ▸ WithBot.coe_le_coe.2
+      ((φ.satisfiedWeight_eq_totalWeight_sub_cost σ).trans_le
+        (Nat.sub_le_sub_left (WithTop.coe_le_coe.1 (h ▸ optimum_le_cost hσ)) _))
 
 theorem exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight {φ : MaxSAT V}
     (h : φ.hard.Satisfiable) :
     ∃ σ : V → Bool, φ.feasible σ ∧ (φ.satisfiedWeight σ : WithBot ℕ) = φ.maxSatisfiedWeight := by
   obtain ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum h
-  refine ⟨σ, hσ, ?_⟩
-  unfold maxSatisfiedWeight
-  rw [← hopt, φ.satisfiedWeight_eq_totalWeight_sub_cost σ]
-  rfl
+  exact ⟨σ, hσ, (maxSatisfiedWeight_eq_coe hopt.symm).symm ▸
+    congrArg _ (φ.satisfiedWeight_eq_totalWeight_sub_cost σ)⟩
 
 theorem le_maxSatisfiedWeight_iff {φ : MaxSAT V} {t : ℕ} :
-    (t : WithBot ℕ) ≤ φ.maxSatisfiedWeight ↔ φ.HasSatisfiedWeightAtLeast t := by
-  constructor
-  · intro ht
-    have hne : φ.maxSatisfiedWeight ≠ ⊥ :=
-      ne_of_gt (lt_of_lt_of_le (WithBot.bot_lt_coe t) ht)
-    have hsat : φ.hard.Satisfiable := not_not.1 (φ.maxSatisfiedWeight_eq_bot_iff.not.1 hne)
-    obtain ⟨σ, hσ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight hsat
-    exact ⟨σ, hσ, WithBot.coe_le_coe.1 (ht.trans_eq hmax.symm)⟩
-  · rintro ⟨σ, hσ, ht⟩
-    exact (WithBot.coe_le_coe.2 ht).trans (satisfiedWeight_le_maxSatisfiedWeight hσ)
+    (t : WithBot ℕ) ≤ φ.maxSatisfiedWeight ↔ φ.HasSatisfiedWeightAtLeast t :=
+  ⟨fun ht => by
+    obtain ⟨σ, hσ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight <|
+      not_not.1 (φ.maxSatisfiedWeight_eq_bot_iff.not.1
+        (ne_of_gt (lt_of_lt_of_le (WithBot.bot_lt_coe t) ht)))
+    exact ⟨σ, hσ, WithBot.coe_le_coe.1 (ht.trans_eq hmax.symm)⟩,
+    fun ⟨σ, hσ, ht⟩ => (WithBot.coe_le_coe.2 ht).trans (satisfiedWeight_le_maxSatisfiedWeight hσ)⟩
 
 theorem maxSatisfiedWeight_eq_coe_iff {φ : MaxSAT V} {t : ℕ} :
     φ.maxSatisfiedWeight = (t : WithBot ℕ) ↔
       (∃ σ : V → Bool, φ.feasible σ ∧ φ.satisfiedWeight σ = t) ∧
-        (∀ σ : V → Bool, φ.feasible σ → φ.satisfiedWeight σ ≤ t) := by
-  constructor
-  · intro h
-    have hne : φ.maxSatisfiedWeight ≠ ⊥ := by simp [h]
-    have hsat : φ.hard.Satisfiable := not_not.1 (φ.maxSatisfiedWeight_eq_bot_iff.not.1 hne)
-    obtain ⟨σ, hσ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight hsat
-    exact ⟨⟨σ, hσ, WithBot.coe_eq_coe.1 (hmax.trans h)⟩,
-      fun τ hτ => WithBot.coe_le_coe.1 ((satisfiedWeight_le_maxSatisfiedWeight hτ).trans_eq h)⟩
-  · rintro ⟨⟨σ, hσ, hs⟩, hle⟩
-    exact le_antisymm
-      (by
-        by_cases hsat : φ.hard.Satisfiable
-        · obtain ⟨τ, hτ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight hsat
-          rw [← hmax]
-          exact WithBot.coe_le_coe.2 (hle τ hτ)
-        · rw [φ.maxSatisfiedWeight_eq_bot_iff.2 hsat]
-          exact bot_le)
-      ((WithBot.coe_le_coe.2 hs.ge).trans (satisfiedWeight_le_maxSatisfiedWeight hσ))
+        (∀ σ : V → Bool, φ.feasible σ → φ.satisfiedWeight σ ≤ t) :=
+  ⟨fun h =>
+    let ⟨σ, hσ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight
+      (not_not.1 (φ.maxSatisfiedWeight_eq_bot_iff.not.1 (by simp [h])))
+    ⟨⟨σ, hσ, WithBot.coe_eq_coe.1 (hmax.trans h)⟩,
+      fun τ hτ => WithBot.coe_le_coe.1 ((satisfiedWeight_le_maxSatisfiedWeight hτ).trans_eq h)⟩,
+  fun ⟨⟨σ, hσ, hs⟩, hle⟩ =>
+    let ⟨τ, hτ, hmax⟩ := exists_feasible_satisfiedWeight_eq_maxSatisfiedWeight ⟨σ, hσ⟩
+    le_antisymm (hmax ▸ WithBot.coe_le_coe.2 (hle τ hτ))
+      ((WithBot.coe_le_coe.2 hs.ge).trans (satisfiedWeight_le_maxSatisfiedWeight hσ))⟩
 
 theorem optimum_add_maxSatisfiedWeight {φ : MaxSAT V} (h : φ.hard.Satisfiable) :
     ∃ opt maxSat : ℕ,
       φ.optimum = (opt : WithTop ℕ) ∧
         φ.maxSatisfiedWeight = (maxSat : WithBot ℕ) ∧
         opt + maxSat = φ.totalWeight := by
-  obtain ⟨σ, hσ, hopt⟩ := exists_feasible_cost_eq_optimum h
-  refine ⟨φ.cost σ, φ.satisfiedWeight σ, hopt.symm, ?_, φ.cost_add_satisfiedWeight σ⟩
-  unfold maxSatisfiedWeight
-  rw [← hopt, φ.satisfiedWeight_eq_totalWeight_sub_cost σ]
-  rfl
+  obtain ⟨σ, _, hopt⟩ := exists_feasible_cost_eq_optimum h
+  exact ⟨φ.cost σ, φ.satisfiedWeight σ, hopt.symm,
+    (maxSatisfiedWeight_eq_coe hopt.symm).trans
+      (congrArg _ (φ.satisfiedWeight_eq_totalWeight_sub_cost σ).symm),
+    φ.cost_add_satisfiedWeight σ⟩
 
 /-! ### Computable solver over finite variable lists -/
 
@@ -515,8 +446,7 @@ theorem computeOptimum_eq_optimum [DecidableEq V] (φ : MaxSAT V) :
 theorem optimum_soft_nil_eq_zero_iff (h : CNF V) :
     ({ hard := h, soft := [] } : MaxSAT V).optimum = 0 ↔ h.Satisfiable := by
   rw [show (0 : WithTop ℕ) = ((0 : ℕ) : WithTop ℕ) from WithTop.coe_zero.symm, optimum_eq_coe_iff]
-  refine ⟨fun ⟨⟨σ, hσ, _⟩, _⟩ => ⟨σ, hσ⟩, fun ⟨σ, hσ⟩ => ⟨⟨σ, hσ, ?_⟩, fun _ _ => Nat.zero_le _⟩⟩
-  simp [cost]
+  exact ⟨fun ⟨⟨σ, hσ, _⟩, _⟩ => ⟨σ, hσ⟩, fun ⟨σ, hσ⟩ => ⟨⟨σ, hσ, rfl⟩, fun _ _ => Nat.zero_le _⟩⟩
 
 /-- Unweighted MaxSAT view of a CNF formula: no hard clauses, each clause given unit weight. -/
 @[expose] def unweighted (φ : CNF V) : MaxSAT V where
@@ -531,23 +461,22 @@ theorem feasible_unweighted (φ : CNF V) (σ : V → Bool) : (unweighted φ).fea
 theorem totalWeight_unweighted (φ : CNF V) : (unweighted φ).totalWeight = φ.length := by
   simp [unweighted, totalWeight, List.map_map, Function.comp_def]
 
+private theorem sum_map_pair_one {α : Type*} (l : List α) (f : α × ℕ → ℕ) (p : α → Bool)
+    (hf : ∀ a, f (a, 1) = if p a then 1 else 0) :
+    ((l.map (·, 1)).map f).sum = l.countP p := by
+  induction l with
+  | nil => rfl
+  | cons a _ ih =>
+    simp only [List.map_cons, List.sum_cons, List.countP_cons, hf, ih]
+    cases p a <;> simp [Nat.add_comm]
+
 theorem cost_unweighted (φ : CNF V) (σ : V → Bool) :
-    (unweighted φ).cost σ = φ.countUnsat σ := by
-  unfold cost unweighted CNF.countUnsat
-  induction φ with
-  | nil => simp
-  | cons c φ ih =>
-    simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
-    cases c.eval σ <;> simp [Nat.add_comm]
+    (unweighted φ).cost σ = φ.countUnsat σ :=
+  sum_map_pair_one φ _ _ fun c => by cases c.eval σ <;> rfl
 
 theorem satisfiedWeight_unweighted (φ : CNF V) (σ : V → Bool) :
-    (unweighted φ).satisfiedWeight σ = φ.countP (Clause.eval σ) := by
-  unfold satisfiedWeight unweighted
-  induction φ with
-  | nil => simp
-  | cons c φ ih =>
-    simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
-    cases c.eval σ <;> simp [Nat.add_comm]
+    (unweighted φ).satisfiedWeight σ = φ.countP (Clause.eval σ) :=
+  sum_map_pair_one φ _ _ fun c => by cases c.eval σ <;> rfl
 
 theorem optimum_unweighted_ne_top (φ : CNF V) : (unweighted φ).optimum ≠ ⊤ :=
   (optimum_ne_top_iff _).2 ⟨fun _ => false, by simp [unweighted]⟩
@@ -555,13 +484,9 @@ theorem optimum_unweighted_ne_top (φ : CNF V) : (unweighted φ).optimum ≠ ⊤
 theorem optimum_unweighted_eq_zero_iff (φ : CNF V) :
     (unweighted φ).optimum = 0 ↔ φ.Satisfiable := by
   rw [show (0 : WithTop ℕ) = ((0 : ℕ) : WithTop ℕ) from WithTop.coe_zero.symm, optimum_eq_coe_iff]
-  constructor
-  · rintro ⟨⟨σ, -, hcost⟩, -⟩
-    rw [cost_unweighted, CNF.countUnsat_eq_zero_iff] at hcost
-    exact ⟨σ, hcost⟩
-  · rintro ⟨σ, hσ⟩
-    refine ⟨⟨σ, feasible_unweighted φ σ, ?_⟩, fun _ _ => Nat.zero_le _⟩
-    rwa [cost_unweighted, CNF.countUnsat_eq_zero_iff]
+  exact ⟨fun ⟨⟨σ, _, hc⟩, _⟩ => ⟨σ, CNF.countUnsat_eq_zero_iff.1 (cost_unweighted φ σ ▸ hc)⟩,
+    fun ⟨σ, hσ⟩ => ⟨⟨σ, feasible_unweighted φ σ,
+      by rwa [cost_unweighted, CNF.countUnsat_eq_zero_iff]⟩, fun _ _ => Nat.zero_le _⟩⟩
 
 /-- Rename all variables of a MaxSAT instance along `f : V → W`, reusing `CNF.relabel`. -/
 @[expose] def relabel {W : Type*} (f : V → W) (φ : MaxSAT V) : MaxSAT W where
@@ -592,25 +517,21 @@ theorem optimum_le_optimum_relabel {W : Type*} (f : V → W) (φ : MaxSAT V) :
 theorem optimum_relabel {W : Type*} {f : V → W} (hf : Function.Injective f) (φ : MaxSAT V) :
     (φ.relabel f).optimum = φ.optimum := by
   classical
-  refine le_antisymm ?_ (optimum_le_optimum_relabel f φ)
-  refine optimum_le_optimum_of_forall fun σ hσ => ?_
-  let τ : W → Bool := Function.extend f σ (fun _ => false)
-  have hcomp : τ ∘ f = σ := Function.extend_comp hf σ (fun _ => false)
-  refine ⟨τ, (feasible_relabel f φ τ).2 (hcomp ▸ hσ), ?_⟩
-  rw [cost_relabel, hcomp]
+  refine le_antisymm (optimum_le_optimum_of_forall fun σ hσ => ?_) (optimum_le_optimum_relabel f φ)
+  have hcomp : Function.extend f σ (fun _ => false) ∘ f = σ := Function.extend_comp hf σ _
+  exact ⟨_, (feasible_relabel f φ _).2 (hcomp ▸ hσ), by rw [cost_relabel, hcomp]⟩
 
 theorem cost_le_of_sublist {φ ψ : MaxSAT V} (hs : φ.soft.Sublist ψ.soft) (σ : V → Bool) :
-    φ.cost σ ≤ ψ.cost σ := by
-  unfold cost
-  exact (hs.map _).sum_le_sum fun _ _ => Nat.zero_le _
+    φ.cost σ ≤ ψ.cost σ :=
+  (hs.map _).sum_le_sum fun _ _ => Nat.zero_le _
 
 /-- Adding hard clauses or additional soft clauses can only increase or leave unchanged the
 optimum cost. -/
 theorem optimum_le_of_sublist {φ ψ : MaxSAT V} (hh : ∀ c ∈ φ.hard, c ∈ ψ.hard)
     (hs : φ.soft.Sublist ψ.soft) : φ.optimum ≤ ψ.optimum :=
-  optimum_le_optimum_of_forall fun τ hτ => by
-    refine ⟨τ, (CNF.eval_eq_true_iff τ φ.hard).2 fun c hc => ?_, cost_le_of_sublist hs τ⟩
-    exact (CNF.eval_eq_true_iff τ ψ.hard).1 hτ c (hh c hc)
+  optimum_le_optimum_of_forall fun τ hτ =>
+    ⟨τ, (CNF.eval_eq_true_iff τ φ.hard).2 fun c hc =>
+      (CNF.eval_eq_true_iff τ ψ.hard).1 hτ c (hh c hc), cost_le_of_sublist hs τ⟩
 
 theorem optimum_le_append_hard (φ : MaxSAT V) (h' : CNF V) :
     φ.optimum ≤ ({ hard := φ.hard ++ h', soft := φ.soft } : MaxSAT V).optimum :=
@@ -665,22 +586,16 @@ variable {Atom : Type*}
   (ψ.soft.map fun Aw => if Aw.1.eval v then Aw.2 else 0).sum
 
 theorem feasible_congr {ψ : PropMaxSAT Atom} {v w : Atom → Bool}
-    (h : ∀ x ∈ ψ.atoms, v x = w x) : ψ.feasible v ↔ ψ.feasible w := by
-  have hev : ∀ A ∈ ψ.hard, A.eval v = A.eval w := fun A hA =>
-    Proposition.eval_congr fun x hx =>
-      h x (List.mem_flatMap.2 ⟨A, List.mem_append_left _ hA, hx⟩)
-  exact ⟨fun hv A hA => (hev A hA).symm.trans (hv A hA),
-    fun hw A hA => (hev A hA).trans (hw A hA)⟩
+    (h : ∀ x ∈ ψ.atoms, v x = w x) : ψ.feasible v ↔ ψ.feasible w :=
+  forall₂_congr fun A hA => by
+    rw [Proposition.eval_congr fun x hx =>
+      h x (List.mem_flatMap.2 ⟨A, List.mem_append_left _ hA, hx⟩)]
 
 theorem cost_congr {ψ : PropMaxSAT Atom} {v w : Atom → Bool}
-    (h : ∀ x ∈ ψ.atoms, v x = w x) : ψ.cost v = ψ.cost w := by
-  unfold cost
-  congr 1
-  refine List.map_congr_left fun Aw hAw => ?_
-  have hev : Aw.1.eval v = Aw.1.eval w :=
-    Proposition.eval_congr fun x hx =>
-      h x (List.mem_flatMap.2 ⟨Aw.1, List.mem_append_right _ (List.mem_map.2 ⟨Aw, hAw, rfl⟩), hx⟩)
-  rw [hev]
+    (h : ∀ x ∈ ψ.atoms, v x = w x) : ψ.cost v = ψ.cost w :=
+  congrArg List.sum (List.map_congr_left fun Aw hAw => by
+    rw [Proposition.eval_congr fun x hx =>
+      h x (List.mem_flatMap.2 ⟨Aw.1, List.mem_append_right _ (List.mem_map_of_mem hAw), hx⟩)])
 
 /-- Minimum cost among feasible atom valuations of `ψ`, or `⊤` when `ψ.hard` is unsatisfiable. -/
 noncomputable def optimum (ψ : PropMaxSAT Atom) : WithTop ℕ :=
@@ -709,18 +624,76 @@ theorem le_optimum_iff {ψ : PropMaxSAT Atom} {k : ℕ} :
   branchMinCost (fun v => ψ.hard.all fun A => A.eval v) ψ.cost ψ.atoms.eraseDups (fun _ => false)
 
 theorem computeOptimum_eq_optimum [DecidableEq Atom] (ψ : PropMaxSAT Atom) :
-    ψ.computeOptimum = ψ.optimum := by
-  have heq : minCostOf (fun τ => (ψ.hard.all fun A => A.eval τ) = true) ψ.cost = ψ.optimum := by
-    simp only [List.all_eq_true]
-    rfl
-  rw [← heq]
-  exact branchMinCost_eq_minCostOf (fun v => ψ.hard.all fun A => A.eval v) ψ.cost
-    ψ.atoms.eraseDups
+    ψ.computeOptimum = ψ.optimum :=
+  (branchMinCost_eq_minCostOf (fun v => ψ.hard.all fun A => A.eval v) ψ.cost ψ.atoms.eraseDups
     (fun h => Bool.eq_iff_iff.2 (by
-      simp only [List.all_eq_true]
-      exact feasible_congr fun x hx => h x (List.mem_eraseDups.2 hx)))
-    (fun h => cost_congr fun x hx => h x (List.mem_eraseDups.2 hx))
-    _
+      simpa only [List.all_eq_true, feasible] using
+        (feasible_congr fun x hx => h x (List.mem_eraseDups.2 hx) : ψ.feasible _ ↔ ψ.feasible _)))
+    (fun h => cost_congr fun x hx => h x (List.mem_eraseDups.2 hx)) _).trans
+    (congrArg (minCostOf · ψ.cost) (funext fun _ => propext List.all_eq_true))
+
+/-! #### Shared Tseitin / Plaisted–Greenbaum translation helpers -/
+
+private theorem feasible_withDefs_tseitinExtend
+    {defs : Proposition Atom → CNF (Atom ⊕ Proposition Atom)}
+    {ψ : PropMaxSAT Atom} {v : Atom → Bool}
+    (hdefs : CNF.eval (Proposition.tseitinExtend v) (ψ.allProps.flatMap defs) = true)
+    (hv : ψ.feasible v) :
+    MaxSAT.feasible
+      ⟨ψ.allProps.flatMap defs ++ ψ.hard.map fun A => [(A.tseitinVar, true)],
+        ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)⟩
+      (Proposition.tseitinExtend v) := by
+  simp only [MaxSAT.feasible, CNF.eval_append, Bool.and_eq_true, hdefs, true_and,
+    CNF.eval_eq_true_iff, List.mem_map]
+  rintro c ⟨A, hA, rfl⟩
+  simpa [Proposition.tseitinExtend_tseitinVar] using hv A hA
+
+private theorem cost_withDefs_tseitinExtend
+    {defs : Proposition Atom → CNF (Atom ⊕ Proposition Atom)}
+    (ψ : PropMaxSAT Atom) (v : Atom → Bool) :
+    MaxSAT.cost
+      ⟨ψ.allProps.flatMap defs ++ ψ.hard.map fun A => [(A.tseitinVar, true)],
+        ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)⟩
+      (Proposition.tseitinExtend v) = ψ.cost v := by
+  simp [MaxSAT.cost, cost, List.map_map, Function.comp_def, Proposition.tseitinExtend_tseitinVar]
+
+private theorem length_le_three_hard_withDefs
+    {defs : Proposition Atom → CNF (Atom ⊕ Proposition Atom)}
+    (hdefs : ∀ {A : Proposition Atom} {c}, c ∈ defs A → c.length ≤ 3)
+    {ψ : PropMaxSAT Atom} {c : Clause (Atom ⊕ Proposition Atom)}
+    (hc : c ∈ ψ.allProps.flatMap defs ++ ψ.hard.map fun A => [(A.tseitinVar, true)]) :
+    c.length ≤ 3 := by
+  simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hc
+  exact hc.elim (fun ⟨_, _, hcA⟩ => hdefs hcA) fun ⟨_, _, h⟩ => by simp [← h]
+
+private theorem length_le_three_soft_withDefs {ψ : PropMaxSAT Atom}
+    {cw : Clause (Atom ⊕ Proposition Atom) × ℕ}
+    (hcw : cw ∈ ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)) :
+    cw.1.length ≤ 3 := by
+  obtain ⟨_, _, rfl⟩ := List.mem_map.1 hcw
+  simp
+
+private theorem feasible_withDefs_elim
+    {defs : Proposition Atom → CNF (Atom ⊕ Proposition Atom)}
+    {ψ : PropMaxSAT Atom} {σ : Atom ⊕ Proposition Atom → Bool}
+    (hσ : MaxSAT.feasible
+      ⟨ψ.allProps.flatMap defs ++ ψ.hard.map fun A => [(A.tseitinVar, true)],
+        ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)⟩ σ) :
+    (∀ A ∈ ψ.allProps, (defs A).eval σ = true) ∧
+      ∀ A ∈ ψ.hard, σ A.tseitinVar = true := by
+  simp only [MaxSAT.feasible, CNF.eval_append, Bool.and_eq_true, CNF.eval_flatMap_eq_true_iff,
+    CNF.eval_map_eq_true_iff] at hσ
+  exact ⟨hσ.1, fun A hA => by simpa using hσ.2 A hA⟩
+
+private theorem optimum_withDefs_eq {M : MaxSAT (Atom ⊕ Proposition Atom)} {ψ : PropMaxSAT Atom}
+    (hfwd : ∀ {v}, ψ.feasible v → M.feasible (Proposition.tseitinExtend v))
+    (hcfwd : ∀ v, M.cost (Proposition.tseitinExtend v) = ψ.cost v)
+    (hbwd : ∀ {σ}, M.feasible σ → ψ.feasible (σ ∘ Sum.inl))
+    (hcbwd : ∀ {σ}, M.feasible σ → ψ.cost (σ ∘ Sum.inl) ≤ M.cost σ) :
+    M.optimum = ψ.optimum :=
+  le_antisymm
+    (minCostOf_le_minCostOf fun v hv => ⟨Proposition.tseitinExtend v, hfwd hv, (hcfwd v).le⟩)
+    (minCostOf_le_minCostOf fun σ hσ => ⟨σ ∘ Sum.inl, hbwd hσ, hcbwd hσ⟩)
 
 /-! #### Tseitin translation -/
 
@@ -733,47 +706,27 @@ unit soft clauses for `ψ.soft` preserving weights. -/
   soft := ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)
 
 theorem feasible_toTseitin_tseitinExtend {ψ : PropMaxSAT Atom} {v : Atom → Bool}
-    (hv : ψ.feasible v) : ψ.toTseitin.feasible (Proposition.tseitinExtend v) := by
-  simp only [MaxSAT.feasible, toTseitin, CNF.eval_append, Bool.and_eq_true,
-    Proposition.eval_tseitinDefs_flatMap_tseitinExtend, true_and, CNF.eval_eq_true_iff,
-    List.mem_map]
-  rintro c ⟨A, hA, rfl⟩
-  simpa [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, Proposition.tseitinExtend_tseitinVar]
-    using hv A hA
+    (hv : ψ.feasible v) : ψ.toTseitin.feasible (Proposition.tseitinExtend v) :=
+  feasible_withDefs_tseitinExtend (Proposition.eval_tseitinDefs_flatMap_tseitinExtend v _) hv
 
 theorem cost_toTseitin_tseitinExtend (ψ : PropMaxSAT Atom) (v : Atom → Bool) :
-    ψ.toTseitin.cost (Proposition.tseitinExtend v) = ψ.cost v := by
-  unfold MaxSAT.cost cost toTseitin
-  simp [List.map_map, Function.comp_def, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
-    Proposition.tseitinExtend_tseitinVar]
+    ψ.toTseitin.cost (Proposition.tseitinExtend v) = ψ.cost v :=
+  cost_withDefs_tseitinExtend ψ v
 
 theorem feasible_of_feasible_toTseitin {ψ : PropMaxSAT Atom}
     {σ : Atom ⊕ Proposition Atom → Bool} (hσ : ψ.toTseitin.feasible σ) :
-    ψ.feasible (σ ∘ Sum.inl) := by
-  simp only [MaxSAT.feasible, toTseitin, CNF.eval_append, Bool.and_eq_true] at hσ
-  intro A hA
-  have hdefs : A.tseitinDefs.eval σ = true :=
-    (CNF.eval_flatMap_eq_true_iff σ ψ.allProps Proposition.tseitinDefs).1 hσ.1 A
-      (List.mem_append_left _ hA)
-  have hunit : Clause.eval σ [(A.tseitinVar, true)] = true :=
-    (CNF.eval_eq_true_iff σ _).1 hσ.2 _ (List.mem_map.2 ⟨A, hA, rfl⟩)
-  simp only [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, Bool.or_false, beq_iff_eq]
-    at hunit
-  exact (Proposition.eval_tseitinVar_of_eval_tseitinDefs hdefs).symm.trans hunit
+    ψ.feasible (σ ∘ Sum.inl) :=
+  let ⟨hdefs, hhard⟩ := feasible_withDefs_elim hσ
+  fun A hA => (Proposition.eval_tseitinVar_of_eval_tseitinDefs
+    (hdefs A (List.mem_append_left _ hA))).symm.trans (hhard A hA)
 
 theorem cost_toTseitin_eq {ψ : PropMaxSAT Atom} {σ : Atom ⊕ Proposition Atom → Bool}
     (hσ : ψ.toTseitin.feasible σ) : ψ.toTseitin.cost σ = ψ.cost (σ ∘ Sum.inl) := by
-  simp only [MaxSAT.feasible, toTseitin, CNF.eval_append, Bool.and_eq_true] at hσ
-  unfold MaxSAT.cost cost toTseitin
-  simp only [List.map_map, Function.comp_def]
-  congr 1
-  refine List.map_congr_left fun Aw hAw => ?_
-  have hdefs : Aw.1.tseitinDefs.eval σ = true :=
-    (CNF.eval_flatMap_eq_true_iff σ ψ.allProps Proposition.tseitinDefs).1 hσ.1 Aw.1
-      (List.mem_append_right _ (List.mem_map.2 ⟨Aw, hAw, rfl⟩))
-  have hvar : σ Aw.1.tseitinVar = Aw.1.eval (σ ∘ Sum.inl) :=
-    Proposition.eval_tseitinVar_of_eval_tseitinDefs hdefs
-  simp [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, hvar, Function.comp_def]
+  simp only [MaxSAT.cost, cost, toTseitin, List.map_map, Function.comp_def]
+  exact congrArg List.sum (List.map_congr_left fun Aw hAw => by
+    simp [Proposition.eval_tseitinVar_of_eval_tseitinDefs
+      ((feasible_withDefs_elim hσ).1 Aw.1
+        (List.mem_append_right _ (List.mem_map_of_mem hAw))), Function.comp_def])
 
 /-- Under a feasible assignment for `ψ.toTseitin`, every variable appearing in `ψ.toTseitin`
 carries the value assigned by `Proposition.tseitinExtend` to its atom restriction. -/
@@ -782,26 +735,17 @@ theorem eq_tseitinExtend_of_feasible_toTseitin {ψ : PropMaxSAT Atom}
     {y : Atom ⊕ Proposition Atom} (hy : y ∈ ψ.toTseitin.vars) :
     σ y = Proposition.tseitinExtend (σ ∘ Sum.inl) y := by
   simp only [MaxSAT.feasible, toTseitin, CNF.eval_append, Bool.and_eq_true] at hσ
-  simp only [MaxSAT.vars, MaxSAT.softClauses, toTseitin, List.mem_append, List.map_map] at hy
-  rcases hy with hyhard | hysoft
-  · obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hyhard
-    simp only [List.mem_append, List.mem_map] at hc
-    rcases hc with hcdefs | ⟨A, hA, rfl⟩
-    · exact Proposition.eq_tseitinExtend_of_eval_tseitinDefs_flatMap hσ.1
-        (CNF.mem_vars.2 ⟨c, hcdefs, b, hb⟩)
-    · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hb
-      rcases hb with ⟨rfl, -⟩
-      have hdefs := (CNF.eval_flatMap_eq_true_iff σ ψ.allProps Proposition.tseitinDefs).1 hσ.1 A
-        (List.mem_append_left _ hA)
-      exact Proposition.eq_tseitinExtend_of_eval_tseitinDefs hdefs (.inl rfl)
-  · obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hysoft
-    simp only [List.mem_map, Function.comp_def] at hc
-    obtain ⟨Aw, hAw, rfl⟩ := hc
-    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hb
-    rcases hb with ⟨rfl, -⟩
-    have hdefs := (CNF.eval_flatMap_eq_true_iff σ ψ.allProps Proposition.tseitinDefs).1 hσ.1 Aw.1
-      (List.mem_append_right _ (List.mem_map.2 ⟨Aw, hAw, rfl⟩))
-    exact Proposition.eq_tseitinExtend_of_eval_tseitinDefs hdefs (.inl rfl)
+  have hunit {A : Proposition Atom} (hA : A ∈ ψ.allProps) (hyA : y = A.tseitinVar) :=
+    Proposition.eq_tseitinExtend_of_eval_tseitinDefs
+      ((CNF.eval_flatMap_eq_true_iff σ ψ.allProps Proposition.tseitinDefs).1 hσ.1 A hA) (.inl hyA)
+  simp only [MaxSAT.vars, MaxSAT.softClauses, toTseitin, List.mem_append, List.map_map,
+    CNF.mem_vars, List.mem_map] at hy
+  rcases hy with ⟨c, hcdefs | ⟨A, hA, rfl⟩, b, hb⟩ | ⟨c, ⟨Aw, hAw, rfl⟩, b, hb⟩
+  · exact Proposition.eq_tseitinExtend_of_eval_tseitinDefs_flatMap hσ.1
+      (CNF.mem_vars.2 ⟨c, hcdefs, b, hb⟩)
+  · exact hunit (List.mem_append_left _ hA) (Prod.mk.inj (List.mem_singleton.1 hb)).1
+  · exact hunit (List.mem_append_right _ (List.mem_map_of_mem hAw))
+      (Prod.mk.inj (List.mem_singleton.1 hb)).1
 
 /-- Feasible assignments for `ψ.toTseitin` are uniquely determined on the variables of
 `ψ.toTseitin` by their restriction to the atoms. -/
@@ -814,43 +758,27 @@ theorem eq_of_feasible_toTseitin {ψ : PropMaxSAT Atom}
     eq_tseitinExtend_of_feasible_toTseitin hτ hy, hatoms]
 
 /-- **The Tseitin translation preserves the MaxSAT optimum.** -/
-theorem optimum_toTseitin (ψ : PropMaxSAT Atom) : ψ.toTseitin.optimum = ψ.optimum := by
-  refine le_antisymm ?_ ?_
-  · by_cases hsat : ∃ v, ψ.feasible v
-    · obtain ⟨v, hv, hopt⟩ := exists_feasible_cost_eq_optimum hsat
-      rw [← hopt, ← cost_toTseitin_tseitinExtend ψ v]
-      exact MaxSAT.optimum_le_cost (feasible_toTseitin_tseitinExtend hv)
-    · rw [ψ.optimum_eq_top_iff.2 hsat]
-      exact le_top
-  · by_cases hsat : ψ.toTseitin.hard.Satisfiable
-    · obtain ⟨σ, hσ, hopt⟩ := MaxSAT.exists_feasible_cost_eq_optimum hsat
-      rw [← hopt, cost_toTseitin_eq hσ]
-      exact optimum_le_cost (feasible_of_feasible_toTseitin hσ)
-    · rw [ψ.toTseitin.optimum_eq_top_iff.2 hsat]
-      exact le_top
+theorem optimum_toTseitin (ψ : PropMaxSAT Atom) : ψ.toTseitin.optimum = ψ.optimum :=
+  optimum_withDefs_eq feasible_toTseitin_tseitinExtend (cost_toTseitin_tseitinExtend ψ)
+    feasible_of_feasible_toTseitin fun hσ => (cost_toTseitin_eq hσ).ge
 
 theorem length_hard_toTseitin_le (ψ : PropMaxSAT Atom) :
     ψ.toTseitin.hard.length ≤ 3 * ψ.totalSize + ψ.hard.length := by
-  simp only [toTseitin, totalSize, List.length_append, List.length_map]
-  exact Nat.add_le_add_right (Proposition.length_tseitinDefs_flatMap_le ψ.allProps) _
+  simpa only [toTseitin, totalSize, List.length_append, List.length_map] using
+    Nat.add_le_add_right (Proposition.length_tseitinDefs_flatMap_le ψ.allProps) ψ.hard.length
 
 @[simp]
 theorem length_soft_toTseitin (ψ : PropMaxSAT Atom) : ψ.toTseitin.soft.length = ψ.soft.length := by
   simp [toTseitin]
 
 theorem length_le_three_of_mem_toTseitin_hard {ψ : PropMaxSAT Atom}
-    {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ ψ.toTseitin.hard) : c.length ≤ 3 := by
-  simp only [toTseitin, List.mem_append, List.mem_flatMap, List.mem_map] at hc
-  rcases hc with ⟨A, -, hcA⟩ | ⟨A, -, rfl⟩
-  · exact Proposition.length_le_three_of_mem_tseitinDefs hcA
-  · simp
+    {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ ψ.toTseitin.hard) : c.length ≤ 3 :=
+  length_le_three_hard_withDefs Proposition.length_le_three_of_mem_tseitinDefs hc
 
 theorem length_le_three_of_mem_toTseitin_soft {ψ : PropMaxSAT Atom}
     {cw : Clause (Atom ⊕ Proposition Atom) × ℕ} (hcw : cw ∈ ψ.toTseitin.soft) :
-    cw.1.length ≤ 3 := by
-  simp only [toTseitin, List.mem_map] at hcw
-  obtain ⟨Aw, -, rfl⟩ := hcw
-  simp
+    cw.1.length ≤ 3 :=
+  length_le_three_soft_withDefs hcw
 
 /-! #### Plaisted–Greenbaum translation -/
 
@@ -862,105 +790,65 @@ MaxSAT instance. -/
   soft := ψ.soft.map fun Aw => ([(Aw.1.tseitinVar, true)], Aw.2)
 
 theorem feasible_toPlaistedGreenbaum_tseitinExtend {ψ : PropMaxSAT Atom} {v : Atom → Bool}
-    (hv : ψ.feasible v) : ψ.toPlaistedGreenbaum.feasible (Proposition.tseitinExtend v) := by
-  simp only [MaxSAT.feasible, toPlaistedGreenbaum, CNF.eval_append, Bool.and_eq_true,
-    Proposition.eval_plaistedGreenbaumDefs_flatMap_tseitinExtend, true_and, CNF.eval_eq_true_iff,
-    List.mem_map]
-  rintro c ⟨A, hA, rfl⟩
-  simpa [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, Proposition.tseitinExtend_tseitinVar]
-    using hv A hA
+    (hv : ψ.feasible v) : ψ.toPlaistedGreenbaum.feasible (Proposition.tseitinExtend v) :=
+  feasible_withDefs_tseitinExtend
+    (Proposition.eval_plaistedGreenbaumDefs_flatMap_tseitinExtend v _) hv
 
 theorem cost_toPlaistedGreenbaum_tseitinExtend (ψ : PropMaxSAT Atom) (v : Atom → Bool) :
-    ψ.toPlaistedGreenbaum.cost (Proposition.tseitinExtend v) = ψ.cost v := by
-  unfold MaxSAT.cost cost toPlaistedGreenbaum
-  simp [List.map_map, Function.comp_def, Clause.eval_cons, Literal.eval_mk, Clause.eval_nil,
-    Proposition.tseitinExtend_tseitinVar]
+    ψ.toPlaistedGreenbaum.cost (Proposition.tseitinExtend v) = ψ.cost v :=
+  cost_withDefs_tseitinExtend ψ v
 
 theorem feasible_of_feasible_toPlaistedGreenbaum {ψ : PropMaxSAT Atom}
     {σ : Atom ⊕ Proposition Atom → Bool} (hσ : ψ.toPlaistedGreenbaum.feasible σ) :
-    ψ.feasible (σ ∘ Sum.inl) := by
-  simp only [MaxSAT.feasible, toPlaistedGreenbaum, CNF.eval_append, Bool.and_eq_true] at hσ
-  intro A hA
-  have hdefs : (A.plaistedGreenbaumDefs true).eval σ = true :=
-    (CNF.eval_flatMap_eq_true_iff σ ψ.allProps (Proposition.plaistedGreenbaumDefs true)).1 hσ.1 A
-      (List.mem_append_left _ hA)
-  have hunit : Clause.eval σ [(A.tseitinVar, true)] = true :=
-    (CNF.eval_eq_true_iff σ _).1 hσ.2 _ (List.mem_map.2 ⟨A, hA, rfl⟩)
-  simp only [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, Bool.or_false, beq_iff_eq]
-    at hunit
-  exact Proposition.eval_eq_of_eval_plaistedGreenbaumDefs hdefs hunit
+    ψ.feasible (σ ∘ Sum.inl) :=
+  let ⟨hdefs, hhard⟩ := feasible_withDefs_elim hσ
+  fun A hA => Proposition.eval_eq_of_eval_plaistedGreenbaumDefs
+    (hdefs A (List.mem_append_left _ hA)) (hhard A hA)
 
 /-- Under a feasible assignment for `ψ.toPlaistedGreenbaum`, the cost of its atom restriction
 never exceeds the cost of the translated assignment. -/
 theorem cost_le_cost_toPlaistedGreenbaum {ψ : PropMaxSAT Atom}
     {σ : Atom ⊕ Proposition Atom → Bool} (hσ : ψ.toPlaistedGreenbaum.feasible σ) :
     ψ.cost (σ ∘ Sum.inl) ≤ ψ.toPlaistedGreenbaum.cost σ := by
-  simp only [MaxSAT.feasible, toPlaistedGreenbaum, CNF.eval_append, Bool.and_eq_true] at hσ
-  unfold cost MaxSAT.cost toPlaistedGreenbaum
-  simp only [List.map_map, Function.comp_def]
+  simp only [cost, MaxSAT.cost, toPlaistedGreenbaum, List.map_map, Function.comp_def]
   refine List.sum_le_sum fun Aw hAw => ?_
-  have hdefs : (Aw.1.plaistedGreenbaumDefs true).eval σ = true :=
-    (CNF.eval_flatMap_eq_true_iff σ ψ.allProps (Proposition.plaistedGreenbaumDefs true)).1 hσ.1
-      Aw.1 (List.mem_append_right _ (List.mem_map.2 ⟨Aw, hAw, rfl⟩))
-  by_cases hvar : σ Aw.1.tseitinVar = true
-  · have hprop : Aw.1.eval (fun x => σ (Sum.inl x)) = true :=
-      Proposition.eval_eq_of_eval_plaistedGreenbaumDefs hdefs hvar
-    have hcl : Clause.eval σ [(Aw.1.tseitinVar, true)] = true := by
-      simp [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, hvar]
-    simp [hprop, hcl]
-  · have hfal : Clause.eval σ [(Aw.1.tseitinVar, true)] = false := by
-      simp [Clause.eval_cons, Literal.eval_mk, Clause.eval_nil, hvar]
-    by_cases hprop : Aw.1.eval (fun x => σ (Sum.inl x)) = true <;> simp [hfal, hprop]
+  cases hvar : σ Aw.1.tseitinVar
+  · by_cases hprop : Aw.1.eval (fun x => σ (.inl x)) = true <;> simp [hvar, hprop]
+  · have hprop : Aw.1.eval (fun x => σ (.inl x)) = true :=
+      Proposition.eval_eq_of_eval_plaistedGreenbaumDefs
+        ((feasible_withDefs_elim hσ).1 Aw.1
+          (List.mem_append_right _ (List.mem_map_of_mem hAw))) hvar
+    simp [hvar, hprop]
 
 /-- **The Plaisted–Greenbaum translation preserves the MaxSAT optimum.** -/
 theorem optimum_toPlaistedGreenbaum (ψ : PropMaxSAT Atom) :
-    ψ.toPlaistedGreenbaum.optimum = ψ.optimum := by
-  refine le_antisymm ?_ ?_
-  · by_cases hsat : ∃ v, ψ.feasible v
-    · obtain ⟨v, hv, hopt⟩ := exists_feasible_cost_eq_optimum hsat
-      rw [← hopt, ← cost_toPlaistedGreenbaum_tseitinExtend ψ v]
-      exact MaxSAT.optimum_le_cost (feasible_toPlaistedGreenbaum_tseitinExtend hv)
-    · rw [ψ.optimum_eq_top_iff.2 hsat]
-      exact le_top
-  · by_cases hsat : ψ.toPlaistedGreenbaum.hard.Satisfiable
-    · obtain ⟨σ, hσ, hopt⟩ := MaxSAT.exists_feasible_cost_eq_optimum hsat
-      have hle : ψ.optimum ≤ (ψ.cost (σ ∘ Sum.inl) : WithTop ℕ) :=
-        optimum_le_cost (feasible_of_feasible_toPlaistedGreenbaum hσ)
-      exact hle.trans ((WithTop.coe_le_coe.2 (cost_le_cost_toPlaistedGreenbaum hσ)).trans_eq hopt)
-    · rw [ψ.toPlaistedGreenbaum.optimum_eq_top_iff.2 hsat]
-      exact le_top
+    ψ.toPlaistedGreenbaum.optimum = ψ.optimum :=
+  optimum_withDefs_eq feasible_toPlaistedGreenbaum_tseitinExtend
+    (cost_toPlaistedGreenbaum_tseitinExtend ψ)
+    feasible_of_feasible_toPlaistedGreenbaum cost_le_cost_toPlaistedGreenbaum
 
 /-- Unlike `PropMaxSAT.toTseitin`, feasible assignments for `PropMaxSAT.toPlaistedGreenbaum` are
 not uniquely determined by their restriction to atoms even on all variables of the translation. -/
 theorem not_forall_eq_of_feasible_toPlaistedGreenbaum [Nonempty Atom] :
     ¬ ∀ (ψ : PropMaxSAT Atom) (σ τ : Atom ⊕ Proposition Atom → Bool),
       ψ.toPlaistedGreenbaum.feasible σ → ψ.toPlaistedGreenbaum.feasible τ →
-        σ ∘ Sum.inl = τ ∘ Sum.inl → ∀ y ∈ ψ.toPlaistedGreenbaum.vars, σ y = τ y := by
-  intro h
-  have hsingle : ∀ (A : Proposition Atom) (σ τ : Atom ⊕ Proposition Atom → Bool),
-      A.plaistedGreenbaumCNF.eval σ = true → A.plaistedGreenbaumCNF.eval τ = true →
-        σ ∘ Sum.inl = τ ∘ Sum.inl → ∀ y ∈ A.plaistedGreenbaumCNF.vars, σ y = τ y := by
-    intro A σ τ hσ hτ hatoms y hy
+        σ ∘ Sum.inl = τ ∘ Sum.inl → ∀ y ∈ ψ.toPlaistedGreenbaum.vars, σ y = τ y := fun h =>
+  Proposition.not_forall_eq_of_eval_plaistedGreenbaumCNF fun A σ τ hσ hτ hatoms y hy => by
     simp only [Proposition.plaistedGreenbaumCNF, CNF.eval_cons, Clause.eval_cons, Literal.eval_mk,
       Clause.eval_nil, Bool.or_false, beq_iff_eq, Bool.and_eq_true] at hσ hτ
-    have hσf : ({ hard := [A], soft := [] } : PropMaxSAT Atom).toPlaistedGreenbaum.feasible σ := by
-      simp [MaxSAT.feasible, toPlaistedGreenbaum, allProps, hσ.1, hσ.2]
-    have hτf : ({ hard := [A], soft := [] } : PropMaxSAT Atom).toPlaistedGreenbaum.feasible τ := by
-      simp [MaxSAT.feasible, toPlaistedGreenbaum, allProps, hτ.1, hτ.2]
-    have hy' : y ∈ ({ hard := [A], soft := [] } : PropMaxSAT Atom).toPlaistedGreenbaum.vars := by
-      obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hy
-      refine List.mem_append_left _ (CNF.mem_vars.2 ⟨c, ?_, b, hb⟩)
-      rcases List.mem_cons.1 hc with rfl | hc
-      · exact List.mem_append_right _ (List.mem_map.2 ⟨A, List.mem_cons_self, rfl⟩)
-      · exact List.mem_append_left _
-          (List.mem_flatMap.2 ⟨A, List.mem_append_left _ List.mem_cons_self, hc⟩)
-    exact h ⟨[A], []⟩ σ τ hσf hτf hatoms y hy'
-  exact Proposition.not_forall_eq_of_eval_plaistedGreenbaumCNF hsingle
+    refine h ⟨[A], []⟩ σ τ (by simp [MaxSAT.feasible, toPlaistedGreenbaum, allProps, hσ.1, hσ.2])
+      (by simp [MaxSAT.feasible, toPlaistedGreenbaum, allProps, hτ.1, hτ.2]) hatoms y ?_
+    obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.1 hy
+    exact List.mem_append_left _ (CNF.mem_vars.2 ⟨c, (List.mem_cons.1 hc).elim
+      (fun h => h ▸ List.mem_append_right _ (List.mem_map_of_mem List.mem_cons_self))
+      fun hc => List.mem_append_left _
+        (List.mem_flatMap.2 ⟨A, List.mem_append_left _ List.mem_cons_self, hc⟩), b, hb⟩)
 
 theorem length_hard_toPlaistedGreenbaum_le (ψ : PropMaxSAT Atom) :
     ψ.toPlaistedGreenbaum.hard.length ≤ 2 * ψ.totalSize + ψ.hard.length := by
-  simp only [toPlaistedGreenbaum, totalSize, List.length_append, List.length_map]
-  exact Nat.add_le_add_right (Proposition.length_plaistedGreenbaumDefs_flatMap_le ψ.allProps) _
+  simpa only [toPlaistedGreenbaum, totalSize, List.length_append, List.length_map] using
+    Nat.add_le_add_right (Proposition.length_plaistedGreenbaumDefs_flatMap_le ψ.allProps)
+      ψ.hard.length
 
 @[simp]
 theorem length_soft_toPlaistedGreenbaum (ψ : PropMaxSAT Atom) :
@@ -969,18 +857,13 @@ theorem length_soft_toPlaistedGreenbaum (ψ : PropMaxSAT Atom) :
 
 theorem length_le_three_of_mem_toPlaistedGreenbaum_hard {ψ : PropMaxSAT Atom}
     {c : Clause (Atom ⊕ Proposition Atom)} (hc : c ∈ ψ.toPlaistedGreenbaum.hard) :
-    c.length ≤ 3 := by
-  simp only [toPlaistedGreenbaum, List.mem_append, List.mem_flatMap, List.mem_map] at hc
-  rcases hc with ⟨A, -, hcA⟩ | ⟨A, -, rfl⟩
-  · exact Proposition.length_le_three_of_mem_plaistedGreenbaumDefs hcA
-  · simp
+    c.length ≤ 3 :=
+  length_le_three_hard_withDefs Proposition.length_le_three_of_mem_plaistedGreenbaumDefs hc
 
 theorem length_le_three_of_mem_toPlaistedGreenbaum_soft {ψ : PropMaxSAT Atom}
     {cw : Clause (Atom ⊕ Proposition Atom) × ℕ} (hcw : cw ∈ ψ.toPlaistedGreenbaum.soft) :
-    cw.1.length ≤ 3 := by
-  simp only [toPlaistedGreenbaum, List.mem_map] at hcw
-  obtain ⟨Aw, -, rfl⟩ := hcw
-  simp
+    cw.1.length ≤ 3 :=
+  length_le_three_soft_withDefs hcw
 
 end PropMaxSAT
 

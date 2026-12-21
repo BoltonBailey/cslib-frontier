@@ -96,14 +96,13 @@ theorem CNF.eval_minterm_eq_true_iff (x y : BitString N) :
 /-- Every function has a `Σ₃^k` formula for `k ≥ 1`: the OR of the minterms of its true
 inputs. -/
 theorem exists_isSigmaThree {k : ℕ} (hk : 1 ≤ k) (f : BitString N → Bool) :
-    ∃ Fs, IsSigmaThree k f Fs := by
-  refine ⟨({x | f x = true} : Finset (BitString N)).toList.map CNF.minterm,
-    fun F hF c hc => ?_, fun y => ?_⟩
-  · obtain ⟨x, -, rfl⟩ := List.mem_map.mp hF
-    obtain ⟨i, -, rfl⟩ := List.mem_map.mp hc
-    simpa using hk
-  · rw [Bool.eq_iff_iff]
-    simp [CNF.eval_minterm_eq_true_iff]
+    ∃ Fs, IsSigmaThree k f Fs :=
+  ⟨({x | f x = true} : Finset (BitString N)).toList.map CNF.minterm,
+    fun _ hF _ hc => by
+      obtain ⟨_, -, rfl⟩ := List.mem_map.mp hF
+      obtain ⟨_, -, rfl⟩ := List.mem_map.mp hc
+      simpa using hk,
+    fun _ => Bool.eq_iff_iff.2 (by simp [CNF.eval_minterm_eq_true_iff])⟩
 
 /-- For `k ≥ 1`, there exists a `Σ₃^k` formula for `f` attaining `sigmaThreeSize k f`. -/
 theorem exists_isSigmaThree_length_eq_sigmaThreeSize {k : ℕ} (hk : 1 ≤ k)
@@ -138,17 +137,16 @@ theorem isPiThree_iff_isSigmaThree_map_negate {k : ℕ} {f : BitString N → Boo
 
 /-- `Π₃^k(f) = Σ₃^k(¬f)`. -/
 theorem piThreeSize_eq_sigmaThreeSize_not (k : ℕ) (f : BitString N → Bool) :
-    piThreeSize k f = sigmaThreeSize k (fun x => !f x) := by
-  refine le_antisymm ?_ ?_
-  · refine le_sigmaThreeSize_iff.mpr fun Fs hFs => ?_
-    have hGs : IsPiThree k f (Fs.map CNF.negate) := by
-      refine (isPiThree_iff_isSigmaThree_map_negate _).mpr ?_
-      rwa [List.map_map, show DNF.negate ∘ CNF.negate = id from funext CNF.negate_negate,
-        List.map_id]
-    exact (ENat.iInf_subtype_natCast_le (d := List.length) hGs).trans_eq (by simp)
-  · refine ENat.le_iInf_subtype_natCast_iff.mpr fun Gs hGs => ?_
-    exact (sigmaThreeSize_le_length
-      ((isPiThree_iff_isSigmaThree_map_negate Gs).mp hGs)).trans_eq (by simp)
+    piThreeSize k f = sigmaThreeSize k (fun x => !f x) :=
+  le_antisymm
+    (le_sigmaThreeSize_iff.mpr fun Fs hFs =>
+      (ENat.iInf_subtype_natCast_le (d := List.length)
+        ((isPiThree_iff_isSigmaThree_map_negate (Fs.map CNF.negate)).mpr (by
+          rwa [List.map_map, show DNF.negate ∘ CNF.negate = id from funext CNF.negate_negate,
+            List.map_id]))).trans_eq (by simp))
+    (ENat.le_iInf_subtype_natCast_iff.mpr fun Gs hGs =>
+      (sigmaThreeSize_le_length ((isPiThree_iff_isSigmaThree_map_negate Gs).mp hGs)).trans_eq
+        (by simp))
 
 /-- **The finite bound**: for `k ≥ 1` and `ε > 0` there is `C ≥ 0` such that every OR of `t`
 formulas of width at most `k` computing a function whose true inputs contain no subcube of
@@ -161,22 +159,17 @@ private theorem IsSigmaThree.card_filter_le_length_mul (k : ℕ) (hk : 1 ≤ k) 
   refine ⟨C, hC, fun N f D Fs hFs hfree => ?_⟩
   set E := (1 - 1 / (k : ℝ) + ε) * N + C * D
   have hsub : ({x | f x = true} : Finset (BitString N)) ⊆
-      Fs.toFinset.biUnion fun F => {x | F.eval x = true} := by
-    intro x hx
+      Fs.toFinset.biUnion fun F => {x | F.eval x = true} := fun x hx => by
     obtain ⟨F, hF, hFx⟩ := List.any_eq_true.mp ((hFs.2 x).symm.trans (mem_filter.mp hx).2)
     exact mem_biUnion.mpr ⟨F, List.mem_toFinset.mpr hF, mem_filter.mpr ⟨mem_univ _, hFx⟩⟩
-  have hpiece : ∀ F ∈ Fs.toFinset, (#{x | F.eval x = true} : ℝ) ≤ 2 ^ E := by
-    intro F hF
-    have hF' := List.mem_toFinset.mp hF
-    refine hA N F D (hFs.1 F hF') fun h => hfree (h.mono fun x hx => ?_)
-    exact (hFs.2 x).trans (List.any_eq_true.mpr ⟨F, hF', hx⟩)
   calc (#{x | f x = true} : ℝ)
-      ≤ #(Fs.toFinset.biUnion fun F => ({x | F.eval x = true} : Finset (BitString N))) := by
-        exact_mod_cast card_le_card hsub
-    _ ≤ ∑ F ∈ Fs.toFinset, (#{x | F.eval x = true} : ℝ) := by exact_mod_cast card_biUnion_le
-    _ ≤ ∑ _F ∈ Fs.toFinset, (2 : ℝ) ^ E := sum_le_sum hpiece
-    _ = #Fs.toFinset * 2 ^ E := by rw [sum_const, nsmul_eq_mul]
+      ≤ ∑ F ∈ Fs.toFinset, (#{x | F.eval x = true} : ℝ) := by
+        exact_mod_cast (card_le_card hsub).trans card_biUnion_le
+    _ ≤ ∑ _F ∈ Fs.toFinset, (2 : ℝ) ^ E := sum_le_sum fun F hF =>
+        hA N F D (hFs.1 F (List.mem_toFinset.mp hF)) fun h => hfree (h.mono fun x hx =>
+          (hFs.2 x).trans (List.any_eq_true.mpr ⟨F, List.mem_toFinset.mp hF, hx⟩))
     _ ≤ Fs.length * 2 ^ E := by
+        rw [sum_const, nsmul_eq_mul]
         gcongr
         exact_mod_cast List.toFinset_card_le Fs
 
@@ -212,41 +205,31 @@ theorem eventually_two_rpow_le_sigmaThreeSize {f : (n : ℕ) → BitString n →
   have hδ0 : 0 < δ := lt_min (by positivity) (by norm_num)
   have hlog2 : 0 < Real.log 2 := Real.log_pos (by norm_num)
   have h1 : ∀ᶠ n : ℕ in atTop, C * D n ≤ ε / 3 * n := by
-    have hc : 0 < ε / (3 * (C + 1)) := by positivity
-    filter_upwards [hD.bound hc] with n hn
+    filter_upwards [hD.bound (show 0 < ε / (3 * (C + 1)) by positivity)] with n hn
     simp only [Real.norm_natCast] at hn
-    calc C * D n ≤ C * (ε / (3 * (C + 1)) * n) := mul_le_mul_of_nonneg_left hn hC
-      _ = C / (C + 1) * (ε / 3 * n) := by field_simp
-      _ ≤ 1 * (ε / 3 * n) :=
-        mul_le_mul_of_nonneg_right ((div_le_one (by positivity)).mpr (by linarith)) (by positivity)
-      _ = ε / 3 * n := one_mul _
+    have : C * (ε / (3 * (C + 1)) * n) ≤ ε / 3 * n := by
+      rw [show C * (ε / (3 * (C + 1)) * n) = C / (C + 1) * (ε / 3 * n) by field_simp]
+      exact mul_le_of_le_one_left (by positivity) ((div_le_one (by positivity)).mpr (by linarith))
+    linarith [mul_le_mul_of_nonneg_left hn hC]
   have h2 : ∀ᶠ n : ℕ in atTop,
       (n : ℝ) * Real.log 2 - Real.log (#{x | f n x = true} : ℕ) ≤ δ * Real.log 2 * n := by
     filter_upwards [hdense.bound (mul_pos hδ0 hlog2)] with n hn
-    simp only [Real.norm_natCast] at hn
-    exact (le_abs_self _).trans hn
+    exact (le_abs_self _).trans (by simpa only [Real.norm_eq_abs, Nat.abs_cast] using hn)
   filter_upwards [h1, h2, hfree, eventually_ge_atTop 1] with n h1 h2 hfree hn
   set s := #{x | f n x = true}
-  have hnR : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  -- the true inputs are many
   have hlogs : (1 - δ) * n * Real.log 2 ≤ Real.log s := by
     linarith [show (1 - δ) * (n : ℝ) * Real.log 2 = n * Real.log 2 - δ * Real.log 2 * n by ring]
-  have hspos : (0 : ℝ) < s := by
-    rcases Nat.eq_zero_or_pos s with h0 | hpos
-    · rw [h0, Nat.cast_zero, Real.log_zero] at hlogs
-      have : δ ≤ 1 / 2 := min_le_right _ _
-      have : 0 < (1 - δ) * n * Real.log 2 := mul_pos (mul_pos (by linarith) (by linarith)) hlog2
-      linarith
-    · exact_mod_cast hpos
+  have hspos : (0 : ℝ) < s := Nat.cast_pos.2 (Nat.pos_of_ne_zero fun h0 => by
+    rw [h0, Nat.cast_zero, Real.log_zero] at hlogs
+    have h1δ : 0 < 1 - δ := by linarith [min_le_right (ε / 3) (1 / 2)]
+    linarith [mul_pos (mul_pos h1δ (Nat.cast_pos.2 (by omega : 0 < n))) hlog2])
   obtain ⟨Fs, hFs, hlen⟩ := exists_isSigmaThree_length_eq_sigmaThreeSize hk (f n)
   have hbound := hA n (f n) (D n) Fs hFs hfree
-  have hsig : (0 : ℝ) < Fs.length :=
-    pos_of_mul_pos_left (hspos.trans_le hbound) (by positivity)
+  have hsig : (0 : ℝ) < Fs.length := pos_of_mul_pos_left (hspos.trans_le hbound) (by positivity)
   have hδn : δ * (n : ℝ) ≤ ε / 3 * n :=
     mul_le_mul_of_nonneg_right (min_le_left _ _) (Nat.cast_nonneg n)
   rw [← hlen, ENat.toENNReal_coe, ← ENNReal.ofReal_natCast]
-  refine ENNReal.ofReal_le_ofReal ?_
-  real_log [hlogs, hbound, h1, hδn]
+  exact ENNReal.ofReal_le_ofReal (by real_log [hlogs, hbound, h1, hδn])
 
 /-- **Dually for `Π₃^k`**: if the false inputs of `f n` eventually contain no subcube of dimension
 `o(n)` and number `2 ^ (n - o(n))`, then `Π₃^k(f n) ≥ 2 ^ ((1 / k - ε) n)` for all large `n`. -/

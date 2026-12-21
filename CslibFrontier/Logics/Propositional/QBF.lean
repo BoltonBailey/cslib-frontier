@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Logic.Operators
 public import CslibFrontier.Logics.Propositional.CNF
 public import Mathlib.Data.Finset.Basic
-import Mathlib.Data.Finset.Lattice.Lemmas
 
 /-!
 # Quantified Boolean formulas
@@ -399,11 +398,7 @@ theorem eval_alls_eq_true_iff (vs : List V) (φ : QBF V) :
 /-- The conjunction of a list `l` evaluates to `true` iff every formula in `l` evaluates to
 `true`. -/
 @[simp] theorem eval_conj (l : List (QBF V)) : (conj l).eval σ = l.all (·.eval σ) := by
-  induction l with
-  | nil => rfl
-  | cons φ l ih =>
-    change (φ.and (conj l)).eval σ = _
-    simp [ih]
+  induction l <;> simp_all [conj]
 
 /-- Evaluating `imp φ ψ` computes Boolean implication `!φ.eval σ || ψ.eval σ`. -/
 @[simp] theorem eval_imp (φ ψ : QBF V) : (imp φ ψ).eval σ = (!φ.eval σ || ψ.eval σ) := rfl
@@ -419,57 +414,34 @@ theorem eval_alls_eq_true_iff (vs : List V) (φ : QBF V) :
 
 /-- Embedding a clause via `ofClause` preserves its truth value under `σ`. -/
 @[simp] theorem eval_ofClause (c : Clause V) : (ofClause c).eval σ = Clause.eval σ c := by
-  induction c with
-  | nil => rfl
-  | cons l c ih =>
-    change ((lit l.1 l.2).or (ofClause c)).eval σ = _
-    simp [ih, Literal.eval]
+  induction c <;> simp_all [ofClause, Literal.eval]
 
 /-- **A formula in conjunctive normal form keeps its value.** -/
 @[simp] theorem eval_ofCNF (φ : CNF V) : (ofCNF φ).eval σ = CNF.eval σ φ := by
-  induction φ with
-  | nil => rfl
-  | cons c φ ih =>
-    change ((ofClause c).and (ofCNF φ)).eval σ = _
-    simp [ih]
+  induction φ <;> simp_all [ofCNF]
 
 /-! ### Free variables of the derived connectives -/
 
 /-- Quantifying existentially over `vs` removes `vs.toFinset` from the free variables of `φ`. -/
 theorem freeVars_exs (vs : List V) (φ : QBF V) :
     (exs vs φ).freeVars = φ.freeVars \ vs.toFinset := by
-  induction vs with
-  | nil => simp [exs]
-  | cons v vs ih =>
-    simp only [exs, List.foldr_cons] at ih ⊢
-    ext
-    simp [ih]; tauto
+  induction vs <;> simp_all [exs, Finset.sdiff_insert]
 
 /-- Quantifying universally over `vs` removes `vs.toFinset` from the free variables of `φ`. -/
 theorem freeVars_alls (vs : List V) (φ : QBF V) :
     (alls vs φ).freeVars = φ.freeVars \ vs.toFinset := by
-  induction vs with
-  | nil => simp [alls]
-  | cons v vs ih =>
-    simp only [alls, List.foldr_cons] at ih ⊢
-    ext
-    simp [ih]; tauto
+  induction vs <;> simp_all [alls, Finset.sdiff_insert]
 
 /-- A variable is free in `conj l` if and only if it is free in some formula of `l`. -/
 theorem mem_freeVars_conj {l : List (QBF V)} {x : V} :
     x ∈ (conj l).freeVars ↔ ∃ φ ∈ l, x ∈ φ.freeVars := by
-  induction l with
-  | nil => simp [conj]
-  | cons φ l ih =>
-    change x ∈ (φ.and (conj l)).freeVars ↔ _
-    simp [ih]
+  induction l <;> simp_all [conj]
 
 /-- The free variables of `imp φ ψ` are the union of those of `φ` and `ψ`. -/
 @[simp] theorem freeVars_imp (φ ψ : QBF V) : (imp φ ψ).freeVars = φ.freeVars ∪ ψ.freeVars := rfl
 
 /-- The free variables of `iff φ ψ` are the union of those of `φ` and `ψ`. -/
 @[simp] theorem freeVars_iff (φ ψ : QBF V) : (iff φ ψ).freeVars = φ.freeVars ∪ ψ.freeVars := by
-  ext
   simp [iff]
 
 /-- The only free variable of `lit v b` is `v`. -/
@@ -479,16 +451,8 @@ theorem mem_freeVars_conj {l : List (QBF V)} {x : V} :
 /-- The free variables of `ofCNF φ` are the variables occurring in `φ`. -/
 theorem mem_freeVars_ofCNF {x : V} {φ : CNF V} : x ∈ (ofCNF φ).freeVars ↔ x ∈ φ.vars := by
   have hc (c : Clause V) : x ∈ (ofClause c).freeVars ↔ ∃ l ∈ c, l.1 = x := by
-    induction c with
-    | nil => simp [ofClause]
-    | cons l c ih =>
-      simp only [ofClause, List.foldr_cons] at ih ⊢
-      simp [ih, eq_comm]
-  induction φ with
-  | nil => simp [ofCNF, CNF.vars]
-  | cons c φ ih =>
-    simp only [ofCNF, List.foldr_cons] at ih ⊢
-    simp [CNF.vars, hc, ih]
+    induction c <;> simp_all [ofClause, eq_comm]
+  induction φ <;> simp_all [ofCNF, CNF.vars]
 
 end QBF
 

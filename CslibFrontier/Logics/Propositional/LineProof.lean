@@ -89,29 +89,28 @@ namespace LineProof
 
 variable {L : Type*} {R R' : Set (LineRule L)} {Γ Δ : Set L} {ls ls' : List L}
 
-/-- Enlarging the hypothesis set preserves derivations. -/
-theorem mono_hyp (h : LineProof R Γ ls) (hΓ : Γ ⊆ Δ) : LineProof R Δ ls := by
+private theorem mono_both (h : LineProof R Γ ls) (hR : R ⊆ R') (hΓ : Γ ⊆ Δ) :
+    LineProof R' Δ ls := by
   induction h with
   | nil => exact .nil
   | hyp _ hx ih => exact ih.hyp (hΓ hx)
-  | step _ hr hp ih => exact ih.step hr hp
+  | step _ hr hp ih => exact ih.step (hR hr) hp
+
+/-- Enlarging the hypothesis set preserves derivations. -/
+theorem mono_hyp (h : LineProof R Γ ls) (hΓ : Γ ⊆ Δ) : LineProof R Δ ls :=
+  h.mono_both (fun _ => id) hΓ
 
 /-- Enlarging the rule set preserves derivations. -/
-theorem mono_rules (h : LineProof R Γ ls) (hR : R ⊆ R') : LineProof R' Γ ls := by
-  induction h with
-  | nil => exact .nil
-  | hyp _ hx ih => exact ih.hyp hx
-  | step _ hr hp ih => exact ih.step (hR hr) hp
+theorem mono_rules (h : LineProof R Γ ls) (hR : R ⊆ R') : LineProof R' Γ ls :=
+  h.mono_both hR fun _ => id
 
 /-- A derivation uses only the hypotheses that appear among its lines. -/
 theorem restrict (h : LineProof R Γ ls) : LineProof R (Γ ∩ {x | x ∈ ls}) ls := by
-  suffices ∀ ls', ls ⊆ ls' → LineProof R (Γ ∩ {x | x ∈ ls'}) ls from
-    this ls (List.Subset.refl _)
+  suffices ∀ ls', ls ⊆ ls' → LineProof R (Γ ∩ {x | x ∈ ls'}) ls from this ls (List.Subset.refl _)
   intro ls' hsub
   induction h with
   | nil => exact .nil
-  | hyp _ hx ih =>
-    exact (ih (List.cons_subset.1 hsub).2).hyp ⟨hx, (List.cons_subset.1 hsub).1⟩
+  | hyp _ hx ih => exact (ih (List.cons_subset.1 hsub).2).hyp ⟨hx, (List.cons_subset.1 hsub).1⟩
   | step _ hr hp ih => exact (ih (List.cons_subset.1 hsub).2).step hr hp
 
 /-- Placing a derivation `ls` on top of a derivation `ls'` from the same rules and hypotheses gives
@@ -185,10 +184,11 @@ theorem refl (h : LineProof R Γ ls₁) : GrowsWith R Γ P ls₁ ls₁ 0 :=
 
 /-- Growth composes, adding the line bounds. -/
 theorem trans (h₁ : GrowsWith R Γ P ls₁ ls₂ m) (h₂ : GrowsWith R Γ P ls₂ ls₃ n) :
-    GrowsWith R Γ P ls₁ ls₃ (m + n) := by
-  obtain ⟨m₁, rfl, -, hm₁, hP₁⟩ := h₁
-  obtain ⟨m₂, rfl, hp, hm₂, hP₂⟩ := h₂
-  exact ⟨m₂ ++ m₁, by simp, hp, by simp; omega,
+    GrowsWith R Γ P ls₁ ls₃ (m + n) :=
+  let ⟨m₁, e₁, _, hm₁, hP₁⟩ := h₁
+  let ⟨m₂, e₂, hp, hm₂, hP₂⟩ := h₂
+  ⟨m₂ ++ m₁, by simp [e₁, e₂], hp,
+    List.length_append.trans_le (Nat.add_comm m n ▸ Nat.add_le_add hm₂ hm₁),
     fun x hx => (List.mem_append.1 hx).elim (hP₂ x) (hP₁ x)⟩
 
 /-- The extended list is a valid derivation. -/
@@ -246,6 +246,15 @@ theorem comp (hΔ : LineProof R Δ ls') (h : LineProof R Γ ls₁)
   obtain ⟨m₁, hm₁, hmem, hsub, -, -⟩ := hΔ.comp h hΔΓ
   exact ⟨m₁ ++ ls₁, ⟨m₁, rfl, hm₁, hsub.length_le, fun x hx => hP x (hsub.subset hx)⟩, hmem⟩
 
+private theorem simulate_cons {L₁ L₂ : Type*} {R₂ : Set (LineRule L₂)} {Γ₂ : Set L₂}
+    {P : L₂ → Prop} {tr : L₁ → L₂} {k : ℕ} {ls : List L₁} {x : L₁} {ls₀ ls₁ : List L₂}
+    (g₁ : GrowsWith R₂ Γ₂ P ls₀ ls₁ (k * ls.length)) (h₁ : ∀ y ∈ ls, tr y ∈ ls₁)
+    (h₂ : ∃ ls₂, GrowsWith R₂ Γ₂ P ls₁ ls₂ k ∧ tr x ∈ ls₂) :
+    ∃ ls', GrowsWith R₂ Γ₂ P ls₀ ls' (k * (x :: ls).length) ∧ ∀ y ∈ x :: ls, tr y ∈ ls' :=
+  let ⟨ls₂, g₂, hx⟩ := h₂
+  ⟨ls₂, (g₁.trans g₂).mono (le_of_eq (by rw [List.length_cons, Nat.mul_succ])),
+    List.forall_mem_cons.2 ⟨hx, fun y hy => g₂.subset (h₁ y hy)⟩⟩
+
 /-- **Stepwise predicate-preserving simulation over an existing prefix**: if each hypothesis and
 rule step of `ls` can extend any target derivation already containing the translated premises by at
 most `k` lines satisfying `P` to include the translated conclusion, then `ls` extends `ls₀` by at
@@ -262,20 +271,16 @@ theorem simulate {L₁ L₂ : Type*} {R₁ : Set (LineRule L₁)} {Γ₁ : Set L
   induction h with
   | nil => exact ⟨ls₀, (refl h₀).mono (Nat.zero_le _), by simp⟩
   | @hyp _ x _ hx ih =>
-    obtain ⟨ls₁, g₁, h₁⟩ := ih (fun h' y hy hyl => hhyp h' y hy (List.mem_cons_of_mem _ hyl))
-      (fun h' r hr hc hp => hstep h' r hr (List.mem_cons_of_mem _ hc)
-        fun p hp' => ⟨List.mem_cons_of_mem _ (hp p hp').1, (hp p hp').2⟩)
-    obtain ⟨ls₂, g₂, h₂⟩ := hhyp g₁.lineProof x hx List.mem_cons_self
-    exact ⟨ls₂, (g₁.trans g₂).mono (le_of_eq (by rw [List.length_cons, Nat.mul_succ])),
-      List.forall_mem_cons.2 ⟨h₂, fun y hy => g₂.subset (h₁ y hy)⟩⟩
+    obtain ⟨_, g₁, h₁⟩ := ih (fun h' y hy hyl => hhyp h' y hy (.tail _ hyl))
+      fun h' r hr hc hp => hstep h' r hr (.tail _ hc)
+        fun p hp' => ⟨.tail _ (hp p hp').1, (hp p hp').2⟩
+    exact simulate_cons g₁ h₁ (hhyp g₁.lineProof x hx List.mem_cons_self)
   | @step _ r _ hr hp ih =>
-    obtain ⟨ls₁, g₁, h₁⟩ := ih (fun h' y hy hyl => hhyp h' y hy (List.mem_cons_of_mem _ hyl))
-      (fun h' r' hr' hc hp' => hstep h' r' hr' (List.mem_cons_of_mem _ hc)
-        fun p hp'' => ⟨List.mem_cons_of_mem _ (hp' p hp'').1, (hp' p hp'').2⟩)
-    obtain ⟨ls₂, g₂, h₂⟩ := hstep g₁.lineProof r hr List.mem_cons_self
-      fun p hp' => ⟨List.mem_cons_of_mem _ (hp p hp'), h₁ p (hp p hp')⟩
-    exact ⟨ls₂, (g₁.trans g₂).mono (le_of_eq (by rw [List.length_cons, Nat.mul_succ])),
-      List.forall_mem_cons.2 ⟨h₂, fun y hy => g₂.subset (h₁ y hy)⟩⟩
+    obtain ⟨_, g₁, h₁⟩ := ih (fun h' y hy hyl => hhyp h' y hy (.tail _ hyl))
+      fun h' r' hr' hc hp' => hstep h' r' hr' (.tail _ hc)
+        fun p hp'' => ⟨.tail _ (hp' p hp'').1, (hp' p hp'').2⟩
+    exact simulate_cons g₁ h₁ (hstep g₁.lineProof r hr List.mem_cons_self
+      fun p hp' => ⟨.tail _ (hp p hp'), h₁ p (hp p hp')⟩)
 
 end GrowsWith
 
@@ -349,19 +354,18 @@ theorem simulate {L₁ L₂ : Type*} {R₁ : Set (LineRule L₁)} {Γ₁ : Set L
       ∃ m, LineProof R₂ (Γ₂ ∪ {y | y ∈ r.premises.map tr}) m ∧
         tr r.concl ∈ m ∧ m.length ≤ k) :
     ∃ ls', LineProof R₂ Γ₂ ls' ∧ (∀ x ∈ ls, tr x ∈ ls') ∧ ls'.length ≤ k * ls.length := by
+  have hreplay {Δ : Set L₂} {ls' : List L₂} (h' : LineProof R₂ Γ₂ ls') {y : L₂}
+      (hex : ∃ m, LineProof R₂ Δ m ∧ y ∈ m ∧ m.length ≤ k)
+      (hΔ : ∀ z ∈ Δ, z ∈ Γ₂ ∨ z ∈ ls') : ∃ ls'', Grows R₂ Γ₂ ls' ls'' k ∧ y ∈ ls'' :=
+    let ⟨_, hm, hym, hlen⟩ := hex
+    let ⟨ls'', g'', hmem⟩ := Grows.comp hm h' hΔ
+    ⟨ls'', g''.mono hlen, hmem _ hym⟩
   obtain ⟨ls', g, hmem⟩ := Grows.simulate tr k h .nil
-    (fun h' x hx hxls => by
-      obtain ⟨m, hm, hxm, hmlen⟩ := hhyp x hx hxls
-      obtain ⟨ls'', g'', hm_mem⟩ := Grows.comp hm h' fun _ hy => Or.inl hy
-      exact ⟨ls'', g''.mono hmlen, hm_mem _ hxm⟩)
-    (fun h' r hr hc hp => by
-      obtain ⟨m, hm, hcm, hmlen⟩ := hstep r hr hc fun p hp' => (hp p hp').1
-      obtain ⟨ls'', g'', hm_mem⟩ := Grows.comp hm h' fun y hy => by
-        rcases hy with hy | hy
-        · exact Or.inl hy
-        · obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hy
-          exact Or.inr (hp p hp').2
-      exact ⟨ls'', g''.mono hmlen, hm_mem _ hcm⟩)
+    (fun h' x hx hxls => hreplay h' (hhyp x hx hxls) fun _ => .inl)
+    (fun h' r hr hc hp => hreplay h' (hstep r hr hc fun p hp' => (hp p hp').1) fun _ hy =>
+      hy.elim .inl fun hy =>
+        let ⟨p, hp', heq⟩ := List.mem_map.1 hy
+        .inr (heq ▸ (hp p hp').2))
   exact ⟨ls', g.lineProof, hmem, g.length_of_nil⟩
 
 end LineProof
