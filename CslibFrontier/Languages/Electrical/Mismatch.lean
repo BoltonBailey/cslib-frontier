@@ -53,6 +53,7 @@ Rational instances are in `CslibFrontierTests.Mismatch`.
 * `Cslib.Electrical.mismatchRatio_le_one`, `Cslib.Electrical.mismatchRatio_eq_one_iff`.
 * `Cslib.Electrical.isLeast_mismatchFactor`, `Cslib.Electrical.isGreatest_mismatchFactor`,
   `Cslib.Electrical.isLeast_mismatchRatio`: the mismatch-uncertainty interval.
+* `Cslib.Electrical.norm_one_sub_mul_mem`: `1 - ρ_s ρ_L ≤ |1 - Γ_s Γ_L| ≤ 1 + ρ_s ρ_L`.
 * `Cslib.Electrical.TwoPort.norm_terminate_sub_le`,
   `Cslib.Electrical.TwoPort.exists_norm_terminate_sub_eq`: the input-reflection disk.
 
@@ -160,16 +161,17 @@ theorem mismatchRatio_eq_one_iff {Γs ΓL : ℂ} (h : 1 - Γs * ΓL ≠ 0) :
     rw [Complex.conj_conj, sub_self, norm_zero] at e
     linarith
 
-/-- `1 - ρ_s ρ_L ≤ |1 - Γ_s Γ_L| ≤ 1 + ρ_s ρ_L` in the disks. -/
-private theorem norm_one_sub_mul_mem {ρs ρL : ℝ} {Γs ΓL : ℂ} (hs : ‖Γs‖ ≤ ρs) (hl : ‖ΓL‖ ≤ ρL) :
+/-- `1 - ρ_s ρ_L ≤ |1 - Γ_s Γ_L| ≤ 1 + ρ_s ρ_L` for `|Γ_s| ≤ ρ_s` and `|Γ_L| ≤ ρ_L`, over any
+normed field. -/
+theorem norm_one_sub_mul_mem {𝕜 : Type*} [NormedField 𝕜] {ρs ρL : ℝ} {Γs ΓL : 𝕜}
+    (hs : ‖Γs‖ ≤ ρs) (hl : ‖ΓL‖ ≤ ρL) :
     1 - ρs * ρL ≤ ‖1 - Γs * ΓL‖ ∧ ‖1 - Γs * ΓL‖ ≤ 1 + ρs * ρL := by
-  have hp : ‖Γs * ΓL‖ ≤ ρs * ρL := by
-    rw [norm_mul]; exact mul_le_mul hs hl (norm_nonneg _) ((norm_nonneg _).trans hs)
+  have hp : ‖Γs * ΓL‖ ≤ ρs * ρL := norm_mul_le_of_le hs hl
   refine ⟨?_, ?_⟩
-  · have := norm_sub_norm_le (1 : ℂ) (Γs * ΓL)
+  · have := norm_sub_norm_le (1 : 𝕜) (Γs * ΓL)
     rw [norm_one] at this
     linarith
-  · have := norm_sub_le (1 : ℂ) (Γs * ΓL)
+  · have := norm_sub_le (1 : 𝕜) (Γs * ΓL)
     rw [norm_one] at this
     linarith
 
