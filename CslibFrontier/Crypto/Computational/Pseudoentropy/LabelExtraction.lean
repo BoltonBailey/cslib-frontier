@@ -12,13 +12,12 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtractio
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 public import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Marginal
-import CslibFrontier.Tactic.ENNRealToReal
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Extracting fresh masked labels and computational label extraction
@@ -64,8 +63,7 @@ theorem maskedSample_map_fst {α β : Type} (source : ProbComp α)
     (observe : α → β) (truth : α → Bool) (mask : α → ProbComp Bool) :
     (ProbComp.eval (maskedSample source observe truth mask)).map Prod.fst =
       (ProbComp.eval source).map observe := by
-  simp only [pmf_norm, eval_maskedSample]
-  exact bind_map_const _ _ _
+  simp only [pmf_norm, eval_maskedSample, bind_map_const]
 
 /-- A mask with positive acceptance probability at least `mass` assigns each possible label
 probability at least `mass / 2`. Keeping the original label always has probability at least half. -/
@@ -75,12 +73,11 @@ theorem maskBit_mass_ge (mask : ProbComp Bool) (truth bit : Bool) {mass : ℝ}
     (hbit : bit ∈ (ProbComp.eval (maskBit mask truth)).support) :
     mass / 2 ≤ (ProbComp.eval (maskBit mask truth) bit).toReal := by
   have hpositive : 0 < (ProbComp.eval (maskBit mask truth) bit).toReal :=
-    ENNReal.toReal_pos ((ProbComp.eval _).apply_pos_iff _ |>.mpr hbit).ne'
-      (PMF.apply_ne_top _ _)
+    ENNReal.toReal_pos ((ProbComp.eval _).apply_pos_iff _ |>.mpr hbit).ne' (PMF.apply_ne_top _ _)
   rw [eval_maskBit_apply] at hpositive ⊢
   split_ifs at hpositive ⊢
-  · linarith [toReal_apply_le_one (ProbComp.eval mask) true]
-  · linarith [hmask (by linarith)]
+  · linarith only [hmass, toReal_apply_le_one (ProbComp.eval mask) true]
+  · linarith only [hmask (by linarith only [hpositive])]
 
 /-- Revealing only an observation cannot decrease the contribution of any one source outcome.
 The mask need not be determined by the observation or be independent of the true label. -/
@@ -96,16 +93,17 @@ theorem maskedSample_mass_ge {α β : Type} (source : ProbComp α)
     sourceMass * (maskMass / 2) ≤
       (ProbComp.eval (maskedSample source observe truth mask) pair).toReal := by
   rw [eval_maskedSample] at hpair ⊢
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hpair
-  obtain ⟨value, hvalue, bit, hbit, rfl⟩ := hpair
-  refine (mul_le_mul (hsource value hvalue)
+  obtain ⟨value, hvalue, bit, hbit, rfl⟩ := by
+    simpa only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] using hpair
+  exact (mul_le_mul (hsource value hvalue)
     ((maskBit_mass_ge _ _ _ hmaskMass.2 (hmask value hvalue) hbit).trans
-      (by ennreal_to_real using
-        le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit))
-    (div_nonneg hmaskMass.1 (by norm_num)) ENNReal.toReal_nonneg).trans ?_
-  ennreal_to_real using (PMF.bind_apply _ _ _).symm ▸
-    le_tsum (f := fun x => ProbComp.eval source x *
-      ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit)) value
+      (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+        (le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit)))
+    (div_nonneg hmaskMass.1 (by norm_num)) ENNReal.toReal_nonneg).trans
+    (ENNReal.toReal_mul.symm ▸ ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+      ((PMF.bind_apply _ _ _).symm ▸ le_tsum (f := fun x => ProbComp.eval source x *
+        ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit))
+        value))
 
 /-- A dyadic lower bound on positive mask probabilities bounds the extra information carried
 by a masked label, independently of how the mask was obtained. -/
@@ -119,12 +117,12 @@ theorem maskedSample_dyadic_mass_ge {α β : Type} (source : ProbComp α)
       (maskedSample source observe truth mask)).support) :
     (2 : ℝ) ^ (-((sourceBits + Nat.log 2 bound + 2 : ℕ) : ℝ)) ≤
       (ProbComp.eval (maskedSample source observe truth mask) pair).toReal := by
-  have hden : (1 : ℝ) ≤ dyadicSize bound := mod_cast dyadicSize_pos bound
   refine (le_of_eq ?_).trans (maskedSample_mass_ge source observe truth mask
-    ⟨by positivity, (div_le_one (by positivity)).mpr hden⟩ hsource hmask pair hpair)
-  simp only [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast, dyadicSize, pow_add]
-  field_simp
-  push_cast; ring
+    ⟨by positivity, (div_le_one (Nat.cast_pos.mpr (dyadicSize_pos bound))).mpr
+      (by exact_mod_cast dyadicSize_pos bound)⟩ hsource hmask pair hpair)
+  simp only [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast, dyadicSize,
+    pow_add, pow_succ, div_eq_mul_inv, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    mul_inv, one_mul, mul_assoc]
 
 /-- A source with `sourceBits` bits of pointwise information gains at most `log₂ bound + 2`
 bits from its dyadic mask and fresh label coin. The votes and threshold do not enter this bound. -/
@@ -157,19 +155,18 @@ theorem maskedSample_dyadic_mass_ge_eventually {α β : ℕ → Type}
       ∀ pair ∈ (ProbComp.eval (maskedSample (source n) (observe n) (truth n) mask)).support,
       (2 : ℝ) ^ (-((sourceBits n + n + 2 : ℕ) : ℝ)) ≤
         (ProbComp.eval (maskedSample (source n) (observe n) (truth n) mask) pair).toReal := by
-  have hvanishes :=
-    negligible_iff_coe.mp (show Negligible fun n => (bound n : ℝ≥0) / 2 ^ n by negligible) 0
+  have hvanishes := negligible_iff_coe.mp (show Negligible (fun n => (bound n : ℝ≥0) / 2 ^ n) by
+    simpa only [div_eq_mul_inv, ← inv_pow] using
+      (negligible_geometric (ratio := (2⁻¹ : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul hbound) 0
   simp only [pow_zero, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
     NNReal.coe_ofNat] at hvanishes
-  filter_upwards [hvanishes.eventually_le_const (by norm_num : (0 : ℝ) < 1)] with n hn mask hmask
-    pair hpair
-  have hpow : bound n ≤ 2 ^ n := by
-    exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn
-  have hlog : Nat.log 2 (bound n) ≤ n := by
-    simpa only [Nat.log_pow Nat.one_lt_two] using Nat.log_mono_right (b := 2) hpow
-  exact (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-    (neg_le_neg (by exact_mod_cast Nat.add_le_add_right (Nat.add_le_add_left hlog _) 2))).trans
-    (maskedSample_dyadic_mass_ge _ _ _ _ _ _ (hsource n) hmask pair hpair)
+  exact (hvanishes.eventually_le_const one_pos).mono fun n hn mask hmask pair hpair =>
+    (Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg (by
+      exact_mod_cast Nat.add_le_add_right (Nat.add_le_add_left
+        (Nat.log_pow Nat.one_lt_two n ▸ Nat.log_mono_right (b := 2)
+          (by exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn :
+            bound n ≤ 2 ^ n)) (sourceBits n)) 2))).trans
+      (maskedSample_dyadic_mass_ge _ _ _ _ _ _ (hsource n) hmask pair hpair)
 
 /-- The same eventual information bound holds uniformly over all executable vote masks. -/
 theorem maskedSample_weight_mass_ge_eventually {α β : ℕ → Type}
@@ -184,12 +181,10 @@ theorem maskedSample_weight_mass_ge_eventually {α β : ℕ → Type}
       (2 : ℝ) ^ (-((sourceBits n + n + 2 : ℕ) : ℝ)) ≤
         (ProbComp.eval (maskedSample (source n) (observe n) (truth n) (fun value =>
           Boosting.sampleWeight (bound n) numerator threshold (votes value) (truth n value)))
-            pair).toReal := by
-  filter_upwards [maskedSample_dyadic_mass_ge_eventually source observe truth sourceBits bound
-    hbound hsource] with n hn
-  intro votes numerator threshold
-  exact hn _ (fun _ _ => inv_dyadicSize_le_eval_sampleDyadicCoin (bound n) _)
-
+            pair).toReal :=
+  (maskedSample_dyadic_mass_ge_eventually source observe truth sourceBits bound
+    hbound hsource).mono fun n hn _ _ _ =>
+      hn _ fun _ _ => inv_dyadicSize_le_eval_sampleDyadicCoin (bound n) _
 
 /-- Any sufficiently dense mask supplies the repeated-label extractor for `count > 0` samples and
 `informationBits > 0`. Every randomized finite-output test receives all observations, the seed and
@@ -214,22 +209,17 @@ theorem maskedSample_extract_dist_bind_le {α β Seed Output : Type} [Finite α]
       2 * Real.exp (-2 * slack ^ 2 / (count * (informationBits : ℝ) ^ 2)) +
         Real.sqrt (Fintype.card Output * (2 * (2 : ℝ) ^ (-(count * δ - slack)))) / 2 := by
   let := Fintype.ofFinite α
-  have hentropy := maskedSample_entropy_ge source id truth mask
   rw [ProbComp.eval_bind, bind_apply_toReal] at hdensity
-  have hfull := extractLabels_dist_bind_le (maskedSample source id truth mask)
-    count informationBits hcount hinfo hmass seed hash hhash (hdensity.trans hentropy) hslack
-    (fun result : ExtractionOutput (List α) Seed Output =>
-      test ⟨result.observations.map observe, result.seed, result.digest⟩)
-  have hmasked : maskedSample source observe truth mask =
-      (fun sample => (observe sample.1, sample.2)) <$> maskedSample source id truth mask := by
-    simp only [maskedSample, map_bind, Functor.map_map, id_eq]
-  rw [eval_replicate_extractLabels_map_pair observe id
-    (maskedSample source id truth mask) count seed hash
-      (by simpa only [ProbComp.eval_map, id_eq] using congrArg ProbComp.eval hmasked),
-    ← extractLabelsIdeal_map_observation observe source count seed
-      (ProbComp.eval_map observe source)]
+  rw [eval_replicate_extractLabels_map_pair observe id (maskedSample source id truth mask)
+      count seed hash (by simp only [pmf_norm, maskedSample, id_eq]),
+    ← extractLabelsIdeal_map_observation observe source count seed (ProbComp.eval_map _ source)]
   simpa only [pmf_norm, extractLabelsIdeal, ProbComp.eval_replicate, maskedSample_map_fst,
-    PMF.map_id, List.map_ofFn, List.map_id] using hfull
+    PMF.map_id, List.map_ofFn, List.map_id] using
+    extractLabels_dist_bind_le (maskedSample source id truth mask)
+      count informationBits hcount hinfo hmass seed hash hhash
+      (hdensity.trans (maskedSample_entropy_ge source id truth mask)) hslack
+      (fun r : ExtractionOutput (List α) Seed Output =>
+        test ⟨r.observations.map observe, r.seed, r.digest⟩)
 
 /-- Independent vote-masked labels (`count > 0`) provide at least their soft density per sample for
 extraction. The bound is uniform over all vote lists and thresholds of that density; the test
@@ -253,12 +243,12 @@ theorem maskedSample_weight_extract_dist_bind_le {α β Seed Output : Type} [Fin
           threshold (votes value) (truth value))) count seed hash)).bind test)
       ((extractLabelsIdeal (Output := Output) (observe <$> source) count seed).bind test) ≤
       2 * Real.exp (-2 * slack ^ 2 / (count * (sourceBits + Nat.log 2 bound + 2 : ℕ) ^ 2)) +
-        Real.sqrt (Fintype.card Output * (2 * (2 : ℝ) ^ (-(count * δ - slack)))) / 2 := by
-  apply maskedSample_extract_dist_bind_le source observe truth _ count
-    (sourceBits + Nat.log 2 bound + 2) hcount (by omega)
+        Real.sqrt (Fintype.card Output * (2 * (2 : ℝ) ^ (-(count * δ - slack)))) / 2 :=
+  maskedSample_extract_dist_bind_le source observe truth _ count
+    (sourceBits + Nat.log 2 bound + 2) hcount (Nat.succ_pos _)
     (maskedSample_weight_mass_ge source id truth votes sourceBits bound numerator threshold hsource)
-    seed hash hhash _ hslack test
-  simpa only [ProbComp.eval_bind, Boosting.sampleWeight_density] using hdensity
+    seed hash hhash
+    (by simpa only [ProbComp.eval_bind, Boosting.sampleWeight_density] using hdensity) hslack test
 
 end Cslib.Crypto.Pseudoentropy
 
@@ -316,59 +306,44 @@ private theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPT
           (fun output => ProbComp.eval (test (n, advice n) (choose n) output)))) := by
   classical
   simp only [extractLabelsReal, bind_assoc]
-  let error := fun n =>
-    2 * Real.exp (-2 * slack n ^ 2 / (count n * (realization.length n + n + 2 : ℕ) ^ 2)) +
-      Real.sqrt (Fintype.card (Output n (choose n)) * (2 * (2 : ℝ) ^
-        (-(count n * ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) - slack n)))) / 2
   rw [negligible_iff_coe, Asymptotics.superpolynomialDecay_iff_abs_isBoundedUnder _
     tendsto_natCast_atTop_atTop]
   intro degree
-  have herror' : Asymptotics.SuperpolynomialDecay atTop (fun n : ℕ => (n : ℝ)) error :=
-    (negligible_iff_coe.mp herror).congr fun _ => Real.coe_toNNReal _ (by positivity)
   let inverseGap := fun n => dyadicSize (count n) * (n + 1) ^ degree
   have hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary :=
     (hcount.trans .unary_dyadicSize).unary_mul'
       (ComputableInPolyTime.unary_succ.trans (.unary_pow degree))
-  have hgap (n : ℕ) : 0 < inverseGap n := Nat.mul_pos (dyadicSize_pos _) (by positivity)
-  have hmasks := hpair.eventually_exists_indexed_mask
-    (fun a i samples => extractLabels (seed a.1 i) (hash a.1 i) samples >>= test a i)
-    htest hcandidates hcount hnumerator hdensity hinverseGap hgap
-  have hbound : PolynomiallyBounded
-      (fun n => 2 * inverseGap n * dyadicSize (densityBound n)) :=
-    ((PolynomiallyBounded.const 2).mul hinverseGap.polynomiallyBounded).mul
-      (hdensity.trans .unary_dyadicSize).polynomiallyBounded
-  have hmass := maskedSample_dyadic_mass_ge_eventually
-    (fun n => pair.latentSample n) (fun _ => id) (fun _ => Prod.snd)
-    realization.length (fun n => 2 * inverseGap n * dyadicSize (densityBound n)) hbound
-    (by simpa only [pair.eval_latentSample] using realization.mass_ge)
+  have hgap (n : ℕ) : 0 < inverseGap n :=
+    Nat.mul_pos (dyadicSize_pos _) (Nat.pow_pos (Nat.succ_pos n))
   refine ⟨2, Filter.eventually_map.mpr ?_⟩
-  filter_upwards [hmasks, hmass, hchoose, hvalid,
-    (herror' degree).eventually_le_const (by norm_num : (0 : ℝ) < 1)] with
+  filter_upwards [hpair.eventually_exists_indexed_mask
+      (fun a i samples => extractLabels (seed a.1 i) (hash a.1 i) samples >>= test a i)
+      htest hcandidates hcount hnumerator hdensity hinverseGap hgap,
+    maskedSample_dyadic_mass_ge_eventually (fun n => pair.latentSample n) (fun _ => id)
+      (fun _ => Prod.snd) realization.length
+      (fun n => 2 * inverseGap n * dyadicSize (densityBound n))
+      (((PolynomiallyBounded.const 2).mul hinverseGap.polynomiallyBounded).mul
+        (hdensity.trans .unary_dyadicSize).polynomiallyBounded)
+      (by simpa only [pair.eval_latentSample] using realization.mass_ge),
+    hchoose, hvalid, (((negligible_iff_coe.mp herror).congr fun _ =>
+      Real.coe_toNNReal _ (by positivity)) degree).eventually_le_const one_pos] with
     n hmask hmass hindex ⟨hnumPos, hnumLe, hnumRatio⟩ hsmall
-  obtain ⟨mask, hdense, hpositive, hdistinguish⟩ :=
-    hmask (choose n) hindex hnumPos hnumLe hnumRatio
-  have hclose := maskedSample_extract_dist_bind_le (pair.latentSample n)
-    (fun value => pair.encode n value.1) Prod.snd mask (count n) (realization.length n + n + 2)
-    (hcount_pos n) (by omega)
-    (hmass mask (fun value _ => hpositive value)) (seed n (choose n)) (hash n (choose n))
-    (hhash n) hdense (hslack n)
-    (fun output => ProbComp.eval (test (n, advice n) (choose n) output))
+  obtain ⟨mask, hdense, hpositive, hdistinguish⟩ := hmask (choose n) hindex hnumPos hnumLe hnumRatio
+  have hclose := maskedSample_extract_dist_bind_le (pair.latentSample n) (pair.encode n ·.1)
+    Prod.snd mask (count n) (realization.length n + n + 2) (hcount_pos n) (Nat.succ_pos _)
+    (hmass mask fun v _ => hpositive v) (seed n (choose n)) (hash n (choose n)) (hhash n) hdense
+    (hslack n) (fun output => ProbComp.eval (test (n, advice n) (choose n) output))
   rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at hclose
-  have htotal : (Game.advantage _ _ : ℝ) ≤ (dyadicSize (count n) : ℝ) / inverseGap n + error n :=
-    (NNReal.coe_le_coe.mpr (advantage_extractLabelsReal_le _ _ _ _ _ _ _)).trans
-      ((NNReal.coe_add _ _).le.trans (add_le_add hdistinguish.le hclose))
-  have hprecision : (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n) ≤ 1 := by
-    rw [← mul_div_assoc, mul_comm ((n : ℝ) ^ degree), div_le_one (by exact_mod_cast hgap n)]
-    push_cast [inverseGap]
-    gcongr
-    linarith
-  rw [abs_of_nonneg (by positivity)]
-  calc (n : ℝ) ^ degree * (Game.advantage _ _ : ℝ)
-      ≤ (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n + error n) := by gcongr
-    _ = (n : ℝ) ^ degree * ((dyadicSize (count n) : ℝ) / inverseGap n) +
-          (n : ℝ) ^ degree * error n := mul_add _ _ _
-    _ ≤ 1 + 1 := add_le_add hprecision hsmall
-    _ = 2 := by norm_num
+  rw [abs_of_nonneg (mul_nonneg (pow_nonneg (Nat.cast_nonneg n) _) (NNReal.coe_nonneg _))]
+  exact ((mul_le_mul_of_nonneg_left
+      ((NNReal.coe_le_coe.mpr (advantage_extractLabelsReal_le ..)).trans
+        ((NNReal.coe_add ..).le.trans (add_le_add hdistinguish.le hclose)))
+      (pow_nonneg (Nat.cast_nonneg n) _)).trans_eq (mul_add ..)).trans
+    ((add_le_add ((mul_div_assoc ..).symm.trans_le ((div_le_one (Nat.cast_pos.mpr (hgap n))).mpr
+      (by
+        exact_mod_cast (Nat.mul_comm _ _).le.trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.le_succ n) degree)))))
+      hsmall).trans_eq one_add_one_eq_two)
 
 /-- The explicit repetition schedule makes any valid indexed label extractor with PPT seed
 sampling, polynomial-time word hashing, and PPT testing computationally uniform relative to fixed
@@ -428,21 +403,29 @@ theorem HasGapWithAdvice.extract_indexed_labels {pair : SamplablePair} {gap : �
                 List.ofFn result.digest⟩)))) := by
   have hword : IsPPTOn (encProd (encProd (encProd encUnary encBits) encUnary) encLabeledSamples)
       encBool (fun ((a, i), samples) =>
-        extractLabels (toSeedWord a.1 i <$> seed a.1 i) (hashWord a.1 i) samples >>= test a i) := by
-    realize_ppt
-  apply hpair.indexed_extracted_advantage_negligible_of_isPPTOn realization choose seed hash
-    (fun a i result =>
-      test a i ⟨result.observations, toSeedWord a.1 i result.seed, List.ofFn result.digest⟩)
+        extractLabels (toSeedWord a.1 i <$> seed a.1 i) (hashWord a.1 i) samples >>= test a i) :=
+    let e := encProd (encProd (encProd encUnary encBits) encUnary) encLabeledSamples
+    let p0 := ComputableInPolyTime.id' (encIn := e)
+    let p2 := ComputableInPolyTime.id' (encIn := encProd (encProd e encBits) encBits)
+    let p3 := ComputableInPolyTime.id'
+      (encIn := encProd e (encExtractionOutput (encList encBits) encBits encBits))
+    (isPPTOn_extractLabels (hseed.preprocess (p0.fst'.fst'.fst'.prod p0.fst'.snd'))
+      (hhash_poly.comp' ((p2.fst'.fst'.fst'.fst'.fst'.prod p2.fst'.fst'.fst'.snd').prod
+        (p2.fst'.snd'.prod p2.snd'))) p0.snd').bind_with
+      (htest.preprocess (p3.fst'.fst'.prod p3.snd'))
+  exact hpair.indexed_extracted_advantage_negligible_of_isPPTOn realization choose seed hash
+    (fun a i r => test a i ⟨r.observations, toSeedWord a.1 i r.seed, List.ofFn r.digest⟩)
     (hword.congr fun ((a, i), samples) => by simp only [extractLabels, pmf_norm, hhash_eq])
     hcandidates (realization.isPolyTime_sampleCount hslack)
     (fun n => ExtractionSchedule.count_pos n (realization.length n) (inverseSlack n))
     hnumerator hdensity hchoose hvalid hhash
     (slack := fun n => realization.sampleSlack inverseSlack n) (fun _ => Nat.cast_nonneg _)
-  exact negligible_of_eventually_le ExtractionSchedule.error_negligible
-    (hbudget.mono fun n hn => Real.toNNReal_le_iff_le_coe.mpr <| by
-      simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-        Nat.cast_ofNat] using ExtractionSchedule.error_le n (realization.length n) (inverseSlack n)
-          (outputBits n (choose n)) ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) hn)
+    (negligible_of_eventually_le ExtractionSchedule.error_negligible
+      (hbudget.mono fun n hn => Real.toNNReal_le_iff_le_coe.mpr <| by
+        simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+          Nat.cast_ofNat] using ExtractionSchedule.error_le n (realization.length n)
+            (inverseSlack n) (outputBits n (choose n))
+            ((numerator n (choose n) : ℝ) / dyadicSize (densityBound n)) hn))
 
 end Cslib.Crypto.Pseudoentropy.SamplablePair
 

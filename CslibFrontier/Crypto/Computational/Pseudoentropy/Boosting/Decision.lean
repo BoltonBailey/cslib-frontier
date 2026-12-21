@@ -12,14 +12,13 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Potentia
 public import CslibFrontier.Foundations.Data.BitString.List.Vote
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.PMF
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Probability.BitString.List.Vote
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Tactic.LinarithCast
-import CslibFrontier.Tactic.PPT
-import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
 # Progress, soft-weight sampling, and sampled decisions for hard-core boosting
@@ -84,8 +83,8 @@ noncomputable def averagePotential (source : PMF α) (rate : ℝ) (margin : α �
 
 /-- Soft weights have density between zero and one. -/
 theorem density_mem_Icc (source : PMF α) (rate : ℝ) (margin : α → ℝ) :
-    density source rate margin ∈ Set.Icc 0 1 := by
-  exact ⟨Finset.sum_nonneg (fun x _ =>
+    density source rate margin ∈ Set.Icc 0 1 :=
+  ⟨Finset.sum_nonneg (fun x _ =>
     mul_nonneg ENNReal.toReal_nonneg (weight_mem_Icc rate (margin x)).1),
     sum_mul_le source _ 1 (fun x => (weight_mem_Icc rate (margin x)).2)⟩
 
@@ -119,18 +118,13 @@ theorem averagePotential_add_le (source : PMF α) {rate : ℝ} (hrate : 0 < rate
     averagePotential source rate (fun x => margin x + step x) ≤
       averagePotential source rate margin -
         (∑ x, (source x).toReal * (weight rate (margin x) * step x)) + rate / 2 := by
-  have hpoint (x : α) : potential rate (margin x + step x) ≤
-      potential rate (margin x) - weight rate (margin x) * step x + rate / 2 := by
-    have hsq : step x ^ 2 ≤ 1 := by
-      obtain ⟨hlower, hupper⟩ := abs_le.mp (hstep x)
-      nlinarith
-    have h := potential_le_quadratic hrate (margin x) (margin x + step x)
-    simp only [add_sub_cancel_left] at h
-    linarith [mul_le_mul_of_nonneg_left hsq hrate.le]
   simpa only [one_mul, mul_sub, Finset.sum_sub_distrib, averagePotential, add_comm] using
     sum_le_affine source (a := rate / 2) (b := 1)
-      (bound := fun x => potential rate (margin x) - weight rate (margin x) * step x)
-      (fun x => by simpa only [one_mul, add_comm] using hpoint x)
+      (bound := fun x => potential rate (margin x) - weight rate (margin x) * step x) fun x => by
+        have h := potential_le_quadratic hrate (margin x) (margin x + step x)
+        simp only [add_sub_cancel_left] at h
+        have hsq : step x ^ 2 ≤ 1 := sq_abs (step x) ▸ pow_le_one₀ (abs_nonneg _) (hstep x)
+        linarith only [h, mul_le_mul_of_nonneg_left hsq hrate.le]
 
 /-- A predictor with correlation `γ` on a `δ`-dense measure gives the decrease in Claim 2.10.
 The correlation hypothesis is unnormalized, so it remains meaningful without division by density. -/
@@ -141,8 +135,8 @@ theorem add_predictor_progress (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ) (h
       ∑ x, (source x).toReal * (weight (γ * δ) (margin x) * step x)) :
     averagePotential source (γ * δ) (fun x => margin x + step x) ≤
       averagePotential source (γ * δ) margin - γ * δ / 2 := by
-  have h := averagePotential_add_le source (mul_pos hγ hδ) margin step hstep
-  linarith [mul_le_mul_of_nonneg_left hdensity hγ.le]
+  linarith [averagePotential_add_le source (mul_pos hγ hδ) margin step hstep,
+    mul_le_mul_of_nonneg_left hdensity hγ.le]
 
 /-- Moving the threshold by one has no quadratic cost on examples already below it. -/
 theorem averagePotential_shift_le (source : PMF α) {rate : ℝ} (hrate : 0 < rate)
@@ -151,21 +145,23 @@ theorem averagePotential_shift_le (source : PMF α) {rate : ℝ} (hrate : 0 < ra
       averagePotential source rate margin + density source rate margin +
         (1 - (source.toOuterMeasure {x | margin x ≤ 0}).toReal) * rate / 2 := by
   classical
-  let below (x : α) : ℝ := if margin x ≤ 0 then 1 else 0
-  have hbelow : (∑ x, (source x).toReal * below x) =
+  have hbelow : (∑ x, (source x).toReal * if margin x ≤ 0 then (1 : ℝ) else 0) =
       (source.toOuterMeasure {x | margin x ≤ 0}).toReal := by
-    rw [PMF.toOuterMeasure_apply_fintype, ENNReal.toReal_sum
-      (fun x _ => by by_cases hx : margin x ≤ 0 <;> simp [hx, source.apply_ne_top])]
-    simp [below, Set.indicator_apply, apply_ite]
-  have hpoint (x : α) : potential rate (margin x - 1) ≤
-      potential rate (margin x) + weight rate (margin x) + (1 - below x) * rate / 2 := by
-    by_cases hx : margin x ≤ 0
-    · simp [below, hx, potential_sub_one_of_nonpos rate hx, weight_of_nonpos hrate.le hx]
-    · simpa [below, hx] using potential_sub_one_le hrate (margin x)
+    rw [PMF.toOuterMeasure_apply_fintype, ENNReal.toReal_sum fun x _ =>
+      ne_top_of_le_ne_top (source.apply_ne_top x) (Set.indicator_le_self _ source x)]
+    exact Finset.sum_congr rfl fun x _ => by
+      by_cases hx : margin x ≤ 0 <;> simp only [Set.indicator_apply, Set.mem_ofPred_eq, hx,
+        ite_true, ite_false, mul_one, mul_zero, ENNReal.toReal_zero]
   simpa only [mul_add, mul_div_assoc, ← mul_assoc, mul_sub, mul_one, Finset.sum_add_distrib,
     ← Finset.sum_mul, Finset.sum_sub_distrib, sum_toReal, hbelow, averagePotential, density] using
-    Finset.sum_le_sum (s := Finset.univ) fun x _ =>
-      mul_le_mul_of_nonneg_left (hpoint x) (ENNReal.toReal_nonneg (a := source x))
+    Finset.sum_le_sum (s := Finset.univ) fun x _ => mul_le_mul_of_nonneg_left (by
+      by_cases hx : margin x ≤ 0
+      · simp only [hx, ite_true, potential_sub_one_of_nonpos rate hx, weight_of_nonpos hrate.le hx,
+          sub_self, zero_mul, zero_div, add_zero, le_rfl]
+      · simpa only [hx, ite_false, sub_zero, one_mul] using potential_sub_one_le hrate (margin x) :
+      potential rate (margin x - 1) ≤ potential rate (margin x) + weight rate (margin x) +
+        (1 - if margin x ≤ 0 then (1 : ℝ) else 0) * rate / 2)
+      (ENNReal.toReal_nonneg (a := source x))
 
 /-- The threshold guard and the failure of the stopping test give the cost in Claim 2.11. -/
 theorem shift_progress (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ) (hδ : 0 < δ)
@@ -175,7 +171,10 @@ theorem shift_progress (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ) (hδ : 0 <
     averagePotential source (γ * δ) (fun x => margin x - 1) ≤
       averagePotential source (γ * δ) margin + δ + γ * δ / 2 - γ * δ ^ 2 / 8 := by
   have h := averagePotential_shift_le source (mul_pos hγ hδ) margin
-  nlinarith [mul_le_mul_of_nonneg_right hbelow (mul_pos hγ hδ).le]
+  have h1 := mul_le_mul_of_nonneg_right hbelow (mul_pos hγ hδ).le
+  rw [sub_mul, one_mul, sub_div] at h
+  linarith only [h, h1, hguard, show δ * (1 + γ * δ / 16) = δ + γ * δ ^ 2 / 16 by ring,
+    show 3 * δ / 8 * (γ * δ) = 3 * γ * δ ^ 2 / 8 by ring]
 
 /-- One loop iteration decreases the potential after charging `δ` for an optional threshold
 increase. The guard allows either decision when the estimates' tolerance intervals overlap. -/
@@ -193,10 +192,11 @@ theorem step_progress (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ) (hδ : 0 < 
   have h := add_predictor_progress source hγ hδ _ step hstep hdensity hcorrelation
   cases shift
   · simp only [Bool.false_eq_true, ite_false, sub_zero, add_zero] at h ⊢
-    nlinarith [mul_nonneg (mul_pos hγ hδ).le (sub_nonneg.mpr hδone)]
-  · have hshift := shift_progress source hγ hδ margin (hguard rfl) (hbelow rfl)
-    simp only [↓reduceIte] at h ⊢
-    linarith
+    linarith only [h, mul_pos hγ hδ,
+      (mul_le_mul_of_nonneg_left hδone (mul_pos hγ hδ).le).trans_eq (mul_one _),
+      show γ * δ * δ = γ * δ ^ 2 by ring]
+  · simp only [↓reduceIte] at h ⊢
+    linarith only [h, shift_progress source hγ hδ margin (hguard rfl) (hbelow rfl)]
 
 /-- A low potential forces a large signed margin on every dense soft set. This form of
 Claim 2.13 uses soft sets and arbitrary finite sources, avoiding any rounding of set sizes. -/
@@ -206,14 +206,17 @@ theorem dense_margin_lower_bound (source : PMF α) {rate : ℝ} (hrate : 0 < rat
     (∑ x, (source x).toReal * softSet x) * (1 / (2 * rate) + threshold) ≤
       (∑ x, (source x).toReal * (softSet x * margin x)) +
         averagePotential source rate (fun x => margin x - threshold) := by
-  have hpoint (x : α) : softSet x * (1 / (2 * rate) + threshold) ≤
-      softSet x * margin x + potential rate (margin x - threshold) := by
-    nlinarith [mul_le_mul_of_nonneg_left
-      (potential_lower_bound hrate (margin x - threshold)) (hsoftSet x).1,
-      mul_le_mul_of_nonneg_right (hsoftSet x).2 (potential_nonneg hrate (margin x - threshold))]
-  simpa only [averagePotential, mul_add, Finset.sum_add_distrib, ← mul_assoc, ← Finset.sum_mul]
-    using Finset.sum_le_sum (s := Finset.univ) fun x _ =>
-      mul_le_mul_of_nonneg_left (hpoint x) (ENNReal.toReal_nonneg (a := source x))
+  simpa only [averagePotential, mul_add, Finset.sum_add_distrib, ← mul_assoc,
+    ← Finset.sum_mul] using
+    Finset.sum_le_sum (s := Finset.univ) fun x _ => mul_le_mul_of_nonneg_left (by
+      have h1 := mul_le_mul_of_nonneg_left (potential_lower_bound hrate (margin x - threshold))
+        (hsoftSet x).1
+      rw [mul_sub, mul_sub] at h1
+      linarith only [h1, (mul_le_mul_of_nonneg_right (hsoftSet x).2
+        (potential_nonneg hrate (margin x - threshold))).trans_eq (one_mul _),
+        mul_add (softSet x) (1 / (2 * rate)) threshold] :
+      softSet x * (1 / (2 * rate) + threshold) ≤
+        softSet x * margin x + potential rate (margin x - threshold)) ENNReal.toReal_nonneg
 
 /-- Once the accumulated decrease pays for the initial potential, every `δ`-dense soft set
 has average signed margin at least that decrease. At `steps` rounds with decrease `γδ² / 8`,
@@ -229,9 +232,11 @@ theorem dense_margin_of_budget (source : PMF α) {rate δ threshold budget : ℝ
     (∑ x, (source x).toReal * softSet x) * budget ≤
       ∑ x, (source x).toReal * (softSet x * margin x) := by
   have hlower := dense_margin_lower_bound source hrate margin threshold softSet hsoftSet
-  have hmass := sum_mul_le source softSet 1 (fun x => (hsoftSet x).2)
-  nlinarith [mul_nonneg (sub_nonneg.mpr hmass) (sub_nonneg.mpr hbudget),
-    mul_le_mul_of_nonneg_right hdensity hthreshold]
+  have h1 := mul_nonneg (sub_nonneg.mpr (sum_mul_le source softSet 1 fun x => (hsoftSet x).2))
+    (sub_nonneg.mpr hbudget)
+  rw [sub_mul, one_mul, mul_sub] at h1
+  linarith only [hlower, hprogress, h1, mul_le_mul_of_nonneg_right hdensity hthreshold,
+    mul_add (∑ x, (source x).toReal * softSet x) (1 / (2 * rate)) threshold]
 
 /-- A clocked sequence of valid progress steps has a positive average margin on every dense
 soft set. The hypotheses describe the analysis of a run; they do not assume that its choices
@@ -254,20 +259,22 @@ theorem dense_margin_of_iterations (source : PMF α) {γ δ : ℝ} (hγ : 0 < γ
     (hdensity : δ ≤ ∑ x, (source x).toReal * softSet x) :
     (∑ x, (source x).toReal * softSet x) * (steps * (γ * δ ^ 2 / 8)) ≤
       ∑ x, (source x).toReal * (softSet x * margin steps x) := by
-  have hrate := mul_pos hγ hδ
   have hprogress (i : ℕ) (hi : i ≤ steps) :
       averagePotential source (γ * δ) (fun x => margin i x - threshold i) ≤
         1 / (2 * (γ * δ)) + δ * threshold i - i * (γ * δ ^ 2 / 8) := by
     induction i with
-    | zero => simp [hmargin, hthreshold]
+    | zero =>
+      simp only [hmargin, hthreshold, sub_zero, Nat.cast_zero, zero_mul, mul_zero, add_zero,
+        averagePotential_zero, le_rfl]
     | succ i ih =>
-      have hprev := ih (by lia)
-      have hnext := hstep i (by lia)
-      cast_linarith
-  apply dense_margin_of_budget source hrate hthreshold_nonneg (margin steps) softSet
-    hsoftSet hdensity ?_ (hprogress steps le_rfl)
-  apply (div_le_iff₀ (by positivity : 0 < 2 * (γ * δ))).mpr
-  nlinarith
+      rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+      linarith only [ih (Nat.le_of_succ_le hi), mul_sub δ (threshold (i + 1)) (threshold i) ▸
+        hstep i hi]
+  refine dense_margin_of_budget source (mul_pos hγ hδ) hthreshold_nonneg (margin steps) softSet
+    hsoftSet hdensity ((div_le_iff₀ (mul_pos two_pos (mul_pos hγ hδ))).mpr <| by
+      linarith only [hclock,
+        show (steps : ℝ) * (γ * δ ^ 2 / 8) * (2 * (γ * δ)) = steps * γ ^ 2 * δ ^ 3 / 4 by ring])
+    (hprogress steps le_rfl)
 
 /-- Integer upper bounds on the inverse advantage and density give a polynomial round count. -/
 theorem clock_sufficient (inverseGamma inverseDelta : ℕ) {γ δ : ℝ}
@@ -306,34 +313,26 @@ theorem weightNumerator_div (denominator rateNumerator threshold : ℕ)
     (hdenominator : 0 < denominator) (votes : List Bool) (truth : Bool) :
     (weightNumerator denominator rateNumerator threshold votes truth : ℝ) / denominator =
       weight (rateNumerator / denominator) (listVoteMargin votes truth - threshold) := by
+  have hd : (0 : ℝ) < denominator := Nat.cast_pos.mpr hdenominator
   unfold listVoteMargin
-  have hd : (0 : ℝ) < denominator := by exact_mod_cast hdenominator
   by_cases hlow : 2 * votes.count truth ≤ votes.length + threshold
-  · have hm : 2 * (votes.count truth : ℝ) - votes.length - threshold ≤ 0 := by cast_linarith
-    rw [weight_of_nonpos (by positivity) hm]
-    simp [weightNumerator, Nat.sub_eq_zero_of_le hlow, hdenominator.ne']
+  · rw [weight_of_nonpos (div_nonneg (Nat.cast_nonneg _) hd.le)
+      (sub_nonpos.mpr (sub_le_iff_le_add'.mpr (by exact_mod_cast hlow)))]
+    simp only [weightNumerator, Nat.sub_eq_zero_of_le hlow, Nat.mul_zero, Nat.sub_zero,
+      div_self hd.ne']
   · let excess := 2 * votes.count truth - (votes.length + threshold)
-    have hexcess : (excess : ℝ) =
-        2 * (votes.count truth : ℝ) - votes.length - threshold := by
-      dsimp only [excess]
-      rw [Nat.cast_sub (by lia)]
-      push_cast
-      ring
+    have hexcess : (excess : ℝ) = 2 * (votes.count truth : ℝ) - votes.length - threshold := by
+      rw [Nat.cast_sub (Nat.le_of_not_ge hlow), Nat.cast_mul, Nat.cast_ofNat, Nat.cast_add,
+        sub_add_eq_sub_sub]
     change (↑(denominator - rateNumerator * excess) : ℝ) / denominator = _
-    rw [← hexcess, weight]
-    have hnonneg : 0 ≤ (rateNumerator : ℝ) / denominator * excess := by positivity
-    rw [min_eq_right (max_le (by norm_num) (by linarith))]
+    rw [← hexcess, weight, min_eq_right (max_le zero_le_one (sub_le_self 1 (by positivity)))]
     by_cases hcap : rateNumerator * excess ≤ denominator
-    · have hratio : 0 ≤ 1 - (rateNumerator : ℝ) / denominator * excess := by
-        rw [sub_nonneg, div_mul_eq_mul_div, div_le_one hd]
-        cast_linarith
-      rw [max_eq_right hratio, Nat.cast_sub hcap, Nat.cast_mul]
-      field_simp
-    · have hratio : 1 - (rateNumerator : ℝ) / denominator * excess ≤ 0 := by
-        rw [sub_nonpos, div_mul_eq_mul_div, one_le_div hd]
-        cast_linarith [show denominator ≤ rateNumerator * excess by lia]
-      rw [max_eq_left hratio, Nat.sub_eq_zero_of_le (by lia)]
-      simp
+    · rw [max_eq_right (sub_nonneg.mpr ((div_mul_eq_mul_div ..).trans_le
+          ((div_le_one hd).mpr (by exact_mod_cast hcap)))),
+        Nat.cast_sub hcap, Nat.cast_mul, sub_div, div_self hd.ne', div_mul_eq_mul_div]
+    · rw [max_eq_left (sub_nonpos.mpr (((one_le_div hd).mpr
+          (by exact_mod_cast Nat.le_of_not_ge hcap)).trans_eq (div_mul_eq_mul_div ..).symm)),
+        Nat.sub_eq_zero_of_le (Nat.le_of_not_ge hcap), Nat.cast_zero, zero_div]
 
 /-- The weight's natural numerator is polynomial time in its complete encoded input. -/
 @[fun_prop] theorem isPolyTime_weightNumerator {α : Type} {input : α ↪ List Bool}
@@ -345,9 +344,12 @@ theorem weightNumerator_div (denominator rateNumerator threshold : ℕ)
     (htruth : ComputableInPolyTime truth input encBool) :
     ComputableInPolyTime
       (fun a => weightNumerator (denominator a) (rateNumerator a) (threshold a) (votes a) (truth a))
-      input encUnary := by
-  unfold weightNumerator
-  fun_prop
+      input encUnary :=
+  hdenominator.unary_sub'
+    (hrate.unary_mul'
+      ((ComputableInPolyTime.unary_mul' (.const 2)
+        (ComputableInPolyTime.bitsCountWithInput hvotes htruth)).unary_sub'
+        ((ComputableInPolyTime.length_bits_comp hvotes).unary_add' hthreshold)))
 
 /-- Sample a fresh membership coin with the soft weight of this vote word. -/
 noncomputable def sampleWeight (bound rateNumerator threshold : ℕ)
@@ -371,8 +373,7 @@ theorem sampleWeight_density {α : Type*} [Fintype α] (source : PMF α)
       (sampleWeight bound rateNumerator threshold (votes x) (truth x)))) true).toReal =
       density source (rateNumerator / dyadicSize bound)
         (fun x => listVoteMargin (votes x) (truth x) - threshold) := by
-  rw [Cslib.Probability.PMF.bind_apply_toReal]
-  simp only [eval_sampleWeight_true, density]
+  simp only [Cslib.Probability.PMF.bind_apply_toReal, eval_sampleWeight_true, density]
 
 /-- Repeated source examples and fresh weight coins estimate the soft density. The executable
 counter uses natural numbers; the empirical fraction occurs only in its specification. -/
@@ -445,17 +446,21 @@ theorem testShift_sound (confidence inverseTolerance densityNumerator densityDen
             (1 + (rateNumerator : ℝ) / rateDenominator / 16)
           else (densityNumerator : ℝ) / densityDenominator ≤
             (ProbComp.eval trial true).toReal}).toReal ≤ (1 / 2 : ℝ) ^ confidence := by
-  have hd : (0 : ℝ) < densityDenominator := by exact_mod_cast hdensity
-  have hr : (0 : ℝ) < rateDenominator := by exact_mod_cast hrate
   have hcutoff : (↑(densityNumerator * (32 * rateDenominator + rateNumerator)) : ℝ) /
-      ↑(32 * densityDenominator * rateDenominator) =
-      (densityNumerator : ℝ) / densityDenominator *
-        (1 + (rateNumerator : ℝ) / rateDenominator / 32) := by
+      ↑(32 * densityDenominator * rateDenominator) = (densityNumerator : ℝ) / densityDenominator +
+        (densityNumerator : ℝ) / densityDenominator *
+          ((rateNumerator : ℝ) / rateDenominator) / 32 := by
+    have hr : (rateDenominator : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hrate.ne'
+    have hd : (densityDenominator : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hdensity.ne'
     push_cast
     field_simp
-  unfold testShift
-  apply ProbComp.testProbabilityLT_error_pow_of_bounds confidence inverseTolerance _ _
-    htolerance (by positivity) trial <;> rw [hcutoff] <;> nlinarith [hprecision]
+  exact ProbComp.testProbabilityLT_error_pow_of_bounds confidence inverseTolerance _ _
+    htolerance (Nat.mul_pos (Nat.mul_pos (by decide) hdensity) hrate) trial
+    (hcutoff ▸ by linarith only [hprecision]) (by
+      rw [hcutoff, mul_add, mul_one, mul_div_assoc,
+        show (rateNumerator : ℝ) / rateDenominator / 16 =
+          2 * (rateNumerator / rateDenominator / 32) by ring, ← mul_left_comm]
+      linarith only [hprecision])
 
 /-- The sampled majority decision satisfies the two majority guards from Figure 2. -/
 theorem testMajority_sound (confidence inverseTolerance densityNumerator densityDenominator : ℕ)
@@ -469,14 +474,13 @@ theorem testMajority_sound (confidence inverseTolerance densityNumerator density
           7 * ((densityNumerator : ℝ) / densityDenominator) / 16
           else 3 * ((densityNumerator : ℝ) / densityDenominator) / 8 ≤
             (ProbComp.eval trial true).toReal}).toReal ≤ (1 / 2 : ℝ) ^ confidence := by
-  have hd : (0 : ℝ) < densityDenominator := by exact_mod_cast hdensity
   have hcutoff : (↑(13 * densityNumerator) : ℝ) / ↑(32 * densityDenominator) =
       13 * ((densityNumerator : ℝ) / densityDenominator) / 32 := by
-    push_cast
-    field_simp
-  unfold testMajority
-  apply ProbComp.testProbabilityLT_error_pow_of_bounds confidence inverseTolerance _ _
-    htolerance (by positivity) trial <;> rw [hcutoff] <;> linarith
+    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_ofNat, mul_div_assoc, mul_div_assoc,
+      div_div, mul_comm (densityDenominator : ℝ) 32]
+  exact ProbComp.testProbabilityLT_error_pow_of_bounds confidence inverseTolerance _ _
+    htolerance (Nat.mul_pos (by decide) hdensity) trial
+    (hcutoff ▸ by linarith only [hprecision]) (hcutoff ▸ by linarith only [hprecision])
 
 /-- When the trial draws an example and tests its votes, a valid stopping decision certifies
 the actual majority predictor. A valid continuation certifies the raw-margin lower guard. -/
@@ -499,13 +503,11 @@ theorem testMajority_source_sound {α : Type} (source : ProbComp α)
   have h := testMajority_sound confidence inverseTolerance densityNumerator densityDenominator
     ((fun x => listNonpositiveMargin (votes x) (truth x)) <$> source) htolerance hdensity hprecision
   simp only [ProbComp.eval_map, map_listNonpositiveMargin_true] at h
-  refine (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono ?_)).trans h
-  rintro (_ | _) hbad <;>
-    simp only [Set.mem_ofPred_eq, Bool.false_eq_true, ite_false, ite_true] at hbad ⊢
-  · exact hbad
-  · exact fun hgood =>
-      hbad ((listStrictMajority_error_le (ProbComp.eval source) votes truth).trans hgood)
+  exact h.trans' (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
+    (MeasureTheory.measure_mono fun
+      | false, hbad => hbad
+      | true, hbad => fun hgood =>
+          hbad ((listStrictMajority_error_le (ProbComp.eval source) votes truth).trans hgood)))
 
 /-- Fresh source examples and weight coins implement the density test used by the loop.
 This connects the executable decision directly to the density from the potential proof. -/
@@ -540,8 +542,8 @@ theorem majority_precision_of_inverse (inverseDensity : ℕ) {δ : ℝ}
     (hdensity : 1 ≤ inverseDensity * δ) :
     (1 : ℝ) / (32 * inverseDensity : ℕ) ≤ δ / 32 := by
   have hi : 0 < inverseDensity := Nat.pos_of_ne_zero fun hz => by norm_num [hz] at hdensity
-  rw [div_le_iff₀ (by positivity : (0 : ℝ) < (32 * inverseDensity : ℕ))]
-  cast_nlinarith
+  rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos (by decide) hi)), Nat.cast_mul, Nat.cast_ofNat]
+  linarith only [hdensity]
 
 /-- Natural inverse bounds give a sufficient shift-test tolerance when the weight rate is `γδ`.
 The reciprocal precision and hence the number of trials remain polynomial in these bounds. -/
@@ -550,9 +552,11 @@ theorem shift_precision_of_inverse (inverseGamma inverseDensity : ℕ) {γ δ : 
     (1 : ℝ) / (32 * inverseGamma * inverseDensity ^ 2 : ℕ) ≤ δ * (γ * δ) / 32 := by
   have hg : 0 < inverseGamma := Nat.pos_of_ne_zero fun hz => by norm_num [hz] at hgamma
   have hd : 0 < inverseDensity := Nat.pos_of_ne_zero fun hz => by norm_num [hz] at hdensity
-  have := one_le_mul_of_one_le_of_one_le hgamma (one_le_pow₀ hdensity (n := 2))
-  rw [div_le_iff₀ (by positivity : (0 : ℝ) < (32 * inverseGamma * inverseDensity ^ 2 : ℕ))]
-  cast_nlinarith
+  rw [div_le_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos (Nat.mul_pos (by decide) hg) (Nat.pow_pos hd))),
+    Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
+    show δ * (γ * δ) / 32 * (32 * (inverseGamma : ℝ) * (inverseDensity : ℝ) ^ 2) =
+      (inverseGamma * γ) * (inverseDensity * δ) ^ 2 by ring]
+  exact one_le_mul_of_one_le_of_one_le hgamma (one_le_pow₀ hdensity (n := 2))
 
 section Efficiency
 
@@ -570,9 +574,12 @@ theorem isPPTOn_testShift (htrial : IsPPTOn input encBool trial)
     (hrateDen : ComputableInPolyTime rateDenominator input encUnary) :
     IsPPTOn input encBool (fun a => testShift (confidence a) (inverseTolerance a)
       (densityNumerator a) (densityDenominator a)
-      (rateNumerator a) (rateDenominator a) (trial a)) := by
-  unfold testShift
-  apply htrial.testProbabilityLT <;> polytime
+      (rateNumerator a) (rateDenominator a) (trial a)) :=
+  htrial.testProbabilityLT
+    ((hconfidence.unary_add' (.const 1)).unary_mul' (htolerance.trans (.unary_pow 2)))
+    (hdensityNum.unary_mul'
+      ((ComputableInPolyTime.unary_mul' (.const 32) hrateDen).unary_add' hrateNum))
+    ((ComputableInPolyTime.unary_mul' (.const 32) hdensityDen).unary_mul' hrateDen)
 
 /-- Efficient trials and unary parameters give a strict PPT majority decision. -/
 theorem isPPTOn_testMajority (htrial : IsPPTOn input encBool trial)
@@ -581,9 +588,11 @@ theorem isPPTOn_testMajority (htrial : IsPPTOn input encBool trial)
     (hdensityNum : ComputableInPolyTime densityNumerator input encUnary)
     (hdensityDen : ComputableInPolyTime densityDenominator input encUnary) :
     IsPPTOn input encBool (fun a => testMajority (confidence a) (inverseTolerance a)
-      (densityNumerator a) (densityDenominator a) (trial a)) := by
-  unfold testMajority
-  apply htrial.testProbabilityLT <;> polytime
+      (densityNumerator a) (densityDenominator a) (trial a)) :=
+  htrial.testProbabilityLT
+    ((hconfidence.unary_add' (.const 1)).unary_mul' (htolerance.trans (.unary_pow 2)))
+    (ComputableInPolyTime.unary_mul' (.const 13) hdensityNum)
+    (ComputableInPolyTime.unary_mul' (.const 32) hdensityDen)
 
 attribute [program_certificate] isPPTOn_testShift isPPTOn_testMajority
 

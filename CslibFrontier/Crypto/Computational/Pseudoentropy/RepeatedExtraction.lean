@@ -14,15 +14,16 @@ public import CslibFrontier.Languages.Probabilistic.LinearHash
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.LinearHash
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.EntropyExtraction
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.RealLog
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
 # Repetition schedule and repeated extraction with public side information
@@ -110,8 +111,10 @@ theorem isPolyTime_count {α : Type} {input : α ↪ List Bool} {n sourceBits in
     (hsource : ComputableInPolyTime sourceBits input encUnary)
     (hslack : ComputableInPolyTime inverseSlack input encUnary) :
     ComputableInPolyTime (fun a => count (n a) (sourceBits a) (inverseSlack a))
-      input encUnary := by
-  fun_prop [count]
+      input encUnary :=
+  (((ComputableInPolyTime.unary_mul' (.const 32) (hn.unary_add' (.const 1))).unary_mul'
+    (((hsource.unary_add' hn).unary_add' (.const 2)).trans (.unary_pow 2))).unary_mul'
+    ((hslack.unary_add' (.const 1)).trans (.unary_pow 2)))
 
 /-- The integer slack is available in unary with polynomial cost. -/
 theorem isPolyTime_slack {α : Type} {input : α ↪ List Bool} {n sourceBits inverseSlack : α → ℕ}
@@ -119,8 +122,10 @@ theorem isPolyTime_slack {α : Type} {input : α ↪ List Bool} {n sourceBits in
     (hsource : ComputableInPolyTime sourceBits input encUnary)
     (hslack : ComputableInPolyTime inverseSlack input encUnary) :
     ComputableInPolyTime (fun a => slack (n a) (sourceBits a) (inverseSlack a))
-      input encUnary := by
-  fun_prop [slack]
+      input encUnary :=
+  ((ComputableInPolyTime.unary_mul' (.const 8) (hn.unary_add' (.const 1))).unary_mul'
+    (((hsource.unary_add' hn).unary_add' (.const 2)).trans (.unary_pow 2))).unary_mul'
+    (hslack.unary_add' (.const 1))
 
 attribute [program_certificate] isPolyTime_count isPolyTime_slack
 
@@ -140,25 +145,24 @@ noncomputable def error (n : ℕ) : ℝ≥0 :=
 /-- The explicit extraction error is negligible. -/
 theorem error_negligible : Negligible error := by
   let r : ℝ≥0 := ⟨Real.exp (-4), (Real.exp_pos _).le⟩
-  have hr : r < 1 := NNReal.coe_lt_coe.mp (Real.exp_lt_one_iff.mpr (by norm_num))
-  have hle (n : ℕ) : (error n : ℝ) ≤ 2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n := by
-    change 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n ≤
-      2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n
-    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring, Real.exp_add, Real.exp_natCast_mul,
-      ← mul_assoc]
-    exact le_rfl
-  negligible using hle
+  refine negligible_of_le
+    (((negligible_geometric (NNReal.coe_lt_coe.mp (Real.exp_lt_one_iff.mpr (by norm_num)) :
+      r < 1)).const_mul (2 * r)).add
+      (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num))) fun n =>
+    NNReal.coe_le_coe.mp (le_of_eq <| by
+      change 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n =
+        2 * (r : ℝ) * (r : ℝ) ^ n + (1 / 2 : ℝ) ^ n
+      rw [show -4 * ((n : ℝ) + 1) = -4 + n * (-4) by ring, Real.exp_add, Real.exp_natCast_mul,
+        ← mul_assoc]
+      rfl)
 
 private theorem slack_ge (n sourceBits inverseSlack : ℕ) :
     2 * n + 1 ≤ slack n sourceBits inverseSlack := by
-  have hproduct : 1 ≤ (sourceBits + n + 2) ^ 2 * (inverseSlack + 1) :=
-    Nat.succ_le_of_lt (by positivity)
-  calc
-    2 * n + 1 ≤ 8 * (n + 1) := by lia
-    _ = 8 * (n + 1) * 1 := by ring
-    _ ≤ 8 * (n + 1) * ((sourceBits + n + 2) ^ 2 * (inverseSlack + 1)) :=
-      Nat.mul_le_mul_left _ hproduct
-    _ = slack n sourceBits inverseSlack := by unfold slack; ring
+  have h2 := Nat.mul_le_mul_left (8 * (n + 1)) (Nat.mul_pos
+    (Nat.pow_pos (Nat.succ_pos (sourceBits + n + 1)) (n := 2)) (Nat.succ_pos inverseSlack))
+  unfold slack
+  rw [Nat.mul_assoc]
+  lia
 
 /-- This schedule extracts below the density by two slacks with negligible error. The output
 length is an ordinary natural number; the density occurs only in the correctness premise. -/
@@ -170,23 +174,25 @@ theorem error_le (n sourceBits inverseSlack outputBits : ℕ) (density : ℝ)
       Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
         (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) / 2 ≤
       (error n : ℝ) := by
-  have hexponent : -2 * (slack n sourceBits inverseSlack : ℝ) ^ 2 /
-      (count n sourceBits inverseSlack * (sourceBits + n + 2 : ℕ) ^ 2) =
-        -4 * ((n : ℝ) + 1) := by
-    apply (div_eq_iff (by unfold count; positivity)).mpr
-    unfold slack count
-    push_cast
-    ring
-  have hslack : 2 * (n : ℝ) + 1 ≤ slack n sourceBits inverseSlack := by
-    exact_mod_cast slack_ge n sourceBits inverseSlack
-  have hroot : Real.sqrt ((2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^
-      (-(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack)))) ≤
-        (1 / 2 : ℝ) ^ n := by
-    real_log [hlength, hslack]
-  rw [hexponent]
-  change _ ≤ 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n
-  have hnonneg : (0 : ℝ) ≤ (1 / 2 : ℝ) ^ n := by positivity
-  linarith
+  rw [show -2 * (slack n sourceBits inverseSlack : ℝ) ^ 2 /
+      (count n sourceBits inverseSlack * (sourceBits + n + 2 : ℕ) ^ 2) = -4 * ((n : ℝ) + 1) from
+    (div_eq_iff (mul_ne_zero (Nat.cast_ne_zero.mpr (count_pos n sourceBits inverseSlack).ne')
+      (pow_ne_zero 2 (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero _))))).mpr <| by
+      simp only [slack, count, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+      rw [show ((n : ℝ) + 1) = ((n + 1 : ℕ) : ℝ) by rw [Nat.cast_add, Nat.cast_one]]
+      ring]
+  exact add_le_add le_rfl ((div_le_self (Real.sqrt_nonneg _) one_le_two).trans <|
+    Real.sqrt_le_iff.mpr ⟨by positivity, by
+      rw [show (2 : ℝ) ^ outputBits * (2 * (2 : ℝ) ^ (-(count n sourceBits inverseSlack * density -
+            slack n sourceBits inverseSlack))) = (2 : ℝ) ^ ((outputBits : ℝ) + (1 +
+            -(count n sourceBits inverseSlack * density - slack n sourceBits inverseSlack))) by
+          rw [Real.rpow_add two_pos, Real.rpow_add two_pos, Real.rpow_natCast, Real.rpow_one],
+        show ((1 / 2 : ℝ) ^ n) ^ 2 = (2 : ℝ) ^ (-(2 * (n : ℝ))) by
+          rw [one_div, ← pow_mul, inv_pow, ← Real.rpow_natCast 2, Real.rpow_neg two_pos.le,
+            Nat.cast_mul, Nat.cast_ofNat, mul_comm (n : ℝ)]]
+      exact Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith only [hlength,
+        (by exact_mod_cast slack_ge n sourceBits inverseSlack :
+          2 * (n : ℝ) + 1 ≤ slack n sourceBits inverseSlack)])⟩)
 
 end Cslib.Crypto.Pseudoentropy.ExtractionSchedule
 
@@ -302,8 +308,15 @@ theorem isPPTOn_extractLabels_list {Param Observation Label Seed Output : Type}
       (encProd (encProd input key) (encList label)) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation label))) :
     IsPPTOn input (encExtractionOutput (encList observation) key output)
-      (fun a => extractLabels (seed a) (hash a) (samples a)) := by
-  realize_ppt [extractLabels]
+      (fun a => extractLabels (seed a) (hash a) (samples a)) :=
+  let hs := hsamples.comp' (.fst input key)
+  hseed.bind_with (encExtractionOutput_mk_polyTime (encList observation) key output
+    (ComputableInPolyTime.mapWithInput hs
+      ((ComputableInPolyTime.fst observation label).comp' (.snd _ _)))
+    (.snd _ _)
+    (hhash.comp' ((ComputableInPolyTime.id').prod
+      (ComputableInPolyTime.mapWithInput hs
+        ((ComputableInPolyTime.snd observation label).comp' (.snd _ _)))))).isPPTOn
 
 /-- Label extraction composes ordinary sampling, list projections, and an efficient hash. -/
 theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Param ↪ List Bool}
@@ -315,8 +328,10 @@ theorem isPPTOn_extractLabels {Param Observation Seed Output : Type} {input : Pa
       (encProd (encProd input key) encBits) output)
     (hsamples : ComputableInPolyTime samples input (encList (encProd observation encBool))) :
     IsPPTOn input (encExtractionOutput (encList observation) key output)
-      (fun a => extractLabels (seed a) (hash a) (samples a)) := by
-  realize_ppt [extractLabels]
+      (fun a => extractLabels (seed a) (hash a) (samples a)) :=
+  isPPTOn_extractLabels_list hseed
+    (hhash.comp' ((ComputableInPolyTime.fst (encProd input key) (encList encBool)).prod
+      ((bits_encList_polyTime encBool).2.comp' (.snd _ _)))) hsamples
 
 attribute [program_certificate hseed hsamples] isPPTOn_extractLabels isPPTOn_extractLabels_list
 
@@ -376,14 +391,16 @@ theorem extractLabels_dist_bind_le {Observation Label Seed Output : Type}
   let := Fintype.ofFinite Observation
   let := Fintype.ofFinite Seed
   have : Nonempty (Fin count) := Fin.pos_iff_nonempty.mp hcount
-  have h := hhash.leftover_hash_pi_conditional (fun _ : Fin count => ProbComp.eval source)
-    (bound := informationBits) (Nat.cast_pos.mpr hinfo) (fun _ => hsource) hslack
-  simp only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h
-  have hmap := (dist_bind_le _ _
-    (fun (obs, key, digest) => test ⟨List.ofFn obs, key, digest⟩)).trans h
+  have h := (dist_bind_le _ _ (fun (obs, key, digest) => test ⟨List.ofFn obs, key, digest⟩)).trans
+    (hhash.leftover_hash_pi_conditional (fun _ : Fin count => ProbComp.eval source)
+      (bound := informationBits) (Nat.cast_pos.mpr hinfo) (fun _ => hsource) hslack)
   simp only [pmf_norm, extractLabelsIdeal, eval_replicate_extractLabels, ProbComp.eval_replicate,
-    monad_bind_eq_bind] at hmap ⊢
-  exact hmap.trans (by gcongr; norm_num)
+    monad_bind_eq_bind, Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h ⊢
+  exact h.trans (add_le_add le_rfl (div_le_div_of_nonneg_right
+    (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_exponent_le one_le_two (neg_le_neg (sub_le_sub_right
+        (mul_le_mul_of_nonneg_left hentropy (Nat.cast_nonneg _)) _))) two_pos.le)
+      (Nat.cast_nonneg _))) two_pos.le))
 
 /-- Extracting into a singleton is exactly ideal, including its public observations and seed.
 This handles a zero-bit component without requiring a positive entropy budget. -/
@@ -394,18 +411,15 @@ theorem eval_extractLabels_of_subsingleton {Observation Label Seed Output : Type
     ProbComp.eval (extractLabelsReal source count seed hash) =
       extractLabelsIdeal (Output := Output) (Prod.fst <$> source) count seed := by
   classical
-  have huniform (value : Output) : PMF.uniformOfFintype Output = PMF.pure value := by
-    let : Unique Output := { default := value, uniq := fun _ => Subsingleton.elim _ _ }
-    ext result
-    simp [PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_unique,
-      Subsingleton.elim result value]
   simp only [pmf_norm, extractLabelsIdeal, OracleComp.replicate_map, extractLabels, bind_pure_comp,
     monad_bind_eq_bind]
-  congr 1 with samples : 1
-  rw [PMF.map]
-  congr 1 with key : 1
-  rw [huniform (hash key (samples.map Prod.snd)), PMF.pure_map]
-  rfl
+  refine congrArg (PMF.bind _) (funext fun samples => congrArg (PMF.bind _) (funext fun key => ?_))
+  have : Unique Output := ⟨⟨hash key (samples.map Prod.snd)⟩, fun _ => Subsingleton.elim _ _⟩
+  exact (congrArg (PMF.map _) (by
+    ext result
+    simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, Fintype.card_unique, Nat.cast_one,
+      inv_one, Subsingleton.elim result (hash key (samples.map Prod.snd)), ite_true])).trans
+    (PMF.pure_map ..) |>.symm
 
 open Filter in
 /-- A shared repetition schedule makes conditional extraction statistically uniform. A
@@ -434,31 +448,26 @@ theorem extractLabels_indistinguishable {Observation Label Seed : ℕ → Type}
             (test n))
       (fun test n => (extractLabelsIdeal (Output := BitString (outputBits n))
         (Prod.fst <$> source n) (ExtractionSchedule.count n (sourceBits n) (inverseSlack n))
-          (seed n)).bind (test n)) (fun _ => True) := by
-  intro test _
-  apply negligible_of_eventually_le ExtractionSchedule.error_negligible
-  filter_upwards [hbudget] with n hn
-  apply NNReal.coe_le_coe.mp
-  rw [Game.advantage_eq_nnDist, coe_nnDist]
-  rcases hn with hzero | hbudget
-  · have : Subsingleton (BitString (outputBits n)) := by rw [hzero]; infer_instance
-    rw [eval_extractLabels_of_subsingleton, dist_self]
-    exact (ExtractionSchedule.error n).coe_nonneg
-  · have hmass' (value) (hvalue : value ∈ (ProbComp.eval (source n)).support) :
-        (2 : ℝ) ^ (-((sourceBits n + n + 2 : ℕ) : ℝ)) ≤
-          (ProbComp.eval (source n) value).toReal :=
-      (Real.rpow_le_rpow_of_exponent_le (by norm_num)
-        (neg_le_neg (by exact_mod_cast (by lia : sourceBits n ≤ sourceBits n + n + 2)))).trans
-          (hmass n value hvalue)
-    have h := extractLabels_dist_bind_le (source n)
-      (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (sourceBits n + n + 2)
-      (ExtractionSchedule.count_pos n (sourceBits n) (inverseSlack n)) (by omega)
-      hmass' (seed n) (hash n) (hhash n) le_rfl
-      (Nat.cast_nonneg (ExtractionSchedule.slack n (sourceBits n) (inverseSlack n))) (test n)
-    apply h.trans
-    simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-      Nat.cast_ofNat] using ExtractionSchedule.error_le n (sourceBits n) (inverseSlack n)
-        (outputBits n) (conditionalEntropy (ProbComp.eval (source n))) hbudget
+          (seed n)).bind (test n)) (fun _ => True) := fun test _ =>
+  negligible_of_eventually_le ExtractionSchedule.error_negligible (hbudget.mono fun n hn =>
+    NNReal.coe_le_coe.mp <| by
+      dsimp only
+      rw [Game.advantage_eq_nnDist, coe_nnDist]
+      rcases hn with hzero | hbudget
+      · have : Subsingleton (BitString (outputBits n)) := hzero ▸ inferInstance
+        rw [eval_extractLabels_of_subsingleton, dist_self]
+        exact (ExtractionSchedule.error n).coe_nonneg
+      · exact (extractLabels_dist_bind_le (source n)
+          (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (sourceBits n + n + 2)
+          (ExtractionSchedule.count_pos ..) (Nat.succ_pos _)
+          (fun _ h => (Real.rpow_le_rpow_of_exponent_le one_le_two
+            (neg_le_neg (by exact_mod_cast Nat.le_add_right (sourceBits n) (n + 2)))).trans
+              (hmass n _ h))
+          (seed n) (hash n) (hhash n) le_rfl (Nat.cast_nonneg _) (test n)).trans (by
+          simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+            Nat.cast_pow, Nat.cast_ofNat] using ExtractionSchedule.error_le n (sourceBits n)
+              (inverseSlack n) (outputBits n) (conditionalEntropy (ProbComp.eval (source n)))
+              hbudget))
 
 open Filter in
 /-- Unconditional extraction is the constant-observation specialization. It hashes ordinary
@@ -488,27 +497,21 @@ theorem seededHash_replicate_indistinguishable {Label Seed : ℕ → Type}
           (PMF.uniformOfFintype (BitString (outputBits n))).map (key, ·)
         test n result) (fun _ => True) := by
   intro test _
-  have h := extractLabels_indistinguishable
-    (fun n => ((), ·) <$> source n) sourceBits inverseSlack outputBits
-    (by
-      intro n
+  refine (extractLabels_indistinguishable (fun n => ((), ·) <$> source n) sourceBits inverseSlack
+    outputBits (fun n => by
       simp only [ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
-      intro label hlabel
-      exact (hmass n label hlabel).trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-        (le_map_apply (ProbComp.eval (source n)) ((), ·) label))) seed hash hhash
-    (by simpa only [ProbComp.eval_map, conditionalEntropy_map_const] using hbudget)
-  refine (h (fun n result => test n (result.seed, result.digest)) trivial).congr'
-    (Filter.Eventually.of_forall fun n => ?_)
-  dsimp only
-  have hideal := congrArg (fun law => law.bind (test n))
-    (extractLabelsIdeal_map_seed_digest (Output := BitString (outputBits n))
-      (Prod.fst <$> (((), ·) <$> source n))
-      (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (seed n))
-  simp only [PMF.bind_map, Function.comp_def] at hideal
-  rw [hideal]
-  refine congrArg₂ Game.advantage ?_ (by simp only [monad_bind_eq_bind, PMF.bind_bind])
-  simp only [pmf_norm, OracleComp.replicate_map, extractLabels, bind_pure_comp, List.map_map,
-    List.map_id_fun', id_eq, seededHash_eq_bind]
+      exact fun x hx => (hmass n x hx).trans (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+        (le_map_apply (ProbComp.eval (source n)) ((), ·) x)))
+    seed hash hhash (by simpa only [ProbComp.eval_map, conditionalEntropy_map_const] using hbudget)
+    (fun n result => test n (result.seed, result.digest)) trivial).congr fun n => ?_
+  refine congrArg₂ Game.advantage (by
+    simp only [pmf_norm, OracleComp.replicate_map, extractLabels, bind_pure_comp, List.map_map,
+      List.map_id_fun', id_eq, seededHash_eq_bind]) ?_
+  simpa only [PMF.bind_map, Function.comp_def, monad_bind_eq_bind, PMF.bind_bind] using
+    congrArg (fun law => law.bind (test n))
+      (extractLabelsIdeal_map_seed_digest (Output := BitString (outputBits n))
+        (Prod.fst <$> (((), ·) <$> source n))
+        (ExtractionSchedule.count n (sourceBits n) (inverseSlack n)) (seed n))
 
 end Cslib.Crypto.Pseudoentropy
 
@@ -536,9 +539,9 @@ theorem extractMatrixLabels_result {Observation Label : Type} (inputBits outputB
       (extractMatrixLabels inputBits outputBits prepare samples)).support) :
     result.observations = samples.map Prod.fst ∧ result.seed.length = outputBits * inputBits ∧
       result.digest.length = outputBits := by
-  simp only [extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_map,
-    BitString.eval_sampleList, PMF.mem_support_map_iff] at hresult
-  obtain ⟨seed, hseed, rfl⟩ := hresult
+  obtain ⟨seed, hseed, rfl⟩ := by
+    simpa only [extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_map,
+      BitString.eval_sampleList, PMF.mem_support_map_iff] using hresult
   exact ⟨rfl, mem_support_uniformList_iff.mp hseed, LinearHash.length_wordHash _ _ _⟩
 
 /-- The comparison experiment preserves the observations and samples independent seed and bits. -/
@@ -562,9 +565,14 @@ theorem isPPTOn_extractMatrixLabels {α Observation Label : Type} {input : α �
     (hsamples : ComputableInPolyTime samples input
       (encList (encProd observation label))) :
     IsPPTOn input (encExtractionOutput (encList observation) encBits encBits)
-      (fun a => extractMatrixLabels (inputBits a) (outputBits a) (prepare a) (samples a)) := by
-  unfold extractMatrixLabels
-  ppt
+      (fun a => extractMatrixLabels (inputBits a) (outputBits a) (prepare a) (samples a)) :=
+  let ha := (ComputableInPolyTime.fst input encBits).comp'
+    (ComputableInPolyTime.fst (encProd input encBits) (encList label))
+  isPPTOn_extractLabels_list (isPPTOn_sampleList.preprocess (houtput.unary_mul' hinput))
+    (LinearHash.computableInPolyTime_wordHash (houtput.comp' ha)
+      ((ComputableInPolyTime.snd input encBits).comp' (.fst _ _))
+      (ComputableInPolyTime.bitsRowWithInput (hinput.comp' ha) (.const 0)
+        (hprepare.comp' (ha.prod (.snd _ _))))) hsamples
 
 attribute [program_certificate hsamples] isPPTOn_extractMatrixLabels
 
@@ -577,8 +585,7 @@ theorem eval_extractMatrixLabels {Observation Label : Type} (inputBits outputBit
           (ofList inputBits (prepare labels))) samples)).map
             (fun result =>
               ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) := by
-  have hrow (word : List Bool) : listRow inputBits 0 word =
-      List.ofFn (ofList inputBits word) :=
+  have hrow (word : List Bool) : listRow inputBits 0 word = List.ofFn (ofList inputBits word) :=
     listRow_eq_ofFn inputBits (0 : Fin 1) word
   simp only [pmf_norm, extractMatrixLabels, extractLabels, bind_pure_comp, ProbComp.eval_uniform,
     eval_sampleList, uniformList, hrow, LinearHash.wordHash_eq_ofFn, ofList_ofFn, blocksEquiv_apply]
@@ -591,10 +598,8 @@ theorem eval_extractMatrixLabelsIdeal {Observation : Type} (source : ProbComp Ob
         (ProbComp.uniform (BitString (outputBits * inputBits)))).map
           (fun result =>
             ⟨result.observations, List.ofFn result.seed, List.ofFn result.digest⟩) := by
-  simp only [extractMatrixLabelsIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
-    extractLabelsIdeal, ProbComp.eval_uniform, eval_sampleList, uniformList,
-    Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
-  simp only [pmf_norm]
+  simp only [pmf_norm, extractMatrixLabelsIdeal, extractLabelsIdeal, ProbComp.eval_uniform,
+    eval_sampleList, uniformList, Function.comp_def, PMF.map]
 
 /-- In the ideal experiment, the public matrix seed and digest together form one uniform word.
 The continuation may depend on all retained observations. -/
@@ -609,9 +614,7 @@ theorem eval_extractMatrixLabelsIdeal_bind {Observation Output : Type}
           let bits ← BitString.sampleList (outputBits * inputBits + outputBits)
           next observations bits) := by
   simp only [extractMatrixLabelsIdeal, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList]
-  rw [uniformList_add]
-  simp only [pmf_norm]
+    BitString.eval_sampleList, uniformList_add, pmf_norm]
 
 /-- An independently uniform ideal hash can be sampled after processing the observations. -/
 theorem eval_extractMatrixLabelsIdeal_append {Observation : Type}
@@ -629,7 +632,8 @@ theorem eval_extractMatrixLabelsIdeal_append {Observation : Type}
   rw [eval_extractMatrixLabelsIdeal_bind source count inputBits outputBits
     (fun observations suffix => (fun front => front ++ suffix) <$> next observations)]
   simp only [pmf_norm, BitString.eval_sampleList]
-  pmf_swap
+  congr 1 with observations : 1
+  exact PMF.bind_comm _ _ _
 
 end Cslib.Crypto.Pseudoentropy
 

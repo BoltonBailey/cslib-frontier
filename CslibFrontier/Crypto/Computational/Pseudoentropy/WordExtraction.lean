@@ -11,10 +11,11 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtractio
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.SeedExtraction
 public import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Computational.Pseudoentropy.LabelExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
 # Executable extraction of repeated labels
@@ -144,38 +145,27 @@ theorem SamplablePair.HasGapWithAdvice.extract_indexed_word_labels {pair : Sampl
   let count := realization.sampleCount inverseSlack
   have hcount : ComputableInPolyTime count encUnary encUnary :=
     realization.isPolyTime_sampleCount hslack
-  have hseed : IsPPTOn (encProd encUnary encUnary) encBits
-      (fun p : ℕ × ℕ =>
-        List.ofFn <$> ProbComp.uniform (BitString (outputBits p.1 p.2 * count p.1))) :=
-    (by realize_ppt : IsPPTOn (encProd encUnary encUnary) encBits
-      (fun p : ℕ × ℕ => BitString.sampleList (outputBits p.1 p.2 * count p.1))).congr fun p => by
-      simp only [ProbComp.eval_map, ProbComp.eval_uniform, BitString.eval_sampleList, uniformList]
-  have hhash_poly : ComputableInPolyTime
-      (fun ((n, i), (s, bits)) =>
-        LinearHash.wordHash (outputBits n i) s (listRow (count n) 0 bits))
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encBits := by
-    realize_ppt
-  have h := hpair.extract_indexed_labels realization choose
-    (inverseSlack := inverseSlack)
-    (fun n i => ProbComp.uniform (BitString (outputBits n i * count n)))
-    (fun _ _ => List.ofFn)
-    hseed
+  let p : ComputableInPolyTime id
+      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) _ := .id'
+  refine (hpair.extract_indexed_labels realization choose (inverseSlack := inverseSlack)
+    (fun n i => ProbComp.uniform (BitString (outputBits n i * count n))) (fun _ _ => List.ofFn)
+    ((houtput.unary_mul' (hcount.comp (.fst _ _))).sampleList.congr fun _ => by
+      simp only [ProbComp.eval_map, ProbComp.eval_uniform, BitString.eval_sampleList, uniformList,
+        Function.comp_apply])
     (fun n i seed bits => LinearHash.hash
       (blocksEquiv (m := outputBits n i) (k := count n) seed) (ofList (count n) bits))
     (fun n i seed bits => LinearHash.wordHash (outputBits n i) seed (listRow (count n) 0 bits))
-    hhash_poly
-    (fun n i s bits => by
-      have hrow : listRow (count n) 0 bits = List.ofFn (ofList (count n) bits) :=
-        listRow_eq_ofFn (count n) (0 : Fin 1) bits
-      rw [hrow, LinearHash.wordHash_eq_ofFn]
+    (LinearHash.computableInPolyTime_wordHash (houtput.comp' p.fst') p.snd'.fst'
+      (ComputableInPolyTime.bitsRowWithInput (hcount.comp' p.fst'.fst') (.const 0) p.snd'.snd'))
+    (fun n _ _ bits => by
+      rw [show listRow (count n) 0 bits = List.ofFn (ofList (count n) bits) from
+        listRow_eq_ofFn (count n) (0 : Fin 1) bits, LinearHash.wordHash_eq_ofFn]
       simp only [ofList_ofFn, blocksEquiv_apply])
-    test htest
-    hcandidates hslack hnumerator hdensity hchoose hvalid
+    test htest hcandidates hslack hnumerator hdensity hchoose hvalid
     (fun n => by simpa only [ProbComp.eval_uniform, ofList_ofFn] using
-      LinearHash.isTwoUniversal_flat (count n) (outputBits n (choose n))) hbudget
-  refine h.congr fun n => ?_
-  have hpublic : ProbComp.eval ((fun value => pair.encode n value.1) <$>
-      pair.latentSample n) = ProbComp.eval (Prod.fst <$> pair.sample n) := by
+      LinearHash.isTwoUniversal_flat (count n) (outputBits n (choose n))) hbudget).congr fun n => ?_
+  have hpublic : ProbComp.eval ((fun value => pair.encode n value.1) <$> pair.latentSample n) =
+      ProbComp.eval (Prod.fst <$> pair.sample n) := by
     simp only [pmf_norm, pair.eval_latentSample, pair.eval_sample]
   simp only [count, eval_extractWordLabels, eval_extractWordLabelsIdeal, extractLabelsIdeal,
     pmf_norm, ProbComp.eval_replicate_congr hpublic (realization.sampleCount inverseSlack n)]
@@ -213,8 +203,10 @@ theorem SamplablePair.HasGapWithAdvice.extract_word_labels {pair : SamplablePair
         (outputBits n) >>= test (n, advice n)))) := by
   exact hpair.extract_indexed_word_labels realization (fun _ => 0)
     (outputBits := fun n _ => outputBits n) (numerator := fun n _ => numerator n)
-    (.const 1) (by realize_ppt) hslack (by realize_ppt) hdensity
-    (Eventually.of_forall (by intro n; decide)) hvalid hbudget (fun a _ => test a)
-    (by realize_ppt)
+    (.const 1) (houtput.comp (.fst _ _)) hslack (hnumerator.comp (.fst _ _)) hdensity
+    (Eventually.of_forall fun _ => by decide) hvalid hbudget (fun a _ => test a)
+    (htest.preprocess
+      (((ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).comp (.fst _ _)).prod
+        (.snd _ _)))
 
 end Cslib.Crypto.Pseudoentropy

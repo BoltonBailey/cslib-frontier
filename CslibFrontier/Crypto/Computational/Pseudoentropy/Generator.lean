@@ -14,8 +14,8 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Computational.Stretch
 public import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.GeneratorReindex
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Amplifying, XOR-combining, and reindexing entropy-grid candidates into a PRG
@@ -80,8 +80,9 @@ private theorem isPolyTime_count {pair : SamplablePair} (saved : pair.SeedRealiz
     (hcommon : ComputableInPolyTime common encUnary encUnary) :
     ComputableInPolyTime
       (fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)
-      encUnary encUnary := by
-  realize_ppt
+      encUnary encUnary :=
+  (((isPolyTime_size saved.length_isPolyTime hdensity).unary_mul' hcommon).unary_add'
+    (.const 1)).unary_sub' hcommon
 
 /-- The entire amplified family is uniformly efficient, including on malformed seed inputs. -/
 theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
@@ -94,9 +95,15 @@ theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRe
         (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
           (saved.evaluate input.1.1) input.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  have := isPolyTime_paddedGenerate saved hobservation hdensity hcommon
-  exact PRGStretch.polyTime_iterate (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
+  unfold amplifiedGenerate
+  let p : ComputableInPolyTime id (encProd (encProd encUnary encUnary) encBits) _ := .id'
+  let q := ComputableInPolyTime.id'
+    (encIn := encProd (encProd (encProd encUnary encUnary) encBits) encBits)
+  have hgen := (isPolyTime_paddedGenerate saved hobservation hdensity hcommon).comp'
+    (q.fst'.fst'.prod q.snd')
+  dsimp only at hgen
+  exact PRGStretch.polyTime_iterate hgen (hcommon.comp' p.fst'.fst')
+    ((isPolyTime_count saved hdensity hcommon).comp' p.fst'.fst') p.snd'
 
 private theorem length_add_count (sourceBits densityBound commonBits : ℕ) :
     commonBits + (size sourceBits densityBound * commonBits + 1 - commonBits) =
@@ -112,11 +119,10 @@ theorem length_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealiz
     (hcommon : seedLength n (saved.length n) observationBound densityBound index ≤ commonBits)
     {seed : List Bool} (hseed : seed.length = commonBits) :
     (amplifiedGenerate n (saved.length n) observationBound densityBound commonBits index
-      (saved.evaluate n) seed).length = size (saved.length n) densityBound * commonBits + 1 := by
-  unfold amplifiedGenerate
-  rw [PRGStretch.length_iterate_of_le
-    (fun _ hs => length_paddedGenerate saved n _ _ _ _ hfits hcommon hs) _ _ hseed.ge, hseed]
-  exact length_add_count ..
+      (saved.evaluate n) seed).length = size (saved.length n) densityBound * commonBits + 1 :=
+  (PRGStretch.length_iterate_of_le
+    (fun _ hs => length_paddedGenerate saved n _ _ _ _ hfits hcommon hs) _ _ hseed.ge).trans
+    (hseed ▸ length_add_count ..)
 
 /-- Amplification preserves one secure choice relative to fixed advice: the amplified candidate
 is indistinguishable from uniform for tests that read both the advice and the candidate index. -/
@@ -134,25 +140,28 @@ theorem exists_secure_amplified_choice_withAdvice {pair : SamplablePair} {gap : 
         (fun n => uniformList (size (saved.length n) (densityBound n) * common n + 1)) := by
   obtain ⟨choose, hchoose, hsecure⟩ :=
     exists_secure_padded_choice_withAdvice hpair saved bounds hgap
-  obtain ⟨hobservationPlain, hdensityPlain, hcommonPlain, _, _⟩ := bounds
-  have _ := isPolyTime_paddedGenerate saved hobservationPlain hdensityPlain hcommonPlain
+  let p := ComputableInPolyTime.id'
+    (encIn := encProd (encProd encUnary (encProd encBits encUnary)) encBits)
+  have hgen := (isPolyTime_paddedGenerate saved bounds.observation_isPolyTime
+    bounds.density_isPolyTime bounds.common_isPolyTime).comp'
+    ((p.fst'.fst'.prod p.fst'.snd'.snd').prod p.snd')
+  dsimp only at hgen
   have h := PRGStretch.indexed_indistinguishable (κ := List Bool × ℕ)
     (encContext := encProd encBits encUnary) (seedBits := common)
     (generator := fun n context => paddedGenerate n (saved.length n) (observationBound n)
       (densityBound n) (common n) context.2 (saved.evaluate n))
     (count := fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)
-    (choose := fun n => (advice n, choose n))
-    (by realize_ppt) hcommonPlain (isPolyTime_count saved hdensityPlain hcommonPlain)
+    (choose := fun n => (advice n, choose n)) hgen bounds.common_isPolyTime
+    (isPolyTime_count saved bounds.density_isPolyTime bounds.common_isPolyTime)
     (fun adversary hadversary => by
       simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind] using
         hsecure.negligible_encoded (test := fun ((n, context), word) => adversary n context word)
           hadversary)
   refine ⟨choose, hchoose, IndistinguishableWithAdvice.of_negligible_encoded fun test htest => ?_⟩
   unfold amplifiedGenerate
-  refine (h (fun n context word => test ((n, context), word))
-    (htest.congr fun ⟨⟨_, _⟩, _⟩ => rfl)).congr' (Eventually.of_forall fun n => ?_)
-  simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind]
-  rw [length_add_count]
+  exact (h (fun n context word => test ((n, context), word))
+    (htest.congr fun ⟨⟨_, _⟩, _⟩ => rfl)).congr' (Eventually.of_forall fun _ => by
+      simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, length_add_count])
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid
 
@@ -182,10 +191,17 @@ theorem isPolyTime_combinedGenerate {pair : SamplablePair} (saved : pair.SeedRea
       combinedGenerate input.1 (saved.length input.1) (observationBound input.1)
         (densityBound input.1) (common input.1) (saved.evaluate input.1) input.2)
       (encProd encUnary encBits) encBits := by
-  have _ := isPolyTime_size saved.length_isPolyTime hdensity
-  have _ := isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon
-  exact GeneratorXor.isPolyTime_generate (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  unfold combinedGenerate
+  let p : ComputableInPolyTime id (encProd encUnary encBits) _ := .id'
+  let q := ComputableInPolyTime.id'
+    (encIn := encProd (encProd (encProd encUnary encBits) encUnary) encBits)
+  let hsize := (isPolyTime_size saved.length_isPolyTime hdensity).comp' p.fst'
+  let hcom := hcommon.comp' p.fst'
+  have hgen := (isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon).comp'
+    ((q.fst'.fst'.fst'.prod q.fst'.snd').prod q.snd')
+  dsimp only at hgen
+  exact GeneratorXor.isPolyTime_generate hsize hcom ((hsize.unary_mul' hcom).unary_add' (.const 1))
+    hgen p.snd'
 
 /-- The output is one bit longer than the total cost of all the independent seed blocks. -/
 theorem length_combinedGenerate (n sourceBits observationBound densityBound commonBits : ℕ)
@@ -209,15 +225,16 @@ theorem combinedGenerate_indistinguishableWithAdvice {pair : SamplablePair} {gap
       (fun n => uniformList (size (saved.length n) (densityBound n) * common n + 1)) := by
   obtain ⟨choose, hchoose, hsecure⟩ :=
     exists_secure_amplified_choice_withAdvice hpair saved bounds hgap
-  obtain ⟨hobservation, hdensity, hcommon, _, _⟩ := bounds
-  have hsize := isPolyTime_size saved.length_isPolyTime hdensity
+  have hsize := isPolyTime_size saved.length_isPolyTime bounds.density_isPolyTime
   exact GeneratorXor.indistinguishableWithAdvice (choose := choose)
     (count := fun n => size (saved.length n) (densityBound n)) (seedBits := common)
     (outputBits := fun n => size (saved.length n) (densityBound n) * common n + 1)
     (generator := fun n index => amplifiedGenerate n (saved.length n) (observationBound n)
       (densityBound n) (common n) index (saved.evaluate n))
-    hsize hcommon (by realize_ppt)
-    (isPolyTime_amplifiedGenerate saved hobservation hdensity hcommon) hchoose hsecure
+    hsize bounds.common_isPolyTime
+    ((hsize.unary_mul' bounds.common_isPolyTime).unary_add' (.const 1))
+    (isPolyTime_amplifiedGenerate saved bounds.observation_isPolyTime bounds.density_isPolyTime
+      bounds.common_isPolyTime) hchoose hsecure
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid
 
@@ -246,18 +263,16 @@ private theorem SamplablePair.exists_generator (pair : SamplablePair) {gap : ℕ
   obtain ⟨saved⟩ := pair.exists_seedRealization
   obtain ⟨bound, hbound, hfits⟩ := pair.exists_observationBound
   obtain ⟨common, hcommon, _, hge, hsize⟩ := EntropyGrid.exists_common_seedLength
-    (sourceBits := saved.length) (observationBound := bound) (densityBound := densityBound)
-    saved.length_isPolyTime hbound (hdensity)
-  refine ⟨fun n => EntropyGrid.size (saved.length n) (densityBound n) * common n,
+    saved.length_isPolyTime hbound hdensity
+  exact ⟨fun n => EntropyGrid.size (saved.length n) (densityBound n) * common n,
     fun n => EntropyGrid.combinedGenerate n (saved.length n) (bound n) (densityBound n)
       (common n) (saved.evaluate n),
-    by realize_ppt,
+    (EntropyGrid.isPolyTime_size saved.length_isPolyTime hdensity).unary_mul' hcommon,
     fun n => (hge n).trans (Nat.le_mul_of_pos_left _ (EntropyGrid.size_pos ..)),
-    EntropyGrid.isPolyTime_combinedGenerate saved hbound (hdensity) hcommon,
-    fun n seed _ => EntropyGrid.length_combinedGenerate .., fun advice hpair => ?_⟩
-  exact EntropyGrid.combinedGenerate_indistinguishableWithAdvice hpair saved
-    (observationBound := bound) (densityBound := densityBound) (common := common)
-    ⟨hbound, hdensity, hcommon, hfits, hsize⟩ hgap
+    EntropyGrid.isPolyTime_combinedGenerate saved hbound hdensity hcommon,
+    fun _ _ _ => EntropyGrid.length_combinedGenerate ..,
+    fun _ hpair => EntropyGrid.combinedGenerate_indistinguishableWithAdvice hpair saved
+      ⟨hbound, hdensity, hcommon, hfits, hsize⟩ hgap⟩
 
 /-- A samplable pseudoentropy pair with an efficiently resolved gap gives a uniform PRG
 expanding every seed length by one bit. -/
@@ -265,10 +280,9 @@ theorem SamplablePair.HasGap.exists_pseudorandomGenerator {pair : SamplablePair}
     (hpair : pair.HasGap gap) {densityBound : ℕ → ℕ}
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
-    ∃ generator : List Bool → List Bool, PseudorandomGenerator generator (fun n => n + 1) := by
-  obtain ⟨length, generator, hlength, hge, hgenerator, houtput, hsecure⟩ :=
-    pair.exists_generator hdensity hgap
-  exact ⟨_, GeneratorReindex.pseudorandomGenerator hlength hge hgenerator houtput
+    ∃ generator : List Bool → List Bool, PseudorandomGenerator generator (fun n => n + 1) :=
+  let ⟨_, _, hlength, hge, hgenerator, houtput, hsecure⟩ := pair.exists_generator hdensity hgap
+  ⟨_, GeneratorReindex.pseudorandomGenerator hlength hge hgenerator houtput
     (computationallyIndistinguishable_iff_indistinguishableWithAdvice_nil.mpr
       (hsecure _ (hasGap_iff_hasGapWithAdvice_nil.mp hpair)))⟩
 
@@ -280,10 +294,9 @@ theorem SamplablePair.exists_nonuniformPRG {pair : SamplablePair} {gap : ℕ →
     {densityBound : ℕ → ℕ}
     (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
-    ∃ generator : List Bool → List Bool, NonuniformPRG generator (fun n => n + 1) := by
-  obtain ⟨length, generator, hlength, hge, hgenerator, houtput, hsecure⟩ :=
-    pair.exists_generator hdensity hgap
-  exact ⟨_, GeneratorReindex.nonuniformPRG hlength hge hgenerator houtput
+    ∃ generator : List Bool → List Bool, NonuniformPRG generator (fun n => n + 1) :=
+  let ⟨_, _, hlength, hge, hgenerator, houtput, hsecure⟩ := pair.exists_generator hdensity hgap
+  ⟨_, GeneratorReindex.nonuniformPRG hlength hge hgenerator houtput
     fun advice hadvice => hsecure advice (hpair advice hadvice)⟩
 
 end Cslib.Crypto.Pseudoentropy
