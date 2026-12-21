@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.Convex.LorenzHull.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Order.Interval.Set.UnorderedInterval
@@ -31,13 +32,7 @@ open scoped Interval
 
 namespace Cslib.Circuits.Frontier.TensorRank
 
-/-- Planar Euclidean dot product on `ℝ × ℝ`. -/
-@[expose] def dot2 (u v : ℝ × ℝ) : ℝ :=
-  u.1 * v.1 + u.2 * v.2
-
-/-- Planar `2 × 2` determinant on `ℝ × ℝ`. -/
-@[expose] def det2 (u v : ℝ × ℝ) : ℝ :=
-  u.1 * v.2 - u.2 * v.1
+export Cslib.Analysis.Convex.LorenzHull (dot2 det2)
 
 /-- Componentwise negation on `ℝ × ℝ`. -/
 @[expose] def neg2 (z : ℝ × ℝ) : ℝ × ℝ :=

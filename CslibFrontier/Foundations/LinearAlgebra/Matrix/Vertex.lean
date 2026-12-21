@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Set.Finite.Basic
+public import Mathlib.LinearAlgebra.LinearIndependent.Defs
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
+import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Tactic.Linarith
 
@@ -64,6 +66,8 @@ polyhedron has finitely many vertices (`Matrix.setOf_isVertex_finite`).
   midpoint of two distinct feasible points is a vertex.
 * `Cslib.ForMathlib.Matrix.exists_isVertex_of_mulVec_eq_zero`: every nonempty line-free polyhedron
   (`ker A = 0`) admits a vertex.
+* `Cslib.ForMathlib.Matrix.exists_basis_tightRows`: every vertex admits `card ι` tight rows whose
+  normals are linearly independent over `K`.
 * `Matrix.IsVertex.exists_pivot`, `Matrix.IsVertex.eq_of_erase_subset`: existence and uniqueness
   of the pivot.
 * `Matrix.vertexAdj_iff_exists_pivotVertex`, `Matrix.IsVertex.pivotVertex_injOn`.
@@ -432,5 +436,31 @@ theorem exists_isVertex_of_mulVec_eq_zero (hker : ∀ v : ι → K, A *ᵥ v = 0
   have := card_insert_of_notMem hc' ▸ card_le_card hsub
   exact exists_isVertex_of_mulVec_eq_zero hker hx'
 termination_by Fintype.card κ - #(tightRows A b x)
+
+omit [IsStrictOrderedRing K] in
+/-- Every vertex of `{y | A *ᵥ y ≤ b}` admits `card ι` tight rows whose normals are linearly
+independent over `K`. -/
+theorem exists_basis_tightRows (hx : IsVertex A b x) :
+    ∃ σ : ι → κ, (∀ i, σ i ∈ tightRows A b x) ∧ LinearIndependent K (fun i => A (σ i)) := by
+  classical
+  let S : Set (ι → K) := (fun p => A p) '' (tightRows A b x : Set κ)
+  have htop : Submodule.span K S = ⊤ := by_contra fun hne => by
+    obtain ⟨f, hf0, hker⟩ := Submodule.exists_le_ker_of_lt_top _ (lt_top_iff_ne_top.mpr hne)
+    let v : ι → K := fun j => f (Pi.single j 1)
+    have hfv : ∀ r, f r = r ⬝ᵥ v := fun r => (LinearMap.pi_apply_eq_sum_univ f r).trans
+      (Finset.sum_congr rfl fun j _ => by
+        rw [smul_eq_mul, show (fun k => if j = k then (1 : K) else 0) = Pi.single j 1 by
+          funext k; simp [Pi.single_apply, eq_comm]])
+    have hv0 : v = 0 := (isVertex_iff.mp hx).2 v fun p hp =>
+      (hfv (A p)).symm.trans (hker (Submodule.subset_span ⟨p, hp, rfl⟩))
+    exact hf0 (LinearMap.ext fun r => by simp [hfv, hv0])
+  obtain ⟨B, hBsub, hBspan, hBli⟩ := exists_linearIndependent K S
+  have : Fintype B := (((tightRows A b x).finite_toSet.image _).subset hBsub).fintype
+  let e : ι ≃ B := (Fintype.equivOfCardEq (by
+    rw [← Module.finrank_eq_card_basis
+        (Module.Basis.mk hBli (by rw [Subtype.range_coe, hBspan, htop])),
+      Module.finrank_fintype_fun_eq_card])).symm
+  choose σ hσ_mem hσ_eq using fun i : ι => hBsub (e i).property
+  exact ⟨σ, hσ_mem, (funext hσ_eq : (fun i => A (σ i)) = Subtype.val ∘ e) ▸ hBli.comp e e.injective⟩
 
 end Cslib.ForMathlib.Matrix
