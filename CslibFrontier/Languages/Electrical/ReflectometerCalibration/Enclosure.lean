@@ -298,8 +298,7 @@ local notation "ℚi" => QuadraticAlgebra ℚ (-1) 0
 /-- `-1` is not a square in `ℚ`, so `ℚ(i)` is a field. The instance is local: a global field
 structure on `ℚ(i)` would add a second `ℚ`-algebra structure (`DivisionRing.toRatAlgebra`) beside
 the one of `QuadraticAlgebra`. -/
-local instance : Fact (¬ IsSquare (-1 : ℚ)) :=
-  ⟨by rintro ⟨r, hr⟩; nlinarith [mul_self_nonneg r]⟩
+local instance : Fact (¬ IsSquare (-1 : ℚ)) := ⟨not_isSquare_of_neg neg_one_lt_zero⟩
 
 section Map
 

@@ -55,6 +55,7 @@ checked exactly by the kernel; see `CslibFrontierTests.ReflectometerCalibration`
 * `Cslib.Electrical.Reflectometer.OnePortError`, `OnePortError.measure`, `OnePortError.correct`,
   `oslDenom`, `oslSolve`.
 * `OnePortError.toPGL`, `oslMatrix`, `oslMobius`.
+* `inv2`: the closed-form `2 × 2` inverse (`inv2_eq`), used by the corrections.
 * `TwoPortError`, `TwoPortError.measure`, `TwoPortError.correct`, `solt`, `soltNoRx`.
 * `oslErrNum`, `oslErrDen`.
 
@@ -92,6 +93,15 @@ namespace Cslib.Electrical.Reflectometer
 open TwoPort
 
 variable {K : Type*} [Field K]
+
+/-- The `2 × 2` inverse in closed form, `det⁻¹ [[d, -b], [-c, a]]`, so that it computes. -/
+@[expose] def inv2 (A : Matrix (Fin 2) (Fin 2) K) : Matrix (Fin 2) (Fin 2) K :=
+  (A 0 0 * A 1 1 - A 0 1 * A 1 0)⁻¹ • !![A 1 1, -A 0 1; -A 1 0, A 0 0]
+
+/-- `inv2` is the matrix inverse. -/
+theorem inv2_eq (A : Matrix (Fin 2) (Fin 2) K) : inv2 A = A⁻¹ := by
+  rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
+  rfl
 
 /-! ## The two-port 12-term model -/
 
@@ -161,14 +171,12 @@ matrices `reflected` and `incident` (LibreVNA, `calibration.cpp`, line 398), wit
 inverse in closed form, `det⁻¹ [[d, -b], [-c, a]]`, so that it computes. -/
 @[expose] def correct (E : TwoPortError K) (M : Matrix (Fin 2) (Fin 2) K) :
     Matrix (Fin 2) (Fin 2) K :=
-  let a := E.incident M
-  E.reflected M * ((a 0 0 * a 1 1 - a 0 1 * a 1 0)⁻¹ • !![a 1 1, -a 0 1; -a 1 0, a 0 0])
+  E.reflected M * inv2 (E.incident M)
 
 /-- The correction is `b a⁻¹`. -/
 theorem correct_eq (E : TwoPortError K) (M : Matrix (Fin 2) (Fin 2) K) :
     E.correct M = E.reflected M * (E.incident M)⁻¹ := by
-  rw [Matrix.inv_def, Matrix.adjugate_fin_two, Matrix.det_fin_two, Ring.inverse_eq_inv']
-  rfl
+  rw [correct, inv2_eq]
 
 /-- The nondegeneracy of the model at a device `A`: nonzero tracking terms, and the two
 loops of each experiment (source match against the loaded input, and the device's output against
