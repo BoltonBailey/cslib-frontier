@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
+public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.ExactLengthVerifier
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
+import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorListPolyTime
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -55,6 +56,15 @@ bounds the running time of its verifier.
   runs in polynomial time plus `2 ^ O(seedBits)` times a polynomial, plus the time of the check.
 * `Cslib.Complexity.EasyWitness.TableDerandomizer.exists_computableInO_check`: the check against a
   verifier runs in polynomial time plus the time of the verifier.
+* `Cslib.Complexity.EasyWitness.TableDerandomizer.exists_exactLengthVerifier`,
+  `Cslib.Complexity.EasyWitness.TableDerandomizer.exists_exactLengthVerifier_of_unary`,
+  `Cslib.Complexity.EasyWitness.TableDerandomizer.exists_exactLengthVerifier_of_binary`: compile a
+  derandomizer checking against an `ExactLengthVerifier` into an `ExactLengthVerifier` with a
+  unified running-time decomposition.
+* `Cslib.Complexity.EasyWitness.TableDerandomizer.certLength_add_one_le`,
+  `Cslib.Complexity.EasyWitness.TableDerandomizer.time_le_of_domain`,
+  `Cslib.Complexity.EasyWitness.TableDerandomizer.time_le_of_not_domain`: schedule-polymorphic
+  pointwise certificate-length and verifier running-time bounds.
 
 ## References
 
@@ -75,10 +85,27 @@ namespace Cslib.Complexity.EasyWitness
 certificate, unframed. -/
 abbrev encWordCert : (List Bool × List Bool) ↪ List Bool := encProd encBits encBits
 
+/-- The encoding of a word, Merlin's proof, and a coin string for Arthur's test: the word and
+proof bit strings are framed via `encProd`, followed by the unframed coin bits (`encBits`). -/
+abbrev encTestInput : (List Bool × List Bool × List Bool) ↪ List Bool :=
+  encProd encBits (encProd encBits encBits)
+
+/-- The encoding of a word-certificate pair (`encWordCert`), a unary padding bound (`encUnary`),
+and an unframed seed bit string (`encBits`) for the Nisan–Wigderson table generator. -/
+abbrev encGenInput : (((List Bool × List Bool) × ℕ) × List Bool) ↪ List Bool :=
+  encProd (encProd encWordCert encUnary) encBits
+
 /-- The length of the encoding of a word and a certificate. -/
 theorem length_encWordCert (w c : List Bool) :
     (encWordCert (w, c)).length = 2 * w.length + 1 + c.length := by
   simp only [encWordCert, length_encProd, encBits_apply]
+
+/-- If `|w| + 1 ≤ 2 ^ e` and `|c| + 1 ≤ 2 ^ e`, then `|encWordCert (w, c)| + 1 ≤ 2 ^ (e + 2)`. -/
+theorem length_encWordCert_add_one_le_two_pow {w c : List Bool} {e : ℕ}
+    (hw : w.length + 1 ≤ 2 ^ e) (hc : c.length + 1 ≤ 2 ^ e) :
+    (encWordCert (w, c)).length + 1 ≤ 2 ^ (e + 2) := by
+  rw [length_encWordCert, pow_add]
+  omega
 
 /-- **The data of a derandomizing language.** Each field is read on the word `w` of the
 language. -/
@@ -133,13 +160,47 @@ verifier accepts. -/
 @[expose] def language : Set (List Bool) :=
   {w | ∃ c : List Bool, c.length = A.certLength w ∧ A.accepts w c = true}
 
+/-- On a word in the domain, the certificate length is `proofLen w + 2 ^ tableBits w`. -/
+@[simp]
+theorem certLength_of_domain {w : List Bool} (h : A.domain w = true) :
+    A.certLength w = A.proofLen w + 2 ^ A.tableBits w := by
+  simp [certLength, h]
+
+/-- On a word outside the domain, the certificate length is zero. -/
+@[simp]
+theorem certLength_of_not_domain {w : List Bool} (h : A.domain w = false) :
+    A.certLength w = 0 := by
+  simp [certLength, h]
+
 /-- A certificate of the right length carries a table of `2 ^ tableBits` bits. -/
 theorem length_table {w c : List Bool} (hok : A.domain w = true)
     (hc : c.length = A.certLength w) : (A.table w c).length = 2 ^ A.tableBits w := by
-  unfold certLength at hc
-  simp only [hok, ↓reduceIte] at hc
-  unfold table
-  rw [List.length_drop, hc, Nat.add_sub_cancel_left]
+  rw [A.certLength_of_domain hok] at hc
+  rw [table, List.length_drop, hc, Nat.add_sub_cancel_left]
+
+/-- On a word in the domain and a certificate of the right length, the first `ℓ` bits of the table
+have length `ℓ` whenever `ℓ ≤ 2 ^ tableBits w`. -/
+theorem length_take_table {w c : List Bool} {ℓ : ℕ} (hok : A.domain w = true)
+    (hc : c.length = A.certLength w) (hℓ : ℓ ≤ 2 ^ A.tableBits w) :
+    ((A.table w c).take ℓ).length = ℓ := by
+  rw [List.length_take, A.length_table hok hc, Nat.min_eq_left hℓ]
+
+/-- **Pointwise certificate-length bound.** If on a word `w` in the domain the proof length is at
+most `2 ^ e` and the table has at most `e` input bits, with `e + 2 ≤ E`, then
+`A.certLength w + 1 ≤ 2 ^ E`. -/
+theorem certLength_add_one_le {w : List Bool} {e E : ℕ}
+    (hp : A.domain w = true → A.proofLen w ≤ 2 ^ e)
+    (hb : A.domain w = true → A.tableBits w ≤ e)
+    (hE : A.domain w = true → e + 2 ≤ E) :
+    A.certLength w + 1 ≤ 2 ^ E := by
+  cases hok : A.domain w
+  · simp [hok, Nat.one_le_two_pow]
+  · rw [A.certLength_of_domain hok]
+    have h1 : A.proofLen w + 2 ^ A.tableBits w + 1 ≤ 2 ^ (e + 2) := by
+      rw [pow_add]
+      linarith [hp hok, Nat.pow_le_pow_right (by norm_num : 0 < 2) (hb hok),
+        Nat.one_le_two_pow (n := e)]
+    exact h1.trans (Nat.pow_le_pow_right (by norm_num) (hE hok))
 
 /-! ### Polynomial time -/
 
@@ -182,7 +243,7 @@ theorem computableInPolyTime_table (hp : ComputableInPolyTime A.proofLen encBits
 string, when the proof length is (in binary) and the test is. -/
 theorem computableInPolyTime_arthurOnCert (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      A.test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits)) encBool) :
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool) :
     ComputableInPolyTime
       (fun a : (List Bool × List Bool) × List Bool => A.arthurOnCert a.1.1 a.1.2 a.2)
       (encProd encWordCert encBits) encBool := by
@@ -191,6 +252,56 @@ theorem computableInPolyTime_arthurOnCert (hp : ComputableInPolyTime A.proofLen 
     (m := fun a => A.proofLen a.1.1) (by polytime) (by polytime)
   exact htest.comp (g := fun a : (List Bool × List Bool) × List Bool =>
     (a.1.1, a.1.2.take (A.proofLen a.1.1), a.2)) (by polytime)
+
+/-- The number of input bits `⌈log₂ (ℓ (undelimit w))⌉` of the guessed truth tables is computable
+in unary in polynomial time when `ℓ` is computable in binary in polynomial time. -/
+theorem computableInPolyTime_tableBits_of_clog {ℓ : List Bool → ℕ}
+    (htb : ∀ w, A.tableBits w = Nat.clog 2 (ℓ (undelimit w)))
+    (hℓ : ComputableInPolyTime ℓ encBits encNat) :
+    ComputableInPolyTime A.tableBits encBits encUnary :=
+  (funext htb : A.tableBits = _) ▸
+    ComputableInPolyTime.binary_clog_two.comp (hℓ.comp ComputableInPolyTime.undelimit)
+
+/-- **The generator is computable in polynomial time** in the padded instance, the certificate,
+and the seed when `proofLen` is computable in binary and `testSize` and `coinLen` are computable
+in unary. -/
+theorem computableInPolyTime_generator
+    (hp : ComputableInPolyTime A.proofLen encBits encNat)
+    (hS : ComputableInPolyTime A.testSize encBits encUnary)
+    (hm : ComputableInPolyTime A.coinLen encBits encUnary) :
+    ComputableInPolyTime
+      (fun r : ((List Bool × List Bool) × ℕ) × List Bool => A.generator r.1.1.1 r.1.1.2 r.2)
+      encGenInput encBits :=
+  computableInPolyTime_tableGeneratorList
+    (hS.comp (by polytime)) (hm.comp (by polytime))
+    ((A.computableInPolyTime_table hp).comp (by polytime)) (by polytime)
+
+/-- **The padding-capped generator is computable in polynomial time** in the padded instance,
+the certificate, the unary cap `N`, and the seed when `proofLen`, `testSize`, and `coinLen` are
+computable in binary. -/
+theorem computableInPolyTime_generator_min
+    (hp : ComputableInPolyTime A.proofLen encBits encNat)
+    (hS : ComputableInPolyTime A.testSize encBits encNat)
+    (hm : ComputableInPolyTime A.coinLen encBits encNat) :
+    ComputableInPolyTime
+      (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
+        tableGeneratorList (min r.1.2 (A.testSize r.1.1.1)) (min r.1.2 (A.coinLen r.1.1.1))
+          (A.table r.1.1.1 r.1.1.2) r.2)
+      encGenInput encBits :=
+  computableInPolyTime_tableGeneratorList
+    (ComputableInPolyTime.binary_min_unary' (by polytime) (hS.comp (by polytime)))
+    (ComputableInPolyTime.binary_min_unary' (by polytime) (hm.comp (by polytime)))
+    ((A.computableInPolyTime_table hp).comp (by polytime)) (by polytime)
+
+/-- If `seedBits w` is `tableSeedLength (A.tableBits w) (A.testSize w) (A.coinLen w)`, it is
+computable in unary in polynomial time whenever `tableBits`, `testSize`, and `coinLen` are. -/
+theorem computableInPolyTime_seedBits_of_tableSeedLength
+    (hdef : ∀ w, A.seedBits w = tableSeedLength (A.tableBits w) (A.testSize w) (A.coinLen w))
+    (hb : ComputableInPolyTime A.tableBits encBits encUnary)
+    (hS : ComputableInPolyTime A.testSize encBits encUnary)
+    (hm : ComputableInPolyTime A.coinLen encBits encUnary) :
+    ComputableInPolyTime A.seedBits encBits encUnary :=
+  (funext hdef : A.seedBits = _) ▸ computableInPolyTime_tableSeedLength hb hS hm
 
 /-- **The check against a verifier.** If the check of a table is a verifier `V` on the instance
 `undelimit w` and the first `ℓ (undelimit w)` bits of the table, with `ℓ` computable in polynomial
@@ -236,7 +347,7 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
       (encProd encWordCert encBits) encBool)
     (gen' : (List Bool × List Bool) × ℕ → List Bool → List Bool)
     (hgen : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
-      gen' r.1 r.2) (encProd (encProd encWordCert encUnary) encBits) encBits)
+      gen' r.1 r.2) encGenInput encBits)
     (hgen' : ∀ (a : List Bool × List Bool) (z : List Bool), z.length = A.seedBits a.1 →
       gen' (a, 2 ^ A.seedBits a.1) z = A.generator a.1 a.2 z)
     (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
@@ -268,24 +379,159 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
     cases A.domain a.1 <;> rfl
   rw [hacc]
   refine ⟨_, _, CO + 2 * C0, max dO d0, Cs, Ds, hIte, fun w c => ?_⟩
-  have h3 := hTOle (w, c)
-  have h4 := hT0le (w, c)
-  generalize hX : (encWordCert (w, c)).length + 1 = X at h3 h4 ⊢
-  have hX1 : 1 ≤ X := by omega
-  have h1 : CO * X ^ dO ≤ CO * X ^ max dO d0 :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hX1 (le_max_left _ _))
-  have h2 : C0 * X ^ d0 ≤ C0 * X ^ max dO d0 :=
-    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hX1 (le_max_right _ _))
-  have h5 : (CO + 2 * C0) * X ^ max dO d0 =
-      CO * X ^ max dO d0 + 2 * (C0 * X ^ max dO d0) := by ring
-  by_cases hok' : A.domain w = true
-  · by_cases hch : A.check w (A.table w c) = true
-    · simp only [hok', hch, ↓reduceIte]
-      omega
-    · simp only [hok', hch, Bool.false_eq_true, ↓reduceIte]
-      omega
-  · simp only [hok', Bool.false_eq_true, ↓reduceIte]
+  have h1 := (hTOle (w, c)).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_left dO d0)))
+  have h2 := (hT0le (w, c)).trans
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right dO d0)))
+  rw [Nat.add_mul, mul_assoc 2 C0]
+  cases A.domain w
+  · simp only [Bool.false_eq_true, ↓reduceIte]
     omega
+  · cases A.check w (A.table w c) <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+
+/-! ### Compiling to an exact-length verifier and pointwise time bounds -/
+
+/-- **Compiling a derandomizer against an exact-length verifier.** When the table has
+`⌈log₂ (V.witnessLen (undelimit w))⌉` input bits, the check runs `V` on the prefix of length
+`V.witnessLen (undelimit w)`, the domain, proof length, Arthur's test, and seed length are
+polynomial-time, and the generator agrees on `2 ^ seedBits`-padded inputs with a polynomial-time
+map `gen'`, the derandomizer compiles to an `ExactLengthVerifier` `W` with `W.witnessLen =
+A.certLength`, `W.language = A.language`, and running time bounded by a polynomial in the encoded
+pair plus (on the domain) `V.time` and `2 ^ O(seedBits)` times a polynomial. -/
+theorem exists_exactLengthVerifier (V : ExactLengthVerifier)
+    (htb : ∀ w, A.tableBits w = Nat.clog 2 (V.witnessLen (undelimit w)))
+    (hchk : ∀ w t, A.check w t = V.verify (undelimit w, t.take (V.witnessLen (undelimit w))))
+    (hok : ComputableInPolyTime A.domain encBits encBool)
+    (hp : ComputableInPolyTime A.proofLen encBits encNat)
+    (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
+    (gen' : (List Bool × List Bool) × ℕ → List Bool → List Bool)
+    (hgen : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
+      gen' r.1 r.2) encGenInput encBits)
+    (hgen' : ∀ (a : List Bool × List Bool) (z : List Bool), z.length = A.seedBits a.1 →
+      gen' (a, 2 ^ A.seedBits a.1) z = A.generator a.1 a.2 z)
+    (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
+    ∃ (W : ExactLengthVerifier) (C d Cs Ds : ℕ),
+      W.witnessLen = A.certLength ∧
+      W.language = A.language ∧
+      ∀ w c : List Bool, W.time (w, c) ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
+        if A.domain w = true then
+          V.time (undelimit w, (A.table w c).take (V.witnessLen (undelimit w))) +
+            Cs * 2 ^ (Ds * A.seedBits w) * ((encWordCert (w, c)).length + 1) ^ Ds
+        else 0 := by
+  obtain ⟨TG, SG, CG, dG, hcheck, hTGle⟩ := A.exists_computableInO_check (ℓ := V.witnessLen)
+    hchk hp V.witnessLen_polyTime V.verify_computableInO
+  obtain ⟨T, S', C, d, Cs, Ds, hO, hT⟩ := A.exists_computableInO_accepts hok hcheck
+    (A.computableInPolyTime_arthurOnCert hp htest) gen' hgen hgen' hseed
+  refine ⟨⟨A.certLength, fun a => A.accepts a.1 a.2, T, S',
+    A.computableInPolyTime_certLength hok hp
+      (A.computableInPolyTime_tableBits_of_clog htb V.witnessLen_polyTime), hO⟩,
+    C + CG, max d dG, Cs, Ds, rfl, Set.ext fun w => ExactLengthVerifier.mem_language_iff _ w,
+    fun w c => ?_⟩
+  have h1 := hT w c
+  have hd : C * ((encWordCert (w, c)).length + 1) ^ d ≤
+      C * ((encWordCert (w, c)).length + 1) ^ max d dG :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_left _ _))
+  have hdG : TG (w, c) ≤ CG * ((encWordCert (w, c)).length + 1) ^ max d dG :=
+    (hTGle (w, c)).trans
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_right _ _)))
+  rw [Nat.add_mul]
+  cases hok' : A.domain w <;> simp only [hok', Bool.false_eq_true, ↓reduceIte] at h1 ⊢ <;> omega
+
+/-- Compiling a derandomizer whose `testSize` and `coinLen` are computable in unary. -/
+theorem exists_exactLengthVerifier_of_unary (V : ExactLengthVerifier)
+    (htb : ∀ w, A.tableBits w = Nat.clog 2 (V.witnessLen (undelimit w)))
+    (hchk : ∀ w t, A.check w t = V.verify (undelimit w, t.take (V.witnessLen (undelimit w))))
+    (hok : ComputableInPolyTime A.domain encBits encBool)
+    (hp : ComputableInPolyTime A.proofLen encBits encNat)
+    (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
+    (hS : ComputableInPolyTime A.testSize encBits encUnary)
+    (hm : ComputableInPolyTime A.coinLen encBits encUnary)
+    (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
+    ∃ (W : ExactLengthVerifier) (C d Cs Ds : ℕ),
+      W.witnessLen = A.certLength ∧
+      W.language = A.language ∧
+      ∀ w c : List Bool, W.time (w, c) ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
+        if A.domain w = true then
+          V.time (undelimit w, (A.table w c).take (V.witnessLen (undelimit w))) +
+            Cs * 2 ^ (Ds * A.seedBits w) * ((encWordCert (w, c)).length + 1) ^ Ds
+        else 0 :=
+  A.exists_exactLengthVerifier V htb hchk hok hp htest (fun b σ => A.generator b.1.1 b.1.2 σ)
+    (A.computableInPolyTime_generator hp hS hm) (fun _ _ _ => rfl) hseed
+
+/-- Compiling a derandomizer whose `testSize` and `coinLen` are computable in binary and bounded
+by `2 ^ seedBits`. -/
+theorem exists_exactLengthVerifier_of_binary (V : ExactLengthVerifier)
+    (htb : ∀ w, A.tableBits w = Nat.clog 2 (V.witnessLen (undelimit w)))
+    (hchk : ∀ w t, A.check w t = V.verify (undelimit w, t.take (V.witnessLen (undelimit w))))
+    (hok : ComputableInPolyTime A.domain encBits encBool)
+    (hp : ComputableInPolyTime A.proofLen encBits encNat)
+    (htest : ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
+      A.test a.1 a.2.1 a.2.2) encTestInput encBool)
+    (hS : ComputableInPolyTime A.testSize encBits encNat)
+    (hm : ComputableInPolyTime A.coinLen encBits encNat)
+    (hS_le : ∀ w, A.testSize w ≤ 2 ^ A.seedBits w)
+    (hm_le : ∀ w, A.coinLen w ≤ 2 ^ A.seedBits w)
+    (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
+    ∃ (W : ExactLengthVerifier) (C d Cs Ds : ℕ),
+      W.witnessLen = A.certLength ∧
+      W.language = A.language ∧
+      ∀ w c : List Bool, W.time (w, c) ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
+        if A.domain w = true then
+          V.time (undelimit w, (A.table w c).take (V.witnessLen (undelimit w))) +
+            Cs * 2 ^ (Ds * A.seedBits w) * ((encWordCert (w, c)).length + 1) ^ Ds
+        else 0 :=
+  A.exists_exactLengthVerifier V htb hchk hok hp htest
+    (fun b σ => tableGeneratorList (min b.2 (A.testSize b.1.1)) (min b.2 (A.coinLen b.1.1))
+      (A.table b.1.1 b.1.2) σ)
+    (A.computableInPolyTime_generator_min hp hS hm)
+    (fun a _ _ => by
+      rw [TableDerandomizer.generator, Nat.min_eq_right (hS_le a.1), Nat.min_eq_right (hm_le a.1)])
+    hseed
+
+/-- **Pointwise time bound in the domain.** Given the decomposition from
+`exists_exactLengthVerifier`, if `A.domain w = true`, the encoded pair has length `< 2 ^ eX`,
+`A.seedBits w ≤ eS`, the check verifier takes time at most `CV * 2 ^ eV`, and `E` dominates
+`d * eX`, `eV`, and `Ds * eS + Ds * eX`, then `T ≤ (C + CV + Cs) * 2 ^ E`. -/
+theorem time_le_of_domain {T C d Cs Ds CV eX eS eV E : ℕ} {w c : List Bool} {tv : ℕ}
+    (hok : A.domain w = true)
+    (hT : T ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
+      if A.domain w = true then
+        tv + Cs * 2 ^ (Ds * A.seedBits w) * ((encWordCert (w, c)).length + 1) ^ Ds
+      else 0)
+    (hX : (encWordCert (w, c)).length + 1 ≤ 2 ^ eX)
+    (hS : A.seedBits w ≤ eS)
+    (hV : tv ≤ CV * 2 ^ eV)
+    (hd : d * eX ≤ E) (heV : eV ≤ E) (hDs : Ds * eS + Ds * eX ≤ E) :
+    T ≤ (C + CV + Cs) * 2 ^ E := by
+  simp only [hok, ↓reduceIte] at hT
+  have hpow {a b : ℕ} (h : a ≤ b) : 2 ^ a ≤ 2 ^ b := Nat.pow_le_pow_right (by norm_num) h
+  have h1 : C * ((encWordCert (w, c)).length + 1) ^ d ≤ C * 2 ^ E := by
+    refine Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left hX d).trans ?_)
+    rw [← pow_mul, mul_comm]
+    exact hpow hd
+  have h2 : tv ≤ CV * 2 ^ E := hV.trans (Nat.mul_le_mul_left _ (hpow heV))
+  have h3 : Cs * 2 ^ (Ds * A.seedBits w) * ((encWordCert (w, c)).length + 1) ^ Ds ≤ Cs * 2 ^ E := by
+    rw [mul_assoc]
+    refine Nat.mul_le_mul_left _ ((Nat.mul_le_mul (hpow (Nat.mul_le_mul_left _ hS))
+      (Nat.pow_le_pow_left hX Ds)).trans ?_)
+    rw [← pow_mul, mul_comm eX Ds, ← pow_add]
+    exact hpow hDs
+  rw [Nat.add_mul, Nat.add_mul]
+  omega
+
+/-- **Pointwise time bound outside the domain.** When `A.domain w = false` and
+`c.length = A.certLength w`, the running-time decomposition collapses to
+`C * (2 * (w.length + 1)) ^ d`. -/
+theorem time_le_of_not_domain {T C d : ℕ} {w c : List Bool} {rest : ℕ}
+    (hok : A.domain w = false) (hc : c.length = A.certLength w)
+    (hT : T ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
+      if A.domain w = true then rest else 0) :
+    T ≤ C * (2 * (w.length + 1)) ^ d := by
+  simp only [hok, Bool.false_eq_true, ↓reduceIte, add_zero, length_encWordCert, hc,
+    A.certLength_of_not_domain hok] at hT
+  simpa only [show 2 * w.length + 1 + 0 + 1 = 2 * (w.length + 1) by omega] using hT
 
 end TableDerandomizer
 

@@ -10,16 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomizer
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.QPMA
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorListPolyTime
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Foundations.Data.Nat.Quasipolynomial
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.PolyTime -- shake: keep
 
 /-!
 # The quasi-polynomial derandomizing language
@@ -123,85 +117,6 @@ namespace Derandomizer
 
 variable (M : QPMA) (V : QuasiPolyVerifier) (g Λ : ℕ → ℕ)
 
-/-! ### Polynomial time -/
-
-/-- The instance in a word is computable in polynomial time. -/
-private theorem computableInPolyTime_instOf : ComputableInPolyTime instOf encBits encBits :=
-  ComputableInPolyTime.dropDelimited.comp ComputableInPolyTime.dropDelimited
-
-/-- The advice in a word is computable in polynomial time. -/
-private theorem computableInPolyTime_adviceOf : ComputableInPolyTime adviceOf encBits encBits :=
-  ComputableInPolyTime.undelimit.comp ComputableInPolyTime.dropDelimited
-
-/-- The length of the instance in a word is computable in unary in polynomial time. -/
-private theorem computableInPolyTime_length_instOf :
-    ComputableInPolyTime (fun w : List Bool => (instOf w).length) encBits encUnary :=
-  ComputableInPolyTime.length_bits.comp computableInPolyTime_instOf
-
-/-- The domain of the derandomizer is computable in polynomial time. -/
-private theorem computableInPolyTime_domain :
-    ComputableInPolyTime (derandomizer M V g Λ).domain encBits encBool := by
-  have hx : ComputableInPolyTime (fun w : List Bool => (undelimit w).length) encBits encUnary :=
-    ComputableInPolyTime.length_bits.comp ComputableInPolyTime.undelimit
-  have hz := computableInPolyTime_length_instOf
-  change ComputableInPolyTime (fun w => decide ((undelimit w).length + 2 ≤ (instOf w).length))
-    encBits encBool
-  fun_prop
-
-/-- The proof length is computable in polynomial time, in binary. -/
-private theorem computableInPolyTime_proofLen :
-    ComputableInPolyTime (derandomizer M V g Λ).proofLen encBits encNat :=
-  M.proofLen_polyTime.comp computableInPolyTime_length_instOf
-
-/-- The number of bits of the tables is computable in unary in polynomial time. -/
-private theorem computableInPolyTime_tableBits :
-    ComputableInPolyTime (derandomizer M V g Λ).tableBits encBits encUnary :=
-  ComputableInPolyTime.binary_clog_two.comp
-    (V.witnessLen_polyTime.comp ComputableInPolyTime.undelimit)
-
-/-- Arthur's test is polynomial-time in the word, the proof and the coins. -/
-private theorem computableInPolyTime_test :
-    ComputableInPolyTime (fun a : List Bool × List Bool × List Bool =>
-      (derandomizer M V g Λ).test a.1 a.2.1 a.2.2) (encProd encBits (encProd encBits encBits))
-      encBool := by
-  refine M.arthur_polyTime.comp (encInp_mk_polyTime ?_ ?_ ?_ ?_)
-  · exact computableInPolyTime_instOf.comp (by polytime)
-  · exact computableInPolyTime_adviceOf.comp (by polytime)
-  · polytime
-  · polytime
-
-/-- The generator, on the instance padded by a unary number `N`: polynomial-time in the instance,
-the certificate, the padding and the seed. It reads the test size and the number of coins through
-their minimum with `N`, which is the identity when `N` is large. -/
-private theorem computableInPolyTime_generator (hg : ComputableInPolyTime g encUnary encUnary) :
-    ComputableInPolyTime
-      (fun r : ((List Bool × List Bool) × ℕ) × List Bool =>
-        tableGeneratorList (min r.1.2 (2 ^ g (instOf r.1.1.1).length))
-          (min r.1.2 (M.coinLen (instOf r.1.1.1).length))
-          ((derandomizer M V g Λ).table r.1.1.1 r.1.1.2) r.2)
-      (encProd (encProd encWordCert encUnary) encBits) encBits := by
-  have hw : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool => r.1.1)
-      (encProd (encProd encWordCert encUnary) encBits) encWordCert := by polytime
-  have hN : ComputableInPolyTime (fun r : ((List Bool × List Bool) × ℕ) × List Bool => r.1.2)
-      (encProd (encProd encWordCert encUnary) encBits) encUnary := by polytime
-  have hz : ComputableInPolyTime
-      (fun r : ((List Bool × List Bool) × ℕ) × List Bool => (instOf r.1.1.1).length)
-      (encProd (encProd encWordCert encUnary) encBits) encUnary :=
-    computableInPolyTime_length_instOf.comp (by polytime)
-  have htable := ((derandomizer M V g Λ).computableInPolyTime_table
-    (computableInPolyTime_proofLen M V g Λ)).comp hw
-  refine computableInPolyTime_tableGeneratorList
-    (ComputableInPolyTime.binary_min_unary' hN
-      (ComputableInPolyTime.binary_two_pow.comp (hg.comp hz)))
-    (ComputableInPolyTime.binary_min_unary' hN (M.coinLen_polyTime.comp hz))
-    htable ?_
-  polytime
-
-/-- The number of seed bits is computable in unary in polynomial time. -/
-private theorem computableInPolyTime_seedBits (hΛ : ComputableInPolyTime Λ encUnary encUnary) :
-    ComputableInPolyTime (derandomizer M V g Λ).seedBits encBits encUnary :=
-  hΛ.comp computableInPolyTime_length_instOf
-
 /-! ### Certificate length and running time -/
 
 /-- On a word in the domain, `log₂ |w| + 1 ≥ 2`. -/
@@ -213,152 +128,34 @@ private theorem two_le_of_domain {w : List Bool} (h : (derandomizer M V g Λ).do
   have : 1 ≤ Nat.log 2 w.length := Nat.le_log_of_pow_le (by norm_num) (by omega)
   omega
 
-/-- A word outside the domain has certificate length zero. -/
-private theorem certLength_of_not {w : List Bool} (h : ¬ (derandomizer M V g Λ).domain w = true) :
-    (derandomizer M V g Λ).certLength w = 0 := by
-  simp [TableDerandomizer.certLength, h]
+/-- For `u ≥ 2`, `u ^ e + 2 ≤ u ^ (e + 3)`. -/
+private theorem pow_add_two_le {u : ℕ} (hu : 2 ≤ u) (e : ℕ) : u ^ e + 2 ≤ u ^ (e + 3) := by
+  have h1 : 1 ≤ u ^ e := Nat.one_le_pow e u (by omega)
+  exact (show u ^ e + 2 ≤ 3 * u ^ e by omega).trans (Nat.mul_pow_le_pow_of_add_le hu (by omega))
 
 /-- **The certificates are quasi-polynomially long.** -/
 private theorem exists_certLength_le :
     ∃ B' : ℕ, 1 ≤ B' ∧ ∀ w : List Bool,
       (derandomizer M V g Λ).certLength w + 1 ≤ 2 ^ (Nat.log 2 w.length + 1) ^ B' := by
   obtain ⟨B, hB⟩ := V.witnessLen_lt
-  refine ⟨max (max M.k B + 1) 1 + 1, by omega, fun w => ?_⟩
-  by_cases hok : (derandomizer M V g Λ).domain w = true
-  · have hu := two_le_of_domain M V g Λ hok
-    set u := Nat.log 2 w.length + 1 with hu_def
-    have hlog : ∀ y : List Bool, y.length ≤ w.length → Nat.log 2 y.length + 1 ≤ u :=
-      fun y hy => Nat.add_le_add_right (Nat.log_mono_right hy) 1
-    have hproof : QuasiPolyBound u (M.proofLen (instOf w).length) M.k := by
-      have h1 := M.len_le (instOf w).length
-      have h2 : (Nat.log 2 (instOf w).length + 1) ^ M.k ≤ u ^ M.k :=
-        Nat.pow_le_pow_left
-          (hlog _ ((length_dropDelimited_le _).trans (length_dropDelimited_le _))) _
-      exact (le_trans (Nat.le_add_right _ _) h1).trans (Nat.pow_le_pow_right (by norm_num) h2)
-    have htab : QuasiPolyBound u (2 ^ Nat.clog 2 (V.witnessLen (undelimit w))) B := by
-      have h1 : V.witnessLen (undelimit w) ≤ 2 ^ u ^ B := by
-        have h2 := hB (undelimit w)
-        have h3 : (Nat.log 2 (undelimit w).length + 1) ^ B ≤ u ^ B :=
-          Nat.pow_le_pow_left (hlog _ (length_undelimit_le w)) _
-        have h4 := Nat.pow_le_pow_right (by norm_num : 0 < 2) h3
-        omega
-      exact Nat.pow_le_pow_right (by norm_num) (Nat.clog_le_of_le_pow h1)
-    have := (hproof.add hu htab).add hu (QuasiPolyBound.const hu 1)
-    simp only [TableDerandomizer.certLength, hok, ↓reduceIte]
-    exact this
-  · rw [certLength_of_not M V g Λ hok]
-    exact Nat.one_le_two_pow
-
-/-- A certificate of the right length makes the encoded pair quasi-polynomially long. -/
-private theorem quasiPolyBound_length_encWordCert {u B : ℕ} (hu : 2 ≤ u) (hB : 1 ≤ B)
-    {w c : List Bool}
-    (hw : w.length + 1 ≤ 2 ^ u) (hc : c.length + 1 ≤ 2 ^ u ^ B) :
-    QuasiPolyBound u ((encWordCert (w, c)).length + 1) (B + 2) := by
-  rw [length_encWordCert]
-  have h1 : 2 ^ u ≤ 2 ^ u ^ B := Nat.pow_le_pow_right (by norm_num)
-    (by simpa using Nat.pow_le_pow_right (by omega : 1 ≤ u) hB)
-  have h2 : 1 ≤ 2 ^ u ^ B := Nat.one_le_two_pow
-  have h3 : u ^ B + 3 ≤ u ^ (B + 2) := by
-    have : 1 ≤ u ^ B := Nat.one_le_pow _ _ (by omega)
-    have h4 : 4 ≤ u ^ 2 := by nlinarith
-    rw [pow_add]
-    nlinarith [Nat.mul_le_mul_left (u ^ B) h4]
-  have h4 : 2 ^ (u ^ B + 3) = 8 * 2 ^ u ^ B := by rw [pow_add]; ring
-  calc 2 * w.length + 1 + c.length + 1 ≤ 2 ^ (u ^ B + 3) := by omega
-    _ ≤ 2 ^ u ^ (B + 2) := Nat.pow_le_pow_right (by norm_num) h3
-
-/-- On a word in the domain, the check of the table and the enumeration of the seeds take
-quasi-polynomial time. -/
-private theorem exists_quasiPolyBound_run {TG : List Bool × List Bool → ℕ}
-    {CG dG Cs Ds cΛ eΛ : ℕ} (B : ℕ) (hTGle : ∀ a, TG a ≤ CG * ((encWordCert a).length + 1) ^ dG)
-    (hΛle : ∀ n, Λ n ≤ cΛ * (Nat.log 2 n + 1) ^ eΛ) :
-    ∃ E : ℕ, ∀ w c : List Bool, 2 ≤ Nat.log 2 w.length + 1 →
-      (derandomizer M V g Λ).domain w = true →
-      c.length = (derandomizer M V g Λ).certLength w →
-      QuasiPolyBound (Nat.log 2 w.length + 1) ((encWordCert (w, c)).length + 1) (B + 2) →
-      QuasiPolyBound (Nat.log 2 w.length + 1)
-        (TG (w, c) + V.time (undelimit w, ((derandomizer M V g Λ).table w c).take
-            (V.witnessLen (undelimit w))) +
-          Cs * 2 ^ (Ds * Λ (instOf w).length) * ((encWordCert (w, c)).length + 1) ^ Ds) E := by
-  obtain ⟨CV, kV, hTV⟩ := V.time_le
-  refine ⟨CG + (B + 2 + dG) + (kV + CV) + Cs + (eΛ + Ds * cΛ) + (B + 2 + Ds) + 10,
-    fun w c hu2 hok hc hX => ?_⟩
-  set A := derandomizer M V g Λ
-  set u := Nat.log 2 w.length + 1 with hu_def
-  have hlog : ∀ y : List Bool, y.length ≤ w.length → Nat.log 2 y.length + 1 ≤ u :=
-    fun y hy => Nat.add_le_add_right (Nat.log_mono_right hy) 1
-  -- the run of `V` on the witness in the table
-  have hy : ((A.table w c).take (V.witnessLen (undelimit w))).length =
-      V.witnessLen (undelimit w) := List.length_take_of_le (by
-        rw [A.length_table hok hc]; exact Nat.le_pow_clog (by norm_num) _)
-  have tV : QuasiPolyBound u
-      (V.time (undelimit w, (A.table w c).take (V.witnessLen (undelimit w)))) (kV + CV) := by
-    refine QuasiPolyBound.of_le_mul hu2 ((hTV _ _ hy).trans (Nat.mul_le_mul_left _ ?_))
-    exact Nat.pow_le_pow_right (by norm_num)
-      (Nat.pow_le_pow_left (hlog _ (length_undelimit_le w)) _)
-  have tG : QuasiPolyBound u (TG (w, c)) (max CG (B + 2 + dG) + 1) :=
-    (hTGle (w, c)).trans ((QuasiPolyBound.const hu2 CG).mul hu2 (hX.pow hu2 dG))
-  have hz : Ds * Λ (instOf w).length ≤ Ds * cΛ * u ^ eΛ := mul_assoc Ds cΛ _ ▸
-    Nat.mul_le_mul_left _ ((hΛle _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
-      (hlog _ ((length_dropDelimited_le _).trans (length_dropDelimited_le _))) _)))
-  have t2a : QuasiPolyBound u (2 ^ (Ds * Λ (instOf w).length)) (eΛ + Ds * cΛ) :=
-    Nat.pow_le_pow_right (by norm_num) (hz.trans (Nat.mul_pow_le_pow_of_add_le hu2 (by omega)))
-  have t2 := ((QuasiPolyBound.const hu2 Cs).mul hu2 t2a).mul hu2 (hX.pow hu2 Ds)
-  exact QuasiPolyBound.mono hu2 ((tG.add hu2 tV).add hu2 t2) (by omega)
-
-/-- **The verifier runs in quasi-polynomial time on certificates of the right length**, when `g`
-and `Λ` are computable in unary in polynomial time, `Λ` dominates `g` and the logarithm of the
-number of coins, and `Λ` is polylogarithmic. -/
-private theorem exists_time_le (hg : ComputableInPolyTime g encUnary encUnary)
-    (hΛ : ComputableInPolyTime Λ encUnary encUnary) (hΛS : ∀ n, g n ≤ Λ n)
-    (hΛm : ∀ n, M.coinLen n ≤ 2 ^ Λ n) {cΛ eΛ : ℕ}
-    (hΛle : ∀ n, Λ n ≤ cΛ * (Nat.log 2 n + 1) ^ eΛ) :
-    ∃ (T' S' : List Bool × List Bool → ℕ),
-      ComputableInOWithOutput
-        (fun a : List Bool × List Bool => (derandomizer M V g Λ).accepts a.1 a.2)
-        encWordCert encBool T' S' ∧
-      ∃ C k : ℕ, ∀ w c : List Bool, c.length = (derandomizer M V g Λ).certLength w →
-        T' (w, c) ≤ C * 2 ^ (Nat.log 2 w.length + 1) ^ k := by
-  set A := derandomizer M V g Λ
-  have hp := computableInPolyTime_proofLen M V g Λ
-  obtain ⟨TG, SG, CG, dG, hcheck, hTGle⟩ := A.exists_computableInO_check (ℓ := V.witnessLen)
-    (fun _ _ => rfl) hp V.witnessLen_polyTime V.verify_computableInO
-  obtain ⟨T', S', C, d, Cs, Ds, hO, hT'⟩ := A.exists_computableInO_accepts
-    (computableInPolyTime_domain M V g Λ) hcheck
-    (A.computableInPolyTime_arthurOnCert hp (computableInPolyTime_test M V g Λ))
-    (fun b σ => tableGeneratorList (min b.2 (2 ^ g (instOf b.1.1).length))
-      (min b.2 (M.coinLen (instOf b.1.1).length)) (A.table b.1.1 b.1.2) σ)
-    (computableInPolyTime_generator M V g Λ hg)
-    (fun a σ _ => by
-      simp only [A, TableDerandomizer.generator, derandomizer]
-      rw [Nat.min_eq_right (Nat.pow_le_pow_right (by norm_num) (hΛS _)),
-        Nat.min_eq_right (hΛm _)])
-    (computableInPolyTime_seedBits M V g Λ hΛ)
-  obtain ⟨B, hB1, hB⟩ := exists_certLength_le M V g Λ
-  obtain ⟨E, hrun⟩ := exists_quasiPolyBound_run M V g Λ (Cs := Cs) (Ds := Ds) B hTGle hΛle
-  refine ⟨T', S', hO, C * 4 ^ d + 1, C + (B + 2 + d) + E + 20, fun w c hc => ?_⟩
-  set u := Nat.log 2 w.length + 1 with hu_def
-  have h := hT' w c
-  by_cases hok : A.domain w = true
-  · have hu2 := two_le_of_domain M V g Λ hok
-    have hX := quasiPolyBound_length_encWordCert hu2 hB1
-      (Nat.lt_pow_succ_log_self (by norm_num) _) (by rw [hc]; exact hB w)
-    simp only [hok, ↓reduceIte] at h
-    have hbound : T' (w, c) ≤ 2 ^ u ^ (C + (B + 2 + d) + E + 20) :=
-      h.trans (QuasiPolyBound.mono hu2 (((QuasiPolyBound.const hu2 C).mul hu2
-        (hX.pow hu2 d)).add hu2 (hrun w c hu2 hok hc hX)) (by omega))
-    exact hbound.trans (Nat.le_mul_of_pos_left _ (by omega))
-  · -- outside the domain the certificate is empty, and the time is polynomial in `|w|`
-    simp only [hok, Bool.false_eq_true, ↓reduceIte, add_zero] at h
-    rw [length_encWordCert, hc, certLength_of_not M V g Λ hok,
-      show 2 * w.length + 1 + 0 + 1 = 2 * (w.length + 1) by ring, mul_pow, ← mul_assoc] at h
-    calc T' (w, c) ≤ C * 2 ^ d * (w.length + 1) ^ d := h
-      _ ≤ C * 2 ^ d * (2 ^ d * 2 ^ u ^ (d + 1)) :=
-          Nat.mul_le_mul_left _ (pow_succ_le_mul_two_pow_log d _)
-      _ = C * 4 ^ d * 2 ^ u ^ (d + 1) := by rw [show (4 : ℕ) = 2 * 2 by rfl, mul_pow]; ring
-      _ ≤ (C * 4 ^ d + 1) * 2 ^ u ^ (C + (B + 2 + d) + E + 20) :=
-          Nat.mul_le_mul (Nat.le_succ _)
-            (Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right (by omega) (by omega)))
+  set K := max M.k B
+  refine ⟨K + 3, by omega, fun w => ?_⟩
+  set u := Nat.log 2 w.length + 1
+  have hlog {y : List Bool} (hy : y.length ≤ w.length) : Nat.log 2 y.length + 1 ≤ u :=
+    Nat.add_le_add_right (Nat.log_mono_right hy) 1
+  refine (derandomizer M V g Λ).certLength_add_one_le (e := u ^ K) (fun _ => ?_) (fun _ => ?_)
+    (fun hok => pow_add_two_le (two_le_of_domain M V g Λ hok) K)
+  · exact ((Nat.le_add_right _ _).trans (M.len_le _)).trans <|
+      Nat.pow_le_pow_right (by norm_num) <|
+        (Nat.pow_le_pow_left (hlog ((length_dropDelimited_le _).trans (length_dropDelimited_le _)))
+          M.k).trans (Nat.pow_le_pow_right (by omega) (le_max_left _ _))
+  · refine Nat.clog_le_of_le_pow ?_
+    have := hB (undelimit w)
+    have : 2 ^ (Nat.log 2 (undelimit w).length + 1) ^ B ≤ 2 ^ u ^ K :=
+      Nat.pow_le_pow_right (by norm_num : 0 < 2)
+        ((Nat.pow_le_pow_left (hlog (length_undelimit_le w)) B).trans
+          (Nat.pow_le_pow_right (by omega) (le_max_right M.k B)))
+    omega
 
 /-- **The quasi-polynomial derandomizing language is in `NQuasiP`.** Here `g` and `Λ` are
 computable in unary in polynomial time, `Λ` dominates `g` and the logarithm of the number of coins
@@ -369,23 +166,65 @@ theorem language_mem_NQuasiP (hg : ComputableInPolyTime g encUnary encUnary)
     (hΛm : ∀ n, M.coinLen n ≤ 2 ^ Λ n) {cΛ eΛ : ℕ}
     (hΛle : ∀ n, Λ n ≤ cΛ * (Nat.log 2 n + 1) ^ eΛ) :
     (derandomizer M V g Λ).language ∈ NQuasiP encBits := by
-  obtain ⟨T', S', hO, C, k, hT'⟩ := exists_time_le M V g Λ hg hΛ hΛS hΛm hΛle
-  obtain ⟨B, -, hB⟩ := exists_certLength_le M V g Λ
-  let W : QuasiPolyVerifier :=
-    { witnessLen := (derandomizer M V g Λ).certLength
-      verify := fun a => (derandomizer M V g Λ).accepts a.1 a.2
-      time := T'
-      space := S'
-      witnessLen_polyTime := (derandomizer M V g Λ).computableInPolyTime_certLength
-        (computableInPolyTime_domain M V g Λ) (computableInPolyTime_proofLen M V g Λ)
-        (computableInPolyTime_tableBits M V g Λ)
-      verify_computableInO := hO
-      witnessLen_lt := ⟨B, hB⟩
-      time_le := ⟨C, k, hT'⟩ }
-  have h : (derandomizer M V g Λ).language = W.language :=
-    Set.ext fun w => (W.mem_language_iff w).symm
-  rw [h]
-  exact W.language_mem_NQuasiP
+  set A := derandomizer M V g Λ
+  have hlen : ComputableInPolyTime (fun w : List Bool => (instOf w).length) encBits encUnary := by
+    polytime [instOf]
+  obtain ⟨W, C, d, Cs, Ds, hWlen, hWlang, hWtime⟩ := A.exists_exactLengthVerifier_of_binary
+    V.toExactLengthVerifier (fun _ => rfl) (fun _ _ => rfl) (by polytime [A, derandomizer, instOf])
+    (M.proofLen_polyTime.comp hlen)
+    (M.arthur_polyTime.comp (encInp_mk_polyTime (by polytime [instOf]) (by polytime [adviceOf])
+      (by polytime) (by polytime)))
+    (ComputableInPolyTime.binary_two_pow.comp (hg.comp hlen)) (M.coinLen_polyTime.comp hlen)
+    (fun _ => Nat.pow_le_pow_right (by norm_num) (hΛS _)) (fun _ => hΛm _) (hΛ.comp hlen)
+  obtain ⟨B, hB1, hB⟩ := exists_certLength_le M V g Λ
+  obtain ⟨CV, kV, hTV⟩ := V.time_le
+  set K := B + 3 + d + kV + eΛ + Ds * cΛ + Ds + 1
+  rw [← hWlang]
+  refine (QuasiPolyVerifier.mk W ⟨B, hWlen ▸ hB⟩
+    ⟨C * 4 ^ d + CV + Cs, K, fun w c hc => ?_⟩).language_mem_NQuasiP
+  rw [hWlen] at hc
+  set u := Nat.log 2 w.length + 1
+  cases hok : A.domain w
+  · have hT := A.time_le_of_not_domain hok hc (hWtime w c)
+    rw [mul_pow, ← mul_assoc] at hT
+    calc W.time (w, c) ≤ C * 2 ^ d * (2 ^ d * 2 ^ u ^ (d + 1)) :=
+          hT.trans (Nat.mul_le_mul_left _ (pow_succ_le_mul_two_pow_log d _))
+      _ = C * (2 ^ d * 2 ^ d) * 2 ^ u ^ (d + 1) := by ring
+      _ = C * 4 ^ d * 2 ^ u ^ (d + 1) := congrArg (fun t => C * t * _) (mul_pow 2 2 d).symm
+      _ ≤ (C * 4 ^ d + CV + Cs) * 2 ^ u ^ K :=
+          Nat.mul_le_mul (by omega)
+            (Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right (by omega) (by omega)))
+  · have hu2 : 2 ≤ u := two_le_of_domain M V g Λ hok
+    have hlog {y : List Bool} (hy : y.length ≤ w.length) : Nat.log 2 y.length + 1 ≤ u :=
+      Nat.add_le_add_right (Nat.log_mono_right hy) 1
+    have hX : (encWordCert (w, c)).length + 1 ≤ 2 ^ u ^ (B + 3) := by
+      have hw : w.length + 1 ≤ 2 ^ u ^ B :=
+        (show w.length + 1 ≤ 2 ^ u from Nat.lt_pow_succ_log_self (by norm_num) w.length).trans
+          (Nat.pow_le_pow_right (by norm_num)
+            (by simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 1 ≤ u) hB1))
+      exact (length_encWordCert_add_one_le_two_pow hw (hc ▸ hB w)).trans
+        (Nat.pow_le_pow_right (by norm_num) (pow_add_two_le hu2 B))
+    have hS : A.seedBits w ≤ cΛ * u ^ eΛ :=
+      (hΛle _).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
+        (hlog ((length_dropDelimited_le _).trans (length_dropDelimited_le _))) _))
+    have hV : V.time (undelimit w, (A.table w c).take (V.witnessLen (undelimit w))) ≤
+        CV * 2 ^ u ^ kV :=
+      (hTV _ _ (A.length_take_table hok hc (Nat.le_pow_clog (by norm_num) _))).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num)
+          (Nat.pow_le_pow_left (hlog (length_undelimit_le w)) _)))
+    have hDs : Ds * (cΛ * u ^ eΛ) + Ds * u ^ (B + 3) ≤ u ^ K := by
+      have h1 : Ds * (cΛ * u ^ eΛ) ≤ Ds * cΛ * u ^ max eΛ (B + 3) :=
+        (mul_assoc Ds cΛ _).symm.trans_le
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_left eΛ (B + 3))))
+      have h2 := Nat.mul_le_mul_left Ds
+        (Nat.pow_le_pow_right (by omega : 0 < u) (le_max_right eΛ (B + 3)))
+      exact ((Nat.add_le_add h1 h2).trans_eq (Nat.add_mul (Ds * cΛ) Ds _).symm).trans
+        (Nat.mul_pow_le_pow_of_add_le hu2 (by omega))
+    exact (A.time_le_of_domain hok (hWtime w c) hX hS hV
+      (Nat.mul_pow_le_pow_of_add_le hu2 (by omega))
+      (Nat.pow_le_pow_right (by omega) (by omega)) hDs).trans
+      (Nat.mul_le_mul_right _ (Nat.add_le_add_right
+        (Nat.add_le_add_right (Nat.le_mul_of_pos_right C (by positivity)) CV) Cs))
 
 end Derandomizer
 
