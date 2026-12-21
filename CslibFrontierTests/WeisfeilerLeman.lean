@@ -49,6 +49,7 @@ open FirstOrder Language Structure SimpleGraph Cslib.ForMathlib.SimpleGraph
 open Cslib.Logic.FO
 open Cslib.Tests.ColorRefinement
 open Cslib.Tests.FOPebbleGames
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 /-! ### `C₆` vs `C₃ ⊕ C₃`: `1`-WL agrees forever, `2`-WL agrees at round `0` and separates at `1` -/
 
@@ -98,7 +99,7 @@ theorem wlColoring_one_edge_cycleGraph_six_ne_sum :
         (![.inl 0, .inl 1] : Fin 2 → Fin 3 ⊕ Fin 3) := by
   intro h
   obtain ⟨_, hmset⟩ := wlColoring_succ_eq_iff.1 h
-  obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
+  obtain ⟨f, hf⟩ := exists_apply_eq_iff_map_univ_eq.2 hmset
   have hatom := tupleAtom_eq_iff.1 (wlStepProfile_eq_iff.1 (hf (f.symm (.inl 2)))).1
   rw [Equiv.apply_symm_apply] at hatom
   have hadj0 : (cycleGraph 6).Adj 0 (f.symm (.inl 2)) := by
@@ -178,7 +179,7 @@ theorem wlHistogram_two_one_cycleGraph_six_ne_sum :
   obtain ⟨h0, hmset⟩ := wlColoring_succ_eq_iff.1 hu
   obtain ⟨_, hadj01_iff⟩ := (wlColoring_zero_eq_iff.1 h0) 0 1
   have hadj01 : (cycleGraph 6).Adj (u 0) (u 1) := hadj01_iff.2 (sum_adj_inl.2 (by decide))
-  obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
+  obtain ⟨f, hf⟩ := exists_apply_eq_iff_map_univ_eq.2 hmset
   have hatom := tupleAtom_eq_iff.1 (wlStepProfile_eq_iff.1 (hf (f.symm (.inl 2)))).1
   rw [Equiv.apply_symm_apply] at hatom
   have hadj0v : (cycleGraph 6).Adj (u 0) (f.symm (.inl 2)) := by
@@ -242,7 +243,7 @@ theorem rank_one_c3_agrees_but_wlHistogram_two_one_ne :
     exact ⟨![0, 0], rfl⟩
   obtain ⟨u, hu⟩ := mem_wlHistogram.1 hmem
   obtain ⟨_, hmset⟩ := wlColoring_succ_eq_iff.1 hu
-  obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2 hmset
+  obtain ⟨f, hf⟩ := exists_apply_eq_iff_map_univ_eq.2 hmset
   have hadj : ∀ z : Fin 4, (starGraph (0 : Fin 4)).Adj 0 z →
       (pathGraph 4).Adj (u 0) (f.symm z) := by
     intro z hz

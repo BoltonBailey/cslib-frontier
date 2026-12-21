@@ -103,6 +103,7 @@ public section
 namespace Cslib.Crypto.Protocols.FNPPSI
 
 open Cslib Cslib.Crypto Cslib.Probability
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 open scoped ENNReal NNReal
 
 variable {N : ℕ}
@@ -554,7 +555,7 @@ private theorem exists_perm_labels {nY : ℕ} (X : Finset (ZMod N)) {ys : Fin nY
       simp [hi]
     · rw [List.getElem_append_right (by simpa using hi)]
       simp [hi]
-  refine (Equiv.exists_apply_eq_iff_map_univ_eq (f := fun i : Fin nY => L[(i : ℕ)]?)
+  refine (exists_apply_eq_iff_map_univ_eq (f := fun i : Fin nY => L[(i : ℕ)]?)
     (g := fun j => if ys j ∈ X then some (ys j) else none)).2 ?_
   simpa only [Fin.univ_val_map, hsim] using Multiset.coe_eq_coe.2 hreal.symm
 

@@ -64,6 +64,8 @@ public section
 
 namespace Cslib
 
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
+
 namespace CAT0
 
 /-! ### Points at fraction `t` -/
@@ -238,8 +240,8 @@ instance _root_.Cslib.CompleteCAT0Space.piLp {ι : Type*} [Fintype ι] {X : ι �
     [∀ i, MetricSpace (X i)] [∀ i, CompleteCAT0Space (X i)] : CompleteCAT0Space (PiLp 2 X) where
   exists_mid x v := by
     refine ⟨WithLp.toLp 2 fun i => mid (x i) (v i), fun z => ?_⟩
-    rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum,
-      PiLp.dist_sq_eq_sum, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum,
+    rw [dist_sq_eq_sum, dist_sq_eq_sum, dist_sq_eq_sum,
+      dist_sq_eq_sum, Finset.mul_sum, Finset.mul_sum, Finset.mul_sum,
       ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
     exact Finset.sum_le_sum fun i _ => isPointAt_mid (x i) (v i) (z i)
 

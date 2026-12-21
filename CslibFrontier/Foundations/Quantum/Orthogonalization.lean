@@ -41,7 +41,7 @@ The proof follows §3 of the paper, with its two lemmas made explicit in finite 
   argument.
 * **Polar decomposition** (Lemma 3.2). The rows `√λ_{a,k} (U_a e_k)ᴴ` of the selected pairs form a
   square matrix `y` with `yᴴ y = ∑_a q_a M_a`. Its polar decomposition `y = R |y|`, with `R`
-  unitary (`Matrix.exists_polar`), gives the projective measurement
+  unitary (`Cslib.ForMathlib.Matrix.exists_polar`), gives the projective measurement
   `P_a = Rᴴ T_a R`, where `T_a` projects onto the selected pairs with outcome `a`, and
   `|y| P_a |y| = q_a M_a`.
 * **Estimate.** `Cslib.Quantum.Measurement.sum_norm_sub_sq_le_of_dilation` turns these data into
@@ -65,6 +65,7 @@ public section
 
 open Matrix Finset
 open Cslib.ForMathlib.Finset (exists_card_eq_sum_mul_le)
+open Cslib.ForMathlib.Matrix (exists_polar)
 open scoped MatrixOrder ComplexOrder BigOperators
 
 namespace Cslib.Quantum
@@ -195,7 +196,7 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
     ext s s'
     by_cases hss : s = s' <;> simp [T, Matrix.sum_apply, Matrix.one_apply, hss]
   obtain ⟨R, h, hR1, hR2, hh0, hhh, hyR, hle⟩ :=
-    Matrix.exists_polar y (by rw [Fintype.card_coe, hS])
+    exists_polar y (by rw [Fintype.card_coe, hS])
   have hqMle : yᴴ * y ≤ 1 := by
     rw [hyy, Matrix.le_iff, ← M.sum_effect, ← sum_sub_distrib]
     refine posSemidef_sum _ fun a _ => ?_

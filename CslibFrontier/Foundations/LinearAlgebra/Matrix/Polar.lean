@@ -18,27 +18,29 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral -- shake: keep
 # Unitary extension and polar decomposition of matrices
 
 An isometry `V : n × ι`, `Vᴴ V = 1`, whose columns are placed at injective positions extends to a
-unitary (`Matrix.exists_unitary_extension`): extend the orthonormal columns to an orthonormal
-basis. Consequently a square matrix `y : m × n` with `|m| = |n|` has a **polar decomposition**
-`y = R |y|` with `R` unitary and `|y| ≥ 0`, `|y|² = yᴴ y` (`Matrix.exists_polar`): in an eigenbasis
-of `yᴴ y` the columns of `y` are orthogonal, the normalized nonzero ones form an isometry, and
-`R` extends it.
+unitary (`Cslib.ForMathlib.Matrix.exists_unitary_extension`): extend the orthonormal columns to an
+orthonormal basis. Consequently a square matrix `y : m × n` with `|m| = |n|` has a **polar
+decomposition** `y = R |y|` with `R` unitary and `|y| ≥ 0`, `|y|² = yᴴ y`
+(`Cslib.ForMathlib.Matrix.exists_polar`): in an eigenbasis of `yᴴ y` the columns of `y` are
+orthogonal, the normalized nonzero ones form an isometry, and `R` extends it.
 
 ## Main results
 
-* `Matrix.exists_unitary_extension`: an isometry extends to a unitary.
-* `Matrix.exists_polar`: polar decomposition of a square matrix; `yᴴ y ≤ 1` gives `|y| ≤ 1`.
-* `Matrix.IsHermitian.exists_isometry_of_mul_self`: a Hermitian projection is `E Eᴴ` for an
-  isometry `E`.
-* `Matrix.exists_singular_value_decomposition`: rectangular diagonalization in orthonormal bases.
+* `Cslib.ForMathlib.Matrix.exists_unitary_extension`: an isometry extends to a unitary.
+* `Cslib.ForMathlib.Matrix.exists_polar`: polar decomposition of a square matrix; `yᴴ y ≤ 1` gives
+  `|y| ≤ 1`.
+* `Cslib.ForMathlib.Matrix.IsHermitian.exists_isometry_of_mul_self`: a Hermitian projection is
+  `E Eᴴ` for an isometry `E`.
+* `Cslib.ForMathlib.Matrix.exists_singular_value_decomposition`: rectangular diagonalization in
+  orthonormal bases.
 -/
 
 public section
 
-open Finset
+open Finset Matrix
 open scoped ComplexOrder MatrixOrder
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 private theorem orthonormal_columns {m n : Type*} [Fintype m] [DecidableEq n]
     (V : Matrix m n ℂ) (hV : Vᴴ * V = 1) :
@@ -185,4 +187,4 @@ theorem exists_singular_value_decomposition {m n : Type*} [Fintype m] [Fintype n
       ite_mul, one_mul, zero_mul]
   · simp [hcolumns, hk]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

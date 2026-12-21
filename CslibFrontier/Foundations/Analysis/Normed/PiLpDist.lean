@@ -15,18 +15,19 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 # Squared distances in finite `ℓ²` products of metric spaces
 
 The squared distance in a finite `ℓ²` product of pseudometric spaces is the sum of the squared
-distances of the coordinates (`PiLp.dist_sq_eq_sum`). Mathlib's `PiLp.dist_sq_eq_of_L2` is the
-version for normed groups. Moved from `CslibFrontier/Foundations/Geometry/CAT0/Basic.lean`, so
-that metric constructions on `ℓ²` products need not import the CAT(0) layer.
+distances of the coordinates (`Cslib.ForMathlib.PiLp.dist_sq_eq_sum`). Mathlib's
+`PiLp.dist_sq_eq_of_L2` is the version for normed groups. Moved from
+`CslibFrontier/Foundations/Geometry/CAT0/Basic.lean`, so that metric constructions on `ℓ²` products
+need not import the CAT(0) layer.
 
 ## Main results
 
-* `PiLp.dist_sq_eq_sum`: the squared distance is the sum over the coordinates.
+* `Cslib.ForMathlib.PiLp.dist_sq_eq_sum`: the squared distance is the sum over the coordinates.
 -/
 
 public section
 
-namespace PiLp
+namespace Cslib.ForMathlib.PiLp
 
 /-- The squared distance in a finite `ℓ²` product of metric spaces is the sum of the squared
 distances of the coordinates. (`PiLp.dist_sq_eq_of_L2` is the version for normed groups.) -/
@@ -37,4 +38,4 @@ theorem dist_sq_eq_sum {ι : Type*} [Fintype ι] {X : ι → Type*}
     ← Real.rpow_mul (Finset.sum_nonneg fun i _ => by positivity)]
   norm_num
 
-end PiLp
+end Cslib.ForMathlib.PiLp

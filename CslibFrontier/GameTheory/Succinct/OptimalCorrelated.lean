@@ -128,6 +128,7 @@ public section
 namespace Cslib.GameTheory.Succinct
 
 open Finset Function
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 /-! ### 1. Symmetrization and compact LP for symmetric games -/
 
@@ -255,7 +256,7 @@ theorem profileSym_eq_iff_exists_perm (s₁ s₂ : ι → A) :
     profileSym s₁ = profileSym s₂ ↔ ∃ π : Equiv.Perm ι, s₁ ∘ π = s₂ := by
   rw [← Sym.coe_injective.eq_iff]
   simpa only [profileSym, Sym.coe_mk, eq_comm (a := Finset.univ.val.map s₁), funext_iff,
-    Function.comp_apply] using (Equiv.exists_apply_eq_iff_map_univ_eq (f := s₂) (g := s₁)).symm
+    Function.comp_apply] using (exists_apply_eq_iff_map_univ_eq (f := s₂) (g := s₁)).symm
 
 omit [Fintype A] in
 /-- Every action multiset `h : Sym A (Fintype.card ι)` is realized by at least one pure profile. -/

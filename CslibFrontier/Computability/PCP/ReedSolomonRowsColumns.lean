@@ -50,6 +50,7 @@ namespace Cslib.PCP
 open Polynomial Code Module
 open Cslib.ForMathlib.Polynomial
   (degree_eval_lt_mul_iff existsUnique_eval_eq_of_natDegree_pos)
+open Cslib.ForMathlib.Polynomial.Bivariate
 open scoped Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
@@ -280,7 +281,7 @@ theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
   have hEdegX := (Bivariate.natDegree_swap_le_iff E _).2 fun j =>
     natDegree_le_pred_of_degree_lt (hEX j)
   have hEdegY := natDegree_le_pred_of_degree_lt hEY
-  obtain ⟨Q, _, hQX, hQY, hQcol, hQrow⟩ := Bivariate.exists_quotient_of_slice_mul
+  obtain ⟨Q, _, hQX, hQY, hQcol, hQrow⟩ := exists_quotient_of_slice_mul
     (rX := a - 1) (rY := b - 1) A B hE
     ((Bivariate.natDegree_swap_le_iff N _).2 fun j => natDegree_le_pred_of_degree_lt (hNX j))
     (natDegree_le_pred_of_degree_lt hNY) hsize (by omega) (by omega)
@@ -292,11 +293,11 @@ theorem exists_bivariate_agree_on_grid_slices [DecidableEq F] (A B : Finset F)
     (Nat.sub_le_sub_left hEdegY _).trans <|
       (show B.card - E.natDegree ≤ (B.filter fun y => E.eval (C y) ≠ 0).card by
         simpa only [Bivariate.swap_swap_apply, ← Bivariate.eval_C_eq_map_swap] using
-          Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero B
+          card_sub_natDegree_swap_le_filter_map_ne_zero B
             ((map_ne_zero_iff Bivariate.swap Bivariate.swap.injective).2 hE)).trans
         (Finset.card_le_card (Finset.monotone_filter_right B hQrow)),
     (Nat.sub_le_sub_left hEdegX _).trans
-      ((Bivariate.card_sub_natDegree_swap_le_filter_map_ne_zero A hE).trans
+      ((card_sub_natDegree_swap_le_filter_map_ne_zero A hE).trans
         (Finset.card_le_card (Finset.monotone_filter_right A hQcol)))⟩
 
 private theorem card_filter_eval_ne_le_twice [DecidableEq F] (A S : Finset F)

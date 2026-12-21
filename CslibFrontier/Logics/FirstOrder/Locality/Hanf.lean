@@ -72,6 +72,7 @@ function symbols.
 public section
 
 open FirstOrder Language Structure
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_card_fiber_eq)
 
 namespace Cslib.Logic.FO.Locality
 
@@ -126,7 +127,7 @@ private theorem exists_equiv_compl {α β Q : Type*} [Finite α] {κa : α → Q
     rw [card_compl_fiber, card_compl_fiber]
     dsimp only [A, B] at hAB hAsBt h1 h2
     omega
-  exact Equiv.exists_apply_eq_iff_card_fiber_eq.2 key
+  exact exists_apply_eq_iff_card_fiber_eq.2 key
 
 /-! ### Hanf-equivalence -/
 

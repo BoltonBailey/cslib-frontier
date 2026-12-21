@@ -22,10 +22,10 @@ pebble `j` to each element.
 
 Two positions have the same counting type exactly when Duplicator wins the `n`-round bijective
 `k`-pebble game between them (`countingType_eq_iff`, via `genPebbleType_eq_iff` and
-`Equiv.exists_apply_eq_iff_map_univ_eq`). Every counting type is defined by a counting Hintikka
-formula (`countingHintikka`, instantiating `GenHintikkaStep`), which says how many moves of each
-pebble reach each type. Together with `GenPebbleWins.realize_iff`, this gives the **game
-characterization of `C^k`** on finite structures (`bijPebbleWins_iff_forall_realize_iff`,
+`Cslib.ForMathlib.Equiv.exists_apply_eq_iff_map_univ_eq`). Every counting type is defined by a
+counting Hintikka formula (`countingHintikka`, instantiating `GenHintikkaStep`), which says how many
+moves of each pebble reach each type. Together with `GenPebbleWins.realize_iff`, this gives the
+**game characterization of `C^k`** on finite structures (`bijPebbleWins_iff_forall_realize_iff`,
 `bijPebbleWinsForever_iff_forall_realize_iff`).
 
 The hard direction needs finite structures, not only finitely many relation symbols. In the empty
@@ -72,6 +72,8 @@ public section
 universe u v w w'
 
 open FirstOrder Language Structure
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
+open Cslib.ForMathlib.Multiset (map_univ_eq_iff_card_fiber_eq)
 
 namespace Cslib.Logic.FO
 
@@ -109,7 +111,7 @@ private theorem mapUnivProfile_eq_iff_countingStep [Fintype M] [Fintype N] {α :
     (f : M → α) (g : N → α) :
     mapUnivProfile f = mapUnivProfile g ↔
       QuantGameStep.Step (Q := FiniteVariable.CountingQuant) fun c d => f c = g d := by
-  rw [mapUnivProfile, mapUnivProfile, ← Equiv.exists_apply_eq_iff_map_univ_eq]
+  rw [mapUnivProfile, mapUnivProfile, ← exists_apply_eq_iff_map_univ_eq]
   exact exists_congr fun _ => forall_congr' fun _ => eq_comm
 
 /-- Two positions in finite structures have the same `k`-variable counting rank-`n` type exactly
@@ -156,7 +158,7 @@ private theorem realize_countingHintikkaStep [Finite (Σ l, L.Relations l)] [Fin
     FiniteVariable.GenFormula.realize_all, FiniteVariable.GenFormula.realize_iSup,
     hχ, Set.encard_ofPred, ENat.card_eq_coe_natCard, Nat.cast_inj,
     Subtype.forall, Subtype.exists, Multiset.mem_toFinset, exists_prop, exists_eq_right']
-  rw [Multiset.map_univ_eq_iff_card_fiber_eq]
+  rw [map_univ_eq_iff_card_fiber_eq]
 
 /-- The `k`-variable counting Hintikka formula of a rank-`n` counting type of positions with placed
 pebbles `S`: a counting formula of quantifier rank at most `n` with free variables in `S`,

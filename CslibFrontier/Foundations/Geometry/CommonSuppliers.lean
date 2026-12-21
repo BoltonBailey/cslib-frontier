@@ -55,6 +55,7 @@ constructs them for members of a Hadamard class.
 public section
 
 open Finset Metric Cslib.CAT0
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 namespace Cslib.Placement
 
@@ -90,10 +91,10 @@ private theorem sqrt_sum_dist_sq_le {X ι : Type*} [MetricSpace X] [Fintype ι]
     (fun q => dist (w q.2) (u q.2)) (fun _ => dist_nonneg) (fun q => dist_triangle4 _ _ _ _)
   simp only [Fintype.sum_prod_type] at h
   have h1 : ∑ g : ι, ∑ _g' : ι, dist (u g) (w g) ^ 2 = Fintype.card ι * dist u w ^ 2 := by
-    simp [PiLp.dist_sq_eq_sum, Finset.mul_sum]
+    simp [dist_sq_eq_sum, Finset.mul_sum]
   have h2 : ∑ _g : ι, ∑ g' : ι, dist (w g') (u g') ^ 2 = Fintype.card ι * dist u w ^ 2 := by
     rw [Finset.sum_comm]
-    simp [PiLp.dist_sq_eq_sum, Finset.mul_sum, dist_comm]
+    simp [dist_sq_eq_sum, Finset.mul_sum, dist_comm]
   rw [h1, h2, Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_sq dist_nonneg] at h
   linarith
 
@@ -102,7 +103,7 @@ private theorem isometry_translate {X G : Type*} [MetricSpace X] [Fintype G] [Ad
     Isometry fun w : PiLp 2 (fun _ : G => X) =>
       (WithLp.toLp 2 fun g => w (g + a) : PiLp 2 fun _ : G => X) :=
   Isometry.of_dist_eq fun w w' => (pow_left_inj₀ dist_nonneg dist_nonneg two_ne_zero).1 (by
-    rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum]
+    rw [dist_sq_eq_sum, dist_sq_eq_sum]
     exact Equiv.sum_comp (Equiv.addRight a) fun g => dist (w g) (w' g) ^ 2)
 
 /-- Points of an `ℓ²` power whose coordinates are within `√c` are within `√(|G| c)`. -/
@@ -110,7 +111,7 @@ private theorem dist_le_sqrt_card_mul {X G : Type*} [MetricSpace X] [Fintype G]
     {u w : PiLp 2 fun _ : G => X} {c : ℝ} (h : ∀ g, dist (u g) (w g) ^ 2 ≤ c) :
     dist u w ≤ √(Fintype.card G * c) := by
   refine Real.le_sqrt_of_sq_le ?_
-  rw [PiLp.dist_sq_eq_sum]
+  rw [dist_sq_eq_sum]
   simpa using Finset.sum_le_card_nsmul univ _ c fun g _ => h g
 
 /-- The coordinate exchange (`Cslib.CAT0.expect_dist_sq_le_sum_expect_update`) for the arrays of
@@ -163,7 +164,7 @@ private theorem le_sum_dist_shift_sq {X : Type*} [MetricSpace X] [CompleteCAT0Sp
       (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)).1 (by linarith)
   have h3 := sum_mul_le_sum_shift fun g => w g
   rw [← hnG] at h3
-  simp only [PiLp.dist_sq_eq_sum]
+  simp only [dist_sq_eq_sum]
   refine le_of_mul_le_mul_left ?_ hnG0
   calc nG * (κ ^ 2 * nG * d) = (nG * κ) ^ 2 * d := by ring
     _ ≤ (∑ g, ∑ g', dist (w g) (w g') ^ 2) * d := by gcongr

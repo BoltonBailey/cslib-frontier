@@ -31,6 +31,7 @@ namespace Cslib.CAT0
 
 open Finset
 open Cslib.ForMathlib.WithLp (prod_dist_sq_eq_add)
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 variable {I H Z : Type*} [Finite I] [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
@@ -65,7 +66,7 @@ theorem exists_finite_hilbert_segment_coordinates [Dist Z] (p : I → H)
     exact ⟨div_nonneg (by dsimp [L]; linarith) hpos.le,
       (div_le_one hpos).mpr (by dsimp [L]; linarith)⟩
   refine ⟨n, 2 * L / D, div_pos hpos hD, fun i k => γ (t i k), fun i j => ?_⟩
-  rw [← hq, PiLp.dist_sq_eq_sum]
+  rw [← hq, dist_sq_eq_sum]
   apply sum_congr rfl
   intro k _
   rw [hγ _ (ht i k) _ (ht j k)]

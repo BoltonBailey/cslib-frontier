@@ -56,6 +56,7 @@ variable {n : ℕ}
 
 
 open Finset
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_card_fiber_eq)
 
 
 /-! ### Rank in a subset -/
@@ -310,7 +311,7 @@ open scoped Classical in
 /-- The reordering of positions that moves `P` into the middle block of `Q`. -/
 private noncomputable def reorder (Q P : Finset (Fin n)) (b i : ℕ) : Equiv.Perm (Fin n) :=
   if h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card then
-    Classical.choose (Equiv.exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h))
+    Classical.choose (exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h))
   else 1
 
 private theorem dstPart_reorder {Q P : Finset (Fin n)} {b i : ℕ}
@@ -318,7 +319,7 @@ private theorem dstPart_reorder {Q P : Finset (Fin n)} {b i : ℕ}
     (p : Fin n) : dstPart Q b i (reorder Q P b i p) = srcPart Q P b p := by
   unfold reorder
   rw [dite_eq_left h]
-  exact Classical.choose_spec (Equiv.exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h)) p
+  exact Classical.choose_spec (exists_apply_eq_iff_card_fiber_eq.2 (card_srcPart_eq h)) p
 
 private theorem reorder_mem_iff {Q P : Finset (Fin n)} {b i : ℕ}
     (h : P ⊆ Q ∧ P.card = i ∧ b + i ≤ Q.card)

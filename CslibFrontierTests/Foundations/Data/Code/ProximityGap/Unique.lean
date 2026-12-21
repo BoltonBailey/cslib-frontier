@@ -44,6 +44,7 @@ namespace CslibFrontierTests.Foundations.Data.Code.ProximityGap.Unique
 
 open Cslib Cslib.Code Finset Polynomial
 open scoped Polynomial.Bivariate
+open Cslib.ForMathlib.Polynomial.Bivariate (exists_quotient_of_slice_mul)
 
 instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
@@ -63,7 +64,7 @@ example :
   have hdegY : (g * Y).natDegree ≤ 1 := by
     rw [natDegree_mul hg X_ne_zero]
     simp [g]
-  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := Bivariate.exists_quotient_of_slice_mul
+  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := exists_quotient_of_slice_mul
     (rX := 0) (rY := 1) A A hg hdegX hdegY (by decide) (by simp [hgX]) (by simp [g])
     (rows := fun y => C y) (cols := fun _ => X)
     (fun _ _ => ⟨by simp, by simp [Polynomial.map_mul]⟩)

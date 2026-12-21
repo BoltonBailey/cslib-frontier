@@ -94,6 +94,7 @@ public section
 namespace Cslib.HypergraphMultiCut
 
 open Finset Matrix SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (mem_bag_of_mem_treeSide_and_notMem)
 open scoped BigOperators
 
 universe uV uE uι uκ
@@ -572,7 +573,7 @@ private theorem disjoint_sideVerts [Fintype V] {H : Hypergraph V E} (D : H.BagDe
   obtain ⟨_, t', ht', hvt'⟩ := (mem_sideVerts_iff D).mp hv'
   have ht'_not : t' ∉ D.isTree.treeSide u c :=
     Set.disjoint_left.mp (D.isTree.disjoint_treeSide_of_adj hu hu' hne).symm ht'
-  exact hc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hu ht ht'_not hvt hvt').1
+  exact hc (mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hu ht ht'_not hvt hvt').1
 
 private theorem mem_treeSide_parent {T : SimpleGraph ι} (hT : T.IsTree) {c t : ι} (hct : c ≠ t) :
     t ∈ hT.treeSide (hT.parent t c) c := by
@@ -689,8 +690,7 @@ theorem exists_balanced_bag_separator [Fintype V] [Finite ι] [DecidableEq V]
       intro v hv
       obtain ⟨hvc, t, ht, hvt⟩ := (mem_sideVerts_iff D).mp hv
       by_contra hnot
-      exact hvc (SimpleGraph.mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hcu ht hnot hvt
-        (hhome v)).1
+      exact hvc (mem_bag_of_mem_treeSide_and_notMem D.toSimpleGraph hcu ht hnot hvt (hhome v)).1
     have hle : f u ≤ ∑ t ∈ Finset.univ.filter (fun t => t ∈ D.isTree.treeSide u c), wTree t := by
       calc f u ≤ ∑ v ∈ Finset.univ.filter (fun v => home v ∈ D.isTree.treeSide u c), w v :=
             Finset.sum_le_sum_of_subset fun v hv =>

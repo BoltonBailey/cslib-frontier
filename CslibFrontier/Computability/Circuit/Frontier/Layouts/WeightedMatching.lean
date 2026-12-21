@@ -21,8 +21,8 @@ import Mathlib.Tactic.Ring
 Extends `CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching` to fractional `(1, 1)`
 straddle weights `λ ∈ [0, 1]` on a clean sub-matching `M_clean ⊆ M` of a loopless cubic multigraph:
 
-* Lifting `SimpleGraph.exists_isMatching_mul_eight_ge` to loopless edge-simple cubic multigraphs
-  (`Multigraph.exists_isMatching_seven_eighths`).
+* Lifting `Cslib.ForMathlib.SimpleGraph.exists_isMatching_mul_eight_ge` to loopless edge-simple
+  cubic multigraphs (`Multigraph.exists_isMatching_seven_eighths`).
 * An exact natural-number prefix slack bound (`ncard_edgeCut_add_inactive_le_matchingCost`) showing
   that every clean `(1, 1)` pair whose high-score outer edges do *not* both stay on the prefix cut
   already saves at least `1` cut edge below `matchingCost`.
@@ -66,6 +66,7 @@ public section
 namespace Cslib.Circuits.Frontier.Multigraph
 
 open Set
+open Cslib.ForMathlib.SimpleGraph (exists_isMatching_mul_eight_ge)
 
 section CubicMatching
 
@@ -129,7 +130,7 @@ theorem exists_isMatching_seven_eighths [Finite V] (hloop : G.Loopless)
       rcases Sym2.eq_iff.mp he with ⟨hs, ht⟩ | ⟨hs, ht⟩
       · exact ⟨e, Or.inl hs, by simp [otherEnd, hs, ht]⟩
       · exact ⟨e, Or.inr ht, by simp [otherEnd, hs, hvw.symm]⟩
-  obtain ⟨M_sg, hM_sg, h78⟩ := G.toSimpleGraph.exists_isMatching_mul_eight_ge h3_simple
+  obtain ⟨M_sg, hM_sg, h78⟩ := exists_isMatching_mul_eight_ge G.toSimpleGraph h3_simple
   let M : Set E := {e | M_sg.Adj (G.src e) (G.tgt e)}
   have hM : G.IsMatching M := fun e₁ he₁ e₂ he₂ hne =>
     Set.disjoint_left.mpr fun v hv₁ hv₂ => hne <| by

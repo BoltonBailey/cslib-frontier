@@ -17,12 +17,13 @@ Mapping a list through an injective function does not move the first occurrence 
 
 ## Main results
 
-* `List.idxOf_map_of_injective`: `(l.map f).idxOf (f a) = l.idxOf a` for injective `f`.
+* `Cslib.ForMathlib.List.idxOf_map_of_injective`: `(l.map f).idxOf (f a) = l.idxOf a` for injective
+  `f`.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 /-- Mapping a list through an injective function preserves the first index of every element. -/
 theorem idxOf_map_of_injective {α β : Type*} [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
@@ -33,6 +34,6 @@ theorem idxOf_map_of_injective {α β : Type*} [BEq α] [LawfulBEq α] [BEq β] 
   | cons x l ih =>
     have hbeq : (f x == f a) = (x == a) := by
       rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, hf.eq_iff]
-    simp only [map_cons, idxOf_cons, ih, hbeq]
+    simp only [List.map_cons, List.idxOf_cons, ih, hbeq]
 
-end List
+end Cslib.ForMathlib.List

@@ -33,6 +33,7 @@ public section
 namespace Cslib.Complexity.Plesnik
 
 open Cslib.Logic.PL
+open Cslib.ForMathlib.List (idxOf_map_of_injective)
 
 private theorem compact_width (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 3) :
     ∀ c ∈ φ.compact, c.length = 3 := by
@@ -200,7 +201,7 @@ private theorem relayIdx_transport (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 
       ℕ × NumericOccurrence := (k.1.val, numericOccurrence k.2)
   change ((Layout.relayNames (indexedFormula φ h)).map f).idxOf (f (j, o)) =
     (Layout.relayNames (indexedFormula φ h)).idxOf (j, o)
-  exact List.idxOf_map_of_injective (fun _ _ hab =>
+  exact idxOf_map_of_injective (fun _ _ hab =>
     Prod.ext (Fin.ext (congrArg Prod.fst hab)) (numericOccurrence_inj (congrArg Prod.snd hab))) _ _
 
 private theorem numericSpan_eq (φ : CNF ℕ) (h : ∀ c ∈ φ, c.length = 3)

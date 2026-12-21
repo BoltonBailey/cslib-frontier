@@ -39,8 +39,8 @@ register_result "hypergraph-cut-rank-and-balanced-bag-separators" where
     Cslib.HypergraphMultiCut.blockRank_le_of_separator,
     Cslib.HypergraphMultiCut.cutRank_le_card_of_separator,
     Cslib.HypergraphMultiCut.bagUnion_kWay_cutRank_le,
-    SimpleGraph.exists_subtree_centroid,
-    SimpleGraph.mem_bag_of_mem_treeSide_and_notMem
+    Cslib.ForMathlib.SimpleGraph.exists_subtree_centroid,
+    Cslib.ForMathlib.SimpleGraph.mem_bag_of_mem_treeSide_and_notMem
   ]
   review := .agentReviewed
   reviewNote := "Checked by reviewer-t1-1c-shard1 on 2026-12-11 at commit 6234d7e3c21 (not human \

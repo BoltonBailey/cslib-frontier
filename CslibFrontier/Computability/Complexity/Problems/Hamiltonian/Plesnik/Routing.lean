@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.Complexity.Plesnik.Layout
 
-open Cslib.ForMathlib.List (map_swap map_sub_add_cancel)
+open Cslib.ForMathlib.List (idxOf_map_of_injective map_swap map_sub_add_cancel)
 
 variable {A : Type*}
 
@@ -216,7 +216,7 @@ private theorem swaps_map {A B : Type*} [DecidableEq A] [DecidableEq B]
   induction ys generalizing xs r with
   | nil => rfl
   | cons y ys ih =>
-    simp only [List.map_cons, swaps, List.idxOf_map_of_injective hf, ← List.map_erase hf, ih]
+    simp only [List.map_cons, swaps, idxOf_map_of_injective hf, ← List.map_erase hf, ih]
 
 private def bucket (w t : Nat) (es : List Swap) : List Nat :=
   (es.filter fun a => a.time w == t).map Swap.lane

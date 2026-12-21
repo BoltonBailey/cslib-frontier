@@ -38,6 +38,7 @@ public section
 namespace Cslib.Algorithms.GraphIsomorphism.TwinAffineCoset
 
 open SimpleGraph Finset Internal
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 /-! ### Vertex count, flip isomorphisms, and exact automorphism classification -/
 
@@ -697,7 +698,7 @@ private theorem wlColoring_eq_of_pairRel {m s : ℕ} (A : Matrix (Fin m) (Fin s)
     rw [wlColoring_succ_eq_iff]
     refine ⟨wlColoring_eq_of_pairRel A hlin r u w hR, ?_⟩
     obtain ⟨f, hf⟩ := exists_bijection_pairRel A hlin hR
-    rw [← Equiv.exists_apply_eq_iff_map_univ_eq]
+    rw [← exists_apply_eq_iff_map_univ_eq]
     refine ⟨f, fun v => ?_⟩
     rw [wlStepProfile_eq_iff]
     exact ⟨(hf v).1.symm, fun t => (wlColoring_eq_of_pairRel A hlin r _ _ ((hf v).2 t)).symm⟩
@@ -741,7 +742,7 @@ theorem wlHistogram_two_multipedeGraph_eq {m s : ℕ}
       invFun := fun q => ![g.symm (q 0), (f2 (g.symm (q 0))).symm (q 1)]
       left_inv := fun p => funext fun t => by fin_cases t <;> simp
       right_inv := fun q => funext fun t => by fin_cases t <;> simp }
-  rw [wlHistogram_eq, wlHistogram_eq, ← Equiv.exists_apply_eq_iff_map_univ_eq]
+  rw [wlHistogram_eq, wlHistogram_eq, ← exists_apply_eq_iff_map_univ_eq]
   refine ⟨Φ, fun p => ?_⟩
   have hrel : PairRel p (Φ p) := by
     have hp1 : Function.update (![p 0, p 0]) 1 (p 1) = p := funext fun t => by fin_cases t <;> rfl

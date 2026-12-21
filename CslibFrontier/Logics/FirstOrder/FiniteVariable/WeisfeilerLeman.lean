@@ -85,6 +85,7 @@ bijective `(k + 1)`-pebble game ([CaiFurerImmerman1992], Section 5, Theorem 5.2)
 public section
 
 open FirstOrder Language Structure SimpleGraph
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 namespace Cslib.Logic.FO
 
@@ -157,7 +158,7 @@ private theorem exists_equiv_stepProfile_iff (v₀ : V) (n : ℕ) (u : Fin k →
       G.wlColoring n u = H.wlColoring n w ∧
         G.wlStepProfile (G.wlColoring n) u c = H.wlStepProfile (H.wlColoring n) w (f c)) ↔
       G.wlColoring (n + 1) u = H.wlColoring (n + 1) w := by
-  rw [wlColoring_succ_eq_iff, ← Equiv.exists_apply_eq_iff_map_univ_eq]
+  rw [wlColoring_succ_eq_iff, ← exists_apply_eq_iff_map_univ_eq]
   exact ⟨fun ⟨f, hf⟩ => ⟨(hf v₀).1, f, fun c => (hf c).2.symm⟩,
     fun ⟨huw, f, hf⟩ => ⟨f, fun c => ⟨huw, (hf c).symm⟩⟩⟩
 
@@ -329,7 +330,7 @@ theorem wlHistogram_eq_of_bijPebbleWins_graph_empty {n : ℕ} {a : Fin (k + 1) �
           hg (Fin.init t') (t' (Fin.last m))⟩
   obtain ⟨F, hF⟩ := hprefix k le_rfl
   rw [wlHistogram_eq, wlHistogram_eq]
-  refine Equiv.exists_apply_eq_iff_map_univ_eq.1
+  refine exists_apply_eq_iff_map_univ_eq.1
     ⟨F, fun u => ((bijPebbleWins_graph_range_castSucc_iff n u (F u) (a 0) (b 0)).1 ?_).symm⟩
   simpa only [Nat.sub_self, Nat.add_zero, prefixPebbles_self, extendPrefix_self] using hF u
 

@@ -26,26 +26,32 @@ then `t` tests hit every obligation as soon as `|W| p ^ t < q ^ t`
 over the obligations. In particular, if every obligation is hit by at least a `1 / q` fraction of
 the tests, then `q (n + 1)` tests hit `2 ^ n` obligations (`exists_cover_of_density`). Its
 budget is the integer form `2 ^ n (q - 1) ^ (q (n + 1)) < q ^ (q (n + 1))` of
-`2 ^ n (1 - 1 / q) ^ (q (n + 1)) < 1` (`Nat.two_pow_mul_pred_pow_mul_succ_lt`), which follows from
-`2 (q - 1) ^ q ≤ q ^ q` without exponential estimates. The exact bound is reexported from
-`FiniteCover.Basic`, so clients that need only the union bound can import that module alone.
+`2 ^ n (1 - 1 / q) ^ (q (n + 1)) < 1` (`Cslib.ForMathlib.Nat.two_pow_mul_pred_pow_mul_succ_lt`),
+which follows from `2 (q - 1) ^ q ≤ q ^ q` without exponential estimates. The exact bound is
+reexported from `FiniteCover.Basic`, so clients that need only the union bound can import that
+module alone.
 
 ## Main results
 
 * `Cslib.exists_cover_of_scaled_card_lt`: the union bound for covers.
-* `Nat.two_pow_mul_pred_pow_mul_succ_lt`: the power bound behind the density budget.
+* `Cslib.ForMathlib.Nat.two_pow_mul_pred_pow_mul_succ_lt`: the power bound behind the density
+  budget.
 * `Cslib.exists_cover_of_density`: covers from density.
 -/
 
 public section
 
+namespace Cslib.ForMathlib.Nat
+
 /-- For `1 ≤ b`, `2 ^ n * (b - 1) ^ (b * (n + 1)) < b ^ (b * (n + 1))`: the integer form of
 `2 ^ n * (1 - 1 / b) ^ (b * (n + 1)) < 1`, from `2 * (b - 1) ^ b ≤ b ^ b`. -/
-theorem Nat.two_pow_mul_pred_pow_mul_succ_lt {b : ℕ} (hb : 1 ≤ b) (n : ℕ) :
+theorem two_pow_mul_pred_pow_mul_succ_lt {b : ℕ} (hb : 1 ≤ b) (n : ℕ) :
     2 ^ n * (b - 1) ^ (b * (n + 1)) < b ^ (b * (n + 1)) := by
   have h := Nat.pow_le_pow_left (Nat.two_mul_pred_pow_le hb) (n + 1)
   rw [mul_pow, ← pow_mul, ← pow_mul, pow_succ] at h
   nlinarith [Nat.pow_pos (n := b * (n + 1)) hb]
+
+end Cslib.ForMathlib.Nat
 
 namespace Cslib
 
@@ -60,7 +66,7 @@ theorem exists_cover_of_density {S W : Type*} [Fintype S] [Nonempty S] [Fintype 
     ∃ tests : Fin (q * (n + 1)) → S, ∀ w, ∃ i, hit (tests i) w := by
   classical
   refine exists_cover_of_scaled_card_lt hit (q - 1) q (q * (n + 1)) (fun w => ?_)
-    ((Nat.mul_le_mul_right _ hw).trans_lt (Nat.two_pow_mul_pred_pow_mul_succ_lt hq n))
+    ((Nat.mul_le_mul_right _ hw).trans_lt (ForMathlib.Nat.two_pow_mul_pred_pow_mul_succ_lt hq n))
   rw [Fintype.card_subtype_compl]
   have hsub := Nat.sub_add_cancel (Fintype.card_subtype_le fun s : S => hit s w)
   have hqsub : q - 1 + 1 = q := Nat.sub_add_cancel hq

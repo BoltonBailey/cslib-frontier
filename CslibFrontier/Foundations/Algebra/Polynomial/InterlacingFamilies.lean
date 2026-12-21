@@ -89,6 +89,7 @@ public section
 namespace Cslib.InterlacingFamilies
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial (neg_one_pow_mul_prod_sub)
 open scoped BigOperators
 
 /-! ### Section 1: Real-Rooted Polynomials and Ordered Roots -/
@@ -402,7 +403,7 @@ private theorem neg_one_pow_mul_eval_eq_prod {p : Polynomial ℝ} {n : ℕ}
     rw [monic_eq_prod_orderedRoot hp]
   rw [Polynomial.eval_prod]
   simp only [Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
-  exact Polynomial.neg_one_pow_mul_prod_sub (fun j : Fin p.natDegree => orderedRoot p j.val) x k
+  exact neg_one_pow_mul_prod_sub (fun j : Fin p.natDegree => orderedRoot p j.val) x k
 
 /-- Sign alternation for a real-rooted monic polynomial `p` of degree `n`: if `x` lies between the
 first `k` ordered roots and the remaining `n - k` ordered roots, then `(-1)^(n - k) * p.eval x ≥ 0`.

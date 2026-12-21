@@ -61,6 +61,7 @@ public section
 namespace Cslib.Quantum
 
 open Turing.MultiTapeTM
+open Cslib.ForMathlib.Matrix (exists_unitary_extension)
 
 /-- Uniform verifier: widths and all circuit turns are computed in polynomial time from the
 unary input length, so the number of turns is polynomially bounded. Qubit zero belongs to the
@@ -146,7 +147,7 @@ theorem exists_gate_prep {p : ℕ} (ψ : Qubits p) (hψ : ‖ψ‖ = 1) :
     simp only [hterm, ← Complex.ofReal_sum, ← EuclideanSpace.norm_sq_eq, hψ, one_pow,
       Complex.ofReal_one]
   obtain ⟨U, hU, hcol⟩ :=
-    Matrix.exists_unitary_extension M hM (j := fun _ => fun _ => false) fun _ _ _ => rfl
+    exists_unitary_extension M hM (j := fun _ => fun _ => false) fun _ _ _ => rfl
   refine ⟨⟨U, hU⟩, ?_⟩
   ext b
   simpa [unitaryEquiv_apply, Matrix.mulVec, dotProduct] using hcol b ()

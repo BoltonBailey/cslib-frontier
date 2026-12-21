@@ -57,6 +57,7 @@ public section
 namespace Cslib.Quantum
 
 open Matrix Finset
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 open scoped BigOperators ComplexOrder
 
 variable {ι : Type*}
@@ -223,7 +224,7 @@ theorem tupleToSym_eq_iff_exists_perm {k : ℕ} (u v : Fin k → ι) :
     tupleToSym u = tupleToSym v ↔ ∃ π : Equiv.Perm (Fin k), u ∘ π = v := by
   rw [← Sym.coe_injective.eq_iff]
   simpa only [tupleToSym, Sym.coe_mk, eq_comm (a := Finset.univ.val.map u), funext_iff,
-    Function.comp_apply] using (Equiv.exists_apply_eq_iff_map_univ_eq (f := v) (g := u)).symm
+    Function.comp_apply] using (exists_apply_eq_iff_map_univ_eq (f := v) (g := u)).symm
 
 theorem tupleToSym_comp_perm {k : ℕ} (u : Fin k → ι) (π : Equiv.Perm (Fin k)) :
     tupleToSym (u ∘ π) = tupleToSym u :=

@@ -21,17 +21,17 @@ satisfies `3 |C| - 1 ≤ |C| (|C| - 1)` with `|C|` odd, forcing `|C| ≥ 5`.
 
 ## Main results
 
-* `SimpleGraph.exists_isMatching_mul_eight_ge`: every finite `3`-regular simple graph admits a
-  matching `M` with `7 * Nat.card V ≤ 8 * M.verts.ncard`.
+* `Cslib.ForMathlib.SimpleGraph.exists_isMatching_mul_eight_ge`: every finite `3`-regular simple
+  graph admits a matching `M` with `7 * Nat.card V ≤ 8 * M.verts.ncard`.
 -/
 
 public section
 
 /-! ### `7/8` vertex-coverage matchings in `3`-regular simple graphs -/
 
-namespace SimpleGraph
+open SimpleGraph
 
-open Cslib.ForMathlib.SimpleGraph (exists_isMatching_ncard_verts_add_ncard_oddComponents_eq)
+namespace Cslib.ForMathlib.SimpleGraph
 
 private theorem sum_adj_even_and_le {V : Type*} (H : SimpleGraph V)
     [DecidableRel H.Adj] (A : Finset V) :
@@ -121,4 +121,4 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
     Finset.sum_nsmul, smul_eq_mul, smul_eq_mul] at hq
   omega
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

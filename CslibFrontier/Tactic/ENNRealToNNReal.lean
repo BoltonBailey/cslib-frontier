@@ -414,7 +414,8 @@ private partial def proveNeTopFastCore? (e : Expr) : FastM (Option Expr) := do
   | Finset.sum ι β inst s f =>
     if (← isENNReal β) && (← isCanonInst inst ennrealAddCommMonoidInst) then
       if let .const _ (u :: _) := e.getAppFn'.cleanupAnnotations then
-        if let some res ← proveFinsetBigOpNeTop? ``ENNReal.Finiteness.sum_ne_top u ι s f then
+        if let some res ←
+            proveFinsetBigOpNeTop? ``Cslib.ForMathlib.ENNReal.Finiteness.sum_ne_top u ι s f then
           return some res
   | Finset.prod ι β inst s f =>
     if (← isENNReal β) && (← isCanonInst inst ennrealCommMonoidInst) then

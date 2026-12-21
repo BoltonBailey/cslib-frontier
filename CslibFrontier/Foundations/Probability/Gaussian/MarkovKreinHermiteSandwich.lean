@@ -93,6 +93,7 @@ public section
 
 open scoped Polynomial
 open Polynomial MeasureTheory ProbabilityTheory
+open Cslib.ForMathlib.Polynomial (neg_one_pow_mul_prod_sub prod_erase_sub_sign_pos)
 
 namespace Cslib.ForMathlib.ProbabilityTheory
 

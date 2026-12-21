@@ -54,6 +54,7 @@ open scoped BigOperators
 namespace Cslib.CAT0.HadamardClass
 
 open Cslib.Probability.LampChart
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 private noncomputable def copies (r : ℝ) (n : ℕ) := ⌊((n : ℝ) + 1) * r⌋₊ + 1
 
@@ -153,7 +154,7 @@ theorem exists_product_subclass_of_not_hasPorts (M : HadamardClass) (hi : M.Isom
         simpa only [sum_insert hk, Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)] using add
     convert block univ using 1
     funext x y
-    exact (Real.sqrt_sq dist_nonneg).symm.trans (congrArg Real.sqrt (PiLp.dist_sq_eq_sum _ _))
+    exact (Real.sqrt_sq dist_nonneg).symm.trans (congrArg Real.sqrt (dist_sq_eq_sum _ _))
   let L : LampClass := {
     toHadamardClass := C
     pi := prod

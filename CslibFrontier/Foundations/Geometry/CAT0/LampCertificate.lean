@@ -210,6 +210,7 @@ end
 section
 
 open Finset Real
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 namespace Cslib.CAT0
 
@@ -335,7 +336,7 @@ private theorem dist_piLp_dilate_le {κ : Type} [Fintype κ]
     dist (WithLp.toLp 2 fun k => (K k).dilate (√(w k)) (a k))
       (WithLp.toLp 2 fun k => (K k).dilate (√(w k)) (b k)) ≤ R := by
   refine (pow_le_pow_iff_left₀ dist_nonneg hR two_ne_zero).1 ?_
-  rw [PiLp.dist_sq_eq_sum]
+  rw [dist_sq_eq_sum]
   calc ∑ k, dist ((K k).dilate (√(w k)) (a k)) ((K k).dilate (√(w k)) (b k)) ^ 2
       = ∑ k, w k * dist (a k) (b k) ^ 2 := Finset.sum_congr rfl fun k _ => by
           rw [(K k).dist_dilate_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]

@@ -34,6 +34,8 @@ public section
 
 namespace Cslib
 
+open Cslib.ForMathlib.Equiv (sigmaFinFiberEquiv apply_sigmaFinFiberEquiv)
+
 universe u
 
 /-- A system of two-input Boolean gate equations admits a port assignment with at most two
@@ -56,7 +58,7 @@ theorem exists_boundedFanOut_gateEquations {α : Type u} [Finite α]
   let Port := {g : α // (gate g).isSome} × ZMod 2
   let count (a : α) := Nat.card {p : Port // source p = a}
   let Rank := Σ a, Fin (count a)
-  let rank : Port ≃ Rank := (Equiv.sigmaFinFiberEquiv source).symm
+  let rank : Port ≃ Rank := (sigmaFinFiberEquiv source).symm
   let : Finite Rank := Finite.of_injective rank.symm rank.symm.injective
   let Label := α ⊕ (Rank × Bool)
   let : Finite Label := inferInstanceAs (Finite (α ⊕ (Rank × Bool)))
@@ -127,7 +129,7 @@ theorem exists_boundedFanOut_gateEquations {α : Type u} [Finite α]
     omega
   · have hcopyGate (r : Rank) : gate' (copy r) = some (fun a _ => a) := rfl
     have hrank (p : Port) : (rank p).1 = source p := by
-      simpa only [rank, Equiv.apply_symm_apply] using (Equiv.apply_sigmaFinFiberEquiv source
+      simpa only [rank, Equiv.apply_symm_apply] using (apply_sigmaFinFiberEquiv source
         (rank p)).symm
     have hreadCopy (r : Rank) : (supply (⟨copy r, by simp [hcopyGate]⟩, 0)).1 = (read r).1 := by
       simp [supply, key, feed, copy]

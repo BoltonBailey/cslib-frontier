@@ -25,6 +25,7 @@ dimensions. The support of the nonzero coefficients embeds into both coordinate 
 public section
 
 open Matrix Finset Cslib.Quantum
+open Cslib.ForMathlib.Matrix (exists_singular_value_decomposition)
 open scoped Kronecker MatrixOrder ComplexOrder
 
 namespace Cslib.PCP.QuantumStrategy

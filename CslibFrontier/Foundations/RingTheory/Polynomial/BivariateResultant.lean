@@ -30,12 +30,12 @@ the supplied quotients wherever the denominator's specialization is nonzero. Thi
 
 public section
 
-namespace Polynomial.Bivariate
-
-open Finset Polynomial
+open Finset Polynomial Polynomial.Bivariate
 open Cslib.ForMathlib.Matrix (natDegree_det_le_sum)
 open Cslib.ForMathlib.Polynomial (isCoprime_map_fractionRing_of_isRelPrime)
 open scoped Polynomial.Bivariate
+
+namespace Cslib.ForMathlib.Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
 
@@ -340,4 +340,4 @@ theorem exists_quotient_of_slice_mul {f g : F[X][Y]} {a b rX rY : ℕ}
     rw [hq, eval_mul] at he
     exact mul_left_cancel₀ hgy he
 
-end Polynomial.Bivariate
+end Cslib.ForMathlib.Polynomial.Bivariate

@@ -26,7 +26,7 @@ So measuring `ψ` with `E` and measuring `ψ ⊗ |a₀⟩` with `P` give the sam
 
 The construction: `V ψ = ∑_a √E_a ψ ⊗ |a⟩` is an isometry, because `∑_a E_a = 1`; a unitary `U`
 on `ℂ^ι ⊗ ℂ^A` with `U J = V` exists, by extending the orthonormal columns of `V` to an orthonormal
-basis (`Matrix.exists_unitary_extension`); and `P_a = Uᴴ (1 ⊗ |a⟩⟨a|) U`.
+basis (`Cslib.ForMathlib.Matrix.exists_unitary_extension`); and `P_a = Uᴴ (1 ⊗ |a⟩⟨a|) U`.
 
 ## Main definitions
 
@@ -49,6 +49,7 @@ basis (`Matrix.exists_unitary_extension`); and `P_a = Uᴴ (1 ⊗ |a⟩⟨a|) U`
 namespace Cslib.Quantum
 
 open Matrix
+open Cslib.ForMathlib.Matrix (exists_unitary_extension)
 open scoped Kronecker
 
 variable {ι A : Type*} [Fintype ι] [DecidableEq ι] [Fintype A] [DecidableEq A]

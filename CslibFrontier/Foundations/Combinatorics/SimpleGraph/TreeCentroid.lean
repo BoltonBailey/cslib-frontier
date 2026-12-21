@@ -30,12 +30,13 @@ Graph-theoretic lemmas on `SimpleGraph.IsTree` and `SimpleGraph.TreeDecompositio
 
 ## Main definitions
 
-* `SimpleGraph.subtreeSide`: vertices of `S` strictly closer to `u` than to `c` in `T`.
+* `Cslib.ForMathlib.SimpleGraph.subtreeSide`: vertices of `S` strictly closer to `u` than to `c` in
+  `T`.
 
 ## Main results
 
-* `SimpleGraph.exists_subtree_centroid`
-* `SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`
+* `Cslib.ForMathlib.SimpleGraph.exists_subtree_centroid`
+* `Cslib.ForMathlib.SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`
 
 ## References
 
@@ -45,7 +46,9 @@ Graph-theoretic lemmas on `SimpleGraph.IsTree` and `SimpleGraph.TreeDecompositio
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-! ### Part 1: Tree centroid lemma and connected branches -/
 
@@ -232,4 +235,4 @@ theorem mem_bag_of_mem_treeSide_and_notMem (D : G.TreeDecomposition ι) {c u a b
 
 end BagSeparation
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

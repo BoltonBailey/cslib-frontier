@@ -36,6 +36,7 @@ attribute [local implicit_reducible] Cslib.Complexity.NCL.Diagram.Inner
 namespace Cslib.Complexity.NCL.SelectorNetwork.AndOr.Sparse
 
 open Diagram
+open Cslib.ForMathlib.List (idxOf_map_of_injective)
 
 variable {U C R : Type*} [DecidableEq U] [DecidableEq C]
 variable (N : SelectorNetwork U C R) (A : RowSection N)
@@ -174,7 +175,7 @@ theorem data_eq_ofFinite [DecidableEq R]
   apply AndOrGraph.ext
   · rw [data, rawVertices_eq N A order budget hbudget, names_eq]
     simp only [List.map_map, Vertex.map_map, Function.comp_def]
-    simp_rw [List.idxOf_map_of_injective (code_injective N A order budget hbudget)]
+    simp_rw [idxOf_map_of_injective (code_injective N A order budget hbudget)]
     exact (Numbering.serialize_vertices N A order).symm
   · rw [data, names_eq, List.length_map]
     rfl

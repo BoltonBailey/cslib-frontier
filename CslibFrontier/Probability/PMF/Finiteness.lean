@@ -28,7 +28,8 @@ hypothesis `x < _` working alongside the sum rule.
 
 ## Main results
 
-* `ENNReal.Finiteness.sum_ne_top`: a finite sum of finite terms is finite, as a `finiteness` rule.
+* `Cslib.ForMathlib.ENNReal.Finiteness.sum_ne_top`: a finite sum of finite terms is finite, as a
+  `finiteness` rule.
 * `ENNReal.prod_ne_top`: registered as an unsafe `finiteness` rule (matching `ENNReal.mul_ne_top`,
   since `0 * ∞ = 0`).
 * `PMF.apply_ne_top`, `Cslib.Probability.PMF.toOuterMeasure_ne_top`: registered as `finiteness`
@@ -54,7 +55,7 @@ public section
 
 open scoped ENNReal
 
-namespace ENNReal
+namespace Cslib.ForMathlib.ENNReal
 
 /-- A finite sum of finite terms is finite: the forward direction of `ENNReal.sum_ne_top`, as a
 `finiteness` rule. -/
@@ -63,7 +64,7 @@ protected theorem Finiteness.sum_ne_top {α : Type*} {s : Finset α} {f : α →
     (h : ∀ a ∈ s, f a ≠ ∞) : ∑ a ∈ s, f a ≠ ∞ :=
   ENNReal.sum_ne_top.mpr h
 
-end ENNReal
+end Cslib.ForMathlib.ENNReal
 
 attribute [aesop (rule_sets := [finiteness]) safe -10 apply] PMF.apply_ne_top
   Cslib.Probability.PMF.toOuterMeasure_ne_top

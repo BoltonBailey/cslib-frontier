@@ -57,6 +57,7 @@ public section
 namespace Turing.MultiTapePTM
 
 open Cslib.Circuits.Frontier
+open Cslib.ForMathlib.List (idxOf_map_of_injective)
 
 variable {k q s : ℕ} {State : Type}
 
@@ -502,7 +503,7 @@ theorem explicitTable_eq_explicitTableNum (σ : ℕ)
   refine List.map_congr_left fun j _ => ?_
   simp only [show ∀ p, ((BN.binarize (letterCode e)).subdivide.explicitPorts ee w).idxOf (ee p) =
       P.idxOf (ee p : ℕ) from fun p => by
-    rw [← hP, List.idxOf_map_of_injective Fin.val_injective]]
+    rw [← hP, idxOf_map_of_injective Fin.val_injective]]
   rcases w with u | ⟨e₀, r⟩
   · rw [tableEntryNum, ite_eq_left (explicitVertexEquiv_inl k q _ u),
       TensorNetwork.subdivide_tensor_inl]

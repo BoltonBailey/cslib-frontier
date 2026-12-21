@@ -58,6 +58,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (exists_unitary_extension)
 open scoped Kronecker InnerProductSpace ComplexOrder
 
 /-! ### Stinespring dilation of CPTP channels -/
@@ -91,7 +92,7 @@ private theorem exists_stinespring_unitary [Nonempty ι₁] (Φ : CPTPChannel ι
     have htp := congrFun (congrFun Φ.isTracePreserving i₁') i₂'
     simp only [Matrix.sum_apply, Matrix.mul_apply, conjTranspose_apply] at htp ⊢
     rw [Fintype.sum_prod_type, Finset.sum_comm, ← htp]
-  obtain ⟨U, hU, hUcol⟩ := Matrix.exists_unitary_extension W hW
+  obtain ⟨U, hU, hUcol⟩ := exists_unitary_extension W hW
     (j := fun i : ι₁ => (i, (⟨0, Φ.krausCount_pos⟩ : Fin Φ.krausCount)))
     fun _ _ h => congrArg Prod.fst h
   exact ⟨⟨U, hU⟩, hUcol⟩

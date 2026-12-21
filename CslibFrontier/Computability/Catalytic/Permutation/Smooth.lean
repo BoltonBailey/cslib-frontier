@@ -33,6 +33,7 @@ public section
 namespace Cslib.Catalytic
 
 open Equiv
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_card_fiber_eq)
 
 variable {X Y I Ω : Type*}
 

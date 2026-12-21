@@ -60,6 +60,7 @@ the pairing adding over the coordinates
 public section
 
 open Finset
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 namespace Cslib.CAT0
 
@@ -174,7 +175,7 @@ variable {κ : Type*} [Fintype κ] {Y : κ → Type*} [∀ k, MetricSpace (Y k)]
 /-- The pairing in a finite `ℓ²` product of spaces adds over the coordinates. -/
 theorem pairing_piFamily (o : ∀ k, Y k) (x z : PiLp 2 Y) :
     pairing (WithLp.toLp 2 o) x z = ∑ k, pairing (o k) (x k) (z k) := by
-  simp only [pairing, PiLp.dist_sq_eq_sum, Finset.sum_div,
+  simp only [pairing, dist_sq_eq_sum, Finset.sum_div,
     ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
 
 /-- The `ℓ²` product of finitely many cones, with the dilations in each coordinate. -/
@@ -182,14 +183,14 @@ theorem pairing_piFamily (o : ∀ k, Y k) (x z : PiLp 2 Y) :
   tip := WithLp.toLp 2 fun k => (K k).tip
   dilate τ x := WithLp.toLp 2 fun k => (K k).dilate τ (x k)
   dist_dilate_sq τ hτ x z := by
-    simp only [pairing_piFamily, PiLp.dist_sq_eq_sum, Finset.mul_sum,
+    simp only [pairing_piFamily, dist_sq_eq_sum, Finset.mul_sum,
       ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
     exact Finset.sum_congr rfl fun k _ => (K k).dist_dilate_sq τ hτ _ _
 
 /-- The squared norm in a product of cones is the sum of the squared coordinate norms. -/
 theorem dist_piFamily_tip_sq (K : ∀ k, EuclideanCone (Y k)) (x : PiLp 2 Y) :
     dist (piFamily K).tip x ^ 2 = ∑ k, dist (K k).tip (x k) ^ 2 := by
-  rw [PiLp.dist_sq_eq_sum]
+  rw [dist_sq_eq_sum]
   rfl
 
 /-- The pairing at the product tip is the sum of the pairings at the coordinate tips. -/

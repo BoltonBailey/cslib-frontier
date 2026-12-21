@@ -80,6 +80,7 @@ distinguishes two tuples or two graphs in some round if and only if it distingui
 public section
 
 open Finset
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 namespace SimpleGraph
 
@@ -235,8 +236,8 @@ theorem wlRefine_eq_of_imp [Fintype W] {χ₁ : (Fin k → V) → β} {ψ₁ : (
     {u : Fin k → V} {w : Fin k → W} (h : G.wlRefine χ₁ u = H.wlRefine ψ₁ w) :
     G.wlRefine χ₂ u = H.wlRefine ψ₂ w := by
   obtain ⟨huw, f, hf⟩ :=
-    (wlRefine_eq_wlRefine_iff.1 h).imp_right Equiv.exists_apply_eq_iff_map_univ_eq.2
-  exact wlRefine_eq_wlRefine_iff.2 ⟨himp u w huw, Equiv.exists_apply_eq_iff_map_univ_eq.1
+    (wlRefine_eq_wlRefine_iff.1 h).imp_right exists_apply_eq_iff_map_univ_eq.2
+  exact wlRefine_eq_wlRefine_iff.2 ⟨himp u w huw, exists_apply_eq_iff_map_univ_eq.1
     ⟨f, fun v => let ⟨ha, hu⟩ := wlStepProfile_eq_iff.1 (hf v).symm
       (wlStepProfile_eq_iff.2 ⟨ha, fun i => himp _ _ (hu i)⟩).symm⟩⟩
 

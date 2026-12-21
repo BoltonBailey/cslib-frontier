@@ -55,6 +55,7 @@ the code space, `Φ(|z⟩ ⊗ ℓ) = X(z) E ℓ` is then unitary, and it intertw
 @[expose] public section
 
 open Matrix Finset Cslib.BitString
+open Cslib.ForMathlib.Matrix.IsHermitian (exists_isometry_of_mul_self)
 open scoped Kronecker
 
 namespace Cslib.Quantum
@@ -168,7 +169,7 @@ private theorem isometry_X_mul_X {L : Type*} [DecidableEq L] {E : Matrix κ L �
 /-- The code space has an isometry: `E` with `Eᴴ E = 1` and `E Eᴴ = Π`. -/
 theorem exists_isometry_codeProj : ∃ L : Finset κ, ∃ E : Matrix κ L ℂ,
     Eᴴ * E = 1 ∧ E * Eᴴ = R.codeProj :=
-  R.isHermitian_codeProj.exists_isometry_of_mul_self R.codeProj_mul_self
+  exists_isometry_of_mul_self R.isHermitian_codeProj R.codeProj_mul_self
 
 /-- **Stone–von Neumann for the Pauli relations**: Hermitian matrices satisfying the Pauli
 relations are unitarily equivalent to the Pauli strings on `n` qubits tensored with the identity:

@@ -872,6 +872,7 @@ open Finset Matrix
 namespace Cslib.Circuits.Arithmetic.Separation.Flag
 
 open Cslib.CAT0
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
 
 /-! ### Maps of a group into a complete CAT(0) space -/
 
@@ -888,7 +889,7 @@ variable {G : Type} [Group G] [Fintype G] {Y : Type} [MetricSpace Y]
   isometry_toFun := Isometry.of_dist_eq fun z z' => by
     have h1 : dist (WithLp.toLp 2 fun k => z (g⁻¹ * k) : PiLp 2 fun _ : G => Y)
         (WithLp.toLp 2 fun k => z' (g⁻¹ * k)) ^ 2 = dist z z' ^ 2 := by
-      rw [PiLp.dist_sq_eq_sum, PiLp.dist_sq_eq_sum]
+      rw [dist_sq_eq_sum, dist_sq_eq_sum]
       exact Equiv.sum_comp (Equiv.mulLeft g⁻¹) (fun k => dist (z k) (z' k) ^ 2)
     exact (pow_left_inj₀ dist_nonneg dist_nonneg two_ne_zero).1 h1
 
@@ -901,7 +902,7 @@ variable {G : Type} [Group G] [Fintype G] {Y : Type} [MetricSpace Y]
 
 theorem transAct_dist (z : PiLp 2 fun _ : G => Y) (g : G) :
     dist z (transAct G Y g z) ^ 2 = ∑ k, dist (z (g * k)) (z k) ^ 2 := by
-  rw [PiLp.dist_sq_eq_sum, ← Equiv.sum_comp (Equiv.mulLeft g)]
+  rw [dist_sq_eq_sum, ← Equiv.sum_comp (Equiv.mulLeft g)]
   exact sum_congr rfl fun k _ => by simp [transAct, transIso]
 
 end Maps

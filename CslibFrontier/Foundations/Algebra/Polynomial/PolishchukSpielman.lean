@@ -69,9 +69,9 @@ there exists a bivariate polynomial `Q : F[X][Y]` of `X`-degree `(swap Q).natDeg
    matching `D₀ * row` on every row `y ∈ B` and `D₀ * col` on every column `x ∈ A`.
 3. **Bivariate divisibility via Sylvester resultant (`exists_quotient_of_slice_mul`,
    [PolishchukSpielman1994], Lemma 8):** applying the shared padded Sylvester resultant slice
-   divisibility theorem (`Polynomial.Bivariate.exists_quotient_of_slice_mul`) directly extracts the
-   quotient `Q : F[X][Y]` with `(swap Q).natDegree ≤ d₁`, `Q.natDegree ≤ d₂`, and agreement on
-   every row/column where `D₀` does not vanish identically.
+   divisibility theorem (`Cslib.ForMathlib.Polynomial.Bivariate.exists_quotient_of_slice_mul`)
+   directly extracts the quotient `Q : F[X][Y]` with `(swap Q).natDegree ≤ d₁`, `Q.natDegree ≤ d₂`,
+   and agreement on every row/column where `D₀` does not vanish identically.
 
 ## Convention
 
@@ -114,6 +114,7 @@ open scoped Polynomial.Bivariate
 namespace Polynomial.Bivariate
 
 open Finset Polynomial
+open Cslib.ForMathlib.Polynomial.Bivariate
 
 variable {F : Type*} [Field F]
 

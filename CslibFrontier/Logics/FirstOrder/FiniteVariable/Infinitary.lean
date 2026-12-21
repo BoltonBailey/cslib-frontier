@@ -682,6 +682,7 @@ end Cslib.Logic.FO.FiniteVariable
 namespace Cslib.Logic.FO
 
 open FiniteVariable
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_card_fiber_eq)
 
 section PebbleCharacterization
 
@@ -718,7 +719,7 @@ instance [Finite M] [Finite N] : QuantGameComplete CountingQuant M N where
     suffices hex : ∃ f : M ≃ N, ∀ c, qN (f c) = qM c by
       obtain ⟨f, hf⟩ := hex
       exact ⟨f, fun c => Quotient.exact (hf c).symm⟩
-    rw [Equiv.exists_apply_eq_iff_card_fiber_eq]
+    rw [exists_apply_eq_iff_card_fiber_eq]
     intro q
     refine Quotient.inductionOn q fun x => ?_
     have hcard : {c : M | E.r (.inl ⟨c⟩) x}.ncard = {d : N | E.r (.inr ⟨d⟩) x}.ncard := by

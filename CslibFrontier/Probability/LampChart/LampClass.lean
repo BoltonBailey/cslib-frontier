@@ -52,6 +52,8 @@ public section
 
 namespace Cslib.Probability.LampChart
 
+open Cslib.ForMathlib.PiLp (dist_sq_eq_sum)
+
 /-- A member of a class of Hadamard spaces: a nonempty space in it. -/
 structure Member (M : CAT0.HadamardClass) where
   /-- The space. -/
@@ -102,7 +104,7 @@ theorem prod {M : CAT0.ProductClass} (i j : Member M.toHadamardClass) :
     WithLp.toLp 2 fun b => Bool.rec (motive := fun b => binY i j b) p.2 p.1 b
   refine ⟨⟨PiLp 2 (binY i j), M.pi Bool (binY i j) (binY_mem i j),
     ⟨e (i.ne.some, j.ne.some)⟩⟩, e, fun p q => ?_⟩
-  rw [PiLp.dist_sq_eq_sum, Fintype.sum_bool]
+  rw [dist_sq_eq_sum, Fintype.sum_bool]
   rfl
 
 end Member

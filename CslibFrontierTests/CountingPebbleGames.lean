@@ -38,6 +38,7 @@ namespace Cslib.Tests.CountingPebbleGames
 open FirstOrder Language Structure
 open Cslib.Logic.FO
 open Cslib.Tests.FOPebbleGames
+open Cslib.ForMathlib.Equiv (exists_apply_eq_iff_map_univ_eq)
 
 /-! ### Bijective games force equal cardinality -/
 
@@ -158,7 +159,7 @@ theorem bijPebbleWinsForever_fin_twoTriangles (a : Fin 2 → Fin 6) (b : Fin 2 �
   have hbf : IsBijPebbleBackAndForth Language.graph
       (PartialIsoOn Language.graph (M := Fin 6) (N := Bool × Fin 3) (k := 2)) := by
     refine ⟨id, fun {S a b} h i => ?_⟩
-    obtain ⟨f, hf⟩ := Equiv.exists_apply_eq_iff_map_univ_eq.2
+    obtain ⟨f, hf⟩ := exists_apply_eq_iff_map_univ_eq.2
       (exists_equiv_fin_twoTriangles (a (i + 1)) (b (i + 1)))
     refine ⟨f, fun c => partialIsoOn_update_graph irrefl_fin irrefl_twoTriangles symm_fin
       symm_twoTriangles h i c (f c) ?_ ?_⟩

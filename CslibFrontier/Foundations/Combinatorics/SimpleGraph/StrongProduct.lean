@@ -26,7 +26,7 @@ sets is independent (`Cslib.ForMathlib.SimpleGraph.indepNum_mul_le_indepNum_stro
 `strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n`
 (`Cslib.ForMathlib.SimpleGraph.strongPowAddIso`) and the independence number is invariant under
 isomorphism (`SimpleGraph.Iso.indepNum_eq`), the independence numbers of the strong powers are
-supermultiplicative (`SimpleGraph.indepNum_strongPow_add`).
+supermultiplicative (`Cslib.ForMathlib.SimpleGraph.indepNum_strongPow_add`).
 
 The notation `⊠` is scoped to `Cslib.ForMathlib.SimpleGraph` (use
 `open Cslib.ForMathlib.SimpleGraph`) because `CategoryTheory` uses the same symbol. The name and
@@ -45,9 +45,9 @@ is stated directly.
 ## Main results
 
 * `Cslib.ForMathlib.SimpleGraph.indepNum_mul_le_indepNum_strongProd`: `α(G) α(H) ≤ α(G ⊠ H)`.
-* `SimpleGraph.natCard_le_indepNum_strongProd_compl`: `|V| ≤ α(G ⊠ Gᶜ)`.
-* `SimpleGraph.indepNum_strongPow_add`: `α(Gᵐ) α(Gⁿ) ≤ α(Gᵐ⁺ⁿ)`.
-* `SimpleGraph.indepNum_strongPow_le`: `α(Gᵏ) ≤ |V| ^ k`.
+* `Cslib.ForMathlib.SimpleGraph.natCard_le_indepNum_strongProd_compl`: `|V| ≤ α(G ⊠ Gᶜ)`.
+* `Cslib.ForMathlib.SimpleGraph.indepNum_strongPow_add`: `α(Gᵐ) α(Gⁿ) ≤ α(Gᵐ⁺ⁿ)`.
+* `Cslib.ForMathlib.SimpleGraph.indepNum_strongPow_le`: `α(Gᵏ) ≤ |V| ^ k`.
 
 ## References
 
@@ -98,13 +98,7 @@ theorem strongPow_adj {k : ℕ} {x y : Fin k → V} :
 instance [DecidableEq V] [DecidableRel G.Adj] {k : ℕ} : DecidableRel (strongPow G k).Adj :=
   fun _ _ => inferInstanceAs (Decidable (_ ∧ _))
 
-end Cslib.ForMathlib.SimpleGraph
-
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
-
-variable {V W X : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
+open _root_.SimpleGraph
 
 theorem eq_or_strongProd_adj {x y : V × W} :
     (x = y ∨ (G ⊠ H).Adj x y) ↔ (x.1 = y.1 ∨ G.Adj x.1 y.1) ∧ (x.2 = y.2 ∨ H.Adj x.2 y.2) := by
@@ -121,7 +115,7 @@ theorem eq_or_strongPow_adj {k : ℕ} {x y : Fin k → V} :
   · exact h
 
 /-- A bijection preserving "equal or adjacent" in both directions is a graph isomorphism. -/
-private def isoOfEqOrAdj {G' : SimpleGraph X} (e : V ≃ X)
+private def isoOfEqOrAdj {X : Type*} {G' : SimpleGraph X} (e : V ≃ X)
     (h : ∀ x y, (x = y ∨ G.Adj x y) ↔ (e x = e y ∨ G'.Adj (e x) (e y))) : G ≃g G' where
   toEquiv := e
   map_rel_iff' {x y} := by
@@ -134,14 +128,6 @@ private def isoOfEqOrAdj {G' : SimpleGraph X} (e : V ≃ X)
       rcases (h x y).1 (.inr hadj) with h' | h'
       · exact absurd (e.injective h') hadj.ne
       · exact h'
-
-end SimpleGraph
-
-namespace Cslib.ForMathlib.SimpleGraph
-
-open _root_.SimpleGraph
-
-variable {V W : Type*} {G : SimpleGraph V} {H : SimpleGraph W}
 
 /-- Splitting a word of length `m + n` into its first `m` and last `n` letters is an isomorphism
 `strongPow G (m + n) ≃g strongPow G m ⊠ strongPow G n`. -/
@@ -174,14 +160,6 @@ theorem indepNum_mul_le_indepNum_strongProd [Finite V] [Finite W] :
     exact hne (by rw [h₁, h₂])
   have h := hind.card_le_indepNum
   rwa [card_product, hs.card_eq, ht.card_eq] at h
-
-end Cslib.ForMathlib.SimpleGraph
-
-namespace SimpleGraph
-
-open Cslib.ForMathlib.SimpleGraph
-
-variable {V : Type*} {G : SimpleGraph V}
 
 /-- The diagonal `{(v, v) | v : V}` is an independent set of size `|V|` in `G ⊠ Gᶜ`. -/
 theorem natCard_le_indepNum_strongProd_compl [Finite V] :
@@ -225,4 +203,4 @@ theorem indepNum_strongPow_le [Finite V] (k : ℕ) :
     (strongPow G k).indepNum ≤ Nat.card V ^ k := by
   simpa [Nat.card_fun] using (strongPow G k).indepNum_le_natCard
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

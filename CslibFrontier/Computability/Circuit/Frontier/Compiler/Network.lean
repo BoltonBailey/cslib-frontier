@@ -104,6 +104,7 @@ inequalities are proved in `CslibFrontier/Computability/Circuit/Frontier/Compile
 namespace Cslib.Circuits.Frontier.Compiler
 
 open Set
+open Cslib.ForMathlib.Equiv (sigmaFinFiberEquiv apply_sigmaFinFiberEquiv)
 
 variable {σ : Signature} {n m : ℕ} (c : Circuit σ n m)
 
@@ -150,11 +151,11 @@ abbrev Junction : Type :=
 variable (c) in
 /-- Junctions correspond to consumers. -/
 noncomputable def junctionEquiv : Junction c ≃ Consumer c :=
-  Equiv.sigmaFinFiberEquiv consumed
+  sigmaFinFiberEquiv consumed
 
 /-- The consumer of a junction reads the signal of the junction. -/
 @[simp] theorem consumed_junctionEquiv (j : Junction c) : consumed (junctionEquiv c j) = j.1 :=
-  Equiv.apply_sigmaFinFiberEquiv consumed j
+  apply_sigmaFinFiberEquiv consumed j
 
 /-- The junction of a consumer belongs to the signal it reads. -/
 @[simp] theorem fst_junctionEquiv_symm (t : Consumer c) :

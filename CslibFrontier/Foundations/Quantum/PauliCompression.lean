@@ -74,6 +74,7 @@ The proof composes three steps:
 @[expose] public section
 
 open Matrix Finset Cslib.BitString
+open Cslib.ForMathlib.Matrix.IsHermitian (exists_isometry_of_mul_self)
 open scoped BigOperators
 
 namespace Cslib.Quantum
@@ -219,7 +220,7 @@ private theorem exists_isometry_pauliFamily (X Z : (ι → Bool) → Matrix κ �
   set V := regularIsometry f
   have hf := conjTranspose_pauliFamily_mul X Z hX hZ
   obtain ⟨L₁, E, hEE, hEP⟩ :=
-    isHermitian_signProj_regularRep_negOne.exists_isometry_of_mul_self
+    exists_isometry_of_mul_self isHermitian_signProj_regularRep_negOne
       (signProj_mul_self (regularRep_negOne_mul_self (ι := ι) (κ := κ)) true)
   let R := codeRep hEE hEP
   obtain ⟨L₂, Φ, hΦ1, hΦ2, hXΦ, hZΦ⟩ := R.exists_unitary_eq_pauli

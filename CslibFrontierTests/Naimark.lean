@@ -28,6 +28,7 @@ namespace CslibFrontierTests.Naimark
 
 open Matrix Cslib Cslib.Quantum Cslib.PCP Cslib.PCP.TwoProverGame
 open BitString (signVal)
+open Cslib.ForMathlib.Matrix (exists_unitary_extension)
 open scoped Real MatrixOrder ComplexOrder
 
 /-- An isometry extends to a unitary. -/

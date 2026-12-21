@@ -56,7 +56,8 @@ register_result "lovasz-theta-complement-product" where
   theorems := [SimpleGraph.natCard_le_lovaszTheta_mul_lovaszTheta_compl]
   scope := "Any finite simple graph G : SimpleGraph V with [Finite V], unweighted case w = w' = 1 \
     of Knuth1994 (23.2). Proved without semidefinite duality from the diagonal independent set \
-    |V| ≤ α(G ⊠ Gᶜ) (SimpleGraph.natCard_le_indepNum_strongProd_compl), indepNum_le_lovaszTheta, \
+    |V| ≤ α(G ⊠ Gᶜ) (Cslib.ForMathlib.SimpleGraph.natCard_le_indepNum_strongProd_compl), \
+    indepNum_le_lovaszTheta, \
     and lovaszTheta_strongProd_le. Equality ϑ(G) ϑ(Gᶜ) = |V| for general vertex-transitive graphs \
     (Knuth1994 §25) remains open (#2998)."
 

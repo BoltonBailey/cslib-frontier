@@ -27,22 +27,24 @@ label itself as predecessor. Every later position has the preceding position in 
 
 ## Main results
 
-* `Equiv.exists_apply_eq_iff_card_fiber_eq`: a label-preserving bijection exists exactly when all
-  fibers have equal cardinality.
-* `Equiv.sigmaFinFiberEquiv`: enumerate each finite fiber, preserving its label.
+* `Cslib.ForMathlib.Equiv.exists_apply_eq_iff_card_fiber_eq`: a label-preserving bijection exists
+  exactly when all fibers have equal cardinality.
+* `Cslib.ForMathlib.Equiv.sigmaFinFiberEquiv`: enumerate each finite fiber, preserving its label.
 * `Cslib.fiberPredecessor_injective`: distinct positions have distinct chain predecessors.
-* `Equiv.exists_apply_eq_iff_map_univ_eq`: the same condition as an equation of label multisets.
-* `Multiset.count_map_univ`: the multiplicity of a label is the cardinality of its fiber.
-* `Multiset.map_univ_eq_iff_card_fiber_eq`: the label multiset of `f` is a given multiset `s`
-  exactly when every element of `s` labels as many points as its multiplicity and every label of
-  `f` occurs in `s`.
+* `Cslib.ForMathlib.Equiv.exists_apply_eq_iff_map_univ_eq`: the same condition as an equation of
+  label multisets.
+* `Cslib.ForMathlib.Multiset.count_map_univ`: the multiplicity of a label is the cardinality of its
+  fiber.
+* `Cslib.ForMathlib.Multiset.map_univ_eq_iff_card_fiber_eq`: the label multiset of `f` is a given
+  multiset `s` exactly when every element of `s` labels as many points as its multiplicity and
+  every label of `f` occurs in `s`.
 -/
 
 public section
 
 variable {α β γ : Type*}
 
-namespace Equiv
+namespace Cslib.ForMathlib.Equiv
 
 /-- Enumerate the elements of each fiber of `f` by its cardinality. -/
 noncomputable def sigmaFinFiberEquiv (f : α → β) [Finite α] :
@@ -62,9 +64,9 @@ theorem exists_apply_eq_iff_card_fiber_eq [Finite α] [Finite β] {f : α → γ
     (∃ e : α ≃ β, ∀ a, g (e a) = f a) ↔
       ∀ c, Nat.card {a // f a = c} = Nat.card {b // g b = c} := by
   refine ⟨fun ⟨e, he⟩ c => Nat.card_congr (e.subtypeEquiv fun a => by rw [he]), fun h => ?_⟩
-  exact ⟨ofFiberEquiv fun c => (Finite.card_eq.1 (h c)).some, ofFiberEquiv_map _⟩
+  exact ⟨Equiv.ofFiberEquiv fun c => (Finite.card_eq.1 (h c)).some, Equiv.ofFiberEquiv_map _⟩
 
-end Equiv
+end Cslib.ForMathlib.Equiv
 
 namespace Cslib
 
@@ -107,7 +109,7 @@ theorem eq_fiberValue_of_eq_predecessor (f : α → β) (base : β → γ)
 
 end Cslib
 
-namespace Multiset
+namespace Cslib.ForMathlib.Multiset
 
 /-- In the multiset of labels of `f : α → γ` on a finite type, the multiplicity of a label is the
 number of points carrying it. -/
@@ -126,18 +128,18 @@ theorem map_univ_eq_iff_card_fiber_eq [Fintype α] [DecidableEq γ] {f : α → 
   constructor
   · rintro rfl
     exact ⟨fun c _ => (count_map_univ f c).symm,
-      fun a => mem_map_of_mem f (Finset.mem_univ_val a)⟩
+      fun a => Multiset.mem_map_of_mem f (Finset.mem_univ_val a)⟩
   · rintro ⟨hs, hf⟩
-    refine ext.2 fun c => ?_
+    refine Multiset.ext.2 fun c => ?_
     rw [count_map_univ]
     by_cases hc : c ∈ s
     · exact hs c hc
-    · rw [count_eq_zero.2 hc, Nat.card_eq_zero]
+    · rw [Multiset.count_eq_zero.2 hc, Nat.card_eq_zero]
       exact Or.inl ⟨fun ⟨a, ha⟩ => hc (ha ▸ hf a)⟩
 
-end Multiset
+end Cslib.ForMathlib.Multiset
 
-namespace Equiv
+namespace Cslib.ForMathlib.Equiv
 
 /-- **Label-preserving bijections, multiset form.** Labelings `f : α → γ` and `g : β → γ` of finite
 types are related by a bijection `e` with `g (e a) = f a` exactly when they have the same multiset
@@ -147,6 +149,6 @@ theorem exists_apply_eq_iff_map_univ_eq [Fintype α] [Fintype β] {f : α → γ
       Finset.univ.val.map f = Finset.univ.val.map g := by
   classical
   rw [exists_apply_eq_iff_card_fiber_eq, Multiset.ext]
-  simp only [Multiset.count_map_univ]
+  simp only [Cslib.ForMathlib.Multiset.count_map_univ]
 
-end Equiv
+end Cslib.ForMathlib.Equiv
