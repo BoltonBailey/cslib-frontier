@@ -41,10 +41,13 @@ randomized list-decoding reconstruction of [Hirahara2018].
 ## Main definitions
 
 * `Cslib.Crypto.PRG.NisanWigderson.Reconstruction`: the data of a predictor, with the earlier
-  output bits stored as tables.
-* `Cslib.Crypto.PRG.NisanWigderson.Reconstruction.guess`: its guess.
+  output bits stored as tables (re-exported from
+  `CslibFrontier.Probability.Extractor.Trevisan.Design`).
+* `Cslib.Crypto.PRG.NisanWigderson.Reconstruction.guess`: its guess (re-exported from
+  `CslibFrontier.Probability.Extractor.Trevisan.Design`).
 * `Cslib.Crypto.PRG.NisanWigderson.Reconstruction.ofTrial`: the reconstruction of a trial.
-* `Cslib.Crypto.PRG.NisanWigderson.reconstructionBits`: the number of bits of a reconstruction.
+* `Cslib.Crypto.PRG.NisanWigderson.reconstructionBits`: the number of bits of a reconstruction
+  (re-exported from `CslibFrontier.Probability.Extractor.Trevisan.Design`).
 * `Cslib.Crypto.PRG.NisanWigderson.trialCandidates`: the candidates listed by several trials.
 
 ## Main results
@@ -52,7 +55,7 @@ randomized list-decoding reconstruction of [Hirahara2018].
 * `Cslib.Crypto.PRG.NisanWigderson.Reconstruction.guess_ofTrial`: a reconstruction guesses as its
   trial does.
 * `Cslib.Crypto.PRG.NisanWigderson.reconstructionBits_le`: a reconstruction has at most `m 2 ^ a`
-  bits.
+  bits (re-exported from `CslibFrontier.Probability.Extractor.Trevisan.Design`).
 * `Cslib.Crypto.PRG.NisanWigderson.div_two_mul_le_dens_mem_candidates`,
   `Cslib.Crypto.PRG.NisanWigderson.one_sub_pow_le_dens_mem_trialCandidates`: randomized list
   decoding.
@@ -73,33 +76,9 @@ open Finset
 
 variable {ℓ n a m : ℕ}
 
-/-- A *reconstruction* for the design `D`: the data of the predictor that the reconstruction
-builds from a deterministic test, with its random choices fixed and the earlier output bits stored
-as tables. -/
-structure Reconstruction (D : Design ℓ n a m) where
-  /-- The position of the predicted bit. -/
-  pos : Fin m
-  /-- For each earlier position `j`, output bit `j` as a function of the input bits in
-  `D.overlap pos j`. -/
-  table : (j : Fin pos) → (D.overlap pos (Fin.castLE pos.isLt.le j) → Bool) → Bool
-  /-- The candidate value of the predicted bit. -/
-  bit : Bool
-  /-- The padding bits after position `pos`. -/
-  tail : {j : Fin m // pos < j} → Bool
-
 namespace Reconstruction
 
 variable {D : Design ℓ n a m}
-
-/-- The padding of a reconstruction as a string of `m` bits, `false` up to position `pos`. -/
-def pad (R : Reconstruction D) (j : Fin m) : Bool :=
-  if h : R.pos < j then R.tail ⟨j, h⟩ else false
-
-/-- The guess of a reconstruction at the input `x`: the test is run on the table values at `x` for
-the positions before `pos`, the candidate bit at `pos`, and the padding after `pos`; the guess is
-the candidate bit if the test accepts and its negation otherwise (`nextBitGuess`). -/
-def guess (R : Reconstruction D) (test : (Fin m → Bool) → Bool) (x : Fin n → Bool) : Bool :=
-  nextBitGuess test R.pos R.bit R.pad fun j => R.table j fun k => x k
 
 variable (D) in
 /-- The reconstruction of the trial `t` for the hard function `f`: the table of output bit `j` is
@@ -127,24 +106,6 @@ theorem guess_ofTrial (f : (Fin n → Bool) → Bool) (test : (Fin m → Bool) �
         ↓reduceDIte]
 
 end Reconstruction
-
-/-- The number of bits of a reconstruction at position `i`: `2 ^ #(D.overlap i j)` table entries
-for each earlier position `j`, then `m - i - 1` padding bits and the candidate bit. -/
-def reconstructionBits (D : Design ℓ n a m) (i : Fin m) : ℕ :=
-  ∑ j : Fin i, 2 ^ #(D.overlap i (Fin.castLE i.isLt.le j)) + (m - (i : ℕ))
-
-/-- A reconstruction has at most `m 2 ^ a` bits. -/
-theorem reconstructionBits_le (D : Design ℓ n a m) (i : Fin m) :
-    reconstructionBits D i ≤ m * 2 ^ a := by
-  have htable : ∑ j : Fin i, (2 : ℕ) ^ #(D.overlap i (Fin.castLE i.isLt.le j)) ≤ i * 2 ^ a := by
-    calc _ ≤ ∑ _j : Fin i, (2 : ℕ) ^ a := sum_le_sum fun j _ =>
-          Nat.pow_le_pow_right two_pos (D.card_overlap_le (Fin.ne_of_gt j.isLt))
-      _ = i * 2 ^ a := by simp
-  have hpad : m - (i : ℕ) ≤ (m - i) * 2 ^ a := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos a)
-  have hm : (i : ℕ) * 2 ^ a + (m - i) * 2 ^ a = m * 2 ^ a := by
-    rw [← add_mul, Nat.add_sub_cancel' i.isLt.le]
-  unfold reconstructionBits
-  omega
 
 /-! ### Randomized list decoding -/
 

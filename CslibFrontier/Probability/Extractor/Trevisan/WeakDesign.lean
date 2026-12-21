@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Reconstruction
+public import CslibFrontier.Probability.Extractor.Trevisan.Design
 import CslibFrontier.Foundations.Data.List.OfFn
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Column-partitioned Raz–Reingold–Vadhan weak designs

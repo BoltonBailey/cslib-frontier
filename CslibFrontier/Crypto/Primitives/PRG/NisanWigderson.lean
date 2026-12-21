@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.PRG.NextBit
-public import Mathlib.Data.Finset.Sort
-public import Mathlib.Logic.Function.DependsOn
+public import CslibFrontier.Probability.Extractor.Trevisan.Design
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -45,10 +43,13 @@ Designs with good parameters exist (`Cslib.Crypto.PRG.NisanWigderson.Design.none
 
 ## Main definitions
 
-* `Cslib.Crypto.PRG.NisanWigderson.Design`: an `(ℓ, n, a)`-design with `m` blocks.
+* `Cslib.Crypto.PRG.NisanWigderson.Design`: an `(ℓ, n, a)`-design with `m` blocks (re-exported from
+  `CslibFrontier.Probability.Extractor.Trevisan.Design`).
 * `Cslib.Crypto.PRG.NisanWigderson.Design.restrict`,
-  `Cslib.Crypto.PRG.NisanWigderson.Design.extend`: reading a block of a string, and overwriting it.
-* `Cslib.Crypto.PRG.NisanWigderson.Design.overlap`: the positions of one block lying in another.
+  `Cslib.Crypto.PRG.NisanWigderson.Design.extend`: reading a block of a string, and overwriting it
+  (re-exported from `CslibFrontier.Probability.Extractor.Trevisan.Design`).
+* `Cslib.Crypto.PRG.NisanWigderson.Design.overlap`: the positions of one block lying in another
+  (re-exported from `CslibFrontier.Probability.Extractor.Trevisan.Design`).
 * `Cslib.Crypto.PRG.NisanWigderson.generator`: the Nisan–Wigderson generator.
 * `Cslib.Crypto.PRG.NisanWigderson.hardwiredExperiment`: the prediction experiment for bit `i`
   with the seed bits outside the `i`-th block fixed.
@@ -83,124 +84,7 @@ namespace Cslib.Crypto.PRG.NisanWigderson
 open Cslib.Probability.PMF Finset
 open scoped ENNReal
 
-/-- An `(ℓ, n, a)`-design with `m` blocks [Arora and Barak, Chapter 20][AroraBarak09]: `m` subsets
-of `Fin ℓ`, each with `n` elements, any two distinct ones sharing at most `a` elements. -/
-structure Design (ℓ n a m : ℕ) where
-  /-- The `i`-th block of the design. -/
-  block : Fin m → Finset (Fin ℓ)
-  /-- Every block has `n` elements. -/
-  card_block (i : Fin m) : #(block i) = n
-  /-- Two distinct blocks share at most `a` elements. -/
-  card_inter_le {i j : Fin m} : i ≠ j → #(block i ∩ block j) ≤ a
-
-variable {ℓ n a m : ℕ} {α : Type*}
-
-section Design
-
-/-- The bits of `z` in the `i`-th block of `D`, in increasing order of position. -/
-def Design.restrict (D : Design ℓ n a m) (i : Fin m) (z : Fin ℓ → α) : Fin n → α :=
-  z ∘ (D.block i).orderEmbOfFin (D.card_block i)
-
-/-- The string that agrees with `w` outside the `i`-th block of `D` and carries the bits of `x`
-on it, in increasing order of position. -/
-def Design.extend (D : Design ℓ n a m) (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α) :
-    Fin ℓ → α := fun k =>
-  if h : k ∈ D.block i then x (((D.block i).orderIsoOfFin (D.card_block i)).symm ⟨k, h⟩)
-  else w k
-
-/-- The positions in the `i`-th block of `D`, counted in increasing order, of the elements that
-also lie in the `j`-th block. -/
-def Design.overlap (D : Design ℓ n a m) (i j : Fin m) : Finset (Fin n) :=
-  {k | (D.block i).orderEmbOfFin (D.card_block i) k ∈ D.block j}
-
-variable (D : Design ℓ n a m)
-
-private theorem orderEmbOfFin_orderIsoOfFin_symm {β : Type*} [LinearOrder β] (s : Finset β)
-    {k : ℕ} (h : #s = k) (p : s) : s.orderEmbOfFin h ((s.orderIsoOfFin h).symm p) = p := by
-  rw [← coe_orderIsoOfFin_apply, OrderIso.apply_symm_apply]
-
-@[simp]
-theorem Design.restrict_apply (i : Fin m) (z : Fin ℓ → α) (k : Fin n) :
-    D.restrict i z k = z ((D.block i).orderEmbOfFin (D.card_block i) k) :=
-  rfl
-
-@[simp]
-theorem Design.extend_apply_orderEmbOfFin (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α)
-    (k : Fin n) : D.extend i x w ((D.block i).orderEmbOfFin (D.card_block i) k) = x k := by
-  rw [Design.extend, dite_eq_left (orderEmbOfFin_mem _ _ k)]
-  exact congrArg x ((OrderIso.symm_apply_eq _).2 (Subtype.ext (coe_orderIsoOfFin_apply _ _ k).symm))
-
-theorem Design.extend_apply_of_notMem (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α) {k : Fin ℓ}
-    (hk : k ∉ D.block i) : D.extend i x w k = w k :=
-  dite_eq_right hk
-
-/-- Reading the `i`-th block of a string whose `i`-th block was overwritten by `x` gives `x`. -/
-@[simp]
-theorem Design.restrict_extend (i : Fin m) (x : Fin n → α) (w : Fin ℓ → α) :
-    D.restrict i (D.extend i x w) = x :=
-  funext fun _ => D.extend_apply_orderEmbOfFin ..
-
-/-- Overwriting the `i`-th block of `z` by its own bits gives `z`. -/
-@[simp]
-theorem Design.extend_restrict (i : Fin m) (z : Fin ℓ → α) : D.extend i (D.restrict i z) z = z :=
-  funext fun k => by
-    by_cases hk : k ∈ D.block i <;> simp [Design.extend, hk, orderEmbOfFin_orderIsoOfFin_symm]
-
-/-- Overwriting the `i`-th block twice keeps only the second overwrite. -/
-@[simp]
-theorem Design.extend_extend (i : Fin m) (x y : Fin n → α) (w : Fin ℓ → α) :
-    D.extend i y (D.extend i x w) = D.extend i y w :=
-  funext fun k => by by_cases hk : k ∈ D.block i <;> simp [Design.extend, hk]
-
-/-- The positions of the `i`-th block lying in the `j`-th block are as many as the elements the
-two blocks share. -/
-theorem Design.card_overlap (i j : Fin m) : #(D.overlap i j) = #(D.block i ∩ D.block j) := by
-  rw [← card_map ((D.block i).orderEmbOfFin (D.card_block i)).toEmbedding]
-  refine congrArg Finset.card (Finset.ext fun p => ?_)
-  simp only [Design.overlap, mem_map, mem_filter, mem_univ, true_and, mem_inter,
-    RelEmbedding.coe_toEmbedding]
-  exact ⟨fun ⟨k, hk, h⟩ => h ▸ ⟨orderEmbOfFin_mem _ _ k, hk⟩, fun ⟨hi, hj⟩ => by
-    obtain ⟨k, rfl⟩ : p ∈ Set.range ((D.block i).orderEmbOfFin (D.card_block i)) := by
-      simpa using hi
-    exact ⟨k, hj, rfl⟩⟩
-
-/-- For distinct blocks, at most `a` positions of the `i`-th block lie in the `j`-th block. -/
-theorem Design.card_overlap_le {i j : Fin m} (hij : i ≠ j) : #(D.overlap i j) ≤ a :=
-  (D.card_overlap i j).trans_le (D.card_inter_le hij)
-
-/-- With the bits outside the `i`-th block fixed to those of `w`, the bits in the `j`-th block
-depend on the bits `x` in the `i`-th block only through the positions in `D.overlap i j`. -/
-theorem Design.dependsOn_restrict_extend (i j : Fin m) (w : Fin ℓ → α) :
-    DependsOn (fun x : Fin n → α => D.restrict j (D.extend i x w)) (D.overlap i j) :=
-  fun _ _ hxy => funext fun _ => by
-    simp only [Design.restrict_apply, Design.extend]
-    split_ifs with h
-    · exact hxy _ (by simp [Design.overlap, orderEmbOfFin_orderIsoOfFin_symm, orderEmbOfFin_mem])
-    · rfl
-
-/-- The map `(w, x) ↦ (D.extend i x w, D.restrict i w)`, swapping the `i`-th block of `w` with
-`x`, is an involution. -/
-private theorem Design.involutive_extend_restrict (i : Fin m) :
-    Function.Involutive fun p : (Fin ℓ → α) × (Fin n → α) =>
-      (D.extend i p.2 p.1, D.restrict i p.1) :=
-  fun ⟨_, _⟩ => by simp
-
-end Design
-
-section Uniform
-
-variable [Fintype α] [Nonempty α]
-
-/-- Overwriting the `i`-th block of a uniform seed by independent uniform values leaves it
-uniform, inside an experiment: `(w, x) ↦ (D.extend i x w, D.restrict i w)` is a permutation. -/
-theorem Design.uniformOfFintype_bind_eq {β : Type*} (D : Design ℓ n a m) (i : Fin m)
-    (F : (Fin ℓ → α) → PMF β) :
-    (uniformOfFintype (Fin ℓ → α)).bind F = (uniformOfFintype (Fin ℓ → α)).bind fun w =>
-      (uniformOfFintype (Fin n → α)).bind fun x => F (D.extend i x w) :=
-  (uniformOfFintype_bind_bind_fst_equiv
-    (Function.Involutive.toPerm _ (D.involutive_extend_restrict (α := α) i)) F).symm
-
-end Uniform
+variable {ℓ n a m : ℕ}
 
 /-- The Nisan–Wigderson generator of a design `D` and a function `f` on `n` bits
 [Arora and Barak, Chapter 20][AroraBarak09]: bit `i` of the output on a seed `z` is `f` applied to

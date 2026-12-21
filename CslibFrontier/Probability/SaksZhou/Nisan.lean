@@ -7,12 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.PRG.Nisan.Bits
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Probability.BitString.ToeplitzHash
 public import CslibFrontier.Probability.SaksZhou
+public import CslibFrontier.Probability.SaksZhou.NisanCore
 public import CslibFrontier.Probability.SaksZhou.Walk
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Saks–Zhou iteration instantiated with Nisan's generator

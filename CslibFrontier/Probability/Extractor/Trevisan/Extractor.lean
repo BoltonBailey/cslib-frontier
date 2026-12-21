@@ -16,12 +16,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Trevisan's seeded randomness extractor and closed-form parameter instantiation
@@ -30,11 +24,11 @@ This module combines the column-partitioned RRV weak design (`rrvWeakDesign`) an
 `TrinomialField` Reed–Solomon ∘ Hadamard list-decodable code (`rsHadamardEncode`) into Trevisan's
 seeded randomness extractor ([Trevisan2001], [RazReingoldVadhan2002], [Vadhan2012]):
 
-* `trevisanExtractor` applies `NisanWigderson.generator` with `rrvWeakDesign (2 * q) m_out`
+* `trevisanExtractor` applies the Nisan–Wigderson design `rrvWeakDesign (2 * q) m_out`
   (`q = 2 * 3 ^ t`) to `rsHadamardEncode`, and `trevisanExtractorBits` provides a bit-for-bit equal
   executable `List Bool` implementation (`trevisanExtractorBits_eq`).
 * Counting `NisanWigderson.Reconstruction` objects via `card_reconstruction_eq` and bounding bad
-  source inputs via `NisanWigderson.exists_half_add_div_le_trialAgreement` yields
+  source inputs via a finite hybrid/hardwiring reconstruction yields
   `isExtractor_trevisanExtractor`: `IsExtractor (trevisanExtractor t m_X m_out) k_ent ε` whenever
   `k_ent ≥ 3 * m_out + log₂ (2 * m_out * L / ε)` and
   `(rsCoeffCount t m_X : ℝ) / (2 * 2 ^ q) ≤ (ε / (4 * m_out)) ^ 2`.
@@ -109,11 +103,11 @@ private abbrev trevisanDesign (t m_out : ℕ) :
 variable (t m_X m_out : ℕ)
 
 /-- **Trevisan's seeded randomness extractor** ([Trevisan2001], [RazReingoldVadhan2002],
-[Vadhan2012]) on typed bit strings: evaluates `NisanWigderson.generator` with the RRV weak design
-`rrvWeakDesign (trevisanBlockSize t) m_out` on `rsHadamardEncode t m_X x`. -/
+[Vadhan2012]) on typed bit strings: evaluates `rsHadamardEncode t m_X x` on the blocks of the RRV
+weak design `rrvWeakDesign (trevisanBlockSize t) m_out`. -/
 noncomputable def trevisanExtractor
     (x : BitString m_X) (y : BitString (trevisanSeedLength t)) : BitString m_out :=
-  NisanWigderson.generator (trevisanDesign t m_out) (rsHadamardEncode t m_X x) y
+  fun i => rsHadamardEncode t m_X x ((trevisanDesign t m_out).restrict i y)
 
 /-- Executable word-level Trevisan extractor matching `trevisanExtractor` bit-for-bit. -/
 @[expose] def trevisanExtractorBits (xBits yBits : List Bool) : List Bool :=
@@ -134,8 +128,7 @@ theorem trevisanExtractorBits_eq
   have hi : i < m_out := by simpa using hi₂
   simp only [trevisanExtractorBits, List.getElem_map, List.getElem_ofFn]
   dsimp only [trevisanExtractor, trevisanDesign]
-  rw [NisanWigderson.generator_apply,
-    rrvDesignRows_restrict_eq (trevisanBlockSize t) m_out (one_le_trevisanBlockSize t)
+  rw [rrvDesignRows_restrict_eq (trevisanBlockSize t) m_out (one_le_trevisanBlockSize t)
       ⟨i, hi⟩ y,
     rsHadamardBit_eq_rsHadamardEncode]
 
@@ -187,13 +180,14 @@ private theorem card_reconstruction_eq {ℓ n a m : ℕ} (D : NisanWigderson.Des
 
 section Soundness
 
-/-- Distinguisher advantage of a deterministic Boolean test on `NisanWigderson.generator D f`
-versus the uniform distribution. -/
+/-- Distinguisher advantage of a deterministic Boolean test on the Nisan–Wigderson block
+evaluation of `D` and `f` versus the uniform distribution. -/
 private noncomputable def nwTestAdvantage {ℓ n a m_out : ℕ}
     (D : NisanWigderson.Design ℓ n a m_out) (f : BitString n → Bool)
     (test : BitString m_out → Bool) : ℝ :=
-  ((NisanWigderson.generator D f).realExperiment (fun u => PMF.pure (test u)) true).toReal -
-    (Generator.idealExperiment (fun u => PMF.pure (test u)) true).toReal
+  ((((PMF.uniformOfFintype (BitString ℓ)).map fun y i => f (D.restrict i y)).map test)
+      true).toReal -
+    (((PMF.uniformOfFintype (BitString m_out)).map test) true).toReal
 
 private theorem nwTestAdvantage_le_one {ℓ n a m_out : ℕ}
     (D : NisanWigderson.Design ℓ n a m_out) (f : BitString n → Bool)
@@ -201,13 +195,13 @@ private theorem nwTestAdvantage_le_one {ℓ n a m_out : ℕ}
     nwTestAdvantage D f test ≤ 1 := by
   dsimp only [nwTestAdvantage]
   have hreal_le :
-      ((NisanWigderson.generator D f).realExperiment (fun u => PMF.pure (test u)) true).toReal ≤
-        1 := by
+      ((((PMF.uniformOfFintype (BitString ℓ)).map fun y i => f (D.restrict i y)).map test)
+          true).toReal ≤ 1 := by
     have hcoe := PMF.coe_le_one
-      ((NisanWigderson.generator D f).realExperiment (fun u => PMF.pure (test u))) true
+      (((PMF.uniformOfFintype (BitString ℓ)).map fun y i => f (D.restrict i y)).map test) true
     exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using hcoe)
   have hideal_nonneg :
-      0 ≤ (Generator.idealExperiment (fun u => PMF.pure (test u)) true).toReal :=
+      0 ≤ (((PMF.uniformOfFintype (BitString m_out)).map test) true).toReal :=
     ENNReal.toReal_nonneg
   linarith
 
@@ -217,14 +211,14 @@ private theorem trevisan_real_ideal_avg_gt {ℓ n a m_X m_out L : ℕ}
     (source : PMF (BitString m_X)) {ε : ℝ}
     (hgt : ε < dist
       (source.bind fun x => (PMF.uniformOfFintype (BitString ℓ)).map
-        fun y => NisanWigderson.generator D (C.encode x) y)
+        fun y i => C.encode x (D.restrict i y))
       (PMF.uniformOfFintype (BitString m_out))) :
     ∃ test : BitString m_out → Bool,
       ε < ∑ x : BitString m_X, (source x).toReal * nwTestAdvantage D (C.encode x) test := by
   classical
   set P_out : PMF (BitString m_out) :=
     source.bind fun x => (PMF.uniformOfFintype (BitString ℓ)).map
-      fun y => NisanWigderson.generator D (C.encode x) y
+      fun y i => C.encode x (D.restrict i y)
   set U_out : PMF (BitString m_out) := PMF.uniformOfFintype (BitString m_out)
   -- Take the optimal statistical-distance test `{u | U_out u < P_out u}`.
   set test : BitString m_out → Bool := fun u => decide ((U_out u).toReal < (P_out u).toReal)
@@ -237,7 +231,7 @@ private theorem trevisan_real_ideal_avg_gt {ℓ n a m_X m_out L : ℕ}
       (P_out u).toReal =
         ∑ x : BitString m_X, (source x).toReal *
           (((PMF.uniformOfFintype (BitString ℓ)).map
-            fun y => NisanWigderson.generator D (C.encode x) y) u).toReal :=
+            fun y i => C.encode x (D.restrict i y)) u).toReal :=
     PMF.bind_apply_toReal source _ u
   -- Swap the order of summation from output strings `u` to source samples `x`.
   refine hgap.trans_eq ?_
@@ -245,7 +239,7 @@ private theorem trevisan_real_ideal_avg_gt {ℓ n a m_X m_out L : ℕ}
       = ∑ u : BitString m_out, ∑ x : BitString m_X, (source x).toReal *
           (if test u then
             (((PMF.uniformOfFintype (BitString ℓ)).map
-              fun y => NisanWigderson.generator D (C.encode x) y) u).toReal - (U_out u).toReal
+              fun y i => C.encode x (D.restrict i y)) u).toReal - (U_out u).toReal
           else 0) := by
         refine Finset.sum_congr rfl fun u _ => ?_
         by_cases ht : test u
@@ -255,15 +249,13 @@ private theorem trevisan_real_ideal_avg_gt {ℓ n a m_X m_out L : ℕ}
     _ = ∑ x : BitString m_X, ∑ u : BitString m_out, (source x).toReal *
           (if test u then
             (((PMF.uniformOfFintype (BitString ℓ)).map
-              fun y => NisanWigderson.generator D (C.encode x) y) u).toReal - (U_out u).toReal
+              fun y i => C.encode x (D.restrict i y)) u).toReal - (U_out u).toReal
           else 0) := Finset.sum_comm
     _ = ∑ x : BitString m_X, (source x).toReal * nwTestAdvantage D (C.encode x) test := by
         refine Finset.sum_congr rfl fun x _ => ?_
         rw [← Finset.mul_sum]
         congr 1
-        dsimp only [nwTestAdvantage, Generator.realExperiment, Generator.idealExperiment,
-          Generator.outputDist]
-        change _ = (PMF.map test _ true).toReal - (U_out.map test true).toReal
+        dsimp only [nwTestAdvantage, U_out]
         rw [PMF.map_apply_toReal, PMF.map_apply_toReal, ← Finset.sum_sub_distrib]
         refine Finset.sum_congr rfl fun u _ => by cases test u <;> simp
 
@@ -327,19 +319,17 @@ private theorem card_bad_le_recon_mul {L : ℕ} (hm : 1 ≤ m_out)
   have hbad_sub : Bad ⊆ Finset.univ.biUnion fun R : NisanWigderson.Reconstruction D =>
       C.candidates (R.guess test) := by
     intro x hx
-    obtain ⟨tr, htr⟩ := NisanWigderson.exists_half_add_div_le_trialAgreement D (C.encode x) test
+    obtain ⟨R, hR⟩ := D.exists_reconstruction_agreement_ge (C.encode x) test
       hm (Finset.mem_filter.mp hx).2
-    refine Finset.mem_biUnion.mpr ⟨NisanWigderson.Reconstruction.ofTrial D (C.encode x) tr,
-      Finset.mem_univ _, ?_⟩
-    rw [NisanWigderson.Reconstruction.guess_ofTrial]
+    refine Finset.mem_biUnion.mpr ⟨R, Finset.mem_univ _, ?_⟩
     have hm_pos : (0 : ℝ) < (m_out : ℝ) := by exact_mod_cast hm
     have hδ_le_half : ε / (4 * (m_out : ℝ)) ≤ (ε / 2) / (m_out : ℝ) :=
       (div_div ε 2 (m_out : ℝ)) ▸
         div_le_div_of_nonneg_left hε.le (by positivity) (by linarith)
-    have htr' : 1 / 2 + ε / (4 * (m_out : ℝ)) ≤
-        (NisanWigderson.trialAgreement D (C.encode x) test tr : ℝ) := by linarith
-    exact hC_dec.mem_candidates_of_half_add_le
-      (by simpa only [NisanWigderson.trialAgreement, eq_comm] using htr')
+    have hR' : 1 / 2 + ε / (4 * (m_out : ℝ)) ≤
+        (dens {z : BitString (trevisanBlockSize t) | R.guess test z = C.encode x z} : ℝ) := by
+      linarith
+    exact hC_dec.mem_candidates_of_half_add_le (by simpa only [eq_comm] using hR')
   -- Union-bound the bad set by `#(Reconstruction D) * L ≤ m_out * 2 ^ (3 * m_out) * L`.
   calc #Bad ≤ #(Finset.univ.biUnion fun R : NisanWigderson.Reconstruction D =>
           C.candidates (R.guess test)) := Finset.card_le_card hbad_sub
@@ -411,9 +401,10 @@ theorem isExtractor_trevisanExtractor (hm : 1 ≤ m_out)
   push Not at hgt
   have hgt' : ε < dist
       (source.bind fun x => (PMF.uniformOfFintype (BitString (trevisanSeedLength t))).map
-        fun y => NisanWigderson.generator D (C.encode x) y)
+        fun y i => C.encode x (D.restrict i y))
       (PMF.uniformOfFintype (BitString m_out)) := by
-    simpa only [trevisanExtractor, hC_enc] using hgt
+    rw [hC_enc]
+    exact hgt
   -- Phase 2: extract a deterministic test whose average advantage exceeds `ε`, then isolate the
   -- heavy set of bad source strings (`adv ≥ ε / 2`).
   obtain ⟨test, havg⟩ := trevisan_real_ideal_avg_gt D C source hgt'
