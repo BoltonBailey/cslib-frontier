@@ -15,14 +15,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListProd
+import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.Space
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.OfFn
 
 /-!
 # Log-space uniform layered arithmetic circuits and modular wiring queries
@@ -247,31 +245,22 @@ theorem of_neighbours
       ∀ a : Fin ((C ι).width (i + 1)) → Bool,
         rightAt ⟨ι, i, List.ofFn a⟩ = List.ofFn ((C ι).right i a)) :
     IsLogSpaceUniform encI C := by
-  open ComputableInLogSpace in
   refine ⟨hdepth, hwidth, ?_⟩
-  let toGateQuery : WiringQuery I → GateQuery I := fun q => ⟨q.index, q.layer, q.outGate⟩
-  have hWq : ComputableInLogSpace
-      (fun q : WiringQuery I =>
-        (q.index, q.gate, q.layer, q.outGate, q.leftGate, q.rightGate))
-      (encWiringQuery I encI encUnary) (encWiringQueryFields I encI encUnary) :=
-    of_eq (encWiringQuery_apply I encI encUnary)
-  have hRest2 := snd' (snd' hWq)
-  have hRest4 := snd' (snd' hRest2)
-  have hToGq : ComputableInLogSpace toGateQuery (encWiringQuery I encI encUnary)
-      (encGateQuery I encI) :=
-    (pair (fst' hWq) (pair (fst' hRest2) (fst' (snd' hRest2)))).congr
-      fun q => (encGateQuery_apply I encI (toGateQuery q)).symm
-  let decideWiring : WiringQuery I → Bool := fun q =>
-    decide (gateAt (toGateQuery q) = q.gate) &&
-      (decide (leftAt (toGateQuery q) = q.leftGate) &&
-        decide (rightAt (toGateQuery q) = q.rightGate))
-  have hDec : ComputableInLogSpace decideWiring (encWiringQuery I encI encUnary) encBool :=
-    bool_and (equal (hgate.comp' hToGq) (fst' (snd' hWq)))
-      (bool_and (equal (hleft.comp' hToGq) (fst' hRest4))
-        (equal (hright.comp' hToGq) (snd' hRest4)))
-  refine ⟨decideWiring, hDec, fun ι g i hi a b c => ?_⟩
-  simp [decideWiring, toGateQuery, LayeredCircuit.isWiring, hgate_eq ι i hi a,
-    hleft_eq ι i hi a, hright_eq ι i hi a, ← Bool.decide_and]
+  have hToGq : ComputableInLogSpace
+      (fun q : WiringQuery I => (⟨q.index, q.layer, q.outGate⟩ : GateQuery I))
+      (encWiringQuery I encI encUnary) (encGateQuery I encI) :=
+    (show ComputableInLogSpace (fun q : WiringQuery I => (q.index, q.layer, q.outGate))
+      (encWiringQuery I encI encUnary) (encGateQueryFields I encI) by logspace).congr
+      fun q => (encGateQuery_apply I encI ⟨q.index, q.layer, q.outGate⟩).symm
+  have _ := hgate.comp' hToGq
+  have _ := hleft.comp' hToGq
+  have _ := hright.comp' hToGq
+  refine ⟨fun q => decide (gateAt ⟨q.index, q.layer, q.outGate⟩ = q.gate) &&
+      (decide (leftAt ⟨q.index, q.layer, q.outGate⟩ = q.leftGate) &&
+        decide (rightAt ⟨q.index, q.layer, q.outGate⟩ = q.rightGate)),
+    by logspace, fun ι g i hi a b c => ?_⟩
+  simp [LayeredCircuit.isWiring, hgate_eq ι i hi a, hleft_eq ι i hi a, hright_eq ι i hi a,
+    ← Bool.decide_and]
 
 end LayeredCircuit.IsLogSpaceUniform
 
@@ -409,11 +398,10 @@ theorem evalIndicatorMod_take_map_mod (p : ℕ) (a : List Bool) (z : List ℕ) :
     evalIndicatorMod p a ((z.take a.length).map (· % p)) = evalIndicatorMod p a z := by
   unfold evalIndicatorMod
   congr 2
-  apply List.map_congr_left
-  intro j hj
-  have hj' := List.mem_range.mp hj
+  refine List.map_congr_left fun j hj => ?_
   rw [show (0 : ℕ) = 0 % p by simp, List.getD_map]
-  simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj', litFactorNat, subModNat]
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt (List.mem_range.mp hj), litFactorNat,
+    subModNat]
 
 theorem natCast_evalIndicatorMod {p k : ℕ} [NeZero p] (a : Fin k → Bool) (z : List ℕ) :
     ((evalIndicatorMod p (List.ofFn a) z : ℕ) : ZMod p) =
@@ -543,144 +531,94 @@ take the first `inWidth` bits of `a` (when `a.length = midWidth`), padding with 
 private def padOrTakeBits (inWidth : ℕ) (a : List Bool) : List Bool :=
   (a ++ List.replicate inWidth false).take inWidth
 
-private theorem padOrTakeBits_ofFn {midWidth kMid inWidth : ℕ} (hk : kMid = midWidth)
-    (a : Fin kMid → Bool) :
-    padOrTakeBits inWidth (List.ofFn a) =
-      List.ofFn (fun ℓ : Fin inWidth =>
-        (((List.range inWidth).map fun j =>
-          if j < midWidth then WireLit.var j false else WireLit.const false).getD
-            ℓ.val (WireLit.const false)).eval a) := by
-  apply List.ext_getElem
-  · simp [padOrTakeBits]
-  · intro ℓ h1 h2
-    have hℓ : ℓ < inWidth := by simpa only [List.length_ofFn] using h2
-    simp only [padOrTakeBits, List.getElem_take, List.getElem_ofFn, List.getD_eq_getElem?_getD,
-      List.getElem?_map, List.getElem?_range hℓ, Option.map_some, Option.getD_some]
-    by_cases hm : ℓ < midWidth
-    · rw [List.getElem_append_left (by simp [hk, hm])]
-      simp [hm, hk, WireLit.eval]
-    · rw [List.getElem_append_right (by simp [hk]; omega)]
-      simp [hm, WireLit.eval]
-
-private theorem powerSum_width_tree_succ (P : PowerSumParams) {i : ℕ}
-    (hi : i < P.depth) (hsq : ¬ i ≤ P.sqDepth) :
-    P.width i = P.width (i + 1) + 1 := by
-  have hi_lt : i < 1 + P.sqDepth + P.midWidth := hi
-  simp only [PowerSumParams.width, Nat.succ_ne_zero, ↓reduceIte]
-  split_ifs <;> omega
-
-private theorem listOfFn_eval_id {kOut kIn kRng : ℕ} (hk : kIn = kOut) (hrng : kRng = kOut)
-    (a : Fin kOut → Bool) :
-    List.ofFn a =
-      List.ofFn (fun ℓ : Fin kIn =>
-        (((List.range kRng).map fun j => WireLit.var j false).getD
-          ℓ.val (WireLit.const false)).eval a) := by
-  apply List.ext_getElem (by simp [hk])
-  intro ℓ h1 h2
-  have hℓ : ℓ < kOut := by simpa only [List.length_ofFn] using h1
-  simp [hrng, List.getD_eq_getElem?_getD, hℓ, WireLit.eval]
-
-private theorem listOfFn_eval_snoc {kOut kIn : ℕ} (hk : kIn = kOut + 1) (b : Bool)
-    (a : Fin kOut → Bool) :
-    List.ofFn a ++ [b] =
-      List.ofFn (fun ℓ : Fin kIn =>
-        ((((List.range kOut).map fun j => WireLit.var j false) ++ [WireLit.const b]).getD
-          ℓ.val (WireLit.const false)).eval a) := by
-  apply List.ext_getElem (by simp [hk])
-  intro ℓ h1 h2
-  have hℓ : ℓ < kIn := by simpa only [List.length_ofFn] using h2
-  by_cases hlt : ℓ < kOut
-  · rw [List.getElem_append_left (by simp [hlt]), List.getElem_ofFn, List.getElem_ofFn,
-      List.getD_eq_getElem?_getD, List.getElem?_append_left (by simp [hlt]), List.getElem?_map,
-      List.getElem?_range hlt]
-    simp [WireLit.eval, hlt]
-  · obtain rfl : ℓ = kOut := by omega
-    rw [List.getElem_append_right (by simp), List.getElem_ofFn, List.getD_eq_getElem?_getD,
-      List.getElem?_append_right (by simp)]
-    simp [WireLit.eval]
-
 /-- **`powerSumCircuit` is log-space uniform.** -/
 theorem isLogSpaceUniform_powerSumCircuit :
     LayeredCircuit.IsLogSpaceUniform encPowerSumParams powerSumCircuit := by
-  open ComputableInLogSpace in
-  have hPFields : ComputableInLogSpace
-      (fun P : PowerSumParams => (P.inWidth, P.midWidth, P.sqDepth))
-      encPowerSumParams encPowerSumParamsFields :=
-    of_eq encPowerSumParams_apply
-  have hInW := fst' hPFields
-  have hMidW := fst' (snd' hPFields)
-  have hSqD := snd' (snd' hPFields)
-  have hDepth : ComputableInLogSpace (fun P => (powerSumCircuit P).depth)
-      encPowerSumParams encUnary :=
-    unaryAdd (unaryAdd (const 1) hSqD) hMidW
-  have hWidth : ComputableInLogSpace (fun q : PowerSumParams × ℕ => (powerSumCircuit q.1).width q.2)
-      (encProd encPowerSumParams encUnary) encUnary := by
-    change ComputableInLogSpace (fun q : PowerSumParams × ℕ => q.1.width q.2) _ _
-    unfold PowerSumParams.width
-    have hP := fst encPowerSumParams encUnary
-    have hi := snd encPowerSumParams encUnary
-    have hMidW' := hMidW.comp' hP
-    have h1Sq := unaryAdd (const 1) (hSqD.comp' hP)
-    exact ite_decide (unaryEq hi (const 0)) (hInW.comp' hP)
-      (ite_decide (unaryLe hi h1Sq) hMidW' (unarySub hMidW' (unarySub hi h1Sq)))
-  have hGqFields : ComputableInLogSpace
-      (fun q : GateQuery PowerSumParams => (q.index, q.layer, q.outGate))
-      (encGateQuery PowerSumParams encPowerSumParams)
-      (encGateQueryFields PowerSumParams encPowerSumParams) :=
-    of_eq (encGateQuery_apply PowerSumParams encPowerSumParams)
-  have hqP := fst' hGqFields
-  have hqI := fst' (snd' hGqFields)
-  have hqA := snd' (snd' hGqFields)
-  let gateAt : GateQuery PowerSumParams → Gate := fun q =>
+  have hP := ComputableInLogSpace.of_eq
+    (f := fun P : PowerSumParams => (P.inWidth, P.midWidth, P.sqDepth))
+    fun a => (encPowerSumParams_apply a).symm
+  have _ := hP.fst'
+  have _ := hP.snd'.fst'
+  have _ := hP.snd'.snd'
+  have hGq := ComputableInLogSpace.of_eq
+    (f := fun q : GateQuery PowerSumParams => (q.index, q.layer, q.outGate))
+    fun q => (encGateQuery_apply PowerSumParams encPowerSumParams q).symm
+  have _ := hGq.fst'
+  have _ := hGq.snd'.fst'
+  have _ := hGq.snd'.snd'
+  let gateAt (q : GateQuery PowerSumParams) : Gate :=
     if q.layer = 0 then .add else if q.layer ≤ q.index.sqDepth then .mul else .add
-  let sideAt (b : Bool) : GateQuery PowerSumParams → List Bool := fun q =>
+  let sideAt (b : Bool) (q : GateQuery PowerSumParams) : List Bool :=
     if q.layer = 0 then padOrTakeBits q.index.inWidth q.outGate
     else if q.layer ≤ q.index.sqDepth then q.outGate
     else q.outGate ++ [b]
-  have hCond0 := unaryEq hqI (const 0)
-  have hCondSq := unaryLe hqI (hSqD.comp' hqP)
-  have hPadTake : ComputableInLogSpace
-      (fun q : GateQuery PowerSumParams => padOrTakeBits q.index.inWidth q.outGate)
-      (encGateQuery PowerSumParams encPowerSumParams) encBits :=
-    bitsTake' (bitsAppend hqA (bitsReplicate (hInW.comp' hqP) (const false))) (hInW.comp' hqP)
-  have hGateAt : ComputableInLogSpace gateAt
-      (encGateQuery PowerSumParams encPowerSumParams) encGate :=
-    ite_decide hCond0 (const Gate.add) (ite_decide hCondSq (const Gate.mul) (const Gate.add))
-  have hSideAt : ∀ b, ComputableInLogSpace (sideAt b)
-      (encGateQuery PowerSumParams encPowerSumParams) encBits := fun b =>
-    ite_decide hCond0 hPadTake (ite_decide hCondSq hqA (bitsAppend hqA (const [b])))
-  have hmUnmasked : ∀ {k : ℕ} (g : Gate) (l1 l2 : List WireLit) (a : Fin k → Bool),
-      (⟨g, [], l1, l2⟩ : WiringClause).matchesVec a = true := fun _ _ _ _ => by
-    simp [WiringClause.matchesVec, WiringClause.matchOpt]
-  have hSideEq : ∀ b (P : PowerSumParams) (i : ℕ), i < P.depth →
-      ∀ a : Fin (P.width (i + 1)) → Bool,
-        sideAt b ⟨P, i, List.ofFn a⟩ =
-          List.ofFn
-            (if b then (powerSumCircuit P).right i a else (powerSumCircuit P).left i a) := by
-    intro b P i hi a
-    dsimp only [powerSumCircuit, LayeredCircuit.ofClauses]
-    simp only [sideAt, PowerSumParams.layerClauses]
+  have hClause {kOut kIn : ℕ} (b : Bool) (g : Gate) (l1 l2 : List WireLit) (a : Fin kOut → Bool) :
+      (if b then ([(⟨g, [], l1, l2⟩ : WiringClause)].find? (·.matchesVec a)).elim (fun _ => false)
+          (·.evalRight kIn a)
+        else ([(⟨g, [], l1, l2⟩ : WiringClause)].find? (·.matchesVec a)).elim (fun _ => false)
+          (·.evalLeft kIn a)) =
+      fun ℓ : Fin kIn => ((if b then l2 else l1).getD ℓ.val (.const false)).eval a := by
+    funext ℓ
+    cases b with
+    | false => simp [WiringClause.matchesVec, WiringClause.matchOpt, WiringClause.evalLeft]
+    | true => simp [WiringClause.matchesVec, WiringClause.matchOpt, WiringClause.evalRight]
+  have hSideEq (b : Bool) (P : PowerSumParams) (i : ℕ) (hi : i < P.depth)
+      (a : Fin (P.width (i + 1)) → Bool) :
+      sideAt b ⟨P, i, List.ofFn a⟩ =
+        List.ofFn (if b then (powerSumCircuit P).right i a else (powerSumCircuit P).left i a) := by
+    dsimp only [powerSumCircuit, LayeredCircuit.ofClauses, sideAt, PowerSumParams.layerClauses]
     by_cases h0 : i = 0
     · subst h0
-      have hw1 : P.width 1 = P.midWidth := by simp [PowerSumParams.width]
-      cases b <;> simp only [↓reduceIte, List.find?_singleton, hmUnmasked, Option.elim_some] <;>
-        exact padOrTakeBits_ofFn hw1 a
+      have hwi1 : P.width (0 + 1) = P.midWidth := by
+        simp [PowerSumParams.width]
+      have hwi0 : P.width 0 = P.inWidth := rfl
+      simp only [↓reduceIte, hClause, ite_self]
+      refine List.ext_getElem (by simp [padOrTakeBits, hwi0]) fun ℓ _ _ => ?_
+      by_cases hm : ℓ < P.midWidth <;>
+        simp [padOrTakeBits, List.getElem_append, List.getD_eq_getElem?_getD, WireLit.eval,
+          hm, hwi1, hwi0]
     · by_cases hsq : i ≤ P.sqDepth
-      · have hwi : P.width i = P.midWidth := by simp [PowerSumParams.width, h0]; omega
-        have hwi1 : P.width (i + 1) = P.midWidth := by simp [PowerSumParams.width]; omega
-        cases b <;>
-          simp only [h0, hsq, ↓reduceIte, List.find?_singleton, hmUnmasked, Option.elim_some] <;>
-          exact listOfFn_eval_id (hwi.trans hwi1.symm) hwi1.symm a
-      · have hrel := powerSum_width_tree_succ P hi hsq
-        cases b <;>
-          simp only [h0, hsq, ↓reduceIte, List.find?_singleton, hmUnmasked, Option.elim_some] <;>
-          exact listOfFn_eval_snoc hrel _ a
-  exact LayeredCircuit.IsLogSpaceUniform.of_neighbours hDepth hWidth hGateAt
-    (hSideAt false) (hSideAt true)
+      · have hwi : P.width i = P.midWidth := by
+          simp [PowerSumParams.width, h0, show i ≤ 1 + P.sqDepth by omega]
+        have hwi1 : P.width (i + 1) = P.midWidth := by
+          simp [PowerSumParams.width, show i + 1 ≤ 1 + P.sqDepth by omega]
+        simp only [h0, hsq, ↓reduceIte, hClause, ite_self]
+        refine List.ext_getElem (by simp [hwi, hwi1]) fun ℓ h1 _ => ?_
+        simp only [List.length_ofFn, hwi1] at h1
+        simp [List.getD_eq_getElem?_getD, WireLit.eval, hwi1, h1]
+      · have hrel : P.width i = P.width (i + 1) + 1 := by
+          simp only [PowerSumParams.width, PowerSumParams.depth, Nat.succ_ne_zero, ↓reduceIte]
+            at hi ⊢
+          split_ifs <;> omega
+        simp only [h0, hsq, ↓reduceIte, hClause, show ∀ base : List WireLit,
+          (if b then base ++ [.const true] else base ++ [.const false]) = base ++ [.const b] from
+          fun base => by cases b <;> rfl]
+        refine List.ext_getElem (by simp [hrel]) fun ℓ _ h2 => ?_
+        by_cases hlt : ℓ < P.width (i + 1)
+        · simp [List.getElem?_append_left, List.getD_eq_getElem?_getD, hlt, WireLit.eval]
+        · obtain rfl : ℓ = P.width (i + 1) := by
+            simp only [List.length_ofFn] at h2
+            omega
+          simp [List.getD_eq_getElem?_getD, WireLit.eval]
+  exact LayeredCircuit.IsLogSpaceUniform.of_neighbours
+    (gateAt := gateAt) (leftAt := sideAt false) (rightAt := sideAt true)
+    (by logspace [powerSumCircuit, LayeredCircuit.ofClauses, PowerSumParams.depth])
+    (by logspace [powerSumCircuit, LayeredCircuit.ofClauses, PowerSumParams.width])
+    (by logspace [gateAt]) (by logspace [sideAt, padOrTakeBits])
+    (by logspace [sideAt, padOrTakeBits])
     (fun P i _ a => by
       dsimp only [powerSumCircuit, LayeredCircuit.ofClauses] at a ⊢
       by_cases h0 : i = 0 <;> by_cases hsq : i ≤ P.sqDepth <;>
-        simp [gateAt, PowerSumParams.layerClauses, h0, hsq, hmUnmasked])
-    (fun P i hi a => hSideEq false P i hi a) (fun P i hi a => hSideEq true P i hi a)
+        simp [gateAt, PowerSumParams.layerClauses, h0, hsq, WiringClause.matchesVec,
+          WiringClause.matchOpt])
+    (hSideEq false) (hSideEq true)
+
+/-- Split a sum over `Finset.range (a * b)` into a double sum via quotient and remainder by `b`. -/
+theorem sum_range_mul_div_mod {M : Type*} [AddCommMonoid M] (a b : ℕ) (f : ℕ → ℕ → M) :
+    (∑ t ∈ Finset.range (a * b), f (t / b) (t % b)) =
+      ∑ x ∈ Finset.range a, ∑ y ∈ Finset.range b, f x y := by
+  simp_rw [← Fin.sum_univ_eq_sum_range]
+  exact (finProdFinEquiv.symm.sum_comp fun t : Fin a × Fin b => f t.1.val t.2.val).trans
+    (Fintype.sum_prod_type _)
 
 end Cslib.Interactive.GKR

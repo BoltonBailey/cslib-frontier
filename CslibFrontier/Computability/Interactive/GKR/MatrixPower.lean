@@ -94,9 +94,8 @@ def table (M : Matrix (Fin m → Bool) (Fin m → Bool) R) : (Fin (m + m) → Bo
 
 omit [CommRing R] in
 theorem table_append (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (a b : Fin m → Bool) :
-    table M (Fin.append a b) = M a b := by
-  refine congrArg₂ M (funext fun j => ?_) (funext fun j => ?_)
-  exacts [Fin.append_left a b j, Fin.append_right a b j]
+    table M (Fin.append a b) = M a b :=
+  congrArg₂ M (funext (Fin.append_left a b)) (funext (Fin.append_right a b))
 
 /-- The indicator polynomial on `Fin (m + m)` at a concatenated point is the product of the
 indicator polynomials of the two halves. -/
@@ -122,17 +121,14 @@ theorem eval_multilinearExtension_table_append_bitPoint_right
     (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (u : Fin m → R) (c : Fin m → Bool) :
     eval (Fin.append u (bitPoint c)) (multilinearExtension (table M)) =
       ∑ a : Fin m → Bool, M a c * eval u (indicatorPoly a) := by
-  simp only [eval_multilinearExtension_append, table_append, eval_indicatorPoly,
-    mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  simp [eval_multilinearExtension_append, table_append, eval_indicatorPoly]
 
 /-- `M̃(c, v)` at a Boolean row `c`: the indicator-weighted sum of the row `c` of `M`. -/
 theorem eval_multilinearExtension_table_append_bitPoint_left
     (M : Matrix (Fin m → Bool) (Fin m → Bool) R) (c : Fin m → Bool) (v : Fin m → R) :
     eval (Fin.append (bitPoint c) v) (multilinearExtension (table M)) =
       ∑ b : Fin m → Bool, M c b * eval v (indicatorPoly b) := by
-  simp only [eval_multilinearExtension_append, table_append, eval_indicatorPoly,
-    ite_mul, one_mul, zero_mul, mul_ite, mul_zero, Finset.sum_ite_irrel, Finset.sum_const_zero,
-    Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  simp [eval_multilinearExtension_append, table_append, eval_indicatorPoly, ite_mul]
 
 /-- **The squaring identity**: `(M * M)~(u, v) = ∑ z ∈ {0, 1}^m, M̃(u, z) * M̃(z, v)`. -/
 theorem eval_multilinearExtension_table_mul_self (M : Matrix (Fin m → Bool) (Fin m → Bool) R)
@@ -319,13 +315,12 @@ theorem lineStep_complete (N : Matrix (Fin m → Bool) (Fin m → Bool) F) :
     (lineStep N).Complete World.plain (fun x _ => x ∈ endLang N)
       (fun y _ => y ∈ levelLang N) 0 := by
   intro x w hxw
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [lineStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample, PMF.pure_bind,
-    PMF.bind_bind]
   have hacc : lineAccepts x (restrictLine x.left x.right (table N)) :=
     ⟨natDegree_restrictLine_le _ _ _,
       ((mem_endLang N x).mp hxw).symm.trans (eval_restrictLine_mul N x).symm⟩
-  rw [PMF.toOuterMeasure_bind_apply]
+  simp only [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply,
+    lineStep, runStrategy, plainLaw_bind, plainLaw_pure, plainLaw_sample, PMF.pure_bind,
+    PMF.bind_bind, PMF.toOuterMeasure_bind_apply]
   exact Probability.PMF.tsum_mul_le_of_forall_le _ fun t => le_of_eq <|
     (PMF.toOuterMeasure_pure_apply _ _).trans (ite_eq_right fun h =>
       h ⟨(lineStep_outputOn N x _ _).trans (ite_eq_left hacc),
@@ -338,26 +333,22 @@ theorem lineStep_rbrSound (N : Matrix (Fin m → Bool) (Fin m → Bool) F) :
     (lineStep N).verifier.RbrSound (endLang N) (levelLang N)
       (((m + m : ℕ) : ℝ≥0∞) / Fintype.card F, ()) := by
   refine ⟨fun x p => match p with
-    | none => x ∈ endLang N
-    | some (_, none) => x ∈ endLang N
+    | none | some (_, none) => x ∈ endLang N
     | some (q, some (t, _)) => x ∈ endLang N ∨ (lineAccepts x q ∧
         q.eval t = (restrictLine x.left x.right (table N)).eval t),
-    fun x hx h => hx h, fun x => ⟨fun hS _ h => hS h, fun q => ⟨?_, fun t => ?_⟩⟩⟩
-  · intro hS
-    dsimp only [lineStep] at hS ⊢
-    by_cases hacc : lineAccepts x q
-    · set q' := restrictLine x.left x.right (table N)
-      have hne : q ≠ q' := fun h => hS <|
+    fun _ hx => hx, fun x => ⟨fun hS _ => hS,
+      fun q => ⟨fun hS => ?_, fun t hS ⟨_, hy, hout⟩ => ?_⟩⟩⟩
+  · by_cases hacc : lineAccepts x q
+    · have hne : q ≠ restrictLine x.left x.right (table N) := fun h => hS <|
         (mem_endLang N x).mpr ((h ▸ hacc.2).trans (eval_restrictLine_mul N x)).symm
-      rw [ProbComp.eval_uniform]
-      exact Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq hne hacc.1
-        (natDegree_restrictLine_le _ _ _) fun _ ht => (ht.resolve_left hS).2
-    · simp [hacc, hS]
-  · rintro hS ⟨y, hy, hout⟩
-    rw [lineStep_outputOn] at hout
+      exact (ProbComp.eval_uniform F).symm ▸
+        Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_eval_eq hne hacc.1
+          (natDegree_restrictLine_le _ _ _) fun _ ht => (ht.resolve_left hS).2
+    · dsimp only [lineStep] at hS ⊢
+      simp [hacc, hS]
+  · rw [lineStep_outputOn] at hout
     split_ifs at hout with hacc
-    obtain rfl := Option.some.inj hout
-    exact hS (Or.inr ⟨hacc, hy.symm.trans (eval_restrictLine _ _ (table N) t).symm⟩)
+    exact hS <| Or.inr ⟨hacc, (Option.some.inj hout ▸ hy).symm.trans (eval_restrictLine ..).symm⟩
 
 /-! ### The sumcheck stage and one level -/
 
@@ -372,31 +363,28 @@ omit [Fintype F] [DecidableEq F] in
 /-- A round-`0` sumcheck claim on the summand is a claim about `N * N`. -/
 theorem mem_language_rel_zero (N : Matrix (Fin m → Bool) (Fin m → Bool) F) (x : LevelClaim F m) :
     x.2 ∈ language (Sumcheck.rel (summandAt N x.1) 0) ↔ x ∈ levelLang (N * N) := by
-  have hp : Fin.append (x.point ∘ Fin.castAdd m) (x.point ∘ Fin.natAdd m) = x.point :=
-    Fin.append_castAdd_natAdd
-  simp only [language, Sumcheck.rel, Subsingleton.elim x.2.challenges Fin.elim0,
-    Sumcheck.partialSum_zero_eq_sum, levelLang, Set.mem_ofPred_eq, exists_const, summandAt,
-    sum_eval_summand, hp]
+  simp [language, Sumcheck.rel, Subsingleton.elim x.2.challenges Fin.elim0,
+    Sumcheck.partialSum_zero_eq_sum, levelLang, summandAt, sum_eval_summand,
+    show Fin.append (x.point ∘ Fin.castAdd m) (x.point ∘ Fin.natAdd m) = x.point from
+      Fin.append_castAdd_natAdd]
 
 /-- The sumcheck stage is perfectly complete. -/
 theorem sumcheckStage_complete (N : Matrix (Fin m → Bool) (Fin m → Bool) F) :
     (sumcheckStage N).Complete World.plain (fun x _ => x ∈ levelLang (N * N))
       (fun y _ => y ∈ endLang N) 0 := by
-  dsimp only [sumcheckStage]
-  convert Sumcheck.bundleRounds_complete 2 (le_rfl (a := m)) (summandAt N)
-    (fun p => degreeOf_summand_le N _ _)
-  · exact (mem_language_rel_zero N _).symm
-  · rfl
+  simpa only [sumcheckStage, endLang, Set.mem_ofPred_eq, mem_language_rel_zero] using
+    Sumcheck.bundleRounds_complete 2 (le_rfl (a := m)) (summandAt N)
+      (fun _ => degreeOf_summand_le N _ _)
 
 /-- The sumcheck stage is round-by-round sound with error `2 / |F|` per round. -/
 theorem sumcheckStage_rbrSound (N : Matrix (Fin m → Bool) (Fin m → Bool) F) :
     (sumcheckStage N).verifier.RbrSound (levelLang (N * N)) (endLang N)
       (PerChallenge.iterate (fun _ => ((2 : ℝ≥0∞) / Fintype.card F, ())) m) := by
-  dsimp only [sumcheckStage]
-  convert Sumcheck.bundleRounds_rbrSound 2 (le_rfl (a := m)) (summandAt N)
-    (fun p => degreeOf_summand_le N _ _)
-  · exact (mem_language_rel_zero N _).symm
-  · rfl
+  have h : {x : LevelClaim F m | x.2 ∈ language (Sumcheck.rel (summandAt N x.1) 0)} =
+      levelLang (N * N) := Set.ext (mem_language_rel_zero N)
+  simpa only [sumcheckStage, endLang, h, Nat.cast_ofNat] using
+    Sumcheck.bundleRounds_rbrSound 2 (le_rfl (a := m)) (summandAt N)
+      (fun _ => degreeOf_summand_le N _ _)
 
 /-- The rounds of one level: `m` sumcheck rounds, then the line step. -/
 abbrev stepSpec (F : Type) [Semiring F] (m : ℕ) : Spec :=
@@ -428,12 +416,10 @@ theorem step_rbrSound (N : Matrix (Fin m → Bool) (Fin m → Bool) F) :
 omit [DecidableEq F] in
 theorem sum_stepError :
     PerChallenge.sum (stepSpec F m) (stepError F m) = ((4 * m : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  rw [stepError, PerChallenge.sum_append, PerChallenge.sum_iterate]
-  simp only [PerChallenge.sum, add_zero, Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  rw [← mul_div_assoc, ← ENNReal.add_div]
-  congr 1
-  push_cast
-  ring
+  simp only [stepError, PerChallenge.sum_append, PerChallenge.sum_iterate, PerChallenge.sum,
+    add_zero, Finset.sum_const, Finset.card_range, nsmul_eq_mul, ← mul_div_assoc,
+    ← ENNReal.add_div]
+  exact congrArg (· / _) (by exact_mod_cast (show m * 2 + (m + m) = 4 * m by omega))
 
 /-! ### The input step and the protocol -/
 
@@ -449,20 +435,18 @@ noncomputable def inputStep (M : Matrix (Fin m → Bool) (Fin m → Bool) F) :
 omit [Fintype F] in
 /-- **The input step is perfectly complete.** -/
 theorem inputStep_complete (M : Matrix (Fin m → Bool) (Fin m → Bool) F) :
-    (inputStep M).Complete World.plain (fun y _ => y ∈ levelLang M) Accept 0 := by
-  intro y w hyw
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [inputStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
+    (inputStep M).Complete World.plain (fun y _ => y ∈ levelLang M) Accept 0 := fun y _ hyw => by
+  simp only [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply,
+    inputStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
   exact le_of_eq ((PMF.toOuterMeasure_pure_apply _ _).trans
     (ite_eq_right fun h => h ⟨ite_eq_left hyw, trivial⟩))
 
 omit [Fintype F] in
 /-- **The input step is round-by-round sound** without error. -/
 theorem inputStep_rbrSound (M : Matrix (Fin m → Bool) (Fin m → Bool) F) :
-    (inputStep M).verifier.RbrSound (levelLang M) Set.univ () := by
-  refine ⟨fun y _ => y ∈ levelLang M, fun y hy h => hy h, fun y hS ⟨_, _, hout⟩ => ?_⟩
-  simp only [levelLang, Set.mem_ofPred_eq] at hS
-  simp [Verifier.outputOn, inputStep, hS] at hout
+    (inputStep M).verifier.RbrSound (levelLang M) Set.univ () :=
+  ⟨fun y _ => y ∈ levelLang M, fun _ hy => hy, fun y hS ⟨_, _, hout⟩ => by
+    simp [Verifier.outputOn, inputStep, show eval y.point _ ≠ y.value from hS] at hout⟩
 
 /-- The rounds of `t` levels. -/
 def protocolSpec (F : Type) [Semiring F] (m : ℕ) : ℕ → Spec
@@ -500,12 +484,12 @@ omit [DecidableEq F] in
 theorem sum_protocolError :
     ∀ t, PerChallenge.sum (protocolSpec F m t) (protocolError F m t) =
       ((4 * m * t : ℕ) : ℝ≥0∞) / Fintype.card F
-  | 0 => by rw [mul_zero, Nat.cast_zero, ENNReal.zero_div]; rfl
+  | 0 => by
+    rw [mul_zero, Nat.cast_zero, ENNReal.zero_div]
+    rfl
   | t + 1 => (PerChallenge.sum_append (stepError F m) (protocolError F m t)).trans <| by
     rw [sum_stepError, sum_protocolError t, ← ENNReal.add_div]
-    congr 1
-    push_cast
-    ring
+    exact congrArg (· / _) (by exact_mod_cast (show 4 * m + 4 * m * t = 4 * m * (t + 1) by ring))
 
 /-- **Soundness**, following [Goldwasser, Kalai, Rothblum][GoldwasserKalaiRothblum2015]: any prover
 convinces the verifier of a false claim about `M ^ 2 ^ t` with probability at most
@@ -519,15 +503,9 @@ theorem protocol_sound (M : Matrix (Fin m → Bool) (Fin m → Bool) F) (t : ℕ
 theorem protocol_sound_of_le_card (M : Matrix (Fin m → Bool) (Fin m → Bool) F) (t : ℕ)
     (hF : 12 * m * t ≤ Fintype.card F) :
     (protocol M t).verifier.Sound (oP := OracleSpec.empty) World.plain (levelLang (M ^ 2 ^ t))
-      Set.univ (1 / 3) := by
-  have hle : ((4 * m * t : ℕ) : ℝ≥0∞) / Fintype.card F ≤ 1 / 3 := by
-    refine (ENNReal.div_le_iff_le_mul (Or.inr (by simp)) (Or.inr (by simp))).mpr ?_
-    calc ((4 * m * t : ℕ) : ℝ≥0∞) = 3⁻¹ * (3 * ((4 * m * t : ℕ) : ℝ≥0∞)) := by
-          rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul]
-      _ ≤ 1 / 3 * Fintype.card F := by
-          rw [one_div]
-          gcongr
-          exact_mod_cast (show 3 * (4 * m * t) = 12 * m * t by ring) ▸ hF
-  exact fun x hx α P => (protocol_sound M t x hx α P).trans hle
+      Set.univ (1 / 3) := fun x hx α P => (protocol_sound M t x hx α P).trans <|
+  (ENNReal.div_le_iff_le_mul (Or.inr (by simp)) (Or.inr (by simp))).mpr <| by
+    rw [one_div, mul_comm (3⁻¹), ← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (by simp) (by simp)]
+    exact_mod_cast (show 4 * m * t * 3 = 12 * m * t by ring) ▸ hF
 
 end Cslib.Interactive.GKR.MatrixPower

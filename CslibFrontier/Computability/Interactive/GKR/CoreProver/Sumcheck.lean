@@ -90,50 +90,30 @@ enc_structure encSumcheckRoundQuery (I : Type) (encI : I ↪ List Bool) :
 `(uBits, vBits)` at challenges `ch` modulo `max p 1`. -/
 private def sumcheckLinearCoeffs (p kIn : ℕ) (tbl ch : List ℕ) (uBits vBits : List Bool)
     (vIdx : ℕ) : (ℕ × ℕ) × (ℕ × ℕ) :=
-  let m := max p 1
   let j := ch.length
-  let L0 :=
-    if j < kIn then
-      evalTableMLEMod p kIn tbl (ch ++ 0 :: (uBits.drop (j + 1)).map Bool.toNat)
-    else evalTableMLEMod p kIn tbl (ch.take kIn)
-  let L1 :=
-    if j < kIn then
-      subModNat p (evalTableMLEMod p kIn tbl (ch ++ 1 :: (uBits.drop (j + 1)).map Bool.toNat)) L0
-    else 0
-  let R0 :=
-    if j < kIn then tbl.getD vIdx 0 % m
-    else
-      let j' := j - kIn
-      evalTableMLEMod p kIn tbl (ch.drop kIn ++ 0 :: (vBits.drop (j' + 1)).map Bool.toNat)
-  let R1 :=
-    if j < kIn then 0
-    else
-      let j' := j - kIn
-      subModNat p
-        (evalTableMLEMod p kIn tbl (ch.drop kIn ++ 1 :: (vBits.drop (j' + 1)).map Bool.toNat)) R0
-  ((L0, L1), (R0, R1))
+  if j < kIn then
+    let L0 := evalTableMLEMod p kIn tbl (ch ++ 0 :: (uBits.drop (j + 1)).map Bool.toNat)
+    let L1 := subModNat p
+      (evalTableMLEMod p kIn tbl (ch ++ 1 :: (uBits.drop (j + 1)).map Bool.toNat)) L0
+    ((L0, L1), (tbl.getD vIdx 0 % max p 1, 0))
+  else
+    let j' := j - kIn
+    let R0 := evalTableMLEMod p kIn tbl (ch.drop kIn ++ 0 :: (vBits.drop (j' + 1)).map Bool.toNat)
+    let R1 := subModNat p
+      (evalTableMLEMod p kIn tbl (ch.drop kIn ++ 1 :: (vBits.drop (j' + 1)).map Bool.toNat)) R0
+    ((evalTableMLEMod p kIn tbl (ch.take kIn), 0), (R0, R1))
 
 /-- Combine the gate flags, linear half-evaluations, indicator weight, and current bit into
 coefficient `coeffIdx ∈ {0, 1, 2}` modulo `max p 1`. -/
 private def sumcheckCombineCoeff (p : ℕ) (isAdd isMul uvBit : Bool)
-    (coeffIdx weight L0 L1 R0 R1 : ℕ) : ℕ :=
+    (coeffIdx weight : ℕ) (lr : (ℕ × ℕ) × (ℕ × ℕ)) : ℕ :=
   let m := max p 1
-  let add0 := if isAdd then (L0 + R0) % m else 0
-  let add1 := if isAdd then (L1 + R1) % m else 0
-  let mul0 := if isMul then (L0 * R0) % m else 0
-  let mul1 := if isMul then (L0 * R1 + L1 * R0) % m else 0
-  let A0 := (add0 + mul0) % m
-  let A1 := (add1 + mul1) % m
-  if uvBit then
-    match coeffIdx with
-    | 0 => 0
-    | 1 => (weight * A0) % m
-    | _ => (weight * A1) % m
-  else
-    match coeffIdx with
-    | 0 => (weight * A0) % m
-    | 1 => (weight * subModNat p A1 A0) % m
-    | _ => (weight * subModNat p 0 A1) % m
+  let A0 := ((if isAdd then (lr.1.1 + lr.2.1) % m else 0) +
+    (if isMul then (lr.1.1 * lr.2.1) % m else 0)) % m
+  let A1 := ((if isAdd then (lr.1.2 + lr.2.2) % m else 0) +
+    (if isMul then (lr.1.1 * lr.2.2 + lr.1.2 * lr.2.1) % m else 0)) % m
+  (weight * (if uvBit then [0, A0, A1]
+    else [A0, subModNat p A1 A0, subModNat p 0 A1]).getD coeffIdx 0) % m
 
 /-- Coefficient `coeffIdx` (`0`, `1`, or `2`) of the contribution of bit-label triple
 `(aBits, uBits, vBits)` to the GKR sumcheck round polynomial modulo `max q.modulus 1`. -/
@@ -150,8 +130,7 @@ private def sumcheckTripleCoeffBits {I : Type} (wiring : WiringQuery I → Bool)
     let chWeight := evalIndicatorMod q.modulus (uvBits.take j) q.challenges
     let weight := (zWeight * chWeight) % m
     let lr := sumcheckLinearCoeffs q.modulus q.kIn q.table q.challenges uBits vBits vIdx
-    sumcheckCombineCoeff q.modulus isAdd isMul (uvBits.getD j false) coeffIdx weight
-      lr.1.1 lr.1.2 lr.2.1 lr.2.2
+    sumcheckCombineCoeff q.modulus isAdd isMul (uvBits.getD j false) coeffIdx weight lr
 
 /-- Coefficient `coeffIdx` of wiring triple `t` modulo `max q.modulus 1`. -/
 private def sumcheckTripleCoeff {I : Type} (wiring : WiringQuery I → Bool)
@@ -203,10 +182,21 @@ private def suffixBits {n j : ℕ} (uv : Fin n → Bool) : Fin (n - (j + 1)) →
 private theorem aeval_C_comp {R : Type*} [CommRing R] {σ : Type*}
     (f : σ → R) (P : MvPolynomial σ R) :
     MvPolynomial.aeval (Polynomial.C ∘ f) P = Polynomial.C (MvPolynomial.eval f P) := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [hp, hq]
-  | mul_X p i hp => simp [hp]
+  induction P using MvPolynomial.induction_on <;> simp [*]
+
+private theorem roundPhi_suffixBits {R : Type*} [CommRing R] {n j : ℕ} (r : Fin j → R)
+    (uv : Fin n → Bool) (l : Fin n) :
+    roundPhi r (suffixBits uv) l =
+      if h : l.val < j then Polynomial.C (r ⟨l.val, h⟩)
+      else if l.val = j then Polynomial.X
+      else Polynomial.C (if uv l then 1 else 0) := by
+  by_cases h1 : l.val < j
+  · simp [roundPhi, h1]
+  · by_cases h2 : l.val = j
+    · simp [roundPhi, h2]
+    · simp [roundPhi, suffixBits, h1, h2,
+        show (⟨j + 1 + (l.val - (j + 1)), by omega⟩ : Fin n) = l from
+          Fin.ext (Nat.add_sub_of_le (by omega))]
 
 private theorem aeval_indicatorAt_mul_phi {R : Type*} [CommRing R] {kIn j : ℕ}
     (hj : j < kIn + kIn) (r : Fin j → R) (u v : Fin kIn → Bool)
@@ -224,64 +214,43 @@ private theorem aeval_indicatorAt_mul_phi {R : Type*} [CommRing R] {kIn j : ℕ}
       ∏ l : Fin (kIn + kIn), if uv l then roundPhi r b l else 1 - roundPhi r b l := by
     rw [map_mul, indicatorAt, indicatorAt, map_prod, map_prod, Fin.prod_univ_add]
     congr 1 <;> refine Finset.prod_congr rfl fun m _ => ?_
-    · simp only [uv, Fin.append_left]
-      cases u m <;> simp
+    · cases hm : u m <;> simp [uv, Fin.append_left, hm]
     · simp only [uv, Fin.append_right]
       cases v m <;> simp
   rw [hprod]
   by_cases hb : b = suffixBits uv
   · subst hb
-    simp only [↓reduceIte]
-    rw [← Finset.prod_filter_mul_prod_filter_not Finset.univ (fun l : Fin (kIn + kIn) => l.val < j),
-      ← Finset.prod_filter_mul_prod_filter_not
-        (Finset.univ.filter fun l : Fin (kIn + kIn) => ¬l.val < j) (fun l => l.val = j)]
-    have hlt : ∏ l ∈ Finset.univ.filter (fun l : Fin (kIn + kIn) => l.val < j),
-        (if uv l then roundPhi r (suffixBits uv) l else 1 - roundPhi r (suffixBits uv) l) =
-        Polynomial.C (∏ l : Fin j, WireLit.litFactor (uv ⟨l.val, by omega⟩) (r l)) := by
-      rw [map_prod]
-      refine Finset.prod_bij (fun l hl => ⟨l.val, (Finset.mem_filter.mp hl).2⟩)
-        (fun _ _ => Finset.mem_univ _) (fun _ _ _ _ h => Fin.ext (Fin.mk.inj h))
-        (fun m _ => ⟨⟨m.val, by omega⟩, by simp [m.isLt], rfl⟩) fun l hl => ?_
-      have hlj : l.val < j := (Finset.mem_filter.mp hl).2
-      simp only [roundPhi, hlj, ↓reduceDIte, WireLit.litFactor]
-      cases uv l <;> simp
-    have heq : Finset.filter (fun l : Fin (kIn + kIn) => l.val = j)
-        (Finset.filter (fun l : Fin (kIn + kIn) => ¬l.val < j) Finset.univ) = {⟨j, hj⟩} := by
-      ext l
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Fin.ext_iff]
-      omega
-    have hgt : ∏ l ∈ Finset.filter (fun l : Fin (kIn + kIn) => ¬l.val = j)
-        (Finset.filter (fun l : Fin (kIn + kIn) => ¬l.val < j) Finset.univ),
-        (if uv l then roundPhi r (suffixBits uv) l else 1 - roundPhi r (suffixBits uv) l) = 1 := by
-      refine Finset.prod_eq_one fun l hl => ?_
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hl
-      have hlLt := l.isLt
-      have hidx : (⟨j + 1 + (l.val - (j + 1)), by omega⟩ : Fin (kIn + kIn)) = l :=
-        Fin.ext (Nat.add_sub_of_le (by omega))
-      simp only [roundPhi, hl.1, hl.2, ↓reduceDIte, suffixBits, hidx]
-      cases uv l <;> simp
-    rw [hlt, heq, Finset.prod_singleton, hgt, mul_one]
-    simp [roundPhi]
-  · simp only [hb, ↓reduceIte]
-    obtain ⟨m, hm⟩ := Classical.not_forall.mp fun hall => hb (funext hall)
-    have hmLt := m.isLt
+    rw [ite_eq_left rfl,
+      ← Finset.prod_subset (Finset.subset_univ (Finset.univ.image (Fin.castLE hj)))
+        (fun l _ hl => by
+          have hgt : j < l.val := by
+            contrapose! hl
+            exact Finset.mem_image.mpr ⟨⟨l.val, by omega⟩, Finset.mem_univ _, Fin.ext rfl⟩
+          cases huv : uv l <;>
+            simp [roundPhi_suffixBits, show ¬ l.val < j by omega, show l.val ≠ j by omega, huv]),
+      Finset.prod_image (fun _ _ _ _ h => Fin.castLE_injective hj h), Fin.prod_univ_castSucc,
+      map_prod]
+    refine congrArg₂ (· * ·) (Finset.prod_congr rfl fun l _ => ?_)
+      (by simp [show Fin.castLE hj (Fin.last j) = ⟨j, hj⟩ from Fin.ext rfl, roundPhi])
+    have hidx : Fin.castLE hj l.castSucc = (⟨l.val, by omega⟩ : Fin (kIn + kIn)) := Fin.ext rfl
+    simp only [hidx, roundPhi, l.isLt, ↓reduceDIte, WireLit.litFactor]
+    cases uv ⟨l.val, by omega⟩ <;> simp
+  · rw [ite_eq_right hb]
+    obtain ⟨m, hm⟩ := Function.ne_iff.mp hb
     refine Finset.prod_eq_zero (Finset.mem_univ ⟨j + 1 + m.val, by omega⟩) ?_
-    have hsub : (⟨j + 1 + m.val - (j + 1), by omega⟩ : Fin (kIn + kIn - (j + 1))) = m :=
-      Fin.ext (by simp)
-    simp only [roundPhi, show ¬ j + 1 + m.val < j by omega, ↓reduceDIte,
-      show ¬ j + 1 + m.val = j by omega, hsub]
+    simp only [roundPhi, show ¬ j + 1 + m.val < j by omega, show j + 1 + m.val ≠ j by omega,
+      ↓reduceDIte, show (⟨j + 1 + m.val - (j + 1), by omega⟩ : Fin _) = m from Fin.ext (by simp)]
     cases hb' : b m <;> cases huv : uv ⟨j + 1 + m.val, by omega⟩ <;> simp_all [suffixBits]
 
 private theorem evalIndicatorMod_take_append {p kIn j : ℕ} [NeZero p] (hj : j < kIn + kIn)
     (u v : Fin kIn → Bool) (ch : List ℕ) :
     ((evalIndicatorMod p ((List.ofFn u ++ List.ofFn v).take j) ch : ℕ) : ZMod p) =
       ∏ l : Fin j, WireLit.litFactor (Fin.append u v ⟨l.val, by omega⟩) (vecOfList p j ch l) := by
-  let pref : Fin j → Bool := fun l => Fin.append u v ⟨l.val, by omega⟩
-  have htake : (List.ofFn u ++ List.ofFn v).take j = List.ofFn pref := by
+  have htake : (List.ofFn u ++ List.ofFn v).take j =
+      List.ofFn (fun l : Fin j => Fin.append u v ⟨l.val, by omega⟩) := by
     rw [← List.ofFn_fin_append]
-    apply List.ext_getElem
-    · simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hj.le]
-    · intro idx _ _; simp only [List.getElem_take, List.getElem_ofFn, pref]
+    exact List.ext_getElem (by simp [Nat.min_eq_left hj.le]) fun _ _ _ => by
+      simp only [List.getElem_take, List.getElem_ofFn]
   rw [htake, natCast_evalIndicatorMod, eval_indicatorPoly_apply]
   rfl
 
@@ -303,57 +272,29 @@ private theorem aeval_valuePoly_linear {p kIn : ℕ} [Fact p.Prime] (W ch : List
       map_sum, map_mul, map_prod, apply_ite]
   rw [hvp, hvp]
   by_cases hlt : ch.length < kIn
-  · have hφL : φ ∘ Fin.castAdd kIn = fun m =>
-        if h : m.val < ch.length then Polynomial.C (vecOfList p ch.length ch ⟨m.val, h⟩)
-        else if m.val = ch.length then Polynomial.X
-        else Polynomial.C (if u m then 1 else 0) := funext fun m => by
-      simp only [Function.comp_apply, φ, roundPhi, Fin.val_castAdd]
-      by_cases h1 : m.val < ch.length
-      · simp [h1]
-      · by_cases h2 : m.val = ch.length
-        · simp [h2]
-        · have hidx : (⟨ch.length + 1 + (m.val - (ch.length + 1)), by omega⟩ : Fin (kIn + kIn)) =
-              Fin.castAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
-          simp [h1, h2, suffixBits, hidx, Fin.append_left]
-    have hφR : φ ∘ Fin.natAdd kIn = Polynomial.C ∘ (bitPoint v : Fin kIn → ZMod p) :=
-      funext fun m => by
-        have hidx : (⟨ch.length + 1 + (kIn + m.val - (ch.length + 1)), by omega⟩ :
-            Fin (kIn + kIn)) = Fin.natAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
-        simp only [Function.comp_apply, φ, roundPhi, Fin.val_natAdd,
-          show ¬ kIn + m.val < ch.length by omega, ↓reduceDIte,
-          show ¬ kIn + m.val = ch.length by omega, suffixBits, hidx, Fin.append_right,
-          bitPoint, bitVal]
-    exact ⟨by simpa only [hφL, lr, sumcheckLinearCoeffs, hlt, ↓reduceIte] using
-        aeval_multilinearExtension_slice W ch hlt u,
-      by simp [hφR, aeval_C_comp, eval_multilinearExtension, lr, sumcheckLinearCoeffs, hlt,
-          max_eq_left (Nat.Prime.one_le Fact.out), tableFn, ZMod.natCast_mod],
-      by simp [lr, sumcheckLinearCoeffs, hlt]⟩
-  · have hdropLen : (ch.drop kIn).length = ch.length - kIn := List.length_drop
-    have hφL : φ ∘ Fin.castAdd kIn = Polynomial.C ∘ vecOfList p kIn (ch.take kIn) := funext fun m =>
-      by simp [φ, roundPhi, vecOfList, List.getD_eq_getElem?_getD, show m.val < ch.length by omega]
-    have hφR : φ ∘ Fin.natAdd kIn = fun m =>
-        if h : m.val < (ch.drop kIn).length then
-          Polynomial.C (vecOfList p (ch.drop kIn).length (ch.drop kIn) ⟨m.val, h⟩)
-        else if m.val = (ch.drop kIn).length then Polynomial.X
-        else Polynomial.C (if v m then 1 else 0) := funext fun m => by
-      simp only [Function.comp_apply, φ, roundPhi, Fin.val_natAdd]
-      by_cases h1 : kIn + m.val < ch.length
-      · simp only [h1, show m.val < (ch.drop kIn).length by omega, ↓reduceDIte,
-          vecOfList, List.getD_eq_getElem?_getD, List.getElem?_drop]
-      · by_cases h2 : kIn + m.val = ch.length
-        · simp only [h1, show ¬ m.val < (ch.drop kIn).length by omega, eq_true h2,
-            eq_true (show m.val = (ch.drop kIn).length by omega), ↓reduceDIte, ↓reduceIte]
-        · have hidx : (⟨ch.length + 1 + (kIn + m.val - (ch.length + 1)), by omega⟩ :
-              Fin (kIn + kIn)) = Fin.natAdd kIn m := Fin.ext (Nat.add_sub_of_le (by omega))
-          simp only [h1, h2, show ¬ m.val < (ch.drop kIn).length by omega,
-            show m.val ≠ (ch.drop kIn).length by omega, ↓reduceDIte, ↓reduceIte,
-            suffixBits, hidx, Fin.append_right]
-    exact ⟨by simpa only [hφL, aeval_C_comp, lr, sumcheckLinearCoeffs, hlt, ↓reduceIte,
-          Nat.cast_zero, map_zero, zero_mul, add_zero] using
-        congrArg Polynomial.C (natCast_evalTableMLEMod (p := p) (k := kIn) W (ch.take kIn)).symm,
-      by simpa only [hφR, lr, sumcheckLinearCoeffs, hlt, ↓reduceIte, hdropLen] using
-        aeval_multilinearExtension_slice W (ch.drop kIn) (by omega) v,
-      by simp [lr, sumcheckLinearCoeffs, hlt]⟩
+  · simp only [lr, sumcheckLinearCoeffs, hlt, ↓reduceIte]
+    refine ⟨(congrArg (MvPolynomial.aeval · _) (funext fun m => by
+          simp [φ, roundPhi_suffixBits])).trans (aeval_multilinearExtension_slice W ch hlt u),
+      (congrArg (MvPolynomial.aeval · _) (funext fun m => by
+        simp only [Function.comp_apply, φ, roundPhi_suffixBits, Fin.val_natAdd, Fin.append_right,
+          show ¬ kIn + m.val < ch.length by omega, show kIn + m.val ≠ ch.length by omega,
+          ↓reduceDIte, ↓reduceIte, bitPoint, bitVal] :
+        φ ∘ Fin.natAdd kIn = Polynomial.C ∘ (bitPoint v : Fin kIn → ZMod p))).trans
+        (by simp [aeval_C_comp, eval_multilinearExtension, max_eq_left (Nat.Prime.one_le Fact.out),
+          tableFn, ZMod.natCast_mod]), by simp⟩
+  · simp only [lr, sumcheckLinearCoeffs, hlt, ↓reduceIte]
+    refine ⟨(congrArg (MvPolynomial.aeval · _) (funext fun m => by
+        simp [φ, roundPhi_suffixBits, vecOfList, List.getD_eq_getElem?_getD,
+          show m.val < ch.length by omega] :
+        φ ∘ Fin.castAdd kIn = Polynomial.C ∘ vecOfList p kIn (ch.take kIn))).trans
+        (by simpa only [aeval_C_comp, Nat.cast_zero, map_zero, zero_mul, add_zero] using
+          congrArg Polynomial.C (natCast_evalTableMLEMod (p := p) (k := kIn) W (ch.take kIn)).symm),
+      (congrArg (MvPolynomial.aeval · _) (funext fun m => ?_)).trans
+        (by simpa only [List.length_drop] using aeval_multilinearExtension_slice W (ch.drop kIn)
+              (List.length_drop.symm ▸ (by omega : ch.length - kIn < kIn)) v), by simp⟩
+    simp only [Function.comp_apply, φ, roundPhi_suffixBits, Fin.val_natAdd, Fin.append_right]
+    split_ifs <;> first | omega | rfl | simp [vecOfList, List.getD_eq_getElem?_getD,
+      List.getElem?_drop]
 
 private theorem ofNatCoeffList_three {p : ℕ} (a b c : ℕ) :
     Polynomial.ofNatCoeffList p [a, b, c] =
@@ -368,13 +309,10 @@ private theorem linear_mul_linear_of_mul_eq_zero {R : Type*} [CommRing R] {a₀ 
     (Polynomial.C a₀ + Polynomial.C a₁ * Polynomial.X) *
       (Polynomial.C b₀ + Polynomial.C b₁ * Polynomial.X) =
       Polynomial.C (a₀ * b₀) + Polynomial.C (a₀ * b₁ + a₁ * b₀) * Polynomial.X := by
-  have hX2 : (Polynomial.C a₁ * Polynomial.X) * (Polynomial.C b₁ * Polynomial.X) = 0 := by
-    rw [show (Polynomial.C a₁ * Polynomial.X) * (Polynomial.C b₁ * Polynomial.X) =
-      Polynomial.C (a₁ * b₁) * Polynomial.X ^ 2 by rw [map_mul]; ring, h0, map_zero, zero_mul]
-  calc _ = Polynomial.C (a₀ * b₀) + Polynomial.C (a₀ * b₁ + a₁ * b₀) * Polynomial.X +
-        (Polynomial.C a₁ * Polynomial.X) * (Polynomial.C b₁ * Polynomial.X) := by
-          simp only [map_add, map_mul]; ring
-    _ = _ := by rw [hX2, add_zero]
+  rw [← add_zero (Polynomial.C (a₀ * b₀) + _), ← zero_mul (Polynomial.X ^ 2),
+    ← map_zero Polynomial.C, ← h0]
+  simp only [map_add, map_mul]
+  ring
 
 private theorem sumcheckTripleCoeffBits_poly {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (i p : ℕ) [Fact p.Prime]
@@ -405,25 +343,23 @@ private theorem sumcheckTripleCoeffBits_poly {I : Type} (C : I → LayeredCircui
               MvPolynomial.aeval φ (LayeredCircuit.valuePoly (Fin.natAdd kIn) Wf)
           else 0)) := by
   intro kIn kOut q φ Wf zf
-  have hm : max p 1 = p := max_eq_left (Nat.Prime.pos Fact.out)
   have hbit : (List.ofFn u ++ List.ofFn v).getD ch.length false =
       Fin.append u v ⟨ch.length, hj⟩ := by
     rw [← List.ofFn_fin_append]
     simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, hj, ↓reduceDIte, Option.getD_some]
-  have hadd := hw .add
-  have hmul := hw .mul
   simp only [List.map_cons, List.map_nil, ofNatCoeffList_three]
   cases hA : (C ι).isWiring .add i a u v <;> cases hM : (C ι).isWiring .mul i a u v
-  · simp [sumcheckTripleCoeffBits, q, hadd, hmul, hA, hM]
+  · simp [sumcheckTripleCoeffBits, q, hw .add, hw .mul, hA, hM]
   all_goals
     obtain ⟨hL, hR, hLR0⟩ := aeval_valuePoly_linear (p := p) W ch hj u v
     rw [hL, hR, linear_mul_linear_of_mul_eq_zero hLR0]
     dsimp only [sumcheckTripleCoeffBits, sumcheckCombineCoeff, q]
-    rw [hadd, hmul, hA, hM, hm, hbit, ← natCast_evalIndicatorMod a z,
-      ← evalIndicatorMod_take_append hj u v ch]
+    rw [hw .add, hw .mul, hA, hM, max_eq_left (Nat.Prime.pos Fact.out), hbit,
+      ← natCast_evalIndicatorMod a z, ← evalIndicatorMod_take_append hj u v ch]
     cases (Fin.append u v ⟨ch.length, hj⟩) <;>
       simp only [Bool.or_true, Bool.true_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_zero, natCast_subModNat,
+        List.getD_cons_zero, List.getD_cons_succ, ZMod.natCast_mod,
+        Nat.cast_add, Nat.cast_mul, Nat.cast_zero, natCast_subModNat,
         map_mul, map_add, map_sub, map_zero, add_zero, zero_add] <;> ring
 
 private theorem wiringPoly_eq_sum_triples {I : Type} (C : I → LayeredCircuit) (ι : I)
@@ -438,13 +374,13 @@ private theorem wiringPoly_eq_sum_triples {I : Type} (C : I → LayeredCircuit) 
   intro kIn
   rw [LayeredCircuit.wiringPoly]
   refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.sum_eq_single ((C ι).left i a)]
-  · rw [Finset.sum_eq_single ((C ι).right i a)]
-    · by_cases hg : (C ι).gate i a = g <;> simp [kIn, LayeredCircuit.isWiring, hg]
-    · intro v _ hv; simp [LayeredCircuit.isWiring, hv.symm]
-    · simp
-  · intro u _ hu; exact Finset.sum_eq_zero fun v _ => by simp [LayeredCircuit.isWiring, hu.symm]
-  · simp
+  rw [Finset.sum_eq_single ((C ι).left i a)
+      (fun _ _ hu => Finset.sum_eq_zero fun _ _ => by simp [LayeredCircuit.isWiring, hu.symm])
+      (fun h => absurd (Finset.mem_univ _) h),
+    Finset.sum_eq_single ((C ι).right i a)
+      (fun _ _ hv => by simp [LayeredCircuit.isWiring, hv.symm])
+      (fun h => absurd (Finset.mem_univ _) h)]
+  by_cases hg : (C ι).gate i a = g <;> simp [kIn, LayeredCircuit.isWiring, hg]
 
 private theorem roundPoly_summand_eq_sum_triples {I : Type} (C : I → LayeredCircuit) (ι : I)
     (i p : ℕ) [Fact p.Prime] (W : (Fin ((C ι).width i) → Bool) → ZMod p)
@@ -468,45 +404,22 @@ private theorem roundPoly_summand_eq_sum_triples {I : Type} (C : I → LayeredCi
             else 0)) := by
   classical
   intro kIn φ
-  have hterm (b' : Fin (kIn + kIn - (j + 1)) → Bool) :
-      MvPolynomial.aeval (roundPhi r b') ((C ι).summand i W z) =
-        ∑ a : Fin ((C ι).width (i + 1)) → Bool, ∑ u : Fin kIn → Bool, ∑ v : Fin kIn → Bool,
-          Polynomial.C (MvPolynomial.eval z (indicatorPoly a)) *
-            MvPolynomial.aeval (roundPhi r b')
-              (indicatorAt (R := ZMod p) (Fin.castAdd kIn) u *
-                indicatorAt (R := ZMod p) (Fin.natAdd kIn) v) *
-            ((if (C ι).isWiring .add i a u v then
-                MvPolynomial.aeval (roundPhi r b') (LayeredCircuit.valuePoly (Fin.castAdd kIn) W) +
-                  MvPolynomial.aeval (roundPhi r b') (LayeredCircuit.valuePoly (Fin.natAdd kIn) W)
-              else 0) +
-             (if (C ι).isWiring .mul i a u v then
-                MvPolynomial.aeval (roundPhi r b') (LayeredCircuit.valuePoly (Fin.castAdd kIn) W) *
-                  MvPolynomial.aeval (roundPhi r b') (LayeredCircuit.valuePoly (Fin.natAdd kIn) W)
-              else 0)) := by
-    simp only [LayeredCircuit.summand, wiringPoly_eq_sum_triples, map_add, map_mul, map_sum,
-      Finset.sum_mul, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun u _ =>
-      Finset.sum_congr rfl fun v _ => ?_
-    cases (C ι).isWiring .add i a u v <;> cases (C ι).isWiring .mul i a u v <;>
-      simp [kIn, Polynomial.algebraMap_eq]
-    ring
   rw [Sumcheck.roundPoly]
   change (∑ b', MvPolynomial.aeval (roundPhi r b') ((C ι).summand i W z)) = _
-  simp_rw [hterm]
+  simp only [LayeredCircuit.summand, wiringPoly_eq_sum_triples, map_add, map_mul, map_sum,
+    Finset.sum_mul, ← Finset.sum_add_distrib]
   rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  rw [Finset.sum_eq_single (suffixBits (Fin.append u v))]
-  · rw [aeval_indicatorAt_mul_phi hj r u v (suffixBits (Fin.append u v)),
-      ite_eq_left_iff.mpr fun h => absurd rfl h]
-    simp only [φ, mul_assoc]
-  · intro b' _ hb'
-    rw [aeval_indicatorAt_mul_phi hj r u v b', ite_eq_right_iff.mpr fun h => absurd h hb']
-    simp
-  · simp
+  refine Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans <|
+    Finset.sum_congr rfl fun u _ => Finset.sum_comm.trans <| Finset.sum_congr rfl fun v _ => ?_
+  rw [Finset.sum_eq_single (suffixBits (Fin.append u v))
+    (fun b' _ hb' => by
+      cases (C ι).isWiring .add i a u v <;> cases (C ι).isWiring .mul i a u v <;>
+        simp [aeval_indicatorAt_mul_phi hj r u v b', hb'])
+    (fun h => absurd (Finset.mem_univ _) h)]
+  cases (C ι).isWiring .add i a u v <;> cases (C ι).isWiring .mul i a u v <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, map_zero, map_mul, MvPolynomial.aeval_C,
+      Polynomial.algebraMap_eq, aeval_indicatorAt_mul_phi hj r u v _, zero_mul, add_zero,
+      zero_add, mul_zero, φ] <;> ring
 
 /-- `sumcheckRoundCoeffs` computes the exact honest GKR sumcheck round polynomial for layer `i`. -/
 theorem ofNatCoeffList_sumcheckRoundCoeffs {I : Type} (C : I → LayeredCircuit)
@@ -521,40 +434,26 @@ theorem ofNatCoeffList_sumcheckRoundCoeffs {I : Type} (C : I → LayeredCircuit)
   set kIn := (C ι).width i
   set kOut := (C ι).width (i + 1)
   set n := 2 ^ kIn
-  set m := 2 ^ kOut
-  let q : SumcheckRoundQuery I := ⟨ι, i, kIn, kOut, p, W, z, ch, 0⟩
   let termPoly (aBits uBits vBits : List Bool) : Polynomial (ZMod p) :=
     Polynomial.ofNatCoeffList p ([0, 1, 2].map fun d =>
-      sumcheckTripleCoeffBits wiring q d aBits uBits vBits (binaryValue vBits))
-  have hlhs : Polynomial.ofNatCoeffList p (sumcheckRoundCoeffs C wiring ι i p W z ch) =
-      ∑ t ∈ Finset.range (m * n * n),
-        termPoly (binaryWord kOut (t / n / n)) (binaryWord kIn (t / n % n))
-          (binaryWord kIn (t % n)) := by
-    simp only [sumcheckRoundCoeffs, List.map_cons, List.map_nil, ofNatCoeffList_three,
+      sumcheckTripleCoeffBits wiring ⟨ι, i, kIn, kOut, p, W, z, ch, 0⟩ d aBits uBits vBits
+        (binaryValue vBits))
+  trans ∑ t ∈ Finset.range (2 ^ kOut * n * n),
+      termPoly (binaryWord kOut (t / n / n)) (binaryWord kIn (t / n % n)) (binaryWord kIn (t % n))
+  · simp only [sumcheckRoundCoeffs, List.map_cons, List.map_nil, ofNatCoeffList_three,
       sumcheckRoundCoeff, natCast_rangeModSum, map_sum, Finset.sum_mul, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    simp only [termPoly, List.map_cons, List.map_nil, ofNatCoeffList_three, sumcheckTripleCoeff,
-      q, n, kIn, kOut, binaryValue_binaryWord]
-  have hpair : ∀ (a b : ℕ) (f : ℕ → ℕ → Polynomial (ZMod p)),
-      (∑ t ∈ Finset.range (a * b), f (t / b) (t % b)) =
-        ∑ x ∈ Finset.range a, ∑ y ∈ Finset.range b, f x y := fun a b f => by
-    simp_rw [← Fin.sum_univ_eq_sum_range]
-    exact (finProdFinEquiv.symm.sum_comp fun t : Fin a × Fin b => f t.1.val t.2.val).trans
-      (Fintype.sum_prod_type _)
-  rw [hlhs, roundPoly_summand_eq_sum_triples C ι i p _ _ hj]
-  rw [hpair (m * n) n (fun au vIdx =>
+    exact Finset.sum_congr rfl fun t _ => by
+      simp only [termPoly, List.map_cons, List.map_nil, ofNatCoeffList_three, sumcheckTripleCoeff,
+        n, kIn, kOut, binaryValue_binaryWord]
+  rw [roundPoly_summand_eq_sum_triples C ι i p _ _ hj,
+    sum_range_mul_div_mod (2 ^ kOut * n) n (fun au vIdx =>
       termPoly (binaryWord kOut (au / n)) (binaryWord kIn (au % n)) (binaryWord kIn vIdx)),
-    hpair m n (fun aIdx uIdx => ∑ vIdx ∈ Finset.range n,
-      termPoly (binaryWord kOut aIdx) (binaryWord kIn uIdx) (binaryWord kIn vIdx)),
-    sum_binaryWord kOut (fun aBits => ∑ uIdx ∈ Finset.range n, ∑ vIdx ∈ Finset.range n,
-      termPoly aBits (binaryWord kIn uIdx) (binaryWord kIn vIdx))]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [sum_binaryWord kIn (fun uBits => ∑ vIdx ∈ Finset.range n,
-    termPoly (List.ofFn a) uBits (binaryWord kIn vIdx))]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [sum_binaryWord kIn (fun vBits => termPoly (List.ofFn a) (List.ofFn u) vBits)]
-  exact Finset.sum_congr rfl fun v _ =>
-    sumcheckTripleCoeffBits_poly C wiring ι i p W z ch hj a u v (fun g => hw g a u v)
+    sum_binaryWord_mul kOut kIn (fun aBits uBits =>
+      ∑ vIdx ∈ Finset.range n, termPoly aBits uBits (binaryWord kIn vIdx))]
+  simp_rw [n, sum_binaryWord]
+  exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun u _ =>
+    Finset.sum_congr rfl fun v _ =>
+      sumcheckTripleCoeffBits_poly C wiring ι i p W z ch hj a u v (fun g => hw g a u v)
 
 /-! ### Padded polynomial-time sumcheck round polynomial -/
 
@@ -562,14 +461,8 @@ section PaddedPolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binaryWord_polyTime binary_max'
-
-@[local fun_prop]
-private theorem bitsGetD_false {α : Type} {enc : α ↪ List Bool}
-    {l : α → List Bool} {i : α → ℕ} (hl : ComputableInPolyTime l enc encBits)
-    (hi : ComputableInPolyTime i enc encUnary) :
-    ComputableInPolyTime (fun x => (l x)[i x]?.getD false) enc encBool := by
-  simpa only [List.getD_eq_getElem?_getD] using bitsGetDWithInput hl hi false
+attribute [local fun_prop] binaryWord_polyTime binary_max' evalTableMLEMod_pt
+  computableInPolyTime_subModNat bitsGetD_false listGetD_binary_zero
 
 private theorem map_boolToNat_bits {α : Type} {enc : α ↪ List Bool} {l : α → List Bool}
     (hl : ComputableInPolyTime l enc encBits) :
@@ -585,74 +478,52 @@ private theorem sumcheckLinearCoeffs_pt {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime
       (fun x => sumcheckLinearCoeffs (p x) (kIn x) (tbl x) (ch x) (uBits x) (vBits x) (vIdx x))
       enc (encProd (encProd encNat encNat) (encProd encNat encNat)) := by
-  have huDrop : ComputableInPolyTime
-      (fun x => ((uBits x).drop ((ch x).length + 1)).map Bool.toNat) enc encNatList :=
-    map_boolToNat_bits (bitsDropWithInput hu (by polytime))
-  have hvDrop : ComputableInPolyTime
-      (fun x => ((vBits x).drop ((ch x).length - kIn x + 1)).map Bool.toNat) enc encNatList :=
-    map_boolToNat_bits (bitsDropWithInput hv (by polytime))
-  have hchDrop := listDropWithInput hch hk
-  have hL : ∀ b : ℕ, ComputableInPolyTime
-      (fun x => evalTableMLEMod (p x) (kIn x) (tbl x)
-        (ch x ++ b :: ((uBits x).drop ((ch x).length + 1)).map Bool.toNat)) enc encNat := fun b =>
-    evalTableMLEMod_pt hp hk htbl (by
-      have _ : ComputableInPolyTime (fun _ : α => b) enc encNat := const b
-      polytime)
-  have hR : ∀ b : ℕ, ComputableInPolyTime
-      (fun x => evalTableMLEMod (p x) (kIn x) (tbl x)
-        ((ch x).drop (kIn x) ++ b :: ((vBits x).drop ((ch x).length - kIn x + 1)).map Bool.toNat))
-      enc encNat := fun b =>
-    evalTableMLEMod_pt hp hk htbl (by
-      have _ : ComputableInPolyTime (fun _ : α => b) enc encNat := const b
-      polytime)
+  have hSlice {pref : α → List ℕ} {bits : α → List Bool} {d : α → ℕ}
+      (hpref : ComputableInPolyTime pref enc encNatList)
+      (hbits : ComputableInPolyTime bits enc encBits)
+      (hd : ComputableInPolyTime d enc encUnary) (b : ℕ) :
+      ComputableInPolyTime (fun x => evalTableMLEMod (p x) (kIn x) (tbl x)
+        (pref x ++ b :: ((bits x).drop (d x)).map Bool.toNat)) enc encNat := by
+    have _ := map_boolToNat_bits (bitsDropWithInput hbits hd)
+    have _ : ComputableInPolyTime (fun _ : α => b) enc encNat := const b
+    polytime
+  have hL := hSlice hch hu (by polytime :
+    ComputableInPolyTime (fun x => (ch x).length + 1) enc encUnary)
+  have hR := hSlice (listDropWithInput hch hk) hv (by polytime :
+    ComputableInPolyTime (fun x => (ch x).length - kIn x + 1) enc encUnary)
   have hcond : ComputableInPolyTime (fun x => decide ((ch x).length < kIn x)) enc encBool := by
     polytime
-  have hL0 := ite_decide hcond (hL 0) (evalTableMLEMod_pt hp hk htbl (listTakeWithInput hch hk))
-  have hL1 := ite_decide hcond (computableInPolyTime_subModNat hp (hL 1) hL0) (const 0)
-  have hR0 := ite_decide hcond
-    (binary_mod' (listGetD_binary (encA := encNat) 0 htbl hvIdx) (binary_max' hp (const 1))) (hR 0)
-  have hR1 := ite_decide hcond (const 0) (computableInPolyTime_subModNat hp (hR 1) hR0)
-  exact (hL0.prod hL1).prod (hR0.prod hR1)
+  unfold sumcheckLinearCoeffs
+  exact ite_decide hcond
+    (prod ((hL 0).prod (computableInPolyTime_subModNat hp (hL 1) (hL 0))) (by polytime))
+    (prod (by polytime) ((hR 0).prod (computableInPolyTime_subModNat hp (hR 1) (hR 0))))
 
 private theorem sumcheckCombineCoeff_pt {α : Type} {enc : α ↪ List Bool}
-    {p coeffIdx weight L0 L1 R0 R1 : α → ℕ} {isAdd isMul uvBit : α → Bool}
+    {p coeffIdx weight : α → ℕ} {isAdd isMul uvBit : α → Bool}
+    {lr : α → (ℕ × ℕ) × (ℕ × ℕ)}
     (hp : ComputableInPolyTime p enc encNat) (hadd : ComputableInPolyTime isAdd enc encBool)
     (hmul : ComputableInPolyTime isMul enc encBool) (huv : ComputableInPolyTime uvBit enc encBool)
     (hci : ComputableInPolyTime coeffIdx enc encUnary)
-    (hwt : ComputableInPolyTime weight enc encNat) (hL0 : ComputableInPolyTime L0 enc encNat)
-    (hL1 : ComputableInPolyTime L1 enc encNat) (hR0 : ComputableInPolyTime R0 enc encNat)
-    (hR1 : ComputableInPolyTime R1 enc encNat) :
+    (hwt : ComputableInPolyTime weight enc encNat)
+    (hlr : ComputableInPolyTime lr enc (encProd (encProd encNat encNat) (encProd encNat encNat))) :
     ComputableInPolyTime
       (fun x => sumcheckCombineCoeff (p x) (isAdd x) (isMul x) (uvBit x) (coeffIdx x) (weight x)
-        (L0 x) (L1 x) (R0 x) (R1 x)) enc encNat := by
-  have hmatch : ∀ {f0 f1 f2 : α → ℕ},
-      ComputableInPolyTime f0 enc encNat → ComputableInPolyTime f1 enc encNat →
-      ComputableInPolyTime f2 enc encNat →
-      ComputableInPolyTime (fun x => match coeffIdx x with | 0 => f0 x | 1 => f1 x | _ => f2 x)
-        enc encNat := fun h0 h1 h2 =>
-    (ite_decide (by polytime : ComputableInPolyTime (fun x => decide (coeffIdx x = 0)) enc encBool)
-      h0 (ite_decide
-        (by polytime : ComputableInPolyTime (fun x => decide (coeffIdx x = 1)) enc encBool)
-        h1 h2)).of_enc_eq fun x => by
-      cases coeffIdx x with
-      | zero => rfl
-      | succ d => cases d <;> rfl
-  have hA0 : ComputableInPolyTime (fun x =>
-      ((if isAdd x then (L0 x + R0 x) % max (p x) 1 else 0) +
-        (if isMul x then (L0 x * R0 x) % max (p x) 1 else 0)) % max (p x) 1) enc encNat := by
-    polytime
-  have hA1 : ComputableInPolyTime (fun x =>
-      ((if isAdd x then (L1 x + R1 x) % max (p x) 1 else 0) +
-        (if isMul x then (L0 x * R1 x + L1 x * R0 x) % max (p x) 1 else 0)) %
-        max (p x) 1) enc encNat := by polytime
-  have hm1 := binary_max' hp (const 1)
-  have hscale : ∀ {f : α → ℕ}, ComputableInPolyTime f enc encNat →
-      ComputableInPolyTime (fun x => (weight x * f x) % max (p x) 1) enc encNat :=
-    fun hf => binary_mod' (binary_mul' hwt hf) hm1
-  unfold sumcheckCombineCoeff
-  exact ite' huv (hmatch (const 0) (hscale hA0) (hscale hA1))
-    (hmatch (hscale hA0) (hscale (computableInPolyTime_subModNat hp hA1 hA0))
-      (hscale (computableInPolyTime_subModNat hp (const 0) hA1)))
+        (lr x)) enc encNat := by
+  let A0 (x : α) := ((if isAdd x then ((lr x).1.1 + (lr x).2.1) % max (p x) 1 else 0) +
+    (if isMul x then ((lr x).1.1 * (lr x).2.1) % max (p x) 1 else 0)) % max (p x) 1
+  let A1 (x : α) := ((if isAdd x then ((lr x).1.2 + (lr x).2.2) % max (p x) 1 else 0) +
+    (if isMul x then ((lr x).1.1 * (lr x).2.2 + (lr x).1.2 * (lr x).2.1) % max (p x) 1
+      else 0)) % max (p x) 1
+  have hA0 : ComputableInPolyTime A0 enc encNat := by polytime
+  have hA1 : ComputableInPolyTime A1 enc encNat := by polytime
+  have _ := computableInPolyTime_subModNat hp hA1 hA0
+  have _ := computableInPolyTime_subModNat hp (const 0) hA1
+  have _ : ComputableInPolyTime coeffIdx enc encNat := unary_to_binary.comp hci
+  change ComputableInPolyTime (fun x => (weight x *
+    (if uvBit x then [0, A0 x, A1 x]
+      else [A0 x, subModNat (p x) (A1 x) (A0 x), subModNat (p x) 0 (A1 x)]).getD (coeffIdx x) 0) %
+    max (p x) 1) enc encNat
+  polytime
 
 private def paddedSumcheckRoundCoeff {I : Type} (wiringP : WiringQuery I × ℕ → Bool)
     (q : SumcheckRoundQuery I) (coeffIdx : ℕ) : ℕ :=
@@ -668,48 +539,24 @@ private theorem computableInPolyTime_paddedSumcheckRoundCoeff {I : Type} {encI :
     ComputableInPolyTime
       (fun u : SumcheckRoundQuery I × ℕ => paddedSumcheckRoundCoeff wiringP u.1 u.2)
       (encProd (encSumcheckRoundQuery I encI) encUnary) encNat := by
-  let P := (SumcheckRoundQuery I × ℕ) × ℕ
   let encP := encProd (encProd (encSumcheckRoundQuery I encI) encUnary) encNat
   have hterm : ComputableInPolyTime
-      (fun p : P => sumcheckTripleCoeff (fun wq => wiringP (wq, p.1.1.pad)) p.1.1 p.1.2 p.2)
-      encP encNat := by
-    have hwp : ∀ g : Gate, ComputableInPolyTime
-        (fun p : P => wiringP (⟨p.1.1.index, g, p.1.1.layer,
+      (fun p : (SumcheckRoundQuery I × ℕ) × ℕ =>
+        sumcheckTripleCoeff (fun wq => wiringP (wq, p.1.1.pad)) p.1.1 p.1.2 p.2) encP encNat := by
+    have hwp (g : Gate) : ComputableInPolyTime
+        (fun p : (SumcheckRoundQuery I × ℕ) × ℕ => wiringP (⟨p.1.1.index, g, p.1.1.layer,
           binaryWord p.1.1.kOut (p.2 / 2 ^ p.1.1.kIn / 2 ^ p.1.1.kIn),
           binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn),
-          binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)⟩, p.1.1.pad)) encP encBool := fun g => by
-      refine hwiring_pt.comp (ComputableInPolyTime.prod ?_ (by polytime))
-      exact encWiringQuery_mk_polyTime I encI encNat (by polytime) (const g)
-        (by polytime) (by polytime) (by polytime) (by polytime)
-    have hlr : ComputableInPolyTime (fun p : P =>
-        sumcheckLinearCoeffs p.1.1.modulus p.1.1.kIn p.1.1.table p.1.1.challenges
-          (binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn))
-          (binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)) (p.2 % 2 ^ p.1.1.kIn))
-        encP (encProd (encProd encNat encNat) (encProd encNat encNat)) :=
-      sumcheckLinearCoeffs_pt (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-        (by polytime) (by polytime)
-    have huvBit : ComputableInPolyTime (fun p : P =>
-        (binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn) ++
-          binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)).getD p.1.1.challenges.length false)
-        encP encBool := by polytime
-    have hwt : ComputableInPolyTime (fun p : P =>
-        (evalIndicatorMod p.1.1.modulus
-            (binaryWord p.1.1.kOut (p.2 / 2 ^ p.1.1.kIn / 2 ^ p.1.1.kIn)) p.1.1.point *
-          evalIndicatorMod p.1.1.modulus
-            ((binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn % 2 ^ p.1.1.kIn) ++
-              binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)).take p.1.1.challenges.length)
-            p.1.1.challenges) % max p.1.1.modulus 1) encP encNat := by polytime
-    have hL0 := (fst encNat encNat).comp ((fst _ _).comp hlr)
-    have hL1 := (snd encNat encNat).comp ((fst _ _).comp hlr)
-    have hR0 := (fst encNat encNat).comp ((snd _ _).comp hlr)
-    have hR1 := (snd encNat encNat).comp ((snd _ _).comp hlr)
-    have hcomb := sumcheckCombineCoeff_pt
-      (by polytime : ComputableInPolyTime (fun p : P => p.1.1.modulus) encP encNat)
-      (hwp .add) (hwp .mul) huvBit
-      (by polytime : ComputableInPolyTime (fun p : P => p.1.2) encP encUnary)
-      hwt hL0 hL1 hR0 hR1
+          binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)⟩, p.1.1.pad)) encP encBool := by
+      polytime
+    have _ := hwp .add
+    have _ := hwp .mul
     unfold sumcheckTripleCoeff sumcheckTripleCoeffBits
-    exact ite' (by polytime) (const 0) hcomb
+    exact ite' (by polytime) (const 0)
+      (sumcheckCombineCoeff_pt (by polytime) (hwp .add) (hwp .mul) (by polytime) (by polytime)
+        (by polytime)
+        (sumcheckLinearCoeffs_pt (by polytime) (by polytime) (by polytime) (by polytime)
+          (by polytime) (by polytime) (by polytime)))
   unfold paddedSumcheckRoundCoeff
   exact rangeModSum_pt_of_range (encI := encUnary)
     (hterm.comp ((fst _ _).prod (unary_to_binary.comp (snd _ _)))) (by polytime) (by polytime)
@@ -733,21 +580,11 @@ theorem exists_computableInPolyTime_sumcheckRoundCoeffs_of_padded {I : Type}
             wiring ⟨q.index, g, q.layer, a, u, v⟩) →
         f q = sumcheckRoundCoeffs C wiring q.index q.layer q.modulus q.table q.point
           q.challenges := by
-  let encIn := encSumcheckRoundQuery I encI
-  have hsc := computableInPolyTime_paddedSumcheckRoundCoeff hwiring_pt
-  have hcoeff : ∀ d : ℕ, ComputableInPolyTime
-      (fun q : SumcheckRoundQuery I => paddedSumcheckRoundCoeff wiringP q d) encIn encNat :=
-    fun d => hsc.comp ((ComputableInPolyTime.id' (encIn := encIn)).prod (const d))
+  have _ := computableInPolyTime_paddedSumcheckRoundCoeff hwiring_pt
   refine ⟨fun q => [0, 1, 2].map fun d => paddedSumcheckRoundCoeff wiringP q d,
     by
-      have _ := hcoeff 0
-      have _ := hcoeff 1
-      have _ := hcoeff 2
-      simpa only [List.map_cons, List.map_nil] using
-        (by polytime : ComputableInPolyTime (fun q =>
-          [paddedSumcheckRoundCoeff wiringP q 0,
-           paddedSumcheckRoundCoeff wiringP q 1,
-           paddedSumcheckRoundCoeff wiringP q 2]) encIn encNatList),
+      simp only [List.map_cons, List.map_nil]
+      polytime,
     fun C wiring q hkIn hkOut h1 h2 hwiring_eq => ?_⟩
   refine List.map_congr_left fun d _ => ?_
   simp only [paddedSumcheckRoundCoeff, sumcheckRoundCoeff, ← hkIn, ← hkOut,

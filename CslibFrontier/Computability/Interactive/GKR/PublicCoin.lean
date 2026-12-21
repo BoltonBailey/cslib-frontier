@@ -86,26 +86,13 @@ private theorem roundBudget_ge (k : ℕ) (State : Type) [Fintype State] (c n sn 
     let m := configBits k State n (c * (sn + 1))
     m * (m + 1) ≤ K0 ^ 2 * (sn + Nat.log2 (n + 2) + 1) ^ 2 := by
   intro K0 m
+  have hcb := configBits_le k State n (c * (sn + 1))
+  rw [← Nat.mul_assoc] at hcb
   have hm_le : m + 1 ≤ K0 * (sn + Nat.log2 (n + 2) + 1) := by
-    have hcb' := configBits_le k State n (c * (sn + 1))
-    rw [← Nat.mul_assoc] at hcb'
-    have h2 : (48 * k + 16) * c * (sn + 1) ≤ (48 * k + 16) * c * (sn + Nat.log2 (n + 2) + 1) :=
-      Nat.mul_le_mul_left _ (by omega)
-    have h3 : stateBits State + (30 * k + 15) ≤
-        (stateBits State + (30 * k + 15)) * (sn + Nat.log2 (n + 2) + 1) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-    have h4 : Nat.log2 (n + 2) + 1 ≤ 2 * (sn + Nat.log2 (n + 2) + 1) := by omega
     dsimp only [K0, m]
-    calc configBits k State n (c * (sn + 1)) + 1
-        ≤ (48 * k + 16) * c * (sn + 1) + Nat.log2 (n + 2) + stateBits State +
-            (30 * k + 15) + 1 := Nat.add_le_add_right hcb' 1
-      _ ≤ (48 * k + 16) * c * (sn + Nat.log2 (n + 2) + 1) +
-            (stateBits State + (30 * k + 15)) * (sn + Nat.log2 (n + 2) + 1) +
-            2 * (sn + Nat.log2 (n + 2) + 1) := by omega
-      _ = ((48 * k + 16) * c + stateBits State + (30 * k + 15) + 2) *
-            (sn + Nat.log2 (n + 2) + 1) := by ring
-  exact (Nat.mul_le_mul_right _ (Nat.le_succ m)).trans
-    ((sq (m + 1)).symm ▸ (Nat.pow_le_pow_left hm_le 2).trans_eq (Nat.mul_pow ..))
+    generalize (48 * k + 16) * c = A at hcb ⊢
+    nlinarith
+  nlinarith
 
 private theorem cfgShape_bigO (k : ℕ) (State : Type) [Fintype State] (c C : ℕ)
     {s : ℕ → ℕ} {d : ℕ}
@@ -115,46 +102,21 @@ private theorem cfgShape_bigO (k : ℕ) (State : Type) [Fintype State] (c C : �
       (fun n => let m := configBits k State n (c * (s n + 1))
         publicCoinShape m m (C * (s n + Nat.log2 (n + 2) + 1) ^ 2))
       encUnary encGameShape (fun n => (n + s n + 1) ^ Dg) (fun n => (n + s n + 1) ^ Dg) := by
-  have hraw_pt : ComputableInPolyTime
+  obtain ⟨dg, hgrO⟩ := (show ComputableInPolyTime
       (fun q : ℕ × ℕ => let m := configBits k State q.1 (c * (q.2 + 1))
         publicCoinShape m m (C * (q.2 + Nat.log2 (q.1 + 2) + 1) ^ 2))
-      (encProd encUnary encUnary) encGameShape := by
-    open ComputableInPolyTime in
-    have hm : ComputableInPolyTime (fun q : ℕ × ℕ => configBits k State q.1 (c * (q.2 + 1)))
-        (encProd encUnary encUnary) encUnary :=
-      ((configBits_pt k State).comp ((fst encUnary encUnary).prod
-        (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => c * (q.2 + 1))
-          (encProd encUnary encUnary) encUnary))).of_enc_eq fun _ => rfl
-    have hlog : ComputableInPolyTime (fun q : ℕ × ℕ => Nat.log2 (q.1 + 2))
-        (encProd encUnary encUnary) encUnary :=
-      (unary_log_two.comp ((fst encUnary encUnary).unary_add' (const 2))).of_enc_eq fun q =>
-        congrArg encUnary Nat.log2_eq_log_two
-    have hsum := ((snd encUnary encUnary).unary_add' hlog).unary_add' (const 1)
-    have hbud : ComputableInPolyTime
-        (fun q : ℕ × ℕ => C * (q.2 + Nat.log2 (q.1 + 2) + 1) ^ 2)
-        (encProd encUnary encUnary) encUnary :=
-      ((const C).unary_mul' (hsum.unary_mul' hsum)).of_enc_eq fun q =>
-        congrArg (fun z => encUnary (C * z)) (sq (q.2 + (q.1 + 2).log2 + 1))
-    exact (publicCoinShape_pt.comp ((hm.prod hm).prod hbud)).of_enc_eq fun _ => rfl
-  obtain ⟨dg, hgrO⟩ := hraw_pt.exists_computableInO_pow
+      (encProd encUnary encUnary) encGameShape by
+    simp only [Nat.log2_eq_log_two, sq]
+    have := configBits_pt k State
+    have := publicCoinShape_pt
+    polytime).exists_computableInO_pow
   set Dg := max (max d 1) dg
-  have hstep (n : ℕ) :
-      (encUnary n).length + (n + s n + 1) ^ d +
-          ((encProd encUnary encUnary (n, s n)).length + 1) ^ dg ≤
-        (2 + 2 ^ dg) * ((n + s n + 1) ^ Dg + 1) := by
-    have h1 : n ≤ (n + s n + 1) ^ Dg :=
-      (by omega : n ≤ n + s n + 1).trans (Nat.le_self_pow (by omega : Dg ≠ 0) _)
-    have h2 : (n + s n + 1) ^ d ≤ (n + s n + 1) ^ Dg :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-    have hlen : (encProd encUnary encUnary (n, s n)).length + 1 ≤ 2 * (n + s n + 1) := by enc_len
-    have h3 : ((encProd encUnary encUnary (n, s n)).length + 1) ^ dg ≤
-        2 ^ dg * (n + s n + 1) ^ Dg :=
-      (Nat.pow_le_pow_left hlen dg).trans ((Nat.mul_pow ..).trans_le
-        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
-    simp only [encUnary_apply, List.length_replicate, Nat.add_mul, Nat.mul_add]
-    omega
-  exact ⟨Dg, (hgrO.comp ((ComputableInOWithOutput.of_eq fun _ => rfl).prod hsO)).mono
-    (2 + 2 ^ dg) hstep hstep⟩
+  have hdom := (((BigOLe.of_le fun n => by enc_len :
+        BigOLe (fun n => (encUnary n).length) (fun n => n + s n)).le_pow_of (by omega : Dg ≠ 0)).add
+      (BigOLe.of_le fun _ => Nat.pow_le_pow_right (Nat.succ_pos _) (by omega : d ≤ Dg))).add
+    (BigOLe.pow_le (u := fun n => (encProd encUnary encUnary (n, s n)).length + 1)
+      (v := fun n => n + s n) ⟨2, fun n => by enc_len⟩ (by omega : dg ≤ Dg))
+  exact ⟨Dg, (hgrO.comp ((ComputableInOWithOutput.of_eq fun _ => rfl).prod hsO)).weaken hdom hdom⟩
 
 private theorem cfgProver_bigO {α : Type} {enc : α ↪ List Bool} {k : ℕ} {State : Type}
     [Fintype State] (tm : MultiTapeTM k Bool State) {s : ℕ → ℕ} {c dS Df : ℕ}
@@ -182,51 +144,29 @@ private theorem cfgProver_bigO {α : Type} {enc : α ↪ List Bool} {k : ℕ} {S
         ((encProd (encProd enc encNat) encBits x).length + 1) ^ Dp) := by
   let E := encProd (encProd enc encNat) encBits
   let EB := encProd enc (encProd encNat encBits)
-  let ER := encProd (encProd (encInstance ConfigIndex encConfigIndex) encNat) encBits
-  have hprep_pt : ComputableInPolyTime
-      (fun q : ConfigIndex × (ℕ × List Bool) => ((configInstance tm q.1, q.2.1), q.2.2))
-      (encProd encConfigIndex (encProd encNat encBits)) ER := by
-    open ComputableInPolyTime in
-    exact (((configInstance_pt tm).comp (fst _ _)).prod
-      ((fst _ _).comp (snd _ _))).prod ((snd _ _).comp (snd _ _))
   obtain ⟨D0, hassoc⟩ := computableInO_configExp_comp k State (s := fun a => s (enc a).length)
-    (Cf := 1) (Df := Df) hSO hprep_pt
+    (Cf := 1) (Df := Df) hSO
+    (show ComputableInPolyTime
+        (fun q : ConfigIndex × (ℕ × List Bool) => ((configInstance tm q.1, q.2.1), q.2.2))
+        (encProd encConfigIndex (encProd encNat encBits))
+        (encProd (encProd (encInstance ConfigIndex encConfigIndex) encNat) encBits) by
+      have := configInstance_pt tm
+      polytime)
     (fun w S _ => congrArg (fun idx : ConfigIndex => configBits k State idx.1.length idx.2)
       (configInstance_index tm (w, S)))
     (by simpa only [one_mul, configFamily_dim] using hP_O)
-  have hr_pt : ComputableInPolyTime
-      (fun y : (α × ℕ) × List Bool => (y.1.1, (y.1.2, y.2))) E EB := by polytime
-  obtain ⟨dr, hrO⟩ := hr_pt.exists_computableInO_pow
-  obtain ⟨cr, dr2, hcr⟩ := hr_pt.polyBounded_length.exists_le
-  set Dp := max D0 (max dr (dr2 * D0))
-  have hstep (y : (α × ℕ) × List Bool) :
-      ((E y).length + 1) ^ dr + 2 ^ (D0 * s (enc y.1.1).length) *
-          ((EB (y.1.1, (y.1.2, y.2))).length + 1) ^ D0 ≤
-        (1 + (cr + 1) ^ D0) * (2 ^ (Dp * s (enc y.1.1).length) * ((E y).length + 1) ^ Dp + 1) := by
-    have h1 := Nat.one_le_pow dr2 ((E y).length + 1) (Nat.succ_pos _)
-    have hEB : (EB (y.1.1, (y.1.2, y.2))).length + 1 ≤ (cr + 1) * ((E y).length + 1) ^ dr2 := by
-      have hy := hcr y
-      linarith [Nat.mul_le_mul_left cr h1]
-    have hpow : ((EB (y.1.1, (y.1.2, y.2))).length + 1) ^ D0 ≤
-        (cr + 1) ^ D0 * ((E y).length + 1) ^ Dp :=
-      (Nat.pow_le_pow_left hEB D0).trans ((Nat.mul_pow ..).trans_le (Nat.mul_le_mul_left _
-        ((pow_mul _ _ _).symm.trans_le (Nat.pow_le_pow_right (Nat.succ_pos _)
-          (le_trans (le_max_right _ _) (le_max_right _ _))))))
-    have h2 : 2 ^ (D0 * s (enc y.1.1).length) ≤ 2 ^ (Dp * s (enc y.1.1).length) :=
-      Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_left _ _))
-    have h3 : ((E y).length + 1) ^ dr ≤
-        2 ^ (Dp * s (enc y.1.1).length) * ((E y).length + 1) ^ Dp :=
-      (Nat.pow_le_pow_right (Nat.succ_pos _)
-        (le_trans (le_max_left _ _) (le_max_right _ _))).trans
-        (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
-    calc ((E y).length + 1) ^ dr + _
-        ≤ 2 ^ (Dp * s (enc y.1.1).length) * ((E y).length + 1) ^ Dp +
-            2 ^ (Dp * s (enc y.1.1).length) * ((cr + 1) ^ D0 * ((E y).length + 1) ^ Dp) :=
-          Nat.add_le_add h3 (Nat.mul_le_mul h2 hpow)
-      _ = (1 + (cr + 1) ^ D0) * (2 ^ (Dp * s (enc y.1.1).length) * ((E y).length + 1) ^ Dp) := by
-          ring
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.le_succ _)
-  exact ⟨Dp, (hassoc.comp hrO).mono (1 + (cr + 1) ^ D0) hstep hstep⟩
+  obtain ⟨dr, hrO⟩ := (by polytime : ComputableInPolyTime
+    (fun y : (α × ℕ) × List Bool => (y.1.1, (y.1.2, y.2))) E EB).exists_computableInO_pow
+  set Dp := max D0 dr
+  have hdom := (BigOLe.of_le fun y : (α × ℕ) × List Bool =>
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right D0 dr)).trans
+        (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos (Dp * s (enc y.1.1).length)))).add
+    (BigOLe.of_le fun y : (α × ℕ) × List Bool => Nat.mul_le_mul
+      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_left D0 dr)))
+      ((Nat.pow_le_pow_left
+          (by enc_len [E, EB] : (EB (y.1.1, (y.1.2, y.2))).length + 1 ≤ (E y).length + 1) D0).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left D0 dr))))
+  exact ⟨Dp, (hassoc.comp hrO).weaken hdom hdom⟩
 
 /-- **Native public-coin GKR certificate for `DSPACE(s)`** (intermediate step; see module docstring
 for scope). Every `A ∈ DSPACE enc s` whose space bound `s` is unary-computable in
@@ -266,59 +206,40 @@ theorem exists_publicCoin_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
   obtain ⟨dec, ⟨tM, c', ⟨k, State, hfin, tm, htm⟩, -⟩, hdec⟩ :=
     exists_computableInSpace_of_mem_DSPACE hA
   let _ : Fintype State := Fintype.ofFinite State
-  have hdecS := htm.decidesInSpace hdec
-  obtain ⟨d0, hs0⟩ := hs
+  have hdecS := (htm.decidesInSpace hdec).1
+  obtain ⟨_, hs0⟩ := hs
   have hsO := computableInO_unary_of_bigO (B := fun n => n + s n) hs0 fun _ => Nat.le_add_left _ _
-  obtain ⟨d1, hs1⟩ := computableInO_comp_length hs0
-  obtain ⟨dS, hSO⟩ := computableInO_affine_unary c' hs1
+  obtain ⟨_, hs1⟩ := computableInO_comp_length (enc := enc) hs0
+  obtain ⟨_, hSO⟩ := computableInO_affine_unary c' hs1
   obtain ⟨C, hC⟩ : ∃ C : ℕ,
       C = ((48 * k + 16) * c' + stateBits State + (30 * k + 15) + 2) ^ 2 := ⟨_, rfl⟩
-  have hV_pt := publicCoinVerify_pt (configFamily tm) (configFamily_isPolyTime tm)
-  obtain ⟨Df, hP_O⟩ :=
-    exists_computableInO_publicCoinProver (configFamily tm) (configFamily_isPolyTime tm)
+  obtain ⟨hV_pt, ⟨_, hP_O⟩, hfam⟩ := exists_publicCoin_of_family (configFamily tm)
+    (configFamily_isPolyTime tm) (configFamily_rowSum tm)
   obtain ⟨Dg, hgO⟩ := cfgShape_bigO k State c' C hsO
   obtain ⟨Dv, hVO⟩ := computableInO_configPoly_comp tm hSO hV_pt
   obtain ⟨Dp, hPO⟩ := cfgProver_bigO tm hSO hP_O
-  let g (n : ℕ) : GameShape :=
-    let m := configBits k State n (c' * (s n + 1))
-    publicCoinShape m m (C * (s n + Nat.log2 (n + 2) + 1) ^ 2)
-  let V (x : α × List Bool) : Bool :=
-    publicCoinVerify (configFamily tm) (configInstance tm (enc x.1, c' * (s (enc x.1).length + 1)))
-      x.2
-  let P (a : α) : ℕ → List Bool → List Bool :=
-    publicCoinProver (configFamily tm) (configInstance tm (enc a, c' * (s (enc a).length + 1)))
   let ι (a : α) := (enc a, c' * (s (enc a).length + 1))
-  have hK (a : α) : (configFamily tm).steps (configInstance tm (ι a)).index *
-      ((configFamily tm).dim (configInstance tm (ι a)).index + 1) ≤
-      C * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2 := by
-    rw [configFamily_steps, configFamily_dim, configInstance_index, hC]
-    exact roundBudget_ge k State c' (enc a).length (s (enc a).length)
-  have hgs (a : α) : publicCoinShape ((configFamily tm).dim (configInstance tm (ι a)).index)
-      ((configFamily tm).steps (configInstance tm (ι a)).index)
-      (C * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2) = g (enc a).length := by
-    dsimp only [g]
-    rw [configFamily_dim, configFamily_steps, configInstance_index]
-  have hiff (a : α) :
-      (configInstance tm (ι a)).Holds (configFamily tm) ↔ a ∈ A :=
-    (configInstance_holds_iff tm (hdecS.1 a).1).trans (hdecS.1 a).2.symm
-  have hcomp : ∀ a ∈ A, evalNatWithProver (P a) (g (enc a).length) 0 []
-      (fun t => (V (a, t)).toNat) = 2 ^ verifierBits (g (enc a).length) := fun a ha =>
-    hgs a ▸ evalNatWithProver_publicCoin _ _ (hK a) ((hiff a).mpr ha)
-  have hsound : ∀ a ∉ A, 4 * evalNat (g (enc a).length) (fun t => (V (a, t)).toNat) ≤
-      2 ^ verifierBits (g (enc a).length) := fun a ha =>
-    hgs a ▸ publicCoinVerify_sound _ _ (hK a) (configFamily_rowSum tm _)
-      fun h => ha ((hiff a).mp h)
-  refine ⟨g, V, P, C, Dg, Dv, Dp,
-    fun n => by
-      rw [Nat.mul_assoc]
-      exact publicCoinShape_map_fst _ _ _,
-    hgO, hVO, hPO,
-    fun a => hgs a ▸ length_publicCoinProver_le _ _ (hK a),
-    fun a => ⟨fun ha => ?_, fun ha => ?_⟩, hcomp, hsound⟩
-  · have h1 := hcomp a ha
-    have h2 := evalNatWithProver_le (P a) (g (enc a).length) 0 [] (fun t => (V (a, t)).toNat)
+  let g (n : ℕ) := let m := configBits k State n (c' * (s n + 1))
+    publicCoinShape m m (C * (s n + Nat.log2 (n + 2) + 1) ^ 2)
+  let V (x : α × List Bool) := publicCoinVerify (configFamily tm) (configInstance tm (ι x.1)) x.2
+  let P (a : α) := publicCoinProver (configFamily tm) (configInstance tm (ι a))
+  have hinst (a : α) := by
+    simpa only [configFamily_dim, configFamily_steps, configInstance_index] using
+      hfam (configInstance tm (ι a))
+        (C * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2) (by
+          simpa only [configFamily_steps, configFamily_dim, configInstance_index, hC] using
+            roundBudget_ge k State c' (enc a).length (s (enc a).length))
+  have hiff (a : α) := (configInstance_holds_iff tm (hdecS a).1).trans (hdecS a).2.symm
+  have hcomp (a : α) (ha : a ∈ A) := (hinst a).2.1 ((hiff a).mpr ha)
+  have hsound (a : α) (ha : a ∉ A) := (hinst a).2.2 fun h => ha ((hiff a).mp h)
+  refine ⟨g, V, P, C, Dg, Dv, Dp, fun n => Nat.mul_assoc 2 C _ ▸ publicCoinShape_map_fst _ _ _,
+    hgO, hVO, hPO, fun a => (hinst a).1, fun a => ⟨fun ha => ?_, fun ha => ?_⟩, hcomp, hsound⟩
+  · have := hcomp a ha
+    have := evalNatWithProver_le (P a) (g (enc a).length) 0 [] (fun t => (V (a, t)).toNat)
+    dsimp only [g, V, P, ι] at *
     omega
-  · have h1 := hsound a ha
+  · have := hsound a ha
+    dsimp only [g, V, ι] at *
     omega
 
 /-- **Polynomial-time public-coin GKR specialization** (intermediate step): when `s` is unary
@@ -347,31 +268,13 @@ theorem exists_publicCoin_of_mem_DSPACE_polyTime {α : Type} {enc : α ↪ List 
       (∀ a ∉ A, 4 * evalNat (g (enc a).length) (fun t => (V (a, t)).toNat) ≤
           2 ^ verifierBits (g (enc a).length)) := by
   obtain ⟨d, hsB⟩ := computableInO_of_polyTime_bound hs (B := fun n => n + s n)
-    fun n => by simp only [encUnary_apply, List.length_replicate, Nat.le_add_right]
+    fun n => by enc_len
   obtain ⟨g, V, P, C, Dg, Dv, Dp, hpat, hgO, hVO, hPO, hlen, hAM, hcomp, hsound⟩ :=
     exists_publicCoin_of_mem_DSPACE hA ⟨d, hsB⟩
-  have _hsPB : PolyBounded (fun n => (encUnary n).length) s := by
-    simpa only [encUnary_apply, List.length_replicate] using hs.polyBounded_length
-  have hgPB : PolyBounded (fun n => (encUnary n).length) (fun n => (n + s n + 1) ^ Dg) := by
-    have _hn : PolyBounded (fun n => (encUnary n).length) (fun n => n) := by
-      simp only [encUnary_apply, List.length_replicate]
-      exact PolyBounded.of_forall_le 1 1 fun n => by
-        simp only [pow_one]
-        omega
-    growth_poly
-  have _hsV : PolyBounded (fun x : α × List Bool => (encProd enc encBits x).length)
-      (fun x => s (enc x.1).length) := by
-    obtain ⟨cs, ds, hcs⟩ := hs.polyBounded_length.exists_le
-    refine PolyBounded.of_forall_le cs ds fun x => ?_
-    have hl := length_le_encProd_left enc encBits x
-    have hcsx := hcs (enc x.1).length
-    simp only [encUnary_apply, List.length_replicate] at hcsx
-    exact hcsx.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
-  have hVPB : PolyBounded (fun x : α × List Bool => (encProd enc encBits x).length)
-      (fun x => ((encProd enc encBits x).length + s (enc x.1).length + 1) ^ Dv) := by
-    growth_poly
-  exact ⟨g, V, P, C, Dp, hpat, hgO.computableInPolyTime hgPB hgPB,
-    hVO.computableInPolyTime hVPB hVPB, hPO, hlen, hAM, hcomp, hsound⟩
+  exact ⟨g, V, P, C, Dp, hpat,
+    hgO.computableInPolyTime (by growth_poly) (by growth_poly),
+    hVO.computableInPolyTime (by growth_poly) (by growth_poly),
+    hPO, hlen, hAM, hcomp, hsound⟩
 
 /-- **`AMPolyRounds` membership for `DSPACE(s)`**: every `A ∈ DSPACE enc s` with unary
 polynomial-time space bound `s` lies in `AMPolyRounds enc` with

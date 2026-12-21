@@ -18,11 +18,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 public import Mathlib.Algebra.Field.ZMod
 
@@ -97,10 +98,9 @@ theorem length_lineMod (p k : ℕ) (y w : List ℕ) (t : ℕ) :
 
 /-- Every coordinate of `lineMod p k y w t` is a residue below `p`. -/
 theorem mem_lineMod_lt {p k : ℕ} (hp : 0 < p) (y w : List ℕ) (t : ℕ) :
-    ∀ v ∈ lineMod p k y w t, v < p := by
-  intro v hv
+    ∀ v ∈ lineMod p k y w t, v < p := fun v hv => by
   simp only [lineMod, hp.ne', ↓reduceIte, List.mem_map, List.mem_range] at hv
-  obtain ⟨j, _, rfl⟩ := hv
+  rcases hv with ⟨_, _, rfl⟩
   exact Nat.mod_lt _ hp
 
 /-- `lineMod` computes the point at `t` of the line from `y` to `w` over `ZMod p`. -/
@@ -124,36 +124,23 @@ private theorem listRow_encodeResidues {p : ℕ} (l : List ℕ) (hl : ∀ a ∈ 
   induction l generalizing i with
   | nil => simp [listRow, encodeResidues]
   | cons a l ih =>
-    have hlt : a < 2 ^ elemWidth p :=
-      (hl a List.mem_cons_self).trans (Nat.lt_pow_succ_log_self (by decide : 1 < 2) p)
-    have ha := length_binaryWord hlt
-    have ih' := ih (fun b hb => hl b (List.mem_cons_of_mem a hb))
+    have ha : (binaryWord (elemWidth p) a).length = elemWidth p :=
+      length_binaryWord ((hl a List.mem_cons_self).trans (Nat.lt_pow_succ_log_self (by decide) p))
     cases i with
-    | zero =>
-      simp [listRow, encodeResidues, List.take_append_of_le_length (le_of_eq ha.symm),
-        List.take_of_length_le (le_of_eq ha)]
+    | zero => simp [listRow, encodeResidues, List.append_assoc, List.take_left' ha]
     | succ i =>
-      have hi := ih' i
-      simp only [listRow, encodeResidues] at hi ⊢
-      rw [List.flatMap_cons, Nat.succ_mul, Nat.add_comm, ← List.drop_drop,
-        List.drop_append_of_le_length (le_of_eq ha.symm), List.drop_of_length_le (le_of_eq ha),
-        List.nil_append, hi]
-      simp
+      simpa [listRow, encodeResidues, Nat.succ_mul, Nat.add_comm, ← List.drop_drop,
+        List.drop_left' ha] using ih (fun b hb => hl b (List.mem_cons_of_mem a hb)) i
 
 /-- Encoding a list of residues below `max p 1` produces `l.length * elemWidth p` bits. -/
 theorem length_encodeResidues {p : ℕ} {l : List ℕ} (hl : ∀ a ∈ l, a < max p 1) :
     (encodeResidues p l).length = l.length * elemWidth p := by
-  induction l with
-  | nil => simp [encodeResidues]
-  | cons a l ih =>
-    have ha : a < 2 ^ elemWidth p := by
-      have h1 := hl a List.mem_cons_self
-      have h2 : p < 2 ^ elemWidth p := Nat.lt_pow_succ_log_self (by decide : 1 < 2) p
-      have h3 : 1 < 2 ^ elemWidth p := Nat.one_lt_two_pow (by simp [elemWidth])
-      omega
-    rw [encodeResidues, List.flatMap_cons, List.length_append, length_binaryWord ha,
-      ← encodeResidues, ih fun b hb => hl b (List.mem_cons_of_mem a hb),
-      List.length_cons, Nat.succ_mul, Nat.add_comm]
+  have hlt (a : ℕ) (ha : a ∈ l) : a < 2 ^ elemWidth p :=
+    (hl a ha).trans (max_lt (Nat.lt_pow_succ_log_self (by decide) p)
+      (Nat.one_lt_two_pow (by simp [elemWidth])))
+  simp only [encodeResidues, List.length_flatMap]
+  rw [List.map_congr_left fun a ha => length_binaryWord (hlt a ha), List.map_const',
+    List.sum_replicate, smul_eq_mul]
 
 /-- Decoding the truncated `encodeResidues p l` recovers `l` padded with zeros to `D + 1`
 entries. -/
@@ -161,35 +148,29 @@ theorem decodeResidues_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ) {l : List
     (hl : ∀ a ∈ l, a < p) (hlen : l.length ≤ D + 1) :
     decodeResidues p D ((encodeResidues p l).take (polyLimit p D)) =
       (List.range (D + 1)).map fun i => l.getD i 0 := by
-  have hlength : (encodeResidues p l).length ≤ polyLimit p D := by
-    rw [length_encodeResidues fun a ha => (hl a ha).trans_le (le_max_left p 1), polyLimit]
-    exact Nat.mul_le_mul_right _ hlen
-  rw [List.take_of_length_le hlength]
+  rw [List.take_of_length_le (by
+      rw [length_encodeResidues fun a ha => (hl a ha).trans_le (le_max_left p 1), polyLimit]
+      exact Nat.mul_le_mul_right _ hlen)]
   simp only [decodeResidues, hp.ne', ↓reduceIte, listRows, List.map_map]
   refine List.map_congr_left fun i _ => ?_
   rw [Function.comp_apply, listRow_encodeResidues l hl]
   split_ifs with hi
-  · rw [binaryValue_binaryWord, Nat.mod_eq_of_lt (hl _ (List.getElem_mem hi)),
-      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  · have hnone : l[i]? = none := List.getElem?_eq_none (not_lt.1 hi)
-    rw [List.getD_eq_getElem?_getD, hnone, Option.getD_none]
-    have hzero : binaryValue (List.replicate (elemWidth p) false) = 0 := by
-      rw [← List.append_nil (List.replicate _ _), binaryValue_replicate_false_append]
-      rfl
-    rw [hzero, Nat.zero_mod]
+  · simp [binaryValue_binaryWord, Nat.mod_eq_of_lt (hl _ (List.getElem_mem hi)),
+      List.getD_eq_getElem?_getD, hi]
+  · have hzero : binaryValue (List.replicate (elemWidth p) false) = 0 := by
+      simpa [binaryValue] using binaryValue_replicate_false_append (elemWidth p) []
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.1 hi), hzero]
 
 /-- Untruncated `decodeResidues` recovers exact canonical residues `< p` of length `D + 1`. -/
 theorem decodeResidues_encodeResidues_eq {p : ℕ} (D : ℕ) {cs : List ℕ}
     (hlen : cs.length = D + 1) (hlt : ∀ c ∈ cs, c < p) :
     decodeResidues p D (encodeResidues p cs) = cs := by
   have hp : 0 < p := lt_of_le_of_lt (Nat.zero_le _) (hlt cs[0] (List.getElem_mem (by omega)))
-  have htake : (encodeResidues p cs).length ≤ polyLimit p D := by
-    rw [length_encodeResidues fun a ha => (hlt a ha).trans_le (le_max_left p 1), polyLimit, hlen]
-  have hdec := decodeResidues_encodeResidues hp D hlt hlen.le
-  rw [List.take_of_length_le htake] at hdec
-  rw [hdec]
-  refine List.ext_getElem (by simp [hlen]) fun i hi₁ hi₂ => ?_
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi₂]
+  rw [← List.take_of_length_le (i := polyLimit p D) (l := encodeResidues p cs) (by
+        rw [length_encodeResidues fun a ha => (hlt a ha).trans_le (le_max_left p 1),
+          polyLimit, hlen]),
+    decodeResidues_encodeResidues hp D hlt hlen.le]
+  exact List.ext_getElem (by simp [hlen]) fun i _ hi => by simp [List.getD_eq_getElem?_getD, hi]
 
 /-- Decoding the truncated `encodeResidues p cs` preserves the polynomial over `ZMod p`. -/
 theorem ofNatCoeffList_decodeResidues_take_encodeResidues {p : ℕ} (hp : 0 < p) (D : ℕ)
@@ -198,13 +179,13 @@ theorem ofNatCoeffList_decodeResidues_take_encodeResidues {p : ℕ} (hp : 0 < p)
       Polynomial.ofNatCoeffList p cs := by
   rw [decodeResidues_encodeResidues hp D hcs_lt hcs_len]
   ext k
-  simp only [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
-    List.getElem?_map]
   by_cases hk : k < D + 1
-  · rw [List.getElem?_range hk]
-    cases hget : cs[k]? <;> simp [hget]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none (by omega)]
-    simp
+  · simp only [Polynomial.ofNatCoeffList, Polynomial.coeff_ofCoeffList, List.getD_eq_getElem?_getD,
+      List.getElem?_map, List.getElem?_range hk, Option.map_some, Option.getD_some]
+    cases cs[k]? <;> simp
+  · simp [Polynomial.ofNatCoeffList,
+      List.getElem?_eq_none (by simp; omega : (List.range (D + 1)).length ≤ k),
+      List.getElem?_eq_none (by omega : cs.length ≤ k)]
 
 /-! ### Polynomial-time certificates -/
 
@@ -212,36 +193,25 @@ section PolyTime
 
 open ComputableInPolyTime
 
-private lemma bitsBinaryValue_mod_pt {γ : Type} {encIn : γ ↪ List Bool}
-    {w : γ → List Bool} {p : γ → ℕ}
-    (hw : ComputableInPolyTime w encIn encBits)
-    (hp : ComputableInPolyTime p encIn encNat) :
-    ComputableInPolyTime (fun x => binaryValue (w x) % p x) encIn encNat :=
-  binary_mod' (bitsBinaryValue.comp hw) hp
-
 /-- The residue bit width `elemWidth p` is polynomial-time computable in unary. -/
 lemma elemWidth_pt {γ : Type} {encIn : γ ↪ List Bool} {p : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat) :
     ComputableInPolyTime (fun x => elemWidth (p x)) encIn encUnary := by
-  unfold elemWidth; polytime
+  polytime [elemWidth]
 
 private lemma polyLimit_pt {γ : Type} {encIn : γ ↪ List Bool} {p D : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
     (hD : ComputableInPolyTime D encIn encUnary) :
     ComputableInPolyTime (fun x => polyLimit (p x) (D x)) encIn encUnary := by
-  unfold polyLimit elemWidth; polytime
+  polytime [polyLimit, elemWidth]
 
 /-- The coin width `coinBits p M` is polynomial-time computable in unary. -/
 lemma coinBits_pt {γ : Type} {enc : γ ↪ List Bool} {p M : γ → ℕ}
     (hp : ComputableInPolyTime p enc encNat) (hM : ComputableInPolyTime M enc encNat) :
     ComputableInPolyTime (fun x => coinBits (p x) (M x)) enc encUnary := by
-  unfold coinBits
-  have hpLog : ComputableInPolyTime (fun x => Nat.log 2 (p x)) enc encUnary :=
-    binary_log_two.comp hp
-  have hMLog : ComputableInPolyTime (fun x => Nat.log 2 (M x + 1)) enc encUnary :=
-    binary_log_two.comp (hM.binary_add' (const 1))
-  polytime
+  realize_ppt [coinBits]
 
+attribute [local fun_prop] computableInPolyTime_subModNat in
 /-- `lineMod` is polynomial-time computable. -/
 lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p k t : γ → ℕ} {y w : γ → List ℕ}
@@ -251,23 +221,7 @@ lemma lineMod_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hw : ComputableInPolyTime w encIn encNatList)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun x => lineMod (p x) (k x) (y x) (w x) (t x)) encIn encNatList := by
-  unfold lineMod
-  have hp0 : ComputableInPolyTime (fun x => decide (p x = 0)) encIn encBool :=
-    decide_eq' hp (const 0)
-  have hnil : ComputableInPolyTime (fun x => List.replicate (k x) 0) encIn encNatList :=
-    replicate (encA := encNat) (encIn := encIn) hk (const 0)
-  have hrng : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) :=
-    range.comp hk
-  have hcoord : ComputableInPolyTime
-      (fun q : γ × ℕ =>
-        ((y q.1).getD q.2 0 +
-          t q.1 * subModNat (p q.1) ((w q.1).getD q.2 0) ((y q.1).getD q.2 0)) % p q.1)
-      (encProd encIn encUnary) encNat := by
-    have hyj := listGetDWithInput (hy.comp (fst _ _)) (snd _ _) 0
-    have hwj := listGetDWithInput (hw.comp (fst _ _)) (snd _ _) 0
-    have hsub := computableInPolyTime_subModNat (hp.comp (fst _ _)) hwj hyj
-    exact binary_mod' (binary_add' hyj (binary_mul' (ht.comp (fst _ _)) hsub)) (hp.comp (fst _ _))
-  exact ite_decide hp0 hnil (mapWith hcoord id' hrng)
+  realize_ppt [lineMod]
 
 /-- `decodeResidues` is polynomial-time computable. -/
 lemma decodeResidues_pt {γ : Type} {encIn : γ ↪ List Bool}
@@ -276,24 +230,15 @@ lemma decodeResidues_pt {γ : Type} {encIn : γ ↪ List Bool}
     (hD : ComputableInPolyTime D encIn encUnary)
     (hword : ComputableInPolyTime word encIn encBits) :
     ComputableInPolyTime (fun x => decodeResidues (p x) (D x) (word x)) encIn encNatList := by
-  unfold decodeResidues
-  have hp0 : ComputableInPolyTime (fun x => decide (p x = 0)) encIn encBool :=
-    decide_eq' hp (const 0)
-  have hrows : ComputableInPolyTime (fun x => listRows (D x + 1) (elemWidth (p x)) (word x))
-      encIn (encList encBits) :=
-    bitsRowsWithInput (hD.unary_add' (const 1)) (elemWidth_pt hp) hword
-  have hmap := mapWith (bitsBinaryValue_mod_pt (snd encIn encBits) (hp.comp (fst encIn encBits)))
-    id' hrows
-  exact ite_decide hp0 (const []) hmap
+  realize_ppt [decodeResidues, elemWidth]
 
 /-- `encodeResidues` is polynomial-time computable. -/
 lemma encodeResidues_pt {γ : Type} {encIn : γ ↪ List Bool}
     {p : γ → ℕ} {l : γ → List ℕ}
     (hp : ComputableInPolyTime p encIn encNat)
     (hl : ComputableInPolyTime l encIn encNatList) :
-    ComputableInPolyTime (fun x => encodeResidues (p x) (l x)) encIn encBits := by
-  unfold encodeResidues
-  exact flatMapToBitsWithInput hl (binaryWord_polyTime (elemWidth_pt (by polytime)) (by polytime))
+    ComputableInPolyTime (fun x => encodeResidues (p x) (l x)) encIn encBits :=
+  flatMapToBitsWithInput hl (binaryWord_polyTime (elemWidth_pt (by polytime)) (by polytime))
 
 end PolyTime
 
@@ -318,15 +263,12 @@ private lemma sampleModNat_support_size_le {coinWidth p r : ℕ}
     (hr : r ∈ (ProbComp.eval (sampleModNat coinWidth p)).support) :
     (encNat r).length ≤ (encNat p).length + coinWidth + 1 := by
   simp only [encNat_apply, Nat.size_eq_bits_len]
+  supp_cases hr [sampleModNat] with ⟨x, hx, rfl⟩
   rcases Nat.eq_zero_or_pos p with rfl | hp
-  · have h' : r ∈ (ProbComp.eval (sampleBinaryNat coinWidth)).support := by
-      simpa [sampleModNat, ProbComp.eval_map] using hr
-    have hlt := (ProbComp.mem_support_sampleBinaryNat_iff coinWidth r).mp h'
-    exact (Nat.size_le.2 hlt).trans (by omega)
-  · rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-    obtain ⟨x, _, rfl⟩ := hr
-    have hlt : x % p < p := Nat.mod_lt _ hp
-    exact (Nat.size_le_size hlt.le).trans (by omega)
+  · simp only [Nat.mod_zero]
+    exact (Nat.size_le.2 ((ProbComp.mem_support_sampleBinaryNat_iff coinWidth x).mp hx)).trans
+      (by omega)
+  · exact (Nat.size_le_size (Nat.mod_lt _ hp).le).trans (by omega)
 
 /-- The value of `evalCoeffListMod p z l` has at most one more bit than `p`. -/
 lemma evalCoeffListMod_size_le {p z : ℕ} {l : List ℕ} :
@@ -358,31 +300,9 @@ lemma polyChallengeRound_ppt {α β : Type} {encIn : α ↪ List Bool} {encOut :
 private lemma sumcheckStep_ppt :
     IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
       (fun pair : (ℕ × ℕ) × WordState => sumcheckStep pair.1.1 pair.1.2 pair.2) := by
-  unfold sumcheckStep
-  let encIn := encProd (encProd encNat encUnary) encWordState
-  have hp : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.1) encIn encNat := by
-    fun_prop
-  have hcw : ComputableInPolyTime (fun x : (ℕ × ℕ) × WordState => x.1.2) encIn encUnary := by
-    fun_prop
-  have hsc : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × WordState => x.2) encIn encWordState := by
-    fun_prop
-  have hPost : ComputableInPolyTime
-      (fun u : ((((ℕ × ℕ) × WordState) × List Bool) × ℕ) × List Bool =>
-        let x := u.1.1.1
-        let raw := u.1.1.2
-        let r := u.1.2
-        x.2.advance x.1.1 (decodeResidues x.1.1 2 raw) r)
-      (encProd (encProd (encProd encIn encBits) encNat) encBits) encWordState := by
-    let encAll := encProd (encProd (encProd encIn encBits) encNat) encBits
-    have hx : ComputableInPolyTime (fun u => u.1.1.1) encAll encIn := by fun_prop
-    have hp' := hp.comp hx
-    have hsc' := hsc.comp hx
-    have hraw : ComputableInPolyTime (fun u => u.1.1.2) encAll encBits := by fun_prop
-    have hr : ComputableInPolyTime (fun u => u.1.2) encAll encNat := by fun_prop
-    exact WordState.computableInPolyTime_advance hsc' hp' (decodeResidues_pt hp' (const 2) hraw) hr
-  have hRes := polyChallengeRound_ppt hp (const 2) hcw (hPost.isOraclePPTOn (Operation := Unit))
-  exact hRes
+  have hmod : IsPPTOn (encProd encUnary encNat) encNat (fun q => sampleModNat q.1 q.2) :=
+    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
+  realize_ppt [sumcheckStep, polyLimit, decodeResidues, elemWidth]
 
 /-- Iterating `k` native sumcheck rounds from a state without challenges runs in strict
 oracle-polynomial time, for a binary modulus `p`, a unary coin width `cw` and a unary round count
@@ -395,34 +315,23 @@ lemma iterate_sumcheckStep_ppt {α : Type} {encIn : α ↪ List Bool} {p cw k : 
     (hnil : ∀ a, (init a).challenges = []) :
     IsOraclePPTOn encIn encWordState
       (fun a => OracleComp.iterate (k a) (sumcheckStep (p a) (cw a)) (init a)) := by
-  have hStep : IsOraclePPTOn (encProd encIn encWordState) encWordState
-      (fun q => sumcheckStep (p q.1) (cw q.1) q.2) :=
-    sumcheckStep_ppt.preprocess
-      (((hp.comp (fst encIn encWordState)).prod (hcw.comp (fst encIn encWordState))).prod
-        (snd encIn encWordState))
   let scInv (a : α) (j : ℕ) (sc : WordState) : Prop :=
     sc.challenges.length = j ∧
       (∀ v ∈ sc.challenges, (encNat v).length ≤ (encNat (p a)).length + cw a + 1) ∧
       (encNat sc.claim).length ≤ (encNat (p a)).length + (encWordState (init a)).length + 1
-  have hMod : PolyBounded (fun a => (encIn a).length) (fun a => (encNat (p a)).length) :=
-    hp.polyBounded_length
-  have hInit : PolyBounded (fun a => (encIn a).length)
-      (fun a => (encWordState (init a)).length) :=
-    hinit.polyBounded_length
-  exact (IsOraclePPTOn.iterateWith_spec hk hinit hStep scInv
-    (fun a => ⟨by simp [hnil a], fun v hv => by simp [hnil a] at hv, by
-      have := Sumcheck.encWordState_claim_length_le (init a)
-      omega⟩)
-    (fun a j sc hj hsc next hnext => by
-      simp only [sumcheckStep, WordState.advance] at hnext
-      supp_cases hnext with ⟨raw, -, r, hr, _, -, rfl⟩
-      refine ⟨by simp [hsc.1], fun v hv => ?_, ?_⟩
-      · simp only [List.mem_append, List.mem_singleton] at hv
-        rcases hv with hv | rfl
-        · exact hsc.2.1 v hv
-        · exact sampleModNat_support_size_le
-            ((Set.ext_iff.mp (ProbOracleComp.support_sample _) _).mp hr)
-      · exact (evalCoeffListMod_size_le).trans (by omega))
+  have hpbp := hp.polyBounded_length
+  have hpbinit := hinit.polyBounded_length
+  exact (IsOraclePPTOn.iterateWith_spec hk hinit
+    (sumcheckStep_ppt.preprocess (prepare := fun q : α × WordState => ((p q.1, cw q.1), q.2))
+      (by realize_ppt)) scInv
+    (fun a => ⟨by simp [hnil a], fun _ hv => by simp [hnil a] at hv,
+      (Sumcheck.encWordState_claim_length_le (init a)).trans (by omega)⟩)
+    (fun a j sc _ hsc next hnext => by
+      supp_cases hnext [sumcheckStep, WordState.advance] with ⟨raw, -, r, hr, _, -, rfl⟩
+      refine ⟨by simp [hsc.1], fun v hv => (List.mem_append.mp hv).elim (hsc.2.1 v) fun h =>
+        List.mem_singleton.mp h ▸ sampleModNat_support_size_le
+          ((Set.ext_iff.mp (ProbOracleComp.support_sample _) _).mp hr),
+        evalCoeffListMod_size_le.trans (by omega)⟩)
     (size := fun a =>
       2 * (k a * (2 * ((encNat (p a)).length + cw a + 1) + 1)) +
       2 * ((encNat (p a)).length + (encWordState (init a)).length + 1) + 16)
@@ -462,18 +371,14 @@ noncomputable def encodePoly (p : ℕ) [Fact p.Prime] (D : ℕ) (g : Polynomial 
 
 /-- The binary codec of field challenges decodes every encoded element back to itself. -/
 theorem fieldChallengeCodec_lawful {p : ℕ} [NeZero p] :
-    (fieldChallengeCodec p).Lawful := by
-  intro x
-  change ((Decoder.nat.decode (encNat x.val) : ℕ) : ZMod p) = x
-  rw [Decoder.nat.decode_enc, ZMod.natCast_zmod_val]
+    (fieldChallengeCodec p).Lawful := fun x => by
+  simp only [fieldChallengeCodec, Decoder.nat.decode_enc, ZMod.natCast_zmod_val]
 
 /-- A decoded prover polynomial has degree at most `D`. -/
 theorem natDegree_decodePoly_le {p : ℕ} [Fact p.Prime] (D : ℕ) (word : List Bool) :
-    (decodePoly p D word).natDegree ≤ D := by
-  have hp : 0 < p := Nat.Prime.pos Fact.out
-  refine (Polynomial.natDegree_ofCoeffList_le _).trans ?_
-  rw [List.length_map, length_decodeResidues hp]
-  omega
+    (decodePoly p D word).natDegree ≤ D :=
+  (Polynomial.natDegree_ofCoeffList_le _).trans <| by
+    rw [List.length_map, length_decodeResidues (Nat.Prime.pos Fact.out)]; omega
 
 /-- Evaluating a decoded prover polynomial at a natural number is `evalCoeffListMod` on the
 decoded residues. -/
@@ -486,26 +391,12 @@ theorem eval_decodePoly {p : ℕ} [Fact p.Prime] (D : ℕ) (word : List Bool) (z
 theorem decodePoly_take_encodePoly {p : ℕ} [Fact p.Prime] {D : ℕ}
     {g : Polynomial (ZMod p)} (hdeg : g.natDegree ≤ D) :
     decodePoly p D ((encodePoly p D g).take (polyLimit p D)) = g := by
-  have hp : 0 < p := Nat.Prime.pos Fact.out
-  have hl : ∀ a ∈ (g.coeffsBelow (D + 1)).map ZMod.val, a < p := by
-    rintro a ha
-    rw [List.mem_map] at ha
-    obtain ⟨c, _, rfl⟩ := ha
-    exact ZMod.val_lt c
-  have hlen : ((g.coeffsBelow (D + 1)).map ZMod.val).length ≤ D + 1 := by
-    simp
-  rw [encodePoly, decodePoly, decodeResidues_encodeResidues hp D hl hlen, List.map_map]
-  have hmap : ((List.range (D + 1)).map
-      (Nat.cast ∘ fun i => ((g.coeffsBelow (D + 1)).map ZMod.val).getD i 0)) =
-      g.coeffsBelow (D + 1) := by
-    apply List.ext_getElem (by simp)
-    intro i hi hi'
-    have hi'' : i < D + 1 := by simpa using hi
-    simp only [Function.comp_apply, List.getElem_map, List.getElem_range,
-      List.getD_eq_getElem?_getD, List.getElem?_map, Polynomial.coeffsBelow,
-      List.getElem?_range hi'', Option.map_some, Option.getD_some, ZMod.natCast_zmod_val]
-  rw [hmap]
-  exact Polynomial.ofCoeffList_coeffsBelow (by omega)
+  have h1 := ofNatCoeffList_decodeResidues_take_encodeResidues (Nat.Prime.pos Fact.out) D
+    (cs := (g.coeffsBelow (D + 1)).map ZMod.val)
+    (fun a ha => by rcases List.mem_map.mp ha with ⟨c, _, rfl⟩; exact ZMod.val_lt c) (by simp)
+  simpa only [encodePoly, decodePoly, Polynomial.ofNatCoeffList, List.map_map, Function.comp_def,
+    ZMod.natCast_zmod_val, List.map_id',
+    Polynomial.ofCoeffList_coeffsBelow (by omega : g.natDegree < D + 1)] using h1
 
 /-- Word codecs for `k` sumcheck rounds of degree `2` over `ZMod p`. -/
 noncomputable def sumcheckCodecs (p : ℕ) [Fact p.Prime] :
@@ -551,16 +442,9 @@ theorem runWith_map_bind_eq {α β γ₁ γ₂ δ State : Type}
         (ProbOracleComp.runWith respond (k₂ (proj a)) s').map (Prod.map out₂ id)) :
     (ProbOracleComp.runWith respond (p₁ >>= k₁) s).map (Prod.map out₁ id) =
       (ProbOracleComp.runWith respond (p₂ >>= k₂) s).map (Prod.map out₂ id) := by
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_bind, PMF.map_bind, PMF.map_bind]
-  have hleft :
-      ((ProbOracleComp.runWith respond p₁ s).bind fun x =>
-          PMF.map (Prod.map out₁ id) (ProbOracleComp.runWith respond (k₁ x.1) x.2)) =
-        (ProbOracleComp.runWith respond p₁ s).bind fun x =>
-          PMF.map (Prod.map out₂ id) (ProbOracleComp.runWith respond (k₂ (proj x.1)) x.2) := by
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-    exact hk x.1 (ProbOracleComp.mem_support_of_mem respond hx) x.2
-  rw [hleft, ← hp, PMF.bind_map]
-  rfl
+  simp only [ProbOracleComp.runWith_bind, PMF.map_bind, ← hp, PMF.bind_map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun x hx =>
+    hk x.1 (ProbOracleComp.mem_support_of_mem respond hx) x.2
 
 /-- Appending a single residue `r` to a length-`j` list extends `vecOfList` by `Fin.snoc`. -/
 theorem vecOfList_append_singleton {p j : ℕ} {xs : List ℕ}
@@ -596,23 +480,10 @@ theorem vecOfList_append {p k l : ℕ} {xs : List ℕ} (hxs : xs.length = k) (ys
       List.getElem?_append_right (show xs.length ≤ k + (j : ℕ) by omega), hxs,
       Nat.add_sub_cancel_left]
 
-private theorem sumcheck_round_outputOn {p n j : ℕ} [Fact p.Prime]
-    (P : MvPolynomial (Fin n) (ZMod p)) (x : Sumcheck.Claim (ZMod p) j) (g : Polynomial (ZMod p))
-    (z : ZMod p) :
-    (Sumcheck.round 2 P j).verifier.outputOn x (g, z, ()) =
-      if Sumcheck.accepts 2 x.value g then some ⟨Fin.snoc x.challenges z, g.eval z⟩ else none :=
-  rfl
-
-private theorem reduction_id_outputOn {S W : Type} (x : S) :
-    (Reduction.id (oP := OracleSpec.empty) (oV := OracleSpec.empty) (S := S)
-      (W := W)).verifier.outputOn x () = some x :=
-  rfl
-
 /-- Every possible output of `sampleModNat cw p` is a residue below `p`. -/
 theorem val_natCast_of_mem_sampleModNat {p cw t : ℕ} (hp : 0 < p)
     (ht : t ∈ (ProbComp.eval (sampleModNat cw p)).support) : ((t : ZMod p)).val = t := by
-  rw [sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at ht
-  obtain ⟨x, _, rfl⟩ := ht
+  supp_cases ht [sampleModNat]
   exact ZMod.val_natCast_of_lt (Nat.mod_lt _ hp)
 
 private theorem runWith_sumcheckStep_eq {p coinWidth n j : ℕ} [Fact p.Prime]
@@ -625,48 +496,36 @@ private theorem runWith_sumcheckStep_eq {p coinWidth n j : ℕ} [Fact p.Prime]
           (polyProverCodec p 2, fieldChallengeCodec p, ())
           (Nat.cast <$> sampleModNat coinWidth p, ())
           (toSumcheckClaim? p j sc)) s := by
-  have hp : 0 < p := Nat.Prime.pos Fact.out
-  simp only [sumcheckStep, runWordState, runWordRounds, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-    ProbComp.eval_map, PMF.map_bind, PMF.bind_map, ProbOracleComp.runWith_pure,
-    Function.comp_def, Prod.map]
+  simp only [sumcheckStep, runWordState, runWordRounds, runWith_norm, pmf_norm, fieldChallengeCodec]
   congr 1 with ⟨raw, s₁⟩ : 1
-  simp only [fieldChallengeCodec]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-  rw [val_natCast_of_mem_sampleModNat hp hr]
+  rw [val_natCast_of_mem_sampleModNat (Nat.Prime.pos Fact.out) hr]
   congr 1 with ⟨_, s₂⟩ : 1
-  simp only [PMF.pure_map, Prod.map, id_eq]
   congr 2
   simp only [polyProverCodec, ProverCodec.ofTotal, ProverCodec.decodeOrDefault,
     Option.isSome_some, Option.getD_some, Bool.true_and, toSumcheckClaim?]
-  let word := raw.take (polyLimit p 2)
-  have hdeg := natDegree_decodePoly_le 2 word (p := p)
-  have hok : (sc.advance p (decodeResidues p 2 word) r).ok = true ↔
-      sc.ok = true ∧ Sumcheck.accepts 2 (sc.claim : ZMod p) (decodePoly p 2 word) :=
-    sc.advance_ok_iff (decodeResidues p 2 word) r hdeg
-  change (if (sc.advance p (decodeResidues p 2 word) r).ok then _ else _) = _
-  rw [if_congr hok rfl rfl]
-  by_cases hold : sc.ok <;> simp only [hold, Bool.false_eq_true, ↓reduceIte, false_and,
-    true_and, Option.bind_none, Option.bind_some]
-  rw [sumcheck_round_outputOn]
-  change (if Sumcheck.accepts 2 (sc.claim : ZMod p) (decodePoly p 2 word) then some _ else none) =
-    (if Sumcheck.accepts 2 (sc.claim : ZMod p) (decodePoly p 2 word) then some _ else none)
-  split_ifs
-  · simp [WordState.advance, vecOfList_append_singleton hlen r,
-      (eval_decodePoly 2 _ r).symm]
-  · rfl
+  cases hold : sc.ok
+  · simp [WordState.advance, hold]
+  · simp only [↓reduceIte, Option.bind_some]
+    let g := decodePoly p 2 (raw.take (polyLimit p 2))
+    rw [show (Sumcheck.round 2 P j).verifier.outputOn _ (g, (r : ZMod p), ()) =
+        if Sumcheck.accepts 2 (sc.claim : ZMod p) g then
+          some ⟨Fin.snoc (vecOfList p j sc.challenges) (r : ZMod p), g.eval (r : ZMod p)⟩
+        else none from rfl]
+    refine ite_congr (by simpa [hold, g, decodePoly] using
+        sc.advance_ok_iff _ r (natDegree_decodePoly_le 2 _))
+      (fun _ => by simp [WordState.advance, vecOfList_append_singleton hlen r, g,
+        eval_decodePoly]) fun _ => rfl
 
 /-- After `k` native sumcheck rounds from a state without challenges, there are `k` challenges. -/
 theorem length_challenges_of_mem_iterate_sumcheckStep {p coinWidth k : ℕ} (sc₀ : WordState)
     (h0 : sc₀.challenges = []) :
     ∀ sc ∈ OracleComp.support (OracleComp.iterate k (sumcheckStep p coinWidth) sc₀),
-      sc.challenges.length = k := by
-  intro sc hsc
-  refine OracleComp.iterate_invariant (fun j x => x.challenges.length = j)
-    (by simp [h0]) (fun j st _ hj next hnext => ?_) sc hsc
-  simp only [sumcheckStep, WordState.advance] at hnext
-  supp_cases hnext
-  simp [hj]
+      sc.challenges.length = k :=
+  OracleComp.iterate_invariant (fun j (x : WordState) => x.challenges.length = j)
+    (by simp [h0]) fun _ _ _ hj _ hnext => by
+      supp_cases hnext [sumcheckStep, WordState.advance]
+      simp [hj]
 
 private theorem runWith_sumcheck_iterate {p coinWidth n : ℕ} [Fact p.Prime]
     (P : MvPolynomial (Fin n) (ZMod p)) (sc₀ : WordState) (h0 : sc₀.challenges = []) :
@@ -680,60 +539,23 @@ private theorem runWith_sumcheck_iterate {p coinWidth n : ℕ} [Fact p.Prime]
               (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit) (Sumcheck.round 2 P) k).verifier
             (sumcheckCodecs p k) (sumcheckSamplersApprox p coinWidth k)
             (toSumcheckClaim? p 0 sc₀)) s
-  | 0, State, respond, s => by
-      simp only [OracleComp.iterate_zero, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map,
-        id_eq, Reduction.iterate, iterSpec, sumcheckCodecs, sumcheckSamplersApprox,
-        runWordState, runWordRounds, ProbOracleComp.runWith_map]
-      have hel : vecOfList p 0 sc₀.challenges = Fin.elim0 := funext fun j => j.elim0
-      by_cases hok : sc₀.ok
-      · simp [toSumcheckClaim?, reduction_id_outputOn, hok, hel]
-      · simp [toSumcheckClaim?, hok]
-  | k + 1, State, respond, s => by
-      rw [OracleComp.iterate_succ]
-      change (ProbOracleComp.runWith respond
-        (OracleComp.iterate k (sumcheckStep p coinWidth) sc₀ >>= sumcheckStep p coinWidth) s).map
-        (Prod.map (toSumcheckClaim? p (k + 1)) id) = _
-      have hlen := length_challenges_of_mem_iterate_sumcheckStep (p := p)
-        (coinWidth := coinWidth) (k := k) sc₀ h0
-      have hV :
-          (Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-            (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-            (Sumcheck.round 2 P) (k + 1)).verifier =
-          (Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-            (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-            (Sumcheck.round 2 P) k).verifier.append (Sumcheck.round 2 P k).verifier := rfl
-      rw [hV, sumcheckCodecs, sumcheckSamplersApprox]
-      change _ = ProbOracleComp.runWith respond
-        (runWordState
-          ((Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-            (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-            (Sumcheck.round 2 P) k).verifier.append (Sumcheck.round 2 P k).verifier)
-          (roundCodecsAppend (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-            (sumcheckCodecs p k) (polyProverCodec p 2, fieldChallengeCodec p, ()))
-          (PerChallenge.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-            (Sumcheck.roundSpec (ZMod p)) (sumcheckSamplersApprox p coinWidth k)
-            (Nat.cast <$> sampleModNat coinWidth p, ()))
-          (toSumcheckClaim? p 0 sc₀)) s
-      rw [runWordState_append]
+  | 0, _, respond, s => by
+      cases hok : sc₀.ok <;>
+        simp only [OracleComp.iterate_zero, runWith_norm, pmf_norm, Reduction.iterate, Reduction.id,
+          Verifier.outputOn, iterSpec, sumcheckCodecs, sumcheckSamplersApprox, runWordState,
+          runWordRounds, toSumcheckClaim?, hok, ↓reduceIte, Bool.false_eq_true, Option.bind_none,
+          Option.bind_some, Subsingleton.elim (vecOfList p 0 sc₀.challenges) Fin.elim0]
+      rfl
+  | k + 1, _, respond, s => by
+      dsimp only [Reduction.iterate, Reduction.append, iterSpec, sumcheckCodecs,
+        sumcheckSamplersApprox]
+      rw [OracleComp.iterate_succ, runWordState_append]
       simpa only [Prod.map_id, PMF.map_id] using
-        runWith_map_bind_eq respond
-          (OracleComp.iterate k (sumcheckStep p coinWidth) sc₀)
-          (runWordState
-            (Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-              (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-              (Sumcheck.round 2 P) k).verifier
-            (sumcheckCodecs p k) (sumcheckSamplersApprox p coinWidth k)
-            (toSumcheckClaim? p 0 sc₀))
-          (toSumcheckClaim? p k)
-          (fun sc => sumcheckStep p coinWidth sc)
-          (runWordState (Sumcheck.round 2 P k).verifier
-            (polyProverCodec p 2, fieldChallengeCodec p, ())
-            (Nat.cast <$> sampleModNat coinWidth p, ()))
-          (toSumcheckClaim? p (k + 1)) id s
-          (runWith_sumcheck_iterate P sc₀ h0 k respond s)
-          fun sc hsc s' => by
+        runWith_map_bind_eq respond _ _ (toSumcheckClaim? p k) _ _ (toSumcheckClaim? p (k + 1)) id s
+          (runWith_sumcheck_iterate P sc₀ h0 k respond s) fun sc hsc s' => by
             simpa only [PMF.map_id, Prod.map_id] using
-              runWith_sumcheckStep_eq P sc (hlen sc hsc) respond s'
+              runWith_sumcheckStep_eq P sc
+                (length_challenges_of_mem_iterate_sumcheckStep sc₀ h0 sc hsc) respond s'
 
 /-- Iterated native sumcheck rounds simulate the bundled sumcheck stage
 `Sumcheck.bundleRounds 2 P k` on the statement component `θ`. -/
@@ -747,12 +569,8 @@ theorem runWith_sumcheckStage_eq {p coinWidth n : ℕ} [Fact p.Prime] {Θ : Type
         (runWordState (Sumcheck.bundleRounds 2 P k).verifier (sumcheckCodecs p k)
           (sumcheckSamplersApprox p coinWidth k) ((toSumcheckClaim? p 0 sc₀).map (Sigma.mk θ)))
         s := by
-  have hV : (Sumcheck.bundleRounds 2 P k).verifier =
-      Verifier.bundle (Sumcheck.samplers (ZMod p) k)
-        fun θ' => (Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-          (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-          (Sumcheck.round 2 (P θ')) k).verifier := rfl
-  rw [hV, runWordState_bundle, ProbOracleComp.runWith_map,
+  dsimp only [Sumcheck.bundleRounds, Reduction.bundle]
+  rw [runWordState_bundle, ProbOracleComp.runWith_map,
     ← runWith_sumcheck_iterate (P θ) sc₀ h0 k respond s, PMF.map_comp]
   congr 1
 
@@ -760,35 +578,18 @@ theorem runWith_sumcheckStage_eq {p coinWidth n : ℕ} [Fact p.Prime] {Θ : Type
 theorem coinBits_spec (p M : ℕ) : M * p ^ 2 ≤ 2 ^ coinBits p M := by
   have hp : p < 2 ^ (Nat.log 2 p + 1) := Nat.lt_pow_succ_log_self (by decide) p
   have hM : M + 1 < 2 ^ (Nat.log 2 (M + 1) + 1) := Nat.lt_pow_succ_log_self (by decide) (M + 1)
-  have hp2 : p ^ 2 ≤ 2 ^ (2 * (Nat.log 2 p + 1)) := by
-    calc p ^ 2 = p * p := by ring
-      _ ≤ 2 ^ (Nat.log 2 p + 1) * 2 ^ (Nat.log 2 p + 1) := Nat.mul_le_mul hp.le hp.le
-      _ = 2 ^ (2 * (Nat.log 2 p + 1)) := by rw [← Nat.pow_add, two_mul]
-  calc M * p ^ 2
-      ≤ 2 ^ (Nat.log 2 (M + 1) + 1) * 2 ^ (2 * (Nat.log 2 p + 1)) :=
-        Nat.mul_le_mul (by omega) hp2
-    _ = 2 ^ coinBits p M := by
-        rw [mul_comm, ← Nat.pow_add]
-        rfl
+  rw [coinBits, pow_add, mul_comm 2, pow_mul, mul_comm M]
+  exact Nat.mul_le_mul (Nat.pow_le_pow_left hp.le 2) (by omega)
 
 /-- `M` times the per-sample sampling error `p / 2 ^ coinBits p M` is at most `1 / p`. -/
 theorem mul_div_coinBits_le {p M : ℕ} (hp : 0 < p) :
     (M : ℝ≥0∞) * ENNReal.ofReal ((p : ℝ) / 2 ^ coinBits p M) ≤ 1 / (p : ℝ≥0∞) := by
-  have hreal : (M : ℝ) * ((p : ℝ) / 2 ^ coinBits p M) ≤ 1 / (p : ℝ) := by
-    have hpR : (0 : ℝ) < p := by exact_mod_cast hp
-    have hpowR : (0 : ℝ) < (2 : ℝ) ^ coinBits p M := by positivity
-    rw [← mul_div_assoc, div_le_div_iff₀ hpowR hpR]
-    have hbound : (M : ℝ) * (p : ℝ) * (p : ℝ) ≤ (2 : ℝ) ^ coinBits p M := by
-      have hN := coinBits_spec p M
-      exact_mod_cast (show M * p * p ≤ 2 ^ coinBits p M by simpa [pow_two, mul_assoc] using hN)
-    linarith
-  have hENN := ENNReal.ofReal_le_ofReal hreal
-  rw [ENNReal.ofReal_mul (Nat.cast_nonneg M), ENNReal.ofReal_natCast,
-    ENNReal.ofReal_div_of_pos (by positivity),
-    ENNReal.ofReal_div_of_pos (by exact_mod_cast hp),
-    ENNReal.ofReal_one, ENNReal.ofReal_natCast] at hENN
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast]
-  exact hENN
+  have hp0 : (p : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hp.ne'
+  have hpR : (0 : ℝ) < p := by exact_mod_cast hp
+  have hspec : (M : ℝ) * (p : ℝ) ^ 2 ≤ (2 : ℝ) ^ coinBits p M := by exact_mod_cast coinBits_spec p M
+  ennreal_to_real
+  rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) hpR]
+  nlinarith
 
 /-- A field challenge drawn with `cw` fair coins is `p / 2 ^ cw`-close to uniform on `ZMod p`. -/
 theorem closeTo_uniform_sampleModNat (p cw : ℕ) [NeZero p] :
@@ -825,20 +626,14 @@ private theorem validStrat_bindLeaf {α β : Type} {Q : α → Prop} :
         ProverStrategy.ValidForCodecs (fun _ => True) s c st'
   | [], (), _, _, _, _, _ => trivial
   | .prover _ _ :: s, (c, cs), st, f, h, st', hst' => by
-      simp only [ProverStrategy.bindLeaf] at hst'
-      supp_cases hst'
+      supp_cases hst' [ProverStrategy.bindLeaf]
       intro m rest hm
-      supp_cases hm with ⟨⟨m', st₁⟩, hst1, rest', hrest', hEq⟩
-      rcases hEq with ⟨rfl, rfl⟩
-      obtain ⟨hdec, hv⟩ := h m st₁ hst1
-      exact ⟨hdec, validStrat_bindLeaf s cs st₁ _ hv rest hrest'⟩
+      supp_cases hm with ⟨⟨m', st₁⟩, hst1, rest', hrest', rfl, rfl⟩
+      exact ⟨(h m st₁ hst1).1, validStrat_bindLeaf s cs st₁ _ (h m st₁ hst1).2 rest hrest'⟩
   | .verifier _ :: s, (_, cs), st, f, h, st', hst' => by
-      simp only [ProverStrategy.bindLeaf, OracleComp.supportWith_pure,
-        Set.mem_singleton_iff] at hst'
-      subst hst'
+      supp_cases hst' [ProverStrategy.bindLeaf]
       intro ch rest hrest
-      simp only [OracleComp.mem_supportWith_bind_iff] at hrest
-      obtain ⟨st₁, hst1, hrest'⟩ := hrest
+      supp_cases hrest with ⟨st₁, hst1, hrest'⟩
       exact validStrat_bindLeaf s cs st₁ _ (h ch st₁ hst1) rest hrest'
 
 /-- Every honest prover strategy for `k ≤ n` rounds of sumcheck on a polynomial `P` with
@@ -851,33 +646,18 @@ private theorem validStrat_sumcheckIterate {p n : ℕ} [Fact p.Prime]
           (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
           (Sumcheck.round 2 P) k).prover claim ()) →
       ProverStrategy.ValidForCodecs (fun _ => True)
-        (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k) (sumcheckCodecs p k) st := by
-  intro k hk
-  induction k with
-  | zero => intro _ _ _; trivial
-  | succ k ih =>
-    intro claim st hst
-    change st ∈ OracleComp.support
-      (((Reduction.iterate (s := fun _ => Sumcheck.roundSpec (ZMod p))
-        (S := Sumcheck.Claim (ZMod p)) (W := fun _ => Unit)
-        (Sumcheck.round 2 P) k).prover claim ()) >>= fun st₁ =>
-        ProverStrategy.append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-          (Sumcheck.roundSpec (ZMod p)) st₁ fun ⟨claim', _⟩ =>
-          (Sumcheck.round 2 P k).prover claim' ()) at hst
-    obtain ⟨st₁, hst₁, hst'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst
-    refine validStrat_append (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k)
-      (sumcheckCodecs p k) (polyProverCodec p 2, fieldChallengeCodec p, ())
-      st₁ _ (ih (by omega) claim st₁ hst₁) ?_ st hst'
-    intro ⟨claim', _⟩ _ st₂ hst₂
-    simp only [Sumcheck.round, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hst₂
-    subst hst₂
-    intro g st₃ hg
-    simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hg
-    rcases hg with ⟨rfl, rfl⟩
-    refine ⟨?_, fun _ _ _ => trivial⟩
-    simp only [polyProverCodec, ProverCodec.ofTotal]
-    congr 1
-    exact decodePoly_take_encodePoly (Sumcheck.natDegree_roundPoly_le 2 P hP (by omega) _)
+        (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k) (sumcheckCodecs p k) st
+  | 0, _, _, _, _ => trivial
+  | k + 1, hk, claim, st, hst => by
+      supp_cases hst [Reduction.iterate, Reduction.append] with ⟨st₁, hst₁, hst'⟩
+      refine validStrat_append _ (sumcheckCodecs p k) _ st₁ _
+        (validStrat_sumcheckIterate P hP k (by omega) claim st₁ hst₁)
+        (fun _ _ st₂ hst₂ => ?_) st hst'
+      supp_cases hst₂ [Sumcheck.round]
+      intro g st₃ hg
+      supp_cases hg
+      exact ⟨congrArg some (decodePoly_take_encodePoly
+        (Sumcheck.natDegree_roundPoly_le 2 P hP (by omega) _)), fun _ _ _ => trivial⟩
 
 /-- Every honest prover strategy of the bundled sumcheck stage `Sumcheck.bundleRounds 2 P k`
 (`k ≤ n`, individual degrees at most `2`) is valid for the degree-`2` polynomial codecs. -/
@@ -888,8 +668,7 @@ theorem validStrat_bundleRounds {p n : ℕ} [Fact p.Prime] {Θ : Type}
       ProverStrategy.ValidForCodecs (fun _ => True)
         (iterSpec (fun _ => Sumcheck.roundSpec (ZMod p)) k) (sumcheckCodecs p k) st := by
   intro st hst
-  simp only [Sumcheck.bundleRounds, Reduction.bundle, OracleComp.mem_supportWith_bind_iff] at hst
-  obtain ⟨st₀, hst₀, hbl⟩ := hst
+  supp_cases hst [Sumcheck.bundleRounds, Reduction.bundle] with ⟨st₀, hst₀, hbl⟩
   exact validStrat_bindLeaf _ _ st₀ _
     (validStrat_sumcheckIterate (P x.1) (hP x.1) k hk x.2 st₀ hst₀) st hbl
 

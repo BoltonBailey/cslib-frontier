@@ -247,14 +247,10 @@ def bitStep (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × Heads k)
 /-- A local function that fixes the view of a configuration fixes the configuration. -/
 theorem Fields.next_of_view_eq {f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × Heads k}
     {F : Fields k b bq bin} (h : f F.view = F.view) : F.next f = F := by
-  obtain ⟨c, cell⟩ := F
-  unfold Fields.next
-  rw [h]
-  simp only [Fields.view, Fields.heads, Fields.mk.injEq, true_and]
-  funext t x
-  split_ifs with hx
-  · rw [hx]
-  · rfl
+  cases F
+  rw [Fields.next, h]
+  exact congrArg (Fields.mk _)
+    (funext fun t => funext fun c => by split_ifs <;> simp_all [Fields.view, Fields.heads])
 
 /-- Encoding fields as bits is injective. -/
 theorem encode_injective : Function.Injective (encode (k := k) (b := b) (bq := bq) (bin := bin)) :=
@@ -272,11 +268,8 @@ def bitStepFin (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × Heads k)
 /-- Iterating the step on bits is iterating it on fields. -/
 theorem iterate_bitStep_encode (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × Heads k)
     (F : Fields k b bq bin) (n : ℕ) :
-    (bitStep f)^[n] (encode F) = encode ((Fields.next f)^[n] F) := by
-  induction n generalizing F with
-  | zero => rfl
-  | succ n ih => rw [Function.iterate_succ_apply, Function.iterate_succ_apply, bitStep,
-      decode_encode, ih]
+    (bitStep f)^[n] (encode F) = encode ((Fields.next f)^[n] F) :=
+  (Function.Semiconj.iterate_right (fun F => by simp [bitStep]) n F).symm
 
 /-- Fields with the given control fields in which every cell of a tape has the head value. -/
 def ofView (L : Ctrl k b bq bin × Heads k) : Fields k b bq bin := ⟨L.1, fun t _ => L.2 t⟩
@@ -306,23 +299,13 @@ theorem matches_rule_iff (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × 
   constructor
   · intro h
     have hctrl : (decode a).ctrl = L.1 := by
-      ext1
-      · simp [decode, funext fun e => h (.mode e) trivial, encode, ofView]
-      · simp [decode, funext fun e => h (.state e) trivial, encode, ofView]
-      · simp [decode, funext fun e => h (.out e) trivial, encode, ofView]
-      · simp [decode, funext fun e => h (.pos e) trivial, encode, ofView]
-      · simp [decode, funext fun e => h (.cnt e) trivial, encode, ofView]
-      · funext t
-        simp [decode, funext fun e => h (.ptr t e) trivial, encode, ofView]
-    refine Prod.ext hctrl (funext fun t => ?_)
-    simp only [Fields.view, Fields.heads, hctrl]
-    simp [decode, funext fun e => h (.cell t (L.1.ptr t) e) rfl, encode, ofView]
+      ext1 <;> (try funext t) <;>
+        exact (equivFin _).eq_symm_apply.mp (funext fun e => h _ trivial)
+    exact Prod.ext hctrl (funext fun t => by
+      simp only [Fields.view, Fields.heads, hctrl]
+      exact (equivFin 2).eq_symm_apply.mp (funext fun e => h (.cell t (L.1.ptr t) e) rfl))
   · rintro rfl j hj
-    cases j with
-    | cell t c e =>
-      obtain rfl : c = (decode a).ctrl.ptr t := hj
-      simp [encode, ofView, Fields.view, Fields.heads, decode]
-    | _ => simp [encode, ofView, Fields.view, decode]
+    cases j <;> simp_all [IsLocal, encode, ofView, Fields.view, Fields.heads, decode]
 
 /-- The step on bits rewrites the support of the view of a configuration. -/
 theorem bitStep_eq_apply (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × Heads k)
@@ -330,11 +313,9 @@ theorem bitStep_eq_apply (f : Ctrl k b bq bin × Heads k → Ctrl k b bq bin × 
   funext j
   cases j with
   | cell t c e =>
-    by_cases hc : c = (decode a).ctrl.ptr t
-    · simp [bitStep, LocalRule.apply, rule, IsLocal, encode, ofView, Fields.next, Fields.view, hc]
-    · have ha := congrFun (encode_decode a) (.cell t c e)
-      simp only [encode] at ha
-      simp [bitStep, LocalRule.apply, rule, IsLocal, encode, Fields.next, Fields.view, hc, ha]
+    simp only [bitStep, LocalRule.apply, rule, Finset.mem_filter, Finset.mem_univ, true_and,
+      IsLocal, encode, ofView, Fields.next, Fields.view]
+    split_ifs <;> simp [decode]
   | _ => simp [bitStep, LocalRule.apply, rule, IsLocal, encode, ofView, Fields.next]
 
 /-- **The factored extension of the transition matrix of a local function.** The extension at
@@ -360,14 +341,8 @@ theorem eval_multilinearExtension_bitStepFin {R : Type*} [CommRing R]
           stepMatrix R (bitStepFin f)
             (x ∘ Fin.castAdd (slotCount k b bq bin))
             (x ∘ Fin.natAdd (slotCount k b bq bin))) =
-      ∑ L, ∏ j, (rule f).factor L (u ∘ slotEquiv k b bq bin) (v ∘ slotEquiv k b bq bin) j := by
-  change eval (Fin.append u v) (multilinearExtension fun x :
-        Fin (slotCount k b bq bin + slotCount k b bq bin) → Bool =>
-          stepMatrix R (fun a : Fin (slotCount k b bq bin) → Bool =>
-              bitStep f (a ∘ slotEquiv k b bq bin) ∘ (slotEquiv k b bq bin).symm)
-            (x ∘ Fin.castAdd (slotCount k b bq bin))
-            (x ∘ Fin.natAdd (slotCount k b bq bin))) = _
-  rw [eval_multilinearExtension_stepMatrix_equiv (slotEquiv k b bq bin) (bitStep f) u v,
-    eval_matrixExtension_bitStep]
+      ∑ L, ∏ j, (rule f).factor L (u ∘ slotEquiv k b bq bin) (v ∘ slotEquiv k b bq bin) j :=
+  (eval_multilinearExtension_stepMatrix_equiv (slotEquiv k b bq bin) (bitStep f) u v).trans
+    (eval_matrixExtension_bitStep f _ _)
 
 end Cslib.Interactive.GKR.ConfigEncoding

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Interactive.GKR.Layered
-import CslibFrontier.Tactic.FinIndex
 
 /-!
 # The GKR summand
@@ -63,9 +62,9 @@ theorem degreeOf_indicatorAt_le [Nontrivial R] (e : Fin k → Fin n) (a : Fin k 
     (indicatorAt e a : MvPolynomial (Fin n) R).degreeOf v ≤ ∑ j, if e j = v then 1 else 0 := by
   classical
   refine (degreeOf_prod_le _ _ _).trans (Finset.sum_le_sum fun j _ => ?_)
-  cases a j <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · refine (degreeOf_sub_le _ _ _).trans (max_le (by simp [degreeOf_one]) ?_)
-    grind [degreeOf_X]
+  cases a j
+  · exact (degreeOf_sub_le _ _ _).trans
+      (max_le (by simp [degreeOf_one]) (by grind [degreeOf_X]))
   · grind [degreeOf_X]
 
 end Indicator
@@ -73,14 +72,8 @@ end Indicator
 /-- Every variable of `Fin (k + k)` lies in exactly one of the two halves. -/
 theorem sum_castAdd_add_sum_natAdd {k : ℕ} (v : Fin (k + k)) :
     ((∑ j : Fin k, if Fin.castAdd k j = v then 1 else 0) +
-      ∑ j : Fin k, if Fin.natAdd k j = v then 1 else 0) = 1 := by
-  refine Fin.addCases (fun j₀ => ?_) (fun j₀ => ?_) v
-  · rw [Finset.sum_eq_single_of_mem j₀ (Finset.mem_univ _) fun _ _ _ => ite_eq_right (by fin_index),
-      Finset.sum_eq_zero fun _ _ => ite_eq_right (by fin_index)]
-    simp
-  · rw [Finset.sum_eq_zero fun _ _ => ite_eq_right (by fin_index),
-      Finset.sum_eq_single_of_mem j₀ (Finset.mem_univ _) fun _ _ _ => ite_eq_right (by fin_index)]
-    simp
+      ∑ j : Fin k, if Fin.natAdd k j = v then 1 else 0) = 1 :=
+  (Fin.sum_univ_add (f := fun i : Fin (k + k) => if i = v then 1 else 0)).symm.trans (by simp)
 
 /-- A bit string of length `k + k` is a pair of bit strings of length `k`. -/
 def splitEquiv (k : ℕ) : (Fin (k + k) → Bool) ≃ (Fin k → Bool) × (Fin k → Bool) where
@@ -121,14 +114,12 @@ noncomputable def summand (i : ℕ) (W : (Fin (C.width i) → Bool) → R)
 
 theorem eval_valuePoly_castAdd {k : ℕ} (W : (Fin k → Bool) → R) (y w : Fin k → R) :
     eval (Fin.append y w) (valuePoly (Fin.castAdd k) W) = eval y (multilinearExtension W) := by
-  simp [valuePoly, eval_indicatorAt,
-    show (Fin.append y w ∘ Fin.castAdd k) = y from funext (Fin.append_left y w),
-    eval_multilinearExtension_eq_sum]
+  simp [valuePoly, eval_indicatorAt, Function.comp_def, eval_multilinearExtension_eq_sum]
 
 theorem eval_valuePoly_natAdd {k : ℕ} (W : (Fin k → Bool) → R) (y w : Fin k → R) :
     eval (Fin.append y w) (valuePoly (Fin.natAdd k) W) = eval w (multilinearExtension W) := by
   simp [valuePoly, eval_indicatorAt,
-    show (Fin.append y w ∘ Fin.natAdd k) = w from funext (Fin.append_right y w),
+    show Fin.append y w ∘ Fin.natAdd k = w from funext (Fin.append_right y w),
     eval_multilinearExtension_eq_sum]
 
 /-- The wiring polynomial at `(y, w)` is the multilinear extension of the wiring predicate at
@@ -137,11 +128,11 @@ theorem eval_wiringPoly (g : Gate) (i : ℕ) (z : Fin (C.width (i + 1)) → R)
     (y w : Fin (C.width i) → R) :
     eval (Fin.append y w) (C.wiringPoly g i z) =
       eval (Sum.elim z (Sum.elim y w)) (multilinearExtension (C.wiringPred (R := R) g i)) := by
-  have hl : (Fin.append y w ∘ Fin.castAdd (C.width i)) = y := funext (Fin.append_left y w)
-  have hr : (Fin.append y w ∘ Fin.natAdd (C.width i)) = w := funext (Fin.append_right y w)
   rw [eval_multilinearExtension_wiringPred, wiringPoly, map_sum]
   refine Finset.sum_congr rfl fun a _ => ?_
-  split_ifs <;> simp [eval_indicatorAt, hl, hr, mul_assoc]
+  split_ifs <;> simp [eval_indicatorAt,
+    show Fin.append y w ∘ Fin.castAdd _ = y from funext (Fin.append_left y w),
+    show Fin.append y w ∘ Fin.natAdd _ = w from funext (Fin.append_right y w), mul_assoc]
 
 /-- **The value of the GKR summand** at `(y, w)`, from the wiring extensions and the values of the
 multilinear extension of layer `i` at `y` and `w`. -/
@@ -161,14 +152,13 @@ theorem sum_eval_summand (i : ℕ) (W : (Fin (C.width i) → Bool) → R)
     (z : Fin (C.width (i + 1)) → R) :
     ∑ b : Fin (C.width i + C.width i) → Bool, eval (bitPoint b) (C.summand i W z) =
       eval z (multilinearExtension (C.step i W)) := by
-  rw [eval_multilinearExtension_step]
-  have hsplit (b : Fin (C.width i + C.width i) → Bool) : (bitPoint b : _ → R) =
+  rw [eval_multilinearExtension_step, ← Fintype.sum_prod_type']
+  refine Fintype.sum_equiv (splitEquiv _) _ _ fun b => ?_
+  have hsplit : (bitPoint b : _ → R) =
       Fin.append (bitPoint (b ∘ Fin.castAdd _)) (bitPoint (b ∘ Fin.natAdd _)) :=
     funext <| Fin.addCases (fun _ => by rw [Fin.append_left]; rfl)
       (fun _ => by rw [Fin.append_right]; rfl)
-  simp only [hsplit, eval_summand, eval_multilinearExtension]
-  rw [← Fintype.sum_prod_type']
-  exact Fintype.sum_equiv (splitEquiv _) _ _ fun _ => rfl
+  simp [hsplit, eval_summand, eval_multilinearExtension, splitEquiv]
 section Degree
 
 variable [Nontrivial R]
@@ -181,29 +171,21 @@ theorem degreeOf_valuePoly_le {k n : ℕ} (e : Fin k → Fin n) (W : (Fin k → 
 theorem degreeOf_wiringPoly_le (g : Gate) (i : ℕ) (z : Fin (C.width (i + 1)) → R)
     (v : Fin (C.width i + C.width i)) : (C.wiringPoly g i z).degreeOf v ≤ 1 := by
   refine (degreeOf_sum_le _ _ _).trans <| Finset.sup_le fun a _ => ?_
-  split_ifs
-  · refine (degreeOf_C_mul_le _ _ _).trans ((degreeOf_mul_le _ _ _).trans ?_)
-    rw [← sum_castAdd_add_sum_natAdd v]
-    exact add_le_add (degreeOf_indicatorAt_le _ _ v) (degreeOf_indicatorAt_le _ _ v)
-  · simp
+  have := sum_castAdd_add_sum_natAdd v
+  have := degreeOf_indicatorAt_le (R := R) (Fin.castAdd (C.width i)) (C.left i a) v
+  have := degreeOf_indicatorAt_le (R := R) (Fin.natAdd (C.width i)) (C.right i a) v
+  split_ifs <;> grind [degreeOf_C_mul_le, degreeOf_mul_le, degreeOf_zero]
 
 /-- **Every variable of the GKR summand has degree at most two.** -/
 theorem degreeOf_summand_le (i : ℕ) (W : (Fin (C.width i) → Bool) → R)
     (z : Fin (C.width (i + 1)) → R) (v : Fin (C.width i + C.width i)) :
     (C.summand i W z).degreeOf v ≤ 2 := by
-  have hl := degreeOf_valuePoly_le (Fin.castAdd (C.width i)) W v
-  have hr := degreeOf_valuePoly_le (Fin.natAdd (C.width i)) W v
-  have h1 := sum_castAdd_add_sum_natAdd v
-  refine (degreeOf_add_le _ _ _).trans (max_le ((degreeOf_mul_le _ _ _).trans ?_)
-    ((degreeOf_mul_le _ _ _).trans ?_))
-  · have := C.degreeOf_wiringPoly_le .add i z v
-    have := (degreeOf_add_le v (valuePoly (Fin.castAdd (C.width i)) W)
-      (valuePoly (Fin.natAdd (C.width i)) W)).trans (max_le (c := 1) (by omega) (by omega))
-    omega
-  · have := C.degreeOf_wiringPoly_le .mul i z v
-    have := degreeOf_mul_le v (valuePoly (Fin.castAdd (C.width i)) W)
-      (valuePoly (Fin.natAdd (C.width i)) W)
-    omega
+  have := sum_castAdd_add_sum_natAdd v
+  have := C.degreeOf_wiringPoly_le .add i z v
+  have := C.degreeOf_wiringPoly_le .mul i z v
+  have := degreeOf_valuePoly_le (Fin.castAdd (C.width i)) W v
+  have := degreeOf_valuePoly_le (Fin.natAdd (C.width i)) W v
+  grind [summand, degreeOf_add_le, degreeOf_mul_le]
 
 end Degree
 

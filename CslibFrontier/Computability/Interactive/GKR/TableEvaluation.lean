@@ -11,12 +11,10 @@ public import CslibFrontier.Computability.Interactive.GKR.Uniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
-import Mathlib.Data.List.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -68,43 +66,22 @@ theorem natCast_evalTableMLEMod {p : ℕ} [NeZero p] (k : ℕ) (vals r : List �
       MvPolynomial.eval (vecOfList p k r) (multilinearExtension (tableFn p k vals)) := by
   simp only [evalTableMLEMod, NeZero.ne p, ↓reduceIte, ZMod.natCast_mod]
   rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range, Nat.cast_sum]
-  let term (idx : ℕ) : ZMod p :=
-    (vals.getD idx 0 : ℕ) * (evalIndicatorMod p (binaryWord k idx) r : ZMod p)
+  let weight (w : List Bool) : ZMod p :=
+    (vals.getD (binaryValue w) 0 : ℕ) * (evalIndicatorMod p w r : ZMod p)
   have hcast (idx : ℕ) :
       (((if decide (idx.bits.length ≤ k) then
           (vals.getD idx 0 % p * evalIndicatorMod p (binaryWord k idx) r) % p
-        else 0 : ℕ) : ZMod p)) = if idx < 2 ^ k then term idx else 0 := by
-    have hltIff : idx.bits.length ≤ k ↔ idx < 2 ^ k := by
-      rw [Nat.size_eq_bits_len, Nat.size_le]
+        else 0 : ℕ) : ZMod p)) = if idx < 2 ^ k then weight (binaryWord k idx) else 0 := by
     by_cases h : idx < 2 ^ k <;>
-      simp [hltIff, h, term, ZMod.natCast_mod]
-  simp_rw [hcast]
-  have hsum : (∑ idx ∈ Finset.range vals.length, if idx < 2 ^ k then term idx else 0) =
-      ∑ idx ∈ Finset.range (2 ^ k), term idx := by
-    have hmin : ∀ m, (∑ idx ∈ Finset.range m, if idx < 2 ^ k then term idx else 0) =
-        ∑ idx ∈ (Finset.range m).filter (· < 2 ^ k), term idx := fun m => by
-      rw [Finset.sum_filter]
-    rw [hmin]
-    have hflt : (Finset.range vals.length).filter (· < 2 ^ k) =
-        Finset.range (min vals.length (2 ^ k)) := by
-      ext idx
-      simp only [Finset.mem_filter, Finset.mem_range, Nat.lt_min]
-    rw [hflt]
-    by_cases hle : vals.length ≤ 2 ^ k
-    · rw [Nat.min_eq_left hle, ← Finset.sum_range_add_sum_Ico term hle]
-      have hzero : ∑ idx ∈ Finset.Ico vals.length (2 ^ k), term idx = 0 :=
-        Finset.sum_eq_zero fun idx hidx => by
-          have hi : vals.length ≤ idx := (Finset.mem_Ico.mp hidx).1
-          simp [term, List.getD_eq_getElem?_getD, List.getElem?_eq_none hi]
-      rw [hzero, add_zero]
-    · have hge : 2 ^ k ≤ vals.length := le_of_not_ge hle
-      rw [Nat.min_eq_right hge]
-  let weight (w : List Bool) : ZMod p :=
-    (vals.getD (binaryValue w) 0 : ℕ) * (evalIndicatorMod p w r : ZMod p)
-  have hterm (idx : ℕ) : term idx = weight (binaryWord k idx) := by
-    simp [term, weight, binaryValue_binaryWord]
-  simp_rw [hsum, hterm]
-  rw [sum_binaryWord, eval_multilinearExtension_eq_sum]
+      simp [Nat.size_eq_bits_len, Nat.size_le, h, weight, ZMod.natCast_mod]
+  simp_rw [hcast, ← Finset.sum_filter]
+  rw [Finset.sum_subset (fun _ h => Finset.mem_range.mpr (Finset.mem_filter.mp h).2)
+    fun idx h1 h2 => by
+      have hge : vals.length ≤ idx := by
+        simp only [Finset.mem_filter, Finset.mem_range] at h1 h2
+        omega
+      simp [weight, List.getD_eq_getElem?_getD, List.getElem?_eq_none hge],
+    sum_binaryWord, eval_multilinearExtension_eq_sum]
   simp only [weight, tableFn, natCast_evalIndicatorMod]
 
 /-- Parameters of a sparse table evaluation. Missing coordinates have value zero. -/
@@ -148,11 +125,8 @@ private def step (s : Scan) (b : Bool) : Scan :=
 
 private theorem boundary_cap (q : TablePoint) (i v : ℕ) :
     boundary q (min i (2 ^ q.width) + 1) v = boundary q (i + 1) v := by
-  by_cases h : i ≤ 2 ^ q.width
-  · rw [Nat.min_eq_left h]
-  · have h' : 2 ^ q.width ≤ i := by omega
-    simp [boundary, basis, Nat.min_eq_right h', Nat.min_eq_right (by omega : 2 ^ q.width ≤ i + 1),
-      show ¬ i + 1 < 2 ^ q.width by omega]
+  simp only [boundary, basis]
+  split_ifs <;> grind
 
 private theorem fold_frame (q : TablePoint) (hp : q.modulus ≠ 0) (i v w : ℕ) (bits : List Bool) :
     ((Cslib.Encoding.delimit bits).foldl step ⟨q, i, v, w, false⟩) =
@@ -160,13 +134,11 @@ private theorem fold_frame (q : TablePoint) (hp : q.modulus ≠ 0) (i v w : ℕ)
   induction bits generalizing v w with
   | nil => simp [Cslib.Encoding.delimit, step, hp]
   | cons b bits ih =>
-    change (true :: b :: Cslib.Encoding.delimit bits).foldl step _ = _
-    simp only [List.foldl_cons, step, hp, Bool.false_eq_true, ite_false, ite_true,
-      List.foldr_cons]
+    simp only [Cslib.Encoding.delimit_cons, List.foldl_cons, step, hp, Bool.false_eq_true,
+      ↓reduceIte, List.foldr_cons]
     rw [ih]
     congr 1
-    rw [Nat.bit_val, Nat.mod_add_mod]
-    rw [Nat.add_mod _ (_ % _ * _) _, Nat.mod_mul_mod, ← Nat.add_mod]
+    rw [Nat.bit_val, Nat.mod_add_mod, Nat.add_mod _ (_ % _ * _) _, Nat.mod_mul_mod, ← Nat.add_mod]
     cases b <;> simp <;> congr 1 <;> ring
 
 private theorem fold_coeff (q : TablePoint) (hp : q.modulus ≠ 0) (i v a : ℕ) :
@@ -183,27 +155,18 @@ private theorem eval_append (q : TablePoint) (hp : q.modulus ≠ 0) (xs : List �
     if decide (i.bits.length ≤ q.width) then
       (l.getD i 0 % q.modulus * evalIndicatorMod q.modulus (binaryWord q.width i) q.point) %
         q.modulus else 0
-  change (if q.modulus = 0 then 0 else
-    ((List.range (xs ++ [a]).length).map (term (xs ++ [a]))).sum % q.modulus) = _
-  simp only [hp, ↓reduceIte, List.length_append, List.length_singleton, List.range_succ,
-    List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
   have h : (List.range xs.length).map (term (xs ++ [a])) = (List.range xs.length).map (term xs) :=
     List.map_congr_left fun j hj => by
-      have hj' := List.mem_range.mp hj
-      simp [term, List.getD_eq_getElem?_getD, List.getElem?_append_left hj']
+      simp [term, List.getD_eq_getElem?_getD, List.getElem?_append_left (List.mem_range.mp hj)]
+  simp only [evalTableMLEMod, hp, ↓reduceIte, List.length_append, List.length_singleton,
+    List.range_succ, List.map_append, List.map_singleton, List.sum_append, List.sum_singleton]
+  change (((List.range xs.length).map (term (xs ++ [a]))).sum + term (xs ++ [a]) xs.length) %
+    q.modulus = _
   rw [h]
-  simp only [evalTableMLEMod, hp, ↓reduceIte]
-  change _ = (((List.range xs.length).map (term xs)).sum % q.modulus + q.basis xs.length * a)
-      % q.modulus
-  have hsz : xs.length.bits.length ≤ q.width ↔ xs.length < 2 ^ q.width := by
-    rw [Nat.size_eq_bits_len, Nat.size_le]
-  simp only [term, List.getD_eq_getElem?_getD, List.getElem?_append_right (le_refl _),
-    Nat.sub_self, List.getElem?_cons_zero, Option.getD_some, hsz, basis]
-  simp only [decide_eq_true_eq]
-  by_cases h : xs.length < 2 ^ q.width
-  · simp only [h, ↓reduceIte, Nat.mod_add_mod, Nat.add_mod_mod, Nat.mod_mul_mod]
-    rw [Nat.mul_comm]
-  · simp [h]
+  by_cases hlt : xs.length < 2 ^ q.width
+  · simp [term, basis, List.getD_eq_getElem?_getD, Nat.size_eq_bits_len, Nat.size_le, hlt,
+      Nat.mod_add_mod, Nat.add_mod_mod, Nat.mul_comm]
+  · simp [term, basis, Nat.size_eq_bits_len, Nat.size_le, hlt]
 
 private theorem fold_table (q : TablePoint) (hp : q.modulus ≠ 0) (xs : List ℕ) :
     (encNatList xs).foldl step (boundary q 0 0) =
@@ -211,10 +174,8 @@ private theorem fold_table (q : TablePoint) (hp : q.modulus ≠ 0) (xs : List �
   induction xs using List.reverseRecOn with
   | nil => simp [encNatList, evalTableMLEMod, hp]
   | append_singleton xs a ih =>
-    change ((xs ++ [a]).flatMap (Cslib.Encoding.delimit ∘ encNat)).foldl step _ = _
-    rw [List.flatMap_append, List.foldl_append]
-    simp only [List.flatMap_singleton, Function.comp_apply]
-    change (Cslib.Encoding.delimit (encNat a)).foldl step ((encNatList xs).foldl step _) = _
+    simp only [encNatList, encList_append, encList_cons, encList_nil, List.append_nil,
+      List.foldl_append]
     rw [ih, fold_coeff q hp, eval_append q hp]
     simp
 
@@ -228,13 +189,12 @@ private theorem eval_normalize (q : TablePoint) (xs : List ℕ) :
   · simp [evalTableMLEMod, hp]
   unfold evalTableMLEMod
   congr 3
-  apply List.map_congr_left
-  intro i _
+  refine List.map_congr_left fun i _ => ?_
   by_cases hi : i.bits.length ≤ q.width
   · simp only [hi, decide_true, ↓reduceIte]
     congr 2
-    have hlen := length_binaryWord (w := q.width) (a := i) (Nat.size_le.mp
-      (by simpa only [Nat.size_eq_bits_len] using hi))
+    have hlen := length_binaryWord (w := q.width) (a := i)
+      (Nat.size_le.mp (by simpa only [Nat.size_eq_bits_len] using hi))
     simpa only [normalize, hp, ↓reduceIte, hlen] using
       evalIndicatorMod_take_map_mod q.modulus (binaryWord q.width i) q.point
   · simp [hi]
@@ -286,10 +246,8 @@ private theorem valid_boundary (q : TablePoint) (i v : ℕ) (hv : v ≤ q.modulu
     Valid q (boundary q i v) := by
   refine ⟨rfl, min_le_right _ _, hv, ?_⟩
   simp only [boundary, basis]
-  split_ifs with hp hi
-  · exact Nat.zero_le _
-  · exact (evalIndicatorMod_lt (Nat.pos_of_ne_zero hp) _ _).le
-  · exact Nat.zero_le _
+  split_ifs with hp <;>
+    first | exact Nat.zero_le _ | exact (evalIndicatorMod_lt (Nat.pos_of_ne_zero hp) _ _).le
 
 private theorem valid_step (q : TablePoint) {s : Scan} (hs : Valid q s) (b : Bool) :
     Valid q (step s b) := by
@@ -304,32 +262,25 @@ private theorem valid_step (q : TablePoint) {s : Scan} (hs : Valid q s) (b : Boo
 private theorem size_valid (q : TablePoint) (s : Scan) (hs : Valid q.normalize s) :
     (encScan s).length + 1 ≤ (q.width + Nat.log2 q.modulus + 8) ^ 3 := by
   obtain ⟨hq, ha, ht, hw⟩ := hs
-  have hlen : q.normalize.point.length ≤ q.width := by
-    by_cases hp : q.modulus = 0 <;> simp [normalize, hp]
-  have hcoord (a : ℕ) (ha : a ∈ q.normalize.point) : a ≤ q.modulus := by
+  dsimp only [normalize] at ha ht hw
+  have hpoint :
+      (encNatList q.normalize.point).length ≤ q.width * (2 * (Nat.log2 q.modulus + 1) + 1) := by
     by_cases hp : q.modulus = 0
-    · simp [normalize, hp] at ha
-    · simp only [normalize, hp, ↓reduceIte, List.mem_map] at ha
-      obtain ⟨b, _, rfl⟩ := ha
-      exact (Nat.mod_lt _ (Nat.pos_of_ne_zero hp)).le
-  have hpoint := (length_encList_le encNat q.normalize.point fun a ha =>
-    length_encNat_le_log2 (hcoord a ha)).trans (Nat.mul_le_mul_right _ hlen)
-  have haddr := length_encNat_le_of_lt_two_pow (a := s.address) (p := q.width + 1)
-    (by change s.address ≤ 2 ^ q.width at ha; rw [pow_succ]; have := Nat.two_pow_pos q.width; omega)
-  have htotal := length_encNat_le_log2 (show s.total ≤ q.modulus from ht)
-  have hweight := length_encNat_le_log2 (show s.weight ≤ q.modulus from hw)
-  have hp := length_encNat_le_log2 (le_refl q.modulus)
-  simp only [encScan_apply, length_encProd, hq, encTablePoint_apply, encBool_apply,
-    List.length_singleton, encUnary_apply, List.length_replicate]
-  change 2 * (2 * (encNat q.modulus).length + 1 +
-    (2 * q.width + 1 + (encNatList q.normalize.point).length)) + 1 +
-    (2 * (encNat s.address).length + 1 + (2 * (encNat s.total).length + 1 +
-      (2 * (encNat s.weight).length + 1 + 1))) + 1 ≤ _
-  change (encNatList q.normalize.point).length ≤ _ at hpoint
-  calc _ ≤ 4 * (q.width + Nat.log2 q.modulus + 8) ^ 2 := by nlinarith
-       _ ≤ _ := by
-         rw [pow_succ _ 2, Nat.mul_comm ((q.width + q.modulus.log2 + 8) ^ 2)]
-         exact Nat.mul_le_mul_right _ (by omega)
+    · simp [normalize, hp, encNatList]
+    · refine (length_encList_le encNat _ fun a ha => ?_).trans
+        (Nat.mul_le_mul_right _ (by simp [normalize, hp]))
+      simp only [normalize, hp, ↓reduceIte, List.mem_map] at ha
+      obtain ⟨_, _, rfl⟩ := ha
+      exact length_encNat_le_log2 (Nat.mod_lt _ (Nat.pos_of_ne_zero hp)).le
+  have haddr := length_encNat_le_of_lt_two_pow
+    (ha.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)))
+  have hlen : (encScan s).length + 1 ≤ 4 * (q.width + Nat.log2 q.modulus + 8) ^ 2 := by
+    simp only [encScan_apply, hq, encTablePoint_apply, encBool_apply, encUnary_apply,
+      length_encProd, List.length_singleton, List.length_replicate, normalize, encNatList]
+      at hpoint ⊢
+    nlinarith [length_encNat_le_log2 ht, length_encNat_le_log2 hw,
+      length_encNat_le_log2 (le_refl q.modulus)]
+  exact hlen.trans (by nlinarith)
 
 end TablePoint
 
@@ -352,27 +303,20 @@ theorem exists_computableInO_evalTableMLEMod :
     (fun p i hi => le_listMax (f := fun j => (encScan ((p.2.take j).foldl step p.1)).length)
       (List.mem_range.mpr (Nat.lt_succ_of_le hi)))
   obtain ⟨e, _, hinit⟩ := init_pt.exists_degree
-  have hinit' := hinit.inO.comp (ComputableInOWithOutput.fst encTablePoint encNatList)
-  have htable := (ComputableInOWithOutput.snd encTablePoint encNatList).of_enc_eq
-    (encC := encBits) (g := fun x : TablePoint × List ℕ => encNatList x.2) fun _ => rfl
-  have hrun := encScan_total_inO.comp_linear (hscan.comp (hinit'.prod htable))
+  have hrun := encScan_total_inO.comp_linear
+    (hscan.comp ((hinit.inO.comp (.fst encTablePoint encNatList)).prod
+      ((ComputableInOWithOutput.snd encTablePoint encNatList).of_enc_eq
+        (encC := encBits) (g := fun x : TablePoint × List ℕ => encNatList x.2) fun _ => rfl)))
   have hD (q : TablePoint) (w : List Bool) :
-      D (boundary q.normalize 0 0, w) + 1 ≤ (q.width + Nat.log2 q.modulus + 8) ^ 3 := by
-    refine Nat.succ_le_of_lt ?_
-    apply lt_of_le_of_lt (listMax_le (b := (q.width + Nat.log2 q.modulus + 8) ^ 3 - 1) ?_)
-    · have : 0 < (q.width + Nat.log2 q.modulus + 8) ^ 3 := by positivity
-      omega
-    · intro i _
-      have h := size_valid q _ ((w.take i).foldlRecOn step
-        (valid_boundary q.normalize 0 0 (Nat.zero_le _)) (fun _ hs b _ => valid_step _ hs b))
-      exact Nat.le_sub_of_add_le h
-  have hm := hrun.of_enc_eq (g := fun x : TablePoint × List ℕ =>
+      D (boundary q.normalize 0 0, w) + 1 ≤ (q.width + Nat.log2 q.modulus + 8) ^ 3 :=
+    Nat.add_le_of_le_sub (Nat.one_le_pow 3 _ (by omega))
+      (listMax_le fun i _ => Nat.le_sub_of_add_le (size_valid q _ ((w.take i).foldlRecOn step
+        (valid_boundary q.normalize 0 0 (Nat.zero_le _)) fun _ hs b _ => valid_step _ hs b)))
+  refine ⟨e + 1, 3 * d, (hrun.of_enc_eq (g := fun x : TablePoint × List ℕ =>
     evalTableMLEMod x.1.modulus x.1.width x.2 x.1.point) fun x =>
-      congrArg encNat (scan_eq _ _).symm
-  refine ⟨e + 1, 3 * d, hm.mono 8 (fun x => ?_) fun x => ?_⟩
+      congrArg encNat (scan_eq _ _).symm).mono 8 (fun x => ?_) fun x => ?_⟩
   all_goals
-    have hd := Nat.pow_le_pow_left (hD x.1 (encNatList x.2)) d
-    rw [← pow_mul] at hd
+    have hd := (Nat.pow_le_pow_left (hD x.1 (encNatList x.2)) d).trans_eq (pow_mul ..).symm
     have he : ((encTablePoint x.1).length + 1) ^ e ≤ ((encTablePoint x.1).length + 1) ^ (e + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)
     have hq := Nat.le_self_pow (by omega : e + 1 ≠ 0) ((encTablePoint x.1).length + 1)

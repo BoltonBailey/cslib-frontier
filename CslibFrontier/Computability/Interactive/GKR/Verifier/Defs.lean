@@ -98,10 +98,8 @@ def challengeCount (C : LayeredCircuit) : ℕ :=
 theorem evalTableMLEMod_eq_mod_iff (p k : ℕ) [NeZero p] (xs r : List ℕ) (v : ℕ) :
     evalTableMLEMod p k xs r = v % p ↔
       eval (vecOfList p k r) (multilinearExtension (tableFn p k xs)) = (v : ZMod p) := by
-  rw [← natCast_evalTableMLEMod]
-  refine ⟨fun h => by rw [h, ZMod.natCast_mod], fun h => ?_⟩
-  have hlt := evalTableMLEMod_lt (Nat.pos_of_ne_zero (NeZero.ne p)) k xs r
-  exact (Nat.mod_eq_of_lt hlt).symm.trans ((ZMod.natCast_eq_natCast_iff' _ _ _).mp h)
+  rw [← natCast_evalTableMLEMod, ZMod.natCast_eq_natCast_iff',
+    Nat.mod_eq_of_lt (evalTableMLEMod_lt (Nat.pos_of_ne_zero (NeZero.ne p)) k xs r)]
 
 /-- State tracked across the layer-by-layer GKR descent (`depth` down to `0`). -/
 structure LayerState where
@@ -203,8 +201,7 @@ theorem layerExecWith_support_bounds {I : Type} (C : I → LayeredCircuit)
       next.point.length = (C a.index).width next.remaining ∧
       (∀ v ∈ next.point, (encNat v).length ≤ (encNat a.modulus).length) ∧
       (encNat next.value).length ≤ (encNat a.modulus).length + 1 := by
-  dsimp only [layerExecWith, lineStepExecWith] at h
-  supp_cases h with ⟨sc, -, raw, -, t, -, _, -, _, -, rfl⟩
+  supp_cases h [layerExecWith, lineStepExecWith]
   refine ⟨rfl, length_lineMod .., fun v hv => ?_, evalCoeffListMod_size_le⟩
   rcases Nat.eq_zero_or_pos a.modulus with hzero | hpos
   · simp only [lineMod, hzero, ↓reduceIte, List.mem_replicate] at hv
@@ -215,8 +212,7 @@ theorem layerExecWith_support_bounds {I : Type} (C : I → LayeredCircuit)
 theorem remaining_of_mem_outputPrefix (C : LayeredCircuit) (p cw : ℕ) (vals : List ℕ)
     (init : LayerState) (hinit : init ∈ OracleComp.support (outputPrefix C p cw vals)) :
     init.remaining = C.depth := by
-  dsimp only [outputPrefix] at hinit
-  supp_cases hinit with ⟨_, -, _, -, rfl⟩
+  supp_cases hinit [outputPrefix]
   rfl
 
 end Verifier

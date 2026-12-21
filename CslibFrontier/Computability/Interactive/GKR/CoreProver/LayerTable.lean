@@ -18,9 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Foundations.Data.BitString.WeightedEnumeration
 import CslibFrontier.Foundations.Data.List.FoldMax
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -67,22 +65,19 @@ theorem LayeredCircuit.depth_le_sizeBound (C : LayeredCircuit) : C.depth ≤ C.s
   le_max_left _ _
 
 theorem LayeredCircuit.two_pow_width_le_sizeBound (C : LayeredCircuit) {i : ℕ}
-    (hi : i ≤ C.depth) : 2 ^ C.width i ≤ C.sizeBound := by
-  have hmem : 2 ^ C.width i ∈ (List.range (C.depth + 1)).map fun j => 2 ^ C.width j :=
-    List.mem_map.mpr ⟨i, List.mem_range.mpr (Nat.lt_succ_of_le hi), rfl⟩
-  exact (List.mem_le_foldl_max hmem).trans (le_max_right _ _)
+    (hi : i ≤ C.depth) : 2 ^ C.width i ≤ C.sizeBound :=
+  (List.mem_le_foldl_max ((List.mem_map (f := fun j => 2 ^ C.width j)).mpr
+    ⟨i, List.mem_range.mpr (Nat.lt_succ_of_le hi), rfl⟩)).trans (le_max_right _ _)
 
 theorem LayeredCircuit.width_le_sizeBound (C : LayeredCircuit) {i : ℕ}
     (hi : i ≤ C.depth) : C.width i ≤ C.sizeBound :=
   (Nat.le_of_lt Nat.lt_two_pow_self).trans (C.two_pow_width_le_sizeBound hi)
 
 theorem LayeredCircuit.sizeBound_le (C : LayeredCircuit) {S : ℕ} (hd : C.depth ≤ S)
-    (hw : ∀ i ≤ C.depth, 2 ^ C.width i ≤ S) : C.sizeBound ≤ S := by
-  have h1 : 1 ≤ S := Nat.one_le_two_pow.trans (hw 0 (Nat.zero_le _))
-  refine max_le hd (List.foldl_max_le h1 ?_)
-  rintro _ hx
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx
-  exact hw i (Nat.lt_succ_iff.mp (List.mem_range.mp hi))
+    (hw : ∀ i ≤ C.depth, 2 ^ C.width i ≤ S) : C.sizeBound ≤ S :=
+  max_le hd (List.foldl_max_le (Nat.one_le_two_pow.trans (hw 0 (Nat.zero_le _))) fun _ hx =>
+    let ⟨i, hi, heq⟩ := List.mem_map.mp hx
+    heq ▸ hw i (Nat.lt_succ_iff.mp (List.mem_range.mp hi)))
 
 /-! ### Bottom-up layer value table evaluation -/
 
@@ -126,10 +121,6 @@ private def gatePairTerm {I : Type} (wiring : WiringQuery I → Bool)
 private def evalGateMod {I : Type} (wiring : WiringQuery I → Bool) (q : GateEvalQuery I) : ℕ :=
   rangeModSum (gatePairTerm wiring q) (max q.modulus 1) (2 ^ q.kIn * 2 ^ q.kIn)
 
-private theorem evalGateMod_lt {I : Type} (wiring : WiringQuery I → Bool) (q : GateEvalQuery I) :
-    evalGateMod wiring q < max q.modulus 1 :=
-  rangeModSum_lt _ (by omega) _
-
 private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) [NeZero p]
     (W : List ℕ) (a : Fin ((C ι).width (r + 1)) → Bool)
@@ -140,38 +131,26 @@ private theorem natCast_evalGateMod {I : Type} (C : I → LayeredCircuit)
   classical
   set kIn := (C ι).width r
   set n := 2 ^ kIn
-  have hm : max p 1 = p := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne p))
   rw [evalGateMod, natCast_rangeModSum]
   let term (bBits cBits : List Bool) : ZMod p :=
     (if wiring ⟨ι, .add, r, List.ofFn a, bBits, cBits⟩ then
-        ((W.getD (binaryValue bBits) 0 : ℕ) : ZMod p) + (W.getD (binaryValue cBits) 0 : ℕ)
-      else 0) +
+      ((W.getD (binaryValue bBits) 0 : ℕ) : ZMod p) + (W.getD (binaryValue cBits) 0 : ℕ) else 0) +
     (if wiring ⟨ι, .mul, r, List.ofFn a, bBits, cBits⟩ then
-        ((W.getD (binaryValue bBits) 0 : ℕ) : ZMod p) * (W.getD (binaryValue cBits) 0 : ℕ)
-      else 0)
+      ((W.getD (binaryValue bBits) 0 : ℕ) : ZMod p) * (W.getD (binaryValue cBits) 0 : ℕ) else 0)
   have hcast (t : ℕ) :
       ((gatePairTerm wiring ⟨ι, r, kIn, p, W, List.ofFn a⟩ t : ℕ) : ZMod p) =
         term (binaryWord kIn (t / n)) (binaryWord kIn (t % n)) := by
-    simp only [gatePairTerm, n, hm, term, ZMod.natCast_mod, Nat.cast_add, binaryValue_binaryWord]
-    congr 1 <;> split_ifs <;> simp [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul]
-  have hpair :
-      (∑ t ∈ Finset.range (n * n), term (binaryWord kIn (t / n)) (binaryWord kIn (t % n))) =
-        ∑ b ∈ Finset.range n, ∑ c ∈ Finset.range n, term (binaryWord kIn b) (binaryWord kIn c) := by
-    simp_rw [← Fin.sum_univ_eq_sum_range]
-    exact (finProdFinEquiv.symm.sum_comp fun t : Fin n × Fin n =>
-      term (binaryWord kIn t.1.val) (binaryWord kIn t.2.val)).trans (Fintype.sum_prod_type _)
-  rw [Finset.sum_congr rfl fun t _ => hcast t, hpair,
-    sum_binaryWord kIn (fun bBits => ∑ c ∈ Finset.range n, term bBits (binaryWord kIn c))]
-  conv_lhs => arg 2; ext b; rw [sum_binaryWord kIn (fun cBits => term (List.ofFn b) cBits)]
-  rw [Finset.sum_eq_single ((C ι).left r a)]
-  · rw [Finset.sum_eq_single ((C ι).right r a)]
-    · simp only [term, hw, LayeredCircuit.isWiring, tableFn, LayeredCircuit.step]
-      cases (C ι).gate r a <;> simp
-    · intro c _ hc; simp [term, hw, LayeredCircuit.isWiring, hc.symm]
-    · simp
-  · intro b _ hb
-    exact Finset.sum_eq_zero fun c _ => by simp [term, hw, LayeredCircuit.isWiring, hb.symm]
-  · simp
+    simp only [gatePairTerm, n, max_eq_left (NeZero.one_le (n := p)), term, ZMod.natCast_mod,
+      Nat.cast_add, binaryValue_binaryWord]
+    congr 1 <;> split_ifs <;> simp [ZMod.natCast_mod]
+  rw [Finset.sum_congr rfl fun t _ => hcast t, sum_binaryWord_mul kIn kIn term,
+    Finset.sum_eq_single ((C ι).left r a)
+    (fun _ _ hb => Finset.sum_eq_zero fun _ _ => by
+      simp [term, hw, LayeredCircuit.isWiring, hb.symm])
+    (by simp), Finset.sum_eq_single ((C ι).right r a)
+    (fun _ _ hc => by simp [term, hw, LayeredCircuit.isWiring, hc.symm]) (by simp)]
+  simp only [term, hw, LayeredCircuit.isWiring, tableFn, LayeredCircuit.step]
+  cases (C ι).gate r a <;> simp
 
 /-- Layer-`0` value table of length `2 ^ k0`, reducing entries of `input` modulo `max p 1`. -/
 private def initLayerTable (p k0 : ℕ) (input : List ℕ) : List ℕ :=
@@ -193,11 +172,10 @@ def evalLayerTable {I : Type} (C : I → LayeredCircuit) (wiring : WiringQuery I
 
 private theorem tableFn_initLayerTable {p : ℕ} [NeZero p] (k0 : ℕ) (input : List ℕ) :
     tableFn p k0 (initLayerTable p k0 input) = tableFn p k0 input := by
-  have hm : max p 1 = p := max_eq_left (Nat.pos_of_ne_zero (NeZero.ne p))
   funext a
-  have hlt : binaryValue (List.ofFn a) < 2 ^ k0 := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-  simp [tableFn, initLayerTable, List.getD_eq_getElem?_getD, hlt, hm, ZMod.natCast_mod]
+  simp [tableFn, initLayerTable, List.getD_eq_getElem?_getD,
+    List.length_ofFn ▸ binaryValue_lt_two_pow (List.ofFn a),
+    max_eq_left (NeZero.one_le (n := p)), ZMod.natCast_mod]
 
 private theorem tableFn_stepLayerTable {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (r p : ℕ) [NeZero p] (W : List ℕ)
@@ -206,13 +184,11 @@ private theorem tableFn_stepLayerTable {I : Type} (C : I → LayeredCircuit)
     tableFn p ((C ι).width (r + 1)) (stepLayerTable C wiring ι r p W) =
       (C ι).step r (tableFn p ((C ι).width r) W) := by
   funext a
-  have hlt : binaryValue (List.ofFn a) < 2 ^ (C ι).width (r + 1) := by
-    simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn a)
-  have hbw : binaryWord ((C ι).width (r + 1)) (binaryValue (List.ofFn a)) = List.ofFn a := by
-    simpa only [List.length_ofFn] using binaryWord_binaryValue (List.ofFn a)
-  rw [tableFn, stepLayerTable, List.getD_eq_getElem?_getD, List.getElem?_map,
-    List.getElem?_range hlt, Option.map_some, Option.getD_some, hbw]
-  exact natCast_evalGateMod C wiring ι r p W a (fun g b c => hw g a b c)
+  simpa only [tableFn, stepLayerTable, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_range (List.length_ofFn ▸ binaryValue_lt_two_pow (List.ofFn a)),
+    Option.map_some, Option.getD_some,
+    List.length_ofFn ▸ binaryWord_binaryValue (List.ofFn a)] using
+    natCast_evalGateMod C wiring ι r p W a (fun g b c => hw g a b c)
 
 private theorem evalLayerTable_succ {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (ι : I) (p : ℕ) (input : List ℕ) (m : ℕ) :
@@ -231,14 +207,10 @@ theorem mem_evalLayerTable_lt {I : Type} (C : I → LayeredCircuit) (wiring : Wi
     (ι : I) (p : ℕ) (input : List ℕ) (m : ℕ) {v : ℕ}
     (hv : v ∈ evalLayerTable C wiring ι p input m) : v < max p 1 := by
   cases m with
-  | zero =>
-    simp only [evalLayerTable, List.range_zero, List.foldl_nil, initLayerTable, List.mem_map] at hv
-    obtain ⟨_, _, rfl⟩ := hv
-    exact Nat.mod_lt _ (by omega)
+  | zero => exact (List.mem_map.mp hv).elim fun _ h => h.2 ▸ Nat.mod_lt _ (by omega)
   | succ m =>
     rw [evalLayerTable_succ, stepLayerTable, List.mem_map] at hv
-    obtain ⟨_, _, rfl⟩ := hv
-    exact evalGateMod_lt wiring _
+    exact hv.elim fun _ h => h.2 ▸ rangeModSum_lt _ (by omega) _
 
 /-- Bottom-up modular table evaluation computes `LayeredCircuit.value` on
 `tableFn p (width 0) input` for every layer `m ≤ (C ι).depth`. -/
@@ -285,14 +257,7 @@ section PaddedPolyTime
 
 open ComputableInPolyTime
 
-attribute [local fun_prop] binaryWord_polyTime binary_max' range_binary'
-
-@[local fun_prop]
-private theorem listGetD_binary_zero {α : Type} {enc : α ↪ List Bool}
-    {l : α → List ℕ} {i : α → ℕ} (hl : ComputableInPolyTime l enc encNatList)
-    (hi : ComputableInPolyTime i enc encNat) :
-    ComputableInPolyTime (fun x => (l x)[i x]?.getD 0) enc encNat := by
-  simpa only [List.getD_eq_getElem?_getD] using listGetD_binary (encA := encNat) 0 hl hi
+attribute [local fun_prop] binaryWord_polyTime binary_max' range_binary' listGetD_binary_zero
 
 private def paddedEvalGateMod {I : Type} (wiringP : WiringQuery I × ℕ → Bool)
     (q : GateEvalQuery I) (pad : ℕ) : ℕ :=
@@ -323,31 +288,24 @@ private theorem paddedEvalLayerTable_eq {I : Type}
       wiringP (⟨q.index, g, r, a, b, c⟩, q.pad) = wiring ⟨q.index, g, r, a, b, c⟩) :
     paddedEvalLayerTable widthP wiringP q =
       evalLayerTable C wiring q.index q.modulus q.input q.layer := by
-  have hpow {i : ℕ} (hi : i ≤ q.layer) :
-      min q.pad (2 ^ (C q.index).width i) = 2 ^ (C q.index).width i :=
-    Nat.min_eq_right (hpow_le i hi)
-  simp only [paddedEvalLayerTable, evalLayerTable, Nat.min_eq_right hlayer,
-    hwidth_eq 0 (Nat.zero_le _), hpow (Nat.zero_le _), initLayerTable]
-  have hfold : ∀ (l : List ℕ) (W : List ℕ), (∀ r ∈ l, r < q.layer) →
-      l.foldl (paddedStepLayerTable widthP wiringP q.index q.modulus q.pad) W =
-        l.foldl (fun tbl r => stepLayerTable C wiring q.index r q.modulus tbl) W := by
-    intro l
-    induction l with
-    | nil => exact fun _ _ => rfl
-    | cons r l ih =>
-      intro W hmem
-      have hr : r < q.layer := hmem r List.mem_cons_self
-      have hstep : paddedStepLayerTable widthP wiringP q.index q.modulus q.pad W r =
-          stepLayerTable C wiring q.index r q.modulus W := by
-        simp only [paddedStepLayerTable, stepLayerTable,
-          hwidth_eq r hr.le, hwidth_eq (r + 1) hr, hpow hr]
-        refine List.map_congr_left fun aIdx _ => ?_
-        simp only [paddedEvalGateMod, evalGateMod, hpow hr.le]
-        refine rangeModSum_congr fun t _ => ?_
-        simp only [gatePairTerm, hwiring_eq .add r _ _ _ hr, hwiring_eq .mul r _ _ _ hr]
-      simp only [List.foldl_cons, hstep]
-      exact ih _ fun x hx => hmem x (List.mem_cons_of_mem r hx)
-  exact hfold _ _ fun r hr => List.mem_range.mp hr
+  suffices ∀ m ≤ q.layer,
+      (List.range m).foldl (paddedStepLayerTable widthP wiringP q.index q.modulus q.pad)
+        (initLayerTable q.modulus ((C q.index).width 0) q.input) =
+      evalLayerTable C wiring q.index q.modulus q.input m by
+    simpa only [paddedEvalLayerTable, Nat.min_eq_right hlayer, hwidth_eq 0 (Nat.zero_le _),
+      Nat.min_eq_right (hpow_le 0 (Nat.zero_le _)), initLayerTable] using this q.layer le_rfl
+  intro m hm
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      evalLayerTable_succ, ih (by omega), paddedStepLayerTable, stepLayerTable,
+      hwidth_eq m (by omega), hwidth_eq (m + 1) hm, Nat.min_eq_right (hpow_le (m + 1) hm)]
+    exact List.map_congr_left fun aIdx _ => by
+      simp only [paddedEvalGateMod, evalGateMod, Nat.min_eq_right (hpow_le m (by omega))]
+      exact rangeModSum_congr fun t _ => by
+        simp only [gatePairTerm, hwiring_eq .add m _ _ _ (by omega),
+          hwiring_eq .mul m _ _ _ (by omega)]
 
 private theorem computableInPolyTime_paddedEvalGateMod {I : Type} {encI : I ↪ List Bool}
     {wiringP : WiringQuery I × ℕ → Bool}
@@ -355,24 +313,9 @@ private theorem computableInPolyTime_paddedEvalGateMod {I : Type} {encI : I ↪ 
       ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
     ComputableInPolyTime (fun u : GateEvalQuery I × ℕ => paddedEvalGateMod wiringP u.1 u.2)
       (encProd (encGateEvalQuery I encI) encUnary) encNat := by
-  let encP := encProd (encProd (encGateEvalQuery I encI) encUnary) encNat
-  have hterm : ComputableInPolyTime
-      (fun p : (GateEvalQuery I × ℕ) × ℕ =>
-        gatePairTerm (fun wq => wiringP (wq, p.1.2)) p.1.1 p.2) encP encNat := by
-    have hwp : ∀ g : Gate, ComputableInPolyTime
-        (fun p : (GateEvalQuery I × ℕ) × ℕ =>
-          wiringP (⟨p.1.1.index, g, p.1.1.layer, p.1.1.outGate,
-            binaryWord p.1.1.kIn (p.2 / 2 ^ p.1.1.kIn),
-            binaryWord p.1.1.kIn (p.2 % 2 ^ p.1.1.kIn)⟩, p.1.2)) encP encBool := fun g => by
-      refine hwiring_pt.comp (ComputableInPolyTime.prod ?_ (by polytime))
-      exact encWiringQuery_mk_polyTime I encI encNat (by polytime) (const g)
-        (by polytime) (by polytime) (by polytime) (by polytime)
-    have _ := hwp .add
-    have _ := hwp .mul
-    unfold gatePairTerm
-    polytime
   unfold paddedEvalGateMod
-  exact rangeModSum_pt_of_range hterm (by polytime) (by polytime)
+  exact rangeModSum_pt_of_range (encI := encNat) (encL := encList encNat)
+    (by polytime [gatePairTerm]) (by polytime) (by polytime)
 
 private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I ↪ List Bool}
     {widthP : (I × ℕ) × ℕ → ℕ} {wiringP : WiringQuery I × ℕ → Bool}
@@ -381,47 +324,22 @@ private theorem computableInPolyTime_paddedEvalLayerTable {I : Type} {encI : I �
       ComputableInPolyTime wiringP (encProd (encWiringQuery I encI encNat) encUnary) encBool) :
     ComputableInPolyTime (paddedEvalLayerTable widthP wiringP)
       (encLayerTableQuery I encI) encNatList := by
-  let encIn := encLayerTableQuery I encI
-  let encP := encProd (encProd encI encNat) encUnary
-  let encS := encProd (encProd encP encNatList) encNat
-  have hgate := computableInPolyTime_paddedEvalGateMod hwiring_pt
-  have hstep : ComputableInPolyTime
-      (fun q : (((I × ℕ) × ℕ) × List ℕ) × ℕ =>
-        paddedStepLayerTable widthP wiringP q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
-      encS encNatList := by
-    unfold paddedStepLayerTable
-    refine mapWithInput (by polytime) (hgate.comp (ComputableInPolyTime.prod ?_ (by polytime)))
-    exact encGateEvalQuery_mk_polyTime I encI (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime)
-  have hinit : ComputableInPolyTime
-      (fun q : LayerTableQuery I =>
-        (List.range (min q.pad (2 ^ widthP ((q.index, q.pad), 0)))).map fun idx =>
-          q.input.getD idx 0 % max q.modulus 1) encIn encNatList :=
-    mapWithInput (by polytime) (by polytime)
-  refine foldlWith_inv (encP := encP)
-    (par := fun q : LayerTableQuery I => ((q.index, q.modulus), q.pad))
-    (step := fun par tbl r => paddedStepLayerTable widthP wiringP par.1.1 par.1.2 par.2 tbl r)
-    (by polytime) (by polytime) hinit hstep
+  have _ := computableInPolyTime_paddedEvalGateMod hwiring_pt
+  have _ : ComputableInPolyTime (fun q : LayerTableQuery I => max q.modulus 1)
+      (encLayerTableQuery I encI) encNat := by polytime
+  unfold paddedEvalLayerTable
+  refine foldlWith_inv (par := fun q => q) (encP := encLayerTableQuery I encI)
+    (encA := encNat) (encL := encList encNat)
+    (step := fun q tbl r => paddedStepLayerTable widthP wiringP q.index q.modulus q.pad tbl r)
+    (by fun_prop) (by polytime) (by polytime) (by polytime [paddedStepLayerTable])
     (fun q tbl => tbl.length ≤ q.pad ∧ ∀ v ∈ tbl, v < max q.modulus 1)
     (fun _ => ⟨by simp, fun _ hv =>
       (List.mem_map.mp hv).elim fun _ h => h.2 ▸ Nat.mod_lt _ (by omega)⟩)
     (fun _ _ _ _ _ => ⟨by simp [paddedStepLayerTable], fun _ hv =>
       (List.mem_map.mp hv).elim fun _ h => h.2 ▸ rangeModSum_lt _ (by omega) _⟩)
-    (size := fun q => q.pad * (2 * ((encNat q.modulus).length + 1) + 1))
-    (by
-      have h1 (q : LayerTableQuery I) : q.pad ≤ (encIn q).length := by
-        enc_len [encIn, encLayerTableQuery_apply, encLayerTableQueryFields]
-      have h2 (q : LayerTableQuery I) : (encNat q.modulus).length ≤ (encIn q).length := by
-        enc_len [encIn, encLayerTableQuery_apply, encLayerTableQueryFields]
-      growth_poly [h1, h2])
-    fun q tbl ⟨hlen, hlt⟩ =>
-      length_encList_le_mul encNat hlen fun v hv =>
-        (length_encNat_mono (hlt v hv).le).trans <| by
-          by_cases hp : q.modulus = 0
-          · rw [hp]
-            decide
-          · rw [max_eq_left (by omega)]
-            omega
+    (size := fun q => q.pad * (2 * (encNat (max q.modulus 1)).length + 1)) (by growth_poly)
+    fun _ _ ⟨hlen, hlt⟩ =>
+      length_encList_le_mul encNat hlen fun v hv => length_encNat_mono (hlt v hv).le
 
 /-- Any polynomial-time padded width and wiring oracles yield a polynomial-time evaluator on
 `LayerTableQuery I` agreeing with `evalLayerTable C wiring` whenever the unary size pad dominates
