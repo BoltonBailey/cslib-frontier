@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Logic.Function.Basic
+import Mathlib.Data.List.FinRange
 
 /-!
 # Updates of a function along a list
@@ -22,6 +23,7 @@ the list contains every index, the result is `Function.extend g v f`.
 * `Cslib.ForMathlib.Function.foldl_update_apply`: the value after the updates of a list.
 * `Cslib.ForMathlib.Function.foldl_update_eq_extend`: updates at all indices give
   `Function.extend`.
+* `Cslib.ForMathlib.Function.foldl_ofFn_update_eq_extend`: the indexed record version.
 -/
 
 public section
@@ -60,5 +62,14 @@ theorem foldl_update_eq_extend (hg : Injective g) (v : ι → α) {s : List ι} 
   · obtain ⟨i, rfl⟩ := h
     exact ite_eq_left ⟨i, hs i, rfl⟩
   · rw [ite_eq_right fun ⟨i, _, hi⟩ => h ⟨i, hi⟩, extend_apply' _ _ _ h]
+
+/-- Writing one record per index at distinct addresses installs the indexed values
+and preserves the initial function outside the addressed range. -/
+theorem foldl_ofFn_update_eq_extend {n : ℕ} {γ : Type*} (rows : Fin n → γ)
+    (addr : γ → β) (value : γ → α) (hg : Injective (addr ∘ rows)) (f : β → α) :
+    (List.ofFn rows).foldl (fun m e => update m (addr e) (value e)) f =
+      extend (addr ∘ rows) (value ∘ rows) f := by
+  rw [List.ofFn_eq_map, List.foldl_map]
+  exact foldl_update_eq_extend hg (value ∘ rows) (fun i => List.mem_finRange i) f
 
 end Cslib.ForMathlib.Function

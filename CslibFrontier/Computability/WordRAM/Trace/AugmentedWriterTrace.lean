@@ -41,13 +41,8 @@ and preserves all memory outside those addresses. -/
 theorem commandMemory_eq_extend {a d : ℕ} (src : Fin d → Fin (2 ^ a))
     (hsrc : Function.Injective src) (zs : BitString d) (m : ℕ → ℕ) :
     commandMemory src zs m = Function.extend (Fin.val ∘ src) (Bool.toNat ∘ zs) m := by
-  have hrows : (List.ofFn fun i => ((src i).val, (zs i).toNat)) =
-      (List.ofFn (id : Fin d → Fin d)).map (fun i => ((src i).val, (zs i).toNat)) := by
-    rw [List.map_ofFn]
-    rfl
-  rw [commandMemory, hrows, List.foldl_map]
-  exact Cslib.ForMathlib.Function.foldl_update_eq_extend (Fin.val_injective.comp hsrc) _
-    (fun i => List.mem_ofFn.mpr ⟨i, rfl⟩) m
+  exact Cslib.ForMathlib.Function.foldl_ofFn_update_eq_extend
+    (fun i => ((src i).val, (zs i).toNat)) Prod.fst Prod.snd (Fin.val_injective.comp hsrc) m
 
 private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (zs : BitString d)
     (m : ℕ → ℕ) :
