@@ -300,33 +300,30 @@ variable {P : Type*} [Fintype P] [DecidableEq P]
 distribution round, the `true`-tallies of any two parties `g, G` differ by at most `F.card`. -/
 theorem countOnes_le_add_faults (F : Finset P) (byz : P → P → Bool)
     (st : P → BAState) (g G : P) :
-    countOnes F byz st g ≤ countOnes F byz st G + F.card := by
-  have hhon : ∀ s ∉ F, distInbox F byz st g s = distInbox F byz st G s :=
-    fun s hs => by simp only [distInbox, hs, ↓reduceIte]
-  have hle := card_filter_le_sdiff_add (F := F) hhon true
-  have hsub : ((Finset.univ \ F).filter fun s => distInbox F byz st G s = true).card ≤
-      countOnes F byz st G :=
-    Finset.card_le_card (Finset.filter_subset_filter _ Finset.sdiff_subset)
-  simp only [countOnes] at hle hsub ⊢
-  omega
+    countOnes F byz st g ≤ countOnes F byz st G + F.card :=
+  (card_filter_le_sdiff_add (F := F) (fun s hs => by simp [distInbox, hs]) true).trans
+    (Nat.add_le_add_right
+      (Finset.card_le_card (Finset.filter_subset_filter _ Finset.sdiff_subset)) _)
 
-private theorem countOnes_le_of_inAgreement_false {F : Finset P} {t : ℕ} (hF : F.card ≤ t)
-    (byz : P → P → Bool) {st : P → BAState} (h0 : InAgreement F false st) (g : P) :
-    countOnes F byz st g ≤ t := by
-  have hsub : (Finset.univ.filter fun s : P => distInbox F byz st g s = true) ⊆ F := by
-    intro s hs
-    by_contra hsF
-    have hm := (Finset.mem_filter.mp hs).2
-    simp [distInbox, hsF, h0 s hsF] at hm
-  exact (Finset.card_le_card hsub).trans hF
+private theorem countOnes_dichotomy {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
+    (hF : F.card ≤ t) (byz : P → P → Bool) (st : P → BAState) :
+    (∀ g ∉ F, t + 1 ≤ countOnes F byz st g) ∨
+      (∀ g ∉ F, countOnes F byz st g < Fintype.card P - t) :=
+  (em (∃ g₀ ∉ F, Fintype.card P - t ≤ countOnes F byz st g₀)).imp
+    (fun ⟨g₀, _, hg₀⟩ g _ => by
+      have := countOnes_le_add_faults F byz st g₀ g
+      omega)
+    fun h g hg => not_le.mp fun hge => h ⟨g, hg, hge⟩
 
-private theorem le_countOnes_of_inAgreement_true {F : Finset P} {t : ℕ} (hF : F.card ≤ t)
-    (byz : P → P → Bool) {st : P → BAState} (h1 : InAgreement F true st) (g : P) :
-    Fintype.card P - t ≤ countOnes F byz st g := by
-  have hH : Fintype.card P - t ≤ (Finset.univ \ F).card := by finset_card
-  refine hH.trans (Finset.card_le_card fun s hs => ?_)
-  have hsF := (Finset.mem_sdiff.mp hs).2
-  simp [distInbox, hsF, h1 s hsF]
+private theorem countOnes_of_inAgreement {F : Finset P} {t : ℕ} (hF : F.card ≤ t)
+    (byz : P → P → Bool) {st : P → BAState} {b : Bool} (hagree : InAgreement F b st) (g : P) :
+    (b = false → countOnes F byz st g ≤ t) ∧
+      (b = true → Fintype.card P - t ≤ countOnes F byz st g) :=
+  ⟨fun hb => (Finset.card_le_card fun s hs => by_contra fun hsF => by
+    simp [distInbox, hsF, hagree s hsF, hb] at hs).trans hF,
+   fun hb => (show Fintype.card P - t ≤ (Finset.univ \ F).card by finset_card).trans
+    (Finset.card_le_card fun s hs => by
+      simp [distInbox, (Finset.mem_sdiff.mp hs).2, hagree s (Finset.mem_sdiff.mp hs).2, hb])⟩
 
 /-- Decision irrevocability across `stepPr`, `stepP0`, `stepP1`, and `iterStep`. -/
 theorem iterStep_decided_eq (F : Finset P) (t : ℕ) (strat : BAStrategy P) (r : ℕ)
@@ -340,25 +337,10 @@ theorem iterStep_decided_eq (F : Finset P) (t : ℕ) (strat : BAStrategy P) (r :
 theorem inAgreement_stepPr {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (hF : F.card ≤ t) (byz : P → P → Bool) (coin : P → Bool) {st : P → BAState} {b : Bool}
     (hagree : InAgreement F b st) :
-    InAgreement F b (stepPr F t byz coin st) := by
-  intro g hgF
-  have hg := hagree g hgF
-  dsimp only [stepPr]
-  cases hd : (st g).decided with
-  | some d =>
-      simp only [BAState.effectiveBit, hd, Option.getD_some] at hg ⊢
-      exact hg
-  | none =>
-      cases b with
-      | false =>
-          have hcnt : countOnes F byz st g < t + 1 :=
-            Nat.lt_succ_of_le (countOnes_le_of_inAgreement_false hF byz hagree g)
-          simp [BAState.effectiveBit, hcnt]
-      | true =>
-          have hcnt := le_countOnes_of_inAgreement_true hF byz hagree g
-          have h1 : ¬ countOnes F byz st g < t + 1 := by omega
-          have h2 : ¬ countOnes F byz st g < Fintype.card P - t := by omega
-          simp [BAState.effectiveBit, h1, h2]
+    InAgreement F b (stepPr F t byz coin st) := fun g hgF => by
+  have := hagree g hgF
+  have := countOnes_of_inAgreement hF byz hagree g
+  grind [stepPr, BAState.effectiveBit]
 
 /-- Claim T4-2 and Claim T4-5 (for `false`) on `P_0` ([FeldmanMicali1997], §8.2, pp. 925–926):
 agreement on `b` is preserved by `stepP0`, and when `b = false` every honest party terminates with
@@ -368,35 +350,12 @@ theorem inAgreement_stepP0 {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card 
     (hagree : InAgreement F b st) :
     InAgreement F b (stepP0 F t byz st) ∧
       (b = false → AllHonestDecidedBit F false (stepP0 F t byz st)) := by
-  have hdec : b = false → AllHonestDecidedBit F false (stepP0 F t byz st) := by
-    rintro rfl g hgF
-    have hg := hagree g hgF
-    dsimp only [stepP0]
-    cases hd : (st g).decided with
-    | some d =>
-        simp only [BAState.effectiveBit, hd, Option.getD_some] at hg
-        simp [hg]
-    | none =>
-        have hcnt : countOnes F byz st g < t + 1 :=
-          Nat.lt_succ_of_le (countOnes_le_of_inAgreement_false hF byz hagree g)
-        simp [hcnt]
-  refine ⟨fun g hgF => ?_, hdec⟩
-  cases b with
-  | false =>
-      have := hdec rfl g hgF
-      simp [BAState.effectiveBit, this]
-  | true =>
-      have hg := hagree g hgF
-      dsimp only [stepP0]
-      cases hd : (st g).decided with
-      | some d =>
-          simp only [BAState.effectiveBit, hd, Option.getD_some] at hg ⊢
-          exact hg
-      | none =>
-          have hcnt := le_countOnes_of_inAgreement_true hF byz hagree g
-          have h1 : ¬ countOnes F byz st g < t + 1 := by omega
-          have h2 : ¬ countOnes F byz st g < Fintype.card P - t := by omega
-          simp [BAState.effectiveBit, h1, h2]
+  have h (g : P) (hgF : g ∉ F) : (stepP0 F t byz st g).effectiveBit = b ∧
+      (b = false → (stepP0 F t byz st g).decided = some false) := by
+    have := hagree g hgF
+    have := countOnes_of_inAgreement hF byz hagree g
+    grind [stepP0, BAState.effectiveBit]
+  exact ⟨fun g hg => (h g hg).1, fun hb g hg => (h g hg).2 hb⟩
 
 /-- Claim T4-2 and Claim T4-5 (for `true`) on `P_1` ([FeldmanMicali1997], §8.2, pp. 925–926):
 agreement on `b` is preserved by `stepP1`, and when `b = true` every honest party terminates with
@@ -406,35 +365,12 @@ theorem inAgreement_stepP1 {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card 
     (hagree : InAgreement F b st) :
     InAgreement F b (stepP1 F t byz st) ∧
       (b = true → AllHonestDecidedBit F true (stepP1 F t byz st)) := by
-  have hdec : b = true → AllHonestDecidedBit F true (stepP1 F t byz st) := by
-    rintro rfl g hgF
-    have hg := hagree g hgF
-    dsimp only [stepP1]
-    cases hd : (st g).decided with
-    | some d =>
-        simp only [BAState.effectiveBit, hd, Option.getD_some] at hg
-        simp [hg]
-    | none =>
-        have hcnt := le_countOnes_of_inAgreement_true hF byz hagree g
-        have h1 : ¬ countOnes F byz st g < t + 1 := by omega
-        have h2 : ¬ countOnes F byz st g < Fintype.card P - t := by omega
-        simp [h1, h2]
-  refine ⟨fun g hgF => ?_, hdec⟩
-  cases b with
-  | true =>
-      have := hdec rfl g hgF
-      simp [BAState.effectiveBit, this]
-  | false =>
-      have hg := hagree g hgF
-      dsimp only [stepP1]
-      cases hd : (st g).decided with
-      | some d =>
-          simp only [BAState.effectiveBit, hd, Option.getD_some] at hg ⊢
-          exact hg
-      | none =>
-          have hcnt : countOnes F byz st g < t + 1 :=
-            Nat.lt_succ_of_le (countOnes_le_of_inAgreement_false hF byz hagree g)
-          simp [BAState.effectiveBit, hcnt]
+  have h (g : P) (hgF : g ∉ F) : (stepP1 F t byz st g).effectiveBit = b ∧
+      (b = true → (stepP1 F t byz st g).decided = some true) := by
+    have := hagree g hgF
+    have := countOnes_of_inAgreement hF byz hagree g
+    grind [stepP1, BAState.effectiveBit]
+  exact ⟨fun g hg => (h g hg).1, fun hb g hg => (h g hg).2 hb⟩
 
 /-- Claim T4-5 combined (`P_0` followed by `P_1`, p. 926): whenever the network is in agreement on
 `b` at the start of `P_0`, every honest party terminates with output `b` by the end of `P_1`
@@ -445,72 +381,8 @@ theorem allHonestDecidedBit_stepP1_stepP0_of_inAgreement {F : Finset P} {t : ℕ
     AllHonestDecidedBit F b (stepP1 F t byz1 (stepP0 F t byz0 st)) := by
   obtain ⟨h0agree, h0dec⟩ := inAgreement_stepP0 h3t hF byz0 hagree
   cases b with
-  | false =>
-      intro g hgF
-      have hg0 := h0dec rfl g hgF
-      simp [stepP1, hg0]
-  | true =>
-      exact (inAgreement_stepP1 h3t hF byz1 h0agree).2 rfl
-
-private theorem agreementInvariant_stepPr {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
-    (hF : F.card ≤ t) (byz : P → P → Bool) (coin : P → Bool) {st : P → BAState}
-    (hinv : AgreementInvariant F st) :
-    AgreementInvariant F (stepPr F t byz coin st) := by
-  rcases hinv with hnone | ⟨b, hb⟩
-  · left
-    intro g hgF
-    simp only [stepPr, hnone g hgF]
-    split_ifs <;> rfl
-  · exact Or.inr ⟨b, inAgreement_stepPr h3t hF byz coin hb⟩
-
-private theorem agreementInvariant_stepP0 {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
-    (hF : F.card ≤ t) (byz : P → P → Bool) {st : P → BAState}
-    (hinv : AgreementInvariant F st) :
-    AgreementInvariant F (stepP0 F t byz st) := by
-  rcases hinv with hnone | ⟨b, hb⟩
-  · by_cases hdec : ∃ g ∉ F, countOnes F byz st g < t + 1
-    · right
-      refine ⟨false, fun G hGF => ?_⟩
-      obtain ⟨g, _, hgcnt⟩ := hdec
-      have hgap := countOnes_le_add_faults F byz st G g
-      have hlt : countOnes F byz st G < Fintype.card P - t := by omega
-      simp only [stepP0, hnone G hGF]
-      split_ifs <;> rfl
-    · left
-      intro g hgF
-      have hge : ¬ countOnes F byz st g < t + 1 := fun hlt => hdec ⟨g, hgF, hlt⟩
-      simp only [stepP0, hnone g hgF, hge, ↓reduceIte]
-      split_ifs <;> rfl
-  · exact Or.inr ⟨b, (inAgreement_stepP0 h3t hF byz hb).1⟩
-
-private theorem agreementInvariant_stepP1 {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
-    (hF : F.card ≤ t) (byz : P → P → Bool) {st : P → BAState}
-    (hinv : AgreementInvariant F st) :
-    AgreementInvariant F (stepP1 F t byz st) := by
-  rcases hinv with hnone | ⟨b, hb⟩
-  · by_cases hdec : ∃ g ∉ F, Fintype.card P - t ≤ countOnes F byz st g
-    · right
-      refine ⟨true, fun G hGF => ?_⟩
-      obtain ⟨g, _, hgcnt⟩ := hdec
-      have hgap := countOnes_le_add_faults F byz st g G
-      have hge : ¬ countOnes F byz st G < t + 1 := by omega
-      simp only [stepP1, hnone G hGF, hge, ↓reduceIte]
-      split_ifs <;> rfl
-    · left
-      intro g hgF
-      have hlt : countOnes F byz st g < Fintype.card P - t := by
-        by_contra hge
-        exact hdec ⟨g, hgF, by omega⟩
-      simp only [stepP1, hnone g hgF, hlt, ↓reduceIte]
-      split_ifs <;> rfl
-  · exact Or.inr ⟨b, (inAgreement_stepP1 h3t hF byz hb).1⟩
-
-private theorem agreementInvariant_iterStep {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
-    (hF : F.card ≤ t) (strat : BAStrategy P) (r : ℕ) (coin : P → Bool) {st : P → BAState}
-    (hinv : AgreementInvariant F st) :
-    AgreementInvariant F (iterStep F t strat r coin st) :=
-  agreementInvariant_stepP1 h3t hF _
-    (agreementInvariant_stepP0 h3t hF _ (agreementInvariant_stepPr h3t hF _ coin hinv))
+  | false => exact fun g hgF => by simp [stepP1, h0dec rfl g hgF]
+  | true => exact (inAgreement_stepP1 h3t hF byz1 h0agree).2 rfl
 
 /-- Claim T4-4 deterministic core ([Feldman and Micali][FeldmanMicali1997], §8.2, pp. 925–926):
 from any state satisfying `AgreementInvariant F st`, there exists a lucky bit `b : Bool` such that
@@ -521,30 +393,16 @@ theorem iterStep_lucky_coin {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card
     (hinv : AgreementInvariant F st) :
     ∃ b : Bool, ∀ coin : P → Bool, (∀ g ∉ F, coin g = b) →
       AllHonestDecidedBit F b (iterStep F t strat r coin st) := by
-  have hpr : ∃ b : Bool, ∀ coin : P → Bool, (∀ g ∉ F, coin g = b) →
-      InAgreement F b (stepPr F t (strat.byzPr r st) coin st) := by
-    rcases hinv with hnone | ⟨b, hb⟩
-    · by_cases hhigh : ∃ g₀ ∉ F, Fintype.card P - t ≤ countOnes F (strat.byzPr r st) st g₀
-      · refine ⟨true, fun coin hcoin g hgF => ?_⟩
-        obtain ⟨g₀, _, hg₀⟩ := hhigh
-        have hgap := countOnes_le_add_faults F (strat.byzPr r st) st g₀ g
-        have hge : ¬ countOnes F (strat.byzPr r st) st g < t + 1 := by omega
-        simp only [stepPr, hnone g hgF, hge, ↓reduceIte]
-        split_ifs
-        · simp [BAState.effectiveBit, hcoin g hgF]
-        · rfl
-      · refine ⟨false, fun coin hcoin g hgF => ?_⟩
-        have hlt : countOnes F (strat.byzPr r st) st g < Fintype.card P - t := by
-          by_contra hge
-          exact hhigh ⟨g, hgF, by omega⟩
-        simp only [stepPr, hnone g hgF, hlt, ↓reduceIte]
-        split_ifs
-        · rfl
-        · simp [BAState.effectiveBit, hcoin g hgF]
-    · exact ⟨b, fun coin _ => inAgreement_stepPr h3t hF _ coin hb⟩
-  obtain ⟨b, hb⟩ := hpr
-  exact ⟨b, fun coin hcoin =>
-    allHonestDecidedBit_stepP1_stepP0_of_inAgreement h3t hF _ _ (hb coin hcoin)⟩
+  rcases hinv with hnone | ⟨b, hb⟩
+  · exact (countOnes_dichotomy h3t hF (strat.byzPr r st) st).elim
+      (fun hlo => ⟨true, fun coin hcoin =>
+        allHonestDecidedBit_stepP1_stepP0_of_inAgreement h3t hF _ _
+          fun g hg => by grind [stepPr, BAState.effectiveBit]⟩)
+      fun hhi => ⟨false, fun coin hcoin =>
+        allHonestDecidedBit_stepP1_stepP0_of_inAgreement h3t hF _ _
+          fun g hg => by grind [stepPr, BAState.effectiveBit]⟩
+  · exact ⟨b, fun coin _ => allHonestDecidedBit_stepP1_stepP0_of_inAgreement h3t hF _ _
+      (inAgreement_stepPr h3t hF _ coin hb)⟩
 
 end Deterministic
 
@@ -564,8 +422,23 @@ private theorem baRun_support_agreementInvariant {F : Finset P} {t : ℕ}
       exact Or.inl fun _ _ => rfl
   | r + 1, st', hst' => by
       supp_cases hst' [baRun] with ⟨st, hst, coin, _, rfl⟩
-      exact agreementInvariant_iterStep h3t hF strat r coin
-        (baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hst)
+      set st₁ := stepPr F t (strat.byzPr r st) coin st
+      set st₂ := stepP0 F t (strat.byzP0 r st coin) st₁
+      have hPr : AgreementInvariant F st₁ :=
+        (baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hst).elim
+          (fun hnone => Or.inl fun g hg => by grind [stepPr])
+          fun ⟨b, hb⟩ => Or.inr ⟨b, inAgreement_stepPr h3t hF _ coin hb⟩
+      have hP0 : AgreementInvariant F st₂ := hPr.elim (fun hnone =>
+        (countOnes_dichotomy h3t hF (strat.byzP0 r st coin) st₁).elim
+          (fun hlo => Or.inl fun g hg => by grind [stepP0])
+          (fun hhi => Or.inr ⟨false, fun g hg => by grind [stepP0, BAState.effectiveBit]⟩))
+        fun ⟨b, hb⟩ => Or.inr ⟨b, (inAgreement_stepP0 h3t hF _ hb).1⟩
+      dsimp only [iterStep]
+      exact hP0.elim (fun hnone =>
+        (countOnes_dichotomy h3t hF (strat.byzP1 r st coin) st₂).elim
+          (fun hlo => Or.inr ⟨true, fun g hg => by grind [stepP1, BAState.effectiveBit]⟩)
+          (fun hhi => Or.inl fun g hg => by grind [stepP1]))
+        fun ⟨b, hb⟩ => Or.inr ⟨b, (inAgreement_stepP1 h3t hF _ hb).1⟩
 
 /-- Static-fault intermediate step toward Agreement / Consistency in Definition 15(1) and Claim
 T4-3 of [Feldman and Micali][FeldmanMicali1997] (§8.1–8.2, pp. 923, 925; not full Theorem 4 —
@@ -582,9 +455,7 @@ theorem baRun_agreement {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     d₁ = d₂ ∧ InAgreement F d₁ st := by
   rcases baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hst with hnone | ⟨b, hb⟩
   · exact absurd hdi (by simp [hnone i hi])
-  · have h1 : d₁ = b := by simpa [BAState.effectiveBit, hdi] using hb i hi
-    have h2 : d₂ = b := by simpa [BAState.effectiveBit, hdj] using hb j hj
-    exact ⟨h1.trans h2.symm, h1 ▸ hb⟩
+  · grind [InAgreement, BAState.effectiveBit]
 
 /-- Static-fault intermediate step toward Validity in Definition 15(2) of
 [Feldman and Micali][FeldmanMicali1997] (§8.1, p. 923; not full Theorem 4 — adaptive corruption
@@ -596,41 +467,17 @@ theorem baRun_validity {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.card P)
     (strat : BAStrategy P) {inp : P → Bool} {b : Bool}
     (hinit : ∀ i ∉ F, inp i = b) :
     ∀ r, 1 ≤ r → ∀ st ∈ (baRun F t coinStrat strat inp r).support, AllHonestDecidedBit F b st
-  | 0, hr, _, _ => absurd hr (by omega)
+  | 0, hr, _, _ => absurd hr (by decide)
   | 1, _, st', hst' => by
       supp_cases hst' [baRun] with ⟨coin, _, rfl⟩
-      have h0 : InAgreement F b (initBAState inp) := fun g hg => by
-        simp [initBAState, BAState.effectiveBit, hinit g hg]
       exact allHonestDecidedBit_stepP1_stepP0_of_inAgreement h3t hF _ _
-        (inAgreement_stepPr h3t hF _ coin h0)
+        (inAgreement_stepPr h3t hF _ coin fun g hg => by
+          simp [initBAState, BAState.effectiveBit, hinit g hg])
   | r + 2, _, st', hst' => by
       rw [baRun_succ] at hst'
       supp_cases hst' with ⟨st, hst, coin, _, rfl⟩
-      have hprev := baRun_validity h3t hF coinStrat strat hinit (r + 1) (Nat.succ_pos r) st hst
-      exact fun g hg => iterStep_decided_eq F t strat (r + 1) coin st (hprev g hg)
-
-private lemma singleIter_not_allHonestDecided_le {F : Finset P} {t : ℕ}
-    (h3t : 3 * t < Fintype.card P) (hF : F.card ≤ t) {coinLaw : PMF (P → Bool)} {p : ℝ≥0∞}
-    (hcoin : IsObliviousCommonCoin F p coinLaw) (strat : BAStrategy P) (r : ℕ)
-    {st : P → BAState} (hinv : AgreementInvariant F st) :
-    (coinLaw.map fun coin => iterStep F t strat r coin st).toOuterMeasure
-        {st' | ¬ AllHonestDecided F st'} ≤ 1 - p := by
-  obtain ⟨b, hb⟩ := iterStep_lucky_coin h3t hF strat r hinv
-  refine toOuterMeasure_compl_le_one_sub _ {st' | AllHonestDecided F st'} ((hcoin b).trans ?_)
-  rw [PMF.toOuterMeasure_map_apply]
-  exact coinLaw.toOuterMeasure.mono fun coin hcb g hgF => by
-    simp [hb coin hcb g hgF]
-
-private lemma singleIter_not_allHonestDecided_eq_zero (F : Finset P) (t : ℕ)
-    (coinLaw : PMF (P → Bool)) (strat : BAStrategy P) (r : ℕ)
-    {st : P → BAState} (hdec : AllHonestDecided F st) :
-    (coinLaw.map fun coin => iterStep F t strat r coin st).toOuterMeasure
-        {st' | ¬ AllHonestDecided F st'} = 0 := by
-  refine toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => ?_
-  supp_cases hsupp with ⟨coin, _, rfl⟩
-  refine hnot fun g hgF => ?_
-  obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp (hdec g hgF)
-  simp [iterStep_decided_eq F t strat r coin st hd]
+      exact fun g hg => iterStep_decided_eq F t strat (r + 1) coin st
+        (baRun_validity h3t hF coinStrat strat hinit (r + 1) (Nat.succ_pos r) st hst g hg)
 
 /-- Static-fault intermediate step toward Theorem 4 (exponential non-termination tail) of
 [Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
@@ -648,12 +495,19 @@ theorem baRun_not_allHonestDecided_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fi
   | zero => simpa only [pow_zero] using toOuterMeasure_le_one _ _
   | succ r ih =>
       rw [baRun, pow_succ]
-      exact toOuterMeasure_bind_le_mul_ennreal _ _
-        {st | ¬ AllHonestDecided F st} {st | ¬ AllHonestDecided F st} ih
-        (fun st hsupp _ => singleIter_not_allHonestDecided_le h3t hF (hcoin r st) strat r
-          (baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hsupp))
-        (fun st _ h => singleIter_not_allHonestDecided_eq_zero F t (coinStrat r st) strat r
-          (Classical.not_not.mp h))
+      refine toOuterMeasure_bind_le_mul_ennreal _ _
+        {st | ¬ AllHonestDecided F st} {st | ¬ AllHonestDecided F st} ih (fun st hsupp _ => ?_)
+        (fun st _ h => toOuterMeasure_eq_zero_of_forall_notMem_support _ fun _ hsupp hnot => by
+          supp_cases hsupp with ⟨coin, _, rfl⟩
+          exact hnot fun g hgF =>
+            let ⟨d, hd⟩ := Option.isSome_iff_exists.mp (Classical.not_not.mp h g hgF)
+            by simp [iterStep_decided_eq F t strat r coin st hd])
+      obtain ⟨b, hb⟩ := iterStep_lucky_coin h3t hF strat r
+        (baRun_support_agreementInvariant h3t hF coinStrat strat inp r st hsupp)
+      refine toOuterMeasure_compl_le_one_sub _ {st' | AllHonestDecided F st'}
+        ((hcoin r st b).trans ?_)
+      rw [PMF.toOuterMeasure_map_apply]
+      exact (coinStrat r st).toOuterMeasure.mono fun coin hcb g hgF => by simp [hb coin hcb g hgF]
 
 /-- Static-fault intermediate step toward Theorem 4 (almost-sure termination) of
 [Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
@@ -666,11 +520,12 @@ theorem tendsto_baRun_not_allHonestDecided {F : Finset P} {t : ℕ} (h3t : 3 * t
     (strat : BAStrategy P) (inp : P → Bool) :
     Tendsto
       (fun r => (baRun F t coinStrat strat inp r).toOuterMeasure {st | ¬ AllHonestDecided F st})
-      atTop (nhds 0) := by
-  have hlt : 1 - p < 1 := ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero hp.ne'
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
-    (ENNReal.tendsto_pow_atTop_nhds_zero_of_lt_one hlt) (Eventually.of_forall fun _ => bot_le) ?_
-  exact Eventually.of_forall fun r => baRun_not_allHonestDecided_le h3t hF hcoin strat inp r
+      atTop (nhds 0) :=
+  tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+    (ENNReal.tendsto_pow_atTop_nhds_zero_of_lt_one
+      (ENNReal.sub_lt_self ENNReal.one_ne_top one_ne_zero hp.ne'))
+    (Eventually.of_forall fun _ => bot_le)
+    (Eventually.of_forall fun r => baRun_not_allHonestDecided_le h3t hF hcoin strat inp r)
 
 /-- Static-fault intermediate step toward Theorem 4 (constant-expected-iteration termination) of
 [Feldman and Micali][FeldmanMicali1997] (§8.2, pp. 923, 926; not full Theorem 4 — adaptive
@@ -683,14 +538,10 @@ theorem expectedIterations_le {F : Finset P} {t : ℕ} (h3t : 3 * t < Fintype.ca
     (hcoin : ∀ r st, IsObliviousCommonCoin F p (coinStrat r st))
     (strat : BAStrategy P) (inp : P → Bool) :
     expectedIterations F t coinStrat strat inp ≤ p⁻¹ := by
-  have hp1 : p ≤ 1 :=
-    (hcoin 0 (initBAState inp) false).trans (toOuterMeasure_le_one _ _)
-  calc
-    expectedIterations F t coinStrat strat inp
-      ≤ ∑' r : ℕ, (1 - p) ^ r :=
-        tsum_le_tsum fun r => baRun_not_allHonestDecided_le h3t hF hcoin strat inp r
-    _ = (1 - (1 - p))⁻¹ := ENNReal.tsum_geometric (1 - p)
-    _ = p⁻¹ := by rw [ENNReal.sub_sub_cancel ENNReal.one_ne_top hp1]
+  have hp1 : p ≤ 1 := (hcoin 0 (initBAState inp) false).trans (toOuterMeasure_le_one _ _)
+  exact (tsum_le_tsum fun r => baRun_not_allHonestDecided_le h3t hF hcoin strat inp r).trans_eq
+    ((ENNReal.tsum_geometric (1 - p)).trans
+      (by rw [ENNReal.sub_sub_cancel ENNReal.one_ne_top hp1]))
 
 /-- Static-fault intermediate step toward Validity in Definition 15(2) of
 [Feldman and Micali][FeldmanMicali1997] (§8.1, p. 923; not full Theorem 4 — adaptive corruption
@@ -702,27 +553,14 @@ theorem expectedIterations_validity_eq_one {F : Finset P} {t : ℕ} (h3t : 3 * t
     (strat : BAStrategy P) {inp : P → Bool} {b : Bool}
     (hinit : ∀ i ∉ F, inp i = b) :
     expectedIterations F t coinStrat strat inp = 1 := by
-  have hHpos : 0 < (Finset.univ \ F).card := by finset_card
-  obtain ⟨g₀, hg₀⟩ := Finset.card_pos.mp hHpos
-  have hg₀F : g₀ ∉ F := (Finset.mem_sdiff.mp hg₀).2
-  have h0 :
-      (baRun F t coinStrat strat inp 0).toOuterMeasure {st | ¬ AllHonestDecided F st} = 1 := by
-    rw [baRun, PMF.toOuterMeasure_pure_apply]
-    have hnot : ¬ AllHonestDecided F (initBAState inp) := fun h => by
-      have := h g₀ hg₀F
-      simp [initBAState] at this
-    simp [hnot]
-  have hpos : ∀ r ≥ 1,
-      (baRun F t coinStrat strat inp r).toOuterMeasure {st | ¬ AllHonestDecided F st} = 0 := by
-    intro r hr
-    refine toOuterMeasure_eq_zero_of_forall_notMem_support _
-      fun st hsupp hnot => hnot fun g hg => ?_
-    simp [baRun_validity h3t hF coinStrat strat hinit r hr st hsupp g hg]
-  unfold expectedIterations
-  rw [tsum_eq_single 0]
-  · exact h0
-  · intro r hr
-    exact hpos r (Nat.pos_of_ne_zero hr)
+  obtain ⟨g₀, -, hg₀F⟩ : ∃ g₀ ∈ (Finset.univ : Finset P), g₀ ∉ F := by finset_card
+  rw [expectedIterations, tsum_eq_single 0]
+  · have hnot : ¬ AllHonestDecided F (initBAState inp) := fun h => by
+      simpa [initBAState] using h g₀ hg₀F
+    simp [baRun, PMF.toOuterMeasure_pure_apply, hnot]
+  · exact fun r hr => toOuterMeasure_eq_zero_of_forall_notMem_support _ fun st hsupp hnot =>
+      hnot fun g hg => by
+        simp [baRun_validity h3t hF coinStrat strat hinit r (Nat.pos_of_ne_zero hr) st hsupp g hg]
 
 end Probabilistic
 
@@ -742,13 +580,6 @@ theorem ocCoinStrat_apply {P K : Type*} [Fintype P] [DecidableEq P] [Field K] [D
     (ocAdv : ℕ → (P → BAState) → OCAdversary P K t F) (r : ℕ) (st : P → BAState) :
     ocCoinStrat α F ocAdv r st = ocCoinLaw α F (ocAdv r st) := by
   rfl
-
-private theorem one_sub_quarter_ennreal : (1 : ℝ≥0∞) - (1 / 4 : ℝ≥0∞) = 3 / 4 := by
-  ennreal_to_real
-  norm_num
-
-private theorem inv_quarter_ennreal : (1 / 4 : ℝ≥0∞)⁻¹ = 4 := by
-  simp [one_div]
 
 /-- Static-fault intermediate step toward Theorem 4 (end-to-end concrete Feldman–Micali Byzantine
 Agreement) of [Feldman and Micali][FeldmanMicali1997] (§§5–8; not full Theorem 4 — adaptive
@@ -777,17 +608,15 @@ theorem feldmanMicaliBA_concrete {P K : Type*} [Fintype P] [DecidableEq P]
       (3 / 4 : ℝ≥0∞) ^ r) ∧
     expectedIterations F t coinStrat strat inp ≤ 4 := by
   intro coinStrat
-  have hcoin : ∀ r st, IsObliviousCommonCoin F (1 / 4 : ℝ≥0∞) (coinStrat r st) :=
-    fun r st => ocCoinLaw_isObliviousCommonCoin_quarter h3t α hα₀ hK2 hF (ocAdv r st)
-  refine ⟨fun r st hst i hi j hj d₁ d₂ h1 h2 =>
+  have hcoin (r st) := ocCoinLaw_isObliviousCommonCoin_quarter h3t α hα₀ hK2 hF (ocAdv r st)
+  have h34 : 1 - (1 / 4 : ℝ≥0∞) = 3 / 4 := by
+    ennreal_to_real
+    norm_num
+  exact ⟨fun r st hst i hi j hj d₁ d₂ h1 h2 =>
       (baRun_agreement h3t hF coinStrat strat inp r hst hi hj h1 h2).1,
     fun b hinit r hr st hst => baRun_validity h3t hF coinStrat strat hinit r hr st hst,
-    fun r => by
-      simpa only [one_sub_quarter_ennreal] using
-        baRun_not_allHonestDecided_le h3t hF hcoin strat inp r,
-    by
-      simpa only [inv_quarter_ennreal] using
-        expectedIterations_le h3t hF hcoin strat inp⟩
+    fun r => h34 ▸ baRun_not_allHonestDecided_le h3t hF hcoin strat inp r,
+    (expectedIterations_le h3t hF hcoin strat inp).trans_eq (by simp [one_div])⟩
 
 /-- Static-fault intermediate step toward Theorem 4 (unconditional constant-expected-iteration
 synchronous Byzantine agreement for `3 * t < |P|`) of [Feldman and Micali][FeldmanMicali1997]

@@ -144,81 +144,63 @@ private theorem mem_of_lookupSlot_eq_some {P V : Type*} {slot : ℕ} {item : Bca
   induction buf with
   | nil => simp [lookupSlot] at hl
   | cons hd tl ih =>
+    rcases hd with ⟨s, it⟩
     simp only [lookupSlot] at hl
-    by_cases hs : hd.slot = slot
-    · simp only [hs, ↓reduceIte, Option.some.injEq] at hl
-      cases hd
-      cases hs
-      cases hl
-      exact List.mem_cons_self
-    · simp only [hs, ↓reduceIte] at hl
-      exact List.mem_cons_of_mem _ (ih hl)
+    split_ifs at hl with h
+    · simp_all
+    · exact .tail _ (ih hl)
 
 private theorem drainConsecutive_spec {P V : Type*} {log : List (BcastMsg P V)}
     {buf : List (SlotEntry P V)}
-    (hbuf : ∀ entry ∈ buf, ∃ h : entry.slot < log.length, log[entry.slot] = entry.item) :
+    (hbuf : ∀ entry ∈ buf, log[entry.slot]? = some entry.item) :
     ∀ k fuel, k ≤ log.length →
       let res := drainConsecutive k fuel buf
       res.nextDeliver ≤ log.length ∧
-      log.take k ++ res.delivered = log.take res.nextDeliver ∧
-      (lookupSlot res.nextDeliver buf = none ∨
-        (res.nextDeliver = k + fuel ∧
-          ∀ j, k ≤ j → j < k + fuel → (lookupSlot j buf).isSome)) := by
+      log.take k ++ res.delivered = log.take res.nextDeliver := by
   intro k fuel hkle
   induction fuel generalizing k with
-  | zero =>
-    refine ⟨hkle, by simp [drainConsecutive], Or.inr ⟨by simp [drainConsecutive], ?_⟩⟩
-    intro j hkj hjlt
-    omega
+  | zero => exact ⟨hkle, by simp [drainConsecutive]⟩
   | succ fuel ih =>
     simp only [drainConsecutive]
     cases hl : lookupSlot k buf with
-    | none =>
-      exact ⟨hkle, by simp, Or.inl hl⟩
+    | none => exact ⟨hkle, by simp⟩
     | some item =>
-      simp only
-      obtain ⟨hk_lt, hlog_k⟩ : ∃ h : k < log.length, log[k] = item :=
-        hbuf _ (mem_of_lookupSlot_eq_some hl)
-      obtain ⟨hle', htake', hstop'⟩ := ih (k + 1) (by omega)
-      refine ⟨hle', ?_, ?_⟩
-      · have htake_succ : log.take (k + 1) = log.take k ++ [item] := by
-          rw [List.take_add_one, List.getElem?_eq_getElem hk_lt, Option.toList_some, hlog_k]
-        calc log.take k ++ item :: (drainConsecutive (k + 1) fuel buf).delivered
-            = (log.take k ++ [item]) ++ (drainConsecutive (k + 1) fuel buf).delivered := by simp
-          _ = log.take (k + 1) ++ (drainConsecutive (k + 1) fuel buf).delivered := by
-              rw [← htake_succ]
-          _ = log.take (drainConsecutive (k + 1) fuel buf).nextDeliver := htake'
-      · rcases hstop' with hnone | ⟨heq, hall⟩
-        · exact Or.inl hnone
-        · refine Or.inr ⟨by omega, fun j hkj hjlt => ?_⟩
-          by_cases hjk : j = k
-          · subst hjk
-            simp [hl]
-          · exact hall j (by omega) (by omega)
+      have hlog_k := hbuf _ (mem_of_lookupSlot_eq_some hl)
+      obtain ⟨hle', htake'⟩ := ih (k + 1) (List.getElem?_eq_some_iff.mp hlog_k).1
+      rw [List.take_add_one, hlog_k] at htake'
+      exact ⟨hle', by simpa using htake'⟩
 
-private theorem drainConsecutive_stops_none {P V : Type*} {log : List (BcastMsg P V)}
-    {buf : List (SlotEntry P V)}
-    (hbuf : ∀ entry ∈ buf, ∃ h : entry.slot < log.length, log[entry.slot] = entry.item)
-    {k : ℕ} (hkle : k ≤ log.length) :
+private theorem drainConsecutive_stops_none {P V : Type*}
+    (buf : List (SlotEntry P V)) (k : ℕ) :
     lookupSlot (drainConsecutive k (buf.length + 1) buf).nextDeliver buf = none := by
-  obtain ⟨_, _, hstop⟩ := drainConsecutive_spec hbuf k (buf.length + 1) hkle
-  rcases hstop with hnone | ⟨_, hall⟩
+  have hstep : ∀ fuel k, lookupSlot (drainConsecutive k fuel buf).nextDeliver buf = none ∨
+      ∀ i < fuel, (lookupSlot (k + i) buf).isSome := by
+    intro fuel
+    induction fuel with
+    | zero => exact fun _ => .inr (by omega)
+    | succ fuel ih =>
+      intro k
+      simp only [drainConsecutive]
+      cases hl : lookupSlot k buf with
+      | none => exact .inl hl
+      | some _ =>
+        refine (ih (k + 1)).imp_right fun h i hi => ?_
+        cases i with
+        | zero => simp [hl]
+        | succ i => simpa [Nat.add_assoc, Nat.add_comm 1] using h i (by omega)
+  rcases hstep (buf.length + 1) k with hnone | hall
   · exact hnone
   · exfalso
-    let rng := (List.range (buf.length + 1)).map (fun i => k + i)
-    have hnodup_rng : rng.Nodup :=
-      List.Nodup.map (fun x y (h : k + x = k + y) => by omega) List.nodup_range
-    have hsub : rng.toFinset ⊆ (buf.map SlotEntry.slot).toFinset := by
+    have hsub : (Finset.range (buf.length + 1)).image (k + ·) ⊆
+        (buf.map SlotEntry.slot).toFinset := by
       intro j hj
-      rw [List.mem_toFinset] at hj ⊢
-      simp only [rng, List.mem_map, List.mem_range] at hj
-      obtain ⟨i, hi, rfl⟩ := hj
-      obtain ⟨item, hl⟩ := Option.isSome_iff_exists.mp (hall (k + i) (by omega) (by omega))
-      exact List.mem_map.mpr ⟨⟨k + i, item⟩, mem_of_lookupSlot_eq_some hl, rfl⟩
-    have hcard_le := Finset.card_le_card hsub
-    rw [List.toFinset_card_of_nodup hnodup_rng] at hcard_le
-    have hlen_rng : rng.length = buf.length + 1 := by simp [rng]
-    have hcard_buf : (buf.map SlotEntry.slot).toFinset.card ≤ buf.length := by
+      obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hj
+      obtain ⟨item, hl⟩ := Option.isSome_iff_exists.mp (hall i (Finset.mem_range.mp hi))
+      exact List.mem_toFinset.mpr
+        (List.mem_map.mpr ⟨⟨k + i, item⟩, mem_of_lookupSlot_eq_some hl, rfl⟩)
+    have h1 := Finset.card_le_card hsub
+    rw [Finset.card_image_of_injective _ (fun _ _ h => by omega), Finset.card_range] at h1
+    have h2 : (buf.map SlotEntry.slot).toFinset.card ≤ buf.length := by
       simpa using List.toFinset_card_le (buf.map SlotEntry.slot)
     omega
 
@@ -229,12 +211,9 @@ private theorem lookupSlot_isSome_of_mem {P V : Type*} {slot : ℕ} {item : Bcas
   | nil => cases hmem
   | cons hd tl ih =>
     simp only [lookupSlot]
-    by_cases hs : hd.slot = slot
-    · simp [hs]
-    · simp only [hs, ↓reduceIte]
-      rcases List.mem_cons.mp hmem with rfl | htl
-      · exact absurd rfl hs
-      · exact ih htl
+    split_ifs with h
+    · simp
+    · exact ih ((List.mem_cons.mp hmem).resolve_left fun heq => h (heq ▸ rfl))
 
 /-! ### Sequencer invariant and shadow log -/
 
@@ -261,15 +240,15 @@ private structure SeqInv {P V : Type*} [DecidableEq P] [DecidableEq V]
   msgs_wf : ∀ e ∈ s.msgs,
     (∃ p, e = ⟨p, Sum.inl (inp p)⟩) ∨
     (∃ p, e = ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩) ∨
-    (∃ q slot item, e = ⟨q, Sum.inr (.ordered slot item)⟩ ∧
-      ∃ h : slot < log.length, log[slot] = item)
+    (∃ q slot item, e = ⟨q, Sum.inr (.ordered slot item)⟩ ∧ log[slot]? = some item)
   /-- Every reorder-buffer entry at every process agrees with `log`. -/
-  buf_wf : ∀ q, ∀ entry ∈ (s.proc q).state.buf,
-    ∃ h : entry.slot < log.length, log[entry.slot] = entry.item
+  buf_wf : ∀ q, ∀ entry ∈ (s.proc q).state.buf, log[entry.slot]? = some entry.item
   /-- Each process's `nextDeliver` slot index does not exceed `log.length`. -/
   nextDeliver_le : ∀ q, (s.proc q).state.nextDeliver ≤ log.length
   /-- Each process's delivery log equals the drained prefix `log.take nextDeliver`. -/
   delivered_eq : ∀ q, (s.proc q).delivered = log.take (s.proc q).state.nextDeliver
+  /-- Each process has already drained all consecutive slots starting at `nextDeliver`. -/
+  buf_drained : ∀ q, lookupSlot (s.proc q).state.nextDeliver (s.proc q).state.buf = none
 
 /-- Advance the sequencer shadow log across one action: append `item` when `leader` processes a
 `propose item` event, and leave `log` unchanged on all other events and stuttering steps. -/
@@ -292,12 +271,12 @@ private theorem seqStepLog_cases {P V : Type*} [DecidableEq P] (leader : P)
       ∃ propItem, act = some ⟨leader, Sum.inr (.propose propItem)⟩ ∧
         seqStepLog leader log act = log ++ [propItem] := by
   rcases act with _ | ⟨dest, _ | (propItem | _)⟩
-  · exact Or.inl rfl
-  · exact Or.inl rfl
+  · exact .inl rfl
+  · exact .inl rfl
   · by_cases hdl : dest = leader
-    · exact Or.inr ⟨propItem, hdl ▸ rfl, by simp [seqStepLog, hdl]⟩
-    · exact Or.inl (by simp [seqStepLog, hdl])
-  · exact Or.inl rfl
+    · exact .inr ⟨propItem, hdl ▸ rfl, by simp [seqStepLog, hdl]⟩
+    · exact .inl (by simp [seqStepLog, hdl])
+  · exact .inl rfl
 
 /-- The shadow sequence log grows only by appending along a schedule `xs`. -/
 private theorem seqRunLog_prefix {P V : Type*} [DecidableEq P] (leader : P)
@@ -321,27 +300,24 @@ private theorem seqInv_start {P V : Type*} [Fintype P] [DecidableEq P] [Decidabl
   log_wf := by simp
   nextSlot_eq := rfl
   msg_conservation p := by
-    have hcnt1 :
-        Multiset.count ⟨p, Sum.inl (inp p)⟩
-          ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 1 := by
+    have h1 : Multiset.count ⟨p, Sum.inl (inp p)⟩
+        ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 1 := by
       simp only [TotalOrderBroadcastAlg.start]
       rw [Multiset.count_map_eq_count'
         (fun q : P => (⟨q, Sum.inl (inp q)⟩ : BcastEvent P (SeqMsg P V) V))
-        Finset.univ.val (fun a b h => (BcastEvent.mk.inj h).1) p]
-      exact Multiset.count_eq_one_of_mem Finset.univ.nodup
-        (Finset.mem_def.mp (Finset.mem_univ p))
-    have hcnt2 :
-        Multiset.count ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩
-          ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 0 :=
+        Finset.univ.val (fun _ _ h => (BcastEvent.mk.inj h).1) p]
+      exact Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ p)
+    have h2 : Multiset.count ⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩
+        ((zeroFaultTotalOrderAlg (V := V) leader).start inp).msgs = 0 :=
       Multiset.count_eq_zero.mpr (by simp [TotalOrderBroadcastAlg.start])
-    simp [hcnt1, hcnt2]
+    simp [h1, h2]
   msgs_wf e he := by
-    simp only [TotalOrderBroadcastAlg.start, Multiset.mem_map] at he
-    obtain ⟨p, _, rfl⟩ := he
-    exact Or.inl ⟨p, rfl⟩
-  buf_wf q entry hmem := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg] at hmem
-  nextDeliver_le q := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
-  delivered_eq q := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
+    obtain ⟨p, _, rfl⟩ := Multiset.mem_map.mp he
+    exact .inl ⟨p, rfl⟩
+  buf_wf _ _ h := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg] at h
+  nextDeliver_le _ := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
+  delivered_eq _ := by simp [TotalOrderBroadcastAlg.start, zeroFaultTotalOrderAlg]
+  buf_drained _ := rfl
 
 /-! ### Per-action preservation of `SeqInv` -/
 
@@ -378,12 +354,12 @@ private theorem seqInv_step_initInput {P V : Type*} [Fintype P] [DecidableEq P] 
       msgs_wf := fun e' he' => by
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
           Multiset.map_singleton, Multiset.mem_add, Multiset.mem_singleton] at he'
-        rcases he' with he' | rfl
-        · exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
-        · exact Or.inr (Or.inl ⟨p₀, rfl⟩)
+        exact he'.elim (fun h => hinv.msgs_wf e' (Multiset.mem_of_mem_erase h))
+          (· ▸ .inr (.inl ⟨p₀, rfl⟩))
       buf_wf := hproc ▸ hinv.buf_wf
       nextDeliver_le := hproc ▸ hinv.nextDeliver_le
-      delivered_eq := hproc ▸ hinv.delivered_eq }
+      delivered_eq := hproc ▸ hinv.delivered_eq
+      buf_drained := hproc ▸ hinv.buf_drained }
 
 /-- Preservation of `SeqInv` when `leader` receives `propose ⟨p₀, inp p₀⟩`, assigns it the next
 sequence slot, broadcasts `.ordered` to every process, and appends it to the shadow log. -/
@@ -395,32 +371,30 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
       ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
         ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ s)
       (log ++ [⟨p₀, inp p₀⟩]) := by
-  let newItem : BcastMsg P V := ⟨p₀, inp p₀⟩
-  have hnot_in_log : newItem ∉ log := by
-    intro hin
+  let s' := (zeroFaultTotalOrderAlg (V := V) leader).recvEvent
+    ⟨leader, Sum.inr (.propose ⟨p₀, inp p₀⟩)⟩ s
+  have hnot_in_log : ⟨p₀, inp p₀⟩ ∉ log := fun hin => by
     have hc := hinv.msg_conservation p₀
-    have hpos : Multiset.count ⟨leader, Sum.inr (.propose newItem)⟩ s.msgs ≥ 1 :=
-      Multiset.count_pos.mpr he_mem
-    simp only [newItem, hin, ↓reduceIte] at hc hpos
+    have hpos := Multiset.count_pos.mpr he_mem
+    simp only [hin, ↓reduceIte] at hc
     omega
-  have hlog_ext : ∀ {sl : ℕ} {it : BcastMsg P V},
-      (∃ h : sl < log.length, log[sl] = it) →
-      ∃ h : sl < (log ++ [newItem]).length, (log ++ [newItem])[sl] = it := fun ⟨hsl, hit⟩ =>
-    ⟨by simp only [List.length_append, List.length_singleton]; omega,
-      by simpa [List.getElem_append_left hsl] using hit⟩
+  have hlog_ext {sl : ℕ} {it : BcastMsg P V} (h : log[sl]? = some it) :
+      (log ++ [⟨p₀, inp p₀⟩])[sl]? = some it := by
+    rw [List.getElem?_append_left (List.getElem?_eq_some_iff.mp h).1, h]
+  have hnd (q : P) : (s'.proc q).state.nextDeliver = (s.proc q).state.nextDeliver := by
+    by_cases hq : q = leader <;>
+      simp [s', zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq]
+  have hbuf (q : P) : (s'.proc q).state.buf = (s.proc q).state.buf := by
+    by_cases hq : q = leader <;>
+      simp [s', zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq]
+  have hdel (q : P) : (s'.proc q).delivered = (s.proc q).delivered := by
+    by_cases hq : q = leader <;>
+      simp [s', zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq]
   refine
-    { log_nodup := by
-        rw [List.nodup_append]
-        refine ⟨hinv.log_nodup, List.nodup_singleton newItem, fun a ha b hb hab => ?_⟩
-        simp only [List.mem_singleton] at hb
-        rw [hab, hb] at ha
-        exact hnot_in_log ha
-      log_wf := fun it hit => by
-        rcases List.mem_append.mp hit with hit | hit
-        · exact hinv.log_wf it hit
-        · simp only [List.mem_singleton] at hit
-          subst hit
-          rfl
+    { log_nodup := List.nodup_append.mpr ⟨hinv.log_nodup, List.nodup_singleton _,
+        fun a ha b hb hab => hnot_in_log (List.mem_singleton.mp hb ▸ hab ▸ ha)⟩
+      log_wf := fun it hit => (List.mem_append.mp hit).elim (hinv.log_wf it)
+        (fun h => by simp [List.mem_singleton.mp h])
       nextSlot_eq := by
         simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hinv.nextSlot_eq]
       msg_conservation := fun p => by
@@ -433,60 +407,38 @@ private theorem seqInv_step_propose {P V : Type*} [Fintype P] [DecidableEq P] [D
         by_cases hpp₀ : p = p₀
         · subst hpp₀
           rw [Multiset.count_erase_self, Multiset.count_erase_of_ne (by simp)]
-          simp only [newItem, hnot_in_log, ↓reduceIte] at hc
+          simp only [hnot_in_log, ↓reduceIte] at hc
           simp only [List.mem_append, List.mem_singleton, or_true, ↓reduceIte]
           omega
-        · rw [Multiset.count_erase_of_ne (by simp),
-            Multiset.count_erase_of_ne (by simp [hpp₀])]
+        · rw [Multiset.count_erase_of_ne (by simp), Multiset.count_erase_of_ne (by simp [hpp₀])]
           simpa [hpp₀] using hc
       msgs_wf := fun e' he' => by
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte,
           Multiset.map_map, Function.comp_def, Multiset.mem_add, Multiset.mem_map] at he'
         rcases he' with he' | ⟨q, _, rfl⟩
-        · rcases hinv.msgs_wf e' (Multiset.mem_of_mem_erase he') with
-            h1 | h2 | ⟨q, sl, it, rfl, hslot⟩
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
-          · exact Or.inr (Or.inr ⟨q, sl, it, rfl, hlog_ext hslot⟩)
-        · refine Or.inr (Or.inr ⟨q, (s.proc leader).state.nextSlot, newItem, rfl, ?_, ?_⟩)
-          · simp [hinv.nextSlot_eq]
-          · simp [newItem, hinv.nextSlot_eq]
-      buf_wf := fun q entry hmem => by
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hq,
-            ↓reduceIte] at hmem <;>
-          exact hlog_ext (hinv.buf_wf _ entry hmem)
-      nextDeliver_le := fun q => by
-        have hnd := hinv.nextDeliver_le q
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-            List.length_append, List.length_singleton, hq, ↓reduceIte] <;>
-          (try subst hq) <;> omega
-      delivered_eq := fun q => by
-        by_cases hq : q = leader <;>
-          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, List.append_nil,
-            hq, ↓reduceIte] <;>
-          (try subst hq) <;>
-          exact (hinv.delivered_eq _).trans
-            (List.take_append_of_le_length (hinv.nextDeliver_le _)).symm }
+        · exact (hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')).imp_right
+            (·.imp_right fun ⟨q, sl, it, he, hs⟩ => ⟨q, sl, it, he, hlog_ext hs⟩)
+        · exact .inr (.inr ⟨q, (s.proc leader).state.nextSlot, ⟨p₀, inp p₀⟩, rfl,
+            by simp [hinv.nextSlot_eq]⟩)
+      buf_wf := fun q entry hmem => hlog_ext (hinv.buf_wf q entry (hbuf q ▸ hmem))
+      nextDeliver_le := fun q => (hnd q).symm ▸ (hinv.nextDeliver_le q).trans (by simp)
+      delivered_eq := fun q => (hdel q).trans <| (hinv.delivered_eq q).trans <| by
+        rw [hnd q, List.take_append_of_le_length (hinv.nextDeliver_le q)]
+      buf_drained := fun q => hnd q ▸ hbuf q ▸ hinv.buf_drained q }
 
 /-- Preservation of `SeqInv` when process `q₀` receives `ordered slot item`, buffers it, and drains
 consecutive available slots from `q₀.buf`. -/
 private theorem seqInv_step_ordered {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
     {leader q₀ : P} {inp : P → V} {s : BcastState P (SeqMsg P V) (SeqState P V) V}
     {log : List (BcastMsg P V)} {slot : ℕ} {item : BcastMsg P V}
-    (hinv : SeqInv leader inp s log) (hslot : slot < log.length) (hlog : log[slot] = item) :
+    (hinv : SeqInv leader inp s log) (hlog : log[slot]? = some item) :
     SeqInv leader inp
       ((zeroFaultTotalOrderAlg (V := V) leader).recvEvent
         ⟨q₀, Sum.inr (.ordered slot item)⟩ s) log := by
   let buf' : List (SlotEntry P V) := ⟨slot, item⟩ :: (s.proc q₀).state.buf
-  have hbuf'_wf :
-      ∀ entry ∈ buf', ∃ h : entry.slot < log.length, log[entry.slot] = entry.item := by
-    intro entry hmem
-    rcases List.mem_cons.mp hmem with rfl | htl
-    · exact ⟨hslot, hlog⟩
-    · exact hinv.buf_wf q₀ entry htl
-  obtain ⟨hres_le, hres_take, _⟩ :=
+  have hbuf'_wf : ∀ entry ∈ buf', log[entry.slot]? = some entry.item := fun entry hmem =>
+    (List.mem_cons.mp hmem).elim (· ▸ hlog) (hinv.buf_wf q₀ entry)
+  obtain ⟨hres_le, hres_take⟩ :=
     drainConsecutive_spec hbuf'_wf (s.proc q₀).state.nextDeliver (buf'.length + 1)
       (hinv.nextDeliver_le q₀)
   refine
@@ -499,11 +451,7 @@ private theorem seqInv_step_ordered {P V : Type*} [Fintype P] [DecidableEq P] [D
       msg_conservation := fun p => by
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
           Multiset.map_zero, add_zero]
-        have hne1 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨q₀, Sum.inr (.ordered slot item)⟩ := by simp
-        have hne2 : (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ≠
-            ⟨q₀, Sum.inr (.ordered slot item)⟩ := by simp
-        rw [Multiset.count_erase_of_ne hne1, Multiset.count_erase_of_ne hne2]
+        rw [Multiset.count_erase_of_ne (by simp), Multiset.count_erase_of_ne (by simp)]
         exact hinv.msg_conservation p
       msgs_wf := fun e' he' => by
         simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
@@ -511,24 +459,29 @@ private theorem seqInv_step_ordered {P V : Type*} [Fintype P] [DecidableEq P] [D
         exact hinv.msgs_wf e' (Multiset.mem_of_mem_erase he')
       buf_wf := fun q entry hmem => by
         rcases eq_or_ne q q₀ with rfl | hqq₀
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-            ↓reduceIte] at hmem
+        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte] at hmem
           exact hbuf'_wf entry hmem
         · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀,
             ↓reduceIte] at hmem
           exact hinv.buf_wf q entry hmem
       nextDeliver_le := fun q => by
         rcases eq_or_ne q q₀ with rfl | hqq₀
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact hres_le
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
-          exact hinv.nextDeliver_le q
+        · simpa only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
+            using hres_le
+        · simpa only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
+            using hinv.nextDeliver_le q
       delivered_eq := fun q => by
         rcases eq_or_ne q q₀ with rfl | hqq₀
         · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact (hinv.delivered_eq q) ▸ hres_take
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
-          exact hinv.delivered_eq q }
+          exact hinv.delivered_eq q ▸ hres_take
+        · simpa only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
+            using hinv.delivered_eq q
+      buf_drained := fun q => by
+        rcases eq_or_ne q q₀ with rfl | hqq₀
+        · simpa only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
+            using drainConsecutive_stops_none buf' (s.proc q).state.nextDeliver
+        · simpa only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqq₀, ↓reduceIte]
+            using hinv.buf_drained q }
 
 /-- Single-step preservation of `SeqInv` along any transition of `zeroFaultTotalOrderAlg leader`. -/
 private theorem seqInv_step {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
@@ -540,15 +493,14 @@ private theorem seqInv_step {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
   cases act with
   | none =>
     simp only [TotalOrderBroadcastAlg.lts] at htr
-    subst htr
-    exact hinv
+    exact htr ▸ hinv
   | some e =>
     rcases htr with ⟨he_mem, rfl⟩
     rcases hinv.msgs_wf e he_mem with
-      ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl, hslot_lt, hlog_s⟩
+      ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, _, rfl, hlog_s⟩
     · exact seqInv_step_initInput hinv he_mem
     · simpa [seqStepLog] using seqInv_step_propose hinv he_mem
-    · exact seqInv_step_ordered hinv hslot_lt hlog_s
+    · exact seqInv_step_ordered hinv hlog_s
 
 /-- `SeqInv` holds at every step `k` of an infinite execution starting at `start inp`. -/
 private theorem seqInv_runLog {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
@@ -575,9 +527,7 @@ private theorem bcastProcFair_of_admissibleZero {P M S V : Type*}
   have hzero : {q | TotalOrderBroadcastAlg.BcastProcFaulty q ss xs} = ∅ :=
     (Set.ncard_eq_zero (s := {q | TotalOrderBroadcastAlg.BcastProcFaulty q ss xs})).mp
       (Nat.eq_zero_of_le_zero hnum)
-  rcases hfair_run r with hfaulty | hfair
-  · exact False.elim ((Set.eq_empty_iff_forall_notMem.mp hzero r) hfaulty)
-  · exact hfair
+  exact (hfair_run r).resolve_left fun hf => (Set.eq_empty_iff_forall_notMem.mp hzero r) hf
 
 /-- Each process's reorder buffer `buf` is monotone (append-only) along any execution of
 `zeroFaultTotalOrderAlg leader`. -/
@@ -594,24 +544,16 @@ private theorem seqBuf_mono {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
     have htr := he m
     cases hact : xs m with
     | none =>
-      rw [hact] at htr
-      simp only [TotalOrderBroadcastAlg.lts] at htr
-      rwa [htr]
+      simp only [hact, TotalOrderBroadcastAlg.lts] at htr
+      exact htr ▸ ih
     | some e =>
-      rw [hact] at htr
-      rcases htr with ⟨_, hstep⟩
+      rcases hact ▸ htr with ⟨_, hstep⟩
       rw [hstep]
-      rcases e with ⟨dest, _ | (_ | ⟨_, _⟩)⟩
-      · by_cases hqd : q = dest <;>
-          simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqd] using ih
-      · rcases eq_or_ne q dest with rfl | hqd
-        · by_cases hdl : q = leader <;>
-            simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hdl] using ih
-        · simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqd] using ih
-      · rcases eq_or_ne q dest with rfl | hqe
-        · simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte]
-          exact List.mem_cons_of_mem _ ih
-        · simpa [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, hqe] using ih
+      rcases eq_or_ne q e.dest with rfl | hqd
+      · rcases e with ⟨dest, _ | (_ | ⟨_, _⟩)⟩ <;>
+          simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, ↓reduceIte] <;>
+          (try split_ifs) <;> first | exact ih | exact .tail _ ih
+      · simpa [TotalOrderBroadcastAlg.recvEvent, hqd] using ih
 
 /-- Every slot `i` appearing in `seqRunLog leader xs N` had its `ordered` message enqueued to
 process `q` at some earlier step `t < N`. -/
@@ -626,36 +568,24 @@ private theorem seqRunLog_ordered_sent {P V : Type*} [Fintype P] [DecidableEq P]
   induction N generalizing i with
   | zero => simp [seqRunLog] at hi
   | succ n ihn =>
-    have hpref_n := seqRunLog_prefix leader xs (Nat.le_succ n)
     by_cases hin : i < (seqRunLog leader xs n).length
     · obtain ⟨t, ht_lt, hmsg⟩ := ihn i hin
-      obtain ⟨_, htail⟩ := hpref_n
-      have hget_eq : (seqRunLog leader xs (n + 1))[i] = (seqRunLog leader xs n)[i] := by
-        simp only [← htail, List.getElem_append_left hin]
-      exact ⟨t, by omega, hget_eq ▸ hmsg⟩
+      have hget := (seqRunLog_prefix leader xs (Nat.le_succ n)).getElem hin
+      exact ⟨t, by omega, hget ▸ hmsg⟩
     · rcases seqStepLog_cases leader (seqRunLog leader xs n) (xs n) with
         heq | ⟨propItem, hact, hlog_succ⟩
       · change i < (seqStepLog leader (seqRunLog leader xs n) (xs n)).length at hi
         rw [heq] at hi
         omega
-      · have hlog_succ' : seqRunLog leader xs (n + 1) = seqRunLog leader xs n ++ [propItem] :=
-          hlog_succ
-        have hi_eq : i = (seqRunLog leader xs n).length := by
-          rw [hlog_succ', List.length_append, List.length_singleton] at hi
+      · have hlen : seqRunLog leader xs (n + 1) = seqRunLog leader xs n ++ [propItem] := hlog_succ
+        obtain rfl : i = (seqRunLog leader xs n).length := by
+          simp only [hlen, List.length_append, List.length_singleton] at hi
           omega
-        subst hi_eq
-        have hget_item : (seqRunLog leader xs (n + 1))[(seqRunLog leader xs n).length] = propItem :=
-          by simp [hlog_succ']
-        have htr_n := he n
-        rw [hact] at htr_n
-        rcases htr_n with ⟨_, hstep_n⟩
-        have hns := (seqInv_runLog hs0 he n).nextSlot_eq
+        rcases hact ▸ he n with ⟨_, hstep_n⟩
         refine ⟨n, Nat.lt_succ_self n, ?_⟩
-        rw [hget_item, hstep_n]
-        simp only [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
-          ↓reduceIte, hns, Multiset.mem_add, Multiset.mem_map]
-        exact Or.inr ⟨⟨q, .ordered (seqRunLog leader xs n).length propItem⟩,
-          ⟨q, Finset.mem_def.mp (Finset.mem_univ q), rfl⟩, rfl⟩
+        rw [hstep_n]
+        simp [hlen, zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent,
+          (seqInv_runLog hs0 he n).nextSlot_eq]
 
 /-- Core liveness helper: in any `0`-admissible run, every message assigned a slot
 `m < (seqRunLog leader xs K).length` is eventually delivered at every process `q`. -/
@@ -670,82 +600,38 @@ private theorem zeroFaultTotalOrderAlg_eventually_delivers_slot
   have hfair_q := bcastProcFair_of_admissibleZero hadm q
   rcases hadm with ⟨hs0, he, _, _⟩
   have hex_recv : ∀ i : Fin (m + 1),
-      ∃ j, xs j =
-          some ⟨q, Sum.inr (.ordered i.val ((seqRunLog leader xs K)[i.val]'(by omega)))⟩ := by
-    intro i
+      ∃ j, xs j = some ⟨q, Sum.inr (.ordered i.val
+        ((seqRunLog leader xs K)[i.val]'(by omega)))⟩ := fun i => by
     obtain ⟨t, _, hmsg⟩ := seqRunLog_ordered_sent hs0 he q K i.val (by omega)
     obtain ⟨j, _, hxj⟩ := hfair_q _ rfl (t + 1) hmsg
     exact ⟨j, hxj⟩
   choose jFn hjFn using hex_recv
   obtain ⟨iMax, _, hiMax⟩ :=
     Finset.exists_max_image (Finset.univ : Finset (Fin (m + 1))) jFn Finset.univ_nonempty
-  let jStar := jFn iMax
-  have htr_star := he jStar
-  rw [hjFn iMax] at htr_star
-  rcases htr_star with ⟨_, hstep_star⟩
-  have hinv_star := seqInv_runLog hs0 he jStar
-  have hinv_next := seqInv_runLog hs0 he (jStar + 1)
-  let itemMax := (seqRunLog leader xs K)[iMax.val]'(by omega)
-  let bufStar : List (SlotEntry P V) := ⟨iMax.val, itemMax⟩ :: ((ss jStar).proc q).state.buf
-  have hall_in_bufStar : ∀ i : Fin (m + 1), (lookupSlot i.val bufStar).isSome := by
-    intro i
-    have hij_le : jFn i ≤ jStar := hiMax i (Finset.mem_univ i)
-    by_cases hlt : jFn i < jStar
-    · have htr_i := he (jFn i)
-      rw [hjFn i] at htr_i
-      rcases htr_i with ⟨_, hstep_i⟩
-      have hin_next : ⟨i.val, (seqRunLog leader xs K)[i.val]'(by omega)⟩ ∈
-          ((ss (jFn i + 1)).proc q).state.buf := by
-        rw [hstep_i]
-        simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
-      have hin_jStar := seqBuf_mono he (Nat.succ_le_of_lt hlt) q _ hin_next
-      exact lookupSlot_isSome_of_mem (List.mem_cons_of_mem _ hin_jStar)
-    · have hxs_eq : xs (jFn i) = xs jStar := congrArg xs (by omega : jFn i = jStar)
-      rw [hjFn i, hjFn iMax] at hxs_eq
-      simp only [Option.some.injEq, BcastEvent.mk.injEq, Sum.inr.injEq,
-        SeqMsg.ordered.injEq] at hxs_eq
-      have hi_eq : i = iMax := Fin.ext hxs_eq.2.1
-      subst hi_eq
-      exact lookupSlot_isSome_of_mem List.mem_cons_self
-  have hbufStar_eq : ((ss (jStar + 1)).proc q).state.buf = bufStar := by
-    rw [hstep_star]
-    simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, bufStar, itemMax]
-  have hstepLog_star : seqRunLog leader xs (jStar + 1) = seqRunLog leader xs jStar := by
-    change seqStepLog leader (seqRunLog leader xs jStar) (xs jStar) = seqRunLog leader xs jStar
-    rw [hjFn iMax]
-    rfl
-  have hbufStar_wf : ∀ entry ∈ bufStar,
-      ∃ h : entry.slot < (seqRunLog leader xs jStar).length,
-        (seqRunLog leader xs jStar)[entry.slot] = entry.item := by
-    rw [← hstepLog_star, ← hbufStar_eq]
-    exact hinv_next.buf_wf q
-  have hnone_res := drainConsecutive_stops_none hbufStar_wf (hinv_star.nextDeliver_le q)
-  let resNext := (drainConsecutive ((ss jStar).proc q).state.nextDeliver
-    (bufStar.length + 1) bufStar).nextDeliver
-  have hm_lt_res : m < resNext := by
+  let K' := max K (jFn iMax + 1)
+  have hinv := seqInv_runLog hs0 he K'
+  have hm_lt_nd : m < ((ss K').proc q).state.nextDeliver := by
     by_contra hge
-    have hisSome := hall_in_bufStar ⟨resNext, by omega⟩
-    change (lookupSlot resNext bufStar).isSome = true at hisSome
-    rw [hnone_res] at hisSome
+    let idx : Fin (m + 1) := ⟨((ss K').proc q).state.nextDeliver, by omega⟩
+    rcases hjFn idx ▸ he (jFn idx) with ⟨_, hstep⟩
+    have hin : ⟨idx.val, (seqRunLog leader xs K)[idx.val]'(by omega)⟩ ∈
+        ((ss (jFn idx + 1)).proc q).state.buf := by
+      rw [hstep]
+      simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
+    have hle : jFn idx + 1 ≤ K' := le_trans (Nat.succ_le_succ (hiMax idx (Finset.mem_univ _)))
+      (Nat.le_max_right _ _)
+    have hisSome := lookupSlot_isSome_of_mem (seqBuf_mono he hle q _ hin)
+    rw [hinv.buf_drained q] at hisSome
     cases hisSome
-  have hnd_star1 : ((ss (jStar + 1)).proc q).state.nextDeliver = resNext := by
-    rw [hstep_star]
-    simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent, bufStar, itemMax, resNext]
-  have hres_le_len : resNext ≤ (seqRunLog leader xs (jStar + 1)).length :=
-    hnd_star1 ▸ hinv_next.nextDeliver_le q
-  have hprefK := seqRunLog_prefix leader xs (Nat.le_max_left K (jStar + 1))
-  have hprefJ := seqRunLog_prefix leader xs (Nat.le_max_right K (jStar + 1))
-  have hm_lt_j : m < (seqRunLog leader xs (jStar + 1)).length := by omega
-  have hget_eq : (seqRunLog leader xs K)[m] = (seqRunLog leader xs (jStar + 1))[m] :=
-    (hprefK.getElem hm).trans (hprefJ.getElem hm_lt_j).symm
-  refine ⟨jStar + 1, ?_⟩
-  rw [hinv_next.delivered_eq q, hnd_star1, hget_eq]
-  have htake_get :
-      ((seqRunLog leader xs (jStar + 1)).take resNext)[m]'(by simp; omega) =
-        (seqRunLog leader xs (jStar + 1))[m] :=
-    List.getElem_take
-  rw [← htake_get]
-  exact List.getElem_mem _
+  have hpref : seqRunLog leader xs K <+: seqRunLog leader xs K' :=
+    seqRunLog_prefix leader xs (Nat.le_max_left K (jFn iMax + 1))
+  refine ⟨K', ?_⟩
+  rw [hinv.delivered_eq q, hpref.getElem hm]
+  have hlen : m < ((seqRunLog leader xs K').take ((ss K').proc q).state.nextDeliver).length := by
+    have := hpref.length_le
+    simp only [List.length_take]
+    omega
+  simpa [List.getElem_take] using List.getElem_mem hlen
 
 /-! ### Broadcast specification properties for `zeroFaultTotalOrderAlg` -/
 
@@ -756,34 +642,23 @@ private theorem zeroFaultTotalOrderAlg_validity
   intro inp ss xs hadm p _
   have hfair_p := bcastProcFair_of_admissibleZero hadm p
   have hfair_l := bcastProcFair_of_admissibleZero hadm leader
-  have hs0 := hadm.1
-  have he := hadm.2.1
   have hin0 : (⟨p, Sum.inl (inp p)⟩ : BcastEvent P (SeqMsg P V) V) ∈ (ss 0).msgs := by
-    rw [hs0]
-    simp only [TotalOrderBroadcastAlg.start, Multiset.mem_map]
-    exact ⟨p, Finset.mem_def.mp (Finset.mem_univ p), rfl⟩
+    rw [hadm.1]
+    exact Multiset.mem_map.mpr ⟨p, Finset.mem_univ p, rfl⟩
   obtain ⟨j₁, _, hxj₁⟩ := hfair_p _ rfl 0 hin0
   have hprop_in :
       (⟨leader, Sum.inr (.propose ⟨p, inp p⟩)⟩ : BcastEvent P (SeqMsg P V) V) ∈
         (ss (j₁ + 1)).msgs := by
-    have htr₁ := he j₁
-    rw [hxj₁] at htr₁
-    rcases htr₁ with ⟨_, hstep₁⟩
+    rcases hxj₁ ▸ hadm.2.1 j₁ with ⟨_, hstep₁⟩
     rw [hstep₁]
     simp [zeroFaultTotalOrderAlg, TotalOrderBroadcastAlg.recvEvent]
   obtain ⟨j₂, _, hxj₂⟩ := hfair_l _ rfl (j₁ + 1) hprop_in
-  have hlog_j₂ : seqRunLog leader xs (j₂ + 1) = seqRunLog leader xs j₂ ++ [⟨p, inp p⟩] := by
-    change seqStepLog leader (seqRunLog leader xs j₂) (xs j₂) =
-      seqRunLog leader xs j₂ ++ [⟨p, inp p⟩]
-    rw [hxj₂]
-    simp [seqStepLog]
-  have hm_lt : (seqRunLog leader xs j₂).length < (seqRunLog leader xs (j₂ + 1)).length := by
-    simp [hlog_j₂]
-  have hget_m : (seqRunLog leader xs (j₂ + 1))[(seqRunLog leader xs j₂).length] = ⟨p, inp p⟩ := by
-    simp [hlog_j₂]
+  have hlog : seqRunLog leader xs (j₂ + 1) = seqRunLog leader xs j₂ ++ [⟨p, inp p⟩] := by
+    change seqStepLog leader (seqRunLog leader xs j₂) (xs j₂) = _
+    simp [hxj₂, seqStepLog]
   obtain ⟨k', hk'⟩ := zeroFaultTotalOrderAlg_eventually_delivers_slot hadm
-    (j₂ + 1) (seqRunLog leader xs j₂).length hm_lt p
-  exact ⟨k', hget_m ▸ hk'⟩
+    (j₂ + 1) (seqRunLog leader xs j₂).length (by simp [hlog]) p
+  exact ⟨k', by simpa [hlog] using hk'⟩
 
 /-- One-shot `Integrity` (`0` faults) for `zeroFaultTotalOrderAlg leader`. -/
 private theorem zeroFaultTotalOrderAlg_integrity

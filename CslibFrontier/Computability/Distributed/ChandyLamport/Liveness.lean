@@ -104,17 +104,10 @@ theorem snapState_stable_tr [DecidableEq P] [DecidableRel sys.graph.Adj]
   cases a with
   | stutter => exact hs
   | app e => exact (applyApp_snapState S₁ e p).trans hs
-  | initiateSnapshot q =>
-    have hpq : p ≠ q := by
-      rintro rfl
-      rw [hen] at hs
-      cases hs
-    simp [stepSnap, applyInitiate, hpq, hs]
-  | recvMarker src dest =>
-    simp only [stepSnap, applyRecvMarker]
-    rcases eq_or_ne p dest with rfl | hpd
-    · simp [hs]
-    · split <;> simp [hpd, hs]
+  | initiateSnapshot q => by_cases hpq : p = q <;> simp_all [stepSnap, applyInitiate, EnabledSnap]
+  | recvMarker _ dest =>
+    cases h : (S₁.proc dest).snapState <;> by_cases hpd : p = dest <;>
+      simp_all [stepSnap, applyRecvMarker]
 
 private theorem snapState_isSome_omega [DecidableEq P] [DecidableRel sys.graph.Adj]
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
@@ -137,25 +130,15 @@ theorem chanRec_done_stable_tr [DecidableEq P] [DecidableRel sys.graph.Adj]
   cases a with
   | stutter => exact hd
   | app e =>
-    simp only [stepSnap]
     cases e with
-    | internal r st' sent =>
-      rcases eq_or_ne p r with rfl | hpr <;> simp_all [SnapGlobalState.applyApp]
-    | recv src dest msg st' sent =>
-      rcases eq_or_ne p dest with rfl | hpd <;> rcases eq_or_ne q src with rfl | hqs <;>
-        simp_all [SnapGlobalState.applyApp, ChannelRec.recordApp]
-  | initiateSnapshot r =>
-    have hpr : p ≠ r := by
-      rintro rfl
-      rw [hen] at hs
-      simp at hs
-    simp [stepSnap, applyInitiate, hpr, hd]
+    | internal r _ _ => by_cases hpr : p = r <;> simp_all [stepSnap, SnapGlobalState.applyApp]
+    | recv src dest _ _ _ =>
+      by_cases hpd : p = dest <;> by_cases hqs : q = src <;>
+        simp_all [stepSnap, SnapGlobalState.applyApp, ChannelRec.recordApp]
+  | initiateSnapshot r => by_cases hpr : p = r <;> simp_all [stepSnap, applyInitiate, EnabledSnap]
   | recvMarker src dest =>
-    simp only [stepSnap, applyRecvMarker]
-    rcases eq_or_ne p dest with rfl | hpd
-    · obtain ⟨s_p, hs_p⟩ := Option.isSome_iff_exists.mp hs
-      rcases eq_or_ne q src with rfl | hqs <;> simp_all [ChannelRec.msgs]
-    · split <;> simp [hpd, hd]
+    cases h : (S₁.proc dest).snapState <;> by_cases hpd : p = dest <;>
+      by_cases hqs : q = src <;> simp_all [stepSnap, applyRecvMarker, ChannelRec.msgs]
 
 private theorem chanRec_isDone_omega [DecidableEq P] [DecidableRel sys.graph.Adj]
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
@@ -184,40 +167,21 @@ private lemma chan_step_eq_append [DecidableEq P] [DecidableRel sys.graph.Adj]
   cases a with
   | stutter => exact ⟨[], by simp [stepSnap, SnapEvent.deliversOn]⟩
   | initiateSnapshot r =>
-    refine ⟨if q = r ∧ sys.graph.Adj r p then [.marker] else [], ?_⟩
-    by_cases h : q = r ∧ sys.graph.Adj r p <;>
-      simp [stepSnap, applyInitiate, SnapEvent.deliversOn, h]
+    exact ⟨if q = r ∧ sys.graph.Adj r p then [.marker] else [], by
+      by_cases h : q = r ∧ sys.graph.Adj r p <;>
+        simp [stepSnap, applyInitiate, SnapEvent.deliversOn, h]⟩
   | recvMarker src dest =>
-    have hiff : (src = q ∧ dest = p) ↔ (q = src ∧ p = dest) := by
-      constructor <;> rintro ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
-    simp only [stepSnap, applyRecvMarker, SnapEvent.deliversOn, hiff]
-    cases (S₁.proc dest).snapState
-    · refine ⟨if q = dest ∧ sys.graph.Adj dest p then [.marker] else [], ?_⟩
-      by_cases h : q = dest ∧ sys.graph.Adj dest p <;> simp [h]
+    have hiff : (src = q ∧ dest = p) ↔ (q = src ∧ p = dest) := by grind
+    cases h : (S₁.proc dest).snapState <;>
+      simp only [stepSnap, applyRecvMarker, SnapEvent.deliversOn, h, hiff]
+    · exact ⟨if q = dest ∧ sys.graph.Adj dest p then [.marker] else [], by
+        by_cases h₂ : q = dest ∧ sys.graph.Adj dest p <;> simp [h₂]⟩
     · exact ⟨[], by simp⟩
   | app e =>
-    refine ⟨if q = e.actor then (outgoingTo e.sent p).map WireMsg.app else [], ?_⟩
-    rw [stepSnap, applyApp_chan]
     have hiff : e.popsFrom q p ↔ (SnapEvent.app e).deliversOn q p := by
-      cases e with
-      | internal _ _ _ => rfl
-      | recv _ _ _ _ _ =>
-        simp only [Event.popsFrom, SnapEvent.deliversOn]
-        constructor <;> rintro ⟨rfl, rfl⟩ <;> exact ⟨rfl, rfl⟩
-    simp [hiff]
-
-private lemma chan_prefix_until_delivery [DecidableEq P] [DecidableRel sys.graph.Adj]
-    {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
-    (hexec : sys.snapLts.OmegaExecution ss xs) {q p : P} {k d : ℕ}
-    (hnone : ∀ i < d, ¬ (xs (k + i)).deliversOn q p) :
-    ∃ extra, (ss (k + d)).chan q p = (ss k).chan q p ++ extra := by
-  induction d with
-  | zero => exact ⟨[], by simp⟩
-  | succ d ih =>
-    obtain ⟨ex₁, hex₁⟩ := ih fun i hi => hnone i (Nat.lt_succ_of_lt hi)
-    obtain ⟨ex₂, hex₂⟩ := sys.chan_step_eq_append (q := q) (p := p) (hexec (k + d))
-    simp only [hnone d (Nat.lt_succ_self d), ↓reduceIte] at hex₂
-    exact ⟨ex₁ ++ ex₂, by rw [Nat.add_succ, hex₂, hex₁, List.append_assoc]⟩
+      cases e <;> grind [Event.popsFrom, SnapEvent.deliversOn]
+    exact ⟨if q = e.actor then (outgoingTo e.sent p).map WireMsg.app else [],
+      by simp [stepSnap, applyApp_chan, hiff]⟩
 
 /-- Under channel fairness, a non-empty channel is eventually delivered from, and until then it
 only grows at the back. -/
@@ -225,62 +189,41 @@ private lemma exists_delivery_prefix [DecidableEq P] [DecidableRel sys.graph.Adj
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
     (hexec : sys.snapLts.OmegaExecution ss xs) (hfair : FairChannels ss xs)
     {q p : P} {k : ℕ} (hne : (ss k).chan q p ≠ []) :
-    ∃ d extra, (xs (k + d)).deliversOn q p ∧ (ss (k + d)).chan q p = (ss k).chan q p ++ extra := by
-  have hex_del : ∃ d, (xs (k + d)).deliversOn q p := by
-    obtain ⟨j, hkj, hj⟩ := hfair q p k hne
-    exact ⟨j - k, by rwa [Nat.add_sub_cancel' hkj]⟩
-  obtain ⟨extra, hextra⟩ :=
-    sys.chan_prefix_until_delivery hexec fun i hi => Nat.find_min hex_del hi
-  exact ⟨_, extra, Nat.find_spec hex_del, hextra⟩
+    ∃ j extra, k ≤ j ∧ (xs j).deliversOn q p ∧ (ss j).chan q p = (ss k).chan q p ++ extra := by
+  have hex := hfair q p k hne
+  obtain ⟨hkj, hj⟩ := Nat.find_spec hex
+  obtain ⟨extra, hextra⟩ := omega_persist_of_not_serves
+    (Q := fun S => ∃ extra, S.chan q p = (ss k).chan q p ++ extra) (Done := (·.deliversOn q p))
+    (fun htr ⟨e₁, he₁⟩ hnd => let ⟨e₂, he₂⟩ := sys.chan_step_eq_append (q := q) (p := p) htr
+      ⟨e₁ ++ e₂, by simp_all [List.append_assoc]⟩)
+    hexec hkj ⟨[], by simp⟩ fun _ hki hi hdel => Nat.find_min hex hi ⟨hki, hdel⟩
+  exact ⟨_, extra, hkj, hj, hextra⟩
 
 private lemma marker_eventually_delivered [DecidableEq P] [DecidableRel sys.graph.Adj]
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
     (hexec : sys.snapLts.OmegaExecution ss xs) (hfair : FairChannels ss xs)
-    {q p : P} :
-    ∀ n k (pre suf : List (WireMsg M)),
-      pre.length = n →
-      (ss k).chan q p = pre ++ .marker :: suf →
-      ∃ j, k ≤ j ∧ ((ss j).proc p).snapState.isSome = true ∧
-        (((ss j).proc p).chanRec q).isDone = true := by
-  intro n
-  induction n with
-  | zero =>
-    intro k pre suf hlen hch
-    obtain rfl := List.eq_nil_of_length_eq_zero hlen
-    obtain ⟨d, extra, hd_spec, hextra⟩ :=
+    {q p : P} (pre suf : List (WireMsg M)) (k : ℕ)
+    (hch : (ss k).chan q p = pre ++ .marker :: suf) :
+    ∃ j, k ≤ j ∧ ((ss j).proc p).snapState.isSome = true ∧
+      (((ss j).proc p).chanRec q).isDone = true := by
+  induction pre generalizing k suf with
+  | nil =>
+    obtain ⟨j, ex, hkj, hdel, hex⟩ :=
       sys.exists_delivery_prefix hexec hfair (q := q) (p := p) (k := k) (by simp [hch])
-    rw [hch, List.nil_append, List.cons_append] at hextra
-    obtain ⟨hen, hstep⟩ := hexec (k + d)
-    cases hxd : xs (k + d) with
-    | stutter | initiateSnapshot _ =>
-      rw [hxd] at hd_spec
-      exact False.elim hd_spec
-    | app e =>
-      rw [hxd] at hd_spec hen
-      cases e with
-      | internal _ _ _ => exact False.elim hd_spec
-      | recv u v msg _ _ =>
-        rcases hd_spec with ⟨rfl, rfl⟩
-        simpa [hextra] using hen.2.1
-    | recvMarker u v =>
-      rw [hxd] at hd_spec hstep
-      rcases hd_spec with ⟨rfl, rfl⟩
-      refine ⟨k + d + 1, by omega, ?_⟩
-      rw [hstep]
-      dsimp only [stepSnap, applyRecvMarker]
-      cases ((ss (k + d)).proc v).snapState <;> simp [ChannelRec.isDone]
-  | succ n ih =>
-    rintro k (_ | ⟨w, pre'⟩) suf hlen hch
-    · simp at hlen
-    obtain ⟨d, ex₁, hd_spec, hex₁⟩ :=
+    obtain ⟨hen, hstep⟩ := hexec j
+    rcases hxj : xs j with ⟨_ | ⟨u, v, _, _, _⟩⟩ | _ | ⟨u, v⟩ | _ <;>
+      simp only [hxj, SnapEvent.deliversOn] at hdel hen hstep
+    · simp [EnabledSnap, hex, hch, hdel.1, hdel.2] at hen
+    · rcases hdel with ⟨rfl, rfl⟩
+      exact ⟨j + 1, by omega, by
+        cases h : ((ss j).proc v).snapState <;>
+          simp [hstep, stepSnap, applyRecvMarker, h, ChannelRec.isDone]⟩
+  | cons _ _ ih =>
+    obtain ⟨j, ex₁, hkj, hdel, hex₁⟩ :=
       sys.exists_delivery_prefix hexec hfair (q := q) (p := p) (k := k) (by simp [hch])
-    obtain ⟨ex₂, hex₂⟩ := sys.chan_step_eq_append (q := q) (p := p) (hexec (k + d))
-    simp only [hd_spec, ↓reduceIte] at hex₂
-    obtain ⟨j, hkj, hjs, hjd⟩ := ih (k + d + 1) pre' (suf ++ ex₁ ++ ex₂) (by simpa using hlen)
-      (by
-        rw [hex₂, hex₁, hch]
-        simp)
-    exact ⟨j, by omega, hjs, hjd⟩
+    obtain ⟨ex₂, hex₂⟩ := sys.chan_step_eq_append (q := q) (p := p) (hexec j)
+    obtain ⟨j', _, hjs, hjd⟩ := ih (suf ++ ex₁ ++ ex₂) (j + 1) (by simp_all)
+    exact ⟨j', by omega, hjs, hjd⟩
 
 private lemma edge_propagation [DecidableEq P] [DecidableRel sys.graph.Adj]
     {ss : ωSequence (SnapGlobalState P S M)} {xs : ωSequence (SnapEvent P S M)}
@@ -290,11 +233,10 @@ private lemma edge_propagation [DecidableEq P] [DecidableRel sys.graph.Adj]
     (hq : ((ss k).proc q).snapState.isSome = true) :
     ∃ j, k ≤ j ∧ ((ss j).proc p).snapState.isSome = true ∧
       (((ss j).proc p).chanRec q).isDone = true := by
-  have hinv_k : sys.SnapInv (ss k) :=
-    sys.snapInv_mTr hpre₀ (hexec.extract_mTr (Nat.zero_le k))
-  rcases hinv_k.recordedSrc q p hq hadj with ⟨hmem, _⟩ | ⟨_, hp_some, ⟨sv, hsv⟩⟩
+  rcases (sys.snapInv_mTr hpre₀ (hexec.extract_mTr (Nat.zero_le k))).recordedSrc q p hq hadj with
+    ⟨hmem, _⟩ | ⟨_, hp_some, _, hsv⟩
   · obtain ⟨pre, suf, hsplit⟩ := List.append_of_mem hmem
-    exact sys.marker_eventually_delivered hexec hfair pre.length k pre suf rfl hsplit
+    exact sys.marker_eventually_delivered hexec hfair pre suf k hsplit
   · exact ⟨k, le_rfl, hp_some, by simp [hsv, ChannelRec.isDone]⟩
 
 private lemma path_propagation [DecidableEq P] [DecidableRel sys.graph.Adj]
@@ -306,7 +248,7 @@ private lemma path_propagation [DecidableEq P] [DecidableRel sys.graph.Adj]
     ∃ k, k₀ ≤ k ∧ ((ss k).proc p).snapState.isSome = true := by
   induction hpath with
   | refl => exact ⟨k₀, le_rfl, hp₀⟩
-  | @tail u v _ hadj ih =>
+  | tail _ hadj ih =>
     obtain ⟨k₁, hk₀₁, hu⟩ := ih
     obtain ⟨k₂, hk₁₂, hv, _⟩ := sys.edge_propagation hpre₀ hexec hfair hadj hu
     exact ⟨k₂, hk₀₁.trans hk₁₂, hv⟩
@@ -328,29 +270,21 @@ theorem snapshot_liveness [Finite P] [DecidableEq P] [DecidableRel sys.graph.Adj
   cases nonempty_fintype P
   choose f_proc hf_proc using fun p => sys.path_propagation hpre₀ hexec hfair (hsc p₀ p) hinit
   let K₁ := max k₀ (Finset.univ.sup f_proc)
-  have hK₁_all (p : P) : ((ss K₁).proc p).snapState.isSome = true :=
+  have hK₁ (p : P) : ((ss K₁).proc p).snapState.isSome = true :=
     sys.snapState_isSome_omega hexec
-      ((Finset.le_sup (f := f_proc) (Finset.mem_univ p)).trans (le_max_right _ _)) (hf_proc p).2
-  have hinv_K₁ : sys.SnapInv (ss K₁) :=
-    sys.snapInv_mTr hpre₀ (hexec.extract_mTr (Nat.zero_le K₁))
-  have hedge_ev : ∀ qp : P × P,
-      ∃ j, K₁ ≤ j ∧ (((ss j).proc qp.2).chanRec qp.1).isDone = true := by
-    rintro ⟨q, p⟩
-    by_cases hadj : sys.graph.Adj q p
-    · obtain ⟨j, hKj, _, hdone⟩ := sys.edge_propagation hpre₀ hexec hfair hadj (hK₁_all q)
-      exact ⟨j, hKj, hdone⟩
-    · have hdone := (hinv_K₁.nonEdge q p hadj).2 (hK₁_all p)
-      exact ⟨K₁, le_rfl, by simp [hdone, ChannelRec.isDone]⟩
-  choose f_edge hf_edge using hedge_ev
-  let K := max K₁ ((Finset.univ : Finset (P × P)).sup f_edge)
-  refine ⟨K, (le_max_left _ _).trans (le_max_left _ _), fun k hKk =>
-    ⟨fun p => sys.snapState_isSome_omega hexec ((le_max_left _ _).trans hKk) (hK₁_all p),
-     fun q p => ?_⟩⟩
-  have hfj_le : f_edge (q, p) ≤ K :=
-    (Finset.le_sup (f := f_edge) (Finset.mem_univ (q, p))).trans (le_max_right _ _)
-  have hs_fj : ((ss (f_edge (q, p))).proc p).snapState.isSome = true :=
-    sys.snapState_isSome_omega hexec (hf_edge (q, p)).1 (hK₁_all p)
-  exact sys.chanRec_isDone_omega hexec (hfj_le.trans hKk) hs_fj (hf_edge (q, p)).2
+      (le_max_of_le_right (Finset.le_sup (Finset.mem_univ p))) (hf_proc p).2
+  have hinv := sys.snapInv_mTr hpre₀ (hexec.extract_mTr (Nat.zero_le K₁))
+  choose f_edge hf_edge using fun qp : P × P =>
+    show ∃ j, K₁ ≤ j ∧ (((ss j).proc qp.2).chanRec qp.1).isDone = true from
+      if hadj : sys.graph.Adj qp.1 qp.2 then
+        let ⟨j, hKj, _, hdone⟩ := sys.edge_propagation hpre₀ hexec hfair hadj (hK₁ qp.1)
+        ⟨j, hKj, hdone⟩
+      else ⟨K₁, le_rfl, by simp [(hinv.nonEdge qp.1 qp.2 hadj).2 (hK₁ qp.2), ChannelRec.isDone]⟩
+  exact ⟨max K₁ ((Finset.univ : Finset (P × P)).sup f_edge), le_max_of_le_left (le_max_left _ _),
+    fun k hk => ⟨fun p => sys.snapState_isSome_omega hexec (le_trans (le_max_left _ _) hk) (hK₁ p),
+      fun q p => sys.chanRec_isDone_omega hexec
+        (le_trans (le_max_of_le_right (Finset.le_sup (Finset.mem_univ (q, p)))) hk)
+        (sys.snapState_isSome_omega hexec (hf_edge (q, p)).1 (hK₁ p)) (hf_edge (q, p)).2⟩⟩
 
 /-- Specialization of `snapshot_liveness` to the complete directed network `sys.graph = ⊤`. -/
 theorem snapshot_liveness_complete [Finite P] [DecidableEq P] [DecidableRel sys.graph.Adj]
@@ -376,42 +310,6 @@ end System
 
 /-! #### Round-robin channel-draining scheduler -/
 
-private noncomputable def deliverHeadStep {P S M : Type*} [DecidableEq P]
-    (sys : System P S M) [DecidableRel sys.graph.Adj]
-    (hinp : sys.InputEnabled) (S_aug : SnapGlobalState P S M)
-    (src dest : P) (hadj : sys.graph.Adj src dest) :
-    Option (SnapEvent P S M × SnapGlobalState P S M) :=
-  match S_aug.chan src dest with
-  | [] => none
-  | .marker :: _ =>
-    some (.recvMarker src dest, sys.stepSnap S_aug (.recvMarker src dest))
-  | .app msg :: _ =>
-    let h := hinp src dest hadj (S_aug.proc dest).appState msg
-    let st' := h.choose
-    let sent := h.choose_spec.choose
-    let a := SnapEvent.app (.recv src dest msg st' sent)
-    some (a, sys.stepSnap S_aug a)
-
-private lemma deliverHeadStep_spec {P S M : Type*} [DecidableEq P]
-    (sys : System P S M) [DecidableRel sys.graph.Adj]
-    (hinp : sys.InputEnabled) {S_aug : SnapGlobalState P S M}
-    {src dest : P} (hadj : sys.graph.Adj src dest) (hne : S_aug.chan src dest ≠ []) :
-    ∃ a S_aug',
-      deliverHeadStep sys hinp S_aug src dest hadj = some (a, S_aug') ∧
-      sys.snapLts.Tr S_aug a S_aug' ∧
-      a.deliversOn src dest := by
-  unfold deliverHeadStep
-  cases hch : S_aug.chan src dest with
-  | nil => exact absurd hch hne
-  | cons w ws =>
-    cases w with
-    | marker =>
-      exact ⟨.recvMarker src dest, _, rfl, ⟨⟨hadj, by simp [hch]⟩, rfl⟩, ⟨rfl, rfl⟩⟩
-    | app msg =>
-      let h := hinp src dest hadj (S_aug.proc dest).appState msg
-      have hspec := h.choose_spec.choose_spec
-      refine ⟨_, _, rfl, ⟨⟨hadj, by simp [hch], hspec.1, hspec.2⟩, rfl⟩, ⟨rfl, rfl⟩⟩
-
 private noncomputable def drainEdges {P S M : Type*} [DecidableEq P]
     (sys : System P S M) [DecidableRel sys.graph.Adj]
     (hinp : sys.InputEnabled) (S_aug : SnapGlobalState P S M) :
@@ -419,13 +317,17 @@ private noncomputable def drainEdges {P S M : Type*} [DecidableEq P]
   | [] => ([], S_aug)
   | (src, dest) :: es =>
     if hadj : sys.graph.Adj src dest then
-      match deliverHeadStep sys hinp S_aug src dest hadj with
-      | none => drainEdges sys hinp S_aug es
-      | some (a, S₁) =>
-        let r := drainEdges sys hinp S₁ es
+      match S_aug.chan src dest with
+      | [] => drainEdges sys hinp S_aug es
+      | .marker :: _ =>
+        let r := drainEdges sys hinp (sys.stepSnap S_aug (.recvMarker src dest)) es
+        (.recvMarker src dest :: r.1, r.2)
+      | .app msg :: _ =>
+        let h := hinp src dest hadj (S_aug.proc dest).appState msg
+        let a := SnapEvent.app (.recv src dest msg h.choose h.choose_spec.choose)
+        let r := drainEdges sys hinp (sys.stepSnap S_aug a) es
         (a :: r.1, r.2)
-    else
-      drainEdges sys hinp S_aug es
+    else drainEdges sys hinp S_aug es
 
 private lemma drainEdges_spec {P S M : Type*} [DecidableEq P]
     (sys : System P S M) [DecidableRel sys.graph.Adj]
@@ -437,34 +339,37 @@ private lemma drainEdges_spec {P S M : Type*} [DecidableEq P]
     ∀ src dest, (src, dest) ∈ es → S_aug.chan src dest ≠ [] →
       ∃ a ∈ r.1, a.deliversOn src dest := by
   induction es generalizing S_aug with
-  | nil =>
-    exact ⟨.refl, hwf, fun _ _ hm => False.elim (List.not_mem_nil hm)⟩
-  | cons hd es ih =>
-    rcases hd with ⟨u, v⟩
-    by_cases hempty : S_aug.chan u v = []
-    · have hdr : drainEdges sys hinp S_aug ((u, v) :: es) = drainEdges sys hinp S_aug es := by
-        by_cases hadj : sys.graph.Adj u v <;> simp [drainEdges, hadj, deliverHeadStep, hempty]
-      rw [hdr]
-      obtain ⟨hmtr, hwf', hmem⟩ := ih S_aug hwf
-      refine ⟨hmtr, hwf', fun src dest hin hne => ?_⟩
-      rcases List.mem_cons.mp hin with ⟨rfl, rfl⟩ | hin'
-      · exact absurd hempty hne
-      · exact hmem src dest hin' hne
-    · have hadj : sys.graph.Adj u v :=
-        if h : sys.graph.Adj u v then h else absurd (hwf u v h) hempty
-      obtain ⟨a₀, S₁, hdel, htr₀, hdel₀⟩ := deliverHeadStep_spec sys hinp hadj hempty
-      simp only [drainEdges, hadj, ↓reduceDIte, hdel]
-      have hwf₁ := sys.wellFormedSnapChan_mTr (LTS.MTr.single sys.snapLts htr₀) hwf
-      obtain ⟨hmtr, hwf₂, hmem⟩ := ih S₁ hwf₁
-      refine ⟨.stepL htr₀ hmtr, hwf₂, fun src dest hin hne => ?_⟩
-      rcases List.mem_cons.mp hin with ⟨rfl, rfl⟩ | hin'
-      · exact ⟨a₀, List.mem_cons_self, hdel₀⟩
-      by_cases hd : a₀.deliversOn src dest
-      · exact ⟨a₀, List.mem_cons_self, hd⟩
-      obtain ⟨extra, hex⟩ := sys.chan_step_eq_append (q := src) (p := dest) htr₀
-      simp only [hd, ↓reduceIte] at hex
-      exact (hmem src dest hin' (hex ▸ List.append_ne_nil_of_left_ne_nil hne extra)).imp
-        fun _ ⟨ha₂, hdel₂⟩ => ⟨List.mem_cons_of_mem a₀ ha₂, hdel₂⟩
+  | nil => exact ⟨.refl, hwf, by simp⟩
+  | cons uv es ih =>
+    rcases uv with ⟨u, v⟩
+    let Q (r : List (SnapEvent P S M) × SnapGlobalState P S M) :=
+      sys.snapLts.MTr S_aug r.1 r.2 ∧ sys.WellFormedSnapChan r.2 ∧
+        ∀ src dest, (src, dest) ∈ (u, v) :: es → S_aug.chan src dest ≠ [] →
+          ∃ a ∈ r.1, a.deliversOn src dest
+    have hskip (hemp : S_aug.chan u v = []) : Q (drainEdges sys hinp S_aug es) :=
+      let ⟨hmtr, hwf', hmem⟩ := ih S_aug hwf
+      ⟨hmtr, hwf', fun src dest hin hne => (List.mem_cons.mp hin).elim
+        (fun h => absurd ((Prod.mk.inj h).1 ▸ (Prod.mk.inj h).2 ▸ hemp) hne) (hmem src dest · hne)⟩
+    have hstep (a : SnapEvent P S M) (hen : sys.EnabledSnap S_aug a) (hd : a.deliversOn u v) :
+        let r := drainEdges sys hinp (sys.stepSnap S_aug a) es
+        Q (a :: r.1, r.2) := by
+      have htr : sys.snapLts.Tr S_aug a (sys.stepSnap S_aug a) := ⟨hen, rfl⟩
+      obtain ⟨hmtr, hwf', hmem⟩ := ih _ (sys.wellFormedSnapChan_mTr (.single _ htr) hwf)
+      refine ⟨.stepL htr hmtr, hwf', fun src dest hin hne => ?_⟩
+      by_cases hda : a.deliversOn src dest
+      · exact ⟨a, List.mem_cons_self, hda⟩
+      · obtain ⟨_, hex⟩ := sys.chan_step_eq_append (q := src) (p := dest) htr
+        exact (hmem src dest ((List.mem_cons.mp hin).resolve_left fun h =>
+          hda ((Prod.mk.inj h).1 ▸ (Prod.mk.inj h).2 ▸ hd)) (by simp_all)).imp
+          fun _ ⟨hb, h⟩ => ⟨List.mem_cons_of_mem a hb, h⟩
+    dsimp only [drainEdges]
+    split_ifs with hadj
+    · rcases hch : S_aug.chan u v with _ | ⟨msg | _, _⟩ <;> dsimp only
+      · exact hskip hch
+      · have h := (hinp u v hadj (S_aug.proc v).appState msg).choose_spec.choose_spec
+        exact hstep (.app (.recv u v msg _ _)) ⟨hadj, by simp [hch], h.1, h.2⟩ ⟨rfl, rfl⟩
+      · exact hstep (.recvMarker u v) ⟨hadj, by simp [hch]⟩ ⟨rfl, rfl⟩
+    · exact hskip (hwf u v hadj)
 
 /-- **Existence of fair infinite executions (non-vacuity of `FairChannels`):** if `sys` is
 input-enabled, every augmented state `S₀` with well-formed channels extends to an infinite execution
@@ -475,22 +380,17 @@ theorem System.InputEnabled.exists_fair_snapOmegaExecution
     {S₀ : SnapGlobalState P S M} (hwf₀ : sys.WellFormedSnapChan S₀) :
     ∃ ss xs, ss 0 = S₀ ∧ sys.snapLts.OmegaExecution ss xs ∧ FairChannels ss xs := by
   cases nonempty_fintype P
-  obtain ⟨ss, xs, h0, hexec, hfair, -⟩ :=
-    exists_fair_omegaExecution_of_phase
-      (lts := sys.snapLts) (Inv := sys.WellFormedSnapChan) (ActPred := fun _ => True)
-      (Pending := fun qp : P × P => fun S => S.chan qp.1 qp.2 ≠ [])
-      (Serves := fun qp a => a.deliversOn qp.1 qp.2)
-      .stutter (fun S => drainEdges sys hinp S (Finset.univ : Finset (P × P)).toList)
-      hwf₀ (fun _ _ => ⟨trivial, rfl⟩) trivial
-      (fun S hwf => by
-        obtain ⟨hmtr, hwf', hmem⟩ :=
-          drainEdges_spec sys hinp S (Finset.univ : Finset (P × P)).toList hwf
-        exact ⟨hmtr, hwf', fun _ _ => trivial, fun qp hne =>
-          hmem qp.1 qp.2 (Finset.mem_toList.mpr (Finset.mem_univ qp)) hne⟩)
-      (fun htr hne hnd => by
-        obtain ⟨extra, hex⟩ := sys.chan_step_eq_append htr
-        rw [ite_eq_right hnd] at hex
-        exact hex ▸ List.append_ne_nil_of_left_ne_nil hne extra)
+  obtain ⟨ss, xs, h0, hexec, hfair, -⟩ := exists_fair_omegaExecution_of_phase
+    (lts := sys.snapLts) (Inv := sys.WellFormedSnapChan) (ActPred := fun _ => True)
+    (Pending := fun qp : P × P => fun S => S.chan qp.1 qp.2 ≠ [])
+    (Serves := fun qp a => a.deliversOn qp.1 qp.2) .stutter
+    (fun S => drainEdges sys hinp S (Finset.univ : Finset (P × P)).toList)
+    hwf₀ (fun _ _ => ⟨trivial, rfl⟩) trivial
+    (fun S hwf => let ⟨hmtr, hwf', hmem⟩ := drainEdges_spec sys hinp S _ hwf
+      ⟨hmtr, hwf', fun _ _ => trivial, fun qp hne => hmem qp.1 qp.2 (by simp) hne⟩)
+    (fun {_ _ _ qp} htr hne hnd =>
+      let ⟨_, hex⟩ := sys.chan_step_eq_append (q := qp.1) (p := qp.2) htr
+      by simp_all)
   exact ⟨ss, xs, h0, hexec, fun src dest k hne => hfair (src, dest) k hne⟩
 
 end Cslib.Distributed.ChandyLamport

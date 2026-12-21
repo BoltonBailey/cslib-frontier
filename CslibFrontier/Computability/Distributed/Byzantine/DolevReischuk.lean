@@ -97,71 +97,16 @@ namespace Cslib.Distributed.Byzantine
 theorem honestAuthNonemptySends_le_correctMessagesSent {P V S : Type*} {dealer : P}
     [Fintype P] [DecidableEq P] (π : AuthProtocol P V S dealer) (F : Finset P)
     (adv : ℕ → P → P → List (SignedChain P V)) (input : V) (R : ℕ) :
-    honestAuthNonemptySends π F adv input R ≤ π.correctMessagesSent F adv input R := by
-  unfold honestAuthNonemptySends AuthProtocol.correctMessagesSent
-  refine Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun j _ => ?_
-  refine (Finset.sum_le_sum fun i _ => ?_).trans
-    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset j Finset.univ)
-      fun _ _ _ => Nat.zero_le _)
-  cases π.send r j (π.state F adv input r j) i <;> simp
+    honestAuthNonemptySends π F adv input R ≤ π.correctMessagesSent F adv input R :=
+  Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun j _ =>
+    (Finset.sum_le_sum fun i _ => by cases π.send r j (π.state F adv input r j) i <;> simp).trans
+      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.erase_subset j _) fun _ _ _ => Nat.zero_le _)
 
 /-! ### Shared combinatorial and silent-trace isolation machinery -/
 
-private lemma bound_eq_sq_div_four (t : ℕ) :
-    ((t + 1) / 2) * (t / 2 + 1) = (t + 1) ^ 2 / 4 := by
-  rcases Nat.even_or_odd t with ⟨k, rfl⟩ | ⟨k, rfl⟩
-  · have h1 : (k + k + 1) / 2 = k := by omega
-    have h2 : (k + k) / 2 = k := by omega
-    have hsq : (k + k + 1) ^ 2 = 4 * (k * (k + 1)) + 1 := by ring
-    rw [h1, h2, hsq]
-    omega
-  · have h1 : (2 * k + 1 + 1) / 2 = k + 1 := by omega
-    have h2 : (2 * k + 1) / 2 = k := by omega
-    have hsq : (2 * k + 1 + 1) ^ 2 = 4 * ((k + 1) * (k + 1)) := by ring
-    rw [h1, h2, hsq]
-    omega
-
-private lemma exists_subset_majority_bool {P : Type*}
-    (U : Finset P) (f : P → Bool) {t : ℕ} (hU : t + 1 ≤ U.card) :
-    ∃ (v_bad : Bool) (A : Finset P),
-      A ⊆ U ∧ A.card = (t + 1) / 2 ∧ ∀ a ∈ A, f a = v_bad := by
-  classical
-  let Utrue := U.filter fun a => f a = true
-  let Ufalse := U.filter fun a => f a = false
-  have hpart : Utrue.card + Ufalse.card = U.card := by
-    simpa [Utrue, Ufalse] using
-      Finset.card_filter_add_card_filter_not (s := U) (p := fun a => f a = true)
-  by_cases h : (t + 1) / 2 ≤ Utrue.card
-  · obtain ⟨A, hAU, hcard⟩ := Finset.exists_subset_card_eq h
-    exact ⟨true, A, hAU.trans (Finset.filter_subset _ _), hcard,
-      fun a ha => (Finset.mem_filter.1 (hAU ha)).2⟩
-  · obtain ⟨A, hAU, hcard⟩ := Finset.exists_subset_card_eq (show (t + 1) / 2 ≤ Ufalse.card by omega)
-    exact ⟨false, A, hAU.trans (Finset.filter_subset _ _), hcard,
-      fun a ha => (Finset.mem_filter.1 (hAU ha)).2⟩
-
-private lemma exists_honest_outside_insert {P : Type*} [Fintype P]
-    {F : Finset P} {t : ℕ} (hF : F.card ≤ t) (ht : t + 2 ≤ Fintype.card P) (a : P) :
-    ∃ h : P, h ≠ a ∧ h ∉ F := by
-  classical
-  have hins : (insert a F).card ≤ t + 1 :=
-    (Finset.card_insert_le _ _).trans (Nat.add_le_add_right hF 1)
-  have hlt_n : (insert a F).card < (Finset.univ : Finset P).card := by
-    rw [Finset.card_univ]
-    omega
-  obtain ⟨h, hh⟩ := Finset.card_pos.1 (show 0 < (Finset.univ \ insert a F).card by finset_card)
-  rw [Finset.mem_sdiff, Finset.mem_insert, not_or] at hh
-  exact ⟨h, hh.2.1, hh.2.2⟩
-
-private lemma decide_value_contradiction {V : Type*} {v₀ v₁ d : V} (hv_ne : v₀ ≠ v₁)
-    (b : Bool) (h_eq : (if b then v₁ else v₀) = d)
-    (h_dec : (open Classical in decide (d = v₀)) = b) : False := by
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_false_iff_not] at h_eq h_dec
-    exact h_dec h_eq.symm
-  · simp only [↓reduceIte, decide_eq_true_eq] at h_eq h_dec
-    exact hv_ne (h_eq.trans h_dec).symm
-
 section SharedSyncIsolation
+
+open Finset
 
 variable {P In Out S M : Type*} [DecidableEq P]
 
@@ -202,69 +147,12 @@ private lemma notMem_syncIsolatedSet_self [Fintype P] (π : SyncProtocol P In Ou
     {A : Finset P} (v₀ v_in : In) (R : ℕ) {a_star : P} (ha_star : a_star ∈ A) :
     a_star ∉ syncIsolatedSet π silent A v₀ v_in R a_star := by
   classical
-  intro hmem
-  rcases Finset.mem_union.1 hmem with h1 | h1
-  · exact (Finset.mem_erase.1 h1).1 rfl
-  · exact (Finset.mem_sdiff.1 (Finset.mem_filter.1 h1).1).2 ha_star
+  simp [syncIsolatedSet, syncIsolatedIn, ha_star]
 
 private lemma mem_syncIsolatedSet_of_mem_A [Fintype P] (π : SyncProtocol P In Out S M) (silent : M)
     {A : Finset P} (v₀ v_in : In) (R : ℕ) {a_star p : P} (hpA : p ∈ A) (hpa : p ≠ a_star) :
     p ∈ syncIsolatedSet π silent A v₀ v_in R a_star :=
   Finset.mem_union_left _ (Finset.mem_erase.2 ⟨hpa, hpA⟩)
-
-private lemma syncIsolatedSet_card_le [Fintype P] (π : SyncProtocol P In Out S M) (silent : M)
-    {A : Finset P} {v₀ v_in : In} {R t : ℕ} {a_star : P} (ha_star : a_star ∈ A)
-    (hA_le : A.card ≤ t) (hS : (syncIsolatedIn π silent A v₀ v_in R a_star).card ≤ t - A.card) :
-    (syncIsolatedSet π silent A v₀ v_in R a_star).card ≤ t := by
-  have h1 : (A.erase a_star).card + (syncIsolatedIn π silent A v₀ v_in R a_star).card ≤
-      (A.card - 1) + (t - A.card) := by
-    rw [Finset.card_erase_of_mem ha_star]
-    exact Nat.add_le_add_left hS _
-  exact (Finset.card_union_le _ _).trans (h1.trans (by omega))
-
-private lemma exists_low_indegree_target [Fintype P] (π : SyncProtocol P In Out S M) (silent : M)
-    (A : Finset P) (v₀ v_in : In) {R t : ℕ}
-    (hlt : honestMessagesSent π silent A (syncSilentAdv π silent v₀) (fun _ => v_in) R <
-      A.card * (t - A.card + 1)) :
-    ∃ a ∈ A, (syncIsolatedIn π silent A v₀ v_in R a).card ≤ t - A.card := by
-  open Classical in
-  let H : Finset P := Finset.univ \ A
-  let S_of : P → Finset P := syncIsolatedIn π silent A v₀ v_in R
-  let f : ℕ → P → P → ℕ := fun r j i =>
-    if π.send r j (π.state A (syncSilentAdv π silent v₀) (fun _ => v_in) r j) i = silent
-    then 0 else 1
-  have hsum_S : ∑ a ∈ A, (S_of a).card ≤
-      ∑ r ∈ Finset.range R, ∑ j ∈ H, ∑ i ∈ Finset.univ.erase j, f r j i := by
-    have hstep : ∀ a ∈ A, (S_of a).card ≤ ∑ j ∈ H, ∑ r ∈ Finset.range R, f r j a := by
-      intro a _
-      calc (S_of a).card
-          = ∑ _j ∈ S_of a, 1 := by simp
-        _ ≤ ∑ j ∈ H, ∑ r ∈ Finset.range R, f r j a := by
-            dsimp only [S_of, syncIsolatedIn]
-            rw [Finset.sum_filter]
-            refine Finset.sum_le_sum fun j _ => ?_
-            split_ifs with hj
-            · obtain ⟨r, hrR, hrne⟩ := hj
-              calc 1 = f r j a := by simp [f, hrne]
-                _ ≤ _ := Finset.single_le_sum (f := fun r => f r j a)
-                    (fun _ _ => Nat.zero_le _) hrR
-            · exact Nat.zero_le _
-    calc ∑ a ∈ A, (S_of a).card
-        ≤ ∑ a ∈ A, ∑ j ∈ H, ∑ r ∈ Finset.range R, f r j a := Finset.sum_le_sum hstep
-      _ = ∑ j ∈ H, ∑ r ∈ Finset.range R, ∑ a ∈ A, f r j a := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
-      _ = ∑ r ∈ Finset.range R, ∑ j ∈ H, ∑ a ∈ A, f r j a := Finset.sum_comm
-      _ ≤ ∑ r ∈ Finset.range R, ∑ j ∈ H, ∑ i ∈ Finset.univ.erase j, f r j i := by
-          refine Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun j hj => ?_
-          have hsub : A ⊆ Finset.univ.erase j := fun a ha =>
-            Finset.mem_erase.2 ⟨fun heq => (Finset.mem_sdiff.1 hj).2 (heq ▸ ha), Finset.mem_univ a⟩
-          exact Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => Nat.zero_le _
-  have hsum_lt : ∑ a ∈ A, (S_of a).card < ∑ _a ∈ A, (t - A.card + 1) := by
-    rw [Finset.sum_const, nsmul_eq_mul]
-    exact lt_of_le_of_lt hsum_S hlt
-  obtain ⟨a, ha, ha_lt⟩ := Finset.exists_lt_of_sum_lt hsum_lt
-  exact ⟨a, ha, by dsimp only [S_of] at ha_lt; omega⟩
 
 private lemma sync_isolated_sim [Fintype P] (π : SyncProtocol P In Out S M) (silent : M)
     (v₀ v_in : In) {R : ℕ} {A : Finset P} {a_star : P} (ha_star : a_star ∈ A) :
@@ -277,51 +165,103 @@ private lemma sync_isolated_sim [Fintype P] (π : SyncProtocol P In Out S M) (si
         π.state F₂ adv₂ x₂ r i = π.state A (syncSilentAdv π silent v₀) (fun _ => v_in) r i := by
   intro F₂ adv₂ x₂ r hrR
   classical
-  have ha_star_not_F₂ : a_star ∉ F₂ := notMem_syncIsolatedSet_self π silent v₀ v_in R ha_star
+  have ha_not : a_star ∉ F₂ := notMem_syncIsolatedSet_self π silent v₀ v_in R ha_star
   induction r with
-  | zero =>
-    exact ⟨by simp [SyncProtocol.state, silentTrace, x₂],
+  | zero => exact ⟨by simp [SyncProtocol.state, silentTrace, x₂],
       fun i _ hi => by simp [SyncProtocol.state, x₂, hi]⟩
   | succ r ih =>
     obtain ⟨ih_a, ih_rest⟩ := ih (Nat.le_of_succ_le hrR)
-    have hr_lt : r < R := hrR
+    have hnotA {src : P} (hF : src ∉ F₂) (ha : src ≠ a_star) : src ∉ A :=
+      fun h => hF (mem_syncIsolatedSet_of_mem_A π silent v₀ v_in R h ha)
     refine ⟨?_, fun i hiF hi_a => ?_⟩
-    · simp only [SyncProtocol.state, silentTrace]
-      rw [ih_a]
+    · simp only [SyncProtocol.state, silentTrace, ih_a]
       refine congrArg _ (funext fun src => ?_)
-      by_cases hsrc_a : src = a_star
-      · subst hsrc_a; simp [ha_star_not_F₂, ih_a]
-      · by_cases hsrc_F : src ∈ F₂
-        · simp [hsrc_F, adv₂, syncIsolatedAdv, hr_lt, hsrc_a]
-        · have hsrc_not_A : src ∉ A := fun h =>
-            hsrc_F (mem_syncIsolatedSet_of_mem_A π silent v₀ v_in R h hsrc_a)
-          have hsend_silent : π.send r src
-              (π.state A (syncSilentAdv π silent v₀) (fun _ => v_in) r src) a_star = silent := by
-            by_contra hne
-            exact hsrc_F (Finset.mem_union_right _ (Finset.mem_filter.2
-              ⟨Finset.mem_sdiff.2 ⟨Finset.mem_univ _, hsrc_not_A⟩,
-                r, Finset.mem_range.2 hr_lt, hne⟩))
-          simp [hsrc_F, hsrc_a, ih_rest src hsrc_F hsrc_a, hsend_silent]
+      by_cases hsF : src ∈ F₂
+      · simp [hsF, adv₂, syncIsolatedAdv, show r < R from hrR,
+          show src ≠ a_star from fun h => ha_not (h ▸ hsF)]
+      · rcases eq_or_ne src a_star with rfl | hsa
+        · simp [hsF, ih_a]
+        · have hsil : π.send r src (π.state A (syncSilentAdv π silent v₀) (fun _ => v_in) r src)
+              a_star = silent := by_contra fun hne => hsF (mem_union_right _ (mem_filter.2
+            ⟨mem_sdiff.2 ⟨mem_univ _, hnotA hsF hsa⟩, r, mem_range.2 hrR, hne⟩))
+          simp [hsF, hsa, ih_rest src hsF hsa, hsil]
     · simp only [SyncProtocol.state]
       refine congrArg₂ _ (ih_rest i hiF hi_a) (funext fun src => ?_)
-      by_cases hsrc_a : src = a_star
-      · subst hsrc_a; simp [ha_star_not_F₂, ha_star, ih_a, syncSilentAdv]
-      · by_cases hsrc_F : src ∈ F₂
-        · by_cases hsrc_erase : src ∈ A.erase a_star
-          · have hsrc_A : src ∈ A := (Finset.mem_erase.1 hsrc_erase).2
-            simp only [hsrc_F, hsrc_A, ↓reduceIte, adv₂, syncIsolatedAdv, hr_lt, hi_a, hsrc_erase]
-          · have hsrc_not_A : src ∉ A := fun h => hsrc_erase (Finset.mem_erase.2 ⟨hsrc_a, h⟩)
-            simp only [hsrc_F, hsrc_not_A, ↓reduceIte, adv₂, syncIsolatedAdv, hr_lt, hi_a,
-              hsrc_erase]
-        · have hsrc_not_A : src ∉ A := fun h =>
-            hsrc_F (mem_syncIsolatedSet_of_mem_A π silent v₀ v_in R h hsrc_a)
-          simp [hsrc_F, hsrc_not_A, ih_rest src hsrc_F hsrc_a]
+      by_cases hsF : src ∈ F₂
+      · by_cases hsA : src ∈ A <;>
+          simp [hsF, hsA, show src ≠ a_star from fun h => ha_not (h ▸ hsF), adv₂, syncIsolatedAdv,
+            show r < R from hrR, hi_a]
+      · rcases eq_or_ne src a_star with rfl | hsa
+        · simp [hsF, ha_star, ih_a, syncSilentAdv]
+        · simp [hsF, hnotA hsF hsa, ih_rest src hsF hsa]
+
+private lemma dolevReischuk_lb_core {V : Type*} [Fintype P] [Nontrivial V]
+    (π : SyncProtocol P V V S M) (silent : M) {t R : ℕ} (ht : t + 2 ≤ Fintype.card P)
+    {U : Finset P} (hU : t + 1 ≤ U.card)
+    (hcontra : ∀ (A : Finset P) (v₀ v_in : V), A ⊆ U → A.card ≤ t →
+      ∀ a_star ∈ A, a_star ∉ syncIsolatedSet π silent A v₀ v_in R a_star →
+        (syncIsolatedSet π silent A v₀ v_in R a_star).card ≤ t →
+        ∀ h ∉ syncIsolatedSet π silent A v₀ v_in R a_star, h ∉ A → h ≠ a_star →
+          v_in = silentDecision π silent a_star v₀ R) :
+    ∃ (A : Finset P) (v₀ v_in : V), A ⊆ U ∧ A.card ≤ t ∧
+      (t + 1) ^ 2 / 4 ≤
+        honestMessagesSent π silent A (syncSilentAdv π silent v₀) (fun _ => v_in) R := by
+  classical
+  obtain ⟨v₀, v₁, hv_ne⟩ := exists_pair_ne V
+  by_cases ht0 : t = 0
+  · exact ⟨∅, v₀, v₀, empty_subset _, by simp, by simp [ht0]⟩
+  let S₀ := U.filter fun a => silentDecision π silent a v₀ R = v₀
+  obtain ⟨v_in, S, hSU, hScard, hSne⟩ : ∃ (v_in : V) (S : Finset P),
+      S ⊆ U ∧ (t + 1) / 2 ≤ S.card ∧ ∀ a ∈ S, silentDecision π silent a v₀ R ≠ v_in := by
+    by_cases h : (t + 1) / 2 ≤ S₀.card
+    · exact ⟨v₁, S₀, filter_subset _ _, h, fun a ha heq =>
+        hv_ne ((mem_filter.1 ha).2.symm.trans heq)⟩
+    · have : (U \ S₀).card + S₀.card = U.card := card_sdiff_add_card_eq_card (filter_subset _ _)
+      exact ⟨v₀, U \ S₀, sdiff_subset, by omega, fun a ha heq =>
+        (mem_sdiff.1 ha).2 (mem_filter.2 ⟨(mem_sdiff.1 ha).1, heq⟩)⟩
+  obtain ⟨A, hAS, hA_card⟩ := exists_subset_card_eq hScard
+  refine ⟨A, v₀, v_in, hAS.trans hSU, by omega, by_contra fun hlt => ?_⟩
+  have hprod : (t + 1) ^ 2 / 4 = A.card * (t - A.card + 1) := by
+    set r := (t + 1) % 2
+    have hsq : (t + 1) ^ 2 = 4 * (A.card * (t - A.card + 1)) + r ^ 2 := by
+      rw [show t + 1 = 2 * A.card + r by omega, show t - A.card + 1 = A.card + r by omega]
+      ring
+    have hr : r = 0 ∨ r = 1 := Nat.mod_two_eq_zero_or_one (t + 1)
+    rcases hr with hr | hr <;> simp only [hr] at hsq <;> omega
+  have hsum : ∑ a ∈ A, (syncIsolatedIn π silent A v₀ v_in R a).card ≤
+      honestMessagesSent π silent A (syncSilentAdv π silent v₀) (fun _ => v_in) R := by
+    refine le_trans ?_ (sum_le_sum fun r _ => sum_le_sum fun j hj =>
+      sum_le_sum_of_subset_of_nonneg
+        (fun a ha => mem_erase.2 ⟨fun h => (mem_sdiff.1 hj).2 (h ▸ ha), mem_univ a⟩)
+        fun _ _ _ => Nat.zero_le _)
+    simp_rw [sum_comm (s := univ \ A)]
+    rw [sum_comm]
+    refine sum_le_sum fun a _ => ?_
+    rw [card_eq_sum_ones, syncIsolatedIn, sum_filter]
+    refine (sum_le_sum fun j _ => ?_).trans_eq sum_comm
+    split_ifs with hj
+    · obtain ⟨r, hr, hne⟩ := hj
+      exact le_trans (by simp [hne]) (single_le_sum (fun _ _ => Nat.zero_le _) hr)
+    · exact Nat.zero_le _
+  obtain ⟨a_star, ha_star, ha_lt⟩ := exists_lt_of_sum_lt
+    (show ∑ a ∈ A, (syncIsolatedIn π silent A v₀ v_in R a).card < ∑ _a ∈ A, (t - A.card + 1) by
+      simpa [sum_const] using hsum.trans_lt (hprod ▸ not_le.1 hlt))
+  have hF₂_card : (syncIsolatedSet π silent A v₀ v_in R a_star).card ≤ t := by
+    finset_card [syncIsolatedSet]
+  obtain ⟨h, -, hh⟩ : ∃ h ∈ (univ : Finset P),
+      h ∉ insert a_star (syncIsolatedSet π silent A v₀ v_in R a_star) := by finset_card
+  simp only [mem_insert, not_or] at hh
+  exact hSne a_star (hAS ha_star) (hcontra A v₀ v_in (hAS.trans hSU) (by omega) a_star ha_star
+    (notMem_syncIsolatedSet_self π silent v₀ v_in R ha_star) hF₂_card h hh.2
+    (fun hA => hh.2 (mem_syncIsolatedSet_of_mem_A π silent v₀ v_in R hA hh.1)) hh.1).symm
 
 end SharedSyncIsolation
 
 /-! ### Authenticated Broadcast Fixed-Round `Ω(t²)` Lower Bound -/
 
 section AuthBroadcastLB
+
+open Finset
 
 variable {P V S : Type*} [Fintype P] [DecidableEq P] {dealer : P}
 
@@ -338,57 +278,40 @@ private lemma toSyncProtocol_state_eq (π : AuthProtocol P V S dealer)
     (F : Finset P) (adv : ℕ → P → P → List (SignedChain P V)) (input : V) :
     ∀ r i, π.toSyncProtocol.state F adv (fun _ => input) r i = π.state F adv input r i
   | 0, _ => rfl
-  | r + 1, i => by
-    simp only [SyncProtocol.state, AuthProtocol.state, AuthProtocol.selectMsg,
-      toSyncProtocol_state_eq π F adv input r]
-    rfl
+  | r + 1, i => congrArg₂ _ (toSyncProtocol_state_eq π F adv input r i) (funext fun src => by
+      simp only [AuthProtocol.selectMsg, toSyncProtocol_state_eq π F adv input r]
+      rfl)
 
 private lemma honestAuthNonemptySends_eq_honestMessagesSent (π : AuthProtocol P V S dealer)
     (F : Finset P) (adv : ℕ → P → P → List (SignedChain P V)) (input : V) (R : ℕ) :
     honestAuthNonemptySends π F adv input R =
-      honestMessagesSent π.toSyncProtocol [] F adv (fun _ => input) R := by
-  unfold honestAuthNonemptySends honestMessagesSent
-  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun j _ =>
-    Finset.sum_congr rfl fun i _ => ?_
-  rw [toSyncProtocol_state_eq]
-  cases h : π.send r j (π.state F adv input r j) i <;> simp [AuthProtocol.toSyncProtocol, h]
+      honestMessagesSent π.toSyncProtocol [] F adv (fun _ => input) R :=
+  sum_congr rfl fun r _ => sum_congr rfl fun j _ => sum_congr rfl fun i _ => by
+    rw [toSyncProtocol_state_eq]
+    cases h : π.send r j (π.state F adv input r j) i <;> simp [AuthProtocol.toSyncProtocol, h]
 
 private lemma state_erase_eq_silentTrace (π : AuthProtocol P V S dealer)
     {j : P} (hj : j ≠ dealer) (v₀ : V) :
-    ∀ r, π.state (Finset.univ.erase j) (fun _ _ _ => []) v₀ r j =
+    ∀ r, π.state (univ.erase j) (fun _ _ _ => []) v₀ r j =
       silentTrace π.toSyncProtocol [] j v₀ r
   | 0 => by simp [AuthProtocol.state, silentTrace, AuthProtocol.toSyncProtocol, hj]
-  | r + 1 => by
-    simp only [AuthProtocol.state, silentTrace]
-    refine congrArg₂ _ (state_erase_eq_silentTrace π hj v₀ r) (funext fun src => ?_)
-    by_cases hsrc : src = j
-    · subst hsrc
-      simp only [AuthProtocol.selectMsg, Finset.mem_erase, ne_eq, not_true_eq_false, false_and,
-        ↓reduceIte, state_erase_eq_silentTrace π hj v₀ r]
-      rfl
-    · simp [AuthProtocol.selectMsg, hsrc]
+  | r + 1 => congrArg₂ _ (state_erase_eq_silentTrace π hj v₀ r) (funext fun src => by
+      by_cases hsrc : src = j <;> simp [AuthProtocol.selectMsg, AuthProtocol.toSyncProtocol, hsrc,
+        state_erase_eq_silentTrace π hj v₀ r])
 
 omit [Fintype P] in
 private lemma silentTrace_signers_eq [Finite P] (π : AuthProtocol P V S dealer)
     (hws : π.WellSigned) {j : P} (hj : j ≠ dealer) (v₀ : V) :
     ∀ (r : ℕ) (dst : P) (c : SignedChain P V),
-      c ∈ π.send r j (silentTrace π.toSyncProtocol [] j v₀ r) dst → ∀ k ∈ c.signers, k = j := by
-  let _ : Fintype P := Fintype.ofFinite P
-  intro r
-  induction r using Nat.strong_induction_on with
-  | ind r ih =>
-    intro dst c hc k hk
-    by_contra hkj
-    have hc' : c ∈ π.send r j (π.state (Finset.univ.erase j) (fun _ _ _ => []) v₀ r j) dst := by
-      rwa [state_erase_eq_silentTrace π hj v₀ r]
-    obtain ⟨r', hr', src, c₀, hc₀, -, hk₀⟩ :=
-      hws (Finset.univ.erase j) (fun _ _ _ => []) v₀ r j dst c hc' k hk hkj
-    by_cases hsrc : src = j
-    · subst hsrc
-      have hc₀' : c₀ ∈ π.send r' src (silentTrace π.toSyncProtocol [] src v₀ r') src := by
+      c ∈ π.send r j (silentTrace π.toSyncProtocol [] j v₀ r) dst → ∀ k ∈ c.signers, k = j :=
+  letI := Fintype.ofFinite P
+  fun r => Nat.strong_induction_on r fun r ih dst c hc k hk => by_contra fun hkj => by
+    obtain ⟨r', hr', src, c₀, hc₀, -, hk₀⟩ := hws (univ.erase j) (fun _ _ _ => []) v₀ r j
+      dst c (state_erase_eq_silentTrace π hj v₀ r ▸ hc) k hk hkj
+    rcases eq_or_ne src j with rfl | hsrc
+    · exact hkj (ih r' hr' src c₀ (by
         simpa [AuthProtocol.receivedAt, AuthProtocol.selectMsg,
-          state_erase_eq_silentTrace π hj v₀ r'] using hc₀
-      exact hkj (ih r' hr' src c₀ hc₀' k hk₀)
+          state_erase_eq_silentTrace π hj v₀ r'] using hc₀) k hk₀)
     · simp [AuthProtocol.receivedAt, AuthProtocol.selectMsg, hsrc] at hc₀
 
 omit [Fintype P] in
@@ -398,21 +321,16 @@ private lemma auth_receivedAt_provenance [Finite P] (π : AuthProtocol P V S dea
     ∀ (r : ℕ) (src dst : P) (c : SignedChain P V),
       c ∈ π.receivedAt A adv₁ v_in r src dst → ∀ k ∈ c.signers,
         ∃ r' ≤ r, ∃ dst' : P, ∃ c' ∈ π.receivedAt A adv₁ v_in r' k dst',
-          c'.value = c.value ∧ k ∈ c'.signers := by
-  intro adv₁ r
-  induction r using Nat.strong_induction_on with
-  | ind r ih =>
-    intro src dst c hrec k hk
+          c'.value = c.value ∧ k ∈ c'.signers := fun r =>
+  Nat.strong_induction_on r fun r ih src dst c hrec k hk => by
+    have hrec' := hrec
     unfold AuthProtocol.receivedAt AuthProtocol.selectMsg at hrec
     split_ifs at hrec with hsrc
-    · have hkj := silentTrace_signers_eq π hws (fun heq => hAd (heq ▸ hsrc)) v₀ r dst c hrec k hk
-      subst hkj
-      exact ⟨r, le_rfl, dst, c,
-        by simpa [AuthProtocol.receivedAt, AuthProtocol.selectMsg, hsrc] using hrec, rfl, hk⟩
+    · obtain rfl := silentTrace_signers_eq π hws (fun h => hAd (h ▸ hsrc)) v₀ r dst c hrec k hk
+      exact ⟨r, le_rfl, dst, c, hrec', rfl, hk⟩
     · rcases eq_or_ne k src with rfl | hksrc
-      · exact ⟨r, le_rfl, dst, c,
-          by simpa [AuthProtocol.receivedAt, AuthProtocol.selectMsg, hsrc] using hrec, rfl, hk⟩
-      · obtain ⟨r₁, hr₁, src₁, c₀, hc₀, hval, hk₀⟩ := hws A adv₁ v_in r src dst c hrec k hk hksrc
+      · exact ⟨r, le_rfl, dst, c, hrec', rfl, hk⟩
+      · obtain ⟨r₁, hr₁, src₁, c₀, hc₀, hval, hk₀⟩ := hws A _ v_in r src dst c hrec k hk hksrc
         obtain ⟨r', hr', dst', c', hc', hval', hk'⟩ := ih r₁ hr₁ src₁ src c₀ hc₀ k hk₀
         exact ⟨r', hr'.trans hr₁.le, dst', c', hc', hval'.trans hval, hk'⟩
 
@@ -425,51 +343,36 @@ private lemma auth_isolated_sim (π : AuthProtocol P V S dealer) (v₀ v_in : V)
       ∀ i ∉ F₂, i ≠ a_star →
         π.state F₂ adv₂ v_in r i = π.state A (syncSilentAdv π.toSyncProtocol [] v₀) v_in r i := by
   intro F₂ adv₂ r hrR
-  have hinit : ∀ i, π.toSyncProtocol.init i (if i = a_star then v₀ else v_in) =
-      π.toSyncProtocol.init i v_in := fun i => by
-    rcases eq_or_ne i dealer with rfl | hid
-    · have hia : i ≠ a_star := fun h => hAd (h ▸ ha_star)
-      simp [AuthProtocol.toSyncProtocol, hia]
-    · simp [AuthProtocol.toSyncProtocol, hid]
   have hst := SyncProtocol.state_eq_of_init_eq π.toSyncProtocol π.toSyncProtocol
-    (fun i => if i = a_star then v₀ else v_in) (fun _ => v_in) rfl rfl hinit F₂ adv₂ r
+    (fun i => if i = a_star then v₀ else v_in) (fun _ => v_in) rfl rfl (fun i => by
+      by_cases hid : i = dealer <;> simp [AuthProtocol.toSyncProtocol, hid,
+        show dealer ≠ a_star from fun h => hAd (h ▸ ha_star)]) F₂ adv₂ r
   obtain ⟨ha, hrest⟩ := sync_isolated_sim π.toSyncProtocol [] v₀ v_in ha_star r hrR
-  have hst_a := congrFun hst a_star
-  rw [toSyncProtocol_state_eq] at hst_a
-  refine ⟨hst_a.symm.trans ha, fun i hiF hia => ?_⟩
-  have hst_i := congrFun hst i
-  rw [toSyncProtocol_state_eq] at hst_i
-  exact hst_i.symm.trans ((hrest i hiF hia).trans (toSyncProtocol_state_eq π A _ v_in r i))
+  exact ⟨by rw [← toSyncProtocol_state_eq, ← congrFun hst a_star, ha], fun i hiF hia => by
+    rw [← toSyncProtocol_state_eq, ← congrFun hst i, hrest i hiF hia, toSyncProtocol_state_eq]⟩
 
 private lemma auth_isolated_unforgeable (π : AuthProtocol P V S dealer) (hws : π.WellSigned)
     (v₀ v_in : V) {R : ℕ} {A : Finset P} (hAd : dealer ∉ A) {a_star : P} (ha_star : a_star ∈ A) :
     π.Unforgeable (syncIsolatedSet π.toSyncProtocol [] A v₀ v_in R a_star) v_in
-      (syncIsolatedAdv π.toSyncProtocol [] A v₀ v_in R a_star) := by
-  intro r j hjF i c hc k hk hkF
+      (syncIsolatedAdv π.toSyncProtocol [] A v₀ v_in R a_star) := fun r j hjF i c hc k hk hkF => by
   dsimp only [syncIsolatedAdv] at hc
-  split_ifs at hc with hrR hia hjer
-  · simp at hc
-  · have hkj := silentTrace_signers_eq π hws
-      (fun heq => hAd (heq ▸ (Finset.mem_erase.1 hjer).2)) v₀ r i c hc k hk
-    exact absurd (hkj ▸ hjF) hkF
+  split_ifs at hc with hrR hia hjer <;> try simp at hc
+  · exact absurd (silentTrace_signers_eq π hws (fun h => hAd (h ▸ (mem_erase.1 hjer).2))
+      v₀ r i c hc k hk ▸ hjF) hkF
   · rw [toSyncProtocol_state_eq] at hc
-    have hkj : k ≠ j := fun heq => hkF (heq ▸ hjF)
     obtain ⟨r₁, hr₁, src, c₀, hc₀, hval₀, hk₀⟩ :=
-      hws A (syncSilentAdv π.toSyncProtocol [] v₀) v_in r j i c hc k hk hkj
+      hws A _ v_in r j i c hc k hk fun h => hkF (h ▸ hjF)
     obtain ⟨r', hr', dst', c', hc', hval', hk'⟩ :=
       auth_receivedAt_provenance π hws hAd v₀ v_in r₁ src j c₀ hc₀ k hk₀
     have hsim := auth_isolated_sim π v₀ v_in hAd ha_star (R := R) r' (by omega)
     refine ⟨r', by omega, dst', c', ?_, hval'.trans hval₀, hk'⟩
     unfold AuthProtocol.receivedAt AuthProtocol.selectMsg at hc'
-    by_cases hka : k = a_star
-    · subst hka
-      rw [hsim.1]
-      simp only [ha_star, ↓reduceIte, syncSilentAdv] at hc'
-      exact hc'
-    · have hkA : k ∉ A := fun hkA' =>
-        hkF (mem_syncIsolatedSet_of_mem_A π.toSyncProtocol [] v₀ v_in R hkA' hka)
-      simpa only [hkA, ↓reduceIte, hsim.2 k hkF hka] using hc'
-  · simp at hc
+    rcases eq_or_ne k a_star with rfl | hka
+    · rw [hsim.1]
+      simpa [ha_star, syncSilentAdv, AuthProtocol.toSyncProtocol] using hc'
+    · have hkA : k ∉ A :=
+        fun h => hkF (mem_syncIsolatedSet_of_mem_A π.toSyncProtocol [] v₀ v_in R h hka)
+      simpa [hkA, hsim.2 k hkF hka] using hc'
 
 /-- **Fixed-Round Authenticated Broadcast `Ω(t²)` Message Lower Bound**: for any `[Nontrivial V]`
 and `AuthProtocol P V S dealer` solving authenticated broadcast against `t` faults in a fixed
@@ -489,54 +392,24 @@ theorem dolevReischuk_authBroadcast_message_lb [Nontrivial V]
       F.card ≤ t ∧ π.Unforgeable F v adv ∧
         (t + 1) ^ 2 / 4 ≤ honestAuthNonemptySends π F adv v R ∧
         (t + 1) ^ 2 / 4 ≤ π.correctMessagesSent F adv v R := by
-  obtain ⟨v₀, v₁, hv_ne⟩ := exists_pair_ne V
-  by_cases ht0 : t = 0
-  · subst ht0
-    refine ⟨∅, fun _ _ _ => [], v₀, by simp, fun _ _ hj => by simp at hj, by simp, by simp⟩
-  have hU_card : t + 1 ≤ (Finset.univ.erase dealer : Finset P).card := by
-    rw [Finset.card_erase_of_mem (Finset.mem_univ dealer), Finset.card_univ]; omega
-  let testFn : P → Bool := open Classical in
-    fun a => decide (silentDecision π.toSyncProtocol [] a v₀ R = v₀)
-  obtain ⟨b_bad, A, hAU, hA_card, hA_prop⟩ :=
-    exists_subset_majority_bool (Finset.univ.erase dealer) testFn hU_card
-  have hAd : dealer ∉ A := fun h => (Finset.mem_erase.1 (hAU h)).1 rfl
-  have hA_le : A.card ≤ t := by omega
-  let v_in : V := if b_bad then v₁ else v₀
-  have hunf₁ : π.Unforgeable A v_in (syncSilentAdv π.toSyncProtocol [] v₀) :=
-    fun r j hj i c hc k hk hkA =>
-      absurd ((silentTrace_signers_eq π hsol.wellSigned (fun heq => hAd (heq ▸ hj))
-        v₀ r i c hc k hk) ▸ hj) hkA
-  by_contra hlt
-  push Not at hlt
-  have hmsg_lt : honestMessagesSent π.toSyncProtocol [] A (syncSilentAdv π.toSyncProtocol [] v₀)
-      (fun _ => v_in) R < A.card * (t - A.card + 1) := by
-    have hlt1 : honestAuthNonemptySends π A (syncSilentAdv π.toSyncProtocol [] v₀) v_in R <
-        (t + 1) ^ 2 / 4 := by
-      by_contra hge
-      have hge' : (t + 1) ^ 2 / 4 ≤ _ := not_lt.1 hge
-      exact not_lt.2 (hge'.trans (honestAuthNonemptySends_le_correctMessagesSent π A _ v_in R))
-        (hlt A (syncSilentAdv π.toSyncProtocol [] v₀) v_in hA_le hunf₁ hge')
-    rw [← honestAuthNonemptySends_eq_honestMessagesSent]
-    have hprod : (t + 1) ^ 2 / 4 = A.card * (t - A.card + 1) := by
-      rw [← bound_eq_sq_div_four, hA_card]; congr 1; omega
-    exact hprod ▸ hlt1
-  obtain ⟨a_star, ha_star, hS_card⟩ :=
-    exists_low_indegree_target π.toSyncProtocol [] A v₀ v_in hmsg_lt
-  have hF₂_card := syncIsolatedSet_card_le π.toSyncProtocol [] ha_star hA_le hS_card
-  have ha_not_F₂ := notMem_syncIsolatedSet_self π.toSyncProtocol [] v₀ v_in R ha_star
-  have hsim := auth_isolated_sim π v₀ v_in hAd ha_star R le_rfl
-  have hunf₂ := auth_isolated_unforgeable π hsol.wellSigned v₀ v_in hAd ha_star (R := R)
-  obtain ⟨h, hha, hhF₂⟩ := exists_honest_outside_insert hF₂_card ht a_star
-  have hhA : h ∉ A := fun hhA' =>
-    hhF₂ (mem_syncIsolatedSet_of_mem_A π.toSyncProtocol [] v₀ v_in R hhA' hha)
-  have h_eq : v_in = silentDecision π.toSyncProtocol [] a_star v₀ R := by
-    have hval := hsol.validity A hA_le hAd (syncSilentAdv π.toSyncProtocol [] v₀) v_in hunf₁ h hhA
-    have hagree := hsol.agreement (syncIsolatedSet π.toSyncProtocol [] A v₀ v_in R a_star) hF₂_card
-      (syncIsolatedAdv π.toSyncProtocol [] A v₀ v_in R a_star) v_in hunf₂ h hhF₂ a_star ha_not_F₂
-    unfold AuthProtocol.decision silentDecision AuthProtocol.toSyncProtocol at *
-    rw [hsim.2 h hhF₂ hha, hval, hsim.1] at hagree
-    exact hagree
-  exact decide_value_contradiction hv_ne b_bad h_eq (hA_prop a_star ha_star)
+  have hunf (A : Finset P) (hAd : dealer ∉ A) (v₀ v : V) :
+      π.Unforgeable A v (syncSilentAdv π.toSyncProtocol [] v₀) := fun r j hj i c hc k hk hkA =>
+    absurd (silentTrace_signers_eq π hsol.wellSigned (fun h => hAd (h ▸ hj))
+      v₀ r i c hc k hk ▸ hj) hkA
+  obtain ⟨A, v₀, v_in, hAU, hA_le, hmsg⟩ := dolevReischuk_lb_core π.toSyncProtocol [] (R := R) ht
+    (U := univ.erase dealer) (by finset_card)
+    fun A v₀ v_in hAU hA_le a_star ha_star ha_not hF₂ h hhF₂ hhA hha => by
+      have hAd : dealer ∉ A := fun h => (mem_erase.1 (hAU h)).1 rfl
+      have hsim := auth_isolated_sim π v₀ v_in hAd ha_star R le_rfl
+      have hval := hsol.validity A hA_le hAd _ v_in (hunf A hAd v₀ v_in) h hhA
+      have hagree := hsol.agreement _ hF₂ _ v_in
+        (auth_isolated_unforgeable π hsol.wellSigned v₀ v_in hAd ha_star) h hhF₂ a_star ha_not
+      simp only [AuthProtocol.decision, hsim.2 h hhF₂ hha, hsim.1] at hval hagree
+      exact hval.symm.trans hagree
+  rw [← honestAuthNonemptySends_eq_honestMessagesSent] at hmsg
+  exact ⟨A, syncSilentAdv π.toSyncProtocol [] v₀, v_in, hA_le,
+    hunf A (fun h => (mem_erase.1 (hAU h)).1 rfl) v₀ v_in,
+    hmsg, hmsg.trans (honestAuthNonemptySends_le_correctMessagesSent π A _ v_in R)⟩
 
 end AuthBroadcastLB
 
@@ -561,39 +434,17 @@ theorem dolevReischuk_byzantineAgreement_message_lb [Nontrivial V]
     (hsol : π.SolvesByzantineAgreement t R) (ht : t + 2 ≤ Fintype.card P) :
     ∃ (F : Finset P) (adv : ℕ → P → P → M) (x : P → V),
       F.card ≤ t ∧ (t + 1) ^ 2 / 4 ≤ honestMessagesSent π silent F adv x R := by
-  obtain ⟨v₀, v₁, hv_ne⟩ := exists_pair_ne V
-  by_cases ht0 : t = 0
-  · subst ht0
-    refine ⟨∅, fun _ _ _ => silent, fun _ => v₀, by simp, by simp⟩
-  have hU_card : t + 1 ≤ (Finset.univ : Finset P).card := by rw [Finset.card_univ]; omega
-  let testFn : P → Bool := open Classical in fun a => decide (silentDecision π silent a v₀ R = v₀)
-  obtain ⟨b_bad, A, _, hA_card, hA_prop⟩ :=
-    exists_subset_majority_bool (Finset.univ : Finset P) testFn hU_card
-  have hA_le : A.card ≤ t := by omega
-  let v_in : V := if b_bad then v₁ else v₀
-  by_contra hlt
-  push Not at hlt
-  have hmsg_lt : honestMessagesSent π silent A (syncSilentAdv π silent v₀) (fun _ => v_in) R <
-      A.card * (t - A.card + 1) := by
-    have hprod : (t + 1) ^ 2 / 4 = A.card * (t - A.card + 1) := by
-      rw [← bound_eq_sq_div_four, hA_card]; congr 1; omega
-    exact hprod ▸ hlt A (syncSilentAdv π silent v₀) (fun _ => v_in) hA_le
-  obtain ⟨a_star, ha_star, hS_card⟩ := exists_low_indegree_target π silent A v₀ v_in hmsg_lt
-  have hF₂_card := syncIsolatedSet_card_le π silent ha_star hA_le hS_card
-  have ha_not_F₂ := notMem_syncIsolatedSet_self π silent v₀ v_in R ha_star
-  have hsim := sync_isolated_sim π silent v₀ v_in ha_star R le_rfl
-  obtain ⟨h, hha, hhF₂⟩ := exists_honest_outside_insert hF₂_card ht a_star
-  have hhA : h ∉ A := fun hhA' => hhF₂ (mem_syncIsolatedSet_of_mem_A π silent v₀ v_in R hhA' hha)
-  have h_eq : v_in = silentDecision π silent a_star v₀ R := by
-    have hval := hsol.validity A hA_le (syncSilentAdv π silent v₀) (fun _ => v_in) v_in
-      (fun _ _ => rfl) h hhA
-    have hagree := hsol.agreement (syncIsolatedSet π silent A v₀ v_in R a_star) hF₂_card
-      (syncIsolatedAdv π silent A v₀ v_in R a_star) (fun i => if i = a_star then v₀ else v_in)
-      h hhF₂ a_star ha_not_F₂
-    unfold SyncProtocol.decision silentDecision at *
-    rw [hsim.2 h hhF₂ hha, hval, hsim.1] at hagree
-    exact hagree
-  exact decide_value_contradiction hv_ne b_bad h_eq (hA_prop a_star ha_star)
+  obtain ⟨A, v₀, v_in, -, hA_le, hmsg⟩ := dolevReischuk_lb_core π silent (R := R) ht
+    (U := Finset.univ) (by finset_card)
+    fun A v₀ v_in _ hA_le a_star ha_star ha_not hF₂ h hhF₂ hhA hha => by
+      have hsim := sync_isolated_sim π silent v₀ v_in ha_star R le_rfl
+      have hval := hsol.validity A hA_le (syncSilentAdv π silent v₀) (fun _ => v_in) v_in
+        (fun _ _ => rfl) h hhA
+      have hagree := hsol.agreement _ hF₂ (syncIsolatedAdv π silent A v₀ v_in R a_star)
+        (fun i => if i = a_star then v₀ else v_in) h hhF₂ a_star ha_not
+      simp only [SyncProtocol.decision] at hval hagree
+      simpa [silentDecision, hsim.2 h hhF₂ hha, hval, hsim.1] using hagree
+  exact ⟨A, syncSilentAdv π silent v₀, fun _ => v_in, hA_le, hmsg⟩
 
 end ByzantineAgreementLB
 

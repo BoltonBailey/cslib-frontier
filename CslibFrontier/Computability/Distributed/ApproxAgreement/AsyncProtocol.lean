@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.Model
 public import Mathlib.Algebra.Order.Archimedean.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Fixed-Horizon Single-Hop Asynchronous Approximate Byzantine Agreement (`5 * t < |P|`)
@@ -179,25 +178,40 @@ private def localProposal (t : ℕ) (x_p : K) (st : AsyncApproxState P K) : ℕ 
   | r + 1 =>
     if r + 1 ≤ st.round then some (multisetMidTrim t (roundValues st r)) else none
 
-omit [DecidableEq P] in
-private lemma localProposal_isSome {t : ℕ} {x_p : K} {st : AsyncApproxState P K} (r : ℕ) :
-    (localProposal t x_p st r).isSome ↔ r ≤ st.round := by
-  cases r with
-  | zero => simp [localProposal]
-  | succ u => by_cases hu : u + 1 ≤ st.round <;> simp [localProposal, hu]
+omit [Fintype P] [Field K] [LinearOrder K] in
+@[local simp]
+private lemma recordHeard_heard (st : AsyncApproxState P K) (r : ℕ) (src : P) (val : K)
+    (u : ℕ) (j : P) :
+    (recordHeard st r src val).heard u j = if u = r ∧ j = src then some val else st.heard u j := by
+  by_cases hu : u = r <;> by_cases hj : j = src <;> simp [recordHeard, hu, hj]
+
+@[local simp]
+private lemma recvCore_proc_self {t R : ℕ} {src dest : P} {body : RoundMsg K}
+    {base : Multiset (Envelope P (RoundMsg K))}
+    {s : State P (AsyncApproxState P K) (RoundMsg K) K} :
+    ((asyncApproxProtocol P K t R).recvCore src dest body base s).proc dest =
+      ⟨(asyncApproxStep t R (s.proc dest).state src body).nextState,
+        if (s.proc dest).out.isNone then
+          (asyncApproxStep t R (s.proc dest).state src body).delivered
+        else (s.proc dest).out⟩ := by
+  simp [AsyncProtocol.recvCore, AsyncProtocol.updateProc, asyncApproxProtocol]
+
+@[local simp]
+private lemma recvCore_proc_ne {t R : ℕ} {src dest p : P} {body : RoundMsg K}
+    {base : Multiset (Envelope P (RoundMsg K))}
+    {s : State P (AsyncApproxState P K) (RoundMsg K) K} (h : p ≠ dest) :
+    ((asyncApproxProtocol P K t R).recvCore src dest body base s).proc p = s.proc p := by
+  simp [AsyncProtocol.recvCore, h]
 
 omit [DecidableEq P] in
-private lemma localProposal_congr {t : ℕ} {x_p : K} {st₁ st₂ : AsyncApproxState P K} {r : ℕ}
-    (hr : r ≤ st₁.round) (hle : st₁.round ≤ st₂.round)
-    (hheard : ∀ u < st₁.round, st₂.heard u = st₁.heard u) :
-    localProposal t x_p st₂ r = localProposal t x_p st₁ r := by
-  cases r with
-  | zero => rfl
-  | succ u =>
-    have hu2 : u + 1 ≤ st₂.round := hr.trans hle
-    have hrv : roundValues st₂ u = roundValues st₁ u := by
-      simp only [roundValues, roundSenders, hheard u hr]
-    simp only [localProposal, ite_eq_left hr, ite_eq_left hu2, hrv]
+private lemma localProposal_mono {t : ℕ} {x_p : K} {st₁ st₂ : AsyncApproxState P K} {v : K} :
+    ∀ {r : ℕ}, localProposal t x_p st₁ r = some v → st₁.round ≤ st₂.round →
+      (∀ u < st₁.round, st₂.heard u = st₁.heard u) → localProposal t x_p st₂ r = some v
+  | 0, hv, _, _ => hv
+  | u + 1, hv, hle, hheard => by
+    simp only [localProposal] at hv ⊢
+    split_ifs at hv with h1
+    simpa only [ite_eq_left (h1.trans hle), roundValues, roundSenders, hheard u h1] using hv
 
 /-- Well-formedness of a single process's local state in `asyncApproxProtocol`. -/
 private structure WellFormedLocal (t R : ℕ) (x_p : K) (st : AsyncApproxState P K) : Prop where
@@ -205,40 +219,26 @@ private structure WellFormedLocal (t R : ℕ) (x_p : K) (st : AsyncApproxState P
   prop_round : localProposal t x_p st st.round = some st.est
   past_senders : ∀ r < st.round, Fintype.card P - t ≤ (roundSenders st r).card
 
-omit [DecidableEq P] in
-private lemma wellFormedLocal_init {t R : ℕ} (v : K) :
-    WellFormedLocal (P := P) t R v (asyncApproxInit P v) where
-  round_le := Nat.zero_le R
-  prop_round := rfl
-  past_senders _ hr := by
-    simp only [asyncApproxInit] at hr
-    omega
-
-omit [Fintype P] [Field K] [LinearOrder K] in
-private lemma recordHeard_heard (st : AsyncApproxState P K) (r : ℕ) (src : P) (val : K)
-    (u : ℕ) (j : P) :
-    (recordHeard st r src val).heard u j = if u = r ∧ j = src then some val else st.heard u j := by
-  by_cases hu : u = r <;> by_cases hj : j = src <;> simp [recordHeard, hu, hj]
-
-private lemma asyncApproxStep_of_fresh {t R : ℕ} {st : AsyncApproxState P K} {src : P}
-    {body : RoundMsg K}
-    (hfresh : st.round ≤ body.round ∧ body.round < R ∧ (st.heard body.round src).isNone) :
-    asyncApproxStep t R st src body =
-      asyncApproxAdvance t R (R - st.round) (recordHeard st body.round src body.val) := by
-  have hR0 : R ≠ 0 := by omega
-  simp only [asyncApproxStep, hR0, hfresh, and_self, ↓reduceIte]
-  rfl
-
-private lemma wellFormedLocal_recordHeard {t R : ℕ} {x_p : K} {st : AsyncApproxState P K}
-    (hwf : WellFormedLocal t R x_p st) {m_round : ℕ} (hm : st.round ≤ m_round)
-    (src : P) (val : K) :
-    WellFormedLocal t R x_p (recordHeard st m_round src val) := by
-  have hheard_past : ∀ u < st.round, (recordHeard st m_round src val).heard u = st.heard u :=
-    fun u hu => funext fun j => by simp [recordHeard_heard, (hu.trans_le hm).ne]
-  refine ⟨hwf.round_le, ?_, fun u hu => ?_⟩
-  · exact (localProposal_congr (st₁ := st) (st₂ := recordHeard st m_round src val) le_rfl le_rfl
-      hheard_past).trans hwf.prop_round
-  · simpa only [roundSenders, hheard_past u hu] using hwf.past_senders u hu
+/-- Local invariants satisfied by a single `asyncApproxStep` transition. -/
+private structure AsyncStepSpec (t R : ℕ) (x_p : K) (st : AsyncApproxState P K)
+    (src : P) (msg : RoundMsg K) (res : AsyncApproxStepResult P K) : Prop where
+  wf : WellFormedLocal t R x_p res.nextState
+  round_mono : st.round ≤ res.nextState.round
+  prop_mono : ∀ r v, localProposal t x_p st r = some v →
+    localProposal t x_p res.nextState r = some v
+  heard_isSome_mono : ∀ r j, (st.heard r j).isSome → (res.nextState.heard r j).isSome
+  heard_from : ∀ r j v, res.nextState.heard r j = some v →
+    st.heard r j = some v ∨ (r = msg.round ∧ j = src ∧ v = msg.val)
+  out_emitted : ∀ r, st.round < r → r ≤ res.nextState.round → r < R →
+    ∀ q : P, ∃ v, (q, ⟨r, v⟩) ∈ res.outgoing
+  out_prop : ∀ q m, (q, m) ∈ res.outgoing →
+    localProposal t x_p res.nextState m.round = some m.val
+  stop : res.nextState = st ∨ res.nextState.round = R ∨
+    (roundSenders res.nextState res.nextState.round).card < Fintype.card P - t
+  del_prop : ∀ v, res.delivered = some v → localProposal t x_p res.nextState R = some v
+  del_round : 0 < R → (res.nextState.round = R ↔ st.round = R ∨ res.delivered.isSome)
+  round_gt_or_heard : msg.round < R →
+    msg.round < res.nextState.round ∨ (res.nextState.heard msg.round src).isSome
 
 omit [DecidableEq P] in
 private lemma advance_spec {t R : ℕ} :
@@ -249,129 +249,66 @@ private lemma advance_spec {t R : ℕ} :
       WellFormedLocal t R x_p res.nextState ∧
       st.round ≤ res.nextState.round ∧
       res.nextState.heard = st.heard ∧
-      (∀ r, st.round ≤ r → r + 1 ≤ res.nextState.round → r + 1 < R →
-        ∀ q : P, (q, ⟨r + 1, multisetMidTrim t (roundValues st r)⟩) ∈ res.outgoing) ∧
+      (∀ r, st.round < r → r ≤ res.nextState.round → r < R →
+        ∀ q : P, ∃ v, (q, ⟨r, v⟩) ∈ res.outgoing) ∧
       (∀ q m, (q, m) ∈ res.outgoing →
         localProposal t x_p res.nextState m.round = some m.val) ∧
       (res.nextState.round = R ∨
         (roundSenders res.nextState res.nextState.round).card < Fintype.card P - t) ∧
       res.delivered =
         if res.nextState.round = R then some res.nextState.est else none
-  | 0, st, _, hwf, hfuel => by
-    have hR : st.round = R := by
-      have := hwf.round_le
-      omega
-    dsimp only [asyncApproxAdvance]
-    refine ⟨hwf, le_rfl, rfl, fun r _ _ _ => by omega, ?_, Or.inl hR, rfl⟩
-    intro _ _ hm
-    simp only [Multiset.notMem_zero] at hm
+  | 0, st, _, hwf, hfuel =>
+    ⟨hwf, le_rfl, rfl, fun _ _ _ _ => by grind [asyncApproxAdvance], by simp [asyncApproxAdvance],
+      Or.inl (by grind [asyncApproxAdvance, hwf.round_le]), rfl⟩
   | fuel + 1, st, x_p, hwf, hfuel => by
-    dsimp only
     by_cases hcond : st.round < R ∧ Fintype.card P - t ≤ (roundSenders st st.round).card
     · simp only [asyncApproxAdvance, hcond, and_self, ↓reduceIte]
-      set est' := multisetMidTrim t (roundValues st st.round)
-      set r' := st.round + 1
-      set st' : AsyncApproxState P K := { st with round := r', est := est' }
-      have hst'_r : st'.round = st.round + 1 := rfl
-      have hwf' : WellFormedLocal t R x_p st' := by
-        refine ⟨by omega, ?_, fun u hu => ?_⟩
-        · dsimp only [localProposal, st', r', est']
-          exact ite_eq_left le_rfl
-        · by_cases hur : u = st.round
-          · exact hur ▸ hcond.2
-          · exact hwf.past_senders u (by omega)
+      set st' : AsyncApproxState P K :=
+        { st with round := st.round + 1, est := multisetMidTrim t (roundValues st st.round) }
+      have hwf' : WellFormedLocal t R x_p st' := ⟨by grind,
+        by simp [localProposal, roundValues, roundSenders, st'], fun u hu =>
+          if h : u = st.round then h ▸ hcond.2 else hwf.past_senders u (by grind)⟩
       obtain ⟨hwf_t, hle_t, hheard_t, hstep_t, hout_t, hstop_t, hdel_t⟩ :=
-        advance_spec fuel st' hwf' (by omega)
-      refine ⟨hwf_t, (Nat.le_succ _).trans hle_t, hheard_t, ?_, ?_, hstop_t, hdel_t⟩
-      · intro r hr1 hr2 hrlt q
-        by_cases hrr : r = st.round
-        · subst hrr
-          rw [ite_eq_left hrlt]
-          exact Multiset.mem_add.mpr
-            (Or.inl (Multiset.mem_map.mpr ⟨q, Finset.mem_val.mpr (Finset.mem_univ q), rfl⟩))
-        · exact Multiset.mem_add.mpr (Or.inr (hstep_t r (by omega) hr2 hrlt q))
-      · intro q m hm
-        rcases Multiset.mem_add.mp hm with hm_head | hm_tail
-        · by_cases hrlt : r' < R
-          · rw [ite_eq_left hrlt] at hm_head
-            obtain ⟨_, _, heq⟩ := Multiset.mem_map.mp hm_head
-            rcases (Prod.mk.inj heq).2 with rfl
-            dsimp only [localProposal, r']
-            rw [ite_eq_left hle_t]
-            exact congrArg (fun h => some (multisetMidTrim t
-              ((Finset.univ.filter fun j => (h st.round j).isSome).val.map
-                fun j => (h st.round j).getD 0))) hheard_t
-          · simp only [ite_eq_right hrlt, Multiset.notMem_zero] at hm_head
-        · exact hout_t q m hm_tail
+        advance_spec fuel st' hwf' (by grind)
+      exact ⟨hwf_t, by grind, hheard_t,
+        fun r hr1 hr2 hrlt q => match eq_or_lt_of_le (Nat.succ_le_of_lt hr1) with
+          | .inl rfl => ⟨st'.est, Multiset.mem_add.mpr (.inl (by simp [hrlt, broadcastAll, st']))⟩
+          | .inr h =>
+            (hstep_t r (by grind) hr2 hrlt q).imp fun _ => (Multiset.mem_add.mpr <| .inr ·),
+        fun q m hm => (Multiset.mem_add.mp hm).elim (fun hm => by
+          obtain rfl : ⟨st.round + 1, st'.est⟩ = m := by
+            split_ifs at hm <;> simp_all [broadcastAll, st']
+          rw [localProposal, ite_eq_left hle_t, roundValues, roundSenders, hheard_t]
+          rfl) (hout_t q m),
+        hstop_t, hdel_t⟩
     · simp only [asyncApproxAdvance, hcond, ↓reduceIte]
-      refine ⟨hwf, le_rfl, trivial, fun r _ _ _ => by omega, ?_, ?_, trivial⟩
-      · intro _ _ hm
-        simp only [Multiset.notMem_zero] at hm
-      · by_cases hrR : st.round = R
-        · exact Or.inl hrR
-        · exact Or.inr (Nat.lt_of_not_le fun hge => hcond ⟨lt_of_le_of_ne hwf.round_le hrR, hge⟩)
+      exact ⟨hwf, le_rfl, trivial, fun _ _ _ _ => by omega, by simp,
+        by grind [hwf.round_le], trivial⟩
 
-/-- Unified local specification of `asyncApproxStep` across its three message-handling branches
-(`R = 0` immediate delivery, fresh active/future-round message triggering `asyncApproxAdvance`, and
-stale/duplicate message ignored). Shared by `asyncInv_recvCore` and `tr_state_mono`. -/
 private lemma asyncApproxStep_spec {t R : ℕ} {st : AsyncApproxState P K} {x_p : K}
     (hwf : WellFormedLocal t R x_p st) (src : P) (msg : RoundMsg K) :
-    let res := asyncApproxStep t R st src msg
-    WellFormedLocal t R x_p res.nextState ∧
-    st.round ≤ res.nextState.round ∧
-    (∀ r v, localProposal t x_p st r = some v →
-      localProposal t x_p res.nextState r = some v) ∧
-    (∀ r j v, st.heard r j = some v → res.nextState.heard r j = some v) ∧
-    (∀ r j v, res.nextState.heard r j = some v →
-      st.heard r j = some v ∨ (r = msg.round ∧ j = src ∧ v = msg.val)) ∧
-    (∀ q m, (q, m) ∈ res.outgoing →
-      localProposal t x_p res.nextState m.round = some m.val) ∧
-    (res.nextState = st ∨ res.nextState.round = R ∨
-      (roundSenders res.nextState res.nextState.round).card < Fintype.card P - t) ∧
-    (∀ v, res.delivered = some v → localProposal t x_p res.nextState R = some v) ∧
-    (0 < R → (res.nextState.round = R ↔ st.round = R ∨ res.delivered.isSome)) := by
-  dsimp only
-  by_cases hR0 : R = 0
-  · subst hR0
-    have hst0 : st.round = 0 := Nat.le_zero.mp hwf.round_le
-    simp only [asyncApproxStep, ↓reduceIte]
-    refine ⟨hwf, le_rfl, fun _ _ h => h, fun _ _ _ h => h, fun _ _ _ h => Or.inl h,
-      fun _ _ hm => (Multiset.notMem_zero _ hm).elim, Or.inl trivial,
-      fun v hv => by simpa only [hst0, Option.some.inj hv] using hwf.prop_round,
-      fun h0 => by omega⟩
+    AsyncStepSpec t R x_p st src msg (asyncApproxStep t R st src msg) := by
   by_cases hfresh : st.round ≤ msg.round ∧ msg.round < R ∧ (st.heard msg.round src).isNone
-  · rw [asyncApproxStep_of_fresh hfresh]
-    set st₁ := recordHeard st msg.round src msg.val
-    obtain ⟨hwf_n, hle, hheard_eq, _, hout_n, hstop_n, hdel_n⟩ :=
-      advance_spec (t := t) (R := R) (R - st.round) st₁
-        (wellFormedLocal_recordHeard hwf hfresh.1 src msg.val) le_rfl
-    refine ⟨hwf_n, hle, fun r v hv => ?_, fun r j v hv => ?_, fun r j v hv => ?_, hout_n,
-      Or.inr hstop_n, fun v hv => ?_, fun _ => ?_⟩
-    · have hr : r ≤ st.round := (localProposal_isSome r).mp (Option.isSome_iff_exists.mpr ⟨v, hv⟩)
-      refine (localProposal_congr hr hle fun u hu => funext fun j => ?_).trans hv
-      have hne : u ≠ msg.round := (hu.trans_le hfresh.1).ne
-      simp [hheard_eq, st₁, recordHeard_heard, hne]
-    · rw [hheard_eq]
-      simp only [st₁, recordHeard_heard]
-      split_ifs with h
-      · obtain ⟨rfl, rfl⟩ := h
-        simp [hv] at hfresh
-      · exact hv
-    · rw [hheard_eq] at hv
-      simp only [st₁, recordHeard_heard] at hv
-      split_ifs at hv with h
-      · exact Or.inr ⟨h.1, h.2, (Option.some.inj hv).symm⟩
-      · exact Or.inl hv
-    · rw [hdel_n] at hv
-      split_ifs at hv with hrR
-      simpa only [hrR, Option.some.inj hv] using hwf_n.prop_round
-    · have hne : st.round ≠ R := (hfresh.1.trans_lt hfresh.2.1).ne
-      rw [hdel_n]
-      split_ifs with hrR <;> simp [hne, hrR]
-  · simp only [asyncApproxStep, hR0, hfresh, ↓reduceIte]
-    exact ⟨hwf, le_rfl, fun _ _ h => h, fun _ _ _ h => h, fun _ _ _ h => Or.inl h,
-      fun _ _ hm => (Multiset.notMem_zero _ hm).elim, Or.inl trivial,
-      (fun _ hv => by cases hv), (fun _ => by simp)⟩
+  · set st₁ := recordHeard st msg.round src msg.val
+    have hpast : ∀ u < st.round, st₁.heard u = st.heard u :=
+      fun u hu => funext fun j => by simp [st₁, (hu.trans_le hfresh.1).ne]
+    have hwf₁ : WellFormedLocal t R x_p st₁ :=
+      ⟨hwf.round_le, localProposal_mono hwf.prop_round le_rfl hpast,
+        fun u hu => by simpa only [roundSenders, hpast u hu] using hwf.past_senders u hu⟩
+    simp only [asyncApproxStep, show R ≠ 0 by omega, hfresh, and_self, ↓reduceIte]
+    obtain ⟨hwf_n, hle, hheard_eq, hstep_n, hout_n, hstop_n, hdel_n⟩ :=
+      advance_spec (R - st₁.round) st₁ hwf₁ le_rfl
+    exact ⟨hwf_n, hle, fun r v hv => localProposal_mono hv hle fun u hu => hheard_eq ▸ hpast u hu,
+      fun r j h => by by_cases h1 : r = msg.round ∧ j = src <;> simp [hheard_eq, st₁, h1, h],
+      fun r j v hv => by by_cases h1 : r = msg.round ∧ j = src <;> simp_all [st₁],
+      hstep_n, hout_n, Or.inr hstop_n, fun v hv => by grind [hwf_n.prop_round],
+      fun _ => by grind, fun _ => Or.inr (by simp [hheard_eq, st₁])⟩
+  · rw [show asyncApproxStep t R st src msg = ⟨st, 0, if R = 0 then some st.est else none⟩ by
+      by_cases hR : R = 0 <;> simp only [asyncApproxStep, hR, hfresh, ↓reduceIte]]
+    exact ⟨hwf, le_rfl, fun _ _ h => h, fun _ _ h => h, fun _ _ _ => Or.inl,
+      fun _ _ _ _ => by grind, by simp, Or.inl rfl,
+      fun v hv => by grind [hwf.round_le, hwf.prop_round], fun _ => by grind,
+      fun _ => by grind [Option.isNone_iff_eq_none, Option.isSome_iff_ne_none]⟩
 
 /-- Global reachable-state invariant of `asyncApproxProtocol`. -/
 private structure AsyncInv (F : Finset P) (t R : ℕ) (x : P → K)
@@ -385,26 +322,8 @@ private structure AsyncInv (F : Finset P) (t R : ℕ) (x : P → K)
   stop_cond : 1 ≤ Fintype.card P - t → ∀ p ∉ F,
     (s.proc p).state.round = R ∨
       (roundSenders (s.proc p).state (s.proc p).state.round).card < Fintype.card P - t
-  out_spec : ∀ p ∉ F,
-    (∀ v, s.ProcDecided p v → localProposal t (x p) (s.proc p).state R = some v) ∧
-    (0 < R → ((s.proc p).state.round = R ↔ (s.proc p).out.isSome))
-
-private lemma asyncInv_start (F : Finset P) (t R : ℕ) (x : P → K) :
-    AsyncInv F t R x ((asyncApproxProtocol P K t R).start F x) := by
-  refine ⟨fun p _ => wellFormedLocal_init (x p), ?_, ?_, ?_, ?_⟩
-  · intro e he
-    rcases Multiset.mem_bind.mp he with ⟨p, -, hp⟩
-    split_ifs at hp with hpF
-    · exact (Multiset.notMem_zero e hp).elim
-    · obtain ⟨hsrc, hbody⟩ := mem_map_tagSender_broadcastAll.mp hp
-      exact ⟨hsrc ▸ hpF, by simp [hsrc, hbody, localProposal]⟩
-  · rintro _ _ _ _ _ _ ⟨⟩
-  · exact fun h1 _ _ => Or.inr (by
-      simp only [AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit, roundSenders,
-        Option.isSome_none, Bool.false_eq_true, Finset.filter_false, Finset.card_empty]
-      omega)
-  · exact fun _ _ => ⟨by simp [State.ProcDecided, AsyncProtocol.start],
-      fun hR => by simp [AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit, hR.ne]⟩
+  dec_prop : ∀ p ∉ F, ∀ v, s.ProcDecided p v → localProposal t (x p) (s.proc p).state R = some v
+  round_iff_dec : 0 < R → ∀ p ∉ F, (s.proc p).state.round = R ↔ (s.proc p).out.isSome
 
 /-- Single-message reception helper preserving `AsyncInv` across both `deliver` and `byzRecv`. -/
 private lemma asyncInv_recvCore {F : Finset P} {t R : ℕ} {x : P → K}
@@ -416,98 +335,69 @@ private lemma asyncInv_recvCore {F : Finset P} {t R : ℕ} {x : P → K}
       localProposal t (x src) (s.proc src).state body.round = some body.val) :
     AsyncInv F t R x
       ((asyncApproxProtocol P K t R).recvCore src dest body msgsBase s) := by
-  set s' := (asyncApproxProtocol P K t R).recvCore src dest body msgsBase s
-  set res := asyncApproxStep t R (s.proc dest).state src body
-  have hother : ∀ q ≠ dest, s'.proc q = s.proc q := fun q hq => ite_eq_right hq
-  have hstate : (s'.proc dest).state = res.nextState :=
-    congrArg ProcState.state (ite_eq_left rfl)
-  have hout : (s'.proc dest).out =
-      if (s.proc dest).out.isNone then res.delivered else (s.proc dest).out :=
-    congrArg ProcState.out (ite_eq_left rfl)
-  obtain ⟨hwf_n, _, hprop_mono_dest, _, hheard_from, hout_n, hstop_n, hdel_prop, hdel_round⟩ :=
-    asyncApproxStep_spec (t := t) (R := R) (hinv.wf dest hdest) src body
-  have hprop_mono : ∀ q r v, localProposal t (x q) (s.proc q).state r = some v →
-      localProposal t (x q) (s'.proc q).state r = some v := fun q r v hv => by
-    rcases eq_or_ne q dest with rfl | hq
-    · rw [hstate]
-      exact hprop_mono_dest r v hv
-    · rwa [hother q hq]
-  refine ⟨fun p hpF => ?_, fun e he => ?_, fun p hpF j hjF r v hv => ?_, fun h1 p hpF => ?_,
-    fun p hpF => ?_⟩
-  · rcases eq_or_ne p dest with rfl | hpd
-    · rwa [hstate]
-    · rw [hother p hpd]
-      exact hinv.wf p hpF
-  · rcases Multiset.mem_add.mp (he : e ∈ msgsBase + res.outgoing.map (tagSender dest)) with
-      he_old | he_new
-    · obtain ⟨hsrcF, hprop_old⟩ := hinv.msgs_auth e (hbase e he_old)
-      exact ⟨hsrcF, hprop_mono _ _ _ hprop_old⟩
-    · obtain ⟨⟨q, m⟩, hqm, rfl⟩ := Multiset.mem_map.mp he_new
-      exact ⟨hdest, by simpa only [tagSender_src, tagSender_body, hstate] using hout_n q m hqm⟩
-  · rcases eq_or_ne p dest with rfl | hpd
-    · rw [hstate] at hv
-      rcases hheard_from r j v hv with hold | ⟨rfl, rfl, rfl⟩
-      · exact hprop_mono j r v (hinv.heard_auth p hdest j hjF r v hold)
-      · exact hprop_mono j _ _ (hsrc_auth hjF)
-    · rw [hother p hpd] at hv
-      exact hprop_mono j r v (hinv.heard_auth p hpF j hjF r v hv)
-  · rcases eq_or_ne p dest with rfl | hpd
-    · rw [hstate]
-      exact hstop_n.elim (fun hsame => hsame ▸ hinv.stop_cond h1 p hdest) id
-    · rw [hother p hpd]
-      exact hinv.stop_cond h1 p hpF
-  · rcases eq_or_ne p dest with rfl | hpd
-    · simp only [State.ProcDecided, hstate, hout]
-      refine ⟨fun v hv => ?_, fun hR => ?_⟩
-      · cases hso : (s.proc p).out with
-        | none =>
-          simp only [hso, Option.isNone_none, ↓reduceIte] at hv
-          exact hdel_prop v hv
-        | some v₀ =>
-          simp only [hso, Option.isNone_some, Bool.false_eq_true, ↓reduceIte,
-            Option.some.injEq] at hv
-          exact hprop_mono_dest R v (hv ▸ (hinv.out_spec p hdest).1 v₀ hso)
-      · rw [hdel_round hR, (hinv.out_spec p hdest).2 hR]
-        cases (s.proc p).out <;> simp [res]
-    · simpa only [State.ProcDecided, hother p hpd] using hinv.out_spec p hpF
+  have hs := asyncApproxStep_spec (hinv.wf dest hdest) src body
+  have hprop_mono {q r v} (hv : localProposal t (x q) (s.proc q).state r = some v) :
+      localProposal t (x q)
+        (((asyncApproxProtocol P K t R).recvCore src dest body msgsBase s).proc q).state r =
+        some v :=
+    if hq : q = dest then by simpa [hq] using hs.prop_mono r v (hq ▸ hv) else by simpa [hq] using hv
+  exact
+    { wf := fun p hpF =>
+        if h : p = dest then by simpa [h] using hs.wf else by simpa [h] using hinv.wf p hpF
+      msgs_auth := fun e he => (Multiset.mem_add.mp he).elim
+        (fun he => (hinv.msgs_auth e (hbase e he)).imp_right hprop_mono)
+        (fun he => let ⟨⟨q, m⟩, hqm, h⟩ := Multiset.mem_map.mp he
+          h ▸ ⟨hdest, by simpa using hs.out_prop q m hqm⟩)
+      heard_auth := fun p hpF j hjF r v hv => hprop_mono <|
+        if hpd : p = dest then (hs.heard_from r j v (by simpa [hpd] using hv)).elim
+          (hinv.heard_auth dest hdest j hjF r v)
+          (fun ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ hsrc_auth (h2 ▸ hjF))
+        else hinv.heard_auth p hpF j hjF r v (by simpa [hpd] using hv)
+      stop_cond := fun h1 p hpF => if h : p = dest then by
+          simpa [h] using hs.stop.elim (·.symm ▸ hinv.stop_cond h1 dest hdest) id
+        else by simpa [h] using hinv.stop_cond h1 p hpF
+      dec_prop := fun p hpF v hv => by
+        rcases eq_or_ne p dest with rfl | hpd
+        · cases hso : (s.proc p).out with
+          | none => simpa using hs.del_prop v (by simpa [State.ProcDecided, hso] using hv)
+          | some v₀ => simpa [(by simpa [State.ProcDecided, hso] using hv : v₀ = v)] using
+              hs.prop_mono R v₀ (hinv.dec_prop p hdest v₀ hso)
+        · simpa [hpd] using hinv.dec_prop p hpF v (by simpa [State.ProcDecided, hpd] using hv)
+      round_iff_dec := fun hR p hpF => if hpd : p = dest then by
+          cases hso : (s.proc dest).out <;>
+            simp [hpd, hs.del_round hR, hinv.round_iff_dec hR dest hdest, hso]
+        else by simpa [hpd] using hinv.round_iff_dec hR p hpF }
 
 private lemma asyncInv_reachable {F : Finset P} {t R : ℕ} {x : P → K}
     {s : State P (AsyncApproxState P K) (RoundMsg K) K}
     (hr : (asyncApproxProtocol P K t R).Reachable F x s) :
-    AsyncInv F t R x s := by
-  obtain ⟨xl, hxl⟩ := hr
-  have htr : ((asyncApproxProtocol P K t R).lts F).TrInv (AsyncInv F t R x) := by
-    intro s₁ a s₂ hstep hinv
-    cases a with
-    | deliver e =>
-      obtain ⟨he_mem, he_dest, rfl⟩ := hstep
-      exact asyncInv_recvCore hinv he_dest (fun _ => Multiset.mem_of_mem_erase)
-        fun _ => (hinv.msgs_auth e he_mem).2
-    | byzRecv src dest body =>
-      obtain ⟨hsrcF, hdest, rfl⟩ := hstep
-      exact asyncInv_recvCore hinv hdest (fun _ hm => hm) (absurd hsrcF)
-    | stutter => exact hstep ▸ hinv
-  exact LTS.mtrInv_of_trInv htr _ _ _ hxl (asyncInv_start F t R x)
+    AsyncInv F t R x s :=
+  let ⟨_, hxl⟩ := hr
+  LTS.mtrInv_of_trInv (fun _ a _ hstep hinv => match a with
+    | .deliver e => hstep.2.2 ▸ asyncInv_recvCore hinv hstep.2.1
+        (fun _ => Multiset.mem_of_mem_erase) fun _ => (hinv.msgs_auth e hstep.1).2
+    | .byzRecv _ _ _ => hstep.2.2 ▸ asyncInv_recvCore hinv hstep.2.1 (fun _ => id) (absurd hstep.1)
+    | .stutter => hstep ▸ hinv) _ _ _ hxl
+    ⟨fun _ _ => ⟨Nat.zero_le R, rfl, fun _ hr => absurd hr (Nat.not_lt_zero _)⟩,
+      fun e he => by
+        obtain ⟨p, -, hp⟩ := Multiset.mem_bind.mp he
+        obtain ⟨hpF, _, rfl⟩ : p ∉ F ∧ ∃ q, ⟨p, q, ⟨0, x p⟩⟩ = e := by
+          split_ifs at hp <;> simp_all [asyncApproxProtocol, broadcastAll, tagSender]
+        exact ⟨hpF, rfl⟩,
+      by rintro _ _ _ _ _ _ ⟨⟩,
+      fun h1 _ _ => Or.inr (by simpa [AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit,
+        roundSenders] using Nat.lt_of_sub_pos h1),
+      by simp [State.ProcDecided, AsyncProtocol.start],
+      fun hR _ _ => by simp [AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit, hR.ne]⟩
+
+private lemma asyncInv_run {F : Finset P} {t R : ℕ} {x : P → K}
+    {ss : ωSequence (State P (AsyncApproxState P K) (RoundMsg K) K)}
+    {xs : ωSequence (Action P (RoundMsg K))}
+    (ha : (asyncApproxProtocol P K t R).AdmissibleRun F x ss xs) (k : ℕ) :
+    AsyncInv F t R x (ss k) :=
+  asyncInv_reachable ((asyncApproxProtocol P K t R).admissibleRun_reachable ha k)
 
 /-! ### Monotonicity and round-by-round liveness helpers along `AdmissibleRun` -/
-
-private lemma tr_state_mono {F : Finset P} {t R : ℕ} {x : P → K}
-    {s₁ s₂ : State P (AsyncApproxState P K) (RoundMsg K) K}
-    {a : Action P (RoundMsg K)} (hwf : ∀ p ∉ F, WellFormedLocal t R (x p) (s₁.proc p).state)
-    (htr : ((asyncApproxProtocol P K t R).lts F).Tr s₁ a s₂) {p : P} (hpF : p ∉ F) :
-    (s₁.proc p).state.round ≤ (s₂.proc p).state.round ∧
-    (∀ r j, ((s₁.proc p).state.heard r j).isSome → ((s₂.proc p).state.heard r j).isSome) := by
-  rcases AsyncProtocol.tr_eq_or_recvCore _ htr with rfl | ⟨src, dest, body, base, rfl⟩
-  · exact ⟨le_rfl, fun _ _ h => h⟩
-  simp only [AsyncProtocol.recvCore, AsyncProtocol.updateProc, asyncApproxProtocol]
-  rcases eq_or_ne p dest with rfl | hpd
-  · obtain ⟨_, h1, _, h3, _, _, _, _, _⟩ :=
-      asyncApproxStep_spec (t := t) (R := R) (hwf p hpF) src body
-    simp only [↓reduceIte]
-    refine ⟨h1, fun r j hs => ?_⟩
-    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hs
-    simp [h3 r j v hv]
-  · simp [hpd]
 
 private lemma omega_state_mono {F : Finset P} {t R : ℕ} {x : P → K}
     {ss : ωSequence (State P (AsyncApproxState P K) (RoundMsg K) K)}
@@ -517,114 +407,46 @@ private lemma omega_state_mono {F : Finset P} {t R : ℕ} {x : P → K}
     ((ss k₁).proc p).state.round ≤ ((ss k₂).proc p).state.round ∧
     (∀ r j, (((ss k₁).proc p).state.heard r j).isSome →
       (((ss k₂).proc p).state.heard r j).isSome) := by
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
-  induction d with
-  | zero =>
-    simp only [Nat.add_zero]
-    exact ⟨le_rfl, fun _ _ h => h⟩
-  | succ d ih =>
-    have hwf := (asyncInv_reachable
-      ((asyncApproxProtocol P K t R).admissibleRun_reachable ha (k₁ + d))).wf
-    obtain ⟨hr1, hh1⟩ := ih (Nat.le_add_right k₁ d)
-    obtain ⟨hr2, hh2⟩ := tr_state_mono hwf (ha.2.1 (k₁ + d)) hpF
-    exact ⟨hr1.trans hr2, fun r j h => hh2 r j (hh1 r j h)⟩
+  induction k₂, hle using Nat.le_induction with
+  | base => exact ⟨le_rfl, fun _ _ h => h⟩
+  | succ k _ ih =>
+    exact (AsyncProtocol.tr_eq_or_recvCore _ (ha.2.1 k)).elim (· ▸ ih)
+      fun ⟨src, dest, body, _, hnext⟩ => if hpd : p = dest then by
+        subst hpd
+        have hs := asyncApproxStep_spec ((asyncInv_run ha k).wf p hpF) src body
+        simpa [hnext] using
+          ⟨ih.1.trans hs.round_mono, fun r j => hs.heard_isSome_mono r j ∘ ih.2 r j⟩
+      else by simpa [hnext, hpd] using ih
 
 private lemma mem_start_msgs {F : Finset P} {t R : ℕ} {x : P → K} {q : P} (hqF : q ∉ F)
     (p : P) :
     (⟨q, p, ⟨0, x q⟩⟩ : Envelope P (RoundMsg K)) ∈
-      ((asyncApproxProtocol P K t R).start F x).msgs := by
-  simp only [AsyncProtocol.start, asyncApproxProtocol, Multiset.mem_bind, Finset.mem_val,
-    Finset.mem_univ, true_and]
-  exact ⟨q, by simpa only [hqF, ↓reduceIte] using mem_broadcastAll_tag q p (RoundMsg.mk 0 (x q))⟩
+      ((asyncApproxProtocol P K t R).start F x).msgs :=
+  Multiset.mem_bind.mpr ⟨q, Finset.mem_univ _, by
+    simpa [hqF, asyncApproxProtocol] using mem_broadcastAll_tag q p (RoundMsg.mk 0 (x q))⟩
 
 /-- Whenever honest `q ∉ F` has reached round `r < R` by step `m`, `q` emitted a round-`r`
-envelope to `p` into `(ss k₀).msgs` at some step `k₀ ≤ m`. -/
+envelope to `p` into `(ss k₀).msgs` at some step `k₀`. -/
 private lemma exists_round_msg_emitted {F : Finset P} {t R : ℕ} {x : P → K}
     {ss : ωSequence (State P (AsyncApproxState P K) (RoundMsg K) K)}
     {xs : ωSequence (Action P (RoundMsg K))}
     (ha : (asyncApproxProtocol P K t R).AdmissibleRun F x ss xs)
     {r : ℕ} (hrR : r < R) {q : P} (hqF : q ∉ F) (p : P) :
     ∀ m, r ≤ ((ss m).proc q).state.round →
-      ∃ k₀ ≤ m, ∃ v : K, (⟨q, p, ⟨r, v⟩⟩ : Envelope P (RoundMsg K)) ∈ (ss k₀).msgs
+      ∃ k₀ v, (⟨q, p, ⟨r, v⟩⟩ : Envelope P (RoundMsg K)) ∈ (ss k₀).msgs
   | 0, hr0 => by
-    obtain rfl : r = 0 := Nat.eq_zero_of_le_zero (by rwa [ha.1] at hr0)
-    exact ⟨0, le_rfl, x q, ha.1 ▸ mem_start_msgs hqF p⟩
-  | m + 1, hrm => by
-    by_cases hprev : r ≤ ((ss m).proc q).state.round
-    · obtain ⟨k₀, hk₀, v, hv⟩ := exists_round_msg_emitted ha hrR hqF p m hprev
-      exact ⟨k₀, hk₀.trans (Nat.le_succ m), v, hv⟩
-    · have hlt : ((ss m).proc q).state.round < r := Nat.lt_of_not_le hprev
-      have hr_pos : 0 < r := Nat.zero_lt_of_lt hlt
-      have htr := ha.2.1 m
-      have hwfm := (asyncInv_reachable
-        ((asyncApproxProtocol P K t R).admissibleRun_reachable ha m)).wf q hqF
-      -- Extract the single step on `q` that increased `q`'s round across `r`.
-      rcases AsyncProtocol.tr_eq_or_recvCore _ htr with hnext | ⟨src, dest, body, base, hnext⟩
+    obtain rfl : r = 0 := Nat.eq_zero_of_le_zero
+      (by simpa [ha.1, AsyncProtocol.start, asyncApproxProtocol, asyncApproxInit] using hr0)
+    exact ⟨0, x q, ha.1 ▸ mem_start_msgs hqF p⟩
+  | m + 1, hrm =>
+    if hprev : r ≤ ((ss m).proc q).state.round then exists_round_msg_emitted ha hrR hqF p m hprev
+    else by
+      rcases AsyncProtocol.tr_eq_or_recvCore _ (ha.2.1 m) with hnext | ⟨src, dest, body, _, hnext⟩
       · exact absurd (hnext ▸ hrm) hprev
-      by_cases hqd : q = dest
-      swap
-      · simp only [hnext, AsyncProtocol.recvCore, hqd, ↓reduceIte] at hrm
-        omega
-      subst hqd
-      set st₀ := ((ss m).proc q).state
-      have hrm' : r ≤ (asyncApproxStep t R st₀ src body).nextState.round := by
-        simpa only [hnext, AsyncProtocol.recvCore, AsyncProtocol.updateProc,
-          asyncApproxProtocol, ↓reduceIte, st₀] using hrm
-      by_cases hfresh :
-          st₀.round ≤ body.round ∧ body.round < R ∧ (st₀.heard body.round src).isNone
-      · have hstep_eq := asyncApproxStep_of_fresh (t := t) hfresh
-        set st₁ := recordHeard st₀ body.round src body.val
-        have hst₁_r : st₁.round = st₀.round := rfl
-        rw [hstep_eq] at hrm'
-        obtain ⟨_, _, _, hstep_n, _, _, _⟩ := advance_spec (t := t) (R := R) (R - st₀.round) st₁
-          (wellFormedLocal_recordHeard hwfm hfresh.1 src body.val) le_rfl
-        have hmem_out := hstep_n (r - 1) (by omega) (by omega) (by omega) p
-        rw [Nat.sub_add_cancel hr_pos] at hmem_out
-        refine ⟨m + 1, le_rfl, multisetMidTrim t (roundValues st₁ (r - 1)), ?_⟩
-        rw [hnext]
-        change _ ∈ base + (asyncApproxStep t R st₀ src body).outgoing.map (tagSender q)
-        rw [hstep_eq, Multiset.mem_add]
-        exact Or.inr (Multiset.mem_map.mpr
-          ⟨(p, ⟨r, multisetMidTrim t (roundValues st₁ (r - 1))⟩), hmem_out, rfl⟩)
-      · have hR0 : R ≠ 0 := (hr_pos.trans hrR).ne'
-        simp only [asyncApproxStep, hR0, hfresh, ↓reduceIte] at hrm'
-        omega
-
-/-- Once `⟨q, p, ⟨r, v⟩⟩` (`r < R`, `p ∉ F`) enters `(ss k₀).msgs` in a fair run, at
-some step `J` process `p` either has already advanced past round `r` (`r < round`) or has recorded
-`q` in `heard r`. -/
-private lemma exists_round_gt_or_heard_isSome {F : Finset P} {t R : ℕ} {x : P → K}
-    {ss : ωSequence (State P (AsyncApproxState P K) (RoundMsg K) K)}
-    {xs : ωSequence (Action P (RoundMsg K))}
-    (ha : (asyncApproxProtocol P K t R).AdmissibleRun F x ss xs)
-    {k₀ r : ℕ} (hrR : r < R) {q p : P} (hpF : p ∉ F) {v : K}
-    (he_mem : (⟨q, p, ⟨r, v⟩⟩ : Envelope P (RoundMsg K)) ∈ (ss k₀).msgs) :
-    ∃ J, r < ((ss J).proc p).state.round ∨ (((ss J).proc p).state.heard r q).isSome := by
-  let e : Envelope P (RoundMsg K) := ⟨q, p, ⟨r, v⟩⟩
-  obtain ⟨j, _, hj⟩ := ha.2.2 e hpF k₀ he_mem
-  have htr : ((asyncApproxProtocol P K t R).lts F).Tr (ss j) (.deliver e) (ss (j + 1)) :=
-    hj ▸ ha.2.1 j
-  obtain ⟨_, _, hnext⟩ := htr
-  refine ⟨j + 1, ?_⟩
-  have hwf_j := (asyncInv_reachable
-    ((asyncApproxProtocol P K t R).admissibleRun_reachable ha j)).wf p hpF
-  by_cases hr_past : r < ((ss j).proc p).state.round
-  · exact Or.inl (lt_of_lt_of_le hr_past (omega_state_mono ha (Nat.le_add_right j 1) hpF).1)
-  · have hr_ge : ((ss j).proc p).state.round ≤ r := Nat.le_of_not_lt hr_past
-    by_cases hprev_some : (((ss j).proc p).state.heard r q).isSome
-    · exact Or.inr ((omega_state_mono ha (Nat.le_add_right j 1) hpF).2 r q hprev_some)
-    · have hnone : (((ss j).proc p).state.heard r q).isNone :=
-        Option.not_isSome_iff_eq_none.mp hprev_some ▸ Option.isNone_none
-      refine Or.inr ?_
-      set st₀ := ((ss j).proc p).state
-      have hproc_p : (((asyncApproxProtocol P K t R).recvHonest e (ss j)).proc p).state =
-          (asyncApproxStep t R st₀ q ⟨r, v⟩).nextState := by
-        simp only [e, st₀, AsyncProtocol.recvHonest, AsyncProtocol.recvCore,
-          AsyncProtocol.updateProc, asyncApproxProtocol, ↓reduceIte]
-      rw [hnext, hproc_p, asyncApproxStep_of_fresh (src := q) (body := ⟨r, v⟩) ⟨hr_ge, hrR, hnone⟩]
-      obtain ⟨_, _, hheard_eq, _, _, _, _⟩ := advance_spec (t := t) (R := R) (R - st₀.round)
-        (recordHeard st₀ r q v) (wellFormedLocal_recordHeard hwf_j hr_ge q v) le_rfl
-      simp [hheard_eq, recordHeard_heard]
+      obtain rfl : q = dest := by_contra fun hqd => hprev (by simpa [hnext, hqd] using hrm)
+      obtain ⟨v, hv⟩ := (asyncApproxStep_spec ((asyncInv_run ha m).wf q hqF) src body).out_emitted
+        r (Nat.lt_of_not_le hprev) (by simpa [hnext] using hrm) hrR p
+      exact ⟨m + 1, v, hnext ▸ Multiset.mem_add.mpr (.inr (Multiset.mem_map.mpr ⟨_, hv, rfl⟩))⟩
 
 /-! ### Public correctness theorems for `asyncApproxProtocol` -/
 
@@ -640,66 +462,43 @@ theorem asyncApproxProtocol_terminates {t R : ℕ} (ht : t < Fintype.card P)
     ∃ n v, (ss n).ProcDecided i v := by
   by_cases hR0 : R = 0
   · subst hR0
-    let e : Envelope P (RoundMsg K) := ⟨i, i, ⟨0, x i⟩⟩
-    obtain ⟨j, _, hj⟩ := ha.2.2 e hiF 0 (ha.1 ▸ mem_start_msgs hiF i)
-    have htr : ((asyncApproxProtocol P K t 0).lts F).Tr (ss j) (.deliver e) (ss (j + 1)) :=
-      hj ▸ ha.2.1 j
-    obtain ⟨_, _, hnext⟩ := htr
-    cases hout : ((ss j).proc i).out with
-    | some v =>
-      exact ⟨j, v, hout⟩
-    | none =>
-      exact ⟨j + 1, ((ss j).proc i).state.est, by
-        simp [State.ProcDecided, hnext, AsyncProtocol.recvHonest, AsyncProtocol.recvCore,
-          AsyncProtocol.updateProc, asyncApproxProtocol, asyncApproxStep, e, hout]⟩
-  · have hR : 0 < R := Nat.pos_of_ne_zero hR0
-    have h1 : 1 ≤ Fintype.card P - t := by omega
-    -- Prove by induction on `r ≤ R` that all correct processes eventually reach round `r`.
-    have hall_reach (r : ℕ) (hr_le : r ≤ R) : ∃ K_r, ∀ k, K_r ≤ k → ∀ p ∉ F,
-        r ≤ ((ss k).proc p).state.round := by
-      induction r with
-      | zero => exact ⟨0, fun _ _ _ _ => Nat.zero_le _⟩
-      | succ r ih =>
-        have hr_lt : r < R := Nat.lt_of_succ_le hr_le
-        obtain ⟨K_r, hK_r⟩ := ih hr_lt.le
-        have hex_pair : ∀ qp : P × P, ∃ J : ℕ, qp.1 ∉ F → qp.2 ∉ F →
-            r < ((ss J).proc qp.2).state.round ∨
-              (((ss J).proc qp.2).state.heard r qp.1).isSome := by
-          intro ⟨q, p⟩
-          by_cases hqp : q ∉ F ∧ p ∉ F
-          · obtain ⟨k₀, _, v, he_mem⟩ :=
-              exists_round_msg_emitted ha hr_lt hqp.1 p K_r (hK_r K_r le_rfl q hqp.1)
-            obtain ⟨J, hJ⟩ := exists_round_gt_or_heard_isSome ha hr_lt hqp.2 he_mem
-            exact ⟨J, fun _ _ => hJ⟩
-          · exact ⟨0, fun hq hp => absurd ⟨hq, hp⟩ hqp⟩
-        choose Jfn hJfn using hex_pair
-        refine ⟨max K_r ((Finset.univ ×ˢ Finset.univ).sup Jfn), fun k hk p hpF => ?_⟩
-        have hp_ge_r : r ≤ ((ss k).proc p).state.round := hK_r k ((le_max_left _ _).trans hk) p hpF
-        by_contra hp_gt
-        have hall_heard : Finset.univ \ F ⊆ roundSenders ((ss k).proc p).state r := fun q hqH => by
-          have hdisj := hJfn (q, p) (Finset.mem_sdiff.mp hqH).2 hpF
-          dsimp only at hdisj
-          obtain ⟨hrmono, hhmono⟩ := omega_state_mono ha ((Finset.le_sup ((Finset.mem_product
-            (p := (q, p))).mpr ⟨Finset.mem_univ q, Finset.mem_univ p⟩)).trans
-              ((le_max_right _ _).trans hk)) hpF
-          rcases hdisj with hr_already | hsome
-          · omega
-          · simpa only [roundSenders, Finset.mem_filter, Finset.mem_univ, true_and] using
-              hhmono r q hsome
-        have hcard := Finset.card_le_card hall_heard
-        rw [Finset.card_univ_sdiff] at hcard
-        have heq_r : ((ss k).proc p).state.round = r := by omega
-        have hstop := (asyncInv_reachable
-          ((asyncApproxProtocol P K t R).admissibleRun_reachable ha k)).stop_cond h1 p hpF
-        rw [heq_r] at hstop
-        omega
-    obtain ⟨K_R, hK_R⟩ := hall_reach R le_rfl
-    have hinv_KR := asyncInv_reachable
-      ((asyncApproxProtocol P K t R).admissibleRun_reachable ha K_R)
-    have hround_eq : ((ss K_R).proc i).state.round = R :=
-      le_antisymm (hinv_KR.wf i hiF).round_le (hK_R K_R le_rfl i hiF)
-    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (((hinv_KR.out_spec i hiF).2 hR).mp hround_eq)
-    exact ⟨K_R, v, hv⟩
+    obtain ⟨j, _, hj⟩ := ha.2.2 ⟨i, i, ⟨0, x i⟩⟩ hiF 0 (ha.1 ▸ mem_start_msgs hiF i)
+    exact match hout : ((ss j).proc i).out with
+      | some v => ⟨j, v, hout⟩
+      | none => ⟨j + 1, ((ss j).proc i).state.est, by
+          simp [State.ProcDecided, (hj ▸ ha.2.1 j).2.2, AsyncProtocol.recvHonest,
+            asyncApproxStep, hout]⟩
+  have hreach (r : ℕ) (hr : r ≤ R) : ∀ p ∉ F, ∃ k, r ≤ ((ss k).proc p).state.round := by
+    induction r with
+    | zero => exact fun _ _ => ⟨0, Nat.zero_le _⟩
+    | succ r ih =>
+      intro p hpF
+      obtain ⟨kp, hkp⟩ := ih (by omega) p hpF
+      have hq q (hq : q ∈ Finset.univ \ F) : ∃ J,
+          r < ((ss J).proc p).state.round ∨ (((ss J).proc p).state.heard r q).isSome := by
+        obtain ⟨m, hm⟩ := ih (by omega) q (Finset.mem_sdiff.mp hq).2
+        obtain ⟨k₀, v, he⟩ := exists_round_msg_emitted ha hr (Finset.mem_sdiff.mp hq).2 p m hm
+        obtain ⟨j, _, hj⟩ := ha.2.2 ⟨q, p, ⟨r, v⟩⟩ hpF k₀ he
+        exact ⟨j + 1, by simpa [(hj ▸ ha.2.1 j).2.2, AsyncProtocol.recvHonest] using
+          (asyncApproxStep_spec ((asyncInv_run ha j).wf p hpF) q ⟨r, v⟩).round_gt_or_heard hr⟩
+      let pick (q : {q // q ∈ Finset.univ \ F}) := Classical.choose (hq q.val q.property)
+      set kS := (Finset.univ \ F).attach.sup pick
+      refine ⟨max kp kS, by_contra fun hlt => ?_⟩
+      have hge := hkp.trans (omega_state_mono ha (le_max_left kp kS) hpF).1
+      have hsub : Finset.univ \ F ⊆ roundSenders ((ss (max kp kS)).proc p).state r :=
+        fun q hqM => by
+          obtain ⟨hrm, hhm⟩ := omega_state_mono ha
+            ((Finset.le_sup (f := pick) (Finset.mem_attach _ ⟨q, hqM⟩)).trans (le_max_right kp kS))
+            hpF
+          exact (Classical.choose_spec (hq q hqM)).elim (by grind) fun hs => by
+            simpa [roundSenders] using hhm r q hs
+      have := (Finset.card_univ_sdiff F).symm.trans_le (Finset.card_le_card hsub)
+      have := (asyncInv_run ha (max kp kS)).stop_cond (by omega) p hpF
+      grind
+  obtain ⟨kR, hkR⟩ := hreach R le_rfl i hiF
+  exact ⟨kR, Option.isSome_iff_exists.mp
+    (((asyncInv_run ha kR).round_iff_dec (Nat.pos_of_ne_zero hR0) i hiF).mp
+      (le_antisymm ((asyncInv_run ha kR).wf i hiF).round_le hkR))⟩
 
 section AsyncOrderedField
 
@@ -715,27 +514,19 @@ private lemma asyncApprox_exists_Icc {t R : ℕ} (h5t : 5 * t < Fintype.card P)
       hi_R - lo_R ≤ (hi - lo) / 2 ^ R ∧
       ∀ i ∉ F, ∀ v, s.ProcDecided i v → v ∈ Set.Icc lo_R hi_R := by
   have hinv := asyncInv_reachable hr
-  let prop : ℕ → P → Option K := fun r p => localProposal t (x p) (s.proc p).state r
   obtain ⟨lo_R, hi_R, hlo, hlh_R, hhi, hw, hmem⟩ :=
-    exists_Icc_of_roundMidTrim (P := P) (K := K) (F := F) (t := t) (m := Fintype.card P - t)
-      hF (by omega) (prop := prop) hlh
-      (fun p hpF v hv => by
-        dsimp only [prop, localProposal] at hv
-        exact (Option.some.inj hv.symm) ▸ hx p hpF)
+    exists_Icc_of_roundMidTrim (m := Fintype.card P - t) hF (by omega)
+      (prop := fun r p => localProposal t (x p) (s.proc p).state r) hlh
+      (fun p hpF v hv => (Option.some.inj hv).symm ▸ hx p hpF)
       (fun r p hpF w hw => by
-        dsimp only [prop, localProposal] at hw
-        by_cases hr_le : r + 1 ≤ (s.proc p).state.round
-        · rw [ite_eq_left hr_le, Option.some.injEq] at hw
-          refine ⟨roundSenders (s.proc p).state r,
-            fun q => ((s.proc p).state.heard r q).getD 0,
-            (hinv.wf p hpF).past_senders r hr_le, hw.symm, fun q hqS hqF => ?_⟩
-          obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hqS).2
-          exact ⟨v, hinv.heard_auth p hpF q hqF r v hv, by simp only [hv, Option.getD_some]⟩
-        · rw [ite_eq_right hr_le] at hw
-          cases hw)
-      R
-  refine ⟨lo_R, hi_R, hlo, hlh_R, hhi, hw, fun i hiF v hdec => ?_⟩
-  exact hmem i hiF v ((hinv.out_spec i hiF).1 v hdec)
+        simp only [localProposal] at hw
+        split_ifs at hw with hr_le
+        exact ⟨roundSenders (s.proc p).state r, fun q => ((s.proc p).state.heard r q).getD 0,
+          (hinv.wf p hpF).past_senders r hr_le, (Option.some.inj hw).symm, fun q hqS hqF =>
+            let ⟨v, hv⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp hqS).2
+            ⟨v, hinv.heard_auth p hpF q hqF r v hv, by simp [hv]⟩⟩) R
+  exact ⟨lo_R, hi_R, hlo, hlh_R, hhi, hw, fun i hiF v hdec =>
+    hmem i hiF v (hinv.dec_prop i hiF v hdec)⟩
 
 /-- **Asynchronous convex-hull validity:** when `5 * t < Fintype.card P`, in every reachable state
 `s` of `asyncApproxProtocol P K t R`, if all correct inputs lie in `[lo, hi]`, then any value `v`
@@ -747,8 +538,8 @@ theorem asyncApproxProtocol_mem_Icc {t R : ℕ} (h5t : 5 * t < Fintype.card P)
     (hr : (asyncApproxProtocol P K t R).Reachable F x s)
     {i : P} (hiF : i ∉ F) {v : K} (hdec : s.ProcDecided i v) :
     v ∈ Set.Icc lo hi := by
-  have hlh : lo ≤ hi := (hx i hiF).1.trans (hx i hiF).2
-  obtain ⟨lo_R, hi_R, hlo, _, hhi, _, hmem⟩ := asyncApprox_exists_Icc h5t hF hlh hx hr
+  obtain ⟨lo_R, hi_R, hlo, _, hhi, _, hmem⟩ :=
+    asyncApprox_exists_Icc h5t hF ((hx i hiF).1.trans (hx i hiF).2) hx hr
   exact ⟨hlo.trans (hmem i hiF v hdec).1, (hmem i hiF v hdec).2.trans hhi⟩
 
 /-- **Asynchronous multi-round contraction:** when `5 * t < Fintype.card P`, in every reachable
@@ -762,12 +553,11 @@ theorem asyncApproxProtocol_abs_sub_le {t R : ℕ} (h5t : 5 * t < Fintype.card P
     {i j : P} (hiF : i ∉ F) (hjF : j ∉ F)
     {v₁ v₂ : K} (h₁ : s.ProcDecided i v₁) (h₂ : s.ProcDecided j v₂) :
     |v₁ - v₂| ≤ (hi - lo) / 2 ^ R := by
-  have hlh : lo ≤ hi := (hx i hiF).1.trans (hx i hiF).2
-  obtain ⟨lo_R, hi_R, _, _, _, hw, hmem⟩ := asyncApprox_exists_Icc h5t hF hlh hx hr
-  obtain ⟨h1_lo, h1_hi⟩ := hmem i hiF v₁ h₁
-  obtain ⟨h2_lo, h2_hi⟩ := hmem j hjF v₂ h₂
-  rw [abs_sub_le_iff]
-  constructor <;> linarith
+  obtain ⟨lo_R, hi_R, _, _, _, hw, hmem⟩ :=
+    asyncApprox_exists_Icc h5t hF ((hx i hiF).1.trans (hx i hiF).2) hx hr
+  exact abs_sub_le_iff.mpr
+    ⟨(sub_le_sub (hmem i hiF v₁ h₁).2 (hmem j hjF v₂ h₂).1).trans hw,
+      (sub_le_sub (hmem j hjF v₂ h₂).2 (hmem i hiF v₁ h₁).1).trans hw⟩
 
 /-- Unit-interval, fixed-horizon step toward `#7116` and `#3261` (after Algorithm $A_0$ in Section 4
 of [Dolev, Lynch, Pinter, Stark and Weihl][DolevLynchPinterStarkWeihl1986]): when
@@ -776,13 +566,10 @@ of [Dolev, Lynch, Pinter, Stark and Weihl][DolevLynchPinterStarkWeihl1986]): whe
 theorem solvesUnitAsyncApproxAgreement_asyncApprox {t R : ℕ} {ε : K}
     (h5t : 5 * t < Fintype.card P) (hR : (1 : K) / 2 ^ R ≤ ε) :
     (asyncApproxProtocol P K t R).SolvesUnitAsyncApproxAgreement t ε where
-  termination _ hF x _ _ _ ha _ hiF :=
-    asyncApproxProtocol_terminates (by omega) hF x ha hiF
-  validity _ hF _ _ _ _ hIcc _ hr _ hiF _ hv :=
-    asyncApproxProtocol_mem_Icc h5t hF hIcc hr hiF hv
-  agreement _ hF _ hx _ hr _ hiF _ hjF _ _ h₁ h₂ :=
-    le_trans (by simpa only [sub_zero] using
-      asyncApproxProtocol_abs_sub_le h5t hF hx hr hiF hjF h₁ h₂) hR
+  termination _ hF x _ _ _ ha _ hiF := asyncApproxProtocol_terminates (by omega) hF x ha hiF
+  validity _ hF _ _ _ _ hIcc _ hr _ hiF _ hv := asyncApproxProtocol_mem_Icc h5t hF hIcc hr hiF hv
+  agreement _ hF _ hx _ hr _ hiF _ hjF _ _ h₁ h₂ := le_trans (by
+    simpa only [sub_zero] using asyncApproxProtocol_abs_sub_le h5t hF hx hr hiF hjF h₁ h₂) hR
 
 end AsyncOrderedField
 
