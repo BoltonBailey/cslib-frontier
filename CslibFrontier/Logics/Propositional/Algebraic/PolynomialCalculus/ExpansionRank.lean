@@ -68,6 +68,9 @@ k)`.
   `degree_leftGraph_le`.
 * Only the definition of the operator is used, so the bound holds for every `s`, `K` and admissible
   order, without the hypotheses of Lemma 5.3.
+* The rank bounds are for the partition case of `ClusteredAxioms`, in which each variable lies in
+  exactly one right cluster, `clusters i = {cl i}` (`hcluster`); they are not claimed for
+  overlapping clusters.
 
 ## References
 
@@ -145,15 +148,18 @@ omit [Fintype L] [DecidableEq L] [Fintype R] in
 open Classical in
 /-- Choosing one variable in each cluster of a set `A` of right vertices, each of at least `D`
 variables, gives at least `D ^ |A|` sets of variables with one variable in each cluster of `A`. -/
-private theorem pow_le_card_filter_image_eq [Fintype V] {D : ℕ} (hD : ∀ v, D ≤ #(C.vars v))
+private theorem pow_le_card_filter_image_eq [Fintype V] {cl : V → R}
+    (hcluster : ∀ i, C.clusters i = {cl i}) {D : ℕ} (hD : ∀ v, D ≤ #(C.vars v))
     (A : Finset R) :
-    D ^ #A ≤ #({S : Finset V | S.image C.cluster = A ∧ Set.InjOn C.cluster S} :
+    D ^ #A ≤ #({S : Finset V | S.image cl = A ∧ Set.InjOn cl S} :
       Finset (Finset V)) := by
   have hcl {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) (v : R) (hv : v ∈ A) :
-      C.cluster (f v hv) = v :=
-    mem_vars.1 (mem_pi.1 hf v hv)
+      cl (f v hv) = v := by
+    have := mem_vars.1 (mem_pi.1 hf v hv)
+    rw [hcluster, mem_singleton] at this
+    exact this.symm
   have himage {f : (v : R) → v ∈ A → V} (hf : f ∈ A.pi C.vars) :
-      (A.attach.image fun v => f v.val v.property).image C.cluster = A := by
+      (A.attach.image fun v => f v.val v.property).image cl = A := by
     rw [image_image, image_congr fun v _ => hcl hf v.val v.property, attach_image_val]
   calc D ^ #A ≤ ∏ v ∈ A, #(C.vars v) := pow_card_le_prod _ _ _ fun v _ => hD v
     _ = #(A.pi C.vars) := (card_pi _ _).symm
@@ -163,7 +169,7 @@ private theorem pow_le_card_filter_image_eq [Fintype V] {D : ℕ} (hD : ∀ v, D
       · have hcard : #(A.attach.image fun v => f v.val v.property) = #A :=
           le_antisymm (card_image_le.trans_eq card_attach) <| by
             simpa only [himage (mem_coe.1 hf)] using
-              card_image_le (s := A.attach.image fun v => f v.val v.property) (f := C.cluster)
+              card_image_le (s := A.attach.image fun v => f v.val v.property) (f := cl)
         exact mem_coe.2 (mem_filter.2 ⟨mem_univ _, himage (mem_coe.1 hf),
           card_image_iff.1 (by rw [himage (mem_coe.1 hf), hcard])⟩)
       · funext v hv
@@ -175,32 +181,34 @@ private theorem pow_le_card_filter_image_eq [Fintype V] {D : ℕ} (hD : ∀ v, D
 
 variable [Field 𝕜] [Fintype V] [DecidableEq V] (o : AdmissibleOrder V)
 
-/-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose clusters lie in a
-boundary-avoiding set is fixed by the operator. -/
+/-- **Equation (13) for boundary-avoiding sets**: a standard monomial whose touched clusters
+lie in a boundary-avoiding set is fixed by the operator. -/
 theorem expansionOperator_monomial_eq_self_of_isBoundaryAvoiding {s : ℝ} {K : ℕ}
-    {A : Finset R} (hA : C.IsBoundaryAvoiding s A) {S : Finset V} (hSA : S.image C.cluster ⊆ A)
+    {A : Finset R} (hA : C.IsBoundaryAvoiding s A) {S : Finset V} (hSA : C.touched S ⊆ A)
     (hS : #S ≤ K) (hstd : IsStandard o (Ideal.span C.background) S) :
     C.expansionOperator o s K ⟨monomial 𝕜 S, monomial_mem_lowDegree hS⟩ = monomial 𝕜 S :=
   expansionOperator_monomial_eq_self hS hstd
     (subset_empty.1 ((C.support_eq_empty_iff (s := s)).2 hA ▸ support_mono hSA))
 
-/-- **Fixed monomials** (proof of Theorem 5.4). Suppose every right cluster has at least `D`
-variables and every monomial with at most one variable in each cluster is standard. Choosing one
+/-- **Fixed monomials** (proof of Theorem 5.4). Suppose each variable lies in exactly one right
+cluster, `clusters i = {cl i}`, every right cluster has at least `D` variables and every monomial
+with at most one variable in each cluster is standard. Choosing one
 variable in each cluster of a boundary-avoiding `k`-set gives `D ^ k` monomials fixed by the
 operator, and all of these are linearly independent. So a family `𝒜` of boundary-avoiding `k`-sets
 gives rank at least `|𝒜| D ^ k` on the functions of degree at most `k`. -/
-theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} (hkK : k ≤ K) (hD : ∀ v, D ≤ #(C.vars v))
-    (hstd : ∀ S : Finset V, Set.InjOn C.cluster S → IsStandard o (Ideal.span C.background) S)
+theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} {cl : V → R}
+    (hcluster : ∀ i, C.clusters i = {cl i}) (hkK : k ≤ K) (hD : ∀ v, D ≤ #(C.vars v))
+    (hstd : ∀ S : Finset V, Set.InjOn cl S → IsStandard o (Ideal.span C.background) S)
     {𝒜 : Finset (Finset R)} (h𝒜 : ∀ A ∈ 𝒜, #A = k ∧ C.IsBoundaryAvoiding s A) :
     #𝒜 * D ^ k ≤ finrank 𝕜 (LinearMap.range
       (C.expansionOperator o s K ∘ₗ Submodule.inclusion (lowDegree_mono hkK))) := by
   classical
   -- the monomials with one variable in each cluster of a set of `𝒜`
-  let 𝒮 : Finset (Finset V) := {S | S.image C.cluster ∈ 𝒜 ∧ Set.InjOn C.cluster S}
+  let 𝒮 : Finset (Finset V) := {S | S.image cl ∈ 𝒜 ∧ Set.InjOn cl S}
   have hcard : #𝒜 * D ^ k ≤ #𝒮 := by
-    rw [card_eq_sum_card_fiberwise (f := fun S => S.image C.cluster) (s := 𝒮) (t := 𝒜)
+    rw [card_eq_sum_card_fiberwise (f := fun S => S.image cl) (s := 𝒮) (t := 𝒜)
       fun S hS => (mem_filter.1 (mem_coe.1 hS)).2.1, ← smul_eq_mul, ← sum_const]
-    refine sum_le_sum fun A hA => (h𝒜 A hA).1 ▸ (C.pow_le_card_filter_image_eq hD A).trans
+    refine sum_le_sum fun A hA => (h𝒜 A hA).1 ▸ (C.pow_le_card_filter_image_eq hcluster hD A).trans
       (card_le_card fun S hS => ?_)
     obtain ⟨-, himage, hinj⟩ := mem_filter.1 hS
     exact mem_filter.2 ⟨mem_filter.2 ⟨mem_univ _, himage ▸ hA, hinj⟩, himage⟩
@@ -215,7 +223,8 @@ theorem card_mul_pow_le_finrank {s : ℝ} {K k D : ℕ} (hkK : k ≤ K) (hD : �
         obtain ⟨-, hS𝒜, hSinj⟩ := mem_filter.1 hS
         have hSk : #S = k := (card_image_of_injOn hSinj).symm.trans (h𝒜 _ hS𝒜).1
         exact ⟨⟨monomial 𝕜 S, monomial_mem_lowDegree hSk.le⟩,
-          C.expansionOperator_monomial_eq_self_of_isBoundaryAvoiding o (h𝒜 _ hS𝒜).2 subset_rfl
+          C.expansionOperator_monomial_eq_self_of_isBoundaryAvoiding o (h𝒜 _ hS𝒜).2
+            ((touched_eq_of_clusters_eq hcluster S).subset.trans inter_subset_left)
             (hSk.trans_le hkK) (hstd S hSinj)⟩
 
 end Avoiding
@@ -355,10 +364,12 @@ Let every right cluster have at least `D` variables, and let every monomial with
 variable from each cluster be standard modulo the background. Let `κ` bound the degrees of the
 left graph, let `1 ≤ k ≤ min(K, n)` and `p = k / n`, and suppose `4 κ p ^ c < 1`. Then the
 expansion operator, defined up to degree `K`, has rank at least
-`(1 - m p ^ c / (1 - 4 κ p ^ c)) C(n, k) D ^ k` on the functions of degree at most `k`. -/
+`(1 - m p ^ c / (1 - 4 κ p ^ c)) C(n, k) D ^ k` on the functions of degree at most `k`. As in the
+report, each variable lies in exactly one right cluster (`hcluster : ∀ i, clusters i = {cl i}`). -/
 theorem le_finrank_range_expansionOperator {s c : ℝ} (hexp : C.IsBoundaryExpander s c)
-    {K k D κ : ℕ} (hD : ∀ v, D ≤ #(C.vars v))
-    (hstd : ∀ S : Finset V, Set.InjOn C.cluster S → IsStandard o (Ideal.span C.background) S)
+    {K k D κ : ℕ} {cl : V → R} (hcluster : ∀ i, C.clusters i = {cl i})
+    (hD : ∀ v, D ≤ #(C.vars v))
+    (hstd : ∀ S : Finset V, Set.InjOn cl S → IsStandard o (Ideal.span C.background) S)
     (hκ : ∀ u, C.leftGraph.degree u ≤ κ) (hk : 1 ≤ k) (hkK : k ≤ K) (hkn : k ≤ Fintype.card R)
     (hp : 4 * κ * ((k : ℝ) / Fintype.card R) ^ c < 1) :
     (1 - Fintype.card L * ((k : ℝ) / Fintype.card R) ^ c /
@@ -375,7 +386,7 @@ theorem le_finrank_range_expansionOperator {s c : ℝ} (hexp : C.IsBoundaryExpan
       ⟨(mem_powersetCard.1 (mem_filter.1 hA).1).2, (mem_filter.1 hA).2⟩
   have hgood : (#(𝒦.filter (C.IsBoundaryAvoiding s)) : ℝ) * D ^ k ≤ finrank 𝕜 (LinearMap.range
       (C.expansionOperator o s K ∘ₗ Submodule.inclusion (lowDegree_mono hkK))) := by
-    exact_mod_cast C.card_mul_pow_le_finrank o hkK hD hstd fun A hA =>
+    exact_mod_cast C.card_mul_pow_le_finrank o hcluster hkK hD hstd fun A hA =>
       ⟨(mem_powersetCard.1 (mem_filter.1 hA).1).2, (mem_filter.1 hA).2⟩
   exact le_trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity)) hgood
 
@@ -388,7 +399,7 @@ the one left vertex adjacent to both. -/
 private def clause : ClusteredAxioms ℚ (Fin 2) (Fin 1) (Fin 2) where
   axioms _ := {monomial ℚ univ}
   background := ∅
-  cluster := id
+  clusters i := {i}
   nbrs _ := univ
 
 private theorem clause_boundary_zero : clause.boundary {0} = univ := by
@@ -420,8 +431,8 @@ example : 1 < finrank ℚ (LinearMap.range
     (clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2 ∘ₗ
       Submodule.inclusion (lowDegree_mono (show 1 ≤ 2 by norm_num)))) := by
   have h := clause.le_finrank_range_expansionOperator (AdmissibleOrder.graded (Fin 2))
-    clause_expander (K := 2) (k := 1) (D := 1) (κ := 0)
-    (fun v => card_pos.2 ⟨v, mem_vars.2 rfl⟩)
+    clause_expander (K := 2) (k := 1) (D := 1) (κ := 0) (cl := id) (fun _ => rfl)
+    (fun v => card_pos.2 ⟨v, mem_vars.2 (by simp [clause])⟩)
     (fun _ _ g hg hlead => hlead.1 (by simp [show g = 0 by simpa [clause] using hg]))
     clause_degree_le le_rfl (by norm_num) (by simp) (by simp)
   exact_mod_cast lt_of_lt_of_le (a := (1 : ℝ)) (by norm_num [Real.rpow_two]) h

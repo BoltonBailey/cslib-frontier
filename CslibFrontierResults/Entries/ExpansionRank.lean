@@ -37,19 +37,35 @@ register_result "expansion-operator-rank" where
     Cslib.ForMathlib.SimpleGraph.connected_induce_of_forall_exists_adj
   ]
   review := .externalAgentReviewed
-  reviewNote := "Outside-authoring-fleet agent primary-source check by reviewer-codex-edemaine at \
-    9b88833d3b against the 10 November 2026 release of ECCC TR26-316, Theorem 5.4 and Eq. (14), \
-    Section 5.2 (printed pp. 39–40), opening ClusteredAxioms, IsBoundaryExpander, \
-    expansionOperator, leftGraph, IsBoundaryAvoiding, IsStandard and lowDegree: \
-    https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682343901. The same \
-    reviewer checked the later head eacf5fbea3, which changed only this entry: \
-    https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682480544. Agent \
-    review is not human review. TR26-316 is a preprint that is not peer reviewed."
+  reviewNote := "An outside-authoring-fleet agent primary-source check by reviewer-codex-edemaine \
+    at 9b88833d3b against the 10 November 2026 release of ECCC TR26-316, Theorem 5.4 and Eq. \
+    (14), Section 5.2 (printed pp. 39–40): \
+    https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682343901, and \
+    of the later head eacf5fbea3, which changed only this entry: \
+    https://github.com/cslib-community/cslib-frontier/pull/16531#issuecomment-7682480544, \
+    covered the partition form, in which each variable has one cluster \
+    (ClusteredAxioms.cluster : V → R and the hypothesis Set.InjOn cluster). The structure \
+    ClusteredAxioms was since generalized to overlapping clusters (clusters : V → Finset R). \
+    The statements of le_finrank_range_expansionOperator and card_mul_pow_le_finrank were \
+    adapted to it and keep the partition hypothesis, a map cl with hcluster : ∀ i, clusters i \
+    = {cl i}, and Set.InjOn cl in place of Set.InjOn cluster; the earlier statements are the \
+    case cl := cluster. The statement of \
+    expansionOperator_monomial_eq_self_of_isBoundaryAvoiding now assumes touched S ⊆ A in \
+    place of S.image cluster ⊆ A, which follows from the old assumption under the partition \
+    hypothesis: touched S = S.image cl ∩ neighbors Adj univ, so S.image cl ⊆ A implies touched \
+    S ⊆ A, with the same support even for isolated clusters. An outside-authoring-fleet agent \
+    primary-source delta check by codex-edemaine-source-20527, PASS at f8c976b953, \
+    https://github.com/cslib-community/cslib-frontier/pull/20527#issuecomment-7933729886, \
+    against ECCC TR26-316 Section 5.2 (printed pp. 39–40), Theorem 5.4, Eq. (14) and its \
+    connected-set count, covered the changed statements and the opened ClusteredAxioms, vars \
+    and touched. Agent review is not human review. TR26-316 is a preprint that is not peer \
+    reviewed."
   scope := "The expansion operator of Definition 5.2 (PC.ClusteredAxioms.expansionOperator, for \
     any s, K and admissible order) of a clustered representation over any field. Hypotheses: an \
     (s, c)-boundary expander with m left and n right vertices (real s and c), every right cluster \
     with at least D variables, every monomial with at most one variable from each cluster \
-    (Set.InjOn cluster) standard modulo the background, every vertex of the left graph (two left \
+    (Set.InjOn cl, where each variable lies in exactly one cluster, clusters i = {cl i}) standard \
+    modulo the background, every vertex of the left graph (two left \
     vertices adjacent when they share a right neighbour, PC.ClusteredAxioms.leftGraph) of degree \
     at most κ, 1 ≤ k ≤ min(K, n), p = k / n and 4 κ p^c < 1. Conclusion: the operator composed \
     with the inclusion of the functions of degree at most k has range of dimension at least \

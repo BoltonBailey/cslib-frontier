@@ -268,7 +268,7 @@ noncomputable def graphPHPCluster
     ClusteredAxioms (ZMod 2) (Fin n × Fin (4 * Δ)) (Fin (2 * n)) (Fin n) where
   axioms u := {pigeonPoly hR u}
   background := nDivisionAxioms (Fin n) (Fin (4 * Δ))
-  cluster := Prod.fst
+  clusters p := {p.1}
   nbrs u := {v : Fin n | G u v = true}
 
 /-- The background axioms of `graphPHPCluster hR` are `nDivisionAxioms (Fin n) (Fin (4 * Δ))`. -/
@@ -276,10 +276,10 @@ noncomputable def graphPHPCluster
     (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) :
     (graphPHPCluster hR).background = nDivisionAxioms (Fin n) (Fin (4 * Δ)) := by rfl
 
-/-- The cluster map of `graphPHPCluster hR` is the first projection `Prod.fst`. -/
-@[simp] theorem graphPHPCluster_cluster
-    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) :
-    (graphPHPCluster hR).cluster = Prod.fst := by rfl
+/-- The only cluster of a variable of `graphPHPCluster hR` is its hole, the first coordinate. -/
+@[simp] theorem graphPHPCluster_clusters
+    (hR : ∀ v : Fin n, #{u : Fin (2 * n) | G u v = true} ≤ 4 * Δ) (p : Fin n × Fin (4 * Δ)) :
+    (graphPHPCluster hR).clusters p = {p.1} := by rfl
 
 /-- The neighbours of pigeon `u` in `graphPHPCluster hR` are its neighbours in `G`. -/
 @[simp] theorem graphPHPCluster_nbrs
@@ -325,8 +325,9 @@ theorem graphPHPCluster_isCompatible
   intro u f hf x y hxy
   rw [Set.mem_singleton_iff.1 hf]
   refine Finset.prod_congr rfl fun v _ => ?_
-  have hv : (graphPHPCluster hR).cluster (v.val, holeSlot hR v.val ⟨u, v.property⟩) ∈
-      (graphPHPCluster hR).nbrs u := mem_filter.2 ⟨mem_univ _, v.property⟩
+  have hv : (graphPHPCluster hR).clusters (v.val, holeSlot hR v.val ⟨u, v.property⟩) ⊆
+      (graphPHPCluster hR).nbrs u :=
+    singleton_subset_iff.2 (mem_filter.2 ⟨mem_univ _, v.property⟩)
   rw [hxy _ hv]
 
 /-- Setting a hole cluster `v` to the unique slot of pigeon `u` satisfies `u`'s pigeon axiom and
@@ -344,7 +345,8 @@ theorem graphPHPCluster_isRespectful
     rw [restrictOn_apply, pigeonPoly, Pi.zero_apply]
     refine Finset.prod_eq_zero (mem_univ (⟨v, huv⟩ : {v' : Fin n // G u v' = true})) ?_
     rw [Finset.piecewise_eq_of_mem _ _ _
-      (show (v, t₀) ∈ (graphPHPCluster hR).vars v from ClusteredAxioms.mem_vars.2 rfl)]
+      (show (v, t₀) ∈ (graphPHPCluster hR).vars v from
+        ClusteredAxioms.mem_vars.2 (mem_singleton_self v))]
     simp only [b, decide_true, bitVal_true]
     rfl
   · obtain ⟨v', t₁, t₂, hne, rfl⟩ := hg
@@ -352,16 +354,18 @@ theorem graphPHPCluster_isRespectful
     by_cases hv' : v' = v
     · subst hv'
       refine Or.inl (ite_eq_right fun hall => hne ?_)
-      have h1 := hall (v', t₁) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
-      have h2 := hall (v', t₂) (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 rfl⟩)
+      have h1 := hall (v', t₁)
+        (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 (mem_singleton_self _)⟩)
+      have h2 := hall (v', t₂)
+        (mem_inter.2 ⟨by simp, ClusteredAxioms.mem_vars.2 (mem_singleton_self _)⟩)
       simp only [b, decide_eq_true_eq, Prod.mk.injEq] at h1 h2
       exact h1.2.trans h2.2.symm
     · have hdisj : ({(v', t₁), (v', t₂)} : Finset (Fin n × Fin (4 * Δ))) ∩
           (graphPHPCluster hR).vars v = ∅ := by
         ext p
-        simp only [mem_inter, mem_insert, mem_singleton, ClusteredAxioms.mem_vars, notMem_empty,
-          iff_false, not_and]
-        rintro (rfl | rfl) h <;> exact hv' h
+        simp only [mem_inter, mem_insert, mem_singleton, ClusteredAxioms.mem_vars,
+          graphPHPCluster_clusters, notMem_empty, iff_false, not_and]
+        rintro (rfl | rfl) h <;> exact hv' h.symm
       exact Or.inr <| by
         simp [hdisj, sdiff_eq_self_of_disjoint (disjoint_iff_inter_eq_empty.2 hdisj)]
 
@@ -536,10 +540,11 @@ theorem finrank_range_expansionOperator_graphPHPCluster_ge {n Δ : ℕ}
     have : C.vars v = ({v} : Finset (Fin n)) ×ˢ (univ : Finset (Fin (4 * Δ))) := by
       ext ⟨v', t⟩
       simp only [C, graphPHPCluster, ClusteredAxioms.mem_vars, mem_product, mem_singleton,
-        mem_univ, and_true]
+        mem_univ, and_true, eq_comm]
     rw [this, card_product, card_singleton, one_mul, card_univ, Fintype.card_fin]
   have h54 := C.le_finrank_range_expansionOperator o (s := (n : ℝ) / (4 * Δ)) (c := (Δ : ℝ) / 4)
-    hexp (K := n / 32 - 1) (k := n / 256) (D := 4 * Δ) (κ := 8 * Δ ^ 2) hvars
+    hexp (K := n / 32 - 1) (k := n / 256) (D := 4 * Δ) (κ := 8 * Δ ^ 2) (cl := Prod.fst)
+    (fun _ => rfl) hvars
     (fun S hSinj => isStandard_nDivisionIdeal o hSinj) hκ_deg
     (Nat.div_pos (by omega) (by norm_num)) (by omega) (by simpa using Nat.div_le_self n 256)
     (by simpa only [Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat] using hp_lt)
@@ -580,9 +585,10 @@ theorem exp_le_ncard_topProductTerms_graphPigeonhole {n Δ w t : ℕ}
   have hR_pr : IsPseudoReduction (nDivisionIdeal (Fin n) (Fin (4 * Δ)))
       (C.background ∪ ⋃ u, C.axioms u) (C.expansionOperator o ((n : ℝ) / (4 * Δ)) B) :=
     C.isPseudoReduction_expansionOperator (o := o) (s := (n : ℝ) / (4 * Δ)) (c := (Δ : ℝ) / 4)
-      (K := B) (graphPHPCluster_isBoundaryExpander hG)
+      (K := B) (ℓ := 1) (fun _ => by simp [C]) (graphPHPCluster_isBoundaryExpander hG)
       (by rw [le_div_iff₀ (by positivity), one_mul]; cast_linarith [hΔn])
-      (graphPHPCluster_isCompatible hG.2.2) (graphPHPCluster_isRespectful hG.2.2) hB_exp
+      (graphPHPCluster_isCompatible hG.2.2) (graphPHPCluster_isRespectful hG.2.2)
+      (by rwa [Nat.cast_one, one_mul])
   have hrank_lo := finrank_range_expansionOperator_graphPHPCluster_ge hG (by omega) hΔn hΔlog o
   have hF_deg : ∀ g ∈ C.background ∪ ⋃ u, C.axioms u,
       ∃ g' ∈ lowDegree (ZMod 2) (Fin n × Fin (4 * Δ)) (2 * Δ),
