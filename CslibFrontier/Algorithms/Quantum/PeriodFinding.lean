@@ -301,6 +301,13 @@ marginal on `ZMod N` of the computational-basis measurement of both registers. -
 noncomputable def periodFindingOutcome (f : ZMod N → S) : PMF (ZMod N) :=
   (measure (periodState f) (norm_periodState f)).map Prod.fst
 
+/-- The probability that the first register reads `y` is the squared norm of the amplitudes
+`|y, s⟩`, summed over the second register. -/
+theorem periodFindingOutcome_apply (f : ZMod N → S) (y : ZMod N) :
+    periodFindingOutcome f y = ENNReal.ofReal (∑ s : S, ‖(periodState f).ofLp (y, s)‖ ^ 2) := by
+  rw [periodFindingOutcome, measure_map_fst_apply, EuclideanSpace.norm_sq_eq]
+  simp only [condState_apply]
+
 /-- The probability that the first register reads `y`, summed over the second register. -/
 private theorem HasExactPeriod.sum_norm_periodState_apply_sq {f : ZMod N → S} {r : ℕ}
     (h : HasExactPeriod f r) (y : ZMod N) :
@@ -323,9 +330,7 @@ otherwise. -/
 theorem HasExactPeriod.periodFindingOutcome_apply {f : ZMod N → S} {r : ℕ}
     (h : HasExactPeriod f r) (y : ZMod N) :
     periodFindingOutcome f y = if N / r ∣ y.val then (r : ENNReal)⁻¹ else 0 := by
-  rw [periodFindingOutcome, measure_map_fst_apply, EuclideanSpace.norm_sq_eq]
-  simp only [condState_apply]
-  rw [h.sum_norm_periodState_apply_sq]
+  rw [Cslib.Quantum.periodFindingOutcome_apply, h.sum_norm_periodState_apply_sq]
   split_ifs
   · rw [ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr h.pos), ENNReal.ofReal_natCast]
   · exact ENNReal.ofReal_zero
