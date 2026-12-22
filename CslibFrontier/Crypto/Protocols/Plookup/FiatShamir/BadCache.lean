@@ -131,12 +131,17 @@ public theorem run_fsCombinedComp_handler {State : Type}
   (PMF.uniformOfFintype (ZMod (P.G₀.order desc))).map fun r =>
     fsCacheStep P desc powers argBits r.val cache
 
-private theorem mem_support_fsUnifStep (P : PairingGroupFamily) (desc : P.G₀.Desc)
+/-- Every step in the support of `fsUnifStep` either leaves `cache` unchanged (with any valid
+canonically decoded query already present in `cache`) or prepends a freshly sampled entry for a
+valid uncached query. -/
+public theorem mem_support_fsUnifStep (P : PairingGroupFamily) (desc : P.G₀.Desc)
     (tSrs : ℕ) (powers : List (List Bool)) (hlen : powers.length = tSrs + 1)
     (hp : ∀ e ∈ powers, e ∈ Set.range (P.G₀.encode desc)) (argBits : List Bool)
     (cache : FSCacheWord) {a : List Bool} {c' : FSCacheWord}
     (hx : (a, c') ∈ (fsUnifStep P desc powers argBits cache).support) :
-    c' = cache ∨
+    (c' = cache ∧ ∀ aq, decodePlookupFSAlgQuery argBits = some aq →
+        isValidAlgQueryWord P desc tSrs powers aq = true →
+        (cache.lookup aq.toFSQuery).isSome = true) ∨
       ∃ (aq : PlookupFSAlgQuery) (r : ZMod (P.G₀.order desc)),
         decodePlookupFSAlgQuery argBits = some aq ∧
           isValidAlgQueryWord P desc tSrs powers aq = true ∧
@@ -149,7 +154,7 @@ private theorem mem_support_fsUnifStep (P : PairingGroupFamily) (desc : P.G₀.D
   cases hopt : decodePlookupFSAlgQuery argBits with
   | none =>
       rw [hopt] at hreq
-      exact Or.inl (Prod.mk.inj hreq.symm).2
+      exact Or.inl ⟨(Prod.mk.inj hreq.symm).2, fun _ h => nomatch h⟩
   | some aq =>
       rw [hopt] at hreq
       by_cases hv : isValidAlgQueryWord P desc tSrs powers aq = true
@@ -157,13 +162,15 @@ private theorem mem_support_fsUnifStep (P : PairingGroupFamily) (desc : P.G₀.D
         cases hlu : cache.lookup aq.toFSQuery with
         | some p' =>
             rw [hlu] at hreq
-            exact Or.inl (Prod.mk.inj hreq.symm).2
+            exact Or.inl ⟨(Prod.mk.inj hreq.symm).2,
+              fun _ h _ => by simp [← Option.some.inj h, hlu]⟩
         | none =>
             rw [hlu] at hreq
             exact Or.inr ⟨aq, r, rfl, hv, hlu, (Prod.mk.inj hreq.symm).2⟩
       · have hvf : isValidAlgQueryWord P desc tSrs powers aq = false := Bool.eq_false_iff.mpr hv
         simp only [hvf, Bool.false_eq_true, ↓reduceIte] at hreq
-        exact Or.inl (Prod.mk.inj hreq.symm).2
+        exact Or.inl ⟨(Prod.mk.inj hreq.symm).2,
+          fun _ h hv' => absurd ((Option.some.inj h).symm ▸ hv') hv⟩
 
 private theorem closeTo_fsSampleExpStep_fsUnifStep (P : PairingGroupFamily) (n : ℕ)
     (desc : P.G₀.Desc) (powers : List (List Bool)) (argBits : List Bool) (cache : FSCacheWord) :
@@ -254,7 +261,7 @@ public theorem runWith_fsUnif_eq_fsSound (P : PairingGroupFamily) (desc : P.G₀
     (repCache (P.G₀.order desc))
     (fun cache => ∀ e ∈ cache, (fun (_, _, s) => s < P.G₀.order desc) e)
     (fun (_, b) s hs _ _ hm => by
-      rcases mem_support_fsUnifStep P desc tSrs powers hlen hp b s hm with rfl |
+      rcases mem_support_fsUnifStep P desc tSrs powers hlen hp b s hm with ⟨rfl, _⟩ |
         ⟨aq, r, _, _, _, rfl⟩
       · exact hs
       · intro e he
@@ -927,7 +934,7 @@ private theorem length_le_of_mem_support_fsUnifStep (P : PairingGroupFamily) (de
     (hx : x ∈ (fsUnifStep P desc powers arg.2 cache).support) :
     x.2.length ≤ cache.length + 1 := by
   rcases x with ⟨a', c'⟩
-  rcases mem_support_fsUnifStep P desc tSrs powers hlen hp arg.2 cache hx with rfl |
+  rcases mem_support_fsUnifStep P desc tSrs powers hlen hp arg.2 cache hx with ⟨rfl, _⟩ |
     ⟨_, _, _, _, _, rfl⟩
   · exact Nat.le_succ _
   · exact le_rfl
@@ -984,7 +991,7 @@ private theorem cacheRepsValid_fsUnifStep (P : PairingGroupFamily) (desc : P.G�
     (c : FSCacheWord) (hc : CacheRepsValid P desc tSrs powers c)
     (a : List Bool) (c' : FSCacheWord) (hx : (a, c') ∈ (fsUnifStep P desc powers arg.2 c).support) :
     CacheRepsValid P desc tSrs powers c' := by
-  rcases mem_support_fsUnifStep P desc tSrs powers hlen hp arg.2 c hx with rfl |
+  rcases mem_support_fsUnifStep P desc tSrs powers hlen hp arg.2 c hx with ⟨rfl, _⟩ |
     ⟨aq, r, _, hv, hlu, rfl⟩
   · exact hc
   · refine ⟨List.nodup_cons.mpr ⟨fun hmem => ?_, hc.1⟩, fun k aq' r' hmem => ?_⟩

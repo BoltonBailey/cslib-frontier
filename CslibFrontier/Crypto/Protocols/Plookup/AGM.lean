@@ -406,8 +406,8 @@ private noncomputable def honestPlookupOpenings (P : PairingGroupFamily) (inp : 
     boundedKZGOpenSlot P inp.desc inp.powers c₃.coeffsQ z⟩
 
 /-- Assemble a `PlookupTranscriptBreak` candidate pairing the prover's openings `op` with the
-deterministic honest openings `honestPlookupOpenings`. -/
-private noncomputable def buildAGMTranscriptBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
+deterministic honest openings computed from `c₁`, `c₂`, `c₃`, and `plookupTableInterpCoeffs`. -/
+noncomputable def buildAGMTranscriptBreak (P : PairingGroupFamily) (spec : PlookupKZGSpec P)
     (n : ℕ) (inp : QSDHInput P) (c₁ : PlookupAlgCommit₁) (c₂ : PlookupAlgCommit₂)
     (c₃ : PlookupAlgCommit₃) (ζ : ℕ) (op : PlookupOpenWords) : PlookupTranscriptBreak :=
   let coeffsT := plookupTableInterpCoeffs P spec n inp.desc
@@ -502,36 +502,28 @@ theorem computableInPolyTime_plookupTableCommitWord (P : PairingGroupFamily)
   P.G₀.computableInPolyTime_evalPowers (computableInPolyTime_elemLenBound P.G₀ hdesc) hdesc
     (computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc) hpows
 
-@[local fun_prop]
-private theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFamily)
-    (spec : PlookupKZGSpec P) :
+/-- `buildAGMTranscriptBreak` is uniformly computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_buildAGMTranscriptBreak (P : PairingGroupFamily)
+    (spec : PlookupKZGSpec P) {γ : Type} {encIn : γ ↪ List Bool}
+    {pn : γ → ℕ} {pinp : γ → QSDHInput P} {pc₁ : γ → PlookupAlgCommit₁}
+    {pc₂ : γ → PlookupAlgCommit₂} {pc₃ : γ → PlookupAlgCommit₃}
+    {pζ : γ → ℕ} {pop : γ → PlookupOpenWords}
+    (hn : ComputableInPolyTime pn encIn encUnary)
+    (hinp : ComputableInPolyTime pinp encIn (encQSDHInput P))
+    (hc₁ : ComputableInPolyTime pc₁ encIn encPlookupAlgCommit₁)
+    (hc₂ : ComputableInPolyTime pc₂ encIn encPlookupAlgCommit₂)
+    (hc₃ : ComputableInPolyTime pc₃ encIn encPlookupAlgCommit₃)
+    (hζ : ComputableInPolyTime pζ encIn encNat)
+    (hop : ComputableInPolyTime pop encIn encPlookupOpenWords) :
     ComputableInPolyTime
-      (fun x : ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-          PlookupAlgCommit₃ × ℕ × PlookupOpenWords =>
-        buildAGMTranscriptBreak P spec x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1
-          x.2.2.2.2.2.1 x.2.2.2.2.2.2)
-      (encProd encUnary
-        (encProd (encQSDHInput P)
-          (encProd encPlookupAlgCommit₁
-            (encProd encPlookupAlgCommit₂
-              (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords))))))
-      encPlookupTranscriptBreak := by
-  let T := ℕ × QSDHInput P × PlookupAlgCommit₁ × PlookupAlgCommit₂ ×
-    PlookupAlgCommit₃ × ℕ × PlookupOpenWords
-  let encIn := encProd encUnary
-    (encProd (encQSDHInput P)
-      (encProd encPlookupAlgCommit₁
-        (encProd encPlookupAlgCommit₂
-          (encProd encPlookupAlgCommit₃ (encProd encNat encPlookupOpenWords)))))
-  have hn : ComputableInPolyTime (fun x : T => x.1) encIn encUnary := by realize_ppt
-  have hdesc : ComputableInPolyTime (fun x : T => x.2.1.desc) encIn P.G₀.encDesc := by realize_ppt
-  have hpows : ComputableInPolyTime
-      (fun x : T => x.2.1.powers) encIn (encList encBits) := by realize_ppt
-  have hq : ComputableInPolyTime
-      (fun x : T => P.G₀.order x.2.1.desc) encIn encNat :=
-    P.G₀.computableInPolyTime_order.comp hdesc
-  have hω : ComputableInPolyTime
-      (fun x : T => spec.ω x.1 x.2.1.desc) encIn encNat := spec.ω_ppt.comp (hn.prod hdesc)
+      (fun x => buildAGMTranscriptBreak P spec (pn x) (pinp x) (pc₁ x) (pc₂ x) (pc₃ x)
+        (pζ x) (pop x))
+      encIn encPlookupTranscriptBreak := by
+  have hdesc := encQSDHInput_desc_polyTime P hinp
+  have hpows := encQSDHInput_powers_polyTime P hinp
+  have hq := P.G₀.computableInPolyTime_order.comp hdesc
+  have hω := spec.ω_ppt.comp (hn.prod hdesc)
   have hinterp := computableInPolyTime_plookupTableInterpCoeffs P spec hn hdesc
   have hcommT := computableInPolyTime_plookupTableCommitWord P spec hn hdesc hpows
   realize_ppt [buildAGMTranscriptBreak, honestPlookupOpenings]
@@ -853,12 +845,28 @@ private noncomputable def agmGameWith (P : PairingGroupFamily) (spec : PlookupKZ
   let c₁ ← (prover.commit₁ n (pubOfSpec P spec n desc τ)).eval
   (sβ desc).bind (tailBeta P spec prover n desc τ c₁ (sγ desc) (sv desc) (sζ desc) (leaf desc τ c₁))
 
-private theorem agm_escape_eval_eq_of_not_break {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
+/-- If valid algebraic commitments and verifying KZG openings pass `plookupCheckEq` without
+making `buildAGMTranscriptBreak` a valid transcript break, then the aggregated Plookup polynomial
+of the committed representations agrees with `q(ζ) * (ζ ^ (d + 2) - 1)` at `ζ`. -/
+theorem plookupAggPoly_eval_eq_of_not_break {P : PairingGroupFamily} {spec : PlookupKZGSpec P}
     {n : ℕ} {desc : P.G₀.Desc} (hdesc : desc ∈ (spec.setup n).support)
     (τ : ZMod (P.G₀.order desc)) {c₁ : PlookupAlgCommit₁} {β γ : ZMod (P.G₀.order desc)}
     {c₂ : PlookupAlgCommit₂} {v : ZMod (P.G₀.order desc)} {c₃ : PlookupAlgCommit₃}
     {ζ : ZMod (P.G₀.order desc)} {op : PlookupOpenWords}
-    (hm : isCheatNotBreak P spec n desc τ c₁ β γ c₂ v c₃ ζ op = true) :
+    (hrep : IsValidPlookupAlgCommits P desc (spec.tSrs n)
+      (P.G₀.powerTable desc (spec.tSrs n) τ) c₁ c₂ c₃)
+    (hopen : IsValidEncodedPlookupOpenings P desc (spec.tSrs n) τ
+      ⟨c₁.commF, P.G₀.encode desc (kzgCommit (KZGSRS.setup P desc (spec.tSrs n) τ)
+          (plookupInterp (spec.d n) (spec.ω n desc : ZMod (P.G₀.order desc))
+            (plookupTableVec spec n desc))),
+        c₁.commH₁, c₁.commH₂, c₂.commZ, c₃.commQ⟩
+      (spec.ω n desc) ζ.val op)
+    (hchk : plookupCheckEq (spec.d n) (spec.ω n desc : ZMod (P.G₀.order desc)) β γ v ζ
+      (plookupOpenWordsToEvals (P.G₀.order desc) op))
+    (hnoBrk : ¬ IsEncodedPlookupKZGTranscriptBreak P desc (spec.tSrs n) τ
+      (buildAGMTranscriptBreak P spec n
+        ⟨desc, P.G₀.powerTable desc (spec.tSrs n) τ, P.G₁.encode desc (τ • P.G₁.generator desc)⟩
+        c₁ c₂ c₃ ζ.val op)) :
     let q := P.G₀.order desc
     let ω : ZMod q := spec.ω n desc
     (plookupAggPoly (spec.d n) ω β γ v
@@ -869,13 +877,11 @@ private theorem agm_escape_eval_eq_of_not_break {P : PairingGroupFamily} {spec :
       (Polynomial.ofNatCoeffList q c₂.coeffsZ)).eval ζ =
         (Polynomial.ofNatCoeffList q c₃.coeffsQ).eval ζ * (ζ ^ (spec.d n + 2) - 1) := by
   intro q ω
-  simp only [isCheatNotBreak, decide_eq_true_eq] at hm
-  rcases hm with ⟨⟨hrep, hopen, hchk, _⟩, hnoBrk⟩
   obtain ⟨hopen₂, hevals₂⟩ := honestPlookupOpenings_valid_and_evals hdesc τ hrep ζ op
   have hagree : ¬ PlookupOpeningsDisagree q op (honestPlookupOpenings P
       (inpOfSpec P spec n desc τ) (plookupTableInterpCoeffs P spec n desc) c₁ c₂ c₃
       (spec.ω n desc) ζ.val) := fun hdis =>
-    hnoBrk ⟨by simpa only [buildAGMTranscriptBreak, inpOfSpec,
+    hnoBrk ⟨by simpa only [buildAGMTranscriptBreak,
       plookupTableCommitWord_eq_kzgCommit hdesc τ] using hopen, hopen₂, hdis⟩
   simp only [PlookupOpeningsDisagree, not_or, not_ne_iff] at hagree
   rcases hagree with ⟨hF, hT, hTS, hH₁, hH₁S, hH₂, hH₂S, hZ, hZS, hQ⟩
@@ -967,8 +973,8 @@ private theorem plookupAGM_escape_stage_le (P : PairingGroupFamily) (spec : Ploo
       (fun _ _ _ => (Nat.add_le_add_right (hmkDeg _) _).trans (by omega)) hnotRange
     rw [ZMod.card] at hiop
     refine hstep2.trans ((MeasureTheory.measure_mono fun ch hmem => ?_).trans hiop)
-    have heq := agm_escape_eval_eq_of_not_break hdesc τ hmem
     simp only [Set.mem_ofPred_eq, leaf, isCheatNotBreak, decide_eq_true_eq] at hmem
+    have heq := plookupAggPoly_eval_eq_of_not_break hdesc τ hmem.1.1 hmem.1.2.1 hmem.1.2.2.1 hmem.2
     rcases hmem.1.1 with ⟨_, _, _, hz, hq⟩
     rw [Set.mem_ofPred_eq]
     simpa [mkPoly, tSrs, hz.1, hq.1, d, tPoly, ω] using heq
