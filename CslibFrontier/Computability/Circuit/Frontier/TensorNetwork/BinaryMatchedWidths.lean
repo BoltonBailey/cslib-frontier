@@ -49,30 +49,53 @@ def MatchesGuessTape {K : Type*} [CommSemiring K] (S : ShrinkGrid K) {port suffi
           (tape ∘ Fin.natAdd count)
 termination_by structural history => history
 
-/-- The width bound follows the very networks selected by the tape. Adding one
-to each width lets the same factor cover zero widths and the empty history. -/
-theorem MatchesGuessTape.width_le {K : Type*} [CommSemiring K] {S : ShrinkGrid K}
-    {port suffix n W : ℕ} {js : List ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {B : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A B} {N : A.Network K} {M : B.Network K}
-    {words : PayloadTape (guessRows port suffix js n)}
+variable {K : Type*} [CommSemiring K] {S : ShrinkGrid K} {port suffix n W : ℕ} {js : List ℕ}
+  {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+  {B : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+  {hist : ShrinkVertexHistory port suffix js A B} {N : A.Network K} {M : B.Network K}
+  {words : PayloadTape (guessRows port suffix js n)}
+
+private theorem tape_bounds
     (matched : MatchesGuessTape S hist N M words) (bound : ∀ e, N.width e ≤ W) :
-    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1) := by
+    (∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1)) ∧
+    (∀ i c, words i c + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1)) := by
   induction hist generalizing W with
   | nil A =>
     change M = N at matched
     subst M
-    intro e
+    refine ⟨fun e => ?_, fun i => Fin.elim0 i⟩
     simpa only [List.length_nil, pow_zero, Nat.one_mul] using Nat.add_le_add_right (bound e) 1
-  | cons step tail ih =>
-    obtain ⟨term, _, _, grid, _, later⟩ := matched
-    have next := step.selected_output_le N term grid bound
-    intro e
-    refine (ih later next e).trans ?_
+  | @cons n j js A B C step tail ih =>
+    obtain ⟨term, _, _, grid, head, later⟩ := matched
+    let next := (W + 1) * S.fieldFactor
+    have grow : next + 1 ≤ (S.fieldFactor + 1) * (W + 1) := by
+      rw [Nat.add_mul S.fieldFactor, Nat.one_mul, Nat.mul_comm S.fieldFactor]
+      exact Nat.add_le_add_left (Nat.succ_pos W) _
+    obtain ⟨widths, rest⟩ := ih later (step.selected_output_le N term grid bound)
+    have cap := Nat.mul_le_mul_left ((S.fieldFactor + 1) ^ js.length) grow
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
-    apply Nat.mul_le_mul_left
-    rw [Nat.add_mul S.fieldFactor, Nat.one_mul, Nat.mul_comm S.fieldFactor]
-    exact Nat.add_le_add_left (Nat.succ_pos W) _
+    refine ⟨fun e => (widths e).trans cap,
+      Fin.addCases (fun i c => ?_) fun i c => (rest i c).trans cap⟩
+    have supply := step.selected_supply_le N term grid bound (step.motifAt i) (supplyOrder c)
+    rw [grid.width_eq] at supply
+    have stored := head i (supplyOrder c)
+    rw [Equiv.symm_apply_apply] at stored
+    have cell : ((grid.choice (step.motifAt i)).val (supplyOrder c)).val ≤ next :=
+      (Nat.le_add_left ..).trans supply
+    rw [← stored]
+    exact (Nat.succ_le_succ cell).trans
+      (grow.trans (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _))))
+
+/-- The output width bound follows the networks selected by the tape. -/
+theorem MatchesGuessTape.width_le
+    (matched : MatchesGuessTape S hist N M words) (bound : ∀ e, N.width e ≤ W) :
+    ∀ e, M.width e + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1) :=
+  (tape_bounds matched bound).1
+
+/-- Every stored supply length, including those of intermediate stages, obeys the same bound. -/
+theorem MatchesGuessTape.word_le
+    (matched : MatchesGuessTape S hist N M words) (bound : ∀ e, N.width e ≤ W) :
+    ∀ i c, words i c + 1 ≤ (S.fieldFactor + 1) ^ js.length * (W + 1) :=
+  (tape_bounds matched bound).2
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
