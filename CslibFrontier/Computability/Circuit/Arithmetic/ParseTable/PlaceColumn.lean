@@ -27,6 +27,7 @@ time-zero center, and its Laurent branch feeds the polynomial-branch count.
 
 ## Main definitions
 
+* `SignedColumnDisagreement` fixes the power and index before quantifying over wirings.
 * `HasSignedBinaryColumn`: there are a bounded Frobenius power and a distinguished processor
   column such that every signed word wiring disagrees with the binary-guess column somewhere.
 
@@ -54,6 +55,28 @@ open scoped LaurentSeries
 
 variable {Q β : Type*} [Fintype Q] {n s h b : ℕ}
 
+/-- At this Frobenius power and distinguished index, every signed word wiring
+disagrees with the binary processor column at some index. -/
+abbrev SignedColumnDisagreement.{v} (Q : Type*) [Fintype Q]
+    {k : Type*} [Field k] [Finite k] {p : ℕ} [Fact p.Prime] [CharP k p] [Algebra (ZMod p) k]
+    (B : Module.Basis β (ZMod p) k) (eParam : Param (n * 2) s n ≃ Fin h)
+    (basisIndex : β ≃ Fin b)
+    (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k)
+    (u : ℕ) (H₀ : Index (Param (n * 2) s n) β
+      (4 * (Fintype.card Q * (2 * n - 1) + (∑ i, (g i).totalDegree) + 2))) : Prop :=
+    let S := ∑ i, (g i).totalDegree
+    let G := polynomialAmbient (∏ i, g i)
+    let L := Fintype.card Q * (2 * n - 1)
+    let Hmax := 4 * (L + S + 2)
+    let J := Index (Param (n * 2) s n) β Hmax
+    let w := Nat.clog 2 (max (2 * Hmax + 1) b)
+    ∃ (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w),
+        ∀ {A : J → Type v} [∀ i, Fintype (A i)]
+          (word : (i : J) → A i → Q → Fin n → Bool), ∃ H : J,
+          (signedContraction (word H) : ZMod p) ≠
+            (Nat.card (BinaryProcessorColumn eParam basisIndex w hH hb hL word
+              (fun m => MatrixEntryChoices B u S Hmax G (ambientExponent m)) H₀ H) : ZMod p)
+
 /-- There are a Frobenius power within the budget for equations of degree at most `d` and a
 distinguished processor column such that every signed word wiring disagrees, at some column `H`,
 with the binary-guess column over `k`. Each row may have its own finite assignment type, chosen
@@ -64,18 +87,11 @@ abbrev HasSignedBinaryColumn.{v} (Q : Type*) [Fintype Q]
     (basisIndex : β ≃ Fin b)
     (g : Param (n * 2) s n → MvPolynomial (Option (Param (n * 2) s n)) k) (d : ℕ) : Prop :=
     let S := ∑ i, (g i).totalDegree
-    let G := polynomialAmbient (∏ i, g i)
     let L := Fintype.card Q * (2 * n - 1)
     let Hmax := 4 * (L + S + 2)
     let J := Index (Param (n * 2) s n) β Hmax
-    let w := Nat.clog 2 (max (2 * Hmax + 1) b)
     ∃ u : ℕ, p ^ u ≤ Nat.card k * max 1 ((d + 1) ^ (h + 1) * ((h + 2) * Hmax + S)) ∧
-      ∃ (H₀ : J) (hH : 2 * Hmax < 2 ^ w) (hb : b ≤ 2 ^ w) (hL : L < 2 ^ w),
-        ∀ {A : J → Type v} [∀ i, Fintype (A i)]
-          (word : (i : J) → A i → Q → Fin n → Bool), ∃ H : J,
-          (signedContraction (word H) : ZMod p) ≠
-            (Nat.card (BinaryProcessorColumn eParam basisIndex w hH hb hL word
-              (fun m => MatrixEntryChoices B u S Hmax G (ambientExponent m)) H₀ H) : ZMod p)
+      ∃ H₀ : J, SignedColumnDisagreement.{_, v} Q B eParam basisIndex g u H₀
 
 variable {k K O : Type*} [Field k] [Field K] [Finite k] {p : ℕ} [Fact p.Prime] [CharP k p]
   [Algebra (ZMod p) k] [Algebra k K] [CommRing O] [IsDomain O] [IsDiscreteValuationRing O]
