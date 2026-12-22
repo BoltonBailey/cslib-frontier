@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Tactic.FinIndex
 
@@ -42,8 +43,10 @@ results are original consequences of the register definition.
 
 ## Main results
 
-* `Cslib.Code.SystematicCyclic.parity_eq_modByMonic`: the register holds the remainder of
-  `-X ^ r * u(X)`.
+* `Cslib.Code.SystematicCyclic.foldl_step_eq_modByMonic`: the remainder held by the register
+  after reading a list of any length from any starting state.
+* `Cslib.Code.SystematicCyclic.parity_eq_modByMonic`: started from zero, the register holds the
+  remainder of `-X ^ r * u(X)`.
 * `Cslib.Code.SystematicCyclic.wordToPolyF_encode`: the output is that remainder plus
   `X ^ r * u(X)`.
 * `Cslib.Code.SystematicCyclic.encode_mem_cyclicCodeOfGen`: every output is a multiple of `g`.
@@ -93,11 +96,6 @@ theorem encode_zero_of_le [Ring F] (taps : Fin r → F) (m : Fin k → F)
     (i : Fin n) (hi : k + r ≤ i.val) : encode n taps m i = 0 := by
   rw [encode, dite_eq_right (by omega), dite_eq_right (by omega)]
 
-private theorem wordToPolyF_succ [Semiring F] (m : Fin (k + 1) → F) :
-    wordToPolyF m = C (m 0) + wordToPolyF (fun i : Fin k => m i.succ) * X := by
-  rw [wordToPolyF, Fin.sum_univ_succ, wordToPolyF, Finset.sum_mul]
-  simp only [Fin.val_zero, monomial_zero_left, Fin.val_succ, monomial_mul_X]
-
 section Remainder
 
 variable [CommRing F] {g : F[X]}
@@ -145,19 +143,34 @@ private theorem step_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (state : F
   rw [cancel, sub_right_comm, sub_self, zero_sub]
   exact dvd_neg.mpr (dvd_mul_left _ _)
 
+/-- Reading a list from any starting state multiplies the state by one power of `X` per symbol
+and subtracts the list, highest coefficient first, shifted past the register. The register then
+holds the remainder modulo `g`. -/
+theorem foldl_step_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (state : Fin r → F)
+    (l : List F) :
+    wordToPolyF (l.foldl (step fun i : Fin r => g.coeff i) state) =
+      (wordToPolyF state * X ^ l.length - ofCoeffList l.reverse * X ^ r) %ₘ g := by
+  have := nontrivial_of_degree_eq hd
+  induction l generalizing state with
+  | nil =>
+    simpa using ((modByMonic_eq_self_iff hg).mpr ((wordToPolyF_degree_lt _).trans_eq hd.symm)).symm
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, step_eq_modByMonic hg hd, List.reverse_cons,
+      ofCoeffList_append_singleton, List.length_reverse, List.length_cons]
+    refine modByMonic_eq_of_dvd_sub hg <|
+      (dvd_mul_of_dvd_left (dvd_modByMonic_sub (wordToPolyF state * X - C a * X ^ r) g)
+        (X ^ l.length)).trans ⟨1, by ring⟩
+
 /-- The register computes minus the remainder of the message shifted past the parity
 positions. -/
 theorem parity_eq_modByMonic (hg : g.Monic) (hd : g.degree = r) (m : Fin k → F) :
     wordToPolyF (parity (fun i : Fin r => g.coeff i) m) = -(wordToPolyF m * X ^ r) %ₘ g := by
-  induction k with
-  | zero => simp [parity, wordToPolyF]
-  | succ k ih =>
-    rw [parity, List.ofFn_succ, List.reverse_cons, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, step_eq_modByMonic hg hd, ← parity, ih (fun i => m i.succ),
-      wordToPolyF_succ m]
-    refine modByMonic_eq_of_dvd_sub hg <|
-      (dvd_mul_of_dvd_left (dvd_modByMonic_sub _ g) X).trans (by
-        exact ⟨1, by ring⟩)
+  have hm : ofCoeffList (List.ofFn m) = wordToPolyF m := by
+    ext i
+    rw [coeff_ofCoeffList, wordToPolyF_coeff]
+    split <;> simp_all
+  have h0 : wordToPolyF (0 : Fin r → F) = 0 := by simp [wordToPolyF]
+  rw [parity, foldl_step_eq_modByMonic hg hd, List.reverse_reverse, hm, h0, zero_mul, zero_sub]
 
 /-- The register encoder agrees with systematic polynomial encoding, including zero padding:
 the output is `X ^ r * u(X)` plus the remainder of `-X ^ r * u(X)` modulo `g`. -/

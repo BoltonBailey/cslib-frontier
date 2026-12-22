@@ -9,6 +9,7 @@ import CslibFrontier.Foundations.Data.Code.BinaryBCH
 import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.RoosBCHBounds
+import CslibFrontier.Foundations.Data.Code.CRC
 import CslibFrontier.Foundations.Data.Code.CyclicDecodingDistance
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
@@ -450,6 +451,47 @@ example :
     (g := X - C 2) (α := (2 : ZMod 5)) (r := 1) (by rw [eval₂_id]; simp) hw
   simp only [Fin.sum_univ_two, Equiv.refl_apply, RingHom.id_apply, one_mul, pow_one] at h
   exact (by decide : (2 : ZMod 5) ^ (0 : Fin 2).val + 2 ^ (1 : Fin 2).val ≠ 0) h
+
+/-! ### Cyclic redundancy checks -/
+
+/-- The octets of the ASCII string `123456789`, most significant bit first. -/
+private def digits : List Bool :=
+  (List.range 9).flatMap fun i => List.ofFn fun j : Fin 8 => (BitVec.ofNat 8 (0x31 + i)).getMsbD j
+
+-- Generator `X ^ 16 + X ^ 12 + X ^ 5 + 1` with three choices of starting state and mask. The
+-- values were computed independently by integer long division.
+example : (CRC.mk 0x1021#16 0 0).checksum digits = 0x31c3#16 := by decide +kernel
+example : (CRC.mk 0x1021#16 0xffff#16 0).checksum digits = 0x29b1#16 := by decide +kernel
+example : (CRC.mk 0x1021#16 0 0xffff#16).checksum digits = 0xce3c#16 := by decide +kernel
+
+/-- The CRC-32 of zlib reverses each octet and the check value. -/
+example :
+    ((CRC.mk 0x04c11db7#32 0xffffffff#32 0xffffffff#32).checksum
+      ((List.range 9).flatMap fun i =>
+        List.ofFn fun j : Fin 8 => (BitVec.ofNat 8 (0x31 + i)).getLsbD j)).reverse =
+      0xcbf43926#32 := by decide +kernel
+
+/-- A burst across the boundary between message and check field is rejected. -/
+example (m : List Bool) (r : BitVec 16)
+    (h : ∀ i, i ∉ Set.Ico m.length (m.length + 16) →
+      (CRC.frame (m ++ [true]) r)[i]? =
+        (CRC.frame (m ++ [false]) ((CRC.mk 0x1021#16 0 0).checksum (m ++ [false])))[i]?) :
+    (CRC.mk 0x1021#16 0 0).checksum (m ++ [true]) ≠ r := fun hr => by
+  have := CRC.eq_of_burst _ (by decide) (by simp) h hr
+  simp at this
+
+/-- Without a constant term in the generator, a changed message bit can go unnoticed. -/
+example : (CRC.mk 0#1 0 0).checksum [true] = (CRC.mk 0#1 0 0).checksum [false] := by decide
+
+/-- Detection needs equal lengths: one appended zero can go unnoticed. -/
+example : CRC.frame [false] ((CRC.mk 1#1 0 0).checksum [false]) =
+    CRC.frame [] ((CRC.mk 1#1 0 0).checksum []) ++ [false] := by decide
+
+/-- One more bit than the width is too long a burst. For width one both `[false, false]` and
+`[true, true]` pass, and they differ in two bits. -/
+example :
+    CRC.frame [false] ((CRC.mk 1#1 0 0).checksum [false]) = [false, false] ∧
+      CRC.frame [true] ((CRC.mk 1#1 0 0).checksum [true]) = [true, true] := by decide
 
 /-! ### Weighted parity checks -/
 

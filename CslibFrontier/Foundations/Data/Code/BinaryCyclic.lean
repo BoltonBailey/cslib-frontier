@@ -70,7 +70,7 @@ open Polynomial BitString BerlekampMasseyBCHForney
 variable {n k p : ℕ}
 
 /-- Reading low bits first gives the same polynomial as the natural number representation. -/
-private theorem wordToPolyF_bits (v : BitVec n) :
+theorem wordToPolyF_bits (v : BitVec n) :
     wordToPolyF (toZModSpace _ (equivBitVec.symm v)) = polyOfCode v.toNat := by
   ext i
   rw [wordToPolyF_coeff, coeff_polyOfCode]
