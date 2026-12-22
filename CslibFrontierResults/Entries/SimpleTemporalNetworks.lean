@@ -7,9 +7,10 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 
-/-! # Path consistency decides simple temporal networks -/
+/-! # Simple temporal networks: consistency and the minimal network -/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -49,3 +50,45 @@ register_result "dechter-meiri-pearl-stp-consistency" where
     point; that correspondence is not proved. Both answers are certified: a stop yields a \
     negative closed walk of the original distance graph, and a closed matrix a schedule. No \
     running-time claim."
+
+register_result "dechter-meiri-pearl-stp-minimal-network" where
+  title := "Path consistency makes a simple temporal network decomposable and minimal \
+    (after Dechter, Meiri and Pearl 1991)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := DechterMeiriPearl1991,
+      theorem := "Theorem 3.3 (Decomposability) and Corollaries 3.4 and 3.5",
+      locator := "Section 3: Theorem 3.3, pp. 69-70; Corollaries 3.4 and 3.5, p. 71; Appendix A: \
+        proof of Corollary 3.5, pp. 92-93" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_eqOn_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_apply_eq_iff_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.le_of_forall_isFeasiblePotential_of_close_eq_inr
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_iff_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_eq_add_of_close_eq_inr,
+    Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_add_le_of_close_eq_inr
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Fable 5.2), 2026-12-22, at commit 4f2a1fac65c13ce585ba99040e50597c166419e0, recorded \
+    on #20960 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20960#issuecomment-7969137413). It \
+    read the definitions of Section 2, Section 3 (pp. 64-72) and Appendix A (pp. 92-93) in the \
+    R-113-L copy of Artificial Intelligence 49 (1991) 61-95, with pp. 67, 69-71, 92 and 93 as \
+    page images, and compared them with the registered theorems and corollaries. It did not \
+    build the code or check that closed entries equal shortest path lengths."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G (the \
+    source uses the reals). The closed matrix is what path consistency returns from pivots that \
+    include every time-point, in place of the source's shortest path lengths; that its entries \
+    are those lengths is not stated. Entries may be infinite, which leaves a side of an interval \
+    unbounded. There is no reference time-point: Corollary 3.4 is the statement about differences \
+    with the reference point as the first time-point, at time 0, and the partial assignment of \
+    Theorem 3.3 is to any set of time-points, possibly empty. The diagonal is never reset to 0 \
+    and may be positive or infinite, so the interval and minimality statements are for distinct \
+    time-points; they are false on the diagonal. Minimality compares with every matrix whose \
+    schedules include the original's, not only equivalent ones, and needs a nontrivial G for \
+    infinite entries; a matrix gives each pair of time-points one interval, where the source's \
+    networks may give several. No running-time claim."
