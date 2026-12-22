@@ -19,6 +19,7 @@ covers a classical read at a fixed address and a coherent XOR query.
 ## Main results
 
 * `isLocalKraus_read` verifies the condition for a classical read.
+* `IsLocalKraus.map` transports locality along a unital star algebra homomorphism.
 * `IsLocalKraus.ctrl_eq_sum` splits a controlled operation into its address components.
 -/
 
@@ -53,6 +54,23 @@ structure IsLocalKraus {Rep : Type*} {D : Type*} [Fintype Rep] [Fintype D] [Deci
   local_none : ∀ r (T T' : Table V), Q r T * A none = Q r T' * A none
 
 variable {D : Type*} [Fintype D] [DecidableEq D]
+
+/-- Applying a unital star algebra homomorphism to all operations and address
+projectors preserves locality, including independence on the disabled subspace. -/
+theorem IsLocalKraus.map {D' R : Type*} [Fintype D'] [DecidableEq D'] [Fintype R]
+    {Q : R → Table V → Matrix D D ℂ} {A : Option X → Matrix D D ℂ}
+    (h : IsLocalKraus Q A) (f : Matrix D D ℂ →⋆ₐ[ℂ] Matrix D' D' ℂ) :
+    IsLocalKraus (fun r T => f (Q r T)) fun a => f (A a) where
+  complete T := by
+    simpa only [map_sum, map_mul, map_one, ← star_eq_conjTranspose, map_star] using
+      congrArg f (h.complete T)
+  isHermitian a := by
+    simpa only [IsHermitian, ← star_eq_conjTranspose, map_star] using
+      congrArg f (h.isHermitian a).eq
+  mul_self a := by rw [← map_mul, h.mul_self]
+  sum_eq_one := by rw [← map_sum, h.sum_eq_one, map_one]
+  local_some r x T T' hT := by rw [← map_mul, ← map_mul, h.local_some r x T T' hT]
+  local_none r T T' := by rw [← map_mul, ← map_mul, h.local_none r T T']
 
 /-- A classical read is a local Kraus family: `Q_v(T) = [T x = v] · 1`, with
 `A (some x) = 1`. Its controlled operators are the value projectors of register `x`. -/

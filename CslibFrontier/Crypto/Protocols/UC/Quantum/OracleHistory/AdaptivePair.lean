@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.Pair
 import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Pair
 import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.Occupation
+import CslibFrontier.Foundations.Quantum.Algebra.MaxEntangled
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -56,8 +57,7 @@ open Cslib.Quantum Cslib.Quantum.TableRegister Cslib.Quantum.PurifiedOracle Matr
 
 section TableLocal
 
-variable {X : Type} [Fintype X] [DecidableEq X] {Val : X → Type} [∀ x, Fintype (Val x)]
-  [∀ x, DecidableEq (Val x)]
+variable {X : Type} [Fintype X] {Val : X → Type}
 variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref] {α : Type}
 
 variable (Ref) in
@@ -97,6 +97,19 @@ inductive TableLocal : ℕ → (Table Val → ProbOracleComp (ClosedPorts V) α)
   /-- A classical read of the table at `x`, of cost 1. -/
   | read {q : ℕ} (x : X) (cont : Val x → Table Val → ProbOracleComp (ClosedPorts V) α)
       (h : ∀ v, TableLocal q (cont v)) : TableLocal (q + 1) fun T => cont (T x) T
+
+/-- Charge a query by checking the operation just on its own wires, before placement
+in the device and extension by the identity on the reference register. -/
+theorem TableLocal.queryGate {q k : ℕ} (w : Fin k ↪ V) (U : Table Val → Gate k)
+    {A : Option X → Matrix (Fin k → Bool) (Fin k → Bool) ℂ}
+    (hU : IsLocalKraus (fun (_ : Unit) T => (U T : Matrix (Fin k → Bool) _ ℂ)) A)
+    {cont : Table Val → Unit → ProbOracleComp (ClosedPorts V) α}
+    (h : TableLocal Ref q fun T => cont T ()) :
+    TableLocal Ref (q + 1) fun T =>
+      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (U T)⟩)) (cont T) :=
+  let e := splitEquiv (w.trans (Wires.equiv (W := V)).toEmbedding)
+  let f := (reindexStarAlgEquiv ℂ ℂ e.symm).toStarAlgHom.comp kroneckerOne
+  .query w U _ (hU.map (kroneckerOne.comp f)) cont h
 
 end TableLocal
 

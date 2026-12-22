@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.AdaptivePair
+import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeCalls
@@ -613,5 +614,22 @@ example :
       slice_update_of_uniformAt hu, ite_mul, zero_mul, one_mul, Finset.sum_ite_eq',
       Finset.mem_univ, ↓reduceIte, ← Finset.sum_div]
     norm_num [A, div_eq_inv_mul]
+
+-- An XOR query on borrowed wires followed by a classical read. The decoder may
+-- disable an address, in which case the response is independent of the table.
+example {V : Type} [Wires V] (Ref : Type) [Fintype Ref] [DecidableEq Ref]
+    {a b : ℕ} {X : Type} [Fintype X] [DecidableEq X]
+    (w : Fin (a + b) ↪ V) (dec : (Fin a → Bool) → Option X)
+    (dummy : (Fin a → Bool) → Fin b → Bool) (x : X) :
+    let f := fun (T : Table (fun _ : X => Fin b → Bool)) s => match dec s with
+      | some j => T j
+      | none => dummy s
+    TableLocal Ref 2 fun T =>
+      PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨a + b, w, .unitary (xorGate (f T))⟩))
+        (fun _ => PFunctor.FreeM.pure (T x)) := by
+  intro f
+  refine TableLocal.queryGate w (fun T => xorGate (f T))
+    (isLocalKraus_xorGate_decode dec (fun _ v => v) dummy f (fun _ _ => rfl)) ?_
+  exact .read x (fun v _ => PFunctor.FreeM.pure v) fun v => .pure v
 
 end CslibFrontierTests.Crypto.AdaptivePair
