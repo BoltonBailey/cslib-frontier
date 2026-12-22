@@ -11,6 +11,15 @@ For setup, start with [Get oriented and build](manual/workflows/getting-started.
 [guide](https://www.cslib.io/cslib-frontier/guide/) and
 [examples by topic](manual/README.md#library-map) introduce the APIs before you change them.
 
+| If you want to… | Start here |
+|---|---|
+| Open a PR or suggest a result (no agent required) | [Proposing and contributing work](#proposing-and-contributing-work) |
+| Set up Lean and build a single module | [Get oriented and build](manual/workflows/getting-started.md) |
+| Check statement, API, encoding, and proof standards | [Library quality standard](#library-quality-standard) · [policy/statements.md](policy/statements.md) · [policy/taste.md](policy/taste.md) |
+| Understand review, CI checks, and AI disclosure | [AI assistance and review](#ai-assistance-and-review) · [policy/review.md](policy/review.md) |
+| Update docs, manuals, or `ROADMAP.md` | [Documentation](#documentation) · [Maintaining the manuals](#maintaining-the-manuals) |
+| Upstream a module to CSLib or Mathlib | [Upstreaming](#upstreaming) · [Coordination threads](#coordination-threads) |
+
 ## Proposing and contributing work
 
 **Submitting through GitHub.** Open a pull request from your branch or fork. Explain the result,
@@ -189,19 +198,11 @@ Two places keep projections, as standing exceptions:
   ([#1764](https://github.com/cslib-community/cslib-frontier/issues/1764)). Use projections there,
   or bind the hypothesis in the theorem's own signature.
 
-`scripts/frontier_lint.py projections` checks chains of depth 2 or more in each module's public
-statements and public definition bodies against compiled `.olean` outputs — dotted chains (`c.1.2`),
-nested or mixed `Prod`/`PProd`/`Sigma`/`PSigma` `.fst`/`.snd` applications (`Prod.fst (Prod.snd p)`),
-and projections chained through a `let`-bound projection alias (`let rest := p.2; rest.1`) — leaving
-out proofs (including term-mode proof fields via `Meta.isProof`), these two exceptions, point-free
-composition (`Prod.fst ∘ Prod.snd`), and named accessors. `scripts/projection_chains_baseline.json`
-records each baselined `(declaration, chain)` entry; CI fails a pull request when a module it
-changes introduces an unbaselined chain or re-introduces one over a stale baseline entry (checked
-against `$BASE`), or when the baseline increases relative to `$BASE` (honoring renames); a new
-module starts at 0. Removing chains needs no baseline edit, which keeps pull requests from
-colliding on neighbouring lines of the baseline in the merge queue; a periodic
-`--update-baseline --all` prunes stale entries. `--list PREFIX` shows the remaining chains of an
-area.
+`scripts/frontier_lint.py projections` checks depth-≥2 chains (dotted, nested `.fst`/`.snd`, or
+`let`-aliased) in public statements and definition bodies from compiled `.olean`s, exempting proofs,
+point-free compositions, named accessors, and the two exceptions above. CI enforces the
+`scripts/projection_chains_baseline.json` ratchet on changed modules (new modules start at 0;
+removing chains needs no baseline edit). Use `--list PREFIX` to inspect remaining chains in an area.
 
 **Readable encodings** ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)).
 An encoding is part of what a statement claims, so statements show it; they should not make the
@@ -231,113 +232,40 @@ resource bounds and nonvacuity of the results it touches.
 
 **Security premises** ([#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)).
 A security theorem assumes nothing about an object that its proof constructs, from the adversary
-or not ([AGENTS.md](AGENTS.md#security-theorems)). After a build,
-`python3 scripts/check_security_premises.py` reads the elaborated statements of the public Crypto
-theorems from the `.olean` files. It flags each premise that is `Negligible …`, an advantage
-inequality, a class membership (`… ∈ 𝒟` or `Admissible …`), an `IsPPT…` predicate or an
-indistinguishability predicate about a reduction, distinguisher, simulator, extractor, key
-generator or other program defined in the Crypto tree, or about a distribution or game that such
-a definition builds from an adversary or scheme structure, directly or through a predicate applied
-to it. It also flags an advantage bound that holds only for parameters an `∃` chooses for such a
-program, and a *realization*: an equation saying that a variable which another premise makes
-efficient or admissible computes such a program applied to another variable. That is how a
-theorem takes the reduction from the caller, as the Carter–Wegman theorems that #5347 deleted did
-with `hD : IsOraclePPT encBool D` and
-`hreal : eval (prfRealGame family D n) = … nonceFnDistinguisher … (forger n)`. Games,
-experiments, advantages, ideal laws, encodings and the theorem's own variables never count.
-
-The scan is advisory. It points a reviewer at premises about a constructed object, and a hit is a
-prompt to open the statement, not a debt. On a pull request CI prints, without failing, the hits
-in the changed modules that `scripts/security_premises_baseline.json` does not record and the
-entries there that no longer match; `Daily lint` prints every difference on `main`. A baseline
-entry is a note that a hit is known (an algebraic helper whose name and docstring say so, a
-premise that the rule allows but the scan cannot tell apart, or a misformalization tracked under
-#5293). It is not a clearance, and the number of entries does not measure progress.
-`--update-baseline` records the hits of the changed modules, each with a `why`; `--list` shows
-every hit; `--base REF` without `--advisory` enforces the baseline locally; `--json FILE` and
-`--summary-json` emit structured hit and stale-baseline metrics.
-
-The scan supplements review: a clean run is not evidence that a security theorem is right. It
-does not judge vacuous or misdefined notions, games and assumptions; a wrong or nonstandard
-assumption, such as an MLWE variant without the short secrets that ML-KEM's security needs;
-anything outside `Cslib.Crypto`; or names and docstrings that overclaim. Its rules are syntactic
-over elaborated terms, so it also misses a premise whose definition builds the constructed object
-in its own body, a distribution applied only to numbers or functions (such as a key law at fixed
-parameters), a bound without an advantage-named constant, a caller-supplied object whose existence
-the theorem should prove, and a realization stated other than as an equation (an inequality, a
-predicate of the library or a bundled program).
+or not ([policy/statements.md](policy/statements.md#security-theorems)). After a build,
+`python3 scripts/check_security_premises.py` performs an advisory scan over elaborated public
+Crypto statements in `.olean`s for suspicious premises (`Negligible`, advantage bounds, `IsPPT…`,
+admissibility, indistinguishability, post-adversary `∃`, or caller-supplied realizations) on
+constructed Crypto programs, comparing against `scripts/security_premises_baseline.json` (see the
+script's docstring for `--list`, `--base`, `--update-baseline`, and JSON flags). A baseline entry
+is a tracking note, not a clearance, and a clean scan supplements review rather than certifying
+soundness or source faithfulness.
 
 **Reduction witnesses** ([#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)).
-Each explicit reduction has an efficiency witness ([AGENTS.md](AGENTS.md#security-theorems)). After
-a build, `python3 scripts/check_reduction_witnesses.py` finds the *reductions*: the Crypto
-definitions that yield a program (a `ProbComp`, `OracleComp` or `PMF`, or a structure of these) and
-that a public theorem uses on the bounding side of an advantage bound, applied to a program variable
-of the bounded side, as `B` in `Adv(scheme, A) ≤ Adv(problem, B A)`. A reduction is certified when a
-theorem concludes an efficiency certificate that mentions it (`IsPPT…`, `IsOraclePPT…`,
-`ComputableIn…` and similar; a query bound does not count), when it is an `abbrev` of certified
-reductions, or when a certified definition such as its word-level program applies it.
+Each explicit reduction has an efficiency witness (`IsPPT…`, `IsOraclePPT…`, `ComputableIn…`, or a
+certified wrapping program; [policy/statements.md](policy/statements.md#security-theorems)). After
+a build, `python3 scripts/check_reduction_witnesses.py` enforces
+`scripts/reduction_witnesses_baseline.json` on changed PR modules (and reports in `Daily lint`).
+When a reduction gains a witness, drop its stale baseline entry with `--update-baseline` in the
+same PR; when introducing a reduction, prove its efficiency certificate rather than adding a `gap`.
+See the script's docstring for `gap`, `exempt`, and `via_certified_program` fields and CLI options.
+Baseline entries are tracking notes, not clearances — do not open PRs solely to reclassify entries,
+and rely on review to verify inline reductions and witness assumptions.
 
-Pull requests enforce `scripts/reduction_witnesses_baseline.json` in the changed modules (`--base
-REF`), while merge groups do not enforce the step and `Daily lint` prints a full `--report`
-without failing (`--advisory` prints differences without failing locally). When a reduction gains an
-efficiency witness, drop its stale baseline entry in the same PR with `--update-baseline` so the
-witness cannot silently regress; when a PR introduces an uncertified reduction, prove `isPPT_…` or
-`isOraclePPT_…` for it (or for the word-level program that runs it), or record a justified entry if
-none applies. A `gap` has no witness and names the issue that tracks it; an `exempt` entry needs
-none (an information-theoretic bound, or a definition that is not a reduction, such as a scheme
-built from a component); a `via_certified_program` entry names a certified program that runs the
-reduction, the program's witness, an equation between the two laws and the headline that applies
-the assumption to the program, which the Lean pass looks up and `--report` lists. The script's
-docstring gives the fields and what the pass does and does not verify. An entry is a record that
-the item is known, not a security clearance, and the counts by kind do not measure progress: do not
-open a pull request whose purpose is to move entries between kinds. `--list` shows every reduction
-with its certificate; `--json FILE` and `--summary-json` emit machine-readable reduction, witness
-and stale-baseline data. The scan does not see a reduction written inline in a bound, a bound
-without an advantage-named constant, a simulator or extractor on the bounded side, or an attack,
-and it does not judge whether a witness assumes only the adversary's certificate; review covers
-these.
-
-**Named assumptions** ([#5578](https://github.com/cslib-community/cslib-frontier/issues/5578)). Each
-named assumption that a Crypto theorem takes belongs in the
-[assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) as *standard* (its
-docstring cites the source definition with a checked locator and names every deviation), *novel*
-(its docstring says "novel to this library" and how it relates to standard assumptions) or
-*vocabulary* (a generic notion parameterized by the objects whose security it states, never a
-primitive's own security notion) ([AGENTS.md](AGENTS.md#security-theorems)). After a build,
-`python3 scripts/check_hardness_assumptions.py` finds every premise of a public Crypto theorem
-headed by a Prop-valued declaration whose definition mentions negligibility, an advantage or
-indistinguishability, whatever the declaration's own name, and checks it against the inventory. It
-fails on an unlisted assumption, a malformed or duplicate row, a standard row without a
-`references.bib` key, and a missing nonvacuity test that a row links. It also fails on a standard
-assumption whose docstring cites none of its row's keys, a novel one whose docstring does not say
-"novel to this library", a row of any status whose locator is "not verified", a theorem resting on a
-novel assumption whose name does not mention it or whose docstring presents a cited result (cites a
-key, or says "theorem" or opens with a bold title in its first sentence) without its first sentence
-saying "step" or "helper", and a results-inventory entry that lists such a theorem. The existing
-gaps of these kinds are recorded, each with a justification, in
-`scripts/hardness_assumptions_baseline.json`, which only shrinks: an entry that no longer matches
-fails as well. The check covers the whole library, so pull requests and merge groups both enforce
-it, and a merge group in which two pull requests conflict only in meaning (say, both register the
-same assumption) ejects the later one instead of landing it; `Daily lint` only reports. To
-register a new assumption, add its row, cite its source in its docstring, and link a nonvacuity test
-where one is easy; `--list` prints the theorems that rest on each assumption, and `--json FILE` /
-`--summary-json` export the full assumption-to-theorem graph and baseline metrics. A row drops "locator
-not verified" only in a pull request whose body records the source check, confirmed by its reviewer.
-The check does not judge whether a definition matches its source, whether a locator is right, or
-whether a theorem that claims a cited result rests on the source's assumption with the source's
-instance; review does. Nor does it see a cited result named without a bibliography key, the word
-"theorem" or a bold title in the docstring's first sentence, or one claimed only by a theorem's
-name. Conversely, an original result on a novel assumption, which the rule allows, is flagged when
-its docstring cites a key, or says "theorem" or opens with a bold title in its first sentence; it
-then passes only through a justified baseline entry. The inventory is not complete, because the
-reader misses two kinds of assumption: a premise written inline (a hypothesis
-`∀ A, Negligible (advantage A)`), and an assumption whose definition reaches no security atom
-through Prop-valued declarations within five levels, such as a bound on a quantity not named like
-an advantage or an advantage behind a helper that is not Prop-valued. A row for one fails, so these
-are not listed. The known cases are `MildlyHardOnAverage` and `MildlyHardOnAverageENat` (the
-Liu–Pass converse), `Pseudoentropy.SamplablePair.HasGap` and `HasGapWithAdvice`, and
-`Circuits.Boolean.IsAverageCaseHard` (Nisan–Wigderson); the inventory page names them in full
-(#5578 finding 9).
+**Named assumptions** ([#5578](https://github.com/cslib-community/cslib-frontier/issues/5578)).
+Every named assumption taken by a Crypto theorem belongs in the
+[assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) as *standard*
+(citing a verified source locator and naming deviations), *novel* (stating "novel to this library"
+and relation to standard assumptions), or *vocabulary* (generic parameterized notion;
+[policy/statements.md](policy/statements.md#security-theorems)). After a build,
+`python3 scripts/check_hardness_assumptions.py` audits the whole library across PRs and merge
+groups against the inventory and the strictly shrinking
+`scripts/hardness_assumptions_baseline.json` (checking citations, nonvacuity tests, `"not verified"`
+locators, and novel-assumption framing; see the script's docstring for CLI options). A row drops
+`"locator not verified"` only in a PR recording a reviewer-confirmed source check. Review still
+verifies source match and inline or indirect assumptions outside the syntactic scan (listed in full
+on the [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md), #5578
+finding 9).
 
 ### Algorithms are programs
 
@@ -468,68 +396,37 @@ defaults to the number of logical processors and is not a hard process or memory
 observed concurrency and memory use. Together, concurrent builds can also exhaust the host's
 file-handle table, so bound the number of builds as well as their threads; see
 [the troubleshooting chapter](manual/workflows/troubleshooting.md#diagnose-too-many-open-files-in-system).
-Keep mutable build outputs separate between worktrees
-(for example with `scripts/worktree.sh create <branch> [dir_name]`, which seeds `.lake/build` from
-the root checkout and, when `<branch>` exists only on `origin`, checks it out tracking
-`origin/<branch>`). Pass `--source-only` to skip the initial copy; the
-[cache guide](scripts/cache/README.md#automatic-restoration) explains bootstrap and dependency costs.
-Run `python3 scripts/check_hygiene.py` to audit `-- upstream:` markers,
-forbidden proof tokens, `set_option` justifications, the key order of `references.bib`, that
-every docstring citation key has an entry there and that `ROADMAP.md` entries are short scope
-statements with inline links, and that candidate modules have no non-terminal bare `simp`
-(a heuristic CI also runs; `--no-check-simp` skips it locally). After a build,
-`python3 scripts/check_changed_files.py` checks the files your branch adds or changes: each name
-listed in a module docstring's "Main …" sections must exist, a new test file must do more
-than restate signatures with `example … := name`, and an `@[expose] … section` header must have a
-definition to expose; `--source-only` runs the last two without build outputs, as
-`scripts/check.sh --quick` does. CI runs both, and also
-`python3 scripts/check_encoding_readability.py`, the ratchet on repeated compound encodings in
-public statements and check against compound-encoding `local notation`s
-([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)). It
-enforces its baseline and the `local notation` rule only in the modules a pull request changes,
-and merge groups only report,
-so `main` can drift above the baseline; the next change to a drifted module names the encoding
-or records it with `--update-baseline --allow-increase`. Its docstring gives the rule and the
-options. CI's source checks also run `python3 scripts/check_timem.py`, which unconditionally
-forbids all uses of the removed `TimeM` cost monad
-([policy/statements.md](policy/statements.md#running-time-claims),
-[#7636](https://github.com/cslib-community/cslib-frontier/issues/7636),
-[#6301](https://github.com/cslib-community/cslib-frontier/issues/6301)): any occurrence in
-masked Lean syntax of `TimeM`, tick notation `✓`, `time_simps`, `time_spec`, or
-`Cslib.Algorithms.Lean.MergeSort.MergeSort` fails the check (`Cslib.Algorithms.Lean.Query.*`
-remains allowed). On pull requests CI also runs
-`python3 scripts/parallel_defs.py`, an advisory notice (it never fails) that lists new or changed
-public definitions sharing a large anonymized subterm with an existing one, or merely renaming one.
-With `--theorems` it lists new or changed theorems, private ones included, whose statement another
-library theorem or a Lean core, Batteries, Mathlib or cslib theorem already has, up to binder names,
-universe levels, the order of hypotheses and instance arguments, and the notations `≥`, `>`, `≠`.
-It also handles reversed equalities and built-in list lookup by a `Fin` index versus its natural
-value, ignoring that lookup's bounds proof while retaining the list and index. It does not unfold
-arbitrary definitions or custom indexing instances, or match specializations of a general theorem.
-CI runs that notice too. `--all` examines the whole library: `python3 scripts/parallel_defs.py
---theorems --all --limit 1000` lists every such group, the candidates of #949 item A.2.
-The reports link project declarations at the checked revision and disclose skipped or incomplete
-comparisons. Reviewers inspect the notices and resolve relevant candidates before approval under
-[the review cycle](AGENTS.md#review-cycle); a successful advisory exit alone is not a clean audit.
-On pull requests CI also runs a third advisory notice, `python3 scripts/proof_copies.py`, which
-reads only the sources. It lists tactic blocks of four or more lines, on lines a change adds or
-modifies, that repeat a block of another proof, or of the same proof, across the library
-(`--scope repo` by default; pass `--scope dir` to restrict to the same file or directory) up to
-local names and at most two renamed constants across directories, or up to six within the same file
-or directory (`--local-max-renamed 0` disables this local twin pass)
-([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)). If both blocks make the
-same argument and a lemma would make both proofs clearer, prove it once and use it in both;
-otherwise leave them. Its candidates, and those that `--all` lists for the whole library, are not
-a count to drive down.
+Keep mutable build outputs separate between worktrees with
+`scripts/worktree.sh create <branch> [dir_name]` (pass `--source-only` to skip copying
+`.lake/build`; see the [cache guide](scripts/cache/README.md#automatic-restoration)). The helper
+hard-links package sources by default, copies root and dependency build caches independently,
+isolates dependency `.git` pointers, dereferences escaping symlinks, and runs
+`scripts/cache/ensure.sh` before the first build. It never points a worktree at the primary
+checkout. Do not edit shared package sources (use `--copy-cslib` or `--copy-packages` when
+dependencies must change), and use a fresh worktree if an older one shared dependency caches.
 
-The helper hard-links package sources by default, copies root and dependency build caches with
-independent files (including symlink targets), isolates dependency `.git` directories and pointer
-files, dereferences any package symlink whose target escapes the package directory, and runs
-`scripts/cache/ensure.sh` (`scripts/cache/get.sh`) before the first build. It never points a
-worktree at the primary checkout and refuses targets or symlinks that do. Do not edit shared
-package sources; use `--copy-cslib` or `--copy-packages` when those sources must change. Seeding
-preserves existing destination caches and does not repair worktrees created with shared dependency
-caches by an older helper; use a fresh worktree for isolated validation.
+CI runs the full check suite listed in
+[policy/build-and-files.md](policy/build-and-files.md#validation-sequence). Key scripts you can
+also run locally (see each script's docstring for options):
+
+- `python3 scripts/check_hygiene.py`: audits `-- upstream:` markers, forbidden tokens, `set_option`
+  justifications, `references.bib` order/citations, `ROADMAP.md` format, `AGENTS.md` size caps,
+  and non-terminal bare `simp` (`--no-check-simp` skips the heuristic locally).
+- `python3 scripts/check_changed_files.py`: verifies names in `"Main …"` docstring sections,
+  non-trivial new tests, and non-empty `@[expose]` sections (`--source-only` skips `.olean` checks).
+- `python3 scripts/check_encoding_readability.py` ([#1656](https://github.com/cslib-community/cslib-frontier/issues/1656)):
+  enforces the repeated-compound-encoding ratchet and forbids compound-encoding `local notation`s on
+  changed PR modules.
+- `python3 scripts/check_timem.py` ([#7636](https://github.com/cslib-community/cslib-frontier/issues/7636),
+  [#6301](https://github.com/cslib-community/cslib-frontier/issues/6301)): unconditionally forbids
+  `TimeM`, `✓`, `time_simps`, `time_spec`, and `Cslib.Algorithms.Lean.MergeSort.MergeSort`
+  ([policy/statements.md](policy/statements.md#running-time-claims)).
+- `python3 scripts/parallel_defs.py` (and `--theorems`): advisory PR notice detecting parallel
+  public definitions and alpha-equivalent theorem statements across the library and dependencies;
+  reviewers resolve relevant candidates before approval ([AGENTS.md](AGENTS.md#review-cycle)).
+- `python3 scripts/proof_copies.py` ([#3725](https://github.com/cslib-community/cslib-frontier/issues/3725)):
+  advisory source-only notice flagging repeated ≥4-line tactic blocks; extract a shared lemma when
+  it clarifies both proofs, not to drive down a count.
 
 Coordinate with a run's owner before rescheduling it, preserve completed artifacts, and record
 an interrupted run as incomplete. Full validation must cover the final source revision as
