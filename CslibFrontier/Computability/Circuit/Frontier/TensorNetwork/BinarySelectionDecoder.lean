@@ -16,6 +16,9 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkG
 A raw refresh array is accepted exactly when each block passes its own legality test.
 Pairing this decoder with a shrinking prefix selects the correct test for the suffix.
 For finite tapes the accepted indices can be summed by giving rejected tapes weight zero.
+
+`refresh_read_comp` transports accepted arrays and decoded rows along
+a region map that preserves block widths.
 -/
 
 public section
@@ -70,6 +73,29 @@ theorem refresh_read_isSome (raw : X → Fin n × D → ℕ) :
       (refresh idx).correct.injective ((funext hj).trans (((refresh idx).correct _ _).mp hi).symm)⟩
   · rintro ⟨i, hi, _⟩
     exact ⟨i, ((refresh idx).correct _ _).mpr (funext hi)⟩
+
+/-- Pull an accepted array back along any map preserving the incoming block widths.
+Each decoded row agrees with the source row, even if the map repeats or omits regions. -/
+theorem refresh_read_comp {X' I' : Type*} {P' : BundlePlan X' n}
+    (idx' : P'.RawIndex S d₀ rate C I') (σ : X' → X)
+    (hblock : ∀ y, P'.blockWidth y = P.blockWidth (σ y)) {w : X → Fin n × D → ℕ} {k : I}
+    (h : (refresh idx).read w = some k) :
+    ∃ k', (refresh idx').read (w ∘ σ) = some k' ∧
+      ∀ y, (idx'.rows k' y).val = (idx.rows k (σ y)).val := by
+  have accepted := (refresh_read_isSome idx w).mp (Option.isSome_iff_exists.mpr ⟨k, h⟩)
+  have valid : ((refresh idx').read (w ∘ σ)).isSome := by
+    rw [refresh_read_isSome]
+    intro y
+    have dir : idx'.direction y = idx.direction (σ y) := by
+      funext a
+      apply Fin.ext
+      rw [idx'.direction_eq, idx.direction_eq, hblock]
+    rw [dir, hblock]
+    exact accepted (σ y)
+  obtain ⟨k', hk'⟩ := Option.isSome_iff_exists.mp valid
+  refine ⟨k', hk', fun y => ?_⟩
+  exact (congrFun (((refresh idx').correct _ _).mp hk') y).trans
+    (congrFun (((refresh idx).correct _ _).mp h) (σ y)).symm
 
 end SelectionDecoder
 
