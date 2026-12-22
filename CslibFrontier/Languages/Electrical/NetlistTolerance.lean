@@ -81,6 +81,12 @@ theorem Element.value?_withValue {e : Element} {v : ℚ} (h : e.value?.isSome) :
     (e.withValue v).value? = some v := by
   cases e <;> simp_all [value?, withValue]
 
+/-- Setting the value of an element preserves its control nodes and input slot. -/
+theorem Element.stamp_ports_withValue (e : Element) (v : ℚ) :
+    (e.withValue v).stamp.cp = e.stamp.cp ∧ (e.withValue v).stamp.cn = e.stamp.cn ∧
+      (e.withValue v).stamp.input = e.stamp.input := by
+  cases e <;> exact ⟨rfl, rfl, rfl⟩
+
 namespace Text
 
 /-- The value of the resistor, capacitor or inductor named `n`, at the first branch of that

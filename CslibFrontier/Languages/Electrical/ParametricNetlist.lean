@@ -170,11 +170,6 @@ private theorem branch_eq (b : ℕ) : c.netlist.branch b = c.netlist.branches[b]
 
 private theorem nodes_inst (p : ℕ → ℚ) : (c.inst p).nodes = c.netlist.nodes := rfl
 
-private theorem withValue_ports (e : Element) (v : ℚ) :
-    (e.withValue v).stamp.cp = e.stamp.cp ∧ (e.withValue v).stamp.cn = e.stamp.cn ∧
-      (e.withValue v).stamp.input = e.stamp.input := by
-  cases e <;> exact ⟨rfl, rfl, rfl⟩
-
 private theorem ports_branch_inst (p : ℕ → ℚ) (b : ℕ) :
     ((c.inst p).branch b).pos = (c.netlist.branch b).pos ∧
       ((c.inst p).branch b).neg = (c.netlist.branch b).neg ∧
@@ -188,7 +183,7 @@ private theorem ports_branch_inst (p : ℕ → ℚ) (b : ℕ) :
     unfold inst.setParam
     split
     · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨h₁, h₂, h₃⟩ := withValue_ports br.elem (p _)
+    · obtain ⟨h₁, h₂, h₃⟩ := Element.stamp_ports_withValue br.elem (p _)
       exact ⟨rfl, rfl, h₁, h₂, h₃⟩
 
 /-- The stamp of an element is affine in its value. -/
@@ -257,7 +252,8 @@ theorem fEntry_inst (p : ℕ → ℚ) (r j : ℕ) :
       br.elem.stamp.fC * vrow c.netlist.nodes br.elem.stamp.cp br.elem.stamp.cn j)
       (fun br v => ?_) p _
     obtain ⟨-, -, h₃, h₄, h₅⟩ := stamp_withValue br.elem v
-    simp only [h₃, h₄, h₅, (withValue_ports br.elem _).1, (withValue_ports br.elem _).2.1]
+    simp only [h₃, h₄, h₅, (Element.stamp_ports_withValue br.elem _).1,
+      (Element.stamp_ports_withValue br.elem _).2.1]
     ring
 
 /-- The value of a symbolic entry at `(s, p)`. -/
