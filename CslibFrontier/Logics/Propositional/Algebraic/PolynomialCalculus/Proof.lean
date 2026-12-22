@@ -159,6 +159,18 @@ theorem exists_eval_ne_zero [Nontrivial R] {F ls : List (MvPolynomial V R)} (h :
   by_contra! hx
   simpa using h.eval_eq_zero hx 1 h1
 
+/-- A proof from no inputs has no lines. -/
+theorem eq_nil_of_nil {ls : List (MvPolynomial V R)} (h : IsProof [] ls) : ls = [] := by
+  induction h with
+  | nil => rfl
+  | mem _ hf => simp at hf
+  | linear _ _ _ hp _ ih =>
+    subst ih
+    simp at hp
+  | mulVar _ _ hp ih =>
+    subst ih
+    simp at hp
+
 end IsProof
 
 /-- A monomial multiple of an input polynomial has a PC proof of size at most

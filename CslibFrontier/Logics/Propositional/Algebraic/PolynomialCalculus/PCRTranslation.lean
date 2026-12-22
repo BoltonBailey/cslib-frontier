@@ -67,18 +67,6 @@ namespace Cslib.Logic.PL
 
 open MvPolynomial Cslib.BitString Cslib.Logic.PL.Algebraic
 
-private theorem eq_nil_of_isProof_nil {σ R : Type*} [CommSemiring R]
-    {ls : List (MvPolynomial σ R)} (h : PC.IsProof [] ls) : ls = [] := by
-  induction h with
-  | nil => rfl
-  | mem _ hf => simp at hf
-  | linear _ _ _ hp _ ih =>
-    subst ih
-    simp at hp
-  | mulVar _ _ hp ih =>
-    subst ih
-    simp at hp
-
 section TwinProjection
 
 variable {V R : Type*} [CommRing R]
@@ -100,7 +88,7 @@ theorem PC.RefutableInDegree.of_aeval_truthPoly
   rcases subsingleton_or_nontrivial R with hss | _
   · obtain ⟨ls, hls, h1, -⟩ := h
     have hGne : G ≠ [] := fun hemp => by
-      simp [eq_nil_of_isProof_nil (hemp ▸ hls)] at h1
+      simp [(hemp ▸ hls).eq_nil_of_nil] at h1
     obtain ⟨f, hf⟩ := List.exists_mem_of_ne_nil F (hsub hss hGne)
     exact ⟨[f], PC.IsProof.nil.mem hf, by simp [Subsingleton.elim (1 : MvPolynomial V R) f],
       by simp [Subsingleton.elim f 0]⟩
