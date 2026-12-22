@@ -1,0 +1,102 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingArena
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextShrinkLabels
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
+
+/-!
+# The last shrinking workspace of a block
+
+The moving cursor needs only its starting address to determine the next
+arena. `finalArena_eq` replaces the recursion over the interior degrees
+by one affine expression in the starting address, base count and volume.
+-/
+
+public section
+
+namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena
+
+open Geometry ShrinkVertexStep ForbiddenRows
+
+/-- Allocate the two tapes, the three base graph arrays and the next labeling workspace. -/
+@[expose] def advanceBase (n j next tail base : ℕ) : ℕ :=
+  let nodes := n * 2 ^ tagBits (2 ^ j)
+  let d := 2 ^ next
+  let a := arena n j (shrinkBits next tail) d base
+  let darts := nodes * d
+  NativeNextLabels.frontier nodes next (a.routes + a.count + darts + darts + darts)
+
+/-- Follow the actual sequence of allocations through the last shrinking level. -/
+@[expose] def finalArena (port suffix : ℕ) : List ℕ → ℕ → ℕ → ℕ → Arena
+  | [], n, j, base => arena n j (port + suffix) (2 ^ port) base
+  | next :: js, n, j, base => finalArena port suffix js (n * 2 ^ tagBits (2 ^ j)) next
+      (advanceBase n j next (laneBits port suffix js) base)
+
+/-- Dimensions and address coefficients fixed by the list of degrees and port width. -/
+structure Plan where
+  /-- Last shrinking exponent. -/
+  degree : ℕ
+  /-- Multiplier of the base count. -/
+  nodes : ℕ
+  /-- Words per initial base and suffix pair. -/
+  volume : ℕ
+  /-- Words per initial base independent of the suffix. -/
+  perNode : ℕ
+  /-- Fixed overhead of the interior workspaces. -/
+  fixed : ℕ
+
+/-- Evaluate the address part of a plan on the initial dimensions. -/
+@[expose] def Plan.base (p : Plan) (n suffix start : ℕ) :=
+  start + n * 2 ^ suffix * p.volume + n * p.perNode + p.fixed
+
+private def step (j next port : ℕ) (js : List ℕ) : Plan :=
+  let d := 2 ^ next
+  let nodes := 2 ^ tagBits (2 ^ j)
+  let a := ArenaSetup.scales j d
+  ⟨next, nodes, 2 ^ shrinkBits next (laneBits port 0 js) * (a.widths + 2 * a.count),
+    nodes * (5 * d + 2), 18 + length d⟩
+
+private theorem step_base (n j next port suffix base : ℕ) (js : List ℕ) :
+    advanceBase n j next (laneBits port suffix js) base =
+      (step j next port js).base n suffix base := by
+  have bits : shrinkBits next (laneBits port suffix js) =
+      shrinkBits next (laneBits port 0 js) + suffix := by
+    rw [laneBits_eq port suffix js]
+    simp only [shrinkBits, Nat.add_assoc]
+  dsimp only [advanceBase]
+  rw [← ArenaSetup.layout_eq]
+  simp only [NativeNextLabels.frontier, NativeNextLabels.scratchBase, NativeNextLabels.labelBase,
+    ArenaSetup.layout, Plan.base, step, bits, pow_add]
+  ring
+
+/-- Accumulate all offsets in units of the initial dimensions. -/
+def plan (port : ℕ) : List ℕ → ℕ → Plan
+  | [], j => ⟨j, 1, 0, 0, 0⟩
+  | next :: js, j =>
+    let a := step j next port js
+    let b := plan port js next
+    ⟨b.degree, a.nodes * b.nodes, a.volume + a.nodes * b.volume,
+      a.perNode + a.nodes * b.perNode, a.fixed + b.fixed⟩
+
+/-- The fixed coefficients recover all seven fields of the terminal arena. -/
+theorem finalArena_eq (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
+    let p := plan port js j
+    finalArena port suffix js n j base =
+      arena (n * p.nodes) p.degree (port + suffix) (2 ^ port) (p.base n suffix base) := by
+  induction js generalizing n j base with
+  | nil => simp [plan, finalArena, Plan.base]
+  | cons next js ih =>
+    simp only [finalArena, ih, step_base, plan]
+    congr 1
+    · exact Nat.mul_assoc ..
+    · simp only [Plan.base, step]
+      ring
+
+end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena
