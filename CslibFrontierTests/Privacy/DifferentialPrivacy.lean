@@ -16,6 +16,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
+import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -1169,3 +1170,63 @@ example :
   exact ⟨hm_true, hm_false, hkl1, hkl2, hkl_sum, hmi_unrounded, hmi1, hmi0⟩
 
 end CslibFrontierTests.Privacy.InformationBounds
+
+namespace CslibFrontierTests.Privacy.StabilityHistogram
+
+open Cslib.Privacy
+
+open Classical in
+/-- Concrete non-vacuous witness exercising `stabilityHistogram` and `stabilityPointQueries` on a
+universe of size `10^6` with `n = 1000`, `ε = 1`, and `δ = 1 / 1000`:
+1. `thresholdedDiscreteLaplace` specification equations on `0` and `1`;
+2. add/remove `(1, 1 / 1000)`-DP and Hamming `(1, 1 / 1000)`-DP;
+3. universe-independent `O(log (1 / δ) / (ε n))` accuracy with concrete error `< 1 / 10` and
+   failure probability `1 / 1000 < 1` despite `|X| = 10^6 ≫ n`. -/
+theorem stabilityHistogram_checked :
+    thresholdedDiscreteLaplace 1 one_pos 2 0 = PMF.pure 0 ∧
+    thresholdedDiscreteLaplace 1 one_pos 2 1 =
+      (discreteLaplace 1 one_pos).map (fun z : ℤ =>
+        if ((((1 : ℕ) : ℤ) + z : ℤ) : ℝ) < 2 then (0 : ℤ) else ((1 : ℕ) : ℤ) + z) ∧
+    DifferentiallyPrivate HistogramAdjacent
+      (stabilityHistogram (X := Fin 1000000) (1 / (1 : ℝ)) (by positivity)
+        (1 + Real.log (1 / (1 / 1000 : ℝ)) / 1))
+      1 (ENNReal.ofReal (1 / 1000)) ∧
+    DifferentiallyPrivate HammingAdjacent
+      (stabilityPointQueries (ι := Fin 1000) (X := Fin 1000000) 1 (1 / 1000) one_pos)
+      1 (ENNReal.ofReal (1 / 1000)) ∧
+    ∀ x : Fin 1000 → Fin 1000000,
+      (stabilityPointQueries 1 (1 / 1000) one_pos x).toOuterMeasure
+          {a | ∃ y : Fin 1000000,
+            (1 / 10 : ℝ) < |a y - (rowCount x y : ℝ) / (Fintype.card (Fin 1000) : ℝ)|} ≤
+        ENNReal.ofReal (1 / 1000) := by
+  have hδ0 : (0 : ℝ) < 1 / 1000 := by norm_num
+  have hlog_ge : (1 : ℝ) ≤ Real.log (2 / (1 / 1000 : ℝ)) := by
+    rw [show (2 : ℝ) / (1 / 1000 : ℝ) = 2000 by norm_num]
+    have h1 : Real.exp 1 ≤ 2000 := by linarith [Real.exp_one_lt_d9]
+    exact (Real.le_log_iff_exp_le (by norm_num)).mpr h1
+  have hlog_le : Real.log (2 / (1 / 1000 : ℝ)) ≤ 10 := by
+    rw [show (2 : ℝ) / (1 / 1000 : ℝ) = 2000 by norm_num]
+    rw [Real.log_le_iff_le_exp (by norm_num)]
+    have hexp10 : Real.exp 1 ^ 10 = Real.exp 10 := by
+      rw [← Real.exp_natCast_mul]; norm_num
+    have he3 : (2.7 : ℝ) ^ 10 ≤ Real.exp 10 := by
+      rw [← hexp10]
+      gcongr
+      linarith [Real.exp_one_gt_d9]
+    norm_num at he3
+    linarith
+  refine ⟨thresholdedDiscreteLaplace_zero 1 one_pos 2,
+    thresholdedDiscreteLaplace_of_ne_zero 1 one_pos 2 one_ne_zero,
+    differentiallyPrivate_stabilityHistogram one_pos hδ0,
+    differentiallyPrivate_stabilityPointQueries one_pos hδ0, fun x => ?_⟩
+  have hacc := stabilityPointQueries_accuracy_vadhan (ι := Fin 1000) (X := Fin 1000000)
+    one_pos hδ0 (by simp) hlog_ge x
+  refine ((stabilityPointQueries 1 (1 / 1000) one_pos x).toOuterMeasure.mono fun a ha => ?_).trans
+    hacc
+  simp only [Set.mem_ofPred_eq] at ha ⊢
+  obtain ⟨y, hy⟩ := ha
+  refine ⟨y, lt_of_le_of_lt ?_ hy⟩
+  simp only [Fintype.card_fin, Nat.cast_ofNat, one_mul]
+  linarith
+
+end CslibFrontierTests.Privacy.StabilityHistogram
