@@ -15,18 +15,26 @@ import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 -/
 
 register_result "odonnell-low-degree-granularity" where
-  title := "Boolean functions of degree at most k have coefficients in 2^(1-k) Z"
+  title := "Granularity and L¹ Fourier bound for low-degree Boolean functions"
   topic := "analysis of Boolean functions"
   sources := [
-    { paper := ODonnell2014, theorem := "Exercise 1.11(b)",
+    { paper := ODonnell2014, theorem := "Exercise 1.11(b)–(c)",
       locator := "arXiv:2105.10386v1, §1.7, printed p. 36" }
   ]
-  theorems := [Cslib.BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree]
+  theorems := [
+    Cslib.BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree,
+    Cslib.BitString.sum_abs_fourierCoeff_signVal_le_two_pow_of_mem_lowDegree
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 36): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For a finite coordinate type ι, k : ℕ and f : (ι → Bool) → Bool whose sign \
     reading fun x => signVal (f x) lies in lowDegree ℝ ι k (degree at most k), every Fourier \
     coefficient on S is z / 2 ^ (k - 1) for some integer z, with natural subtraction: integer \
-    multiples of 2^(1-k) for k ≥ 1 and integers for k = 0. The book assumes deg(f) = k ≥ 1; \
-    the statement assumes deg(f) ≤ k and also covers k = 0. The proof goes through the \
+    multiples of 2^(1-k) for k ≥ 1 and integers for k = 0 (part (b)). Summing |f̂(S)| via \
+    Parseval yields ∑_S |f̂(S)| ≤ 2^(k - 1) (part (c)). The book assumes deg(f) = k ≥ 1; \
+    the statements assume deg(f) ≤ k and also cover k = 0. The proof goes through the \
     integer-valued version, exists_fourierCoeff_eq_intCast_div_two_pow_of_mem_lowDegree \
     (coefficients in 2^(-k) Z), following Exercise 1.9(c),(d) (printed pp. 35–36)."
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.PMF.RealExpect
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.PMF.Chebyshev
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.Product.Estimator
 import Mathlib.Tactic.FieldSimp
@@ -51,6 +52,14 @@ uniform averages `𝔼` (`expect_uniformOfFintype`, `variance_uniformOfFintype`)
 * `Cslib.Probability.PMF.expect_iid_expect`, `.variance_iid_expect`,
   `.iid_expect_abs_sub_gt_le`: unbiasedness, `1 / K` variance scaling, and Chebyshev tail bound
   for i.i.d. batch means.
+* `Cslib.Probability.PMF.variance_eq_half_expect_sq_sub`,
+  `.variance_eq_two_mul_toOuterMeasure_ne`, `.variance_eq_expect_abs_sub`: two-copy and absolute
+  deviation variance identities for real and `±1`-valued random variables
+  [O'Donnell, Exercise 1.17][ODonnell2014].
+
+## References
+
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 -/
 
 public section
@@ -166,5 +175,88 @@ theorem iid_expect_abs_sub_gt_le (p : PMF α) {K : ℕ} (hK : 0 < K) (g : α →
       variance p g / K := by
     rw [← expect_iid_expect p hK g, ← variance, variance_iid_expect p hK g]
   simpa only [Set.mem_ofPred_eq, hvar] using hcheb
+
+/-- **Two-copy variance identity** [O'Donnell, Exercise 1.17][ODonnell2014]: for any real-valued
+function `f` and independent copies `x, y ∼ p`, `Var[f] = (1 / 2) E[(f x - f y)²]`. -/
+theorem variance_eq_half_expect_sq_sub (p : PMF α) (f : α → ℝ) :
+    variance p f =
+      expect (p.bind fun x => p.map fun y => (x, y)) (fun q => (f q.1 - f q.2) ^ 2) / 2 := by
+  have hprod (g : α × α → ℝ) :
+      expect (p.bind fun x => p.map fun y => (x, y)) g =
+        ∑ x, ∑ y, (p x).toReal * (p y).toReal * g (x, y) := by
+    rw [expect, sum_bind_mul]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [sum_map_mul, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun y _ => by ring
+  rw [hprod, variance_eq_expect_sq_sub_sq, expect, expect]
+  have hexp : ∑ x, ∑ y, (p x).toReal * (p y).toReal * (f x - f y) ^ 2 =
+      2 * (∑ x, (p x).toReal * f x ^ 2) - 2 * (∑ x, (p x).toReal * f x) ^ 2 := by
+    have hpt (x y : α) :
+        (p x).toReal * (p y).toReal * (f x - f y) ^ 2 =
+          (p x).toReal * f x ^ 2 * (p y).toReal +
+          (p x).toReal * ((p y).toReal * f y ^ 2) -
+          2 * (((p x).toReal * f x) * ((p y).toReal * f y)) := by ring
+    simp_rw [hpt, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
+      ← Finset.sum_mul, sum_toReal, mul_one, one_mul, sq]
+    ring
+  rw [hexp]
+  ring
+
+/-- **Disagreement formula for the variance of a `±1` random variable**
+[O'Donnell, Exercise 1.17][ODonnell2014]: if `f` takes values in `{-1, 1}` on `p.support`, then
+`Var[f] = 2 Pr[f x ≠ f y]` for independent `x, y ∼ p`. -/
+theorem variance_eq_two_mul_toOuterMeasure_ne (p : PMF α) {f : α → ℝ}
+    (hf : ∀ x ∈ p.support, f x = 1 ∨ f x = -1) :
+    variance p f =
+      2 * ((p.bind fun x => p.map fun y => (x, y)).toOuterMeasure {q | f q.1 ≠ f q.2}).toReal := by
+  classical
+  rw [variance_eq_half_expect_sq_sub, toOuterMeasure_toReal_eq_sum_ite, expect]
+  have hsum :
+      ∑ q : α × α, ((p.bind fun x => p.map fun y => (x, y)) q).toReal * (f q.1 - f q.2) ^ 2 =
+        4 * ∑ q : α × α, if f q.1 ≠ f q.2 then
+          ((p.bind fun x => p.map fun y => (x, y)) q).toReal else 0 := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun q _ => ?_
+    by_cases hq : (p.bind fun x => p.map fun y => (x, y)) q = 0
+    · simp [hq]
+    · have hmem : q ∈ (p.bind fun x => p.map fun y => (x, y)).support := hq
+      rw [PMF.mem_support_bind_iff] at hmem
+      obtain ⟨x, hx, hmap⟩ := hmem
+      rw [PMF.mem_support_map_iff] at hmap
+      obtain ⟨y, hy, hxy⟩ := hmap
+      have hq1 : q.1 = x := by rw [← hxy]
+      have hq2 : q.2 = y := by rw [← hxy]
+      rcases hf q.1 (hq1 ▸ hx) with h1 | h1 <;> rcases hf q.2 (hq2 ▸ hy) with h2 | h2 <;>
+        rw [h1, h2] <;> norm_num <;> ring
+  rw [hsum]
+  simp only [Set.mem_ofPred_eq, mul_ite, mul_one, mul_zero]
+  ring
+
+/-- **Mean absolute deviation formula for the variance of a `±1` random variable**
+[O'Donnell, Exercise 1.17][ODonnell2014]: if `f` takes values in `{-1, 1}` on `p.support`, then
+`Var[f] = E[|f - E[f]|]`. -/
+theorem variance_eq_expect_abs_sub (p : PMF α) {f : α → ℝ}
+    (hf : ∀ x ∈ p.support, f x = 1 ∨ f x = -1) :
+    variance p f = expect p fun x => |f x - expect p f| := by
+  have hle1 : -1 ≤ expect p f ∧ expect p f ≤ 1 := by
+    have habs : |expect p f| ≤ 1 :=
+      abs_sum_toReal_mul_le_of_support p fun x hx => by
+        rcases hf x hx with h | h <;> simp [h]
+    exact abs_le.mp habs
+  have hsq : expect p (fun x => f x ^ 2) = 1 := by
+    calc expect p (fun x => f x ^ 2) = expect p (fun _ => 1) :=
+          sum_toReal_mul_congr_support p fun x hx => by rcases hf x hx with h | h <;> simp [h]
+      _ = 1 := expect_const p 1
+  have habs_eq : expect p (fun x => |f x - expect p f|) =
+      expect p (fun x => 1 - expect p f * f x) :=
+    sum_toReal_mul_congr_support p fun x hx => by
+      rcases hf x hx with h | h
+      · rw [h, abs_of_nonneg (by linarith)]; ring
+      · rw [h, abs_of_nonpos (by linarith)]; ring
+  rw [variance_eq_expect_sq_sub_sq, hsq, habs_eq, expect_sub, expect_const]
+  have hmul : expect p (fun x => expect p f * f x) = expect p f ^ 2 := by
+    rw [show (fun x => expect p f * f x) = (fun x => f x * expect p f) from
+        funext fun x => mul_comm _ _, expect_mul_const, sq]
+  rw [hmul]
 
 end Cslib.Probability.PMF

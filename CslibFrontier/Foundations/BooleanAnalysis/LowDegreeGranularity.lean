@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import Mathlib.Algebra.BigOperators.Field
@@ -27,7 +26,10 @@ and the monomial of `T`, the indicator of a subcube of codimension `#T`, has coe
 A Boolean function of degree at most `k`, read as signs, is `1 - 2 g` for the integer-valued `g`
 reading it as bits, so its coefficients lie in `2 ^ (1 - k) ℤ` when `k ≥ 1` and in `ℤ` when `k = 0`
 (`BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree`)
-[O'Donnell, Exercise 1.11(b)][ODonnell2014]. Decision trees of depth `k` compute functions of degree
+[O'Donnell, Exercise 1.11(b)][ODonnell2014]. Together with Parseval's theorem this bounds the
+spectral `L¹` norm of a degree-`k` Boolean function by `2 ^ (k - 1)`
+(`BitString.sum_abs_fourierCoeff_signVal_le_two_pow_of_mem_lowDegree`)
+[O'Donnell, Exercise 1.11(c)][ODonnell2014]. Decision trees of depth `k` compute functions of degree
 at most `k`, so this gives their granularity
 (`DecisionTree.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_depth_sub_one`, in
 `CslibFrontier.Computability.DecisionTree.Granularity`).
@@ -52,6 +54,8 @@ estimates to these multiples.
 * `Cslib.BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree`: Boolean
   functions of degree at most `k` are `2 ^ (1 - k)`-granular for `k ≥ 1` (integer coefficients when
   `k = 0`).
+* `Cslib.BitString.sum_abs_fourierCoeff_signVal_le_two_pow_of_mem_lowDegree`: Boolean functions of
+  degree at most `k` have spectral `L¹` norm at most `2 ^ (k - 1)`.
 
 ## References
 
@@ -121,5 +125,30 @@ theorem exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree
     rw [Nat.add_sub_cancel, pow_succ]
     split_ifs <;> push_cast <;> field_simp
     ring
+
+/-- **Spectral `L¹` norm bound for low-degree Boolean functions**
+[O'Donnell, Exercise 1.11(c)][ODonnell2014]: a Boolean function of degree at most `k`, read as
+signs, satisfies `∑_S |f̂(S)| ≤ 2 ^ (k - 1)`. -/
+theorem sum_abs_fourierCoeff_signVal_le_two_pow_of_mem_lowDegree
+    (f : (ι → Bool) → Bool) {k : ℕ} (hf : (fun x => signVal (f x)) ∈ lowDegree ℝ ι k) :
+    ∑ S, |fourierCoeff (fun x => signVal (f x)) S| ≤ (2 : ℝ) ^ (k - 1) := by
+  have hpt (S : Finset ι) :
+      |fourierCoeff (fun x => signVal (f x)) S| ≤
+        (2 : ℝ) ^ (k - 1) * fourierCoeff (fun x => signVal (f x)) S ^ 2 := by
+    obtain ⟨z, hz⟩ := exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree f hf S
+    rw [hz, abs_div, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ (k - 1)), div_pow]
+    have hpos : (0 : ℝ) < 2 ^ (k - 1) := by positivity
+    have hzsq : |(z : ℝ)| ≤ (z : ℝ) ^ 2 := by
+      rcases eq_or_ne z 0 with rfl | hne
+      · simp
+      · have h1 : (1 : ℝ) ≤ |(z : ℝ)| := by exact_mod_cast Int.one_le_abs hne
+        nlinarith [sq_abs (z : ℝ)]
+    rw [mul_div_assoc', sq (2 ^ (k - 1) : ℝ), mul_div_mul_left _ _ hpos.ne']
+    exact div_le_div_of_nonneg_right hzsq hpos.le
+  calc ∑ S, |fourierCoeff (fun x => signVal (f x)) S|
+      ≤ ∑ S, (2 : ℝ) ^ (k - 1) * fourierCoeff (fun x => signVal (f x)) S ^ 2 :=
+        sum_le_sum fun S _ => hpt S
+    _ = (2 : ℝ) ^ (k - 1) := by
+        rw [← mul_sum, sum_fourierCoeff_sq_signVal, mul_one]
 
 end Cslib.BitString

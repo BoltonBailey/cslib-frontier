@@ -28,8 +28,9 @@ absolute value of `f` (`Cslib.lpNorm_half_sq`). See
 
 The norm is invariant under equivalences (`Cslib.lpNorm_equiv`), on a product `α × β` it is the
 iterated norm (`Cslib.lpNorm_prod`), and on a subsingleton type it is the absolute value
-(`Cslib.lpNorm_subsingleton`). It is absolutely homogeneous (`Cslib.lpNorm_const_mul`), and it
-increases with `p` (`Cslib.lpNorm_le_lpNorm_of_exponent_le`)
+(`Cslib.lpNorm_subsingleton`). It is absolutely homogeneous (`Cslib.lpNorm_const_mul`), it
+increases with `p` (`Cslib.lpNorm_le_lpNorm_of_exponent_le`), and it is bounded above by the
+supremum `‖f‖_∞` (`Cslib.lpNorm_le_of_abs_le`, `Cslib.lpNorm_le_sup'_abs`)
 [O'Donnell, Exercise 1.13][ODonnell2014].
 
 ## Main definitions
@@ -48,7 +49,8 @@ increases with `p` (`Cslib.lpNorm_le_lpNorm_of_exponent_le`)
 * `Cslib.lpNorm_equiv`, `Cslib.lpNorm_prod`, `Cslib.lpNorm_subsingleton`: invariance under
   equivalence, iterated norm on a product, and value on a subsingleton type.
 * `Cslib.lpNorm_const_mul`: homogeneity.
-* `Cslib.lpNorm_le_lpNorm_of_exponent_le`: `L^p` norms increase with `p`.
+* `Cslib.lpNorm_le_lpNorm_of_exponent_le`, `Cslib.lpNorm_le_of_abs_le`,
+  `Cslib.lpNorm_le_sup'_abs`: `L^p` norms increase with `p` up to `q = ∞`.
 
 ## References
 
@@ -186,5 +188,28 @@ theorem lpNorm_le_lpNorm_of_exponent_le {p q : ℝ} (hp : 0 < p) (hpq : p ≤ q)
     _ ≤ (𝔼 x, |f x| ^ q) ^ q⁻¹ :=
         Real.rpow_le_rpow (by positivity) hpm (inv_nonneg.2 hq.le)
     _ = lpNorm q f := rfl
+
+/-- **`L^p` norms are bounded by uniform bounds**: if `|f x| ≤ C` everywhere with `0 ≤ C`, then
+`‖f‖_p ≤ C` for every `p > 0`. -/
+theorem lpNorm_le_of_abs_le {p C : ℝ} (hp : 0 < p) (hC : 0 ≤ C) {f : α → ℝ}
+    (hf : ∀ x, |f x| ≤ C) : lpNorm p f ≤ C := by
+  rcases isEmpty_or_nonempty α with hα | hα
+  · simpa [lpNorm, Real.zero_rpow (inv_ne_zero hp.ne')] using hC
+  have hle : (𝔼 x, |f x| ^ p) ≤ C ^ p := by
+    calc 𝔼 x, |f x| ^ p ≤ 𝔼 _ : α, C ^ p :=
+          Finset.expect_le_expect fun x _ => Real.rpow_le_rpow (abs_nonneg _) (hf x) hp.le
+      _ = C ^ p := Fintype.expect_const _
+  calc lpNorm p f = (𝔼 x, |f x| ^ p) ^ p⁻¹ := rfl
+    _ ≤ (C ^ p) ^ p⁻¹ := Real.rpow_le_rpow (expect_abs_rpow_nonneg p f) hle (inv_nonneg.2 hp.le)
+    _ = C := Real.rpow_rpow_inv hC hp.ne'
+
+/-- **`L^p` norms are bounded by the `L^∞` norm** [O'Donnell, Exercise 1.13][ODonnell2014]: on a
+nonempty finite type, `‖f‖_p ≤ max_x |f x|` for every `p > 0`. -/
+theorem lpNorm_le_sup'_abs [Nonempty α] {p : ℝ} (hp : 0 < p) (f : α → ℝ) :
+    lpNorm p f ≤ univ.sup' univ_nonempty (fun x => |f x|) :=
+  lpNorm_le_of_abs_le hp
+    (le_trans (abs_nonneg (f (Classical.arbitrary α)))
+      (le_sup' (fun x => |f x|) (mem_univ (Classical.arbitrary α))))
+    fun x => le_sup' (fun y => |f y|) (mem_univ x)
 
 end Cslib

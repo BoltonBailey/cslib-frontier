@@ -21,11 +21,16 @@ register_result "odonnell-lp-norm-monotone-in-p" where
     { paper := ODonnell2014, theorem := "Exercise 1.13",
       locator := "arXiv:2105.10386v1, §1.7, printed p. 37" }
   ]
-  theorems := [Cslib.lpNorm_le_lpNorm_of_exponent_le]
+  theorems := [Cslib.lpNorm_le_lpNorm_of_exponent_le, Cslib.lpNorm_le_sup'_abs]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
+    (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 37): \
+    https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
   scope := "For a real function on any finite type under the uniform distribution, \
-    ‖f‖_p ≤ ‖f‖_q for real 0 < p ≤ q, where ‖f‖_p = (𝔼 |f|^p)^(1/p). The book states it on the \
-    cube {−1, 1}^n; the empty type is included. The extension to q = ∞ in the same exercise is \
-    not covered."
+    ‖f‖_p ≤ ‖f‖_q for real 0 < p ≤ q, where ‖f‖_p = (𝔼 |f|^p)^(1/p), and for nonempty domains \
+    ‖f‖_p ≤ max_x |f(x)| (q = ∞) via lpNorm_le_sup'_abs (with lpNorm_le_of_abs_le for any \
+    uniform bound C ≥ 0). The book states the exercise on {−1, 1}^n; the finite-p bound also \
+    covers the empty type."
 
 register_result "odonnell-low-degree-projection-lq" where
   title := "Low-degree projection is bounded in L^q"
