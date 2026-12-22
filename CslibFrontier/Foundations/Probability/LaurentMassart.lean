@@ -16,6 +16,7 @@ public import Mathlib.Probability.Independence.Basic
 public import Mathlib.Probability.Moments.Basic
 
 import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
+import CslibFrontier.Foundations.Probability.IndepExpSum
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -186,22 +187,6 @@ section Weighted
 variable {Ω ι : Type*} {mΩ : MeasurableSpace Ω} {P : Measure Ω}
 variable {Z : ι → Ω → ℝ} {a : ι → ℝ} {M s t : ℝ}
 
-/-- `AEMeasurable` variant of `ProbabilityTheory.iIndepFun.integrable_exp_mul_sum`. -/
-private theorem integrable_exp_mul_sum₀ [IsFiniteMeasure P] {X : ι → Ω → ℝ}
-    (hindep : iIndepFun X P) (hmeas : ∀ i, AEMeasurable (X i) P) {u : Finset ι}
-    (hint : ∀ i ∈ u, Integrable (fun ω => exp (s * X i ω)) P) :
-    Integrable (fun ω => exp (s * (∑ i ∈ u, X i) ω)) P := by
-  classical
-  induction u using Finset.induction_on with
-  | empty =>
-    simp only [Finset.sum_apply, Finset.sum_empty, mul_zero, exp_zero]
-    exact integrable_const _
-  | insert i u hi ih =>
-    rw [Finset.sum_insert hi]
-    exact (hindep.indepFun_finsetSum_of_notMem₀ hmeas hi).symm.integrable_exp_mul_add
-      (hint i (Finset.mem_insert_self i u))
-      (ih fun j hj => hint j (Finset.mem_insert_of_mem hj))
-
 /-- Single-coordinate MGF bound for `a * (Z ^ 2 - 1)` when `a ≤ M`, `0 ≤ M`, `0 ≤ s`, and
 `2 * M * s < 1`, covering both nonnegative and negative weights uniformly. -/
 private theorem mgf_const_mul_sq_sub_one_le {W : Ω → ℝ} (hW : HasLaw W (gaussianReal 0 1) P)
@@ -306,7 +291,8 @@ theorem measureReal_sum_mul_sq_sub_one_ge_le [Fintype ι]
     have hX_meas : ∀ i, AEMeasurable (X i) P := fun i => by
       have := (hZ i).aemeasurable
       fun_prop
-    have h := integrable_exp_mul_sum₀ (s := lam) hX_indep hX_meas (u := Finset.univ) fun i _ => by
+    have h := integrable_exp_mul_sum_of_aemeasurable (t := lam) hX_indep hX_meas (u := Finset.univ)
+      fun i _ => by
       have hi : Integrable (fun ω => exp ((a i * lam) * (Z i ω ^ 2 - 1))) P :=
         integrable_exp_mul_sq_sub_one (hZ i) (by nlinarith [haM i])
       exact hi.congr <| Filter.Eventually.of_forall fun ω => by

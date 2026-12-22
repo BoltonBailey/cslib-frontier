@@ -12,14 +12,10 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.KullbackLeibler.KLFun
 public import Mathlib.Probability.Moments.Basic
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
 /-!
 # Bennett and Bernstein one-step moment-generating function bounds
@@ -28,8 +24,9 @@ Variance-sensitive exponential moment bounds for random variables bounded above,
 variance-oblivious range bound in `CslibFrontier.Probability.HoeffdingStep`:
 
 * **Scalar Bennett–Poisson inequalities**:
-  * `Real.exp_sub_one_sub_le_mul_sq`: for `0 < b` and any `u ≤ b` (including arbitrarily negative
-    `u`), `exp u - 1 - u ≤ (u ^ 2 / b ^ 2) * (exp b - 1 - b)`.
+  * `Real.exp_sub_one_sub_le_mul_sq` (in
+    `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett`): for `0 < b` and any `u ≤ b`
+    (including arbitrarily negative `u`), `exp u - 1 - u ≤ (u ^ 2 / b ^ 2) * (exp b - 1 - b)`.
   * `Real.exp_sub_one_sub_le_div`: for `0 ≤ u < 3`, `exp u - 1 - u ≤ u ^ 2 / (2 * (1 - u / 3))`.
   * `InformationTheory.sq_div_two_mul_le_klFun_one_add`: Bennett's Poisson exponent
     `klFun (1 + u) = (1 + u) log (1 + u) - u` satisfies `u ^ 2 / (2 * (1 + u / 3)) ≤ klFun (1 + u)`
@@ -46,8 +43,9 @@ variance-oblivious range bound in `CslibFrontier.Probability.HoeffdingStep`:
 
 ## Main results
 
-* `Real.exp_sub_one_sub_le_mul_sq`, `Real.exp_sub_one_sub_le_div`: scalar Bennett and rational
-  Bernstein MGF inequalities.
+* `Real.exp_sub_one_sub_le_div`: rational Bernstein MGF inequality (for the scalar Bennett bound
+  `Real.exp_sub_one_sub_le_mul_sq`, see
+  `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett`).
 * `InformationTheory.sq_div_two_mul_le_klFun_one_add`: rational Bernstein lower bound on
   `klFun (1 + u)`.
 * `Cslib.Probability.bennett_laplace_exponent_eq`,
@@ -90,61 +88,6 @@ private theorem nonneg_of_hasDerivAt_Ici_zero {f f' : ℝ → ℝ} (hf0 : f 0 = 
     (hd : ∀ x : ℝ, 0 ≤ x → HasDerivAt f (f' x) x) (hnn : ∀ x : ℝ, 0 < x → 0 ≤ f' x)
     {u : ℝ} (hu : 0 ≤ u) : 0 ≤ f u := by
   simpa only [hf0] using monotoneOn_Ici_zero_of_hasDerivAt hd hnn (le_rfl : (0 : ℝ) ≤ 0) hu hu
-
-private theorem antitone_half_sq_sub_exp_sub_one_sub :
-    Antitone fun u : ℝ => u ^ 2 / 2 - (exp u - 1 - u) := by
-  have hd (u : ℝ) : HasDerivAt (fun x : ℝ => x ^ 2 / 2 - (exp x - 1 - x)) (u + 1 - exp u) u :=
-    (((hasDerivAt_pow 2 u).div_const 2).sub
-      (((hasDerivAt_exp u).sub_const 1).sub (hasDerivAt_id' u))).congr_deriv (by ring)
-  exact antitone_of_deriv_nonpos (fun u => (hd u).differentiableAt) fun u => by
-    rw [(hd u).deriv]; linarith [add_one_le_exp u]
-
-private theorem exp_sub_one_sub_le_half_sq_of_nonpos {u : ℝ} (hu : u ≤ 0) :
-    exp u - 1 - u ≤ u ^ 2 / 2 := by
-  simpa using antitone_half_sq_sub_exp_sub_one_sub hu
-
-private theorem half_sq_le_exp_sub_one_sub_of_nonneg {u : ℝ} (hu : 0 ≤ u) :
-    u ^ 2 / 2 ≤ exp u - 1 - u := by
-  simpa using antitone_half_sq_sub_exp_sub_one_sub hu
-
-private theorem sub_two_mul_exp_add_add_two_nonneg {u : ℝ} (hu : 0 ≤ u) :
-    0 ≤ (u - 2) * exp u + u + 2 := by
-  have hk1 (x : ℝ) (hx : 0 ≤ x) : 0 ≤ (x - 1) * exp x + 1 :=
-    nonneg_of_hasDerivAt_Ici_zero (by norm_num)
-      (fun y _ => ((((hasDerivAt_id' y).sub_const 1).mul (hasDerivAt_exp y)).add_const 1)
-        |>.congr_deriv (by ring))
-      (fun y hy => mul_nonneg hy.le (exp_pos y).le) hx
-  exact nonneg_of_hasDerivAt_Ici_zero (by norm_num)
-    (fun y _ => (((((hasDerivAt_id' y).sub_const 2).mul (hasDerivAt_exp y)).add
-      (hasDerivAt_id' y)).add_const 2).congr_deriv (by ring))
-    (fun y hy => hk1 y hy.le) hu
-
-/-- **Scalar Bennett inequality**: since `u ↦ (exp u - 1 - u) / u²` is nondecreasing on `ℝ`, for
-every `b > 0` and every `u ≤ b` (including `u ≤ 0`),
-`exp u - 1 - u ≤ (u² / b²) * (exp b - 1 - b)`. -/
-theorem exp_sub_one_sub_le_mul_sq {b u : ℝ} (hb : 0 < b) (hu : u ≤ b) :
-    exp u - 1 - u ≤ (u ^ 2 / b ^ 2) * (exp b - 1 - b) := by
-  rcases le_or_gt u 0 with hu0 | hu0
-  · calc exp u - 1 - u ≤ u ^ 2 / 2 := exp_sub_one_sub_le_half_sq_of_nonpos hu0
-      _ = (u ^ 2 / b ^ 2) * (b ^ 2 / 2) := by field_simp
-      _ ≤ (u ^ 2 / b ^ 2) * (exp b - 1 - b) :=
-          mul_le_mul_of_nonneg_left (half_sq_le_exp_sub_one_sub_of_nonneg hb.le) (by positivity)
-  · have hd (x : ℝ) (hx : 0 < x) :
-        HasDerivAt (fun t => (exp t - 1 - t) / t ^ 2) (((x - 2) * exp x + x + 2) / x ^ 3) x :=
-      ((((hasDerivAt_exp x).sub_const 1).sub (hasDerivAt_id' x)).div
-        (hasDerivAt_pow 2 x) (pow_ne_zero 2 hx.ne')).congr_deriv (by
-          dsimp only [Pi.sub_apply]
-          field_simp [hx.ne']; ring)
-    have hle := monotoneOn_of_deriv_nonneg (convex_Ioi 0)
-      (fun x hx => (hd x hx).continuousAt.continuousWithinAt)
-      (fun x hx => (hd x (by rwa [interior_Ioi] at hx)).differentiableAt.differentiableWithinAt)
-      (fun x hx => by
-        rw [interior_Ioi] at hx
-        exact (hd x hx).deriv.symm ▸
-          div_nonneg (sub_two_mul_exp_add_add_two_nonneg hx.le) (pow_nonneg hx.le 3))
-      hu0 hb hu
-    rw [div_le_div_iff₀ (by positivity) (by positivity)] at hle
-    rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]; linarith
 
 /-- **Rational Bernstein MGF inequality**: for `0 ≤ u < 3`,
 `exp u - 1 - u ≤ u² / (2 * (1 - u / 3))`. -/

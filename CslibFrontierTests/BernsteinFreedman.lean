@@ -8,14 +8,16 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Foundations.Probability.BernsteinPi
-import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 public import CslibFrontier.Probability.Freedman
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett
+import CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch
 import CslibFrontier.Probability.PMF.Coin
 
 /-!
 # Checked tests for Bennett, Bernstein, and Freedman concentration inequalities
 
-Exercises `CslibFrontier.Probability.BennettStep`, `CslibFrontier.Probability.Freedman`,
+Exercises `CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett`,
+`CslibFrontier.Probability.BennettStep`, `CslibFrontier.Probability.Freedman`,
 `CslibFrontier.Foundations.Probability.BernsteinPi`, and
 `CslibFrontier.MachineLearning.OnlineLearning.HighProbabilityOnlineToBatch` on concrete instances
 and subtle model boundaries:

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.MachineLearning.OnlineLearning.Bandits.ImportanceWeighted
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBennett
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
-import CslibFrontier.Probability.BennettStep
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
