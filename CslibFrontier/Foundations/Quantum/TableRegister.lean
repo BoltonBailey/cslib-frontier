@@ -153,6 +153,17 @@ theorem tableOp_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => by ring
 
+/-- Operators on distinct table cells commute. -/
+theorem tableOp_commute {x y : X} (hxy : x ≠ y) (M : Matrix (W x) (W x) ℂ)
+    (N : Matrix (W y) (W y) ℂ) : Commute (tableOp x M) (tableOp y N) := by
+  refine Matrix.ext_iff_mulVec.mpr fun φ => funext fun T => ?_
+  rw [← mulVec_mulVec, ← mulVec_mulVec, tableOp_mulVec, tableOp_mulVec]
+  simp only [tableOp_mulVec, update_of_ne hxy.symm, update_of_ne hxy, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
+  rw [update_comm hxy]
+  exact mul_left_comm _ _ _
+
 end Tables
 
 /-- The **slice** `φ(·, T)` of a vector at the table `T`: a vector of the device. -/
@@ -266,6 +277,12 @@ theorem onRegister_mulVec (x : X) (M : Matrix (W x) (W x) ℂ) (φ : D × Table 
 theorem onRegister_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
     onRegister (D := D) x M * onRegister x N = onRegister x (M * N) := by
   rw [onRegister, onRegister, onRegister, ← mul_kronecker_mul, Matrix.mul_one, tableOp_mul]
+
+/-- Operators on distinct cells also commute on the joint system. -/
+theorem onRegister_commute {x y : X} (hxy : x ≠ y) (M : Matrix (W x) (W x) ℂ)
+    (N : Matrix (W y) (W y) ℂ) : Commute (onRegister (D := D) x M) (onRegister y N) := by
+  rw [Commute, SemiconjBy, onRegister, onRegister, ← mul_kronecker_mul, ← mul_kronecker_mul,
+    (tableOp_commute hxy M N).eq]
 
 /-- **An operator on a register commutes with an operator on the device.** -/
 theorem onRegister_commute_onDevice (x : X) (M : Matrix (W x) (W x) ℂ) (G : Matrix D D ℂ) :
