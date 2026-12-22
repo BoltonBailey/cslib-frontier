@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PRAM.Instructions
 import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Tactic.GCongr
+import Mathlib.Tactic.Simps.Basic
 
 /-!
 # Synchronous PRAM stages
@@ -19,8 +21,12 @@ In CREW, two submissions to the same address invalidate the stage, even if the
 submitted words are equal. In minimum-combining CRCW, the least submitted word
 wins. The old word participates only if a lane explicitly submits it.
 
+## Main results
+
 `Stage.run_spec` turns local evaluations into a guarantee about every shared word and
-the resources of the same run. `Stage.run_none_of_conflict` handles conflicting writes.
+its resource use. `Stage.run_none_of_conflict` handles conflicting writes.
+`Stage.run_prefix` shows that idle padding preserves both faults and exact costs.
+
 One barrier separates the local computations from the next snapshot. Minimum
 arbitration is a primitive of this model. Lean's list operations specify the batch.
 -/
@@ -47,12 +53,33 @@ structure Usage where
   liveWords : ℕ
   deriving DecidableEq, Repr
 
+/-- The three counters are ordered independently. -/
+instance : PartialOrder Usage where
+  le a b := a.time ≤ b.time ∧ a.work ≤ b.work ∧ a.liveWords ≤ b.liveWords
+  le_refl _ := ⟨le_rfl, le_rfl, le_rfl⟩
+  le_trans _ _ _ ab bc := ⟨ab.1.trans bc.1, ab.2.1.trans bc.2.1, ab.2.2.trans bc.2.2⟩
+  le_antisymm a b ab ba := by
+    cases a
+    cases b
+    simp only [Usage.mk.injEq]
+    exact ⟨le_antisymm ab.1 ba.1,
+      le_antisymm ab.2.1 ba.2.1, le_antisymm ab.2.2 ba.2.2⟩
+
+/-- Time, work and live words must each meet the corresponding bound. -/
+theorem Usage.le_iff {a b : Usage} :
+    a ≤ b ↔ a.time ≤ b.time ∧ a.work ≤ b.work ∧ a.liveWords ≤ b.liveWords := Iff.rfl
+
 /-- Execute two segments in sequence, reusing their local storage. -/
-@[expose]
+@[expose, simps]
 def Usage.thenDo (first second : Usage) : Usage where
   time := first.time + second.time
   work := first.work + second.work
   liveWords := max first.liveWords second.liveWords
+
+/-- Bounds for two segments compose in execution order. -/
+@[gcongr] theorem Usage.thenDo_mono {a b c d : Usage} (ha : a ≤ b) (hc : c ≤ d) :
+    a.thenDo c ≤ b.thenDo d :=
+  ⟨Nat.add_le_add ha.1 hc.1, Nat.add_le_add ha.2.1 hc.2.1, max_le_max ha.2.2 hc.2.2⟩
 
 /-- The final memory and resource use of a successful run. -/
 structure Result (M w : ℕ) where
@@ -267,5 +294,33 @@ theorem Stage.usageOf_le {α : Type} (outputs : Fin P → LocalResult α)
   · exact Nat.zero_le _
   obtain ⟨p, _, rfl⟩ := List.mem_map.mp hx
   exact (hsteps p).trans (by split <;> simp)
+
+/-- The first `n` processors run the given lanes. Any remaining processors are idle.
+A smaller pool runs only its own prefix of the lanes. -/
+@[expose] def Stage.prefix {n : ℕ} (P : ℕ) (lanes : Fin n → Lane) : Stage P where
+  lane p := if h : p.val < n then lanes ⟨p.val, h⟩ else .idle
+
+@[simp] theorem Stage.prefix_self {P : ℕ} (lanes : Fin P → Lane) :
+    Stage.prefix P lanes = Stage.mk lanes := by
+  apply congrArg Stage.mk
+  funext i
+  exact dite_eq_left i.isLt
+
+/-- A fitting prefix has exactly the run of its active lanes, including faults and costs. -/
+theorem Stage.run_prefix {n P M w : ℕ} (fits : n ≤ P) (lanes : Fin n → Lane)
+    (rule : WriteRule) (memory : Memory M w) :
+    (Stage.prefix P lanes).run rule memory = (Stage.mk lanes).run rule memory := by
+  induction P, fits using Nat.le_induction with
+  | base => rw [Stage.prefix_self]
+  | succ P fits ih =>
+    rw [← ih, Stage.run, Stage.run, List.finRange_succ_last, List.mapM_append, List.mapM_map]
+    have first : ((fun p => ((Stage.prefix (P + 1) lanes).lane p).eval memory) ∘
+        Fin.castSucc) = fun p => ((Stage.prefix P lanes).lane p).eval memory := rfl
+    rw [first]
+    cases (List.finRange P).mapM (fun p => ((Stage.prefix P lanes).lane p).eval memory) with
+    | none => rfl
+    | some outputs =>
+      simp [Stage.prefix, Nat.not_lt.mpr fits, Lane.eval_idle, stageResult,
+        Usage.ofLanes, List.max, List.foldl_append]
 
 end Cslib.PRAM
