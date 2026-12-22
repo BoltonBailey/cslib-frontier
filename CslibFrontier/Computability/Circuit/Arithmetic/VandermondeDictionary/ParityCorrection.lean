@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Exterior
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.NoPorts
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Weighted
 public import Mathlib.Algebra.CharP.Two
 
 /-!
@@ -54,6 +54,8 @@ only be within distance one of a common point, and the rank of `C` is not used.
 
 ## Main results
 
+* `Cslib.Circuits.legBound_binaryWeights` computes the binary leg cost at positive distance.
+
 * `Cslib.Circuits.exteriorValue_le_weightedPrice_add`: the inequality of Lemma 15 in priced spaces.
 * `Cslib.Circuits.exteriorValue_le_weightedPrice_of_charTwo`: its characteristic-two form, for any
   placement.
@@ -86,6 +88,15 @@ variable {K : Type} [Field K] {X : Type*} [PseudoMetricSpace X] {k n d a : ℕ}
 /-- The weights of the letters of binary legs: `0` on the letter `0`, the bias `θ l` on `1`. -/
 @[expose] def binaryWeights (θ : Fin n → ℝ) (l : Fin n) (b : Bool) : ℝ :=
   if b then θ l else 0
+
+/-- The binary leg bound at positive distance is the transport cost at the leg's bias. -/
+theorem legBound_binaryWeights (θ : Fin n → ℝ) (i : Fin n) {r : ℝ} (hr : 0 < r) :
+    PricedSpace.legBound r (univ : Finset Bool) univ_nonempty (binaryWeights θ i) =
+      Real.transportCost r (θ i) := by
+  rw [PricedSpace.legBound, ite_eq_left hr]
+  change r * Real.log (∑ b : Bool, Real.exp (binaryWeights θ i b / r)) = _
+  rw [Fintype.sum_bool]
+  simp [binaryWeights, Real.transportCost, Real.softplus, add_comm]
 
 /-- The exterior sector `Ω_{h,p}(C)`: the exterior form on the words of `h` letters, with `p l`
 letters `1` in the word of the column `l`. -/

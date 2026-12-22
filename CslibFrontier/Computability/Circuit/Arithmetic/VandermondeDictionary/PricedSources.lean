@@ -125,22 +125,6 @@ structure PricedDictionarySources (K : Type) [Field K] where
                     (binaryWeights (slotBias d a)) ≤
                   ((B + sharing * √(log (2 * d)) * log (2 * L) : ℝ) : EReal)
 
-/-- A Vandermonde minor table at distinct parameters has a nonzero entry. -/
-private theorem exists_minorTable_ne_zero {K : Type} [Field K] {n : ℕ} (v : Fin n → K)
-    (hv : Function.Injective v) :
-    ∃ x, (Matrix.rectVandermonde v 1 (n / 2)).transpose.minorTable x ≠ 0 := by
-  let f := Fin.castLEOrderEmb (Nat.div_le_self n 2)
-  let s := (univ : Finset (Fin (n / 2))).map f.toEmbedding
-  refine ⟨fun i => decide (i ∈ s), ?_⟩
-  rw [Matrix.minorTable_eq_det _ f (fun i => by simp [s]) (by
-    simp [s, Finset.card_image_of_injective _ f.injective])]
-  have hm : ((Matrix.rectVandermonde v 1 (n / 2)).transpose.submatrix id f) =
-      (Matrix.vandermonde (v ∘ f)).transpose := by
-    ext i j
-    simp [Matrix.rectVandermonde_apply]
-  rw [hm, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
-  exact hv.comp f.injective
-
 private theorem PricedDictionarySources.toDictionarySources_exists_pricing {K : Type} [Field K]
     (S : PricedDictionarySources K) (α η Cη : ℝ) (hα : 0 < α) (hη : 0 < η)
     (hlt : α + η < S.certExponent) :
