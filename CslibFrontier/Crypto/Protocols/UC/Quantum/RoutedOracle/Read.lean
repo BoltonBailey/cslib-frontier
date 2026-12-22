@@ -64,7 +64,8 @@ private theorem readBlock_mul_J (x : X) (h : Fin n → Bool) :
   rfl
 
 omit [Fintype Ref] in
-private theorem placed_typedRead (x : X) :
+/-- Split off the untouched wires and reference from the typed read gate. -/
+theorem placed_typedRead (x : X) :
     placedGate Ref (L.readEmb x) (typedReadGate (enc x)) =
       (atRegister (W := fun _ : X => Fin (n + 1) → Bool) x (typedReadReg (enc x)) ⊗ₖ
         (1 : Matrix ((L.OffSD → Bool) × Ref) _ ℂ)).submatrix (L.readSplit Ref)
