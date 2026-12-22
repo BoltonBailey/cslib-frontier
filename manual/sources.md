@@ -186,6 +186,16 @@ Alok Aggarwal, Maria M. Klawe, Shlomo Moran, Peter Shor and Robert Wilber.
 Cited by [Matrix/SMAWK.lean](../CslibFrontier/Algorithms/Lean/Matrix/SMAWK.lean) for the SMAWK row-minima algorithm on totally monotone matrices and its linear comparison-query bound (`O(m + n)` comparisons in `FreeM (LEQuery (ℕ × ℕ))`; no Word-RAM running-time claim).
 The published article text was not inspected directly, so primary-source locators remain unverified.
 
+<a id="aggarwallinguyenstephensdavidowitz2019"></a>
+## aggarwallinguyenstephensdavidowitz2019
+
+Divesh Aggarwal, Jianwei Li, Phong Q. Nguyen and Noah Stephens-Davidowitz.
+"Slide Reduction, Revisited—Filling the Gaps in SVP Approximation."
+Preprint arXiv:1908.03724v1 [cs.DS], 2019, https://arxiv.org/abs/1908.03724v1 (bibliography key `AggarwalLiNguyenStephensDavidowitz2019`).
+Locally inspected against the arXiv:1908.03724v1 PDF (18 pages, SHA-256 `c637a28814e31d7ee3f8ec7d088dde7dd9ff54e3991b4dbbf14cb80c78bbe3dd`): section 1 (pages 1–2, Hermite's constant), sections 2.1–2.3 (pages 7–8, dual lattices, reversed dual basis `B^{-s}`, projected blocks, local `(H)SVP`/`D(H)SVP`/`twin` reduction, Fact 2.1 Equations (3)–(4), and determinant potential termination), Lemma 2.2 (page 9), section 3 Definition 3.1 and Theorem 3.2 (pages 11–12), section 4 Definition 4.1, Mordell's inequality (Mordell 1944), and Theorem 4.2 Equations (5)–(6) (page 14), section 4.1 Algorithm 3 and Theorem 4.3 (page 15, norm-comparison swap criterion), and Appendix A Theorem A.1 Equations (7)–(9) (page 18).
+[HermiteConstant.lean](../CslibFrontier/Foundations/Analysis/Lattice/HermiteConstant.lean), [SlideReductionBlocks.lean](../CslibFrontier/Algorithms/LatticeReduction/SlideReductionBlocks.lean), [SlideReductionLift.lean](../CslibFrontier/Algorithms/LatticeReduction/SlideReductionLift.lean), and [SlideReduction.lean](../CslibFrontier/Algorithms/LatticeReduction/SlideReduction.lean) formalize Hermite's constant (`hermiteConstant`), Fact 2.1, Lemma 2.2, Gama–Nguyen Theorem 1 / Appendix A Equations (7)–(9) (`IsSlideReduced.isHSVPReduced`, `IsSlideReduced.isSVPReduced`), Theorems 3.2 and 4.2 (`IsSmallSlideReduced.minimum_projBlock_le`, `IsGenSlideReduced.isHSVPReduced`, conditional `IsGenSlideReduced.isSVPReduced_of_lt`), the noncomputable real-space `BlockSVPOracle` slide-reduction algorithm (`slideReduce`), polynomial dual-swap and integral-Gram round bounds (`slideSwapCount_le`, `slideReduce_isSlideReduced_of_integral`, outer round count only), arbitrary-lattice termination (`slideReduce_exists_isSlideReduced`), exact rank-`k` oracle existence (`exactBlockSVPOracle`), and Mordell's inequality (`mordell_inequality`).
+The `1/3`-LLL dual-block bit-size clause in DSVP (§2.3, page 8 — omitted from `IsDualSVPReduced`, `IsSlideReduced`, and `slideReduce_isSlideReduced_of_integral`), DBKZ Algorithm 1/Theorem 2.3 (pages 9–10), sublinear round count Theorem 3.3 (page 12), explicit bit-size/Word-RAM runtime bounds, and the full Algorithm 3 DBKZ-head schedule for non-divisible ranks (Theorem 4.3, page 15) remain out of scope.
+
 <a id="aharonov2003"></a>
 ## aharonov2003
 

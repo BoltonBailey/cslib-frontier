@@ -173,6 +173,14 @@ theorem norm_gramSchmidt_le_of_sub_mem {f : ι → E} {i : ι} {u : E}
   rw [horth, inner_gramSchmidt_self_right, norm_pow, RCLike.norm_ofReal, abs_norm] at hcs
   nlinarith [norm_nonneg (gramSchmidt 𝕜 f i), norm_nonneg u]
 
+variable (𝕜) in
+/-- `gramSchmidt` at index `⟨0, hl⟩` is always the first vector `f ⟨0, hl⟩`. -/
+theorem gramSchmidt_mk_zero {l : ℕ} (f : Fin l → E) (hl : 0 < l) :
+    gramSchmidt 𝕜 f ⟨0, hl⟩ = f ⟨0, hl⟩ := by
+  have hmem := gramSchmidt_sub_mem_span_Iio 𝕜 f ⟨0, hl⟩
+  rwa [show Set.Iio (⟨0, hl⟩ : Fin l) = ∅ by ext; simp [Fin.lt_def],
+    Set.image_empty, span_empty, mem_bot, sub_eq_zero] at hmem
+
 end Cslib.ForMathlib.InnerProductSpace
 
 section GramLinearCombination
