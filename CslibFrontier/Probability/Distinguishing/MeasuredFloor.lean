@@ -60,6 +60,8 @@ component is covered by the floor bound.
 * `Cslib.Probability.measureReal_floorAccept_le`: noise below the floor passes with probability at
   most `√(q e^{1-q})^m`.
 * `Cslib.Probability.abs_measureReal_prod_inter_sub_le`: gating a record on an independent test.
+* `Cslib.Probability.abs_measureReal_floorAccept_prod_sub_le_of_posSemidef`: the floor test gates
+  any attack law whose advantage is at most `ε` when `K ⪰ σ² I`.
 * `Cslib.Probability.abs_measureReal_floorAccept_prod_sub_le`: the advantage bound
   `max (√(N a² / (4 σ²))) (√(q e^{1-q})^m)`.
 -/
@@ -229,6 +231,37 @@ theorem abs_measureReal_prod_inter_sub_le {T R : Type*} [MeasurableSpace T] [Mea
     (measurableSet_toMeasurable _ _)
     ((measurableSet_toMeasurable _ _).inter (measurableSet_toMeasurable _ _)) hε
 
+/-- **A measured floor gates any attack law.** Before the attack, `m` noise-only records of the
+board are Gaussian with mean `0` and covariance `K`, independent of the secret and of the attack
+record, and the attack record (law `μ_b`) is released only if the floor test with margin `q ≥ 1`
+and level `σ²` accepts. If every measurable event of the attack record has advantage at most
+`ε` whenever `K ⪰ σ² I`, then every event of the released record has advantage at most
+`max ε (√(q e^{1-q})^m)`. -/
+theorem abs_measureReal_floorAccept_prod_sub_le_of_posSemidef {m d : ℕ}
+    {K : Matrix (Fin d) (Fin d) ℝ} (hK : K.PosSemidef) {q σsq : ℝ} (hq : 1 ≤ q)
+    {R : Type*} [MeasurableSpace R] (μ₀ μ₁ : Measure R) [IsProbabilityMeasure μ₀]
+    [IsProbabilityMeasure μ₁] {ε : ℝ}
+    (hε : (K - σsq • 1).PosSemidef → ∀ A, MeasurableSet A → |μ₀.real A - μ₁.real A| ≤ ε)
+    (B : Set ((Fin m → Fin d → ℝ) × R)) :
+    |((Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).prod μ₀).real
+          (B ∩ floorAccept q σsq ×ˢ univ) -
+        ((Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).prod μ₁).real
+          (B ∩ floorAccept q σsq ×ˢ univ)| ≤
+      max ε (√(q * exp (1 - q)) ^ m) := by
+  set τ := Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp
+  by_cases hgood : (K - σsq • 1).PosSemidef
+  · have hε0 : 0 ≤ ε := (abs_nonneg _).trans (hε hgood ∅ MeasurableSet.empty)
+    refine (abs_measureReal_prod_inter_sub_le τ _ _ _ B (hε hgood)).trans ?_
+    exact le_max_of_le_left ((mul_le_of_le_one_left (le_min hε0 zero_le_one)
+      measureReal_le_one).trans (min_le_left _ _))
+  · -- Both released probabilities lie in `[0, τ(Acc)]`, and `τ(Acc) ≤ β`.
+    have hle : ∀ (μ : Measure R) [IsProbabilityMeasure μ],
+        (τ.prod μ).real (B ∩ floorAccept q σsq ×ˢ univ) ≤ τ.real (floorAccept q σsq) :=
+      fun μ _ => (measureReal_mono inter_subset_right).trans_eq
+        (by rw [measureReal_prod_prod, probReal_univ, mul_one])
+    exact le_max_of_le_right ((abs_sub_le_of_nonneg_of_le measureReal_nonneg (hle _)
+      measureReal_nonneg (hle _)).trans (measureReal_floorAccept_le hK hq hgood))
+
 /-- **A measured floor bounds the advantage.** Before the attack, `m` noise-only records of the
 board are Gaussian with mean `0` and covariance `K`, independent of the secret and of the attack
 traces, and the `N` attack traces are released only if the floor test with margin `q ≥ 1` and
@@ -248,22 +281,10 @@ theorem abs_measureReal_floorAccept_prod_sub_le {m N d : ℕ} {K : Matrix (Fin d
         ((Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp).prod
           (Measure.pi fun j => (multivariateGaussian (toLp 2 (s₁ j)) (K' j)).map ofLp)).real
           (B ∩ floorAccept q σsq ×ˢ univ)| ≤
-      max √(N * a ^ 2 / (4 * σsq)) (√(q * exp (1 - q)) ^ m) := by
-  set τ := Measure.pi fun _ : Fin m => (multivariateGaussian 0 K).map ofLp
-  by_cases hgood : (K - σsq • 1).PosSemidef
-  · have hK' : ∀ j, (K' j - σsq • 1).PosSemidef := fun j => by
-      simpa using (hstat j).add hgood
-    refine (abs_measureReal_prod_inter_sub_le τ _ _ _ B fun A _ =>
-      abs_measureReal_pi_multivariateGaussian_sub_le hσ hK' hs).trans ?_
-    refine le_max_of_le_left ((mul_le_of_le_one_left (le_min (sqrt_nonneg _) zero_le_one)
-      measureReal_le_one).trans (min_le_left _ _))
-  · -- Both released probabilities lie in `[0, τ(Acc)]`, and `τ(Acc) ≤ β`.
-    have hle : ∀ (μ : Measure (Fin N → Fin d → ℝ)) [IsProbabilityMeasure μ],
-        (τ.prod μ).real (B ∩ floorAccept q σsq ×ˢ univ) ≤ τ.real (floorAccept q σsq) :=
-      fun μ _ => (measureReal_mono inter_subset_right).trans_eq
-        (by rw [measureReal_prod_prod, probReal_univ, mul_one])
-    exact le_max_of_le_right ((abs_sub_le_of_nonneg_of_le measureReal_nonneg (hle _)
-      measureReal_nonneg (hle _)).trans (measureReal_floorAccept_le hK hq hgood))
+      max √(N * a ^ 2 / (4 * σsq)) (√(q * exp (1 - q)) ^ m) :=
+  abs_measureReal_floorAccept_prod_sub_le_of_posSemidef hK hq _ _ (fun hgood _ _ =>
+    abs_measureReal_pi_multivariateGaussian_sub_le hσ
+      (fun j => by simpa using (hstat j).add hgood) hs) B
 
 /-!
 ## Examples

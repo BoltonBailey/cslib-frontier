@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.MeasureTheory.Group.Convolution
+import CslibFrontier.Foundations.MeasureTheory.Constructions.PiConv
 import CslibFrontier.Probability.Distinguishing.IndependentNoise
 
 /-!
@@ -48,22 +49,6 @@ namespace Cslib.Probability
 
 open MeasureTheory ProbabilityTheory Matrix WithLp
 open scoped ENNReal NNReal
-
-/-- **A product of convolutions is the convolution of the products.** For laws `μ i`, `ν i` on
-an additive monoid `M`, adding independent `X_i ~ μ i` and `Y_i ~ ν i` coordinatewise gives the
-same law on `ι → M` as adding `X ~ Measure.pi μ` and `Y ~ Measure.pi ν`. -/
-private theorem pi_conv {ι M : Type*} [Fintype ι] [AddMonoid M] [MeasurableSpace M]
-    [MeasurableAdd₂ M] (μ ν : ι → Measure M) [∀ i, SigmaFinite (μ i)] [∀ i, SigmaFinite (ν i)]
-    [∀ i, SigmaFinite (μ i ∗ ν i)] :
-    Measure.pi (fun i => μ i ∗ ν i) = Measure.pi μ ∗ Measure.pi ν := by
-  have e := measurePreserving_arrowProdEquivProdArrow M M ι μ ν
-  have : ∀ i, SigmaFinite (((μ i).prod (ν i)).map fun x => x.1 + x.2) := fun i =>
-    inferInstanceAs (SigmaFinite (μ i ∗ ν i))
-  change Measure.pi (fun i => ((μ i).prod (ν i)).map fun x => x.1 + x.2) =
-    ((Measure.pi μ).prod (Measure.pi ν)).map fun x => x.1 + x.2
-  rw [← e.map_eq, Measure.map_map (by fun_prop) e.measurable,
-    ← Measure.pi_map_pi (fun i => (measurable_add (M := M)).aemeasurable)]
-  rfl
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -131,7 +116,7 @@ theorem abs_measureReal_pi_multivariateGaussian_sub_le (hσ : 0 < σsq)
       (Measure.pi fun j => (multivariateGaussian (toLp 2 (s j)) (K j)).map ofLp) =
         (Measure.pi fun j => Measure.pi fun k => gaussianReal (s j k) v) ∗ ρ := fun s => by
     simp_rw [map_ofLp_multivariateGaussian_eq_pi_conv _ v (hK' _)]
-    exact pi_conv _ _
+    exact ForMathlib.MeasureTheory.Measure.pi_conv _ _
   rw [hlaw, hlaw]
   exact abs_measureReal_pi_gaussianReal_conv_sub_le ρ hσ hv.ge hs
 
