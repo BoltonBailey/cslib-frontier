@@ -60,7 +60,7 @@ private def body : Code .exact 5 := .seq readOne advance
 def code : Code .exact 5 := .loop (.lt zero remaining) body
 
 /-- The read pass starts at `base`, with `count` cells and unchanged memory. -/
-def initial (base count : ℕ) (m : ℕ → ℕ) : Data 5 := ⟨![base, count, 1, 0, 0], m⟩
+@[expose] def initial (base count : ℕ) (m : ℕ → ℕ) : Data 5 := ⟨![base, count, 1, 0, 0], m⟩
 
 private def stepData (x : Data 5) : Data 5 :=
   ((x.set word (x.mem (x.regs cursor))).set cursor (x.regs cursor + 1)).set
@@ -152,6 +152,15 @@ private theorem afterReads_regs_fit (w n : ℕ) (x : Data 5)
         exact hmem (i + 1) (by omega)
       exact ih (stepData x) hregs' (hstep.1.symm ▸ by fits) hmem' k (by omega) r
 
+/-- Execution only needs the address bound when the loop actually advances the cursor. -/
+theorem exec (w base count : ℕ) (m : ℕ → ℕ)
+    (hfit : 0 < count → Fits w (base + count)) :
+    Exec w code (initial base count m)
+      (afterReads count (initial base count m)) (5 * count + 2) := by
+  cases count with
+  | zero => exact .loop_exit (by simp [Cond.Holds, initial, zero, remaining])
+  | succ n => exact loop_exec w _ _ rfl rfl rfl (hfit (Nat.succ_pos n))
+
 /-- The complete native pass costs five instructions per reserved cell and two to finish, keeping
 every prefix register state and every read stream cell within `w` bits. -/
 theorem code_exec (w base count : ℕ) (m : ℕ → ℕ) (h1 : Fits w 1)
@@ -166,7 +175,7 @@ theorem code_exec (w base count : ℕ) (m : ℕ → ℕ) (h1 : Fits w 1)
     | 0 | 1 | 2 | 3 | 4 =>
       dsimp [initial]
       first | exact h1 | exact fits_zero w | fits
-  refine ⟨loop_exec w count _ rfl rfl rfl hfit,
+  refine ⟨exec w base count m (fun _ => hfit),
     afterReads_regs_fit w count _ hregs hfit hmem, ?_⟩
   intro i hi
   rw [(prefix_fields count (initial base count m)).2.2.2.2]
