@@ -17,8 +17,9 @@ import Mathlib.Tactic.IntervalCases
 /-!
 # Counter programs with calls: a usability client
 
-No library module runs a counter program with calls yet, so these programs check the interface
-of `Turing.CounterProgram.WithCalls`: runs built rule by rule or by the rules of
+The library has one counter program with calls, the catalytic vertex test
+(`Cslib.Catalytic.vertexEqBody`). These smaller programs check the interface of
+`Turing.CounterProgram.WithCalls`: runs built rule by rule or by the rules of
 `Turing.CounterProgram.WithCalls.Triple` and `Turing.CounterProgram.WithCalls.Spec`, and space
 bounds from `Turing.CounterProgram.WithCalls.computableInSpace` and
 `Turing.CounterProgram.WithCalls.computableInLogSpace`.
