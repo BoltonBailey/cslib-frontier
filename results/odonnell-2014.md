@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 65 | 0 | 39 | 0 | 221 | **20.0%** | 14.8% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **310** | **4** | **158** | **0** | **355** | **38.0%** | **30.2%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 66 | 0 | 39 | 0 | 220 | **20.3%** | 15.0% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **311** | **4** | **158** | **0** | **354** | **38.1%** | **30.3%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 66 | 0 | 17 | 23 | **62.3%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 67 | 0 | 17 | 22 | **63.2%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **66 covered** (62.3% of formalizable; 66 direct, 0 source corrected), 17 partial, 23 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **67 covered** (63.2% of formalizable; 67 direct, 0 source corrected), 17 partial, 22 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -219,7 +219,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **66 covered** (62.3% of 
 | Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Partial.** The `p = 2` case follows from `Cslib.BitString.noiseOp_eq_sum` and Parseval, and general `1 ≤ p ≤ 2 ≤ q` hypercontractivity is in [Hypercontractivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Hypercontractivity.lean), but general `L^p` contraction for all `p ≥ 1` and `ρ ∈ [-1, 1]` is not stated as a standalone lemma. |
 | Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Not located.** Pointwise triangle inequality for `T_ρ` and its sign-constancy equality case are not located. |
 | Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63 | **Not located.** Coordinatewise factorization `T_ρ = T_ρ^1 ∘ ... ∘ T_ρ^n` is not packaged separately. |
-| Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Not located.** Sign symmetry of `Stab_{-ρ}[f]` under odd/even parity is not stated separately. |
+| Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
 | Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
 | Ex. 2.39, Noise sensitivity bound NS_δ[f] ≤ 2α for nearly constant functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_two_mul_min` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) (registered `odonnell-nearly-constant-noise-sensitivity`). |
