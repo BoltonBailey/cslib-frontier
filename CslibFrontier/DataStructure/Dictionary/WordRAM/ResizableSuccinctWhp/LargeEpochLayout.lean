@@ -115,8 +115,9 @@ Non-vacuity concrete instance helpers `FastEpochLayout.exists_valid_witness` and
 `FastEpochLayout.exists_ready_wellFormed_witness` are kept public for downstream witness examples
 across the realization stack. Supporting layout facts `FastEpochLayout.Valid.two_pow_ge_2048`,
 `FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`,
-`FastEpochLayout.Valid.mp_footprint_bounds`, `FastEpochLayout.trie_owns`, and
-`trie_inFrontier` are factored here for downstream large-epoch operation modules.
+`FastEpochLayout.Valid.mp_footprint_bounds`, `FastEpochLayout.trie_owned_bounds`,
+`FastEpochLayout.trie_owns`, and `trie_inFrontier` are factored here for downstream large-epoch
+operation modules.
 
 ## References
 
@@ -688,19 +689,31 @@ theorem hash_bounds {fl : FastEpochLayout} {w fr : ℕ} (hv : fl.Valid w fr) :
 
 end Valid
 
-/-- Every address owned by `fl.trieL.toBufRt role` lies within `fl.OwnsFastAddr`. -/
-theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
-    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) : fl.OwnsFastAddr addr := by
+/-- Every address owned by `fl.trieL.toBufRt role` lies in either the `BufRt` header slice
+`[metaBase + 32, metaBase + 36)` or the trie storage slice
+`[metaBase + offTrieChild fl.c fl.w fl.N 0, metaBase + offPageDir fl.c fl.w fl.N)`. -/
+theorem trie_owned_bounds (fl : FastEpochLayout) (role addr : ℕ)
+    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) :
+    (fl.metaBase + 32 ≤ addr ∧ addr < fl.metaBase + 36) ∨
+      (fl.metaBase + offTrieChild fl.c fl.w fl.N 0 ≤ addr ∧
+        addr < fl.metaBase + offPageDir fl.c fl.w fl.N) := by
   simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
     BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
     EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
     Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
   split_ifs at ha
   all_goals
-    rcases ha with (((rfl | rfl) | ha) | ha) | ha
-    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    all_goals exact Or.inr (Or.inr (Or.inl ⟨by wram_omega, by wram_omega⟩))
+    rcases ha with ((ha | ha) | ha) | ha
+    · rcases ha with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
+    all_goals
+      dsimp only [offTrieItem, offTrieNode, offTrieChild] at ha
+      exact Or.inr ⟨by wram_omega, by wram_omega⟩
+
+/-- Every address owned by `fl.trieL.toBufRt role` lies within `fl.OwnsFastAddr`. -/
+theorem trie_owns (fl : FastEpochLayout) (role addr : ℕ)
+    (ha : addr ∈ (fl.trieL.toBufRt role).ownedSet) : fl.OwnsFastAddr addr :=
+  (fl.trie_owned_bounds role addr ha).elim (fun h => Or.inr (Or.inl h))
+    fun h => Or.inr (Or.inr (Or.inl ⟨by wram_omega, h.2⟩))
 
 end FastEpochLayout
 

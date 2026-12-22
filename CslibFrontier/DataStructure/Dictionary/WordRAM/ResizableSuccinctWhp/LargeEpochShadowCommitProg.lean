@@ -384,20 +384,7 @@ private theorem shadow_trie_congr {fl : FastEpochLayout} {w : ℕ}
       rw [← hv.w_eq]
       exact hv.io_valid.hw : 0 < (fl.trieL.toBufRt r).w)
     (fun a ha => by
-      have ht_bds : (fl.metaBase + 32 ≤ a ∧ a < fl.metaBase + 36) ∨
-          (fl.metaBase + offTrieChild fl.c fl.w fl.N 0 ≤ a ∧
-            a < fl.metaBase + offPageDir fl.c fl.w fl.N) := by
-        simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
-          BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries,
-          EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout, Set.mem_union,
-          Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha
-        split_ifs at ha
-        all_goals
-          rcases ha with ((ha | ha) | ha) | ha
-          · rcases ha with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-          all_goals
-            dsimp only [offTrieItem, offTrieNode, offTrieChild] at ha
-            exact Or.inr ⟨by wram_omega, by wram_omega⟩
+      have ht_bds := fl.trie_owned_bounds r a ha
       have hord : 36 ≤ offBktMeta fl.c fl.w fl.N ∧
           offBktMeta fl.c fl.w fl.N ≤ offSlabDir fl.c fl.w fl.N ∧
           offSlabDir fl.c fl.w fl.N ≤ offBTreeMeta fl.c fl.w fl.N ∧

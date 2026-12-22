@@ -55,12 +55,12 @@ instruction/memory cost.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.validBufTrie_empty`,
-  `ValidBufTrie.lookup_eq`, `ValidBufTrie.delete_spec`, `ValidBufTrie.insert_spec`,
-  `ValidBufTrie.insert_nodeAlloc_le`, `ValidBufTrie.checkSlot_some`,
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.bufEnsurePath_of_bufWalk_some`,
+  `validBufTrie_empty`, `ValidBufTrie.lookup_eq`, `ValidBufTrie.delete_spec`,
+  `ValidBufTrie.insert_spec`, `ValidBufTrie.insert_nodeAlloc_le`, `ValidBufTrie.checkSlot_some`,
   `ValidBufTrie.exists_checkSlot_of_map_some`, `ValidBufTrie.toClearable`,
-  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact map, slot-allocation,
-  active-slot scan, and cleanup specifications.
+  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact walk, map,
+  slot-allocation, active-slot scan, and cleanup specifications.
 
 ## Implementation notes
 
@@ -164,6 +164,25 @@ structure BufTrie where
       bufEnsurePath bChar rKey rem (off + 1) tr1 u
     else
       bufEnsurePath bChar rKey rem (off + 1) tr nxt
+
+/-- When `bufWalk` already reaches `some leaf`, `bufEnsurePath` allocates no nodes and returns
+`(tr, leaf)` unchanged. -/
+theorem bufEnsurePath_of_bufWalk_some {bChar rKey : ℕ} :
+    ∀ rem off (tr : BufTrie) cur leaf,
+      bufWalk bChar tr.trieChild rKey rem off cur = some leaf →
+      bufEnsurePath bChar rKey rem off tr cur = (tr, leaf)
+  | 0, _, tr, cur, leaf, hw => by
+    simp only [bufWalk, Option.some.injEq] at hw
+    subst hw
+    rfl
+  | rem + 1, off, tr, cur, leaf, hw => by
+    dsimp only [bufWalk] at hw
+    dsimp only [bufEnsurePath]
+    by_cases h0 : tr.trieChild cur (laneGet bChar rKey off) = 0
+    · simp only [h0, ↓reduceIte] at hw
+      cases hw
+    · simp only [h0, ↓reduceIte] at hw ⊢
+      exact bufEnsurePath_of_bufWalk_some rem (off + 1) tr (tr.trieChild cur _) leaf hw
 
 /-- Insert or overwrite `rKey ↦ (b, loc)` in `tr`:
 * If `rKey`'s leaf already has an allocated epoch slot `id = id1 - 1` (active or previously

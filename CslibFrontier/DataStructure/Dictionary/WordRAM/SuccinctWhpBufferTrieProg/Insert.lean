@@ -92,23 +92,6 @@ private theorem validBufTrie_shape {cTab bChar : ℕ} {tr : BufTrie}
     fun w' hw' => (eq_or_ne (tr.nodeLeafItem w') 0).elim (fun h => h ▸ Nat.zero_le _)
       (hv.bounds.2.2.2 w' hw')⟩
 
-private theorem bufEnsurePath_of_bufWalk_some {bChar rKey : ℕ} :
-    ∀ rem off (tr : BufTrie) cur leaf,
-      bufWalk bChar tr.trieChild rKey rem off cur = some leaf →
-      bufEnsurePath bChar rKey rem off tr cur = (tr, leaf)
-  | 0, _, tr, cur, leaf, hw => by
-    simp only [bufWalk, Option.some.injEq] at hw
-    subst hw
-    rfl
-  | rem + 1, off, tr, cur, leaf, hw => by
-    dsimp only [bufWalk] at hw
-    dsimp only [bufEnsurePath]
-    by_cases h0 : tr.trieChild cur (laneGet bChar rKey off) = 0
-    · simp only [h0, ↓reduceIte] at hw
-      cases hw
-    · simp only [h0, ↓reduceIte] at hw ⊢
-      exact bufEnsurePath_of_bufWalk_some rem (off + 1) tr (tr.trieChild cur _) leaf hw
-
 private theorem bufEnsurePath_leaf_ne_zero {cTab bChar rKey : ℕ} {tr : BufTrie}
     {mapFn : ℕ → Option (ℕ × ℕ)} (hvb : ValidBufTrie cTab bChar tr mapFn)
     (hact : mapFn rKey ≠ none) :

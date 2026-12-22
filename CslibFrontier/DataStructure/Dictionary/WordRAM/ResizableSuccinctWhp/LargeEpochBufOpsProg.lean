@@ -37,10 +37,10 @@ with named `word_enc_structure` inputs/outputs, `Memory.FramedTriple` specs pres
   `FastBufReadPre`: read-only buffer-trie lookup via `pBase` (`S = ∅`; returns miss `⟨0, 0, 0⟩` for
   `role ≥ 2`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufInsertProg`,
-  `FastBufInsertPre`: buffer-trie insertion/upsert via `pBase` (permits both fresh and
-  already-allocated keys, overwriting or reactivating the slot while requiring node slack and
-  `tr.itemAlloc < qEpochWhp fl.N` in both cases; `S = (fl.trieL.toBufRt role).ownedSet`; no-op
-  for `role ≥ 2`).
+  `FastBufInsertPre`, `FastBufUpdatePre`: buffer-trie insertion/upsert via `pBase`
+  (`FastBufInsertPre` permits fresh or already-allocated keys with `tr.itemAlloc < qEpochWhp fl.N`;
+  `FastBufUpdatePre` covers active-key overwrites `mapFn args.rKey ≠ none` even at
+  `tr.itemAlloc = qEpochWhp fl.N`; `S = (fl.trieL.toBufRt role).ownedSet`; no-op for `role ≥ 2`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufDeleteProg`: lazy
   buffer-trie deletion via `pBase` (`S = (fl.trieL.toBufRt role).metaSet`; no-op for `role ≥ 2`).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufCheckSlotProg`,
@@ -60,8 +60,9 @@ with named `word_enc_structure` inputs/outputs, `Memory.FramedTriple` specs pres
   `realizesBounded_fastBufLookup`: `Memory.FramedTriple` (`S = ∅`) and
   `RealizesBounded .exact` certificates for `fastBufLookupProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufInsertProg_framedTriple`,
-  `realizesBounded_fastBufInsert`: `Memory.FramedTriple` and `RealizesBounded .exact`
-  certificates for `fastBufInsertProg`.
+  `fastBufInsertProg_active_framedTriple`, `realizesBounded_fastBufInsert`,
+  `realizesBounded_fastBufInsert_update`: `Memory.FramedTriple` and `RealizesBounded .exact`
+  certificates for `fastBufInsertProg` (both item-slack and active-key overwrite modes).
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufDeleteProg_framedTriple`,
   `realizesBounded_fastBufDelete`: `Memory.FramedTriple` and `RealizesBounded .exact`
   certificates for `fastBufDeleteProg`.
@@ -392,6 +393,44 @@ node slack (`tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N`) and ite
     tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N ∧
     tr.itemAlloc < qEpochWhp fl.N
 
+/-- Overwrite-safe Word-RAM precondition for `fastBufInsertProg` when `mapFn args.rKey ≠ none`
+(valid even at `tr.itemAlloc = qEpochWhp fl.N`). -/
+@[expose] def FastBufUpdatePre (w : ℕ) (args : FastBufInsertArgs) (s : Memory.State) : Prop :=
+  ∃ (fl : FastEpochLayout) (tr : BufTrie) (mapFn : ℕ → Option (ℕ × ℕ)),
+    fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
+    (fl.trieL.toBufRt args.role).MemRep tr s.mem ∧
+    ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn ∧
+    tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N ∧
+    mapFn args.rKey ≠ none
+
+private theorem fastBufInsertProg_framedTriple_of {fl : FastEpochLayout} {w : ℕ}
+    {args : FastBufInsertArgs} {tr : BufTrie} {s₀ : Memory.State}
+    (hr : FastLayoutReady w fl s₀) (hp : args.pBase = fl.pBase) (hrole : args.role < 2)
+    (hbi : Memory.FramedTriple w s₀
+      (bufInsertRtProg ((fl.trieL.toBufRt args.role, args.rKey), (args.b, args.loc)))
+      (20 * (fl.trieL.toBufRt args.role).cTab + 24) (fl.trieL.toBufRt args.role).ownedSet
+      fun _ t => t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
+        (fl.trieL.toBufRt args.role).MemRep
+          (bufInsert (fl.trieL.toBufRt args.role).cTab (fl.trieL.toBufRt args.role).bChar
+            tr args.rKey args.b args.loc) t.mem ∧
+        (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem) :
+    Memory.FramedTriple w s₀ (fastBufInsertProg args) (20 * cTabWhp fl.c + 34)
+      (fl.trieL.toBufRt args.role).ownedSet fun _ t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
+        (fl.trieL.toBufRt args.role).MemRep
+          (bufInsert (cTabWhp fl.c) (bCharWhp fl.N) tr args.rKey args.b args.loc) t.mem ∧
+        (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem := by
+  unfold fastBufInsertProg
+  dsimp only
+  rw [hp, ite_eq_left hrole]
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := args.role) hr)
+    (fun rt => bufInsertRtProg ((rt, args.rKey), (args.b, args.loc)))
+    (hbi.mono le_rfl fun _ _ ⟨ft, hwt, hq⟩ => ⟨hwt, ft, hq⟩)
+    (fun a ha => fl.trie_owns args.role a ha)
+    (by
+      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
+      omega)
+
 /-- `Memory.FramedTriple` for `fastBufInsertProg` (`cost ≤ 20 * cTabWhp fl.c + 34`,
 `S = (fl.trieL.toBufRt role).ownedSet`). Permits already-allocated keys (`bufInsert` overwrites
 or reactivates that slot) while requiring node and item-log slack in all cases. -/
@@ -409,31 +448,49 @@ theorem fastBufInsertProg_framedTriple {fl : FastEpochLayout} {w : ℕ} {args : 
         Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
         (fl.trieL.toBufRt args.role).MemRep
           (bufInsert (cTabWhp fl.c) (bCharWhp fl.N) tr args.rKey args.b args.loc) t.mem ∧
-        (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem := by
-  have hv := hr.1
-  have hbi := bufInsertRtProg_framedTriple hwf (trie_inFrontier hv args.role)
-    (hv.trie_valid_w args.role) hrep hvb hna hia hb hloc (rKey := args.rKey)
-  unfold fastBufInsertProg
-  dsimp only
-  rw [hp, ite_eq_left hrole]
-  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := args.role) hr)
-    (fun rt => bufInsertRtProg ((rt, args.rKey), (args.b, args.loc)))
-    (hbi.mono le_rfl fun _ _ ⟨ft, hwt, hq⟩ => ⟨hwt, ft, hq⟩)
-    (fun a ha => fl.trie_owns args.role a ha)
-    (by
-      dsimp only [EpochTrieLayout.toBufRt, FastEpochLayout.trieL, epochTrieLayout]
-      omega)
+        (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem :=
+  fastBufInsertProg_framedTriple_of hr hp hrole
+    (bufInsertRtProg_framedTriple hwf (trie_inFrontier hr.1 args.role)
+      (hr.1.trie_valid_w args.role) hrep hvb hna hia hb hloc (rKey := args.rKey))
 
-/-- Parameter-free `RealizesBounded .exact` certificate for `fastBufInsertProg`. -/
-theorem realizesBounded_fastBufInsert :
+/-- Overwrite-safe `Memory.FramedTriple` for `fastBufInsertProg` when `mapFn args.rKey ≠ none`
+(valid even at `tr.itemAlloc = qEpochWhp fl.N`; `cost ≤ 20 * cTabWhp fl.c + 34`,
+`S = (fl.trieL.toBufRt role).ownedSet`). -/
+theorem fastBufInsertProg_active_framedTriple {fl : FastEpochLayout} {w : ℕ}
+    {args : FastBufInsertArgs} {tr : BufTrie} {mapFn : ℕ → Option (ℕ × ℕ)} {s₀ : Memory.State}
+    (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
+    (hp : args.pBase = fl.pBase) (hrole : args.role < 2)
+    (hrep : (fl.trieL.toBufRt args.role).MemRep tr s₀.mem)
+    (hvb : ValidBufTrie (cTabWhp fl.c) (bCharWhp fl.N) tr mapFn)
+    (hna : tr.nodeAlloc + cTabWhp fl.c ≤ maxTrieNodesWhp fl.c fl.N)
+    (hact : mapFn args.rKey ≠ none)
+    (hb : args.b < 2 ^ globalPtrBits fl.N) (hloc : args.loc < 2 ^ globalPtrBits fl.N) :
+    Memory.FramedTriple w s₀ (fastBufInsertProg args) (20 * cTabWhp fl.c + 34)
+      (fl.trieL.toBufRt args.role).ownedSet fun _ t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
+        (fl.trieL.toBufRt args.role).MemRep
+          (bufInsert (cTabWhp fl.c) (bCharWhp fl.N) tr args.rKey args.b args.loc) t.mem ∧
+        (fl.trieL.toBufRt args.role).ItemsTailFrame s₀.mem t.mem :=
+  fastBufInsertProg_framedTriple_of hr hp hrole
+    (bufInsertRtProg_update_framedTriple hwf (trie_inFrontier hr.1 args.role)
+      (hr.1.trie_valid_w args.role) hrep hvb hna hact hb hloc (rKey := args.rKey))
+
+private theorem realizesBounded_fastBufInsert_of
+    (Pre : ℕ → FastBufInsertArgs → Memory.State → Prop)
+    (RtPre : ℕ → (BufRt × ℕ) × (ℕ × ℕ) → Memory.State → Prop)
+    (hbi : RealizesBounded .exact bufInsertRtProg
+      (WordEncoding.encode (α := (BufRt × ℕ) × (ℕ × ℕ)))
+      (WordEncoding.encode (α := Unit)) RtPre (fun _ _ => 0))
+    (hpre : ∀ w args s, Pre w args s →
+      ∃ fl : FastEpochLayout, fl.pBase = args.pBase ∧ FastLayoutReady w fl s ∧
+        RtPre w ((fl.trieL.toBufRt args.role, args.rKey), (args.b, args.loc)) s) :
     RealizesBounded .exact fastBufInsertProg (WordEncoding.encode (α := FastBufInsertArgs))
-      (WordEncoding.encode (α := Unit)) FastBufInsertPre (fun _ _ => 0) := by
+      (WordEncoding.encode (α := Unit)) Pre (fun _ _ => 0) := by
   have hlt := realizesBounded_loadTrieRt
-  have hbi := realizesBounded_bufInsertRt
   realize
   all_goals
     rcases d with ⟨pBase, role, rKey, b, loc⟩
-    obtain ⟨fl, tr, mapFn, rfl, hr, hrep, hvb, hna, hia⟩ := h
+    obtain ⟨fl, rfl, hr, hrt⟩ := hpre w ⟨pBase, role, rKey, b, loc⟩ s h
     have hv := hr.1
     have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
     obtain ⟨hl_res, hl_st⟩ :=
@@ -444,7 +501,25 @@ theorem realizesBounded_fastBufInsert :
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
-    | exact ⟨hv.trie_valid_w role, tr, mapFn, hrep, hvb, hna, hia⟩
+    | exact hrt
+
+/-- Parameter-free `RealizesBounded .exact` certificate for `fastBufInsertProg`. -/
+theorem realizesBounded_fastBufInsert :
+    RealizesBounded .exact fastBufInsertProg (WordEncoding.encode (α := FastBufInsertArgs))
+      (WordEncoding.encode (α := Unit)) FastBufInsertPre (fun _ _ => 0) :=
+  realizesBounded_fastBufInsert_of FastBufInsertPre BufRtInsertPre realizesBounded_bufInsertRt
+    fun _ _ _ ⟨fl, tr, mapFn, hp, hr, hrep, hvb, hna, hia⟩ =>
+      ⟨fl, hp, hr, hr.1.trie_valid_w _, tr, mapFn, hrep, hvb, hna, hia⟩
+
+/-- Overwrite-safe `RealizesBounded .exact` certificate for `fastBufInsertProg` when
+`mapFn args.rKey ≠ none` (valid even at `tr.itemAlloc = qEpochWhp fl.N`). -/
+theorem realizesBounded_fastBufInsert_update :
+    RealizesBounded .exact fastBufInsertProg (WordEncoding.encode (α := FastBufInsertArgs))
+      (WordEncoding.encode (α := Unit)) FastBufUpdatePre (fun _ _ => 0) :=
+  realizesBounded_fastBufInsert_of FastBufUpdatePre BufRtInsertUpdatePre
+    realizesBounded_bufInsertRt_update
+    fun _ _ _ ⟨fl, tr, mapFn, hp, hr, hrep, hvb, hna, hact⟩ =>
+      ⟨fl, hp, hr, hr.1.trie_valid_w _, tr, mapFn, hrep, hvb, hna, hact⟩
 
 /-- Lazy buffer-trie deletion on `role < 2` via `pBase` (`cost ≤ 2 * cTabWhp fl.c + 18`,
 `S = (fl.trieL.toBufRt role).metaSet`, `¬ReadsWidth`). Leaves memory unchanged for `role ≥ 2`. -/
