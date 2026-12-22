@@ -58,6 +58,27 @@ theorem inputLanes_eq (r t : ℕ) :
   | zero => simp [inputLanes]
   | succ t ih => rw [inputLanes, laneBits_eq, ih, Nat.succ_mul]; omega
 
+/-- Every block consumes at least one lane bit, so on a nonempty input
+the number of visits is strictly smaller than the initial position count. -/
+theorem depth_lt_volume (r depth : ℕ) {n : ℕ} (hn : 0 < n) :
+    depth < n * 2 ^ B.inputLanes r depth := by
+  have bits : 0 < laneBits B.port 0 B.degrees := by
+    cases h : B.degrees with
+    | cons j js => rw [laneBits]; omega
+    | nil =>
+      rw [laneBits, Nat.add_zero]
+      by_contra! zero
+      have size : 2 ^ B.degrees.headD B.port = 1 := by
+        simp [h, Nat.eq_zero_of_le_zero zero]
+      have same : B.slots (.inl ()) = B.slots (.inr (.inl B.slot₀)) := by
+        apply Fin.ext
+        omega
+      cases B.slots.injective same
+  have lanes : depth ≤ B.inputLanes r depth := by
+    rw [B.inputLanes_eq]
+    exact (Nat.le_mul_of_pos_right _ bits).trans (Nat.le_add_right ..)
+  exact (lanes.trans_lt Nat.lt_two_pow_self).trans_le (Nat.le_mul_of_pos_left _ hn)
+
 /-- Base count after a specified number of complete blocks. -/
 def outputBases : ℕ → ℕ → ℕ
   | 0, n => n

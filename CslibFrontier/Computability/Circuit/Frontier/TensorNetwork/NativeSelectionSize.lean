@@ -76,14 +76,7 @@ theorem inputEnd_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     (factor : 2 ≤ divisor T.degrees) (base rowSize depth : ℕ) {n : ℕ} (hn : 0 < n) :
     inputEnd T r base rowSize depth n ≤
       base + n * 2 ^ T.inputLanes r depth * (rowSize + (16 * d + Fintype.card D)) := by
-  have visits : depth < n * 2 ^ T.inputLanes r depth := by
-    induction depth generalizing n with
-    | zero => exact Nat.mul_pos hn (Nat.two_pow_pos _)
-    | succ k ih =>
-      have smaller := ih (hn.trans_le (T.le_nextBases n))
-      rw [BlockTables.inputLanes, T.positions_eq]
-      exact lt_of_lt_of_le (by omega : k + 1 < T.nextBases n * 2 ^ T.inputLanes r k * 2)
-        (Nat.mul_le_mul_left _ factor)
+  have visits := T.depth_lt_volume r depth hn
   rw [inputEnd, Nat.add_assoc, Nat.add_assoc, Nat.mul_add, Nat.mul_comm rowSize]
   exact Nat.add_le_add_left (Nat.add_le_add (Nat.mul_le_mul_right _ visits.le)
     (selectionSize_le T r degree factor depth n)) _
