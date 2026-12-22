@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Computational.ShoupComposition
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -180,17 +178,12 @@ private theorem outLen_le_two_mul_rompelBlockLen (G : ShrinkingCollisionGrid) (n
 theorem two_mul_rompelBlockLen_le (G : ShrinkingCollisionGrid) (n : ℕ) :
     2 * rompelBlockLen G n ≤ G.outLen n + rompelCascadeSteps G n * G.shrinkLen n := by
   have hk := G.gridCount_pos n
-  have hs := G.shrinkLen_pos n
-  have hout := G.le_outLen n
-  have hprod : 0 < (2 * G.gridCount n - 1) * G.outLen n := Nat.mul_pos (by omega) (by omega)
-  have hdiv := Nat.div_add_mod ((2 * G.gridCount n - 1) * G.outLen n + G.shrinkLen n - 1)
-    (G.shrinkLen n)
-  have hmod := Nat.mod_lt ((2 * G.gridCount n - 1) * G.outLen n + G.shrinkLen n - 1) hs
-  have hceil : (2 * G.gridCount n - 1) * G.outLen n ≤ rompelCascadeSteps G n * G.shrinkLen n := by
-    unfold rompelCascadeSteps; rw [mul_comm] at hdiv; omega
-  have h2 : 2 * G.gridCount n = 1 + (2 * G.gridCount n - 1) := by omega
-  rw [rompelBlockLen, ← mul_assoc, h2, add_mul, one_mul]
-  exact Nat.add_le_add_left hceil _
+  have hdiv := Nat.lt_div_mul_add
+    (a := (2 * G.gridCount n - 1) * G.outLen n + G.shrinkLen n - 1) (G.shrinkLen_pos n)
+  rw [rompelBlockLen, ← mul_assoc,
+    show 2 * G.gridCount n = 1 + (2 * G.gridCount n - 1) by omega, add_mul, one_mul]
+  unfold rompelCascadeSteps
+  omega
 
 theorem le_rompelBlockLen (G : ShrinkingCollisionGrid) (n : ℕ) :
     n ≤ rompelBlockLen G n :=
@@ -443,124 +436,89 @@ theorem succProbability_targetCollisionGame_rompelCompression_le
   let validBase (m : ℕ) (w : List Bool) : Bool := w.length == G.outLen m + G.shrinkLen m
   let shoupAdv :=
     shoupComposeAdversary G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift adversary
-  -- Step 1: Projecting a `rompelCompressionEval` collision onto row `qStar` yields a collision
-  -- on `rompelCandidateEval G n qStar` (= `shoupComposeEval` for `hShift`).
-  have hproj :
-      Game.succProbability
-        (ProbComp.eval
-          (targetCollisionGame (rompelCompression G).keyLen (rompelCompression G).eval
-            (rompelCompression G).validInput adversary n)) ≤
-      Game.succProbability
-        (ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen G.inLen G.outLen (rompelCascadeSteps G))
-            (shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift)
-            validLong adversary n)) := by
-    refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-    have hkey : (rompelCompression G).keyLen n =
-        shoupComposeKeyLen G.inLen G.outLen (rompelCascadeSteps G) n := rfl
-    dsimp only [targetCollisionGame]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, hkey]
-    refine PMF.bind_apply_mono_on_support _ true fun choice _ =>
-      PMF.bind_apply_mono_on_support _ true fun K _ =>
-        PMF.bind_apply_mono_on_support _ true fun x₁ _ => ?_
-    cases hW : isCollision ((rompelCompression G).eval n) (rompelCompression G).validInput n K
-        choice.1 x₁
-    · simp only [PMF.pure_apply, reduceCtorEq, ↓reduceIte]; exact zero_le
-    · obtain ⟨hx₀, hx₁, hne, hcol⟩ := isCollision_eq_true_iff.mp hW
-      simp only [KeyedCompressionFamily.validInput, rompelCompression] at hx₀ hx₁
-      have hcol' :
-          shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift n K
-              choice.1 =
-            shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift n K x₁ :=
-        (listRow_rompelCompressionEval G K choice.1 hqStar).symm.trans
-          ((congrArg _ hcol).trans (listRow_rompelCompressionEval G K x₁ hqStar))
-      rw [(isCollision_eq_true_iff (valid := validLong)).mpr ⟨hx₀, hx₁, hne, hcol'⟩]
-  -- Step 2: Apply `succProbability_targetCollisionGame_shoupCompose_le` (`dyadicSize t` factor).
-  have hshoup :
-      Game.succProbability
-        (ProbComp.eval
-          (targetCollisionGame (shoupComposeKeyLen G.inLen G.outLen (rompelCascadeSteps G))
-            (shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift)
-            validLong adversary n)) ≤
-      (dyadicSize (rompelCascadeSteps G n) : ℝ≥0) *
-        Game.succProbability
-          (ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n)) :=
-    succProbability_targetCollisionGame_shoupCompose_le adversary n
-      (G.shrinkLen_pos n) (outLen_le_two_mul_rompelBlockLen G n) (two_mul_rompelBlockLen_le G n)
-      (fun _ w _ _ => length_rompelShiftedStep G n qStar _ w)
-  -- Step 3: Lemma 5.6 1-step XOR-shift + `qGuess = qStar` point bound (`dyadicSize gridCount`).
-  have hshift :
-      Game.succProbability
-        (ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n)) ≤
-      (dyadicSize (G.gridCount n) : ℝ≥0) *
-        Game.succProbability
-          (ProbComp.eval
-            (randomCollisionGame (fun k => G.evalGrid k qStar) G.inLen
-              (rompelCompressionInverter G adversary) n)) := by
-    let Dq := dyadicSize (G.gridCount n)
-    let W := G.inLen n
-    let candTrial (qGuess : ℕ) : Game :=
+  calc
+    Game.succProbability
       (ProbComp.eval
-        (shoupComposeChoose G.outLen G.shrinkLen (rompelCascadeSteps G) adversary n)).bind
-        fun choice =>
-          (BitString.uniformList W).bind fun zWord =>
-            let q := clampIdx (G.gridCount n) qGuess
-            let yStar := BitString.listXor W [zWord, choice.1]
-            (ProbComp.eval
-              (shoupComposeFindWith W (G.outLen n) (G.shrinkLen n) (rompelCascadeSteps G n)
-                (rompelShiftedStep G n q) adversary n choice.2 yStar)).bind fun w₁ =>
-              let z' := BitString.listXor W [w₁, yStar]
-              PMF.pure (decide (z'.length = W ∧ z' ≠ zWord ∧
-                G.evalGrid n qStar z' = G.evalGrid n qStar zWord))
-    have hrand_eq :
-        ProbComp.eval
-          (randomCollisionGame (fun k => G.evalGrid k qStar) G.inLen
-            (rompelCompressionInverter G adversary) n) =
-          (PMF.uniformOfFintype (Fin Dq)).bind fun a => candTrial a.val := by
-      dsimp only [randomCollisionGame, rompelCompressionInverter, candTrial, Dq, W]
-      simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
-      pmf_swap
-    have hqStar_eq :
-        candTrial qStar =
-          ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n) := by
-      dsimp only [candTrial, targetCollisionGame, shoupAdv, shoupComposeAdversary]
-      simp only [clampIdx_eq_of_lt hqStar, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList]
-      refine PMF.bind_congr_on_support _ _ _ fun choice hch => ?_
-      have hw₀_len : choice.1.length = W :=
-        (length_fst_of_mem_support_shoupComposeChoose hch).trans (G.outLen_add_shrink n)
-      conv_rhs => rw [← BitString.uniformList_map_listXor W choice.1, PMF.bind_map]
-      refine PMF.bind_congr_on_support _ _ _ fun zWord hz => ?_
-      have hz_len := BitString.length_of_mem_support_uniformList hz
-      dsimp only [Function.comp_def]
-      refine PMF.bind_congr_on_support _ _ _ fun w₁ hw₁ => ?_
-      have hw₁_len : w₁.length = W :=
-        (length_of_mem_support_shoupComposeFindWith hw₁).trans (G.outLen_add_shrink n)
-      set yStar := BitString.listXor W [zWord, choice.1]
-      have hx₀ : BitString.listXor W [choice.1, yStar] = zWord := by
-        dsimp only [yStar]
-        rw [BitString.listXor_pair_comm W zWord choice.1,
-          BitString.listXor_pair_self_left_of_length choice.1 hz_len]
-      have hne_iff : BitString.listXor W [w₁, yStar] ≠ zWord ↔ choice.1 ≠ w₁ := by
-        rw [← hx₀, ne_eq, BitString.listXor_pair_left_inj hw₁_len hw₀_len yStar, ne_comm]
-      have hv {w : List Bool} (hw : w.length = W) : validBase n w = true := by
-        simp [validBase, hw, W, G.outLen_add_shrink n]
-      dsimp only [W] at hx₀ hne_iff ⊢
-      refine congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
-      rw [decide_eq_true_eq, isCollision_eq_true_iff]
-      simp only [BitString.length_listXor, true_and, hne_iff, hv hw₀_len, hv hw₁_len, hShift,
-        rompelShiftedStep, hx₀, eq_comm]
-    obtain ⟨val, hval⟩ : ∃ val : ℕ → ℝ≥0, ∀ q, Game.succProbability (candTrial q) = val q :=
-      ⟨_, fun _ => rfl⟩
-    let aStar : Fin Dq := ⟨qStar, hqStar.trans (lt_dyadicSize _)⟩
-    have : Nonempty (Fin Dq) := ⟨aStar⟩
-    conv_lhs => rw [← hqStar_eq, hval]
-    rw [hrand_eq, Game.succProbability_uniform, Fintype.card_fin,
-      mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')]
-    simp_rw [hval]
-    exact Finset.single_le_sum (f := fun a : Fin Dq => val a.val)
-      (fun _ _ => zero_le) (Finset.mem_univ aStar)
-  exact ((hproj.trans hshoup).trans (mul_le_mul_of_nonneg_left hshift zero_le)).trans_eq (by ring)
+        (targetCollisionGame (rompelCompression G).keyLen (rompelCompression G).eval
+          (rompelCompression G).validInput adversary n))
+      -- Step 1: Projecting a `rompelCompressionEval` collision onto row `qStar` yields a collision
+      -- on `rompelCandidateEval G n qStar` (= `shoupComposeEval` for `hShift`).
+      ≤ Game.succProbability
+          (ProbComp.eval
+            (targetCollisionGame (shoupComposeKeyLen G.inLen G.outLen (rompelCascadeSteps G))
+              (shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift)
+              validLong adversary n)) := by
+        refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+        dsimp only [targetCollisionGame]
+        simp only [ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
+          show (rompelCompression G).keyLen n =
+              shoupComposeKeyLen G.inLen G.outLen (rompelCascadeSteps G) n from rfl]
+        refine PMF.bind_apply_mono_on_support _ true fun choice _ =>
+          PMF.bind_apply_mono_on_support _ true fun K _ =>
+            PMF.bind_apply_mono_on_support _ true fun x₁ _ => ?_
+        cases hW : isCollision ((rompelCompression G).eval n) (rompelCompression G).validInput n K
+            choice.1 x₁
+        · simp [PMF.pure_apply]
+        · obtain ⟨hx₀, hx₁, hne, hcol⟩ := isCollision_eq_true_iff.mp hW
+          simp only [KeyedCompressionFamily.validInput, rompelCompression] at hx₀ hx₁
+          rw [(isCollision_eq_true_iff
+            (H := shoupComposeEval G.inLen G.outLen G.shrinkLen (rompelCascadeSteps G) hShift n)
+            (valid := validLong)).mpr ⟨hx₀, hx₁, hne,
+              (listRow_rompelCompressionEval G K choice.1 hqStar).symm.trans
+                ((congrArg _ hcol).trans (listRow_rompelCompressionEval G K x₁ hqStar))⟩]
+      -- Step 2: Apply the Shoup-composition bound (`dyadicSize t` factor).
+    _ ≤ (dyadicSize (rompelCascadeSteps G n) : ℝ≥0) *
+          Game.succProbability
+            (ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n)) :=
+        succProbability_targetCollisionGame_shoupCompose_le adversary n (G.shrinkLen_pos n)
+          (outLen_le_two_mul_rompelBlockLen G n) (two_mul_rompelBlockLen_le G n)
+          fun _ w _ _ => length_rompelShiftedStep G n qStar _ w
+      -- Step 3: Lemma 5.6 1-step XOR-shift + `qGuess = qStar` point bound (`dyadicSize gridCount`).
+    _ ≤ (dyadicSize (rompelCascadeSteps G n) : ℝ≥0) *
+          ((dyadicSize (G.gridCount n) : ℝ≥0) *
+            Game.succProbability
+              (ProbComp.eval
+                (randomCollisionGame (fun k => G.evalGrid k qStar) G.inLen
+                  (rompelCompressionInverter G adversary) n))) := by
+        refine mul_le_mul_of_nonneg_left ?_ zero_le
+        let aStar : Fin (dyadicSize (G.gridCount n)) := ⟨qStar, hqStar.trans (lt_dyadicSize _)⟩
+        have : Nonempty (Fin (dyadicSize (G.gridCount n))) := ⟨aStar⟩
+        dsimp only [randomCollisionGame, rompelCompressionInverter]
+        simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
+        pmf_hoist (PMF.uniformOfFintype (Fin (dyadicSize (G.gridCount n))))
+        rw [Game.succProbability_uniform, Fintype.card_fin,
+          mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')]
+        refine le_trans ?_ (Finset.single_le_sum (fun _ _ => zero_le) (Finset.mem_univ aStar))
+        refine le_of_eq (congrArg Game.succProbability ?_)
+        pmf_hoist (ProbComp.eval
+          (shoupComposeChoose G.outLen G.shrinkLen (rompelCascadeSteps G) adversary n))
+        dsimp only [targetCollisionGame, shoupAdv, shoupComposeAdversary, aStar]
+        simp only [clampIdx_eq_of_lt hqStar, ProbComp.eval_bind, ProbComp.eval_pure,
+          BitString.eval_sampleList, hShift]
+        refine PMF.bind_congr_on_support _ _ _ fun choice hch => ?_
+        have hw₀_len : choice.1.length = G.inLen n :=
+          (length_fst_of_mem_support_shoupComposeChoose hch).trans (G.outLen_add_shrink n)
+        conv_lhs => rw [← BitString.uniformList_map_listXor (G.inLen n) choice.1, PMF.bind_map]
+        refine PMF.bind_congr_on_support _ _ _ fun zWord hz => ?_
+        have hz_len := BitString.length_of_mem_support_uniformList hz
+        refine PMF.bind_congr_on_support _ _ _ fun w₁ hw₁ => ?_
+        have hw₁_len : w₁.length = G.inLen n :=
+          (length_of_mem_support_shoupComposeFindWith hw₁).trans (G.outLen_add_shrink n)
+        have hx₀ : BitString.listXor (G.inLen n)
+            [choice.1, BitString.listXor (G.inLen n) [zWord, choice.1]] = zWord := by
+          rw [BitString.listXor_pair_comm _ zWord,
+            BitString.listXor_pair_self_left_of_length _ hz_len]
+        have hne_iff :
+            BitString.listXor (G.inLen n) [w₁, BitString.listXor (G.inLen n) [zWord, choice.1]] ≠
+                zWord ↔
+              choice.1 ≠ w₁ := by
+          nth_rw 2 [← hx₀]
+          rw [ne_eq, BitString.listXor_pair_left_inj hw₁_len hw₀_len, ne_comm]
+        refine congrArg PMF.pure (Bool.eq_iff_iff.mpr ?_)
+        rw [isCollision_eq_true_iff, decide_eq_true_eq]
+        simp only [validBase, hw₀_len, hw₁_len, G.outLen_add_shrink n, beq_self_eq_true,
+          BitString.length_listXor, true_and, hne_iff, rompelShiftedStep, hx₀, eq_comm]
+    _ = _ := by ring
 
 /-- **Adapting `[HHRVW2020]`, Section 5.1.5, STEP 4 and STEP 5(ii–iii) (pp. 31–32)**: for any
 `ShrinkingCollisionGrid` `G`, `rompelCompression G` is a target collision-resistant
