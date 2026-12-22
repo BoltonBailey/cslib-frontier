@@ -33,8 +33,9 @@ index range.
   `foldStepPMF stepLaw`.
 * `Cslib.WordRAM.execCodeDistBy_loop_for`, `Cslib.WordRAM.execCodeDist_loop_for`: law-free
   specializations.
-* `Cslib.WordRAM.foldStepPMF_updateRange_apply`: exact product-distribution formula for
-  sequential independent coordinate updates on `[base, base + k)`.
+* `Cslib.WordRAM.foldStepPMF_succ_right`, `Cslib.WordRAM.foldStepPMF_updateRange_apply`:
+  right-associative unrolling and exact product-distribution formula for sequential independent
+  coordinate updates on `[base, base + k)`.
 -/
 
 public section
@@ -59,6 +60,17 @@ for `m` steps starting at index `i`. -/
 @[simp] theorem foldStepPMF_succ {α : Type*} (stepLaw : ℕ → α → PMF α) (i m : ℕ) (a : α) :
     foldStepPMF stepLaw i (m + 1) a =
       (stepLaw i a).bind fun a' => foldStepPMF stepLaw (i + 1) m a' := rfl
+
+/-- Right-associative unrolling `foldStepPMF stepLaw i (m + 1) a` peeling off iteration `i + m`. -/
+theorem foldStepPMF_succ_right {α : Type*} (stepLaw : ℕ → α → PMF α) (i m : ℕ) (a : α) :
+    foldStepPMF stepLaw i (m + 1) a =
+      (foldStepPMF stepLaw i m a).bind (stepLaw (i + m)) := by
+  induction m generalizing i a with
+  | zero => simp only [foldStepPMF, PMF.bind_pure, PMF.pure_bind, Nat.add_zero]
+  | succ m ihm =>
+    rw [foldStepPMF_succ, foldStepPMF_succ, PMF.bind_bind]
+    exact congrArg _ (funext fun a₁ => by
+      rw [ihm (i + 1) a₁, show i + 1 + m = i + (m + 1) by omega])
 
 /-- Parametric bounded-iteration `ExecCodeDistBy` induction for any fixed-count randomized
 `Code.loop cond body` matching an abstract Markov chain `stepLaw : ℕ → α → PMF α` on the

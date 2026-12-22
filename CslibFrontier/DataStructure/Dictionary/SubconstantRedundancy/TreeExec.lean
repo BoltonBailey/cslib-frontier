@@ -372,11 +372,6 @@ private theorem mem_support_dite_none {α : Type} {p : Prop} [Decidable p]
   · rw [dite_eq_right h] at ha
     simp at ha
 
-private theorem truncOfSeeds_toFull (ts : P.TruncSeeds (P.depth + 1)) :
-    P.truncOfSeeds (P.depth + 1) ts.toFull = ts := by
-  ext j hj hjd u
-  exact ts.toFull_seed hj hjd u
-
 private theorem stepIdealTrunc_of_allGoodSeeds {seeds : P.SeedAssignment}
     {S' : Finset (Fin P.paddedUniv)} (hgood : seeds.AllGoodSeeds S') :
     ∀ (ℓ : ℕ) (hℓ : ℓ ≤ P.depth + 1),

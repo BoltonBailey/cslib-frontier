@@ -650,6 +650,15 @@ noncomputable def primCoordAt (seeds : P.SeedAssignment) :
     seeds.primCoordAt 1 h1 x = seeds.primZeroToOneEquiv (P.paddedToPrimZeroEquiv x) := by
   rfl
 
+/-- At level `m + 2 ≤ depth`, `primCoordAt` applies `routeIdToPrimEquiv` to
+`(c.node, c.id)` from `levelCoordEquiv (m + 1)`. -/
+theorem primCoordAt_succ_succ (seeds : P.SeedAssignment) {m : ℕ} (hm : m + 2 ≤ P.depth)
+    (x : Fin P.paddedUniv) :
+    let c := seeds.levelCoordEquiv (m + 1) (Nat.succ_pos m) (Nat.le_of_succ_le hm) x
+    seeds.primCoordAt (m + 2) hm x =
+      seeds.routeIdToPrimEquiv (Nat.succ_pos m) (Nat.lt_of_succ_le hm) (c.node, c.id) := by
+  rfl
+
 /-- Node reached by `x : Fin P.paddedUniv` at level `0 ≤ ℓ ≤ depth`. -/
 @[expose] noncomputable def nodeAt (seeds : P.SeedAssignment) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth)
     (x : Fin P.paddedUniv) : Fin (P.numNodes ℓ) := (seeds.primCoordAt ℓ hℓ x).1

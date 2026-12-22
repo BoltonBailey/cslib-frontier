@@ -52,8 +52,9 @@ Material deviations from [LiLiangYuZhou2024, Section 5.5, Algorithm 4]:
 ## Main results
 
 * `TreeSchedule.GoodTrunc.validPrimBounds`, `TreeSchedule.mem_support_initIdealTrunc`,
-  `TreeSchedule.mem_support_stepIdealTrunc`, `TreeSchedule.stepIdealTrunc_rehashed_eq`: occupancy,
-  support, and resampling-mask invariants of the idealized envelopes.
+  `TreeSchedule.mem_support_stepIdealTrunc`, `TreeSchedule.stepIdealTrunc_need_eq`,
+  `TreeSchedule.stepIdealTrunc_rehashed_eq`: occupancy, support, and resampling-mask invariants
+  of the idealized envelopes.
 * `TreeSchedule.execRehashSubtreeSeeds_of_depth_lt`,
   `TreeSchedule.execRehashSubtreeSeeds_fuel_zero`, `TreeSchedule.execInitSeeds_fuel_zero`:
   out-of-range level failure (`P.depth < ℓ₀`) and immediate abort at `fuel = 0`.
@@ -155,7 +156,25 @@ theorem TruncSeeds.restrict_extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.Trunc
   ext j hj hjd u
   exact anc.extend_seed_lt row hj hjd u
 
-private theorem TruncSeeds.primSetAt_extend_eq {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
+/-- Reading `lastRow` of an extended truncated seed assignment recovers `row`. -/
+theorem TruncSeeds.lastRow_extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
+    (hℓ : ℓ ≤ P.depth) (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) :
+    (anc.extend row).lastRow hℓ = row := by
+  funext v
+  exact anc.extend_seed_eq hℓ row v
+
+/-- Extending `ts.restrict` by `ts.lastRow hℓ` recovers `ts`. -/
+theorem TruncSeeds.extend_restrict_lastRow {P : TreeSchedule} {ℓ : ℕ} (ts : P.TruncSeeds (ℓ + 1))
+    (hℓ : ℓ ≤ P.depth) :
+    ts.restrict.extend (ts.lastRow hℓ) = ts := by
+  ext j hj hjd u
+  by_cases hjℓ : j < ℓ
+  · exact ts.restrict.extend_seed_lt (ts.lastRow hℓ) hjℓ hjd u
+  · obtain rfl : j = ℓ := by omega
+    exact ts.restrict.extend_seed_eq hjd (ts.lastRow hℓ) u
+
+/-- Extending `anc` by `row` preserves `primSetAt` at every level `j ≤ ℓ`. -/
+theorem TruncSeeds.primSetAt_extend_eq {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
     (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (S : Finset (Fin P.paddedUniv))
     (hjℓ : j ≤ ℓ) (hjd : j ≤ P.depth) (u : Fin (P.numNodes j)) :
     (anc.extend row).toFull.primSetAt S j hjd u = anc.toFull.primSetAt S j hjd u := by
@@ -164,10 +183,32 @@ private theorem TruncSeeds.primSetAt_extend_eq {P : TreeSchedule} {ℓ j : ℕ} 
   rw [(anc.extend row).toFull_seed (Nat.lt_succ_of_lt hiℓ), anc.toFull_seed hiℓ,
     anc.extend_seed_lt row hiℓ]
 
+/-- Restricting `ts` preserves `primSetAt` at every level `j ≤ ℓ`. -/
+theorem TruncSeeds.primSetAt_restrict_eq {P : TreeSchedule} {ℓ j : ℕ}
+    (ts : P.TruncSeeds (ℓ + 1)) (S : Finset (Fin P.paddedUniv))
+    (hjℓ : j ≤ ℓ) (hjd : j ≤ P.depth) (u : Fin (P.numNodes j)) :
+    ts.restrict.toFull.primSetAt S j hjd u = ts.toFull.primSetAt S j hjd u := by
+  refine SeedAssignment.primSetAt_congr_ancestors S hjd u fun i hi => ?_
+  have hiℓ : i < ℓ := Nat.lt_of_lt_of_le hi hjℓ
+  rw [ts.restrict.toFull_seed hiℓ, ts.toFull_seed (Nat.lt_succ_of_lt hiℓ)]
+  rfl
+
 /-- Project a full `SeedAssignment` onto `TruncSeeds P ℓ`. -/
 @[expose]
 def truncOfSeeds (P : TreeSchedule) (ℓ : ℕ) (s : P.SeedAssignment) : P.TruncSeeds ℓ where
   seed j _ := s.seed j
+
+/-- Full-depth projection `truncOfSeeds (P.depth + 1)` followed by `toFull` is the identity. -/
+theorem toFull_truncOfSeeds {P : TreeSchedule} (g : P.SeedAssignment) :
+    (P.truncOfSeeds (P.depth + 1) g).toFull = g := by
+  ext j hj v
+  exact (P.truncOfSeeds (P.depth + 1) g).toFull_seed (Nat.lt_succ_of_le hj) hj v
+
+/-- Projecting `ts.toFull` onto `TruncSeeds ℓ` recovers `ts`. -/
+theorem truncOfSeeds_toFull {P : TreeSchedule} {ℓ : ℕ} (ts : P.TruncSeeds ℓ) :
+    P.truncOfSeeds ℓ ts.toFull = ts := by
+  ext j hj hjd u
+  exact ts.toFull_seed hj hjd u
 
 /-- Truncated seed-goodness invariant on `S` at all levels `j < ℓ`. -/
 @[expose]
@@ -693,7 +734,9 @@ variable {P : TreeSchedule} {S' : Finset (Fin P.paddedUniv)} {ℓ₀ : ℕ} {u�
 
 include hℓ₀ hbad hoff
 
-private theorem stepIdealTrunc_need_eq {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (t_cur : P.TruncSeeds (ℓ + 1))
+/-- Whenever `(ℓ₀, u₀)` fails on `S'` and every node outside `InSubtree ℓ₀ u₀` remains good on
+`S'`, the level-`ℓ` resampling indicator in `stepIdealTrunc` agrees with `InSubtree ℓ₀ u₀ ℓ`. -/
+theorem stepIdealTrunc_need_eq {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (t_cur : P.TruncSeeds (ℓ + 1))
     (ht_eq : ∀ j (hj : j < ℓ + 1) hjd w, t_cur.seed j hj hjd w = seeds.seed j hjd w)
     {res : P.StepTruncResult ℓ}
     (hres : res ∈ (P.stepIdealTrunc ℓ (Nat.le_succ_of_le hℓ) S' t_cur.restrict).support)

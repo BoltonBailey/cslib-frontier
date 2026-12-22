@@ -35,8 +35,8 @@ preconditions and readiness certificates needed by downstream Word-RAM dictionar
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.idBits_anti_of_le`,
-  `two_mul_two_pow_idBits_lt_univ`, `two_mul_routerRightUniv_zero_lt_univ`: schedule monotonicity
-  and per-level universe/right-factor bounds.
+  `two_mul_two_pow_idBits_lt_univ`, `two_mul_routerRightUniv_zero_lt_univ`,
+  `two_mul_quotUniv_lt_univ`: schedule monotonicity and per-level universe/right-factor bounds.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_seedEvalReady`,
   `canonical_seedEvalReady_forest`, `canonical_rootForestEnvValid`, `canonical_levelDescFieldsLt`,
   `canonical_dfsProbePre`: canonical Word-RAM readiness certificates over `canonicalSchedule h`
@@ -218,7 +218,8 @@ theorem two_mul_two_pow_idBits_lt_univ {U V n R p_min q_min p_max q_max ℓ : �
   exact (Nat.mul_le_mul_left 2 hanti).trans_lt
     (by omega : 2 * 2 ^ (canonicalSchedule h).idBits 1 < U)
 
-private theorem two_mul_quotUniv_lt_univ {U V n R p_min q_min p_max q_max ℓ : ℕ}
+/-- At every level `1 ≤ ℓ ≤ depth`, `2 * quotUniv ℓ < U` unconditionally across `ValidRegime`. -/
+theorem two_mul_quotUniv_lt_univ {U V n R p_min q_min p_max q_max ℓ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ (canonicalSchedule h).depth) :
     2 * (canonicalSchedule h).quotUniv ℓ < U := by
