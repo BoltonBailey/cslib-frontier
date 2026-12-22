@@ -61,22 +61,14 @@ private def hpair {r h : ℕ} (M₁ M₂ : Matrix (Fin r) (Fin h) (ZMod 2)) :
 
 private lemma hammingWeight_pos_of_ne_zero {n : ℕ} {v : Fin n → ZMod 2} (hv : v ≠ 0) :
     1 ≤ hammingWeight v := by
-  unfold hammingWeight
-  have hex : ∃ i, v i ≠ 0 := by
-    by_contra hno
-    push Not at hno
-    exact hv (funext hno)
-  rcases hex with ⟨i, hi⟩
-  refine Finset.card_pos.mpr ⟨i, ?_⟩
-  simp [hi]
+  rw [hammingWeight_eq_hammingNorm]
+  exact Nat.succ_le_of_lt (hammingNorm_pos_iff.mpr hv)
 
 private lemma fin_two_mul_univ_sum {h : ℕ} {β : Type*} [AddCommMonoid β] (f : Fin (2 * h) → β) :
     ∑ i : Fin (2 * h), f i =
       (∑ i : Fin h, f ⟨i.val, by omega⟩) + (∑ i : Fin h, f ⟨h + i.val, by omega⟩) := by
-  let e : Fin h ⊕ Fin h ≃ Fin (2 * h) := finSumFinEquiv.trans (finCongr (two_mul h).symm)
-  rw [← Equiv.sum_comp e, Fintype.sum_sum_type]
-  exact congrArg₂ (· + ·)
-    (Finset.sum_congr rfl fun _ _ => rfl) (Finset.sum_congr rfl fun _ _ => rfl)
+  rw [← Equiv.sum_comp (finSumFinEquiv.trans (finCongr (two_mul h).symm)), Fintype.sum_sum_type]
+  rfl
 
 private def vecPair {h : ℕ} (u v : Fin h → ZMod 2) : Fin (2 * h) → ZMod 2 :=
   fun i => if hi : i.val < h then u ⟨i.val, hi⟩ else v ⟨i.val - h, by omega⟩
@@ -90,10 +82,9 @@ private def vecPairR {h : ℕ} (w : Fin (2 * h) → ZMod 2) : Fin h → ZMod 2 :
 private lemma vecPair_eta {h : ℕ} (w : Fin (2 * h) → ZMod 2) :
     vecPair (vecPairL w) (vecPairR w) = w := by
   ext i
-  dsimp [vecPair, vecPairL, vecPairR]
-  split_ifs with hi
-  · rfl
-  · exact congrArg w (Fin.ext (show h + (i.val - h) = i.val by omega))
+  by_cases hi : i.val < h
+  · simp [vecPair, vecPairL, hi]
+  · simp [vecPair, vecPairR, hi, show h + (i.val - h) = i.val by omega]
 
 private lemma vecPair_left {h : ℕ} (u v : Fin h → ZMod 2) (i : Fin h) :
     vecPair u v ⟨i.val, by omega⟩ = u i := by
@@ -101,9 +92,7 @@ private lemma vecPair_left {h : ℕ} (u v : Fin h → ZMod 2) (i : Fin h) :
 
 private lemma vecPair_right {h : ℕ} (u v : Fin h → ZMod 2) (i : Fin h) :
     vecPair u v ⟨h + i.val, by omega⟩ = v i := by
-  have hnot : ¬ (h + i.val < h) := by omega
-  have hsub : h + i.val - h = i.val := by omega
-  simp [vecPair, hnot, hsub]
+  simp [vecPair, show ¬ (h + i.val < h) by omega]
 
 private lemma hammingWeight_vecPair {h : ℕ} (u v : Fin h → ZMod 2) :
     hammingWeight (vecPair u v) = hammingWeight u + hammingWeight v := by
@@ -152,9 +141,7 @@ private lemma vecAppend_left {a b : ℕ} (u : Fin a → ZMod 2) (v : Fin b → Z
 
 private lemma vecAppend_right {a b : ℕ} (u : Fin a → ZMod 2) (v : Fin b → ZMod 2) (i : Fin b) :
     vecAppend u v ⟨a + i.val, by omega⟩ = v i := by
-  have hnot : ¬ (a + i.val < a) := by omega
-  have hsub : a + i.val - a = i.val := by omega
-  simp [vecAppend, hnot, hsub]
+  simp [vecAppend, show ¬ (a + i.val < a) by omega]
 
 private def vappend {a b c : ℕ} (M₁ : Matrix (Fin a) (Fin c) (ZMod 2))
     (M₂ : Matrix (Fin b) (Fin c) (ZMod 2)) : Matrix (Fin (a + b)) (Fin c) (ZMod 2) :=
@@ -191,20 +178,13 @@ private lemma computes_vappend {a b c : ℕ} {C : XORCircuit c}
 private def projSlice (a b c : ℕ) : Matrix (Fin b) (Fin c) (ZMod 2) :=
   Matrix.of fun i j => if j.val = a + i.val then 1 else 0
 
-private lemma dotProduct_indicator_single {n : ℕ} (k : Fin n) (x : Fin n → ZMod 2) :
-    dotProduct (fun j : Fin n => if j.val = k.val then (1 : ZMod 2) else 0) x = x k := by
-  unfold dotProduct
-  rw [Finset.sum_eq_single k]
-  · simp
-  · intro j _ hne
-    simp [show j.val ≠ k.val from fun h => hne (Fin.ext h)]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
 private lemma projSlice_mulVec {a b c : ℕ} (hab : a + b ≤ c) (w : Fin c → ZMod 2) :
     (projSlice a b c).mulVec w = fun i : Fin b => w ⟨a + i.val, by omega⟩ := by
   ext i
-  exact dotProduct_indicator_single ⟨a + i.val, by omega⟩ w
+  have hrow : (fun j => projSlice a b c i j) = Pi.single ⟨a + i.val, by omega⟩ (1 : ZMod 2) :=
+    funext fun j => by simp [projSlice, Pi.single_apply, Fin.ext_iff]
+  dsimp only [Matrix.mulVec]
+  rw [hrow, single_dotProduct, one_mul]
 
 private lemma projSlice_zero_self (n : ℕ) :
     projSlice 0 n n = (1 : Matrix (Fin n) (Fin n) (ZMod 2)) := by
@@ -235,18 +215,16 @@ private lemma projSlice_mulVec_append_pairL {a h : ℕ} (u : Fin a → ZMod 2)
     (v w : Fin h → ZMod 2) :
     (projSlice a h (a + 2 * h)).mulVec (vecAppend u (vecPair v w)) = v := by
   rw [projSlice_mulVec (by omega)]
-  ext i
-  exact (vecAppend_right u (vecPair v w) ⟨i.val, by omega⟩).trans (vecPair_left v w i)
+  exact funext fun i =>
+    (vecAppend_right u (vecPair v w) ⟨i.val, by omega⟩).trans (vecPair_left v w i)
 
 private lemma projSlice_mulVec_append_pairR {a h : ℕ} (u : Fin a → ZMod 2)
     (v w : Fin h → ZMod 2) :
     (projSlice (a + h) h (a + 2 * h)).mulVec (vecAppend u (vecPair v w)) = w := by
   rw [projSlice_mulVec (by omega)]
   ext i
-  have hfin : (⟨a + h + i.val, by omega⟩ : Fin (a + 2 * h)) =
-      ⟨a + (⟨h + i.val, by omega⟩ : Fin (2 * h)).val, by omega⟩ :=
-    Fin.ext (show a + h + i.val = a + (h + i.val) by omega)
-  rw [hfin, vecAppend_right, vecPair_right]
+  simp [vecAppend, vecPair, show ¬ (a + h + i.val < a) by omega,
+    show ¬ (a + h + i.val - a < h) by omega, show a + h + i.val - a - h = i.val by omega]
 
 private lemma computes_projSlice {a b c : ℕ} {C : XORCircuit c} (hab : a + b ≤ c) :
     C.Computes (projSlice a b c) := fun i =>
@@ -288,51 +266,39 @@ private lemma exists_addPair_circuit (h : ℕ) :
         (1 : Matrix (Fin h) (Fin h) (ZMod 2))) ∧
       C.size ≤ h ∧ C.depth ≤ 1 := by
   let M := hpair (1 : Matrix (Fin h) (Fin h) (ZMod 2)) (1 : Matrix (Fin h) (Fin h) (ZMod 2))
-  have hrow : ∀ i : Fin h, hammingWeight (M i) ≤ 2 := by
-    intro i
-    refine le_trans (hammingWeight_of_supported {⟨i.val, by omega⟩, ⟨h + i.val, by omega⟩}
-      (M i) fun j hj => ?_) Finset.card_le_two
+  have hrow (i : Fin h) : hammingWeight (M i) ≤ 2 := by
+    refine (hammingWeight_of_supported {⟨i.val, by omega⟩, ⟨h + i.val, by omega⟩} (M i)
+      fun j hj => ?_).trans Finset.card_le_two
     simp only [Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff, not_or] at hj
     simp only [M, hpair, Matrix.of_apply, Matrix.one_apply]
     split_ifs with hjlt heq1 heq2
     · exact absurd (congrArg Fin.val heq1).symm hj.1
     · rfl
-    · have hval := congrArg Fin.val heq2
-      dsimp at hval
+    · have hval : j.val - h = i.val := (congrArg Fin.val heq2).symm
       exact absurd (by omega) hj.2
     · rfl
-  obtain ⟨C, hcomp, hsize, hdep⟩ := exists_ofSparseMatrix M 1 (fun i => by simpa using hrow i)
-  refine ⟨C, hcomp, ?_, hdep⟩
-  calc C.size ≤ ∑ i : Fin h, (hammingWeight (M i) - 1) := hsize
-    _ ≤ ∑ _i : Fin h, 1 := Finset.sum_le_sum fun i _ => by
-          have := hrow i
-          omega
-    _ = h := by simp
+  obtain ⟨C, hcomp, hsize, hdep⟩ := exists_ofSparseMatrix M 1 fun i => by simpa using hrow i
+  refine ⟨C, hcomp, hsize.trans ?_, hdep⟩
+  simpa using Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => Nat.sub_le_sub_right (hrow i) 1
 
 private lemma addPair_mulVec {h : ℕ} (a b : Fin h → ZMod 2) :
     (hpair (1 : Matrix (Fin h) (Fin h) (ZMod 2))
       (1 : Matrix (Fin h) (Fin h) (ZMod 2))).mulVec (vecPair a b) = a + b := by
   ext i
-  simp only [Matrix.mulVec, dotProduct, fin_two_mul_univ_sum, hpair, Matrix.of_apply,
-    vecPair_left, vecPair_right, Pi.add_apply, Fin.isLt, ↓reduceDIte,
-    show ∀ j : Fin h, ¬ (h + j.val < h) from fun _ => by omega,
-    show ∀ j : Fin h, (⟨h + j.val - h, by omega⟩ : Fin h) = j from
-      fun j => Fin.ext (show h + j.val - h = j.val by omega),
-    Matrix.one_apply]
-  simp
+  simp [Matrix.mulVec, dotProduct, fin_two_mul_univ_sum, hpair, vecPair_left, vecPair_right,
+    Matrix.one_apply, show ∀ j : Fin h, ¬ (h + j.val < h) by omega]
 
 private lemma exists_transpose_expander_circuit {h : ℕ}
     (M : Matrix (Fin h) (Fin (2 * h)) (ZMod 2))
     (hcol : ∀ v : Fin (2 * h), hammingWeight (M.transpose v) ≤ 12) :
     ∃ C : XORCircuit h, C.Computes M.transpose ∧ C.size ≤ 12 * (2 * h) ∧ C.depth ≤ 4 := by
-  have hnnz : matrixNNZ M.transpose ≤ 12 * (2 * h) := by
-    rw [← sum_row_hammingWeight_eq_matrixNNZ M.transpose]
-    simpa only [smul_eq_mul, Finset.card_univ, Fintype.card_fin, mul_comm] using
-      Finset.sum_le_card_nsmul Finset.univ (fun v => hammingWeight (M.transpose v)) 12
-        fun v _ => hcol v
   obtain ⟨C, hcomp, hsize, hdep⟩ :=
     exists_ofSparseMatrix_nnz M.transpose 4 fun v => le_trans (hcol v) (by decide)
-  exact ⟨C, hcomp, le_trans hsize hnnz, hdep⟩
+  refine ⟨C, hcomp, hsize.trans ?_, hdep⟩
+  rw [← sum_row_hammingWeight_eq_matrixNNZ M.transpose]
+  simpa only [smul_eq_mul, Finset.card_univ, Fintype.card_fin, mul_comm] using
+    Finset.sum_le_card_nsmul Finset.univ (fun v => hammingWeight (M.transpose v)) 12
+      fun v _ => hcol v
 
 private structure ExpanderMatrix (h : ℕ) where
   mat : Matrix (Fin h) (Fin (2 * h)) (ZMod 2)
@@ -345,8 +311,7 @@ private structure ExpanderMatrix (h : ℕ) where
     6 * hammingWeight x < hammingWeight (mat.mulVec x)
 
 private lemma exists_expander (h : ℕ) (hh : 1 ≤ h) : Nonempty (ExpanderMatrix h) := by
-  obtain ⟨A, hrow, hcol, hrest⟩ := exists_expander_matrix h hh
-  obtain ⟨hnnz, hwt, hexp⟩ := hrest
+  obtain ⟨A, hrow, hcol, hnnz, hwt, hexp⟩ := exists_expander_matrix h hh
   exact ⟨⟨A, hrow, hcol, hnnz, hwt, hexp⟩⟩
 
 /-! ## Recursive Spielman Construction and Headline Theorem 7.1 -/
@@ -358,9 +323,7 @@ private noncomputable def pow2m0 : ℕ → ℕ
 private lemma pow2m0_eq (k : ℕ) : pow2m0 k = 2 ^ k * spielmanM0 := by
   induction k with
   | zero => simp [pow2m0]
-  | succ k ih =>
-    simp only [pow2m0, ih, pow_succ]
-    ring
+  | succ k ih => rw [pow2m0, ih, pow_succ', mul_assoc]
 
 private lemma pow2m0_pos (k : ℕ) : 1 ≤ pow2m0 k := by
   rw [pow2m0_eq, spielmanM0_eq]
@@ -385,19 +348,17 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
   induction k with
   | zero =>
     have hm_pos : 1 ≤ pow2m0 0 := pow2m0_pos 0
-    refine ⟨⟨0, ?_, emptyCircuit (pow2m0 0), ?_,
+    refine ⟨⟨0, fun x hx => ?_, emptyCircuit (pow2m0 0),
+      computes_vpair (projSlice_zero_self _ ▸ computes_projSlice (by omega)) fun _ => Or.inl rfl,
       by simpa [emptyCircuit] using Nat.mul_pos (by decide : 0 < 48) hm_pos,
       by rw [emptyCircuit_depth], emptyCircuit (pow2m0 0), fun _ => Or.inl rfl,
       by simpa [emptyCircuit] using Nat.mul_pos (by decide : 0 < 50) hm_pos,
       by rw [emptyCircuit_depth]⟩⟩
-    · intro x hx
-      have hwt : 1 ≤ hammingWeight x := hammingWeight_pos_of_ne_zero hx
-      rw [hammingWeight_vpair_mulVec, Matrix.one_mulVec, Matrix.zero_mulVec,
-        show hammingWeight (0 : Fin (pow2m0 0) → ZMod 2) = 0 by simp [hammingWeight], add_zero]
-      have hle1 : spielmanDelta0 * (pow2m0 0 : ℝ) ≤ 1 := spielmanDelta0_mul_m0_le_one
-      cast_linarith
-    · exact computes_vpair (projSlice_zero_self _ ▸ computes_projSlice (by omega))
-        fun _ => Or.inl rfl
+    have hwt : 1 ≤ hammingWeight x := hammingWeight_pos_of_ne_zero hx
+    have hle1 : spielmanDelta0 * (pow2m0 0 : ℝ) ≤ 1 := spielmanDelta0_mul_m0_le_one
+    rw [hammingWeight_vpair_mulVec, Matrix.one_mulVec, Matrix.zero_mulVec,
+      hammingWeight_eq_hammingNorm (0 : Fin (pow2m0 0) → ZMod 2), hammingNorm_zero, add_zero]
+    cast_linarith
   | succ k ih =>
     set h := pow2m0 k
     have hh : 1 ≤ h := pow2m0_pos k
@@ -407,9 +368,8 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
     let P : Matrix (Fin (2 * h)) (Fin (2 * h)) (ZMod 2) :=
       vpair (rk.P * A.mat) (B.mat * vpair A.mat (rk.P * A.mat))
     let E := vpair (1 : Matrix (Fin (2 * h)) (Fin (2 * h)) (ZMod 2)) P
-    have hdist : ∀ x : Fin (2 * h) → ZMod 2, x ≠ 0 →
+    have hdist (x : Fin (2 * h) → ZMod 2) (hx : x ≠ 0) :
         spielmanDelta0 * ((2 * h : ℕ) : ℝ) ≤ (hammingWeight (E.mulVec x) : ℝ) := by
-      intro x hx
       let z := A.mat.mulVec x
       let p := rk.P.mulVec z
       let zp := (vpair A.mat (rk.P * A.mat)).mulVec x
@@ -422,31 +382,24 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
       rw [hE_wt]
       by_cases hx_big : spielmanDelta0 * ((2 * h : ℕ) : ℝ) ≤ (hammingWeight x : ℝ)
       · cast_linarith
-      push Not at hx_big
-      have hx1 : 1 ≤ hammingWeight x := hammingWeight_pos_of_ne_zero hx
-      have hαm_pos : 0 < spielmanAlpha * ((2 * h : ℕ) : ℝ) :=
-        mul_pos spielmanAlpha_pos (Nat.cast_pos.mpr (by omega))
       have hxα : (hammingWeight x : ℝ) ≤ spielmanAlpha * ((2 * h : ℕ) : ℝ) := by
+        have : 0 ≤ spielmanAlpha * ((2 * h : ℕ) : ℝ) :=
+          mul_nonneg spielmanAlpha_pos.le (Nat.cast_nonneg _)
         unfold spielmanDelta0 at hx_big
         linarith
-      have hz_gt : 6 * hammingWeight x < hammingWeight z := A.exp x hx1 hxα
-      have hz_ne : z ≠ 0 := fun hz0 => by
-        have : hammingWeight z = 0 := by simp [hz0, hammingWeight]
-        omega
-      have hzp_dist :
-          spielmanDelta0 * (h : ℝ) ≤ (hammingWeight z : ℝ) + (hammingWeight p : ℝ) := by
-        have hdk := rk.dist z hz_ne
-        rwa [hammingWeight_vpair_mulVec, Matrix.one_mulVec, Nat.cast_add] at hdk
+      have hz_gt := A.exp x (hammingWeight_pos_of_ne_zero hx) hxα
+      have hz_ne : z ≠ 0 := fun hz0 => absurd hz_gt (by simp [z, hz0])
+      have hzp_dist := rk.dist z hz_ne
+      rw [hammingWeight_vpair_mulVec, Matrix.one_mulVec, Nat.cast_add] at hzp_dist
       by_cases hp_big : spielmanDelta0 * ((2 * h : ℕ) : ℝ) ≤ (hammingWeight p : ℝ)
       · cast_linarith
-      push Not at hp_big
       have hzpα : (hammingWeight zp : ℝ) ≤ spielmanAlpha * ((2 * h : ℕ) : ℝ) := by
         have := A.wt_le x
         unfold spielmanDelta0 at hx_big hp_big
         cast_linarith
-      have hq_gt : 6 * hammingWeight zp < hammingWeight (B.mat.mulVec zp) :=
-        B.exp zp (by omega) hzpα
-      have hpos := mul_pos spielmanDelta0_pos (Nat.cast_pos (α := ℝ).mpr (by omega : 0 < h))
+      have hq_gt := B.exp zp
+        (le_trans (hammingWeight_pos_of_ne_zero hz_ne) (hzp_wt ▸ Nat.le_add_right _ _)) hzpα
+      have hpos := mul_pos spielmanDelta0_pos (Nat.cast_pos (α := ℝ).mpr hh)
       cast_linarith
     -- Circuit for `E = vpair 1 P` (size `< 48 * (2 * h)`, depth `≤ 10 * (k + 1)`)
     obtain ⟨CA, hCA_comp, hCA_size, hCA_dep⟩ :=
@@ -454,7 +407,7 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
     let M₁ := vappend (projSlice 0 (2 * h) (2 * h)) A.mat
     have hCA_M1 : CA.Computes M₁ := computes_vappend (computes_projSlice (by omega)) hCA_comp
     have hCk_Pk : rk.enc.Computes rk.P := computes_of_rows_in rk.enc_computes fun i =>
-      Or.inr <| Or.inr ⟨⟨h + i.val, by omega⟩, funext fun j => by
+      Or.inr <| Or.inr ⟨⟨h + i.val, by omega⟩, funext fun _ => by
         simp [vpair, show ¬ (h + i.val < pow2m0 k) by omega,
           show h + i.val - pow2m0 k = i.val by omega]⟩
     let M₂ := vappend (projSlice 0 (2 * h) (2 * h + h))
@@ -499,26 +452,15 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
       exists_transpose_expander_circuit A.mat A.col_wt
     have hT_eq : A.mat.transpose * (T₄ * (applyRight rk.P.transpose * (T₂ * T₁))) = P.transpose :=
       matrix_eq_transpose_of_dotProduct P _ fun u x => by
-        let up := vecPairL u
-        let uq := vecPairR u
-        have hu : u = vecPair up uq := (vecPair_eta u).symm
-        let wz := vecPairL (B.mat.transpose.mulVec uq)
-        let wp := vecPairR (B.mat.transpose.mulVec uq)
-        have hBw : B.mat.transpose.mulVec uq = vecPair wz wp := (vecPair_eta _).symm
-        have hQ : (A.mat.transpose * (T₄ * (applyRight rk.P.transpose * (T₂ * T₁)))).mulVec u =
-            A.mat.transpose.mulVec (wz + rk.P.transpose.mulVec (up + wp)) := by
-          rw [hu, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec,
-            ← Matrix.mulVec_mulVec]
-          simp only [T₁, T₂, T₄, vappend_mulVec, vpair_mulVec, ← Matrix.mulVec_mulVec,
-            projSlice_mulVec_pairL, projSlice_mulVec_pairR, hBw, projSlice_mulVec_append_left,
-            projSlice_mulVec_append_pairL, projSlice_mulVec_append_pairR, addPair_mulVec,
-            applyRight_mulVec]
-        rw [hQ, hu]
-        let z := A.mat.mulVec x
-        have hPx : P.mulVec x =
-            vecPair (rk.P.mulVec z) (B.mat.mulVec (vecPair z (rk.P.mulVec z))) := by
-          simp only [P, z, vpair_mulVec, ← Matrix.mulVec_mulVec]
-        rw [hPx, dotProduct_vecPair, Matrix.dotProduct_mulVec uq B.mat,
+        let wz := vecPairL (B.mat.transpose.mulVec (vecPairR u))
+        let wp := vecPairR (B.mat.transpose.mulVec (vecPairR u))
+        have hBw : B.mat.transpose.mulVec (vecPairR u) = vecPair wz wp := (vecPair_eta _).symm
+        rw [(vecPair_eta u).symm]
+        simp only [T₁, T₂, T₄, P, vappend_mulVec, vpair_mulVec, ← Matrix.mulVec_mulVec,
+          projSlice_mulVec_pairL, projSlice_mulVec_pairR, hBw, projSlice_mulVec_append_left,
+          projSlice_mulVec_append_pairL, projSlice_mulVec_append_pairR, addPair_mulVec,
+          applyRight_mulVec]
+        rw [dotProduct_vecPair, Matrix.dotProduct_mulVec (vecPairR u) B.mat,
           ← Matrix.mulVec_transpose, hBw, dotProduct_vecPair, Matrix.mulVec_transpose A.mat,
           ← Matrix.dotProduct_mulVec, add_dotProduct, Matrix.mulVec_transpose rk.P,
           ← Matrix.dotProduct_mulVec, add_dotProduct]
@@ -528,20 +470,19 @@ private lemma exists_recursive_spielman_code (k : ℕ) : Nonempty (RecursiveSpie
     obtain ⟨C1234, h1234c, h1234s, h1234d⟩ := exists_wireFoldingCompose h123c hCT4_comp
     obtain ⟨C12345, h12345c, h12345s, h12345d⟩ := exists_wireFoldingCompose h1234c hCT5_comp
     rw [hT_eq] at h12345c
-    have hAnnz := A.nnz
-    have hBnnz := B.nnz
-    have hEncS := rk.enc_size
-    have hEncD := rk.enc_depth
-    have hTrS := rk.tr_size
-    have hTrD := rk.tr_depth
+    have hAn := A.nnz
+    have hBn := B.nnz
+    have hEs := rk.enc_size
+    have hEd := rk.enc_depth
+    have hTs := rk.tr_size
+    have hTd := rk.tr_depth
     have hE0S : (emptyCircuit (h + 2 * h)).size = 0 := rfl
-    have hE0D : (emptyCircuit (h + 2 * h)).depth = 0 := emptyCircuit_depth _
-    exact ⟨⟨P, hdist, CE, hCE_comp,
-      show CE.size < 48 * (2 * h) by omega,
-      show CE.depth ≤ 10 * (k + 1) by omega,
-      C12345, h12345c,
-      show C12345.size < 50 * (2 * h) by omega,
-      show C12345.depth ≤ 10 * (k + 1) by omega⟩⟩
+    have hE0D := emptyCircuit_depth (h + 2 * h)
+    have hCE_s : CE.size < 48 * (2 * h) := by omega
+    have hCE_d : CE.depth ≤ 10 * (k + 1) := by omega
+    have hCT_s : C12345.size < 50 * (2 * h) := by omega
+    have hCT_d : C12345.depth ≤ 10 * (k + 1) := by omega
+    exact ⟨⟨P, hdist, CE, hCE_comp, hCE_s, hCE_d, C12345, h12345c, hCT_s, hCT_d⟩⟩
 
 /-- **Theorem 7.1 (Log-Depth Linear-Size Good Binary Code and Explicit Recursive Transpose):**
 With `m₀ = spielmanM0 = 544029` and `δ₀ = spielmanDelta0`, for every `k : ℕ` and `m = 2^k * m₀`,
