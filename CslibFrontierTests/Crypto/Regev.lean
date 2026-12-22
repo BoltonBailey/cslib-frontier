@@ -10,14 +10,12 @@ import CslibFrontier.Crypto.Computational.GPVIBE.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 import CslibFrontier.Crypto.Computational.LWE.DualRegev.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Regev.RoundedGaussian
-import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.SamplePre
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.NormNum
 
 /-!
 Regression clients for Regev and dual-Regev encryption: concrete encryptions and decryptions with
@@ -1373,9 +1371,12 @@ private theorem witness_gpvIBE_wordPPT :
       (fun _ => 1) (fun _ => 1) D_prog advFam 0,
     hlt, hcond, B, hBpoly, hB⟩
 
-/-- Regression witness exercising `gpvIBE_negligible_of_decisionLWE` on a genuinely
-`κ`-dependent `Trapdoor κ := GPVMPTrapdoorData (κ + 1) (κ + 1) 8` family via
-`gpvMPTrapdoorIdeal`. -/
+/-- Hypothesis-threaded typecheck regression witness exercising
+`gpvIBE_negligible_of_decisionLWE` on a `κ`-dependent
+`Trapdoor κ := GPVMPTrapdoorData (κ + 1) (κ + 1) 8` family via `gpvMPTrapdoorIdeal`; the six
+statistical-distance and negligibility premises (`hkey`, `hpre`, `hsyn`, `Negligible ε_keyGen`,
+`Negligible ε_pre`, `Negligible ε_syn`) are threaded as hypotheses here (see
+`CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete` for concrete MP12 discharge). -/
 private theorem witness_gpvIBE_decisionLWE_trapdoor_family
     {η : ℕ → ℕ} {ε_keyGen ε_pre ε_syn : ℕ → ℝ≥0} :
     let T : ∀ κ, GPVTrapdoor (κ + 1) (κ + 1 + (κ + 1) * 8) 8

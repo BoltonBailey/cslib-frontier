@@ -23,19 +23,21 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 
 /-!
-# Concrete Security, Query-Cap Compilation, and Sharpness for `GPVIBE`
+# Abstract-Trapdoor Reduction Steps, Query-Cap Compilation, and Sharpness for `GPVIBE`
 
-Packages the idealized Dual-Regev IBE reduction (`gpvIBE_ideal_ind_id_cpa_advantage_le` in
+Packages the idealized Dual-Regev IBE reduction step (`gpvIBE_ideal_ind_id_cpa_advantage_le` in
 `CslibFrontier.Crypto.Computational.GPVIBE.IBE`) and its uniform strict-PPT word reduction
 (`CslibFrontier.Crypto.Computational.GPVIBE.WordOracle`) with:
 
 * normalized error surface `gpvIBEConcreteError` (`gpvIBE_advantage_le_concreteError`);
 * untruncated word-level query-cap compilation (`GPVWordAdversary.toTyped`) from native
   `ComputesOracleInTimeAndQueriesOn` / `ComputesOracleInTimeOn` stage certificates;
-* uniform strict-PPT finite-control (`gpvIBE_advantage_le_of_lweControlWithin`) and asymptotic
-  (`gpvIBE_negligible_of_decisionLWE`) IND-ID-CPA reductions against `(m + 1)`-sample `DecisionLWE`
-  for `GPVWordAdversaryFamily.IsPPT` with `κ`-dependent trapdoor families `{Trapdoor : ℕ → Type}`
-  (`#13801` item 1);
+* abstract-trapdoor finite-control (`gpvIBE_advantage_le_of_lweControlWithin`) and asymptotic
+  (`gpvIBE_negligible_of_decisionLWE`) intermediate reduction steps after
+  [GentryPeikertVaikuntanathan2008] against `(m + 1)`-sample `DecisionLWE` for
+  `GPVWordAdversaryFamily.IsPPT` with `κ`-dependent trapdoor families `{Trapdoor : ℕ → Type}`
+  (`#13801` item 1; NOT the cited PPT IND-ID-CPA security theorem of
+  [GentryPeikertVaikuntanathan2008]);
 * explicit sharpness and refutation witnesses for `w = 0` correctness collapse, `kCache`
   self-query collapse, and noiseless `η = 0` (`0`-query and `(1, 0)`-query) IBE breaks.
 
@@ -45,11 +47,23 @@ General `DecisionLWE` finite-control recovery and noiseless-LWE refutations live
 ## Scope and honest security caveats
 
 * `gpvIBEGame` and `gpvIBELWEAdv` (`IBESim.lean`, `IBEEager.lean`) are `noncomputable` `PMF` /
-  `OracleComp` experiments parameterized by an abstract `DualRegev.GPVTrapdoor`. While `#13801`
-  item 1 (PPT realization of the LWE distinguisher `gpvWordLWEDistinguisher` and asymptotic
-  `DecisionLWE` lifting via `gpvIBE_negligible_of_decisionLWE`) is proved here and in
-  `WordOracle.lean`, concrete PPT instantiation of `gpvMPTrapdoorIdeal` and discrete-Gaussian
-  syndrome sampling (`#13801` item 2) remain deferred alongside `#6861`, `#1213`, and `#640`.
+  `OracleComp` experiments parameterized by an abstract `DualRegev.GPVTrapdoor`. In this module,
+  `gpvWordLWEDistinguisher` realizes the LWE distinguisher in strict polynomial time and
+  `gpvIBE_negligible_of_decisionLWE` lifts it against `DecisionLWE`, while the trapdoor family `T`
+  remains abstract and carries no `IsPPT` certificate (`gpvMPTrapdoorIdeal` discharges `hkey`,
+  `hpre`, and `hsyn` noncomputably in `CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete`;
+  polynomial-time `trapGen` / `samplePre` realization remains tracked in `#6861`, `#1213`, and
+  `#640`).
+* `gpvIBE_advantage_le_of_lweControlWithin` and `gpvIBE_negligible_of_decisionLWE` are independent
+  of `SamplesShortPreimages`, `0 < w`, and `gpvIBE_correct` (degenerate `w κ = 0` satisfies all
+  their premises while `¬ (gpvIBE (T κ) (η κ) H).Correct` via `not_gpvIBE_correct_w_zero`).
+* Encryption uses modulus `2 ^ w` and centered-binomial error `LWE.noiseLaw w η` instead of a
+  general modulus `q` and discrete-Gaussian encryption noise as in
+  [GentryPeikertVaikuntanathan2008].
+* Object mismatch: the security reduction steps here bound advantage in the `kCache`-memoized game
+  `gpvIBEGame` (`gpvIBEHandler` in `IBESim.lean`), whereas `gpvIBE_correct` (`IBE.lean`) proves
+  correctness for stateless `gpvIBE.keyGen` (reconciled and separated against
+  `gpvIBEStatelessGame` in `CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation`).
 * `gpvIBE_advantage_le_of_lweControlWithin` and `gpvIBE_negligible_of_decisionLWE` construct
   `gpvWordLWEDistinguisher` directly for any PPT preimage sampler `D_prog` within statistical
   distance `δ_D` of the ideal preimage law `D`.
@@ -74,8 +88,10 @@ General `DecisionLWE` finite-control recovery and noiseless-LWE refutations live
 * `Cslib.Crypto.GPVIBE.gpvIBE_advantage_le_concreteError`: normalized form of
   `gpvIBE_ideal_ind_id_cpa_advantage_le`.
 * `Cslib.Crypto.GPVIBE.gpvIBE_advantage_le_of_lweControlWithin`,
-  `Cslib.Crypto.GPVIBE.gpvIBE_negligible_of_decisionLWE`: uniform strict-PPT concrete finite-control
-  and asymptotic `DecisionLWE` IND-ID-CPA security reductions for `GPVIBE` (`#13801` item 1).
+  `Cslib.Crypto.GPVIBE.gpvIBE_negligible_of_decisionLWE`: abstract-trapdoor finite-control and
+  asymptotic `DecisionLWE` intermediate reduction steps for `kCache`-memoized `gpvIBEGame`
+  (`#13801` item 1; not the cited PPT IND-ID-CPA security theorem of
+  [GentryPeikertVaikuntanathan2008]).
 * `Cslib.Crypto.GPVIBE.advantage_gpvWordAdversary_le_of_computesOracleInTimeAndQueriesOn`,
   `Cslib.Crypto.GPVIBE.advantage_gpvWordAdversary_le_of_computesOracleInTimeOn`: query-cap
   compilation bounds for untruncated `GPVWordAdversary.toTyped`.
@@ -646,12 +662,28 @@ private theorem gpvIBE_advantage_le_of_lweAdvantage_closeTo {n m w η q₁ q₂ 
             4 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe) := by gcongr
     _ = _ := by ring
 
-/-- **Concrete finite-control security of `GPVIBE` from `LWE.WithinLWEControl`**:
-for any unary polynomial-time parameters `(n, m, w, q₁)`, PPT integer-list preimage sampler
+/-- Abstract-trapdoor finite-control intermediate step after [GentryPeikertVaikuntanathan2008]:
+NOT the cited PPT IND-ID-CPA security theorem of [GentryPeikertVaikuntanathan2008]
+(`#13801` item 1). Scope and object disclosures:
+* The trapdoor family `T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ)` is abstract here and
+  carries no `IsPPT` certificate (`gpvMPTrapdoorIdeal` discharges `hkey`, `hpre`, and `hsyn`
+  noncomputably in `CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete`; polynomial-time
+  `trapGen` / `samplePre` realization remains tracked in `#6861`, `#1213`, and `#640`).
+* The step is independent of `SamplesShortPreimages`, `0 < w`, and `gpvIBE_correct`: degenerate
+  `w κ = 0` satisfies all premises while `¬ (gpvIBE (T κ) (η κ) H).Correct`
+  (`not_gpvIBE_correct_w_zero`).
+* Encryption uses modulus `2 ^ w κ` and centered-binomial error `LWE.noiseLaw (w κ) (η κ)` rather
+  than a general modulus `q` and discrete-Gaussian noise as in [GentryPeikertVaikuntanathan2008].
+* Object mismatch: the bound applies to the `kCache`-memoized game `gpvIBEGame` (`gpvIBEHandler`
+  in `IBESim.lean`), whereas `gpvIBE_correct` (`IBE.lean`) proves correctness for stateless
+  `gpvIBE.keyGen` (reconciled in `CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation`).
+
+For any unary polynomial-time parameters `(n, m, w, q₁)`, PPT integer-list preimage sampler
 `D_prog` within `δ_D κ` of the ideal preimage law `D κ`, and `GPVWordAdversaryFamily.IsPPT`
-adversary `adv` whose typed compilation is `(q₁ κ, q₂ κ)`-query bounded, there exists a single
-polynomially bounded finite-control profile `B` such that `gpvIBEGame` advantage is explicitly
-bounded in terms of `εLWE κ B` and the trapdoor/preimage/syndrome errors. -/
+adversary `adv` whose typed compilation is `(q₁ κ, q₂ κ)`-query bounded, this step constructs a
+single polynomially bounded finite-control profile `B` (from `gpvWordLWEDistinguisher`) bounding
+`gpvIBEGame` advantage in terms of `εLWE κ B` and the trapdoor, preimage, syndrome, and sampler
+errors. -/
 theorem gpvIBE_advantage_le_of_lweControlWithin {n m w η q₁ q₂ : ℕ → ℕ} {Trapdoor : ℕ → Type}
     (T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ))
     (D : ∀ κ, PMF (Fin (m κ) → ℤ)) (D_prog : ℕ → ProbComp (List ℤ))
@@ -713,11 +745,26 @@ theorem gpvIBE_advantage_le_of_lweControlWithin {n m w η q₁ q₂ : ℕ → �
   exact gpvIBE_advantage_le_of_lweAdvantage_closeTo (T κ) (D κ) (D_prog κ) _ (hq κ)
     (hkey κ) (hpre κ) (hsyn κ) (hD_close κ) hlwe
 
-/-- **Asymptotic IND-ID-CPA security of `GPVIBE` under `DecisionLWE` (`#13801` item 1)**:
-for any unary polynomial-time parameters `(n, m, w)`, PPT integer-list sampler `D_prog` within
+/-- Abstract-trapdoor asymptotic intermediate step after [GentryPeikertVaikuntanathan2008]:
+NOT the cited PPT IND-ID-CPA security theorem of [GentryPeikertVaikuntanathan2008]
+(`#13801` item 1). Scope and object disclosures:
+* The trapdoor family `T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ)` is abstract here and
+  carries no `IsPPT` certificate (`gpvMPTrapdoorIdeal` discharges `hkey`, `hpre`, and `hsyn`
+  noncomputably in `CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete`; polynomial-time
+  `trapGen` / `samplePre` realization remains tracked in `#6861`, `#1213`, and `#640`).
+* The step is independent of `SamplesShortPreimages`, `0 < w`, and `gpvIBE_correct`: degenerate
+  `w κ = 0` satisfies all premises while `¬ (gpvIBE (T κ) (η κ) H).Correct`
+  (`not_gpvIBE_correct_w_zero`).
+* Encryption uses modulus `2 ^ w κ` and centered-binomial error `LWE.noiseLaw (w κ) (η κ)` rather
+  than a general modulus `q` and discrete-Gaussian noise as in [GentryPeikertVaikuntanathan2008].
+* Object mismatch: the bound applies to the `kCache`-memoized game `gpvIBEGame` (`gpvIBEHandler`
+  in `IBESim.lean`), whereas `gpvIBE_correct` (`IBE.lean`) proves correctness for stateless
+  `gpvIBE.keyGen` (reconciled in `CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation`).
+
+For any unary polynomial-time parameters `(n, m, w)`, PPT integer-list sampler `D_prog` within
 negligible statistical distance `δ_D` of the ideal preimage law `D`, and negligible trapdoor,
 preimage, and syndrome errors, `(m + 1)`-sample `DecisionLWE` implies that every
-`GPVWordAdversaryFamily.IsPPT` adversary has negligible IND-ID-CPA advantage in `gpvIBEGame`. -/
+`GPVWordAdversaryFamily.IsPPT` adversary has negligible advantage in `gpvIBEGame`. -/
 theorem gpvIBE_negligible_of_decisionLWE {n m w η : ℕ → ℕ} {Trapdoor : ℕ → Type}
     (T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ))
     (D : ∀ κ, PMF (Fin (m κ) → ℤ)) (D_prog : ℕ → ProbComp (List ℤ))
