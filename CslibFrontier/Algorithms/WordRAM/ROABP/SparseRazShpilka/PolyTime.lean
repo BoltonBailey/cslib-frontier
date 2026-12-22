@@ -98,16 +98,9 @@ theorem encodeGroupedLayer_polyTime :
 
 theorem decideIntWellFormed_eq_true_iff (inst : IntSparseROABP) :
     decideIntWellFormed inst = true ↔ inst.WellFormed := by
-  unfold decideIntWellFormed
-  constructor
-  · intro h
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
-    obtain ⟨⟨⟨⟨⟨hsrc, hsnk⟩, hlen⟩, hnd⟩, hvars⟩, hterms⟩ := h
-    exact ⟨hsrc, hsnk, hlen, hnd, hvars, hterms⟩
-  · intro hwf
-    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
-    exact ⟨⟨⟨⟨⟨hwf.src_lt, hwf.snk_lt⟩, hwf.order_length_eq⟩, hwf.order_nodup⟩,
-      hwf.order_lt⟩, hwf.terms_lt⟩
+  simp only [decideIntWellFormed, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  exact ⟨fun ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ => ⟨h1, h2, h3, h4, h5, h6⟩,
+    fun h => ⟨⟨⟨⟨⟨h.src_lt, h.snk_lt⟩, h.order_length_eq⟩, h.order_nodup⟩, h.order_lt⟩, h.terms_lt⟩⟩
 
 @[local fun_prop]
 private theorem decideIntWellFormed_polyTime :
@@ -136,16 +129,21 @@ private theorem reduceMod_unary_polyTime :
     q.fst.reduceMod q.snd
   else trivialZeroModROABP
 
+/-- On a well-formed integer ROABP and prime modulus, `safeReduceMod` agrees with `reduceMod`. -/
+theorem safeReduceMod_of_wellFormed {inst : IntSparseROABP} (hwf : inst.WellFormed)
+    {p : ℕ} (hp : p.Prime) : safeReduceMod (inst, p) = inst.reduceMod p := by
+  simp [safeReduceMod, (decideIntWellFormed_eq_true_iff inst).mpr hwf, hp]
+
 private theorem safeReduceMod_prime (q : IntSparseROABP × ℕ) :
     (safeReduceMod q).modulus.Prime := by
-  unfold safeReduceMod
+  simp only [safeReduceMod]
   split_ifs with h
   · exact of_decide_eq_true (Bool.and_eq_true_iff.mp h).right
   · exact Nat.prime_two
 
 private theorem safeReduceMod_modulus_le (q : IntSparseROABP × ℕ) :
     (safeReduceMod q).modulus ≤ q.snd + 2 := by
-  unfold safeReduceMod
+  simp only [safeReduceMod]
   split_ifs <;> simp [IntSparseROABP.reduceMod, trivialZeroModROABP]
 
 @[local fun_prop]
@@ -170,48 +168,33 @@ private theorem safeModWidth_polyTime
 private theorem safeModWidth_inputFits (q : IntSparseROABP × ℕ) :
     InputFits (safeModWidth q) (encodeModSparseROABP (safeReduceMod q)) := by
   refine inputFits_of_length_encList_le ?_
-  unfold safeModWidth
-  dsimp only
+  simp only [safeModWidth]
   omega
 
 private theorem safeModWidth_fitsModROABP (q : IntSparseROABP × ℕ) :
     FitsModROABPWidth (safeReduceMod q) (safeModWidth q) := by
-  unfold FitsModROABPWidth safeModWidth
-  rw [fits_iff]
-  dsimp only
+  simp only [FitsModROABPWidth, safeModWidth, fits_iff]
   set m := safeReduceMod q
-  set encLen := (encList encNat (encodeModSparseROABP m)).length
-  set s := (q.snd + 2) + m.effWidth + encLen + 32
+  set s := (q.snd + 2) + m.effWidth + (encList encNat (encodeModSparseROABP m)).length + 32
   have hp_le : m.modulus ≤ s := (safeReduceMod_modulus_le q).trans (by omega)
   have hw_le : m.effWidth ≤ s := by omega
   have hL_le : (encodeModSparseROABP m).length ≤ s :=
     (length_le_length_encList encNat (encodeModSparseROABP m)).trans (by omega)
-  have hs32 : 32 ≤ s := by omega
-  have hs1 : 1 ≤ s := by omega
-  have hpow : s < 2 ^ s := Nat.lt_two_pow_self
+  have hs_pos : 32 ≤ s := by omega
   have hpp : m.modulus * m.modulus ≤ s * s := Nat.mul_le_mul hp_le hp_le
   have hww : m.effWidth * m.effWidth ≤ s * s := Nat.mul_le_mul hw_le hw_le
-  have h4p : 4 * m.modulus ≤ 4 * (s * s) := by nlinarith
-  have h2w : 2 * m.effWidth ≤ 2 * (s * s) := by nlinarith
-  have hL : (encodeModSparseROABP m).length ≤ s * s := by nlinarith
-  have h32 : 32 ≤ s * s := by nlinarith
-  have hsum : m.modulus * m.modulus + 4 * m.modulus +
-      3 * m.effWidth * m.effWidth + 2 * m.effWidth +
-      (encodeModSparseROABP m).length + 32 ≤ 12 * (s * s) := by
-    nlinarith
+  have hsq : s * s < 2 ^ s * 2 ^ s := Nat.mul_lt_mul'' Nat.lt_two_pow_self Nat.lt_two_pow_self
   have hpow_eq : 2 ^ (2 * s + 4) = 16 * (2 ^ s * 2 ^ s) := by
     rw [pow_add, two_mul, pow_add]
     ring
   rw [hpow_eq]
-  have hsq : s * s < 2 ^ s * 2 ^ s := Nat.mul_lt_mul'' hpow hpow
   nlinarith
 
 private theorem maxActiveExps_le_totalTerms (m : ModSparseROABP) :
     m.maxActiveExps ≤ m.totalTerms := by
-  unfold ModSparseROABP.maxActiveExps ModSparseROABP.totalTerms
+  simp only [ModSparseROABP.maxActiveExps, ModSparseROABP.totalTerms]
   refine (List.foldl_max_le (Nat.zero_le _) fun _ hx => List.le_sum_of_mem hx).trans ?_
-  exact List.sum_le_sum fun L _ =>
-    List.eraseDupsBy_sublist.length_le.trans (by simp)
+  exact List.sum_le_sum fun _ _ => List.eraseDupsBy_sublist.length_le.trans (by simp)
 
 private theorem safeModTime_polyBounded :
     PolyBounded (fun q : IntSparseROABP × ℕ => (encProd encIntSparseROABP encUnary q).length)
@@ -228,47 +211,27 @@ private theorem safeModTime_polyBounded :
   have hub_poly : ComputableInPolyTime ub encQ encUnary := by
     polytime [ub, ModSparseROABP.effWidth]
   obtain ⟨c, d, hub⟩ := hub_poly.polyBounded.exists_le
-  refine PolyBounded.of_forall_le c d fun q => ?_
-  refine le_trans ?_ (hub q)
-  unfold modSparseROABPTime ub
-  dsimp only
+  refine PolyBounded.of_forall_le c d fun q => le_trans ?_ (hub q)
   set m := safeReduceMod q
   have ht_eq : m.totalTerms = m.layers.flatten.length := by
     simp [ModSparseROABP.totalTerms, List.length_flatten]
   have hs_le : m.maxActiveExps ≤ m.layers.flatten.length :=
     ht_eq ▸ maxActiveExps_le_totalTerms m
   have hlp_le : Nat.log 2 m.modulus + 1 ≤ q.snd + 3 := by
-    have hlog := Nat.log_le_self 2 m.modulus
-    have hm : m.modulus ≤ q.snd + 2 := safeReduceMod_modulus_le q
+    have := Nat.log_le_self 2 m.modulus
+    have hmod : m.modulus ≤ q.snd + 2 := safeReduceMod_modulus_le q
     omega
-  rw [ht_eq]
-  have ha : 64 * m.effWidth * m.effWidth * m.effWidth * m.maxActiveExps ≤
-      64 * m.effWidth * m.effWidth * m.effWidth * m.layers.flatten.length :=
-    Nat.mul_le_mul_left _ hs_le
-  have hb : 32 * m.effWidth * m.effWidth * m.maxActiveExps ≤
-      32 * m.effWidth * m.effWidth * m.layers.flatten.length :=
-    Nat.mul_le_mul_left _ hs_le
-  have hc : 32 * m.effWidth * (Nat.log 2 m.modulus + 1) ≤
-      32 * m.effWidth * (q.snd + 3) :=
-    Nat.mul_le_mul_left _ hlp_le
-  have hd : m.layers.length *
-      (64 * m.effWidth * m.effWidth * m.effWidth * m.maxActiveExps +
-        32 * m.effWidth * m.effWidth * m.maxActiveExps +
-        64 * m.effWidth * m.effWidth +
-        32 * m.effWidth * (Nat.log 2 m.modulus + 1) +
-        64 * m.effWidth + 64) ≤
-      m.layers.length *
-      (64 * m.effWidth * m.effWidth * m.effWidth * m.layers.flatten.length +
-        32 * m.effWidth * m.effWidth * m.layers.flatten.length +
-        64 * m.effWidth * m.effWidth +
-        32 * m.effWidth * (q.snd + 3) +
-        64 * m.effWidth + 64) :=
-    Nat.mul_le_mul_left _ (by omega)
-  omega
+  simp only [modSparseROABPTime, ub, ht_eq]
+  gcongr
 
 /-- `0`/`1`-valued modular PIT outcome on `safeReduceMod q` for a modular decider `dec`. -/
 @[expose] def safeModDecideNat (dec : ModSparseROABP → Bool) (q : IntSparseROABP × ℕ) : ℕ :=
   if dec (safeReduceMod q) then 1 else 0
+
+/-- `safeModDecideNat dec q = 1` iff `dec` accepts `safeReduceMod q`. -/
+theorem safeModDecideNat_eq_one_iff (dec : ModSparseROABP → Bool) (q : IntSparseROABP × ℕ) :
+    safeModDecideNat dec q = 1 ↔ dec (safeReduceMod q) = true := by
+  cases hd : dec (safeReduceMod q) <;> simp [safeModDecideNat, hd]
 
 private theorem safeModDecideNat_polyTime (dec : ModSparseROABP → Bool)
     (hdec : ∀ m, dec m = (List.finRange m.activeStates.length).all fun u =>
@@ -284,15 +247,9 @@ private theorem safeModDecideNat_polyTime (dec : ModSparseROABP → Bool)
     intro q ω hfit _
     obtain ⟨y, ⟨n, hn, hexec⟩, hout⟩ := exec_sparseRazShpilkaCode (safeReduceMod q) ω
       (safeReduceMod_prime q) hfit
-    have hpos : 1 ≤ modSparseROABPTime (safeReduceMod q) := by
-      unfold modSparseROABPTime
-      dsimp only
-      omega
-    refine ⟨n + 1, ?_, ?_⟩
-    · rw [safeModDecideNat, hdec, ← hout]
-      exact hexec.executes outReg
-    · dsimp only
-      omega
+    refine ⟨n + 1, ?_, by grind⟩
+    rw [safeModDecideNat, hdec, ← hout]
+    exact hexec.executes outReg
   exact hcomp.turingComputableInPolyTime_of_width
     Cslib.WordRAM.checkedOp_polyTime
     (safeModWidth_polyTime henc)

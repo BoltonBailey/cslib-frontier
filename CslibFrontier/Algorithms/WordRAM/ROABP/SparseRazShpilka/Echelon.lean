@@ -74,6 +74,12 @@ structure GroupedCellTerm.Valid (w p : ℕ) (t : GroupedCellTerm) : Prop extends
     (terms.filter fun t => decide (t.exp = e)).map fun t =>
       { row := states.idxOf t.row, col := states.idxOf t.col, coeff := t.coeff % p }
 
+/-- The number of exponent groups in `groupedLayerTerms` equals the number of active exponents. -/
+@[simp]
+theorem groupedLayerTerms_length (p : ℕ) (states : List ℕ) (terms : List SparseNatCellTerm) :
+    (groupedLayerTerms p states terms).length = (layerActiveExps terms).length := by
+  simp [groupedLayerTerms]
+
 /-- Online row-echelon basis state `(has, mat)` of width `w` over `ℕ` (residues modulo `p`). -/
 structure EchelonState (w : ℕ) where
   /-- Pivot presence indicator (`1` if column `c` has a pivot row, `0` otherwise). -/
@@ -86,10 +92,23 @@ structure EchelonState (w : ℕ) where
   has _ := 0
   mat := 0
 
+@[local grind =]
+private theorem echelonState_zero_has (w : ℕ) (c : Fin w) : (EchelonState.zero w).has c = 0 := rfl
+
 /-- Initial echelon basis for `e_src`: pivot at `src` with row `e_src`. -/
 @[expose] def EchelonState.init (w src : ℕ) : EchelonState w where
   has c := if c.val = src then 1 else 0
   mat := Matrix.of fun i j => if i.val = src ∧ j.val = src then 1 else 0
+
+/-- Pivot indicator entry of `EchelonState.init`. -/
+@[simp, scoped grind =]
+theorem echelonState_init_has (w src : ℕ) (c : Fin w) :
+    (EchelonState.init w src).has c = if c.val = src then 1 else 0 := rfl
+
+/-- Matrix entry of `EchelonState.init`. -/
+@[simp, scoped grind =]
+theorem echelonState_init_mat (w src : ℕ) (i j : Fin w) :
+    (EchelonState.init w src).mat i j = if i.val = src ∧ j.val = src then 1 else 0 := rfl
 
 /-! ## Binary modular exponentiation -/
 
@@ -155,6 +174,19 @@ private theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
     fun j => (row j + negF * st.mat c j) % p
   else row
 
+/-- An inactive pivot column leaves `row` unchanged under `reduceRowStep`. -/
+@[simp]
+theorem reduceRowStep_of_has_ne_one {p w : ℕ} {st : EchelonState w}
+    {row : Fin w → ℕ} {c : Fin w} (hc : st.has c ≠ 1) :
+    reduceRowStep p st row c = row := by
+  simp [reduceRowStep, hc]
+
+/-- An active pivot column eliminates column `c` under `reduceRowStep`. -/
+theorem reduceRowStep_of_has_eq_one {p w : ℕ} {st : EchelonState w}
+    {row : Fin w → ℕ} {c : Fin w} (hc : st.has c = 1) (j : Fin w) :
+    reduceRowStep p st row c j = (row j + (p - row c) % p * st.mat c j) % p := by
+  simp [reduceRowStep, hc]
+
 /-- Reduce a row vector against all existing pivot rows in `st` in column order. -/
 @[expose] def reduceRowNat (p : ℕ) {w : ℕ} (st : EchelonState w)
     (row : Fin w → ℕ) : Fin w → ℕ :=
@@ -174,6 +206,29 @@ private theorem zmod_mul_modPowAux_eq_one {p a : ℕ} (hprime : p.Prime)
     let inv := modPowAux p (r piv) (p - 2) 1
     { has := Function.update st.has piv 1
       mat := Matrix.of fun i j => if i = piv then (r j * inv) % p else st.mat i j }
+
+/-- When the reduced row has no nonzero entry, `insertRowNat` leaves `st` unchanged. -/
+theorem insertRowNat_of_firstNonzero?_none {p w : ℕ} {st : EchelonState w} {row : Fin w → ℕ}
+    (hfn : firstNonzero? w (reduceRowNat p st row) = none) :
+    insertRowNat p st row = st := by
+  simp [insertRowNat, hfn]
+
+/-- Pivot indicators after `insertRowNat` inserts a new pivot at `piv`. -/
+theorem insertRowNat_has_of_firstNonzero?_some {p w : ℕ} {st : EchelonState w}
+    {row : Fin w → ℕ} {piv : Fin w}
+    (hfn : firstNonzero? w (reduceRowNat p st row) = some piv) :
+    (insertRowNat p st row).has = Function.update st.has piv 1 := by
+  simp [insertRowNat, hfn]
+
+/-- Basis matrix after `insertRowNat` inserts a new pivot at `piv`. -/
+theorem insertRowNat_mat_of_firstNonzero?_some {p w : ℕ} {st : EchelonState w}
+    {row : Fin w → ℕ} {piv : Fin w}
+    (hfn : firstNonzero? w (reduceRowNat p st row) = some piv) :
+    (insertRowNat p st row).mat = Matrix.of fun i j =>
+      if i = piv then
+        (reduceRowNat p st row j * modPowAux p (reduceRowNat p st row piv) (p - 2) 1) % p
+      else st.mat i j := by
+  simp [insertRowNat, hfn]
 
 /-- Accumulate `W = currU * C_{r, g} (mod p)` from the grouped sparse terms of one
 exponent group. -/
@@ -229,36 +284,43 @@ structure EchelonShape (p : ℕ) {w : ℕ} (st : EchelonState w) : Prop where
   /-- Every inactive row is identically zero. -/
   inactive_zero : ∀ c, st.has c = 0 → ∀ j : Fin w, st.mat c j = 0
 
+scoped grind_pattern EchelonShape.has_le => EchelonShape p st, st.has c
+scoped grind_pattern EchelonShape.inactive_zero => EchelonShape p st, st.mat c j
+
 /-- Number of active pivot rows in `has`. -/
 @[expose] def pivotCount {w : ℕ} (has : Fin w → ℕ) : ℕ :=
   (Finset.univ.filter fun c : Fin w => has c = 1).card
 
 theorem pivotCount_le (has : Fin w → ℕ) : pivotCount has ≤ w := by
-  unfold pivotCount
-  simpa only [Finset.card_univ, Fintype.card_fin] using
+  simpa only [pivotCount, Finset.card_univ, Fintype.card_fin] using
     Finset.card_filter_le (Finset.univ : Finset (Fin w)) (fun c => has c = 1)
+
+scoped grind_pattern pivotCount_le => pivotCount has
 
 theorem echelonShape_zero (hp : 0 < p) : EchelonShape p (EchelonState.zero w) where
   has_le _ := Nat.zero_le 1
   mat_lt _ _ := hp
-  diag_one _ h := by simp [EchelonState.zero] at h
-  lower_zero _ h := by simp [EchelonState.zero] at h
+  diag_one _ h := by grind
+  lower_zero _ h := by grind
   inactive_zero _ _ _ := rfl
 
 theorem echelonShape_init (hp1 : 1 < p) (src : ℕ) :
-    EchelonShape p (EchelonState.init w src) := by
-  refine ⟨fun c => ?_, fun i j => ?_, fun c hc => ?_, fun c hc j hj => ?_, fun c hc j => ?_⟩ <;>
-  · dsimp only [EchelonState.init, Matrix.of_apply] at *
-    split_ifs at * <;> omega
+    EchelonShape p (EchelonState.init w src) where
+  has_le _ := by grind
+  mat_lt _ _ := by grind
+  diag_one _ _ := by grind
+  lower_zero _ _ _ _ := by grind
+  inactive_zero _ _ _ := by grind
 
 theorem reduceRowStep_lt {st : EchelonState w}
     {row : Fin w → ℕ} (hrow : ∀ j, row j < p) (c : Fin w) :
     ∀ j, reduceRowStep p st row c j < p := by
   intro j
-  unfold reduceRowStep
-  split_ifs
-  · exact Nat.mod_lt _ (Nat.zero_lt_of_lt (hrow c))
-  · exact hrow j
+  by_cases hc : st.has c = 1
+  · rw [reduceRowStep_of_has_eq_one hc]
+    exact Nat.mod_lt _ (Nat.zero_lt_of_lt (hrow c))
+  · rw [reduceRowStep_of_has_ne_one hc]
+    exact hrow j
 
 /-- Postcondition for reducing `row` against the first `k` pivot columns of `st`. -/
 structure ReduceRowSpec (p : ℕ) {w : ℕ} (st : EchelonState w)
@@ -494,16 +556,16 @@ structure GhostBasisInv {p n w : ℕ} (S : Set (Fin n)) (st : EchelonState w)
 
 private theorem insertRowNat_zero_row {st : EchelonState w} :
     insertRowNat p st (fun _ => 0) = st := by
-  have hred : ∀ xs : List (Fin w), xs.foldl (reduceRowStep p st) (fun _ => 0) = fun _ => 0 := by
-    intro xs
+  have hred (xs : List (Fin w)) : xs.foldl (reduceRowStep p st) (fun _ => 0) = fun _ => 0 := by
     induction xs with
     | nil => rfl
     | cons c cs ih =>
-      have h0 : reduceRowStep p st (fun _ => 0) c = fun _ => 0 := funext fun j => by
-        unfold reduceRowStep
-        split_ifs <;> simp
+      have h0 : reduceRowStep p st (fun _ => 0) c = fun _ => 0 :=
+        funext fun j => by by_cases hc : st.has c = 1 <;> simp [hc, reduceRowStep_of_has_eq_one]
       rw [List.foldl_cons, h0, ih]
-  simp [insertRowNat, reduceRowNat, hred, (firstNonzero?_eq_none_iff _).mpr fun _ => rfl]
+  exact insertRowNat_of_firstNonzero?_none (by
+    rw [reduceRowNat, hred]
+    exact (firstNonzero?_eq_none_iff _).mpr fun _ => rfl)
 
 private theorem coeff_eq_zero_of_add_smul_eq_zero [Fact p.Prime]
     {S : Set (MvPolynomial (Fin n) (ZMod p))}
@@ -841,11 +903,12 @@ theorem ghostBasisInv_init {src : ℕ} (hprime : p.Prime)
         have hc := c.property
         simp only [EchelonState.init] at hx hc
         grind))
-    rw [Finset.sum_eq_single c (fun x _ h => (h (huniq x)).elim) (by simp)] at hα
+    rw [Finset.sum_eq_single c (fun x _ h => (h (huniq x)).elim)
+      (fun h => (h (Finset.mem_univ c)).elim)] at hα
     simpa [smul_eq_C_mul] using hα
   · rw [Finset.sum_eq_single ⟨src, hsrc_lt⟩
       (fun c _ hc => by simp [EchelonState.init, show c.val ≠ src from fun h => hc (Fin.ext h)])
-      (by simp)]
+      (fun h => (h (Finset.mem_univ _)).elim)]
     by_cases hj : (⟨src, hsrc_lt⟩ : Fin w) = j <;>
       simp_all [EchelonState.init, Fin.ext_iff, eq_comm]
 
@@ -861,9 +924,14 @@ theorem mem_activeStates_iff (inst : ModSparseROABP) (x : ℕ) :
       x = inst.src ∨ x = inst.snk ∨ ∃ L ∈ inst.layers, ∃ t ∈ L, x = t.row ∨ x = t.col := by
   simp only [ModSparseROABP.activeStates, List.mem_eraseDupsBy_eq, List.mem_cons,
     List.mem_flatMap, List.mem_flatten, List.not_mem_nil, or_false]
-  exact or_congr_right (or_congr_right
-    ⟨fun ⟨t, ⟨L, hL, ht⟩, htc⟩ => ⟨L, hL, t, ht, htc⟩,
-     fun ⟨L, hL, t, ht, htc⟩ => ⟨t, ⟨L, hL, ht⟩, htc⟩⟩)
+  grind
+
+/-- Both endpoints of every sparse term in a layer belong to `inst.activeStates`. -/
+theorem mem_activeStates_of_term {inst : ModSparseROABP} {L : List SparseNatCellTerm}
+    (hL : L ∈ inst.layers) {t : SparseNatCellTerm} (ht : t ∈ L) :
+    t.row ∈ inst.activeStates ∧ t.col ∈ inst.activeStates :=
+  ⟨(mem_activeStates_iff inst t.row).mpr (Or.inr (Or.inr ⟨L, hL, t, ht, Or.inl rfl⟩)),
+   (mem_activeStates_iff inst t.col).mpr (Or.inr (Or.inr ⟨L, hL, t, ht, Or.inr rfl⟩))⟩
 
 theorem activeStates_src_lt (inst : ModSparseROABP) :
     inst.activeStates.idxOf inst.src < inst.activeStates.length :=

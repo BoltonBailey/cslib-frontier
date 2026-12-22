@@ -82,8 +82,8 @@ private theorem reduceMod_layer_map {n w p : ℕ} (hp : 0 < p) (v : ℕ)
 theorem reduceMod_toMvPolynomial {inst : IntSparseROABP} {p : ℕ} (hp : 0 < p) :
     (inst.reduceMod p).toMvPolynomial =
       MvPolynomial.map (Int.castRingHom (ZMod p)) inst.toIntMvPolynomial := by
-  unfold ModSparseROABP.toMvPolynomial IntSparseROABP.toIntMvPolynomial IntSparseROABP.reduceMod
-  dsimp only
+  dsimp only [ModSparseROABP.toMvPolynomial, IntSparseROABP.toIntMvPolynomial,
+    IntSparseROABP.reduceMod]
   by_cases h : inst.src < inst.width ∧ inst.snk < inst.width
   · simp only [h.left, h.right, and_self, ↓reduceDIte]
     have hmat :
@@ -95,12 +95,14 @@ theorem reduceMod_toMvPolynomial {inst : IntSparseROABP} {p : ℕ} (hp : 0 < p) 
             sparseIntLayerMvMatrix inst.numVars inst.width pair.fst pair.snd).prod := by
       rw [map_list_prod, List.map_map]
       congr 1
-      refine List.ext_getElem (by simp) fun i hi1 _ => ?_
+      refine List.ext_getElem (by simp) fun i _ _ => ?_
       simp only [List.getElem_map, List.getElem_zip, Function.comp_apply]
       exact reduceMod_layer_map hp _ _
     have hent := congrFun (congrFun hmat ⟨inst.src, h.left⟩) ⟨inst.snk, h.right⟩
-    simpa only [RingHom.mapMatrix_apply, Matrix.map_apply] using hent
+    simp only [RingHom.mapMatrix_apply, Matrix.map_apply] at hent
+    exact hent
   · simp only [h, ↓reduceDIte, map_zero]
+    rfl
 
 /-! ## Coefficient magnitude bounds -/
 
@@ -109,15 +111,11 @@ private theorem sum_natAbs_lt_two_pow_size (xs : List ℕ) :
   induction xs with
   | nil => simp
   | cons a xs ih =>
-    simp only [List.sum_cons, List.map_cons, pow_add]
+    simp only [List.sum_cons, List.map_cons, pow_add, pow_succ]
     have ha : a < 2 ^ a.size := Nat.lt_size_self a
     have h1 : 1 ≤ 2 ^ a.size := Nat.one_le_two_pow
     have h2 : 1 ≤ 2 ^ (xs.map fun a => a.size + 1).sum := Nat.one_le_two_pow
-    rw [pow_succ]
-    have hmul : 2 ^ a.size + 2 ^ (xs.map fun a => a.size + 1).sum ≤
-        2 ^ a.size * 2 * 2 ^ (xs.map fun a => a.size + 1).sum := by
-      nlinarith
-    exact lt_of_lt_of_le (Nat.add_lt_add ha ih) hmul
+    nlinarith
 
 private theorem evalSparseIntLayer_coeff_natAbs_lt (inst : IntSparseROABP)
     {L : List SparseIntCellTerm} (hL : L ∈ inst.layers) (r c : Fin inst.width) (e : ℕ) :
@@ -144,9 +142,8 @@ private theorem evalSparseIntLayer_coeff_natAbs_lt (inst : IntSparseROABP)
       2 ^ (L.map fun t => t.coeff.natAbs.size + 1).sum := by
     simpa [List.map_map, Function.comp_def] using
       sum_natAbs_lt_two_pow_size (L.map fun t => t.coeff.natAbs)
-  have hle_B : (L.map fun t => t.coeff.natAbs.size + 1).sum ≤ intCoeffBitBudget inst :=
-    List.le_sum_of_mem (List.mem_map_of_mem hL)
-  exact lt_of_le_of_lt hsum_le (lt_of_lt_of_le hlt_L (Nat.pow_le_pow_right (by decide) hle_B))
+  exact lt_of_le_of_lt hsum_le (lt_of_lt_of_le hlt_L
+    (Nat.pow_le_pow_right (by decide) (List.le_sum_of_mem (List.mem_map_of_mem hL))))
 
 private theorem matrixList_prod_natAbs_lt {w B : ℕ}
     (As : List (Matrix (Fin w) (Fin w) ℤ))
@@ -160,18 +157,12 @@ private theorem matrixList_prod_natAbs_lt {w B : ℕ}
     have hA := hAs A List.mem_cons_self
     have hBs := fun q => ih (fun X hX => hAs X (List.mem_cons_of_mem A hX)) q c
     rw [List.prod_cons, Matrix.mul_apply, List.length_cons]
-    have habs : (∑ q : Fin w, A r q * Bs.prod q c).natAbs ≤
-        ∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs :=
-      (Int.natAbs_sum_le _ _).trans (by simp [Int.natAbs_mul])
-    have hsum_le :
-        (∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs) ≤
-        w * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) := by
-      calc ∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs
-          ≤ ∑ _q : Fin w, (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) :=
-            Finset.sum_le_sum fun q _ => Nat.mul_le_mul (hA r q).le (hBs q).le
-        _ = w * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) := by simp
     calc (∑ q : Fin w, A r q * Bs.prod q c).natAbs
-        ≤ w * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) := habs.trans hsum_le
+        ≤ ∑ q : Fin w, (A r q).natAbs * (Bs.prod q c).natAbs :=
+          (Int.natAbs_sum_le _ _).trans (by simp [Int.natAbs_mul])
+      _ ≤ ∑ _q : Fin w, (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) :=
+          Finset.sum_le_sum fun q _ => Nat.mul_le_mul (hA r q).le (hBs q).le
+      _ = w * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) := by simp
       _ < 2 ^ w.size * (2 ^ B * 2 ^ (Bs.length * (w.size + B) + 1)) :=
           Nat.mul_lt_mul_of_pos_right (Nat.lt_size_self w) (by positivity)
       _ = 2 ^ ((Bs.length + 1) * (w.size + B) + 1) := by
@@ -204,8 +195,6 @@ private theorem toRatMvPolynomial_eq_roabpProd (inst : IntSparseROABP) (hwf : in
         ⟨inst.src, hwf.src_lt⟩ ⟨inst.snk, hwf.snk_lt⟩ := by
   simp only [IntSparseROABP.toRatMvPolynomial, IntSparseROABP.toIntMvPolynomial,
     hwf.src_lt, hwf.snk_lt, and_self, ↓reduceDIte, roabpProd]
-  have hlen1 : (inst.order.zip inst.layers).length = inst.order.length := by
-    rw [List.length_zip, hwf.order_length_eq, Nat.min_self]
   have hmat :
       (MvPolynomial.map (Int.castRingHom ℚ)).mapMatrix
         ((inst.order.zip inst.layers).map fun pair =>
@@ -214,8 +203,8 @@ private theorem toRatMvPolynomial_eq_roabpProd (inst : IntSparseROABP) (hwf : in
         (Polynomial.aeval (X i : MvPolynomial (Fin inst.numVars) ℚ))).prod := by
     rw [map_list_prod, List.map_map]
     congr 1
-    refine List.ext_getElem (by simp [hlen1, intSparseVarOrder]) fun k hk1 _ => ?_
-    have hk : k < inst.order.length := by simpa [hlen1] using hk1
+    refine List.ext_getElem (by grind [intSparseVarOrder, hwf.order_length_eq]) fun k hk1 _ => ?_
+    have hk : k < inst.order.length := by grind [hwf.order_length_eq]
     have hkL : k < inst.layers.length := hwf.order_length_eq ▸ hk
     have hmem : inst.order[k] ∈ inst.order := List.getElem_mem hk
     have hv : inst.order[k] < inst.numVars := hwf.order_lt _ hmem
@@ -223,17 +212,15 @@ private theorem toRatMvPolynomial_eq_roabpProd (inst : IntSparseROABP) (hwf : in
     simp only [List.getElem_map, List.getElem_zip, intSparseVarOrder, List.getElem_attach,
       Function.comp_apply]
     refine Matrix.ext fun r c => ?_
-    rw [RingHom.mapMatrix_apply, Matrix.map_apply, Matrix.map_apply]
-    simp only [sparseIntLayerMvMatrix, hv, ↓reduceDIte, Matrix.map_apply]
-    simp only [intSparseToRatLayers, hmem, ↓reduceIte, hidx]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkL, Option.getD_some,
-      Matrix.map_apply]
+    simp only [RingHom.mapMatrix_apply, Matrix.map_apply, sparseIntLayerMvMatrix, hv, ↓reduceDIte,
+      intSparseToRatLayers, hmem, ↓reduceIte, hidx, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hkL, Option.getD_some]
     generalize evalSparseIntLayer inst.width inst.layers[k] r c = p
     induction p using Polynomial.induction_on' with
     | add p₁ p₂ hp₁ hp₂ => simp [hp₁, hp₂]
     | monomial e a => simp [Polynomial.aeval_monomial, algebraMap_eq]
-  have hent := congrFun (congrFun hmat ⟨inst.src, hwf.src_lt⟩) ⟨inst.snk, hwf.snk_lt⟩
-  simpa only [RingHom.mapMatrix_apply, Matrix.map_apply] using hent
+  simpa only [RingHom.mapMatrix_apply, Matrix.map_apply] using
+    congrFun (congrFun hmat ⟨inst.src, hwf.src_lt⟩) ⟨inst.snk, hwf.snk_lt⟩
 
 theorem toIntMvPolynomial_coeff_lt (inst : IntSparseROABP) (hwf : inst.WellFormed)
     (m : Fin inst.numVars →₀ ℕ) :
@@ -246,40 +233,36 @@ theorem toIntMvPolynomial_coeff_lt (inst : IntSparseROABP) (hwf : inst.WellForme
       MvPolynomial.coeff_map]
     rfl
   by_cases hall : ∀ i ∉ lFin, m i = 0
-  · -- When `m` is supported on `lFin`, realize the coefficient as an integer matrix product.
-    rw [coeff_roabpProd Mq (intSparseVarOrder_nodup inst hwf) m hall] at hcast_coeff
+  · rw [coeff_roabpProd Mq (intSparseVarOrder_nodup inst hwf) m hall] at hcast_coeff
     let As : List (Matrix (Fin inst.width) (Fin inst.width) ℤ) :=
       (inst.order.zip inst.layers).map fun pair =>
         if hv : pair.fst < inst.numVars then
           (evalSparseIntLayer inst.width pair.snd).map fun p => p.coeff (m ⟨pair.fst, hv⟩)
         else 0
-    have hAs_len : As.length = inst.layers.length := by simp [As, hwf.order_length_eq]
+    have hAs_len : As.length = inst.layers.length := by grind [hwf.order_length_eq]
+    have hmat :
+        (Int.castRingHom ℚ).mapMatrix As.prod =
+          (lFin.map fun i => layerCoeff Mq i (m i)).prod := by
+      rw [map_list_prod]
+      congr 1
+      refine List.ext_getElem (by grind [intSparseVarOrder, hwf.order_length_eq])
+        fun k hk1 _ => ?_
+      have hk : k < inst.order.length := by grind [hwf.order_length_eq]
+      have hmem : inst.order[k] ∈ inst.order := List.getElem_mem hk
+      have hv : inst.order[k] < inst.numVars := hwf.order_lt _ hmem
+      have hidx : inst.order.idxOf inst.order[k] = k := hwf.order_nodup.idxOf_getElem k hk
+      simp only [As, lFin, intSparseVarOrder, List.getElem_map, List.getElem_zip,
+        List.getElem_attach]
+      refine Matrix.ext fun r c => ?_
+      simp only [RingHom.mapMatrix_apply, Matrix.map_apply, layerCoeff, hv, ↓reduceDIte, Mq,
+        intSparseToRatLayers, hmem, ↓reduceIte, hidx, List.getD_eq_getElem?_getD,
+        List.getElem?_eq_getElem (hwf.order_length_eq ▸ hk), Option.getD_some,
+        Polynomial.coeff_map]
     have hAs_eq : ((As.prod ⟨inst.src, hwf.src_lt⟩ ⟨inst.snk, hwf.snk_lt⟩ : ℤ) : ℚ) =
         (lFin.map fun i => layerCoeff Mq i (m i)).prod
           ⟨inst.src, hwf.src_lt⟩ ⟨inst.snk, hwf.snk_lt⟩ := by
-      have hmat :
-          (Int.castRingHom ℚ).mapMatrix As.prod =
-            (lFin.map fun i => layerCoeff Mq i (m i)).prod := by
-        rw [map_list_prod]
-        congr 1
-        have hlen1 : (inst.order.zip inst.layers).length = inst.order.length := by
-          rw [List.length_zip, hwf.order_length_eq, Nat.min_self]
-        refine List.ext_getElem (by simp [As, hlen1, lFin, intSparseVarOrder]) fun k hk1 _ => ?_
-        have hk : k < inst.order.length := by simpa [As, hlen1] using hk1
-        have hkL : k < inst.layers.length := hwf.order_length_eq ▸ hk
-        have hmem : inst.order[k] ∈ inst.order := List.getElem_mem hk
-        have hv : inst.order[k] < inst.numVars := hwf.order_lt _ hmem
-        have hidx : inst.order.idxOf inst.order[k] = k := hwf.order_nodup.idxOf_getElem k hk
-        simp only [As, lFin, intSparseVarOrder, List.getElem_map, List.getElem_zip,
-          List.getElem_attach]
-        refine Matrix.ext fun r c => ?_
-        rw [RingHom.mapMatrix_apply, Matrix.map_apply, layerCoeff]
-        simp only [hv, ↓reduceDIte, Matrix.map_apply]
-        simp only [Mq, intSparseToRatLayers, hmem, ↓reduceIte, hidx]
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hkL, Option.getD_some,
-          Matrix.map_apply, Polynomial.coeff_map]
-      have hent := congrFun (congrFun hmat ⟨inst.src, hwf.src_lt⟩) ⟨inst.snk, hwf.snk_lt⟩
-      simpa only [RingHom.mapMatrix_apply, Matrix.map_apply, Int.coe_castRingHom] using hent
+      simpa only [RingHom.mapMatrix_apply, Matrix.map_apply, Int.coe_castRingHom] using
+        congrFun (congrFun hmat ⟨inst.src, hwf.src_lt⟩) ⟨inst.snk, hwf.snk_lt⟩
     rw [Int.cast_injective (hcast_coeff.trans hAs_eq.symm)]
     have hbd := matrixList_prod_natAbs_lt As (fun A hA r c => by
       obtain ⟨⟨v, L⟩, hvL, rfl⟩ := List.mem_map.mp hA
@@ -288,8 +271,7 @@ theorem toIntMvPolynomial_coeff_lt (inst : IntSparseROABP) (hwf : inst.WellForme
       exact evalSparseIntLayer_coeff_natAbs_lt inst (List.of_mem_zip hvL).2 r c (m ⟨v, hv⟩))
       ⟨inst.src, hwf.src_lt⟩ ⟨inst.snk, hwf.snk_lt⟩
     simpa only [hAs_len, crtNumPrimes] using hbd
-  · -- Outside the variables visited by `lFin`, the coefficient vanishes identically.
-    push Not at hall
+  · push Not at hall
     obtain ⟨i, hi, hmi⟩ := hall
     rw [coeff_roabpProd_eq_zero Mq lFin hi hmi] at hcast_coeff
     have h0 : inst.toIntMvPolynomial.coeff m = 0 :=
@@ -298,20 +280,9 @@ theorem toIntMvPolynomial_coeff_lt (inst : IntSparseROABP) (hwf : inst.WellForme
     positivity
 
 theorem toRatMvPolynomial_eq_zero_iff_toIntMvPolynomial (inst : IntSparseROABP) :
-    inst.toRatMvPolynomial = 0 ↔ inst.toIntMvPolynomial = 0 := by
-  constructor
-  · intro h
-    ext m
-    have hm : ((inst.toIntMvPolynomial.coeff m : ℤ) : ℚ) = 0 := by
-      have h1 := MvPolynomial.coeff_map (Int.castRingHom ℚ) inst.toIntMvPolynomial m
-      have h2 := congrArg (fun f : MvPolynomial (Fin inst.numVars) ℚ => f.coeff m) h
-      have h3 : (MvPolynomial.map (Int.castRingHom ℚ) inst.toIntMvPolynomial).coeff m = 0 := by
-        simpa [IntSparseROABP.toRatMvPolynomial] using h2
-      simpa [Int.coe_castRingHom] using h1.symm.trans h3
-    exact Int.cast_injective (by
-      simpa only [AddMonoidAlgebra.coeff_zero, zero_apply, Int.cast_zero] using hm)
-  · intro h
-    simp [IntSparseROABP.toRatMvPolynomial, h]
+    inst.toRatMvPolynomial = 0 ↔ inst.toIntMvPolynomial = 0 :=
+  map_eq_zero_iff (MvPolynomial.map (Int.castRingHom ℚ))
+    (MvPolynomial.map_injective _ Int.cast_injective)
 
 theorem two_pow_crtNumPrimes_le_prod_primesLE (inst : IntSparseROABP) :
     2 ^ crtNumPrimes inst ≤ ∏ p ∈ Nat.primesLE (crtPrimeBound inst), p := by

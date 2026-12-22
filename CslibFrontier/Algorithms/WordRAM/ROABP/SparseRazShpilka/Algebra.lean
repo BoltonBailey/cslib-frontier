@@ -75,23 +75,15 @@ private theorem coeff_mul_X_pow_add_single {S : Set (Fin n)} {j : Fin n} (hj : j
     (p * (X j : MvPolynomial (Fin n) F) ^ e).coeff (μ + Finsupp.single j e₀) =
       if e = e₀ then p.coeff μ else 0 := by
   classical
-  have hμ'_j : (μ + Finsupp.single j e₀) j = e₀ := by
-    simp [hμj]
   have hμ'_erase : (μ + Finsupp.single j e₀).erase j = μ := by
     ext i
-    by_cases hij : i = j
-    · subst hij
-      simp [hμj]
-    · simp [Finsupp.erase_ne hij]
+    by_cases hij : i = j <;> simp [hij, hμj]
   have haeval : (X j : MvPolynomial (Fin n) F) ^ e =
       Polynomial.aeval (X j : MvPolynomial (Fin n) F) ((Polynomial.X : Polynomial F) ^ e) := by
     simp
-  rw [mul_comm p, haeval, coeff_aeval_X_mul_of_mem_supported hj _ hp, hμ'_j, hμ'_erase,
+  rw [mul_comm p, haeval, coeff_aeval_X_mul_of_mem_supported hj _ hp, hμ'_erase,
     Polynomial.coeff_X_pow]
-  by_cases h : e = e₀
-  · subst h
-    simp
-  · simp [h, Ne.symm h]
+  by_cases h : e = e₀ <;> simp [h, hμj, Ne.symm]
 
 /-- Active-exponent linear independence across a read-once layer: multiplying linearly independent
 polynomials supported away from variable `j` by distinct powers `X j ^ e` preserves linear
@@ -105,40 +97,25 @@ theorem linearIndependent_mul_X_pow_of_notMem {k : ℕ}
   classical
   rw [Fintype.linearIndependent_iff]
   intro c hc ⟨u₀, m₀⟩
-  -- Isolate the slice `g = ∑ u, c (u, m₀) • p u` at exponent `exps[m₀]` and show `g = 0`.
   let g : MvPolynomial (Fin n) F := ∑ u : Fin k, c (u, m₀) • p u
   have hg_supp : g ∈ supported F S :=
     Subalgebra.sum_mem _ fun u _ => Subalgebra.smul_mem _ (hp_supp u) _
   have hg_zero : g = 0 := by
     ext μ
-    rw [AddMonoidAlgebra.coeff_zero]
+    rw [AddMonoidAlgebra.coeff_zero, zero_apply]
     by_cases hμj : μ j = 0
-    · let μ' : Fin n →₀ ℕ := μ + Finsupp.single j exps[m₀.val]
-      have hcoeff0 : (∑ u : Fin k, ∑ m : Fin exps.length,
-          (c (u, m) • (p u * (X j : MvPolynomial (Fin n) F) ^ exps[m.val])).coeff μ') = 0 := by
-        have h1 := congrArg (fun f => f.coeff μ') hc
-        rw [Fintype.sum_prod_type] at h1
-        simpa only [MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_zero,
-          zero_apply] using h1
-      have hsum_eq : (∑ u : Fin k, ∑ m : Fin exps.length,
-          (c (u, m) • (p u * (X j : MvPolynomial (Fin n) F) ^ exps[m.val])).coeff μ') =
-          g.coeff μ := by
-        simp only [g, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul, smul_apply,
-          smul_eq_mul]
-        refine Finset.sum_congr rfl fun u _ => ?_
-        have hterm (m : Fin exps.length) :
-            c (u, m) * (p u * (X j : MvPolynomial (Fin n) F) ^ exps[m.val]).coeff μ' =
-              if m = m₀ then c (u, m₀) * (p u).coeff μ else 0 := by
-          rw [coeff_mul_X_pow_add_single hj (hp_supp u) hμj]
-          by_cases hm : m = m₀
-          · subst hm
-            simp
-          · have hne : exps[m.val] ≠ exps[m₀.val] := fun heq =>
-              hm (Fin.ext ((List.Nodup.getElem_inj_iff hexps).1 heq))
-            simp [hm, hne]
-        simp_rw [hterm]
-        simp
-      exact hsum_eq.symm.trans hcoeff0
+    · have h1 := congrArg (·.coeff (μ + Finsupp.single j exps[m₀.val])) hc
+      simp only [Fintype.sum_prod_type, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul,
+        smul_apply, smul_eq_mul, AddMonoidAlgebra.coeff_zero, zero_apply] at h1
+      rw [← h1]
+      simp only [g, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_smul, smul_apply, smul_eq_mul]
+      refine Finset.sum_congr rfl fun u _ => Eq.symm <|
+        (Finset.sum_eq_single m₀ ?_ fun h => (h (Finset.mem_univ _)).elim).trans ?_
+      · intro m _ hm
+        have hne : exps[m.val] ≠ exps[m₀.val] := fun heq =>
+          hm (Fin.ext ((List.Nodup.getElem_inj_iff hexps).1 heq))
+        simp [coeff_mul_X_pow_add_single hj (hp_supp u) hμj, hne]
+      · simp [coeff_mul_X_pow_add_single hj (hp_supp u) hμj]
     · exact coeff_eq_zero_of_mem_supported_of_notMem hj hg_supp hμj
   exact Fintype.linearIndependent_iff.mp hp_ind (fun u => c (u, m₀)) hg_zero u₀
 
@@ -148,10 +125,12 @@ end ActiveExponentIndependence
 
 section BooleanQuotient
 
+@[local simp]
 private theorem boolReducePoly_eval_zero {R : Type*} [CommRing R] (p : Polynomial R) :
     (boolReducePoly p).eval 0 = p.eval 0 := by
   simp [boolReducePoly]
 
+@[local simp]
 private theorem boolReducePoly_eval_one {R : Type*} [CommRing R] (p : Polynomial R) :
     (boolReducePoly p).eval 1 = p.eval 1 := by
   simp [boolReducePoly]
@@ -171,16 +150,12 @@ private theorem eval_roabpProd_boolReduceLayers
     eval (fun i => if b i then (1 : F) else 0) (roabpProd (boolReduceLayers M) l s t) =
       eval (fun i => if b i then (1 : F) else 0) (roabpProd M l s t) := by
   rw [eval_roabpProd, eval_roabpProd]
-  have hlist :
+  suffices h :
       (l.map fun i => (boolReduceLayers M i).map (Polynomial.eval (if b i then (1 : F) else 0))) =
-      (l.map fun i => (M i).map (Polynomial.eval (if b i then (1 : F) else 0))) := by
-    refine List.map_congr_left fun i _ => ?_
-    ext r c
-    simp only [boolReduceLayers, Matrix.map_apply]
-    cases b i
-    · simpa using boolReducePoly_eval_zero (M i r c)
-    · simpa using boolReducePoly_eval_one (M i r c)
-  rw [hlist]
+      (l.map fun i => (M i).map (Polynomial.eval (if b i then (1 : F) else 0))) by
+    rw [h]
+  refine List.map_congr_left fun i _ => Matrix.ext fun r c => ?_
+  cases b i <;> simp [boolReduceLayers]
 
 private theorem roabpProd_boolReduceLayers_multilinear
     (M : Fin n → Matrix (Fin w) (Fin w) (Polynomial F)) {l : List (Fin n)} (hl : l.Nodup)
@@ -256,7 +231,6 @@ private theorem sum_boolSubcube_matrixProd
         (l.attach.map fun x => A x.val (b ⟨x.val, hU x.val x.property⟩)).prod) =
         (2 : F) ^ (U.card - l.length) • (l.map fun i => A i false + A i true).prod
   | [], U, _, _ => by
-    rw [List.attach_nil, List.map_nil, List.prod_nil, List.length_nil, Nat.sub_zero]
     ext r c
     simp [nsmul_eq_mul]
   | i :: l', U, hl, hU => by
@@ -267,34 +241,21 @@ private theorem sum_boolSubcube_matrixProd
     have hU' : ∀ j ∈ l', j ∈ U' := fun j hj =>
       Finset.mem_erase.mpr ⟨fun hji => hil' (hji ▸ hj), hU j (List.mem_cons_of_mem i hj)⟩
     have hcard : U.card - (i :: l').length = U'.card - l'.length := by
-      have hcu : U'.card + 1 = U.card := by
-        simpa [U'] using Finset.card_erase_add_one hiU
-      simp only [List.length_cons]
-      omega
-    -- Peel off variable `i` via `boolAssignSplitEquiv` and factor its two Boolean values.
+      have := Finset.card_erase_add_one hiU
+      grind
     have hsum :
         (∑ b : {x : Fin n // x ∈ U} → Bool,
           ((i :: l').attach.map fun x => A x.val (b ⟨x.val, hU x.val x.property⟩)).prod) =
         ∑ p : Bool × ({x : Fin n // x ∈ U'} → Bool),
           A i p.fst *
-            (l'.attach.map fun x => A x.val (p.snd ⟨x.val, hU' x.val x.property⟩)).prod := by
-      refine Fintype.sum_equiv (boolAssignSplitEquiv hiU) _ _ fun b => ?_
-      rw [List.attach_cons, List.map_cons, List.prod_cons, List.map_map]
-      rfl
+            (l'.attach.map fun x => A x.val (p.snd ⟨x.val, hU' x.val x.property⟩)).prod :=
+      Fintype.sum_equiv (boolAssignSplitEquiv hiU) _ _ fun b => by
+        rw [List.attach_cons, List.map_cons, List.prod_cons, List.map_map]
+        rfl
     rw [hsum, Fintype.sum_prod_type]
-    have hfactor :
-        (∑ x : Bool, ∑ b' : {y : Fin n // y ∈ U'} → Bool,
-          A i x * (l'.attach.map fun y => A y.val (b' ⟨y.val, hU' y.val y.property⟩)).prod) =
-        (∑ x : Bool, A i x) *
-          (∑ b' : {y : Fin n // y ∈ U'} → Bool,
-            (l'.attach.map fun y => A y.val (b' ⟨y.val, hU' y.val y.property⟩)).prod) := by
-      rw [Finset.sum_mul]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Finset.mul_sum]
-    rw [hfactor, sum_boolSubcube_matrixProd A l' U' hl' hU', hcard]
-    have hbool : (∑ x : Bool, A i x) = A i false + A i true := by
-      simp [add_comm]
-    rw [hbool, List.map_cons, List.prod_cons, Matrix.mul_smul]
+    simp_rw [← Finset.mul_sum, ← Finset.sum_mul, sum_boolSubcube_matrixProd A l' U' hl' hU', hcard]
+    simp only [Fintype.sum_bool, add_comm (A i true), List.map_cons, List.prod_cons,
+      Matrix.mul_smul]
 
 /-- Exact hypercube `#SAT` sum contraction for a read-once oblivious ABP over any field. -/
 theorem sum_boolCube_eval_roabpProd
@@ -306,11 +267,7 @@ theorem sum_boolCube_eval_roabpProd
         ((l.map fun i => (M i).map (fun p => p.eval 0 + p.eval 1)).prod s t) := by
   let A : Fin n → Bool → Matrix (Fin w) (Fin w) F :=
     fun i x => (M i).map (Polynomial.eval (if x then (1 : F) else 0))
-  have hEval (b : Fin n → Bool) :
-      eval (fun i => if b i then (1 : F) else 0) (roabpProd M l s t) =
-        (l.map fun i => A i (b i)).prod s t :=
-    eval_roabpProd M l (fun i => if b i then (1 : F) else 0) s t
-  simp_rw [hEval]
+  simp_rw [eval_roabpProd]
   rw [← Matrix.sum_apply]
   let e : (Fin n → Bool) ≃ ({x : Fin n // x ∈ (Finset.univ : Finset (Fin n))} → Bool) :=
     { toFun := fun b x => b x.val
@@ -320,19 +277,12 @@ theorem sum_boolCube_eval_roabpProd
   have hsum :
       (∑ b : Fin n → Bool, (l.map fun i => A i (b i)).prod) =
       ∑ b : {x : Fin n // x ∈ (Finset.univ : Finset (Fin n))} → Bool,
-        (l.attach.map fun x => A x.val (b ⟨x.val, Finset.mem_univ x.val⟩)).prod := by
-    refine Fintype.sum_equiv e _ _ fun b => ?_
-    congr 1
-    refine List.ext_getElem (by simp) fun k hk1 hk2 => by simp [e]
+        (l.attach.map fun x => A x.val (b ⟨x.val, Finset.mem_univ x.val⟩)).prod :=
+    Fintype.sum_equiv e _ _ fun b => congrArg List.prod
+      (List.ext_getElem (by simp) fun _ _ _ => by simp [e])
   rw [hsum, sum_boolSubcube_matrixProd A l Finset.univ hl (fun i _ => Finset.mem_univ i)]
   simp only [Finset.card_univ, Fintype.card_fin, Matrix.smul_apply, smul_eq_mul]
-  have hlist :
-      (l.map fun i => A i false + A i true) =
-      (l.map fun i => (M i).map (fun p => p.eval 0 + p.eval 1)) := by
-    refine List.map_congr_left fun i _ => ?_
-    ext r c
-    simp [A]
-  rw [hlist]
+  congr 4
 
 end BooleanQuotient
 
@@ -346,8 +296,7 @@ private theorem boolReducePoly_add {R : Type*} [CommRing R] (a b : Polynomial R)
 private theorem boolReducePoly_monomial_of_ne_zero {R : Type*} [CommRing R] {e : ℕ}
     (he : e ≠ 0) (c : R) :
     boolReducePoly (Polynomial.monomial e c) = Polynomial.monomial 1 c := by
-  unfold boolReducePoly
-  rw [Polynomial.eval_monomial, Polynomial.eval_monomial, zero_pow he, mul_zero, one_pow, mul_one,
+  simp only [boolReducePoly, Polynomial.eval_monomial, zero_pow he, mul_zero, one_pow, mul_one,
     sub_zero, map_zero, zero_add]
   simpa only [pow_one] using Polynomial.C_mul_X_pow_eq_monomial (n := 1) (a := c)
 
@@ -356,8 +305,7 @@ private theorem evalSparseNatLayer_boolReduce (p w : ℕ) (terms : List SparseNa
       (evalSparseNatLayer p w terms).map boolReducePoly := by
   induction terms with
   | nil =>
-    refine Matrix.ext fun r c => ?_
-    simp [evalSparseNatLayer, boolReducePoly]
+    exact Matrix.ext fun _ _ => by simp [evalSparseNatLayer, boolReducePoly]
   | cons t ts ih =>
     refine Matrix.ext fun r c => ?_
     have ihrc := congrFun (congrFun ih r) c
@@ -366,10 +314,9 @@ private theorem evalSparseNatLayer_boolReduce (p w : ℕ) (terms : List SparseNa
     rw [ihrc, boolReducePoly_add]
     congr 1
     by_cases hrc : t.row = r.val ∧ t.col = c.val
-    · simp only [hrc, and_self, ↓reduceIte]
-      by_cases he : t.exp = 0
-      · simp [he, boolReducePoly, Polynomial.single_eq_monomial]
-      · simp only [he, ↓reduceIte]
+    · by_cases he : t.exp = 0
+      · simp [hrc, he, boolReducePoly, Polynomial.single_eq_monomial]
+      · simp only [hrc, and_self, he, ↓reduceIte]
         exact (boolReducePoly_monomial_of_ne_zero he (t.coeff : ZMod p)).symm
     · simp [hrc, boolReducePoly]
 
@@ -385,12 +332,9 @@ private def modSparseVarOrder (inst : ModSparseROABP) (hwf : inst.WellFormed) :
   inst.order.attach.map fun x => ⟨x.val, hwf.order_lt x.val x.property⟩
 
 private theorem modSparseVarOrder_nodup (inst : ModSparseROABP) (hwf : inst.WellFormed) :
-    (modSparseVarOrder inst hwf).Nodup := by
-  unfold modSparseVarOrder
-  have h1 : inst.order.attach.Nodup := List.nodup_attach.mpr hwf.order_nodup
-  refine List.Nodup.map ?_ h1
-  intro a b hab
-  exact Subtype.ext (congrArg Fin.val hab)
+    (modSparseVarOrder inst hwf).Nodup :=
+  List.Nodup.map (fun _ _ hab => Subtype.ext (congrArg Fin.val hab))
+    (List.nodup_attach.mpr hwf.order_nodup)
 
 private theorem list_zip_map_eq_attach_map {α β : Type*} {numVars : ℕ}
     {order : List ℕ} {layers : List α} (hlen : order.length = layers.length)
@@ -400,10 +344,9 @@ private theorem list_zip_map_eq_attach_map {α β : Type*} {numVars : ℕ}
       f (order[k], layers[k]'(hlen ▸ hk)) = g ⟨order[k], hvars _ (List.getElem_mem hk)⟩) :
     (order.zip layers).map f =
       (order.attach.map fun x => ⟨x.val, hvars x.val x.property⟩).map g := by
-  have hlen1 : (order.zip layers).length = order.length := by
-    rw [List.length_zip, hlen, Nat.min_self]
+  have hlen1 : (order.zip layers).length = order.length := by grind
   refine List.ext_getElem (by simp [hlen1]) fun k hk1 _ => ?_
-  have hk : k < order.length := by simpa [hlen1] using hk1
+  have hk : k < order.length := by grind
   simp only [List.getElem_map, List.getElem_zip, List.getElem_attach]
   exact hstep k hk
 
@@ -433,33 +376,20 @@ private theorem modSparseToLayers_boolReduce (inst : ModSparseROABP) :
   funext i
   dsimp only [modSparseToLayers, ModSparseROABP.boolReduce, boolReduceLayers]
   by_cases h : i.val ∈ inst.order
-  · simp only [h, ↓reduceIte]
-    by_cases hk : inst.order.idxOf i.val < inst.layers.length
-    · have hk' : inst.order.idxOf i.val <
-          (inst.layers.map (List.map boolReduceNatTerm)).length := by
-        simpa using hk
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk,
-        List.getElem?_eq_getElem hk', Option.getD_some, List.getElem_map]
-      exact evalSparseNatLayer_boolReduce inst.modulus inst.width
-        inst.layers[inst.order.idxOf i.val]
-    · have hk' : ¬ inst.order.idxOf i.val <
-          (inst.layers.map (List.map boolReduceNatTerm)).length := by
-        simpa using hk
-      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hk),
-        List.getElem?_eq_none (Nat.le_of_not_lt hk'), Option.getD_none]
+  · simp only [h, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_map]
+    cases inst.layers[inst.order.idxOf i.val]? with
+    | some L => exact evalSparseNatLayer_boolReduce inst.modulus inst.width L
+    | none =>
+      simp only [Option.map_none, Option.getD_none]
       have hnil := evalSparseNatLayer_boolReduce inst.modulus inst.width []
-      rw [List.map_nil] at hnil
-      exact hnil
+      rwa [List.map_nil] at hnil
   · simp only [h, ↓reduceIte]
     refine Matrix.ext fun r c => ?_
     change (1 : Matrix (Fin inst.width) (Fin inst.width) (Polynomial (ZMod inst.modulus))) r c =
       boolReducePoly
         ((1 : Matrix (Fin inst.width) (Fin inst.width) (Polynomial (ZMod inst.modulus))) r c)
     rw [Matrix.one_apply]
-    by_cases hrc : r = c
-    · subst hrc
-      simp [boolReducePoly]
-    · simp [hrc, boolReducePoly]
+    split_ifs <;> simp [boolReducePoly]
 
 /-- `ModSparseROABP.boolReduce` preserves structural well-formedness. -/
 theorem ModSparseROABP.WellFormed.boolReduce {inst : ModSparseROABP} (hwf : inst.WellFormed) :

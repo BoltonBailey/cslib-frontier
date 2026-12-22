@@ -386,21 +386,19 @@ theorem isRandFree_sparseRazShpilkaCode : sparseRazShpilkaCode.IsRandFree := by
   ∀ i j : Fin w, mem (base + i.val * w + j.val) = M i j
 
 /-- Memory `mem₁` agrees with `mem₀` everywhere outside `[lo, hi)`. -/
-@[expose] def FrameOutside (lo hi : ℕ) (mem₀ mem₁ : ℕ → ℕ) : Prop :=
+@[expose, scoped grind =] def FrameOutside (lo hi : ℕ) (mem₀ mem₁ : ℕ → ℕ) : Prop :=
   ∀ a, ¬(lo ≤ a ∧ a < hi) → mem₁ a = mem₀ a
 
 theorem vecMem_frame {mem₀ mem₁ : ℕ → ℕ} {base len lo hi : ℕ} {v : Fin len → ℕ}
     (hv : VecMem mem₀ base len v) (hf : FrameOutside lo hi mem₀ mem₁)
-    (hdisj : base + len ≤ lo ∨ hi ≤ base) : VecMem mem₁ base len v := by
-  intro i
+    (hdisj : base + len ≤ lo ∨ hi ≤ base) : VecMem mem₁ base len v := fun i => by
   rw [hf (base + i.val) (by omega)]
   exact hv i
 
 theorem matMem_frame {mem₀ mem₁ : ℕ → ℕ} {base w lo hi : ℕ}
     {M : Matrix (Fin w) (Fin w) ℕ} (hM : MatMem mem₀ base w M)
     (hf : FrameOutside lo hi mem₀ mem₁) (hdisj : base + w * w ≤ lo ∨ hi ≤ base) :
-    MatMem mem₁ base w M := by
-  intro i j
+    MatMem mem₁ base w M := fun i j => by
   have hlt := List.mul_add_lt_sq i.isLt j.isLt
   rw [hf (base + i.val * w + j.val) (by omega)]
   exact hM i j
@@ -434,6 +432,7 @@ structure CoreRegs (p w workBase : ℕ) (x : Data 28) : Prop where
   hwm : x.regs wMatBase = workBase + 2 * w + 2 * (w * w)
 
 /-- Combined single-word arithmetic and workspace fit contract for `sparseRazShpilkaCode`. -/
+@[wram_arith]
 abbrev WordFit (ω p w workBase : ℕ) : Prop :=
   Fits ω (p * p + 4 * p + workBase + 2 * w + 3 * (w * w) + 31)
 
@@ -453,23 +452,16 @@ theorem zeroSliceCode_spec {ω base len : ℕ} (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold zeroSliceCode
   wram_exec * [hz]
-  refine WP.loop_count (N := len) (T := 3) P (by decide) (by wram_simp [hl])
-    (by
-      wram_simp
-      exact Nat.zero_le _)
-    ⟨fun _ h => absurd h (by wram_simp), fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit len cost 3 [hl]
+  · exact fun _ _ => rfl
   · intro j hj v m hj_eq ⟨hpref, hfr⟩
-    wram_simp at hj_eq hpref hfr
     wram_exec * [zeroSliceBody, hz, ho, hb, hj_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
-    intro k hk
+    refine ⟨by wram_simp [hj_eq], fun k hk => ?_, fun a ha => by update_simp using hfr a (by omega)⟩
     rcases eq_or_ne k j with rfl | hkj
     · update_simp
     · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
-    refine ⟨?_, hpref, hfr⟩
-    wram_simp
-    omega
+    exact ⟨by omega, hpref, hfr⟩
 
 theorem copySliceCode_spec {ω dst src len : ℕ} (x : Data 28)
     (hz : x.regs zero = 0) (ho : x.regs one = 1)
@@ -484,24 +476,17 @@ theorem copySliceCode_spec {ω dst src len : ℕ} (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold copySliceCode
   wram_exec * [hz]
-  refine WP.loop_count (N := len) (T := 5) P (by decide) (by wram_simp [hl])
-    (by
-      wram_simp
-      exact Nat.zero_le _)
-    ⟨fun _ h => absurd h (by wram_simp), fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit len cost 5 [hl]
+  · exact fun _ _ => rfl
   · intro j hj v m hj_eq ⟨hpref, hfr⟩
-    wram_simp at hj_eq hpref hfr
-    have hsrc_eq : m (src + j) = x.mem (src + j) := hfr (src + j) (by omega)
+    have hsrc_eq : m (src + j) = x.mem (src + j) := by grind
     wram_exec * [copySliceBody, ho, hd, hs, hj_eq, hsrc_eq]
-    refine ⟨by wram_simp [hj_eq], ?_, fun a ha => by update_simp using hfr a (by omega)⟩
-    intro k hk
+    refine ⟨by wram_simp [hj_eq], fun k hk => ?_, fun a ha => by update_simp using hfr a (by omega)⟩
     rcases eq_or_ne k j with rfl | hkj
     · update_simp
     · update_simp using hpref k (by omega)
   · intro v m _ ⟨hpref, hfr⟩
-    refine ⟨?_, hpref, hfr⟩
-    wram_simp
-    omega
+    exact ⟨by omega, hpref, hfr⟩
 
 private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
     (hp : 1 < p) (hbase : base < p) (hexp : exp ≤ p)
@@ -537,20 +522,16 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
       have := Nat.size_div_two_add_one hbne
       omega
     wram_exec * [modPowBody, ho, hpr]
-    · have hstep_eq : modPowAux p (v tmpA * v tmpA % p) (v tmpB >>> 1)
-          (v tmpC * v tmpA % p) = modPowAux p base exp 1 := by
-        rw [← heq]
-        conv_rhs => rw [modPowAux]
-        simp only [hbne, ↓reduceIte, hc]
-      refine ⟨⟨haa_mod, hshr_le, hca_mod, hstep_eq, by wram_simp [hmem]⟩, ?_⟩
-      wram_simp [μ]
-      exact hshr_size
-    · have hstep_eq : modPowAux p (v tmpA * v tmpA % p) (v tmpB >>> 1) (v tmpC) =
+    all_goals
+      have hstep_eq : modPowAux p (v tmpA * v tmpA % p) (v tmpB >>> 1)
+          (if v tmpB &&& 1 = 1 then v tmpC * v tmpA % p else v tmpC) =
           modPowAux p base exp 1 := by
         rw [← heq]
         conv_rhs => rw [modPowAux]
-        simp only [hbne, ↓reduceIte, hc]
-      refine ⟨⟨haa_mod, hshr_le, shc, hstep_eq, by wram_simp [hmem]⟩, ?_⟩
+        simp only [hbne, ↓reduceIte]
+      simp only [hc, ↓reduceIte] at hstep_eq
+      refine ⟨⟨haa_mod, hshr_le, by first | exact hca_mod | exact shc, hstep_eq,
+        by wram_simp [hmem]⟩, ?_⟩
       wram_simp [μ]
       exact hshr_size
   · intro v m ⟨_, _, _, heq, hmem⟩ hstop
@@ -588,17 +569,11 @@ private theorem reduceRowInnerCode_spec {pBase negF : ℕ} (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold reduceRowInnerCode
   wram_exec * [hz]
-  refine WP.loop_count (N := w) (T := 9) P (by decide) (by wram_simp [hwr])
-    (by
-      wram_simp
-      exact Nat.zero_le _)
-    ⟨fun j => by wram_simp [hrow_mem j], fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit w cost 9 [hwr]
+  · exact ⟨fun j => by simpa using hrow_mem j, fun _ _ => rfl⟩
   · intro k hk v m hk_eq ⟨hcur, hfr⟩
-    wram_simp at hk_eq hcur hfr
     let j₀ : Fin w := ⟨k, hk⟩
-    have hpiv_val : m (pBase + k) = pivRow j₀ := by
-      rw [hfr (pBase + k) (by omega)]
-      exact hpiv_mem j₀
+    have hpiv_val : m (pBase + k) = pivRow j₀ := (hfr (pBase + k) (by omega)).trans (hpiv_mem j₀)
     have hrow_val : m (rBase + k) = row j₀ := by simpa [j₀] using hcur j₀
     have hprod_le : row j₀ + negF * pivRow j₀ ≤ p * p :=
       calc row j₀ + negF * pivRow j₀ ≤ p + negF * p :=
@@ -607,24 +582,15 @@ private theorem reduceRowInnerCode_spec {pBase negF : ℕ} (x : Data 28)
         _ ≤ p * p := Nat.mul_le_mul_right p hneg
     have hmod_lt : (row j₀ + negF * pivRow j₀) % p < p := Nat.mod_lt _ hp
     wram_exec * [reduceRowInnerBody, ho, hpr, hrb, hpb, hnb, hk_eq, hpiv_val, hrow_val]
-    refine ⟨by wram_simp [hk_eq], ?_, ?_⟩
-    · intro j
-      wram_simp [Data.write_mem]
-      by_cases hjj : j.val = k
-      · have hjeq : j = j₀ := Fin.ext hjj
-        subst hjeq
-        rw [Function.update_self]
-        simp [j₀]
-      · rw [Function.update_of_ne (by omega), hcur j]
-        have hiff : (j.val < k + 1) ↔ (j.val < k) := by omega
-        simp [hiff]
-    · intro a ha
+    refine ⟨by wram_simp [hk_eq], fun j => ?_, fun a ha => by update_simp using hfr a (by omega)⟩
+    rcases eq_or_ne j.val k with hjj | hne
+    · have : j = j₀ := Fin.ext hjj
+      subst this
       update_simp
-      exact hfr a (by omega)
+    · update_simp [hcur j]
+      grind
   · intro v m _ ⟨hcur, hfr⟩
-    refine ⟨?_, fun j => by simpa [j.isLt] using hcur j, hfr⟩
-    wram_simp
-    omega
+    exact ⟨by omega, fun j => by simpa [j.isLt] using hcur j, hfr⟩
 
 private theorem reduceRowOuterBody_spec (s : Data 28)
     (hp : 1 < p) (sc : CoreRegs p w workBase s)
@@ -642,7 +608,6 @@ private theorem reduceRowOuterBody_spec (s : Data 28)
       z.regs cReg = s.regs cReg + 1 ∧
       VecMem z.mem rBase w (reduceRowStep p st curRow ⟨s.regs cReg, hlt⟩) ∧
       FrameOutside rBase (rBase + w) s.mem z.mem := by
-  dsimp only [WordFit] at hfit
   let c₀ : Fin w := ⟨s.regs cReg, hlt⟩
   have hcw_le : (s.regs cReg + 1) * w ≤ w * w := Nat.mul_le_mul_right w hlt
   have hcw_eq : s.regs cReg * w + w = (s.regs cReg + 1) * w := by ring
@@ -660,30 +625,21 @@ private theorem reduceRowOuterBody_spec (s : Data 28)
         workBase + 2 * w + 3 * (w * w) := max_le hrb_le (by nlinarith)
     wram_call (reduceRowInnerCode_spec (negF := (p - curRow c₀) % p) _
         (by omega) hmod_lt hcur_lt (hU_lt c₀) (Or.inr (by nlinarith))
-        (by wram_simp [sc.hzero]) (by wram_simp [sc.hone]) (by wram_simp [sc.hp])
-        (by wram_simp [sc.hw]) (by wram_simp [srb]) (by wram_simp [spb])
-        (by wram_simp [hrc_val]) srow hpiv_mem (by fits)) framed
+        _ _ _ _ _ _ _ srow hpiv_mem (by wram_omega))
+        framed [sc.hzero, sc.hone, sc.hp, sc.hw, srb, spb, hrc_val]
       with v₁ m₁ ⟨hz_row, hz_fr⟩
     wram_exec * [sc.hw, sc.hone, spb]
-    have hstep_eq : reduceRowStep p st curRow c₀ =
-        fun j => (curRow j + (p - curRow c₀) % p * st.mat c₀ j) % p := by
-      funext j
-      simp [reduceRowStep, hc]
-    refine ⟨?_, by wram_simp, ?_, ?_⟩
+    refine ⟨?_, by wram_simp, ?_, by wram_simp [hz_fr]⟩
     · wram_simp
       ring
-    · wram_simp
-      rw [hstep_eq]
-      exact hz_row
-    · wram_simp
-      exact hz_fr
-  · have hstep_eq : reduceRowStep p st curRow c₀ = curRow := by
-      funext j
-      simp [reduceRowStep, hc]
-    refine ⟨?_, by wram_simp, ?_, fun _ _ => rfl⟩
+    · intro j
+      rw [reduceRowStep_of_has_eq_one hc]
+      wram_simp
+      exact hz_row j
+  · refine ⟨?_, by wram_simp, ?_, fun _ _ => rfl⟩
     · wram_simp
       ring
-    · rw [hstep_eq]
+    · rw [reduceRowStep_of_has_ne_one hc]
       exact srow
 
 private theorem reduceRowCode_spec (x : Data 28)
@@ -701,16 +657,14 @@ private theorem reduceRowCode_spec (x : Data 28)
       FrameOutside rBase (rBase + w) x.mem y.mem := by
   let rowAt (k : ℕ) : Fin w → ℕ :=
     ((List.finRange w).take k).foldl (reduceRowStep p st) row
-  have hrowAt_succ : ∀ k (hk : k < w),
-      rowAt (k + 1) = reduceRowStep p st (rowAt k) ⟨k, hk⟩ := fun k hk => by
-    dsimp only [rowAt]
-    rw [List.take_succ_finRange hk, List.foldl_append, List.foldl_cons, List.foldl_nil]
+  have hrowAt_succ (k : ℕ) (hk : k < w) :
+      rowAt (k + 1) = reduceRowStep p st (rowAt k) ⟨k, hk⟩ := by
+    simp only [rowAt, List.take_succ_finRange hk, List.foldl_append, List.foldl_cons,
+      List.foldl_nil]
   have hrowAt_lt : ∀ k ≤ w, ∀ j : Fin w, rowAt k j < p := by
     intro k
     induction k with
-    | zero =>
-      intro _ j
-      exact hrow_lt j
+    | zero => exact fun _ => hrow_lt
     | succ k ih =>
       intro hk j
       rw [hrowAt_succ k (by omega)]
@@ -721,15 +675,9 @@ private theorem reduceRowCode_spec (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold reduceRowCode
   wram_exec * [hcore.hzero, hcore.hnu]
-  refine WP.loop_count (N := w) (T := 11 * w + 12) P (by decide) (by wram_simp [hcore.hw])
-    (by wram_simp [Nat.zero_le])
-    ⟨by wram_simp [Nat.zero_mul, Nat.add_zero],
-      by
-        wram_simp [rowAt, List.take_zero, List.foldl_nil]
-        exact hrow_mem,
-      fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit w cost (11 * w + 12) [hcore.hw]
+  · exact ⟨by omega, hrow_mem, fun _ _ => rfl⟩
   · intro k hk v m hk_eq ⟨spb, srow, sfr⟩
-    wram_simp at hk_eq spb srow sfr
     have hk' : (Data.havoc reduceRowOuterBody
         ((x.set cReg 0).set pivBase (workBase + 2 * w + w * w)) v m).regs cReg = k := by
       wram_simp [hk_eq]
@@ -740,13 +688,10 @@ private theorem reduceRowCode_spec (x : Data 28)
         (by simpa only [Data.havoc_mem] using srow) hfit)
       with z ⟨hz_pb, hz_c, hz_row, hz_fr⟩
     wram_simp [hk_eq] at hz_pb hz_c hz_row hz_fr
-    exact ⟨le_rfl, hz_c, hz_pb, hrowAt_succ k hk ▸ hz_row,
-      fun a ha => (hz_fr a ha).trans (sfr a ha)⟩
+    exact ⟨le_rfl, hz_c, hz_pb, hrowAt_succ k hk ▸ hz_row, fun a ha => by grind⟩
   · intro v m _ ⟨_, yrow, yfr⟩
     have htake_w : (List.finRange w).take w = List.finRange w := List.take_of_length_le (by simp)
-    refine ⟨?_, by simpa only [rowAt, htake_w, reduceRowNat] using yrow, yfr⟩
-    wram_simp
-    nlinarith
+    exact ⟨by nlinarith, by simpa only [rowAt, htake_w, reduceRowNat] using yrow, yfr⟩
 
 private theorem findPivotCode_spec (x : Data 28)
     (hcore : CoreRegs p w workBase x) (hrb : x.regs rowBase = rBase)
@@ -758,7 +703,6 @@ private theorem findPivotCode_spec (x : Data 28)
         | none => y.regs tmpC = 0
         | some piv => y.regs tmpC = 1 ∧ y.regs tmpA = piv.val) ∧
       y.mem = x.mem := by
-  dsimp only [WordFit] at hfit
   let foundAt (k : ℕ) : Option (Fin w) :=
     ((List.finRange w).take k).find? fun c => decide (row c ≠ 0)
   let P (k : ℕ) (s : Data 28) : Prop :=
@@ -769,57 +713,44 @@ private theorem findPivotCode_spec (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold findPivotCode
   wram_exec * [hcore.hzero]
-  refine WP.loop_count (N := w) (T := 7) P (by decide) (by wram_simp [hcore.hw])
-    (by wram_simp [Nat.zero_le])
-    ⟨rfl, by wram_simp [foundAt, List.take_zero, List.find?_nil]⟩ ?_ ?_
+  wram_loop_count P limit w cost 7 [hcore.hw]
+  · simp [foundAt]
   · intro k hk v m hk_eq ⟨smem, hfound⟩
-    wram_simp at hk_eq smem hfound
     let c₀ : Fin w := ⟨k, hk⟩
+    have hval : m (rBase + k) = row c₀ := smem ▸ hrow_mem c₀
     have hfound_succ : foundAt (k + 1) =
         match foundAt k with
         | some piv => some piv
         | none => if row c₀ ≠ 0 then some c₀ else none := by
-      dsimp only [foundAt]
-      rw [List.take_succ_finRange hk, List.find?_append]
+      simp only [foundAt, List.take_succ_finRange hk, List.find?_append]
       cases ((List.finRange w).take k).find? fun c => decide (row c ≠ 0) with
       | some piv => rfl
       | none =>
         simp only [Option.none_or, List.find?_cons, List.find?_nil]
         by_cases h0 : row c₀ ≠ 0 <;> simp [h0, c₀]
-    have hval : m (rBase + k) = row c₀ := smem ▸ hrow_mem c₀
-    have hnone_of_zero : v tmpC = 0 → foundAt k = none := by
-      intro hz
-      cases hf : foundAt k with
-      | none => rfl
-      | some piv =>
-        rw [hf] at hfound
-        omega
     wram_exec * [findPivotBody, hcore.hzero, hcore.hone, hrb, hk_eq, hval]
-    · have hnone : foundAt k = none := hnone_of_zero (by omega)
-      have hne : row c₀ ≠ 0 := by omega
+    all_goals
       refine ⟨by wram_simp [hk_eq], by wram_simp [smem], ?_⟩
-      rw [hfound_succ, hnone, ite_eq_left hne]
-      exact ⟨by wram_simp, by wram_simp [hk_eq, c₀]⟩
-    · have hnone : foundAt k = none := hnone_of_zero (by omega)
-      have htmp0 : v tmpC = 0 := by rwa [hnone] at hfound
-      have hz : row c₀ = 0 := by omega
-      refine ⟨by wram_simp [hk_eq], by wram_simp [smem], ?_⟩
-      rw [hfound_succ, hnone, ite_eq_right (not_not.mpr hz)]
-      wram_simp [htmp0]
-    · cases hf : foundAt k with
+      rw [hfound_succ]
+      cases hf : foundAt k with
       | none =>
         rw [hf] at hfound
-        exact absurd hfound hc
+        first
+        | exact absurd hfound hc
+        | (have hne : row c₀ ≠ 0 := by omega
+           rw [ite_eq_left hne]
+           exact ⟨by wram_simp, by wram_simp [hk_eq, c₀]⟩)
+        | (have hz : row c₀ = 0 := by omega
+           rw [ite_eq_right (not_not.mpr hz)]
+           wram_simp [hfound])
       | some piv =>
         rw [hf] at hfound
-        refine ⟨by wram_simp [hk_eq], by wram_simp [smem], ?_⟩
-        rw [hfound_succ, hf]
-        exact ⟨by wram_simp [hfound.1], by wram_simp [hfound.2]⟩
+        first
+        | omega
+        | exact ⟨by wram_simp [hfound.1], by wram_simp [hfound.2]⟩
   · intro v m _ ⟨ymem, yfound⟩
     have htake_w : (List.finRange w).take w = List.finRange w := List.take_of_length_le (by simp)
-    refine ⟨?_, by simpa only [foundAt, htake_w, firstNonzero?] using yfound, ymem⟩
-    wram_simp
-    omega
+    exact ⟨by omega, by simpa only [foundAt, htake_w, firstNonzero?] using yfound, ymem⟩
 
 private theorem normRowLoop_spec {inv : ℕ} (m : Data 28)
     (hp : 1 < p) (hmc : CoreRegs p w workBase m) (hm_rb : m.regs rowBase = rBase)
@@ -837,7 +768,6 @@ private theorem normRowLoop_spec {inv : ℕ} (m : Data 28)
       MatMem y.mem (workBase + 2 * w + w * w) w
         (Matrix.of fun i j => if i = piv then (row j * inv) % p else st.mat i j) ∧
       FrameOutside (workBase + 2 * w + w * w) (workBase + 2 * w + 2 * (w * w)) m.mem y.mem := by
-  dsimp only [WordFit] at hfit
   have hpiv_mul_le : (piv.val + 1) * w ≤ w * w := Nat.mul_le_mul_right w piv.isLt
   have hp_le : p ≤ p * p := Nat.le_mul_self p
   let P (k : ℕ) (s : Data 28) : Prop :=
@@ -846,43 +776,27 @@ private theorem normRowLoop_spec {inv : ℕ} (m : Data 28)
       if i = piv ∧ j.val < k then (row j * inv) % p else st.mat i j) ∧
     FrameOutside (workBase + 2 * w + w * w) (workBase + 2 * w + 2 * (w * w)) m.mem s.mem
   refine WP.exists_execWithin ?_
-  refine WP.loop_count (N := w) (T := 7) P (by decide) hmc.hw
-    (by
-      rw [hm_j]
-      exact Nat.zero_le _)
-    ⟨hnh_mem, fun i j => by simpa [hm_j] using hnu_mem i j, fun _ _ => rfl⟩ ?_ ?_
+  wram_loop_count P limit w cost 7 [hmc.hw, hm_j]
+  · exact ⟨hnh_mem, fun i j => by simpa using hnu_mem i j, fun _ _ => rfl⟩
   · intro k hk v mem hk_eq ⟨snh, snu, sfr⟩
-    wram_simp at hk_eq snh snu sfr
     let j₀ : Fin w := ⟨k, hk⟩
-    have hrow_j : mem (rBase + k) = row j₀ := by
-      rw [sfr (rBase + k) (by omega)]
-      exact hrow_mem j₀
+    have hrow_j : mem (rBase + k) = row j₀ := (sfr (rBase + k) (by omega)).trans (hrow_mem j₀)
     have hmul_le : row j₀ * inv ≤ p * p := Nat.mul_le_mul (hrow_lt j₀).le hinv_lt.le
     have hmod_lt : row j₀ * inv % p < p := Nat.mod_lt _ (by omega)
     have hlt_addr := List.mul_add_lt_sq piv.isLt hk
     wram_exec * [normRowBody, hmc.hp, hmc.hone, hm_rb, hm_pb, hm_inv, hk_eq, hrow_j]
-    refine ⟨by wram_simp [hk_eq], fun c => by update_simp using snh c, ?_,
+    refine ⟨by wram_simp [hk_eq], fun c => by update_simp using snh c, fun i j => ?_,
       fun a ha => by update_simp using sfr a ha⟩
-    intro i j
     by_cases hij : i = piv ∧ j.val = k
     · obtain ⟨rfl, hjeq⟩ := hij
-      have hjf : j = j₀ := Fin.ext hjeq
-      subst hjf
+      have : j = j₀ := Fin.ext hjeq
+      subst this
       update_simp
-    · have hne : ¬(i.val = piv.val ∧ j.val = k) := fun ⟨h1, h2⟩ => hij ⟨Fin.ext h1, h2⟩
-      update_simp
-      rw [snu i j]
-      have hiff : (i = piv ∧ j.val ≤ k) ↔ (i = piv ∧ j.val < k) := by
-        constructor
-        · rintro ⟨rfl, h⟩
-          exact ⟨rfl, by omega⟩
-        · rintro ⟨rfl, h⟩
-          exact ⟨rfl, by omega⟩
-      simp [hiff]
+    · have hne : ¬(i.val = piv.val ∧ j.val = k) := by grind
+      update_simp [snu i j]
+      grind
   · intro v mem _ ⟨ynh, ynu, yfr⟩
-    refine ⟨?_, ynh, fun i j => by simpa [j.isLt] using ynu i j, yfr⟩
-    wram_simp [hm_j]
-    omega
+    exact ⟨by omega, ynh, fun i j => by simpa [j.isLt] using ynu i j, yfr⟩
 
 private theorem insertPivotCode_spec (x : Data 28)
     (hp : 1 < p) (hcore : CoreRegs p w workBase x) (hrb : x.regs rowBase = rBase)
@@ -900,7 +814,6 @@ private theorem insertPivotCode_spec (x : Data 28)
         (Matrix.of fun i j =>
           if i = piv then (row j * modPowAux p (row piv) (p - 2) 1) % p else st.mat i j) ∧
       FrameOutside (workBase + w + w * w) (workBase + 2 * w + 2 * (w * w)) x.mem y.mem := by
-  dsimp only [WordFit] at hfit
   have hpiv_mul_le : (piv.val + 1) * w ≤ w * w := Nat.mul_le_mul_right w piv.isLt
   have hpiv_w_le : piv.val * w ≤ w * w := by nlinarith
   have hrow_piv_mem :
@@ -911,10 +824,8 @@ private theorem insertPivotCode_spec (x : Data 28)
   wram_exec * [hcore.hnh, hcore.hone, hcore.hw, hcore.hnu, hcore.hp, hrb, hpiv_reg, hrow_piv_mem]
   let inv := modPowAux p (row piv) (p - 2) 1
   have hinv_lt : inv < p := modPowAux_lt hp (row piv) (p - 2) 1 hp
-  -- Compute modular inverse of `row piv` via `modPowCode`, then normalize and store the pivot row.
-  wram_call (modPowCode_spec _ hp (hrow_lt piv) (Nat.sub_le p 2)
-      (by wram_simp [hcore.hzero]) (by wram_simp [hcore.hone]) (by wram_simp [hcore.hp])
-      (by wram_simp [Data.write_mem, hrow_piv_mem, hrow_mem piv]) (by wram_simp) (by fits)) framed
+  wram_call (modPowCode_spec _ hp (hrow_lt piv) (Nat.sub_le p 2) _ _ _ _ _ (by wram_omega))
+      framed [hcore.hzero, hcore.hone, hcore.hp, Data.write_mem, hrow_piv_mem, hrow_mem piv]
     with v₁ m₁ ⟨hm_inv, hm_mem⟩
   wram_exec * [hcore.hzero]
   have hm_nh : VecMem m₁ (workBase + w + w * w) w (Function.update st.has piv 1) := fun c => by
@@ -928,10 +839,9 @@ private theorem insertPivotCode_spec (x : Data 28)
   have hm_row : VecMem m₁ rBase w row := fun j => by
     update_simp [hm_mem] using hrow_mem j
   let st1 : EchelonState w := { has := Function.update st.has piv 1, mat := st.mat }
-  wram_call (normRowLoop_spec (st := st1) _ hp (by struct_frame hcore) (by wram_simp [hrb]) piv
-      (by wram_simp) (by wram_simp) (by wram_simp [hm_inv, inv]) hinv_lt hrb_ge hrb_le
-      hrow_lt (by update_simp using hm_nh) (by update_simp using hm_nu)
-      (by update_simp using hm_row) hfit) framed
+  wram_call (normRowLoop_spec (st := st1) _ hp (by struct_frame hcore) _ piv _ _ _ hinv_lt
+      hrb_ge hrb_le hrow_lt _ _ _ hfit)
+      framed [hrb, hm_inv, inv]
     with v₂ m₂ ⟨ynh, ynu, yfr⟩
   have hsize_le : (p - 2).size ≤ Nat.log 2 p + 1 :=
     Nat.size_le.mpr (lt_of_le_of_lt (Nat.sub_le p 2) (Nat.lt_pow_succ_log_self Nat.one_lt_two p))
@@ -939,10 +849,10 @@ private theorem insertPivotCode_spec (x : Data 28)
   rw [yfr a (by omega), hm_mem, Function.update_of_ne (by omega)]
 
 /-- Base instruction cost of reducing and scanning a single row in `insertRowCode`. -/
-@[expose] def rowBaseTime (w : ℕ) : ℕ := 11 * w * w + 23 * w + 13
+@[expose, local wram_arith] def rowBaseTime (w : ℕ) : ℕ := 11 * w * w + 23 * w + 13
 
 /-- Additional instruction cost paid only when `insertRowCode` installs a new pivot row. -/
-@[expose] def pivExtraTime (p w : ℕ) : ℕ := 9 * w + 9 * (Nat.log 2 p + 1) + 15
+@[expose, local wram_arith] def pivExtraTime (p w : ℕ) : ℕ := 9 * w + 9 * (Nat.log 2 p + 1) + 15
 
 theorem insertRowCode_spec (x : Data 28)
     (hprime : p.Prime) (hcore : CoreRegs p w workBase x) (hrb : x.regs rowBase = rBase)
@@ -968,8 +878,6 @@ theorem insertRowCode_spec (x : Data 28)
   obtain ⟨_, _, hcnt_match⟩ := echelonShape_insertRowNat hprime hsh hrow_lt
   refine WP.exists_execWithin ?_
   unfold insertRowCode
-  -- Step 1: reduce `row` against existing pivot rows in `(nextHas, nextU)`.
-  refine WP.seq ?_
   wram_call (reduceRowCode_spec x hp1 hcore hrb hrb_ge hrb_le hsh.mat_lt hrow_lt
       hnh_mem hnu_mem hrow_mem hfit) framed
     with v₁ m₁ ⟨hz1_row, hz1_fr⟩
@@ -977,63 +885,28 @@ theorem insertRowCode_spec (x : Data 28)
     vecMem_frame hnh_mem hz1_fr (Or.inl (by omega))
   have hz1_nu : MatMem m₁ (workBase + 2 * w + w * w) w st.mat :=
     matMem_frame hnu_mem hz1_fr (Or.inl (by omega))
-  -- Step 2: locate the leftmost nonzero entry of the reduced row.
-  refine WP.seq ?_
-  wram_call (findPivotCode_spec _ (by struct_frame hcore) (by wram_simp [hrb]) hrb_le
-      (by simpa only [Data.havoc_mem] using hz1_row) hfit) framed
+  wram_call (findPivotCode_spec _ (by struct_frame hcore) _ hrb_le _ hfit)
+      framed [hrb]
     with v₂ m₂ ⟨hz2_find, hz2_mem⟩
-  -- Step 3: branch on whether a new pivot was found.
-  set r := reduceRowNat p st row
-  cases hfn : firstNonzero? w r with
+  cases hfn : firstNonzero? w (reduceRowNat p st row) with
   | none =>
     rw [hfn] at hz2_find hcnt_match
     wram_exec * [hz2_find, hcore.hone]
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · wram_simp [rowBaseTime]
-      omega
-    · dsimp only [insertRowNat]
-      rw [hfn]
-      simpa only [Data.set_mem, Data.havoc_mem, hz2_mem] using hz1_nh
-    · dsimp only [insertRowNat]
-      rw [hfn]
-      simpa only [Data.set_mem, Data.havoc_mem, hz2_mem] using hz1_nu
-    · intro a ha
-      wram_simp [hz2_mem]
-      exact hz1_fr a (by omega)
-    · intro a ha
-      dsimp only
-      wram_simp [hz2_mem]
-      split_ifs with hW
-      · exact hz1_fr a ha
-      · rfl
+    simp only [insertRowNat_of_firstNonzero?_none hfn, Data.set_mem, Data.havoc_mem, hz2_mem]
+    refine ⟨by wram_omega, hz1_nh, hz1_nu, fun a ha => by grind, fun a ha => by grind⟩
   | some piv =>
     rw [hfn] at hz2_find hcnt_match
     wram_exec * [hz2_find.1, hcore.hone]
-    wram_call (insertPivotCode_spec _ hp1 (by struct_frame hcore) (by wram_simp [hrb]) hrb_ge hrb_le
-        hr_lt piv (by wram_simp [hz2_find.2])
-        (by simpa only [Data.havoc_mem, hz2_mem] using hz1_nh)
-        (by simpa only [Data.havoc_mem, hz2_mem] using hz1_nu)
-        (by simpa only [Data.havoc_mem, hz2_mem] using hz1_row) hfit) framed
+    wram_call (insertPivotCode_spec _ hp1 (by struct_frame hcore) _ hrb_ge hrb_le
+        hr_lt piv _ _ _ _ hfit)
+        framed [hrb, hz2_find.2, hz2_mem]
       with v₃ m₃ ⟨hz3_nh, hz3_nu, hz3_fr⟩
-    have hdiff : pivotCount (insertRowNat p st row).has - pivotCount st.has = 1 := by
-      have : pivotCount (insertRowNat p st row).has = pivotCount st.has + 1 := hcnt_match
-      omega
-    refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · wram_simp [rowBaseTime, pivExtraTime, hdiff]
-      omega
-    · dsimp only [insertRowNat]
-      rw [hfn]
-      exact hz3_nh
-    · dsimp only [insertRowNat]
-      rw [hfn]
-      exact hz3_nu
-    · intro a ha
-      rw [hz3_fr a (by omega), hz2_mem, hz1_fr a (by omega)]
-    · intro a ha
-      dsimp only
-      split_ifs with hW
-      · rw [hz3_fr a (by omega), hz2_mem, hz1_fr a ha]
-      · rfl
+    simp only [insertRowNat_has_of_firstNonzero?_some hfn,
+      insertRowNat_mat_of_firstNonzero?_some hfn] at hcnt_match ⊢
+    have hdiff : pivotCount (Function.update st.has piv 1) - pivotCount st.has = 1 := by omega
+    refine ⟨?_, hz3_nh, hz3_nu, fun a ha => by grind, fun a ha => by grind⟩
+    rw [hdiff]
+    wram_omega
 
 end RowSubroutines
 

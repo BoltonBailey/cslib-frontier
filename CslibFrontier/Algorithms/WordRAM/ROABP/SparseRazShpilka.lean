@@ -111,6 +111,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ROABP
 
 open Cslib.WordRAM Cslib.Complexity Cslib.Algorithms.WordRAM.ROABP.Internal
+open scoped Cslib.Algorithms.WordRAM.ROABP.Internal
 open Cslib.Algorithms.WordRAM.ROABP.Internal.Reg
 open _root_.Turing.MultiTapeTM
 
@@ -130,53 +131,43 @@ theorem sparseRazShpilkaDecide_eq_true_iff (inst : ModSparseROABP)
     (hprime : inst.modulus.Prime) (hwf : inst.WellFormed) :
     sparseRazShpilkaDecide inst = true ↔ inst.toMvPolynomial = 0 := by
   have : Fact inst.modulus.Prime := ⟨hprime⟩
-  set states := inst.activeStates
-  set w := states.length
-  set src' := states.idxOf inst.src
-  set snk' := states.idxOf inst.snk
-  have hsnk_lt : snk' < w := activeStates_snk_lt inst
-  set groupsList := inst.layers.map (groupedLayerTerms inst.modulus states)
+  let w := inst.activeStates.length
+  let snk' : Fin w := ⟨inst.activeStates.idxOf inst.snk, activeStates_snk_lt inst⟩
   have hdone := ghostBasisInv_layerLoop inst hprime hwf inst.layers.length le_rfl
-  have htake_g : groupsList.take inst.layers.length = groupsList :=
-    List.take_of_length_le (by simp [groupsList])
-  rw [htake_g] at hdone
-  set finalState := groupsList.foldl (processLayerNat inst.modulus) (EchelonState.init w src')
+  rw [List.take_of_length_le (by simp)] at hdone
   obtain ⟨hshF, bF, hbF⟩ := hdone
-  have htake_z :
-      (inst.order.zip inst.layers).take inst.layers.length = inst.order.zip inst.layers :=
-    List.take_of_length_le (by rw [List.length_zip, hwf.order_length_eq, Nat.min_self])
+  change EchelonShape inst.modulus (echelonFinalState inst) at hshF
   have hpoly_eq : inst.toMvPolynomial =
-      ∑ c : Fin w, if finalState.has c = 1 then
-        (finalState.mat c ⟨snk', hsnk_lt⟩ : ZMod inst.modulus) • bF c else 0 := by
+      ∑ c : Fin w, if (echelonFinalState inst).has c = 1 then
+        ((echelonFinalState inst).mat c snk' : ZMod inst.modulus) • bF c else 0 := by
     rw [toMvPolynomial_eq_activeCompressed_prod inst hwf]
-    simpa only [prefixVec, htake_z] using hbF.target_eq ⟨snk', hsnk_lt⟩
+    have htake_z :
+        (inst.order.zip inst.layers).take inst.layers.length = inst.order.zip inst.layers :=
+      List.take_of_length_le (by grind [hwf.order_length_eq])
+    have htarget := hbF.target_eq snk'
+    dsimp only [prefixVec] at htarget
+    rw [htake_z] at htarget
+    exact htarget
   have hdec : sparseRazShpilkaDecide inst = true ↔
-      ∀ u : Fin w, finalState.mat u ⟨snk', hsnk_lt⟩ = 0 := by
-    dsimp only [sparseRazShpilkaDecide, echelonFinalState]
-    simp only [List.all_eq_true, List.mem_finRange, true_implies]
-    exact forall_congr' fun _ => decide_eq_true_iff
-  -- By linear independence of active basis elements, `toMvPolynomial = 0` iff column `snk'` is `0`.
+      ∀ u : Fin w, (echelonFinalState inst).mat u snk' = 0 := by
+    simp only [sparseRazShpilkaDecide, snk', w, List.all_eq_true, List.mem_finRange, true_implies,
+      decide_eq_true_eq]
   rw [hdec, hpoly_eq]
   refine ⟨fun hall => Finset.sum_eq_zero fun c _ => by simp [hall c], fun hsum0 u => ?_⟩
   have hsum_sub :
-      (∑ c : {c : Fin w // finalState.has c = 1},
-        (finalState.mat c.val ⟨snk', hsnk_lt⟩ : ZMod inst.modulus) • bF c.val) = 0 := by
+      (∑ c : {c : Fin w // (echelonFinalState inst).has c = 1},
+        ((echelonFinalState inst).mat c.val snk' : ZMod inst.modulus) • bF c.val) = 0 := by
     rw [← Finset.sum_filter] at hsum0
-    rw [← hsum0]
-    exact Finset.sum_bij (fun c _ => c.val)
+    exact (Finset.sum_bij (fun c _ => c.val)
       (fun c _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, c.property⟩)
       (fun _ _ _ _ h => Subtype.ext h)
       (fun c hc => ⟨⟨c, (Finset.mem_filter.mp hc).right⟩, Finset.mem_univ _, rfl⟩)
-      (fun _ _ => rfl)
-  by_cases hu : finalState.has u = 1
+      (fun _ _ => rfl)).trans hsum0
+  by_cases hu : (echelonFinalState inst).has u = 1
   · have hz := Fintype.linearIndependent_iff.mp hbF.linearIndependent
-      (fun c => (finalState.mat c.val ⟨snk', hsnk_lt⟩ : ZMod inst.modulus)) hsum_sub ⟨u, hu⟩
-    exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz)
-      (hshF.mat_lt u ⟨snk', hsnk_lt⟩)
-  · have hu0 : finalState.has u = 0 := by
-      have := hshF.has_le u
-      omega
-    exact hshF.inactive_zero u hu0 ⟨snk', hsnk_lt⟩
+      (fun c => ((echelonFinalState inst).mat c.val snk' : ZMod inst.modulus)) hsum_sub ⟨u, hu⟩
+    exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp hz) (hshF.mat_lt u snk')
+  · grind
 
 /-! ## Multi-prime CRT criterion over `ℚ` -/
 
@@ -193,32 +184,27 @@ theorem toRatMvPolynomial_eq_zero_iff_forall_prime_le (inst : IntSparseROABP)
     rfl
   · intro hall
     by_contra hne
-    -- Pick a nonzero integer coefficient `a`; every prime `p ≤ crtPrimeBound inst` divides `a`.
     have hex : ∃ m : Fin inst.numVars →₀ ℕ, inst.toIntMvPolynomial.coeff m ≠ 0 := by
       by_contra h
       push Not at h
-      exact hne (MvPolynomial.ext _ _ fun m => by
-        simpa [AddMonoidAlgebra.coeff_zero, zero_apply] using h m)
+      exact hne (MvPolynomial.ext _ _ fun m => by simpa [AddMonoidAlgebra.coeff_zero] using h m)
     obtain ⟨m, hm⟩ := hex
     set a := (inst.toIntMvPolynomial.coeff m).natAbs
-    have ha_pos : 0 < a := Int.natAbs_pos.mpr hm
-    have ha_lt : a < 2 ^ crtNumPrimes inst := toIntMvPolynomial_coeff_lt inst hwf m
     have hdvd_each : ∀ p ∈ Nat.primesLE (crtPrimeBound inst), p ∣ a := by
       intro p hp
       have hp_prime : p.Prime := Nat.prime_of_mem_primesLE hp
       have hz := hall p (Nat.le_of_mem_primesLE hp) hp_prime
       rw [reduceMod_toMvPolynomial hp_prime.pos] at hz
       have hcm : ((inst.toIntMvPolynomial.coeff m : ℤ) : ZMod p) = 0 := by
-        have h1 := MvPolynomial.coeff_map (Int.castRingHom (ZMod p)) inst.toIntMvPolynomial m
-        have h2 := congrArg (fun f : MvPolynomial (Fin inst.numVars) (ZMod p) => f.coeff m) hz
-        have h3 : (MvPolynomial.map (Int.castRingHom (ZMod p))
-            inst.toIntMvPolynomial).coeff m = 0 := h2.trans rfl
-        simpa [Int.coe_castRingHom] using h1.symm.trans h3
+        have h1 := congrArg (·.coeff m) hz
+        simp only [AddMonoidAlgebra.coeff_zero] at h1
+        exact h1
       exact Int.natCast_dvd.mp ((ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp hcm)
     have hprod_dvd : (∏ p ∈ Nat.primesLE (crtPrimeBound inst), p) ∣ a :=
       Finset.prod_primes_dvd a (fun p hp => (Nat.prime_of_mem_primesLE hp).prime) hdvd_each
     exact ((two_pow_crtNumPrimes_le_prod_primesLE inst).trans
-      (Nat.le_of_dvd ha_pos hprod_dvd)).not_gt ha_lt
+      (Nat.le_of_dvd (Int.natAbs_pos.mpr hm) hprod_dvd)).not_gt
+      (toIntMvPolynomial_coeff_lt inst hwf m)
 
 /-! ## Compiled 28-register Word-RAM core and certification -/
 
@@ -253,11 +239,7 @@ theorem answers_sparseRazShpilkaProgram_fromGroupedStream (inst : ModSparseROABP
     sparseRazShpilkaProgram.Answers ω (encodeModSparseROABP inst)
       (inst.toMvPolynomial = 0) (modSparseROABPTime inst) := by
   obtain ⟨y, ⟨n, hn, hexec⟩, hout⟩ := exec_sparseRazShpilkaCode inst ω hprime hfit
-  have hpos : 1 ≤ modSparseROABPTime inst := by
-    unfold modSparseROABPTime
-    dsimp only
-    omega
-  refine ⟨y.regs outReg, n + 1, hexec.executes outReg, by omega, ?_, ?_⟩
+  refine ⟨y.regs outReg, n + 1, hexec.executes outReg, by grind, ?_, ?_⟩
   · rw [hout]
     split_ifs <;> omega
   · rw [hout]
@@ -294,39 +276,28 @@ theorem sparseRatROABPPIT_mem_P :
     decideSparseRatROABPPIT_polyTime sparseRazShpilkaDecide (fun _ => rfl)
       encodeModSparseROABP_polyTime,
     fun inst => ?_⟩
-  unfold decideSparseRatROABPPIT
-  rw [Bool.and_eq_true, decideIntWellFormed_eq_true_iff, SparseRatROABPPIT, Set.mem_ofPred_eq]
+  simp only [decideSparseRatROABPPIT, Bool.and_eq_true, decideIntWellFormed_eq_true_iff,
+    SparseRatROABPPIT, Set.mem_ofPred_eq]
   refine and_congr_right fun hwf => ?_
   rw [toRatMvPolynomial_eq_zero_iff_forall_prime_le inst hwf, List.all_eq_true]
   constructor
   · intro hall p hp_mem
     have hp_lt : p < crtPrimeBound inst + 1 := List.mem_range.mp hp_mem
-    rw [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq]
+    simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
+      safeModDecideNat_eq_one_iff]
     by_cases hp : p.Prime
     · right
-      have hsafe : safeReduceMod (inst, p) = inst.reduceMod p := by
-        simp [safeReduceMod, (decideIntWellFormed_eq_true_iff inst).mpr hwf, hp]
-      have hdec : sparseRazShpilkaDecide (inst.reduceMod p) = true :=
-        (sparseRazShpilkaDecide_eq_true_iff (inst.reduceMod p) hp
-          (reduceMod_wellFormed hwf p)).mpr (hall p (by omega) hp)
-      unfold safeModDecideNat
-      rw [hsafe]
-      exact ite_eq_left hdec
+      rw [safeReduceMod_of_wellFormed hwf hp,
+        sparseRazShpilkaDecide_eq_true_iff _ hp (reduceMod_wellFormed hwf p)]
+      exact hall p (by omega) hp
     · exact Or.inl hp
   · intro hall p hp_le hp
     have hcase := hall p (List.mem_range.mpr (by omega))
-    rw [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq] at hcase
-    have h1 : safeModDecideNat sparseRazShpilkaDecide (inst, p) = 1 :=
-      hcase.resolve_left (not_not.mpr hp)
-    have hsafe : safeReduceMod (inst, p) = inst.reduceMod p := by
-      simp [safeReduceMod, (decideIntWellFormed_eq_true_iff inst).mpr hwf, hp]
-    have hdec : sparseRazShpilkaDecide (inst.reduceMod p) = true := by
-      unfold safeModDecideNat at h1
-      rw [hsafe] at h1
-      cases hd : sparseRazShpilkaDecide (inst.reduceMod p) with
-      | true => rfl
-      | false => simp [hd] at h1
-    exact (sparseRazShpilkaDecide_eq_true_iff (inst.reduceMod p) hp
-      (reduceMod_wellFormed hwf p)).mp hdec
+    simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not, decide_eq_true_eq,
+      safeModDecideNat_eq_one_iff] at hcase
+    have hdec := hcase.resolve_left (not_not.mpr hp)
+    rw [safeReduceMod_of_wellFormed hwf hp,
+      sparseRazShpilkaDecide_eq_true_iff _ hp (reduceMod_wellFormed hwf p)] at hdec
+    exact hdec
 
 end Cslib.Algorithms.WordRAM.ROABP
