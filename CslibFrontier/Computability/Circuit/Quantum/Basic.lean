@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Quantum.Hadamard
 public import CslibFrontier.Foundations.Quantum.Qubits
 public import Mathlib.LinearAlgebra.Matrix.Permutation
 
@@ -56,6 +57,8 @@ qubits `A` is a monoid homomorphism (`Cslib.Quantum.place`).
   in a basis state, and the distribution of its measurement.
 * `Cslib.Quantum.Circuit.IsOver`: a circuit whose gates lie in a gate set.
 * `Cslib.Quantum.IsDisjointLayer`: a list of placed gates acting on pairwise disjoint wires.
+* `Cslib.Quantum.Gate.hadamardMatrix`: the single-qubit Hadamard matrix (re-exported from
+  `CslibFrontier.Foundations.Quantum.Hadamard`).
 * `Cslib.Quantum.Gate.hadamard`, `Cslib.Quantum.Gate.ofPerm`: the Hadamard gate and the classical
   reversible gates, among them `Cslib.Quantum.Gate.not`, `Cslib.Quantum.Gate.cnot` and
   `Cslib.Quantum.Gate.toffoli`.
@@ -255,24 +258,6 @@ end Circuit
 /-! ### The Hadamard gate and classical reversible gates -/
 
 namespace Gate
-
-/-- The Hadamard matrix `H = (1/√2) [[1, 1], [1, -1]]`, indexed by one bit. -/
-noncomputable def hadamardMatrix : Matrix Bool Bool ℂ :=
-  fun b c => (if b && c then -1 else 1) * ((Real.sqrt 2)⁻¹ : ℝ)
-
-theorem hadamardMatrix_mem_unitaryGroup : hadamardMatrix ∈ unitaryGroup Bool ℂ := by
-  have h2 : ((Real.sqrt 2)⁻¹ : ℂ) * ((Real.sqrt 2)⁻¹ : ℂ) = 1 / 2 := by
-    rw [← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt (by norm_num)]
-    norm_num
-  have h1 : (2⁻¹ : ℂ) + 2⁻¹ = 1 := by norm_num
-  rw [mem_unitaryGroup_iff]
-  ext b c
-  cases b <;> cases c <;>
-    simp [hadamardMatrix, Matrix.mul_apply, star_eq_conjTranspose, Complex.conj_ofReal, h2, h1]
-
-theorem star_hadamardMatrix : star hadamardMatrix = hadamardMatrix := by
-  ext b c
-  cases b <;> cases c <;> simp [hadamardMatrix, Complex.conj_ofReal]
 
 /-- The **Hadamard gate** `|b⟩ ↦ (|0⟩ + (-1)^b |1⟩)/√2`. -/
 noncomputable def hadamard : Gate 1 :=
