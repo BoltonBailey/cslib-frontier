@@ -40,8 +40,9 @@ toward `#5186`.
 
 * `VBAModifiesOnly.refl`, `VBAModifiesOnly.trans`, `VBAWriteCtx.of_mod`: frame composition and
   context transport across `VBAModifiesOnly` transitions.
-* `VBAOtherViewsEq.refl`, `VBAOtherViewsEq.trans`, `VBAOtherViewsEq.weaken`: reflexivity,
-  transitivity, and predicate weakening for unchanged-view preservation.
+* `VBAOtherViewsEq.refl`, `VBAOtherViewsEq.trans`, `VBAOtherViewsEq.weaken`,
+  `VBAOtherViewsEq.poolL`, `VBAOtherViewsEq.poolG`: reflexivity, transitivity, weakening, and
+  local/global `PoolInv` transport for unchanged-view preservation.
 * `vba_readPacked_of_write_hdr`, `vba_readSlice_of_write_hdr`, `vba_hdr_of_write_aux`,
   `vba_readPacked_diff_aux`, `vba_aux1_of_write_scDir`,
   `vba_pageGOff_of_write_scDir`, `vba_scDir_of_write_aux1`,
@@ -545,6 +546,49 @@ theorem vbaSlabBits_le_pageBits {w : ℕ} {vp : VBAParams} (henv : VBAEnv w vp)
     unfold vbaSlabBits
     omega
   exact ⟨hsl_pg, hsl_b.trans (by omega), Nat.div_pos hsl_pg hsl_pos⟩
+
+/-- Transport a cubby-local `PoolInv` across a `VBAOtherViewsEq` transition preserving cubby `fc`'s
+header and local-page metadata entries. -/
+theorem VBAOtherViewsEq.poolL {vp : VBAParams} {m' m : ℕ → ℕ} {fc : ℕ}
+    {activeLoc : Finset ℕ} {P₁ P₂ : ℕ → Prop} {P₃ : ℕ → ℕ → ℕ → Prop}
+    (hv : VBAOtherViewsEq vp m' m P₁ P₂ P₃) (hfc : fc < vp.numCubbies)
+    (hpoolL : PoolInv (vbaPLocal vp.ell) activeLoc
+      (vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
+      (vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
+      (fun lp => vbaAux1 vp m (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
+        vbaPLocal vp.ell))
+    (hP_hdr : P₁ (fc * (2 * vbaPLocal vp.ell)))
+    (hP_meta : ∀ lp < vbaPLocal vp.ell, P₁ (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp)) :
+    PoolInv (vbaPLocal vp.ell) activeLoc
+      (vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell)) % 2 ^ (5 * vp.ell))
+      (vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell)) / 2 ^ (5 * vp.ell))
+      (fun lp => vbaAux1 vp m' (fc * (2 * vbaPLocal vp.ell) + vbaPLocal vp.ell + lp) /
+        vbaPLocal vp.ell) := by
+  have hhdr_idx : fc * (2 * vbaPLocal vp.ell) < vp.numCubbies * (2 * vbaPLocal vp.ell) :=
+    Nat.mul_lt_mul_of_pos_right hfc (Nat.mul_pos Nat.two_pos (Nat.two_pow_pos _))
+  rw [hv.aux1 _ hhdr_idx hP_hdr]
+  exact hpoolL.congr_next fun lp hlp _ => by
+    have hlt := hlp.trans_le hpoolL.bp_le
+    rw [hv.aux1 _ (vbaAux1_meta_idx_lt hfc hlt) (hP_meta lp hlt)]
+
+/-- Transport the per-instance global `PoolInv` across a `VBAOtherViewsEq` transition preserving
+all inactive global-page freelist pointers. -/
+theorem VBAOtherViewsEq.poolG {vp : VBAParams} {m' m : ℕ → ℕ}
+    {activeGlob : Finset ℕ} {P₁ P₂ : ℕ → Prop} {P₃ : ℕ → ℕ → ℕ → Prop}
+    (hv : VBAOtherViewsEq vp m' m P₁ P₂ P₃) (henv : VBAEnv vp.frp.w vp)
+    (hpoolG : PoolInv vp.maxPages activeGlob
+      (m (vp.frp.base + 16 + 2 * vp.instIdx))
+      (m (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx m))
+    (hP₃ : ∀ g < vp.maxPages, g ∉ activeGlob → P₃ g 0 (vbaPtrBits vp)) :
+    PoolInv vp.maxPages activeGlob
+      (m' (vp.frp.base + 16 + 2 * vp.instIdx))
+      (m' (vp.frp.base + 16 + 2 * vp.instIdx + 1)) (vbaGlobNext vp.toQuotaCtx m') := by
+  have hh0 := Nat.add_zero (vp.frp.base + 16 + 2 * vp.instIdx) ▸ hv.hdr 0 (by decide)
+  rw [hh0, hv.hdr 1 (by decide)]
+  exact hpoolG.congr_next fun g hg hnin =>
+    (hv.pageSlice g (hg.trans_le hpoolG.bp_le) 0 (vbaPtrBits vp)
+      (Nat.zero_add _ ▸ (vbaEnv_arith henv).2.2)
+      (hP₃ g (hg.trans_le hpoolG.bp_le) hnin)).symm
 
 /-- Frontier bound for packed words in `AuxRegion r` (`r ≤ 2`) under `VBAWriteCtx`. -/
 theorem vba_aux_frontier_le {vp : VBAParams} {frontier r N k : ℕ}
