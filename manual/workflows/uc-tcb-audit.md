@@ -61,6 +61,13 @@ party corruption. The [two-session execution](../../CslibFrontierTests/Crypto/UC
 checks a rejected direct write, a forwarded write and a foreign controller's updates between
 coherent reads. Ordinary delivery still uses the original functionality.
 
+The [routed setup](../../CslibFrontier/Crypto/Protocols/UC/Quantum/RoutedSetup.lean)
+samples one immutable table per target domain and one for the other sessions. Check
+`Memory.project_program` for the reply and log update, and `routed_runEq` for equality
+from initialization through adaptive calls. The test also measures a reply and writes the
+result in another session before a second query. These results concern logical gates.
+Counting gates or estimating the runtime of a log lookup requires a separate argument.
+
 Neither layer is proved equivalent to Canetti's ITM UC model ([Canetti][canetti20], Definition 9),
 and no implication in either direction is claimed. Formal assumption records for UC predicates live
 in both
