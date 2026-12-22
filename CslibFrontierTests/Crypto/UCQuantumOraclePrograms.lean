@@ -7,6 +7,8 @@ Authors: Peter Rindal
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.AdaptivePair
+import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeCalls
 import CslibFrontierTests.Crypto.UCPPT
@@ -19,8 +21,9 @@ These regressions exercise the public quantum-machine semantics on concrete prog
 check the probabilities of Hadamard readout and feed-forward correction, the different output
 bits of marked and reference queries, and a four-bit oracle whose refresh operation erases
 the hidden change. The interactive bound for the last pair is at most one half for every event.
-The final examples check a client that branches on a truncated reply and a tester with
-three native calls but no word queries.
+Other examples check a client that branches on a truncated reply and a tester with
+three native calls but no word queries. The adaptive pair example reads two cells of a
+four-cell table and bounds the probability of selecting an all-zero row by 9/32.
 -/
 
 set_option linter.privateModule false
@@ -481,3 +484,70 @@ example :
   exact ⟨t, ht, h Empty⟩
 
 end CslibFrontierTests.Crypto.UCQuantumNativeCalls
+
+namespace CslibFrontierTests.Crypto.AdaptivePair
+
+open Cslib Cslib.Quantum Cslib.Quantum.TableRegister Cslib.Quantum.PurifiedOracle
+open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
+
+private abbrev A (_ : Bool × Bool) := Fin 64
+private abbrev Program := ProbOracleComp (ClosedPorts (Fin 0)) Bool
+private abbrev nextAddr (v : Fin 64) : Bool × Bool := (true, decide (v = 0))
+
+-- No access, a single read, then a read whose address depends on the first reply.
+example : TableLocal Unit 0 (fun _ : Table A => (PFunctor.FreeM.pure false : Program)) :=
+  .pure false
+
+example : TableLocal Unit 1 (fun T : Table A =>
+    (PFunctor.FreeM.pure (decide (T (false, false) = 0)) : Program)) :=
+  .read (false, false) (fun v _ => PFunctor.FreeM.pure (decide (v = 0))) fun _ => .pure _
+
+example : pairLoss 0 = 1 ∧ pairLoss 1 = 2 ∧ pairLoss 2 = 18 := by norm_num [pairLoss]
+
+private def adaptive (T : Table A) : Program :=
+  PFunctor.FreeM.pure (decide (T (nextAddr (T (false, false))) = 0))
+
+private theorem twoReads : TableLocal Unit 2 adaptive :=
+  TableLocal.read (Val := A) (q := 1) (false, false)
+    (fun v T => PFunctor.FreeM.pure (decide (T (nextAddr v) = 0)))
+    fun v => TableLocal.read (Val := A) (q := 0) (nextAddr v)
+      (fun u _ => PFunctor.FreeM.pure (decide (u = 0))) fun _ => .pure _
+
+private noncomputable def input : EuclideanSpace ℂ (ClosedDev (Fin 0) Unit) :=
+  EuclideanSpace.single (fun _ => false, ()) 1
+
+private theorem unitInput : ‖input‖ = 1 := by simp [input]
+
+-- The output selects a row. Score one if both entries of that row vanish.
+private def score (b : Bool) (T : Table A) : ℝ :=
+  if T (b, false) = 0 ∧ T (b, true) = 0 then 1 else 0
+
+example :
+    (Fintype.card (Table A) : ℝ)⁻¹ * ∑ T, ∑ b, score b T *
+      ((ProbOracleComp.runWith (closedHandler (Fin 0)) (adaptive T)
+        (pureDeviceState input unitInput)).map Prod.fst b).toReal ≤ 9 / 32 := by
+  refine (twoReads.expect_le_of_pair input unitInput
+    (t := fun b => ((b, false), (b, true))) (G := score)
+    (Γ := fun z _ T => if T z = 0 then 1 else 0) (β := 1/8)
+    (by simp) ?_ ?_ ?_).trans (by norm_num [pairLoss])
+  · intro b T
+    unfold score
+    split <;> norm_num
+  · intro z w b hb T
+    rcases (Sym2.mk_eq_mk_iff (p := ((b, false), (b, true))) (q := (z, w))).mp hb with h | h
+    all_goals
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+      unfold score
+      split_ifs <;> norm_num
+      tauto
+  · intro z w _ ξ _ hu
+    -- Resampling the uniform cell leaves its slice unchanged.
+    rw [← Fintype.card_smul_expect, ← Fintype.expect_expect_update_pi _ z,
+      Fintype.card_smul_expect, norm_sq_eq_sum_slice]
+    simp only [Fintype.expect_eq_sum_div_card, Function.update_self,
+      slice_update_of_uniformAt hu, ite_mul, zero_mul, one_mul, Finset.sum_ite_eq',
+      Finset.mem_univ, ↓reduceIte, ← Finset.sum_div]
+    norm_num [A, div_eq_inv_mul]
+
+end CslibFrontierTests.Crypto.AdaptivePair
