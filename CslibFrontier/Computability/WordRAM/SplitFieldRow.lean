@@ -13,7 +13,7 @@ import CslibFrontier.Computability.WordRAM.RegisterRow
 import CslibFrontier.Computability.WordRAM.ExactLog
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Computability.WordRAM.ArrayInstallation
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -120,14 +120,12 @@ theorem exec {w : ℕ} (q growth volume block ug ur src g raw dst : ℕ) (mem : 
   have entries : RegisterRow.words y cols = List.ofFn row := rfl
   rw [entries] at bytes
   change endState.mem = ScratchInput.installPrefix mem ((List.ofFn row).getD · 0) dst 28 at bytes
+  obtain ⟨contents, frame⟩ := ScratchInput.eq_installPrefix_iff.mp bytes
   refine ⟨endState, (mapped.seq (prep.within.seq store)).mono (by
     change _ + (5 + (2 * 28 + 1)) ≤ _; omega),
-    fun i => by
-      change endState.mem (dst + i.val) = row i
-      rw [bytes, ScratchInput.installPrefix_read i.isLt]
-      exact List.getD_ofFn row i 0,
+    contents,
     funext (Fin.addCases (m := 16) (n := 2) (fun j => (sameRegs j).trans (computed_prefix ..))
       (fun j => by fin_cases j <;> assumption)),
-    fun a ha => by rw [bytes, ScratchInput.installPrefix_outside ha]⟩
+    frame⟩
 
 end Cslib.WordRAM.PackedFieldStream.Row
