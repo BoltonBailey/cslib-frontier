@@ -88,7 +88,7 @@ public section
 
 namespace Cslib.Electrical.Reflectometer
 
-open Cslib.LinearAlgebra (toComplex normSq_toComplex)
+open Cslib.LinearAlgebra (toComplex norm_toComplex_le_sqrtAbove)
 
 /-! ## A bound in terms of the standards' separation -/
 
@@ -371,10 +371,6 @@ already keeps the true standards apart (`oslDisk_contains`). -/
     decide (∀ i j : Fin 3, i ≠ j → c i ≠ c j) &&
     decide (∀ i, 0 ≤ r i) &&
     decide (oslNodeBound c r ((oslSolve c m).correct w) < 1)
-
-private theorem norm_toComplex_le_sqrtAbove (q : ℚi) :
-    ‖toComplex q‖ ≤ sqrtAbove (QuadraticAlgebra.norm q) :=
-  le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
 
 /-- **The OSL disk is sound.** If `oslDiskCheck c m w r` accepts, then for every error box `e`
 over `ℂ`, all true standards `xᵢ` within `rᵢ` of the definitions `cᵢ`, and every load `z`, if

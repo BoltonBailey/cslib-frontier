@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.Complex.RationalBox
 public import Mathlib.Algebra.Algebra.Rat
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
 public import Mathlib.Basic.Complex.Basic
@@ -30,7 +31,8 @@ it commutes with conjugation and turns the norm into the squared modulus, so exa
 ## Main results
 
 * `Cslib.LinearAlgebra.toComplex_apply`, `Cslib.LinearAlgebra.toComplex_star`,
-  `Cslib.LinearAlgebra.normSq_toComplex`, `Cslib.LinearAlgebra.conjTranspose_map_toComplex`.
+  `Cslib.LinearAlgebra.normSq_toComplex`, `Cslib.LinearAlgebra.norm_toComplex_le_sqrtAbove`,
+  `Cslib.LinearAlgebra.conjTranspose_map_toComplex`.
 -/
 
 public section
@@ -62,6 +64,11 @@ theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
   rw [toComplex_apply, normSq_add_mul_I, QuadraticAlgebra.norm_def]
   push_cast
   ring
+
+/-- The modulus of a Gaussian rational is at most `Cslib.sqrtAbove` of its norm. -/
+theorem norm_toComplex_le_sqrtAbove (z : QuadraticAlgebra ℚ (-1) 0) :
+    ‖toComplex z‖ ≤ sqrtAbove (QuadraticAlgebra.norm z) :=
+  le_sqrtAbove (by rw [Complex.sq_norm, normSq_toComplex])
 
 /-- `toComplex` commutes with the conjugate transpose of a matrix. -/
 theorem conjTranspose_map_toComplex {m n : Type*}
