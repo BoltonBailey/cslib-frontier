@@ -45,7 +45,7 @@ theorem checked_link {I : Type*} {n j r out k w t wb rb base : ℕ}
     (∀ i, choice = some i → tapes i y.mem) →
     ∃ z, ExecWithin w (CheckedChoice.writer p flag (NativeRoutedBase.code.followedBy (code j))
           (Fin.castAdd 50 (0 : Fin 14))) (x.banks (routeRegs G n j r rb)) z
-        (t + (if choice.isSome then 15 * bd + 2 + time n j + 1 else 2)) ∧
+        (t + (if choice.isSome then linkTime n j + 1 else 2)) ∧
       z.regs (flag.castAdd (14 + 50)) = choice.isSome.toNat ∧
       (choice = none → z.mem = y.mem) ∧
       (∀ b < base, z.mem b = y.mem b) ∧

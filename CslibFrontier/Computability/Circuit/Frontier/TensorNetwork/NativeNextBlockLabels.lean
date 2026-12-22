@@ -32,6 +32,18 @@ open WordRAM PlacementTable ShrinkVertexStep
   let args := NativeRoutedBase.initial G rb bd (2 ^ shrinkBits j r) (2 ^ j) 0
   (args.banks (initial G n j (G.inverse + bd) 0).regs).regs
 
+/-- Route extraction followed by owner labeling, before the choice guard. -/
+@[expose] def linkTime (n j : ℕ) := 15 * (n * 2 ^ j) + 2 + time n j
+
+/-- At a fixed degree one copy of the single-vertex clock per vertex covers
+the entire graph link, including the fixed overhead of all four passes. -/
+theorem linkTime_le (n j : ℕ) (hn : 0 < n) : linkTime n j ≤ n * linkTime 1 j := by
+  have eq : linkTime n j + n * 8 = n * linkTime 1 j + 8 := by
+    simp only [linkTime, time]
+    ring
+  have fixed : 8 ≤ n * 8 := Nat.le_mul_of_pos_left _ hn
+  omega
+
 /-- Use a decoded route image to initialize the owner tables. The prefix below
 the graph is unchanged on both branches, including the entire route tape. -/
 theorem checked_route {I : Type*} {n j r out k w t rb : ℕ}
@@ -52,7 +64,7 @@ theorem checked_route {I : Type*} {n j r out k w t rb : ℕ}
     Fits w endAddr →
     ∃ z, ExecWithin w (CheckedChoice.writer p flag (NativeRoutedBase.code.followedBy (code j))
           (Fin.castAdd 50 (0 : Fin 14))) (x.banks (routeRegs G n j r rb)) z
-        (t + (if choice.isSome then 15 * bd + 2 + time n j + 1 else 2)) ∧
+        (t + (if choice.isSome then linkTime n j + 1 else 2)) ∧
       z.regs (flag.castAdd (14 + 50)) = choice.isSome.toNat ∧
       (choice = none → z.mem = y.mem) ∧
       (∀ b < G.targets, z.mem b = y.mem b) ∧
@@ -73,7 +85,7 @@ theorem checked_route {I : Type*} {n j r out k w t rb : ℕ}
     (∀ b < G.targets, a.mem b = y.mem b) ∧ tables.toTables.Allocated n (2 ^ j) endAddr ∧
       tables.toTables.Holds (source i) a.mem ∧ Graph (A i) tables a.mem
   obtain ⟨z, both, verdict, skip, ok⟩ := CheckedChoice.exec_writer
-    (q := NativeRoutedBase.code.followedBy (code j)) (u := 15 * bd + 2 + time n j)
+    (q := NativeRoutedBase.code.followedBy (code j)) (u := linkTime n j)
     flag (Fin.castAdd 50 (0 : Fin 14)) (routeRegs G n j r rb) run rfl choice bit P (by
       intro i hit
       obtain ⟨a, extract, graph, frame⟩ := NativeRoutedBase.exec (A i) G y.mem (routes i hit)
