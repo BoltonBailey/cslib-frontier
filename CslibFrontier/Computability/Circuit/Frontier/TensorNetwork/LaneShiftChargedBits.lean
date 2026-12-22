@@ -23,6 +23,7 @@ one permutation of the entire charged interval, independent of its contents.
 ## Main results
 
 * `iterationBits_symm_bitShift` identifies the decoded tape after reindexing the bits.
+* `chargedDecoder_read_bitShift` relates successful choices and preserves rejection.
 -/
 
 public section
@@ -77,11 +78,8 @@ theorem iterationBits_symm_bitShift {r : ℕ} (s : BitString r) (k n W : ℕ)
       congr 2
       funext j
       dsimp only [moved, BitString.block]
-      erw [bitShift, Equiv.trans_apply, Equiv.trans_apply, finSumFinEquiv_symm_apply_castAdd]
-      change c (Fin.castAdd _ (finProdFinEquiv
-        (((perm u n t).prodCongr (Equiv.refl _))
-          (finProdFinEquiv.symm (finProdFinEquiv (i, j)))))) = _
-      rw [Equiv.symm_apply_apply]
+      erw [bitShift, Equiv.permCongr_apply, finSumFinEquiv_symm_apply_castAdd]
+      erw [Equiv.sumCongr_apply, Sum.map_inl, Equiv.permCongr_apply, Equiv.symm_apply_apply]
       rfl
     · change (rest.symm (fun i => moved (Fin.natAdd _ i))).val =
         T.tapeShift s k _ (rest.symm (fun i => c (Fin.natAdd _ i))).val
@@ -89,7 +87,37 @@ theorem iterationBits_symm_bitShift {r : ℕ} (s : BitString r) (k n W : ℕ)
       apply congrArg (fun z => (rest.symm z).val)
       funext i
       dsimp only [moved]
-      erw [bitShift, Equiv.trans_apply, Equiv.trans_apply, finSumFinEquiv_symm_apply_natAdd]
+      erw [bitShift, Equiv.permCongr_apply, finSumFinEquiv_symm_apply_natAdd]
+      erw [Equiv.sumCongr_apply, Sum.map_inr]
       rfl
+
+include moves in
+/-- If translation sends each written tape to a related choice, then
+the charged decoder relates the results on every bit string. Rejection
+is preserved because the structured translation is involutive. -/
+theorem chargedDecoder_read_bitShift {r k n W : ℕ} {I : Type*} (s : BitString r)
+    (a : SelectionDecoder (T.IterationTape r k n) I)
+    (bound : ∀ i, TapeFits T e growth r k n W (a.write i))
+    (R : I → I → Prop)
+    (transport : ∀ i, ∃ j, a.read (T.tapeShift s k n (a.write i)) = some j ∧ R i j)
+    (c : BitString (guessBitCharge T growth r k n W)) :
+    let dec := chargedDecoder T e growth a bound
+    Option.Rel (fun i j => R i j ∧ a.write i = T.tapeShift s k n (a.write j))
+      (dec.read c) (dec.read (c ∘ bitShift T perm growth s k n W)) := by
+  dsimp only [chargedDecoder]
+  rw [iterationBits_symm_bitShift T perm growth e moves]
+  generalize ((iterationBits T e growth r k n W).symm c).val = t
+  cases h : a.read t with
+  | some i =>
+    obtain ⟨j, read, rel⟩ := transport i
+    rw [← (a.correct _ _).mp h, read]
+    exact .some ⟨rel, by rw [(a.correct _ _).mp read, T.tapeShift_involutive]⟩
+  | none =>
+    cases h' : a.read (T.tapeShift s k n t) with
+    | none => exact .none
+    | some j =>
+      obtain ⟨i, read, _⟩ := transport j
+      rw [(a.correct _ _).mp h', T.tapeShift_involutive, h] at read
+      contradiction
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
