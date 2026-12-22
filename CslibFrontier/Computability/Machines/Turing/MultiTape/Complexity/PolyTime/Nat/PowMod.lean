@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.FieldTheory.Finite.Basic
@@ -40,6 +41,8 @@ compose (`Turing.MultiTapeTM.powMod_powMod`), and powers of a unit are units
   binary values with a positive modulus.
 * `Turing.MultiTapeTM.computableInPolyTime_powMod`: `powMod` of computed binary values, with no
   condition on the modulus.
+* `Turing.MultiTapeTM.powMod_eq_powMod_iff`: the powers of a unit of order `r` repeat with
+  period `r`.
 * `Turing.MultiTapeTM.natCast_powMod`: for a nonzero modulus `M`, `powMod M x e` casts to
   `(x : ZMod M) ^ e` in `ZMod M`.
 * `Turing.MultiTapeTM.powMod_sub_two_zmod`: `powMod q u.val (q - 2)` computes `u⁻¹` in `ZMod q`
@@ -142,6 +145,21 @@ theorem coprime_powMod {N g : ℕ} (hg : Nat.Coprime g N) (e : ℕ) :
   · simp [powMod]
   · rw [powMod_of_ne_zero hN.ne', Nat.Coprime, (Nat.mod_modEq (g ^ e) N).gcd_eq]
     exact hg.pow_left e
+
+/-- For a unit `x` modulo `N` of order `r`, the residues `powMod N x k` enumerate an orbit of
+period `r`. -/
+theorem powMod_eq_powMod_iff {N x r : ℕ} (hx : Nat.Coprime x N)
+    (hr : orderOf (x : ZMod N) = r) (k k' : ℕ) :
+    powMod N x k = powMod N x k' ↔ k ≡ k' [MOD r] := by
+  rcases Nat.eq_zero_or_pos N with rfl | hN
+  · obtain rfl : x = 1 := Nat.coprime_zero_right x |>.mp hx
+    simp [powMod, ← hr, Nat.modEq_one]
+  have : NeZero N := ⟨hN.ne'⟩
+  have hfin : IsOfFinOrder (x : ZMod N) := by
+    simpa using Units.isOfFinOrder_val.mpr (isOfFinOrder_of_finite (ZMod.unitOfCoprime x hx))
+  rw [← hr, ← hfin.pow_eq_pow_iff_modEq, ← natCast_powMod hN.ne', ← natCast_powMod hN.ne',
+    ZMod.natCast_eq_natCast_iff', powMod_of_ne_zero hN.ne', powMod_of_ne_zero hN.ne',
+    Nat.mod_mod, Nat.mod_mod]
 
 /-- `powMod` is computable in polynomial time. -/
 theorem computableInPolyTime_powMod {α : Type} {input : α ↪ List Bool} {M x e : α → ℕ}

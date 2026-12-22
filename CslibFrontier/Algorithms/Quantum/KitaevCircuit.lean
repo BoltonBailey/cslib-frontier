@@ -243,30 +243,6 @@ theorem measureProb_kitaevCodes {t n : ℕ} (mask : List Bool) {C : List GateCod
     · exact congrArg _ (prod_congr rfl fun j _ => by split_ifs <;> simp)
     · rfl
 
-/-- The exponent selected from `e₀, …, e_{t-1}` by the control bits `b`. -/
-private theorem selectedSum_ofFn {t : ℕ} (e : Fin t → ℕ) (b : Fin t → Bool) :
-    selectedSum (List.ofFn b) (List.ofFn e) = ∑ j, if b j then e j else 0 := by
-  induction t with
-  | zero => simp [selectedSum]
-  | succ t ih =>
-    have := ih (fun j => e j.succ) (fun j => b j.succ)
-    simp only [selectedSum] at this ⊢
-    rw [List.ofFn_succ, List.ofFn_succ, List.zip_cons_cons, List.map_cons, List.sum_cons, this,
-      Fin.sum_univ_succ]
-
-/-- For a unit `x` modulo `N > 1` of order `r`, the residues `x ^ k mod N` enumerate an orbit of
-period `r`. -/
-private theorem powMod_eq_powMod_iff {N x r : ℕ} (hN : 1 < N) (hx : Nat.Coprime x N)
-    (hr : orderOf (x : ZMod N) = r) (k k' : ℕ) :
-    powMod N x k = powMod N x k' ↔ k ≡ k' [MOD r] := by
-  have : NeZero N := ⟨by omega⟩
-  have hfin : IsOfFinOrder (x : ZMod N) := by
-    simpa using Units.isOfFinOrder_val.mpr (isOfFinOrder_of_finite (ZMod.unitOfCoprime x hx))
-  rw [← hr, ← hfin.pow_eq_pow_iff_modEq, ← natCast_powMod (by omega),
-    ← natCast_powMod (by omega), ZMod.natCast_eq_natCast_iff',
-    powMod_of_ne_zero (by omega), powMod_of_ne_zero (by omega),
-    Nat.mod_mod, Nat.mod_mod]
-
 /-- **Kitaev's circuit for order finding.** For `N > 1` and `x` of positive order `r`
 modulo `N`, uniform classical circuits for the controlled multiplications by `x ^ eⱼ mod N`
 (`Cslib.Quantum.exists_powModFamily`) make the control outcomes of Kitaev's circuit, started in
@@ -311,7 +287,7 @@ theorem exists_kitaevOrderFindingFamily :
     rw [hf0, hket N x (List.ofFn e) W hW (List.ofFn b) (by simp) 1 hsize, selectedSum_ofFn]
     have hcop := coprime_powMod hx (∑ j, if b j then e j else 0)
     simp [mulModValue, hN, Nat.Coprime.gcd_eq_one hcop, Nat.mod_eq_of_lt (hlt _)]
-  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hN hx hr)
+  have key := measureProb_kitaevCodes mask hWt (powMod_eq_powMod_iff hx hr)
     (fun k => (hlt k).trans (Nat.lt_size_self N)) e hCb c
   rwa [hf0] at key
 
