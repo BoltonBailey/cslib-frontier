@@ -60,8 +60,9 @@ online decoder `prefixDecode` for finite prefix codes.
 ## Main results
 
 * `Cslib.Language.isSuffixFree_iff_isPrefixFree_reverse`,
-  `Cslib.Language.IsSuffixFree.isUniquelyDecodable`: reversal duality and unique decodability of
-  suffix codes.
+  `Cslib.Language.IsSuffixFree.append_inj`,
+  `Cslib.Language.IsSuffixFree.isUniquelyDecodable`: reversal duality, unambiguous trailing
+  codeword separation, and unique decodability of suffix codes.
 * `Cslib.Language.IsInfixFree.isBiprefix`, `Cslib.Language.IsOutfixFree.isBiprefix`,
   `Cslib.Language.IsHypercode.isInfixFree`, `Cslib.Language.IsHypercode.isOutfixFree`,
   `Cslib.Language.isHypercode_of_length_eq`: hierarchy inclusions.
@@ -139,6 +140,17 @@ subword (`List.Sublist`) of another. -/
 /-- Any subset of a suffix-free set is suffix-free. -/
 theorem IsSuffixFree.anti (hC : IsSuffixFree C) (hDC : D ⊆ C) : IsSuffixFree D :=
   fun _ hx _ hy => hC _ (hDC hx) _ (hDC hy)
+
+/-- Appending words from a suffix-free set `C` determines both the prefix and the trailing codeword
+unambiguously. -/
+theorem IsSuffixFree.append_inj (hC : IsSuffixFree C) {p₁ p₂ x y : List α}
+    (hx : x ∈ C) (hy : y ∈ C) (heq : p₁ ++ x = p₂ ++ y) : p₁ = p₂ ∧ x = y := by
+  have hxy : x = y := by
+    rcases List.append_eq_append_iff.mp heq with ⟨u, rfl, hu⟩ | ⟨u, rfl, hu⟩
+    · exact (hC y hy x hx ⟨u, hu.symm⟩).symm
+    · exact hC x hx y hy ⟨u, hu.symm⟩
+  subst hxy
+  exact ⟨List.append_cancel_right heq, rfl⟩
 
 /-- Suffix-freeness is dual to prefix-freeness under language reversal. -/
 theorem isSuffixFree_iff_isPrefixFree_reverse (C : _root_.Language α) :
