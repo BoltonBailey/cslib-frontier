@@ -16,21 +16,24 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Finiteness
 import CslibFrontier.Crypto.Game.Order
 import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Target collision resistance and universal one-way hash families
@@ -275,15 +278,15 @@ theorem TargetCollisionResistantOn.mono
   intro adversary hadversary
   refine negligible_of_eventually_le (hTCR.negligible adversary hadversary) ?_
   filter_upwards [hsub] with n hn
-  apply Game.succProbability_mono
-  simp only [targetCollisionGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  apply PMF.bind_apply_mono_on_support; intro choice _
-  apply PMF.bind_apply_mono_on_support; intro k _
-  apply PMF.bind_apply_mono_on_support; intro m₁ _
-  cases hcol : isCollision (H n) valid₁ n k choice.1 m₁
-  · simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
+  refine Game.succProbability_mono ?_
+  simp only [targetCollisionGame, pmf_norm]
+  refine PMF.bind_apply_mono_on_support _ _ fun choice _ =>
+    PMF.bind_apply_mono_on_support _ _ fun k _ =>
+      PMF.bind_apply_mono_on_support _ _ fun m₁ _ => ?_
+  by_cases hcol : isCollision (H n) valid₁ n k choice.1 m₁ = true
   · obtain ⟨h1, h2, hne, hh⟩ := isCollision_eq_true_iff.mp hcol
-    rw [isCollision_eq_true_iff.mpr ⟨hn choice.1 h1, hn m₁ h2, hne, hh⟩]
+    rw [hcol, isCollision_eq_true_iff.mpr ⟨hn choice.1 h1, hn m₁ h2, hne, hh⟩]
+  · simp [hcol]
 
 /-- **Finding target collisions with probability bounded away from zero refutes
 `TargetCollisionResistantOn`**: a strict PPT adversary whose success probability is at least a fixed
@@ -483,46 +486,36 @@ def uowhfLeaves (M : ℕ) (msg : List Bool) : List (List Bool) :=
   if msg.isEmpty then [List.replicate M false]
   else (List.range msg.length).map (fun i => padOrTake M [msg.getD i false])
 
-theorem uowhfLeaves_ne_nil (M : ℕ) (msg : List Bool) : uowhfLeaves M msg ≠ [] := by
-  unfold uowhfLeaves
-  cases msg <;> simp only [List.isEmpty_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-    ne_eq, List.cons_ne_self, not_false_eq_true, List.map_eq_nil_iff, List.range_eq_nil,
-    List.length_cons, Nat.add_one_ne_zero]
+theorem uowhfLeaves_ne_nil (M : ℕ) (msg : List Bool) : uowhfLeaves M msg ≠ [] :=
+  List.ne_nil_of_length_pos <| by
+    cases msg <;> simp only [uowhfLeaves, List.isEmpty_nil, List.isEmpty_cons, Bool.false_eq_true,
+      ↓reduceIte, List.length_map, List.length_range, List.length_cons, Nat.succ_pos]
 
 theorem length_uowhfLeaves (M : ℕ) (msg : List Bool) :
     (uowhfLeaves M msg).length = max 1 msg.length := by
-  unfold uowhfLeaves
-  cases msg <;> simp only [List.isEmpty_nil, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-    List.length_cons, List.length_nil, List.length_map, List.length_range] <;> omega
+  cases msg <;> simp [uowhfLeaves]
 
 theorem length_mem_uowhfLeaves {M : ℕ} {msg : List Bool} {w : List Bool}
     (hw : w ∈ uowhfLeaves M msg) : w.length = M := by
   unfold uowhfLeaves at hw
   split_ifs at hw
-  · rw [List.mem_singleton.mp hw]; exact List.length_replicate
+  · simp_all
   · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hw; exact length_padOrTake M _
 
 theorem uowhfLeaves_injective_of_length_eq {M : ℕ} (hM : 1 ≤ M) {m₀ m₁ : List Bool}
     (hlen : m₀.length = m₁.length) (heq : uowhfLeaves M m₀ = uowhfLeaves M m₁) :
     m₀ = m₁ := by
-  cases m₀ with
-  | nil => exact (List.length_eq_zero_iff.mp hlen.symm).symm
-  | cons b₀ bs₀ =>
-    cases m₁ with
-    | nil => cases hlen
-    | cons b₁ bs₁ =>
-      refine List.ext_getElem hlen fun idx h₀ h₁ => ?_
-      simp only [uowhfLeaves, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, hlen] at heq
-      have hr : idx < (List.range (b₁ :: bs₁).length).length := by
-        simpa only [List.length_range] using h₁
-      have hcell : padOrTake M [(b₀ :: bs₀).getD idx false] =
-          padOrTake M [(b₁ :: bs₁).getD idx false] := by
-        simpa only [List.getElem?_map, List.getElem?_eq_getElem hr, List.getElem_range,
-          Option.map_some, Option.some.injEq] using congrArg (fun l => l[idx]?) heq
-      obtain ⟨M', rfl⟩ : ∃ M', M = M' + 1 := ⟨M - 1, by omega⟩
-      simpa only [padOrTake, List.singleton_append, List.take_succ_cons, List.headD_cons,
-        List.getD_eq_getElem _ _ h₀, List.getD_eq_getElem _ _ h₁] using
-        congrArg (fun w => w.headD false) hcell
+  by_cases hnil : m₀ = []
+  · subst hnil
+    exact (List.length_eq_zero_iff.mp hlen.symm).symm
+  · have hpos : 0 < m₀.length := List.length_pos_iff.mpr hnil
+    have hnil₁ : m₁ ≠ [] := List.ne_nil_of_length_pos (by omega)
+    refine List.ext_getElem hlen fun idx h₀ h₁ => ?_
+    simp only [uowhfLeaves, List.isEmpty_iff.not.mpr hnil, List.isEmpty_iff.not.mpr hnil₁,
+      Bool.false_eq_true, ↓reduceIte, hlen] at heq
+    obtain ⟨M', rfl⟩ : ∃ M', M = M' + 1 := ⟨M - 1, by omega⟩
+    simpa [padOrTake, List.getElem?_eq_getElem, h₀, h₁, List.getD_eq_getElem] using
+      congrArg (fun l => (l[idx]?).map (·.headD false)) heq
 
 @[program_certificate]
 theorem computableInPolyTime_uowhfLeaves :
@@ -564,7 +557,8 @@ theorem length_uowhfTreeStep (h : ℕ → List Bool → List Bool → List Bool)
     (n κ M : ℕ) (k : List Bool) (level : List (List Bool)) :
     (uowhfTreeStep h n κ M k level).length =
       if level.length ≤ 1 then level.length else (level.length + 1) / 2 := by
-  unfold uowhfTreeStep; split_ifs <;> simp only [List.length_map, List.length_range]
+  unfold uowhfTreeStep
+  split_ifs <;> simp
 
 private theorem length_uowhfTreeStep_le (h : ℕ → List Bool → List Bool → List Bool)
     (n κ M : ℕ) (k : List Bool) (level : List (List Bool)) :
@@ -576,24 +570,6 @@ private theorem uowhfTreeStep_ne_nil (h : ℕ → List Bool → List Bool → Li
     uowhfTreeStep h n κ M k level ≠ [] := by
   have hpos : 1 ≤ level.length := List.length_pos_iff.mpr hne
   rw [← List.length_pos_iff, length_uowhfTreeStep]; split_ifs <;> omega
-
-private theorem length_mem_uowhfTreeStep {h : ℕ → List Bool → List Bool → List Bool}
-    {n κ M : ℕ} {k : List Bool} {level : List (List Bool)}
-    (hblocks : ∀ w ∈ level, w.length = M) {w : List Bool}
-    (hw : w ∈ uowhfTreeStep h n κ M k level) : w.length = M := by
-  unfold uowhfTreeStep at hw
-  split_ifs at hw
-  · exact hblocks w hw
-  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hw; exact length_padOrTake M _
-
-private theorem length_mem_uowhfTreeStep_le {h : ℕ → List Bool → List Bool → List Bool}
-    {n κ M B : ℕ} (hM : M ≤ B) {k : List Bool} {level : List (List Bool)}
-    (hblocks : ∀ w ∈ level, w.length ≤ B) {w : List Bool}
-    (hw : w ∈ uowhfTreeStep h n κ M k level) : w.length ≤ B := by
-  unfold uowhfTreeStep at hw
-  split_ifs at hw
-  · exact hblocks w hw
-  · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hw; rw [length_padOrTake]; exact hM
 
 /-- Fold `uowhfTreeStep` across a list of level subkeys `keys`. -/
 @[expose]
@@ -617,24 +593,23 @@ private theorem length_uowhfTreeLevels_le (h : ℕ → List Bool → List Bool �
     (uowhfTreeLevels h n κ M keys init).length ≤ init.length := by
   induction keys generalizing init with
   | nil => exact le_rfl
+  | cons k ks ih => exact (ih _).trans (length_uowhfTreeStep_le h n κ M k init)
+
+private theorem forall_mem_uowhfTreeLevels {h : ℕ → List Bool → List Bool → List Bool}
+    {n κ M : ℕ} {P : List Bool → Prop} (hpad : ∀ w, P (padOrTake M w))
+    (keys : List (List Bool)) {init : List (List Bool)}
+    (hinit : ∀ w ∈ init, P w) {w : List Bool}
+    (hw : w ∈ uowhfTreeLevels h n κ M keys init) : P w := by
+  induction keys generalizing init with
+  | nil => exact hinit w hw
   | cons k ks ih =>
-    exact (ih (uowhfTreeStep h n κ M k init)).trans (length_uowhfTreeStep_le h n κ M k init)
-
-private theorem length_mem_uowhfTreeLevels {h : ℕ → List Bool → List Bool → List Bool}
-    {n κ M : ℕ} (keys : List (List Bool)) {init : List (List Bool)}
-    (hinit : ∀ w ∈ init, w.length = M) {w : List Bool}
-    (hw : w ∈ uowhfTreeLevels h n κ M keys init) : w.length = M := by
-  induction keys generalizing init with
-  | nil => exact hinit w hw
-  | cons k ks ih => exact ih (fun _ => length_mem_uowhfTreeStep hinit) hw
-
-private theorem length_mem_uowhfTreeLevels_le {h : ℕ → List Bool → List Bool → List Bool}
-    {n κ M B : ℕ} (hM : M ≤ B) (keys : List (List Bool)) {init : List (List Bool)}
-    (hinit : ∀ w ∈ init, w.length ≤ B) {w : List Bool}
-    (hw : w ∈ uowhfTreeLevels h n κ M keys init) : w.length ≤ B := by
-  induction keys generalizing init with
-  | nil => exact hinit w hw
-  | cons k ks ih => exact ih (fun _ => length_mem_uowhfTreeStep_le hM hinit) hw
+    refine ih (fun u hu => ?_) hw
+    dsimp only at hu
+    unfold uowhfTreeStep at hu
+    split_ifs at hu
+    · exact hinit u hu
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp hu
+      exact hpad _
 
 private theorem length_uowhfTreeLevels_eq_of_length_eq (h : ℕ → List Bool → List Bool → List Bool)
     (n κ M : ℕ) (keys : List (List Bool)) {init₀ init₁ : List (List Bool)}
@@ -652,16 +627,11 @@ theorem length_uowhfTreeLevels_eq_one (h : ℕ → List Bool → List Bool → L
     (hne : init ≠ []) (hle : init.length ≤ 2 ^ keys.length) :
     (uowhfTreeLevels h n κ M keys init).length = 1 := by
   induction keys generalizing init with
-  | nil =>
-    simp only [List.length_nil, Nat.pow_zero] at hle
-    exact le_antisymm hle (List.length_pos_iff.mpr hne)
+  | nil => exact le_antisymm (by simpa using hle) (List.length_pos_iff.mpr hne)
   | cons k ks ih =>
     refine ih (uowhfTreeStep_ne_nil h n κ M k hne) ?_
-    simp only [List.length_cons, Nat.pow_succ] at hle
     rw [length_uowhfTreeStep]
-    split_ifs with hle1
-    · exact hle1.trans Nat.one_le_two_pow
-    · omega
+    split_ifs <;> simp_all [Nat.pow_succ] <;> omega
 
 /-- Folding `uowhfTreeStep` is computable in plain polynomial time whenever `h` and the parameters
 are computable in plain polynomial time. -/
@@ -687,25 +657,22 @@ theorem computableInPolyTime_uowhfTreeLevels
       (encProd (encProd EPar (encList encBits)) encBits) (encList encBits) := by
     polytime [uowhfTreeStep]
   let initLen (a : γ) : ℕ := (encList encBits (init a)).length
-  let elemCap (a : γ) : ℕ := M a + initLen a
-  have hM_pb : PolyBounded (fun a => (encIn a).length) M := by
-    simpa only [encUnary_apply, List.length_replicate] using hM.polyBounded_length
-  have hpoly : PolyBounded (fun a => (encIn a).length) (fun a => initLen a * (2 * elemCap a + 1)) :=
-    hinit.polyBounded_length.mul
-      (((PolyBounded.const 2).mul (hM_pb.add hinit.polyBounded_length)).add (.const 1))
-  refine ComputableInPolyTime.foldlWith
-    (encA := encBits) (encL := encList encBits) (encP := EPar) (encB := encList encBits)
-    (par := fun a => (n a, κ a, M a))
+  refine ComputableInPolyTime.foldlWith_inv (encA := encBits) (encL := encList encBits)
+    (encP := EPar) (encB := encList encBits) (par := fun a => (n a, κ a, M a))
     (step := fun par level k => uowhfTreeStep h par.1 par.2.1 par.2.2 k level)
-    (hn.prod (hκ.prod hM)) hkeys hinit hstep hpoly fun a i _ => ?_
-  let state := uowhfTreeLevels h (n a) (κ a) (M a) ((keys a).take i) (init a)
-  refine (length_encList_le encBits state fun w hw =>
-    length_mem_uowhfTreeLevels_le (Nat.le_add_right (M a) (initLen a)) ((keys a).take i)
-      (fun u hu => (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits)
-        (init a) u hu).trans (Nat.le_add_left (initLen a) (M a))) hw).trans
-    (Nat.mul_le_mul_right (2 * elemCap a + 1)
-      ((length_uowhfTreeLevels_le h (n a) (κ a) (M a) ((keys a).take i) (init a)).trans
-        (SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (init a))))
+    (hn.prod (hκ.prod hM)) hkeys hinit hstep
+    (inv := fun a state =>
+      state.length ≤ initLen a ∧ ∀ w ∈ state, w.length ≤ M a + initLen a)
+    (fun _ => ⟨SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) _,
+      fun u hu =>
+        (SizedListEncoding.length_elem_le (encA := encBits) (encL := encList encBits) _ u hu).trans
+          (Nat.le_add_left _ _)⟩)
+    (fun a state k _ hinv => ⟨(length_uowhfTreeStep_le _ _ _ _ _ _).trans hinv.1,
+      fun w hw => forall_mem_uowhfTreeLevels
+        (fun _ => (Nat.le_of_eq (length_padOrTake _ _)).trans (Nat.le_add_right _ _))
+        [k] hinv.2 hw⟩)
+    (by growth_poly)
+    (fun _ _ hinv => length_encList_le_mul encBits hinv.1 hinv.2)
 
 /-- **Level-keyed binary-tree + length-block hash**: total fixed-depth adaptation of level-keyed
 tree hashing ([NaorYung1989], 1995 revision, Section 2.3; [Goldreich2004], Section 6.4.3.2, June
@@ -813,8 +780,7 @@ private theorem uowhfCandidateInput_take_eq (h : ℕ → List Bool → List Bool
   unfold uowhfCandidateInput
   split_ifs with hlt
   · rw [BitString.listRows_take]
-  · obtain rfl : i = n := le_antisymm hi (Nat.not_lt.mp hlt)
-    rw [BitString.listRows_take]
+  · simp only [le_antisymm hi (Nat.not_lt.mp hlt), BitString.listRows_take]
 
 /-- **Deterministic node-collision extraction for `uowhfTreeHash`**: whenever two distinct messages
 `m₀ ≠ m₁` of length `< 2 ^ n` (with `m₀.length ≤ B`, `1 ≤ B`, and `n ≤ blockLen n`) produce
@@ -842,96 +808,81 @@ theorem exists_uowhfCandidateInput_collision
   let M := blockLen n
   have hM_pos : 1 ≤ M := hn.trans hM_ge
   let xFinal (m : List Bool) := uowhfCandidateInput h n κ M n 0 K m
-  have hxFinal_def (m : List Bool) : xFinal m =
-      padOrTake M ((uowhfTreeLevels h n κ M (BitString.listRows n κ K)
-        (uowhfLeaves M m)).headD []) ++ BitString.lowBits M m.length := by
-    simp only [xFinal, uowhfCandidateInput, lt_self_iff_false, ↓reduceIte]
   have hhash_final (m : List Bool) :
       uowhfTreeHash h keyLen blockLen n K m = h n (BitString.listRow κ n K) (xFinal m) := by
-    simp only [uowhfTreeHash, ← hxFinal_def m, κ, M]
-    exact padOrTake_eq_self (hlen_h _ _ (BitString.length_listRow κ n K)
-      (length_uowhfCandidateInput h n κ M n 0 K m))
-  have hfinal_col : h n (BitString.listRow κ n K) (xFinal m₀) =
-      h n (BitString.listRow κ n K) (xFinal m₁) :=
-    (hhash_final m₀).symm.trans (hcol.trans (hhash_final m₁))
+    simp only [uowhfTreeHash, xFinal, uowhfCandidateInput, lt_self_iff_false, ↓reduceIte, κ, M]
+    refine padOrTake_eq_self (hlen_h _ _ (by simp) ?_)
+    simp only [List.length_append, length_padOrTake, BitString.length_lowBits]
+    omega
   by_cases hfinal_ne : xFinal m₀ ≠ xFinal m₁
-  · exact ⟨n, le_rfl, 0, hB, hfinal_ne, hfinal_col⟩
+  · exact ⟨n, le_rfl, 0, hB, hfinal_ne, (hhash_final m₀).symm.trans (hcol.trans (hhash_final m₁))⟩
   · push Not at hfinal_ne
-    rw [hxFinal_def m₀, hxFinal_def m₁] at hfinal_ne
+    simp only [xFinal, uowhfCandidateInput, lt_self_iff_false, ↓reduceIte] at hfinal_ne
     obtain ⟨hroot_eq, hlow_eq⟩ := List.append_inj hfinal_ne (by simp only [length_padOrTake])
     have hpow_le : 2 ^ n ≤ 2 ^ M := Nat.pow_le_pow_right (by omega) hM_ge
     have hlen_eq : m₀.length = m₁.length := by
-      have hlsb := congrArg BitString.lsbValue hlow_eq
-      rwa [BitString.lsbValue_lowBits (hm₀_pow.trans_le hpow_le),
-        BitString.lsbValue_lowBits (hm₁_pow.trans_le hpow_le)] at hlsb
+      simpa only [BitString.lsbValue_lowBits (hm₀_pow.trans_le hpow_le),
+        BitString.lsbValue_lowBits (hm₁_pow.trans_le hpow_le)] using
+        congrArg BitString.lsbValue hlow_eq
     let L (m : List Bool) (r : ℕ) :=
       uowhfTreeLevels h n κ M (BitString.listRows r κ K) (uowhfLeaves M m)
-    have hL0_ne : L m₀ 0 ≠ L m₁ 0 := by
-      simp only [L, BitString.listRows, List.range_zero, List.map_nil, uowhfTreeLevels_nil]
-      exact fun heq => hne (uowhfLeaves_injective_of_length_eq hM_pos hlen_eq heq)
-    have htop_singleton {m : List Bool} (hm : m.length < 2 ^ n) :
-        ∃ w, L m n = [w] ∧ w.length = M := by
+    have hL0_ne : L m₀ 0 ≠ L m₁ 0 := fun heq =>
+      hne (uowhfLeaves_injective_of_length_eq hM_pos hlen_eq
+        (by simpa [L, BitString.listRows] using heq))
+    have htop_eq {m : List Bool} (hm : m.length < 2 ^ n) :
+        L m n = [padOrTake M ((L m n).headD [])] := by
       obtain ⟨w, hw⟩ := List.length_eq_one_iff.mp
         (length_uowhfTreeLevels_eq_one h n κ M (BitString.listRows n κ K) (uowhfLeaves_ne_nil M m)
           (by rw [BitString.length_listRows, length_uowhfLeaves]
               exact max_le Nat.one_le_two_pow hm.le))
-      exact ⟨w, hw, length_mem_uowhfTreeLevels _ (fun _ => length_mem_uowhfLeaves)
-        (hw ▸ List.mem_singleton_self w)⟩
+      have hw_len : w.length = M := forall_mem_uowhfTreeLevels (fun _ => length_padOrTake M _)
+        (BitString.listRows n κ K) (fun _ => length_mem_uowhfLeaves) (hw ▸ List.mem_cons_self ..)
+      dsimp only [L]
+      rw [hw, List.headD_cons, padOrTake_eq_self hw_len]
     have hLn_eq : L m₀ n = L m₁ n := by
-      obtain ⟨w₀, hw₀, hw₀_len⟩ := htop_singleton hm₀_pow
-      obtain ⟨w₁, hw₁, hw₁_len⟩ := htop_singleton hm₁_pow
-      rw [hw₀, hw₁]
-      refine congrArg (· :: []) ?_
-      dsimp only [L] at hw₀ hw₁
-      simpa only [hw₀, hw₁, List.headD_cons, padOrTake_eq_self hw₀_len,
-        padOrTake_eq_self hw₁_len] using hroot_eq
+      rw [htop_eq hm₀_pow, htop_eq hm₁_pow]
+      exact congrArg (· :: []) hroot_eq
     obtain ⟨i, hi_lt, hLi_ne, hLi_succ⟩ := exists_step_eq_of_ne (L m₀) (L m₁) hL0_ne hLn_eq
     have hstep_i (m : List Bool) :
         L m (i + 1) = uowhfTreeStep h n κ M (BitString.listRow κ i K) (L m i) := by
-      simp only [L, listRows_succ_eq_snoc, uowhfTreeLevels, List.foldl_append, List.foldl_cons,
-        List.foldl_nil]
+      simp [L, listRows_succ_eq_snoc, uowhfTreeLevels]
     rw [hstep_i m₀, hstep_i m₁] at hLi_succ
     have hLi_len_eq : (L m₀ i).length = (L m₁ i).length :=
       length_uowhfTreeLevels_eq_of_length_eq h n κ M _ (by simp only [length_uowhfLeaves, hlen_eq])
     have hLi_len_le_B : (L m₀ i).length ≤ B :=
       (length_uowhfTreeLevels_le h n κ M _ _).trans
         ((length_uowhfLeaves M m₀).le.trans (max_le hB hm₀_B))
-    have hgt1 : ¬ (L m₀ i).length ≤ 1 := fun hle1 => by
-      simp only [uowhfTreeStep, hle1, hLi_len_eq ▸ hle1, ↓reduceIte] at hLi_succ
-      exact hLi_ne hLi_succ
-    have hmem (m : List Bool) : ∀ w ∈ L m i, w.length = M :=
-      fun _ => length_mem_uowhfTreeLevels _ (fun _ => length_mem_uowhfLeaves)
+    have hgt1 : ¬ (L m₀ i).length ≤ 1 := fun hle1 =>
+      hLi_ne (by simpa [uowhfTreeStep, hle1, ← hLi_len_eq] using hLi_succ)
+    have hmem (m : List Bool) : ∀ w ∈ L m i, w.length = M := fun _ =>
+      forall_mem_uowhfTreeLevels (fun _ => length_padOrTake M _) _ fun _ => length_mem_uowhfLeaves
     obtain ⟨idx, hidx_lt, hidx_ne⟩ : ∃ idx : ℕ, ∃ h₀ : idx < (L m₀ i).length,
         (L m₀ i)[idx]'h₀ ≠ (L m₁ i)[idx]'(hLi_len_eq ▸ h₀) := by
       by_contra! hall
       exact hLi_ne (List.ext_getElem hLi_len_eq fun idx h₀ _ => hall idx h₀)
     let j := idx / 2
     have hj_half : j < ((L m₀ i).length + 1) / 2 := by omega
-    refine ⟨i, Nat.le_of_lt hi_lt, j, by omega, ?_, ?_⟩
+    refine ⟨i, hi_lt.le, j, by omega, ?_, ?_⟩
     · simp only [uowhfCandidateInput, uowhfPairInput, hi_lt, ↓reduceIte]
       intro hpair_eq
       obtain ⟨heven, hodd⟩ := List.append_inj hpair_eq (by simp only [length_padOrTake])
-      have hrefute {k : ℕ} (hk : k = idx)
-          (heq : padOrTake M ((L m₀ i).getD k []) = padOrTake M ((L m₁ i).getD k [])) : False := by
-        subst hk
-        simp only [List.getD_eq_getElem _ _ hidx_lt,
-          List.getD_eq_getElem _ _ (hLi_len_eq ▸ hidx_lt),
-          padOrTake_eq_self (hmem m₀ _ (List.getElem_mem hidx_lt)),
-          padOrTake_eq_self (hmem m₁ _ (List.getElem_mem (hLi_len_eq ▸ hidx_lt)))] at heq
-        exact hidx_ne heq
-      exact (show 2 * j = idx ∨ 2 * j + 1 = idx by omega).elim (hrefute · heven) (hrefute · hodd)
+      have heq : padOrTake M ((L m₀ i).getD idx []) = padOrTake M ((L m₁ i).getD idx []) :=
+        (show 2 * j = idx ∨ 2 * j + 1 = idx by omega).elim (· ▸ heven) (· ▸ hodd)
+      simp only [List.getD_eq_getElem _ _ hidx_lt,
+        List.getD_eq_getElem _ _ (hLi_len_eq ▸ hidx_lt),
+        padOrTake_eq_self (hmem m₀ _ (List.getElem_mem hidx_lt)),
+        padOrTake_eq_self (hmem m₁ _ (List.getElem_mem (hLi_len_eq ▸ hidx_lt)))] at heq
+      exact hidx_ne heq
     · simp only [uowhfCandidateInput, hi_lt, ↓reduceIte]
       simp only [uowhfTreeStep, hgt1, ↓reduceIte, ← hLi_len_eq] at hLi_succ
       have hr₀ : j < (List.range (((L m₀ i).length + 1) / 2)).length :=
         List.length_range ▸ hj_half
-      have hj_entry := congrArg (fun l => l[j]?) hLi_succ
+      have hj_entry := congrArg (·[j]?) hLi_succ
       simp only [List.getElem?_map, List.getElem?_eq_getElem hr₀, List.getElem_range,
         Option.map_some, Option.some.injEq, padOrTake_eq_self (BitString.length_listRow κ i K)]
         at hj_entry
-      rwa [padOrTake_eq_self (hlen_h _ _ (BitString.length_listRow κ i K)
-          (length_uowhfPairInput M (L m₀ i) j)),
-        padOrTake_eq_self (hlen_h _ _ (BitString.length_listRow κ i K)
-          (length_uowhfPairInput M (L m₁ i) j))] at hj_entry
+      rwa [padOrTake_eq_self (hlen_h _ _ (by simp [κ]) (by simp [M])),
+        padOrTake_eq_self (hlen_h _ _ (by simp [κ]) (by simp [M]))] at hj_entry
 
 /-! ### Two-stage planted-subkey reduction for `uowhfTreeHash` -/
 
@@ -1027,12 +978,10 @@ private theorem uniformList_bind_three_split {α : Type*} (a b c : ℕ)
 private theorem listRow_eq_drop_take_of_le {κ n i : ℕ} (hi : i ≤ n) {K : List Bool}
     (hK : K.length = (n + 1) * κ) :
     (K.drop (i * κ)).take κ = BitString.listRow κ i K := by
-  have hrem : κ ≤ (K.drop (i * κ)).length := by
-    rw [List.length_drop, hK]
-    have : (i + 1) * κ ≤ (n + 1) * κ := Nat.mul_le_mul_right κ (by omega)
-    have : i * κ + κ = (i + 1) * κ := by ring
-    omega
-  unfold BitString.listRow; rw [List.take_append_of_le_length hrem]
+  unfold BitString.listRow
+  rw [List.take_append_of_le_length]
+  rw [List.length_drop]
+  exact Nat.le_sub_of_add_le (hK ▸ by nlinarith)
 
 /-- **Concrete security bound for `uowhfTreeHash`**: at any security parameter `n` with
 `n ≤ blockLen n`, `1 ≤ maxBlocks n`, and every supported message pair `(m₀, m₁)` of `adversary`
@@ -1095,77 +1044,54 @@ theorem succProbability_targetCollisionGame_uowhfTreeHash_le
           (uowhfTreeHash h keyLen blockLen) (fun _ _ => true) adversary n) =
         μ.map W := by
     simp only [targetCollisionGame, μ, W, BitString.eval_sampleList, PMF.map, κ, pmf_norm]
-  let Wi (s : Fin (dyadicSize bound))
-      (t : (List Bool × List Bool) × List Bool × List Bool) : Bool :=
-    if s.val < bound then
-      let i := s.val / B
-      let j := s.val % B
-      isCollision (h n) validComp n (BitString.listRow κ i t.2.1)
-        (uowhfCandidateInput h n κ M i j t.2.1 t.1.1)
-        (uowhfCandidateInput h n κ M i j t.2.1 t.2.2)
-    else false
-  have hslot_eq (s : Fin (dyadicSize bound)) (hs : s.val < bound) :
-      slotTrial s.val = μ.map (Wi s) := by
-    have hi_le : s.val / B ≤ n := Nat.le_of_lt_succ
+  let Wi (slot : ℕ) (t : (List Bool × List Bool) × List Bool × List Bool) : Bool :=
+    isCollision (h n) validComp n (BitString.listRow κ (slot / B) t.2.1)
+      (uowhfCandidateInput h n κ M (slot / B) (slot % B) t.2.1 t.1.1)
+      (uowhfCandidateInput h n κ M (slot / B) (slot % B) t.2.1 t.2.2)
+  have hslot_eq (slot : ℕ) (hs : slot < bound) : slotTrial slot = μ.map (Wi slot) := by
+    have hi_le : slot / B ≤ n := Nat.le_of_lt_succ
       (Nat.div_lt_of_lt_mul (by simpa only [B, bound, Nat.mul_comm] using hs))
-    have hlen_sum : s.val / B * κ + κ + (n - s.val / B) * κ = (n + 1) * κ := by
-      rw [show s.val / B * κ + κ + (n - s.val / B) * κ =
-          (s.val / B + 1 + (n - s.val / B)) * κ by ring,
-        show s.val / B + 1 + (n - s.val / B) = n + 1 by omega]
     dsimp only [slotTrial, μ, Wi]
-    simp only [hs, decide_true, ↓reduceIte, Nat.min_eq_right hi_le,
-      PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    simp only [hs, decide_true, ↓reduceIte, Nat.min_eq_right hi_le, PMF.map, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun choice _ => ?_
     let Φ (front kStar full : List Bool) : PMF Bool :=
       (ProbComp.eval (adversary.find n choice.2 full)).bind fun m₁ =>
-        PMF.pure
-          (isCollision (h n) validComp n kStar
-            (uowhfCandidateInput h n κ M (s.val / B) (s.val % B) front choice.1)
-            (uowhfCandidateInput h n κ M (s.val / B) (s.val % B) front m₁))
-    exact (uniformList_bind_three_split (s.val / B * κ) κ ((n - s.val / B) * κ) Φ).trans <| by
-      rw [hlen_sum]
-      refine PMF.bind_congr_on_support _ _ _ fun K hK => ?_
-      have hK_len : K.length = (n + 1) * κ := BitString.length_of_mem_support_uniformList hK
-      dsimp only [Φ]
-      rw [listRow_eq_drop_take_of_le hi_le hK_len,
-        uowhfCandidateInput_take_eq h hi_le K choice.1]
-      refine PMF.bind_congr_on_support _ _ _ fun m₁ _ => ?_
-      rw [uowhfCandidateInput_take_eq h hi_le K m₁]
-  have hcover : ∀ t ∈ μ.support, W t = true → ∃ s : Fin (dyadicSize bound), Wi s t = true := by
-    rintro ⟨choice, K, m₁⟩ ht hW
-    simp only [μ, PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Prod.mk.injEq] at ht
-    obtain ⟨choice', hchoice, K', hK, m₁', hm₁, rfl, rfl, rfl⟩ := ht
+        PMF.pure (isCollision (h n) validComp n kStar
+          (uowhfCandidateInput h n κ M (slot / B) (slot % B) front choice.1)
+          (uowhfCandidateInput h n κ M (slot / B) (slot % B) front m₁))
+    refine (uniformList_bind_three_split (slot / B * κ) κ ((n - slot / B) * κ) Φ).trans ?_
+    rw [show slot / B * κ + κ + (n - slot / B) * κ = (n + 1) * κ by
+      nlinarith [Nat.sub_add_cancel hi_le]]
+    refine PMF.bind_congr_on_support _ _ _ fun K hK => ?_
+    dsimp only [Φ]
+    simp only [listRow_eq_drop_take_of_le hi_le (BitString.length_of_mem_support_uniformList hK),
+      uowhfCandidateInput_take_eq h hi_le]
+  have hsum_le : (μ.map W) true ≤ ∑ slot ∈ Finset.range bound, (slotTrial slot) true := by
+    refine (PMF.map_true_le_sum μ (Finset.range bound) (F := Wi) fun t ht hW =>
+      ?_).trans (Finset.sum_le_sum fun slot hslot =>
+        (congrArg (· true) (hslot_eq slot (Finset.mem_range.mp hslot))).ge)
+    supp_cases ht [μ] with ⟨choice, hchoice, K, hK, m₁, hm₁, rfl⟩
     obtain ⟨_, _, hne, hcol⟩ := isCollision_eq_true_iff.mp hW
-    obtain ⟨hm₀_B, hm₀_pow⟩ := hm₀_bound choice' hchoice
+    obtain ⟨hm₀_B, hm₀_pow⟩ := hm₀_bound choice hchoice
     obtain ⟨i, hi_le, j, hj_lt, hx_ne, hx_col⟩ :=
       exists_uowhfCandidateInput_collision hM_ge hB hm₀_B hm₀_pow
-        (hm₁_bound choice' hchoice K' hK m₁' hm₁) hlen_h hne hcol
-    let slot := i * B + j
-    have hslot_lt : slot < bound :=
-      (Nat.add_lt_add_left hj_lt _).trans_le
-        (by rw [show i * B + B = (i + 1) * B by ring]; exact Nat.mul_le_mul_right B (by omega))
-    have hdiv : slot / B = i := by
-      dsimp only [slot]
-      rw [Nat.mul_comm i B, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hj_lt, Nat.add_zero]
-    have hmod : slot % B = j := by
-      dsimp only [slot]; rw [Nat.mul_comm i B, Nat.mul_add_mod, Nat.mod_eq_of_lt hj_lt]
-    refine ⟨⟨slot, hslot_lt.trans (lt_dyadicSize bound)⟩, ?_⟩
-    simp only [Wi, hslot_lt, ↓reduceIte, hdiv, hmod, isCollision_eq_true_iff, validComp,
-      beq_iff_eq, length_uowhfCandidateInput, true_and, M]
-    exact ⟨hx_ne, hx_col⟩
-  have hsum_le : (μ.map W) true ≤ ∑ s : Fin (dyadicSize bound), (slotTrial s.val) true := by
-    refine (PMF.map_true_le_sum μ Finset.univ (F := Wi) fun a ha hW => ?_).trans
-      (Finset.sum_le_sum fun s _ => ?_)
-    · obtain ⟨s, hs⟩ := hcover a ha hW
-      exact ⟨s, Finset.mem_univ _, hs⟩
-    by_cases hs : s.val < bound
-    · rw [hslot_eq s hs]
-    · simp only [Wi, hs, ↓reduceIte, PMF.map_apply, Bool.true_eq_false, tsum_zero, zero_le]
-  have hpos : (0 : ℝ≥0) < dyadicSize bound := by exact_mod_cast dyadicSize_pos bound
-  rw [htree_eq, hred_eq, Game.succProbability_uniform, Fintype.card_fin,
-    mul_div_cancel₀ _ hpos.ne']
-  have hmono := ENNReal.toNNReal_mono (by finiteness) hsum_le
-  rwa [ENNReal.toNNReal_sum fun s _ => PMF.apply_ne_top _ _] at hmono
+        (hm₁_bound choice hchoice K hK m₁ hm₁) hlen_h hne hcol
+    have hslot_lt : i * B + j < bound := by nlinarith [show bound = (n + 1) * B from rfl]
+    have hdiv : (i * B + j) / B = i := by
+      rw [Nat.mul_comm i B, Nat.mul_add_div hB, Nat.div_eq_of_lt hj_lt, Nat.add_zero]
+    have hmod : (i * B + j) % B = j := by
+      rw [Nat.mul_comm i B, Nat.mul_add_mod, Nat.mod_eq_of_lt hj_lt]
+    exact ⟨i * B + j, Finset.mem_range.mpr hslot_lt, by
+      simp only [Wi, hdiv, hmod, isCollision_eq_true_iff, validComp, beq_iff_eq,
+        length_uowhfCandidateInput, true_and, M]
+      exact ⟨hx_ne, hx_col⟩⟩
+  have : NeZero (dyadicSize bound) := ⟨(dyadicSize_pos bound).ne'⟩
+  have hbound_le : Game.succProbability (μ.map W) ≤
+      ∑ slot ∈ Finset.range bound, Game.succProbability (slotTrial slot) := by
+    ennreal_to_nnreal [Game.succProbability] using hsum_le
+  rw [htree_eq, hred_eq]
+  exact hbound_le.trans (Game.sum_succProbability_le_mul_uniform
+    (Finset.range bound) (Finset.range_mono (lt_dyadicSize bound).le) slotTrial)
 
 /-- Extend any `KeyedCompressionFamily` `C` (`2 * C.blockLen n → C.blockLen n` under
 `C.keyLen n`-bit keys) to an unrestricted `KeyedHashFamily` on `List Bool` with
@@ -1201,41 +1127,39 @@ theorem KeyedCompressionFamily.targetCollisionResistant_treeHash
   obtain ⟨c₁, d₁, hlen₁⟩ := hadversary.choose.length_le
   obtain ⟨c₂, d₂, hlen₂⟩ := hadversary.find.length_le
   let maxBlocks (n : ℕ) : ℕ := c₁ * (n + 1) ^ d₁ + 1
-  have hmaxBlocks_polyTime : ComputableInPolyTime maxBlocks encUnary encUnary := by
-    polytime [maxBlocks]
-  let redAdversary := uowhfTreeAdversary C.eval C.keyLen C.blockLen maxBlocks adversary
-  have hredPPT : redAdversary.IsPPT :=
+  have hredPPT : (uowhfTreeAdversary C.eval C.keyLen C.blockLen maxBlocks adversary).IsPPT :=
     isPPT_uowhfTreeAdversary C.polyTime C.keyLen_polyTime C.blockLen_polyTime
-      hmaxBlocks_polyTime hadversary
+      (by polytime [maxBlocks]) hadversary
+  have hneg := hC.negligible _ hredPPT
   have hkeyLen_pb : PolynomiallyBounded C.keyLen := C.keyLen_polyTime.polynomiallyBounded
   have hmaxBlocks_pb : PolynomiallyBounded maxBlocks := by fun_prop
   have hfindCap_pb : PolynomiallyBounded
       (fun n => c₂ * (2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 4) ^ d₂) := by fun_prop
-  have hloss_pb : PolynomiallyBounded (fun n => dyadicSize ((n + 1) * maxBlocks n)) := by fun_prop
-  refine negligible_of_eventually_le
-    ((hC.negligible redAdversary hredPPT).polynomiallyBounded_mul hloss_pb) ?_
-  filter_upwards [hmaxBlocks_pb.eventually_lt_two_pow,
-      hfindCap_pb.eventually_lt_two_pow] with n hm₀_exp hm₁_exp
-  have hchoice_le {choice} (hchoice : choice ∈ (ProbComp.eval (adversary.choose n)).support) :
-      choice.1.length ≤ maxBlocks n ∧ choice.2.length ≤ maxBlocks n := by
-    have henc := hlen₁ n choice hchoice
-    enc_len [encBits_apply, maxBlocks] at henc ⊢
-  unfold KeyedCompressionFamily.treeHash KeyedCompressionFamily.validInput
-  dsimp only [redAdversary]
-  refine succProbability_targetCollisionGame_uowhfTreeHash_le
-    (h := C.eval) (keyLen := C.keyLen) (blockLen := C.blockLen) (maxBlocks := maxBlocks)
-    adversary n (C.le_blockLen n)
-    (Nat.le_add_left 1 _) (C.length_eq n)
-    (fun choice hchoice => ⟨(hchoice_le hchoice).1, (hchoice_le hchoice).1.trans_lt hm₀_exp⟩) ?_
-  intro choice hchoice K hK m₁ hm₁
-  have hst_le := (hchoice_le hchoice).2
-  have hK_len : K.length = (n + 1) * C.keyLen n := BitString.length_of_mem_support_uniformList hK
-  have henc₂ := hlen₂ (n, choice.2, K) m₁ hm₁
-  simp only [length_encProd, encBits_apply, encUnary_apply,
-    List.length_replicate, hK_len] at henc₂
-  have hinput_le :
-      2 * n + 1 + (2 * choice.2.length + 1 + (n + 1) * C.keyLen n) + 1 ≤
-        2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 4 := by omega
-  exact (henc₂.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hinput_le d₂))).trans_lt hm₁_exp
+  have hbound : ∀ᶠ n in Filter.atTop,
+      Game.succProbability (ProbComp.eval
+        (targetCollisionGame C.treeHash.keyLen C.treeHash.eval (fun _ _ => true) adversary n)) ≤
+      (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) *
+        Game.succProbability (ProbComp.eval
+          (targetCollisionGame C.keyLen C.eval C.validInput
+            (uowhfTreeAdversary C.eval C.keyLen C.blockLen maxBlocks adversary) n)) := by
+    filter_upwards [hmaxBlocks_pb.eventually_lt_two_pow,
+        hfindCap_pb.eventually_lt_two_pow] with n hm₀_exp hm₁_exp
+    have hchoice_le {choice} (hchoice : choice ∈ (ProbComp.eval (adversary.choose n)).support) :
+        choice.1.length ≤ maxBlocks n ∧ choice.2.length ≤ maxBlocks n := by
+      have henc := hlen₁ n choice hchoice
+      enc_len [maxBlocks] at henc ⊢
+    unfold KeyedCompressionFamily.treeHash KeyedCompressionFamily.validInput
+    refine succProbability_targetCollisionGame_uowhfTreeHash_le
+      adversary n (C.le_blockLen n) (Nat.le_add_left 1 _) (C.length_eq n)
+      (fun choice hchoice => ⟨(hchoice_le hchoice).1, (hchoice_le hchoice).1.trans_lt hm₀_exp⟩)
+      fun choice hchoice K hK m₁ hm₁ => ?_
+    have hst_le := (hchoice_le hchoice).2
+    have hK_len : K.length = (n + 1) * C.keyLen n := BitString.length_of_mem_support_uniformList hK
+    have henc₂ := hlen₂ (n, choice.2, K) m₁ hm₁
+    have hinput_le : (encProd encUnary (encProd encBits encBits) (n, choice.2, K)).length + 1 ≤
+        2 * n + 2 * maxBlocks n + (n + 1) * C.keyLen n + 4 := by
+      enc_len
+    exact (henc₂.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hinput_le d₂))).trans_lt hm₁_exp
+  negligible eventually hbound
 
 end Cslib.Crypto
