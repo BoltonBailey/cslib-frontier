@@ -4692,7 +4692,7 @@ def _human_review_banner(review_status: str, theorem_count: int) -> str:
     if review_status == "human_reviewed":
         return f"human_reviewed ({theorem_count}/{theorem_count} theorem(s) human source-verified)"
     detail = {
-        "recorded": "citation recorded from repo docs; not independently checked against primary source",
+        "recorded": "registry metadata only, no independent source check recorded",
         "agent_reviewed": "non-author agent source check recorded; agent review is NOT human review",
         "external_agent_reviewed": "outside-fleet agent source check recorded; agent review is NOT human review",
     }.get(review_status, review_status)
@@ -4876,7 +4876,7 @@ def render_packet_markdown(packet: dict) -> str:
         f"# Source-Audit Packet: {packet['title']}",
         "",
         f"- **Result ID:** `{packet['id']}`"
-        + (" · **Original library result** (`original := true`)" if packet["original"] else ""),
+        + (" · **Independent formulation** (`original := true`)" if packet["original"] else ""),
         f"- **Area / Topic:** {packet['area']} → {packet['canonical_topic']}"
         + (f" *(authored: `{packet['topic']}`)*" if packet["topic"] != packet["canonical_topic"] else ""),
         f"- **Review status:** **{rev['label']}**",
@@ -4916,9 +4916,9 @@ def render_packet_markdown(packet: dict) -> str:
 
     # Section 2: Source claim block
     lines.extend(["", "## 1. Source Claim & Provenance", ""])
-    if not packet["sources"]:
+    if packet["original"]:
         lines.append(
-            "> **Original library result** (`original := true`, no cited external theorem endpoint). "
+            "> **Independent formulation** (`original := true`, no cited external theorem endpoint). "
             "Audit against `policy/statements.md`: confirm the name, docstring, and scope match "
             "the actual hypotheses and conclusion, that the theorem is genuinely reusable, and that "
             "it does not imply an unproved literature endpoint."
@@ -4934,7 +4934,8 @@ def render_packet_markdown(packet: dict) -> str:
         lines.extend([
             f"### Source {idx}: `[{sc['bib_key']}]` ({bib_ref})",
             "",
-            f"- **Claimed source theorem:** {thm_label}",
+            (f"- **Background theorem:** {thm_label}" if packet["original"] else
+             f"- **Claimed source theorem:** {thm_label}"),
             f"- **Claimed section / page locator:** {loc_label}",
             f"- **Edition & version pinning:** {sc['edition_note']}",
         ])
@@ -5001,8 +5002,10 @@ def render_packet_markdown(packet: dict) -> str:
         if blk["hypotheses"]:
             lines.extend([
                 "**Hypotheses for `AGENTS.md` (i)/(ii)/(iii)/(iv) audit:**",
-                "*(i) source-named assumption · (ii) admitted adversary/input class · "
-                "(iii) generic component property from source · (iv) anything else = **blocks approval***",
+                ("*Check necessity and consistency of every premise, including hidden assumptions.*"
+                 if packet["original"] else
+                 "*(i) source-named assumption · (ii) admitted adversary/input class · "
+                 "(iii) generic component property from source · (iv) anything else = **blocks approval***"),
                 "",
                 "| # | Binder / Premise | Origin | Audit hint | Class |",
                 "|---:|---|---|---|---|",
@@ -5011,8 +5014,9 @@ def render_packet_markdown(packet: dict) -> str:
                 cell = hyp["binder"].replace("|", "\\|")
                 if len(cell) > 120:
                     cell = cell[:117] + "…"
+                check = "necessary?" if packet["original"] else "(i)/(ii)/(iii)/(iv)"
                 lines.append(
-                    f"| {h_idx} | `{cell}` | {hyp['source']} | {hyp['role_hint']} | `[ ]` (i)/(ii)/(iii)/(iv) |"
+                    f"| {h_idx} | `{cell}` | {hyp['source']} | {hyp['role_hint']} | `[ ]` {check} |"
                 )
             lines.append("")
         if blk["conclusion"]:
@@ -5127,6 +5131,16 @@ def render_packet_markdown(packet: dict) -> str:
                 lines.append(f"- {_repo_link(tw['file'])} (imports module)")
     lines.append("")
 
+    if packet["original"]:
+        lines.extend([
+            "## 5. Independent formulation",
+            "",
+            "Check the native model, resources, quantifiers, non-vacuity and significance. "
+            "Verify historical credit and any comparison, correction or generalization. "
+            "Keep unresolved correspondence open. No source coverage follows from this entry.",
+        ])
+        return "\n".join(lines)
+
     # Section 6: Ready-to-paste verification checklist
     reg_target = loc["registry_file"] or "CslibFrontierResults/Entries/<Topic>.lean"
     reg_anchor = f" (line {loc['registry_line']})" if loc["registry_line"] else ""
@@ -5168,7 +5182,7 @@ def render_queue_markdown(queue: list[dict], total_entries: int, human_reviewed:
         "# Human Source-Audit Priority Queue",
         "",
         f"Registered headlines: **{total_entries}** total · **{human_reviewed}** human-reviewed · "
-        f"**{total_entries - human_reviewed}** awaiting human source verification "
+        f"**{total_entries - human_reviewed}** without recorded human review "
         "*(agent review is never counted as human review)*.",
         "",
         "Ranked by downstream module reach, assumption/security risk flags, 2026 frontier preprints, "
@@ -5187,6 +5201,8 @@ def render_queue_markdown(queue: list[dict], total_entries: int, human_reviewed:
         ])
     for row in queue:
         signals = "; ".join(row["reasons"])
+        if row.get("original"):
+            signals = "Independent formulation. " + signals
         if has_staleness:
             st_label = (row.get("staleness") or {}).get("label", "—")
             lines.append(
@@ -5283,7 +5299,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     target.add_argument(
         "--queue",
         action="store_true",
-        help="rank highest-impact headlines awaiting human source verification",
+        help="rank highest-impact headlines without recorded human review",
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(

@@ -101,10 +101,13 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(enriched["sources"], [])
         self.assertTrue(enriched["locators_verified"])
         md = registry.markdown([enriched], self.root)
-        self.assertIn("*(original)*", md)
-        self.assertIn("library-original result", md)
+        self.assertIn("*(independent formulation)*", md)
+        self.assertIn("no external source endpoint", md)
+        background = registry.markdown([dict(self.entry, original=True)], self.root, papers=True)
+        self.assertIn("Independent formulation with background references", background)
+        self.assertIn("Example2026", background)
         papers_md = registry.markdown([enriched], self.root, papers=True)
-        self.assertIn("## Original results (no external source)", papers_md)
+        self.assertIn("## Independent formulations without background references", papers_md)
 
     def test_scope_never_confers_review_credit(self):
         for scope in (

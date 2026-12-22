@@ -123,7 +123,7 @@ PNG, an SVG (when <= 250 KB) and a CSV (videos are MP4). Serve the directory or 
    `Agent source-checked` (agent review is never presented as human review),
    `Recorded (locator verified)` (explicit source theorem and locator recorded in
    `CslibFrontierResults`), `Recorded (locator unverified)` (`unverified` theorem number or
-   locator), or `Library original`.
+   locator), or `Independent formulation`.
 4. **Cryptographic assumptions:** matched entries from
    [`manual/programs-crypto-and-probability/assumptions.md`](../../manual/programs-crypto-and-probability/assumptions.md)
    with their `standard`, `novel`, or `vocabulary` classification and non-vacuity witness links.

@@ -339,7 +339,14 @@ register_result "widget-original-note" where
         orig_buf = io.StringIO()
         with contextlib.redirect_stdout(orig_buf):
             ap.main(["--id", "widget-original-note", "--from-source"], root=self.root)
-        self.assertIn("Original library result", orig_buf.getvalue())
+        self.assertIn("Independent formulation", orig_buf.getvalue())
+        self.assertNotIn("Pinned source inspected", orig_buf.getvalue())
+        packet = json.loads(mod_buf.getvalue())["packets"][0]
+        self.assertIn("Pinned source inspected", ap.render_packet_markdown(packet))
+        background = ap.render_packet_markdown(dict(packet, original=True))
+        self.assertIn("Background theorem", background)
+        self.assertNotIn("Claimed source theorem", background)
+        self.assertNotIn("Pinned source inspected", background)
 
         # Priority queue ranks the high-risk, downstream-imported 2026 result #1.
         q_buf = io.StringIO()
@@ -348,6 +355,10 @@ register_result "widget-original-note" where
         self.assertEqual(rc, 0)
         q_data = json.loads(q_buf.getvalue())
         self.assertEqual(q_data["human_reviewed"], 0)
+        queue = ap.render_queue_markdown(q_data["queue"], 2, 0)
+        self.assertIn("Independent formulation", queue)
+        self.assertNotIn("awaiting human source verification", queue)
+        self.assertNotIn("citation recorded", orig_buf.getvalue())
         self.assertEqual(q_data["queue"][0]["id"], "widget-security")
         self.assertGreater(
             q_data["queue"][0]["priority_score"], q_data["queue"][1]["priority_score"]

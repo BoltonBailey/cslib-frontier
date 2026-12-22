@@ -1648,8 +1648,8 @@ REVIEW_LEVELS: list[tuple[str, str, str]] = [
     ("recorded_unverified", "Recorded (locator unverified)",
      "Citation in CslibFrontierResults has one or more source theorem numbers or locators marked "
      "unverified; awaiting primary-source verification."),
-    ("original", "Library original",
-     "Original result formulated in cslib-frontier rather than claiming an external theorem."),
+    ("original", "Independent formulation",
+     "No external theorem correspondence or historical novelty claimed."),
 ]
 REVIEW_META = {k: (lbl, tip) for k, lbl, tip in REVIEW_LEVELS}
 

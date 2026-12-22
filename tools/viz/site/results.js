@@ -21,7 +21,7 @@
     ["agent", "Agent source-checked", "Checked against the primary source by a non-authoring agent (0 human reviews)."],
     ["recorded_located", "Recorded (locator verified)", "Recorded citation with explicit source theorem and section/page locator (not human-reviewed)."],
     ["recorded_unverified", "Recorded (locator unverified)", "One or more source theorem numbers or locators marked unverified."],
-    ["original", "Library original", "Original formalization developed in cslib-frontier."],
+    ["original", "Independent formulation", "No external theorem correspondence or historical novelty claimed."],
   ];
   const REVIEW_META = Object.fromEntries(REVIEW_LIST.map(([k, l, d]) => [k, { label: l, desc: d }]));
   const REVIEW_STYLE = {
@@ -123,7 +123,7 @@
     ["review:agent", "◇ Agent source-checked", REVIEW_META.agent.desc],
     ["review:recorded_located", "§ Locator verified", REVIEW_META.recorded_located.desc],
     ["review:recorded_unverified", "◌ Locator unverified", REVIEW_META.recorded_unverified.desc],
-    ["review:original", "★ Library original", REVIEW_META.original.desc],
+    ["review:original", "★ Independent formulation", REVIEW_META.original.desc],
     ["assumption:any", "⚿ Crypto assumption", "Matched hardness assumption in assumptions.md"],
     ["guide:any", "📖 In Guide", "Featured or imported in the checked user guide"],
     ["model:Executable Lean", "Executable Lean", MODEL_DESC["Executable Lean"] || ""],
@@ -512,10 +512,10 @@
 
     // 5. Formatted Bibliography Citations
     if (r.sources && r.sources.length) {
-      html += `<div class="section-title">Cited source${r.sources.length === 1 ? "" : "s"}</div>` +
+      html += `<div class="section-title">${r.original ? "Background reference" : "Cited source"}${r.sources.length === 1 ? "" : "s"}</div>` +
         `<ul class="cite-list">${r.sources.map(renderCitation).join("")}</ul>`;
     } else if (r.original) {
-      html += `<div class="section-title">Provenance</div><p class="small">Library-original result (no external theorem citation claimed).</p>`;
+      html += `<div class="section-title">Provenance</div><p class="small">Independent formulation. No external theorem correspondence or historical novelty claimed.</p>`;
     }
 
     // 6. Matched Cryptographic Assumptions (with status & non-vacuity witness links)

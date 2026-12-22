@@ -17,7 +17,7 @@ identifiers. Ordinary name resolution provides editor navigation and compilation
 missing imports and declarations. Source theorem names/numbers and section/page locators are
 separate fields; `unverified` marks information not yet collected from the cited source.
 
-Optional fields record library-original results (`original := true`, allowing empty or omitted
+Optional fields record independent formulations (`original := true`, allowing empty or omitted
 `sources`), cross-module corollary theorems (`corollaries := [...]`), and explicit source-review
 provenance (`review` and `reviewNote`; agent review is never recorded as `humanReviewed`), while
 capturing the declaring registry file and line number automatically.
@@ -78,9 +78,9 @@ structure Entry where
   theorems : Array Name
   /-- Optional related or corollary theorems paired with their defining modules. -/
   corollaries : Array (Name × Name) := #[]
-  /-- Recorded source correspondences; may be empty only when `original` is `true`. -/
+  /-- Source correspondences, or optional background references when `original` is true. -/
   sources : Array Source
-  /-- Whether the result is original to this library rather than a cited external endpoint. -/
+  /-- Whether the entry claims no external endpoint. This flag makes no claim of novelty. -/
   original : Bool := false
   /-- Explicit source-review provenance tier; never `.humanReviewed` for agent checks. -/
   review : ReviewStatus := .recorded
@@ -125,7 +125,7 @@ syntax "." ident : resultReviewStatus
 
 /-- Optional metadata clause in a `register_result` declaration. -/
 declare_syntax_cat resultOptField
-/-- Marks whether the result is library-original (`sources` may then be empty or omitted). -/
+/-- Marks an independent formulation (`sources` may then be empty or omitted). -/
 syntax "original" ":=" ident : resultOptField
 /-- Optional public corollary theorems (which may reside in other modules). -/
 syntax "corollaries" ":=" "[" ident,* "]" : resultOptField

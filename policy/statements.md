@@ -5,10 +5,28 @@ security theorems.
 
 ## New statements and definitions
 
-For cited results, state exact source version/locator and map quantifiers, hypotheses, models,
-encodings, and resources to Lean (flagging material differences or weaker scope). Verify quotes
-verbatim—invented/misattributed quotes block approval. Label original math without implying a
-cited endpoint. Search existing notions before adding public defs; reuse/extend or explain parallels.
+### What does the theorem claim?
+
+Start with the Lean statement and its definitions. Assess its substance, usefulness, hypotheses,
+boundary cases and relationship to prior work. Textbooks such as Arora–Barak inform the mathematics.
+They do not prescribe the library's foundational objects.
+
+- **Source correspondence.** A claim to formalize a particular result, including an inventory
+  coverage claim, requires the exact version and locator, a mapping of quantifiers, hypotheses,
+  models, encodings, resources and conclusion, and the [source check](#the-cited-result-is-the-unit-of-quality).
+- **Independent formulation.** Judge the actual theorem in its stated model. Credit classical
+  constructions and describe material differences. A substantive native multitape theorem can
+  land while the correspondence between textbook and library tape conventions remains open.
+- **Correction or generalization.** State what changed and why. Check any claimed defect or
+  implication against the cited version. Claim recovery of the classical result only with the
+  necessary specialization or model bridge. A correction need not imply an erroneous statement.
+- **Intermediate result.** Name the restriction or missing proof step and keep the target open
+  under [rule 2](#faithful-headlines). Never relabel an assumed step as an independent solution.
+
+Check attribution and quotations even for background credit. Invented or misattributed quotes
+block approval. A citation for an idea alone does not claim equivalence. No label excuses a
+misleading headline, hidden premise, vacuity or weakened conclusion. Search existing notions
+before adding public definitions and reuse or extend them where possible.
 
 **Non-vacuity & boundary witnesses** (via library theorems, inline `private example`, or existing
 subsystem test—never a new 1-to-1 test file; [CslibFrontierTests](build-and-files.md#what-belongs-in-cslibfrontiertests)):
@@ -61,12 +79,15 @@ hand-charged cost/writer monad.
 
 ### The cited result is the unit of quality
 
-Every cited-result headline (original math and rule-2 steps excepted) is either **Registered**
+Every claimed source endpoint must be **Registered**
 (`register_result` under `CslibFrontierResults/Entries/`, verified `theorem`+`locator` for every
 source item via `scripts/results_registry.py`; paywalled/pagination notes go in `scope`/`reviewNote`)
-or a **Step** (satisfying every rule-2 condition).
+and independently checked. For an independent formulation, including a classical construction or
+a corrected variant, [registration](../results/README.md) with `original := true` makes no claim
+of historical novelty or source coverage. Credit the literature and record any unresolved
+correspondence in the scope. Leave incomplete coverage partial or open.
 
-Registration requires an independent non-author **6-point primary-source check** in a separate
+Registration of a source endpoint requires an independent non-author **6-point primary-source check** in a separate
 context (same fleet/account permitted; [review.md](review.md#review-cycle)) opening all named
 definitions and answering in prose: (1) adversary class & resource bound; (2) randomness sampling
 (scheme's own samplers vs exact/ideal); (3) object proved secure = object proved correct; (4)
