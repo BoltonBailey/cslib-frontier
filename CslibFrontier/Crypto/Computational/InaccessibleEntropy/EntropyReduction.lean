@@ -17,7 +17,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -364,25 +363,22 @@ theorem card_image_inputHashFin_le {n₁ m₁ : ℕ} (f₁ : BitString n₁ → 
       (((PMF.uniformOfFintype (BitString n₁)).toOuterMeasure
           {z | realSampleEntropy f₁ z ≤ K}).toReal +
         (2 : ℝ) ^ ((min j n₁ : ℝ) - K)) * (2 : ℝ) ^ (inputHashInLen n₁) := by
-  classical
   let badInputs : Finset (BitString n₁) := univ.filter fun z => realSampleEntropy f₁ z ≤ K
-  let goodInputs : Finset (BitString n₁) := univ.filter fun z => ¬ realSampleEntropy f₁ z ≤ K
-  let goodImages : Finset (BitString m₁) := goodInputs.image f₁
+  let goodImages : Finset (BitString m₁) :=
+    (univ.filter fun z => ¬ realSampleEntropy f₁ z ≤ K).image f₁
   have hsub : univ.image (inputHashFin f₁ j) ⊆
       (badInputs ×ˢ (univ : Finset (Fin n₁ → BitString n₁))).image
         (fun p => inputHashFin f₁ j ⟨p.1, p.2⟩) ∪
       (goodImages ×ˢ (univ : Finset (Fin n₁ → BitString n₁)) ×ˢ
         (univ : Finset (BitString (min j n₁)))).image
         (fun ⟨y, rows, p⟩ => ⟨y, rows, unpadPrefix n₁ j p⟩) := by
-    intro out hout
+    intro _ hout
     obtain ⟨⟨z, rows⟩, _, rfl⟩ := mem_image.mp hout
     by_cases hz : realSampleEntropy f₁ z ≤ K
-    · exact mem_union_left _ (mem_image.mpr
-        ⟨(z, rows), mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ z, hz⟩, mem_univ rows⟩, rfl⟩)
+    · exact mem_union_left _ (mem_image.mpr ⟨(z, rows), by simp [badInputs, hz], rfl⟩)
     · refine mem_union_right _ (mem_image.mpr
         ⟨(f₁ z, rows, prefixProj n₁ j (Cslib.BitString.LinearHash.hash rows z)),
-          mem_product.mpr ⟨mem_image_of_mem f₁ (mem_filter.mpr ⟨mem_univ z, hz⟩),
-            mem_product.mpr ⟨mem_univ rows, mem_univ _⟩⟩, ?_⟩)
+          mem_product.mpr ⟨mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ z, hz⟩), by simp⟩, ?_⟩)
       simp only [inputHashFin, zeroPadPrefix_eq_unpadPrefix]
   have htotal_nat : #(univ.image (inputHashFin f₁ j)) ≤
       #badInputs * 2 ^ (n₁ * n₁) + #goodImages * 2 ^ (n₁ * n₁) * 2 ^ min j n₁ := by
@@ -391,26 +387,16 @@ theorem card_image_inputHashFin_le {n₁ m₁ : ℕ} (f₁ : BitString n₁ → 
     · exact card_image_le.trans (by simp [BitString, pow_mul, mul_assoc])
   have hgoodImages_card : (#goodImages : ℝ) ≤ (2 : ℝ) ^ n₁ * ((2 : ℝ) ^ K)⁻¹ := by
     refine (le_mul_inv_iff₀ (Real.rpow_pos_of_pos two_pos K)).mpr ?_
-    calc
-      (#goodImages : ℝ) * (2 : ℝ) ^ K = ∑ _y ∈ goodImages, (2 : ℝ) ^ K := by
-        rw [sum_const, nsmul_eq_mul]
+    calc (#goodImages : ℝ) * (2 : ℝ) ^ K
+        = ∑ _y ∈ goodImages, (2 : ℝ) ^ K := by rw [sum_const, nsmul_eq_mul]
       _ ≤ ∑ y ∈ goodImages, (#(fiberSet f₁ y) : ℝ) := sum_le_sum fun y hy => by
-        obtain ⟨z, hz, rfl⟩ := mem_image.mp hy
-        exact (Real.le_logb_iff_rpow_le one_lt_two
-          (by exact_mod_cast card_fiberSet_pos f₁ z)).mp (not_le.mp (mem_filter.mp hz).2).le
-      _ ≤ ∑ y ∈ univ.image f₁, (#(univ.filter fun z => f₁ z = y) : ℝ) :=
-        sum_le_sum_of_subset_of_nonneg (image_subset_image (subset_univ _))
-          fun _ _ _ => Nat.cast_nonneg _
-      _ = (2 : ℝ) ^ n₁ := by
-        rw [← Nat.cast_sum, ← card_eq_sum_card_image]
-        simp [BitString]
-  have hbad_prob : (#badInputs : ℝ) / (2 : ℝ) ^ n₁ =
-      ((PMF.uniformOfFintype (BitString n₁)).toOuterMeasure
-        {z | realSampleEntropy f₁ z ≤ K}).toReal := by
-    rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
-    simp [BitString, badInputs]
-  calc
-    (#(univ.image (inputHashFin f₁ j)) : ℝ)
+          obtain ⟨z, hz, rfl⟩ := mem_image.mp hy
+          exact (Real.le_logb_iff_rpow_le one_lt_two
+            (by exact_mod_cast card_fiberSet_pos f₁ z)).mp (not_le.mp (mem_filter.mp hz).2).le
+      _ ≤ (2 : ℝ) ^ n₁ := by
+          exact_mod_cast (sum_le_sum_of_subset (image_subset_image (subset_univ _))).trans_eq
+            ((card_eq_sum_card_image f₁ univ).symm.trans (by simp [BitString]))
+  calc (#(univ.image (inputHashFin f₁ j)) : ℝ)
       ≤ (#badInputs : ℝ) * (2 : ℝ) ^ (n₁ * n₁) +
           (#goodImages : ℝ) * (2 : ℝ) ^ (n₁ * n₁) * (2 : ℝ) ^ min j n₁ := by
         exact_mod_cast htotal_nat
@@ -420,8 +406,9 @@ theorem card_image_inputHashFin_le {n₁ m₁ : ℕ} (f₁ : BitString n₁ → 
     _ = (((PMF.uniformOfFintype (BitString n₁)).toOuterMeasure
           {z | realSampleEntropy f₁ z ≤ K}).toReal +
         (2 : ℝ) ^ ((min j n₁ : ℝ) - K)) * (2 : ℝ) ^ inputHashInLen n₁ := by
-        rw [← hbad_prob, inputHashInLen, pow_add, Real.rpow_sub two_pos, ← Nat.cast_min,
-          Real.rpow_natCast]
+        rw [PMF.toOuterMeasure_uniformOfFintype_toReal, inputHashInLen, pow_add,
+          Real.rpow_sub two_pos, ← Nat.cast_min, Real.rpow_natCast]
+        simp only [Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat, badInputs, Set.mem_ofPred_eq]
         field_simp
 
 /-! ### Step 3: Output-hash `s`-bit shrinkage $F_3^{(j)}$ (Lemma 5.5 and Equation (5.7)) -/
@@ -512,9 +499,6 @@ theorem computableInPolyTime_inputHashEvalWord {α : Type} {encode : α ↪ List
     ComputableInPolyTime
       (fun a => inputHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (u a))
       encode encBits := by
-  have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => wordHash p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    computableInPolyTime_wordHash (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [inputHashEvalWord]
 
 /-- Plain polynomial-time certificate for `shrunkHashEvalWord`. -/
@@ -532,9 +516,6 @@ theorem computableInPolyTime_shrunkHashEvalWord {α : Type} {encode : α ↪ Lis
     ComputableInPolyTime
       (fun a => shrunkHashEvalWord (n₁ a) (m₁ a) (evalWord₁ (n a)) (j a) (s a) (raw a))
       encode encBits := by
-  have _ : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => wordHash p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    computableInPolyTime_wordHash (by realize_ppt) (by realize_ppt) (by realize_ppt)
   simp only [shrunkHashEvalWord, outHashLen, inputHashOutLen, inputHashInLen]
   realize_ppt
 
@@ -676,10 +657,8 @@ private theorem shrunkCollPred_imp_shrunkEscPred {w₁ out₁ j₀ s : ℕ}
   obtain rfl : raw = (ShrunkHashInput.mk ⟨z', iRows'⟩ oRows').packWord := by
     rw [← hup, ShrunkHashInput.packWord_unpackWord hlen_raw]
   rw [shrunkHashEvalWord_packWord, shrunkHashEvalWord_packWord] at heval_raw
-  have hf₃_eq : shrunkHashFin f₁ j₀ s ⟨⟨z', iRows'⟩, oRows'⟩ =
-      shrunkHashFin f₁ j₀ s ⟨⟨z, iRows⟩, oRows⟩ := by
-    simpa only [ShrunkHashOutput.unpackWord_packWord] using
-      congrArg (ShrunkHashOutput.unpackWord w₁ out₁ s) heval_raw
+  have hf₃_eq := congrArg (ShrunkHashOutput.unpackWord w₁ out₁ s) heval_raw
+  simp only [ShrunkHashOutput.unpackWord_packWord] at hf₃_eq
   obtain rfl : oRows' = oRows := congrArg ShrunkHashOutput.outRows hf₃_eq
   have hf₂_eq : inputHashFin f₁ j₀ ⟨z', iRows'⟩ = inputHashFin f₁ j₀ ⟨z, iRows⟩ :=
     Classical.byContradiction fun hne₂ => hnot_out ⟨⟨z', iRows'⟩, hne₂, hf₃_eq⟩
@@ -766,20 +745,20 @@ private theorem shrunkBadIn_sum_le {w₁ out₁ j₀ s : ℕ} (f₁ : BitString 
       ((PMF.uniformOfFintype (BitString w₁)).toOuterMeasure
         {z | A_max ≤ Real.logb 2 #(L z)}).toReal +
       (2 : ℝ) ^ (A_max - (min j₀ w₁ : ℝ)) := by
+  simp only [shrunkExpect, PMF.sum_toReal_mul_const]
   have hinner_z (z : BitString w₁) :
       (∑ iRows : Fin w₁ → BitString w₁,
-        if shrunkBadIn f₁ j₀ L z iRows then
-          ((PMF.uniformOfFintype (Fin w₁ → BitString w₁)) iRows).toReal
-        else 0) ≤
-      (if A_max ≤ Real.logb 2 #(L z) then 1 else 0) +
-        (2 : ℝ) ^ (A_max - (min j₀ w₁ : ℝ)) := by
+        ((PMF.uniformOfFintype (Fin w₁ → BitString w₁)) iRows).toReal *
+          (if shrunkBadIn f₁ j₀ L z iRows then 1 else 0)) ≤
+      (if A_max ≤ Real.logb 2 #(L z) then 1 else 0) + (2 : ℝ) ^ (A_max - (min j₀ w₁ : ℝ)) := by
     by_cases hA_ge : A_max ≤ Real.logb 2 #(L z)
     · simp only [hA_ge, ↓reduceIte]
       exact le_add_of_le_of_nonneg
-        ((sum_le_sum fun _ _ => by split_ifs <;> simp [-PMF.uniformOfFintype_apply]).trans_eq
-          (PMF.sum_toReal (PMF.uniformOfFintype (Fin w₁ → BitString w₁))))
+        (PMF.sum_toReal_mul_le_of_support _ fun _ _ => by
+          split_ifs
+          exacts [le_rfl, zero_le_one])
         (Real.rpow_nonneg two_pos.le _)
-    · simp only [hA_ge, ↓reduceIte, zero_add]
+    · simp only [hA_ge, ↓reduceIte, zero_add, mul_boole]
       have hcard_le : (#(L z) : ℝ) ≤ (2 : ℝ) ^ A_max := by
         rcases Nat.eq_zero_or_pos #(L z) with h0 | hpos
         · simp [h0, Real.rpow_nonneg two_pos.le]
@@ -788,24 +767,10 @@ private theorem shrunkBadIn_sum_le {w₁ out₁ j₀ s : ℕ} (f₁ : BitString 
       refine (inputHashFin_accessible_collision_le f₁ j₀ (L z) z).trans ?_
       rw [Real.rpow_sub two_pos, ← Nat.cast_min, Real.rpow_natCast]
       gcongr
-  calc
-    shrunkExpect w₁ out₁ s (fun z iRows _ => if shrunkBadIn f₁ j₀ L z iRows then 1 else 0)
-      = ∑ z : BitString w₁, ((PMF.uniformOfFintype (BitString w₁)) z).toReal *
-          ∑ iRows : Fin w₁ → BitString w₁,
-            if shrunkBadIn f₁ j₀ L z iRows then
-              ((PMF.uniformOfFintype (Fin w₁ → BitString w₁)) iRows).toReal
-            else 0 := by
-        simp only [shrunkExpect, ← sum_mul, PMF.sum_toReal, one_mul]
-        simp only [mul_boole]
-    _ ≤ ∑ z : BitString w₁, ((PMF.uniformOfFintype (BitString w₁)) z).toReal *
-          ((if z ∈ {z : BitString w₁ | A_max ≤ Real.logb 2 #(L z)} then (1 : ℝ) else 0) +
-            (2 : ℝ) ^ (A_max - (min j₀ w₁ : ℝ))) :=
-        sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hinner_z z) ENNReal.toReal_nonneg
-    _ = ((PMF.uniformOfFintype (BitString w₁)).toOuterMeasure
-          {z | A_max ≤ Real.logb 2 #(L z)}).toReal +
-        (2 : ℝ) ^ (A_max - (min j₀ w₁ : ℝ)) := by
-        simp only [mul_add, sum_add_distrib, ← sum_mul, PMF.sum_toReal, one_mul,
-          ← PMF.toOuterMeasure_toReal_eq_sum_ite]
+  refine (sum_le_sum fun z _ =>
+    mul_le_mul_of_nonneg_left (hinner_z z) ENNReal.toReal_nonneg).trans_eq ?_
+  rw [PMF.toOuterMeasure_toReal_eq_sum_ite]
+  simp only [mul_add, sum_add_distrib, PMF.sum_toReal_mul_const, Set.mem_ofPred_eq]
 
 open Classical in
 private theorem shrunkBadOut_sum_le {w₁ out₁ j₀ s : ℕ} (hs : s ≤ inputHashInLen w₁)
@@ -815,28 +780,14 @@ private theorem shrunkBadOut_sum_le {w₁ out₁ j₀ s : ℕ} (hs : s ≤ input
       (2 : ℝ) ^ s * (((PMF.uniformOfFintype (BitString w₁)).toOuterMeasure
           {z | realSampleEntropy f₁ z ≤ K_min}).toReal +
         (2 : ℝ) ^ ((min j₀ w₁ : ℝ) - K_min)) := by
-  have hpow_ratio :
-      (2 : ℝ) ^ inputHashInLen w₁ / (2 : ℝ) ^ outHashLen w₁ s = (2 : ℝ) ^ s := by
-    rw [← Nat.sub_add_cancel hs, pow_add]
-    exact mul_div_cancel_left₀ _ (by positivity)
-  let C := (2 : ℝ) ^ s * (((PMF.uniformOfFintype (BitString w₁)).toOuterMeasure
-      {z | realSampleEntropy f₁ z ≤ K_min}).toReal + (2 : ℝ) ^ ((min j₀ w₁ : ℝ) - K_min))
-  have hper_w (z : BitString w₁) (iRows : Fin w₁ → BitString w₁) :
-      (∑ oRows : Fin (outHashLen w₁ s) → BitString (inputHashOutLen w₁ out₁),
-        ((PMF.uniformOfFintype _) oRows).toReal *
-          (if shrunkBadOut f₁ j₀ ⟨z, iRows⟩ oRows then 1 else 0)) ≤ C := by
-    simp only [mul_boole]
-    refine (shrunkHashFin_false_positive_le f₁ j₀ s ⟨z, iRows⟩).trans ?_
-    calc
-      (#(univ.image (inputHashFin f₁ j₀)) : ℝ) / (2 : ℝ) ^ outHashLen w₁ s
-        ≤ ((((PMF.uniformOfFintype (BitString w₁)).toOuterMeasure
-              {z | realSampleEntropy f₁ z ≤ K_min}).toReal +
-            (2 : ℝ) ^ ((min j₀ w₁ : ℝ) - K_min)) * (2 : ℝ) ^ inputHashInLen w₁) /
-            (2 : ℝ) ^ outHashLen w₁ s := by
-          gcongr; exact card_image_inputHashFin_le f₁ j₀ K_min
-      _ = C := by rw [mul_div_assoc, hpow_ratio, mul_comm]
-  exact PMF.sum_toReal_mul_le_of_support _ fun z _ =>
-    PMF.sum_toReal_mul_le_of_support _ fun iRows _ => hper_w z iRows
+  refine PMF.sum_toReal_mul_le_of_support _ fun z _ =>
+    PMF.sum_toReal_mul_le_of_support _ fun iRows _ => ?_
+  simp only [mul_boole]
+  refine (shrunkHashFin_false_positive_le f₁ j₀ s ⟨z, iRows⟩).trans ?_
+  refine (div_le_div_of_nonneg_right (card_image_inputHashFin_le f₁ j₀ K_min)
+    (by positivity)).trans_eq ?_
+  rw [outHashLen, mul_div_assoc, div_eq_mul_inv, ← pow_sub₀ _ two_ne_zero (Nat.sub_le _ _),
+    Nat.sub_sub_self hs, mul_comm]
 
 private theorem shrunkExpect_le_add3 {w₁ out₁ s : ℕ}
     {f g₁ g₂ g₃ : BitString w₁ → (Fin w₁ → BitString w₁) →
@@ -845,11 +796,9 @@ private theorem shrunkExpect_le_add3 {w₁ out₁ s : ℕ}
       f z iRows oRows ≤ g₁ z iRows oRows + g₂ z iRows oRows + g₃ z iRows oRows) :
     shrunkExpect w₁ out₁ s f ≤
       shrunkExpect w₁ out₁ s g₁ + shrunkExpect w₁ out₁ s g₂ + shrunkExpect w₁ out₁ s g₃ := by
-  calc
-    shrunkExpect w₁ out₁ s f
-      ≤ shrunkExpect w₁ out₁ s (fun z i o => g₁ z i o + g₂ z i o + g₃ z i o) := by
-        dsimp only [shrunkExpect]; gcongr with z _ i _ o _; exact h z i o
-    _ = _ := by simp only [shrunkExpect, mul_add, sum_add_distrib]
+  simp only [shrunkExpect, ← sum_add_distrib, ← mul_add]
+  gcongr with z _ i _ o _
+  exact h z i o
 
 /-- **Combined concrete bound for `[HHRVW2020]`, Sections 5.1.2–5.1.3, Lemmas 5.4 and 5.5
 (pp. 27–29)**: when `s n ≤ inputHashInLen (n₁ n)`, random-input collision success on
@@ -878,7 +827,6 @@ theorem shrunkHash_randomCollision_le {n₁ : ℕ → ℕ} (m₁ j s : ℕ → �
           {z | realSampleEntropy f₁ z ≤ K_min}).toReal +
         (2 : ℝ) ^ ((min (j n) (n₁ n) : ℝ) - K_min)) := by
   intro f₁
-  classical
   rw [shrunkHash_randomCollision_succProbability_eq n₁ m₁ j s evalWord₁ A n,
     shrunkHash_escape_succProbability_eq n₁ m₁ s evalWord₁ L₁ A n]
   have hle := shrunkExpect_le_add3 fun z iRows oRows =>
