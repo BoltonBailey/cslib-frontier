@@ -55,8 +55,9 @@ and `SubtreeRebuild` under `#5349`):
   relaxed bridge window `[nLow 1 - 2 * delta 1, nHigh 1]`.
 * `Cslib.DataStructure.Dictionary.SubconstantRedundancy.leafDom_eq_of_wellFormedPadded`,
   `storeLvl_eq_of_waitEntries`, `waitEntriesOf_rawOverwrite`, `waitEntriesOf_normalInsertFresh`,
-  `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`: scheme-independent
-  recovery and update laws for leaf domains and storage levels.
+  `waitEntriesOf_deleteAndGetQuotient`, `waitEntriesOf_normalDeleteMem`,
+  `waitEntriesOf_deletePrefix_eq`, `stepWaitDeleteAt_eq_of_ne_ancestor`: scheme-independent
+  recovery, frame, and update laws for leaf domains, storage levels, and waiting lists.
 
 ## References
 
@@ -868,22 +869,33 @@ private theorem waitEntriesOf_replaceAtNode (st' : P.TreeState)
   · obtain ⟨rfl, rfl⟩ := hlv
     exact absurd ⟨h2L, hL, u.isLt⟩ hc
 
-private theorem stepWaitDeleteAt_higher (we' : WaitEntries) :
-    ∀ (ℓ u zId j v : ℕ), ℓ < j → stepWaitDeleteAt P we' ℓ u zId j v = we' j v
+/-- `stepWaitDeleteAt` preserves waiting lists at every node `(j, u)` not on the ancestor path
+of `(ℓ₀, u₀)`. -/
+theorem stepWaitDeleteAt_eq_of_ne_ancestor (we : WaitEntries) :
+    ∀ {ℓ₀ : ℕ} (u₀ : Fin (P.numNodes ℓ₀)) (zId : ℕ) {j : ℕ} (u : Fin (P.numNodes j)),
+      (∀ hle : j ≤ ℓ₀, u ≠ P.ancestorAt hle u₀) →
+      stepWaitDeleteAt P we ℓ₀ u₀.val zId j u.val = we j u.val
   | 0, _, _, _, _, _ | 1, _, _, _, _, _ => rfl
-  | m + 2, u, zId, j, v, hlt => by
+  | m + 2, u₀, zId, j, u, hne => by
+    have hnot : ¬ (j = m + 2 ∧ u.val = u₀.val) := by
+      rintro ⟨rfl, huv⟩
+      exact hne le_rfl ((Fin.ext huv).trans (P.ancestorAt_refl u₀).symm)
+    have hne_p : ∀ hle : j ≤ m + 1, u ≠ P.ancestorAt hle (P.parentNode (m + 1) u₀) := by
+      intro hle
+      rw [← P.ancestorAt_succ hle u₀]
+      exact hne (Nat.le_succ_of_le hle)
     dsimp only [stepWaitDeleteAt]
-    split_ifs <;> try rfl
-    cases (we' (m + 2) u).find? (·.1 == zId) with
+    rw [dite_eq_left u₀.isLt]
+    cases (we (m + 2) u₀.val).find? (·.1 == zId) with
     | some _ =>
-      exact (ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))).trans
-        (stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega))
+      exact (ite_eq_right hnot).trans
+        (stepWaitDeleteAt_eq_of_ne_ancestor we (P.parentNode (m + 1) u₀) _ u hne_p)
     | none =>
-      cases we' (m + 2) u with
+      cases we (m + 2) u₀.val with
       | nil => rfl
       | cons _ _ =>
-        exact (ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))).trans
-          (stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega))
+        exact (ite_eq_right hnot).trans
+          (stepWaitDeleteAt_eq_of_ne_ancestor we (P.parentNode (m + 1) u₀) _ u hne_p)
 
 private theorem nodeDom_deleteAndGetQuotient_of_lt (st' : P.TreeState)
     {ℓ j : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
@@ -1036,9 +1048,9 @@ theorem waitEntriesOf_deleteAndGetQuotient :
           dsimp only
           split_ifs with hlv
           · obtain ⟨rfl, rfl⟩ := hlv
-            simp only [WaitingList.entries_remove, stepWaitDeleteAt_higher _ (m + 1) _ _ (m + 2)
-              u.val (by omega), waitEntriesOf, h2, hℓ, u.isLt, and_self, ↓reduceDIte,
-              List.filter_map]
+            simp only [WaitingList.entries_remove,
+              stepWaitDeleteAt_eq_of_ne_ancestor _ (P.parentNode (m + 1) u) _ u (fun h => by omega),
+              waitEntriesOf, h2, hℓ, u.isLt, and_self, ↓reduceDIte, List.filter_map]
             rfl
           · exact congrFun (congrFun hih ℓ') v'
       · rw [dite_eq_right hne, wl.entries_eq_nil_iff_dom_empty.mpr
@@ -1054,6 +1066,76 @@ theorem waitEntriesOf_normalDeleteMem {z : Fin P.paddedUniv} (hz : z ∈ Sd) :
     (st.seeds.nodeAt P.depth le_rfl z) z
     (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hz, rfl⟩)
     (hwf.storeLvl_bounds z hz).2
+
+/-- Exact scheme-independent `waitEntriesOf` transition for a prefix deletion at `2 ≤ ℓ₀`
+(removing `z`'s waiting entry if present, or popping the head entry otherwise, after recursing at
+level `ℓ₀ - 1`), holding even when `sl z > ℓ₀`. -/
+theorem waitEntriesOf_deletePrefix_eq {st_post : P.TreeState} {z : Fin P.paddedUniv}
+    {ℓ₀ : ℕ} (h2₀ : 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ P.depth)
+    (hsome : ∀ zPrev,
+      (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).lookup
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z) = some zPrev →
+      st_post =
+        (st.deleteAndGetQuotient scheme (ℓ₀ - 1) (by omega) (by omega)
+          (st.seeds.nodeAt (ℓ₀ - 1) (by omega) z) zPrev).1.removeWaitAtNode
+          ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z) (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z))
+    (hnone : (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).lookup
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z) = none →
+      ∃ hne : (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).dom.Nonempty,
+        match (st.nodeWait ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z)).pop hne with
+        | ((kPop, prevPop), _) =>
+          st_post =
+            (st.deleteAndGetQuotient scheme (ℓ₀ - 1) (by omega) (by omega)
+              (st.seeds.nodeAt (ℓ₀ - 1) (by omega) z) prevPop).1.removeWaitAtNode
+              ℓ₀ h2₀ hℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z) kPop) :
+    waitEntriesOf P st_post =
+      stepWaitDeleteAt P wSt ℓ₀ (st.seeds.nodeAt ℓ₀ hℓ₀ z).val
+        (st.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ z).val := by
+  obtain ⟨m, rfl⟩ : ∃ m, ℓ₀ = m + 2 := ⟨ℓ₀ - 2, by omega⟩
+  have h1p : 1 ≤ m + 1 := Nat.succ_le_succ (Nat.zero_le m)
+  let u := st.seeds.nodeAt (m + 2) hℓ₀ z
+  let zId := st.seeds.idAt (m + 2) (Nat.one_le_of_lt h2₀) hℓ₀ z
+  let wl := st.nodeWait (m + 2) h2₀ hℓ₀ u
+  have hstep {w} (hw_a : w ∈ st.seeds.activeAt Sd (m + 2) hℓ₀ u) (hw_sl : sl w < m + 2)
+      (curId) {prevId} (hprev : st.seeds.idAt (m + 1) h1p (Nat.le_of_succ_le hℓ₀) w = prevId) :
+      waitEntriesOf P ((st.deleteAndGetQuotient scheme (m + 1) h1p (Nat.le_of_succ_le hℓ₀)
+          (st.seeds.nodeAt (m + 1) (Nat.le_of_succ_le hℓ₀) z) prevId).1.removeWaitAtNode
+          (m + 2) h2₀ hℓ₀ u curId) = fun ℓ v =>
+        let we' := stepWaitDeleteAt P wSt (m + 1) (P.parentNode (m + 1) u).val prevId.val ℓ v
+        if ℓ = m + 2 ∧ v = u.val then we'.filter (·.1 != curId.val) else we' := by
+    obtain ⟨hw_S, hwn⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hw_a
+    have hrec := hprev ▸ waitEntriesOf_deleteAndGetQuotient hwf (m + 1) h1p (Nat.le_of_succ_le hℓ₀)
+      (P.parentNode (m + 1) u) w (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr
+        ⟨hw_S, (st.seeds.parentNode_nodeAt hℓ₀ w).symm.trans (congrArg _ hwn)⟩)
+      (Nat.le_of_lt_succ hw_sl)
+    dsimp only at hrec
+    have hpz : st.seeds.nodeAt (m + 1) (Nat.le_of_succ_le hℓ₀) z = P.parentNode (m + 1) u :=
+      (st.seeds.parentNode_nodeAt hℓ₀ z).symm
+    rw [hpz, waitEntriesOf_removeWaitAtNode _ h2₀ hℓ₀ u curId, hrec]
+  dsimp only [stepWaitDeleteAt]
+  rw [dite_eq_left u.isLt,
+    show wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) from
+      dite_eq_left ⟨h2₀, hℓ₀, u.isLt⟩, find?_waitListRaw wl zId]
+  rcases hlk : wl.lookup zId with _ | zPrev
+  · obtain ⟨hne, hst_eq⟩ := hnone hlk
+    rw [Option.map_none]
+    cases hent : wl.entries with
+    | nil => exact absurd (wl.entries_eq_nil_iff_dom_empty.mp hent) hne.ne_empty
+    | cons hd tl =>
+      rcases hd with ⟨kPop, prevPop⟩
+      have hpop : (st.nodeWait (m + 2) h2₀ hℓ₀ u).pop hne = ((kPop, prevPop), wl.remove kPop) :=
+        (wl.pop_eq_head_remove hne).trans (by simp only [hent, List.head_cons])
+      have hspec := hwf.nodeWait_pop_spec h2₀ hℓ₀ (st.seeds.nodeAt (m + 2) hℓ₀ z) hne
+      dsimp only [u] at hpop
+      rw [hpop] at hst_eq hspec
+      dsimp only at hst_eq hspec
+      obtain ⟨y, _, hy_a, _, hy_sl, _, hy_prev⟩ := hspec
+      rw [List.map_cons, hst_eq]
+      exact hstep hy_a hy_sl kPop hy_prev
+  · obtain ⟨y, _, hy_a, _, hy_sl, _, hy_prev⟩ :=
+      hwf.exists_active_of_waitLookup_some h2₀ hℓ₀ u hlk
+    rw [hsome zPrev hlk, Option.map_some]
+    exact hstep hy_a hy_sl zId hy_prev
 
 end WaitWF
 
