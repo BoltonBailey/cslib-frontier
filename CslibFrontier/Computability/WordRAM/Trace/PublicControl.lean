@@ -261,6 +261,30 @@ def runTape (r w : ℕ) (u : List Bool) : List Bool :=
     dispatch (pack w) tag d c (ExactArithmetic.readReg r w d regs)
       (ExactArithmetic.readReg r w a regs) (slots.getD w false) (ofBits (slots.take w))
 
+/-- Even on arbitrary input tapes, every emitted memory address and value comes from
+a register or claim read of at most one word. -/
+theorem runTape_log_bound (w : ℕ) (u : List Bool) (s : Registers r) (arith : Result r)
+    (e : Event r) (he : (unpack w (runTape r w u)).event s arith = some e) :
+    ∀ q ∈ e.log, Fits w q.address ∧ Fits w q.value := by
+  have word (xs : List Bool) : Fits w (ofBits (xs.take w)) :=
+    (ofBits_lt_two_pow _).trans_le (Nat.pow_le_pow_right (by decide) (List.length_take_le _ _))
+  let Safe := fun p : Packet => p.event s arith = some e →
+    ∀ q ∈ e.log, Fits w q.address ∧ Fits w q.value
+  have branch {c : Prop} [Decidable c] {p q : Packet} (hp : Safe p) (hq : Safe q) :
+      Safe (if c then p else q) := by split <;> assumption
+  have bound (t d c a b v : ℕ) (bit : Bool) (ha : Fits w a) (hb : Fits w b) (hv : Fits w v) :
+      Safe (dispatch Packet.mk t d c a b bit v) := by
+    unfold dispatch
+    repeat' refine branch ?_ ?_
+    all_goals intro h
+    all_goals simp only [Packet.event] at h
+    all_goals try split at h
+    all_goals cases h
+    all_goals simp [Probe.address, Probe.value, *]
+  simp only [runTape, ExactArithmetic.withDecoded, ExactArithmetic.readReg] at he
+  rw [unpack_dispatch _ _ _ _ _ _ _ _ (word _) (word _) (word _) (word _) (word _)] at he
+  exact bound _ _ _ _ _ _ _ (word _) (word _) (word _) he
+
 private theorem pack_poly {α : Type} {enc : α ↪ List Bool} {w m a b c : α → ℕ}
     (hw : ComputableInPolyTime w enc encUnary) (hm : ComputableInPolyTime m enc encNat)
     (ha : ComputableInPolyTime a enc encNat) (hb : ComputableInPolyTime b enc encNat)

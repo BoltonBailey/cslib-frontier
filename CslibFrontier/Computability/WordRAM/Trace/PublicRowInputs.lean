@@ -41,6 +41,20 @@ open Circuits Circuits.Boolean BinaryChoice RowAdjacency PublicWiring
 @[expose] def previous {r k t : ℕ} (start : Row r k) (ys : Fin t → Row r k) (j : Fin t) : Row r k :=
   if j.val = 0 then start else ys ⟨j.val - 1, by omega⟩
 
+/-- Shifting the clock by one tick reads the first guessed row as its new initial row. -/
+theorem previous_tail {r k t : ℕ} (a : Row r k) (ys : Fin (t + 1) → Row r k) (j : Fin t) :
+    previous a ys j.succ = previous (ys 0) (Fin.tail ys) j := by
+  by_cases h : j.val = 0
+  · simp only [previous, Fin.val_succ, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel,
+      h, ite_true]
+    congr
+  · simp only [previous, Fin.val_succ, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel, h,
+      Fin.tail]
+    congr 1
+    apply Fin.ext
+    simp only [Fin.val_succ]
+    omega
+
 private def prefixPins (D t : ℕ) : Fin (t * D) → Fin (D + t * D) :=
   Fin.castLE (Nat.le_add_left _ _)
 

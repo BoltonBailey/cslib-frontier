@@ -71,20 +71,6 @@ theorem block_circuitry (addr : AddressFamily) (sel : SelectFamily) (cmp : RowAd
   exact comparisonBank_correct sel cmp family alu p out pred (ys j) (xs j) i
     (Fits.mono (xs j).2.isLt (word_le_busWidth _ _ _ _)) h
 
-/-- Shifting the clock by one tick reads the first guessed row as its new initial row. -/
-private theorem previous_tail {r k t : ℕ} (a : Row r k) (ys : Fin (t + 1) → Row r k) (j : Fin t) :
-    previous a ys j.succ = previous (ys 0) (Fin.tail ys) j := by
-  by_cases h : j.val = 0
-  · simp only [previous, Fin.val_succ, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel,
-      h, ite_true]
-    congr
-  · simp only [previous, Fin.val_succ, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel, h,
-      Fin.tail]
-    congr 1
-    apply Fin.ext
-    simp only [Fin.val_succ]
-    omega
-
 /-- The recursive checks use precisely the preceding guessed row at each tick. -/
 theorem checksPath_previous_iff {r k w : ℕ} (cmp : RowAdjacency.Family)
     (step : Option (Result r) → Slot w → Signals r) (t : ℕ) (xs : Fin t → Slot w)

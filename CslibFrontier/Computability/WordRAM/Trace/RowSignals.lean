@@ -65,7 +65,7 @@ theorem signals_current (family : PublicControl.Family) (alu : ExactArithmetic.F
     (signals family alu w p s x).current = s := rfl
 
 /-- The tapped packet and arithmetic outputs recover the complete compiled tick event. -/
-private theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+theorem signals_event (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w) :
     let z := signals family alu w p s x
     z.action.event z.current (if z.fault then .fault else
@@ -78,7 +78,6 @@ private theorem signals_event (family : PublicControl.Family) (alu : ExactArithm
     split <;> rfl
   simp only [signals, tap, compiledEvent, outputEvent, hw]
   rfl
-
 
 /-- The decoded successor of the tapped signals is the successor of the compiled event. -/
 theorem signals_successor (family : PublicControl.Family) (alu : ExactArithmetic.Family)
