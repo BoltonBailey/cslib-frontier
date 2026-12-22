@@ -39,6 +39,28 @@ def handoffCode (ports : RotationMap (Fin (2 ^ p)) D) (slots : Slot D pad ≃ Fi
   Data.banks (initial T mem)
     (NativeShape.handoffInitial T maxima src n p r restored edges B s external mem).regs
 
+/-- Cost of installing the port templates and writing the restored tapes. -/
+@[expose] def handoffTime (n p r restored edges : ℕ) :=
+  let arcs := n * 2 ^ p * restored * 2 ^ r
+  time p restored + (NativeShape.time n p r +
+    (NativeIndexedPayload.time n p r edges + ((5 * 2 ^ p + 56) * arcs + 4)))
+
+/-- Scaling the base count and adding suffix lanes costs at most one copy of
+the original clock per new position, including the fixed template installation. -/
+theorem handoffTime_le (n p r restored edges u : ℕ) (hu : 0 < u) :
+    handoffTime (u * n) p r restored edges ≤ u * 2 ^ r * handoffTime n p 0 restored edges := by
+  let m := u * 2 ^ r
+  let overhead := time p restored + 16
+  have fixed : overhead ≤ m * overhead :=
+    Nat.le_mul_of_pos_left _ (Nat.mul_pos hu (Nat.two_pow_pos r))
+  have eq : handoffTime (u * n) p r restored edges + m * overhead =
+      m * handoffTime n p 0 restored edges + overhead := by
+    simp only [handoffTime, NativeShape.time, NativeIndexedPayload.time, overhead, m, pow_add,
+      pow_zero, Nat.add_zero]
+    ring
+  change _ ≤ m * _
+  omega
+
 variable [CommSemiring K] [Fintype D] {rate : ℚ}
   (L : Level n (2 ^ p) (p + r)) (N : L.Network K)
   (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
@@ -91,11 +113,9 @@ theorem handoff_exec {w : ℕ} (indexed : term.IndexedPayload restored B s rate 
     (den : s * B ≠ 0)
     (room : Fits w (T.routes.route + n * 2 ^ p * restored * 2 ^ r))
     (wordFit : ∀ e, Fits w ((termNetwork L N hn nl slots term).width e)) :
-    let arcs := n * 2 ^ p * restored * 2 ^ r
     ∃ y, ExecWithin w (handoffCode ports slots edgeNumbers)
       (handoffInitial T maxima src n p r restored edges B s (slots (.inl ())).val mem) y
-      (time p restored + (NativeShape.time n p r +
-        (NativeIndexedPayload.time n p r edges + ((5 * 2 ^ p + 56) * arcs + 4)))) ∧
+      (handoffTime n p r restored edges) ∧
       Stored ports slots edgeNumbers T y.mem ∧
       NativeWidths.Selected term edgeNumbers T.widths y.mem ∧
       (∀ a, y.mem (T.widths.width + (arcNumber _ _ _ a).val) =
@@ -103,7 +123,6 @@ theorem handoff_exec {w : ℕ} (indexed : term.IndexedPayload restored B s rate 
       (∀ a, y.mem (T.routes.route + (arcNumber _ _ _ a).val) =
         (arcNumber _ _ _ ((L.refresh ports hn nl slots).route a)).val) ∧
       ∀ a < T.widths.template, y.mem a = mem a := by
-  intro arcs
   have width_le_route : T.widths.template ≤ T.routes.template :=
     (Nat.le_add_right ..).trans separate
   have width_le_max : T.widths.template ≤ maxima :=

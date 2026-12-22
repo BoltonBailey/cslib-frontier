@@ -47,8 +47,7 @@ theorem checked_handoff {n p r restored pad edges B s C : ℕ}
     let regs := (handoffInitial T work.maxima work.inputs n p r restored edges B s
       (slots (.inl ())).val x.mem).regs
     let arcs := n * 2 ^ p * restored * 2 ^ r
-    let cost := time p restored + (NativeShape.time n p r +
-      (NativeIndexedPayload.time n p r edges + ((5 * 2 ^ p + 56) * arcs + 4)))
+    let cost := handoffTime n p r restored edges
     let output (i : I) (mem : ℕ → ℕ) := Stored ports slots e T mem ∧
         NativeWidths.Selected (term i) e T.widths mem ∧
         (∀ a, mem (T.widths.width + (arcNumber _ _ _ a).val) =
