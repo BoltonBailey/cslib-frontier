@@ -80,11 +80,13 @@ abbrev packetWidth (w : ℕ) := 4 + ((w + 1) + ((w + 1) + (w + 1)))
 abbrev actionWidth (r w : ℕ) := packetWidth w + (r * w + 1)
 /-- Width of a packed guessed state. -/
 abbrev rowWidth (r k : ℕ) := (r + 2) * k
+/-- Width of the two state rows and the input slot. -/
+abbrev auxWidth (r w k : ℕ) := rowWidth r k + (rowWidth r k + (w + 1))
 
 /-- Raw inputs of one comparison bank, in shared-action, previous-row, next-row and slot order. -/
 @[expose] def comparisonRow {r w k : ℕ} (out : BitString (actionWidth r w))
     (y z : Row r k) (x : Slot w) :
-    BitString (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1)))) :=
+    BitString (actionWidth r w + auxWidth r w k) :=
   Fin.append out (Fin.append (packedRow y) (Fin.append (packedRow z)
     (Fin.append ((BitString.equivFin w).symm x.2) (fun _ => x.1))))
 
@@ -205,7 +207,7 @@ private theorem fields_uniform {α : Type} {enc : α ↪ List Bool} {r w k lane 
 
 /-- A single pair of constant gates supplies every column's wiring in a row. -/
 def allInputs (r w k : ℕ) :
-    Circuit signature (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1))))
+    Circuit signature (actionWidth r w + auxWidth r w k)
       ((r + 2) * (13 * k)) :=
   (Circuit.wiring signature (Fin.cast (Nat.mul_assoc (r + 2) 13 k).symm)).comp
     (expand _ ((r + 2) * 13) k (fun u => field r w k (u / 13) (u % 13)))
@@ -217,8 +219,8 @@ theorem allInputs_uniform {α : Type} {enc : α ↪ List Bool} {r w k : α → �
     ComputableInPolyTime (fun x => (allInputs (r x) (w x) (k x)).code) enc encCode := by
   let m (x : α) := (r x + 2) * (13 * k x)
   have hn : ComputableInPolyTime (fun x => actionWidth (r x) (w x) +
-      (rowWidth (r x) (k x) + (rowWidth (r x) (k x) + (w x + 1)))) enc encUnary := by
-    unfold actionWidth packetWidth rowWidth
+      auxWidth (r x) (w x) (k x)) enc encUnary := by
+    unfold actionWidth packetWidth auxWidth rowWidth
     fun_prop
   have hm : ComputableInPolyTime m enc encUnary := by unfold m; fun_prop
   have hh : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd enc encUnary) encUnary := snd _ _
@@ -259,7 +261,7 @@ theorem block_allInputs {r w k : ℕ} (out : BitString (actionWidth r w)) (y z :
 
 /-- All terminal selectors and all adjacency checks of one submitted clock row. -/
 @[expose] def comparisonBank (sel : SelectFamily) (cmp : RowAdjacency.Family) (r w k : ℕ) :
-    Circuit signature (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1)))) ((r + 2) * 1) :=
+    Circuit signature (actionWidth r w + auxWidth r w k) ((r + 2) * 1) :=
   ((comparison sel cmp r k).replicate (r + 2)).comp (allInputs r w k)
 
 /-- All wiring across the columns costs two additional gates per row. -/
