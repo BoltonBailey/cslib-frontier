@@ -90,16 +90,20 @@ def paddingSlotWord (n j r out source endpoint subdivision : ℕ) : ℕ :=
   let moved := source - lane + (lane ^^^ (endpoint % 2 ^ r))
   (8 * arcCount n j r) * out + moved * out + subdivision
 
-private theorem compactPosition_val (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
-    (compactPosition a).val = (equivFin r (laneCoord a)).val + 2 ^ r *
-      ((zmodEquivFin k a.2.1).val + 2 ^ k * a.1.val) := by
+/-- The base, tag and lane digits of the compact endpoint number. -/
+theorem compactPosition_val (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
+    (compactPosition a).val =
+      let (base, tag, lane) := a
+      (equivFin r lane).val + 2 ^ r * ((zmodEquivFin k tag).val + 2 ^ k * base.val) := by
   change _ + _ + (2 ^ k * 2 ^ r) * a.1.val = _
+  dsimp only
   rw [Nat.mul_add, Nat.add_assoc, Nat.mul_comm (2 ^ k), Nat.mul_assoc]
   rfl
 
 private theorem compactPosition_mod (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
     (compactPosition a).val % 2 ^ r = (equivFin r (laneCoord a)).val := by
   rw [compactPosition_val, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (equivFin r _).isLt]
+  rfl
 
 /-- The existing native suffix replacement only needs the low lane word of the endpoint. -/
 private theorem replace_slotPosition (a : Dart (Fin n) (Fin k → ZMod 2) (BitString r) d)
