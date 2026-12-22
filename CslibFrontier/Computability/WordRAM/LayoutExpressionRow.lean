@@ -112,6 +112,42 @@ theorem exec {w : ℕ} (env : Fin n → ℕ) (row : List (Expr n)) (dst : ℕ) (
   · exact Fin.append_right ..
   · exact Fin.append_right ..
 
+private theorem literals_space_le (xs : List ℕ) : Row.space (xs.map (Expr.lit (n := 0))) ≤ 1 := by
+  induction xs with
+  | nil => exact Nat.zero_le _
+  | cons a xs ih => exact max_le le_rfl ih
+
+/-- Write a fixed list of words using one temporary register, a pointer and unit stride. -/
+def literals (xs : List ℕ) : Code .exact 3 :=
+  program _ (literals_space_le xs)
+
+/-- Store the words in order at a runtime address, leaving all other memory unchanged. -/
+theorem literals_exec {w : ℕ} (xs : List ℕ) (base : ℕ) (mem : ℕ → ℕ)
+    (room : Fits w (base + xs.length)) (values : ∀ a ∈ xs, Fits w a) :
+    ∃ y, ExecWithin w (literals xs) (initial Fin.elim0 1 base mem) y (3 * xs.length + 1) ∧
+      y.mem = ScratchInput.installPrefix mem (xs.getD · 0) base xs.length := by
+  have peak : Fits w (Row.peak Fin.elim0 (xs.map Expr.lit)) := by
+    clear room
+    induction xs with
+    | nil => exact Nat.two_pow_pos _
+    | cons a xs ih =>
+      exact max_lt (values a List.mem_cons_self)
+        (ih fun b hb => values b (List.mem_cons_of_mem _ hb))
+  have clock : Row.time (xs.map (Expr.lit (n := 0))) = 3 * xs.length + 1 := by
+    clear room values peak
+    induction xs with
+    | nil => rfl
+    | cons a xs ih =>
+      simp only [List.map_cons, Row.time, Expr.time, ih, List.length_cons]
+      omega
+  have go := run Fin.elim0 _ (literals_space_le xs) base (initial Fin.elim0 1 base mem)
+    (fun i => Fin.elim0 i) rfl rfl peak
+    (by simpa using room)
+  have read : (xs.map Expr.lit).map (Expr.eval (n := 0) Fin.elim0) = xs := by
+    rw [List.map_map]
+    exact List.map_id _
+  simpa only [clock, read, List.length_map, initial, literals] using go
+
 /-- Generate an entire row from the public inputs with word-fit checks on its outputs alone. -/
 theorem exists_output_writer (row : List (Expr n)) :
     ∃ (scratch ticks : ℕ) (p : Code .exact ((n + scratch) + 2)),

@@ -39,45 +39,13 @@ private theorem length_words (bound : (Demand → Fin (R + 1)) → ℕ) :
     (words bound).length = (R + 1) * (R + 1) := by
   rw [words, List.flatMap_ofFn_prod, List.length_ofFn]
 
-private theorem space_le (xs : List ℕ) : Row.space (xs.map (Expr.lit (n := 0))) ≤ 1 := by
-  induction xs with
-  | nil => exact Nat.zero_le _
-  | cons a xs ih => exact max_le le_rfl ih
-
 /-- Write the fixed bounds in row-major order with a single temporary register. -/
 def code (bound : (Demand → Fin (R + 1)) → ℕ) : Code .exact 3 :=
-  Row.program _ (space_le (words bound))
+  Row.literals (words bound)
 
 /-- Initialize the temporary, destination pointer and unit stride. -/
 @[expose] def initial (base : ℕ) (mem : ℕ → ℕ) : Data 3 :=
   Row.initial Fin.elim0 1 base mem
-
-private theorem literals_exec {w m : ℕ} (xs : List ℕ) (base : ℕ) (mem : ℕ → ℕ)
-    (hm : Row.space (xs.map (Expr.lit (n := 0))) = m)
-    (room : Fits w (base + xs.length)) (values : ∀ a ∈ xs, Fits w a) :
-    ∃ y, ExecWithin w (Row.program _ hm.le) (Row.initial Fin.elim0 m base mem) y
-        (3 * xs.length + 1) ∧
-      y.mem = ScratchInput.installPrefix mem (xs.getD · 0) base xs.length := by
-  subst m
-  have peak : Fits w (Row.peak Fin.elim0 (xs.map Expr.lit)) := by
-    clear room
-    induction xs with
-    | nil => exact Nat.two_pow_pos _
-    | cons a xs ih =>
-      exact max_lt (values a List.mem_cons_self)
-        (ih fun b hb => values b (List.mem_cons_of_mem _ hb))
-  have clock : Row.time (xs.map (Expr.lit (n := 0))) = 3 * xs.length + 1 := by
-    clear room values peak
-    induction xs with
-    | nil => rfl
-    | cons a xs ih =>
-      simp only [List.map_cons, Row.time, Expr.time, ih, List.length_cons]
-      omega
-  have run := Row.exec Fin.elim0 (xs.map Expr.lit) base mem peak (by simpa using room)
-  have read : (xs.map Expr.lit).map (Expr.eval (n := 0) Fin.elim0) = xs := by
-    rw [List.map_map]
-    exact List.map_id _
-  simpa only [clock, read, List.length_map] using run
 
 /-- The three-register program fills the admission grid without changing any other cell. -/
 theorem exec (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem : ℕ → ℕ)
@@ -85,18 +53,12 @@ theorem exec (bound : (Demand → Fin (R + 1)) → ℕ) (base : ℕ) (mem : ℕ 
     ∃ y, ExecWithin w (code bound) (initial base mem) y (3 * ((R + 1) * (R + 1)) + 1) ∧
       NativeGridAdmission.Holds R bound base y.mem ∧
       ∀ a, a < base ∨ base + (R + 1) * (R + 1) ≤ a → y.mem a = mem a := by
-  have size : Row.space ((words bound).map (Expr.lit (n := 0))) = 1 := by
-    refine le_antisymm (space_le _) ?_
-    have len := length_words bound
-    cases he : words bound with
-    | nil => simp [he] at len
-    | cons a xs => exact Nat.le_max_left _ _
   have fits : ∀ a ∈ words bound, Fits w a := by
     intro a ha
     obtain ⟨i, _, hi⟩ := List.mem_flatMap.mp ha
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
     exact values _
-  obtain ⟨y, run, contents⟩ := literals_exec (words bound) base mem size
+  obtain ⟨y, run, contents⟩ := Row.literals_exec (words bound) base mem
     (by rwa [length_words]) fits
   rw [length_words] at run contents
   refine ⟨y, run, ?_, fun a ha => ?_⟩
