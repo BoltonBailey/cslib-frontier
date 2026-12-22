@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
+import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteGaussian
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 import CslibFrontier.Probability.Azuma
@@ -51,6 +52,21 @@ Concrete checked instances for:
    `zcdpDelta_anti_right`, `zcdpDelta_le_exp_sub_one`, `zcdpDelta_le_exp_sq`,
    `differentiallyPrivate_sharp`), loose Bun–Steinke conversion (`differentiallyPrivate`), and
    inverse calibration (`zcdpBudgetOfApproxDP`, `differentiallyPrivate_of_zcdpBudgetOfApproxDP`).
+4. `Cslib.Privacy.discreteGaussian` (`Privacy.DifferentialPrivacy.DiscreteGaussian`): exact order-2
+   Rényi equality (`renyiDiv_discreteGaussian_int_eq`) and non-integer upper bound
+   (`renyiDiv_discreteGaussian_int_le`), 1-D count-query zCDP and sharp `(1, 1 / 4)`-DP
+   (`zeroConcentratedDP_addNoise_discreteGaussian`,
+   `zeroConcentratedDP_addNoise_discreteGaussian_div`), lattice mechanism
+   (`renyiDiv_discreteGaussian_eq`, `zeroConcentratedDP_discreteGaussian`), multivariate `ℤ²`
+   isotropic and weighted `ℓ₂` mechanisms (`zeroConcentratedDP_piFintype_discreteGaussian`,
+   `zeroConcentratedDP_piFintype_discreteGaussian_isotropic`), dyadic scaled grid `2⁻³ • ℤ`
+   (`discreteGaussianGrid`, `discreteGaussianGrid_apply_mul`,
+   `discreteGaussianGrid_apply_mul_eq_div`, `renyiDiv_discreteGaussianGrid_le`,
+   `zeroConcentratedDP_discreteGaussianGrid`), and sub-Gaussian MGF, zero mean, variance, and
+   concrete `< 1` tail bounds (`discreteGaussian_mgf_le`, `discreteGaussian_mean`,
+   `discreteGaussian_second_moment_le`, `discreteGaussian_toOuterMeasure_Ici_le`,
+   `discreteGaussian_toOuterMeasure_abs_ge_le`,
+   `addNoise_discreteGaussian_toOuterMeasure_abs_sub_le`).
 -/
 
 set_option linter.privateModule false
@@ -770,5 +786,150 @@ example {M : Bool → PMF Bool} (h12 : ZeroConcentratedDP (fun _ _ => True) M (1
     ZeroConcentratedDP.differentiallyPrivate_of_zcdpBudgetOfApproxDP
       (by norm_num) (Real.exp_pos _) (hcal.symm ▸ h1)
   exact ⟨hsharp, hexp1, hmono, hsq, hsq_eq, hlow, hdp_loose, hcal, hdp_cal⟩
+
+/-! ### 4. Discrete Gaussian zCDP & sub-Gaussian tails (`Privacy.DiscreteGaussian`) -/
+
+/- 1-D discrete Gaussian exact order-2 Rényi equality, non-integer upper bound, count-query
+`(1 / 2)`-zCDP, and composed sharp `(1, 1 / 4)`-DP (`1 / 4 < 1`). -/
+example :
+    renyiDiv 2 (discreteGaussian 1 one_pos 1) (discreteGaussian 1 one_pos 0) = 1 ∧
+    renyiDiv (3 / 2) (discreteGaussian 1 one_pos 1) (discreteGaussian 1 one_pos 0) ≤
+      ENNReal.ofReal (3 / 4) ∧
+    ZeroConcentratedDP (fun _ _ : Bool => True)
+      (addNoise (fun b => if b then 1 else 0) (discreteGaussian 1 one_pos 0)) (1 / 2) ∧
+    DifferentiallyPrivate (fun _ _ : Bool => True)
+      (addNoise (fun b => if b then 1 else 0) (discreteGaussian 1 one_pos 0)) 1 (1 / 4) := by
+  have heq : renyiDiv 2 (discreteGaussian 1 one_pos 1) (discreteGaussian 1 one_pos 0) = 1 := by
+    have h := renyiDiv_discreteGaussian_int_eq (σ := 1) (α := 2) one_pos one_lt_two
+      (μ := 1) (ν := 0) ⟨2, by norm_num⟩
+    simpa using h
+  have hle : renyiDiv (3 / 2) (discreteGaussian 1 one_pos 1) (discreteGaussian 1 one_pos 0) ≤
+      ENNReal.ofReal (3 / 4) := by
+    have h := renyiDiv_discreteGaussian_int_le (σ := 1) (α := 3 / 2) one_pos (by norm_num) 1 0
+    push_cast at h
+    refine h.trans_eq (congrArg ENNReal.ofReal ?_)
+    norm_num
+  have hsens : Sensitivity (fun _ _ : Bool => True)
+      (fun b => ((if b then (1 : ℤ) else (0 : ℤ) : ℤ) : ℝ)) 1 := by
+    intro x y _
+    cases x <;> cases y <;> norm_num
+  have hz : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (addNoise (fun b => if b then 1 else 0) (discreteGaussian 1 one_pos 0)) (1 / 2) := by
+    simpa using zeroConcentratedDP_addNoise_discreteGaussian_div (Δ := 1) (ε := 1)
+      one_pos one_pos hsens
+  have _hz_gen := zeroConcentratedDP_addNoise_discreteGaussian one_pos hsens
+  have hdp : DifferentiallyPrivate (fun _ _ : Bool => True)
+      (addNoise (fun b => if b then 1 else 0) (discreteGaussian 1 one_pos 0)) 1 (1 / 4) := by
+    refine (hz.differentiallyPrivate_sharp 1).mono le_rfl ?_
+    refine (zcdpDelta_le one_lt_two (1 / 2) 1).trans_eq ?_
+    rw [show (2 : ℝ) - 1 = 1 by norm_num, show (2 : ℝ) * (1 / 2) - 1 = 0 by norm_num,
+      mul_zero, Real.exp_zero, div_one, one_mul,
+      show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, Real.rpow_two]
+    ennreal_to_real
+    norm_num
+  exact ⟨heq, hle, hz, hdp⟩
+
+/- Lattice, multivariate `ℤ²` (weighted and isotropic `ℓ₂`), and dyadic scaled-grid `2⁻³ • ℤ`
+discrete Gaussian zCDP witnesses. -/
+example :
+    ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => ZLattice.discreteGaussian ZLattice.intLatticeReal 1 one_pos
+        (ZLattice.intLatticeRealEquiv (if b then 1 else 0) : ℝ)) Real.pi ∧
+    ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (piFintype fun j : Fin 2 =>
+        discreteGaussian (if j = 0 then (1 : ℝ) else 2) (by split_ifs <;> norm_num) 0).map
+          fun y j => (if b then (if j = 0 then (1 : ℤ) else 2) else 0) + y j) 1 ∧
+    ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (piFintype fun _ : Fin 2 => discreteGaussian 1 one_pos 0).map
+        fun y j => (if b then (if j = 0 then (1 : ℤ) else 2) else 0) + y j) (5 / 2) ∧
+    ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (discreteGaussianGrid (1 / 8) 1 (by norm_num) one_pos 0).map
+        ((1 / 8 : ℝ) * ((if b then (4 : ℤ) else (0 : ℤ) : ℤ) : ℝ) + ·)) (1 / 8) := by
+  have hlat : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => ZLattice.discreteGaussian ZLattice.intLatticeReal 1 one_pos
+        (ZLattice.intLatticeRealEquiv (if b then 1 else 0) : ℝ)) Real.pi := by
+    have h := zeroConcentratedDP_discreteGaussian ZLattice.intLatticeReal
+      (Adj := fun _ _ : Bool => True) (s := 1) (Δ := 1)
+      (q := fun b : Bool => ZLattice.intLatticeRealEquiv (if b then 1 else 0)) one_pos
+      fun x y _ => by cases x <;> cases y <;> simp [ZLattice.coe_intLatticeRealEquiv]
+    simpa using h
+  have _heq := renyiDiv_discreteGaussian_eq ZLattice.intLatticeReal one_pos one_lt_two
+    (μ := ZLattice.intLatticeRealEquiv 1) (ν := ZLattice.intLatticeRealEquiv 0)
+    ((ZLattice.mem_intLatticeReal_iff _).mpr ⟨2, by simp [ZLattice.coe_intLatticeRealEquiv]⟩)
+  have hwt : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (piFintype fun j : Fin 2 =>
+        discreteGaussian (if j = 0 then (1 : ℝ) else 2) (by split_ifs <;> norm_num) 0).map
+          fun y j => (if b then (if j = 0 then (1 : ℤ) else 2) else 0) + y j) 1 := by
+    have h := zeroConcentratedDP_piFintype_discreteGaussian
+      (Adj := fun _ _ : Bool => True)
+      (q := fun b (j : Fin 2) => if b then (if j = 0 then (1 : ℤ) else 2) else 0)
+      (σ := fun j : Fin 2 => if j = 0 then (1 : ℝ) else 2) (fun j => by split_ifs <;> norm_num)
+      (ε := Real.sqrt 2) fun x y _ => by
+        rw [Fin.sum_univ_two, Real.sq_sqrt (by norm_num)]
+        cases x <;> cases y <;> norm_num
+    simpa only [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2), show (2 : ℝ) / 2 = 1 by norm_num] using h
+  have hiso : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (piFintype fun _ : Fin 2 => discreteGaussian 1 one_pos 0).map
+        fun y j => (if b then (if j = 0 then (1 : ℤ) else 2) else 0) + y j) (5 / 2) := by
+    have h := zeroConcentratedDP_piFintype_discreteGaussian_isotropic
+      (Adj := fun _ _ : Bool => True)
+      (q := fun b (j : Fin 2) => if b then (if j = 0 then (1 : ℤ) else 2) else 0)
+      (σ := 1) (Δ := Real.sqrt 5) one_pos fun x y _ => by
+        rw [Fin.sum_univ_two, Real.sq_sqrt (by norm_num)]
+        cases x <;> cases y <;> norm_num
+    simpa only [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 5), one_pow, mul_one] using h
+  have hgrid : ZeroConcentratedDP (fun _ _ : Bool => True)
+      (fun b => (discreteGaussianGrid (1 / 8) 1 (by norm_num) one_pos 0).map
+        ((1 / 8 : ℝ) * ((if b then (4 : ℤ) else (0 : ℤ) : ℤ) : ℝ) + ·)) (1 / 8) := by
+    have h := zeroConcentratedDP_discreteGaussianGrid (γ := 1 / 8) (σ := 1) (Δ := 1 / 2)
+      (Adj := fun _ _ : Bool => True) (q := fun b : Bool => if b then 4 else 0)
+      (by norm_num) one_pos fun x y _ => by cases x <;> cases y <;> norm_num
+    simpa only [show (1 / 2 : ℝ) ^ 2 / (2 * 1 ^ 2) = 1 / 8 by norm_num] using h
+  have _hgrid_app := discreteGaussianGrid_apply_mul (1 / 8) 1 (by norm_num) one_pos 0 4
+  have _hgrid_div := discreteGaussianGrid_apply_mul_eq_div (1 / 8) 1 (by norm_num) one_pos 0 4
+  have _hgrid_renyi := renyiDiv_discreteGaussianGrid_le (γ := 1 / 8) (σ := 1) (α := 2)
+    (by norm_num) one_pos one_lt_two 4 0
+  exact ⟨hlat, hwt, hiso, hgrid⟩
+
+/- Sub-Gaussian MGF, zero mean, variance `≤ σ²`, and non-vacuous `< 1` tail bounds for
+`discreteGaussian`. -/
+example :
+    (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * Real.exp (z : ℝ)) ≤ Real.exp (1 / 2) ∧
+    (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * (z : ℝ)) = 0 ∧
+    (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * (z : ℝ) ^ 2) ≤ 1 ∧
+    (discreteGaussian 1 one_pos 0).toOuterMeasure {z : ℤ | (2 : ℝ) ≤ |(z : ℝ)|} < 1 ∧
+    (addNoise (fun b : Bool => if b then 1 else 0)
+        (discreteGaussian 1 one_pos 0) true).toOuterMeasure
+        {y : ℤ | (2 : ℝ) ≤ |((y - 1 : ℤ) : ℝ)|} < 1 := by
+  have hmgf : (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * Real.exp (z : ℝ)) ≤
+      Real.exp (1 / 2) := by
+    simpa using discreteGaussian_mgf_le one_pos 1
+  have hmean := discreteGaussian_mean one_pos
+  have hvar : (∑' z : ℤ, (discreteGaussian 1 one_pos 0 z).toReal * (z : ℝ) ^ 2) ≤ 1 := by
+    simpa using discreteGaussian_second_moment_le one_pos
+  have h2e : 2 * Real.exp (-2 : ℝ) < 1 := by
+    have h3 : (3 : ℝ) ≤ Real.exp 2 := by linarith [Real.add_one_le_exp (2 : ℝ)]
+    rw [Real.exp_neg]
+    have hpos : 0 < Real.exp 2 := Real.exp_pos 2
+    rw [← div_eq_mul_inv, div_lt_one hpos]
+    linarith
+  have hlt1 : ENNReal.ofReal (2 * Real.exp (-2 : ℝ)) < 1 := by
+    rw [← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_lt_ofReal_iff zero_lt_one |>.mpr h2e
+  have htail : (discreteGaussian 1 one_pos 0).toOuterMeasure {z : ℤ | (2 : ℝ) ≤ |(z : ℝ)|} < 1 := by
+    have h := discreteGaussian_toOuterMeasure_abs_ge_le (σ := 1) (r := 2) one_pos (by norm_num)
+    rw [show -(2 : ℝ) ^ 2 / (2 * 1 ^ 2) = -2 by norm_num] at h
+    exact h.trans_lt hlt1
+  have hacc :
+      (addNoise (fun b : Bool => if b then 1 else 0)
+          (discreteGaussian 1 one_pos 0) true).toOuterMeasure
+          {y : ℤ | (2 : ℝ) ≤ |((y - 1 : ℤ) : ℝ)|} < 1 := by
+    have h := addNoise_discreteGaussian_toOuterMeasure_abs_sub_le
+      (fun b : Bool => if b then 1 else 0) (σ := 1) (r := 2) one_pos (by norm_num) true
+    simp only [↓reduceIte, show -(2 : ℝ) ^ 2 / (2 * 1 ^ 2) = -2 by norm_num] at h
+    exact h.trans_lt hlt1
+  have _heq_int := discreteGaussian_eq_discreteGaussianInt 1 one_pos 0
+  have _hici := discreteGaussian_toOuterMeasure_Ici_le (σ := 1) (r := 2) one_pos (by norm_num)
+  exact ⟨hmgf, hmean, hvar, htail, hacc⟩
 
 end CslibFrontierTests.ProbAzumaRenyi
