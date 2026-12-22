@@ -108,7 +108,7 @@ installs the decoded tag and payload into consecutive cells. -/
 def code : Code .exact 12 := .loop (.lt zero remaining) body
 
 /-- Initialize both base addresses, the source row stride and the count of event rows. -/
-def initial (src dst count step : ℕ) (m : ℕ → ℕ) : Data 12 :=
+@[expose] def initial (src dst count step : ℕ) (m : ℕ → ℕ) : Data 12 :=
   ⟨![src, dst, count, step, 0, 1, 0, 0, 0, 0, 0, 0], m⟩
 
 private def readData (x : Data 12) : Data 12 :=
