@@ -277,7 +277,9 @@ class PrepareRunnerTests(unittest.TestCase):
             },
             "merge-queue-cleanup.yml": {"cancel-stale-merge-groups": control_cleanup_selected},
             "pr-title.yml": {"check-title": control_pr_selected},
-            "docs.yml": {"docs": docs_selected, "deploy": "ubuntu-latest"},
+            "docs.yml": {
+                "docs": docs_selected, "deploy": "ubuntu-latest", "report-status": "ubuntu-latest",
+            },
         }
         workflows = hardening.workflow_paths()
         self.assertTrue(workflows)

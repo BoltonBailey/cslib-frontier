@@ -34,6 +34,8 @@ jobs:
     # `ubuntu-24.04` runner. Delete the variable to fall back without a commit (scripts/cache/README.md).
     runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.DOCS_BUILD_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 350
+    outputs:
+      synced: ${{ steps.sync.outcome == 'success' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -374,6 +376,7 @@ jobs:
       # DOCS_AWS_REGION and secrets DOCS_AWS_ACCESS_KEY_ID / DOCS_AWS_SECRET_ACCESS_KEY), and set
       # DOCS_PAGES_DISABLE=true once traffic cuts over.
       - name: Sync site to external object storage
+        id: sync
         if: github.ref == 'refs/heads/main' && vars.DOCS_DEPLOY_TARGET == 's3'
         env:
           DOCS_S3_BUCKET: ${{ vars.DOCS_S3_BUCKET }}
@@ -411,3 +414,35 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # Keeps one issue open while scheduled builds fail, and closes it once one publishes the site.
+  # A separate job keeps issue write access away from the build.
+  report-status:
+    needs: [docs, deploy]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # `cancelled` covers a job that ran out of time; a cancelled run never gets here.
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          PUBLISHED: ${{ needs.deploy.result == 'success' || needs.docs.outputs.synced == 'true' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # Identifies the issue this job opened, so that it never closes anyone else's.
+          MARKER: "<!-- docs-site-build-failure -->"
+        run: |
+          set -eo pipefail
+          number=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+            jq -r --arg marker "$MARKER" 'map(select(.user.login == "github-actions[bot]" and ((.body // "") | startswith($marker)))) | .[0].number // empty')
+          if [ "$FAILED" = true ]; then
+            [ -n "$number" ] || gh issue create --repo "$GITHUB_REPOSITORY" --title "ci: documentation site build failed on main" --body "$MARKER
+          The documentation site build failed at \`$GITHUB_SHA\`: $RUN_URL
+
+          The published site stays at the last successful build until this is fixed. This issue closes itself after the next scheduled build that publishes the site."
+          elif [ "$PUBLISHED" = true ] && [ -n "$number" ]; then
+            gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "The site was published again at \`$GITHUB_SHA\`: $RUN_URL"
+          fi

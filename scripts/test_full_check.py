@@ -61,6 +61,7 @@ SOURCE_CHECK_NAMES = frozenset({
     "Dependency pins follow upstream cslib",
     "bump/next accepts only Lean repairs",
     "Playground Lean declaration links",
+    "Website tests that read the library",
 })
 PR_NOTICE_NAMES = frozenset({
     "Repeated-proof-block notice (advisory)",

@@ -81,6 +81,9 @@ MATHLIB_DOCS_URL = "https://leanprover-community.github.io/mathlib4_docs/"
 DECLARATION_INDEX = "declarations/declaration-data.bmp"
 PUBLISHED_INDEX_URL = MATHLIB_DOCS_URL + DECLARATION_INDEX
 EXTERNAL_TARGETS_FILE = "external-doc-targets.json"
+MAX_REPORTED_LINKS = 200
+# A few broken links mean that Mathlib changed. More than this points to a fault in our own tooling.
+MAX_EXTERNAL_WARNINGS = 100
 KERNEL_RECURSOR_ANCHORS = frozenset({
     ("Init/Prelude.html", "Eq.rec"),
     ("Init/Prelude.html", "Eq.ndrec"),
@@ -1688,6 +1691,22 @@ def verify_external_doc_target(raw_target, external_targets, *,
             )
 
 
+def collect_broken_link(broken, check, *args, **kwargs):
+    """Run one link check and record its message in `broken`, so that one run finds every bad link."""
+    try:
+        check(*args, **kwargs)
+    except ValueError as error:
+        broken.setdefault(str(error))
+
+
+def fail_on_broken_links(broken):
+    if broken:
+        shown = list(broken)[:MAX_REPORTED_LINKS]
+        if len(broken) > len(shown):
+            shown.append(f"... and {len(broken) - len(shown)} more")
+        raise ValueError("\n".join(shown))
+
+
 def resolve_site_target(rel_page, unescaped, base_dir, site_path_root, *, allow_fragment_only=False):
     """Return `(norm, display, fragment)` for a local site reference, or `None` to skip."""
     if not unescaped:
@@ -1721,12 +1740,20 @@ def resolve_site_target(rel_page, unescaped, base_dir, site_path_root, *, allow_
 
 
 def check_internal_links(docs):
+    """Fail on every broken link within the site, and warn about broken links to Mathlib's site.
+
+    The published Mathlib documentation follows `master`, so a link there can break without a
+    change here. That must not stop the rest of the site from being published, unless so many are
+    broken (`MAX_EXTERNAL_WARNINGS`) that our own tooling is the likely cause.
+    """
     docs_root = docs.resolve()
     pages = sorted(page for page in docs.rglob("*.html") if page.is_file())
     checked_targets = {}
     anchor_cache = {}
     external_targets = load_external_targets(docs)
     site_path_root = API_DOCS_PATH.rstrip("/")
+    broken = {}
+    broken_external = {}
 
     def lookup_target(norm):
         if norm not in checked_targets:
@@ -1778,19 +1805,28 @@ def check_internal_links(docs):
         for href in scanned.hrefs:
             cleaned = href.strip()
             if cleaned.startswith(MATHLIB_DOCS_URL):
-                verify_external_doc_target(
+                collect_broken_link(
+                    broken_external, verify_external_doc_target,
                     cleaned[len(MATHLIB_DOCS_URL):],
                     external_targets, context_page=rel_page,
                 )
                 continue
-            check_target(href, "link", check_fragment=True)
+            collect_broken_link(broken, check_target, href, "link", check_fragment=True)
 
         for action in scanned.actions:
-            check_target(action, "form action")
+            collect_broken_link(broken, check_target, action, "form action")
         for action in scanned.inline_actions:
-            check_target(action, "form action")
+            collect_broken_link(broken, check_target, action, "form action")
         for src in scanned.srcs:
-            check_target(src, "asset")
+            collect_broken_link(broken, check_target, src, "asset")
+
+    if len(broken_external) > MAX_EXTERNAL_WARNINGS:
+        broken.update(broken_external)
+    elif broken_external:
+        print(f"::warning title=Broken links to Mathlib documentation::{len(broken_external)} "
+              "broken links do not block publishing; the log lists them.")
+        print("\n".join(broken_external))
+    fail_on_broken_links(broken)
 
 
 def check_module_inventory(names, expected, label):
@@ -1974,21 +2010,40 @@ def check_output():
     print(f"Documentation covers {len(sources)} modules and representative theorem search entries.")
 
 
-def check_guide_links():
-    docs = ROOT / "docbuild/.lake/build/doc"
+def collect_guide_links(base_url):
     pages = sorted((ROOT / "guide/.lake/build/site/html-multi").rglob("*.html"))
     require(pages, "Missing guide output")
+    return sorted({
+        href.strip()[len(base_url):]
+        for page in pages
+        for href in _scan_html_page(page.read_text()).hrefs
+        if href.strip().startswith(base_url)
+    })
+
+
+def check_guide_mathlib_links():
+    """Check the built guide's links into the published Mathlib documentation.
+
+    The Guide workflow runs this on pull requests that render the guide, where it needs no API
+    documentation. The nightly build only warns about these links (`check_internal_links`).
+    """
+    targets = load_external_targets(ROOT / "docbuild/.lake/build/doc")
+    rewrite_guide_dependency_links(ROOT / "guide/.lake/build/site/html-multi", targets)
+    links = collect_guide_links(MATHLIB_DOCS_URL)
+    broken = {}
+    for target in links:
+        collect_broken_link(broken, verify_external_doc_target, target, targets, is_guide=True)
+    fail_on_broken_links(broken)
+    print(f"The guide's {len(links)} links into the Mathlib documentation resolve.")
+
+
+def check_guide_links():
+    """Check the guide's links into this library's API documentation."""
+    docs = ROOT / "docbuild/.lake/build/doc"
     anchors = {}
-    local_links = set()
-    external_links = set()
-    for page in pages:
-        for href in _scan_html_page(page.read_text()).hrefs:
-            cleaned = href.strip()
-            if cleaned.startswith(API_DOCS_URL):
-                local_links.add(cleaned[len(API_DOCS_URL):])
-            elif cleaned.startswith(MATHLIB_DOCS_URL):
-                external_links.add(cleaned[len(MATHLIB_DOCS_URL):])
-    for target in sorted(local_links):
+    broken = {}
+
+    def check_target(target):
         path, _, fragment = split_href_target(target)
         rel_path = unquote(path) or "index.html"
         norm = normalize_doc_relpath(rel_path)
@@ -1998,13 +2053,12 @@ def check_guide_links():
         if fragment:
             require(unquote(fragment) in page_anchors(file, anchors),
                     f"Guide links to a missing documentation anchor: {target}")
-    external_targets = load_external_targets(docs)
-    for target in sorted(external_links):
-        verify_external_doc_target(
-            target, external_targets, is_guide=True,
-        )
-    total_links = len(local_links) + len(external_links)
-    print(f"The guide's {total_links} links into the documentation resolve.")
+
+    links = collect_guide_links(API_DOCS_URL)
+    for target in links:
+        collect_broken_link(broken, check_target, target)
+    fail_on_broken_links(broken)
+    print(f"The guide's {len(links)} links into the API documentation resolve.")
 
 
 def _scan_candidate_header(text):
@@ -2298,6 +2352,9 @@ def main():
                         help="gzip the validated index for publishing after checking the assembled site")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
+    parser.add_argument("--guide-mathlib-links", action="store_true",
+                        help="check only the built guide's links into the published Mathlib "
+                             "documentation; needs no built API documentation")
     parser.add_argument("--pr-chatter", action="store_true",
                         help="advisory check for PR-review-status chatter in `-- upstream: candidate` module docstrings (always exits 0)")
     parser.add_argument("--base",
@@ -2346,6 +2403,8 @@ def main():
             checkpoint_cache()
         elif args.trim_only:
             trim_output()
+        elif args.guide_mathlib_links:
+            check_guide_mathlib_links()
         else:
             if args.trim:
                 trim_output()

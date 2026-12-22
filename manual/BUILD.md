@@ -216,6 +216,10 @@ under `workflows/`, writes the unified search index `site-search.json` (absorbin
 search palette. A final `python3 scripts/check_docs.py --guide --pack-api-pages --pack-search-index`
 packs the generated declaration HTML, checks internal links including anchors inside the packed
 HTML, and gzip-compresses `declarations/declaration-data.bmp` once the generators have read it.
+It reports every broken link in one run. Broken links within the site fail the build. Broken links
+to Mathlib's published documentation are warnings unless there are more than 100. Pull requests
+that render the guide run `python3 scripts/check_docs.py --guide-mathlib-links`, where they fail. A
+failed scheduled build opens an issue, which closes itself when a later one publishes the site.
 The module shell and the introduction before the first declaration remain in static HTML; module
 docstrings between declarations are packed with them. The browser decompresses the declaration
 content in place at the existing module URL and decompresses the index for API search. Viewing

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -98,6 +99,14 @@ class CheckOutputTests(unittest.TestCase):
         with self.assertRaises(ValueError) as error:
             self.check()
         self.assertEqual(str(error.exception), message)
+
+    def assert_external_warning(self, message):
+        self.write(self.docs / "declarations/declaration-data.bmp", json.dumps(self.index))
+        output = io.StringIO()
+        with redirect_stdout(output):
+            check_docs.check_output()
+        self.assertIn("::warning title=Broken links to Mathlib documentation::", output.getvalue())
+        self.assertIn(message, output.getvalue().splitlines())
 
     def test_current_modules_and_other_roots_pass(self):
         for name in ("Cslib.Extra", "Mathlib.Extra", "CslibFrontierTests", "ComplexityExtra.Old"):
@@ -447,7 +456,7 @@ class CheckOutputTests(unittest.TestCase):
             "Broken dependency anchor in CslibFrontier.html: Mathlib/Data/List.html#List.renamed",
         )
 
-    def test_check_output_rejects_broken_external_dependency_link_or_anchor(self):
+    def test_check_output_warns_about_broken_external_dependency_link_or_anchor(self):
         (self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE).write_text(json.dumps({
             "source": "published",
             "pages": ["Mathlib/Data/List.html"],
@@ -457,13 +466,13 @@ class CheckOutputTests(unittest.TestCase):
             self.page("CslibFrontier"),
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Gone.html">gone</a>',
         )
-        self.assert_failure("Broken external dependency link in CslibFrontier.html: Mathlib/Gone.html")
+        self.assert_external_warning("Broken external dependency link in CslibFrontier.html: Mathlib/Gone.html")
 
         self.write(
             self.page("CslibFrontier"),
             f'<a href="{check_docs.MATHLIB_DOCS_URL}CslibFrontier/Current.html">local as mathlib</a>',
         )
-        self.assert_failure(
+        self.assert_external_warning(
             "Broken external dependency link in CslibFrontier.html: CslibFrontier/Current.html"
         )
 
@@ -471,7 +480,7 @@ class CheckOutputTests(unittest.TestCase):
             self.page("CslibFrontier"),
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/List.html#List.renamed">renamed</a>',
         )
-        self.assert_failure(
+        self.assert_external_warning(
             "Broken external dependency anchor in CslibFrontier.html: Mathlib/Data/List.html#List.renamed"
         )
 
@@ -510,7 +519,7 @@ class CheckOutputTests(unittest.TestCase):
         with patch.object(
             check_docs, "fetch_published_external_index", wraps=self.default_published_index
         ) as fetch_mock:
-            self.assert_failure(
+            self.assert_external_warning(
                 "Broken external dependency anchor in CslibFrontier.html: "
                 "Mathlib/LinearAlgebra/Matrix/Defs.html#Matrix.ofArray"
             )
@@ -657,7 +666,21 @@ class CheckOutputTests(unittest.TestCase):
             f'<a href={check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html>specialize_all</a>',
         )
 
-    def test_check_output_rejects_local_only_or_unremapped_published_anchor(self):
+    def test_every_broken_link_is_reported_and_many_external_ones_fail(self):
+        url = check_docs.MATHLIB_DOCS_URL
+        self.write(self.page("CslibFrontier"),
+                   '<a href="Gone.html">x</a><a href="AlsoGone.html">y</a>'
+                   f'<a href="{url}Mathlib/Gone.html">z</a>')
+        local = ("Broken internal link in CslibFrontier.html: Gone.html\n"
+                 "Broken internal link in CslibFrontier.html: AlsoGone.html")
+        self.assert_failure(local)
+        with patch.object(check_docs, "MAX_REPORTED_LINKS", 1):
+            self.assert_failure(local.splitlines()[0] + "\n... and 1 more")
+        with patch.object(check_docs, "MAX_EXTERNAL_WARNINGS", 0):
+            self.assert_failure(
+                f"{local}\nBroken external dependency link in CslibFrontier.html: Mathlib/Gone.html")
+
+    def test_check_output_warns_about_local_only_or_unremapped_published_anchor(self):
         self.index["modules"]["Mathlib.LinearAlgebra.Matrix.Defs"] = {}
         self.index["modules"]["Mathlib.Tactic.TautoSet"] = {}
         self.write(
@@ -686,7 +709,7 @@ class CheckOutputTests(unittest.TestCase):
             self.page("CslibFrontier"),
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/LinearAlgebra/Matrix/Defs.html#Matrix.ofArray">stale moved</a>',
         )
-        self.assert_failure(
+        self.assert_external_warning(
             "Broken external dependency anchor in CslibFrontier.html: "
             "Mathlib/LinearAlgebra/Matrix/Defs.html#Matrix.ofArray"
         )
@@ -695,7 +718,7 @@ class CheckOutputTests(unittest.TestCase):
             self.page("CslibFrontier"),
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Tactic/TautoSet.html#Mathlib.Tactic.TautoSet.specialize_all">omitted</a>',
         )
-        self.assert_failure(
+        self.assert_external_warning(
             "Broken external dependency anchor in CslibFrontier.html: "
             "Mathlib/Tactic/TautoSet.html#Mathlib.Tactic.TautoSet.specialize_all"
         )
@@ -973,13 +996,13 @@ class CheckGuideLinksTests(unittest.TestCase):
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/Finset/Defs.html#Finset">Finset</a>'
         )
         with redirect_stdout(io.StringIO()):
-            check_docs.check_guide_links()
+            check_docs.check_guide_mathlib_links()
 
         (self.guide / "index.html").write_text(
-            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Gone.html#Finset">Gone</a>'
+            f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Gone.html#Gone">Gone</a>'
         )
         with self.assertRaises(ValueError) as error:
-            check_docs.check_guide_links()
+            check_docs.check_guide_mathlib_links()
         self.assertEqual(
             str(error.exception),
             "Guide links to a missing documentation page: Mathlib/Gone.html",
@@ -989,7 +1012,7 @@ class CheckGuideLinksTests(unittest.TestCase):
             f'<a href="{check_docs.MATHLIB_DOCS_URL}Mathlib/Data/Finset/Defs.html#Finset.Renamed">Renamed</a>'
         )
         with self.assertRaises(ValueError) as error:
-            check_docs.check_guide_links()
+            check_docs.check_guide_mathlib_links()
         self.assertEqual(
             str(error.exception),
             "Guide links to a missing documentation anchor: Mathlib/Data/Finset/Defs.html#Finset.Renamed",
@@ -1044,16 +1067,28 @@ class CheckGuideLinksTests(unittest.TestCase):
                 self.assertEqual(
                     rewrite(target), (1, f'<a href="{url}{prelude}#{parent}">x</a>'))
                 with redirect_stdout(io.StringIO()):
-                    check_docs.check_guide_links()
+                    check_docs.check_guide_mathlib_links()
 
         # An undocumented parent, or a suffix that people also write by hand, still fails.
         for target in ("Init/Core.html#Gone.mk.injEq", "Init/Core.html#Option.some.inj"):
             with self.subTest(target=target):
                 self.assertEqual(rewrite(target), (0, f'<a href="{url}{target}">x</a>'))
                 with self.assertRaises(ValueError) as error:
-                    check_docs.check_guide_links()
+                    check_docs.check_guide_mathlib_links()
                 self.assertEqual(str(error.exception),
                                  f"Guide links to a missing documentation anchor: {target}")
+
+    def test_all_broken_guide_links_are_reported(self):
+        self.assert_failure(
+            "Guide links to a missing documentation page: CslibFrontier/A.html\n"
+            "Guide links to a missing documentation page: CslibFrontier/B.html",
+            "CslibFrontier/B.html", "CslibFrontier/A.html")
+
+    def test_guide_workflow_checks_mathlib_links_before_uploading(self):
+        guide = (Path(__file__).resolve().parents[1] / ".github/workflows/guide.yml").read_text()
+        check = guide.index("run: python3 -B scripts/check_docs.py --guide-mathlib-links")
+        self.assertLess(guide.index("run: scripts/guide.sh"), check)
+        self.assertLess(check, guide.index("name: guide\n"))
 
     def test_missing_guide(self):
         (self.guide).rmdir()
@@ -1698,8 +1733,10 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
 
         # Missing external targets encoded via data-m are still caught by the link checker.
         self.write(self.docs / "CslibFrontier/A/Bad.html", '<a data-m=Init/Prelude.html#Missing>x</a>')
-        with self.assertRaisesRegex(ValueError, "Missing"):
+        output = io.StringIO()
+        with redirect_stdout(output):
             check_docs.check_internal_links(self.docs)
+        self.assertIn("Init/Prelude.html#Missing", output.getvalue())
         (self.docs / "CslibFrontier/A/Bad.html").unlink()
 
         # Re-running trim_output is byte-for-byte idempotent.
@@ -2292,6 +2329,63 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertIn("rm -rf docbuild/.lake/build/doc/stats\n          cp -R tools/stats/_site", docs)
         self.assertIn("rm -rf docbuild/.lake/build/doc/viz\n          cp -R tools/viz/_site", docs)
         self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
+
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_scheduled_builds_keep_one_failure_issue_without_giving_the_build_write_access(self):
+        docs = (Path(__file__).resolve().parents[1] / ".github/workflows/docs.yml").read_text()
+        build, report = docs.split("\n  report-status:\n")
+        self.assertIn("needs: [docs, deploy]\n"
+                      "    if: ${{ !cancelled() && github.event_name == 'schedule' }}\n", report)
+        self.assertIn("permissions:\n      issues: write\n", report)
+        self.assertNotIn("issues: write", build)
+        self.assertIn("synced: ${{ steps.sync.outcome == 'success' }}\n", build)
+        self.assertIn("id: sync\n", self.step(docs, "Sync site to external object storage"))
+        script = textwrap.dedent(report[report.index("run: |\n") + len("run: |\n"):])
+        marker = re.search(r'MARKER: "(.+)"', report)[1]
+
+        def expression(name, docs_result, deploy_result, synced):
+            text = re.search(rf"{name}: \${{{{ (.+) }}}}", report)[1]
+            for key, value in (("needs.*.result", [docs_result, deploy_result]),
+                               ("needs.deploy.result", deploy_result),
+                               ("needs.docs.outputs.synced", synced)):
+                text = text.replace(key, repr(value))
+            return str(eval(text.replace("||", " or "), {
+                "__builtins__": {}, "contains": lambda values, item: item in values})).lower()
+
+        def issue(number, login, body):
+            return {"number": number, "user": {"login": login}, "body": body,
+                    "title": "ci: documentation site build failed on main"}
+
+        others = [issue(1, "someone", f"{marker}\ncopied"), issue(2, "github-actions[bot]", "x"),
+                  issue(3, "github-actions[bot]", None)]
+        ours = [*others, issue(7, "github-actions[bot]", f"{marker}\nfailed")]
+        for docs_result, deploy_result, synced, issues, expected in (
+            ("failure", "skipped", "false", [], "issue create"),
+            ("failure", "skipped", "false", others, "issue create"),
+            ("failure", "skipped", "false", ours, ""),
+            ("cancelled", "skipped", "false", others, "issue create"),  # out of time
+            ("success", "failure", "true", ours, ""),
+            ("success", "success", "false", ours, "issue close 7"),
+            ("success", "skipped", "true", ours, "issue close 7"),  # external storage only
+            ("success", "skipped", "false", ours, ""),  # built, but published nowhere
+            ("success", "success", "false", others, ""),
+        ):
+            with self.subTest(docs=docs_result, deploy=deploy_result, synced=synced,
+                              issues=len(issues)), tempfile.TemporaryDirectory() as tmp:
+                log, gh = Path(tmp) / "log", Path(tmp) / "gh"
+                (Path(tmp) / "issues").write_text(json.dumps(issues))
+                gh.write_text(f'#!/bin/sh\nif [ "$1" = api ]; then cat "{tmp}/issues"; '
+                              f'elif [ "$2" = close ]; then echo "$1 $2 $3" >> "{log}"; '
+                              f'else echo "$1 $2" >> "{log}"; fi\n')
+                gh.chmod(0o755)
+                results = (docs_result, deploy_result, synced)
+                subprocess.run(["bash", "-c", script], check=True, env={
+                    "PATH": f"{tmp}:{os.environ['PATH']}", "MARKER": marker, "RUN_URL": "u",
+                    "FAILED": expression("FAILED", *results),
+                    "PUBLISHED": expression("PUBLISHED", *results),
+                    "GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "s"})
+                self.assertEqual(log.read_text().strip() if log.exists() else "", expected)
 
 
 class ModuleDocstringPrChatterTests(unittest.TestCase):

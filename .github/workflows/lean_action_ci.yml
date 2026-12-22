@@ -258,6 +258,14 @@ jobs:
       # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
       - name: "Playground Lean declaration links"
         run: python3 -B -m unittest discover -s tools/playground -p 'test_*.py'
+      # These suites also look up names in the library. The nightly documentation build runs them
+      # before publishing, so a rename that breaks one stops the site. `test_viz.py` reads no
+      # library data and needs the plotting packages, so it is left to that build and viz.yml.
+      - name: "Website tests that read the library"
+        run: |
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/class_inclusions
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/maps
+          python3 -B scripts/ci/run_python_tests.py --start-dir tools/viz --pattern 'test_[!v]*.py'
 
   # Holds pull-request and merge-group builds on a standard runner, which is not billed, until
   # `main` has saved the `.lake/packages` entry for the current pins

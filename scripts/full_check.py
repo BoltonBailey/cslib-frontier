@@ -71,6 +71,10 @@ STEPS = (
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
+    Step("Website tests that read the library",
+         ("python3 -B scripts/ci/run_python_tests.py --start-dir tools/class_inclusions",
+          "python3 -B scripts/ci/run_python_tests.py --start-dir tools/maps",
+          "python3 -B scripts/ci/run_python_tests.py --start-dir tools/viz --pattern 'test_[!v]*.py'")),
     Step("Test Lake build handoff reuse",
          ("python3 -B -m unittest test_cache_handoff.HandoffTests"
           ".test_real_lake_reuses_module_and_native_outputs_without_setup_inputs",),
