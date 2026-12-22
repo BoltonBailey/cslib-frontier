@@ -220,47 +220,25 @@ private theorem plainWordHandler_encScalar_eq (P : BiDecodablePairingGroupFamily
     plainWordHandler P d (P.G₁.toFamily.encScalar d α) req =
       OracleComp.interpret (gameHandler (P := P.toPairingGroupFamily) (d := d) α)
         (plainWordQuery P d req.1 req.2) := by
-  have hsmul : ∀ h : P.G₀.Carrier d,
-      P.G₀.smul (d, ofBits (P.G₁.toFamily.encScalar d α), P.G₀.encode d h) =
-        P.G₀.encode d (α • h) := fun h => by
-    have hof : (ofBits (P.G₁.toFamily.encScalar d α) : ZMod (P.G₀.order d)) = α :=
-      (congrArg (Nat.cast : ℕ → ZMod _) (Decoder.nat.decode_enc α.val)).trans
-        (ZMod.natCast_zmod_val α)
-    rw [P.G₀.smul_encode, hof]
+  have hof : (ofBits (P.G₁.toFamily.encScalar d α) : ZMod (P.G₀.order d)) = α :=
+    (congrArg (Nat.cast : ℕ → ZMod _) (Decoder.nat.decode_enc α.val)).trans
+      (ZMod.natCast_zmod_val α)
   funext st
   rcases req with ⟨op, word⟩
-  cases op with
-  | false =>
-      change _ = (OracleComp.interpret (gameHandler α)
-        (P.G₀.encode d <$> OracleComp.query (spec := Spec P.toPairingGroupFamily d) (.inl word))) st
-      rw [OracleComp.interpret_map, OracleComp.interpret_query]
-      simp only [plainWordHandler, gameHandler, Functor.map, StateT.map, Pure.pure,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, hsmul]
-  | true =>
-      cases word with
-      | nil =>
-          change _ = (OracleComp.interpret (gameHandler α) (pure ([] : List Bool))) st
-          rw [OracleComp.interpret_pure]
-          rfl
-      | cons b rest =>
-          cases b with
-          | false =>
-              change _ = (OracleComp.interpret (gameHandler α)
-                (P.G₀.encode d <$> OracleComp.query (spec := Spec P.toPairingGroupFamily d)
-                  (.inr (.inl rest)))) st
-              rw [OracleComp.interpret_map, OracleComp.interpret_query]
-              simp only [plainWordHandler, gameHandler, Functor.map, StateT.map, Pure.pure,
-                PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind]
-          | true =>
-              let p := (Decoder.bits.pair Decoder.bits.list).decode rest
-              let pk' := (P.decode₁ d p.1).getD 0
-              let L := p.2.map fun w => (P.decode₁ d w).getD 0
-              change _ = (OracleComp.interpret (gameHandler α)
-                ((fun w => encNat (w pk').val) <$>
-                  OracleComp.query (spec := Spec P.toPairingGroupFamily d) (.inr (.inr L)))) st
-              rw [OracleComp.interpret_map, OracleComp.interpret_query]
-              simp only [plainWordHandler, gameHandler, Functor.map, StateT.map, Pure.pure,
-                PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, p, pk', L]
+  cases op
+  · dsimp only [plainWordQuery]
+    simp only [interp_norm]
+    simp only [plainWordHandler, gameHandler, Functor.map, StateT.map, Pure.pure, pmf_norm,
+      PMF.monad_bind_eq_bind, P.G₀.smul_encode, hof]
+  · rcases word with _ | ⟨_ | _, _⟩
+    · dsimp only [plainWordHandler, plainWordQuery]
+      rw [OracleComp.interpret_pure]
+      rfl
+    all_goals
+      dsimp only [plainWordQuery]
+      simp only [interp_norm]
+      simp only [plainWordHandler, gameHandler, Functor.map, StateT.map, Pure.pure, pmf_norm,
+        PMF.monad_bind_eq_bind]
 
 /-- Winning `plainWordEufCmaGame` is bounded by winning typed `BDN.eufCmaGame` on
 `savedCoinPlainForger` plus `1 / 2 ^ n` key-generation slack. -/
@@ -294,47 +272,33 @@ theorem succProbability_plainWordEufCmaGame_le_eufCmaGame
       P.isElem₀ (d, forged.sig) &&
       decide (multiVerify (P.pair d) (P.G₁.generator d) (fun pk' _ => wStar pk')
         typedPks hStar ((P.decode₀ d forged.sig).getD 0))
-  let idealGame : Game := (P.G₁.toFamily.schnorrIdealKeyGen d).bind body
-  have hclose : CloseTo (plainWordEufCmaGame P n d (A n)) idealGame ((1 : ℝ≥0) / 2 ^ n : ℝ≥0) :=
+  have hclose : CloseTo (plainWordEufCmaGame P n d (A n))
+      ((P.G₁.toFamily.schnorrIdealKeyGen d).bind body) ((1 : ℝ≥0) / 2 ^ n : ℝ≥0) :=
     (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).symm.bind_left body
-  have hadv := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-  have hideal : Game.succProbability idealGame ≤
+  have hideal : Game.succProbability ((P.G₁.toFamily.schnorrIdealKeyGen d).bind body) ≤
       Game.succProbability (eufCmaGame P.toPairingGroupFamily d
         (savedCoinPlainForger P d machine c e keyC keyD n)) := by
     apply Game.succProbability_mono
     rw [eufCmaGame_eq]
-    dsimp only [idealGame, body, PrimeOrderGroupFamily.schnorrIdealKeyGen,
+    dsimp only [body, PrimeOrderGroupFamily.schnorrIdealKeyGen,
       PrimeOrderGroupFamily.Companion.toFamily, savedCoinPlainForger]
     simp only [pmf_norm, Function.comp_def]
     refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
     set pk := α • P.G₁.generator d
-    have hdecRun :
-        ProbOracleComp.runWith (plainWordHandler P d (P.G₁.toFamily.encScalar d α))
-            (A n (P.G₁.encode d pk)) ⟨[], [], []⟩ =
-          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
-            ((OracleComp.interpret (gameHandler (P := P.toPairingGroupFamily) (d := d) α)
-              (decWordPlainForgery.decode <$>
-                OracleComp.interpret (fun req => plainWordQuery P d req.1 req.2)
-                  (savedRawWordReplay machine
-                    (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
-                    c e keyC keyD (n, P.G₁.encode d pk, coins)))).run ⟨[], [], []⟩) := by
-      have h0 := congrArg (PMF.map (Prod.map decWordPlainForgery.decode id))
-        (hrun (P.G₁.encode d pk) (hkey pk) (GameState P.toPairingGroupFamily d)
-          (plainWordHandler P d (P.G₁.toFamily.encScalar d α)) ⟨[], [], []⟩)
-      simp only [← ProbOracleComp.runWith_map, Functor.map_map, decWordPlainForgery.decode_enc,
-        id_map', PMF.map_bind] at h0
-      rw [h0]
-      refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
-      rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_map,
-        interpret_sumHandler_savedRawWordReplay, OracleComp.interpret_map,
-        OracleComp.interpret_interpret]
-      congr 3
-      exact funext (plainWordHandler_encScalar_eq P d α)
-    rw [hdecRun, PMF.bind_bind]
+    have h0 := congrArg (PMF.map (Prod.map decWordPlainForgery.decode id))
+      (hrun (P.G₁.encode d pk) (hkey pk) (GameState P.toPairingGroupFamily d)
+        (plainWordHandler P d (P.G₁.toFamily.encScalar d α)) ⟨[], [], []⟩)
+    simp only [← ProbOracleComp.runWith_map, Functor.map_map, decWordPlainForgery.decode_enc,
+      id_map', PMF.map_bind] at h0
+    rw [h0, PMF.bind_bind]
     refine PMF.bind_apply_mono_on_support _ true fun coins _ => ?_
-    simp only [bdnRun, interp_norm, StateT.run_bind, StateT.run_map, pmf_norm, Function.comp_def,
-      decodePlainForgery, StateT.run_pure, gameHandler]
+    rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_map,
+      interpret_sumHandler_savedRawWordReplay, show plainWordHandler P d
+        (P.G₁.toFamily.encScalar d α) = fun req =>
+          OracleComp.interpret (gameHandler (P := P.toPairingGroupFamily) (d := d) α)
+            (plainWordQuery P d req.1 req.2) from funext (plainWordHandler_encScalar_eq P d α)]
+    simp only [bdnRun, interp_norm, OracleComp.interpret_interpret, StateT.run_bind,
+      StateT.run_map, pmf_norm, Function.comp_def, decodePlainForgery, StateT.run_pure, gameHandler]
     refine PMF.bind_apply_mono_on_support _ true fun ⟨rawOut, st⟩ _ => ?_
     dsimp only [StateT.run]
     simp only [pmf_norm]
@@ -352,22 +316,19 @@ theorem succProbability_plainWordEufCmaGame_le_eufCmaGame
       have hmapEnc :
           (forged.pks.map fun w => (P.decode₁ d w).getD 0).map (P.G₁.encode d) = forged.pks := by
         rw [List.map_map]
-        exact (List.map_congr_left fun w hw => by
-          have hall' : P.G₁Dec.isElem (d, w) = true := List.all_eq_true.mp hall w hw
-          have hdec := P.G₁Dec.encode_decode_getD d w (0 : P.G₁.Carrier d)
-          rw [hall', ite_eq_left rfl] at hdec
-          exact hdec).trans (List.map_id forged.pks)
+        exact (List.map_congr_left fun w hw =>
+          (P.G₁Dec.encode_decode_getD d w (0 : P.G₁.Carrier d)).trans
+            (ite_eq_left (List.all_eq_true.mp hall w hw))).trans (List.map_id forged.pks)
       have hmemT : pk ∈ forged.pks.map fun w => (P.decode₁ d w).getD 0 := by
-        rw [← hmapEnc, List.mem_map] at hmem
-        obtain ⟨u, hu, heq⟩ := hmem
+        rcases List.mem_map.mp (hmapEnc ▸ hmem) with ⟨u, hu, heq⟩
         exact P.G₁.encode_injective d heq ▸ hu
       exact (decide_eq_true (⟨List.Nodup.of_map (P.G₁.encode d) (hmapEnc.symm ▸ hnd),
         hmemT, hfresh, hver⟩ :
         Wins (P := P.toPairingGroupFamily) (d := d) pk
           ⟨decodePlainForgery P d forged, hStar, wStar⟩ st.signed)).symm
-    · exact zero_le
-    · exact zero_le
-  refine hadv.trans ?_
+    all_goals exact zero_le
+  refine (Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))).trans ?_
   push_cast
   exact add_le_add (mod_cast hideal) le_rfl
 
@@ -601,16 +562,6 @@ private enc_structure encBDNForkSampleBundle : BDNForkSampleBundle where
   bank : (encList encBLSBankSample),
   ans₁ : (encList encNat),
   ans₂ : (encList encNat)
-
-private structure BDNExtractInput (P : PairingGroupFamily) where
-  groupParameters : P.G₀.Desc
-  first : BDNForkOutWord
-  second : BDNForkOutWord
-
-private enc_structure encBDNExtractInput (P : PairingGroupFamily) : BDNExtractInput P where
-  groupParameters : (P.G₀.encDesc),
-  first : encBDNForkOutWord,
-  second : encBDNForkOutWord
 
 /-- Canonicalize a `G₁` word, mapping non-canonical words to `P.G₁.encode d 0`. -/
 @[expose] def cleanG₁ (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (w : List Bool) :
@@ -917,30 +868,6 @@ theorem decWordPlainForgery_pks_length_le (w : List Bool) :
 
 attribute [local fun_prop] computableInPolyTime_powMod
 
-private structure WtLookupInput (P : PairingGroupFamily) where
-  secParam : ℕ
-  groupParameters : P.G₀.Desc
-  leftOneWord : List Bool
-  bankLen : ℕ
-  entry : BDNTab₁Entry
-  pkCanon : List Bool
-  wtCache : List BDNWtEntry
-
-private enc_structure encWtLookupInput (P : PairingGroupFamily) : WtLookupInput P where
-  secParam : encUnary,
-  groupParameters : (P.G₀.encDesc),
-  leftOneWord : encBits,
-  bankLen : encNat,
-  entry : encBDNTab₁Entry,
-  pkCanon : encBits,
-  wtCache : (encList encBDNWtEntry)
-
-private theorem isPPTOn_lookupOrSampleWt (P : PairingGroupFamily) :
-    IsPPTOn (encWtLookupInput P) (encProd encNat (encList encBDNWtEntry))
-      (fun x => lookupOrSampleWt P x.secParam x.groupParameters x.leftOneWord
-        x.bankLen x.entry x.pkCanon x.wtCache) := by
-  realize_ppt [lookupOrSampleWt, lookupWt]
-
 @[local fun_prop]
 private theorem lookupOrSampleWt_ppt (P : PairingGroupFamily) {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {d : γ → P.G₀.Desc} {u₁ : γ → List Bool} {bankLen : γ → ℕ}
@@ -952,19 +879,8 @@ private theorem lookupOrSampleWt_ppt (P : PairingGroupFamily) {γ : Type} {encIn
     (hwt : ComputableInPolyTime wtCache encIn (encList encBDNWtEntry)) :
     IsPPTOn encIn (encProd encNat (encList encBDNWtEntry))
       (fun x => lookupOrSampleWt P (n x) (d x) (u₁ x) (bankLen x) (entry x) (pkCanon x)
-        (wtCache x)) :=
-  (isPPTOn_lookupOrSampleWt P).preprocess
-    (prepare := fun x => ⟨n x, d x, u₁ x, bankLen x, entry x, pkCanon x, wtCache x⟩)
-    (by realize_ppt)
-
-private theorem computableInPolyTime_mapCleanG₁ (P : BiDecodablePairingGroupFamily) :
-    ComputableInPolyTime
-      (fun p : P.G₀.Desc × List (List Bool) => p.2.map (cleanG₁ P p.1))
-      (encProd P.G₀.encDesc (encList encBits)) (encList encBits) :=
-  ComputableInPolyTime.mapWith
-    (f := fun q : P.G₀.Desc × List Bool => cleanG₁ P q.1 q.2)
-    (par := Prod.fst) (list := Prod.snd)
-    (by realize_ppt [cleanG₁]) (by realize_ppt) (by realize_ppt)
+        (wtCache x)) := by
+  realize_ppt [lookupOrSampleWt, lookupWt]
 
 @[local fun_prop]
 private theorem mapCleanG₁_polyTime (P : BiDecodablePairingGroupFamily) {γ : Type}
@@ -972,15 +888,15 @@ private theorem mapCleanG₁_polyTime (P : BiDecodablePairingGroupFamily) {γ : 
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc)
     (hl : ComputableInPolyTime l encIn (encList encBits)) :
     ComputableInPolyTime (fun x => (l x).map (cleanG₁ P (d x))) encIn (encList encBits) :=
-  (computableInPolyTime_mapCleanG₁ P).comp (hd.prod hl)
+  ComputableInPolyTime.mapWith (f := fun q : P.G₀.Desc × List Bool => cleanG₁ P q.1 q.2)
+    (par := d) (list := l) (by realize_ppt [cleanG₁]) hd hl
 
 @[local fun_prop]
 private theorem cleanG₁_polyTime (P : BiDecodablePairingGroupFamily) {γ : Type}
     {encIn : γ ↪ List Bool} {d : γ → P.G₀.Desc} {w : γ → List Bool}
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun x => cleanG₁ P (d x) (w x)) encIn encBits :=
-  (show ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => cleanG₁ P p.1 p.2)
-    (encProd P.G₀.encDesc encBits) encBits by realize_ppt [cleanG₁]).comp (hd.prod hw)
+    ComputableInPolyTime (fun x => cleanG₁ P (d x) (w x)) encIn encBits := by
+  realize_ppt [cleanG₁]
 
 @[local fun_prop]
 private theorem lookupTab₀_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -988,10 +904,8 @@ private theorem lookupTab₀_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (ht : ComputableInPolyTime tab encIn (encList encBDNTab₀Entry))
     (hm : ComputableInPolyTime m encIn encBits) :
     ComputableInPolyTime (fun x => lookupTab₀ (tab x) (m x)) encIn
-      (encSilentOption encBDNTab₀Entry) :=
-  (show ComputableInPolyTime (fun p : List BDNTab₀Entry × List Bool => lookupTab₀ p.1 p.2)
-    (encProd (encList encBDNTab₀Entry) encBits) (encSilentOption encBDNTab₀Entry) by
-    realize_ppt [lookupTab₀]).comp (ht.prod hm)
+      (encSilentOption encBDNTab₀Entry) := by
+  realize_ppt [lookupTab₀]
 
 @[local fun_prop]
 private theorem makeTab₀Entry_polyTime (P : PairingGroupFamily) {γ : Type} {encIn : γ ↪ List Bool}
@@ -1000,13 +914,8 @@ private theorem makeTab₀Entry_polyTime (P : PairingGroupFamily) {γ : Type} {e
     (hv₀ : ComputableInPolyTime v₀ encIn encBits) (hm : ComputableInPolyTime m encIn encBits)
     (hs : ComputableInPolyTime s encIn encBLSBankSample) :
     ComputableInPolyTime (fun x => makeTab₀Entry P (d x) (u₀ x) (v₀ x) (m x) (s x))
-      encIn encBDNTab₀Entry :=
-  (show ComputableInPolyTime
-    (fun p : P.G₀.Desc × List Bool × List Bool × List Bool × BLSBankSample =>
-      makeTab₀Entry P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-    (encProd P.G₀.encDesc (encProd encBits (encProd encBits (encProd encBits encBLSBankSample))))
-    encBDNTab₀Entry by realize_ppt [makeTab₀Entry]).comp
-      (hd.prod (hu₀.prod (hv₀.prod (hm.prod hs))))
+      encIn encBDNTab₀Entry := by
+  realize_ppt [makeTab₀Entry]
 
 @[local fun_prop]
 private theorem bdnStepTab₀_polyTime (P : PairingGroupFamily) {γ : Type} {encIn : γ ↪ List Bool}
@@ -1019,34 +928,6 @@ private theorem bdnStepTab₀_polyTime (P : PairingGroupFamily) {γ : Type} {enc
     ComputableInPolyTime (fun x => bdnStepTab₀ P (d x) (u₀ x) (v₀ x) (m x) (tab₀ x) (s x))
       encIn (encProd encBDNTab₀Entry (encList encBDNTab₀Entry)) := by
   realize_ppt [bdnStepTab₀]
-
-private structure BDNStepTab₁Input where
-  leftOneWord : List Bool
-  order : ℕ
-  bankLen : ℕ
-  ansLen : ℕ
-  pksCanon : List (List Bool)
-  state : BDNForkPassState
-
-private enc_structure encBDNStepTab₁Input : BDNStepTab₁Input where
-  leftOneWord : encBits,
-  order : encNat,
-  bankLen : encNat,
-  ansLen : encNat,
-  pksCanon : (encList encBits),
-  state : encBDNForkPassState
-
-private theorem computableInPolyTime_bdnStepTab₁ :
-    ComputableInPolyTime
-      (fun x : BDNStepTab₁Input =>
-        bdnStepTab₁ x.leftOneWord x.order x.bankLen x.ansLen x.pksCanon x.state)
-      encBDNStepTab₁Input
-      (encProd encBDNTab₁Entry
-        (encProd (encList encBDNTab₁Entry) (encProd encNat (encList encNat)))) := by
-  have _ : ComputableInPolyTime (fun x : BDNStepTab₁Input => min x.state.count x.bankLen)
-      encBDNStepTab₁Input encNat :=
-    ComputableInPolyTime.binary_min' (by realize_ppt) (by realize_ppt)
-  realize_ppt [bdnStepTab₁, lookupTab₁]
 
 @[local fun_prop]
 private theorem bdnStepTab₁_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -1061,11 +942,10 @@ private theorem bdnStepTab₁_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime
       (fun x => bdnStepTab₁ (u₁ x) (q x) (bankLen x) (ansLen x) (LCanon x) (st x)) encIn
       (encProd encBDNTab₁Entry
-        (encProd (encList encBDNTab₁Entry) (encProd encNat (encList encNat)))) :=
-  computableInPolyTime_bdnStepTab₁.comp
-    (show ComputableInPolyTime
-      (fun x => (⟨u₁ x, q x, bankLen x, ansLen x, LCanon x, st x⟩ : BDNStepTab₁Input))
-      encIn encBDNStepTab₁Input by realize_ppt)
+        (encProd (encList encBDNTab₁Entry) (encProd encNat (encList encNat)))) := by
+  have _ : ComputableInPolyTime (fun x => min (st x).count (bankLen x)) encIn encNat :=
+    ComputableInPolyTime.binary_min' (by realize_ppt) hb
+  realize_ppt [bdnStepTab₁, lookupTab₁]
 
 private theorem isPPTOn_bdnForkWordStep (P : BiDecodablePairingGroupFamily) :
     IsPPTOn
@@ -1129,14 +1009,11 @@ private theorem bdnStepTab₀_bounds (P : PairingGroupFamily) (d : P.G₀.Desc)
       (encProd encBits encBits (e.hashWord, e.sigWord)).length ≤
         cS * ((encProd P.G₀.encDesc (encProd encBits (encProd encBits encBLSBankSample)) p).length
           + 1) ^ dS)
-    (hsampleLen : (encBLSBankSample sample).length ≤ bankMax)
-    (hinv : ∀ e ∈ tab₀, e.hashWord.length ≤ cS * (2 * (P.G₀.encDesc d).length +
-        2 * u₀Word.length + 2 * v₀Word.length + bankMax + 65) ^ dS + P.G₀.elemLenBound d + 16 ∧
-      e.sigWord.length ≤ cS * (2 * (P.G₀.encDesc d).length +
-        2 * u₀Word.length + 2 * v₀Word.length + bankMax + 65) ^ dS + P.G₀.elemLenBound d + 16 ∧
-      (encNat e.exp).length ≤ bankMax) :
+    (hsampleLen : (encBLSBankSample sample).length ≤ bankMax) :
     let entry₀Bound := cS * (2 * (P.G₀.encDesc d).length +
       2 * u₀Word.length + 2 * v₀Word.length + bankMax + 65) ^ dS + P.G₀.elemLenBound d + 16
+    (∀ e ∈ tab₀, e.hashWord.length ≤ entry₀Bound ∧ e.sigWord.length ≤ entry₀Bound ∧
+      (encNat e.exp).length ≤ bankMax) →
     let res := bdnStepTab₀ P d u₀Word v₀Word msg tab₀ sample
     (res.1.hashWord.length ≤ entry₀Bound ∧ res.1.sigWord.length ≤ entry₀Bound ∧
       (encNat res.1.exp).length ≤ bankMax) ∧
@@ -1144,12 +1021,13 @@ private theorem bdnStepTab₀_bounds (P : PairingGroupFamily) (d : P.G₀.Desc)
       (encNat e.exp).length ≤ bankMax) ∧
     (encList encBDNTab₀Entry res.2).length ≤ (encList encBDNTab₀Entry tab₀).length +
       4 * msg.length + 8 * entry₀Bound + 4 * bankMax + 64 := by
-  dsimp only [bdnStepTab₀]
+  intro entry₀Bound hinv res
+  dsimp only [res, bdnStepTab₀]
   cases hf : lookupTab₀ tab₀ msg with
   | some e =>
-      exact ⟨hinv e (List.mem_of_find?_eq_some hf), hinv, by
-        simp only [Option.isSome_some, ↓reduceIte]
-        omega⟩
+      refine ⟨hinv e (List.mem_of_find?_eq_some hf), hinv, ?_⟩
+      simp only [Option.isSome_some, ↓reduceIte]
+      omega
   | none =>
       have _ : (encBool sample.coin).length = 1 := by cases sample.coin <;> rfl
       have hexpLen : (encNat sample.exponent).length ≤ bankMax := by
@@ -1161,12 +1039,9 @@ private theorem bdnStepTab₀_bounds (P : PairingGroupFamily) (d : P.G₀.Desc)
       have hpow := (hlenS (d, u₀Word, v₀Word, sample)).trans
         (Nat.mul_le_mul_left cS (Nat.pow_le_pow_left harg dS))
       have hmk : let e := makeTab₀Entry P d u₀Word v₀Word msg sample
-          e.hashWord.length ≤ cS * (2 * (P.G₀.encDesc d).length + 2 * u₀Word.length +
-            2 * v₀Word.length + bankMax + 65) ^ dS + P.G₀.elemLenBound d + 16 ∧
-          e.sigWord.length ≤ cS * (2 * (P.G₀.encDesc d).length + 2 * u₀Word.length +
-            2 * v₀Word.length + bankMax + 65) ^ dS + P.G₀.elemLenBound d + 16 ∧
+          e.hashWord.length ≤ entry₀Bound ∧ e.sigWord.length ≤ entry₀Bound ∧
           (encNat e.exp).length ≤ bankMax := by
-        refine ⟨?_, ?_, hexpLen⟩ <;> enc_len [makeTab₀Entry] at hpow ⊢
+        refine ⟨?_, ?_, hexpLen⟩ <;> enc_len [makeTab₀Entry, entry₀Bound] at hpow ⊢
       refine ⟨hmk, fun e he => (List.mem_cons.mp he).elim (· ▸ hmk) (hinv e), ?_⟩
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.getD_none,
         encList_cons, List.length_append, length_delimit]
@@ -1203,16 +1078,15 @@ private theorem bdnStepTab₁_bounds (u₁Word : List Bool) (q bankLen ansLen : 
       · simp only [hcont, ↓reduceIte]
         have hv := (length_encNat_mod_le (st.remAns.headD 0) q hq).trans (Nat.le_succ _)
         have hfLen : (encSilentOption encNat (if st.nq < ansLen then some st.nq else none)).length ≤
-            (encNat ansLen).length + 2 := by
-          split_ifs with hlt
-          · have := length_encNat_mono (Nat.le_of_lt hlt)
-            simp only [encSilentOption_some, List.length_cons]
-            omega
-          · simp [encSilentOption]
+            (encNat ansLen).length + 2 :=
+          (length_encOption_le encNat fun _ h => by
+            split_ifs at h with hlt
+            simp only [Option.some.injEq] at h
+            exact h ▸ length_encNat_mono (Nat.le_of_lt hlt)).trans (Nat.le_succ _)
         exact ⟨fun e he => (List.mem_cons.mp he).elim (· ▸ hv) (hinv e), hv,
           hcons _ _ hv hfLen, length_encNat_add_le st.nq 1,
           length_encList_sublist encNat st.remAns.tail_sublist⟩
-      · simp only [hcont]
+      · simp only [hcont, Bool.false_eq_true, ↓reduceIte]
         have hv : (encNat 0).length ≤ (encNat q).length + 1 := by simp [encNat]
         exact ⟨fun e he => (List.mem_cons.mp he).elim (· ▸ hv) (hinv e), hv,
           hcons _ _ hv (by simp [encSilentOption]), Nat.le_succ _, le_rfl⟩
@@ -1248,8 +1122,6 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
     (encList encBLSBankSample st.remBank).length ≤ (encList encBLSBankSample c.bank).length ∧
     (encList encNat st.remAns).length ≤ (encList encNat c.ans).length ∧
     (∀ e ∈ st.wtCache, (encNat e.val).length ≤ wtValMax c)
-  have hgp : ComputableInPolyTime (fun p : Caller × List Bool => p.1.groupParameters)
-      (encProd (encBDNForkCaller P.toPairingGroupFamily) encBits) P.G₀.encDesc := by realize_ppt
   refine IsOraclePPTOn.isPPTOn_runState (isOraclePPTOn_savedRawWordReplay machine c e keyC keyD)
     (prepare := fun c : Caller => (c.secParam, c.leftOneWord, c.forgerCoins))
     (by realize_ppt [encReplayInput]) (isPPTOn_bdnForkWordStep P)
@@ -1258,10 +1130,8 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
     (fun caller => ⟨by simp, by simp, le_rfl, le_rfl, fun _ he => by
       have hmem := length_le_encList_of_mem encBDNWtEntry he
       enc_len [wtValMax, encBDNWtEntry_apply] at hmem ⊢⟩)
-    (resources := resFinal) (by
-      have _ := P.G₀.computableInPolyTime_elemLenBound hgp
-      have _ := P.G₁.toFamily.computableInPolyTime_elemLenBound hgp
-      realize_ppt [resFinal, entry₀Bound, bankMax, wtValMax, qLen, e₁Len]) ?_
+    (resources := resFinal)
+    (by realize_ppt [resFinal, entry₀Bound, bankMax, wtValMax, qLen, e₁Len]) ?_
   intro caller request state hinv result hres
   have htailBank := length_encList_sublist encBLSBankSample state.remBank.tail_sublist
   have hcountStep := length_encNat_add_le state.count 1
@@ -1310,15 +1180,14 @@ private theorem isPPTOn_bdnForkReplayPass (P : BiDecodablePairingGroupFamily)
         caller.groupParameters caller.leftOneWord caller.bank.length _
         (cleanG₁ P caller.groupParameters _) state.wtCache hwt (Nat.le_add_right (qLen caller) _)
         (hforkLen.trans (Nat.le_add_right _ _)) hinv.2.2.2.2 (length_cleanG₁_le P _ _)
-      have hqLeWt : qLen caller ≤ wtValMax caller := Nat.le_add_right _ _
       have hmulL := Nat.mul_le_mul_right (2 * e₁Len caller + 4) (Nat.le_add_right rest.length 1)
       refine ⟨⟨hinv.1, htab₁Inv, htailBank.trans hinv.2.2.1, hremAnsL.trans hinv.2.2.2.1, hwtInv⟩,
         by enc_len [resFinal, wtValMax, qLen] at hwL ⊢, ?_⟩
       rcases hst : bdnStepTab₁ caller.leftOneWord (P.G₀.order caller.groupParameters)
         caller.bank.length caller.ans.length _ state with ⟨_, tab₁', nq', remAns'⟩
       rw [hst] at htab₁L hnqL hremAnsL
-      dsimp only [qLen, e₁Len] at hLLen htab₁L hnqL hremAnsL hmulL hqLeWt hwtL ⊢
-      enc_len [encBDNForkPassState_apply, resFinal, qLen, e₁Len]
+      dsimp only [qLen, e₁Len, wtValMax] at hLLen htab₁L hnqL hremAnsL hmulL hwtL ⊢
+      enc_len [encBDNForkPassState_apply, resFinal, wtValMax, qLen, e₁Len]
 
 private theorem isPPTOn_bdnAggLoop (P : BiDecodablePairingGroupFamily) :
     IsPPTOn (encBDNAggLoopInput P.toPairingGroupFamily) encBDNAggState (bdnAggLoop P) := by
@@ -1342,13 +1211,9 @@ private theorem isPPTOn_bdnAggLoop (P : BiDecodablePairingGroupFamily) :
     (by realize_ppt [bdnAggStep]) inv
     (fun _ => ⟨⟨0, rfl⟩, le_rfl, by simp⟩) ?_
     (size := sBound)
-    (by
-      have _ := P.G₁.toFamily.computableInPolyTime_elemLenBound (by realize_ppt :
-        ComputableInPolyTime (fun inp : BDNAggLoopInput P.toPairingGroupFamily =>
-          inp.groupParameters) (encBDNAggLoopInput P.toPairingGroupFamily) P.G₀.encDesc)
-      simpa only [encUnary_apply, List.length_replicate] using
-        (show ComputableInPolyTime sBound (encBDNAggLoopInput P.toPairingGroupFamily) encUnary by
-          realize_ppt [sBound, entryMax]).polyBounded_length)
+    (by simpa only [encUnary_apply, List.length_replicate] using
+      (show ComputableInPolyTime sBound (encBDNAggLoopInput P.toPairingGroupFamily) encUnary by
+        realize_ppt [sBound, entryMax]).polyBounded_length)
     fun inp i st hi ⟨⟨u, hu⟩, hremL, hwtL⟩ => by
       have _ : st.aggKeyWord.length ≤ P.G₁.toFamily.elemLenBound inp.groupParameters :=
         hu ▸ P.G₁.toFamily.length_encode_le_elemLenBound inp.groupParameters u
@@ -1366,25 +1231,20 @@ private theorem isPPTOn_bdnAggLoop (P : BiDecodablePairingGroupFamily) :
       simp only [bdnAggStep, hrem, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
         List.headD_cons, List.tail_cons] at hnext
       supp_cases hnext with ⟨⟨w, wtCache'⟩, hwt, rfl⟩
-      have htail : (encList encBits rest).length ≤ (encList encBits inp.pksCanon).length :=
-        (length_encList_sublist encBits (hrem ▸ List.sublist_cons_self _ _)).trans hremL
-      have hagg : ∃ u' : P.G₁.Carrier inp.groupParameters,
-          P.G₁.add (inp.groupParameters, st.aggKeyWord,
-            P.G₁.smul (inp.groupParameters, w, cleanG₁ P inp.groupParameters pkW)) =
-          P.G₁.encode inp.groupParameters u' :=
-        ⟨u + (w : ZMod (P.G₀.order inp.groupParameters)) •
-            (P.decode₁ inp.groupParameters pkW).getD 0, by
-          rw [hu, cleanG₁_eq_encode, P.G₁.smul_encode, P.G₁.add_encode]⟩
       let M : ℕ := ((encNat (P.G₀.order inp.groupParameters)).length + 1) +
         (encNat inp.pksEntry.forkVal).length + (encList encBDNWtEntry st.wtCache).length
       have hwtGrow := (mem_support_lookupOrSampleWt_bounds P inp.secParam inp.groupParameters
         inp.leftOneWord inp.bankLen inp.pksEntry (cleanG₁ P inp.groupParameters pkW)
-        st.wtCache hwt (wtMax := M) (by dsimp [M]; omega) (by dsimp [M]; omega)
+        st.wtCache hwt (wtMax := M) ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+        ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
         (fun e he => by
           have hm := length_le_encList_of_mem encBDNWtEntry he
           enc_len [M, encBDNWtEntry_apply] at hm ⊢)
         (length_cleanG₁_le P inp.groupParameters pkW)).2.2
-      refine ⟨hagg, htail, ?_⟩
+      refine ⟨⟨u + (w : ZMod (P.G₀.order inp.groupParameters)) •
+          (P.decode₁ inp.groupParameters pkW).getD 0, by
+          rw [hu, cleanG₁_eq_encode, P.G₁.smul_encode, P.G₁.add_encode]⟩,
+        (length_encList_sublist encBits (hrem ▸ List.sublist_cons_self _ _)).trans hremL, ?_⟩
       dsimp only [entryMax] at hwtL ⊢
       rw [Nat.succ_mul]
       omega
@@ -1419,11 +1279,12 @@ private theorem isPPTOn_bdnForkPass (P : BiDecodablePairingGroupFamily)
   have _ := computableInPolyTime_bdnForkFinalize P
   realize_ppt [bdnForkPass]
 
+@[local fun_prop]
 private theorem computableInPolyTime_forkExtractWord (P : BiDecodablePairingGroupFamily) :
     ComputableInPolyTime
-      (fun inp : BDNExtractInput P.toPairingGroupFamily =>
-        forkExtractWord P inp.groupParameters inp.first inp.second)
-      (encBDNExtractInput P.toPairingGroupFamily) encBits := by
+      (fun p : P.G₀.Desc × BDNForkOutWord × BDNForkOutWord =>
+        forkExtractWord P p.1 p.2.1 p.2.2)
+      (encProd P.G₀.encDesc (encProd encBDNForkOutWord encBDNForkOutWord)) encBits := by
   realize_ppt [forkExtractWord]
 
 attribute [local fun_prop] PrimeOrderGroupFamily.encCoCDHInput_secParam_polyTime
@@ -1481,16 +1342,6 @@ private theorem isPPTOn_bdnForkTwoPassesWord (P : BiDecodablePairingGroupFamily)
     IsPPTOn (encProd (P.G₀.encCoCDHInput P.G₁) encBDNForkSampleBundle) encBits
       (bdnForkTwoPassesWord P machine c e keyC keyD) := by
   have _ := isPPTOn_bdnForkPass P machine c e keyC keyD
-  have _ : ComputableInPolyTime
-      (fun p : P.G₀.Desc × BDNForkOutWord × BDNForkOutWord =>
-        forkExtractWord P p.1 p.2.1 p.2.2)
-      (encProd P.G₀.encDesc (encProd encBDNForkOutWord encBDNForkOutWord)) encBits :=
-    (computableInPolyTime_forkExtractWord P).comp
-      (by realize_ppt : ComputableInPolyTime
-        (fun p : P.G₀.Desc × BDNForkOutWord × BDNForkOutWord =>
-          (⟨p.1, p.2.1, p.2.2⟩ : BDNExtractInput P.toPairingGroupFamily))
-        (encProd P.G₀.encDesc (encProd encBDNForkOutWord encBDNForkOutWord))
-        (encBDNExtractInput P.toPairingGroupFamily))
   realize_ppt [bdnForkTwoPassesWord]
 
 /-- **`bdnForkCoCDHAdversary` is uniform strict PPT** for every finite-control native machine
