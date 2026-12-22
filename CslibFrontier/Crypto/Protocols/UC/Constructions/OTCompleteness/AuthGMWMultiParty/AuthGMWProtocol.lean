@@ -28,10 +28,10 @@ only, with unbounded local computation and no claim of PPT ITM UC).
 Slot layout, parity/sacrifice algebra (`parityOn_and_eq_diag_xor_cross`, `parityOn_sacrifice_eq`,
 `sacrifice_soundness_pmf`), and share-algebra steps are re-exported from `AuthGMWLayout.lean`;
 end-to-end `UC.exec` execution witnesses (honest `C = ∅` AND-gate evaluation and `C = {1, 2}`
-collusion regression) live in `AuthGMWHonest.lean` and `AuthGMWCollusion.lean`. UC simulation and
-malicious realization
-(`AuthGMWSim.lean`, `AuthGMWRealize.lean`) are follow-up slices under `#1212` and are not proved
-here.
+collusion regression) live in `AuthGMWHonest.lean` and `AuthGMWCollusion.lean`; the straight-line
+dummy-adversary simulator `authGMWSim`, its call-budget bound, and closed ideal-execution step laws
+live in `AuthGMWSim.lean`. Call-bounded UC realization of `fAuthGMW n cap` is not proved here or in
+`AuthGMWSim.lean`.
 
 ## Protocol overview and model scope
 
@@ -47,8 +47,9 @@ gates (`const`, `not`, `xor`) open `mpGMWGateOpen` in `fMultiHCom n`; `and` gate
 `sacOpenCoin`, `sacOpenD`, `sacOpenV`, `sacVerify`) over `fMultiHCom n` so any additive error
 injected between colluding corrupt parties is caught by every honest party with error probability
 `2^{-(κ + 1)}`; and `openTo w r` masks each peer share with a fresh `0 × 0` pad in
-`fHComMul({j, r})`. Private state lives in `AuthGMWHybridState.party`; `finalizeWire` and `abort`
-are synchronous public-control barriers matching `fAuthGMW`'s global `wires` and `aborted` flags.
+`fHComMul({j, r})`. Private state lives in `AuthGMWHybridState.party`; `finalizeWire`, `sendOpen`,
+and `abort` are synchronous public-control barriers matching `fAuthGMW`'s global `wires`,
+unanimous `openVote`, and `aborted` flags.
 
 ## Main definitions
 
@@ -343,6 +344,11 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
 /-- Whether party `p` has verified all `κ + 1` sacrifice rounds on AND wire `w`. -/
 @[expose] def authGMWAllSacVerified {n : ℕ} (κ : ℕ) (p : AuthGMWPartyState n) (w : ℕ) : Bool :=
   (List.range (κ + 1)).all fun t => p.sacVerified (w, t)
+
+/-- Whether every honest party has executed `startOpen` for `(w, r)`. -/
+@[expose] def authGMWAllOpenStarted {n : ℕ} (C : Finset (Fin n)) (st : AuthGMWHybridState n)
+    (w : ℕ) (r : Fin n) : Bool :=
+  (List.finRange n).all fun k => decide (k ∈ C) || (st.party k).openStarted (w, r)
 
 /-- Record a public sync challenge bit in `AuthGMWHybridState`. -/
 @[expose] def authGMWUpdSyncCh {n : ℕ} (st : AuthGMWHybridState n) (sk : AuthGMWSyncKey n)
@@ -827,7 +833,8 @@ abbrev AuthGMWRealR (n : ℕ) : Type := RoutedNetR AuthGMWOutput (AuthGMWCompNet
       if sender ∈ C then pure (.ack, st)
       else
         let p := st.party sender
-        if decide (w < c) && !p.aborted && p.openStarted (w, r) && !p.openSent (w, r) then do
+        if decide (w < c) && !p.aborted && p.openStarted (w, r) && !p.openSent (w, r) &&
+            authGMWAllOpenStarted C st w r then do
           let rRole := pairRoleOf r sender
           let rm ← authGMWQueryPair sender r hne (.queryMul (mpGMWMulId κ w (.pad rRole)))
           match authGMWExtractMulShare rm with
@@ -881,10 +888,14 @@ and `pairCount n` pairwise `fHComMul` sessions. -/
 /-- General `n`-party protocol composing `authGMWHybrid n cap` with `fMultiHCom n` and pairwise
 embedded `fHComMul` sessions via `composeHetFamily`.
 
-Model idealization note: `AuthGMWNetQ.finalizeWire` and `AuthGMWNetQ.abort` are synchronous
-public-control barriers that inspect all honest parties' local states and update their `ready` or
-`aborted` flags atomically, matching `fAuthGMW`'s global `wires` and `aborted` flags rather than
-modeling an additional message-passing agreement round. -/
+Model idealization note: `AuthGMWNetQ.finalizeWire`, `AuthGMWNetQ.sendOpen`, and
+`AuthGMWNetQ.abort` are synchronous public-control barriers rather than explicit message-passing
+agreement rounds: `finalizeWire` and `abort` inspect all honest parties' local states and update
+their `ready` or `aborted` flags atomically (matching `fAuthGMW`'s global `wires` and `aborted`
+flags), and `sendOpen` checks `authGMWAllOpenStarted` so no honest sender releases a padded share
+before every honest party has started opening `(w, r)` (matching `fAuthGMW`'s unanimous `openVote`
+requirement and preventing split-vote share recombination across linearly related wires or
+multiple corrupted recipients). -/
 @[expose] def authGMWProtocol (n : ℕ) (cap : ℕ → ℕ) :
     Protocol n (AuthGMWInput n) AuthGMWOutput (AuthGMWCompNetQ n) (AuthGMWCompNetR n) :=
   composeHetFamily (authGMWHybrid n cap) (authGMWSubFamily n cap)

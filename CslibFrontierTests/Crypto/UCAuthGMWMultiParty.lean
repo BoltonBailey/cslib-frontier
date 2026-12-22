@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSim
 
 /-!
 # External-`module` tests for general `n`-party `authGMWProtocol`
@@ -25,6 +26,11 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
 * Full-parameter slot/mul-ID injectivity (`mpGMWMultiSlot_inj`, `mpGMWPairSlot_inj`,
   `mpGMWMulId_inj`), call-budget bounds including boundary `n = 0, 1, 2, 3`, and closed
   single-step laws under static corruption `C = {0, 2}`.
+* Simulator call-budget bounds (`authGMWSim_polyBounded`, `authGMWSimBudget`) across
+  `n = 0, 1, 2, 3`.
+* Concrete witness that `AuthGMWNetQ.sendOpen` is a no-op when another honest party has not yet
+  executed `startOpen` for `(w, r)`, and that `authGMWAllOpenStarted` flips to `true` once all
+  honest parties have (regardless of corrupted parties' `openStarted` flags).
 -/
 
 set_option linter.privateModule false
@@ -127,5 +133,57 @@ private example (cap : ℕ → ℕ) (κ m : ℕ) (Δc : Fin m → Bool) (st : Au
   have h := closeEval_authGMWReal_party 3 cap κ {0, 2} 0 (.commitInput 0 0 true) st sub
   rw [ite_eq_left (by decide : (0 : Fin 3) ∈ ({0, 2} : Finset (Fin 3)))] at h
   exact h
+
+/-- Simulator call-budget bounds across `n = 0, 1, 2, 3` and arbitrary `cap`. -/
+private example (cap : ℕ → ℕ) :
+    authGMWSimBudget 0 = 2 ∧
+    authGMWSimBudget 3 = 5 ∧
+    (authGMWSim 0 cap).PolyBounded (Polynomial.C (authGMWSimBudget 0)) ∧
+    (authGMWSim 1 cap).PolyBounded (Polynomial.C (authGMWSimBudget 1)) ∧
+    (authGMWSim 2 cap).PolyBounded (Polynomial.C (authGMWSimBudget 2)) ∧
+    (authGMWSim 3 cap).PolyBounded (Polynomial.C (authGMWSimBudget 3)) :=
+  ⟨rfl, rfl, authGMWSim_polyBounded 0 cap, authGMWSim_polyBounded 1 cap,
+    authGMWSim_polyBounded 2 cap, authGMWSim_polyBounded 3 cap⟩
+
+/-- Concrete `sendOpen` barrier witness (`n = 3`, `C = {2}`): when honest party `0` has started
+opening `(0, 2)` and honest party `1` has not, `authGMWAllOpenStarted` is `false` and `sendOpen`
+from party `0` returns `(.ack, st)` unchanged (and `closeEval` of the composed real machine is a
+no-op); once honest party `1` also starts opening `(0, 2)`, `authGMWAllOpenStarted` becomes `true`
+even though corrupted party `2` has `openStarted (0, 2) = false`. -/
+private example (κ : ℕ)
+    (sub : AuthGMWSubState 3 (fun _ => 2) κ ({2} : Finset (Fin 3))) :
+    let C : Finset (Fin 3) := {2}
+    let p0 : AuthGMWPartyState 3 :=
+      { openStarted := fun wr => decide (wr = (0, 2)) }
+    let st : AuthGMWHybridState 3 := ({} : AuthGMWHybridState 3).updParty 0 p0
+    let st' : AuthGMWHybridState 3 := st.updParty 1 p0
+    authGMWAllOpenStarted C st 0 2 = false ∧
+    authGMWAllOpenStarted C st' 0 2 = true ∧
+    Machine.closeEval (((corruptRouter C (authGMWProtocol 3 (fun _ => 2) κ C)).handle
+        (.inr (.inr (.outer (.sendOpen 0 0 2))))).run (st, sub)) =
+      PMF.pure (.inr (.inl .ack), (st, sub)) := by
+  intro C p0 st st'
+  have hf : authGMWAllOpenStarted C st 0 2 = false := by decide
+  have ht : authGMWAllOpenStarted C st' 0 2 = true := by decide
+  refine ⟨hf, ht, ?_⟩
+  refine (closeEval_authGMWReal_net_eq 3 (fun _ => 2) κ C (.sendOpen 0 0 2) st sub).trans ?_
+  have hnet : authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st = pure (.ack, st) := by
+    simp [authGMWNetHandle, C, hf]
+  have hlp : liftHetMultiParty (authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st) =
+      (pure (.ack, st) : ProbOracleComp
+        (hetSessionSpec 3 (AuthGMWSubIn 3) (AuthGMWSubOut 3)
+          (fun j => RoutedNetQ 3 (AuthGMWSubIn 3 j) (AuthGMWSubBackQ 3 j))
+          (fun j => RoutedNetR (AuthGMWSubOut 3 j) (AuthGMWSubBackR 3 j))) _) := by
+    rw [hnet]
+    exact OracleComp.interpret_pure _ _
+  let M := hetSessionRouter C fun j => authGMWSubFamily 3 (fun _ => 2) j κ C
+  let subM : M.State := sub
+  have hce : Machine.closeEval
+      (M.runFrom (liftHetMultiParty (authGMWNetHandle κ 2 C (.sendOpen 0 0 2) st)) subM) =
+      PMF.pure ((.ack, st), subM) :=
+    (congrArg (fun p => Machine.closeEval (M.runFrom p subM)) hlp).trans
+      ((congrArg Machine.closeEval (Machine.runFrom_pure M _ subM)).trans
+        (Machine.closeEval_pure _))
+  exact (congrArg (PMF.map _) hce).trans (PMF.pure_map _ _)
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty

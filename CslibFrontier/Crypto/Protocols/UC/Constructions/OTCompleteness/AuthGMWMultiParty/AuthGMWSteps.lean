@@ -1462,12 +1462,14 @@ theorem closeEval_startOpen_peer {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   dsimp only
   exact authGMWRunSub_pure _ _
 
-/-- `sendOpen s w r` opens the padded share `sh ^^ pad` on edge `(s, r)`. -/
+/-- `sendOpen s w r` opens the padded share `sh ^^ pad` on edge `(s, r)` once every honest party
+has started opening `(w, r)`. -/
 theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
     (s r : Fin 3) (hne : s ≠ r) (w : ℕ) (u v sh : Bool)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ C}
     (hwf : AuthGMWSubWF cap κ C sub) (hs : s ∉ C) (hw : w < cap κ)
-    (hnab : (st.party s).aborted = false) (hos : (st.party s).openStarted (w, r) = true)
+    (hnab : (st.party s).aborted = false)
+    (hallOs : ∀ k : Fin 3, k ∉ C → (st.party k).openStarted (w, r) = true)
     (hns : (st.party s).openSent (w, r) = false)
     (hdel : ((sub (findPair s r hne).succ).mulSlots
       (mpGMWMulId κ w (.pad (pairRoleOf r s)))).delivered (pairRoleOf s r) = true)
@@ -1496,7 +1498,12 @@ theorem closeEval_sendOpen {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 3)}
   dsimp only [authGMWNetHandle]
   rw [dite_eq_left hne, ite_eq_right hs]
   have hgd : (decide (w < cap κ) && !(st.party s).aborted && (st.party s).openStarted (w, r) &&
-      !(st.party s).openSent (w, r)) = true := by simp [hw, hnab, hos, hns]
+      !(st.party s).openSent (w, r) && authGMWAllOpenStarted C st w r) = true := by
+    simp only [hw, decide_true, hnab, Bool.not_false, hallOs s hs, hns, Bool.and_self,
+      Bool.true_and, authGMWAllOpenStarted, List.all_eq_true, List.mem_finRange, true_implies,
+      Bool.or_eq_true, decide_eq_true_eq]
+    intro k
+    exact (em (k ∈ C)).imp_right (hallOs k)
   rw [ite_eq_left hgd, authGMWRunSub_qPair_bind hne hs,
     hm_stepInput_queryMul (sub e.succ) sRole _ u v
       ((hwf.pairStateCap e).symm ▸ mpGMWMulId_lt hw trivial) hdel hsh]

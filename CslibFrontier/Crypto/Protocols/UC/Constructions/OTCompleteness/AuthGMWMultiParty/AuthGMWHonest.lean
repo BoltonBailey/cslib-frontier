@@ -264,7 +264,7 @@ private theorem runs_openFinish {z : Fin 3 → Bool} {u1 u2 : Bool} (hw2 : 2 < c
       let _ ← authGMWEnvN (.finalizeOpen 2 0)
       pure ()) fun st' _ => (st'.party 0).opened 2 = some (xor3 z) := by
   refine AuthGMWRunsUnit.step_pure (closeEval_sendOpen 1 0 (by decide) 2 u1 u1 (z 1) h.wf
-    (Finset.notMem_empty 1) hw2 (h.ab 1) (h.os 1) (h.notSent 1)
+    (Finset.notMem_empty 1) hw2 (h.ab 1) (fun k _ => h.os k) (h.notSent 1)
     (by simp [h.e01.1]) (by simp [h.e01.2.1]) (by simp [h.e01.2.2.1]) (by simp [h.e01.2.2.2])) ?_
   have hwf1 := h.wf.hmUpd (findPair (1 : Fin 3) 0 (by decide)) (pairRoleOf (1 : Fin 3) 0)
     (fun bk => { bk with
@@ -273,7 +273,7 @@ private theorem runs_openFinish {z : Fin 3 → Bool} {u1 u2 : Bool} (hw2 : 2 < c
     (fun _ => rfl) (fun _ => rfl)
   refine AuthGMWRunsUnit.step_pure (closeEval_sendOpen 2 0 (by decide) 2 u2 u2 (z 2) hwf1
     (Finset.notMem_empty 2) hw2 (by simp [AuthGMWHybridState.updParty, h.ab 2])
-    (by simp [AuthGMWHybridState.updParty, h.os 2])
+    (fun k _ => by by_cases hk : k = 1 <;> simp [AuthGMWHybridState.updParty, hk, h.os])
     (by simp [AuthGMWHybridState.updParty, h.notSent 2])
     (by simp [h.e02.1]) (by simp [h.e02.2.1]) (by simp [h.e02.2.2.1]) (by simp [h.e02.2.2.2])) ?_
   have hwf2 := hwf1.hmUpd (findPair (2 : Fin 3) 0 (by decide)) (pairRoleOf (2 : Fin 3) 0)
