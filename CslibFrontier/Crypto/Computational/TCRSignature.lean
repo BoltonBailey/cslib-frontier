@@ -14,9 +14,7 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
 import CslibFrontier.Crypto.Computational.TreeSignature.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
-import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -485,8 +483,7 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
     (step := simStep machine)
     (by fun_prop) (by fun_prop) (by fun_prop) (computableInPolyTime_simStep machine)
     inv
-    (fun p => ⟨FiniteConfig.spaceBound_init machine.initial p.1 p.2.1.length,
-      by rintro _ ⟨⟩⟩)
+    (fun p => ⟨FiniteConfig.spaceBound_init machine.initial p.1 p.2.1.length, by rintro _ ⟨⟩⟩)
     (fun p consumed ⟨cfg, qOpt⟩ coin _ ⟨hcfg, hq⟩ => by
       dsimp only [inv, simStep] at hcfg hq ⊢
       simp only [List.length_append, List.length_singleton]
@@ -505,28 +502,24 @@ private theorem computableInPolyTime_simRun_raw {k : ℕ} {Control : Type} [Fini
           split_ifs
           · refine ⟨hcfg.receive () next p.2.1 le_rfl, ?_⟩
             rintro _ ⟨rfl⟩
-            have hdrop :
-                (IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1).2.length ≤
-                  ((cfg.channels ()).1).length := by
-              simpa only [IndexedSignatureScheme.requestDecoder, Decoder.pair, Decoder.bits,
-                id_eq] using length_dropDelimited_le (cfg.channels ()).1
-            exact (hdrop.trans (hcfg.query ())).trans (Nat.le_succ _)
+            simpa only [IndexedSignatureScheme.requestDecoder, Decoder.pair, Decoder.bits, id_eq]
+              using ((length_dropDelimited_le (cfg.channels ()).1).trans (hcfg.query ())).trans
+                (Nat.le_succ _)
           · exact ⟨hcfg.receive () next [] (Nat.zero_le _), hq'⟩)
-    (size := fun p => (2 * cCfg + 2) * (p.1.length + p.2.2.length + p.2.1.length + 1) + 2)
+    (size := fun p => 2 * (cCfg * (p.1.length + p.2.2.length + p.2.1.length + 1)) +
+      2 * p.2.2.length + 2)
     (ComputableInPolyTime.polyBounded (by fun_prop))
     (fun ⟨w, r, cs⟩ consumed ⟨cfg, qOpt⟩ hpre ⟨hcfg, hq⟩ => by
       dsimp only [inv] at hpre hcfg hq ⊢
-      have hlenPre : consumed.length ≤ cs.length := hpre.length_le
+      have hlenPre := hpre.length_le
       have hcfgLen : (encFiniteConfig cfg).length ≤
           cCfg * (w.length + cs.length + r.length + 1) :=
         (hcCfg w.length consumed.length r.length cfg hcfg).trans
           (Nat.mul_le_mul_left cCfg (by omega))
-      have hcfgLen2 := Nat.mul_le_mul_left 2 hcfgLen
-      rw [← Nat.mul_assoc] at hcfgLen2
       rcases qOpt with _ | m₀
-      · enc_len [Nat.add_mul]
+      · enc_len
       · have := (hq m₀ rfl).trans hlenPre
-        enc_len [Nat.add_mul])).1
+        enc_len)).1
   realize_ppt [simRun]
 
 /-- `simRun` is computable in plain polynomial time for every finite-control `MultiTapePTM`. -/
@@ -549,12 +542,12 @@ private theorem simStep_some {k : ℕ} {Control : Type} (machine : MultiTapePTM 
     simStep machine reply (cfg, some m₀) coin =
       ((simStep machine [] (cfg, some m₀) coin).1, some m₀) := by
   dsimp only [simStep]
-  rcases cfg.tapes.state with _ | state; · rfl
-  dsimp only
-  rcases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-      cfg.answerSymbols coin with _ | ⟨⟨⟩, _⟩
+  rcases cfg.tapes.state with _ | state
   · rfl
-  · simp only [Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+  · dsimp only
+    rcases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
+        cfg.answerSymbols coin with _ | ⟨⟨⟩, _⟩ <;>
+      simp only [Option.isNone_some, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
 private theorem simFold_some {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit)
     (reply : List Bool) (coins : List Bool) (cfg : FiniteConfig k Bool Control Unit)
@@ -588,21 +581,17 @@ private theorem run_interpret_finiteStep {k : ℕ} {Control State : Type}
           (oracle ((), (cfg.channels ()).1) s).map fun (ans, s') =>
             (cfg.receive () next (ans.take limit), s') := by
   cases hs : cfg.tapes.state with
-  | none =>
-    simp only [finiteStep, hs, OracleComp.interpret_pure, StateT.run_pure,
-      Probability.PMF.monad_pure_eq_pure]
+  | none => simp only [finiteStep, hs, OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
   | some state =>
     simp only [finiteStep, hs, bind_map_left, OracleComp.interpret_bind, StateT.run_bind,
-      ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform,
-      Probability.PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
+      ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform, pmf_norm]
     congr 1; funext bit
     rcases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-        cfg.answerSymbols bit with ⟨action, symbol, move⟩ | ⟨⟨⟩, next⟩
-    · simp only [OracleComp.interpret_pure, StateT.run_pure,
-        Probability.PMF.monad_pure_eq_pure]
+        cfg.answerSymbols bit with _ | ⟨⟨⟩, _⟩
+    · simp only [OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
     · simp only [OracleComp.interpret_bind, OracleComp.interpret_pure,
-        ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_pure,
-        Probability.PMF.monad_bind_eq_bind, Probability.PMF.monad_pure_eq_pure, _root_.PMF.map]
+        ProbOracleComp.interpret_query, StateT.run_bind, StateT.run_pure, _root_.PMF.map,
+        pmf_norm]
       rfl
 
 private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
@@ -647,65 +636,50 @@ private theorem iterate_finiteStep_from_opt {k : ℕ} {Control : Type}
       · simp only [PMF.pure_bind, ih (cfg.step action symbol move) qOpt, PMF.bind_map,
           Function.comp_def, List.foldl_cons, simStep, hs, htr]
       · let r := IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1
-        have hrefuse (s : List (ℕ × List Bool)) (hnot : ¬ (r.1 < 1 ∧ r.1 ∉ s.map Prod.fst)) :
-            ProbComp.eval ((scheme S H).indexedSigningOracle n
-              (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) s) =
-            PMF.pure ([], s) := by
-          simp only [IndexedSignatureScheme.indexedSigningOracle,
-            show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
-            scheme_capacity, hnot, ↓reduceIte, ProbComp.eval_pure]
-        rcases qOpt with _ | m₀
-        · simp only [Option.map_none, Option.toList_none]
-          by_cases hr0 : r.1 = 0
-          · have hq : ProbComp.eval ((scheme S H).indexedSigningOracle n
-                (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) []) =
-              (BitString.uniformList (H.keyLen n)).bind fun hashKey =>
-                (ProbComp.eval (S.sign otsk (otsMsg H n hashKey (H.eval n hashKey r.2)))).bind
-                  fun ots => PMF.pure (encProd encBits encBits (hashKey, ots), [(0, r.2)]) := by
-              have hrPair : (0, r.2) = r := Prod.ext hr0.symm rfl
-              simp only [IndexedSignatureScheme.indexedSigningOracle,
-                show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
-                scheme_capacity, scheme_sign, hr0, Nat.zero_lt_one, List.map_nil, List.not_mem_nil,
-                not_false_eq_true, and_self, ↓reduceIte, sign, keyDecoder.decode_enc,
-                BitString.eval_sampleList, hrPair, pmf_norm]
-            have hrhs (cs : List Bool) :
-                ((bit :: cs).foldl (simStep machine []) (cfg, none)).2 = some r.2 := by
-              simp only [List.foldl_cons, simStep, hs, htr,
-                show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
-                hr0, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte]
-              exact (simFold_some machine [] cs (cfg.receive () next []) r.2).2
-            have hlhs (hashKey ots cs : List Bool) :
-                (cs.foldl (simStep machine [])
-                  (cfg.receive () next ((encProd encBits encBits (hashKey, ots)).take limit),
-                    some r.2)).1 =
-                ((bit :: cs).foldl
-                  (simStep machine ((encProd encBits encBits (hashKey, ots)).take limit))
-                  (cfg, none)).1 := by
-              simp only [List.foldl_cons, simStep, hs, htr,
-                show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
-                hr0, beq_self_eq_true, Option.isNone_none, Bool.and_self, ↓reduceIte,
-                (simFold_some machine ((encProd encBits encBits (hashKey, ots)).take limit) cs _
-                  r.2).1]
-            have hih (cfg' : FiniteConfig k Bool Control Unit) := ih cfg' (some r.2)
-            simp only [Option.map_some, Option.toList_some] at hih
-            rw [hq]
-            simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, hih, hlhs, hrhs,
-              _root_.PMF.map]
-            pmf_swap
-          · rw [hrefuse [] (by simp [hr0])]
-            have hih := ih (cfg.receive () next []) none
-            simp only [Option.map_none, Option.toList_none] at hih
-            simp only [PMF.pure_map, PMF.pure_bind, List.take_nil, hih, PMF.bind_map,
-              Function.comp_def, List.foldl_cons, simStep, hs, htr,
-              show IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r from rfl,
-              beq_false_of_ne hr0, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        · simp only [Option.map_some, Option.toList_some]
-          rw [hrefuse [(0, m₀)] (by simp)]
-          have hih := ih (cfg.receive () next []) (some m₀)
+        have hrDef : IndexedSignatureScheme.requestDecoder.decode (cfg.channels ()).1 = r := rfl
+        by_cases hhit : r.1 = 0 ∧ qOpt.isNone
+        · obtain ⟨hr0, hnone⟩ := hhit
+          obtain rfl : qOpt = none := Option.isNone_iff_eq_none.mp hnone
+          have hq : ProbComp.eval ((scheme S H).indexedSigningOracle n
+              (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1) []) =
+            (BitString.uniformList (H.keyLen n)).bind fun hashKey =>
+              (ProbComp.eval (S.sign otsk (otsMsg H n hashKey (H.eval n hashKey r.2)))).bind
+                fun ots => PMF.pure (encProd encBits encBits (hashKey, ots), [(0, r.2)]) := by
+            have hrPair : (0, r.2) = r := Prod.ext hr0.symm rfl
+            simp only [IndexedSignatureScheme.indexedSigningOracle, hrDef, scheme_capacity,
+              scheme_sign, hr0, Nat.zero_lt_one, List.map_nil, List.not_mem_nil,
+              not_false_eq_true, and_self, ↓reduceIte, sign, keyDecoder.decode_enc,
+              BitString.eval_sampleList, hrPair, pmf_norm]
+          have hstep (reply : List Bool) :
+              simStep machine reply (cfg, none) bit = (cfg.receive () next reply, some r.2) := by
+            simp only [simStep, hs, htr, hrDef, hr0, beq_self_eq_true, Option.isNone_none,
+              Bool.and_self, ↓reduceIte]
+          have hih (cfg' : FiniteConfig k Bool Control Unit) := ih cfg' (some r.2)
           simp only [Option.map_some, Option.toList_some] at hih
-          simp only [PMF.pure_map, PMF.pure_bind, List.take_nil, hih, PMF.bind_map,
-            Function.comp_def, List.foldl_cons, simStep, hs, htr, Option.isNone_some,
-            Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+          rw [Option.map_none, Option.toList_none, hq]
+          simp only [PMF.bind_bind, PMF.pure_bind, Function.comp_def, hih, List.foldl_cons, hstep,
+            (simFold_some machine _ _ _ r.2).1, (simFold_some machine [] _ _ r.2).2,
+            _root_.PMF.map]
+          pmf_swap
+        · have href : ProbComp.eval ((scheme S H).indexedSigningOracle n
+              (encProd encUnary encBits (n, otsk)) ((), (cfg.channels ()).1)
+              (qOpt.map (0, ·)).toList) = PMF.pure ([], (qOpt.map (0, ·)).toList) := by
+            have hnot : ¬ (r.1 < 1 ∧ r.1 ∉ ((qOpt.map (0, ·)).toList).map Prod.fst) := by
+              rintro ⟨hlt, hnmem⟩
+              cases qOpt
+              · exact hhit ⟨Nat.lt_one_iff.mp hlt, rfl⟩
+              · exact hnmem <| by
+                  simp only [Option.map_some, Option.toList_some, List.map_cons,
+                    Nat.lt_one_iff.mp hlt, List.mem_cons_self]
+            simp only [IndexedSignatureScheme.indexedSigningOracle, hrDef, scheme_capacity, hnot,
+              ↓reduceIte, ProbComp.eval_pure]
+          have hif : (r.1 == 0 && qOpt.isNone) = false := Bool.eq_false_iff.mpr fun h =>
+            hhit (by simpa only [Bool.and_eq_true, beq_iff_eq] using h)
+          rw [href]
+          simp only [PMF.pure_map, PMF.pure_bind, List.take_nil, ih (cfg.receive () next []) qOpt,
+            PMF.bind_map, Function.comp_def, List.foldl_cons]
+          cases qOpt <;>
+            simp only [simStep, hs, htr, hrDef, hif, Bool.false_eq_true, ↓reduceIte]
 
 end Simulator
 
@@ -877,43 +851,38 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
         (ProbComp.eval
           (targetCollisionGame H.keyLen H.eval (fun _ _ => true)
             (tcrAdversary S H machine c d) n)) := by
-  let pkOf := simPkOf n
-  let wordOf := simWordOf n
-  let fuelOf := simFuelOf c d n
   let otsDist (keys : List Bool × List Bool) (coins hashKey : List Bool) : PMF (List Bool) :=
-    match (simRun machine (wordOf keys.1) [] coins).2 with
+    match (simRun machine (simWordOf n keys.1) [] coins).2 with
     | none => PMF.pure []
     | some m₀ => ProbComp.eval (S.sign keys.2 (otsMsg H n hashKey (H.eval n hashKey m₀)))
   let μ : PMF ((List Bool × List Bool) × List Bool × List Bool × List Bool) := do
     let keys ← ProbComp.eval (S.keyGen (otsParam H n))
-    let coins ← BitString.uniformList (fuelOf keys.1)
+    let coins ← BitString.uniformList (simFuelOf c d n keys.1)
     let hashKey ← BitString.uniformList (H.keyLen n)
     (otsDist keys coins hashKey).map fun ots => (keys, coins, hashKey, ots)
   let finalOut (keys : List Bool × List Bool) (coins hashKey ots : List Bool) :
       ℕ × List Bool × List Bool :=
-    let r0 := simRun machine (wordOf keys.1) [] coins
-    match r0.2 with
-    | none => outDecoder.decode r0.1
-    | some _ =>
-      outDecoder.decode
-        (simRun machine (wordOf keys.1)
-          ((encProd encBits encBits (hashKey, ots)).take (fuelOf keys.1)) coins).1
+    let r0 := simRun machine (simWordOf n keys.1) [] coins
+    outDecoder.decode <| match r0.2 with
+      | none => r0.1
+      | some _ =>
+        (simRun machine (simWordOf n keys.1)
+          ((encProd encBits encBits (hashKey, ots)).take (simFuelOf c d n keys.1)) coins).1
   let winIdx : (List Bool × List Bool) × List Bool × List Bool × List Bool → Bool :=
     fun (keys, coins, hashKey, ots) =>
       let out := finalOut keys coins hashKey ots
-      let signed := ((simRun machine (wordOf keys.1) [] coins).2.map ((0, ·))).toList
-      !signed.contains (out.1, out.2.1) && verify S H (pkOf keys.1) out.1 out.2.1 out.2.2
+      let signed := ((simRun machine (simWordOf n keys.1) [] coins).2.map ((0, ·))).toList
+      !signed.contains (out.1, out.2.1) && verify S H (simPkOf n keys.1) out.1 out.2.1 out.2.2
   let winOts : (List Bool × List Bool) × List Bool × List Bool × List Bool → Bool :=
     fun (keys, coins, hashKey, ots) =>
       let out := finalOut keys coins hashKey ots
-      let parsedSig := sigDecoder.decode out.2.2
-      let MStar := otsMsg H n parsedSig.1 (H.eval n parsedSig.1 out.2.1)
-      let queried := ((simRun machine (wordOf keys.1) [] coins).2.map
+      let (MStar, ots') := otsForgeryOf H n out.2.1 out.2.2
+      let queried := ((simRun machine (simWordOf n keys.1) [] coins).2.map
         fun m₀ => otsMsg H n hashKey (H.eval n hashKey m₀)).toList
-      (MStar.length == otsParam H n) && !queried.contains MStar && S.verify keys.1 MStar parsedSig.2
+      !queried.contains MStar && S.verify keys.1 MStar ots'
   let winTcr : (List Bool × List Bool) × List Bool × List Bool × List Bool → Bool :=
     fun (keys, coins, hashKey, ots) =>
-      let m₀ := (simRun machine (wordOf keys.1) [] coins).2.getD []
+      let m₀ := (simRun machine (simWordOf n keys.1) [] coins).2.getD []
       let out := finalOut keys coins hashKey ots
       isCollision (H.eval n) (fun _ _ => true) n hashKey m₀ out.2.1
   have hidxEq :
@@ -928,35 +897,33 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
     rw [hdecodeAdv (encProd encUnary encBits (n, keys.1)), OracleComp.interpret_map,
       StateT.run_map, _root_.PMF.monad_map_eq_map,
       hmachine (n, encProd encUnary encBits (n, keys.1)) _ _ []]
-    erw [← machine.finiteRunFrom_take_runOracle (fuelOf keys.1) (wordOf keys.1)]
-    have hiter := iterate_finiteStep_from_opt S H machine n keys.2 (fuelOf keys.1) (fuelOf keys.1)
-      (FiniteConfig.init machine.initial (wordOf keys.1)) none
+    erw [← machine.finiteRunFrom_take_runOracle (simFuelOf c d n keys.1) (simWordOf n keys.1)]
+    have hiter := iterate_finiteStep_from_opt S H machine n keys.2 (simFuelOf c d n keys.1)
+      (simFuelOf c d n keys.1) (FiniteConfig.init machine.initial (simWordOf n keys.1)) none
     simp only [Option.map_none, Option.toList_none] at hiter
     simp only [finiteRunFrom, OracleComp.interpret_map, StateT.run_map, hiter, pmf_norm]
     congr 1; funext coins
-    dsimp only [otsDist, winIdx, finalOut, simRun, wordOf, pkOf, fuelOf,
-      simWordOf, simPkOf, simFuelOf]
+    dsimp only [otsDist, winIdx, finalOut, simRun, simPkOf]
     cases ((coins.foldl (simStep machine [])
-        (FiniteConfig.init machine.initial
-          (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))), none)).2) <;>
+        (FiniteConfig.init machine.initial (simWordOf n keys.1), none)).2) <;>
       simp only [Option.map_none, Option.map_some, Option.toList_none, Option.toList_some,
         PMF.bind_const, _root_.PMF.map, pmf_norm]
   have hotsEq :
       ProbComp.eval (S.eufOneTimeGame (oneTimeForger H sigBound machine c d) (otsParam H n)) =
         μ.map winOts := by
     simp only [SignatureScheme.eufOneTimeGame, oneTimeForger, otsParamInv_otsParam, ↓reduceIte,
-      BitString.eval_sampleList, μ, fuelOf, runWith_norm, pmf_norm]
+      BitString.eval_sampleList, μ, runWith_norm, pmf_norm]
     refine PMF.bind_congr_on_support _ _ _ fun keys keys_mem => ?_
     congr 1; funext coins; congr 1; funext hashKey
-    dsimp only [otsDist, winOts, finalOut, wordOf, pkOf, fuelOf, simWordOf, simPkOf, simFuelOf,
-      otsForgeryOf]
-    cases (simRun machine
-        (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))) [] coins).2 with
-    | none => simp only [Option.map_none, Option.toList_none, runWith_norm, pmf_norm]
+    dsimp only [otsDist, winOts, finalOut, otsForgeryOf]
+    cases (simRun machine (simWordOf n keys.1) [] coins).2 with
+    | none =>
+      simp only [Option.map_none, Option.toList_none, length_otsMsg, beq_self_eq_true,
+        Bool.true_and, runWith_norm, pmf_norm]
     | some m₀ =>
       simp only [Option.map_some, Option.toList_some, SignatureScheme.oneTimeSigningOracle,
         SignatureScheme.oneTimeSigningOracleOn, length_otsMsg, beq_self_eq_true, List.isEmpty_nil,
-        Bool.and_self, ↓reduceIte, _root_.PMF.map, runWith_norm, pmf_norm]
+        Bool.and_self, Bool.true_and, ↓reduceIte, _root_.PMF.map, runWith_norm, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun ots ots_mem => ?_
       rw [List.take_of_length_le (hsigBound n keys keys_mem _ (length_otsMsg H n hashKey _)
         ots ots_mem)]
@@ -965,27 +932,25 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
         (targetCollisionGame H.keyLen H.eval (fun _ _ => true)
           (tcrAdversary S H machine c d) n) = μ.map winTcr := by
     simp only [targetCollisionGame, tcrAdversary, BitString.eval_sampleList,
-      stateDecoder.decode_enc, μ, fuelOf, pmf_norm]
+      stateDecoder.decode_enc, μ, pmf_norm]
     congr 1; funext keys; congr 1; funext coins; congr 1; funext hashKey
-    dsimp only [otsDist, winTcr, finalOut, wordOf, pkOf, fuelOf, simWordOf, simPkOf, simFuelOf]
-    cases (simRun machine
-        (encProd encUnary encBits (n, encProd encUnary encBits (n, keys.1))) [] coins).2 <;>
+    dsimp only [otsDist, winTcr, finalOut]
+    cases (simRun machine (simWordOf n keys.1) [] coins).2 <;>
       simp only [_root_.PMF.map, pmf_norm]
   have hpointwise : ∀ sample ∈ μ.support,
       winIdx sample = true → winOts sample = true ∨ winTcr sample = true := by
     intro sample hsupp hwin
     supp_cases hsupp [μ] with ⟨keys, -, coins, -, hashKey, hhk, ots, -, rfl⟩
     have hhkLen := BitString.length_of_mem_support_uniformList hhk
-    dsimp only [winIdx, pkOf, simPkOf] at hwin
-    simp only [Bool.and_eq_true, Bool.not_eq_true', verify, keyDecoder.decode_enc, Bool.and_assoc,
-      beq_iff_eq] at hwin
+    simp only [winIdx, simPkOf, verify, keyDecoder.decode_enc, Bool.and_eq_true,
+      Bool.not_eq_true', Bool.and_assoc, beq_iff_eq] at hwin
     obtain ⟨hnotSigned, hu0, hk'Len, hverifyS⟩ := hwin
     let out := finalOut keys coins hashKey ots
-    let parsedSig := sigDecoder.decode out.2.2
-    let MStar := otsMsg H n parsedSig.1 (H.eval n parsedSig.1 out.2.1)
-    dsimp only [winOts, winTcr]
-    cases hopt : (simRun machine (wordOf keys.1) [] coins).2 with
-    | none => simp [length_otsMsg, hverifyS]
+    let MStar := otsMsg H n (sigDecoder.decode out.2.2).1
+      (H.eval n (sigDecoder.decode out.2.2).1 out.2.1)
+    dsimp only [winOts, winTcr, otsForgeryOf]
+    cases hopt : (simRun machine (simWordOf n keys.1) [] coins).2 with
+    | none => simp [hverifyS]
     | some m₀ =>
       rw [hopt] at hnotSigned
       have hmNe : m₀ ≠ out.2.1 := fun hEq => by simp [out, ← hu0, hEq] at hnotSigned
@@ -996,7 +961,7 @@ theorem succProbability_indexedEufCmaGame_le_of_machine {k : ℕ} {Control : Typ
         rw [hkEq] at hdEq
         simp [out, isCollision, hdEq.symm, hmNe]
       · left
-        simp [MStar, parsedSig, out, length_otsMsg, hMEq, hverifyS]
+        simp [MStar, out, hMEq, hverifyS]
   ennreal_to_nnreal [Game.succProbability, hidxEq, hotsEq, htcrEq] using
     μ.map_true_le_add hpointwise
 
