@@ -236,20 +236,6 @@ private theorem length_encList_residues_le {k ℓ : ℕ} (R : Fin ℓ → ZMod (
   rw [length_encNat_eq_size]
   omega
 
-private theorem le_vertexCatBits (B n : ℕ) :
-    outerAccBits B n ≤ vertexCatBits B n ∧ innerAccBits B n ≤ vertexCatBits B n ∧
-      outerDigits B n ≤ vertexCatBits B n ∧ innerDigits B n ≤ vertexCatBits B n ∧
-      2 ^ innerAccBits B n ≤ vertexCatBits B n ∧
-      outerDigits B n * outerAccBits B n + innerDigits B n * innerAccBits B n ≤
-        vertexCatBits B n := by
-  have h₁ := Nat.le_mul_of_pos_right (outerDigits B n)
-    (show 0 < outerAccBits B n by simp [outerAccBits])
-  have h₂ := Nat.le_mul_of_pos_right (innerDigits B n)
-    (show 0 < innerAccBits B n by simp [innerAccBits])
-  simp only [vertexCatBits, Nat.succ_mul]
-  generalize 2 ^ innerAccBits B n = t
-  omega
-
 private theorem length_encVertexMemory_le {B n : ℕ} (T : VertexCatState B n) :
     (encVertexMemory (.ofState T)).length ≤ 12 * vertexCatBits B n + 20 := by
   obtain ⟨T₁, T₂, W⟩ := T

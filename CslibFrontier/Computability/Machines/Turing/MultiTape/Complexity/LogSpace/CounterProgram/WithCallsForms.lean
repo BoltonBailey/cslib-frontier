@@ -66,21 +66,6 @@ theorem width_le_of_le {r : List ℕ} {N W : ℕ} (h : ∀ v ∈ r, v ≤ N)
     (hW : r.length * (2 * (encNat N).length + 1) ≤ W) : width r ≤ W :=
   (length_encList_le encNat r fun v hv => length_encNat_mono (h v hv)).trans hW
 
-private theorem length_write (r : List ℕ) (i v : ℕ) :
-    (write r i v).length = max r.length (i + 1) := by
-  induction i generalizing r with
-  | zero => cases r <;> simp [write]
-  | succ i ih => cases r <;> simp [write, ih]
-
-private theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
-    (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by
-  induction i generalizing r with
-  | zero => cases r <;> simp_all [write]
-  | succ i ih =>
-    cases r with
-    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
-    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
-
 /-- At most `c` registers, each below `2 ^ s`. -/
 @[expose] def Small (c s : ℕ) (r : List ℕ) : Prop := r.length ≤ c ∧ ∀ v ∈ r, v < 2 ^ s
 
@@ -392,11 +377,6 @@ theorem store_seq {j : ℕ} {e : Expr} (h₁ : Fits W G (g, r)) (h₂ : Fits W G
 end Steps
 
 /-! ### Invertible moves of global registers -/
-
-private theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = write r i b := by
-  induction i generalizing r with
-  | zero => cases r <;> rfl
-  | succ i ih => cases r <;> simp [write, ih]
 
 private theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) :
     write r i (r.getD i 0) = r := by

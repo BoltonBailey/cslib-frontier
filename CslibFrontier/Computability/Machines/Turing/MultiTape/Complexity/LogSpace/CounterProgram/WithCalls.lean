@@ -25,7 +25,9 @@ local registers and all other local registers zero. Its value is the content of 
 when its body ends. As for counter programs, a register outside the list reads `0`. Global
 registers are shared by all procedures: they are charged once, and calls do not save them.
 Primitives (`Turing.CounterProgram.WithCalls.Prim`) are fixed functions of arguments and the input
-word, computed in linear space without frames.
+word, computed without frames. Their space is stated for the words of an encoding of the inputs of
+the program (`Turing.CounterProgram.WithCalls.Prim.InSpace`), so that a primitive may read a
+structured input, such as a pair, without decoding arbitrary words.
 
 The semantics is total. A call of a procedure that the program does not have runs the body
 `skip`, so its value is its first argument, or `0` without arguments; a primitive that the program
@@ -35,14 +37,16 @@ does not have has value `0`.
 
 * `Turing.CounterProgram.WithCalls.Stmt`: statements: assignment, input read, access to the global
   registers, primitive, sequence, branch, loop and call.
-* `Turing.CounterProgram.WithCalls.Prim`: primitives.
+* `Turing.CounterProgram.WithCalls.Prim`: primitives, and `Prim.InSpace`, their space on the words
+  of an encoding.
 * `Turing.CounterProgram.WithCalls`: a list of procedure bodies and a list of primitives.
 * `Turing.CounterProgram.WithCalls.Runs`: the runs of a statement within widths and a budget.
 * `Turing.CounterProgram.WithCalls.Returns`: the value of a procedure on arguments.
 
 ## Main results
 
-* `Turing.CounterProgram.getD_write`: reading a written register.
+* `Turing.CounterProgram.getD_write`, `Turing.CounterProgram.length_write`,
+  `Turing.CounterProgram.write_write`: reading, the length of, and overwriting a written register.
 * `Turing.CounterProgram.WithCalls.width_cons`: the width of registers, with the `simp` lemmas
   `width_nil` and `width_replicate_zero`.
 * `Turing.CounterProgram.WithCalls.Runs.fits_start`,
@@ -68,6 +72,27 @@ theorem getD_write (r : List ℕ) (i v j : ℕ) :
     cases r <;> cases j <;>
       simp only [write, List.headD, List.tail, List.getD_cons_zero, List.getD_cons_succ, ih,
         List.getD_nil] <;> simp
+
+theorem length_write (r : List ℕ) (i v : ℕ) :
+    (write r i v).length = max r.length (i + 1) := by
+  induction i generalizing r with
+  | zero => cases r <;> simp [write]
+  | succ i ih => cases r <;> simp [write, ih]
+
+/-- A property of all registers survives a write of a value with the property, if `0` has it. -/
+theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
+    (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih =>
+    cases r with
+    | nil => simpa [write] using ⟨h0, ih (r := []) (by simp)⟩
+    | cons a r => simpa [write] using ⟨hr a List.mem_cons_self, ih fun u hu => hr u (by simp [hu])⟩
+
+theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = write r i b := by
+  induction i generalizing r with
+  | zero => cases r <;> rfl
+  | succ i ih => cases r <;> simp [write, ih]
 
 /-- The value that a read stores for an input bit: `1` for `true`, `0` for `false` and `2` past
 the end of the input. -/
@@ -105,18 +130,43 @@ inductive Stmt where
   | call (i p : ℕ) (args : List Expr)
   deriving Inhabited, DecidableEq
 
-open MultiTapeTM in
-/-- A primitive: a function of arguments and the input word, computed in space linear in the
-arguments and logarithmic in the length of the word. It pushes no frames. -/
+/-- A primitive: a function of arguments and the input word. It pushes no frames. Its space is a
+property relative to the encoding of the inputs of a program
+(`Turing.CounterProgram.WithCalls.Prim.InSpace`). -/
 structure Prim where
   /-- The function. -/
   f : List ℕ × List Bool → ℕ
-  inSpace : ComputableInSpaceWithOutput f (encProd (encList encNat) encBits) encNat
-    fun x => (encList encNat x.1).length + Nat.log2 x.2.length
+
+/-- The primitive with value `0`. -/
+@[expose] def Prim.zero : Prim := ⟨fun _ => 0⟩
 
 open MultiTapeTM in
-/-- The primitive with value `0`. -/
-@[expose] def Prim.zero : Prim := ⟨fun _ => 0, ComputableInSpaceWithOutput.budget_const 0⟩
+/-- The primitive `q` is computed on the words of the encoding `encA`, in space linear in the
+arguments and logarithmic in the length of the word. -/
+@[expose] def Prim.InSpace {α : Type} (q : Prim) (encA : α ↪ List Bool) : Prop :=
+  ComputableInSpaceWithOutput (fun z : List ℕ × α => q.f (z.1, encA z.2))
+      (encProd (encList encNat) encA)
+    encNat fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length
+
+/-- The primitive with the value `g (args, a)` on the arguments `args` and the word of `a` under
+`encA`, and `0` on words outside the encoding. -/
+@[expose] noncomputable def Prim.ofEnc {α : Type} (encA : α ↪ List Bool) (g : List ℕ × α → ℕ) :
+    Prim :=
+  ⟨fun z => Function.extend encA (fun a => g (z.1, a)) 0 z.2⟩
+
+@[simp] theorem Prim.ofEnc_f {α : Type} (encA : α ↪ List Bool) (g : List ℕ × α → ℕ)
+    (args : List ℕ) (a : α) : (Prim.ofEnc encA g).f (args, encA a) = g (args, a) :=
+  encA.injective.extend_apply (fun a => g (args, a)) 0 a
+
+open MultiTapeTM in
+/-- A function of the arguments and the input, computed in space linear in the arguments and
+logarithmic in the length of the input, is a primitive for its encoding. -/
+theorem Prim.inSpace_ofEnc {α : Type} {encA : α ↪ List Bool} {g : List ℕ × α → ℕ}
+    (hg : ComputableInSpaceWithOutput g (encProd (encList encNat) encA) encNat
+      fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length) :
+    (Prim.ofEnc encA g).InSpace encA := by
+  unfold Prim.InSpace
+  simpa only [Prim.ofEnc_f] using hg
 
 end WithCalls
 

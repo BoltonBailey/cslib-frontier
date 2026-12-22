@@ -18,7 +18,10 @@ import Mathlib.Data.List.GetD
 
 The value of a procedure of a counter program with calls is computable in space linear in the
 width of its registers and in the budget of its waiting registers, and logarithmic in the length
-of the input.
+of the input. Both theorems assume that every primitive of the program is computed on the words of
+the encoding of the inputs (`hP : ∀ q ∈ P.prims, q.InSpace encA`,
+`Turing.CounterProgram.WithCalls.Prim.InSpace`); a primitive index outside the list has value `0`
+and needs no certificate (`Turing.CounterProgram.WithCalls.Prim.zero_inSpace`).
 
 ## Main results
 
@@ -242,17 +245,21 @@ private theorem step_inSpace (P : WithCalls) :
 
 variable {α : Type}
 
-/-- A primitive applied to arguments and the input, next to stored registers. -/
-private theorem Prim.inSpace_context (q : Prim) (encA : α ↪ List Bool) :
-    ComputableInSpaceWithOutput (fun z : List ℕ × α => q.f (z.1, encA z.2))
-      (encProd (encList encNat) encA) encNat
-      fun z => (encList encNat z.1).length + Nat.log2 (encA z.2).length :=
-  (q.inSpace.comp_logSpace (f := fun z : List ℕ × α => (z.1, encA z.2))
+/-- A primitive computed on all words, in space linear in the arguments and logarithmic in the
+length of the word, is computed on the words of every encoding. -/
+theorem Prim.InSpace.of_bits {q : Prim}
+    (h : ComputableInSpaceWithOutput q.f (encProd (encList encNat) encBits) encNat
+      fun x => (encList encNat x.1).length + Nat.log2 x.2.length)
+    (encA : α ↪ List Bool) : q.InSpace encA :=
+  (h.comp_logSpace (f := fun z : List ℕ × α => (z.1, encA z.2))
     (.pair (.fst _ _) ((ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'
       (.snd _ _)))).weaken ⟨3, fun z => by
         have := log2_length_encProd_le (encList encNat) encA z
         dsimp only
         omega⟩
+
+theorem Prim.zero_inSpace (encA : α ↪ List Bool) : Prim.zero.InSpace encA :=
+  .of_bits (ComputableInSpaceWithOutput.budget_const 0) encA
 
 /-- The encoding of the part of the input of the body other than the input of the program. -/
 private abbrev encRec : ((Frame × Option Unit) × List Frame) × Regs ↪ List Bool :=
@@ -273,7 +280,8 @@ private def stepBody (P : WithCalls) (encA : α ↪ List Bool)
     ((Frame × Frame) ⊕ Unit) × Regs :=
   P.step (P.node x.1.1.1.1.1) ((x.1.1.1.1, x.1.2), P.answer encA (P.node x.1.1.1.1.1) x)
 
-private theorem stepBody_inSpace (P : WithCalls) (encA : α ↪ List Bool) :
+private theorem stepBody_inSpace (P : WithCalls) (encA : α ↪ List Bool)
+    (hP : ∀ k, (P.prim k).InSpace encA) :
     ComputableInSpaceWithOutput (P.stepBody encA) (encProd encRec encA) encStepOut
       fun p => (encRec p.1).length + Nat.log2 (encA p.2).length := by
   have h : CoversContext encRec encA fun p => (encRec p.1).length + Nat.log2 (encA p.2).length :=
@@ -301,7 +309,7 @@ private theorem stepBody_inSpace (P : WithCalls) (encA : α ↪ List Bool) :
     exact budget_let (S := fun a => Nat.log2 (encA a).length)
       (f := fun p => args.map (·.eval p.1.2.2))
       (g := fun z : List ℕ × α => (P.prim k).f (z.1, encA z.2)) hargs
-      ((P.prim k).inSpace_context encA) h
+      (hP k) h
       (BigOLe.trans (.of_le fun _ => Nat.le_add_left _ _) h)
   | _ => exact budget_const 0
 
@@ -416,12 +424,22 @@ private theorem calls_of_runs {encA : α ↪ List Bool} {a : α} {W G : ℕ} {s 
     simp only [Stmt.height, Nat.mul_zero, Nat.add_zero]
     omega
 
+private theorem prim_inSpace {encA : α ↪ List Bool} (hP : ∀ q ∈ P.prims, q.InSpace encA)
+    (k : ℕ) : (P.prim k).InSpace encA := by
+  rw [WithCalls.prim, List.getD_eq_getElem?_getD]
+  cases hk : P.prims[k]? with
+  | none => exact Prim.zero_inSpace encA
+  | some q => exact hP q (List.mem_of_getElem? hk)
+
 /-- **Running counter programs with calls.** If procedure `p` of `P` returns `f a` from the global
-registers `glob a` and the arguments `args a` within widths `W a` and `G a` and budget `B a`, then
-`f` is computable within space `O(S + W + G + B + log n)` on inputs of length `n`, where `S` bounds
-the space of the global registers and the arguments. -/
+registers `glob a` and the arguments `args a` within widths `W a` and `G a` and budget `B a`, and
+its primitives are computed on the words of `encA` (`hP`,
+`Turing.CounterProgram.WithCalls.Prim.InSpace`), then `f` is computable within space
+`O(S + W + G + B + log n)` on inputs of length `n`, where `S` bounds the space of the global
+registers and the arguments. -/
 theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     {glob args : α → List ℕ} {f : α → ℕ} {S W G B : α → ℕ}
+    (hP : ∀ q ∈ P.prims, q.InSpace encA)
     (hglob : ComputableInSpaceWithOutput glob encA (encList encNat) S)
     (hargs : ComputableInSpaceWithOutput args encA (encList encNat) S)
     (h : ∀ a, P.Returns (encA a) (W a) (G a) p (glob a) (args a) (B a) (f a)) :
@@ -436,7 +454,8 @@ theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     (W := fun a => W a + (2 * G a + 1) + P.frameCost)
     (B := fun a => P.frameCost.succ * (P.maxHeight + 1) * B a +
       P.frameCost.succ * (P.body p).height)
-    (f := fun a => ((), rf a)) hinit (stepBody_inSpace P encA) (fun _ _ _ => le_rfl)
+    (f := fun a => ((), rf a)) hinit (stepBody_inSpace P encA (prim_inSpace hP))
+    (fun _ _ _ => le_rfl)
     fun a => calls_of_runs (hrf a).1 (body_mem_table p) none []
   have hget : ComputableInSpaceWithOutput (fun x : Unit × Regs => x.2.2.getD 0 0)
       (encProd encUnit encRegs) encNat fun x => (encProd encUnit encRegs x).length := by space
@@ -450,17 +469,20 @@ theorem computableInSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
 
 /-- **Counter programs with calls in logarithmic space.** If procedure `p` of `P` returns `f a` from
 the global registers `glob a` and the arguments `args a` within widths `W a` and `G a` and budget
-`B a`, and these, together with the space `S` of the global registers and the arguments, are
-`O(log n)` on inputs of length `n`, then `f` is computable in logarithmic space. -/
+`B a`, its primitives are computed on the words of `encA` (`hP`,
+`Turing.CounterProgram.WithCalls.Prim.InSpace`), and the widths and the budget, together with the
+space `S` of the global registers and the arguments, are `O(log n)` on inputs of length `n`, then
+`f` is computable in logarithmic space. -/
 theorem computableInLogSpace (P : WithCalls) (p : ℕ) {encA : α ↪ List Bool}
     {glob args : α → List ℕ} {f : α → ℕ} {S W G B : α → ℕ}
+    (hP : ∀ q ∈ P.prims, q.InSpace encA)
     (hglob : ComputableInSpaceWithOutput glob encA (encList encNat) S)
     (hargs : ComputableInSpaceWithOutput args encA (encList encNat) S)
     (h : ∀ a, P.Returns (encA a) (W a) (G a) p (glob a) (args a) (B a) (f a))
     (hS : S ≼ fun a => Nat.log2 (encA a).length) (hW : W ≼ fun a => Nat.log2 (encA a).length)
     (hG : G ≼ fun a => Nat.log2 (encA a).length) (hB : B ≼ fun a => Nat.log2 (encA a).length) :
     ComputableInLogSpace f encA encNat :=
-  ((P.computableInSpace p hglob hargs h).weaken
+  ((P.computableInSpace p hP hglob hargs h).weaken
     (((((hS.add hW).add hG).add hB).add (.refl _)))).computableInLogSpace
 
 end WithCalls

@@ -517,6 +517,31 @@ theorem innerDigits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
   have := Nat.le_mul_of_pos_right (Nat.log 2 (C_N + 1)) hq₂
   rw [innerDigits, Nat.ceilDiv_le_iff hq₂, Nat.add_mul]; omega
 
+/-- The parts of the catalytic bit budget: the accumulator widths, the register lengths, the
+table and the registers of both stages are each at most `vertexCatBits B n`. -/
+theorem le_vertexCatBits (B n : ℕ) :
+    outerAccBits B n ≤ vertexCatBits B n ∧ innerAccBits B n ≤ vertexCatBits B n ∧
+      outerDigits B n ≤ vertexCatBits B n ∧ innerDigits B n ≤ vertexCatBits B n ∧
+      2 ^ innerAccBits B n ≤ vertexCatBits B n ∧
+      outerDigits B n * outerAccBits B n + innerDigits B n * innerAccBits B n ≤
+        vertexCatBits B n := by
+  have h₁ := Nat.le_mul_of_pos_right (outerDigits B n)
+    (show 0 < outerAccBits B n by simp [outerAccBits])
+  have h₂ := Nat.le_mul_of_pos_right (innerDigits B n)
+    (show 0 < innerAccBits B n by simp [innerAccBits])
+  simp only [vertexCatBits, Nat.succ_mul]
+  generalize 2 ^ innerAccBits B n = t
+  omega
+
+/-- An `n`-bit identifier fits in the catalytic bit budget: `n ≤ vertexCatBits B n`. -/
+theorem self_le_vertexCatBits (B n : ℕ) : n ≤ vertexCatBits B n := by
+  have hq : 0 < outerChunkBits B := by simp [outerChunkBits]
+  have h₁ : n ≤ outerDigits B n * outerChunkBits B := (Nat.ceilDiv_le_iff hq).1 le_rfl
+  have h₂ : outerChunkBits B ≤ outerAccBits B n := by simp only [outerAccBits]; omega
+  have h₃ := Nat.mul_le_mul_left (outerDigits B n) h₂
+  have h₄ := (le_vertexCatBits B n).2.2.2.2.2
+  omega
+
 /-- **`O(B)` catalytic bit budget.** Whenever `n ≤ C_N * B`, the total number of shared catalytic
 bits satisfies `vertexCatBits B n ≤ vertexCatLinearConst C_N * (B + 1)`. -/
 theorem vertexCatBits_le {B n C_N : ℕ} (hn : n ≤ C_N * B) :
