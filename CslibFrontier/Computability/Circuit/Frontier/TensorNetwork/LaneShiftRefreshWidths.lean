@@ -37,20 +37,33 @@ theorem planWidth_shift (hw : ∀ a, N'.width (shiftNum (refreshLaneEmbed p r t)
   rw [portSplit_symm_add_embed]
   exact hw ((x, k), (portSplit p r).symm (j, g))
 
+/-- The input widths at one region and its inverse-base neighbors determine its block. -/
+theorem blockWidth_shift_of_region (y : Fin n × BitString r)
+    (region : ∀ k j,
+      (plan L N').width (shiftNum t y, k) j = (plan L N).width (y, k) j ∧
+      (plan L N').width ((base L).symm (shiftNum t y, k)) j =
+        (plan L N).width ((base L).symm (y, k)) j) :
+    (plan L N').blockWidth (shiftNum t y) = (plan L N).blockWidth y := by
+  funext ⟨s, j, k⟩
+  simp only [BundlePlan.blockWidth]
+  split
+  · exact (region k j).1
+  · have perm : (plan L N').arrival ((plan L N').base.symm (shiftNum t y, k)) =
+        (plan L N).arrival ((plan L N).base.symm (y, k)) :=
+      (congrArg (arrival L) (base_symm_shiftNum L t (y, k))).trans
+        (arrival_shiftNum L t ((base L).symm (y, k)))
+    rw [perm]
+    exact (region k _).2
+
 /-- The block widths of a translated region, from the input widths. -/
 theorem blockWidth_shift (hw : ∀ a, N'.width (shiftNum (refreshLaneEmbed p r t) a) = N.width a)
     (y : Fin n × BitString r) :
     (plan L N').blockWidth (shiftNum t y) = (plan L N).blockWidth y := by
-  funext e
-  obtain ⟨s, j, k⟩ := e
-  simp only [BundlePlan.blockWidth]
-  split
-  · exact planWidth_shift L t hw y k j
-  · change (plan L N').width ((base L).symm (shiftNum t y, k))
-        ((arrival L ((base L).symm (shiftNum t y, k))).symm j) =
-      (plan L N).width ((base L).symm (y, k)) ((arrival L ((base L).symm (y, k))).symm j)
-    rw [base_symm_shiftNum L t (y, k), arrival_shiftNum]
-    exact planWidth_shift L t hw _ _ _
+  apply blockWidth_shift_of_region
+  intro k j
+  refine ⟨planWidth_shift L t hw y k j, ?_⟩
+  rw [base_symm_shiftNum L t (y, k)]
+  exact planWidth_shift L t hw _ _ _
 
 variable {ports : RotationMap (Fin (2 ^ p)) D}
   (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
