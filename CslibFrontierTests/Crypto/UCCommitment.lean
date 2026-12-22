@@ -9,7 +9,10 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComChallengeSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComDeliverySteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -1539,6 +1542,48 @@ private example :
   · exact closeTo_step_multiHCom_outer_respondCheck (fun κ => κ + 1) 0 {0} ⟨0, 0, 1, 0⟩ false _ _
       hInv _ _ hk
   · exact closeTo_step_multiHCom_outer_abort (fun κ => κ + 1) 0 {0} 0 _ _ hInv _ _ hk
+
+/-- Concrete `MultiHComDeliverySteps` and `MultiHComChallengeSteps` step discharges across
+`.deliverCommit`, `.execOpen`, `.deliverOpen`, `.sampleChallenge`, and top-level
+`closeTo_step_multiHCom` on `n = 3`, `κ = 0`, `C = {0}`. -/
+private example :
+    let s0 : MultiHComSimState 3 := { hm := fun _ => HCom2State.init 4 }
+    let sF0 := MultiHComState.init 3 1
+    let cap : ℕ → ℕ := fun κ => κ + 1
+    let ck : CheckKey 3 := ⟨0, 0, 1, 0⟩
+    let k₁R : MultiHComRealR 3 × MultiHComRealState 3 → PMF (MultiHComRealR 3) :=
+      fun p => PMF.pure p.1
+    let k₂R : MultiHComRealR 3 × MultiHComIdealState 3 → PMF (MultiHComRealR 3) :=
+      fun p => PMF.pure p.1
+    (∀ q ∈ ([MultiHComNetQ.deliverCommit 1 0 0, .execOpen 1 [0], .deliverOpen 1 0 [0],
+        .sampleChallenge ck false] : List (MultiHComNetQ 3)),
+      Probability.CloseTo ((multiHComKernel 0 1 ({0} : Finset (Fin 3)) (s0, sF0)).bind fun t =>
+          (Machine.closeEval (((corruptRouter ({0} : Finset (Fin 3))
+            (multiHComProtocol 3 cap 0 ({0} : Finset (Fin 3)))).handle
+            (.inr (.inr (.outer q)))).run t)).bind k₁R)
+        ((Machine.closeEval (((execMachine (fMultiHCom 3 cap).toProtocol
+            (multiHComSim 3 cap) 0 ({0} : Finset (Fin 3))).handle
+            (.inr (.inr (.outer q)))).run (s0, sF0))).bind k₂R)
+        (multiHComTotalBudget 0 1 ({0} : Finset (Fin 3)) (s0, sF0))) := by
+  let s0 : MultiHComSimState 3 := { hm := fun _ => HCom2State.init 4 }
+  let sF0 := MultiHComState.init 3 1
+  have hInv := test_init_multiHComInv sF0 (fun _ => rfl) rfl
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  have hk : ∀ (r : MultiHComRealR 3) (st'' : MultiHComIdealState 3),
+      MultiHComInv 0 1 ({0} : Finset (Fin 3)) st''.1 st''.2 →
+      Probability.CloseTo ((multiHComKernel 0 1 {0} st'').bind fun _ => PMF.pure r)
+        (PMF.pure r) (multiHComTotalBudget 0 1 {0} st'') := fun r st'' _ => by
+    rw [PMF.bind_const]
+    exact (Probability.CloseTo.refl (PMF.pure r)).mono zero_le
+  dsimp only
+  intro q hq
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+  rcases hq with rfl | rfl | rfl | rfl
+  · exact closeTo_step_multiHCom_outer_deliverCommit (fun κ => κ + 1) 0 {0} 1 0 0 _ _ hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_execOpen (fun κ => κ + 1) 0 {0} 1 [0] _ _ hInv _ _ hk
+  · exact closeTo_step_multiHCom_outer_deliverOpen (fun κ => κ + 1) 0 {0} 1 0 [0] _ _ hInv _ _ hk
+  · exact closeTo_step_multiHCom (fun κ => κ + 1) 0 {0}
+      (.inr (.inr (.outer (.sampleChallenge ⟨0, 0, 1, 0⟩ false)))) (s0, sF0) hInv _ _ hk
 
 /-!
 ### Word ports and word states for `fHCom2` and `fHComAnd`
