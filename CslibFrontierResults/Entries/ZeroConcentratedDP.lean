@@ -31,11 +31,13 @@ register_result "cks20-rdp-to-dp-sharp" where
     Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point primary-source check on PR \
-    #18178 at 6e38cebedf1e (see PR comment; not human review): SOURCE PASS against \
-    CanonneKamathSteinke2020 arXiv:2004.00010v5 (SHA-256 c399f914) and arXiv:2004.00010v6 \
-    (SHA-256 cee36ece), Section 2.3 Proposition 12 eqs. (12)-(13) (pp. 13-14); NeurIPS 2020 \
-    proceedings copy not checked."
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-18178 at commit 36ee22effbaec95130a8c46f58583b07b489319b on PR #18178 \
+    (audited PR commit 6e38cebedf1e, delta confirmed at PR head 06caeeb1bfbb; \
+    https://github.com/cslib-community/cslib-frontier/pull/18178#issuecomment-7965848844; \
+    not human review): SOURCE PASS against CanonneKamathSteinke2020 arXiv:2004.00010v5 \
+    (SHA-256 c399f914) and arXiv:2004.00010v6 (SHA-256 cee36ece), Section 2.3 Proposition 12 \
+    eqs. (12)-(13) (pp. 13-14); NeurIPS 2020 proceedings copy not checked."
   scope := "Discrete randomized mechanisms M : D → PMF R over arbitrary (D, Adj) using exact \
     PMF output laws and all-event hockey-stick divergence. Eq. (12) (differentiallyPrivate_sharp) \
     holds for all 1 < α, 0 ≤ ε, and arbitrary target ε' : ℝ (generalizing ε' ≥ 0); its rearranged \
@@ -72,12 +74,15 @@ register_result "bun-steinke-cks20-zcdp" where
     Cslib.Privacy.zcdpDelta_le_exp_sq
   ]
   review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point primary-source check on PR \
-    #18178 at 6e38cebedf1e (see PR comment; not human review): SOURCE PASS against BunSteinke2016 \
-    arXiv:1605.02065v1 (SHA-256 dce7b0a7: Def. 1.1, Props. 1.3-1.4, Lemmas 1.7-1.8, 2.3, 3.5, \
-    Prop. 3.3, pp. 4, 6-7, 12, 14-15) and CanonneKamathSteinke2020 arXiv:2004.00010v5/v6 \
-    (SHA-256 c399f914/cee36ece: Def. 3, Cor. 13 eqs. (15)-(16), pp. 6, 14); paywalled LNCS 9985 / \
-    NeurIPS proceedings copies not checked."
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check by \
+    tholop-source-18178 at commit 36ee22effbaec95130a8c46f58583b07b489319b on PR #18178 \
+    (audited PR commit 6e38cebedf1e, delta confirmed at PR head 06caeeb1bfbb; \
+    https://github.com/cslib-community/cslib-frontier/pull/18178#issuecomment-7965848844; \
+    not human review): SOURCE PASS against BunSteinke2016 arXiv:1605.02065v1 (SHA-256 \
+    dce7b0a7: Def. 1.1, Props. 1.3-1.4, Lemmas 1.7-1.8, 2.3, 3.5, Prop. 3.3, pp. 4, 6-7, 12, \
+    14-15) and CanonneKamathSteinke2020 arXiv:2004.00010v5/v6 (SHA-256 c399f914/cee36ece: \
+    Def. 3, Cor. 13 eqs. (15)-(16), pp. 6, 14); paywalled LNCS 9985 / NeurIPS proceedings \
+    copies not checked."
   scope := "1-parameter ρ-zCDP (i.e. (0, ρ)-zCDP with 0 ≤ ρ) for discrete mechanisms M : D → PMF R \
     over arbitrary (D, Adj), quantifying over finite orders 1 < α (no α → 1 KL limit or α = ∞ \
     max-divergence endpoint in ZeroConcentratedDP). Adaptive composition and post-processing cover \
