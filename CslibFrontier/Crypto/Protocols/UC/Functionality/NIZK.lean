@@ -953,22 +953,6 @@ private theorem length_encNIZKState {n : ℕ} (s : NIZKState n) :
       (encList (encProd encBool (encProd encBits encBits)) s.verifyTable).length + 4 := by
   enc_len [encNIZKState_apply]
 
-private theorem decoder_sum_decode_eq_inl {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {da : Decoder ea} {db : Decoder eb} {w : List Bool} {a : α}
-    (h : (Decoder.sum da db).decode w = .inl a) :
-    ∃ u, u.length ≤ w.length ∧ da.decode u = a := by
-  cases hw : w.headD false <;>
-    simp only [Decoder.sum, hw, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, Sum.inl.injEq] at h
-  exact ⟨w.tail, by simp, h⟩
-
-private theorem decoder_sum_decode_eq_inr {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {da : Decoder ea} {db : Decoder eb} {w : List Bool} {b : β}
-    (h : (Decoder.sum da db).decode w = .inr b) :
-    ∃ u, u.length ≤ w.length ∧ db.decode u = b := by
-  cases hw : w.headD false <;>
-    simp only [Decoder.sum, hw, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, Sum.inr.injEq] at h
-  exact ⟨w.tail, by simp, h⟩
-
 private theorem fnizk_preserve_onInput (n : ℕ) (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) (req : List Bool) (s : NIZKState n)
     (result : Option NIZKOutput × NIZKState n)
@@ -990,17 +974,22 @@ private theorem fnizk_preserve_onInput (n : ℕ) (R : ℕ → List Bool → List
     hEq | ⟨stmt, wit, rfl, _, _, _, hEq⟩ | ⟨stmt, proof, rfl, _, _, hEq⟩
   · rw [hEq]
     exact Nat.le_add_right _ _
-  · obtain ⟨u, hu, hpair⟩ := decoder_sum_decode_eq_inl
+  · have hpair := Decoder.decode_sum_eq_inl
       ((nizkInputEquiv.apply_symm_apply _).symm.trans (congrArg nizkInputEquiv hxEq))
+    set u := (dropDelimited req).tail
+    have hu : u.length ≤ (dropDelimited req).length := by simp [u]
     obtain ⟨rfl, -⟩ := Prod.mk.inj (show (undelimit u, dropDelimited u) = _ from hpair)
     have := length_undelimit_add_dropDelimited_le u
     rw [hEq]
     enc_len [length_encNIZKState, encList_append, encNIZKProveEntry_apply, provePhaseEquiv,
       Equiv.toEmbedding_apply, Function.Embedding.trans_apply, Equiv.coe_fn_mk]
-  · obtain ⟨u₁, hu₁, h1⟩ := decoder_sum_decode_eq_inr
+  · obtain ⟨u₁, hu₁, h1⟩ := Decoder.decode_sum_eq_inr
       ((nizkInputEquiv.apply_symm_apply _).symm.trans (congrArg nizkInputEquiv hxEq))
-    obtain ⟨u₂, hu₂, h2⟩ := decoder_sum_decode_eq_inr h1
-    obtain ⟨u₃, hu₃, hpair⟩ := decoder_sum_decode_eq_inl h2
+    obtain ⟨u₂, rfl, h2⟩ := Decoder.decode_sum_eq_inr h1
+    have hpair := Decoder.decode_sum_eq_inl h2
+    set u₃ := u₂.tail
+    have hu₁_len : u₂.length ≤ (dropDelimited req).length := by simp [hu₁]; omega
+    have hu₃ : u₃.length ≤ u₂.length := by simp [u₃]
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (show (undelimit u₃, dropDelimited u₃) = _ from hpair)
     have := length_undelimit_add_dropDelimited_le u₃
     rw [hEq]
@@ -1022,9 +1011,12 @@ private theorem fnizk_preserve_onBackdoor (n : ℕ) (R : ℕ → List Bool → L
     ⟨h, wit?, e, stmt, proof, _, he, hph, hEq⟩
   · rw [hEq]
     exact Nat.le_add_right _ _
-  · obtain ⟨u₁, hu₁, h1⟩ := decoder_sum_decode_eq_inr
+  · obtain ⟨u₁, hu₁, h1⟩ := Decoder.decode_sum_eq_inr
       ((nizkBackQEquiv.apply_symm_apply _).symm.trans (congrArg nizkBackQEquiv hqEq))
-    obtain ⟨u₂, hu₂, hpair⟩ := decoder_sum_decode_eq_inl h1
+    have hpair := Decoder.decode_sum_eq_inl h1
+    set u₂ := u₁.tail
+    have hu₁_len : u₁.length ≤ req.length := by simp [hu₁]
+    have hu₂ : u₂.length ≤ u₁.length := by simp [u₂]
     obtain ⟨-, rfl⟩ := Prod.mk.inj (show (_, dropDelimited u₂) = _ from hpair)
     have := length_dropDelimited_le u₂
     have hset := length_encList_set_eq (encNIZKProveEntry n) s.proveEntries h e

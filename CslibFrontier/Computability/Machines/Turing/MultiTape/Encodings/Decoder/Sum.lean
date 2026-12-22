@@ -23,7 +23,10 @@ module keeps tagged-sum construction out of the lower-fan-out basic decoder modu
 
 ## Main results
 
-The decoder's `Decoder.decode_enc` field proves that it retracts `encSum`.
+* `Turing.MultiTapeTM.Decoder.decode_sum_eq_inr`: extracting the witness tail when
+  `Decoder.sum` decodes to `.inr`.
+* `Turing.MultiTapeTM.Decoder.decode_sum_eq_inl`: extracting the tail equation when
+  `Decoder.sum` decodes to `.inl`.
 -/
 
 @[expose] public section
@@ -46,5 +49,31 @@ def sum {β₁ β₂ : Type} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ 
     have hdecode := Internal.DecoderWords.bool_degree.ite
       (hright.restrict _) (hleft.restrict _)
     exact ⟨_, _, by simpa only [Function.comp_apply] using hdecode⟩
+
+/-- If `Decoder.sum D₁ D₂` decodes `w` to `.inr b`, then `w` starts with `true` and `D₂` decodes
+the remaining tail to `b`. -/
+theorem decode_sum_eq_inr {β₁ β₂ : Type} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+    {D₁ : Decoder enc₁} {D₂ : Decoder enc₂} {w : List Bool} {b : β₂}
+    (h : (D₁.sum D₂).decode w = .inr b) :
+    ∃ w', w = true :: w' ∧ D₂.decode w' = b := by
+  cases w with
+  | nil => simp [Decoder.sum] at h
+  | cons hd tl =>
+    cases hd
+    · simp [Decoder.sum] at h
+    · refine ⟨tl, rfl, ?_⟩
+      simpa [Decoder.sum] using h
+
+/-- If `Decoder.sum D₁ D₂` decodes `w` to `.inl a`, then `D₁` decodes `w.tail` to `a`. -/
+theorem decode_sum_eq_inl {β₁ β₂ : Type} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
+    {D₁ : Decoder enc₁} {D₂ : Decoder enc₂} {w : List Bool} {a : β₁}
+    (h : (D₁.sum D₂).decode w = .inl a) :
+    D₁.decode w.tail = a := by
+  cases w with
+  | nil => simpa [Decoder.sum] using h
+  | cons hd tl =>
+    cases hd
+    · simpa [Decoder.sum] using h
+    · simp [Decoder.sum] at h
 
 end Turing.MultiTapeTM.Decoder
