@@ -35,7 +35,8 @@ fixed prime field `ZMod p` (backing the `Cslib.Complexity.P` membership headline
   postfix token streams (`encNoncommFormula`, `encNoncommFormulaPair`) using unary structural
   fields (`encUnary`) and binary `ZMod p` scalars (`encZMod p`).
 * **Polynomial-time RPN deciders**: evaluates RPN streams on a stack of
-  `GeneralNoncommABPData p` values (`evalRPN`), preserving a quadratic stack-size invariant, and
+  `GeneralNoncommABPData (ZMod p)` values (`evalRPN`), preserving a quadratic stack-size invariant,
+  and
   reduces to `razShpilkaGeneralDataIsZero` / `razShpilkaGeneralDataEquiv` to prove
   `razShpilkaFormulaIsZero_polyTime` and `razShpilkaFormulaEquiv_polyTime` (assembled into
   `Cslib.Complexity.P` membership theorems in `RazShpilkaPIT.lean`).
@@ -279,9 +280,9 @@ private abbrev encFormulaPairRPNInput (p : ℕ) :
     (ℕ × (List (NoncommFormulaToken p) × List (NoncommFormulaToken p))) ↪ List Bool :=
   encProd encUnary (encFormulaRPNPair p)
 
-/-- Framed encoding of a stack of `GeneralNoncommABPData p` values (`encUnary` structural `ℕ`
+/-- Framed encoding of a stack of `GeneralNoncommABPData (ZMod p)` values (`encUnary` structural `ℕ`
 fields; `encZMod p` binary scalars). -/
-private abbrev encABPList (p : ℕ) : List (GeneralNoncommABPData p) ↪ List Bool :=
+private abbrev encABPList (p : ℕ) : List (GeneralNoncommABPData (ZMod p)) ↪ List Bool :=
   encList (encGeneralNoncommABPData p)
 
 /-- Language of non-commutative arithmetic formulas `(n, f)` over `ZMod p` whose polynomial is
@@ -302,7 +303,7 @@ identically zero. -/
 
 /-- Two-vertex data ABP representing the constant polynomial `c`. -/
 private def GeneralNoncommABPData.ofConst (p : ℕ) [Fact p.Prime] (n : ℕ) (c : ZMod p) :
-    GeneralNoncommABPData p where
+    GeneralNoncommABPData (ZMod p) where
   numVars := n
   inner := 0
   constRows := [[(0 : ZMod p), c], [(0 : ZMod p), (0 : ZMod p)]]
@@ -310,7 +311,7 @@ private def GeneralNoncommABPData.ofConst (p : ℕ) [Fact p.Prime] (n : ℕ) (c 
 
 /-- Two-vertex data ABP representing variable `v` (or `0` when `v ≥ n`). -/
 private def GeneralNoncommABPData.ofVar (p : ℕ) [Fact p.Prime] (n v : ℕ) :
-    GeneralNoncommABPData p where
+    GeneralNoncommABPData (ZMod p) where
   numVars := n
   inner := 0
   constRows := [[(0 : ZMod p), (0 : ZMod p)], [(0 : ZMod p), (0 : ZMod p)]]
@@ -335,19 +336,19 @@ private def mulMat (p : ℕ) [Fact p.Prime] (n1 n2 : ℕ)
   (List.range (n1 + n2 + 3)).map fun i =>
     (List.range (n1 + n2 + 3)).map fun j => mulMatEntry p n1 M₁ M₂ i j
 
-/-- Series multiplication of two `GeneralNoncommABPData p` values. -/
+/-- Series multiplication of two `GeneralNoncommABPData (ZMod p)` values. -/
 private def GeneralNoncommABPData.mul (p : ℕ) [Fact p.Prime]
-    (A B : GeneralNoncommABPData p) : GeneralNoncommABPData p where
+    (A B : GeneralNoncommABPData (ZMod p)) : GeneralNoncommABPData (ZMod p) where
   numVars := A.numVars
   inner := A.inner + B.inner + 1
   constRows := mulMat p A.inner B.inner A.constRows B.constRows
   varMats := (List.range A.numVars).map fun x =>
     mulMat p A.inner B.inner (A.varMats.getD x []) (B.varMats.getD x [])
 
-/-- One RPN stack-machine step constructing `GeneralNoncommABPData p` over `n` variables. -/
+/-- One RPN stack-machine step constructing `GeneralNoncommABPData (ZMod p)` over `n` variables. -/
 private def rpnDataStep (p : ℕ) [Fact p.Prime] (n : ℕ)
-    (stk : List (GeneralNoncommABPData p)) (tok : NoncommFormulaToken p) :
-    List (GeneralNoncommABPData p) :=
+    (stk : List (GeneralNoncommABPData (ZMod p))) (tok : NoncommFormulaToken p) :
+    List (GeneralNoncommABPData (ZMod p)) :=
   let dummy := GeneralNoncommABPData.ofConst p n 0
   if tok.kind == 0 then
     GeneralNoncommABPData.ofVar p n tok.varIdx :: stk
@@ -356,7 +357,7 @@ private def rpnDataStep (p : ℕ) [Fact p.Prime] (n : ℕ)
   else if tok.kind == 2 then
     if !stk.isEmpty then
       if !stk.tail.isEmpty then
-        GeneralNoncommABPData.add p (stk.tail.headD dummy) (stk.headD dummy) :: stk.tail.tail
+        GeneralNoncommABPData.add (stk.tail.headD dummy) (stk.headD dummy) :: stk.tail.tail
       else stk
     else stk
   else
@@ -366,9 +367,9 @@ private def rpnDataStep (p : ℕ) [Fact p.Prime] (n : ℕ)
       else stk
     else stk
 
-/-- Evaluate an RPN token list into a stack of `GeneralNoncommABPData p`. -/
+/-- Evaluate an RPN token list into a stack of `GeneralNoncommABPData (ZMod p)`. -/
 private def evalRPN (p : ℕ) [Fact p.Prime] (n : ℕ)
-    (toks : List (NoncommFormulaToken p)) : List (GeneralNoncommABPData p) :=
+    (toks : List (NoncommFormulaToken p)) : List (GeneralNoncommABPData (ZMod p)) :=
   toks.foldl (rpnDataStep p n) []
 
 /-- Polynomial-time decider for `NoncommFormulaPIT` on RPN token streams. -/
@@ -392,7 +393,7 @@ section FormulaCorrectness
 variable {p : ℕ} [Fact p.Prime]
 
 private theorem mat2_upperTri {a b c d : ZMod p} (ha : a = 0) (hc : c = 0) (hd : d = 0) :
-    ZModUpperTriMat p 2 [[a, b], [c, d]] := by
+    UpperTriMat 2 [[a, b], [c, d]] := by
   refine ⟨rfl, fun r hr => ?_, fun i j hi hj => ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl <;> rfl
@@ -416,10 +417,10 @@ private theorem ofVar_wellFormed (n v : ℕ) :
     split_ifs <;> exact mat2_upperTri rfl rfl rfl
 
 private theorem mulMat_upperTri (n1 n2 : ℕ) (M₁ M₂ : List (List (ZMod p))) :
-    ZModUpperTriMat p (n1 + n2 + 1 + 2) (mulMat p n1 n2 M₁ M₂) :=
+    UpperTriMat (n1 + n2 + 1 + 2) (mulMat p n1 n2 M₁ M₂) :=
   upperTriMat_of_ite_lt (n1 + n2 + 3) _ fun _ _ _ hji => by simp [mulMatEntry, not_lt.mpr hji]
 
-private theorem mul_wellFormed (A B : GeneralNoncommABPData p) :
+private theorem mul_wellFormed (A B : GeneralNoncommABPData (ZMod p)) :
     (GeneralNoncommABPData.mul p A B).WellFormed :=
   wellFormed_of_upperTri (mulMat_upperTri _ _ _ _) fun _ => mulMat_upperTri _ _ _ _
 
@@ -439,7 +440,8 @@ private theorem toGeneralNoncommABP_ofConst_eq (n : ℕ) (c : ZMod p) :
   refine GeneralNoncommABP.ext_fields rfl (fun i j => mat2_entry_eq c i j) fun x i j => ?_
   change Fin n at x
   change Fin 2 at i j
-  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofConst,
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP,
+    GeneralNoncommABPData.toGeneralNoncommABPWith, id_eq, GeneralNoncommABPData.ofConst,
     GeneralNoncommABP.ofConst, Matrix.of_apply, Matrix.zero_apply]
   have hrep : (List.replicate n [[(0 : ZMod p), 0], [0, 0]]).getD x.val [] =
       [[(0 : ZMod p), 0], [0, 0]] := by
@@ -454,7 +456,8 @@ private theorem toGeneralNoncommABP_ofVar_eq (n : ℕ) (x : Fin n) :
     (fun i j => (mat2_entry_eq (p := p) 0 i j).trans (ite_self 0)) fun y i j => ?_
   change Fin n at y
   change Fin 2 at i j
-  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.ofVar,
+  dsimp only [GeneralNoncommABPData.toGeneralNoncommABP,
+    GeneralNoncommABPData.toGeneralNoncommABPWith, id_eq, GeneralNoncommABPData.ofVar,
     GeneralNoncommABP.ofVar, Matrix.of_apply]
   rw [getD_range_map_lt _ _ y.isLt]
   by_cases hyx : y = x
@@ -503,7 +506,7 @@ private theorem toGeneralNoncommABP_mul_eq (n iA iB : ℕ)
 
 private theorem toRPN_foldl_rpnDataStep {n : ℕ}
     (f : Cslib.Circuits.Formula (Cslib.Circuits.arithSignature (ZMod p)) n)
-    (stk : List (GeneralNoncommABPData p)) :
+    (stk : List (GeneralNoncommABPData (ZMod p))) :
     ∃ (i : ℕ) (c : List (List (ZMod p))) (v : List (List (List (ZMod p)))),
       f.toRPN.foldl (rpnDataStep p n) stk = GeneralNoncommABPData.mk n i c v :: stk ∧
       (GeneralNoncommABPData.mk n i c v).WellFormed ∧
@@ -530,7 +533,7 @@ private theorem toRPN_foldl_rpnDataStep {n : ℕ}
       obtain ⟨i2, c2, v2, h2, hok2, hp2⟩ := ih 1 (GeneralNoncommABPData.mk n i1 c1 v1 :: stk)
       let A := GeneralNoncommABPData.mk n i1 c1 v1
       let B := GeneralNoncommABPData.mk n i2 c2 v2
-      let G := A.add p B
+      let G := A.add B
       refine ⟨G.inner, G.constRows, G.varMats, ?_, GeneralNoncommABPData.add_wellFormed A B, ?_⟩
       · simp only [Cslib.Circuits.Formula.toRPN, List.foldl_append, h1, h2]
         rfl
@@ -599,14 +602,14 @@ attribute [local fun_prop] polytime_getElem?_getD polytime_list_decide_eq_nil
   generalAdd_polyTime razShpilkaGeneralDataIsZero_polyTime razShpilkaGeneralDataEquiv_polyTime
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  encGeneralNoncommABPData_mk_polyTime encGeneralNoncommABPPairData_mk_polyTime
+  encGeneralNoncommABPDataWith_mk_polyTime encGeneralNoncommABPPairDataWith_mk_polyTime
 
 /-- Leading quadratic coefficient in the encoded bit-length bound for an `m × m` `ZMod p` matrix. -/
 private abbrev zmodMatUnitBound (p : ℕ) [Fact p.Prime] : ℕ :=
   2 * zmodListUnitBound p + 1
 
 /-- Leading quadratic coefficient in the encoded bit-length bound for
-`GeneralNoncommABPData p`. -/
+`GeneralNoncommABPData (ZMod p)`. -/
 private abbrev abpDataQuadConst (p : ℕ) [Fact p.Prime] : ℕ :=
   2 * zmodMatUnitBound p + 3
 
@@ -621,7 +624,7 @@ private theorem ofConst_polyTime {α : Type} {encIn : α ↪ List Bool}
 
 @[local fun_prop]
 private theorem generalMul_polyTime {α : Type} {encIn : α ↪ List Bool}
-    {A B : α → GeneralNoncommABPData p}
+    {A B : α → GeneralNoncommABPData (ZMod p)}
     (hA : ComputableInPolyTime A encIn (encGeneralNoncommABPData p))
     (hB : ComputableInPolyTime B encIn (encGeneralNoncommABPData p)) :
     ComputableInPolyTime (fun x => GeneralNoncommABPData.mul p (A x) (B x))
@@ -659,25 +662,26 @@ private theorem list_enc_sum_le {α : Type*} (e : α ↪ List Bool) (f : α → 
 
 /-- Stack invariant preserved across `rpnDataStep`: every ABP on the stack is well-formed over
 `n` variables, and the total vertex count grows by at most `2` per token. -/
-private structure RPNStackInv (p n m : ℕ) (stk : List (GeneralNoncommABPData p)) : Prop where
+private structure RPNStackInv (p n m : ℕ) (stk : List (GeneralNoncommABPData (ZMod p))) : Prop where
   wellFormed : ∀ G ∈ stk, G.WellFormed
   numVars_eq : ∀ G ∈ stk, G.numVars = n
   vertexSum_le : (stk.map fun G => G.inner + 2).sum ≤ 2 * m
 
 private theorem rpnDataStep_invariant_step {m n : ℕ}
-    {stk : List (GeneralNoncommABPData p)} {tok : NoncommFormulaToken p}
+    {stk : List (GeneralNoncommABPData (ZMod p))} {tok : NoncommFormulaToken p}
     (hstk : RPNStackInv p n m stk) :
     RPNStackInv p n (m + 1) (rpnDataStep p n stk tok) := by
   have hsum := hstk.vertexSum_le
   -- Shared invariant update for leaf pushes (`ofVar` and `ofConst`)
-  have hleaf : ∀ (G : GeneralNoncommABPData p),
+  have hleaf : ∀ (G : GeneralNoncommABPData (ZMod p)),
       G.WellFormed → G.numVars = n → G.inner = 0 → RPNStackInv p n (m + 1) (G :: stk) :=
     fun G hwf hnv hin =>
       ⟨fun H hH => (List.mem_cons.mp hH).elim (fun h => h ▸ hwf) (hstk.wellFormed H),
         fun H hH => (List.mem_cons.mp hH).elim (fun h => h ▸ hnv) (hstk.numVars_eq H),
         by simp only [List.map_cons, List.sum_cons, hin]; omega⟩
   -- Shared invariant update for binary stack operations (`add` and `mul`)
-  have hbin : ∀ (op : GeneralNoncommABPData p → GeneralNoncommABPData p → GeneralNoncommABPData p),
+  have hbin : ∀ (op : GeneralNoncommABPData (ZMod p) → GeneralNoncommABPData (ZMod p) →
+        GeneralNoncommABPData (ZMod p)),
       (∀ A B, (op A B).WellFormed) → (∀ A B, (op A B).numVars = A.numVars) →
       (∀ A B, (op A B).inner ≤ A.inner + B.inner + 1) →
       !stk.isEmpty = true → !stk.tail.isEmpty = true →
@@ -702,7 +706,7 @@ private theorem rpnDataStep_invariant_step {m n : ℕ}
   split_ifs
   · exact hleaf _ (ofVar_wellFormed n tok.varIdx) rfl rfl
   · exact hleaf _ (ofConst_wellFormed n tok.coeff) rfl rfl
-  · exact hbin (GeneralNoncommABPData.add p) GeneralNoncommABPData.add_wellFormed
+  · exact hbin (GeneralNoncommABPData.add) GeneralNoncommABPData.add_wellFormed
       (fun _ _ => rfl) (fun A B => by dsimp only [GeneralNoncommABPData.add]; omega)
       (by assumption) (by assumption)
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
@@ -714,7 +718,7 @@ private theorem rpnDataStep_invariant_step {m n : ℕ}
   · exact ⟨hstk.wellFormed, hstk.numVars_eq, by omega⟩
 
 private theorem length_encZModMat_le {m : ℕ} {M : List (List (ZMod p))}
-    (hM : ZModUpperTriMat p m M) :
+    (hM : UpperTriMat m M) :
     (encZModMat p M).length ≤ zmodMatUnitBound p * m ^ 2 := by
   have hmat := length_encList_list_zmod_le M (fun r hr => (hM.row_length_eq r hr).le)
   rw [hM.length_eq] at hmat
@@ -722,7 +726,7 @@ private theorem length_encZModMat_le {m : ℕ} {M : List (List (ZMod p))}
   dsimp only [zmodMatUnitBound]
   nlinarith
 
-private theorem length_encGeneralNoncommABPData_le {n : ℕ} {G : GeneralNoncommABPData p}
+private theorem length_encGeneralNoncommABPData_le {n : ℕ} {G : GeneralNoncommABPData (ZMod p)}
     (hG : G.WellFormed) (hn : G.numVars = n) :
     (encGeneralNoncommABPData p G).length ≤
       abpDataQuadConst p * (n + 1) * (G.inner + 2) ^ 2 + 2 * (n + 1) + 4 := by
@@ -738,7 +742,7 @@ private theorem length_encGeneralNoncommABPData_le {n : ℕ} {G : GeneralNoncomm
         have hm1 : 1 ≤ m ^ 2 := Nat.one_le_pow 2 m (by omega)
         nlinarith
     simpa [List.map_const', hG.varMats_length, hn] using hvsum
-  rw [encGeneralNoncommABPData_apply]
+  rw [encGeneralNoncommABPData, encGeneralNoncommABPDataWith_apply]
   simp only [length_encProd, encUnary_apply, List.length_replicate, hn]
   have hm_ge : G.inner ≤ m := by omega
   have hm_sq : m ≤ m ^ 2 := Nat.le_self_pow (by omega : 2 ≠ 0) m
@@ -746,7 +750,7 @@ private theorem length_encGeneralNoncommABPData_le {n : ℕ} {G : GeneralNoncomm
   rw [hquad]
   nlinarith
 
-private theorem length_encABPList_le {n : ℕ} {stk : List (GeneralNoncommABPData p)} {M : ℕ}
+private theorem length_encABPList_le {n : ℕ} {stk : List (GeneralNoncommABPData (ZMod p))} {M : ℕ}
     (hstk : RPNStackInv p n M stk) :
     (encABPList p stk).length ≤
       8 * abpDataQuadConst p * (n + 1) * M ^ 2 + 8 * (n + 1) * M + 18 * M := by

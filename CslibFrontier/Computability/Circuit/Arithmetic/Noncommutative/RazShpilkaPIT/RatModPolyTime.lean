@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Ra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Algebra.Field.ZMod
-import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.GeneralPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Mod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
@@ -39,7 +39,8 @@ equivalence over `ℚ`:
 * **Runtime-`p` modular layered Raz–Shpilka engine**: `razShpilkaNatIsZero`,
   `razShpilkaNatIsZero_eq`, and `razShpilkaNatIsZero_polyTime`, specializing
   `RazShpilkaPIT.Layered`'s `basisReduceWith` via `BinaryGcd.modInv` and
-  `Complexity.PolyTime.Rat.Mod` on unary residues `< max p 1`.
+  `Complexity.PolyTime.Rat.Mod` on unary residues `< max p 1`, together with `matMulNat` and
+  `constClosureNat` specializing `matMulWith` and `constClosureWith` via `natModBasisOps`.
 -/
 
 public section
@@ -894,5 +895,162 @@ theorem razShpilkaNatIsZero_polyTime {α : Type} {encIn : α ↪ List Bool}
 end NatModPolyTime
 
 end NatModEngine
+
+/-! ### Part 3: Runtime-modulus `ℕ` matrix multiplication and Horner closure -/
+
+section NatModMatrixOps
+
+/-- Runtime-`p` modular matrix multiplication on `m × m` unary `ℕ` matrices, specializing
+`matMulWith` with `natModBasisOps p`. -/
+def matMulNat (p m : ℕ) (A B : List (List ℕ)) : List (List ℕ) :=
+  matMulWith (natModBasisOps p) m A B
+
+/-- Runtime-`p` modular constant-path closure `I + C + … + C^(m - 1)` on an `m × m` matrix,
+specializing `constClosureWith` with `natModBasisOps p` (for `m = 0`, returns `[]`). -/
+def constClosureNat (p m : ℕ) (C : List (List ℕ)) : List (List ℕ) :=
+  constClosureWith (natModBasisOps p) m C
+
+/-- Entrywise correspondence between `matMulNat` and matrix multiplication over `ZMod p`. -/
+theorem matMulNat_entry {p m : ℕ} [NeZero p] (A B : List (List ℕ))
+    {i j : ℕ} (hi : i < m) (hj : j < m) :
+    (((matMulNat p m A B).getD i []).getD j 0 : ZMod p) =
+      ∑ k : Fin m, ((A.getD i []).getD k.val 0 : ZMod p) *
+        ((B.getD k.val []).getD j 0 : ZMod p) :=
+  matMulWith_entry (natModBasisOps p) (Nat.cast : ℕ → ZMod p) Nat.cast_zero
+    natCast_natModAdd natCast_natModMul A B hi hj
+
+/-- Entrywise correspondence between `constClosureNat p m Cnat` and `∑ r ∈ range m, C ^ r`. -/
+theorem constClosureNat_entry {p m : ℕ} [NeZero p] {Cnat : List (List ℕ)}
+    {C : Matrix (Fin m) (Fin m) (ZMod p)}
+    (hC : ∀ u v : Fin m, ((Cnat.getD u.val []).getD v.val 0 : ZMod p) = C u v)
+    (i j : Fin m) :
+    (((constClosureNat p m Cnat).getD i.val []).getD j.val 0 : ZMod p) =
+      (∑ r ∈ Finset.range m, C ^ r) i j :=
+  constClosureWith_entry (natModBasisOps p) (Nat.cast : ℕ → ZMod p) Nat.cast_zero
+    (by simp [natModBasisOps, Nat.max_eq_left (NeZero.one_le (n := p)), ZMod.natCast_mod])
+    natCast_natModAdd natCast_natModMul hC m i j
+
+/-- Every in-bounds entry of `constClosureNat p m Cnat` is strictly below `p`. -/
+theorem constClosureNat_entry_lt {p m : ℕ} (hp : 0 < p) (Cnat : List (List ℕ))
+    {i j : ℕ} (hi : i < m) (hj : j < m) :
+    ((constClosureNat p m Cnat).getD i []).getD j 0 < p := by
+  obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0)
+  dsimp only [constClosureNat, constClosureWith]
+  rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
+    constClosureStepWith, matAddWith, getD_range_map_lt _ _ hi, getD_range_map_lt _ _ hj]
+  exact (Nat.mod_lt _ (by omega : 0 < max p 1)).trans_eq (Nat.max_eq_left hp)
+
+-- Tightness witness at composite modulus `p = 4` (no `[Fact p.Prime]` needed).
+private example (A B Cnat : List (List ℕ)) (C : Matrix (Fin 2) (Fin 2) (ZMod 4))
+    (hC : ∀ u v : Fin 2, ((Cnat.getD u.val []).getD v.val 0 : ZMod 4) = C u v) :
+    (((matMulNat 4 2 A B).getD 0 []).getD 1 0 : ZMod 4) =
+        ∑ k : Fin 2, ((A.getD 0 []).getD k.val 0 : ZMod 4) *
+          ((B.getD k.val []).getD 1 0 : ZMod 4) ∧
+      (((constClosureNat 4 2 Cnat).getD 0 []).getD 1 0 : ZMod 4) =
+        (∑ r ∈ Finset.range 2, C ^ r) 0 1 ∧
+      ((constClosureNat 4 2 Cnat).getD 0 []).getD 1 0 < 4 :=
+  ⟨matMulNat_entry A B (by decide) (by decide),
+    constClosureNat_entry hC 0 1,
+    constClosureNat_entry_lt (by decide) Cnat (by decide) (by decide)⟩
+
+section NatModMatrixPolyTime
+
+open ComputableInPolyTime
+
+attribute [local fun_prop] polytime_getElem?_getD natModAdd_polyTime natModMul_polyTime
+
+/-- Polynomial-time computability of `matMulNat`. -/
+@[local fun_prop]
+theorem matMulNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
+    {A B : α → List (List ℕ)}
+    (hp : ComputableInPolyTime p encIn encUnary)
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hA : ComputableInPolyTime A encIn encUnaryMat)
+    (hB : ComputableInPolyTime B encIn encUnaryMat) :
+    ComputableInPolyTime (fun z => matMulNat (p z) (m z) (A z) (B z)) encIn encUnaryMat := by
+  let encPar := encProd (encProd encUnaryMat encUnaryMat) (encProd encUnary encUnary)
+  let term : ℕ → (List (List ℕ) × List (List ℕ)) × ℕ × ℕ → ℕ → ℕ :=
+    fun p par k => natModMul p ((par.1.1.getD par.2.1 []).getD k 0)
+      ((par.1.2.getD k []).getD par.2.2 0)
+  have hterm : ComputableInPolyTime (fun q => term q.1.1 q.1.2 q.2)
+      (encProd (encProd encUnary encPar) encUnary) encUnary := by
+    dsimp only [term]
+    polytime
+  let encQ := encProd (encProd encIn encUnary) encUnary
+  have hπ : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => q.1.1) encQ encIn := by polytime [encQ]
+  have hij : ComputableInPolyTime (fun q : (α × ℕ) × ℕ => (q.1.2, q.2)) encQ
+      (encProd encUnary encUnary) := by polytime [encQ]
+  have hent : ComputableInPolyTime
+      (fun q : (α × ℕ) × ℕ =>
+        matMulEntryWith (natModBasisOps (p q.1.1)) (m q.1.1) (A q.1.1) (B q.1.1) q.1.2 q.2)
+      encQ encUnary :=
+    (foldl_natModAdd_polyTime term (hp.comp hπ) (((hA.comp hπ).prod (hB.comp hπ)).prod hij)
+      (ComputableInPolyTime.range.comp (hm.comp hπ)) hterm).of_enc_eq
+      fun _ => by dsimp only [term, matMulEntryWith, natModBasisOps, Function.comp_apply]
+  unfold matMulNat matMulWith
+  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hm)
+    (ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range.comp (hm.comp (ComputableInPolyTime.fst encIn encUnary))) hent)
+
+/-- Polynomial-time computability of `constClosureNat`. -/
+@[local fun_prop]
+theorem constClosureNat_polyTime {α : Type} {encIn : α ↪ List Bool} {p m : α → ℕ}
+    {C : α → List (List ℕ)}
+    (hp : ComputableInPolyTime p encIn encUnary)
+    (hm : ComputableInPolyTime m encIn encUnary)
+    (hC : ComputableInPolyTime C encIn encUnaryMat) :
+    ComputableInPolyTime (fun z => constClosureNat (p z) (m z) (C z)) encIn encUnaryMat := by
+  let encPar := encProd (encProd encUnary encUnary) encUnaryMat
+  let encTop := encProd encPar encUnary
+  let inv : ((ℕ × ℕ) × List (List ℕ)) × ℕ → List (List ℕ) → Prop := fun q T =>
+    T.length ≤ q.1.1.2 ∧ ∀ r ∈ T, r.length ≤ q.1.1.2 ∧ ∀ y ∈ r, y ≤ q.1.1.1
+  have hstep : ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ)) × List (List ℕ)) × ℕ =>
+        constClosureStepWith (natModBasisOps q.1.1.1.1) q.1.1.1.2 q.1.1.2 q.1.2 q.2)
+      (encProd (encProd encPar encUnaryMat) encUnary) encUnaryMat := by
+    change ComputableInPolyTime
+      (fun q : (((ℕ × ℕ) × List (List ℕ)) × List (List ℕ)) × ℕ =>
+        matAddWith (natModBasisOps q.1.1.1.1) q.1.1.1.2
+          (matIdWith (natModBasisOps q.1.1.1.1) q.1.1.1.2)
+          (matMulNat q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2))
+      (encProd (encProd encPar encUnaryMat) encUnary) encUnaryMat
+    dsimp only [matAddWith, matIdWith, natModBasisOps]
+    polytime
+  have hfold : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × List (List ℕ)) × ℕ =>
+        (List.range q.2).foldl
+          (constClosureStepWith (natModBasisOps q.1.1.1) q.1.1.2 q.1.2)
+          (matZeroWith (natModBasisOps q.1.1.1) q.1.1.2))
+      encTop encUnaryMat := by
+    refine ComputableInPolyTime.foldlWith_inv (encIn := encTop) (encP := encPar)
+      (encA := encUnary) (encB := encUnaryMat) (encL := encList encUnary)
+      (par := Prod.fst) (list := fun q => List.range q.2)
+      (init := fun q => matZeroWith (natModBasisOps q.1.1.1) q.1.1.2)
+      (step := fun par T k => constClosureStepWith (natModBasisOps par.1.1) par.1.2 par.2 T k)
+      (by polytime) (by polytime) (by polytime [matZeroWith, natModBasisOps]) hstep inv ?_ ?_
+      (PolyBounded.of_forall_le 8 3 fun _ => le_rfl) ?_
+    · intro q
+      refine ⟨by simp [matZeroWith], fun r hr => ?_⟩
+      obtain ⟨_, rfl⟩ := List.mem_replicate.mp hr
+      refine ⟨by simp, fun y hy => by simp [(List.mem_replicate.mp hy).2, natModBasisOps]⟩
+    · intro q T k _ _
+      refine ⟨by simp [constClosureStepWith, matAddWith], fun r hr => ?_⟩
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
+      refine ⟨by simp, fun y hy => ?_⟩
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hy
+      exact natModAdd_le _ _ _
+    · intro q T hinv
+      set L := (encTop q).length
+      have hp_le : q.1.1.1 ≤ L := by enc_len [L, encTop, encPar]
+      have hm_le : q.1.1.2 ≤ L := by enc_len [L, encTop, encPar]
+      have hlen := length_encList_le_mul (encList encUnary) (hinv.1.trans hm_le) fun r hr =>
+        length_encList_unary_le ((hinv.2 r hr).1.trans hm_le)
+          fun y hy => ((hinv.2 r hr).2 y hy).trans hp_le
+      nlinarith
+  exact (hfold.comp ((hp.prod hm).prod hC |>.prod hm)).of_enc_eq fun _ => rfl
+
+end NatModMatrixPolyTime
+
+end NatModMatrixOps
 
 end Cslib.Circuits.Arithmetic

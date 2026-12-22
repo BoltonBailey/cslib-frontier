@@ -599,7 +599,8 @@ private theorem freeMonoid_ne_of_length_ne {u v : FreeMonoid X}
     (h : u.toList.length ≠ v.toList.length) : u ≠ v :=
   fun heq => h (congrArg (fun w : FreeMonoid X => w.toList.length) heq)
 
-private theorem coeff_one_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
+/-- Constant-word coefficient of a left multiplication by an edge affine form. -/
+theorem coeff_one_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
     (i k : Fin (A.inner + 2)) (q : FreeAlgebra R X) :
     coeff (1 : FreeMonoid X) (A.edge i k * q) =
       A.constWeight i k * coeff (1 : FreeMonoid X) q := by
@@ -610,7 +611,8 @@ private theorem coeff_one_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
   change A.varWeight x i k • (coeff (1 : FreeMonoid X) (ι R x) * coeff (1 : FreeMonoid X) q) = 0
   rw [coeff_ι, Finsupp.single_eq_of_ne (freeMonoid_ne_of_length_ne (by simp)), zero_mul, smul_zero]
 
-private theorem coeff_of_mul_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
+/-- Nonempty-word coefficient of a left multiplication by an edge affine form. -/
+theorem coeff_of_mul_edge_mul [Fintype X] (A : GeneralNoncommABP R X)
     (i k : Fin (A.inner + 2)) (q : FreeAlgebra R X) (x : X) (w : FreeMonoid X) :
     coeff (FreeMonoid.of x * w) (A.edge i k * q) =
       A.constWeight i k * coeff (FreeMonoid.of x * w) q + A.varWeight x i k * coeff w q := by

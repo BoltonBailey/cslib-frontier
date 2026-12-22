@@ -32,8 +32,8 @@ coefficient-parametric layered ABP serialization and block-subtraction machinery
 `RazShpilkaPIT.LayeredPolyTime`, the shared rational modular reduction `ratToMod` in
 `Complexity.PolyTime.Rat.Mod`, and the runtime-modulus engine in `RazShpilkaPIT.RatModPolyTime`.
 Equivalence (`NoncommABPEquivRat`) applies to well-formed layered pairs sharing variable count and
-homogeneous degree. General (unlayered) rational ABPs and rational non-commutative formulas remain
-tracked in `#891`.
+homogeneous degree. Rational non-commutative formulas remain tracked in `#891` (see
+`RazShpilkaPIT.GeneralRatPolyTime` for general rational ABPs).
 
 ## Main definitions
 

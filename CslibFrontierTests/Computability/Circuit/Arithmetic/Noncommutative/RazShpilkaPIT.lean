@@ -15,8 +15,9 @@ public import Mathlib.Algebra.Field.ZMod
 
 Exercises `basisReduce`, layered `NoncommABP` PIT/equivalence and Nisan-optimal minimization,
 non-commutative formula PIT/equivalence (including non-commutativity `x₀ x₁ ≠ x₁ x₀`), `ZMod 2`
-`P`-membership theorems, and layered rational `ℚ` `P`-membership theorems (including degree-`0`
-acceptance and malformed-record rejection through the deciders) through the public API only.
+`P`-membership theorems, and layered and general rational `ℚ` `P`-membership theorems (including
+degree-`0` / `inner = 0` boundary cases and malformed-record rejection through the deciders)
+through the public API only.
 -/
 
 public section
@@ -418,5 +419,149 @@ example :
     intro h
     exact absurd h.1.width_zero (by decide)
   exact ⟨hdeg0_equiv, hdeg0_pit, hmal_pit, hmal_equiv⟩
+
+private def ratGeneralZeroABP : GeneralNoncommABPData ℚ where
+  numVars := 2
+  inner := 2
+  constRows := [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+  varMats :=
+    [ [[0, 1 / 2, -1 / 2, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+      [[0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 1], [0, 0, 0, 0]] ]
+
+private def ratGeneralX0X1ABP : GeneralNoncommABPData ℚ where
+  numVars := 2
+  inner := 1
+  constRows := [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  varMats :=
+    [ [[0, 1 / 2, 0], [0, 0, 0], [0, 0, 0]],
+      [[0, 0, 0], [0, 0, 1], [0, 0, 0]] ]
+
+private def ratGeneralX1X0ABP : GeneralNoncommABPData ℚ where
+  numVars := 2
+  inner := 1
+  constRows := [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+  varMats :=
+    [ [[0, 0, 0], [0, 0, 1], [0, 0, 0]],
+      [[0, 1 / 2, 0], [0, 0, 0], [0, 0, 0]] ]
+
+private def ratGeneralConstX0ABP : GeneralNoncommABPData ℚ where
+  numVars := 2
+  inner := 1
+  constRows := [[0, 1 / 2, 0], [0, 0, 0], [0, 0, 0]]
+  varMats :=
+    [ [[0, 0, 0], [0, 0, 1], [0, 0, 0]],
+      [[0, 0, 0], [0, 0, 0], [0, 0, 0]] ]
+
+private def ratGeneralDirectX0ABP : GeneralNoncommABPData ℚ where
+  numVars := 2
+  inner := 0
+  constRows := [[0, 0], [0, 0]]
+  varMats :=
+    [ [[0, 1 / 2], [0, 0]],
+      [[0, 0], [0, 0]] ]
+
+private theorem generalRat_wellFormed_of_decide (G : GeneralNoncommABPData ℚ)
+    (h : G.checkWellFormed = true := by decide) : G.WellFormed :=
+  G.checkWellFormed_eq_true_iff.mp h
+
+private theorem ratGeneralZeroABP_poly : ratGeneralZeroABP.toGeneralNoncommABP.polynomial = 0 := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralZeroABP.toGeneralNoncommABP
+  let E : Matrix (Fin 4) (Fin 4) (FreeAlgebra ℚ (Fin 2)) := G.edgeMatrix
+  have hE : ∀ i j : Fin 4, E i j = G.edge ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := fun _ _ => rfl
+  change (∑ r ∈ Finset.range 4, E ^ r) 0 (Fin.last 3) = 0
+  rw [Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_succ,
+    Finset.sum_range_one]
+  suffices hcancel : (1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) +
+      (-1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1) = 0 by
+    simpa [pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_four, hE,
+      GeneralNoncommABP.edge, G, ratGeneralZeroABP,
+      GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.toGeneralNoncommABPWith,
+      Fin.sum_univ_two] using hcancel
+  rw [← add_smul]
+  norm_num
+
+private theorem ratGeneralX0X1_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX0X1ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (0 : Fin 2) * ι ℚ 1)) := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralX0X1ABP.toGeneralNoncommABP
+  let E : Matrix (Fin 3) (Fin 3) (FreeAlgebra ℚ (Fin 2)) := G.edgeMatrix
+  have hE : ∀ i j : Fin 3, E i j = G.edge ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := fun _ _ => rfl
+  change (∑ r ∈ Finset.range 3, E ^ r) 0 (Fin.last 2) = _
+  rw [Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_three, hE,
+    GeneralNoncommABP.edge, G, ratGeneralX0X1ABP,
+    GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.toGeneralNoncommABPWith,
+    Fin.sum_univ_two]
+
+private theorem ratGeneralX1X0_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralX1X0ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • (ι ℚ (1 : Fin 2) * ι ℚ 0)) := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralX1X0ABP.toGeneralNoncommABP
+  let E : Matrix (Fin 3) (Fin 3) (FreeAlgebra ℚ (Fin 2)) := G.edgeMatrix
+  have hE : ∀ i j : Fin 3, E i j = G.edge ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := fun _ _ => rfl
+  change (∑ r ∈ Finset.range 3, E ^ r) 0 (Fin.last 2) = _
+  rw [Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_three, hE,
+    GeneralNoncommABP.edge, G, ratGeneralX1X0ABP,
+    GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.toGeneralNoncommABPWith,
+    Fin.sum_univ_two]
+
+private theorem ratGeneralConstX0_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralConstX0ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • ι ℚ (0 : Fin 2)) := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralConstX0ABP.toGeneralNoncommABP
+  let E : Matrix (Fin 3) (Fin 3) (FreeAlgebra ℚ (Fin 2)) := G.edgeMatrix
+  have hE : ∀ i j : Fin 3, E i j = G.edge ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := fun _ _ => rfl
+  change (∑ r ∈ Finset.range 3, E ^ r) 0 (Fin.last 2) = _
+  rw [Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_three, hE,
+    GeneralNoncommABP.edge, G, ratGeneralConstX0ABP,
+    GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.toGeneralNoncommABPWith,
+    Algebra.smul_def, Fin.sum_univ_two]
+
+private theorem ratGeneralDirectX0_poly :
+    GeneralNoncommABP.polynomial (R := ℚ) (X := Fin 2) ratGeneralDirectX0ABP.toGeneralNoncommABP =
+      ((1 / 2 : ℚ) • ι ℚ (0 : Fin 2)) := by
+  let G : GeneralNoncommABP ℚ (Fin 2) := ratGeneralDirectX0ABP.toGeneralNoncommABP
+  let E : Matrix (Fin 2) (Fin 2) (FreeAlgebra ℚ (Fin 2)) := G.edgeMatrix
+  have hE : ∀ i j : Fin 2, E i j = G.edge ⟨i.val, i.isLt⟩ ⟨j.val, j.isLt⟩ := fun _ _ => rfl
+  change (∑ r ∈ Finset.range 2, E ^ r) 0 (Fin.last 1) = _
+  rw [Matrix.sum_apply, Finset.sum_range_succ, Finset.sum_range_one]
+  simp [pow_succ, Matrix.one_apply, Matrix.mul_apply, Fin.sum_univ_two, hE,
+    GeneralNoncommABP.edge, G, ratGeneralDirectX0ABP,
+    GeneralNoncommABPData.toGeneralNoncommABP, GeneralNoncommABPData.toGeneralNoncommABPWith]
+
+-- Serialized general rational ABP PIT/equivalence witnesses (cancellation, constant-edge closure
+-- equivalence, non-commutativity, malformed-matrix rejection) and `P` membership.
+example :
+    (∃ G, G ∈ GeneralNoncommABPPITRat) ∧
+      (∃ G, G.WellFormed ∧ G ∉ GeneralNoncommABPPITRat) ∧
+      (∃ P, P ∈ GeneralNoncommABPEquivRat) ∧
+      (∃ P, P.lhs.WellFormed ∧ P.rhs.WellFormed ∧ P ∉ GeneralNoncommABPEquivRat) ∧
+      razShpilkaGeneralRatDataIsZero ⟨1, 0, [[1, 0], [0, 0]], [[[0, 0], [0, 0]]]⟩ = false ∧
+      GeneralNoncommABPPITRat ∈ Cslib.Complexity.P encGeneralNoncommABPRatData ∧
+      GeneralNoncommABPEquivRat ∈ Cslib.Complexity.P encGeneralNoncommABPRatPairData := by
+  let posPair : GeneralNoncommABPPairData ℚ :=
+    ⟨2, 1, ratGeneralConstX0ABP.constRows, ratGeneralConstX0ABP.varMats,
+      0, ratGeneralDirectX0ABP.constRows, ratGeneralDirectX0ABP.varMats⟩
+  let negPair : GeneralNoncommABPPairData ℚ :=
+    ⟨2, 1, ratGeneralX0X1ABP.constRows, ratGeneralX0X1ABP.varMats,
+      1, ratGeneralX1X0ABP.constRows, ratGeneralX1X0ABP.varMats⟩
+  have hmal : razShpilkaGeneralRatDataIsZero ⟨1, 0, [[1, 0], [0, 0]], [[[0, 0], [0, 0]]]⟩ =
+      false := by
+    rw [Bool.eq_false_iff, ne_eq, razShpilkaGeneralRatDataIsZero_eq_true_iff]
+    intro h
+    exact absurd (h.1.constRows_upperTri.strictUpperTri 0 0 (by decide) le_rfl) (by decide)
+  exact ⟨⟨ratGeneralZeroABP, generalRat_wellFormed_of_decide _, ratGeneralZeroABP_poly⟩,
+    ⟨ratGeneralX0X1ABP, generalRat_wellFormed_of_decide _,
+      fun h => half_x0x1_ne_zero (ratGeneralX0X1_poly.symm.trans h.2)⟩,
+    ⟨posPair, generalRat_wellFormed_of_decide ratGeneralConstX0ABP,
+      generalRat_wellFormed_of_decide ratGeneralDirectX0ABP,
+      ratGeneralConstX0_poly.trans ratGeneralDirectX0_poly.symm⟩,
+    ⟨negPair, generalRat_wellFormed_of_decide ratGeneralX0X1ABP,
+      generalRat_wellFormed_of_decide ratGeneralX1X0ABP,
+      fun h => half_x0x1_ne_half_x1x0
+        ((ratGeneralX0X1_poly.symm.trans h.2.2).trans ratGeneralX1X0_poly)⟩,
+    hmal, generalNoncommABPPITRat_mem_P, generalNoncommABPEquivRat_mem_P⟩
 
 end CslibFrontierTests.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
