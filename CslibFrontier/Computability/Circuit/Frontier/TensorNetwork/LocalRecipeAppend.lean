@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeCompose
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRoutes
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedClaimAppend
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -26,10 +26,12 @@ the upper recipe. A lower hidden bit moves to its offset, and a lower received b
 bit `j` of the upper old output feeding that lower stage. A route lists the composite fields
 (each an upper field or a lower field) and the composite old outputs (each a lower old output).
 
-## Main result
+## Main results
 
 * `Recipe.Represents.append` assembles the hidden word, checks the label counts and
   verifies the routed fields and old outputs.
+* `Recipe.Represents.appendOfOrders` constructs the route and composite orders from the
+  stage representations and an arbitrary scalar bank of the composite.
 -/
 
 public section
@@ -270,6 +272,34 @@ def Represents.append {route : Route}
   «admit» z bits := (rb.append_admit_count ra z bits).1
   count z bits := (rb.append_admit_count ra z bits).2
   old := rb.append_old ra owners
+
+/-- Compose using the upper address order and the lexicographic order of the two ownership
+fibers. The decoder determines which fields must be read from a lower stage. -/
+def Represents.appendOfOrders
+    (bank : (a.append b earlierKey decode).ScalarBank v scalar)
+    (upper : Represents Rb b v bank.upper recOf lowerB orderB ownersB)
+    (lower : ∀ mid, Represents (lowerAt Ra (ownersB mid)) a mid.val (bank.lower mid)
+      (lowerB mid) (lowerA mid) (orderA mid) (ownersA mid)) :
+    let counts := fun i : Fin Rb.oldOut.length => (lowerAt Ra i).oldOut.length
+    let route := Route.ofOrders (decode v) orderB (fun mid => ownersB mid)
+      (fun mid lk => orderA mid lk) counts
+    let orderC : B v ≃ Fin (Rb.compose Ra route).fields.length :=
+      orderB.trans (finCongr (by simp [compose, route, Route.ofOrders]))
+    let ownersC : {u : V // (last ∘ first) u = v} ≃ Fin (Rb.compose Ra route).oldOut.length :=
+      (composeFiber first last v).trans ((Equiv.sigmaCongrRight ownersA).trans
+        ((Equiv.sigmaCongrLeft (β := fun i => Fin (counts i)) ownersB).trans
+          (finSigmaFinEquiv.trans (finCongr (by simp [compose, route, Route.ofOrders])))))
+    Represents (Rb.compose Ra route) (a.append b earlierKey decode) v bank recOf
+      (fun u => lowerA (composeFiber first last v u).1 (composeFiber first last v u).2)
+      orderC ownersC :=
+  let counts := fun i : Fin Rb.oldOut.length => (lowerAt Ra i).oldOut.length
+  ScalarBank.append_upper_lower bank ▸ upper.append lower
+    (fun key h => (Route.fields_ofOrders (decode v) orderB _ _ counts key).trans (by rw [h]; rfl))
+    (fun key mid lk h =>
+      (Route.fields_ofOrders (decode v) orderB _ _ counts key).trans (by rw [h]; rfl))
+    (fun u =>
+      let p := composeFiber first last v u
+      Route.old_ofOrders (decode v) orderB _ _ counts (ownersB p.1) (ownersA p.1 p.2))
 
 end Append
 
