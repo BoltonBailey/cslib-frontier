@@ -97,6 +97,15 @@ theorem uniformAt_toEuclideanLin_apply (x : X) (φ : EuclideanSpace ℂ (D × Ta
       (Fintype.card (V x) : ℂ)⁻¹ * ∑ v, φ.ofLp (d, update T x v) := by
   rw [Matrix.ofLp_toLpLin, uniformAt_mulVec]
 
+/-- At a uniform cell the slice is independent of the cell value. -/
+theorem slice_update_of_uniformAt {x : X} {ξ : EuclideanSpace ℂ (D × Table V)}
+    (h : (uniformAt V D x).toEuclideanLin ξ = ξ)
+    (T : Table V) (v : V x) : slice ξ (update T x v) = slice ξ T := by
+  ext d
+  rw [slice_apply, slice_apply, ← h, uniformAt_toEuclideanLin_apply,
+    uniformAt_toEuclideanLin_apply]
+  simp only [update_idem]
+
 theorem uniformAt_mul_self (x : X) : uniformAt V D x * uniformAt V D x = uniformAt V D x := by
   rw [uniformAt, onRegister_mul, plusProj_mul_self]
 
