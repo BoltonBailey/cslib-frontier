@@ -7,7 +7,10 @@ Authors: Karn Seth, Davide Paglieri
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.Quantum.GentleShadowTomography
 import CslibFrontier.Foundations.Quantum.ClassicalShadows
+import CslibFrontier.Foundations.Quantum.ClassicalShadows.Stabilizer
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 
 /-!
 # Classical Shadows Sharpness Boundary Witness
@@ -416,5 +419,246 @@ private theorem test_oblivious_shadow_schedule :
     (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num)
   exact ⟨one_le_shadowMedianRounds _ _, one_le_shadowBatchSize _ _, one_le_shadowBatchSize _ _,
     hp1.1, hp2.1, hp1.2, hl1.1, hl2.1, hl1.2⟩
+
+/-! ### General Unitary Ensemble, Stabilizer 3-Design, and Gentle Tomography Witnesses -/
+
+section ExtensionsTests
+
+open scoped MatrixOrder ComplexOrder
+
+private theorem test_general_shadowEnsemble_and_pauli_bridge :
+    pauliMeasurementUnitary .X ∈ Matrix.unitaryGroup Bool ℂ ∧
+      pauliMeasurementUnitary .Z ∈ Matrix.unitaryGroup Bool ℂ ∧
+      pauliMeasurementUnitary .X ≠ pauliMeasurementUnitary .Z ∧
+      (pauliShadowEnsemble (Fin 2)).IsTomographicallyComplete ∧
+      (pauliShadowEnsemble (Fin 2)).shadowNormSq (pauliShadowInvLinear (Fin 2))
+        (tracelessPart (pauliWordMatrix wIZ)) ≤ 3 ∧
+      2 ≤ pauliSixStateDesign.shadowNormSq (tracelessPart (pauliBasisMatrix .Z)) ∧
+      pauliSixStateDesign.shadowNormSq (tracelessPart (pauliBasisMatrix .Z)) ≤ 6 := by
+  have hneq : pauliMeasurementUnitary .X ≠ pauliMeasurementUnitary .Z := by
+    intro hXZ
+    have hconj : pureState (pauliEigenvec .X false) = pureState (pauliEigenvec .Z false) := by
+      rw [← pauliMeasurementUnitary_conj_single .X false, hXZ,
+        pauliMeasurementUnitary_conj_single .Z false]
+    have hEntry := congrFun (congrFun hconj false) true
+    simp only [pureState_pauliEigenvec, pauliBasisMatrix_X, pauliBasisMatrix_Z, ↓reduceIte,
+      Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, pauliX_apply, pauliZ_apply,
+      smul_eq_mul, Bool.false_eq_true] at hEntry
+    norm_num at hEntry
+  have hnorm_pauli :
+      (pauliShadowEnsemble (Fin 2)).shadowNormSq (pauliShadowInvLinear (Fin 2))
+        (tracelessPart (pauliWordMatrix wIZ)) ≤ 3 := by
+    have h := pauliShadowEnsemble_shadowNormSq_pauliWord_le wIZ (k := 1)
+      (by simp [wIZ, pauliWeight_fin2])
+    simpa only [pow_one] using h
+  have htp : tracelessPart (pauliBasisMatrix .Z) = pauliBasisMatrix .Z := by
+    rw [tracelessPart_eq, trace_pauliBasisMatrix, mul_zero, zero_smul, sub_zero]
+  have htr : (tracelessPart (pauliBasisMatrix .Z) * tracelessPart (pauliBasisMatrix .Z)).trace.re =
+      2 := by
+    rw [htp, trace_pauliBasisMatrix_mul]
+    simp
+  have hlow := pauliSixStateDesign.trace_sq_tracelessPart_le_shadowNormSq
+    (pauliBasisMatrix_isHermitian .Z)
+  have hhigh := pauliSixStateDesign.shadowNormSq_tracelessPart_le
+    (pauliBasisMatrix_isHermitian .Z)
+  rw [htr] at hlow hhigh
+  exact ⟨pauliMeasurementUnitary_mem .X, pauliMeasurementUnitary_mem .Z, hneq,
+    pauliShadowEnsemble_isTomographicallyComplete (Fin 2), hnorm_pauli, hlow, by linarith⟩
+
+private theorem test_stabilizer_shadow_witness :
+    let o : Fin 2 → Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ := ![pauliWordMatrix wIZ, obsSharp2]
+    let r := shadowMedianRounds 2 (1 / 10)
+    let K := shadowBatchSize (3 * 72) (1 / 2)
+    (stabilizerStatesProjective3Design 2).shadowNormSq (tracelessPart obsSharp2) ≤ 216 ∧
+      (∑ L : UnitStabilizerLabel 2,
+          (stabilizerStatesProjective3Design 2).toPOVM.densityProb ket00Density L *
+            ((obsSharp2 * (stabilizerStatesProjective3Design 2).snapshot L).trace.re -
+              (obsSharp2 * ket00Density).trace.re) ^ 2) ≤ 216 ∧
+      ((medianOfMeansPMF ((stabilizerStatesProjective3Design 2).toPOVM.measureDensity
+          ket00Density isDensityMatrix_ket00Density) r K).toOuterMeasure
+        {x | ∃ m : Fin 2,
+          (1 / 2 : ℝ) < |medianOfMeans (fun L =>
+              (o m * (stabilizerStatesProjective3Design 2).snapshot L).trace.re) x -
+            (o m * ket00Density).trace.re|}).toReal ≤ 1 / 10 ∧
+      (2 * r * K : ℝ) ≤ 252 * 72 * Real.log ((2 : ℝ) / (1 / 10)) / (1 / 2) ^ 2 := by
+  intro o r K
+  have hsn : (stabilizerStatesProjective3Design 2).shadowNormSq
+      (tracelessPart obsSharp2) ≤ 216 := by
+    have h := stabilizerShadow_shadowNormSq_le 2 isHermitian_obsSharp2
+    have htr : (tracelessPart obsSharp2 * tracelessPart obsSharp2).trace.re = 72 := by
+      rw [tracelessPart_obsSharp2, trace_sq_obsSharp2]
+      norm_num
+    linarith
+  have hvar := stabilizerShadow_var_le 2 isDensityMatrix_ket00Density isHermitian_obsSharp2
+  have htr : (tracelessPart obsSharp2 * tracelessPart obsSharp2).trace.re = 72 := by
+    rw [tracelessPart_obsSharp2, trace_sq_obsSharp2]
+    norm_num
+  have hB : ∀ m : Fin 2, (tracelessPart (o m) * tracelessPart (o m)).trace.re ≤ 72 := fun m => by
+    fin_cases m <;> dsimp [o]
+    · have hw : tracelessPart (pauliWordMatrix wIZ) = pauliWordMatrix wIZ := by
+        rw [tracelessPart_eq, trace_pauliWordMatrix_fin2, ite_eq_right (fun h => by
+          have := congr_fun h 1; simp [wIZ] at this)]
+        simp
+      rw [hw, trace_pauliWordMatrix_mul, ite_eq_left rfl, Fintype.card_fin]
+      norm_num
+    · rw [htr]
+  have hO : ∀ m : Fin 2, (o m).IsHermitian := fun m => by
+    fin_cases m
+    · exact isHermitian_pauliWordMatrix wIZ
+    · exact isHermitian_obsSharp2
+  have hsc := stabilizerShadow_sampleComplexity 2 ket00Density isDensityMatrix_ket00Density o hO hB
+    (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num : (0 : ℝ) < 1 / 10) (by norm_num) (by norm_num)
+  exact ⟨hsn, by linarith, hsc.1, hsc.2⟩
+
+private theorem convex_effect_isEffect {Λ : Matrix Bool Bool ℂ}
+    (hΛ : Λ.PosSemidef ∧ (1 - Λ).PosSemidef) {c : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1) :
+    (c • Λ + (1 - c) • (1 : Matrix Bool Bool ℂ)).PosSemidef ∧
+      (1 - (c • Λ + (1 - c) • (1 : Matrix Bool Bool ℂ))).PosSemidef := by
+  refine ⟨(hΛ.1.smul hc0).add (Matrix.PosSemidef.one.smul (sub_nonneg.mpr hc1)), ?_⟩
+  have h1 : 1 - (c • Λ + (1 - c) • (1 : Matrix Bool Bool ℂ)) = c • (1 - Λ) := by
+    ext a b
+    simp [Matrix.sub_apply, Matrix.one_apply, Complex.real_smul]
+    split_ifs <;> ring
+  rw [h1]
+  exact hΛ.2.smul hc0
+
+private theorem test_sequential_gentle_measurement_boundaries :
+    let e0 := pureState (pauliEigenvec .Z false)
+    let e1 := pureState (pauliEigenvec .Z true)
+    let eP := pureState (pauliEigenvec .X false)
+    let Λ₁ := (1 / 20 : ℝ) • e0 + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ)
+    let Λ₂ := (1 / 20 : ℝ) • eP + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ)
+    seqAcceptProb [e1, e0] e0 = 0 ∧
+      Λ₁ * Λ₂ ≠ Λ₂ * Λ₁ ∧
+      0 < seqAcceptProb [Λ₁, Λ₂] e0 ∧
+      IsDensityMatrix (postMeasureSeq [Λ₁, Λ₂] e0) ∧
+      traceDistance e0 (postMeasureSeq [Λ₁, Λ₂] e0) ≤ 4 * Real.sqrt (1 / 20) ∧
+      (2 : ℝ)⁻¹ * seqAcceptProb [Λ₁, Λ₂] e0 ≤
+        seqAcceptProb [Λ₁, Λ₂] ((2 : ℂ)⁻¹ • (1 : Matrix Bool Bool ℂ)) := by
+  intro e0 e1 eP Λ₁ Λ₂
+  have he0 : IsDensityMatrix e0 := isDensityMatrix_pureState (norm_pauliEigenvec .Z false)
+  have he1 : IsDensityMatrix e1 := isDensityMatrix_pureState (norm_pauliEigenvec .Z true)
+  have heP : IsDensityMatrix eP := isDensityMatrix_pureState (norm_pauliEigenvec .X false)
+  have he0_eff : e0.PosSemidef ∧ (1 - e0).PosSemidef :=
+    ⟨he0.posSemidef, isDensityMatrix_posSemidef_one_sub he0⟩
+  have he1_eff : e1.PosSemidef ∧ (1 - e1).PosSemidef :=
+    ⟨he1.posSemidef, isDensityMatrix_posSemidef_one_sub he1⟩
+  have heP_eff : eP.PosSemidef ∧ (1 - eP).PosSemidef :=
+    ⟨heP.posSemidef, isDensityMatrix_posSemidef_one_sub heP⟩
+  have h19 : (19 / 20 : ℝ) = 1 - 1 / 20 := by norm_num
+  have hΛ₁ : Λ₁.PosSemidef ∧ (1 - Λ₁).PosSemidef := by
+    change ((1 / 20 : ℝ) • e0 + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ)).PosSemidef ∧
+      (1 - ((1 / 20 : ℝ) • e0 + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ))).PosSemidef
+    rw [h19]
+    exact convex_effect_isEffect he0_eff (by norm_num) (by norm_num)
+  have hΛ₂ : Λ₂.PosSemidef ∧ (1 - Λ₂).PosSemidef := by
+    change ((1 / 20 : ℝ) • eP + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ)).PosSemidef ∧
+      (1 - ((1 / 20 : ℝ) • eP + (19 / 20 : ℝ) • (1 : Matrix Bool Bool ℂ))).PosSemidef
+    rw [h19]
+    exact convex_effect_isEffect heP_eff (by norm_num) (by norm_num)
+  have hzero : seqAcceptProb [e1, e0] e0 = 0 := by
+    rw [seqAcceptProb_cons he0.posSemidef he1.posSemidef]
+    have htr0 : (e1 * e0).trace.re = 0 := by
+      simp [e0, e1, pureState_pauliEigenvec, pauliBasisMatrix_Z, Matrix.trace, Matrix.mul_apply]
+    rw [htr0, zero_mul]
+  have hnc : Λ₁ * Λ₂ ≠ Λ₂ * Λ₁ := by
+    intro h
+    have hEntry := congrFun (congrFun h false) true
+    simp only [Λ₁, Λ₂, e0, eP, pureState_pauliEigenvec, pauliBasisMatrix_Z, pauliBasisMatrix_X,
+      Matrix.mul_apply, Fintype.sum_bool, Matrix.add_apply, Matrix.smul_apply,
+      Complex.real_smul] at hEntry
+    norm_num [pauliZ_apply, pauliX_apply] at hEntry
+  have htr1 : 1 - (1 / 40 : ℝ) ≤ (Λ₁ * e0).trace.re := by
+    have : (Λ₁ * e0).trace.re = 1 := by
+      simp [Λ₁, e0, pureState_pauliEigenvec, pauliBasisMatrix_Z, Matrix.trace, Matrix.mul_apply,
+        Complex.real_smul]
+      norm_num
+    linarith
+  have htr2 : 1 - (1 / 40 : ℝ) ≤ (Λ₂ * e0).trace.re := by
+    have : (Λ₂ * e0).trace.re = 39 / 40 := by
+      simp [Λ₂, e0, eP, pureState_pauliEigenvec, pauliBasisMatrix_Z, pauliBasisMatrix_X,
+        Matrix.trace, Matrix.mul_apply, Complex.real_smul]
+      norm_num
+    linarith
+  have hg := traceDistance_postMeasureSeq_le_of_uniform_gentle he0 [Λ₁, Λ₂]
+    (fun Λ h => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl <;> assumption)
+    (fun Λ h => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl <;> assumption)
+    (by norm_num : 4 * (([Λ₁, Λ₂] : List _).length : ℝ) * (1 / 40) < 1)
+  have hinv := seqAcceptProb_invCard_smul_one_ge he0 [Λ₁, Λ₂]
+  rw [Fintype.card_bool, Nat.cast_ofNat] at hinv
+  have htd := hg.2.2.2
+  rw [show (([Λ₁, Λ₂] : List _).length : ℝ) * (1 / 40) = 1 / 20 by norm_num] at htd
+  exact ⟨hzero, hnc, hg.1, hg.2.1, htd, hinv⟩
+
+private theorem test_aaronson_promise_and_postselect_witness :
+    let e0 := pureState (pauliEigenvec .Z false)
+    let e1 := pureState (pauliEigenvec .Z true)
+    let k := aaronsonShadowCopies 2 (1 / 2) (1 / 2)
+    let A (m : Fin 2) := thresholdEffect k (![e0, e1] m) fun b =>
+      (1 - (1 / 2 : ℝ) / 2) * k ≤ ((Finset.univ.filter fun t => b t = true).card : ℝ)
+    let Λs := List.ofFn fun m : Fin 2 =>
+      if (1 : ℝ) ≤ (![e0, e1] m * e0).trace.re then A m else 1 - A m
+    1 - (1 / 2 : ℝ) ≤ seqAcceptProb Λs (productDensity fun _ => e0) ∧
+      (k : ℝ) ≤ 12 * Real.log ((2 : ℝ) / (1 / 2)) / (1 / 2) ^ 2 ∧
+      traceDistance (productDensity fun _ => e0)
+          (postMeasureSeq Λs (productDensity fun _ => e0)) ≤
+        2 * (1 / 2 : ℝ) / Real.sqrt 2 ∧
+      (([(e0, true)] : List (Matrix Bool Bool ℂ × Bool)).length : ℝ) ≤
+        5 * ((128 : ℝ) * Real.log 2 + Real.log 2) / 1 := by
+  intro e0 e1 k A Λs
+  have he0 : IsDensityMatrix e0 := isDensityMatrix_pureState (norm_pauliEigenvec .Z false)
+  have he1 : IsDensityMatrix e1 := isDensityMatrix_pureState (norm_pauliEigenvec .Z true)
+  have hE : ∀ m : Fin 2, (![e0, e1] m).PosSemidef ∧ (1 - ![e0, e1] m).PosSemidef := fun m => by
+    fin_cases m
+    · exact ⟨he0.posSemidef, isDensityMatrix_posSemidef_one_sub he0⟩
+    · exact ⟨he1.posSemidef, isDensityMatrix_posSemidef_one_sub he1⟩
+  have hprom : ∀ m : Fin 2, (1 : ℝ) ≤ (![e0, e1] m * e0).trace.re ∨
+      (![e0, e1] m * e0).trace.re ≤ 1 - (1 / 2 : ℝ) := fun m => by
+    fin_cases m <;> dsimp
+    · left
+      have : (e0 * e0).trace.re = 1 := by
+        simp [e0, pureState_pauliEigenvec, pauliBasisMatrix_Z, Matrix.trace, Matrix.mul_apply]
+        norm_num
+      linarith
+    · right
+      have : (e1 * e0).trace.re = 0 := by
+        simp [e0, e1, pureState_pauliEigenvec, pauliBasisMatrix_Z, Matrix.trace, Matrix.mul_apply]
+      linarith
+  have hp := aaronson_gentleShadowTomography_promise e0 he0 (M := 2)
+    ![e0, e1] hE (fun _ => 1) (ε := 1 / 2) (δ := 1 / 2) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) hprom
+  have hm : IsAaronsonMistakeSeq 128 (1 : ℝ) e0 [(e0, true)]
+      ((Fintype.card (Fin 128 → Bool) : ℂ)⁻¹ •
+        (1 : Matrix (Fin 128 → Bool) (Fin 128 → Bool) ℂ)) := by
+    refine ⟨?_, trivial⟩
+    have havg : avgMarginalAccept 128 e0 ((Fintype.card (Fin 128 → Bool) : ℂ)⁻¹ •
+        (1 : Matrix (Fin 128 → Bool) (Fin 128 → Bool) ℂ)) = 1 / 2 := by
+      rw [avgMarginalAccept_invCard_smul_one (by norm_num) e0, he0.trace_eq_one,
+        Fintype.card_bool]
+      norm_num
+    simp only [↓reduceIte, havg]
+    have htr : (e0 * e0).trace.re = 1 := by
+      simp [e0, pureState_pauliEigenvec, pauliBasisMatrix_Z, Matrix.trace, Matrix.mul_apply]
+      norm_num
+    linarith
+  refine ⟨hp.1, hp.2.1, hp.2.2 (by norm_num), ?_⟩
+  have hps := aaronson_postSelectShadowTomography_rounds_le he0 (q := 128) (by norm_num)
+    [(e0, true)] (fun p h => by
+      cases List.mem_singleton.mp h
+      exact ⟨he0.posSemidef, isDensityMatrix_posSemidef_one_sub he0⟩)
+    (ε := 1) (by norm_num) le_rfl hm ?_
+  · simpa using hps
+  · simp only [List.length_singleton, Nat.cast_one, mul_one, one_pow]
+    have hexp16 : (16 : ℝ) ≤ Real.exp 16 := by linarith [Real.add_one_le_exp (16 : ℝ)]
+    rw [show -(↑(128 : ℕ) : ℝ) / 8 = -(16 : ℝ) by norm_num, Real.exp_neg]
+    calc (16 : ℝ) * (Real.exp 16)⁻¹ ≤ 16 * (16 : ℝ)⁻¹ :=
+          mul_le_mul_of_nonneg_left (inv_anti₀ (by positivity) hexp16) (by norm_num)
+      _ = 1 := by norm_num
+
+end ExtensionsTests
 
 end Cslib.Quantum.ClassicalShadowsTest

@@ -54,8 +54,9 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 * `Cslib.Quantum.IsDensityMatrix.conj_isometry`, `.conj_unitary`: rectangular isometries and
   unitary evolution preserve density matrices.
 * `Cslib.Quantum.IsDensityMatrix.submatrix_equiv`, `.kronecker`,
-  `Cslib.Quantum.isDensityMatrix_productDensity`: basis relabeling, Kronecker products, and finite
-  tensor products preserve density matrices.
+  `Cslib.Quantum.posSemidef_productDensity`, `Cslib.Quantum.isDensityMatrix_productDensity`: basis
+  relabeling, Kronecker products, and finite tensor products preserve positive semidefiniteness and
+  density matrices.
 * `Cslib.Quantum.IsDensityMatrix.partialTraceLeft`,
   `Cslib.Quantum.IsDensityMatrix.partialTraceRight`: reduced states are density matrices.
 * `Cslib.Quantum.partialTraceLeft_kronecker`, `Cslib.Quantum.partialTraceRight_kronecker`: the
@@ -354,6 +355,25 @@ def productDensity {ι : Type*} {k : ℕ} (ρ : Fin k → Matrix ι ι ℂ) :
     (x y : Fin k → ι) :
     productDensity ρ x y = ∏ i, ρ i (x i) (y i) := by
   rfl
+
+/-- Finite tensor products of positive semidefinite matrices are positive semidefinite. -/
+theorem posSemidef_productDensity {ι : Type*} [Finite ι] :
+    ∀ {k : ℕ} (A : Fin k → Matrix ι ι ℂ),
+      (∀ i, (A i).PosSemidef) → (productDensity A).PosSemidef
+  | 0, A, _ => by
+    have heq : productDensity A = 1 := by
+      ext x y
+      simp [Subsingleton.elim x y, productDensity_apply, Matrix.one_apply]
+    rw [heq]
+    exact Matrix.PosSemidef.one
+  | k + 1, A, hA => by
+    cases nonempty_fintype ι
+    let e := (Fin.consEquiv (fun _ : Fin (k + 1) => ι)).symm
+    have ht := ((hA 0).kronecker (posSemidef_productDensity (fun i => A i.succ)
+      (fun i => hA i.succ))).submatrix e
+    convert ht using 1
+    ext x y
+    simp [productDensity_apply, Fin.prod_univ_succ, Fin.tail, e]
 
 /-- Tensor products of finite tuples of density matrices are density matrices. -/
 theorem isDensityMatrix_productDensity {ι : Type*} [Fintype ι] {k : ℕ}

@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -38,6 +39,7 @@ verification that the six single-qubit Pauli stabilizer eigenstates form a proje
 ## Main results
 
 * `Cslib.Quantum.sum_perm_fin3`, `Cslib.Quantum.Projective3Design.secondMoment`,
+  `Cslib.Quantum.Projective3Design.channel_eq`,
   `Cslib.Quantum.Projective3Design.variance_estimator_le`: permutation enumeration, 3-design to
   2-design partial-trace reduction, and universal variance bound `Var(tr(O ρ̂)) ≤ 3 tr(O₀²)`.
 * `Cslib.Quantum.pauliSixState_variance_le`, `Cslib.Quantum.pauliSixState_pauli_variance_eq`:
@@ -128,15 +130,20 @@ private theorem sum_perm3_apply {ι : Type*} [DecidableEq ι] (u v : Fin 3 → �
     Fin.succ_one_eq_two, IsEmpty.forall_iff, and_true]
   exact sum_perm_fin3_apply fun a b c => if u 0 = v a ∧ u 1 = v b ∧ u 2 = v c then 1 else 0
 
-private noncomputable def depolShadowChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- Global depolarizing channel `A ↦ (d + 1)⁻¹ (A + Tr(A) I)` induced by any projective
+2-design or 3-design on `ℂ^ι`. -/
+@[expose] noncomputable def depolShadowChannel {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
   (((Fintype.card ι : ℂ) + 1)⁻¹) • (A + A.trace • (1 : Matrix ι ι ℂ))
 
-private noncomputable def depolShadowChannelInv {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- Explicit linear inverse `B ↦ (d + 1) B - Tr(B) I` of `depolShadowChannel`
+([HuangKuengPreskill2020], Eq. (S37), p. 24). -/
+@[expose] noncomputable def depolShadowChannelInv {ι : Type*} [Fintype ι] [DecidableEq ι]
     (B : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
   ((Fintype.card ι : ℂ) + 1) • B - B.trace • (1 : Matrix ι ι ℂ)
 
-private theorem depolShadowChannelInv_comp {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- `depolShadowChannelInv` is a left inverse of `depolShadowChannel`. -/
+theorem depolShadowChannelInv_comp {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Matrix ι ι ℂ) : depolShadowChannelInv (depolShadowChannel A) = A := by
   have hd1 : ((Fintype.card ι : ℂ) + 1) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero (Fintype.card ι)
   rw [depolShadowChannelInv, depolShadowChannel]
@@ -300,7 +307,7 @@ private theorem firstMoment (D : Projective3Design ι α) :
 
 /-- Canonical `POVM α ι` induced by a projective 3-design, with effects
 `E_x = (d * weight x) • |ψ_x⟩⟨ψ_x|`. -/
-noncomputable def toPOVM [Nonempty ι] (D : Projective3Design ι α) : POVM α ι where
+@[expose] noncomputable def toPOVM [Nonempty ι] (D : Projective3Design ι α) : POVM α ι where
   effect x := (((Fintype.card ι : ℝ) * D.weight x : ℝ) : ℂ) • pureState (D.state x)
   posSemidef x := by
     change (((Fintype.card ι : ℝ) * D.weight x : ℝ) • pureState (D.state x)).PosSemidef
@@ -331,7 +338,9 @@ private theorem densityProb_toPOVM [Nonempty ι] (D : Projective3Design ι α) (
   rw [POVM.densityProb, toPOVM_effect, Matrix.smul_mul, Matrix.trace_smul, smul_eq_mul,
     Complex.re_ofReal_mul]
 
-private theorem channel_eq (D : Projective3Design ι α) (A : Matrix ι ι ℂ) :
+/-- The projective 3-design measurement channel equals `depolShadowChannel`
+([HuangKuengPreskill2020], Eq. (S41), p. 24). -/
+theorem channel_eq (D : Projective3Design ι α) (A : Matrix ι ι ℂ) :
     (∑ x, ((Fintype.card ι : ℂ) * (D.weight x : ℂ) * (pureState (D.state x) * A).trace) •
         pureState (D.state x)) = depolShadowChannel A := by
   by_cases hne : Nonempty ι
@@ -373,7 +382,7 @@ private theorem channel_eq (D : Projective3Design ι α) (A : Matrix ι ι ℂ) 
     exact False.elim (hne ⟨u⟩)
 
 /-- Classical shadow snapshot `ρ̂_x = M_d⁻¹(|ψ_x⟩⟨ψ_x|) = (d + 1) |ψ_x⟩⟨ψ_x| - I`. -/
-noncomputable def snapshot (D : Projective3Design ι α) (x : α) : Matrix ι ι ℂ :=
+@[expose] noncomputable def snapshot (D : Projective3Design ι α) (x : α) : Matrix ι ι ℂ :=
   depolShadowChannelInv (pureState (D.state x))
 
 /-- Explicit formula `D.snapshot x = (d + 1) |ψ_x⟩⟨ψ_x| - I`. -/
@@ -382,15 +391,18 @@ theorem snapshot_eq (D : Projective3Design ι α) (x : α) :
   rw [snapshot, depolShadowChannelInv, (isDensityMatrix_pureState (D.norm_state x)).trace_eq_one,
     one_smul]
 
-private theorem snapshot_isHermitian (D : Projective3Design ι α) (x : α) :
+/-- Every projective 3-design snapshot is Hermitian. -/
+theorem snapshot_isHermitian (D : Projective3Design ι α) (x : α) :
     (D.snapshot x).IsHermitian :=
   depolShadowChannelInv_isHermitian (posSemidef_pureState (D.state x)).isHermitian
 
-private theorem trace_snapshot (D : Projective3Design ι α) (x : α) : (D.snapshot x).trace = 1 := by
+/-- Every projective 3-design snapshot has trace `1`. -/
+theorem trace_snapshot (D : Projective3Design ι α) (x : α) : (D.snapshot x).trace = 1 := by
   rw [snapshot, trace_depolShadowChannelInv,
     (isDensityMatrix_pureState (D.norm_state x)).trace_eq_one]
 
-private theorem expect_snapshot_eq [Nonempty ι] (D : Projective3Design ι α)
+/-- Unbiasedness of the projective 3-design classical shadow snapshot: `E[ρ̂_x] = ρ`. -/
+theorem expect_snapshot_eq [Nonempty ι] (D : Projective3Design ι α)
     {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
     (∑ x, (D.toPOVM.densityProb ρ x : ℂ) • D.snapshot x) = ρ := by
   have hprob (x : α) : (D.toPOVM.densityProb ρ x : ℂ) =
@@ -409,7 +421,9 @@ private theorem expect_snapshot_eq [Nonempty ι] (D : Projective3Design ι α)
       smul_smul, mul_comm ((Fintype.card ι : ℂ) + 1)]
   rw [hlin, D.channel_eq, depolShadowChannelInv_comp]
 
-private theorem expect_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
+/-- Unbiasedness of the projective 3-design observable estimator
+`E[Tr(O ρ̂_x)] = Tr(O ρ)`. -/
+theorem expect_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
     {ρ O : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
     (∑ x, D.toPOVM.densityProb ρ x * (O * D.snapshot x).trace.re) = (O * ρ).trace.re := by
   have hC :
@@ -522,7 +536,9 @@ private theorem sum_weight_mul_trace_three (D : Projective3Design ι α) (A B C 
         sum_ring
     _ = _ := by rw [sum_permOperator_contract_three A B C]
 
-private theorem secondMoment_traceless_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
+/-- Exact second moment of the traceless projective 3-design estimator
+([HuangKuengPreskill2020], Eq. (S43), p. 24). -/
+theorem secondMoment_traceless_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
     {ρ O : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (hO : O.IsHermitian) :
     (∑ x, D.toPOVM.densityProb ρ x * ((tracelessPart O * D.snapshot x).trace.re) ^ 2) =
       ((Fintype.card ι : ℝ) + 1) / ((Fintype.card ι : ℝ) + 2) *
@@ -582,7 +598,8 @@ private theorem secondMoment_traceless_estimator_eq [Nonempty ι] (D : Projectiv
     ← Complex.ofReal_add, ← Complex.ofReal_div, ← Complex.ofReal_mul, Complex.ofReal_re]
   rfl
 
-private theorem variance_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
+/-- Exact variance formula for a projective 3-design classical shadow estimator. -/
+theorem variance_estimator_eq [Nonempty ι] (D : Projective3Design ι α)
     {ρ O : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (hO : O.IsHermitian) :
     (∑ x, D.toPOVM.densityProb ρ x * ((O * D.snapshot x).trace.re - (O * ρ).trace.re) ^ 2) =
       ((Fintype.card ι : ℝ) + 1) / ((Fintype.card ι : ℝ) + 2) *
@@ -612,18 +629,6 @@ private theorem variance_estimator_eq [Nonempty ι] (D : Projective3Design ι α
         rw [D.secondMoment_traceless_estimator_eq hρ hO, D.expect_estimator_eq hρ, hsumP]
         ring
 
-private theorem posSemidef_one_sub_of_isDensityMatrix {ρ : Matrix ι ι ℂ}
-    (hρ : IsDensityMatrix ρ) : ((1 : Matrix ι ι ℂ) - ρ).PosSemidef := by
-  have hH : ρ.IsHermitian := hρ.posSemidef.isHermitian
-  have hnn : ∀ i, 0 ≤ hH.eigenvalues i := hH.posSemidef_iff_eigenvalues_nonneg.mp hρ.posSemidef
-  have hsum : ∑ i, hH.eigenvalues i = 1 := by
-    have htr := congrArg Complex.re hH.trace_eq_sum_eigenvalues
-    rw [hρ.trace_eq_one, Complex.one_re, Complex.re_sum] at htr
-    simpa [RCLike.ofReal_re] using htr.symm
-  have hle1 (i : ι) : hH.eigenvalues i ≤ 1 :=
-    hsum ▸ Finset.single_le_sum (fun j _ => hnn j) (Finset.mem_univ i)
-  exact Matrix.le_iff.mp (by simpa only [one_smul] using hH.le_smul_one_iff_eigenvalues_le.mpr hle1)
-
 /-- Universal projective 3-design shadow variance bound `Var(tr(O ρ̂)) ≤ 3 tr(O₀²)`
 ([Huang, Kueng, and Preskill][HuangKuengPreskill2020]). -/
 theorem variance_estimator_le [Nonempty ι] (D : Projective3Design ι α)
@@ -637,7 +642,7 @@ theorem variance_estimator_le [Nonempty ι] (D : Projective3Design ι α)
   have htr_nn : 0 ≤ (O0 * O0).trace.re := (Complex.nonneg_iff.mp hO0sq_psd.trace_nonneg).1
   have htr_le : (ρ * (O0 * O0)).trace.re ≤ (O0 * O0).trace.re := by
     have hre : 0 ≤ (((1 : Matrix ι ι ℂ) - ρ) * (O0 * O0)).trace.re :=
-      (posSemidef_one_sub_of_isDensityMatrix hρ).re_trace_mul_nonneg hO0sq_psd
+      (isDensityMatrix_posSemidef_one_sub hρ).re_trace_mul_nonneg hO0sq_psd
     rw [Matrix.sub_mul, Matrix.one_mul, Matrix.trace_sub, Complex.sub_re] at hre
     linarith
   have htr_nn2 : 0 ≤ (ρ * (O0 * O0)).trace.re :=

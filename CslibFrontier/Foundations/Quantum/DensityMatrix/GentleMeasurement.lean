@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, Abdulrahman Diaa
 -/
 
 module
@@ -49,12 +49,26 @@ quantum measurements and sequential quantum hypothesis testing:
    a pure-vector telescoping identity that simultaneously controls post-measurement vector drift
    (`norm_sub_prod_sqrt_mulVec_sq_add_half_le`).
 
+4. **Sequential Gentle Measurement Composition and Post-Selection (`postMeasureSeq`,
+   `seqAcceptProb`, `traceDistance_postMeasureSeq_le_sum`,
+   `traceDistance_postMeasureSeq_le_of_initial`, `postSelectSeq_rounds_le`):**
+   extending the single-step Gentle Measurement Lemma to sequential left-to-right two-outcome
+   measurements `postMeasureSeq`:
+   - adaptive cumulative drift `traceDistance ρ (postMeasureSeq Λs ρ) ≤ ∑ t, √(ε t)`
+     ([Aaronson2006], [Aaronson2018]);
+   - non-adaptive Quantum Union Bound acceptance and trace-distance disturbance
+     `1 - 2 M √ε ≤ 1 - 4 M ε ≤ seqAcceptProb Λs ρ` and
+     `traceDistance ρ (postMeasureSeq Λs ρ) ≤ (√2 + 2) √S ≤ 4 √(M ε)` ([Aaronson2018],
+     Lemma 12, p. 13);
+   - maximally-mixed post-selection lower bound and iteration cap `T ≤ log(2 |ι|) / η`
+     ([Aaronson2018], §5, pp. 17–18).
+
 ## Scope
 
-This module covers finite-dimensional gentle measurement disturbance bounds and sequential
-quantum union bounds for general POVM effects and orthogonal projectors. Infinite-dimensional
-von Neumann algebras, adaptive threshold search algorithms, and shadow tomography protocols are
-outside scope.
+This module covers finite-dimensional gentle measurement disturbance bounds, sequential gentle
+composition, and quantum union / post-selection bounds for general POVM effects and orthogonal
+projectors. Infinite-dimensional von Neumann algebras and adaptive binary-search tomography
+algorithms live downstream.
 
 ## Main results
 
@@ -70,11 +84,23 @@ outside scope.
 * `Cslib.Quantum.quantumUnionBound_sqrt_le`, `Cslib.Quantum.quantumUnionBound_le`,
   `Cslib.Quantum.quantumUnionBound_projector_le`: Gao's quadratically sharp Quantum Union Bound
   for general POVMs and orthogonal projectors.
+* `Cslib.Quantum.postMeasureStep`, `Cslib.Quantum.seqKraus`, `Cslib.Quantum.postMeasureSeq`,
+  `Cslib.Quantum.seqAcceptProb`: sequential two-outcome POVM post-measurement state and joint
+  acceptance probability.
+* `Cslib.Quantum.traceDistance_postMeasureSeq_le_sum`: adaptive sequential gentle composition
+  bound.
+* `Cslib.Quantum.seqAcceptProb_ge_one_sub_two_mul_sqrt`,
+  `Cslib.Quantum.traceDistance_postMeasureSeq_le_of_initial`,
+  `Cslib.Quantum.traceDistance_postMeasureSeq_le_of_gentleThreshold`: Aaronson (2018) Lemma 12
+  sequential acceptance and trace-distance disturbance bounds.
+* `Cslib.Quantum.seqAcceptProb_invCard_smul_one_ge`, `Cslib.Quantum.postSelectSeq_rounds_le`:
+  post-selection maximally-mixed lower bound and iteration cap.
 
 ## References
 
 * [S. Aaronson, *QMA/qpoly Is Contained in PSPACE/poly: De-Merlinizing Quantum
   Protocols*][Aaronson2006].
+* [S. Aaronson, *Shadow Tomography of Quantum States*][Aaronson2018].
 * [J. Gao, *Quantum Union Bounds for Sequential Projective Measurements*][Gao2015].
 * [T. Ogawa, H. Nagaoka, *Making Good Codes for Classical--Quantum Channel Coding via Quantum
   Hypothesis Testing*][OgawaNagaoka2007].
@@ -533,6 +559,71 @@ theorem norm_sub_prod_sqrt_mulVec_sq_add_half_le (Λs : List (Matrix ι ι ℂ))
     simp only [List.map_cons, List.sum_cons]
     linarith
 
+private theorem re_trace_mul_density_mul_conjTranspose {A ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) :
+    let hH := hρ.posSemidef.isHermitian
+    (A * ρ * Aᴴ).trace.re =
+      ∑ i : ι, hH.eigenvalues i * ‖WithLp.toLp 2 (A.mulVec (hH.eigenvectorBasis i).ofLp)‖ ^ 2 := by
+  intro hH
+  conv_lhs => rw [hermitian_eq_sum_pureState hH]
+  rw [Finset.mul_sum, Finset.sum_mul, trace_sum, Complex.re_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Matrix.mul_smul, Matrix.smul_mul, trace_smul, smul_eq_mul, Complex.re_ofReal_mul,
+    mul_pureState_mul_conjTranspose, trace_pureState, Complex.ofReal_re]
+
+private theorem sum_re_trace_one_sub_sqrt_eq {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) :
+    let hH := hρ.posSemidef.isHermitian
+    (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum =
+      ∑ i : ι, hH.eigenvalues i * (Λs.map fun Λ =>
+        (inner ℂ (hH.eigenvectorBasis i)
+          (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (hH.eigenvectorBasis i).ofLp))).re).sum := by
+  intro hH
+  have hterm : ∀ Λ : Matrix ι ι ℂ, ((1 - CFC.sqrt Λ) * ρ).trace.re =
+      ∑ i : ι, hH.eigenvalues i * (inner ℂ (hH.eigenvectorBasis i)
+        (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (hH.eigenvectorBasis i).ofLp))).re := fun Λ => by
+    conv_lhs => rw [hermitian_eq_sum_pureState hH]
+    rw [Finset.mul_sum, trace_sum, Complex.re_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Matrix.mul_smul, trace_smul, smul_eq_mul, Complex.re_ofReal_mul,
+      trace_mul_pureState_eq_inner]
+  induction Λs with
+  | nil => simp
+  | cons Λ rest ih =>
+    simp only [List.map_cons, List.sum_cons, hterm Λ, ih, mul_add, Finset.sum_add_distrib]
+
+private theorem sum_re_trace_one_sub_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef) :
+    (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum ≤
+      (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
+  induction Λs with
+  | nil => simp
+  | cons Λ rest ih =>
+    simp only [List.map_cons, List.sum_cons]
+    have hΛ := hΛs Λ (List.mem_cons_self ..)
+    have hle : ((1 - CFC.sqrt Λ) * ρ).trace.re ≤ ((1 - Λ) * ρ).trace.re := by
+      have hnn : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
+        (posSemidef_sqrt_sub_self hΛ.1 hΛ.2).re_trace_mul_nonneg hρ.posSemidef
+      have hsub : (1 - Λ) * ρ - (1 - CFC.sqrt Λ) * ρ = (CFC.sqrt Λ - Λ) * ρ := by
+        rw [← sub_mul]; congr 1; abel
+      rw [← hsub, trace_sub, Complex.sub_re] at hnn
+      linarith
+    exact add_le_add hle (ih fun M hM => hΛs M (List.mem_cons_of_mem Λ hM))
+
+private theorem one_sub_re_trace_mul_density_mul_conjTranspose {ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (M : Matrix ι ι ℂ) :
+    let hH := hρ.posSemidef.isHermitian
+    1 - (M * ρ * Mᴴ).trace.re =
+      ∑ i : ι, hH.eigenvalues i *
+        (‖hH.eigenvectorBasis i‖ ^ 2 -
+          ‖WithLp.toLp 2 (M.mulVec (hH.eigenvectorBasis i).ofLp)‖ ^ 2) := by
+  intro hH
+  have hsum_e : ∑ i : ι, hH.eigenvalues i = 1 := by
+    rw [← trace_eq_sum_eigenvalues_re hH, hρ.trace_eq_one, Complex.one_re]
+  have hMρ := re_trace_mul_density_mul_conjTranspose (A := M) hρ
+  simp_rw [hMρ, mul_sub, Finset.sum_sub_distrib, hH.eigenvectorBasis.orthonormal.1, one_pow,
+    mul_one, hsum_e]
+
 /-- **Quadratically sharp General-POVM Quantum Union Bound (square-root form)**: generalizing the
 projective bound [Gao2015] to arbitrary POVM effects `0 ≤ Λ ≤ 1` via `CFC.sqrt`, for any density
 matrix `ρ` and any list `Λs` of POVM effects, setting `M = (Λs.map CFC.sqrt).prod` (right-to-left
@@ -546,37 +637,10 @@ theorem quantumUnionBound_sqrt_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix
   intro M
   let hH := hρ.posSemidef.isHermitian
   let v : ι → EuclideanSpace ℂ ι := fun i => hH.eigenvectorBasis i
-  have hρ_decomp := hermitian_eq_sum_pureState hH
-  have hsum_e : ∑ i : ι, hH.eigenvalues i = 1 := by
-    rw [← trace_eq_sum_eigenvalues_re hH, hρ.trace_eq_one, Complex.one_re]
   have hLHS : 1 - (M * ρ * Mᴴ).trace.re =
-      ∑ i : ι, hH.eigenvalues i * (‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2) := by
-    have hMρ : (M * ρ * Mᴴ).trace.re =
-        ∑ i : ι, hH.eigenvalues i * ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2 := by
-      conv_lhs => rw [hρ_decomp]
-      rw [Finset.mul_sum, Finset.sum_mul, trace_sum, Complex.re_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Matrix.mul_smul, Matrix.smul_mul, trace_smul, smul_eq_mul, Complex.re_ofReal_mul,
-        mul_pureState_mul_conjTranspose, trace_pureState, Complex.ofReal_re]
-    simp_rw [hMρ, mul_sub, Finset.sum_sub_distrib, v, hH.eigenvectorBasis.orthonormal.1, one_pow,
-      mul_one, hsum_e]
-  have hRHS : (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum =
-      ∑ i : ι, hH.eigenvalues i * (Λs.map fun Λ =>
-        (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re).sum := by
-    have hterm (Λ : Matrix ι ι ℂ) : ((1 - CFC.sqrt Λ) * ρ).trace.re =
-        ∑ i : ι, hH.eigenvalues i *
-          (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re := by
-      conv_lhs => rw [hρ_decomp]
-      rw [Finset.mul_sum, trace_sum, Complex.re_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      rw [Matrix.mul_smul, trace_smul, smul_eq_mul, Complex.re_ofReal_mul,
-        trace_mul_pureState_eq_inner]
-    clear M hLHS hΛs
-    induction Λs with
-    | nil => simp
-    | cons Λ rest ih =>
-      simp only [List.map_cons, List.sum_cons, hterm Λ, ih, mul_add, Finset.sum_add_distrib]
-  rw [hLHS, hRHS, Finset.mul_sum]
+      ∑ i : ι, hH.eigenvalues i * (‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2) :=
+    one_sub_re_trace_mul_density_mul_conjTranspose hρ M
+  rw [hLHS, sum_re_trace_one_sub_sqrt_eq hρ Λs, Finset.mul_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   have hpure := norm_sub_prod_sqrt_mulVec_sq_add_half_le Λs hΛs (v i)
   have hbound : ‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2 ≤
@@ -597,22 +661,7 @@ theorem quantumUnionBound_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
     1 - (M * ρ * Mᴴ).trace.re ≤
       4 * (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
   have h1 := quantumUnionBound_sqrt_le hρ Λs hΛs
-  have h2 : (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum ≤
-      (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
-    clear h1
-    induction Λs with
-    | nil => simp
-    | cons Λ rest ih =>
-      simp only [List.map_cons, List.sum_cons]
-      have hΛ := hΛs Λ (List.mem_cons_self ..)
-      have hnn : 0 ≤ ((CFC.sqrt Λ - Λ) * ρ).trace.re :=
-        (posSemidef_sqrt_sub_self hΛ.1 hΛ.2).re_trace_mul_nonneg hρ.posSemidef
-      have hsub : (1 - Λ) * ρ - (1 - CFC.sqrt Λ) * ρ = (CFC.sqrt Λ - Λ) * ρ := by
-        rw [← sub_mul]
-        congr 1
-        abel
-      rw [← hsub, trace_sub, Complex.sub_re] at hnn
-      linarith [ih fun M hM => hΛs M (List.mem_cons_of_mem Λ hM)]
+  have h2 := sum_re_trace_one_sub_sqrt_le hρ Λs hΛs
   linarith
 
 /-- **Projective Quantum Union Bound** [Gao2015]: for any density matrix `ρ` and any list `Ps` of
@@ -635,6 +684,553 @@ theorem quantumUnionBound_projector_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityM
     (List.map_congr_left fun P hP => CFC.sqrt_unique (hPs P hP).2 (hpos P hP).1.nonneg).trans
       (List.map_id Ps)
   simpa only [hmap] using quantumUnionBound_le hρ Ps hpos
+
+/-! ### Section 4: Sequential Gentle-Measurement Composition and Post-Selection -/
+
+/-- Normalized post-measurement state `normalizeDensity (√Λ · ρ · √Λ)` after observing acceptance
+for a two-outcome POVM effect `0 ≤ Λ ≤ 1`. -/
+noncomputable def postMeasureStep (Λ ρ : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
+  normalizeDensity (CFC.sqrt Λ * ρ * CFC.sqrt Λ)
+
+/-- Equation specification for `postMeasureStep`. -/
+@[simp] theorem postMeasureStep_eq (Λ ρ : Matrix ι ι ℂ) :
+    postMeasureStep Λ ρ = normalizeDensity (CFC.sqrt Λ * ρ * CFC.sqrt Λ) := by rfl
+
+/-- Ordered Kraus product `(Λs.reverse.map CFC.sqrt).prod` applying `Λs` from left (head) to
+right (last). -/
+noncomputable def seqKraus (Λs : List (Matrix ι ι ℂ)) : Matrix ι ι ℂ :=
+  (Λs.reverse.map CFC.sqrt).prod
+
+/-- `seqKraus` on the empty list is the identity matrix. -/
+@[simp] theorem seqKraus_nil : seqKraus ([] : List (Matrix ι ι ℂ)) = 1 := by
+  simp [seqKraus]
+
+/-- Left-to-right composition law for `seqKraus`: `Λ` acts first, then `rest`. -/
+theorem seqKraus_cons (Λ : Matrix ι ι ℂ) (rest : List (Matrix ι ι ℂ)) :
+    seqKraus (Λ :: rest) = seqKraus rest * CFC.sqrt Λ := by
+  simp [seqKraus]
+
+/-- Normalized state after sequentially post-selecting on acceptance of each POVM effect in `Λs`
+from left to right. -/
+noncomputable def postMeasureSeq (Λs : List (Matrix ι ι ℂ)) (ρ : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
+  Λs.foldl (fun σ Λ => postMeasureStep Λ σ) ρ
+
+/-- Base case of `postMeasureSeq`. -/
+@[simp] theorem postMeasureSeq_nil (ρ : Matrix ι ι ℂ) :
+    postMeasureSeq [] ρ = ρ := by rfl
+
+/-- Inductive step of `postMeasureSeq`. -/
+theorem postMeasureSeq_cons (Λ : Matrix ι ι ℂ) (rest : List (Matrix ι ι ℂ)) (ρ : Matrix ι ι ℂ) :
+    postMeasureSeq (Λ :: rest) ρ = postMeasureSeq rest (postMeasureStep Λ ρ) := by rfl
+
+/-- Concatenation composition law for `postMeasureSeq`. -/
+theorem postMeasureSeq_append (Λs₁ Λs₂ : List (Matrix ι ι ℂ)) (ρ : Matrix ι ι ℂ) :
+    postMeasureSeq (Λs₁ ++ Λs₂) ρ = postMeasureSeq Λs₂ (postMeasureSeq Λs₁ ρ) :=
+  List.foldl_append
+
+/-- Joint probability `Re Tr(M ρ Mᴴ)` that every measurement in `Λs` accepts in sequence on `ρ`. -/
+noncomputable def seqAcceptProb (Λs : List (Matrix ι ι ℂ)) (ρ : Matrix ι ι ℂ) : ℝ :=
+  (seqKraus Λs * ρ * (seqKraus Λs)ᴴ).trace.re
+
+/-- Joint acceptance probability on an empty sequence is `Re Tr(ρ)`. -/
+@[simp] theorem seqAcceptProb_nil (ρ : Matrix ι ι ℂ) :
+    seqAcceptProb [] ρ = ρ.trace.re := by
+  simp [seqAcceptProb]
+
+/-- Joint acceptance probability is nonnegative for every positive semidefinite operator. -/
+theorem seqAcceptProb_nonneg {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) (Λs : List (Matrix ι ι ℂ)) :
+    0 ≤ seqAcceptProb Λs ρ :=
+  (Complex.nonneg_iff.mp (hρ.mul_mul_conjTranspose_same (seqKraus Λs)).trace_nonneg).1
+
+omit [DecidableEq ι] in
+private theorem trace_mul_density_mul_of_sq_eq {S Λ ρ : Matrix ι ι ℂ} (hS : S * S = Λ) :
+    (S * ρ * S).trace = (Λ * ρ).trace := by
+  rw [trace_mul_comm, ← Matrix.mul_assoc, hS]
+
+omit [DecidableEq ι] in
+private theorem posSemidef_herm_mul_density_mul_herm {S ρ : Matrix ι ι ℂ}
+    (hρ : ρ.PosSemidef) (hS : Sᴴ = S) : (S * ρ * S).PosSemidef := by
+  simpa only [hS] using hρ.mul_mul_conjTranspose_same S
+
+/-- Chain rule for `seqAcceptProb`:
+`seqAcceptProb (Λ :: rest) ρ = Tr(Λ ρ) * seqAcceptProb rest (postMeasureStep Λ ρ)`. -/
+theorem seqAcceptProb_cons {ρ Λ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) (hΛ : Λ.PosSemidef)
+    (rest : List (Matrix ι ι ℂ)) :
+    seqAcceptProb (Λ :: rest) ρ =
+      (Λ * ρ).trace.re * seqAcceptProb rest (postMeasureStep Λ ρ) := by
+  let B := CFC.sqrt Λ * ρ * CFC.sqrt Λ
+  have hS_herm : (CFC.sqrt Λ)ᴴ = CFC.sqrt Λ :=
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Λ)).isHermitian.eq
+  have hB_psd : B.PosSemidef := posSemidef_herm_mul_density_mul_herm hρ hS_herm
+  have hB_tr : B.trace.re = (Λ * ρ).trace.re := congrArg Complex.re
+    (trace_mul_density_mul_of_sq_eq (CFC.sqrt_mul_sqrt_self Λ hΛ.nonneg))
+  have hB_eq : B = (Λ * ρ).trace.re • postMeasureStep Λ ρ := by
+    rw [postMeasureStep_eq, ← hB_tr]
+    exact (trace_smul_normalizeDensity hB_psd).symm
+  have hmul : seqKraus (Λ :: rest) * ρ * (seqKraus (Λ :: rest))ᴴ =
+      (Λ * ρ).trace.re • (seqKraus rest * postMeasureStep Λ ρ * (seqKraus rest)ᴴ) := by
+    rw [seqKraus_cons, conjTranspose_mul, hS_herm]
+    calc (seqKraus rest * CFC.sqrt Λ) * ρ * (CFC.sqrt Λ * (seqKraus rest)ᴴ)
+        = seqKraus rest * B * (seqKraus rest)ᴴ := by simp only [B, Matrix.mul_assoc]
+      _ = (Λ * ρ).trace.re • (seqKraus rest * postMeasureStep Λ ρ * (seqKraus rest)ᴴ) := by
+          conv_lhs => rw [hB_eq]
+          rw [Matrix.mul_smul, Matrix.smul_mul]
+  rw [seqAcceptProb, hmul, trace_smul, Complex.real_smul, Complex.mul_re, Complex.ofReal_re,
+    Complex.ofReal_im, zero_mul, sub_zero]
+  rfl
+
+private theorem re_trace_effect_mul_le_trace {Λ ρ : Matrix ι ι ℂ}
+    (hρ : ρ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) :
+    (Λ * ρ).trace.re ≤ ρ.trace.re := by
+  have hnn : 0 ≤ ((1 - Λ) * ρ).trace.re := hΛ1.re_trace_mul_nonneg hρ
+  rw [sub_mul, Matrix.one_mul, trace_sub, Complex.sub_re] at hnn
+  linarith
+
+/-- `seqAcceptProb Λs ρ ≤ Re Tr(ρ)` for any positive semidefinite operator `ρ` and POVM sequence. -/
+theorem seqAcceptProb_le_trace {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef) :
+    seqAcceptProb Λs ρ ≤ ρ.trace.re := by
+  induction Λs generalizing ρ with
+  | nil => simp
+  | cons Λ rest ih =>
+    have hΛ := hΛs Λ (List.mem_cons_self ..)
+    rw [seqAcceptProb_cons hρ hΛ.1 rest]
+    have ht_nn : 0 ≤ (Λ * ρ).trace.re := hΛ.1.re_trace_mul_nonneg hρ
+    rcases ht_nn.eq_or_lt with ht0 | ht_pos
+    · rw [← ht0, zero_mul]
+      exact (Complex.nonneg_iff.mp hρ.trace_nonneg).1
+    · have hS_herm : (CFC.sqrt Λ)ᴴ = CFC.sqrt Λ :=
+        (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Λ)).isHermitian.eq
+      have hB_tr : (CFC.sqrt Λ * ρ * CFC.sqrt Λ).trace.re = (Λ * ρ).trace.re := congrArg Complex.re
+        (trace_mul_density_mul_of_sq_eq (CFC.sqrt_mul_sqrt_self Λ hΛ.1.nonneg))
+      have hstep : IsDensityMatrix (postMeasureStep Λ ρ) := by
+        rw [postMeasureStep_eq]
+        exact isDensityMatrix_normalizeDensity (posSemidef_herm_mul_density_mul_herm hρ hS_herm)
+          (hB_tr ▸ ht_pos)
+      have ih' := ih hstep.posSemidef fun M hM => hΛs M (List.mem_cons_of_mem Λ hM)
+      rw [hstep.trace_eq_one, Complex.one_re] at ih'
+      calc (Λ * ρ).trace.re * seqAcceptProb rest (postMeasureStep Λ ρ)
+          ≤ (Λ * ρ).trace.re * 1 := mul_le_mul_of_nonneg_left ih' ht_nn
+        _ ≤ ρ.trace.re := by rw [mul_one]; exact re_trace_effect_mul_le_trace hρ hΛ.2
+
+/-- Joint sequential acceptance probability is at most `1` on any density matrix. -/
+theorem seqAcceptProb_le_one {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef) :
+    seqAcceptProb Λs ρ ≤ 1 := by
+  have h := seqAcceptProb_le_trace hρ.posSemidef Λs hΛs
+  rwa [hρ.trace_eq_one, Complex.one_re] at h
+
+private theorem postMeasureSeq_zero (Λs : List (Matrix ι ι ℂ)) :
+    postMeasureSeq Λs (0 : Matrix ι ι ℂ) = 0 := by
+  induction Λs with
+  | nil => rfl
+  | cons Λ rest ih =>
+    simpa only [postMeasureSeq_cons, postMeasureStep_eq, Matrix.mul_zero, Matrix.zero_mul,
+      normalizeDensity_apply, smul_zero] using ih
+
+/-- Iterative step-by-step normalization `postMeasureSeq Λs ρ` equals
+`normalizeDensity (seqKraus Λs * ρ * (seqKraus Λs)ᴴ)` (with both sides equal to `0` on
+zero-probability branches). -/
+theorem postMeasureSeq_eq_normalizeDensity {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef) :
+    postMeasureSeq Λs ρ = normalizeDensity (seqKraus Λs * ρ * (seqKraus Λs)ᴴ) := by
+  induction Λs generalizing ρ with
+  | nil =>
+    rw [postMeasureSeq_nil, seqKraus_nil, Matrix.one_mul, conjTranspose_one, Matrix.mul_one,
+      normalizeDensity_apply, hρ.trace_eq_one, Complex.one_re, inv_one, one_smul]
+  | cons Λ rest ih =>
+    have hΛ := hΛs Λ (List.mem_cons_self ..)
+    have hS_herm : (CFC.sqrt Λ)ᴴ = CFC.sqrt Λ :=
+      (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Λ)).isHermitian.eq
+    let B := CFC.sqrt Λ * ρ * CFC.sqrt Λ
+    have hB_psd : B.PosSemidef := posSemidef_herm_mul_density_mul_herm hρ.posSemidef hS_herm
+    have htr_B : B.trace.re = (Λ * ρ).trace.re := congrArg Complex.re
+      (trace_mul_density_mul_of_sq_eq (CFC.sqrt_mul_sqrt_self Λ hΛ.nonneg))
+    have ht_nn : 0 ≤ (Λ * ρ).trace.re := hΛ.re_trace_mul_nonneg hρ.posSemidef
+    rcases ht_nn.eq_or_lt with ht0 | hstep_pos
+    · have hB_tr0 : B.trace = 0 :=
+        Complex.ext (htr_B.trans ht0.symm) (Complex.nonneg_iff.mp hB_psd.trace_nonneg).2.symm
+      have hB0 : B = 0 := hB_psd.trace_eq_zero_iff.mp hB_tr0
+      have hstep0 : postMeasureStep Λ ρ = 0 := by
+        change normalizeDensity B = 0
+        rw [hB0, normalizeDensity_apply, smul_zero]
+      have hkraus0 : seqKraus (Λ :: rest) * ρ * (seqKraus (Λ :: rest))ᴴ = 0 := by
+        rw [seqKraus_cons, conjTranspose_mul, hS_herm]
+        calc (seqKraus rest * CFC.sqrt Λ) * ρ * (CFC.sqrt Λ * (seqKraus rest)ᴴ)
+            = seqKraus rest * B * (seqKraus rest)ᴴ := by simp only [B, Matrix.mul_assoc]
+          _ = 0 := by rw [hB0, Matrix.mul_zero, Matrix.zero_mul]
+      rw [postMeasureSeq_cons, hstep0, postMeasureSeq_zero, hkraus0, normalizeDensity_apply,
+        smul_zero]
+    · have hstep_dm : IsDensityMatrix (postMeasureStep Λ ρ) :=
+        isDensityMatrix_postMeasurement hρ hΛ hstep_pos
+      rw [postMeasureSeq_cons, ih hstep_dm (fun M hM => hΛs M (List.mem_cons_of_mem Λ hM))]
+      have hsc : seqKraus rest * postMeasureStep Λ ρ * (seqKraus rest)ᴴ =
+          (Λ * ρ).trace.re⁻¹ • (seqKraus (Λ :: rest) * ρ * (seqKraus (Λ :: rest))ᴴ) := by
+        rw [postMeasureStep_eq, normalizeDensity_apply, htr_B, seqKraus_cons, conjTranspose_mul,
+          hS_herm, Matrix.mul_smul, Matrix.smul_mul]
+        simp only [Matrix.mul_assoc]
+      rw [hsc, normalizeDensity_smul (inv_ne_zero hstep_pos.ne')]
+
+/-- Whenever `0 < seqAcceptProb Λs ρ`, `postMeasureSeq Λs ρ` is a valid density matrix. -/
+theorem isDensityMatrix_postMeasureSeq {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef)
+    (hpos : 0 < seqAcceptProb Λs ρ) :
+    IsDensityMatrix (postMeasureSeq Λs ρ) := by
+  rw [postMeasureSeq_eq_normalizeDensity hρ Λs hΛs]
+  exact isDensityMatrix_normalizeDensity
+    (hρ.posSemidef.mul_mul_conjTranspose_same (seqKraus Λs)) hpos
+
+/-- **Adaptive Sequential Gentle Measurement Composition** ([Aaronson2006], [Aaronson2018] §3):
+if along the trajectory `ρ_i = postMeasureSeq (Λs.take i) ρ`, each POVM effect `0 ≤ Λs[i] ≤ 1`
+satisfies `0 < Re Tr(Λs[i] ρ_i)` and `1 - ε i ≤ Re Tr(Λs[i] ρ_i)`, then `postMeasureSeq Λs ρ` is a
+density matrix within trace distance `∑ i, √(ε i)` of `ρ`, and joint acceptance probability is at
+least `1 - ∑ i, ε i`. -/
+theorem traceDistance_postMeasureSeq_le_sum {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    (ε : Fin Λs.length → ℝ)
+    (hstep : ∀ i : Fin Λs.length,
+      0 < (Λs[i] * postMeasureSeq (Λs.take i) ρ).trace.re ∧
+        1 - ε i ≤ (Λs[i] * postMeasureSeq (Λs.take i) ρ).trace.re) :
+    IsDensityMatrix (postMeasureSeq Λs ρ) ∧
+      traceDistance ρ (postMeasureSeq Λs ρ) ≤ ∑ i : Fin Λs.length, Real.sqrt (ε i) ∧
+      1 - ∑ i : Fin Λs.length, ε i ≤ seqAcceptProb Λs ρ := by
+  induction Λs generalizing ρ with
+  | nil =>
+    refine ⟨hρ, ?_, ?_⟩
+    · simp [traceDistance]
+    · simp [hρ.trace_eq_one]
+  | cons Λ rest ih =>
+    have hΛ := hΛs Λ (List.mem_cons_self ..)
+    have h0 := hstep 0
+    simp only [Fin.getElem_fin, Fin.val_zero, List.getElem_cons_zero, List.take_zero,
+      postMeasureSeq_nil] at h0
+    let ρ₁ := postMeasureStep Λ ρ
+    have hρ₁ : IsDensityMatrix ρ₁ := isDensityMatrix_postMeasurement hρ hΛ.1 h0.1
+    have hd₁ : traceDistance ρ ρ₁ ≤ Real.sqrt (ε 0) :=
+      traceDistance_postMeasurement_le hρ hΛ.1 hΛ.2 h0.1 h0.2
+    have hrest_step : ∀ j : Fin rest.length,
+        0 < (rest[j] * postMeasureSeq (rest.take j) ρ₁).trace.re ∧
+          1 - ε j.succ ≤ (rest[j] * postMeasureSeq (rest.take j) ρ₁).trace.re := fun j => by
+      simpa only [Fin.getElem_fin, Fin.val_succ, List.getElem_cons_succ, List.take_succ_cons,
+        postMeasureSeq_cons] using hstep j.succ
+    obtain ⟨hρ_fin, hd_rest, hp_rest⟩ :=
+      ih hρ₁ (fun M hM => hΛs M (List.mem_cons_of_mem Λ hM)) (fun j => ε j.succ) hrest_step
+    have hsum_sqrt : ∑ i : Fin (Λ :: rest).length, Real.sqrt (ε i) =
+        Real.sqrt (ε 0) + ∑ j : Fin rest.length, Real.sqrt (ε j.succ) := Fin.sum_univ_succ _
+    have hsum_eps : ∑ i : Fin (Λ :: rest).length, ε i =
+        ε 0 + ∑ j : Fin rest.length, ε j.succ := Fin.sum_univ_succ _
+    refine ⟨hρ_fin, ?_, ?_⟩
+    · rw [postMeasureSeq_cons, hsum_sqrt]
+      exact (traceDistance_triangle ρ ρ₁ (postMeasureSeq rest ρ₁)).trans (add_le_add hd₁ hd_rest)
+    · rw [seqAcceptProb_cons hρ.posSemidef hΛ.1 rest, hsum_eps]
+      have hp1_le : (Λ * ρ).trace.re ≤ 1 := by
+        simpa only [hρ.trace_eq_one, Complex.one_re] using
+          re_trace_effect_mul_le_trace hρ.posSemidef hΛ.2
+      have hp2_le : seqAcceptProb rest ρ₁ ≤ 1 :=
+        seqAcceptProb_le_one hρ₁ rest (fun M hM => hΛs M (List.mem_cons_of_mem Λ hM))
+      have hmul : (Λ * ρ).trace.re * (1 - seqAcceptProb rest ρ₁) ≤
+          1 - seqAcceptProb rest ρ₁ :=
+        mul_le_of_le_one_left (sub_nonneg.mpr hp2_le) hp1_le
+      linarith
+
+/-- **Quantum Union Bound on `seqAcceptProb`** ([Gao2015], [Aaronson2018] Lemma 12, p. 13):
+for any density matrix `ρ` and POVM effects `Λs`,
+`1 - 4 ∑_{Λ ∈ Λs} Re Tr((1 - Λ) ρ) ≤ seqAcceptProb Λs ρ`. -/
+theorem seqAcceptProb_ge_one_sub_four_sum {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef) :
+    1 - 4 * (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum ≤ seqAcceptProb Λs ρ := by
+  have h := quantumUnionBound_le hρ Λs.reverse fun Λ hΛ => hΛs Λ (List.mem_reverse.mp hΛ)
+  have hsum : (Λs.reverse.map fun Λ => ((1 - Λ) * ρ).trace.re).sum =
+      (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
+    rw [List.map_reverse, List.sum_reverse]
+  rw [hsum] at h
+  change 1 - seqAcceptProb Λs ρ ≤ _ at h
+  linarith
+
+private theorem sum_re_trace_one_sub_le_mul {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) {ε : ℝ} (hε : ∀ Λ ∈ Λs, 1 - ε ≤ (Λ * ρ).trace.re) :
+    (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum ≤ (Λs.length : ℝ) * ε := by
+  have hle : ∀ x ∈ Λs.map fun Λ => ((1 - Λ) * ρ).trace.re, x ≤ ε := by
+    intro x hx
+    rcases List.mem_map.mp hx with ⟨Λ, hΛ, rfl⟩
+    rw [sub_mul, Matrix.one_mul, trace_sub, hρ.trace_eq_one, Complex.sub_re, Complex.one_re]
+    linarith [hε Λ hΛ]
+  simpa only [List.length_map, nsmul_eq_mul] using List.sum_le_length_nsmul _ ε hle
+
+/-- Uniform-`ε` Quantum Union Bound on `seqAcceptProb`: if `1 - ε ≤ Re Tr(Λ ρ)` for all `Λ ∈ Λs`,
+then `1 - 4 * Λs.length * ε ≤ seqAcceptProb Λs ρ`. -/
+theorem seqAcceptProb_ge_one_sub_four_mul {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    {ε : ℝ} (hε : ∀ Λ ∈ Λs, 1 - ε ≤ (Λ * ρ).trace.re) :
+    1 - 4 * (Λs.length : ℝ) * ε ≤ seqAcceptProb Λs ρ := by
+  have hsum := sum_re_trace_one_sub_le_mul hρ Λs hε
+  linarith [seqAcceptProb_ge_one_sub_four_sum hρ Λs hΛs]
+
+/-- Aaronson (2018) Lemma 12 (`p. 13`) `1 - 2 M √ε` acceptance lower bound: for any list
+`Λs` of POVM effects with `1 - ε ≤ Re Tr(Λ ρ)`,
+`1 - 2 * Λs.length * √ε ≤ seqAcceptProb Λs ρ`. -/
+theorem seqAcceptProb_ge_one_sub_two_mul_sqrt {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ))
+    (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    {ε : ℝ} (hε : ∀ Λ ∈ Λs, 1 - ε ≤ (Λ * ρ).trace.re) :
+    1 - 2 * (Λs.length : ℝ) * Real.sqrt ε ≤ seqAcceptProb Λs ρ := by
+  cases Λs with
+  | nil => simp [hρ.trace_eq_one]
+  | cons Λ rest =>
+    have hM : (1 : ℝ) ≤ ((Λ :: rest).length : ℝ) := by simp
+    have hΛ := hΛs Λ (List.mem_cons_self ..)
+    have hε_Λ := hε Λ (List.mem_cons_self ..)
+    have htr_le : (Λ * ρ).trace.re ≤ 1 := by
+      simpa only [hρ.trace_eq_one, Complex.one_re] using
+        re_trace_effect_mul_le_trace hρ.posSemidef hΛ.2
+    have hε_nn : 0 ≤ ε := by linarith
+    rcases le_total ε (1 / 4) with hsmall | hlarge
+    · have hmul : 2 * ε ≤ Real.sqrt ε := by
+        rw [Real.le_sqrt (by positivity) hε_nn]
+        nlinarith
+      have h4 := seqAcceptProb_ge_one_sub_four_mul hρ (Λ :: rest) hΛs hε
+      have hle : 4 * ((Λ :: rest).length : ℝ) * ε ≤
+          2 * ((Λ :: rest).length : ℝ) * Real.sqrt ε := by
+        nlinarith
+      linarith
+    · have hsq : (1 / 2 : ℝ) ≤ Real.sqrt ε := by
+        rw [Real.le_sqrt (by norm_num) hε_nn]
+        linarith
+      have hneg : 1 - 2 * ((Λ :: rest).length : ℝ) * Real.sqrt ε ≤ 0 := by nlinarith
+      exact hneg.trans (seqAcceptProb_nonneg hρ.posSemidef (Λ :: rest))
+
+open scoped Classical in
+omit [DecidableEq ι] in
+private theorem norm_sq_matrixPurification_mul_of_sq_eq {A R ρ : Matrix ι ι ℂ}
+    (hR_herm : Rᴴ = R) (hRR : R * R = ρ) :
+    ‖matrixPurification (A * R)‖ ^ 2 = (A * ρ * Aᴴ).trace.re := by
+  rw [norm_sq_matrixPurification, conjTranspose_mul, hR_herm, Matrix.mul_assoc]
+  have htr : (R * (Aᴴ * (A * R))).trace = (A * ρ * Aᴴ).trace := by
+    calc (R * (Aᴴ * (A * R))).trace = (Aᴴ * (A * R) * R).trace := trace_mul_comm _ _
+      _ = (Aᴴ * (A * ρ)).trace := by simp only [Matrix.mul_assoc, hRR]
+      _ = (A * ρ * Aᴴ).trace := trace_mul_comm _ _
+  rw [htr]
+
+private theorem norm_sq_matrixPurification_sub_seqKraus_le {ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (Λs : List (Matrix ι ι ℂ))
+    (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef) :
+    let M := seqKraus Λs
+    ‖matrixPurification (CFC.sqrt ρ) - matrixPurification (M * CFC.sqrt ρ)‖ ^ 2 ≤
+      2 * (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
+  intro M
+  let hH := hρ.posSemidef.isHermitian
+  let v : ι → EuclideanSpace ℂ ι := fun i => hH.eigenvectorBasis i
+  have hR_herm : (CFC.sqrt ρ)ᴴ = CFC.sqrt ρ :=
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
+  have hRR : CFC.sqrt ρ * CFC.sqrt ρ = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
+  have hexpand : ‖matrixPurification (CFC.sqrt ρ) - matrixPurification (M * CFC.sqrt ρ)‖ ^ 2 =
+      ∑ i : ι, hH.eigenvalues i * ‖v i - WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2 := by
+    rw [show matrixPurification (CFC.sqrt ρ) - matrixPurification (M * CFC.sqrt ρ) =
+          matrixPurification ((1 - M) * CFC.sqrt ρ) from by
+        ext p
+        simp [matrixPurification, sub_mul],
+      norm_sq_matrixPurification_mul_of_sq_eq hR_herm hRR,
+      re_trace_mul_density_mul_conjTranspose (A := 1 - M) hρ]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    congr 3
+    ext k
+    simp [v, sub_mulVec, one_mulVec]
+  have hacc : 1 - seqAcceptProb Λs ρ =
+      ∑ i : ι, hH.eigenvalues i * (‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2) :=
+    one_sub_re_trace_mul_density_mul_conjTranspose hρ M
+  have hterm (i : ι) := mul_le_mul_of_nonneg_left
+    (show ‖v i - WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2 +
+        (1 / 2 : ℝ) * (‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2) ≤
+      2 * (Λs.reverse.map fun Λ =>
+        (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re).sum from
+      norm_sub_prod_sqrt_mulVec_sq_add_half_le Λs.reverse
+        (fun Λ hΛ => hΛs Λ (List.mem_reverse.mp hΛ)) (v i))
+    (hρ.posSemidef.eigenvalues_nonneg i)
+  have hpure_sum := Finset.sum_le_sum (s := Finset.univ) fun i _ => hterm i
+  simp only [mul_add] at hpure_sum
+  have hhalf : ∑ i : ι, hH.eigenvalues i *
+      ((1 / 2 : ℝ) * (‖v i‖ ^ 2 - ‖WithLp.toLp 2 (M.mulVec (v i).ofLp)‖ ^ 2)) =
+      (1 / 2 : ℝ) * (1 - seqAcceptProb Λs ρ) := by
+    rw [hacc, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => by ring
+  have htwo : ∑ i : ι, hH.eigenvalues i * (2 * (Λs.reverse.map fun Λ =>
+      (inner ℂ (v i) (WithLp.toLp 2 ((1 - CFC.sqrt Λ).mulVec (v i).ofLp))).re).sum) =
+      2 * (Λs.map fun Λ => ((1 - CFC.sqrt Λ) * ρ).trace.re).sum := by
+    rw [← List.sum_reverse, ← List.map_reverse, sum_re_trace_one_sub_sqrt_eq hρ Λs.reverse,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => by ring
+  rw [Finset.sum_add_distrib, ← hexpand, hhalf, htwo] at hpure_sum
+  linarith [sum_re_trace_one_sub_sqrt_le hρ Λs hΛs, seqAcceptProb_le_one hρ Λs hΛs]
+
+/-- Pure-state trace distance is bounded above by the Euclidean norm difference `‖Φ - Ψ‖`. -/
+private theorem traceDistance_pureState_le_norm_sub {Φ Ψ : EuclideanSpace ℂ ι}
+    (hΦ : ‖Φ‖ = 1) (hΨ : ‖Ψ‖ = 1) :
+    traceDistance (pureState Φ) (pureState Ψ) ≤ ‖Φ - Ψ‖ := by
+  have hnorm_sq : ‖Φ - Ψ‖ ^ 2 = 2 - 2 * (inner ℂ Φ Ψ).re := by
+    have h := norm_sub_sq (𝕜 := ℂ) Φ Ψ
+    rw [RCLike.re_to_complex, hΦ, hΨ] at h
+    linarith
+  have hinner_sq : (1 + 1) ^ 2 - 4 * ‖inner ℂ Φ Ψ‖ ^ 2 ≤ 4 * ‖Φ - Ψ‖ ^ 2 := by
+    nlinarith [sq_nonneg (1 - ‖inner ℂ Φ Ψ‖), Complex.re_le_norm (inner ℂ Φ Ψ)]
+  unfold traceDistance
+  rw [traceNorm_pureState_sub_pureState, hΦ, hΨ, one_pow]
+  exact (div_le_div_of_nonneg_right (Real.sqrt_le_sqrt hinner_sq) (by norm_num)).trans_eq
+    (by rw [sqrt_four_mul, Real.sqrt_sq (norm_nonneg _)]; ring)
+
+/-- **Quadratically Sharp Sequential Gentle Measurement Bound** ([Aaronson2018], Lemma 12, p. 13):
+for any density matrix `ρ`, any list `Λs` of POVM effects `0 ≤ Λ ≤ 1`, and
+`S = ∑_{Λ ∈ Λs} Re Tr((1 - Λ) ρ)`, whenever `0 < seqAcceptProb Λs ρ`, the conditioned state
+satisfies `traceDistance ρ (postMeasureSeq Λs ρ) ≤ (√2 + 2) * √S` (hence `≤ 4 * √S`). -/
+theorem traceDistance_postMeasureSeq_le_of_initial {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    (hpos : 0 < seqAcceptProb Λs ρ) :
+    traceDistance ρ (postMeasureSeq Λs ρ) ≤
+      (Real.sqrt 2 + 2) * Real.sqrt (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
+  let M := seqKraus Λs
+  let R := CFC.sqrt ρ
+  let Φ := matrixPurification R
+  let Ψ := matrixPurification (M * R)
+  let p := seqAcceptProb Λs ρ
+  let S := (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum
+  have hR_herm : Rᴴ = R := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
+  have hRR : R * R = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
+  have hptΨ : partialTraceRight (pureState Ψ) = M * ρ * Mᴴ := by
+    rw [partialTraceRight_pureState_matrixPurification, conjTranspose_mul, hR_herm,
+      Matrix.mul_assoc, ← Matrix.mul_assoc R R Mᴴ, hRR, ← Matrix.mul_assoc]
+  have hnormΨ : ‖Ψ‖ ^ 2 = p := by
+    simpa [Ψ, R, p, seqAcceptProb] using norm_sq_matrixPurification_mul_of_sq_eq hR_herm hRR
+  have hΨ_pos : 0 < ‖Ψ‖ := by nlinarith [norm_nonneg Ψ]
+  let Ψ' : EuclideanSpace ℂ (ι × ι) := ‖Ψ‖⁻¹ • Ψ
+  have hptΨ' : partialTraceRight (pureState Ψ') = postMeasureSeq Λs ρ := by
+    rw [postMeasureSeq_eq_normalizeDensity hρ Λs (fun Λ hΛ => (hΛs Λ hΛ).1), ← hptΨ,
+      normalizeDensity_partialTraceRight_pureState]
+  have hnormΨ'1 : ‖Ψ'‖ = 1 := by
+    rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (inv_nonneg.mpr hΨ_pos.le),
+      inv_mul_cancel₀ hΨ_pos.ne']
+  have hdist1 : ‖Φ - Ψ‖ ≤ Real.sqrt 2 * Real.sqrt S := by
+    rw [← Real.sqrt_mul (by norm_num)]
+    exact Real.le_sqrt_of_sq_le (norm_sq_matrixPurification_sub_seqKraus_le hρ Λs hΛs)
+  have hdist2 : ‖Ψ - Ψ'‖ ≤ 2 * Real.sqrt S := by
+    have hΨ_le1 : ‖Ψ‖ ≤ 1 := by nlinarith [norm_nonneg Ψ, seqAcceptProb_le_one hρ Λs hΛs]
+    have hnorm_diff : ‖Ψ - Ψ'‖ = 1 - ‖Ψ‖ := by
+      have hΨ_eq : Ψ = ‖Ψ‖ • Ψ' := by
+        dsimp only [Ψ']
+        rw [smul_smul, mul_inv_cancel₀ hΨ_pos.ne', one_smul]
+      calc ‖Ψ - Ψ'‖ = ‖(‖Ψ‖ - 1) • Ψ'‖ := by rw [sub_smul, one_smul, ← hΨ_eq]
+        _ = 1 - ‖Ψ‖ := by
+          rw [norm_smul, Real.norm_eq_abs, abs_of_nonpos (sub_nonpos.mpr hΨ_le1),
+            hnormΨ'1, mul_one, neg_sub]
+    have hsq_le : (1 - ‖Ψ‖) ^ 2 ≤ 4 * S := by
+      have hqub : 1 - p ≤ 4 * S := by linarith [seqAcceptProb_ge_one_sub_four_sum hρ Λs hΛs]
+      nlinarith [norm_nonneg Ψ]
+    rw [hnorm_diff, show 2 * Real.sqrt S = Real.sqrt (4 * S) from (sqrt_four_mul S).symm]
+    exact Real.le_sqrt_of_sq_le hsq_le
+  have hpt_step := traceDistance_partialTraceRight_le (pureState Φ) (pureState Ψ')
+  rw [partialTraceRight_pureState_sqrtPurification hρ.posSemidef, hptΨ'] at hpt_step
+  exact hpt_step.trans <|
+    (traceDistance_pureState_le_norm_sub (norm_sqrtPurification hρ) hnormΨ'1).trans
+      (by linarith [norm_sub_le_norm_sub_add_norm_sub Φ Ψ Ψ'])
+
+/-- Gentle-threshold version of Aaronson (2018) Lemma 12 (`p. 13`): whenever
+`4 ∑_{Λ ∈ Λs} Re Tr((1 - Λ) ρ) < 1`, sequential post-selection succeeds with strictly positive
+probability `1 - 4 S ≤ seqAcceptProb Λs ρ`, yields a valid density matrix `postMeasureSeq Λs ρ`,
+and satisfies `traceDistance ρ (postMeasureSeq Λs ρ) ≤ 4 √S`. -/
+theorem traceDistance_postMeasureSeq_le_of_gentleThreshold {ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (Λs : List (Matrix ι ι ℂ))
+    (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    (hgentle : 4 * (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum < 1) :
+    0 < seqAcceptProb Λs ρ ∧
+      IsDensityMatrix (postMeasureSeq Λs ρ) ∧
+      1 - 4 * (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum ≤ seqAcceptProb Λs ρ ∧
+      traceDistance ρ (postMeasureSeq Λs ρ) ≤
+        4 * Real.sqrt (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum := by
+  have hprob := seqAcceptProb_ge_one_sub_four_sum hρ Λs hΛs
+  have hpos : 0 < seqAcceptProb Λs ρ := by linarith
+  have hdm := isDensityMatrix_postMeasureSeq hρ Λs (fun Λ hΛ => (hΛs Λ hΛ).1) hpos
+  have htd := traceDistance_postMeasureSeq_le_of_initial hρ Λs hΛs hpos
+  have hsqrt2 : Real.sqrt 2 ≤ 2 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+  have htd4 : traceDistance ρ (postMeasureSeq Λs ρ) ≤
+      4 * Real.sqrt (Λs.map fun Λ => ((1 - Λ) * ρ).trace.re).sum :=
+    htd.trans (mul_le_mul_of_nonneg_right (by linarith) (Real.sqrt_nonneg _))
+  exact ⟨hpos, hdm, hprob, htd4⟩
+
+/-- Uniform-`ε` gentle-threshold form of Aaronson (2018) Lemma 12 (`p. 13`): if every `Λ ∈ Λs`
+accepts `ρ` with probability at least `1 - ε` and `4 * Λs.length * ε < 1`, then sequential
+post-selection succeeds with probability at least `1 - 4 * Λs.length * ε` and disturbs `ρ` in
+trace distance by at most `4 * √(Λs.length * ε)`. -/
+theorem traceDistance_postMeasureSeq_le_of_uniform_gentle {ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) (Λs : List (Matrix ι ι ℂ))
+    (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    {ε : ℝ} (hε : ∀ Λ ∈ Λs, 1 - ε ≤ (Λ * ρ).trace.re)
+    (hgentle : 4 * (Λs.length : ℝ) * ε < 1) :
+    0 < seqAcceptProb Λs ρ ∧
+      IsDensityMatrix (postMeasureSeq Λs ρ) ∧
+      1 - 4 * (Λs.length : ℝ) * ε ≤ seqAcceptProb Λs ρ ∧
+      traceDistance ρ (postMeasureSeq Λs ρ) ≤ 4 * Real.sqrt ((Λs.length : ℝ) * ε) := by
+  have hsum := sum_re_trace_one_sub_le_mul hρ Λs hε
+  obtain ⟨hpos, hdm, hprob, htd⟩ := traceDistance_postMeasureSeq_le_of_gentleThreshold hρ Λs hΛs
+    (by linarith)
+  exact ⟨hpos, hdm, by linarith, htd.trans (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hsum)
+    (by norm_num))⟩
+
+/-! ### Post-selection maximally-mixed lower bound and iteration cap (Aaronson 2018 §5) -/
+
+/-- **Maximally-mixed post-selection lower bound** ([Aaronson2018], §5, p. 18): for any density
+matrix `ρ` on `ℂ^ι` and any sequence `Λs` of measurements, running `Λs` sequentially on
+`(|ι|⁻¹) • 1` accepts with probability at least `|ι|⁻¹ * seqAcceptProb Λs ρ`. -/
+theorem seqAcceptProb_invCard_smul_one_ge {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) :
+    (Fintype.card ι : ℝ)⁻¹ * seqAcceptProb Λs ρ ≤
+      seqAcceptProb Λs ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) := by
+  have h1ρ : ((1 : Matrix ι ι ℂ) - ρ).PosSemidef := isDensityMatrix_posSemidef_one_sub hρ
+  have hnonneg : 0 ≤ seqAcceptProb Λs (1 - ρ) := seqAcceptProb_nonneg h1ρ Λs
+  have hadd : seqAcceptProb Λs (1 : Matrix ι ι ℂ) =
+      seqAcceptProb Λs ρ + seqAcceptProb Λs (1 - ρ) := by
+    simp only [seqAcceptProb, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, trace_sub,
+      Complex.sub_re]
+    ring
+  have hle1 : seqAcceptProb Λs ρ ≤ seqAcceptProb Λs (1 : Matrix ι ι ℂ) := by linarith
+  have hsmul : seqAcceptProb Λs ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) =
+      (Fintype.card ι : ℝ)⁻¹ * seqAcceptProb Λs (1 : Matrix ι ι ℂ) := by
+    simp only [seqAcceptProb, Matrix.mul_smul, Matrix.smul_mul, trace_smul, smul_eq_mul,
+      ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul]
+  rw [hsmul]
+  exact mul_le_mul_of_nonneg_left hle1 (inv_nonneg.mpr (Nat.cast_nonneg _))
+
+/-- **Post-selection iteration cap** ([Aaronson2018], §5, pp. 17–18): if a sequence `Λs` of length
+`T` reduces the maximally-mixed acceptance probability by at least `(1 - η)` per step (`0 < η ≤ 1`),
+so `seqAcceptProb Λs (|ι|⁻¹ • 1) ≤ (1 - η) ^ T`, while on a target state `ρ` each `Λ ∈ Λs` fails
+with probability at most `γ` satisfying `4 * T * γ ≤ 1 / 2`, then
+`T ≤ Real.log (2 * Fintype.card ι) / η`. -/
+theorem postSelectSeq_rounds_le {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ)
+    (Λs : List (Matrix ι ι ℂ)) (hΛs : ∀ Λ ∈ Λs, Λ.PosSemidef ∧ (1 - Λ).PosSemidef)
+    {η γ : ℝ} (hη : 0 < η) (hη1 : η ≤ 1)
+    (hupper : seqAcceptProb Λs ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) ≤
+      (1 - η) ^ Λs.length)
+    (hγ : ∀ Λ ∈ Λs, 1 - γ ≤ (Λ * ρ).trace.re)
+    (hbound : 4 * (Λs.length : ℝ) * γ ≤ 1 / 2) :
+    (Λs.length : ℝ) ≤ Real.log (2 * (Fintype.card ι : ℝ)) / η := by
+  have : Nonempty ι := nonempty_of_isDensityMatrix hρ
+  have hd : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+  have hreal : (1 / 2 : ℝ) ≤ seqAcceptProb Λs ρ := by
+    linarith [seqAcceptProb_ge_one_sub_four_mul hρ Λs hΛs hγ]
+  have hlow : (2 * (Fintype.card ι : ℝ))⁻¹ ≤
+      seqAcceptProb Λs ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) := by
+    have hinv := seqAcceptProb_invCard_smul_one_ge hρ Λs
+    calc (2 * (Fintype.card ι : ℝ))⁻¹ = (Fintype.card ι : ℝ)⁻¹ * (1 / 2 : ℝ) := by ring
+      _ ≤ (Fintype.card ι : ℝ)⁻¹ * seqAcceptProb Λs ρ :=
+        mul_le_mul_of_nonneg_left hreal (inv_nonneg.mpr hd.le)
+      _ ≤ _ := hinv
+  have hexp_step : 1 - η ≤ Real.exp (-η) := by linarith [Real.add_one_le_exp (-η)]
+  have hexp_pow : (1 - η) ^ Λs.length ≤ Real.exp (-(η * Λs.length)) := by
+    calc (1 - η) ^ Λs.length ≤ (Real.exp (-η)) ^ Λs.length :=
+          pow_le_pow_left₀ (by linarith) hexp_step Λs.length
+      _ = Real.exp (-(η * Λs.length)) := by rw [← Real.exp_natCast_mul]; ring_nf
+  have hcomb : (2 * (Fintype.card ι : ℝ))⁻¹ ≤ Real.exp (-(η * Λs.length)) :=
+    hlow.trans (hupper.trans hexp_pow)
+  have hlog := Real.log_le_log (inv_pos.mpr (by positivity)) hcomb
+  rw [Real.log_inv, Real.log_exp] at hlog
+  exact (le_div_iff₀ hη).mpr (by linarith)
 
 end
 

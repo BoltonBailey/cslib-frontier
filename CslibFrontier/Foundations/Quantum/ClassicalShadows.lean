@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Karn Seth, Davide Paglieri. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth, Davide Paglieri
+Authors: Karn Seth, Davide Paglieri, Abdulrahman Diaa
 -/
 
 module
@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Quantum.ClassicalShadows.SingleQubit
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows.Projective3Design
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows.Protocol
 public import CslibFrontier.Foundations.Quantum.ClassicalShadows.PauliWords
+public import CslibFrontier.Foundations.Quantum.ClassicalShadows.General
 public import CslibFrontier.Probability.MedianOfMeans
 public import CslibFrontier.Probability.PMF.Variance
 public import Mathlib.Analysis.CStarAlgebra.Matrix
@@ -25,12 +26,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Classical Shadows of Quantum States (Huang–Kueng–Preskill 2020)
+# Classical Shadows Tomography
 
 This module formalizes the classical shadow tomography framework of
-[Huang, Kueng, and Preskill][HuangKuengPreskill2020]. Foundational matrix, projective 3-design,
-tensor-protocol, and Pauli-string components are organized into four submodules under
-`ClassicalShadows/`:
+[Huang, Kueng, and Preskill][HuangKuengPreskill2020]. Foundational components are organized into
+submodules under `ClassicalShadows/` (while Aaronson's gentle sequential shadow tomography
+foundations live in `CslibFrontier.Foundations.Quantum.DensityMatrix.GentleMeasurement` and
+the gentle tomography algorithms live in `CslibFrontier.Algorithms.Quantum.GentleShadowTomography`):
 
 * `ClassicalShadows.SingleQubit`: single-qubit Pauli bases, six stabilizer eigenstates, exact
   depolarizing shadow channel and inverse, and `tracelessPart`.
@@ -42,31 +44,35 @@ tensor-protocol, and Pauli-string components are organized into four submodules 
   unbiasedness `expect_shadowSnapshot`.
 * `ClassicalShadows.PauliWords`: Hermitian `n`-qubit Pauli strings `pauliWordMatrix`, weight/support
   metadata, exact phase bridge to `Cslib.Quantum.pauliString`, orthogonality, and completeness.
+* `ClassicalShadows.General`: general unitary `ShadowEnsemble`, tomographical completeness and
+  channel inversion `channelEquiv`, shadow norm `shadowNormSq`, estimator variance bound
+  `variance_estimator_le_shadowNormSq` (Lemma 1), and depolarizing channel shadow norm bounds
+  (Proposition 1).
 
-This top-level module re-exports all four submodules and proves the probabilistic variance and
-median-of-means simultaneous sample-complexity guarantees:
+This top-level module re-exports these submodules and proves general unitary, projective 3-design,
+and local Pauli shadow tomography sample-complexity theorems:
 
 ## Main definitions
 
-* `Cslib.Quantum.pauliShadowEstimator`: closed-form factorized Pauli shadow estimator.
+* `Cslib.Quantum.pauliShadowEstimator`, `Cslib.Quantum.pauliShadowEnsemble`: closed-form
+  factorized Pauli shadow estimator and local Pauli unitary ensemble.
+* `Cslib.Quantum.pauliShadowInvLinear`: closed-form linear inverse of
+  `(pauliShadowEnsemble ι).channel`.
 * `Cslib.Quantum.IsSupportedOn`, `Cslib.Quantum.IsKLocal`: `k`-local quantum observables.
 * `Cslib.Quantum.shadowBatchSize`, `Cslib.Quantum.shadowMedianRounds`: guarded median-of-means
   batch-size and round-count schedules.
 
 ## Main results
 
-* `Cslib.Quantum.expect_shadowEstimator`, `Cslib.Quantum.expect_pauliShadowEstimator`: exact
-  unbiasedness of general and Pauli shadow estimators.
-* `Cslib.Quantum.pauliShadow_secondMoment_eq`, `Cslib.Quantum.pauliShadow_var_eq`,
-  `Cslib.Quantum.pauliShadow_var_le`, `Cslib.Quantum.shadowEstimator_pauliWordMatrix_var_eq`:
-  exact `3^k` variance for weight-`k` Pauli strings.
-* `Cslib.Quantum.localShadow_var_le_hs`, `Cslib.Quantum.localShadow_var_le_min_opNorm_sq`:
-  `4^k` Hilbert–Schmidt and spectral-norm variance bounds for `k`-local Hermitian observables.
-* `Cslib.Quantum.two_mul_shadowMedianRounds_mul_shadowBatchSize_le`,
-  `Cslib.Quantum.pauliShadow_sampleComplexity`, `Cslib.Quantum.localShadow_sampleComplexity`,
-  `Cslib.Quantum.hkp_pauli_witness_params`, `Cslib.Quantum.hkp_pauli_witness_million`,
-  `Cslib.Quantum.pauliShadow_sampleComplexity_million_witness`: simultaneous sample complexity and
-  concrete million-observable witness.
+* `Cslib.Quantum.unitaryShadow_sampleComplexity`,
+  `Cslib.Quantum.unitaryShadow_sampleComplexity_of_tomographic`,
+  `Cslib.Quantum.projective3Design_sampleComplexity`: Theorem 1 and Proposition 1 sample
+  complexity bounds for general unitary ensembles and projective 3-designs.
+* `Cslib.Quantum.pauliShadowEnsemble_shadowNormSq_pauliWord_le`,
+  `Cslib.Quantum.pauliShadowEnsemble_shadowNormSq_local_le`, `Cslib.Quantum.localShadow_var_le_hs`,
+  `Cslib.Quantum.localShadow_var_le_min_opNorm_sq`, `Cslib.Quantum.pauliShadow_sampleComplexity`,
+  `Cslib.Quantum.localShadow_sampleComplexity`: `3^k` and `4^k` Pauli shadow norm, variance,
+  and simultaneous sample-complexity bounds (Lemma 3 and Proposition 3).
 
 ## References
 
@@ -639,23 +645,17 @@ private theorem sum_symm_amgm_le {α : Type*} [Fintype α] (c : α → ℝ) (W :
           sum_ring
   exact hsymm ▸ hle
 
-/-- General `k`-local Hermitian AM–GM Hilbert–Schmidt variance bound
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
-for any Hermitian `O` supported on at most `k` qubits,
-`Var(tr(O ρ̂)) ≤ 4 ^ k * 2^{-|ι|} * tr(O₀²)`. -/
-theorem localShadow_var_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem localShadow_secondMoment_traceless_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
     (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
     {k : ℕ} (O : Matrix (ι → Bool) (ι → Bool) ℂ)
     (hO : O.IsHermitian) (hloc : IsKLocal k O) :
-    PMF.variance (shadowPMF ρ hρ) (shadowEstimator O) ≤
+    PMF.expect (shadowPMF ρ hρ) (fun o => (shadowEstimator (tracelessPart O) o) ^ 2) ≤
       (4 : ℝ) ^ k * ((2 : ℝ) ^ Fintype.card ι)⁻¹ *
         (tracelessPart O * tracelessPart O).trace.re := by
   rcases hloc with ⟨S, hSk, hSO⟩
   set O₀ : Matrix (ι → Bool) (ι → Bool) ℂ := tracelessPart O
   have hO₀ : O₀.IsHermitian := isHermitian_tracelessPart hO
   have hSO₀ : IsSupportedOn S O₀ := isSupportedOn_tracelessPart hSO
-  rw [variance_shadowEstimator_eq_tracelessPart ρ hρ O]
-  refine le_trans (PMF.variance_le_expect_sq (shadowPMF ρ hρ) (shadowEstimator O₀)) ?_
   rw [expect_sq_shadowEstimator_eq_sum_pauliCoeff ρ hρ O₀ hO₀]
   have hzero_out (w : ι → Option PauliBasis) (hnot : ¬ (∀ i : ι, i ∉ S → w i = none)) :
       pauliCoeff w O₀ = 0 := by
@@ -680,9 +680,7 @@ theorem localShadow_var_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
         · simp [hzero_out v hvS]
     _ ≤ ∑ v, (pauliCoeff v O₀) ^ 2 * ∑ w, W v w := by
         refine sum_symm_amgm_le (fun v => pauliCoeff v O₀) W
-          (fun v w => by
-            dsimp only [W]
-            split_ifs <;> positivity)
+          (fun v w => by dsimp only [W]; split_ifs <;> positivity)
           (fun v w => by
             dsimp only [W]
             rw [pauliOverlap_comm w v]
@@ -708,6 +706,21 @@ theorem localShadow_var_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
         refine mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) hSk) ?_
         rw [← sum_pauliCoeff_sq hO₀]
         exact Finset.sum_nonneg fun _ _ => sq_nonneg _
+
+/-- General `k`-local Hermitian AM–GM Hilbert–Schmidt variance bound
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020]):
+for any Hermitian `O` supported on at most `k` qubits,
+`Var(tr(O ρ̂)) ≤ 4 ^ k * 2^{-|ι|} * tr(O₀²)`. -/
+theorem localShadow_var_le_hs {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (hρ : IsDensityMatrix ρ)
+    {k : ℕ} (O : Matrix (ι → Bool) (ι → Bool) ℂ)
+    (hO : O.IsHermitian) (hloc : IsKLocal k O) :
+    PMF.variance (shadowPMF ρ hρ) (shadowEstimator O) ≤
+      (4 : ℝ) ^ k * ((2 : ℝ) ^ Fintype.card ι)⁻¹ *
+        (tracelessPart O * tracelessPart O).trace.re := by
+  rw [variance_shadowEstimator_eq_tracelessPart ρ hρ O]
+  exact (PMF.variance_le_expect_sq (shadowPMF ρ hρ) (shadowEstimator (tracelessPart O))).trans
+    (localShadow_secondMoment_traceless_le_hs ρ hρ O hO hloc)
 
 /-! ### Hilbert–Schmidt to spectral-norm bound (`min ‖O₀‖_∞² ‖O‖_∞²`) -/
 
@@ -914,7 +927,9 @@ theorem two_mul_shadowMedianRounds_mul_shadowBatchSize_le {M : ℕ} {V ε δ : �
       ≤ 2 * (((21 / 2 : ℝ) * Real.log ((M : ℝ) / δ)) * (4 * (V / ε ^ 2))) := by linarith
     _ = 84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by ring
 
-private theorem hkp_sampleComplexity_mul {α : Type*} [Fintype α] (p : PMF α)
+/-- Generic oblivious median-of-means simultaneous sample-complexity theorem for any collection
+of `M` unbiased estimators with variance at most `V`. -/
+theorem shadow_sampleComplexity_of_variance_le {α : Type*} [Fintype α] (p : PMF α)
     {M : ℕ} (g : Fin M → α → ℝ) (μ : Fin M → ℝ) {V ε δ : ℝ}
     (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hregM : 2 * δ ≤ (M : ℝ))
     (hunbiased : ∀ m : Fin M, PMF.expect p (g m) = μ m)
@@ -973,8 +988,8 @@ end MedianOfMeans
 /-! ### End-to-end quantum simultaneous sample-complexity guarantees -/
 
 /-- **Simultaneous Classical Shadow Sample Complexity (Pauli Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
-ensemble; primary theorem/page locator unverified, registered under
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], Theorem 1, Eqs. (S13)–(S14), p. 13, and
+Lemma 3, Eq. (S50), p. 26; local single-qubit randomized Pauli ensemble, registered under
 `huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` weight-`≤ k` Pauli observables `w`, randomized
 Pauli classical shadows (`shadowPMF ρ hρ`) with median-of-means estimation at the oblivious
@@ -995,16 +1010,16 @@ theorem pauliShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
           (pauliWordMatrix (w m) * ρ).trace.re|}).toReal ≤ δ ∧
       (2 * shadowMedianRounds M δ * shadowBatchSize ((3 : ℝ) ^ k) ε : ℝ) ≤
         84 * (3 : ℝ) ^ k * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
-  refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
+  refine shadow_sampleComplexity_of_variance_le (shadowPMF ρ hρ)
     (fun m => pauliShadowEstimator (w m)) (fun m => (pauliWordMatrix (w m) * ρ).trace.re)
     hε hδ (le_trans (by nlinarith) (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 3)))
     hMδ (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m =>
       (pauliShadow_var_le ρ hρ (w m)).trans (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) (hw m))
 
 /-- **Simultaneous Classical Shadow Sample Complexity (`k`-Local Hermitian Observables)**
-([Huang, Kueng, and Preskill][HuangKuengPreskill2020], local single-qubit randomized Pauli
-ensemble; primary theorem/page locator unverified, registered under
-`huang-kueng-preskill-classical-shadows`):
+([Huang, Kueng, and Preskill][HuangKuengPreskill2020], Theorem 1, Eqs. (S13)–(S14), p. 13, and
+Proposition 3, Eq. (S51), p. 26, proof pp. 26–27; local single-qubit randomized Pauli ensemble,
+registered under `huang-kueng-preskill-classical-shadows`):
 for any `ι`-qubit quantum state `ρ` and any `M` `k`-local Hermitian observables `O m` with
 spectral norm `‖Matrix.toEuclideanCLM (𝕜 := ℂ) (O m)‖ ≤ B`, randomized Pauli classical shadows
 with median-of-means estimation at the oblivious schedule `r = shadowMedianRounds M δ`,
@@ -1028,7 +1043,7 @@ theorem localShadow_sampleComplexity {ι : Type*} [Fintype ι] [DecidableEq ι]
   have hregV : ε ^ 2 ≤ (4 : ℝ) ^ k * B ^ 2 := by
     nlinarith [sq_le_sq' (by linarith) hεB, one_le_pow₀ (n := k) (by norm_num : (1 : ℝ) ≤ 4),
       sq_nonneg B]
-  refine hkp_sampleComplexity_mul (shadowPMF ρ hρ)
+  refine shadow_sampleComplexity_of_variance_le (shadowPMF ρ hρ)
     (fun m => shadowEstimator (O m)) (fun m => (O m * ρ).trace.re)
     hε hδ hregV hMδ (fun m => expect_shadowEstimator ρ hρ (O m)) fun m =>
       (localShadow_var_le_min_opNorm_sq ρ hρ (O m) (hH m) (hloc m)).trans
@@ -1051,6 +1066,472 @@ theorem pauliShadow_sampleComplexity_million_witness {ι : Type*} [Fintype ι] [
     (fun m => pauliShadowEstimator (w m)) (fun m => (pauliWordMatrix (w m) * ρ).trace.re)
     (fun m => expect_pauliShadowEstimator ρ hρ (w m)) fun m =>
       (pauliShadow_var_le ρ hρ (w m)).trans (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) (hw m))
+
+/-! ### General classical shadow sample complexity and projective 3-design specialization -/
+
+section GeneralAndClifford
+
+/-- Variance of any `ShadowEnsemble` observable estimator is bounded by the shadow norm squared
+of `tracelessPart O` ([HuangKuengPreskill2020], Lemma 1, Eq. (S6), p. 11). -/
+private theorem variance_shadowEnsemble_estimator_le {ι ω : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype ω] (E : ShadowEnsemble ι ω)
+    (M_inv : Matrix ι ι ℂ →ₗ[ℂ] Matrix ι ι ℂ) (hinv : ∀ A, M_inv (E.channel A) = A)
+    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) (O : Matrix ι ι ℂ) :
+    PMF.variance (E.toPOVM.measureDensity ρ hρ) (fun ub => (O * E.snapshot M_inv ub).trace.re) ≤
+      E.shadowNormSq M_inv (tracelessPart O) := by
+  have hprob (ub : ω × ι) :
+      (E.toPOVM.measureDensity ρ hρ ub).toReal = E.toPOVM.densityProb ρ ub := by
+    rw [POVM.measureDensity_apply,
+      ENNReal.toReal_ofReal (E.toPOVM.densityProb_nonneg hρ.posSemidef ub)]
+  have hexp :
+      PMF.expect (E.toPOVM.measureDensity ρ hρ) (fun ub => (O * E.snapshot M_inv ub).trace.re) =
+        (O * ρ).trace.re := by
+    simp only [PMF.expect, hprob]
+    exact E.expect_estimator M_inv hinv O hρ
+  simp only [PMF.variance, hexp, hprob]
+  exact E.variance_estimator_le_shadowNormSq M_inv hinv O hρ
+
+/-- **General Classical Shadow Sample Complexity** ([HuangKuengPreskill2020], Theorem 1,
+Eqs. (S13)–(S14), p. 13): for any shadow ensemble `E` with channel left inverse `M_inv`, any
+density matrix `ρ`, and any `M` observables `O m` with
+`E.shadowNormSq M_inv (tracelessPart (O m)) ≤ V`, median-of-means estimation with oblivious schedule
+`r = shadowMedianRounds M δ`, `K = shadowBatchSize V ε` simultaneously estimates all `M`
+expectation values `Re Tr(O m * ρ)` within additive error `ε` with failure probability `≤ δ`
+using at most `84 * V * log(M / δ) / ε ^ 2` copies of `ρ`. -/
+theorem unitaryShadow_sampleComplexity {ι ω : Type*} [Fintype ι] [DecidableEq ι] [Fintype ω]
+    (E : ShadowEnsemble ι ω) (M_inv : Matrix ι ι ℂ →ₗ[ℂ] Matrix ι ι ℂ)
+    (hinv : ∀ A, M_inv (E.channel A) = A) (ρ : Matrix ι ι ℂ) (hρ : IsDensityMatrix ρ)
+    {M : ℕ} (O : Fin M → Matrix ι ι ℂ) {V ε δ : ℝ} (hV : ∀ m : Fin M,
+      E.shadowNormSq M_inv (tracelessPart (O m)) ≤ V)
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hMδ : 2 * δ ≤ (M : ℝ)) :
+    ((medianOfMeansPMF (E.toPOVM.measureDensity ρ hρ) (shadowMedianRounds M δ)
+        (shadowBatchSize V ε)).toOuterMeasure
+      {x | ∃ m : Fin M,
+        ε < |medianOfMeans (fun ub => (O m * E.snapshot M_inv ub).trace.re) x -
+          (O m * ρ).trace.re|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
+        84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  refine shadow_sampleComplexity_of_variance_le (E.toPOVM.measureDensity ρ hρ)
+    (fun m ub => (O m * E.snapshot M_inv ub).trace.re) (fun m => (O m * ρ).trace.re)
+    hε hδ hregV hMδ (fun m => ?_) fun m =>
+      (variance_shadowEnsemble_estimator_le E M_inv hinv hρ (O m)).trans (hV m)
+  simp only [PMF.expect, POVM.measureDensity_apply]
+  have hre : ∑ ub : ω × ι,
+      (ENNReal.ofReal (E.toPOVM.densityProb ρ ub)).toReal *
+        (O m * E.snapshot M_inv ub).trace.re =
+      ∑ ub : ω × ι, E.toPOVM.densityProb ρ ub * (O m * E.snapshot M_inv ub).trace.re :=
+    Finset.sum_congr rfl fun ub _ => by
+      rw [ENNReal.toReal_ofReal (E.toPOVM.densityProb_nonneg hρ.posSemidef ub)]
+  exact hre.trans (E.expect_estimator M_inv hinv (O m) hρ)
+
+/-- Tomographically-complete instantiation of `unitaryShadow_sampleComplexity`
+([HuangKuengPreskill2020], Theorem 1, Eqs. (S13)–(S14), p. 13) using `E.channelInv hcomp`. -/
+theorem unitaryShadow_sampleComplexity_of_tomographic {ι ω : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype ω] (E : ShadowEnsemble ι ω)
+    (hcomp : E.IsTomographicallyComplete) (ρ : Matrix ι ι ℂ) (hρ : IsDensityMatrix ρ)
+    {M : ℕ} (O : Fin M → Matrix ι ι ℂ) {V ε δ : ℝ}
+    (hV : ∀ m : Fin M, E.shadowNormSq (E.channelInv hcomp) (tracelessPart (O m)) ≤ V)
+    (hε : 0 < ε) (hδ : 0 < δ) (hregV : ε ^ 2 ≤ V) (hMδ : 2 * δ ≤ (M : ℝ)) :
+    ((medianOfMeansPMF (E.toPOVM.measureDensity ρ hρ) (shadowMedianRounds M δ)
+        (shadowBatchSize V ε)).toOuterMeasure
+      {x | ∃ m : Fin M,
+        ε < |medianOfMeans (fun ub => (O m * E.snapshot (E.channelInv hcomp) ub).trace.re) x -
+          (O m * ρ).trace.re|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize V ε : ℝ) ≤
+        84 * V * Real.log ((M : ℝ) / δ) / ε ^ 2 :=
+  unitaryShadow_sampleComplexity E (E.channelInv hcomp) (E.channelInv_comp hcomp) ρ hρ O hV hε hδ
+    hregV hMδ
+
+/-- **Projective 3-Design / Global Clifford Shadow Sample Complexity** ([HuangKuengPreskill2020],
+Theorem 1 & Proposition 1, Eq. (S39), pp. 13, 24): for any projective 3-design `D`, any state `ρ`,
+and any `M` Hermitian observables `O m` satisfying `Tr((tracelessPart (O m))²) ≤ B`, median-of-means
+estimation with `r = shadowMedianRounds M δ`, `K = shadowBatchSize (3 * B) ε` simultaneously
+estimates all `M` expectations within additive error `ε` with failure probability `≤ δ` using
+at most `252 * B * log(M / δ) / ε ^ 2` copies of `ρ` (independent of dimension `Fintype.card ι`). -/
+theorem projective3Design_sampleComplexity {ι α : Type*}
+    [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty ι] (D : Projective3Design ι α)
+    (ρ : Matrix ι ι ℂ) (hρ : IsDensityMatrix ρ)
+    {M : ℕ} (O : Fin M → Matrix ι ι ℂ) (hO : ∀ m : Fin M, (O m).IsHermitian)
+    {B ε δ : ℝ} (hB : ∀ m : Fin M, (tracelessPart (O m) * tracelessPart (O m)).trace.re ≤ B)
+    (hε : 0 < ε) (hδ : 0 < δ) (hregB : ε ^ 2 ≤ 3 * B) (hMδ : 2 * δ ≤ (M : ℝ)) :
+    ((medianOfMeansPMF (D.toPOVM.measureDensity ρ hρ) (shadowMedianRounds M δ)
+        (shadowBatchSize (3 * B) ε)).toOuterMeasure
+      {x | ∃ m : Fin M,
+        ε < |medianOfMeans (fun a => (O m * D.snapshot a).trace.re) x -
+          (O m * ρ).trace.re|}).toReal ≤ δ ∧
+      (2 * shadowMedianRounds M δ * shadowBatchSize (3 * B) ε : ℝ) ≤
+        252 * B * Real.log ((M : ℝ) / δ) / ε ^ 2 := by
+  have hmain := shadow_sampleComplexity_of_variance_le (D.toPOVM.measureDensity ρ hρ)
+    (fun m a => (O m * D.snapshot a).trace.re) (fun m => (O m * ρ).trace.re)
+    hε hδ hregB hMδ
+    (fun m => by
+      have hprob (a : α) : (D.toPOVM.measureDensity ρ hρ a).toReal = D.toPOVM.densityProb ρ a := by
+        rw [POVM.measureDensity_apply,
+          ENNReal.toReal_ofReal (D.toPOVM.densityProb_nonneg hρ.posSemidef a)]
+      simp only [PMF.expect, hprob]
+      exact D.expect_estimator_eq hρ)
+    (fun m => by
+      let g := fun a => (O m * D.snapshot a).trace.re
+      let μ := (O m * ρ).trace.re
+      have hprob (a : α) : (D.toPOVM.measureDensity ρ hρ a).toReal = D.toPOVM.densityProb ρ a := by
+        rw [POVM.measureDensity_apply,
+          ENNReal.toReal_ofReal (D.toPOVM.densityProb_nonneg hρ.posSemidef a)]
+      have hexp : PMF.expect (D.toPOVM.measureDensity ρ hρ) g = μ := by
+        simp only [PMF.expect, hprob]
+        exact D.expect_estimator_eq hρ
+      have hvar_eq : PMF.variance (D.toPOVM.measureDensity ρ hρ) g =
+          ∑ a : α, D.toPOVM.densityProb ρ a * (g a - μ) ^ 2 := by
+        simp only [PMF.variance, hexp, hprob]
+      rw [hvar_eq]
+      exact (D.variance_estimator_le hρ (hO m)).trans
+        (mul_le_mul_of_nonneg_left (hB m) (by norm_num)))
+  refine ⟨hmain.1, hmain.2.trans_eq (by ring)⟩
+
+end GeneralAndClifford
+
+/-! ### Local single-qubit Pauli ShadowEnsemble bridge (HKP Lemma 3 & Proposition 3) -/
+
+section PauliShadowEnsembleBridge
+
+open Matrix
+
+/-- Single-qubit basis-change unitary whose rows equal `(pauliEigenvec b s)†`, so measuring in the
+computational basis after applying `pauliMeasurementUnitary b` performs Pauli basis measurement
+`b`. -/
+noncomputable def pauliMeasurementUnitary (b : PauliBasis) : Matrix Bool Bool ℂ :=
+  Matrix.of fun s c => star ((pauliEigenvec b s).ofLp c)
+
+/-- Every `pauliMeasurementUnitary b` belongs to `Matrix.unitaryGroup Bool ℂ`. -/
+theorem pauliMeasurementUnitary_mem (b : PauliBasis) :
+    pauliMeasurementUnitary b ∈ Matrix.unitaryGroup Bool ℂ := by
+  rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose]
+  ext i j
+  have hrow (s : Bool) :
+      star (pauliMeasurementUnitary b s i) * pauliMeasurementUnitary b s j =
+        pureState (pauliEigenvec b s) i j := by
+    simp only [pauliMeasurementUnitary, Matrix.of_apply, star_star, pureState_apply]
+  simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, hrow, ← Matrix.sum_apply,
+    sum_pureState_pauliEigenvec]
+
+/-- Single-qubit projector conjugation `(U_b)† |s⟩⟨s| U_b = |ψ_{b,s}⟩⟨ψ_{b,s}|`. -/
+theorem pauliMeasurementUnitary_conj_single (b : PauliBasis) (s : Bool) :
+    (pauliMeasurementUnitary b)ᴴ * Matrix.single s s (1 : ℂ) * pauliMeasurementUnitary b =
+      pureState (pauliEigenvec b s) := by
+  ext i j
+  simp only [Matrix.mul_apply, Matrix.conjTranspose_apply, Matrix.single_apply,
+    pauliMeasurementUnitary, Matrix.of_apply, star_star, pureState_apply]
+  rw [Finset.sum_eq_single_of_mem s (Finset.mem_univ s) fun k _ hks => by simp [hks.symm]]
+  rw [Finset.sum_eq_single_of_mem s (Finset.mem_univ s) fun k _ hks => by simp [hks.symm]]
+  simp
+
+private theorem conjTranspose_qubitTensor {ι : Type*} [Fintype ι] (A : ι → Matrix Bool Bool ℂ) :
+    (qubitTensor A)ᴴ = qubitTensor (fun i => (A i)ᴴ) := by
+  ext x y
+  simp only [Matrix.conjTranspose_apply, qubitTensor_apply, star_prod]
+
+/-- Multi-qubit randomized local Pauli measurement ensemble as a `ShadowEnsemble`. -/
+noncomputable def pauliShadowEnsemble (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    ShadowEnsemble (ι → Bool) (ι → PauliBasis) where
+  weight _ := ((3 : ℝ) ^ Fintype.card ι)⁻¹
+  unitary b := qubitTensor fun i => pauliMeasurementUnitary (b i)
+  weight_nonneg _ := by positivity
+  sum_weight := by
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, card_pauliBasis,
+      nsmul_eq_mul]
+    push_cast
+    exact mul_inv_cancel₀ (pow_ne_zero _ (by norm_num))
+  unitary_mem b := by
+    rw [Matrix.mem_unitaryGroup_iff', Matrix.star_eq_conjTranspose, conjTranspose_qubitTensor,
+      qubitTensor_mul]
+    have h1 : ∀ i : ι, (pauliMeasurementUnitary (b i))ᴴ * pauliMeasurementUnitary (b i) = 1 :=
+      fun i => by
+        have hm := Matrix.mem_unitaryGroup_iff'.mp (pauliMeasurementUnitary_mem (b i))
+        rwa [Matrix.star_eq_conjTranspose] at hm
+    simp only [h1, qubitTensor_one]
+
+private theorem single_eq_qubitTensor_single {ι : Type*} [Fintype ι] (s : ι → Bool) :
+    Matrix.single s s (1 : ℂ) = qubitTensor (fun i => Matrix.single (s i) (s i) (1 : ℂ)) := by
+  classical
+  ext x y
+  simp only [Matrix.single_apply, qubitTensor_apply]
+  by_cases h : s = x ∧ s = y
+  · rcases h with ⟨rfl, rfl⟩; simp
+  · rw [ite_eq_right fun h' => absurd h' h]
+    by_cases hx : s = x
+    · have hy : s ≠ y := fun hsy => h ⟨hx, hsy⟩
+      obtain ⟨i, hi⟩ := Function.ne_iff.mp hy
+      exact (Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])).symm
+    · obtain ⟨i, hi⟩ := Function.ne_iff.mp hx
+      exact (Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])).symm
+
+private theorem pauliShadowEnsemble_conj_single_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → PauliBasis) (s : ι → Bool) :
+    ((pauliShadowEnsemble ι).unitary b)ᴴ * Matrix.single s s (1 : ℂ) *
+        (pauliShadowEnsemble ι).unitary b =
+      qubitTensor fun i => pureState (pauliEigenvec (b i) (s i)) := by
+  change (qubitTensor fun i => pauliMeasurementUnitary (b i))ᴴ * Matrix.single s s (1 : ℂ) *
+      (qubitTensor fun i => pauliMeasurementUnitary (b i)) = _
+  rw [conjTranspose_qubitTensor, single_eq_qubitTensor_single, qubitTensor_mul, qubitTensor_mul]
+  simp_rw [pauliMeasurementUnitary_conj_single]
+
+/-- `pauliShadowEnsemble` induces the exact POVM `pauliShadowPOVM ι` under
+`ShadowOutcome.equivProd`. -/
+theorem pauliShadowEnsemble_toPOVM_effect {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → PauliBasis) (s : ι → Bool) :
+    (pauliShadowEnsemble ι).toPOVM.effect (b, s) = (pauliShadowPOVM ι).effect ⟨b, s⟩ := by
+  rw [ShadowEnsemble.toPOVM_effect, pauliShadowPOVM_effect, pauliShadowEnsemble_conj_single_eq]
+  dsimp only [pauliShadowEnsemble]
+  congr 1
+  push_cast
+  rfl
+
+/-- Outcome probabilities of `(pauliShadowEnsemble ι).toPOVM` agree with `pauliShadowPOVM`. -/
+theorem pauliShadowEnsemble_densityProb_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (ρ : Matrix (ι → Bool) (ι → Bool) ℂ) (b : ι → PauliBasis) (s : ι → Bool) :
+    (pauliShadowEnsemble ι).toPOVM.densityProb ρ (b, s) =
+      (pauliShadowPOVM ι).densityProb ρ ⟨b, s⟩ := by
+  rw [POVM.densityProb, POVM.densityProb, pauliShadowEnsemble_toPOVM_effect]
+
+/-- The local Pauli `ShadowEnsemble` is tomographically complete. -/
+theorem pauliShadowEnsemble_isTomographicallyComplete (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    (pauliShadowEnsemble ι).IsTomographicallyComplete := by
+  intro ρ σ hρ hσ heq
+  have hpmf (o : ShadowOutcome ι) :
+      (shadowPMF ρ hρ o).toReal = (shadowPMF σ hσ o).toReal := by
+    rcases o with ⟨b, s⟩
+    have h1 := pauliShadowEnsemble_densityProb_eq ρ b s
+    have h2 := pauliShadowEnsemble_densityProb_eq σ b s
+    rw [heq b s] at h1
+    have h3 := h1.symm.trans h2
+    simp only [POVM.densityProb] at h3
+    rwa [shadowPMF_toReal, shadowPMF_toReal]
+  calc ρ = ∑ o : ShadowOutcome ι, (shadowPMF ρ hρ o).toReal • shadowSnapshot o :=
+        (expect_shadowSnapshot ρ hρ).symm
+    _ = ∑ o : ShadowOutcome ι, (shadowPMF σ hσ o).toReal • shadowSnapshot o :=
+        Finset.sum_congr rfl fun o _ => by rw [hpmf o]
+    _ = σ := expect_shadowSnapshot σ hσ
+
+/-- Closed-form tensor-product inverse `pauliShadowInvLinear` (`B ↦ ⨂_i M₁⁻¹ (B)`), expressed in
+the orthogonal Pauli word basis ([HuangKuengPreskill2020], §5.C, p. 25). -/
+noncomputable def pauliShadowInvLinear (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    Matrix (ι → Bool) (ι → Bool) ℂ →ₗ[ℂ] Matrix (ι → Bool) (ι → Bool) ℂ where
+  toFun B := ((2 : ℂ) ^ Fintype.card ι)⁻¹ •
+    ∑ w : ι → Option PauliBasis,
+      ((3 : ℂ) ^ pauliWeight w * (pauliWordMatrix w * B).trace) • pauliWordMatrix w
+  map_add' A B := by
+    simp_rw [Finset.smul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun w _ => ?_
+    rw [Matrix.mul_add, Matrix.trace_add, mul_add, add_smul, smul_add]
+  map_smul' c A := by
+    simp_rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun w _ => ?_
+    simp only [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul, RingHom.id_apply, smul_smul]
+    congr 1
+    ring
+
+/-- Action of `pauliShadowInvLinear` on Pauli strings: `M⁻¹(P_w) = 3^{|w|} P_w`. -/
+theorem pauliShadowInvLinear_pauliWordMatrix {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (w : ι → Option PauliBasis) :
+    pauliShadowInvLinear ι (pauliWordMatrix w) = (3 : ℂ) ^ pauliWeight w • pauliWordMatrix w := by
+  change ((2 : ℂ) ^ Fintype.card ι)⁻¹ • ∑ v : ι → Option PauliBasis,
+    ((3 : ℂ) ^ pauliWeight v * (pauliWordMatrix v * pauliWordMatrix w).trace) •
+      pauliWordMatrix v = _
+  simp_rw [trace_pauliWordMatrix_mul]
+  rw [Finset.sum_eq_single_of_mem w (Finset.mem_univ w) fun v _ hvw => by simp [hvw]]
+  simp only [↓reduceIte, smul_smul]
+  rw [← mul_assoc, mul_right_comm,
+    inv_mul_cancel₀ (by positivity : ((2 : ℂ) ^ Fintype.card ι) ≠ 0), one_mul]
+
+/-- Action of `(pauliShadowEnsemble ι).channel` on Pauli strings: `M(P_w) = 3^{-|w|} P_w`. -/
+theorem pauliShadowEnsemble_channel_pauliWordMatrix {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (w : ι → Option PauliBasis) :
+    (pauliShadowEnsemble ι).channel (pauliWordMatrix w) =
+      ((3 : ℂ)⁻¹ ^ pauliWeight w) • pauliWordMatrix w := by
+  rw [ShadowEnsemble.channel_apply]
+  have hterm (b : ι → PauliBasis) (s : ι → Bool) :
+      (((pauliShadowEnsemble ι).unitary b * pauliWordMatrix w *
+          ((pauliShadowEnsemble ι).unitary b)ᴴ) s s) •
+          (((pauliShadowEnsemble ι).unitary b)ᴴ * Matrix.single s s (1 : ℂ) *
+            (pauliShadowEnsemble ι).unitary b) =
+        qubitTensor fun i =>
+          (pureState (pauliEigenvec (b i) (s i)) * pauliOpMatrix (w i)).trace •
+            pureState (pauliEigenvec (b i) (s i)) := by
+    have hm : ((pauliShadowEnsemble ι).unitary b * pauliWordMatrix w *
+          ((pauliShadowEnsemble ι).unitary b)ᴴ) s s =
+        ∏ i : ι, (pureState (pauliEigenvec (b i) (s i)) * pauliOpMatrix (w i)).trace := by
+      have h1 : (Matrix.single s s (1 : ℂ) * ((pauliShadowEnsemble ι).unitary b *
+            pauliWordMatrix w * ((pauliShadowEnsemble ι).unitary b)ᴴ)).trace =
+          ((((pauliShadowEnsemble ι).unitary b)ᴴ * Matrix.single s s (1 : ℂ) *
+            (pauliShadowEnsemble ι).unitary b) * pauliWordMatrix w).trace := by
+        rw [← Matrix.mul_assoc (Matrix.single s s (1 : ℂ)),
+          Matrix.trace_mul_comm _ ((pauliShadowEnsemble ι).unitary b)ᴴ]
+        simp only [Matrix.mul_assoc]
+      simpa only [Matrix.trace_single_mul, one_smul, pauliShadowEnsemble_conj_single_eq,
+        pauliWordMatrix_def, trace_qubitTensor_mul] using h1
+    rw [hm, pauliShadowEnsemble_conj_single_eq, qubitTensor_smul]
+  have hinner (i : ι) :
+      ∑ p : PauliBasis × Bool, (3 : ℂ)⁻¹ • ((pureState (pauliEigenvec p.1 p.2) *
+          pauliOpMatrix (w i)).trace • pureState (pauliEigenvec p.1 p.2)) =
+        (if (w i).isSome then (3 : ℂ)⁻¹ else 1) • pauliOpMatrix (w i) := by
+    rw [(Finset.sum_congr rfl fun x _ => by
+        simp only [smul_smul, pauliSixStateDesign_state, Fintype.card_bool,
+          pauliSixStateDesign_weight, Complex.ofReal_inv, Complex.ofReal_ofNat, Nat.cast_ofNat]
+        congr 1
+        ring).trans (pauliSixStateDesign.channel_eq (pauliOpMatrix (w i))),
+      depolShadowChannel, Fintype.card_bool, show ((2 : ℕ) : ℂ) + 1 = 3 by norm_num]
+    cases w i with
+    | none =>
+      simp only [pauliOpMatrix_none, Matrix.trace_one, Fintype.card_bool, Nat.cast_ofNat,
+        Option.isSome_none, Bool.false_eq_true, ↓reduceIte, one_smul]
+      ext a b
+      simp only [Matrix.smul_apply, Matrix.add_apply, smul_eq_mul]
+      ring
+    | some c =>
+      simp only [pauliOpMatrix_some, trace_pauliBasisMatrix, zero_smul, add_zero,
+        Option.isSome_some, ↓reduceIte]
+  change ∑ b : ι → PauliBasis, ((((3 : ℝ) ^ Fintype.card ι)⁻¹ : ℝ) : ℂ) • ∑ s : ι → Bool, _ = _
+  simp_rw [hterm, show ((((3 : ℝ) ^ Fintype.card ι)⁻¹ : ℝ) : ℂ) = ((3 : ℂ)⁻¹) ^ Fintype.card ι by
+    simp, Finset.smul_sum, ← Fintype.sum_prod_type']
+  let F : ι → PauliBasis × Bool → Matrix Bool Bool ℂ := fun i p => (3 : ℂ)⁻¹ •
+    ((pureState (pauliEigenvec p.1 p.2) * pauliOpMatrix (w i)).trace •
+      pureState (pauliEigenvec p.1 p.2))
+  rw [Fintype.sum_equiv ((ShadowOutcome.equivProd ι).symm.trans (ShadowOutcome.equivFunProd ι))
+      _ (fun f => qubitTensor fun i => F i (f i)) (fun ⟨b, s⟩ => by
+      simp only [F, Equiv.trans_apply, ShadowOutcome.equivProd_symm_apply,
+        ShadowOutcome.equivFunProd_apply, qubitTensor_smul, Finset.prod_const, Finset.card_univ]),
+    sum_qubitTensor_eq_qubitTensor_sum F, show (fun i => ∑ p : PauliBasis × Bool, F i p) =
+      fun i => (if (w i).isSome then (3 : ℂ)⁻¹ else 1) • pauliOpMatrix (w i) from funext hinner,
+    qubitTensor_smul, pauliWordMatrix_def, pauliWeight_def, ← Finset.prod_const]
+  congr 1
+  rw [Finset.prod_ite, Finset.prod_const_one, mul_one, show (Finset.univ.filter fun i : ι =>
+      (w i).isSome = true) = pauliSupport w by
+    ext i
+    simp [mem_pauliSupport]]
+
+/-- Left-inverse identity `pauliShadowInvLinear ι ((pauliShadowEnsemble ι).channel A) = A` on all
+`ι`-qubit matrices ([HuangKuengPreskill2020], §5.C, p. 25). -/
+theorem pauliShadowInvLinear_comp_channel {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (A : Matrix (ι → Bool) (ι → Bool) ℂ) :
+    pauliShadowInvLinear ι ((pauliShadowEnsemble ι).channel A) = A := by
+  conv_lhs => rw [eq_sum_pauliWordMatrix A]
+  rw [map_smul, map_smul, map_sum, map_sum]
+  have hterm (w : ι → Option PauliBasis) :
+      pauliShadowInvLinear ι ((pauliShadowEnsemble ι).channel
+          ((pauliWordMatrix w * A).trace • pauliWordMatrix w)) =
+        (pauliWordMatrix w * A).trace • pauliWordMatrix w := by
+    rw [map_smul, map_smul, pauliShadowEnsemble_channel_pauliWordMatrix, map_smul,
+      pauliShadowInvLinear_pauliWordMatrix, smul_smul, smul_smul, mul_assoc, ← mul_pow,
+      inv_mul_cancel₀ (by norm_num : (3 : ℂ) ≠ 0), one_pow, mul_one]
+  simp_rw [hterm]
+  exact (eq_sum_pauliWordMatrix A).symm
+
+/-- Snapshots of `pauliShadowEnsemble` under `pauliShadowInvLinear` agree with `shadowSnapshot`. -/
+theorem pauliShadowEnsemble_snapshot_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (b : ι → PauliBasis) (s : ι → Bool) :
+    (pauliShadowEnsemble ι).snapshot (pauliShadowInvLinear ι) (b, s) = shadowSnapshot ⟨b, s⟩ := by
+  rw [ShadowEnsemble.snapshot_apply, pauliShadowEnsemble_conj_single_eq]
+  change ((2 : ℂ) ^ Fintype.card ι)⁻¹ • ∑ w : ι → Option PauliBasis,
+    ((3 : ℂ) ^ pauliWeight w *
+      (pauliWordMatrix w * qubitTensor (fun i => pureState (pauliEigenvec (b i) (s i)))).trace) •
+      pauliWordMatrix w = _
+  have hcoeff (w : ι → Option PauliBasis) :
+      (3 : ℂ) ^ pauliWeight w *
+        (pauliWordMatrix w * qubitTensor (fun i => pureState (pauliEigenvec (b i) (s i)))).trace =
+        (pauliWordMatrix w * shadowSnapshot ⟨b, s⟩).trace := by
+    rw [pauliWordMatrix_def, shadowSnapshot_def, trace_qubitTensor_mul, trace_qubitTensor_mul,
+      pauliWeight_def, ← Finset.prod_const]
+    have hprod : (∏ _i ∈ pauliSupport w, (3 : ℂ)) =
+        ∏ i : ι, if (w i).isSome then (3 : ℂ) else 1 := by
+      have hfilt : (Finset.univ.filter fun i : ι => (w i).isSome = true) = pauliSupport w := by
+        ext i; simp [mem_pauliSupport]
+      rw [Finset.prod_ite, Finset.prod_const_one, mul_one, hfilt]
+    rw [hprod, ← Finset.prod_mul_distrib]
+    refine Finset.prod_congr rfl fun i _ => ?_
+    cases hw : w i with
+    | none =>
+      simp [(isDensityMatrix_pureState (norm_pauliEigenvec (b i) (s i))).trace_eq_one,
+        trace_singleQubitSnapshot]
+    | some c =>
+      simp only [Option.isSome_some, ↓reduceIte, pauliOpMatrix_some,
+        trace_pauliBasisMatrix_mul_singleQubitSnapshot]
+      have hsub : (pauliBasisMatrix c * pureState (pauliEigenvec (b i) (s i))).trace =
+          if c = b i then (if s i then (-1 : ℂ) else 1) else 0 := by
+        rw [pureState_pauliEigenvec, Matrix.mul_smul, Matrix.mul_add, Matrix.mul_one,
+          Matrix.mul_smul, Matrix.trace_smul, Matrix.trace_add, trace_pauliBasisMatrix, zero_add,
+          Matrix.trace_smul, trace_pauliBasisMatrix_mul]
+        by_cases hc : c = b i <;> cases hsi : s i <;> simp [hc]
+      rw [hsub]
+      by_cases hc : c = b i <;> cases hsi : s i <;> simp [hc]
+  simp_rw [hcoeff]
+  exact (eq_sum_pauliWordMatrix (shadowSnapshot ⟨b, s⟩)).symm
+
+private theorem pauliShadowEnsemble_secondMoment_eq {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {σ : Matrix (ι → Bool) (ι → Bool) ℂ} (hσ : IsDensityMatrix σ)
+    (O : Matrix (ι → Bool) (ι → Bool) ℂ) :
+    (∑ ub : (ι → PauliBasis) × (ι → Bool), (pauliShadowEnsemble ι).toPOVM.densityProb σ ub *
+        ((O * (pauliShadowEnsemble ι).snapshot (pauliShadowInvLinear ι) ub).trace.re) ^ 2) =
+      PMF.expect (shadowPMF σ hσ) (fun o => (shadowEstimator O o) ^ 2) := by
+  rw [PMF.expect]
+  refine Fintype.sum_equiv (ShadowOutcome.equivProd ι).symm _ _ fun o => ?_
+  rcases o with ⟨b, s⟩
+  have hp : (pauliShadowEnsemble ι).toPOVM.densityProb σ (b, s) =
+      (shadowPMF σ hσ ⟨b, s⟩).toReal := by
+    rw [pauliShadowEnsemble_densityProb_eq, shadowPMF_toReal]
+    rfl
+  rw [ShadowOutcome.equivProd_symm_apply, hp, pauliShadowEnsemble_snapshot_eq, shadowEstimator_def]
+
+/-- **Pauli Shadow Norm Bound** ([HuangKuengPreskill2020], Lemma 3, Eq. (S50), p. 26):
+for any weight-`≤ k` Pauli observable `P_w`,
+`‖tracelessPart (pauliWordMatrix w)‖_shadow^2 ≤ 3 ^ k` under `pauliShadowEnsemble`. -/
+theorem pauliShadowEnsemble_shadowNormSq_pauliWord_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {k : ℕ} (w : ι → Option PauliBasis) (hw : pauliWeight w ≤ k) :
+    (pauliShadowEnsemble ι).shadowNormSq (pauliShadowInvLinear ι)
+        (tracelessPart (pauliWordMatrix w)) ≤ (3 : ℝ) ^ k := by
+  refine (pauliShadowEnsemble ι).shadowNormSq_le_of_forall (pauliShadowInvLinear ι) _
+    (by positivity) fun σ hσ => ?_
+  rw [pauliShadowEnsemble_secondMoment_eq hσ]
+  by_cases hzero : ∀ i, w i = none
+  · have hP1 : pauliWordMatrix w = 1 := by
+      rw [pauliWordMatrix_def, show (fun i => pauliOpMatrix (w i)) = fun _ => 1 from
+        funext fun i => by simp [hzero i], qubitTensor_one]
+    have htr0 : tracelessPart (pauliWordMatrix w) = 0 := by
+      have hd : (Fintype.card (ι → Bool) : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+      rw [hP1, tracelessPart_eq, Matrix.trace_one, inv_mul_cancel₀ hd, one_smul, sub_self]
+    simp only [htr0, shadowEstimator_def, Matrix.zero_mul, Matrix.trace_zero, Complex.zero_re,
+      ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, mul_zero, Finset.sum_const_zero,
+      PMF.expect]
+    positivity
+  · push Not at hzero
+    rcases hzero with ⟨i₀, hi₀⟩
+    obtain ⟨c₀, hc₀⟩ := Option.ne_none_iff_exists'.mp hi₀
+    have htrw : (pauliWordMatrix w).trace = 0 := by
+      rw [pauliWordMatrix_def, trace_qubitTensor]
+      exact Finset.prod_eq_zero (Finset.mem_univ i₀) (by simp [hc₀])
+    have htp : tracelessPart (pauliWordMatrix w) = pauliWordMatrix w := by
+      rw [tracelessPart_eq, htrw, mul_zero, zero_smul, sub_zero]
+    rw [htp]
+    simp_rw [shadowEstimator_pauliWordMatrix_eq]
+    rw [pauliShadow_secondMoment_eq σ hσ w]
+    exact pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 3) hw
+
+/-- **`k`-Local Shadow Norm Bound** ([HuangKuengPreskill2020], Proposition 3, Eq. (S51), p. 26):
+for any `k`-local Hermitian observable `O`,
+`‖tracelessPart O‖_shadow^2 ≤ 4 ^ k * min ‖O₀‖_∞² ‖O‖_∞²` under `pauliShadowEnsemble`. -/
+theorem pauliShadowEnsemble_shadowNormSq_local_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {k : ℕ} (O : Matrix (ι → Bool) (ι → Bool) ℂ) (hO : O.IsHermitian) (hloc : IsKLocal k O) :
+    (pauliShadowEnsemble ι).shadowNormSq (pauliShadowInvLinear ι) (tracelessPart O) ≤
+      (4 : ℝ) ^ k *
+        min (‖Matrix.toEuclideanCLM (𝕜 := ℂ) (tracelessPart O)‖ ^ 2)
+          (‖Matrix.toEuclideanCLM (𝕜 := ℂ) O‖ ^ 2) := by
+  refine (pauliShadowEnsemble ι).shadowNormSq_le_of_forall (pauliShadowInvLinear ι) _
+    (by positivity) fun σ hσ => ?_
+  rw [pauliShadowEnsemble_secondMoment_eq hσ]
+  have h1 := localShadow_secondMoment_traceless_le_hs σ hσ O hO hloc
+  rw [mul_assoc] at h1
+  exact h1.trans (mul_le_mul_of_nonneg_left (normalized_hs_tracelessPart_le_min_opNorm_sq hO)
+    (by positivity))
+
+end PauliShadowEnsembleBridge
 
 end
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Vector expectations and scalar invariance of pure states
@@ -27,6 +28,7 @@ state with an operator under the trace gives the corresponding vector expectatio
 * `Cslib.Quantum.mul_pureState_mul_conjTranspose`: conjugation of a pure state by a matrix.
 * `Cslib.Quantum.hermitian_eq_sum_pureState`: spectral decomposition of a Hermitian matrix as a
   weighted sum of pure-state projectors.
+* `Cslib.Quantum.isDensityMatrix_posSemidef_one_sub`: any density matrix `ρ` satisfies `0 ≤ I - ρ`.
 -/
 
 public section
@@ -128,5 +130,23 @@ theorem hermitian_eq_sum_pureState [Fintype ι] [DecidableEq ι] {H : Matrix ι 
   have hva : U a i = (hH.eigenvectorBasis i).ofLp a := hH.eigenvectorUnitary_apply a i
   have hvb : U b i = (hH.eigenvectorBasis i).ofLp b := hH.eigenvectorUnitary_apply b i
   rw [hva, hvb, mul_assoc, mul_left_comm]
+
+section
+open scoped MatrixOrder ComplexOrder
+
+/-- A density matrix satisfies `0 ≤ I - ρ`. -/
+theorem isDensityMatrix_posSemidef_one_sub [Fintype ι] [DecidableEq ι] {ρ : Matrix ι ι ℂ}
+    (hρ : IsDensityMatrix ρ) : ((1 : Matrix ι ι ℂ) - ρ).PosSemidef := by
+  have hH : ρ.IsHermitian := hρ.posSemidef.isHermitian
+  have hnn : ∀ i, 0 ≤ hH.eigenvalues i := hH.posSemidef_iff_eigenvalues_nonneg.mp hρ.posSemidef
+  have hsum : ∑ i, hH.eigenvalues i = 1 := by
+    have htr := congrArg Complex.re hH.trace_eq_sum_eigenvalues
+    rw [hρ.trace_eq_one, Complex.one_re, Complex.re_sum] at htr
+    simpa [RCLike.ofReal_re] using htr.symm
+  have hle1 (i : ι) : hH.eigenvalues i ≤ 1 :=
+    hsum ▸ Finset.single_le_sum (fun j _ => hnn j) (Finset.mem_univ i)
+  exact Matrix.le_iff.mp (by simpa only [one_smul] using hH.le_smul_one_iff_eigenvalues_le.mpr hle1)
+
+end
 
 end Cslib.Quantum
