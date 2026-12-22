@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Group.Nat.Even
 public import Mathlib.Data.Finset.Card
@@ -25,7 +26,7 @@ import Mathlib.Data.List.FinRange
 # Weighted Perfect-Matching Duality and Odd-Cut Certificates
 
 This module formalizes Edmonds' odd-cut linear-programming dual for minimum-weight perfect matching
-on complete graphs ([Edmonds1965]; [KorteVygen2018], Section 11.3; [Schrijver2003], Chapter 25),
+on complete graphs ([Edmonds1965]; [KorteVygen2018], Section 11.2; [Schrijver2003], Chapter 25),
 together with the effective-potential parity decomposition used by integer-scaled primal-dual
 blossom algorithms and the induced-sublist bridge to `Cslib.Algorithms.Lean.TSP`.
 
@@ -52,7 +53,6 @@ costs keeps all vertex and odd-cut duals integral throughout Edmonds' primal-dua
 
 ## Main definitions
 
-* `Cslib.Algorithms.Lean.Matching.crossesCut`: whether an edge has exactly one endpoint in `B`.
 * `Cslib.Algorithms.Lean.Matching.insideSet`: whether an edge has both endpoints in `B`.
 * `Cslib.Algorithms.Lean.Matching.OddSet`: an odd-cardinality subset of `Fin n` with a nonnegative
   dual weight.
@@ -83,7 +83,7 @@ costs keeps all vertex and odd-cut duals integral throughout Edmonds' primal-dua
 
 * [J. Edmonds, *Maximum matching and a polyhedron with 0,1-vertices*][Edmonds1965]
 * [B. Korte, J. Vygen, *Combinatorial Optimization: Theory and Algorithms*][KorteVygen2018],
-  Section 11.3.
+  Section 11.2.
 * [A. Schrijver, *Combinatorial Optimization: Polyhedra and Efficiency*][Schrijver2003],
   Chapter 25.
 -/
@@ -100,28 +100,14 @@ section CutCounting
 
 variable {α : Type*} [DecidableEq α]
 
-/-- Whether an edge `e = (u, v)` crosses the cut `δ(B)` (has exactly one endpoint in `B`). -/
-@[expose] def crossesCut (B : Finset α) (e : α × α) : Bool :=
-  (decide (e.1 ∈ B)) != (decide (e.2 ∈ B))
-
 /-- Whether an edge `e = (u, v)` has both endpoints inside `B`. -/
 @[expose] def insideSet (B : Finset α) (e : α × α) : Bool :=
   (decide (e.1 ∈ B)) && (decide (e.2 ∈ B))
-
-theorem crossesCut_swap (B : Finset α) (u v : α) :
-    crossesCut B (v, u) = crossesCut B (u, v) := by
-  simp only [crossesCut]
-  by_cases hu : u ∈ B <;> by_cases hv : v ∈ B <;> simp [hu, hv]
 
 theorem insideSet_swap (B : Finset α) (u v : α) :
     insideSet B (v, u) = insideSet B (u, v) := by
   simp only [insideSet]
   by_cases hu : u ∈ B <;> by_cases hv : v ∈ B <;> simp [hu, hv]
-
-theorem crossesCut_eq_true_iff (B : Finset α) (e : α × α) :
-    crossesCut B e = true ↔ (e.1 ∈ B ∧ e.2 ∉ B) ∨ (e.1 ∉ B ∧ e.2 ∈ B) := by
-  simp only [crossesCut]
-  by_cases h1 : e.1 ∈ B <;> by_cases h2 : e.2 ∈ B <;> simp [h1, h2]
 
 theorem insideSet_eq_true_iff (B : Finset α) (e : α × α) :
     insideSet B e = true ↔ e.1 ∈ B ∧ e.2 ∈ B := by
@@ -129,18 +115,18 @@ theorem insideSet_eq_true_iff (B : Finset α) (e : α × α) :
 
 /-- Counting occurrences in `B` among the endpoints of `M` splits into twice the interior edges
 plus the cut edges. -/
-theorem countP_endpoints_eq_two_mul_inside_add_cut (B : Finset α) (M : List (α × α)) :
+private theorem countP_endpoints_eq_two_mul_inside_add_cut (B : Finset α) (M : List (α × α)) :
     (endpoints M).countP (fun v => decide (v ∈ B)) =
-      2 * M.countP (insideSet B) + M.countP (crossesCut B) := by
+      2 * M.countP (insideSet B) + M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
   induction M with
   | nil => rfl
   | cons e M ih =>
-    simp only [endpoints, List.countP_cons, ih, insideSet, crossesCut]
+    simp only [endpoints, List.countP_cons, ih, insideSet, SimpleGraph.crossesCut, Sym2.lift_mk]
     by_cases h1 : e.1 ∈ B <;> by_cases h2 : e.2 ∈ B <;> simp [h1, h2] <;> omega
 
 omit [DecidableEq α] in
 /-- Every edge of a matching whose endpoints are duplicate-free has distinct endpoints. -/
-theorem ne_of_mem_of_nodup_endpoints {M : List (α × α)} (hnd : (endpoints M).Nodup)
+private theorem ne_of_mem_of_nodup_endpoints {M : List (α × α)} (hnd : (endpoints M).Nodup)
     {e : α × α} (he : e ∈ M) : e.1 ≠ e.2 := by
   induction M with
   | nil => cases he
@@ -156,7 +142,8 @@ variable {n : ℕ}
 `|B| = 2 · |M ∩ E(B)| + |M ∩ δ(B)|`. -/
 theorem card_eq_two_mul_inside_add_cut {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : Finset (Fin n)) :
-    B.card = 2 * M.countP (insideSet B) + M.countP (crossesCut B) := by
+    B.card = 2 * M.countP (insideSet B) +
+      M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
   have hcard : (List.finRange n).countP (fun v => decide (v ∈ B)) = B.card := by
     rw [List.countP_eq_length_filter]
     exact ((List.nodup_finRange n).filter _).length_eq_card_of_mem_iff fun v => by simp
@@ -165,7 +152,7 @@ theorem card_eq_two_mul_inside_add_cut {M : List (Fin n × Fin n)}
 /-- Every perfect matching on `Fin n` crosses an odd vertex set an odd number of times. -/
 theorem odd_countP_crossesCut {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) {B : Finset (Fin n)} (hodd : Odd B.card) :
-    Odd (M.countP (crossesCut B)) := by
+    Odd (M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2))) := by
   have h := card_eq_two_mul_inside_add_cut hM B
   obtain ⟨k, hk⟩ := hodd
   exact ⟨k - M.countP (insideSet B), by omega⟩
@@ -173,7 +160,7 @@ theorem odd_countP_crossesCut {M : List (Fin n × Fin n)}
 /-- Every perfect matching on `Fin n` crosses every odd cut at least once. -/
 theorem one_le_countP_crossesCut {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) {B : Finset (Fin n)} (hodd : Odd B.card) :
-    1 ≤ M.countP (crossesCut B) := by
+    1 ≤ M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) := by
   obtain ⟨k, hk⟩ := odd_countP_crossesCut hM hodd
   omega
 
@@ -181,7 +168,8 @@ theorem one_le_countP_crossesCut {M : List (Fin n × Fin n)}
 (`2 · |M ∩ E(B)| + 1 = |B|`). -/
 theorem countP_crossesCut_eq_one_iff {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : Finset (Fin n)) :
-    M.countP (crossesCut B) = 1 ↔ 2 * M.countP (insideSet B) + 1 = B.card := by
+    M.countP (fun e => SimpleGraph.crossesCut B s(e.1, e.2)) = 1 ↔
+      2 * M.countP (insideSet B) + 1 = B.card := by
   have h := card_eq_two_mul_inside_add_cut hM B
   omega
 
@@ -203,7 +191,8 @@ structure OddSet (n : ℕ) where
   deriving DecidableEq
 
 /-- An odd-cut dual solution for minimum-weight perfect matching on `Fin n`, consisting of
-integer vertex potentials and a list of weighted odd cuts. -/
+integer vertex potentials and a list of weighted odd cuts. Singletons, repeated odd sets, and
+(when `n` is odd) the full vertex set are permitted in `oddSets`. -/
 @[ext]
 structure OddSetDual (n : ℕ) where
   /-- Integer vertex potentials. -/
@@ -223,7 +212,8 @@ namespace OddSetDual
 `y u + y v + ∑_{B ∈ oddSets, e ∈ δ(B)} z_B`. -/
 @[expose] def edgeDual (d : OddSetDual n) (e : Fin n × Fin n) : ℤ :=
   d.vertexPot e.1 + d.vertexPot e.2 +
-    ((d.oddSets.filter fun B => crossesCut B.verts e).map fun B => (B.weight : ℤ)).sum
+    ((d.oddSets.filter fun B => SimpleGraph.crossesCut B.verts s(e.1, e.2)).map
+      fun B => (B.weight : ℤ)).sum
 
 /-- Effective potential of a vertex `v`: `y v + ∑_{B ∈ oddSets, v ∈ B} z_B`. -/
 @[expose] def effPot (d : OddSetDual n) (v : Fin n) : ℤ :=
@@ -241,13 +231,13 @@ vertices `u ≠ v`. -/
 
 theorem edgeDual_swap (d : OddSetDual n) (u v : Fin n) :
     d.edgeDual (v, u) = d.edgeDual (u, v) := by
-  simp only [edgeDual, crossesCut_swap]
+  simp only [edgeDual, Sym2.eq_swap]
   omega
 
 /-- The odd-cut sum on `(u, v)` equals the sum of membership contributions at `u` and `v` minus
 twice the odd sets containing both `u` and `v`. -/
 private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
-    ((Bs.filter fun B => crossesCut B.verts (u, v)).map fun B => (B.weight : ℤ)).sum =
+    ((Bs.filter fun B => SimpleGraph.crossesCut B.verts s(u, v)).map fun B => (B.weight : ℤ)).sum =
       ((Bs.filter fun B => decide (u ∈ B.verts)).map fun B => (B.weight : ℤ)).sum +
         ((Bs.filter fun B => decide (v ∈ B.verts)).map fun B => (B.weight : ℤ)).sum -
         2 * ((Bs.filter fun B => insideSet B.verts (u, v)).map fun B => (B.weight : ℤ)).sum := by
@@ -256,12 +246,12 @@ private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
   | cons B Bs ih =>
     simp only [List.filter_cons]
     have hstep :
-        (if crossesCut B.verts (u, v) = true then (B.weight : ℤ) else 0) =
+        (if SimpleGraph.crossesCut B.verts s(u, v) = true then (B.weight : ℤ) else 0) =
           (if decide (u ∈ B.verts) = true then (B.weight : ℤ) else 0) +
           (if decide (v ∈ B.verts) = true then (B.weight : ℤ) else 0) -
           2 * (if insideSet B.verts (u, v) = true then (B.weight : ℤ) else 0) := by
       by_cases hu : u ∈ B.verts <;> by_cases hv : v ∈ B.verts <;>
-        simp [crossesCut, insideSet, hu, hv]
+        simp [SimpleGraph.crossesCut, insideSet, hu, hv]
       omega
     split_ifs at hstep ⊢ <;> (try simp only [List.map_cons, List.sum_cons]) <;> omega
 
@@ -293,8 +283,11 @@ private theorem sum_map_vertexPot_eq (y : Fin n → ℤ) (M : List (Fin n × Fin
 
 private theorem sum_filter_map_cut_swap (Bs : List (OddSet n)) (M : List (Fin n × Fin n)) :
     (M.map fun e =>
-        ((Bs.filter fun B => crossesCut B.verts e).map fun B => (B.weight : ℤ)).sum).sum =
-      (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum := by
+        ((Bs.filter fun B => SimpleGraph.crossesCut B.verts s(e.1, e.2)).map
+          fun B => (B.weight : ℤ)).sum).sum =
+      (Bs.map fun B =>
+        (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) *
+          (B.weight : ℤ)).sum := by
   induction M with
   | nil => simp
   | cons e M ih =>
@@ -304,25 +297,30 @@ private theorem sum_filter_map_cut_swap (Bs : List (OddSet n)) (M : List (Fin n 
     | nil => simp
     | cons B Bs ihBs =>
       simp only [List.filter_cons, List.map_cons, List.sum_cons]
-      cases h : crossesCut B.verts e
+      cases h : SimpleGraph.crossesCut B.verts s(e.1, e.2)
       · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
         omega
       · simp only [↓reduceIte, List.map_cons, List.sum_cons]
-        have hhead : ((M.countP (crossesCut B.verts) + 1 : ℕ) : ℤ) * (B.weight : ℤ) =
-            (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) + (B.weight : ℤ) := by
+        have hhead :
+            ((M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) + 1 : ℕ) : ℤ) *
+                (B.weight : ℤ) =
+              (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) *
+                (B.weight : ℤ) + (B.weight : ℤ) := by
           rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
         omega
 
 /-- Expanding the sum of `edgeDual` over any perfect matching `M` on `Fin n`. -/
-theorem sum_edgeDual_eq (d : OddSetDual n) {M : List (Fin n × Fin n)}
+private theorem sum_edgeDual_eq (d : OddSetDual n) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) :
     (M.map d.edgeDual).sum =
       (∑ v : Fin n, d.vertexPot v) +
-        (d.oddSets.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum := by
+        (d.oddSets.map fun B =>
+          (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) *
+            (B.weight : ℤ)).sum := by
   have hsplit : (M.map d.edgeDual).sum =
       (M.map fun e => d.vertexPot e.1 + d.vertexPot e.2).sum +
         (M.map fun e =>
-          ((d.oddSets.filter fun B => crossesCut B.verts e).map
+          ((d.oddSets.filter fun B => SimpleGraph.crossesCut B.verts s(e.1, e.2)).map
             fun B => (B.weight : ℤ)).sum).sum := by
     clear hM
     induction M with
@@ -336,31 +334,40 @@ theorem sum_edgeDual_eq (d : OddSetDual n) {M : List (Fin n × Fin n)}
 
 private theorem oddSet_weight_le_cut_mul {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : OddSet n) :
-    (B.weight : ℤ) ≤ (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) := by
+    (B.weight : ℤ) ≤
+      (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) * (B.weight : ℤ) := by
   exact_mod_cast Nat.le_mul_of_pos_left B.weight (one_le_countP_crossesCut hM B.odd_card)
 
 private theorem sum_oddSets_le_cut_sum (Bs : List (OddSet n)) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) :
     (Bs.map fun B => (B.weight : ℤ)).sum ≤
-      (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum :=
+      (Bs.map fun B =>
+        (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) *
+          (B.weight : ℤ)).sum :=
   List.sum_le_sum fun B _ => oddSet_weight_le_cut_mul hM B
 
 private theorem sum_oddSets_eq_cut_sum_iff (Bs : List (OddSet n)) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) :
     (Bs.map fun B => (B.weight : ℤ)).sum =
-        (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum ↔
-      ∀ B ∈ Bs, 0 < B.weight → M.countP (crossesCut B.verts) = 1 := by
+        (Bs.map fun B =>
+          (M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) : ℤ) *
+            (B.weight : ℤ)).sum ↔
+      ∀ B ∈ Bs, 0 < B.weight →
+        M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) = 1 := by
   rw [Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le fun B _ => oddSet_weight_le_cut_mul hM B]
   refine forall₂_congr fun B _ => ⟨fun heq hw => ?_, fun h => ?_⟩
-  · have hnat : 1 * B.weight = M.countP (crossesCut B.verts) * B.weight := by
-      simpa only [one_mul] using (show B.weight = M.countP (crossesCut B.verts) * B.weight by
-        exact_mod_cast heq)
+  · have hnat : 1 * B.weight =
+        M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) * B.weight := by
+      have heq' : B.weight =
+          M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) * B.weight := by
+        exact_mod_cast heq
+      simpa only [one_mul] using heq'
     exact (Nat.eq_of_mul_eq_mul_right hw hnat).symm
   · by_cases hw : 0 < B.weight
     · rw [h hw]; simp
     · simp [Nat.eq_zero_of_not_pos hw]
 
-/-- **Weak duality** for Edmonds' odd-cut matching dual ([KorteVygen2018], Section 11.3):
+/-- **Weak duality** for Edmonds' odd-cut matching dual ([KorteVygen2018], Section 11.2):
 any feasible odd-cut dual has objective value at most the cost of any perfect matching. -/
 theorem value_le_matchingCostInt {d : OddSetDual n} {c : Fin n → Fin n → ℤ}
     (hfeas : d.IsFeasible c) {M : List (Fin n × Fin n)}
@@ -383,7 +390,8 @@ theorem value_eq_matchingCostInt_iff {d : OddSetDual n} {c : Fin n → Fin n →
     (hM : (endpoints M).Perm (List.finRange n)) :
     d.value = matchingCostInt c M ↔
       (∀ e ∈ M, d.edgeDual e = c e.1 e.2) ∧
-        ∀ B ∈ d.oddSets, 0 < B.weight → M.countP (crossesCut B.verts) = 1 := by
+        ∀ B ∈ d.oddSets, 0 < B.weight →
+          M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) = 1 := by
   have hnd : (endpoints M).Nodup := hM.nodup_iff.mpr (List.nodup_finRange n)
   have hedge_le : ∀ e ∈ M, d.edgeDual e ≤ c e.1 e.2 :=
     fun e he => hfeas e.1 e.2 (ne_of_mem_of_nodup_endpoints hnd he)
@@ -412,7 +420,8 @@ theorem matchingCostInt_le_of_complementarySlackness {d : OddSetDual n} {c : Fin
     (hfeas : d.IsFeasible c) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n))
     (htight : ∀ e ∈ M, d.edgeDual e = c e.1 e.2)
-    (hfull : ∀ B ∈ d.oddSets, 0 < B.weight → M.countP (crossesCut B.verts) = 1)
+    (hfull : ∀ B ∈ d.oddSets, 0 < B.weight →
+      M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) = 1)
     {M' : List (Fin n × Fin n)} (hM' : (endpoints M').Perm (List.finRange n)) :
     matchingCostInt c M ≤ matchingCostInt c M' := by
   rw [← (value_eq_matchingCostInt_iff hfeas hM).mpr ⟨htight, hfull⟩]
@@ -434,7 +443,8 @@ theorem sum_le_of_scaledDual {δ : Fin n → Fin n → ℕ} {d : OddSetDual n}
     (hfeas : d.IsFeasible fun u v => 2 * (δ u v : ℤ)) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n))
     (htight : ∀ e ∈ M, d.edgeDual e = 2 * (δ e.1 e.2 : ℤ))
-    (hfull : ∀ B ∈ d.oddSets, 0 < B.weight → M.countP (crossesCut B.verts) = 1)
+    (hfull : ∀ B ∈ d.oddSets, 0 < B.weight →
+      M.countP (fun e => SimpleGraph.crossesCut B.verts s(e.1, e.2)) = 1)
     {M' : List (Fin n × Fin n)} (hM' : (endpoints M').Perm (List.finRange n)) :
     (M.map fun e => δ e.1 e.2).sum ≤ (M'.map fun e => δ e.1 e.2).sum := by
   have hle := matchingCostInt_le_of_complementarySlackness hfeas hM htight hfull hM'
@@ -472,10 +482,7 @@ theorem endpoints_liftEdges_perm {O : List α} {M : List (Fin O.length × Fin O.
     (hM : (endpoints M).Perm (List.finRange O.length)) :
     (endpoints (liftEdges O M)).Perm O := by
   rw [endpoints_liftEdges]
-  have hofFn : ((List.finRange O.length).map fun i => O[i]) = O := by
-    rw [List.ext_getElem_iff]
-    simp
-  exact (hM.map fun i => O[i]).trans (List.Perm.of_eq hofFn)
+  exact (hM.map fun i => O[i]).trans (List.Perm.of_eq (List.map_getElem_finRange O))
 
 /-- Pushing forward a matching preserves total edge weight under `inducedCost`. -/
 theorem sum_liftEdges (O : List α) (δ : α → α → ℕ)
@@ -484,25 +491,22 @@ theorem sum_liftEdges (O : List α) (δ : α → α → ℕ)
       (M.map fun e => inducedCost O δ e.1 e.2).sum := by
   simp only [liftEdges, List.map_map, Function.comp_def, inducedCost]
 
-private def pairAdj {β : Type*} : List β → List (β × β)
-  | a :: b :: l => (a, b) :: pairAdj l
-  | _ => []
-
-private theorem pairAdj_spec {O : List α} :
+private theorem exists_finMatching_of_map_eq {O : List α} :
     ∀ {M : List (α × α)} {idxs : List (Fin O.length)},
       (idxs.map fun i => O[i]) = endpoints M →
-      endpoints (pairAdj idxs) = idxs ∧ liftEdges O (pairAdj idxs) = M
-  | [], [], _ => ⟨rfl, rfl⟩
+      ∃ M₀ : List (Fin O.length × Fin O.length),
+        endpoints M₀ = idxs ∧ liftEdges O M₀ = M
+  | [], [], _ => ⟨[], rfl, rfl⟩
   | [], _ :: _, h => by simp [endpoints] at h
   | _ :: _, [], h => by simp [endpoints] at h
   | _ :: _, [_], h => by simp [endpoints] at h
   | e :: M, i :: j :: idxs, h => by
     simp only [List.map_cons, endpoints, List.cons.injEq] at h
     obtain ⟨h1, h2, hrest⟩ := h
-    obtain ⟨he, hl⟩ := pairAdj_spec hrest
-    refine ⟨?_, ?_⟩
-    · simp only [pairAdj, endpoints, he]
-    · simp only [pairAdj, liftEdges, List.map_cons, h1, h2]
+    obtain ⟨M₀, he, hl⟩ := exists_finMatching_of_map_eq hrest
+    refine ⟨(i, j) :: M₀, ?_, ?_⟩
+    · simp only [endpoints, he]
+    · simp only [liftEdges, List.map_cons, h1, h2]
       exact congrArg (e :: ·) hl
 
 /-- Every perfect matching on a list `O` pulls back to a perfect matching on `Fin O.length` whose
@@ -510,12 +514,10 @@ pushforward via `liftEdges O` equals `M` (requiring no duplicate-freeness of `O`
 theorem exists_finMatching_of_perm {O : List α} {M : List (α × α)} (hM : (endpoints M).Perm O) :
     ∃ M₀ : List (Fin O.length × Fin O.length),
       (endpoints M₀).Perm (List.finRange O.length) ∧ liftEdges O M₀ = M := by
-  have hofFn : ((List.finRange O.length).map fun i => O[i]) = O := by
-    rw [List.ext_getElem_iff]
-    simp
-  obtain ⟨idxs, hperm, hmap⟩ := List.Perm.exists_perm_map_eq (hofFn.symm ▸ hM)
-  obtain ⟨he, hl⟩ := pairAdj_spec hmap
-  exact ⟨pairAdj idxs, he.symm ▸ hperm, hl⟩
+  obtain ⟨idxs, hperm, hmap⟩ :=
+    List.Perm.exists_perm_map_eq ((List.map_getElem_finRange O).symm ▸ hM)
+  obtain ⟨M₀, he, hl⟩ := exists_finMatching_of_map_eq hmap
+  exact ⟨M₀, he.symm ▸ hperm, hl⟩
 
 /-- **Optimality transfer**: if `M` minimizes `inducedCost O δ` among perfect matchings on
 `Fin O.length`, then `liftEdges O M` minimizes `δ` among all perfect matchings on `O`. -/
