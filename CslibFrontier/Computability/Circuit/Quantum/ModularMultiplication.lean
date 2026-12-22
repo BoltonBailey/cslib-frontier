@@ -383,7 +383,7 @@ theorem exists_controlledMulModFamily :
   ((word.zip es).map fun q => if q.1 then q.2 else 0).sum
 
 /-- Only the first `es.length` control bits are read. -/
-private theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.length)
+theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.length)
     (r : List Bool) : selectedSum (b ++ r) es = selectedSum b es := by
   unfold selectedSum
   conv_lhs => rw [← List.append_nil es, List.zip_append hb, List.zip_nil_right, List.append_nil]
