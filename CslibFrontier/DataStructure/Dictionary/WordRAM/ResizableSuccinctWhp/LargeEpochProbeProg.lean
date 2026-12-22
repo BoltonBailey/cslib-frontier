@@ -776,9 +776,9 @@ private example :
       Memory.FramedTriple w s (fastQueryProg ⟨fl.pBase, 0⟩)
         (539 + 4 * dTabWhp fl.c * (cTabWhp fl.c + 2) + 4 * cTabWhp fl.c) ∅ fun res t =>
           t = s ∧ res = ⟨0, 0⟩ := by
-  obtain ⟨w, fl, bp, θ_bkt, θ_fp, s₀, hv, hinv, _⟩ := FastEpochInv.exists_zero_witness
+  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, -, -, hinv, -, -, -⟩ := FastEpochInv.exists_zero_witness
   let u₀ : Fin fl.U := ⟨0, (whpThreshold_pos fl.c).trans_le (hv.thresh_le.trans hv.N_le_U)⟩
-  exact ⟨w, fl, bp, θ_bkt, θ_fp, s₀, hv, hinv,
+  exact ⟨w, fl, _, θ_bkt, θ_fp, s₀, hv, hinv,
     by simpa only [u₀] using fastQueryProg_framedTriple (s := s₀) hv hinv u₀⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

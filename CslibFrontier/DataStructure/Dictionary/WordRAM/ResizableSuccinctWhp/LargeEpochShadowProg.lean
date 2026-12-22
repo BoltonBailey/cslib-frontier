@@ -572,9 +572,7 @@ private theorem fastShadowBodyTailProg_framedTriple (hwf : Memory.WellFormed w s
   obtain ⟨sl, hrep_sl, hv_sl⟩ := (htiers.bt_tier b hb).slice
   have hcnt_le : bp.bktCount b ≤ fl.N := (hinv.bkt_le_capMax b hb).trans (capMax_le_N hv)
   have h0 : s₀.mem (fl.pBase + 0) = fl.N := hinv.param_table 0 (by decide)
-  have h12 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₀.mem
-      (16 * b + 12) = (extractFastMeta fl s₀.mem).curRole b := by
-    simp only [extractFastMeta, hb, ↓reduceIte]
+  have h12 := readPacked_curRole_eq (fl := fl) (mem := s₀.mem) hb
   have h14 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w s₀.mem
       (16 * b + 14) = (extractFastMeta fl s₀.mem).shadowIns b := by
     simp only [extractFastMeta, hb, ↓reduceIte]
@@ -602,43 +600,6 @@ private theorem fastShadowBodyTailProg_framedTriple (hwf : Memory.WellFormed w s
     exact fastShadowBodyTail_seq (by omega) h0 hrl12 hlk hsr hrl14
       (fastShadowBodyTail_tail_ft hwf hv hr hinv htiers hb hsc hcnt_le u hu_val
         (by simp only [hmap, Option.some.injEq, true_and]))
-
-private theorem fastShadowBody_eval_setup (hv : fl.Valid w s₀.frontier)
-    (hinv : FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s₀.mem s_abs)
-    (hb : b < numBucketsWhp fl.N) {shPos : ℕ} (hsh_lt : shPos < bp.bktCount b) :
-    let qv := fl.sysL.bpPairAt bp s₀.mem b shPos
-    let salt_fin : Fin (sMaxWhp fl.c fl.N) :=
-      ⟨(extractFastMeta fl s₀.mem).bktSalt b, (hinv.bkt_meta_bounds b hb).bktSalt_lt⟩
-    ∃ u : Fin fl.U,
-      u.val = fastKeyAt fl bp θ_bkt s₀.mem b shPos ∧ qv.1 < 2 ^ quotBitsWhp fl.U fl.N ∧
-      (Memory.spec 0).clientResult s₀ (fastBpReadAtProg (fl.pBase, (b, shPos))) = qv ∧
-      (Memory.spec 0).clientState s₀ (fastBpReadAtProg (fl.pBase, (b, shPos))) = s₀ ∧
-      (Memory.spec 0).clientResult s₀ (fastFeistelReconProg (fl.pBase, (b, qv.1))) = u.val ∧
-      (Memory.spec 0).clientState s₀ (fastFeistelReconProg (fl.pBase, (b, qv.1))) = s₀ ∧
-      (Memory.spec 0).clientResult s₀ (fastReadBktLaneProg (fl.pBase, (b, 5))) = salt_fin.val ∧
-      (Memory.spec 0).clientState s₀ (fastReadBktLaneProg (fl.pBase, (b, 5))) = s₀ ∧
-      (Memory.spec 0).clientResult s₀ (fastFpHashProg (fl.pBase, (salt_fin.val, u.val))) =
-        fpHash fl.c fl.U fl.N θ_fp salt_fin u ∧
-      (Memory.spec 0).clientState s₀ (fastFpHashProg (fl.pBase, (salt_fin.val, u.val))) = s₀ := by
-  dsimp only
-  have hr := hinv.ready hv rfl
-  obtain ⟨u, _, hu_val, _, _, hq_u, _⟩ := hinv.bktSlot_refines hb hsh_lt
-  have hq_lt : (fl.sysL.bpPairAt bp s₀.mem b shPos).1 < 2 ^ quotBitsWhp fl.U fl.N :=
-    hq_u ▸ keyQuotient_lt_two_pow_quotBitsWhp hv.N_le_U u
-  obtain ⟨h1_r, h1_s⟩ := client_of_load_framedTriple
-    (fastBpReadAtProg_framedTriple hr hinv.bp_inv hb hsh_lt)
-  obtain ⟨h2_r, h2_s⟩ := client_of_load_framedTriple
-    (fastFeistelReconProg_framedTriple hr hq_lt hinv.seed_bkt
-      (bkt := b) (q_val := (fl.sysL.bpPairAt bp s₀.mem b shPos).1))
-  obtain ⟨h3_r, h3_s⟩ := client_of_load_framedTriple
-    (fastReadBktLaneProg_framedTriple hr hb (by decide : 5 < 16))
-  have hs5 : (Memory.spec 0).clientResult s₀ (fastReadBktLaneProg (fl.pBase, (b, 5))) =
-      (extractFastMeta fl s₀.mem).bktSalt b := by
-    simpa only [extractFastMeta, hb, ↓reduceIte] using h3_r
-  obtain ⟨h4_r, h4_s⟩ := client_of_load_framedTriple
-    (fastFpHashProg_framedTriple hr hinv.seed_fp
-      ⟨(extractFastMeta fl s₀.mem).bktSalt b, (hinv.bkt_meta_bounds b hb).bktSalt_lt⟩ u)
-  exact ⟨u, hu_val, hq_lt, h1_r, h1_s, h2_r.trans hu_val.symm, h2_s, hs5, h3_s, h4_r, h4_s⟩
 
 end ShadowStepCtx
 
@@ -908,7 +869,7 @@ private theorem fastShadowStepProg_framedTriple {slackCur : ℕ} {fl : FastEpoch
     have h15 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
         s₀.mem (16 * b + 15) = fm.shadowCode b := by simp only [fm, extractFastMeta, hb, ↓reduceIte]
     have h5 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₀.mem (16 * b + 5) = fm.bktSalt b := by simp only [fm, extractFastMeta, hb, ↓reduceIte]
+        s₀.mem (16 * b + 5) = fm.bktSalt b := readPacked_bktSalt_eq hb
     have hfr := hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
     obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
     have hsh_lt := (htiers.shadow b hb hsc).shPos_lt
@@ -1009,8 +970,8 @@ private theorem realizesBounded_fastShadowStep :
             (fastReadBktCntProg_framedTriple hr hbp_rep hb)
           obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
           have hsh_lt := (htiers.shadow b hb hsc).shPos_lt
-          obtain ⟨u, _, _, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4⟩ :=
-            fastShadowBody_eval_setup hv hinv hb hsh_lt
+          obtain ⟨u, _, _, hr1, hs1, hr2, hs2, hr3, hs3, _, _, hr4, hs4⟩ :=
+            fastBktSlotEval_setup hv hinv hb hsh_lt (hinv.bkt_meta_bounds b hb).bktSalt_lt
           simp only [StateTransitionSpec.clientResult, hcnt_s',
             hcnt_r', h0, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4] at *
           first
@@ -1116,16 +1077,17 @@ private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ : Memory.State),
       FastShadowStepPre w (fl.pBase, 0) s₀ ∧
       (Memory.spec 0).clientState s₀ (fastShadowSteps8Prog (fl.pBase, 0)) = s₀ := by
-  obtain ⟨w, fl, bp, θ_bkt, θ_fp, s₀, hv, hinv, hge⟩ := FastEpochInv.exists_zero_witness
+  obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, -, -, hinv, -, -, hm⟩ := FastEpochInv.exists_zero_witness
   have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _
   have hbm0 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
       s₀.mem 15 = 0 := by
     have hw_fl : 0 < fl.w := hv.w_eq ▸ hv.io_valid.hw
+    have h36 : 36 ≤ offBktMeta fl.c fl.w fl.N := by wram_omega
     exact readPacked_eq_zero_of_zero_range hw_fl (by omega : 15 < 16 * numBucketsWhp fl.N)
-      fun _ ha1 ha2 => hge _ ha1 (Nat.lt_of_lt_of_le ha2 (by wram_omega))
+      fun a ha1 _ => hm a (by omega) (by omega) (by omega) (by omega)
   have hsc0 : (extractFastMeta fl s₀.mem).shadowCode 0 = 0 := by
     simpa only [extractFastMeta, hb0, ↓reduceIte, Nat.mul_zero, Nat.zero_add] using hbm0
-  exact ⟨w, fl, s₀, ⟨0, fl, bp, 0, θ_bkt, θ_fp, fun _ => none, rfl, hv, hinv⟩,
+  exact ⟨w, fl, s₀, ⟨0, fl, _, 0, θ_bkt, θ_fp, fun _ => none, rfl, hv, hinv⟩,
     fastShadowSteps8Prog_eq_of_shadowZero (hinv.ready hv rfl) hsc0⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

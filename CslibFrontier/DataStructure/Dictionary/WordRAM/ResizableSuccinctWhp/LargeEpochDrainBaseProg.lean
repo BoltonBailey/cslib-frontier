@@ -534,9 +534,7 @@ theorem drainOldShadowMaintProg_framedTriple {fl : FastEpochLayout} {w : ℕ}
   have h15 := readBktLane_ft hr hp hb (by decide : 15 < 16)
     (by simp only [extractFastMeta, hb, ↓reduceIte] :
       _ = (extractFastMeta fl s₀.mem).shadowCode args.b)
-  have h12 := readBktLane_ft hr hp hb (by decide : 12 < 16)
-    (by simp only [extractFastMeta, hb, ↓reduceIte] :
-      _ = (extractFastMeta fl s₀.mem).curRole args.b)
+  have h12 := readBktLane_ft hr hp hb (by decide : 12 < 16) (readPacked_curRole_eq hb)
   have hsr := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole args.b)
     (s := s₀)
   unfold drainOldShadowMaintProg
@@ -622,8 +620,8 @@ theorem realizesBounded_drainOldShadowMaint :
         (extractFastMeta fl s.mem).shadowCode b := by
       simpa only [extractFastMeta, hb, ↓reduceIte] using h15_r
     have h12_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 12))) =
-        (extractFastMeta fl s.mem).curRole b := by
-      simpa only [extractFastMeta, hb, ↓reduceIte] using h12_r
+        (extractFastMeta fl s.mem).curRole b :=
+      h12_r.trans (readPacked_curRole_eq hb)
     have h14_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 14))) =
         (extractFastMeta fl s.mem).shadowIns b := by
       simpa only [extractFastMeta, hb, ↓reduceIte] using h14_r

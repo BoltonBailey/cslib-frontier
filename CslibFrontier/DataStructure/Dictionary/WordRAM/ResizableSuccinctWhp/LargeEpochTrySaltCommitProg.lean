@@ -150,9 +150,7 @@ private theorem commitTrySaltBody_ft {fl : FastEpochLayout} {w b ts ti : ℕ}
   set fm := extractFastMeta fl s₀.mem
   set tRole := tryRoleOf (fm.curRole b)
   set S := fl.mp.bktMetaReg ∪ {fl.metaBase + 2, fl.metaBase + 6, fl.metaBase + 9}
-  have hl12 : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-      s₀.mem (16 * b + 12) = fm.curRole b := by
-    simp only [fm, extractFastMeta, hb, ↓reduceIte]
+  have hl12 := readPacked_curRole_eq (fl := fl) (mem := s₀.mem) hb
   have htr_le : tRole ≤ fl.N := (tryRoleOf_lt_and_ne _).1.le.trans
     ((by decide : 3 ≤ 4).trans (four_le_of_whpThreshold_le hr.1.thresh_le))
   have hl := fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16)
