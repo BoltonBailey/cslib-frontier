@@ -15,9 +15,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Refresh
 For two terms on the same grid, the old block widths, grid direction and
 numerical indices determine the expander widths and the entire template.
 The regions being compared may differ, as in a lane translation.
-
-`width_eq_indexed` computes a single expander width directly from
-the block widths and the admitted row, without a template comparison.
 -/
 
 public section
@@ -51,14 +48,6 @@ open PartyTensor RotationMap
 
 variable {X D K : Type} [Fintype D] {n : ℕ}
   {G : RotationMap (Fin n) D} {P P' : BundlePlan X n}
-
-/-- The width of an expander edge is the header length times the copy count plus
-its admitted index. The template need not follow a prescribed table. -/
-theorem width_eq_indexed {t : P.PortTerm (G := G) (K := K)} {d₀ B s C : ℕ} {rate : ℚ}
-    (ip : t.IndexedPayload d₀ B s rate C) (x : X) (e : Fin n × D) :
-    t.width x e = WireEnergyGrid.copies (Finset.univ.sup (P.blockWidth x)) B s * s +
-      ((ip.indices x).val e).val := by
-  rw [(t.template x).width_eq e, ← ip.copies_eq x, ← ip.header_eq x, ← ip.payload_eq x e]
 
 /-- Two terms on the same grid have the same expander widths and template at
 possibly different regions if the old block widths, direction and indices agree. -/
