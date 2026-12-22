@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildGraph
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextShrinkLabels
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildTapes
 
 /-!
 # Labeling the numbered child graph for the next shrinking step
@@ -109,22 +110,15 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ)
   obtain ⟨y, run, view⟩ := graphRun.followedBy labelRun rfl
   have same : y.mem = z.mem := congrArg Data.mem view
   have limit := routeEnd.trans ((Nat.le_add_right ..).trans targetLe)
-  have srcEnd : src + arcs ≤ wb := base_le_dart_end second v arcs
-  have before : base ≤ wb := (base_le_dart_end base v arcs).trans srcEnd
-  have retain {k x : ℕ} (hk : k < labels) (h : a.mem k = x) : y.mem k = x :=
-    (congrFun same _).trans ((saved k hk).trans h)
-  refine ⟨y, run, ready, same.symm ▸ owned, same.symm ▸ routed, ?_, ?_, ?_, ?_⟩
-  · intro e
-    refine retain ?_ (widths e)
-    have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-    omega
-  · intro e
-    refine retain ?_ (routes e)
-    have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-    omega
-  · intro i
-    have h : i.val < arcs := i.isLt.trans_le (slotRow_count n j r out step.layout).le
-    exact retain (by omega) (sources i)
-  · exact fun i hi => retain (by omega) (earlier i hi)
+  have before : base ≤ wb :=
+    (base_le_dart_end base v arcs).trans (base_le_dart_end second v arcs)
+  have packed : NativeBlock.ChildTapes step base
+      (step.outputNumbering.network term.network).width a.mem := ⟨widths, routes, sources⟩
+  have keep (k : ℕ) (hk : k < labels) : y.mem k = a.mem k :=
+    (congrFun same k).trans (saved k hk)
+  have kept := packed.of_frame (next := y.mem) fun k hk => keep k (hk.trans_le limit)
+  refine ⟨y, run, ready, same.symm ▸ owned, same.symm ▸ routed, kept.widths, kept.routes,
+    kept.departures, fun i hi => ?_⟩
+  exact (keep i (by omega)).trans (earlier i hi)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeChildGraph

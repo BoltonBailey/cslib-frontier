@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeTerminalChild
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRoutedBase
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildTapes
 
 /-!
 # From stored slots to a child graph
@@ -89,20 +90,14 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ)
   have hy : y.mem = z.mem := congrArg Data.mem view
   have keep (k : ℕ) (hk : k < child.targets) : y.mem k = a.mem k :=
     (congrFun hy k).trans (saved k (.inl hk))
-  have srcEnd : src + arcs ≤ wb := base_le_dart_end second v arcs
-  have before : base ≤ wb := (base_le_dart_end base v arcs).trans srcEnd
-  refine ⟨y, both.mono ?_, hy.symm ▸ built, ?_, ?_, ?_, ?_⟩
+  have before : base ≤ wb :=
+    (base_le_dart_end base v arcs).trans (base_le_dart_end second v arcs)
+  have packed : NativeBlock.ChildTapes step base
+      (step.outputNumbering.network term.network).width a.mem := ⟨widths, routes, sources⟩
+  have kept := packed.of_frame (next := y.mem) fun k hk => keep k (hk.trans_le routeEnd)
+  refine ⟨y, both.mono ?_, hy.symm ▸ built, kept.widths, kept.routes, kept.departures, ?_⟩
   · dsimp only [arcs, baseDarts, out, v, nodes, r]
     omega
-  · intro e
-    have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-    exact (keep _ (by omega)).trans (widths e)
-  · intro e
-    have h : (arcNumber _ _ _ e).val < arcs := (arcNumber _ _ _ e).isLt
-    exact (keep _ (by omega)).trans (routes e)
-  · intro i
-    have h : i.val < arcs := i.isLt.trans_le (slotRow_count n j r out step.layout).le
-    exact (keep _ (by omega)).trans (sources i)
   · intro k hk
     exact (keep _ (by omega)).trans (frame k hk)
 
