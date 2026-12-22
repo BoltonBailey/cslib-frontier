@@ -62,22 +62,13 @@ theorem length_encNat_ofBits_le (w : List Bool) : (encNat (ofBits w)).length ≤
   rw [encNat_apply, bits_ofBits]
   exact (List.rdropWhile_prefix _ _).length_le
 
-/-- A trailing one adds `2 ^ |w|` to the value of a word. -/
-private theorem foldr_bit_one_eq (w : List Bool) :
-    w.foldr Nat.bit 1 = w.foldr Nat.bit 0 + 2 ^ w.length := by
-  induction w with
-  | nil => rfl
-  | cons b w ih =>
-    rw [List.foldr_cons, List.foldr_cons, ih, Nat.bit_val, Nat.bit_val, List.length_cons, pow_succ]
-    omega
-
 /-- The binary digits of `x + 2 ^ W`, for `x < 2 ^ W`, are the `W` low-order digits of `x`,
 followed by a one. -/
 theorem bits_add_two_pow {W x : ℕ} (hx : x < 2 ^ W) :
     (x + 2 ^ W).bits = Cslib.BitString.lowBits W x ++ [true] := by
-  have h := foldr_bit_one_eq (Cslib.BitString.lowBits W x)
+  have h := Cslib.ForMathlib.Nat.foldr_bit_base (Cslib.BitString.lowBits W x) 1
   rw [← Cslib.BitString.lsbValue_eq_foldr_bit, Cslib.BitString.lsbValue_lowBits hx,
-    Cslib.BitString.length_lowBits] at h
+    Cslib.BitString.length_lowBits, Nat.mul_one, Nat.add_comm] at h
   rw [← h, Nat.bits_foldr_bit_one]
 
 /-- The `W` low-order digits of `x < 2 ^ W` are `(x + 2 ^ W).bits` without its last digit. -/

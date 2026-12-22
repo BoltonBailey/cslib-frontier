@@ -165,16 +165,22 @@ theorem pow_mem_lowDegree {a : ℕ} {f : (ι → Bool) → R} (hf : f ∈ lowDeg
     rw [pow_succ, Nat.succ_mul]
     exact mul_mem_lowDegree ih hf
 
-/-- A product over `s` of functions of degree at most `a` has degree at most `#s * a`. -/
-theorem prod_mem_lowDegree {α : Type*} (s : Finset α) {a : ℕ} {f : α → (ι → Bool) → R}
-    (hf : ∀ i ∈ s, f i ∈ lowDegree R ι a) : ∏ i ∈ s, f i ∈ lowDegree R ι (#s * a) := by
+/-- A product has degree at most the sum of the individual degree bounds. -/
+theorem prod_mem_lowDegree_sum {α : Type*} (s : Finset α) {d : α → ℕ}
+    {f : α → (ι → Bool) → R} (hf : ∀ i ∈ s, f i ∈ lowDegree R ι (d i)) :
+    ∏ i ∈ s, f i ∈ lowDegree R ι (∑ i ∈ s, d i) := by
   classical
   induction s using Finset.induction_on with
   | empty => simpa using one_mem_lowDegree (R := R) (ι := ι) 0
   | insert i s hi ih =>
-    rw [prod_insert hi, card_insert_of_notMem hi, Nat.succ_mul, Nat.add_comm]
+    rw [prod_insert hi, sum_insert hi]
     exact mul_mem_lowDegree (hf i (mem_insert_self i s))
       (ih fun j hj => hf j (mem_insert_of_mem hj))
+
+/-- A product over `s` of functions of degree at most `a` has degree at most `#s * a`. -/
+theorem prod_mem_lowDegree {α : Type*} (s : Finset α) {a : ℕ} {f : α → (ι → Bool) → R}
+    (hf : ∀ i ∈ s, f i ∈ lowDegree R ι a) : ∏ i ∈ s, f i ∈ lowDegree R ι (#s * a) := by
+  simpa using prod_mem_lowDegree_sum s (d := fun _ => a) hf
 
 /-- A sum of functions of degree at most `a` has degree at most `a`. -/
 theorem sum_mem_lowDegree {α : Type*} (s : Finset α) {a : ℕ} {f : α → (ι → Bool) → R}

@@ -1363,11 +1363,9 @@ private theorem eval_mvPoly_mem_lowDegree {m n D d_g : ℕ}
   refine Submodule.sum_mem _ fun s hs => Submodule.smul_mem _ _ ?_
   have hprod_mem :
       ∏ j ∈ s.support, (q j) ^ s j ∈ lowDegree ℝ (Fin n) ((∑ j ∈ s.support, s j) * d_g) := by
-    induction s.support using Finset.induction with
-    | empty => simpa using one_mem_lowDegree (R := ℝ) (ι := Fin n) 0
-    | @insert j t hj ih =>
-      rw [prod_insert hj, sum_insert hj, add_mul]
-      exact mul_mem_lowDegree (pow_mem_lowDegree (hq j) (s j)) ih
+    rw [Finset.sum_mul]
+    exact prod_mem_lowDegree_sum s.support (d := fun j => s j * d_g)
+      fun j _ => pow_mem_lowDegree (hq j) (s j)
   exact lowDegree_mono (Nat.mul_le_mul_right d_g ((MvPolynomial.le_totalDegree hs).trans hP))
     hprod_mem
 

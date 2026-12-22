@@ -300,21 +300,6 @@ private theorem affineForm_mem_lowDegree (b : ℝ) (a : ι → ℝ) :
   exact Submodule.add_mem _ (const_mem_lowDegree 1 b) (sum_mem_lowDegree _ fun k _ =>
     Submodule.smul_mem _ _ (by simpa only [card_singleton] using chi_mem_lowDegree (F := ℝ) {k}))
 
-omit [Fintype ι] [DecidableEq ι] in
-/-- A product `∏_{j∈t} f_j^{s_j}` of functions of degree at most one has degree at most
-`∑_{j∈t} s_j`. -/
-private theorem prod_pow_mem_lowDegree {α : Type*} (t : Finset α) (f : α → (ι → Bool) → ℝ)
-    (s : α → ℕ) (hf : ∀ j ∈ t, f j ∈ lowDegree ℝ ι 1) :
-    ∏ j ∈ t, f j ^ s j ∈ lowDegree ℝ ι (∑ j ∈ t, s j) := by
-  classical
-  induction t using Finset.induction_on with
-  | empty => simpa using one_mem_lowDegree (R := ℝ) (ι := ι) 0
-  | insert j t hj ih =>
-    rw [prod_insert hj, sum_insert hj]
-    exact mul_mem_lowDegree
-      (by simpa only [mul_one] using pow_mem_lowDegree (hf j (mem_insert_self j t)) (s j))
-      (ih fun k hk => hf k (mem_insert_of_mem hk))
-
 end Commutator
 
 /-! ### Lemma 2.3: geometric averaging over states -/
@@ -529,8 +514,10 @@ private theorem sum_energy_statePower_le (s : Fin m → ℕ) :
   set P : (Fin n → Bool) → ℝ := ∏ j, (affineForm (b j) (a j)) ^ s j
   have hF : statePower b a s = fun x => |P x| := funext fun x => by
     simp only [statePower, P, Finset.prod_apply, Pi.pow_apply, abs_prod, abs_pow]
-  have h := sum_energy_le_of_mem_lowDegree P
-    (prod_pow_mem_lowDegree univ _ s fun j _ => affineForm_mem_lowDegree (b j) (a j))
+  have hP : P ∈ lowDegree ℝ (Fin n) (∑ j, s j) := by
+    refine prod_mem_lowDegree_sum univ (d := s) fun j _ => ?_
+    simpa only [mul_one] using pow_mem_lowDegree (affineForm_mem_lowDegree (b j) (a j)) (s j)
+  have h := sum_energy_le_of_mem_lowDegree P hP
   rw [hF, show mass (fun x => |P x|) = mass P by simp [mass]]
   exact (sum_le_sum fun i _ => energy_abs_le i P).trans h
 
