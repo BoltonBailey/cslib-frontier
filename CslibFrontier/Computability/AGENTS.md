@@ -33,5 +33,5 @@ See also [Circuit/AGENTS.md](Circuit/AGENTS.md) and [WordRAM/AGENTS.md](WordRAM/
   `ofPair_eq_some_*_iff`) and
   [IntervalDecomposition.lean](Circuit/Arithmetic/Noncommutative/IntervalDecomposition.lean)
   (`BalancedInterval`).
-- **Focused split:** [BorodinCookSorting.lean](BranchingProgram/BorodinCookSorting.lean) (`#18826`).
+- **Focused split:** [BorodinCookSorting.lean](BranchingProgram/BorodinCookSorting.lean) (focused submodule decomposition).
 - **`scoped grind` round-trips:** [Bytes.lean](Machines/Turing/MultiTape/Encodings/Bytes.lean).

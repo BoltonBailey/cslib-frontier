@@ -51,5 +51,5 @@ Paths under `CslibFrontier/Crypto/` unless prefixed `Languages/`.
 
 - Explicit reductions/simulators with `IsPPTOn`/`IsOraclePPTOn` certificates; asymptotic first;
   register in [assumptions.md](../../manual/programs-crypto-and-probability/assumptions.md) and run
-  `check_hardness_assumptions.py` + `SecurityPremises.lean`.
+  `check_hardness_assumptions.py` + `check_security_premises.py`.
 - Minimal `public import`s, no `import all`; edit registries only (never frozen manual chapters).

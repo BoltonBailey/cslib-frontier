@@ -12,8 +12,8 @@ shared across `CslibFrontier/`; Mathlib-candidate declarations live under
 | `BitString` & Fourier | Upstream `Cslib.BitString`; [BitString/Basic.lean](Data/BitString/Basic.lean), [Fourier.lean](BooleanAnalysis/Fourier.lean), [FiniteAbelian.lean](Analysis/Fourier/FiniteAbelian.lean) | `BitString.{card,equivFin}` (`+` XOR, `^^` bits), `chi`, `chi_add`, `fourierCoeff` |
 | Lists, `Finset` & bounds | [Lookup.lean](Data/List/Lookup.lean), [FoldMax.lean](Data/List/FoldMax.lean), [Expect.lean](Data/Finset/Expect.lean), [Closure.lean](Data/Nat/PolynomialBound/Closure.lean) | `getD_set_self`, `le_foldl_max_self`, `Fintype.expect_boole`, `sq_expect_le_expect_sq` |
 | Codes & expanders | [Code/Basic.lean](Data/Code/Basic.lean), [Code/Linear.lean](Data/Code/Linear.lean), [Expander/Basic.lean](Combinatorics/Expander/Basic.lean) | `Code.minDist : ℕ∞`, `Code.rate`, `RotationMap`, `RotationMap.spectralExpansion` |
-| Combinatorics & incidence | [Incidences.lean](Combinatorics/Incidence/SzemerediTrotter/Incidences.lean), [AlonTarsi.lean](Combinatorics/SimpleGraph/AlonTarsiGalvinAndThomassenChoosability/AlonTarsi.lean), [BenderKnuth.lean](Combinatorics/SymmetricFunctions/BenderKnuthPieriRulesAndKostkaSchurBasis/BenderKnuth.lean) | `szemerediTrotter_incidences_le`, `elekes_sum_product_ge`, `alon_tarsi_isSizeChoosable`, `benderKnuthSwap_involutive`, `isSymmetric_schurPoly` |
-| Algebra, analysis & quantum | [StraightLineProgram.lean](Algebra/Group/StraightLineProgram.lean), [FaberKrahn.lean](Analysis/Sobolev/FaberKrahn.lean), [SzegedyWalk.lean](Quantum/Walk/SzegedyWalk.lean) | `babai_szemeredi_reachability`, `faber_krahn_dirichletFirstEig`, `discriminant_isHermitian` |
+| Combinatorics & incidence | [Incidences.lean](Combinatorics/Incidence/SzemerediTrotter/Incidences.lean), [KelleyMekaRoth.lean](Combinatorics/Additive/KelleyMekaRoth.lean), [BalogSzemerediGowers.lean](Combinatorics/Additive/BalogSzemerediGowers.lean) | `szemerediTrotter_incidences_le`, `elekes_sum_product_ge`, `rothNumberNat_le_kelleyMeka`, `balog_szemeredi_gowers` |
+| Algebra, analysis & quantum | [Wedderburn.lean](Algebra/CentralSimpleAlgebras/Wedderburn.lean), [FaberKrahn.lean](Analysis/Sobolev/FaberKrahn.lean), [SzegedyWalk.lean](Quantum/Walk/SzegedyWalk.lean) | `wedderburn_csa_structure`, `faber_krahn_dirichletFirstEig`, `discriminant_isHermitian` |
 
 ## Strict Layering & Hub Discipline
 
@@ -35,11 +35,9 @@ shared across `CslibFrontier/`; Mathlib-candidate declarations live under
 
 - **Modular multi-file decomposition:**
   [SzemerediTrotter.lean](Combinatorics/Incidence/SzemerediTrotter.lean) (focused geometry,
-  crossing-number, and incidence submodules).
-- **Central theorem & representation parsimony (`#18835` / `#18890`):**
-  [AlonTarsi.lean](Combinatorics/SimpleGraph/AlonTarsiGalvinAndThomassenChoosability/AlonTarsi.lean)
-  (`#18731`, using `Finset.prod_sub`) and
-  [BenderKnuth.lean](Combinatorics/SymmetricFunctions/BenderKnuthPieriRulesAndKostkaSchurBasis/BenderKnuth.lean)
-  (`#18811`, direct tableau `benderKnuthSwap`).
-- **`scoped grind` APIs:** [PlanarPlacement.lean](Combinatorics/Sunflowers/PlanarPlacement.lean),
-  [BerlekampMassey.lean](Algebra/Polynomial/BerlekampMassey.lean).
+  crossing-number, and incidence submodules) and
+  [KelleyMekaRoth.lean](Combinatorics/Additive/KelleyMekaRoth.lean) (staged Fourier/iteration split).
+- **`scoped grind` APIs & parsimony:**
+  [PlanarPlacement.lean](Combinatorics/Sunflowers/PlanarPlacement.lean),
+  [BerlekampMassey.lean](Algebra/Polynomial/BerlekampMassey.lean), and
+  [BalogSzemerediGowers.lean](Combinatorics/Additive/BalogSzemerediGowers.lean).

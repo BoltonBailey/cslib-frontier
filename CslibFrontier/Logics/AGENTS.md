@@ -29,9 +29,9 @@ Supplement to [AGENTS.md](../../AGENTS.md), [policy/statements.md](../../policy/
 
 ## Golden-Path Exemplars
 
-- **Clause-length normal forms & `grind` (`#18765`, `-1,259` proof lines):**
-  [BinaryStone.lean](Propositional/Resolution/Regular/BinaryStone.lean) proves `stone*_length`
-  once with `scoped grind`, while sibling [XorPath.lean](Propositional/Resolution/Regular/Internal/XorPath.lean)
+- **Clause-length normal forms & `scoped grind`:**
+  [BinaryStone.lean](Propositional/Resolution/Regular/BinaryStone.lean) proves `stoneNeq_length`
+  and clause-length bounds once with `scoped grind`, while sibling [XorPath.lean](Propositional/Resolution/Regular/Internal/XorPath.lean)
   replaces custom downward induction with `Nat.decreasingInduction`.
 - **`scoped grind` Frege & PB proofs:** [DMFrege.lean](Propositional/Frege/TreeKEval/DMFrege.lean),
   [DPEmitter.lean](Propositional/PseudoBoolean/DPEmitter.lean).
