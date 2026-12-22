@@ -42,7 +42,8 @@ register_result "pcp-solid-code-undecidability" where
     no solution; with `not_computablePred_solvable`, being a solid code is not a computable \
     predicate of instances over an alphabet with two distinct letters. Deviations: the index \
     `i` is encoded in unary as `0^i ¢` instead of the binary `β(i)`, and the separator `$` \
-    after `β(i_0)` on p. 582 is the `¢` of that encoding. The linear grammar generating the \
-    language is not formalized; the language is defined directly as the set of words, so the \
-    statement is about the computable family `P ↦ pcpSolidLanguage P` rather than about \
-    grammars as input; the grammar-level statement remains open under #14856."
+    after `β(i_0)` on p. 582 is the `¢` of that encoding. Here the language is defined directly \
+    as the set of words, so the statement is about the computable family \
+    `P ↦ pcpSolidLanguage P` rather than about grammars as input. The linear grammar generating \
+    it (`pcpSolidGrammar`) and the grammar-level statement are formalized in the entry \
+    `linear-grammar-prefix-suffix-solid-code-undecidability`."

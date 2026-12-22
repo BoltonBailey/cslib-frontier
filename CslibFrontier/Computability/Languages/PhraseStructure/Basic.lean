@@ -29,7 +29,6 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 
 ## Main definitions
 
-* `Cslib.ForMathlib.Symbol.equivSum`: equivalence between `Symbol T N` and `T ⊕ N`.
 * `Cslib.Language.PhraseStructureGrammar.IsKurodaRule`,
   `Cslib.Language.PhraseStructureGrammar.IsKurodaNormalForm`: Kuroda normal-form predicates.
 * `Cslib.Language.PhraseStructureGrammar.usedTerminals`,
@@ -62,17 +61,6 @@ constructions from Mateescu and Salomaa, *Aspects of Classical Language Theory*
 -/
 
 public section
-
-/-- Equivalence between `Symbol T N` and `T ⊕ N`. -/
-@[expose] def Cslib.ForMathlib.Symbol.equivSum {T N : Type*} : Symbol T N ≃ T ⊕ N where
-  toFun
-    | .terminal a => .inl a
-    | .nonterminal n => .inr n
-  invFun
-    | .inl a => .terminal a
-    | .inr n => .nonterminal n
-  left_inv s := by cases s <;> rfl
-  right_inv x := by cases x <;> rfl
 
 namespace Cslib.Language
 

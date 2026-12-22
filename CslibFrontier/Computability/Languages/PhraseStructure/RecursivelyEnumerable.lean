@@ -15,6 +15,7 @@ import Cslib.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
 import CslibFrontier.Computability.PostCorrespondence.OfTM0
 import CslibFrontier.Foundations.Computability.ComputablePred
+import CslibFrontier.Foundations.Computability.SymbolPrimcodable
 import CslibFrontier.Foundations.Data.List.Primrec
 import Mathlib.Computability.Halting
 
@@ -247,7 +248,6 @@ theorem IsType0.rePred {T : Type*} [Primcodable T] {L : _root_.Language T} (h : 
   rw [← hlang]
   let _ : Fintype G.NT := Fintype.ofFinite G.NT
   let _ : Primcodable G.NT := Primcodable.ofEquiv _ (Fintype.equivFin G.NT)
-  let _ : Primcodable (Symbol T G.NT) := Primcodable.ofEquiv _ Cslib.ForMathlib.Symbol.equivSum
   let rp := G.rules.toList.map fun d => (d.top, d.bottom)
   have happly : Primrec₂ (applyRulePair rp) := by
     have hlookup : Primrec fun p : List (Symbol T G.NT) × (ℕ × ℕ) => rp[p.2.2]? :=

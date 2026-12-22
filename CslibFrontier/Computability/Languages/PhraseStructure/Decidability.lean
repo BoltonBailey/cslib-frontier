@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.PhraseStructure.Basic
 public import Mathlib.Computability.RE
+import CslibFrontier.Foundations.Computability.SymbolPrimcodable
 import CslibFrontier.Foundations.Data.List.ListsUpTo
 import CslibFrontier.Foundations.Data.List.Primrec
 
@@ -387,7 +388,6 @@ theorem IsNoncontracting.primrecPred [Primcodable T] {L : _root_.Language T}
   rw [← hlang]
   let _ : Fintype G.NT := Fintype.ofFinite G.NT
   let _ : Primcodable G.NT := Primcodable.ofEquiv _ (Fintype.equivFin G.NT)
-  let _ : Primcodable (Symbol T G.NT) := Primcodable.ofEquiv _ Cslib.ForMathlib.Symbol.equivSum
   let rules := (PhraseStructureGrammar.nonErasingRules G).toList
   let start : List (Symbol T G.NT) := [Symbol.nonterminal G.initial]
   let base : ℕ := G.usedNonterminals.card + G.usedTerminals.card + 1

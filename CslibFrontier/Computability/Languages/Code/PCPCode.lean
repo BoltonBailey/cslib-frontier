@@ -43,7 +43,8 @@ input. The index `i` is encoded in unary as `0^i ¢` instead of the binary repre
 of the source (any injective `¢`-free encoding works). For Theorem 9.5, `pcpInfixLanguage P` uses
 fresh end markers `⊢`, `⊣` in place of the source's constructions, and in `pcpSolidLanguage P` the
 separator `$` after `β(i_0)` is the `¢` of the unary index encoding (the body is the same as in
-`pcpCode P`). The grammar-level statements remain open under the Codes chapter issue #14856.
+`pcpCode P`). The grammar-level statements, with linear grammars generating these languages,
+are in `CslibFrontier.Computability.Languages.Code.PCPGrammar`.
 Following Mathlib's `IsPrefixFree` and `Cslib.Language`'s `IsSuffixFree`, `IsBiprefix`, and
 `IsInfixFree`, the results after the proof sketch of Theorem 9.5 are stated via those freeness
 predicates

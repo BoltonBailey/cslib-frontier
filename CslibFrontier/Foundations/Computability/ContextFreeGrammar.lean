@@ -32,6 +32,7 @@ open leanprover-community/mathlib4#33601.
 ## Main definitions
 
 * `ContextFreeGrammar.UnitStep`: one-step unit-rule reachability `A → B` on nonterminals.
+* `Cslib.ForMathlib.Symbol.equivSum`: equivalence between `Symbol T N` and `T ⊕ N`.
 
 ## Main results
 
@@ -247,6 +248,17 @@ theorem flatMap_terminal_eq {T N₁ N₂ : Type*}
   | cons _ _ ih => simp [ht, ih]
 
 end Symbol
+
+/-- Equivalence between `Symbol T N` and `T ⊕ N`. -/
+@[expose] def Cslib.ForMathlib.Symbol.equivSum {T N : Type*} : Symbol T N ≃ T ⊕ N where
+  toFun
+    | .terminal a => .inl a
+    | .nonterminal n => .inr n
+  invFun
+    | .inl a => .terminal a
+    | .inr n => .nonterminal n
+  left_inv s := by cases s <;> rfl
+  right_inv x := by cases x <;> rfl
 
 variable {T : Type*}
 

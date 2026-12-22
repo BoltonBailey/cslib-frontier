@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Languages.LinearGrammar
 public import Mathlib.Computability.ContextFreeGrammar
 import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Computability.Languages.ContextFreePumping
@@ -34,8 +35,6 @@ This module formalizes parallel rewriting regimes—kept separate from rule-sequ
 * `ContextFreeRule.IndianParallelStep`, `ContextFreeGrammar.indianParallelLanguage`,
   `Cslib.Language.IsIndianParallel`: Indian parallel derivation semantics and language family for
   Mathlib `ContextFreeGrammar`s.
-* `ContextFreeGrammar.IsLinear`: context-free grammars whose rule right-hand sides contain at
-  most one nonterminal.
 * `Cslib.Language.RussianParallelGrammar`, `Cslib.Language.RussianParallelGrammar.language`,
   `Cslib.Language.IsRussianParallel`: Russian parallel grammars combining sequential and Indian
   parallel rules, and their language family.
@@ -150,42 +149,6 @@ theorem iff_eq_flatMap [DecidableEq α] {a : α} {w u v : List α} :
 
 end ReplaceAll
 
-/-- Number of nonterminal occurrences in a sentential form. -/
-@[expose] def nonterminalCount (u : List (Symbol T N)) : ℕ :=
-  u.countP fun | .nonterminal _ => true | .terminal _ => false
-
-@[simp] theorem nonterminalCount_nil : nonterminalCount ([] : List (Symbol T N)) = 0 := rfl
-
-@[simp] theorem nonterminalCount_append (u v : List (Symbol T N)) :
-    nonterminalCount (u ++ v) = nonterminalCount u + nonterminalCount v :=
-  List.countP_append
-
-@[simp] theorem nonterminalCount_terminal (a : T) :
-    nonterminalCount ([Symbol.terminal a] : List (Symbol T N)) = 0 := rfl
-
-@[simp] theorem nonterminalCount_nonterminal (A : N) :
-    nonterminalCount ([Symbol.nonterminal A] : List (Symbol T N)) = 1 := rfl
-
-@[simp] theorem nonterminalCount_cons_terminal (a : T) (u : List (Symbol T N)) :
-    nonterminalCount (.terminal a :: u) = nonterminalCount u := by
-  simp [nonterminalCount]
-
-@[simp] theorem nonterminalCount_cons_nonterminal (A : N) (u : List (Symbol T N)) :
-    nonterminalCount (.nonterminal A :: u) = nonterminalCount u + 1 := by
-  simp [nonterminalCount]
-
-@[simp] theorem nonterminalCount_replicate_terminal (n : ℕ) (a : T) :
-    nonterminalCount (List.replicate n (Symbol.terminal a : Symbol T N)) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [List.replicate_succ, nonterminalCount_cons_terminal, ih]
-
-@[simp] theorem nonterminalCount_map_terminal (w : List T) :
-    nonterminalCount (w.map (Symbol.terminal : T → Symbol T N)) = 0 := by
-  induction w with
-  | nil => rfl
-  | cons a w ih => rw [List.map_cons, nonterminalCount_cons_terminal, ih]
-
 end Cslib.Language
 
 /-! ### Indian parallel derivations -/
@@ -243,10 +206,6 @@ abbrev ContextFreeGrammar.IndianParallelDerives (g : ContextFreeGrammar T) :
 @[expose] def ContextFreeGrammar.indianParallelLanguage (g : ContextFreeGrammar T) :
     _root_.Language T :=
   {w | g.IndianParallelDerives [.nonterminal g.initial] (w.map Symbol.terminal)}
-
-/-- A context-free grammar is linear when every rule right-hand side has at most one nonterminal. -/
-@[expose] def ContextFreeGrammar.IsLinear (g : ContextFreeGrammar T) : Prop :=
-  ∀ r ∈ g.rules, nonterminalCount r.output ≤ 1
 
 private lemma count_nonterminal_le_nonterminalCount [DecidableEq T] [DecidableEq N]
     (u : List (Symbol T N)) (A : N) :
