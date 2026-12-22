@@ -68,6 +68,20 @@ theorem slackPrefix_zero_off (σ : Ω) (x y : V) (hoff : ¬X σ x ∨ ¬Y σ y) 
     (conditionalWalk_zero_off X Y G _ _ σ x y)
 
 omit [Fintype V] in
+/-- With positive slack, a prefix uses only the scales of its lines and their child tables below
+its budget. -/
+theorem slackPrefix_congr_below (h' : I → ℤ) (Z' : I → ℕ → Ω → V → V → ℝ) (hd : 0 < d)
+    (hh : ∀ i ∈ S, h i = h' i) (hZ : ∀ i ∈ S, ∀ m < M, Z i m = Z' i m) (σ : Ω) (x y : V) :
+    slackPrefix G l M c S h Z d σ x y = slackPrefix G l M c S h' Z' d σ x y := by
+  unfold slackPrefix
+  refine sum_congr rfl fun i hi => ?_
+  rw [← hh i hi]
+  refine sum_congr rfl fun j hj => ?_
+  have hlast := Nat.succ_le_of_lt (mem_range.mp hj)
+  have hslack := ((le_lastBudget_iff (Nat.succ_pos j)).mp hlast).1
+  rw [hZ i hi (j + 1) (by omega), hZ i hi j (by omega)]
+
+omit [Fintype V] in
 /-- **The mean of a prefix** is the sum of the means of the lines at their last budgets. -/
 theorem rowSliceMean_slackPrefix [Nonempty E] (hZ : ∀ i ∈ S, ∀ σ x y, Z i 0 σ x y = 0) (x y : V) :
     rowSliceMean X Y (slackPrefix G l M c S h Z d) x y =

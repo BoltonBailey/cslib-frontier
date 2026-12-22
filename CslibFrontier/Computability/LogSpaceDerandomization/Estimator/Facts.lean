@@ -99,24 +99,36 @@ theorem exists_taskFn_rowFunction (p : EstimatorParams) (hζ : 0 < p.ζ) (τ : R
   | score i => exact ⟨_, _, _, _, hL₂, hcap2, hθ⟩
 
 omit [Fact P.Prime] in
-/-- A nonzero value of a narrow task has a full auxiliary score. -/
-private theorem aux_of_taskFn_ne_zero (p : EstimatorParams) {τ : RowTask P HP}
+/-- The first coordinate and the rank of a nonzero narrow row output lie strictly inside
+the margins `θ / 2` and `θ / 300`. -/
+theorem narrow_taskFn_support (p : EstimatorParams) {τ : RowTask P HP}
     (hτ : τ.detectors.isSome = true) {x v q : ℝ} (h : taskFn p τ x v q ≠ 0) :
-    polynomialAuxCutoff4 HP.θ x q = 1 := by
+    HP.θ / 2 < x ∧ q < HP.θ / 300 := by
   obtain ⟨F, l, κ, b⟩ := τ
   have hprep (h : polynomialPrepCutoff4 HP.θ x * HP.ρ q ≠ 0) :
-      polynomialAuxCutoff4 HP.θ x q = 1 :=
-    HP.aux_full_on_prep_rho (left_ne_zero_of_mul h) (right_ne_zero_of_mul h)
+      HP.θ / 2 < x ∧ q < HP.θ / 300 :=
+    ⟨lt_of_not_ge fun hx => left_ne_zero_of_mul h (polynomialPrepCutoff4_eq_zero HP.θ_pos hx),
+      HP.rank_lt_of_rho_ne_zero (right_ne_zero_of_mul h)⟩
   have hmain (h : entryOutput HP HP.toHierarchyParams.atomCutoff p.ζ x v q ≠ 0) :
-      polynomialAuxCutoff4 HP.θ x q = 1 := by
+      HP.θ / 2 < x ∧ q < HP.θ / 300 := by
     have h' : HP.toHierarchyParams.atomCutoff x * HP.ρ q ≠ 0 := fun h0 =>
       h (by rw [entryOutput, h0, zero_div])
-    refine HP.aux_full_on_Q_rho (fun hQ => left_ne_zero_of_mul h' ?_) (right_ne_zero_of_mul h')
-    exact HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ
+    have hQ : HP.Q x ≠ 0 :=
+      fun hQ => left_ne_zero_of_mul h' (HP.toHierarchyParams.atomCutoff_eq_zero_of_Q_eq_zero hQ)
+    exact ⟨by linarith [HP.θ_pos, HP.theta_lt_of_Q_ne_zero hQ],
+      HP.rank_lt_of_rho_ne_zero (right_ne_zero_of_mul h')⟩
   cases κ <;> cases b <;> first
     | exact hprep h
     | exact hmain h
     | simp [RowTask.detectors] at hτ
+
+omit [Fact P.Prime] in
+/-- A nonzero value of a narrow task has a full auxiliary score. -/
+private theorem aux_of_taskFn_ne_zero (p : EstimatorParams) {τ : RowTask P HP}
+    (hτ : τ.detectors.isSome = true) {x v q : ℝ} (h : taskFn p τ x v q ≠ 0) :
+    polynomialAuxCutoff4 HP.θ x q = 1 := by
+  obtain ⟨hx, hq⟩ := narrow_taskFn_support p hτ h
+  exact polynomialAuxCutoff4_eq_one HP.θ_pos (by linarith [HP.θ_pos]) (by linarith [HP.θ_pos])
 
 /-! ### Truth -/
 

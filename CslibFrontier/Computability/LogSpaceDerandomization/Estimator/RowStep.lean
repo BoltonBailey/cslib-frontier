@@ -186,6 +186,35 @@ open Classical in
     (dyadicFloor η (groups M)) (rowIncrement F D l ζ S ℓ A M σ x) ⟨0, fun _ _ => 0⟩ (groups M)
 
 open Classical in
+/-- Replacing tables at the current or a later budget leaves every compressed group unchanged. -/
+theorem rowState_congr_below (ℓ' : I → RowLine P J)
+    (A' : ℕ → Environment P J → ZMod P → ZMod P → ℝ) (M : ℕ)
+    (hk : ∀ i ∈ S, (ℓ i).k = (ℓ' i).k)
+    (ht : ∀ i ∈ S, ∀ m < M, (ℓ i).table F.a m = (ℓ' i).table F.a m)
+    (ha : ∀ m < M, A m = A' m) (σ : Environment P J) (x : ZMod P) :
+    rowState F D l K η ζ S ℓ A M σ x = rowState F D l K η ζ S ℓ' A' M σ x := by
+  let schedule (lines : I → RowLine P J) (prep : ℕ → Environment P J → ZMod P → ZMod P → ℝ)
+      (j : ℕ) :=
+    scheduledPrefix (F.walk D F.a) (F.walk D F.t) l M 2 S
+      (fun i => lineOffset F.a (lines i).k) (fun i m => (lines i).table F.a m) ζ prep
+      (dyadicSlack (groups M) j)
+  have hscale (i : I) (hi : i ∈ S) : lineOffset F.a (ℓ i).k = lineOffset F.a (ℓ' i).k :=
+    congrArg (lineOffset F.a) (hk i hi)
+  have hp : schedule ℓ A = schedule ℓ' A' := by
+    funext j σ' x' y ν
+    have hd := dyadicSlack_pos (groups M) j
+    by_cases hν : ν = 0
+    · simp only [schedule, scheduledPrefix, hν, ↓reduceIte]
+      exact slackPrefix_congr_below _ _ _ _ _ _ _ _ _ _ hd hscale ht σ' x' y
+    · simp only [schedule, scheduledPrefix, hν, ↓reduceIte]
+      refine slackPrefix_congr_below _ _ _ _ _ _ _ _ _ _ hd (fun _ _ => rfl) ?_ σ' x' y
+      intro i _ m hm
+      rw [ha m hm]
+  change iterate _ _ _ _ (prefixIncrement (schedule ℓ A) σ x) _ _ =
+    iterate _ _ _ _ (prefixIncrement (schedule ℓ' A') σ x) _ _
+  rw [hp]
+
+open Classical in
 /-- The table of a row function, evaluated on the compressed rows. -/
 @[expose] noncomputable def rowTable (M : ℕ) (σ : Environment P J) (x y : ZMod P) : ℝ :=
   H ((rowState F D l K η ζ S ℓ A M σ x).row y 0) ((rowState F D l K η ζ S ℓ A M σ x).row y 1)

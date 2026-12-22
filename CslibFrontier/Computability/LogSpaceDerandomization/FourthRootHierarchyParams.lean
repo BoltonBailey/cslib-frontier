@@ -12,7 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.PolynomialSwitch
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalRamp
-import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -48,7 +47,9 @@ integer ranks here is an existence argument.
   `q > 0` and `cπ > 0`, with their correction ramp, detector cutoff and row gate
   (`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_Q`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_ϕ`,
-  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_ρ`).
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_ρ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_θ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concrete_θ₂`).
 * `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.concreteParams`: those with the constants
   of the hierarchy.
 
@@ -261,6 +262,17 @@ theorem concrete_ϕ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq 
 theorem concrete_ρ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).ρ =
     fun t => 1 - polynomialSwitch4 (1 / (128 * q) / 400 / 1000) (1 / (128 * q) / 400 / 500) t := by
   rfl
+
+/-- The preparation threshold of the concrete parameters. -/
+theorem concrete_θ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ =
+    1 / (128 * q) := by rfl
+
+/-- The second preparation threshold of the concrete parameters. -/
+theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).θ₂ =
+    1 / (64 * q) := by
+  change 1 / (128 * q) + 3 * (1 / (384 * q)) = _
+  field_simp
+  ring
 
 end Concrete
 

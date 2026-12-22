@@ -39,6 +39,18 @@ variable {Ω V : Type*} [Fintype Ω] [Fintype V] {N u f : ℝ} {X Y : Ω → V �
     (τ : ℝ → ℝ) (k : ℕ) (I : Ω → V → V → ℝ) (σ : Ω) (y : V) : ℝ :=
   τ (kthLargest k {x | X σ x} fun x => I σ x y)
 
+omit [Fintype Ω] in
+/-- The column gate closes when at least its rank cutoff many retained sources have unit
+score or higher. -/
+theorem columnGate_eq_zero_of_card_le {τ : ℝ → ℝ} {k : ℕ} (hk : 0 < k)
+    (hτ : ∀ r, 1 ≤ r → τ r = 0) {I : Ω → V → V → ℝ} (σ : Ω) (y : V) {S : Finset V}
+    (hcard : k ≤ S.card) (hX : ∀ x ∈ S, X σ x) (hI : ∀ x ∈ S, 1 ≤ I σ x y) :
+    columnGate X τ k I σ y = 0 := by
+  have hfull : k ≤ #{x ∈ ({x | X σ x} : Finset V) | 1 ≤ I σ x y} :=
+    hcard.trans (card_le_card fun x hx => mem_filter.mpr
+      ⟨mem_filter.mpr ⟨mem_univ _, hX x hx⟩, hI x hx⟩)
+  exact hτ _ ((le_kthLargest_iff hk one_pos).2 hfull)
+
 /-- Fourth-root product splitting in `vertexNormPow`. -/
 private theorem vertexNormPow_root_mul_sub_le (hNf : 0 ≤ N * f) {a a' b b' : Ω → V → ℝ}
     (ha : ∀ σ y, 0 ≤ a σ y) (ha' : ∀ σ y, a' σ y ∈ Set.Icc 0 1)
