@@ -50,4 +50,23 @@ theorem old_ofOrders (i : Fin m) (q : Fin (counts i)) :
   simp only [ofOrders, List.getElem_ofFn, Fin.eta, k]
   rw [Equiv.symm_apply_apply]
 
+/-- Appending gives the same physical route when corresponding upper addresses produce the
+same optional pair of lower numbers and the lower owner counts agree. -/
+theorem ofOrders_eq {X' I' : Type} {A' : I' → Type} {n' m' : ℕ}
+    {decode' : X' → Option ((i : I') × A' i)} {order' : X' ≃ Fin n'}
+    {owner' : I' → ℕ} {lower' : ∀ i, A' i → ℕ} {counts' : Fin m' → ℕ}
+    (width : n' = n) (size : m' = m) (lengths : ∀ i, counts' i = counts (Fin.cast size i))
+    (fields : ∀ i, (decode' (order'.symm i)).map (fun p => (owner' p.1, lower' p.1 p.2)) =
+      (decode (order.symm (Fin.cast width i))).map (fun p => (owner p.1, lower p.1 p.2))) :
+    ofOrders decode' order' owner' lower' counts' = ofOrders decode order owner lower counts := by
+  subst m' n'
+  obtain rfl : counts' = counts := funext lengths
+  unfold ofOrders
+  congr 1
+  refine congrArg List.ofFn (funext fun i => ?_)
+  have eq := fields i
+  simp only [Fin.cast_refl, id_eq] at eq
+  revert eq
+  cases decode (order.symm i) <;> cases decode' (order'.symm i) <;> simp
+
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe.LocalRecipe.Route
