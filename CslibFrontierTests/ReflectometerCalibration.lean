@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Electrical.ReflectometerCalibration
+import CslibFrontier.Languages.Electrical.ReflectometerCalibration.Drift
 import Mathlib.Algebra.QuadraticAlgebra.Basic
 import Mathlib.Tactic.Linarith
 
@@ -46,6 +47,10 @@ LibreVNA or any other file. The raw measurements are generated from them by the 
   `6, 3, 2` (the Möbius map `x ↦ 6 / x`, which takes `0` to `∞` and so is no finite error box)
   make the OSL system singular, `oslDenom = 0`, while the Cramer matrix has determinant `-24`;
   the projective solve `oslMobius` still takes the readings back to the definitions.
+* `drift_boxDrift`, `drift_checks`, `drift_measDisk`: a `DriftInputs.BoxDrift` witness over
+  `port1`, `trueStd` and `load` with `T ≠ T₀` (`22 ≠ 20`), nonzero drift at `T₀`, and nonzero
+  temperature change from `T₀` to `T`, exercising `DriftInputs.norm_correct_sub_le_bound` and
+  `DriftInputs.measDisk_contains`.
 
 Every check is by `decide +kernel` (equalities of error terms field by field; a determinant
 after its closed form `det_oslMatrix`), except that `oslMobius_singular` applies
@@ -221,5 +226,152 @@ open scoped OnePoint in
 theorem oslMobius_singular (i : Fin 3) :
     oslMobius singularDefs singularMeas • (singularMeas i : OnePoint ℚ) = singularDefs i :=
   oslMobius_smul_coe (by decide +kernel) (by decide +kernel) i
+
+/-! ### Drift, temperature and repeatability witness -/
+
+open Cslib.LinearAlgebra (toComplex toComplex_apply normSq_toComplex)
+
+/-- Declared drift (`0.001`), temperature coefficients (`0.0001` over `ΔT ≤ 2`), device
+repeatability (`0.0005`), standards' repeatability (`0.002`) and noise (`0.001`). -/
+def driftInputs : DriftInputs :=
+  ⟨1 / 1000, 1 / 1000, 1 / 1000, 1 / 10000, 1 / 10000, 1 / 10000, 2, 1 / 2000, 1 / 500, 1 / 1000⟩
+
+/-- `port1` embedded into `ℂ`. -/
+noncomputable def port1C : OnePortError ℂ :=
+  ⟨toComplex port1.D, toComplex port1.S, toComplex port1.R⟩
+
+/-- `port1` after nonzero drift at the calibration temperature `T₀ = 20`. -/
+def driftPort1 : OnePortError QI :=
+  ⟨port1.D + ⟨6 / 10000, 0⟩, port1.S - ⟨5 / 10000, 0⟩, port1.R + ⟨7 / 10000, 0⟩⟩
+
+/-- `driftPort1` after a nonzero temperature shift from `T₀ = 20` to `T = 22`. -/
+def driftedPort1 : OnePortError QI :=
+  ⟨driftPort1.D + ⟨16 / 100000, 0⟩, driftPort1.S + ⟨12 / 100000, 0⟩,
+    driftPort1.R - ⟨18 / 100000, 0⟩⟩
+
+/-- Temperature-indexed error box matching `driftPort1` at `T₀ = 20` and `driftedPort1` at
+`T = 22`. -/
+noncomputable def driftBox (t : ℝ) : OnePortError ℂ :=
+  ⟨toComplex driftPort1.D + (8 / 100000 : ℂ) * (t - 20),
+    toComplex driftPort1.S + (6 / 100000 : ℂ) * (t - 20),
+    toComplex driftPort1.R - (9 / 100000 : ℂ) * (t - 20)⟩
+
+/-- Standards' readings through `port1` perturbed by `0.0007`. -/
+def driftStdMeas : Fin 3 → QI := fun i => port1.measure (trueStd i) + ⟨7 / 10000, 0⟩
+
+/-- Reading of `load` through `driftedPort1`, perturbed by repeatability `0.0003` and noise
+`-0.0009 i`. -/
+def driftDutMeas : QI := driftedPort1.measure load + ⟨3 / 10000, -9 / 10000⟩
+
+private theorem toComplex_mk (a b : ℚ) :
+    toComplex (⟨a, b⟩ : QI) = (a : ℂ) + (b : ℂ) * Complex.I := by
+  rw [toComplex_apply]; norm_cast
+
+/-- A `BoxDrift` witness with `T = 22 ≠ 20 = T₀`, nonzero drift at `T₀`, and nonzero temperature
+shift from `T₀` to `T`. -/
+theorem drift_boxDrift :
+    driftInputs.BoxDrift port1C driftBox 20 22 ∧
+      (22 : ℝ) ≠ 20 ∧ driftBox 20 ≠ port1C ∧ driftBox 22 ≠ driftBox 20 := by
+  have hD0 : (driftBox 20).D - port1C.D = (6 / 10000 : ℂ) := by
+    simp only [driftBox, port1C, driftPort1, map_add, toComplex_mk]; push_cast; ring
+  have hS0 : (driftBox 20).S - port1C.S = (-5 / 10000 : ℂ) := by
+    simp only [driftBox, port1C, driftPort1, map_sub, toComplex_mk]; push_cast; ring
+  have hR0 : (driftBox 20).R - port1C.R = (7 / 10000 : ℂ) := by
+    simp only [driftBox, port1C, driftPort1, map_add, toComplex_mk]; push_cast; ring
+  have hDT : (driftBox 22).D - (driftBox 20).D = (16 / 100000 : ℂ) := by
+    simp [driftBox]; ring
+  have hST : (driftBox 22).S - (driftBox 20).S = (12 / 100000 : ℂ) := by
+    simp [driftBox]; ring
+  have hRT : (driftBox 22).R - (driftBox 20).R = (-18 / 100000 : ℂ) := by
+    simp [driftBox]; ring
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, by norm_num, ?_, ?_⟩
+  · rw [hD0]; norm_num [driftInputs]
+  · rw [hS0]; norm_num [driftInputs]
+  · rw [hR0]; norm_num [driftInputs]
+  · rw [hDT]; norm_num [driftInputs]
+  · rw [hST]; norm_num [driftInputs]
+  · rw [hRT]; norm_num [driftInputs]
+  · norm_num [driftInputs]
+  · intro h; have := congrArg OnePortError.D h; rw [sub_eq_zero.2 this] at hD0; norm_num at hD0
+  · intro h; have := congrArg OnePortError.D h; rw [sub_eq_zero.2 this] at hDT; norm_num at hDT
+
+/-- Kernel-checked Boolean guards and rational uncertainty bounds for the drift fixture. -/
+theorem drift_checks :
+    driftInputs.check (1 / 10) (9 / 10) 1 = true ∧
+      uncCheck 0 0 0 driftInputs.noise (1 / 10) (1 / 10) (9 / 10) 1 = true ∧
+      oslDiskCheck trueStd driftStdMeas driftDutMeas
+        ((![0.005, 0.01, 0.02] + fun _ => driftInputs.repStd) +
+          fun _ => noiseBound driftInputs.noise (1 / 10) (9 / 10) 1) = true ∧
+      driftInputs.bound (1 / 10) (9 / 10) 1 ≤ 13 / 2000 ∧
+      uncNum driftInputs.dD driftInputs.dS driftInputs.dR 0 (1 / 10) (1 / 10) (9 / 10) 1 ≤
+        9 / 2500 ∧
+      (measDisk trueStd driftStdMeas driftDutMeas
+          (![0.005, 0.01, 0.02] + fun _ => driftInputs.repStd)
+          (fun _ => noiseBound driftInputs.noise (1 / 10) (9 / 10) 1)
+          (driftInputs.bound (1 / 10) (9 / 10) 1)).radius ≤ 9 / 200 := by
+  decide +kernel
+
+private theorem norm_toComplex_le {q : QI} {r : ℚ} (hr : 0 ≤ r)
+    (h : QuadraticAlgebra.norm q ≤ r ^ 2) : ‖toComplex q‖ ≤ (r : ℝ) := by
+  have h1 : ‖toComplex q‖ ^ 2 ≤ ((r : ℝ) ^ 2) := by
+    rw [Complex.sq_norm, normSq_toComplex]; exact_mod_cast h
+  have hr' : (0 : ℝ) ≤ r := by exact_mod_cast hr
+  nlinarith [norm_nonneg (toComplex q)]
+
+private theorem le_norm_toComplex {q : QI} {r : ℚ} (hr : 0 ≤ r)
+    (h : r ^ 2 ≤ QuadraticAlgebra.norm q) : (r : ℝ) ≤ ‖toComplex q‖ := by
+  have h1 : ((r : ℝ) ^ 2) ≤ ‖toComplex q‖ ^ 2 := by
+    rw [Complex.sq_norm, normSq_toComplex]; exact_mod_cast h
+  have hr' : (0 : ℝ) ≤ r := by exact_mod_cast hr
+  nlinarith [norm_nonneg (toComplex q)]
+
+/-- End-to-end application of `DriftInputs.norm_correct_sub_le_bound` and
+`DriftInputs.measDisk_contains` to the concrete `BoxDrift` witness. -/
+theorem drift_measDisk :
+    (port1C.R + port1C.S * (toComplex driftDutMeas - port1C.D) ≠ 0 ∧
+        ‖port1C.correct (toComplex driftDutMeas) - toComplex load‖ ≤
+          driftInputs.bound (1 / 10) (9 / 10) 1) ∧
+      (measDisk trueStd driftStdMeas driftDutMeas
+          (![0.005, 0.01, 0.02] + fun _ => driftInputs.repStd)
+          (fun _ => noiseBound driftInputs.noise (1 / 10) (9 / 10) 1)
+          (driftInputs.bound (1 / 10) (9 / 10) 1)).Contains (toComplex load) := by
+  have hE22 : driftBox 22 = ⟨toComplex driftedPort1.D, toComplex driftedPort1.S,
+      toComplex driftedPort1.R⟩ := by
+    ext <;> simp only [driftBox, driftedPort1, map_add, map_sub, toComplex_mk] <;>
+      push_cast <;> ring
+  have hmeas (e : OnePortError QI) (z : QI) :
+      toComplex (e.measure z) =
+        (⟨toComplex e.D, toComplex e.S, toComplex e.R⟩ : OnePortError ℂ).measure (toComplex z) := by
+    simp [OnePortError.measure, TwoPort.terminate, OnePortError.box]
+  set v : ℂ := (driftBox 22).measure (toComplex load) + (3 / 10000 : ℂ)
+  have hv : ‖v - (driftBox 22).measure (toComplex load)‖ ≤ driftInputs.rep := by
+    simp only [v, add_sub_cancel_left]; norm_num [driftInputs]
+  have hw : ‖toComplex driftDutMeas - v‖ ≤ driftInputs.noise := by
+    have hdiff : toComplex driftDutMeas - v = (-9 / 10000 : ℂ) * Complex.I := by
+      simp only [v, driftDutMeas, hE22, map_add, hmeas, toComplex_apply]; push_cast; ring
+    rw [hdiff]; norm_num [driftInputs]
+  have hσ₀ : ‖port1C.S‖ ≤ (1 / 10 : ℚ) :=
+    norm_toComplex_le (by norm_num) (by decide +kernel)
+  have hτ₀ : ((9 / 10 : ℚ) : ℝ) ≤ ‖port1C.R‖ :=
+    le_norm_toComplex (by norm_num) (by decide +kernel)
+  have hσ : ‖(driftBox 22).S‖ ≤ (1 / 10 : ℚ) := by
+    rw [hE22]; exact norm_toComplex_le (by norm_num) (by decide +kernel)
+  have hτ : ((9 / 10 : ℚ) : ℝ) ≤ ‖(driftBox 22).R‖ := by
+    rw [hE22]; exact le_norm_toComplex (by norm_num) (by decide +kernel)
+  have hΓ : ‖toComplex load‖ ≤ (1 : ℚ) :=
+    norm_toComplex_le (by norm_num) (by decide +kernel)
+  have hstdρ (i : Fin 3) : ‖toComplex (trueStd i)‖ ≤ (1 : ℚ) := by
+    fin_cases i <;> exact norm_toComplex_le (by norm_num) (by decide +kernel)
+  have hm (i : Fin 3) : ‖toComplex (driftStdMeas i) - port1C.measure (toComplex (trueStd i))‖ ≤
+      driftInputs.noise := by
+    have hd : toComplex (driftStdMeas i) - port1C.measure (toComplex (trueStd i)) =
+        (7 / 10000 : ℂ) := by
+      simp only [driftStdMeas, port1C, map_add, hmeas, toComplex_mk]; push_cast; ring
+    rw [hd]; norm_num [driftInputs]
+  refine ⟨driftInputs.norm_correct_sub_le_bound drift_checks.1 drift_boxDrift.1 hv hw hΓ hσ₀ hσ hτ,
+    driftInputs.measDisk_contains drift_checks.1 drift_checks.2.1 drift_checks.2.2.1
+      (x := fun i => toComplex (trueStd i))
+      (fun i => by fin_cases i <;> simp <;> norm_num) (fun _ => by simp [driftInputs])
+      hstdρ hm hσ₀ hτ₀ drift_boxDrift.1 hv hw hΓ hσ hτ⟩
 
 end CslibFrontierTests.ReflectometerCalibration
