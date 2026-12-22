@@ -114,14 +114,9 @@ private theorem Coupled.pathMass_eq_histMass (hι : L.Avoids ι) (h : Coupled en
   | read x cont cont' _ ih =>
     simp only [readStep, histMass_unitary, histMass_measure, DBLayout.typedBridge_read,
       ← ih]
-    simp only [pathMass, slice_ctrl]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun T _ => ?_
-    rw [Finset.sum_eq_single (enc x (T x))]
-    · simp [typedDecode_apply]
-    · intro h _ hne
-      simp [Ne.symm hne, histMass_zero]
-    · simp
+    simpa only [typedDecode_apply] using
+      pathMass_read (fun T : Table A => enc x (T x))
+        (fun r => cont (typedDecode (enc x) r)) φ (fun a _ => s a)
 
 end Coupling
 

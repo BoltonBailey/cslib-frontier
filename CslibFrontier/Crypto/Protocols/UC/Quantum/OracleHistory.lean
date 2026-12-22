@@ -202,7 +202,45 @@ theorem pathMass_query {k : ℕ} (w : Fin k ↪ V) (U : Table Val → Gate k)
         ((ctrl fun T => placedGate Ref w (U T)).toEuclideanLin φ) s := by
   simp only [pathMass, histMass_unitary, slice_ctrl]
 
+/-- Split a table-dependent classical reply into branches. The projector for reply
+`r` retains precisely the slices with `reply T = r`. This identity also holds for
+replies outside the image of `reply`, whose projected vectors vanish. -/
+theorem pathMass_read {β : Type*} [Fintype β] [DecidableEq β] (reply : Table Val → β)
+    (cont : β → Table Val → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)) (s : α → Table Val → ℝ) :
+    pathMass (fun T => cont (reply T) T) φ s =
+      ∑ r, pathMass (cont r)
+        ((ctrl fun T => if reply T = r then 1 else 0).toEuclideanLin φ) s := by
+  simp only [pathMass, slice_ctrl]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun T _ => ?_
+  rw [Finset.sum_eq_single (reply T)]
+  · simp
+  · intro r _ hne
+    simp [Ne.symm hne, histMass_zero]
+  · simp
+
 end Steps
+
+/-- A score depending only on the table is unchanged by any continuation.
+Each table contributes its score times the squared norm of its initial slice. -/
+theorem pathMass_const (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val)) (c : Table Val → ℝ) :
+    pathMass Y φ (fun _ T => c T) = ∑ T, c T * ‖slice φ T‖ ^ 2 := by
+  refine Finset.sum_congr rfl fun T _ => ?_
+  rw [histMass, ← History.sum_weight_mul_norm_sq (Y T) (slice φ T), Finset.mul_sum]
+  exact Finset.sum_congr rfl fun h _ => by ring
+
+/-- Bound the score of a continuation separately for each table. The input vector need
+not be normalized, as when it is one branch of a classical read. -/
+theorem pathMass_le_of_le (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val))
+    {s : α → Table Val → ℝ} {c : Table Val → ℝ} (hs : ∀ a T, s a T ≤ c T) :
+    pathMass Y φ s ≤ ∑ T, c T * ‖slice φ T‖ ^ 2 := by
+  rw [← pathMass_const Y]
+  exact Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun h _ =>
+    mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left (hs _ _) (History.weight_nonneg _ h)) (sq_nonneg _)
 
 /-- The value of `pathMass` at the purified state: the mean over tables of the path functional
 from `ψ`. If there are no tables, both sides vanish. -/
