@@ -108,9 +108,7 @@ private theorem occupied_bound (hinj : Injective c)
   have fix (y : V z) :
       (uniformAt V D z).toEuclideanLin ((occupiedAt V D (c y)).toEuclideanLin ξ) =
         (occupiedAt V D (c y)).toEuclideanLin ξ := by
-    have h : Commute (uniformAt V D z) (occupiedAt V D (c y)) :=
-      (Commute.one_right _).sub_right (uniformAt_commute z (c y))
-    rw [toEuclideanLin_comm_apply h, hz]
+    rw [toEuclideanLin_comm_apply (uniformAt_commute_occupiedAt z (c y)), hz]
   rw [norm_sq_selectSlice _ fix, div_eq_inv_mul, mul_assoc]
   refine mul_le_mul_of_nonneg_left (le_trans ?_ hk) (by positivity)
   rw [← Finset.sum_image (f := fun x => ‖(occupiedAt V D x).toEuclideanLin ξ‖ ^ 2)

@@ -40,6 +40,21 @@ theorem uniformAt_commute (x y : X) :
     exact Commute.refl _
   exact onRegister_commute h _ _
 
+/-- A uniformity test and an occupation test commute, even at the same cell. -/
+theorem uniformAt_commute_occupiedAt (x y : X) :
+    Commute (uniformAt V D x) (occupiedAt V D y) :=
+  (Commute.one_right _).sub_right (uniformAt_commute x y)
+
+/-- Occupation tests commute at any two cells. -/
+theorem occupiedAt_commute (x y : X) :
+    Commute (occupiedAt V D x) (occupiedAt V D y) :=
+  (Commute.one_left _).sub_left (uniformAt_commute_occupiedAt x y)
+
+/-- An operation on the device alone leaves the occupation test on the table unchanged. -/
+theorem occupiedAt_commute_onDevice (x : X) (G : Matrix D D ℂ) :
+    Commute (occupiedAt V D x) (onDevice G) :=
+  (Commute.one_left _).sub_left (onRegister_commute_onDevice x _ G)
+
 theorem Supported.uniformAt_apply (x : X) (h : Supported S φ) :
     Supported S ((uniformAt V D x).toEuclideanLin φ) := fun y hy => by
   rw [toEuclideanLin_comm_apply (uniformAt_commute y x), h y hy]
@@ -98,13 +113,8 @@ private theorem sum_bound {n : ℕ} {s : Finset X} (h : φ ∈ budget V D k n s)
         ‖(occupiedAt V D y).toEuclideanLin φ‖ ^ 2 =
           ‖(occupiedAt V D y).toEuclideanLin ((uniformAt V D x).toEuclideanLin φ)‖ ^ 2 +
           ‖(occupiedAt V D y).toEuclideanLin ((occupiedAt V D x).toEuclideanLin φ)‖ ^ 2 := by
-      have hc : Commute (uniformAt V D x) (occupiedAt V D y) := by
-        rw [occupiedAt]
-        exact (Commute.one_right _).sub_right (uniformAt_commute x y)
-      have hd : Commute (occupiedAt V D x) (occupiedAt V D y) := by
-        rw [occupiedAt]
-        exact (Commute.one_left _).sub_left hc
-      rw [← toEuclideanLin_comm_apply hc, ← toEuclideanLin_comm_apply hd,
+      rw [← toEuclideanLin_comm_apply (uniformAt_commute_occupiedAt x y),
+        ← toEuclideanLin_comm_apply (occupiedAt_commute x y),
         norm_sq_uniformAt_add_norm_sq_occupiedAt]
     rw [sum_insert hx, sum_congr rfl (fun y _ => split y), sum_add_distrib,
       ← norm_sq_uniformAt_add_norm_sq_occupiedAt x φ]
