@@ -39,7 +39,7 @@ health of the `bump/next` branch, reporting:
   free-text hold found (`gh_records.free_text_holds`). Each row prints the `queue_pr.py` command
   for a non-author to run from a trusted checkout of current `main` after reading the PR.
 * **Needs a human-readable check**: otherwise ready, but with likely free-text hold wording
-  (including a request for human review, or any mention of queueing, sequencing or waiting after
+  (including an explicit wait for human review, or any mention of queueing, sequencing or waiting after
   the approval, such as another coordinator's sequencing note), an expired unswept `HOLD` line, a
   `HOLD-RELEASED` line from someone other than a hold's owner, a review `CLAIM` still in its lease,
   an unanswered `REQUEST_CHANGES` at the head from another reviewer, or an approval of the head

@@ -14,7 +14,7 @@ Run BEFORE `git push` / `gh pr create` to verify:
    tree advisory, CI conventional-title syntax (`pr-title.yml`), and verification that the
    scope/files/symbols advertised in `--title` and `--body-file` are touched by the diff
    (catching mis-pushed branches immediately).
-2. `Quality pass:` (`Q1`–`Q5`) completeness on library PRs via `scripts/check_quality_pass.py`
+2. Optional `Quality pass:` (`Q1`–`Q5`) feedback on library PRs via `scripts/check_quality_pass.py`
    (covering uncommitted and untracked working-tree library files as well as committed diffs),
    plus advisory PR-body declaration name validation via `scripts/check_pr_names.py` when
    `--body-file` is passed and `.lake/packages` is present (promoted to `FAIL` under `--strict`).
@@ -937,49 +937,24 @@ def check_quality_pass_gate(
 ) -> CheckResult:
     t0 = time.monotonic()
     is_lib = any(cqp.is_library_path(p) for p in snap.all_changed)
-    if body_text is None:
-        if is_lib:
-            return CheckResult(
-                name="quality-pass",
-                status="FAIL" if require_body else "WARN",
-                duration_s=time.monotonic() - t0,
-                summary="library PR without --body-file (Q1–Q5 not checked)",
-                details=(
-                    "Pass `--body-file <path>` to verify `Quality pass:` (Q1–Q5) "
-                    "before opening PR.",
-                ),
-            )
+    if body_text is None or not is_lib:
+        required = require_body and is_lib and body_text is None
         return CheckResult(
             name="quality-pass",
-            status="SKIP",
+            status="FAIL" if required else ("SKIP" if body_text is None else "PASS"),
             duration_s=time.monotonic() - t0,
-            summary="non-library PR and no --body-file provided",
+            summary="--require-body needs --body-file" if required else "optional checklist not applicable",
         )
 
     report = cqp.check_body(body_text)
-    if not is_lib:
-        # Align with `policy/review.md` and `scripts/check_quality_pass.py`: non-library PRs are
-        # exempt from `Quality pass:` (including verbatim PR templates or prose mentioning it).
-        summary = (
-            "non-library PR (optional Q1–Q5 complete with template status tags)"
-            if not report.needs_notice
-            else "non-library PR (`Quality pass:` optional per policy/review.md)"
-        )
+    if report.missing_block and not report.receipt_errors:
         return CheckResult(
-            name="quality-pass",
-            status="PASS",
-            duration_s=time.monotonic() - t0,
-            summary=summary,
+            name="quality-pass", status="SKIP", duration_s=time.monotonic() - t0,
+            summary="no optional checklist supplied",
         )
-
-    details: list[str] = []
-    if report.missing_block:
-        details.append("Missing standalone `Quality pass:` block (`Q1`–`Q5`).")
+    details: list[str] = list(report.receipt_errors)
     if report.format_advisory:
-        details.append(
-            "Non-template `Quality pass` layout detected (item-level Q1–Q5 checks skipped); "
-            "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines."
-        )
+        details.append("Review the supplied evidence directly.")
     if report.missing_items:
         details.append("Missing items: " + ", ".join(report.missing_items))
     if report.placeholder_items:
@@ -993,9 +968,9 @@ def check_quality_pass_gate(
     if report.has_findings:
         return CheckResult(
             name="quality-pass",
-            status="FAIL",
+            status="FAIL" if report.receipt_errors else "WARN",
             duration_s=time.monotonic() - t0,
-            summary="incomplete or placeholder `Quality pass:` (Q1–Q5)",
+            summary="invalid receipt" if report.receipt_errors else "incomplete optional checklist",
             details=tuple(details),
         )
     if report.format_advisory:
@@ -1018,7 +993,7 @@ def check_quality_pass_gate(
         name="quality-pass",
         status="PASS",
         duration_s=time.monotonic() - t0,
-        summary="Q1–Q5 complete with template status tags",
+        summary="valid receipt" if report.pr_receipt else "Q1–Q5 complete with template status tags",
     )
 
 

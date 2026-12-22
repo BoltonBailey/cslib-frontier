@@ -11,6 +11,21 @@ verdict lines** accepted by [`scripts/queue_pr.py`](../../scripts/queue_pr.py), 
 synthesizes canned `policy/review.md` review-record answers**. Automated multi-angle review is
 agent review, never human review ([`policy/review.md`](../../policy/review.md#review-cycle)).
 
+## Updating reviewer behavior
+
+Edit [reviewer conduct](../../review/rubrics/_conduct.md) and replay the
+[review scenarios](../../review/scenarios.md). The pilot includes that file in every
+angle prompt and rubric fingerprint. Its report alone cannot settle follow-up questions
+that require the live discussion.
+
+The posting GitHub App `cslib-frontier-auto-reviewer[bot]` runs outside this repository.
+Its operator must load that same file and the applicable policy from a pinned trusted
+`main` before each initial or follow-up review, ahead of untrusted PR material. Remove
+conflicting instructions and checklist gates. Supply current commits, checks, reviews and
+comments, and reconsider pushed fixes without waiting for an author reply. Verify the
+loaded revision in runner logs and replay the scenarios before enabling posting.
+Allowlisting the App in `queue_pr.py` only controls which review records count.
+
 ## Prerequisites
 
 Run the script from a clean trusted checkout of current `origin/main` (never from the PR checkout

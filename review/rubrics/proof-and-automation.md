@@ -37,9 +37,8 @@ For every added or lengthened proof over **60 lines** (and every refactored proo
   - Probability & crypto games: `pmf_norm`, `runWith_norm`, `pmf_swap`, `pmf_hoist`,
     `relabel_uniform`, `supp_cases`, `game_trans`, `peel_binds`, `negligible`.
 
-For any proof remaining **over 100 lines**, require either concrete shortening or an explicit,
-substantive rationale in the PR/docstring explaining why Route, Facts, and Tactics cannot shorten it
-further.
+Apply the long-proof rules in trusted `policy/review.md`. Investigate Route, Facts and
+Tactics directly. A missing prose rationale alone never blocks a strictly shrinking proof.
 
 ## 3. Structural smells and proof stability
 
@@ -77,8 +76,8 @@ its one-sentence idea, and the Route/Facts/Tactics check.
 
 ## Verdict
 
-- `request_changes` for bypassed shipped tactics, avoidable proof bloat (>60L or unjustified >100L),
-  unshrunk long-proof refactors, mirrored branches, `def ... := by`, uncommented `change`/`show`,
-  brittle `simpa`/AC-`simp`, or automation that does not pay for itself.
-- `approve` when proofs are clean, concise, robust, and adopt shipped automation appropriately.
+- `request_changes` only for a concrete hard blocker under trusted `policy/review.md`.
+  Show the maintainability defect and remedy. A tactic choice or missing explanatory comment
+  by itself is insufficient.
+- `approve` when no such defect remains.
 - **Never `block`.**

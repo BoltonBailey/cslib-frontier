@@ -695,14 +695,14 @@ class FreeTextHoldTests(unittest.TestCase):
         self.assertEqual(gr.free_text_holds(items, items[2]), [])
         self.assertEqual(len(gr.free_text_holds(items, items[1])), 1)
 
-    def test_human_review_requests_bind_and_a_review_claim_does_not_release_them(self):
+    def test_human_review_holds_survive_a_review_claim(self):
         body = post("**Hold for human review.**", -1, seq=0, kind="body")
         items = [body, post(f"**APPROVE** at {HEAD} (agent review, not human review)", seq=1),
                  post(f"CLAIM review head={HEAD} by=rev until=2026-11-20T12:40Z", 1, seq=2)]
         self.assertEqual([p.seq for p, _ in gr.free_text_holds(items, items[1])], [0])
         self.assertEqual(gr.free_text_holds(items[1:], items[1]), [])
         for text in ("Human review requested before merge.", "This needs a human review.",
-                     "Waiting for human review."):
+                     "Waiting for human review.", "I requested human review before this lands."):
             with self.subTest(text=text):
                 self.assertEqual(len(gr.free_text_holds(thread(text), None)), 1)
 
@@ -714,12 +714,16 @@ class FreeTextHoldTests(unittest.TestCase):
             return [p.seq for p, _ in gr.free_text_holds(items, approval)]
 
         line = "HOLD-RELEASED by=maintainer reason=read it"
-        # A request for human review: only the maintainer's own account releases it.
+        # A hold for human review: only the maintainer's own account releases it.
         request = "Hold for human review."
         self.assertEqual(left(request, post(line, 1, seq=2, author="SamuelSchlesinger")), [])
         self.assertEqual(left(request, post(line, 1, seq=2, author="other-fleet")), [1])
         self.assertEqual(left(request, post(line, 1, seq=2, author="SamuelSchlesinger",
                                             writer=False)), [1])
+        for condition in (" Please hold until it comes in.", " Do not merge.", "\nPlease wait."):
+            text = "Human review requested." + condition
+            self.assertEqual(left(text, post(line, 1, seq=2, author="other-fleet")), [1])
+            self.assertEqual(left(text, post(line, 1, seq=2, author="SamuelSchlesinger")), [])
         # Any other free-text hold: any account with write access, and no other.
         waiting = "HOLD: waiting for #5"
         self.assertEqual(left(waiting, post(line, 1, seq=2, author="other-fleet")), [])

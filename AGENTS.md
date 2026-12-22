@@ -65,6 +65,7 @@ witnesses; lead with asymptotics (`check_hardness_assumptions.py`, `check_reduct
 
 ## Review cycle
 
+Follow [reviewer conduct](review/rubrics/_conduct.md) on every head.
 Every PR requires [independent non-author agent review](policy/review.md#review-cycle) (same
 account in separate context allowed; never wait for human review): check headlines & hypotheses
 (i)–(iv) first; run separate [6-point source checks](policy/statements.md#the-cited-result-is-the-unit-of-quality)

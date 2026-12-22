@@ -88,7 +88,11 @@ occurrence of key 2 matches one.
 words. A textbook page, a paper, or a small example can help someone else write the Lean proof.
 [Suggest an idea](https://github.com/cslib-community/cslib-frontier/issues/new?body=I%27d+like+to+see+...%0A%0AA+source+or+example+is+...).
 
-**Bring an AI coding agent.** Pick an open issue that interests you. Try asking your agent,
+**Contribute a proof or correction.** [Open a pull request through GitHub](CONTRIBUTING.md#proposing-and-contributing-work).
+Describe what you proved and the assumptions you used. Respond with commits or comments.
+Reviewers handle the checks and merge queue. You can participate without running an agent.
+
+**Working with an AI coding agent?** Pick an open issue that interests you. Try asking your agent,
 “What’s already proved here? Show me a small example we could add.” Compare its statement
 with the source, check it in Lean, and say how the agent helped when you share it for review.
 [Browse open issues](https://github.com/cslib-community/cslib-frontier/issues) ·

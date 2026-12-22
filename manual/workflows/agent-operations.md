@@ -48,7 +48,7 @@ For experimental dry-run and `--shadow` evaluation across four policy-grounded r
 ## Queue approved work and keep its approval
 
 A cited headline needs a `register_result` entry and a linked independent source-check comment
-before starting `--wait` or queueing. Follow both from the PR description. An intermediate result
+before starting `--wait` or queueing. Reviewers locate both in the diff and discussion. An intermediate result
 can land as a named step with the cited endpoint tracked as open. See the
 [headline policy](../../policy/statements.md#the-cited-result-is-the-unit-of-quality).
 
@@ -233,12 +233,13 @@ This read-only view batches GraphQL checks for up to 40 PRs per call. Use one ro
 head to assign work. The owner column names the author, reviewer, hold owner or responsible role.
 Check unresolved requests even when an author replied. A missing or incomplete check snapshot
 requires a live check. `--actions --json` retains the detailed sections, including expired holds.
-See the PR timeline for released holds.
+Check the live timeline for releases and allowlisted App verdicts before assigning another
+review. The tender can omit bot records that the queue helper counts.
 Omit `--actions` for the detailed report.
 
 Start source checks alongside ordinary review once the statement and locator stabilize. Group
 access to the same edition, while keeping each result's independent comparison and record.
-Recheck affected claims after changes and assign any inventory update to the author.
+Recheck affected claims after changes. Supply the evidence for any needed inventory correction.
 Surface the meta-directory subtotal and requested scope on the draft so the maintainer can
 decide early. Scope authorization and independent review are separate decisions.
 
@@ -266,8 +267,8 @@ for a separate non-author or outside-fleet primary-source check—showing PR, au
 SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
 can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
 prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
-separates those that need a person to read the thread: free-text hold wording or a request for
-human review, any mention of queueing, sequencing or waiting after the approval (such as another
+separates those that need a person to read the thread: free-text holds (including an explicit wait
+for human review), any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a
 review claim still in its lease, an unanswered `REQUEST_CHANGES` at the head from another reviewer,
 or an approval not written as a verdict line naming a non-author reviewer. With the live `main`

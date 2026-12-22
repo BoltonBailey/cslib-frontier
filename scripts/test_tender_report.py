@@ -468,6 +468,14 @@ class ReviewIntakeTests(unittest.TestCase):
             (1, [f"[possible free-text hold](https://x/c/1): {hold}"]),
         ])
 
+    def test_inviting_human_review_does_not_defer_review_or_queueing(self):
+        events = {1: [comment("I requested a human review.", 1)],
+                  2: [approve(2), comment("Human review requested.", 2)]}
+        gh = fake_github(routes([pr(1), pr(2)], events, {2: runs()}, {2: {"mergeable": True}}))
+        report = tr.build_report(gh, NOW)
+        self.assertEqual([e["number"] for e in report["needs_review"]], [1])
+        self.assertEqual([e["number"] for e in report["ready"]], [2])
+
     def test_holds_and_stack_roots(self):
         now = NOW + timedelta(hours=48)
         pulls = [pr(1, draft=True), pr(2, base="feat/1"), pr(3, base="feat/2"),

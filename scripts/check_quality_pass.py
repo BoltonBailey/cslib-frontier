@@ -4,7 +4,7 @@
 Usage: python3 scripts/check_quality_pass.py (--pr N | --file PATH | --event PATH)
            [--base REF] [--root DIR] [--created-at ISO] [--cutoff ISO] [--github] [--strict]
 
-Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of scope):
+Optional legacy form grammar (linear `O(n)` scan; general Markdown is out of scope):
 - Preprocessing strips fenced code blocks (``` / ~~~, 0–3 leading spaces) and closed `<!-- -->`.
 - Header: column-0 standalone line (case-insensitive, optional trailing spaces/tabs): plain
   `Quality pass:` (or wrapped in `**` / `` ` ``; optional parenthetical `(Q1–Q5)`; `:` required
@@ -28,8 +28,7 @@ Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of s
   accepted in place of a manual `Quality pass:` (`Q1`–`Q5`) block.
 - Other layouts (mentions of `Quality pass` or >=2 distinct `Q1`–`Q5` tags outside this form:
   `Quality pass: Q1–Q5`, inline prose, tables, `### Q1` headings, non-list blocks) get a
-  non-blocking format advisory. `policy/review.md`'s author-review requirement still applies to
-  every accepted format.
+  non-blocking format advisory. Reviewers check the work in every case.
 
 Inspects only the `pull_request.body` event snapshot (`opened`/`synchronize`/`reopened`). It can miss
 a complete, current pass supplied later in a description edit or author comment. Pre-cutoff
@@ -665,17 +664,13 @@ def format_markdown(report: Report) -> str:
             )
             for err in report.receipt_errors:
                 lines.append(f"- {err}.")
-            lines.append(
-                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
-                "<base_lib>` on a clean commit, or fill out `Quality pass:` (`Q1`–`Q5`)."
-            )
         else:
             lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
                          "for this post-`#10911` library PR.")
     elif report.format_advisory:
         lines += [
             "Format advisory: this PR description mentions `Quality pass` / `Q1`–`Q5` in a layout "
-            "outside the recognized PR template form, so item-level checks were skipped (review "
+            "outside the optional checklist format, so item-level checks were skipped (review "
             "manually).", "",
             "Recognized form: a column-0 standalone `Quality pass:` line (or colonless "
             "`Quality pass` directly followed by a `Q1`–`Q5` list line, or ATX `#`–`######` "
@@ -690,8 +685,7 @@ def format_markdown(report: Report) -> str:
                 lines.append(f"- {label}: " + ", ".join(f"`{t}`" for t in items) + ".")
         if report.missing_status_items:
             joined = ", ".join(f"`{t}`" for t in report.missing_status_items)
-            lines.append(f"- Template status tag (`{tags}`) not found at the start of: {joined} "
-                         "(gentle reminder per `.github/pull_request_template.md`).")
+            lines.append(f"- Template status tag (`{tags}`) not found at the start of: {joined}.")
         if report.receipt_errors:
             lines.append("")
             lines.append(
@@ -700,18 +694,10 @@ def format_markdown(report: Report) -> str:
             )
             for err in report.receipt_errors:
                 lines.append(f"- {err}.")
-            lines.append(
-                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
-                "<base_lib>` on a clean commit, or complete `Quality pass:` (`Q1`–`Q5`)."
-            )
     lines += [
-        "", "The repository's author-review requirement (`policy/review.md`, `#review-cycle`) "
-        "still applies to every accepted format (reviewers judge non-template layouts directly). "
-        "Only `pull_request.body` at this workflow run was checked (`pull_request` triggers "
-        "default to `opened`, `synchronize`, and `reopened`, not description edits or comments); "
-        "the snapshot can miss a complete, current `Quality pass:` supplied by the PR author "
-        "in a newer edit or comment. See `.github/pull_request_template.md` and "
-        "`scripts/check_quality_pass.py`.",
+        "", "Only the `pull_request.body` snapshot was checked. The form is optional. "
+        "Reviewers check the diff and discussion directly under `policy/review.md`. "
+        "No description update is required.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -728,7 +714,7 @@ def format_notice_line(report: Report) -> str:
             detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
     elif report.format_advisory:
         detail = ("Non-template `Quality pass` layout detected (item checks skipped; "
-                  "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines)")
+                  "review manually)")
     else:
         parts = [f"{lbl} {', '.join(xs)}" for lbl, xs in (
             ("missing", report.missing_items),
@@ -742,9 +728,8 @@ def format_notice_line(report: Report) -> str:
                 + ")"
             )
         detail = "; ".join(parts)
-    return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
-            "every accepted format; the description snapshot can miss a complete, current "
-            "Quality pass supplied by the author in an edit or comment). See the job summary.")
+    return (f"{detail}. Optional form. Reviewers check the diff and discussion directly. "
+            "See the job summary.")
 
 
 def _pr_has_library_file(pr: int, data: dict[str, object], root: Path) -> bool:
@@ -825,6 +810,9 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             print("Quality pass: valid strict `cslib-check receipt:` accepted.")
         else:
             print("Quality pass: Q1–Q5 present with template status tags.")
+        return 0
+    if report.missing_block and not report.receipt_errors and not args.strict:
+        # Ordinary GitHub prose needs no checklist. Keep explicit strict format testing.
         return 0
     text = format_markdown(report)
     print(text, end="")

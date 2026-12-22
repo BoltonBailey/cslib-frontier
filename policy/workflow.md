@@ -120,7 +120,7 @@ duplicates on the evidence above.
 4. **Build & document:** Implement, self-review
    ([Authoring and compressing long proofs](#authoring-and-compressing-long-proofs)), validate,
    document mappings, and update affected manuals/registries ([CONTRIBUTING.md](../CONTRIBUTING.md#maintaining-the-manuals)).
-5. **Open PR:** State validation/limitations, link issue, request review (keep issue open until landing).
+5. **Open PR:** State validation/limitations, link the issue and mark ready for review. Keep the issue open until landing.
 6. **Respond first:** Fix `REQUEST_CHANGES` first; never self-approve. **48h** unanswered
    `REQUEST_CHANGES` → draft (unless `RELEASED`). **7d** draft inactivity → one check-in
    (`stale_notices.py --draft-days 7`); **14d** total (≥7d post-notice, no active recent milestone

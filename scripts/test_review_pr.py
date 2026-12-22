@@ -515,12 +515,18 @@ class TestFourAnglesRubricsAndPhasing(unittest.TestCase):
         md_files = sorted(self.rubrics_dir.glob("*.md"))
         self.assertEqual(
             [p.name for p in md_files],
-            ["_common.md", "api-and-generality.md", "faithfulness.md", "proof-and-automation.md", "reuse-and-scope.md"],
+            ["_common.md", "_conduct.md", "api-and-generality.md", "faithfulness.md", "proof-and-automation.md", "reuse-and-scope.md"],
         )
         for p in md_files:
             text = p.read_text(encoding="utf-8")
             for forbidden in ("tactics-registry", "check_tactic_adoption", "quality pass", "Q1–Q5", "(Q3)", "#10909", "#10911"):
                 self.assertNotIn(forbidden.lower(), text.lower(), f"{forbidden!r} found in {p.name}")
+
+        conduct = (self.rubrics_dir / "_conduct.md").read_text(encoding="utf-8")
+        for angle in rp.ALL_ANGLES:
+            prompt = rp.build_prompt(self.rubrics_dir, angle, "candidate material", "marker")
+            self.assertTrue(conduct.strip())
+            self.assertIn(conduct, prompt.shared.split("# This pull request")[0])
 
         # Removed CLI flags must be rejected by argparse.
         parser = rp.build_arg_parser()

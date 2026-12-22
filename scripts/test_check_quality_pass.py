@@ -98,16 +98,10 @@ class TimestampAndPathTests(unittest.TestCase):
 
 
 class RecognizedTemplateTests(unittest.TestCase):
-    def test_literal_pr_template_flags_all_placeholders(self):
-        # Exercises `def := by` inside Q4's parenthetical prompt.
+    def test_web_template_needs_no_form(self):
         template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
-        rep = cqp.check_body(template)
-        self.assertFalse(rep.missing_block)
-        self.assertFalse(rep.format_advisory)
-        self.assertEqual(rep.missing_items, ())
-        self.assertEqual(rep.placeholder_items, cqp.ITEMS)
-        self.assertEqual(rep.missing_status_items, ())
-        self.assertTrue(rep.has_findings)
+        self.assertTrue(cqp.check_body(template).missing_block)
+        self.assertNotIn("Q1", template)
 
     def test_recognized_standalone_headers(self):
         headers = (
@@ -556,12 +550,12 @@ class FormatAdvisoryTests(unittest.TestCase):
         notice = cqp.format_notice_line(rep)
         self.assertIn("Format advisory", md)
         self.assertIn("Recognized form:", md)
-        self.assertIn("author-review requirement (`policy/review.md`, `#review-cycle`)", md)
-        self.assertIn("still applies to every accepted format", md)
+        self.assertIn("policy/review.md", md)
+        self.assertIn("The form is optional", md)
         self.assertIn("pull_request.body", md)
-        self.assertIn("complete, current `Quality pass:` supplied by the PR author", md)
+        self.assertIn("No description update is required", md)
         self.assertIn("Non-template `Quality pass` layout detected", notice)
-        self.assertIn("policy/review.md applies to every accepted format", notice)
+        self.assertIn("Reviewers check the diff", notice)
 
 
 class LinearTimeTests(unittest.TestCase):
@@ -666,6 +660,12 @@ class CliTests(unittest.TestCase):
             repo = Path(tmp)
             base = _write_and_commit(repo, {"README.md": "hi\n"}, init=True)
             _write_and_commit(repo, {"CslibFrontier/New.lean": "def x := 1\n"})
+            code, out, summ = self._run_event(
+                repo, base, "Extends the theorem to zero.", POST_CUTOFF, ["--github"], repo / "web.md"
+            )
+            self.assertEqual(code, 0)
+            self.assertNotIn("::notice", out)
+            self.assertFalse(summ.strip())
             partial = (
                 "Quality pass:\n- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
                 "- Q3: …\n- Q5: prose without tag.\n"
@@ -679,8 +679,8 @@ class CliTests(unittest.TestCase):
             self.assertIn("empty/placeholder Q3", out)
             self.assertIn("no leading template status tag on Q5", out)
             self.assertIn("pull_request.body", summ)
-            self.assertIn("complete, current `Quality pass:` supplied by the PR author", summ)
-            self.assertIn("still applies to every accepted format", summ)
+            self.assertIn("No description update is required", summ)
+            self.assertIn("The form is optional", summ)
             self.assertEqual(self._run_event(repo, base, partial, POST_CUTOFF, ["--strict"])[0], 1)
 
             # Format advisory and missing status tags both stay exit 0 under --strict.
@@ -815,7 +815,7 @@ class PrReceiptTests(unittest.TestCase):
         self.assertTrue(rep_warn.pr_receipt)
         self.assertFalse(rep_warn.needs_notice)
 
-        # Unfilled PR template placeholders + valid strict receipt is accepted cleanly.
+        # Web template + valid strict receipt is accepted cleanly.
         template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
         rep_tpl = cqp.check_body(template + "\n" + VALID_RECEIPT, expected_head="0123456789ab")
         self.assertTrue(rep_tpl.pr_receipt)
@@ -930,8 +930,8 @@ class PrReceiptTests(unittest.TestCase):
         self.assertTrue(rep_fenced.missing_block)
         self.assertFalse(rep_fenced.pr_receipt)
 
-        # Unfilled template + invalid receipt surfaces both placeholder Q1-Q5 and receipt_errors.
-        template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        # Legacy placeholders plus an invalid receipt still surface both findings.
+        template = "Quality pass:\n" + "".join(f"- {q}: …\n" for q in cqp.ITEMS)
         dirty = VALID_RECEIPT.replace("head=0123456789ab", "head=0123456789ab-dirty")
         rep_mix = cqp.check_body(template + "\n" + dirty)
         self.assertFalse(rep_mix.missing_block)

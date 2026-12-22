@@ -29,9 +29,8 @@ workers isolated branches or worktrees and build outputs.
 - **Repair** an obvious or moderate issue when branch ownership permits it, the intended
   contract is clear, and targeted validation can establish the repair. Preserve credit and fix
   affected callers. When a release authorizes takeover, record the takeover before editing.
-- **Ask the author** when a fix would choose a theorem, model, representation or public API on
-  their behalf. Post the concrete finding, the contract that must hold, and the question that
-  resolves it. Give the verdict the policy requires and continue the sweep.
+- **Coordinate one review** under [reviewer conduct](../../../review/rubrics/_conduct.md).
+  Reconcile findings and supply missing evidence before involving the contributor.
 - **Hand off after contributing to the design or fix.** Give an eligible non-author reviewer the
   head and actual base. Before handing off, close the original review claim with its verdict
   or an explicit claim release, including when a repair was interrupted and the head is unchanged.
@@ -71,11 +70,8 @@ already says what to do, make the evidence easier to obtain or put the check whe
 happens. Prefer a sharper authoring instruction, intake question or reusable check over an
 additional reviewer checklist.
 
-For example, before choosing a headline, ask the author to open its admission predicate and try
-a source-allowed input that Lean excludes. Before factoring a proof, ask for the closest
-existing fact and a real caller that needs the difference. Replay a proposed guidance change
-in a fresh authoring context on the original failure and on nearby acceptable work. Record
-whether the author made the intended decision, any false positives, and what was untested.
+Replay proposed guidance against the [review scenarios](../../../review/scenarios.md)
+and nearby acceptable work in a fresh context. Record false positives and unchecked cases.
 
 **Hardening and meta-directory fence:**
 

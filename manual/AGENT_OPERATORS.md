@@ -96,38 +96,18 @@ failure. The [codebase troubleshooting chapter](workflows/troubleshooting.md) ex
 
 ## Ask for review that answers the real question
 
+Give reviewers the [shared conduct instructions](../review/rubrics/_conduct.md) from trusted
+main. Have the coordinator resolve disagreements and arrange follow-up after a push.
+
 Assign review to an agent that did not design or implement the change. For example:
 
-> Independently review PR `<number>` at its current revision. Read the actual definitions and
-> statements. Start with each headline: quote it and compare its name, docstring, title and any
-> inventory entry with what the statement proves. For a cited result, classify every hypothesis as
-> a source-named assumption, the admitted class, a generic component the source takes as given, or
-> something else (such as a proof step or a property of an object the proof builds); for original
-> mathematics or internal infrastructure, an absent source is not a defect—check instead that it
-> is non-vacuous, genuinely reusable, accurately named for its actual hypotheses and scope, and
-> does not imply a cited endpoint was proved. Any vacuous hypothesis, or any hypothesis in the
-> last class, undisclosed deviation or stand-in presented as the cited endpoint or advertised
-> headline, blocks approval; do not offer "document it as a milestone" instead. A useful,
-> non-vacuous step honestly named (`…_of_reduction_le`, `…_of_realization`) and documented as a
-> helper—leaving the published theorem open and out of its name, title and inventory entry—is
-> permitted, and any stand-in superseded by a faithful theorem must be removed or demoted. Check
-> the mathematical claim, API and representative client, including the model, encodings,
-> hypotheses and resource bounds. Say what in the change should not exist: for each new public
-> declaration, whether it has a caller and is more than a restatement of its neighbour. For each
-> new definition or transcribed algorithm, name its first non-trivial property and say whether
-> the change proves it.
-> Check public API usability in a representative `module` client with ordinary imports of the API,
-> preferably a library module; do not ask for a test client when one exists.
-> Read new and changed proofs against the rest of
-> their files, and report any substantial argument the change repeats that another proof or an
-> existing lemma already makes. Follow a representative caller: check whether named accessors,
-> matcher/range facts and generated certificates remove representation work, and compare any
-> sibling implementation or conversion bridge. Assess whether the proof strategy, invariant and
-> helper statements fit that use. Check any changed procedure page or registry and any affected
-> results-inventory entry. Report concrete findings and a verdict, stating what you checked and
-> what remains uncertain. If queueing is authorized, first verify that named review holds are
-> cleared and required CI material is reviewed. Use the helper from trusted current `main` for the approved
-> PR head; do not start `--wait` while completing CI will produce material still needing review.
+> Independently review PR `<number>` at its current revision. Follow the
+> [review cycle](../policy/review.md#review-cycle) and
+> [faithful headlines rules](../policy/statements.md#faithful-headlines).
+> Read the statements, definitions and representative callers. Check what the mathematics
+> establishes, what the PR claims, and which declarations or duplicated arguments can go.
+> Gather evidence yourself. Give one verdict and arrange any necessary follow-up.
+> Before queueing, verify holds, authorization and all required CI material at this head.
 
 Ask the reviewer to consider whether a different statement, API, invariant or proof strategy
 would make the result clearer to state, prove and use, while preserving its mathematical strength.
@@ -268,7 +248,7 @@ example cannot be followed, or the task expanded beyond the agreed scope. Ask it
 the useful work, state the remaining objective and return to a concrete next step. When two
 agents overlap, have the coordinator resolve ownership before either overwrites the other's work.
 
-Ask for a PR description that explains the setting, central idea and result to someone who has
+When directing an authoring agent, ask for a PR description that explains the setting, central idea and result to someone who has
 not followed the task. Use the [writing guidance](../AGENTS.md#writing-in-issues-and-prs)
 to judge whether the explanation gives you enough context to understand the change.
 

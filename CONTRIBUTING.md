@@ -13,6 +13,13 @@ For setup, start with [Get oriented and build](manual/workflows/getting-started.
 
 ## Proposing and contributing work
 
+**Submitting through GitHub.** Open a pull request from your branch or fork. Explain the result,
+why it matters and any limitations. A link to an existing explanation is fine. Say which AI
+tools you used and how, if any. You can push a correction or reply in the conversation.
+Reviewers handle CI evidence, independent review and the merge queue. You can use your usual
+GitHub account without giving anyone access, installing an agent or filling out review forms.
+See [what to expect from reviewers](review/rubrics/_conduct.md).
+
 A suggestion can start with a result you would like to see and a source or example.
 Agree on a substantial development before implementing it. An issue in this repository, written
 with the [development template](.github/ISSUE_TEMPLATE/development.md), is one good way to
@@ -427,13 +434,9 @@ rerun `--update`.
 
 ## AI assistance and review
 
-AI-assisted and human-written contributions follow the same standards. Disclose which AI tools
-you used and for what in the PR description. The contributor is responsible for the result and
-for resolving review findings; a generated proof or review is not evidence of human approval.
-Maintainers decide scope. The independent API and correctness review required by
-[AGENTS.md](AGENTS.md#review-cycle) decides acceptance: agents perform it, and humans spot-check
-merged code rather than gating it. Contributors need not install a maintainer's agent tooling to
-submit a change.
+The same standards apply to human and AI-assisted work. Check your contribution and address
+substantive findings. Maintainers decide scope. Agents perform the required independent review
+under the [review policy](policy/review.md). An agent review never counts as human approval.
 
 Use the [validation sequence](AGENTS.md#validation-sequence) for the project gates and
 when focused local checks or hosted CI supply the required evidence. `scripts/build.sh` and
@@ -533,14 +536,9 @@ an interrupted run as incomplete. Full validation must cover the final source re
 specified in [AGENTS.md](AGENTS.md#validation-sequence); a successful hosted run counts, and
 required merge-group checks still apply.
 
-Record validation and review in the PR, or in the commit description for work without a PR:
-the tested revision (or base revision and exact diff), commands and outcomes, reviewer/tool and
-scope, findings and their resolution, and any remaining limitations. Preserve enough evidence
-there for another contributor to assess the change; a path into a local `.lake/` directory is not
-a durable review record. Recheck changes made after review and identify the final reviewed revision.
-Link the hosted CI run for the final revision rather than asserting which checks passed. Keep review
-verdicts short: the [verdict line](policy/review.md#verdicts-claims-and-holds), which names the
-revision and reviewer, and the findings, linking evidence rather than pasting it.
+Reviewers record the checked revision, scope, evidence and any unresolved limitations once
+in the PR. Link the hosted checks and relevant discussion. For work without a PR, record
+validation in the commit. Keep the [verdict](policy/review.md#verdicts-claims-and-holds) concise.
 For descriptions with Lean declaration names, `python3 scripts/check_pr_names.py --pr N` can
 catch backticked names absent from the PR head. CI posts the same advisory notice; fix relevant
 findings without requiring a duplicate local run.

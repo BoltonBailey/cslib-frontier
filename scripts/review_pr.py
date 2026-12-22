@@ -135,7 +135,7 @@ def verify_trusted_root(
     """Verify `--trusted-root` and return resolved `(trusted_root, rubrics_dir)`."""
     troot = Path(trusted_root).resolve()
     rdir = (Path(rubrics_dir) if rubrics_dir is not None else troot / "review/rubrics").resolve()
-    for req in (troot / "scripts/queue_pr.py", troot / "policy/review.md", rdir / "_common.md"):
+    for req in (troot / "scripts/queue_pr.py", troot / "policy/review.md", rdir / "_common.md", rdir / "_conduct.md"):
         if not req.is_file():
             raise ValueError(f"trusted root missing required file: {req}")
     if candidate_tree is not None:
@@ -749,7 +749,8 @@ def build_shared_context(
 
 def build_prompt(rubrics_dir: Path | str, angle: str, shared_context: str, marker: str, rubric_context: str = "") -> ReviewPrompt:
     d = Path(rubrics_dir)
-    shared = f"{(d / '_common.md').read_text(encoding='utf-8')}\n\n---\n\n# This pull request\n\n{shared_context}\n\n[END OF PULL REQUEST CONTENT]\n\n"
+    conduct = (d / "_conduct.md").read_text(encoding="utf-8")
+    shared = f"{(d / '_common.md').read_text(encoding='utf-8')}\n\n{conduct}\n\n---\n\n# This pull request\n\n{shared_context}\n\n[END OF PULL REQUEST CONTENT]\n\n"
     tail = (
         f"---\n\n# Your rubric: `{angle}`\n\n"
         'Review the pull request above from this angle only. Everything between "# This pull '

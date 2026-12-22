@@ -1090,32 +1090,17 @@ def check_main_results_preservation(
 
 
 def check_pr_body(body_text: str | None, *, touches_library: bool) -> list[Finding]:
-    """Check PR description for required sections (`## AI assistance`, validation, main results)."""
-    if body_text is None:
-        return []
+    """Remind contributors to explain any AI assistance in their own words."""
     findings: list[Finding] = []
-    if not re.search(r"(?m)^##\s+AI assistance\b", body_text):
+    if body_text is not None and not re.search(r"(?i)\b(AI|Codex|Claude|Gemini|Copilot)\b", body_text):
         findings.append(
             Finding(
                 rule="pr-body-ai-assistance",
                 severity="warning",
                 path="<PR body>",
                 line=1,
-                message="PR body is missing a `## AI assistance` section.",
-                suggestion="Add `## AI assistance` describing any tools/models used (or `None`).",
-            )
-        )
-    if touches_library and not re.search(
-        r"(?mi)^(?:##\s+(?:Main results|Summary|Validation)|Quality pass:)", body_text
-    ):
-        findings.append(
-            Finding(
-                rule="pr-body-summary",
-                severity="warning",
-                path="<PR body>",
-                line=1,
-                message="Library PR body is missing a `## Main results` / `## Summary` or `Quality pass:` block.",
-                suggestion="Add `## Main results` and `## Validation` sections summarizing proved theorems and checks run.",
+                message="Check AI disclosure if applicable.",
+                suggestion="If you used AI, say which tools and how. No special heading is required.",
             )
         )
     return findings

@@ -289,7 +289,7 @@ class TitleDiffAndMainResultsTests(unittest.TestCase):
             suggested = pc.suggest_pr_title_fix(raw)
             self.assertTrue(pc.PR_TITLE_RE.match(suggested), f"{raw!r} -> {suggested!r}")
 
-    def test_pr_body_checks_required_sections(self) -> None:
+    def test_pr_body_accepts_plain_disclosure(self) -> None:
         self.assertEqual(
             pc.check_pr_body(
                 "## Main results\n- `foo`\n\n## AI assistance\nGemini.\n",
@@ -297,10 +297,11 @@ class TitleDiffAndMainResultsTests(unittest.TestCase):
             ),
             [],
         )
+        self.assertEqual(pc.check_pr_body("I used AI to draft tests.", touches_library=True), [])
         missing = pc.check_pr_body("Plain summary only.", touches_library=True)
         self.assertEqual(
             {f.rule for f in missing},
-            {"pr-body-ai-assistance", "pr-body-summary"},
+            {"pr-body-ai-assistance"},
         )
 
     def test_diff_hunk_parser_handles_lean_plus_plus_lines(self) -> None:

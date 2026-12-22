@@ -1365,11 +1365,8 @@ jobs:
         run: |
           BASE=$(bash scripts/ci/comparison_base.sh)
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
-      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
-      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
-      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
-      # or description edit also satisfies `policy/review.md`, whose author-review requirement
-      # still applies to every accepted format.
+      # Optional checklist and receipt feedback on the PR body snapshot only.
+      # Reviewers verify the diff and discussion under policy/review.md.
       - name: "Quality pass notice (advisory)"
         continue-on-error: true
         timeout-minutes: 2

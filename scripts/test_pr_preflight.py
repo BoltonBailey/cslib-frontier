@@ -205,7 +205,7 @@ class BranchAndAlignmentTests(TempRepoTestCase):
         checks = self._check_map(payload)
         self.assertEqual(checks["title-diff-alignment"]["status"], "FAIL")
         self.assertEqual(checks["body-diff-alignment"]["status"], "FAIL")
-        self.assertEqual(checks["quality-pass"]["status"], "FAIL")
+        self.assertEqual(checks["quality-pass"]["status"], "SKIP")
 
     def test_dirty_tree_warns_by_default_and_fails_with_require_clean(self) -> None:
         self._git("checkout", "-b", "feat/dirty")
@@ -345,7 +345,7 @@ class HeadRefTests(TempRepoTestCase):
 
 
 class QualityPassTests(TempRepoTestCase):
-    def test_placeholder_qpass_fails_on_library_pr(self) -> None:
+    def test_placeholder_qpass_warns_on_library_pr(self) -> None:
         self._git("checkout", "-b", "feat/qpass-fail")
         self._write(
             "CslibFrontier/Demo/A.lean",
@@ -364,9 +364,9 @@ class QualityPassTests(TempRepoTestCase):
             "- Q5 Public surface: …\n",
         )
         rc, payload = self._run_cli("--body-file", str(body))
-        self.assertEqual(rc, 1)
+        self.assertEqual(rc, 0)
         qp = self._check_map(payload)["quality-pass"]
-        self.assertEqual(qp["status"], "FAIL")
+        self.assertEqual(qp["status"], "WARN")
         self.assertTrue(any("Q2" in d and "Q5" in d for d in qp["details"]))
 
     def test_library_non_template_quality_pass_reports_skipped_item_checks(self) -> None:
@@ -1195,7 +1195,7 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         self.assertEqual(rc_strict_fail, 1)
         self.assertFalse(data_strict["passed"])
 
-    def test_uncommitted_library_file_cannot_bypass_quality_pass(self) -> None:
+    def test_uncommitted_library_file_accepts_plain_prose(self) -> None:
         self._git("checkout", "-b", "feat/uncommitted-lib")
         self._write(
             "CslibFrontier/Uncommitted.lean",
@@ -1203,6 +1203,9 @@ class ConsolidatedPreflightFeatureTests(TempRepoTestCase):
         )
         body = self._write("../no_qpass.md", "Adds `wip` in `CslibFrontier/Uncommitted.lean`.\n")
         rc, payload = self._run_cli("--body-file", str(body))
+        self.assertEqual(rc, 0)
+        self.assertEqual(self._check_map(payload)["quality-pass"]["status"], "SKIP")
+        rc, payload = self._run_cli("--require-body")
         self.assertEqual(rc, 1)
         self.assertEqual(self._check_map(payload)["quality-pass"]["status"], "FAIL")
 
