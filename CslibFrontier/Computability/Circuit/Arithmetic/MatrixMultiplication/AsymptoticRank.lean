@@ -19,6 +19,13 @@ rank bound at any larger exponent bounds the limit because taking roots removes 
 constant. [OpenAI][OpenAI2026MatrixExponentNineFourths], Corollary 1.2 and §2.4, evaluates
 this limit at `n ^ (9 / 4 : ℝ)` over every field. The identity here expresses it in terms
 of the native division-free circuit exponent of any nontrivial commutative semiring.
+
+## Main results
+
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.rpow_omega_le_asymptoticRank_mm`: the lower
+  bound `n ^ omega K ≤ asymptoticRank (mm n n n)` at every side.
+* `Cslib.Circuits.Arithmetic.MatrixMultiplication.asymptoticRank_mm`: equality at every side
+  `n ≥ 2`.
 -/
 
 public section
@@ -34,6 +41,21 @@ private theorem root_rpow_side_pow (n j : ℕ) (hj : 0 < j) (s : ℝ) :
     ← Real.rpow_mul (Nat.cast_nonneg n)]
   congr 1
   field_simp
+
+/-- At every side `n`, including `0` and `1`, `n ^ omega K` is at most the asymptotic rank of
+square matrix multiplication: every rank decomposition of a power `mm (n ^ j) (n ^ j) (n ^ j)` pays
+the exponent. -/
+theorem rpow_omega_le_asymptoticRank_mm (K : Type*) [CommSemiring K] [Nontrivial K] (n : ℕ) :
+    (n : ℝ) ^ omega K ≤ asymptoticRank (mm n n n : Tensor K _ _ _) := by
+  apply ge_of_tendsto (tendsto_rank_tpow _)
+  filter_upwards [eventually_ge_atTop 1] with j hj
+  have hlow : ((n ^ j : ℕ) : ℝ) ^ omega K ≤ (rank (tpow j (mm n n n : Tensor K _ _ _)) : ℝ) := by
+    obtain ⟨e, h⟩ := exists_reindex_mm_pow (R := K) n j
+    have hr := rank_reindex e e e (tpow j (mm n n n : Tensor K _ _ _))
+    rw [← h] at hr
+    exact hr ▸ rpow_omega_le_of_rank_mm (rank_spec _)
+  simpa only [root_rpow_side_pow n j hj] using Real.rpow_le_rpow
+    (Real.rpow_nonneg (Nat.cast_nonneg _) _) hlow (by positivity : (0 : ℝ) ≤ (j : ℝ)⁻¹)
 
 /-- At every side `n ≥ 2`, the asymptotic rank of square matrix multiplication equals
 `n ^ omega K` over any nontrivial commutative semiring. -/
@@ -66,12 +88,6 @@ theorem asymptoticRank_mm (K : Type*) [CommSemiring K] [Nontrivial K] (n : ℕ) 
       (by positivity : (0 : ℝ) ≤ (j : ℝ)⁻¹)
     simpa only [Real.mul_rpow hc.le (Real.rpow_nonneg (Nat.cast_nonneg _) _),
       root_rpow_side_pow n j hj] using hh
-  · apply ge_of_tendsto (tendsto_rank_tpow T)
-    filter_upwards [eventually_ge_atTop 1] with j hj
-    have hlow : ((n ^ j : ℕ) : ℝ) ^ omega K ≤ (rank (tpow j T) : ℝ) := by
-      rw [hside]
-      exact rpow_omega_le_of_rank_mm (rank_spec _)
-    simpa only [root_rpow_side_pow n j hj] using Real.rpow_le_rpow
-      (Real.rpow_nonneg (Nat.cast_nonneg _) _) hlow (by positivity : (0 : ℝ) ≤ (j : ℝ)⁻¹)
+  · exact rpow_omega_le_asymptoticRank_mm K n
 
 end Cslib.Circuits.Arithmetic.MatrixMultiplication

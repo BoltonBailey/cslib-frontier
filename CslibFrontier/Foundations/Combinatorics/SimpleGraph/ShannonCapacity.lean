@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.StrongProduct
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.Subadditive
+import CslibFrontier.Foundations.Analysis.Supermultiplicative
 
 /-!
 # The Shannon capacity of a graph
@@ -21,8 +21,9 @@ are adjacent when the channel can map them to the same output. A zero-error code
 can be sent without error. The *Shannon capacity* (zero-error capacity) of `G` is
 `Θ(G) = sup_{k ≥ 1} α(Gᵏ)^(1/k)` [Shannon1956].
 
-Since `α(Gᵐ⁺ⁿ) ≥ α(Gᵐ) α(Gⁿ)`, the sequence `1 / α(Gᵏ)` is submultiplicative and Fekete's lemma
-(Mathlib's `Submultiplicative.tendsto_lim`) shows that the supremum is also the limit
+Since `α(Gᵐ⁺ⁿ) ≥ α(Gᵐ) α(Gⁿ)`, the sequence `α(Gᵏ)` is supermultiplicative and Fekete's lemma
+(`Cslib.ForMathlib.tendsto_rpow_inv_csSup_of_supermultiplicative`, from Mathlib's
+`Submultiplicative.tendsto_lim`) shows that the supremum is also the limit
 (`SimpleGraph.tendsto_shannonCapacity`); accounts of the capacity use either form.
 We define `Θ(G)` as the supremum over `k + 1`, which gives the same value.
 
@@ -110,38 +111,22 @@ theorem tendsto_shannonCapacity [Finite V] :
     rw [h0, Nat.cast_zero, Real.zero_rpow (by positivity)]
   set a : ℕ → ℝ := fun n => ((strongPow G n).indepNum : ℝ) with ha
   have hapos : ∀ n, 0 < a n := fun _ => Nat.cast_pos.2 one_le_indepNum
-  set u : ℕ → ℝ := fun n => (a n)⁻¹ with hu
-  have hsub : Submultiplicative u := fun m n => by
-    simpa only [hu, ← mul_inv] using inv_anti₀ (mul_pos (hapos m) (hapos n))
-      (by simpa only [ha, Nat.cast_mul] using
+  -- the roots over `n ≥ 1` are the roots over `k + 1`
+  have himage : (fun n : ℕ => a n ^ (n : ℝ)⁻¹) '' Set.Ici 1 =
+      Set.range fun k : ℕ => ((strongPow G (k + 1)).indepNum : ℝ) ^ ((k + 1 : ℝ)⁻¹) := by
+    ext x
+    constructor
+    · rintro ⟨n, hn, rfl⟩
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' (Set.mem_Ici.1 hn)
+      exact ⟨k, by simp [ha]⟩
+    · rintro ⟨k, rfl⟩
+      exact ⟨k + 1, Set.mem_Ici.2 (Nat.le_add_left 1 k), by simp [ha]⟩
+  have hF := Cslib.ForMathlib.tendsto_rpow_inv_csSup_of_supermultiplicative hapos
+    (fun m n => by
+      simpa only [ha, Nat.cast_mul] using
         (Nat.cast_le (α := ℝ)).2 (indepNum_strongPow_add (G := G) m n))
-  have hunn : ∀ n, 0 ≤ u n := fun n => (inv_pos.2 (hapos n)).le
-  have hcard : (0 : ℝ) < Nat.card V := by exact_mod_cast Nat.card_pos
-  -- the limit of `u n ^ (1 / n)` is at least `1 / |V|`, hence positive
-  have hlow : (Nat.card V : ℝ)⁻¹ ≤ hsub.lim := by
-    change _ ≤ sInf _
-    refine le_csInf (Set.nonempty_Ici.image _) ?_
-    rintro _ ⟨n, hn, rfl⟩
-    have hn0 : n ≠ 0 := Nat.one_le_iff_ne_zero.1 hn
-    have h1 : (Nat.card V : ℝ)⁻¹ ^ n ≤ u n := by
-      simpa only [hu, ha, inv_pow, Nat.cast_pow] using inv_anti₀ (hapos n)
-        (Nat.cast_le.2 (indepNum_strongPow_le (G := G) n))
-    calc (Nat.card V : ℝ)⁻¹ = ((Nat.card V : ℝ)⁻¹ ^ n) ^ (n : ℝ)⁻¹ :=
-          (Real.pow_rpow_inv_natCast (by positivity) hn0).symm
-      _ ≤ u n ^ (n : ℝ)⁻¹ := by gcongr
-  have hLpos : 0 < hsub.lim := lt_of_lt_of_le (by positivity) hlow
-  have hT : Tendsto (fun n => a n ^ (n : ℝ)⁻¹) atTop (𝓝 hsub.lim⁻¹) := by
-    refine ((hsub.tendsto_lim hunn).inv₀ hLpos.ne').congr fun n => ?_
-    simp only [hu, Real.inv_rpow (hapos n).le, inv_inv]
-  have hT' : Tendsto (fun k : ℕ => a (k + 1) ^ ((k + 1 : ℕ) : ℝ)⁻¹) atTop (𝓝 hsub.lim⁻¹) :=
-    (tendsto_add_atTop_iff_nat 1).2 hT
-  have hS : G.shannonCapacity = hsub.lim⁻¹ := by
-    refine le_antisymm (ciSup_le fun k => ?_) (le_of_tendsto' hT' fun k => ?_)
-    · simpa only [hu, Real.inv_rpow (Nat.cast_nonneg _), inv_inv, ha, Nat.cast_add,
-          Nat.cast_one] using
-        inv_anti₀ hLpos (hsub.lim_le_rpow hunn (Nat.add_one_ne_zero k))
-    · simpa [ha] using rpow_indepNum_strongPow_le_shannonCapacity (G := G) k
-  rw [hS]
-  simpa [ha] using hT'
+    (himage ▸ bddAbove_range_rpow_indepNum_strongPow)
+  rw [himage, sSup_range] at hF
+  simpa [ha, shannonCapacity] using (tendsto_add_atTop_iff_nat 1).2 hF
 
 end SimpleGraph

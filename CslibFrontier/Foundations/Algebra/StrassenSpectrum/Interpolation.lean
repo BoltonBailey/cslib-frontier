@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Algebra.StrassenSpectrum.Extension
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Topology.Homotopy.Contractible
+import CslibFrontier.Foundations.Analysis.Supermultiplicative
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -680,12 +681,6 @@ theorem tendsto_subrank_rpow {s : S} (hs : (1 : S) ≤ s) :
     simpa only [one_pow] using StrassenSemiring.pow_le_pow_left hs n
   have hQpos : ∀ n : ℕ, (0 : ℝ) < (subrank (s ^ n) : ℝ) := fun n => by
     exact_mod_cast one_le_subrank (h1pow n)
-  have hsub : Submultiplicative (fun n : ℕ => ((subrank (s ^ n) : ℝ))⁻¹) := by
-    intro m n
-    dsimp only
-    rw [← mul_inv, pow_add]
-    exact inv_anti₀ (mul_pos (hQpos m) (hQpos n)) (by exact_mod_cast subrank_mul_ge (s ^ m) (s ^ n))
-  have hlim := hsub.tendsto_lim fun n => inv_nonneg.mpr (hQpos n).le
   have hrank_pow : ∀ n : ℕ, rank (s ^ n) ≤ rank s ^ n := fun n => by
     induction n with
     | zero => simpa only [pow_zero, Nat.cast_one] using (rank_natCast (S := S) 1).le
@@ -695,46 +690,12 @@ theorem tendsto_subrank_rpow {s : S} (hs : (1 : S) ≤ s) :
   have hrpos : (0 : ℝ) < (rank s : ℝ) := by exact_mod_cast one_le_rank hs0
   have hQr : ∀ n : ℕ, (subrank (s ^ n) : ℝ) ≤ (rank s : ℝ) ^ n := fun n => by
     exact_mod_cast (subrank_le_rank (s ^ n)).trans (hrank_pow n)
-  have hlim_pos : 0 < hsub.lim := by
-    refine lt_of_lt_of_le (inv_pos.mpr hrpos) ?_
-    refine le_csInf ⟨((subrank (s ^ 1) : ℝ))⁻¹ ^ ((1 : ℕ) : ℝ)⁻¹, 1, le_refl 1, rfl⟩ ?_
-    rintro r ⟨n, hn, rfl⟩
-    have hn1 : 1 ≤ n := hn
-    have hr := Real.rpow_le_rpow (inv_nonneg.mpr (pow_nonneg hrpos.le n))
-      (inv_anti₀ (hQpos n) (hQr n)) (inv_nonneg.mpr (Nat.cast_nonneg n))
-    rwa [Real.inv_rpow (pow_nonneg hrpos.le n),
-      Real.pow_rpow_inv_natCast hrpos.le (by omega)] at hr
-  have hlim_inv : (hsub.lim)⁻¹ = asymptoticSubrank s := by
-    have hbdd_Q : BddAbove ((fun n : ℕ => (subrank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) '' Set.Ici 1) := by
-      refine ⟨(rank s : ℝ), ?_⟩
-      rintro r ⟨n, hn, rfl⟩
-      have hn1 : 1 ≤ n := hn
-      have hr := Real.rpow_le_rpow (hQpos n).le (hQr n) (inv_nonneg.mpr (Nat.cast_nonneg n))
-      rwa [Real.pow_rpow_inv_natCast hrpos.le (by omega)] at hr
-    have hne_Q : ((fun n : ℕ => (subrank (s ^ n) : ℝ) ^ (n : ℝ)⁻¹) '' Set.Ici 1).Nonempty :=
-      ⟨_, 1, le_refl 1, rfl⟩
-    have hne_inv : ((fun n : ℕ => ((subrank (s ^ n) : ℝ))⁻¹ ^ (n : ℝ)⁻¹) '' Set.Ici 1).Nonempty :=
-      ⟨_, 1, le_refl 1, rfl⟩
-    refine le_antisymm ?_ ?_
-    · rw [inv_le_iff_one_le_mul₀' hlim_pos]
-      have hQ_pos : 0 < asymptoticSubrank s := by
-        have h1' : (1 : ℝ) ≤ (subrank (s ^ 1) : ℝ) ^ ((1 : ℕ) : ℝ)⁻¹ := by
-          simp only [Nat.cast_one, inv_one, Real.rpow_one]
-          exact_mod_cast one_le_subrank (h1pow 1)
-        exact lt_of_lt_of_le zero_lt_one (h1'.trans (le_csSup hbdd_Q ⟨1, le_refl 1, rfl⟩))
-      rw [← inv_le_iff_one_le_mul₀ hQ_pos]
-      refine le_csInf hne_inv ?_
-      rintro r ⟨n, hn, rfl⟩
-      dsimp only
-      rw [Real.inv_rpow (hQpos n).le]
-      exact inv_anti₀ (Real.rpow_pos_of_pos (hQpos n) _) (le_csSup hbdd_Q ⟨n, hn, rfl⟩)
-    · refine csSup_le hne_Q ?_
-      rintro r ⟨n, hn, rfl⟩
-      have hn1 : 1 ≤ n := hn
-      rw [le_inv_comm₀ (Real.rpow_pos_of_pos (hQpos n) _) hlim_pos, ← Real.inv_rpow (hQpos n).le]
-      exact hsub.lim_le_rpow (fun k => inv_nonneg.mpr (hQpos k).le) (by omega)
-  rw [← hlim_inv]
-  exact (hlim.inv₀ hlim_pos.ne').congr fun n => by rw [Real.inv_rpow (hQpos n).le, inv_inv]
+  refine Cslib.ForMathlib.tendsto_rpow_inv_csSup_of_supermultiplicative hQpos
+    (fun m n => by rw [pow_add]; exact_mod_cast subrank_mul_ge (s ^ m) (s ^ n)) ⟨(rank s : ℝ), ?_⟩
+  rintro r ⟨n, hn, rfl⟩
+  have hn1 : 1 ≤ n := hn
+  have hr := Real.rpow_le_rpow (hQpos n).le (hQr n) (inv_nonneg.mpr (Nat.cast_nonneg n))
+  rwa [Real.pow_rpow_inv_natCast hrpos.le (by omega)] at hr
 
 /-- Every spectral point lies between asymptotic subrank and asymptotic rank
 ([VranaZuiddam2026], Section 2.5, p. 20). -/
