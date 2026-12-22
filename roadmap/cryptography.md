@@ -15,7 +15,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 Develop these in reviewable milestones, reusing the finite sampling, gadget algebra, native certificates and game reductions where their hypotheses match.
 The [pre-rewrite FHE section](https://github.com/cslib-community/cslib-frontier/blob/c89dd48c/ROADMAP.md#modern-fhe-methods-and-deployment-priorities) maps the schemes to current libraries and workloads.
 
-- **Gentry's exact loss and running time** ([#2585](https://github.com/cslib-community/cslib-frontier/issues/2585), [#2722](https://github.com/cslib-community/cslib-frontier/issues/2722)): For Gentry's bootstrapping instantiated with GSW, prove his exact concrete-security loss and the `poly(ℓ, d)` running-time clause of his Theorem 4.
+- **Gentry's exact loss and running time** ([#2722](https://github.com/cslib-community/cslib-frontier/issues/2722)): For Gentry's bootstrapping instantiated with GSW, prove his exact concrete-security loss and the `poly(ℓ, d)` running-time clause of his Theorem 4.
   This includes the literal source loss mapping, a multiplicative comparison of primitive costs with adversary runtime, and the complete modular-game time and space assembly with prepared-metadata accounting.
 
 1. **Ring arithmetic and RLWE**: Natively certify RNS/CRT conversions, parity-preserving modulus switching and negacyclic NTT multiplication over `(Z/qZ)[X]/(X^d + 1)`.
@@ -43,7 +43,7 @@ For each scheme, prove chosen-plaintext security for the actual algorithms and p
 - **Garbled circuits and Yao's protocol** ([#6045](https://github.com/cslib-community/cslib-frontier/issues/6045)): Prove semi-honest security of Yao's two-party protocol with oblivious transfer realized by a protocol, through a computational composition theorem that replaces the ideal batched OT oracle of the protocol family `Yao.family`.
   An extension is half-gates privacy under circular correlation robustness for naturally derived keys, the weaker assumption of Zahur, Rosulek and Evans's Theorem 1 ([#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)).
 
-### Zero-knowledge proof systems toward libzk ([#643](https://github.com/cslib-community/cslib-frontier/issues/643))
+### Zero-knowledge proof systems toward libzk
 
 The libzk components are listed in build order, ending with libzk's compositional structure.
 
@@ -51,7 +51,7 @@ The libzk components are listed in build order, ending with libzk's compositiona
 - **Oracle statements**: Let a later phase query an earlier phase's oracle message (virtual output oracles, as in ArkLib), with knowledge soundness and zero knowledge in oracle worlds.
 - **Efficient simulators and auxiliary-input zero knowledge**: Malicious-verifier auxiliary-input zero knowledge on the interactive core with efficiency-certified simulators, in statistical and computational forms.
 - **Polynomial commitments and Ligero**: Polynomial commitment and evaluation-query reductions, and, for the Ligero IOP, prover-committed column oracles with straight-line witness extraction, quadratic constraint checks, zero-knowledge row masking and BCS compilation.
-- **BCS transform**: Extend the random-oracle BCS compiler with state-restoration knowledge soundness ([#6042](https://github.com/cslib-community/cslib-frontier/issues/6042)), machine-level verifier runtime and zero knowledge.
+- **BCS transform**: Extend the random-oracle BCS compiler with state-restoration knowledge soundness, machine-level verifier runtime and zero knowledge.
   A polynomial-time encoding of NP witnesses into IOPs then gives the BCS version of Kilian's succinct arguments for NP.
 - **VOLE constraint reductions and VOLE-in-the-head**: Prove full zero-knowledge security of VOLE-based proofs for the arithmetic-circuit relation `∃ w, C.eval (x ++ w) = y`, with fresh-session amplification, scalar-challenge batching, growing fields, adversarial setup and scheduling, then VOLE-in-the-head.
   This includes a native circuit prover/verifier certificate with honest-sender realization ([#2765](https://github.com/cslib-community/cslib-frontier/issues/2765)) and raw-bit adversarial transport ([#2744](https://github.com/cslib-community/cslib-frontier/issues/2744)).

@@ -6,7 +6,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
   For lossless expansion, the equivariant regular subgraph and its full row rank through the orbit-matrix and prime-power-group argument.
   Finite spectral certificates, conditional cut-rank bounds and transfer for a supplied subgraph do not complete these construction endpoints.
 - **Derandomization from hardness**: the infinitely-often variant, and the EXP ⊄ P/poly endpoint of Babai, Fortnow, Nisan and Wigderson.
-- **Derandomization from generic generators** ([#5452](https://github.com/cslib-community/cslib-frontier/issues/5452)): Arora–Barak Lemma 16.4 and Goldreich Proposition 8.15 for `BPTIME(t)` with general `t`, as stated.
+- **Derandomization from generic generators**: Arora–Barak Lemma 16.4 and Goldreich Proposition 8.15 for `BPTIME(t)` with general `t`, as stated.
   Under the library's constant-factor `BPTIME` the printed proofs leave a gap; whether the sources' own conventions avoid it is open.
 - **Hard-core lemma**: Holenstein's optimal density, a set of density `δ` from hardness `δ / 2` (his Lemma 2.1); the uniform hard-core lemma; and sharper size losses from smooth boosting.
 - **Extractors** ([#895](https://github.com/cslib-community/cslib-frontier/issues/895)): beyond Chor–Goldreich, two-source extractors for lower min-entropy through Chattopadhyay–Zuckerman's Theorem 4.1, resilient functions (Theorems 3 and 4) and extractor (Theorem 1).

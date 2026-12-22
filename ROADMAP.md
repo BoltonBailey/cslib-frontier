@@ -18,18 +18,18 @@ The [version before the scope-only rewrite of 2026-11-08](https://github.com/csl
 
 | Program | Issues |
 | --- | --- |
-| Frontier program: ambitious theorems toward the research frontier | [#897](https://github.com/cslib-community/cslib-frontier/issues/897); its tracks are linked below |
+| Frontier program: ambitious theorems toward the research frontier | Its tracks are linked below |
 | Optional experiment: formalize unformalized STOC 2027 submission results, subject to independent source-correspondence review | [#2527](https://github.com/cslib-community/cslib-frontier/issues/2527) |
-| Metacomplexity: time-bounded Kolmogorov complexity, partial MCSP, hardness magnification | [#798](https://github.com/cslib-community/cslib-frontier/issues/798), cleanup [#4644](https://github.com/cslib-community/cslib-frontier/issues/4644) |
+| Metacomplexity: time-bounded Kolmogorov complexity, partial MCSP, hardness magnification | [#798](https://github.com/cslib-community/cslib-frontier/issues/798) |
 | Plain computability: delete the tidy calculus, keeping a machine-level kernel | [#862](https://github.com/cslib-community/cslib-frontier/issues/862) |
-| Systems foundations: reusable semantics, refinement and correctness proofs for programs and system interfaces | [#11882](https://github.com/cslib-community/cslib-frontier/issues/11882) |
-| Consolidation: duplicates, accurate statements and docs, less churn | [#949](https://github.com/cslib-community/cslib-frontier/issues/949) |
-| Fully homomorphic encryption: follow-ups to the instantiated bootstrapping theorem, then modern schemes | [#2585](https://github.com/cslib-community/cslib-frontier/issues/2585) |
-| Boneh–Shoup cryptography tracks; zero-knowledge architecture | [#640](https://github.com/cslib-community/cslib-frontier/issues/640), [#643](https://github.com/cslib-community/cslib-frontier/issues/643) |
-| OpenAI math TCS results: review Fortnow's rewrites and extract in-scope results | [#1002](https://github.com/cslib-community/cslib-frontier/issues/1002) |
-| Randomized Word RAM: broader expected-time rules and simulation bridges | [#1124](https://github.com/cslib-community/cslib-frontier/issues/1124) |
-| Proof automation: predictable polynomial-time certificate search | [#1155](https://github.com/cslib-community/cslib-frontier/issues/1155) |
-| Statistical learning theory: the textbook pillars still missing from the PAC, Rademacher and online layers, and links to cryptography and complexity | [#4920](https://github.com/cslib-community/cslib-frontier/issues/4920); directions under [learning](roadmap/models.md) |
+| Systems foundations: reusable semantics, refinement and correctness proofs for programs and system interfaces | Open a focused issue when claiming |
+| Consolidation: duplicates, accurate statements and docs, less churn | Open a focused issue when claiming |
+| Fully homomorphic encryption: follow-ups to the instantiated bootstrapping theorem, then modern schemes | Open a focused issue when claiming |
+| Boneh–Shoup cryptography tracks; zero-knowledge architecture | [#640](https://github.com/cslib-community/cslib-frontier/issues/640) |
+| OpenAI math TCS results: review Fortnow's rewrites and extract in-scope results | Open a focused issue when claiming |
+| Randomized Word RAM: broader expected-time rules and simulation bridges | Open a focused issue when claiming |
+| Proof automation: predictable polynomial-time certificate search | Open a focused issue when claiming |
+| Statistical learning theory: the textbook pillars still missing from the PAC, Rademacher and online layers, and links to cryptography and complexity | Open a focused issue when claiming; directions under [learning](roadmap/models.md) |
 
 The systems program contributes reusable, upstreamable definitions and substantial theorems, with small checked examples that exercise their APIs.
 The growing deployment and hardware testbed belongs in a companion project depending on this library: pinned Linux userspace, service packaging, implementation-specific simulation and semiconductor characterization.
@@ -37,7 +37,7 @@ One end-to-end client guides the interfaces; building a complete verified operat
 
 ### Landmark theorems, in priority order
 
-Priorities live in this list and in the tiers of [#897](https://github.com/cslib-community/cslib-frontier/issues/897).
+Priorities live in this list.
 
 1. [Completeness of oblivious transfer](roadmap/cryptography.md#cryptographic-landmarks) ([#1212](https://github.com/cslib-community/cslib-frontier/issues/1212))
 2. [The Kabanets–Impagliazzo theorem](roadmap/circuits.md) ([#891](https://github.com/cslib-community/cslib-frontier/issues/891))
@@ -58,7 +58,7 @@ The size labels describe prerequisite breadth, not staffing or calendar estimate
   Special cases and reductions are milestones, not the full dichotomy.
 - **QIP = PSPACE — optional, large**: Following [Jain–Ji–Upadhyay–Watrous](https://cs.uwaterloo.ca/~watrous/Papers/QIPequalsPSPACE.pdf), prove both inclusions for polynomial-time quantum interactive proofs with a uniform verifier, unrestricted prover strategies and explicit completeness and soundness gaps.
   The upper bound needs a polynomial-space matrix multiplicative-weights argument with controlled precision; quantum circuit simulation alone does not provide it.
-- **MIP\* = RE — optional, large integration project; exceptional if rebuilt from scratch** ([#6105](https://github.com/cslib-community/cslib-frontier/issues/6105)): Prove the characterization of RE in [Ji–Natarajan–Vidick–Wright–Yuen, v4](https://arxiv.org/abs/2001.04383v4) as a native class equality, with finite-dimensional tensor-product strategies, their supremum over unbounded finite dimensions and a uniform polynomial-time verifier.
+- **MIP\* = RE — optional, large integration project; exceptional if rebuilt from scratch**: Prove the characterization of RE in [Ji–Natarajan–Vidick–Wright–Yuen, v4](https://arxiv.org/abs/2001.04383v4) as a native class equality, with finite-dimensional tensor-product strategies, their supremum over unbounded finite dimensions and a uniform polynomial-time verifier.
   Distinguish classical MIP from commuting-operator models.
   Follow the foundation-first route of [#6149](https://github.com/cslib-community/cslib-frontier/issues/6149); the Apache-2.0 [MIPRE formalization](https://github.com/vidick/MIPRE-formalization) is a reference, not vendored.
 
@@ -77,5 +77,5 @@ The size labels describe prerequisite breadth, not staffing or calendar estimate
 
 ## Documentation and repository
 
-- **The guide** ([#585](https://github.com/cslib-community/cslib-frontier/issues/585)): A chapter per area, including Foundations (bit strings, Fourier analysis, PMF and `ProbComp`, codes), proof complexity, descriptive complexity, and Word RAM and algorithms, reusing checked examples.
+- **The guide**: A chapter per area, including Foundations (bit strings, Fourier analysis, PMF and `ProbComp`, codes), proof complexity, descriptive complexity, and Word RAM and algorithms, reusing checked examples.
 - **Archive `complexitylib-v1`:** Archive the repository once its remaining work is dispositioned.

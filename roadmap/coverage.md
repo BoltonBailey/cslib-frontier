@@ -9,7 +9,7 @@ Use a growing, source-pinned sample of papers, including some chosen after an AP
   Settle the draft's statements on its time-bounded classes, TISP (5.13, 5.14.1) and BPL (Exercise 7 §7), under its ever-nonblank space measure, where a configuration needs $O(S\log T)$ bits.
 - **One sensitivity API:** Define the sensitivity measures over any `Fintype` in CSLib and drop the separate measures of the sensitivity-separation development.
 
-### OpenAI math results ([#1002](https://github.com/cslib-community/cslib-frontier/issues/1002))
+### OpenAI math results
 
 Review Lance Fortnow's [expository rewrites](https://github.com/fortnow/AI-Papers) of the OpenAI math papers and his [TCS catalogue](https://lance.fortnow.com/openai-math-tcs.htm) of the openai/math release, and extract the in-scope results, both headline theorems and minor lemmas useful in their own right.
 Prove each against cslib-frontier's definitions from the cited manuscript's exact statement with its version pinned, labelling unrefereed results; a source formalization is a reference, not evidence.

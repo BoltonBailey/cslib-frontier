@@ -32,7 +32,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also the `O((2n)^(2α))` bound on `α`-minimal cuts and the enumeration and cactus representation of all minimum cuts.
 - **Gomory–Hu trees:** an executable flow/cut oracle over `ℚ` for Gusfield's construction, and Word-RAM running times for its push–relabel and Dinitz instances.
 - **Push–relabel maximum flow** ([#3373](https://github.com/cslib-community/cslib-frontier/issues/3373)): Word-RAM running times for current-arc scanning (`O(|V|² |E|)`), FIFO (`O(|V|³)`), highest-label (`O(|V|² √|E|)`), gap and global-relabelling heuristics, and dynamic trees (`O(|V| |E| log(|V|² / |E|))`).
-- **Menger's theorem** ([#3409](https://github.com/cslib-community/cslib-frontier/issues/3409)): Menger for infinite graphs (the Erdős–Menger theorem, proved by Aharoni and Berger) and a native local or global `k`-connectivity test with a charged running-time bound.
+- **Menger's theorem**: Menger for infinite graphs (the Erdős–Menger theorem, proved by Aharoni and Berger) and a native local or global `k`-connectivity test with a charged running-time bound.
 - **Algebraic matching** ([#3052](https://github.com/cslib-community/cslib-frontier/issues/3052)): the Mulmuley–Vazirani–Vazirani algorithm for general graphs in its Pfaffian form, a machine-level running-time certificate for the Edmonds and Tutte determinant tests, and an RNC implementation.
 - **Blocking-flow maximum flow:** a Word-RAM running time for Dinitz's algorithm with current-arc depth-first blocking-flow search (`O(|V| |E|)` per phase, `O(|V|^2 |E|)` overall).
   Also Sleator–Tarjan dynamic trees (`O(|V| |E| log |V|)`), the Even–Tarjan unit-capacity bounds `O(|E| · min(|V|^{2/3}, |E|^{1/2}))`, and Karzanov's `O(|V|^3)` preflows.
@@ -114,7 +114,7 @@ Social welfare and social choice functions on strict rankings, from Arrow's impo
 
 ### Sampling and approximate counting
 
-- **Fixed-field sampling endpoints:** circuit output and output-count validation, native circuit-bound VOLE execution ([#2765](https://github.com/cslib-community/cslib-frontier/issues/2765), [#643](https://github.com/cslib-community/cslib-frontier/issues/643)), growing extension-field arithmetic, raw-bit adversarial transport ([#2744](https://github.com/cslib-community/cslib-frontier/issues/2744)) and fresh-session amplification.
+- **Fixed-field sampling endpoints:** circuit output and output-count validation, native circuit-bound VOLE execution ([#2765](https://github.com/cslib-community/cslib-frontier/issues/2765)), growing extension-field arithmetic, raw-bit adversarial transport ([#2744](https://github.com/cslib-community/cslib-frontier/issues/2744)) and fresh-session amplification.
 - **Entropy-optimal sampling from fair coins:** the Knuth–Yao bounds `H(p) ≤ E[T]` for every DDG tree generating `p` and `E[T] < H(p) + 2` with optimality for the Knuth–Yao tree, and the dyadic equality characterization, for distributions with countable support and infinite entropy.
   For rational `p`, the Knuth–Yao sampler as a native fair-coin program with certified output law and expected time (an `IsPPTOn`-style certificate in expected time), as in the finite-precision entropy-optimal samplers of Saad, Freer, Rinard and Mansinghka.
 - **Markov-chain sampling** ([#2857](https://github.com/cslib-community/cslib-frontier/issues/2857)): total-variation mixing bounds by conductance and canonical paths, and an FPRAS for colorings in the sense of `Classes/FPRAS`, charging the estimator's Glauber updates.
