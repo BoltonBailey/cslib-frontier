@@ -186,9 +186,6 @@ end GridSmoothing
 
 section UnitCircleLiftAndAlgebra
 
-private instance countable_gridLattice (n q : ℕ) : Countable (gridLattice n q) :=
-  TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-
 private noncomputable def unitCircleRep (u : UnitAddCircle) : ℝ :=
   letI : Fact ((0 : ℝ) < 1) := ⟨zero_lt_one⟩
   (AddCircle.measurableEquivIco (T := (1 : ℝ)) 0 u : Set.Ico (0 : ℝ) (0 + 1)).val

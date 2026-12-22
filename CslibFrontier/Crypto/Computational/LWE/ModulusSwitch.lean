@@ -105,9 +105,6 @@ section ContinuousSwitch
 
 variable {n n' q q' : ℕ} [NeZero q] [NeZero q']
 
-local instance countable_gridLattice (n q : ℕ) : Countable (gridLattice n q) :=
-  TopologicalSpace.separableSpace_iff_countable.mp inferInstance
-
 /-- Uniform continuous sample distribution on `(Fin n → ZMod q) × UnitAddCircle`. -/
 @[expose] noncomputable def unifTorusMeasure (n q : ℕ) [NeZero q] :
     Measure ((Fin n → ZMod q) × UnitAddCircle) :=

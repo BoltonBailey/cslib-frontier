@@ -12,6 +12,10 @@ public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Measure.GiryMonad
 public import Mathlib.MeasureTheory.Measure.Prod
 
+import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
+import Mathlib.Probability.Kernel.Composition.MeasureComp
+import Mathlib.Probability.Kernel.MeasurableLIntegral
+
 /-!
 # Pushforward and Giry-bind identities for product measures
 
@@ -20,6 +24,8 @@ public import Mathlib.MeasureTheory.Measure.Prod
 * `MeasureTheory.Measure.map_map_prod_left` and `MeasureTheory.Measure.map_map_prod_right`:
   absorb a pushforward on either factor of a product measure into a post-composition.
 * `MeasureTheory.Measure.map_prod_eq_bind`: rewrite `(μ.prod ν).map f` as a Giry bind over `μ`.
+* `Cslib.ForMathlib.MeasureTheory.prod_bind_map`: commute `Measure.map F` into a Giry bind over a
+  right factor `ν.bind κ`.
 * `MeasureTheory.Measure.map_prod_eq_of_ae`: a pushforward of `μ.prod ν` equals `τ` whenever
   almost every fiber pushforward along `ν` equals `τ`.
 * `Cslib.ForMathlib.MeasureTheory.map_proj_injective_pi`: projecting a product probability measure
@@ -71,9 +77,38 @@ theorem map_prod_eq_of_ae (μ : Measure α) [SFinite μ] (ν : Measure β) [IsPr
 
 end MeasureTheory.Measure
 
-open MeasureTheory
+open MeasureTheory ProbabilityTheory
 
 namespace Cslib.ForMathlib.MeasureTheory
+
+/-- Commutes `Measure.map F` into a `bind` over a Markov kernel on the right factor. -/
+theorem prod_bind_map {α β δ γ : Type*} [MeasurableSpace α] [MeasurableSpace β]
+    [MeasurableSpace δ] [MeasurableSpace γ] (μ : Measure α) (ν : Measure β)
+    [SFinite ν] (κ : β → Measure δ) (hmκ : Measurable κ)
+    [∀ x, IsProbabilityMeasure (κ x)] (F : α × δ → γ) (hmF : Measurable F) :
+    (μ.prod (ν.bind κ)).map F = (μ.prod ν).bind fun p => (κ p.2).map fun y => F (p.1, y) := by
+  let κ0 : Kernel β δ := ⟨κ, hmκ⟩
+  have _ : IsMarkovKernel κ0 := ⟨fun _ => inferInstance⟩
+  have _ : SFinite (ν.bind κ) := inferInstanceAs (SFinite (κ0 ∘ₘ ν))
+  let κ' : Kernel (α × β) δ := ⟨fun p => κ p.2, hmκ.comp measurable_snd⟩
+  have hm_bind : Measurable fun p : α × β => (κ p.2).map fun y => F (p.1, y) := by
+    refine Measure.measurable_of_measurable_coe _ fun S hS => ?_
+    have hpre : MeasurableSet {q : (α × β) × δ | F (q.1.1, q.2) ∈ S} :=
+      (hmF.comp (measurable_fst.fst.prodMk measurable_snd)) hS
+    have heq : (fun p : α × β => ((κ p.2).map fun y => F (p.1, y)) S) =
+        fun p => κ' p (Prod.mk p ⁻¹' {q | F (q.1.1, q.2) ∈ S}) := funext fun _ =>
+      Measure.map_apply (hmF.comp (measurable_const.prodMk measurable_id)) hS
+    rw [heq]
+    exact Kernel.measurable_kernel_prodMk_left_of_finite (κ := κ') hpre fun _ => inferInstance
+  ext S hS
+  rw [Measure.map_apply hmF hS, Measure.prod_apply (hmF hS),
+    Measure.bind_apply hS hm_bind.aemeasurable,
+    lintegral_prod (fun p : α × β => ((κ p.2).map fun y => F (p.1, y)) S)
+      ((Measure.measurable_coe hS).comp hm_bind).aemeasurable]
+  refine lintegral_congr fun a => ?_
+  rw [Measure.bind_apply ((hmF hS).preimage measurable_prodMk_left) hmκ.aemeasurable]
+  exact lintegral_congr fun _ =>
+    (Measure.map_apply (hmF.comp (measurable_const.prodMk measurable_id)) hS).symm
 
 /-- Projecting an `m₀`-fold product probability measure along an injective index map
 `idx : Fin n → Fin m₀` produces the `n`-fold product measure. -/

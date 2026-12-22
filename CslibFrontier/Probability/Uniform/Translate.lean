@@ -8,6 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Uniform
+public import Mathlib.MeasureTheory.Measure.Prod
+
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import Mathlib.Algebra.Group.Units.Equiv
 
 /-!
@@ -32,6 +35,9 @@ re-exports. They are kept in this leaf module because that file has many importe
   second independent draw leaves a uniform group element unchanged.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_shifted_add_uniform`: drawing `(v, r)` independently
   and uniformly makes `s (v - f r) + r` uniform for arbitrary `f : G → H` and `s : H → G`.
+* `Cslib.Probability.PMF.prod_uniform_add_map`: pushing `(uniformOfFintype α).toMeasure.prod ρ`
+  forward along `(a, x, y) ↦ (a + x, y)` yields
+  `(uniformOfFintype α).toMeasure.prod (ρ.map Prod.snd)`.
 -/
 
 public section
@@ -85,5 +91,37 @@ theorem uniformOfFintype_bind_shifted_add_uniform {H : Type*} [AddGroup H] [Fint
   simp_rw [show ∀ g : G → G, (fun r => PMF.pure (g r)) = PMF.pure ∘ g from fun _ => rfl,
     PMF.bind_pure_comp, uniformOfFintype_map_add_left, PMF.bind_const] at h
   exact h
+
+/-- One-time masking on a product measure: adding a `PMF.uniformOfFintype α` first factor to the
+`α` component of an `SFinite` measure `ρ : Measure (α × β)` leaves the first factor uniform and
+independent of the `β` marginal `ρ.map Prod.snd`. -/
+theorem prod_uniform_add_map {α β : Type*} [Fintype α] [AddGroup α]
+    [MeasurableSpace α] [MeasurableSingletonClass α] [MeasurableSpace β]
+    (ρ : MeasureTheory.Measure (α × β)) [MeasureTheory.SFinite ρ] :
+    let μ := (PMF.uniformOfFintype α).toMeasure
+    (μ.prod ρ).map (fun ⟨u, a, b⟩ => (u + a, b)) =
+      μ.prod (ρ.map Prod.snd) := by
+  intro μ
+  have hm1 : Measurable fun p : α × (α × β) => (p.1 + p.2.1, p.2.2) :=
+    ((measurable_of_countable (fun q : α × α => q.1 + q.2)).comp
+      (measurable_fst.prodMk (measurable_fst.comp measurable_snd))).prodMk
+      (measurable_snd.comp measurable_snd)
+  rw [← MeasureTheory.Measure.prod_swap (μ := ρ) (ν := μ),
+    MeasureTheory.Measure.map_map hm1 measurable_swap,
+    MeasureTheory.Measure.map_prod_eq_bind ρ μ (hm1.comp measurable_swap)]
+  symm
+  rw [← MeasureTheory.Measure.prod_swap (μ := ρ.map Prod.snd) (ν := μ),
+    MeasureTheory.Measure.map_map_prod_left ρ μ measurable_snd measurable_swap,
+    MeasureTheory.Measure.map_prod_eq_bind ρ μ
+      (by fun_prop : Measurable fun x : (α × β) × α => (x.1.2, x.2).swap)]
+  refine MeasureTheory.Measure.bind_congr_right (.of_forall fun x => ?_)
+  dsimp only [μ]
+  change MeasureTheory.Measure.map (fun b => (b, x.2)) (PMF.uniformOfFintype α).toMeasure =
+    MeasureTheory.Measure.map (fun b => (b + x.1, x.2)) (PMF.uniformOfFintype α).toMeasure
+  conv_lhs => rw [← uniformOfFintype_map_add_right x.1]
+  have hmx : Measurable fun b : α => (b, x.2) := measurable_id.prodMk measurable_const
+  rw [← _root_.PMF.toMeasure_map _ _ (measurable_of_countable _),
+    MeasureTheory.Measure.map_map hmx (measurable_of_countable _)]
+  rfl
 
 end Cslib.Probability.PMF

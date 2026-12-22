@@ -268,6 +268,10 @@ instance discreteTopology_switchLattice (G : Matrix (Fin n') (Fin n) ℤ) (q' : 
   DiscreteTopology.of_subset (discreteTopology_gridLattice n q')
     (switchLattice_le_gridLattice G q')
 
+/-- Every `gridLattice m q` is countable (discrete subspace of separable Euclidean space). -/
+instance countable_gridLattice (m q : ℕ) : Countable (gridLattice m q) :=
+  TopologicalSpace.separableSpace_iff_countable.mp inferInstance
+
 /-- Every switching lattice is a full-rank `ℤ`-lattice in `EuclideanSpace ℝ (Fin n)`. -/
 theorem isZLattice_switchLattice (G : Matrix (Fin n') (Fin n) ℤ) (q' : ℕ) [NeZero q'] :
     IsZLattice ℝ (switchLattice G q') := by
