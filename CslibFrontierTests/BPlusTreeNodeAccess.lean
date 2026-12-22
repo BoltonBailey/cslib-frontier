@@ -21,7 +21,7 @@ Kernel-checked concrete witnesses and boundary evaluations for
    for `lookupR` (hit and miss), `minR`, `maxR`, `succR` (crossing a leaf boundary in `height + 1`
    reads, staying within a leaf in `height` reads, and past the maximum), and linked-leaf `rangeR`
    (spanning all 4 leaves, stopping early on a key `> hi`, and returning `[]` with `0` reads on an
-   inverted interval).
+   inverted interval). The predecessor tests exercise saved and replaced left siblings.
 3. Boundary witnesses on an empty root leaf `BPlusTree.leaf []` and on cyclic/malformed stores
    exercising universal `≤ fuel` termination.
 -/
@@ -109,6 +109,45 @@ example :
   refine ⟨by decide, by decide, by decide, ?_, by decide, by decide, by decide, by decide⟩
   rw [lruIOCost_empty]; decide
 
+/-- At separator 8, only the last of three skipped children supplies the fallback.
+At 9 the answer is local, and at 1 there is no earlier child. -/
+example :
+    eval bplus3Store (predR 3 8 0) = some (7, "g") ∧
+      queryTrace bplus3Store (predR 3 8 0) = [0, 4, 3] ∧
+      eval bplus3Store (predR 3 9 0) = some (8, "h") ∧
+      queryTrace bplus3Store (predR 3 9 0) = [0, 4] ∧
+      eval bplus3Store (predR 3 1 0) = none ∧
+      queryTrace bplus3Store (predR 3 1 0) = [0, 1] := by
+  exact ⟨by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Separator 5 is absent. Searching for 6 misses in the leaf containing 8 and follows the saved
+left subtree to leaf 3, attaining the five-read bound at height three. -/
+private def looseTree : BPlusTree ℕ Unit :=
+  .node (.node (.leaf [(1, ())]) [(3, .leaf [(3, ())])])
+    [(5, .node (.leaf [(8, ())]) [(9, .leaf [(9, ())])])]
+
+private def looseStore : Store ℕ Unit ℕ
+  | 0 => .node 1 [⟨5, 4⟩]
+  | 1 => .node 2 [⟨3, 3⟩]
+  | 2 => .leaf [(1, ())] (some 3)
+  | 3 => .leaf [(3, ())] (some 5)
+  | 4 => .node 5 [⟨9, 6⟩]
+  | 5 => .leaf [(8, ())] (some 6)
+  | _ => .leaf [(9, ())] none
+
+example :
+    IsWF 2 looseTree ∧ Denotes looseStore 0 looseTree ∧
+      eval looseStore (predR 5 6 0) = some (3, ()) ∧
+      queryTrace looseStore (predR 5 6 0) = [0, 4, 5, 1, 3] := by
+  refine ⟨by decide, ⟨2, ?_⟩, by decide, by decide⟩
+  rw [looseTree, denotesLinked_node_iff]
+  refine ⟨1, [⟨5, 4⟩], rfl, ?_⟩
+  simp only [denotesBranches_cons_cons_iff, denotesBranches_nil_iff, denotesLinked_node_iff]
+  refine ⟨trivial, 5, ⟨2, [⟨3, 3⟩], rfl, ?_⟩, ⟨5, [⟨9, 6⟩], rfl, ?_⟩⟩
+  all_goals
+    simp [denotesBranches_cons_cons_iff, denotesBranches_nil_iff, denotesLinked_leaf_iff,
+      looseStore]
+
 /-- Concrete linked-leaf `rangeR` witness on `sampleBPlusTree3`:
 * `[2, 9]` spans all 4 leaves via a single root descent (`[0, 1, 2, 3, 4]`, `5` reads for `K = 8`
   keys, and `lruIOCost = 5` on a single-block `M = B = 4` cache under aligned 4-word placement),
@@ -143,9 +182,11 @@ example :
       Denotes emptyLeafStore 0 (BPlusTree.leaf []) ∧
       eval emptyLeafStore (rangeR 1 0 0 10 0) = [] ∧
       countQueries emptyLeafStore (rangeR 1 0 0 10 0) = 1 ∧
+      eval emptyLeafStore (predR 1 1 0) = none ∧
+      countQueries cyclicStore (predR 4 1 0) = 4 ∧
       countQueries cyclicStore (lookupR 4 1 0) = 4 ∧
       countQueries cyclicStore (rangeR 1 3 0 5 1) = 4 := by
   refine ⟨by decide, ⟨0, (denotesLinked_leaf_iff ..).mpr ⟨rfl, rfl⟩⟩,
-    by decide, by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 end CslibFrontierTests.BPlusTreeNodeAccess

@@ -17,12 +17,14 @@ public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Range
 
 This file instantiates the `PFunctor.FreeM` page-read oracle bridge of
 `CslibFrontier.Computability.ExternalMemory.Oracle` with the linked-leaf B+-tree point, extremal,
-successor, and range queries of `Cslib.DataStructure.BPlusTree.NodeAccess` on any well-formed
+neighbor, and range queries of `Cslib.DataStructure.BPlusTree.NodeAccess` on any well-formed
 `BPlusTree.IsWF t tr` (`2 ≤ t`):
 
 * `O(log_t N)` I/Os (`≤ c * (Nat.log t tr.size + 1)`) for `lookupR`, `minR`, and `maxR`;
 * `O(log_t N)` I/Os (`≤ c * (Nat.log t tr.size + 2)`) for linked-leaf successor `succR` (at most
   one extra leaf page beyond the root-to-leaf search, after [Comer][Comer1979], Section 3, p. 130);
+* `O(log_t N)` I/Os (`≤ c * (2 * Nat.log t tr.size + 1)`) for predecessor `predR`, allowing
+  one extra descent from a saved left sibling when the target leaf has no smaller key.
 * Single-descent `O(log_t N + K / t)` I/Os
   (`≤ c * (Nat.log t tr.size + (BPlusTree.range lo hi tr).length / (t - 1) + 2)`) for linked-leaf
   closed-interval range queries `rangeR`, valid even with a single cache block `M ≥ B` (matching
@@ -37,8 +39,9 @@ serialization of `NodeView`.
 * `Cslib.ExternalMemory.BPlusTree.lookupR_lruIOCost_le_log`,
   `Cslib.ExternalMemory.BPlusTree.minR_lruIOCost_le_log`,
   `Cslib.ExternalMemory.BPlusTree.maxR_lruIOCost_le_log`,
+  `Cslib.ExternalMemory.BPlusTree.predR_lruIOCost_le_log`,
   `Cslib.ExternalMemory.BPlusTree.succR_lruIOCost_le_log`: `O(log_t N)` external-memory B+-tree
-  point, extremal, and linked-leaf successor I/O bounds.
+  point, extremal, and neighbor I/O bounds.
 * `Cslib.ExternalMemory.BPlusTree.rangeR_lruIOCost_le_log`,
   `Cslib.ExternalMemory.BPlusTree.rangeR_wordLayout_lruIOCost_empty_le_log`: sharp single-descent
   `O(log_t N + K / t)` external-memory B+-tree linked-leaf range-query I/O bounds.
@@ -100,6 +103,17 @@ theorem maxR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
       c * (Nat.log t tr.size + 1) :=
   (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
     (Nat.mul_le_mul_left c (countQueries_maxR_le_log hwf hd hf))
+
+/-- A B+-tree strict predecessor query reads at most two paths sharing the root, with at
+most `c` block transfers per page under the supplied layout. -/
+theorem predR_lruIOCost_le_log (P : Params) (s₀ : LRUState P) {t fuel c : ℕ}
+    {s : Store α β H} {layout : H → List ℕ} {root : H} {tr : BPlusTree α β}
+    (hwf : BPlusTree.IsWF t tr) (hd : Denotes s root tr)
+    (hc : ∀ h, (layout h).length ≤ c) (k : α) :
+    lruIOCost P s₀ (oracleBlockTrace s layout (predR fuel k root)) ≤
+      c * (2 * Nat.log t tr.size + 1) :=
+  (lruIOCost_oracleBlockTrace_le P s₀ s layout hc _).trans
+    (Nat.mul_le_mul_left c (countQueries_predR_le_log hwf hd fuel k))
 
 /-- **External-memory linked-leaf B+-tree successor query (`O(log_t N)` I/Os):** incurs at most
 `c * (Nat.log t tr.size + 2)` block transfers (a single root-to-leaf descent plus at most one
