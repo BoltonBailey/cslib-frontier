@@ -38,6 +38,34 @@ open Geometry SixPartyLayout RotationMap PortRefresh Finset Compressor
     (∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ next) e) ∧
       BundleOrder.PhysicalBound S.rate S.allowance ρ C d next ∧ AdmissibleDegrees S ρ C port js
 
+/-- The default at the end of the list makes the first required degree uniform even
+for a zero-length shrinking prefix. -/
+theorem headD_map_range (f : ℕ → ℕ) (s : ℕ) :
+    ((List.range s).map f).headD (f s) = f 0 := by
+  cases s with
+  | zero => rfl
+  | succ s => rw [List.range_succ_eq_map]; rfl
+
+/-- Successive physical degree estimates give the exact recursive degree list. -/
+theorem AdmissibleDegrees.of_steps {K : Type} (S : ShrinkGrid K) (ρ C : ℝ) (f : ℕ → ℕ) (s : ℕ)
+    (step : ∀ i < s, let d := 2 ^ f i
+                     let j := f (i + 1)
+                     (∀ e, 0 < slotCount (2 ^ (2 * d + 1) * d) d (2 ^ j) e) ∧
+                       BundleOrder.PhysicalBound S.rate S.allowance ρ C d j) :
+    AdmissibleDegrees S ρ C (f s) ((List.range s).map f) := by
+  induction s generalizing f with
+  | zero => trivial
+  | succ s ih =>
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+    let tail := f ∘ Nat.succ
+    change _ ∧ _ ∧ AdmissibleDegrees S ρ C (tail s) ((List.range s).map tail)
+    have head : ((List.range s).map (f ∘ Nat.succ)).headD (f (s + 1)) = f (0 + 1) :=
+      headD_map_range tail s
+    have h := step 0 (Nat.zero_lt_succ s)
+    refine ⟨?_, ?_, ih tail (fun i hi => step (i + 1) (Nat.succ_lt_succ hi))⟩
+    · rw [head]; exact h.1
+    · rw [head]; exact h.2
+
 private theorem energy_cons_of_le {ρ C P Q E mid final : ℝ} {s : ℕ} (hr : 0 ≤ ρ) (hr' : ρ ≤ 1)
     (hc : 0 ≤ C) (hq : 0 ≤ Q) (hpq : Q ≤ P) (one : mid ≤ ρ * E + C * P ^ 2)
     (later : final ≤ ρ ^ s * mid + s * C * Q ^ 2) :
