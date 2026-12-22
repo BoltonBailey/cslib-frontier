@@ -41,14 +41,22 @@ The definition here needs no analyticity and no resolution of singularities: `vo
 the lower limit of `log vol / log ε`, which exists for every function, and `learningCoeff` is its
 limit as the ball shrinks. When the volume has the asymptotic form above, this is the `λ` of the
 sources. In the sources that is the case for the germ of a real-analytic `K ≥ 0` that is not
-identically zero, at a zero of `K`, with Lebesgue measure or a smooth positive density. That
-agreement is not proved here, and neither is the existence of the asymptotic form. What is proved
-is narrower. For an almost everywhere measurable `K`, the coefficient is the threshold of local
+identically zero, at a zero of `K`, with Lebesgue measure or a smooth positive density. The
+existence of that asymptotic form in the general real-analytic case remains open here.
+
+For an almost everywhere measurable `K`, the coefficient is the threshold of local
 integrability of `K ^ (-s)`
 (`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Integrability.lean`). Where
 `K` is a positive continuous factor times a monomial in suitable coordinates, its value is
 computed (`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Monomial.lean`).
-The multiplicity `m` is not defined.
+
+`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/VolumeOrder.lean` defines
+the pair of power and multiplicity by two-sided bounds on the sublevel volume in every
+sufficiently small ball. When the pair exists, it is unique and its power is the local learning
+coefficient. For monomials with positive real exponents on a nonempty finite set of coordinates,
+it proves the asymptotic form above at the origin, including the leading constant. The
+multiplicity counts the coordinates of largest exponent. The identification of the power and
+multiplicity with the location and order of a zeta pole remains open.
 
 The values lie in `EReal`. If `K` has a positive lower bound near a point, as when `K` is
 continuous and positive there, then the sublevel sets in small balls are eventually empty and

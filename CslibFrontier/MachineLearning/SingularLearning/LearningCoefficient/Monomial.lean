@@ -30,8 +30,9 @@ In singular learning theory [Watanabe2009], resolution of singularities gives a 
 the pullback of a real-analytic `K` has this form near each point. That map is not a change of
 coordinates, and no pullback is taken here: this file treats a function that has the form in
 coordinates around the point itself, given by a map whose strict derivative there is invertible.
-The multiplicity, the number of coordinates at which the least value is attained, is not
-computed.
+For a monomial at the origin with positive real exponents and at least one coordinate,
+`CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/VolumeOrder.lean` also
+computes the multiplicity, the number of coordinates attaining the least reciprocal exponent.
 
 The proof goes through the integral of
 `CslibFrontier/MachineLearning/SingularLearning/LearningCoefficient/Integrability.lean`. Off the

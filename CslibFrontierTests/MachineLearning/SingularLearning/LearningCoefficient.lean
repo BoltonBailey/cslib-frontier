@@ -7,26 +7,23 @@ Authors: Richard Dodson
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
-import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Partition
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PartitionLimit
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Regular
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Rules
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Submersion
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Weighted
 import CslibFrontier.MachineLearning.SingularLearning.ModularAddition.Problem
-import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.Deriv.Mul
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 
 /-!
 # Tests for the local learning coefficient and regular minima
 
-Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular` and
-`LearningCoefficient.Submersion`:
+Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
+`LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder` and
+`LearningCoefficient.PartitionLimit`:
+* tied and distinct monomial exponents give different multiplicities and partition constants;
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
@@ -231,6 +228,60 @@ example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E]
     norm_sq_dilation hr
   rw [volumeExponent_eq, ht.liminf_eq]
   exact ht
+
+private theorem tied_order : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 (2⁻¹) 2 := by
+  have h := hasVolumeOrder_absMonomial (a := fun _ : Fin 2 => 2)
+    (fun _ => by norm_num) (l := 2⁻¹) ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; exact le_rfl⟩
+  simpa using h
+
+example : HasVolumeOrder (absMonomial ![(2 : ℝ), 1]) 0 (2⁻¹) 1 := by
+  have h := hasVolumeOrder_absMonomial (a := ![(2 : ℝ), 1])
+    (by intro i; fin_cases i <;> norm_num) (l := 2⁻¹)
+    ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; fin_cases i <;> norm_num⟩
+  have he : ({i : Fin 2 | (![(2 : ℝ), 1] i)⁻¹ = (2 : ℝ)⁻¹} : Finset (Fin 2)) =
+      ({0} : Finset (Fin 2)) := by
+    ext i
+    fin_cases i <;> norm_num
+  rw [he] at h
+  exact h
+
+example {l : ℝ} {m : ℕ} (h : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2)) 0 l m) :
+    l = 2⁻¹ ∧ m = 2 :=
+  h.unique tied_order
+
+open scoped Real
+
+example :
+    Tendsto (fun n : ℝ => n ^ (2⁻¹ : ℝ) *
+      (partitionIntegral (absMonomial (fun _ : Fin 2 => 2)) 0 1 n).toReal / Real.log n)
+      atTop (𝓝 (Real.sqrt π)) := by
+  have h := tendsto_absMonomial_partitionIntegral (a := fun _ : Fin 2 => 2)
+    (fun _ => by norm_num) (l := 2⁻¹) ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; exact le_rfl⟩
+    (r := 1) (by norm_num)
+  have hg := Real.Gamma_add_one (show (2 : ℝ)⁻¹ ≠ 0 by norm_num)
+  rw [show (2 : ℝ)⁻¹ = 1 / 2 by norm_num, Real.Gamma_one_half_eq] at hg
+  norm_num at h hg ⊢
+  rw [hg] at h
+  convert h using 2
+  ring
+
+example :
+    Tendsto (fun n : ℝ => n ^ (2⁻¹ : ℝ) *
+      (partitionIntegral (absMonomial ![(2 : ℝ), 1]) 0 1 n).toReal)
+      atTop (𝓝 (4 * Real.sqrt π)) := by
+  have h := tendsto_absMonomial_partitionIntegral (a := ![(2 : ℝ), 1])
+    (by intro i; fin_cases i <;> norm_num) (l := 2⁻¹)
+    ⟨⟨0, rfl⟩, by rintro _ ⟨i, rfl⟩; fin_cases i <;> norm_num⟩ (r := 1) (by norm_num)
+  have he : ({i : Fin 2 | (![(2 : ℝ), 1] i)⁻¹ = (2 : ℝ)⁻¹} : Finset (Fin 2)) = {0} := by
+    ext i
+    fin_cases i <;> norm_num
+  have hg := Real.Gamma_add_one (show (2 : ℝ)⁻¹ ≠ 0 by norm_num)
+  rw [show (2 : ℝ)⁻¹ = 1 / 2 by norm_num, Real.Gamma_one_half_eq] at hg
+  rw [he] at h
+  norm_num [Fin.prod_univ_two, Finset.prod_filter] at h hg ⊢
+  rw [hg] at h
+  convert h using 2
+  ring
 
 end CslibFrontierTests.LearningCoefficient
 
