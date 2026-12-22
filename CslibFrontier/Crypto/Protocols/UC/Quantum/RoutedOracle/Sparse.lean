@@ -45,7 +45,7 @@ private theorem cSparse_query_of_dbWires [DecidableEq X]
     (addr : (Fin a → Bool) → Option X) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)}
     (hψ : L.CSparse Ref k ψ) :
     L.CSparse Ref (k + 1) ((placedGate Ref e (typedQueryGate enc addr)).toEuclideanLin ψ) := by
-  refine DBLayout.CSparse.toEuclideanLin' (fun z z' h => ?_) hψ
+  refine SparseOn.toEuclideanLin hψ fun z z' h => ?_
   rw [placedGate_eq_submatrix, submatrix_apply, kronecker_apply, typedQueryGate_coe,
     submatrix_apply] at h
   have hg := dbSize_le_of_typedDenseQuery_apply_ne_zero enc addr (left_ne_zero_of_mul h)
@@ -54,7 +54,7 @@ private theorem cSparse_query_of_dbWires [DecidableEq X]
 private theorem cSparse_readGate (x : X) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev W Ref)}
     (hψ : L.CSparse Ref k ψ) : L.CSparse Ref (k + 1)
       ((placedGate Ref (L.readEmb x) (typedReadGate (enc x))).toEuclideanLin ψ) := by
-  refine DBLayout.CSparse.toEuclideanLin' (fun z z' h => ?_) hψ
+  refine SparseOn.toEuclideanLin hψ fun z z' h => ?_
   rw [placedGate, kronecker_apply, place_apply] at h
   have hgate := left_ne_zero_of_mul h
   split_ifs at hgate with hoff

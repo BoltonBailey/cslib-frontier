@@ -14,7 +14,8 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOrac
 # Queries to a database with a separate value type at each address
 
 A query selects one address coherently and applies its compressed operation. The count
-`dbSize` measures occupied cells on a database basis state.
+`dbSize` measures occupied cells on a database basis state. The predicate `SparseOn`
+lifts this count to state vectors, including when the database is encoded on wires.
 -/
 
 public section
@@ -186,5 +187,28 @@ theorem dbSize_le_of_query_apply_ne_zero {addr : Ctrl → Option X}
   · exact absurd rfl h
 
 end Sparse
+
+section Support
+
+variable {X : Type*} [Fintype X] {V : X → Type*} {ι : Type*} [Fintype ι]
+
+/-- A vector is supported on databases with at most `k` occupied cells. The map `db`
+extracts the database from a basis index, which may also contain device or reference wires. -/
+@[expose]
+def SparseOn (db : ι → Database V) (k : ℕ) (ψ : EuclideanSpace ℂ ι) : Prop :=
+  ∀ i, k < dbSize (db i) → ψ.ofLp i = 0
+
+/-- An entrywise bound on the number of new cells gives the same bound on vectors.
+No norm or unitarity assumption is needed, so the result applies to each outcome separately. -/
+theorem SparseOn.toEuclideanLin [DecidableEq ι] {db : ι → Database V} {A : Matrix ι ι ℂ} {k m : ℕ}
+    {ψ : EuclideanSpace ℂ ι} (hψ : SparseOn db k ψ)
+    (hA : ∀ i j, A i j ≠ 0 → dbSize (db i) ≤ dbSize (db j) + m) :
+    SparseOn db (k + m) (A.toEuclideanLin ψ) := by
+  intro i hi
+  rw [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct]
+  refine Finset.sum_eq_zero fun j _ => mul_eq_zero.mpr (or_iff_not_imp_left.mpr fun h => ?_)
+  exact hψ j (Nat.lt_of_add_lt_add_right (hi.trans_le (hA i j h)))
+
+end Support
 
 end Cslib.Quantum.CompressedOracle

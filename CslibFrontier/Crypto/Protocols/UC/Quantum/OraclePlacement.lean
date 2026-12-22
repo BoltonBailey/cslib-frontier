@@ -213,7 +213,7 @@ variable [Fintype Ref]
 `k` non-empty registers. -/
 @[expose]
 def CSparse (k : ℕ) (φ : EuclideanSpace ℂ (ClosedDev V Ref)) : Prop :=
-  ∀ z, k < dbSize (dbDec (L.dbWires z.1)) → φ.ofLp z = 0
+  SparseOn (fun z => dbDec (L.dbWires z.1)) k φ
 
 end DBLayout
 
@@ -222,22 +222,10 @@ namespace DBLayout
 variable {V : Type} [Wires V] {X : Type} [Fintype X] {n : ℕ} {L : DBLayout V X n}
   {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
-theorem CSparse.toEuclideanLin' {A : Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ} {k m : ℕ}
-    (hA : ∀ z z', A z z' ≠ 0 →
-      dbSize (dbDec (L.dbWires z.1)) ≤ dbSize (dbDec (L.dbWires z'.1)) + m)
-    {ψ : EuclideanSpace ℂ (ClosedDev V Ref)} (hψ : L.CSparse Ref k ψ) :
-    L.CSparse Ref (k + m) (A.toEuclideanLin ψ) := by
-  intro z hz
-  rw [Matrix.toLpLin_apply, WithLp.ofLp_toLp, mulVec, dotProduct]
-  refine Finset.sum_eq_zero fun z' _ => ?_
-  by_cases h : A z z' = 0
-  · rw [h, zero_mul]
-  · rw [hψ z' (by have := hA z z' h; omega), mul_zero]
-
 theorem KeepsDB.cSparse_apply {A : Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ}
     (hA : L.KeepsDB Ref A) {k : ℕ} {ψ : EuclideanSpace ℂ (ClosedDev V Ref)}
     (hψ : L.CSparse Ref k ψ) : L.CSparse Ref k (A.toEuclideanLin ψ) :=
-  CSparse.toEuclideanLin' (m := 0) (fun z z' h => by rw [hA z z' h]; omega) hψ
+  SparseOn.toEuclideanLin (m := 0) hψ fun z z' h => by rw [hA z z' h, Nat.add_zero]
 
 end DBLayout
 
