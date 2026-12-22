@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.KarchmerWigderson
+public import CslibFrontier.Computability.Communication.RealProtocol
 public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import CslibFrontier.Logics.Propositional.StabbingPlanes
@@ -102,8 +103,6 @@ interpolation (ITCS 2018 Corollary 23) also remain open here. All lower bounds p
 ## Main definitions
 
 * `Cslib.Logic.PL.StabbingPlanes.SearchCNF`: the CNF falsified-clause search relation over `X ⊕ Y`.
-* `Cslib.Logic.PL.StabbingPlanes.RealProtocol`, `RealProtocol.run`, `RealProtocol.depth`,
-  `RealProtocol.leafCount`, `RealProtocol.Solves`: strictly local real communication protocols.
 * `Cslib.Logic.PL.StabbingPlanes.Tree.maxClauseSupport`: maximum number of strictly positive
   clause multipliers across all leaves of a Stabbing Planes tree.
 * `Cslib.Logic.PL.StabbingPlanes.liftClause`, `Cslib.Logic.PL.StabbingPlanes.liftCNF`:
@@ -140,7 +139,7 @@ namespace Cslib.Logic.PL.StabbingPlanes
 
 noncomputable section
 
-/-! ### Part 1: `SearchCNF` and local real communication protocols (`RealProtocol`) -/
+/-! ### Part 1: `SearchCNF` -/
 
 /-- The canonical two-party CNF falsified-clause search relation on a variable bipartition
 `X ⊕ Y`: given Alice's assignment `x : X → Bool` and Bob's assignment `y : Y → Bool`, output a
@@ -149,75 +148,7 @@ clause `c ∈ φ` falsified by `Sum.elim x y`. -/
     (x : X → Bool) (y : Y → Bool) (c : Clause (X ⊕ Y)) : Prop :=
   c ∈ φ ∧ c.eval (Sum.elim x y) = false
 
-/-- A deterministic two-party **real communication protocol** ([Krajicek1998];
-[BeameEtAl2018StabbingPlanes], ITCS 2018 §5.1 Def. 15 p. 10:13; arXiv:1710.03219 §6): at each
-internal node, Alice privately computes `alice x : ℝ`, Bob privately computes `bob y : ℝ`, and the
-players branch on `alice x < bob y`. -/
-inductive RealProtocol (X Y Z : Type*) where
-  /-- Leaf outputting `z : Z`. -/
-  | output (z : Z)
-  /-- Strictly local real comparison branching on `alice x < bob y`. -/
-  | query (alice : X → ℝ) (bob : Y → ℝ) (ltBranch geBranch : RealProtocol X Y Z)
-
-namespace RealProtocol
-
-variable {X Y Z : Type*}
-
-/-- Execute a real communication protocol on `(x, y)`. -/
-@[expose] def run : RealProtocol X Y Z → X → Y → Z
-  | .output z, _, _ => z
-  | .query alice bob ltB geB, x, y =>
-      if alice x < bob y then ltB.run x y else geB.run x y
-
-/-- Maximum number of real comparison rounds along any root-to-leaf path. -/
-@[expose] def depth : RealProtocol X Y Z → ℕ
-  | .output _ => 0
-  | .query _ _ ltB geB => 1 + max ltB.depth geB.depth
-
-/-- Total number of leaves in the protocol tree. -/
-@[expose] def leafCount : RealProtocol X Y Z → ℕ
-  | .output _ => 1
-  | .query _ _ ltB geB => ltB.leafCount + geB.leafCount
-
-/-- A real protocol solves a relation `R` on `A × B` when its output satisfies `R x y` on every
-input pair `(x, y) ∈ A × B`. -/
-@[expose] def Solves (P : RealProtocol X Y Z) (R : X → Y → Z → Prop)
-    (A : Set X) (B : Set Y) : Prop :=
-  Communication.Solves P.run R A B
-
-end RealProtocol
-
 /-! ### Part 2: Local linear splitting and protocol extraction -/
-
-private def RealProtocol.comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y) :
-    RealProtocol X Y Z → RealProtocol X' Y' Z
-  | .output z => .output z
-  | .query a b l r => .query (a ∘ fa) (b ∘ fb) (l.comap fa fb) (r.comap fa fb)
-
-private theorem RealProtocol.run_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
-    (P : RealProtocol X Y Z) (x' : X') (y' : Y') :
-    (P.comap fa fb).run x' y' = P.run (fa x') (fb y') := by
-  induction P with
-  | output _ => rfl
-  | query a b l r ihl ihr =>
-    dsimp only [RealProtocol.comap, RealProtocol.run, Function.comp_apply]
-    split_ifs <;> [exact ihl; exact ihr]
-
-private theorem RealProtocol.depth_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
-    (P : RealProtocol X Y Z) : (P.comap fa fb).depth = P.depth := by
-  induction P with
-  | output _ => rfl
-  | query _ _ _ _ ihl ihr =>
-    dsimp only [RealProtocol.comap, RealProtocol.depth]
-    rw [ihl, ihr]
-
-private theorem RealProtocol.leafCount_comap {X Y X' Y' Z : Type*} (fa : X' → X) (fb : Y' → Y)
-    (P : RealProtocol X Y Z) : (P.comap fa fb).leafCount = P.leafCount := by
-  induction P with
-  | output _ => rfl
-  | query _ _ _ _ ihl ihr =>
-    dsimp only [RealProtocol.comap, RealProtocol.leafCount]
-    rw [ihl, ihr]
 
 /-- Alice's local partial sum of the linear form `a` under bipartition `e : V → X ⊕ Y`. -/
 private def aliceSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (x : X → Bool) : ℤ :=

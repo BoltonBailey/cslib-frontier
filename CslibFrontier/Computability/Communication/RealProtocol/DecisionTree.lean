@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.DecisionTree.Separable
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.RealProtocol
 
 /-!
 # Real communication protocols as comparison trees

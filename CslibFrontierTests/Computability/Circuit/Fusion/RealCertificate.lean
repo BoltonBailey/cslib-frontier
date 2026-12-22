@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests of candidate module)
 
 import CslibFrontier.Computability.Circuit.Fusion.RealCertificate
+import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
 import Mathlib.Tactic.FinCases
 
 /-!

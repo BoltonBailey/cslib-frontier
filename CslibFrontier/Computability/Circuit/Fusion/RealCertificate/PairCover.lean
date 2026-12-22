@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Fusion.RealCertificate.TriangleDag
 public import CslibFrontier.Computability.Circuit.Fusion.Semifilter
-public import CslibFrontier.Logics.Propositional.StabbingPlanes.LowerBounds
+public import CslibFrontier.Computability.Communication.KarchmerWigderson
+public import CslibFrontier.Computability.Communication.RealProtocol
 import CslibFrontier.Computability.Circuit.Fusion.Certificate
 import CslibFrontier.Computability.Communication.Announce
 import Mathlib.Tactic.Linarith
@@ -676,42 +677,6 @@ theorem exists_trianglePairCover_th2_length_one (n : ℕ) :
   rw [hInter] at hInterAcc
   exact w.filter.not_apply_empty hInterAcc
 
-private def protocolOutputs {X Y Z : Type*} [DecidableEq Z] :
-    StabbingPlanes.RealProtocol X Y Z → Finset Z
-  | .output z => {z}
-  | .query _ _ l r => protocolOutputs l ∪ protocolOutputs r
-
-private theorem run_mem_protocolOutputs {X Y Z : Type*} [DecidableEq Z]
-    (P : StabbingPlanes.RealProtocol X Y Z) (x : X) (y : Y) :
-    P.run x y ∈ protocolOutputs P := by
-  induction P with
-  | output z => exact mem_singleton_self z
-  | query a b l r ihl ihr =>
-    dsimp only [StabbingPlanes.RealProtocol.run, protocolOutputs]
-    split_ifs
-    · exact mem_union_left _ ihl
-    · exact mem_union_right _ ihr
-
-private theorem card_protocolOutputs_le {X Y Z : Type*} [DecidableEq Z]
-    (P : StabbingPlanes.RealProtocol X Y Z) :
-    (protocolOutputs P).card ≤ 2 ^ P.depth := by
-  induction P with
-  | output z => simp only [protocolOutputs, card_singleton, StabbingPlanes.RealProtocol.depth,
-      Nat.pow_zero, le_rfl]
-  | query a b l r ihl ihr =>
-    dsimp only [protocolOutputs, StabbingPlanes.RealProtocol.depth]
-    have h1 : 2 ^ l.depth ≤ 2 ^ max l.depth r.depth :=
-      Nat.pow_le_pow_right (by omega) (le_max_left _ _)
-    have h2 : 2 ^ r.depth ≤ 2 ^ max l.depth r.depth :=
-      Nat.pow_le_pow_right (by omega) (le_max_right _ _)
-    calc (protocolOutputs l ∪ protocolOutputs r).card
-        ≤ (protocolOutputs l).card + (protocolOutputs r).card := card_union_le _ _
-      _ ≤ 2 ^ l.depth + 2 ^ r.depth := Nat.add_le_add ihl ihr
-      _ ≤ 2 ^ max l.depth r.depth + 2 ^ max l.depth r.depth := Nat.add_le_add h1 h2
-      _ = 2 ^ (1 + max l.depth r.depth) := by
-        rw [Nat.add_comm 1, Nat.pow_succ]
-        omega
-
 /-- **Tightness of the `+ Nat.clog 2 n` public-leaf overhead on `TH_2^5`**: `TH_2^5` admits a
 `TrianglePairCover` over `ℝ` of length `1`, yet no constant-leaf `RealProtocol` of depth `≤ 2`
 (`≤ 4` leaves) solves `ExceedsAt` on all `5` unique-witness coordinate pairs. -/
@@ -738,9 +703,9 @@ theorem not_exists_realProtocol_depth_le_two_mul_th2 :
             exact hfp ▸ hp pR (List.mem_map.mpr ⟨p, hpZ, rfl⟩) }
     exact ⟨cR, (List.length_map _).trans hcZ⟩
   · rintro ⟨P, hd, hP⟩
-    have hcard : (protocolOutputs P).card ≤ 4 :=
-      (card_protocolOutputs_le P).trans (Nat.pow_le_pow_right (by omega) hd)
-    have hlt5 : (protocolOutputs P).card < (univ : Finset (Fin 5)).card := by
+    have hcard : P.leafSet.card ≤ 4 :=
+      P.card_leafSet_le_two_pow_depth.trans (Nat.pow_le_pow_right (by omega) hd)
+    have hlt5 : P.leafSet.card < (univ : Finset (Fin 5)).card := by
       simp only [card_univ, Fintype.card_fin]
       omega
     obtain ⟨i₀, _, hi₀_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt5
@@ -777,7 +742,7 @@ theorem not_exists_realProtocol_depth_le_two_mul_th2 :
     have hor : P.run x y = i₀ ∨ P.run x y = i₁ := of_decide_eq_true hx_true
     have hnot1 : P.run x y ≠ i₁ := of_decide_eq_false hy_false
     have heq0 : P.run x y = i₀ := hor.resolve_right hnot1
-    exact hi₀_not (heq0 ▸ run_mem_protocolOutputs P x y)
+    exact hi₀_not (heq0 ▸ P.run_mem_leafSet x y)
 
 /-- **Disjoint-fiber necessary condition for `t = 1` covers**: if `c` has length `1` against
 `Semifilter.IsUltra` and every input set containing `x` meets `targetᶜ`, then the single pair's
