@@ -8,10 +8,11 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 
 /-!
-# Key equivocation for deterministic encryption
+# Equivocation of encryption schemes, their products and weighted sums
 -/
 
 register_result "deterministic-key-equivocation" where
@@ -28,3 +29,32 @@ register_result "deterministic-key-equivocation" where
     deterministically to a finite C and decryption inverts encryption for every key. With \
     ciphertext first in the joint law, H(K | C) = H(K) + H(M) − H(C) in bits. C denotes \
     Shannon's E and M denotes Stinson and Paterson's P. No adversary or computational bound."
+
+register_result "product-message-equivocation" where
+  title := "A second encipherment does not decrease the message equivocation"
+  topic := "cryptography"
+  sources := [
+    { paper := Shannon1949Secrecy, theorem := "Theorem 8", locator := "§12, p. 688" }
+  ]
+  theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.msgEquivocation_le_product]
+  scope := "For schemes S from M to C and T from C to D with independent keys, finite M, C and D \
+    and any message PMF, the message equivocation H(M | C) under S is at most H(M | D) under the \
+    product that applies S and then T. Entropies are in bits. Encryption may be randomized, which \
+    includes Shannon's deterministic systems. No adversary or computational bound."
+
+register_result "weighted-sum-equivocation" where
+  title := "The equivocation of a weighted sum lies within H(p) of the average"
+  topic := "cryptography"
+  sources := [
+    { paper := Shannon1949Secrecy, theorem := "Theorem 9", locator := "§12, p. 688" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_mul_msgEquivocation_le_weightedSum,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.msgEquivocation_weightedSum_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_mul_keyEquivocation_le_weightedSum,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.keyEquivocation_weightedSum_le]
+  scope := "For a finite family of schemes on common finite M and C, with finite key types that \
+    may differ, weights p and any message PMF, the equivocation H of the weighted sum satisfies \
+    ∑ pᵢ Hᵢ ≤ H ≤ ∑ pᵢ Hᵢ + H(p) in bits, for the message and for the key. The key of the sum \
+    includes the choice of scheme. Encryption may be randomized. Theorem 9 also states that these \
+    are the best possible limits; that part is not registered."

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 import CslibFrontier.Probability.PMF.Map
@@ -23,6 +24,8 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
   sharp) and the substitution cipher (`2 ≤ L` and `Nontrivial α` both sharp).
 * entropic secrecy and key ambiguity, including randomized encryption, impossible
   observations and the zero and infinite endpoints of unicity distance.
+* the one-bit pad as a weighted sum of two fixed substitutions, which attains the upper bound of
+  Shannon's Theorem 9.
 -/
 
 set_option linter.privateModule false
@@ -239,5 +242,44 @@ example :
   have hcard := Finset.card_le_univ (consistentKeys (fun (_ : Unit) (_ : Unit) (_ : Fin 0) =>
     ()) {()} c)
   rw [spuriousKeyCount_eq, Nat.sub_eq_zero_of_le (by simpa using hcard), Nat.cast_zero, mul_zero]
+
+/-! ### Weighted sums -/
+
+/-- The fair weighted sum of the two fixed substitutions on one bit is the one-time pad. Each
+substitution alone has no message equivocation and the sum has one bit, the entropy of the choice,
+so the term `H(p)` in the upper bound of Shannon's Theorem 9 cannot be dropped. -/
+example :
+    let S (i : Bool) := EncScheme.ofPure (PMF.pure ()) (fun _ m => xor i m) (fun _ c => xor i c)
+      (fun _ m => by simp)
+    let p := uniformOfFintype Bool
+    (∀ i, conditionalEntropy (((S i).jointDist p).map Prod.swap) = 0) ∧
+      conditionalEntropy (((EncScheme.weightedSum p S).jointDist p).map Prod.swap) = 1 := by
+  intro S p
+  have hp : entropy p = 1 := by
+    rw [entropy_uniform, Fintype.card_bool, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num)]
+  have hS (i m : Bool) : (S i).ciphertextDist m = PMF.pure (xor i m) :=
+    (EncScheme.ciphertextDist_ofPure ..).trans (PMF.pure_map _ _)
+  refine ⟨fun i => ?_, ?_⟩
+  · have hj : ((S i).jointDist p).map Prod.swap = p.map fun m => (xor i m, m) := by
+      change (p.bind fun m => ((S i).ciphertextDist m).map (m, ·)).map Prod.swap = _
+      simp only [hS, PMF.pure_map, PMF.map_bind]
+      exact PMF.bind_pure_comp _ _
+    rw [hj, conditionalEntropy, PMF.map_comp, entropy_map_of_injective, entropy_map_of_injective,
+      sub_self]
+    · exact fun a b h => by simpa using h
+    · exact fun a b h => congrArg Prod.snd h
+  · have hc (m : Bool) : (EncScheme.weightedSum p S).ciphertextDist m = p := by
+      rw [EncScheme.ciphertextDist_weightedSum]
+      simp only [hS]
+      ext c
+      rw [PMF.bind_apply, tsum_bool]
+      cases c <;> cases m <;> simp [p]
+    have hj : ((EncScheme.weightedSum p S).jointDist p).map Prod.swap =
+        p.bind fun c => p.map (c, ·) := by
+      change (p.bind fun m => ((EncScheme.weightedSum p S).ciphertextDist m).map (m, ·)).map
+        Prod.swap = _
+      simp only [hc, PMF.map_bind, PMF.map_comp]
+      exact PMF.bind_comm _ _ _
+    rw [hj, conditionalEntropy_bind_pair, ← Finset.sum_mul, sum_toReal, one_mul, hp]
 
 end CslibFrontierTests.Crypto.PerfectSecrecy
