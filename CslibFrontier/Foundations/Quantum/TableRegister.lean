@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Data.Matrix.Block
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 
 /-!
 # A table register indexed by a family of finite types
@@ -105,6 +106,15 @@ def tableOp (x : X) (M : Matrix (W x) (W x) ℂ) : Matrix (Table W) (Table W) �
 theorem tableOp_apply (x : X) (M : Matrix (W x) (W x) ℂ) (T T' : Table W) :
     tableOp x M T T' = if update T x (T' x) = T' then M (T x) (T' x) else 0 :=
   rfl
+
+/-- Taking adjoints commutes with placing an operator on one table cell. -/
+theorem conjTranspose_tableOp (x : X) (M : Matrix (W x) (W x) ℂ) :
+    (tableOp x M)ᴴ = tableOp x Mᴴ := by
+  ext T T'
+  have h : update T x (T' x) = T' ↔ update T' x (T x) = T := by
+    simp only [update_eq_iff, true_and]
+    exact ⟨fun h z hz => (h z hz).symm, fun h z hz => (h z hz).symm⟩
+  simp only [conjTranspose_apply, tableOp_apply, h, apply_ite star, star_zero]
 
 variable [∀ x, Fintype (W x)]
 
@@ -234,7 +244,18 @@ variable [Fintype X] [DecidableEq X] [∀ x, DecidableEq (W x)] [DecidableEq D]
 def onRegister (x : X) (M : Matrix (W x) (W x) ℂ) : Matrix (D × Table W) (D × Table W) ℂ :=
   (1 : Matrix D D ℂ) ⊗ₖ tableOp x M
 
+/-- Adjoining the device identity preserves the adjoint law for a single cell. -/
+theorem conjTranspose_onRegister (x : X) (M : Matrix (W x) (W x) ℂ) :
+    (onRegister (D := D) x M)ᴴ = onRegister x Mᴴ := by
+  rw [onRegister, onRegister, conjTranspose_kronecker, conjTranspose_one, conjTranspose_tableOp]
+
 variable [∀ x, Fintype (W x)] [Fintype D]
+
+/-- A cell operation changes only its table index and leaves the device index fixed. -/
+theorem onRegister_mulVec (x : X) (M : Matrix (W x) (W x) ℂ) (φ : D × Table W → ℂ) (d : D)
+    (T : Table W) :
+    (onRegister x M *ᵥ φ) (d, T) = ∑ v, M (T x) v * φ (d, update T x v) := by
+  rw [onRegister, Cslib.ForMathlib.Matrix.one_kronecker_mulVec_apply, tableOp_mulVec]
 
 theorem onRegister_mul (x : X) (M N : Matrix (W x) (W x) ℂ) :
     onRegister (D := D) x M * onRegister x N = onRegister x (M * N) := by
