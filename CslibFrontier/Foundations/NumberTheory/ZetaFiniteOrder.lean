@@ -27,6 +27,8 @@ Euler–Maclaurin continuation and order-one (`≤ 1`) exponential growth bounds
 * `Cslib.ForMathlib.NumberTheory.norm_riemannZeta_le_of_re_pos`:
   `‖riemannZeta s‖ ≤ 1 + ‖s - 1‖⁻¹ + ‖s‖ / s.re` for `0 < s.re` and `s ≠ 1` (supporting
   Euler–Maclaurin bound, unregistered under `Hadamard1893`).
+* `Cslib.ForMathlib.NumberTheory.norm_cos_pi_half_mul_le_exp`:
+  `‖Complex.cos (Real.pi * w / 2)‖ ≤ Real.exp (Real.pi * |w.im| / 2)`.
 * `Cslib.ForMathlib.NumberTheory.completedRiemannZeta₀_order_one`:
   `∀ ε > 0, ∃ C > 0, ∀ z : ℂ, ‖completedRiemannZeta₀ z‖ ≤ Real.exp (C * (1 + ‖z‖) ^ (1 + ε))`.
 * `Cslib.ForMathlib.NumberTheory.zeta_minus_pole_entire_growth`:
@@ -262,19 +264,17 @@ theorem completedRiemannZeta₀_order_one :
   simpa only [add_zero] using
     hΛ0_bd.trans (four_mul_sq_mul_exp_le_exp_rpow hε le_rfl w z hw_norm_le)
 
-private lemma norm_cos_pi_half_mul_le_exp (w : ℂ) :
-    ‖Complex.cos (Real.pi * w / 2)‖ ≤ Real.exp (2 * ‖w‖) := by
+/-- Vertical growth bound `‖cos (π * w / 2)‖ ≤ exp (π * |w.im| / 2)`. -/
+theorem norm_cos_pi_half_mul_le_exp (w : ℂ) :
+    ‖Complex.cos (Real.pi * w / 2)‖ ≤ Real.exp (Real.pi * |w.im| / 2) := by
   let z : ℂ := Real.pi * w / 2
-  have him : |z.im| ≤ 2 * ‖w‖ := by
-    have him_eq : z.im = Real.pi * w.im / 2 := by
-      simp only [z, Complex.div_ofNat_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
-        zero_mul, add_zero]
-    rw [him_eq, abs_div, abs_mul, abs_of_pos Real.pi_pos, abs_two]
-    nlinarith [Real.pi_lt_four, Complex.abs_im_le_norm w, abs_nonneg w.im, Real.pi_pos]
-  have hexp : ∀ u : ℂ, |u.im| ≤ 2 * ‖w‖ → ‖Complex.exp (u * I)‖ ≤ Real.exp (2 * ‖w‖) :=
-    fun u hu => by
-      rw [Complex.norm_exp, Complex.mul_re, Complex.I_re, Complex.I_im]
-      exact Real.exp_le_exp.mpr ((le_abs_self _).trans (by simpa [abs_neg] using hu))
+  have him : |z.im| = Real.pi * |w.im| / 2 := by
+    simp only [z, Complex.div_ofNat_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
+      zero_mul, add_zero, abs_div, abs_mul, abs_of_pos Real.pi_pos, abs_two]
+  have hexp (u : ℂ) (hu : |u.im| = Real.pi * |w.im| / 2) :
+      ‖Complex.exp (u * I)‖ ≤ Real.exp (Real.pi * |w.im| / 2) := by
+    rw [Complex.norm_exp, Complex.mul_re, Complex.I_re, Complex.I_im]
+    exact Real.exp_le_exp.mpr (by linarith [neg_le_abs u.im])
   rw [Complex.cos, norm_div, Complex.norm_ofNat]
   linarith [norm_add_le (Complex.exp (z * I)) (Complex.exp (-z * I)),
     hexp z him, hexp (-z) (by simpa using him)]
@@ -315,7 +315,8 @@ private lemma norm_mul_riemannZeta_reflected_le
         · exact norm_two_mul_pi_cpow_neg_le_one (by linarith)
         · exact Cslib.ForMathlib.Analysis.SpecialFunctions.Gamma.stirling_bound_re_ge_zero
             (by linarith) hw_norm1
-        · exact norm_cos_pi_half_mul_le_exp w
+        · exact (norm_cos_pi_half_mul_le_exp w).trans (Real.exp_le_exp.mpr (by
+            nlinarith [Real.pi_lt_four, Complex.abs_im_le_norm w, abs_nonneg w.im]))
         · exact norm_riemannZeta_le_two_add_two_norm hw_re hw_sub1
     _ = 4 * (1 + ‖w‖) ^ (2 : ℕ) * Real.exp (‖w‖ * Real.log (1 + ‖w‖) + 2 * ‖w‖) := by
         rw [Real.exp_add]; ring

@@ -8,10 +8,12 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Analysis/SpecialFunctions/CompletedXi.lean`)
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Analysis.Complex.DivisorCanonicalProduct
 public import Mathlib.Analysis.Calculus.LogDeriv
 public import Mathlib.NumberTheory.LSeries.RiemannZeta
 
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -51,6 +53,10 @@ Adapted from `AlexKontorovich/PrimeNumberTheoremAnd` (commit
   `riemannXi (1 - s) = riemannXi s`.
 * `Cslib.ForMathlib.NumberTheory.logDeriv_riemannXi_zero`:
   `logDeriv riemannXi 0 = -completedRiemannZeta₀ 0`.
+* `Cslib.ForMathlib.NumberTheory.analyticOnNhd_riemannZeta_strip`,
+  `Cslib.ForMathlib.NumberTheory.divisorZeroIndex_zeta_mem_strip`, and
+  `Cslib.ForMathlib.NumberTheory.divisorZeroIndex_zeta_eq_zero`: analyticity of `riemannZeta`
+  and strip/zero properties of `DivisorZeroIndex₀ riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}`.
 
 ## References
 
@@ -62,7 +68,7 @@ public section
 
 noncomputable section
 
-open Complex
+open Complex Cslib.ForMathlib.Complex
 
 namespace Cslib.ForMathlib.NumberTheory
 
@@ -123,5 +129,30 @@ theorem logDeriv_riemannXi_zero : logDeriv riemannXi 0 = -completedRiemannZeta�
 
 private example : riemannXi 1 = 1 / 2 := by
   simpa using riemannXi_one_sub 0
+
+/-- `riemannZeta` is analytic on the open critical strip `0 < w.re < 1`. -/
+theorem analyticOnNhd_riemannZeta_strip :
+    AnalyticOnNhd ℂ riemannZeta {w : ℂ | 0 < w.re ∧ w.re < 1} :=
+  analyticOn_riemannZeta.mono fun _ hw h1 => by
+    rw [Set.mem_singleton_iff.mp h1] at hw; norm_num at hw
+
+/-- Every `DivisorZeroIndex₀ riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}` lies strictly inside
+the critical strip `0 < z.re < 1`. -/
+theorem divisorZeroIndex_zeta_mem_strip
+    (p : DivisorZeroIndex₀ riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}) :
+    0 < p.val.re ∧ p.val.re < 1 :=
+  (MeromorphicOn.divisor riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}).supportWithinDomain
+    p.val_mem_support
+
+/-- Every `DivisorZeroIndex₀ riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}` is a zero of
+`riemannZeta`. -/
+theorem divisorZeroIndex_zeta_eq_zero
+    (p : DivisorZeroIndex₀ riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1}) :
+    riemannZeta p.val = 0 := by
+  have hmem := divisorZeroIndex_zeta_mem_strip p
+  have hpos : 0 < MeromorphicOn.divisor riemannZeta {z : ℂ | 0 < z.re ∧ z.re < 1} p.val :=
+    p.divisor_pos
+  rw [divisor_eq_analyticOrderNatAt analyticOnNhd_riemannZeta_strip hmem] at hpos
+  exact apply_eq_zero_of_analyticOrderNatAt_ne_zero (by omega)
 
 end Cslib.ForMathlib.NumberTheory
