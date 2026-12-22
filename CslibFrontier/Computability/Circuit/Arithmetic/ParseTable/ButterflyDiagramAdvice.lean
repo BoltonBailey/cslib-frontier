@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLinkedRecordPath
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
-import CslibFrontier.Foundations.Logic.Function.FoldlUpdate
+import CslibFrontier.Computability.WordRAM.Trace.ContiguousAdvice
 
 /-!
 # Literal initialization of the coefficient program on the butterfly
@@ -57,18 +57,13 @@ theorem literalAdvice_spec {w m : ℕ} (hm : m ≤ 2 ^ w) {mem : ℕ → ℕ}
   · intro e he
     obtain ⟨i, rfl⟩ := List.mem_ofFn.mp he
     exact i.isLt.trans_le hm
-  · have writes : Probe.adviceMemory advice =
-        Function.extend (Fin.val : Fin m → ℕ) (mem ∘ Fin.val) (fun _ => 0) := by
-      dsimp only [advice, literalAdvice, Probe.adviceMemory]
-      apply Cslib.ForMathlib.Function.foldl_ofFn_update_eq_extend _
-        (fun e : Fin (2 ^ (w + 1)) × Fin (2 ^ w) => e.1.val) (fun e => e.2.val)
-      exact Fin.val_injective
-    rw [writes]
-    funext a
-    by_cases ha : a < m
-    · exact Fin.val_injective.extend_apply (mem ∘ Fin.val) (fun _ => 0) (⟨a, ha⟩ : Fin m)
-    · rw [Function.extend_apply' _ _ _ (by rintro ⟨i, rfl⟩; exact ha i.isLt)]
-      exact (zero a (Nat.le_of_not_gt ha)).symm
+  · have addr : advice.map (·.1.val) = List.range advice.length := by
+      apply List.ext_getElem <;> simp [advice, literalAdvice]
+    rw [Probe.adviceMemory_of_range advice addr]
+    funext i
+    by_cases hi : i < m
+    · simp [advice, literalAdvice, hi]
+    · simp [advice, literalAdvice, hi, zero i (Nat.le_of_not_gt hi)]
   · intro i
     simp only [advice, literalAdvice, List.getElem_ofFn]
 
