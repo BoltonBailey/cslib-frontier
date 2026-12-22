@@ -98,8 +98,10 @@ EVALUATION = {
 
 # --- Changed files ------------------------------------------------------------------------------
 
-def git(root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+    )
 
 
 def comparison_base(root: Path, ref: str) -> str:
@@ -109,6 +111,48 @@ def comparison_base(root: Path, ref: str) -> str:
         sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
     base = git(root, "merge-base", resolved.stdout.strip(), "HEAD").stdout.strip()
     return base or resolved.stdout.strip()
+
+
+def changed_lean_files(
+    root: Path,
+    cmp_base: str,
+    directory: str | None = None,
+) -> list[tuple[str, str | None]]:
+    """Return sorted `(current_rel_path, base_rel_path_or_None)` pairs for added, modified,
+    renamed, copied, or untracked `.lean` files relative to `cmp_base` (optionally scoped to
+    `directory`)."""
+    tail = ("--", directory) if directory is not None else ("--",)
+    diff = git(root, "diff", "--no-ext-diff", "-M", "--name-status", "-z", cmp_base, *tail)
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    tokens = diff.stdout.split("\0")
+    entries: dict[str, str | None] = {}
+    i = 0
+    while i < len(tokens) and tokens[i]:
+        status = tokens[i]
+        if status.startswith(("R", "C")):
+            old_path, new_path = tokens[i + 1], tokens[i + 2]
+            i += 3
+            if not new_path.endswith(".lean"):
+                continue
+            entries[new_path] = old_path if status.startswith("R") else None
+        else:
+            path = tokens[i + 1]
+            i += 2
+            if status == "D" or not path.endswith(".lean"):
+                continue
+            entries[path] = None if status == "A" else path
+
+    untracked_args = ("ls-files", "--others", "--exclude-standard", "-z")
+    if directory is not None:
+        untracked_args = (*untracked_args, "--", directory)
+    untracked = git(root, *untracked_args)
+    if untracked.returncode:
+        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
+    for path in untracked.stdout.split("\0"):
+        if path.endswith(".lean"):
+            entries.setdefault(path, None)
+    return sorted(entries.items())
 
 
 def changed_files(root: Path, ref: str) -> tuple[list[str], list[str]]:

@@ -56,7 +56,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from check_changed_files import comparison_base, git as _git  # noqa: E402
+from check_changed_files import changed_lean_files, comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 from check_game_spelling import (  # noqa: E402
     IMPORT_LINE_RE as _IMPORT_LINE_RE,
@@ -242,43 +242,14 @@ class GameAudit:
 
 def changed_crypto_files(root: Path, cmp_base: str) -> tuple[list[tuple[str, str | None]], set[str]]:
     """Return `(changed_crypto_pairs, all_changed_lean_files)` since `cmp_base`."""
-    diff = _git(root, "diff", "--no-ext-diff", "-M", "--name-status", "-z", cmp_base, "--")
-    if diff.returncode:
-        sys.exit(f"git diff failed: {diff.stderr.strip()}")
-    tokens = diff.stdout.split("\0")
-    crypto_entries: dict[str, str | None] = {}
-    all_changed: set[str] = set()
-    i = 0
-    while i < len(tokens) and tokens[i]:
-        status = tokens[i]
-        if status.startswith(("R", "C")):
-            old_path, new_path = tokens[i + 1], tokens[i + 2]
-            i += 3
-            if new_path.endswith(".lean"):
-                all_changed.add(new_path)
-                if new_path.startswith(CRYPTO_DIR + "/"):
-                    is_in_crypto_rename = (
-                        status.startswith("R") and old_path.startswith(CRYPTO_DIR + "/")
-                    )
-                    crypto_entries[new_path] = old_path if is_in_crypto_rename else None
-        else:
-            path = tokens[i + 1]
-            i += 2
-            if status == "D" or not path.endswith(".lean"):
-                continue
-            all_changed.add(path)
-            if path.startswith(CRYPTO_DIR + "/"):
-                crypto_entries[path] = None if status == "A" else path
-
-    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z")
-    if untracked.returncode:
-        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
-    for path in untracked.stdout.split("\0"):
-        if path.endswith(".lean"):
-            all_changed.add(path)
-            if path.startswith(CRYPTO_DIR + "/"):
-                crypto_entries.setdefault(path, None)
-    return sorted(crypto_entries.items()), all_changed
+    all_pairs = changed_lean_files(root, cmp_base)
+    prefix = CRYPTO_DIR + "/"
+    crypto_entries = [
+        (cur, base if base and base.startswith(prefix) else None)
+        for cur, base in all_pairs
+        if cur.startswith(prefix)
+    ]
+    return crypto_entries, {cur for cur, _ in all_pairs}
 
 
 def _is_excluded_crypto_file(rel_path: str) -> bool:

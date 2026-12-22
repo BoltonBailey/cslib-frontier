@@ -55,7 +55,7 @@ _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from check_changed_files import comparison_base, git as _git  # noqa: E402
+from check_changed_files import changed_lean_files, comparison_base, git as _git  # noqa: E402
 import check_encoding_readability as cer  # noqa: E402
 from check_security_premises import write_json  # noqa: E402
 from lean_source import comment_spans, masks  # noqa: E402
@@ -214,39 +214,7 @@ class Finding:
 def changed_crypto_files(root: Path, cmp_base: str) -> list[tuple[str, str | None]]:
     """Return sorted `(current_rel_path, base_rel_path_or_None)` pairs for changed or untracked
     `.lean` files under `CslibFrontier/Crypto/`."""
-    diff = _git(
-        root, "diff", "--no-ext-diff", "-M", "--name-status", "-z",
-        cmp_base, "--", CRYPTO_DIR,
-    )
-    if diff.returncode:
-        sys.exit(f"git diff failed: {diff.stderr.strip()}")
-    tokens = diff.stdout.split("\0")
-    entries: dict[str, str | None] = {}
-    i = 0
-    while i < len(tokens) and tokens[i]:
-        status = tokens[i]
-        if status.startswith(("R", "C")):
-            old_path, new_path = tokens[i + 1], tokens[i + 2]
-            i += 3
-            if not new_path.endswith(".lean"):
-                continue
-            entries[new_path] = old_path if status.startswith("R") else None
-        else:
-            path = tokens[i + 1]
-            i += 2
-            if status == "D" or not path.endswith(".lean"):
-                continue
-            entries[path] = None if status == "A" else path
-
-    untracked = _git(
-        root, "ls-files", "--others", "--exclude-standard", "-z", "--", CRYPTO_DIR
-    )
-    if untracked.returncode:
-        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
-    for path in untracked.stdout.split("\0"):
-        if path.endswith(".lean"):
-            entries.setdefault(path, None)
-    return sorted(entries.items())
+    return changed_lean_files(root, cmp_base, CRYPTO_DIR)
 
 
 def extract_line_comments(text: str) -> dict[int, str]:

@@ -31,39 +31,23 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from pathlib import Path
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-_CI_DIR = str(Path(__file__).resolve().parent / "ci")
-if _CI_DIR not in sys.path:
-    sys.path.insert(0, _CI_DIR)
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+_CI_DIR = str(_SCRIPTS_DIR / "ci")
+for _d in (str(_SCRIPTS_DIR), _CI_DIR):
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
+from check_changed_files import changed_lean_files, comparison_base, git as _git  # noqa: E402
 from select_guide import AmbiguousHeader, parse_header_spans_text  # noqa: E402
 
 FOUNDATIONS_DIR = "CslibFrontier/Foundations"
 ALLOWED_PREFIXES = frozenset({"Foundations", "Init", "Tactic"})
 
 
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
-    )
-
-
 def _path_to_module(rel: str) -> str:
     return rel.removesuffix(".lean").replace("/", ".")
-
-
-def comparison_base(root: Path, ref: str) -> str:
-    """Return the merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
-    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    if resolved.returncode:
-        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
-    commit = resolved.stdout.strip()
-    base = _git(root, "merge-base", commit, "HEAD")
-    if base.returncode == 0 and base.stdout.strip():
-        return base.stdout.strip()
-    return commit
 
 
 def find_downstream_imports(text: str) -> list[tuple[int, str, str]]:
@@ -82,45 +66,8 @@ def find_downstream_imports(text: str) -> list[tuple[int, str, str]]:
 
 def changed_foundations_files(root: Path, cmp_base: str) -> list[tuple[str, str | None]]:
     """Return sorted `(current_rel_path, base_rel_path_or_None)` pairs for changed or untracked
-    `.lean` files under `CslibFrontier/Foundations/`.
-
-    Because the diff is restricted to `CslibFrontier/Foundations`, `R` entries are always renames
-    within `Foundations/` and retain their prior path; files moved in from outside `Foundations/`
-    appear as `A`, and copies (`C`) are likewise treated as newly added (`None`).
-    """
-    diff = _git(
-        root, "diff", "--no-ext-diff", "-M", "--name-status", "-z",
-        cmp_base, "--", FOUNDATIONS_DIR,
-    )
-    if diff.returncode:
-        sys.exit(f"git diff failed: {diff.stderr.strip()}")
-    tokens = diff.stdout.split("\0")
-    entries: dict[str, str | None] = {}
-    i = 0
-    while i < len(tokens) and tokens[i]:
-        status = tokens[i]
-        if status.startswith(("R", "C")):
-            old_path, new_path = tokens[i + 1], tokens[i + 2]
-            i += 3
-            if not new_path.endswith(".lean"):
-                continue
-            entries[new_path] = old_path if status.startswith("R") else None
-        else:
-            path = tokens[i + 1]
-            i += 2
-            if status == "D" or not path.endswith(".lean"):
-                continue
-            entries[path] = None if status == "A" else path
-
-    untracked = _git(
-        root, "ls-files", "--others", "--exclude-standard", "-z", "--", FOUNDATIONS_DIR
-    )
-    if untracked.returncode:
-        sys.exit(f"git ls-files failed: {untracked.stderr.strip()}")
-    for path in untracked.stdout.split("\0"):
-        if path.endswith(".lean"):
-            entries.setdefault(path, None)
-    return sorted(entries.items())
+    `.lean` files under `CslibFrontier/Foundations/`."""
+    return changed_lean_files(root, cmp_base, FOUNDATIONS_DIR)
 
 
 def renamed_library_modules(root: Path, cmp_base: str) -> dict[str, str]:

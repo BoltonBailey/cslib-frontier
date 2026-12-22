@@ -101,6 +101,7 @@ from assumptions_format import (  # noqa: E402
     parse_row_cells,
 )
 import bib_loader  # noqa: E402
+from check_changed_files import comparison_base as _comparison_base, git as _git  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 import results_registry as rr  # noqa: E402
@@ -773,22 +774,6 @@ def _parse_baseline(text: str, label: str) -> dict[str, dict[str, str]]:
 
 def load_baseline(path: Path) -> dict[str, dict[str, str]]:
     return _parse_baseline(path.read_text(encoding="utf-8"), str(path))
-
-
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
-
-
-def _comparison_base(root: Path, ref: str) -> str:
-    """The merge base of `ref` and `HEAD`, or `ref` itself when there is none."""
-    resolved = _git(root, "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
-    if resolved.returncode:
-        sys.exit(f"cannot resolve the comparison base {ref}: {resolved.stderr.strip()}")
-    commit = resolved.stdout.strip()
-    base = _git(root, "merge-base", commit, "HEAD")
-    if base.returncode == 0 and base.stdout.strip():
-        return base.stdout.strip()
-    return commit
 
 
 def _git_show_optional(root: Path, rev: str, rel: str) -> str | None:

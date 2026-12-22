@@ -818,6 +818,37 @@ class ChangedFileTests(unittest.TestCase):
         self.assertEqual(c.changed_files(self.root, "origin/main"),
                          ([], ["CslibFrontierTests/Old.lean"]))
 
+    def test_changed_lean_files_handles_renames_untracked_and_directory_scope(self) -> None:
+        self.write("CslibFrontier/Crypto/A.lean", "theorem a : True := trivial\n")
+        self.write("CslibFrontier/Crypto/Del.lean", "theorem d : True := trivial\n")
+        self.write("CslibFrontier/Other.lean", "theorem o : True := trivial\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "seed lean files")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+        self.git("mv", "CslibFrontier/Crypto/A.lean", "CslibFrontier/Crypto/ARenamed.lean")
+        self.git("rm", "-q", "CslibFrontier/Crypto/Del.lean")
+        self.write("CslibFrontier/Crypto/Untracked.lean", "theorem u : True := trivial\n")
+        self.write("CslibFrontier/Other.lean", "theorem o : True := True.intro\n")
+        self.write("CslibFrontier/Crypto/README.md", "ignored non-lean\n")
+
+        base = c.comparison_base(self.root, "origin/main")
+        self.assertEqual(
+            c.changed_lean_files(self.root, base, "CslibFrontier/Crypto"),
+            [
+                ("CslibFrontier/Crypto/ARenamed.lean", "CslibFrontier/Crypto/A.lean"),
+                ("CslibFrontier/Crypto/Untracked.lean", None),
+            ],
+        )
+        self.assertEqual(
+            c.changed_lean_files(self.root, base),
+            [
+                ("CslibFrontier/Crypto/ARenamed.lean", "CslibFrontier/Crypto/A.lean"),
+                ("CslibFrontier/Crypto/Untracked.lean", None),
+                ("CslibFrontier/Other.lean", "CslibFrontier/Other.lean"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
