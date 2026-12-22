@@ -17,6 +17,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryV
 Extend a residual lane by zeros on the mask, slot and tag coordinates.
 The numbered placement then intertwines input and output translations.
 Restrict the input permutation to obtain an equivalence of owner fibers.
+`shrinkLaneEmbed_add` gives the input shift for a sum of lanes.
+`fiberShift_add` uses `fiberTo` to compare the two routes between owner fibers.
 -/
 
 public section
@@ -28,6 +30,16 @@ open Geometry SixPartyLayout BitString
 /-- A remaining lane as an input lane of a shrinking level, with zero mask, slot and tag bits. -/
 @[expose] def shrinkLaneEmbed (j r : ℕ) (t : BitString r) : BitString (shrinkBits j r) :=
   Fin.append 0 (Fin.append 0 (Fin.append 0 t))
+
+private theorem append_zero_add {α : Type*} [AddZeroClass α] {m k : ℕ} (a b : Fin k → α) :
+    Fin.append (0 : Fin m → α) (a + b) = Fin.append 0 a + Fin.append 0 b := by
+  funext i
+  refine Fin.addCases (fun i => ?_) (fun i => ?_) i <;> simp
+
+/-- The embedding of a remaining lane into a shrinking level is additive. -/
+theorem shrinkLaneEmbed_add (j r : ℕ) (a b : BitString r) :
+    shrinkLaneEmbed j r (a + b) = shrinkLaneEmbed j r a + shrinkLaneEmbed j r b := by
+  simp only [shrinkLaneEmbed, append_zero_add]
 
 /-- Adding an embedded remaining lane translates only the remaining lane of the split. -/
 theorem readShrinkLane_add_embed {j r : ℕ} (t : BitString r) (g : BitString (shrinkBits j r)) :
@@ -109,6 +121,25 @@ theorem fiberEquiv_fiberShift (u : {u // step.place u = v}) :
     (step.fiberEquiv (shiftNum t v) (step.fiberShift t v u)).val =
       shiftOld t (step.fiberEquiv v u).val :=
   step.inputNodes_shiftNum t u.val
+
+/-- Relabel the owner fiber along an equality of target positions. -/
+@[expose] def fiberTo {v v' : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) r} (h : v = v') :
+    {u // step.place u = v} ≃ {u // step.place u = v'} :=
+  Equiv.subtypeEquivRight fun _ => by rw [h]
+
+variable {w v : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) r}
+
+/-- Transporting an owner by two successive lane shifts gives the owner
+obtained by shifting once by the sum, after identifying target positions. -/
+theorem fiberShift_add (a t : BitString r) (hv : shiftNum a w = v)
+    (hv' : shiftNum (a + t) w = shiftNum t v) (u : {u // step.place u = w}) :
+    step.fiberShift t v (step.fiberTo hv (step.fiberShift a w u)) =
+      step.fiberTo hv' (step.fiberShift (a + t) w u) :=
+  Subtype.ext (by
+    change shiftNum (shrinkLaneEmbed j r t) (shiftNum (shrinkLaneEmbed j r a) u.val) =
+      shiftNum (shrinkLaneEmbed j r (a + t)) u.val
+    rw [shrinkLaneEmbed_add]
+    exact Prod.ext rfl (add_assoc _ _ _))
 
 end ShrinkVertexStep
 
