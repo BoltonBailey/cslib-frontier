@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Quadrant
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import CslibFrontier.Foundations.BooleanAnalysis.Degree
 import CslibFrontier.Foundations.BooleanAnalysis.InvarianceNoise
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
 import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 import CslibFrontier.Foundations.Probability.Gaussian.BorellOneDim
@@ -90,6 +91,7 @@ universe u
 namespace Cslib.BitString
 
 open Finset MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.Fintype (expect_mem_Icc)
 open Cslib.ForMathlib.ProbabilityTheory (gaussianNoiseStability_le_gaussianQuadrant)
 open scoped BigOperators NNReal
 
@@ -315,11 +317,6 @@ private theorem cappedDistSq_le_sq_sub {R t y : ℝ} (hR : 0 ≤ R) (hy : y ∈ 
     _ = (t - y) ^ 2 := sq_abs _
 
 /-! ### Cube helpers -/
-
-private theorem expect_mem_Icc {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → Bool) → ℝ}
-    (hf : ∀ x, f x ∈ Icc (0 : ℝ) 1) : 𝔼 x, f x ∈ Icc (0 : ℝ) 1 :=
-  ⟨Finset.expect_nonneg fun x _ => (hf x).1,
-    (Finset.expect_le_expect fun x _ => (hf x).2).trans_eq (Fintype.expect_const 1)⟩
 
 private theorem expect_sub_expect_sq_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
     {f : (ι → Bool) → ℝ}

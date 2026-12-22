@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantFourthDeriv
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
-import CslibFrontier.Foundations.BooleanAnalysis.Variance
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Finset.Expect.Bounds
 import CslibFrontier.Foundations.Data.Finset.Variance
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Direct discrete proof of Majority is Stablest with polynomial influence dependence
@@ -82,16 +79,12 @@ public section
 namespace Cslib.BitString
 
 open Finset ProbabilityTheory Real Set
+open Cslib.ForMathlib.Fintype (expect_mem_Icc)
 open Cslib.ForMathlib.ProbabilityTheory (discreteBorellConst discreteBorellConst_pos
   twoPointBorellDefect_le_mixed_rpow twoPointBorellDefect_le_mixed_zeroKappa)
 open scoped BigOperators
 
 /-! ### Elementary inequalities and `η`-optimization -/
-
-private theorem expect_mem_Icc {ι : Type*} [Fintype ι] [DecidableEq ι] {f : (ι → Bool) → ℝ}
-    (hf : ∀ x, f x ∈ Icc (0 : ℝ) 1) : 𝔼 x, f x ∈ Icc (0 : ℝ) 1 :=
-  ⟨Finset.expect_nonneg fun x _ => (hf x).1,
-    (Finset.expect_le_expect fun x _ => (hf x).2).trans_eq (Fintype.expect_const 1)⟩
 
 private theorem variance_le_quarter_of_mem_Icc {ι : Type*} [Fintype ι] [DecidableEq ι]
     {f : (ι → Bool) → ℝ} (hf : ∀ x, f x ∈ Icc (0 : ℝ) 1) :

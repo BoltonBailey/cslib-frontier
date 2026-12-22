@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Karn Seth
+Authors: Samuel Schlesinger, Karn Seth, Sam McGuire
 -/
 
 module
@@ -29,6 +29,9 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
   sum of the ranks of its diagonal blocks.
 * `Matrix.card_le_rank_of_submatrix_eq_diagonal`: a diagonal submatrix with nonzero diagonal
   bounds the rank from below.
+* `Cslib.ForMathlib.Matrix.card_le_rank_of_diagonal_block` and
+  `Cslib.ForMathlib.Matrix.rank_le_two_mul_card_of_zero_block`: rank bounds from a
+  scalar diagonal block or a zero block.
 * `Cslib.ForMathlib.Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
@@ -305,3 +308,44 @@ theorem rank_submatrix_add_le_of_eq_const {X Y R : Type*} [Field R] [Finite Y]
   · rw [finrank_span_singleton h0]
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+variable {A F : Type*} [Field F]
+
+/-- A nonzero constant diagonal on the distinguished principal block contributes its full
+cardinality to the rank, independently of all other entries. -/
+theorem card_le_rank_of_diagonal_block [Finite A] [DecidableEq A] (M : Matrix A A F)
+    (s : Finset A) {c : F} (hc : c ≠ 0)
+    (h : ∀ a ∈ s, ∀ b ∈ s, M a b = if a = b then c else 0) : s.card ≤ M.rank := by
+  rw [← Fintype.card_coe]
+  refine Matrix.card_le_rank_of_submatrix_eq_diagonal M (fun a : s => a.val) (fun b : s => b.val)
+    (d := fun _ => c) (fun _ => hc) ?_
+  ext a b
+  rw [Matrix.submatrix_apply, h _ a.property _ b.property, Matrix.diagonal_apply]
+  simp only [Subtype.val_inj]
+
+/-- A matrix vanishing outside the rows and columns indexed by `s` has rank at most
+twice their common cardinality. -/
+theorem rank_le_two_mul_card_of_zero_block [Finite A] (M : Matrix A A F) (s : Finset A)
+    (h : ∀ a ∉ s, ∀ b ∉ s, M a b = 0) : M.rank ≤ 2 * s.card := by
+  classical
+  let R : Matrix A A F := Matrix.of fun a b => if a ∈ s then M a b else 0
+  have hR : R.rank ≤ s.card :=
+    Matrix.rank_le_card_of_support_subset R s <|
+      Function.support_subset_iff'.2 fun a ha => funext fun _ => ite_eq_right ha
+  have hC : (M - R).rank ≤ s.card := by
+    rw [← Matrix.rank_transpose]
+    refine Matrix.rank_le_card_of_support_subset _ s <| Function.support_subset_iff'.2 ?_
+    intro b hb
+    funext a
+    change M a b - R a b = 0
+    by_cases ha : a ∈ s
+    · simp [R, ha]
+    · simp [R, ha, h a ha b hb]
+  calc
+    M.rank = (M - R + R).rank := by rw [sub_add_cancel]
+    _ ≤ (M - R).rank + R.rank := Cslib.ForMathlib.Matrix.rank_add_le _ _
+    _ ≤ 2 * s.card := (Nat.add_le_add hC hR).trans_eq (two_mul s.card).symm
+
+end Cslib.ForMathlib.Matrix
