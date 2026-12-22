@@ -28,6 +28,7 @@ initialization pad the trace to the least power of two accommodating it.
 
 ## Main results
 
+* `adviceMemory_fits` bounds all cells and `adviceMemory_zero` describes untouched ones.
 * `eval_adviceTraceCheck` and `size_adviceTraceCheck` give semantics and gate count.
 * `adviceTraceCheck_uniform` generates the circuit code in polynomial time.
 
@@ -56,6 +57,28 @@ theorem readProbe_probeBits {a w : ℕ} (b : Bool) (addr : Fin (2 ^ a)) (v : Fin
 /-- Initialize the blank RAM by the listed advice writes, in order. -/
 @[expose] def adviceMemory {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : ℕ → ℕ :=
   advice.foldl (fun m e => Function.update m e.1.val e.2.val) fun _ => 0
+
+/-- Every cell left by the advice writes fits, including repeated writes. -/
+theorem adviceMemory_fits {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (i : ℕ) :
+    Fits w (adviceMemory advice i) := by
+  induction advice using List.reverseRecOn with
+  | nil => exact fits_zero w
+  | append_singleton xs e ih =>
+    rw [adviceMemory, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Function.update_apply]
+    split
+    · exact e.2.isLt
+    · exact ih
+
+/-- A location that is absent from the advice retains its initial value. -/
+theorem adviceMemory_zero {a w i : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (free : ∀ e ∈ advice, e.1.val ≠ i) : adviceMemory advice i = 0 := by
+  induction advice using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton xs e ih =>
+    rw [adviceMemory, List.foldl_append, List.foldl_cons, List.foldl_nil,
+      Function.update_of_ne (free e (by simp)).symm]
+    exact ih fun z h => free z (by simp [h])
 
 private def depth (s n : ℕ) := Nat.clog 2 (s + n)
 
