@@ -16,11 +16,13 @@ import Cslib.Foundations.Data.Fin.Tuple
 ## Main definitions
 
 * `code` tests one output register after each visit and skips all remaining rows on zero.
+* `initial` sets the verdict to one before the first visit.
 * `Chain` records the executed prefix, its time allowance, the final memory and verdict.
 
 ## Main results
 
 * `exec` charges only the visited prefix. An empty table returns one.
+* `exec_of_budget` uses a public bound on row work and the size of the whole table.
 -/
 
 public section
@@ -42,9 +44,10 @@ def code (link last : Code .exact r) (flag : Fin r) : Code .exact (r + 3) :=
 @[expose] def initial (base count : ℕ) (mem : ℕ → ℕ) : Data (r + 3) :=
   ⟨Fin.append (fun _ : Fin r => 1) ![base, base + r * count, 1], mem⟩
 
-/-- Successful visits continue on the produced graph. The rejecting constructor needs only
-the run of the first rejected row, however many public rows remain. The four natural
-indices are the table base, row count, time allowance and number of rows visited. -/
+/-- Each visited row returns zero for rejection or one for acceptance.
+An accepted row passes its memory to the next visit. A rejected row ends
+the trace without any assumption on later rows. The four natural indices
+are the table base, row count, time allowance and number of rows visited. -/
 inductive Chain (w : ℕ) (link last : Code .exact r) (flag : Fin r) :
     ℕ → ℕ → ℕ → ℕ → (ℕ → ℕ) → (ℕ → ℕ) → Bool → Prop where
   | nil (base : ℕ) (mem : ℕ → ℕ) : Chain w link last flag base 0 0 0 mem mem true
@@ -110,9 +113,7 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
     exact (Function.update_of_ne hfp (z.regs stop) z.regs).trans bit
   | @accept base more cost tail used mem final y answer head yes rest ih =>
     intro x hm hp hs ho _
-    have range (k : ℕ) : base + r * (k + 1) = base + r + r * k := by
-      rw [Nat.mul_succ, Nat.add_comm (r * k), Nat.add_assoc]
-    rw [range used] at fit
+    rw [tableEnd_succ] at fit
     obtain ⟨z, block, zm, zp, zs, zo, bankAt⟩ :=
       RegisterLoop.visit_exec link last x base more cost hr hp hs ho
         (fit.of_le (Nat.le_add_right ..)) (hm.symm ▸ head)
@@ -120,10 +121,30 @@ theorem exec (link last : Code .exact r) (flag : Fin r) {base count cost used : 
     have admitted : ¬(Cond.lt (bank flag) one).Holds z :=
       show ¬z.regs (Fin.castAdd 3 flag) < z.regs one from bit.symm ▸ zo.symm ▸ Nat.lt_irrefl 1
     obtain ⟨u, later, image, verdict⟩ :=
-      ih fit z zm zp (zs.trans (hs.trans (range more))) zo bit
+      ih fit z zm zp (zs.trans (hs.trans (tableEnd_succ ..))) zo bit
     refine ⟨u, (ExecWithin.loop_iter (go hp hs) (block.seq (ExecWithin.branch_neg admitted
       (Cslib.Program.ExecWithin.skip (T := 0)))) later).mono ?_, image, verdict⟩
     rw [Nat.mul_succ]
     omega
+
+/-- A public table bound suffices even if the stopping point depends on private data.
+Only the sum of costs of visited rows needs to be bounded by `budget`. -/
+theorem exec_of_budget {link last : Code .exact r} {flag : Fin r}
+    {base count cost used budget : ℕ} {mem final : ℕ → ℕ} {answer : Bool}
+    (chain : Chain w link last flag base count cost used mem final answer)
+    (work : cost ≤ budget) (fit : Fits w (base + r * count)) :
+    ∃ z, ExecWithin w (code link last flag) (initial base count mem) z
+        (budget + (2 * r + 7) * count + 2) ∧
+      z.mem = final ∧ z.regs (bank flag) = answer.toNat := by
+  have visits : used ≤ count := by
+    clear work fit
+    induction chain with
+    | nil => exact le_rfl
+    | reject => exact Nat.succ_le_succ (Nat.zero_le _)
+    | accept _ _ _ ih => exact Nat.succ_le_succ ih
+  have stop := fit.of_le (Nat.add_le_add_left (Nat.mul_le_mul_left r visits) base)
+  obtain ⟨z, run, result⟩ := exec link last flag chain stop
+  have clock := Nat.add_le_add work (Nat.mul_le_mul_left (2 * r + 7) visits)
+  exact ⟨z, run.mono (Nat.add_le_add_right clock 2), result⟩
 
 end Cslib.WordRAM.RegisterLoop.Decision

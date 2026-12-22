@@ -89,6 +89,11 @@ inductive Chain (w : ℕ) (link last : Code .exact r) :
       (rest : Chain w link last (base + r) more tail y.mem final) :
       Chain w link last base (more + 1) (cost + tail) mem final
 
+/-- Advancing the row cursor and dropping one row leaves the table endpoint unchanged. -/
+theorem tableEnd_succ (base r more : ℕ) :
+    base + r * (more + 1) = base + r + r * more := by
+  rw [Nat.mul_succ, Nat.add_comm (r * more), Nat.add_assoc]
+
 /-- One visit returns the selected result in the low bank and advances the cursor. -/
 theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cost : ℕ)
     {y : Data r} (hr : 0 < r) (hp : x.regs ptr = base)
@@ -99,8 +104,6 @@ theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cos
     ∃ z, ExecWithin w (visit link last) x z (2 * r + 1 + (cost + 2)) ∧ z.mem = y.mem ∧
       z.regs ptr = base + r ∧ z.regs stop = x.regs stop ∧ z.regs one = 1 ∧
       ∀ i, z.regs (Fin.castAdd 3 i) = y.regs i := by
-  have endEq : base + r * (more + 1) = base + r + r * more := by
-    rw [Nat.mul_succ, Nat.add_comm (r * more), Nat.add_assoc]
   have ne (a b : Fin 3) (h : a ≠ b) : Fin.natAdd r a ≠ Fin.natAdd r b :=
     fun eq => h (Fin.natAdd_injective _ _ eq)
   have inj := Fin.castAdd_injective r 3
@@ -130,7 +133,7 @@ theorem visit_exec (link last : Code .exact r) (x : Data (r + 3)) (base more cos
   · simp only [h, ↓reduceIte] at step
     apply (ExecWithin.branch_pos _ step).mono (by omega)
     change u.regs ptr < u.regs stop
-    rw [advance, stopEq, hs, endEq]
+    rw [advance, stopEq, hs, tableEnd_succ]
     exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.pos_of_ne_zero h))
 
 /-- Execute the entire shared-memory chain using a single fixed program and three control
@@ -153,16 +156,16 @@ theorem exec (link last : Code .exact r) {base count cost : ℕ} {mem final : �
     simp [hp, hs]
   | @cons base more cost tail mem final y head rest ih =>
     intro x hm hp hs ho
-    have hrange : base + r * (more + 1) = base + r + r * more := by
-      rw [Nat.mul_succ, Nat.add_comm (r * more), Nat.add_assoc]
+    rw [tableEnd_succ] at fit
     have go : (Cond.lt ptr stop).Holds x := by
       change x.regs ptr < x.regs stop
       rw [hp, hs]
       exact Nat.lt_add_of_pos_right (Nat.mul_pos hr (Nat.zero_lt_succ _))
     obtain ⟨z, run, zm, zp, zs, zo, _⟩ :=
       visit_exec link last x base more cost hr hp hs ho
-        (fit.of_le (by rw [hrange]; omega)) (hm.symm ▸ head)
-    obtain ⟨u, later, um⟩ := ih (hrange ▸ fit) z zm zp (zs.trans (hs.trans hrange)) zo
+        (fit.of_le (Nat.le_add_right ..)) (hm.symm ▸ head)
+    obtain ⟨u, later, um⟩ := ih fit z zm zp
+      (zs.trans (hs.trans (tableEnd_succ ..))) zo
     refine ⟨u, (ExecWithin.loop_iter go run later).mono ?_, um⟩
     rw [Nat.mul_succ]
     omega
