@@ -65,9 +65,9 @@ private def reinspireWitnessKB
     (ksk5A kskNegA : Fin 3 → Negacyclic (ZMod 65537) 4)
     (s : Negacyclic (ZMod 65537) 4) : InspiRING.KeyBundle 4 65537 3 where
   ksk5 := ⟨fun j => ⟨ksk5A j, ksk5A j * s + (2 ^ (j.val * 6) : ZMod 65537) •
-    galoisAutomorph 5 InspiRING.odd_five s + castPoly (reinspireWitnessE5 j)⟩⟩
+    galoisAutomorph 5 odd_five s + castPoly (reinspireWitnessE5 j)⟩⟩
   kskNeg := ⟨fun j => ⟨kskNegA j, kskNegA j * s + (2 ^ (j.val * 6) : ZMod 65537) •
-    galoisAutomorph (2 * 2 ^ 2 - 1) (InspiRING.odd_two_mul_two_pow_sub_one 2) s +
+    galoisAutomorph (2 * 2 ^ 2 - 1) (odd_two_mul_two_pow_sub_one 2) s +
       castPoly (reinspireWitnessENeg j)⟩⟩
 
 private theorem reinspireWitness_isKB
@@ -300,9 +300,9 @@ theorem witness_vReinsPIRe_p7_k2 (a : (c : Fin 3) → Fin 4 → Fin 4 → ZMod 6
     let eNeg : Fin 10 → Negacyclic ℤ 4 := fun _ => Negacyclic.ofCoeffs ![0, 1, 0, -1]
     let kb : InspiRING.KeyBundle 4 65541 10 :=
       { ksk5 := ⟨fun j => ⟨ksk5A j, ksk5A j * s + (2 ^ (j.val * 2) : ZMod 65541) •
-          galoisAutomorph 5 InspiRING.odd_five s + castPoly (e5 j)⟩⟩
+          galoisAutomorph 5 odd_five s + castPoly (e5 j)⟩⟩
         kskNeg := ⟨fun j => ⟨kskNegA j, kskNegA j * s + (2 ^ (j.val * 2) : ZMod 65541) •
-          galoisAutomorph (2 * 2 ^ 2 - 1) (InspiRING.odd_two_mul_two_pow_sub_one 2) s +
+          galoisAutomorph (2 * 2 ^ 2 - 1) (odd_two_mul_two_pow_sub_one 2) s +
             castPoly (eNeg j)⟩⟩ }
     let H := vReinsPIReDigest M D
     let qry := vReinsPIReQuery prm rfl (fun _ => rfl) s kb a (fun _ _ => 1) M γ iStar

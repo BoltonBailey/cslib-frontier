@@ -276,13 +276,6 @@ theorem coeffs_zero_negacyclicRev_mul {R : Type*} [Ring R] {d : ℕ} (hd : d ≠
 
 /-! ### 2-KSK Key Bundle and Galois Trace Chain -/
 
-/-- `5` is odd. -/
-theorem odd_five : Odd (5 : ℕ) := ⟨2, rfl⟩
-
-/-- `2 * 2^m - 1` is odd for every `m : ℕ`. -/
-theorem odd_two_mul_two_pow_sub_one (m : ℕ) : Odd (2 * 2 ^ m - 1) :=
-  ⟨2 ^ m - 1, by have h : 1 ≤ 2 ^ m := Nat.one_le_two_pow; omega⟩
-
 /-- Two-key-switching-key InspiRING key bundle: stores only `ksk5` (for `τ_5`) and `kskNeg`
 (for `τ_{2d - 1}`), which generate `(ZMod (2 * d))ˣ` for `d = 2^m` (`1 ≤ m`). -/
 @[ext]

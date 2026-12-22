@@ -64,8 +64,10 @@ this API.
   `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, coefficient
   ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`, and `ℓ_∞`
   bound preservation (`≤ B`) when `Nat.Coprime k d`.
-* `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`: unique `5^e * (-1)^s` decomposition modulo `2 * d`
-  for `d = 2 ^ m`, `1 ≤ m`.
+* `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`, `Cslib.Crypto.RLWE.zmod_five_pow_halfDim_eq_one`,
+  `Cslib.Crypto.RLWE.fin_eq_of_two_mul_add_one_zmod`: unique `5^e * (-1)^s` decomposition modulo
+  `2 * d`, order-dividing identity `5 ^ (2 ^ m / 2) = 1`, and injectivity of `j ↦ 2 * j + 1` in
+  `ZMod (2 * d)`.
 * `Cslib.Crypto.RLWE.halfTrace_cancel`, `Cslib.Crypto.RLWE.halfTrace_cancel_of_support`:
   single-step half-trace coefficient doubling and annihilation.
 * `Cslib.Crypto.RLWE.sum_galoisAutomorph_eq_const`,
@@ -407,6 +409,32 @@ private theorem orderOf_unitFive_eq_half {m : ℕ} (hm : 1 ≤ m) :
     2 ^ m / 2 = orderOf (ZMod.unitFive (n := m + 1)) := by
   rw [ZMod.orderOf_unitFive, two_pow_div_two_eq hm, show m + 1 - 2 = m - 1 by omega]
 
+/-- For `1 ≤ m`, the half-dimension `2 ^ m / 2` is positive. -/
+theorem halfDim_pos {m : ℕ} (hm : 1 ≤ m) : 0 < 2 ^ m / 2 := by
+  have : 2 ≤ 2 ^ m := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hm)
+  omega
+
+/-- For `1 ≤ m`, `5 ^ (2 ^ m / 2) = 1` in `ZMod (2 * 2 ^ m)`. -/
+theorem zmod_five_pow_halfDim_eq_one {m : ℕ} (hm : 1 ≤ m) :
+    (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2) = 1 := by
+  have hpow : (5 : ZMod (2 ^ (m + 1))) ^ (2 ^ m / 2) = 1 := by
+    have h := congrArg Units.val (pow_orderOf_eq_one (ZMod.unitFive (n := m + 1)))
+    simpa only [← orderOf_unitFive_eq_half hm, Units.val_pow_eq_pow_val, Units.val_one,
+      ZMod.coe_unitFive] using h
+  simpa only [map_pow, map_ofNat, map_one] using
+    congrArg (ZMod.ringEquivCongr (two_mul_two_pow_eq m).symm) hpow
+
+/-- Injectivity of `j ↦ 2 * j + 1` in `ZMod (2 * d)` for `j : Fin d`. -/
+theorem fin_eq_of_two_mul_add_one_zmod {d : ℕ} {i j : Fin d}
+    (h : ((2 * i.val + 1 : ℕ) : ZMod (2 * d)) = ((2 * j.val + 1 : ℕ) : ZMod (2 * d))) :
+    i = j := by
+  have : NeZero (2 * d) := ⟨by have := i.isLt; omega⟩
+  have hv := congrArg ZMod.val h
+  rw [ZMod.val_natCast, ZMod.val_natCast,
+    Nat.mod_eq_of_lt (show 2 * i.val + 1 < 2 * d by omega),
+    Nat.mod_eq_of_lt (show 2 * j.val + 1 < 2 * d by omega)] at hv
+  exact Fin.ext (by omega)
+
 private theorem orderOf_neg_one_two_pow {m : ℕ} (hm : 1 ≤ m) :
     2 = orderOf (-1 : (ZMod (2 ^ (m + 1)))ˣ) := by
   have h4 : 4 ≤ 2 ^ (m + 1) :=
@@ -586,13 +614,19 @@ theorem sum_galoisAutomorph_eq_const {R : Type*} [CommRing R] (m : ℕ)
           Fintype.card_fin, Algebra.algebraMap_eq_smul_one]
         rw [← Nat.cast_smul_eq_nsmul R, smul_comm, Nat.cast_pow, Nat.cast_ofNat]
 
+/-- `5` is odd. -/
+theorem odd_five : Odd (5 : ℕ) := ⟨2, rfl⟩
+
+/-- `2 * d - 1` is odd whenever `d ≠ 0`. -/
+theorem odd_two_mul_sub_one {d : ℕ} (hd : d ≠ 0) : Odd (2 * d - 1) := ⟨d - 1, by omega⟩
+
+/-- `2 * 2 ^ m - 1` is odd for every `m : ℕ`. -/
+theorem odd_two_mul_two_pow_sub_one (m : ℕ) : Odd (2 * 2 ^ m - 1) :=
+  odd_two_mul_sub_one (Nat.two_pow_pos m).ne'
+
 /-- Every product `5^e * (2 * 2^m - 1)^s` is odd. -/
-theorem odd_five_pow_mul_neg_pow (m e s : ℕ) : Odd (5 ^ e * (2 * 2 ^ m - 1) ^ s) := by
-  have h5 : Odd (5 ^ e) := Odd.pow ⟨2, rfl⟩
-  have hneg : Odd (2 * 2 ^ m - 1) := by
-    have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
-    exact ⟨2 ^ m - 1, by omega⟩
-  exact h5.mul (Odd.pow hneg)
+theorem odd_five_pow_mul_neg_pow (m e s : ℕ) : Odd (5 ^ e * (2 * 2 ^ m - 1) ^ s) :=
+  (Odd.pow odd_five).mul (Odd.pow (odd_two_mul_two_pow_sub_one m))
 
 /-- Factored Galois trace identity for `d = 2^m` (`1 ≤ m`): summing `τ_{5^e * (2d - 1)^s}` over
 `(e, s) ∈ Fin (d / 2) × Fin 2` equals the full Galois trace `(d : R) • p_0`. -/
@@ -612,11 +646,9 @@ theorem sum_galoisAutomorph_five_neg_eq_const {R : Type*} [CommRing R] {m : ℕ}
   have htoUnit_bij : Function.Bijective toUnit := by
     refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨?_, ?_⟩
     · intro j₁ j₂ h
-      have hval := congrArg (fun u : (ZMod (2 * 2 ^ m))ˣ => (u : ZMod (2 * 2 ^ m)).val) h
-      simp only [toUnit, ZMod.coe_unitOfCoprime, ZMod.val_natCast,
-        Nat.mod_eq_of_lt (show 2 * j₁.val + 1 < 2 * 2 ^ m by omega),
-        Nat.mod_eq_of_lt (show 2 * j₂.val + 1 < 2 * 2 ^ m by omega)] at hval
-      exact Fin.ext (by omega)
+      have hcoe := congrArg (fun u : (ZMod (2 * 2 ^ m))ˣ => (u : ZMod (2 * 2 ^ m))) h
+      simp only [toUnit, ZMod.coe_unitOfCoprime] at hcoe
+      exact fin_eq_of_two_mul_add_one_zmod hcoe
     · rw [Fintype.card_fin, ZMod.card_units_eq_totient, two_mul_two_pow_eq,
         Nat.totient_prime_pow_succ Nat.prime_two]
       simp

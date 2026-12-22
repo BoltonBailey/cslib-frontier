@@ -13,7 +13,6 @@ public import Mathlib.Analysis.Complex.Basic
 
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
-import Mathlib.RingTheory.ZMod.UnitsCyclic
 
 /-!
 # CKKS Slot-Ordered Canonical Embedding and Approximate Encoding
@@ -79,21 +78,10 @@ open Cslib Cslib.Negacyclic Cslib.Crypto Cslib.Crypto.RLWE
 
 /-! ### Slot-Ordered Primitive `2d`-th Roots and Canonical Embedding -/
 
-/-- For `1 ≤ m`, the slot count `2 ^ m / 2` is positive. -/
-theorem halfDim_pos {m : ℕ} (hm : 1 ≤ m) : 0 < 2 ^ m / 2 := by
-  have : 2 ≤ 2 ^ m := (by decide : 2 = 2 ^ 1).trans_le (Nat.pow_le_pow_right (by decide) hm)
-  omega
-
 /-- For `1 ≤ m`, `2 * (2 ^ m / 2) = 2 ^ m`. -/
 private theorem two_mul_halfDim {m : ℕ} (hm : 1 ≤ m) : 2 * (2 ^ m / 2) = 2 ^ m := by
   obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
   rw [pow_succ', Nat.mul_div_right _ (by decide)]
-
-/-- `5` is odd. -/
-theorem odd_five : Odd 5 := ⟨2, rfl⟩
-
-/-- `2 * d - 1` is odd whenever `d ≠ 0`. -/
-theorem odd_two_mul_sub_one {d : ℕ} (hd : d ≠ 0) : Odd (2 * d - 1) := ⟨d - 1, by omega⟩
 
 /-- The `j`-th CKKS slot-ordered primitive `2d`-th root of unity
 `ζ_j = exp(i * π * 5^j / d)`. -/
@@ -167,20 +155,6 @@ private theorem exp_eq_of_int_modEq {d : ℕ} {a b : ℤ} (hd : d ≠ 0)
         _ = (k : ℂ) * (2 * Real.pi * Complex.I) := by field_simp [hdC]
     linear_combination hsub
   rw [hdiff, Complex.exp_add, Complex.exp_intCast_mul, Complex.exp_two_pi_mul_I, one_zpow, mul_one]
-
-private theorem zmod_five_pow_halfDim_eq_one {m : ℕ} (hm : 1 ≤ m) :
-    (5 : ZMod (2 * 2 ^ m)) ^ (2 ^ m / 2) = 1 := by
-  have hpow : 2 * 2 ^ m = 2 ^ (m + 1) := by rw [pow_succ']
-  have hhalf : 2 ^ m / 2 = 2 ^ (m + 1 - 2) := by
-    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [pow_succ', Nat.mul_div_right _ (by decide), show m' + 1 + 1 - 2 = m' by omega]
-  have hu : (ZMod.unitFive (n := m + 1)) ^ (2 ^ m / 2) = 1 := by
-    rw [← show orderOf (ZMod.unitFive (n := m + 1)) = 2 ^ m / 2 by
-      rw [ZMod.orderOf_unitFive, hhalf], pow_orderOf_eq_one]
-  have h5 : (5 : ZMod (2 ^ (m + 1))) ^ (2 ^ m / 2) = 1 := by
-    simpa only [Units.val_pow_eq_pow_val, Units.val_one, ZMod.coe_unitFive] using
-      congrArg (fun u : (ZMod (2 ^ (m + 1)))ˣ => (u : ZMod (2 ^ (m + 1)))) hu
-  simpa only [map_pow, map_ofNat, map_one] using congrArg (ZMod.ringEquivCongr hpow.symm) h5
 
 /-- Raising `root (2 ^ m) j` to the `5 ^ r`-th power advances the slot index by `r`
 modulo `2 ^ m / 2`. -/
@@ -499,11 +473,9 @@ theorem parseval {m : ℕ} (hm : 1 ≤ m) (p : Negacyclic ℝ (2 ^ m)) :
       exact (Nat.coprime_two_right.mpr ⟨j.val, rfl⟩).pow_right (m + 1))
   have htoUnit_bij : Function.Bijective toUnit :=
     (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun j₁ j₂ h => by
-      have hval := congrArg (fun u : (ZMod (2 * 2 ^ m))ˣ => (u : ZMod (2 * 2 ^ m)).val) h
-      simp only [toUnit, ZMod.coe_unitOfCoprime, ZMod.val_natCast,
-        Nat.mod_eq_of_lt (show 2 * j₁.val + 1 < 2 * 2 ^ m by omega),
-        Nat.mod_eq_of_lt (show 2 * j₂.val + 1 < 2 * 2 ^ m by omega)] at hval
-      exact Fin.ext (by omega), by
+      have hcoe := congrArg (fun u : (ZMod (2 * 2 ^ m))ˣ => (u : ZMod (2 * 2 ^ m))) h
+      simp only [toUnit, ZMod.coe_unitOfCoprime] at hcoe
+      exact fin_eq_of_two_mul_add_one_zmod hcoe, by
       rw [Fintype.card_fin, ZMod.card_units_eq_totient,
         show 2 * 2 ^ m = 2 ^ (m + 1) by rw [pow_succ'],
         Nat.totient_prime_pow_succ Nat.prime_two]; simp⟩

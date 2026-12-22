@@ -33,10 +33,11 @@ integer representative and the resulting triangle inequalities.
   `(z : ZMod m).val`.
 * `ZMod.sum_range_eq_sum_zmod`: a sum over `List.range m` is a sum over `ZMod m`.
 * `ZMod.unitOfCoprime_val`: recovery of a unit from its canonical residue.
-* `ZMod.abs_valMinAbs_intCast_le`, `Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le`,
-  `Cslib.ForMathlib.ZMod.abs_valMinAbs_sum_le`:
+* `ZMod.abs_valMinAbs_intCast_le`, `Cslib.ForMathlib.ZMod.valMinAbs_intCast_of_two_mul_abs_lt`,
+  `Cslib.ForMathlib.ZMod.abs_valMinAbs_sub_le`, `Cslib.ForMathlib.ZMod.abs_valMinAbs_sum_le`:
   the centered representative of an integer modulo `q` has no greater magnitude than that integer,
-  and satisfies difference and finite-sum triangle inequalities.
+  recovers integers with `2 * |x| < n`, and satisfies difference and finite-sum triangle
+  inequalities.
 
 ## References
 
@@ -103,6 +104,17 @@ theorem abs_valMinAbs_intCast_le {q : ℕ} [NeZero q] (z : ℤ) :
 end ZMod
 
 namespace Cslib.ForMathlib.ZMod
+
+/-- If `2 * |x| < n`, then the centered representative `(x : ZMod n).valMinAbs` equals `x`. -/
+theorem valMinAbs_intCast_of_two_mul_abs_lt {n : ℕ} {x : ℤ} (hx : 2 * |x| < (n : ℤ)) :
+    (x : ZMod n).valMinAbs = x := by
+  have : NeZero n := ⟨by have := abs_nonneg x; omega⟩
+  refine (ZMod.valMinAbs_spec _ _).mpr ⟨rfl, Set.mem_Ioc.mpr ?_⟩
+  rcases le_or_gt 0 x with h | h
+  · rw [abs_of_nonneg h] at hx
+    omega
+  · rw [abs_of_neg h] at hx
+    omega
 
 /-- Difference triangle inequality for centered `ℓ_∞` representatives in `ZMod q`. -/
 theorem abs_valMinAbs_sub_le {q : ℕ} (a b : ZMod q) :

@@ -221,9 +221,9 @@ private theorem buildKeyBundleWord_eq {m q b_dec ℓ : ℕ} [NeZero q]
     (s : Negacyclic (ZMod q) (2 ^ m)) (kskA2 e2 : Fin 2 → Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) :
     let kb : InspiRING.KeyBundle (2 ^ m) q ℓ :=
       { ksk5 := ⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * b_dec) : ZMod q) •
-          galoisAutomorph 5 InspiRING.odd_five s + e2 0 j⟩⟩
+          galoisAutomorph 5 odd_five s + e2 0 j⟩⟩
         kskNeg := ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * b_dec) : ZMod q) •
-          galoisAutomorph (2 * 2 ^ m - 1) (InspiRING.odd_two_mul_two_pow_sub_one m) s + e2 1 j⟩⟩ }
+          galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) s + e2 1 j⟩⟩ }
     buildKeyBundleWord (2 ^ m) q b_dec ℓ (polyResidues s.coeffs)
         (List.ofFn fun k => List.ofFn fun j => polyResidues (kskA2 k j).coeffs)
         (List.ofFn fun k => List.ofFn fun j => polyResidues (e2 k j).coeffs) =
@@ -231,8 +231,8 @@ private theorem buildKeyBundleWord_eq {m q b_dec ℓ : ℕ} [NeZero q]
   dsimp only [buildKeyBundleWord, InspiRING.encodeKeyBundle]; congr 1
   simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, show 0 < 2 by decide,
     show 1 < 2 by decide, ↓reduceDIte, Option.getD_some,
-    buildKskResidues_eq (Nat.two_pow_pos m).ne' InspiRING.odd_five,
-    buildKskResidues_eq (Nat.two_pow_pos m).ne' (InspiRING.odd_two_mul_two_pow_sub_one m)]
+    buildKskResidues_eq (Nat.two_pow_pos m).ne' odd_five,
+    buildKskResidues_eq (Nat.two_pow_pos m).ne' (odd_two_mul_two_pow_sub_one m)]
   apply List.ext_getElem (by simp) fun k hk _ => ?_
   have hk2 : k < 2 := by simpa using hk
   interval_cases k <;>
@@ -515,9 +515,9 @@ private def encKeyBundleOfCoeffs (bDec : ℕ) {m q ℓ : ℕ} (s : Negacyclic (Z
     (kskA2 e2 : Fin 2 → Fin ℓ → Negacyclic (ZMod q) (2 ^ m)) : List Bool :=
   InspiRING.encodeKeyBundle
     ⟨⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * bDec) : ZMod q) •
-        galoisAutomorph 5 InspiRING.odd_five s + e2 0 j⟩⟩,
+        galoisAutomorph 5 odd_five s + e2 0 j⟩⟩,
      ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * bDec) : ZMod q) •
-        galoisAutomorph (2 * 2 ^ m - 1) (InspiRING.odd_two_mul_two_pow_sub_one m) s +
+        galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) s +
           e2 1 j⟩⟩⟩
 
 private theorem closeTo_sampleKeyBundleWord (F : ReInsPIReFamily) [∀ κ, NeZero (F.q κ)] (κ : ℕ)
@@ -860,9 +860,9 @@ private theorem mem_support_reinspireQuerySamp (F : ReInsPIReFamily) (N κ : ℕ
     support_replicate_choose (fun _ => mem_support_sampleCbdResidue) heL
   let kb : InspiRING.KeyBundle (F.d κ) (F.q κ) (F.ℓ κ) :=
     ⟨⟨fun j => ⟨kskA2 0 j, kskA2 0 j * s + (2 ^ (j.val * F.bDec κ) : ZMod (F.q κ)) •
-        galoisAutomorph 5 InspiRING.odd_five s + castPoly (e2 0 j)⟩⟩,
+        galoisAutomorph 5 odd_five s + castPoly (e2 0 j)⟩⟩,
      ⟨fun j => ⟨kskA2 1 j, kskA2 1 j * s + (2 ^ (j.val * F.bDec κ) : ZMod (F.q κ)) •
-        galoisAutomorph (2 * 2 ^ F.m κ - 1) (InspiRING.odd_two_mul_two_pow_sub_one (F.m κ)) s +
+        galoisAutomorph (2 * 2 ^ F.m κ - 1) (odd_two_mul_two_pow_sub_one (F.m κ)) s +
           castPoly (e2 1 j)⟩⟩⟩
   have hkb_w := buildKeyBundleWord_eq (b_dec := F.bDec κ) s kskA2 (fun k j => castPoly (e2 k j))
   rw [hsL_eq, hkskA2_eq, he2_eq] at hkb_w

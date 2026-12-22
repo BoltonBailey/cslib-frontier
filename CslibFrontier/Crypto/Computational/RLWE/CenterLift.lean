@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
 public import Mathlib.Data.ZMod.ValMinAbs
 
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -78,15 +79,7 @@ theorem centerLiftPoly_castPoly_eq {d q : ℕ} {v : Negacyclic ℤ d}
     centerLiftPoly (castPoly (q := q) v) = v := by
   ext i
   simp only [coeffs_centerLiftPoly, coeffs_mapPoly, eq_intCast]
-  have hvi := hv i
-  have hq : 0 < q := by have := abs_nonneg (v.coeffs i); omega
-  have : NeZero q := ⟨hq.ne'⟩
-  refine (ZMod.valMinAbs_spec _ _).mpr ⟨rfl, Set.mem_Ioc.mpr ?_⟩
-  rcases le_or_gt 0 (v.coeffs i) with h | h
-  · rw [abs_of_nonneg h] at hvi
-    omega
-  · rw [abs_of_neg h] at hvi
-    omega
+  exact Cslib.ForMathlib.ZMod.valMinAbs_intCast_of_two_mul_abs_lt (hv i)
 
 /-- Two integer polynomials with equal reductions modulo `m` differ by a multiple of `m`. -/
 theorem exists_quot_of_castPoly_eq {d : ℕ} (m : ℕ) (p₁ p₂ : Negacyclic ℤ d)

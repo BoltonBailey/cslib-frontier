@@ -322,7 +322,9 @@ theorem negacyclicCRTEquiv_smul {m q : ℕ} [Fact q.Prime]
       exact Nat.mod_lt _ (by omega)
     omega⟩
 
-private theorem two_mul_slotPerm_add_one (d k : ℕ) (hk : Odd k) (j : Fin d) :
+/-- Characterization of `slotPerm`: for odd `k`,
+`2 * (slotPerm d k j).val + 1 = ((2 * j.val + 1) * k) % (2 * d)`. -/
+theorem two_mul_slotPerm_add_one (d k : ℕ) (hk : Odd k) (j : Fin d) :
     2 * (slotPerm d k j).val + 1 = ((2 * j.val + 1) * k) % (2 * d) := by
   have hodd : Odd ((2 * j.val + 1) * k) := (odd_two_mul_add_one j.val).mul hk
   have hmod2 : (((2 * j.val + 1) * k) % (2 * d)) % 2 = 1 := by
@@ -390,15 +392,8 @@ theorem galois_transitive_on_slots (m : ℕ) :
     change Units.val (ui * u) = _
     rw [hmul]
     exact ZMod.coe_unitOfCoprime (2 * j.val + 1) hcop_j
-  have hval := congrArg ZMod.val hprod_zmod
-  have hjlt : 2 * j.val + 1 < 2 * 2 ^ m := by
-    have hj := j.isLt
-    omega
-  rw [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt hjlt] at hval
-  ext
-  change (((2 * i.val + 1) * k) % (2 * 2 ^ m)) / 2 = j.val
-  rw [hval]
-  omega
+  apply fin_eq_of_two_mul_add_one_zmod
+  rw [two_mul_slotPerm_add_one _ k hk_odd i, ZMod.natCast_mod, hprod_zmod]
 
 private def galoisInvExp (m k : ℕ) (hk : Odd k) : ℕ :=
   have : NeZero (2 * 2 ^ m) := neZero_two_mul_two_pow m
