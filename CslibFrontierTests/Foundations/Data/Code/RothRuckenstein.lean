@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
+import CslibFrontier.Computability.PolyTime.FieldOps.RothRuckenstein
 import CslibFrontier.Foundations.Data.Code.Sudan.Compute
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
@@ -30,6 +31,10 @@ Exercises `CslibFrontier.Foundations.Data.Code.RothRuckenstein` via ordinary `mo
    2-bit bent function `β ↦ β 0 && β 1`.
 6. **Non-vacuity of `mem_rsHadamardSudanRoots`:** instantiates the concatenated Reed–Solomon ∘
    Hadamard theorem on `GaloisField 2 8` (`w = 8`, `k_rs = 1`, `M = 2`).
+7. **Executable `FieldOps` root-finding:** evaluates `Cslib.FieldOps.rrRoots` over `zmodBinOps`
+   (`F_7`, `F_5`, `F_2`), instantiates `Lawful.eval_eq_zero_of_mem_rrRoots`,
+   `Lawful.exists_mem_rrRoots_of_eval_eq_zero`, and `Lawful.mem_map_nodeEnum`, and shows each
+   hypothesis (`hnodup`, `1 ≤ s`, `hQ`, `hfull`, primality) is needed on a concrete instance.
 -/
 
 set_option linter.privateModule false
@@ -405,5 +410,78 @@ example :
     exact List.eq_nil_of_length_eq_zero (by simpa using hlen)
 
 end SudanComputeTests
+
+/-! ### 7. Executable `FieldOps` Roth–Ruckenstein over `zmodBinOps` -/
+
+section FieldOpsTests
+
+open Cslib.FieldOps
+
+-- Over `F_7`: `Y - (1 + 2X)` has the unique root `[1, 2]`, non-normalized coefficients agree,
+-- `(Y - (1 + 2X))(Y - (3 + 4X))` has both roots, a repeated root is listed once, and a table
+-- representing `0` yields `[]`.
+example :
+    (zmodBinOps 7).rrRoots (List.range 7) [[6, 5], [1]] 2 = [[1, 2]] ∧
+    (zmodBinOps 7).rrRoots (List.range 7) [[13, 12], [8]] 2 = [[1, 2]] ∧
+    (zmodBinOps 7).rrRoots (List.range 7) [[3, 3, 1], [3, 1], [1]] 2 = [[1, 2], [3, 4]] ∧
+    (zmodBinOps 7).rrRoots (List.range 7) [[1, 4, 4], [5, 3], [1]] 2 = [[1, 2]] ∧
+    (zmodBinOps 7).rrRoots (List.range 7) [[0, 7], [7, 0]] 2 = [] := by
+  decide
+
+-- Over `F_5`: `X(Y - (2 + 3X))(Y - (4 + X))` exercises initial `xVal = 1` stripping, the `k = 0`
+-- boundary returns `[[]]` exactly for `Y`, and `p = 2` exercises characteristic 2.
+example :
+    (zmodBinOps 5).rrRoots (List.range 5) [[0, 3, 4, 3], [0, 4, 1], [0, 1]] 2 = [[2, 3], [4, 1]] ∧
+    (zmodBinOps 5).rrRoots (List.range 5) [[1, 2], [3, 4]] 0 = [] ∧
+    (zmodBinOps 5).rrRoots (List.range 5) [[0], [1]] 0 = [[]] ∧
+    (zmodBinOps 2).rrRoots (List.range 2) [[1, 1], [1]] 2 = [[1, 1]] := by
+  decide
+
+-- Unconditional soundness and `nodeEnum` completeness on `Q = Y - (1 + 2X)` over `F_5`.
+example :
+    (bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) [[4, 3], [1]]).eval
+      (ofCoeffList ([1, 2].map (Nat.cast : ℕ → ZMod 5))) = 0 ∧
+    ∃ cs ∈ (zmodBinOps 5).rrRoots ((zmodBinOps 5).nodeEnum 5) [[4, 3], [1]] 2,
+      cs.length = 2 ∧
+        ofCoeffList (cs.map (Nat.cast : ℕ → ZMod 5)) =
+          ofCoeffList ([1, 2].map (Nat.cast : ℕ → ZMod 5)) := by
+  have hL := zmodBinOps_lawful (p := 5)
+  have hQ : bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) [[4, 3], [1]] ≠ 0 := fun h0 => by
+    have h1 : ((bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) [[4, 3], [1]]).coeff 1).coeff 0 = 0 := by
+      rw [h0, coeff_zero, coeff_zero]
+    rw [coeff_coeff_bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) 0 Nat.cast_zero] at h1
+    revert h1
+    decide
+  obtain ⟨-, hdeg, heval⟩ := hL.eval_eq_zero_of_mem_rrRoots (enum := List.range 5)
+    (Q := [[4, 3], [1]]) (k := 2) (cs := [1, 2]) (by decide)
+  exact ⟨heval,
+    hL.exists_mem_rrRoots_of_eval_eq_zero (hL.mem_map_nodeEnum (ZMod.card 5)) hQ hdeg heval⟩
+
+-- Dropping `hnodup` from `Lawful.length_rrLevels_le`: the duplicated candidate list `[0, 0]` gives
+-- two frontier nodes for `Q = Y`, whose `Y`-degree is at most `1`.
+example : (bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) [[], [1]]).natDegree <
+    ((zmodBinOps 5).rrLevels [0, 0] [[], [1]] 1).length :=
+  (natDegree_bivariateOfCoeffs_le _ _).trans_lt (by decide)
+
+-- Dropping `1 ≤ s` from `Lawful.length_rrLevels_le`: the constant `Q = 1` has `Y`-degree `0` but
+-- a one-node frontier at `s = 0`.
+example : (bivariateOfCoeffs (Nat.cast : ℕ → ZMod 5) [[1]]).natDegree <
+    ((zmodBinOps 5).rrLevels (List.range 5) [[1]] 0).length :=
+  (natDegree_bivariateOfCoeffs_le _ _).trans_lt (by decide)
+
+-- Dropping `hQ` from `Lawful.mem_rrRoots_iff`: tables representing `0` (here `[[5]]` over `F_5`)
+-- vanish at every `P` but return no roots; dropping `hfull`: the candidate list `[0]` misses the
+-- root `[1, 2]` of `Y - (1 + 2X)`.
+example :
+    (zmodBinOps 5).rrRoots (List.range 5) [[5]] 1 = [] ∧
+    (zmodBinOps 5).rrRoots [0] [[4, 3], [1]] 2 = [] := by
+  decide
+
+-- Dropping primality (`hLaw` / `hp_prime`): over `ZMod 4`, `Q = 2Y` doubles its frontier at every
+-- level, so the frontier is not bounded by the `Y`-degree.
+example : ((zmodBinOps 4).rrLevels (List.range 4) [[], [2]] 3).length = 8 := by
+  decide
+
+end FieldOpsTests
 
 end CslibFrontierTests.Foundations.Data.Code.RothRuckenstein

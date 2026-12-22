@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Algebra.Polynomial.Bivariate
+public import Mathlib.Algebra.Polynomial.CoeffList
 public import Mathlib.Algebra.Polynomial.Roots
 import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
@@ -137,6 +138,11 @@ noncomputable def xVal (Q : F[X][Y]) : ℕ :=
     (Q.support.image fun j => (Q.coeff j).natTrailingDegree).min' (h.image _)
   else 0
 
+@[simp]
+theorem xVal_zero : xVal (0 : F[X][Y]) = 0 := by
+  classical
+  simp [xVal]
+
 private theorem xVal_le_natTrailingDegree {Q : F[X][Y]} {j : ℕ} (hj : Q.coeff j ≠ 0) :
     xVal Q ≤ (Q.coeff j).natTrailingDegree := by
   classical
@@ -153,7 +159,8 @@ theorem coeff_coeff_eq_zero_of_lt_xVal {Q : F[X][Y]} (j : ℕ) {i : ℕ} (hi : i
   · exact Polynomial.coeff_eq_zero_of_lt_natTrailingDegree
       (hi.trans_le (xVal_le_natTrailingDegree hj))
 
-private theorem exists_coeff_coeff_xVal_ne_zero {Q : F[X][Y]} (hQ : Q ≠ 0) :
+/-- A nonzero `Q` has a nonzero `X ^ xVal Q`-coefficient in some `Y`-coefficient. -/
+theorem exists_coeff_coeff_xVal_ne_zero {Q : F[X][Y]} (hQ : Q ≠ 0) :
     ∃ j, (Q.coeff j).coeff (xVal Q) ≠ 0 := by
   classical
   have hne : Q.support.Nonempty := Polynomial.support_nonempty.mpr hQ
@@ -236,6 +243,11 @@ theorem evalZeroPoly_stripX_ne_zero {Q : F[X][Y]} (hQ : Q ≠ 0) :
 noncomputable def shiftY (Q : F[X][Y]) (β : F) : F[X][Y] :=
   Q.comp (Polynomial.C (Polynomial.C β) + Polynomial.C Polynomial.X * Y)
 
+/-- `shiftY Q β` is the substitution `Y ↦ β + X * Y` in `Q`. -/
+theorem shiftY_eq_comp (Q : F[X][Y]) (β : F) :
+    shiftY Q β = Q.comp (Polynomial.C (Polynomial.C β) + Polynomial.C Polynomial.X * Y) := by
+  rw [shiftY]
+
 /-- Evaluating `shiftY Q β` at `P₁` equals evaluating `Q` at `C β + X * P₁`. -/
 theorem eval_shiftY (Q : F[X][Y]) (β : F) (P₁ : F[X]) :
     (shiftY Q β).eval P₁ = Q.eval (Polynomial.C β + Polynomial.X * P₁) := by
@@ -303,6 +315,11 @@ theorem polyOfCoeffs_nil : polyOfCoeffs ([] : List R) = 0 := by rfl
 @[simp]
 theorem polyOfCoeffs_cons (c : R) (cs : List R) :
     polyOfCoeffs (c :: cs) = Polynomial.C c + Polynomial.X * polyOfCoeffs cs := by rfl
+
+/-- `polyOfCoeffs` coincides with `Polynomial.ofCoeffList`. -/
+theorem polyOfCoeffs_eq_ofCoeffList (cs : List R) :
+    polyOfCoeffs cs = Polynomial.ofCoeffList cs := by
+  induction cs <;> simp [Polynomial.ofCoeffList_cons, *]
 
 private theorem polyOfCoeffs_append (cs₁ cs₂ : List R) :
     polyOfCoeffs (cs₁ ++ cs₂) =
@@ -591,6 +608,19 @@ private theorem mem_rrLevels_complete {enumF : List F} (hfull : ∀ β : F, β �
       rw [List.getElem_append_right (by simp [pref])]
       simp only [pref, List.length_ofFn, Nat.sub_self, List.getElem_singleton, List.getElem_ofFn, β]
 
+/-- **Unconditional soundness of Roth–Ruckenstein**: every `cs ∈ rrRoots enumF Q k` has length
+`k` and satisfies `Q(X, polyOfCoeffs cs) = 0`, for any `Q` and any candidate list `enumF`. -/
+theorem eval_eq_zero_of_mem_rrRoots {enumF : List F} {Q : F[X][Y]} {k : ℕ} {cs : List F}
+    (hcs : cs ∈ rrRoots enumF Q k) : cs.length = k ∧ Q.eval (polyOfCoeffs cs) = 0 := by
+  by_cases hQ : Q = 0
+  · simp [rrRoots, rrLevels, hQ] at hcs
+  simp only [rrRoots, List.mem_map, List.mem_filter, decide_eq_true_eq] at hcs
+  obtain ⟨⟨pref, Q_k⟩, ⟨hmem, h0⟩, rfl⟩ := hcs
+  obtain ⟨hlen, heval⟩ := mem_rrLevels_sound hQ k hmem
+  refine ⟨hlen, ?_⟩
+  simpa only [mul_zero, add_zero] using
+    (heval 0).mp (by rwa [← Polynomial.coeff_zero_eq_eval_zero])
+
 /-- **Soundness and completeness of Roth–Ruckenstein** [RothRuckenstein2000]:
 For any nonzero `Q : F[X][Y]` over any field `F` (of any characteristic) and any exhaustive
 list `enumF : List F`, `cs ∈ rrRoots enumF Q k` if and only if `cs.length = k` and
@@ -598,25 +628,19 @@ list `enumF : List F`, `cs ∈ rrRoots enumF Q k` if and only if `cs.length = k`
 theorem mem_rrRoots_iff {enumF : List F} (hfull : ∀ β : F, β ∈ enumF)
     {Q : F[X][Y]} (hQ : Q ≠ 0) (k : ℕ) (cs : List F) :
     cs ∈ rrRoots enumF Q k ↔ cs.length = k ∧ Q.eval (polyOfCoeffs cs) = 0 := by
+  refine ⟨eval_eq_zero_of_mem_rrRoots, fun ⟨hlen, hQeval⟩ => ?_⟩
   simp only [rrRoots, List.mem_map, List.mem_filter, decide_eq_true_eq]
-  constructor
-  · rintro ⟨⟨pref, Q_k⟩, ⟨hmem, h0⟩, rfl⟩
-    obtain ⟨hlen, heval⟩ := mem_rrLevels_sound hQ k hmem
-    refine ⟨hlen, ?_⟩
-    have hzero : Q_k.eval 0 = 0 := by rw [← Polynomial.coeff_zero_eq_eval_zero]; exact h0
-    simpa only [mul_zero, add_zero] using (heval 0).mp hzero
-  · rintro ⟨hlen, hQeval⟩
-    obtain ⟨Q_k, hmem⟩ := mem_rrLevels_complete hfull hQ k (polyOfCoeffs cs) hQeval
-    have hpref_eq : (List.ofFn fun i : Fin k => (polyOfCoeffs cs).coeff i.val) = cs := by
-      refine List.ext_getElem (by simp [hlen]) fun i hi1 hi2 => ?_
-      rw [List.getElem_ofFn, coeff_polyOfCoeffs, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hi2, Option.getD_some]
-    rw [hpref_eq] at hmem
-    obtain ⟨_, heval⟩ := mem_rrLevels_sound hQ k hmem
-    have hQk0 : Q_k.coeff 0 = 0 := by
-      rw [Polynomial.coeff_zero_eq_eval_zero, heval 0, mul_zero, add_zero]
-      exact hQeval
-    exact ⟨(cs, Q_k), ⟨hmem, hQk0⟩, rfl⟩
+  obtain ⟨Q_k, hmem⟩ := mem_rrLevels_complete hfull hQ k (polyOfCoeffs cs) hQeval
+  have hpref_eq : (List.ofFn fun i : Fin k => (polyOfCoeffs cs).coeff i.val) = cs := by
+    refine List.ext_getElem (by simp [hlen]) fun i hi1 hi2 => ?_
+    rw [List.getElem_ofFn, coeff_polyOfCoeffs, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hi2, Option.getD_some]
+  rw [hpref_eq] at hmem
+  obtain ⟨_, heval⟩ := mem_rrLevels_sound hQ k hmem
+  have hQk0 : Q_k.coeff 0 = 0 := by
+    rw [Polynomial.coeff_zero_eq_eval_zero, heval 0, mul_zero, add_zero]
+    exact hQeval
+  exact ⟨(cs, Q_k), ⟨hmem, hQk0⟩, rfl⟩
 
 /-! ### Part 3: Rectangular Sudan bivariate interpolation via `kernelVec` -/
 
