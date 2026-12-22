@@ -8,12 +8,37 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 
 /-!
-# Equivocation of encryption schemes, their products and weighted sums
+# Perfect secrecy, and equivocation of encryption schemes, their products and weighted sums
 -/
+
+register_result "perfect-secrecy-equal-cardinalities" where
+  title := "Perfect secrecy with equally many keys, messages and ciphertexts"
+  topic := "cryptography"
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Characterization of perfect systems with equal cardinalities",
+      locator := "§10, p. 681" },
+    { paper := StinsonPaterson2019, theorem := "Theorem 3.4",
+      locator := "4th edition, §3.3, p. 68" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.perfectlySecret_ofPure_iff_of_card_eq]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by codex-edemaine-source-20650 (via @edemaine) \
+    on 2026-12-22 UTC, PASS at 6e93e987bc8bffdac030dba21ec7f41d8c71c39c, against \
+    the 1949 journal text, §10, pp. 680–681, and Stinson–Paterson, 4th edition, §3.3, \
+    pp. 66 and 68–69 (agent review, not human review): \
+    https://github.com/cslib-community/cslib-frontier/pull/20650#issuecomment-7942285917"
+  scope := "For finite K, M and C with |K| = |C| = |M|, any key PMF and deterministic encryption \
+    that decryption inverts for every key, perfect secrecy holds exactly when the key is uniform \
+    and each message goes to each ciphertext under exactly one key. Perfect secrecy quantifies \
+    over every message PMF and every ciphertext of positive probability. M denotes Stinson and \
+    Paterson's P. No adversary or computational bound."
 
 register_result "deterministic-key-equivocation" where
   title := "Key equivocation equals joint input entropy minus ciphertext entropy"

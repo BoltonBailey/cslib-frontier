@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Brandon Weeks. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Brandon Weeks
 -/
 
 module
@@ -11,7 +11,7 @@ public import Cslib.Crypto.Protocols.PerfectSecrecy.Basic
 import CslibFrontier.Probability.PMF.Map
 
 /-!
-# Characterizations of perfect security (Boneh–Shoup §2.1.2)
+# Characterizations of perfect security (Boneh–Shoup §2.1.2, Stinson–Paterson Theorem 3.4)
 
 The equivalent forms of perfect security that [BonehShoup2023], v0.6, §2.1.2 (printed pp. 8–12)
 states for Shannon ciphers, on the information-theoretic encryption schemes `EncScheme`.
@@ -29,6 +29,11 @@ The ciphertext law of a deterministic scheme is the image of its key law
 taking `m` to `c` over `|K|` (`ciphertextDist_ofPure_uniformOfFintype_apply`): the identity
 `P_c = N_c / |K|` in the proof of Theorem 2.1 (p. 9).
 
+When there are exactly as many keys and as many messages as ciphertexts, these conditions leave one
+possibility: a uniform key, and one key for each message and ciphertext. This is Shannon's
+characterization of the smallest perfect systems, whose encryption tables are Latin squares
+([Shannon1949Secrecy], §10, p. 681; [StinsonPaterson2019], Theorem 3.4, p. 68).
+
 All of this is information-theoretic: there is no adversary and no resource bound.
 
 ## Main results
@@ -41,6 +46,8 @@ All of this is information-theoretic: there is no adversary and no resource boun
   events `S : Set C` in place of predicates on `C`.
 * `ciphertextIndist_iff_jointDist_eq_mul`: Theorem 2.4 (pp. 11–12) for every scheme and one message
   law of full support.
+* `perfectlySecret_ofPure_iff_of_card_eq`: [StinsonPaterson2019], Theorem 3.4 (p. 68), for an
+  arbitrary key law.
 
 ## Deviations from [BonehShoup2023]
 
@@ -61,6 +68,9 @@ All of this is information-theoretic: there is no adversary and no resource boun
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023]
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], Definition 2.3
   (locator not verified).
+* [C. E. Shannon, *Communication Theory of Secrecy Systems*][Shannon1949Secrecy], §10.
+* [D. R. Stinson, M. B. Paterson, *Cryptography: Theory and Practice*][StinsonPaterson2019],
+  fourth edition, §3.3.
 -/
 
 public section
@@ -129,6 +139,49 @@ theorem ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique [Fintype K] [No
   refine (ciphertextIndist_ofPure_uniformOfFintype_iff enc dec h).mpr fun c => ⟨1, fun m => ?_⟩
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, ← Fintype.existsUnique_iff_card_one]
   exact huniq m c
+
+/-- **Perfect secrecy with as few keys as possible**: [StinsonPaterson2019], Theorem 3.4 (p. 68),
+due to [Shannon1949Secrecy] (§10, p. 681). When `|K| = |C| = |M|`, a deterministic scheme with any
+key law is perfectly secret if and only if its key is uniform and, for every message `m` and
+ciphertext `c`, exactly one key encrypts `m` to `c`.
+
+The converse is `ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique` and needs neither
+cardinality. The forward direction needs both: a key bit that encryption ignores leaves a perfectly
+secret scheme perfectly secret under any law of that bit, and a single message can be sent to one
+of two ciphertexts with any bias. -/
+theorem perfectlySecret_ofPure_iff_of_card_eq [Fintype M] [Fintype K] [Fintype C] [Nonempty K]
+    (hKC : Fintype.card K = Fintype.card C) (hMC : Fintype.card M = Fintype.card C)
+    (gen : PMF K) (enc : K → M → C) (dec : K → C → M)
+    (h : ∀ k, Function.LeftInverse (dec k) (enc k)) :
+    (ofPure gen enc dec h).PerfectlySecret ↔
+      gen = uniformOfFintype K ∧ ∀ m c, ∃! k, enc k m = c := by
+  rw [perfectlySecret_iff_ciphertextIndist]
+  refine ⟨fun hI => ?_, ?_⟩
+  · replace hI : ∀ m m', gen.map (enc · m) = gen.map (enc · m') := hI
+    have hsurj (k : K) : Function.Surjective (enc k) :=
+      ((Fintype.bijective_iff_injective_and_card _).mpr ⟨(h k).injective, hMC⟩).2
+    -- A key `k₀` of positive mass sends some message to `c`, so every message reaches `c`.
+    have hbij (m : M) : Function.Bijective (enc · m) := by
+      refine (Fintype.bijective_iff_surjective_and_card _).mpr ⟨fun c => ?_, hKC⟩
+      obtain ⟨k₀, hk₀⟩ := gen.support_nonempty
+      obtain ⟨m₀, hm₀⟩ := hsurj k₀ c
+      have hc : c ∈ (gen.map (enc · m₀)).support :=
+        (PMF.mem_support_map_iff ..).mpr ⟨k₀, hk₀, hm₀⟩
+      rw [hI m₀ m, PMF.mem_support_map_iff] at hc
+      exact hc.imp fun _ => And.right
+    -- Both `k` and `k'` have the mass of the ciphertext `enc k m = enc k' m'`.
+    obtain ⟨m⟩ : Nonempty M := Fintype.card_pos_iff.mp (hMC ▸ hKC ▸ Fintype.card_pos)
+    have hconst (k k' : K) : gen k = gen k' := by
+      obtain ⟨m', hm'⟩ := hsurj k' (enc k m)
+      rw [← map_apply_of_injective gen (hbij m).1 k, hI m m', ← hm',
+        map_apply_of_injective gen (hbij m').1 k']
+    refine ⟨PMF.ext fun k => ?_, fun m c => (hbij m).existsUnique c⟩
+    rw [uniformOfFintype_apply]
+    refine ENNReal.eq_inv_of_mul_eq_one_left ?_
+    rw [← PMF.tsum_coe gen, tsum_fintype, Finset.sum_congr rfl fun k' _ => hconst k' k,
+      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
+  · rintro ⟨rfl, hu⟩
+    exact ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique enc dec h hu
 
 /-- **Perfect security as equal event probabilities**: [BonehShoup2023], Theorem 2.3 (pp. 10–11),
 generalized from Shannon ciphers with a uniform key to every scheme, with randomized encryption and

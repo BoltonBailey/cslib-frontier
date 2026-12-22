@@ -19,6 +19,7 @@ import Cslib.Crypto.Protocols.PerfectSecrecy.OneTimePad
 Checks for the perfect secrecy characterizations, Shannon ciphers and key equivocation.
 * counting criterion (`N_c = 2`, `N_c = 1` on `otp` and additive OTP over `ZMod 6`, failure on
   the identity cipher);
+* necessity of both cardinality equalities in Stinson–Paterson Theorem 3.4;
 * necessity of full support in Theorem 2.4 (`idCipher` under point-mass vs. uniform message law);
 * concrete evaluation and sharpness boundaries for the variable-length one-time pad (`0 < L`
   sharp) and the substitution cipher (`2 ≤ L` and `Nontrivial α` both sharp).
@@ -76,6 +77,30 @@ example : ¬ idCipher.CiphertextIndist := by
 example : ¬ idCipher.CiphertextIndist := fun h => by
   have := (EncScheme.ciphertextIndist_iff_forall_toOuterMeasure _).mp h {true} true false
   simp [idCipher_ciphertextDist] at this
+
+/-! ### Cardinalities in Stinson–Paterson Theorem 3.4 -/
+
+/-- With `|K| = 4 > |C| = |M| = 2`, a key bit that encryption ignores can be constant: the scheme
+is perfectly secret and its key is not uniform, so `|K| = |C|` cannot be dropped. -/
+example : ∃ gen : PMF (Bool × Bool), gen ≠ uniformOfFintype (Bool × Bool) ∧
+    (EncScheme.ofPure gen (fun k (m : Bool) => xor k.1 m) (fun k c => xor k.1 c)
+      (fun k m => by cases k.1 <;> cases m <;> rfl)).PerfectlySecret := by
+  refine ⟨(uniformOfFintype Bool).map (·, false), fun h => ?_,
+    (EncScheme.perfectlySecret_iff_ciphertextIndist _).mpr fun m₀ m₁ => ?_⟩
+  · have := (PMF.mem_support_iff _ _).mpr (h ▸ by simp :
+      (uniformOfFintype Bool).map (·, false) (true, true) ≠ 0)
+    simp at this
+  · have hpad := (EncScheme.perfectlySecret_ofPure_iff_of_card_eq (M := Bool) (C := Bool) rfl rfl
+      (uniformOfFintype Bool) xor xor (by decide)).mpr
+        ⟨rfl, by simp only [ExistsUnique]; decide⟩
+    simpa [EncScheme.ciphertextDist_ofPure, PMF.map_comp, Function.comp_def] using
+      (EncScheme.perfectlySecret_iff_ciphertextIndist _).mp hpad m₀ m₁
+
+/-- With `|M| = 1 < |K| = |C| = 2`, every key law is perfectly secret, so `|M| = |C|` cannot be
+dropped. -/
+example (gen : PMF Bool) : (EncScheme.ofPure gen (fun k (_ : Unit) => k) (fun _ _ => ())
+    (fun _ _ => rfl)).PerfectlySecret :=
+  (EncScheme.perfectlySecret_iff_ciphertextIndist _).mpr fun _ _ => rfl
 
 /-! ### Full support in Theorem 2.4 -/
 
