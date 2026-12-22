@@ -158,7 +158,8 @@ theorem physicalCommandIndex_val (r w t : ℕ) (i : Fin t) (j : Fin 3) :
 @[expose] def commandSource (r w t output : ℕ) : ℕ :=
   output + (t * ((r + 2) * 1) + probeWidth w)
 
-private theorem stride_fit {w : ℕ} (h : Fits w (probeWidth w)) : Fits w (outputWidth w) := by
+/-- Room for a probe implies room for the complete event stride. -/
+theorem stride_fit {w : ℕ} (h : Fits w (probeWidth w)) : Fits w (outputWidth w) := by
   have hw : 4 ≤ w := by
     by_contra! hsmall
     interval_cases w <;> simp [Fits, probeWidth] at h

@@ -53,15 +53,22 @@ open OutputBuses PublicBuses PublicWiring PublicClock EventOutput
 @[expose] def writerInstructions (dst : Fin 23) : List (Instruction .exact 40) :=
   (writerProgram dst).map Instruction.native
 
+/-- Any execution finishing before the tick budget leaves room for the final halt. -/
+theorem run_writer_of_lt {w n t ticks : ℕ} (dst : Fin 23) {x result : Data 40}
+    (h : ExecWithin w (StreamPipeline.code dst) x result ticks)
+    (hticks : ticks < writerTicks w n t) :
+    runRand w (erase (writerInstructions dst)) (writerTicks w n t) (.running ⟨0, x⟩) =
+      pure (.halted (result.regs (StreamPipeline.writeBank dst)) result) := by
+  obtain ⟨steps, ht, he⟩ := h
+  rw [writerInstructions, erase_map_native, writerProgram]
+  exact he.runRand_program _ (ht.trans_lt hticks)
+
 /-- Execution of the assembled writer, including the halt that reads its verdict. -/
 theorem run_writer {w n t : ℕ} (dst : Fin 23) {x result : Data 40} (hw : Fits w n.sqrt)
     (h : ExecWithin w (StreamPipeline.code dst) x result (StreamPipeline.clock w n t)) :
     runRand w (erase (writerInstructions dst)) (writerTicks w n t) (.running ⟨0, x⟩) =
       pure (.halted (result.regs (StreamPipeline.writeBank dst)) result) := by
-  obtain ⟨steps, ht, he⟩ := h
-  rw [writerInstructions, erase_map_native, writerProgram]
-  have hc := StreamPipeline.clock_le w n t hw
-  exact he.runRand_program _ (by unfold writerTicks; omega)
+  exact run_writer_of_lt dst h (Nat.lt_succ_of_le (StreamPipeline.clock_le w n t hw))
 
 /-- A single operand bound for the finite family of writer programs. -/
 def writerOperandBound : ℕ := Finset.univ.sup fun dst => maxOperand (writerInstructions dst)
