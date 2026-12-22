@@ -1,0 +1,238 @@
+/-
+Copyright (c) 2026 Win Wang. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Win Wang
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
+import CslibFrontier.Foundations.TermRewriting.TermGraph
+meta import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
+
+/-! Executable checks of Huet saturation, including idle lanes and padding. -/
+
+-- The fixtures are local to these checks.
+set_option linter.privateModule false
+set_option linter.hashCommand false
+
+open Cslib.PRAM
+
+namespace CslibFrontierTests.PRAM.ChildRequests
+
+open Cslib.PRAM.ChildRequests
+
+private def exampleLayout : Layout 3 4 46 := ⟨9, by decide⟩
+
+private def exampleMemory : Memory 46 6 :=
+  let words := #[0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 3, 1, 1, 2, 1, 1, 0, 0, 2, 4,
+    0, 0, 1, 1, 0, 1, 0, 1, 2, 1, 0, 2,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9]
+  fun a => ⟨(words[a.val]?.getD 0) % 64, Nat.mod_lt _ (by decide)⟩
+
+private def exampleOutput (result : Result 46 6) : (List ℕ × List ℕ × List ℕ) × ℕ × Usage :=
+  ((List.ofFn fun j => (result.memory (exampleLayout.components.left.cell j)).val,
+    List.ofFn fun j => (result.memory (exampleLayout.components.right.cell j)).val,
+    List.ofFn fun j => (result.memory (exampleLayout.components.flags.cell j)).val),
+    (result.memory 45).val, result.usage)
+
+-- Vertex 1 shares vertex 0's anchor. Its two slots request (0, 2) and (2, 1),
+-- in different current classes. The variable's class uses the unused sentinel,
+-- and two processors are idle. The last cell is outside the kernel's prefix.
+#guard ((emit (P := 6) exampleLayout).run .crew exampleMemory).map exampleOutput =
+    some (([2, 1, 0, 2], [2, 1, 2, 1], [0, 0, 1, 1]), 9, ⟨46, 175, 62⟩)
+
+-- The last slot is padding owned by a variable. Its unusable anchor would
+-- overflow a six-bit address if the disabled branch followed it.
+private def paddedMemory : Memory 46 6 := fun a =>
+  if a = 28 then ⟨4, by decide⟩ else if a = 24 then ⟨2, by decide⟩
+  else if a = 11 then ⟨63, by decide⟩ else exampleMemory a
+
+#guard ((emit (P := 6) exampleLayout).run .minCrcw paddedMemory).map exampleOutput =
+    some (([2, 1, 0, 2], [2, 1, 2, 2], [0, 0, 1, 0]), 9, ⟨46, 160, 62⟩)
+
+-- The last request has endpoints 1 and 0. Its flag reaches the highest
+-- address of a five-bit machine, even though the size 32 is not a word.
+private example (rule : WriteRule) :
+    let layout : Layout 2 3 32 := ⟨6, by decide⟩
+    let memory : Memory 32 5 := fun a =>
+      if a = 9 ∨ a = 22 then ⟨1, by decide⟩ else ⟨0, by decide⟩
+    (emit (P := 3) layout).FramedSpec rule memory layout.outputs
+      ⟨46, 132, 44⟩ (fun m => (m 31).val = 1) := by
+  intro layout memory
+  let input : Inputs 2 3 :=
+    ⟨id, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0, fun j => if j = 2 then 1 else 0⟩
+  have bounds : Bounds input := ⟨by decide, by decide⟩
+  have reads : layout.Reads input memory := by
+    constructor <;> decide
+  exact (emit_spec le_rfl layout input bounds memory (by decide) reads rule).map
+    fun {_} done => done.flag 2
+
+end CslibFrontierTests.PRAM.ChildRequests
+
+namespace CslibFrontierTests.PRAM.ClashFlags
+
+open Cslib.PRAM.ClashFlags
+
+private def exampleLayout : ChildRequests.Layout 3 0 25 := ⟨9, by decide⟩
+
+private def exampleMemory : Memory 25 5 :=
+  let words := #[0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 3, 1, 1, 2, 4, 5, 0, 3, 0, 0,
+    7, 7, 7, 9]
+  fun a => ⟨(words[a.val]?.getD 0) % 32, Nat.mod_lt _ (by decide)⟩
+
+private def flags : Block 3 25 := ⟨21, by decide⟩
+
+-- Vertices zero and one have unequal constructor tags in the same class.
+-- The variable's class has sentinel anchor 3. Treating it as a vertex would
+-- incorrectly read cell 18, which holds a nonzero word.
+#guard ((stage 5 exampleLayout flags).run .crew exampleMemory).map (fun result =>
+      (List.ofFn (fun i : Fin 3 => (result.memory (flags.cell i)).val),
+        (result.memory 24).val, result.usage)) =
+      some ([0, 1, 0], 9, ⟨19, 43, 35⟩)
+
+end CslibFrontierTests.PRAM.ClashFlags
+
+namespace CslibFrontierTests.PRAM.Saturation
+
+open Cslib.TermRewriting RankedTermGraph RankedTermGraph.Parallel
+
+private def layout : RoundLayout 4 2 64 where
+  graph := ⟨0, by decide⟩
+  exponent := 2
+  flags := ⟨28, by decide⟩
+  flagsAfter := by decide
+  flagsFit := by decide
+  running := 32
+  clash := 33
+  runningAfter := by decide
+  clashAfter := by decide
+
+private def kernels : layout.Kernels .minCrcw 10 6 :=
+  layout.crcwKernels 40 (by decide) (by decide) (by decide)
+
+private def exampleMemory (tag₁ tag₂ tag₃ : ℕ) : Memory 64 6 :=
+  let words := #[0, 0, 0, 0, 0, 0, 2, 3, 1, tag₁, tag₂, tag₃, 0, 1, 2, 2,
+    0, 1, 0, 0, 2, 3]
+  fun a => ⟨(if a = 32 then 1 else if a = 39 then 7 else words[a.val]?.getD 0) % 64,
+    Nat.mod_lt _ (by decide)⟩
+
+private def execute (fuel tag₁ tag₂ tag₃ : ℕ) :
+    Option (List ℕ × List ℕ × ℕ × ℕ × ℕ × Usage) :=
+  ((layout.saturate kernels fuel).run .minCrcw (exampleMemory tag₁ tag₂ tag₃)).map fun out =>
+    (List.ofFn fun i => (out.memory (layout.graph.components.labels.cell i)).val,
+     List.ofFn fun i => (out.memory (layout.graph.anchors.cell i)).val,
+     (out.memory layout.running).val, (out.memory layout.clash).val, (out.memory 39).val,
+     out.usage)
+
+-- The initial equation is f(x) = f(y). The input labels already identify
+-- both roots. One update identifies x and y. A second round observes stability.
+-- The variable class retains the sentinel 4, and cell 39 is outside the workspace.
+#guard execute 5 1 0 0 = some ([0, 0, 2, 2], [0, 4, 4, 4], 0, 0, 7, ⟨453, 1163, 94⟩)
+#guard execute 1 1 0 0 = none
+
+-- Different root tags reject immediately. Different constants in place of
+-- the two variables reject only after the equation on children takes effect.
+#guard execute 5 2 0 0 = some ([0, 0, 2, 3], [0, 4, 4, 4], 0, 1, 7, ⟨71, 144, 76⟩)
+#guard execute 5 1 2 3 = some ([0, 0, 2, 2], [0, 4, 2, 4], 0, 1, 7, ⟨387, 1109, 94⟩)
+
+-- Apply the public theorem to the first example, including the concrete
+-- representation proof and the frame for cell 39.
+private def graph : RankedTermGraph (TermGraph.language Unit) (Fin 4) where
+  node i := if h : i.val < 2 then .app (arity := 1) () (fun _ => ⟨2 + i.val, by omega⟩)
+    else .var
+
+private def input : ChildRequests.Inputs 4 2 where
+  label i := if i.val < 2 then 0 else i
+  anchor _ := 0
+  start i := min i.val 2
+  owner j := j.castAdd 2
+  ordinal _ := 0
+  child j := Fin.natAdd 2 j
+
+private def tags (i : Fin 4) : ℕ := if i.val < 2 then 1 else 0
+
+private theorem packed : Packed graph input where
+  slot := by
+    intro a arity f xs ha i
+    dsimp only [graph] at ha
+    split at ha
+    · rename_i h
+      cases ha
+      rw [Fin.fin_one_eq_zero i]
+      exact ⟨⟨a.val, h⟩, (min_eq_left h.le).symm, rfl, rfl, rfl⟩
+    · cases ha
+  argument j _ := by
+    refine ⟨1, (), fun _ => Fin.natAdd 2 j, 0, ?_, ?_, rfl, rfl⟩
+    · dsimp only [graph, input]
+      rw [dite_eq_left (show (j.castAdd 2).val < 2 from j.isLt)]
+      rfl
+    · exact (min_eq_left j.isLt.le).symm
+
+private theorem encoding : TagEncoding graph tags where
+  zero i := by simp [tags, graph]
+  same := by
+    intro i j a b f g xs ys hi hj
+    dsimp only [graph] at hi hj
+    split at hi <;> cases hi
+    split at hj <;> cases hj
+    simp_all [tags]
+
+private theorem initial : Setoid.ker input.label = graph.rounds [(0, 1)] 0 := by
+  apply le_antisymm
+  · intro i j eq
+    change input.label i = input.label j at eq
+    have edge := graph.rounds_request [(0, 1)] 0 (a := 0) (b := 1) (by simp)
+    have one : 0 = i ∧ 1 = j ∨ 1 = i ∧ 0 = j ∨ i = j := by
+      simp only [input] at eq
+      split at eq <;> split at eq <;> omega
+    rcases one with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | rfl
+    · exact edge
+    · exact (graph.rounds [(0, 1)] 0).symm edge
+    · exact (graph.rounds [(0, 1)] 0).refl _
+  · apply Setoid.eqvGen_le
+    intro i j h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp h)
+    rfl
+
+private example :
+    ∃ out, (layout.saturate kernels 5).run .minCrcw (exampleMemory 1 0 0) = some out ∧
+      out.memory (layout.graph.components.labels.cell 2) =
+        out.memory (layout.graph.components.labels.cell 3) ∧
+      (out.memory 39).val = 7 := by
+  have static : layout.StaticReads input tags (exampleMemory 1 0 0) := by
+    unfold RoundLayout.StaticReads
+    decide
+  have labels : layout.graph.components.ReadsFlatLabels (exampleMemory 1 0 0) input.label := by
+    unfold ComponentLabeling.Layout.ReadsFlatLabels
+    decide
+  obtain ⟨out, run, frame, _, next, reads, done, _⟩ := layout.saturate_minCrcw 40
+    (by decide) (by decide) (P := 10) (by decide) (by decide) graph [(0, 1)] _
+    (by decide) input packed encoding static labels initial rfl rfl
+  have free := graph.clashFree_of_single_symbol (arity := 1) () (by
+    intro i
+    dsimp [graph]
+    split
+    · exact .inr ⟨_, rfl⟩
+    · exact .inl rfl) (graph.closure [(0, 1)])
+  have eq : Setoid.ker next = graph.closure [(0, 1)] := by
+    generalize hc : (out.memory layout.clash).val = k at done
+    cases done with
+    | closed h => exact h
+    | clash h => exact (h free).elim
+  have merged : Setoid.ker next 2 3 := by
+    rw [eq]
+    exact graph.closure_childClosed [(0, 1)] (left := 0) (right := 1) (f := ())
+      (xs := fun _ : Fin 1 => 2) (ys := fun _ => 3) rfl rfl (closure_request (by simp)) 0
+  refine ⟨out, run, Subtype.ext ?_, ?_⟩
+  · rw [reads.1, reads.1, show next 2 = next 3 from merged]
+  · have outside : (39 : Fin 64) ∉ kernels.writes := by
+      simp only [kernels, RoundLayout.Kernels.writes, RoundLayout.crcwKernels,
+        ChildRequests.Layout.outputs, Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff,
+        Block.mem_range_cell, ComponentLabeling.LiuTarjan.Workspace.scratch, Set.mem_ofPred_eq]
+      decide
+    rw [frame outside]
+    rfl
+
+end CslibFrontierTests.PRAM.Saturation
