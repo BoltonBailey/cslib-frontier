@@ -45,7 +45,8 @@ follow (`growthFunction_le_sum_choose_vcDim`).
 - `growthFunction_eq_two_pow_of_setShatters`: the growth function is maximal at the size of a
   shattered set.
 - `growthFunction_le_sum_choose`: **Sauer's lemma**.
-- `growthFunction_le_add_one_pow`, `growthFunction_le_exp_one_mul_div_pow`: polynomial forms.
+- `growthFunction_le_add_one_pow`, `ncard_le_add_one_pow_of_shatters`,
+  `growthFunction_le_exp_one_mul_div_pow`: polynomial forms.
 - `growthFunction_le_exp_mul_pow`: the form `exp (m / T) * T ^ d`, used for sample sizes.
 - `growthFunction_le_sum_choose_vcDim`: Sauer's lemma in terms of `vcDim`.
 
@@ -221,6 +222,21 @@ theorem growthFunction_le_add_one_pow {C : ConceptClass α Bool} {d : ℕ}
     (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) (m : ℕ) :
     growthFunction C m ≤ (m + 1) ^ d :=
   (growthFunction_le_sum_choose hC m).trans (Cslib.sum_range_choose_le_add_one_pow m d)
+
+/-- Finite-domain polynomial form of Sauer's lemma: if every finite set shattered by `C` on a
+finite domain `α` has at most `d` points, then `C.ncard ≤ (|α| + 1) ^ d`. -/
+theorem ncard_le_add_one_pow_of_shatters [Fintype α] {C : ConceptClass α Bool} {d : ℕ}
+    (hC : ∀ W : Finset α, SetShatters C ↑W → W.card ≤ d) :
+    C.ncard ≤ (Fintype.card α + 1) ^ d := by
+  let e : Fin (Fintype.card α) ≃ α := (Fintype.equivFin α).symm
+  have hinj : Function.Injective (fun (h : α → Bool) (i : Fin (Fintype.card α)) => h (e i)) := by
+    intro h₁ h₂ heq
+    funext x
+    simpa [e] using congrFun heq (e.symm x)
+  calc C.ncard
+      = (restriction C e).ncard := (Set.ncard_image_of_injective C hinj).symm
+    _ ≤ growthFunction C (Fintype.card α) := ncard_restriction_le_growthFunction C e
+    _ ≤ (Fintype.card α + 1) ^ d := growthFunction_le_add_one_pow hC (Fintype.card α)
 
 /-- Sauer's lemma in the form `growthFunction C m ≤ (e m / d) ^ d` for `d ≤ m`
 [ShalevShwartzBenDavid2014, Lemma 6.10, which states it for `m > d + 1`]. At `d = 0` both sides

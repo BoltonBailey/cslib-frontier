@@ -14,6 +14,7 @@ import CslibFrontier.Privacy.DifferentialPrivacy.ExponentialMechanism
 import CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingLowerBound
 import CslibFrontier.Privacy.DifferentialPrivacy.InformationBounds
 import CslibFrontier.Privacy.DifferentialPrivacy.Laplace
+import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Privacy.DifferentialPrivacy.SmallUniverse
 import CslibFrontier.Privacy.DifferentialPrivacy.StabilityHistogram
@@ -1230,3 +1231,78 @@ theorem stabilityHistogram_checked :
   linarith
 
 end CslibFrontierTests.Privacy.StabilityHistogram
+
+namespace CslibFrontierTests.Privacy.PrivatePAC
+
+open MeasureTheory Cslib.Privacy Cslib.MachineLearning.PACLearning
+
+/-- Concrete non-vacuous private PAC learning witness ([Vadhan2016, §8.1, Theorem 8.3]):
+the 4 point functions on `Fin 4` have VC dimension at most `1`, so `privateERM` on `m = 100000`
+examples with `ε = 1` is a proper `(1 / 4, 1 / 10)`-accurate, `(1, 0)`-differentially private
+agnostic PAC learner over all distributions on `Fin 4 × Bool`, and `privateERMUtility` achieves
+tight `HammingAdjacent` sensitivity `1`. -/
+example :
+    let H : Finset (Fin 4 → Bool) := Finset.univ.image fun a : Fin 4 => fun x => decide (x = a)
+    have hH : H.Nonempty :=
+      ⟨fun x => decide (x = 0), Finset.mem_image.mpr ⟨0, Finset.mem_univ _, rfl⟩⟩
+    IsPrivatePACLearner (privateERM H hH 100000 1) (H : Set (Fin 4 → Bool)) Set.univ
+        (1 / 4) (1 / 10) 1 0 ∧
+      (∀ S, (privateERM H hH 100000 1 S).support ⊆ (H : Set (Fin 4 → Bool))) ∧
+      (1 / 4 : ℝ) < 1 ∧ (1 / 10 : ℝ) < 1 := by
+  let H : Finset (Fin 4 → Bool) := Finset.univ.image fun a : Fin 4 => fun x => decide (x = a)
+  have hH : H.Nonempty :=
+    ⟨fun x => decide (x = 0), Finset.mem_image.mpr ⟨0, Finset.mem_univ _, rfl⟩⟩
+  have hvc : ∀ W : Finset (Fin 4), SetShatters (H : Set (Fin 4 → Bool)) ↑W → W.card ≤ 1 := by
+    intro W hW
+    by_contra hlt
+    push Not at hlt
+    obtain ⟨a, haW, b, hbW, hab⟩ := Finset.one_lt_card.mp hlt
+    obtain ⟨h, hhH, hagree⟩ := hW ↑W Set.Subset.rfl
+    obtain ⟨c, _, rfl⟩ := Finset.mem_image.mp hhH
+    have ha : a = c := of_decide_eq_true ((Set.ext_iff.mp hagree a).mpr haW).1
+    have hb : b = c := of_decide_eq_true ((Set.ext_iff.mp hagree b).mpr hbW).1
+    exact hab (ha.trans hb.symm)
+  have hexp1 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
+  have hlog_le : ∀ {x : ℝ}, 0 < x → x ≤ 160 → Real.log x ≤ 6 := fun hx hx160 => by
+    rw [Real.log_le_iff_le_exp hx]
+    have hpow : (2.7 : ℝ) ^ (6 : ℕ) ≤ Real.exp 6 := by
+      have := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2.7) hexp1.le 6
+      rwa [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] at this
+    linarith [show (160 : ℝ) ≤ (2.7 : ℝ) ^ (6 : ℕ) by norm_num]
+  have hm_uc : uniformConvergenceSampleSize 1 ((1 / 4 : ℝ) / 4) ((1 / 10 : ℝ) / 2) ≤ 100000 := by
+    rw [uniformConvergenceSampleSize]
+    have h1 : Real.log (10 / ((1 / 4 : ℝ) / 4)) ≤ 6 := hlog_le (by norm_num) (by norm_num)
+    have h2 : Real.log (4 / ((1 / 10 : ℝ) / 2)) ≤ 6 := hlog_le (by norm_num) (by norm_num)
+    norm_num at h1 h2 ⊢
+    linarith
+  have hm_dp : 4 * ((1 : ℕ) * Real.log (Fintype.card (Fin 4) + 1) + Real.log (2 / (1 / 10 : ℝ))) ≤
+      1 * (1 / 4 : ℝ) * 100000 := by
+    have h1 : Real.log ((Fintype.card (Fin 4) : ℝ) + 1) ≤ 6 := by
+      convert hlog_le (x := 5) (by norm_num) (by norm_num) using 2
+      norm_num
+    have h2 : Real.log (2 / (1 / 10 : ℝ)) ≤ 6 := hlog_le (by norm_num) (by norm_num)
+    norm_num at h1 h2 ⊢
+    linarith
+  refine ⟨isPrivatePACLearner_privateERM_of_fintype_vcDim hH hvc
+    (by norm_num) zero_le_one hm_uc hm_dp,
+    privateERM_support_subset H hH 100000 1, by norm_num, by norm_num⟩
+
+/-- Tightness witness for `pointwiseSensitivity_privateERMUtility`: flipping one label changes the
+utility score by exactly `1`. -/
+example :
+    let h : Fin 4 → Bool := fun x => decide (x = 0)
+    let S₁ : LabeledSample (Fin 4) Bool 2 := ![(0, true), (1, false)]
+    let S₂ : LabeledSample (Fin 4) Bool 2 := ![(0, false), (1, false)]
+    HammingAdjacent S₁ S₂ ∧ |privateERMUtility S₁ h - privateERMUtility S₂ h| = 1 := by
+  refine ⟨?_, ?_⟩
+  · intro i hi j hj
+    fin_cases i <;> fin_cases j <;> simp_all
+  · have h1 :
+        empiricalMiscount (fun x : Fin 4 => decide (x = 0)) ![(0, true), (1, false)] = 0 := by
+      decide
+    have h2 :
+        empiricalMiscount (fun x : Fin 4 => decide (x = 0)) ![(0, false), (1, false)] = 1 := by
+      decide
+    simp [privateERMUtility_apply, h1, h2]
+
+end CslibFrontierTests.Privacy.PrivatePAC
