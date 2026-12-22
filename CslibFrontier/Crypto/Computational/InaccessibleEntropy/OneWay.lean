@@ -538,6 +538,15 @@ private theorem rompelBase_escape_succProbability_eq (c : ℕ) (g : List Bool �
   simp only [pmf_norm, PMF.bind_apply_toReal]
   rfl
 
+private theorem g_ofFn_eq_ofFn_wordToFinMap {g : List Bool → List Bool} {n m : ℕ}
+    (hlen : ∀ w : List Bool, w.length = n → (g w).length = m) (x : BitString n) :
+    g (List.ofFn x) = List.ofFn (wordToFinMap n m g x) :=
+  (Cslib.BitString.ofFn_ofList (hlen (List.ofFn x) List.length_ofFn)).symm
+
+private theorem two_pow_eq_sub_mul {n r : ℕ} (hr : r ≤ n) :
+    (2 : ℝ) ^ n = (2 : ℝ) ^ (n - r) * (2 : ℝ) ^ r := by
+  rw [← pow_add, Nat.sub_add_cancel hr]
+
 private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool → List Bool)
     (outLen : ℕ → ℕ) (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ)
     (hlen : ∀ w : List Bool, w.length = n → (g w).length = outLen n) :
@@ -556,8 +565,6 @@ private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool
             ((ProbComp.eval (A n (RompelBaseInput.mk x s.1 s.2 rBits).packWord) >>= fun raw =>
               PMF.pure (g (raw.take n) == List.ofFn y)) true).toReal := by
   intro gFin
-  have hg_ofFn (x : BitString n) : g (List.ofFn x) = List.ofFn (gFin x) :=
-    (Cslib.BitString.ofFn_ofList (hlen (List.ofFn x) List.length_ofFn)).symm
   have heval :
       ProbComp.eval (inversionGame g (rompelBaseInverter g outLen A) n) =
       ((PMF.uniformOfFintype (BitString n)).map gFin).bind fun y =>
@@ -568,13 +575,13 @@ private theorem rompelBase_inversion_succProbability_eq (c : ℕ) (g : List Bool
                 (y + gFin x))).bind fun s =>
               ProbComp.eval (A n (RompelBaseInput.mk x s.1 s.2 rBits).packWord) >>=
                 fun raw => PMF.pure (g (raw.take n) == List.ofFn y) := by
-    simp only [inversionGame, inversionExperiment, rompelBaseInverter, ProbComp.eval_bind,
-      Cslib.BitString.eval_sampleList, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      PMF.monad_bind_eq_bind, rompelSeedWidth]
+    simp only [inversionGame, inversionExperiment, rompelBaseInverter,
+      Cslib.BitString.eval_sampleList, pmf_norm, rompelSeedWidth]
     rw [uniformList_seed_eq_map n (outLen n)]
-    simp only [Cslib.BitString.uniformList, PMF.bind_map, Function.comp_def, hg_ofFn,
+    simp only [Cslib.BitString.uniformList, pmf_norm, g_ofFn_eq_ofFn_wordToFinMap hlen,
       wordAdjustAffineSeed_eq_packAffineSeed, Cslib.BitString.ofList_ofFn,
       unpackAffineSeed_packAffineSeed, RompelBaseInput.packWord, Prod.mk.eta]
+    rfl
   sum_ring [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, heval, PMF.bind_apply_toReal]
 
 open Classical in
@@ -599,8 +606,6 @@ private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → Li
   let hitPref (y : BitString m) : Prop :=
     prefixProj n r (Cslib.BitString.LinearHash.affineHash s y) =
       prefixProj n r (Cslib.BitString.LinearHash.affineHash s (gFin x))
-  have hg_ofFn (x' : BitString n) : g (List.ofFn x') = List.ofFn (gFin x') :=
-    (Cslib.BitString.ofFn_ofList (hlen (List.ofFn x') List.length_ofFn)).symm
   have hkey (raw : List Bool) (hesc : rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw) :
       let y := gFin (RompelBaseInput.unpackWord n m raw).preimage
       y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ ∧ hitPref y ∧ g (raw.take n) = List.ofFn y := by
@@ -614,40 +619,31 @@ private theorem rompelBase_escape_seed_toReal_le (c : ℕ) (g : List Bool → Li
           ((congrArg (rompelBaseEvalWord g outLen n) hpack').trans heval_raw)
     refine ⟨mem_compl.mpr fun hlight => hnot_acc ?_,
       ((rompelBaseHashFin_eq_iff gFin z' z).mp hhash).2.2.2, ?_⟩
-    · rw [rompelAccessibleSet, mem_map]
-      refine ⟨z', ?_, by simp [rompelBaseInputEquiv, hpack']⟩
-      simpa only [rompelAccessibleInputSet, gFin, m, z,
-        (rompelBaseInputEquiv n (outLen n)).symm_apply_apply] using
-        mem_filter.mpr ⟨(mem_fiberSet _ _ _).mpr hhash, hlight⟩
+    · rw [rompelAccessibleSet, mem_map_equiv]
+      refine mem_filter.mpr ⟨(mem_fiberSet _ _ _).mpr ?_, ?_⟩
+      · simpa only [rompelBaseInputEquiv, Equiv.coe_fn_symm_mk,
+          Cslib.BitString.ofFn_ofList hlen_raw, Equiv.symm_apply_apply, m] using hhash
+      · simpa only [rompelBaseInputEquiv, Equiv.coe_fn_symm_mk,
+          Cslib.BitString.ofFn_ofList hlen_raw, Equiv.symm_apply_apply, gFin, m, z,
+          RompelBaseInput.truncIndex, r] using hlight
     · nth_rw 1 [← hpack']
       rw [RompelBaseInput.packWord, List.append_assoc,
-        List.take_left' (List.length_ofFn (f := z'.preimage)), hg_ofFn]
-  have hbind (b : List Bool → Bool) :
-      (pA >>= fun raw => PMF.pure (b raw)) true = ∑' raw, if b raw then pA raw else 0 := by
-    rw [PMF.monad_bind_eq_bind, PMF.bind_apply]
-    exact tsum_congr fun raw => by cases b raw <;> simp
-  have hterm (y : BitString m) :
-      (if hitPref y then
-          (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true else 0) =
-        ∑' raw, if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0 := by
-    split_ifs with hp
-    · simpa only [hp, true_and, beq_iff_eq] using hbind fun raw => g (raw.take n) == List.ofFn y
-    · simp [hp]
+        List.take_left' (List.length_ofFn (f := z'.preimage)), g_ofFn_eq_ofFn_wordToFinMap hlen]
   rw [← sum_filter]
-  suffices (pA >>= fun raw =>
+  suffices (pA.bind fun raw =>
       PMF.pure (decide (rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw))) true ≤
       ∑ y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ.filter hitPref,
-        (pA >>= fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true by
+        (pA.bind fun raw => PMF.pure (g (raw.take n) == List.ofFn y)) true by
     ennreal_to_real using this
-  rw [sum_filter, hbind, sum_congr rfl fun y _ => hterm y,
-    ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-  refine Summable.tsum_le_tsum (fun raw => ?_) CompleteLattice.summable CompleteLattice.summable
-  split_ifs with hesc
-  · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw (of_decide_eq_true hesc)
-    simpa [hpref, hg_eq] using single_le_sum
-      (f := fun y => if hitPref y ∧ g (raw.take n) = List.ofFn y then pA raw else 0)
-      (fun _ _ => zero_le) hy_mem
-  · exact zero_le
+  simp only [PMF.bind_apply, ← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable,
+    ← mul_sum]
+  refine tsum_le_tsum fun raw => mul_le_mul_of_nonneg_left ?_ zero_le
+  by_cases hesc : rompelEscPred c g outLen n ⟨x, s.1, s.2, rBits⟩ raw
+  · obtain ⟨hy_mem, hpref, hg_eq⟩ := hkey raw hesc
+    simpa [hesc, hg_eq] using single_le_sum
+      (f := fun y => (PMF.pure (g (raw.take n) == List.ofFn y)) true)
+      (fun _ _ => zero_le) (mem_filter.mpr ⟨hy_mem, hpref⟩)
+  · simp [hesc]
 
 private theorem one_le_rompelBase_heavy_image_mass {n m r : ℕ} (c : ℕ) (hr_le : r ≤ n)
     (gFin : BitString n → BitString m) {y₀ y : BitString m}
@@ -660,11 +656,9 @@ private theorem one_le_rompelBase_heavy_image_mass {n m r : ℕ} (c : ℕ) (hr_l
       hy_not (mem_insert_of_mem (mem_filter.mpr ⟨mem_univ y, by rwa [Nat.min_eq_left hr_le]⟩))).le
   have hcard_sub : Nat.card {a : BitString n // gFin a = y} = #(fiberSet gFin y) :=
     Nat.card_eq_fintype_card.trans (card_fiberSet_eq_fintypeCard gFin y).symm
-  have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - r) * (2 : ℝ) ^ r := by
-    rw [← pow_add, Nat.sub_add_cancel hr_le]
   rw [PMF.uniformOfFintype_map_apply, hcard_sub, ENNReal.toReal_div, ENNReal.toReal_natCast,
-    ENNReal.toReal_natCast, Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat, hpow,
-    mul_div_assoc', div_mul_eq_mul_div, one_le_div (by positivity)]
+    ENNReal.toReal_natCast, Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat,
+    two_pow_eq_sub_mul hr_le, mul_div_assoc', div_mul_eq_mul_div, one_le_div (by positivity)]
   exact mul_le_mul_of_nonneg_right hy_heavy (by positivity)
 
 /-- **`[HHRVW2020]`, Section 4.2, Claim 4.6 (pp. 21–22)**: for any fixed-output-length function `g`
@@ -702,29 +696,27 @@ theorem rompelBase_escape_le_mul_inversion (c : ℕ) (g : List Bool → List Boo
             then invProb s y else 0 :=
       sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
         (rompelBase_escape_seed_toReal_le c g outLen A n hlen x rBits s) ENNReal.toReal_nonneg
-    _ = ∑ y ∈ (rompelLightImages c gFin (gFin x) r)ᶜ, ∑ s : S, (u s).toReal *
-          (if prefixProj n r (Cslib.BitString.LinearHash.affineHash s y) =
-              prefixProj n r (Cslib.BitString.LinearHash.affineHash s (gFin x))
-            then invProb s y else 0) := by simp only [mul_sum]; exact sum_comm
     _ ≤ _ := by
+      simp_rw [mul_sum]
+      rw [sum_comm]
       refine le_trans (sum_le_sum fun y hy => ?_)
-        (sum_le_univ_sum_of_nonneg fun y => mul_nonneg (by positivity)
-          (sum_nonneg fun s _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg))
+        (sum_le_univ_sum_of_nonneg fun _ => by positivity)
       have hy_not : y ∉ rompelLightImages c gFin (gFin x) r := mem_compl.mp hy
-      have hy_ne : y ≠ gFin x := fun h => hy_not (h ▸ self_mem_rompelLightImages c _ _ _)
       have hmass := one_le_rompelBase_heavy_image_mass c hr_le gFin hy_not
-      rw [mul_sum]
       refine sum_le_sum fun s _ => ?_
       split_ifs with hpref
-      · have hadj := toReal_map_adjustAffineSeed_eq r hy_ne hpref
+      · have hadj := toReal_map_adjustAffineSeed_eq r
+          (fun (h : y = gFin x) => hy_not (h ▸ self_mem_rompelLightImages c _ _ _)) hpref
         rw [Nat.min_eq_left hr_le] at hadj
-        calc (u s).toReal * invProb s y
-            = 1 * ((u s).toReal * invProb s y) := (one_mul _).symm
-          _ ≤ _ * ((u s).toReal * invProb s y) :=
-              mul_le_mul_of_nonneg_right hmass
-                (mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
-          _ = _ := by rw [hadj]; ring
-      · rw [mul_zero]; positivity
+        have hmul := mul_le_mul_of_nonneg_right hmass
+          (by positivity : 0 ≤ (u s).toReal * invProb s y)
+        rw [one_mul] at hmul
+        refine hmul.trans_eq ?_
+        dsimp only [r, S, m, u, invProb] at hadj ⊢
+        rw [hadj]
+        ring
+      · rw [mul_zero]
+        positivity
 
 /-! ### Sibling isolation via 3-wise independence (Claim 4.8) and the entropy gap (Claim 4.7) -/
 
@@ -735,37 +727,36 @@ private theorem card_prefixProj_eq_of_restrict (n m r : ℕ) (hr : r ≤ n)
       prefixProj n r (Cslib.BitString.LinearHash.affineHash s u) =
         prefixProj n r (Cslib.BitString.LinearHash.affineHash s y₁)) :
     (#(univ.filter P) : ℝ) =
-      (2 : ℝ) ^ r * ((Fintype.card ((Fin n → BitString m) × BitString n) : ℝ) *
-        (((2 : ℝ) ^ r) ^ #T)⁻¹) := by
+      (Fintype.card ((Fin n → BitString m) × BitString n) : ℝ) / ((2 : ℝ) ^ r) ^ (#T - 1) := by
   let S := (Fin n → BitString m) × BitString n
   let H (s : S) (y : BitString m) := prefixProj n r (Cslib.BitString.LinearHash.affineHash s y)
-  have hpart : univ.filter P = univ.biUnion fun w : BitString (min r n) =>
-      univ.filter fun s : S => T.restrict (H s) = fun _ => w := by
+  have hexp := (isThreeWiseIndependentHash_prefixProj_affineHash n m r).expect_restrict (𝕜 := ℝ)
+    hT (fun y : T → BitString (min r n) => if ∀ u, y u = y ⟨y₁, hy₁⟩ then 1 else 0)
+  have hfilter : (univ.filter fun y : T → BitString (min r n) => ∀ u, y u = y ⟨y₁, hy₁⟩) =
+      univ.image fun w _ => w := by
+    ext y
+    simp only [mem_filter, mem_univ, true_and, mem_image]
+    exact ⟨fun hy => ⟨y ⟨y₁, hy₁⟩, funext fun u => (hy u).symm⟩,
+      fun ⟨w, hw⟩ u => (congrFun hw u).symm.trans (congrFun hw ⟨y₁, hy₁⟩)⟩
+  have hinj : Function.Injective fun w : BitString (min r n) => fun _ : T => w :=
+    fun _ _ h => congrFun h ⟨y₁, hy₁⟩
+  simp only [Fintype.expect_eq_sum_div_card, sum_boole, hfilter, card_image_of_injective _ hinj,
+    card_univ, Fintype.card_fun, Fintype.card_coe, Fintype.card_bool, Fintype.card_fin,
+    Nat.min_eq_left hr, Nat.cast_pow, Nat.cast_ofNat] at hexp
+  have hcard_T : 1 ≤ #T := card_pos.mpr ⟨y₁, hy₁⟩
+  rw [← Nat.sub_add_cancel hcard_T, pow_add, pow_one] at hexp
+  have hS : (Fintype.card S : ℝ) ≠ 0 := mod_cast Fintype.card_ne_zero
+  rw [div_eq_iff hS] at hexp
+  have hexp' : (#(univ.filter P) : ℝ) =
+      (2 : ℝ) ^ r / (((2 : ℝ) ^ r) ^ (#T - 1) * (2 : ℝ) ^ r) * (Fintype.card S : ℝ) := by
+    rw [← hexp]
+    congr 2
     ext s
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion, hP s]
-    exact ⟨fun hs => ⟨H s y₁, funext fun ⟨u, hu⟩ => hs u hu⟩,
-      fun ⟨w, hw⟩ u hu => (congrFun hw ⟨u, hu⟩).trans (congrFun hw ⟨y₁, hy₁⟩).symm⟩
-  have hcard : #(univ.filter P) =
-      ∑ w : BitString (min r n), #(univ.filter fun s : S => T.restrict (H s) = fun _ => w) := by
-    rw [hpart, Finset.card_biUnion]
-    intro w₁ _ w₂ _ hw₁₂
-    exact disjoint_left.mpr fun s hs₁ hs₂ =>
-      hw₁₂ ((congrFun (mem_filter.mp hs₁).2 ⟨y₁, hy₁⟩).symm.trans
-        (congrFun (mem_filter.mp hs₂).2 ⟨y₁, hy₁⟩))
-  have hterm (w : BitString (min r n)) :
-      (#(univ.filter fun s : S => T.restrict (H s) = fun _ => w) : ℝ) =
-        (Fintype.card S : ℝ) * (((2 : ℝ) ^ r) ^ #T)⁻¹ := by
-    have hd := congrArg (fun q : ℚ≥0 => (q : ℝ))
-      ((isThreeWiseIndependentHash_prefixProj_affineHash n m r).dens_filter_restrict_eq hT
-        (fun _ => w))
-    rw [Finset.dens_eq_card_div_card] at hd
-    simp only [NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_inv, NNRat.cast_pow,
-      Cslib.BitString.card, Nat.min_eq_left hr, Nat.cast_pow, Nat.cast_ofNat] at hd
-    exact ((div_eq_iff (mod_cast Fintype.card_ne_zero)).mp hd).trans (mul_comm _ _)
-  rw [hcard, Nat.cast_sum]
-  simp only [hterm, sum_const, card_univ, Cslib.BitString.card, Nat.min_eq_left hr, nsmul_eq_mul,
-    Nat.cast_pow, Nat.cast_ofNat]
-  rfl
+    simp only [mem_filter, mem_univ, true_and, hP s]
+    exact ⟨fun h ⟨u, hu⟩ => h u hu, fun h u hu => h ⟨u, hu⟩⟩
+  rw [hexp']
+  dsimp only [S]
+  field_simp
 
 private theorem card_prefixProj_pair_eq (n m r : ℕ) (hr : r ≤ n)
     {y₁ y₂ : BitString m} (h₁₂ : y₁ ≠ y₂) :
@@ -774,10 +765,8 @@ private theorem card_prefixProj_pair_eq (n m r : ℕ) (hr : r ≤ n)
           prefixProj n r (Cslib.BitString.LinearHash.affineHash s y₁)) : ℝ) =
       (Fintype.card ((Fin n → BitString m) × BitString n) : ℝ) / (2 : ℝ) ^ r := by
   have hcard : #({y₁, y₂} : Finset (BitString m)) = 2 := card_pair h₁₂
-  rw [card_prefixProj_eq_of_restrict n m r hr {y₁, y₂} (by omega) y₁ (by simp) _
-    (fun s => by simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, true_and]),
-    hcard]
-  field_simp
+  simpa [hcard] using card_prefixProj_eq_of_restrict n m r hr {y₁, y₂} (by omega) y₁ (by simp) _
+    (fun s => by simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, true_and])
 
 private theorem card_prefixProj_triple_eq (n m r : ℕ) (hr : r ≤ n)
     {y₁ y₂ y₃ : BitString m} (h₁₂ : y₁ ≠ y₂) (h₁₃ : y₁ ≠ y₃) (h₂₃ : y₂ ≠ y₃) :
@@ -789,10 +778,8 @@ private theorem card_prefixProj_triple_eq (n m r : ℕ) (hr : r ≤ n)
       (Fintype.card ((Fin n → BitString m) × BitString n) : ℝ) / ((2 : ℝ) ^ r) ^ 2 := by
   have hcard : #({y₁, y₂, y₃} : Finset (BitString m)) = 3 := by
     rw [card_insert_of_notMem (by simp [h₁₂, h₁₃]), card_pair h₂₃]
-  rw [card_prefixProj_eq_of_restrict n m r hr {y₁, y₂, y₃} (by omega) y₁ (by simp) _
-    (fun s => by simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, true_and]),
-    hcard]
-  field_simp
+  simpa [hcard] using card_prefixProj_eq_of_restrict n m r hr {y₁, y₂, y₃} (by omega) y₁ (by simp)
+    _ (fun s => by simp only [mem_insert, mem_singleton, forall_eq_or_imp, forall_eq, true_and])
 
 private theorem card_subset_rompelBaseHashFin_fiber_eq {n m : ℕ}
     (gFin : BitString n → BitString m) (x : BitString n)
@@ -833,22 +820,21 @@ private theorem rompelBase_sum_otherColl_le {n m r : ℕ} (hr : r ≤ n)
       ∑ x' ∈ otherDom, #(univ.filter fun s : S =>
         H s (gFin xStar) = H s (gFin x) ∧ H s (gFin x') = H s (gFin x)) := by
     simp only [card_eq_sum_ones, sum_filter]
+    have hpull (P : Prop) [Decidable P] (f : BitString n → ℕ) :
+        (if P then ∑ x' ∈ otherDom, f x' else 0) = ∑ x' ∈ otherDom, if P then f x' else 0 := by
+      split_ifs <;> simp
+    simp only [hpull]
     rw [sum_comm]
-    exact sum_congr rfl fun _ _ => by simp only [ite_and]; split_ifs <;> simp
-  rw [← Nat.cast_sum, hexchange, Nat.cast_sum]
-  have htriple (x' : BitString n) (hx' : x' ∈ otherDom) :=
-    let ⟨h₁₃, h₂₃⟩ := (mem_filter.mp hx').2
-    card_prefixProj_triple_eq n m r hr hne h₁₃.symm h₂₃.symm
-  rw [sum_congr rfl htriple, sum_const, nsmul_eq_mul, card_prefixProj_pair_eq n m r hr hne]
+    exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by split_ifs <;> simp_all
+  rw [← Nat.cast_sum, hexchange, Nat.cast_sum,
+    sum_congr rfl fun x' hx' =>
+      let ⟨h₁₃, h₂₃⟩ := (mem_filter.mp hx').2
+      card_prefixProj_triple_eq n m r hr hne h₁₃.symm h₂₃.symm, sum_const, nsmul_eq_mul]
   have hdom : (#otherDom : ℝ) ≤ (2 : ℝ) ^ n := by
     simpa [Cslib.BitString.card] using (Nat.cast_le (α := ℝ)).mpr (card_le_univ otherDom)
-  have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - r) * (2 : ℝ) ^ r := by
-    rw [← pow_add, Nat.sub_add_cancel hr]
-  calc
-    (#otherDom : ℝ) * ((Fintype.card S : ℝ) / ((2 : ℝ) ^ r) ^ 2)
-      ≤ (2 : ℝ) ^ n * ((Fintype.card S : ℝ) / ((2 : ℝ) ^ r) ^ 2) := by gcongr
-    _ = (2 : ℝ) ^ (n - r) * ((Fintype.card S : ℝ) / (2 : ℝ) ^ r) := by
-        rw [hpow]; field_simp
+  refine (mul_le_mul_of_nonneg_right hdom (by positivity)).trans_eq ?_
+  rw [two_pow_eq_sub_mul hr, card_prefixProj_pair_eq n m r hr hne]
+  field_simp
 
 /-- **`[HHRVW2020]`, Section 4.2, Claim 4.8 (p. 23)**: for distinct images `gFin x ≠ gFin xStar`
 with `#(fiberSet gFin (gFin x)) ≤ #(fiberSet gFin (gFin xStar)) ≤ 2 ^ (n - r)` (`r ≤ n`),
@@ -889,57 +875,52 @@ theorem le_rompelBase_heavy_sibling_prob {n m : ℕ} {gFin : BitString n → Bit
   let Ebad : Finset S := E.filter fun s => ¬ (#(otherColl s) ≤ 2 * 2 ^ (n - r))
   -- Markov's inequality on `E`: at least half of `s ∈ E` have `#(otherColl s) ≤ 2 * 2 ^ (n - r)`.
   have hEgood_ge : (#E : ℝ) / 2 ≤ (#Egood : ℝ) := by
-    have hpart : (#Egood : ℝ) + (#Ebad : ℝ) = (#E : ℝ) := by
-      exact_mod_cast card_filter_add_card_filter_not (s := E)
+    have hpart : (#Egood : ℝ) + (#Ebad : ℝ) = (#E : ℝ) :=
+      mod_cast card_filter_add_card_filter_not (s := E)
         (p := fun s => #(otherColl s) ≤ 2 * 2 ^ (n - r))
-    have hbad : 2 * (2 : ℝ) ^ (n - r) * (#Ebad : ℝ) ≤ ∑ s ∈ E, (#(otherColl s) : ℝ) := by
-      rw [mul_comm _ (#Ebad : ℝ), ← nsmul_eq_mul, ← sum_const]
+    have hbad : 2 * (#Ebad : ℝ) * (2 : ℝ) ^ (n - r) ≤ ∑ s ∈ E, (#(otherColl s) : ℝ) := by
+      rw [mul_comm 2, mul_assoc, ← nsmul_eq_mul, ← sum_const]
       refine (sum_le_sum fun s hs => ?_).trans
-        (sum_le_sum_of_subset_of_nonneg (filter_subset _ E) fun _ _ _ => Nat.cast_nonneg _)
+        (sum_le_sum_of_subset_of_nonneg (show Ebad ⊆ E from filter_subset _ E)
+          fun s _ _ => Nat.cast_nonneg (α := ℝ) (#(otherColl s)))
       exact_mod_cast (Nat.lt_of_not_le (mem_filter.mp hs).2).le
-    have hEbad_le : 2 * (#Ebad : ℝ) ≤ (#E : ℝ) := by
-      refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (2 : ℝ) ^ (n - r))
-      linarith [hbad.trans (rompelBase_sum_otherColl_le hr gFin hne)]
+    have hEbad_le : 2 * (#Ebad : ℝ) ≤ (#E : ℝ) :=
+      le_of_mul_le_mul_right ((hbad.trans (rompelBase_sum_otherColl_le hr gFin hne)).trans_eq
+        (mul_comm _ _)) (by positivity)
     linarith
   have hcoll_le {s : S} (hs : s ∈ Egood) : #(collInputs s) ≤ 4 * 2 ^ (n - r) := by
     have hsub : collInputs s ⊆
-        (fiberSet gFin (gFin x) ∪ fiberSet gFin (gFin xStar)) ∪ otherColl s := by
-      intro x' hx'
+        (fiberSet gFin (gFin x) ∪ fiberSet gFin (gFin xStar)) ∪ otherColl s := fun x' hx' => by
       simp only [collInputs, otherColl, mem_union, mem_fiberSet, mem_filter, mem_univ,
         true_and] at hx' ⊢
       tauto
-    have := (card_le_card hsub).trans ((card_union_le _ _).trans
-      (Nat.add_le_add_right (card_union_le _ _) _))
-    have := (mem_filter.mp hs).2
-    have : #(fiberSet gFin (gFin xStar)) ≤ 2 ^ (n - r) := hstar_le
-    omega
+    have h2 := (mem_filter.mp hs).2
+    have hstar : #(fiberSet gFin (gFin xStar)) ≤ 2 ^ (n - r) := hstar_le
+    linarith [card_le_card hsub,
+      card_union_le (fiberSet gFin (gFin x) ∪ fiberSet gFin (gFin xStar)) (otherColl s),
+      card_union_le (fiberSet gFin (gFin x)) (fiberSet gFin (gFin xStar))]
   have hS_pos : (0 : ℝ) < Fintype.card S := mod_cast Fintype.card_pos (α := S)
-  have hpow : (2 : ℝ) ^ n = (2 : ℝ) ^ (n - r) * (2 : ℝ) ^ r := by
-    rw [← pow_add, Nat.sub_add_cancel hr]
   calc
     (((2 : ℝ) ^ n)⁻¹ / 8)
-      = (Fintype.card S : ℝ)⁻¹ * ((#E : ℝ) / 2) * (4 * (2 : ℝ) ^ (n - r))⁻¹ := by
-        rw [card_prefixProj_pair_eq n m r hr hne, hpow]
-        dsimp only [S]
+      = (#E : ℝ) / 2 * ((Fintype.card S : ℝ)⁻¹ * (4 * (2 : ℝ) ^ (n - r))⁻¹) := by
+        rw [card_prefixProj_pair_eq n m r hr hne, two_pow_eq_sub_mul hr]
         field_simp
         ring
-    _ ≤ (Fintype.card S : ℝ)⁻¹ * (#Egood : ℝ) * (4 * (2 : ℝ) ^ (n - r))⁻¹ := by gcongr
+    _ ≤ (#Egood : ℝ) * ((Fintype.card S : ℝ)⁻¹ * (4 * (2 : ℝ) ^ (n - r))⁻¹) := by gcongr
     _ = ∑ _s ∈ Egood, ((Fintype.card S : ℝ)⁻¹ * (4 * (2 : ℝ) ^ (n - r))⁻¹) := by
-        rw [sum_const, nsmul_eq_mul]; ring
-    _ ≤ ∑ s ∈ Egood, _ := by
-        refine sum_le_sum fun s hs => ?_
+        rw [sum_const, nsmul_eq_mul]
+    _ ≤ ∑ s ∈ Egood, _ := sum_le_sum fun s hs => by
         have hmem_s := (hmem_input s xStar).mpr (mem_filter.mp (mem_filter.mp hs).1).2
         have hfib_card : #(fiberSet (rompelBaseHashFin gFin)
             (rompelBaseHashFin gFin ⟨x, s.1, s.2, rBits⟩)) = #(collInputs s) := by
-          simp [card_subset_rompelBaseHashFin_fiber_eq gFin x s rBits _ Subset.rfl, collInputs,
-            hmem_input s]
+          simpa only [collInputs, hmem_input s] using
+            card_subset_rompelBaseHashFin_fiber_eq gFin x s rBits _ Subset.rfl
         simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
           hmem_s, ↓reduceIte, hfib_card, one_div]
         have hpos : (0 : ℝ) < #(collInputs s) :=
           mod_cast card_pos.mpr ⟨x, mem_filter.mpr ⟨mem_univ _, rfl⟩⟩
         exact mul_le_mul_of_nonneg_left (inv_anti₀ hpos (mod_cast hcoll_le hs)) (by positivity)
-    _ ≤ _ := sum_le_univ_sum_of_nonneg fun s =>
-        mul_nonneg ENNReal.toReal_nonneg (div_nonneg (by split_ifs <;> positivity) (by positivity))
+    _ ≤ _ := sum_le_univ_sum_of_nonneg fun _ => by positivity
 
 private noncomputable abbrev rompelSdiffWeight {n m : ℕ} (c : ℕ)
     (gFin : BitString n → BitString m) (x xStar : BitString n)
@@ -987,15 +968,14 @@ private theorem le_rompelBase_goodLightPair_term {n m : ℕ} (c : ℕ)
         ((PMF.uniformOfFintype ((Fin n → BitString m) × BitString n)) s).toReal *
           rompelSdiffWeight c gFin x xStar s rBits
   have hbv (j : ℕ) : Cslib.BitString.boundedBinaryValue n (List.ofFn (rBitsOf j)) = rOf j := by
-    have hr_le : rOf j ≤ n := Nat.sub_le _ _
-    have hr_lt := lt_of_le_of_lt hr_le (lt_two_pow_rompelTruncWidth n)
+    have hr_lt := lt_of_le_of_lt (Nat.sub_le n (k + 1 + j)) (lt_two_pow_rompelTruncWidth n)
     rw [Cslib.BitString.ofFn_ofList (Cslib.BitString.length_binaryWord hr_lt),
       Cslib.BitString.boundedBinaryValue_eq, Cslib.BitString.binaryValue_binaryWord,
-      Nat.min_eq_right hr_le]
+      Nat.min_eq_right (Nat.sub_le n (k + 1 + j))]
   have hinj : Set.InjOn rBitsOf ↑(range (t + 1)) := fun j₁ hj₁ j₂ hj₂ heq => by
     have hr_eq : rOf j₁ = rOf j₂ := by rw [← hbv j₁, ← hbv j₂, heq]
-    simp only [mem_coe, mem_range] at hj₁ hj₂
-    dsimp only [rOf] at hr_eq; omega
+    simp only [mem_coe, mem_range, rOf] at hj₁ hj₂ hr_eq
+    omega
   have hterm (j : ℕ) (hj : j ∈ range (t + 1)) :
       ((2 : ℝ) ^ n)⁻¹ / (8 * (2 ^ rompelTruncWidth n : ℝ)) ≤ F (rBitsOf j) := by
     have hj_lt := mem_range.mp hj
@@ -1010,34 +990,28 @@ private theorem le_rompelBase_goodLightPair_term {n m : ℕ} (c : ℕ)
       · exact hne heq.symm
       · have hle4 := (mem_filter.mp hfilt).2
         rw [Nat.min_eq_left (Nat.sub_le _ _), hsub_r] at hle4
-        have hpow_eq : 2 ^ (k + t + 2) = 4 * 2 ^ t * 2 ^ k := by ring
+        have hlt : 2 ^ (k + 1 + j) < 4 * 2 ^ (c * Nat.log 2 n) * 2 ^ k := by
+          dsimp only [t] at hj_lt
+          exact (Nat.pow_lt_pow_right (by decide)
+            (by omega : k + 1 + j < k + c * Nat.log 2 n + 2)).trans_eq (by ring)
         have hlow := Nat.mul_le_mul (Nat.mul_le_mul_left 4 (two_pow_mul_log_le_succ_pow c n))
           hpow_k_le
-        rw [← hpow_eq] at hlow
-        have hhigh : 2 ^ (k + 1 + j) < 2 ^ (k + t + 2) :=
-          Nat.pow_lt_pow_right (by decide) (by omega)
         omega
     refine le_of_eq_of_le (by ring) (mul_le_mul_of_nonneg_left
       ((le_rompelBase_heavy_sibling_prob hne hfib_le hstar_le).trans (sum_le_sum fun s _ =>
         mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)) (by positivity))
-    have hsdiff :
-        RompelBaseInput.mk xStar s.1 s.2 (rBitsOf j) ∈
-          fiberSet (rompelBaseHashFin gFin) (rompelBaseHashFin gFin ⟨x, s.1, s.2, rBitsOf j⟩) \
-            rompelAccessibleInputSet c gFin ⟨x, s.1, s.2, rBitsOf j⟩ ↔
-        RompelBaseInput.mk xStar s.1 s.2 (rBitsOf j) ∈
-          fiberSet (rompelBaseHashFin gFin) (rompelBaseHashFin gFin ⟨x, s.1, s.2, rBitsOf j⟩) := by
-      refine ⟨fun h => (mem_sdiff.mp h).1, fun h => mem_sdiff.mpr ⟨h, fun hacc => hnot_light ?_⟩⟩
-      simpa only [RompelBaseInput.truncIndex, hbv j] using (mem_filter.mp hacc).2
-    simp only [rompelSdiffWeight, hsdiff, le_rfl]
+    simp only [rompelSdiffWeight, mem_sdiff, rompelAccessibleInputSet, mem_filter,
+      RompelBaseInput.truncIndex, hbv j]
+    exact div_le_div_of_nonneg_right
+      (if_congr ⟨fun h => h.1, fun h => ⟨h, fun ⟨_, hl⟩ => hnot_light hl⟩⟩ rfl rfl).ge
+      (by positivity)
   calc
     (c * Nat.log 2 n + 1 : ℝ) * (((2 : ℝ) ^ n)⁻¹ / (8 * (2 ^ rompelTruncWidth n : ℝ)))
       = ∑ _j ∈ range (t + 1), (((2 : ℝ) ^ n)⁻¹ / (8 * (2 ^ rompelTruncWidth n : ℝ))) := by
         rw [sum_const, card_range, nsmul_eq_mul]; push_cast [t]; ring
     _ ≤ ∑ j ∈ range (t + 1), F (rBitsOf j) := sum_le_sum hterm
     _ = ∑ rBits ∈ (range (t + 1)).image rBitsOf, F rBits := (sum_image hinj).symm
-    _ ≤ ∑ rBits, F rBits := sum_le_univ_sum_of_nonneg fun rBits =>
-        mul_nonneg (by positivity) (sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-          (div_nonneg (by split_ifs <;> positivity) (by positivity)))
+    _ ≤ ∑ rBits, F rBits := sum_le_univ_sum_of_nonneg fun _ => by positivity
 
 private theorem rompelBase_escape_density_sum_eq {n m : ℕ} (c : ℕ)
     (gFin : BitString n → BitString m) :
@@ -1093,81 +1067,78 @@ private theorem le_rompelBase_goodLightPairs_frac {n m : ℕ} (c : ℕ)
       #(fiberSet gFin (gFin p.1)) ≤ #(fiberSet gFin (gFin p.2)) ∧
       #(fiberSet gFin (gFin p.2)) < 2 ^ (n - t)
   let eqPairs : Finset (BitString n × BitString n) := univ.filter fun p => gFin p.1 = gFin p.2
-  let lightNeqPairs : Finset (BitString n × BitString n) :=
-    univ.filter fun p => gFin p.1 ≠ gFin p.2 ∧ p.1 ∈ lightDom ∧ p.2 ∈ lightDom
-  let badNeqPairs : Finset (BitString n × BitString n) :=
-    univ.filter fun p => gFin p.1 ≠ gFin p.2 ∧ ¬ (p.1 ∈ lightDom ∧ p.2 ∈ lightDom)
-  have hlightNeq_le : #lightNeqPairs ≤ 2 * #goodLightPairs := by
-    let swapEmb := (Equiv.prodComm (BitString n) (BitString n)).toEmbedding
-    have hsub : lightNeqPairs ⊆ goodLightPairs ∪ goodLightPairs.map swapEmb := by
-      intro ⟨x₁, x₂⟩ hp
-      obtain ⟨hne, hx₁, hx₂⟩ := (mem_filter.mp hp).2
-      rcases le_total #(fiberSet gFin (gFin x₁)) #(fiberSet gFin (gFin x₂)) with hle | hge
-      · exact mem_union_left _ (mem_filter.mpr ⟨mem_univ _, hne, hle, (mem_filter.mp hx₂).2⟩)
-      · exact mem_union_right _ (mem_map.mpr
-          ⟨(x₂, x₁), mem_filter.mpr ⟨mem_univ _, hne.symm, hge, (mem_filter.mp hx₁).2⟩, rfl⟩)
-    have := (card_le_card hsub).trans (card_union_le _ _)
-    rw [card_map] at this; omega
   have hcoll_eq : PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin) =
       (#eqPairs : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
     rw [PMF.collisionProbability_map]
-    simp only [PMF.uniformOfFintype_apply, Cslib.BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-    ennreal_to_real
+    simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Cslib.BitString.card,
+      ENNReal.toReal_natCast]
+    push_cast
     rw [← Fintype.sum_prod_type fun p : BitString n × BitString n =>
         if gFin p.1 = gFin p.2 then ((2 : ℝ) ^ n)⁻¹ * ((2 : ℝ) ^ n)⁻¹ else 0,
       ← sum_filter, sum_const, nsmul_eq_mul]
-    dsimp only [eqPairs]; ring
-  have hcover : 2 ^ n * 2 ^ n ≤ #eqPairs + #badNeqPairs + #lightNeqPairs := by
+    dsimp only [eqPairs]
+    ring
+  have hcover_nat : 2 ^ n * 2 ^ n ≤ #eqPairs + 2 * #lightDomᶜ * 2 ^ n + 2 * #goodLightPairs := by
     have huniv : (univ : Finset (BitString n × BitString n)) ⊆
-        eqPairs ∪ badNeqPairs ∪ lightNeqPairs := fun p _ => by
-      simp only [eqPairs, badNeqPairs, lightNeqPairs, mem_union, mem_filter, mem_univ, true_and]
-      tauto
+        eqPairs ∪ (lightDomᶜ ×ˢ univ ∪ univ ×ˢ lightDomᶜ) ∪
+          (goodLightPairs ∪ goodLightPairs.image Prod.swap) := fun ⟨x₁, x₂⟩ _ => by
+      simp only [eqPairs, lightDom, goodLightPairs, mem_union, mem_filter, mem_product,
+        mem_compl, mem_univ, mem_image, Prod.exists, true_and, and_true, not_lt]
+      by_cases heq : gFin x₁ = gFin x₂
+      · exact Or.inl (Or.inl heq)
+      · rcases lt_or_ge #(fiberSet gFin (gFin x₁)) (2 ^ (n - t)) with h₁ | h₁
+        · rcases lt_or_ge #(fiberSet gFin (gFin x₂)) (2 ^ (n - t)) with h₂ | h₂
+          · rcases le_total #(fiberSet gFin (gFin x₁)) #(fiberSet gFin (gFin x₂)) with hle | hge
+            · exact Or.inr (Or.inl ⟨heq, hle, h₂⟩)
+            · exact Or.inr (Or.inr ⟨x₂, x₁, ⟨Ne.symm heq, hge, h₁⟩, rfl⟩)
+          · exact Or.inl (Or.inr (Or.inr h₂))
+        · exact Or.inl (Or.inr (Or.inl h₁))
     have h1 := (card_le_card huniv).trans ((card_union_le _ _).trans
-      (Nat.add_le_add_right (card_union_le _ _) _))
-    simpa only [card_univ, Fintype.card_prod, Cslib.BitString.card] using h1
-  have hbad_bound : (#eqPairs : ℝ) + (#badNeqPairs : ℝ) ≤
-      (4 * (2 : ℝ) ^ t - 3) * (#eqPairs : ℝ) := by
+      (Nat.add_le_add (card_union_le _ _) (card_union_le _ _)))
+    have h2 := card_union_le (lightDomᶜ ×ˢ (univ : Finset (BitString n))) (univ ×ˢ lightDomᶜ)
+    simp only [card_univ, Fintype.card_prod, card_product, Cslib.BitString.card] at h1 h2
+    linarith [card_image_le (s := goodLightPairs) (f := Prod.swap)]
+  have hmain : (2 ^ n : ℝ) * (2 ^ n : ℝ) ≤
+      (4 * (2 : ℝ) ^ t - 3) * (#eqPairs : ℝ) + 2 * (#goodLightPairs : ℝ) := by
     rcases Nat.eq_zero_or_pos t with ht0 | ht_pos
-    · have hall_eq {x : BitString n} (hx : x ∉ lightDom) (y : BitString n) : gFin y = gFin x :=
-        (mem_fiberSet gFin _ y).mp ((eq_of_subset_of_card_le (subset_univ _)
-          (show #(univ : Finset (BitString n)) ≤ _ by
-            simpa [lightDom, ht0, Cslib.BitString.card] using hx)) ▸ mem_univ y)
-      have hbad_empty : badNeqPairs = ∅ := eq_empty_iff_forall_notMem.mpr fun ⟨x₁, x₂⟩ hp =>
-        let ⟨hne, hnb⟩ := (mem_filter.mp hp).2
-        (not_and_or.mp hnb).elim (fun hx₁ => hne (hall_eq hx₁ x₂).symm) fun hx₂ =>
-          hne (hall_eq hx₂ x₁)
-      simp only [hbad_empty, card_empty, CharP.cast_eq_zero, add_zero, ht0, pow_zero]
+    · have hzero : 2 ^ n * 2 ^ n ≤ #eqPairs + 2 * #goodLightPairs := by
+        by_cases hdom : lightDomᶜ = ∅
+        · simpa only [hdom, card_empty, mul_zero, zero_mul, add_zero] using hcover_nat
+        · obtain ⟨x, hx⟩ := Finset.ne_empty_iff_nonempty.mp hdom
+          have hall (y : BitString n) : gFin y = gFin x :=
+            (mem_fiberSet gFin _ y).mp
+              ((eq_of_subset_of_card_le (subset_univ (fiberSet gFin (gFin x)))
+                (by simpa only [lightDom, mem_compl, ht0, mem_filter, mem_univ, true_and, not_lt,
+                  tsub_zero, card_univ, Cslib.BitString.card] using hx)) ▸ mem_univ y)
+          have heq_univ : eqPairs = univ := eq_univ_iff_forall.mpr fun ⟨y₁, y₂⟩ =>
+            mem_filter.mpr ⟨mem_univ _, (hall y₁).trans (hall y₂).symm⟩
+          simp only [heq_univ, card_univ, Fintype.card_prod, Cslib.BitString.card,
+            le_add_iff_nonneg_right, Nat.zero_le]
+      have hzero_r : (2 ^ n : ℝ) * (2 ^ n : ℝ) ≤ (#eqPairs : ℝ) + 2 * (#goodLightPairs : ℝ) :=
+        mod_cast hzero
+      rw [ht0, pow_zero]
       linarith
     · have hcard_eq : #eqPairs = ∑ x : BitString n, #(fiberSet gFin (gFin x)) := by
         simp only [eqPairs, fiberSet, card_filter, Fintype.sum_prod_type]
-        exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by simp only [eq_comm]
+        exact sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by simp only [eq_comm]
       have hmarkov : #lightDomᶜ * 2 ^ (n - t) ≤ #eqPairs := by
-        rw [← smul_eq_mul, ← sum_const]
+        rw [← smul_eq_mul, ← sum_const, hcard_eq]
         exact (sum_le_sum fun x hx => by
             simpa only [lightDom, mem_compl, mem_filter, mem_univ, true_and, not_lt] using hx).trans
-          ((sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _).trans hcard_eq.symm.le)
-      have hsub : badNeqPairs ⊆ lightDomᶜ ×ˢ univ ∪ univ ×ˢ lightDomᶜ := fun p hp => by
-        simp only [badNeqPairs, mem_filter, mem_univ, true_and] at hp
-        simp only [mem_union, mem_product, mem_compl, mem_univ, true_and, and_true]
-        tauto
-      have hbad_nat : #badNeqPairs ≤ 2 * 2 ^ t * #eqPairs := by
-        have h1 := (card_le_card hsub).trans (card_union_le _ _)
-        simp only [card_product, card_univ, Cslib.BitString.card, Nat.mul_comm (2 ^ n)] at h1
-        calc #badNeqPairs ≤ 2 * (#lightDomᶜ * 2 ^ n) := by omega
-          _ = 2 * (#lightDomᶜ * 2 ^ (n - t) * 2 ^ t) := by
-              rw [mul_assoc, ← pow_add, Nat.sub_add_cancel ht]
-          _ ≤ 2 * (#eqPairs * 2 ^ t) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hmarkov)
-          _ = 2 * 2 ^ t * #eqPairs := by ring
+          (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
+      have hdom_mul : 2 * #lightDomᶜ * 2 ^ n ≤ 2 * 2 ^ t * #eqPairs :=
+        (show 2 * #lightDomᶜ * 2 ^ n = 2 * 2 ^ t * (#lightDomᶜ * 2 ^ (n - t)) by
+          rw [show 2 ^ n = 2 ^ (n - t) * 2 ^ t from by rw [← pow_add, Nat.sub_add_cancel ht]]
+          ring).trans_le (Nat.mul_le_mul_left _ hmarkov)
       have hpow2 : (2 : ℝ) ≤ (2 : ℝ) ^ t :=
         mod_cast Nat.pow_le_pow_right (by decide : 0 < 2) ht_pos
-      have hbad_r : (#badNeqPairs : ℝ) ≤ 2 * (2 : ℝ) ^ t * (#eqPairs : ℝ) := mod_cast hbad_nat
+      have h1_r : (2 ^ n : ℝ) * (2 ^ n : ℝ) ≤
+          (#eqPairs : ℝ) + 2 * (2 : ℝ) ^ t * (#eqPairs : ℝ) + 2 * (#goodLightPairs : ℝ) :=
+        mod_cast hcover_nat.trans (Nat.add_le_add_right (Nat.add_le_add_left hdom_mul _) _)
       nlinarith [Nat.cast_nonneg (α := ℝ) #eqPairs]
   rw [hcoll_eq, div_le_div_iff₀ (by norm_num) (by positivity),
     sub_mul, one_mul, mul_assoc, div_mul_cancel₀ _ (by positivity)]
-  have hcover_r : (2 ^ n : ℝ) * (2 ^ n : ℝ) ≤
-      (#eqPairs : ℝ) + (#badNeqPairs : ℝ) + (#lightNeqPairs : ℝ) := mod_cast hcover
-  have hlight_r : (#lightNeqPairs : ℝ) ≤ 2 * (#goodLightPairs : ℝ) := mod_cast hlightNeq_le
-  dsimp only [t] at hbad_bound ⊢
+  dsimp only [t] at hmain
   linarith
 
 /-- **`[HHRVW2020]`, Section 4.2, Claim 4.7 (pp. 21, 23–25)**: unconditional finite-`n` lower bound
@@ -1253,21 +1224,18 @@ theorem rompelBase_accessible_le_conditionalEntropy_sub (c : ℕ) (g : List Bool
         ((PMF.uniformOfFintype (RompelBaseInput n m)).map fun z =>
           (rompelBaseHashFin gFin z, z)) := by
     rw [← PMF.uniformOfFintype_map_equiv eIn, PMF.map_comp]
-    have hfn : ((fun b => (wordToFinMap (rompelBaseInLen n m) (rompelBaseOutLen n m)
-          (rompelBaseEvalWord g outLen n) b, b)) ∘ ⇑eIn) =
-        ⇑(Equiv.prodCongr eOut eIn) ∘ fun z => (rompelBaseHashFin gFin z, z) :=
-      funext fun z => by simp [eIn, eOut, gFin, m, wordToFinMap_rompelBaseEvalWord]
-    have hfst : Prod.fst ∘ ⇑(Equiv.prodCongr eOut eIn) = ⇑eOut ∘ Prod.fst := rfl
-    rw [hfn, ← PMF.map_comp, PMF.conditionalEntropy, PMF.conditionalEntropy,
-      PMF.entropy_map_of_injective _ (Equiv.prodCongr eOut eIn).injective, PMF.map_comp,
-      hfst, ← PMF.map_comp, PMF.entropy_map_of_injective _ eOut.injective]
+    simp only [PMF.conditionalEntropy, PMF.map_comp, Function.comp_def,
+      wordToFinMap_rompelBaseEvalWord, gFin, m, eIn]
+    congr 1
+    · exact PMF.entropy_map_eq_of_eq_iff _ _ _ fun _ _ => by
+        simp only [Prod.mk.injEq, Equiv.apply_eq_iff_eq]
+    · exact PMF.entropy_map_eq_of_eq_iff _ _ _ fun _ _ => by simp only [Equiv.apply_eq_iff_eq]
   have hcoll_fin : (4 * (2 : ℝ) ^ (c * Nat.log 2 n) - 3) *
       PMF.collisionProbability ((PMF.uniformOfFintype (BitString n)).map gFin) ≤ 1 / 2 := by
     have hmap : (Cslib.BitString.uniformList n).map g =
         ((PMF.uniformOfFintype (BitString n)).map gFin).map List.ofFn := by
       rw [Cslib.BitString.uniformList, PMF.map_comp, PMF.map_comp]
-      exact congrArg (PMF.uniformOfFintype _).map (funext fun x =>
-        (Cslib.BitString.ofFn_ofList (hlen (List.ofFn x) List.length_ofFn)).symm)
+      exact congrArg (PMF.uniformOfFintype _).map (funext (g_ofFn_eq_ofFn_wordToFinMap hlen))
     rwa [hmap, PMF.collisionProbability_map_of_injective _ _ List.ofFn_injective] at hcoll
   have htrunc : (2 ^ rompelTruncWidth n : ℝ) ≤ 2 * (n + 1 : ℝ) :=
     mod_cast two_pow_rompelTruncWidth_le n
@@ -1302,20 +1270,15 @@ theorem logGap_le_inv_rompelGapDenom {d : ℝ} (hd : 0 < d) {c n : ℕ}
         (n : ℝ) ≤ (2 : ℝ) ^ (Nat.log 2 n + 1))
     simp only [Nat.cast_ofNat, Real.logb_two_pow, Nat.cast_add, Nat.cast_one] at h1
     linarith
+  have hdiv : (64 * (n + 1) / (c * Nat.log 2 n + 1)) * (c * Nat.log 2 n) ≤ 64 * (n + 1) :=
+    (Nat.mul_le_mul_left _ (Nat.le_succ _)).trans (Nat.div_mul_le_self _ _)
   have hprod_nat : rompelGapDenom c n * (c * Nat.log 2 n) ≤ 128 * n := by
-    let b := c * Nat.log 2 n + 1
-    calc
-      rompelGapDenom c n * (c * Nat.log 2 n)
-        ≤ rompelGapDenom c n * b := Nat.mul_le_mul_left _ (Nat.le_succ _)
-      _ = 64 * (n + 1) / b * b + b := by dsimp only [rompelGapDenom, b]; ring
-      _ ≤ 64 * (n + 1) + (n + 1) := Nat.add_le_add (Nat.div_mul_le_self _ _) (by omega)
-      _ ≤ 128 * n := by omega
+    dsimp only [rompelGapDenom]
+    rw [add_mul, one_mul]
+    omega
   have hprod : (rompelGapDenom c n : ℝ) * (c * Nat.log 2 n) ≤ 128 * n := mod_cast hprod_nat
-  have hdmul : 128 * (d * Real.logb 2 n) ≤ (c : ℝ) * (Nat.log 2 n : ℝ) :=
-    calc
-      128 * (d * Real.logb 2 n) ≤ 128 * (d * (2 * (Nat.log 2 n : ℝ))) := by gcongr
-      _ = (256 * d) * (Nat.log 2 n : ℝ) := by ring
-      _ ≤ (c : ℝ) * (Nat.log 2 n : ℝ) := by gcongr
+  have hdmul : 128 * (d * Real.logb 2 n) ≤ (c : ℝ) * (Nat.log 2 n : ℝ) := by
+    nlinarith
   rw [div_le_div_iff₀ (by positivity) (mod_cast rompelGapDenom_pos c n)]
   linarith [mul_le_mul_of_nonneg_left hdmul (Nat.cast_nonneg (rompelGapDenom c n))]
 
