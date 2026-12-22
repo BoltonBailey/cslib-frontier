@@ -30,6 +30,31 @@ the current base count, suffix length and first free address. -/
   | 0, _, base => base
   | k + 1, n, base => visitBase k (T.nextBases n) (advance n (T.inputLanes r k) base)
 
+/-- Continue an arbitrary allocation from the exact boundary after a prefix.
+The suffix starts with the prefix's output bases and first free word. -/
+theorem visitBase_split (prefixLen rest n base : ℕ) :
+    visitBase T advance r (rest + prefixLen) n base =
+      visitBase T advance r rest (T.outputBases prefixLen n)
+        (visitBase T advance (T.inputLanes r rest) prefixLen n base) := by
+  induction prefixLen generalizing n base with
+  | zero => rfl
+  | succ i ih =>
+    rw [← Nat.add_assoc, visitBase, ih, T.inputLanes_add r rest i]
+    rfl
+
+/-- With an allocator that never moves backwards, the final address covers
+the workspace after any prefix. No monotonicity in the allocator inputs is required. -/
+theorem visitBase_prefix_le (grows : ∀ n s b, b ≤ advance n s b)
+    (prefixLen rest n base : ℕ) :
+    visitBase T advance (T.inputLanes r rest) prefixLen n base ≤
+      visitBase T advance r (rest + prefixLen) n base := by
+  have lower (k m b : ℕ) : b ≤ visitBase T advance r k m b := by
+    induction k generalizing m b with
+    | zero => exact le_rfl
+    | succ k ih => exact (grows m (T.inputLanes r k) b).trans (ih _ _)
+  rw [visitBase_split]
+  exact lower ..
+
 /-- At every boundary the workspace used so far plus the remaining
 volume in allocation units fits the initial volume budget.
 For a prefix of a longer schedule, take `r` to be the lanes of its remainder. -/

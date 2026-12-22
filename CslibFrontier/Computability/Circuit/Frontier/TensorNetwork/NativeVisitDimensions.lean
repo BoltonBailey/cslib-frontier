@@ -44,14 +44,11 @@ theorem selectionSizes_split (prefixLen rest n : ℕ) :
   induction prefixLen generalizing n with
   | zero => simp [guessSize, indexSize, BlockTables.outputBases]
   | succ i ih =>
-    have lanes : T.inputLanes r (rest + i) = T.inputLanes (T.inputLanes r rest) i := by
-      rw [Nat.add_comm rest i]
-      simp only [T.inputLanes_eq, Nat.add_mul, Nat.add_assoc]
     obtain ⟨g, z⟩ := ih (T.nextBases n)
     rw [← Nat.add_assoc]
     simp only [guessSize, indexSize, BlockTables.outputBases,
       Nat.add_assoc]
-    erw [g, z, lanes]
+    erw [g, z, T.inputLanes_add r rest i]
     exact ⟨rfl, rfl⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

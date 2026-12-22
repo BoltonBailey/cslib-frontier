@@ -64,6 +64,13 @@ theorem inputLanes_eq (r t : ℕ) :
   | zero => simp [inputLanes]
   | succ t ih => rw [inputLanes, laneBits_eq, ih, Nat.succ_mul]; omega
 
+/-- A prefix starts with the lane bits for all of the remaining visits. -/
+theorem inputLanes_add (r rest prefixLen : ℕ) :
+    B.inputLanes r (rest + prefixLen) = B.inputLanes (B.inputLanes r rest) prefixLen := by
+  induction prefixLen with
+  | zero => rfl
+  | succ i ih => rw [← Nat.add_assoc, inputLanes, ih, inputLanes]
+
 /-- Every block consumes at least one lane bit, so on a nonempty input
 the number of visits is strictly smaller than the initial position count. -/
 theorem depth_lt_volume (r depth : ℕ) {n : ℕ} (hn : 0 < n) :
