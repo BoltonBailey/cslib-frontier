@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.PureState
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Probability.PMF.EventBind
 
 /-!
@@ -15,6 +16,11 @@ import CslibFrontier.Probability.PMF.EventBind
 
 The hybrid step of [Bennett, Bernstein, Brassard, Vazirani][BBBV1997] for closed quantum runs in
 which samples and measurements are interleaved with the queries.
+
+The operators `OracleHistory.placedGate` and `OracleHistory.placedOutcome` act on the joint
+register `OracleHistory.ClosedDev`. A gate preserves the norm (`OracleHistory.norm_placedGate`).
+Measuring preserves the sum of squared norms across outcomes
+(`OracleHistory.sum_norm_sq_placedOutcome`).
 
 Two families of closed programs `YA n` and `YB n`, indexed by a nonce `n : N`, have the same shape
 until some point, which may lie at a different depth on each branch. Before it they differ only in
@@ -65,6 +71,36 @@ namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib.Quantum Matrix
 open scoped ENNReal Kronecker
+
+namespace OracleHistory
+
+/-- The register of a closed program on the wires `V`, next to the reference `Ref`. -/
+abbrev ClosedDev (V : Type) [Wires V] (Ref : Type) : Type := (Fin (Wires.card V) → Bool) × Ref
+
+section Placed
+
+variable {V : Type} [Wires V]
+
+/-- The unitary `U` on the wires `w`, placed on the register of a closed program and extended by
+the identity on the reference, as `closedHandler` applies it. -/
+@[expose]
+noncomputable def placedGate (Ref : Type) [DecidableEq Ref] {k : ℕ} (w : Fin k ↪ V) (U : Gate k) :
+    Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ :=
+  (place (w.trans (Wires.equiv (W := V)).toEmbedding) U : Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)
+
+/-- The projector of the outcome `x` of a measurement of the wires `w`, placed as
+`closedHandler` applies it. -/
+@[expose]
+noncomputable def placedOutcome (Ref : Type) [DecidableEq Ref] {k : ℕ} (w : Fin k ↪ V)
+    (x : Fin k → Bool) : Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ :=
+  outcomeProjection (fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) x ⊗ₖ
+    (1 : Matrix Ref Ref ℂ)
+
+end Placed
+
+end OracleHistory
+
+open OracleHistory
 
 variable {V : Type} [Wires V] {Ref : Type} [Fintype Ref] [DecidableEq Ref] {N : Type} [Fintype N]
   {α : Type}
@@ -227,13 +263,13 @@ theorem toEuclideanLin_mul_kronecker_one {ι : Type} [Fintype ι] [DecidableEq �
 /-- The squared norm of the part of `v` whose output has `f`-value `e`: the path form
 `∑ h, [f (output h) = e] · weight h · ‖(K_h ⊗ 1) v‖²`, for any vector `v`. -/
 private noncomputable def partNormSq (f : α → Bool) (Y : ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) : ℝ :=
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) (e : Bool) : ℝ :=
   ∑ h : History Y, if f (History.output Y h) = e then
     History.weight Y h * ‖(History.kraus Y h ⊗ₖ (1 : Matrix Ref Ref ℂ)).toEuclideanLin v‖ ^ 2
   else 0
 
 private theorem partNormSq_nonneg (f : α → Bool) (Y : ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) (e : Bool) :
     0 ≤ partNormSq f Y v e :=
   Finset.sum_nonneg fun h _ => by
     split_ifs
@@ -242,7 +278,7 @@ private theorem partNormSq_nonneg (f : α → Bool) (Y : ProbOracleComp (ClosedP
 
 /-- The two parts add up to the squared norm. -/
 private theorem sum_partNormSq (f : α → Bool) (Y : ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) :
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
     ∑ e, partNormSq f Y v e = ‖v‖ ^ 2 := by
   unfold partNormSq
   rw [Finset.sum_comm]
@@ -251,7 +287,7 @@ private theorem sum_partNormSq (f : α → Bool) (Y : ProbOracleComp (ClosedPort
 
 private theorem partNormSq_sample (f : α → Bool) (k : ℕ)
     (cont : Fin (k + 1) → ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) (e : Bool) :
     partNormSq f (PFunctor.FreeM.liftBind (Sum.inl k) cont : ProbOracleComp (ClosedPorts V) α) v e =
       ∑ i, ((k : ℝ) + 1)⁻¹ * partNormSq f (cont i) v e := by
   rw [partNormSq, History.sum_sample]
@@ -263,65 +299,54 @@ private theorem partNormSq_sample (f : α → Bool) (k : ℕ)
 
 private theorem partNormSq_unitary (f : α → Bool) {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
     (cont : Unit → ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) (e : Bool) :
     partNormSq f (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩)) cont :
       ProbOracleComp (ClosedPorts V) α) v e =
-      partNormSq f (cont ()) (((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-        Matrix _ _ ℂ) ⊗ₖ (1 : Matrix Ref Ref ℂ)).toEuclideanLin v) e := by
+      partNormSq f (cont ()) ((placedGate Ref w U).toEuclideanLin v) e := by
   rw [partNormSq, History.sum_unitary, partNormSq]
   refine Finset.sum_congr rfl fun h _ => ?_
   rw [History.output_unitary, History.weight_unitary, History.kraus_unitary,
-    toEuclideanLin_mul_kronecker_one]
+    toEuclideanLin_mul_kronecker_one, placedGate]
 
 private theorem partNormSq_measure (f : α → Bool) {k : ℕ} (w : Fin k ↪ V)
     (cont : (Fin k → Bool) → ProbOracleComp (ClosedPorts V) α)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (e : Bool) :
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) (e : Bool) :
     partNormSq f (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) cont :
       ProbOracleComp (ClosedPorts V) α) v e =
-      ∑ x, partNormSq f (cont x) ((outcomeProjection
-        (fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) x ⊗ₖ
-          (1 : Matrix Ref Ref ℂ)).toEuclideanLin v) e := by
+      ∑ x, partNormSq f (cont x) ((placedOutcome Ref w x).toEuclideanLin v) e := by
   rw [partNormSq, History.sum_measure]
   refine Finset.sum_congr rfl fun x _ => ?_
   rw [partNormSq]
   refine Finset.sum_congr rfl fun h _ => ?_
   rw [History.output_measure, History.weight_measure, History.kraus_measure,
-    toEuclideanLin_mul_kronecker_one]
+    toEuclideanLin_mul_kronecker_one, placedOutcome]
 
 /-- A placed unitary preserves norms, next to the reference. -/
-private theorem norm_unitary_apply {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) :
-    ‖((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-      Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
-        (1 : Matrix Ref Ref ℂ)).toEuclideanLin v‖ = ‖v‖ := by
-  have h := sum_partNormSq (fun _ : Unit => true)
-    (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary U⟩))
-      fun _ => PFunctor.FreeM.pure () : ProbOracleComp (ClosedPorts V) Unit) v
-  simp only [partNormSq_unitary, sum_partNormSq] at h
-  rw [← Real.sqrt_sq (norm_nonneg v), ← h, Real.sqrt_sq (norm_nonneg _)]
+theorem OracleHistory.norm_placedGate {k : ℕ} (w : Fin k ↪ V) (U : Gate k)
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
+    ‖(placedGate Ref w U).toEuclideanLin v‖ = ‖v‖ := by
+  refine Cslib.ForMathlib.Matrix.norm_toLp_mulVec_of_conjTranspose_mul_self
+    (K := placedGate Ref w U) ?_ v
+  rw [placedGate, conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul,
+    Matrix.mul_one, ← star_eq_conjTranspose, Unitary.star_mul_self_of_mem (place _ U).property,
+    one_kronecker_one]
 
 /-- The outcome projectors of a measurement split the squared norm. -/
-private theorem sum_norm_sq_measure {k : ℕ} (w : Fin k ↪ V)
-    (v : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) :
-    ∑ x : Fin k → Bool, ‖(outcomeProjection
-      (fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) x ⊗ₖ
-        (1 : Matrix Ref Ref ℂ)).toEuclideanLin v‖ ^ 2 = ‖v‖ ^ 2 := by
-  rw [← sum_partNormSq (fun _ : Fin k → Bool => true)
-    (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .measure⟩)) PFunctor.FreeM.pure :
-      ProbOracleComp (ClosedPorts V) (Fin k → Bool)) v]
-  simp only [partNormSq_measure]
-  rw [Finset.sum_comm]
-  simp only [sum_partNormSq]
+theorem OracleHistory.sum_norm_sq_placedOutcome {k : ℕ} (w : Fin k ↪ V)
+    (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
+    ∑ x, ‖(placedOutcome Ref w x).toEuclideanLin v‖ ^ 2 = ‖v‖ ^ 2 := by
+  simp only [placedOutcome, ← outcomeProjection_comp_fst, outcomeProjection_toEuclideanLin]
+  exact sum_sq_norm_projOutcomes_fibers _ v
 
 /-- The squared distance of the amplitude pairs `(√p(Y, v, e))ₑ` and `(√p(Y', v', e))ₑ`. -/
 private noncomputable def gap (f : α → Bool) (Y Y' : ProbOracleComp (ClosedPorts V) α)
-    (v v' : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) : ℝ :=
+    (v v' : EuclideanSpace ℂ (ClosedDev V Ref)) : ℝ :=
   ∑ e, (√(partNormSq f Y v e) - √(partNormSq f Y' v' e)) ^ 2
 
 /-- **The same program**: the gap of one program from two vectors is at most the squared distance
 of the vectors. -/
 private theorem gap_self_le (f : α → Bool) (Y : ProbOracleComp (ClosedPorts V) α)
-    (a b : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) :
+    (a b : EuclideanSpace ℂ (ClosedDev V Ref)) :
     gap f Y Y a b ≤ ‖a - b‖ ^ 2 := by
   rw [← sum_partNormSq f Y (a - b)]
   refine Finset.sum_le_sum fun e _ => ?_
@@ -344,8 +369,8 @@ most the weighted sum of the gaps of the continuations. -/
 private theorem gap_le_of_split {X : Type} [Fintype X] (f : α → Bool) (w : X → ℝ)
     (hw : ∀ x, 0 ≤ w x) (YA YB : ProbOracleComp (ClosedPorts V) α)
     (contA contB : X → ProbOracleComp (ClosedPorts V) α)
-    (u u' : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref))
-    (va vb : X → EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref))
+    (u u' : EuclideanSpace ℂ (ClosedDev V Ref))
+    (va vb : X → EuclideanSpace ℂ (ClosedDev V Ref))
     (hA : ∀ e, partNormSq f YA u e = ∑ x, w x * partNormSq f (contA x) (va x) e)
     (hB : ∀ e, partNormSq f YB u' e = ∑ x, w x * partNormSq f (contB x) (vb x) e) :
     gap f YA YB u u' ≤ ∑ x, w x * gap f (contA x) (contB x) (va x) (vb x) := by
@@ -363,8 +388,8 @@ variable (Ref) in
 `√(∑ n, Δ(YA n, a n; YB n, b)) ≤ √(∑ n, ‖a n - b‖²) + q |c| ‖b‖`. -/
 private def HybridBound (f : α → Bool) (c : ℝ) (q : ℕ)
     (YA YB : N → ProbOracleComp (ClosedPorts V) α) : Prop :=
-  ∀ (a : N → EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref))
-    (b : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)),
+  ∀ (a : N → EuclideanSpace ℂ (ClosedDev V Ref))
+    (b : EuclideanSpace ℂ (ClosedDev V Ref)),
     √(∑ n, gap f (YA n) (YB n) (a n) b) ≤ √(∑ n, ‖a n - b‖ ^ 2) + q * |c| * ‖b‖
 
 private theorem hybridBound_done (f : α → Bool) {c : ℝ} {q : ℕ}
@@ -386,8 +411,8 @@ private theorem hybridBound_mono (f : α → Bool) {c : ℝ} {q q' : ℕ}
 invariant, by Minkowski's inequality over their outcomes. -/
 private theorem hybridBound_of_split (f : α → Bool) {c : ℝ} {q : ℕ} {X : Type} [Fintype X]
     (w : X → ℝ) (hw : ∀ x, 0 ≤ w x)
-    (P : X → EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref) →ₗ[ℂ]
-      EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref))
+    (P : X → EuclideanSpace ℂ (ClosedDev V Ref) →ₗ[ℂ]
+      EuclideanSpace ℂ (ClosedDev V Ref))
     (hP : ∀ v, ∑ x, w x * ‖P x v‖ ^ 2 = ‖v‖ ^ 2)
     {YA YB : N → ProbOracleComp (ClosedPorts V) α}
     (contA contB : N → X → ProbOracleComp (ClosedPorts V) α)
@@ -434,7 +459,7 @@ private theorem hybridBound_of_split (f : α → Bool) {c : ℝ} {q : ℕ} {X : 
 `UB b` for every `n`. -/
 private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : Fin k ↪ V)
     (UA : N → Gate k) (UB : Gate k) (contA contB : N → Unit → ProbOracleComp (ClosedPorts V) α)
-    (hU : ∀ φ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref),
+    (hU : ∀ φ : EuclideanSpace ℂ (ClosedDev V Ref),
       ∑ n, ‖(((place (w.trans (Wires.equiv (W := V)).toEmbedding) (UA n) :
           Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) -
         (place (w.trans (Wires.equiv (W := V)).toEmbedding) UB :
@@ -445,10 +470,8 @@ private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : F
       (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n))
       (fun n => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary UB⟩)) (contB n)) := by
   intro a b
-  let T (U : Gate k) := ((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-    Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
-      (1 : Matrix Ref Ref ℂ)).toEuclideanLin
-  have hT (U : Gate k) (v) : ‖T U v‖ = ‖v‖ := norm_unitary_apply w U v
+  let T (U : Gate k) := (placedGate Ref w U).toEuclideanLin
+  have hT (U : Gate k) (v) : ‖T U v‖ = ‖v‖ := norm_placedGate w U v
   have hgap : ∀ n, gap f
       (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨k, w, .unitary (UA n)⟩)) (contA n) :
         ProbOracleComp (ClosedPorts V) α)
@@ -466,7 +489,7 @@ private theorem hybridBound_query (f : α → Bool) {c : ℝ} {q k : ℕ} (w : F
   have henergy : √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ |c| * ‖b‖ := by
     calc √(∑ n, ‖T (UA n) b - T UB b‖ ^ 2) ≤ √(c ^ 2 * ‖b‖ ^ 2) := by
           refine Real.sqrt_le_sqrt ?_
-          simpa only [T, Matrix.sub_kronecker, map_sub, LinearMap.sub_apply] using hU b
+          simpa only [T, placedGate, Matrix.sub_kronecker, map_sub, LinearMap.sub_apply] using hU b
       _ = |c| * ‖b‖ := by
           rw [Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq_eq_abs, Real.sqrt_sq (norm_nonneg _)]
   have hmink : √(∑ n, ‖T (UA n) (a n) - T UB b‖ ^ 2) ≤ √(∑ n, ‖a n - b‖ ^ 2) + |c| * ‖b‖ :=
@@ -509,17 +532,14 @@ private theorem GatesDifferUntil.hybridBound (f : α → Bool) {c : ℝ} {q : �
     rw [mul_inv_cancel₀ (by positivity), one_mul]
   | measure w contA contB _ ih =>
     exact hybridBound_of_split f (fun _ => 1) (fun _ => zero_le_one)
-      (fun x => (outcomeProjection (fun z => z ∘ (w.trans (Wires.equiv (W := V)).toEmbedding)) x ⊗ₖ
-        (1 : Matrix Ref Ref ℂ)).toEuclideanLin)
-      (fun v => by simpa only [one_mul] using sum_norm_sq_measure w v) contA contB
+      (fun x => (placedOutcome Ref w x).toEuclideanLin)
+      (fun v => by simpa only [one_mul] using sum_norm_sq_placedOutcome w v) contA contB
       (fun n v e => by simpa only [one_mul] using partNormSq_measure f w (contA n) v e)
       (fun n v e => by simpa only [one_mul] using partNormSq_measure f w (contB n) v e) ih
   | same w U contA contB _ ih =>
     exact hybridBound_of_split (X := Unit) f (fun _ => 1) (fun _ => zero_le_one)
-      (fun _ => ((place (w.trans (Wires.equiv (W := V)).toEmbedding) U :
-        Matrix (Fin (Wires.card V) → Bool) (Fin (Wires.card V) → Bool) ℂ) ⊗ₖ
-        (1 : Matrix Ref Ref ℂ)).toEuclideanLin)
-      (fun v => by simp only [Fintype.sum_unique, one_mul, norm_unitary_apply]) contA contB
+      (fun _ => (placedGate Ref w U).toEuclideanLin)
+      (fun v => by simp only [Fintype.sum_unique, one_mul, norm_placedGate]) contA contB
       (fun n v e => by
         simp only [Fintype.sum_unique, one_mul]
         exact partNormSq_unitary f w U (contA n) v e)
@@ -535,7 +555,7 @@ end PathForm
 /-- The probability of an event, from a pure state, is the part of the path form in it. -/
 private theorem toReal_toOuterMeasure_pure (E : Set α) [DecidablePred (· ∈ E)]
     (Y : ProbOracleComp (ClosedPorts V) α)
-    (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1) :
+    (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1) :
     (((ProbOracleComp.runWith (closedHandler V) Y (pureDeviceState ψ hψ)).map
       Prod.fst).toOuterMeasure E).toReal = partNormSq (fun a => decide (a ∈ E)) Y ψ true := by
   classical
@@ -570,7 +590,7 @@ private theorem toReal_toOuterMeasure_pure (E : Set α) [DecidablePred (· ∈ E
 /-- `GatesDifferUntil.sum_sq_le` from a pure state. -/
 private theorem GatesDifferUntil.sum_sq_le_pure {c : ℝ} {q : ℕ}
     {YA YB : N → ProbOracleComp (ClosedPorts V) α} (h : GatesDifferUntil Ref c q YA YB)
-    (E : Set α) (ψ : EuclideanSpace ℂ ((Fin (Wires.card V) → Bool) × Ref)) (hψ : ‖ψ‖ = 1) :
+    (E : Set α) (ψ : EuclideanSpace ℂ (ClosedDev V Ref)) (hψ : ‖ψ‖ = 1) :
     ∑ n, ((((ProbOracleComp.runWith (closedHandler V) (YA n) (pureDeviceState ψ hψ)).map
         Prod.fst).toOuterMeasure E).toReal -
       (((ProbOracleComp.runWith (closedHandler V) (YB n) (pureDeviceState ψ hψ)).map

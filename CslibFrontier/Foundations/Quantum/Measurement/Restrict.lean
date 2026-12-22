@@ -33,6 +33,7 @@ projections on `p` and on `¬p` (`Cslib.Quantum.projOutcomes_add_projOutcomes_no
 * `Cslib.Quantum.inner_restrictOutcomes`: `⟪R_S φ, R_S ψ⟫ = ∑_{y ∈ S} conj(φ_y) ψ_y`.
 * `Cslib.Quantum.projOutcomes_add_projOutcomes_not`: `P_p ψ + P_{¬p} ψ = ψ`.
 * `Cslib.Quantum.norm_projOutcomes_sq`, `Cslib.Quantum.norm_projOutcomes_sq_mem`,
+  `Cslib.Quantum.sum_sq_norm_projOutcomes_fibers`,
   `Cslib.Quantum.norm_projOutcomes_sq_add_not`, `Cslib.Quantum.norm_projOutcomes_le`,
   `Cslib.Quantum.norm_projOutcomes_iso_step_le`: norm identities, contraction, and one-step
   isometry stability for `projOutcomes`.
@@ -133,6 +134,14 @@ theorem norm_projOutcomes_sq_add_not [Fintype ι] (p : ι → Prop) [DecidablePr
     ‖projOutcomes p ψ‖ ^ 2 + ‖projOutcomes (fun y => ¬p y) ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
   rw [norm_projOutcomes_sq, norm_projOutcomes_sq, measureProb, measureProb,
     sum_filter_add_sum_filter_not, EuclideanSpace.norm_sq_eq]
+
+/-- Squared norms sum to the input norm squared across the fibers of a basis readout. -/
+theorem sum_sq_norm_projOutcomes_fibers {B M : Type*} [Fintype B] [Fintype M] [DecidableEq M]
+    (readout : B → M) (ϕ : EuclideanSpace ℂ B) :
+    ∑ m, ‖projOutcomes (fun x => readout x = m) ϕ‖ ^ 2 = ‖ϕ‖ ^ 2 := by
+  simp_rw [norm_projOutcomes_sq, EuclideanSpace.norm_sq_eq, measureProb, sum_filter]
+  rw [sum_comm]
+  simp
 
 /-- Projecting onto a predicate `p` cannot increase norm. -/
 theorem norm_projOutcomes_le [Fintype ι] (p : ι → Prop) [DecidablePred p]

@@ -100,14 +100,6 @@ private theorem sum_sq_runValue_update_sub_le (hψ : ‖ψ‖ = 1) (T : ℕ) (v 
         nsmul_eq_mul, mul_one]
       ring
 
-/-- Squared norms sum to the input norm squared across the fibers of a basis readout. -/
-theorem sum_sq_norm_projOutcomes_fibers {B M : Type*} [Fintype B] [Fintype M] [DecidableEq M]
-    (readout : B → M) (ϕ : EuclideanSpace ℂ B) :
-    ∑ m, ‖projOutcomes (fun x => readout x = m) ϕ‖ ^ 2 = ‖ϕ‖ ^ 2 := by
-  simp_rw [norm_projOutcomes_sq, EuclideanSpace.norm_sq_eq, measureProb, sum_filter]
-  rw [sum_comm]
-  simp
-
 private theorem abs_weighted_measureProb_sub_le {J κ : Type*} [Fintype J] [Fintype κ]
     (w : J → ℝ≥0) (a b : J → EuclideanSpace ℂ κ) (accept : J → Finset κ)
     (ha : ∑ j, (w j : ℝ) * ‖a j‖ ^ 2 = 1) (hb : ∑ j, (w j : ℝ) * ‖b j‖ ^ 2 = 1) :
