@@ -47,9 +47,9 @@ test module instead of adding library-wide `needs` in `lakefile.toml`.
 ### What belongs in CslibFrontierTests
 
 - **Keep permanently:** metaprogramming/tactic/macro/linter (`#guard_msgs`) tests; executable
-  `decide` evaluations, `"encoded words unchanged"` checks,
-  [`CslibFrontierTests/Axioms.lean`](../CslibFrontierTests/Axioms.lean) and reduced-axiom `#print
-  axioms` guards; `assumptions.md` non-vacuity/falsifiability tests, Operator's Manual examples
+  `decide` evaluations, `"encoded words unchanged"` checks, strict-subset `#print axioms` guards
+  in the epic's own test module (not standard-3 or [`Axioms.lean`](../CslibFrontierTests/Axioms.lean));
+  `assumptions.md` non-vacuity/falsifiability tests, Operator's Manual examples
   (`check_operator_manual.py`), and temporary `module` usability clients before a library caller.
 - **Boundary witnesses:** Never add 1-to-1 per-module test files for ordinary math/CS; use
   downstream theorems, inline `private example` (avoid `private instance` and unreferenced `private

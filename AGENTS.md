@@ -113,7 +113,7 @@ Deviate only when a rule worsens the case (explain in PR and propose amending it
 - No `@[simp]` on machine step functions/transition tables; non-terminal `simp` → `simp only` (terminal with `omega`/`linarith`/`nlinarith`/`norm_num`/`ring`/`grind`/`tauto`/`lrat_tauto`; `linter.flexible`, `check_hygiene.py`).
 - Prefer term-mode `def`s and `do` for sequential monads (keep explicit `bind` in bind laws, `PMF.bind`, point-free).
 - Before first release, migrate clients and delete old APIs in the same PR (upstream shims excepted).
-- `lake exe check_axioms` audits all library axioms; add `#print axioms` guards in `CslibFrontierTests/Axioms.lean` only for strict subsets of `{propext, Classical.choice, Quot.sound}`.
+- `lake exe check_axioms` audits all library axioms; never add standard-3 (`{propext, Classical.choice, Quot.sound}`) `#print axioms` guards, and put strict-subset guards in the epic's own test module.
 - Supply at least one satisfying instance for bound-bundling structures.
 
 ## Agent roles and task ownership
