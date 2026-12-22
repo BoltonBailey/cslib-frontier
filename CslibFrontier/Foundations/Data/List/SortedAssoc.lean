@@ -28,6 +28,9 @@ are its `head?` and `getLast?`. Together these are the reference semantics again
 tree-shaped maps are verified through their entry lists. The operations are `@[expose]`d so
 that `decide` and `rfl` evaluate them on concrete lists from other modules.
 
+Even for unsorted lists with repeated keys, `lookup_eq_some_of_mem_of_forall_eq` suffices
+when all entries at the queried key agree.
+
 The lemmas come in two kinds. Those about the operations say what each does to a sorted list.
 Those about `++` are the shapes used when a tree node's entry list is split as
 `first ++ (k, v) :: rest`. Specifying a search tree by its sorted in-order list and verifying
@@ -165,15 +168,21 @@ theorem mem_of_lookup_eq_some (h : List.lookup k l = some b) : (k, b) ∈ l := b
   obtain ⟨l₁, l₂, rfl, -⟩ := List.lookup_eq_some_iff.1 h
   exact List.mem_append_right _ (List.mem_cons_self ..)
 
+/-- Lookup returns a stored value when every entry at the queried key agrees with it.
+Other keys may occur with conflicting values. -/
+theorem _root_.Cslib.ForMathlib.List.lookup_eq_some_of_mem_of_forall_eq
+    (hm : (k, b) ∈ l) (agree : ∀ c, (k, c) ∈ l → c = b) :
+    List.lookup k l = some b := by
+  cases he : List.lookup k l with
+  | none => simpa using List.lookup_eq_none_iff.mp he (k, b) hm
+  | some c => exact congrArg some (agree c (mem_of_lookup_eq_some he))
+
 /-- When keys are distinct, lookup finds exactly the entries present. -/
 theorem lookup_eq_some_iff_mem (h : (l.map Prod.fst).Nodup) :
     List.lookup k l = some b ↔ (k, b) ∈ l := by
   refine ⟨mem_of_lookup_eq_some, fun hm => ?_⟩
-  cases he : List.lookup k l with
-  | none => simpa using List.lookup_eq_none_iff.mp he (k, b) hm
-  | some c =>
-    exact congrArg (fun p : α × β => some p.2)
-      (List.inj_on_of_nodup_map h (mem_of_lookup_eq_some he) hm rfl)
+  apply Cslib.ForMathlib.List.lookup_eq_some_of_mem_of_forall_eq hm
+  exact fun _ hc => congrArg Prod.snd (List.inj_on_of_nodup_map h hc hm rfl)
 
 end Lookup
 
