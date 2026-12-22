@@ -87,6 +87,14 @@ role product and with the correct cross-rate constant `32`. -/
 These are fully exposed arithmetic formulas, not opaque functions from a witness. -/
 @[expose] noncomputable def cutoff (d : ℝ) : ℝ := polynomialSwitch4 (1 / 2) 1 d
 
+/-- The polynomial cutoff vanishes through one half. -/
+theorem cutoff_of_le_half {d : ℝ} (hd : d ≤ 1 / 2) : cutoff d = 0 :=
+  polynomialSwitch4_of_le (by norm_num) hd
+
+/-- The polynomial cutoff is one from one on. -/
+theorem cutoff_of_one_le {d : ℝ} (hd : 1 ≤ d) : cutoff d = 1 :=
+  polynomialSwitch4_of_ge (by norm_num) hd
+
 /-- Explicit polynomial row gate, full through rank one and closed from rank two. -/
 @[expose] noncomputable def gate (r : ℝ) : ℝ := 1 - polynomialSwitch4 1 2 r
 

@@ -26,14 +26,18 @@ with their values and normalization only.
 
 * `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ`,
-  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ`: the expressions of the correction
-  ramp, the detector cutoff and the row gate.
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ`: the expressions of the correction
+  ramp, the detector cutoff, the row gate, the terminal multiplier and the copy cutoff.
 
 ## Main results
 
 * `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprQ_spec`,
   `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprϕ_spec`,
-  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`: they are normalized, and
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprρ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprγ_spec`,
+  `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.exprκ_spec`: they are normalized, and
   their values.
 -/
 
@@ -54,6 +58,12 @@ def exprϕ : NumExpr ι := .switch (1 / 819200) (1 / 409600) s x
 
 /-- The row gate. -/
 def exprρ : NumExpr ι := .coSwitch (1 / 819200000) (1 / 409600000) s x
+
+/-- The terminal multiplier. -/
+def exprγ : NumExpr ι := .coSwitch (1 / 2) (4 / 5) s x
+
+/-- The copy cutoff. -/
+def exprκ : NumExpr ι := .switch (1 / 4) (1 / 2) s x
 
 variable {x} (hx : x.Valid a)
 include hx
@@ -85,6 +95,20 @@ theorem exprρ_spec : (exprρ s x).Valid a ∧
     (exprρ s x).eval a = concreteParams.ρ (2 ^ s * x.eval a) := by
   refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
   rw [exprρ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_ρ]
+  norm_num
+
+/-- The terminal multiplier is normalized and computes `γ`. -/
+theorem exprγ_spec : (exprγ s x).Valid a ∧
+    (exprγ s x).eval a = concreteParams.γ (2 ^ s * x.eval a) := by
+  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).2, ?_⟩
+  rw [exprγ, NumExpr.eval_coSwitch (by norm_num), concreteParams, concrete_γ]
+  norm_num
+
+/-- The copy cutoff is normalized and computes `κ`. -/
+theorem exprκ_spec : (exprκ s x).Valid a ∧
+    (exprκ s x).eval a = concreteParams.κ (2 ^ s * x.eval a) := by
+  refine ⟨(valid_switch' s hx (by norm_num) (by norm_num) (by norm_num)).1, ?_⟩
+  rw [exprκ, NumExpr.eval_switch (by norm_num), concreteParams, concrete_κ]
   norm_num
 
 end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams

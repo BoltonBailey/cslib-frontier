@@ -107,6 +107,25 @@ attribute [positivity_lemma] ρ_nonneg
 
 variable {q cπ Cπ Cpair Cvar : ℝ}
 
+/-- **The number of iterations exceeds `L / θ`**: with at most `L / θ` iterations the factorial
+tail is above one. -/
+theorem div_θ_lt_k (HP : FourthRootHierarchyParams q cπ Cπ Cpair Cvar) (hq : 1 ≤ 32 * q) :
+    HP.L / HP.θ < HP.k := by
+  by_contra! h
+  have hθ := HP.θ_pos
+  have hfac : (HP.k.factorial : ℝ) ≤ (HP.L / HP.θ) ^ HP.k :=
+    calc (HP.k.factorial : ℝ) ≤ ((HP.k ^ HP.k : ℕ) : ℝ) := by
+          exact_mod_cast Nat.factorial_le_pow HP.k
+      _ = (HP.k : ℝ) ^ HP.k := Nat.cast_pow _ _
+      _ ≤ (HP.L / HP.θ) ^ HP.k := pow_le_pow_left₀ (Nat.cast_nonneg _) h _
+  have hone : 1 ≤ (HP.L / HP.θ) ^ HP.k / HP.k.factorial :=
+    (one_le_div (by positivity)).2 hfac
+  have hexp : 1 < Real.exp (1 / HP.θ) := Real.one_lt_exp_iff.2 (by positivity)
+  have htail := HP.tail_small
+  rw [mul_div_assoc] at htail
+  have hsmall : 1 / (32 * q) ≤ 1 := (div_le_one (by linarith)).2 hq
+  nlinarith
+
 /-- A positive number of iterations with a small factorial tail. -/
 private theorem exists_iterations (hq : 0 < q) : ∃ k : ℕ, 0 < k ∧
     Real.exp (128 * q) * (128 * q) ^ k / k.factorial ≤ 1 / (32 * q) := by
@@ -273,6 +292,22 @@ theorem concrete_θ₂ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) 
   change 1 / (128 * q) + 3 * (1 / (384 * q)) = _
   field_simp
   ring
+
+/-- The tail scale of the concrete parameters. -/
+theorem concrete_L : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).L = 1 := by
+  rfl
+
+/-- The copy split of the concrete parameters. -/
+theorem concrete_χ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).χ =
+    polynomialSwitch4 (1 / (8 * q)) (1 / (4 * q)) := by rfl
+
+/-- The terminal multiplier of the concrete parameters. -/
+theorem concrete_γ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).γ =
+    fun t => 1 - polynomialSwitch4 (1 / 2) (4 / 5) t := by rfl
+
+/-- The copy cutoff of the concrete parameters. -/
+theorem concrete_κ : (concrete (Cπ := Cπ) (Cpair := Cpair) (Cvar := Cvar) hq hcπ).κ =
+    polynomialSwitch4 (1 / 4) (1 / 2) := by rfl
 
 end Concrete
 

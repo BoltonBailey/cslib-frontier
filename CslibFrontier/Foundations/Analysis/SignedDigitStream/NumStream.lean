@@ -27,6 +27,7 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.shiftClipDigit`, `Cslib.SignedDigitStream.unitBitDigit`,
   `Cslib.SignedDigitStream.delayDigits`: shifted and clipped digits, a single bit, and delayed
   digits.
+* `Cslib.SignedDigitStream.sumDigits`: the digits of a sum, by a balanced tree of averages.
 
 ## Main results
 
@@ -37,6 +38,7 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_unitBitDigit`, `Cslib.SignedDigitStream.streamVal_delayDigits`:
   the values of a single bit and of delayed digits.
+* `Cslib.SignedDigitStream.streamVal_sumDigits`: the digits of a sum represent the sum.
 -/
 
 public section
@@ -235,6 +237,72 @@ theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
     rw [ihu hu] at h
     rw [digits, streamVal_ofApprox (abs_eval_le_one (e := recip u) ⟨hu, hmem⟩) h]
 
+
+/-- The average of the leaves `s, …, s + 2 ^ w - 1`, where the leaves from `n` on are zero. -/
+@[expose] def halfSum (n : ℕ) : ℕ → ℕ → NumExpr ℕ
+  | 0, s => if s < n then leaf s else const 0 1
+  | w + 1, s => add 0 1 (halfSum n w s) (halfSum n w (s + 2 ^ w))
+
+private theorem halfSum_spec {a : ℕ → ℝ} {n : ℕ} (ha : ∀ i < n, |a i| ≤ 1) (w s : ℕ) :
+    (halfSum n w s).Valid a ∧ (halfSum n w s).eval a =
+      (∑ i ∈ Finset.range (2 ^ w), if s + i < n then a (s + i) else 0) / 2 ^ w := by
+  induction w generalizing s with
+  | zero =>
+    by_cases hs : s < n
+    · simpa [halfSum, hs, Valid, eval] using ha s hs
+    · simp [halfSum, hs, Valid, eval]
+  | succ w ih =>
+    obtain ⟨hl, hlv⟩ := ih s
+    obtain ⟨hr, hrv⟩ := ih (s + 2 ^ w)
+    refine ⟨valid_halfAdd hl hr, ?_⟩
+    have h2 : (2 : ℕ) ^ (w + 1) = 2 ^ w + 2 ^ w := by ring
+    rw [halfSum, eval, hlv, hrv, h2, Finset.sum_range_add]
+    simp only [add_assoc]
+    field_simp
+    ring
+
+/-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`: twice the scaled sum of two halves. -/
+@[expose] def sumExpr (n w : ℕ) : NumExpr ℕ :=
+  add (w + 1) 1 (halfSum n w 0) (halfSum n w (2 ^ w))
+
+/-- **A sum of normalized leaves** with a normalized total is normalized, with the value of the
+sum. -/
+theorem sumExpr_spec {a : ℕ → ℝ} {n w : ℕ} (hn : n ≤ 2 ^ (w + 1)) (ha : ∀ i < n, |a i| ≤ 1)
+    (hsum : |∑ i ∈ Finset.range n, a i| ≤ 1) :
+    (sumExpr n w).Valid a ∧ (sumExpr n w).eval a = ∑ i ∈ Finset.range n, a i := by
+  obtain ⟨hl, hlv⟩ := halfSum_spec ha w 0
+  obtain ⟨hr, hrv⟩ := halfSum_spec ha w (2 ^ w)
+  have hval : (sumExpr n w).eval a = ∑ i ∈ Finset.range n, a i := by
+    rw [sumExpr, eval, hlv, hrv]
+    have hsplit : ∑ i ∈ Finset.range (2 ^ (w + 1)), (if i < n then a i else 0) =
+        ∑ i ∈ Finset.range n, a i := by
+      rw [← Finset.sum_filter]
+      congr 1
+      ext i
+      simp only [Finset.mem_filter, Finset.mem_range]
+      omega
+    have h2 : (2 : ℕ) ^ (w + 1) = 2 ^ w + 2 ^ w := by ring
+    rw [← hsplit, h2, Finset.sum_range_add]
+    simp only [zero_add]
+    field_simp
+    ring
+  refine ⟨⟨hl, hr, le_rfl, ?_⟩, hval⟩
+  rw [← eval, ← sumExpr, hval]
+  exact hsum
+
 end NumExpr
+
+/-- **The digits of a sum** of `n ≤ 2 ^ (w + 1)` digit streams. -/
+@[expose] def sumDigits (n w : ℕ) (x : ℕ → ℕ → Dig) : ℕ → Dig :=
+  (NumExpr.sumExpr n w).digits x
+
+/-- The digits of a sum of normalized streams with a normalized total represent the sum. -/
+theorem streamVal_sumDigits {n w : ℕ} (x : ℕ → ℕ → Dig) (hn : n ≤ 2 ^ (w + 1))
+    (hx : ∀ i < n, |streamVal fun t => (x i t).val| ≤ 1)
+    (hsum : |∑ i ∈ Finset.range n, streamVal fun t => (x i t).val| ≤ 1) :
+    (streamVal fun t => (sumDigits n w x t).val) =
+      ∑ i ∈ Finset.range n, streamVal fun t => (x i t).val := by
+  obtain ⟨hv, he⟩ := NumExpr.sumExpr_spec hn hx hsum
+  rw [sumDigits, NumExpr.streamVal_digits x hv, he]
 
 end Cslib.SignedDigitStream

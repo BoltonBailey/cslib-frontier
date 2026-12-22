@@ -260,6 +260,11 @@ theorem adjacent_rate_ratio (k : ℕ) : rate k / rate (k + 1) = 16 := by
   rw [rate_eq_source_grid, rate_eq_source_grid, pow_succ]
   field_simp
 
+/-- Each rate is sixteen times the next one. -/
+theorem rate_succ (k : ℕ) : rate k = 16 * rate (k + 1) := by
+  rw [rate_eq_source_grid, rate_eq_source_grid, pow_succ]
+  ring
+
 omit [Fact P.Prime] in
 /-- The declared exponent horizon supplies the frame side lower bound. -/
 theorem horizon_admissible (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) :

@@ -66,6 +66,31 @@ theorem max_le_tableCap : max (entryCap HP) 16 ≤ tableCap HP := by
   have h : (16 : ℝ) ≤ max (entryCap HP) 16 := le_max_right _ _
   nlinarith [sq_nonneg (2 * (1 + max (entryCap HP) 16)), sq_nonneg (max (entryCap HP) 16)]
 
+/-- **A power of two above the line cap** is above the caps of the entries and of the atoms. -/
+theorem caps_le_of_lineCap_le {c : ℕ} (h : lineCap HP ≤ (2 : ℝ) ^ c) :
+    4 ≤ c ∧ 2 * max (entryCap HP) 16 ≤ (2 : ℝ) ^ c ∧ HP.k + 2 ≤ 2 ^ c ∧
+      2 * HP.Q HP.toHierarchyParams.atomCap ≤ (2 : ℝ) ^ c := by
+  have htab := tableCap_le_lineCap.trans h
+  have hA : (16 : ℝ) ≤ max (entryCap HP) 16 := le_max_right _ _
+  have hE : 2 * max (entryCap HP) 16 ≤ (2 : ℝ) ^ c :=
+    (le_trans (by linarith) (le_self_pow₀ (by linarith) (by norm_num))).trans
+      ((le_max_left _ _).trans htab)
+  have hq := HP.Q_nonneg HP.toHierarchyParams.atomCap
+  have hroot : (2 * HP.Q HP.toHierarchyParams.atomCap ^ (4⁻¹ : ℝ)) ^ 4 =
+      16 * HP.Q HP.toHierarchyParams.atomCap := by
+    have h4 : (4⁻¹ : ℝ) = ((4 : ℕ) : ℝ)⁻¹ := by norm_num
+    rw [mul_pow, h4, Real.rpow_inv_natCast_pow hq (by decide)]
+    norm_num
+  have hQ : 16 * HP.Q HP.toHierarchyParams.atomCap ≤ tableCap HP :=
+    hroot ▸ (le_max_left _ _).trans (le_max_right _ _)
+  refine ⟨(pow_le_pow_iff_right₀ (by norm_num : (1 : ℝ) < 2)).mp (by norm_num; linarith), hE,
+    ?_, by linarith⟩
+  have hk : (HP.k : ℝ) + 2 ≤ 2 * max (entryCap HP) 16 := by
+    have := le_max_left (entryCap HP) 16
+    unfold entryCap at this ⊢
+    linarith [(Nat.cast_nonneg HP.k : (0 : ℝ) ≤ HP.k)]
+  exact_mod_cast hk.trans hE
+
 theorem detectorWeight_mem {V : Type*} (M : V → ℝ) (i : Fin (HP.m + 1)) (x : V) :
     detectorWeight HP.κ M i x ∈ Set.Icc 0 1 := by
   unfold detectorWeight
