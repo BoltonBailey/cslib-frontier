@@ -136,6 +136,19 @@ theorem xorGate_apply (f : (Fin a → Bool) → Fin b → Bool) (y z : Fin (a + 
       if y = xorPerm f z then 1 else 0 :=
   by unfold xorGate; exact Gate.ofPerm_apply _ y z
 
+/-- Two XOR permutations compose by adding their answer functions pointwise. -/
+theorem xorPerm_xorPerm (f g : (Fin a → Bool) → Fin b → Bool) (z : Fin (a + b) → Bool) :
+    xorPerm f (xorPerm g z) = xorPerm (f + g) z := by
+  rw [xorPerm_apply, fstBits_xorPerm, sndBits_xorPerm, xorPerm_apply]
+  congr 1
+  exact (add_right_comm _ _ _).trans (add_assoc _ _ _)
+
+/-- Two gates with the same query and answer registers XOR their answers together. -/
+theorem xorGate_mul (f g : (Fin a → Bool) → Fin b → Bool) :
+    xorGate f * xorGate g = xorGate (f + g) := by
+  rw [xorGate, xorGate, ← Gate.ofPerm_mul, xorGate]
+  exact congrArg Gate.ofPerm (Equiv.ext (xorPerm_xorPerm f g))
+
 /-- A coherent function query on the chosen wires: `|x, y, w⟩ ↦ |x, y + H x, w⟩`.
 The addition on bit strings is XOR. -/
 noncomputable def xorQuery (H : (Fin a → Bool) → Fin b → Bool)
