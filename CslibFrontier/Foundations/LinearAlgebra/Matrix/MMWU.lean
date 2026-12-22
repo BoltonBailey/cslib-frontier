@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
+import Mathlib.Analysis.SpecialFunctions.Exponential
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -32,6 +33,10 @@ Jain–Ji–Upadhyay–Watrous parallel SDP framework toward `QIP = PSPACE`).
 
 * `Cslib.Matrix.MMWU.traceNormalize`: trace normalization `((W.trace.re)⁻¹ : ℂ) • W`.
 * `Cslib.Matrix.MMWU.mmwuLogPotential`: accumulated log-potential `ε • ∑ s ∈ range t, M s`.
+* `Cslib.Matrix.MMWU.expTrunc`: truncated matrix-exponential Taylor sum
+  `∑ k ∈ range K, (k! : ℝ)⁻¹ • H ^ k`.
+* `Cslib.Matrix.MMWU.expTruncOrder`: explicit truncation order ensuring operator-norm error `≤ η`
+  on matrices with `‖H‖ ≤ r`.
 
 ## Main results
 
@@ -40,8 +45,13 @@ Jain–Ji–Upadhyay–Watrous parallel SDP framework toward `QIP = PSPACE`).
   `Cslib.Matrix.MMWU.trace_traceNormalize`: density-matrix preservation under trace normalization.
 * `Cslib.Matrix.MMWU.l2_opNorm_le_iff_loewner`: equivalence between `‖M‖ ≤ r` in the `L2Operator`
   norm and `-r • 1 ≤ M ≤ r • 1` for Hermitian `M`.
-* `Cslib.Matrix.MMWU.posDef_of_l2_opNorm_sub_exp_lt`: spectral positivity transfer under
-  `L2Operator` perturbations smaller than `exp (-r)` when `‖H‖ ≤ r`.
+* `Cslib.Matrix.MMWU.posDef_of_l2_opNorm_sub_exp_lt`,
+  `Cslib.Matrix.MMWU.posDef_of_mmwuLogPotential_approx`: spectral positivity transfer under
+  `L2Operator` perturbations smaller than `exp (-r)` when `‖H‖ ≤ r`, and along MMWU rounds `t < T`.
+* `Cslib.Matrix.MMWU.isHermitian_expTrunc`,
+  `Cslib.Matrix.MMWU.l2_opNorm_expTrunc_sub_exp_le`,
+  `Cslib.Matrix.MMWU.l2_opNorm_expTrunc_order_le`: Hermiticity and `L2Operator`-norm Taylor tail
+  bounds for `expTrunc`.
 * `Cslib.Matrix.MMWU.mmwu_regret_le`: exact MMWU regret inequality proved via
   `Matrix.trace_exp_add_le_trace_exp_mul_exp`.
 * `Cslib.Matrix.MMWU.mmwu_perturbed_regret_le`: controlled-precision MMWU regret bound when each
@@ -455,6 +465,155 @@ theorem mmwu_perturbed_regret_le {M W' : ℕ → Matrix ι ι ℂ} {ε η δ : �
   refine ⟨fun t ht => (hstep t ht).1, ?_⟩
   linarith [mmwu_regret_le hε0 hε1 hM_herm hM_norm hu_psd hu_tr]
 
+/-- Any Hermitian matrix `W` within `L2Operator`-norm error `η ≤ (ε / 3) * exp (-(ε * T))` of
+`exp (mmwuLogPotential ε G t)` at round `t < T` for a Hermitian contractive prefix `G` is positive
+definite. -/
+theorem posDef_of_mmwuLogPotential_approx {G : ℕ → Matrix ι ι ℂ} {W : Matrix ι ι ℂ} {ε η : ℝ}
+    {T t : ℕ} (ht : t < T)
+    (hG_herm : ∀ s < t, (G s).IsHermitian) (hG_norm : ∀ s < t, ‖G s‖ ≤ 1)
+    (hW_herm : W.IsHermitian) (hη : η ≤ (ε / 3) * Real.exp (-(ε * T)))
+    (happrox : ‖W - NormedSpace.exp (mmwuLogPotential ε G t)‖ ≤ η) :
+    W.PosDef := by
+  have hε0 : 0 ≤ ε := by
+    have hη0 : 0 ≤ (ε / 3) * Real.exp (-(ε * T)) := ((norm_nonneg _).trans happrox).trans hη
+    linarith [nonneg_of_mul_nonneg_left hη0 (Real.exp_pos _)]
+  have ht1 : (t : ℝ) + 1 ≤ (T : ℝ) := by exact_mod_cast Nat.succ_le_of_lt ht
+  have hexp_le : Real.exp (-(ε * T)) ≤ Real.exp (-ε) * Real.exp (-(ε * t)) :=
+    (Real.exp_le_exp.mpr (by nlinarith : -(ε * T) ≤ -ε + -(ε * t))).trans_eq (Real.exp_add _ _)
+  have hε_exp : ε * Real.exp (-ε) < 1 :=
+    (mul_lt_mul_of_pos_right (by linarith [Real.add_one_le_exp ε] : ε < Real.exp ε)
+      (Real.exp_pos _)).trans_eq (by rw [← Real.exp_add, add_neg_cancel, Real.exp_zero])
+  have hη_lt : η < Real.exp (-(ε * t)) := by
+    have h1 : (ε / 3) * Real.exp (-(ε * T)) ≤ ((ε / 3) * Real.exp (-ε)) * Real.exp (-(ε * t)) :=
+      (mul_le_mul_of_nonneg_left hexp_le (by linarith)).trans_eq (by ring)
+    exact (hη.trans h1).trans_lt <|
+      (mul_lt_mul_of_pos_right (by linarith [Real.exp_pos (-ε)]) (Real.exp_pos _)).trans_eq
+        (one_mul _)
+  exact posDef_of_l2_opNorm_sub_exp_lt (isHermitian_mmwuLogPotential ε hG_herm) hW_herm
+    (l2_opNorm_mmwuLogPotential_le hε0 hG_norm) hη_lt happrox
+
 end Regret
+
+/-! ### Truncated Matrix-Exponential Taylor Approximants -/
+
+section ExpTrunc
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+
+/-- Truncated Taylor series `∑ k ∈ range K, (k! : ℝ)⁻¹ • H ^ k` of the matrix exponential. -/
+@[expose] noncomputable def expTrunc (K : ℕ) (H : Matrix ι ι ℂ) : Matrix ι ι ℂ :=
+  ∑ k ∈ Finset.range K, (k.factorial : ℝ)⁻¹ • H ^ k
+
+/-- Explicit Taylor truncation order `⌈2 * r⌉₊ + ⌈(r + log (2 / η)) / log 2⌉₊` guaranteeing
+`‖expTrunc (expTruncOrder r η) H - exp H‖ ≤ η` whenever `‖H‖ ≤ r` and `0 < η`. -/
+@[expose] noncomputable def expTruncOrder (r η : ℝ) : ℕ :=
+  Nat.ceil (2 * r) + Nat.ceil ((r + Real.log (2 / η)) / Real.log 2)
+
+/-- `expTrunc K H` is Hermitian whenever `H` is Hermitian. -/
+theorem isHermitian_expTrunc (K : ℕ) {H : Matrix ι ι ℂ} (hH : H.IsHermitian) :
+    (expTrunc K H).IsHermitian := by
+  rw [expTrunc, IsHermitian, conjTranspose_sum]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  rw [conjTranspose_smul, star_trivial, conjTranspose_pow, hH.eq]
+
+/-- `L2Operator`-norm Taylor remainder bound for `expTrunc K H`: if `‖H‖ ≤ r` and
+`2 * r ≤ K + 1`, then `‖expTrunc K H - exp H‖ ≤ 2 * (r ^ K / K!)`. -/
+theorem l2_opNorm_expTrunc_sub_exp_le {H : Matrix ι ι ℂ} {r : ℝ} {K : ℕ}
+    (hHr : ‖H‖ ≤ r) (hK : 2 * r ≤ (K + 1 : ℝ)) :
+    ‖expTrunc K H - NormedSpace.exp H‖ ≤ 2 * (r ^ K / (K.factorial : ℝ)) := by
+  have hr0 : 0 ≤ r := (norm_nonneg H).trans hHr
+  have hsumH : Summable fun k : ℕ => ((k.factorial : ℂ)⁻¹ • H ^ k) := by
+    simpa [NormedSpace.expSeries_apply_eq] using
+      (NormedSpace.norm_expSeries_summable' (𝕂 := ℂ) H).of_norm
+  have hsumH_norm : Summable fun k : ℕ => ‖(k.factorial : ℂ)⁻¹ • H ^ k‖ :=
+    hsumH.norm
+  have hsumR : Summable fun k : ℕ => r ^ k / (k.factorial : ℝ) :=
+    NormedSpace.expSeries_div_summable r
+  have hsub : NormedSpace.exp H - expTrunc K H =
+      ∑' j : ℕ, ((j + K).factorial : ℂ)⁻¹ • H ^ (j + K) := by
+    rw [NormedSpace.exp_eq_tsum ℂ]
+    dsimp only
+    rw [← hsumH.sum_add_tsum_nat_add K, show (∑ k ∈ Finset.range K,
+        (k.factorial : ℂ)⁻¹ • H ^ k) = expTrunc K H from
+      Finset.sum_congr rfl fun k _ => by ext i j; simp [Complex.real_smul], add_sub_cancel_left]
+  have hsubR : Real.exp r - ∑ k ∈ Finset.range K, r ^ k / (k.factorial : ℝ) =
+      ∑' j : ℕ, r ^ (j + K) / ((j + K).factorial : ℝ) := by
+    rw [Real.exp_eq_exp_ℝ, NormedSpace.exp_eq_tsum_div]
+    dsimp only
+    rw [← hsumR.sum_add_tsum_nat_add K, add_sub_cancel_left]
+  have hterm (k : ℕ) : ‖(k.factorial : ℂ)⁻¹ • H ^ k‖ ≤ r ^ k / (k.factorial : ℝ) := by
+    rw [norm_smul, norm_inv, Complex.norm_natCast, inv_mul_eq_div]
+    refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+    cases k with
+    | zero => simpa using (IsStarProjection.one (R := Matrix ι ι ℂ)).norm_le
+    | succ k => exact (norm_pow_le' H k.succ_pos).trans (pow_le_pow_left₀ (norm_nonneg H) hHr _)
+  have hdivK : r / (K.succ : ℝ) ≤ 1 / 2 := by
+    rw [div_le_div_iff₀ (Nat.cast_pos.mpr K.succ_pos) two_pos, Nat.cast_succ]
+    linarith
+  have hc : ‖Complex.exp (r : ℂ) - ∑ k ∈ Finset.range K, (r : ℂ) ^ k / (k.factorial : ℂ)‖ ≤
+      r ^ K / (K.factorial : ℝ) * 2 := by
+    simpa [Real.norm_of_nonneg hr0] using
+      Complex.exp_bound' (x := (r : ℂ)) (n := K)
+        (by rwa [Complex.norm_real, Real.norm_of_nonneg hr0])
+  have hc' : Real.exp r - ∑ k ∈ Finset.range K, r ^ k / (k.factorial : ℝ) ≤
+      2 * (r ^ K / (K.factorial : ℝ)) := by
+    have hcast : Complex.exp (r : ℂ) - ∑ k ∈ Finset.range K, (r : ℂ) ^ k / (k.factorial : ℂ) =
+        ((Real.exp r - ∑ k ∈ Finset.range K, r ^ k / (k.factorial : ℝ) : ℝ) : ℂ) := by
+      push_cast
+      rfl
+    rw [hcast, Complex.norm_real, Real.norm_eq_abs] at hc
+    linarith [le_abs_self (Real.exp r - ∑ k ∈ Finset.range K, r ^ k / (k.factorial : ℝ))]
+  rw [norm_sub_rev, hsub]
+  refine (norm_tsum_le_tsum_norm (hsumH_norm.comp_injective (add_left_injective K))).trans ?_
+  refine ((hsumH_norm.comp_injective (add_left_injective K)).tsum_le_tsum
+    (fun j => hterm (j + K)) (hsumR.comp_injective (add_left_injective K))).trans ?_
+  rwa [← hsubR]
+
+private theorem pow_div_factorial_add_le {r : ℝ} (hr0 : 0 ≤ r) {m : ℕ} (hm : 2 * r ≤ (m : ℝ)) :
+    ∀ b : ℕ, r ^ (m + b) / ((m + b).factorial : ℝ) ≤
+      (r ^ m / (m.factorial : ℝ)) * (1 / 2 : ℝ) ^ b
+  | 0 => by simp
+  | b + 1 => by
+      have ih := pow_div_factorial_add_le hr0 hm b
+      have hden : (0 : ℝ) < (m + b + 1 : ℕ) := Nat.cast_pos.mpr (Nat.succ_pos _)
+      have hrat : r / ((m + b + 1 : ℕ) : ℝ) ≤ 1 / 2 := by
+        rw [div_le_div_iff₀ hden two_pos, Nat.cast_succ, Nat.cast_add]
+        linarith
+      have hlhs : r ^ (m + (b + 1)) / ((m + (b + 1)).factorial : ℝ) =
+          (r ^ (m + b) / ((m + b).factorial : ℝ)) * (r / ((m + b + 1 : ℕ) : ℝ)) := by
+        rw [← add_assoc, pow_succ, Nat.factorial_succ, Nat.cast_mul]
+        ring
+      rw [hlhs, pow_succ, ← mul_assoc]
+      exact mul_le_mul ih hrat (div_nonneg hr0 hden.le)
+        (mul_nonneg (div_nonneg (pow_nonneg hr0 _) (Nat.cast_nonneg _))
+          (pow_nonneg (by norm_num) _))
+
+/-- Evaluating `expTrunc` at `expTruncOrder r η` achieves `L2Operator`-norm error at most `η`
+whenever `‖H‖ ≤ r` and `0 < η`. -/
+theorem l2_opNorm_expTrunc_order_le {H : Matrix ι ι ℂ} {r η : ℝ}
+    (hHr : ‖H‖ ≤ r) (hη : 0 < η) :
+    ‖expTrunc (expTruncOrder r η) H - NormedSpace.exp H‖ ≤ η := by
+  have hr0 : 0 ≤ r := (norm_nonneg H).trans hHr
+  set m : ℕ := Nat.ceil (2 * r)
+  set b : ℕ := Nat.ceil ((r + Real.log (2 / η)) / Real.log 2)
+  have hm : 2 * r ≤ (m : ℝ) := Nat.le_ceil _
+  have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
+  have hb : r + Real.log (2 / η) ≤ (b : ℝ) * Real.log 2 :=
+    (div_le_iff₀ hlog2).mp (Nat.le_ceil _)
+  have hexp_b : Real.exp r * (2 / η) ≤ (2 : ℝ) ^ b := by
+    have h1 := Real.exp_le_exp.mpr hb
+    rwa [Real.exp_add, Real.exp_log (div_pos two_pos hη), Real.exp_natCast_mul,
+      Real.exp_log two_pos] at h1
+  have htail := l2_opNorm_expTrunc_sub_exp_le (K := m + b) hHr (by rw [Nat.cast_add]; linarith)
+  have hdecay := (pow_div_factorial_add_le hr0 hm b).trans
+    (mul_le_mul_of_nonneg_right (Real.pow_div_factorial_le_exp r hr0 m)
+      (pow_nonneg (by norm_num) _))
+  refine htail.trans <| (mul_le_mul_of_nonneg_left hdecay (by norm_num)).trans ?_
+  have h2b : (0 : ℝ) < (2 : ℝ) ^ b := pow_pos two_pos b
+  rw [one_div, inv_pow, ← mul_assoc, mul_inv_le_iff₀ h2b]
+  have h2 := mul_le_mul_of_nonneg_right hexp_b hη.le
+  rwa [mul_assoc, div_mul_cancel₀ 2 hη.ne', mul_comm (Real.exp r) 2, mul_comm ((2 : ℝ) ^ b) η] at h2
+
+end ExpTrunc
 
 end Cslib.Matrix.MMWU

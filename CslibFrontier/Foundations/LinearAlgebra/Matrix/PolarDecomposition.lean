@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Finite-dimensional polar decomposition
@@ -29,6 +30,9 @@ the trace of the positive modulus, is nonnegative and vanishes only at zero.
 * `Matrix.traceNorm_eq_max_re_trace`: a unitary attains the trace norm by maximizing overlap.
 * `Matrix.traceNorm_nonneg`, `Matrix.traceNorm_eq_zero_iff`: the trace norm is nonnegative and
   vanishes only at zero.
+* `Cslib.ForMathlib.Matrix.l2_opNorm_le_traceNorm`: `‖A‖ ≤ A.traceNorm` for any complex matrix `A`.
+* `Cslib.ForMathlib.Matrix.abs_re_trace_mul_le_l2_opNorm_mul_traceNorm`:
+  `|(B * A).trace.re| ≤ ‖B‖ * A.traceNorm` for arbitrary square complex matrices `B` and `A`.
 -/
 
 public section
@@ -239,3 +243,70 @@ theorem traceNorm_conjStarAlgAut (U : unitary (Matrix n n ℂ)) (A : Matrix n n 
   rw [traceNorm, traceNorm, hroot, trace_conjStarAlgAut]
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+open scoped _root_.Matrix.Norms.L2Operator MatrixOrder ComplexOrder
+
+/-- The `L2Operator` norm of any complex matrix is bounded above by its trace norm. -/
+theorem l2_opNorm_le_traceNorm {m n : Type*} [Fintype m] [Fintype n] [DecidableEq n]
+    (A : _root_.Matrix m n ℂ) : ‖A‖ ≤ A.traceNorm := by
+  let P := CFC.sqrt (Aᴴ * A)
+  have hP : P.PosSemidef := nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))
+  have hPP : P * P = Aᴴ * A :=
+    CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self A).nonneg
+  have hPtr : P.trace.re = ∑ i : n, hP.isHermitian.eigenvalues i := by
+    have hcfc := hP.isHermitian.re_trace_cfc id
+    rwa [cfc_id ℝ P hP.isHermitian.isSelfAdjoint, RCLike.re_to_complex] at hcfc
+  have hPn : ‖P‖ ≤ A.traceNorm := by
+    refine (IsHermitian.opNorm_toEuclideanCLM_le_iff hP.isHermitian A.traceNorm_nonneg).mpr fun i =>
+      ?_
+    rw [abs_of_nonneg (hP.eigenvalues_nonneg i), traceNorm, hPtr]
+    exact Finset.single_le_sum (fun j _ => hP.eigenvalues_nonneg j) (Finset.mem_univ i)
+  have hsq : ‖A‖ ^ 2 ≤ A.traceNorm ^ 2 := by
+    rw [sq, ← l2_opNorm_conjTranspose_mul_self A, ← hPP, sq]
+    exact (norm_mul_le P P).trans (mul_le_mul hPn hPn (norm_nonneg P) A.traceNorm_nonneg)
+  exact (sq_le_sq₀ (norm_nonneg A) A.traceNorm_nonneg).mp hsq
+
+/-- Dual pairing bound `|(B * A).trace.re| ≤ ‖B‖ * A.traceNorm` for arbitrary square complex
+matrices `B` and `A`. -/
+theorem abs_re_trace_mul_le_l2_opNorm_mul_traceNorm {n : Type*} [Fintype n] [DecidableEq n]
+    (B A : _root_.Matrix n n ℂ) : |(B * A).trace.re| ≤ ‖B‖ * A.traceNorm := by
+  obtain ⟨U, hU, hA⟩ := A.exists_unitary_polar
+  set H := CFC.sqrt (Aᴴ * A)
+  have hH : H.PosSemidef := nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))
+  set C := B * U
+  set Cre : _root_.Matrix n n ℂ := (2 : ℝ)⁻¹ • (C + Cᴴ)
+  have hCre_h : Cre.IsHermitian := by
+    rw [_root_.Matrix.IsHermitian, conjTranspose_smul, star_trivial, conjTranspose_add,
+      conjTranspose_conjTranspose, add_comm]
+  have hCn : ‖C‖ ≤ ‖B‖ :=
+    (norm_mul_le B U).trans <|
+      (mul_le_mul_of_nonneg_left (l2_opNorm_le_one_of_mem_unitaryGroup hU)
+        (norm_nonneg B)).trans_eq (mul_one _)
+  have hCre_n : ‖Cre‖ ≤ ‖B‖ := by
+    rw [show Cre = (2 : ℝ)⁻¹ • (C + Cᴴ) from rfl, norm_smul, Real.norm_of_nonneg (by norm_num)]
+    have hadd := (norm_add_le C Cᴴ).trans_eq (by rw [l2_opNorm_conjTranspose])
+    linarith
+  have htr : (B * A).trace.re = (Cre * H).trace.re := by
+    conv_lhs => rw [← hA, ← _root_.Matrix.mul_assoc]
+    simp only [Cre, _root_.Matrix.smul_mul, _root_.Matrix.add_mul, trace_smul, trace_add,
+      Complex.smul_re, smul_eq_mul, Complex.add_re, hH.isHermitian.re_trace_conjTranspose_mul C]
+    linarith
+  have hlo : (-‖B‖) • (1 : _root_.Matrix n n ℂ) ≤ Cre :=
+    hCre_h.smul_one_le_iff_le_eigenvalues.mpr fun i =>
+      (abs_le.mp ((IsHermitian.abs_eigenvalues_le_opNorm hCre_h i).trans hCre_n)).1
+  have hhi : Cre ≤ ‖B‖ • (1 : _root_.Matrix n n ℂ) :=
+    hCre_h.le_smul_one_iff_eigenvalues_le.mpr fun i =>
+      (abs_le.mp ((IsHermitian.abs_eigenvalues_le_opNorm hCre_h i).trans hCre_n)).2
+  have h1 : 0 ≤ ((‖B‖ • (1 : _root_.Matrix n n ℂ) - Cre) * H).trace.re :=
+    (_root_.Matrix.le_iff.mp hhi).re_trace_mul_nonneg hH
+  have h2 : 0 ≤ ((Cre - (-‖B‖) • (1 : _root_.Matrix n n ℂ)) * H).trace.re :=
+    (_root_.Matrix.le_iff.mp hlo).re_trace_mul_nonneg hH
+  simp only [_root_.Matrix.sub_mul, _root_.Matrix.smul_mul, _root_.Matrix.one_mul, trace_sub,
+    trace_smul, Complex.sub_re, Complex.smul_re, smul_eq_mul, neg_mul, sub_neg_eq_add] at h1 h2
+  rw [htr, traceNorm]
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
+
+end Cslib.ForMathlib.Matrix

@@ -158,6 +158,16 @@ theorem partialTraceRight_real_smul (c : ℝ) (ρ : Matrix (ι × κ) (ι × κ)
     partialTraceRight (c • ρ) = c • partialTraceRight ρ := by
   simpa only [Complex.coe_smul] using partialTraceRight_smul (c : ℂ) ρ
 
+omit [Fintype ι] [DecidableEq κ] [CommSemiring R] in
+/-- Partial trace over the second system preserves Hermiticity. -/
+theorem isHermitian_partialTraceRight {S : Type*} [AddCommMonoid S] [StarAddMonoid S]
+    {ρ : Matrix (ι × κ) (ι × κ) S} (hρ : ρ.IsHermitian) :
+    (partialTraceRight ρ).IsHermitian := by
+  ext i j
+  simp only [partialTraceRight_apply, conjTranspose_apply, star_sum]
+  exact Finset.sum_congr rfl fun k _ => by
+    simpa only [conjTranspose_apply] using congr_fun (congr_fun hρ.eq (i, k)) (j, k)
+
 omit [CommSemiring R] in
 /-- Conjugating by a product operator with a unitary second factor conjugates the right partial
 trace by the first factor. -/
