@@ -82,7 +82,7 @@ theorem exec {n j r out w base : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     (T : Arrays) (mem : ℕ → ℕ) (graph : Graph A T mem)
     (targets : T.targets + n * 2 ^ j ≤ base) (inverse : T.inverse + n * 2 ^ j ≤ base)
     (shifts : T.shifts + n * 2 ^ j ≤ base)
-    (room : Fits w (frontier n j base)) (lanes : Fits w (2 ^ shrinkBits j r)) :
+    (room : Fits w (frontier n j base)) (lanes : 0 < n → Fits w (2 ^ shrinkBits j r)) :
     let tables := output T n j base
     ∃ y, ExecWithin w (code j) (initial T n j base mem) y (time n j) ∧
       tables.toTables.Allocated n (2 ^ j) (frontier n j base) ∧

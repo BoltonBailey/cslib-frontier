@@ -141,7 +141,7 @@ private example : Layout ⟨⟨0, 14, 2, 6⟩, 10⟩ 2 1 16 :=
 
 /-- From the actual forward and inverse graph arrays, one native program fills all the
 offsets used by this summand. Its clock is linear in the base count at a fixed degree. -/
-theorem exec (lanes : Fits w (2 ^ shrinkBits j r)) (layout : Layout T n j base)
+theorem exec (lanes : 0 < n → Fits w (2 ^ shrinkBits j r)) (layout : Layout T n j base)
     (room : Fits w (base + length (2 ^ j))) (mem : ℕ → ℕ) (graph : Graph A T mem) :
     ∃ y, ExecWithin w (code j) (initial T n j base mem) y (n * (visitTime j + 2) + 2) ∧
       (∀ v : Fin n, y.mem (T.offsets + v.val) = (zmodEquivFin _ (step.geometry.offset v)).val) ∧
@@ -163,7 +163,8 @@ theorem exec (lanes : Fits w (2 ^ shrinkBits j r)) (layout : Layout T n j base)
         y.regs cursor = x.regs cursor + 1 := by
     obtain ⟨cfg, gx, previous, frame⟩ := valid
     let v : Fin n := ⟨x.regs cursor, go⟩
-    obtain ⟨y, run, cy, idx, word, outside⟩ := visit_exec step lanes parent room x cfg v rfl gx
+    obtain ⟨y, run, cy, idx, word, outside⟩ :=
+      visit_exec step (lanes (Nat.zero_lt_of_lt go)) parent room x cfg v rfl gx
       (fun u hu => previous u hu)
     have gy := Graph.of_agree (base := T.offsets) (fun z hz =>
       outside z (by omega) (.inl (hz.trans_le bound)))

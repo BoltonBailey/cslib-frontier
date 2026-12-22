@@ -106,7 +106,7 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ)
   have targetLe := targetEnd.trans ((Nat.le_add_right ..).trans shiftLe)
   obtain ⟨z, labelRun, ready, owned, routed, saved⟩ :=
     NativeNextLabels.exec nextStep child a.mem built (base := labels)
-      targetLe le_rfl shiftLe room lanes
+      targetLe le_rfl shiftLe room (fun _ => lanes)
   obtain ⟨y, run, view⟩ := graphRun.followedBy labelRun rfl
   have same : y.mem = z.mem := congrArg Data.mem view
   have limit := routeEnd.trans ((Nat.le_add_right ..).trans targetLe)
