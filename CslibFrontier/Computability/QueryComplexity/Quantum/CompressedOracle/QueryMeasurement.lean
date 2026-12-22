@@ -201,19 +201,19 @@ variable {X : Type*} [Fintype X] [DecidableEq X] {V : X → Type*} [∀ x, Decid
 
 /-- `atRegister` keeps a bound. -/
 theorem normBound_atRegister [∀ x, Fintype (V x)] [Fintype Dev] [DecidableEq Dev] {x : X}
-    {M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ} {c : ℝ} (h : NormBound M c) :
-    NormBound (atRegister (W := fun y => Option (V y)) x M) c :=
+    {M : Matrix (Dev × V x) (Dev × V x) ℂ} {c : ℝ} (h : NormBound M c) :
+    NormBound (atRegister (W := V) x M) c :=
   h.kronecker_one.submatrix _
 
-theorem atRegister_sub (x : X) (M N : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) :
-    atRegister (W := fun y => Option (V y)) x (M - N) = atRegister x M - atRegister x N := by
+theorem atRegister_sub (x : X) (M N : Matrix (Dev × V x) (Dev × V x) ℂ) :
+    atRegister (W := V) x (M - N) = atRegister (W := V) x M - atRegister (W := V) x N := by
   ext i j
   simp only [atRegister_apply, Matrix.sub_apply]
   split_ifs <;> simp
 
 /-- A diagonal operator on one register is diagonal on the database. -/
-theorem atRegister_diagonal [DecidableEq Dev] (x : X) (f : Dev × Option (V x) → ℂ) :
-    atRegister x (diagonal f) = diagonal fun i : Dev × Database V => f (i.1, i.2 x) := by
+theorem atRegister_diagonal [DecidableEq Dev] (x : X) (f : Dev × V x → ℂ) :
+    atRegister (W := V) x (diagonal f) = diagonal fun i : Dev × Table V => f (i.1, i.2 x) := by
   rw [atRegister, ← diagonal_one, diagonal_kronecker_diagonal, submatrix_diagonal_equiv]
   congr 1
   funext i
@@ -222,8 +222,8 @@ theorem atRegister_diagonal [DecidableEq Dev] (x : X) (f : Dev × Option (V x) �
 /-- `atRegister x M` commutes with every diagonal matrix that depends only on the registers other
 than `x`. -/
 theorem atRegister_mul_diagonal [∀ x, Fintype (V x)] [Fintype Dev] [DecidableEq Dev] (x : X)
-    (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) {d : Dev × Database V → ℂ}
-    (hd : ∀ i j : Dev × Database V, (∀ y, y ≠ x → i.2 y = j.2 y) → d i = d j) :
+    (M : Matrix (Dev × V x) (Dev × V x) ℂ) {d : Dev × Table V → ℂ}
+    (hd : ∀ i j : Dev × Table V, (∀ y, y ≠ x → i.2 y = j.2 y) → d i = d j) :
     atRegister x M * diagonal d = diagonal d * atRegister x M :=
   mul_diagonal_eq_diagonal_mul_of_apply_ne_zero fun i j h => hd i j (by
     by_contra hn
@@ -292,14 +292,15 @@ theorem atRegister_mul_hitProj (Rx : (x : X) → Finset (V x)) (x : X)
     (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) (ξ : X) (hξ : ξ ≠ x) :
     atRegister (W := fun y => Option (V y)) x M * hitProj (dbHit Rx) ξ =
       hitProj (dbHit Rx) ξ * atRegister (W := fun y => Option (V y)) x M :=
-  atRegister_mul_diagonal x M fun _ _ hij => if_congr (dbHit_congr Rx (hij ξ hξ)) rfl rfl
+  atRegister_mul_diagonal (V := fun y => Option (V y)) x M fun _ _ hij =>
+    if_congr (dbHit_congr Rx (hij ξ hξ)) rfl rfl
 
 /-- An operator on register `x` commutes with the projector onto *no hit off `x`*. -/
 theorem atRegister_mul_noHitOffProj (Rx : (x : X) → Finset (V x)) (x : X)
     (M : Matrix (Dev × Option (V x)) (Dev × Option (V x)) ℂ) :
     atRegister (W := fun y => Option (V y)) x M * noHitOffProj (dbHit Rx) x =
       noHitOffProj (dbHit Rx) x * atRegister (W := fun y => Option (V y)) x M :=
-  atRegister_mul_diagonal x M fun _ _ hij =>
+  atRegister_mul_diagonal (V := fun y => Option (V y)) x M fun _ _ hij =>
     if_congr (forall_congr' fun ξ => imp_congr_right fun hξ =>
       not_congr (dbHit_congr Rx (hij ξ hξ))) rfl rfl
 

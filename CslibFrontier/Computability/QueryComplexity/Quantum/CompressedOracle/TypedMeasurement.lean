@@ -19,11 +19,17 @@ agree with the abstract predicate. Off the image of the embedding the query acts
 the identity, so the commutator vanishes there for any diagonal test. This permits
 initial vectors with amplitude on invalid encodings.
 
+A read acts on the scratch word and one register even when another register has
+an invalid encoding. We apply the same argument locally at the selected cell.
+The other registers' tests commute with the read.
+
 ## Main results
 
 * `norm_commutator_embedOp_diagonal` reduces the norm to the valid coordinates.
 * `sum_norm_sq_commutator_typedDenseQuery_outcomeProj_le` retains the abstract constant
   for any injection of the value types into fixed-width strings.
+* `sum_norm_sq_commutator_typedReadReg_outcomeProj_le` uses only the marked fraction
+  at the address being read.
 -/
 
 public section
@@ -87,6 +93,8 @@ theorem sum_norm_sq_commutator_embedOp_outcomeProj_le
 
 end Embed
 
+section Query
+
 variable {X R Ctrl : Type*} [Fintype X] [LinearOrder X] [Fintype R] [DecidableEq R]
   [Fintype Ctrl] [DecidableEq Ctrl] {V : X → Type*} [∀ x, Fintype (V x)]
   [∀ x, DecidableEq (V x)] {w : ℕ}
@@ -109,5 +117,78 @@ theorem sum_norm_sq_commutator_typedDenseQuery_outcomeProj_le
   sum_norm_sq_commutator_embedOp_outcomeProj_le _ _ hhit
     (sum_norm_sq_commutator_query_outcomeProj_le addr
       (fun _ x o => typedXorCtrl_mem_unitaryGroup R (enc x) o) (fun _ => 1) Rx hε0 hε) φ
+
+end Query
+
+section Read
+
+open TableRegister
+open scoped Kronecker
+
+variable {V : Type*} [Fintype V] [DecidableEq V] {w : ℕ}
+
+/-- Reading a single register nearly commutes with the test for a marked value.
+The test may classify an unused code word arbitrarily. -/
+theorem normBound_commutator_typedReadReg (enc : V ↪ (Fin w → Bool))
+    (R : Finset V) (p : (Fin (w + 1) → Bool) → Prop) [DecidablePred p]
+    (hp : ∀ o, p (typedRegEmbed enc o) ↔ ∃ v ∈ R, o = some v) :
+    let P := diagonal fun b : (Fin w → Bool) × (Fin (w + 1) → Bool) =>
+      if p b.2 then (1 : ℂ) else 0
+    NormBound (typedReadReg enc * P - P * typedReadReg enc)
+      (2 * Real.sqrt (2 * R.card / Fintype.card V)) := by
+  intro P φ
+  have hd : diagonal ((fun b : (Fin w → Bool) × (Fin (w + 1) → Bool) =>
+      if p b.2 then (1 : ℂ) else 0) ∘ typedReadEmbed enc) =
+      (1 : Matrix (Fin w → Bool) (Fin w → Bool) ℂ) ⊗ₖ valueProj R := by
+    rw [valueProj, ← diagonal_one, diagonal_kronecker_diagonal]
+    congr 1
+    funext b
+    change (if p (typedRegEmbed enc b.2) then (1 : ℂ) else 0) = _
+    rw [if_congr (hp _) rfl rfl]
+    cases b.2 <;> simp
+  unfold P typedReadReg
+  rw [norm_commutator_embedOp_diagonal, hd]
+  apply (normBound_commutator_compressedQuery_valueProj
+    (typedScratchXor_mem_unitaryGroup enc) R _).trans
+  gcongr
+  apply le_of_sq_le_sq _ (norm_nonneg _)
+  rw [norm_sq_eq_restrictVec_add_complVec (e := typedReadEmbed enc) φ]
+  exact le_add_of_nonneg_right (sq_nonneg _)
+
+variable {X : Type*} [Fintype X] [LinearOrder X]
+
+/-- The first-hit bound on all registers during a read of register `x`.
+Only the predicate at `x` must agree with the abstract test on valid codes. -/
+theorem sum_norm_sq_commutator_typedReadReg_outcomeProj_le
+    (enc : V ↪ (Fin w → Bool)) (R : Finset V) (x : X)
+    (p : X → (Fin (w + 1) → Bool) → Prop) [∀ y, DecidablePred (p y)]
+    (hp : ∀ o, p x (typedRegEmbed enc o) ↔ ∃ v ∈ R, o = some v)
+    (φ : EuclideanSpace ℂ ((Fin w → Bool) × DenseWires X w)) :
+    let hit := fun y (b : (Fin w → Bool) × DenseWires X w) => p y (b.2 y)
+    let O := atRegister (W := fun _ : X => Fin (w + 1) → Bool) x (typedReadReg enc)
+    ∑ i, ‖(O * outcomeProj hit i - outcomeProj hit i * O).toEuclideanLin φ‖ ^ 2 ≤
+      (8 * Real.sqrt (2 * R.card / Fintype.card V)) ^ 2 * ‖φ‖ ^ 2 := by
+  intro hit O
+  have ha : NormBound (O * hitProj hit x - hitProj hit x * O)
+      (2 * Real.sqrt (2 * R.card / Fintype.card V)) := by
+    have h := normBound_atRegister (V := fun _ : X => Fin (w + 1) → Bool) (x := x)
+      (normBound_commutator_typedReadReg enc R (p x) hp)
+    rw [atRegister_sub, atRegister_mul, atRegister_mul, atRegister_diagonal] at h
+    exact h
+  have hc (y : X) (hy : y ≠ x) : O * hitProj hit y = hitProj hit y * O :=
+    atRegister_mul_diagonal (V := fun _ : X => Fin (w + 1) → Bool) x _ fun _ _ hij =>
+      if_congr (iff_of_eq (congrArg (p y) (hij y hy))) rfl rfl
+  have ho : O * noHitOffProj hit x = noHitOffProj hit x * O :=
+    atRegister_mul_diagonal (V := fun _ : X => Fin (w + 1) → Bool) x _ fun _ _ hij =>
+      if_congr (forall_congr' fun y => imp_congr_right fun hy =>
+        not_congr (iff_of_eq (congrArg (p y) (hij y hy)))) rfl rfl
+  have hb := normBound_commutator_noHitProj hit O x ho ha
+  apply sum_norm_sq_commutator_outcomeProj_le_of_normBound O swapNone none _ _ φ
+  · simp only [swapNone_toEuclideanLin_single]
+    exact EuclideanSpace.orthonormal_single
+  · exact (normBound_commutator_purifiedMeas O x hc swapNone swapNone_mem_unitaryGroup
+      ha hb).mono (le_of_eq (by ring))
+
+end Read
 
 end Cslib.Quantum.CompressedOracle
