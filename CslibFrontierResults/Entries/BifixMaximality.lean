@@ -29,7 +29,12 @@ register_result "maximal-bifix-codes" where
     Cslib.Language.IsMaximalSuffixCode.isMaximalBifixCode,
     Cslib.Language.IsMaximalCode.isMaximalBifixCode
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-maximal-bifix-codes at commit 2ce9e36e0a against JurgensenKonstantinidis1997 \
+    (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957783758; \
+    agent review, not human review."
   scope := "Defines maximal suffix codes and maximal bifix codes (maximality among suffix-free, \
     respectively prefix- and suffix-free, sets of nonempty words, under insertion of a nonempty \
     word) over an arbitrary alphabet, alongside the existing `IsMaximalPrefixCode` and \

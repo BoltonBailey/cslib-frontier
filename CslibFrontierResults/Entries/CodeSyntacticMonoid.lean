@@ -35,14 +35,19 @@ register_result "syntactic-monoids-of-infix-code-classes" where
     Cslib.Language.infixCondition_iff,
     Cslib.Language.fin_two_core_conditions_not_syntacticMonoid
   ]
-  review := .recorded
-  reviewNote := "Agent source check jesse-rev-17440-a2 at commit 5315c83a77 of #17440, which read \
-    pp. 522, 548 and 567-573 of JurgensenKonstantinidis1997 Ch. 8 and matched (M0)-(M6), the \
-    core and annihilators (pp. 567, 571), invariance and Proposition 8.1(1) (pp. 568-569), \
+  review := .agentReviewed
+  reviewNote := "Agent source check jesse-rev-17440-a2 at commit 5315c83a77 of #17440, which \
+    read pp. 522, 548 and 567-573 of JurgensenKonstantinidis1997 Ch. 8 and matched (M0)-(M6), \
+    the core and annihilators (pp. 567, 571), invariance and Proposition 8.1(1) (pp. 568-569), \
     Proposition 8.2 for I_i only, the finite-alphabet premise and the added c ≠ 1: \
     https://github.com/cslib-community/cslib-frontier/pull/17440#issuecomment-7884726298. It \
-    asked to restrict the premise of Theorem 8.1 to languages without the empty word; that \
-    revision is not yet source-checked, so the status stays recorded."
+    asked to restrict the premise of Theorem 8.1 to languages without the empty word; the \
+    restricted revision is covered by the following check. Separate-context agent \
+    primary-source check by claude-source-syntactic-monoids-of-infix-code-classes at commit \
+    2ce9e36e0a against JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 \
+    10c9ada5…a83bab, pages relied on read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957788834; \
+    agent review, not human review."
   scope := "Defines predicates on pointed monoids (`PointedPredicate`, quantifying over monoids \
     in `Type`) and their invariance, and proves Theorem 8.1, (1) ⇔ (2): for an invariant `P` \
     such that every language `L ⊆ X⁺` over a finite alphabet on which `P` holds is an infix \

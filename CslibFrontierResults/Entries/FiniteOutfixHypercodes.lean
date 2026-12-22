@@ -28,7 +28,13 @@ register_result "finite-regular-outfix-codes-and-hypercodes" where
   corollaries := [
     Cslib.Language.IsOutfixFree.length_lt_of_mem_accepts
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-finite-regular-outfix-codes-and-hypercodes at commit 2ce9e36e0a against \
+    JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on \
+    read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957783025; \
+    agent review, not human review."
   scope := "Over a finite alphabet, every regular language L with IsOutfixFree L is finite \
     (part (a)), proved with Mathlib's DFA.pumping_lemma, which also bounds every word by the \
     number of states of an accepting DFA; and every set with IsHypercode is finite (part (e)), \

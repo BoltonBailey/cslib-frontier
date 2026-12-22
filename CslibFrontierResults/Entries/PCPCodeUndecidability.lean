@@ -25,7 +25,13 @@ register_result "pcp-code-undecidability" where
     Cslib.Language.PCPCode.isUniquelyDecodable_pcpCode_iff,
     Cslib.Language.PCPCode.not_computablePred_isUniquelyDecodable_pcpCode
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-pcp-code-undecidability at commit 2ce9e36e0a against \
+    JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on \
+    read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957784418; \
+    agent review, not human review."
   scope := "Formalizes only the PCP reduction step in the proof of Theorem 3.3, not the \
     grammar-level theorem: for a PCP instance `P : List (Domino α)` the language \
     `pcpCode P = {#} ∪ K_U ∪ K_V` over `α ⊕ Mark` is uniquely decodable (Mathlib's \

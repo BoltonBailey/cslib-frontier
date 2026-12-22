@@ -23,7 +23,8 @@ vacuously uniquely decodable.
 
 Following Sardinas and Patterson [SardinasPatterson1953] and the finite-language,
 unrestricted-concatenation specialization of Theorem 3.2 in Jürgensen and Konstantinidis
-[JurgensenKonstantinidis1997, Section 4, p. 533], this module formalizes:
+[JurgensenKonstantinidis1997, Section 3, p. 527, named in Section 4, p. 533], this module
+formalizes:
 
 1. **Semantic Sardinas–Patterson characterization** for an arbitrary language `S : Set (List α)`:
    starting from the non-empty initial dangling suffixes `IsInitialResidual S` (`S⁻¹ S \ {[]}`)
@@ -79,7 +80,7 @@ unrestricted-concatenation specialization of Theorem 3.2 in Jürgensen and Konst
   Condition for the Unique Decomposition of Coded Messages*, IRE Convention Record, 1953.
 * [JurgensenKonstantinidis1997] H. Jürgensen and S. Konstantinidis, *Codes*, in *Handbook of
   Formal Languages, Volume 1: Word, Language, Grammar*, Springer, 1997, pp. 511–607
-  (Theorem 3.2 and Section 4, p. 533).
+  (Theorem 3.2, Section 3, p. 527; Section 4, p. 533).
 -/
 
 public section
@@ -188,11 +189,11 @@ theorem isResidual_nil_iff_exists_mem (S : Set (List α)) :
   · rintro ⟨c, hc, u, hu, huc⟩
     exact ⟨u, hu, huc.tail ⟨c, hc, Or.inl (List.append_nil c)⟩⟩
 
-/-- **Sardinas–Patterson Characterization** ([SardinasPatterson1953];
-[JurgensenKonstantinidis1997], Theorem 3.2 and Section 4, p. 533): a language `S : Set (List α)`
-is uniquely decodable (`List.flatten` is injective on lists of codewords from `S`) if and only if
-`[] ∉ S` and `[]` is not reachable from the non-empty initial residuals `S⁻¹ S \ {[]}` under
-`ResidualStep S`. -/
+/-- **Sardinas–Patterson Characterization** ([SardinasPatterson1953]; the chapter
+[JurgensenKonstantinidis1997], p. 527, credits the finite case of its Theorem 3.2 to that paper
+but does not state this characterization): a language `S : Set (List α)` is uniquely decodable
+(`List.flatten` is injective on lists of codewords from `S`) if and only if `[] ∉ S` and `[]`
+is not reachable from the non-empty initial residuals `S⁻¹ S \ {[]}` under `ResidualStep S`. -/
 theorem isUniquelyDecodable_iff_not_isResidual_nil (S : Set (List α)) :
     InformationTheory.IsUniquelyDecodable S ↔ [] ∉ S ∧ ¬ IsResidual S [] := by
   refine ⟨fun hud => ⟨hud.epsilon_notMem, fun hnil => ?_⟩,
@@ -238,7 +239,7 @@ starting from `initialResiduals C` with step budget `(suffixUniverse C).card`. -
   reachResidualsFuel C (suffixUniverse C).card (initialResiduals C)
 
 /-- **Sardinas–Patterson Decision Procedure** ([SardinasPatterson1953];
-[JurgensenKonstantinidis1997], Section 4, p. 533): decides whether a finite word code
+[JurgensenKonstantinidis1997], Theorem 3.2, p. 527): decides whether a finite word code
 `C : Finset (List α)` is uniquely decodable. -/
 @[expose] def sardinasPatterson (C : Finset (List α)) : Bool :=
   decide ([] ∉ C ∧ [] ∉ reachResiduals C)
@@ -344,7 +345,8 @@ theorem mem_reachResiduals {C : Finset (List α)} {v : List α} :
     | tail _ hstep ih => exact reachResiduals_fixpoint C (mem_residualStepSet.mpr ⟨_, ih, hstep⟩)
 
 /-- **Sardinas–Patterson Decision Procedure Correctness** ([SardinasPatterson1953];
-[JurgensenKonstantinidis1997], Theorem 3.2 specialization in Section 4, p. 533):
+[JurgensenKonstantinidis1997], Theorem 3.2, p. 527, for finite languages and η = ∗, as named
+in Section 4, p. 533):
 `sardinasPatterson C = true` if and only if `C` is uniquely decodable (`List.flatten` is injective
 on lists of codewords from `C`). -/
 theorem sardinasPatterson_eq_true_iff (C : Finset (List α)) :

@@ -35,7 +35,13 @@ register_result "semaphore-codes-infix-characterization" where
     Cslib.Language.IsRightSemaphore.isPInfix,
     Cslib.Language.IsLeftSemaphore.isSInfix
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-semaphore-codes-infix-characterization at commit 2ce9e36e0a against \
+    JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on \
+    read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957786254; \
+    agent review, not human review."
   scope := "Over an arbitrary alphabet, for languages L : Set (List α) without the empty \
     word: L is p-infix iff it is contained in a right semaphore code (a prefix code K of \
     nonempty words with X*K ⊆ KX*), dually for s-infix and left semaphore codes, and L is an \
@@ -62,7 +68,13 @@ register_result "solid-codes-unique-error-decomposition" where
     Cslib.Language.IsSolid.isUniquelyDecodable,
     Cslib.Language.IsSolid.preimage
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by \
+    claude-source-solid-codes-unique-error-decomposition at commit 2ce9e36e0a against \
+    JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on \
+    read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957788295; \
+    agent review, not human review."
   scope := "Over an arbitrary alphabet, an arbitrary language K : Set (List α) is a solid code \
     (an infix code of nonempty words that is overlap-free: [] ∉ K and no nonempty u₁, u₂, u₃ \
     with u₁u₂ ∈ K and u₂u₃ ∈ K) iff every finite word w has exactly one error decomposition \

@@ -48,10 +48,10 @@ register_result "code-dependence-systems-maximal-extension" where
     Cslib.Language.notMem_prefixDependent_iff,
     Cslib.Language.isNDependenceSystem_zero_nCodeDependent_zero
   ]
-  review := .recorded
+  review := .agentReviewed
   reviewNote := "The p. 549 arity result (nCodeDependent, setOf_notMem_ne_setOf_isNCode) was \
-    checked against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
-    pp. 516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
+    checked against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
+    516, 522, 525, 546–549 and 555; scan SHA-256 10c9ada5…a83bab) by the independent agent \
     codex-source-19465 at commit ee8ee156ef, \
     https://github.com/cslib-community/cslib-frontier/pull/19465#pullrequestreview-6431101376; \
     agent review, not human review. The p. 546 claim for codes \
@@ -59,8 +59,13 @@ register_result "code-dependence-systems-maximal-extension" where
     the same scan (printed pp. 516, 522, 546–549 and 561–567) by the independent agent \
     claude-source-20200 at commit 2f30938b9c, \
     https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
-    agent review, not human review. The rest of this entry, including §10, pp. 584–585, has \
-    no recorded independent source check."
+    agent review, not human review. The whole entry, including §10, pp. 584–585, is covered by \
+    the following check. Separate-context agent primary-source check by \
+    claude-source-code-dependence-systems-maximal-extension at commit 2ce9e36e0a against \
+    JurgensenKonstantinidis1997 (Vol. 1, Ch. 8, scan SHA-256 10c9ada5…a83bab, pages relied on \
+    read from rendered images): \
+    https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957781277; \
+    agent review, not human review."
   scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
     n only) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
     n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the span \
