@@ -149,6 +149,13 @@ theorem SourceImage.prefix {D : Stored r w} {param : ι ≃ Fin h}
     omega
   rw [input.description j hdesc, NativeBoundary.description, List.getElem?_append_left hj]
 
+/-- The target index follows the serialized store in every native description. -/
+theorem description_read_target (D : Stored r w) (param : ι ≃ Fin h)
+    (target : Index ι (Fin a) H) (j : Fin (h + 2)) :
+    (description D param target)[D.serialize.length + j.val]?.getD 0 =
+      indexWords param (Equiv.refl _) target j :=
+  read_suffix _ _ j
+
 /-- Read the original boundary row from the old description. -/
 theorem SourceImage.targetIndex {D : Stored r w} {param : ι ≃ Fin h}
     {target i : Index ι (Fin a) H} {m : ι → Fin (L + 1)} {src guess exponent : ℕ} {mem : ℕ → ℕ}
@@ -157,7 +164,7 @@ theorem SourceImage.targetIndex {D : Stored r w} {param : ι ≃ Fin h}
   have hdesc : D.serialize.length + j.val < (NativeBoundary.description D param target).length := by
     simpa only [NativeBoundary.description, List.length_append, List.length_ofFn,
       Nat.add_lt_add_iff_left] using j.isLt
-  rw [Nat.add_assoc, input.description _ hdesc, NativeBoundary.description, read_suffix]
+  rw [Nat.add_assoc, input.description _ hdesc, description_read_target]
 
 /-- Exact read agreement for both consumers of the native copy. -/
 structure Prepared (D : Stored r w) (param : ι ≃ Fin h) (target i : Index ι (Fin a) H)
