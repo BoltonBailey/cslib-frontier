@@ -12,6 +12,9 @@ public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Group.Nat.Even
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Data.List.Finset
+import CslibFrontier.Foundations.Data.List.Perm
+import CslibFrontier.Foundations.Data.List.SumBounds
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -22,9 +25,9 @@ import Mathlib.Data.List.FinRange
 # Weighted Perfect-Matching Duality and Odd-Cut Certificates
 
 This module formalizes Edmonds' odd-cut linear-programming dual for minimum-weight perfect matching
-on complete graphs (`[Edmonds1965]`; `[KorteVygen2018]`, Section 11.3; `[Schrijver2003]`,
-Chapter 25), together with the effective-potential parity decomposition used by integer-scaled
-primal-dual blossom algorithms and the induced-sublist bridge to `Cslib.Algorithms.Lean.TSP`.
+on complete graphs ([Edmonds1965]; [KorteVygen2018], Section 11.3; [Schrijver2003], Chapter 25),
+together with the effective-potential parity decomposition used by integer-scaled primal-dual
+blossom algorithms and the induced-sublist bridge to `Cslib.Algorithms.Lean.TSP`.
 
 This is an intermediate milestone toward polynomial-time weighted blossom matching and
 polynomial-time Christofides `3/2`-approximation for metric TSP (tracked in `#20970`); it proves
@@ -74,7 +77,7 @@ costs keeps all vertex and odd-cut duals integral throughout Edmonds' primal-dua
 * `OddSetDual.matchingCostInt_le_of_complementarySlackness`, `OddSetDual.sum_le_of_scaledDual`:
   optimality of a perfect matching certified by a tight feasible (or `2 * δ`-scaled) odd-cut dual.
 * `endpoints_liftEdges_perm`, `exists_finMatching_of_perm`, `sum_liftEdges_le`:
-  lifting optimality on `Fin O.length` to any duplicate-free vertex list `O`.
+  lifting optimality on `Fin O.length` to any vertex list `O`.
 
 ## References
 
@@ -149,20 +152,15 @@ theorem ne_of_mem_of_nodup_endpoints {M : List (α × α)} (hnd : (endpoints M).
 
 variable {n : ℕ}
 
-private theorem countP_finRange_mem (B : Finset (Fin n)) :
-    (List.finRange n).countP (fun v => decide (v ∈ B)) = B.card := by
-  rw [List.countP_eq_length_filter,
-    ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _)]
-  congr 1
-  ext v
-  simp
-
 /-- Exact vertex-incidence identity for a perfect matching `M` on `Fin n` and any vertex set `B`:
 `|B| = 2 · |M ∩ E(B)| + |M ∩ δ(B)|`. -/
 theorem card_eq_two_mul_inside_add_cut {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) (B : Finset (Fin n)) :
     B.card = 2 * M.countP (insideSet B) + M.countP (crossesCut B) := by
-  rw [← countP_finRange_mem, ← hM.countP_eq, countP_endpoints_eq_two_mul_inside_add_cut]
+  have hcard : (List.finRange n).countP (fun v => decide (v ∈ B)) = B.card := by
+    rw [List.countP_eq_length_filter]
+    exact ((List.nodup_finRange n).filter _).length_eq_card_of_mem_iff fun v => by simp
+  rw [← hcard, ← hM.countP_eq, countP_endpoints_eq_two_mul_inside_add_cut]
 
 /-- Every perfect matching on `Fin n` crosses an odd vertex set an odd number of times. -/
 theorem odd_countP_crossesCut {M : List (Fin n × Fin n)}
@@ -194,6 +192,7 @@ end CutCounting
 section OddSetDuals
 
 /-- A weighted odd vertex subset for Edmonds' odd-cut matching dual. -/
+@[ext]
 structure OddSet (n : ℕ) where
   /-- Vertices contained in the odd set. -/
   verts : Finset (Fin n)
@@ -205,6 +204,7 @@ structure OddSet (n : ℕ) where
 
 /-- An odd-cut dual solution for minimum-weight perfect matching on `Fin n`, consisting of
 integer vertex potentials and a list of weighted odd cuts. -/
+@[ext]
 structure OddSetDual (n : ℕ) where
   /-- Integer vertex potentials. -/
   vertexPot : Fin n → ℤ
@@ -236,7 +236,7 @@ namespace OddSetDual
 
 /-- `d` is dual-feasible for `c` when `d.edgeDual (u, v) ≤ c u v` for every pair of distinct
 vertices `u ≠ v`. -/
-def IsFeasible (d : OddSetDual n) (c : Fin n → Fin n → ℤ) : Prop :=
+@[expose] def IsFeasible (d : OddSetDual n) (c : Fin n → Fin n → ℤ) : Prop :=
   ∀ u v : Fin n, u ≠ v → d.edgeDual (u, v) ≤ c u v
 
 theorem edgeDual_swap (d : OddSetDual n) (u v : Fin n) :
@@ -255,26 +255,15 @@ private theorem sum_filter_crossesCut_eq (Bs : List (OddSet n)) (u v : Fin n) :
   | nil => simp
   | cons B Bs ih =>
     simp only [List.filter_cons]
-    by_cases hu : u ∈ B.verts <;> by_cases hv : v ∈ B.verts
-    · have hc : crossesCut B.verts (u, v) = false := by simp [crossesCut, hu, hv]
-      have hi : insideSet B.verts (u, v) = true := by simp [insideSet, hu, hv]
-      simp only [hc, hi, hu, hv, decide_true, ↓reduceIte, Bool.false_eq_true, List.map_cons,
-        List.sum_cons]
+    have hstep :
+        (if crossesCut B.verts (u, v) = true then (B.weight : ℤ) else 0) =
+          (if decide (u ∈ B.verts) = true then (B.weight : ℤ) else 0) +
+          (if decide (v ∈ B.verts) = true then (B.weight : ℤ) else 0) -
+          2 * (if insideSet B.verts (u, v) = true then (B.weight : ℤ) else 0) := by
+      by_cases hu : u ∈ B.verts <;> by_cases hv : v ∈ B.verts <;>
+        simp [crossesCut, insideSet, hu, hv]
       omega
-    · have hc : crossesCut B.verts (u, v) = true := by simp [crossesCut, hu, hv]
-      have hi : insideSet B.verts (u, v) = false := by simp [insideSet, hu, hv]
-      simp only [hc, hi, hu, hv, decide_true, decide_false, ↓reduceIte, Bool.false_eq_true,
-        List.map_cons, List.sum_cons]
-      omega
-    · have hc : crossesCut B.verts (u, v) = true := by simp [crossesCut, hu, hv]
-      have hi : insideSet B.verts (u, v) = false := by simp [insideSet, hu, hv]
-      simp only [hc, hi, hu, hv, decide_true, decide_false, ↓reduceIte, Bool.false_eq_true,
-        List.map_cons, List.sum_cons]
-      omega
-    · have hc : crossesCut B.verts (u, v) = false := by simp [crossesCut, hu, hv]
-      have hi : insideSet B.verts (u, v) = false := by simp [insideSet, hu, hv]
-      simp only [hc, hi, hu, hv, decide_false, ↓reduceIte, Bool.false_eq_true]
-      exact ih
+    split_ifs at hstep ⊢ <;> (try simp only [List.map_cons, List.sum_cons]) <;> omega
 
 /-- **Effective-potential decomposition**:
 `edgeDual d (u, v) = effPot d u + effPot d v - 2 · ∑_{B ∋ u, v} z_B`. -/
@@ -301,10 +290,6 @@ private theorem sum_map_vertexPot_eq (y : Fin n → ℤ) (M : List (Fin n × Fin
   | cons e M ih =>
     simp only [endpoints, List.map_cons, List.sum_cons, ih]
     omega
-
-private theorem sum_map_finRange_eq_sum (f : Fin n → ℤ) :
-    ((List.finRange n).map f).sum = ∑ v : Fin n, f v := by
-  rw [← List.sum_toFinset _ (List.nodup_finRange n), List.toFinset_finRange]
 
 private theorem sum_filter_map_cut_swap (Bs : List (OddSet n)) (M : List (Fin n × Fin n)) :
     (M.map fun e =>
@@ -345,81 +330,37 @@ theorem sum_edgeDual_eq (d : OddSetDual n) {M : List (Fin n × Fin n)}
     | cons e M ih =>
       simp only [List.map_cons, List.sum_cons, edgeDual, ih]
       omega
-  rw [hsplit, sum_map_vertexPot_eq, (hM.map d.vertexPot).sum_eq, sum_map_finRange_eq_sum,
-    sum_filter_map_cut_swap]
+  have hfin : ((List.finRange n).map d.vertexPot).sum = ∑ v : Fin n, d.vertexPot v :=
+    (List.nodup_finRange n).sum_map_eq_sum_of_mem_iff fun v => by simp
+  rw [hsplit, sum_map_vertexPot_eq, (hM.map d.vertexPot).sum_eq, hfin, sum_filter_map_cut_swap]
+
+private theorem oddSet_weight_le_cut_mul {M : List (Fin n × Fin n)}
+    (hM : (endpoints M).Perm (List.finRange n)) (B : OddSet n) :
+    (B.weight : ℤ) ≤ (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) := by
+  exact_mod_cast Nat.le_mul_of_pos_left B.weight (one_le_countP_crossesCut hM B.odd_card)
 
 private theorem sum_oddSets_le_cut_sum (Bs : List (OddSet n)) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) :
     (Bs.map fun B => (B.weight : ℤ)).sum ≤
-      (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum := by
-  induction Bs with
-  | nil => exact le_rfl
-  | cons B Bs ih =>
-    simp only [List.map_cons, List.sum_cons]
-    have hle : (B.weight : ℤ) ≤ (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) := by
-      exact_mod_cast Nat.le_mul_of_pos_left B.weight (one_le_countP_crossesCut hM B.odd_card)
-    omega
+      (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum :=
+  List.sum_le_sum fun B _ => oddSet_weight_le_cut_mul hM B
 
 private theorem sum_oddSets_eq_cut_sum_iff (Bs : List (OddSet n)) {M : List (Fin n × Fin n)}
     (hM : (endpoints M).Perm (List.finRange n)) :
     (Bs.map fun B => (B.weight : ℤ)).sum =
         (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum ↔
       ∀ B ∈ Bs, 0 < B.weight → M.countP (crossesCut B.verts) = 1 := by
-  induction Bs with
-  | nil => simp
-  | cons B Bs ih =>
-    simp only [List.map_cons, List.sum_cons, List.mem_cons, forall_eq_or_imp]
-    have h1 : 1 ≤ M.countP (crossesCut B.verts) := one_le_countP_crossesCut hM B.odd_card
-    have hhead : (B.weight : ℤ) ≤ (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) := by
-      exact_mod_cast Nat.le_mul_of_pos_left B.weight h1
-    have htail := sum_oddSets_le_cut_sum Bs hM
-    constructor
-    · intro heq
-      have hhead_eq : (B.weight : ℤ) = (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ) := by
-        omega
-      have htail_eq : (Bs.map fun B => (B.weight : ℤ)).sum =
-          (Bs.map fun B => (M.countP (crossesCut B.verts) : ℤ) * (B.weight : ℤ)).sum := by
-        omega
-      refine ⟨fun hw => ?_, ih.mp htail_eq⟩
-      have hnat : B.weight = M.countP (crossesCut B.verts) * B.weight := by
-        exact_mod_cast hhead_eq
-      have hmul : 1 * B.weight = M.countP (crossesCut B.verts) * B.weight := by
-        simpa only [one_mul] using hnat
-      exact (Nat.eq_of_mul_eq_mul_right hw hmul).symm
-    · rintro ⟨hB, hBs⟩
-      have htail_eq := ih.mpr hBs
-      by_cases hw : 0 < B.weight
-      · rw [hB hw]; simp [htail_eq]
-      · have hw0 : B.weight = 0 := Nat.eq_zero_of_not_pos hw
-        simp [hw0, htail_eq]
+  rw [Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le fun B _ => oddSet_weight_le_cut_mul hM B]
+  refine forall₂_congr fun B _ => ⟨fun heq hw => ?_, fun h => ?_⟩
+  · have hnat : 1 * B.weight = M.countP (crossesCut B.verts) * B.weight := by
+      simpa only [one_mul] using (show B.weight = M.countP (crossesCut B.verts) * B.weight by
+        exact_mod_cast heq)
+    exact (Nat.eq_of_mul_eq_mul_right hw hnat).symm
+  · by_cases hw : 0 < B.weight
+    · rw [h hw]; simp
+    · simp [Nat.eq_zero_of_not_pos hw]
 
-private theorem sum_map_le_of_forall_le {α : Type*} {l : List α} {f g : α → ℤ}
-    (h : ∀ x ∈ l, f x ≤ g x) : (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => exact le_rfl
-  | cons x l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    have hx := h x List.mem_cons_self
-    have hl := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
-    omega
-
-private theorem sum_map_eq_iff_of_forall_le {α : Type*} {l : List α} {f g : α → ℤ}
-    (h : ∀ x ∈ l, f x ≤ g x) :
-    (l.map f).sum = (l.map g).sum ↔ ∀ x ∈ l, f x = g x := by
-  induction l with
-  | nil => simp
-  | cons x l ih =>
-    simp only [List.map_cons, List.sum_cons, List.mem_cons, forall_eq_or_imp]
-    have hx := h x List.mem_cons_self
-    have hl_all : ∀ y ∈ l, f y ≤ g y := fun y hy => h y (List.mem_cons_of_mem _ hy)
-    have hl := sum_map_le_of_forall_le hl_all
-    constructor
-    · intro heq
-      exact ⟨by omega, (ih hl_all).mp (by omega)⟩
-    · rintro ⟨hxe, hle⟩
-      rw [hxe, (ih hl_all).mpr hle]
-
-/-- **Weak duality** for Edmonds' odd-cut matching dual (`[KorteVygen2018]`, Section 11.3):
+/-- **Weak duality** for Edmonds' odd-cut matching dual ([KorteVygen2018], Section 11.3):
 any feasible odd-cut dual has objective value at most the cost of any perfect matching. -/
 theorem value_le_matchingCostInt {d : OddSetDual n} {c : Fin n → Fin n → ℤ}
     (hfeas : d.IsFeasible c) {M : List (Fin n × Fin n)}
@@ -431,7 +372,7 @@ theorem value_le_matchingCostInt {d : OddSetDual n} {c : Fin n → Fin n → ℤ
     have := sum_oddSets_le_cut_sum d.oddSets hM
     omega
   have h2 : (M.map d.edgeDual).sum ≤ matchingCostInt c M :=
-    sum_map_le_of_forall_le fun e he => hfeas e.1 e.2 (ne_of_mem_of_nodup_endpoints hnd he)
+    List.sum_le_sum fun e he => hfeas e.1 e.2 (ne_of_mem_of_nodup_endpoints hnd he)
   exact h1.trans h2
 
 /-- **Complementary slackness**: a feasible odd-cut dual achieves equality with a perfect matching
@@ -450,16 +391,16 @@ theorem value_eq_matchingCostInt_iff {d : OddSetDual n} {c : Fin n → Fin n →
     rw [value, sum_edgeDual_eq d hM]
     have := sum_oddSets_le_cut_sum d.oddSets hM
     omega
-  have h2 : (M.map d.edgeDual).sum ≤ matchingCostInt c M := sum_map_le_of_forall_le hedge_le
+  have h2 : (M.map d.edgeDual).sum ≤ matchingCostInt c M := List.sum_le_sum hedge_le
   constructor
   · intro heq
     have heq1 : d.value = (M.map d.edgeDual).sum := by omega
     have heq2 : (M.map d.edgeDual).sum = matchingCostInt c M := by omega
     rw [value, sum_edgeDual_eq d hM] at heq1
-    refine ⟨(sum_map_eq_iff_of_forall_le hedge_le).mp heq2,
+    refine ⟨(Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le hedge_le).mp heq2,
       (sum_oddSets_eq_cut_sum_iff d.oddSets hM).mp (by omega)⟩
   · rintro ⟨htight, hfull⟩
-    have heq2 := (sum_map_eq_iff_of_forall_le hedge_le).mpr htight
+    have heq2 := (Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le hedge_le).mpr htight
     have heq1 := (sum_oddSets_eq_cut_sum_iff d.oddSets hM).mpr hfull
     rw [value, sum_edgeDual_eq d hM] at *
     unfold matchingCostInt at *
@@ -543,53 +484,42 @@ theorem sum_liftEdges (O : List α) (δ : α → α → ℕ)
       (M.map fun e => inducedCost O δ e.1 e.2).sum := by
   simp only [liftEdges, List.map_map, Function.comp_def, inducedCost]
 
-/-- Every perfect matching on a duplicate-free list `O` pulls back to a perfect matching on
-`Fin O.length` with the same `inducedCost` weight. -/
-theorem exists_finMatching_of_perm {O : List α} (hnd : O.Nodup)
-    (δ : α → α → ℕ) {M : List (α × α)} (hM : (endpoints M).Perm O) :
+private def pairAdj {β : Type*} : List β → List (β × β)
+  | a :: b :: l => (a, b) :: pairAdj l
+  | _ => []
+
+private theorem pairAdj_spec {O : List α} :
+    ∀ {M : List (α × α)} {idxs : List (Fin O.length)},
+      (idxs.map fun i => O[i]) = endpoints M →
+      endpoints (pairAdj idxs) = idxs ∧ liftEdges O (pairAdj idxs) = M
+  | [], [], _ => ⟨rfl, rfl⟩
+  | [], _ :: _, h => by simp [endpoints] at h
+  | _ :: _, [], h => by simp [endpoints] at h
+  | _ :: _, [_], h => by simp [endpoints] at h
+  | e :: M, i :: j :: idxs, h => by
+    simp only [List.map_cons, endpoints, List.cons.injEq] at h
+    obtain ⟨h1, h2, hrest⟩ := h
+    obtain ⟨he, hl⟩ := pairAdj_spec hrest
+    refine ⟨?_, ?_⟩
+    · simp only [pairAdj, endpoints, he]
+    · simp only [pairAdj, liftEdges, List.map_cons, h1, h2]
+      exact congrArg (e :: ·) hl
+
+/-- Every perfect matching on a list `O` pulls back to a perfect matching on `Fin O.length` whose
+pushforward via `liftEdges O` equals `M` (requiring no duplicate-freeness of `O`). -/
+theorem exists_finMatching_of_perm {O : List α} {M : List (α × α)} (hM : (endpoints M).Perm O) :
     ∃ M₀ : List (Fin O.length × Fin O.length),
-      (endpoints M₀).Perm (List.finRange O.length) ∧
-      (M₀.map fun e => inducedCost O δ e.1 e.2).sum = (M.map fun e => δ e.1 e.2).sum := by
-  classical
-  have hsub : ∀ v ∈ endpoints M, v ∈ O := fun v hv => hM.subset hv
-  have hattach : ∀ (L : List (α × α)), (∀ v ∈ endpoints L, v ∈ O) →
-      ∃ L₀ : List (Fin O.length × Fin O.length), liftEdges O L₀ = L := by
-    intro L
-    induction L with
-    | nil => intro _; exact ⟨[], rfl⟩
-    | cons e L ih =>
-      intro hL
-      have h1 : e.1 ∈ O := hL e.1 (by simp [endpoints])
-      have h2 : e.2 ∈ O := hL e.2 (by simp [endpoints])
-      have h1' : O.idxOf e.1 < O.length := List.idxOf_lt_length_iff.mpr h1
-      have h2' : O.idxOf e.2 < O.length := List.idxOf_lt_length_iff.mpr h2
-      obtain ⟨L₀, hL₀⟩ := ih fun v hv => hL v (by simp [endpoints, hv])
-      refine ⟨(⟨O.idxOf e.1, h1'⟩, ⟨O.idxOf e.2, h2'⟩) :: L₀, ?_⟩
-      change (O[O.idxOf e.1], O[O.idxOf e.2]) :: liftEdges O L₀ = e :: L
-      rw [List.getElem_idxOf, List.getElem_idxOf, hL₀]
-  obtain ⟨M₀, hM₀⟩ := hattach M hsub
-  have hmap_perm : ((endpoints M₀).map fun i => O[i]).Perm
-      ((List.finRange O.length).map fun i => O[i]) := by
-    have hofFn : ((List.finRange O.length).map fun i => O[i]) = O := by
-      rw [List.ext_getElem_iff]; simp
-    rw [← endpoints_liftEdges, hM₀, hofFn]
-    exact hM
-  have hinj : Function.Injective (fun i : Fin O.length => O[i]) := by
-    intro i j hij
-    exact Fin.ext ((List.Nodup.getElem_inj_iff hnd).mp hij)
-  have hperm₀ : (endpoints M₀).Perm (List.finRange O.length) := by
-    rw [List.perm_iff_count]
-    intro i
-    have hc := hmap_perm.count_eq O[i]
-    rw [List.count_map_of_injective _ _ hinj, List.count_map_of_injective _ _ hinj] at hc
-    exact hc
-  refine ⟨M₀, hperm₀, ?_⟩
-  rw [← sum_liftEdges, hM₀]
+      (endpoints M₀).Perm (List.finRange O.length) ∧ liftEdges O M₀ = M := by
+  have hofFn : ((List.finRange O.length).map fun i => O[i]) = O := by
+    rw [List.ext_getElem_iff]
+    simp
+  obtain ⟨idxs, hperm, hmap⟩ := List.Perm.exists_perm_map_eq (hofFn.symm ▸ hM)
+  obtain ⟨he, hl⟩ := pairAdj_spec hmap
+  exact ⟨pairAdj idxs, he.symm ▸ hperm, hl⟩
 
 /-- **Optimality transfer**: if `M` minimizes `inducedCost O δ` among perfect matchings on
-`Fin O.length` and `O` is duplicate-free, then `liftEdges O M` minimizes `δ` among all perfect
-matchings on `O`. -/
-theorem sum_liftEdges_le {O : List α} (hnd : O.Nodup) {δ : α → α → ℕ}
+`Fin O.length`, then `liftEdges O M` minimizes `δ` among all perfect matchings on `O`. -/
+theorem sum_liftEdges_le {O : List α} {δ : α → α → ℕ}
     {M : List (Fin O.length × Fin O.length)}
     (hmin : ∀ M' : List (Fin O.length × Fin O.length),
       (endpoints M').Perm (List.finRange O.length) →
@@ -597,8 +527,8 @@ theorem sum_liftEdges_le {O : List α} (hnd : O.Nodup) {δ : α → α → ℕ}
         (M'.map fun e => inducedCost O δ e.1 e.2).sum)
     {M' : List (α × α)} (hM' : (endpoints M').Perm O) :
     ((liftEdges O M).map fun e => δ e.1 e.2).sum ≤ (M'.map fun e => δ e.1 e.2).sum := by
-  obtain ⟨M₀, hM₀, hsum⟩ := exists_finMatching_of_perm hnd δ hM'
-  rw [sum_liftEdges, ← hsum]
+  obtain ⟨M₀, hM₀, hlift⟩ := exists_finMatching_of_perm hM'
+  rw [sum_liftEdges, ← hlift, sum_liftEdges]
   exact hmin M₀ hM₀
 
 end SublistBridge
@@ -650,7 +580,9 @@ private example :
     have h34 : y 3 + y 4 + 0 ≤ 2 := hfeas 3 4 (by decide)
     have h45 : y 4 + y 5 + 0 ≤ 2 := hfeas 4 5 (by decide)
     have h35 : y 3 + y 5 + 0 ≤ 2 := hfeas 3 5 (by decide)
-    rw [OddSetDual.value, ← OddSetDual.sum_map_finRange_eq_sum]
+    have hsum : ((List.finRange 6).map y).sum = ∑ v : Fin 6, y v :=
+      (List.nodup_finRange 6).sum_map_eq_sum_of_mem_iff fun v => by simp
+    rw [OddSetDual.value, ← hsum]
     change y 0 + (y 1 + (y 2 + (y 3 + (y 4 + (y 5 + 0))))) + 0 ≤ 6
     omega
   · intro M' hM'
