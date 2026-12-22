@@ -135,7 +135,53 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     I_pn, I_sn and I_on are trivially true, while I_in keeps its leading insertion and reads \
     `1 ∈ Λ → Λ ⊆ {1}` (false for `{[], [a]}` in the free monoid); each of the four shuffle `_iff` \
     theorems covers \
-    n = 0 as well. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
-    subdirect irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the \
+    n = 0 as well. Example 8.2 and Corollary 8.1 are in \
+    `syntactic-monoids-of-finite-outfix-infix-codes`. Not formalized: Theorem 8.2, the \
     conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \
     8.1 instantiated for the shuffle classes."
+
+register_result "syntactic-monoids-of-finite-outfix-infix-codes" where
+  title := "Syntactic monoids of finite codes in invariant classes of infix outfix codes"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Corollary 8.1, the result of ref. [121] quoted before it, and Example 8.2",
+      locator := "Section 8, pp. 573–574" }
+  ]
+  theorems := [
+    Cslib.Language.exists_mulEquiv_syntacticMonoid_isRegular_iff,
+    Cslib.Language.IsZeroElem.isDisjunctiveElem_iff_isSubdirectlyIrreducible,
+    Cslib.Language.syntacticMonoid_singleton_mulEquiv_not_isInfixFree
+  ]
+  corollaries := [
+    Cslib.Language.fin_two_core_conditions_not_syntacticMonoid
+  ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20840 at commit \
+    09f15ead92 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 553–554, 567–574 and 606 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it confirmed the `c = 1` erratum and the weakened [121] premises: \
+    https://github.com/cslib-community/cslib-frontier/pull/20840#issuecomment-7958163218; \
+    ref. [121] itself was not consulted; agent review, not human review."
+  scope := "Defines subdirect irreducibility (a congruence other than the equality contained \
+    in every congruence other than the equality, p. 574) and nilpotency of `M \\ {1}` (every \
+    product of `n` elements other than `1` is the zero). Proves the result of ref. [121] \
+    (Schein 1966) as quoted on p. 574: in a monoid with zero `0 ≠ 1` such that `M \\ {1}` is \
+    nilpotent, the zero is disjunctive iff the monoid is subdirectly irreducible; the quote \
+    also asks `M \\ {1}` to be a subsemigroup with at least two elements (it is ambiguous \
+    whether the size bound refers to `M` or to `M \\ {1}`); the subsemigroup premise follows \
+    from nilpotency and `0 ≠ 1`, and the size bound is not needed. The proof is direct (ref. \
+    [121] was not consulted). Proves Corollary 8.1 with `c ≠ 1` added: for an invariant `P` \
+    such that every language `L ⊆ X⁺` over a finite alphabet on which `P` holds is an infix \
+    and an outfix code (the source's `L_P ⊆ L_i ∩ L_o`), a finite monoid is isomorphic to the \
+    syntactic monoid of a nonempty regular code `L ⊆ X⁺` over a finite alphabet with `P` true \
+    on `(X*, L)` iff it is subdirectly irreducible, `M \\ {1}` is a nilpotent subsemigroup, \
+    and some annihilator `c ≠ 1, 0` lies in the core with `P` true on `(M, {c})`. As printed, \
+    `c = 1` is allowed, and the monoid `{1, 0}` with `c = 1` then satisfies the conditions for \
+    any admissible `P` true on `({1, 0}, {1})` (such as `I_h`, checked by hand) without being \
+    such a syntactic monoid; the counterexample formalizes the monoid side and the failure for \
+    all classes of infix codes. The alphabet conventions are those of \
+    `syntactic-monoids-of-infix-code-classes`. Example 8.2: the syntactic monoids of `{a}` \
+    over `{a}` and of `b*ab*` over `{a, b}` are isomorphic, `{a}` is an infix code, `b*ab*` is \
+    not, and the syntactic morphism of `b*ab*` erases `b`; the description of the common \
+    monoid as `{1, c, 0}` with `c² = 0` is not formalized."

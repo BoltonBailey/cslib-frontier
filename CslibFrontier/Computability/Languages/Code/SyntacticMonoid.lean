@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import Cslib.Computability.Languages.SyntacticMonoid
 public import Mathlib.GroupTheory.Finiteness
+import CslibFrontier.Computability.Languages.Code.Finiteness
 
 /-!
 # Syntactic monoids of codes
@@ -37,6 +38,22 @@ reflected by surjective non-erasing ones.
   core, and the annihilators. As printed, (M₅) and (M₆) allow `c = 1`, and then the two-element
   monoid `{1, 0}` satisfies (3) and (4) without being a syntactic monoid of a code
   (`fin_two_core_conditions_not_syntacticMonoid`); the formal statements require `c ≠ 1`.
+* `IsZeroElem.isDisjunctiveElem_iff_isSubdirectlyIrreducible`: the result of ref. [121] (Schein)
+  quoted on p. 574: in a monoid with zero `0 ≠ 1` whose `M \ {1}` is nilpotent, the zero is
+  disjunctive iff the monoid is subdirectly irreducible. The proof here is direct; ref. [121]
+  itself was not consulted.
+* `exists_mulEquiv_syntacticMonoid_isRegular_iff` (Corollary 8.1, with `c ≠ 1` added): for an
+  invariant `P` whose codes are infix and outfix codes, the syntactic monoids of the nonempty
+  regular codes satisfying `P` are, up to isomorphism, the finite subdirectly irreducible monoids
+  with `M \ {1}` a nilpotent subsemigroup and an annihilator `c ≠ 1, 0` in the core satisfying
+  `P`.
+* `syntacticMonoid_singleton_mulEquiv_not_isInfixFree` (Example 8.2): `{a}` and the non-infix
+  code `b*ab*` have isomorphic syntactic monoids.
+
+## References
+
+* [H. Jürgensen, S. Konstantinidis, *Codes*][JurgensenKonstantinidis1997], in *Handbook of Formal
+  Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
 @[expose] public section
@@ -98,6 +115,17 @@ private noncomputable def mulEquivSyntacticMonoid {L : Language X} {ψ : FreeMon
     ext a b
     rw [Con.ker_rel, ← ofList_toList a, ← ofList_toList b, hψ]
     rfl))
+
+/-- An isomorphism with the syntactic monoid of `L` presents `M` by a surjective morphism whose
+kernel is the syntactic congruence of `L`. -/
+private theorem hom_of_mulEquiv {L : Language X} (e : M ≃* L.SyntacticMonoid) :
+    Function.Surjective (e.symm.toMonoidHom.comp L.homSyntacticMonoid) ∧
+      ∀ x y : List X, e.symm.toMonoidHom.comp L.homSyntacticMonoid (ofList x) =
+          e.symm.toMonoidHom.comp L.homSyntacticMonoid (ofList y) ↔
+        ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L := by
+  refine ⟨e.symm.surjective.comp fun m => Con.mk'_surjective m, fun x y => ?_⟩
+  simp only [MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom, e.symm.injective.eq_iff]
+  exact _root_.Language.homSyntacticMonoid_iff_myhillCongruence
 
 private theorem mem_ctx_iff {L : Language X} (hL : IsInfixFree L) {v : List X} (hv : v ∈ L)
     (p q : List X) : p ++ v ++ q ∈ L ↔ p = [] ∧ q = [] := by
@@ -239,15 +267,10 @@ theorem exists_mulEquiv_syntacticMonoid_iff {P : PointedPredicate} (hP : P.IsInv
           (∀ x y, c = x * c * y → x = 1 ∧ y = 1) ∧ P M {c} := by
   constructor
   · rintro ⟨X, hX, L, ⟨u, hu⟩, hnil, hPL, ⟨e⟩⟩
-    set ψ : FreeMonoid X →* M := e.symm.toMonoidHom.comp L.homSyntacticMonoid
-    have hs : Function.Surjective ψ := e.symm.surjective.comp fun m => Con.mk'_surjective m
-    have hψ : ∀ x y : List X, ψ (ofList x) = ψ (ofList y) ↔
-        ∀ w z, w ++ x ++ z ∈ L ↔ w ++ y ++ z ∈ L := fun x y => by
-      simp only [ψ, MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom, e.symm.injective.eq_iff]
-      exact _root_.Language.homSyntacticMonoid_iff_myhillCongruence
+    obtain ⟨hs, hψ⟩ := hom_of_mulEquiv e
     obtain ⟨hfg, h1, hz, hd, hc1, hcz, hcxy⟩ :=
       syntacticConditions_of_hom hs hψ (hPi X L hnil hPL) hnil hu
-    refine ⟨hfg, h1, ⟨_, hz⟩, _, hd, hc1, hcz, hcxy, hP.1 _ _ ψ hs _ ?_⟩
+    refine ⟨hfg, h1, ⟨_, hz⟩, _, hd, hc1, hcz, hcxy, hP.1 _ _ _ hs _ ?_⟩
     convert hPL using 1
     ext a
     simp only [Set.mem_preimage, Set.mem_singleton_iff]
@@ -341,6 +364,15 @@ def IsAnnihilator (z c : M) : Prop := ∀ x, x ≠ 1 → c * x = z ∧ x * c = z
 theorem IsZeroElem.eq {z z' : M} (hz : IsZeroElem z) (hz' : IsZeroElem z') : z = z' :=
   ((hz z').1).symm.trans (hz' z).2
 
+/-- For a zero `z` and an annihilator `c`, the set `{c, z}` is an ideal. -/
+private theorem mem_pair_mul {z c : M} (hz : IsZeroElem z) (hann : IsAnnihilator z c) {n : M}
+    (hn : n ∈ ({c, z} : Set M)) (m : M) : m * n ∈ ({c, z} : Set M) ∧ n * m ∈ ({c, z} : Set M) := by
+  rcases hn with rfl | rfl
+  · rcases eq_or_ne m 1 with rfl | hm
+    · simp
+    · exact ⟨Or.inr (hann m hm).2, Or.inr (hann m hm).1⟩
+  · exact ⟨Or.inr (hz m).2, Or.inr (hz m).1⟩
+
 /-- (M₂) ∧ (M₃) imply (M₄) ∧ (M₅): the zero is disjunctive, `c` is an annihilator, and the core
 is `{c, 0}`. -/
 private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
@@ -391,11 +423,7 @@ private theorem core_of_disjunctive {z : M} (hz : IsZeroElem z) (Q : M → Prop)
     c, hc1, hcz, hann, Set.Subset.antisymm
       (Set.sInter_subset_of_mem ⟨⟨⟨c, Or.inl rfl⟩, ?_⟩, ?_⟩)
       fun t ht => Set.mem_sInter.mpr fun N ⟨hN, hNz⟩ => ?_, hQ⟩
-  · rintro n (rfl | rfl) m
-    · rcases eq_or_ne m 1 with rfl | hm
-      · simp
-      · exact ⟨Or.inr (hann m hm).2, Or.inr (hann m hm).1⟩
-    · exact ⟨Or.inr (hz m).2, Or.inr (hz m).1⟩
+  · exact fun n hn m => mem_pair_mul hz hann hn m
   · exact fun h => hcz (Set.mem_singleton_iff.mp (h ▸ Or.inl rfl))
   · obtain ⟨n₀, hn₀⟩ := hN.1
     have hzN : z ∈ N := (hz n₀).1 ▸ (hN.2 n₀ hn₀ z).1
@@ -497,18 +525,250 @@ theorem exists_mulEquiv_syntacticMonoid_iff_mem_core {P : PointedPredicate}
   rw [exists_mulEquiv_syntacticMonoid_iff hP hPi M]
   exact and_congr_right fun _ => and_congr_right fun h1 => zero_disjunctive_iff_mem_core h1 _
 
-/-- The source's conditions (3) and (4) of Theorem 8.1 need `c ≠ 1`: the two-element monoid
-`{1, 0}` (here `Fin 2`) with `c = 1` satisfies (M₀), (M₁), (M₄), (M₅), and `I_i` on `(M, {c})`,
-but is not the syntactic monoid of a nonempty infix code. -/
+/-! ### Subdirect irreducibility and nilpotency -/
+
+/-- A monoid is *subdirectly irreducible* [JurgensenKonstantinidis1997, §8, p. 574] if some
+congruence other than the equality is contained in every congruence other than the equality.
+Such a congruence is unique, and its existence forces at least two elements. -/
+def IsSubdirectlyIrreducible (M : Type*) [Mul M] : Prop :=
+  ∃ μ : Con M, μ ≠ ⊥ ∧ ∀ ρ : Con M, ρ ≠ ⊥ → μ ≤ ρ
+
+/-- `M \ {1}` is *nilpotent* with zero `z` [JurgensenKonstantinidis1997, §8, p. 574]: for some
+`n`, every product of `n` elements other than `1` is `z`, that is, `(M \ {1})ⁿ = {z}`. -/
+def IsNilpotentExceptOne (z : M) : Prop :=
+  ∃ n, ∀ l : List M, l.length = n → (∀ x ∈ l, x ≠ 1) → l.prod = z
+
+/-- A congruence other than the equality relates two distinct elements. -/
+private theorem exists_rel_ne_of_ne_bot {ρ : Con M} (hρ : ρ ≠ ⊥) : ∃ a b, ρ a b ∧ a ≠ b := by
+  by_contra! h
+  exact hρ (Con.ext fun a b => ⟨h a b, fun hab => hab ▸ ρ.refl a⟩)
+
+/-- Below every element other than the zero `z` of a monoid with `M \ {1}` nilpotent lies an
+annihilator other than `z`. -/
+private theorem exists_annihilator {z : M} (hz : IsZeroElem z) (hnil : IsNilpotentExceptOne z)
+    {t : M} (ht : t ≠ z) : ∃ x y, x * t * y ≠ z ∧ IsAnnihilator z (x * t * y) := by
+  obtain ⟨n, hn⟩ := hnil
+  suffices h : ∀ d (l : List M), (∀ x ∈ l, x ≠ 1) → n ≤ l.length + d → l.prod ≠ z →
+      ∃ x y, x * l.prod * y ≠ z ∧ IsAnnihilator z (x * l.prod * y) by
+    by_cases ht1 : t = 1
+    · simpa [ht1] using h n [] (by simp) (by simp) (by simpa [ht1] using ht)
+    · simpa using h n [t] (by simpa using ht1) (by simp) (by simpa using ht)
+  intro d
+  induction d with
+  | zero =>
+    intro l hl hlen hlz
+    refine (hlz ?_).elim
+    rw [← List.take_append_drop n l, List.prod_append,
+      hn _ (by simp only [List.length_take]; omega) fun x hx => hl x (List.mem_of_mem_take hx),
+      (hz _).1]
+  | succ d ih =>
+    intro l hl hlen hlz
+    by_cases ha : IsAnnihilator z l.prod
+    · exact ⟨1, 1, by simpa using hlz, by simpa using ha⟩
+    simp only [IsAnnihilator, not_forall, not_and_or] at ha
+    obtain ⟨m, hm, hm' | hm'⟩ := ha
+    · obtain ⟨x, y, h⟩ := ih (l ++ [m]) (by simpa [or_imp, forall_and] using ⟨hl, hm⟩)
+        (by simp only [List.length_append, List.length_singleton]; omega) (by simpa using hm')
+      exact ⟨x, m * y, by simpa only [List.prod_append, List.prod_singleton, mul_assoc] using h⟩
+    · obtain ⟨x, y, h⟩ := ih (m :: l) (by simpa using ⟨hm, hl⟩)
+        (by simp only [List.length_cons]; omega)
+        (by simpa using hm')
+      exact ⟨x * m, y, by simpa only [List.prod_cons, mul_assoc] using h⟩
+
+/-- For an annihilator `c ≠ z`, `x c y = z` unless `x = y = 1`. -/
+private theorem mul_annihilator_mul_eq_iff {z c : M} (hz : IsZeroElem z) (hc : c ≠ z)
+    (hann : IsAnnihilator z c) (x y : M) : x * c * y = z ↔ ¬(x = 1 ∧ y = 1) := by
+  by_cases hx : x = 1
+  · subst hx
+    by_cases hy : y = 1
+    · simpa [hy] using hc
+    · simp [(hann y hy).1, hy]
+  · simp [(hann x hx).2, (hz y).1, hx]
+
+/-- The principal congruence `P_z` of `{z}`: `z` is disjunctive iff it is the equality. -/
+private def zeroCon (z : M) : Con M where
+  r a b := ∀ x y, x * a * y = z ↔ x * b * y = z
+  iseqv := ⟨fun _ _ _ => Iff.rfl, fun h x y => (h x y).symm,
+    fun h₁ h₂ x y => (h₁ x y).trans (h₂ x y)⟩
+  mul' {a b c d} h₁ h₂ x y := by
+    calc x * (a * c) * y = z ↔ x * a * (c * y) = z := by simp only [mul_assoc]
+      _ ↔ x * b * (c * y) = z := h₁ x (c * y)
+      _ ↔ x * b * c * y = z := by simp only [mul_assoc]
+      _ ↔ x * b * d * y = z := h₂ (x * b) y
+      _ ↔ x * (b * d) * y = z := by simp only [mul_assoc]
+
+/-- The Rees congruence of the ideal `{c, z}`, which identifies `c` with the zero `z`. -/
+private def reesCon {z c : M} (hz : IsZeroElem z) (hann : IsAnnihilator z c) : Con M where
+  r a b := a = b ∨ a ∈ ({c, z} : Set M) ∧ b ∈ ({c, z} : Set M)
+  iseqv := ⟨fun _ => Or.inl rfl, fun h => h.imp Eq.symm And.symm, fun h₁ h₂ => by
+    rcases h₁ with rfl | ⟨ha, hb⟩
+    · exact h₂
+    · rcases h₂ with rfl | ⟨-, hd⟩
+      exacts [Or.inr ⟨ha, hb⟩, Or.inr ⟨ha, hd⟩]⟩
+  mul' {a b a' b'} h₁ h₂ := by
+    rcases h₁ with rfl | ⟨ha, hb⟩
+    · rcases h₂ with rfl | ⟨ha', hb'⟩
+      exacts [Or.inl rfl,
+        Or.inr ⟨(mem_pair_mul hz hann ha' a).1, (mem_pair_mul hz hann hb' a).1⟩]
+    · exact Or.inr ⟨(mem_pair_mul hz hann ha a').2, (mem_pair_mul hz hann hb b').2⟩
+
+/-- **The result of [JurgensenKonstantinidis1997, ref. 121] quoted on p. 574**: in a monoid with
+zero `z ≠ 1` such that `M \ {1}` is nilpotent, the zero is disjunctive iff the monoid is
+subdirectly irreducible. The source asks `M \ {1}` to be a subsemigroup with at least two elements;
+here neither (M₁) nor `|M \ {1}| ≥ 2` is assumed, only `|M| ≥ 2`. -/
+theorem IsZeroElem.isDisjunctiveElem_iff_isSubdirectlyIrreducible {z : M} (hz : IsZeroElem z)
+    (hz1 : z ≠ 1) (hnil : IsNilpotentExceptOne z) :
+    IsDisjunctiveElem z ↔ IsSubdirectlyIrreducible M := by
+  obtain ⟨x₀, y₀, hcz, hann⟩ := exists_annihilator hz hnil hz1.symm
+  generalize x₀ * 1 * y₀ = c at hcz hann
+  have hR : reesCon hz hann ≠ ⊥ := fun h => hcz (show (⊥ : Con M) c z from
+    h ▸ (Or.inr ⟨Or.inl rfl, Or.inr rfl⟩ : reesCon hz hann c z))
+  constructor
+  · intro hzd
+    -- every congruence `ρ` other than the equality identifies `c` with `z`
+    refine ⟨_, hR, fun ρ hρ => ?_⟩
+    obtain ⟨a, b, hab, hne⟩ := exists_rel_ne_of_ne_bot hρ
+    obtain ⟨x, y, hxy⟩ : ∃ x y, ¬(x * a * y = z ↔ x * b * y = z) := by
+      by_contra! h
+      exact hne (hzd a b h)
+    have hρxy : ρ (x * a * y) (x * b * y) := ρ.mul (ρ.mul (ρ.refl x) hab) (ρ.refl y)
+    obtain ⟨t, ht, hρt⟩ : ∃ t, t ≠ z ∧ ρ z t := by
+      by_cases ha : x * a * y = z
+      · exact ⟨_, fun h => hxy (iff_of_true ha h), by rw [← ha]; exact hρxy⟩
+      · have hb : x * b * y = z := by
+          by_contra hb
+          exact hxy (iff_of_false ha hb)
+        exact ⟨_, ha, by rw [← hb]; exact ρ.symm hρxy⟩
+    obtain ⟨x', y', ht', hann'⟩ := exists_annihilator hz hnil ht
+    have hz' : x' * z * y' = z := by rw [(hz x').2, (hz y').1]
+    have hc' : x' * t * y' = c := hzd _ _ fun x y => by
+      rw [mul_annihilator_mul_eq_iff hz ht' hann', mul_annihilator_mul_eq_iff hz hcz hann]
+    have hzc : ρ z c := by
+      have h := ρ.mul (ρ.mul (ρ.refl x') hρt) (ρ.refl y')
+      rwa [hz', hc'] at h
+    rintro a b (rfl | ⟨rfl | rfl, rfl | rfl⟩)
+    exacts [ρ.refl _, ρ.refl _, ρ.symm hzc, hzc, ρ.refl _]
+  · rintro ⟨μ, hμ, hle⟩ a₀ b₀ hab
+    by_contra hne
+    have hP : zeroCon z ≠ ⊥ := fun h => hne (show (⊥ : Con M) a₀ b₀ from
+      h ▸ (hab : zeroCon z a₀ b₀))
+    obtain ⟨a, b, hμab, hne⟩ := exists_rel_ne_of_ne_bot hμ
+    have h1 : ∀ x y, x * a * y = z ↔ x * b * y = z := hle _ hP hμab
+    have h11 := h1 1 1
+    rcases hle _ hR hμab with h | ⟨rfl | rfl, rfl | rfl⟩
+    · exact hne h
+    all_goals simp_all
+
+/-! ### Corollary 8.1: finite monoids -/
+
+/-- In a monoid presenting the syntactic monoid of a finite language, `M \ {1}` is nilpotent: the
+words longer than every word of `L` are syntactically congruent, and their image is the zero. -/
+private theorem isNilpotentExceptOne_of_finite {X M : Type} [Monoid M] {L : Language X}
+    (e : M ≃* L.SyntacticMonoid) (hL : (L : Set (List X)).Finite) {z : M} (hz : IsZeroElem z) :
+    IsNilpotentExceptOne z := by
+  obtain ⟨hs, hψ⟩ := hom_of_mulEquiv e
+  set ψ := e.symm.toMonoidHom.comp L.homSyntacticMonoid
+  have hmul : ∀ a b : List X, ψ (ofList a) * ψ (ofList b) = ψ (ofList (a ++ b)) := by
+    intro a b; rw [ofList_append, map_mul]
+  have hsurj : ∀ m, ∃ w : List X, ψ (ofList w) = m := fun m => by
+    obtain ⟨a, rfl⟩ := hs m
+    exact ⟨a.toList, by rw [ofList_toList]⟩
+  obtain ⟨N, hN⟩ := (hL.image List.length).bddAbove
+  have hlong : ∀ v v' : List X, N < v.length → N < v'.length → ψ (ofList v) = ψ (ofList v') :=
+    fun v v' hv hv' => (hψ v v').mpr fun p q => iff_of_false
+      (fun h => by have := hN ⟨_, h, rfl⟩; simp only [List.length_append] at this; omega)
+      (fun h => by have := hN ⟨_, h, rfl⟩; simp only [List.length_append] at this; omega)
+  have hword : ∀ l : List M, (∀ x ∈ l, x ≠ 1) →
+      ∃ w : List X, l.length ≤ w.length ∧ ψ (ofList w) = l.prod := by
+    intro l hl
+    induction l with
+    | nil => exact ⟨[], le_rfl, by simp⟩
+    | cons m l ih =>
+      obtain ⟨w, hw, hwl⟩ := ih fun x hx => hl x (List.mem_cons_of_mem _ hx)
+      obtain ⟨a, rfl⟩ := hsurj m
+      have ha : a ≠ [] := fun h => hl _ (List.mem_cons.mpr (Or.inl rfl)) (by simp [h])
+      refine ⟨a ++ w, ?_, by rw [← hmul, hwl, List.prod_cons]⟩
+      have := List.length_pos_of_ne_nil ha
+      simp only [List.length_append, List.length_cons]
+      omega
+  refine ⟨N + 1, fun l hlen hl => ?_⟩
+  obtain ⟨w, hw, hwl⟩ := hword l hl
+  rw [← hwl]
+  refine IsZeroElem.eq (fun m => ?_) hz
+  obtain ⟨a, rfl⟩ := hsurj m
+  rw [hmul, hmul]
+  exact ⟨hlong _ _ (by simp only [List.length_append]; omega) (by omega),
+    hlong _ _ (by simp only [List.length_append]; omega) (by omega)⟩
+
+/-- **[JurgensenKonstantinidis1997, Corollary 8.1]**, with `c ≠ 1` added: let `P` be an invariant
+predicate on pointed monoids such that every language `L ⊆ X⁺` over a finite alphabet on which `P`
+holds is an infix code and an outfix code (`hPio`, the source's `L_P ⊆ L_i ∩ L_o`). A finite
+monoid `M` is isomorphic to the syntactic monoid of a nonempty regular code `L ⊆ X⁺` on which `P`
+holds iff `M` is subdirectly irreducible, `M \ {1}` is a nilpotent subsemigroup, and some element
+`c ≠ 1, 0` of the core is an annihilator such that `P` holds on `(M, {c})`.
+
+The proof combines Theorem 8.1, (1) ⇔ (4) (`exists_mulEquiv_syntacticMonoid_iff_mem_core`), the
+finiteness of regular outfix codes (Theorem 6.2(a), `IsOutfixFree.finite_of_isRegular`), and the
+equivalence of a disjunctive zero with subdirect irreducibility
+(`IsZeroElem.isDisjunctiveElem_iff_isSubdirectlyIrreducible`, the result of ref. [121]). As
+printed, `c` may be `1`; the monoid `{1, 0}` with `c = 1` then satisfies the conditions without
+being such a syntactic monoid (`fin_two_core_conditions_not_syntacticMonoid`). Since `M` is
+finite, the regularity of `L` is automatic. The alphabet conventions are those of
+`exists_mulEquiv_syntacticMonoid_iff`. -/
+theorem exists_mulEquiv_syntacticMonoid_isRegular_iff {P : PointedPredicate}
+    (hP : P.IsInvariant)
+    (hPio : ∀ (X : Type) [Finite X] (L : Language X), [] ∉ L →
+      P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) → IsInfixFree L ∧ IsOutfixFree L)
+    (M : Type) [Monoid M] [Finite M] :
+    (∃ (X : Type) (_ : Finite X) (L : Language X), (∃ u, u ∈ L) ∧ [] ∉ L ∧ L.IsRegular ∧
+        P (FreeMonoid X) (FreeMonoid.toList ⁻¹' L) ∧ Nonempty (M ≃* L.SyntacticMonoid)) ↔
+      IsSubdirectlyIrreducible M ∧ (∀ x y : M, x * y = 1 → x = 1 ∧ y = 1) ∧ ∃ z, IsZeroElem z ∧
+        IsNilpotentExceptOne z ∧ ∃ c, c ≠ 1 ∧ c ≠ z ∧ IsAnnihilator z c ∧ c ∈ monoidCore z ∧
+          P M {c} := by
+  have h81 := exists_mulEquiv_syntacticMonoid_iff_mem_core hP
+    (fun X _ L hL hPL => (hPio X L hL hPL).1) M
+  have hz1 : ∀ {z c : M}, IsZeroElem z → c ≠ 1 → z ≠ 1 := fun {z c} hz hc1 h =>
+    hc1 (by rw [← mul_one c, ← h, (hz c).2])
+  constructor
+  · rintro ⟨X, hX, L, hne, hnil, hreg, hPL, ⟨e⟩⟩
+    obtain ⟨-, h1, z, hz, hzd, c, hc1, hcz, hann, hcore, hPc⟩ :=
+      h81.mp ⟨X, hX, L, hne, hnil, hPL, ⟨e⟩⟩
+    have hnz := isNilpotentExceptOne_of_finite e
+      ((hPio X L hnil hPL).2.finite_of_isRegular hreg) hz
+    exact ⟨(hz.isDisjunctiveElem_iff_isSubdirectlyIrreducible (hz1 hz hc1) hnz).mp hzd, h1, z, hz,
+      hnz, c, hc1, hcz, hann, hcore, hPc⟩
+  · rintro ⟨hsi, h1, z, hz, hnz, c, hc1, hcz, hann, hcore, hPc⟩
+    obtain ⟨X, hX, L, hne, hnil, hPL, ⟨e⟩⟩ := h81.mpr ⟨inferInstance, h1, z, hz,
+      (hz.isDisjunctiveElem_iff_isSubdirectlyIrreducible (hz1 hz hc1) hnz).mpr hsi, c, hc1, hcz,
+      hann, hcore, hPc⟩
+    exact ⟨X, hX, L, hne, hnil, (_root_.Language.IsRegular.iff_finite_syntacticMonoid L).mpr
+      (Finite.of_equiv M e.toEquiv), hPL, ⟨e⟩⟩
+
+/-- The source's conditions (3) and (4) of Theorem 8.1 and Corollary 8.1 need `c ≠ 1`: the
+two-element monoid `{1, 0}` (here `Fin 2`) with `c = 1` satisfies (M₀), (M₁), (M₄), (M₅), and `I_i`
+on `(M, {c})`; it is also subdirectly irreducible and `M \ {1} = {0}` is nilpotent. Yet it is not
+the syntactic monoid of a nonempty infix code, so neither of any code in a class `L_P ⊆ L_i`.
+For Corollary 8.1 this refutes the printed statement for every admissible `P` (`L_P ⊆ L_i ∩ L_o`)
+that holds on `({1, 0}, {1})`, for instance `I_h`: in `{1, 0}` a product is `1` only if all its
+factors are (this instance of `I_h` is checked by hand, not formalized). -/
 theorem fin_two_core_conditions_not_syntacticMonoid :
-    (IsMulFG (Fin 2) ∧ (∀ x y : Fin 2, x * y = 1 → x = 1 ∧ y = 1) ∧
-      ∃ z : Fin 2, IsZeroElem z ∧ IsDisjunctiveElem z ∧ ∃ c, c ≠ z ∧ IsAnnihilator z c ∧
-        monoidCore z = {c, z} ∧ infixCondition (Fin 2) {c}) ∧
+    (IsMulFG (Fin 2) ∧ IsSubdirectlyIrreducible (Fin 2) ∧
+      (∀ x y : Fin 2, x * y = 1 → x = 1 ∧ y = 1) ∧
+      ∃ z : Fin 2, IsZeroElem z ∧ IsDisjunctiveElem z ∧ IsNilpotentExceptOne z ∧ ∃ c, c ≠ z ∧
+        IsAnnihilator z c ∧ monoidCore z = {c, z} ∧ infixCondition (Fin 2) {c}) ∧
     ¬ ∃ (X : Type) (_ : Finite X) (L : Language X), (∃ u, u ∈ L) ∧ [] ∉ L ∧ IsInfixFree L ∧
       Nonempty (Fin 2 ≃* L.SyntacticMonoid) := by
   have hall : ∀ t : Fin 2, t ∈ ({1, 0} : Set (Fin 2)) := fun t => by fin_cases t <;> simp
   have h1 : ∀ x y : Fin 2, x * y = 1 → x = 1 ∧ y = 1 := by decide
-  refine ⟨⟨inferInstance, h1, 0, fun m => by simp, by unfold IsDisjunctiveElem; decide, 1,
+  have hz : IsZeroElem (0 : Fin 2) := fun m => by simp
+  have hd : IsDisjunctiveElem (0 : Fin 2) := by unfold IsDisjunctiveElem; decide
+  have hnil : IsNilpotentExceptOne (0 : Fin 2) := ⟨1, fun l hl hne => by
+    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hl
+    have := hne x (by simp)
+    fin_cases x <;> simp_all⟩
+  refine ⟨⟨inferInstance,
+    (hz.isDisjunctiveElem_iff_isSubdirectlyIrreducible (by decide) hnil).mp hd, h1, 0, hz, hd, hnil,
+    1,
     by decide, by unfold IsAnnihilator; decide, Set.Subset.antisymm
       (Set.sInter_subset_of_mem ⟨⟨⟨1, Or.inl rfl⟩, fun n _ m => ⟨hall _, hall _⟩⟩, ?_⟩)
       fun t _ => Set.mem_sInter.mpr fun N ⟨hN, hNz⟩ => ?_,
@@ -531,5 +791,52 @@ theorem fin_two_core_conditions_not_syntacticMonoid :
       (exists_mulEquiv_syntacticMonoid_isInfixFree_iff (Fin 2)).mp ⟨X, hX, L, hne, hnil, hL, he⟩
     have := hcz 0 fun m => by simp
     fin_cases c <;> simp_all
+
+/-- **[JurgensenKonstantinidis1997, Example 8.2]**: the syntactic monoid of the infix code `{a}`
+over `{a}` is also the syntactic monoid of `b*ab*` over `{a, b}`, which is not an infix code; the
+syntactic morphism of `b*ab*` erases `b`. So Theorem 8.1 characterizes the monoids, not the
+languages, and its proof needs a non-erasing presentation. Here `{a}` is `Unit`, and `{a, b}` is
+`Bool` with `a = true` and `b = false`, so `b*ab*` is the set of words with exactly one `true`. The
+source identifies both monoids with `{1, c, 0}`, `c² = 0`; that description is not formalized. -/
+theorem syntacticMonoid_singleton_mulEquiv_not_isInfixFree :
+    Nonempty (({[()]} : Language Unit).SyntacticMonoid ≃*
+      _root_.Language.SyntacticMonoid {w : List Bool | w.count true = 1}) ∧
+    IsInfixFree ({[()]} : Language Unit) ∧
+    ¬ IsInfixFree ({w | w.count true = 1} : Language Bool) ∧
+    _root_.Language.homSyntacticMonoid {w : List Bool | w.count true = 1} (of false) = 1 := by
+  let f : FreeMonoid Bool →* FreeMonoid Unit := FreeMonoid.lift fun b => if b then of () else 1
+  have hf : ∀ w : List Bool, f (ofList w) = ofList (List.replicate (w.count true) ()) := by
+    intro w
+    induction w with
+    | nil => rfl
+    | cons b w ih => cases b <;> simp [f, ofList_cons, ih, List.replicate_succ]
+  have hU : ∀ l : List Unit, l ∈ ({[()]} : Language Unit) ↔ l.length = 1 := fun l =>
+    ⟨fun h => by rw [Set.mem_singleton_iff.mp h]; rfl, fun h => by
+      obtain ⟨⟨⟩, rfl⟩ := List.length_eq_one_iff.mp h; rfl⟩
+  have hs : Function.Surjective (({[()]} : Language Unit).homSyntacticMonoid.comp f) := by
+    intro m
+    obtain ⟨v, rfl⟩ := Con.mk'_surjective m
+    refine ⟨ofList (List.replicate v.toList.length true), ?_⟩
+    rw [MonoidHom.comp_apply, hf, List.count_replicate_self]
+    congr 1
+    rw [← ofList_toList v]
+    exact congrArg ofList (List.eq_replicate_iff.mpr ⟨rfl, fun _ _ => rfl⟩).symm
+  refine ⟨⟨mulEquivSyntacticMonoid hs fun x y => ?_⟩, fun x hx y hy _ =>
+    (Set.mem_singleton_iff.mp hx).trans (Set.mem_singleton_iff.mp hy).symm,
+    fun h => absurd (h [true] rfl [false, true] rfl ⟨[false], [], rfl⟩) (by simp), ?_⟩
+  · rw [MonoidHom.comp_apply, MonoidHom.comp_apply, hf, hf,
+      _root_.Language.homSyntacticMonoid_iff_myhillCongruence]
+    change (∀ p q : List Unit, _ ↔ _) ↔
+      ∀ w z : List Bool, (w ++ x ++ z).count true = 1 ↔ (w ++ y ++ z).count true = 1
+    simp only [hU, List.length_append, List.length_replicate, List.count_append]
+    constructor
+    · intro h w z
+      simpa using h (List.replicate (w.count true) ()) (List.replicate (z.count true) ())
+    · intro h p q
+      simpa using h (List.replicate p.length true) (List.replicate q.length true)
+  · change _ = _root_.Language.homSyntacticMonoid {w : List Bool | w.count true = 1} (ofList [])
+    exact _root_.Language.homSyntacticMonoid_iff_myhillCongruence.mpr fun w z =>
+      show (w ++ [false] ++ z).count true = 1 ↔ (w ++ [] ++ z).count true = 1 by
+        simp [List.count_append]
 
 end Cslib.Language
