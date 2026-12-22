@@ -153,7 +153,7 @@ private theorem glue_swapFirstTwoEmb {a b W : ℕ} (hab : a + b ≤ W) (hba : b 
   exact glue_apply_emb _ Z Y _
 
 /-- Bit `p` of the concatenated register state `|x⟩|y⟩|0...0⟩`. -/
-private theorem readBit_inputState_append {ℓ m W : ℕ} (hW : ℓ + m ≤ W)
+theorem readBit_inputState_append {ℓ m W : ℕ} (hW : ℓ + m ≤ W)
     (x : BitString ℓ) (y : BitString m) (p : ℕ) :
     readBit (inputState W (List.ofFn x ++ List.ofFn y)) p =
       if h₁ : p < ℓ then x ⟨p, h₁⟩

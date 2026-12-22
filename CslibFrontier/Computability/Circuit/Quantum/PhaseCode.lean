@@ -42,7 +42,8 @@ sequence (`Cslib.Quantum.PhaseGateCode.phaseCodes`). For `Λ(P(i))` this is the 
 So every circuit with controlled phase gates is simulated exactly by a circuit of at most four
 times as many Hadamard, NOT, CNOT and Toffoli gates on one more qubit
 (`Cslib.Quantum.PhaseGateCode.realSimulates_toRealCodes`), which measures the original qubits with
-the same probabilities (`Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`). For uniform families
+the same probabilities (`Cslib.Quantum.PhaseGateCode.measureProb_run_toRealCodes`, and for one
+qubit `Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`). For uniform families
 the translation is computed in polynomial time and preserves acceptance probabilities exactly
 (`Cslib.Quantum.UniformPhaseCircuitFamily.realify`,
 `Cslib.Quantum.UniformPhaseCircuitFamily.acceptProb_realify`).
@@ -78,7 +79,8 @@ constructed as a placed gate.
   simulate a controlled phase gate.
 * `Cslib.Quantum.PhaseGateCode.realSimulates_toRealCodes`: the real translation simulates the
   circuit.
-* `Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`,
+* `Cslib.Quantum.PhaseGateCode.measureProb_run_toRealCodes`,
+  `Cslib.Quantum.PhaseGateCode.onesProb_toRealCodes`,
   `Cslib.Quantum.PhaseGateCode.acceptProb_toRealCodes`: it measures the original qubits with the
   same probabilities.
 * `Cslib.Quantum.UniformPhaseCircuitFamily.acceptProb_realify`,
@@ -490,13 +492,22 @@ theorem _root_.Cslib.Quantum.onesAt_succ {S : List ℕ} (hS : ∀ j ∈ S, j < m
     ⟨fun ⟨_, h⟩ => ⟨hS j hj, h⟩, fun ⟨_, h⟩ => ⟨by have := hS j hj; omega, h⟩⟩
 
 /-- **The real translation measures the original qubits as the circuit does**: for well-formed
-codes on `m` qubits, an input that fits into them, and measured qubits below `m`, the real
-translation on `m + 1` qubits finds the qubits `S` all one with the same probability. -/
+codes on `m` qubits and an input that fits into them, the real translation on `m + 1` qubits ends
+with its first `m` qubits in `S` with the same probability as the circuit. -/
+theorem measureProb_run_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.WellFormed m)
+    {x : List Bool} (hx : x.length ≤ m) (S : Finset (Fin m → Bool)) :
+    measureProb (Circuit.run (Circuit.ofCodes (m + 1) (toRealCodes m gs)) (inputState (m + 1) x))
+        (univ.filter fun z => Fin.init z ∈ S) =
+      measureProb (Circuit.run (Circuit.ofPhaseCodes m gs) (inputState m x)) S := by
+  rw [inputState_succ hx, (realSimulates_toRealCodes hgs).run_snoc_false, measureProb_realEncode]
+
+/-- The real translation finds measured qubits below `m` all one with the same probability as the
+circuit. -/
 theorem onesProb_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.WellFormed m)
     {S : List ℕ} (hS : ∀ j ∈ S, j < m) {x : List Bool} (hx : x.length ≤ m) :
     Quantum.onesProb (m + 1) (toRealCodes m gs) S x = onesProb m gs S x := by
-  rw [Quantum.onesProb, onesProb, inputState_succ hx,
-    (realSimulates_toRealCodes hgs).run_snoc_false, onesAt_succ hS, measureProb_realEncode]
+  rw [Quantum.onesProb, onesProb, onesAt_succ hS]
+  exact measureProb_run_toRealCodes hgs hx _
 
 /-- **The real translation accepts as the circuit does.** -/
 theorem acceptProb_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.WellFormed m)

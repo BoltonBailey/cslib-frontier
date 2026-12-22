@@ -10,6 +10,10 @@ module
 public import CslibFrontier.Algorithms.Quantum.KitaevCircuit
 public import CslibFrontier.Algorithms.Quantum.PhaseDecoder
 import CslibFrontier.Algorithms.Quantum.KitaevDecoding
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 
 /-!
 # Order finding with Kitaev's circuit
@@ -39,6 +43,8 @@ phase by continued fractions, and the use of `r` for factoring, are separate ste
   qubits have the outcome law of Kitaev's circuit with this layout.
 * `Cslib.Quantum.exists_kitaevOrderFinding_phaseDecode`: uniform circuits whose decoded outcome
   is close to `s / r` with `s` coprime to `r`, with the stated probability.
+* `Cslib.Quantum.computableInPolyTime_kitaevExps`, `Cslib.Quantum.computableInPolyTime_kitaevMask`:
+  the exponents and the mask are computed in polynomial time.
 
 ## References
 
@@ -133,5 +139,55 @@ theorem exists_kitaevOrderFinding_phaseDecode :
   refine ⟨w, C, p, hw, hC, hle, hlen, hcls, fun N x m K W hW hN hm r _ hr => ?_⟩
   exact totient_mul_le_measureProb_kitaevLayout hm _
     (hlaw N x (kitaevExp m K) (kitaevMask m K) W hW hN r hr)
+
+private theorem kitaevLayout_symm_apply (m K : ℕ) (j : Fin (m * 2 * K)) :
+    (kitaevLayout m K).symm j =
+      ((⟨j / K / 2, by
+          have := j.isLt
+          rcases Nat.eq_zero_or_pos K with rfl | hK
+          · simp at this
+          · rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (by positivity)]
+            nlinarith⟩, decide (j / K % 2 = 1)),
+        ⟨j % K, Nat.mod_lt _ (by
+          rcases Nat.eq_zero_or_pos K with rfl | hK
+          · have := j.isLt
+            simp at this
+          · exact hK)⟩) := by
+  rw [Equiv.symm_apply_eq]
+  ext
+  simp only [kitaevLayout, Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map, Equiv.refl_apply,
+    finProdFinEquiv_apply_val]
+  have h2 : ((finTwoEquiv.symm (decide (j / K % 2 = 1)) : Fin 2) : ℕ) = j / K % 2 := by
+    rcases Nat.mod_two_eq_zero_or_one (j / K) with h | h <;> simp [h] <;> rfl
+  rw [h2]
+  have := Nat.div_add_mod (j / K) 2
+  have := Nat.div_add_mod (j : ℕ) K
+  nlinarith
+
+private theorem kitaevExps_eq (m K : ℕ) :
+    kitaevExps m K = (List.range (m * 2 * K)).map fun j => 2 ^ (j / K / 2) := by
+  refine List.ext_getElem (by simp [kitaevExps]) fun i _ _ => ?_
+  simp [kitaevExps, kitaevExp, kitaevLayout_symm_apply]
+
+private theorem kitaevMask_eq (m K : ℕ) :
+    kitaevMask m K = (List.range (m * 2 * K)).map fun j => decide (j / K % 2 = 1) := by
+  refine List.ext_getElem (by simp [kitaevMask]) fun i _ _ => ?_
+  simp [kitaevMask, kitaevLayout_symm_apply]
+
+open Turing.MultiTapeTM in
+/-- The exponents of Kitaev's circuit are computed in polynomial time. -/
+theorem computableInPolyTime_kitaevExps {γ : Type} {enc : γ ↪ List Bool} {m K : γ → ℕ}
+    (hm : ComputableInPolyTime m enc encUnary) (hK : ComputableInPolyTime K enc encUnary) :
+    ComputableInPolyTime (fun a => kitaevExps (m a) (K a)) enc (encList encNat) := by
+  simp only [kitaevExps_eq]
+  polytime
+
+open Turing.MultiTapeTM in
+/-- The mask of Kitaev's circuit is computed in polynomial time. -/
+theorem computableInPolyTime_kitaevMask {γ : Type} {enc : γ ↪ List Bool} {m K : γ → ℕ}
+    (hm : ComputableInPolyTime m enc encUnary) (hK : ComputableInPolyTime K enc encUnary) :
+    ComputableInPolyTime (fun a => kitaevMask (m a) (K a)) enc (encList encBool) := by
+  simp only [kitaevMask_eq]
+  polytime
 
 end Cslib.Quantum

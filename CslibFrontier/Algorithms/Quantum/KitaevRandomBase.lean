@@ -17,6 +17,9 @@ import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Totient
 import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Order finding with a random base
@@ -39,8 +42,8 @@ with probability at least `(1 - 4 m exp (-K / 800)) / (6 n)`, which is `Ω(1 / n
 `K = Ω(log m)`.
 
 **Scope.** Step 5d of the Shor plan (issue 20506), first part. One run succeeds with probability
-`Ω(1 / n)` for `K = Ω(log m)`; repeating it `O(n)` times, deciding prime powers classically, and
-moving the instance to the start of the register are the remaining steps. The constants are not
+`Ω(1 / n)` for `K = Ω(log m)`. The later steps of the plan repeat it `O(n)` times, decide prime
+powers classically, and move the instance to the start of the register. The constants are not
 optimized.
 
 ## Main definitions
@@ -55,6 +58,8 @@ optimized.
   are well formed on the widened register.
 * `Cslib.Quantum.exists_kitaevRandomBase_factor`: one run of order finding with a random base
   yields a divisor other than `1` and `N` with probability `Ω(1 / n)` for `K = Ω(log m)`.
+* `Cslib.Quantum.computableInPolyTime_randomBaseCodes`: the random base codes are computed in
+  polynomial time.
 
 ## References
 
@@ -185,8 +190,8 @@ theorem measureProb_randomBaseCodes {W n : ℕ} {a b : List Bool}
   simp only [mem_filter, mem_univ, true_and, lsbValue_ofFn, glue_comp, hrec]
 
 /-- **The random base and Kitaev's circuit fit.** The random base codes for a base register at
-`t + n` and Kitaev's circuit with `t` controls around classical codes on `W ≥ t + 2 n` qubits are
-well formed on `W + n` qubits. -/
+`t + n` and Kitaev's circuit with `t` controls around well-formed codes on `W ≥ t + 2 n` qubits
+are well formed on `W + n` qubits. -/
 theorem wellFormed_randomBase_kitaevCodes {W n t : ℕ} (h : t + 2 * n ≤ W) (mask : List Bool)
     {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
     ∀ c ∈ (randomBaseCodes W (t + n) n).map (fun g => ⟨false, g⟩) ++ kitaevCodes t mask C,
@@ -333,6 +338,16 @@ theorem exists_kitaevRandomBase_factor :
   have h6 : 1 / (6 * n : ℝ) * ε = 1 / n * ε / 6 := by ring
   rw [h6]
   exact div_six_le_sum_div_of_splitting hN hpp hNn.le (fun _ => measureProb_nonneg _ _) hgood
+
+open Turing.MultiTapeTM in
+/-- The random base codes are computed in polynomial time. -/
+theorem computableInPolyTime_randomBaseCodes {γ : Type} {enc : γ ↪ List Bool} {W o n : γ → ℕ}
+    (hW : ComputableInPolyTime W enc encUnary) (ho : ComputableInPolyTime o enc encUnary)
+    (hn : ComputableInPolyTime n enc encUnary) :
+    ComputableInPolyTime (fun a => randomBaseCodes (W a) (o a) (n a)) enc
+      (encList encGateCode) := by
+  have := computableInPolyTime_hadamardCodes hW hn
+  polytime [randomBaseCodes]
 
 end Cslib.Quantum
 
