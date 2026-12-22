@@ -14,7 +14,8 @@ public import CslibFrontier.Languages.Digital.TruthTable
 # Boolean expressions over numbered variables, evaluated per lane
 
 `Cslib.Digital.BoolExpr` is the expression language of a model of a circuit: variables (numbered
-signals), constants, `xor`, `and` and `not`. An expression is evaluated on Booleans
+signals), constants, `xor`, `and` and `not` (disjunction, `Cslib.Digital.BoolExpr.or`, is written
+with them). An expression is evaluated on Booleans
 (`Cslib.Digital.BoolExpr.eval`) and, bit-parallel, on words of `L` lanes
 (`Cslib.Digital.BoolExpr.evalWord`), where a variable's word holds its value in each lane. Lane `ℓ`
 of the word evaluation is the Boolean evaluation on lane `ℓ` of the variables
@@ -71,6 +72,15 @@ def evalWord (L : ℕ) (w : ℕ → ℕ) : BoolExpr → ℕ
   | xor a b => a.evalWord L w ^^^ b.evalWord L w
   | and a b => a.evalWord L w &&& b.evalWord L w
   | not a => (2 ^ L - 1) ^^^ a.evalWord L w
+
+/-- Disjunction, written with negation and conjunction: `!(!a & !b)`. -/
+def or (a b : BoolExpr) : BoolExpr := .not (.and (.not a) (.not b))
+
+/-- The value of a disjunction. -/
+@[simp] theorem eval_or (v : ℕ → Bool) (a b : BoolExpr) :
+    (or a b).eval v = (a.eval v || b.eval v) := by
+  simp only [or, eval]
+  cases a.eval v <;> cases b.eval v <;> rfl
 
 /-- **Lane `ℓ` of the word is the value on lane `ℓ` of the variables**, for `ℓ < L`. -/
 theorem testBit_evalWord {L ℓ : ℕ} (hℓ : ℓ < L) (w : ℕ → ℕ) (e : BoolExpr) :
