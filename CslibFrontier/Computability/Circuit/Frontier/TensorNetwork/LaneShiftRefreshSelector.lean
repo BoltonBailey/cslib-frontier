@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshSelector
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftNumbering
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshNetworkContraction
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshTemplateLocality
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshDemand
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshWidths
 
@@ -18,6 +20,11 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefre
 The field and demand comparisons fix all physical reads. Matching the
 template at the chosen region then fixes the number of copies and the
 scalar table, including the addresses of its labels.
+
+## Main results
+
+* `refreshFields_selector_shift` compares field lists and selectors given matching templates.
+* `refreshFields_selector_shift_of_indices` derives both comparisons from indexed grid data.
 -/
 
 public section
@@ -65,16 +72,18 @@ variable {m tc b : ℕ}
 local notation "T" => BundlePlan.PortTerm.template term (Prod.fst (here))
 local notation "T'" => BundlePlan.PortTerm.template term' (Prod.fst (here'))
 
-/-- The local template and incident widths determine the entire translated selector
+/-- The local template and incident widths determine the translated fields and selector
 when scalar values are numbered by the same function. -/
-theorem refreshSelector_shift (number : K → ℕ)
+theorem refreshFields_selector_shift (number : K → ℕ)
     (region : ∀ k j,
       (plan L N').width (shiftNum t (here).1, k) j = (plan L N).width ((here).1, k) j ∧
       (plan L N').width ((base L).symm (shiftNum t (here).1, k)) j =
         (plan L N).width ((base L).symm ((here).1, k)) j)
     (internal : term'.width (shiftNum t (here).1) = term.width (here).1)
     (template : HEq (T') (T)) :
-    refreshSelector L N' ports hn nl slots (shiftNum t v) term' order inc ties dirs
+    refreshFields L N' ports hn nl slots (shiftNum t v) term' order =
+        refreshFields L N ports hn nl slots v term order ∧
+      refreshSelector L N' ports hn nl slots (shiftNum t v) term' order inc ties dirs
         (fun x => number ((T').parameters.scalar x)) =
       refreshSelector L N ports hn nl slots v term order inc ties dirs
         (fun x => number ((T).parameters.scalar x)) := by
@@ -83,10 +92,40 @@ theorem refreshSelector_shift (number : K → ℕ)
   obtain ⟨bases, table⟩ := template_eq hw internal template _ inc ties dirs number
   obtain ⟨fields, demands⟩ := refreshFields_demand_shift L ports hn nl slots v t
     (term := term) (term' := term') order ties region internal (fun q => congrFun bases _)
+  refine ⟨fields, ?_⟩
   unfold refreshSelector
   rw [fields]
   erw [funext demands]
   exact table _ (fun i => fieldSrc (refreshFields L N ports hn nl slots v term order)
     (demandPieces L N ports hn nl slots v term order ties i))
+
+/-- For terms on the same grid the incident widths, local grid direction and numerical
+indices determine both the field list and the selector. -/
+theorem refreshFields_selector_shift_of_indices [Fintype D] {d B s C : ℕ} {rate : ℚ}
+    {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
+      RefreshTable ports (fun a => s * (z a).val) K}
+    {dir dir' : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
+    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d B s rate C)
+    {anchor : D} (fg : term.FollowsGrid anchor S dir)
+    (fg' : term'.FollowsGrid anchor S dir') (number : K → ℕ)
+    (region : ∀ k j,
+      (plan L N').width (shiftNum t (here).1, k) j = (plan L N).width ((here).1, k) j ∧
+      (plan L N').width ((base L).symm (shiftNum t (here).1, k)) j =
+        (plan L N).width ((base L).symm ((here).1, k)) j)
+    (same : dir' (shiftNum t (here).1) = dir (here).1)
+    (indices : ∀ e,
+      ((ip'.indices (shiftNum t (here).1)).val e).val = ((ip.indices (here).1).val e).val) :
+    refreshFields L N' ports hn nl slots (shiftNum t v) term' order =
+        refreshFields L N ports hn nl slots v term order ∧
+      refreshSelector L N' ports hn nl slots (shiftNum t v) term' order inc ties dirs
+        (fun x => number ((T').parameters.scalar x)) =
+      refreshSelector L N ports hn nl slots v term order inc ties dirs
+        (fun x => number ((T).parameters.scalar x)) := by
+  have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 :=
+    blockWidth_shift_of_region L t (here).1 region
+  obtain ⟨width, template⟩ := BundlePlan.PortTerm.template_heq_of_indexed
+    ip' ip fg' fg _ _ hw same indices
+  exact refreshFields_selector_shift L ports hn nl slots v t order inc ties dirs number
+    region width template
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
