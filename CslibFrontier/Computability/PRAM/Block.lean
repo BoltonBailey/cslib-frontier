@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Set.Operations
+public import Mathlib.Data.Set.Basic
 
 /-!
 # Contiguous blocks of shared memory
@@ -65,5 +65,17 @@ theorem Block.cells_subset_of_bounds {a b : ℕ} {small : Block a M} {large : Bl
   intro address mem
   obtain ⟨lo, hi⟩ := (small.mem_range_cell address).mp mem
   exact (large.mem_range_cell address).mpr ⟨starts.trans lo, hi.trans_le ends⟩
+
+/-- Contiguous blocks with ordered, non-overlapping address ranges have disjoint cells. -/
+theorem Block.cells_disjoint_of_before {n k M : ℕ} {left : Block n M} {right : Block k M}
+    (before : left.base + n ≤ right.base) :
+    Disjoint (Set.range left.cell) (Set.range right.cell) := by
+  apply Set.disjoint_left.mpr
+  rintro _ ⟨i, rfl⟩ ⟨j, eq⟩
+  exact ((left.cell_bounds i).2.trans_le before).not_ge (eq ▸ (right.cell_bounds j).1)
+
+/-- A contiguous block cannot occupy more words than the whole memory. -/
+theorem Block.length_le (block : Block n M) : n ≤ M :=
+  (Nat.le_add_left _ _).trans block.bounds
 
 end Cslib.PRAM

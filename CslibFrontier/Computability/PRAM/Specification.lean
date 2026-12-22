@@ -56,6 +56,11 @@ theorem union (h : Modifies left before mid) (h' : Modifies right mid after) :
     Modifies (left ∪ right) before after :=
   (h.mono Set.subset_union_left).trans (h'.mono Set.subset_union_right)
 
+/-- Agreement on every block disjoint from the permitted writes. -/
+theorem eqOn (h : Modifies left before after) (safe : Disjoint left right) :
+    Set.EqOn after before right :=
+  fun _ ha => h (fun hl => Set.disjoint_left.mp safe hl ha)
+
 end Modifies
 
 /-- Executing a program meets a resource bound and a postcondition and
@@ -82,6 +87,12 @@ theorem mono (h : p.FramedSpec rule before left lp mid) (frame : left ⊆ right)
 theorem map (h : p.FramedSpec rule before left lp mid)
     (hp : ∀ ⦃mem⦄, mid mem → post mem) : p.FramedSpec rule before left lp post :=
   h.mono Set.Subset.rfl le_rfl hp
+
+/-- The frame also holds as part of the postcondition, for use in later stages. -/
+theorem withFrame (h : p.FramedSpec rule before left lp mid) :
+    p.FramedSpec rule before left lp (fun mem => Modifies left before mem ∧ mid mem) := by
+  obtain ⟨out, run, frame, cost, done⟩ := h
+  exact ⟨out, run, frame, cost, frame, done⟩
 
 /-- The second program starts in the final snapshot of the first. Their write sets
 combine by union, their times and work add, and their live storage is reused. -/

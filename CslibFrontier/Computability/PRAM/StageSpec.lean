@@ -80,6 +80,56 @@ theorem bin {op : BinOp}
     Evaluates memory (.bin op first second) (op.eval a b) (t₁ + t₂ + 1) (max r₁ (r₂ + 1)) :=
   binary left right fits Expr.eval_bin_of_eval
 
+/-- Equality returns one exactly when the two words agree. -/
+theorem equal (left : Evaluates memory first a t₁ r₁)
+    (right : Evaluates memory second b t₂ r₂) (one : Fits w 1) :
+    Evaluates memory (.equal first second) (if a = b then 1 else 0)
+      (t₁ + t₂ + 1) (max r₁ (r₂ + 1)) :=
+  binary (f := fun x y => if x = y then 1 else 0) left right (one.of_le (by split <;> decide))
+    Expr.eval_equal_of_eval
+
+/-- If a strict comparison is true, the larger operand already witnesses space for one. -/
+theorem less (left : Evaluates memory first a t₁ r₁)
+    (right : Evaluates memory second b t₂ r₂) :
+    Evaluates memory (.less first second) (if a < b then 1 else 0)
+      (t₁ + t₂ + 1) (max r₁ (r₂ + 1)) := by
+  refine binary (f := fun x y => if x < y then 1 else 0) left right ?_ Expr.eval_less_of_eval
+  obtain ⟨result, _, rfl, _, _⟩ := right
+  exact result.value.property.of_le (by split <;> omega)
+
+/-- Only the selected arm contributes to the cost beyond the conditional test. -/
+theorem select {condition yes no : Expr}
+    (test : Evaluates memory condition a t₁ r₁)
+    (chosen : Evaluates memory (if a = 0 then no else yes) b t₂ r₂) :
+    Evaluates memory (.select condition yes no) b (t₁ + 1 + t₂) (max r₁ r₂) := by
+  obtain ⟨test, evalTest, rfl, ht, hr⟩ := test
+  obtain ⟨data, evalData, rfl, jt, jr⟩ := chosen
+  exact ⟨_, Expr.eval_select_of_eval evalTest evalData, rfl,
+    Nat.add_le_add (Nat.succ_le_succ ht) jt, max_le_max hr jr⟩
+
+/-- A branching lane charges the test, the branch instruction and only the selected lane. -/
+theorem branch {condition : Expr} {yes no : Lane} {value : Option (Write M w)}
+    (test : Evaluates memory condition a t₁ r₁)
+    (chosen : ∃ result, (if a = 0 then no else yes).eval memory = some result ∧
+      result.value = value ∧ result.steps ≤ t₂ ∧ result.registers ≤ r₂) :
+    ∃ result, (Lane.branch condition yes no).eval memory = some result ∧
+      result.value = value ∧ result.steps ≤ t₁ + 1 + t₂ ∧ result.registers ≤ max r₁ r₂ := by
+  obtain ⟨test, evalTest, rfl, ht, hr⟩ := test
+  obtain ⟨data, evalData, rfl, jt, jr⟩ := chosen
+  exact ⟨_, Lane.eval_branch_of_eval evalTest evalData, rfl,
+    Nat.add_le_add (Nat.succ_le_succ ht) jt, max_le_max hr jr⟩
+
+/-- The address remains live in a register while the value is evaluated. -/
+theorem store (address : Evaluates memory first a t₁ r₁)
+    (value : Evaluates memory second b t₂ r₂) (inside : a < M) :
+    ∃ result, (Lane.store first second).eval memory = some result ∧
+      (∃ wr : Write M w, result.value = some wr ∧ wr.address.val = a ∧ wr.word.val = b) ∧
+      result.steps ≤ t₁ + t₂ + 1 ∧ result.registers ≤ max r₁ (r₂ + 1) := by
+  obtain ⟨loc, la, rfl, ta, ra⟩ := address
+  obtain ⟨input, ld, rfl, td, rd⟩ := value
+  exact ⟨_, Lane.eval_store_of_eval la ld inside, ⟨_, rfl, rfl, rfl⟩,
+    Nat.succ_le_succ (Nat.add_le_add ta td), max_le_max ra (Nat.succ_le_succ rd)⟩
+
 end Evaluates
 
 end ExpressionBounds
