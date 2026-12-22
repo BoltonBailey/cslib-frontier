@@ -234,6 +234,7 @@ class ProofLengthsTests(unittest.TestCase):
             "Algorithms/Dijkstra/X.lean": "Algorithms: other",
             "DataStructure/Dictionary/X.lean": "Data structures: dictionaries",
             "DataStructure/PriorityQueue/X.lean": "Data structures: other",
+            "Databases/X.lean": "Databases",
             "Computability/Distributed/X.lean": "Distributed computing",
             "Computability/PolyTime/X.lean": "Polynomial-time computability",
             "Computability/WordRAM/X.lean": "Word RAM",

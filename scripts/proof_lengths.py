@@ -350,6 +350,7 @@ GROUPS = [
     ("Algorithms: other", "Algorithms/"),
     ("Data structures: dictionaries", "DataStructure/Dictionary/"),
     ("Data structures: other", "DataStructure/"),
+    ("Databases", "Databases/"),
     ("Cryptography", "Crypto/"),
     ("Game theory", "GameTheory/"),
     ("Machine learning", "MachineLearning/"),
