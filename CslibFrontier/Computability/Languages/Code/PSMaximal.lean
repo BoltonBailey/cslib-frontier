@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.Languages.Code.PSCodes
 
 Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §10, Theorem 10.3, p. 583] list
 several facts about maximal `n`-ps-codes, citing [49] for the proofs. This file proves items
-(a), (b), (d) and (e). The proofs are our own.
+(a)–(e). The proofs are our own.
 
 * (e) A maximal prefix code that is also a maximal suffix code is a maximal `3`-ps-code. A new
   nonempty word `w` is prefix-comparable with some `u ∈ L` and suffix-comparable with some
@@ -27,6 +27,11 @@ several facts about maximal `n`-ps-codes, citing [49] for the proofs. This file 
   `v`.
 * (b) A maximal prefix code that is suffix-free is a maximal suffix code iff it is a maximal
   `3`-ps-code (and dually). One direction is (e), the other is Lemma 10.1.
+* (c) No `3`-ps-code is a maximal `2`-ps-code. Take two distinct words `u, v` of `L` with
+  `|u| ≤ |v|`. Then `u` is not both a prefix and a suffix of `v`. If `u` is not a suffix of `v`,
+  add `u c v`; otherwise add `v c u`, choosing the letter `c` so that the first word is not a
+  suffix and the second is not a prefix of the new word. A word that is a proper prefix and a
+  proper suffix of another one would then form a forbidden triple with `u` and `v`.
 * (d) No `2`-ps-code is a maximal `2`-code. If some power `aᵉ` of a letter `a` lies in `L`, the
   primitive word `aᵉbaᵉ` can be added, because each of its positive powers has `aᵉ` as a proper
   prefix and suffix. Otherwise the letter `a` can be added.
@@ -39,8 +44,8 @@ defines density and right density on p. 582 but not left density. We take left d
 mirror image of right density: every word is a suffix of a word of `L`.
 
 The source assumes a finite alphabet with at least two letters throughout (p. 522). Items (a),
-(b) and (e) hold over any alphabet. Item (d) uses two distinct letters, and fails over a
-one-letter alphabet: there `{a}` is a `2`-ps-code, a maximal `2`-code and a maximal `2`-ps-code
+(b) and (e) hold over any alphabet. Items (c) and (d) use two distinct letters, and fail over a
+one-letter alphabet: there `{a}` is a `3`-ps-code, a maximal `2`-code and a maximal `2`-ps-code
 that is not dense (checked below). Finiteness of the alphabet is never used.
 
 ## Main definitions
@@ -63,6 +68,7 @@ that is not dense (checked below). Finiteness of the alphabet is never used.
 * `Cslib.Language.IsMaximalPrefixCode.isMaximalSuffixCode_iff_isMaximalNPSCode_three`,
   `Cslib.Language.IsMaximalSuffixCode.isMaximalPrefixCode_iff_isMaximalNPSCode_three`:
   Theorem 10.3(b).
+* `Cslib.Language.IsNPSCode.not_isMaximalNPSCode_two`: Theorem 10.3(c).
 * `Cslib.Language.IsNPSCode.not_isMaximalNCode_two`,
   `Cslib.Language.IsMaximalNPSCode.isDenseLanguage`: Theorem 10.3(d).
 * `Cslib.Language.IsMaximalPrefixCode.isMaximalNPSCode_three`: Theorem 10.3(e).
@@ -298,20 +304,116 @@ private example : IsNPSCode 2 ({[()]} : Set (List Unit)) ∧
   exact (isNCode_two_iff.mp h).2 w (by simp) [()] (by simp) hw
     (List.ext_getElem (by simp) fun _ _ _ => rfl)
 
+/-- Over a one-letter alphabet `{a}` is a maximal `2`-ps-code. -/
+private theorem isMaximalNPSCode_two_unit : IsMaximalNPSCode 2 ({[()]} : Set (List Unit)) := by
+  refine ⟨isNPSCode_of_isPrefixFree fun x hx y hy _ => hx.trans hy.symm, by simp,
+    fun w hw hw0 h => hw ?_⟩
+  obtain ⟨t, rfl⟩ : ∃ t, w = () :: t := ⟨w.tail, by cases w <;> simp_all⟩
+  have := isNPSCode_two_iff.mp h [()] (by simp) _ (by simp) ⟨t, rfl⟩
+    ⟨(() :: t).dropLast, List.dropLast_append_getLast (List.cons_ne_nil () t)⟩
+  rw [List.singleton_append] at this
+  rw [← this]
+  rfl
+
 /-- Over a one-letter alphabet `{a}` is a maximal `2`-ps-code that is not dense, so
 `IsMaximalNPSCode.isDenseLanguage` needs two distinct letters. -/
 private example : IsMaximalNPSCode 2 ({[()]} : Set (List Unit)) ∧
     ¬IsDenseLanguage ({[()]} : Set (List Unit)) := by
-  refine ⟨⟨isNPSCode_of_isPrefixFree fun x hx y hy _ => hx.trans hy.symm, by simp,
-    fun w hw hw0 h => hw ?_⟩, fun hd => ?_⟩
-  · obtain ⟨t, rfl⟩ : ∃ t, w = () :: t := ⟨w.tail, by cases w <;> simp_all⟩
-    have := isNPSCode_two_iff.mp h [()] (by simp) _ (by simp) ⟨t, rfl⟩
-      ⟨(() :: t).dropLast, List.dropLast_append_getLast (List.cons_ne_nil () t)⟩
-    rw [List.singleton_append] at this
-    rw [← this]
-    rfl
-  · obtain ⟨w, hw, hzw⟩ := hd [(), ()]
-    rw [Set.mem_singleton_iff] at hw
-    simpa [hw] using hzw.length_le
+  refine ⟨isMaximalNPSCode_two_unit, fun hd => ?_⟩
+  obtain ⟨w, hw, hzw⟩ := hd [(), ()]
+  rw [Set.mem_singleton_iff] at hw
+  simpa [hw] using hzw.length_le
+
+/-- A word `w` with a prefix `p ∈ L` that is not a suffix of `w`, and a suffix `s ∈ L` that is
+not a prefix of `w`, can be added to a `3`-ps-code `L` keeping a `2`-ps-code: a word of
+`insert w L` that is a proper prefix and a proper suffix of another one would be
+prefix-comparable with `p` and suffix-comparable with `s`. -/
+private theorem IsNPSCode.notMem_and_isNPSCode_two_insert (h : IsNPSCode 3 L) {p s w : List α}
+    (hp : p ∈ L) (hs : s ∈ L) (hpw : p <+: w) (hsw : s <:+ w) (hpw' : ¬p <:+ w)
+    (hsw' : ¬s <+: w) : w ∉ L ∧ IsNPSCode 2 (insert w L) := by
+  obtain ⟨h2, h3⟩ := isNPSCode_three_iff.mp h
+  have key : ∀ y ∈ L, (p <+: y ∨ y <+: p) → (y <:+ s ∨ s <:+ y) → y = p ∨ y = s := by
+    intro y hy hpy hsy
+    by_contra hne
+    simp only [not_or] at hne
+    exact h3 p hp y hy s hs (Ne.symm hne.1) hne.2 (fun e => hpw' (e ▸ hsw)) hpy hsy
+  refine ⟨fun hw => ?_, isNPSCode_two_iff.mpr ?_⟩
+  · rcases key w hw (Or.inl hpw) (Or.inr hsw) with rfl | rfl
+    exacts [hpw' List.suffix_rfl, hsw' List.prefix_rfl]
+  rintro x (rfl | hx) y (rfl | hy) hxy hxy'
+  · rfl
+  · rcases key y hy (Or.inl (hpw.trans hxy)) (Or.inr (hsw.trans hxy')) with rfl | rfl
+    · exact (hpw.eq_of_length (le_antisymm hpw.length_le hxy.length_le)).symm
+    · exact (hsw.eq_of_length (le_antisymm hsw.length_le hxy'.length_le)).symm
+  · rcases key x hx (List.prefix_or_prefix_of_prefix hpw hxy)
+      (List.suffix_or_suffix_of_suffix hxy' hsw) with rfl | rfl
+    exacts [absurd hxy' hpw', absurd hxy hsw']
+  · exact isNPSCode_two_iff.mp h2 x hx y hy hxy hxy'
+
+/-- If `|u| ≤ |v|` and `u ≠ v`, then over an alphabet with two distinct letters some letter `c`
+makes `v` not a prefix of `u ++ c :: v`. -/
+private theorem exists_not_prefix_append_cons [Nontrivial α] {u v : List α}
+    (hle : u.length ≤ v.length) (hne : u ≠ v) : ∃ c, ¬v <+: u ++ c :: v := by
+  obtain ⟨a, -⟩ := exists_pair_ne α
+  by_cases huv : u <+: v
+  · obtain ⟨_ | ⟨d, t⟩, rfl⟩ := huv
+    · simp at hne
+    obtain ⟨c, hc⟩ := exists_ne d
+    exact ⟨c, by simp [List.cons_prefix_cons, Ne.symm hc]⟩
+  · exact ⟨a, fun hv => huv (List.prefix_of_prefix_length_le (List.prefix_append u _) hv hle)⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.3(c)]** Over an alphabet with two distinct
+letters, no `3`-ps-code is a maximal `2`-ps-code.
+
+If `L` has two distinct words `u, v` with `|u| ≤ |v|`, then `v` cannot have `u` as both a prefix
+and a suffix. If `u` is not a suffix of `v`, the word `u c v` can be added, for a letter `c` making
+`v` not a prefix of it; otherwise `u` is not a prefix of `v`, and the word `v c u` can be added,
+for a letter `c` making `v` not a suffix of it. If `L` has at most one word, a one-letter word not
+starting a word of `L` can be added. -/
+theorem IsNPSCode.not_isMaximalNPSCode_two [Nontrivial α] (h : IsNPSCode 3 L) :
+    ¬IsMaximalNPSCode 2 L := by
+  rintro ⟨-, h0, hmax⟩
+  by_cases hsub : L.Subsingleton
+  · obtain ⟨c, hc⟩ : ∃ c, ∀ x ∈ L, x.head? ≠ some c := by
+      rcases hsub.eq_empty_or_singleton with rfl | ⟨x, rfl⟩
+      · obtain ⟨a, -⟩ := exists_pair_ne α
+        exact ⟨a, by simp⟩
+      · obtain ⟨d, t, rfl⟩ := List.exists_cons_of_ne_nil (l := x) fun e => h0 (by simp [e])
+        obtain ⟨c, hc⟩ := exists_ne d
+        exact ⟨c, by simp [Ne.symm hc]⟩
+    refine hmax [c] (fun hw => hc _ hw rfl) (List.cons_ne_nil _ _) (isNPSCode_two_iff.mpr ?_)
+    rintro x (rfl | hx) y (rfl | hy) hp -
+    · rfl
+    · obtain ⟨t, rfl⟩ := hp
+      exact absurd rfl (hc _ hy)
+    · obtain ⟨d, t, rfl⟩ := List.exists_cons_of_ne_nil fun e => h0 (e ▸ hx)
+      obtain ⟨rfl, -⟩ := List.cons_prefix_cons.mp hp
+      exact absurd rfl (hc _ hx)
+    · exact hsub hx hy
+  simp only [Set.Subsingleton, not_forall] at hsub
+  obtain ⟨u, hu, v, hv, huv⟩ := hsub
+  wlog hle : u.length ≤ v.length generalizing u v
+  · exact this v hv u hu (Ne.symm huv) (by omega)
+  by_cases hs : u <:+ v
+  · have hp : ¬u <+: v := fun hp =>
+      huv (isNPSCode_two_iff.mp (h.of_le (by omega)) u hu v hv hp hs)
+    obtain ⟨c, hc⟩ := exists_not_prefix_append_cons (u := u.reverse) (v := v.reverse)
+      (by simpa using hle) (by simpa using huv)
+    obtain ⟨hw, h2⟩ := h.notMem_and_isNPSCode_two_insert hv hu (List.prefix_append v (c :: u))
+      ((List.suffix_cons c u).trans (List.suffix_append v _))
+      (fun h' => hc (by simpa using List.reverse_prefix.mpr h'))
+      (fun h' => hp (List.prefix_of_prefix_length_le h' (List.prefix_append _ _) hle))
+    exact hmax _ hw (by simp) h2
+  · obtain ⟨c, hc⟩ := exists_not_prefix_append_cons hle huv
+    have hvw : v <:+ u ++ c :: v := (List.suffix_cons c v).trans (List.suffix_append u _)
+    obtain ⟨hw, h2⟩ := h.notMem_and_isNPSCode_two_insert hu hv (List.prefix_append u (c :: v))
+      hvw (fun h' => hs (List.suffix_of_suffix_length_le h' hvw hle)) hc
+    exact hmax _ hw (by simp) h2
+
+/-- Over a one-letter alphabet `{a}` is a `3`-ps-code and a maximal `2`-ps-code, so
+`IsNPSCode.not_isMaximalNPSCode_two` needs two distinct letters. -/
+private example : IsNPSCode 3 ({[()]} : Set (List Unit)) ∧
+    IsMaximalNPSCode 2 ({[()]} : Set (List Unit)) :=
+  ⟨isNPSCode_of_isPrefixFree fun _ hx _ hy _ => hx.trans hy.symm, isMaximalNPSCode_two_unit⟩
 
 end Cslib.Language

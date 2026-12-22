@@ -42,7 +42,9 @@ register_result "maximal-n-ps-codes" where
     6192664912 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 549–551 and 582–583; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/19816#pullrequestreview-6433082867; \
-    agent review, not human review."
+    agent review, not human review. The \
+    scope sentence on (c), edited in #20833, was checked by claude-source-20833: \
+    https://github.com/cslib-community/cslib-frontier/pull/20833#issuecomment-7958056388."
   scope := "Defines maximal `n`-ps-codes and maximal `n`-codes (maximality among sets of \
     nonempty words, so `[]` is excluded, under insertion of one nonempty word, as for \
     `IsMaximalPrefixCode`), and dense, left dense and right dense languages. The source defines \
@@ -54,4 +56,30 @@ register_result "maximal-n-ps-codes" where
     these items (it cites [49]); the proofs are original. Items (a), (b) and (e) hold over any \
     alphabet. Item (d) assumes two distinct letters (`Nontrivial α`), which the source assumes \
     throughout (p. 522); private examples check that both parts of (d) fail over a one-letter \
-    alphabet. Theorem 10.3(c) and (f) are not formalized."
+    alphabet. Theorem 10.3(c) is the separate entry `no-three-ps-code-maximal-two-ps`; \
+    Theorem 10.3(f) is not formalized."
+
+register_result "no-three-ps-code-maximal-two-ps" where
+  title := "No 3-ps-code is a maximal 2-ps-code"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 10.3(c)",
+      locator := "Section 10, p. 583 (maximality defined on p. 582; n-ps-codes on pp. 550–551)" }
+  ]
+  theorems := [
+    Cslib.Language.IsNPSCode.not_isMaximalNPSCode_two
+  ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-20833 at commit \
+    8fa85ecfe1 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 522, 550–551 and 582–584 from rendered page images; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20833#issuecomment-7958056388; \
+    agent review, not human review."
+  scope := "Maximality is `IsMaximalNPSCode`: among sets of nonempty words, under insertion of \
+    one nonempty word (equivalent to the source's superset maximality on p. 582, since \
+    `2`-ps-codes are closed under subsets). The source cites [49] and gives no proof; the \
+    proof is original. Two distinct letters are assumed (`Nontrivial α`), as in the source \
+    (p. 522 and the hypothesis `|X| > 1` of Theorem 10.3); a private example checks that the \
+    statement fails over a one-letter alphabet, where `{a}` is a `3`-ps-code and a maximal \
+    `2`-ps-code. Finiteness of the alphabet is not used."
