@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.Forgery.VerificationQueries
 public import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Finite
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
@@ -226,36 +226,25 @@ theorem sufCmaVqGame_eq_vqForgeExperiment (M : MACScheme) (adversary : VqForger)
   rw [ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.eval_runState]
   dsimp only [VqForger.toTyped]
   rw [ProbOracleComp.runWith_interpret_sumHandler]
-  let represent : VqOracleState (List Bool) (List Bool) → VqOracleState (List Bool) (List Bool) :=
-    fun st => ⟨st.log.reverse, st.won⟩
-  have hdef : (default : List Bool) = [] := rfl
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun req : Bool × List Bool =>
-      ProbOracleComp.runWith
-        (fun q st => ProbComp.eval
-          (vqOracle ((Signer.ofSign M.sign).restrict (·.length == M.msgLen n))
-            (fun () sk' msg tag => (msg.length == M.msgLen n) && M.verify sk' msg tag) () sk q st))
-        (if req.1 then
-          (fun ok : Bool => [ok]) <$>
-            ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool))
-              (Sum.inr (undelimit req.2, dropDelimited req.2))
-        else
-          ProbOracleComp.query (spec := forgeVqSpec (List Bool) (List Bool)) (Sum.inl req.2)))
-    (oracle' := fun req st => ProbComp.eval (M.sufCmaVqOracle n sk req st))
-    (represent := represent)
-    (step := fun ⟨b, raw⟩ st => by
-      dsimp only [sufCmaVqOracle, vqOracle, vqOracleWithFreshness, represent, StateT.run]
+  conv_rhs =>
+    rw [show (fun x : Unit × VqOracleState (List Bool) (List Bool) => PMF.pure x.2.won) =
+        (fun x : Unit × VqOracleState (List Bool) (List Bool) => PMF.pure x.2.won) ∘
+          (fun (a, s') => (a, VqOracleState.mk s'.log.reverse s'.won)) from rfl,
+      ← PMF.bind_map]
+  congr 1
+  refine (ProbOracleComp.runWith_map_state _ _
+    (fun st : VqOracleState (List Bool) (List Bool) =>
+      ({ log := st.log.reverse, won := st.won } : VqOracleState (List Bool) (List Bool)))
+    (fun ⟨b, raw⟩ st => by
+      dsimp only [sufCmaVqOracle, vqOracle, vqOracleWithFreshness, StateT.run]
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query,
           ProbOracleComp.logOracle, Signer.restrict, Signer.ofSign]
         by_cases hlen : raw.length = M.msgLen n
         · simp [hlen, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-        · simp [beq_eq_false_iff_ne.mpr hlen, hdef]
+        · simp [beq_eq_false_iff_ne.mpr hlen, show (default : List Bool) = [] from rfl]
       · simp [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, freshPair])
-    (adversary n []) ⟨[], false⟩
-  change ((ProbOracleComp.runWith _ (adversary n []) (represent ⟨[], false⟩)).bind _) = _
-  rw [← hsim, PMF.bind_map]
-  rfl
+    (adversary n []) ⟨[], false⟩).symm
 
 /-- The word-level fresh-message verification game of [BonehShoup2023], Version 0.6,
 Exercise 6.7 (printed p. 248). Run `adversary n []` using the typed query adapter and
@@ -656,28 +645,30 @@ theorem isQueryBounded_vqMacToPrfDistinguisher {adversary : VqForger} {n Q_s Q_v
       | .inl _ => by simp
       | .inr ⟨b, _⟩ => by cases b <;> dsimp only [Sum.elim_inr] <;> split_ifs <;> omega)
 
+private def toBitStringVqStep (n : ℕ) (req : Bool × List Bool) :
+    ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) (List Bool) :=
+  if req.1 then
+    let msg := undelimit req.2
+    let tag := dropDelimited req.2
+    if (msg.length == n) && (tag.length == n) then
+      (fun ok : Bool => [ok]) <$>
+        ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
+          (Sum.inr (BitString.ofList n msg, BitString.ofList n tag))
+    else
+      pure [false]
+  else
+    if req.2.length == n then
+      List.ofFn <$>
+        ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
+          (Sum.inl (BitString.ofList n req.2))
+    else
+      pure []
+
 private def toBitStringVq (n : ℕ) (prog : FunctionOracleComp Bool Unit) :
     ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) Unit :=
   OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
-      (fun req : Bool × List Bool =>
-        if req.1 then
-          let msg := undelimit req.2
-          let tag := dropDelimited req.2
-          if (msg.length == n) && (tag.length == n) then
-            (fun ok : Bool => [ok]) <$>
-              ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
-                (Sum.inr (BitString.ofList n msg, BitString.ofList n tag))
-          else
-            pure [false]
-        else
-          if req.2.length == n then
-            List.ofFn <$>
-              ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
-                (Sum.inl (BitString.ofList n req.2))
-          else
-            pure []))
+    (OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k))
+      (toBitStringVqStep n))
     prog
 
 private theorem isVerificationQueryBounded_toBitStringVq {n Q_v : ℕ}
@@ -687,7 +678,7 @@ private theorem isVerificationQueryBounded_toBitStringVq {n Q_v : ℕ}
   refine h.interpret fun q => ?_
   rcases q with k | ⟨b, raw⟩
   · exact ProbOracleComp.isCostBounded_sample _ (ProbComp.unifFin k)
-  · cases b <;> dsimp only [OracleComp.sumHandler] <;>
+  · cases b <;> dsimp only [OracleComp.sumHandler, toBitStringVqStep] <;>
       simp only [Bool.false_eq_true, ↓reduceIte] <;> split_ifs <;>
       first
       | exact .pure _ _
@@ -704,6 +695,26 @@ private theorem eval_interpret_pure_eq_runWith {Op β : Type} {spec : Op → Typ
   simp only [ProbComp.eval_pure, ← OracleComp.evalWith_eq_interpret]
   exact (PMF.map_id _).symm
 
+private def bitStringVqState (n : ℕ) (rev : Bool)
+    (st : VqOracleState (BitString n) (BitString n)) :
+    VqOracleState (List Bool) (List Bool) :=
+  let log := st.log.map fun p => (List.ofFn p.1, List.ofFn p.2)
+  ⟨if rev then log.reverse else log, st.won⟩
+
+private theorem mem_bitStringVqState_log_iff {n : ℕ} (rev : Bool)
+    (st : VqOracleState (BitString n) (BitString n)) {msg tag : List Bool}
+    (hmsg : msg.length = n) (htag : tag.length = n) :
+    (BitString.ofList n msg, BitString.ofList n tag) ∈ st.log ↔
+      (msg, tag) ∈ (bitStringVqState n rev st).log := by
+  have hinj : Function.Injective (fun p : BitString n × BitString n =>
+      (List.ofFn p.1, List.ofFn p.2)) := fun _ _ h =>
+    Prod.ext (List.ofFn_injective (Prod.mk.inj h).1) (List.ofFn_injective (Prod.mk.inj h).2)
+  have hmem := (List.mem_map_of_injective (l := st.log) hinj
+    (a := (BitString.ofList n msg, BitString.ofList n tag))).symm
+  cases rev <;>
+    simpa only [bitStringVqState, Bool.false_eq_true, ↓reduceIte, List.mem_reverse,
+      BitString.ofFn_ofList hmsg, BitString.ofFn_ofList htag] using hmem
+
 private theorem eval_adapt_vqMacToPrfDistinguisher_run_pure (adversary : VqForger) (n : ℕ)
     (table : BitString n → BitString n) :
     ProbComp.eval
@@ -713,121 +724,160 @@ private theorem eval_adapt_vqMacToPrfDistinguisher_run_pure (adversary : VqForge
         ((vqMacToPrfAdversary (fun _ => toBitStringVq n (adversary n []))).run
           fun x => pure (table x)) := by
   rw [OracleCodec.run_adapt, functionOracle_bitString]
-  let handler : Bool × List Bool →
-      ProbOracleComp (forgeVqSpec (BitString n) (BitString n)) (List Bool) := fun req =>
-    if req.1 then
-      let msg := undelimit req.2
-      let tag := dropDelimited req.2
-      if (msg.length == n) && (tag.length == n) then
-        (fun ok : Bool => [ok]) <$>
-          ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
-            (Sum.inr (BitString.ofList n msg, BitString.ofList n tag))
+  let oTyped : (q : BitString n ⊕ (BitString n × BitString n)) →
+      StateT (VqOracleState (BitString n) (BitString n)) PMF
+        (forgeVqSpec (BitString n) (BitString n) q)
+    | .inl m => fun st => PMF.pure (table m, ⟨st.log ++ [(m, table m)], st.won⟩)
+    | .inr (m, t) => fun st =>
+      if (m, t) ∈ st.log then PMF.pure (true, st)
       else
-        pure [false]
-    else
-      if req.2.length == n then
-        List.ofFn <$>
-          ProbOracleComp.query (spec := forgeVqSpec (BitString n) (BitString n))
-            (Sum.inl (BitString.ofList n req.2))
-      else
-        pure []
-  have hrun_word :
+        let ok := decide (table m = t)
+        PMF.pure (ok, ⟨st.log, st.won || ok⟩)
+  let oWord : Bool × List Bool →
+      StateT (VqOracleState (BitString n) (BitString n)) PMF (List Bool) :=
+    fun req st => ProbOracleComp.runWith oTyped (toBitStringVqStep n req) st
+  have hword :
       ProbComp.eval ((vqMacToPrfDistinguisher adversary n []).run
         fun request => pure (randomFunctionOracle n table request.2)) =
-      (ProbOracleComp.runWith
-        (fun req st =>
-          (ProbOracleComp.runWith
-            (fun r (u : Unit) => (PMF.pure (randomFunctionOracle n table r.2)).map (·, u))
-            ((vqMacToPrfStep n req).run st.1) st.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-        (adversary n []) (⟨[], false⟩, ())).bind (fun x => PMF.pure x.2.1.won) := by
+      (ProbOracleComp.runWith oWord (adversary n []) ⟨[], false⟩).bind
+        (fun x => PMF.pure x.2.won) := by
     simp only [vqMacToPrfDistinguisher, ProbOracleComp.run, OracleComp.interpret_bind,
       OracleComp.interpret_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_interpret_pure_eq_runWith, ProbOracleComp.runWith_run_interpret, PMF.bind_map]
-    rfl
-  have hrun_typed :
+      eval_interpret_pure_eq_runWith]
+    have hsim := ProbOracleComp.runWith_run_interpret_map (vqMacToPrfStep n)
+      (fun r (u : Unit) => (PMF.pure (randomFunctionOracle n table r.2)).map (·, u))
+      oWord (bitStringVqState n true) (fun _ => ()) (fun ⟨b, raw⟩ st => by
+        dsimp only [oWord, oTyped, toBitStringVqStep, vqMacToPrfStep, StateT.run]
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          by_cases hmsg : raw.length = n
+          · simp [hmsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.pure_map,
+              randomFunctionOracle, List.take_of_length_le (List.length_ofFn).le,
+              BitString.ofFn_ofList hmsg, bitStringVqState]
+          · simp [beq_eq_false_iff_ne.mpr hmsg]
+        · simp only [↓reduceIte]
+          by_cases hmsg : (undelimit raw).length = n
+          · by_cases htag : (dropDelimited raw).length = n
+            · have hmem_iff := mem_bitStringVqState_log_iff true st hmsg htag
+              by_cases hmem : (BitString.ofList n (undelimit raw),
+                  BitString.ofList n (dropDelimited raw)) ∈ st.log
+              · have hcont : (bitStringVqState n true st).log.contains
+                    (undelimit raw, dropDelimited raw) = true :=
+                  List.contains_iff_mem.mpr (hmem_iff.mp hmem)
+                simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+                rw [hcont]
+                simp only [↓reduceIte, hmem, ProbOracleComp.runWith_pure,
+                  ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.pure_map,
+                  Prod.map_apply, id_eq, bitStringVqState]
+              · have hcont : (bitStringVqState n true st).log.contains
+                    (undelimit raw, dropDelimited raw) = false :=
+                  Bool.eq_false_iff.mpr (mt (hmem_iff.mpr ∘ List.contains_iff_mem.mp) hmem)
+                have hbeq : (List.ofFn (table (BitString.ofList n (undelimit raw))) ==
+                    dropDelimited raw) =
+                  decide (table (BitString.ofList n (undelimit raw)) =
+                    BitString.ofList n (dropDelimited raw)) := by
+                  rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq,
+                    ← List.ofFn_injective.eq_iff, BitString.ofFn_ofList htag]
+                simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+                rw [hcont]
+                simp only [Bool.false_eq_true, ↓reduceIte, hmsg, hmem, Functor.map_map,
+                  ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.pure_map,
+                  Prod.map_apply, id_eq, randomFunctionOracle,
+                  List.take_of_length_le (List.length_ofFn).le, hbeq, bitStringVqState]
+            · simp [hmsg, beq_eq_false_iff_ne.mpr htag]
+          · simp [beq_eq_false_iff_ne.mpr hmsg]) (adversary n []) ⟨[], false⟩
+    simp only [bitStringVqState, List.map_nil, List.reverse_nil, ↓reduceIte] at hsim
+    rw [hsim]
+    simp only [PMF.map_comp, PMF.bind_map, Function.comp_def]
+  have htyped :
       ProbComp.eval ((vqMacToPrfAdversary (fun _ => toBitStringVq n (adversary n []))).run
         fun x => pure (table x)) =
-      (ProbOracleComp.runWith
-        (fun req : Bool × List Bool =>
-          ProbOracleComp.runWith
-            (fun q state =>
-              (ProbOracleComp.runWith (fun x (u : Unit) => (PMF.pure (table x)).map (·, u))
-                ((vqMacToPrfHandler q).run state.1) state.2).map
-                (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-            (handler req))
-        (adversary n []) (⟨[], false⟩, ())).bind (fun x => PMF.pure x.2.1.won) := by
-    simp only [vqMacToPrfAdversary, toBitStringVq, ProbOracleComp.run, OracleComp.interpret_bind,
+      (ProbOracleComp.runWith oWord (adversary n []) ⟨[], false⟩).bind
+        (fun x => PMF.pure x.2.won) := by
+    simp only [vqMacToPrfAdversary, ProbOracleComp.run, OracleComp.interpret_bind,
       OracleComp.interpret_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-      eval_interpret_pure_eq_runWith, ProbOracleComp.runWith_run_interpret,
-      ProbOracleComp.runWith_interpret_sumHandler, PMF.bind_map]
-    rfl
-  rw [hrun_word, hrun_typed]
-  let represent :
-      VqOracleState (BitString n) (BitString n) × Unit →
-      VqOracleState (List Bool) (List Bool) × Unit :=
-    fun ⟨st, u⟩ => (⟨(st.log.map fun p => (List.ofFn p.1, List.ofFn p.2)).reverse, st.won⟩, u)
-  have hinit : ((⟨[], false⟩ : VqOracleState (List Bool) (List Bool)), ()) =
-      represent (⟨[], false⟩, ()) := rfl
-  have hsim := ProbOracleComp.runWith_map_state
-    (oracle := fun req : Bool × List Bool =>
-      ProbOracleComp.runWith
-        (fun q state =>
-          (ProbOracleComp.runWith (fun x (u : Unit) => (PMF.pure (table x)).map (·, u))
-            ((vqMacToPrfHandler q).run state.1) state.2).map
-            (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-        (handler req))
-    (oracle' := fun req st =>
-      (ProbOracleComp.runWith
-        (fun r (u : Unit) => (PMF.pure (randomFunctionOracle n table r.2)).map (·, u))
-        ((vqMacToPrfStep n req).run st.1) st.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-    (represent := represent)
-    (step := fun ⟨b, raw⟩ ⟨st, ⟨⟩⟩ => by
-      dsimp only [represent, vqMacToPrfStep, vqMacToPrfHandler, handler, StateT.run]
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        by_cases hmsg : raw.length = n
-        · simp [hmsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-            randomFunctionOracle, List.take_of_length_le (List.length_ofFn).le,
-            BitString.ofFn_ofList hmsg]
-        · simp [beq_eq_false_iff_ne.mpr hmsg]
-      · simp only [↓reduceIte]
-        by_cases hboth : ((undelimit raw).length == n && (dropDelimited raw).length == n) = true
-        · obtain ⟨hmsg, htag⟩ : (undelimit raw).length = n ∧ (dropDelimited raw).length = n := by
-            simpa [Bool.and_eq_true, beq_iff_eq] using hboth
-          have hofFn_msg := BitString.ofFn_ofList hmsg
-          have hofFn_tag := BitString.ofFn_ofList htag
-          have hmem_iff :
-              ((BitString.ofList n (undelimit raw), BitString.ofList n (dropDelimited raw)) ∈
-                st.log) ↔
-                ((st.log.map fun p => (List.ofFn p.1, List.ofFn p.2)).reverse.contains
-                  (undelimit raw, dropDelimited raw) = true) := by
-            rw [List.contains_reverse, List.contains_iff_mem, List.mem_map]
-            refine ⟨fun hm => ⟨_, hm, by simp [hofFn_msg, hofFn_tag]⟩, ?_⟩
-            rintro ⟨⟨p1, p2⟩, hp, heq⟩
-            rwa [← List.ofFn_injective ((Prod.mk.inj heq).1.trans hofFn_msg.symm),
-              ← List.ofFn_injective ((Prod.mk.inj heq).2.trans hofFn_tag.symm)]
-          by_cases hmem :
-              (BitString.ofList n (undelimit raw), BitString.ofList n (dropDelimited raw)) ∈ st.log
-          · simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, hmem_iff.mp hmem, ↓reduceIte,
-              ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hmem,
-              ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map]
-            rfl
-          · have hbeq : (List.ofFn (table (BitString.ofList n (undelimit raw))) ==
-              dropDelimited raw) =
-                decide (table (BitString.ofList n (undelimit raw)) =
-                  BitString.ofList n (dropDelimited raw)) := by
-              rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq,
-                ← List.ofFn_injective.eq_iff, hofFn_tag]
-            simp only [hmsg, htag, beq_self_eq_true, Bool.and_self,
-              Bool.eq_false_iff.mpr (mt hmem_iff.mpr hmem), Bool.false_eq_true,
-              ↓reduceIte, Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-              hmem, randomFunctionOracle, PMF.pure_map, Prod.map,
-              List.take_of_length_le (List.length_ofFn).le, hbeq]
-            rfl
-        · simp [Bool.eq_false_iff.mpr hboth])
-    (adversary n []) (⟨[], false⟩, ())
-  rw [hinit, ← hsim, PMF.bind_map]
-  rfl
+      eval_interpret_pure_eq_runWith]
+    have hsim := ProbOracleComp.runWith_run_interpret_map vqMacToPrfHandler
+      (fun x (u : Unit) => (PMF.pure (table x)).map (·, u)) oTyped _root_.id
+      (fun _ => ()) (fun
+        | .inl m, st => by
+          simp [oTyped, vqMacToPrfHandler, StateT.run, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query, PMF.pure_map]
+        | .inr (m, t), st => by
+          by_cases hmem : (m, t) ∈ st.log <;>
+            simp [oTyped, vqMacToPrfHandler, StateT.run, hmem, ProbOracleComp.runWith_pure,
+              ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.pure_map])
+      (toBitStringVq n (adversary n [])) ⟨[], false⟩
+    dsimp only [_root_.id] at hsim
+    rw [hsim]
+    dsimp only [toBitStringVq, oWord]
+    simp only [PMF.map_comp, PMF.bind_map, Function.comp_def,
+      ProbOracleComp.runWith_interpret_sumHandler]
+  rw [hword, htyped]
+
+private theorem eval_sufCmaVqGame_prfMAC_eq_vqForgeExperiment
+    {family : List Bool → List Bool → List Bool}
+    (hpoly : ComputableInPolyTime (fun pair : List Bool × List Bool => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
+    (adversary : VqForger) (n : ℕ) :
+    ProbComp.eval ((prfMAC family hpoly).sufCmaVqGame adversary n) =
+      ProbComp.eval
+        (vqForgeExperiment (((), ·) <$> ProbComp.uniform (BitString n))
+          (Signer.ofSign fun k m => pure (PRF.atLevel family n k m))
+          (fun _ k m σ => decide (PRF.atLevel family n k m = σ))
+          (fun _ => toBitStringVq n (adversary n []))) := by
+  simp only [MACScheme.sufCmaVqGame_eq_vqForgeExperiment]
+  simp only [vqForgeExperimentWithFreshness, ProbOracleComp.eval_runState, prfMAC, prfMACOver,
+    id_eq, ProbComp.eval_uniform, BitString.eval_sampleList, BitString.uniformList, BitString,
+    pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun key _ => ?_
+  dsimp only [VqForger.toTyped, toBitStringVq]
+  rw [ProbOracleComp.runWith_interpret_sumHandler, ProbOracleComp.runWith_interpret_sumHandler]
+  conv_rhs =>
+    rw [show (fun x : Unit × VqOracleState (BitString n) (BitString n) => PMF.pure x.2.won) =
+        (fun x : Unit × VqOracleState (List Bool) (List Bool) => PMF.pure x.2.won) ∘
+          (fun (a, s') => (a, bitStringVqState n false s')) from rfl,
+      ← PMF.bind_map]
+  congr 1
+  refine (ProbOracleComp.runWith_map_state _ _ (bitStringVqState n false) (fun ⟨b, raw⟩ st => by
+    dsimp only [toBitStringVqStep, vqOracle, vqOracleWithFreshness, StateT.run,
+      ProbOracleComp.logOracle, Signer.restrict, Signer.ofSign]
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_query]
+      by_cases hmsg : raw.length = n
+      · have hfamLen : (family (List.ofFn key) raw).length = n :=
+          (hlen (List.ofFn key) raw (hmsg.trans List.length_ofFn.symm)).trans List.length_ofFn
+        simp [hmsg, prfOracle, PRF.atLevel, BitString.ofFn_ofList hmsg,
+          BitString.ofFn_ofList hfamLen, bitStringVqState]
+      · simp [beq_eq_false_iff_ne.mpr hmsg, show (default : List Bool) = [] from rfl]
+    · simp only [↓reduceIte]
+      by_cases hmsg : (undelimit raw).length = n
+      · have hfamLen : (family (List.ofFn key) (undelimit raw)).length = n :=
+          (hlen (List.ofFn key) (undelimit raw) (hmsg.trans List.length_ofFn.symm)).trans
+            List.length_ofFn
+        by_cases htag : (dropDelimited raw).length = n
+        · have hfresh : decide ((BitString.ofList n (undelimit raw),
+                BitString.ofList n (dropDelimited raw)) ∉ st.log) =
+              decide ((undelimit raw, dropDelimited raw) ∉ (bitStringVqState n false st).log) :=
+            decide_eq_decide.mpr (not_congr (mem_bitStringVqState_log_iff false st hmsg htag))
+          have hdec : (family (List.ofFn key) (undelimit raw) == dropDelimited raw) =
+              decide (PRF.atLevel family n key (BitString.ofList n (undelimit raw)) =
+                BitString.ofList n (dropDelimited raw)) := by
+            rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← List.ofFn_injective.eq_iff,
+              PRF.atLevel, BitString.ofFn_ofList hmsg, BitString.ofFn_ofList hfamLen,
+              BitString.ofFn_ofList htag]
+          simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, Bool.true_and, ↓reduceIte,
+            ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, freshPair,
+            hfresh, hdec, ProbComp.eval_pure, PMF.pure_map, Prod.map, id_eq, List.length_ofFn]
+          simp only [bitStringVqState]
+          congr
+        · have hne : (family (List.ofFn key) (undelimit raw) == dropDelimited raw) = false :=
+            beq_eq_false_iff_ne.mpr (ne_of_apply_ne List.length (hfamLen.trans_ne (Ne.symm htag)))
+          simp [hmsg, beq_eq_false_iff_ne.mpr htag, hne, ProbOracleComp.runWith_map,
+            ProbOracleComp.runWith_query]
+      · simp [beq_eq_false_iff_ne.mpr hmsg, ProbOracleComp.runWith_map,
+          ProbOracleComp.runWith_query]) (adversary n []) ⟨[], false⟩).symm
 
 /-- Running `vqMacToPrfDistinguisher adversary` in `prfRealGame id family` produces the exact same
 Boolean law as `(prfMAC family hpoly).sufCmaVqGame adversary n`. -/
@@ -839,105 +889,17 @@ theorem eval_prfRealGame_vqMacToPrfDistinguisher
     (adversary : VqForger) (n : ℕ) :
     ProbComp.eval (prfRealGame id family (vqMacToPrfDistinguisher adversary) n) =
       ProbComp.eval ((prfMAC family hpoly).sufCmaVqGame adversary n) := by
-  simp only [prfRealGame, id_eq, MACScheme.sufCmaVqGame, vqMacToPrfDistinguisher,
-    ProbOracleComp.run, OracleComp.interpret_bind, OracleComp.interpret_pure,
-    ProbComp.eval_bind, ProbComp.eval_pure]
-  refine PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_
-  have hskLen : sk.length = n :=
-    BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hsk)
-  let ValidState := {st : VqOracleState (List Bool) (List Bool) //
-    ∀ p ∈ st.log, p.1.length = n ∧ p.2 = family sk p.1}
-  let validStep : Bool × List Bool → StateT ValidState PMF (List Bool) :=
-    fun req s =>
-      if req.1 then
-        let msg := undelimit req.2
-        let tag := dropDelimited req.2
-        let ok := (msg.length == n) && (family sk msg == tag)
-        let fresh := !s.val.log.contains (msg, tag)
-        PMF.pure ([ok], ⟨⟨s.val.log, s.val.won || (ok && fresh)⟩, s.property⟩)
-      else
-        if hmsg : req.2.length = n then
-          let tag := family sk req.2
-          PMF.pure (tag, ⟨⟨(req.2, tag) :: s.val.log, s.val.won⟩, fun p hp => by
-            rcases List.mem_cons.mp hp with rfl | hp
-            · exact ⟨hmsg, rfl⟩
-            · exact s.property p hp⟩)
-        else
-          PMF.pure ([], s)
-  have hlhs :
-      ProbComp.eval (OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifFin fun req => pure (prfOracle family n sk req.2))
-        ((OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-            (vqMacToPrfStep n))
-          (adversary n [])).run ⟨[], false⟩)) =
-      (ProbOracleComp.runWith validStep (adversary n []) ⟨⟨[], false⟩, by simp⟩).map
-        (fun x => (x.1, x.2.val)) := by
-    rw [eval_interpret_pure_eq_runWith, ProbOracleComp.runWith_run_interpret]
-    have hinit : ((⟨[], false⟩ : VqOracleState (List Bool) (List Bool)), ()) =
-        (fun s : ValidState => (s.val, ())) ⟨⟨[], false⟩, by simp⟩ := rfl
-    have hsim := ProbOracleComp.runWith_map_state
-      (oracle := validStep)
-      (oracle' := fun req state =>
-        (ProbOracleComp.runWith (fun r (u : Unit) => (PMF.pure (prfOracle family n sk r.2)).map
-            (·, u))
-          ((vqMacToPrfStep n req).run state.1) state.2).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)))
-      (represent := fun s : ValidState => (s.val, ()))
-      (step := fun ⟨b, raw⟩ s => by
-        dsimp only [validStep, vqMacToPrfStep, StateT.run]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          by_cases hmsg : raw.length = n
-          · have hfamLen : (family sk raw).length = n :=
-              hskLen ▸ hlen sk raw (hmsg.trans hskLen.symm)
-            simp [hmsg, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, prfOracle,
-              List.take_of_length_le hfamLen.le]
-          · simp [hmsg, beq_eq_false_iff_ne.mpr hmsg]
-        · simp only [↓reduceIte]
-          by_cases hmsg : (undelimit raw).length = n
-          · have hfamLen : (family sk (undelimit raw)).length = n :=
-              hskLen ▸ hlen sk (undelimit raw) (hmsg.trans hskLen.symm)
-            by_cases htag : (dropDelimited raw).length = n
-            · by_cases hcont : s.val.log.contains (undelimit raw, dropDelimited raw) = true
-              · have heq : (family sk (undelimit raw) == dropDelimited raw) = true :=
-                  beq_iff_eq.mpr (s.property _ (List.contains_iff_mem.mp hcont)).2.symm
-                simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, ↓reduceIte, hcont, heq,
-                  Bool.not_true, Bool.and_false, Bool.or_false,
-                  ProbOracleComp.runWith_pure, PMF.pure_map]
-              · simp only [hmsg, htag, beq_self_eq_true, Bool.and_self, Bool.eq_false_iff.mpr hcont,
-                  Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_true, Bool.true_and,
-                  Functor.map_map, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-                  prfOracle, PMF.pure_map, Prod.map, id_eq,
-                  List.take_of_length_le hfamLen.le]
-            · simp [hmsg, beq_eq_false_iff_ne.mpr htag,
-                beq_eq_false_iff_ne.mpr (ne_of_apply_ne List.length
-                  (hfamLen.trans_ne (Ne.symm htag)))]
-          · simp [beq_eq_false_iff_ne.mpr hmsg])
-      (adversary n []) ⟨⟨[], false⟩, by simp⟩
-    rw [hinit, ← hsim, PMF.map_comp, PMF.map_comp]
-    rfl
-  have hrhs :
-      ProbComp.eval ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-          ((prfMAC family hpoly).sufCmaVqOracle n sk)) (adversary n [])).run ⟨[], false⟩) =
-      (ProbOracleComp.runWith validStep (adversary n []) ⟨⟨[], false⟩, by simp⟩).map
-        (fun x => (x.1, x.2.val)) := by
-    rw [ProbOracleComp.eval_run_interpret_eq_runWith]
-    exact (ProbOracleComp.runWith_map_state
-      (oracle := validStep)
-      (oracle' := fun req st => ProbComp.eval ((prfMAC family hpoly).sufCmaVqOracle n sk req st))
-      (represent := Subtype.val)
-      (step := fun ⟨b, raw⟩ s => by
-        dsimp only [validStep, MACScheme.sufCmaVqOracle, prfMAC, prfMACOver, id, StateT.run]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte]
-          by_cases hmsg : raw.length = n
-          · simp [hmsg, hskLen, prfOracle]
-          · simp [hmsg, beq_eq_false_iff_ne.mpr hmsg]
-        · simp [hskLen])
-      (adversary n []) ⟨⟨[], false⟩, by simp⟩).symm
-  rw [hlhs, hrhs]
+  rw [← PRF.eval_realExperiment_atLevel_adapt hlen (vqMacToPrfDistinguisher adversary) n]
+  have hrun :
+      ProbComp.eval (PRF.realExperiment (PRF.atLevel family n)
+        ((OracleCodec.bitString n).adapt (vqMacToPrfDistinguisher adversary n []))) =
+        ProbComp.eval (PRF.realExperiment (PRF.atLevel family n)
+          (vqMacToPrfAdversary (fun _ => toBitStringVq n (adversary n [])))) := by
+    simp only [PRF.realExperiment, ProbComp.eval_bind]
+    exact congrArg _ (funext fun key =>
+      eval_adapt_vqMacToPrfDistinguisher_run_pure adversary n (PRF.atLevel family n key))
+  rw [hrun, eval_realExperiment_vqMacToPrfAdversary,
+    ← eval_sufCmaVqGame_prfMAC_eq_vqForgeExperiment hpoly hlen]
 
 private theorem advantage_vqMacToPrfDistinguisher_eq_atLevel
     {family : List Bool → List Bool → List Bool}
@@ -971,20 +933,8 @@ theorem succProbability_sufCmaVqGame_prfMAC_le
         (ProbComp.eval (prfRealGame id family (vqMacToPrfDistinguisher adversary) n))
         (ProbComp.eval (prfIdealGame id id (vqMacToPrfDistinguisher adversary) n)) +
       (Q_v : ℝ≥0) / 2 ^ n := by
-  have hreal_eq :
-      ProbComp.eval ((prfMAC family hpoly).sufCmaVqGame adversary n) =
-        ProbComp.eval
-          (vqForgeExperiment (((), ·) <$> ProbComp.uniform (BitString n))
-            (Signer.ofSign fun k m => pure (PRF.atLevel family n k m))
-            (fun _ k m σ => decide (PRF.atLevel family n k m = σ))
-            (fun _ => toBitStringVq n (adversary n []))) := by
-    rw [← eval_prfRealGame_vqMacToPrfDistinguisher hpoly hlen adversary n,
-      ← PRF.eval_realExperiment_atLevel_adapt hlen (vqMacToPrfDistinguisher adversary) n,
-      ← eval_realExperiment_vqMacToPrfAdversary]
-    simp only [PRF.realExperiment, ProbComp.eval_bind]
-    exact congrArg _ (funext fun key =>
-      eval_adapt_vqMacToPrfDistinguisher_run_pure adversary n (PRF.atLevel family n key))
-  rw [hreal_eq, advantage_vqMacToPrfDistinguisher_eq_atLevel hlen adversary n]
+  rw [eval_sufCmaVqGame_prfMAC_eq_vqForgeExperiment hpoly hlen,
+    advantage_vqMacToPrfDistinguisher_eq_atLevel hlen adversary n]
   refine (succProbability_vqForgeExperiment_prf_le (PRF.atLevel family n) Q_v
     (A := fun _ => toBitStringVq n (adversary n []))
     (isVerificationQueryBounded_toBitStringVq hQv)).trans_eq (congrArg _ ?_)
