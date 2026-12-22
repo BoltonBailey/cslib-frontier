@@ -27,8 +27,8 @@ The tensor square `W ⊗ W = tprod (wState R) (wState R)` lives on `(Fin 2 × Fi
 party's basis by two bits `ab` and give `e_ab` the Hamming weight `a + b` as its level
 (`Cslib.Tensor.wLevel`). Its coefficients are `1` at nine index triples and `0` elsewhere
 (`Cslib.Tensor.tprod_wState_eq_ite_mem`): `e₁₁ ⊗ e₀₀ ⊗ e₀₀` with its two permutations and
-`e₀₀ ⊗ (e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁)` with its two cyclic permutations. Over a nontrivial `R` these
-nine triples are the support; over the zero ring the support is empty.
+`e₀₀ ⊗ (e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁)` with its two cyclic permutations. When `(1 : R) ≠ 0` (that is,
+`R` is nontrivial) these nine triples are the support; over the zero ring the support is empty.
 
 1. **Block structure over every semiring.** For every level triple `s`, the block of
    `W ⊗ W` at `s` is carried onto the block of `CW_2` at `s` by a *level-preserving bijection* of
@@ -38,9 +38,10 @@ nine triples are the support; over the zero ring the support is empty.
    `e₀₁ ⊗ e₁₀ + e₁₀ ⊗ e₀₁`, and the block of `CW_2` is `e₀` times the identity form
    `e₁ ⊗ e₁ + e₂ ⊗ e₂`; exchanging `e₀₁` and `e₁₀` in one of the two level-`1` parties turns the
    first into the second. This is [Singh][Singh2026WRate], Lemma 5.1(1). The lemma gives one
-   block at a time, with bijections that depend on the block: each of the three
-   level-`(0, 1, 1)`-type blocks needs the two level-`1` parties it involves to be matched with
-   opposite orientations, which no single choice for the three parties achieves. In the laser
+   block at a time, with bijections that depend on the block: when `(1 : R) ≠ 0`, each of the
+   three level-`(0, 1, 1)`-type blocks needs the two level-`1` parties it involves to be matched
+   with opposite orientations, which no single choice for the three parties achieves. (Over the
+   zero ring both tensors vanish and every bijection works.) In the laser
    method whole blocks are zeroed out first; when the surviving blocks use disjoint coordinates
    of each party, the separate maps given here for each of them can be assembled into one map on
    their sum. That assembly is not formalized here.
@@ -106,8 +107,8 @@ theorem tprod_wState_apply (R : Type*) [MulZeroOneClass R] (x y z : Fin 2 × Fin
 
 /-- The coefficients of `W ⊗ W` are `1` at the nine triples `e₁₁ ⊗ e₀₀ ⊗ e₀₀`,
 `e₀₀ ⊗ e₁₁ ⊗ e₀₀`, `e₀₀ ⊗ e₀₀ ⊗ e₁₁` and `e₀₀ ⊗ e₀₁ ⊗ e₁₀`, `e₀₀ ⊗ e₁₀ ⊗ e₀₁` with their cyclic
-permutations, and `0` elsewhere. Over a nontrivial `R` these nine triples are the support of
-`W ⊗ W`; over the zero ring the support is empty. -/
+permutations, and `0` elsewhere. When `(1 : R) ≠ 0` (that is, `R` is nontrivial) these nine
+triples are the support of `W ⊗ W`; over the zero ring the support is empty. -/
 theorem tprod_wState_eq_ite_mem (R : Type*) [MulZeroOneClass R] (x y z : Fin 2 × Fin 2) :
     tprod (wState R) (wState R) x y z =
       if (x, y, z) ∈ ({((1, 1), (0, 0), (0, 0)), ((0, 0), (1, 1), (0, 0)),
@@ -157,7 +158,8 @@ carrying the Hamming weight `wLevel` to the level `cwLevel`, that map the block 
 `s` onto the block of `CW_2` at `s`. So the single-term blocks of the two tensors match, and
 each level-`(0, 1, 1)`-type block of `W ⊗ W`, `e₀₀` times the swap form on `⟨e₀₁, e₁₀⟩`, is a
 permuted copy of `e₀` times the identity form `e₁ ⊗ e₁ + e₂ ⊗ e₂`. The bijections depend on
-`s`. -/
+`s`: when `(1 : R) ≠ 0` no single choice serves all three level-`(0, 1, 1)`-type blocks (over the
+zero ring both tensors vanish). -/
 theorem exists_reindex_levelBlock_tprod_wState (R : Type*) [MulZeroOneClass R]
     (s : ℕ × ℕ × ℕ) :
     ∃ e₁ e₂ e₃ : Fin 2 × Fin 2 ≃ Fin (2 + 2),
