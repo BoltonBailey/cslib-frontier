@@ -67,13 +67,18 @@ local notation "‖" x "‖ₒ" => ‖((x : ℝ) : UnitAddCircle)‖
 `(1 + cos (2π 2^ℓ θ)) / 2` and the sine test with probability `(1 - sin (2π 2^ℓ θ)) / 2`, and
 each is repeated `K` times independently, the decoded phase is farther than `2^-(m + 2)` from `θ`
 on the circle with probability at most `4 m exp (-K / 800)`. -/
-theorem phaseDecode_far_le {m K : ℕ} (hm : 0 < m) (hK : 0 < K) (θ : ℝ)
+theorem phaseDecode_far_le {m K : ℕ} (hm : 0 < m) (θ : ℝ)
     (q : Fin m × Bool → PMF Bool)
     (hcos : ∀ ℓ : Fin m, (q (ℓ, false) false).toReal = (1 + cos (2 * π * (2 ^ (ℓ : ℕ) * θ))) / 2)
     (hsin : ∀ ℓ : Fin m, (q (ℓ, true) false).toReal = (1 - sin (2 * π * (2 ^ (ℓ : ℕ) * θ))) / 2) :
     ((pi fun i => pi fun _ : Fin K => q i).toOuterMeasure
       {ω | 1 / 2 ^ (m + 2) < ‖phaseDecode ω - θ‖ₒ}).toReal ≤
       4 * m * exp (-(K : ℝ) / 800) := by
+  rcases Nat.eq_zero_or_pos K with rfl | hK
+  · refine (ENNReal.toReal_mono ENNReal.one_ne_top (toOuterMeasure_le_one _ _)).trans ?_
+    have : (1 : ℝ) ≤ m := Nat.one_le_cast.2 hm
+    simp only [ENNReal.toReal_one, CharP.cast_eq_zero, neg_zero, zero_div, exp_zero, mul_one]
+    linarith
   have h := pi_iid_freq_hoeffding_union hK q (fun _ => false) (γ := 1 / 40) (by norm_num)
   rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool] at h
   have hexp : 2 * ((m * 2 : ℕ) : ℝ) * exp (-2 * (K : ℝ) * (1 / 40) ^ 2) =

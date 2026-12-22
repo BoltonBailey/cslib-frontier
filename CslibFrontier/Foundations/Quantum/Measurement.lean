@@ -36,6 +36,7 @@ query index (`CslibFrontier/Computability/QueryComplexity/Quantum/Search.lean`).
 * `Cslib.Quantum.measureProb_univ`: the outcome probabilities sum to `‖ψ‖²`.
 * `Cslib.Quantum.measureProb_compl`: the outcomes outside a set have the remaining probability.
 * `Cslib.Quantum.measureProb_ket`: a basis state is measured with certainty.
+* `Cslib.Quantum.measureProb_filter_comp`: splitting an event by the value of a readout.
 * `Cslib.Quantum.measureProb_map_sum_orthonormal`: measuring an isometric image of a
   superposition of orthonormal states each measured in `S` with probability `0` or `1`.
 * `Cslib.Quantum.measure_toOuterMeasure_apply`: the measurement probabilities are `measureProb`.
@@ -86,6 +87,21 @@ theorem measureProb_le_measureProb_univ [Fintype ι] (ψ : EuclideanSpace ℂ ι
 theorem measureProb_mono (ψ : EuclideanSpace ℂ ι) {S T : Finset ι} (h : S ⊆ T) :
     measureProb ψ S ≤ measureProb ψ T :=
   sum_le_sum_of_subset_of_nonneg h fun _ _ _ => by positivity
+
+/-- **Splitting by a readout.** The probability of an event that depends only on a readout `f`
+of the outcome is the sum, over the readout values `c` in the event, of the probability that the
+readout is `c`. -/
+theorem measureProb_filter_comp [Fintype ι] {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (ψ : EuclideanSpace ℂ ι) (f : ι → κ) (P : κ → Prop) [DecidablePred P] :
+    measureProb ψ (univ.filter fun x => P (f x)) =
+      ∑ c, if P c then measureProb ψ (univ.filter fun x => f x = c) else 0 := by
+  simp only [measureProb, sum_filter]
+  have hc (c : κ) : (if P c then ∑ x, (if f x = c then ‖ψ.ofLp x‖ ^ 2 else 0) else 0) =
+      ∑ x, if f x = c then (if P c then ‖ψ.ofLp x‖ ^ 2 else 0) else 0 := by
+    split_ifs <;> simp
+  rw [sum_congr rfl fun c _ => hc c, sum_comm]
+  refine sum_congr rfl fun x _ => ?_
+  rw [sum_ite_eq univ (f x), ite_eq_left_iff.2 fun h => absurd (mem_univ _) h]
 
 /-- The outcomes outside `S` have the remaining probability. -/
 theorem measureProb_compl [Fintype ι] [DecidableEq ι] (ψ : EuclideanSpace ℂ ι) (S : Finset ι) :
