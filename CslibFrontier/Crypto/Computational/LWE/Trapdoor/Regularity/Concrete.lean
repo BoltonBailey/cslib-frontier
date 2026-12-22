@@ -209,7 +209,8 @@ private theorem map_fromCols_trapdoorPublicWord_uniform (n mbar w : ℕ) :
     PMF.map_comp]
   rfl
 
-private theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
+/-- Reading a left-block entry `(i, j)` of `trapdoorPublicWord A` recovers `A i (Sum.inl j)`. -/
+theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
     (A : _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)))
     (i : Fin n) (j : Fin mbar) :
     (Cslib.Matrix.binaryEntry (mbar + n * w) w (trapdoorPublicWord A) i.val j.val :
@@ -224,7 +225,9 @@ private theorem binaryEntry_trapdoorPublicWord_inl {n mbar w : ℕ}
   rw [heq]
   rfl
 
-private theorem binaryEntry_trapdoorPublicWord_inr {n mbar w : ℕ}
+/-- Reading a right-block entry `(i, mbar + (c + w * r))` of `trapdoorPublicWord A` recovers
+`A i (Sum.inr (r, c))`. -/
+theorem binaryEntry_trapdoorPublicWord_inr {n mbar w : ℕ}
     (A : _root_.Matrix (Fin n) (Fin mbar ⊕ (Fin n × Fin w)) (ZMod (2 ^ w)))
     (i : Fin n) (r : Fin n) (c : Fin w) :
     (Cslib.Matrix.binaryEntry (mbar + n * w) w (trapdoorPublicWord A) i.val

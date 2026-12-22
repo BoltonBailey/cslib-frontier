@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor
+import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
 import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
@@ -176,6 +177,92 @@ info: 'Cslib.Crypto.LWE.Trapdoor.natAbs_gadgetDecomp_le_one' depends on axioms:
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Crypto.LWE.Trapdoor.natAbs_gadgetDecomp_le_one
+
+private example :
+    let aBarWord : List Bool := [true, false, false, false, true, false]
+    let rMat : List (List ℤ) := [[1, 0, -1], [0, 1, 0]]
+    let hWord : List Bool := [true, false, false]
+    let uWord : List Bool := [true, true, false]
+    Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 1 2 3 aBarWord rMat hWord =
+        [true, false, false, false, true, false,
+         false, false, false, false, false, false, true, false, true] ∧
+      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3 hWord rMat uWord = [1, 1, 1, 1, 0] := by
+  decide
+
+private example :
+    let aBarWord : List Bool := [true, false, false, false, true, false]
+    let rMat : List (List ℤ) := [[1, 0, -1], [0, 1, 0]]
+    let hWord : List Bool := [true, false, false]
+    let bWord : List Bool :=
+      [false, true, true, false, true, false, false, false, false, false, false, false,
+       true, false, false]
+    let out := Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 aBarWord rMat hWord hWord bWord
+    out.secret = [true, false, true] ∧ out.error = [1, 0, 0, 0, 0] := by
+  decide
+
+private example :
+    let Abar : _root_.Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 3)) := fun _ j => if j = 0 then 1 else 2
+    let R : _root_.Matrix (Fin 2) (Fin 1 × Fin 3) ℤ := fun j p =>
+      if j = 0 then (if p.2 = 0 then 1 else if p.2 = 2 then -1 else 0)
+      else (if p.2 = 1 then 1 else 0)
+    let u : Fin 1 → ZMod (2 ^ 3) := fun _ => 3
+    let z := Cslib.Crypto.LWE.Trapdoor.decodePartitionedIntVec 2 1 3
+      (Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 1 2 3
+        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+        (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
+        (Cslib.Crypto.LWE.serializeSecret u))
+    Cslib.Crypto.LWE.Trapdoor.taggedMatrix 3 Abar R 1 *ᵥ (Int.cast ∘ z) = u := by
+  intro Abar R u z
+  dsimp only [z]
+  rw [Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord_canonical,
+    Cslib.Crypto.LWE.Trapdoor.decode_serializePartitionedIntVec]
+  exact Cslib.Crypto.LWE.Trapdoor.taggedMatrix_mulVec_invertSyndrome 3 Abar R (by simp) u
+
+private example :
+    let Abar : _root_.Matrix (Fin 1) (Fin 2) (ZMod (2 ^ 3)) := fun _ j => if j = 0 then 1 else 2
+    let R : _root_.Matrix (Fin 2) (Fin 1 × Fin 3) ℤ := fun j p =>
+      if j = 0 then (if p.2 = 0 then 1 else if p.2 = 2 then -1 else 0)
+      else (if p.2 = 1 then 1 else 0)
+    let s : Fin 1 → ZMod (2 ^ 3) := fun _ => 5
+    let e : Fin 2 ⊕ (Fin 1 × Fin 3) → ℤ := Sum.elim (fun j => if j = 0 then 1 else 0) (fun _ => 0)
+    let b := Cslib.Crypto.LWE.Trapdoor.trapdoorLWE 3
+      (Cslib.Crypto.LWE.Trapdoor.taggedMatrix 3 Abar R 1) s e
+    let out := Cslib.Crypto.LWE.Trapdoor.decodeInvertLWEOut 2 1 3
+      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 1 2 3 (Cslib.Matrix.toBinary Abar)
+        (Cslib.Crypto.LWE.Trapdoor.serializeTrapdoorIntMatrix R)
+        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+        (Cslib.Matrix.toBinary (1 : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 3))))
+        (Cslib.Crypto.LWE.Trapdoor.serializePartitionedZModVec b))
+    out = (s, e) := by
+  intro Abar R s e b out
+  dsimp only [out]
+  rw [Cslib.Crypto.LWE.Trapdoor.invertLWEWord_canonical,
+    Cslib.Crypto.LWE.Trapdoor.decode_serializeInvertLWEOut]
+  refine Cslib.Crypto.LWE.Trapdoor.invertLWE_trapdoorLWE 3 Abar R
+    (H := 1) (Hinv := 1) (by simp) s e ?_ ?_
+  · intro p
+    fin_cases p <;> simp [e, Cslib.Crypto.LWE.Trapdoor.projectedError,
+      _root_.Matrix.vecMul, dotProduct, R]
+  · intro k
+    rcases k with j | p
+    · fin_cases j <;> simp [e]
+    · fin_cases p <;> simp [e]
+
+private example :
+    Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 0 2 3 [] [[1], [0]] [] = [] ∧
+      Cslib.Crypto.LWE.Trapdoor.taggedMatrixWord 1 2 0 [] [[1]] [] = [] ∧
+      Cslib.Crypto.LWE.Trapdoor.invertSyndromeWord 0 0 3 [] [] [] = [] ∧
+      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] []).secret = [] ∧
+      (Cslib.Crypto.LWE.Trapdoor.invertLWEWord 0 0 0 [] [] [] [] []).error = [] := by
+  decide
+
+private example :
+    Cslib.Probability.IsPPTOn Turing.MultiTapeTM.encUnary
+      Cslib.Crypto.LWE.Trapdoor.encGenTrapWord
+      (fun κ => Cslib.Crypto.LWE.Trapdoor.genTrapWord (κ + 1) (2 * κ + 2) (κ + 3) 1 []) := by
+  exact Cslib.Crypto.LWE.Trapdoor.isPPTOn_genTrapWord
+    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    (Turing.MultiTapeTM.ComputableInPolyTime.const [])
 
 end CslibFrontierTests.Crypto.Computational.LWE.Trapdoor
 

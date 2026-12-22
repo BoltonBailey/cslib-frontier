@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -477,42 +477,7 @@ theorem frdMatrixOfCols_nil (w n : ℕ) : frdMatrixOfCols w n [] = 0 := by
   ext i j
   simp [frdMatrixOfCols, frdEntry]
 
-/-! ### Modular word helpers, binary matrix builders, and shared PK builder -/
-
-/-- Subtraction modulo `2 ^ w` on natural representatives. -/
-@[expose] def modSub (w a b : ℕ) : ℕ :=
-  (a % 2 ^ w + (2 ^ w - b % 2 ^ w)) % 2 ^ w
-
-/-- Casting `modSub w a b` to `ZMod (2 ^ w)` equals `(a : ZMod (2 ^ w)) - b`. -/
-theorem natCast_modSub (w a b : ℕ) :
-    (modSub w a b : ZMod (2 ^ w)) = (a : ZMod (2 ^ w)) - (b : ZMod (2 ^ w)) := by
-  have hle : b % 2 ^ w ≤ 2 ^ w := (Nat.mod_lt b (Nat.two_pow_pos w)).le
-  simp only [modSub, ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self]
-  ring
-
-private theorem modSub_eq_val (w a b : ℕ) :
-    modSub w a b = ((a : ZMod (2 ^ w)) - (b : ZMod (2 ^ w))).val := by
-  have hlt : modSub w a b < 2 ^ w := Nat.mod_lt _ (Nat.two_pow_pos w)
-  rw [← natCast_modSub, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
-
-/-- Canonical nonnegative representative of an integer modulo `2 ^ w`. -/
-@[expose] def signedMod (w : ℕ) (z : ℤ) : ℕ :=
-  (z % (2 ^ w : ℤ)).toNat
-
-/-- Casting `signedMod w z` to `ZMod (2 ^ w)` equals `(z : ZMod (2 ^ w))`. -/
-theorem natCast_signedMod (w : ℕ) (z : ℤ) :
-    (signedMod w z : ZMod (2 ^ w)) = (z : ZMod (2 ^ w)) := by
-  rw [signedMod, show (2 : ℤ) ^ w = ((2 ^ w : ℕ) : ℤ) by norm_cast,
-    ZMod.toNat_emod_eq_val, ZMod.natCast_zmod_val]
-
-/-- A `Cslib.Matrix.buildBinary` word equals `Cslib.Matrix.toBinary M` when entry casts agree. -/
-theorem buildBinary_eq_toBinary {rows cols w : ℕ} (f : ℕ → ℕ → ℕ)
-    (M : _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))
-    (hf : ∀ i : Fin rows, ∀ j : Fin cols, (f i.val j.val : ZMod (2 ^ w)) = M i j) :
-    Cslib.Matrix.buildBinary rows cols w f = Cslib.Matrix.toBinary M := by
-  rw [← Cslib.Matrix.toBinary_ofBinary (Cslib.Matrix.length_buildBinary rows cols w f),
-    Cslib.Matrix.ofBinary_buildBinary]
-  exact congrArg Cslib.Matrix.toBinary (Matrix.ext hf)
+/-! ### Binary matrix builders and shared PK builder -/
 
 /-- Reading entry `(0, i)` of a serialized `1 × n` row vector recovers `v i`. -/
 theorem binaryEntry_toBinary_vec {n w : ℕ} (v : Fin n → ZMod (2 ^ w)) (i : Fin n) :
@@ -642,38 +607,6 @@ private theorem getD_listVecMat {n m w : ℕ} (s : List ℕ) (entry : ℕ → �
     _root_.Matrix.vecMul, dotProduct]
   exact Finset.sum_congr rfl fun i _ => congrArg (_ * ·) (hM i k)
 
-private def invertScalarStep (w : ℕ) (bBlock : List ℕ) (acc l : ℕ) : ℕ :=
-  let idx := w - 1 - l
-  acc + (LWE.decodeResidue w (modSub w (bBlock.getD idx 0) (2 ^ idx * acc))).toNat * 2 ^ l
-
-private def invertScalarWord (w : ℕ) (bBlock : List ℕ) : ℕ :=
-  (List.range w).foldl (invertScalarStep w bBlock) 0
-
-private theorem foldl_invertScalarStep_eq (w : ℕ) (bBlock : List ℕ) :
-    ∀ l ≤ w,
-      (List.range l).foldl (invertScalarStep w bBlock) 0 =
-        invertScalarAux w (fun j : Fin w => (bBlock.getD j.val 0 : ZMod (2 ^ w))) l
-  | 0, _ => rfl
-  | l + 1, hl => by
-    have hlt : l < w := Nat.lt_of_succ_le hl
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      foldl_invertScalarStep_eq w bBlock l hlt.le]
-    simp only [invertScalarStep, invertScalarAux, hlt, ↓reduceDIte, modSub_eq_val]
-    push_cast
-    rfl
-
-private theorem foldl_invertScalarStep_lt (w : ℕ) (bBlock : List ℕ) :
-    ∀ l, (List.range l).foldl (invertScalarStep w bBlock) 0 < 2 ^ l
-  | 0 => by simp
-  | l + 1 => by
-    have ih := foldl_invertScalarStep_lt w bBlock l
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, invertScalarStep]
-    have hbit := Bool.toNat_le
-      (LWE.decodeResidue w (modSub w (bBlock.getD (w - 1 - l) 0)
-        (2 ^ (w - 1 - l) * (List.range l).foldl (invertScalarStep w bBlock) 0)))
-    rw [pow_succ, mul_two]
-    nlinarith
-
 private def bhatBlock (n mbar w : ℕ) (rWord ctWord : List Bool) (r : ℕ) : List ℕ :=
   (List.range w).map fun c =>
     (trapdoorMaskSum mbar (n * w) (r * w + c) rWord
@@ -744,8 +677,7 @@ private theorem recoverSecretWord_eq {n mbar w : ℕ} (hInvCols : List (List ℕ
   rw [recoverSecretWord, getD_listVecMat _ _ (frdMatrixOfCols w n hInvCols) (fun _ _ => rfl),
     invertLWESecret, _root_.Matrix.vecMul, _root_.Matrix.vecMul, dotProduct, dotProduct]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [List.getD_map_range _ _ i.isLt, invertScalarWord, foldl_invertScalarStep_eq w _ w le_rfl,
-    ← invertScalar]
+  rw [List.getD_map_range _ _ i.isLt, invertScalarWord_eq, ← invertScalar]
   refine congrArg (· * _) (congrArg (invertScalar w) (funext fun c => ?_))
   rw [bhatBlock, List.getD_map_range _ _ c.isLt, trapdoorTransform_map_intCast,
     _root_.Matrix.vecMul_fromRows, _root_.Matrix.vecMul_one]
@@ -913,16 +845,6 @@ theorem computableInPolyTime_isValidTagWord {n : α → ℕ} {tagWord : α → L
   unfold isValidTagWord
   realize_ppt
 
-/-- `signedMod` is computable in polynomial time. -/
-@[scoped fun_prop]
-theorem computableInPolyTime_signedMod {w : α → ℕ} {z : α → ℤ}
-    (hw : ComputableInPolyTime w encIn encUnary) (hz : ComputableInPolyTime z encIn encIntBin) :
-    ComputableInPolyTime (fun x => signedMod (w x) (z x)) encIn encNat := by
-  have _ := ComputableInPolyTime.intBin_natCast
-  unfold signedMod
-  simp only [show ∀ k : ℕ, (2 : ℤ) ^ k = ((2 ^ k : ℕ) : ℤ) from fun k => by norm_cast]
-  realize_ppt
-
 /-- `frdEntry` is computable in polynomial time. -/
 @[scoped fun_prop]
 theorem computableInPolyTime_frdEntry {cols : α → List (List ℕ)} {i j : α → ℕ}
@@ -940,13 +862,6 @@ theorem computableInPolyTime_frdCols {w : α → ℕ} {fl c : α → List ℕ}
     ComputableInPolyTime (fun a => frdCols (w a) (fl a) (c a))
       encIn (encList (encList encNat)) := by
   realize_ppt [frdCols]
-
-/-- `modSub` is computable in polynomial time. -/
-@[scoped fun_prop]
-theorem computableInPolyTime_modSub {w a b : α → ℕ} (hw : ComputableInPolyTime w encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encNat) :
-    ComputableInPolyTime (fun x => modSub (w x) (a x) (b x)) encIn encNat := by
-  realize_ppt [modSub]
 
 @[local fun_prop]
 private theorem computableInPolyTime_isShortResidue {w B v : α → ℕ}
@@ -969,25 +884,6 @@ theorem computableInPolyTime_pkBuildWord {n mbar w : α → ℕ} {h0Cols : α �
       (fun a => pkBuildWord (n a) (mbar a) (w a) (h0Cols a) (uvecWord a) (aBarWord a) (rWord a))
       encIn encBits := by
   realize_ppt [pkBuildWord, trapdoorMaskSum, pkCols]
-
-@[local fun_prop]
-private theorem computableInPolyTime_invertScalarWord {w : α → ℕ} {bBlock : α → List ℕ}
-    (hw : ComputableInPolyTime w encIn encUnary)
-    (hb : ComputableInPolyTime bBlock encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => invertScalarWord (w x) (bBlock x)) encIn encNat := by
-  have hstep : ComputableInPolyTime
-      (fun (((w, bBlock), acc), l) => invertScalarStep w bBlock acc l)
-      (encProd (encProd (encProd encUnary (encList encNat)) encNat) encUnary) encNat := by
-    realize_ppt [invertScalarStep]
-  exact ComputableInPolyTime.foldlWith (encA := encUnary) (encB := encNat)
-    (encL := encList encUnary) (encP := encProd encUnary (encList encNat))
-    (par := fun x => (w x, bBlock x)) (list := fun x => List.range (w x)) (init := fun _ => 0)
-    (step := fun par acc l => invertScalarStep par.1 par.2 acc l)
-    (hw.prod hb) (ComputableInPolyTime.range.comp hw) (ComputableInPolyTime.const 0) hstep
-    (B := w) hw.polyBounded fun x i hi => by
-      have hiw : i ≤ w x := by simpa using hi
-      rw [List.take_range, Nat.min_eq_left hiw, encNat_apply, Nat.size_eq_bits_len]
-      exact (Nat.size_le.mpr (foldl_invertScalarStep_lt (w x) (bBlock x) i)).trans hiw
 
 /-- `wordDecryptWithCore` is computable in deterministic polynomial time. -/
 @[scoped fun_prop]
