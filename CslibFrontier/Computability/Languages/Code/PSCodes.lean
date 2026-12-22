@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Hierarchy
 public import CslibFrontier.Computability.Languages.Code.NCodes
+public import CslibFrontier.Foundations.Combinatorics.Words.Power
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Foundations.Combinatorics.Words.Conjugacy
 import CslibFrontier.Computability.Languages.SardinasPatterson
 
 /-!
@@ -55,6 +57,11 @@ introduced for the printed one.
 * `Cslib.Language.isNPSCode_three_iff`: a language is a `3`-ps-code iff it is a `2`-ps-code with
   no three distinct words `u, v, w` such that `u, v` are prefix-comparable and `v, w` are
   suffix-comparable (condition `(C_{g-3-ps})` as printed).
+* `Cslib.Language.isNPSCode_two_iff_forall_wordPow`: a language is a `2`-ps-code iff it contains
+  no two words `(ab)ᵏa` and `(ab)ᵏ⁺¹a` with `ab` nonempty.
+* `Cslib.Language.isNPSCode_three_iff_forall_append`: a language is a `3`-ps-code iff it is a
+  `2`-ps-code avoiding two explicit patterns on three words (this formalization's own
+  characterization, used to decide the property for regular languages).
 * `Cslib.Language.IsNPSCode.isNCode`: every `n`-ps-code of nonempty words is an `n`-code.
 * `Cslib.Language.IsNPSCode.two_anticommutative`: every `2`-ps-code satisfies anti-commutativity
   `u ++ v = v ++ u → u = v` (condition `(C_ac)`).
@@ -260,6 +267,112 @@ theorem isNPSCode_three_iff {L : Set (List α)} :
     · exact key y (hF hy) y' (hF hx) x' (hF hx') (Ne.symm hne) (Ne.symm hne') (Or.inr hxy)
         (Or.inr hxy')
     · exact key x (hF hx) y' (hF hy) x' (hF hx') hne (Ne.symm hne') (Or.inl hxy) (Or.inr hxy')
+
+/-- In a `3`-ps-code, no word `v` has a distinct word `u` comparable with it in the prefix order
+and a distinct word `w` comparable with it in the suffix order. Unlike `isNPSCode_three_iff`,
+`u ≠ w` is not assumed. -/
+private theorem IsNPSCode.three_false {L : Set (List α)} (h : IsNPSCode 3 L) {u v w : List α}
+    (hu : u ∈ L) (hv : v ∈ L) (hw : w ∈ L) (huv : u ≠ v) (hvw : v ≠ w)
+    (hp : u <+: v ∨ v <+: u) (hs : v <:+ w ∨ w <:+ v) : False := by
+  obtain ⟨h2, h3⟩ := isNPSCode_three_iff.mp h
+  by_cases huw : u = w
+  · subst huw
+    exact h2.not_prefix_comparable_and_suffix_comparable hu hv huv hp hs.symm
+  · exact h3 u hu v hv w hw huv hvw huw hp hs
+
+/-- **[JurgensenKonstantinidis1997, §6, condition `(C_d)`, p. 551]** A language is a `2`-ps-code
+iff it contains no two words `(ab)ᵏa` and `(ab)ᵏ⁺¹a` with `ab` nonempty. By Lyndon's theorem
+(`Cslib.Combinatorics.Words.exists_of_append_eq_append`), these are exactly the pairs `u ≠ v`
+with `v = ux = yu` of condition `(C_d)` (`isNPSCode_two_iff`). -/
+theorem isNPSCode_two_iff_forall_wordPow {L : Set (List α)} :
+    IsNPSCode 2 L ↔ ∀ a b : List α, a ++ b ≠ [] → ∀ k : ℕ,
+      Combinatorics.Words.wordPow (a ++ b) k ++ a ∈ L →
+        Combinatorics.Words.wordPow (a ++ b) (k + 1) ++ a ∉ L := by
+  rw [isNPSCode_two_iff]
+  constructor
+  · intro h a b hab k hu hv
+    have heq := h _ hu _ hv ⟨b ++ a, by rw [Combinatorics.Words.wordPow_succ]; simp⟩
+      ⟨a ++ b, by rw [Combinatorics.Words.wordPow_succ']; simp⟩
+    rw [Combinatorics.Words.wordPow_succ] at heq
+    have := congrArg List.length heq
+    have hpos := List.length_pos_iff.mpr hab
+    simp only [List.length_append] at this hpos
+    omega
+  · rintro h u hu v hv ⟨x, rfl⟩ ⟨y, hy⟩
+    by_contra hne
+    have hy0 : y ≠ [] := by
+      rintro rfl
+      simp only [List.nil_append] at hy
+      exact hne hy
+    obtain ⟨a, b, k, rfl, rfl, rfl⟩ := Combinatorics.Words.exists_of_append_eq_append hy0 hy
+    refine h a b hy0 k hu ?_
+    rw [Combinatorics.Words.wordPow_succ]
+    simpa only [List.append_assoc] using hv
+
+/-- **[JurgensenKonstantinidis1997, §6, p. 551]** A language is a `3`-ps-code iff it is a
+`2`-ps-code and no words `x, y, z` show one of the following patterns:
+
+* `x`, `z` and `xyz` lie in `L`, where `xy` and `yz` are nonempty (`x` is a proper prefix and `z`
+  a proper suffix of `xyz`);
+* `x`, `z` are nonempty and three of the four words `y`, `xy`, `yz`, `xyz` lie in `L`.
+
+Each pattern exhibits a word `v ∈ L` with a distinct word of `L` comparable with it in the prefix
+order and another distinct word of `L` comparable with it in the suffix order, which is the
+condition of `isNPSCode_three_iff`; conversely, every such triple has one of these shapes. This
+characterization is this formalization's own; it underlies the decision procedure for regular
+languages. -/
+theorem isNPSCode_three_iff_forall_append {L : Set (List α)} :
+    IsNPSCode 3 L ↔ IsNPSCode 2 L ∧ ∀ x y z : List α,
+      (x ++ y ≠ [] → y ++ z ≠ [] → x ∈ L → z ∈ L → x ++ y ++ z ∉ L) ∧
+      (x ≠ [] → z ≠ [] → y ∈ L → x ++ y ++ z ∈ L → x ++ y ∉ L ∧ y ++ z ∉ L) ∧
+      (x ≠ [] → z ≠ [] → x ++ y ∈ L → y ++ z ∈ L → y ∉ L ∧ x ++ y ++ z ∉ L) := by
+  have hl : ∀ {s t : List α}, s.length ≠ t.length → s ≠ t := fun h e => h (congrArg _ e)
+  constructor
+  · intro h
+    refine ⟨h.of_le (by omega), fun x y z => ⟨fun hxy hyz hx hz hv => ?_,
+      fun hx hz hy hv => ?_, fun hx hz hu hw => ?_⟩⟩
+    · have h1 := List.length_pos_iff.mpr hxy
+      have h2 := List.length_pos_iff.mpr hyz
+      simp only [List.length_append] at h1 h2
+      exact h.three_false hx hv hz (hl (by simp only [List.length_append]; omega))
+        (hl (by simp only [List.length_append]; omega)) (Or.inl ⟨y ++ z, by simp⟩)
+        (Or.inr ⟨x ++ y, by simp⟩)
+    · have h1 := List.length_pos_iff.mpr hx
+      have h2 := List.length_pos_iff.mpr hz
+      refine ⟨fun hu => ?_, fun hu => ?_⟩
+      · exact h.three_false hv hu hy (hl (by simp only [List.length_append]; omega))
+          (hl (by simp only [List.length_append]; omega)) (Or.inr ⟨z, by simp⟩)
+          (Or.inr ⟨x, rfl⟩)
+      · exact h.three_false hy hu hv (hl (by simp only [List.length_append]; omega))
+          (hl (by simp only [List.length_append]; omega)) (Or.inl ⟨z, rfl⟩)
+          (Or.inl ⟨x, by simp⟩)
+    · have h1 := List.length_pos_iff.mpr hx
+      have h2 := List.length_pos_iff.mpr hz
+      refine ⟨fun hy => ?_, fun hv => ?_⟩
+      · exact h.three_false hw hy hu (hl (by simp only [List.length_append]; omega))
+          (hl (by simp only [List.length_append]; omega)) (Or.inr ⟨z, rfl⟩)
+          (Or.inl ⟨x, rfl⟩)
+      · exact h.three_false hu hv hw (hl (by simp only [List.length_append]; omega))
+          (hl (by simp only [List.length_append]; omega)) (Or.inl ⟨z, by simp⟩)
+          (Or.inr ⟨x, by simp⟩)
+  · rintro ⟨h2, h⟩
+    refine isNPSCode_three_iff.mpr ⟨h2, fun u hu v hv w hw huv hvw _ hp hs => ?_⟩
+    rcases hp with ⟨t, rfl⟩ | ⟨t, rfl⟩
+    · have ht : t ≠ [] := by rintro rfl; simp at huv
+      rcases hs with ⟨s, rfl⟩ | ⟨s, hs⟩
+      · have hs0 : s ≠ [] := by rintro rfl; simp at hvw
+        exact ((h s u t).2.1 hs0 ht hu (by simpa using hw)).2 hv
+      · have hs0 : s ≠ [] := by rintro rfl; simp at hs; exact hvw hs.symm
+        rcases List.append_eq_append_iff.mp hs.symm with ⟨a, rfl, rfl⟩ | ⟨c, rfl, rfl⟩
+        · exact (h u a w).1 (by simpa using hs0) (by simpa using ht) hu hw
+            (by simpa using hv)
+        · exact ((h s c t).2.2 hs0 ht hu hw).2 (by simpa using hv)
+    · have ht : t ≠ [] := by rintro rfl; simp at huv
+      rcases hs with ⟨s, rfl⟩ | ⟨s, rfl⟩
+      · have hs0 : s ≠ [] := by rintro rfl; simp at hvw
+        exact ((h s v t).2.2 hs0 ht hw hu).1 hv
+      · have hs0 : s ≠ [] := by rintro rfl; simp at hvw
+        exact ((h s w t).2.1 hs0 ht hw (by simpa using hu)).1 hv
 
 /-- **[JurgensenKonstantinidis1997, §6, p. 551]** Every `n`-ps-code of nonempty words is an
 `n`-code: each of its subsets with at most `n` elements is prefix-free or suffix-free, hence a code.

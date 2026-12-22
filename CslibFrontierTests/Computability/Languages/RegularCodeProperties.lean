@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
+meta import CslibFrontier.Computability.Languages.Code.RegularPSCodes
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 
@@ -21,7 +22,7 @@ meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 # Executable checks for the regular-language code-property decision procedures
 
 Runs the decision procedures of `CslibFrontier.Computability.Languages.Code.RegularOutfix`,
-`RegularSemaphore`, `RegularSolid`, `RegularIntercode` and `RegularFinite`
+`RegularSemaphore`, `RegularSolid`, `RegularIntercode`, `RegularPSCodes` and `RegularFinite`
 (Jürgensen–Konstantinidis, Table 9.1) on
 small DFAs over `Bool`: one accepting `0*1`, a right semaphore code that is neither s-infix nor
 solid; one accepting `{1}`, which is solid and uniform but not a semaphore code; one accepting
@@ -31,6 +32,9 @@ and not an intercode of any index (`(01)ⁿ⁺¹ = 0 (10)ⁿ 1`); and one accept
 intercode of index `2` that is not comma-free; and one accepting `{01, 0010}`, an outfix code
 that is not a `p₂`-, `s₂`-, `i₂`- or `o₂`-code (`0010 = 0·0·1·0`). The `n`-code procedure for
 finite languages runs on `{0, 01, 10}`, a `2`-code that is not a `3`-code (`0·10 = 01·0`).
+The `2`- and `3`-ps-code procedures run on `0⁺` and `{0, 010}` (not `2`-ps-codes), on `0⁺1⁺` and
+`{0, 01, 10}` (`2`-ps-codes that are not `3`-ps-codes), on `{00, 001, 11, 011}` (a `3`-ps-code
+that is not a `4`-ps-code) and on the prefix code `0*1`.
 -/
 
 set_option linter.privateModule false
@@ -163,5 +167,50 @@ instance : DecidablePred (· ∈ zeroOneOrWord.accept) :=
   Set (List Bool)))
 #guard !decide (IsNCode 3 (({[false], [false, true], [true, false]} : Finset (List Bool)) :
   Set (List Bool)))
+
+/-- A DFA for `0⁺`: state `1` accepts and reads zeros, `2` is a sink. -/
+def zeroPlus : DFA Bool (Fin 3) :=
+  ⟨fun q b => if !b ∧ q ≠ 2 then 1 else 2, 0, {1}⟩
+
+instance : DecidablePred (· ∈ zeroPlus.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1))
+
+/-- A DFA for `{0, 010}`: states `1`–`3` are `0`, `01`, `010`, and `4` is a sink. -/
+def zeroOrZeroOneZero : DFA Bool (Fin 5) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 1, true => 2 | 2, false => 3 | _, _ => 4, 0, {1, 3}⟩
+
+instance : DecidablePred (· ∈ zeroOrZeroOneZero.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 1 ∨ q = 3))
+
+/-- A DFA for `0⁺1⁺`: state `1` reads zeros, `2` accepts and reads ones, `3` is a sink. -/
+def zeroPlusOnePlus : DFA Bool (Fin 4) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 1, false => 1 | 1, true => 2 | 2, true => 2 | _, _ => 3, 0, {2}⟩
+
+instance : DecidablePred (· ∈ zeroPlusOnePlus.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2))
+
+/-- A DFA for `{00, 001, 11, 011}`: states `1`–`7` are `0`, `00`, `001`, `1`, `11`, `01`,
+`011`, and `8` is a sink. -/
+def threePSWord : DFA Bool (Fin 9) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 0, true => 4 | 1, false => 2 | 1, true => 6 | 2, true => 3
+    | 4, true => 5 | 6, true => 7 | _, _ => 8, 0, {2, 3, 5, 7}⟩
+
+instance : DecidablePred (· ∈ threePSWord.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2 ∨ q = 3 ∨ q = 5 ∨ q = 7))
+
+#guard !decide (IsNPSCode 2 zeroPlus.accepts)
+#guard !decide (IsNPSCode 3 zeroPlus.accepts)
+#guard !decide (IsNPSCode 2 zeroOrZeroOneZero.accepts)
+#guard decide (IsNPSCode 2 zeroPlusOnePlus.accepts)
+#guard !decide (IsNPSCode 3 zeroPlusOnePlus.accepts)
+#guard decide (IsNPSCode 2 zeroOneTen.accepts)
+#guard !decide (IsNPSCode 3 zeroOneTen.accepts)
+#guard decide (IsNPSCode 3 threePSWord.accepts)
+#guard !decide (IsNPSCode 4 threePSWord.accepts)
+#guard decide (IsNPSCode 2 zeroStarOne.accepts)
+#guard decide (IsNPSCode 3 zeroStarOne.accepts)
 
 end CslibFrontierTests.RegularCodeProperties
