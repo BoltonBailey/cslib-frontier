@@ -46,7 +46,8 @@ open BinaryChoice Jobs PublicControl
 /-- The extra address receives a zero read at every slot without a native memory operation. -/
 @[expose] def idleProbe (w : ℕ) : Probe := .read (2 ^ w) 0
 
-private theorem highBits_list {w : ℕ} (v : Fin (2 ^ w)) :
+/-- The high-bit-first wire order reverses the little-endian encoding of a bounded value. -/
+theorem highBits_list {w : ℕ} (v : Fin (2 ^ w)) :
     (BitString.lowBits w v.val).reverse = List.ofFn (BitString.highBits w v) := by
   rw [BitString.lowBits_eq_ofFn_equivFin_symm, Cslib.ForMathlib.List.reverse_ofFn]
   congr 1 with i : 1
