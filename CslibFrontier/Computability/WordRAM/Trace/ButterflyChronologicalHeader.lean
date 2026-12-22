@@ -69,7 +69,7 @@ theorem exec {m k : ℕ} (base : ℕ) (mem : ℕ → ℕ)
   · exact (Data.extend_regs_of_eq (Fin.natAdd_injective 8 8) c _ _ _ rfl).trans hv
 
 /-- A column of the chronological prefix is the corresponding addressed physical word. -/
-private theorem block_read {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
+theorem block_read {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) (j : Fin (r + 2)) :
     PackedFieldScan.bits mem (base + j.val * k) k =
