@@ -1,0 +1,219 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Algorithms.ShortestPaths.Potential
+public import CslibFrontier.Foundations.Computability.WordRewrite
+public import Mathlib.Algebra.Order.Group.Defs
+public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
+public import Mathlib.Data.Set.Function
+public import Mathlib.Logic.Relation
+
+/-!
+# Simple temporal networks with uncertainty
+
+A simple temporal network with uncertainty (STNU) is a simple temporal network some of whose
+time-points are not chosen by the agent: a *contingent link* from an activation `A` to a contingent
+time-point `C` takes a duration between two bounds, and the agent observes it when `C` happens. The
+network is *dynamically controllable* if the other, *executable*, time-points can be executed so
+that every requirement is met whatever the durations turn out to be, each decision depending only
+on what was observed before it.
+
+This module holds the definitions: the network (`STNU`), strategies and dynamic controllability,
+the labelled distance graph, the edge-generation rules, and semi-reducible negative loops
+(`STNU.HasSRNLoop`). `STNU.isDynamicallyControllable_iff_not_hasSRNLoop`, in `Controllability`, says
+that the two notions are complementary.
+
+## Relation to the source
+
+The definitions are those of [Hunsberger2016][Hunsberger2016]: Definition 4 (`STNU`,
+`STNU.WellFormed`), 5 (`STNU.IsSituation`), 8 and 9 (`STNU.IsViable`), 10 (`STNU.history`), 11
+(`STNU.IsDynamic`), 12 (`STNU.IsDynamicallyControllable`) and 24 (`STNU.HasEdge`), Table 1
+(`STNU.Rule`), and Definitions 25 (`STNU.Transforms`), 27 (`STNU.IsSemiReducible`) and 28
+(`STNU.HasSRNLoop`). They differ as follows.
+
+* Times and bounds lie in a linearly ordered commutative group instead of the reals.
+* The bounds of a link may be equal, where the source has `x < y`.
+* There may be no time-points at all.
+* The requirements are a matrix, so there is one bound for each ordered pair of time-points, and
+  `⊤` where there is none.
+* `STNU.Rule` does not ask that a lower-case edge be the edge of its link, or that the upper-case
+  edge in label removal end at the activation of its link. On a path that comes from the graph of
+  the network both always hold, since lower-case edges are never generated and a generated
+  upper-case edge keeps its target. So this makes no difference to `STNU.HasSRNLoop`.
+* The agent reacts strictly after what it observes, as in the source. Instantaneous reaction, for
+  which the rules have other side conditions, is not treated.
+
+## References
+
+* [Hunsberger, *Efficient execution of dynamically controllable simple temporal networks with
+  uncertainty*][Hunsberger2016], Section 2.
+-/
+
+@[expose] public section
+
+namespace Cslib.Algorithms.TemporalNetworks
+
+open Cslib.Algorithms.ShortestPaths
+
+/-- A simple temporal network with uncertainty (STNU). -/
+structure STNU (V K G : Type*) where
+  /-- The requirements, as a distance matrix: `req i j = w` is the constraint `t j ≤ t i + w`,
+  and `⊤` constrains nothing. -/
+  req : V → V → WithTop G
+  /-- The activation time-point of a contingent link. -/
+  act : K → V
+  /-- The contingent time-point of a contingent link. -/
+  tgt : K → V
+  /-- The least duration of a contingent link. -/
+  lower : K → G
+  /-- The greatest duration of a contingent link. -/
+  upper : K → G
+
+namespace STNU
+
+variable {V K G : Type*}
+
+/-- A time-point that ends a contingent link. The others are *executable*. -/
+def IsContingent (N : STNU V K G) (x : V) : Prop := ∃ k, N.tgt k = x
+
+/-- Durations are positive, their bounds are in order, and distinct links have distinct
+contingent time-points. The activation of a link may itself be contingent. -/
+structure WellFormed [Zero G] [Preorder G] (N : STNU V K G) : Prop where
+  lower_pos : ∀ k, 0 < N.lower k
+  lower_le_upper : ∀ k, N.lower k ≤ N.upper k
+  tgt_injective : Function.Injective N.tgt
+
+/-! ### Dynamic controllability -/
+
+/-- A situation gives every contingent link a duration within its bounds. -/
+def IsSituation [LE G] (N : STNU V K G) (ω : K → G) : Prop :=
+  ∀ k, N.lower k ≤ ω k ∧ ω k ≤ N.upper k
+
+/-- A strategy assigns a schedule to each situation. This one is *viable*: its schedules give
+every contingent link its duration and meet every requirement. -/
+structure IsViable [Add G] [LE G] (N : STNU V K G) (σ : (K → G) → V → G) : Prop where
+  follows : ∀ ω, N.IsSituation ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + ω k
+  meets : ∀ ω, N.IsSituation ω → ∀ i j, (σ ω j : WithTop G) ≤ σ ω i + N.req i j
+
+/-- The durations observed before time `t` in a schedule: those of the links that end
+before `t`. -/
+def history [Sub G] [LT G] (N : STNU V K G) (s : V → G) (t : G) : Set (K × G) :=
+  {p | s (N.tgt p.1) < t ∧ s (N.tgt p.1) - s (N.act p.1) = p.2}
+
+/-- A strategy is *dynamic* if the time it gives an executable time-point depends only on the
+durations observed before that time. -/
+def IsDynamic [Sub G] [LE G] [LT G] (N : STNU V K G) (σ : (K → G) → V → G) : Prop :=
+  ∀ ω₁ ω₂, N.IsSituation ω₁ → N.IsSituation ω₂ → ∀ x, ¬ N.IsContingent x →
+    N.history (σ ω₁) (σ ω₁ x) = N.history (σ ω₂) (σ ω₁ x) → σ ω₁ x = σ ω₂ x
+
+/-- A network is *dynamically controllable* if it has a viable dynamic strategy. -/
+def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) : Prop :=
+  ∃ σ, N.IsViable σ ∧ N.IsDynamic σ
+
+/-! ### The labelled distance graph -/
+
+/-- The label of an edge: none, or the lower-case or upper-case label of a contingent link. -/
+inductive Label (K : Type*)
+  /-- An ordinary edge. -/
+  | ordinary
+  /-- A lower-case edge: the link `k` may take its least duration. -/
+  | lower (k : K)
+  /-- An upper-case edge: the link `k` may take its greatest duration. -/
+  | upper (k : K)
+
+/-- A labelled edge. -/
+structure Edge (V K G : Type*) where
+  /-- The source. -/
+  src : V
+  /-- The label. -/
+  label : Label K
+  /-- The length. -/
+  weight : G
+  /-- The target. -/
+  dst : V
+
+/-- All labelled edges, as a graph. -/
+def edgeGraph (V K G : Type*) : ArcGraph V (Edge V K G) G := ⟨Edge.src, Edge.dst, Edge.weight⟩
+
+/-- The edges of the graph of a network: one for each requirement, and for each contingent link
+from `A` to `C` with bounds `x` and `y` a lower-case edge `A → C` of length `x` and an upper-case
+edge `C → A` of length `-y`. -/
+inductive HasEdge [Neg G] (N : STNU V K G) : Edge V K G → Prop
+  | requirement {i j : V} {w : G} (h : N.req i j = w) : N.HasEdge ⟨i, .ordinary, w, j⟩
+  | lower (k : K) : N.HasEdge ⟨N.act k, .lower k, N.lower k, N.tgt k⟩
+  | upper (k : K) : N.HasEdge ⟨N.tgt k, .upper k, -N.upper k, N.act k⟩
+
+/-- The edge-generation rules: `N.Rule es e` if the consecutive edges `es` generate `e`. -/
+inductive Rule [AddGroup G] [LE G] (N : STNU V K G) : List (Edge V K G) → Edge V K G → Prop
+  | noCase (d e f : V) (v w : G) :
+      N.Rule [⟨d, .ordinary, v, e⟩, ⟨e, .ordinary, w, f⟩] ⟨d, .ordinary, v + w, f⟩
+  | upperCase (d e f : V) (v w : G) (k : K) (hd : d ≠ N.tgt k) :
+      N.Rule [⟨d, .ordinary, v, e⟩, ⟨e, .upper k, w, f⟩] ⟨d, .upper k, v + w, f⟩
+  | lowerCase (a c f : V) (v w : G) (k : K) (hw : w ≤ 0) (hf : c ≠ f) :
+      N.Rule [⟨a, .lower k, v, c⟩, ⟨c, .ordinary, w, f⟩] ⟨a, .ordinary, v + w, f⟩
+  | crossCase (a c f : V) (v w : G) (k j : K) (hw : w ≤ 0) (hj : N.tgt j ≠ c) (hf : c ≠ f) :
+      N.Rule [⟨a, .lower k, v, c⟩, ⟨c, .upper j, w, f⟩] ⟨a, .upper j, v + w, f⟩
+  | labelRemoval (d a : V) (z : G) (k : K) (hz : -N.lower k ≤ z) :
+      N.Rule [⟨d, .upper k, z, a⟩] ⟨d, .ordinary, z, a⟩
+
+/-- One transformation of a path: some consecutive edges are replaced by the edge that they
+generate. This is one step of word rewriting, with the edge-generation rules as its rules. -/
+def Transforms [AddGroup G] [LE G] (N : STNU V K G) :
+    List (Edge V K G) → List (Edge V K G) → Prop :=
+  PostCorrespondence.Rewrites fun d => ∃ e, d.bottom = [e] ∧ N.Rule d.top e
+
+/-- A path is *semi-reducible* if it transforms into a path without lower-case edges. -/
+def IsSemiReducible [AddGroup G] [LE G] (N : STNU V K G) (es : List (Edge V K G)) : Prop :=
+  ∃ es', Relation.ReflTransGen N.Transforms es es' ∧ ∀ e ∈ es', ∀ k, e.label ≠ .lower k
+
+/-- The graph of the network has a semi-reducible loop of negative length. -/
+def HasSRNLoop [AddCommGroup G] [LT G] [LE G] (N : STNU V K G) : Prop :=
+  ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es ∧
+    (edgeGraph V K G).walkWeight es < 0
+
+section
+
+variable [AddCommGroup G] [LE G] {N : STNU V K G}
+
+/-- In a viable strategy, the durations observed are those of the situation. -/
+theorem IsViable.mem_history [LT G] {σ : (K → G) → V → G} (h : N.IsViable σ) {ω : K → G}
+    (hω : N.IsSituation ω) {k : K} {d t : G} :
+    (k, d) ∈ N.history (σ ω) t ↔ σ ω (N.tgt k) < t ∧ ω k = d := by
+  simp [history, h.follows ω hω k]
+
+/-- Rules preserve the endpoints and the length of a path. -/
+private theorem Rule.isWalk {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rule es e) {u v : V}
+    {bs : List (Edge V K G)} (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v (es ++ bs)) :
+    (edgeGraph V K G).IsWalk (fun _ => True) u v (e :: bs) ∧
+      (edgeGraph V K G).walkWeight es = e.weight := by
+  cases h <;>
+    simp_all [ArcGraph.IsWalk, ArcGraph.walkWeight, edgeGraph]
+
+/-- Transformations preserve the endpoints and the length of a path. -/
+theorem Transforms.isWalk {es es' : List (Edge V K G)} (h : N.Transforms es es') {u v : V}
+    (hw : (edgeGraph V K G).IsWalk (fun _ => True) u v es) :
+    (edgeGraph V K G).IsWalk (fun _ => True) u v es' ∧
+      (edgeGraph V K G).walkWeight es' = (edgeGraph V K G).walkWeight es := by
+  obtain ⟨as, ⟨es, _⟩, bs, ⟨e, rfl, hr⟩, rfl, rfl⟩ := h
+  simp only [List.append_assoc, List.singleton_append] at hw hr ⊢
+  induction as generalizing u with
+  | nil =>
+    have := hr.isWalk hw
+    exact ⟨this.1, by simp only [List.nil_append, ArcGraph.walkWeight_append,
+      ArcGraph.walkWeight_cons, this.2]; rfl⟩
+  | cons a as ih =>
+    obtain ⟨h1, h2, h3⟩ := hw
+    have := ih h3
+    exact ⟨⟨h1, h2, this.1⟩, by simpa using this.2⟩
+
+end
+
+end STNU
+
+end Cslib.Algorithms.TemporalNetworks

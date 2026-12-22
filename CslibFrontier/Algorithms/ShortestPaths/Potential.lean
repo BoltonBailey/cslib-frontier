@@ -143,6 +143,13 @@ theorem IsWalk.mem {G : ArcGraph V E W} {p : E → Prop} {u v : V} :
   | _ :: _, ⟨_, hp, hr⟩, a, ha =>
     (List.mem_cons.mp ha).elim (fun h => h ▸ hp) (hr.mem a)
 
+/-- A walk whose arcs satisfy `q` is a walk along `q`. -/
+theorem IsWalk.mono {G : ArcGraph V E W} {p q : E → Prop} {v : V} :
+    ∀ {u : V} {arcs : List E}, G.IsWalk p u v arcs → (∀ a ∈ arcs, q a) → G.IsWalk q u v arcs
+  | _, [], h, _ => h
+  | _, _ :: _, ⟨h, _, hr⟩, hq => ⟨h, hq _ List.mem_cons_self,
+      hr.mono fun a ha => hq a (List.mem_cons_of_mem _ ha)⟩
+
 /-- Two walks that meet form a walk. -/
 theorem IsWalk.append {G : ArcGraph V E W} {p : E → Prop} {u v w : V} :
     ∀ {as bs : List E}, G.IsWalk p u v as → G.IsWalk p v w bs → G.IsWalk p u w (as ++ bs)
