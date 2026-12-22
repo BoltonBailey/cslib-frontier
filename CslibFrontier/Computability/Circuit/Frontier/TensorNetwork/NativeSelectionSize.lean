@@ -48,8 +48,7 @@ theorem selectionSize_le {d : ℕ} (degree : ∀ j ∈ T.degrees, 2 ^ j ≤ d)
     let suffix := T.inputLanes r k
     let volume := n * 2 ^ laneBits T.port suffix T.degrees
     let child := T.nextBases n * 2 ^ suffix
-    have half : child * 2 ≤ volume :=
-      (Nat.mul_le_mul_left child factor).trans_eq (T.positions_eq n suffix).symm
+    have half : child * 2 ≤ volume := T.twice_output_le factor n suffix
     have first : guessRows T.port suffix T.degrees n * 8 ≤ volume * (8 * d) := by
       apply (Nat.mul_le_mul_right 8 (guessRows_le T.port suffix n d T.degrees degree)).trans_eq
       dsimp only [volume]

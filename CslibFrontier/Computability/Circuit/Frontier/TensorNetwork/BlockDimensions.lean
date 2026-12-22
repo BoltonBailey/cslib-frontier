@@ -46,6 +46,12 @@ theorem positions_eq (n r : ℕ) : n * 2 ^ laneBits B.port r B.degrees =
     (B.nextBases n * 2 ^ r) * divisor B.degrees := by
   simpa only [finalBases_eq, nextBases] using block_positions n B.port r B.degrees
 
+/-- If a block has divisor at least two, its output occupies at most
+half of its input positions, including the surviving suffix. -/
+theorem twice_output_le (factor : 2 ≤ divisor B.degrees) (n r : ℕ) :
+    B.nextBases n * 2 ^ r * 2 ≤ n * 2 ^ laneBits B.port r B.degrees :=
+  (Nat.mul_le_mul_left _ factor).trans_eq (B.positions_eq n r).symm
+
 /-- Lane bits needed for a specified number of blocks and a terminal suffix. -/
 def inputLanes (r : ℕ) : ℕ → ℕ
   | 0 => r

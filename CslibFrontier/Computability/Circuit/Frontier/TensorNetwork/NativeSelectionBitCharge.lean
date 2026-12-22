@@ -96,8 +96,7 @@ theorem guessBitCharge_le (factor : 2 ≤ divisor T.degrees) (depth n width : �
     let unit := guessRows T.port 0 T.degrees 1 * 8 + T.nextBases 1 * Fintype.card D
     let bits := stageBits growth width
     let extra := Nat.clog 2 (growth + 1)
-    have half : child * 2 ≤ volume :=
-      (Nat.mul_le_mul_left child factor).trans_eq (T.positions_eq n s).symm
+    have half : child * 2 ≤ volume := T.twice_output_le factor n s
     have rows := guessRows_scale T.port s n T.degrees 1
     rw [Nat.mul_one] at rows
     have first : guessRows T.port s T.degrees n * 8 + child * Fintype.card D ≤ volume * unit := by
