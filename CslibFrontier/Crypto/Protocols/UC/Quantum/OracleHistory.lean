@@ -17,6 +17,10 @@ public import Cslib.Probability.PMF
 We evaluate a closed program by summing weighted output scores over measurement histories.
 `pathMass_allPlus_eq_expect` identifies the result on a uniform table vector with the
 expectation obtained by sampling the table once and running the ordinary closed handler.
+`pathMass_read` splits a classical reply into branches without normalizing the branch
+vectors. `pathMass_mono` compares two scores pointwise on outputs and tables.
+If the score after the continuation is bounded separately for each table,
+`pathMass_le_of_le` weights these bounds by the squared norms of the initial table slices.
 -/
 
 public section
@@ -231,6 +235,15 @@ theorem pathMass_const (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
   rw [histMass, ← History.sum_weight_mul_norm_sq (Y T) (slice φ T), Finset.mul_sum]
   exact Finset.sum_congr rfl fun h _ => by ring
 
+/-- The expected score is monotone in the score of each output on each table. -/
+theorem pathMass_mono (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
+    (φ : EuclideanSpace ℂ (ClosedDev V Ref × Table Val))
+    {s s' : α → Table Val → ℝ} (hs : ∀ a T, s a T ≤ s' a T) :
+    pathMass Y φ s ≤ pathMass Y φ s' :=
+  Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun h _ =>
+    mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left (hs _ T) (History.weight_nonneg (Y T) h)) (sq_nonneg _)
+
 /-- Bound the score of a continuation separately for each table. The input vector need
 not be normalized, as when it is one branch of a classical read. -/
 theorem pathMass_le_of_le (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
@@ -238,9 +251,7 @@ theorem pathMass_le_of_le (Y : Table Val → ProbOracleComp (ClosedPorts V) α)
     {s : α → Table Val → ℝ} {c : Table Val → ℝ} (hs : ∀ a T, s a T ≤ c T) :
     pathMass Y φ s ≤ ∑ T, c T * ‖slice φ T‖ ^ 2 := by
   rw [← pathMass_const Y]
-  exact Finset.sum_le_sum fun T _ => Finset.sum_le_sum fun h _ =>
-    mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_left (hs _ _) (History.weight_nonneg _ h)) (sq_nonneg _)
+  exact pathMass_mono Y φ (s' := fun _ T => c T) hs
 
 /-- The value of `pathMass` at the purified state: the mean over tables of the path functional
 from `ψ`. If there are no tables, both sides vanish. -/
