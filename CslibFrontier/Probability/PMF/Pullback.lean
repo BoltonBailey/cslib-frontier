@@ -32,6 +32,8 @@ marginals and is supported exclusively on matching fibers `f p.1 = g p.2`.
 * `Cslib.Probability.PMF.pmfPullback_map_snd`: second marginal equals `μ₂`.
 * `Cslib.Probability.PMF.pmfPullback_support`: every supported pair lies in
   `μ₁.support × μ₂.support` with `f p.1 = g p.2`.
+* `Cslib.Probability.PMF.glue_couplings`: glues two couplings `μ₁₂` and `μ₂₃` with matching middle
+  marginal into a coupling of their outer marginals.
 -/
 
 public section
@@ -75,5 +77,26 @@ theorem pmfPullback_support {α : Type u} {β : Type v} {γ : Type z} {μ₁ : P
     h ▸ (PMF.mem_support_iff ..).mp ((PMF.mem_support_map_iff ..).mpr ⟨c, hc, rfl⟩)
   obtain ⟨ha₁, hfg⟩ := (mem_support_conditionalSnd_map_iff μ₁ f hgc a).mp ha
   exact ⟨ha₁, hc, hfg⟩
+
+/-- Glue two discrete couplings `μ₁₂` and `μ₂₃` with a matching middle marginal along
+`pmfPullback`. -/
+theorem glue_couplings {α : Type u} {β : Type v} {γ : Type z}
+    (μ₁₂ : PMF (α × β)) (μ₂₃ : PMF (β × γ))
+    (hmid : μ₂₃.map Prod.fst = μ₁₂.map Prod.snd) :
+    ∃ μ₁₃ : PMF (α × γ),
+      (∀ p ∈ μ₁₃.support, ∃ b, (p.1, b) ∈ μ₁₂.support ∧ (b, p.2) ∈ μ₂₃.support) ∧
+      μ₁₃.map Prod.fst = μ₁₂.map Prod.fst ∧
+      μ₁₃.map Prod.snd = μ₂₃.map Prod.snd := by
+  let μ₁₃ := (pmfPullback μ₁₂ μ₂₃ Prod.snd Prod.fst).map fun ((a, _), (_, c)) => (a, c)
+  refine ⟨μ₁₃, fun p hp => ?_, ?_, ?_⟩
+  · supp_cases hp [μ₁₃] with ⟨⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩, hab, rfl⟩
+    obtain ⟨ha, hb, heq⟩ := pmfPullback_support hmid hab
+    dsimp only at heq
+    subst heq
+    exact ⟨a₂, ha, hb⟩
+  · have hf := congrArg (PMF.map Prod.fst) (pmfPullback_map_fst μ₁₂ μ₂₃ Prod.snd Prod.fst hmid)
+    simpa only [μ₁₃, PMF.map_comp, Function.comp_def] using hf
+  · have hs := congrArg (PMF.map Prod.snd) (pmfPullback_map_snd μ₁₂ μ₂₃ Prod.snd Prod.fst)
+    simpa only [μ₁₃, PMF.map_comp, Function.comp_def] using hs
 
 end Cslib.Probability.PMF

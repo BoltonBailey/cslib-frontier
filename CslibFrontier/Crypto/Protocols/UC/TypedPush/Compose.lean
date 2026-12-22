@@ -121,24 +121,6 @@ private theorem choose_on_support {α β : Type*} (p : PMF α) (P : α → β �
   refine ⟨fun a => if ha : a ∈ p.support then (h a ha).choose else d a, fun a ha => ?_⟩
   simpa only [ha, ↓reduceDIte] using (h a ha).choose_spec
 
-private theorem pmf_glue_couplings {α β γ : Type*} (μ₁₂ : PMF (α × β)) (μ₂₃ : PMF (β × γ))
-    (hmid : μ₂₃.map Prod.fst = μ₁₂.map Prod.snd) :
-    ∃ μ₁₃ : PMF (α × γ),
-      (∀ p ∈ μ₁₃.support, ∃ b, (p.1, b) ∈ μ₁₂.support ∧ (b, p.2) ∈ μ₂₃.support) ∧
-      μ₁₃.map Prod.fst = μ₁₂.map Prod.fst ∧
-      μ₁₃.map Prod.snd = μ₂₃.map Prod.snd := by
-  let μ₁₃ := (PMF.pmfPullback μ₁₂ μ₂₃ Prod.snd Prod.fst).map fun ((a, _), (_, c)) => (a, c)
-  refine ⟨μ₁₃, fun p hp => ?_, ?_, ?_⟩
-  · supp_cases hp [μ₁₃] with ⟨⟨⟨a₁, a₂⟩, ⟨b₁, b₂⟩⟩, hab, rfl⟩
-    obtain ⟨ha, hb, heq⟩ := PMF.pmfPullback_support hmid hab
-    dsimp only at heq
-    subst heq
-    exact ⟨a₂, ha, hb⟩
-  · have hf := congrArg (PMF.map Prod.fst) (PMF.pmfPullback_map_fst μ₁₂ μ₂₃ Prod.snd Prod.fst hmid)
-    simpa only [μ₁₃, PMF.map_comp, Function.comp_def] using hf
-  · have hs := congrArg (PMF.map Prod.snd) (PMF.pmfPullback_map_snd μ₁₂ μ₂₃ Prod.snd Prod.fst)
-    simpa only [μ₁₃, PMF.map_comp, Function.comp_def] using hs
-
 /-! ### Section 1: Adaptive multi-step execution and `BurstSim` compositionality -/
 
 section BurstComposition
@@ -529,7 +511,7 @@ private theorem lift_runsAtMost_stepBurstSim
     have hF₂₃ : μ₂₃.map Prod.fst = μ₁₂.map Prod.snd := by
       rw [hS₁₂, PMF.map_bind, ← hFh, PMF.bind_map]
       exact PMF.bind_congr_on_support _ _ _ fun p hp => (hK p hp).map_fst
-    obtain ⟨μ₁₃, hSup, hF₁₃, hS₁₃⟩ := pmf_glue_couplings μ₁₂ μ₂₃ hF₂₃
+    obtain ⟨μ₁₃, hSup, hF₁₃, hS₁₃⟩ := PMF.glue_couplings μ₁₂ μ₂₃ hF₂₃
     refine ⟨μ₁₃, fun y hy => ?_, hF₁₃.trans hF₁₂, ?_⟩
     · obtain ⟨y₂, hy₁, hy₂⟩ := hSup y hy
       supp_cases hy₂ [μ₂₃] with ⟨r, hr, hKr⟩
@@ -666,7 +648,7 @@ right to obtain `BurstSim S₁ S₃ (k₁ * k₂)`. -/
     have hF₂₃ : μ₂₃.map Prod.fst = μ₁₂.map Prod.snd := by
       rw [hS₁₂, PMF.map_bind, ← hFh, PMF.bind_map]
       exact PMF.bind_congr_on_support _ _ _ fun p hp => (hK p hp).map_fst
-    obtain ⟨μ₁₃, hSup, hF₁₃, hS₁₃⟩ := pmf_glue_couplings μ₁₂ μ₂₃ hF₂₃
+    obtain ⟨μ₁₃, hSup, hF₁₃, hS₁₃⟩ := PMF.glue_couplings μ₁₂ μ₂₃ hF₂₃
     have hcomb := burst_step_combine_bounds hLoh hHih
       (fun y₂ y₃ hp => (hK (y₂, y₃) hp).lower) (fun y₂ y₃ hp => (hK (y₂, y₃) hp).upper)
     have hkEq : k₁ * k₂ = k₂ + (k₁ - 1) * k₂ := by
@@ -821,7 +803,8 @@ structure SubContext {Out₂ : Type} (midSig : PortSig) (outSig₂ : Out₂ → 
   /-- Routing of inner hole boundary exits to `midSig` exit or a local node. -/
   fromSub : (q : bdrySig.OutPort) → WireDest midSig.dual outSig₂ (bdrySig.outMsg q)
 
-private def liftOuterDest {Out Sub : Type} {envSig : PortSig}
+/-- Lift an outer wire destination into `Out ⊕ Sub` by tagging outer nodes with `Sum.inl`. -/
+@[expose] def liftOuterDest {Out Sub : Type} {envSig : PortSig}
     {outSig : Out → PortSig} {subSig : Sub → PortSig} {M : Type} :
     WireDest envSig outSig M → WireDest envSig (Sum.elim outSig subSig) M
   | .toEnv p h => .toEnv p h
@@ -850,7 +833,8 @@ and `fromSub`. -/
   | .toOuter o p h => .toNode (.inl o) p h
   | .toSub p h => h ▸ plugSubDest fromSub (entry p)
 
-private theorem plugCtxDest_toSub_cast {Out Sub : Type} {envSig bdrySig : PortSig}
+/-- Rewrite a `.toSub` destination cast in `plugCtxDest` by transporting the message instead. -/
+theorem plugCtxDest_toSub_cast {Out Sub : Type} {envSig bdrySig : PortSig}
     {outSig : Out → PortSig} {subSig : Sub → PortSig}
     (fromSub : (q : bdrySig.OutPort) → WireDest envSig outSig (bdrySig.outMsg q))
     (entry : (p : bdrySig.InPort) → WireDest bdrySig.dual subSig (bdrySig.inMsg p))
@@ -860,7 +844,8 @@ private theorem plugCtxDest_toSub_cast {Out Sub : Type} {envSig bdrySig : PortSi
   subst hp
   rfl
 
-private theorem activeToken_ofDest_plugSubDest_toEnv {Out Sub : Type} {envSig bdrySig : PortSig}
+/-- Route a subsystem boundary exit `.toEnv q hq` through `plugSubDest` via `liftOuterDest`. -/
+theorem activeToken_ofDest_plugSubDest_toEnv {Out Sub : Type} {envSig bdrySig : PortSig}
     {outSig : Out → PortSig} {subSig : Sub → PortSig}
     (fromSub : (q : bdrySig.OutPort) → WireDest envSig outSig (bdrySig.outMsg q))
     {M : Type} (q : bdrySig.OutPort) (hq : bdrySig.outMsg q = M) (msg : M) :
@@ -1181,7 +1166,8 @@ private theorem eval_piTypedEval_sum {Out Sub : Type} [FinEnum Out] [FinEnum Sub
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr fun nSub =>
       ite_eq_right fun h => hne (funext fun o => (congrFun h (.inl o)).symm), mul_zero]
 
-private theorem eval_initSystem_plugSystem {Out Sub : Type} [FinEnum Out] [FinEnum Sub]
+/-- Factor `initSystem (plugSystem ctx sub)` into environment, outer-node, and subsystem init. -/
+theorem eval_initSystem_plugSystem {Out Sub : Type} [FinEnum Out] [FinEnum Sub]
     {envSig bdrySig : PortSig} {outSig : Out → PortSig} {subSig : Sub → PortSig}
     (ctx : AmbientContext envSig outSig bdrySig) (sub : SubSystem bdrySig subSig) :
     (initSystem (plugSystem ctx sub)).eval =

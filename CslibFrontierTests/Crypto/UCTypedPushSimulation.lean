@@ -7,14 +7,15 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.TypedPush.Compose
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.SubBurstSim
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Tests for Stuttering Simulation, Reindexing, Concrete Budgets, and Composition (`UC.TypedPush`)
 
 Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulation`,
-`Cslib.Crypto.Protocols.UC.TypedPush.Concrete`, and `Cslib.Crypto.Protocols.UC.TypedPush.Compose`:
+`Cslib.Crypto.Protocols.UC.TypedPush.Concrete`, `Cslib.Crypto.Protocols.UC.TypedPush.Compose`,
+and `Cslib.Crypto.Protocols.UC.TypedPush.SubBurstSim`:
 
 * **Stuttering `k = 2` burst simulation across distinct node types**: `directRelaySys` (1-hop node
   over `Unit`) vs. `bufferedRelaySys` (2-hop relay over `Bool`), proving a `BurstSim` with factor
@@ -36,6 +37,13 @@ Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulatio
   `StepBurstSim.trans` and unconditional `eval_run_burst_le_trans`, nested `Equiv.sumAssoc` context
   associativity, boundary cases (`Out = Empty`, `Sub = Empty`, `fuel = 0`), and a sharp `ε = 1 / 2`
   `AmbientContext.absorbEnv` modular contextual-transfer witness (with `1 / 4` refutation).
+* **Standalone subsystem burst coupling and contextual substitution (`TypedPush.SubBurstSim`)**:
+  exercises `TypedPush/SubBurstSim.lean` — `SubSystem.EntersNode` separation (`echoSub` vs.
+  `passThroughSub`), `SubBurstCoupling` construction (`ofSubExitsWithin`, `mono`, `symm`, `trans`),
+  sharp fuel-3 separation showing `EntersNode` is necessary for the `max 1 b₂` tightening,
+  contextual `eval_run_plugSystem_le`/`_of_entersNode`/`_eq_of_none_eq_zero` and
+  `Game.IndistinguishableWithin` transfers, `eval_runSubBurst_plugSystem_eq`, and end-to-end
+  `stepBurstSimPlugSystemOfOne` + `exists_init_coupling_plugSystem_of_one` composition.
 -/
 
 set_option linter.privateModule false
@@ -1414,6 +1422,18 @@ private def passThroughSub : SubSystem bitSig (fun i : Empty => i.elim) where
   entry _ := .toEnv ()
   wiring := { fromSub := fun i => i.elim }
 
+private theorem eval_run_outerCtx₁_passThrough_three (aux : List Bool) :
+    (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval = PMF.pure (some true) := by
+  let st₀ : SystemState (plugSystem outerCtx₁ passThroughSub) :=
+    ⟨(), fun | .inl _ => () | .inr i => i.elim⟩
+  rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr i => i.elim),
+    PMF.pure_bind,
+    runFrom_succ_env_of_pure _ 2 rfl rfl (by rfl),
+    runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+    runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
 example (aux : List Bool) :
     (run (plugSystem (outerCtx₁.compose midCtx) echoSub) aux 5).eval = PMF.pure (some false) ∧
     (run (plugSystem outerCtx₁ (midCtx.plugSub echoSub)) aux 5).eval = PMF.pure (some false) ∧
@@ -1444,21 +1464,11 @@ example (aux : List Bool) :
       runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
       runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
     rfl
-  have hPass : (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval = PMF.pure (some true) := by
-    let st₀ : SystemState (plugSystem outerCtx₁ passThroughSub) :=
-      ⟨(), fun | .inl _ => () | .inr i => i.elim⟩
-    rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr i => i.elim),
-      PMF.pure_bind,
-      runFrom_succ_env_of_pure _ 2 rfl rfl (by rfl),
-      runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
-      runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
-      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
-    rfl
   have hSubInit : echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩ := by
     simp only [SubSystem.initState, echoSub, PushComponent.stateless, PushComponent.ofPure,
       ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
   exact ⟨hNested, (eval_run_plugSystem_compose outerCtx₁ midCtx echoSub aux 5).symm.trans hNested,
-    hEmptyOut, hPass, hSubInit⟩
+    hEmptyOut, eval_run_outerCtx₁_passThrough_three aux, hSubInit⟩
 
 example (aux : List Bool) :
     (RunsAtMost (plugSystem outerCtx₁ echoSub) 2
@@ -1738,5 +1748,244 @@ example :
     (fun n => 2 * n) (fun n => 2 * n) (fun _ _ _ _ => by omega) (fun _ _ _ _ => by omega)
     hnone₀ hnone₁
   exact ⟨hBnd, hComp, plugSystem_zero_coin_not_quarter⟩
+
+/-! ### Part 4: Standalone `SubBurstCoupling`, `EntersNode`, and contextual substitution -/
+
+private def twoHopEchoSub : SubSystem bitSig (fun _ : Bool => bitSig) where
+  comp _ := PushComponent.stateless fun ⟨(), b⟩ => .emit () b
+  entry _ := .toNode false ()
+  wiring := { fromSub := fun i _ => if i then .toEnv () else .toNode true () }
+
+private theorem echoSub_entersNode : echoSub.EntersNode :=
+  fun _ => ⟨(), (), rfl, rfl⟩
+
+private theorem twoHopEchoSub_entersNode : twoHopEchoSub.EntersNode :=
+  fun _ => ⟨false, (), rfl, rfl⟩
+
+private theorem passThroughSub_not_entersNode : ¬ passThroughSub.EntersNode :=
+  fun h => (h ()).choose.elim
+
+private theorem passThroughSub_initState_eval :
+    passThroughSub.initState.eval = PMF.pure ⟨fun i => i.elim, ∅⟩ := by
+  simp only [SubSystem.initState, ProbComp.eval_bind, ProbComp.eval_pure]
+  have hpi : ProbComp.eval (OracleComp.pi fun k : Fin (FinEnum.card Empty) =>
+      (passThroughSub.comp ((FinEnum.equiv (α := Empty)).symm k)).init) =
+      PMF.pure fun k : Fin (FinEnum.card Empty) =>
+        ((FinEnum.equiv (α := Empty)).symm k).elim := by
+    rw [show (fun k : Fin (FinEnum.card Empty) =>
+        (passThroughSub.comp ((FinEnum.equiv (α := Empty)).symm k)).init) =
+        (fun k => pure (((FinEnum.equiv (α := Empty)).symm k).elim)) from
+      funext fun k => ((FinEnum.equiv (α := Empty)).symm k).elim,
+      ProbComp.eval_pi_pure]
+  rw [hpi, PMF.pure_bind]
+  exact congrArg (fun f => PMF.pure (SubCompState.mk f ∅)) (funext fun i => i.elim)
+
+private theorem echoSub_initState_eval :
+    echoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩ := by
+  simp only [SubSystem.initState, echoSub, PushComponent.stateless, PushComponent.ofPure,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
+
+private theorem twoHopEchoSub_initState_eval :
+    twoHopEchoSub.initState.eval = PMF.pure ⟨fun _ => (), ∅⟩ := by
+  simp only [SubSystem.initState, twoHopEchoSub, PushComponent.stateless, PushComponent.ofPure,
+    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind]
+
+private def passEchoCoupling : SubBurstCoupling passThroughSub echoSub 0 1 where
+  Rel _ sc₂ := sc₂.halted = ∅
+  init_coupling :=
+    ⟨PMF.pure (⟨fun i => i.elim, ∅⟩, ⟨fun _ => (), ∅⟩),
+      fun _ hp => ((PMF.mem_support_pure_iff ..).mp hp).symm ▸ rfl,
+      by rw [PMF.pure_map, passThroughSub_initState_eval],
+      by rw [PMF.pure_map, echoSub_initState_eval]⟩
+  burst_match {sc₁ sc₂} hh p msg := by
+    cases p
+    have hnot : () ∉ sc₂.halted := hh ▸ Finset.notMem_empty ()
+    let r₁ : StandaloneBurstResult passThroughSub := ⟨0, some (.emit () msg), sc₁⟩
+    let r₂ : StandaloneBurstResult echoSub :=
+      ⟨1, some (.emit () msg), { sc₂ with node := Function.update sc₂.node () () }⟩
+    refine ⟨PMF.pure (r₁, r₂),
+      fun _ hr => ((PMF.mem_support_pure_iff ..).mp hr).symm ▸ ⟨rfl, rfl, hh⟩, ?_, ?_⟩
+    · rw [PMF.pure_map]
+      simp only [SubSystem.runBurst, passThroughSub, ProbComp.eval_pure, r₁]
+    · rw [PMF.pure_map]
+      simp only [SubSystem.runBurst, SubSystem.runBurstFrom, echoSub, PushComponent.stateless,
+        PushComponent.ofPure, hnot, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, r₂]
+      rfl
+
+private def echoTwoHopCoupling : SubBurstCoupling echoSub twoHopEchoSub 1 2 where
+  Rel sc₁ sc₂ := sc₁.halted = ∅ ∧ sc₂.halted = ∅
+  init_coupling :=
+    ⟨PMF.pure (⟨fun _ => (), ∅⟩, ⟨fun _ => (), ∅⟩),
+      fun _ hp => ((PMF.mem_support_pure_iff ..).mp hp).symm ▸ ⟨rfl, rfl⟩,
+      by rw [PMF.pure_map, echoSub_initState_eval],
+      by rw [PMF.pure_map, twoHopEchoSub_initState_eval]⟩
+  burst_match {sc₁ sc₂} hh p msg := by
+    cases p
+    have hnot₁ : () ∉ sc₁.halted := hh.1 ▸ Finset.notMem_empty ()
+    have hnotF : false ∉ sc₂.halted := hh.2 ▸ Finset.notMem_empty false
+    have hnotT : true ∉ sc₂.halted := hh.2 ▸ Finset.notMem_empty true
+    let r₁ : StandaloneBurstResult echoSub :=
+      ⟨1, some (.emit () msg), { sc₁ with node := Function.update sc₁.node () () }⟩
+    let sc₂' : SubCompState twoHopEchoSub.comp :=
+      { sc₂ with node := Function.update (Function.update sc₂.node false ()) true () }
+    let r₂ : StandaloneBurstResult twoHopEchoSub := ⟨2, some (.emit () msg), sc₂'⟩
+    refine ⟨PMF.pure (r₁, r₂),
+      fun _ hr => ((PMF.mem_support_pure_iff ..).mp hr).symm ▸ ⟨rfl, rfl, hh⟩, ?_, ?_⟩
+    · rw [PMF.pure_map]
+      simp only [SubSystem.runBurst, SubSystem.runBurstFrom, echoSub, PushComponent.stateless,
+        PushComponent.ofPure, hnot₁, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, r₁]
+      rfl
+    · rw [PMF.pure_map]
+      simp only [SubSystem.runBurst, SubSystem.runBurstFrom, twoHopEchoSub,
+        PushComponent.stateless, PushComponent.ofPure, hnotF, hnotT, ↓reduceIte,
+        Bool.false_eq_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, r₂, sc₂']
+      rfl
+
+private theorem eval_run_outerCtx₁_echoSub_three (aux : List Bool) :
+    (run (plugSystem outerCtx₁ echoSub) aux 3).eval = PMF.pure none := by
+  let st₀ : SystemState (plugSystem outerCtx₁ echoSub) := ⟨(), fun | .inl _ => () | .inr _ => ()⟩
+  rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr _ => rfl),
+    PMF.pure_bind,
+    runFrom_succ_env_of_pure _ 2 rfl rfl (by rfl),
+    runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_node_of_pure _ 0 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+private theorem eval_run_outerCtx₁_echoSub_four (aux : List Bool) :
+    (run (plugSystem outerCtx₁ echoSub) aux 4).eval = PMF.pure (some true) := by
+  let st₀ : SystemState (plugSystem outerCtx₁ echoSub) := ⟨(), fun | .inl _ => () | .inr _ => ()⟩
+  rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr _ => rfl),
+    PMF.pure_bind,
+    runFrom_succ_env_of_pure _ 3 rfl rfl (by rfl),
+    runFrom_succ_node_of_pure _ 2 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+    runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+private theorem eval_run_outerCtx₁_twoHop_five (aux : List Bool) :
+    (run (plugSystem outerCtx₁ twoHopEchoSub) aux 5).eval = PMF.pure (some true) := by
+  let st₀ : SystemState (plugSystem outerCtx₁ twoHopEchoSub) :=
+    ⟨(), fun | .inl _ => () | .inr _ => ()⟩
+  rw [eval_run, eval_initSystem_of_pure _ st₀ rfl (fun | .inl _ => rfl | .inr _ => rfl),
+    PMF.pure_bind,
+    runFrom_succ_env_of_pure _ 4 rfl rfl (by rfl),
+    runFrom_succ_node_of_pure _ 3 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_node_of_pure _ 2 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_node_of_pure _ 1 rfl rfl (Finset.notMem_empty _) (by rfl),
+    runFrom_succ_env_of_pure _ 0 rfl rfl (by rfl),
+    runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+  rfl
+
+private def echoSelfCoupling : SubBurstCoupling echoSub echoSub 1 1 :=
+  SubBurstCoupling.ofSubExitsWithin echoSub 1 (fun sc => sc.halted = ∅) (fun _ _ => rfl)
+    fun tok sc hh => (subExitsWithin_iff_support_runBurstFrom echoSub _ 1 tok sc).mpr fun r hr => by
+      have hnot : tok.node ∉ sc.halted := hh ▸ Finset.notMem_empty _
+      simp only [SubSystem.runBurstFrom, echoSub, PushComponent.stateless, PushComponent.ofPure,
+        hnot, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hr
+      exact ((PMF.mem_support_pure_iff ..).mp hr).symm ▸ ⟨rfl, hh⟩
+
+example (aux : List Bool) :
+    echoSub.EntersNode ∧ twoHopEchoSub.EntersNode ∧ ¬ passThroughSub.EntersNode ∧
+    (run (plugSystem outerCtx₁ echoSub) aux 3).eval = PMF.pure none ∧
+    (run (plugSystem outerCtx₁ echoSub) aux 6).eval (some true) = 1 ∧
+    (run (plugSystem outerCtx₁ twoHopEchoSub) aux 8).eval (some true) = 1 ∧
+    (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval =
+      (run (plugSystem outerCtx₁ twoHopEchoSub) aux 5).eval ∧
+    (exec (plugSystem outerCtx₁ passThroughSub) aux 3).eval =
+      (exec (plugSystem outerCtx₁ twoHopEchoSub) aux 5).eval := by
+  let passToTwoHop : SubBurstCoupling passThroughSub twoHopEchoSub 0 2 :=
+    (passEchoCoupling.mono le_rfl (le_refl 1)).trans echoTwoHopCoupling.symm.symm
+  have hEcho6 : (run (plugSystem outerCtx₁ echoSub) aux 6).eval (some true) = 1 := by
+    have hle := eval_run_plugSystem_le outerCtx₁ passEchoCoupling aux 3 true
+    rw [eval_run_outerCtx₁_passThrough_three, PMF.pure_apply] at hle
+    exact le_antisymm (PMF.coe_le_one _ _) (by simpa using hle)
+  have hTwo8 : (run (plugSystem outerCtx₁ twoHopEchoSub) aux 8).eval (some true) = 1 := by
+    have hle := eval_run_plugSystem_le_of_entersNode outerCtx₁ echoTwoHopCoupling
+      echoSub_entersNode aux 4 true
+    rw [eval_run_outerCtx₁_echoSub_four, PMF.pure_apply] at hle
+    exact le_antisymm (PMF.coe_le_one _ _) (by simpa using hle)
+  have hNonePass : (run (plugSystem outerCtx₁ passThroughSub) aux 3).eval none = 0 := by
+    rw [eval_run_outerCtx₁_passThrough_three, PMF.pure_apply]
+    simp
+  have hNoneTwo : (run (plugSystem outerCtx₁ twoHopEchoSub) aux 5).eval none = 0 := by
+    rw [eval_run_outerCtx₁_twoHop_five, PMF.pure_apply]
+    simp
+  exact ⟨echoSub_entersNode, twoHopEchoSub_entersNode, passThroughSub_not_entersNode,
+    eval_run_outerCtx₁_echoSub_three aux, hEcho6, hTwo8,
+    eval_run_plugSystem_eq_of_none_eq_zero outerCtx₁ passToTwoHop aux hNonePass hNoneTwo,
+    eval_exec_plugSystem_eq_of_none_eq_zero outerCtx₁ passToTwoHop aux hNonePass hNoneTwo⟩
+
+example (aux : List Bool) :
+    Game.IndistinguishableWithin (typedPushGame (plugSystem outerCtx₁ passThroughSub))
+      (fun a n => typedPushGame (plugSystem outerCtx₁ echoSub) a (2 * n))
+      (fun n (_ : Unit) _ => n = 3) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin (typedPushGame (plugSystem outerCtx₁ echoSub))
+      (fun a n => typedPushGame (plugSystem outerCtx₁ twoHopEchoSub) a (2 * n))
+      (fun n (_ : Unit) _ => n = 4) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (fun a _ => typedPushGame (plugSystem outerCtx₁ passThroughSub) a 3)
+      (fun a _ => typedPushGame (plugSystem outerCtx₁ twoHopEchoSub) a 5)
+      (fun n (_ : Unit) _ => n = 0) (fun _ _ => 0) ∧
+    (run (plugSystem outerCtx₁ twoHopEchoSub) aux 8).eval (some true) = 1 ∧
+    (runSubBurst (plugSystem outerCtx₁ twoHopEchoSub) Function.Embedding.inr 2
+        { SchedulerState.initial aux with token := .node (.inr false) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map
+      (fun r => (r.steps, r.sched.token)) = PMF.pure (2, .env (.deliver ⟨(), true⟩)) := by
+  let hStep := stepBurstSimPlugSystemOfOne outerCtx₁
+    (echoSelfCoupling.trans echoTwoHopCoupling) echoSub_entersNode twoHopEchoSub_entersNode
+  have hInit := exists_init_coupling_plugSystem_of_one outerCtx₁
+    (echoSelfCoupling.trans echoTwoHopCoupling) echoSub_entersNode twoHopEchoSub_entersNode aux
+  have hBurst8 : (run (plugSystem outerCtx₁ twoHopEchoSub) aux 8).eval (some true) = 1 := by
+    have hle := (eval_run_burst_le hStep.toBurstSim aux hInit).1 4 true
+    rw [eval_run_outerCtx₁_echoSub_four, PMF.pure_apply] at hle
+    exact le_antisymm (PMF.coe_le_one _ _) (by simpa using hle)
+  have hIndPass := typedPush_plugSystem_indistinguishableWithin outerCtx₁ passEchoCoupling
+    (Within := fun n (_ : Unit) _ => n = 3) (tail := fun _ _ => 0)
+    fun n _ a hn => by
+      subst hn
+      rw [Game.succProbability, eval_typedPushTimeoutGame_true,
+        eval_run_outerCtx₁_passThrough_three, PMF.pure_apply]
+      simp
+  have hIndEnter := typedPush_plugSystem_indistinguishableWithin_of_entersNode outerCtx₁
+    echoTwoHopCoupling echoSub_entersNode (Within := fun n (_ : Unit) _ => n = 4)
+    (tail := fun _ _ => 0) fun n _ a hn => by
+      subst hn
+      rw [Game.succProbability, eval_typedPushTimeoutGame_true,
+        eval_run_outerCtx₁_echoSub_four, PMF.pure_apply]
+      simp
+  have hIndZero := typedPush_plugSystem_indistinguishableWithin_of_none_eq_zero outerCtx₁
+    (passEchoCoupling.trans echoTwoHopCoupling) (fun _ => 3) (fun _ => 5)
+    (Within := fun n (_ : Unit) _ => n = 0)
+    (fun _ _ a _ => by rw [eval_run_outerCtx₁_passThrough_three, PMF.pure_apply]; simp)
+    (fun _ _ a _ => by rw [eval_run_outerCtx₁_twoHop_five, PMF.pure_apply]; simp)
+  have hSubBurst : (runSubBurst (plugSystem outerCtx₁ twoHopEchoSub) Function.Embedding.inr 2
+        { SchedulerState.initial aux with token := .node (.inr false) ⟨(), true⟩ }
+        ⟨(), fun | .inl _ => () | .inr _ => ()⟩).eval.map
+      (fun r => (r.steps, r.sched.token)) = PMF.pure (2, .env (.deliver ⟨(), true⟩)) := by
+    let ts₀ : SchedulerState bitSig (Sum.elim (fun _ : Unit => bitSig) (fun _ : Bool => bitSig)) :=
+      { SchedulerState.initial aux with token := .node (.inr false) ⟨(), true⟩ }
+    let st₀ : SystemState (plugSystem outerCtx₁ twoHopEchoSub) :=
+      ⟨(), fun | .inl _ => () | .inr _ => ()⟩
+    have hRun : (twoHopEchoSub.runBurstFrom 2 ⟨false, ⟨(), true⟩⟩
+        (projectSubState Function.Embedding.inr ts₀ st₀)).eval =
+        PMF.pure ⟨2, some (.emit () true), { node := fun _ => (), halted := ∅ }⟩ := by
+      simp only [SubSystem.runBurstFrom, twoHopEchoSub, projectSubState, ts₀,
+        SchedulerState.initial, PushComponent.stateless, PushComponent.ofPure,
+        Finset.notMem_empty, Finset.filter_false, ↓reduceIte, Bool.false_eq_true,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    have hEq := congrArg (PMF.map fun t : ℕ × _ × _ => (t.1, t.2.1))
+      (eval_runSubBurst_plugSystem_eq outerCtx₁ twoHopEchoSub 2 ⟨false, ⟨(), true⟩⟩
+        (ts := ts₀) (st := st₀) rfl rfl fun r hr => by
+          rw [hRun] at hr
+          exact ((PMF.mem_support_pure_iff ..).mp hr).symm ▸ rfl)
+    exact (PMF.map_comp _ _ _).symm.trans
+      (hEq.trans ((congrArg (PMF.map fun t : ℕ × _ × _ => (t.1, t.2.1))
+        ((congrArg (PMF.map _) hRun).trans (PMF.pure_map _ _))).trans (PMF.pure_map _ _)))
+  exact ⟨hIndPass, by simpa only [show max 1 2 = 2 from rfl] using hIndEnter,
+    hIndZero, hBurst8, hSubBurst⟩
 
 end CslibFrontierTests.Crypto.UCTypedPushCompose
