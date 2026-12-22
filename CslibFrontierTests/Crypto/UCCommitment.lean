@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Ports
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComChallengeSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComDeliverySteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSecurity
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
@@ -1586,6 +1587,89 @@ private example :
   · exact closeTo_step_multiHCom_outer_deliverOpen (fun κ => κ + 1) 0 {0} 1 0 [0] _ _ hInv _ _ hk
   · exact closeTo_step_multiHCom (fun κ => κ + 1) 0 {0}
       (.inr (.inr (.outer (.sampleChallenge ⟨0, 0, 1, 0⟩ false)))) (s0, sF0) hInv _ _ hk
+
+/-- Concrete non-vacuous `multiHComErr` values and vanishing boundary regimes (`C = ∅`,
+`C = Finset.univ`, at most one honest party, `n ≤ 2`, and `multiHComErr_le_global`). -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 4
+    let C : Finset (Fin 5) := {0, 1}
+    multiHComErr 5 cap C 3 = ((2 * 4 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 4 ∧
+      multiHComErr 5 cap C 3 < 1 ∧
+      multiHComErr 5 cap C 10 < (64 : ℝ≥0)⁻¹ ∧
+      multiHComErr 5 cap ∅ 3 = 0 ∧
+      multiHComErr 5 cap Finset.univ 3 = 0 ∧
+      multiHComErr 3 cap ({0, 1} : Finset (Fin 3)) 3 = 0 ∧
+      multiHComErr 2 cap ({0} : Finset (Fin 2)) 3 = 0 ∧
+      multiHComErr 5 cap C 3 ≤ ((5 * 4 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 4 := by
+  have hcard5 : (Finset.univ \ ({0, 1} : Finset (Fin 5))).card = 3 := by decide
+  have hC5 : ({0, 1} : Finset (Fin 5)).card = 2 := by decide
+  have hcard3 : (Finset.univ \ ({0, 1} : Finset (Fin 3))).card ≤ 1 := by decide
+  refine ⟨?_, ?_, ?_, multiHComErr_empty 5 _ 3, multiHComErr_univ 5 _ 3,
+    multiHComErr_of_honest_card_le_one _ hcard3 3,
+    multiHComErr_of_le_two (by omega) _ {0} 3, multiHComErr_le_global 5 _ {0, 1} 3⟩
+  · simp [multiHComErr, hcard5, hC5]
+  · simp only [multiHComErr, hcard5, hC5]
+    norm_num
+  · simp only [multiHComErr, hcard5, hC5]
+    norm_num
+
+/-- External-`module` usability of `multiHComSim_polyBounded`, concrete `CloseTo` / advantage /
+exact `0`-error equality, `emulatesDummyWithin_multiHCom`, `realizesWithin_multiHCom`,
+`realizes_multiHCom`, and `realizes_multiHCom_of_hCom2` (instantiated with `fHCom2`). -/
+private example
+    (Z3 : Environment 3 (MultiHComInput 3) (MultiHComOutput 3)
+      (MultiHComRealQ 3) (MultiHComRealR 3))
+    (Z2 : Environment 2 (MultiHComInput 2) (MultiHComOutput 2)
+      (MultiHComRealQ 2) (MultiHComRealR 2))
+    (z : List Bool) :
+    let cap : ℕ → ℕ := fun κ => κ + 2
+    (multiHComSim 3 cap).PolyBounded (Polynomial.C 2) ∧
+      Probability.CloseTo
+        (exec (multiHComProtocol 3 cap) (dummyAdversary 3 _ _) {0} Z3 2 z).eval
+        (exec (fMultiHCom 3 cap).toProtocol (multiHComSim 3 cap) {0} Z3 2 z).eval
+        (multiHComErr 3 cap {0} 2) ∧
+      advantage (multiHComProtocol 3 cap) (fMultiHCom 3 cap).toProtocol
+        (dummyAdversary 3 _ _) (multiHComSim 3 cap) {0} Z3 2 z ≤ multiHComErr 3 cap {0} 2 ∧
+      (exec (multiHComProtocol 3 cap) (dummyAdversary 3 _ _) ∅ Z3 2 z).eval =
+        (exec (fMultiHCom 3 cap).toProtocol (multiHComSim 3 cap) ∅ Z3 2 z).eval ∧
+      (exec (multiHComProtocol 2 cap) (dummyAdversary 2 _ _) {0} Z2 2 z).eval =
+        (exec (fMultiHCom 2 cap).toProtocol (multiHComSim 2 cap) {0} Z2 2 z).eval ∧
+      EmulatesDummyWithin (multiHComProtocol 3 cap) (fMultiHCom 3 cap).toProtocol (Polynomial.C 2)
+        (fun _ κ => ((3 * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      RealizesWithin (multiHComProtocol 3 cap) (fMultiHCom 3 cap) (compSimPoly (Polynomial.C 2))
+        (fun _ _ κ => ((3 * cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) ∧
+      Realizes (multiHComProtocol 3 cap) (fMultiHCom 3 cap) ∧
+      Realizes
+        (composeFamily (multiHComHybrid 3 cap) fun e =>
+          (fHCom2 (multiHComPairCap 3 cap)).toProtocol.embedPair
+            (pair0 e) (pair1 e) (pair0_ne_pair1 e))
+        (fMultiHCom 3 cap) := by
+  have hcap : PolynomiallyBounded (fun κ : ℕ => κ + 2) := by fun_prop
+  exact ⟨multiHComSim_polyBounded 3 _, closeTo_exec_multiHCom_dummy _ {0} Z3 2 z,
+    advantage_multiHCom_dummy_le _ {0} Z3 2 z, eval_exec_multiHCom_dummy_eq_of_empty _ Z3 2 z,
+    eval_exec_multiHCom_dummy_eq_of_le_two (by omega) _ {0} Z2 2 z,
+    emulatesDummyWithin_multiHCom 3 _, realizesWithin_multiHCom 3 _, realizes_multiHCom hcap,
+    realizes_multiHCom_of_hCom2 hcap (fHCom2 _).toProtocol (fHCom2_polyBounded _) (Emulates.refl _)⟩
+
+/-- Checked honest-run completeness witnesses for `n = 3` (`κ = 1`, XOR `true`) and `n = 2`
+(`κ = 0`, XOR `false`), plus duplicate-commit overwrite rejection and abort propagation on
+`fMultiHCom 3`. -/
+private example :
+    (exec (multiHComProtocol 3 fun _ => 4) (dummyAdversary 3 _ _) ∅
+        (honestMultiHComEnv 3 0 2 0 2 true false) 1 []).eval = PMF.pure true ∧
+      (exec (multiHComProtocol 2 fun _ => 2) (dummyAdversary 2 _ _) ∅
+        (honestMultiHComEnv 2 0 1 0 1 true true) 0 []).eval = PMF.pure true ∧
+      (let s0 := MultiHComState.init 3 2
+       let s1 := (s0.stepInput 0 (.commit 0 true)).2
+       let s2 := (s1.stepInput 0 (.commit 0 false)).2
+       let s3 := (s2.stepBackdoor (.abort 0)).2
+       (s2.bank 0).bits 0 = some true ∧
+         (s3.stepInput 1 (.queryCommit 0 0)).1 = some .aborted) := by
+  refine ⟨eval_exec_multiHCom_honest_complete (fun _ => 4) 0 2 true false 1 []
+      (by decide) (by omega) (by omega) (by omega),
+    eval_exec_multiHCom_honest_complete (fun _ => 2) 0 1 true true 0 []
+      (by decide) (by omega) (by omega) (by omega), ?_⟩
+  simp [MultiHComState.init, MultiHComState.stepInput, MultiHComState.stepBackdoor]
 
 /-!
 ### Word ports and word states for `fHCom2` and `fHComAnd`
