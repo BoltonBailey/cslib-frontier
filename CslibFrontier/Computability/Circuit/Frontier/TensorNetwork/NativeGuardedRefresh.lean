@@ -40,7 +40,8 @@ def guarded {k : ℕ} (first : Code .exact k) (flag : Fin k) (p B : ℕ)
   mem (raw + (regionNumber x.1 x.2).val * (2 ^ p * Fintype.card D) + (arcOrder e j).val)
 
 /-- The result equals the paired decoder on every input, and the check preserves every
-word through the terminal graph on both branches. -/
+word through the terminal graph on both branches. A successful read also supplies
+the three arrays used by the refresh writer. -/
 theorem after_prefix {n p r B s degree C k w t : ℕ} {K D : Type} {I Tape : Type*} [Fintype D]
     {G : RotationMap (Fin (2 ^ p)) D} {rate : ℚ}
     {table : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
@@ -75,8 +76,16 @@ theorem after_prefix {n p r B s degree C k w t : ℕ} {K D : Type} {I Tape : Typ
         (Data.banks x regs) z
         (t + (if (a.read tape).isSome then time n p r B (Fintype.card D) + 2 else 2)) ∧
       z.regs (flag.castAdd 114) = whole.isSome.toNat ∧
-      ∀ addr, addr < T.maxima ∨ old + 2 * (n * 2 ^ p * 2 ^ (p + r)) ≤ addr →
-        z.mem addr = y.mem addr := by
+      (∀ addr, addr < T.maxima ∨ old + 2 * (n * 2 ^ p * 2 ^ (p + r)) ≤ addr →
+        z.mem addr = y.mem addr) ∧
+      ∀ i j, whole = some ⟨i, j⟩ →
+        (∀ v g (port : Fin (2 ^ p)) (edge : D),
+          z.mem (raw + ((regionNumber v g).val * (2 ^ p * Fintype.card D) +
+            (port.val * Fintype.card D + (e edge).val))) =
+              ((idx i).rows j (v, g)).val (port, edge)) ∧
+        (∀ b, z.mem (T.width + (arcNumber _ _ _ b).val) = (N i).width b) ∧
+        ∀ b, z.mem (T.route + (arcNumber _ _ _ b).val) =
+          (arcNumber _ _ _ ((L i).route b)).val := by
   intro regs whole
   let words := rawWords n p r e raw x.mem
   let tail (i : I) := ((SelectionDecoder.refresh (idx i)).read words).map (Sigma.mk i)
@@ -94,9 +103,22 @@ theorem after_prefix {n p r B s degree C k w t : ℕ} {K D : Type} {I Tape : Typ
         (widthAt i hi) (routeAt i hi) (rawAt (by simp [hi])) graph payload maxEnd copyEnd
         (bound i hi) degreePos den cap
       exact ⟨v, checked, by simpa only [tail, Option.isSome_map] using ans, kept⟩)
-  refine ⟨z, both, verdict, ?_⟩
-  cases head : a.read tape with
-  | none => exact fun addr _ => congrArg (fun d => d.mem addr) (skip head)
-  | some i => exact ran i head
+  have kept : ∀ addr, addr < T.maxima ∨ old + 2 * (n * 2 ^ p * 2 ^ (p + r)) ≤ addr →
+      z.mem addr = y.mem addr := by
+    cases head : a.read tape with
+    | none => exact fun addr _ => congrArg (fun d => d.mem addr) (skip head)
+    | some i => exact ran i head
+  refine ⟨z, both, verdict, kept, ?_⟩
+  intro i j hit
+  obtain ⟨left, right⟩ := (SelectionDecoder.pair_read_some a
+    (fun i => SelectionDecoder.refresh (idx i)) tape words ⟨i, j⟩).mp hit
+  refine ⟨(read_iff_indices (idx i) e j (rawAt (by simp [left]))
+    (fun addr _ h => kept addr (.inl (h.trans_le payload)))).mp right, ?_, ?_⟩
+  · intro b
+    exact (kept _ (.inl ((Nat.add_lt_add_left (arcNumber _ _ _ b).isLt _).trans_le
+      graph.width))).trans (widthAt i left b)
+  · intro b
+    exact (kept _ (.inl ((Nat.add_lt_add_left (arcNumber _ _ _ b).isLt _).trans_le
+      graph.route))).trans (routeAt i left b)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.NativeGraphAdmission
