@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.AnonymousToken.RandomTarget
+import CslibFrontier.Crypto.Protocols.CircuitPSI.SilentVOLE
 import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Crypto.Protocols.UOV.Games
 import CslibFrontier.Crypto.Protocols.VOLE.Basic
@@ -496,3 +497,235 @@ theorem collisionAttack_with_failures :
 end CslibFrontierTests.Crypto.VOLEComposition
 
 end
+
+/-!
+## Silent-VOLE RS-OPPRF and Circuit-PSI integration tests
+
+Integration tests exercising `RingBitDecomp.ofZMod`, `blockSumMatrix`, `failModBaseOT`, and all six
+`CslibFrontier.Crypto.Protocols.CircuitPSI.SilentVOLE` theorems over `ZMod 2` and
+non-characteristic-2 `ZMod 7` (ideal and failing-OT correctness plus NPROM privacy `< 1`).
+-/
+
+namespace CslibFrontierTests.Crypto.SilentVOLEIntegration
+
+open Cslib Cslib.Crypto Cslib.Crypto.OKVS Cslib.Crypto.Protocols
+open Cslib.Crypto.Protocols.CircuitPSI Cslib.Crypto.Protocols.OT Cslib.Crypto.Protocols.VOLE
+open Cslib.DataStructure.Dictionary.CuckooHashing Cslib.Probability
+open scoped ENNReal Matrix NNReal
+
+local instance : Fact (Nat.Prime 2) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+private def testG2 : PRG.Generator (BitString 1) (BitString (2 * 1)) :=
+  ⟨fun s _ => s ⟨0, Nat.zero_lt_one⟩⟩
+private def testLeaf (F : Type) [Zero F] [One F] : BitString 1 → F := fun s => if s 0 then 1 else 0
+private def testDerive (q : ℕ) : Unit → Fin 1 → Fin 1 → ZMod q := fun _ _ x => (x.val : ZMod q)
+
+/-- Parameterized `1 / k`-failing 1-bit `BaseOTScheme` over `BitString 1`. -/
+private noncomputable def failModBaseOT (k : ℕ) [NeZero k] :
+    BaseOTScheme 1 (BitString 1) Unit Unit where
+  exec m γ := do
+    let b ← ProbComp.uniform (ZMod k)
+    return ⟨(), fun i => if b = 0 then fun j => !(m i (γ i) j) else m i (γ i), ()⟩
+  failProb := (k : ℝ≥0)⁻¹
+  correct m γ := by
+    simp only [closeTo_pure_iff, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map, PMF.toOuterMeasure_bind_apply, PMF.toOuterMeasure_pure_apply]
+    rw [tsum_fintype, Finset.sum_eq_single (0 : ZMod k)]
+    · simp only [PMF.uniformOfFintype_apply, ZMod.card, ↓reduceIte, mul_ite, mul_one, mul_zero]
+      split_ifs
+      · rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne k)), ENNReal.coe_natCast]
+      · exact bot_le
+    · exact fun _ _ hb => by simp [hb]
+    · exact fun h => absurd (Finset.mem_univ _) h
+
+/-- Direct 1-bin stash-0 `CuckooScheme` with `failBound = 0` on lists of length `≤ 1`. -/
+private noncomputable def oneBinCuckoo : CuckooScheme (Fin 1) Unit ⟨1, 1⟩ where
+  seedDist := PMF.pure ()
+  maxItems := 1
+  hashBin _ _ _ := 0
+  cuckooPlace _
+    | [] => some fun _ => none
+    | [_] => some fun _ => some ⟨0, 0⟩
+    | _ => none
+  failBound := 0
+  cuckooPlace_spec _ items table _ h := by
+    match items with
+    | [] =>
+      cases h
+      exact ⟨fun _ _ h => by simp at h, fun _ _ h => by simp at h,
+        fun i => Fin.elim0 i, fun _ _ _ _ h => by simp at h⟩
+    | [_] =>
+      cases h
+      exact ⟨fun _ _ h => (Option.some.inj h) ▸ Nat.zero_lt_one,
+        fun _ _ _ => Subsingleton.elim _ _, fun i => ⟨0, 0, by simp [Fin.eq_zero i]⟩,
+        fun b₁ b₂ _ _ _ _ _ => Subsingleton.elim b₁ b₂⟩
+    | _ :: _ :: _ => cases h
+  cuckooPlace_fail_le
+    | [], _, _ => by simp
+    | [_], _, _ => by simp
+    | _ :: _ :: _, _, h => by simp at h
+
+private theorem coe_add_eq {a b c : ℝ≥0} {x : ℝ≥0∞} (hx : x = b) (h : a + b = c) :
+    (a : ℝ≥0∞) + x = (c : ℝ≥0∞) := by rw [hx, ← ENNReal.coe_add, h]
+
+private theorem idealOT_closeTo_zero {d : ℕ} {Msg : Type} (m : Fin d → Bool → Msg)
+    (γ : Fin d → Bool) :
+    CloseTo ((ProbComp.eval ((idealBaseOTScheme d () ()).exec m γ)).map
+        fun r => (r.senderTranscript, r.chosen))
+      ((ProbComp.eval (pure () : ProbComp Unit)).map fun trS => (trS, fun i => m i (γ i)))
+      ((0 : ℝ≥0) : ℝ≥0∞) := by
+  simp [idealBaseOTScheme]
+
+private theorem blockSumMatrix_lpn_closeTo_zero (F : Type) [CommRing F] [Fintype F] (t d : ℕ) :
+    CloseTo ((PMF.uniformOfFintype (Fin t → BitString d)).bind fun α =>
+        (ProbComp.eval (ProbComp.uniform (Fin t → F))).map fun uBase =>
+          blockSumMatrix F t d *ᵥ regularSparseVec α uBase)
+      (PMF.uniformOfFintype (Fin t → F)) ((0 : ℝ≥0) : ℝ≥0∞) := by
+  simp only [ProbComp.eval_uniform, blockSumMatrix_mulVec_regularSparseVec, PMF.bind_const,
+    ENNReal.coe_zero]
+  rw [show (fun uBase : Fin t → F => uBase) = id from rfl, PMF.map_id]
+  exact CloseTo.refl _
+
+private theorem oneBinCuckoo_valid {α : Type} {n : ℕ} (s : List (Fin 1 × α)) (hs : s.length = n)
+    (hsnd : (s.map Prod.fst).Nodup) : CircuitPSIVoleValid oneBinCuckoo n s [0] :=
+  ⟨hsnd, hs, by decide, by decide⟩
+
+/-- Forward Silent-VOLE RS-OPPRF & Circuit-PSI over `ZMod 2`: ideal (`1 / 2`) and failing
+`failModBaseOT 4` (`failProb = 1 / 4 > 0`, `3 / 4 < 1`). -/
+example :
+    let bd2 : RingBitDecomp (ZMod 2) 1 := RingBitDecomp.ofZMod (by decide)
+    let V (ot2 : BaseOTScheme 1 (BitString 1) Unit Unit) := silentVoleRealization bd2 ⟨id⟩
+      (idealBaseOTScheme 1 () ()) testG2 (testLeaf (ZMod 2)) ot2 (blockSumMatrix (ZMod 2) 1 1)
+      (ProbComp.uniform (Fin 1 → ZMod 2))
+    let o1 := SeededLinearOKVS.ofVandermonde (ZMod 2) (le_refl 1)
+    let o0 := SeededLinearOKVS.ofVandermonde (ZMod 2) (le_refl (0 * 1))
+    let opS : OPPRF.RsOpprfSenderInput (ZMod 2) (ZMod 2) 2 1 := ⟨![0], fun _ _ => 1⟩
+    let idOp := (ProbComp.eval (OPPRF.rsOpprfFunctionality 2 1 1 opS ![0])).map
+      fun r => (r.out₀, r.out₁)
+    let idCp := (circuitPSIFunctionality (Fin 1 → ZMod 2) oneBinCuckoo [] [0]).map
+      fun o => (o.out₀, o.out₁)
+    0 < (failModBaseOT 4).failProb ∧
+    CloseTo (OPPRF.rsOpprfRealOutputsOfVole 2 (V (idealBaseOTScheme 1 () ())) o1 o1 opS ![0])
+      idOp ((1 / 2 : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo (OPPRF.rsOpprfRealOutputsOfVole 2 (V (failModBaseOT 4)) o1 o1 opS ![0])
+      idOp ((3 / 4 : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo (circuitPSIVoleRealOutputsOfVole oneBinCuckoo (testDerive 2) 0 1 o1 o0
+      (V (idealBaseOTScheme 1 () ())) [] [0]) idCp ((1 / 2 : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo (circuitPSIVoleRealOutputsOfVole oneBinCuckoo (testDerive 2) 0 1 o1 o0
+      (V (failModBaseOT 4)) [] [0]) idCp ((3 / 4 : ℝ≥0) : ℝ≥0∞) ∧ ((3 / 4 : ℝ≥0) < 1) := by
+  intro bd2 V o1 o0 opS idOp idCp
+  have hOp : OPPRF.rsOpprfCorrectBound 2 o1 o1 = ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    simp [OPPRF.rsOpprfCorrectBound, o1, SeededLinearOKVS.ofVandermonde,
+      SeededLinearOKVS.ofFailBound, ZMod.card]
+  have hCp : circuitPSIVoleCorrectBound (ZMod 2) oneBinCuckoo 0 0 1 o1 o0 =
+      ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+    simp [circuitPSIVoleCorrectBound, circuitPSIHybridBound, OPPRF.rsOpprfCorrectBound,
+      oneBinCuckoo, o1, o0, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound, ZMod.card]
+  refine ⟨by norm_num [failModBaseOT],
+    (rsOpprf_forwardSilentVole_correct_closeTo bd2 ⟨id⟩ _ testG2 _ _ _ _ o1 o1 opS ![0] (by decide)
+      (by decide)).mono (le_of_eq (by simp [idealBaseOTScheme, hOp])),
+    (rsOpprf_forwardSilentVole_correct_closeTo bd2 ⟨id⟩ _ testG2 _ (failModBaseOT 4) _ _ o1 o1 opS
+      ![0] (by decide) (by decide)).mono
+      (le_of_eq (coe_add_eq hOp (by norm_num [idealBaseOTScheme, failModBaseOT]))),
+    (circuitPSIVole_forwardSilentVole_correct_closeTo (keyCollErr := 0) oneBinCuckoo (testDerive 2)
+      o1 o0 bd2 ⟨id⟩ _ testG2 _ _ _ _ [] [0] (oneBinCuckoo_valid [] rfl (by decide))
+      (by simp [Set.InjOn])).mono (le_of_eq (by simp [idealBaseOTScheme, hCp])),
+    (circuitPSIVole_forwardSilentVole_correct_closeTo (keyCollErr := 0) oneBinCuckoo (testDerive 2)
+      o1 o0 bd2 ⟨id⟩ _ testG2 _ (failModBaseOT 4) _ _ [] [0] (oneBinCuckoo_valid [] rfl (by decide))
+      (by simp [Set.InjOn])).mono
+      (le_of_eq (coe_add_eq hCp (by norm_num [idealBaseOTScheme, failModBaseOT]))), by norm_num⟩
+
+/-- Reverse-Gilboa Silent-VOLE RS-OPPRF & Circuit-PSI over `ZMod 7`: ideal (`1 / 7`, `3 / 7`) and
+failing `failModBaseOT 4` (`11 / 28`, `19 / 28 < 1`) correctness plus NPROM privacy (`0`, `3 / 7`).
+-/
+example :
+    let bd7 : RingBitDecomp (ZMod 7) 3 := RingBitDecomp.ofZMod (by decide)
+    let Hmat := blockSumMatrix (ZMod 7) 1 1
+    let uD := ProbComp.uniform (Fin 1 → ZMod 7)
+    let V (ot2 : BaseOTScheme 1 (BitString 1) Unit Unit) := revSilentVoleRealization bd7
+      (idealBaseOTScheme 3 () ()) testG2 (testLeaf (ZMod 7)) ot2 Hmat uD
+    let simR := revSilentVoleFsReceiverSim bd7 (fun _ => pure ()) testG2 (testLeaf (ZMod 7))
+      (fun _ => pure ()) Hmat
+    let o1 := SeededLinearOKVS.ofVandermonde (ZMod 7) (le_refl 1)
+    let opS : OPPRF.RsOpprfSenderInput (ZMod 7) (ZMod 7) 2 1 := ⟨![0], fun _ _ => 3⟩
+    let idOp := (ProbComp.eval (OPPRF.rsOpprfFunctionality 2 1 1 opS ![0])).map
+      fun r => (r.out₀, r.out₁)
+    let cS : List (Fin 1 × (Fin 1 → ZMod 7)) := [(0, fun _ => 3)]
+    let idCp := (circuitPSIFunctionality (Fin 1 → ZMod 7) oneBinCuckoo cS [0]).map
+      fun o => (o.out₀, o.out₁)
+    let ro := Cslib.memoize fun _ : OPPRF.RsOpprfQuery (ZMod 7) (ZMod 7) =>
+      PMF.uniformOfFintype (ZMod 7)
+    ((2 : ZMod 7) ≠ 0) ∧
+    CloseTo (OPPRF.rsOpprfRealOutputsOfVole 2 (V (idealBaseOTScheme 1 () ())) o1 o1 opS ![0])
+      idOp ((1 / 7 : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo (OPPRF.rsOpprfRealOutputsOfVole 2 (V (failModBaseOT 4)) o1 o1 opS ![0])
+      idOp ((11 / 28 : ℝ≥0) : ℝ≥0∞) ∧
+    Game.OracleAdvBound ro (ProbOracleComp.runWith ro ((OPPRF.rsOpprfFullSimSender 2 1 1 1 simR
+        (pure ()) (pure ())).sim opS () ()) [])
+      (OPPRF.rsOpprfRealSenderViewOfVole 2 (V (idealBaseOTScheme 1 () ())) o1 o1 opS ![0])
+      (fun _ _ => 0) ∧
+    CloseTo (circuitPSIVoleRealOutputsOfVole oneBinCuckoo (testDerive 7) 1 1 o1 o1
+      (V (idealBaseOTScheme 1 () ())) cS [0]) idCp ((3 / 7 : ℝ≥0) : ℝ≥0∞) ∧
+    CloseTo (circuitPSIVoleRealOutputsOfVole oneBinCuckoo (testDerive 7) 1 1 o1 o1
+      (V (failModBaseOT 4)) cS [0]) idCp ((19 / 28 : ℝ≥0) : ℝ≥0∞) ∧ ((19 / 28 : ℝ≥0) < 1) ∧
+    MPC.TwoPartyNPROMAdvBound (circuitPSIVoleRealSenderOfVole oneBinCuckoo (testDerive 7) 1 1 o1 o1
+        (V (idealBaseOTScheme 1 () ())))
+      (circuitPSIFunctionalityComp (F := ZMod 7) oneBinCuckoo 1 (pure ())) 0
+      (circuitPSIVoleFullSimSender (ID := Fin 1) (F := ZMod 7) (CSeed := Unit) ⟨1, 1⟩ 1 1 1 simR
+        (pure ()) (pure ())) (CircuitPSIVoleValid oneBinCuckoo 1)
+      (fun _ _ _ _ => 0 + circuitPSIVoleSenderBound (ZMod 7) oneBinCuckoo 0 1 1 o1 o1) ∧
+    (0 + circuitPSIVoleSenderBound (ZMod 7) oneBinCuckoo 0 1 1 o1 o1 < 1) := by
+  intro bd7 Hmat uD V simR o1 opS idOp cS idCp ro
+  have hSD : ProbComp.eval (pure () : ProbComp Unit) = o1.seedDist := by
+    simp [o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound]
+  have hC : ∀ (s : List (Fin 1 × (Fin 1 → ZMod 7))) (r : List (Fin 1)),
+      CircuitPSIVoleValid oneBinCuckoo 1 s r → oneBinCuckoo.seedDist.toOuterMeasure
+        {θ | ¬ Set.InjOn (Function.uncurry (testDerive 7 θ))
+          (Set.univ ×ˢ {x | x ∈ s.map Prod.fst ∨ x ∈ r})} ≤ 0 := fun _ _ _ => by simp [Set.InjOn]
+  have hOp : OPPRF.rsOpprfCorrectBound 2 o1 o1 = ((1 / 7 : ℝ≥0) : ℝ≥0∞) := by
+    simp [OPPRF.rsOpprfCorrectBound, o1, SeededLinearOKVS.ofVandermonde,
+      SeededLinearOKVS.ofFailBound, ZMod.card]
+  have hCp : circuitPSIVoleCorrectBound (ZMod 7) oneBinCuckoo 0 1 1 o1 o1 =
+      ((3 / 7 : ℝ≥0) : ℝ≥0∞) := by
+    simp only [circuitPSIVoleCorrectBound, circuitPSIHybridBound, OPPRF.rsOpprfCorrectBound,
+      oneBinCuckoo, o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound, ZMod.card,
+      show ¬ (1 + 1 : ℕ) ≤ 1 by decide, ↓reduceIte, zero_add, Nat.reduceAdd, Nat.reduceMul,
+      show Nat.choose 1 2 = 0 by decide, show Nat.choose 2 2 = 1 by decide, Nat.cast_zero,
+      ENNReal.zero_div, add_zero, Nat.cast_one, Nat.cast_ofNat, ← ENNReal.coe_ofNat,
+      ← ENNReal.coe_one, ← ENNReal.coe_div (by norm_num : (7 : ℝ≥0) ≠ 0)]
+    exact_mod_cast (by norm_num : (1 : ℝ≥0) / 7 + 1 / 7 + 1 / 7 = 3 / 7)
+  have hCpLt : circuitPSIVoleCorrectBound (ZMod 7) oneBinCuckoo 0 1 1 o1 o1 < 1 := by
+    rw [hCp, ← ENNReal.coe_one, ENNReal.coe_lt_coe]
+    norm_num
+  refine ⟨by decide,
+    (rsOpprf_revSilentVole_correct_closeTo bd7 _ testG2 _ _ Hmat uD o1 o1 opS ![0] (by decide)
+      (by decide)).mono (le_of_eq (by simp [idealBaseOTScheme, hOp])),
+    (rsOpprf_revSilentVole_correct_closeTo bd7 _ testG2 _ (failModBaseOT 4) Hmat uD o1 o1 opS ![0]
+      (by decide) (by decide)).mono
+      (le_of_eq (coe_add_eq hOp (by norm_num [idealBaseOTScheme, failModBaseOT]))),
+    by simpa only [o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound, mul_zero,
+        add_zero, min_eq_left zero_le_one, ENNReal.toNNReal_zero] using
+      rsOpprf_revSilentVole_sender_marginal_privacy_nprom_bound bd7 _ (fun _ => pure ()) testG2 _ _
+        (fun _ => pure ()) Hmat uD idealOT_closeTo_zero idealOT_closeTo_zero
+        (blockSumMatrix_lpn_closeTo_zero (ZMod 7) 1 1) o1 o1 (pure ()) (pure ()) hSD hSD opS ![0]
+        (by decide),
+    (circuitPSIVole_revSilentVole_correct_closeTo (nS := 1) (keyCollErr := 0) oneBinCuckoo
+      (testDerive 7) o1 o1 bd7 _ testG2 _ _ Hmat uD cS [0] (oneBinCuckoo_valid cS rfl (by decide))
+      (by simp [Set.InjOn])).mono (le_of_eq (by simp [idealBaseOTScheme, hCp])),
+    (circuitPSIVole_revSilentVole_correct_closeTo (nS := 1) (keyCollErr := 0) oneBinCuckoo
+      (testDerive 7) o1 o1 bd7 _ testG2 _ (failModBaseOT 4) Hmat uD cS [0]
+      (oneBinCuckoo_valid cS rfl (by decide)) (by simp [Set.InjOn])).mono
+      (le_of_eq (coe_add_eq hCp (by norm_num [idealBaseOTScheme, failModBaseOT]))), by norm_num,
+    by simpa only [mul_zero, add_zero] using
+      circuitPSIVole_revSilentVole_sender_nprom_bound (nS := 1) oneBinCuckoo (testDerive 7) o1 o1
+        bd7 _ (fun _ => pure ()) testG2 _ _ (fun _ => pure ()) Hmat uD idealOT_closeTo_zero
+        idealOT_closeTo_zero (blockSumMatrix_lpn_closeTo_zero (ZMod 7) 1 1) (pure ()) (pure ())
+        (pure ()) (by simp [oneBinCuckoo]) hSD hSD (fun _ _ => 0) hC,
+    by
+      have hfb : o1.failBound = 0 := by
+        simp [o1, SeededLinearOKVS.ofVandermonde, SeededLinearOKVS.ofFailBound]
+      rw [zero_add, circuitPSIVoleSenderBound, hfb, add_zero, min_eq_left hCpLt.le]
+      exact (ENNReal.toNNReal_lt_toNNReal (ne_top_of_lt hCpLt) ENNReal.one_ne_top).mpr hCpLt⟩
+
+end CslibFrontierTests.Crypto.SilentVOLEIntegration

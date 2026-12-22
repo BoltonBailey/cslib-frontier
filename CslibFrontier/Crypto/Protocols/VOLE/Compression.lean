@@ -26,9 +26,9 @@ Algebraic and distributional building blocks for silent VOLE correlation expansi
    applying any public matrix `H : Matrix (Fin m) (Fin N) R` coordinatewise to `(u, v, w)` preserves
    the IT-MAC invariant `w = u * Δ + v`.
 2. **Regular `t`-block packing (`blockIndexEquiv`, `packBlocks`, `packBlocksEquiv`,
-   `regularSparseVec`, `packBlocks_singlePoint_valid`, `silentVole_compress_valid`):** packs `t`
-   single-point VOLE tables indexed by `BitString d` into `Fin (t * 2 ^ d)` and compresses them via
-   `H`.
+   `regularSparseVec`, `blockSumMatrix`, `blockSumMatrix_mulVec_regularSparseVec`,
+   `packBlocks_singlePoint_valid`, `silentVole_compress_valid`):** packs `t` single-point VOLE
+   tables indexed by `BitString d` into `Fin (t * 2 ^ d)` and compresses them via `H`.
 3. **Subfield `ZMod 2` matrix lifting (`liftBinMatrix`, `subfieldCompress_valid`):** lifts a binary
    matrix `Hbin : Matrix (Fin m) (Fin N) (ZMod 2)` into any characteristic-2 commutative ring `F`
    via `ZMod.castHom`, showing that compressing binary sparse vectors over `ZMod 2` and lifting
@@ -43,8 +43,9 @@ Algebraic and distributional building blocks for silent VOLE correlation expansi
 * `Cslib.Crypto.Protocols.VOLE.VOLECorrelation.compress`: linear matrix compression of a VOLE
   correlation over an arbitrary commutative ring.
 * `Cslib.Crypto.Protocols.VOLE.blockIndexEquiv`, `Cslib.Crypto.Protocols.VOLE.packBlocks`,
-  `Cslib.Crypto.Protocols.VOLE.packBlocksEquiv`, `Cslib.Crypto.Protocols.VOLE.regularSparseVec`:
-  `t`-block indexing equivalence, table packing, and regular sparse single-point vectors.
+  `Cslib.Crypto.Protocols.VOLE.packBlocksEquiv`, `Cslib.Crypto.Protocols.VOLE.regularSparseVec`,
+  `Cslib.Crypto.Protocols.VOLE.blockSumMatrix`: `t`-block indexing equivalence, table packing,
+  regular sparse single-point vectors, and block-summation parity-check matrix.
 * `Cslib.Crypto.Protocols.VOLE.liftBinMatrix`: characteristic-2 ring embedding of a `ZMod 2` matrix
   via `ZMod.castHom`.
 * `Cslib.Crypto.Protocols.VOLE.VOLECorrelation.sliceLeft`,
@@ -55,6 +56,8 @@ Algebraic and distributional building blocks for silent VOLE correlation expansi
 
 * `Cslib.Crypto.Protocols.VOLE.VOLECorrelation.Valid.compress`: linear matrix compression preserves
   `VOLECorrelation.Valid`.
+* `Cslib.Crypto.Protocols.VOLE.blockSumMatrix_mulVec_regularSparseVec`: left-multiplying a
+  regular sparse vector by `blockSumMatrix` recovers its block payload vector.
 * `Cslib.Crypto.Protocols.VOLE.packBlocks_singlePoint_valid`,
   `Cslib.Crypto.Protocols.VOLE.silentVole_compress_valid`: packed single-point VOLE correlations and
   their matrix compressions satisfy `VOLECorrelation.Valid`.
@@ -140,6 +143,27 @@ in block `i` and `0` elsewhere. -/
 @[expose] def regularSparseVec {F : Type u} [Zero F] {t d : ℕ}
     (α : Fin t → BitString d) (uBase : Fin t → F) : Fin (t * 2 ^ d) → F :=
   packBlocks fun i x => if x = α i then uBase i else 0
+
+/-- Block-summation parity-check matrix `H : Matrix (Fin t) (Fin (t * 2 ^ d)) F` summing all
+`2 ^ d` entries within each block `i : Fin t`. -/
+@[expose] def blockSumMatrix (F : Type u) [Zero F] [One F] (t d : ℕ) :
+    Matrix (Fin t) (Fin (t * 2 ^ d)) F :=
+  fun i c => if ((blockIndexEquiv t d).symm c).1 = i then 1 else 0
+
+/-- Left-multiplying `regularSparseVec α u` by `blockSumMatrix F t d` recovers `u`. -/
+theorem blockSumMatrix_mulVec_regularSparseVec {F : Type u} [Semiring F] {t d : ℕ}
+    (α : Fin t → BitString d) (u : Fin t → F) :
+    blockSumMatrix F t d *ᵥ regularSparseVec α u = u := by
+  funext i
+  simp only [Matrix.mulVec, dotProduct, blockSumMatrix, regularSparseVec, packBlocks]
+  rw [← Equiv.sum_comp (blockIndexEquiv t d), Fintype.sum_prod_type]
+  simp only [Equiv.symm_apply_apply]
+  rw [Finset.sum_eq_single i]
+  · simp
+  · intro j _ hj
+    simp [hj]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
 
 /-- Packing `t` single-point VOLE tables with punctured positions `α` and payloads `uBase` yields a
 valid VOLE correlation of length `t * 2 ^ d`. -/

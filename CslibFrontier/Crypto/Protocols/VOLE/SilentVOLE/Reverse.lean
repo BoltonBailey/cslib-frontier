@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.ReverseSecurity
 public import CslibFrontier.Crypto.Protocols.VOLE.Realization
 public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.Basic
+import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.GameHop
@@ -97,8 +98,9 @@ Original 3-layer formalization grounded in [BoyleCouteauGilboaIshaiKohlScholl201
   `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsRecv_eval_ideal_eq`: intermediate hybrid evaluation
   identities reused by the uniform strict-PPT layer.
 * `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptSenderAdvantage_le`,
-  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le`: concrete
-  `F_sVOLE` corrupted-sender and corrupted-receiver security bounds for Reverse-Gilboa Silent-VOLE.
+  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le`,
+  `Cslib.Crypto.Protocols.VOLE.revSilentVole_fsVoleCorruptReceiverAdvantage_le_of_closeTo`:
+  concrete and statistical (`CloseTo`) `F_sVOLE` security bounds for Reverse-Gilboa Silent-VOLE.
 
 ## References
 
@@ -734,6 +736,59 @@ theorem revSilentVole_fsVoleCorruptReceiverAdvantage_le [NeZero dDelta]
     simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
   · exact le_rfl
 
+/-- **Statistical (`CloseTo`) `F_sVOLE` Corrupted VOLE-Receiver Security Bound (Reverse-Gilboa
+Silent-VOLE):** specializes `revSilentVole_fsVoleCorruptReceiverAdvantage_le` to caller-supplied
+total-variation bounds `εOT1`, `εOT2`, `εLPN` on Layer-1/Layer-2 OT-sender privacy and
+regular-noise ring dual-LPN (satisfiable statistically in the non-compressive / high-entropy
+regime, e.g., `t ≥ m`). -/
+theorem revSilentVole_fsVoleCorruptReceiverAdvantage_le_of_closeTo [NeZero dDelta]
+    (bd : RingBitDecomp F dDelta) (ot1 : BaseOTScheme dDelta F TrS1 TrR1)
+    (simOT1S : (Fin dDelta → Bool → F) → ProbComp TrS1)
+    (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
+    (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
+    (simOT2S : (Fin dPprf → Bool → BitString κ) → ProbComp TrS2)
+    (H : Matrix (Fin m) (Fin (t * 2 ^ dPprf)) F) (uDist : ProbComp (Fin t → F))
+    {εOT1 εOT2 εLPN : ℝ≥0}
+    (hOT1 : ∀ m γ, CloseTo
+      ((ProbComp.eval (ot1.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+      ((ProbComp.eval (simOT1S m)).map fun trS => (trS, fun i => m i (γ i))) εOT1)
+    (hOT2 : ∀ m γ, CloseTo
+      ((ProbComp.eval (ot2.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+      ((ProbComp.eval (simOT2S m)).map fun trS => (trS, fun i => m i (γ i))) εOT2)
+    (hLPN : CloseTo
+      ((PMF.uniformOfFintype (Fin t → BitString dPprf)).bind fun α =>
+        (ProbComp.eval uDist).map fun uBase => H *ᵥ regularSparseVec α uBase)
+      (PMF.uniformOfFintype (Fin m → F)) εLPN)
+    (D : VOLECorrelation F m ×
+      RevSilentVOLEReceiverTrace dDelta t κ F TrS1 TrS2 → ProbComp Bool) :
+    fsVoleCorruptReceiverAdvantage
+        (revSilentVoleRealization bd ot1 G2 leaf ot2 H uDist)
+        (revSilentVoleFsReceiverSim bd simOT1S G2 leaf simOT2S H) D ≤
+      (t : ℝ≥0) * εOT1 + (t : ℝ≥0) * εOT2 + εLPN := by
+  have hTsum {α : Type} (p : PMF α) {f : α → ℝ≥0} {B : ℝ≥0} (h : ∀ a, f a ≤ B) :
+      ∑' a, (p a).toNNReal * f a ≤ B :=
+    (advantage_bind_le_tsum_step p (fun _ => PMF.pure false) (fun _ => PMF.pure false)
+      fun a => ⟨by simp, h a⟩).2
+  have hOT {d : ℕ} {Msg TrS TrR : Type} {ot : BaseOTScheme d Msg TrS TrR}
+      {simS : (Fin d → Bool → Msg) → ProbComp TrS} {m : Fin d → Bool → Msg} {γ : Fin d → Bool}
+      {ε : ℝ≥0}
+      (h : CloseTo
+        ((ProbComp.eval (ot.exec m γ)).map fun r => (r.senderTranscript, r.chosen))
+        ((ProbComp.eval (simS m)).map fun trS => (trS, fun i => m i (γ i))) ε)
+      (D' : TrS × (Fin d → Msg) → ProbComp Bool) : ot.corruptSenderAdvantage simS m γ D' ≤ ε := by
+    simpa only [BaseOTScheme.corruptSenderAdvantage, pmf_norm, PMF.bind_map] using
+      Game.advantage_bind_le_of_closeTo h fun x => ProbComp.eval (D' x)
+  refine (revSilentVole_fsVoleCorruptReceiverAdvantage_le bd ot1 simOT1S G2 leaf ot2 simOT2S H
+      uDist D).trans ?_
+  refine hTsum _ fun Δ => add_le_add (add_le_add
+    (hTsum _ fun _ => hTsum _ fun _ => sum_fin_le _ εOT1 fun _ =>
+      avg_le_of_le _ εOT1 fun _ => hOT (hOT1 _ _) _)
+    (hTsum _ fun _ => hTsum _ fun _ => hTsum _ fun _ => hTsum _ fun _ =>
+      sum_fin_le _ εOT2 fun _ => avg_le_of_le _ εOT2 fun _ => hOT (hOT2 _ _) _)) ?_
+  simpa only [ringDualLPNReal, ringDualLPNIdeal, pmf_norm, ProbComp.eval_uniform,
+    PMF.bind_map] using Game.advantage_bind_le_of_closeTo hLPN fun x =>
+    ProbComp.eval (revSvToRingDualLPNDist bd simOT1S G2 leaf simOT2S H D Δ x)
+
 end ReverseHybrids
 
 end ConcreteReductions
@@ -742,27 +797,10 @@ end ConcreteReductions
 
 section Witnesses
 
-private def witnessBlockSumH (R : Type) [Zero R] [One R] : Matrix (Fin 2) (Fin (2 * 2 ^ 1)) R :=
-  fun i idx => if ((blockIndexEquiv 2 1).symm idx).1 = i then 1 else 0
-
 private def witnessBlockTrueH (R : Type) [Zero R] [One R] : Matrix (Fin 2) (Fin (2 * 2 ^ 1)) R :=
   fun i idx =>
     let p := (blockIndexEquiv 2 1).symm idx
     if p.1 = i ∧ p.2 ⟨0, Nat.zero_lt_one⟩ = true then 1 else 0
-
-private theorem witnessBlockSumH_mulVec {R : Type} [CommRing R] (α : Fin 2 → BitString 1)
-    (uBase : Fin 2 → R) :
-    witnessBlockSumH R *ᵥ regularSparseVec α uBase = uBase := by
-  funext i
-  simp only [Matrix.mulVec, dotProduct, witnessBlockSumH, regularSparseVec, packBlocks]
-  rw [← Equiv.sum_comp (blockIndexEquiv 2 1), Fintype.sum_prod_type]
-  simp only [Equiv.symm_apply_apply]
-  rw [Finset.sum_eq_single i]
-  · simp
-  · intro j _ hj
-    simp [hj]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
 
 private noncomputable def witnessFailOT2 : BaseOTScheme 1 (BitString 1) Unit Unit where
   exec m γ := do
@@ -781,39 +819,21 @@ private noncomputable def witnessFailOT2 : BaseOTScheme 1 (BitString 1) Unit Uni
     · intro h
       exact absurd (Finset.mem_univ _) h
 
-private def witnessZMod5Decomp : RingBitDecomp (ZMod 5) 3 where
-  pow2 := ![1, 2, 2]
-  bits x := ![![false, false, false], ![true, false, false], ![false, true, false],
-    ![true, true, false], ![false, true, true]] x
-  sum_bits x := by
-    fin_cases x
-    all_goals simp [toDelta, Fin.sum_univ_three]
-    all_goals rfl
-
-private def witnessZMod4Decomp : RingBitDecomp (ZMod 4) 2 where
-  pow2 := ![1, 2]
-  bits x := ![![false, false], ![true, false], ![false, true], ![true, true]] x
-  sum_bits x := by
-    fin_cases x
-    all_goals simp [toDelta, Fin.sum_univ_two]
-    all_goals rfl
-
 private def witnessZMod4LeafEquiv : BitString 2 ≃ ZMod 4 where
-  toFun s := toDelta witnessZMod4Decomp.pow2 s
-  invFun x := witnessZMod4Decomp.bits x
+  toFun s := toDelta (RingBitDecomp.ofZMod (q := 4) (d := 2) (by decide)).pow2 s
+  invFun x := (RingBitDecomp.ofZMod (q := 4) (d := 2) (by decide)).bits x
   left_inv s := by
     funext i
     have hs : s = ![s 0, s 1] := funext fun j => by fin_cases j <;> rfl
-    cases h0 : s 0 <;> cases h1 : s 1 <;> rw [hs, h0, h1] <;> fin_cases i
-    all_goals simp [witnessZMod4Decomp, toDelta, Fin.sum_univ_two]
-    all_goals rfl
-  right_inv x := witnessZMod4Decomp.sum_bits x
+    cases h0 : s 0 <;> cases h1 : s 1 <;> rw [hs, h0, h1] <;> fin_cases i <;> decide
+  right_inv x := (RingBitDecomp.ofZMod (q := 4) (d := 2) (by decide)).sum_bits x
 
-/-- Concrete Witness 1 over non-characteristic-2 `ZMod 5` (`dDelta = 3`, `pow2 = ![1, 2, 2]`):
-exercises `revSilentVoleRealization_valid_fail_le` with genuinely failing `ot2`
-(`0 < badProb ≤ 1 / 2`), `revSilentVoleExec_u_before_flight1`, and
-`revSilentVole_fsVoleCorruptReceiverAdvantage_le` (exact advantage `0`, including `Δ = 0`). -/
+/-- Concrete Witness 1 over non-characteristic-2 `ZMod 5` (`dDelta = 3`): exercises
+`revSilentVoleRealization_valid_fail_le` with genuinely failing `ot2` (`0 < badProb ≤ 1 / 2`),
+`revSilentVoleExec_u_before_flight1`, and `revSilentVole_fsVoleCorruptReceiverAdvantage_le` (exact
+advantage `0`, including `Δ = 0`). -/
 private example :
+    let bd5 : RingBitDecomp (ZMod 5) 3 := RingBitDecomp.ofZMod (by decide)
     let G2 : PRG.Generator (BitString 1) (BitString (2 * 1)) :=
       ⟨fun s _ => s ⟨0, Nat.zero_lt_one⟩⟩
     let leaf5 : BitString 1 → ZMod 5 := fun s => if s 0 then 1 else 0
@@ -821,19 +841,19 @@ private example :
     let ot2 : BaseOTScheme 1 (BitString 1) Unit Unit := idealBaseOTScheme 1 () ()
     let uDist : ProbComp (Fin 2 → ZMod 5) := ProbComp.uniform (Fin 2 → ZMod 5)
     let badProb := (ProbComp.eval
-      (revSilentVoleRealization witnessZMod5Decomp ot1 G2 leaf5 witnessFailOT2
+      (revSilentVoleRealization bd5 ot1 G2 leaf5 witnessFailOT2
         (witnessBlockTrueH (ZMod 5)) uDist).exec).toOuterMeasure {out | ¬out.corr.Valid}
     (0 < badProb ∧ badProb ≤ ((1 / 2 : ℝ≥0) : ℝ≥0∞)) ∧
-    (∀ Δ α γ out, out ∈ (ProbComp.eval (revSilentVoleExec witnessZMod5Decomp.pow2 ot1 G2 leaf5 ot2
-        (witnessBlockSumH (ZMod 5)) Δ α γ)).support →
-      out.corr.u = witnessBlockSumH (ZMod 5) *ᵥ
-        regularSparseVec α (fun j => toDelta witnessZMod5Decomp.pow2 (γ j))) ∧
+    (∀ Δ α γ out, out ∈ (ProbComp.eval (revSilentVoleExec bd5.pow2 ot1 G2 leaf5 ot2
+        (blockSumMatrix (ZMod 5) 2 1) Δ α γ)).support →
+      out.corr.u = blockSumMatrix (ZMod 5) 2 1 *ᵥ
+        regularSparseVec α (fun j => toDelta bd5.pow2 (γ j))) ∧
     (∀ D, fsVoleCorruptReceiverAdvantage
-        (revSilentVoleRealization witnessZMod5Decomp ot1 G2 leaf5 ot2
-          (witnessBlockSumH (ZMod 5)) uDist)
-        (revSilentVoleFsReceiverSim witnessZMod5Decomp (fun _ => pure ()) G2 leaf5
-          (fun _ => pure ()) (witnessBlockSumH (ZMod 5))) D = 0) := by
-  intro G2 leaf5 ot1 ot2 uDist badProb
+        (revSilentVoleRealization bd5 ot1 G2 leaf5 ot2
+          (blockSumMatrix (ZMod 5) 2 1) uDist)
+        (revSilentVoleFsReceiverSim bd5 (fun _ => pure ()) G2 leaf5
+          (fun _ => pure ()) (blockSumMatrix (ZMod 5) 2 1)) D = 0) := by
+  intro bd5 G2 leaf5 ot1 ot2 uDist badProb
   refine ⟨⟨?_, ?_⟩, fun Δ α γ _ hout => revSilentVoleExec_u_before_flight1 _ ot1 G2 leaf5 ot2 _
       Δ α γ hout, fun D => ?_⟩
   · rw [pos_iff_ne_zero, ne_eq, PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
@@ -849,7 +869,7 @@ private example :
     refine ⟨⟨⟨witnessBlockTrueH (ZMod 5) *ᵥ regularSparseVec α0 0,
         witnessBlockTrueH (ZMod 5) *ᵥ packBlocks (fun _ => vBad), 0,
         witnessBlockTrueH (ZMod 5) *ᵥ packBlocks (fun _ => w0)⟩,
-        ⟨⟨fun _ => witnessZMod5Decomp.bits 0, 0, fun _ => (), 0⟩, fun _ => pBad.senderView⟩,
+        ⟨⟨fun _ => bd5.bits 0, 0, fun _ => (), 0⟩, fun _ => pBad.senderView⟩,
         ⟨⟨0, 0, fun _ => (), 0⟩, fun _ => pBad.receiverView⟩⟩, ?_, ?_⟩
     · simp only [revSilentVoleRealization, revSilentVoleExec, revGilboaBaseVoleExec, ot1,
         idealBaseOTScheme, uDist, pmf_norm, ProbComp.eval_uniform, PMF.mem_support_bind_iff,
@@ -860,35 +880,35 @@ private example :
         intro _
         simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
         ext i
-        simp [otMul2BasisPairs, witnessZMod5Decomp]
+        simp [otMul2BasisPairs, bd5, RingBitDecomp.ofZMod]
       · rw [ProbComp.mem_support_pi_iff]
         intro _
         simp only [spvoleExec, witnessFailOT2, pmf_norm, ProbComp.eval_uniform,
           PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, PMF.mem_support_uniformOfFintype]
         refine ⟨s0, trivial, 0, trivial, ?_⟩
         ext <;> simp [pBad, w0, vBad, chBad, s0, α0, revGilboaComputeW, revGilboaComputeV,
-          witnessZMod5Decomp.sum_bits 0]
-      · ext <;> simp [pBad, revGilboaComputeW, revGilboaComputeV, witnessZMod5Decomp.sum_bits 0,
-          Pi.zero_def]
+          bd5.sum_bits 0]
+      · ext <;> simp [pBad, revGilboaComputeW, revGilboaComputeV, bd5.sum_bits 0, Pi.zero_def]
     · exact fun hv => absurd (hv 0) (by decide)
-  · exact (revSilentVoleRealization_valid_fail_le witnessZMod5Decomp ot1 G2 leaf5 witnessFailOT2
+  · exact (revSilentVoleRealization_valid_fail_le bd5 ot1 G2 leaf5 witnessFailOT2
       (witnessBlockTrueH (ZMod 5)) uDist).trans_eq
       (congrArg ENNReal.ofNNReal (by norm_num [ot1, idealBaseOTScheme, witnessFailOT2]))
-  · have hlpn (D') : Game.advantage (ringDualLPNReal (witnessBlockSumH (ZMod 5)) uDist D')
+  · have hlpn (D') : Game.advantage (ringDualLPNReal (blockSumMatrix (ZMod 5) 2 1) uDist D')
         (ringDualLPNIdeal 2 D') = 0 := by
       simp only [ringDualLPNReal, ringDualLPNIdeal, uDist, pmf_norm, ProbComp.eval_uniform,
-        witnessBlockSumH_mulVec, PMF.bind_const, Game.advantage_self]
-    refine le_antisymm ((revSilentVole_fsVoleCorruptReceiverAdvantage_le witnessZMod5Decomp ot1
-      (fun _ => pure ()) G2 leaf5 ot2 (fun _ => pure ()) (witnessBlockSumH (ZMod 5)) uDist
+        blockSumMatrix_mulVec_regularSparseVec, PMF.bind_const, Game.advantage_self]
+    refine le_antisymm ((revSilentVole_fsVoleCorruptReceiverAdvantage_le bd5 ot1
+      (fun _ => pure ()) G2 leaf5 ot2 (fun _ => pure ()) (blockSumMatrix (ZMod 5) 2 1) uDist
       D).trans_eq ?_) zero_le
     simp only [ot1, ot2, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme, pure_bind,
       Game.advantage_self, hlpn, Finset.sum_const_zero, zero_div, add_zero, mul_zero, tsum_zero]
 
 /-- Concrete Witness 2 over non-characteristic-2 `ZMod 4` (with zero divisors `2 * 2 = 0` and
-dyadic `|ZMod 4| = 2 ^ 2`, `dDelta = 2`, `pow2 = ![1, 2]`): exercises BOTH
+dyadic `|ZMod 4| = 2 ^ 2`, `dDelta = 2`): exercises BOTH
 `revSilentVole_fsVoleCorruptSenderAdvantage_le` (exact advantage `0` at `dPprf = 0`) and
 `revSilentVole_fsVoleCorruptReceiverAdvantage_le` (exact advantage `0` at `dPprf = 1`). -/
 private example :
+    let bd4 : RingBitDecomp (ZMod 4) 2 := RingBitDecomp.ofZMod (by decide)
     let G2 : PRG.Generator (BitString 2) (BitString (2 * 2)) :=
       ⟨fun s i => s ⟨i.val % 2, Nat.mod_lt _ (by omega)⟩⟩
     let ot1 : BaseOTScheme 2 (ZMod 4) Unit Unit := idealBaseOTScheme 2 () ()
@@ -897,18 +917,18 @@ private example :
     let uDist : ProbComp (Fin 2 → ZMod 4) := ProbComp.uniform (Fin 2 → ZMod 4)
     (2 : ZMod 4) * 2 = 0 ∧
     (∀ D, fsVoleCorruptSenderAdvantage
-        (revSilentVoleRealization witnessZMod4Decomp ot1 G2 witnessZMod4LeafEquiv ot2Zero
+        (revSilentVoleRealization bd4 ot1 G2 witnessZMod4LeafEquiv ot2Zero
           (1 : Matrix (Fin 2) (Fin (2 * 2 ^ 0)) (ZMod 4)) uDist)
-        (revSilentVoleFsSenderSim witnessZMod4Decomp (fun _ _ => pure ()) G2 witnessZMod4LeafEquiv
+        (revSilentVoleFsSenderSim bd4 (fun _ _ => pure ()) G2 witnessZMod4LeafEquiv
           (fun _ _ => pure ()) (1 : Matrix (Fin 2) (Fin (2 * 2 ^ 0)) (ZMod 4)) uDist) D = 0) ∧
     (∀ D, fsVoleCorruptReceiverAdvantage
-        (revSilentVoleRealization witnessZMod4Decomp ot1 G2 witnessZMod4LeafEquiv ot2
-          (witnessBlockSumH (ZMod 4)) uDist)
-        (revSilentVoleFsReceiverSim witnessZMod4Decomp (fun _ => pure ()) G2 witnessZMod4LeafEquiv
-          (fun _ => pure ()) (witnessBlockSumH (ZMod 4))) D = 0) := by
-  intro G2 ot1 ot2 ot2Zero uDist
+        (revSilentVoleRealization bd4 ot1 G2 witnessZMod4LeafEquiv ot2
+          (blockSumMatrix (ZMod 4) 2 1) uDist)
+        (revSilentVoleFsReceiverSim bd4 (fun _ => pure ()) G2 witnessZMod4LeafEquiv
+          (fun _ => pure ()) (blockSumMatrix (ZMod 4) 2 1)) D = 0) := by
+  intro bd4 G2 ot1 ot2 ot2Zero uDist
   refine ⟨by decide, fun D => ?_, fun D => ?_⟩
-  · have h := revSilentVole_fsVoleCorruptSenderAdvantage_le witnessZMod4Decomp ot1
+  · have h := revSilentVole_fsVoleCorruptSenderAdvantage_le bd4 ot1
       (fun _ _ => pure ()) G2 witnessZMod4LeafEquiv ot2Zero (fun _ _ => pure ())
       (1 : Matrix (Fin 2) (Fin (2 * 2 ^ 0)) (ZMod 4)) uDist D
     have hot1R : ∀ k γ D', ot1.corruptReceiverAdvantage (fun _ _ => pure ()) k γ D' = 0 :=
@@ -920,17 +940,17 @@ private example :
     simp only [hot1R, hot2R, hpprf, Game.advantage_self, Finset.sum_const_zero, zero_div,
       add_zero, mul_zero, tsum_zero] at h
     exact le_antisymm h zero_le
-  · have h := revSilentVole_fsVoleCorruptReceiverAdvantage_le witnessZMod4Decomp ot1
+  · have h := revSilentVole_fsVoleCorruptReceiverAdvantage_le bd4 ot1
       (fun _ => pure ()) G2 witnessZMod4LeafEquiv ot2 (fun _ => pure ())
-      (witnessBlockSumH (ZMod 4)) uDist D
+      (blockSumMatrix (ZMod 4) 2 1) uDist D
     have hot1S : ∀ k γ D', ot1.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
       fun _ _ _ => by simp [ot1, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
     have hot2S : ∀ k γ D', ot2.corruptSenderAdvantage (fun _ => pure ()) k γ D' = 0 :=
       fun _ _ _ => by simp [ot2, BaseOTScheme.corruptSenderAdvantage, idealBaseOTScheme]
-    have hlpn : ∀ D', Game.advantage (ringDualLPNReal (witnessBlockSumH (ZMod 4)) uDist D')
+    have hlpn : ∀ D', Game.advantage (ringDualLPNReal (blockSumMatrix (ZMod 4) 2 1) uDist D')
         (ringDualLPNIdeal 2 D') = 0 := fun D' => by
       simp only [ringDualLPNReal, ringDualLPNIdeal, uDist, pmf_norm, ProbComp.eval_uniform]
-      simp_rw [witnessBlockSumH_mulVec]
+      simp_rw [blockSumMatrix_mulVec_regularSparseVec]
       simp [PMF.bind_const]
     simp only [hot1S, hot2S, hlpn, Finset.sum_const_zero, zero_div, add_zero, mul_zero,
       tsum_zero] at h

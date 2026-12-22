@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Compression
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
 import CslibFrontier.Crypto.Game.Mixture
+import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.ZMod.Basic -- shake: keep
@@ -28,13 +29,15 @@ the uniform modules) shared by
 `CslibFrontier/Crypto/Protocols/VOLE/SilentVOLE/MultiTree.lean`, Forward Silent-VOLE, and
 Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS2019]):
 
-* **Bit decomposition (`RingBitDecomp`):** additive bit-basis weights `pow2 : Fin d → F` and bit
-  extractor `bits : F → Fin d → Bool` satisfying `toDelta pow2 (bits x) = x`.
+* **Bit decomposition (`RingBitDecomp`, `RingBitDecomp.ofZMod`):** additive bit-basis weights
+  `pow2 : Fin d → F` and bit extractor `bits : F → Fin d → Bool` satisfying
+  `toDelta pow2 (bits x) = x`, together with the canonical base-`2` decomposition for `ZMod q`
+  when `q ≤ 2 ^ d`.
 * **Concrete regular-noise ring dual-LPN games (`ringDualLPNReal`, `ringDualLPNIdeal`):** compares
   `H *ᵥ regularSparseVec α uBase` against a uniform vector in `Fin m → F`.
 * **Shared concrete compression, probability, and correctness helpers
   (`packBlocks_singlePoint_w_eq`, `packBlocks_singlePoint_v_eq`, `eval_pi_bind_pure`,
-  `advantage_bind_le_tsum_step`, `avg_le_one_of_le_one`, `sum_fin_le`,
+  `advantage_bind_le_tsum_step`, `avg_le_of_le`, `avg_le_one_of_le_one`, `sum_fin_le`,
   `spvole_multiTree_compress_fail_le`):** single-point block-compression identities, bounded
   `PMF`-mixture advantage steps, and the `t`-tree SPVOLE compression failure bound.
 * **Shared Layer-2 multi-tree SPVOLE reductions and bounds (`svSenderTreeReal`, `svSenderTreeSim`,
@@ -46,7 +49,9 @@ Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.VOLE.RingBitDecomp`: additive bit-basis ring decomposition.
+* `Cslib.Crypto.Protocols.VOLE.RingBitDecomp`,
+  `Cslib.Crypto.Protocols.VOLE.RingBitDecomp.ofZMod`: additive bit-basis ring decomposition and
+  its canonical `ZMod q` constructor for `q ≤ 2 ^ d`.
 * `Cslib.Crypto.Protocols.VOLE.ringDualLPNReal`,
   `Cslib.Crypto.Protocols.VOLE.ringDualLPNIdeal`: concrete regular-noise ring dual-LPN games.
 * `Cslib.Crypto.Protocols.VOLE.svSenderTreeReal`,
@@ -67,6 +72,7 @@ Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS
   `Cslib.Crypto.Protocols.VOLE.packBlocks_singlePoint_v_eq`,
   `Cslib.Crypto.Protocols.VOLE.eval_pi_bind_pure`,
   `Cslib.Crypto.Protocols.VOLE.advantage_bind_le_tsum_step`,
+  `Cslib.Crypto.Protocols.VOLE.avg_le_of_le`,
   `Cslib.Crypto.Protocols.VOLE.avg_le_one_of_le_one`,
   `Cslib.Crypto.Protocols.VOLE.sum_fin_le`,
   `Cslib.Crypto.Protocols.VOLE.spvole_multiTree_compress_fail_le`: shared single-point block
@@ -104,6 +110,25 @@ structure RingBitDecomp (F : Type) [AddCommMonoid F] (d : ℕ) where
   bits : F → Fin d → Bool
   /-- Reconstruction identity `toDelta pow2 (bits x) = x`. -/
   sum_bits : ∀ x : F, toDelta pow2 (bits x) = x
+
+/-- Canonical base-`2` bit decomposition of width `d` for `ZMod q` whenever `q ≤ 2 ^ d`. -/
+@[expose] def RingBitDecomp.ofZMod {q d : ℕ} [NeZero q] (hq : q ≤ 2 ^ d) :
+    RingBitDecomp (ZMod q) d where
+  pow2 i := (2 ^ i.val : ZMod q)
+  bits x i := x.val.testBit i.val
+  sum_bits x := by
+    have hnat : (∑ i : Fin d, (x.val.testBit i.val).toNat * 2 ^ i.val) = x.val := by
+      rw [← Nat.foldr_bit_ofFn,
+        show List.ofFn (fun i : Fin d => x.val.testBit i.val) =
+          (List.range d).map x.val.testBit from List.ext_getElem (by simp) (by simp),
+        Nat.foldr_bit_testBit (Nat.size_le.mpr (lt_of_lt_of_le x.val_lt hq))]
+    calc toDelta (fun i : Fin d => (2 ^ i.val : ZMod q)) (fun i => x.val.testBit i.val)
+        = ((∑ i : Fin d, (x.val.testBit i.val).toNat * 2 ^ i.val : ℕ) : ZMod q) := by
+          rw [toDelta, Nat.cast_sum]
+          refine Finset.sum_congr rfl fun i _ => ?_
+          cases x.val.testBit i.val <;> simp
+      _ = (x.val : ZMod q) := congrArg Nat.cast hnat
+      _ = x := ZMod.natCast_zmod_val x
 
 /-- Concrete regular-noise dual-LPN real distinguishing game over a commutative ring `F` for
 parity-check matrix `H : Matrix (Fin m) (Fin (t * 2 ^ d)) F` and block-weight law `uDist`. -/
@@ -168,11 +193,16 @@ theorem advantage_bind_le_tsum_step {α : Type*} (p : PMF α) (g₁ g₂ : α �
   exact ⟨(Game.coe_advantage_bind_le_tsum p g₁ g₂).trans
     (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).1) _), hB⟩
 
+/-- Finite average of `ℝ≥0` quantities each bounded by `B` is at most `B`. -/
+theorem avg_le_of_le {α : Type*} [Fintype α] (f : α → ℝ≥0) (B : ℝ≥0)
+    (hf : ∀ a, f a ≤ B) : (∑ a : α, f a) / Fintype.card α ≤ B :=
+  div_le_of_le_mul₀ zero_le zero_le
+    ((Finset.sum_le_card_nsmul Finset.univ f B fun a _ => hf a).trans_eq (by simp [mul_comm]))
+
 /-- Finite average of `[0, 1]`-valued `ℝ≥0` quantities is at most `1`. -/
 theorem avg_le_one_of_le_one {α : Type*} [Fintype α] (f : α → ℝ≥0)
     (hf : ∀ a, f a ≤ 1) : (∑ a : α, f a) / Fintype.card α ≤ 1 :=
-  div_le_one_of_le₀
-    ((Finset.sum_le_card_nsmul Finset.univ f 1 fun a _ => hf a).trans_eq (by simp)) zero_le
+  avg_le_of_le f 1 hf
 
 /-- Sum of `k` `ℝ≥0` quantities each bounded by `c` is at most `(k : ℝ≥0) * c`. -/
 theorem sum_fin_le {k : ℕ} (f : Fin k → ℝ≥0) (c : ℝ≥0) (hf : ∀ a, f a ≤ c) :
