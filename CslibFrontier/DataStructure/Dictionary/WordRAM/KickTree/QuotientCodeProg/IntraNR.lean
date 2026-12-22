@@ -402,7 +402,7 @@ private theorem nrIntraStep_framedTriple {pfx dir j : ℕ}
     · exact (nrHalfHigh_six_mul _ : nrHalfHigh (cubbyExp n_max) = _) ▸ hi.isLt
     · exact (nrHalfLow_six_mul _ : nrHalfLow (cubbyExp n_max) = _) ▸ lo.isLt
   have hft := evalGen_framedTriple (idx := ⟨nrIntraSeedIdx dir j, nrIntraSeedIdx_lt hj⟩)
-    (salt := 0) hw hrep hfr (by decide)
+    (salt := 0) hw hrep hfr (Nat.two_pow_pos _)
     ((nrInBounds_of_geom g hpfx hin).packedLt.trans_le (Nat.pow_le_pow_right two_pos g.hm_le_a))
   have h640 := g.h640
   unfold nrIntraStepGenProg

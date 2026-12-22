@@ -577,7 +577,7 @@ private theorem evalSeed1_framedTriple {fac uSlot quot : ℕ}
           fac uSlot quot)
         (SuccinctWhp.bCharWhp n_max)) := by
   simpa only [Fin.val_one, one_mul] using evalGen_framedTriple (idx := 1) (salt := 0) hw hrep hfr
-    (by decide) ((inCubWord_lt hw.geom hfac huSlot hquot).trans_le
+    (Nat.two_pow_pos _) ((inCubWord_lt hw.geom hfac huSlot hquot).trans_le
       (Nat.pow_le_pow_right two_pos (Nat.sub_le _ _)))
 
 private theorem evalSeed2_framedTriple {fac cLocal bWrap quot : ℕ}
@@ -600,7 +600,7 @@ private theorem evalSeed2_framedTriple {fac cLocal bWrap quot : ℕ}
         (SuccinctWhp.bCharWhp n_max)) := by
   have hpre := inPreBounds_of_geom hw.geom hfac hcLocal hbWrap hquot
   simpa only [Fin.val_two, two_mul, add_assoc] using
-    evalGen_framedTriple (idx := 2) (salt := 0) hw hrep hfr (by decide)
+    evalGen_framedTriple (idx := 2) (salt := 0) hw hrep hfr (Nat.two_pow_pos _)
       (hpre.packedLt.trans_le (Nat.pow_le_pow_right two_pos hpre.expLeKeyBits))
 
 private theorem framedTriple_seq4 {α₁ α₂ α₃ α₄ β : Type}
@@ -639,12 +639,14 @@ theorem evalAuxKeyProg_spec
   have hu : u.val < 2 ^ keyBits U := u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)
   have := hw.geom.h640
   have := hw.geom.hm_ge
+  have hs_lt : ∀ {salt}, salt < 4 → salt < 2 ^ SuccinctWhp.bCharWhp n_max := fun hs =>
+    (hs.trans (by decide : 4 < 2 ^ 16)).trans_le (Nat.pow_le_pow_right two_pos hw.geom.bChar_ge_16)
   simp only [evalAuxKeyProg, evalAuxKeyGenProg, pure_bind, mkQEnv_hp, mkQEnv_qp, mkQuotientParams]
   refine framedTriple_seq4
-    (evalGen_framedTriple (idx := 24) (salt := 0) hw hrep hfr (by decide) hu)
-    (evalGen_framedTriple (idx := 24) (salt := 1) hw hrep hfr (by decide) hu)
-    (evalGen_framedTriple (idx := 24) (salt := 2) hw hrep hfr (by decide) hu)
-    (evalGen_framedTriple (idx := 24) (salt := 3) hw hrep hfr (by decide) hu) (by omega) ?_
+    (evalGen_framedTriple (idx := 24) (salt := 0) hw hrep hfr (hs_lt (by decide)) hu)
+    (evalGen_framedTriple (idx := 24) (salt := 1) hw hrep hfr (hs_lt (by decide)) hu)
+    (evalGen_framedTriple (idx := 24) (salt := 2) hw hrep hfr (hs_lt (by decide)) hu)
+    (evalGen_framedTriple (idx := 24) (salt := 3) hw hrep hfr (hs_lt (by decide)) hu) (by omega) ?_
   unfold evalAuxKey
   congr 1
   · exact evalSingleSeed_and_mask ((cubbyCapBits_le_cubbyExp k n_max).trans (by wram_omega))

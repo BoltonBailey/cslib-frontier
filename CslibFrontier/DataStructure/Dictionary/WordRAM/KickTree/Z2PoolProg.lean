@@ -242,7 +242,9 @@ theorem SlotRouterEnv.base64_fits {w : ℕ} {rc : SlotRouterCtx} (henv : SlotRou
 @[expose] def SlotRouterPre (w : ℕ) (rc : SlotRouterCtx) (s : Memory.State) : Prop :=
   SlotRouterEnv w rc ∧ rc.base + rc.offAux0 + 32 * rc.regWords ≤ s.frontier
 
-private theorem packedWords_le_auxRegionWords {N b w n_max : ℕ} (hw : 0 < w)
+/-- Any bit-packed array of `N` entries of width `b` with `N * b ≤ n_max` fits in one auxiliary
+region stride `auxRegionWords w n_max`. -/
+theorem packedWords_le_auxRegionWords {N b w n_max : ℕ} (hw : 0 < w)
     (hnb : N * b ≤ n_max) :
     packedWords N b w ≤ auxRegionWords w n_max := by
   unfold packedWords auxRegionWords

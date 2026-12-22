@@ -681,7 +681,7 @@ theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx : Fin 32
     (hw : QuotientWitness w c U k n_max base (mkQEnv c U w k n_max base) s)
     (hrep : SeedPrefixRep base c U w n_max 32 θ s.mem)
     (hfr : base + headerWords + 32 * seedSpace c w n_max ≤ s.frontier)
-    (hsalt : salt < 5) (hx : xWord < 2 ^ keyBits U) :
+    (hsalt : salt < 2 ^ SuccinctWhp.bCharWhp n_max) (hx : xWord < 2 ^ keyBits U) :
     Memory.FramedTriple w s
       (BitPackedDoubleTabulation.evalGenProg
         (BitPackedDoubleTabulation.mkHashParams w (SuccinctWhp.w0Whp U) (redBitsKick c n_max)
@@ -690,26 +690,23 @@ theorem evalGen_framedTriple {c U w k n_max base salt xWord : ℕ} {idx : Fin 32
       (singleEvalCost c) ∅ fun r t =>
         r = evalSingleSeed c U n_max idx θ salt xWord (SuccinctWhp.bCharWhp n_max) ∧
         t = s := by
-  -- Check salt range, key width, and memory frontier for seed `idx`.
+  -- Check key width and memory frontier for seed `idx`.
   have g := hw.geom
-  have hb_ge := g.bChar_ge_16
-  have hs_lt : salt < 2 ^ SuccinctWhp.bCharWhp n_max :=
-    (by omega : salt < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos (by omega))
   have hx_w0 : xWord < 2 ^ SuccinctWhp.w0Whp U := by rwa [g.hmax_a]
   have hfr_idx : base + headerWords + idx.val * seedSpace c w n_max +
       BitPackedDoubleTabulation.space w (cTabKick c) (dTabKick c)
         (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) ≤ s.frontier := by
     simpa only [seedBase, seedSpace] using seed_in_frontier hfr idx.isLt
-  refine evalGen_framedTriple_hp rfl g.w_pos hs_lt hfr_idx ?_ le_rfl
+  refine evalGen_framedTriple_hp rfl g.w_pos hsalt hfr_idx ?_ le_rfl
   -- Match the evaluated `BitPackedDoubleTabulation` output to `evalSingleSeed`.
   have hsp := (BitPackedDoubleTabulation.evalProg_spec (U := 2 ^ SuccinctWhp.w0Whp U)
     (R := redBitsKick c n_max) (SuccinctWhp.w0Whp_pos U) le_rfl (hrep idx)
-    ⟨salt, hs_lt⟩ ⟨xWord, hx_w0⟩).1
+    ⟨salt, hsalt⟩ ⟨xWord, hx_w0⟩).1
   dsimp only [BitPackedDoubleTabulation.evalProg, seedBase] at hsp
   rw [hsp]
   unfold evalSingleSeed
   have hsfin : (⟨salt % 2 ^ SuccinctWhp.bCharWhp n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ :
-      Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨salt, hs_lt⟩ := Fin.ext (Nat.mod_eq_of_lt hs_lt)
+      Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨salt, hsalt⟩ := Fin.ext (Nat.mod_eq_of_lt hsalt)
   have hxfin : (⟨xWord % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ :
       Fin (2 ^ SuccinctWhp.w0Whp U)) = ⟨xWord, hx_w0⟩ := Fin.ext (Nat.mod_eq_of_lt hx_w0)
   rw [Nat.and_two_pow_sub_one_eq_mod, hsfin, hxfin]
