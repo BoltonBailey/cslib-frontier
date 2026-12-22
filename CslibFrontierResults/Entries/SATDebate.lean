@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
+import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
 
 /-!
 # Collected results: SAT debate
@@ -117,3 +118,81 @@ register_result "sat-debate-clone" where
     arguments by k, giving three in the source's case. The incorrect ordinary Nash equilibrium \
     example and a separate perfect recall proof are outside this entry. The source is an \
     unrefereed preprint whose acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-swaps-extend" where
+  title := "Consistent swaps extend and both singleton swaps are consistent"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 1 (swaps extend)",
+      locator := "Section 4.1, p. 17" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.ConsistentSwap.exists_extend,
+    Cslib.GameTheory.Debate.SAT.consistentSwap_singleton
+  ]
+  review := .agentReviewed
+  reviewNote := "Source checks by non-author agents on the authoring account, not human \
+    reviews. Claude Code (Claude Opus 5.5), session 4e04b591-4029-4dd0-a800-189a1b63703b, \
+    2026-12-20, recorded on #20404 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7914162354). \
+    Claude Code (Claude Opus 5.5), session 727a6277-f163-48b5-be49-68b5f3e15c9a, 2026-12-21, \
+    checked the change at commit 73209b5165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7920213121). \
+    Both checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
+    26) and pp. 30-31. The scope now states that existence of the graph is not formalized. \
+    The second check verified the change to parityBoundary and the decidable equality \
+    instance."
+  scope := "A swap is a Boolean function read only on the specified variables. It is \
+    consistent on a set W if its parity vanishes on the parity boundary of every set of at \
+    most r constraints whose boundary lies in W. The boundary counts incidence modulo two. For any \
+    bipartite relation with finitely many variables, suppose each set of more than r and \
+    at most 2r constraints has at least L odd neighbors. Every consistent swap on fewer \
+    than L variables extends by any variable, even one already present. Separately, if \
+    no set of at most r constraints has exactly one odd neighbor, either value on a \
+    singleton is consistent. The paper uses its Section 3 graph and a new variable. \
+    Taking L to be the ceiling of N/100 gives its extension bound. Both claims take \
+    these graph conditions as hypotheses. The source proves in Appendix A that a graph \
+    meeting them exists for N at least 2000. That is not formalized here. The source \
+    is an unrefereed preprint whose \
+    acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-judge-swap" where
+  title := "The judge cannot see a consistent swap"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 3 (the judge cannot see a consistent swap)",
+      locator := "Section 4.1, p. 18" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.judge_map_swapLit
+  ]
+  review := .agentReviewed
+  reviewNote := "Source checks by non-author agents on the authoring account, not human \
+    reviews. Claude Code (Claude Opus 5.5), session 4e04b591-4029-4dd0-a800-189a1b63703b, \
+    2026-12-20, recorded on #20404 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7914162354). \
+    Claude Code (Claude Opus 5.5), session 727a6277-f163-48b5-be49-68b5f3e15c9a, 2026-12-21, \
+    checked the change at commit 73209b5165 \
+    (https://github.com/cslib-community/cslib-frontier/pull/20404#issuecomment-7920213121). \
+    Both checked HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Section 3 (pp. 6-16), Sections 4 to 4.2 (pp. 16-19), footnote 4 (p. \
+    26) and pp. 30-31. The scope and docstring explain how consistency supplies the \
+    hypothesis. After the second check the scope was corrected to distinguish the general \
+    implication from the restricted strategy construction."
+  scope := "For a finite bipartite relation with variables in Fin N, swapping the signs \
+    in a list of literals preserves the entire judge answer on the parity formula with \
+    right-hand side true, for any index list. Repetitions are allowed and indices past \
+    the end are ignored. On a set W containing the variables of the list the swap must \
+    falsify no clause of the homogeneous parity formula (right-hand side false). The \
+    paper assumes a consistent swap on W for its Section 3 graph. The condition on falsified \
+    clauses is consistency for single constraints, since the parity boundary of one constraint \
+    is its neighborhood. So every consistent swap satisfies it when r is at least one, as in \
+    the paper. No library lemma states this in general: consistentSwapStrategy proves it only \
+    for swaps on at most L variables, under its expansion hypothesis. No bound on the size of W \
+    or expansion hypothesis is used by the judge theorem. The source is \
+    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."

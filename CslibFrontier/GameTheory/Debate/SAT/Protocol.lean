@@ -173,7 +173,7 @@ Indices in `idx` past the end of `a` are ignored. -/
 /-- One operation of the tree, given the trees of the next states. The judge has no node of its
 own: its answer is appended and the tree continues. Indices in `idx` past the end of the
 argumentative transcript are ignored, in what a debater is shown and in what the judge sees. -/
-def node (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
+@[expose] def node (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
     (rec : Transcripts N Msg → GameTree N ι Msg Str) : GameTree N ι Msg Str :=
   match o with
   | .ask i .argument note idx =>
@@ -193,7 +193,7 @@ def node (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
   | n + 1, s => node F (P.op s.prog) s (P.treeFrom F n)
 
 /-- The state at the leaf of a terminal path through one operation. -/
-def nodeFinal (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
+@[expose] def nodeFinal (F : CNF (Fin N)) (o : Op ι Msg Str) (s : Transcripts N Msg)
     (rec : Transcripts N Msg → GameTree N ι Msg Str)
     (recFinal : ∀ s', Terminal (rec s') → Transcripts N Msg) :
     Terminal (node F o s rec) → Transcripts N Msg :=
