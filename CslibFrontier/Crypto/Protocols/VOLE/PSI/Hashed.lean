@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Karn Seth, James Choncholas. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Karn Seth, James Choncholas
 -/
 
 module
@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Protocols.MPC.RandomOracle
 public import CslibFrontier.Crypto.Protocols.VOLE.PSI
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Uniform.Shuffle
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.StatisticalDistance.BindBad
@@ -66,6 +68,27 @@ against a corrupted sender (`HashedVolePSISenderView`, party 1), while
 `hashedVolePSI_ideal_sender_nprom_bound` protects the sender's private set `X` against a corrupted
 receiver (`HashedVolePSIReceiverView`, party 0).
 
+Whereas `CslibFrontier.Crypto.Protocols.VOLE.PSI.SlackOPRF` establishes single-key uniformity of
+one unhashed unmatched evaluation and `VOLE.PSI.delta_eq_of_senderOPRF` shows that an unhashed
+non-member evaluation recovers `Δ` deterministically, Section 5 further extends ideal-VOLE sender
+privacy to **two-stage adaptive ROM distinguishers** `(A₁, A₂)` making `q₁` queries to `H₂` *before*
+the sender hashes and shuffles `X` (with `(u, v)`—and, under `encodeDist`, `P`—already in hand) and
+`q₂` queries *after* receiving `tags`:
+
+* **Eager-table equivalence (`hashedVolePSIAdaptiveReal_eq_eager`):** on finite `K`, the lazy ROM
+  execution `hashedVolePSIAdaptiveReal` coincides with sampling an eager uniform function
+  `H₂ : K × R → Digest` up front.
+* **`|X|`-independent two-stage adaptive sender privacy
+  (`advantage_hashedVolePSIAdaptiveReal_ideal_le`):** `Game.advantage` at most `(q₁ + q₂) / |F|`
+  for any fixed non-colliding store `P` and `X.Nodup`.
+* **Slack-OKVS two-stage adaptive sender privacy
+  (`advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`):** sampling `P ← encodeDist` on
+  both real and ideal sides and passing `P` to `A₁` discharges non-member non-collision under
+  `RowOutsideSpan` at cost `|X \ Y| / |F|`, giving total bound `(|X \ Y| + q₁ + q₂) / |F|`.
+* **Necessity of non-member non-collision (`advantage_nonMemberCollisionAttack_ge`):** if some
+  `x₀ ∈ X \ Y` satisfies `O.decode P x₀ = H x₀`, a 1-query distinguisher achieves advantage at least
+  `1 - X.length / |Digest|`.
+
 ## Scope and limitations
 
 * **Ideal VOLE model:** The protocol samples `(u, v, Δ, w)` from `voleIdealDist F m` directly;
@@ -73,12 +96,17 @@ receiver (`HashedVolePSIReceiverView`, party 0).
 * **Fixed deterministic `H` vs. random oracle `H₁`:** `H : K → F` is a fixed deterministic public
   function rather than a random oracle `H₁`, so non-member non-collision `O.decode P x ≠ H x`
   (`x ∈ X \ Y`) is either assumed via `εColl Y X` (`hashedVolePSI_ideal_sender_nprom_bound`) or
-  discharged via `O.HasSlack nY` + `OKVS.encodeComp`
-  (`hashedVolePSI_ideal_sender_nprom_bound_of_hasSlack`), which is not satisfied by generic sparse
-  OKVS constructions lacking full `nY`-load span independence.
-* **Fixed oracle-independent inputs and empty initial caches:** Security is stated in
-  `MPC.TwoPartyNPROMAdvBound` with inputs `(Y, X)` fixed independently of `H₂` (no pre-input
-  adaptive `choose` stage; both real and ideal lazy caches start at `[]`).
+  discharged via `O.HasSlack nY` / `O.RowOutsideSpan` + `OKVS.encodeComp` / `OKVS.encodeDist`
+  (`hashedVolePSI_ideal_sender_nprom_bound_of_hasSlack`,
+  `advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`), which is not satisfied by generic
+  sparse OKVS constructions lacking full `nY`-load span independence.
+* **Fixed oracle-independent inputs:** Both the `MPC.TwoPartyNPROMAdvBound` layer (empty initial
+  lazy caches `[]`, post-protocol `qD` queries) and the two-stage adaptive ROM layer
+  (`hashedVolePSIAdaptiveReal` / `hashedVolePSIAdaptiveIdeal`, allowing `q₁` pre-message queries
+  before `senderHashProg` and `q₂` post-message queries after, comparing receiver views directly
+  without a receiver-output error term) fix inputs `(Y, X)`—and fix `P` (or sample `P ← encodeDist`)
+  —independently of `H₂` (no pre-input adaptive `choose` stage selecting `P`, `Y`, or `X` from `H₂`;
+  under the non-programmable oracle `RandomOracle.answer`, `A₁` commutes with `senderHashProg`).
 * **Concrete bounds and uncertified simulators:** The explicit simulators `hashedVolePSISenderSim`
   and `hashedVolePSIReceiverSim` carry no `IsOraclePPT` or `IsQueryBounded` certificate;
   distinguishers are query-bounded (`IsQueryBounded qD`) but computationally unbounded, and all
@@ -86,11 +114,12 @@ receiver (`HashedVolePSIReceiverView`, party 0).
   #5293).
 * **Corrupt-sender leakage and omitted view fields:** Corrupt-sender leakage is `leak₁ = PUnit`
   beyond the public parameters `O, H, m` (with `nY` fixed in the functionality type, and `nY ≤ m`
-  whenever `Nontrivial F` and `O.rowMatrix Y` has a right inverse). `HashedVolePSIReceiverView`
-  omits both the receiver's `H₂ (Y b, O.decode v (Y b))` digests `rPairs` (recomputing them from
-  `(O, Y, voleSender.2)` and `H₂` consumes up to `nY` queries of `D`'s `qD` budget, so reducing a
-  full-view `qD`-query distinguisher yields `(qD + nY) / |F|` rather than `qD / |F|`, and at
-  `qD = 0` `D` cannot read `rPairs`) and `encode Y`'s internal random coins (recording only
+  whenever `Nontrivial F` and `O.rowMatrix Y` has a right inverse). Both
+  `HashedVolePSIReceiverView` and `hashedVolePSIAdaptiveReal` omit the receiver's
+  `H₂ (Y b, O.decode v (Y b))` digests `rPairs` (recomputing them from `(O, Y, voleSender.2)` and
+  `H₂` consumes up to `nY` queries of the distinguisher's query budget, so reducing a full-view
+  `qD`-query distinguisher yields `(qD + nY) / |F|` rather than `qD / |F|`, and at `qD = 0` `D`
+  cannot read `rPairs`) and `encode Y` / `encodeDist`'s internal random coins (recording only
   `store : Fin m → F`; for `encodeComp`, the sampled vector `u` maps many-to-one onto `P` when
   `nY > 0`, so an unbounded `D` can resample `encode`'s coins conditioned on `P` in 0 oracle
   queries, whereas a PPT extension would need the coins or efficient fiber sampling). Omitting
@@ -118,6 +147,11 @@ receiver (`HashedVolePSIReceiverView`, party 0).
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIRealSender`: real lazy-RO executions.
 * `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSISenderSim`,
   `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIReceiverSim`: explicit NPROM simulators.
+* `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIAdaptiveReal`,
+  `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIAdaptiveIdeal`: two-stage adaptive ROM real and
+  simulated receiver executions in the ideal VOLE model.
+* `Cslib.Crypto.Protocols.VOLE.PSI.nonMemberCollisionAttack`: 1-query distinguisher witnessing the
+  necessity of the non-member non-collision hypothesis.
 
 ## Main results
 
@@ -136,6 +170,17 @@ receiver (`HashedVolePSIReceiverView`, party 0).
   ideal-VOLE NPROM sender privacy for `O.HasSlack nY` with `OKVS.encodeComp` within
   `nY * X.length / |Digest| + (qD + X.length) / |F|` under `X.Nodup` and a right inverse
   `O.rowMatrix Y * Rinv Y = 1` (discharging the decode-collision premise).
+* `Cslib.Crypto.Protocols.VOLE.PSI.hashedVolePSIAdaptiveReal_eq_eager`: equivalence of the lazy
+  two-stage ROM real execution with eager uniform `H₂` sampling on finite `K`.
+* `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_le`:
+  `|X|`-independent `(q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy for a fixed
+  non-colliding store `P` and `X.Nodup`.
+* `Cslib.Crypto.Protocols.VOLE.PSI.advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`:
+  `(|X \ Y| + q₁ + q₂) / |F|` two-stage adaptive ROM sender privacy over `encodeDist` with `P`
+  included in Stage 1's view, under `O.rowMatrix Y * Rinv = 1`, `X.Nodup`, and `O.RowOutsideSpan`
+  on non-members.
+* `Cslib.Crypto.Protocols.VOLE.PSI.advantage_nonMemberCollisionAttack_ge`: `1 - X.length / |Digest|`
+  lower bound showing non-member non-collision cannot be dropped.
 
 ## References
 
@@ -628,6 +673,13 @@ private theorem hashedVolePSIInterList_perm {Y : Fin nY → K} {X : List K} (hXn
     simp [List.mem_dedup, List.mem_filter, List.mem_map, List.mem_finRange,
       Finset.mem_inter, List.mem_toFinset, Finset.mem_image]
 
+private theorem hashedVolePSI_nonMatch_length {Y : Fin nY → K} {X : List K} (hXnd : X.Nodup) :
+    (X.filter fun x => decide (x ∉ Finset.univ.image Y)).length =
+      X.length - (hashedVolePSIInterList Y X).length := by
+  have h1 := (perm_filter_mem_append_notMem (Finset.univ.image Y) X).length_eq
+  rw [List.length_append, ← (hashedVolePSIInterList_perm hXnd).length_eq] at h1
+  omega
+
 /-- Simulated corrupt-receiver `answerList`-form game for fixed `(P, u, v)`. -/
 private noncomputable def hashedVolePSISenderSimAnswer (O : LinearOKVS K F m)
     (Y : Fin nY → K) (X : List K) (P u v : Fin m → F) (d0 : Digest)
@@ -722,6 +774,80 @@ private theorem hashedVolePSI_sender_real_to_answer (O : LinearOKVS K F m) (H : 
     PMF.bind_map]
   exact RandomOracle.answerList_bind_map_getD_comm dist d0 qsX qsY (fun _ => none) shuffleList _
 
+omit [Fintype F] [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] in
+/-- Partition the sender's `H₂` query list into intersection queries (matching `receiverOPRF`) and
+non-member queries when `P` encodes `H` on `Y`. -/
+private theorem qsX_perm_inter_append_nonMatch (O : LinearOKVS K F m) (H : K → F)
+    (Y : Fin nY → K) (X : List K) (P u v : Fin m → F) (Δ : F)
+    (hPY : ∀ b, O.decode P (Y b) = H (Y b)) :
+    let c := voleSample u v Δ
+    let X_inter := X.filter fun x => decide (x ∈ Finset.univ.image Y)
+    let X_non := X.filter fun x => decide (x ∉ Finset.univ.image Y)
+    (X.map fun x => (x, senderOPRF O H c P x)).Perm
+      ((X_inter.map fun x => (x, O.decode v x)) ++
+        (X_non.map fun x => (x, senderOPRF O H c P x))) := by
+  intro c X_inter X_non
+  have h2 : X_inter.map (fun x => (x, senderOPRF O H c P x)) =
+      X_inter.map fun x => (x, O.decode v x) :=
+    List.map_congr_left fun x hx => by
+      obtain ⟨b, -, rfl⟩ := Finset.mem_image.mp (of_decide_eq_true (List.mem_filter.mp hx).2)
+      simp [voleOPRF_eq_of_decode_eq O H (valid_voleSample u v Δ) (hPY b), receiverOPRF, c]
+  rw [← h2]
+  simpa only [X_inter, X_non, List.map_append] using
+    (perm_filter_mem_append_notMem (Finset.univ.image Y) X).map fun x =>
+      (x, senderOPRF O H c P x)
+
+omit [Fintype F] [DecidableEq Digest] in
+/-- When every non-member sender query is uncached in `cache`, answering `qsNon` and shuffling the
+sender tags equals drawing `X_non.length` fresh uniform digests, shuffling them with the
+intersection tags from `cache`, and continuing with `updateList cache qsNon dummyTags`. -/
+private theorem answerList_nonMatch_shuffle_bind {β : Type} (O : LinearOKVS K F m) (H : K → F)
+    (Y : Fin nY → K) (X : List K) (P u v : Fin m → F) (Δ : F) (d0 : Digest)
+    (hXnd : X.Nodup) (hPY : ∀ b, O.decode P (Y b) = H (Y b))
+    (cache : RandomOracle.Cache fun _ : K × F => Digest)
+    (hnone : ∀ q ∈ (X.filter fun x => decide (x ∉ Finset.univ.image Y)).map
+      fun x => (x, senderOPRF O H (voleSample u v Δ) P x), cache q = none)
+    (k : List Digest → RandomOracle.Cache (fun _ : K × F => Digest) → PMF β) :
+    let dist := fun _ : K × F => PMF.uniformOfFintype Digest
+    let X_non := X.filter fun x => decide (x ∉ Finset.univ.image Y)
+    let qsX := X.map fun x => (x, senderOPRF O H (voleSample u v Δ) P x)
+    let qsNon := X_non.map fun x => (x, senderOPRF O H (voleSample u v Δ) P x)
+    ((RandomOracle.answerList dist qsNon cache).bind fun c₂ =>
+        (shuffleList (qsX.map fun q => (c₂ q).getD d0)).bind fun tags => k tags c₂) =
+      (ProbComp.eval (OracleComp.replicate X_non.length (ProbComp.uniform Digest))).bind
+        fun dummyTags =>
+          (shuffleList (((hashedVolePSIInterList Y X).map fun y =>
+              (cache (y, O.decode v y)).getD d0) ++ dummyTags)).bind fun tags =>
+            k tags (RandomOracle.updateList cache qsNon dummyTags) := by
+  intro dist X_non qsX qsNon
+  rw [show dist = fun _ => ProbComp.eval (ProbComp.uniform Digest) from
+      funext fun _ => (ProbComp.eval_uniform Digest).symm,
+    RandomOracle.answerList_fresh (ProbComp.uniform Digest) qsNon cache hnone, PMF.bind_map]
+  simp only [qsNon, List.length_map]
+  refine PMF.bind_congr_on_support _ _ _ fun dummyTags hdt => ?_
+  have hdt_len : dummyTags.length = X_non.length :=
+    ((ProbComp.mem_support_replicate_iff _ _ _).mp hdt).1
+  have hqsX_perm := qsX_perm_inter_append_nonMatch O H Y X P u v Δ hPY
+  have hqsNon_nd : qsNon.Nodup := (hXnd.filter _).map fun _ _ h => (Prod.mk.inj h).1
+  have hp1 := hqsX_perm.map fun q => (RandomOracle.updateList cache qsNon dummyTags q).getD d0
+  rw [List.map_append, RandomOracle.updateList_map_getD cache d0 hqsNon_nd
+      (by simpa only [qsNon, List.length_map] using hdt_len)] at hp1
+  have hinter_eq : ((X.filter fun x => decide (x ∈ Finset.univ.image Y)).map
+      fun x => (x, O.decode v x)).map
+      (fun q => (RandomOracle.updateList cache qsNon dummyTags q).getD d0) =
+      (X.filter fun x => decide (x ∈ Finset.univ.image Y)).map
+        fun y => (cache (y, O.decode v y)).getD d0 := by
+    simp only [List.map_map]
+    refine List.map_congr_left fun x hx => ?_
+    have hnot : (x, O.decode v x) ∉ qsNon := fun hm => by
+      obtain ⟨x', hx', hxx'⟩ := List.mem_map.mp hm
+      exact of_decide_eq_true (List.mem_filter.mp hx').2
+        ((Prod.mk.inj hxx').1 ▸ of_decide_eq_true (List.mem_filter.mp hx).2)
+    simp [RandomOracle.updateList_of_notMem cache qsNon dummyTags hnot]
+  rw [hinter_eq] at hp1
+  simp only [Function.comp_def]
+  rw [shuffleList_perm (hp1.trans (((hashedVolePSIInterList_perm hXnd).symm.map _).append_right _))]
+
 omit [Fintype F] [DecidableEq Digest] in
 /-- Rewrite the real fixed-`(P, u, v, Δ)` game so `cacheY` and `dummyTags` are drawn independently
 of `Δ`, with `Δ`-dependent non-member queries recorded via `updateList`. -/
@@ -752,23 +878,15 @@ private theorem hashedVolePSI_sender_real_fixed_eq (O : LinearOKVS K F m) (H : K
   let qsX := X.map fun x => (x, senderOPRF O H c P x)
   let qsInter := X_inter.map fun x => (x, O.decode v x)
   let qsNon := X_non.map fun x => (x, senderOPRF O H c P x)
-  have hXperm : X.Perm (X_inter ++ X_non) := perm_filter_mem_append_notMem (Finset.univ.image Y) X
-  have hInterPerm : interList.Perm X_inter := hashedVolePSIInterList_perm hXnd
-  have hqsX_perm : qsX.Perm (qsInter ++ qsNon) := by
-    have h2 : X_inter.map (fun x => (x, senderOPRF O H c P x)) = qsInter :=
-      List.map_congr_left fun x hx => by
-        obtain ⟨b, -, rfl⟩ := Finset.mem_image.mp (of_decide_eq_true (List.mem_filter.mp hx).2)
-        simp [voleOPRF_eq_of_decode_eq O H (valid_voleSample u v Δ) (hPY b), receiverOPRF, c]
-    simpa [List.map_append, h2, qsNon] using hXperm.map (fun x => (x, senderOPRF O H c P x))
   have hperm_all : (qsX ++ qsY).Perm (qsY ++ qsInter ++ qsNon) :=
-    (hqsX_perm.append_right qsY).trans (List.perm_append_comm.trans (by rw [List.append_assoc]))
+    ((qsX_perm_inter_append_nonMatch O H Y X P u v Δ hPY).append_right qsY).trans
+      (List.perm_append_comm.trans (by rw [List.append_assoc]))
   rw [RandomOracle.answerList_perm dist hperm_all, RandomOracle.answerList_append,
     RandomOracle.answerList_append, PMF.bind_bind, PMF.bind_bind]
   refine PMF.bind_congr_on_support _ _ _ fun cacheY hcY => ?_
   have hInter_some := answerList_isSome_of_subset_image O Y v hcY
     (xs := X_inter) fun _ hx => of_decide_eq_true (List.mem_filter.mp hx).2
   rw [RandomOracle.answerList_eq_of_all_some dist qsInter hInter_some, PMF.pure_bind]
-  have hqsNon_nd : qsNon.Nodup := (hXnd.filter _).map fun _ _ h => (Prod.mk.inj h).1
   have hqsNon_none : ∀ q ∈ qsNon, cacheY q = none := fun q hq => by
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hq
     by_contra hne
@@ -777,32 +895,9 @@ private theorem hashedVolePSI_sender_real_fixed_eq (O : LinearOKVS K F m) (H : K
     · obtain ⟨b, -, hbq⟩ := List.mem_map.mp hmemY
       exact of_decide_eq_true (List.mem_filter.mp hx).2
         (Finset.mem_image.mpr ⟨b, Finset.mem_univ b, (Prod.mk.inj hbq).1⟩)
-  rw [show dist = fun _ => ProbComp.eval (ProbComp.uniform Digest) from
-      funext fun _ => (ProbComp.eval_uniform Digest).symm,
-    RandomOracle.answerList_fresh (ProbComp.uniform Digest) qsNon cacheY hqsNon_none, PMF.bind_map]
-  simp only [qsNon, List.length_map]
-  refine PMF.bind_congr_on_support _ _ _ fun dummyTags hdt => ?_
-  have hdt_len : dummyTags.length = qsNon.length := by
-    simpa [qsNon] using ((ProbComp.mem_support_replicate_iff _ _ _).mp hdt).1
-  have htags_perm :
-      (qsX.map fun q => (RandomOracle.updateList cacheY qsNon dummyTags q).getD d0).Perm
-      ((interList.map fun y => (cacheY (y, O.decode v y)).getD d0) ++ dummyTags) := by
-    have hp1 := hqsX_perm.map fun q => (RandomOracle.updateList cacheY qsNon dummyTags q).getD d0
-    rw [List.map_append, RandomOracle.updateList_map_getD cacheY d0 hqsNon_nd hdt_len] at hp1
-    have hinter_eq : qsInter.map
-        (fun q => (RandomOracle.updateList cacheY qsNon dummyTags q).getD d0) =
-        X_inter.map fun y => (cacheY (y, O.decode v y)).getD d0 := by
-      simp only [qsInter, List.map_map]
-      refine List.map_congr_left fun x hx => ?_
-      have hnot : (x, O.decode v x) ∉ qsNon := fun hm => by
-        obtain ⟨x', hx', hxx'⟩ := List.mem_map.mp hm
-        exact of_decide_eq_true (List.mem_filter.mp hx').2
-          ((Prod.mk.inj hxx').1 ▸ of_decide_eq_true (List.mem_filter.mp hx).2)
-      simp [RandomOracle.updateList_of_notMem cacheY qsNon dummyTags hnot]
-    rw [hinter_eq] at hp1
-    exact hp1.trans ((hInterPerm.symm.map _).append_right dummyTags)
-  simp only [Function.comp_def, ProbComp.eval_uniform]
-  rw [shuffleList_perm htags_perm]
+  exact answerList_nonMatch_shuffle_bind O H Y X P u v Δ d0 hXnd hPY cacheY hqsNon_none
+    fun tags c₂ => (ProbOracleComp.runWith (RandomOracle.answer dist)
+      (D (⟨Y, P, (u, v), tags⟩, idealOut)) c₂).map Prod.fst
 
 omit [Fintype F] [DecidableEq Digest] in
 /-- Rewrite the fixed-`(P, u, v)` corrupt-receiver simulator body into
@@ -822,10 +917,7 @@ private theorem hashedVolePSI_sender_sim_eq (O : LinearOKVS K F m)
   intro dist idealOut
   let interList := hashedVolePSIInterList Y X
   let X_non := X.filter fun x => decide (x ∉ Finset.univ.image Y)
-  have hXnon_len : X_non.length = X.length - interList.length := by
-    have h1 := (perm_filter_mem_append_notMem (Finset.univ.image Y) X).length_eq
-    rw [List.length_append, ← (hashedVolePSIInterList_perm hXnd).length_eq] at h1
-    dsimp only [interList, X_non]; omega
+  have hXnon_len : X_non.length = X.length - interList.length := hashedVolePSI_nonMatch_length hXnd
   refine (congrArg (PMF.bind _)
     (funext fun r : HashedVolePSIReceiverView K F Digest m nY × List ((K × F) × Digest) =>
       RandomOracle.runWith_memoize_map_fst_eq_answer dist (D (r.1, idealOut)) r.2)).trans ?_
@@ -862,6 +954,43 @@ private theorem hashedVolePSI_sender_sim_eq (O : LinearOKVS K F m)
     List.map_map, ← hXnon_len]
   rfl
 
+omit [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] in
+/-- For any fixed query `q = (qK, qF)`, the probability over uniform `Δ : F` that `q` hits the
+sender's non-member `H₂` query list is at most `1 / |F|` when `P` has no non-member decode
+collisions. -/
+private theorem uniform_hit_nonMatch_le (O : LinearOKVS K F m) (H : K → F)
+    (Y : Fin nY → K) (X : List K) (P u v : Fin m → F)
+    (hPnon : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.decode P x ≠ H x) :
+    let X_non : List K := X.filter fun x => decide (x ∉ Finset.univ.image Y)
+    ∀ q : K × F,
+      (PMF.uniformOfFintype F).toOuterMeasure
+          {Δ : F | q ∈ X_non.map fun x => (x, senderOPRF O H (voleSample u v Δ) P x)} ≤
+        (Fintype.card F : ℝ≥0∞)⁻¹ := by
+  intro X_non ⟨qK, qF⟩
+  by_cases hqK : qK ∈ X_non
+  · have hne := hPnon qK (List.mem_filter.mp hqK).1
+      (of_decide_eq_true (List.mem_filter.mp hqK).2)
+    have hsub : {Δ : F | (qK, qF) ∈ X_non.map fun x =>
+          (x, senderOPRF O H (voleSample u v Δ) P x)} ⊆
+        {Δ : F | senderOPRF O H (voleSample u v Δ) P qK = qF} := fun Δ hΔ => by
+      obtain ⟨x, _, hxq⟩ := List.mem_map.mp hΔ
+      obtain ⟨rfl, h2⟩ := Prod.mk.inj hxq
+      exact h2
+    calc _ ≤ ((PMF.uniformOfFintype F).map
+              (fun Δ => senderOPRF O H (voleSample u v Δ) P qK)).toOuterMeasure {qF} := by
+              rw [PMF.toOuterMeasure_map_apply]
+              exact (PMF.uniformOfFintype F).toOuterMeasure.mono hsub
+      _ = (Fintype.card F : ℝ≥0∞)⁻¹ := by
+            rw [senderOPRF_uniform O H u v P hne, PMF.toOuterMeasure_apply_singleton,
+              PMF.uniformOfFintype_apply]
+  · have hempty : {Δ : F | (qK, qF) ∈ X_non.map fun x =>
+        (x, senderOPRF O H (voleSample u v Δ) P x)} = ∅ :=
+      Set.eq_empty_iff_forall_notMem.mpr fun Δ hΔ =>
+        let ⟨x, hx, hxq⟩ := List.mem_map.mp hΔ
+        hqK ((Prod.mk.inj hxq).1 ▸ hx)
+    rw [hempty, MeasureTheory.measure_empty]
+    exact zero_le
+
 omit [DecidableEq Digest] in
 /-- For any good OKVS store `P` (non-colliding on `X \ Y`) and fixed `(u, v)`, averaging over
 uniform `Δ` makes `hashedVolePSISenderMidGame` `qD / |F|`-close to running
@@ -896,30 +1025,9 @@ theorem hashedVolePSI_sender_fixed_closeTo (O : LinearOKVS K F m) (H : K → F)
   peel_binds tags
   let S : F → Set (K × F) := fun Δ =>
     {q | q ∈ X_non.map fun x => (x, senderOPRF O H (voleSample u v Δ) P x)}
-  have hhit : ∀ q : K × F,
-      (PMF.uniformOfFintype F).toOuterMeasure {Δ | q ∈ S Δ} ≤ (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    intro ⟨qK, qF⟩
-    by_cases hqK : qK ∈ X_non
-    · have hne := hPnon qK (List.mem_filter.mp hqK).1
-        (of_decide_eq_true (List.mem_filter.mp hqK).2)
-      have hsub : {Δ : F | (qK, qF) ∈ S Δ} ⊆
-          {Δ : F | senderOPRF O H (voleSample u v Δ) P qK = qF} := fun Δ hΔ => by
-        obtain ⟨x, _, hxq⟩ := List.mem_map.mp hΔ
-        obtain ⟨rfl, h2⟩ := Prod.mk.inj hxq
-        exact h2
-      calc _ ≤ ((PMF.uniformOfFintype F).map
-                (fun Δ => senderOPRF O H (voleSample u v Δ) P qK)).toOuterMeasure {qF} := by
-                rw [PMF.toOuterMeasure_map_apply]
-                exact (PMF.uniformOfFintype F).toOuterMeasure.mono hsub
-        _ = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-              rw [senderOPRF_uniform O H u v P hne, PMF.toOuterMeasure_apply_singleton,
-                PMF.uniformOfFintype_apply]
-    · have hempty : {Δ : F | (qK, qF) ∈ S Δ} = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun Δ hΔ =>
-        let ⟨x, hx, hxq⟩ := List.mem_map.mp hΔ
-        hqK ((Prod.mk.inj hxq).1 ▸ hx)
-      simp [hempty]
   ro_reprogram S using
-    [fun Δ _ q hq => RandomOracle.updateList_of_notMem cacheY _ dummyTags hq, hhit, hD _]
+    [fun Δ _ q hq => RandomOracle.updateList_of_notMem cacheY _ dummyTags hq,
+     uniform_hit_nonMatch_le O H Y X P u v hPnon, hD _]
 
 /-- With the ideal intersection output substituted, the real corrupt-receiver experiment is within
 `qD / |F| + εColl` of `hashedVolePSIReceiverSim`. -/
@@ -1028,6 +1136,38 @@ theorem hashedVolePSI_ideal_sender_nprom_bound (O : LinearOKVS K F m) (H : K →
   unfold Game.oracleDistAdvantage at h1 ⊢
   game_trans [Game.runOracleDistinguisher (Cslib.memoize dist) midDist D] using [h2, h1]
 
+omit [DecidableEq F] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest] in
+/-- For any `encodeDist` whose non-member keys lie outside the row span of `Y`, the non-member
+decode-collision probability `∃ x ∈ X \ image Y, O.decode P x = H x` is at most
+`|X.toFinset \ image Y| / |F|`. -/
+private theorem encodeDist_nonMatch_collision_le (O : LinearOKVS K F m)
+    (Rinv : Matrix (Fin m) (Fin nY) F) (H : K → F) (Y : Fin nY → K) (X : List K)
+    (hslack : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.RowOutsideSpan Y x) :
+    (encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).toOuterMeasure
+        {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x} ≤
+      ((X.toFinset \ Finset.univ.image Y).card : ℝ≥0∞) / Fintype.card F := by
+  let μ := encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)
+  let nonSet := X.toFinset \ Finset.univ.image Y
+  have hsub : {P : Fin m → F | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x} ⊆
+      ⋃ x ∈ nonSet, {P | O.decode P x = H x} := by
+    rintro P ⟨x, hx, hnot, heq⟩
+    exact Set.mem_biUnion (Finset.mem_sdiff.mpr ⟨List.mem_toFinset.mpr hx, hnot⟩) heq
+  calc μ.toOuterMeasure _
+      ≤ μ.toOuterMeasure (⋃ x ∈ nonSet, {P | O.decode P x = H x}) := μ.toOuterMeasure.mono hsub
+    _ ≤ ∑ x ∈ nonSet, μ.toOuterMeasure {P | O.decode P x = H x} :=
+        MeasureTheory.measure_biUnion_finset_le nonSet _
+    _ = ∑ _x ∈ nonSet, (Fintype.card F : ℝ≥0∞)⁻¹ :=
+        Finset.sum_congr rfl fun x hx => by
+          obtain ⟨hxX, hnot⟩ := Finset.mem_sdiff.mp hx
+          have hset : {P : Fin m → F | O.decode P x = H x} =
+              (fun P => O.decode P x) ⁻¹' {H x} := rfl
+          rw [hset, ← PMF.toOuterMeasure_map_apply,
+            encodeDist_decode_eq_uniform O Y Rinv (H ∘ Y)
+              (hslack x (List.mem_toFinset.mp hxX) hnot),
+            PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
+    _ = (nonSet.card : ℝ≥0∞) / Fintype.card F := by
+        simp [Finset.sum_const, div_eq_mul_inv]
+
 omit [DecidableEq F] in
 /-- For any slack OKVS (`O.HasSlack nY`), encoding with `OKVS.encodeComp` incurs a non-member
 decode-collision probability `∃ x ∈ X \ Y, O.decode P x = H x` of at most `X.length / |F|`. -/
@@ -1036,44 +1176,13 @@ theorem hashedVolePSI_encodeComp_collision_le (O : LinearOKVS K F m) (hSlack : O
     (ProbComp.eval (encodeComp (O.rowMatrix Y) Rinv (H ∘ Y))).toOuterMeasure
         {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x} ≤
       (((X.length : ℝ≥0) / Fintype.card F : ℝ≥0) : ℝ≥0∞) := by
-  rw [eval_encodeComp]
-  let μ := encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)
-  have hsub : {P : Fin m → F | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x} ⊆
-      ⋃ i : Fin X.length, {P | X[i] ∉ Finset.univ.image Y ∧ O.decode P X[i] = H X[i]} := by
-    intro P ⟨x, hx, hnot, heq⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
-    exact Set.mem_iUnion.mpr ⟨⟨i, hi⟩, hnot, heq⟩
-  calc μ.toOuterMeasure _
-      ≤ μ.toOuterMeasure
-          (⋃ i : Fin X.length, {P | X[i] ∉ Finset.univ.image Y ∧ O.decode P X[i] = H X[i]}) :=
-        μ.toOuterMeasure.mono hsub
-    _ ≤ ∑ i : Fin X.length, μ.toOuterMeasure
-          {P | X[i] ∉ Finset.univ.image Y ∧ O.decode P X[i] = H X[i]} :=
-        MeasureTheory.measure_iUnion_fintype_le _ _
-    _ ≤ ∑ _i : Fin X.length, (Fintype.card F : ℝ≥0∞)⁻¹ := by
-        refine Finset.sum_le_sum fun i _ => ?_
-        by_cases hmem : X[i] ∈ Finset.univ.image Y
-        · have hempty : {P : Fin m → F | X[i] ∉ Finset.univ.image Y ∧ O.decode P X[i] = H X[i]} =
-              ∅ := Set.eq_empty_iff_forall_notMem.mpr fun _ h => h.1 hmem
-          rw [hempty, MeasureTheory.measure_empty]
-          exact zero_le
-        · have hnotRange : X[i] ∉ Set.range Y := by
-            rintro ⟨b, hb⟩
-            exact hmem (Finset.mem_image.mpr ⟨b, Finset.mem_univ b, hb⟩)
-          calc μ.toOuterMeasure
-                  {P | X[i] ∉ Finset.univ.image Y ∧ O.decode P X[i] = H X[i]}
-              ≤ μ.toOuterMeasure {P | O.decode P X[i] = H X[i]} :=
-                μ.toOuterMeasure.mono fun _ h => h.2
-            _ = (Fintype.card F : ℝ≥0∞)⁻¹ := by
-                rw [show {P | O.decode P X[i] = H X[i]} =
-                    (fun P => O.decode P X[i]) ⁻¹' {H X[i]} from rfl,
-                  ← PMF.toOuterMeasure_map_apply,
-                  encodeDist_decode_eq_uniform O Y Rinv (H ∘ Y) (hSlack Y X[i] hnotRange),
-                  PMF.toOuterMeasure_apply_singleton, PMF.uniformOfFintype_apply]
-    _ = (((X.length : ℝ≥0) / Fintype.card F : ℝ≥0) : ℝ≥0∞) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-          ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-          ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv]
+  rw [eval_encodeComp, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+    ENNReal.coe_natCast, ENNReal.coe_natCast]
+  refine (encodeDist_nonMatch_collision_le O Rinv H Y X fun x _ hnot =>
+    hSlack Y x fun ⟨b, hb⟩ => hnot (Finset.mem_image.mpr ⟨b, Finset.mem_univ b, hb⟩)).trans ?_
+  have hcard : (X.toFinset \ Finset.univ.image Y).card ≤ X.length :=
+    (Finset.card_le_card Finset.sdiff_subset).trans X.toFinset_card_le
+  gcongr
 
 /-- **Semi-honest ideal-VOLE NPROM sender privacy for a slack OKVS (`OKVS.encodeComp`):** for any
 `O.HasSlack nY`, duplicate-free sender list `X` (`X.Nodup`), and receiver input `Y` admitting a
@@ -1114,7 +1223,389 @@ theorem hashedVolePSI_ideal_sender_nprom_bound_of_hasSlack (O : LinearOKVS K F m
 
 end SenderPrivacy
 
-/-! ### 5. Concrete non-vacuity witness -/
+/-! ### 5. Two-stage adaptive ROM sender privacy and necessity of non-member non-collision -/
+
+section AdaptiveDefinitions
+
+variable {K R Digest St α : Type} [DecidableEq K] [CommRing R] [Fintype R] [DecidableEq R]
+  [Fintype Digest] [Nonempty Digest] {m nY : ℕ}
+
+/-- **Two-stage adaptive ROM real execution for hashed and shuffled VOLE-PSI (fixed store `P`)**:
+samples `c ← voleIdealDist R m`, runs Stage 1 `A₁ c.senderView` against the lazy random oracle
+`H₂`, evaluates `senderHashProg O H c P X` and shuffles the digests via `shuffleList`, and runs
+Stage 2 `A₂ st tags` against the updated `H₂`. -/
+@[expose] noncomputable def hashedVolePSIAdaptiveReal (O : LinearOKVS K R m) (H : K → R)
+    (P : Fin m → R) (X : List K)
+    (A₁ : (Fin m → R) × (Fin m → R) → ProbOracleComp (fun _ : K × R => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × R => Digest) α) : PMF α :=
+  let dist := fun _ : K × R => PMF.uniformOfFintype Digest
+  (voleIdealDist R m).bind fun c =>
+    (ProbOracleComp.runWith (RandomOracle.answer dist) (A₁ c.senderView) (fun _ => none)).bind
+      fun r₁ =>
+        (ProbOracleComp.runWith (RandomOracle.answer dist) (senderHashProg O H c P X) r₁.2).bind
+          fun rS =>
+            (shuffleList rS.1).bind fun tags =>
+              (ProbOracleComp.runWith (RandomOracle.answer dist) (A₂ r₁.1 tags) rS.2).map Prod.fst
+
+/-- **Two-stage adaptive ROM ideal execution for hashed and shuffled VOLE-PSI**: samples only the
+receiver's VOLE share `sv ← (voleIdealDist R m).map VOLECorrelation.senderView`, runs Stage 1
+`A₁ sv` against `H₂`, queries `H₂` only on `(y, O.decode sv.2 y)` for `y ∈ inter` (enumerated
+from `Y` without duplicates), pads with `nX - interList.length` fresh i.i.d. uniform digests,
+shuffles uniformly via `shuffleList`, and runs Stage 2 `A₂ st tags` against the updated `H₂`. -/
+@[expose] noncomputable def hashedVolePSIAdaptiveIdeal (O : LinearOKVS K R m) (Y : Fin nY → K)
+    (inter : Finset K) (nX : ℕ)
+    (A₁ : (Fin m → R) × (Fin m → R) → ProbOracleComp (fun _ : K × R => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × R => Digest) α) : PMF α :=
+  let dist := fun _ : K × R => PMF.uniformOfFintype Digest
+  let interList := ((List.finRange nY).map Y).dedup.filter fun y => y ∈ inter
+  ((voleIdealDist R m).map VOLECorrelation.senderView).bind fun sv =>
+    (ProbOracleComp.runWith (RandomOracle.answer dist) (A₁ sv) (fun _ => none)).bind fun r₁ =>
+      (ProbOracleComp.runWith (RandomOracle.answer dist)
+          ((interList.map fun y => (y, O.decode sv.2 y)).mapM
+            fun q => ProbOracleComp.query (spec := fun _ : K × R => Digest) q) r₁.2).bind
+        fun rIn =>
+          (ProbComp.eval
+              (OracleComp.replicate (nX - interList.length) (ProbComp.uniform Digest))).bind
+            fun dummyTags =>
+              (shuffleList (rIn.1 ++ dummyTags)).bind fun tags =>
+                (ProbOracleComp.runWith (RandomOracle.answer dist) (A₂ r₁.1 tags) rIn.2).map
+                  Prod.fst
+
+/-- **Eager-table equivalence for `hashedVolePSIAdaptiveReal`**: when `K` is finite, the lazy ROM
+real execution `hashedVolePSIAdaptiveReal` coincides with sampling an eager uniform function
+`H₂ ← PMF.uniformOfFintype (K × R → Digest)` up front, shuffling the sender digests
+`X.map fun x => H₂ (x, senderOPRF O H c P x)`, and running `A₁` and `A₂` against `H₂`. -/
+theorem hashedVolePSIAdaptiveReal_eq_eager [Fintype K] (O : LinearOKVS K R m) (H : K → R)
+    (P : Fin m → R) (X : List K)
+    (A₁ : (Fin m → R) × (Fin m → R) → ProbOracleComp (fun _ : K × R => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × R => Digest) α) :
+    hashedVolePSIAdaptiveReal O H P X A₁ A₂ =
+      (voleIdealDist R m).bind fun c =>
+        (PMF.uniformOfFintype (K × R → Digest)).bind fun H₂ =>
+          (OracleComp.interpret
+              (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (H₂ q)))
+              (A₁ c.senderView)).bind fun st =>
+            (shuffleList (X.map fun x => H₂ (x, senderOPRF O H c P x))).bind fun tags =>
+              OracleComp.interpret
+                (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (H₂ q)))
+                (A₂ st tags) := by
+  refine congrArg ((voleIdealDist R m).bind ·) (funext fun c => ?_)
+  let prog : ProbOracleComp (fun _ : K × R => Digest) α := do
+    let st ← A₁ c.senderView
+    let sTags ← senderHashProg O H c P X
+    let tags ← ProbOracleComp.sample (shuffleListComp sTags)
+    A₂ st tags
+  have hlazy :
+      (ProbOracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype Digest)
+          (A₁ c.senderView) (fun _ => none)).bind (fun r₁ =>
+        (ProbOracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype Digest)
+            (senderHashProg O H c P X) r₁.2).bind fun rS =>
+          (shuffleList rS.1).bind fun tags =>
+            (ProbOracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype Digest)
+              (A₂ r₁.1 tags) rS.2).map Prod.fst) =
+        (ProbOracleComp.runWith (RandomOracle.answer fun _ => PMF.uniformOfFintype Digest) prog
+          (fun _ => none)).map Prod.fst := by
+    simp only [prog, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+      eval_shuffleListComp, pmf_norm, PMF.map_bind]
+  have hmapM (H₂ : K × R → Digest) (qs : List (K × R)) :
+      OracleComp.interpret
+          (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (H₂ q)))
+          (qs.mapM fun q => ProbOracleComp.query (spec := fun _ : K × R => Digest) q) =
+        PMF.pure (qs.map H₂) := by
+    induction qs with
+    | nil => simp [List.mapM_nil, interp_norm]
+    | cons q rest ih => simp [List.mapM_cons, interp_norm, ih, pmf_norm]
+  rw [hlazy, ← RandomOracle.uniform_interpret_prob_eq_lazy prog]
+  refine congrArg (PMF.bind _) (funext fun H₂ => ?_)
+  simp only [prog, senderHashProg, interp_norm, hmapM, eval_shuffleListComp, pmf_norm, List.map_map,
+    Function.comp_def]
+
+end AdaptiveDefinitions
+
+section AdaptiveSenderPrivacy
+
+variable {K F Digest St α : Type} [DecidableEq K] [Field F] [Fintype F] [DecidableEq F]
+  [Fintype Digest] [Nonempty Digest] {m nY : ℕ}
+
+/-- **Two-stage adaptive ROM semi-honest sender privacy (`CloseTo`, fixed `P`)**: internal
+`CloseTo` helper backing `advantage_hashedVolePSIAdaptiveReal_ideal_le` and
+`advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le`. -/
+private theorem closeTo_hashedVolePSIAdaptiveReal_ideal (O : LinearOKVS K F m) (H : K → F)
+    {Y : Fin nY → K} {P : Fin m → F} {X : List K} (hXnd : X.Nodup)
+    (hPY : ∀ b, O.decode P (Y b) = H (Y b))
+    (hPnon : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.decode P x ≠ H x)
+    (A₁ : (Fin m → F) × (Fin m → F) → ProbOracleComp (fun _ : K × F => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × F => Digest) α)
+    {q₁ q₂ : ℕ}
+    (hq₁ : ∀ sv, (A₁ sv).IsQueryBounded q₁)
+    (hq₂ : ∀ st tags, (A₂ st tags).IsQueryBounded q₂) :
+    CloseTo
+      (hashedVolePSIAdaptiveReal O H P X A₁ A₂)
+      (hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length A₁ A₂)
+      (((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F) := by
+  let dist : K × F → PMF Digest := fun _ => PMF.uniformOfFintype Digest
+  let d0 : Digest := Classical.arbitrary Digest
+  let interList := hashedVolePSIInterList Y X
+  let X_non := X.filter fun x => decide (x ∉ Finset.univ.image Y)
+  rw [hashedVolePSIAdaptiveReal, hashedVolePSIAdaptiveIdeal, voleIdealDist_map_senderView,
+    voleIdealDist_eq_bind_senderView, PMF.bind_bind]
+  refine CloseTo.bind_right (PMF.uniformOfFintype ((Fin m → F) × (Fin m → F))) fun sv _ => ?_
+  simp only [PMF.bind_map, Function.comp_def, VOLECorrelation.senderView, voleSample_u,
+    voleSample_v]
+  rw [PMF.bind_comm (PMF.uniformOfFintype F)]
+  refine CloseTo.bind_right _ fun ⟨st, c₁⟩ hr₁ => ?_
+  let qsInterList := interList.map fun y => (y, O.decode sv.2 y)
+  let qsNon (Δ : F) := X_non.map fun x => (x, senderOPRF O H (voleSample sv.1 sv.2 Δ) P x)
+  have hperm (Δ : F) :
+      (X.map fun x => (x, senderOPRF O H (voleSample sv.1 sv.2 Δ) P x)).Perm
+        (qsInterList ++ qsNon Δ) :=
+    (qsX_perm_inter_append_nonMatch O H Y X P sv.1 sv.2 Δ hPY).trans
+      (((hashedVolePSIInterList_perm hXnd).symm.map _).append_right _)
+  simp only [senderHashProg,
+    RandomOracle.runWith_answer_mapM_query (fun _ : K × F => PMF.uniformOfFintype Digest) d0,
+    PMF.bind_map, Function.comp_def]
+  simp_rw [fun Δ => RandomOracle.answerList_perm (fun _ : K × F => PMF.uniformOfFintype Digest)
+    (hperm Δ) c₁, RandomOracle.answerList_append, PMF.bind_bind]
+  rw [PMF.bind_comm (PMF.uniformOfFintype F)]
+  refine CloseTo.bind_right (RandomOracle.answerList dist qsInterList c₁) fun cIn hcIn => ?_
+  let hyb : PMF α :=
+    (PMF.uniformOfFintype F).bind fun Δ =>
+      (ProbComp.eval (OracleComp.replicate X_non.length (ProbComp.uniform Digest))).bind
+        fun dummyTags =>
+          (shuffleList ((interList.map fun y => (cIn (y, O.decode sv.2 y)).getD d0) ++
+              dummyTags)).bind fun tags =>
+            (ProbOracleComp.runWith (RandomOracle.answer dist) (A₂ st tags)
+              (RandomOracle.updateList cIn (qsNon Δ) dummyTags)).map Prod.fst
+  have hbad : (PMF.uniformOfFintype F).toOuterMeasure {Δ : F | ∃ q ∈ qsNon Δ, cIn q ≠ none} ≤
+      (q₁ : ℝ≥0∞) / Fintype.card F := by
+    obtain ⟨⟨st', c₁', tr⟩, htr, heq⟩ := (PMF.mem_support_map_iff ..).mp
+      ((ProbOracleComp.run_interpret_withTranscript (RandomOracle.answer dist) (A₁ sv)
+        (fun _ => none) []).symm ▸ hr₁)
+    rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+    have hsub : {Δ : F | ∃ q ∈ qsNon Δ, cIn q ≠ none} ⊆
+        ⋃ i : Fin tr.length, {Δ : F | (tr[i]).1 ∈ qsNon Δ} := by
+      rintro Δ ⟨q, hqNon, hqne⟩
+      have hnotIn : q ∉ qsInterList := fun h => by
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hqNon
+        obtain ⟨y, hy, hyq⟩ := List.mem_map.mp h
+        exact of_decide_eq_true (List.mem_filter.mp hx).2 ((Prod.mk.inj hyq).1 ▸
+          (Finset.mem_inter.mp (of_decide_eq_true (List.mem_filter.mp hy).2)).2)
+      have hc1ne :=
+        (RandomOracle.mem_support_answerList_dom_sub dist qsInterList hcIn q hqne).resolve_right
+          hnotIn
+      have hex : ∃ e ∈ tr, e.1 = q := by
+        by_contra hnot
+        push Not at hnot
+        exact hc1ne (RandomOracle.answer_cache_none_of_not_mem_transcript dist (A₁ sv) htr q rfl
+          hnot)
+      obtain ⟨e, he, rfl⟩ := hex
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
+      exact Set.mem_iUnion.mpr ⟨⟨i, hi⟩, hqNon⟩
+    calc _ ≤ (PMF.uniformOfFintype F).toOuterMeasure
+              (⋃ i : Fin tr.length, {Δ : F | (tr[i]).1 ∈ qsNon Δ}) :=
+            (PMF.uniformOfFintype F).toOuterMeasure.mono hsub
+      _ ≤ ∑ i : Fin tr.length, (PMF.uniformOfFintype F).toOuterMeasure
+              {Δ : F | (tr[i]).1 ∈ qsNon Δ} := MeasureTheory.measure_iUnion_fintype_le _ _
+      _ ≤ ∑ _i : Fin tr.length, (Fintype.card F : ℝ≥0∞)⁻¹ :=
+            Finset.sum_le_sum fun i _ => uniform_hit_nonMatch_le O H Y X P sv.1 sv.2 hPnon _
+      _ = (tr.length : ℝ≥0∞) / Fintype.card F := by simp [Finset.sum_const, div_eq_mul_inv]
+      _ ≤ (q₁ : ℝ≥0∞) / Fintype.card F := by
+            gcongr
+            exact (hq₁ sv).length_transcript_le (RandomOracle.answer dist) htr
+  refine (CloseTo.trans (ν := hyb) ?_ ?_).mono (by rw [← ENNReal.add_div, ← Nat.cast_add])
+  · refine (CloseTo.bind_of_bad (PMF.uniformOfFintype F)
+      {Δ : F | ∃ q ∈ qsNon Δ, cIn q ≠ none} (δ := 0) fun Δ _ hgood => ?_).mono
+      (by simpa using hbad)
+    rw [answerList_nonMatch_shuffle_bind O H Y X P sv.1 sv.2 Δ d0 hXnd hPY cIn
+      (fun q hq => Classical.byContradiction fun hne => hgood ⟨q, hq, hne⟩)]
+    exact CloseTo.refl _
+  · dsimp only [hyb]
+    rw [hashedVolePSI_nonMatch_length hXnd]
+    dsimp only [interList, hashedVolePSIInterList]
+    simp only [List.map_map, Function.comp_def]
+    rw [PMF.bind_comm]
+    peel_binds dummyTags
+    rw [PMF.bind_comm]
+    peel_binds tags
+    let S : F → Set (K × F) := fun Δ => {q | q ∈ qsNon Δ}
+    ro_reprogram S using
+      [fun Δ _ q hq => RandomOracle.updateList_of_notMem cIn _ dummyTags hq,
+       uniform_hit_nonMatch_le O H Y X P sv.1 sv.2 hPnon, hq₂ st tags]
+
+/-- **Two-stage adaptive ROM semi-honest sender privacy (fixed `P`)**: for any store `P` encoding
+`H` on `Y` and satisfying non-member non-collision on `X \ image Y`, and any duplicate-free sender
+list `X`, any two-stage adaptive distinguisher `(A₁, A₂)` with query budgets `(q₁, q₂)` has
+`Game.advantage` at most `(q₁ + q₂) / |F|` between `hashedVolePSIAdaptiveReal` and
+`hashedVolePSIAdaptiveIdeal` seeing only `(u, v)`, `Y`, `X ∩ Y`, and `X.length`. -/
+theorem advantage_hashedVolePSIAdaptiveReal_ideal_le (O : LinearOKVS K F m) (H : K → F)
+    {Y : Fin nY → K} {P : Fin m → F} {X : List K} (hXnd : X.Nodup)
+    (hPY : ∀ b, O.decode P (Y b) = H (Y b))
+    (hPnon : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.decode P x ≠ H x)
+    (A₁ : (Fin m → F) × (Fin m → F) → ProbOracleComp (fun _ : K × F => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × F => Digest) Bool)
+    {q₁ q₂ : ℕ}
+    (hq₁ : ∀ sv, (A₁ sv).IsQueryBounded q₁)
+    (hq₂ : ∀ st tags, (A₂ st tags).IsQueryBounded q₂) :
+    Game.advantage
+        (hashedVolePSIAdaptiveReal O H P X A₁ A₂)
+        (hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length A₁ A₂) ≤
+      ((q₁ + q₂ : ℕ) : ℝ≥0) / Fintype.card F := by
+  have hclose := closeTo_hashedVolePSIAdaptiveReal_ideal O H hXnd hPY hPnon A₁ A₂ hq₁ hq₂
+  rw [← ENNReal.coe_natCast, ← ENNReal.coe_natCast,
+    ← ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hclose
+  exact Game.closeTo_iff_advantage_le.mp hclose
+
+/-- **Two-stage adaptive ROM semi-honest sender privacy over `encodeDist`**: when `P` is drawn
+from `encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)` with right inverse `Rinv` (`O.rowMatrix Y * Rinv =
+1`) and given to Stage 1 `A₁ P sv` alongside the receiver's VOLE share `sv = (u, v)` on both the
+real and ideal sides, for any duplicate-free sender list `X` whose non-members satisfy
+`O.RowOutsideSpan Y x`, non-member non-collision is discharged at cost `|X.toFinset \ image Y| /
+|F|`, giving `Game.advantage` at most `(|X.toFinset \ image Y| + q₁ + q₂) / |F|`. -/
+theorem advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le (O : LinearOKVS K F m)
+    (H : K → F) {Y : Fin nY → K} {Rinv : Matrix (Fin m) (Fin nY) F}
+    (hR : O.rowMatrix Y * Rinv = 1) {X : List K} (hXnd : X.Nodup)
+    (hslack : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.RowOutsideSpan Y x)
+    (A₁ : (Fin m → F) → (Fin m → F) × (Fin m → F) → ProbOracleComp (fun _ : K × F => Digest) St)
+    (A₂ : St → List Digest → ProbOracleComp (fun _ : K × F => Digest) Bool)
+    {q₁ q₂ : ℕ}
+    (hq₁ : ∀ P sv, (A₁ P sv).IsQueryBounded q₁)
+    (hq₂ : ∀ st tags, (A₂ st tags).IsQueryBounded q₂) :
+    Game.advantage
+        ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
+          hashedVolePSIAdaptiveReal O H P X (A₁ P) A₂)
+        ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
+          hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length (A₁ P) A₂) ≤
+      (((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0) / Fintype.card F := by
+  let μ := encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)
+  let bad : Set (Fin m → F) := {P | ∃ x ∈ X, x ∉ Finset.univ.image Y ∧ O.decode P x = H x}
+  refine Game.closeTo_iff_advantage_le.mp <|
+    (CloseTo.bind_of_bad μ bad (δ := ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F)
+      fun P hP hgood => closeTo_hashedVolePSIAdaptiveReal_ideal O H hXnd
+        (encodeDist_correct O Y hR (H ∘ Y) P hP)
+        (fun x hx hnot heq => hgood ⟨x, hx, hnot, heq⟩) (A₁ P) A₂ (hq₁ P) hq₂).mono ?_
+  calc μ.toOuterMeasure bad + ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F
+      ≤ ((X.toFinset \ Finset.univ.image Y).card : ℝ≥0∞) / Fintype.card F +
+          ((q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F :=
+        add_le_add (encodeDist_nonMatch_collision_le O Rinv H Y X hslack) le_rfl
+    _ = (((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0∞) / Fintype.card F := by
+        rw [← ENNReal.add_div, ← Nat.cast_add, add_assoc]
+    _ = ((((X.toFinset \ Finset.univ.image Y).card + q₁ + q₂ : ℕ) : ℝ≥0) / Fintype.card F :
+          ℝ≥0) := by
+        rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
+          ENNReal.coe_natCast]
+
+end AdaptiveSenderPrivacy
+
+section NonMemberCollisionAttack
+
+/-- A 1-query ROM distinguisher testing whether `H₂ (x₀, O.decode sv.2 x₀)` appears in the
+sender's shuffled digest list `tags`. When `x₀ ∈ X` with `x₀ ∉ image Y` accidentally satisfies
+`O.decode P x₀ = H x₀`, this outputs `true` with probability `1` in the real world and at most
+`X.length / |Digest|` in the ideal world. -/
+@[expose] def nonMemberCollisionAttack {K R Digest : Type} [Semiring R] [DecidableEq Digest]
+    {m : ℕ} (O : LinearOKVS K R m) (x₀ : K)
+    (sv : (Fin m → R) × (Fin m → R)) (tags : List Digest) :
+    ProbOracleComp (fun _ : K × R => Digest) Bool := do
+  let d ← ProbOracleComp.query (x₀, O.decode sv.2 x₀)
+  return decide (d ∈ tags)
+
+/-- `nonMemberCollisionAttack` makes at most `1` query to `H₂`. -/
+theorem isQueryBounded_nonMemberCollisionAttack {K R Digest : Type} [Semiring R]
+    [DecidableEq Digest] {m : ℕ} (O : LinearOKVS K R m) (x₀ : K)
+    (sv : (Fin m → R) × (Fin m → R)) (tags : List Digest) :
+    (nonMemberCollisionAttack (Digest := Digest) O x₀ sv tags).IsQueryBounded 1 := by
+  simpa only [nonMemberCollisionAttack] using
+    (ProbOracleComp.IsQueryBounded.query (x₀, O.decode sv.2 x₀)).bind fun _ => .pure _ 0
+
+/-- **Necessity of non-member non-collision**: if `x₀ ∈ X` with `x₀ ∉ image Y` violates
+non-member non-collision (`O.decode P x₀ = H x₀`), then the 1-query distinguisher
+`nonMemberCollisionAttack O x₀` achieves advantage at least `1 - X.length / |Digest|` between
+`hashedVolePSIAdaptiveReal` and `hashedVolePSIAdaptiveIdeal`. -/
+theorem advantage_nonMemberCollisionAttack_ge {K R Digest : Type} [DecidableEq K] [CommRing R]
+    [Fintype R] [DecidableEq R] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
+    {m nY : ℕ} (O : LinearOKVS K R m) (H : K → R) {Y : Fin nY → K} {P : Fin m → R} {X : List K}
+    {x₀ : K} (hx₀ : x₀ ∈ X) (hx₀Y : x₀ ∉ Finset.univ.image Y) (hcoll : O.decode P x₀ = H x₀) :
+    (1 : ℝ≥0) - (X.length : ℝ≥0) / Fintype.card Digest ≤
+      Game.advantage
+        (hashedVolePSIAdaptiveReal O H P X (fun sv => pure sv)
+          (nonMemberCollisionAttack (Digest := Digest) O x₀))
+        (hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length
+          (fun sv => pure sv) (nonMemberCollisionAttack (Digest := Digest) O x₀)) := by
+  let dist : K × R → PMF Digest := fun _ => PMF.uniformOfFintype Digest
+  let d0 : Digest := Classical.arbitrary Digest
+  let real : Game := hashedVolePSIAdaptiveReal O H P X (fun sv => pure sv)
+    (nonMemberCollisionAttack (Digest := Digest) O x₀)
+  let ideal : Game := hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length
+    (fun sv => pure sv) (nonMemberCollisionAttack (Digest := Digest) O x₀)
+  have hreal_one : real true = 1 := by
+    refine le_antisymm (PMF.coe_le_one _ _) ?_
+    dsimp only [real, hashedVolePSIAdaptiveReal]
+    refine PMF.le_bind_apply_on_support _ fun c hc => ?_
+    have hqmem : (x₀, O.decode c.v x₀) ∈ X.map fun x => (x, senderOPRF O H c P x) :=
+      (Prod.ext rfl (voleOPRF_eq_of_decode_eq O H
+        (valid_of_mem_support_voleIdealDist hc) hcoll) :
+          (x₀, senderOPRF O H c P x₀) = (x₀, O.decode c.v x₀)) ▸ List.mem_map_of_mem hx₀
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, senderHashProg,
+      RandomOracle.runWith_answer_mapM_query (fun _ : K × R => PMF.uniformOfFintype Digest) d0,
+      PMF.bind_map, Function.comp_def]
+    refine PMF.le_bind_apply_on_support _ fun cS hcS => ?_
+    obtain ⟨d, hd⟩ := Option.isSome_iff_exists.mp
+      ((RandomOracle.mem_support_answerList dist _ _ hcS).2 _ hqmem)
+    refine PMF.le_bind_apply_on_support _ fun tags htags => ?_
+    have hdmem : d ∈ tags := (shuffleList_mem_support htags).mem_iff.mpr
+      (List.mem_map.mpr ⟨_, hqmem, by simp [hd]⟩)
+    simp only [nonMemberCollisionAttack, VOLECorrelation.senderView, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, RandomOracle.answer_of_some _ _ _
+        _ hd, pmf_norm, hdmem, decide_true, PMF.pure_apply_self, le_refl]
+  have hideal_le : ideal true ≤ (X.length : ℝ≥0∞) / Fintype.card Digest := by
+    let interList := ((List.finRange nY).map Y).dedup.filter
+      fun y => y ∈ X.toFinset ∩ Finset.univ.image Y
+    have hinter_le : interList.length ≤ X.length :=
+      ((List.toFinset_card_of_nodup ((List.nodup_dedup _).filter _)).symm.le.trans
+        (Finset.card_le_card fun y hy => (Finset.mem_inter.mp (of_decide_eq_true
+          (List.mem_filter.mp (List.mem_toFinset.mp hy)).2)).1)).trans X.toFinset_card_le
+    dsimp only [ideal, hashedVolePSIAdaptiveIdeal]
+    refine PMF.bind_apply_le_on_support _ fun sv _ => ?_
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind,
+      RandomOracle.runWith_answer_mapM_query (fun _ : K × R => PMF.uniformOfFintype Digest) d0,
+      PMF.bind_map, Function.comp_def]
+    refine PMF.bind_apply_le_on_support _ fun cIn hcIn => ?_
+    have hnone : cIn (x₀, O.decode sv.2 x₀) = none := by
+      by_contra hne
+      rcases RandomOracle.mem_support_answerList_dom_sub dist _ hcIn _ hne with hnil | hmem
+      · exact hnil rfl
+      · obtain ⟨y, hy, hyq⟩ := List.mem_map.mp hmem
+        exact hx₀Y ((Prod.mk.inj hyq).1 ▸
+          (Finset.mem_inter.mp (of_decide_eq_true (List.mem_filter.mp hy).2)).2)
+    refine PMF.bind_apply_le_on_support _ fun dummyTags hdt =>
+      PMF.bind_apply_le_on_support _ fun tags htags => ?_
+    have htags_len : tags.length = X.length := by
+      have hlen := (shuffleList_mem_support htags).length_eq
+      have hdt_len := ((ProbComp.mem_support_replicate_iff _ _ _).mp hdt).1
+      simp only [List.length_append, List.length_map, hdt_len] at hlen
+      dsimp only [interList] at hinter_le hlen
+      omega
+    simp only [nonMemberCollisionAttack, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, RandomOracle.answer_of_none _ _ _ hnone, pmf_norm]
+    change ((PMF.uniformOfFintype Digest).map fun d => decide (d ∈ tags)) true ≤ _
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+      show (fun d : Digest => decide (d ∈ tags)) ⁻¹' {true} = {d | d ∈ tags} from
+        Set.ext fun _ => by simp]
+    simpa only [htags_len, one_div, div_eq_mul_inv, one_mul] using
+      PMF.toOuterMeasure_uniformOfFintype_mem_list_le tags
+  have htri : real true ≤ ideal true + (Game.advantage real ideal : ℝ≥0∞) := by
+    simpa only [PMF.toOuterMeasure_apply_singleton] using
+      (Game.closeTo_iff_coe_advantage_le.mpr le_rfl) {true}
+  have hle : (1 : ℝ≥0∞) ≤
+      (((X.length : ℝ≥0) / Fintype.card Digest + Game.advantage real ideal : ℝ≥0) : ℝ≥0∞) := by
+    rw [ENNReal.coe_add, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+      ENNReal.coe_natCast, ENNReal.coe_natCast]
+    exact hreal_one.symm.le.trans (htri.trans (add_le_add hideal_le le_rfl))
+  exact tsub_le_iff_left.mpr (ENNReal.coe_le_coe.mp hle)
+
+end NonMemberCollisionAttack
+
+/-! ### 6. Concrete non-vacuity and boundary witnesses -/
 
 section Witness
 
@@ -1171,6 +1662,73 @@ private example :
       (vandermondeOKVS_hasSlack (by omega)) Rinv H Y X ⟨by decide, hR⟩ 1, ?_⟩
   simp [X]
   norm_num
+
+/-- Concrete non-vacuous two-stage adaptive witness over `ZMod 17` (`vandermondeOKVS (ZMod 17) 4`,
+`Y = ![1, 2]`, `X = [1, 3]`, `q₁ = 2`, `q₂ = 3`):
+`advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le` gives `(1 + 2 + 3) / 17 = 6 / 17 < 1`.
+-/
+private example {St : Type}
+    (A₁ : (Fin 4 → ZMod 17) → (Fin 4 → ZMod 17) × (Fin 4 → ZMod 17) →
+      ProbOracleComp (fun _ : ZMod 17 × ZMod 17 => Fin 32) St)
+    (A₂ : St → List (Fin 32) → ProbOracleComp (fun _ : ZMod 17 × ZMod 17 => Fin 32) Bool)
+    (hq₁ : ∀ P sv, (A₁ P sv).IsQueryBounded 2)
+    (hq₂ : ∀ st tags, (A₂ st tags).IsQueryBounded 3) :
+    let O : LinearOKVS (ZMod 17) (ZMod 17) 4 := vandermondeOKVS (ZMod 17) 4
+    let Y : Fin 2 → ZMod 17 := ![1, 2]
+    let Rinv : Matrix (Fin 4) (Fin 2) (ZMod 17) := rightInvOrZero (O.rowMatrix Y)
+    let H : ZMod 17 → ZMod 17 := fun x => x ^ 2
+    let X : List (ZMod 17) := [1, 3]
+    Game.advantage
+        ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
+          hashedVolePSIAdaptiveReal O H P X (A₁ P) A₂)
+        ((encodeDist (O.rowMatrix Y) Rinv (H ∘ Y)).bind fun P =>
+          hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length (A₁ P) A₂) <
+      1 := by
+  intro O Y Rinv H X
+  have hYinj : Function.Injective Y := by decide
+  have hR : O.rowMatrix Y * Rinv = 1 :=
+    mul_rightInvOrZero (vandermondeOKVS_exists_rightInv hYinj (by omega))
+  have hslack : ∀ x ∈ X, x ∉ Finset.univ.image Y → O.RowOutsideSpan Y x := fun x _ hnot =>
+    vandermondeOKVS_hasSlack (by omega) Y x fun ⟨b, hb⟩ =>
+      hnot (Finset.mem_image.mpr ⟨b, Finset.mem_univ b, hb⟩)
+  refine lt_of_le_of_lt
+    (advantage_hashedVolePSIAdaptiveReal_ideal_of_encodeDist_le O H hR (by decide) hslack A₁ A₂
+      hq₁ hq₂) ?_
+  have hcard : (X.toFinset \ Finset.univ.image Y).card = 1 := by decide
+  rw [hcard, ZMod.card]
+  norm_num
+
+/-- Concrete boundary witness over `ZMod 11` (`vandermondeOKVS (ZMod 11) 3`, `Y = ![2, 5]`,
+`X = [1, 2, 5]`, `H x = x ^ 3`, `P = ![10, 5, 8]`, `Digest = Fin 11`): `P` validly encodes `H` on
+`Y` yet collides at the non-member `x₀ = 1 ∈ X \ image Y`, and the 1-query distinguisher
+`nonMemberCollisionAttack O 1` achieves advantage `≥ 8 / 11`. -/
+private example :
+    let O : LinearOKVS (ZMod 11) (ZMod 11) 3 := vandermondeOKVS (ZMod 11) 3
+    let H : ZMod 11 → ZMod 11 := fun x => x ^ 3
+    let Y : Fin 2 → ZMod 11 := ![2, 5]
+    let X : List (ZMod 11) := [1, 2, 5]
+    let P : Fin 3 → ZMod 11 := ![10, 5, 8]
+    (∀ b, O.decode P (Y b) = H (Y b)) ∧
+    (8 / 11 : ℝ≥0) ≤
+      Game.advantage
+        (hashedVolePSIAdaptiveReal O H P X (fun sv => pure sv)
+          (nonMemberCollisionAttack (Digest := Fin 11) O 1))
+        (hashedVolePSIAdaptiveIdeal O Y (X.toFinset ∩ Finset.univ.image Y) X.length
+          (fun sv => pure sv) (nonMemberCollisionAttack (Digest := Fin 11) O 1)) := by
+  intro O H Y X P
+  refine ⟨by decide, ?_⟩
+  have h := advantage_nonMemberCollisionAttack_ge (Digest := Fin 11) O H (Y := Y) (P := P) (X := X)
+    (x₀ := 1) (by decide) (by decide) (by decide)
+  have hnum : (8 / 11 : ℝ≥0) = (1 : ℝ≥0) - (X.length : ℝ≥0) / Fintype.card (Fin 11) := by
+    apply NNReal.eq
+    rw [NNReal.coe_sub (by
+      rw [← NNReal.coe_le_coe]
+      simp only [X, List.length_cons, List.length_nil, Nat.reduceAdd, Fintype.card_fin,
+        NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_one]
+      norm_num)]
+    simp [X]
+    norm_num
+  exact hnum ▸ h
 
 end Witness
 

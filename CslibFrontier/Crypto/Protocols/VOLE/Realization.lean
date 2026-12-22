@@ -30,10 +30,11 @@ with named transcript records:
    automatically expose internal `ProbComp` coins unless the realization places them in the
    declared transcript fields), alongside ideal `F_VOLE` and `F_sVOLE` corrupted-sender and
    corrupted-receiver dealers and their support-validity invariants.
-2. **Ideal conditional and one-time-pad masking laws (`voleIdealDist_sender_indep_delta`,
-   `voleIdealDist_receiver_indep_u`, `fsVoleCorruptReceiverIdeal_otp_mask`):** characterizes the
-   joint distribution from each party's view and proves exact one-time-pad hiding of
-   `voleCommitWitness P corr.u` under `fsVoleCorruptReceiverIdeal` for any simulator `simR`.
+2. **Ideal conditional and one-time-pad masking laws (`voleIdealDist_receiver_indep_u`,
+   `fsVoleCorruptReceiverIdeal_otp_mask`):** characterizes the joint distribution from the
+   receiver's view (complementing `voleIdealDist_eq_bind_senderView` in `VOLE.Basic`) and proves
+   exact one-time-pad hiding of `voleCommitWitness P corr.u` under `fsVoleCorruptReceiverIdeal`
+   for any simulator `simR`.
 3. **Hybrid lifts and `k`-session composition (`voleCorruptSenderAdvantage`,
    `voleCorruptReceiverAdvantage`, `fsVoleCorruptSenderAdvantage`, `fsVoleCorruptReceiverAdvantage`,
    `voleHybrid_corruptSender_le`, `voleHybrid_corruptReceiver_le`, `fsVoleHybrid_corruptSender_le`,
@@ -68,9 +69,9 @@ with named transcript records:
 * `Cslib.Crypto.Protocols.VOLE.valid_of_mem_support_fsVoleCorruptSenderIdeal`,
   `Cslib.Crypto.Protocols.VOLE.valid_of_mem_support_fsVoleCorruptReceiverIdeal`: every sample in
   the support of the `F_sVOLE` ideal dealers satisfies `VOLECorrelation.Valid`.
-* `Cslib.Crypto.Protocols.VOLE.voleIdealDist_sender_indep_delta`,
-  `Cslib.Crypto.Protocols.VOLE.voleIdealDist_receiver_indep_u`: conditional independence laws for
-  `voleIdealDist` from the sender's and receiver's perspectives.
+* `Cslib.Crypto.Protocols.VOLE.voleIdealDist_receiver_indep_u`: conditional independence law for
+  `voleIdealDist` from the receiver's perspective (complementing
+  `Cslib.Crypto.Protocols.VOLE.voleIdealDist_eq_bind_senderView` in `VOLE.Basic`).
 * `Cslib.Crypto.Protocols.VOLE.fsVoleCorruptReceiverIdeal_otp_mask`: exact one-time-pad hiding of
   `voleCommitWitness P corr.u` alongside `(corr.receiverView, trR)` under any corrupted-receiver
   simulator `simR`.
@@ -205,17 +206,6 @@ end RealizationAndDealers
 /-! ### Ideal conditional and one-time-pad masking laws -/
 
 section IdealConditionalLaws
-
-/-- **Sender-view conditional law of `voleIdealDist`:** `(u, v)` is uniformly distributed on
-`(Fin m → F) × (Fin m → F)` and `delta` is sampled independently and uniformly from `F`. -/
-theorem voleIdealDist_sender_indep_delta (F : Type) [CommRing F] [Fintype F] [Nonempty F]
-    (m : ℕ) :
-    voleIdealDist F m =
-      (PMF.uniformOfFintype ((Fin m → F) × (Fin m → F))).bind fun uv =>
-        (PMF.uniformOfFintype F).map fun delta =>
-          voleSample uv.1 uv.2 delta := by
-  rw [← PMF.uniformOfFintype_prod]
-  simp only [voleIdealDist, pmf_norm, PMF.map]
 
 /-- **Receiver-view conditional law of `voleIdealDist`:** `(delta, w)` is uniformly distributed and
 `u : Fin m → F` is sampled independently and uniformly, determining `v i = w i - u i * delta`. -/

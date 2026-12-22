@@ -57,9 +57,10 @@ zero-error semi-honest receiver privacy.
   correlation-robust or random-oracle hash `H₂(x, O.decode B x - Δ * H₁ x)` (and
   `H₂(y, O.decode v y)`). This module omits `H₂` and formalizes only the unhashed linear
   VOLE-OPRF core. Without `H₂`, `senderOPRF` is affine-linear in `Δ` and is not a PRF: knowing
-  even one non-member `x ∉ Y` and its value `senderOPRF x` recovers
-  `Δ = (senderOPRF x - O.decode v x) / (O.decode P x - H x)` and lets the receiver evaluate
-  `senderOPRF` on arbitrary keys. `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed` adds the
+  even one non-member `x ∉ Y` with `O.decode P x ≠ H x` and its value `senderOPRF x` recovers
+  `Δ = (senderOPRF x - O.decode v x) / (O.decode P x - H x)` (`delta_eq_of_senderOPRF`) and lets
+  the receiver evaluate `senderOPRF` on arbitrary keys.
+  `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed` adds the
   key-bound outer random oracle `H₂`, tag shuffling, and concrete semi-honest ideal-VOLE,
   fixed-input, query-bounded NPROM sender-privacy bounds (under `X.Nodup` and a decode-collision
   bound or `HasSlack`).
@@ -95,8 +96,9 @@ zero-error semi-honest receiver privacy.
 
 * `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF_eq`,
   `Cslib.Crypto.Protocols.VOLE.PSI.voleOPRF_eq_of_decode_eq`,
-  `Cslib.Crypto.Protocols.VOLE.PSI.inter_subset_volePSIReceiverOutput`: OPRF identity and zero
-  false negatives for the receiver-computable output.
+  `Cslib.Crypto.Protocols.VOLE.PSI.inter_subset_volePSIReceiverOutput`,
+  `Cslib.Crypto.Protocols.VOLE.PSI.delta_eq_of_senderOPRF`: OPRF identity, zero false negatives
+  for the receiver-computable output, and deterministic `Δ` recovery on the unhashed linear core.
 * `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF_uniform`,
   `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF_collision_prob`,
   `Cslib.Crypto.Protocols.VOLE.PSI.voleOPRF_falsePositive_le`,
@@ -211,6 +213,15 @@ end Protocol
 section FalsePositive
 
 variable {K F : Type*} [Field F] [Fintype F] {m : ℕ} (O : LinearOKVS K F m) (H : K → F)
+
+omit [Fintype F] in
+/-- **Key recovery without an outer hash**: for any valid VOLE correlation `c`, knowing the
+unhashed `senderOPRF` value at a single key `x` with `O.decode P x ≠ H x` recovers `c.delta`
+deterministically from `(P, v)`. -/
+theorem delta_eq_of_senderOPRF {c : VOLECorrelation F m} (hc : c.Valid) (P : Fin m → F) {x : K}
+    (hx : O.decode P x ≠ H x) :
+    (senderOPRF O H c P x - receiverOPRF O c x) / (O.decode P x - H x) = c.delta := by
+  rw [senderOPRF_eq O H hc, add_sub_cancel_left, mul_div_cancel_right₀ _ (sub_ne_zero.2 hx)]
 
 /-- **Uniformity of a non-encoded sender evaluation**: with the receiver's VOLE vectors `(u, v)`
 and store `P` fixed (hence also its message `A = P - u`), if `O.decode P x ≠ H x` then

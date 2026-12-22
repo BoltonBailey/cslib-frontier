@@ -200,6 +200,23 @@ theorem voleIdealDist_map_delta [Fintype R] [Nonempty R] (n : ℕ) :
     (voleIdealDist R n).map VOLECorrelation.delta = PMF.uniformOfFintype R := by
   simp only [pmf_norm, voleIdealDist, voleSample_delta, PMF.bind_const]
 
+/-- `voleIdealDist R n` samples the sender's view `(u, v)` uniformly and then a uniform global key
+`delta : R`. -/
+theorem voleIdealDist_eq_bind_senderView [Fintype R] [Nonempty R] (n : ℕ) :
+    voleIdealDist R n =
+      (PMF.uniformOfFintype ((Fin n → R) × (Fin n → R))).bind fun sv =>
+        (PMF.uniformOfFintype R).map fun delta => voleSample sv.1 sv.2 delta := by
+  simp only [voleIdealDist, ← PMF.uniformOfFintype_prod, pmf_norm, PMF.map, Function.comp_def]
+
+/-- Under `voleIdealDist R n`, the sender's view `(u, v)` is uniformly distributed in
+`(Fin n → R) × (Fin n → R)`. -/
+theorem voleIdealDist_map_senderView [Fintype R] [Nonempty R] (n : ℕ) :
+    (voleIdealDist R n).map VOLECorrelation.senderView =
+      PMF.uniformOfFintype ((Fin n → R) × (Fin n → R)) := by
+  rw [voleIdealDist_eq_bind_senderView]
+  simp only [pmf_norm, VOLECorrelation.senderView, voleSample_u, voleSample_v, Prod.mk.eta,
+    PMF.map, Function.comp_def, PMF.bind_const, PMF.bind_pure]
+
 end IdealFunctionality
 
 /-! ### Linear Homomorphism and VOLE Witness Commitment -/
