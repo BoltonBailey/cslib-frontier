@@ -11,11 +11,12 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeS
 import CslibFrontier.Computability.WordRAM.ArrayAppend
 
 /-!
-# Reading one block of an iteration from memory
+# Reading an entire iteration candidate from memory
 
 The two private arrays start at independent addresses. Split each into
 the cells read by the first block and a flat tape for the remaining steps.
-This criterion applies before any admission test.
+The decoder reads the entire candidate before any admission test. Two memories
+give the same candidate exactly when they agree on the union of the two arrays.
 -/
 
 public section
@@ -72,6 +73,26 @@ theorem readTape_eq_iff (r depth n g raw : ℕ) (mem : ℕ → ℕ) (w : T.Itera
       (Block.mk raw _).Realizes mem (selectionTapeEquiv T e r depth n w).2 := by
   rw [readTape, Equiv.symm_apply_eq, Prod.mk.injEq]
   exact and_congr funext_iff funext_iff
+
+private theorem read_eq_iff (b : Block) (mem mem' : ℕ → ℕ) :
+    b.read mem = b.read mem' ↔ ∀ a, b.Owns a → mem a = mem' a := by
+  constructor
+  · intro eq a ha
+    obtain ⟨lo, hi⟩ := ha
+    have h := congrFun eq (⟨a - b.base, by omega⟩ : Fin b.length)
+    simpa only [Block.read, Nat.add_sub_of_le lo] using h
+  · intro h
+    exact funext fun i => h _ ⟨Nat.le_add_right .., Nat.add_lt_add_left i.isLt _⟩
+
+/-- The two private input intervals are the exact memory footprint of the candidate.
+They need not be disjoint or appear in address order. -/
+theorem readTape_eq_readTape_iff (r depth n g raw : ℕ) (mem mem' : ℕ → ℕ) :
+    readTape T e r depth n g raw mem = readTape T e r depth n g raw mem' ↔
+      ∀ a, (Block.mk g (guessSize T r depth n)).Owns a ∨
+        (Block.mk raw (indexSize T r depth n)).Owns a → mem a = mem' a := by
+  rw [readTape, readTape, Equiv.apply_eq_iff_eq, Prod.mk.injEq, read_eq_iff, read_eq_iff]
+  exact ⟨fun h a ha => ha.elim (h.1 a) (h.2 a),
+    fun h => ⟨fun a ha => h a (.inl ha), fun a ha => h a (.inr ha)⟩⟩
 
 /-- The two cursors advance by the public sizes of the current block.
 The head uses exactly the physical addresses read by shrinking and refresh admission. -/
