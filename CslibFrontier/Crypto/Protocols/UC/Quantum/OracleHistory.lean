@@ -205,8 +205,8 @@ theorem pathMass_query {k : ℕ} (w : Fin k ↪ V) (U : Table Val → Gate k)
 end Steps
 
 /-- The value of `pathMass` at the purified state: the mean over tables of the path functional
-from `ψ`. -/
-theorem pathMass_allPlus [∀ x, Nonempty (Val x)]
+from `ψ`. If there are no tables, both sides vanish. -/
+theorem pathMass_allPlus
     (Y : Table Val → ProbOracleComp (ClosedPorts V) α) (ψ : EuclideanSpace ℂ (ClosedDev V Ref))
     (s : α → Table Val → ℝ) :
     pathMass Y (allPlus ψ) s =
@@ -217,8 +217,9 @@ theorem pathMass_allPlus [∀ x, Nonempty (Val x)]
     Real.sq_sqrt (Nat.cast_nonneg _)]
 
 /-- At the purified state of a unit vector `ψ`, `pathMass`
-is the expected score of the runs `Y T` from `ψ`, over a uniform table. -/
-theorem pathMass_allPlus_eq_expect [∀ x, Nonempty (Val x)] [Fintype α]
+is the expected score of the runs `Y T` from `ψ` for a uniform table when one exists.
+For an empty table space both sides vanish. -/
+theorem pathMass_allPlus_eq_expect [Fintype α]
     (Y : Table Val → ProbOracleComp (ClosedPorts V) α) (ψ : EuclideanSpace ℂ (ClosedDev V Ref))
     (hψ : ‖ψ‖ = 1) (s : α → Table Val → ℝ) :
     pathMass Y (allPlus ψ) s = (Fintype.card (Table Val) : ℝ)⁻¹ * ∑ T, ∑ b, s b T *

@@ -13,7 +13,17 @@ public import CslibFrontier.Foundations.Quantum.TableRegister
 # Uniform table vectors and their slices
 
 `allPlus` appends a uniform superposition of tables to a device vector. The product
-operator lemmas let us reason about one address at a time.
+operator lemmas let us reason about one address at a time. Given a device operator `K T`
+for each table `T`, the controlled operator `ctrl K` acts on all tables coherently.
+This is the table purification used in [Zhandry2019].
+
+## Main results
+
+* `norm_allPlus` shows that adjoining the table preserves the norm of the device vector.
+* `sum_slice_ctrl_allPlus` evaluates the sum over table slices after the controlled
+  operation as a uniform average with signed weights.
+* `norm_sq_scoreOp_mul_ctrl_allPlus` expresses the same average as a squared norm
+  when the weights are nonnegative.
 -/
 
 public section
@@ -40,11 +50,6 @@ noncomputable def plus (x : X) : EuclideanSpace ℂ (V x) :=
     (plus V x).ofLp v = (((√(Fintype.card (V x) : ℝ))⁻¹ : ℝ) : ℂ) :=
   rfl
 
-variable [∀ x, Nonempty (V x)]
-
-private theorem card_pos (x : X) : (0 : ℝ) < Fintype.card (V x) := by
-  exact_mod_cast Fintype.card_pos
-
 end Plus
 
 section AllPlus
@@ -60,14 +65,14 @@ theorem allPlus_apply (ψ : EuclideanSpace ℂ D) (d : D) (T : Table V) :
     (allPlus ψ).ofLp (d, T) = ψ.ofLp d * ∏ x, (plus V x).ofLp (T x) :=
   rfl
 
-variable [DecidableEq X] [∀ x, Nonempty (V x)]
+variable [DecidableEq X]
 
 /-- Every amplitude of `|+⟩^X` is `|Table|^{-1/2}`. -/
 theorem prod_plus_apply (T : Table V) :
     ∏ x, (plus V x).ofLp (T x) = (((√(Fintype.card (Table V) : ℝ))⁻¹ : ℝ) : ℂ) := by
   simp only [plus_apply, ← Complex.ofReal_prod, Fintype.card_pi, Nat.cast_prod,
     Finset.prod_inv_distrib]
-  rw [Real.sqrt_prod _ fun x _ => (card_pos x).le]
+  rw [Real.sqrt_prod _ fun _ _ => Nat.cast_nonneg _]
 
 /-- The purified state at `(d, T)`: `ψ d · |Table|^{-1/2}`, the same for every table. -/
 theorem allPlus_apply' (ψ : EuclideanSpace ℂ D) (d : D) (T : Table V) :
@@ -79,7 +84,72 @@ theorem slice_allPlus (ψ : EuclideanSpace ℂ D) (T : Table V) :
   ext d
   rw [slice_apply, allPlus_apply', PiLp.smul_apply, smul_eq_mul, mul_comm]
 
+/-- Scaling by `|Table|^{-1/2}` divides the squared norm by `|Table|`. -/
+private theorem norm_sq_smul_inv_sqrt {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F]
+    (u : F) :
+    ‖(((√(Fintype.card (Table V) : ℝ))⁻¹ : ℝ) : ℂ) • u‖ ^ 2 =
+      (Fintype.card (Table V) : ℝ)⁻¹ * ‖u‖ ^ 2 := by
+  rw [norm_smul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs, inv_pow,
+    Real.sq_sqrt (Nat.cast_nonneg _)]
+
+/-- The purified state has the norm of `ψ`. -/
+theorem norm_allPlus [Fintype D] [Nonempty (Table V)] (ψ : EuclideanSpace ℂ D) :
+    ‖allPlus (V := V) ψ‖ = ‖ψ‖ := by
+  have h : ‖allPlus (V := V) ψ‖ ^ 2 = ‖ψ‖ ^ 2 := by
+    rw [norm_sq_eq_sum_slice]
+    simp only [slice_allPlus, norm_sq_smul_inv_sqrt]
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+      mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
+  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
+
+variable [∀ x, DecidableEq (V x)] [Fintype D] [DecidableEq D]
+
+/-- A weighted average over a uniform table equals the weighted sum over slices of
+the purified state. The score may have either sign. If the table space is empty,
+both sums vanish. -/
+theorem sum_slice_ctrl_allPlus (K : Table V → Matrix D D ℂ)
+    (f : Table V → ℝ) (ψ : EuclideanSpace ℂ D) :
+    ∑ T, f T * ‖slice ((ctrl K).toEuclideanLin (allPlus ψ)) T‖ ^ 2 =
+      (Fintype.card (Table V) : ℝ)⁻¹ * ∑ T, f T * ‖(K T).toEuclideanLin ψ‖ ^ 2 := by
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun T _ => ?_
+  rw [slice_ctrl, slice_allPlus, map_smul, norm_sq_smul_inv_sqrt]
+  exact mul_left_comm _ _ _
+
 end AllPlus
+
+section Score
+
+variable [Fintype X] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, DecidableEq (V x)]
+  [Fintype D] [DecidableEq D]
+
+/-- Scale the slice at each table `T` by `√(f T)`. The squared norm then weights that
+slice by `f T` when the score is nonnegative. -/
+@[expose]
+noncomputable def scoreOp (f : Table V → ℝ) : Matrix (D × Table V) (D × Table V) ℂ :=
+  ctrl fun T => ((√(f T) : ℝ) : ℂ) • (1 : Matrix D D ℂ)
+
+/-- For a nonnegative score, `‖√F φ‖² = ∑ T, f T ‖φ(·, T)‖²`. -/
+theorem norm_sq_scoreOp (f : Table V → ℝ) (hf : ∀ T, 0 ≤ f T)
+    (φ : EuclideanSpace ℂ (D × Table V)) :
+    ‖(scoreOp f).toEuclideanLin φ‖ ^ 2 = ∑ T, f T * ‖slice φ T‖ ^ 2 := by
+  rw [norm_sq_eq_sum_slice]
+  refine Finset.sum_congr rfl fun T _ => ?_
+  rw [scoreOp, slice_ctrl, map_smul, Matrix.toLpLin_one, LinearMap.smul_apply,
+    LinearMap.id_apply, norm_smul, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs,
+    Real.sq_sqrt (hf T)]
+
+/-- For nonnegative scores, a single squared norm on the purified space computes
+the uniform average of `f T * ‖K T ψ‖²`. No unitarity assumption on `K T` is needed. -/
+theorem norm_sq_scoreOp_mul_ctrl_allPlus
+    (K : Table V → Matrix D D ℂ) (f : Table V → ℝ) (hf : ∀ T, 0 ≤ f T)
+    (ψ : EuclideanSpace ℂ D) :
+    ‖(scoreOp f * ctrl K).toEuclideanLin (allPlus ψ)‖ ^ 2 =
+      (Fintype.card (Table V) : ℝ)⁻¹ * ∑ T, f T * ‖(K T).toEuclideanLin ψ‖ ^ 2 := by
+  rw [Matrix.toLpLin_mul_same, LinearMap.comp_apply, norm_sq_scoreOp f hf,
+    sum_slice_ctrl_allPlus]
+
+end Score
 
 end Cslib.Quantum.PurifiedOracle
 
