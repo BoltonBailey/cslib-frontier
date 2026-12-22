@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF.Restrict
-import Mathlib.Data.Finset.Card
 
 /-!
 # Unit propagation for CNF formulas

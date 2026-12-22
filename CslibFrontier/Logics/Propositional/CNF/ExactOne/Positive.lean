@@ -12,7 +12,6 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ModelCount
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Ring.Nat
 import Mathlib.Data.List.Sigma
-import Mathlib.Algebra.BigOperators.Ring.List
 
 /-!
 # Parsimonious elimination of negative exact-one literals

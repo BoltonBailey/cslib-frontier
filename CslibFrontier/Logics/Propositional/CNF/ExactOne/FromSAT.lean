@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Gadgets
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.ModelCount
-import Mathlib.Algebra.BigOperators.Group.List.Lemmas
-import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Ring.Nat
 import Mathlib.Data.List.Sigma

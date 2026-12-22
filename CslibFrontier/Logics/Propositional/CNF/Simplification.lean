@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingList
-import CslibFrontier.Foundations.Data.List.EraseDups
+import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # General CNF simplification, subsumption, and deduplication bounds

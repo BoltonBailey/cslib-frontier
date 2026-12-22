@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
 public import CslibFrontier.Foundations.Data.BitString.ParityTestBounds
-public import CslibFrontier.Logics.Propositional.CNF.ExactTests
 public import CslibFrontier.Logics.Propositional.CNF.PolynomialTests
+import CslibFrontier.Logics.Propositional.CNF.ExactTests
 
 /-!
 # Sparse `𝔽₂` Polynomial Systems and Branch-Reduced Parity Counting for CNF Formulas

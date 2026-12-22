@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.Declared
 public import CslibFrontier.Logics.Propositional.Resolution.Restrict
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Sum
 
 /-!
