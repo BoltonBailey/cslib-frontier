@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.AdaptivePair
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeCalls
+import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.MeasurementOrder
 import CslibFrontierTests.Crypto.UCPPT
 import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 
@@ -225,6 +226,69 @@ example : (ProbOracleComp.runWith (closedHandler (Fin 1)) correct
       ite_eq_right_of_eq_false _ _ (eq_false hb), ENNReal.ofReal_zero, smul_zero]
 
 end CslibFrontierTests.Crypto.UCQuantumPureState
+
+namespace CslibFrontierTests.Crypto.MeasurementOrder
+
+open Cslib Cslib.Quantum Matrix CslibFrontierTests.Crypto.UCQuantumPureState
+open Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+open Cslib.Crypto.Protocols.UC.Quantum.OracleHistory
+
+variable {V Ref : Type} [Wires V] [Fintype Ref] [DecidableEq Ref] {k : ℕ}
+  (w : Fin k ↪ V) (U : Gate k)
+
+-- With probability 6400/2563201 measure the selected wires. Otherwise do nothing.
+private noncomputable def probe (Ref : Type) [DecidableEq Ref] (w : Fin k ↪ V) :
+    Option (Fin k → Bool) → Matrix (ClosedDev V Ref) (ClosedDev V Ref) ℂ
+  | none => (1599 / 1601 : ℂ) • 1
+  | some x => (80 / 1601 : ℂ) • placedOutcome Ref w x
+
+private theorem complete (v : EuclideanSpace ℂ (ClosedDev V Ref)) :
+    ∑ x, ‖(probe Ref w x).toEuclideanLin v‖ ^ 2 = ‖v‖ ^ 2 := by
+  rw [Fintype.sum_option]
+  simp [probe, norm_smul, mul_pow, ← Finset.mul_sum, sum_norm_sq_placedOutcome]
+  ring
+
+private theorem charge : SumSqBound (fun x => placedGate Ref w U * probe Ref w x -
+    probe Ref w x * placedGate Ref w U) (160 / 1601) := by
+  intro v
+  let G := (placedGate Ref w U).toEuclideanLin
+  let P := fun x => (placedOutcome Ref w x).toEuclideanLin
+  have h (x : Fin k → Bool) : ‖G (P x v) - P x (G v)‖ ^ 2 ≤
+      2 * (‖P x v‖ ^ 2 + ‖P x (G v)‖ ^ 2) := by
+    refine (pow_le_pow_left₀ (norm_nonneg _) (norm_sub_le _ _) 2).trans ?_
+    rw [show ‖G (P x v)‖ = ‖P x v‖ from norm_placedGate w U _]
+    nlinarith [sq_nonneg (‖P x v‖ - ‖P x (G v)‖)]
+  have hs := Finset.sum_le_sum (s := Finset.univ) (fun x _ => h x)
+  simp only [← Finset.mul_sum, Finset.sum_add_distrib, P, G, sum_norm_sq_placedOutcome,
+    norm_placedGate] at hs
+  rw [Fintype.sum_option]
+  simp [probe, ← smul_sub, norm_smul, mul_pow, ← Finset.mul_sum]
+  linarith
+
+-- Compare probing before and after the Hadamard and its final readout.
+example (ψ : EuclideanSpace ℂ (ClosedDev (Fin 1) Unit)) (hψ : ‖ψ‖ = 1)
+    (f : (Fin 1 → Bool) → Option (Fin 1 → Bool) → ℝ)
+    (h₀ : ∀ a b, 0 ≤ f a b) (h₁ : ∀ a b, f a b ≤ 1) :
+    |massFirst (probe Unit wire) hadamardMeasure ψ f -
+      massLast (probe Unit wire) hadamardMeasure ψ f| ≤ 160 / 1601 := by
+  have hY : AlmostCommuting (probe Unit wire) (160 / 1601) 1 hadamardMeasure := by
+    unfold hadamardMeasure
+    refine AlmostCommuting.bind (q := 1) (r := 0) ?_ (fun _ => ?_)
+    · rw [query_eq_liftBind]
+      exact .costly wire Gate.hadamard (charge wire Gate.hadamard) _ (.pure _)
+    rw [query_eq_liftBind]
+    refine .measure wire ?_ _ fun x => .pure x
+    intro x r
+    change placedOutcome Unit wire x * probe Unit wire r =
+      probe Unit wire r * placedOutcome Unit wire x
+    cases r with
+    | none => simp [probe]
+    | some y =>
+      simp only [probe, placedOutcome, ← outcomeProjection_comp_fst]
+      simp [outcomeProjection_eq_diagonal, diagonal_mul_diagonal, mul_comm]
+  simpa [hψ] using hY.abs_massFirst_sub_massLast_le (complete wire) (by norm_num) f h₀ h₁ ψ
+
+end CslibFrontierTests.Crypto.MeasurementOrder
 
 namespace CslibFrontierTests.Crypto.UCQuantumQueryHybrid
 
