@@ -8,20 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Data.Finset.PowersetCard
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Finset.Density
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Factorial.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.Field.GeomSum
-import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Combinatorial `2m`-th central moment bounds
@@ -30,8 +27,10 @@ This module provides the shared, scale- and variance-aware `2m`-th central momen
 limited-independence concentration bounds in `CslibFrontier.Probability.KWiseIndependent`,
 `CslibFrontier.Probability.KWiseIndependent.Concentration`, and
 `CslibFrontier.Probability.KWiseIndependent.VarianceTail` (following the moment method of
-[BellareRompel1994] and [SchmidtSiegelSrinivasan1995]), together with the elementary symmetric
-polynomial bound also used in `CslibFrontier.Probability.KWiseIndependent.FallingMoment`.
+[BellareRompel1994] and [SchmidtSiegelSrinivasan1995]), and re-exports
+`Cslib.Probability.factorial_mul_sum_powersetCard_prod_le` (from
+`Cslib.ForMathlib.Finset.factorial_mul_sum_powersetCard_prod_le`) for downstream callers
+including `CslibFrontier.Probability.KWiseIndependent.FallingMoment`.
 
 Given a family of variables whose uniform expectations of products of powers on at most `2 * m`
 coordinates factor through per-coordinate moments `μ : X → ℕ → 𝕜` satisfying `μ x 1 = 0` and
@@ -46,8 +45,6 @@ and the `2 * (3 * m * μ) ^ m` bound in the regime `2 * m ≤ 3 * μ`.
 
 ## Main results
 
-* `Cslib.Probability.factorial_mul_sum_powersetCard_prod_le`:
-  `r! * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r` for nonnegative `v`.
 * `Cslib.Probability.sum_pow_div_factorial_le_pow`:
   `∑ r ∈ range (m + 1), r ^ n / r! ≤ m ^ n` for every `0 < n`.
 * `Cslib.Probability.expect_sum_pow_two_mul_le`: uniform-average (`𝔼`) `2m`-th central moment bound
@@ -76,46 +73,7 @@ section OrderedSemiring
 
 variable {X R : Type*} [CommSemiring R] [PartialOrder R] [IsOrderedRing R]
 
-/-- Elementary symmetric polynomial bound: for nonnegative weights `v` on a finite set `S`,
-`r! * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r`. -/
-theorem factorial_mul_sum_powersetCard_prod_le (S : Finset X) (v : X → R)
-    (hv : ∀ x ∈ S, 0 ≤ v x) (r : ℕ) :
-    (r.factorial : R) * ∑ T ∈ S.powersetCard r, ∏ x ∈ T, v x ≤ (∑ x ∈ S, v x) ^ r := by
-  classical
-  induction S using Finset.induction_on generalizing r with
-  | empty =>
-    cases r with
-    | zero => simp
-    | succ r => simp [powersetCard_eq_filter, filter_singleton]
-  | insert a s has ih =>
-    cases r with
-    | zero => simp
-    | succ r =>
-      have hva : 0 ≤ v a := hv a (mem_insert_self a s)
-      have hvs : ∀ x ∈ s, 0 ≤ v x := fun x hx => hv x (mem_insert_of_mem hx)
-      have hna : ∀ {T}, T ∈ s.powersetCard r → a ∉ T := fun hT h =>
-        has ((mem_powersetCard.1 hT).1 h)
-      have hdisj : Disjoint (s.powersetCard (r + 1)) ((s.powersetCard r).image (insert a)) :=
-        disjoint_left.2 fun T hT₁ hT₂ => by
-          obtain ⟨U, -, rfl⟩ := mem_image.1 hT₂
-          exact has ((mem_powersetCard.1 hT₁).1 (mem_insert_self a U))
-      have hinj : Set.InjOn (insert a) (s.powersetCard r : Set (Finset X)) :=
-        fun T₁ hT₁ T₂ hT₂ heq => by
-          rw [← erase_insert (hna hT₁), heq, erase_insert (hna hT₂)]
-      rw [powersetCard_succ_insert has, sum_union hdisj, sum_image hinj,
-        sum_congr rfl (fun T hT => prod_insert (hna hT)), ← mul_sum, sum_insert has,
-        add_comm (v a), mul_add]
-      have hrew : ((r + 1).factorial : R) * (v a * ∑ T ∈ s.powersetCard r, ∏ x ∈ T, v x) =
-          (r + 1 : ℕ) * v a * ((r.factorial : R) * ∑ T ∈ s.powersetCard r, ∏ x ∈ T, v x) := by
-        rw [Nat.factorial_succ, Nat.cast_mul]
-        ring
-      rw [hrew]
-      have hsum : 0 ≤ ∑ x ∈ s, v x := sum_nonneg hvs
-      have hbern := pow_add_mul_le_add_pow_of_sq_nonneg (a := ∑ x ∈ s, v x) (b := v a)
-        hsum (by positivity) (by positivity) (add_nonneg (mul_nonneg zero_le_two hsum) hva) (r + 1)
-      rw [Nat.add_sub_cancel, mul_right_comm] at hbern
-      exact (add_le_add (ih hvs (r + 1))
-        (mul_le_mul_of_nonneg_left (ih hvs r) (by positivity))).trans hbern
+export Cslib.ForMathlib.Finset (factorial_mul_sum_powersetCard_prod_le)
 
 /-- Weighted count of `n`-tuples in `S` with exact image size `r`: grouping by the `r`-element
 image `T ∈ S.powersetCard r` leaves at most `r ^ n` tuples per image and retains the `r!`
