@@ -48,6 +48,23 @@ def code (p B : ℕ) (table : (RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) → ℕ
   (27 * (2 * (n * 2 ^ p * 2 ^ (p + r))) + 2) +
   ((NativeTableAdmission.time (2 ^ p) edges B + 41) * (n * 2 ^ r) + 2)
 
+/-- With the port parameters fixed, the admission scan has constant setup
+cost and a fixed charge for each base and suffix pair. -/
+theorem time_eq (n p r B edges : ℕ) :
+    time n p r B edges =
+      (85 * (2 ^ p * 2 ^ p) + NativeTableAdmission.time (2 ^ p) edges B + 54) *
+        (n * 2 ^ r) + 10 := by
+  simp only [time, NativeShape.time, pow_add]
+  ring
+
+/-- A positive number of copies of the reference budget covers any layout
+with at most that many copies of its regions. -/
+theorem time_le_mul {n r n' r' u : ℕ} (p B edges : ℕ) (hu : 0 < u)
+    (regions : n * 2 ^ r ≤ u * (n' * 2 ^ r')) :
+    time n p r B edges ≤ u * time n' p r' B edges := by
+  rw [time_eq, time_eq, Nat.mul_add, Nat.mul_left_comm u]
+  exact Nat.add_le_add (Nat.mul_le_mul_left _ regions) (Nat.le_mul_of_pos_left _ hu)
+
 /-- Verdict register in the last bank. -/
 abbrev result : Fin 114 := Fin.natAdd 46 NativeAdmissionLoop.verdict
 
