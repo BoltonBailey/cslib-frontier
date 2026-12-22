@@ -25,7 +25,7 @@ The registers `N`, `x` and the value together hold `2^{2n} (x^k mod N) + 2^n x +
 period `r` in `k`, so `Cslib.Quantum.measureProb_kitaevCodes` applies with the whole block as
 its target register.
 
-**Scope.** This is step 5b of the Shor plan (issue 20506). Moving the instance from the start of
+**Scope.** This is step 5b of the Shor plan (issue 20506). Moving the instance to the start of
 the register, where a uniform family receives its input, and the classical post-processing are
 separate steps.
 

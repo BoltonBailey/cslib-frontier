@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import Mathlib.Analysis.Normed.Group.AddCircle
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Algorithms.Lean.DyadicRecovery
@@ -105,8 +106,8 @@ private theorem orderFactor_dvd (N x : ℕ) (φ : ℚ) : orderFactor N x φ ∣ 
   unfold orderFactor firstProper
   split_ifs <;> first | exact cellDivisor_dvd _ _ _ | exact one_dvd N
 
-/-- Two cells `a, b ∈ [0, M)` whose difference is within `1` of a multiple `k M` of `M` differ by
-`0`, `1` or `M - 1` modulo `M`. -/
+/-- Two cells `a ≥ 0` and `b ∈ [0, M)` whose difference is within `1` of a multiple `k M` of `M`
+differ by `0`, `1` or `M - 1` modulo `M`. -/
 private theorem exists_shift {M : ℕ} {a b k : ℤ} (ha0 : 0 ≤ a) (hb0 : 0 ≤ b) (hbM : b < M)
     (h1 : b < a - k * M + 2) (h2 : a < b + k * M + 2) :
     ∃ d, (d = 0 ∨ d = 1 ∨ d = M - 1) ∧ (a.toNat + d) % M = b.toNat := by

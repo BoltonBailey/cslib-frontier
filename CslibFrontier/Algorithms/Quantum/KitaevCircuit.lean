@@ -54,6 +54,7 @@ for factoring, are separate steps.
 ## Main results
 
 * `Cslib.Quantum.measureProb_kitaevCodes`: the distribution of the control outcomes.
+* `Cslib.Quantum.wellFormed_kitaevCodes`: Kitaev's circuit is well formed on the register.
 * `Cslib.Quantum.exists_kitaevOrderFindingFamily`: the instance for order finding, with uniform
   circuits.
 
@@ -123,6 +124,20 @@ on the controls again. -/
 @[expose] def kitaevCodes (t : ℕ) (mask : List Bool) (C : List GateCode) : List PhaseGateCode :=
   (hadamardCodes 0 t ++ C).map (fun g => ⟨false, g⟩) ++ sCodes t mask ++
     (hadamardCodes 0 t).map fun g => ⟨false, g⟩
+
+/-- Kitaev's circuit around classical codes on `W` qubits, with `t ≤ W` controls, is well
+formed on `W` qubits. -/
+theorem wellFormed_kitaevCodes {W t : ℕ} (ht : t ≤ W) (mask : List Bool)
+    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) :
+    ∀ c ∈ kitaevCodes t mask C, c.WellFormed W := by
+  intro c hc
+  simp only [kitaevCodes, sCodes, List.mem_append, List.mem_map, List.mem_filter,
+    List.mem_range] at hc
+  rcases hc with ((⟨g, hg | hg, rfl⟩ | ⟨j, ⟨hj, -⟩, rfl⟩) | ⟨g, hg, rfl⟩)
+  · exact wellFormed_hadamardCodes (by omega) g hg
+  · exact hC g hg
+  · exact ⟨by simp, by simp, by simp; omega⟩
+  · exact wellFormed_hadamardCodes (by omega) g hg
 
 private theorem prod_map_filter_range {M : Type*} [CommMonoid M] (t : ℕ) (p : ℕ → Bool)
     (g : ℕ → M) :

@@ -61,6 +61,8 @@ classical input, writing a basis string agrees with initializing the concatenate
 * `Cslib.Quantum.measureProb_embedState`, `Cslib.Quantum.measureProb_sum_embedState`: measuring an
   embedded state, and a superposition of states embedded over strings that differ off the selected
   qubits, which measures like a mixture.
+* `Cslib.Quantum.measureProb_run_flatMap_mapWires_exists`: copies of a circuit on disjoint parts
+  of a register, started alike, end with some part in an event as independent repetitions do.
 * `Cslib.Quantum.measureProb_disjoint_oracle_step`: single-query deferred-measurement Bernoulli
   mixture identity for a circuit on a disjoint block followed by a CNOT and a disjoint remainder.
 * `Cslib.Quantum.parallelSelectCodes_eq_range`, `Cslib.Quantum.length_parallelSelectCodes`,
@@ -417,6 +419,62 @@ theorem measureProb_sum_embedState {κ : Type*} [Fintype κ] (e : Fin p ↪ Fin 
       mul_pow]
   · push Not at h
     simp [h]
+
+/-- **Independent repetitions.** Copies of a circuit `C` on pairwise disjoint parts `e j` of a
+register, each part starting on `z`, end with some part's outcome in `S` with probability
+`1 - (1 - p) ^ k`, where `p` is the probability that one run of `C` on `z` ends in `S`. -/
+theorem measureProb_run_flatMap_mapWires_exists {k : ℕ} (C : Circuit m)
+    (e : Fin k → Fin m ↪ Fin N) (he : ∀ j j', j ≠ j' → ∀ i i', e j i ≠ e j' i')
+    (X : Fin N → Bool) (z : Fin m → Bool) (hX : ∀ j, X ∘ e j = z) (S : Finset (Fin m → Bool)) :
+    measureProb (Circuit.run ((List.finRange k).flatMap fun j => (C.mapWires (e j))) X)
+        (univ.filter fun Y => ∃ j, Y ∘ e j ∈ S) =
+      1 - (1 - measureProb (Circuit.run C z) S) ^ k := by
+  classical
+  set ψ := Circuit.run ((List.finRange k).flatMap fun j => (C.mapWires (e j))) X
+  set a := (Circuit.run C z).ofLp
+  -- the copies together sit on the pairs `(j, i)`
+  let E : Fin k × Fin m ↪ Fin N := ⟨fun q => e q.1 q.2, fun q q' h => by
+    have h : e q.1 q.2 = e q'.1 q'.2 := h
+    by_cases hq : q.1 = q'.1
+    · rw [hq] at h
+      exact Prod.ext hq ((e q'.1).injective h)
+    · exact absurd h (he _ _ hq _ _)⟩
+  have hamp (Y : Fin N → Bool) :
+      ‖ψ.ofLp Y‖ ^ 2 = if AgreeOff E Y X then ∏ j, ‖a (Y ∘ e j)‖ ^ 2 else 0 := by
+    rw [show ψ.ofLp Y = _ from Circuit.eval_ket_apply _ _ _,
+      Circuit.matrix_flatMap_mapWires_indexed _ e (fun _ => C)
+        ((List.nodup_finRange k).imp fun hne => he _ _ hne)]
+    by_cases hA : AgreeOff E Y X
+    · rw [ite_eq_left (fun q hq => hA q fun ⟨j, i⟩ => hq j (List.mem_finRange j) i),
+        ite_eq_left hA, ← Fin.prod_univ_def, norm_prod, ← prod_pow]
+      refine prod_congr rfl fun j _ => ?_
+      rw [hX j]
+      exact congrArg (‖·‖ ^ 2) (Circuit.eval_ket_apply _ _ _).symm
+    · rw [ite_eq_right (fun h => hA fun q hq => h q fun j _ i => hq (j, i)), ite_eq_right hA]
+      simp
+  -- no copy ends in `S`
+  have hnone : measureProb ψ (univ.filter fun Y => ∀ j, Y ∘ e j ∉ S) =
+      (1 - measureProb (Circuit.run C z) S) ^ k := by
+    have hone : 1 - measureProb (Circuit.run C z) S = ∑ u ∈ univ.filter (· ∉ S), ‖a u‖ ^ 2 := by
+      rw [← one_pow 2, ← Circuit.norm_run C z, ← measureProb_univ, measureProb, measureProb,
+        ← sum_filter_add_sum_filter_not univ (· ∈ S), filter_mem_eq_inter, univ_inter,
+        add_sub_cancel_left]
+    rw [hone, ← Fin.prod_const, sum_filter, Fintype.prod_sum, measureProb, sum_filter]
+    refine Eq.trans ?_ ((sum_agreeOff_comp E X fun u => ∏ j,
+      if (fun i => u (j, i)) ∉ S then ‖a fun i => u (j, i)‖ ^ 2 else 0).trans
+      (Fintype.sum_equiv (Equiv.curry (Fin k) (Fin m) Bool) _ _ fun u => rfl))
+    refine sum_congr rfl fun Y _ => ?_
+    rw [hamp]
+    by_cases hA : AgreeOff E Y X
+    · rw [prod_ite_zero]
+      simp only [hA, ite_true, mem_univ, true_implies]
+      rfl
+    · simp [hA]
+  have htot := measureProb_univ ψ
+  rw [Circuit.norm_run, one_pow] at htot
+  rw [← hnone, ← htot, measureProb, measureProb, measureProb,
+    ← sum_filter_add_sum_filter_not univ fun Y => ∃ j, Y ∘ e j ∈ S]
+  simp only [not_exists, add_sub_cancel_right]
 
 /-- Widening a register preserves the acceptance probability of a well-formed gate-code circuit. -/
 theorem acceptProb_of_width_le {w₁ w₂ : ℕ} (h1 : 0 < w₁) (hle : w₁ ≤ w₂)
