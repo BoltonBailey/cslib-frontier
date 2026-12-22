@@ -97,16 +97,21 @@ theorem State.answer_some (enc : (x : X) → V x ↪ (Fin b → Bool))
     s.answer enc addr u = enc p.2 (s.lookup p) := by
   simp [State.answer, typedTableAnswer, h]
 
+/-- An address that fails to decode contributes the zero string. -/
+theorem State.answer_none (enc : (x : X) → V x ↪ (Fin b → Bool))
+    {addr : (Fin a → Bool) → Option (Sid × X)} (s : State Sid V)
+    {u : Fin a → Bool} (h : addr u = none) :
+    s.answer enc addr u = 0 := by
+  simp only [State.answer, typedTableAnswer, h]
+  rfl
+
 /-- An invalid address gives the identity on every response string. -/
 theorem State.invalid (enc : (x : X) → V x ↪ (Fin b → Bool))
     {addr : (Fin a → Bool) → Option (Sid × X)} (s : State Sid V)
     {u : Fin a → Bool} (h : addr u = none) (z : Fin b → Bool) :
     xorPerm (s.answer enc addr) (Fin.append u z) = Fin.append u z := by
   rw [xorPerm_apply, BitString.fstBits_append, BitString.sndBits_append]
-  have hzero : s.answer enc addr u = 0 := by
-    simp only [State.answer, typedTableAnswer, h]
-    rfl
-  rw [hzero, add_zero]
+  rw [s.answer_none enc h, add_zero]
 
 section Density
 
