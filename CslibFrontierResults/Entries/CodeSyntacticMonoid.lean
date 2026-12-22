@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.SyntacticMonoid
+import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
 
 /-!
 # Collected results: syntactic monoids of codes
@@ -56,6 +57,67 @@ register_result "syntactic-monoids-of-infix-code-classes" where
     (M₅) and (M₆) allow `c = 1`, and the monoid `{1, 0}` with `c = 1` then satisfies (3) and \
     (4) though it is not such a syntactic monoid (formalized as a counterexample). The source \
     fixes one alphabet with `|X| > 1` (p. 522) and varies it only in the proof (p. 573); here \
-    the alphabet ranges over finite types and `|X| > 1` is dropped. Proposition 8.1(2) \
-    (decidability), Proposition 8.2 for the other predicates of Table 8.1, and Theorem 8.2 are \
-    not formalized."
+    the alphabet ranges over finite types and `|X| > 1` is dropped. Proposition 8.2 for \
+    the other predicates is in `invariant-implicational-conditions-of-code-classes`. \
+    Proposition 8.1(2) (decidability) and Theorem 8.2 are not formalized."
+
+register_result "invariant-implicational-conditions-of-code-classes" where
+  title := "Invariance of the implicational conditions of shuffle, p-/s-infix, solid and \
+    hypercodes"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Proposition 8.2 (for I_pn, I_sn, I_in, I_on, I_pn,sn, I_in,on, I_pi, I_si, \
+        I_h, I_solid), with the conditions of Table 8.1 and I_h",
+      locator := "Section 8, Table 8.1 and Proposition 8.2, pp. 570–571; Theorem 8.1, p. 571, \
+        and its applicability, p. 574" }
+  ]
+  theorems := [
+    Cslib.Language.isInvariant_pShuffleCondition,
+    Cslib.Language.isInvariant_sShuffleCondition,
+    Cslib.Language.isInvariant_iShuffleCondition,
+    Cslib.Language.isInvariant_oShuffleCondition,
+    Cslib.Language.isInvariant_pInfixCondition,
+    Cslib.Language.isInvariant_sInfixCondition,
+    Cslib.Language.isInvariant_solidCondition,
+    Cslib.Language.isInvariant_hypercodeCondition
+  ]
+  corollaries := [
+    Cslib.Language.PointedPredicate.IsInvariant.and,
+    Cslib.Language.PointedPredicate.IsInvariant.forall,
+    Cslib.Language.isInvariant_overlapFreeCondition,
+    Cslib.Language.pShuffleCondition_iff,
+    Cslib.Language.sShuffleCondition_iff,
+    Cslib.Language.iShuffleCondition_iff,
+    Cslib.Language.oShuffleCondition_iff,
+    Cslib.Language.pInfixCondition_iff,
+    Cslib.Language.sInfixCondition_iff,
+    Cslib.Language.overlapFreeCondition_iff,
+    Cslib.Language.solidCondition_iff,
+    Cslib.Language.hypercodeCondition_iff,
+    Cslib.Language.exists_mulEquiv_syntacticMonoid_isHypercode_iff,
+    Cslib.Language.exists_mulEquiv_syntacticMonoid_isSolid_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by claude-source-20699 at commit \
+    cb0cedb644 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 552–553, 555–556 and 569–574 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/20699#issuecomment-7944842031; \
+    agent review, not human review."
+  scope := "Defines the implicational conditions I_pn, I_sn, I_in, I_on (variables encoded as \
+    lists of pairs, as in the shuffle relations `PShuffle` etc.), I_pi, I_si, I_ol-free, \
+    I_solid = I_i ∧ I_ol-free (Table 8.1, p. 570) and I_h = ∀ n, I_on (p. 570), and proves \
+    each invariant (Proposition 8.2, p. 571); I_pn,sn and I_in,on follow by \
+    `PointedPredicate.IsInvariant.and`. On the free monoid each condition defines its \
+    class from §6: the pn-, sn-, in-, on-codes (`IsAntichain (PShuffle n)` etc.), p-infix, \
+    s-infix, overlap-free, overlap-free infix (solid when the empty word is excluded) and \
+    hypercodes. Applies Theorem 8.1 to hypercodes and solid codes, two of the classes p. \
+    574 names. The proofs are direct rather than through the general sufficient condition \
+    sketched in the proof idea. The alphabet is arbitrary and the conditions admit the \
+    empty word (the source assumes a finite alphabet with |X| > 1 and L ⊆ X⁺); in the two \
+    Theorem 8.1 corollaries the finite alphabet over which the syntactic monoid is taken \
+    ranges existentially. Not formalized: Example 8.2, Corollary 8.1 (it needs the \
+    subdirect irreducibility result of [121] and Theorem 6.2(a)), Theorem 8.2, the \
+    conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \
+    8.1 instantiated for the shuffle classes."
