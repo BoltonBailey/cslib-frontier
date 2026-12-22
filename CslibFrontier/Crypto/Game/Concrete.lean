@@ -54,6 +54,7 @@ This module provides:
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
 * `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
+  `Cslib.Crypto.Game.IndistinguishableWithin.not_of_pure_true_and_ideal_le`,
   `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
   success-probability bounds from a single explicit adversary exceeding the budget at some
   `(n, r)`.
@@ -262,6 +263,23 @@ theorem not_of_lt {Adversary Resource : Type*}
     (hw : Within n r adversary) (hε : ε n r < advantage (game1 adversary n) (game2 adversary n)) :
     ¬ IndistinguishableWithin game1 game2 Within ε :=
   fun hind => not_le_of_gt hε (hind n r adversary hw)
+
+open scoped ENNReal in
+/-- If an adversary `adversary` admissible at `(n, r)` forces `real adversary n = PMF.pure true`
+while `(ideal adversary n) true ≤ c`, then `IndistinguishableWithin real ideal Within ε` fails
+for any `ε n r < 1 - c`. -/
+theorem not_of_pure_true_and_ideal_le {Adversary Resource : Type*}
+    {real ideal : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource} {adversary : Adversary} {c : ℝ≥0}
+    (hreal : real adversary n = PMF.pure true)
+    (hideal : (ideal adversary n) true ≤ (c : ℝ≥0∞))
+    (hw : Within n r adversary) (hε : ε n r < 1 - c) :
+    ¬ IndistinguishableWithin real ideal Within ε := by
+  refine not_of_lt n r adversary hw ?_
+  have hsucc : (ideal adversary n).succProbability ≤ c :=
+    ENNReal.coe_le_coe.1 (ENNReal.coe_toNNReal_le_self.trans hideal)
+  rw [hreal, advantage_pure_true_left, failProbability_eq]
+  exact hε.trans_le (tsub_le_tsub_left hsucc 1)
 
 /-- If an adversary `adversary` admissible at `(n, r)` separates two real games `real₀`, `real₁`
 with distinguishing advantage strictly greater than `2 * ε n r`, while the corresponding ideal
