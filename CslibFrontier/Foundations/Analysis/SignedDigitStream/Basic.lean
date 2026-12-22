@@ -47,6 +47,8 @@ for any `q ≥ 4`. Moreover, signed floor shifts preserve residues: `(a / 2 ^ s)
 ## Main results
 
 * `Cslib.SignedDigitStream.abs_streamVal_sub_streamPrefix_le`: tail error bound `6 / 2 ^ K`.
+* `Cslib.SignedDigitStream.abs_mul_streamVal_sub_mul_streamPrefix_le`: the scaled tail error
+  `|U x - U x^{[K]}| ≤ θ` once `6 U ≤ θ 2 ^ K`.
 * `Cslib.SignedDigitStream.diffDigit_isSignedStream`,
   `Cslib.SignedDigitStream.hasSum_diffDigit`, `Cslib.SignedDigitStream.streamVal_diffDigit`:
   Lemma 10.1 exact stream synthesis from approximations.
@@ -218,6 +220,17 @@ theorem abs_streamVal_sub_streamPrefix_le {x : ℕ → ℤ} (hx : IsSignedStream
   calc |(x (m + (K + 1)) : ℝ)| / ((2 : ℝ) ^ m * (2 : ℝ) ^ (K + 1))
       ≤ 6 / ((2 : ℝ) ^ m * (2 : ℝ) ^ (K + 1)) := by gcongr; exact hx.abs_cast_le _
     _ = 6 / (2 : ℝ) ^ (K + 1) * (1 / (2 : ℝ) ^ m) := by ring
+
+/-- **Scaled tail truncation bound.** Truncating a signed-digit stream scaled by `0 ≤ U` after
+place `K` incurs error at most `θ` once `6 U ≤ θ 2 ^ K`. -/
+theorem abs_mul_streamVal_sub_mul_streamPrefix_le {x : ℕ → ℤ} (hx : IsSignedStream x) {U θ : ℝ}
+    {K : ℕ} (hU : 0 ≤ U) (hK : 6 * U ≤ θ * 2 ^ K) :
+    |U * streamVal x - U * streamPrefix x K| ≤ θ := by
+  rw [← mul_sub, abs_mul, abs_of_nonneg hU]
+  calc U * |streamVal x - streamPrefix x K|
+      ≤ U * (6 / 2 ^ K) := mul_le_mul_of_nonneg_left (abs_streamVal_sub_streamPrefix_le hx K) hU
+    _ = 6 * U / 2 ^ K := by ring
+    _ ≤ θ := (div_le_iff₀ (by positivity)).mpr hK
 
 theorem abs_streamVal_le_twelve {x : ℕ → ℤ} (hx : IsSignedStream x) :
     |streamVal x| ≤ 12 := by
