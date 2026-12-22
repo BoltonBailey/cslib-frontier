@@ -73,6 +73,9 @@ theorem getD_write (r : List ℕ) (i v j : ℕ) :
       simp only [write, List.headD, List.tail, List.getD_cons_zero, List.getD_cons_succ, ih,
         List.getD_nil] <;> simp
 
+theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
+  rw [getD_write]; simp
+
 theorem length_write (r : List ℕ) (i v : ℕ) :
     (write r i v).length = max r.length (i + 1) := by
   induction i generalizing r with

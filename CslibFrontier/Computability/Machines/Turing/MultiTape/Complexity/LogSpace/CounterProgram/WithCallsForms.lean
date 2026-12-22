@@ -136,9 +136,6 @@ register `t` holds the global register while it is changed. -/
 
 end Stmt
 
-private theorem getD_write_self (r : List ℕ) (i v : ℕ) : (write r i v).getD i 0 = v := by
-  rw [getD_write]; simp
-
 private theorem getD_write_of_ne {r : List ℕ} {i j : ℕ} (v : ℕ) (h : j ≠ i) :
     (write r i v).getD j 0 = r.getD j 0 := by
   rw [getD_write]; simp [h]
