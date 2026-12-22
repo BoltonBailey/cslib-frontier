@@ -27,13 +27,9 @@ PR cadence:
   or active `HOLD` record are never auto-drafted or auto-closed.
 
 Issue cadence:
-- Issues with >= 1 merged same-repo PR, 0 open same-repo PRs, and >= 14d quiet after the latest
-  activity/merge are closed as `completed` with a brief comment naming the merged PR(s).
-- Dormant issues (0 open PRs, 0 merged PRs) follow a 2-step cycle: at >= 14d inactivity, add the
-  `stale` label and post one polite warning (`<!-- stale-hygiene:issue-warn -->`); any reply or
-  update clears `stale` and resets the clock; at >= 21d inactivity and >= 7d post-warning (from a
-  trusted workflow bot or write-access account) with no activity since, post a reopen-anytime
-  comment and close as `not_planned`.
+- After 14 quiet days, ask whether anyone wants the issue kept open. A merged PR counts as
+  activity, never proof of completion. Any reply resets the clock. After 21 quiet days and
+  at least seven full days since a trusted check-in, close unanswered issues as `not_planned`.
 - Hard permanent protections: `PROTECTED_LABELS` (`keep-open`, `pinned`, `queue-freeze`),
   `PROTECTED_ISSUE_AUTHORS` (`github-actions`, `github-actions[bot]`, `app/github-actions`),
   any open same-repo cross-referenced PR (deferred to the next run if that PR closes in this run),
@@ -75,7 +71,7 @@ HASH_ISSUE_REF_RE = re.compile(r"(?<![/\w])#(\d+)\b")
 HYGIENE_MARKER = "stale-hygiene"
 PR_TO_DRAFT_MARKER = f"<!-- {HYGIENE_MARKER}:to-draft -->"
 PR_DRAFT_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:draft-warn -->"
-ISSUE_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:issue-warn -->"
+ISSUE_WARN_MARKER = f"<!-- {HYGIENE_MARKER}:issue-interest -->"
 DRAFT_CHECKIN_MARKERS: frozenset[str] = frozenset({
     PR_DRAFT_WARN_MARKER,
     f"<!-- {sn.MARKER}:drafts -->",
@@ -112,18 +108,16 @@ PR_DRAFT_CLOSE_COMMENT = (
     "{grace_days}+ days since the check-in notice (keeping the branch intact) — feel free to "
     "reopen anytime when ready to resume."
 )
-ISSUE_MERGED_CLOSE_COMMENT = (
-    "Closing this issue as completed after {days}+ days quiet following merged PR(s) {prs}. "
-    "Please reopen or file a focused follow-up issue if remaining work is still needed."
-)
 ISSUE_DORMANT_WARN_COMMENT = (
-    "Marking stale after {days}+ days of inactivity; any reply resets the clock. Otherwise this "
-    "issue will be closed in {grace_days} days (and can be reopened anytime).\n\n"
-    + ISSUE_WARN_MARKER
+    "{mentions}Would anyone like to keep this issue open?{context} A quick “still interested” "
+    "from anyone is enough. No progress report or commitment is needed.\n\n"
+    "If nobody replies within {grace_days:g} days, we may close this during backlog cleanup. "
+    "You can always ask us to reopen it.\n\n" + ISSUE_WARN_MARKER
 )
 ISSUE_DORMANT_CLOSE_COMMENT = (
-    "Closing as stale after {days}+ days of inactivity and {grace_days}+ days since the stale "
-    "notice — feel free to reopen anytime."
+    "Thanks for raising this. It’s been at least {grace_days:g} days since our "
+    "check-in with no reply, so we’re closing this for now. We’d still welcome the work. "
+    "Please reopen or reply here anytime and ask us to reopen it."
 )
 
 
@@ -542,10 +536,10 @@ def _issue_activity_and_warn(
   ]
   other_comment_times = [
       p.when for p in comment_posts
-      if not _is_any_hygiene_notice(p, trusted_notice_seqs)
+      if not _has_exact_marker(p, ISSUE_WARN_MARKERS, trusted_notice_seqs)
   ]
   last_warn_dt = max(warn_times) if warn_times else None
-  if comments_truncated and not other_comment_times:
+  if comments_truncated:
     return None, last_warn_dt, False
 
   created_dt = parse_iso(issue.get("createdAt"))
@@ -559,7 +553,7 @@ def _issue_activity_and_warn(
     ]
     return (max(times) if times else None), None, False
 
-  post_warn_times: list[dt.datetime] = [t for t in other_comment_times if t > last_warn_dt]
+  post_warn_times: list[dt.datetime] = [t for t in other_comment_times if t >= last_warn_dt]
   if edited_dt is not None and edited_dt > last_warn_dt:
     post_warn_times.append(edited_dt)
   post_warn_times.extend(t for t in cross_ref_times if t > last_warn_dt)
@@ -842,6 +836,11 @@ def _format_pr_refs(pr_nums: list[int], limit: int = 5) -> str:
   return f"{shown} (and {extra} more)" if extra > 0 else shown
 
 
+def _check_issue_windows(warn: float, close: float, grace: float) -> None:
+  if not (warn >= 14 and close >= 21 and grace >= 7):
+    raise ValueError("Issue check-ins require 14 quiet days, 21 before closure and 7 for replies")
+
+
 def select_stale_issues(
     issues: list[dict[str, Any]],
     now: dt.datetime,
@@ -853,7 +852,8 @@ def select_stale_issues(
     dormant_issue_close_days: float = 21.0,
     dormant_issue_grace_days: float = 7.0,
 ) -> list[dict[str, Any]]:
-  """Select issue hygiene actions: completed close for merged PRs, 14d-warn/21d-close for dormant."""
+  """Require a full reply window even when a cross-referenced PR has merged."""
+  _check_issue_windows(dormant_issue_warn_days, dormant_issue_close_days, dormant_issue_grace_days)
   repo_lower = repo.lower()
   selected: list[dict[str, Any]] = []
 
@@ -861,7 +861,8 @@ def select_stale_issues(
     if not isinstance(it, dict) or it.get("number") is None:
       continue
     num = int(it["number"])
-    if num in doc_refs:
+    # A manually linked PR need not appear in the cross-reference timeline.
+    if num in doc_refs or (it.get("closedByPullRequestsReferences") or {}).get("totalCount") != 0:
       continue
     author_login, _ = _author_login_and_bot(it.get("author"))
     if author_login.lower() in PROTECTED_ISSUE_AUTHORS:
@@ -884,43 +885,21 @@ def select_stale_issues(
     activity_dt, last_warn_dt, has_post_warn_activity = _issue_activity_and_warn(
         it, cross_ref_times, merged_times
     )
-    if activity_dt is None:
+    if activity_dt is None or parse_iso(it.get("updatedAt")) is None:
       continue
 
     has_stale_label = STALE_LABEL in labels
 
-    if merged_prs:
-      quiet_since = max([activity_dt, *merged_times])
-      quiet_days = (now - quiet_since).total_seconds() / 86400.0
-      if quiet_days >= merged_issue_days:
-        merged_nums = sorted({int(p["number"]) for p in merged_prs})
-        selected.append({
-            "number": num,
-            "action": "issue_close_merged",
-            "reason": "inactive_merged_milestone",
-            "state_reason": "completed",
-            "merged_prs": merged_nums,
-            "days": int(quiet_days),
-            "comment": ISSUE_MERGED_CLOSE_COMMENT.format(
-                days=int(merged_issue_days), prs=_format_pr_refs(merged_nums)
-            ),
-        })
-      elif has_stale_label and last_warn_dt is not None and has_post_warn_activity:
-        selected.append({
-            "number": num,
-            "action": "issue_unmark_stale",
-            "reason": "activity_resumed",
-            "days": 0,
-        })
+    # A PR may implement just one milestone or merely mention this issue.
+    if len(merged_times) != len(merged_prs):
       continue
-
-    # Dormant issue path (0 open PRs, 0 merged PRs): polite 14d warn -> 21d close (not_planned).
-    idle_days = (now - activity_dt).total_seconds() / 86400.0
+    idle_days = (now - max([activity_dt, *merged_times])).total_seconds() / 86400.0
+    warn_days = max(dormant_issue_warn_days, merged_issue_days) if merged_prs else dormant_issue_warn_days
     has_post_activity_warn = (
         last_warn_dt is not None and (not has_post_warn_activity) and last_warn_dt >= activity_dt
     )
 
-    if idle_days < dormant_issue_warn_days:
+    if idle_days < warn_days:
       if has_post_warn_activity and last_warn_dt is not None and has_stale_label:
         selected.append({
             "number": num,
@@ -931,13 +910,24 @@ def select_stale_issues(
       continue
 
     if not has_post_activity_warn:
+      assignees = it.get("assignees") or {}
+      if (assignees.get("pageInfo") or {}).get("hasNextPage"):
+        continue
+      contacts = [it.get("author"), *(assignees.get("nodes") or [])]
+      mentions = dict.fromkeys(
+          f"@{login} " for login, bot in map(_author_login_and_bot, contacts) if login and not bot
+      )
+      context = ""
+      if merged_prs:
+        prs = _format_pr_refs([int(p["number"]) for p in merged_prs])
+        context = f" Related work landed in {prs}. Is anything still missing?"
       selected.append({
           "number": num,
           "action": "issue_warn_dormant",
           "reason": "dormant_stale_warning",
           "days": int(idle_days),
           "comment": ISSUE_DORMANT_WARN_COMMENT.format(
-              days=int(dormant_issue_warn_days), grace_days=int(dormant_issue_grace_days)
+              mentions="".join(mentions), context=context, grace_days=dormant_issue_grace_days
           ),
       })
       continue
@@ -948,12 +938,13 @@ def select_stale_issues(
       selected.append({
           "number": num,
           "action": "issue_close_dormant",
-          "reason": "dormant_no_pr",
+          "reason": "unanswered_issue_checkin",
+          "updated_at": it["updatedAt"],
           "state_reason": "not_planned",
           "days": int(idle_days),
           "warn_days": int(warn_age_days),
           "comment": ISSUE_DORMANT_CLOSE_COMMENT.format(
-              days=int(dormant_issue_close_days), grace_days=int(dormant_issue_grace_days)
+              grace_days=dormant_issue_grace_days
           ),
       })
 
@@ -1134,13 +1125,11 @@ def _close_pr(repo: str, num: int, *, runner: Any = subprocess.run) -> bool:
   return True
 
 
-def _close_issue(
-    repo: str, num: int, state_reason: str, *, runner: Any = subprocess.run
-) -> bool:
+def _close_issue(repo: str, num: int, *, runner: Any = subprocess.run) -> bool:
   try:
     proc = runner(
         ["gh", "api", "-X", "PATCH", f"repos/{repo}/issues/{num}", "--input", "-"],
-        input=json.dumps({"state": "closed", "state_reason": state_reason}),
+        input=json.dumps({"state": "closed", "state_reason": "not_planned"}),
         capture_output=True,
         text=True,
         timeout=GH_WRITE_TIMEOUT_SEC,
@@ -1219,13 +1208,27 @@ def apply_actions(
       if not _add_label(repo, num, STALE_LABEL, runner=runner):
         failures += 1
       sleep(0.8)
-    elif action in ("issue_close_merged", "issue_close_dormant"):
-      # Fail-closed: never close without the explanatory comment succeeding first.
+    elif action == "issue_close_dormant":
+      # A reply may have arrived while we paginated or processed other actions.
+      try:
+        current = runner(
+            ["gh", "api", f"repos/{repo}/issues/{num}"],
+            capture_output=True, text=True, timeout=GH_READ_TIMEOUT_SEC, check=True,
+        )
+        live = json.loads(current.stdout)
+      except (subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        print(f"Could not recheck issue #{num}: {exc}", file=sys.stderr)
+        failures += 1
+        continue
+      if (live.get("state") != "open" or not rec.get("updated_at")
+          or live.get("updated_at") != rec["updated_at"]):
+        print(f"Skipping changed issue #{num}", file=sys.stderr)
+        continue
       if not _post_comment(repo, num, rec["comment"], runner=runner):
         failures += 1
         continue
       sleep(0.5)
-      if not _close_issue(repo, num, str(rec["state_reason"]), runner=runner):
+      if not _close_issue(repo, num, runner=runner):
         failures += 1
       sleep(0.8)
 
@@ -1289,6 +1292,8 @@ query($owner: String!, $name: String!, $cursor: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number createdAt updatedAt lastEditedAt url
+        closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount }
+        assignees(first: 50) { pageInfo { hasNextPage } nodes { __typename login } }
         author { __typename login }
         labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
         comments(last: 100) {
@@ -1334,6 +1339,9 @@ def _validate_args(args: argparse.Namespace) -> None:
     raise ValueError("--draft-close-days must be >= --draft-warn-days")
   if args.draft_close_days < args.draft_notice_grace_days:
     raise ValueError("--draft-close-days must be >= --draft-notice-grace-days")
+  _check_issue_windows(
+      args.dormant_issue_warn_days, args.dormant_issue_close_days, args.dormant_issue_grace_days
+  )
   if args.dormant_issue_close_days < args.dormant_issue_warn_days:
     raise ValueError("--dormant-issue-close-days must be >= --dormant-issue-warn-days")
   if args.dormant_issue_close_days < args.dormant_issue_grace_days:
@@ -1351,7 +1359,8 @@ def main(argv: list[str] | None = None) -> int:
   p.add_argument("--draft-warn-days", type=float, default=7.0)
   p.add_argument("--draft-close-days", type=float, default=14.0)
   p.add_argument("--draft-notice-grace-days", type=float, default=7.0)
-  p.add_argument("--merged-issue-days", type=float, default=14.0)
+  p.add_argument("--merged-issue-days", type=float, default=14.0,
+                 help="Minimum quiet days before checking in after a related PR merges.")
   p.add_argument("--dormant-issue-warn-days", type=float, default=14.0)
   p.add_argument("--dormant-issue-close-days", type=float, default=21.0)
   p.add_argument("--dormant-issue-grace-days", type=float, default=7.0)

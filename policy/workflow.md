@@ -92,6 +92,22 @@ Dispositions: **Completed** (full acceptance met; closing keyword only here), **
 completed** (link remaining objective), **Not planned** (preserve results/notes, remove from
 `ROADMAP.md`). Close duplicates linking canonical issue; distinguish math vs infra/refactor/doc PRs.
 
+#### Checking interest before closing issues
+
+For manual triage, bulk cleanup and the daily [issue sweep](../scripts/ci/stale_hygiene.py),
+ask whether anyone still wants the issue tracked. A contributor can care about an issue without
+working on it every week. A linked PR may cover only one milestone. Close completed work and
+duplicates on the evidence above.
+
+- After 14 quiet days, ask the author and assignees in the thread. During manual triage, also
+  include the original proposer if someone filed on their behalf. Check recent discussion,
+  linked work and existing notices first. Leave protected issues and those with open PRs alone.
+- Give everyone **at least seven full days from the check-in**. Any reply resets the clock.
+  “Still interested” is enough. No progress report, claim or deadline is required.
+- Only after 21 quiet days in total and a full week without a reply may you close for inactivity.
+  Recheck the thread first. Use **Not planned**, explain the cleanup and invite a reply to reopen.
+  Reopen on renewed interest. Keep the original discussion and credit intact.
+
 ### Workers
 
 1. **Claim:** Check ownership; record scope, session, and branch in the issue or repair PR.

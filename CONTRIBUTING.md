@@ -22,6 +22,11 @@ dependencies, and propose a first independently useful milestone. If you write a
 someone else's behalf, for example from their short description, name them in its "Originated
 by" field. [ROADMAP.md](ROADMAP.md) lists the accepted directions; an item there is not an
 assignment or a claim that its prerequisites are complete.
+
+If we ask whether an issue should stay open, a quick “still interested” from anyone is enough.
+You have [at least a week to reply](policy/workflow.md#checking-interest-before-closing-issues).
+If you miss the check-in, reply on the original thread and ask us to reopen it.
+
 Small fixes and API improvements can go directly to a pull request. Use the existing issue or
 PR to record ownership and handoffs; do not create duplicate task records. Prioritize fixes and
 landing open PRs when review or integration is the bottleneck.

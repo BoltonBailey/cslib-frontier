@@ -131,6 +131,8 @@ Finish cleanup/migrations before approval; keep [original objectives visible](po
 
 One issue per substantial scope with closure criteria; small fixes go straight to a PR. Record
 validation/review once in the PR; close completed issues at landing.
+Before closing for inactivity, [check in and allow a full week](policy/workflow.md#checking-interest-before-closing-issues).
+Anyone’s reply resets the clock. This applies to bulk cleanup too.
 
 ### Workers
 

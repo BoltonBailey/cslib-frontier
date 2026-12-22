@@ -157,6 +157,7 @@ def _make_issue(
     timeline_truncated: bool = False,
 ) -> dict:
   return {
+      "closedByPullRequestsReferences": {"totalCount": 0},
       "number": number,
       "createdAt": _iso_days_ago(created_days_ago),
       "updatedAt": _iso_days_ago(updated_days_ago),
@@ -528,7 +529,7 @@ class TestStaleHygiene(unittest.TestCase):
         ],
     )
 
-  def test_issues_merged_completed_and_dormant_two_step_warn_then_close(self) -> None:
+  def test_issues_with_and_without_merges_require_a_check_in(self) -> None:
     issues = [
         None,
         # Protected: permanent governance/policy/results doc ref
@@ -553,7 +554,7 @@ class TestStaleHygiene(unittest.TestCase):
             updated_days_ago=16,
             pr_refs=[_pr_ref(12, state="MERGED", merged=True, merged_days_ago=16, repo="someone/fork")],
         ),
-        # Eligible: target-repo merged PR quiet 16d -> close as COMPLETED naming merged PR(s)
+        # Eligible: target-repo merged PR quiet 16d -> check in and name the merged PRs
         _make_issue(
             407,
             created_days_ago=30,
@@ -628,12 +629,12 @@ class TestStaleHygiene(unittest.TestCase):
             (410, "issue_warn_dormant", None),
             (412, "issue_close_dormant", "not_planned"),
             (406, "issue_warn_dormant", None),
-            (407, "issue_close_merged", "completed"),
+            (407, "issue_warn_dormant", None),
             (415, "issue_warn_dormant", None),
         ],
     )
     self.assertIn("#501, #502", by_num[407]["comment"])
-    self.assertIn("follow-up", by_num[407]["comment"])
+    self.assertIn(stale_hygiene.ISSUE_WARN_MARKER, by_num[407]["comment"])
     self.assertIn(stale_hygiene.ISSUE_WARN_MARKER, by_num[410]["comment"])
     self.assertIn("reopen", by_num[410]["comment"])
     self.assertIn("reopen", by_num[412]["comment"])
@@ -883,11 +884,70 @@ class TestStaleHygiene(unittest.TestCase):
         ],
     )
 
+  def test_full_week_for_anyone_to_answer_after_a_partial_merge(self) -> None:
+    issue = _make_issue(77, created_days_ago=45, updated_days_ago=30, pr_refs=[_pr_ref(501, merged_days_ago=26)])
+    issue["assignees"] = {"nodes": [{"login": "alice"}, {"login": "bob"}]}
+
+    def select(now=NOW):
+      return stale_hygiene.select_stale_issues([issue], now, doc_refs=set())
+
+    [notice] = select()
+    self.assertEqual(notice["action"], "issue_warn_dormant")
+    self.assertEqual(notice["comment"].count("@alice"), 1)
+    self.assertIn("@bob", notice["comment"])
+    self.assertIn("7 days", notice["comment"])
+    self.assertIn("still interested", notice["comment"])
+    issue["comments"]["nodes"] = [_comment(notice["comment"], days_ago=7)]
+    issue["updatedAt"] = _iso_days_ago(7)
+    issue["labels"]["nodes"] = [{"name": "stale"}]
+    self.assertEqual(select(NOW - dt.timedelta(seconds=1)), [])
+    [close] = select()
+    self.assertEqual(close["state_reason"], "not_planned")
+    issue["comments"]["nodes"].append(
+        _comment("still interested", days_ago=7, login="someone", assoc="NONE")
+    )
+    # GitHub timestamps can tie to the second. Even a simultaneous reply counts.
+    self.assertEqual(select()[0]["action"], "issue_unmark_stale")
+    issue["comments"]["nodes"].pop()
+    issue["timelineItems"]["nodes"].append(_pr_ref(502, merged_days_ago=2))
+    self.assertEqual(select()[0]["action"], "issue_unmark_stale")
+    with self.assertRaises(ValueError):
+      stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set(), dormant_issue_grace_days=6)
+
+  def test_open_closing_link_without_cross_reference_protects_issue(self) -> None:
+    issue = _make_issue(77, updated_days_ago=8,
+                        comments=[_comment(stale_hygiene.ISSUE_WARN_MARKER, days_ago=8)])
+    self.assertIn("closedByPullRequestsReferences(first: 1, includeClosedPrs: false)",
+                  stale_hygiene.ISSUE_QUERY)
+    for links in ({"totalCount": 1}, None):
+      issue["closedByPullRequestsReferences"] = links
+      self.assertEqual(stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set()), [])
+
+  def test_legacy_warning_does_not_start_interest_window(self) -> None:
+    old = _comment("Marking stale.\n\n<!-- stale-hygiene:issue-warn -->", days_ago=16)
+    issue = _make_issue(77, updated_days_ago=16, comments=[old])
+    [action] = stale_hygiene.select_stale_issues([issue], NOW, doc_refs=set())
+    self.assertEqual(action["action"], "issue_warn_dormant")
+    self.assertIn("still interested", action["comment"])
+
+  def test_changed_issue_skipped_before_closure(self) -> None:
+    def changed(cmd, **kwargs):
+      self.assertEqual(cmd, ["gh", "api", f"repos/{REPO}/issues/77"])
+      payload = {"state": "open", "updated_at": _iso_days_ago(0)}
+      return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload))
+
+    action = {"number": 77, "action": "issue_close_dormant", "updated_at": _iso_days_ago(8)}
+    with contextlib.redirect_stderr(io.StringIO()):
+      self.assertEqual(stale_hygiene.apply_actions(REPO, [], [action], runner=changed), 0)
+
   def test_apply_actions_fail_closed_on_comment_and_draft_conversion_errors(self) -> None:
     calls: list[tuple[list[str], str | None]] = []
 
     def failing_comment_runner(cmd, **kwargs):
       calls.append((cmd, kwargs.get("input")))
+      if cmd[-1].endswith("/issues/22") and "PATCH" not in cmd:
+        payload = {"state": "open", "updated_at": _iso_days_ago(8)}
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload))
       if "comments" in " ".join(cmd):
         raise subprocess.CalledProcessError(1, cmd, stderr="HTTP 502 comment failed")
       if "graphql" in cmd:
@@ -901,14 +961,13 @@ class TestStaleHygiene(unittest.TestCase):
     ]
     issue_actions = [
         {"number": 20, "action": "issue_warn_dormant", "comment": "warn"},
-        {"number": 21, "action": "issue_close_merged", "state_reason": "completed", "comment": "done"},
-        {"number": 22, "action": "issue_close_dormant", "state_reason": "not_planned", "comment": "bye"},
+        {"number": 22, "action": "issue_close_dormant", "updated_at": _iso_days_ago(8), "comment": "bye"},
     ]
     with contextlib.redirect_stderr(io.StringIO()):
       failures = stale_hygiene.apply_actions(
           REPO, pr_actions, issue_actions, runner=failing_comment_runner, sleep=lambda _: None
       )
-    self.assertEqual(failures, 6)
+    self.assertEqual(failures, 5)
     # Neither close PATCH, nor label POST, nor post-conversion comment may run after a prerequisite fails!
     for cmd, _ in calls:
       self.assertNotIn("PATCH", cmd)
@@ -919,6 +978,9 @@ class TestStaleHygiene(unittest.TestCase):
 
     def ok_runner(cmd, **kwargs):
       ok_calls.append((cmd, kwargs.get("input")))
+      if cmd[-1].endswith("/issues/22") and "PATCH" not in cmd:
+        payload = {"state": "open", "updated_at": _iso_days_ago(8)}
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload))
       if "graphql" in cmd:
         return subprocess.CompletedProcess(
             cmd,
@@ -937,8 +999,7 @@ class TestStaleHygiene(unittest.TestCase):
         ],
         [
             {"number": 20, "action": "issue_warn_dormant", "comment": "warn"},
-            {"number": 21, "action": "issue_close_merged", "state_reason": "completed", "comment": "done"},
-            {"number": 22, "action": "issue_close_dormant", "state_reason": "not_planned", "comment": "bye"},
+            {"number": 22, "action": "issue_close_dormant", "updated_at": _iso_days_ago(8), "comment": "bye"},
             {"number": 23, "action": "issue_unmark_stale"},
         ],
         runner=ok_runner,
@@ -951,7 +1012,6 @@ class TestStaleHygiene(unittest.TestCase):
         if "PATCH" in cmd and inp is not None
     }
     self.assertEqual(patches[f"repos/{REPO}/pulls/12"], {"state": "closed"})
-    self.assertEqual(patches[f"repos/{REPO}/issues/21"], {"state": "closed", "state_reason": "completed"})
     self.assertEqual(patches[f"repos/{REPO}/issues/22"], {"state": "closed", "state_reason": "not_planned"})
     label_adds = [cmd[4] for cmd, _ in ok_calls if "POST" in cmd and cmd[4].endswith("/labels")]
     self.assertEqual(label_adds, [f"repos/{REPO}/issues/20/labels"])
@@ -1022,6 +1082,10 @@ class TestStaleHygiene(unittest.TestCase):
       return argparse.Namespace(**base)
 
     stale_hygiene._validate_args(_ns())
+    for flag, value in (("dormant_issue_grace_days", 6.99), ("dormant_issue_warn_days", 13),
+                        ("dormant_issue_close_days", 20)):
+      with self.assertRaises(ValueError):
+        stale_hygiene._validate_args(_ns(**{flag: value}))
     with self.assertRaises(ValueError):
       stale_hygiene._validate_args(_ns(repo="badrepo"))
     with self.assertRaises(ValueError):
