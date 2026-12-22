@@ -26,6 +26,7 @@ may coincide. Writes to later rows are visible when those rows are loaded.
 
 ## Main results
 
+* `initial_bounded_iff` characterizes the input word bounds, including empty tables.
 * `visit_exec` gives the register and memory effects of one visit.
 * `exec` realizes a chain with at most five control ticks and two ticks
   per register per visit, followed by two exit ticks.
@@ -58,6 +59,24 @@ def code (link last : Code .exact r) : Code .exact (r + 3) :=
 /-- The row endpoints are the only variable initial register words. -/
 @[expose] def initial (base count : ℕ) (mem : ℕ → ℕ) : Data (r + 3) :=
   ⟨Fin.append (fun _ : Fin r => 0) ![base, base + r * count, 1], mem⟩
+
+/-- A bounded input needs exactly the table endpoint, the unit increment and
+bounded memory. Even an empty table initializes the increment register. -/
+theorem initial_bounded_iff {base count : ℕ} {mem : ℕ → ℕ} :
+    (initial (r := r) base count mem).Bounded w ↔
+      Fits w (base + r * count) ∧ Fits w 1 ∧ ∀ a, Fits w (mem a) := by
+  constructor
+  · intro h
+    have control (i : Fin 3) := h.1 (Fin.natAdd r i)
+    simp only [initial, Fin.append_right] at control
+    exact ⟨control 1, control 2, h.2⟩
+  · rintro ⟨endFit, unit, memory⟩
+    refine ⟨?_, memory⟩
+    rw [Fin.forall_fin_add]
+    simp only [initial, Fin.append_left, Fin.append_right]
+    refine ⟨fun _ => fits_zero _, ?_⟩
+    exact Fin.cases (endFit.of_le (Nat.le_add_right ..))
+      (Fin.cases endFit (Fin.cases unit fun i => i.elim0))
 
 /-- Execute successive rows on shared memory. The terminal program replaces the
 regular program on the final row. The empty chain preserves memory. -/
