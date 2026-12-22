@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNP
 public import CslibFrontier.Computability.Circuit.Formula
 public import CslibFrontier.Foundations.Data.Matrix.HamiltonianCycle
+import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 
@@ -95,9 +96,7 @@ theorem IsSubstMatrix.isProjection_hamiltonianCycleSum {K : Type u} [CommSemirin
       (genericMatrix K (Fintype.card α)).hamiltonianCycleSum := by
   choose ρ hρ using hM
   let e := (Fintype.equivFin α).symm
-  refine ⟨fun idx =>
-    let pq := finProdFinEquiv.symm idx
-    ρ (e pq.1) (e pq.2), ?_⟩
+  refine ⟨fun idx => let pq := finProdFinEquiv.symm idx; ρ (e pq.1) (e pq.2), ?_⟩
   rw [projection_hamiltonianCycleSum_genericMatrix, ← M.hamiltonianCycleSum_submatrix_equiv e]
   exact congrArg Matrix.hamiltonianCycleSum (Matrix.ext fun i j => by
     simpa only [Matrix.of_apply, Matrix.submatrix_apply, Equiv.symm_apply_apply] using
@@ -147,18 +146,14 @@ private theorem isCycleOn_liftOptionPerm {α : Type*} [Fintype α] [DecidableEq 
   let τ : Perm (Option α) := liftOptionPerm v₀ σ
   have hreach : ∀ x : Option α, τ.SameCycle x (some v₀) := by
     rintro (_ | i)
-    · exact ⟨-1, by
-        rw [zpow_neg_one, Perm.inv_eq_iff_eq]
-        exact (liftOptionPerm_some_self v₀ σ).symm⟩
+    · exact ⟨-1, zpow_neg_one τ ▸ Perm.inv_eq_iff_eq.2 (liftOptionPerm_some_self v₀ σ).symm⟩
     · classical
-      have hex : ∃ k : ℕ, (σ ^ k) i = v₀ := by
-        obtain ⟨k, _, hk⟩ := hσ.exists_pow_eq (mem_univ i) (mem_univ v₀)
-        exact ⟨k, hk⟩
-      have hpow : ∀ m ≤ Nat.find hex, (τ ^ m) (some i) = some ((σ ^ m) i) := fun m => by
+      have hex : ∃ k : ℕ, (σ ^ k) i = v₀ :=
+        (hσ.exists_pow_eq (mem_univ i) (mem_univ v₀)).elim fun k hk => ⟨k, hk.2⟩
+      have hpow (m : ℕ) (hm : m ≤ Nat.find hex) : (τ ^ m) (some i) = some ((σ ^ m) i) := by
         induction m with
-        | zero => exact fun _ => rfl
+        | zero => rfl
         | succ m ih =>
-          intro hm
           rw [pow_succ', Perm.mul_apply, ih (by omega),
             liftOptionPerm_some_of_ne v₀ σ (Nat.find_min hex (by omega)), pow_succ', Perm.mul_apply]
       exact ⟨(Nat.find hex : ℤ), by rw [zpow_natCast, hpow _ le_rfl, Nat.find_spec hex]⟩
@@ -168,27 +163,22 @@ private theorem isCycleOn_of_liftOptionPerm {α : Type*} [Fintype α] [Decidable
     (v₀ : α) {σ : Perm α}
     (hτ : (liftOptionPerm v₀ σ).IsCycleOn ((univ : Finset (Option α)) : Set (Option α))) :
     σ.IsCycleOn Set.univ := by
-  have hstep : ∀ (t : ℕ) (i : α),
-      (((liftOptionPerm v₀ σ) ^ t) (some i)).elim (σ.SameCycle i v₀) (σ.SameCycle i) := fun t => by
+  have hstep (t : ℕ) (i : α) :
+      (((liftOptionPerm v₀ σ) ^ t) (some i)).elim (σ.SameCycle i v₀) (σ.SameCycle i) := by
     induction t with
-    | zero => exact fun i => Perm.SameCycle.refl σ i
+    | zero => exact Perm.SameCycle.refl σ i
     | succ t ih =>
-      intro i
       rw [pow_succ', Perm.mul_apply]
-      have hi := ih i
       cases h : ((liftOptionPerm v₀ σ) ^ t) (some i) with
       | none =>
-        rw [h] at hi
-        rw [liftOptionPerm_none]
-        exact hi.trans ⟨1, zpow_one σ ▸ rfl⟩
+        rw [h, Option.elim_none] at ih
+        simpa only [liftOptionPerm_none, Option.elim_some] using ih.trans ⟨1, zpow_one σ ▸ rfl⟩
       | some j =>
-        rw [h] at hi
-        by_cases hjv : j = v₀
-        · subst hjv
-          rw [liftOptionPerm_some_self]
-          exact hi
-        · rw [liftOptionPerm_some_of_ne v₀ σ hjv]
-          exact hi.trans ⟨1, zpow_one σ ▸ rfl⟩
+        rw [h, Option.elim_some] at ih
+        rcases eq_or_ne j v₀ with rfl | hjv
+        · simpa only [liftOptionPerm_some_self, Option.elim_none] using ih
+        · simpa only [liftOptionPerm_some_of_ne v₀ σ hjv, Option.elim_some] using
+            ih.trans ⟨1, zpow_one σ ▸ rfl⟩
   refine ⟨Set.bijOn_univ.2 σ.bijective, fun i _ j _ => ?_⟩
   obtain ⟨t, _, ht⟩ := hτ.exists_pow_eq (mem_univ (some i)) (mem_univ (some j))
   simpa only [ht, Option.elim_some] using hstep t i
@@ -208,7 +198,7 @@ theorem hamiltonianCycleSum_subdivideMatrix {α R : Type*} [Fintype α] [Decidab
       refine Finset.prod_eq_zero (mem_univ (some v₀)) ?_
       cases hval : τ (some v₀) with
       | none => exact absurd ⟨hτ, hval⟩ hnot
-      | some j => exact ite_eq_left rfl]
+      | some _ => exact ite_eq_left rfl]
   symm
   refine Finset.sum_bij (fun σ _ => liftOptionPerm v₀ σ)
     (fun σ hσ => by
@@ -221,16 +211,12 @@ theorem hamiltonianCycleSum_subdivideMatrix {α R : Type*} [Fintype α] [Decidab
     (fun τ hτ => by
       simp only [S_good, mem_filter, mem_univ, true_and] at hτ
       let τ' : Perm (Option α) := τ * Equiv.swap none (some v₀)
-      have hfix : τ' none = none := by
-        simp only [τ', Perm.mul_apply, swap_apply_left, hτ.2]
+      have hfix : τ' none = none := by simp only [τ', Perm.mul_apply, swap_apply_left, hτ.2]
       have hcong : (Equiv.optionCongr (Equiv.removeNone τ') : Perm (Option α)) = τ' :=
         Equiv.ext fun
         | none => by simp only [optionCongr_apply, Option.map_none, hfix]
-        | some i => by
-          change some (Equiv.removeNone τ' i) = τ' (some i)
-          cases hval : τ' (some i) with
-          | none => exact nomatch τ'.injective (hval.trans hfix.symm)
-          | some j => exact (Equiv.removeNone_some τ' ⟨j, hval⟩).trans hval
+        | some i => Equiv.removeNone_some τ' (Option.ne_none_iff_exists'.mp fun h =>
+            Option.some_ne_none i (τ'.injective (h.trans hfix.symm)))
       have hτ_eq : liftOptionPerm v₀ (Equiv.removeNone τ') = τ := by
         simp only [liftOptionPerm, hcong, τ', mul_assoc, swap_mul_self, mul_one]
       exact ⟨Equiv.removeNone τ', mem_filter.2 ⟨mem_univ _, isCycleOn_of_liftOptionPerm v₀
@@ -240,8 +226,7 @@ theorem hamiltonianCycleSum_subdivideMatrix {α R : Type*} [Fintype α] [Decidab
     ← Finset.mul_prod_erase univ _ (mem_univ v₀), liftOptionPerm_none, liftOptionPerm_some_self]
   simp only [subdivideMatrix, Matrix.of_apply, ↓reduceIte, one_mul]
   refine congrArg (M v₀ (σ v₀) * ·) (Finset.prod_congr rfl fun i hi => ?_)
-  have hne : i ≠ v₀ := (mem_erase.1 hi).1
-  simp only [liftOptionPerm_some_of_ne v₀ σ hne, hne, ↓reduceIte]
+  simp only [liftOptionPerm_some_of_ne v₀ σ (mem_erase.1 hi).1, (mem_erase.1 hi).1, ↓reduceIte]
 
 /-- **Monotone dimension padding for specialization-matrix `hamiltonianCycleSum` projections**:
 if `M : Matrix α α (MvPolynomial σ K)` satisfies `IsSubstMatrix M` on a nonempty type `α`, then
@@ -265,9 +250,7 @@ theorem IsSubstMatrix.isProjection_hamiltonianCycleSum_of_le {K : Type u} [CommS
     | succ p ih =>
       obtain ⟨β, _, _, B, hcard, hB, hsum, ⟨b₀⟩⟩ := ih
       exact ⟨Option β, inferInstance, inferInstance, subdivideMatrix B b₀,
-        by
-          rw [Fintype.card_option, hcard]
-          omega,
+        by rw [Fintype.card_option, hcard]; omega,
         isSubstMatrix_subdivideMatrix hB b₀,
         (hamiltonianCycleSum_subdivideMatrix B b₀).trans hsum, ⟨none⟩⟩
   obtain ⟨β, _, _, B, hcard, hB, hsum, _⟩ := hpad (N - Fintype.card α)
@@ -355,26 +338,19 @@ theorem listEdgeProd_append_mid {α R : Type*} [CommSemiring R] (w : α → α �
     (l₁ : List α) (mid : α) (l₂ : List α) :
     listEdgeProd w (l₁ ++ mid :: l₂) =
       listEdgeProd w (l₁ ++ [mid]) * listEdgeProd w (mid :: l₂) := by
-  induction l₁ with
-  | nil => simp only [List.nil_append, listEdgeProd, one_mul]
-  | cons a rest ih =>
-    cases rest with
-    | nil => simp only [List.singleton_append, listEdgeProd, mul_one]
-    | cons b rest' =>
-      simp only [List.cons_append, listEdgeProd] at ih ⊢
-      rw [ih, mul_assoc]
+  match l₁ with
+  | [] => simp only [List.nil_append, listEdgeProd, one_mul]
+  | [_] => simp only [List.singleton_append, listEdgeProd, mul_one]
+  | a :: b :: rest =>
+    simpa only [List.cons_append, listEdgeProd, mul_assoc] using
+      congrArg (w a b * ·) (listEdgeProd_append_mid w (b :: rest) mid l₂)
 
 private theorem listEdgeProd_map {α β R : Type*} [CommSemiring R] (f : α → β)
-    (w : β → β → R) (l : List α) :
-    listEdgeProd w (l.map f) = listEdgeProd (fun a b => w (f a) (f b)) l := by
-  induction l with
-  | nil => rfl
-  | cons a rest ih =>
-    cases rest with
-    | nil => rfl
-    | cons b rest' =>
-      simp only [List.map_cons, listEdgeProd] at ih ⊢
-      rw [ih]
+    (w : β → β → R) : ∀ (l : List α),
+    listEdgeProd w (l.map f) = listEdgeProd (fun a b => w (f a) (f b)) l
+  | [] => rfl
+  | [_] => rfl
+  | _ :: b :: rest => congrArg (_ * ·) (listEdgeProd_map f w (b :: rest))
 
 private theorem listEdgeProd_eq_zero_of_exists_zero {α R : Type*} [CommSemiring R]
     {w : α → α → R} : ∀ {l : List α}, ¬ List.IsChain (fun a b => w a b ≠ 0) l →
@@ -383,11 +359,9 @@ private theorem listEdgeProd_eq_zero_of_exists_zero {α R : Type*} [CommSemiring
   | [_], h => absurd (List.IsChain.singleton _) h
   | a :: b :: rest, h => by
     rw [List.isChain_cons_cons] at h
-    dsimp only [listEdgeProd]
     by_cases hw : w a b = 0
-    · rw [hw, zero_mul]
-    · have hrest : ¬ List.IsChain (fun a b => w a b ≠ 0) (b :: rest) := fun hr => h ⟨hw, hr⟩
-      rw [listEdgeProd_eq_zero_of_exists_zero hrest, mul_zero]
+    · exact mul_eq_zero_of_left hw _
+    · exact mul_eq_zero_of_right _ (listEdgeProd_eq_zero_of_exists_zero fun hr => h ⟨hw, hr⟩)
 
 private theorem filter_finRange_add (a b : ℕ) (p : Fin (a + b) → Bool) :
     (List.finRange (a + b)).filter p =
@@ -396,16 +370,32 @@ private theorem filter_finRange_add (a b : ℕ) (p : Fin (a + b) → Bool) :
   have hfr : List.finRange (a + b) =
       (List.finRange a).map (Fin.castAdd b) ++ (List.finRange b).map (Fin.natAdd a) := by
     refine List.ext_getElem (by simp) fun i hi _ => ?_
-    rw [List.length_finRange] at hi
     by_cases h : i < a
-    · rw [List.getElem_append_left (by simpa only [List.length_map, List.length_finRange] using h)]
-      simp only [List.getElem_finRange, List.getElem_map, Fin.ext_iff, Fin.val_castAdd,
-        Fin.val_cast]
-    · rw [List.getElem_append_right (by simp only [List.length_map, List.length_finRange]; omega)]
+    · simp [List.getElem_append_left, h]
+    · rw [List.getElem_append_right (by
+        simp only [List.length_map, List.length_finRange] at hi ⊢; omega)]
       simp only [List.getElem_finRange, List.getElem_map, List.length_map, List.length_finRange,
         Fin.ext_iff, Fin.val_natAdd, Fin.val_cast]
       omega
   rw [hfr, List.filter_append, List.filter_map, List.filter_map]
+
+private theorem filter_finRange_add_union (a b : ℕ) (T₁ : Finset (Fin a)) (T₂ : Finset (Fin b)) :
+    ((List.finRange (a + b)).filter fun i =>
+        decide (i ∈ T₁.map (Fin.castAddEmb b) ∪ T₂.map (Fin.natAddEmb a))) =
+      ((List.finRange a).filter fun x => decide (x ∈ T₁)).map (Fin.castAdd b) ++
+        ((List.finRange b).filter fun y => decide (y ∈ T₂)).map (Fin.natAdd a) := by
+  have hne (x : Fin a) (y : Fin b) : Fin.castAddEmb b x ≠ Fin.natAddEmb a y :=
+    Fin.castAdd_ne_natAdd x y
+  rw [filter_finRange_add]
+  refine congrArg₂ (· ++ ·)
+    (congrArg (List.map _) (List.filter_congr fun x _ => decide_eq_decide.2 ?_))
+    (congrArg (List.map _) (List.filter_congr fun y _ => decide_eq_decide.2 ?_))
+  · simp only [mem_union, mem_map, Fin.castAddEmb_apply, Fin.natAddEmb_apply,
+      (Fin.castAdd_injective a b).eq_iff, exists_eq_right]
+    exact ⟨fun h => h.elim id fun ⟨y, _, h⟩ => absurd h.symm (hne x y), Or.inl⟩
+  · simp only [mem_union, mem_map, Fin.castAddEmb_apply, Fin.natAddEmb_apply,
+      (Fin.natAdd_injective b a).eq_iff, exists_eq_right]
+    exact ⟨fun h => h.elim (fun ⟨x, _, h⟩ => absurd h (hne x y)) id, Or.inr⟩
 
 private theorem edge_eq_none_of_le (G : GatedDAG K n m k) {u v : Fin (k + 2)}
     (h : v.val ≤ u.val) : G.edge u v = none := by
@@ -415,27 +405,24 @@ private theorem edge_eq_none_of_le (G : GatedDAG K n m k) {u v : Fin (k + 2)}
     have := G.acyclic u v (he ▸ rfl)
     omega
 
-private theorem map_chainNodes_eq {k' : ℕ} (G' : GatedDAG K n m k') (S' : Finset (Fin k'))
+private theorem listEdgeProd_chain_eq_pathWeight [CommSemiring K] {k' : ℕ}
+    {G : GatedDAG K n m k} {G' : GatedDAG K n m k'} (α : Fin m → Bool)
     (φ : Fin (k' + 2) → Fin (k + 2)) (f : Fin k' → Fin (k + 2))
     (a b : Fin (k + 2)) (hsrc : φ G'.src = a) (hsnk : φ G'.snk = b)
-    (hint : ∀ x, φ (G'.internal x) = f x) :
-    (G'.chainNodes S').map φ =
-      a :: (((List.finRange k').filter fun i => decide (i ∈ S')).map f) ++ [b] := by
-  simp only [chainNodes, List.cons_append, List.map_cons, List.map_nil,
-    List.map_append, List.map_map, hsrc, hsnk]
-  exact congrArg (a :: · ++ [b]) (List.map_congr_left fun x _ => hint x)
-
-private theorem listEdgeProd_map_eq_pathWeight [CommSemiring K] {k' : ℕ}
-    {G : GatedDAG K n m k} {G' : GatedDAG K n m k'} (α : Fin m → Bool)
-    (φ : Fin (k' + 2) → Fin (k + 2))
+    (hint : ∀ x, φ (G'.internal x) = f x)
     (hedge : ∀ u v, G.edge (φ u) (φ v) = G'.edge u v) (S' : Finset (Fin k')) :
-    listEdgeProd (G.edgeWeight α) ((G'.chainNodes S').map φ) = G'.pathWeight α S' := by
-  rw [listEdgeProd_map]
-  have hw : ∀ u v, G.edgeWeight α (φ u) (φ v) = G'.edgeWeight α u v := fun u v => by
-    dsimp only [edgeWeight]
-    rw [hedge]
-  simp_rw [hw]
-  rfl
+    listEdgeProd (G.edgeWeight α)
+        (a :: (((List.finRange k').filter fun i => decide (i ∈ S')).map f) ++ [b]) =
+      G'.pathWeight α S' := by
+  have hmap : (G'.chainNodes S').map φ =
+      a :: (((List.finRange k').filter fun i => decide (i ∈ S')).map f) ++ [b] := by
+    simp only [chainNodes, List.cons_append, List.map_cons, List.map_nil,
+      List.map_append, List.map_map, hsrc, hsnk]
+    exact congrArg (a :: · ++ [b]) (List.map_congr_left fun x _ => hint x)
+  rw [← hmap, listEdgeProd_map]
+  refine congrArg (listEdgeProd · (G'.chainNodes S')) (funext₂ fun u v => ?_)
+  dsimp only [edgeWeight]
+  rw [hedge]
 
 private theorem edgeWeight_eq_zero_of_not_isActiveEdge [CommSemiring K] (G : GatedDAG K n m k)
     (α : Fin m → Bool) {u v : Fin (k + 2)} (h : ¬ G.IsActiveEdge α u v) :
@@ -457,8 +444,7 @@ theorem pathWeight_eq_zero_of_not_isActivePath [CommSemiring K] (G : GatedDAG K 
 
 private theorem pathWeight_empty [CommSemiring K] (G : GatedDAG K n m k) (α : Fin m → Bool) :
     G.pathWeight α ∅ = 0 := by
-  have hnil : ((List.finRange k).filter fun i => decide (i ∈ (∅ : Finset _))) = [] :=
-    List.filter_eq_nil_iff.2 fun _ _ => by simp
+  have hnil : ((List.finRange k).filter fun i => decide (i ∈ (∅ : Finset _))) = [] := by simp
   simp only [pathWeight, chainNodes, hnil, List.map_nil, List.cons_append, List.nil_append,
     listEdgeProd, edgeWeight, src, snk, G.no_st, zero_mul]
 
@@ -533,14 +519,10 @@ private theorem evalPoly_parAdd [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
   let embL : Fin k₁ ↪ Fin (k₁ + k₂) := Fin.castAddEmb k₂
   let embR : Fin k₂ ↪ Fin (k₁ + k₂) := Fin.natAddEmb k₁
   let A₁ : Finset (Finset (Fin (k₁ + k₂))) :=
-    (univ.erase (∅ : Finset (Fin k₁))).image fun S => S.map embL
+    (univ.erase (∅ : Finset (Fin k₁))).image (·.map embL)
   let A₂ : Finset (Finset (Fin (k₁ + k₂))) :=
-    (univ.erase (∅ : Finset (Fin k₂))).image fun S => S.map embR
-  have hLR_ne : ∀ (x : Fin k₁) (y : Fin k₂), embL x ≠ embR y := fun x y h => by
-    have hv := congrArg Fin.val h
-    simp only [embL, embR, Fin.castAddEmb_apply, Fin.natAddEmb_apply, Fin.val_castAdd,
-      Fin.val_natAdd] at hv
-    omega
+    (univ.erase (∅ : Finset (Fin k₂))).image (·.map embR)
+  have hLR_ne : ∀ (x : Fin k₁) (y : Fin k₂), embL x ≠ embR y := Fin.castAdd_ne_natAdd
   have hdisj : Disjoint A₁ A₂ := Finset.disjoint_left.2 fun S hS1 hS2 => by
     obtain ⟨S₁, hS1ne, rfl⟩ := mem_image.1 hS1
     obtain ⟨S₂, _, hEq⟩ := mem_image.1 hS2
@@ -551,150 +533,111 @@ private theorem evalPoly_parAdd [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
       (parAdd G₁ G₂).pathWeight α S = 0 := fun S hnot => by
     by_cases hS0 : S = ∅
     · exact hS0 ▸ (parAdd G₁ G₂).pathWeight_empty α
-    · refine (parAdd G₁ G₂).pathWeight_eq_zero_of_not_isActivePath α fun hact => ?_
-      have hcover : ∀ {k' : ℕ} (emb : Fin k' ↪ Fin (k₁ + k₂)),
-          (∀ z ∈ S, ∃ a, emb a = z) →
-          S ∈ (univ.erase (∅ : Finset (Fin k'))).image fun T => T.map emb := fun emb hcov => by
-        have hmap : (univ.filter fun a => emb a ∈ S).map emb = S := by
-          ext z
-          simp only [mem_map, mem_filter, mem_univ, true_and]
-          refine ⟨fun ⟨_, ha, h⟩ => h ▸ ha, fun hz => ?_⟩
-          obtain ⟨a, ha⟩ := hcov z hz
-          exact ⟨a, ha.symm ▸ hz, ha⟩
-        exact mem_image.2 ⟨_, mem_erase.2
-          ⟨fun h => hS0 (by rw [← hmap, h, Finset.map_empty]), mem_univ _⟩, hmap⟩
-      let l₁ := ((List.finRange k₁).filter fun x => decide (embL x ∈ S)).map embL
-      let l₂ := ((List.finRange k₂).filter fun y => decide (embR y ∈ S)).map embR
-      have hflt : ((List.finRange (k₁ + k₂)).filter fun i => decide (i ∈ S)) = l₁ ++ l₂ :=
-        filter_finRange_add k₁ k₂ _
-      have hmem : ∀ z ∈ S, z ∈ l₁ ++ l₂ := fun z hz =>
-        hflt ▸ List.mem_filter.2 ⟨List.mem_finRange z, decide_eq_true hz⟩
-      cases h1 : l₁ with
-      | nil =>
-        refine hnot (mem_union_right _ (hcover embR fun z hz => ?_))
-        obtain ⟨y, _, hy⟩ := List.mem_map.1 (by simpa only [h1, List.nil_append] using hmem z hz)
-        exact ⟨y, hy⟩
-      | cons a as =>
-        cases h2 : l₂ with
-        | nil =>
-          refine hnot (mem_union_left _ (hcover embL fun z hz => ?_))
-          obtain ⟨x, _, hx⟩ := List.mem_map.1 (by simpa only [h2, List.append_nil] using hmem z hz)
-          exact ⟨x, hx⟩
-        | cons b bs =>
-          let x := (a :: as).getLast (List.cons_ne_nil a as)
-          have hx : x.val < k₁ := by
-            have hxmem : x ∈ l₁ := h1.symm ▸ List.getLast_mem (List.cons_ne_nil a as)
-            obtain ⟨x₀, _, hx₀⟩ := List.mem_map.1 hxmem
-            rw [← hx₀]
-            exact x₀.isLt
-          have hb : k₁ ≤ b.val := by
-            have hbmem : b ∈ l₂ := h2.symm ▸ List.mem_cons_self
-            obtain ⟨y₀, _, hy₀⟩ := List.mem_map.1 hbmem
-            rw [← hy₀]
-            simp only [embR, Fin.natAddEmb_apply, Fin.val_natAdd]
-            omega
-          have hch : (parAdd G₁ G₂).chainNodes S =
-              ((parAdd G₁ G₂).src :: (parAdd G₁ G₂).internal a ::
-                as.map (parAdd G₁ G₂).internal) ++
-                ((parAdd G₁ G₂).internal b ::
-                  (bs.map (parAdd G₁ G₂).internal ++ [(parAdd G₁ G₂).snk])) := by
-            simp only [chainNodes, hflt, h1, h2, List.map_append, List.map_cons, List.cons_append,
-              List.append_assoc]
-          have hpair : ((parAdd G₁ G₂).internal x, (parAdd G₁ G₂).internal b) ∈
-              ((parAdd G₁ G₂).chainNodes S).consecutivePairs := by
-            rw [hch, List.consecutivePairs_append (List.cons_ne_nil _ _) (List.cons_ne_nil _ _)]
-            have hgl : ((parAdd G₁ G₂).src :: (parAdd G₁ G₂).internal a ::
-                as.map (parAdd G₁ G₂).internal).getLast (List.cons_ne_nil _ _) =
-                (parAdd G₁ G₂).internal x := by
-              rw [List.getLast_cons (List.cons_ne_nil _ _)]
-              exact List.getLast_map (f := (parAdd G₁ G₂).internal) (l := a :: as)
-                (h := List.cons_ne_nil _ _)
-            rw [hgl, List.head_cons]
-            exact List.mem_append_right _ List.mem_cons_self
-          obtain ⟨_, _, hedge, _⟩ := List.isChain_iff_forall_mem_consecutivePairs.1 hact _ hpair
-          dsimp only [parAdd, internal] at hedge
-          rw [dite_eq_right (by omega), dite_eq_right (by omega)] at hedge
-          cases hedge
+    refine (parAdd G₁ G₂).pathWeight_eq_zero_of_not_isActivePath α fun hact => ?_
+    have hin {k'} (emb : Fin k' ↪ Fin (k₁ + k₂)) (h : ∀ z ∈ S, ∃ w, emb w = z) :
+        S ∈ (univ.erase (∅ : Finset (Fin k'))).image (·.map emb) := by
+      refine mem_image.2 ⟨S.preimage emb emb.injective.injOn,
+        mem_erase.2 ⟨fun he => ?_, mem_univ _⟩, Finset.ext fun z => ?_⟩
+      · obtain ⟨z, hz⟩ := Finset.ne_empty_iff_nonempty.1 hS0
+        obtain ⟨w, rfl⟩ := h z hz
+        exact absurd (mem_preimage.2 hz) (he ▸ notMem_empty w)
+      · simp only [mem_map, mem_preimage]
+        exact ⟨fun ⟨_, hz, h⟩ => h ▸ hz, fun hz => let ⟨w, hw⟩ := h z hz; ⟨w, hw.symm ▸ hz, hw⟩⟩
+    by_cases hL : ∀ z ∈ S, z.val < k₁
+    · exact hnot (mem_union_left _ (hin embL fun z hz => ⟨⟨z.val, hL z hz⟩, rfl⟩))
+    by_cases hR : ∀ z ∈ S, k₁ ≤ z.val
+    · exact hnot (mem_union_right _ (hin embR fun z hz =>
+        ⟨⟨z.val - k₁, Nat.sub_lt_left_of_lt_add (hR z hz) z.isLt⟩,
+          Fin.ext (Nat.add_sub_cancel' (hR z hz))⟩))
+    push Not at hL hR
+    obtain ⟨x, hxS, hxge⟩ := hL
+    obtain ⟨y, hyS, hylt⟩ := hR
+    let flt := (List.finRange (k₁ + k₂)).filter fun i => decide (i ∈ S)
+    have hmem (z : Fin (k₁ + k₂)) (hz : z ∈ S) : z ∈ flt :=
+      List.mem_filter.2 ⟨List.mem_finRange z, decide_eq_true hz⟩
+    have hflt_ne : flt ≠ [] := List.ne_nil_of_mem (hmem y hyS)
+    have hpw : flt.Pairwise (· ≤ ·) := (List.pairwise_le_finRange _).filter _
+    obtain ⟨e, huv, hult, hvge⟩ := List.exists_mem_consecutivePairs_boundary
+      (fun z : Fin (k₁ + k₂) => z.val < k₁)
+      (List.head?_eq_some_head hflt_ne) (List.getLast?_eq_some_getLast hflt_ne)
+      (lt_of_le_of_lt (List.Pairwise.rel_head hpw (hmem y hyS)) hylt)
+      (Not.intro fun h => Nat.not_lt_of_ge
+        (Nat.le_trans hxge (List.Pairwise.rel_getLast hpw (hmem x hxS))) h)
+    rcases e with ⟨u, v⟩
+    dsimp only at hult hvge
+    have hch : (flt.map (parAdd G₁ G₂).internal).IsChain ((parAdd G₁ G₂).IsActiveEdge α) := by
+      dsimp only [IsActivePath, chainNodes] at hact
+      exact (List.isChain_append.1 (List.isChain_cons.1 hact).2).1
+    obtain ⟨_, _, hedge, _⟩ := List.isChain_iff_forall_mem_consecutivePairs.1 hch _
+      (List.consecutivePairs_map (parAdd G₁ G₂).internal flt ▸ List.mem_map_of_mem huv)
+    have hv_lt := v.isLt
+    dsimp only [parAdd, internal] at hedge
+    rw [dite_eq_right (by omega), dite_eq_right (by omega)] at hedge
+    cases hedge
   have hL_eq : ∀ S₁ : Finset (Fin k₁),
       (parAdd G₁ G₂).pathWeight α (S₁.map embL) = G₁.pathWeight α S₁ := fun S₁ => by
-    have hflt : ((List.finRange (k₁ + k₂)).filter fun i => decide (i ∈ S₁.map embL)) =
-        ((List.finRange k₁).filter fun i => decide (i ∈ S₁)).map embL := by
-      rw [filter_finRange_add,
-        (List.filter_eq_nil_iff (l := List.finRange k₂)).2 fun y _ => by
-          simp only [Function.comp_apply, decide_eq_true_eq, mem_map]
-          rintro ⟨x, _, h⟩
-          exact hLR_ne x y h,
-        List.map_nil, List.append_nil]
-      exact congrArg (List.map embL) (List.filter_congr fun x _ => by
-        simp only [Function.comp_apply, mem_map, embL, Fin.castAddEmb_apply,
-          (Fin.castAdd_injective k₁ k₂).eq_iff, exists_eq_right])
-    rw [pathWeight, chainNodes, hflt, List.map_map, ← map_chainNodes_eq G₁ S₁ (parLeftMap k₁ k₂)
+    have hflt := filter_finRange_add_union k₁ k₂ S₁ ∅
+    simp only [Finset.map_empty, union_empty, notMem_empty, decide_false] at hflt
+    rw [pathWeight, chainNodes, hflt, List.filter_false, List.map_nil, List.append_nil,
+      List.map_map]
+    refine listEdgeProd_chain_eq_pathWeight α (parLeftMap k₁ k₂)
       ((parAdd G₁ G₂).internal ∘ embL) (parAdd G₁ G₂).src (parAdd G₁ G₂).snk
       (Fin.ext (by simp only [parLeftMap, src, Fin.val_zero, Nat.zero_le, ↓reduceDIte]))
       (Fin.ext (by simp only [parLeftMap, snk, Fin.val_last, show ¬k₁ + 1 ≤ k₁ by omega,
         ↓reduceDIte]))
       (fun x => Fin.ext (by simp only [Function.comp_apply, parLeftMap, internal, embL,
-        Fin.castAddEmb_apply, Fin.val_castAdd, Nat.succ_le_of_lt x.isLt, ↓reduceDIte]))]
-    refine listEdgeProd_map_eq_pathWeight α (parLeftMap k₁ k₂) (fun u v => ?_) S₁
+        Fin.castAddEmb_apply, Fin.val_castAdd, Nat.succ_le_of_lt x.isLt, ↓reduceDIte]))
+      (fun u v => ?_) S₁
     by_cases hu : u.val ≤ k₁
-    · by_cases hv : v.val ≤ k₁
-      · rw [parLeftMap, dite_eq_left hu, parLeftMap, dite_eq_left hv]
-        dsimp only [parAdd]
-        rw [dite_eq_left ⟨hu, Or.inl hv⟩, dite_eq_left hv]
-      · rw [parLeftMap, dite_eq_left hu, parLeftMap, dite_eq_right hv]
-        dsimp only [parAdd]
-        rw [dite_eq_left ⟨hu, Or.inr rfl⟩, dite_eq_right (by omega)]
+    · dsimp only [parAdd]
+      by_cases hv : v.val ≤ k₁
+      · rw [parLeftMap, dite_eq_left hu, parLeftMap, dite_eq_left hv,
+          dite_eq_left ⟨hu, Or.inl hv⟩, dite_eq_left hv]
+      · rw [parLeftMap, dite_eq_left hu, parLeftMap, dite_eq_right hv,
+          dite_eq_left ⟨hu, Or.inr rfl⟩, dite_eq_right (by dsimp only; omega)]
         exact congrArg₂ G₁.edge rfl (Fin.ext (by simp only [Fin.val_last]; omega))
     · rw [G₁.edge_eq_none_of_le (by omega), (parAdd G₁ G₂).edge_eq_none_of_le]
-      dsimp only [parLeftMap]
-      rw [dite_eq_right hu]
+      simp only [parLeftMap, dite_eq_right hu]
       split_ifs <;> dsimp only <;> omega
   have hR_eq : ∀ S₂ : Finset (Fin k₂),
       (parAdd G₁ G₂).pathWeight α (S₂.map embR) = G₂.pathWeight α S₂ := fun S₂ => by
-    have hflt : ((List.finRange (k₁ + k₂)).filter fun i => decide (i ∈ S₂.map embR)) =
-        ((List.finRange k₂).filter fun i => decide (i ∈ S₂)).map embR := by
-      rw [filter_finRange_add,
-        List.filter_eq_nil_iff.2 fun x _ => by
-          simp only [Function.comp_apply, decide_eq_true_eq, mem_map]
-          rintro ⟨y, _, h⟩
-          exact hLR_ne x y h.symm,
-        List.map_nil, List.nil_append]
-      exact congrArg (List.map embR) (List.filter_congr fun y _ => by
-        simp only [Function.comp_apply, mem_map, embR, Fin.natAddEmb_apply,
-          (Fin.natAdd_injective k₂ k₁).eq_iff, exists_eq_right])
-    rw [pathWeight, chainNodes, hflt, List.map_map, ← map_chainNodes_eq G₂ S₂ (parRightMap k₁ k₂)
+    have hflt := filter_finRange_add_union k₁ k₂ ∅ S₂
+    simp only [Finset.map_empty, empty_union, notMem_empty, decide_false] at hflt
+    rw [pathWeight, chainNodes, hflt, List.filter_false, List.map_nil, List.nil_append,
+      List.map_map]
+    refine listEdgeProd_chain_eq_pathWeight α (parRightMap k₁ k₂)
       ((parAdd G₁ G₂).internal ∘ embR) (parAdd G₁ G₂).src (parAdd G₁ G₂).snk
       (Fin.ext (by simp only [parRightMap, src, Fin.val_zero, ↓reduceDIte]))
       (Fin.ext (by simp only [parRightMap, snk, Fin.val_last, Nat.add_eq_zero_iff, one_ne_zero,
         and_false, ↓reduceDIte, Nat.add_assoc]))
       (fun y => Fin.ext (by simp only [Function.comp_apply, parRightMap, internal, embR,
         Fin.natAddEmb_apply, Fin.val_natAdd, Nat.add_eq_zero_iff, one_ne_zero, and_false,
-        ↓reduceDIte, Nat.add_assoc]))]
-    refine listEdgeProd_map_eq_pathWeight α (parRightMap k₁ k₂) (fun u v => ?_) S₂
+        ↓reduceDIte, Nat.add_assoc]))
+      (fun u v => ?_) S₂
     by_cases hv0 : v.val = 0
-    · rw [G₂.edge_eq_none_of_le (by omega), (parAdd G₁ G₂).edge_eq_none_of_le]
-      rw [parRightMap, dite_eq_left hv0]
-      exact Nat.zero_le _
-    · have hRv : parRightMap k₁ k₂ v = ⟨k₁ + v.val, by omega⟩ := dite_eq_right hv0
-      by_cases hu0 : u.val = 0
-      · rw [show parRightMap k₁ k₂ u = ⟨0, by omega⟩ from dite_eq_left hu0, hRv]
-        by_cases hvT : v.val = k₂ + 1
-        · rw [show (⟨0, by omega⟩ : Fin (k₁ + k₂ + 2)) = 0 from rfl,
-            show (⟨k₁ + v.val, by omega⟩ : Fin (k₁ + k₂ + 2)) = Fin.last (k₁ + k₂ + 1) from
-              Fin.ext (by simp only [Fin.val_last]; omega),
-            (parAdd G₁ G₂).no_st, show u = 0 from Fin.ext hu0,
-            show v = Fin.last (k₂ + 1) from Fin.ext (by simp only [Fin.val_last]; omega), G₂.no_st]
-        · dsimp only [parAdd]
+    · rw [G₂.edge_eq_none_of_le (by omega), (parAdd G₁ G₂).edge_eq_none_of_le
+        (Fin.val_eq_zero_iff.2 (show parRightMap k₁ k₂ v = 0 from dite_eq_left hv0) ▸
+          Nat.zero_le _)]
+    · by_cases hst : u.val = 0 ∧ v.val = k₂ + 1
+      · rw [show parRightMap k₁ k₂ u = 0 from Fin.ext (by simp [parRightMap, hst.1]),
+          show parRightMap k₁ k₂ v = Fin.last _ from (dite_eq_right hv0).trans
+            (Fin.ext (by simp only [hst.2, Fin.val_last, Nat.add_assoc])),
+          (parAdd G₁ G₂).no_st, show u = 0 from Fin.ext hst.1,
+          show v = Fin.last _ from Fin.ext (by simp [hst.2, Fin.val_last]), G₂.no_st]
+      · have hRv : parRightMap k₁ k₂ v = ⟨k₁ + v.val, by omega⟩ := dite_eq_right hv0
+        by_cases hu0 : u.val = 0
+        · rw [show parRightMap k₁ k₂ u = ⟨0, by omega⟩ from dite_eq_left hu0, hRv]
+          dsimp only [parAdd]
           rw [dite_eq_right (by omega), dite_eq_left ⟨Or.inl rfl, by omega⟩, ite_eq_left rfl]
           exact congrArg₂ G₂.edge (Fin.ext hu0.symm) (Fin.ext (by dsimp only; omega))
-      · rw [show parRightMap k₁ k₂ u = ⟨k₁ + u.val, by omega⟩ from dite_eq_right hu0, hRv]
-        dsimp only [parAdd]
-        rw [dite_eq_right (by omega), dite_eq_left ⟨Or.inr (by omega), by omega⟩,
-          ite_eq_right (by omega)]
-        exact congrArg₂ G₂.edge (Fin.ext (by dsimp only; omega)) (Fin.ext (by dsimp only; omega))
+        · rw [show parRightMap k₁ k₂ u = ⟨k₁ + u.val, by omega⟩ from dite_eq_right hu0, hRv]
+          dsimp only [parAdd]
+          rw [dite_eq_right (by omega), dite_eq_left ⟨Or.inr (by omega), by omega⟩,
+            ite_eq_right (by omega)]
+          exact congrArg₂ G₂.edge (Fin.ext (by dsimp only; omega)) (Fin.ext (by dsimp only; omega))
   have hsum_emb : ∀ {k' : ℕ} (G' : GatedDAG K n m k') (emb : Fin k' ↪ Fin (k₁ + k₂)),
       (∀ S', (parAdd G₁ G₂).pathWeight α (S'.map emb) = G'.pathWeight α S') →
-      ∑ S ∈ (univ.erase (∅ : Finset (Fin k'))).image (fun S' => S'.map emb),
+      ∑ S ∈ (univ.erase (∅ : Finset (Fin k'))).image (·.map emb),
         (parAdd G₁ G₂).pathWeight α S = G'.evalPoly α := fun G' emb hEq => by
     rw [Finset.sum_image (fun _ _ _ _ h => Finset.map_injective emb h)]
     simp_rw [hEq]
@@ -744,52 +687,31 @@ private def serMul (G₁ : GatedDAG K n m k₁) (G₂ : GatedDAG K n m k₂) :
 private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G₂ : GatedDAG K n m k₂)
     (α : Fin m → Bool) :
     (serMul G₁ G₂).evalPoly α = G₁.evalPoly α * G₂.evalPoly α := by
-  let mid : Fin (k₁ + 1 + k₂) := ⟨k₁, by omega⟩
+  let mid : Fin (k₁ + 1 + k₂) := Fin.castAddEmb k₂ (Fin.last k₁)
   let embL : Fin k₁ ↪ Fin (k₁ + 1 + k₂) := (Fin.castAddEmb 1).trans (Fin.castAddEmb k₂)
   let embR : Fin k₂ ↪ Fin (k₁ + 1 + k₂) := Fin.natAddEmb (k₁ + 1)
   let comb (p : Finset (Fin k₁) × Finset (Fin k₂)) : Finset (Fin (k₁ + 1 + k₂)) :=
     insert mid (p.1.map embL ∪ p.2.map embR)
+  have hL_mid : ∀ x, embL x ≠ mid := fun x h =>
+    Fin.castSucc_ne_last x (Fin.castAdd_injective (k₁ + 1) k₂ h)
+  have hR_mid : ∀ y, embR y ≠ mid := fun y h => Fin.castAdd_ne_natAdd (Fin.last k₁) y h.symm
+  have hLR_ne : ∀ x y, embL x ≠ embR y := fun x y => Fin.castAdd_ne_natAdd (Fin.castSucc x) y
   have hmemL : ∀ p x, embL x ∈ comb p ↔ x ∈ p.1 := fun p x => by
-    simp only [comb, mem_insert, mem_union, mem_map, embL.injective.eq_iff, exists_eq_right]
-    refine ⟨?_, fun h => Or.inr (Or.inl h)⟩
-    rintro (h | h | ⟨y, _, hy⟩)
-    · exact absurd (congrArg Fin.val h) (by
-        simp only [embL, mid, Function.Embedding.trans_apply, Fin.castAddEmb_apply, Fin.val_castAdd]
-        omega)
-    · exact h
-    · exact absurd (congrArg Fin.val hy) (by
-        simp only [embL, embR, Function.Embedding.trans_apply, Fin.castAddEmb_apply,
-          Fin.natAddEmb_apply, Fin.val_castAdd, Fin.val_natAdd]
-        omega)
+    simp only [comb, mem_insert, mem_union, mem_map, embL.injective.eq_iff, exists_eq_right,
+      hL_mid, false_or]
+    exact ⟨fun h => h.elim id fun ⟨y, _, hy⟩ => absurd hy.symm (hLR_ne x y), Or.inl⟩
   have hmemR : ∀ p y, embR y ∈ comb p ↔ y ∈ p.2 := fun p y => by
-    simp only [comb, mem_insert, mem_union, mem_map, embR.injective.eq_iff, exists_eq_right]
-    refine ⟨?_, fun h => Or.inr (Or.inr h)⟩
-    rintro (h | ⟨x, _, hx⟩ | h)
-    · exact absurd (congrArg Fin.val h) (by
-        simp only [embR, mid, Fin.natAddEmb_apply, Fin.val_natAdd]
-        omega)
-    · exact absurd (congrArg Fin.val hx) (by
-        simp only [embL, embR, Function.Embedding.trans_apply, Fin.castAddEmb_apply,
-          Fin.natAddEmb_apply, Fin.val_castAdd, Fin.val_natAdd]
-        omega)
-    · exact h
-  have hcomb_inj : Function.Injective comb := fun p₁ p₂ h =>
-    Prod.ext
-      (Finset.ext fun x => by simpa only [hmemL] using Finset.ext_iff.1 h (embL x))
-      (Finset.ext fun y => by simpa only [hmemR] using Finset.ext_iff.1 h (embR y))
+    simp only [comb, mem_insert, mem_union, mem_map, embR.injective.eq_iff, exists_eq_right,
+      hR_mid, false_or]
+    exact ⟨fun h => h.elim (fun ⟨x, _, hx⟩ => absurd hx (hLR_ne x y)) id, Or.inr⟩
   have hzero_no_mid : ∀ S : Finset (Fin (k₁ + 1 + k₂)), mid ∉ S →
       (serMul G₁ G₂).pathWeight α S = 0 := fun S hnomid => by
     refine (serMul G₁ G₂).pathWeight_eq_zero_of_not_isActivePath α fun hact => ?_
-    have hhead : ((serMul G₁ G₂).chainNodes S).head? = some (serMul G₁ G₂).src := rfl
-    have hlast : ((serMul G₁ G₂).chainNodes S).getLast? = some (serMul G₁ G₂).snk := by
-      dsimp only [chainNodes]
-      exact List.getLast?_concat
-    obtain ⟨⟨u, v⟩, he, hu, hv⟩ := List.exists_mem_consecutivePairs_boundary
-      (fun w : Fin (k₁ + 1 + k₂ + 2) => w.val ≤ k₁) hhead hlast (Nat.zero_le k₁)
-      (by
-        have := G₂.pos
-        simp only [snk, Fin.val_last]
-        omega)
+    obtain ⟨e, he, hu, hv⟩ := List.exists_mem_consecutivePairs_boundary
+      (fun w : Fin (k₁ + 1 + k₂ + 2) => w.val ≤ k₁) (l := (serMul G₁ G₂).chainNodes S) rfl
+      (by dsimp only [chainNodes]; exact List.getLast?_concat) (Nat.zero_le k₁)
+      (by have := G₂.pos; simp only [snk, Fin.val_last]; omega)
+    rcases e with ⟨u, v⟩
     dsimp only at hu hv
     have hv_ne : v.val ≠ k₁ + 1 := fun hv_eq => by
       have hv_mem := List.snd_mem_of_mem_consecutivePairs he
@@ -797,10 +719,11 @@ private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
         List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq, List.not_mem_nil,
         or_false] at hv_mem
       rcases hv_mem with rfl | ⟨x, hxS, rfl⟩ | rfl
-      · exact absurd hv_eq (by simp [src])
-      · exact hnomid ((Fin.ext (by dsimp only [internal, mid] at hv_eq ⊢; omega) : x = mid) ▸ hxS)
-      · have := G₂.pos
-        simp only [snk, Fin.val_last] at hv_eq
+      · exact absurd (by simpa only [src, Fin.val_zero] using hv_eq) (Nat.zero_ne_add_one k₁)
+      · exact hnomid ((Fin.ext (Nat.add_right_cancel (by
+          simpa only [internal, mid, Fin.castAddEmb_apply, Fin.val_castAdd, Fin.val_last] using
+            hv_eq)) : x = mid) ▸ hxS)
+      · simp only [snk, Fin.val_last] at hv_eq
         omega
     obtain ⟨_, _, hedge, _⟩ := List.isChain_iff_forall_mem_consecutivePairs.1 hact _ he
     dsimp only [serMul] at hedge
@@ -812,48 +735,33 @@ private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
     have hflt : ((List.finRange (k₁ + 1 + k₂)).filter fun i => decide (i ∈ comb (S₁, S₂))) =
         ((List.finRange k₁).filter fun i => decide (i ∈ S₁)).map embL ++
           mid :: ((List.finRange k₂).filter fun i => decide (i ∈ S₂)).map embR := by
-      rw [filter_finRange_add (k₁ + 1) k₂, filter_finRange_add k₁ 1, List.map_append,
-        List.append_assoc, List.map_map]
-      have h0eq : Fin.castAdd k₂ (Fin.natAdd k₁ (0 : Fin 1)) = mid := Fin.ext (by simp [mid])
-      refine congrArg₂ List.append ?_ ?_
-      · rw [show (Fin.castAdd k₂ ∘ Fin.castAdd 1 : Fin k₁ → Fin (k₁ + 1 + k₂)) = embL from
-          funext fun _ => Fin.ext rfl]
-        exact congrArg (List.map embL) (List.filter_congr fun x _ => by
-          simpa only [Function.comp_apply, decide_eq_decide, embL, Function.Embedding.trans_apply,
-            Fin.castAddEmb_apply] using hmemL (S₁, S₂) x)
-      · rw [show List.finRange 1 = [0] from rfl, List.filter_cons, List.filter_nil,
-          Function.comp_apply, Function.comp_apply, h0eq,
-          decide_eq_true (mem_insert_self mid _), ite_eq_left rfl,
-          List.map_singleton, List.map_singleton, List.singleton_append]
-        exact congrArg (List.cons mid) (congrArg (List.map embR) (List.filter_congr fun y _ => by
-          simpa only [Function.comp_apply, decide_eq_decide, embR, Fin.natAddEmb_apply] using
-            hmemR (S₁, S₂) y))
-    have hsplit : (serMul G₁ G₂).chainNodes (comb (S₁, S₂)) =
-        ((serMul G₁ G₂).src ::
-          ((List.finRange k₁).filter fun i => decide (i ∈ S₁)).map
-            ((serMul G₁ G₂).internal ∘ embL)) ++
-          (serMul G₁ G₂).internal mid ::
-          (((List.finRange k₂).filter fun i => decide (i ∈ S₂)).map
-            ((serMul G₁ G₂).internal ∘ embR) ++ [(serMul G₁ G₂).snk]) := by
-      dsimp only [chainNodes]
-      rw [hflt, List.map_append, List.map_cons, List.map_map, List.map_map, List.cons_append,
-        List.append_assoc]
-      rfl
-    have hmapL := (map_chainNodes_eq G₁ S₁ (serLeftMap k₁ k₂)
-      ((serMul G₁ G₂).internal ∘ embL) (serMul G₁ G₂).src ((serMul G₁ G₂).internal mid)
-      (Fin.ext rfl) (Fin.ext rfl) fun _ => Fin.ext rfl).symm
-    have hmapR := (map_chainNodes_eq G₂ S₂ (serRightMap k₁ k₂)
-      ((serMul G₁ G₂).internal ∘ embR) ((serMul G₁ G₂).internal mid) (serMul G₁ G₂).snk
-      (Fin.ext (by simp only [internal, mid, serRightMap, src, Fin.val_zero, add_zero]))
-      (Fin.ext (by dsimp only [snk, serRightMap, Fin.last]; omega))
-      fun _ => Fin.ext (by
-        simp only [Function.comp_apply, internal, serRightMap, embR, Fin.natAddEmb_apply,
-          Fin.val_natAdd]
-        omega)).symm
-    rw [pathWeight, hsplit, listEdgeProd_append_mid, hmapL, ← List.cons_append, hmapR]
+      rw [(by simp only [comb, mid, embL, Finset.map_insert, Finset.map_map,
+          Finset.insert_union] :
+          comb (S₁, S₂) = (insert (Fin.last k₁) (S₁.map (Fin.castAddEmb 1))).map
+            (Fin.castAddEmb k₂) ∪ S₂.map embR),
+        filter_finRange_add_union (k₁ + 1) k₂, List.finRange_succ_last, List.filter_append,
+        List.filter_map, List.filter_cons, List.filter_nil, decide_eq_true (mem_insert_self _ _),
+        ite_eq_left rfl, List.map_append, List.map_singleton, List.map_map, List.append_assoc,
+        List.singleton_append]
+      refine congrArg₂ (· ++ mid :: ·) (congrArg (·.map embL) (List.filter_congr fun x _ => ?_)) rfl
+      simp only [Function.comp_apply, decide_eq_decide, mem_insert, mem_map, Fin.castAddEmb_apply]
+      exact ⟨fun h => h.elim (fun h' => absurd h' (Fin.castSucc_ne_last x)) fun ⟨x', hx', h'⟩ =>
+        Fin.castSucc_injective k₁ h' ▸ hx', fun hx => Or.inr ⟨x, hx, rfl⟩⟩
+    rw [pathWeight, chainNodes, hflt, List.map_append, List.map_cons, List.map_map, List.map_map,
+      List.cons_append, List.append_assoc, List.cons_append, ← List.cons_append,
+      listEdgeProd_append_mid]
     refine congrArg₂ (· * ·)
-      (listEdgeProd_map_eq_pathWeight α (serLeftMap k₁ k₂) (fun u v => ?_) S₁)
-      (listEdgeProd_map_eq_pathWeight α (serRightMap k₁ k₂) (fun u v => ?_) S₂)
+      (listEdgeProd_chain_eq_pathWeight α (serLeftMap k₁ k₂)
+        ((serMul G₁ G₂).internal ∘ embL) (serMul G₁ G₂).src ((serMul G₁ G₂).internal mid)
+        (Fin.ext rfl) (Fin.ext rfl) (fun _ => Fin.ext rfl) (fun u v => ?_) S₁)
+      (listEdgeProd_chain_eq_pathWeight α (serRightMap k₁ k₂)
+        ((serMul G₁ G₂).internal ∘ embR) ((serMul G₁ G₂).internal mid) (serMul G₁ G₂).snk
+        (Fin.ext (by simp only [internal, mid, serRightMap, src, Fin.val_zero, add_zero,
+          Fin.castAddEmb_apply, Fin.val_castAdd, Fin.val_last]))
+        (Fin.ext (by dsimp only [snk, serRightMap, Fin.last]; omega))
+        (fun _ => Fin.ext (by simp only [Function.comp_apply, internal, serRightMap, embR,
+          Fin.natAddEmb_apply, Fin.val_natAdd]; omega))
+        (fun u v => ?_) S₂)
     · dsimp only [serMul, serLeftMap]
       split_ifs with h1 h2
       · rfl
@@ -862,30 +770,34 @@ private theorem evalPoly_serMul [CommSemiring K] (G₁ : GatedDAG K n m k₁) (G
     · dsimp only [serMul, serRightMap]
       rw [dite_eq_right (by omega), dite_eq_left ⟨by omega, by omega⟩]
       congr 1 <;> exact Fin.ext (by dsimp only; omega)
-  have himg : Finset.univ.image comb =
-      univ.filter fun S : Finset (Fin (k₁ + 1 + k₂)) => mid ∈ S := by
-    ext S
-    simp only [mem_image, mem_univ, true_and, mem_filter]
-    refine ⟨fun ⟨_, h⟩ => h ▸ mem_insert_self mid _, fun hmid => ?_⟩
-    refine ⟨(univ.filter fun x => embL x ∈ S, univ.filter fun y => embR y ∈ S),
-      Finset.ext fun z => ?_⟩
-    simp only [comb, mem_insert, mem_union, mem_map, mem_filter, mem_univ, true_and]
-    refine ⟨by rintro (rfl | ⟨x, hx, rfl⟩ | ⟨y, hy, rfl⟩) <;> assumption, fun hz => ?_⟩
-    by_cases hlt : z.val < k₁
-    · have heqL : embL ⟨z.val, hlt⟩ = z := Fin.ext rfl
-      exact Or.inr (Or.inl ⟨⟨z.val, hlt⟩, heqL.symm ▸ hz, heqL⟩)
-    · by_cases heq : z.val = k₁
-      · exact Or.inl (Fin.ext heq)
-      · have heqR : embR ⟨z.val - (k₁ + 1), by omega⟩ = z :=
-          Fin.ext (by simp only [embR, Fin.natAddEmb_apply, Fin.val_natAdd]; omega)
-        exact Or.inr (Or.inr ⟨⟨z.val - (k₁ + 1), by omega⟩, heqR.symm ▸ hz, heqR⟩)
   rw [evalPoly,
     ← Finset.sum_subset (Finset.subset_univ (univ.filter fun S => mid ∈ S))
-      (fun S _ h => hzero_no_mid S (by simpa only [mem_filter, mem_univ, true_and] using h)),
-    ← himg, Finset.sum_image (fun _ _ _ _ h => hcomb_inj h)]
-  simp_rw [hcomb_eq]
-  rw [Fintype.sum_prod_type, evalPoly, evalPoly, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun S₁ _ => by rw [Finset.mul_sum]
+      (fun S _ h => hzero_no_mid S (by simpa only [mem_filter, mem_univ, true_and] using h))]
+  symm
+  rw [evalPoly, evalPoly, Finset.sum_mul]
+  simp_rw [Finset.mul_sum]
+  rw [← Fintype.sum_prod_type (f := fun p : Finset (Fin k₁) × Finset (Fin k₂) =>
+    G₁.pathWeight α p.1 * G₂.pathWeight α p.2)]
+  refine Finset.sum_nbij' comb
+    (fun S => (univ.filter fun x => embL x ∈ S, univ.filter fun y => embR y ∈ S))
+    (fun p _ => mem_coe.2 (mem_filter.2 ⟨mem_univ _, mem_insert_self mid _⟩))
+    (fun _ _ => mem_coe.2 (mem_univ _))
+    (fun p _ => Prod.ext
+      (Finset.ext fun x => by simp only [mem_filter, mem_univ, true_and, hmemL])
+      (Finset.ext fun y => by simp only [mem_filter, mem_univ, true_and, hmemR]))
+    (fun S hS => by
+      have hmid : mid ∈ S := (mem_filter.1 (mem_coe.1 hS)).2
+      refine Finset.ext fun z => ?_
+      simp only [comb, mem_insert, mem_union, mem_map, mem_filter, mem_univ, true_and]
+      refine ⟨by rintro (rfl | ⟨x, hx, rfl⟩ | ⟨y, hy, rfl⟩) <;> assumption, fun hz => ?_⟩
+      rcases lt_trichotomy z.val k₁ with hlt | heq | hgt
+      · have heqL : embL ⟨z.val, hlt⟩ = z := Fin.ext rfl
+        exact Or.inr (Or.inl ⟨⟨z.val, hlt⟩, heqL.symm ▸ hz, heqL⟩)
+      · exact Or.inl (Fin.ext heq)
+      · have heqR : embR ⟨z.val - (k₁ + 1), Nat.sub_lt_left_of_lt_add hgt z.isLt⟩ = z :=
+          Fin.ext (Nat.add_sub_cancel' hgt)
+        exact Or.inr (Or.inr ⟨⟨z.val - (k₁ + 1), by omega⟩, heqR.symm ▸ hz, heqR⟩))
+    (fun p _ => (hcomb_eq p).symm)
 
 /-- Compiled formula DAG carrying its internal vertex count `numInternal` alongside `dag`. -/
 structure CompiledDAG (K : Type u) (n m : ℕ) where
@@ -922,14 +834,10 @@ theorem evalPoly_ofFormula [CommSemiring K] (F : Formula (arithSignature K) (n +
   | input i =>
     simp only [ofFormula, Formula.eval_input, projection_X]
     by_cases h : i.val < n
-    · rw [dite_eq_left h]
-      dsimp only
-      rw [evalPoly_leaf]
+    · rw [dite_eq_left h, evalPoly_leaf]
       conv_rhs => rw [show i = Fin.castAdd m ⟨i.val, h⟩ from Fin.ext rfl]
       simp only [booleanAssignment, Fin.append_left, Sum.elim_inl]
-    · rw [dite_eq_right h]
-      dsimp only
-      rw [evalPoly_leaf]
+    · rw [dite_eq_right h, evalPoly_leaf]
       conv_rhs => rw [show i = Fin.natAdd n ⟨i.val - n, by omega⟩ from
         Fin.ext (by simp only [Fin.val_natAdd]; omega)]
       simp only [booleanAssignment, Fin.append_right, Sum.elim_inr]
@@ -955,14 +863,11 @@ theorem numInternal_ofFormula_le [One K] (F : Formula (arithSignature K) (n + m)
     split_ifs <;> simp only [Formula.size_input] <;> omega
   | gate op args ih =>
     cases op with
-    | const c =>
-      simp only [ofFormula, Formula.size_gate]
-      omega
+    | const c => simp only [ofFormula, Formula.size_gate]; omega
     | add | mul =>
-      dsimp only [ofFormula]
+      simp only [ofFormula, Formula.size_gate, Fin.sum_univ_two]
       have h0 := ih 0
       have h1 := ih 1
-      simp only [Formula.size_gate, Fin.sum_univ_two]
       omega
 
 private theorem gatedEdgeCount_leaf_le [One K] (wt : Fin n ⊕ K) (g : Option (Fin m)) :
@@ -995,9 +900,8 @@ private theorem gatedEdgeCount_le_add {G : GatedDAG K n m k} {G₁ : GatedDAG K 
 private theorem gatedEdgeCount_parAdd_le (G₁ : GatedDAG K n m k₁) (G₂ : GatedDAG K n m k₂) :
     (parAdd G₁ G₂).gatedEdgeCount ≤ G₁.gatedEdgeCount + G₂.gatedEdgeCount := by
   have hR (w : Fin (k₁ + k₂ + 2)) (hw : k₁ + 1 ≤ w.val) :
-      parRightMap k₁ k₂ ⟨w.val - k₁, by omega⟩ = w := by
-    rw [parRightMap, dite_eq_right (by dsimp only; omega)]
-    exact Fin.ext (by dsimp only; omega)
+      parRightMap k₁ k₂ ⟨w.val - k₁, by omega⟩ = w :=
+    (dite_eq_right (by dsimp only; omega)).trans (Fin.ext (by dsimp only; omega))
   refine gatedEdgeCount_le_add (parLeftMap k₁ k₂) (parRightMap k₁ k₂) fun u v hp => ?_
   dsimp only [parAdd] at hp
   split_ifs at hp with h1 hv h2 hu0
@@ -1006,16 +910,13 @@ private theorem gatedEdgeCount_parAdd_le (G₁ : GatedDAG K n m k₁) (G₂ : Ga
       Fin.ext (by rw [parLeftMap, dite_eq_left hv])⟩
   · exact Or.inl ⟨⟨u.val, by omega⟩, Fin.last (k₁ + 1), hp,
       Fin.ext (by rw [parLeftMap, dite_eq_left h1.1]),
-      by
+      Fin.ext (by
         rw [parLeftMap, dite_eq_right (by simp only [Fin.val_last]; omega)]
-        exact Fin.ext (by dsimp only; omega)⟩
+        dsimp only
+        omega)⟩
   · exact Or.inr ⟨0, ⟨v.val - k₁, by omega⟩, hp,
-      by
-        rw [parRightMap, dite_eq_left (Fin.val_zero _)]
-        exact Fin.ext hu0.symm,
-      hR v h2.2⟩
-  · exact Or.inr ⟨⟨u.val - k₁, by omega⟩, ⟨v.val - k₁, by omega⟩, hp,
-      hR u (by omega), hR v h2.2⟩
+      Fin.ext (by rw [parRightMap, dite_eq_left (Fin.val_zero _)]; exact hu0.symm), hR v h2.2⟩
+  · exact Or.inr ⟨⟨u.val - k₁, by omega⟩, ⟨v.val - k₁, by omega⟩, hp, hR u (by omega), hR v h2.2⟩
   · cases hp
 
 private theorem gatedEdgeCount_serMul_le (G₁ : GatedDAG K n m k₁) (G₂ : GatedDAG K n m k₂) :
@@ -1025,8 +926,7 @@ private theorem gatedEdgeCount_serMul_le (G₁ : GatedDAG K n m k₁) (G₂ : Ga
   split_ifs at hp with h1 h2
   · exact Or.inl ⟨⟨u.val, by omega⟩, ⟨v.val, by omega⟩, hp, Fin.ext rfl, Fin.ext rfl⟩
   · exact Or.inr ⟨⟨u.val - (k₁ + 1), by omega⟩, ⟨v.val - (k₁ + 1), by omega⟩, hp,
-      Fin.ext (by dsimp only [serRightMap]; omega),
-      Fin.ext (by dsimp only [serRightMap]; omega)⟩
+      Fin.ext (by dsimp only [serRightMap]; omega), Fin.ext (by dsimp only [serRightMap]; omega)⟩
   · cases hp
 
 /-- Linear gated-edge bound: `(ofFormula F).dag.gatedEdgeCount ≤ F.size + 1`. -/
@@ -1034,24 +934,21 @@ theorem gatedEdgeCount_ofFormula_le [One K] (F : Formula (arithSignature K) (n +
     (ofFormula F).dag.gatedEdgeCount ≤ F.size + 1 := by
   induction F with
   | input i =>
-    dsimp only [ofFormula, Formula.size_input]
+    dsimp only [ofFormula]
     by_cases h : i.val < n
     · rw [dite_eq_left h]
-      exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (by omega)
+      exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (Nat.le_add_left 1 _)
     · rw [dite_eq_right h]
-      exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (by omega)
+      exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (Nat.le_add_left 1 _)
   | gate op args ih =>
     cases op with
-    | const c =>
-      exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (by simp [Formula.size_gate])
+    | const c => exact (gatedEdgeCount_leaf_le (K := K) _ _).trans (by simp [Formula.size_gate])
     | add =>
       exact (gatedEdgeCount_parAdd_le _ _).trans ((Nat.add_le_add (ih 0) (ih 1)).trans (by
-        simp only [Formula.size_gate, Fin.sum_univ_two]
-        omega))
+        simp only [Formula.size_gate, Fin.sum_univ_two]; omega))
     | mul =>
       exact (gatedEdgeCount_serMul_le _ _).trans ((Nat.add_le_add (ih 0) (ih 1)).trans (by
-        simp only [Formula.size_gate, Fin.sum_univ_two]
-        omega))
+        simp only [Formula.size_gate, Fin.sum_univ_two]; omega))
 
 end GatedDAG
 
