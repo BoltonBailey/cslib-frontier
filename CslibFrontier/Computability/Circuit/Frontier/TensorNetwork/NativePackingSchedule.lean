@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.WordRAM.SplitFieldStream
 /-!
 # Public register rows and packing cost of an iteration
 
-`rowsFrom` visits a sequence of position states.
+`rows` visits the shrinking blocks in order.
 Each visit consumes one row for the two field packers. The source advances
 in bits and each destination advances by its own number of packed words.
 The bound `cost_le` includes an arbitrary register loading cost per row.
@@ -27,38 +27,19 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 open WordRAM
 
-/-- Word counts and successor state for one visit of the packing schedule. -/
-structure StepCounts where
-  /-- Number of shrinking words packed into the first output array. -/
-  guessWords : ℕ
-  /-- Number of refresh indices packed into the second output array. -/
-  indexWords : ℕ
-  /-- State passed to the next visit, measured in bases or positions. -/
-  nextState : ℕ
-
-/-- Generate the register rows from a position state. Given the remaining
-depth and current state, the step supplies the two word counts and next state. -/
-@[expose] def rowsFrom (growth : ℕ) (step : ℕ → ℕ → StepCounts) :
-    (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ
-  | 0, _, _, _, _, _ => Fin.elim0
-  | k + 1, state, W, src, g, raw =>
-    let counts := step k state
-    let m := counts.guessWords
-    let z := counts.indexWords
-    let b := stageBits growth W
-    Fin.cons (PackedFieldStream.splitInitial src g raw m z b 0).regs
-      (rowsFrom growth step k counts.nextState (growth * (W + 1))
-        (src + (m + z) * b) (g + m) (raw + z))
-
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
 
 /-- The two banks of each visit, using the base count as the state. -/
-@[expose] def rows : (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ :=
-  rowsFrom growth fun k n =>
+@[expose] def rows : (k : ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → Fin k → Fin 28 → ℕ
+  | 0, _, _, _, _, _ => Fin.elim0
+  | k + 1, n, W, src, g, raw =>
     let s := T.inputLanes r k
-    { guessWords := guessRows T.port s T.degrees n * 8
-      indexWords := T.nextBases n * 2 ^ s * Fintype.card D
-      nextState := T.nextBases n }
+    let m := guessRows T.port s T.degrees n * 8
+    let z := T.nextBases n * 2 ^ s * Fintype.card D
+    let b := stageBits growth W
+    Fin.cons (PackedFieldStream.splitInitial src g raw m z b 0).regs
+      (rows k (T.nextBases n) (growth * (W + 1))
+        (src + (m + z) * b) (g + m) (raw + z))
 
 /-- Reading the flat schedule is exactly reading the initial split packer registers
 and then the residual schedule at the three advanced addresses. -/
@@ -75,7 +56,7 @@ theorem realizes_rows_succ (k n W src g raw cfg : ℕ) (mem : ℕ → ℕ) :
       (Block.mk (cfg + 28) _).Realizes mem (matrixWords (Equiv.refl _) (Equiv.refl _) tail) := by
   intro s m z b tail
   rw [realizes_matrixWords_iff, realizes_matrixWords_iff, Fin.forall_fin_succ]
-  simp only [rows, rowsFrom, Equiv.refl_apply, Fin.val_zero, Nat.zero_mul, Nat.add_zero,
+  simp only [rows, Equiv.refl_apply, Fin.val_zero, Nat.zero_mul, Nat.add_zero,
     Fin.cons_zero, Fin.val_succ, Nat.succ_mul, Fin.cons_succ, Block.Realizes, Block.read,
     ← Nat.add_assoc, Nat.add_right_comm cfg _ 28]
   rfl
