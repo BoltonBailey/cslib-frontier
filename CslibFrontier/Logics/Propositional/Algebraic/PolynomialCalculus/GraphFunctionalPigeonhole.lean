@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ExpansionReduction
 public import CslibFrontier.Logics.Propositional.Pigeonhole.GraphFunctional
 public import Mathlib.Analysis.Complex.Exponential
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ClauseCube
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.DualEncoding
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
@@ -131,11 +132,6 @@ variable {G : Fin m → Fin n → Bool}
     (e : {e : Fin m × Fin n // G e.1 e.2 = true}) :
     e ∈ (graphFPHPCluster G 𝕜).vars v ↔ G e.val.1 v = true := by
   simp [ClusteredAxioms.mem_vars, graphFPHPCluster]
-
-/-- The function of a clause on the cube is `0` where the clause holds and `1` where it fails. -/
-private theorem evalCubeHom_toBoolPoly_apply {V : Type*} (c : Clause V) (x : V → Bool) :
-    evalCubeHom V 𝕜 (c.toBoolPoly 𝕜) x = if c.eval x then 0 else 1 := by
-  simp [Clause.eval_toBoolPoly]
 
 /-- The functions of the clauses of the formula lie among the axioms and the background. -/
 theorem graphFPHPCluster_subset :
@@ -294,18 +290,6 @@ end DualDegree
 section Degree
 
 variable [Field 𝕜] {G : Fin m → Fin n → Bool}
-
-/-- Derivability on the cube from some axioms implies derivability modulo any ideal from more. -/
-theorem cubeDerivable_le_cubeDerivableModulo {V : Type*} {I : Ideal ((V → Bool) → 𝕜)}
-    {F F' : Set ((V → Bool) → 𝕜)} {k : ℕ} (h : F ⊆ F') :
-    cubeDerivable F k ≤ cubeDerivableModulo I F' k := by
-  rw [← cubeDerivableModulo_bot]
-  refine cubeDerivableModulo_le (fun f hf q hq hqf => ?_) fun _ p hp q hq hqp => ?_
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 hqf)
-    exact mem_cubeDerivableModulo_of_sub_mem (Set.insert_subset_insert h hf) hq
-      (by rw [sub_self]; exact I.zero_mem)
-  · obtain rfl := sub_eq_zero.1 (Ideal.mem_bot.1 hqp)
-    exact mem_cubeDerivableModulo_of_sub_bitVal_mul_mem hp hq (by rw [sub_self]; exact I.zero_mem)
 
 /-- **Theorem 5.8 of [MiksaNordstrom2024], degree.** Let `G` be a bipartite graph between `m`
 pigeons and `n` holes in which every pigeon has at most `d ≥ 1` neighbours, and every set of at

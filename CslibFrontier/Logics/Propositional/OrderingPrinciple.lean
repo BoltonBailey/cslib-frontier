@@ -12,7 +12,6 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.List.FinRange
 import CslibFrontier.Foundations.Relation.TopologicalOrder
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 
@@ -185,10 +184,13 @@ theorem eval_ordering_eq_true_iff (σ : Fin n × Fin n → Bool) :
       · exact Or.inr (hasym i j hij.ne hi)
     · exact (eval_orderingTransClause σ i j k).2 (htrans i j k hij hjk hik)
 
-/-- **`GT_n` is unsatisfiable for `n ≥ 1`.** -/
-theorem not_satisfiable_ordering (hn : 1 ≤ n) : ¬ (ordering n).Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  obtain ⟨hmin, hasym, htrans⟩ := (eval_ordering_eq_true_iff σ).1 hσ
+/-- An assignment that is asymmetric and transitive on distinct elements has a minimal element:
+some `m` that no other element precedes. -/
+theorem exists_forall_ne_not_precedes (hn : 1 ≤ n) (σ : Fin n × Fin n → Bool)
+    (hasym : ∀ i j, i ≠ j → σ (i, j) = true → σ (j, i) = false)
+    (htrans : ∀ i j k, i ≠ j → j ≠ k → i ≠ k → σ (i, j) = true → σ (j, k) = true →
+      σ (i, k) = true) :
+    ∃ m, ∀ i, i ≠ m → σ (i, m) = false := by
   let r : Fin n → Fin n → Prop := fun i j => i ≠ j ∧ σ (i, j) = true
   have : Std.Irrefl r := ⟨fun _ h => h.1 rfl⟩
   have : IsTrans (Fin n) r := ⟨fun i j k hij hjk => by
@@ -198,8 +200,16 @@ theorem not_satisfiable_ordering (hn : 1 ≤ n) : ¬ (ordering n).Satisfiable :=
     exact ⟨hik, htrans i j k hij.1 hjk.1 hik hij.2 hjk.2⟩⟩
   have hne : (Finset.univ : Finset (Fin n)).Nonempty := ⟨⟨0, hn⟩, Finset.mem_univ _⟩
   obtain ⟨m, -, hm⟩ := exists_minimal_mem (of_trans_irrefl (r := r)) hne
+  exact ⟨m, fun i him => Bool.eq_false_iff.2 fun hi =>
+    hm i (Finset.mem_univ i) (.single ⟨him, hi⟩)⟩
+
+/-- **`GT_n` is unsatisfiable for `n ≥ 1`.** -/
+theorem not_satisfiable_ordering (hn : 1 ≤ n) : ¬ (ordering n).Satisfiable := by
+  rintro ⟨σ, hσ⟩
+  obtain ⟨hmin, hasym, htrans⟩ := (eval_ordering_eq_true_iff σ).1 hσ
+  obtain ⟨m, hm⟩ := exists_forall_ne_not_precedes hn σ hasym htrans
   obtain ⟨i, him, hi⟩ := hmin m
-  exact hm i (Finset.mem_univ i) (.single ⟨him, hi⟩)
+  exact absurd (hm i him) (by simp [hi])
 
 /-- `GT_n` is satisfiable iff `n = 0`. -/
 theorem satisfiable_ordering_iff : (ordering n).Satisfiable ↔ n = 0 := by
