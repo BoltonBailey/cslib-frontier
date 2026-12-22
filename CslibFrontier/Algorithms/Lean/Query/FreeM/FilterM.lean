@@ -9,16 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Algorithms.Lean.Query.FreeM
-import all Init.Data.List.Control
+import CslibFrontier.Foundations.Control.Monad.MapM
 
 /-!
 # Query cost of `List.filterM` in query programs
 
 Core `List.filterM p xs` runs the test `p x` once for each `x ∈ xs`, from left to right, whatever
 the earlier answers. So in a query program its number of queries is the sum of the numbers of
-queries of the tests. Core defines `List.filterM` through the accumulator `List.filterAuxM` without
-exposing the body, so this module imports `Init.Data.List.Control` with `import all`, as core's
-own `Init.Data.List.Monadic` does.
+queries of the tests.
 
 ## Main results
 
@@ -33,21 +31,15 @@ namespace Cslib.FreeM
 
 variable {F : Type → Type*} {α : Type}
 
-private theorem countQueries_filterAuxM (oracle : {ι : Type} → F ι → ι) (p : α → FreeM F Bool)
-    (xs acc : List α) :
-    (List.filterAuxM p xs acc).countQueries oracle =
-      (xs.map fun x => (p x).countQueries oracle).sum := by
-  induction xs generalizing acc with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.filterAuxM, countQueries_bind, ih, List.map_cons, List.sum_cons]
-
 /-- The number of queries of `xs.filterM p` is the total number of queries of the tests. -/
 @[simp] theorem countQueries_filterM (oracle : {ι : Type} → F ι → ι) (p : α → FreeM F Bool)
     (xs : List α) :
     (xs.filterM p).countQueries oracle = (xs.map fun x => (p x).countQueries oracle).sum := by
-  simp only [List.filterM, countQueries_bind, countQueries_filterAuxM, countQueries_pure,
-    add_zero]
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    simp only [Cslib.ForMathlib.List.filterM_cons, countQueries_bind, countQueries_map, ih,
+      List.map_cons, List.sum_cons]
 
 /-- With tests making one query each, `xs.filterM p` makes `xs.length` queries. -/
 theorem countQueries_filterM_of_eq_one (oracle : {ι : Type} → F ι → ι) {p : α → FreeM F Bool}

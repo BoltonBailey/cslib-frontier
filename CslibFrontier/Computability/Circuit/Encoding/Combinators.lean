@@ -20,8 +20,6 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Data.List.TakeDrop
-import Mathlib.Algebra.Order.BigOperators.Group.List
 
 /-!
 # Signature-generic circuit code combinators and typed `fun_prop` bridges
@@ -187,7 +185,8 @@ Malformed codes are transformed as data; semantic correctness is asserted on typ
     (appendCode n c d).2.length = c.2.length + d.2.length := by
   simp [appendCode]
 
-private theorem appendWireCode_input (n offset : ℕ) :
+/-- Appending with identity input routing maps wire indices via `shiftCodeWire`. -/
+theorem appendWireCode_input (n offset : ℕ) :
     Program.appendWireCode n n offset Wire.input = shiftCodeWire n offset := by
   funext i
   by_cases hi : i < n
@@ -387,7 +386,8 @@ The constructor is total on raw data, including malformed circuit codes. -/
   (c.1 ++ d.1.map (fun g => (g.1, g.2.map (compCodeWire n c))),
     d.2.map (compCodeWire n c))
 
-private theorem compCodeWire_code {σ : Signature.{v}} {n m : ℕ} (c : Circuit σ n m) (i : ℕ) :
+/-- On a serialized circuit `c.code`, `compCodeWire` agrees with `Program.appendWireCode`. -/
+theorem compCodeWire_code {σ : Signature.{v}} {n m : ℕ} (c : Circuit σ n m) (i : ℕ) :
     compCodeWire n c.code i = Program.appendWireCode n m c.size c.outputs i := by
   have hlength := Program.length_code c.program
   by_cases hi : i < m <;>
@@ -452,7 +452,9 @@ private theorem compCode_range_right {Op : Type*} (n L : ℕ) (X : List (Op × L
     omega
   simp [compCode, hw]
 
-private theorem compCodeWire_range_map {Op : Type*} (N L : ℕ) (g : ℕ → ℕ) (i : ℕ) :
+/-- Evaluating `compCodeWire` against a gate-free wiring code `([], (List.range L).map g)` routes
+inputs `i < L` via `g i` and shifts higher wires past `N`. -/
+theorem compCodeWire_range_map {Op : Type*} (N L : ℕ) (g : ℕ → ℕ) (i : ℕ) :
     compCodeWire (Op := Op) N ([], (List.range L).map g) i =
       if i < L then g i else N + (i - L) := by
   by_cases hi : i < L <;>

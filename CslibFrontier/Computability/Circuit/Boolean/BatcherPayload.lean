@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
--- The wire proofs use Circuit.appendWireCode_input and Circuit.compCodeWire_code.
-import all CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
 
 /-!

@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 import CslibFrontier.Tactic.Degree
-import Mathlib.Tactic.Ring
 
 /-!
 # A native replay machine for private jobs
@@ -40,18 +38,24 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.Signed
 
-private abbrev Status := Sum SignType State
+/-- Intermediate replay status: either a halted sign (`inl`) or an active state (`inr`). -/
+abbrev Status := Sum SignType State
 
-private abbrev eStatus : Status ↪ List Bool := encSum encSign eState
+/-- Sum encoding of `Status` pairing `encSign` with `eState`. -/
+abbrev eStatus : Status ↪ List Bool := encSum encSign eState
 
-private def checkPadding (b : Bool) : Status → Status
+/-- Enforce zero padding after a halted sign while leaving active states unchanged. -/
+@[expose] def checkPadding (b : Bool) : Status → Status
   | .inl a => .inl (if b then .zero else a)
   | .inr s => .inr s
 
-private def scanIndex (d : Desc) (x : List ℕ) (z : Status) (b : Bool) : Status :=
+/-- Advance the replay status by one witness bit `b`. -/
+@[expose] def scanIndex (d : Desc) (x : List ℕ) (z : Status) (b : Bool) : Status :=
   checkPadding b (z.elim Sum.inl (fun s => indexedTick d x s b))
 
-private def finishScan (d : Desc) (x : List ℕ) (z : Status) : SignType :=
+/-- Extract the final sign after scanning all witness bits, taking one final zero-indexed tick if
+still running. -/
+@[expose] def finishScan (d : Desc) (x : List ℕ) (z : Status) : SignType :=
   z.elim id (fun s => (indexedTick d x s false).getLeft?.getD .zero)
 
 private theorem fold_scanIndex_halted (d : Desc) (x : List ℕ) (a : SignType) (bs : List Bool) :
@@ -191,6 +195,19 @@ private theorem linear_status_bound (d : Desc) (x : List ℕ) (j : ℕ) (z : Sta
           2 * (N + j + 1) := by gcongr; omega
       _ = _ := by ring
 
+/-- Uniform cubic-in-description-and-input bound on the encoded intermediate status after scanning
+any prefix `bs` from the initial state. -/
+theorem length_eStatus_foldl_scanIndex_le (d : Desc) (x : List ℕ) (bs : List Bool) :
+    (eStatus (bs.foldl (scanIndex d x) (.inr (initial d)))).length ≤
+      200 * ((eDesc d).length + 1) ^ 2 * ((encList encUnary x).length + bs.length + 1) := by
+  have hz := within_fold d x bs (.inr (initial d)) 0 (within_start d x)
+  have hbound := linear_status_bound d x _ _ hz
+  have hC : statusLinearFactor (descLen d) ≤ 200 * (descLen d + 1) ^ 2 := by
+    dsimp only [statusLinearFactor, cfgBound, tapeBound]
+    nlinarith [Nat.zero_le ((descLen d) ^ 2)]
+  rw [Nat.zero_add] at hbound
+  exact hbound.trans (Nat.mul_le_mul_right _ hC)
+
 private abbrev StepArgs := (List ℕ × Status) × Bool
 
 private abbrev eStepArgs : StepArgs ↪ List Bool :=
@@ -199,7 +216,8 @@ private abbrev eStepArgs : StepArgs ↪ List Bool :=
 private def packedTick (d : Desc) (p : StepArgs) : TickInput :=
   ⟨p.1.1, p.1.2.getRight?.getD (initial d), p.2⟩
 
-private theorem pad_degree :
+/-- Enforcing zero padding on a replay status takes linear time and linear output size. -/
+theorem pad_degree :
     ComputableInDegree (fun p : Status × Bool => checkPadding p.2 p.1)
       (encProd eStatus encBool) eStatus 1 1 := by
   have hidx := ComputableInDegree.snd eStatus encBool
@@ -247,7 +265,8 @@ The product encoding delimits the first component before appending the second. -
 abbrev eReplayArgs : (List ℕ × List Bool) ↪ List Bool :=
   encProd (encList encUnary) (encList encBool)
 
-private def scanAll (d : Desc) (p : List ℕ × List Bool) : Status :=
+/-- Fold `scanIndex` across all witness bits starting from `initial d`. -/
+@[expose] def scanAll (d : Desc) (p : List ℕ × List Bool) : Status :=
   p.2.foldl (scanIndex d p.1) (.inr (initial d))
 
 private theorem scanAll_degree (d : Desc) :
@@ -268,7 +287,7 @@ private theorem scanAll_degree (d : Desc) :
   omega
 
 /-- The sign of one replayed private path. The word length supplies its simulated clock. -/
-def replaySign (d : Desc) (p : List ℕ × List Bool) : SignType :=
+@[expose] def replaySign (d : Desc) (p : List ℕ × List Bool) : SignType :=
   finishScan d p.1 (scanAll d p)
 
 /-- The physical replay is the indexed signed verifier, including timed-out paths. -/

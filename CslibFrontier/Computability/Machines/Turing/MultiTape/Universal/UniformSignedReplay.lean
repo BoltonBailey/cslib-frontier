@@ -10,16 +10,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
--- To keep PolyTime tactics out of the fixed-degree replay module, reuse the body of replaySign,
--- Status, eStatus, scanIndex, checkPadding, pad_degree, scanAll, finishScan, Within, within_start,
--- within_fold, statusLinearFactor and linear_status_bound here.
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayMachine
--- To avoid exporting table helpers, reuse the body of indexedTick, arityTag, tagEntry,
--- arityTable, replayTable, appliedTick, allowedIndex, allowedIndex_degree and verdict_degree.
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 
 /-!
 # Replay of a runtime signed description
@@ -127,18 +121,14 @@ private theorem uniform_scanAll :
   let d := p.1.1
   let x := p.1.2
   let bs := p.2.take i
-  have hz := within_fold d x bs (.inr (initial d)) 0 (within_start d x)
-  have hbound := linear_status_bound d x _ _ hz
+  have hbound := length_eStatus_foldl_scanIndex_le d x bs
   have hlen : descLen d ≤ N p ∧ (encList encUnary x).length + bs.length ≤ N p := by
     have hb := length_le_length_encList encBool p.2
     enc_len [N, eInput, eParam, descLen, d, x, bs, List.length_take]
-  have hC : statusLinearFactor (descLen d) ≤ 200 * (descLen d + 1) ^ 2 := by
-    dsimp only [statusLinearFactor, cfgBound, tapeBound]
-    nlinarith [Nat.zero_le ((descLen d) ^ 2)]
   apply hbound.trans
-  rw [Nat.zero_add, pow_succ _ 2, ← Nat.mul_assoc]
-  exact Nat.mul_le_mul (hC.trans (Nat.mul_le_mul_left 200
-    (Nat.pow_le_pow_left (Nat.add_le_add_right hlen.1 1) _))) (Nat.add_le_add_right hlen.2 1)
+  rw [pow_succ _ 2, ← Nat.mul_assoc]
+  exact Nat.mul_le_mul (Nat.mul_le_mul_left 200
+    (Nat.pow_le_pow_left (Nat.add_le_add_right hlen.1 1) _)) (Nat.add_le_add_right hlen.2 1)
 
 /-- Uniform polynomial-time signed replay, including all ticks of the supplied guess word.
 The table and job are both runtime inputs. -/

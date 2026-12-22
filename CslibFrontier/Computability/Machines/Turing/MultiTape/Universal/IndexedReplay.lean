@@ -41,19 +41,23 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.Signed
 
-private def arityTag (d : Desc) (k : Key) : Option ℕ :=
+/-- Encode the transition multiplicity of `k` in `d` as `some 1`, `some 2`, or `none`. -/
+@[expose] def arityTag (d : Desc) (k : Key) : Option ℕ :=
   match actions d k with
   | [_] => some 1
   | [_, _] => some 2
   | _ => none
 
-private def tagEntry (d : Desc) (e : Key × Act) : Key × Act :=
+/-- Replace a transition entry's output symbol with the local transition multiplicity tag. -/
+@[expose] def tagEntry (d : Desc) (e : Key × Act) : Key × Act :=
   (e.1, { e.2 with output := arityTag d e.1 })
 
-private def arityTable (d : Desc) : Desc :=
+/-- Rewrite `d`'s table so each entry outputs the multiplicity tag of its key. -/
+@[expose] def arityTable (d : Desc) : Desc :=
   { d with table := d.table.map (tagEntry d) }
 
-private def replayTable (d : Desc) (b : Bool) : Desc :=
+/-- Select forward (`false`) or reversed (`true`) table order to dispatch binary choices. -/
+@[expose] def replayTable (d : Desc) (b : Bool) : Desc :=
   if b then { d with table := d.table.reverse } else d
 
 private theorem arityTable_tag (d : Desc) (x : List ℕ) (s : SCfg) (q : ℕ)
@@ -90,16 +94,18 @@ private theorem actions_replayTable (d : Desc) (b : Bool) (k : Key) :
     actions (replayTable d b) k = if b then (actions d k).reverse else actions d k := by
   cases b <;> simp [actions, replayTable, List.map_reverse]
 
-private def appliedTick (d : Desc) (x : List ℕ) (s : State) : State :=
+/-- Apply one deterministic `Universal.step` transition and append any emitted output symbol. -/
+@[expose] def appliedTick (d : Desc) (x : List ℕ) (s : State) : State :=
   let ret := Universal.step d x s.cfg
   ⟨ret.1, s.output ++ ret.2.toList⟩
 
-private def allowedIndex (tag : Option ℕ) (b : Bool) : Bool :=
+/-- Check whether replay bit `b` is admitted for multiplicity tag `tag`. -/
+@[expose] def allowedIndex (tag : Option ℕ) (b : Bool) : Bool :=
   decide (some 2 = tag) || (decide (some 1 = tag) && !b)
 
 /-- Simulate one step for an indexed witness bit. A running deterministic step requires
 zero. A request reads the bit as an occurrence index. -/
-def indexedTick (d : Desc) (x : List ℕ) (s : State) (b : Bool) : Sum SignType State :=
+@[expose] def indexedTick (d : Desc) (x : List ℕ) (s : State) (b : Bool) : Sum SignType State :=
   if s.cfg.state.isSome then
     if allowedIndex (Universal.step (arityTable d) x s.cfg).2 b then
       .inr (appliedTick (replayTable d b) x s)
@@ -211,7 +217,8 @@ private theorem equalsConstant_degree {α : Type} [DecidableEq α] (enc : α ↪
   ((ComputableInDegree.eq enc).comp
     ((ComputableInDegree.const a).prod ComputableInDegree.id')).mono (by decide) (by decide)
 
-private theorem verdict_degree :
+/-- Computing the terminal sign `verdict` takes quadratic time and constant output size. -/
+theorem verdict_degree :
     ComputableInDegree verdict (encList encUnary) encSign 2 0 := by
   have hpos := equalsConstant_degree (encList encUnary) [1]
   have hneg := equalsConstant_degree (encList encUnary) [0]
@@ -230,7 +237,9 @@ private theorem verdict_degree :
       simp_all [verdict, eq_comm]
   · simp [verdict]
 
-private theorem allowedIndex_degree :
+/-- Checking whether a replay bit matches the multiplicity tag takes quadratic time and constant
+output size. -/
+theorem allowedIndex_degree :
     ComputableInDegree (fun p : Option ℕ × Bool => allowedIndex p.1 p.2)
       (encProd eSym encBool) encBool 2 0 := by
   have htwo := (equalsConstant_degree eSym (some 2)).comp (ComputableInDegree.fst eSym encBool)

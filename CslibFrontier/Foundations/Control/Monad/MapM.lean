@@ -25,6 +25,8 @@ accumulator `List.filterAuxM` without exposing the body, so this module imports
 
 * `List.map_mapM`: mapping over the output of `List.mapM`.
 * `List.mapM_congr_left`: pointwise congruence for `List.mapM`.
+* `Cslib.ForMathlib.List.filterM_nil`, `Cslib.ForMathlib.List.filterM_cons`: step equations for
+  core `List.filterM`.
 * `List.filterM_pure`: with pure tests, `List.filterM` is `List.filter`.
 * `Cslib.IsMonadHom.map_filterM`: monad morphisms commute with `List.filterM`.
 -/
@@ -55,22 +57,55 @@ theorem mapM_congr_left {m : Type u → Type v} [Monad m] {α : Type w} {β : Ty
 
 end List
 
-namespace List
+namespace Cslib.ForMathlib.List
 
-private theorem filterAuxM_pure {α : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
-    (p : α → Bool) (xs acc : List α) :
-    filterAuxM (fun x => (pure (p x) : m Bool)) xs acc = pure ((xs.filter p).reverse ++ acc) := by
+private theorem filterAuxM_eq_map_append {α : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
+    (p : α → m Bool) (xs acc : List α) :
+    _root_.List.filterAuxM p xs acc = (· ++ acc) <$> _root_.List.filterAuxM p xs [] := by
   induction xs generalizing acc with
-  | nil => rfl
+  | nil => simp [_root_.List.filterAuxM]
   | cons x xs ih =>
-    simp only [filterAuxM, pure_bind, ih, filter_cons]
-    cases p x <;> simp
+    simp only [_root_.List.filterAuxM, map_bind]
+    congr 1
+    funext b
+    cases b
+    · exact ih acc
+    · dsimp only [Bool.cond_true]
+      rw [ih (x :: acc), ih [x], Functor.map_map]
+      simp
+
+/-- Filtering the empty list is pure and returns `[]`. -/
+@[simp] theorem filterM_nil {α : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
+    (p : α → m Bool) :
+    ([] : List α).filterM p = pure [] := by
+  simp [_root_.List.filterM, _root_.List.filterAuxM]
+
+/-- One step of `List.filterM`: test the head, then prepend it iff the test returns `true`. -/
+theorem filterM_cons {α : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
+    (p : α → m Bool) (x : α) (xs : List α) :
+    (x :: xs).filterM p = p x >>= fun b => (if b then (x :: ·) else id) <$> xs.filterM p := by
+  simp only [_root_.List.filterM, _root_.List.filterAuxM, bind_assoc]
+  congr 1
+  funext b
+  cases b
+  · simp [bind_pure_comp]
+  · simp only [Bool.cond_true, ↓reduceIte, bind_pure_comp]
+    rw [filterAuxM_eq_map_append p xs [x], Functor.map_map, Functor.map_map]
+    simp
+
+end Cslib.ForMathlib.List
+
+namespace List
 
 /-- With pure tests, core `List.filterM` is `List.filter`. -/
 @[simp] theorem filterM_pure {α : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
     (p : α → Bool) (xs : List α) :
     xs.filterM (fun x => (pure (p x) : m Bool)) = pure (xs.filter p) := by
-  simp only [filterM, filterAuxM_pure, pure_bind, append_nil, reverse_reverse]
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    rw [Cslib.ForMathlib.List.filterM_cons, pure_bind, ih, map_pure, filter_cons]
+    cases p x <;> rfl
 
 end List
 
