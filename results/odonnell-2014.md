@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 62 | 0 | 40 | 0 | 223 | **19.1%** | 14.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **307** | **4** | **159** | **0** | **357** | **37.6%** | **29.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 63 | 0 | 39 | 0 | 223 | **19.4%** | 14.3% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **308** | **4** | **158** | **0** | **357** | **37.7%** | **30.0%** |
 
 ### Rationale for non-reusable items
 
@@ -31,7 +31,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 54 | 0 | 1 | 0 | **98.2%** |
+| Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 64 | 0 | 17 | 25 | **60.4%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
@@ -45,7 +45,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 
 ## Chapter 1: Boolean functions and the Fourier expansion
 
-Audited 64 items (55 formalizable, 9 not reusable): **54 covered** (98.2% of formalizable; 54 direct, 0 source corrected), 1 partial, 0 not located.
+Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of formalizable; 55 direct, 0 source corrected), 0 partial, 0 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -112,7 +112,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **54 covered** (98.2% of for
 | Ex. 1.27, n queries necessary and sufficient to identify a linear function | Exercise | 38 | **Covered.** `Cslib.BitString.linearIdTree`, `Cslib.BitString.eval_linearIdTree_parityOn`, and `Cslib.BitString.exists_queryTree_identifies_parityOn_iff` in [LinearIdentification.lean](../CslibFrontier/Computability/DecisionTree/LinearIdentification.lean) (registered `odonnell-linear-function-query-complexity`). |
 | Ex. 1.28, Refined BLR rejection lower bound and sharpness | Exercise | 38 | **Covered.** `Cslib.BitString.abs_fourierCoeff_signVal_le_of_ne`, `Cslib.BitString.blrAcceptance_le_of_hammingDist_parityOn`, and `Cslib.BitString.not_forall_mul_sub_mul_sq_le_one_sub_blrAcceptance` in [LinearityRejection.lean](../CslibFrontier/Foundations/BooleanAnalysis/LinearityRejection.lean) cover parts (a), (b), and (c). |
 | Ex. 1.29, Four-query affinity test | Exercise | 38 | **Covered.** `Cslib.BitString.exists_eq_xor_parityOn_iff`, `Cslib.BitString.expect_mul_mul_mul_eq_sum_fourierCoeff_pow_four`, `Cslib.BitString.exists_hammingDist_xor_parityOn_le_of_le_affinityAcceptance`, and `Cslib.BitString.exists_hammingDist_xor_parityOn_le_of_le_anchoredAffinityAcceptance` in [Affinity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Affinity.lean) cover parts (a)–(d). |
-| Ex. 1.30, Coordinate permutations and automorphism group | Exercise | 39 | **Partial.** `Cslib.BitString.aut` in [TransitiveSymmetric.lean](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) and `Cslib.BitString.fourierCoeff_comp_arrowCongr` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) cover the definitions and part (a) (`odonnell-relabelling-fourier-coefficients`); parts (b), (c), and (e) (Golomb's Fourier-lexicographic canonical form under coordinate and signed permutations) are covered by `Cslib.BitString.canonicalForm`, `Cslib.BitString.eq_of_mem_canonicalSet`, `Cslib.BitString.exists_permAct_eq_canonicalForm`, `Cslib.BitString.canonicalForm_eq_of_permAct`, `Cslib.BitString.signedCanonicalForm`, `Cslib.BitString.eq_of_mem_signedCanonicalSet`, `Cslib.BitString.exists_signedPermAct_eq_signedCanonicalForm`, and `Cslib.BitString.signedCanonicalForm_eq_of_signedPermAct` in [CanonicalForm.lean](../CslibFrontier/Foundations/BooleanAnalysis/CanonicalForm.lean) (registered `odonnell-fourier-canonical-form`); part (d)'s `Õ(2^n)` runtime bound under distinct degree-1 coefficients remains open. |
+| Ex. 1.30, Coordinate permutations and automorphism group | Exercise | 39 | **Covered.** `Cslib.BitString.aut` in [TransitiveSymmetric.lean](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) and `Cslib.BitString.fourierCoeff_comp_arrowCongr` in [Fourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) cover the definitions and part (a) (`odonnell-relabelling-fourier-coefficients`); parts (b), (c), and (e) (Golomb's Fourier-lexicographic canonical form under coordinate and signed permutations) are covered by `Cslib.BitString.canonicalForm`, `Cslib.BitString.eq_of_mem_canonicalSet`, `Cslib.BitString.exists_permAct_eq_canonicalForm`, `Cslib.BitString.canonicalForm_eq_of_permAct`, `Cslib.BitString.signedCanonicalForm`, `Cslib.BitString.eq_of_mem_signedCanonicalSet`, `Cslib.BitString.exists_signedPermAct_eq_signedCanonicalForm`, and `Cslib.BitString.signedCanonicalForm_eq_of_signedPermAct` in [CanonicalForm.lean](../CslibFrontier/Foundations/BooleanAnalysis/CanonicalForm.lean) (registered `odonnell-fourier-canonical-form`); part (d) (`O((n + 1) · 2^n)` standard-basis Word-RAM algorithm computing `can(f)` under distinct degree-1 Fourier coefficients) is covered by `Cslib.BitString.existsUnique_max_deg1_perm` and `Cslib.BitString.deg1CanonicalFun_eq_of_perm` in [Deg1CanonicalForm.lean](../CslibFrontier/Foundations/BooleanAnalysis/Deg1CanonicalForm.lean) (registered `odonnell-deg1-canonical-form`) together with `Cslib.Algorithms.WordRAM.CanonicalForm.exists_canonicalForm_program` in [CanonicalForm.lean](../CslibFrontier/Algorithms/WordRAM/CanonicalForm.lean) (registered `odonnell-canonical-form-wordram`). |
 
 ## Chapter 2: Basic concepts and social choice
 
