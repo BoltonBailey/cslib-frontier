@@ -13,7 +13,7 @@ public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
-import CslibFrontier.Foundations.Data.BitString.FlipExpect
+import CslibFrontier.Foundations.BooleanAnalysis.Pivotal
 import CslibFrontier.Foundations.Data.Finset.ExpectResample
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Tactic.Linarith
@@ -72,30 +72,20 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Level-one Fourier bound via one-sided sensitivity -/
 
-private theorem influence_signVal_eq_two_mul_expect_oneSided (f : (ι → Bool) → Bool) (i : ι) :
-    influence i (fun x => signVal (f x)) =
-      2 * 𝔼 x, if f x = true ∧ f (update x i (!x i)) = false then (1 : ℝ) else 0 := by
-  rw [influence_signVal, two_mul]
-  nth_rw 2 [← expect_update_not i]
-  rw [← expect_add_distrib]
-  refine expect_congr rfl fun x _ => ?_
-  simp only [update_self, Bool.not_not, update_idem, update_eq_self]
-  cases f x <;> cases f (update x i (!x i)) <;> norm_num
-
 private theorem sum_fourierCoeff_singleton_sq_le_two_mul_expect_sqrt_oneSided
     (g : (ι → Bool) → Bool) :
     (∑ i : ι, fourierCoeff (fun x => signVal (g x)) {i} ^ 2) ≤
       2 * 𝔼 x, √(#{i | g x = true ∧ g (update x i (!x i)) = false} : ℝ) := by
   let h : (ι → Bool) → ℝ := fun x => signVal (g x)
-  let R : ι → (ι → Bool) → ℝ := fun i x =>
-    if g x = true ∧ g (update x i (!x i)) = false then 1 else 0
+  let R i x := if g x = true ∧ g (update x i (!x i)) = false then (1 : ℝ) else 0
   have h1 : (∑ i : ι, fourierCoeff h {i} ^ 2) ≤
       2 * 𝔼 x, ∑ i : ι, |fourierCoeff h {i}| * R i x := by
     rw [expect_sum_comm, mul_sum]
     refine sum_le_sum fun i _ => ?_
     rw [← sq_abs, sq, ← mul_expect, mul_left_comm]
-    exact mul_le_mul_of_nonneg_left ((abs_fourierCoeff_singleton_le_influence g i).trans_eq
-      (influence_signVal_eq_two_mul_expect_oneSided g i)) (abs_nonneg _)
+    refine mul_le_mul_of_nonneg_left
+      ((abs_fourierCoeff_singleton_le_influence g i).trans_eq ?_) (abs_nonneg _)
+    simpa only [ne_eq, Bool.not_eq_true] using influence_signVal_eq_two_mul_expect_pivotal g i true
   have hsqrt : √(∑ i : ι, fourierCoeff h {i} ^ 2) ≤ 1 := Real.sqrt_le_one.mpr <|
     (sum_fourierCoeff_singleton_sq_le h).trans (expect_sub_expect_sq_signVal_le_one g)
   refine h1.trans <| mul_le_mul_of_nonneg_left (expect_le_expect fun x _ => ?_) zero_le_two
