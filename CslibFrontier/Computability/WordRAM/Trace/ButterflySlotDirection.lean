@@ -74,6 +74,9 @@ theorem ordinal_bijective (h low width : ℕ) :
     rw [Nat.add_mul]
     ac_rfl
 
+private theorem coordinates_lane {h low : ℕ} (x : Fin (2 ^ (h + low))) :
+    ((Batcher.coordinates h low x).1).val = x.val / 2 ^ low := rfl
+
 /-- The scalar routing decision is the mask bit of the actual extended Batcher schedule. -/
 theorem direction_eq {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
     (key : BitString width → κ) (k : Fin h)
@@ -85,11 +88,10 @@ theorem direction_eq {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
     have ho := o.isLt
     have hq : t.val * 2 ^ low + o.val < cells h low := by
       simpa only [cells, Nat.mul_comm (2 ^ low)] using Nat.mul_add_lt_mul_of_lt_of_lt t.isLt o.isLt
-    have lane (x : Fin (2 ^ (h + low))) :
-        ((Batcher.coordinates h low x).1).val = x.val / 2 ^ low := rfl
     simp only [direction, ordinal, Nat.mul_add_div_of_lt _ hb, hq, ↓reduceIte,
       Nat.mul_add_div_of_lt _ ho, mask,
-      Stationary.schedule, Batcher.schedule, lane, Nat.testBit_div_two_pow, Batcher.displacement]
+      Stationary.schedule, Batcher.schedule, coordinates_lane, Nat.testBit_div_two_pow,
+      Batcher.displacement]
     split_ifs with ha
     · rw [Nat.testBit_two_pow]
       apply Bool.eq_iff_iff.mpr
@@ -99,6 +101,20 @@ theorem direction_eq {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
       omega
   · have hb := b.isLt
     simp [direction, ordinal, Nat.mul_add_div_of_lt _ hb, mask, rowMask]
+
+/-- Every ordinary word of the final layer resides in the stay buffer. -/
+theorem terminal_side {h low side width : ℕ} {κ : Type*} [LinearOrder κ]
+    (key : BitString width → κ) (c : Fin h) (o : Offset low) (b : Fin (side + width)) :
+    ((Neighbors.mask (Stationary.schedule side (Batcher.schedule key h low))
+      (.inl (Fin.last ((h + low) * (h + low)), o, b))).val).testBit c.val =
+        false := by
+  have hd : 0 < h + low := by have := c.isLt; omega
+  have hz : Batcher.displacement (h + low) ((h + low) * (h + low)) = 0 := by
+    apply Fin.ext
+    simp only [Batcher.displacement, Nat.mul_div_left _ hd, lt_self_iff_false, and_false,
+      ↓reduceDIte, Fin.val_zero]
+  simp only [Neighbors.mask, Stationary.schedule, Batcher.schedule, Fin.val_last, hz,
+    coordinates_lane, Fin.val_zero, Nat.zero_div, Nat.zero_testBit]
 
 /-- Padding and relay checks using only the local bits at one physical slot. -/
 def acceptsBit (launch current previous : Bool) (out inc : Bool → Bool) : Bool :=
