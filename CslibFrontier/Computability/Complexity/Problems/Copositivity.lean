@@ -85,10 +85,6 @@ open Matrix Turing.MultiTapeTM
 
 /-! ### Symmetric rational matrix encoding -/
 
-/-- Binary encoding of a rational matrix row list. -/
-abbrev encRatMatrixRows : List (List ℚ) ↪ List Bool :=
-  encList (encList encRat)
-
 /-- A square symmetric rational matrix represented by its list of rows. -/
 structure SymRatMatrix where
   /-- The rows of the matrix. -/

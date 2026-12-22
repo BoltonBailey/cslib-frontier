@@ -232,15 +232,6 @@ private theorem foldl_append (l : List (List α)) (acc : List α) :
   simpa only [List.map_id_fun, id_eq] using
     (List.foldl_append_eq_append (l := l) (f := id) (l' := acc))
 
-private theorem length_encList_flatten_le (enc : α ↪ List Bool) (l : List (List α)) :
-    (encList enc l.flatten).length ≤ (encList (encList enc) l).length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.flatten_cons, encList_append, List.length_append, encList_cons, length_delimit]
-    exact Nat.add_le_add
-      (Nat.le_trans (Nat.le_mul_of_pos_left _ (by decide)) (Nat.le_add_right _ _)) ih
-
 /-- Concatenating a list of lists is polynomial-time. -/
 @[fun_prop]
 theorem flatten (enc : α ↪ List Bool) :

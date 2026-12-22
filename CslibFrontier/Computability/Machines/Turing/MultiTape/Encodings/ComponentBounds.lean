@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Co
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 
 /-!
 # Component bounds without unfolding encodings
@@ -53,5 +54,13 @@ public theorem SizedListEncoding.length_getD_le {α : Type*} {encA : α ↪ List
   | some a =>
     rw [List.getD_eq_getElem?_getD, h, Option.getD_some]
     exact SizedListEncoding.length_elem_le l a (List.mem_of_getElem? h)
+
+/-- Reading an entry from a framed unary list via `List.getD _ _ 0` is bounded by the encoded
+list length. -/
+public theorem getD_nat_le_length_encList_unary (l : List ℕ) (i : ℕ) :
+    l.getD i 0 ≤ (encList encUnary l).length := by
+  have h := SizedListEncoding.length_getD_le (encA := encUnary) (encL := encList encUnary) l i 0
+    (by simp only [encUnary_apply, List.length_replicate])
+  simpa only [encUnary_apply, List.length_replicate] using h
 
 end Turing.MultiTapeTM

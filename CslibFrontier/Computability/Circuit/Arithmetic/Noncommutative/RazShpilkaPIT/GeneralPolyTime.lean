@@ -130,7 +130,7 @@ attribute [local fun_prop] zmod_add_polyTime zmod_sub_polyTime zmod_mul_polyTime
   zmod_neg_polyTime polytime_getElem?_getD razShpilkaDataIsZero_polyTime
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  encNoncommABPData_mk_polyTime encGeneralNoncommABPData_mk_polyTime
+  encNoncommABPDataWith_mk_polyTime encGeneralNoncommABPData_mk_polyTime
   encGeneralNoncommABPPairData_mk_polyTime razShpilkaDataIsZero_comp_polyTime
 
 /-! ### Semantics and strict upper-triangularity well-formedness -/
@@ -320,7 +320,7 @@ private def generalLayerDataMat (p : ℕ) [Fact p.Prime] (inner d k : ℕ)
 /-- Concrete degree-`d` layered homogenization (`1 ≤ d`) from precomputed `stepMats` and
 `lastMats`. -/
 private def generalToLayeredData (p : ℕ) [Fact p.Prime] (n inner d : ℕ)
-    (stepMats lastMats : List (List (List (ZMod p)))) : NoncommABPData p where
+    (stepMats lastMats : List (List (List (ZMod p)))) : NoncommABPData (ZMod p) where
   numVars := n
   degree := d
   widths := (List.range (d + 1)).map fun k => if (k == 0) || (k == d) then 1 else inner

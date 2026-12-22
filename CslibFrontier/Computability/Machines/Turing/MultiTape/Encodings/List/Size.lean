@@ -32,6 +32,8 @@ length-nonincreasing `List.map` operations.
   length.
 * `Turing.MultiTapeTM.length_encList_map_le`: monotonicity of framed list encoding length under
   length-nonincreasing elementwise maps.
+* `Turing.MultiTapeTM.length_encList_flatten_le`: flattening a framed list of lists does not
+  increase its encoded length.
 -/
 
 namespace Turing.MultiTapeTM
@@ -86,5 +88,15 @@ public lemma length_encList_map_le {α β : Type*} (ea : α ↪ List Bool) (eb :
   induction l with
   | nil => exact le_rfl
   | cons a ls ih => grind [encList_cons, length_delimit]
+
+/-- Flattening a framed list of lists does not increase its encoded length. -/
+public theorem length_encList_flatten_le {α : Type*} (enc : α ↪ List Bool) (ll : List (List α)) :
+    (encList enc ll.flatten).length ≤ (encList (encList enc) ll).length := by
+  induction ll with
+  | nil => simp
+  | cons l ls ih =>
+    rw [List.flatten_cons, encList_append, encList_cons, List.length_append, List.length_append,
+      length_delimit]
+    exact Nat.add_le_add (Nat.le_succ_of_le (Nat.le_mul_of_pos_left _ (Nat.succ_pos 1))) ih
 
 end Turing.MultiTapeTM

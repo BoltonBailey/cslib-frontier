@@ -14,9 +14,8 @@ import CslibFrontier.Computability.Circuit.Encoding.MapOp
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.RelaxedError
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Mod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -256,10 +255,6 @@ private theorem eval_num_mul_gateDenProd_le {n : ℕ} (c : Circuit (arithSignatu
 
 /-! ### Rational modular evaluation and `ZMod m` soundness -/
 
-/-- Reduce a rational constant `q` modulo `m` as `(q.num mod m) * q.den⁻¹ mod m`. -/
-private def ratToMod (m : ℕ) (q : ℚ) : ℕ :=
-  ((q.num % (m : ℤ)).toNat * BinaryGcd.modInv q.den m) % m
-
 /-- Check that every constant gate in `gates` has denominator coprime to `m`. -/
 private def allDensCoprime (m : ℕ) (gates : List (ArithOp ℚ × List ℕ)) : Bool :=
   gates.all fun g =>
@@ -269,11 +264,6 @@ private def allDensCoprime (m : ℕ) (gates : List (ArithOp ℚ × List ℕ)) : 
 private def ratModularOutputs (m : ℕ) (xs : List ℕ)
     (code : List (ArithOp ℚ × List ℕ) × List ℕ) : List ℕ :=
   modularOutputs m xs (code.1.map fun g => (ArithOp.map (ratToMod m) g.1, g.2), code.2)
-
-private theorem ratToMod_eq_val {m : ℕ} [NeZero m] {q : ℚ} (hcop : Nat.Coprime q.den m) :
-    ratToMod m q = ((q.num : ZMod m) * (q.den : ZMod m)⁻¹).val := by
-  rw [ratToMod, ← ZMod.val_intCast, Int.toNat_natCast,
-    BinaryGcd.modInv_eq_zmod_inv_val (NeZero.pos m) hcop, ZMod.val_mul]
 
 private theorem allDensCoprime_code_iff {n : ℕ} (c : Circuit (arithSignature ℚ) n 1) (m : ℕ) :
     allDensCoprime m c.code.1 = true ↔
@@ -487,7 +477,6 @@ private abbrev encRatModularArgs :
     (ℕ × List ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ)) ↪ List Bool :=
   encProd encNat (encProd (encList encNat) encRatCode)
 
-attribute [local fun_prop] binary_mod' binary_gcd' binary_modInv' in
 private theorem computableInPolyTime_allDensCoprime :
     ComputableInPolyTime (fun p : ℕ × List (ArithOp ℚ × List ℕ) => allDensCoprime p.1 p.2)
       (encProd encNat (encList (Circuit.encGate (ArithOp.encoding encRat)))) encBool := by
@@ -503,15 +492,14 @@ private theorem computableInPolyTime_allDensCoprime :
     sumElimWithInput htag (.const true) (by polytime)
   exact allWith htest (.fst _ _) (.snd _ _)
 
-attribute [local fun_prop] binary_mod' binary_modInv' in
 private theorem computableInPolyTime_ratModularOutputs :
     ComputableInPolyTime (fun q => ratModularOutputs q.1 q.2.1 q.2.2)
       encRatModularArgs (encList encNat) := by
   have hres : ComputableInPolyTime
       (fun p : (ℕ × List ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ)) × ℚ =>
         ratToMod p.1.1 p.2)
-      (encProd encRatModularArgs encRat) encNat := by
-    polytime [ratToMod]
+      (encProd encRatModularArgs encRat) encNat :=
+    ratToMod_binary' (by polytime) (by polytime)
   have hcode := computableInPolyTime_code_arithOp_map
     (f := fun (q : ℕ × List ℕ × (List (ArithOp ℚ × List ℕ) × List ℕ)) (r : ℚ) => ratToMod q.1 r)
     (code := fun q => q.2.2) (encIn := encRatModularArgs) (by polytime) hres

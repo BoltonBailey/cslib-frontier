@@ -15,7 +15,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ZMod
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -41,21 +43,29 @@ non-commutative ABPs** over each fixed prime field `ZMod p` (`[Fact p.Prime]`), 
 
 * `Cslib.Circuits.Arithmetic.encBasisVec`, `encZModMat`, `encZModMatList`, `encZModMatLayers`,
   `encBasisState`: framed binary/unary encodings for basis reduction and `ZMod p` matrices.
-* `Cslib.Circuits.Arithmetic.NoncommABPData`, `encNoncommABPData`, `NoncommABPData.WellFormed`,
-  `NoncommABPData.toNoncommABP`, `NoncommABPData.ofNoncommABP`: serialized layered ABPs.
-* `Cslib.Circuits.Arithmetic.NoncommABPPairData`, `encNoncommABPPairData`: serialized layered ABP
-  pairs.
+* `Cslib.Circuits.Arithmetic.NoncommABPData`, `encNoncommABPDataWith`, `encNoncommABPData`,
+  `NoncommABPData.WellFormed`, `NoncommABPData.toNoncommABPWith`, `NoncommABPData.toNoncommABP`,
+  `NoncommABPData.ofNoncommABP`: coefficient-parametric serialized layered ABPs and encodings.
+* `Cslib.Circuits.Arithmetic.NoncommABPPairData`, `encNoncommABPPairDataWith`,
+  `encNoncommABPPairData`, `razShpilkaDataEquivOf`: coefficient-parametric serialized layered ABP
+  pairs and block-subtraction equivalence reduction.
 * `Cslib.Circuits.Arithmetic.razShpilkaDataIsZero`, `NoncommABPPIT`,
-  `razShpilkaDataEquiv`, `NoncommABPEquiv`: deciders and languages for layered PIT and equivalence.
+  `razShpilkaDataEquiv`, `NoncommABPEquiv`: deciders and languages for `ZMod p` layered PIT and
+  equivalence.
 
 ## Main results
 
+* `Cslib.Circuits.Arithmetic.NoncommABPData.checkWellFormed_eq_true_iff`,
+  `Cslib.Circuits.Arithmetic.NoncommABPData.checkWellFormed_polyTime`,
+  `Cslib.Circuits.Arithmetic.razShpilkaDataEquivOf_eq_true_iff`,
+  `Cslib.Circuits.Arithmetic.razShpilkaDataEquivOf_polyTime`: shared well-formedness and
+  block-subtraction equivalence reduction over arbitrary commutative rings and encodings.
 * `Cslib.Circuits.Arithmetic.razShpilkaDataIsZero_eq_true_iff`,
   `Cslib.Circuits.Arithmetic.razShpilkaDataIsZero_polyTime`: correctness and polynomial-time
-  computability for layered PIT.
+  computability for `ZMod p` layered PIT.
 * `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_eq_true_iff`,
   `Cslib.Circuits.Arithmetic.razShpilkaDataEquiv_polyTime`: correctness and polynomial-time
-  computability for layered equivalence.
+  computability for `ZMod p` layered equivalence.
 
 ## Implementation notes
 
@@ -104,8 +114,8 @@ enc_structure encBasisState (p : ℕ) : BasisState (ZMod p) where
   basis : (encList (encBasisVec p)),
   rowCoords : (encZModMat p)
 
-/-- Serializable representation of a layered non-commutative ABP over `ZMod p`. -/
-structure NoncommABPData (p : ℕ) where
+/-- Serializable representation of a layered non-commutative ABP over a coefficient type `R`. -/
+structure NoncommABPData (R : Type*) where
   /-- Number of input variables `n`. -/
   numVars : ℕ
   /-- Homogeneous degree `d`. -/
@@ -113,20 +123,24 @@ structure NoncommABPData (p : ℕ) where
   /-- Layer widths `[w₀, ..., w_d]`. -/
   widths : List ℕ
   /-- Layer-major transition matrices `weights[k][x][i][j]`. -/
-  weights : List (List (List (List (ZMod p))))
+  weights : List (List (List (List R)))
   deriving Repr
 
-/-- Encoding of serialized layered ABP `NoncommABPData p` (structural `ℕ` fields `numVars`,
-`degree`, `widths` in unary via `encUnary`; `ZMod p` matrix entries in binary via `encZMod p`). -/
-enc_structure encNoncommABPData (p : ℕ) : NoncommABPData p where
+/-- Encoding of serialized layered ABP `NoncommABPData R` with unary structural fields (`numVars`,
+`degree`, `widths`) and coefficient encoding `encR`. -/
+enc_structure encNoncommABPDataWith (R : Type) (encR : R ↪ List Bool) : NoncommABPData R where
   numVars : encUnary,
   degree : encUnary,
   widths : (encList encUnary),
-  weights : (encZModMatLayers p)
+  weights : (encList (encList (encList (encList encR))))
 
-/-- Serializable pair of layered non-commutative ABPs sharing `(numVars, degree)` over
-`ZMod p`. -/
-structure NoncommABPPairData (p : ℕ) where
+/-- Encoding of serialized layered ABP `NoncommABPData (ZMod p)` (structural `ℕ` fields `numVars`,
+`degree`, `widths` in unary via `encUnary`; `ZMod p` matrix entries in binary via `encZMod p`). -/
+abbrev encNoncommABPData (p : ℕ) : NoncommABPData (ZMod p) ↪ List Bool :=
+  encNoncommABPDataWith (ZMod p) (encZMod p)
+
+/-- Serializable pair of layered non-commutative ABPs sharing `(numVars, degree)` over `R`. -/
+structure NoncommABPPairData (R : Type*) where
   /-- Shared number of variables `n`. -/
   numVars : ℕ
   /-- Shared homogeneous degree `d`. -/
@@ -134,22 +148,28 @@ structure NoncommABPPairData (p : ℕ) where
   /-- Left ABP layer widths. -/
   lhsWidths : List ℕ
   /-- Left ABP transition matrices. -/
-  lhsWeights : List (List (List (List (ZMod p))))
+  lhsWeights : List (List (List (List R)))
   /-- Right ABP layer widths. -/
   rhsWidths : List ℕ
   /-- Right ABP transition matrices. -/
-  rhsWeights : List (List (List (List (ZMod p))))
+  rhsWeights : List (List (List (List R)))
   deriving Repr
 
-/-- Encoding of serialized layered ABP pair `NoncommABPPairData p` (structural `ℕ` fields in unary
-via `encUnary`; `ZMod p` entries in binary via `encZMod p`). -/
-enc_structure encNoncommABPPairData (p : ℕ) : NoncommABPPairData p where
+/-- Encoding of serialized layered ABP pair `NoncommABPPairData R` with unary structural fields
+and coefficient encoding `encR`. -/
+enc_structure encNoncommABPPairDataWith (R : Type) (encR : R ↪ List Bool) :
+    NoncommABPPairData R where
   numVars : encUnary,
   degree : encUnary,
   lhsWidths : (encList encUnary),
-  lhsWeights : (encZModMatLayers p),
+  lhsWeights : (encList (encList (encList (encList encR)))),
   rhsWidths : (encList encUnary),
-  rhsWeights : (encZModMatLayers p)
+  rhsWeights : (encList (encList (encList (encList encR))))
+
+/-- Encoding of serialized layered ABP pair `NoncommABPPairData (ZMod p)` (structural `ℕ` fields
+in unary via `encUnary`; `ZMod p` entries in binary via `encZMod p`). -/
+abbrev encNoncommABPPairData (p : ℕ) : NoncommABPPairData (ZMod p) ↪ List Bool :=
+  encNoncommABPPairDataWith (ZMod p) (encZMod p)
 
 /-! ### Shared `ZMod p` polynomial-time arithmetic and length bounds -/
 
@@ -220,7 +240,7 @@ attribute [local fun_prop] zmod_add_polyTime zmod_sub_polyTime zmod_mul_polyTime
   zmod_neg_polyTime zmod_inv_polyTime polytime_getElem?_getD polytime_list_decide_eq_nil
 
 attribute [local aesop safe apply (rule_sets := [PolyTime])]
-  encBasisVec_mk_polyTime encBasisState_mk_polyTime encNoncommABPData_mk_polyTime
+  encBasisVec_mk_polyTime encBasisState_mk_polyTime encNoncommABPDataWith_mk_polyTime
 
 section PolyTimeInternal
 
@@ -284,18 +304,6 @@ private theorem length_encList_unary_le (l : List ℕ) {m : ℕ} (hm : ∀ k ∈
   refine length_encList_le encUnary l fun k hk => ?_
   simpa [encUnary_apply] using hm k hk
 
-private theorem nat_le_length_encList_unary_of_mem {l : List ℕ} {k : ℕ} (hk : k ∈ l) :
-    k ≤ ((encList encUnary) l).length := by
-  have h := length_le_encList_of_mem encUnary hk
-  simpa [encUnary_apply] using h
-
-private theorem getD_nat_le_length_encList_unary (l : List ℕ) (idx : ℕ) :
-    l.getD idx 0 ≤ ((encList encUnary) l).length := by
-  by_cases h : idx < l.length
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-    exact nat_le_length_encList_unary_of_mem (List.getElem_mem h)
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt h)]
-
 private theorem length_encBasisVec_le (b : BasisVec (ZMod p)) {m k normLen invLen : ℕ}
     (hpiv : b.pivCol ≤ m) (hrow : b.rowIdx ≤ k)
     (hnorm : b.normRow.length ≤ normLen) (hinv : b.invCoord.length ≤ invLen) :
@@ -339,7 +347,7 @@ private theorem reduceOneRowStep_polyTime :
       (encProd (encProd (encProd encUnary encUnary)
         (encProd (encList (encZMod p)) (encList (encZMod p)))) (encBasisVec p))
       (encProd (encList (encZMod p)) (encList (encZMod p))) := by
-  polytime [reduceOneRowStep, vecSubScale, vecAddScale]
+  polytime [reduceOneRowStep, vecSubScale, vecAddScale, vecSubScaleWith, vecAddScaleWith]
 
 private theorem reduceOneRow_spec :
     ComputableInPolyTime
@@ -401,11 +409,15 @@ private theorem reduceOneRow_lengths (m : ℕ) (basis : List (BasisVec (ZMod p))
 
 private theorem basisReduceStep_polyTime :
     ComputableInPolyTime
-      (fun ⟨⟨m, st⟩, vp⟩ => basisReduceStep (K := ZMod p) m st vp)
+      (fun q : (ℕ × BasisState (ZMod p)) × (List (ZMod p) × ℕ) =>
+        basisReduceStep (K := ZMod p) q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary (encBasisState p))
         (encProd (encList (encZMod p)) encUnary))
       (encBasisState p) := by
-  unfold basisReduceStep
+  dsimp only [basisReduceStep, basisReduceStepWith]
+  have hred : reduceOneRowWith (fieldBasisOps (ZMod p)) = reduceOneRow := rfl
+  simp only [hred]
+  dsimp only [fieldBasisOps]
   exact ComputableInPolyTime.optionElimWithInput (encB := encUnary)
     (by polytime) (by polytime) (by polytime)
 
@@ -421,13 +433,7 @@ private theorem basisReduceStep_preserves_sizeInv (q : ℕ × List (List (ZMod p
     (consumed : List (List (ZMod p) × ℕ)) (st : BasisState (ZMod p)) (vp : List (ZMod p) × ℕ)
     (hpref : consumed ++ [vp] <+: q.2.zipIdx) (hinv : BasisReduceSizeInv q consumed st) :
     BasisReduceSizeInv q (consumed ++ [vp]) (basisReduceStep q.1 st vp) := by
-  have hvp_mem : vp ∈ q.2.zipIdx := hpref.subset (by simp)
-  have hj_lt : vp.2 < q.2.length := by
-    rcases List.mem_iff_getElem.mp hvp_mem with ⟨idx, hidx, hget⟩
-    have hidx_len : idx < q.2.length := by simpa using hidx
-    rw [List.getElem_zipIdx] at hget
-    have hvp2 : vp.2 = idx := by simpa using congrArg Prod.snd hget.symm
-    omega
+  have hj_lt : vp.2 < q.2.length := List.snd_lt_of_mem_zipIdx (hpref.subset (by simp))
   have hres_len := reduceOneRow_lengths q.1 st.basis vp.1
   have hb_old : ∀ b ∈ st.basis, b.pivCol ≤ q.1 ∧ b.rowIdx ≤ q.2.length ∧
       b.normRow.length = q.1 ∧ b.invCoord.length ≤ (consumed ++ [vp]).length := fun b hbm => by
@@ -436,7 +442,10 @@ private theorem basisReduceStep_preserves_sizeInv (q : ℕ × List (List (ZMod p
   have hrc_old : ∀ c ∈ st.rowCoords, c.length ≤ (consumed ++ [vp]).length := fun c hcm =>
     (hinv.rowCoord_length_le c hcm).trans (by simp)
   have hlen := hinv.basis_length_le
-  dsimp only [basisReduceStep]
+  dsimp only [basisReduceStep, basisReduceStepWith]
+  have hred : reduceOneRowWith (fieldBasisOps (ZMod p)) = reduceOneRow := rfl
+  simp only [hred]
+  dsimp only [fieldBasisOps]
   cases hf : (List.range q.1).find?
       (fun col => decide ((reduceOneRow q.1 st.basis vp.1).1.getD col 0 ≠ 0)) with
   | none =>
@@ -564,22 +573,28 @@ theorem sum_range_eq_foldl_zmod {R : Type*} [AddCommMonoid R] (n : ℕ) (f : ℕ
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       Finset.sum_range_succ, ih]
 
-/-- Layer width function of a serialized `NoncommABPData p`, forcing source and sink widths `1`. -/
-@[expose] def NoncommABPData.widthAt {p : ℕ} (D : NoncommABPData p) (k : ℕ) : ℕ :=
+/-- Layer width function of a serialized `NoncommABPData R`, forcing source and sink widths `1`. -/
+@[expose] def NoncommABPData.widthAt {R : Type*} (D : NoncommABPData R) (k : ℕ) : ℕ :=
   if k = 0 ∨ k = D.degree then 1 else D.widths.getD k 0
 
-/-- Interpret a serialized `NoncommABPData p` as a formal `NoncommABP (ZMod p) (Fin D.numVars)
-D.degree`. -/
-@[expose] def NoncommABPData.toNoncommABP {p : ℕ} (D : NoncommABPData p) :
-    NoncommABP (ZMod p) (Fin D.numVars) D.degree where
+/-- Interpret a serialized `NoncommABPData R` as a formal `NoncommABP S (Fin D.numVars) D.degree`
+by mapping each entry along `f : R → S`. -/
+abbrev NoncommABPData.toNoncommABPWith {R S : Type*} [Zero R] [CommSemiring S] (f : R → S)
+    (D : NoncommABPData R) : NoncommABP S (Fin D.numVars) D.degree where
   width := D.widthAt
   width_zero := by simp [NoncommABPData.widthAt]
   width_deg := by simp [NoncommABPData.widthAt]
   weight k x := Matrix.of fun i j =>
-    (((D.weights.getD k []).getD x.val []).getD i.val []).getD j.val 0
+    f ((((D.weights.getD k []).getD x.val []).getD i.val []).getD j.val 0)
 
-/-- Dimension and boundary well-formedness predicate for `NoncommABPData p`. -/
-structure NoncommABPData.WellFormed {p : ℕ} (D : NoncommABPData p) : Prop where
+/-- Interpret a serialized `NoncommABPData R` as a formal `NoncommABP R (Fin D.numVars)
+D.degree`. -/
+@[expose] def NoncommABPData.toNoncommABP {R : Type*} [CommSemiring R] (D : NoncommABPData R) :
+    NoncommABP R (Fin D.numVars) D.degree :=
+  D.toNoncommABPWith id
+
+/-- Dimension and boundary well-formedness predicate for `NoncommABPData R`. -/
+structure NoncommABPData.WellFormed {R : Type*} (D : NoncommABPData R) : Prop where
   /-- Width table has one entry for each layer `0, …, degree`. -/
   widths_length : D.widths.length = D.degree + 1
   /-- Source layer has width `1`. -/
@@ -594,8 +609,8 @@ structure NoncommABPData.WellFormed {p : ℕ} (D : NoncommABPData p) : Prop wher
     ∀ x ∈ D.weights.getD k [],
       x.length = D.widths.getD k 0 ∧ ∀ r ∈ x, r.length = D.widths.getD (k + 1) 0
 
-/-- Boolean well-formedness checker for `NoncommABPData p`. -/
-@[expose] def NoncommABPData.checkWellFormed {p : ℕ} (D : NoncommABPData p) : Bool :=
+/-- Boolean well-formedness checker for `NoncommABPData R`. -/
+@[expose] def NoncommABPData.checkWellFormed {R : Type*} (D : NoncommABPData R) : Bool :=
   (D.widths.length == D.degree + 1) &&
   (D.widths.getD 0 0 == 1) &&
   (D.widths.getD D.degree 0 == 1) &&
@@ -608,7 +623,7 @@ structure NoncommABPData.WellFormed {p : ℕ} (D : NoncommABPData p) : Prop wher
     layer.all fun x => (x.length == wk) && x.all fun r => r.length == wk1
 
 /-- `D.checkWellFormed = true` iff `D.WellFormed`. -/
-theorem NoncommABPData.checkWellFormed_eq_true_iff {p : ℕ} (D : NoncommABPData p) :
+theorem NoncommABPData.checkWellFormed_eq_true_iff {R : Type*} (D : NoncommABPData R) :
     D.checkWellFormed = true ↔ D.WellFormed := by
   dsimp only [NoncommABPData.checkWellFormed]
   simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, List.mem_range]
@@ -618,10 +633,18 @@ theorem NoncommABPData.checkWellFormed_eq_true_iff {p : ℕ} (D : NoncommABPData
   · intro h
     exact ⟨⟨⟨⟨h.widths_length, h.width_zero⟩, h.width_deg⟩, h.weights_length⟩, h.layer_shapes⟩
 
-/-- For well-formed `D`, `D.toNoncommABP.width k` agrees with `D.widths.getD k 0` at every `k`. -/
-theorem NoncommABPData.width_toNoncommABP_eq {p : ℕ} {D : NoncommABPData p}
-    (hD : D.WellFormed) (k : ℕ) : D.toNoncommABP.width k = D.widths.getD k 0 := by
-  dsimp only [NoncommABPData.toNoncommABP, NoncommABPData.widthAt]
+/-- Polynomial-time computability of `NoncommABPData.checkWellFormed` for any coefficient encoding
+`encR`. -/
+@[local fun_prop]
+theorem NoncommABPData.checkWellFormed_polyTime (R : Type) (encR : R ↪ List Bool) :
+    ComputableInPolyTime (NoncommABPData.checkWellFormed (R := R))
+      (encNoncommABPDataWith R encR) encBool := by
+  polytime [NoncommABPData.checkWellFormed]
+
+/-- For well-formed `D`, `D.widthAt k` agrees with `D.widths.getD k 0` at every `k`. -/
+theorem NoncommABPData.widthAt_eq {R : Type*} {D : NoncommABPData R}
+    (hD : D.WellFormed) (k : ℕ) : D.widthAt k = D.widths.getD k 0 := by
+  dsimp only [NoncommABPData.widthAt]
   by_cases hk0 : k = 0
   · subst hk0
     simpa using hD.width_zero.symm
@@ -630,10 +653,15 @@ theorem NoncommABPData.width_toNoncommABP_eq {p : ℕ} {D : NoncommABPData p}
       simpa [hk0] using hD.width_deg.symm
     · simp only [hk0, hkd, or_self, ↓reduceIte]
 
-/-- Serialize any `NoncommABP (ZMod p) (Fin n) d` into a well-formed `NoncommABPData p`
-computing the exact same polynomial. -/
-@[expose] def NoncommABPData.ofNoncommABP {p n d : ℕ}
-    (A : NoncommABP (ZMod p) (Fin n) d) : NoncommABPData p where
+/-- For well-formed `D`, `D.toNoncommABP.width k` agrees with `D.widths.getD k 0` at every `k`. -/
+theorem NoncommABPData.width_toNoncommABP_eq {R : Type*} [CommSemiring R] {D : NoncommABPData R}
+    (hD : D.WellFormed) (k : ℕ) : D.toNoncommABP.width k = D.widths.getD k 0 :=
+  D.widthAt_eq hD k
+
+/-- Serialize any `NoncommABP R (Fin n) d` into a well-formed `NoncommABPData R` computing the
+exact same polynomial. -/
+@[expose] def NoncommABPData.ofNoncommABP {R : Type*} [CommSemiring R] {n d : ℕ}
+    (A : NoncommABP R (Fin n) d) : NoncommABPData R where
   numVars := n
   degree := d
   widths := List.ofFn fun k : Fin (d + 1) => A.width k.val
@@ -643,8 +671,8 @@ computing the exact same polynomial. -/
         List.ofFn fun j : Fin (A.width (k.val + 1)) => A.weight k.val x i j
 
 /-- Every serialized `NoncommABPData.ofNoncommABP A` is well-formed. -/
-theorem NoncommABPData.ofNoncommABP_wellFormed {p n d : ℕ}
-    (A : NoncommABP (ZMod p) (Fin n) d) : (NoncommABPData.ofNoncommABP A).WellFormed := by
+theorem NoncommABPData.ofNoncommABP_wellFormed {R : Type*} [CommSemiring R] {n d : ℕ}
+    (A : NoncommABP R (Fin n) d) : (NoncommABPData.ofNoncommABP A).WellFormed := by
   refine ⟨by simp [ofNoncommABP], ?_, ?_, by simp [ofNoncommABP], fun k hk => ?_⟩
   · dsimp only [ofNoncommABP]
     rw [getD_ofFn_lt _ _ (Nat.zero_lt_succ d)]
@@ -707,8 +735,8 @@ theorem noncommABP_polynomial_eq_of_eq_on {R : Type*} [CommRing R] {n d : ℕ}
 
 /-- Round-tripping `A` through `NoncommABPData.ofNoncommABP` and `.toNoncommABP` preserves
 `A.polynomial`. -/
-theorem NoncommABPData.polynomial_toNoncommABP_ofNoncommABP {p n d : ℕ}
-    (A : NoncommABP (ZMod p) (Fin n) d) :
+theorem NoncommABPData.polynomial_toNoncommABP_ofNoncommABP {R : Type*} [CommRing R] {n d : ℕ}
+    (A : NoncommABP R (Fin n) d) :
     (NoncommABPData.ofNoncommABP A).toNoncommABP.polynomial = A.polynomial := by
   let D := NoncommABPData.ofNoncommABP A
   have hwf := ofNoncommABP_wellFormed A
@@ -725,8 +753,8 @@ theorem NoncommABPData.polynomial_toNoncommABP_ofNoncommABP {p n d : ℕ}
     rw [getD_ofFn_lt _ _ hx', getD_ofFn_lt _ _ hiA, getD_ofFn_lt _ _ hjA]
     rfl
 
-/-- Single dot-product transition entry `(k, C, j, a, x)` for `NoncommABPData p`. -/
-private def NoncommABPData.transEntry {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+/-- Single dot-product transition entry `(k, C, j, a, x)` for `NoncommABPData (ZMod p)`. -/
+private def NoncommABPData.transEntry {p : ℕ} [Fact p.Prime] (D : NoncommABPData (ZMod p))
     (k : ℕ) (C : List (List (ZMod p))) (j a x : ℕ) : ZMod p :=
   (List.range (D.widths.getD k 0)).foldl
     (fun acc l =>
@@ -734,25 +762,25 @@ private def NoncommABPData.transEntry {p : ℕ} [Fact p.Prime] (D : NoncommABPDa
         ((((D.weights.getD k []).getD x []).getD l []).getD j 0))
     0
 
-/-- List-level transition rows for `NoncommABPData p` at layer `k → k + 1`. -/
-private def razShpilkaDataTransitionRows {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+/-- List-level transition rows for `NoncommABPData (ZMod p)` at layer `k → k + 1`. -/
+private def razShpilkaDataTransitionRows {p : ℕ} [Fact p.Prime] (D : NoncommABPData (ZMod p))
     (k r : ℕ) (C : List (List (ZMod p))) : List (List (ZMod p)) :=
   (List.range (D.widths.getD (k + 1) 0)).map fun j =>
     (List.range r).flatMap fun a =>
       (List.range D.numVars).map fun x => D.transEntry k C j a x
 
-/-- One Raz–Shpilka layer transition step on `NoncommABPData p`. -/
-private def razShpilkaDataStep {p : ℕ} [Fact p.Prime] (D : NoncommABPData p)
+/-- One Raz–Shpilka layer transition step on `NoncommABPData (ZMod p)`. -/
+private def razShpilkaDataStep {p : ℕ} [Fact p.Prime] (D : NoncommABPData (ZMod p))
     (st : List ℕ × List (List (ZMod p))) (k : ℕ) : List ℕ × List (List (ZMod p)) :=
   basisReduce (st.1.length * D.numVars) (razShpilkaDataTransitionRows D k st.1.length st.2)
 
-/-- Raz–Shpilka PIT decision procedure directly on serialized `NoncommABPData p`. -/
-def razShpilkaDataIsZero {p : ℕ} [Fact p.Prime] (D : NoncommABPData p) : Bool :=
+/-- Raz–Shpilka PIT decision procedure directly on serialized `NoncommABPData (ZMod p)`. -/
+def razShpilkaDataIsZero {p : ℕ} [Fact p.Prime] (D : NoncommABPData (ZMod p)) : Bool :=
   D.checkWellFormed &&
     ((List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]])).1.isEmpty
 
-private theorem razShpilkaDataTransitionRows_eq {p : ℕ} [Fact p.Prime] {D : NoncommABPData p}
-    (hD : D.WellFormed) (k r : ℕ) (C : List (List (ZMod p))) :
+private theorem razShpilkaDataTransitionRows_eq {p : ℕ} [Fact p.Prime]
+    {D : NoncommABPData (ZMod p)} (hD : D.WellFormed) (k r : ℕ) (C : List (List (ZMod p))) :
     razShpilkaDataTransitionRows D k r C = razShpilkaTransitionRows D.toNoncommABP k r C := by
   dsimp only [razShpilkaDataTransitionRows, NoncommABPData.transEntry, razShpilkaTransitionRows]
   refine range_map_congr (D.width_toNoncommABP_eq hD (k + 1)).symm fun j hj_lt => ?_
@@ -765,7 +793,7 @@ private theorem razShpilkaDataTransitionRows_eq {p : ℕ} [Fact p.Prime] {D : No
   simp only [hl', ↓reduceDIte]
   rfl
 
-private theorem razShpilkaDataLayers_eq {p : ℕ} [Fact p.Prime] {D : NoncommABPData p}
+private theorem razShpilkaDataLayers_eq {p : ℕ} [Fact p.Prime] {D : NoncommABPData (ZMod p)}
     (hD : D.WellFormed) :
     (List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]]) =
       razShpilkaLayers D.toNoncommABP := by
@@ -783,7 +811,7 @@ private theorem razShpilkaDataLayers_eq {p : ℕ} [Fact p.Prime] {D : NoncommABP
   exact hprefix D.degree le_rfl
 
 /-- Correctness of the serialized layered-ABP PIT decider `razShpilkaDataIsZero`. -/
-theorem razShpilkaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (D : NoncommABPData p) :
+theorem razShpilkaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (D : NoncommABPData (ZMod p)) :
     razShpilkaDataIsZero D = true ↔ D.WellFormed ∧ D.toNoncommABP.polynomial = 0 := by
   dsimp only [razShpilkaDataIsZero]
   rw [Bool.and_eq_true, D.checkWellFormed_eq_true_iff]
@@ -800,23 +828,16 @@ theorem razShpilkaDataIsZero_eq_true_iff {p : ℕ} [Fact p.Prime] (D : NoncommAB
     simpa [razShpilkaLayers, razShpilkaDataLayers_eq hwf] using h0
 
 /-- Language of well-formed layered non-commutative ABPs over `ZMod p` computing `0`. -/
-@[expose] def NoncommABPPIT (p : ℕ) : Set (NoncommABPData p) :=
+@[expose] def NoncommABPPIT (p : ℕ) : Set (NoncommABPData (ZMod p)) :=
   { D | D.WellFormed ∧ D.toNoncommABP.polynomial = 0 }
 
 section NoncommABPPolyTime
 
 variable {p : ℕ} [Fact p.Prime]
 
-omit [Fact p.Prime] in
-@[local fun_prop]
-private theorem checkWellFormed_polyTime :
-    ComputableInPolyTime (NoncommABPData.checkWellFormed (p := p))
-      (encNoncommABPData p) encBool := by
-  polytime [NoncommABPData.checkWellFormed]
-
 @[local fun_prop]
 private theorem abpTransEntry_polyTime {α : Type} {encIn : α ↪ List Bool}
-    {D : α → NoncommABPData p} {k : α → ℕ} {C : α → List (List (ZMod p))}
+    {D : α → NoncommABPData (ZMod p)} {k : α → ℕ} {C : α → List (List (ZMod p))}
     {j a x : α → ℕ}
     (hD : ComputableInPolyTime D encIn (encNoncommABPData p))
     (hk : ComputableInPolyTime k encIn encUnary)
@@ -857,14 +878,14 @@ theorem razShpilkaDataIsZero_polyTime :
       (encNoncommABPData p) encBool := by
   let encIn := encNoncommABPData p
   let encSt := encProd (encList encUnary) (encList (encList (encZMod p)))
-  let inv : NoncommABPData p → List ℕ → List ℕ × List (List (ZMod p)) → Prop :=
+  let inv : NoncommABPData (ZMod p) → List ℕ → List ℕ × List (List (ZMod p)) → Prop :=
     fun D _ st =>
       st.1.length ≤ (encIn D).length + 1 ∧
       (∀ i ∈ st.1, i ≤ (encIn D).length) ∧
       st.2.length ≤ (encIn D).length + 1 ∧
       (∀ r ∈ st.2, r.length ≤ (encIn D).length + 1)
   -- Each layer step preserves the encoding-length invariant via `basisReduce_spec`
-  have hpreserve : ∀ (D : NoncommABPData p) (consumed : List ℕ)
+  have hpreserve : ∀ (D : NoncommABPData (ZMod p)) (consumed : List ℕ)
       (st : List ℕ × List (List (ZMod p))) (k : ℕ),
       consumed ++ [k] <+: List.range D.degree →
       inv D consumed st →
@@ -876,7 +897,7 @@ theorem razShpilkaDataIsZero_polyTime :
       simp [rows, razShpilkaDataTransitionRows]
     have hrows_le : rows.length ≤ (encIn D).length :=
       hrows_len ▸ (getD_nat_le_length_encList_unary D.widths (k + 1)).trans
-        (encNoncommABPData_widths_length_le p D)
+        (encNoncommABPDataWith_widths_length_le (ZMod p) (encZMod p) D)
     dsimp only [inv, razShpilkaDataStep]
     exact ⟨hspec.pivots_length_le.trans (hrows_le.trans (Nat.le_succ _)),
       fun i hi => Nat.le_trans (Nat.le_of_lt (hspec.pivots_lt i hi)) hrows_le,
@@ -885,7 +906,7 @@ theorem razShpilkaDataIsZero_polyTime :
         (hspec.coord_length_le r hr).trans
           (hspec.pivots_length_le.trans (hrows_le.trans (Nat.le_succ _)))⟩
   -- Quadratic bit-length bound on intermediate layer states
-  have hbound : ∀ (D : NoncommABPData p) (consumed : List ℕ)
+  have hbound : ∀ (D : NoncommABPData (ZMod p)) (consumed : List ℕ)
       (st : List ℕ × List (List (ZMod p))),
       consumed <+: List.range D.degree → inv D consumed st →
         (encSt st).length ≤ (4 * zmodListUnitBound p + 12) * ((encIn D).length + 1) ^ 2 := by
@@ -897,7 +918,8 @@ theorem razShpilkaDataIsZero_polyTime :
         ((encList (encList (encZMod p))) st.2).length := length_encProd _ _ st
     nlinarith
   have hfold : ComputableInPolyTime
-      (fun D : NoncommABPData p => (List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]]))
+      (fun D : NoncommABPData (ZMod p) =>
+        (List.range D.degree).foldl (razShpilkaDataStep D) ([0], [[1]]))
       encIn encSt :=
     (ComputableInPolyTime.foldlWith_spec
       (encIn := encIn) (encP := encIn) (encA := encUnary) (encB := encSt) (encL := encList encUnary)
@@ -910,31 +932,31 @@ theorem razShpilkaDataIsZero_polyTime :
 /-- Composition helper for `razShpilkaDataIsZero` in `PolyTime` Aesop proofs. -/
 @[local aesop safe apply (rule_sets := [PolyTime])]
 theorem razShpilkaDataIsZero_comp_polyTime {α : Type} {encIn : α ↪ List Bool}
-    {D : α → NoncommABPData p} (hD : ComputableInPolyTime D encIn (encNoncommABPData p)) :
+    {D : α → NoncommABPData (ZMod p)} (hD : ComputableInPolyTime D encIn (encNoncommABPData p)) :
     ComputableInPolyTime (fun x => razShpilkaDataIsZero (D x)) encIn encBool :=
   razShpilkaDataIsZero_polyTime.comp' hD
 
-/-- Extract the left `NoncommABPData p` from a `NoncommABPPairData p`. -/
-abbrev NoncommABPPairData.lhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
+end NoncommABPPolyTime
+
+/-! ### Coefficient-parametric pair subtraction and equivalence reduction -/
+
+section NoncommABPPair
+
+/-- Extract the left `NoncommABPData R` from a `NoncommABPPairData R`. -/
+abbrev NoncommABPPairData.lhs {R : Type*} (P : NoncommABPPairData R) : NoncommABPData R :=
   ⟨P.numVars, P.degree, P.lhsWidths, P.lhsWeights⟩
 
-/-- Extract the right `NoncommABPData p` from a `NoncommABPPairData p`. -/
-abbrev NoncommABPPairData.rhs {p : ℕ} (P : NoncommABPPairData p) : NoncommABPData p :=
+/-- Extract the right `NoncommABPData R` from a `NoncommABPPairData R`. -/
+abbrev NoncommABPPairData.rhs {R : Type*} (P : NoncommABPPairData R) : NoncommABPData R :=
   ⟨P.numVars, P.degree, P.rhsWidths, P.rhsWeights⟩
 
-/-- Language of well-formed layered non-commutative ABP pairs over `ZMod p` computing identical
-polynomials. -/
-@[expose] def NoncommABPEquiv (p : ℕ) : Set (NoncommABPPairData p) :=
-  { P | P.lhs.WellFormed ∧ P.rhs.WellFormed ∧
-    P.lhs.toNoncommABP.polynomial = P.rhs.toNoncommABP.polynomial }
-
 /-- Layer width function for the difference `P.lhs - P.rhs`. -/
-private def NoncommABPPairData.subWidthAt {p : ℕ} (P : NoncommABPPairData p) (k : ℕ) : ℕ :=
+private def NoncommABPPairData.subWidthAt {R : Type*} (P : NoncommABPPairData R) (k : ℕ) : ℕ :=
   if (k == 0) || (k == P.degree) then 1 else P.lhsWidths.getD k 0 + P.rhsWidths.getD k 0
 
 /-- `k = 0` case of `NoncommABPPairData.subEntry`. -/
-private def NoncommABPPairData.subEntryZero {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (x i j : ℕ) : ZMod p :=
+private def NoncommABPPairData.subEntryZero {R : Type*} [Ring R] (P : NoncommABPPairData R)
+    (x i j : ℕ) : R :=
   let wA1 := P.lhsWidths.getD 1 0
   let valA := (((P.lhsWeights.getD 0 []).getD x []).getD i []).getD j 0
   if P.degree == 1 then
@@ -943,8 +965,8 @@ private def NoncommABPPairData.subEntryZero {p : ℕ} [Fact p.Prime] (P : Noncom
   else -(((P.rhsWeights.getD 0 []).getD x []).getD 0 []).getD (j - wA1) 0
 
 /-- `0 < k` case of `NoncommABPPairData.subEntry`. -/
-private def NoncommABPPairData.subEntryPos {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (k x i j : ℕ) : ZMod p :=
+private def NoncommABPPairData.subEntryPos {R : Type*} [Ring R] (P : NoncommABPPairData R)
+    (k x i j : ℕ) : R :=
   let wA := P.lhsWidths.getD k 0
   let wA1 := P.lhsWidths.getD (k + 1) 0
   let valA := (((P.lhsWeights.getD k []).getD x []).getD i []).getD j 0
@@ -955,130 +977,128 @@ private def NoncommABPPairData.subEntryPos {p : ℕ} [Fact p.Prime] (P : Noncomm
   else if j < wA1 then 0 else valB
 
 /-- Edge entry `(k, x, i, j)` for the difference `P.lhs - P.rhs` (`1 ≤ P.degree`). -/
-private def NoncommABPPairData.subEntry {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p)
-    (k x i j : ℕ) : ZMod p :=
+private def NoncommABPPairData.subEntry {R : Type*} [Ring R] (P : NoncommABPPairData R)
+    (k x i j : ℕ) : R :=
   if k == 0 then P.subEntryZero x i j else P.subEntryPos k x i j
 
 /-- Serialized layer widths for `P.lhs - P.rhs`. -/
-private def NoncommABPPairData.subDataWidths {p : ℕ} (P : NoncommABPPairData p) : List ℕ :=
+private def NoncommABPPairData.subDataWidths {R : Type*} (P : NoncommABPPairData R) : List ℕ :=
   (List.range (P.degree + 1)).map P.subWidthAt
 
 /-- Serialized transition weights for `P.lhs - P.rhs` (`1 ≤ P.degree`). -/
-private def NoncommABPPairData.subDataWeights {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
-    List (List (List (List (ZMod p)))) :=
+private def NoncommABPPairData.subDataWeights {R : Type*} [Ring R] (P : NoncommABPPairData R) :
+    List (List (List (List R))) :=
   (List.range P.degree).map fun k =>
     (List.range P.numVars).map fun x =>
       (List.range (P.subWidthAt k)).map fun i =>
         (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j
 
 /-- Serialized difference ABP `P.lhs - P.rhs` for `1 ≤ P.degree`. -/
-private abbrev NoncommABPPairData.subData {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
-    NoncommABPData p :=
+private abbrev NoncommABPPairData.subData {R : Type*} [Ring R] (P : NoncommABPPairData R) :
+    NoncommABPData R :=
   ⟨P.numVars, P.degree, P.subDataWidths, P.subDataWeights⟩
 
-/-- Deterministic polynomial-time equivalence checker on `NoncommABPPairData p`. -/
-def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) : Bool :=
-  P.lhs.checkWellFormed && P.rhs.checkWellFormed &&
-    if P.degree == 0 then true else razShpilkaDataIsZero P.subData
-
-private theorem subData_wellFormed {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p} :
-    P.subData.WellFormed := by
+/-- Every serialized difference ABP `P.subData` is well-formed. -/
+private theorem NoncommABPPairData.subData_wellFormed {R : Type*} [Ring R]
+    (P : NoncommABPPairData R) : P.subData.WellFormed := by
   refine ⟨by simp [NoncommABPPairData.subDataWidths], ?_, ?_,
     by simp [NoncommABPPairData.subDataWeights], fun k hk => ?_⟩
-  · dsimp only [NoncommABPPairData.subDataWidths]
-    rw [getD_range_map_lt _ _ (Nat.zero_lt_succ P.degree)]
+  · dsimp only [NoncommABPPairData.subData, NoncommABPPairData.subDataWidths]
+    rw [List.getD_map_range _ _ (Nat.zero_lt_succ P.degree)]
     simp [NoncommABPPairData.subWidthAt]
-  · dsimp only [NoncommABPPairData.subDataWidths]
-    rw [getD_range_map_lt _ _ (Nat.lt_succ_self P.degree)]
+  · dsimp only [NoncommABPPairData.subData, NoncommABPPairData.subDataWidths]
+    rw [List.getD_map_range _ _ (Nat.lt_succ_self P.degree)]
     simp [NoncommABPPairData.subWidthAt]
   · have hk' : k < P.degree := hk
-    have hlayer : P.subData.weights.getD k [] = (List.range P.numVars).map fun x =>
-        (List.range (P.subWidthAt k)).map fun i =>
-          (List.range (P.subWidthAt (k + 1))).map fun j => P.subEntry k x i j := by
-      dsimp only [NoncommABPPairData.subDataWeights]
-      exact getD_range_map_lt _ _ hk'
-    have hwk : P.subData.widths.getD k 0 = P.subWidthAt k := by
-      dsimp only [NoncommABPPairData.subDataWidths]
-      exact getD_range_map_lt _ _ (Nat.lt_succ_of_le (Nat.le_of_lt hk'))
-    have hwk1 : P.subData.widths.getD (k + 1) 0 = P.subWidthAt (k + 1) := by
-      dsimp only [NoncommABPPairData.subDataWidths]
-      exact getD_range_map_lt _ _ (Nat.succ_lt_succ hk')
-    rw [hlayer, hwk, hwk1]
+    dsimp only [NoncommABPPairData.subData, NoncommABPPairData.subDataWidths,
+      NoncommABPPairData.subDataWeights]
+    rw [List.getD_map_range _ _ hk', List.getD_map_range _ _ (Nat.lt_succ_of_le hk'.le),
+      List.getD_map_range _ _ (Nat.succ_lt_succ hk')]
     refine ⟨by simp, fun x hx => ?_⟩
-    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
     refine ⟨by simp, fun r hr => ?_⟩
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
     simp
 
-private theorem polynomial_subData {p : ℕ} [Fact p.Prime] {P : NoncommABPPairData p}
-    (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed) :
+/-- `P.subData.toNoncommABP` computes the exact difference polynomial
+`(P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).polynomial` over any commutative ring `R`. -/
+private theorem NoncommABPPairData.polynomial_subData {R : Type*} [CommRing R]
+    {P : NoncommABPPairData R} (hd : 1 ≤ P.degree) (hL : P.lhs.WellFormed) (hR : P.rhs.WellFormed) :
     P.subData.toNoncommABP.polynomial =
       (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd).polynomial := by
-  have hsub_wf : P.subData.WellFormed := subData_wellFormed
-  have hw_dat : ∀ m ≤ P.degree, P.subData.toNoncommABP.width m = P.subWidthAt m := fun m hm => by
-    rw [P.subData.width_toNoncommABP_eq hsub_wf m]
-    exact getD_range_map_lt _ _ (Nat.lt_succ_of_le hm)
+  have hsub_wf : P.subData.WellFormed := P.subData_wellFormed
+  have hw_dat : ∀ m ≤ P.degree, P.subData.toNoncommABP.width m = P.subWidthAt m := fun m hm =>
+    (P.subData.width_toNoncommABP_eq hsub_wf m).trans
+      (List.getD_map_range _ _ (Nat.lt_succ_of_le hm))
   refine noncommABP_polynomial_eq_of_eq_on P.subData.toNoncommABP
     (P.lhs.toNoncommABP.sub P.rhs.toNoncommABP hd) (fun m hm => ?_)
-    (fun k hk x l hlD hlS j hjD hjS => ?_)
-  -- Widths match layer by layer
+    (fun k hk x l hlD _ j hjD _ => ?_)
   · rw [hw_dat m hm, NoncommABP.sub_width, P.lhs.width_toNoncommABP_eq hL m,
       P.rhs.width_toNoncommABP_eq hR m]
     dsimp only [NoncommABPPairData.subWidthAt]
-    by_cases hm0 : m = 0 <;> by_cases hmd : m = P.degree <;>
-      simp [hm0, hmd]
-  -- Weights match across the layer-`0`, final-layer, and interior cases
+    by_cases hm0 : m = 0 <;> by_cases hmd : m = P.degree <;> simp [hm0, hmd]
   · have hk' : k < P.degree := hk
     have hx' : x.val < P.numVars := x.isLt
     have hk_w : P.subData.toNoncommABP.weight k x ⟨l, hlD⟩ ⟨j, hjD⟩ = P.subEntry k x.val l j := by
       change (((P.subDataWeights.getD k []).getD x.val []).getD l []).getD j 0 = _
       dsimp only [NoncommABPPairData.subDataWeights]
-      rw [getD_range_map_lt _ _ hk', getD_range_map_lt _ _ hx',
-        getD_range_map_lt _ _ (hw_dat k (Nat.le_of_lt hk') ▸ hlD),
-        getD_range_map_lt _ _ (hw_dat (k + 1) hk' ▸ hjD)]
+      rw [List.getD_map_range _ _ hk', List.getD_map_range _ _ hx',
+        List.getD_map_range _ _ (hw_dat k hk'.le ▸ hlD),
+        List.getD_map_range _ _ (hw_dat (k + 1) hk' ▸ hjD)]
     rw [hk_w]
     by_cases hk0 : k = 0
     · subst hk0
-      have hl0 : l = 0 := Nat.lt_one_iff.mp
+      obtain rfl : l = 0 := Nat.lt_one_iff.mp
         (by simpa [NoncommABPPairData.subWidthAt, hw_dat 0 (Nat.zero_le _)] using hlD)
-      subst hl0
       by_cases hd1 : P.degree = 1
-      · have hj0 : j = 0 := Nat.lt_one_iff.mp
+      · obtain rfl : j = 0 := Nat.lt_one_iff.mp
           (by simpa [NoncommABPPairData.subWidthAt, hd1, hw_dat 1 hk'] using hjD)
-        subst hj0
         rw [NoncommABP.sub_weight_zero_of_deg_eq_one _ _ hd hd1]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
-          NoncommABPData.toNoncommABP, Matrix.of_apply, Fin.cast]
+          NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith, id_eq, Matrix.of_apply,
+          Fin.cast]
         simp [hd1]
       · rw [NoncommABP.sub_weight_zero_of_deg_ne_one _ _ hd hd1]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryZero,
-          NoncommABPData.toNoncommABP, Matrix.of_apply]
+          NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith, id_eq, Matrix.of_apply]
         simp [beq_false_of_ne hd1, Ne.symm hd1, NoncommABPData.widthAt]
     · by_cases hkd : k + 1 = P.degree
-      · have hj0 : j = 0 := Nat.lt_one_iff.mp (by
+      · obtain rfl : j = 0 := Nat.lt_one_iff.mp (by
           rw [hw_dat (k + 1) hk'] at hjD
           simpa [NoncommABPPairData.subWidthAt, hkd] using hjD)
-        subst hj0
         rw [NoncommABP.sub_weight_last _ _ hd hk0 hkd]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryPos,
-          NoncommABPData.toNoncommABP, Matrix.of_apply, Fin.cast]
+          NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith, id_eq, Matrix.of_apply,
+          Fin.cast]
         simp [beq_false_of_ne hk0, hk0, hkd, Nat.ne_of_lt hk', NoncommABPData.widthAt]
-      · have hklt : k + 1 < P.degree := Nat.lt_of_le_of_ne hk' hkd
-        rw [NoncommABP.sub_weight_mid _ _ hd hk0 hklt]
+      · rw [NoncommABP.sub_weight_mid _ _ hd hk0 (Nat.lt_of_le_of_ne hk' hkd)]
         dsimp only [NoncommABPPairData.subEntry, NoncommABPPairData.subEntryPos,
-          NoncommABPData.toNoncommABP, Matrix.of_apply]
+          NoncommABPData.toNoncommABP, NoncommABPData.toNoncommABPWith, id_eq, Matrix.of_apply]
         simp [beq_false_of_ne hk0, beq_false_of_ne hkd, hk0, hkd, Nat.ne_of_lt hk',
           NoncommABPData.widthAt]
 
-/-- Correctness of the serialized layered-ABP equivalence decider `razShpilkaDataEquiv`. -/
-theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData p) :
-    razShpilkaDataEquiv P = true ↔ P ∈ NoncommABPEquiv p := by
-  dsimp only [razShpilkaDataEquiv, NoncommABPEquiv, Set.mem_ofPred_eq]
+/-- Equivalence checker on `NoncommABPPairData R` built from any PIT decider `isZero` on
+`NoncommABPData R` via block subtraction (`P.subData`) for `1 ≤ P.degree`. -/
+def razShpilkaDataEquivOf {R : Type*} [Ring R] (isZero : NoncommABPData R → Bool)
+    (P : NoncommABPPairData R) : Bool :=
+  P.lhs.checkWellFormed && P.rhs.checkWellFormed &&
+    if P.degree == 0 then true else isZero P.subData
+
+/-- Correctness of `razShpilkaDataEquivOf isZero` whenever `isZero` decides layered PIT over a
+commutative ring `R`. -/
+theorem razShpilkaDataEquivOf_eq_true_iff {R : Type*} [CommRing R]
+    {isZero : NoncommABPData R → Bool}
+    (his : ∀ D : NoncommABPData R, isZero D = true ↔ D.WellFormed ∧ D.toNoncommABP.polynomial = 0)
+    (P : NoncommABPPairData R) :
+    razShpilkaDataEquivOf isZero P = true ↔
+      P.lhs.WellFormed ∧ P.rhs.WellFormed ∧
+        P.lhs.toNoncommABP.polynomial = P.rhs.toNoncommABP.polynomial := by
+  dsimp only [razShpilkaDataEquivOf]
   rw [Bool.and_eq_true, Bool.and_eq_true, P.lhs.checkWellFormed_eq_true_iff,
     P.rhs.checkWellFormed_eq_true_iff]
   by_cases hd0 : P.degree = 0
   · simp only [hd0, beq_self_eq_true, ↓reduceIte, and_true]
-    have hpoly : ∀ C : NoncommABPData p, C.degree = 0 → C.toNoncommABP.polynomial = 1 := by
+    have hpoly : ∀ C : NoncommABPData R, C.degree = 0 → C.toNoncommABP.polynomial = 1 := by
       rintro ⟨n, d, ws, wts⟩ hC0
       dsimp only at hC0
       subst hC0
@@ -1086,22 +1106,134 @@ theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABP
     exact ⟨fun ⟨hL, hR⟩ => ⟨hL, hR, (hpoly P.lhs hd0).trans (hpoly P.rhs hd0).symm⟩,
       fun ⟨hL, hR, _⟩ => ⟨hL, hR⟩⟩
   · have hd1 : 1 ≤ P.degree := Nat.pos_of_ne_zero hd0
-    simp only [beq_false_of_ne hd0, Bool.false_eq_true, ↓reduceIte,
-      razShpilkaDataIsZero_eq_true_iff]
+    simp only [beq_false_of_ne hd0, Bool.false_eq_true, ↓reduceIte, his]
     refine ⟨fun ⟨⟨hL, hR⟩, _, hzero⟩ =>
-      ⟨hL, hR, by rwa [polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero] at hzero⟩,
-      fun ⟨hL, hR, heq⟩ => ⟨⟨hL, hR⟩, subData_wellFormed,
-        by rwa [polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero]⟩⟩
+      ⟨hL, hR, by rwa [P.polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero] at hzero⟩,
+      fun ⟨hL, hR, heq⟩ => ⟨⟨hL, hR⟩, P.subData_wellFormed,
+        by rwa [P.polynomial_subData hd1 hL hR, polynomial_sub, sub_eq_zero]⟩⟩
+
+private theorem subWidthAt_polyTime {R α : Type} {encR : R ↪ List Bool} {encIn : α ↪ List Bool}
+    {P : α → NoncommABPPairData R} {k : α → ℕ}
+    (hP : ComputableInPolyTime P encIn (encNoncommABPPairDataWith R encR))
+    (hk : ComputableInPolyTime k encIn encUnary) :
+    ComputableInPolyTime (fun z => (P z).subWidthAt (k z)) encIn encUnary := by
+  polytime [NoncommABPPairData.subWidthAt]
+
+private theorem subEntryPos_polyTime {R α : Type} [Ring R] {encR : R ↪ List Bool}
+    {encIn : α ↪ List Bool} {P : α → NoncommABPPairData R} {k x i j : α → ℕ}
+    (hP : ComputableInPolyTime P encIn (encNoncommABPPairDataWith R encR))
+    (hk : ComputableInPolyTime k encIn encUnary) (hx : ComputableInPolyTime x encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encUnary) (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun z => (P z).subEntryPos (k z) (x z) (i z) (j z)) encIn encR := by
+  polytime [NoncommABPPairData.subEntryPos]
+
+private theorem subEntryZero_polyTime {R α : Type} [Ring R] {encR : R ↪ List Bool}
+    {encIn : α ↪ List Bool} {P : α → NoncommABPPairData R} {x i j : α → ℕ}
+    (hsub : ComputableInPolyTime (fun q : R × R => q.1 - q.2) (encProd encR encR) encR)
+    (hneg : ComputableInPolyTime (fun r : R => -r) encR encR)
+    (hP : ComputableInPolyTime P encIn (encNoncommABPPairDataWith R encR))
+    (hx : ComputableInPolyTime x encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encUnary)
+    (hj : ComputableInPolyTime j encIn encUnary) :
+    ComputableInPolyTime (fun z => (P z).subEntryZero (x z) (i z) (j z)) encIn encR := by
+  have hvalA : ComputableInPolyTime
+      (fun z => ((((P z).lhsWeights.getD 0 []).getD (x z) []).getD (i z) []).getD (j z) 0)
+      encIn encR := by
+    polytime
+  have hvalB0 : ComputableInPolyTime
+      (fun z => ((((P z).rhsWeights.getD 0 []).getD (x z) []).getD 0 []).getD 0 0)
+      encIn encR := by
+    polytime
+  have hvalB : ComputableInPolyTime
+      (fun z => ((((P z).rhsWeights.getD 0 []).getD (x z) []).getD 0 []).getD
+        (j z - (P z).lhsWidths.getD 1 0) 0)
+      encIn encR := by
+    polytime
+  unfold NoncommABPPairData.subEntryZero
+  exact ComputableInPolyTime.ite (by polytime) (hsub.comp (hvalA.prod hvalB0))
+    (ComputableInPolyTime.ite_decide (by polytime) hvalA (hneg.comp hvalB))
+
+/-- Polynomial-time computability of `razShpilkaDataEquivOf isZero` for any coefficient encoding
+`encR` with polynomial-time subtraction and negation. -/
+theorem razShpilkaDataEquivOf_polyTime {R : Type} [Ring R] (encR : R ↪ List Bool)
+    {isZero : NoncommABPData R → Bool}
+    (his : ComputableInPolyTime isZero (encNoncommABPDataWith R encR) encBool)
+    (hsub : ComputableInPolyTime (fun q : R × R => q.1 - q.2) (encProd encR encR) encR)
+    (hneg : ComputableInPolyTime (fun x : R => -x) encR encR) :
+    ComputableInPolyTime (razShpilkaDataEquivOf isZero)
+      (encNoncommABPPairDataWith R encR) encBool := by
+  have hsubE : ∀ {α : Type} {encIn : α ↪ List Bool} {P : α → NoncommABPPairData R}
+      {k x i j : α → ℕ},
+      ComputableInPolyTime P encIn (encNoncommABPPairDataWith R encR) →
+      ComputableInPolyTime k encIn encUnary → ComputableInPolyTime x encIn encUnary →
+      ComputableInPolyTime i encIn encUnary → ComputableInPolyTime j encIn encUnary →
+      ComputableInPolyTime (fun z => (P z).subEntry (k z) (x z) (i z) (j z)) encIn encR :=
+    fun hP hk hx hi hj => by
+      unfold NoncommABPPairData.subEntry
+      exact ComputableInPolyTime.ite (by polytime)
+        (subEntryZero_polyTime hsub hneg hP hx hi hj)
+        (subEntryPos_polyTime hP hk hx hi hj)
+  have hsubW : ComputableInPolyTime
+      (fun P : NoncommABPPairData R => P.subDataWidths)
+      (encNoncommABPPairDataWith R encR) (encList encUnary) := by
+    unfold NoncommABPPairData.subDataWidths
+    exact ComputableInPolyTime.mapWithInput (by polytime)
+      (subWidthAt_polyTime (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _))
+  have hsubWts : ComputableInPolyTime
+      (fun P : NoncommABPPairData R => P.subDataWeights)
+      (encNoncommABPPairDataWith R encR) (encList (encList (encList (encList encR)))) := by
+    unfold NoncommABPPairData.subDataWeights
+    refine ComputableInPolyTime.mapWithInput (by polytime) <|
+      ComputableInPolyTime.mapWithInput (by polytime) <|
+        ComputableInPolyTime.mapWithInput
+          (ComputableInPolyTime.range.comp (subWidthAt_polyTime (by polytime) (by polytime))) <|
+          ComputableInPolyTime.mapWithInput
+            (ComputableInPolyTime.range.comp (subWidthAt_polyTime (by polytime) (by polytime)))
+            (hsubE (by polytime) (by polytime) (by polytime) (by polytime) (by polytime))
+  have hsubData : ComputableInPolyTime (NoncommABPPairData.subData (R := R))
+      (encNoncommABPPairDataWith R encR) (encNoncommABPDataWith R encR) :=
+    encNoncommABPDataWith_mk_polyTime R encR (by polytime) (by polytime) hsubW hsubWts
+  have h1 : ComputableInPolyTime (fun P : NoncommABPPairData R => P.lhs.checkWellFormed)
+      (encNoncommABPPairDataWith R encR) encBool :=
+    (NoncommABPData.checkWellFormed_polyTime R encR).comp (by
+      polytime [NoncommABPPairData.lhs])
+  have h2 : ComputableInPolyTime (fun P : NoncommABPPairData R => P.rhs.checkWellFormed)
+      (encNoncommABPPairDataWith R encR) encBool :=
+    (NoncommABPData.checkWellFormed_polyTime R encR).comp (by
+      polytime [NoncommABPPairData.rhs])
+  have hfun : (fun P : NoncommABPPairData R =>
+      if P.degree == 0 then true else isZero P.subData) =
+      fun P => (P.degree == 0) || isZero P.subData :=
+    funext fun P => by cases P.degree == 0 <;> simp
+  exact ComputableInPolyTime.bool_and.comp
+    ((ComputableInPolyTime.bool_and.comp (h1.prod h2)).prod
+      (hfun ▸ ComputableInPolyTime.bool_or.comp ((by
+        polytime : ComputableInPolyTime (fun P : NoncommABPPairData R => P.degree == 0)
+          (encNoncommABPPairDataWith R encR) encBool).prod (his.comp hsubData))))
+
+/-- Language of well-formed layered non-commutative ABP pairs over `ZMod p` sharing variable count
+and homogeneous degree and computing identical polynomials. -/
+@[expose] def NoncommABPEquiv (p : ℕ) : Set (NoncommABPPairData (ZMod p)) :=
+  { P | P.lhs.WellFormed ∧ P.rhs.WellFormed ∧
+    P.lhs.toNoncommABP.polynomial = P.rhs.toNoncommABP.polynomial }
+
+/-- Deterministic polynomial-time equivalence checker on `NoncommABPPairData (ZMod p)`. -/
+def razShpilkaDataEquiv {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData (ZMod p)) : Bool :=
+  razShpilkaDataEquivOf razShpilkaDataIsZero P
+
+/-- Correctness of the serialized layered-ABP equivalence decider `razShpilkaDataEquiv`. -/
+theorem razShpilkaDataEquiv_eq_true_iff {p : ℕ} [Fact p.Prime] (P : NoncommABPPairData (ZMod p)) :
+    razShpilkaDataEquiv P = true ↔ P ∈ NoncommABPEquiv p :=
+  razShpilkaDataEquivOf_eq_true_iff razShpilkaDataIsZero_eq_true_iff P
 
 /-- Polynomial-time computability of `razShpilkaDataEquiv`. -/
-theorem razShpilkaDataEquiv_polyTime :
+theorem razShpilkaDataEquiv_polyTime {p : ℕ} [Fact p.Prime] :
     ComputableInPolyTime (razShpilkaDataEquiv (p := p))
-      (encNoncommABPPairData p) encBool := by
-  polytime [razShpilkaDataEquiv, NoncommABPPairData.subData, NoncommABPPairData.subDataWidths,
-    NoncommABPPairData.subDataWeights, NoncommABPPairData.subEntry,
-    NoncommABPPairData.subEntryZero, NoncommABPPairData.subEntryPos,
-    NoncommABPPairData.subWidthAt]
+      (encNoncommABPPairData p) encBool :=
+  razShpilkaDataEquivOf_polyTime (encZMod p) razShpilkaDataIsZero_polyTime
+    (ComputableInPolyTime.of_finite fun q : ZMod p × ZMod p => q.1 - q.2)
+    (ComputableInPolyTime.of_finite fun x : ZMod p => -x)
 
-end NoncommABPPolyTime
+end NoncommABPPair
 
 end Cslib.Circuits.Arithmetic

@@ -31,6 +31,12 @@ programs (`NoncommABP K (Fin n) d`) over an arbitrary field `[Field K] [Decidabl
 
 * `Cslib.Circuits.Arithmetic.BasisVec`, `Cslib.Circuits.Arithmetic.BasisState`: echelonized
   spanning-basis state for `basisReduce`.
+* `Cslib.Circuits.Arithmetic.BasisOps`, `Cslib.Circuits.Arithmetic.fieldBasisOps`,
+  `Cslib.Circuits.Arithmetic.vecSubScaleWith`, `Cslib.Circuits.Arithmetic.vecAddScaleWith`,
+  `Cslib.Circuits.Arithmetic.reduceOneRowStepWith`, `Cslib.Circuits.Arithmetic.reduceOneRowWith`,
+  `Cslib.Circuits.Arithmetic.basisReduceStepWith`, `Cslib.Circuits.Arithmetic.basisReduceWith`:
+  operation-parametric incremental spanning-basis reduction shared by field and runtime-modulus
+  elimination.
 * `Cslib.Circuits.Arithmetic.basisReduce`: incremental spanning-basis row reduction over a field.
 * `Cslib.Circuits.Arithmetic.BasisReduceSpec`: correctness specification for `basisReduce`.
 * `Cslib.Circuits.Arithmetic.razShpilkaIsZero`: deterministic PIT decider for `NoncommABP`.
@@ -100,70 +106,248 @@ structure BasisState (K : Type*) where
   rowCoords : List (List K)
   deriving Repr
 
+/-- Arithmetic and pivot-testing operations parameterizing incremental spanning-basis reduction,
+shared by exact field elimination (`fieldBasisOps`) and runtime-modulus integer elimination. -/
+structure BasisOps (α : Type*) where
+  /-- Zero element used for default list padding and initial coordinates. -/
+  zero : α
+  /-- Multiplicative identity placed at pivot unit coordinates. -/
+  one : α
+  /-- Normalization applied to initial input row entries. -/
+  norm : α → α
+  /-- Scalar addition. -/
+  add : α → α → α
+  /-- Scalar subtraction. -/
+  sub : α → α → α
+  /-- Scalar multiplication. -/
+  mul : α → α → α
+  /-- Scalar negation. -/
+  neg : α → α
+  /-- Scalar multiplicative inverse on nonzero pivot entries. -/
+  inv : α → α
+  /-- Boolean predicate detecting nonzero pivot entries. -/
+  isNonzero : α → Bool
+
+/-- Map a `BasisVec α` entrywise along `φ : α → β`. -/
+@[expose] def BasisVec.map {α β : Type*} (φ : α → β) (b : BasisVec α) : BasisVec β :=
+  ⟨b.pivCol, b.rowIdx, b.normRow.map φ, b.invCoord.map φ⟩
+
+/-- Map a `BasisState α` entrywise along `φ : α → β`. -/
+@[expose] def BasisState.map {α β : Type*} (φ : α → β) (st : BasisState α) : BasisState β :=
+  ⟨st.basis.map (BasisVec.map φ), st.rowCoords.map (List.map φ)⟩
+
+/-- Subtract `c • w` from `u` across columns `0 .. m - 1` using `ops`. -/
+@[expose] def vecSubScaleWith {α : Type*} (ops : BasisOps α) (m : ℕ) (u : List α) (c : α)
+    (w : List α) : List α :=
+  (List.range m).map fun col => ops.sub (u.getD col ops.zero) (ops.mul c (w.getD col ops.zero))
+
+/-- Add `c • w` to `u` across entries `0 .. r - 1` using `ops`. -/
+@[expose] def vecAddScaleWith {α : Type*} (ops : BasisOps α) (r : ℕ) (u : List α) (c : α)
+    (w : List α) : List α :=
+  (List.range r).map fun a => ops.add (u.getD a ops.zero) (ops.mul c (w.getD a ops.zero))
+
+/-- One fold step of `reduceOneRowWith` eliminating a single basis element `b`. -/
+@[expose] def reduceOneRowStepWith {α : Type*} (ops : BasisOps α) (m r : ℕ)
+    (acc : List α × List α) (b : BasisVec α) : List α × List α :=
+  let c := acc.1.getD b.pivCol ops.zero
+  (vecSubScaleWith ops m acc.1 c b.normRow, vecAddScaleWith ops r acc.2 c b.invCoord)
+
+/-- Reduce a candidate row `v` against `basis` using `ops`, returning the residual vector (length
+`m`) and accumulated coordinates (length `basis.length`). -/
+@[expose] def reduceOneRowWith {α : Type*} (ops : BasisOps α) (m : ℕ) (basis : List (BasisVec α))
+    (v : List α) : List α × List α :=
+  basis.foldl (reduceOneRowStepWith ops m basis.length)
+    ((List.range m).map fun col => ops.norm (v.getD col ops.zero),
+      List.replicate basis.length ops.zero)
+
+/-- Process one `(row, rowIdx)` pair during incremental spanning-basis reduction using `ops`. -/
+@[expose] def basisReduceStepWith {α : Type*} (ops : BasisOps α) (m : ℕ) (state : BasisState α)
+    (rowPair : List α × ℕ) : BasisState α :=
+  let v := rowPair.1
+  let j := rowPair.2
+  let r := state.basis.length
+  let res := reduceOneRowWith ops m state.basis v
+  let cur := res.1
+  let coord := res.2
+  ((List.range m).find? fun col => ops.isNonzero (cur.getD col ops.zero)).elim
+    ⟨state.basis, state.rowCoords ++ [coord]⟩
+    fun p =>
+      let inv := ops.inv (cur.getD p ops.zero)
+      let normRow := cur.map fun x => ops.mul inv x
+      let invCoord := coord.map (fun x => ops.neg (ops.mul inv x)) ++ [inv]
+      let unitCoord := List.replicate r ops.zero ++ [ops.one]
+      ⟨state.basis ++ [⟨p, j, normRow, invCoord⟩], state.rowCoords ++ [unitCoord]⟩
+
+/-- Extract pivot row indices and coordinate rows from `rows` using `ops`. -/
+@[expose] def basisReduceWith {α : Type*} (ops : BasisOps α) (m : ℕ) (rows : List (List α)) :
+    List ℕ × List (List α) :=
+  let st := rows.zipIdx.foldl (basisReduceStepWith ops m) ⟨[], []⟩
+  (st.basis.map BasisVec.rowIdx, st.rowCoords)
+
+private theorem vecSubScaleWith_map {α β : Type*} {ops₁ : BasisOps α} {ops₂ : BasisOps β}
+    (φ : α → β) (hzero : φ ops₁.zero = ops₂.zero)
+    (hsub : ∀ x y, φ (ops₁.sub x y) = ops₂.sub (φ x) (φ y))
+    (hmul : ∀ x y, φ (ops₁.mul x y) = ops₂.mul (φ x) (φ y))
+    (m : ℕ) (u : List α) (c : α) (w : List α) :
+    (vecSubScaleWith ops₁ m u c w).map φ =
+      vecSubScaleWith ops₂ m (u.map φ) (φ c) (w.map φ) := by
+  rw [vecSubScaleWith, vecSubScaleWith, List.map_map]
+  refine List.map_congr_left fun col _ => ?_
+  simp only [Function.comp_apply, hsub, hmul, ← hzero, List.getD_map]
+
+private theorem vecAddScaleWith_map {α β : Type*} {ops₁ : BasisOps α} {ops₂ : BasisOps β}
+    (φ : α → β) (hzero : φ ops₁.zero = ops₂.zero)
+    (hadd : ∀ x y, φ (ops₁.add x y) = ops₂.add (φ x) (φ y))
+    (hmul : ∀ x y, φ (ops₁.mul x y) = ops₂.mul (φ x) (φ y))
+    (r : ℕ) (u : List α) (c : α) (w : List α) :
+    (vecAddScaleWith ops₁ r u c w).map φ =
+      vecAddScaleWith ops₂ r (u.map φ) (φ c) (w.map φ) := by
+  rw [vecAddScaleWith, vecAddScaleWith, List.map_map]
+  refine List.map_congr_left fun a _ => ?_
+  simp only [Function.comp_apply, hadd, hmul, ← hzero, List.getD_map]
+
+private theorem reduceOneRowWith_map {α β : Type*} {ops₁ : BasisOps α} {ops₂ : BasisOps β}
+    (φ : α → β) (hzero : φ ops₁.zero = ops₂.zero)
+    (hnorm : ∀ x, φ (ops₁.norm x) = ops₂.norm (φ x))
+    (hadd : ∀ x y, φ (ops₁.add x y) = ops₂.add (φ x) (φ y))
+    (hsub : ∀ x y, φ (ops₁.sub x y) = ops₂.sub (φ x) (φ y))
+    (hmul : ∀ x y, φ (ops₁.mul x y) = ops₂.mul (φ x) (φ y))
+    (m : ℕ) (basis : List (BasisVec α)) (v : List α) :
+    let res := reduceOneRowWith ops₁ m basis v
+    (res.1.map φ, res.2.map φ) =
+      reduceOneRowWith ops₂ m (basis.map (BasisVec.map φ)) (v.map φ) := by
+  dsimp only [reduceOneRowWith]
+  rw [List.length_map, List.foldl_map]
+  have hinit : (((List.range m).map fun col => ops₁.norm (v.getD col ops₁.zero)).map φ,
+      (List.replicate basis.length ops₁.zero).map φ) =
+      ((List.range m).map fun col => ops₂.norm ((v.map φ).getD col ops₂.zero),
+        List.replicate basis.length ops₂.zero) :=
+    Prod.ext ((List.map_map ..).trans <| List.map_congr_left fun col _ => by
+      simp only [Function.comp_apply, hnorm, ← hzero, List.getD_map])
+      (by rw [List.map_replicate, hzero])
+  rw [← hinit]
+  exact (List.foldl_hom (fun acc : List α × List α => (acc.1.map φ, acc.2.map φ))
+    fun acc b => by
+      simp only [reduceOneRowStepWith, BasisVec.map, ← hzero, List.getD_map,
+        vecSubScaleWith_map φ hzero hsub hmul, vecAddScaleWith_map φ hzero hadd hmul]).symm
+
+/-- Homomorphism transfer for `basisReduceWith`: any scalar map `φ` preserving the `BasisOps`
+operations (and `inv` on nonzero entries) preserves pivot indices and maps coordinate rows. -/
+theorem basisReduceWith_map {α β : Type*} {ops₁ : BasisOps α} {ops₂ : BasisOps β}
+    (φ : α → β) (hzero : φ ops₁.zero = ops₂.zero) (hone : φ ops₁.one = ops₂.one)
+    (hnorm : ∀ x, φ (ops₁.norm x) = ops₂.norm (φ x))
+    (hadd : ∀ x y, φ (ops₁.add x y) = ops₂.add (φ x) (φ y))
+    (hsub : ∀ x y, φ (ops₁.sub x y) = ops₂.sub (φ x) (φ y))
+    (hmul : ∀ x y, φ (ops₁.mul x y) = ops₂.mul (φ x) (φ y))
+    (hneg : ∀ x, φ (ops₁.neg x) = ops₂.neg (φ x))
+    (hinv : ∀ x, ops₁.isNonzero x = true → φ (ops₁.inv x) = ops₂.inv (φ x))
+    (hnz : ∀ x, ops₁.isNonzero x = ops₂.isNonzero (φ x))
+    (m : ℕ) (rows : List (List α)) :
+    let out₁ := basisReduceWith ops₁ m rows
+    let out₂ := basisReduceWith ops₂ m (rows.map (List.map φ))
+    out₁.1 = out₂.1 ∧ out₁.2.map (List.map φ) = out₂.2 := by
+  have hstep (st : BasisState α) (vp : List α × ℕ) :
+      (basisReduceStepWith ops₁ m st vp).map φ =
+        basisReduceStepWith ops₂ m (st.map φ) (vp.1.map φ, vp.2) := by
+    dsimp only [basisReduceStepWith, BasisState.map]
+    set res := reduceOneRowWith ops₁ m st.basis vp.1
+    set zres := reduceOneRowWith ops₂ m (st.basis.map (BasisVec.map φ)) (vp.1.map φ)
+    obtain ⟨hres1, hres2⟩ : res.1.map φ = zres.1 ∧ res.2.map φ = zres.2 :=
+      Prod.mk.inj (reduceOneRowWith_map φ hzero hnorm hadd hsub hmul m st.basis vp.1)
+    have hcol (col : ℕ) : φ (res.1.getD col ops₁.zero) = zres.1.getD col ops₂.zero := by
+      rw [← hres1, ← hzero, List.getD_map]
+    have hfind : (List.range m).find? (fun col => ops₁.isNonzero (res.1.getD col ops₁.zero)) =
+        (List.range m).find? (fun col => ops₂.isNonzero (zres.1.getD col ops₂.zero)) :=
+      congrArg (fun f => (List.range m).find? f) (funext fun col => by rw [hnz, hcol])
+    rw [hfind]
+    cases hf : (List.range m).find? (fun col => ops₂.isNonzero (zres.1.getD col ops₂.zero)) with
+    | none => simp [Option.elim, hres2]
+    | some pcol =>
+      have hp_nz : ops₁.isNonzero (res.1.getD pcol ops₁.zero) = true := by
+        rw [hnz, hcol]
+        simpa using List.find?_some hf
+      have hinv_eq : φ (ops₁.inv (res.1.getD pcol ops₁.zero)) =
+          ops₂.inv (zres.1.getD pcol ops₂.zero) := by
+        rw [hinv _ hp_nz, hcol]
+      simp only [Option.elim, List.map_append, List.map_singleton, List.length_map]
+      refine congrArg₂ BasisState.mk (congrArg (st.basis.map (BasisVec.map φ) ++ [·]) ?_) ?_
+      · refine congrArg₂ (BasisVec.mk pcol vp.2) ?_ ?_
+        · rw [List.map_map, ← hres1, List.map_map]
+          exact List.map_congr_left fun x _ => by
+            simp only [Function.comp_apply, hmul, hinv_eq, hres1]
+        · rw [List.map_append, List.map_singleton, List.map_map, ← hres2, List.map_map, hinv_eq]
+          exact congrArg (· ++ [_]) (List.map_congr_left fun x _ => by
+            simp only [Function.comp_apply, hneg, hmul, hinv_eq])
+      · exact congrArg (st.rowCoords.map (List.map φ) ++ [·]) (by
+          rw [List.map_replicate, hzero, hone])
+  dsimp only [basisReduceWith]
+  rw [List.zipIdx_map, List.foldl_map]
+  have hres := (List.foldl_hom (BasisState.map φ) (g₁ := basisReduceStepWith ops₁ m)
+    (g₂ := fun zst vp => basisReduceStepWith ops₂ m zst (Prod.map (List.map φ) id vp))
+    (fun st vp => (hstep st vp).symm) (init := ⟨[], []⟩) (l := rows.zipIdx)).symm
+  refine ⟨?_, by simpa only [BasisState.map, List.map_nil] using congrArg BasisState.rowCoords hres⟩
+  have hrow := congrArg (fun s : BasisState β => s.basis.map BasisVec.rowIdx) hres
+  simpa only [BasisState.map, BasisVec.map, List.map_map, List.map_nil,
+    Function.comp_def] using hrow
+
 variable {K : Type*} [Field K]
+
+/-- Exact field operations for `basisReduceWith`. -/
+@[expose] def fieldBasisOps (K : Type*) [Field K] [DecidableEq K] : BasisOps K where
+  zero := 0
+  one := 1
+  norm := id
+  add := (· + ·)
+  sub := (· - ·)
+  mul := (· * ·)
+  neg := (-·)
+  inv := (·⁻¹)
+  isNonzero x := decide (x ≠ 0)
 
 /-- Subtract `α • w` from `u` across columns `0 .. m - 1`, returning a list of length `m`. -/
 @[expose] def vecSubScale (m : ℕ) (u : List K) (α : K) (w : List K) : List K :=
-  (List.range m).map (fun col => u.getD col 0 - α * w.getD col 0)
+  vecSubScaleWith ⟨0, 1, id, (· + ·), (· - ·), (· * ·), (-·), (·⁻¹), fun _ => false⟩ m u α w
 
 /-- Add `α • w` to `u` across entries `0 .. r - 1`, returning a list of length `r`. -/
 @[expose] def vecAddScale (r : ℕ) (u : List K) (α : K) (w : List K) : List K :=
-  (List.range r).map (fun a => u.getD a 0 + α * w.getD a 0)
+  vecAddScaleWith ⟨0, 1, id, (· + ·), (· - ·), (· * ·), (-·), (·⁻¹), fun _ => false⟩ r u α w
 
 /-- Reduce a candidate row `v` against `basis`, returning the residual vector `cur` (length `m`)
 and the accumulated coordinates `coord` (length `basis.length`) in the original pivot rows. -/
 @[expose] def reduceOneRow (m : ℕ) (basis : List (BasisVec K)) (v : List K) :
     List K × List K :=
-  basis.foldl
-    (fun acc b =>
-      let α := acc.1.getD b.pivCol 0
-      (vecSubScale m acc.1 α b.normRow, vecAddScale basis.length acc.2 α b.invCoord))
-    ((List.range m).map (fun col => v.getD col 0), List.replicate basis.length 0)
+  reduceOneRowWith ⟨0, 1, id, (· + ·), (· - ·), (· * ·), (-·), (·⁻¹), fun _ => false⟩ m basis v
 
 /-- Process one `(row, rowIdx)` pair during incremental spanning-basis reduction. -/
 @[expose] def basisReduceStep [DecidableEq K] (m : ℕ) (state : BasisState K)
     (rowPair : List K × ℕ) : BasisState K :=
-  let v := rowPair.1
-  let j := rowPair.2
-  let r := state.basis.length
-  let res := reduceOneRow m state.basis v
-  let cur := res.1
-  let coord := res.2
-  ((List.range m).find? (fun col => decide (cur.getD col 0 ≠ 0))).elim
-    ⟨state.basis, state.rowCoords ++ [coord]⟩
-    (fun p =>
-      let inv := (cur.getD p 0)⁻¹
-      let normRow := cur.map (fun x => inv * x)
-      let invCoord := coord.map (fun x => -(inv * x)) ++ [inv]
-      let unitCoord : List K := List.replicate r (0 : K) ++ [(1 : K)]
-      ⟨state.basis ++ [⟨p, j, normRow, invCoord⟩], state.rowCoords ++ [unitCoord]⟩)
+  basisReduceStepWith (fieldBasisOps K) m state rowPair
 
 /-- Extract a linearly independent subset of row indices from `rows` (seen as vectors in
 `Fin m → K`) together with row-coordinate vectors expressing every row in that basis. -/
 @[expose] def basisReduce [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     List ℕ × List (List K) :=
-  let st := rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩
-  (st.basis.map BasisVec.rowIdx, st.rowCoords)
+  basisReduceWith (fieldBasisOps K) m rows
 
 /-- `vecSubScale m u α w` always has length `m`. -/
 theorem vecSubScale_length (m : ℕ) (u : List K) (α : K) (w : List K) :
     (vecSubScale m u α w).length = m := by
-  simp [vecSubScale]
+  simp [vecSubScale, vecSubScaleWith]
 
 private theorem vecSubScale_getD {m : ℕ} (u : List K) (α : K) (w : List K) {col : ℕ}
     (hcol : col < m) :
     (vecSubScale m u α w).getD col 0 = u.getD col 0 - α * w.getD col 0 := by
-  simp [vecSubScale, List.getD_eq_getElem?_getD, hcol]
+  simp [vecSubScale, vecSubScaleWith, List.getD_eq_getElem?_getD, hcol]
 
 /-- `vecAddScale r u α w` always has length `r`. -/
 theorem vecAddScale_length (r : ℕ) (u : List K) (α : K) (w : List K) :
     (vecAddScale r u α w).length = r := by
-  simp [vecAddScale]
+  simp [vecAddScale, vecAddScaleWith]
 
 private theorem vecAddScale_getD {r : ℕ} (u : List K) (α : K) (w : List K) {a : ℕ}
     (ha : a < r) :
     (vecAddScale r u α w).getD a 0 = u.getD a 0 + α * w.getD a 0 := by
-  simp [vecAddScale, List.getD_eq_getElem?_getD, ha]
+  simp [vecAddScale, vecAddScaleWith, List.getD_eq_getElem?_getD, ha]
 
 private def rowVec (m : ℕ) (rows : List (List K)) (j : ℕ) : Fin m → K :=
   fun col => (rows.getD j []).getD col.val 0
@@ -365,12 +549,14 @@ private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List
   set res := reduceOneRow m st.basis rows[j]
   have hinv := reduceOneRow_inv m rows j st hst rows[j] st.basis.length le_rfl
   rw [show reduceOneRowPrefix m st.basis st.basis.length rows[j] = res by
-    simp [res, reduceOneRowPrefix, reduceOneRow]] at hinv
+    rw [reduceOneRowPrefix, List.take_length]; rfl] at hinv
   have hsum' : ∀ col : Fin m, res.1.getD col.val 0 +
       ∑ a : Fin st.basis.length, res.2.getD a.val 0 *
         rowVec m rows st.basis[a.val].rowIdx col = rowVec m rows j col := fun col => by
     simpa [rowVec, List.getD_eq_getElem?_getD, hj] using hinv.decomp col
-  dsimp only [basisReduceStep]
+  dsimp only [basisReduceStep, basisReduceStepWith, fieldBasisOps]
+  change BasisInv m rows (j + 1)
+    (((List.range m).find? (fun col => decide (res.1.getD col 0 ≠ 0))).elim _ _)
   cases hfind : (List.range m).find? (fun col => decide (res.1.getD col 0 ≠ 0)) with
   | none =>
     simp only [Option.elim_none]
@@ -384,6 +570,7 @@ private theorem basisReduceStep_preserves [DecidableEq K] (m : ℕ) (rows : List
       · simp only [hst.rcLen, lt_irrefl, ↓reduceIte]
         rw [← hsum' col, show res.1.getD col.val 0 = 0 by
           simpa using List.find?_eq_none.mp hfind col.val (List.mem_range.mpr col.isLt), zero_add]
+        rfl
     · rw [List.getD_append_singleton,
         ite_eq_left (hst.rcLen.symm ▸ hst.rowIdx_lt _ (List.getElem_mem hb))]
       exact hst.pivCoords a b ha hb
@@ -416,7 +603,10 @@ private theorem basisReduce_inv [DecidableEq K] (m : ℕ) (rows : List (List K))
 theorem basisReduce_spec [DecidableEq K] (m : ℕ) (rows : List (List K)) :
     BasisReduceSpec m rows (basisReduce m rows).1 (basisReduce m rows).2 := by
   have hinv := basisReduce_inv m rows
-  dsimp only [basisReduce]
+  dsimp only [basisReduce, basisReduceWith]
+  change BasisReduceSpec m rows
+    ((rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩).basis.map BasisVec.rowIdx)
+    (rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩).rowCoords
   set st := rows.zipIdx.foldl (basisReduceStep m) ⟨[], []⟩
   have hst_len : (st.basis.map BasisVec.rowIdx).length = st.basis.length := List.length_map _
   have hlin : LinearIndependent K (fun a : Fin st.basis.length =>

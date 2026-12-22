@@ -112,12 +112,6 @@ interval encoded by `encRootInterval`. -/
 abbrev encRootIntervals : List RootInterval ↪ List Bool :=
   encList encRootInterval
 
-private theorem num_den_le_of_length_encRat_le {q : ℚ} {L : ℕ} (h : (encRat q).length ≤ L) :
-    q.num.natAbs ≤ 2 ^ L ∧ q.den ≤ 2 ^ L :=
-  have hpow := Nat.pow_le_pow_right zero_lt_two h
-  ⟨(natAbs_num_lt_two_pow_length_encRat q).le.trans hpow,
-    (den_lt_two_pow_length_encRat q).le.trans hpow⟩
-
 /-- Every rational coefficient list `cs` satisfies `HasCoeffBitBound (encRatPoly cs).length cs`. -/
 theorem hasCoeffBitBound_length_encRatPoly (cs : List ℚ) :
     HasCoeffBitBound (encRatPoly cs).length cs := fun q hq =>

@@ -42,7 +42,9 @@ register_result "raz-shpilka-noncommutative-pit" where
     Cslib.Circuits.Arithmetic.generalNoncommABPPIT_mem_P,
     Cslib.Circuits.Arithmetic.generalNoncommABPEquiv_mem_P,
     Cslib.Circuits.Arithmetic.noncommFormulaPIT_mem_P,
-    Cslib.Circuits.Arithmetic.noncommFormulaEquiv_mem_P
+    Cslib.Circuits.Arithmetic.noncommFormulaEquiv_mem_P,
+    Cslib.Circuits.Arithmetic.noncommABPPITRat_mem_P,
+    Cslib.Circuits.Arithmetic.noncommABPEquivRat_mem_P
   ]
   corollaries := [
     Cslib.Circuits.Formula.polynomial_toGeneralNoncommABP
@@ -53,16 +55,26 @@ register_result "raz-shpilka-noncommutative-pit" where
     (https://www.cs.tau.ac.il/~shpilka/publications/RazShpilka_PIT.pdf, 16 pp., SHA-256 \
     382f3445, §2.1 Def. 1 p. 4 & Lem. 2 pp. 5–6, §2.2 Thm. 4 p. 9 & Thm. 5 p. 10). Checked all \
     12 primary theorems, polynomial_toGeneralNoncommABP, and problem/encoding definitions; \
-    Computational Complexity 14(1):1–19 (2005) journal pagination was not inspected."
+    Computational Complexity 14(1):1–19 (2005) journal pagination was not inspected. \
+    Outside-authoring-fleet agent primary-source check (SOURCE PASS) of the layered rational \
+    endpoints (noncommABPPITRat_mem_P and noncommABPEquivRat_mem_P) by codex-source-19458 on \
+    2026-12-20 at 209d3b56e22c5af8af1f7356f8089bbad1fbd5e5 against the same 16-page author copy \
+    (SHA-256 382f34452360c0e9e3082f16aba93feb6d50e5724d49c8495fefc7d1687a720f, §2.1 Def. 1 p. 4 \
+    and §2.2 Thm. 4 p. 9; PR #19458 review 6431122216)."
   scope := "Over any field [Field K] [DecidableEq K], razShpilkaIsZero, razShpilkaEquiv, \
     razShpilkaGeneralIsZero, razShpilkaGeneralEquiv, razShpilkaFormulaIsZero, and \
     razShpilkaFormulaEquiv decide polynomial identity and equivalence for layered NoncommABP, \
     unlayered GeneralNoncommABP, and non-commutative Formula (arithSignature K) n via incremental \
     spanning-basis row reduction. Multi-tape Turing machine P-membership theorems hold for each \
-    fixed prime field ZMod p (p is a parameter, not part of the input; fields such as ℚ are not \
-    certified in P), using unary structural encodings (encUnary) and binary ZMod p encodings \
-    (encZMod p). The P-membership theorems certify deterministic polynomial time (∈ P) rather \
-    than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
+    fixed prime field ZMod p (p is a parameter, not part of the input), using unary structural \
+    encodings (encUnary) and binary ZMod p encodings (encZMod p). Over ℚ, layered homogeneous \
+    NoncommABP PIT (noncommABPPITRat_mem_P) and equivalence for well-formed pairs sharing \
+    variable count and homogeneous degree (noncommABPEquivRat_mem_P, a derived endpoint via \
+    block subtraction beyond the source's direct zero-testing statement) are certified in P \
+    using unary structural encodings and binary encRat weights via deterministic modular \
+    prime-avoidance reduction, while rational general ABPs and rational non-commutative formulas \
+    remain tracked in #891. The P-membership theorems certify deterministic polynomial time (∈ P) \
+    rather than Theorem 4's explicit O(s^5 + s · n^4) arithmetic operation count."
 
 register_result "nisan-constructive-abp-minimization" where
   title := "Constructive Nisan-optimal layered non-commutative ABP minimization over any field"

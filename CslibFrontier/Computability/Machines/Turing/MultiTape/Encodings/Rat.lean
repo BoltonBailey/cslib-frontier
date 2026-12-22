@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Nat.BinarySize
@@ -25,6 +26,8 @@ import Mathlib.Data.Rat.Lemmas
 
 * `Turing.MultiTapeTM.encRatData`: framed pair encoding of `(ℤ × ℕ)` used for rationals.
 * `Turing.MultiTapeTM.encRat`: binary encoding of `ℚ` via `(q.num, q.den)`.
+* `Turing.MultiTapeTM.encRatMatrixRows`: binary encoding of a rational matrix `List (List ℚ)`
+  as a framed list of row lists via `encRat`.
 
 ## Main results
 
@@ -34,7 +37,8 @@ import Mathlib.Data.Rat.Lemmas
 * `Turing.MultiTapeTM.length_encRat_num_le`: `(encIntBin q.num).length ≤ (encRat q).length`.
 * `Turing.MultiTapeTM.length_encRat_den_le`: `(encNat q.den).length ≤ (encRat q).length`.
 * `Turing.MultiTapeTM.natAbs_num_lt_two_pow_length_encRat`,
-  `Turing.MultiTapeTM.den_lt_two_pow_length_encRat`: numerator/denominator magnitude bounds.
+  `Turing.MultiTapeTM.den_lt_two_pow_length_encRat`,
+  `Turing.MultiTapeTM.num_den_le_of_length_encRat_le`: numerator/denominator magnitude bounds.
 * `Turing.MultiTapeTM.length_encRat_divInt_le`, `Turing.MultiTapeTM.length_encRat_neg`,
   `Turing.MultiTapeTM.length_encRat_inv_le`, `Turing.MultiTapeTM.length_encRat_mul_le`,
   `Turing.MultiTapeTM.length_encRat_add_le`, `Turing.MultiTapeTM.length_encRat_sub_le`,
@@ -58,6 +62,10 @@ abbrev encRatData : ℤ × ℕ ↪ List Bool :=
 
 @[simp]
 theorem encRat_apply (q : ℚ) : encRat q = encRatData (q.num, q.den) := rfl
+
+/-- Binary encoding of a rational matrix row list `List (List ℚ)` via `encRat`. -/
+abbrev encRatMatrixRows : List (List ℚ) ↪ List Bool :=
+  encList (encList encRat)
 
 /-- Exact encoded bit length of `encRat q`. -/
 theorem length_encRat (q : ℚ) :
@@ -94,6 +102,13 @@ theorem den_lt_two_pow_length_encRat (q : ℚ) : q.den < 2 ^ (encRat q).length :
   refine (Nat.lt_size_self q.den).trans_le (Nat.pow_le_pow_right (by omega) ?_)
   have hden := length_encRat_den_le q
   rwa [encNat_apply, Nat.size_eq_bits_len] at hden
+
+/-- Both `q.num.natAbs` and `q.den` are bounded by `2 ^ L` whenever `(encRat q).length ≤ L`. -/
+theorem num_den_le_of_length_encRat_le {q : ℚ} {L : ℕ} (h : (encRat q).length ≤ L) :
+    q.num.natAbs ≤ 2 ^ L ∧ q.den ≤ 2 ^ L :=
+  have hpow := Nat.pow_le_pow_right zero_lt_two h
+  ⟨(natAbs_num_lt_two_pow_length_encRat q).le.trans hpow,
+    (den_lt_two_pow_length_encRat q).le.trans hpow⟩
 
 /-- Encoded length of `Rat.divInt a b` in terms of the binary lengths of `a` and `b`. -/
 theorem length_encRat_divInt_le (a b : ℤ) :
