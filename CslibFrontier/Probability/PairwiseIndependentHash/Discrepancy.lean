@@ -11,11 +11,10 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.PairwiseIndependentHash
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.Chebyshev
-
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -64,33 +63,24 @@ variable {ι α : Type*} [Fintype ι]
 theorem card_filter_hash_eq {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) (a : α) (b : Bool) :
     ((Finset.univ.filter fun i : ι => H i a = b).card : ℝ) = (Fintype.card ι : ℝ) / 2 := by
-  have hne : Nonempty ι := hH.nonempty a b
-  have hd := hH.dens_filter_apply_eq a b
-  simp only [Finset.dens, Fintype.card_bool, Nat.cast_ofNat] at hd
-  have hq : ((Finset.univ.filter fun i : ι => H i a = b).card : ℚ≥0) =
-      (Fintype.card ι : ℚ≥0) / 2 := by
-    rw [div_eq_iff (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hd
-    rw [hd, div_eq_mul_inv, mul_comm]
-  have hr : (((Finset.univ.filter fun i : ι => H i a = b).card : ℚ≥0) : ℝ) =
-      (((Fintype.card ι : ℚ≥0) / 2 : ℚ≥0) : ℝ) := congrArg (fun q : ℚ≥0 => (q : ℝ)) hq
-  simpa using hr
+  have := hH.nonempty a b
+  have hd : (((Finset.univ.filter fun i : ι => H i a = b).dens : ℚ≥0) : ℝ) = 1 / 2 := by
+    simpa [Fintype.card_bool] using congrArg ((↑) : ℚ≥0 → ℝ) (hH.dens_filter_apply_eq a b)
+  rw [Finset.nnratCast_dens, div_eq_iff (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hd
+  linarith
 
 /-- Cardinality of seeds hitting `(b₁, b₂)` on distinct `(a₁, a₂)` is `|ι| / 4`. -/
 theorem card_filter_hash_pair_eq {H : ι → α → Bool}
     (hH : IsPairwiseIndependentHash H) {a₁ a₂ : α} (hne_a : a₁ ≠ a₂) (b₁ b₂ : Bool) :
     ((Finset.univ.filter fun i : ι => H i a₁ = b₁ ∧ H i a₂ = b₂).card : ℝ) =
       (Fintype.card ι : ℝ) / 4 := by
-  have hne : Nonempty ι := hH.nonempty a₁ b₁
-  have hd := hH.dens_filter_apply_eq_and_apply_eq hne_a b₁ b₂
-  simp only [Finset.dens, Fintype.card_bool, Nat.cast_ofNat] at hd
-  have hq : ((Finset.univ.filter fun i : ι => H i a₁ = b₁ ∧ H i a₂ = b₂).card : ℚ≥0) =
-      (Fintype.card ι : ℚ≥0) / 4 := by
-    rw [div_eq_iff (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hd
-    rw [hd, div_eq_mul_inv, mul_comm]
-    norm_num
-  have hr : (((Finset.univ.filter fun i : ι => H i a₁ = b₁ ∧ H i a₂ = b₂).card : ℚ≥0) : ℝ) =
-      (((Fintype.card ι : ℚ≥0) / 4 : ℚ≥0) : ℝ) := congrArg (fun q : ℚ≥0 => (q : ℝ)) hq
-  simpa using hr
+  have := hH.nonempty a₁ b₁
+  have hd : (((Finset.univ.filter fun i : ι => H i a₁ = b₁ ∧ H i a₂ = b₂).dens : ℚ≥0) : ℝ) =
+      ((2 : ℝ) ^ 2)⁻¹ := by
+    simpa [Fintype.card_bool] using
+      congrArg ((↑) : ℚ≥0 → ℝ) (hH.dens_filter_apply_eq_and_apply_eq hne_a b₁ b₂)
+  rw [Finset.nnratCast_dens, div_eq_iff (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hd
+  linarith
 
 /-- Zero covariance for distinct inputs:
 `∑ i, BitString.signVal (H i a₁) * BitString.signVal (H i a₂) = 0`. -/
@@ -108,6 +98,15 @@ private theorem sum_signVal_mul_eq_zero {H : ι → α → Bool}
     card_filter_hash_pair_eq hH hne false true, card_filter_hash_pair_eq hH hne true false]
   ring
 
+/-- Average absolute value is bounded by `c ≥ 0` whenever the average square is at most `c²`. -/
+private theorem inv_card_mul_sum_abs_le {f : ι → ℝ} {c : ℝ} (hc : 0 ≤ c)
+    (h : (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, f i ^ 2 ≤ c ^ 2) :
+    (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |f i| ≤ c := by
+  have h' : 𝔼 i : ι, |f i| ^ 2 ≤ c ^ 2 := by
+    simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul, sq_abs] using h
+  simpa only [Fintype.expect_eq_sum_div_card, div_eq_inv_mul, Real.sqrt_sq hc] using
+    Real.expect_le_sqrt_of_expect_sq_le (Finset.univ : Finset ι) h'
+
 /-- Exact second moment of a weighted pairwise-independent sign sum:
 `𝔼_i[(∑ a, w a * BitString.signVal (H i a))²] = ∑ a, (w a)²`. -/
 theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α → Bool}
@@ -115,26 +114,26 @@ theorem expect_sq_weighted_sign_sum [Fintype α] [Nonempty α] {H : ι → α �
     (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 =
       ∑ a : α, w a ^ 2 := by
   classical
-  have hne : Nonempty ι := hH.nonempty (Classical.arbitrary α) false
-  have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  have hexp (i : ι) : (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 =
-      ∑ a : α, ∑ b : α, (w a * w b) * (BitString.signVal (H i a) * BitString.signVal (H i b)) := by
-    sum_ring
-  simp_rw [hexp]
-  rw [Finset.sum_comm]
-  have hinner (a : α) :
-      ∑ i : ι, ∑ b : α, (w a * w b) * (BitString.signVal (H i a) * BitString.signVal (H i b)) =
-        (Fintype.card ι : ℝ) * w a ^ 2 := by
-    rw [Finset.sum_comm]
-    rw [Finset.sum_eq_single a]
-    · simp_rw [← Finset.mul_sum, BitString.signVal_mul_self, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_one]
-      ring
-    · intro b _ hba
-      rw [← Finset.mul_sum, sum_signVal_mul_eq_zero hH hba.symm, mul_zero]
-    · intro ha; exact absurd (Finset.mem_univ a) ha
-  simp_rw [hinner, ← Finset.mul_sum]
-  field_simp [hcard_pos.ne']
+  have := hH.nonempty (Classical.arbitrary α) false
+  have hcard : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hsum : ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 =
+      ∑ a : α, ∑ b : α, (w a * w b) *
+        ∑ i : ι, BitString.signVal (H i a) * BitString.signVal (H i b) := by
+    calc ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2
+        = ∑ a : α, ∑ b : α, ∑ i : ι,
+            (w a * w b) * (BitString.signVal (H i a) * BitString.signVal (H i b)) := by sum_ring
+      _ = _ := by simp_rw [Finset.mul_sum]
+  rw [hsum]
+  have hdiag (a : α) : ∑ b : α, (w a * w b) *
+      ∑ i : ι, BitString.signVal (H i a) * BitString.signVal (H i b) =
+      (Fintype.card ι : ℝ) * w a ^ 2 := by
+    rw [Finset.sum_eq_single a
+      (fun b _ hba => by rw [sum_signVal_mul_eq_zero hH hba.symm, mul_zero]) (by simp)]
+    simp only [BitString.signVal_mul_self, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+      mul_one]
+    ring
+  simp_rw [hdiag, ← Finset.mul_sum]
+  field_simp
 
 /-- Exact pairwise-independent discrepancy when a single weight satisfies `w a₁ ≥ 1 / 2`:
 `𝔼_i[|∑ a, w a * BitString.signVal (H i a)|] = w a₁`. -/
@@ -144,51 +143,33 @@ theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
     (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)| =
       w a₁ := by
   classical
-  have hne : Nonempty ι := hH.nonempty a₁ false
-  have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+  have := hH.nonempty a₁ false
+  have hcard : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hrest_sum : ∑ a ∈ Finset.univ.erase a₁, w a = 1 - w a₁ := by
-    have h := Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)
-    linarith
+    linarith [Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)]
   have habs (i : ι) : |∑ a : α, w a * BitString.signVal (H i a)| =
       w a₁ + ∑ a ∈ Finset.univ.erase a₁,
         w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := by
-    have hsplit : ∑ a : α, w a * BitString.signVal (H i a) =
-        w a₁ * BitString.signVal (H i a₁) +
-          ∑ a ∈ Finset.univ.erase a₁, w a * BitString.signVal (H i a) :=
-      (Finset.add_sum_erase Finset.univ (fun a => w a * BitString.signVal (H i a))
-        (Finset.mem_univ a₁)).symm
-    have hmul_sign : BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) =
+    have hmul : BitString.signVal (H i a₁) * ∑ a : α, w a * BitString.signVal (H i a) =
         w a₁ + ∑ a ∈ Finset.univ.erase a₁,
           w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := by
-      rw [hsplit, mul_add, ← mul_assoc, mul_comm (BitString.signVal _) (w a₁), mul_assoc,
-        BitString.signVal_mul_self, mul_one, Finset.mul_sum]
-      congr 1
-      refine Finset.sum_congr rfl fun a _ => by ring
-    have hnonneg : 0 ≤ BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) := by
-      rw [hmul_sign]
-      have hbound : -(1 - w a₁) ≤
-          ∑ a ∈ Finset.univ.erase a₁,
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ a₁), mul_add, ← mul_assoc,
+        mul_comm (BitString.signVal _) (w a₁), mul_assoc, BitString.signVal_mul_self, mul_one,
+        Finset.mul_sum]
+      exact congrArg (w a₁ + ·) (Finset.sum_congr rfl fun a _ => by ring)
+    have hrest_le : |∑ a ∈ Finset.univ.erase a₁,
+        w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a))| ≤ 1 - w a₁ := by
+      refine (Finset.abs_sum_le_sum_abs _ _).trans_eq ?_
+      rw [← hrest_sum]
+      refine Finset.sum_congr rfl fun a _ => ?_
+      rw [abs_mul, abs_mul, BitString.abs_signVal, BitString.abs_signVal, mul_one, mul_one,
+        abs_of_nonneg (hw_nn a)]
+    calc |∑ a : α, w a * BitString.signVal (H i a)|
+        = |BitString.signVal (H i a₁) * ∑ a : α, w a * BitString.signVal (H i a)| := by
+          rw [abs_mul, BitString.abs_signVal, one_mul]
+      _ = w a₁ + ∑ a ∈ Finset.univ.erase a₁,
             w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := by
-        have h1 : ∀ a ∈ Finset.univ.erase a₁,
-            -w a ≤ w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) := fun a _ => by
-          have hs : -1 ≤ BitString.signVal (H i a₁) * BitString.signVal (H i a) := by
-            cases H i a₁ <;> cases H i a <;> norm_num
-          nlinarith [hw_nn a]
-        have h2 := Finset.sum_le_sum h1
-        rw [Finset.sum_neg_distrib, hrest_sum] at h2
-        exact h2
-      linarith
-    have heq : |∑ a : α, w a * BitString.signVal (H i a)| =
-        BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) := by
-      calc
-        |∑ a : α, w a * BitString.signVal (H i a)|
-          = |BitString.signVal (H i a₁)| * |∑ a : α, w a * BitString.signVal (H i a)| := by
-            rw [BitString.abs_signVal, one_mul]
-        _ = |BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a))| :=
-            (abs_mul _ _).symm
-        _ = BitString.signVal (H i a₁) * (∑ a : α, w a * BitString.signVal (H i a)) :=
-            abs_of_nonneg hnonneg
-    rw [heq, hmul_sign]
+          rw [hmul, abs_of_nonneg (by linarith [(abs_le.mp hrest_le).1])]
   simp_rw [habs, Finset.sum_add_distrib]
   have hcross : ∑ i : ι, ∑ a ∈ Finset.univ.erase a₁,
       w a * (BitString.signVal (H i a₁) * BitString.signVal (H i a)) = 0 := by
@@ -196,7 +177,7 @@ theorem weighted_discrepancy_eq_of_ge_half [Fintype α] {H : ι → α → Bool}
     refine Finset.sum_eq_zero fun a ha => ?_
     rw [← Finset.mul_sum, sum_signVal_mul_eq_zero hH (Finset.ne_of_mem_erase ha).symm, mul_zero]
   rw [hcross, add_zero, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  field_simp [hcard_pos.ne']
+  field_simp
 
 /-- Uniform pairwise-independent discrepancy bound: for any subset `S : Finset α` with
 `2 ≤ S.card` and any pairwise-independent Boolean hash family `H`,
@@ -207,85 +188,50 @@ theorem uniform_discrepancy_le_half {H : ι → α → Bool}
       (S.card : ℝ) / 2 := by
   classical
   have hSne : S.Nonempty := Finset.card_pos.mp (by omega)
-  have hne_i : Nonempty ι := hH.nonempty hSne.choose false
-  have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
+  have := hH.nonempty hSne.choose false
+  have hcard : (Fintype.card ι : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   by_cases h4 : 4 ≤ S.card
-  · have hsq_eq : (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2 =
-        (S.card : ℝ) := by
-      have : Nonempty S := hSne.coe_sort
-      have hH_sub : IsPairwiseIndependentHash (fun i (x : S) => H i x.val) :=
-        ⟨fun x y => hH.dens_filter_apply_eq x.val y,
-          fun hne y₁ y₂ =>
-            hH.dens_filter_apply_eq_and_apply_eq (Subtype.val_injective.ne hne) y₁ y₂⟩
-      have h1 := expect_sq_weighted_sign_sum hH_sub (fun _ => (1 : ℝ))
-      have hL (i : ι) : (∑ x : S, (1 : ℝ) * BitString.signVal (H i x.val)) =
-          ∑ a ∈ S, BitString.signVal (H i a) := by
-        simp only [one_mul]
-        exact Finset.sum_coe_sort S fun a => BitString.signVal (H i a)
-      have hR : (∑ _x : S, (1 : ℝ) ^ 2) = (S.card : ℝ) := by
-        simp only [one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_coe,
-          nsmul_eq_mul, mul_one]
-      simp_rw [hL] at h1
-      rwa [hR] at h1
-    have hcs : (∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)|) ^ 2 ≤
-        (Fintype.card ι : ℝ) * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2 := by
-      have h := sq_sum_le_card_mul_sum_sq (s := Finset.univ)
-        (f := fun i : ι => |∑ a ∈ S, BitString.signVal (H i a)|)
-      simpa only [Finset.card_univ, sq_abs] using h
-    have hexp_sq :
-        ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)|) ^ 2 ≤
-          (S.card : ℝ) := by
-      rw [mul_pow, ← hsq_eq]
-      have hdiv := mul_le_mul_of_nonneg_left hcs (inv_nonneg.mpr (sq_nonneg (Fintype.card ι : ℝ)))
-      calc
-        ((Fintype.card ι : ℝ)⁻¹) ^ 2 * (∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)|) ^ 2
-          = ((Fintype.card ι : ℝ) ^ 2)⁻¹ *
-              (∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)|) ^ 2 := by
-            rw [inv_pow]
-        _ ≤ ((Fintype.card ι : ℝ) ^ 2)⁻¹ *
-              ((Fintype.card ι : ℝ) * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2) := hdiv
-        _ = (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (∑ a ∈ S, BitString.signVal (H i a)) ^ 2 := by
-            field_simp [hcard_pos.ne']
-    have hsq_le : (S.card : ℝ) ≤ ((S.card : ℝ) / 2) ^ 2 := by cast_nlinarith only [h4]
-    have hnn : 0 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a ∈ S, BitString.signVal (H i a)| := by
-      positivity
-    nlinarith
-  · have h23 : S.card = 2 ∨ S.card = 3 := by omega
-    rcases h23 with h2 | h3
-    · rw [Finset.card_eq_two] at h2
-      obtain ⟨a₁, a₂, hne, rfl⟩ := h2
+  · refine inv_card_mul_sum_abs_le (by positivity) ?_
+    have : Nonempty S := hSne.coe_sort
+    have hH_sub : IsPairwiseIndependentHash (fun i (x : S) => H i x.val) :=
+      ⟨fun x y => hH.dens_filter_apply_eq x.val y,
+        fun hne y₁ y₂ => hH.dens_filter_apply_eq_and_apply_eq (Subtype.val_injective.ne hne) y₁ y₂⟩
+    have hsq := expect_sq_weighted_sign_sum hH_sub (fun _ => (1 : ℝ))
+    simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_coe, nsmul_eq_mul,
+      mul_one] at hsq
+    have hL (i : ι) : (∑ x : S, BitString.signVal (H i x.val)) =
+        ∑ a ∈ S, BitString.signVal (H i a) :=
+      Finset.sum_coe_sort S fun a => BitString.signVal (H i a)
+    simp_rw [hL] at hsq
+    rw [hsq]
+    cast_nlinarith only [h4]
+  · rcases (by omega : S.card = 2 ∨ S.card = 3) with h2 | h3
+    · obtain ⟨a₁, a₂, hne, rfl⟩ := Finset.card_eq_two.mp h2
       have hterm (i : ι) : |BitString.signVal (H i a₁) + BitString.signVal (H i a₂)| =
           1 + BitString.signVal (H i a₁) * BitString.signVal (H i a₂) := by
         cases H i a₁ <;> cases H i a₂ <;> norm_num
       simp_rw [Finset.sum_pair hne, hterm, Finset.sum_add_distrib, Finset.sum_const,
         Finset.card_univ, nsmul_eq_mul, mul_one, sum_signVal_mul_eq_zero hH hne, add_zero,
         Finset.card_pair hne]
-      field_simp [hcard_pos.ne']
+      field_simp
       norm_num
-    · rw [Finset.card_eq_three] at h3
-      obtain ⟨a₁, a₂, a₃, h12, h13, h23, rfl⟩ := h3
+    · obtain ⟨a₁, a₂, a₃, h12, h13, h23, rfl⟩ := Finset.card_eq_three.mp h3
       have hterm (i : ι) :
-          |BitString.signVal (H i a₁) +
-              (BitString.signVal (H i a₂) + BitString.signVal (H i a₃))| =
+          |∑ a ∈ ({a₁, a₂, a₃} : Finset α), BitString.signVal (H i a)| =
             (3 + BitString.signVal (H i a₁) * BitString.signVal (H i a₂) +
               BitString.signVal (H i a₁) * BitString.signVal (H i a₃) +
               BitString.signVal (H i a₂) * BitString.signVal (H i a₃)) / 2 := by
-        cases H i a₁ <;> cases H i a₂ <;> cases H i a₃ <;> norm_num
-      have hsum_triple (i : ι) :
-          ∑ a ∈ ({a₁, a₂, a₃} : Finset α), BitString.signVal (H i a) =
-            BitString.signVal (H i a₁) +
-              (BitString.signVal (H i a₂) + BitString.signVal (H i a₃)) := by
         rw [Finset.sum_insert (by simp [h12, h13]), Finset.sum_pair h23]
+        cases H i a₁ <;> cases H i a₂ <;> cases H i a₃ <;> norm_num
       have hcard3 : (({a₁, a₂, a₃} : Finset α).card : ℝ) = 3 := by
         rw [Finset.card_insert_of_notMem (by simp [h12, h13]), Finset.card_pair h23]
         norm_num
-      simp_rw [hsum_triple, hterm, ← Finset.sum_div, Finset.sum_add_distrib,
-        Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        sum_signVal_mul_eq_zero hH h12, sum_signVal_mul_eq_zero hH h13,
-        sum_signVal_mul_eq_zero hH h23]
+      simp_rw [hterm, ← Finset.sum_div, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+        nsmul_eq_mul, sum_signVal_mul_eq_zero hH h12, sum_signVal_mul_eq_zero hH h13,
+        sum_signVal_mul_eq_zero hH h23, add_zero]
       rw [hcard3]
-      field_simp [hcard_pos.ne']
-      linarith
+      field_simp
+      exact le_rfl
 
 /-- Sharp weighted pairwise-independent discrepancy bound: for any probability weights
 `w : α → ℝ` (`0 ≤ w a`, `∑ w = 1`, `∀ a, w a ≤ 2 / 3`) and any pairwise-independent Boolean
@@ -296,119 +242,75 @@ theorem weighted_discrepancy_le_two_thirds [Fintype α] [Nonempty α] {H : ι �
     (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)| ≤
       2 / 3 := by
   classical
-  have hne_i : Nonempty ι := hH.nonempty (Classical.arbitrary α) false
+  have := hH.nonempty (Classical.arbitrary α) false
   have hcard_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   obtain ⟨a₁, _, ha₁_max⟩ := Finset.exists_max_image Finset.univ w Finset.univ_nonempty
   by_cases hA : 1 / 2 ≤ w a₁
   · rw [weighted_discrepancy_eq_of_ge_half hH hw_nn hw_sum hA]
     exact hw_max a₁
-  · push Not at hA
+  · have hrest_sum : ∑ a ∈ Finset.univ.erase a₁, w a = 1 - w a₁ := by
+      linarith [Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)]
     have herase_ne : (Finset.univ.erase a₁).Nonempty := by
-      by_contra hempty
-      rw [Finset.not_nonempty_iff_eq_empty] at hempty
-      have h1 := Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)
-      rw [hempty, Finset.sum_empty, add_zero, hw_sum] at h1
+      refine Finset.ne_empty_iff_nonempty.mp fun h => ?_
+      rw [h, Finset.sum_empty] at hrest_sum
       linarith
     obtain ⟨a₂, ha₂_mem, ha₂_max⟩ := Finset.exists_max_image _ w herase_ne
     have h12 : a₁ ≠ a₂ := (Finset.ne_of_mem_erase ha₂_mem).symm
     by_cases hB : 1 / 3 ≤ w a₂
-    · let R : ℝ := ∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a
+    · set R : ℝ := ∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a
       have hR_eq : R = 1 - w a₁ - w a₂ := by
-        have h1 := Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)
-        have h2 := Finset.add_sum_erase (Finset.univ.erase a₁) w ha₂_mem
-        dsimp only [R]
-        linarith
-      have hpair_abs (i : ι) :
-          |w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)| =
-            w a₁ + w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) := by
-        have hle : w a₂ ≤ w a₁ := ha₁_max a₂ (Finset.mem_univ _)
-        cases H i a₁ <;> cases H i a₂ <;>
-          simp only [BitString.signVal_false, BitString.signVal_true]
-        · rw [abs_of_nonneg (by linarith [hw_nn a₁, hw_nn a₂])]; ring
-        · rw [abs_of_nonneg (by linarith [hw_nn a₁, hw_nn a₂])]; ring
-        · rw [abs_of_nonpos (by linarith [hw_nn a₁, hw_nn a₂])]; ring
-        · rw [abs_of_nonpos (by linarith [hw_nn a₁, hw_nn a₂])]; ring
+        linarith [Finset.add_sum_erase (Finset.univ.erase a₁) w ha₂_mem]
       have hpt (i : ι) : |∑ a : α, w a * BitString.signVal (H i a)| ≤
           w a₁ + w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) + R := by
         have hsplit : ∑ a : α, w a * BitString.signVal (H i a) =
             (w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)) +
               ∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a) := by
-          have h1 := Finset.add_sum_erase Finset.univ (fun a => w a * BitString.signVal (H i a))
-            (Finset.mem_univ a₁)
-          have h2 := Finset.add_sum_erase (Finset.univ.erase a₁)
-            (fun a => w a * BitString.signVal (H i a)) ha₂_mem
-          linarith
+          linarith [Finset.add_sum_erase Finset.univ (fun a => w a * BitString.signVal (H i a))
+            (Finset.mem_univ a₁), Finset.add_sum_erase (Finset.univ.erase a₁)
+            (fun a => w a * BitString.signVal (H i a)) ha₂_mem]
+        have hpair : |w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)| =
+            w a₁ + w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) := by
+          have hsign : BitString.signVal (H i a₁) *
+              (w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)) =
+              w a₁ + w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) := by
+            rw [mul_add, ← mul_assoc, mul_comm (BitString.signVal _) (w a₁), mul_assoc,
+              BitString.signVal_mul_self, mul_one]
+            ring
+          have hprod_ge :
+              -w a₂ ≤ w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) := by
+            have hle := BitString.signVal_mul_le_abs (H i a₁ ^^ H i a₂) (-w a₂)
+            rw [BitString.signVal_xor, abs_neg, abs_of_nonneg (hw_nn a₂)] at hle
+            linarith
+          rw [← one_mul |w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)|,
+            ← BitString.abs_signVal (H i a₁), ← abs_mul, hsign,
+            abs_of_nonneg (by linarith [ha₁_max a₂ (Finset.mem_univ _)])]
         have hrest_le :
             |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)| ≤ R := by
-          calc
-            |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)|
-              ≤ ∑ a ∈ (Finset.univ.erase a₁).erase a₂, |w a * BitString.signVal (H i a)| :=
-                Finset.abs_sum_le_sum_abs _ _
-            _ = R := by
-                refine Finset.sum_congr rfl fun a _ => ?_
-                rw [abs_mul, BitString.abs_signVal, mul_one, abs_of_nonneg (hw_nn a)]
+          refine (Finset.abs_sum_le_sum_abs _ _).trans_eq (Finset.sum_congr rfl fun a _ => ?_)
+          rw [abs_mul, BitString.abs_signVal, mul_one, abs_of_nonneg (hw_nn a)]
         rw [hsplit]
-        calc
-          |(w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)) +
-              ∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)|
-            ≤ |w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂)| +
-                |∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a)| :=
-              abs_add_le _ _
-          _ ≤ w a₁ + w a₂ * (BitString.signVal (H i a₁) * BitString.signVal (H i a₂)) + R := by
-              rw [hpair_abs i]; linarith
+        linarith [abs_add_le
+          (w a₁ * BitString.signVal (H i a₁) + w a₂ * BitString.signVal (H i a₂))
+          (∑ a ∈ (Finset.univ.erase a₁).erase a₂, w a * BitString.signVal (H i a))]
       have hsum_le := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hpt i
       simp_rw [Finset.sum_add_distrib, ← Finset.mul_sum, sum_signVal_mul_eq_zero hH h12,
         mul_zero, add_zero, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum_le
       have hdiv := mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hcard_pos.le)
-      have hrhs : (Fintype.card ι : ℝ)⁻¹ * ((Fintype.card ι : ℝ) * w a₁ +
-        (Fintype.card ι : ℝ) * R) =
-          1 - w a₂ := by
+      have hrhs : (Fintype.card ι : ℝ)⁻¹ *
+          ((Fintype.card ι : ℝ) * w a₁ + (Fintype.card ι : ℝ) * R) = 1 - w a₂ := by
         rw [hR_eq]
         field_simp [hcard_pos.ne']
         ring
-      rw [hrhs] at hdiv
       linarith
-    · push Not at hB
-      have hsq_le : ∑ a : α, w a ^ 2 ≤ 4 / 9 := by
-        have hsplit := Finset.add_sum_erase Finset.univ (fun a => w a ^ 2) (Finset.mem_univ a₁)
-        have hrest_sq : ∑ a ∈ Finset.univ.erase a₁, w a ^ 2 ≤
-            (1 / 3 : ℝ) * ∑ a ∈ Finset.univ.erase a₁, w a := by
-          rw [Finset.mul_sum]
-          refine Finset.sum_le_sum fun a ha => ?_
-          have hle : w a ≤ 1 / 3 := (ha₂_max a ha).trans hB.le
-          nlinarith [hw_nn a]
-        have hrest_sum : ∑ a ∈ Finset.univ.erase a₁, w a = 1 - w a₁ := by
-          have h := Finset.add_sum_erase Finset.univ w (Finset.mem_univ a₁)
-          linarith
-        have hquad : w a₁ ^ 2 + (1 / 3 : ℝ) * (1 - w a₁) ≤ 4 / 9 := by
-          nlinarith [hw_nn a₁]
-        linarith
-      have hcs : (∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)|) ^ 2 ≤
-          (Fintype.card ι : ℝ) * ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 := by
-        have h := sq_sum_le_card_mul_sum_sq (s := Finset.univ)
-          (f := fun i : ι => |∑ a : α, w a * BitString.signVal (H i a)|)
-        simpa only [Finset.card_univ, sq_abs] using h
-      have hexp_sq :
-          ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)|) ^ 2 ≤
-            4 / 9 := by
-        calc
-          ((Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)|) ^ 2
-            = ((Fintype.card ι : ℝ) ^ 2)⁻¹ *
-                (∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)|) ^ 2 := by
-              rw [mul_pow, inv_pow]
-          _ ≤ ((Fintype.card ι : ℝ) ^ 2)⁻¹ *
-                ((Fintype.card ι : ℝ) *
-                  ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2) :=
-              mul_le_mul_of_nonneg_left hcs (inv_nonneg.mpr (sq_nonneg _))
-          _ = (Fintype.card ι : ℝ)⁻¹ *
-                ∑ i : ι, (∑ a : α, w a * BitString.signVal (H i a)) ^ 2 := by
-              field_simp [hcard_pos.ne']
-          _ = ∑ a : α, w a ^ 2 := expect_sq_weighted_sign_sum hH w
-          _ ≤ 4 / 9 := hsq_le
-      have hnn :
-          0 ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, |∑ a : α, w a * BitString.signVal (H i a)| := by
-        positivity
-      nlinarith
+    · refine inv_card_mul_sum_abs_le (by norm_num) ?_
+      rw [expect_sq_weighted_sign_sum hH w]
+      have hrest_sq : ∑ a ∈ Finset.univ.erase a₁, w a ^ 2 ≤ (1 / 3 : ℝ) * (1 - w a₁) := by
+        rw [← hrest_sum, Finset.mul_sum]
+        refine Finset.sum_le_sum fun a ha => ?_
+        have hle : w a ≤ 1 / 3 := (ha₂_max a ha).trans (le_of_not_ge hB)
+        nlinarith [hw_nn a]
+      have hsplit := Finset.add_sum_erase Finset.univ (fun a => w a ^ 2) (Finset.mem_univ a₁)
+      nlinarith [hw_nn a₁]
 
 end PairwiseDiscrepancy
 
