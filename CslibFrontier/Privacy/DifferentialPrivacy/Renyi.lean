@@ -30,7 +30,11 @@ under adaptive mechanism choice (`RenyiDifferentiallyPrivate.bind_pair`,
 `RenyiDifferentiallyPrivate.adaptiveComposition`, [Mironov2017, Proposition 1]), coordinatewise
 parallel composition for local randomizers under Hamming adjacency
 (`RenyiDifferentiallyPrivate.pi`), conversion to `(ε + log (1 / δ) / (α - 1), δ)`-differential
-privacy (`RenyiDifferentiallyPrivate.differentiallyPrivate`, [Mironov2017, Proposition 3]), a
+privacy (`RenyiDifferentiallyPrivate.differentiallyPrivate`, [Mironov2017, Proposition 3]), sharp
+conversion to approximate differential privacy
+(`RenyiDifferentiallyPrivate.differentiallyPrivate_sharp`,
+`RenyiDifferentiallyPrivate.differentiallyPrivate_sharp_eps`,
+[CanonneKamathSteinke2020, Proposition 12, eqs. (12)–(13)]), a
 `tanh` privacy-loss refinement from pure `(ε, 0)`-differential privacy
 (`DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh`), and the quadratic `(α, α ε² / 2)`-RDP
 bound (`DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure`,
@@ -52,6 +56,9 @@ bound (`DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure`,
   `HammingAdjacent`.
 * `Cslib.Privacy.RenyiDifferentiallyPrivate.differentiallyPrivate`: conversion from `(α, ε)`-RDP
   to `(ε + log (1 / δ) / (α - 1), δ)`-DP [Mironov2017, Proposition 3].
+* `Cslib.Privacy.RenyiDifferentiallyPrivate.differentiallyPrivate_sharp`,
+  `Cslib.Privacy.RenyiDifferentiallyPrivate.differentiallyPrivate_sharp_eps`: sharp conversions
+  from `(α, ε)`-RDP to approximate DP [CanonneKamathSteinke2020, Proposition 12, eqs. (12)–(13)].
 * `Cslib.Privacy.DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh`: privacy-loss refinement
   from pure `(ε, 0)`-DP to `(α, ε tanh (ε / 2) + (α - 1) ε² / 2)`-RDP.
 * `Cslib.Privacy.DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure`: pure `(ε, 0)`-DP
@@ -61,6 +68,8 @@ bound (`DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure`,
 
 * [M. Bun and T. Steinke, *Concentrated Differential Privacy: Simplifications, Extensions, and
   Lower Bounds*][BunSteinke2016]
+* [C. L. Canonne, G. Kamath, and T. Steinke, *The Discrete Gaussian for Differential
+  Privacy*][CanonneKamathSteinke2020]
 * [I. Mironov, *Rényi differential privacy*][Mironov2017]
 -/
 
@@ -118,6 +127,29 @@ theorem differentiallyPrivate {δ : ℝ} (hδ : 0 < δ)
     DifferentiallyPrivate Adj M (ε + Real.log (1 / δ) / (α - 1)) (ENNReal.ofReal δ) :=
   DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ hxy =>
     Probability.PMF.hockeyStick_le_of_renyiDiv_le h.order h.budget hδ (h.bound hxy)
+
+/-- **Sharp conversion from RDP to approximate DP** [CanonneKamathSteinke2020, Proposition 12,
+eq. (12)]: if `M` is `(α, ε)`-Rényi differentially private, then for every `ε' : ℝ`, `M` is
+`(ε', ofReal (exp ((α - 1) * (ε - ε')) / (α - 1) * (1 - 1 / α) ^ α))`-differentially private. -/
+theorem differentiallyPrivate_sharp (ε' : ℝ)
+    (h : RenyiDifferentiallyPrivate Adj M α ε) :
+    DifferentiallyPrivate Adj M ε'
+      (ENNReal.ofReal (Real.exp ((α - 1) * (ε - ε')) / (α - 1) * (1 - 1 / α) ^ α)) :=
+  DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ hxy =>
+    Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp h.order h.budget ε' (h.bound hxy)
+
+/-- **Sharp `ε`-form conversion from RDP to approximate DP** [CanonneKamathSteinke2020,
+Proposition 12, eq. (13)]: if `M` is `(α, ε)`-Rényi differentially private, then for every
+`0 < δ`, `M` is
+`(ε + (log (1 / δ) + (α - 1) * log (1 - 1 / α) - log α) / (α - 1), ofReal δ)`-differentially
+private. -/
+theorem differentiallyPrivate_sharp_eps {δ : ℝ} (hδ : 0 < δ)
+    (h : RenyiDifferentiallyPrivate Adj M α ε) :
+    DifferentiallyPrivate Adj M
+      (ε + (Real.log (1 / δ) + (α - 1) * Real.log (1 - 1 / α) - Real.log α) / (α - 1))
+      (ENNReal.ofReal δ) :=
+  DifferentiallyPrivate.iff_hockeyStick_le.mpr fun _ _ hxy =>
+    Probability.PMF.hockeyStick_le_of_renyiDiv_le_sharp_eps h.order h.budget hδ (h.bound hxy)
 
 end Basic
 
