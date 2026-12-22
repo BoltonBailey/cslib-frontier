@@ -68,16 +68,6 @@ private theorem tableOp_one {n : ℕ} (y : BitString n) :
     tableOp (W := fun _ : BitString n => Bool) y (1 : Matrix Bool Bool ℂ) = 1 := by
   rw [tableOp_eq_prodOp, Function.update_eq_self, prodOp_one]
 
-private theorem tableOp_conjTranspose {n : ℕ} (y : BitString n) (M : Matrix Bool Bool ℂ) :
-    (tableOp (W := fun _ : BitString n => Bool) y M)ᴴ =
-      tableOp (W := fun _ : BitString n => Bool) y Mᴴ := by
-  rw [tableOp_eq_prodOp, conjTranspose_prodOp, tableOp_eq_prodOp]
-  congr 1
-  funext z
-  by_cases h : z = y
-  · subst h; simp
-  · simp [h]
-
 private theorem normBound_bosonStepOp_block {n ℓ : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
     (op0 op1 : BitString n → Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
     (Q_L Q_R : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ)
@@ -178,7 +168,7 @@ private theorem normBound_sandwichedBosonOracle {n ℓ R r : ℕ} {W : Type*}
         rw [mem_unitaryGroup_iff', star_eq_conjTranspose]
         have hUh : Uᴴ = U := by
           simp only [U, Zy, Xy, E0, E1, conjTranspose_add, conjTranspose_kronecker,
-            tableOp_conjTranspose, pauliZ_isHermitian.eq, pauliX_isHermitian.eq,
+            conjTranspose_tableOp, pauliZ_isHermitian.eq, pauliX_isHermitian.eq,
             (hE_h false).eq, (hE_h true).eq]
         have hZy2 : Zy * Zy = 1 := by simp only [Zy, tableOp_mul, pauliZ_mul_self, tableOp_one]
         have hXy2 : Xy * Xy = 1 := by simp only [Xy, tableOp_mul, pauliX_mul_self, tableOp_one]
