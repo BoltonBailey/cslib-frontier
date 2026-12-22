@@ -26,14 +26,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
 
 open Geometry ShrinkVertexStep ForbiddenRows
 
-/-- Allocate the three graph arrays before the native label pass supplies both label arrays. -/
-@[expose] def NativeChildGraph.rawGraph (base len : ℕ) : Arrays where
-  colors := 0
-  offsets := 0
-  targets := base
-  shifts := base + len
-  inverse := base + len + len
-
 namespace NativeBlock.TerminalArena
 
 /-- Allocate the two tapes, the three base graph arrays and the next labeling workspace. -/

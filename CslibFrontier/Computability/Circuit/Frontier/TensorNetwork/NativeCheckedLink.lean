@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextBlockLabels
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeTerminalArena
 
 /-!
-# Linking a decoded network to the next shrinking block
+# Linking decoded tapes to the next shrinking block
 
 The successful branch supplies complete width and route tapes.
 Use the lane-zero darts for graph extraction and retain both full tapes
@@ -26,10 +25,11 @@ open WordRAM PlacementTable ShrinkVertexStep
 
 /-- Initialize contiguous graph and label arrays from the tapes of a successful
 decision. Only the successful branch must supply the tape contents. -/
-theorem checked_link {K : Type} {I : Type*} {n j r out k w t wb rb base : ℕ}
+theorem checked_link {I : Type*} {n j r out k w t wb rb base : ℕ}
     {A : I → Level n (2 ^ j) (shrinkBits j r)}
     {B : I → Level (n * 2 ^ tagBits (2 ^ j)) out r}
-    (source : ∀ i, ShrinkVertexStep (A i) (B i)) (N : ∀ i, (A i).Network K)
+    (source : ∀ i, ShrinkVertexStep (A i) (B i))
+    (width : I → Arc n (2 ^ j) (shrinkBits j r) → ℕ)
     {p : Code .exact k} {x y : Data k} (run : ExecWithin w p x y t)
     (flag : Fin k) (choice : Option I) (bit : y.regs flag = choice.isSome.toNat) :
     let bd := n * 2 ^ j
@@ -39,7 +39,7 @@ theorem checked_link {K : Type} {I : Type*} {n j r out k w t wb rb base : ℕ}
     let tables := output G n j labels
     let endAddr := frontier n j labels
     let tapes (i : I) (mem : ℕ → ℕ) :=
-      (∀ a, mem (wb + (arcNumber _ _ _ a).val) = (N i).width a) ∧
+      (∀ a, mem (wb + (arcNumber _ _ _ a).val) = width i a) ∧
       ∀ a, mem (rb + (arcNumber _ _ _ a).val) = (arcNumber _ _ _ ((A i).route a)).val
     wb + arcs ≤ base → rb + arcs ≤ base → Fits w endAddr →
     (∀ i, choice = some i → tapes i y.mem) →

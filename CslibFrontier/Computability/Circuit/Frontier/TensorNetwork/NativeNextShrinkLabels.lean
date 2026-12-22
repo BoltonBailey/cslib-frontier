@@ -22,6 +22,20 @@ scratch row and leave the four owner lookup arrays for the next shrinking step.
 
 public section
 
+namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
+
+open ForbiddenRows
+
+/-- Allocate the three graph arrays before the native label pass supplies both label arrays. -/
+@[expose] def NativeChildGraph.rawGraph (base len : ℕ) : Arrays where
+  colors := 0
+  offsets := 0
+  targets := base
+  shifts := base + len
+  inverse := base + len + len
+
+end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows.NativeNextLabels
 
 open WordRAM PlacementTable
