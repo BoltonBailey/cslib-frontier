@@ -58,6 +58,9 @@ classical input, writing a basis string agrees with initializing the concatenate
 * `Cslib.Quantum.measureProb_embedState_accepting`, `Cslib.Quantum.acceptProb_of_width_le`:
   embedding a state along a qubit-`0`-fixing wire map, or widening a register, preserves acceptance
   probability.
+* `Cslib.Quantum.measureProb_embedState`, `Cslib.Quantum.measureProb_sum_embedState`: measuring an
+  embedded state, and a superposition of states embedded over strings that differ off the selected
+  qubits, which measures like a mixture.
 * `Cslib.Quantum.measureProb_disjoint_oracle_step`: single-query deferred-measurement Bernoulli
   mixture identity for a circuit on a disjoint block followed by a CNOT and a disjoint remainder.
 * `Cslib.Quantum.parallelSelectCodes_eq_range`, `Cslib.Quantum.length_parallelSelectCodes`,
@@ -372,6 +375,48 @@ theorem measureProb_embedState_accepting (hp : 0 < p) (hN : 0 < N)
   refine (sum_congr rfl fun y _ => ?_).trans (sum_agreeOff_comp e x _)
   rw [embedState_apply, if_congr (hacc y) rfl rfl]
   split_ifs <;> simp
+
+/-- **Measuring an embedded state**: the outcomes `S` have the probability of the outcomes on the
+selected qubits that, completed by `x` on the other qubits, lie in `S`. -/
+theorem measureProb_embedState (e : Fin p ↪ Fin N) (x : Fin N → Bool) (ψ : Qubits p)
+    (S : Finset (Fin N → Bool)) :
+    measureProb (embedState e x ψ) S = measureProb ψ (univ.filter fun z => glue e z x ∈ S) := by
+  rw [measureProb, measureProb, sum_filter, ← sum_agreeOff_comp e x,
+    ← sum_subset (subset_univ S) fun y _ hy => ?_]
+  · refine sum_congr rfl fun y hy => ?_
+    rw [embedState_apply]
+    split_ifs with h h'
+    · rfl
+    · exact absurd ((glue_comp_of_agreeOff h).symm ▸ hy) h'
+    · simp
+  · split_ifs with h h'
+    · exact absurd ((glue_comp_of_agreeOff h) ▸ h') hy
+    · rfl
+    · rfl
+
+/-- **Embeddings over different fixed strings measure like a mixture.** If the strings `x k`
+pairwise differ off the qubits `e`, the states `embedState e (x k) (ψ k)` have disjoint supports,
+and the outcomes `S` of their superposition with amplitudes `c k` have the sum of their
+probabilities weighted by `‖c k‖ ^ 2`. -/
+theorem measureProb_sum_embedState {κ : Type*} [Fintype κ] (e : Fin p ↪ Fin N)
+    (x : κ → Fin N → Bool) (hx : ∀ k k', AgreeOff e (x k) (x k') → k = k') (c : κ → ℂ)
+    (ψ : κ → Qubits p) (S : Finset (Fin N → Bool)) :
+    measureProb (∑ k, c k • embedState e (x k) (ψ k)) S =
+      ∑ k, ‖c k‖ ^ 2 * measureProb (embedState e (x k) (ψ k)) S := by
+  simp only [measureProb, mul_sum]
+  rw [sum_comm]
+  refine sum_congr rfl fun y _ => ?_
+  simp only [WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply, Pi.smul_apply, smul_eq_mul,
+    embedState_apply]
+  by_cases h : ∃ k, AgreeOff e y (x k)
+  · obtain ⟨k, hk⟩ := h
+    have hne (k' : κ) (hk' : k' ≠ k) : ¬ AgreeOff e y (x k') := fun h' =>
+      hk' (hx k' k fun j hj => (h' j hj).symm.trans (hk j hj))
+    rw [sum_eq_single k (fun k' _ hk' => by rw [ite_eq_right (hne k' hk'), mul_zero]) (by simp),
+      sum_eq_single k (fun k' _ hk' => by simp [hne k' hk']) (by simp), ite_eq_left hk, norm_mul,
+      mul_pow]
+  · push Not at h
+    simp [h]
 
 /-- Widening a register preserves the acceptance probability of a well-formed gate-code circuit. -/
 theorem acceptProb_of_width_le {w₁ w₂ : ℕ} (h1 : 0 < w₁) (hle : w₁ ≤ w₂)

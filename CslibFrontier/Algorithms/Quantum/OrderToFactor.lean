@@ -39,8 +39,10 @@ for each fixed `y` at most half the `u` have that valuation: they all lie in the
 squares, of index `2`, or all outside it. For example, `N = 15` meets every hypothesis.
 
 **Scope.** Shor states the sharper `1 - 1 / 2 ^ (j - 1)` for `j` distinct odd prime factors; the
-bound `1 / 2` is its `j = 2` case and holds for all `j ≥ 2`. Even `N` and prime powers, which have
-classical factoring algorithms, are excluded here, and no algorithm or running time is stated.
+bound `1 / 2` is its `j = 2` case and holds for all `j ≥ 2`. Miller's bound excludes even `N` and
+prime powers, which have classical factoring algorithms; the count of splitting bases
+(`Cslib.Quantum.two_pow_le_six_mul_card_splitting`) excludes only prime powers. No algorithm or
+running time is stated.
 
 ## Main results
 
@@ -48,6 +50,8 @@ classical factoring algorithms, are excluded here, and no algorithm or running t
   with `x ^ (r / 2) ≠ -1`.
 * `Cslib.Quantum.totient_le_two_mul_card_splitting`: for odd `N` that is not a prime power, at
   least half the units modulo `N` have even order `r` and `x ^ (r / 2) ≠ -1`.
+* `Cslib.Quantum.two_pow_le_six_mul_card_splitting`: for `N > 1` that is not a prime power and
+  `N ≤ 2 ^ n`, at least a sixth of the `x < 2 ^ n` split `N`.
 
 ## References
 
@@ -255,5 +259,118 @@ theorem totient_le_two_mul_card_splitting {N : ℕ} [NeZero N] (hodd : Odd N) (h
     (fun x : (ZMod (A * B))ˣ => Even (orderOf x) ∧ x ^ (orderOf x / 2) ≠ -1)
   rw [card_univ, ZMod.card_units_eq_totient] at hsplit
   omega
+
+/-- The residues that yield a factor of `N`: nonzero non-units, whose gcd with `N` is proper, and
+units of even order `r` with `z ^ (r / 2) ≠ -1`. -/
+private def IsSplitting {N : ℕ} (z : ZMod N) : Prop :=
+  z ≠ 0 ∧ ¬ IsUnit z ∨ IsUnit z ∧ Even (orderOf z) ∧ z ^ (orderOf z / 2) ≠ -1
+
+/-- For even `N` that is not a prime power, `2 φ(N) < N`: writing `N = 2 ^ k B` with `B > 1` odd,
+`2 φ(N) = 2 ^ k φ(B) < 2 ^ k B`. -/
+private theorem two_mul_totient_lt_of_even {N : ℕ} (heven : Even N) (h0 : N ≠ 0)
+    (hpp : ¬ IsPrimePow N) : 2 * Nat.totient N < N := by
+  obtain ⟨k, B, hB, rfl⟩ := Nat.exists_eq_two_pow_mul_odd h0
+  obtain _ | k := k
+  · exact absurd (by simpa using heven) (Nat.not_even_iff_odd.mpr hB)
+  have hB1 : 1 < B := by
+    rcases (show B = 1 ∨ 1 < B by have := hB.pos; omega) with rfl | hB1
+    · exact absurd ⟨2, k + 1, Nat.prime_two.prime, k.succ_pos, (mul_one _).symm⟩ hpp
+    · exact hB1
+  rw [Nat.totient_mul (Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr hB)),
+    Nat.totient_prime_pow Nat.prime_two k.succ_pos, Nat.succ_sub_one, pow_succ]
+  have := Nat.totient_lt B hB1
+  have : 0 < 2 ^ k := by positivity
+  nlinarith
+
+open Classical in
+/-- At least half of the nonzero residues modulo `N` yield a factor. -/
+private theorem sub_one_le_two_mul_card_isSplitting {N : ℕ} [NeZero N] (h1 : 1 < N)
+    (hpp : ¬ IsPrimePow N) :
+    N - 1 ≤ 2 * #{z : ZMod N | IsSplitting z} := by
+  have hunits (P : ZMod N → Prop) [DecidablePred P] :
+      #{z : ZMod N | IsUnit z ∧ P z} = #{u : (ZMod N)ˣ | P u} := by
+    refine (card_bij (fun (u : (ZMod N)ˣ) _ => (u : ZMod N)) (fun u hu => ?_)
+      (fun u _ v _ h => Units.ext h) (fun z hz => ?_)).symm
+    · simp only [mem_filter, mem_univ, true_and] at hu ⊢
+      exact ⟨u.isUnit, hu⟩
+    · simp only [mem_filter, mem_univ, true_and] at hz
+      exact ⟨hz.1.unit, by simpa using hz.2, hz.1.unit_spec⟩
+  set A : Finset (ZMod N) := {z | z ≠ 0 ∧ ¬ IsUnit z}
+  set U : Finset (ZMod N) := {z | IsUnit z ∧ True}
+  have hU : #U = Nat.totient N := by
+    rw [hunits, filter_true, card_univ, ZMod.card_units_eq_totient]
+  have hB (hodd : Odd N) : Nat.totient N ≤
+      2 * #{z : ZMod N | IsUnit z ∧ Even (orderOf z) ∧ z ^ (orderOf z / 2) ≠ -1} := by
+    rw [hunits]
+    convert totient_le_two_mul_card_splitting hodd h1 hpp using 4 with u
+    simp [orderOf_units, ← Units.val_pow_eq_pow_val, Units.val_eq_neg_one]
+  have hcover : N ≤ #A + #U + 1 := by
+    calc N = #(univ : Finset (ZMod N)) := by rw [card_univ, ZMod.card]
+      _ ≤ #(A ∪ U ∪ {0}) := card_le_card fun z _ => by
+          by_cases hz : z = 0 <;> by_cases hu : IsUnit z <;> simp [A, U, hz, hu]
+      _ ≤ #A + #U + 1 := (card_union_le _ _).trans (by
+          rw [card_singleton]
+          exact Nat.add_le_add_right (card_union_le _ _) 1)
+  have hsplit : #{z : ZMod N | IsSplitting z} = #A +
+      #{z : ZMod N | IsUnit z ∧ Even (orderOf z) ∧ z ^ (orderOf z / 2) ≠ -1} := by
+    rw [← card_union_of_disjoint (disjoint_filter.mpr fun z _ h1 h2 => h1.2 h2.1), ← filter_or]
+    exact congrArg card (filter_congr fun _ _ => Iff.rfl)
+  rcases Nat.even_or_odd N with he | ho
+  · have := two_mul_totient_lt_of_even he (NeZero.ne N) hpp
+    omega
+  · have := hB ho
+    omega
+
+/-- **At least a sixth of the bases yield a factor.** For `N > 1` that is not a prime power and
+`N ≤ 2 ^ n`, at least a sixth of the `x < 2 ^ n` either have a gcd with `N` strictly between `1`
+and `N`, or are coprime to `N` with even order `r` modulo `N` and `x ^ (r / 2) ≠ -1`. -/
+theorem two_pow_le_six_mul_card_splitting {N n : ℕ} (h1 : 1 < N) (hpp : ¬ IsPrimePow N)
+    (hn : N ≤ 2 ^ n) :
+    2 ^ n ≤ 6 * #{x ∈ range (2 ^ n) | ((x : ℕ) : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨
+      Nat.Coprime x N ∧ Even (orderOf ((x : ℕ) : ZMod N)) ∧
+        ((x : ℕ) : ZMod N) ^ (orderOf ((x : ℕ) : ZMod N) / 2) ≠ -1} := by
+  classical
+  have : NeZero N := ⟨by omega⟩
+  set p : ℕ → Prop := fun x => IsSplitting (x : ZMod N)
+  have hp (x : ℕ) : p x ↔ (x : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨ Nat.Coprime x N ∧
+      Even (orderOf (x : ZMod N)) ∧ (x : ZMod N) ^ (orderOf (x : ZMod N) / 2) ≠ -1 := by
+    simp only [p, IsSplitting, ZMod.isUnit_iff_coprime]
+  have hblock (k : ℕ) : Nat.count p (k * N) = k * Nat.count p N := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [add_mul, one_mul, Nat.count_add, ih, add_mul, one_mul]
+      congr 2
+      funext j
+      simp [p, Nat.cast_add, Nat.cast_mul]
+  have hres : Nat.count p N = #{z : ZMod N | IsSplitting z} := by
+    rw [Nat.count_eq_card_filter_range]
+    refine card_bij (fun a _ => (a : ZMod N)) (fun a ha => ?_) (fun a ha b hb h => ?_)
+      (fun z hz => ⟨z.val, ?_, ZMod.natCast_zmod_val z⟩)
+    · simpa [p] using (mem_filter.mp ha).2
+    · rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt (mem_range.mp (mem_filter.mp ha).1),
+        Nat.mod_eq_of_lt (mem_range.mp (mem_filter.mp hb).1)] at h
+      exact h
+    · simpa [p, ZMod.val_lt] using hz
+  have hcount : (2 ^ n / N) * #{z : ZMod N | IsSplitting z} ≤
+      #{x ∈ range (2 ^ n) | ((x : ℕ) : ZMod N) ≠ 0 ∧ ¬ Nat.Coprime x N ∨ Nat.Coprime x N ∧
+        Even (orderOf ((x : ℕ) : ZMod N)) ∧
+          ((x : ℕ) : ZMod N) ^ (orderOf ((x : ℕ) : ZMod N) / 2) ≠ -1} := by
+    rw [← hres, ← hblock, filter_congr fun x _ => (hp x).symm, ← Nat.count_eq_card_filter_range]
+    exact Nat.count_monotone p (Nat.div_mul_le_self _ _)
+  have hhalf := sub_one_le_two_mul_card_isSplitting h1 hpp
+  have hq : 1 ≤ 2 ^ n / N := (Nat.le_div_iff_mul_le (by omega)).mpr (by omega)
+  have hlt : 2 ^ n < (2 ^ n / N + 1) * N := by
+    rw [add_mul, one_mul]
+    exact Nat.lt_div_mul_add (by omega)
+  have h3 : 3 ≤ N := by
+    rcases (show N = 2 ∨ 3 ≤ N by omega) with rfl | h3
+    · exact absurd Nat.prime_two.isPrimePow hpp
+    · exact h3
+  set q := 2 ^ n / N
+  set Z := #{z : ZMod N | IsSplitting z}
+  have hZ : N ≤ 2 * Z + 1 := by omega
+  have hZ1 : 1 ≤ Z := by omega
+  nlinarith [Nat.mul_le_mul_right N hq, Nat.mul_le_mul_left q hZ, Nat.mul_le_mul_left q hZ1]
 
 end Cslib.Quantum
