@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg
 import CslibFrontier.Foundations.FieldTheory.HilbertNullstellensatzAxGrothendieckAndArtinSchreier
-import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 import Mathlib.RingTheory.SimpleRing.Congr
 
 /-!
@@ -39,7 +38,7 @@ an ordinary `module` client (plain `import` only, zero `Real`, zero `Complex`, z
    real-closed field witness via `artin_schreier_exists_realClosure` on `ℚ` exercising all
    conjuncts of `frobenius_real_closed_div_alg_classification`, `brauerGroupRealClosedMulEquiv`,
    and `brauerGroupRealClosedMulEquiv_apply`.
-5. **100% `#guard_msgs #print axioms` audit** covering all `27` public declarations in
+5. **Reduced-axiom `#guard_msgs #print axioms` guards** on constructive declarations in
    `Cslib.Algebra.BrauerAndCentralSimple`.
 -/
 
@@ -442,7 +441,7 @@ example :
     frobenius_real_closed_div_alg_classification (R := E) (QuadraticAlgebra E (-1) 0),
     hHsimp, hHcent, brauerGroupRealClosedMulEquiv_apply (R := E)⟩
 
-/-! ### 5. Exhaustive `#print axioms` audit (`100%` of all `27` public declarations) -/
+/-! ### 5. Reduced-axiom `#print axioms` guards -/
 
 /--
 info: 'Cslib.Algebra.BrauerAndCentralSimple.IsDivisionRingProp'
@@ -452,185 +451,10 @@ does not depend on any axioms
 #print axioms IsDivisionRingProp
 
 /--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.wedderburn_csa_structure'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wedderburn_csa_structure
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.wedderburn_matrix_divAlg_unique'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms wedderburn_matrix_divAlg_unique
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.isSimpleRing_tensorProduct'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isSimpleRing_tensorProduct
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.isCentral_tensorProduct'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isCentral_tensorProduct
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.isAzumaya_iff_isCentralSimple'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isAzumaya_iff_isCentralSimple
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.csa_double_centralizer'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms csa_double_centralizer
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.csaDegree'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms csaDegree
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.csa_exists_maximal_subfield_eq_degree'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms csa_exists_maximal_subfield_eq_degree
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.csa_finrank_eq_sq'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms csa_finrank_eq_sq
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.csa_divAlg_split_of_subfield'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms csa_divAlg_split_of_subfield
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.brauerClass'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms brauerClass
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.instCommGroupBrauerGroup'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instCommGroupBrauerGroup
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.brauerGroup_ops_and_eq_one_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms brauerGroup_ops_and_eq_one_iff
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.quaternionAlgebra_csa_and_norm_mul'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quaternionAlgebra_csa_and_norm_mul
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.quaternionAlgebra_char_two_comm'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quaternionAlgebra_char_two_comm
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.quaternionAlgebra_four_way_dichotomy'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quaternionAlgebra_four_way_dichotomy
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.quaternionAlgebra_brauer_two_torsion_and_bilinear'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms quaternionAlgebra_brauer_two_torsion_and_bilinear
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.hamiltonRatQuat_brauer_ne_one'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hamiltonRatQuat_brauer_ne_one
-
-/--
 info: 'Cslib.Algebra.BrauerAndCentralSimple.albertBiquatForm'
 depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms albertBiquatForm
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.albert_biquaternion_division_iff'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms albert_biquaternion_division_iff
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.instSubsingletonBrauerGroupOfIsAlgClosed'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instSubsingletonBrauerGroupOfIsAlgClosed
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.instSubsingletonBrauerGroupOfFinite'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instSubsingletonBrauerGroupOfFinite
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.instFactNotSqNegOne'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms instFactNotSqNegOne
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.frobenius_real_closed_div_alg_classification'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms frobenius_real_closed_div_alg_classification
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.brauerGroupRealClosedMulEquiv'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms brauerGroupRealClosedMulEquiv
-
-/--
-info: 'Cslib.Algebra.BrauerAndCentralSimple.brauerGroupRealClosedMulEquiv_apply'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms brauerGroupRealClosedMulEquiv_apply
 
 end CslibFrontierTests.Foundations.Algebra.CentralSimpleAlgebrasBrauerGroupAndFrobeniusDivAlg

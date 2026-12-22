@@ -17,8 +17,7 @@ Exercises the core API of `CslibFrontier.Foundations.Geometry.Polyhedra`:
   `preimage_inter_isPolyhedron`) on a concrete tent function, plus a negative test showing a
   discontinuous step function is not PL;
 * piecewise-quadratic (PQ) closure rules (`mul_of_isPLOn`, `comp_isPLOn`) and finite degree-`≤ 2`
-  `MvPolynomial` cell-list decomposition, plus a negative test showing `x ↦ x^3` is not quadratic;
-* `#print axioms` guards on headline theorems.
+  `MvPolynomial` cell-list decomposition, plus a negative test showing `x ↦ x^3` is not quadratic.
 -/
 
 namespace CslibFrontierTests.Polyhedra
@@ -497,55 +496,5 @@ example : ¬IsQuadraticOn (fun x : Fin 1 → ℝ => (x 0) ^ 3) unitInterval1 := 
   rw [← heq₀, ← heq₁, ← heq₂, ← heq₃] at hsum_zero
   simp only [x₀, x₁, x₂, x₃] at hsum_zero
   norm_num at hsum_zero
-
-/-! ### Axiom guards -/
-
-/--
-info: 'Cslib.Polyhedra.isPolytope_iff_isHPolytope' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.isPolytope_iff_isHPolytope
-
-/--
-info: 'Cslib.Polyhedra.exists_common_refinement' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.exists_common_refinement
-
-/--
-info: 'Cslib.Polyhedra.exists_triangulation_compatible_with_subpolyhedra' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.exists_triangulation_compatible_with_subpolyhedra
-
-/--
-info: 'Cslib.Polyhedra.IsPLOn.comp' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.IsPLOn.comp
-
-/--
-info: 'Cslib.Polyhedra.IsPQOn.mul_of_isPLOn' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.IsPQOn.mul_of_isPLOn
-
-/--
-info: 'Cslib.Polyhedra.IsPQOn.comp_isPLOn' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.IsPQOn.comp_isPLOn
-
-/--
-info: 'Cslib.Polyhedra.IsPQOn.exists_cell_list_mvPolynomial_pi' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Polyhedra.IsPQOn.exists_cell_list_mvPolynomial_pi
 
 end CslibFrontierTests.Polyhedra

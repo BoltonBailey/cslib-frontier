@@ -31,5 +31,5 @@ sanitization). Keep this file under 4 KB (`scripts/check_hygiene.py`).
 - Name the security layer and any `Profile` restrictions upfront in declarations, docstrings, and
   PR descriptions (pairing restricted testers with a dummy-adversary witness where applicable), and
   verify every headline against
-  [uc-tcb-audit.md](../../../../manual/workflows/uc-tcb-audit.md) (including its local
-  `#print axioms` check).
+  [uc-tcb-audit.md](../../../../manual/workflows/uc-tcb-audit.md) (`lake exe check_axioms` covers
+  standard axioms; add `#print axioms` guards only for strict subsets).

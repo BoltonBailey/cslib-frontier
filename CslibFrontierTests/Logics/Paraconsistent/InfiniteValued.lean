@@ -62,14 +62,6 @@ info: 'Cslib.Logic.Paraconsistent.TruthValue.map_iff_of_injective' depends on ax
 #guard_msgs (whitespace := lax) in
 #print axioms map_iff_of_injective
 
-/--
-info: 'Cslib.Logic.Paraconsistent.TruthValue.card_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_eq
-
 end CslibFrontierTests.Logics.Paraconsistent.TruthValue
 end
 
@@ -183,29 +175,6 @@ example :
       (fun _ h => (LogicalMatrix.valid_truthValue _).mpr
         (h.of_injective (f := Empty.elim) fun x => isEmptyElim x))
       (by decide) (by simp [TruthValue.card_eq])
-
-/--
-info: 'Cslib.Logic.Paraconsistent.Formula.valid_iff_of_infinite' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms valid_iff_of_infinite
-
-/--
-info: 'Cslib.Logic.Paraconsistent.Formula.decidableValidNat' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms decidableValidNat
-
-/--
-info: 'Cslib.Logic.Paraconsistent.Formula.valid_ne_valid_of_infinite_finite' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms valid_ne_valid_of_infinite_finite
 
 end CslibFrontierTests.Logics.Paraconsistent.InfiniteValued
 end

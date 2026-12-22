@@ -41,44 +41,4 @@ example : IsPairwiseIndependentHash (hadamardHash (k := 0)) :=
 example : Fintype.card (Fin 3 → ZMod 2) < Fintype.card ({v : Fin 3 → ZMod 2 // v ≠ 0} → ZMod 2) :=
   card_seed_lt_card_output_hadamardHash (by decide)
 
-/--
-info: 'Cslib.Probability.isPairwiseIndependentHash_simplexHash' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPairwiseIndependentHash_simplexHash
-
-/--
-info: 'Cslib.Probability.mul_card_isLeadingOne' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms mul_card_isLeadingOne
-
-/--
-info: 'Cslib.Probability.isPairwiseIndependentHash_hadamardHash' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPairwiseIndependentHash_hadamardHash
-
-/--
-info: 'Cslib.Probability.card_filter_hadamardHash_pair_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_filter_hadamardHash_pair_eq
-
-/--
-info: 'Cslib.Probability.card_seed_lt_card_output_hadamardHash' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms card_seed_lt_card_output_hadamardHash
-
 end CslibFrontierTests.Probability.PairwiseIndependentHash.Hadamard

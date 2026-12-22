@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.SATCrossingSequence
-import Mathlib.Tactic.NormNum
 
 /-!
 # Client tests for crossing-sequence `SAT` and `1-SAT` `TISP` lower bounds
@@ -24,7 +23,6 @@ Exercises `CslibFrontier.Computability.Machines.Turing.MultiTape.CrossingSequenc
 * Concrete `SAT` and `UnitClauseSAT` separations at `δ = 1 / 100` (e.g., time `⌊n^(1989/1000)⌋₊`
   and space `⌊n^(1/100)⌋₊`), general `α + β < 2`, time `⌊n^(199/100)⌋₊` with polylogarithmic space,
   and the degenerate `t = 0, s = n²` case.
-* Axiom audits via `#guard_msgs (whitespace := lax) in #print axioms` on every headline theorem.
 -/
 
 set_option linter.privateModule false
@@ -116,37 +114,5 @@ example :
 example :
     SAT ∉ TISP encCNF (fun _ => 0) (fun n => n ^ 2) :=
   SAT_notMem_TISP_of_mul_littleO_sq_nat fun _ => ⟨1, fun n hn => by simp; nlinarith⟩
-
-/-! ### 4. Axiom audits on headline theorems -/
-
-/--
-info: 'Turing.MultiTapeTM.cutAndPaste_computes' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Turing.MultiTapeTM.cutAndPaste_computes
-
-/--
-info: 'Cslib.Complexity.SAT_time_space_quadratic_66' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.SAT_time_space_quadratic_66
-
-/--
-info: 'Cslib.Complexity.SAT_notMem_TISP_of_mul_littleO_sq' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.SAT_notMem_TISP_of_mul_littleO_sq
-
-/--
-info: 'Cslib.Complexity.SAT_notMem_TISP_sub_199_100' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.SAT_notMem_TISP_sub_199_100
-
-/--
-info: 'Cslib.Complexity.SAT_notMem_TISP_rpow_polylog' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Complexity.SAT_notMem_TISP_rpow_polylog
 
 end CslibFrontierTests.SATCrossingSequence

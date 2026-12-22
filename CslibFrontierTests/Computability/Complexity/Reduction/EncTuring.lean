@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Complexity.Reduction.EncTuring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 
 /-! # Tests for polynomial-time Turing reductions between general encoded functions -/
 
@@ -33,52 +32,5 @@ example : ComputableInPolyTime (fun q : ℚ => q + 1) encRat encRat := by
       (fun q q' hq' => by rw [List.mem_singleton.mp hq']; exact le_rfl)
       fun q => rfl
   exact hred.computableInPolyTime_of_decoder Decoder.rat ComputableInPolyTime.id'
-
-/--
-info: 'Cslib.Complexity.PolyTimeOracleProgram.substAnswersBits' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms PolyTimeOracleProgram.substAnswersBits
-
-/--
-info: 'Cslib.Complexity.CountingTuringReducible.trans' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CountingTuringReducible.trans
-
-/--
-info: 'Cslib.Complexity.EncTuringReducible.trans' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms EncTuringReducible.trans
-
-/--
-info: 'Cslib.Complexity.EncTuringReducible.of_batchRatBits' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms EncTuringReducible.of_batchRatBits
-
-/--
-info: 'Cslib.Complexity.encTuringReducible_iff_countingTuringReducible' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms encTuringReducible_iff_countingTuringReducible
-
-/--
-info: 'Cslib.Complexity.EncTuringReducible.computableInPolyTime_of_decoder' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms EncTuringReducible.computableInPolyTime_of_decoder
 
 end CslibFrontierTests.Computability.Complexity.Reduction.EncTuring

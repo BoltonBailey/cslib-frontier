@@ -16,7 +16,7 @@ Exercises the combinatoric affine-source and somewhere-condenser layers
 `SomewhereCondenser`), deterministic Berlekamp and Shoup irreducible polynomial construction
 (`Berlekamp`, `ShoupIrreducible`, `ShoupPolyTime`), the polynomial-time explicit `O(N ^ (4 / 5))`
 disperser `primeDisperserLanguage`, its `3.5 N - 15036 N ^ (4 / 5)` Boolean circuit size lower
-bound over `B₂`, and clean standard-axiom dependencies.
+bound over `B₂`.
 -/
 
 namespace CslibFrontierTests.LiAffineDisperser
@@ -285,25 +285,5 @@ example :
     by simpa only [slice_primeDisperserLanguage] using
       eventually_le_size_of_computes_primeDisperser,
     exists_mem_P_eventually_le_size_primeDisperser⟩
-
-/-- info: 'Cslib.AffineDisperser.Li.isAffineSomewhereCondenser_sCond' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.isAffineSomewhereCondenser_sCond
-
-/-- info: 'Cslib.AffineDisperser.Li.shoupIrreducibleBits_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.shoupIrreducibleBits_spec
-
-/-- info: 'Cslib.AffineDisperser.Li.isAffineDisperser_primeDisperser' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.isAffineDisperser_primeDisperser
-
-/--
-info: 'Cslib.AffineDisperser.Li.exists_mem_P_eventually_le_size_primeDisperser' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.AffineDisperser.Li.exists_mem_P_eventually_le_size_primeDisperser
 
 end CslibFrontierTests.LiAffineDisperser

@@ -10,11 +10,10 @@ module
 import CslibFrontier.Foundations.Algebra.HurwitzRadonCompositionAndPfisterForms
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
 
 /-!
-# Checked Witnesses and Axiom Guards for `HurwitzRadonCompositionAndPfisterForms`
+# Checked Witnesses for `HurwitzRadonCompositionAndPfisterForms`
 
 Exercises every public theorem in `Cslib.Algebra.HurwitzRadonPfister`:
 1. Exact Radon–Hurwitz values `ρ(1..32)` and higher powers of `2`, plus `radonHurwitzNum_spec`.
@@ -26,7 +25,6 @@ Exercises every public theorem in `Cslib.Algebra.HurwitzRadonPfister`:
 4. Pfister `2 ^ m`-square orthogonal similitude, product closure, sharp `16`-square rational vs.
    bilinear separation, general `m`-fold Pfister multiplicativity / inversion / universality, and
    exact Stufe classifications for finite fields (`1` and `2`), `ℚ` (`∞`), and `ℚ(√(-7))` (`4`).
-5. Standard-axiom `#guard_msgs` verification on all `17` public theorems.
 -/
 
 assert_not_exists Real
@@ -165,126 +163,5 @@ example : (⟨0, 1⟩ : RatSqrtNegSeven) ^ 2 = -7 ∧
    stufe_ratSqrtNegSeven_eq_four.right 3 (by decide),
    stufe_ratSqrtNegSeven_eq_four.right 2 (by decide),
    pfister_stufe_eq_two_pow stufe_ratSqrtNegSeven_eq_four.left stufe_ratSqrtNegSeven_eq_four.right⟩
-
-/-! ### 4. Standard-axiom guards for all 17 public theorems -/
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.radonHurwitzNum_spec' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms radonHurwitzNum_spec
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.hasSumSqComposition_of_isHurwitzSystem' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hasSumSqComposition_of_isHurwitzSystem
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.hasSumSqComposition_iff_isHurwitzSystem' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hasSumSqComposition_iff_isHurwitzSystem
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.exists_int_isHurwitzSystem' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_int_isHurwitzSystem
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.hasSumSqComposition_of_le_radonHurwitzNum'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hasSumSqComposition_of_le_radonHurwitzNum
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.radon_hurwitz_composition_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms radon_hurwitz_composition_iff
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.hurwitz_sum_of_squares_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hurwitz_sum_of_squares_iff
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.hasSumSqComposition_charTwo_and_detector'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hasSumSqComposition_charTwo_and_detector
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.pfister_orthogonal_similitude' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pfister_orthogonal_similitude
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.pfister_two_pow_sum_sq_mul' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pfister_two_pow_sum_sq_mul
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.sixteen_squares_rational_not_bilinear' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sixteen_squares_rational_not_bilinear
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.pfister_form_mul_and_universal' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pfister_form_mul_and_universal
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.pfister_stufe_eq_two_pow' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms pfister_stufe_eq_two_pow
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.stufe_finiteField_classification' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stufe_finiteField_classification
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.not_exists_isNegOneSumOfSquares_ordered_and_rat'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_exists_isNegOneSumOfSquares_ordered_and_rat
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.ratSqrtNegSeven_field_laws' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms ratSqrtNegSeven_field_laws
-
-/--
-info: 'Cslib.Algebra.HurwitzRadonPfister.stufe_ratSqrtNegSeven_eq_four' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms stufe_ratSqrtNegSeven_eq_four
 
 end CslibFrontierTests.Foundations.Algebra.HurwitzRadonCompositionAndPfisterForms

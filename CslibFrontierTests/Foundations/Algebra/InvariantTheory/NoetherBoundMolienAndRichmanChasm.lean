@@ -8,9 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Foundations.Algebra.InvariantTheory.NoetherBoundMolienAndRichmanChasm
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Checked Witnesses and Axiom Guards for `NoetherBoundMolienAndRichmanChasm`
@@ -24,9 +21,8 @@ Exercises:
 3. Molien's Hilbert-series theorem over `ℚ` (`S_3`, `A_4`, `n = 0`, and 2D `C_4` rotation), the
    `K`-valued positive-characteristic Molien trace identity over `ZMod 5`, and concrete `finrank`
    computations for `permRep`, `altRep`, and `cyclicDiagRep`.
-4. Standard-axiom `#guard_msgs` verification for the headline public declarations in
-   `Cslib.Algebra.InvariantTheory`, plus top-level `assert_not_exists Real` and
-   `assert_not_exists Complex`.
+4. Zero-axiom `#guard_msgs` guard on `Cslib.Algebra.InvariantTheory.esymmWeight`, plus top-level
+   `assert_not_exists Real` and `assert_not_exists Complex`.
 -/
 
 assert_not_exists Real
@@ -453,185 +449,10 @@ example :
   exact (finrank_homogInvariants_cyclicDiagRep (K := ZMod 5) (m := 4) (ζ := (2 : ZMod 5))
     (by decide) (by decide) ![1, 1] 2).trans (by decide)
 
-/-! ### 4. Standard-Axiom Guards for Headline Public Declarations -/
+/-! ### 4. Zero-Axiom Guard -/
 
 /-- info: 'Cslib.Algebra.InvariantTheory.esymmWeight' does not depend on any axioms -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Algebra.InvariantTheory.esymmWeight
-
-/-- info: 'Cslib.Algebra.InvariantTheory.isHomogeneous_iff_isWeightedHomogeneous_equiv'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.isHomogeneous_iff_isWeightedHomogeneous_equiv
-
-/-- info: 'Cslib.Algebra.InvariantTheory.discriminantPoly'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.discriminantPoly
-
-/-- info: 'Cslib.Algebra.InvariantTheory.discriminantPoly_eq_det_powerSum'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.discriminantPoly_eq_det_powerSum
-
-/-- info: 'Cslib.Algebra.InvariantTheory.discriminantPoly_mem_symSubalgebra_and_unique_elemSym'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.discriminantPoly_mem_symSubalgebra_and_unique_elemSym
-
-/-- info: 'Cslib.Algebra.InvariantTheory.polyAct'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.polyAct
-
-/-- info: 'Cslib.Algebra.InvariantTheory.polyAct_mul'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.polyAct_mul
-
-/-- info: 'Cslib.Algebra.InvariantTheory.invariantSubalgebra'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.invariantSubalgebra
-
-/-- info: 'Cslib.Algebra.InvariantTheory.mem_invariantSubalgebra_iff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.mem_invariantSubalgebra_iff
-
-/-- info: 'Cslib.Algebra.InvariantTheory.reynoldsOp'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.reynoldsOp
-
-/-- info: 'Cslib.Algebra.InvariantTheory.reynoldsOp_isReynoldsProjection'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.reynoldsOp_isReynoldsProjection
-
-/-- info: 'Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_totalDegree_le_card'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_totalDegree_le_card
-
-/-- info: 'Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_of_charZero'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_of_charZero
-
-/-- info: 'Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_of_card_lt_ringChar'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.invariantSubalgebra_eq_adjoin_of_card_lt_ringChar
-
-/-- info: 'Cslib.Algebra.InvariantTheory.exists_finset_adjoin_eq_invariantSubalgebra'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.exists_finset_adjoin_eq_invariantSubalgebra
-
-/-- info: 'Cslib.Algebra.InvariantTheory.richmanRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.richmanRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.polyAct_richmanRep_X'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.polyAct_richmanRep_X
-
-/-- info: 'Cslib.Algebra.InvariantTheory.richmanInvariant'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.richmanInvariant
-
-/-- info: 'Cslib.Algebra.InvariantTheory.richman_modular_noether_chasm'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.richman_modular_noether_chasm
-
-/-- info: 'Cslib.Algebra.InvariantTheory.richmanInvariant_two_eq'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.richmanInvariant_two_eq
-
-/-- info: 'Cslib.Algebra.InvariantTheory.richman_charTwo_two_not_adjoin_lt_two'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.richman_charTwo_two_not_adjoin_lt_two
-
-/-- info: 'Cslib.Algebra.InvariantTheory.homogInvariants'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.homogInvariants
-
-/-- info: 'Cslib.Algebra.InvariantTheory.instFiniteDimensionalHomogInvariants'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.instFiniteDimensionalHomogInvariants
-
-/-- info: 'Cslib.Algebra.InvariantTheory.molienDenom'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.molienDenom
-
-/-- info: 'Cslib.Algebra.InvariantTheory.molienSeriesCoeff'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.molienSeriesCoeff
-
-/-- info: 'Cslib.Algebra.InvariantTheory.molienDenom_mul_molienSeriesCoeff_eq_one_and_unique'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.molienDenom_mul_molienSeriesCoeff_eq_one_and_unique
-
-/-- info: 'Cslib.Algebra.InvariantTheory.molien_hilbert_series'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.molien_hilbert_series
-
-/-- info: 'Cslib.Algebra.InvariantTheory.molien_hilbert_series_of_card_ne_zero'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.molien_hilbert_series_of_card_ne_zero
-
-/-- info: 'Cslib.Algebra.InvariantTheory.permRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.permRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.polyAct_permRep_X'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.polyAct_permRep_X
-
-/-- info: 'Cslib.Algebra.InvariantTheory.altRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.altRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.cyclicDiagRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.cyclicDiagRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.polyAct_cyclicDiagRep_X'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.polyAct_cyclicDiagRep_X
-
-/-- info: 'Cslib.Algebra.InvariantTheory.finrank_homogInvariants_permRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.finrank_homogInvariants_permRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.finrank_homogInvariants_altRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.finrank_homogInvariants_altRep
-
-/-- info: 'Cslib.Algebra.InvariantTheory.finrank_homogInvariants_cyclicDiagRep'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.InvariantTheory.finrank_homogInvariants_cyclicDiagRep
 
 end CslibFrontierTests.Foundations.Algebra.InvariantTheory.NoetherBoundMolienAndRichmanChasm

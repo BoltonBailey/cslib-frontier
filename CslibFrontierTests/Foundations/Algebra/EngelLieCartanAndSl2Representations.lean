@@ -7,11 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.EngelLieCartanAndSl2Representations
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
-import Mathlib.Tactic.FinCases
 
 /-!
 # Smoke Tests and Axiom Audits for Engel, Lie, Cartan, and `sl_2` Representation Theory
@@ -23,7 +20,7 @@ non-nilpotent lower-triangular matrices over `AlgebraicClosure ℚ`, modular pri
 solvability criteria, semisimple `[L, L] = L` and simple-ideal decomposition, explicit
 `sl (Fin 2) ℚ` / `strictUpperTri ℚ 3` / `sl (Fin 3) (ZMod 3)` witnesses, `Sl2Rep`–`LieModule`
 bridge, Weyl/Hard Lefschetz/classification/Clebsch–Gordan, and `BoxPartition` equivalence +
-`q`-binomial unimodality), plus exhaustive `#print axioms` guards for all 34 public declarations.
+`q`-binomial unimodality), plus a zero-axiom `#print axioms` guard on `qBinomCoeff`.
 -/
 
 assert_not_exists Real
@@ -431,243 +428,12 @@ example :
   · intro i j hij; fin_cases i <;> fin_cases j <;> simp_all
   · intro i; fin_cases i <;> decide
 
-/-! ### 5. Exhaustive `#print axioms` guards for all 34 public declarations -/
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.strictUpperTri' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.strictUpperTri
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.engel_strictUpperTri_sharp' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.engel_strictUpperTri_sharp
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.engel_matrix_triangularization' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.engel_matrix_triangularization
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.lie_solvable_triangularization' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.lie_solvable_triangularization
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.modularShiftMat' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.modularShiftMat
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.modularDiagMat' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.modularDiagMat
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.modularDerivMat' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.modularDerivMat
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.modularMulMat' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.modularMulMat
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.lie_theorem_fails_every_prime_char' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.lie_theorem_fails_every_prime_char
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.cartan_matrix_solvable_iff_trace_eq_zero' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.cartan_matrix_solvable_iff_trace_eq_zero
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.cartan_isSolvable_iff_killingForm_eq_zero' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.cartan_isSolvable_iff_killingForm_eq_zero
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.semisimple_derivedSeries_one_eq_top_and_decomp' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.semisimple_derivedSeries_one_eq_top_and_decomp
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2BasisE' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2BasisE
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2BasisF' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2BasisF
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2BasisH' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2BasisH
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.cartan_sl2_heisenberg_and_sl3_charThree_witnesses' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.cartan_sl2_heisenberg_and_sl3_charThree_witnesses
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.weightSpace' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.weightSpace
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.IsSubrep' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.IsSubrep
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.toLieHom' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.toLieHom
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.ofLieHom' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.ofLieHom
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.equivLieHom' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.equivLieHom
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.ofLieModule' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.ofLieModule
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.Sl2Rep.isSubrep_ofLieModule_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.Sl2Rep.isSubrep_ofLieModule_iff
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2StdRep' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2StdRep
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2StdRep_E_apply' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2StdRep_E_apply
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2StdRep_F_apply' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2StdRep_F_apply
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2StdRep_H_apply' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2StdRep_H_apply
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2StdRep_irred_and_weights' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2StdRep_irred_and_weights
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2Rep_weyl_lefschetz_and_classification' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2Rep_weyl_lefschetz_and_classification
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sl2_clebsch_gordan_decomposition' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sl2_clebsch_gordan_decomposition
+/-! ### 5. Zero-axiom `#print axioms` guard -/
 
 /--
 info: 'Cslib.Algebra.LieAndSl2.qBinomCoeff' does not depend on any axioms
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms Cslib.Algebra.LieAndSl2.qBinomCoeff
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.BoxPartition' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.BoxPartition
-
-/--
-info: 'Cslib.Algebra.LieAndSl2.sylvester_stanley_qBinomCoeff_unimodal' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Algebra.LieAndSl2.sylvester_stanley_qBinomCoeff_unimodal
 
 end Cslib.Algebra.LieAndSl2.Tests

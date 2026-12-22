@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BareissPSD
-import Mathlib.Tactic.FinCases
 
 /-! # Tests for Exact Integer Bareiss PSD Verification -/
 
@@ -43,19 +42,5 @@ example :
     bareissMaxEntry A (fun _ => false) 1 2 ≤ bareissEntryBound 2 2 :=
   bareissMaxEntry_le (A := !![2, -1; -1, 2]) (K := 2) (by decide)
     (fun i j => by fin_cases i <;> fin_cases j <;> decide)
-
-/--
-info: 'Cslib.Matrix.bareissIsPSD_iff_posSemidef'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Matrix.bareissIsPSD_iff_posSemidef
-
-/--
-info: 'Cslib.Matrix.bareissMaxEntry_le'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Matrix.bareissMaxEntry_le
 
 end CslibFrontierTests.Foundations.LinearAlgebra.Matrix.BareissPSD

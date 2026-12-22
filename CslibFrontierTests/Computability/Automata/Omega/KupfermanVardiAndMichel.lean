@@ -18,8 +18,7 @@ set_option linter.privateModule false
 # Tests for `KupfermanVardiAndMichel`
 
 Concrete non-vacuous witnesses, boundary regimes (`Empty` state space, infinite alphabet `ℕ`,
-`n = 0`, `n = 2`, `n = 3`, `m = 4`), `assert_not_exists Complex` verification, and `#print axioms`
-audits for every public theorem in
+`n = 0`, `n = 2`, `n = 3`, `m = 4`), and `assert_not_exists Complex` verification for
 `CslibFrontier.Computability.Automata.Omega.KupfermanVardiAndMichel`.
 -/
 
@@ -175,63 +174,5 @@ example :
     ∀ (Q : Type) [Fintype Q] (B : NA.Buchi Q (Option (Fin 0))),
       language B = (language (michelNBA 0))ᶜ → 1 ≤ Fintype.card Q :=
   buchi_complementation_tight_pincer 0
-
-/-! ### Standard-axiom audits (`#print axioms`) on every public theorem -/
-
-/--
-info: 'Cslib.Automata.Omega.card_kvState' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.card_kvState
-
-/--
-info: 'Cslib.Automata.NA.Buchi.kvComplement_language_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.NA.Buchi.kvComplement_language_eq
-
-/--
-info: 'Cslib.ωLanguage.IsRegular.compl_kv' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ωLanguage.IsRegular.compl_kv
-
-/--
-info: 'Cslib.Automata.NA.Buchi.language_eq_iff_lasso' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.NA.Buchi.language_eq_iff_lasso
-
-/--
-info: 'Cslib.Automata.Omega.michelPermWord_mem_compl' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.michelPermWord_mem_compl
-
-/--
-info: 'Cslib.Automata.Omega.michel_complement_card_ge_factorial' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.michel_complement_card_ge_factorial
-
-/--
-info: 'Cslib.Automata.Omega.exists_fin_nba_complement_ge_pred_factorial' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.exists_fin_nba_complement_ge_pred_factorial
-
-/--
-info: 'Cslib.Automata.Omega.buchi_complementation_tight_pincer' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Automata.Omega.buchi_complementation_tight_pincer
 
 end CslibFrontierTests.KupfermanVardiAndMichel

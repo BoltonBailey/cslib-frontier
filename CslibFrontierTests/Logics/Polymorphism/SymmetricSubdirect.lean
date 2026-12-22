@@ -7,9 +7,6 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Logics.Polymorphism.SymmetricAbsorption
-import CslibFrontier.Logics.Polymorphism.SymmetricAlgebra
 import CslibFrontier.Logics.Polymorphism.SymmetricSubdirect
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Fin
@@ -19,7 +16,6 @@ import Mathlib.Tactic.FinCases
 
 /-! # Tests for symmetric algebras, absorption, and subdirect products -/
 
-set_option linter.hashCommand false
 set_option linter.privateModule false
 
 /-! ## Logics/Polymorphism/SymmetricAlgebra.lean -/
@@ -522,41 +518,6 @@ example :
     cong_prod_simple_eq_proj tourAlg_isAbsFree23 tourAlg_isSimple tourAlg_isAbsFree23
       tourAlg_isSimple,
     chinese_remainder_surj (tourAlg_isAbsFree23.prod tourAlg_isAbsFree23)⟩
-
-/--
-info: 'Cslib.Logic.Polymorphism.helly2_ternary_absorbing' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.Polymorphism.helly2_ternary_absorbing
-
-/--
-info: 'Cslib.Logic.Polymorphism.diag_inter_nonempty_of_abs3' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.Polymorphism.diag_inter_nonempty_of_abs3
-
-/--
-info: 'Cslib.Logic.Polymorphism.cong_pi_simple_eq_proj' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.Polymorphism.cong_pi_simple_eq_proj
-
-/--
-info: 'Cslib.Logic.Polymorphism.subdirect_pi_simple_mem_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.Polymorphism.subdirect_pi_simple_mem_iff
-
-/--
-info: 'Cslib.Logic.Polymorphism.chinese_remainder_surj' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.Polymorphism.chinese_remainder_surj
 
 end CslibFrontierTests.Logics.Polymorphism.SymmetricSubdirect
 end

@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound
-import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
-# Witness and Axiom Tests for Sylvester / Brown–Liang / van Vliet Bin Packing Lower Bounds
+# Witness Tests for Sylvester / Brown–Liang / van Vliet Bin Packing Lower Bounds
 
 Strict `module`-mode, zero-export companion test suite for
 `CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound` verifying:
@@ -33,8 +30,7 @@ Strict `module`-mode, zero-export companion test suite for
 6. Concrete non-vacuous `RandStrategy` witnesses (`ffSplitMixture5` achieving tight expected
    ratio `4 / 3` on `binPackingProblem 5`, and `ffNewBinMixture` instantiating every
    `RandStrategy.not_isCompetitive_*` Yao-minimax lower bound).
-7. Direct instantiations of every canonical-capacity `OnlinePacker` headline theorem and
-   `#guard_msgs (whitespace := lax) in #print axioms` audits confirming strictly standard axioms.
+7. Direct instantiations of every canonical-capacity `OnlinePacker` headline theorem.
 -/
 
 set_option linter.privateModule false
@@ -605,190 +601,5 @@ private theorem witness_van_vliet_six_violation :
       (∀ Q' : List (List ℕ), IsPacking 10650056950805 l Q' → Q.length ≤ Q'.length) ∧
       15401474 * Q.length + 100 < 10000000 * ((firstFitPacker 10650056950805).run l).length :=
   (firstFitPacker 10650056950805).exists_ratio_violation_van_vliet_six_phase (by decide) 100
-
-/-! ### 8. Axiom Audits on All Public Headline Theorems -/
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_optimal_sylvester_lower_bound'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_optimal_sylvester_lower_bound
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_optimal_sylvester_of_ge_cap'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_optimal_sylvester_of_ge_cap
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.yao_lower_bound_from_sylvester'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.yao_lower_bound_from_sylvester
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.brown_liang_lower_bound'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.brown_liang_lower_bound
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_ratio_violation_gt_1536'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_ratio_violation_gt_1536
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.van_vliet_lower_bound'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.van_vliet_lower_bound
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_ratio_violation_gt_15401'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_ratio_violation_gt_15401
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.van_vliet_six_phase_lower_bound'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.van_vliet_six_phase_lower_bound
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_ratio_violation_van_vliet_six_phase'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_ratio_violation_van_vliet_six_phase
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.exists_ratio_violation_gt_15401474'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.exists_ratio_violation_gt_15401474
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.brown_liang_lower_bound_of_ge'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.brown_liang_lower_bound_of_ge
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.van_vliet_lower_bound_of_ge'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.van_vliet_lower_bound_of_ge
-
-set_option linter.hashCommand false in
-/--
-info: 'Cslib.Algorithms.Lean.BinPacking.OnlinePacker.toDetStrategy_cost' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms OnlinePacker.toDetStrategy_cost
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.toOnlinePacker_run_length'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.toOnlinePacker_run_length
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.exists_validSchedule_of_isPacking'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_validSchedule_of_isPacking
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.firstFitPacker_toDetStrategy_isCompetitive_two'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms firstFitPacker_toDetStrategy_isCompetitive_two
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.exists_ratio_violation_gt_1536'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.exists_ratio_violation_gt_1536
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.exists_ratio_violation_gt_15401'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.exists_ratio_violation_gt_15401
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.exists_ratio_violation_gt_15401474'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.exists_ratio_violation_gt_15401474
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.exists_ratio_violation_gt_15401_of_ge'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.exists_ratio_violation_gt_15401_of_ge
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.not_isCompetitive_one_of_ge_three'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.not_isCompetitive_one_of_ge_three
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.DetStrategy.not_isCompetitive_one'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms DetStrategy.not_isCompetitive_one
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_sylvester'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_of_lt_sylvester
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_sylvester_of_ge_cap'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_sylvester_of_ge_cap
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_twoPhase'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_of_lt_twoPhase
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_one_of_ge_three'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_one_of_ge_three
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_1536'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_gt_1536
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_gt_15401
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401474'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_gt_15401474
-
-set_option linter.hashCommand false in
-/-- info: 'Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401_of_ge'
-depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms RandStrategy.not_isCompetitive_gt_15401_of_ge
 
 end CslibFrontierTests.Algorithms.Lean.BinPacking.VanVlietLowerBound

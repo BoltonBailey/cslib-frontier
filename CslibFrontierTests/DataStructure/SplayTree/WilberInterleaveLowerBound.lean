@@ -10,7 +10,7 @@ module
 import CslibFrontier.DataStructure.SplayTree.WilberInterleaveLowerBound
 
 /-!
-# Regression Witnesses and Axiom Guards for `WilberInterleaveLowerBound`
+# Regression Witnesses for `WilberInterleaveLowerBound`
 
 Concrete binder-free witnesses exercising the public API of
 `CslibFrontier.DataStructure.SplayTree.WilberInterleaveLowerBound`:
@@ -22,7 +22,7 @@ Concrete binder-free witnesses exercising the public API of
    `dynBST_bitRev_lower_bound_and_range_linear` (including the strict separation `127 < 130` at
    `k = 6`).
 4. Strictly zero-`Real` / zero-`Complex` guards (`assert_not_exists Real`,
-   `assert_not_exists Complex`) and `#print axioms` guards on every exported `public theorem`.
+   `assert_not_exists Complex`).
 -/
 
 assert_not_exists Real
@@ -110,26 +110,5 @@ example :
     (∃ (t₀ : BinaryTree ℕ) (e : TouchedExecution t₀ (List.range 64)),
       Ordered t₀ ∧ elements t₀ = Finset.range 64 ∧ e.cost = 127) :=
   dynBST_bitRev_lower_bound_and_range_linear (k := 6) (by decide)
-
-/--
-info: 'Cslib.DataStructure.SplayTree.wilberFirst_le_staticBSTCost' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.SplayTree.wilberFirst_le_staticBSTCost
-
-/--
-info: 'Cslib.DataStructure.SplayTree.bitRevSeq_exact_interleave_and_optStatic' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.SplayTree.bitRevSeq_exact_interleave_and_optStatic
-
-/--
-info: 'Cslib.DataStructure.SplayTree.dynBST_bitRev_lower_bound_and_range_linear' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.DataStructure.SplayTree.dynBST_bitRev_lower_bound_and_range_linear
 
 end CslibFrontierTests.DataStructure.SplayTree.WilberInterleaveLowerBound

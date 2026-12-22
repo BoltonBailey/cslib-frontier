@@ -45,13 +45,6 @@ private def contrapositionCert : Array LRAT.IntAction := #[
 theorem contraposition : ∀ p q : Prop, (p → q) → ¬q → ¬p := by
   lrat_tauto using contrapositionCert
 
-/--
-info: 'CslibFrontierTests.LRATTautoTactic.contraposition' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms contraposition
-
 /-- The atoms may be any propositions, here those of the local context. -/
 example (a b : Prop) : (a → b) → ¬b → ¬a := by
   lrat_tauto using contrapositionCert
@@ -131,13 +124,6 @@ private def iffCert : Array LRAT.IntAction := #[
 theorem iffGoal : ∀ (n y : ℕ) (f : ℕ → ℕ),
     (n < 3 ↔ f n = y) → ¬f n = y → (3 > n → False) ∧ True ∨ False := by
   lrat_tauto using iffCert
-
-/--
-info: 'CslibFrontierTests.LRATTautoTactic.iffGoal' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms iffGoal
 
 -- The goal has two atoms, and `¬`, `↔` and `True` are encoded with `imp` and `and`.
 /--
@@ -313,13 +299,6 @@ theorem pigeonhole : ∀ p : Fin 4 → Fin 3 → Prop,
 theorem contraposition_solved : ∀ p q : Prop, (p → q) → ¬q → ¬p := by
   lrat_tauto
 
-/--
-info: 'CslibFrontierTests.LRATTautoTactic.contraposition_solved' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms contraposition_solved
-
 /-- The goal of `iffGoal`, with its compound atoms. -/
 example : ∀ (n y : ℕ) (f : ℕ → ℕ),
     (n < 3 ↔ f n = y) → ¬f n = y → (3 > n → False) ∧ True ∨ False := by
@@ -383,13 +362,6 @@ example : ∀ n : ℕ, 0 + n = n := by
 /-- Modus ponens and modus tollens from the context. -/
 theorem hyps_solved (p q r : Prop) (hpq : p → q) (hqr : q → r) (hnr : ¬r) : ¬p := by
   lrat_tauto
-
-/--
-info: 'CslibFrontierTests.LRATTautoTactic.hyps_solved' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hyps_solved
 
 /-- The hypotheses are used with the goal's own premises, over shared atoms. -/
 example (p q r : Prop) (h : p ∨ q) (hp : p → r) : (q → r) → r := by

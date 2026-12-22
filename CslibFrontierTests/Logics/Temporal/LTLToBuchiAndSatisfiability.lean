@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 -- upstream: local-only (tests)
--- module: exempt (kernel decide reduction and #print axioms audits)
+-- module: exempt (kernel decide reduction)
 
 import CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability
 
@@ -15,8 +15,8 @@ import CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability
 Computable `decide` evaluations of `decideLTLSat`, `decideLTLValid`, and
 `KripkeStructure.decideModels` (including `AP = Empty` and infinite `AP = ℕ`), concrete
 non-vacuous witnesses for Fischer–Ladner closure, Vardi–Wolper compilation, Sistla–Clarke small
-lassos, Lamport stuttering invariance, and Wolper's separation, `assert_not_exists Complex`
-verification, and `#print axioms` audits for every public theorem in
+lassos, Lamport stuttering invariance, and Wolper's separation, and `assert_not_exists Complex`
+verification for
 `CslibFrontier.Logics.Temporal.LTLToBuchiAndSatisfiability`.
 -/
 
@@ -200,77 +200,5 @@ example :
 example :
     (evenPosTrue ()).IsRegular ∧ ¬ ∃ φ : Formula Unit, φ.omegaLang = evenPosTrue () :=
   ⟨(wolper_evenPosTrue_not_ltl_definable ()).2.1, (wolper_evenPosTrue_not_ltl_definable ()).2.2⟩
-
-/-! ### Standard-axiom audits (`#print axioms`) on every public theorem -/
-
-/--
-info: 'Cslib.Logic.LTL.Formula.models_derived_and_until_unfold' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.Formula.models_derived_and_until_unfold
-
-/--
-info: 'Cslib.Logic.LTL.Formula.card_flClosure_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.Formula.card_flClosure_le
-
-/--
-info: 'Cslib.Logic.LTL.ltlToBuchi_omegaLang_and_card' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.ltlToBuchi_omegaLang_and_card
-
-/--
-info: 'Cslib.Logic.LTL.satisfiable_iff_small_lasso' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.satisfiable_iff_small_lasso
-
-/--
-info: 'Cslib.Logic.LTL.decideLTLSat_and_Valid_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.decideLTLSat_and_Valid_iff
-
-/--
-info: 'Cslib.Logic.LTL.KripkeStructure.decideModels_eq_true_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.KripkeStructure.decideModels_eq_true_iff
-
-/--
-info: 'Cslib.Logic.LTL.Formula.models_iff_of_stutterEquiv' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.Formula.models_iff_of_stutterEquiv
-
-/--
-info: 'Cslib.Logic.LTL.strictlyAlternating_separates_nextFree' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.strictlyAlternating_separates_nextFree
-
-/--
-info: 'Cslib.Logic.LTL.models_puncturedWord_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.models_puncturedWord_iff
-
-/--
-info: 'Cslib.Logic.LTL.wolper_evenPosTrue_not_ltl_definable' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Logic.LTL.wolper_evenPosTrue_not_ltl_definable
 
 end CslibFrontierTests.LTLToBuchiAndSatisfiability

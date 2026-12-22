@@ -8,21 +8,13 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Algebra.MvPolynomial.WarrenAndZeroPatterns
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Data.Rat.Init
-import Mathlib.Tactic.Linarith
 
 /-!
 # Multivariate polynomial fewnomial, trinomial, and Warren zero-pattern tests
 
-Consolidated tests and axiom audits for fewnomial circuits, trinomials, and Warren zero-pattern
+Consolidated tests for fewnomial circuits, trinomials, and Warren zero-pattern
 bounds.
 -/
 
@@ -246,69 +238,6 @@ example :
   obtain ⟨P₅, hP₅s, _, _, hP₅c⟩ := exists_mvPolyTrinomialSys_nondegPosZeros_eq 5 (by omega)
   refine ⟨by simp [drrsTrinomialSys], hZb_ge, hZb_le, hZt_ge, hZt_le, hdrrs5,
     ⟨P₄, hP₄s, by simpa using hP₄c⟩, ⟨P₅, hP₅s, by simpa using hP₅c⟩⟩
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_zeros_galeLogMaster_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_zeros_galeLogMaster_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialSimplex_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_fewnomialCircuit_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_mvPolyCircuit_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.exists_mvPolyCircuit_nondegPosZeros_eq
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_zeros_betaTrinomial_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_zeros_betaTrinomial_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.ncard_nondegPosZeros_bivariateTrinomials_le
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.drrsTrinomialSys_nondegPosZeros_eq_five
-
-/--
-info: 'Cslib.ForMathlib.MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.ForMathlib.MvPolynomial.exists_mvPolyTrinomialSys_nondegPosZeros_eq
 
 end CslibFrontierTests.Foundations.Algebra.MvPolynomial.FewnomialCircuitsAndTrinomials
 

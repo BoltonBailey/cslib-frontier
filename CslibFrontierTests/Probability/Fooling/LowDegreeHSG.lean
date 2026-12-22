@@ -10,15 +10,8 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PolyTime.BitString.LowDegreeHSG
 import CslibFrontier.Probability.Fooling.LowDegreeHSG
-import CslibFrontier.Probability.Fooling.LowDegreeHSG.F2HSG
-import CslibFrontier.Probability.Fooling.LowDegreeHSG.LargeFieldHSG
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Probability.ProbabilityMassFunction.Monad
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -35,7 +28,6 @@ Exercises the public API of `CslibFrontier.Probability.Fooling.LowDegreeHSG` (pl
   `11 ^ 105 < 3 ^ 300`).
 * Small-`n` concrete polynomial smoke checks (explicitly small-`n` API sanity checks where seed
   length exceeds `n`, not nontrivial-seed witnesses).
-* Standard-axiom audits (`propext`, `Classical.choice`, `Quot.sound`) on every headline theorem.
 -/
 
 namespace CslibFrontierTests.Probability.Fooling.LowDegreeHSG
@@ -249,99 +241,6 @@ example :
     rw [ZMod.card]
     norm_num
   exact hval.symm.le.trans hdens
-
-/-! ### 4. Standard-Axiom Audits -/
-
-/--
-info: 'Cslib.BitString.card_filter_lowDegree_ne_zero_ge' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.card_filter_lowDegree_ne_zero_ge
-
-/--
-info: 'Cslib.BitString.exists_lowDegree_density_le' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_lowDegree_density_le
-
-/--
-info: 'Cslib.BitString.prob_pos_iterState_le' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.prob_pos_iterState_le
-
-/--
-info: 'Cslib.BitString.linearCombGen_density_ge' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.linearCombGen_density_ge
-
-/--
-info: 'Cslib.BitString.f2LowDegreeHSG_density_ge' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.f2LowDegreeHSG_density_ge
-
-/--
-info: 'Cslib.BitString.exists_f2_lowDegree_hitting_point' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.exists_f2_lowDegree_hitting_point
-
-/--
-info: 'Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn
-
-/--
-info: 'Cslib.BitString.f2LowDegreeHSGWord_polyTime' depends on axioms: [propext, Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BitString.f2LowDegreeHSGWord_polyTime
-
-/--
-info: 'Cslib.Circuits.Arithmetic.exists_largeField_density_le' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Arithmetic.exists_largeField_density_le
-
-/--
-info: 'Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge
-
-/--
-info: 'Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg
-
-/--
-info: 'Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet' depends on axioms:
- [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet
-
-/--
-info: 'Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow' depends on axioms: [propext,
- Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow
 
 end CslibFrontierTests.Probability.Fooling.LowDegreeHSG
 

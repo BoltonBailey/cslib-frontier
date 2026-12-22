@@ -1,24 +1,9 @@
-import CslibFrontier.Crypto.Computational.LWE.NormalForm
 import CslibFrontier.Crypto.Computational.LWE.NormalForm.Concrete
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 
 namespace CslibFrontierTests.Crypto.LWENormalSearchToDecisionAndLPN
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeLWE
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.decisionNormalForm' depends on axioms: [propext, Classical.choice,
-Quot.sound]
--/
-#guard_msgs in
-#print axioms decisionNormalForm
-
-/--
-info: 'Cslib.Crypto.PrimeLWE.searchNormalForm' depends on axioms: [propext, Classical.choice,
-Quot.sound]
--/
-#guard_msgs in
-#print axioms searchNormalForm
 
 /-- Boundary example for decisionNormalForm: zero dims and zero samples -/
 example {noise : PMF (ZMod 2)} (adversary : List Bool → ProbComp Bool) :

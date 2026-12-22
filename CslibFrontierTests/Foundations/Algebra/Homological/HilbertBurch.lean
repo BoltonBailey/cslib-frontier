@@ -12,7 +12,7 @@ import Mathlib.Algebra.EuclideanDomain.Int
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 
 /-!
-# Checked Witnesses and Axiom Guards for `HilbertBurch`
+# Checked Witnesses for `HilbertBurch`
 
 Exercises every public theorem and definition in `Cslib.Algebra.Homological.HilbertBurch`:
 
@@ -24,8 +24,7 @@ Exercises every public theorem and definition in `Cslib.Algebra.Homological.Hilb
    `hilbertBurch_converse_ufd_and_unitMinor` at `a = 3` and retaining all 4 conjuncts.
 3. Affine twisted cubic resolution over `ZMod 2` and `ℚ`, plus depth-`1` sharpness witness over
    `ℤ[X₀, X₁]`.
-4. Standard-axiom `#guard_msgs` verification for all `8` public declarations, plus top-level
-   `assert_not_exists Real` and `assert_not_exists Complex`.
+4. Top-level `assert_not_exists Real` and `assert_not_exists Complex`.
 -/
 
 assert_not_exists Real
@@ -179,63 +178,5 @@ example :
   have hsh := (hilbertBurch_twistedCubic_and_sharpness ℚ).right
   exact ⟨⟨h2.left, hex.left, hex.right.left⟩,
     ⟨hsh.right.right.right.left, hsh.right.right.right.right⟩⟩
-
-/-! ### Standard-axiom guards for all `8` public declarations -/
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurchMinor' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurchMinor
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurchIdeal' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurchIdeal
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurchMap' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurchMap
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.IsRegSeqTwo' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms IsRegSeqTwo
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurch_syzygy_adjugate_and_injective' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurch_syzygy_adjugate_and_injective
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurch_resolution_exact' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurch_resolution_exact
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurch_converse_ufd_and_unitMinor' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurch_converse_ufd_and_unitMinor
-
-/--
-info: 'Cslib.Algebra.Homological.HilbertBurch.hilbertBurch_twistedCubic_and_sharpness' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms hilbertBurch_twistedCubic_and_sharpness
 
 end CslibFrontierTests.Foundations.Algebra.Homological.HilbertBurch

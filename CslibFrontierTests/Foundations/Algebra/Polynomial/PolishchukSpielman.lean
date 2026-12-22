@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.PolishchukSpielman
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import Mathlib.Data.Rat.Defs
 
 /-!
-# Client tests and axiom guards for the Polishchuk–Spielman bivariate low-degree theorem
+# Client tests for the Polishchuk–Spielman bivariate low-degree theorem
 
 Strict `module` client using ordinary `import` (no `import all`, no `native_decide`) verifying:
 * non-vacuous concrete corrupted-row witness over `ℚ` (`7 × 7` grid, `d₁ = d₂ = 1`, `e₁ = 1`,
@@ -25,8 +24,7 @@ Strict `module` client using ordinary `import` (no `import all`, no `native_deci
 * exact characteristic-`2` instantiation over `Cslib.BinaryField 4` (`16 × 16` full grid,
   `d₁ = d₂ = 4`, `e₁ = e₂ = 3`, `#B * (d₁ + e₁) + #A * (d₂ + e₂) = 224 < 256`; concrete
   corrupted-row witness at `d₁ = d₂ = 3`, `e₁ = e₂ = 4`, `#E = 16 < 25`; and concrete
-  simultaneously corrupted row+column witness at `d₁ = d₂ = 1`, `e₁ = e₂ = 5`, `#E = 30 < 36`),
-* standard-3 axiom ceiling (`[propext, Classical.choice, Quot.sound]`) on all headline theorems.
+  simultaneously corrupted row+column witness at `d₁ = d₂ = 1`, `e₁ = e₂ = 5`, `#E = 30 < 36`).
 -/
 
 public section
@@ -286,47 +284,5 @@ example :
           Nat.add_le_add Finset.card_image_le Finset.card_image_le
       _ = 30 := by rw [hcard_erase]
   omega
-
-/-! ### Axiom ceiling checks (`propext`, `Classical.choice`, `Quot.sound`) -/
-
-/-- info: 'Polynomial.Bivariate.exists_bivariate_of_rowCol_disagree_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_bivariate_of_rowCol_disagree_lt
-
-/-- info: 'Polynomial.Bivariate.card_badRows_mul_add_card_badCols_mul_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_badRows_mul_add_card_badCols_mul_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.card_badRows_mul_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_badRows_mul_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.card_badCols_mul_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_badCols_mul_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.card_gridRowDisagree_mul_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_gridRowDisagree_mul_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.card_gridColDisagree_mul_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_gridColDisagree_mul_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.card_gridDisagree_mul_min_le_card_rowColDisagree' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms card_gridDisagree_mul_min_le_card_rowColDisagree
-
-/-- info: 'Polynomial.Bivariate.eq_of_card_badRows_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms eq_of_card_badRows_le
-
-/-- info: 'Polynomial.Bivariate.eq_of_card_badCols_le' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms eq_of_card_badCols_le
-
-/-- info: 'Polynomial.Bivariate.exists_unique_bivariate_of_rowCol_disagree_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_unique_bivariate_of_rowCol_disagree_lt
 
 end CslibFrontierTests.PolishchukSpielman

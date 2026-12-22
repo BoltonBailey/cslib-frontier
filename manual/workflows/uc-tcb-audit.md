@@ -405,20 +405,23 @@ scripts/build.sh --wfail --iofail CslibFrontier.Crypto.Protocols.UC.Construction
 **Expected result:** exit status `0` with no warnings. On missing cache artifacts, restore the build
 cache via [Get oriented and build](getting-started.md) and retry.
 
-2. **Print the axioms of a headline theorem** (substitute your module and theorem name):
+2. **Run the incremental axiom audit on the target module** (substitute your module name):
 
 ```bash
-lake env lean --stdin <<'EOF'
-import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
-#print axioms Cslib.Crypto.Protocols.UC.dh_emulatesOn_admissible_of_ddh
-EOF
+lake exe check_axioms --module CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 ```
 
-**Expected result:** only Lean's three standard axioms, with no sorry or custom axioms:
+**Expected result:** exit status `0`, confirming every exported and private declaration in the
+module (and its `CslibFrontier` dependencies) depends only on Lean's three standard axioms
+(`propext`, `Classical.choice`, `Quot.sound`), with no `sorry` or custom axioms:
 
 ```text
-'Cslib.Crypto.Protocols.UC.dh_emulatesOn_admissible_of_ddh' depends on axioms: [propext, Classical.choice, Quot.sound]
+Axiom audit passed (incremental, 1 requested): ...
 ```
+
+Do not check in `#guard_msgs in #print axioms` tests asserting the standard three axioms—CI runs
+`lake exe check_axioms` across the entire library. Add `#print axioms` guards only for results
+intentionally restricted to a strict subset (such as choice-free theorems).
 
 3. **List registered hardness assumptions and their dependent theorems:**
 
