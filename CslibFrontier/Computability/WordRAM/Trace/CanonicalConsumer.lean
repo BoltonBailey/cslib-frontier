@@ -33,6 +33,7 @@ junction equates all three.
 * `orderedConsumers`: all argument slots gate by gate, followed by the designated outputs.
 * `consumerOrder`: the position of each consumer in `orderedConsumers`.
 * `consumerLayout`: consecutive source, table and raw pair regions from a base address.
+* `nativeLayout` (definitions only): the source, consumer and checker pin bases.
 * `packedPairBase`: the packed pair output immediately after the raw pair region.
 * `circuitKind`: the local check at each vertex of the circuit's checker graph.
 
@@ -115,6 +116,24 @@ theorem consumerLayout_wireCount (base : ℕ) :
 
 /-- One check for each input, gate, output and ordered consumer junction. -/
 abbrev checkerVertexCount : ℕ := n + c.size + o + (orderedConsumers c).length
+
+/-- Addresses of the source tapes and native work regions, in their allocation order. -/
+structure NativeLayout where
+  /-- Padded source rows, starting at the address supplied by the caller. -/
+  rows : ℕ
+  /-- Ordered consumers and the intermediate matching work regions. -/
+  consumers : ℕ
+  /-- Packed checker words, immediately after the vertex opcodes. -/
+  pins : ℕ
+
+/-- The fixed address plan for the graph of a standard Boolean circuit. -/
+@[expose] def nativeLayout (base : ℕ) : NativeLayout :=
+  let opcodes := base + 3 * (c.size + o)
+  let consumers := opcodes + c.size
+  let pairs := packedPairBase c consumers
+  let tags := pairs + 8 * (consumerLayout c consumers).count
+  let pins := tags + checkerVertexCount c
+  ⟨base, consumers, pins⟩
 
 /-- The local check at each vertex of the circuit's checker graph. Vertices are numbered as in
 `consumerLayout`: the inputs, gates and designated outputs, then one fan-out junction per
