@@ -17,6 +17,8 @@ public import CslibFrontier.Computability.WordRAM.Trace.RowBank
 One chronological witness supplies the guessed PC, statuses and registers. One shared
 instruction lookup supplies every action bus. Terminal selection and adjacency compare the
 result against each successor column across the whole clock.
+The theorem `sum_circuitry` counts the compiled job paths with one accepted
+Boolean row witness for each choice of the input slots.
 
 ## References
 
@@ -133,5 +135,31 @@ theorem accepts_iff (addr : AddressFamily) (sel : SelectFamily) (cmp : RowAdjace
   rw [read_initialRow w t s hs, (rowBits r k t).symm_apply_apply y, bankAccepts_iff,
     RowAdjacency.checksPath_iff _ _ _ _ _ _ (clock_fits family alu w p t s xs hs)] at h
   exact h
+
+/-- Summing the compiled verifier over every slot and every accepted witness
+counts each native path with its terminal state and chronological commands. -/
+theorem sum_circuitry {M : Type*} [AddCommMonoid M] (addr : AddressFamily) (sel : SelectFamily)
+    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+    {r : ℕ} (w : ℕ) (p : List (Instruction .exact r))
+    (hp : ∀ pc : ℕ, let f := fields p[pc]?
+      Fits w f.first ∧ Fits w f.second ∧ Fits w f.third)
+    (t : ℕ) (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w)
+    (weight : JobPath r → M) :
+    (∑ xs : Fin t → Slot w, ∑ y : BitString (t * rowWidth r (busWidth r w s.pc t)),
+      @ite M (Accepts addr sel cmp family alu w p t s xs y) (Classical.propDecidable _)
+        ((PublicControl.verifyCompiled family alu w p t xs s m).elim 0 weight) 0) =
+      ((OracleComp.interpret (spec := unifSpec) answers
+        (nativeJobs w p t (.running (s.attach m)))).map (fun o => o.elim 0 weight)).sum := by
+  classical
+  rw [← PublicControl.sum_verifyCompiled family alu w p hp t s m hs weight]
+  refine Finset.sum_congr rfl fun xs _ => ?_
+  let k := busWidth r w s.pc t
+  let canonical := fun j => (trajectory (clockSignals family alu w p) t xs
+    (some (.next s)) j).row k
+  have unique (y : BitString (t * rowWidth r k)) :
+      Accepts addr sel cmp family alu w p t s xs y ↔ y = (rowBits r k t).symm canonical :=
+    (accepts_iff addr sel cmp family alu w p t s xs hs.1 y).trans
+      (rowBits r k t).eq_symm_apply.symm
+  simp [unique]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicClock

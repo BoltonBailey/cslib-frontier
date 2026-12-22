@@ -17,6 +17,7 @@ The state comparisons and event emitters share the same actions and predecessor 
 The augmented `circuitry` retains the comparison prefix by `eval_circuitry_checks`.
 For each later block, `eval_circuitry_event_state` identifies the formatted event
 from the predecessor state, including inactive ticks.
+The sum in `sum_emitted` counts these event words with multiplicity one.
 -/
 
 public section
@@ -134,5 +135,34 @@ theorem eval_circuitry_event_state (emit : Family) (addr : AddressFamily) (sel :
   · rw [actionSignals_running addr family alu p (previous start ys) xs j hz]
     simp [readRow, hz, clockSignals, candidate]
   · simp [format, hz]
+
+/-- Guessing a full probe and command word per active tick has multiplicity one.
+The unique event sequence is exactly the output of the shared circuit on the same
+register and slot guesses, even for a rejected transition or an empty clock. -/
+theorem sum_emitted {R : Type*} [AddCommMonoid R] {r k w t : ℕ}
+    (emit : Family) (addr : AddressFamily) (sel : SelectFamily)
+    (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+    (hw : w ≤ k) (p : List (Instruction .exact r)) (start : Row r k)
+    (ys : Fin t → Row r k) (xs : Fin t → Slot w)
+    (f : (Fin t → BitString (outputWidth w)) → R) :
+    let x := Fin.append (Fin.append (packedRow start) ((rowBits r k t).symm ys)) (slotBits xs)
+    let out := circuitry emit addr sel cmp family alu w k t hw p
+    let canonical := BitString.block (out.eval interpretation x ∘ Fin.natAdd (t * ((r + 2) * 1)))
+    (∑ es : Fin t → BitString (outputWidth w),
+      @ite R (∀ j, let y := PublicBuses.previous start ys j
+        List.ofFn (es j) = format w (y .status).val
+          (clockSignals family alu w p (readRow y) (xs j)).action)
+        (Classical.propDecidable _) (f es) 0) = f canonical := by
+  classical
+  intro x out canonical
+  have spec (j : Fin t) := eval_circuitry_event_state emit addr sel cmp family alu
+    hw p start ys xs j
+  rw [Finset.sum_eq_single canonical]
+  · exact ite_eq_left (fun j => spec j)
+  · intro es _ hne
+    apply ite_eq_right
+    intro h
+    exact hne (funext fun j => List.ofFn_injective ((h j).trans (spec j).symm))
+  · simp
 
 end Cslib.WordRAM.RegisterTrace.Compiler.EventOutput
