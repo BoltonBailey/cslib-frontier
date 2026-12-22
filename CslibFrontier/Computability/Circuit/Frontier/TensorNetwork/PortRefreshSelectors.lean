@@ -90,11 +90,7 @@ variable [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D] {N u s : ℕ}
 @[expose] def readPortSelectors (i₀ : D) (w : Fin N → V × D → ℕ) (payload : V × D → ℕ) (v : V)
     (z : (e : G.PortArcs v) → SelectorField u s (payload e.val)) :
     Option (Sequences (u := u) w payload) :=
-  let base := (z ⟨(v, i₀), Or.inl rfl⟩).header
-  if ∀ e, (z e).header = base then
-    (decodeSelectors N base).bind fun seq =>
-      if h : payloadWidth w seq = payload then some ⟨seq, h⟩ else none
-  else none
+  readSequence w payload ⟨(v, i₀), Or.inl rfl⟩ z
 
 section
 
@@ -112,23 +108,7 @@ theorem readPortSelectors_iff :
       (∀ e, (fields e).header = anchorHeader G v i₀ payload fields) ∧
         ∃ selector, decodeSelectors N (anchorHeader G v i₀ payload fields) = some selector ∧
           payloadWidth width selector = payload := by
-  unfold readPortSelectors anchorHeader
-  dsimp only
-  split
-  next agrees =>
-    cases hs : decodeSelectors N (fields ⟨(v, i₀), Or.inl rfl⟩).header with
-    | none => simp only [Option.bind_none, Option.isSome_none, Bool.false_eq_true,
-        reduceCtorEq, false_and, exists_false, and_false]
-    | some selector =>
-      by_cases valid : payloadWidth width selector = payload
-      · simp only [Option.bind_some, dite_eq_left valid, Option.isSome_some,
-          Option.some.injEq, true_iff]
-        exact ⟨agrees, selector, rfl, valid⟩
-      · simp only [Option.bind_some, dite_eq_right valid, Option.isSome_none,
-          Bool.false_eq_true, Option.some.injEq, false_iff]
-        rintro ⟨_, q, rfl, h⟩
-        exact valid h
-  next disagrees => simp only [Option.isSome_none, Bool.false_eq_true, disagrees, false_and]
+  exact readSequence_isSome_iff width payload ⟨(v, i₀), Or.inl rfl⟩ fields
 
 end
 
@@ -136,7 +116,7 @@ omit [DecidableEq D] in
 private theorem read_packed (i₀ : D) (w : Fin N → V × D → ℕ) (p : V × D → ℕ)
     (hN : N ≤ 2 ^ s) (x : SequenceFields (u := u) w p) (v : V) :
     G.readPortSelectors i₀ w p v (fun e => packSequence w p hN x e.val) = some x.1 := by
-  simp [readPortSelectors, packSequence, decode_encodeSelectors, x.1.property]
+  exact readSequence_packSequence w p ⟨(v, i₀), Or.inl rfl⟩ hN x
 
 omit [DecidableEq D] in
 private theorem valid_of_reads (conn : G.toSimpleGraph.Connected) (i₀ : D)
@@ -168,8 +148,7 @@ A failed header or width check rejects the entire port. -/
     Option (Fin u → G.PortSlice w v) :=
   let x (e : G.PortArcs v) := (SelectorField.equivBits u s (p e.val)).symm (z e)
   (G.readPortSelectors i₀ w p v x).map fun seq i =>
-    ⟨seq.val i, fun e => sliceAtWidth (fun j => w (seq.val j) e.val)
-      (congrFun seq.property e.val) (x e).bits i⟩
+    ⟨seq.val i, fun e => sequenceSlice w p seq (fun a => (x a).bits) i e⟩
 
 variable {R : Type*}
 
@@ -214,6 +193,6 @@ theorem contract_portMap [CommSemiring R] (conn : G.toSimpleGraph.Connected) (i�
         refine prod_congr rfl fun v _ => ?_
         simp only [portMap, packedPortEntries, Equiv.symm_apply_apply]
         rw [read_packed]
-        simp only [Option.map_some, packSequence, Equiv.apply_symm_apply]
+        simp only [Option.map_some, sequenceSlice, packSequence, Equiv.apply_symm_apply]
 
 end Cslib.RotationMap

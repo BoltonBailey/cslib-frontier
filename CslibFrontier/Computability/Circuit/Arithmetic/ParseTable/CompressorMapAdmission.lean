@@ -58,22 +58,6 @@ def code : Code .exact 143 := SelectorAdmission.code NativeHeader.code NativeHea
 @[expose] def ticks (u s : ℕ) : ℕ :=
   SelectorAdmission.ticks (30 * (u * s) + 8) 8 u s
 
-private theorem admitted {N u s : ℕ} (width : Fin N → Supply → ℕ) (target : Demand → ℕ)
-    (v : Party) (payload : Supply → ℕ)
-    (fields : (e : Incident v) → SelectorField u s (payload e.val))
-    (output : Fin u → BitString (targetWidth target v)) :
-    (localEntry width target v payload fields output).isSome ↔
-      HeadersAgree v (fun e => (fields e).header) ∧
-        ∃ selector, decodeSelectors N (fields (anchor v)).header = some selector ∧
-          payloadWidth width selector = payload := by
-  by_cases h : HeadersAgree v (fun e => (fields e).header)
-  · rw [localEntry, ite_eq_left h]
-    cases hSel : decodeSelectors N (fields (anchor v)).header with
-    | none => simp
-    | some selector =>
-      by_cases hWidth : payloadWidth width selector = payload <;> simp [h, hWidth]
-  · simp [localEntry, h]
-
 /-- The native local map admits exactly the canonical selector/payload descriptor.
 The raw fields and the base table are preserved, and the numeric selector buffer
 contains exactly the read selectors even when the width declaration is rejected. -/
@@ -98,7 +82,9 @@ theorem exec {w N u s : ℕ} (v : Party) (L : Layout v) (valid : L.Valid w N u s
     (NativeHeader.initial v L.header (u * s) mem).regs (anchor v) supplyOrder L payload
     (fun e => (fields e).header) mem supplyOrder.surjective (by decide) width valid
     hBudget hTable hRead (NativeHeader.exec_selectors v L.header mem payload fields)
-  exact ⟨y, run, frame, packed, hb, hv.trans (admitted width target v payload fields output).symm⟩
+  refine ⟨y, run, frame, packed, hb, ?_⟩
+  rw [localEntry, Option.isSome_map, readSequence_isSome_iff]
+  exact hv
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeAdmission
 
