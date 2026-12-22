@@ -171,7 +171,7 @@ private theorem compileDNF_wellFormed (p : Instance) {i : ℕ} (hi : 1 ≤ i)
   · obtain ⟨b, hb, hn⟩ := List.mem_flatten.mp <| List.mem_toFinset.mp <| hp.2.2
       (show n ∈ (matrix p.matrix).freeVars by
         simpa only [matrix, QBF.freeVars_not, QBF.mem_freeVars_ofCNF] using
-          CNF.mem_vars_of_inl_mem_vars_to3CNF p.matrix.negate n hu)
+          (CNF.inl_mem_vars_to3CNF_iff p.matrix.negate n).1 hu)
     exact .inl (List.mem_flatten.mpr ⟨_, List.mem_map_of_mem hb, List.mem_map_of_mem hn⟩)
   · exact .inr ⟨n, (freshVariables_mem p.matrix n).mpr hu, rfl⟩
 

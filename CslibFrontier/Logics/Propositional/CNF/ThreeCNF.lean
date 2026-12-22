@@ -37,6 +37,7 @@ with clauses of width at most three that is satisfiable exactly when the origina
   `Cslib.Logic.PL.CNF.eval_comp_inl_of_eval_to3CNF`: satisfying assignments of the formula and of
   its split, mapped explicitly in both directions.
 * `Cslib.Logic.PL.CNF.satisfiable_to3CNF`: splitting preserves satisfiability.
+* `Cslib.Logic.PL.CNF.inl_mem_vars_to3CNF_iff`: splitting keeps the original variables.
 * `Cslib.Logic.PL.CNF.length_to3CNF`, `Cslib.Logic.PL.CNF.length_to3CNF_le`,
   `Cslib.Logic.PL.CNF.countUnsat_comp_inl_le_countUnsat_to3CNF`: splitting replaces a clause of
   width `w ≥ 3` by `w - 2` clauses and keeps every falsified clause falsified.
@@ -275,8 +276,8 @@ private theorem splitAux_old (fresh : Nat → Nat × Nat) (j : Nat)
     simp [CNF.mem_vars]
 
 /-- An original variable in the width-three expansion was present in the input formula. -/
-theorem CNF.mem_vars_of_inl_mem_vars_to3CNF (φ : CNF V) (v : V) (hv : Sum.inl v ∈ φ.to3CNF.vars) :
-    v ∈ φ.vars := by
+private theorem CNF.mem_vars_of_inl_mem_vars_to3CNF (φ : CNF V) (v : V)
+    (hv : Sum.inl v ∈ φ.to3CNF.vars) : v ∈ φ.vars := by
   obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.mp hv
   obtain ⟨⟨orig, i⟩, horig, hc⟩ := List.mem_flatMap.mp hc
   have hsrc : orig ∈ φ := by
@@ -294,5 +295,36 @@ theorem CNF.mem_vars_of_inl_mem_vars_to3CNF (φ : CNF V) (v : V) (hv : Sum.inl v
   obtain ⟨lit, hl, he⟩ := List.mem_map.mp hsign
   have eq : lit.1 = v := Sum.inl.inj (congrArg Prod.fst he)
   exact CNF.mem_vars.mpr ⟨orig, hsrc, lit.2, by rwa [← eq]⟩
+
+/-- Every literal of the clause `carry :: rest` occurs in its chain. -/
+private theorem Clause.exists_mem_splitAux (fresh : ℕ → W) (j : ℕ) (carry : Literal W)
+    (rest : Clause W) : ∀ l ∈ carry :: rest, ∃ d ∈ Clause.splitAux fresh j carry rest, l ∈ d := by
+  fun_induction Clause.splitAux fresh j carry rest with
+  | case1 j carry b c d rest ih => -- b :: c :: d :: rest: emit a clause
+    intro l hl
+    rcases List.mem_cons.mp hl with rfl | hl
+    · exact ⟨_, List.mem_cons_self .., by simp⟩
+    rcases List.mem_cons.mp hl with rfl | hl
+    · exact ⟨_, List.mem_cons_self .., by simp⟩
+    obtain ⟨e, he, hle⟩ := ih l (List.mem_cons_of_mem _ hl)
+    exact ⟨e, List.mem_cons_of_mem _ he, hle⟩
+  | case2 => -- at most two literals after carry
+    exact fun l hl => ⟨_, List.mem_singleton_self _, hl⟩
+
+/-- The original variables of the width-three expansion are those of the input formula. -/
+theorem CNF.inl_mem_vars_to3CNF_iff (φ : CNF V) (v : V) :
+    Sum.inl v ∈ φ.to3CNF.vars ↔ v ∈ φ.vars := by
+  refine ⟨CNF.mem_vars_of_inl_mem_vars_to3CNF φ v, fun hv => ?_⟩
+  obtain ⟨c, hc, b, hb⟩ := CNF.mem_vars.mp hv
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hc
+  have hrel : (Sum.inl v, b) ∈ c.relabel (Sum.inl (β := ℕ × ℕ)) := List.mem_map.2 ⟨_, hb, rfl⟩
+  cases h : c.relabel (Sum.inl (β := ℕ × ℕ)) with
+  | nil => simp [h] at hrel
+  | cons carry rest =>
+    rw [h] at hrel
+    obtain ⟨d, hd, hld⟩ := Clause.exists_mem_splitAux (fun j => Sum.inr (i, j)) 0 carry rest _ hrel
+    refine CNF.mem_vars.mpr ⟨d, List.mem_flatMap.mpr ⟨(c, i), ?_, ?_⟩, b, hld⟩
+    · exact List.mem_zipIdx_iff_getElem?.mpr (by simpa using hi)
+    · simpa [h, Clause.split3] using hd
 
 end Cslib.Logic.PL
