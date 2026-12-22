@@ -106,6 +106,12 @@ and Theorem 14 (§7.1, p. 35), not those theorems:
   `Cslib.Crypto.Protocols.MPC.Yao.evaluatorToPrvSim`: the reductions to `prv.sim`, sharing
   `Cslib.Crypto.Protocols.MPC.Yao.ReductionState` and
   `Cslib.Crypto.Protocols.MPC.Yao.encReductionState`.
+* `Cslib.Crypto.Protocols.MPC.Yao.ComposedReductionState`,
+  `Cslib.Crypto.Protocols.MPC.Yao.encComposedReductionState`: shared `Desc`-parameterized saved
+  state and encoding for composed-Yao `prv.sim` reductions (over `BatchOTComposition` and
+  `PlainDDHOT`).
+* `Cslib.Crypto.Protocols.MPC.Yao.oneSidedFullSim`, `Cslib.Crypto.Protocols.MPC.Yao.fullSim`:
+  full-coalition (`Finset.univ`) simulators for `oneSidedFamily` and `family`.
 
 ## Main results
 
@@ -118,6 +124,11 @@ and Theorem 14 (§7.1, p. 35), not those theorems:
   `Cslib.Crypto.Protocols.MPC.Yao.isPPT_oneSidedEvaluatorToPrvSim`,
   `Cslib.Crypto.Protocols.MPC.Yao.isPPT_evaluatorSim`,
   `Cslib.Crypto.Protocols.MPC.Yao.isPPT_evaluatorToPrvSim`: the simulators and reductions are PPT.
+* `Cslib.Crypto.Protocols.MPC.Yao.idealJoint_oneSided_empty`,
+  `Cslib.Crypto.Protocols.MPC.Yao.idealJoint_empty`,
+  `Cslib.Crypto.Protocols.MPC.Yao.idealJoint_oneSidedFullSim`,
+  `Cslib.Crypto.Protocols.MPC.Yao.idealJoint_fullSim`: exact empty- and full-coalition joint-law
+  equalities for `n ≥ 1` in `batchOTWorld`.
 * `Cslib.Crypto.Garbling.Scheme.PrvSimSecureUniversal.yaoOneSidedHybridSemiHonestSecure_evaluator`,
   `Cslib.Crypto.Garbling.Scheme.PrvSimSecureUniversal.yaoHybridSemiHonestSecure_evaluator`: steps
   for a corrupted evaluator in the ideal `batchOTWorld` hybrid (#6045).
@@ -272,6 +283,26 @@ public parameters written by `encParams encFn`. -/
 enc_structure encReductionState (encFn : Fn ↪ List Bool) : ReductionState G where
   params : (encParams (G := G) encFn), envState : encBits, evaluatorInput : encBits,
   output : encBits
+
+/-- Shared `Desc`-parameterized state saved between the choosing and guessing stages of composed-Yao
+`prv.sim` reductions: public parameters `desc`, environment state, evaluator input bits, and
+evaluated output word. -/
+structure ComposedReductionState (Desc : Type) where
+  /-- The sampled public parameters of the composed protocol family. -/
+  desc : Desc
+  /-- The outer environment's saved state. -/
+  envState : List Bool
+  /-- The word of the evaluator's input bits. -/
+  evaluatorInput : List Bool
+  /-- The evaluated output word on the chosen inputs. -/
+  output : List Bool
+
+variable {Desc : Type} in
+/-- Encoding of `ComposedReductionState Desc`: `encDesc`, `envState`, `evaluatorInput`, and
+`output`, all but the last framed (right-nested `encProd`). -/
+enc_structure encComposedReductionState (encDesc : Desc ↪ List Bool) :
+    ComposedReductionState Desc where
+  desc : encDesc, envState : encBits, evaluatorInput : encBits, output : encBits
 
 /-- **The one-sided reduction** from an environment `Z` against a corrupted evaluator in
 `oneSidedFamily` to a `prv.sim` adversary against `G`, for public parameters drawn by `samp`. Its
@@ -621,44 +652,112 @@ theorem isPPT_oneSidedEvaluatorToPrvSim {encFn : Fn ↪ List Bool} {samp : ℕ �
 
 /-! ### Empty and full coalitions of `oneSidedFamily` -/
 
-private theorem idealJoint_oneSided_empty (hproj : G.encode = projectiveEncode)
-    (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G) (x : (i : Fin 2) → Input c i) :
-    ProbComp.eval (idealJoint (oneSidedFunctionality G c) ∅
-        (SimulatorFamily.empty (oneSidedFamily G) n c) x) =
-      (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) ∅ x := by
-  rw [realJoint_oneSided, ← PMF.bind_pure_comp]
-  simp only [idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
-    SimulatorFamily.empty, pmf_norm]
-  symm
-  refine (Probability.PMF.bind_congr_on_support (BitString.uniformList (G.coins n c.fn)) _
+private theorem idealJoint_empty_of_realJoint {c : Params G}
+    {sc : Schedule 2 (batchOTSpec c.evaluatorLen (List Bool))}
+    {outs : List Bool → Fin 2 → List Bool} {f : Functionality 2 (Input c) (fun _ => List Bool)}
+    {vs : List Bool → List Bool → (i : Fin 2) → PartyView (Input c) Coins sc i}
+    {μ : PMF (((i : (∅ : Finset (Fin 2))) → PartyView (Input c) Coins sc i.val) ×
+      ((i : Fin 2) → List Bool))}
+    (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n)
+    (x : (i : Fin 2) → Input c i)
+    (hf : f = Functionality.ofDeterministic fun z => outs (G.ev c.fn (circuitInput z)))
+    (hμ : μ = (BitString.uniformList (G.coins n c.fn)).map fun coins =>
+      ((∅ : Finset (Fin 2)).restrict (vs (runOutput G n c x coins) coins),
+        outs (runOutput G n c x coins)))
+    (S : CoalitionSimulator sc (Input c) Coins (fun _ => List Bool) ∅) :
+    ProbComp.eval (idealJoint f ∅ S x) = μ := by
+  rw [ProtocolFamily.idealJoint_empty_eq_map_outputs, hf, hμ, ← PMF.bind_pure_comp]
+  simp only [Functionality.ofDeterministic, pmf_norm]
+  refine ((Probability.PMF.bind_congr_on_support (BitString.uniformList (G.coins n c.fn)) _
     (fun _ => PMF.pure ((fun i : (∅ : Finset (Fin 2)) => isEmptyElim i),
-      oneSidedOutputs (G.ev c.fn (circuitInput x)))) fun coins hcoins => ?_).trans
-    (PMF.bind_const _ _)
-  simp only [runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
+      outs (G.ev c.fn (circuitInput x)))) fun coins hcoins => ?_).trans
+    (PMF.bind_const _ _)).symm
+  dsimp only [Function.comp_apply]
+  rw [runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
   exact congrArg PMF.pure (Prod.ext (funext fun i => nomatch i.property) rfl)
+
+/-- For `n ≥ 1`, any empty-coalition simulator matches `oneSidedProtocol`'s real joint law in
+`batchOTWorld`. -/
+theorem idealJoint_oneSided_empty (hproj : G.encode = projectiveEncode)
+    (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G)
+    (S : CoalitionSimulator (oneSidedSchedule c) (Input c) Coins (fun _ => List Bool) ∅)
+    (x : (i : Fin 2) → Input c i) :
+    ProbComp.eval (idealJoint (oneSidedFunctionality G c) ∅ S x) =
+      (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) ∅ x :=
+  idealJoint_empty_of_realJoint (outs := oneSidedOutputs)
+    (vs := fun _ coins => oneSidedViews G n c x coins) hproj hcorrect hn x rfl
+    (realJoint_oneSided G ∅ n c x) S
+
+/-- For `n ≥ 1`, any empty-coalition simulator matches two-output `protocol`'s real joint law in
+`batchOTWorld`. -/
+theorem idealJoint_empty (hproj : G.encode = projectiveEncode)
+    (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G)
+    (S : CoalitionSimulator (schedule c) (Input c) Coins (fun _ => List Bool) ∅)
+    (x : (i : Fin 2) → Input c i) :
+    ProbComp.eval (idealJoint (functionality G c) ∅ S x) =
+      (protocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) ∅ x :=
+  idealJoint_empty_of_realJoint (outs := fun y _ => y) (vs := fun y coins => views G n c x y coins)
+    hproj hcorrect hn x rfl (realJoint_protocol G ∅ n c x) S
 
 /-- Simulator for `I = Finset.univ` (both parties corrupted) in `oneSidedFamily`: draws `G.coins`
 fair coins and constructs both parties' exact views from their inputs. -/
-private noncomputable def oneSidedFullSim (G : Scheme Fn) :
+@[expose] noncomputable def oneSidedFullSim (G : Scheme Fn) :
     SimulatorFamily (oneSidedFamily G) Finset.univ :=
   fun n c xI _ => do
     let coins ← BitString.sampleList (G.coins n c.fn)
     return Finset.univ.restrict (oneSidedViews G n c (fun i => xI ⟨i, Finset.mem_univ i⟩) coins)
 
-private theorem idealJoint_oneSidedFullSim (hproj : G.encode = projectiveEncode)
+/-- Simulator for `I = Finset.univ` (both parties corrupted) in `family`: draws `G.coins` fair coins
+and constructs both parties' exact views from their inputs and party `0`'s output. -/
+@[expose] noncomputable def fullSim (G : Scheme Fn) :
+    SimulatorFamily (family G) Finset.univ :=
+  fun n c xI yI => do
+    let coins ← BitString.sampleList (G.coins n c.fn)
+    return Finset.univ.restrict
+      (views G n c (fun i => xI ⟨i, Finset.mem_univ i⟩) (yI ⟨0, Finset.mem_univ 0⟩) coins)
+
+private theorem idealJoint_full_of_realJoint {c : Params G}
+    {sc : Schedule 2 (batchOTSpec c.evaluatorLen (List Bool))}
+    {outs : List Bool → Fin 2 → List Bool} {f : Functionality 2 (Input c) (fun _ => List Bool)}
+    {vs : List Bool → List Bool → (i : Fin 2) → PartyView (Input c) Coins sc i}
+    {μ : PMF (((i : (Finset.univ : Finset (Fin 2))) → PartyView (Input c) Coins sc i.val) ×
+      ((i : Fin 2) → List Bool))}
+    (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n)
+    (x : (i : Fin 2) → Input c i)
+    (hf : f = Functionality.ofDeterministic fun z => outs (G.ev c.fn (circuitInput z)))
+    (hμ : μ = (BitString.uniformList (G.coins n c.fn)).map fun coins =>
+      (Finset.univ.restrict (vs (runOutput G n c x coins) coins),
+        outs (runOutput G n c x coins)))
+    (hvy : ∀ y r, vs (outs y 0) r = vs y r) :
+    ProbComp.eval (idealJoint f Finset.univ
+        (fun _ yI => do
+          let coins ← BitString.sampleList (G.coins n c.fn)
+          return Finset.univ.restrict (vs (yI ⟨0, Finset.mem_univ 0⟩) coins)) x) = μ := by
+  rw [hf, hμ, ← PMF.bind_pure_comp]
+  simp only [idealJoint, Functionality.ofDeterministic, BitString.eval_sampleList, pmf_norm]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
+  simp only [Finset.restrict,
+    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins), hvy]
+
+/-- For `n ≥ 1`, `oneSidedFullSim` matches `oneSidedProtocol`'s real joint law at `Finset.univ` in
+`batchOTWorld`. -/
+theorem idealJoint_oneSidedFullSim (hproj : G.encode = projectiveEncode)
     (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G) (x : (i : Fin 2) → Input c i) :
     ProbComp.eval
         (idealJoint (oneSidedFunctionality G c) Finset.univ (oneSidedFullSim G n c) x) =
       (oneSidedProtocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool))
-        Finset.univ x := by
-  rw [realJoint_oneSided]
-  simp only [pmf_norm, idealJoint, oneSidedFunctionality, Functionality.ofDeterministic,
-    oneSidedFullSim, BitString.eval_sampleList]
-  rw [← PMF.bind_pure_comp]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hcoins => ?_
-  simp only [Function.comp_apply,
-    runOutput_eq hproj hcorrect hn c x (BitString.mem_support_uniformList_iff.mp hcoins)]
-  rfl
+        Finset.univ x :=
+  idealJoint_full_of_realJoint (vs := fun _ coins => oneSidedViews G n c x coins)
+    hproj hcorrect hn x rfl (realJoint_oneSided G Finset.univ n c x) fun _ _ => rfl
+
+/-- For `n ≥ 1`, `fullSim` matches two-output `protocol`'s real joint law at `Finset.univ` in
+`batchOTWorld`. -/
+theorem idealJoint_fullSim (hproj : G.encode = projectiveEncode)
+    (hcorrect : G.Correct) {n : ℕ} (hn : 0 < n) (c : Params G) (x : (i : Fin 2) → Input c i) :
+    ProbComp.eval (idealJoint (functionality G c) Finset.univ (fullSim G n c) x) =
+      (protocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) Finset.univ x :=
+  idealJoint_full_of_realJoint (outs := fun y _ => y) (vs := fun y coins => views G n c x y coins)
+    hproj hcorrect hn x rfl (realJoint_protocol G Finset.univ n c x) fun _ _ => rfl
 
 private theorem isPPT_oneSidedFullSim {encFn : Fn ↪ List Bool}
     (heff : G.IsEfficient encFn) (hproj : G.encode = projectiveEncode) :
@@ -768,7 +867,8 @@ private theorem hybridSemiHonestSecure_oneSided_empty {encFn : Fn ↪ List Bool}
     (oneSidedFamily G).SemiHonestSecure (fun _ c => batchOTWorld c.evaluatorLen (List Bool))
       (fun _ c => oneSidedFunctionality G c) setup ∅ (oneSidedEncoding G encFn) :=
   oneSided_semiHonestSecure_of_pos_perfect (SimulatorFamily.isPPT_empty _)
-    (fun hn c x => idealJoint_oneSided_empty hproj hcorrect hn c x)
+    (fun hn c x => idealJoint_oneSided_empty hproj hcorrect hn c
+      (SimulatorFamily.empty (oneSidedFamily G) _ c) x)
 
 /-- Unconditional semi-honest security of `oneSidedFamily` for `I = Finset.univ` (both parties
 corrupted) from correctness at `n ≥ 1` and polynomial-time scheme algorithms. -/

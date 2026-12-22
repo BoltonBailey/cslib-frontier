@@ -1030,7 +1030,7 @@ variable {Fn : Type} {Gs : Scheme Fn}
 /-- Environment-independent second-stage preparation for `Yao.kdfDDHProbEnvToPrvSim`. -/
 noncomputable def kdfDDHProbEnvToPrvSimGuessPrep (F : PrimeOrderGroupFamily)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) (c : ℕ → Params Gs)
-    (p : ℕ × KDFDDHProbPrvSimState F × Option PrvView) :
+    (p : ℕ × ComposedReductionState F.Desc × Option PrvView) :
     ProbComp (ℕ × F.Desc × List Bool × List Bool × List Bool) :=
   let (n, st, optV) := p
   let V := optV.getD ⟨[], [], []⟩
@@ -1049,36 +1049,38 @@ theorem isPPTOn_kdfDDHProbEnvToPrvSimGuessPrep {encFn : Fn ↪ List Bool}
     (hinLen : ComputableInPolyTime Gs.inLen encFn encUnary)
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary) :
-    IsPPTOn (encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView)))
+    IsPPTOn (encProd encUnary
+        (encProd (encComposedReductionState F.encDesc) (encSilentOption encPrvView)))
       (encGuessInputFields (kdfDDHProbEncoding Gs F H c))
       (kdfDDHProbEnvToPrvSimGuessPrep F H msgLen c) := by
-  let eIn := encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
+  let eIn :=
+    encProd encUnary (encProd (encComposedReductionState F.encDesc) (encSilentOption encPrvView))
   let p₀ := ComputableInPolyTime.fst encUnary
-    (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
-  let pSt := (ComputableInPolyTime.fst (encKDFDDHProbPrvSimState F)
+    (encProd (encComposedReductionState F.encDesc) (encSilentOption encPrvView))
+  let pSt := (ComputableInPolyTime.fst (encComposedReductionState F.encDesc)
     (encSilentOption encPrvView)).comp (ComputableInPolyTime.snd encUnary _)
-  have hV : ComputableInPolyTime (fun p : ℕ × KDFDDHProbPrvSimState F × Option PrvView =>
+  have hV : ComputableInPolyTime (fun p : ℕ × ComposedReductionState F.Desc × Option PrvView =>
       p.2.2.getD ⟨[], [], []⟩) eIn encPrvView := by
     have henc := @encPrvView_mk_polyTime
     polytime
   let hk := (encParams_evaluatorLen_polyTime hc hinLen).comp p₀
   let hx₁ := ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.bitsAppend
-    (encKDFDDHProbPrvSimState_evaluatorInput_polyTime F pSt)
+    (encComposedReductionState_evaluatorInput_polyTime F.encDesc pSt)
     ((ComputableInPolyTime.bitsReplicate false).comp hk)) hk
   let hitems := evaluatorTransferItems_polyTime (hinLen.comp (encParams_fn_polyTime (hc.comp p₀)))
     (encParams_garblerLen_polyTime (hc.comp p₀)) hx₁ hV
   let hstep := (isPPTOn_evaluatorTransferWords F hH hmsgLen).preprocess
     (((p₀.comp (.fst eIn (encProd encBool encBits))).prod
-      (encKDFDDHProbPrvSimState_desc_polyTime F (pSt.comp (.fst _ _)))).prod (.snd _ _))
+      (encComposedReductionState_desc_polyTime F.encDesc (pSt.comp (.fst _ _)))).prod (.snd _ _))
   let pFst := ComputableInPolyTime.fst eIn (encList encTransferWords)
   let pSt' := pSt.comp pFst
   let hword := evaluatorSimWord_polyTime (hinLen.comp (encParams_fn_polyTime
     (hc.comp (p₀.comp pFst)))) (encParams_garblerLen_polyTime (hc.comp (p₀.comp pFst)))
     (hx₁.comp pFst) (hV.comp pFst) (.snd _ _)
-  let hret := (p₀.comp pFst).prod ((encKDFDDHProbPrvSimState_desc_polyTime F pSt').prod
-    ((encKDFDDHProbPrvSimState_envState_polyTime F pSt').prod (hword.prod
+  let hret := (p₀.comp pFst).prod ((encComposedReductionState_desc_polyTime F.encDesc pSt').prod
+    ((encComposedReductionState_envState_polyTime F.encDesc pSt').prod (hword.prod
       ((ComputableInPolyTime.pi fun _ : Fin 2 =>
-        encKDFDDHProbPrvSimState_output_polyTime F pSt').encoding_comp))))
+        encComposedReductionState_output_polyTime F.encDesc pSt').encoding_comp))))
   exact ((hstep.mapMWith (program := fun p => evaluatorTransferWords F H msgLen p.1 p.2.1.desc)
     hitems).bind_pair hret.isPPTOn).congr fun ⟨n, st, optV⟩ => by
     simp only [kdfDDHProbEnvToPrvSimGuessPrep, pmf_norm]
@@ -1102,7 +1104,7 @@ theorem eval_kdfDDHProbEnvToPrvSim_guess_factor (F : PrimeOrderGroupFamily)
     (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d)
       (BitString.sampleList (msgLen n)))
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
-    (n : ℕ) (st : KDFDDHProbPrvSimState F) (optV : Option PrvView) :
+    (n : ℕ) (st : ComposedReductionState F.Desc) (optV : Option PrvView) :
     ProbComp.eval ((kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z n).guess st optV) =
       ProbComp.eval (kdfDDHProbEnvToPrvSimGuessPrep F H msgLen c (n, (st, optV)) >>= W) := by
   let V := optV.getD ⟨[], [], []⟩

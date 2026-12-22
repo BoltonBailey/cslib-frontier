@@ -203,7 +203,8 @@ example (family : List Bool → List Bool → List Bool)
           pure (st == r.2 1 &&
             !((Yao.kdfDDHProbEncoding Gs F H c).view.encCoalition n d {1} r.1 == [])) }
     TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encSilentOption encPrvView)
-      encBool (Yao.encKDFDDHProbPrvSimState F) (Yao.kdfDDHProbEnvToPrvSim F setup H c Sm' S₂' Z) ∧
+      encBool (Yao.encComposedReductionState F.encDesc)
+        (Yao.kdfDDHProbEnvToPrvSim F setup H c Sm' S₂' Z) ∧
     (F.roundEnvToKDFDistinguisher H (F.padHidingEnv H F.kdfPadsProb S₂'
       (Yao.kdfDDHDrawnTransferEnv F H c Sm' S₂' Z fun _ => 1))).IsPPT ∧
     (F.roundEnvToDDHDistinguisher (F.padTransferEnv H F.kdfPadsProb S₂'
@@ -336,7 +337,7 @@ example (family : List Bool → List Bool → List Bool)
     (hPrv : Game.IndistinguishableWithin (prvSimGame (PointPermute.scheme family) phiTopo S false)
       (prvSimGame (PointPermute.scheme family) phiTopo S true)
       (TwoStageControlWithin encUnit (encQuery ValidCircuit encValidCircuit)
-        (encSilentOption encPrvView) encBool (Yao.encKDFDDHProbPrvSimState F))
+        (encSilentOption encPrvView) encBool (Yao.encComposedReductionState F.encDesc))
       εPrv)
     (hPrv_neg : ∀ b, TwoStageControlBudget.IsPolynomial b → Negligible fun n => εPrv n (b n))
     (hKDF : Game.IndistinguishableWithin (F.kdfRealGame (fun n => (setup n).eval) H)
@@ -361,7 +362,7 @@ example (family : List Bool → List Bool → List Bool)
           (fun p : ℕ × List Bool × Λ => S p.1 p.2.1 p.2.2) →
         Game.IndistinguishableWithin (prvSimGame Gs Φ S false) (prvSimGame Gs Φ S true)
           (TwoStageControlWithin encUnit (encQuery ValidCircuit encValidCircuit)
-            (encSilentOption encPrvView) encBool (Yao.encKDFDDHProbPrvSimState F))
+            (encSilentOption encPrvView) encBool (Yao.encComposedReductionState F.encDesc))
           εPrv →
         Game.IndistinguishableWithin (F.kdfRealGame (fun n => (setup n).eval) H)
           (F.kdfIdealGame (fun n => (setup n).eval) (fun n => n + 2)) F.WithinKDFControl εKDF →

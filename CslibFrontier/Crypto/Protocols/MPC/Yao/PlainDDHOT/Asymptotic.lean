@@ -213,18 +213,6 @@ private theorem idealJoint_empty_of_eq {m : ℕ} {spec : MultiOracleSpec} {sc : 
       (funext fun _ => Prod.ext (Subsingleton.elim _ _) rfl)
   exact hlhs.symm.trans (hmap.trans hrhs)
 
-/-- Any two empty-coalition simulators induce the same `idealJoint` distribution. -/
-private theorem idealJoint_empty_congr {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (f : Functionality m In Out)
-    (S₁ S₂ : CoalitionSimulator sc In Coins Out ∅) (x : (i : Fin m) → In i) :
-    (idealJoint f ∅ S₁ x).eval = (idealJoint f ∅ S₂ x).eval := by
-  simp only [idealJoint, pmf_norm]
-  refine congrArg ((f x).eval.bind ·) (funext fun a => ?_)
-  rw [pmf_eq_pure_of_unique (S₁ ((∅ : Finset (Fin m)).restrict x)
-    ((∅ : Finset (Fin m)).restrict a)).eval,
-    pmf_eq_pure_of_unique (S₂ ((∅ : Finset (Fin m)).restrict x)
-    ((∅ : Finset (Fin m)).restrict a)).eval]
-
 /-- Each inner `ddhOTProbProtocol` hop in `composeRoundEnv` over `∅` has zero advantage. -/
 private theorem advantage_ddhOTProb_roundGame_empty_nonpos
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (n : ℕ) (d : F.Desc)
@@ -307,12 +295,13 @@ theorem advantage_realGame_idealGame_kdfDDHProbFamily_empty_eq_zero
   let S₂ : (J : Finset (Fin 2)) → CoalitionSimulator _ _ _ _ J := fun J =>
     if h : J = ∅ then h ▸ SimulatorFamily.empty F.ddhOTProbFamily n d
     else Simulators.Internal.garblerS₂ F n d J
-  rw [idealJoint_empty_congr (Yao.functionality Gs (c n)) (S₀ n d)
-    (composeSim (protocol Gs n (c n)) (Simulators.Internal.garblerT₁ c n ∅) fun _ J =>
-      composeSim (seqBatchOT (c n).evaluatorLen (List Bool))
-        (seqBatchOTSim (c n).evaluatorLen (List Bool) J) fun _ J =>
-        composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
-          (Simulators.Internal.garblerSm F n d J) fun _ => S₂) ch.inputs]
+  rw [(ProtocolFamily.idealJoint_empty_eq_map_outputs (Yao.functionality Gs (c n)) (S₀ n d)
+      ch.inputs).trans (ProtocolFamily.idealJoint_empty_eq_map_outputs (Yao.functionality Gs (c n))
+      (composeSim (protocol Gs n (c n)) (Simulators.Internal.garblerT₁ c n ∅) fun _ J =>
+        composeSim (seqBatchOT (c n).evaluatorLen (List Bool))
+          (seqBatchOTSim (c n).evaluatorLen (List Bool) J) fun _ J =>
+          composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
+            (Simulators.Internal.garblerSm F n d J) fun _ => S₂) ch.inputs).symm]
   have hmix := advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
     (m := fun _ : Unit => 2) (spec₂ := fun _ : Unit => noOracleSpec)
     (sc₂ := fun _ : Unit => ddhOTSchedule (F.Carrier d))
@@ -605,7 +594,8 @@ theorem Scheme.PrvSimSecure.exists_sim_kdfDDHProbFamily_evaluator
   have hAdvPPT := isPPT_kdfDDHProbEnvToPrvSim hc hinLen hev hH_pt hmsgLen hsetup
     (Sm := Simulators.Internal.evaluatorSm F H msgLen) (S₂ := Simulators.Internal.evaluatorS₂ F)
     (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) hZ
-  obtain ⟨S, hS_ppt, hPrvAdv⟩ := hPrv (KDFDDHProbPrvSimState F) (encKDFDDHProbPrvSimState F)
+  obtain ⟨S, hS_ppt, hPrvAdv⟩ :=
+    hPrv (ComposedReductionState F.Desc) (encComposedReductionState F.encDesc)
     (kdfDDHProbEnvToPrvSim F setup H c (Simulators.Internal.evaluatorSm F H msgLen)
       (Simulators.Internal.evaluatorS₂ F) Z) hAdvPPT
   refine ⟨kdfDDHProbSim F H c (Simulators.Internal.evaluatorT₁ c Φ S)
@@ -663,7 +653,7 @@ theorem Scheme.PrvSimSecureUniversal.kdfDDHProbFamily_semiHonestSecure_evaluator
       (fun _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl) (fun _ _ => dite_eq_left rfl),
     fun Z hZ => negligible_advantage_kdfDDHProbFamily_evaluator_of_prvSim hproj hcorrect F setup H
       msgLen c Φ S hc hinLen hcoins hgb hevalGarbled hdecode hH_pt hmsgLen hKDF hDDH hH_len hlabel
-      Z hZ (hS_sec (KDFDDHProbPrvSimState F) (encKDFDDHProbPrvSimState F) _
+      Z hZ (hS_sec (ComposedReductionState F.Desc) (encComposedReductionState F.encDesc) _
         (isPPT_kdfDDHProbEnvToPrvSim (Sm := Simulators.Internal.evaluatorSm F H msgLen)
           (S₂ := Simulators.Internal.evaluatorS₂ F)
           hc hinLen hev hH_pt hmsgLen hsetup

@@ -68,11 +68,8 @@ The locators for [LindellPinkas2009] are those recorded in
 
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbFamily`: the plain-model protocol as a family.
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbSim`: its composed simulator family.
-* `Cslib.Crypto.Protocols.MPC.Yao.KDFDDHProbPrvSimState`,
-  `Cslib.Crypto.Protocols.MPC.Yao.encKDFDDHProbPrvSimState`: the saved state of the `prv.sim`
-  adversary and its encoding.
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHProbEnvToPrvSim`: the `prv.sim` adversary of an
-  environment.
+  environment (using `Yao.ComposedReductionState F.Desc` and `Yao.encComposedReductionState`).
 * `Cslib.Crypto.Protocols.MPC.Yao.kdfDDHTransferEnv`: the environment program of one transfer.
 
 ## Main results
@@ -146,32 +143,10 @@ for it. -/
       (fun _ J => composeSim (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPadsProb n d))
         (Sm n d J) (fun _ => S₂ n d)))
 
-/-- Saved state of `Yao.kdfDDHProbEnvToPrvSim` between its choosing and guessing stages: the group
-description, the environment's state word, the evaluator's input bits, and the function's output.
-Because the state type is independent of the security parameter, `kdfDDHProbEnvToPrvSim` is a
-uniform family `ℕ → PrvSimAdversary Fn (KDFDDHProbPrvSimState F)` compatible with
-`TwoStage.IsPPT`. -/
-structure KDFDDHProbPrvSimState (F : PrimeOrderGroupFamily) where
-  /-- The group description drawn by the setup program. -/
-  desc : F.Desc
-  /-- The state word saved by the environment's choosing stage. -/
-  envState : List Bool
-  /-- The word of the evaluator's input bits. -/
-  evaluatorInput : List Bool
-  /-- The function's output on the chosen inputs. -/
-  output : List Bool
-
-open Turing.MultiTapeTM in
-/-- The encoding of `KDFDDHProbPrvSimState`: `F.encDesc`, `envState`, `evaluatorInput`, and
-`output`, all but the last framed. -/
-enc_structure encKDFDDHProbPrvSimState (F : PrimeOrderGroupFamily) :
-    KDFDDHProbPrvSimState F where
-  desc : F.encDesc, envState : encBits, evaluatorInput : encBits, output : encBits
-
 /-- **The `prv.sim` adversary of an environment** against `Yao.kdfDDHProbFamily` with a corrupted
 evaluator, at the parameter `n`: its choosing stage draws the group description `d` with the setup
-program, runs the choosing stage of `Z`, and saves `KDFDDHProbPrvSimState`; its guessing stage
-reads the evaluator's hybrid view from the garbled view (`viewOfPrvView`) and runs
+program, runs the choosing stage of `Z`, and saves `ComposedReductionState F.Desc`; its guessing
+stage reads the evaluator's hybrid view from the garbled view (`viewOfPrvView`) and runs
 `composeDistinguisher` of Yao's protocol applied to the guessing stage of `Z`, which simulates the
 batched transfer. Its uniform strict-PPT certificate `isPPT_kdfDDHProbEnvToPrvSim` is in
 `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/DrawnTransfer.lean`. -/
@@ -184,7 +159,7 @@ batched transfer. Its uniform strict-PPT certificate `isPPT_kdfDDHProbEnvToPrvSi
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (Z : Environment (kdfDDHProbFamily Gs F H c) {1}) (n : ℕ) :
-    PrvSimAdversary Fn (KDFDDHProbPrvSimState F) where
+    PrvSimAdversary Fn (ComposedReductionState F.Desc) where
   choose _ := do
     let d ← setup n
     let ch ← Z.choose n d

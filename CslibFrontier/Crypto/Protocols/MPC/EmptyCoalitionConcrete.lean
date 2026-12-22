@@ -43,7 +43,8 @@ and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamil
 
 ## Scope and gaps
 
-* Preserves `MPC.EmptyCoalition` and `MPC.Asymptotic` untouched. Like `EmptyCoalition`, the lifts
+* Preserves `MPC.Asymptotic` untouched (`ProtocolFamily.idealJoint_empty_eq_map_outputs` lives in
+  `MPC.EmptyCoalition`). Like `EmptyCoalition`, the lifts
   from coalition `I` to `∅` transport `Environment.forgetViews` predicates without attaching a
   machine-level PPT certificate to `Environment.forgetViews`.
 
@@ -62,7 +63,6 @@ and sharp separation witnesses for the empty coalition (`∅`) of `ProtocolFamil
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_forgetViews`: concrete `∅`
   transfers from `Environment.forgetViews` over arbitrary resource classes.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.realJoint_empty_eq_map_outputs`,
-  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.idealJoint_empty_eq_map_outputs`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.closeTo_emptyGame_of_output_closeTo`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.semiHonestWithin_empty_of_output_closeTo`:
   empty-coalition security from concrete output closeness.
@@ -140,28 +140,6 @@ theorem realJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule m
         Prod.snd) = id :=
     funext fun r => Prod.ext (funext fun i => isEmptyElim i) rfl
   rw [hfn, PMF.map_id]
-
-/-- At `∅`, `idealJoint f ∅ S x` is determined solely by `ProbComp.eval (f x)`. -/
-theorem idealJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {X In Coins Out : Fin m → Type} (f : Functionality m X Out)
-    (S : SetupSimulator sc X In Coins Out ∅) (x : (i : Fin m) → X i) :
-    ProbComp.eval (idealJoint f ∅ S x) =
-      (ProbComp.eval (f x)).map
-        (fun out =>
-          (fun i : (∅ : Finset (Fin m)) => (isEmptyElim i : PartyView In Coins sc i), out)) := by
-  rw [eval_idealJoint]
-  refine congrArg (PMF.bind _) (funext fun y => ?_)
-  have hS : ProbComp.eval (S ((∅ : Finset (Fin m)).restrict x) ((∅ : Finset (Fin m)).restrict y)) =
-      PMF.pure (fun i : (∅ : Finset (Fin m)) => (isEmptyElim i : PartyView In Coins sc i)) := by
-    ext v
-    have hv : v = fun i => isEmptyElim i := funext fun i => isEmptyElim i
-    subst hv
-    simp only [PMF.pure_apply, ↓reduceIte]
-    have hsum : (∑' w, (ProbComp.eval (S ((∅ : Finset (Fin m)).restrict x)
-        ((∅ : Finset (Fin m)).restrict y))) w) = 1 := PMF.tsum_coe _
-    rwa [tsum_eq_single (fun i => isEmptyElim i) (fun w hw =>
-      False.elim (hw (funext fun i => isEmptyElim i)))] at hsum
-  simp [hS, PMF.pure_map]
 
 /-- Output closeness (`CloseTo` between protocol and functionality outputs) implies `CloseTo`
 between the real and ideal empty-coalition games for every environment `Z : Environment P ∅`. -/

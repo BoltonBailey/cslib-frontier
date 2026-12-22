@@ -50,7 +50,7 @@ separation (`Yao.zeroKDF`) for plain-model two-party Yao garbled circuits
   `Garbling.Scheme.PrvSimSecureUniversal`, `manual/programs-crypto-and-probability/assumptions.md`)
   over arbitrary side information `Φ`, rather than `[BellareHoangRogaway2012]`'s per-adversary
   `∀ A ∃ S` `PrvSimSecure` quantifier order; `hPrv` is instantiated directly at the reduction state
-  `KDFDDHProbPrvSimState F`.
+  `ComposedReductionState F.Desc`.
 * **Weak-KDF separation scope:** Section 5 proves a separation only against a degenerate all-zero
   key-derivation function `zeroKDF n F` (which satisfies `hH_len` for `msgLen m = m + 2` only at
   `m = n`); no weak-DDH or weak-garbling separation is proved here.
@@ -397,7 +397,7 @@ private noncomputable def choosePrvPost {Fn : Type} {Gs : Scheme Fn}
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (c : ℕ → Params Gs)
     (p : (ℕ × F.Desc) ×
       (((i : Fin 2) → (kdfDDHProbEncoding Gs F H c).input.Rep i) × List Bool)) :
-    Garbling.Query Fn × KDFDDHProbPrvSimState F :=
+    Garbling.Query Fn × ComposedReductionState F.Desc :=
   let n := p.1.1
   let d := p.1.2
   let rep0 : List Bool := p.2.1 0
@@ -432,12 +432,12 @@ theorem exists_kdfDDHProbEnvToPrvSim_twoStageControl {Fn : Type} {Gs : Scheme Fn
       ∀ n B (Z : Environment (kdfDDHProbFamily Gs F H c) {1}),
         WithinPlainYaoEnvControl F H c n B Z →
         TwoStageControlWithin encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
-          (encKDFDDHProbPrvSimState F) n (ov.controlBudget n B)
+          (encComposedReductionState F.encDesc) n (ov.controlBudget n B)
           (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z) := by
   have hpost₁ : ComputableInPolyTime (choosePrvPost F H c)
       (encProd (encProd encUnary F.encDesc)
         (encProd (encDPi (kdfDDHProbEncoding Gs F H c).input.enc) encBits))
-      (encProd (encQuery Fn encFn) (encKDFDDHProbPrvSimState F)) := by
+      (encProd (encQuery Fn encFn) (encComposedReductionState F.encDesc)) := by
     have hr0 := dpiPair_apply_polyTime F H c (encProd encUnary F.encDesc) 0
     have hr1 := dpiPair_apply_polyTime F H c (encProd encUnary F.encDesc) 1
     have hfn := encParams_fn_polyTime hc
@@ -460,7 +460,8 @@ theorem exists_kdfDDHProbEnvToPrvSim_twoStageControl {Fn : Type} {Gs : Scheme Fn
   refine ⟨⟨fun p => (ov.chooseProfile B).profile (encProd encUnary encUnit p).length,
       fun _ _ => le_rfl, ?_⟩,
     ⟨fun p => (polyControlBudgetToProfile (ov.controlBudget n B).guess).profile
-        (encProd encUnary (encProd (encKDFDDHProbPrvSimState F) (encSilentOption encPrvView))
+        (encProd encUnary
+          (encProd (encComposedReductionState F.encDesc) (encSilentOption encPrvView))
           p).length,
       fun p => le_rfl, ?_⟩⟩
   · exact (hsp₁ n (ControlTime.wrapControlProfile k₁ s₁ c₁ d₁ B.choose) _
@@ -721,8 +722,9 @@ terms) outside `{Λ, Φ, S}` and primitive error bounds `(εPrv, εKDF, εDDH)`.
 
 Note: fixes a single universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (the concrete analogue
 of the **novel** `Garbling.Scheme.PrvSimSecureUniversal`,
-`manual/programs-crypto-and-probability/assumptions.md`) instantiated at `KDFDDHProbPrvSimState F`
-over arbitrary side information `Φ`, rather than quantifying `∀ A ∃ S`. -/
+`manual/programs-crypto-and-probability/assumptions.md`) instantiated at
+`ComposedReductionState F.Desc` over arbitrary side information `Φ`, rather than quantifying
+`∀ A ∃ S`. -/
 theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
     {Fn : Type} {Gs : Scheme Fn}
     {encFn : Fn ↪ List Bool} (F : PrimeOrderGroupFamily)
@@ -759,7 +761,7 @@ theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
           (fun p : ℕ × List Bool × Λ => S p.1 p.2.1 p.2.2) →
         Game.IndistinguishableWithin (prvSimGame Gs Φ S false) (prvSimGame Gs Φ S true)
           (TwoStageControlWithin encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
-            (encKDFDDHProbPrvSimState F))
+            (encComposedReductionState F.encDesc))
           εPrv →
         Game.IndistinguishableWithin (F.kdfRealGame (fun n => (setup n).eval) H)
           (F.kdfIdealGame (fun n => (setup n).eval) msgLen) F.WithinKDFControl εKDF →
@@ -820,7 +822,7 @@ theorem kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal
 width `L n := Nat.log 2 (c n).evaluatorLen + 1` via `evaluatorLen_log_poly_bounds`.
 
 Note: inherits the **novel** universal `prv.sim` simulator `S : ℕ → PrvSimulator Λ` (instantiated
-at `KDFDDHProbPrvSimState F` over arbitrary side information `Φ`), stand-alone
+at `ComposedReductionState F.Desc` over arbitrary side information `Φ`), stand-alone
 uniform-deterministic-`c`, and static `{1}` scope of
 `kdfDDHProbFamily_semiHonestWithin_evaluator_of_prvSimUniversal`. -/
 theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal
@@ -855,7 +857,7 @@ theorem kdfDDHProbFamily_semiHonestSecure_evaluator_of_prvSimUniversal
     (hlabel : ∀ n, 0 < n → Gs.HasTokenLength n (c n).fn (msgLen n))
     (hPrv : Game.IndistinguishableWithin (prvSimGame Gs Φ S false) (prvSimGame Gs Φ S true)
       (TwoStageControlWithin encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
-        (encKDFDDHProbPrvSimState F))
+        (encComposedReductionState F.encDesc))
       εPrv)
     (hPrv_neg : ∀ b, TwoStageControlBudget.IsPolynomial b → Negligible fun n => εPrv n (b n))
     (hKDF : Game.IndistinguishableWithin (F.kdfRealGame (fun n => (setup n).eval) H)

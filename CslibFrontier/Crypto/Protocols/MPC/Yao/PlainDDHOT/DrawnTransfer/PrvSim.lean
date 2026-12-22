@@ -69,7 +69,7 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
     (hZ : Z.IsPPT (kdfDDHProbEncoding Gs F H c)) :
     TwoStage.IsPPT encUnit (encQuery Fn encFn) (encSilentOption encPrvView) encBool
-      (encKDFDDHProbPrvSimState F) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z) where
+      (encComposedReductionState F.encDesc) (kdfDDHProbEnvToPrvSim F setup H c Sm S₂ Z) where
   choose := by
     have hchoose {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ} {d : γ → F.Desc}
         (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
@@ -80,7 +80,7 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
       hZ.choose.preprocess (hn.prod hd)
     clear hZ
     have hprog : IsPPTOn (encProd encUnary encUnit)
-        (encProd (encQuery Fn encFn) (encKDFDDHProbPrvSimState F))
+        (encProd (encQuery Fn encFn) (encComposedReductionState F.encDesc))
         (fun (n, _) => do
           let d ← setup n
           let (inp, envState) : (Fin 2 → List Bool) × List Bool ←
@@ -90,7 +90,7 @@ theorem isPPT_kdfDDHProbEnvToPrvSim {encFn : Fn ↪ List Bool}
           let x := inp 0 ++ inp 1
           return (⟨(c n).fn, x⟩, ⟨d, envState, inp 1, Gs.ev (c n).fn x⟩)) := by
       have := @encQuery_mk_polyTime
-      have := @encKDFDDHProbPrvSimState_mk_polyTime
+      have := @encComposedReductionState_mk_polyTime
       have := @encParams_fn_polyTime
       realize_ppt
     exact hprog.congr fun (n, _) => by

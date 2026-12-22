@@ -566,6 +566,30 @@ theorem realJoint_oneSided_evaluator (n : ℕ) (c : Params G) (x : (i : Fin 2) �
           oneSidedOutputs (runOutput G n c x coins)) := by
   simp only [realJoint_oneSided, restrict_singleton, oneSidedViews]; rfl
 
+/-- Both parties' views in a run of `protocol` on inputs `x` with returned output `y` and the
+garbler's coins `coins`: `garblerView` for party `0` and `evaluatorView` for party `1`. -/
+@[expose] def views (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input c i)
+    (y coins : List Bool) (i : Fin 2) : PartyView (Input c) Coins (schedule c) i :=
+  Fin.cases (motive := fun i => PartyView (Input c) Coins (schedule c) i)
+    (garblerView c (x 0) coins y)
+    (Fin.cases (motive := fun j => PartyView (Input c) Coins (schedule c) j.succ)
+      (evaluatorView c (x 1) (garblerMessage G n c (x 0) coins)
+        (fun j => garblerOffer G n c coins j (x 1 j))) fun k => k.elim0) i
+
+/-- The real joint distribution for any static coalition `I` in `protocol`, from the garbler's
+coins. -/
+theorem realJoint_protocol (I : Finset (Fin 2)) (n : ℕ) (c : Params G)
+    (x : (i : Fin 2) → Input c i) :
+    (protocol G n c).realJoint (batchOTWorld c.evaluatorLen (List Bool)) I x =
+      (BitString.uniformList (G.coins n c.fn)).map fun coins =>
+        (I.restrict (views G n c x (runOutput G n c x coins) coins),
+          fun _ => runOutput G n c x coins) := by
+  rw [Protocol.realJoint, evalWith_protocol, PMF.map_comp]
+  refine congrArg (PMF.map · _) (funext fun coins => Prod.ext (funext fun ⟨i, _⟩ => ?_) rfl)
+  fin_cases i
+  · exact received_zero G n c x coins
+  · exact received_one G n c x coins
+
 /-- The real joint distribution for a corrupted garbler in `protocol`: fresh coins, and the
 evaluator's decoding as the message of the last round and as both outputs. -/
 theorem realJoint_garbler (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input c i) :
@@ -573,9 +597,7 @@ theorem realJoint_garbler (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input c 
       (BitString.uniformList (G.coins n c.fn)).map fun coins =>
         (singletonView (garblerView c (x 0) coins (runOutput G n c x coins)),
           fun _ => runOutput G n c x coins) := by
-  rw [Protocol.realJoint, evalWith_protocol, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun coins => ?_)
-  simp only [Function.comp_apply, Prod.map, id, restrict_singleton, received_zero]
+  simp only [realJoint_protocol, restrict_singleton]; rfl
 
 /-- The real joint distribution for a corrupted evaluator in `protocol`: its view holds the
 garbler's message and the tokens of its own bits, and both outputs are its decoding. -/
@@ -585,9 +607,7 @@ theorem realJoint_evaluator (n : ℕ) (c : Params G) (x : (i : Fin 2) → Input 
         (singletonView (evaluatorView c (x 1) (garblerMessage G n c (x 0) coins)
             (fun j => garblerOffer G n c coins j (x 1 j))),
           fun _ => runOutput G n c x coins) := by
-  rw [Protocol.realJoint, evalWith_protocol, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun coins => ?_)
-  simp only [Function.comp_apply, Prod.map, id, restrict_singleton, received_one]
+  simp only [realJoint_protocol, restrict_singleton, views]; rfl
 
 /-! ### Correctness -/
 
