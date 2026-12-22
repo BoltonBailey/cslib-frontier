@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Computability.Circuit.SpanProgram.RankLowerBound
+import CslibFrontier.Computability.Circuit.SpanProgram.Restriction
 import CslibFrontier.Computability.Pebbling.Pyramid
 import CslibFrontier.Computability.Pebbling.Reversible
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HadamardRank
@@ -64,8 +65,6 @@ Monotone Span Programs over Any Field"), combined with:
 
 ## Main definitions
 
-* `Cslib.Circuits.MonotoneSpanProgram.reindex`: relabeling the parties of a monotone span program
-  along an equivalence.
 * `Cslib.Circuits.MonotoneSpanProgram.eqProjOne`, `Cslib.Circuits.MonotoneSpanProgram.eqProjOrth`,
   `Cslib.Circuits.MonotoneSpanProgram.eqBlock`: 1-coordinate projectors onto `span(𝟏)` and `𝟏^⊥`,
   and the signed equality gadget block.
@@ -79,9 +78,6 @@ Monotone Span Programs over Any Field"), combined with:
 
 ## Main results
 
-* `Cslib.Circuits.MonotoneSpanProgram.size_reindex`,
-  `Cslib.Circuits.MonotoneSpanProgram.accepts_reindex`: size and acceptance invariance under party
-  reindexing.
 * `Cslib.Circuits.MonotoneSpanProgram.sum_mobiusWeight_superset`: Boolean Möbius inversion
   over any commutative ring.
 * `Cslib.Circuits.MonotoneSpanProgram.eqProjOne_mul_eqProjOne`,
@@ -124,39 +120,6 @@ open scoped Matrix
 namespace Cslib.Circuits.MonotoneSpanProgram
 
 universe u
-
-/-! ### Section 0: Party reindexing for monotone span programs -/
-
-section Reindex
-
-/-- Relabel the party index type of a monotone span program along an equivalence `e`. -/
-@[expose] def reindex {F Party Party' : Type*} (P : MonotoneSpanProgram F Party)
-    (e : Party ≃ Party') : MonotoneSpanProgram F Party' where
-  tailDim := P.tailDim
-  rowDim j := P.rowDim (e.symm j)
-  matrix j := P.matrix (e.symm j)
-
-/-- Reindexing parties preserves the size of a monotone span program. -/
-theorem size_reindex {F Party Party' : Type*} [Fintype Party] [Fintype Party']
-    (P : MonotoneSpanProgram F Party) (e : Party ≃ Party') :
-    (P.reindex e).size = P.size := by
-  simpa only [size, reindex] using
-    Fintype.sum_equiv e.symm (fun j => P.rowDim (e.symm j)) P.rowDim (fun _ => rfl)
-
-/-- Reindexing parties preserves acceptance under `Finset.map e.symm.toEmbedding`. -/
-theorem accepts_reindex {F Party Party' : Type*} [Field F]
-    (P : MonotoneSpanProgram F Party) (e : Party ≃ Party') (s : Finset Party') :
-    (P.reindex e).Accepts s ↔ P.Accepts (s.map e.symm.toEmbedding) := by
-  constructor <;> intro hacc <;> by_contra hnot
-  · obtain ⟨v, hv0, hnull⟩ := P.exists_nullVector_of_not_accepts hnot
-    exact (P.reindex e).not_accepts_of_exists_nullVector v hv0
-      (fun j hj => hnull (e.symm j) (Finset.mem_map.mpr ⟨j, hj, rfl⟩)) hacc
-  · obtain ⟨v, hv0, hnull⟩ := (P.reindex e).exists_nullVector_of_not_accepts hnot
-    exact P.not_accepts_of_exists_nullVector v hv0 (fun i hi => by
-      rcases Finset.mem_map.mp hi with ⟨j, hj, rfl⟩
-      exact hnull j hj) hacc
-
-end Reindex
 
 /-! ### Section 1: Equality-gadget orthogonal-idempotent matrix lift -/
 

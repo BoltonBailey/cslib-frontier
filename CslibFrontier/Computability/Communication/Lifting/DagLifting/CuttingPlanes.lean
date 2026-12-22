@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Communication.Lifting.DagLifting.Lifting
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Logics.Propositional.CuttingPlanes.Partition
 import CslibFrontier.Logics.Propositional.LineProof.SemanticDerivation
 import Mathlib.Tactic.Positivity
 
@@ -58,8 +59,10 @@ theorem yields exponential size lower bounds for both unrestricted-weight semant
 ## Implementation notes
 
 Any integer linear inequality `J : Ineq (X ⊕ Y)` splits additively across `X` and `Y`
-(`exists_weights_not_holds_iff`), so `¬ J.Holds (Sum.elim x y)` is literally a triangle condition
-`lhsX x < rhsY y`. Syntactic `CuttingPlanes.IsProof` derivations are converted into
+(`Cslib.Logic.PL.Ineq.leftSum_lt_sub_rightSum_iff` in
+`CslibFrontier.Logics.Propositional.CuttingPlanes.Partition`), so `¬ J.Holds (Sum.elim x y)` is
+literally a triangle condition `lhsX x < rhsY y`. Syntactic `CuttingPlanes.IsProof` derivations
+are converted into
 `IsSemanticRefutation`s via `LineProof.toSemanticRefutation` and
 `CuttingPlanes.isProof_iff_lineProof`.
 
@@ -270,22 +273,6 @@ end LiftedCNF
 
 section CuttingPlanesRefutations
 
-private theorem exists_weights_not_holds_iff {X Y : Type*} [Finite X] [Finite Y]
-    (J : Ineq (X ⊕ Y)) :
-    ∃ (a : (X → Bool) → ℤ) (b : (Y → Bool) → ℤ),
-      ∀ x y, a x < b y ↔ ¬ J.Holds (Sum.elim x y) := by
-  have := Fintype.ofFinite X
-  have := Fintype.ofFinite Y
-  refine ⟨fun x => ∑ u : X, J.coeff (.inl u) * (x u).toInt,
-          fun y => J.bound - ∑ w : Y, J.coeff (.inr w) * (y w).toInt, fun x y => ?_⟩
-  have hs : J.lhs (Sum.elim x y) =
-      (∑ u : X, J.coeff (.inl u) * (x u).toInt) +
-      (∑ w : Y, J.coeff (.inr w) * (y w).toInt) := by
-    rw [Ineq.lhs_eq_sum]
-    simp only [Fintype.sum_sum_type, Sum.elim_inl, Sum.elim_inr]
-  simp only [Ineq.Holds, hs, not_le]
-  omega
-
 private theorem isSemanticRefutation_ineq_step {X Y : Type*}
     [DecidableEq X] [DecidableEq Y] {φ : CNF (X ⊕ Y)} {k : ℕ}
     {D : Fin k → Set ((X ⊕ Y) → Bool)} {I : Fin k → Ineq (X ⊕ Y)}
@@ -339,7 +326,7 @@ private theorem isSemanticRefutation_ineq_step {X Y : Type*}
     exact hlt hm
 
 private theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Type*}
-    [Finite X] [Finite Y] [DecidableEq X] [DecidableEq Y] {φ : CNF (X ⊕ Y)} {k : ℕ}
+    [DecidableEq X] [DecidableEq Y] {φ : CNF (X ⊕ Y)} {k : ℕ}
     {D : Fin k → Set ((X ⊕ Y) → Bool)} {I : Fin k → Ineq (X ⊕ Y)}
     (hD : IsSemanticRefutation ((fun J : Ineq (X ⊕ Y) => {σ | J.Holds σ}) '' φ.toIneqs) D)
     (hI : ∀ j, D j = {σ | (I j).Holds σ}) :
@@ -352,11 +339,10 @@ private theorem exists_triangleDag_search_of_isSemanticRefutation_ineq {X Y : Ty
     exact (CNF.holds_toIneqs_iff σ φ).2 hσ J hJ
   let c₀ : Clause (X ⊕ Y) := φ.head (CNF.ne_nil_of_not_satisfiable hunsat)
   obtain ⟨hderiv, root, hrootEmpty⟩ := hD
-  let wPair (j : Fin k) := exists_weights_not_holds_iff (I j)
-  let lhsX : Fin k → (X → Bool) → ℤ := fun j => (wPair j).choose
-  let rhsY : Fin k → (Y → Bool) → ℤ := fun j => (wPair j).choose_spec.choose
+  let lhsX : Fin k → (X → Bool) → ℤ := fun j => Ineq.leftSumOn id (I j).coeff
+  let rhsY : Fin k → (Y → Bool) → ℤ := fun j y => (I j).bound - Ineq.rightSumOn id (I j).coeff y
   have hlt_iff : ∀ j x y, lhsX j x < rhsY j y ↔ ¬ (I j).Holds (Sum.elim x y) :=
-    fun j => (wPair j).choose_spec.choose_spec
+    fun j => (I j).leftSum_lt_sub_rightSum_iff
   refine ⟨⟨lhsX, rhsY, root, ?_, isSemanticRefutation_ineq_step hderiv hI hlt_iff c₀⟩⟩
   intro x y
   rw [hlt_iff]

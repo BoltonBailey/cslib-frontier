@@ -16,8 +16,7 @@ public import CslibFrontier.Logics.Propositional.StabbingPlanes
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Data.Nat.Clog
-import CslibFrontier.Logics.Propositional.CNF.Parity
-import CslibFrontier.Logics.Propositional.Resolution.Tseitin
+import CslibFrontier.Logics.Propositional.CuttingPlanes.Partition
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
@@ -150,29 +149,11 @@ clause `c ∈ φ` falsified by `Sum.elim x y`. -/
 
 /-! ### Part 2: Local linear splitting and protocol extraction -/
 
-/-- Alice's local partial sum of the linear form `a` under bipartition `e : V → X ⊕ Y`. -/
-private def aliceSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (x : X → Bool) : ℤ :=
-  a.sum fun v c => match e v with | .inl u => c * (x u).toInt | .inr _ => 0
-
-/-- Bob's local partial sum of the linear form `a` under bipartition `e : V → X ⊕ Y`. -/
-private def bobSumOn {V X Y : Type*} (e : V → X ⊕ Y) (a : V →₀ ℤ) (y : Y → Bool) : ℤ :=
-  a.sum fun v c => match e v with | .inl _ => 0 | .inr w => c * (y w).toInt
-
-/-- Decomposition of `(Ineq.mk a b).lhs (Sum.elim x y ∘ e)` into Alice's and Bob's local partial
-sums. -/
-private theorem lhs_comp_eq_aliceSumOn_add_bobSumOn {V X Y : Type*} (e : V → X ⊕ Y)
-    (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool) :
-    (Ineq.mk a b).lhs (Sum.elim x y ∘ e) = aliceSumOn e a x + bobSumOn e a y := by
-  rw [Ineq.lhs_eq_finsuppSum, aliceSumOn, bobSumOn, Finsupp.sum, Finsupp.sum, Finsupp.sum,
-    ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  cases h : e v <;> simp [Function.comp_apply, h]
-
-private theorem aliceSumOn_eq_sum {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
+private theorem leftSumOn_eq_sum {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
     (a : V →₀ ℤ) (x : X → Bool) :
-    aliceSumOn e a x = ∑ u : X, a (e.symm (.inl u)) * (x u).toInt := by
+    Ineq.leftSumOn e a x = ∑ u : X, a (e.symm (.inl u)) * (x u).toInt := by
   classical
-  rw [aliceSumOn, Finsupp.sum]
+  rw [Ineq.leftSumOn, Finsupp.sum]
   let inlV : X → V := fun u => e.symm (.inl u)
   have hinj : Function.Injective inlV := e.symm.injective.comp Sum.inl_injective
   set sX : Finset X := a.support.preimage inlV hinj.injOn
@@ -190,30 +171,23 @@ private theorem aliceSumOn_eq_sum {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y
       obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hv
       refine Finset.mem_filter.mpr ⟨Finset.mem_preimage.mp hu, ?_⟩
       simp [inlV]
-  have hsplit : ∑ v ∈ a.support,
-      (match e v with | Sum.inl u => a v * (x u).toInt | Sum.inr _ => 0) =
-      ∑ v ∈ a.support.filter (fun v => (e v).isLeft = true),
-      (match e v with | Sum.inl u => a v * (x u).toInt | Sum.inr _ => 0) := by
-    rw [← Finset.sum_filter_add_sum_filter_not a.support (fun v => (e v).isLeft = true)]
-    have hzero : ∑ v ∈ a.support.filter (fun v => ¬ ((e v).isLeft = true)),
-        (match e v with | Sum.inl u => a v * (x u).toInt | Sum.inr _ => 0) = 0 := by
-      refine Finset.sum_eq_zero fun v hv => ?_
+  rw [← Finset.sum_filter_add_sum_filter_not a.support (fun v => (e v).isLeft = true),
+    Finset.sum_eq_zero (s := a.support.filter fun v => ¬ ((e v).isLeft = true)) (fun v hv => by
       cases hev : e v with
       | inl _ => exfalso; exact (Finset.mem_filter.mp hv).2 (by simp [hev])
-      | inr _ => rfl
-    rw [hzero, add_zero]
-  rw [hsplit, hfilt, Finset.sum_image (fun _ _ _ _ h => hinj h)]
+      | inr _ => rfl),
+    add_zero, hfilt, Finset.sum_image (fun _ _ _ _ h => hinj h)]
   refine (Finset.sum_subset (Finset.subset_univ sX) fun u _ hu => ?_).trans ?_
   · have hnotmem : inlV u ∉ a.support := fun hmem => hu (Finset.mem_preimage.mpr hmem)
     simp [inlV, Finsupp.notMem_support_iff.mp hnotmem]
   · refine Finset.sum_congr rfl fun u _ => ?_
     simp [inlV]
 
-/-- Magnitude bound `|aliceSumOn e a x| ≤ |X| * (Ineq.mk a b).maxCoeff` over finite `X`. -/
-private theorem abs_aliceSumOn_le {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
+/-- Magnitude bound `|Ineq.leftSumOn e a x| ≤ |X| * (Ineq.mk a b).maxCoeff` over finite `X`. -/
+private theorem abs_leftSumOn_le {V X Y : Type*} [Fintype X] (e : V ≃ X ⊕ Y)
     (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) :
-    |aliceSumOn e a x| ≤ (Fintype.card X : ℤ) * ((Ineq.mk a b).maxCoeff : ℤ) := by
-  rw [aliceSumOn_eq_sum e]
+    |Ineq.leftSumOn e a x| ≤ (Fintype.card X : ℤ) * ((Ineq.mk a b).maxCoeff : ℤ) := by
+  rw [leftSumOn_eq_sum e]
   calc |∑ u : X, a (e.symm (.inl u)) * (x u).toInt|
       ≤ ∑ u : X, |a (e.symm (.inl u)) * (x u).toInt| := Finset.abs_sum_le_sum_abs _ _
     _ ≤ ∑ _u : X, ((Ineq.mk a b).maxCoeff : ℤ) := by
@@ -237,17 +211,18 @@ private theorem holds_neg_of_lt {V : Type*} (a : V →₀ ℤ) (b : ℤ)
   change 1 - b ≤ (-1 : ℤ) * (Ineq.mk a b).lhs σ
   omega
 
-private theorem holds_neg_of_aliceSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
+private theorem holds_neg_of_leftSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
     (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool)
-    (hlt : (aliceSumOn e a x : ℝ) < (b : ℝ) - (bobSumOn e a y : ℝ)) :
+    (hlt : (Ineq.leftSumOn e a x : ℝ) < (b : ℝ) - (Ineq.rightSumOn e a y : ℝ)) :
     (Ineq.mk (-a) (1 - b)).Holds (Sum.elim x y ∘ e) :=
-  holds_neg_of_lt a b _ (by rw [lhs_comp_eq_aliceSumOn_add_bobSumOn]; cast_linarith)
+  holds_neg_of_lt a b _ (by
+    rw [Ineq.lhs_comp_eq_leftSumOn_add_rightSumOn e (Ineq.mk a b)]; cast_linarith)
 
-private theorem holds_of_not_aliceSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
+private theorem holds_of_not_leftSumOn_lt {V X Y : Type*} (e : V → X ⊕ Y)
     (a : V →₀ ℤ) (b : ℤ) (x : X → Bool) (y : Y → Bool)
-    (hge : ¬ (aliceSumOn e a x : ℝ) < (b : ℝ) - (bobSumOn e a y : ℝ)) :
+    (hge : ¬ (Ineq.leftSumOn e a x : ℝ) < (b : ℝ) - (Ineq.rightSumOn e a y : ℝ)) :
     (Ineq.mk a b).Holds (Sum.elim x y ∘ e) := by
-  rw [Ineq.Holds, lhs_comp_eq_aliceSumOn_add_bobSumOn]
+  rw [Ineq.Holds, Ineq.lhs_comp_eq_leftSumOn_add_rightSumOn e (Ineq.mk a b)]
   change b ≤ _
   cast_linarith
 
@@ -484,32 +459,30 @@ private theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq
         (show len₁ ≤ (len + 2 - 1) / 2 by omega)
       have hc₂ := Nat.clog_add_one_le_of_le_div (b := 2) (by decide) (by omega)
         (show len₂ ≤ (len + 2 - 1) / 2 by omega)
-      refine ⟨RealProtocol.query (fun x => (aliceSumOn e I₁.coeff x : ℝ))
-          (fun y => (I₁.bound : ℝ) - (bobSumOn e I₁.coeff y : ℝ)) Pl Pr,
+      refine ⟨RealProtocol.query (fun x => (Ineq.leftSumOn e I₁.coeff x : ℝ))
+          (fun y => (I₁.bound : ℝ) - (Ineq.rightSumOn e I₁.coeff y : ℝ)) Pl Pr,
         fun x y hnot => ?_, ?_, ?_, ?_⟩
       · simp only [RealProtocol.run]
-        by_cases hlt : (aliceSumOn e I₁.coeff x : ℝ) <
-            (I₁.bound : ℝ) - (bobSumOn e I₁.coeff y : ℝ)
+        by_cases hlt : (Ineq.leftSumOn e I₁.coeff x : ℝ) <
+            (I₁.bound : ℝ) - (Ineq.rightSumOn e I₁.coeff y : ℝ)
         · simp only [hlt, ↓reduceIte]
           apply hPl x y
           intro hhold
-          have hge : I₁.bound ≤ aliceSumOn e I₁.coeff x + bobSumOn e I₁.coeff y := by
-            have := lhs_comp_eq_aliceSumOn_add_bobSumOn e I₁.coeff I₁.bound x y
+          have hge : I₁.bound ≤ Ineq.leftSumOn e I₁.coeff x + Ineq.rightSumOn e I₁.coeff y := by
+            have := I₁.lhs_comp_eq_leftSumOn_add_rightSumOn e x y
             rw [Ineq.Holds] at hhold
-            change I₁.bound ≤ (Ineq.mk I₁.coeff I₁.bound).lhs (Sum.elim x y ∘ e) at hhold
             linarith
           cast_linarith
         · simp only [hlt, ↓reduceIte]
           apply hPr x y
           intro hhold₂
-          have hgeZ : I₁.bound ≤ aliceSumOn e I₁.coeff x + bobSumOn e I₁.coeff y := by
+          have hgeZ : I₁.bound ≤ Ineq.leftSumOn e I₁.coeff x + Ineq.rightSumOn e I₁.coeff y := by
             have : (I₁.bound : ℝ) ≤
-                ((aliceSumOn e I₁.coeff x + bobSumOn e I₁.coeff y : ℤ) : ℝ) := by
+                ((Ineq.leftSumOn e I₁.coeff x + Ineq.rightSumOn e I₁.coeff y : ℤ) : ℝ) := by
               cast_linarith
             exact Int.cast_le.1 this
           have hhold₁ : I₁.Holds (Sum.elim x y ∘ e) := by
-            change I₁.bound ≤ (Ineq.mk I₁.coeff I₁.bound).lhs (Sum.elim x y ∘ e)
-            rw [lhs_comp_eq_aliceSumOn_add_bobSumOn]
+            rw [Ineq.Holds, I₁.lhs_comp_eq_leftSumOn_add_rightSumOn]
             exact hgeZ
           have hsplit : clauseSliceSum cert lo len = I₁ + clauseSliceSum cert (lo + len₁) len₂ := by
             rw [show len = len₁ + len₂ by omega]
@@ -522,12 +495,12 @@ private theorem exists_realProtocol_of_cert_slice {V X Y Z : Type*} [DecidableEq
         obtain ⟨dr, hdr, hsr⟩ := hsimPr hM
         set B : ℕ := Fintype.card X * (φ.length * M)
         have h2B : 2 * B + 1 = 2 * Fintype.card X * φ.length * M + 1 := by simp only [B]; ring
-        have hbound (x : X → Bool) : |aliceSumOn e I₁.coeff x| ≤ (B : ℤ) :=
-          (abs_aliceSumOn_le e I₁.coeff I₁.bound x).trans (by
+        have hbound (x : X → Bool) : |Ineq.leftSumOn e I₁.coeff x| ≤ (B : ℤ) :=
+          (abs_leftSumOn_le e I₁.coeff I₁.bound x).trans (by
             exact_mod_cast Nat.mul_le_mul_left (Fintype.card X)
               (maxCoeff_clauseSliceSum_le cert hM lo len₁))
         refine ⟨(Nat.clog 2 (2 * B + 1) + 1) + max dl dr, ?_,
-          .intCompare (aliceSumOn e I₁.coeff) (fun y => I₁.bound - bobSumOn e I₁.coeff y)
+          .intCompare (Ineq.leftSumOn e I₁.coeff) (fun y => I₁.bound - Ineq.rightSumOn e I₁.coeff y)
             (fun _ => rfl) (fun _ => by push_cast; rfl) hbound hsl hsr⟩
         set step := Nat.clog 2 (2 * Fintype.card X * φ.length * M + 1) + 1
         have hmax : max dl dr ≤ (Nat.clog 2 len - 1) * step := by
@@ -621,15 +594,15 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
   | branch a b l r ihl ihr =>
     obtain ⟨Pl, hPl, hdPl, hlPl, hsimPl⟩ := ihl
     obtain ⟨Pr, hPr, hdPr, hlPr, hsimPr⟩ := ihr
-    refine ⟨RealProtocol.query (fun x => (aliceSumOn e a x : ℝ))
-        (fun y => (b : ℝ) - (bobSumOn e a y : ℝ)) Pl Pr,
+    refine ⟨RealProtocol.query (fun x => (Ineq.leftSumOn e a x : ℝ))
+        (fun y => (b : ℝ) - (Ineq.rightSumOn e a y : ℝ)) Pl Pr,
       fun x y hctx hsuf => ?_, ?_, ?_, ?_⟩
     · simp only [RealProtocol.run]
       split_ifs with hlt
       · exact hPl x y
-          (List.forall_mem_cons.mpr ⟨holds_neg_of_aliceSumOn_lt e a b x y hlt, hctx⟩) hsuf
+          (List.forall_mem_cons.mpr ⟨holds_neg_of_leftSumOn_lt e a b x y hlt, hctx⟩) hsuf
       · exact hPr x y
-          (List.forall_mem_cons.mpr ⟨holds_of_not_aliceSumOn_lt e a b x y hlt, hctx⟩) hsuf
+          (List.forall_mem_cons.mpr ⟨holds_of_not_leftSumOn_lt e a b x y hlt, hctx⟩) hsuf
     · simp only [RealProtocol.depth, Tree.depth]; omega
     · simp only [RealProtocol.leafCount, Tree.size]
       calc Pl.leafCount + Pr.leafCount
@@ -642,14 +615,14 @@ private theorem exists_realProtocol_of_tree_prefix {V X Y Z : Type*} [DecidableE
       obtain ⟨dl, hdl, hsl⟩ := hsimPl hW.2.1 hM.1
       obtain ⟨dr, hdr, hsr⟩ := hsimPr hW.2.2 hM.2
       let B : ℕ := Fintype.card X * W
-      have hbound (x : X → Bool) : |aliceSumOn e a x| ≤ (B : ℤ) :=
-        (abs_aliceSumOn_le e a b x).trans
+      have hbound (x : X → Bool) : |Ineq.leftSumOn e a x| ≤ (B : ℤ) :=
+        (abs_leftSumOn_le e a b x).trans
           (by exact_mod_cast Nat.mul_le_mul_left (Fintype.card X) hW.1)
       set k : ℕ := Nat.clog 2 (2 * Fintype.card X * W + 1)
       set leafBits : ℕ :=
         Nat.clog 2 L * (Nat.clog 2 (2 * Fintype.card X * φ.length * M + 1) + 1)
       refine ⟨(Nat.clog 2 (2 * B + 1) + 1) + max dl dr, ?_,
-        .intCompare (aliceSumOn e a) (fun y => b - bobSumOn e a y)
+        .intCompare (Ineq.leftSumOn e a) (fun y => b - Ineq.rightSumOn e a y)
           (fun _ => rfl) (fun _ => by push_cast; rfl) hbound hsl hsr⟩
       have hmax : max dl dr ≤ max l.depth r.depth * (k + 1) + leafBits := by
         rw [max_le_iff]
@@ -732,12 +705,12 @@ theorem exists_realProtocol_of_tree_support {X Y : Type*} [DecidableEq X] [Decid
   | branch a b l r ihl ihr =>
     obtain ⟨L, hL, hdL, hlL⟩ := ihl
     obtain ⟨R, hR, hdR, hlR⟩ := ihr
-    refine ⟨.query (fun x => (aliceSumOn e a x : ℝ))
-      (fun y => (b : ℝ) - bobSumOn e a y) L R, fun x y hctx => ?_, ?_, ?_⟩
+    refine ⟨.query (fun x => (Ineq.leftSumOn e a x : ℝ))
+      (fun y => (b : ℝ) - Ineq.rightSumOn e a y) L R, fun x y hctx => ?_, ?_, ?_⟩
     · simp only [RealProtocol.run]
       split_ifs with hlt
-      · exact hL x y (List.forall_mem_cons.mpr ⟨holds_neg_of_aliceSumOn_lt e a b x y hlt, hctx⟩)
-      · exact hR x y (List.forall_mem_cons.mpr ⟨holds_of_not_aliceSumOn_lt e a b x y hlt, hctx⟩)
+      · exact hL x y (List.forall_mem_cons.mpr ⟨holds_neg_of_leftSumOn_lt e a b x y hlt, hctx⟩)
+      · exact hR x y (List.forall_mem_cons.mpr ⟨holds_of_not_leftSumOn_lt e a b x y hlt, hctx⟩)
     · have hcl := Nat.clog_mono_right 2 (le_max_left l.maxClauseSupport r.maxClauseSupport)
       have hcr := Nat.clog_mono_right 2 (le_max_right l.maxClauseSupport r.maxClauseSupport)
       simp only [RealProtocol.depth, Tree.depth, Tree.maxClauseSupport]
