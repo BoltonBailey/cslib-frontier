@@ -7,11 +7,12 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefreshSelector
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeRefresh
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftNumbering
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshNetworkContraction
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshTemplateLocality
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshDemand
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshPieces
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshWidths
 
 /-!
@@ -25,6 +26,7 @@ scalar table, including the addresses of its labels.
 
 * `refreshFields_selector_shift` compares field lists and selectors given matching templates.
 * `refreshFields_selector_shift_of_indices` derives both comparisons from indexed grid data.
+* `refreshRecipe_shift` also compares the hidden interval and the previous owner output.
 -/
 
 public section
@@ -101,11 +103,12 @@ theorem refreshFields_selector_shift (number : K → ℕ)
 
 /-- For terms on the same grid the incident widths, local grid direction and numerical
 indices determine both the field list and the selector. -/
-theorem refreshFields_selector_shift_of_indices [Fintype D] {d B s C : ℕ} {rate : ℚ}
+theorem refreshFields_selector_shift_of_indices [Fintype D]
+    {d d' B s C C' : ℕ} {rate rate' : ℚ}
     {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
       RefreshTable ports (fun a => s * (z a).val) K}
     {dir dir' : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
-    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d B s rate C)
+    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d' B s rate' C')
     {anchor : D} (fg : term.FollowsGrid anchor S dir)
     (fg' : term'.FollowsGrid anchor S dir') (number : K → ℕ)
     (region : ∀ k j,
@@ -127,5 +130,34 @@ theorem refreshFields_selector_shift_of_indices [Fintype D] {d B s C : ℕ} {rat
     ip' ip fg' fg _ _ hw same indices
   exact refreshFields_selector_shift L ports hn nl slots v t order inc ties dirs number
     region width template
+
+/-- The entire refresh recipe is unchanged when the neighboring widths, the grid
+direction and the numerical payload agree. The two admissions may use different
+degree, rate and slack parameters. -/
+theorem refreshRecipe_shift [Fintype D]
+    {d d' B s C C' : ℕ} {rate rate' : ℚ}
+    {S : (z : RefreshTie (Fin (2 ^ p)) → Fin (B + 1)) →
+      RefreshTable ports (fun a => s * (z a).val) K}
+    {dir dir' : Fin n × BitString r → RefreshTie (Fin (2 ^ p)) → Fin (B + 1)}
+    (ip : term.IndexedPayload d B s rate C) (ip' : term'.IndexedPayload d' B s rate' C')
+    {anchor : D} (fg : term.FollowsGrid anchor S dir)
+    (fg' : term'.FollowsGrid anchor S dir') (number : K → ℕ)
+    (region : ∀ k j,
+      (plan L N').width (shiftNum t (here).1, k) j = (plan L N).width ((here).1, k) j ∧
+      (plan L N').width ((base L).symm (shiftNum t (here).1, k)) j =
+        (plan L N).width ((base L).symm ((here).1, k)) j)
+    (same : dir' (shiftNum t (here).1) = dir (here).1)
+    (indices : ∀ e,
+      ((ip'.indices (shiftNum t (here).1)).val e).val = ((ip.indices (here).1).val e).val) :
+    refreshRecipe L N' ports hn nl slots (shiftNum t v) term' order inc ties dirs
+        (fun x => number ((T').parameters.scalar x)) =
+      refreshRecipe L N ports hn nl slots v term order inc ties dirs
+        (fun x => number ((T).parameters.scalar x)) := by
+  obtain ⟨fields, selector⟩ := refreshFields_selector_shift_of_indices L ports hn nl slots v t
+    order inc ties dirs ip ip' fg fg' number region same indices
+  have hidden := hiddenWidth_shift L ports hn nl slots v t
+    (blockWidth_shift_of_region L t (here).1 region)
+  unfold refreshRecipe
+  rw [fields, selector, hidden]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering

@@ -52,8 +52,9 @@ variable {X D K : Type} [Fintype D] {n : ℕ}
 /-- Two terms on the same grid have the same expander widths and template at
 possibly different regions if the old block widths, direction and indices agree. -/
 theorem template_heq_of_indexed {t : P.PortTerm (G := G) (K := K)}
-    {t' : P'.PortTerm (G := G) (K := K)} {d₀ B s C : ℕ} {rate : ℚ}
-    (ip : t.IndexedPayload d₀ B s rate C) (ip' : t'.IndexedPayload d₀ B s rate C) {i₀ : D}
+    {t' : P'.PortTerm (G := G) (K := K)} {d₀ d₁ B s C C' : ℕ} {rate rate' : ℚ}
+    (ip : t.IndexedPayload d₀ B s rate C) (ip' : t'.IndexedPayload d₁ B s rate' C')
+    {i₀ : D}
     {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
     {dir dir' : X → RefreshTie (Fin n) → Fin (B + 1)} (fg : t.FollowsGrid i₀ S dir)
     (fg' : t'.FollowsGrid i₀ S dir') (x x' : X) (hblock : P.blockWidth x = P'.blockWidth x')
