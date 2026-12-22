@@ -19,19 +19,25 @@ import Mathlib.Analysis.Real.Pi.Bounds
 Kitaev's phase estimation ([Kitaev, Shen, Vyalyi][KitaevShenVyalyi2002], §13.5) learns, for each
 level, the cosine and the sine of an angle `2π θ` up to a small error from the statistics of
 Hadamard tests, and needs `θ` up to `1 / 8` on the circle `ℝ / ℤ`. Here the estimate is the
-direction `k / 8` whose unit vector has the largest inner product with the estimated vector
-`(c, s)` (`Cslib.Quantum.angleEstimate`). If `c` and `s` are within `1 / 20` of `cos (2π θ)` and
-`sin (2π θ)`, it is within `1 / 8` of `θ` (`Cslib.Quantum.norm_angleEstimate_sub_lt`): some
-direction is within `1 / 16` of `θ`, with true score at least `cos (π / 8)`, the errors move the
-scores by at most `1 / 10`, and a true score above `cos (π / 4)` means distance below `1 / 8`.
+direction `k / 8` whose approximate unit vector, with `707 / 1000` in place of `√2 / 2`
+(`Cslib.Quantum.octantDir`), has the largest inner product with the estimated vector `(c, s)`
+(`Cslib.Quantum.angleEstimate`). It is found by a knockout tournament of seven comparisons
+(`Cslib.Quantum.octantIndex`), defined over any linearly ordered type with field operations, so on
+rational estimates it is computed by rational arithmetic. If `c` and `s` are within `1 / 20` of
+`cos (2π θ)` and `sin (2π θ)`, it is within `1 / 8` of `θ`
+(`Cslib.Quantum.norm_angleEstimate_sub_lt`): some direction is within `1 / 16` of `θ`, with true
+score at least `cos (π / 8)`, the errors and the approximation move the scores by at most
+`51 / 500`, and a true score above `cos (π / 4)` means distance below `1 / 8`.
 
 **Scope.** This is a classical part of step 4c of the Shor plan (issue 20506). The estimates `c`
 and `s` from Hadamard-test outcomes are not constructed here.
 
 ## Main definitions
 
-* `Cslib.Quantum.octantScore`, `Cslib.Quantum.angleEstimate`: the estimate of an angle from
-  estimates of its cosine and sine.
+* `Cslib.Quantum.octantDir`, `Cslib.Quantum.octantScore`: the approximate directions and their
+  scores.
+* `Cslib.Quantum.octantBetter`, `Cslib.Quantum.octantIndex`: the direction of highest score.
+* `Cslib.Quantum.angleEstimate`: the estimate of an angle from estimates of its cosine and sine.
 
 ## Main results
 
@@ -67,28 +73,115 @@ private theorem norm_lt_of_cos_gt {t : ℝ} (h : √2 / 2 < cos (2 * π * t)) : 
   rw [cos_pi_div_four, ← hcos] at this
   linarith
 
+/-- Rational approximations `(u, v)` of the unit vectors `(cos (2π k / 8), sin (2π k / 8))`, with
+`707 / 1000` in place of `√2 / 2`. -/
+@[expose] def octantDir : Fin 8 → ℚ × ℚ :=
+  ![(1, 0), (707 / 1000, 707 / 1000), (0, 1), (-707 / 1000, 707 / 1000), (-1, 0),
+    (-707 / 1000, -707 / 1000), (0, -1), (707 / 1000, -707 / 1000)]
+
 /-- The score of the direction `k / 8` of the circle for estimates `c ≈ cos (2π θ)` and
-`s ≈ sin (2π θ)`: their inner product with `(cos (2π k / 8), sin (2π k / 8))`. -/
-@[expose] noncomputable def octantScore (c s : ℝ) (k : Fin 8) : ℝ :=
-  c * cos (2 * π * (k / 8)) + s * sin (2 * π * (k / 8))
+`s ≈ sin (2π θ)`: their inner product with the approximate unit vector `octantDir k`. -/
+@[expose] def octantScore {F : Type*} [Field F] (c s : F) (k : Fin 8) : F :=
+  c * (octantDir k).1 + s * (octantDir k).2
+
+/-- Of the directions `i` and `j`, the one of higher score, `i` on ties. -/
+@[expose] def octantBetter {F : Type*} [Field F] [LinearOrder F] (c s : F) (i j : Fin 8) :
+    Fin 8 :=
+  if octantScore c s i < octantScore c s j then j else i
+
+/-- The direction of highest score, found by a knockout tournament of comparisons. -/
+@[expose] def octantIndex {F : Type*} [Field F] [LinearOrder F] (c s : F) : Fin 8 :=
+  octantBetter c s (octantBetter c s (octantBetter c s 0 1) (octantBetter c s 2 3))
+    (octantBetter c s (octantBetter c s 4 5) (octantBetter c s 6 7))
 
 /-- **The angle estimate** from estimates `c ≈ cos (2π θ)` and `s ≈ sin (2π θ)`: the direction
 `k / 8` of highest score. -/
 @[expose] noncomputable def angleEstimate (c s : ℝ) : ℝ :=
-  ((Finset.univ.exists_max_image (octantScore c s) Finset.univ_nonempty).choose : ℝ) / 8
+  (octantIndex c s : ℝ) / 8
 
-/-- An estimated score is within `|Δc| + |Δs|` of the true score `cos (2π (θ - k / 8))`. -/
+private theorem le_octantBetter_left {F : Type*} [Field F] [LinearOrder F] (c s : F)
+    (i j : Fin 8) : octantScore c s i ≤ octantScore c s (octantBetter c s i j) := by
+  unfold octantBetter
+  split_ifs with h
+  · exact h.le
+  · exact le_rfl
+
+private theorem le_octantBetter_right {F : Type*} [Field F] [LinearOrder F] (c s : F)
+    (i j : Fin 8) : octantScore c s j ≤ octantScore c s (octantBetter c s i j) := by
+  unfold octantBetter
+  split_ifs with h
+  · exact le_rfl
+  · exact not_lt.mp h
+
+/-- The tournament winner has the highest score. -/
+private theorem octantScore_le_octantIndex {F : Type*} [Field F] [LinearOrder F] (c s : F)
+    (j : Fin 8) : octantScore c s j ≤ octantScore c s (octantIndex c s) := by
+  have hl := le_octantBetter_left c s
+  have hr := le_octantBetter_right c s
+  fin_cases j
+  · exact (hl _ _).trans ((hl _ _).trans (hl _ _))
+  · exact (hr _ _).trans ((hl _ _).trans (hl _ _))
+  · exact (hl _ _).trans ((hr _ _).trans (hl _ _))
+  · exact (hr _ _).trans ((hr _ _).trans (hl _ _))
+  · exact (hl _ _).trans ((hl _ _).trans (hr _ _))
+  · exact (hr _ _).trans ((hl _ _).trans (hr _ _))
+  · exact (hl _ _).trans ((hr _ _).trans (hr _ _))
+  · exact (hr _ _).trans ((hr _ _).trans (hr _ _))
+
+/-- The approximate unit vectors are within `1 / 1000` of the true ones in each coordinate. -/
+private theorem abs_octantDir_sub_le (k : Fin 8) :
+    |((octantDir k).1 : ℝ) - cos (2 * π * (k / 8))| ≤ 1 / 1000 ∧
+      |((octantDir k).2 : ℝ) - sin (2 * π * (k / 8))| ≤ 1 / 1000 := by
+  have h1 : (1.414 : ℝ) < √2 := by
+    rw [lt_sqrt (by norm_num)]
+    norm_num
+  have h2 : √2 < 1.415 := by
+    rw [sqrt_lt' (by norm_num)]
+    norm_num
+  fin_cases k <;> norm_num [octantDir]
+  · rw [show 2 * π * (1 / 8) = π / 4 by ring, cos_pi_div_four, sin_pi_div_four]
+    constructor <;> rw [abs_le] <;> constructor <;> linarith
+  · rw [show 2 * π * (1 / 4) = π / 2 by ring, cos_pi_div_two, sin_pi_div_two]
+    norm_num
+  · rw [show 2 * π * (3 / 8) = π - π / 4 by ring, cos_pi_sub, sin_pi_sub, cos_pi_div_four,
+      sin_pi_div_four]
+    constructor <;> rw [abs_le] <;> constructor <;> linarith
+  · rw [show 2 * π * (1 / 2) = π by ring, cos_pi, sin_pi]
+    norm_num
+  · rw [show 2 * π * (5 / 8) = π / 4 + π by ring, cos_add_pi, sin_add_pi, cos_pi_div_four,
+      sin_pi_div_four]
+    constructor <;> rw [abs_le] <;> constructor <;> linarith
+  · rw [show 2 * π * (3 / 4) = π / 2 + π by ring, cos_add_pi, sin_add_pi, cos_pi_div_two,
+      sin_pi_div_two]
+    norm_num
+  · rw [show 2 * π * (7 / 8) = 2 * π - π / 4 by ring, cos_two_pi_sub, sin_two_pi_sub,
+      cos_pi_div_four, sin_pi_div_four]
+    constructor <;> rw [abs_le] <;> constructor <;> linarith
+
+/-- An estimated score is within `|Δc| + |Δs| + 1 / 500` of the true score
+`cos (2π (θ - k / 8))`. -/
 private theorem abs_octantScore_sub_le (θ c s : ℝ) (k : Fin 8) :
     |octantScore c s k - cos (2 * π * (θ - k / 8))| ≤
-      |c - cos (2 * π * θ)| + |s - sin (2 * π * θ)| := by
+      |c - cos (2 * π * θ)| + |s - sin (2 * π * θ)| + 1 / 500 := by
+  obtain ⟨hu, hv⟩ := abs_octantDir_sub_le k
+  have hu1 : |((octantDir k).1 : ℝ)| ≤ 1 ∧ |((octantDir k).2 : ℝ)| ≤ 1 := by
+    fin_cases k <;> norm_num [octantDir]
+  set u : ℝ := ((octantDir k).1 : ℝ)
+  set v : ℝ := ((octantDir k).2 : ℝ)
+  set C := cos (2 * π * θ)
+  set S := sin (2 * π * θ)
+  have hC := abs_cos_le_one (2 * π * θ)
+  have hS := abs_sin_le_one (2 * π * θ)
   rw [octantScore, show 2 * π * (θ - k / 8) = 2 * π * θ - 2 * π * (k / 8) by ring, cos_sub,
-    show c * cos (2 * π * (k / 8)) + s * sin (2 * π * (k / 8)) -
-      (cos (2 * π * θ) * cos (2 * π * (k / 8)) + sin (2 * π * θ) * sin (2 * π * (k / 8))) =
-      (c - cos (2 * π * θ)) * cos (2 * π * (k / 8)) +
-        (s - sin (2 * π * θ)) * sin (2 * π * (k / 8)) by ring]
-  refine (abs_add_le _ _).trans (add_le_add ?_ ?_) <;> rw [abs_mul] <;>
-    exact mul_le_of_le_one_right (abs_nonneg _) (by first | exact abs_cos_le_one _ |
-      exact abs_sin_le_one _)
+    show c * u + s * v - (C * cos (2 * π * (k / 8)) + S * sin (2 * π * (k / 8))) =
+      (c - C) * u + (s - S) * v + (C * (u - cos (2 * π * (k / 8))) +
+        S * (v - sin (2 * π * (k / 8)))) by ring]
+  refine (abs_add_le _ _).trans (add_le_add ((abs_add_le _ _).trans (add_le_add ?_ ?_))
+    ((abs_add_le _ _).trans ?_)) <;> simp only [abs_mul]
+  · exact mul_le_of_le_one_right (abs_nonneg _) hu1.1
+  · exact mul_le_of_le_one_right (abs_nonneg _) hu1.2
+  · nlinarith [abs_nonneg C, abs_nonneg S, abs_nonneg (u - cos (2 * π * (k / 8))),
+      abs_nonneg (v - sin (2 * π * (k / 8)))]
 
 /-- Some direction `k / 8` is within `1 / 16` of `θ`: its true score is at least
 `cos (π / 8)`. -/
@@ -122,12 +215,12 @@ private theorem exists_octant_cos_ge (θ : ℝ) :
 theorem norm_angleEstimate_sub_lt {θ c s : ℝ} (hc : |c - cos (2 * π * θ)| ≤ 1 / 20)
     (hs : |s - sin (2 * π * θ)| ≤ 1 / 20) : ‖angleEstimate c s - θ‖ₒ < 1 / 8 := by
   obtain ⟨k₀, hk₀⟩ := exists_octant_cos_ge θ
-  set k := (Finset.univ.exists_max_image (octantScore c s) Finset.univ_nonempty).choose
-  have hmax := (Finset.univ.exists_max_image (octantScore c s) Finset.univ_nonempty).choose_spec.2
-    k₀ (Finset.mem_univ _)
+  set k := octantIndex c s
+  have hmax := octantScore_le_octantIndex c s k₀
   have e₀ := abs_le.mp ((abs_octantScore_sub_le θ c s k₀).trans
-    (show _ ≤ (1 / 10 : ℝ) by linarith))
-  have e := abs_le.mp ((abs_octantScore_sub_le θ c s k).trans (show _ ≤ (1 / 10 : ℝ) by linarith))
+    (show _ ≤ (51 / 500 : ℝ) by linarith))
+  have e := abs_le.mp ((abs_octantScore_sub_le θ c s k).trans
+    (show _ ≤ (51 / 500 : ℝ) by linarith))
   have hpi := pi_lt_d4
   have hpos := pi_pos
   have hsqrt : √2 / 2 < 0.7072 := by
