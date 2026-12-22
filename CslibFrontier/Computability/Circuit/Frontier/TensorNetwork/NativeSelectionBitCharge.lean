@@ -18,6 +18,9 @@ import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeSelectio
 The public width bound grows by a fixed factor after each block. Thus the
 bits per word grow by at most an additive constant. Halving the number of
 positions at each step bounds the total charge independently of the depth.
+
+`seed_fits` and `seed_next_le` control the larger temporary value used to
+generate the packing rows, including the extra unit for a ceiling logarithm.
 -/
 
 public section
@@ -44,6 +47,30 @@ theorem stageBits_next (growth width : ℕ) :
   rw [Nat.add_comm (stageBits growth width)]
   exact Nat.add_le_add_left
     (Nat.clog_le_of_le_pow (Nat.succ_le_of_lt (nextWidth_fit growth width))) _
+
+/-- The packing loop can store its seed envelope using the initial width bits,
+one growth allowance per visit and two spare bits. -/
+theorem seed_fits {w growth width depth : ℕ}
+    (room : Nat.clog 2 (width + 1) + depth * Nat.clog 2 (growth + 1) + 2 ≤ w) :
+    Fits w ((width + 2) * (growth + 1) ^ depth) := by
+  have base : width + 2 ≤ 2 ^ (Nat.clog 2 (width + 1) + 1) := by
+    have := Nat.le_pow_clog one_lt_two (width + 1)
+    rw [pow_succ]
+    omega
+  have step := Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two (growth + 1)) depth
+  apply (Nat.mul_le_mul base step).trans_lt
+  rw [← pow_mul, ← pow_add, Nat.mul_comm _ depth]
+  exact Nat.pow_lt_pow_right one_lt_two (by omega)
+
+/-- Advancing the width and dropping one remaining visit never increases the seed
+envelope. This comparison is independent of the machine word size. -/
+theorem seed_next_le (growth width depth : ℕ) :
+    (growth * (width + 1) + 2) * (growth + 1) ^ depth ≤
+      (width + 2) * (growth + 1) ^ (depth + 1) := by
+  rw [pow_succ', ← Nat.mul_assoc]
+  apply Nat.mul_le_mul_right
+  rw [Nat.mul_comm (width + 2), Nat.add_mul, Nat.one_mul, Nat.mul_succ growth (width + 1)]
+  omega
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (growth r : ℕ)
 
