@@ -38,6 +38,11 @@ variable {V D : Type} {K : Type*}
 abbrev TieEnd (v : V) :=
   (e : RefreshTie V) × {l : Fin 2 // ![tieSrc e, tieDst e] l = v}
 
+/-- Serialize the chosen tie ends in order. Repeated and omitted ends are allowed. -/
+@[expose] def demandBits (ties : Fin n → TieEnd v) (o : WireEnds tieSrc tieDst base v) :
+    List Bool :=
+  (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten
+
 variable (inc : Fin m ≃ G.PortArcs v) (ties : Fin n ≃ TieEnd v) (sel : Fin S.count)
 
 /-- Width of the concatenated supply and demand key of one selector row. -/
@@ -60,7 +65,7 @@ theorem getD_portKey {α : Type*} (label : S.PortParameter → α) (fallback : �
     (o : WireEnds tieSrc tieDst base v) :
     (List.ofFn fun i => label (S.decodePortKey inc ties sel i)).getD
       (BitString.lsbValue ((List.ofFn fun k => List.ofFn (src (inc k))).flatten ++
-        (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten)) fallback =
+        demandBits ties o)) fallback =
       label ⟨sel, v, o, src⟩ := by
   let supply := fun e : G.PortArcs v => BitString (S.width sel e.val)
   let demand := fun s : TieEnd v => BitString (base s.1)
@@ -71,9 +76,9 @@ theorem getD_portKey {α : Type*} (label : S.PortParameter → α) (fallback : �
        (sliceFields (fun q => base (ties q).1)).symm
          ((Equiv.piCongrLeft demand ties).symm fun s => o s.1 s.2))
   have hkey : List.ofFn key = (List.ofFn fun k => List.ofFn (src (inc k))).flatten ++
-      (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten := by
+      demandBits ties o := by
     change List.ofFn (Fin.append _ _) = _
-    rw [List.ofFn_fin_append, ofFn_sliceFields_symm, ofFn_sliceFields_symm]
+    rw [demandBits, List.ofFn_fin_append, ofFn_sliceFields_symm, ofFn_sliceFields_symm]
     simp only [Equiv.piCongrLeft_symm_apply]
   rw [← hkey, BitString.lsbValue_ofFn, List.getD_ofFn, decodePortKey, Equiv.symm_apply_apply]
   simp only [key, demand, supply, Equiv.symm_apply_apply, Equiv.apply_symm_apply]
