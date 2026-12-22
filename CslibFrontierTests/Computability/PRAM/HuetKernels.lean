@@ -7,11 +7,11 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
+import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
 import CslibFrontier.Foundations.TermRewriting.TermGraph
-meta import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
+meta import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
 
-/-! Executable checks of Huet saturation, including idle lanes and padding. -/
+/-! Executable checks of Huet saturation and the finite binary quotient. -/
 
 -- The fixtures are local to these checks.
 set_option linter.privateModule false
@@ -236,3 +236,113 @@ private example :
     rfl
 
 end CslibFrontierTests.PRAM.Saturation
+
+namespace CslibFrontierTests.PRAM.Peeling
+
+private def snapshotLayout : BinaryPeelingLayout 2 9 :=
+  ⟨⟨0, by decide⟩, ⟨2, by decide⟩, ⟨4, by decide⟩, ⟨6, by decide⟩⟩
+
+private def snapshotMemory : Memory 9 4 :=
+  fun a => if a.val = 1 then ⟨1, by decide⟩ else
+    if a.val = 8 then ⟨9, by decide⟩ else ⟨0, by decide⟩
+
+-- The arrow points to the leaf twice. It sees the old zero mark on the leaf.
+#guard ((peelingStage snapshotLayout : Stage 3).run .crew snapshotMemory).map
+      (fun out => (List.ofFn fun i => (out.memory i).val, out.usage)) =
+        some ([0, 1, 0, 0, 0, 0, 1, 0, 9], ⟨17, 23, 15⟩)
+
+end CslibFrontierTests.PRAM.Peeling
+
+namespace CslibFrontierTests.PRAM.Finite
+
+open Cslib.TermRewriting RankedTermGraph RankedTermGraph.Parallel
+
+private def layout : FinishLayout 3 2 64 where
+  round := ⟨⟨0, by decide⟩, 2, ⟨24, by decide⟩, by decide, by decide,
+    28, 29, by decide, by decide⟩
+  base := 52
+  capacity := by decide
+  fresh := by decide
+
+-- Vertex 0 is f(1, 2). If 0 and 1 start in the same class the quotient
+-- has a self-loop even though the input is a tree. Scratch starts dirty.
+private def snapshot (label : ℕ) : Memory 64 6 :=
+  let words := #[0, 0, 0, 0, label, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+  fun a => ⟨(if a = 28 then 1 else if a = 29 then 0 else words[a.val]?.getD 63) % 64,
+    Nat.mod_lt _ (by decide)⟩
+
+private def execute (label : ℕ) : Option (ℕ × List ℕ × List ℕ × List ℕ) :=
+  let kernels := layout.round.crcwKernels (P := 8) (w := 6) 45 (by decide) (by decide) (by decide)
+  ((layout.solve kernels 4).run .minCrcw (snapshot label)).map fun out =>
+    let column (b : Block 3 64) := List.ofFn fun i => (out.memory (b.cell i)).val
+    ((out.memory layout.peel.flagRoot).val, column layout.round.graph.components.labels,
+      column layout.peel.binary.tag,
+      [ (out.memory (layout.peel.binary.left.cell 0)).val,
+        (out.memory (layout.peel.binary.right.cell 0)).val ] ++ column layout.peel.binary.done)
+
+-- The last mark occupies address 63. On the cyclic input both leaves
+-- finish, including the unused address, and the next wave stalls.
+#guard execute 1 = some (0, [0, 1, 2], [1, 0, 0], [1, 2, 1, 1, 1])
+#guard execute 0 = some (1, [0, 0, 2], [1, 0, 0], [0, 2, 0, 1, 1])
+
+-- This one-vertex graph has two copies of its self-loop. Use the public
+-- theorem to derive the rejection bit with no equations or clash.
+private example :
+    let l : FinishLayout 1 2 32 :=
+      ⟨⟨⟨0, by decide⟩, 1, ⟨16, by decide⟩, by decide, by decide, 18, 19,
+        by decide, by decide⟩, 23, by decide, by decide⟩
+    let kernels := l.round.crcwKernels (P := 4) (w := 5) 23 (by decide) (by decide) (by decide)
+    let memory : Memory 32 5 := fun i =>
+      if i = 2 ∨ i = 7 ∨ i = 18 then ⟨1, by decide⟩ else ⟨0, by decide⟩
+    ∃ out, (l.solve kernels 2).run .minCrcw memory = some out ∧
+      (out.memory l.peel.flagRoot).val = 1 := by
+  intro l kernels memory
+  let graph : RankedTermGraph (TermGraph.language Unit) (Fin 1) :=
+    ⟨fun _ => .app (arity := 2) () (fun _ => 0)⟩
+  let input : ChildRequests.Inputs 1 2 :=
+    ⟨id, fun _ => 0, fun _ => 0, fun _ => 0, Fin.val, fun _ => 0⟩
+  have packed : Packed graph input := by
+    constructor
+    · intro a arity f xs ha i
+      cases ha
+      exact ⟨i, (Nat.zero_add i.val).symm, Subsingleton.elim _ _, rfl, rfl⟩
+    · intro j _
+      exact ⟨2, (), fun _ => 0, j, rfl, (Nat.zero_add j.val).symm, rfl, rfl⟩
+  have encoding : TagEncoding graph (fun _ => 1) := by
+    constructor
+    · intro i
+      simp [graph]
+    · intro i j a b f g xs ys hi hj
+      cases hi
+      cases hj
+      simp
+  have static : l.round.StaticReads input (fun _ => 1) memory := by
+    unfold RoundLayout.StaticReads
+    decide
+  have labels : l.round.graph.components.ReadsFlatLabels memory input.label := by
+    unfold ComponentLabeling.Layout.ReadsFlatLabels
+    decide
+  have initial : Setoid.ker input.label = graph.rounds [] 0 := by
+    apply Setoid.ext
+    intro i j
+    rw [Subsingleton.elim j i]
+    exact iff_of_true rfl ((graph.rounds [] 0).refl _)
+  obtain ⟨_, out, run, _, _, result⟩ := l.solve_minCrcw (P := 4)
+    (by decide) (by decide) (by decide) graph () (fun _ => .inr ⟨_, rfl⟩) [] memory
+    (by decide) input packed encoding static labels initial rfl rfl
+  refine ⟨out, run, ?_⟩
+  have reject : (out.memory l.peel.flagRoot).val ≠ 0 := by
+    rw [ne_eq, result.accepts_iff_model]
+    rintro ⟨_, model⟩
+    exact model.acyclic_child.irrefl 0 (.single ⟨2, (), fun _ => 0, rfl, 0, rfl⟩)
+  have := result.bit
+  omega
+
+-- The empty table starts at the exclusive end of memory and needs no wave.
+#guard
+  let l : PeelControllerLayout 0 0 2 :=
+    ⟨⟨0, by decide⟩, ⟨1, by decide⟩, 2, by decide, by decide, by decide, by decide⟩
+  ((peelLoop l : Program 1).run .crew (fun _ => (⟨1, by decide⟩ : Word 1))).map
+    (fun out => ((out.memory l.flagRoot).val, out.usage)) = some (0, ⟨11, 11, 4⟩)
+
+end CslibFrontierTests.PRAM.Finite
