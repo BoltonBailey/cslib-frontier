@@ -138,4 +138,32 @@ theorem exec (idx : (plan L N).RawIndex S degree rate C I) (e : D ≃ Fin (Finty
   · rw [ext₂ _ (.inr hi), ext₁ _ (.inr (maxEnd.trans (ref₂.trans ((Nat.le_add_right ..).trans hi))))
       (.inr (copyEnd.trans ((Nat.le_add_right ..).trans hi)))]
 
+/-- A particular successful refresh selection is equivalent to reading its indices
+at the addresses used by the writer. Only the raw interval must survive admission. -/
+theorem read_iff_indices (idx : (plan L N).RawIndex S degree rate C I)
+    (e : D ≃ Fin (Fintype.card D)) (i : I)
+    {raw : ℕ} {mem after : ℕ → ℕ} {words : (Fin n × BitString r) → Fin (2 ^ p) × D → ℕ}
+    (rawAt : ∀ (x : Fin n × BitString r) j,
+      mem (raw + (regionNumber x.1 x.2).val * (2 ^ p * Fintype.card D) +
+        (arcOrder e j).val) = words x j)
+    (frame : ∀ a, raw ≤ a → a < raw + n * 2 ^ r * (2 ^ p * Fintype.card D) →
+      after a = mem a) :
+    (SelectionDecoder.refresh idx).read words = some i ↔
+      ∀ v g (port : Fin (2 ^ p)) (edge : D),
+        after (raw + ((regionNumber v g).val * (2 ^ p * Fintype.card D) +
+          (port.val * Fintype.card D + (e edge).val))) =
+            ((idx.rows i (v, g)).val (port, edge)) := by
+  have cell (v : Fin n) (g : BitString r) (port : Fin (2 ^ p)) (edge : D) :
+      after (raw + ((regionNumber v g).val * (2 ^ p * Fintype.card D) +
+        (port.val * Fintype.card D + (e edge).val))) = words (v, g) (port, edge) := by
+    rw [frame _ (Nat.le_add_right ..) (Nat.add_lt_add_left (index_lt v g port (e edge)) raw)]
+    simpa only [arcOrder, Equiv.trans_apply, Equiv.prodCongr_apply, Equiv.refl_apply,
+      Prod.map_apply, finProdFinEquiv_apply_val, Nat.mul_comm (Fintype.card D),
+      Nat.add_comm (e edge).val, Nat.add_assoc] using rawAt (v, g) (port, edge)
+  rw [(SelectionDecoder.refresh idx).correct i words]
+  simp only [cell]
+  constructor
+  · exact fun h v g port edge => (congrFun (congrFun h (v, g)) (port, edge)).symm
+  · exact fun h => funext fun x => funext fun j => (h x.1 x.2 j.1 j.2).symm
+
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering.NativeGraphAdmission
