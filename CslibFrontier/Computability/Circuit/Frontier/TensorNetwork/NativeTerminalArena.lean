@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingArena
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeNextShrinkLabels
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexHistory
 
 /-!
 # The last shrinking workspace of a block
@@ -98,5 +99,30 @@ theorem finalArena_eq (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
     · exact Nat.mul_assoc ..
     · simp only [Plan.base, step]
       ring
+
+/-- The plan's node multiplier accounts for all but the last tag expansion. -/
+theorem plan_nodes (port : ℕ) (js : List ℕ) (n j : ℕ) :
+    let p := plan port js j
+    n * p.nodes * 2 ^ tagBits (2 ^ p.degree) = beforeRefresh (j :: js) n := by
+  induction js generalizing n j with
+  | nil => simp [plan, beforeRefresh]
+  | cons next js ih =>
+    simpa only [plan, step, beforeRefresh, Nat.mul_assoc] using
+      ih (n * 2 ^ tagBits (2 ^ j)) next
+
+/-- The last two tapes start above the initial base and meet without a gap.
+Their length is the number of arcs entering the port refresh. -/
+theorem final_layout (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
+    let a := finalArena port suffix js n j base
+    a.count = beforeRefresh (j :: js) n * 2 ^ port * 2 ^ (port + suffix) ∧
+      a.widths + a.count = a.routes ∧ base ≤ a.widths := by
+  rw [finalArena_eq]
+  let p := plan port js j
+  have start : base ≤ p.base n suffix base := by unfold Plan.base; omega
+  have ranked := base_before_rankBase (n * p.nodes) p.degree (port + suffix) (2 ^ port)
+    (p.base n suffix base)
+  refine ⟨?_, rfl, start.trans (ranked.trans (rankBase_before_widths ..))⟩
+  dsimp only [arena]
+  rw [plan_nodes]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena

@@ -69,11 +69,11 @@ theorem base_before_rankBase (n j r out base : ℕ) :
   dsimp only [arena]
   omega
 
-/-- Both dart tables lie between the start of ranking and the output routes. -/
-theorem rankBase_before_routes (n j r out base : ℕ) :
-    (arena n j r out base).rankBase ≤ (arena n j r out base).routes := by
+/-- Both dart tables lie between the start of ranking and the output widths. -/
+theorem rankBase_before_widths (n j r out base : ℕ) :
+    (arena n j r out base).rankBase ≤ (arena n j r out base).widths := by
   exact (NativeChildDartTable.base_le_dart_end _ _ _).trans
-    ((NativeChildDartTable.base_le_dart_end _ _ _).trans (Nat.le_add_right _ _))
+    (NativeChildDartTable.base_le_dart_end _ _ _)
 
 namespace ArenaSetup
 
