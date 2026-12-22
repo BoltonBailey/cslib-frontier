@@ -60,4 +60,33 @@ theorem realizes_selectionTapeEquiv_succ_iff (r k n : ℕ) (w : T.IterationTape 
   exact (and_congr (realizes_blockTapeEquiv_iff T e s n (guess, idx) g raw mem) Iff.rfl).trans
     and_assoc
 
+/-- Interpret the two memory slices as one candidate, before checking any row. -/
+def readTape (r depth n g raw : ℕ) (mem : ℕ → ℕ) : T.IterationTape r depth n :=
+  (selectionTapeEquiv T e r depth n).symm
+    ((Block.mk g _).read mem, (Block.mk raw _).read mem)
+
+/-- Reading gives the requested candidate exactly when memory realizes both flat arrays. -/
+theorem readTape_eq_iff (r depth n g raw : ℕ) (mem : ℕ → ℕ) (w : T.IterationTape r depth n) :
+    readTape T e r depth n g raw mem = w ↔
+      (Block.mk g _).Realizes mem (selectionTapeEquiv T e r depth n w).1 ∧
+      (Block.mk raw _).Realizes mem (selectionTapeEquiv T e r depth n w).2 := by
+  rw [readTape, Equiv.symm_apply_eq, Prod.mk.injEq]
+  exact and_congr funext_iff funext_iff
+
+/-- The two cursors advance by the public sizes of the current block.
+The head uses exactly the physical addresses read by shrinking and refresh admission. -/
+theorem readTape_succ (r k n g raw : ℕ) (mem : ℕ → ℕ) :
+    let s := T.inputLanes r k
+    readTape T e r (k + 1) n g raw mem =
+      ((fun row col => mem (g + row.val * 8 + col.val),
+        fun x edge => mem (raw + (regionNumber x.1 x.2).val * (2 ^ T.port * Fintype.card D) +
+          (arcOrder e edge).val)),
+        readTape T e r k (T.nextBases n) (g + guessRows T.port s T.degrees n * 8)
+          (raw + T.nextBases n * 2 ^ s * Fintype.card D) mem) := by
+  intro s
+  apply (readTape_eq_iff T e r (k + 1) n g raw mem _).mpr
+  apply (realizes_selectionTapeEquiv_succ_iff T e r k n _ g raw mem).mpr
+  exact ⟨fun _ _ => rfl, fun _ _ => rfl,
+    (readTape_eq_iff T e r k (T.nextBases n) _ _ mem _).mp rfl⟩
+
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
