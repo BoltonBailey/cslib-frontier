@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Crypto.Computational.GPVIBE.MP12Concrete
+import CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -33,7 +33,11 @@ Exercises:
 * Jointly valid growing-`(n κ, w κ)` asymptotic witnesses (`n κ = 1 + κ`, `w κ = 16 * (5 + κ)`,
   `η κ = κ + 1`) certifying `gpvMPTrapdoorIdeal_correct` at every `κ` alongside both
   `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
-  `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`.
+  `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`;
+* Concrete `KeyGenReconciliation` positive equivalence, deterministic-`samplePre`,
+  `gpvDedupExtractAdv` lossless compilation + stateless IND-ID-CPA corollary, and fully closed
+  `gpvMPTrapdoorIdeal_stateless_ne_memoized` 2-query separation witnesses (`n = 1`, `mbar = 8`,
+  `w = 1`, `η_R = 1`, `s = 28`, `bound = 84`, `N = 100 * 169 ^ 9`, `ε = (1 / 2) ^ 10`).
 -/
 
 set_option linter.privateModule false
@@ -750,3 +754,213 @@ example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
     (Filter.Eventually.of_forall fun _ => le_rfl) hLWE⟩
 
 end MP12ConcreteTests
+
+section KeyGenReconciliationTests
+
+open Cslib.Crypto.GPVIBE Cslib.Crypto.GPVSignature DualRegev
+open Turing.MultiTapeTM
+open scoped ENNReal NNReal _root_.Matrix
+
+private example {n m w η : ℕ} {Trapdoor : Type} (T : GPVTrapdoor n m w Trapdoor)
+    (H : Fin 2 → Fin n → ZMod (2 ^ w)) (tr : Trapdoor) :
+    (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
+        (Sum.inl (0 : Fin 2)) ⟨[], []⟩).map Prod.fst =
+      ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) ∧
+    (gpvIBEStatelessHandler (PMF.pure (H 0)) (fun u => ProbComp.eval (T.samplePre tr u))
+        (Sum.inl (0 : Fin 2)) ⟨[(0, H 0)], []⟩).map Prod.fst =
+      ProbComp.eval ((gpvIBE T η H).keyGen tr (0 : Fin 2)) :=
+  ⟨gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[], []⟩ (fun _ h => by cases h),
+    gpvIBEStatelessHandler_inl_eq_gpvIBE_keyGen (η := η) T H tr 0 ⟨[(0, H 0)], []⟩
+      (fun _ h => by simpa [eq_comm] using h)⟩
+
+private example (η : ℕ) (bit : Bool) :
+    let T : GPVTrapdoor 1 1 1 Unit :=
+      { trapGen := pure (0, ())
+        samplePre := fun _ _ => pure 0 }
+    let adv : GPVIBEAdversary 1 1 1 (Fin 2) :=
+      { choose := fun _ => do
+          let e ← ProbOracleComp.query (spec := GPVIBEOracleSpec 1 1 1 (Fin 2)) (.inl 0)
+          return ⟨1, false, true, [decide (e 0 = 0)]⟩
+        guess := fun st _ => return match st with | b :: _ => b | [] => false }
+    gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit ∧
+      (∀ (A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)))
+        (hDist : PMF (Fin 1 → ZMod (2 ^ 1))),
+        gpvIBEStatelessGameCore η A hDist (fun _ => PMF.pure 0) adv bit =
+          gpvIBEGameCore η A hDist (fun _ => PMF.pure 0) adv bit) ∧
+      ∀ A : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)),
+        let kSampler : (Fin 1 → ZMod (2 ^ 1)) → PMF (Fin 1 → ℤ) := fun u =>
+          if u = 0 then PMF.pure 0
+          else (PMF.uniformOfFintype Bool).map fun b _ => if b then 1 else 0
+        gpvIBEStatelessGameCore η A (PMF.pure 0) kSampler adv bit =
+          gpvIBEGameCore η A (PMF.pure 0) kSampler adv bit := by
+  intro T adv
+  refine ⟨gpvIBEStatelessGame_eq_of_deterministic T adv bit (fun _ _ _ u => ⟨0, by simp [T]⟩),
+    fun A hDist =>
+      gpvIBEStatelessGameCore_eq_of_deterministic A hDist _ (fun u _ => ⟨0, rfl⟩) adv bit,
+    fun A => gpvIBEStatelessGameCore_eq_of_deterministic A _ _ (fun u hu => ⟨0, ?_⟩) adv bit⟩
+  rw [PMF.mem_support_pure_iff] at hu
+  simp [hu]
+
+private example {n m w η q₁ q₂ : ℕ} {Trapdoor ID : Type} [DecidableEq ID]
+    (T : GPVTrapdoor n m w Trapdoor) (tr₀ : Trapdoor) (D : PMF (Fin m → ℤ))
+    (encID : ID ↪ List Bool) (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q₁ q₂)
+    (bit : Bool)
+    (h1 : ∀ A id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.choose A) 1)
+    (h2 : ∀ A tr ch st₁,
+      (ch, st₁) ∈ (ProbOracleComp.runWith (gpvIBEHandler
+        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
+        (fun u => ProbComp.eval (T.samplePre tr u))) (adv.choose A) ⟨[], []⟩).support →
+      ∀ ct id, OracleComp.IsCostBounded (gpvExtractIndicator id) (adv.guess ch.state ct)
+        (if (st₁.kCache.lookup id).isSome then 0 else 1))
+    {ε_keyGen ε_pre ε_syn : ℝ≥0}
+    (hkey : CloseTo ((ProbComp.eval T.trapGen).map Prod.fst)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))) ε_keyGen)
+    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist D keys.1).support,
+        CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
+    (hsyn : CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
+        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
+        (gpvSyndromeDist D A).map (A, ·)) ε_syn) :
+    let hDist := PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))
+    ProbOracleComp.runWith (gpvIBEStatelessHandler hDist
+        (fun u => ProbComp.eval (T.samplePre tr₀ u)))
+        (adv.choose 0) ⟨[], []⟩ =
+      ProbOracleComp.runWith (gpvIBEHandler hDist
+          (fun u => ProbComp.eval (T.samplePre tr₀ u)))
+          (adv.choose 0) ⟨[], []⟩ ∧
+      gpvIBEStatelessGame T η adv bit = gpvIBEGame T η adv bit ∧
+      (gpvDedupExtractAdv encID adv).QueryBounded q₁ q₂ ∧
+      gpvIBEGame T η (gpvDedupExtractAdv encID adv) bit =
+        gpvIBEGame T η adv bit ∧
+      gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) bit =
+        gpvIBEGame T η adv bit ∧
+      Game.advantage
+          (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) false)
+          (gpvIBEStatelessGame T η (gpvDedupExtractAdv encID adv) true) ≤
+        gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η q₁ D adv) :=
+  ⟨gpvIBEStateless_runWith_eq_memoized _ _ (adv.choose 0) ⟨[], []⟩ (h1 0),
+    gpvIBEStatelessGame_eq_gpvIBEGame_of_distinctExtract T adv bit h1 h2,
+    gpvDedupExtractAdv_queryBounded encID hq,
+    gpvIBEGame_gpvDedupExtractAdv_eq T encID adv bit,
+    gpvIBEStatelessGame_dedupExtractAdv_eq_gpvIBEGame T encID adv bit,
+    gpvIBEStatelessGame_dedupExtractAdv_advantage_le_concreteError T D encID
+      adv hq hkey hpre hsyn⟩
+
+private example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 (List Bool))
+    (hq : adv.QueryBounded q₁ q₂) :
+    let N := 10 * (2 * 1760 + 1) ^ 50
+    let hN : 0 < N := by positivity
+    let T := gpvMPTrapdoorIdeal 1 30 20 1 1760 N hN 220 (by norm_num)
+    Game.advantage
+        (gpvIBEStatelessGame T 1 (gpvDedupExtractAdv Cslib.Encoding.encBits adv) false)
+        (gpvIBEStatelessGame T 1 (gpvDedupExtractAdv Cslib.Encoding.encBits adv) true) ≤
+      gpvIBEConcreteError q₁ q₂ (lhlBound 1 30 20)
+        (gpvMPPreimageError 1 30 20 1760 N ((1 / 2 : ℝ) ^ 10))
+        (gpvMPSyndromeError 1 30 20 (1 / 16))
+        (gpvIBELWEProb 1 q₁ (gpvIntGaussian (30 + 1 * 20) 220 (by norm_num)) adv) := by
+  intro N hN T
+  have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
+    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans
+      (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
+  have hsη : Real.sqrt 5 * Real.sqrt (1 + ((30 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+      ((20 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 220 := by
+    have h55 : Real.sqrt 5 * Real.sqrt (1 + ((30 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+        ((20 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) ≤ 55 := by
+      rw [← Real.sqrt_mul (by norm_num)]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    exact (mul_le_mul h55 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+      (by norm_num)
+  have htail : (220 : ℝ) * Real.sqrt (30 + 1 * 20 : ℕ) ≤ (1760 : ℝ) := by
+    have h8 : Real.sqrt (30 + 1 * 20 : ℕ) ≤ 8 := Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    linarith only [h8]
+  have hη2 : 2 * ZLattice.smoothingParameter ZLattice.intLatticeReal (1 / 16 : ℝ) ≤ 220 :=
+    (mul_le_mul_of_nonneg_left eta_sixteenth_le_two (by norm_num)).trans (by norm_num)
+  exact gpvMPTrapdoorIdeal_stateless_advantage_le_concreteError hN 220 (by norm_num) le_rfl
+    (by norm_num) htail (by positivity)
+    (lt_of_le_of_lt concrete_one_add_pow_le_three_halves (by norm_num))
+    (by norm_num) (by norm_num) hsη hη2 Cslib.Encoding.encBits adv hq
+
+private example (η : ℕ) (bit : Bool) :
+    let kSampler : (Fin 1 → ZMod (2 ^ 1)) → PMF (Fin 1 → ℤ) :=
+      fun _ => (PMF.uniformOfFintype Bool).map fun b _ => if b then 1 else 0
+    let A₀ : _root_.Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1)) := 0
+    (gpvRepeatExtractSepAdv (n := 1) (m := 1) (w := 1)).QueryBounded 2 0 ∧
+      gpvIBEStatelessGameCore η A₀ (PMF.uniformOfFintype _) kSampler
+          gpvRepeatExtractSepAdv bit ≠
+        gpvIBEGameCore η A₀ (PMF.uniformOfFintype _) kSampler gpvRepeatExtractSepAdv bit := by
+  intro kSampler A₀
+  refine ⟨gpvRepeatExtractSepAdv_queryBounded,
+    (gpvIBEStatelessGameCore_repeatSep_ne_memoized A₀ (PMF.uniformOfFintype _) kSampler bit ?_).2.2⟩
+  refine ⟨0, (PMF.mem_support_iff _ _).mpr (by simp), fun _ => 0, ?_,
+    fun _ => 1, ?_, fun h => by
+      have := congrFun h 0
+      norm_num at this⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨false, (PMF.mem_support_iff _ _).mpr (by simp), rfl⟩
+  · exact (PMF.mem_support_map_iff _ _ _).mpr
+      ⟨true, (PMF.mem_support_iff _ _).mpr (by simp), rfl⟩
+
+private example (bit : Bool) :
+    let N := 100 * (2 * 84 + 1) ^ 9
+    let hN : 0 < N := by positivity
+    gpvIBEStatelessGame (gpvMPTrapdoorIdeal 1 8 1 1 84 N hN 28 (by norm_num)) 1
+        gpvRepeatExtractSepAdv bit ≠
+      gpvIBEGame (gpvMPTrapdoorIdeal 1 8 1 1 84 N hN 28 (by norm_num)) 1
+        gpvRepeatExtractSepAdv bit := by
+  intro N hN
+  have hpow : (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1) ≤ 3 / 2 :=
+    (pow_le_pow_right₀ (by norm_num) (by norm_num : 8 + 1 * 1 ≤ 30 + 1 * 20)).trans
+      concrete_one_add_pow_le_three_halves
+  have hη10 : ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 4 :=
+    (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 10).trans
+      (Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩)
+  have hsη : Real.sqrt 5 * Real.sqrt (1 + ((8 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+      ((1 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) *
+      ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 10) ≤ 28 := by
+    have h7 : Real.sqrt 5 * Real.sqrt (1 + ((8 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) *
+        ((1 : ℕ) : ℝ) * ((1 : ℕ) : ℝ) ^ 2) ≤ 7 := by
+      rw [← Real.sqrt_mul (by norm_num)]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+    exact (mul_le_mul h7 hη10 (ZLattice.smoothingParameter_nonneg _ _) (by norm_num)).trans
+      (by norm_num)
+  have herr_lhs : (gpvMPPreimageError 1 8 1 84 N ((1 / 2 : ℝ) ^ 10) : ℝ) < 1 / 5 := by
+    rw [gpvMPPreimageError, NNReal.coe_add, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat]
+    have hq : (mp12QuantBound (8 + 1 * 1) 84 N : ℝ) = 1 / 100 := by
+      rw [mp12QuantBound, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_natCast]
+      dsimp only [N]
+      norm_num
+    have hg : (mp12GaussianTailBound (8 + 1 * 1) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 100 := by
+      rw [coe_mp12GaussianTailBound (by positivity) (lt_of_le_of_lt hpow (by norm_num))]
+      have hfrac : (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1) /
+          (2 - (1 + (1 / 2 : ℝ) ^ 10) ^ (8 + 1 * 1)) ≤ 3 :=
+        (div_le_iff₀ (by linarith only [hpow])).mpr (by linarith only [hpow])
+      exact (mul_le_mul hfrac (by norm_num : (1 / 4 : ℝ) ^ (8 + 1 * 1) ≤ 1 / 300)
+        (by positivity) (by norm_num)).trans (by norm_num)
+    have hsm : (2 * mp12SampleDBound (8 + 1 * 1) ((1 / 2 : ℝ) ^ 10) : ℝ) ≤ 1 / 10 := by
+      rw [coe_mp12SampleDBound (by positivity) (by norm_num)]
+      have hstep : (1 - (1 / 2 : ℝ) ^ 10) / (1 + (1 / 2 : ℝ) ^ 10) ≥ 1 - 1 / 512 := by norm_num
+      have hbern : 1 - (9 : ℕ) * (1 / 512 : ℝ) ≤ (1 - 1 / 512 : ℝ) ^ 9 := by
+        simpa only [sub_eq_add_neg, mul_neg] using
+          one_add_mul_le_pow (by norm_num : (-2 : ℝ) ≤ -(1 / 512)) 9
+      have hp := hbern.trans (pow_le_pow_left₀ (by norm_num) hstep 9)
+      norm_num at hp ⊢
+    linarith only [hq, hg, hsm]
+  have herr_rhs : (1 / 5 : ℝ) < 1 - 1 / (1 + Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2)) := by
+    have hexp : 48 / 49 ≤ Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2) := by
+      have hlin : (48 / 49 : ℝ) ≤ (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2) + 1 := by
+        linarith only [Real.pi_lt_four]
+      exact hlin.trans (Real.add_one_le_exp _)
+    have hdiv : 1 / (1 + Real.exp (-Real.pi * (2 ^ 1 : ℝ) ^ 2 / 28 ^ 2)) ≤ 49 / 97 :=
+      (div_le_iff₀ (by positivity)).mpr (by linarith only [hexp])
+    linarith only [hdiv]
+  exact gpvMPTrapdoorIdeal_stateless_ne_memoized hN (by decide) 28 (by norm_num) (by norm_num)
+    (by
+      have h9 : ((8 + 1 * 1 : ℕ) : ℝ) = 3 ^ 2 := by norm_num
+      rw [h9, Real.sqrt_sq (by norm_num)]
+      norm_num)
+    (by positivity) (lt_of_le_of_lt hpow (by norm_num)) hsη (herr_lhs.trans herr_rhs) bit
+
+end KeyGenReconciliationTests
