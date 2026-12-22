@@ -98,6 +98,14 @@ theorem Holds.of_agree {T : Tables} {step : ShrinkVertexStep A B} {limit : ℕ} 
   · intro x i
     exact (read alloc.shifts (arc_lt x i)).trans (tables.shift x i)
 
+/-- All placements out of a numbered parent use its canonical geometry. -/
+theorem Holds.of_step {n j r out out' : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
+    {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} {B' : Level (n * 2 ^ tagBits (2 ^ j)) out' r}
+    {T : Tables} {source : ShrinkVertexStep A B} {mem : ℕ → ℕ}
+    (held : T.Holds source mem) (chosen : ShrinkVertexStep A B') : T.Holds chosen mem := by
+  have eq := chosen.canonical.trans source.canonical.symm
+  exact ⟨fun x => (eq ▸ held.color x), fun x => (eq ▸ held.offset x), held.target, held.shift⟩
+
 end Tables
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
