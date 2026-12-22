@@ -100,6 +100,9 @@ GENERATED_RECURSOR_SUFFIXES = frozenset({
     "noConfusion",
     "noConfusionType",
 })
+# The guide's examples also link the injectivity lemma generated for each constructor. `inj` is left
+# out because libraries write lemmas with that name by hand, so a missing one is a real broken link.
+GUIDE_GENERATED_SUFFIXES = GENERATED_RECURSOR_SUFFIXES | {"injEq"}
 INLINE_FORM_ACTION_VALUE_RE = re.compile(
     r'\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
     re.IGNORECASE,
@@ -1188,9 +1191,11 @@ def rewrite_guide_dependency_links(guide_dir, external_targets):
 
     The guide links each dependency declaration to its module in the pinned Mathlib. The published
     documentation follows Mathlib `master`, which can move the declaration to another module. A
-    link whose anchor that page lacks is pointed at the declaration's published page. Returns the
-    number of rewritten links.
+    link whose anchor that page lacks is pointed at the declaration's published page. A generated
+    declaration such as `Option.some.injEq` has no entry of its own, so its link goes to the
+    published type or constructor it was generated from. Returns the number of rewritten links.
     """
+    declarations = external_targets["declarations"]
     pattern = re.compile(r'href="' + re.escape(MATHLIB_DOCS_URL) + r'([^"]*)"')
     rewritten = 0
 
@@ -1204,10 +1209,15 @@ def rewrite_guide_dependency_links(guide_dir, external_targets):
             or not is_external_doc_relpath(norm)
             or (norm, anchor) in KERNEL_RECURSOR_ANCHORS
             or anchor in external_targets["anchors"].get(norm, ())
-            or anchor not in external_targets["declarations"]
         ):
             return match.group(0)
-        target_norm, target_fragment = external_targets["declarations"][anchor]
+        name = anchor
+        if name not in declarations:
+            parent, _, suffix = anchor.rpartition(".")
+            if suffix not in GUIDE_GENERATED_SUFFIXES or parent not in declarations:
+                return match.group(0)
+            name = parent
+        target_norm, target_fragment = declarations[name]
         rewritten += 1
         query_suffix = f"?{query}" if query is not None else ""
         target = f"{MATHLIB_DOCS_URL}{target_norm}{query_suffix}#{target_fragment}"

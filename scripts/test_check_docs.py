@@ -1019,6 +1019,42 @@ class CheckGuideLinksTests(unittest.TestCase):
             f'<a href="{url}Mathlib/Logic/Equiv/Defs.html#Equiv.Gone">missing</a>',
         )
 
+    def test_guide_links_to_generated_declarations_use_the_documented_parent(self):
+        url = check_docs.MATHLIB_DOCS_URL
+        prelude = "Init/Prelude.html"
+        anchors = ["Option", "Option.some"]
+        (self.docs.parent / check_docs.EXTERNAL_TARGETS_FILE).write_text(json.dumps({
+            "source": "published",
+            "pages": ["Init/Core.html", prelude],
+            "anchors": {prelude: anchors},
+        }))
+        targets = check_docs.load_external_targets(self.docs)
+        page = self.guide / "index.html"
+
+        def rewrite(target):
+            page.write_text(f'<a href="{url}{target}">x</a>')
+            count = check_docs.rewrite_guide_dependency_links(self.guide, targets)
+            return count, page.read_text()
+
+        for target, parent in (
+            ("Init/Core.html#Option.some.injEq", "Option.some"),
+            (f"{prelude}#Option.casesOn", "Option"),
+        ):
+            with self.subTest(target=target):
+                self.assertEqual(
+                    rewrite(target), (1, f'<a href="{url}{prelude}#{parent}">x</a>'))
+                with redirect_stdout(io.StringIO()):
+                    check_docs.check_guide_links()
+
+        # An undocumented parent, or a suffix that people also write by hand, still fails.
+        for target in ("Init/Core.html#Gone.mk.injEq", "Init/Core.html#Option.some.inj"):
+            with self.subTest(target=target):
+                self.assertEqual(rewrite(target), (0, f'<a href="{url}{target}">x</a>'))
+                with self.assertRaises(ValueError) as error:
+                    check_docs.check_guide_links()
+                self.assertEqual(str(error.exception),
+                                 f"Guide links to a missing documentation anchor: {target}")
+
     def test_missing_guide(self):
         (self.guide).rmdir()
         with self.assertRaises(ValueError) as error:
