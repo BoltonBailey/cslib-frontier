@@ -198,7 +198,8 @@ private theorem le_add_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [Part
     rw [walkWeight_cons, ← add_assoc]
     exact ih.trans (add_le_add ha le_rfl)
 
-private theorem nonneg_walkWeight_of_isFeasiblePotential [AddCommMonoid W] [PartialOrder W]
+/-- A graph with a feasible potential has no closed walk of negative weight. -/
+theorem IsFeasiblePotential.walkWeight_nonneg [AddCommMonoid W] [PartialOrder W]
     [IsOrderedCancelAddMonoid W] {G : ArcGraph V E W} {p : E → Prop} {π : V → W}
     (hπ : G.IsFeasiblePotential p π) {u : V} {arcs : List E} (h : G.IsWalk p u u arcs) :
     0 ≤ G.walkWeight arcs :=
@@ -550,7 +551,7 @@ theorem exists_isFeasiblePotential_iff_not_exists_negSimpleCycle [AddCommMonoid 
     cases cyc with
     | nil => exact hcyc.elim
     | cons a rest =>
-      exact (nonneg_walkWeight_of_isFeasiblePotential hπ hcyc.1).not_gt hlt
+      exact (hπ.walkWeight_nonneg hcyc.1).not_gt hlt
   · intro hno
     have hspec := findNegCycleOrPotential_spec (G := G) hvs harcs hall
     rcases hfind : G.findNegCycleOrPotential vs arcs with cyc | π <;> rw [hfind] at hspec
