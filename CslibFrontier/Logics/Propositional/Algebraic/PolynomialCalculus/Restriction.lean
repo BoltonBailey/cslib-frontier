@@ -126,6 +126,15 @@ theorem RefutableInDegree.aeval_of_totalDegree_le_one [Nontrivial R] {τ : Type*
             Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hg p, hg v]))
       1 h1)).resolve_left one_ne_zero
 
+/-- If every input of `F` is `0` or an input of `G`, a refutation of `F` of degree `d` is one of
+`G`. -/
+theorem RefutableInDegree.of_forall_eq_zero_or_mem [Nontrivial R] {G : List (MvPolynomial σ R)}
+    (h : RefutableInDegree F d) (hF : ∀ f ∈ F, f = 0 ∨ f ∈ G) : RefutableInDegree G d :=
+  h.aeval_of_totalDegree_le_one (g := X) (fun v => totalDegree_X_le v) fun f hf hd => by
+    rcases hF f hf with rfl | hf2
+    · simp
+    · simpa [aeval_X_left_apply] using mem_derivable_of_mem hf2 hd
+
 /-! ### Case analysis on a Boolean variable -/
 
 section Restriction

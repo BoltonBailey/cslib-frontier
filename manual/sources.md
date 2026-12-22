@@ -9348,9 +9348,12 @@ Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Com
 Mladen Mikša and Jakob Nordström.
 “A Generalized Method for Proving Polynomial Calculus Degree Lower Bounds.”
 Journal of the ACM 71(6), Article 37, 2024.
+[Section 2.1, equations (2.2) and (2.3), p. 37:6](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=6) translate a clause to the polynomial ∏ x ∏ (1 − y) over its positive literals x and negative literals y for polynomial calculus (so that 1 means false), and to the monomial with the variable x for each positive literal and the twin of y for each negative literal for polynomial calculus resolution.
 [Section 3.3, equations (3.7a–d), p. 37:16](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=16) gives the pigeon, hole, functionality and onto clauses on a bipartite graph.
 The Lean formulas specialize the graph to a complete grid with arbitrary numbers of pigeons and holes.
 [Section 6, p. 37:41](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=41) observes that the pigeon and functionality axioms for a row imply that its entries sum to one.
+[Section 5, Theorem 5.8, pp. 37:38–37:39](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=38) states that refuting FPHP(G) for a bipartite (s,δ)-boundary expander G of left degree at most d needs polynomial calculus degree greater than sδ/(2d), hence size exp(Ω(n)) for a (γn,δ)-boundary expander of constant left degree, for fixed γ, δ > 0.
+[Section 5, p. 37:39](https://jakobnordstrom.se/docs/publications/GeneralizedMethodPCdegree_JACM.pdf#page=39) then restricts FPHP^{n+1}_n to FPHP(G) by setting the variable of every non-edge to false, since restrictions can only decrease refutation size, and Theorem 5.9 on the same page states that every PC or PCR refutation of FPHP^{n+1}_n has size exp(Ω(n)).
 
 <a id="millerresnickzeckhauser05"></a>
 ## millerresnickzeckhauser05
