@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeArcComparison
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkSlotComparison
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.Fits
 
@@ -59,6 +60,10 @@ def code : Code .exact 16 := ram_exact[
     rest ← rest ^^^ delta; score ← score + rest; score ← score * degree;
     score ← paddingBase + score; score ← score + index
   ]]
+
+/-- Both branches keep the input registers and arithmetic parameters intact. -/
+theorem preserves (k : Fin 16) (hk : k.val < 12) : code.Preserves k :=
+  Code.preserves_of_writeStart (by decide : 12 ≤ code.writeStart) hk
 
 /-- Interpret the first two physical row kinds with their shared arithmetic parameters. -/
 @[expose] def initial (n j r out kindWord src goal column sub : ℕ) (mem : ℕ → ℕ) : Data 16 :=
