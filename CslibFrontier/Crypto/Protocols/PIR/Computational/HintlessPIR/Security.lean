@@ -49,13 +49,20 @@ with **zero circular-security assumption**:
 Proves fixed-index query privacy for poly-time computable column index families `j κ : Fin (c κ)`
 under standard `DecisionLWE` and rank-1 `DecisionModuleLWEWith` / `DecisionModuleLWE` (without
 circular-security assumptions). These theorems cover only the direct-RLWE query `hintlessQuery`
-(SimplePIR matrix plus `n` RLWE ciphertexts, no key-switching keys); the InspiRING-packed variant of
-`HintlessPIR.Pack`, whose client also sends an InspiRING `KeyBundle`, is not covered and would
-additionally rely on `InspiRING.AutomorphCircularSecure`. The asymptotic ensembles use canonical
-prefix-free `encProd` / `encList` encodings matching `ModuleLWE.encodeSample` and
-`LWE.realEnsemble`. Packed-variant privacy, adaptive chosen-query PIR privacy, and full machine
-runtime certificates are outside the scope of this module (tracked under #12909); no primary-source
-internal theorem/section locators or `register_result` entries are claimed.
+(SimplePIR matrix plus `n` RLWE ciphertexts, no key-switching keys); fixed-index, single-query
+uniform strict-PPT privacy of the InspiRING-packed variant of `HintlessPIR.Pack` (whose client also
+sends an InspiRING `KeyBundle`) is proved in `HintlessPIR.PackSecurity`
+(`hintlessPackedPIR_query_indistinguishable_uniform_of_automorphCircularSecure`,
+`hintlessPackedPIR_query_private_of_automorphCircularSecure`) under `DecisionLWE`, rank-1
+`DecisionModuleLWEWith`, and the novel assumption `InspiRING.AutomorphCircularSecure`. The
+asymptotic ensembles use canonical prefix-free `encProd` / `encList` encodings matching
+`ModuleLWE.encodeSample` and `LWE.realEnsemble`. For the direct-RLWE variant, adaptive multi-query
+privacy in the `OfflineOnlineCPIR` model is proved by
+`isMultiQueryCompPrivate_hintlessPIROfflineOnline` in `OfflineOnline.HintlessPIR.Privacy`. For the
+packed variant, adaptive multi-query privacy in the `OfflineOnlineCPIR` model and a fair-coin
+strict-PPT client sampler—together with sampled-noise failure probabilities and runtime
+certificates—remain open under #12909; no primary-source internal theorem/section locators or
+`register_result` entries are claimed.
 
 ## Main definitions
 

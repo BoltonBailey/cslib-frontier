@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Basic
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Pack
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.PackSecurity
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Security
 
 /-!
@@ -27,6 +28,12 @@ Hub module for the HintlessPIR construction eliminating SimplePIR's query-indepe
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Pack`: end-to-end InspiRING 2-KSK
   response-packing variant (`hintlessPackedQuery`, `hintSlotMask`, `hintSlotBody`,
   `hintlessPackedAnswer`, `phase_hintlessPackedAnswer_slot`, `hintlessPackedPIR_correct`).
+* `CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.PackSecurity`: protocol bridge
+  (`hintlessPackedViewLaw_eq_hintlessPackedQuery`) and fixed-index, single-query uniform strict-PPT
+  query privacy for the InspiRING-packed variant
+  (`hintlessPackedPIR_query_indistinguishable_uniform_of_automorphCircularSecure`,
+  `hintlessPackedPIR_query_private_of_automorphCircularSecure`) under `DecisionLWE`, rank-1
+  `DecisionModuleLWEWith`, and the novel assumption `InspiRING.AutomorphCircularSecure`.
 * `CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Security`: protocol bridge
   (`hintlessQueryLaw_eq_hintlessQuery`), concrete two-hybrid advantage bound
   (`hintlessPIR_query_advantage_le`), and asymptotic uniform strict-PPT fixed-index query privacy
@@ -39,14 +46,19 @@ Hub module for the HintlessPIR construction eliminating SimplePIR's query-indepe
 
 This development proves deterministic worst-case correctness, unframed fixed-width online wire
 sizes with sublinear separation against single-server IT-PIR, end-to-end InspiRING packing
-correctness, and fixed-index uniform strict-PPT query privacy under `DecisionLWE` and rank-1
-`DecisionModuleLWEWith` / `DecisionModuleLWE`. The query-privacy theorems cover only the direct-RLWE
-query `hintlessQuery`, which sends no key-switching keys; privacy of the InspiRING-packed variant,
-whose client also sends an InspiRING `KeyBundle` and would additionally rely on
-`InspiRING.AutomorphCircularSecure`, is not proved here. That gap, sampled-noise decryption failure
-probabilities, adaptive chosen-query PIR privacy, and honest-party machine runtime certificates are
-tracked under #12909. No primary-source internal theorem/section locators or `register_result`
-entries are claimed.
+correctness, fixed-index uniform strict-PPT query privacy for the direct-RLWE query
+`hintlessQuery` under `DecisionLWE` and rank-1 `DecisionModuleLWEWith` / `DecisionModuleLWE`
+(`HintlessPIR.Security`, with no circular-security assumption), and fixed-index, single-query
+uniform strict-PPT query privacy for the InspiRING-packed variant (`HintlessPIR.PackSecurity`:
+`hintlessPackedPIR_query_indistinguishable_uniform_of_automorphCircularSecure`,
+`hintlessPackedPIR_query_private_of_automorphCircularSecure`) under `DecisionLWE`, rank-1
+`DecisionModuleLWEWith`, and the novel assumption `InspiRING.AutomorphCircularSecure`. For the
+direct-RLWE variant, adaptive multi-query privacy in the `OfflineOnlineCPIR` model is proved in
+`OfflineOnline.HintlessPIR.Privacy` (`isMultiQueryCompPrivate_hintlessPIROfflineOnline`). For the
+packed variant, adaptive multi-query privacy in the `OfflineOnlineCPIR` model and a fair-coin
+strict-PPT client sampler—together with sampled-noise decryption failure probabilities and
+honest-party machine runtime certificates—remain open under #12909. No primary-source internal
+theorem/section locators or `register_result` entries are claimed.
 
 ## References
 

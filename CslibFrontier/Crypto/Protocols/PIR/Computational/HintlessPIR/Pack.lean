@@ -33,12 +33,19 @@ Formalizes the complete InspiRING-packed HintlessPIR variant over `R_Q = ℤ_Q[X
 ## Scope
 
 This module proves deterministic worst-case correctness of the end-to-end InspiRING-packed
-HintlessPIR server computation and client decoding. It proves no privacy statement: the query
-privacy theorems of `HintlessPIR.Security` cover only the direct-RLWE `hintlessQuery`, whereas the
-packed variant also gives the server an InspiRING `KeyBundle`, so its privacy would additionally
-rely on `InspiRING.AutomorphCircularSecure`. That gap, sampled-noise failure probabilities, and
-machine runtime certificates are tracked under #12909. No primary-source internal theorem/section
-locators or `register_result` entries are claimed.
+HintlessPIR server computation and client decoding. Fixed-index, single-query uniform strict-PPT
+query privacy for this packed variant (whose client also sends an InspiRING `KeyBundle`) is proved
+in `CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.PackSecurity`
+(`hintlessPackedViewLaw_eq_hintlessPackedQuery`,
+`hintlessPackedPIR_query_indistinguishable_uniform_of_automorphCircularSecure`,
+`hintlessPackedPIR_query_private_of_automorphCircularSecure`) under `DecisionLWE`, rank-1
+`DecisionModuleLWEWith`, and the novel assumption `InspiRING.AutomorphCircularSecure`. (For the
+direct-RLWE variant, adaptive multi-query privacy in the `OfflineOnlineCPIR` model is proved by
+`isMultiQueryCompPrivate_hintlessPIROfflineOnline` in `OfflineOnline.HintlessPIR.Privacy`.) For the
+packed variant, adaptive multi-query privacy in the `OfflineOnlineCPIR` model, a fair-coin
+strict-PPT client sampler, sampled-noise failure probabilities, and runtime certificates remain open
+under #12909. No primary-source internal theorem/section locators or `register_result` entries are
+claimed.
 
 ## Main definitions
 
