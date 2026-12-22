@@ -1,0 +1,60 @@
+name: Stale PR and issue hygiene
+
+# Daily hygiene sweep aligned with policy/workflow.md#workers and #completion-and-scope.
+# Dry-run by default on manual dispatch; scheduled runs apply bounded cleanup capped at 15 items
+# per category with hard protections for ROADMAP/roadmap/governance/policy/results references,
+# open-PR links, RELEASED/active CLAIM/HOLD records, and opted-out labels.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Actually apply stale hygiene actions (leave false for dry-run)'
+        type: boolean
+        default: false
+      max_per_run:
+        description: 'Maximum items to update per category per run (0-100)'
+        type: string
+        default: '15'
+
+concurrency:
+  group: stale-hygiene
+  cancel-in-progress: false
+
+jobs:
+  stale-hygiene:
+    if: github.repository == 'cslib-community/cslib-frontier'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /AGENTS.md
+            /CONTRIBUTING.md
+            /README.md
+            /ROADMAP.md
+            /policy/
+            /results/
+            /roadmap/
+            /scripts/gh_records.py
+            /scripts/stale_notices.py
+            /scripts/ci/stale_hygiene.py
+      - name: Run stale PR and issue hygiene
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DO_APPLY: ${{ (github.event_name == 'schedule' || inputs.apply == true) && 'true' || 'false' }}
+          MAX_PER_RUN: ${{ inputs.max_per_run || '15' }}
+        run: |
+          if [ "${DO_APPLY}" = "true" ]; then
+            python3 -B scripts/ci/stale_hygiene.py --repo "${GITHUB_REPOSITORY}" --apply --max-per-run "${MAX_PER_RUN}"
+          else
+            python3 -B scripts/ci/stale_hygiene.py --repo "${GITHUB_REPOSITORY}" --max-per-run "${MAX_PER_RUN}"
+          fi
