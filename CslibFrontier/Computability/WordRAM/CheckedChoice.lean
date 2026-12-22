@@ -21,6 +21,7 @@ A writer instead leaves the original verdict in place and returns its full high-
 
 ## Main results
 
+* `guarded` and `dispatch` share the admission test for a combined-bank continuation.
 * `exec` combines two decisions, propagating a possible child rejection.
 * `exec_writer` guards an output pass and preserves the prefix verdict.
 -/
@@ -31,15 +32,21 @@ namespace Cslib.WordRAM.CheckedChoice
 
 variable {B : Basis} {r s : ℕ}
 
-private theorem dispatch {I : Type*} {w t u : ℕ} {p : Code B r} {x y : Data r}
+/-- Lift a prefix to the low bank and enter the combined-bank body only on acceptance. -/
+@[expose] def guarded (p : Code B r) (result : Fin r) (zero : Fin s) (body : Code B (r + s)) :
+    Code B (r + s) :=
+  .seq (p.rename (Fin.castAdd s))
+    (.branch (.lt (Fin.natAdd r zero) (result.castAdd s)) body .skip)
+
+/-- Establish a common postcondition after rejection or after running the chosen body. -/
+theorem dispatch {I : Type*} {w t u : ℕ} {p : Code B r} {x y : Data r}
     (result : Fin r) (zero : Fin s) (regs : Fin s → ℕ)
     (first : ExecWithin w p x y t) (zeroAt : regs zero = 0)
     (choice : Option I) (verdict : y.regs result = choice.isSome.toNat)
     (body : Code B (r + s)) (P : Data (r + s) → Prop)
     (reject : choice = none → P (y.banks regs))
     (accept : ∀ i, choice = some i → ∃ z, ExecWithin w body (y.banks regs) z u ∧ P z) :
-    ∃ z, ExecWithin w (.seq (p.rename (Fin.castAdd s))
-        (.branch (.lt (Fin.natAdd r zero) (result.castAdd s)) body .skip))
+    ∃ z, ExecWithin w (guarded p result zero body)
         (x.banks regs) z (t + (if choice.isSome then u + 1 else 2)) ∧ P z := by
   let mid := Data.banks y regs
   have run := first.banks_left regs
@@ -65,8 +72,7 @@ private theorem dispatch {I : Type*} {w t u : ℕ} {p : Code B r} {x y : Data r}
 /-- Run the writer in the high bank after a successful low-bank decision. -/
 @[expose] def writer (p : Code B r) (result : Fin r) (q : Code B s) (zero : Fin s) :
     Code B (r + s) :=
-  .seq (p.rename (Fin.castAdd s))
-    (.branch (.lt (Fin.natAdd r zero) (result.castAdd s)) (q.rename (Fin.natAdd r)) .skip)
+  guarded p result zero (q.rename (Fin.natAdd r))
 
 /-- Rejection leaves the whole state at the end of the prefix. On success the writer
 receives that memory and returns its high-bank state without changing the verdict. -/
@@ -103,9 +109,8 @@ theorem exec_writer {I : Type*} {w t u : ℕ} {p : Code B r} {q : Code B s}
 @[expose] def code (p : Code B r) (result : Fin r) (q : Code B s) (zero childResult : Fin s) :
     Code B (r + s) :=
   let flag := result.castAdd s
-  .seq (p.rename (Fin.castAdd s)) (.branch (.lt (Fin.natAdd r zero) flag)
+  guarded p result zero
     (.seq (q.rename (Fin.natAdd r)) (.op (.copy flag (Fin.natAdd r childResult))))
-    .skip)
 
 /-- A rejected prefix skips all child work and retains the full state at the instant of
 rejection. A successful prefix runs only its decoded child's continuation on that memory. -/
