@@ -53,11 +53,15 @@ namespace ShrinkGrid
 
 variable {K : Type*} [CommSemiring K] (S : ShrinkGrid K)
   {X T L : Type} [AddGroup T] {d : ℕ} {G : Geometry X T L d}
-  {N N' : G.InputNetwork K} {first : Bool} {out : ℕ} {next : Equiv.Perm T}
-  {term : G.PackedTerm N first out next} {term' : G.PackedTerm N' first out next}
-  (data : S.SelectedGridTerm N term) (data' : S.SelectedGridTerm N' term') {m m' : G.Motif}
+  {N : G.InputNetwork K} {first : Bool} {out : ℕ} {next : Equiv.Perm T}
+  {term : G.PackedTerm N first out next}
+  {X' T' L' : Type} [AddGroup T'] {d' : ℕ} {G' : Geometry X' T' L' d'}
+  {N' : G'.InputNetwork K} {first' : Bool} {out' : ℕ} {next' : Equiv.Perm T'}
+  {term' : G'.PackedTerm N' first' out' next'}
+  (data : S.SelectedGridTerm N term) (data' : S.SelectedGridTerm N' term')
+  {m : G.Motif} {m' : G'.Motif}
 
-/-- The grid direction of a motif is fixed by its demand, across two motifs. -/
+/-- The grid direction of a motif is fixed by its demand, even across geometries. -/
 theorem SelectedGridTerm.direction_eq_of_demand
     (hd : term'.order.demandAt N'.width m' = term.order.demandAt N.width m) :
     data'.direction m' = data.direction m :=
@@ -66,7 +70,7 @@ theorem SelectedGridTerm.direction_eq_of_demand
       (data.direction_eq m e).symm))
 
 /-- The selected supply widths of a motif are fixed by its demand and its numerical payload,
-across two motifs. -/
+even across geometries. -/
 theorem SelectedGridTerm.width_eq_of_demand
     (hd : term'.order.demandAt N'.width m' = term.order.demandAt N.width m)
     (hv : ∀ p, ((data'.choice m').val p).val = ((data.choice m).val p).val) :
