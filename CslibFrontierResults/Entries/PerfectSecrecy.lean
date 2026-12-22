@@ -37,6 +37,13 @@ register_result "product-message-equivocation" where
     { paper := Shannon1949Secrecy, theorem := "Theorem 8", locator := "§12, p. 688" }
   ]
   theorems := [Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.msgEquivocation_le_product]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by codex-edemaine-source-20651 (via @edemaine) \
+    on 2026-12-22 UTC, PASS at af1e854a8a06b06730c99d770d5fc63f422738ec, against \
+    the 1949 journal text, §6, pp. 670–672, §11, pp. 685–686, and §12, p. 688 \
+    (agent review, not human review): \
+    https://github.com/cslib-community/cslib-frontier/pull/20651#issuecomment-7942352171 \
+    Merged unchanged in commit ed73b5b369."
   scope := "For schemes S from M to C and T from C to D with independent keys, finite M, C and D \
     and any message PMF, the message equivocation H(M | C) under S is at most H(M | D) under the \
     product that applies S and then T. Entropies are in bits. Encryption may be randomized, which \
@@ -53,6 +60,13 @@ register_result "weighted-sum-equivocation" where
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.msgEquivocation_weightedSum_le,
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.sum_mul_keyEquivocation_le_weightedSum,
     Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.keyEquivocation_weightedSum_le]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check by codex-edemaine-source-20651 (via @edemaine) \
+    on 2026-12-22 UTC, PASS at af1e854a8a06b06730c99d770d5fc63f422738ec, against \
+    the 1949 journal text, §6, pp. 670–672, §11, pp. 685–686, and §12, p. 688 \
+    (agent review, not human review): \
+    https://github.com/cslib-community/cslib-frontier/pull/20651#issuecomment-7942352171 \
+    Merged unchanged in commit ed73b5b369."
   scope := "For a finite family of schemes on common finite M and C, with finite key types that \
     may differ, weights p and any message PMF, the equivocation H of the weighted sum satisfies \
     ∑ pᵢ Hᵢ ≤ H ≤ ∑ pᵢ Hᵢ + H(p) in bits, for the message and for the key. The key of the sum \
