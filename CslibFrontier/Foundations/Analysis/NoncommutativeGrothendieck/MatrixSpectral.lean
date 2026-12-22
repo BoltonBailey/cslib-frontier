@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.Order
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Spectral calculus, threshold truncation, and noncommutative 4th-moment Khintchine inequality
@@ -44,9 +45,10 @@ noncommutative Grothendieck modules (`StateExtraction.lean` and `CompletelyBound
 * `Cslib.Analysis.Grothendieck.norm_bilin_le_bilinOpNorm_of_norm_le_one`,
   `Cslib.Analysis.Grothendieck.bilinOpNorm_nonneg`, `Cslib.Analysis.Grothendieck.bilinOpNorm_le`,
   `Cslib.Analysis.Grothendieck.norm_bilin_le_bilinOpNorm`: basic properties of `bilinOpNorm`.
-* `Cslib.Analysis.Grothendieck.abs_eigenvalues_le_opNorm`,
-  `Cslib.Analysis.Grothendieck.hermitian_sq_le_one_of_norm_le_one`,
-  `Cslib.Analysis.Grothendieck.norm_sq_le_trace_sq_herm`: eigenvalue, Loewner, and trace bounds.
+* `Cslib.Analysis.Grothendieck.hermitian_sq_le_one_of_norm_le_one`,
+  `Cslib.Analysis.Grothendieck.norm_sq_le_trace_sq_herm`: Loewner and trace bounds (using
+  `Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm` from
+  `CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral`).
 * `Cslib.Analysis.Grothendieck.hermitianClamp_add_tail`,
   `Cslib.Analysis.Grothendieck.norm_hermitianClamp_le`,
   `Cslib.Analysis.Grothendieck.hermitianClamp_sq_le`,
@@ -155,11 +157,6 @@ private theorem norm_cfc_le_of_eigenvalues {f : ℝ → ℝ} {C : ℝ} (hC : 0 �
     obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
     simpa only [Real.norm_eq_abs] using hf i
 
-/-- Every eigenvalue of a Hermitian matrix has absolute value at most its `ℓ²` operator norm. -/
-theorem abs_eigenvalues_le_opNorm {H : Matrix m m ℂ} (hH : H.IsHermitian) (i : m) :
-    |hH.eigenvalues i| ≤ ‖H‖ :=
-  Real.norm_eq_abs _ ▸ spectrum.norm_le_norm_of_mem (hH.eigenvalues_mem_spectrum_real i)
-
 /-- For a Hermitian matrix `H`, `‖H‖² ≤ Re Tr(H²)`. -/
 theorem norm_sq_le_trace_sq_herm {H : Matrix m m ℂ} (hH : H.IsHermitian) :
     ‖H‖ ^ 2 ≤ (H * H).trace.re := by
@@ -181,7 +178,8 @@ theorem hermitian_sq_le_one_of_norm_le_one {H : Matrix m m ℂ} (hH : H.IsHermit
   rw [← sq, ← cfc_pow_id (R := ℝ) H 2 (ha := hH.isSelfAdjoint)]
   refine cfc_le_one _ H fun x hx => ?_
   obtain ⟨i, rfl⟩ := hH.spectrum_real_eq_range_eigenvalues ▸ hx
-  have hi : |hH.eigenvalues i| ≤ 1 := (abs_eigenvalues_le_opNorm hH i).trans hnorm
+  have hi : |hH.eigenvalues i| ≤ 1 :=
+    (Cslib.ForMathlib.Matrix.IsHermitian.abs_eigenvalues_le_opNorm hH i).trans hnorm
   nlinarith [sq_abs (hH.eigenvalues i), abs_nonneg (hH.eigenvalues i)]
 
 /-- Spectral clamp of a Hermitian matrix `H` at threshold `a`:

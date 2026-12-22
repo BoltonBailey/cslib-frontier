@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import Mathlib.Analysis.Normed.Algebra.Exponential
 import CslibFrontier.Foundations.Analysis.Normed.Ring.PowSub
 import CslibFrontier.Foundations.Analysis.Normed.VolumetricPacking
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.LinearAlgebra.Complex.FiniteDimensional
 
@@ -59,13 +60,6 @@ theorem exp_I_smul_mem_unitaryGroup {H : Matrix ι ι ℂ} (hH : H.IsHermitian) 
   have hcomm : Commute (Complex.I • H) (-(Complex.I • H)) := Commute.neg_right (Commute.refl _)
   rw [mem_unitaryGroup_iff, NormedSpace.star_exp, hstar, ← Matrix.exp_add_of_commute _ _ hcomm,
     add_neg_cancel, NormedSpace.exp_zero]
-
-private theorem norm_le_one_of_mem_unitaryGroup {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) :
-    ‖U‖ ≤ 1 := by
-  change ‖Matrix.toEuclideanCLM (𝕜 := ℂ) U‖ ≤ 1
-  refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun v => ?_
-  have hmap : Matrix.toEuclideanCLM (𝕜 := ℂ) U v = unitaryEquiv ⟨U, hU⟩ v := rfl
-  rw [hmap, (unitaryEquiv ⟨U, hU⟩).norm_map, one_mul]
 
 private theorem norm_trace_le_card_mul_norm (M : Matrix ι ι ℂ) :
     ‖M.trace‖ ≤ (Fintype.card ι : ℝ) * ‖M‖ := by
@@ -148,7 +142,7 @@ private theorem summable_exp_term (A : Matrix ι ι ℂ) :
     rw [norm_smul, norm_inv, Complex.norm_natCast, div_eq_inv_mul]
     rcases Nat.eq_zero_or_pos n with rfl | hn
     · simp only [Nat.factorial_zero, Nat.cast_one, inv_one, pow_zero, one_mul]
-      exact norm_le_one_of_mem_unitaryGroup (one_mem _)
+      exact Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (one_mem _)
     · exact mul_le_mul_of_nonneg_left (norm_pow_le' A hn) (by positivity)
   exact Summable.of_norm_bounded (Real.summable_pow_div_factorial ‖A‖) hbound
 
@@ -275,7 +269,7 @@ private theorem norm_exp_I_smul_sub_smul_ge [Nonempty ι] {H₁ H₂ : Matrix ι
     rw [hA_diff] at h
     linarith
   have hU₂_norm : ‖U₂‖ ≤ 1 :=
-    norm_le_one_of_mem_unitaryGroup (exp_I_smul_mem_unitaryGroup hH₂)
+    Cslib.ForMathlib.Matrix.l2_opNorm_le_one_of_mem_unitaryGroup (exp_I_smul_mem_unitaryGroup hH₂)
   have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.2 Fintype.card_pos
   have htr_eq : (U₁ - w • U₂).trace =
       (1 - w) * (Fintype.card ι : ℂ) + (E₁ - E₂).trace + (1 - w) * E₂.trace := by

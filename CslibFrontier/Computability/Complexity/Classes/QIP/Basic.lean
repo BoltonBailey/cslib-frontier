@@ -72,8 +72,12 @@ In both cases the verifier accepts when measuring `VReg` yields an outcome in `a
 
 ## Main results
 
+* `Cslib.Quantum.pureState_reindexVec`: reindexing a pure state vector equals submatrix
+  reindexing by `e.symm`.
 * `Cslib.Quantum.exists_unitary_of_inner_eq`: any Gram-preserving correspondence between two
   finite families of vectors extends to a unitary matrix.
+* `Cslib.Quantum.trace_mul_pureState_ket_kronecker`: trace compression against
+  `pureState (ket a₀) ⊗ₖ σ`.
 * `Cslib.Quantum.ChannelProver.acceptProb_toChannelProver`: unitary provers embed faithfully into
   CPTP channel provers with identical acceptance probability.
 * `Cslib.Quantum.qipUnitaryValue_le_qipChannelValue`: unitary value is bounded by channel value.
@@ -188,7 +192,8 @@ theorem unitaryEquiv_pureState (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace �
     conjTranspose_apply, star_sum, star_mul']
 
 omit [DecidableEq ι] [DecidableEq κ] in
-private theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :
+/-- Reindexing a vector commutes with `pureState` via submatrix indexing by `e.symm`. -/
+theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :
     pureState (reindexVec e ψ) = (pureState ψ).submatrix e.symm e.symm := by
   ext k k'
   simp only [pureState_apply, reindexVec_apply, submatrix_apply]
@@ -289,6 +294,18 @@ theorem exists_unitary_of_inner_eq {α : Type*} [Finite α]
   have hq := congrFun (congrFun hUA q) i
   rw [Matrix.mul_apply] at hq
   simpa only [unitaryEquiv_apply, Matrix.mulVec, dotProduct, Matrix.of_apply, A, B] using hq
+
+omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] [Fintype τ] [DecidableEq τ] in
+/-- The trace of `M * (pureState (ket a₀) ⊗ₖ σ)` equals the trace of the `(a₀, a₀)` block of
+`M` multiplied by `σ`. -/
+theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype β]
+    [DecidableEq α] (M : Matrix (α × β) (α × β) ℂ) (a₀ : α) (σ : Matrix β β ℂ) :
+    (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
+      (M.submatrix (Prod.mk a₀) (Prod.mk a₀) * σ).trace := by
+  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
+    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply,
+    mul_ite, mul_zero, ite_mul, zero_mul, one_mul, star_ite, star_one, star_zero,
+    Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 end LinearAlgebraHelpers
 

@@ -128,24 +128,6 @@ private theorem projSubset_kron_one_mulVec_apply {κ : Type*} [Fintype κ] [Deci
     Finset.sum_ite_eq, mem_univ, ite_true]
   split_ifs <;> simp
 
-private theorem trace_mul_pureState_ket_kronecker {α β : Type*} [Fintype α] [Fintype β]
-    [DecidableEq α] (M : Matrix (α × β) (α × β) ℂ) (a₀ : α) (σ : Matrix β β ℂ) :
-    (M * (pureState (ket a₀) ⊗ₖ σ)).trace =
-      (M.submatrix (Prod.mk a₀) (Prod.mk a₀) * σ).trace := by
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Fintype.sum_prod_type,
-    kroneckerMap_apply, pureState_apply, ket_apply, Matrix.submatrix_apply]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b₁ _ => ?_
-  rw [Finset.sum_eq_single a₀ (fun a _ ha => Finset.sum_eq_zero fun a' _ =>
-      Finset.sum_eq_zero fun b₂ _ => by
-        rw [ite_eq_right ha, star_zero, mul_zero, zero_mul, mul_zero])
-      (fun h => absurd (mem_univ _) h),
-    Finset.sum_eq_single a₀ (fun a' _ ha' => Finset.sum_eq_zero fun b₂ _ => by
-        rw [ite_eq_right ha', zero_mul, zero_mul, mul_zero])
-      (fun h => absurd (mem_univ _) h)]
-  refine Finset.sum_congr rfl fun b₂ _ => ?_
-  simp only [↓reduceIte, star_one, one_mul, mul_one]
-
 omit [DecidableEq ι] in
 private theorem pureState_fixed_by_hermitian_proj {P : Matrix ι ι ℂ} (hPherm : P.IsHermitian)
     {u : EuclideanSpace ℂ ι} (hPu : P *ᵥ u.ofLp = u.ofLp) :

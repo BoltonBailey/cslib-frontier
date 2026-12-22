@@ -21,6 +21,8 @@ any `RCLike` scalar field `𝕜` (`ℝ` or `ℂ`).
 
 * `Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le`: `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`.
 * `Cslib.ForMathlib.Matrix.l2_opNorm_one_kronecker_le`: `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`.
+* `Cslib.ForMathlib.Matrix.l2_opNorm_submatrix_le_of_injective`:
+  `‖B.submatrix σ τ‖ ≤ ‖B‖` for injective `σ, τ`.
 * `Matrix.l2_opNorm_kronecker_one_le`: `‖A ⊗ₖ (1 : Matrix k k 𝕜)‖ ≤ ‖A‖`.
 * `Matrix.l2_opNorm_submatrix_equiv`: `‖B.submatrix σ τ‖ = ‖B‖` for equivalences `σ, τ`.
 -/
@@ -86,6 +88,46 @@ theorem l2_opNorm_one_kronecker_le {𝕜 k m n : Type*} [RCLike 𝕜]
   exact (l2_opNorm_kronecker_le (1 : Matrix k k 𝕜) B).trans
     ((mul_le_mul_of_nonneg_right h1 (norm_nonneg B)).trans_eq (one_mul _))
 
+/-- Extracting a submatrix along injective row and column maps does not increase the `ℓ²`
+(`L2Operator`) norm: `‖B.submatrix σ τ‖ ≤ ‖B‖`. -/
+theorem l2_opNorm_submatrix_le_of_injective {𝕜 α₁ α₂ β₁ β₂ : Type*} [RCLike 𝕜]
+    [Fintype α₁] [Fintype α₂] [Fintype β₁] [Fintype β₂] [DecidableEq α₂] [DecidableEq β₂]
+    {σ : α₁ → β₁} {τ : α₂ → β₂} (hσ : Function.Injective σ) (hτ : Function.Injective τ)
+    (B : _root_.Matrix β₁ β₂ 𝕜) :
+    ‖B.submatrix σ τ‖ ≤ ‖B‖ := by
+  classical
+  rw [_root_.Matrix.l2_opNorm_def]
+  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg B) fun v => ?_
+  let w : EuclideanSpace 𝕜 β₂ := WithLp.toLp 2 (Function.extend τ v.ofLp 0)
+  have hw_zero (b : β₂) (hb : b ∉ Finset.univ.image τ) : w.ofLp b = 0 :=
+    Function.extend_apply' _ _ _ fun ⟨a, ha⟩ => hb (Finset.mem_image.mpr ⟨a, Finset.mem_univ a, ha⟩)
+  have hw_norm : ‖w‖ = ‖v‖ := by
+    apply (sq_eq_sq₀ (norm_nonneg w) (norm_nonneg v)).mp
+    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
+      ← Finset.sum_subset (Finset.subset_univ (Finset.univ.image τ))
+        (fun b _ hb => by simp [hw_zero b hb]),
+      Finset.sum_image (fun _ _ _ _ h => hτ h)]
+    exact Finset.sum_congr rfl fun a _ => by simp [w, hτ.extend_apply]
+  have hmv_norm :
+      ‖((_root_.Matrix.toEuclideanLin (𝕜 := 𝕜)).trans LinearMap.toContinuousLinearMap
+          (B.submatrix σ τ)) v‖ ≤
+        ‖(EuclideanSpace.equiv β₁ 𝕜).symm (B *ᵥ w.ofLp)‖ := by
+    apply (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
+    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+    have hcoord (a : α₁) : ((B.submatrix σ τ) *ᵥ v.ofLp) a = (B *ᵥ w.ofLp) (σ a) := by
+      simp only [_root_.Matrix.mulVec, dotProduct, _root_.Matrix.submatrix_apply]
+      rw [← Finset.sum_subset (Finset.subset_univ (Finset.univ.image τ))
+          (fun b _ hb => by simp [hw_zero b hb]),
+        Finset.sum_image (fun _ _ _ _ h => hτ h)]
+      exact Finset.sum_congr rfl fun c _ => by simp [w, hτ.extend_apply]
+    calc ∑ a : α₁, ‖((B.submatrix σ τ) *ᵥ v.ofLp) a‖ ^ 2
+        = ∑ b ∈ Finset.univ.image σ, ‖(B *ᵥ w.ofLp) b‖ ^ 2 := by
+          rw [Finset.sum_image (fun _ _ _ _ h => hσ h)]
+          exact Finset.sum_congr rfl fun a _ => by rw [hcoord a]
+      _ ≤ ∑ b : β₁, ‖(B *ᵥ w.ofLp) b‖ ^ 2 :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => sq_nonneg _
+  exact hmv_norm.trans ((_root_.Matrix.l2_opNorm_mulVec B w).trans_eq (by rw [hw_norm]))
+
 end Cslib.ForMathlib.Matrix
 
 namespace Matrix
@@ -101,39 +143,16 @@ theorem l2_opNorm_kronecker_one_le {𝕜 m n k : Type*} [RCLike 𝕜]
   exact (Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le A (1 : Matrix k k 𝕜)).trans
     ((mul_le_mul_of_nonneg_left h1 (norm_nonneg A)).trans_eq (mul_one _))
 
-private theorem l2_opNorm_submatrix_equiv_le {𝕜 α₁ α₂ β₁ β₂ : Type*} [RCLike 𝕜]
-    [Fintype α₁] [Fintype α₂] [Fintype β₁] [Fintype β₂] [DecidableEq α₂] [DecidableEq β₂]
-    (σ : α₁ ≃ β₁) (τ : α₂ ≃ β₂) (B : Matrix β₁ β₂ 𝕜) :
-    ‖B.submatrix σ τ‖ ≤ ‖B‖ := by
-  rw [Matrix.l2_opNorm_def]
-  refine ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg B) fun v => ?_
-  let w : EuclideanSpace 𝕜 β₂ := WithLp.toLp 2 fun b => v.ofLp (τ.symm b)
-  have hw_norm : ‖w‖ = ‖v‖ := by
-    apply (sq_eq_sq₀ (norm_nonneg w) (norm_nonneg v)).mp
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    exact (Fintype.sum_equiv τ _ _ fun a => by simp only [w, Equiv.symm_apply_apply]).symm
-  have hmv_norm :
-      ‖((Matrix.toEuclideanLin (𝕜 := 𝕜)).trans LinearMap.toContinuousLinearMap
-          (B.submatrix σ τ)) v‖ =
-        ‖(EuclideanSpace.equiv β₁ 𝕜).symm (B *ᵥ w.ofLp)‖ := by
-    apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
-    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-    refine Fintype.sum_equiv σ _ _ fun a => ?_
-    congr 2
-    change ((B.submatrix σ τ) *ᵥ v.ofLp) a = (B *ᵥ w.ofLp) (σ a)
-    simp only [Matrix.mulVec, dotProduct, Matrix.submatrix_apply]
-    exact Fintype.sum_equiv τ _ _ fun c => by simp only [w, Equiv.symm_apply_apply]
-  rw [hmv_norm, ← hw_norm]
-  exact Matrix.l2_opNorm_mulVec B w
-
 /-- Reindexing rows and columns by equivalences preserves the `ℓ²` (`L2Operator`) norm:
 `‖B.submatrix σ τ‖ = ‖B‖`. -/
 theorem l2_opNorm_submatrix_equiv {𝕜 α₁ α₂ β₁ β₂ : Type*} [RCLike 𝕜]
     [Fintype α₁] [Fintype α₂] [Fintype β₁] [Fintype β₂] [DecidableEq α₂] [DecidableEq β₂]
     (σ : α₁ ≃ β₁) (τ : α₂ ≃ β₂) (B : Matrix β₁ β₂ 𝕜) :
     ‖B.submatrix σ τ‖ = ‖B‖ := by
-  refine le_antisymm (l2_opNorm_submatrix_equiv_le σ τ B) ?_
-  have h := l2_opNorm_submatrix_equiv_le σ.symm τ.symm (B.submatrix σ τ)
+  refine le_antisymm
+    (Cslib.ForMathlib.Matrix.l2_opNorm_submatrix_le_of_injective σ.injective τ.injective B) ?_
+  have h := Cslib.ForMathlib.Matrix.l2_opNorm_submatrix_le_of_injective
+    σ.symm.injective τ.symm.injective (B.submatrix σ τ)
   simpa only [Matrix.submatrix_submatrix, Equiv.self_comp_symm, Matrix.submatrix_id_id] using h
 
 end Matrix

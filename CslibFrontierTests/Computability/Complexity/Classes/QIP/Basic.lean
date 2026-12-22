@@ -11,8 +11,10 @@ import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
+import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -664,6 +666,216 @@ example :
   · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hS]
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
+
+open Cslib Cslib.Quantum Cslib.Matrix.MMWU Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open scoped Matrix.Norms.L2Operator ComplexOrder
+
+private noncomputable def pertAcc (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) :
+    ℕ → Matrix (Bool × Bool) (Bool × Bool) ℂ × Matrix Bool Bool ℂ
+  | 0 => (0, 0)
+  | t + 1 =>
+      let prev := pertAcc V ε γ η t
+      let g := qip3OracleGain V γ
+        (traceNormalize (NormedSpace.exp (ε • prev.1) +
+          η • (1 : Matrix (Bool × Bool) (Bool × Bool) ℂ)))
+        (traceNormalize (NormedSpace.exp (ε • prev.2) + η • (1 : Matrix Bool Bool ℂ)))
+      (prev.1 + g.1, prev.2 + g.2)
+
+private noncomputable def pertW₁ (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) (t : ℕ) :
+    Matrix (Bool × Bool) (Bool × Bool) ℂ :=
+  NormedSpace.exp (ε • (pertAcc V ε γ η t).1) + η • 1
+
+private noncomputable def pertW₂ (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) (t : ℕ) :
+    Matrix Bool Bool ℂ :=
+  NormedSpace.exp (ε • (pertAcc V ε γ η t).2) + η • 1
+
+private theorem pertAcc_eq_sum (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) (t : ℕ) :
+    (pertAcc V ε γ η t).1 = ∑ u ∈ Finset.range t,
+      (qip3OracleGain V γ (traceNormalize (pertW₁ V ε γ η u))
+        (traceNormalize (pertW₂ V ε γ η u))).1 ∧
+    (pertAcc V ε γ η t).2 = ∑ u ∈ Finset.range t,
+      (qip3OracleGain V γ (traceNormalize (pertW₁ V ε γ η u))
+        (traceNormalize (pertW₂ V ε γ η u))).2 := by
+  induction t with
+  | zero => simp [pertAcc]
+  | succ t ih =>
+      rw [Finset.sum_range_succ, Finset.sum_range_succ, ← ih.1, ← ih.2]
+      exact ⟨rfl, rfl⟩
+
+private theorem pertAcc_isHermitian (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) (t : ℕ) :
+    (pertAcc V ε γ η t).1.IsHermitian ∧ (pertAcc V ε γ η t).2.IsHermitian := by
+  induction t with
+  | zero => exact ⟨Matrix.isHermitian_zero, Matrix.isHermitian_zero⟩
+  | succ t ih =>
+      have hg := (qip3OracleGain_isHermitian_and_norm_le_one V γ
+        (traceNormalize (pertW₁ V ε γ η t)) (traceNormalize (pertW₂ V ε γ η t))).1
+      exact ⟨ih.1.add hg.1, ih.2.add hg.2⟩
+
+private theorem pertW_isHermitian (V : QIPVerifier 3 Bool Bool) (ε γ η : ℝ) (t : ℕ) :
+    (pertW₁ V ε γ η t).IsHermitian ∧ (pertW₂ V ε γ η t).IsHermitian := by
+  have hacc := pertAcc_isHermitian V ε γ η t
+  have h₁ : (ε • (pertAcc V ε γ η t).1).IsHermitian := by
+    simpa only [IsHermitian, conjTranspose_smul, star_trivial] using congrArg (ε • ·) hacc.1.eq
+  have h₂ : (ε • (pertAcc V ε γ η t).2).IsHermitian := by
+    simpa only [IsHermitian, conjTranspose_smul, star_trivial] using congrArg (ε • ·) hacc.2.eq
+  have h1s {κ : Type} [Fintype κ] [DecidableEq κ] :
+      (η • (1 : Matrix κ κ ℂ)).IsHermitian := by
+    rw [IsHermitian, conjTranspose_smul, star_trivial, conjTranspose_one]
+  exact ⟨h₁.posSemidef_exp.isHermitian.add h1s, h₂.posSemidef_exp.isHermitian.add h1s⟩
+
+private theorem pertW_approx (V : QIPVerifier 3 Bool Bool) (ε γ : ℝ) {η : ℝ} (hη0 : 0 ≤ η)
+    (t : ℕ) :
+    ‖pertW₁ V ε γ η t - NormedSpace.exp (mmwuLogPotential ε
+      (fun u => (qip3OracleGain V γ (traceNormalize (pertW₁ V ε γ η u))
+        (traceNormalize (pertW₂ V ε γ η u))).1) t)‖ ≤ η ∧
+    ‖pertW₂ V ε γ η t - NormedSpace.exp (mmwuLogPotential ε
+      (fun u => (qip3OracleGain V γ (traceNormalize (pertW₁ V ε γ η u))
+        (traceNormalize (pertW₂ V ε γ η u))).2) t)‖ ≤ η := by
+  have hsum := pertAcc_eq_sum V ε γ η t
+  have hlog₁ : mmwuLogPotential ε (fun u => (qip3OracleGain V γ
+      (traceNormalize (pertW₁ V ε γ η u)) (traceNormalize (pertW₂ V ε γ η u))).1) t =
+      ε • (pertAcc V ε γ η t).1 := by
+    rw [mmwuLogPotential, ← hsum.1]
+  have hlog₂ : mmwuLogPotential ε (fun u => (qip3OracleGain V γ
+      (traceNormalize (pertW₁ V ε γ η u)) (traceNormalize (pertW₂ V ε γ η u))).2) t =
+      ε • (pertAcc V ε γ η t).2 := by
+    rw [mmwuLogPotential, ← hsum.2]
+  rw [hlog₁, hlog₂, pertW₁, pertW₂, add_sub_cancel_left, add_sub_cancel_left, norm_smul, norm_smul,
+    Real.norm_eq_abs, abs_of_nonneg hη0]
+  exact ⟨by simp, by simp⟩
+
+/-- Concrete 2-dimensional exact MMWU SDP separation on `swapVerifier 3` (`qipUnitaryValue = 1`)
+and `hadamardCoinVerifier 3` (`qipUnitaryValue = 1 / 2`) at promise `(c, s) = (3 / 4, 1 / 2)`. -/
+example :
+    ((∃ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+      qip3FeasibleCert (swapVerifier 3) (3 / 4) (1 / 2)
+        (qip3ExactXi (swapVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512) ((3 / 4 + 1 / 2) / 2) t)
+        (qip3ExactSigma (swapVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512) ((3 / 4 + 1 / 2) / 2) t)) ↔
+      (3 / 4 : ℝ) ≤ qipUnitaryValue (swapVerifier 3)) ∧
+    (∃ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+      qip3FeasibleCert (swapVerifier 3) (3 / 4) (1 / 2)
+        (qip3ExactXi (swapVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512) ((3 / 4 + 1 / 2) / 2) t)
+        (qip3ExactSigma (swapVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512)
+          ((3 / 4 + 1 / 2) / 2) t)) ∧
+    (∀ t,
+      ¬ qip3FeasibleCert (hadamardCoinVerifier 3) (3 / 4) (1 / 2)
+        (qip3ExactXi (hadamardCoinVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512)
+          ((3 / 4 + 1 / 2) / 2) t)
+        (qip3ExactSigma (hadamardCoinVerifier 3) ((3 / 4 - 1 / 2) ^ 2 / 512)
+          ((3 / 4 + 1 / 2) / 2) t)) := by
+  have hS : (3 / 4 : ℝ) ≤ qipUnitaryValue (swapVerifier 3) := by
+    rw [qipUnitaryValue_swapVerifier (m := 3) (by decide)]
+    norm_num
+  have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ 1 / 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 3).le
+  exact ⟨qip3ExactMMWU_separates (swapVerifier 3) (by norm_num) (Or.inl hS),
+    qip3ExactMMWU_complete (swapVerifier 3) (by norm_num) hS,
+    qip3ExactMMWU_sound (hadamardCoinVerifier 3) (by norm_num) hH⟩
+
+/-- Concrete 2-dimensional controlled-precision MMWU trajectory at nonzero error budget
+`η = qip3MMWUTol Bool Bool (3 / 4) (1 / 2) > 0` (`W_t = exp(H_t) + η • 1`), witnessing joint
+satisfiability and separation for `swapVerifier 3` and `hadamardCoinVerifier 3`. -/
+example :
+    let η := qip3MMWUTol Bool Bool (3 / 4) (1 / 2)
+    let ε : ℝ := (3 / 4 - 1 / 2) ^ 2 / 512
+    let γ : ℝ := (3 / 4 + 1 / 2) / 2
+    0 < η ∧
+    ((∃ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+      qip3FeasibleCert (swapVerifier 3) (3 / 4) (1 / 2)
+        (traceNormalize (pertW₁ (swapVerifier 3) ε γ η t))
+        (traceNormalize (pertW₂ (swapVerifier 3) ε γ η t))) ↔
+      (3 / 4 : ℝ) ≤ qipUnitaryValue (swapVerifier 3)) ∧
+    ((∀ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+      IsDensityMatrix (traceNormalize (pertW₁ (swapVerifier 3) ε γ η t)) ∧
+      IsDensityMatrix (traceNormalize (pertW₂ (swapVerifier 3) ε γ η t))) ∧
+      ∃ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+        qip3FeasibleCert (swapVerifier 3) (3 / 4) (1 / 2)
+          (traceNormalize (pertW₁ (swapVerifier 3) ε γ η t))
+          (traceNormalize (pertW₂ (swapVerifier 3) ε γ η t))) ∧
+    (∀ t < qip3MMWURounds Bool Bool (3 / 4) (1 / 2),
+      ¬ qip3FeasibleCert (hadamardCoinVerifier 3) (3 / 4) (1 / 2)
+        (traceNormalize (pertW₁ (hadamardCoinVerifier 3) ε γ η t))
+        (traceNormalize (pertW₂ (hadamardCoinVerifier 3) ε γ η t))) := by
+  intro η ε γ
+  have hη_pos : 0 < η := mul_pos (by norm_num) (Real.exp_pos _)
+  have hS : (3 / 4 : ℝ) ≤ qipUnitaryValue (swapVerifier 3) := by
+    rw [qipUnitaryValue_swapVerifier (m := 3) (by decide)]
+    norm_num
+  have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ 1 / 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 3).le
+  refine ⟨hη_pos,
+    qip3MMWU_separates (swapVerifier 3) (by norm_num) (Or.inl hS)
+      (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).1)
+      (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).2)
+      le_rfl
+      (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).1)
+      (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).2),
+    qip3MMWU_perturbed_complete (swapVerifier 3) (by norm_num)
+      (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).1)
+      (fun t _ => (pertW_isHermitian (swapVerifier 3) ε γ η t).2)
+      le_rfl
+      (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).1)
+      (fun t _ => (pertW_approx (swapVerifier 3) ε γ hη_pos.le t).2)
+      hS,
+    qip3MMWU_perturbed_sound (hadamardCoinVerifier 3) (by norm_num)
+      (fun t _ => (pertW_isHermitian (hadamardCoinVerifier 3) ε γ η t).1)
+      (fun t _ => (pertW_isHermitian (hadamardCoinVerifier 3) ε γ η t).2)
+      le_rfl
+      (fun t _ => (pertW_approx (hadamardCoinVerifier 3) ε γ hη_pos.le t).1)
+      (fun t _ => (pertW_approx (hadamardCoinVerifier 3) ε γ hη_pos.le t).2)
+      hH⟩
+
+/-- Concrete 2-dimensional checks exercising primal SDP operators, adjoint trace duality,
+prover-to-SDP equivalence, oracle norm/Hermitian bounds, and `qip3ExactAcc` on
+`swapVerifier 3` and `hadamardCoinVerifier 3`. -/
+example (P : UnitaryProver (swapVerifier 3) Unit) (σ : Matrix Bool Bool ℂ)
+    {ξ : Matrix (Bool × Bool) (Bool × Bool) ℂ} (hξ : IsDensityMatrix ξ) (hσ : IsDensityMatrix σ)
+    (hacc : (5 / 8 : ℝ) ≤ (qip3AcceptOp (swapVerifier 3) * ξ).trace.re)
+    (htr : Matrix.traceNorm (partialTraceRight ξ - qip3Channel1 (swapVerifier 3) σ) ≤
+      (1 / 64 : ℝ)) :
+    (qip3AcceptOp (swapVerifier 3)).IsHermitian ∧
+    ‖qip3AcceptOp (swapVerifier 3)‖ ≤ 1 ∧
+    (qip3InitChannelAdjoint (swapVerifier 3) (1 : Matrix Bool Bool ℂ)).IsHermitian ∧
+    ‖qip3InitChannelAdjoint (swapVerifier 3) (1 : Matrix Bool Bool ℂ)‖ ≤
+      ‖(1 : Matrix Bool Bool ℂ)‖ ∧
+    (qip3InitChannelAdjoint (swapVerifier 3) (1 : Matrix Bool Bool ℂ) * σ).trace =
+      ((1 : Matrix Bool Bool ℂ) * qip3Channel1 (swapVerifier 3) σ).trace ∧
+    (((qip3OracleGain (swapVerifier 3) (5 / 8) ξ σ).1.IsHermitian ∧
+      (qip3OracleGain (swapVerifier 3) (5 / 8) ξ σ).2.IsHermitian) ∧
+      (‖(qip3OracleGain (swapVerifier 3) (5 / 8) ξ σ).1‖ ≤ 1 ∧
+        ‖(qip3OracleGain (swapVerifier 3) (5 / 8) ξ σ).2‖ ≤ 1)) ∧
+    qip3ExactAcc (swapVerifier 3) (1 / 256) (5 / 8) 0 = (0, 0) ∧
+    (∃ (ξp : Matrix (Bool × Bool) (Bool × Bool) ℂ) (σp : Matrix Bool Bool ℂ),
+      IsDensityMatrix ξp ∧ IsDensityMatrix σp ∧
+        partialTraceRight ξp = qip3Channel1 (swapVerifier 3) σp ∧
+        (qip3AcceptOp (swapVerifier 3) * ξp).trace.re = P.acceptProb) ∧
+    (∃ P' : UnitaryProver (swapVerifier 3) (Bool × (Bool × Bool)),
+      Real.sqrt (5 / 8 : ℝ) ≤ Real.sqrt P'.acceptProb + Real.sqrt (1 / 64 : ℝ)) ∧
+    Real.sqrt (5 / 8 : ℝ) ≤
+      Real.sqrt (qipUnitaryValue (swapVerifier 3)) + Real.sqrt (1 / 64 : ℝ) ∧
+    (∀ (ξh : Matrix (Bool × Bool) (Bool × Bool) ℂ) (σh : Matrix Bool Bool ℂ),
+      IsDensityMatrix ξh → IsDensityMatrix σh →
+      (5 / 8 : ℝ) ≤ (qip3AcceptOp (hadamardCoinVerifier 3) * ξh).trace.re →
+      (3 / 4 - 1 / 2 : ℝ) ^ 2 / 64 <
+        Matrix.traceNorm (partialTraceRight ξh - qip3Channel1 (hadamardCoinVerifier 3) σh)) := by
+  have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ 1 / 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 3).le
+  refine ⟨isHermitian_qip3AcceptOp (swapVerifier 3),
+    l2_opNorm_qip3AcceptOp_le_one (swapVerifier 3),
+    isHermitian_qip3InitChannelAdjoint (swapVerifier 3) Matrix.isHermitian_one,
+    l2_opNorm_qip3InitChannelAdjoint_le (swapVerifier 3) 1,
+    trace_qip3InitChannelAdjoint_mul (swapVerifier 3) 1 σ,
+    qip3OracleGain_isHermitian_and_norm_le_one (swapVerifier 3) (5 / 8) ξ σ, rfl,
+    exists_feasible_of_prover (swapVerifier 3) P,
+    exists_prover_of_nearFeasible (swapVerifier 3) hξ hσ hacc htr,
+    sqrt_qipUnitaryValue_ge_of_nearFeasible (swapVerifier 3) hξ hσ hacc htr,
+    fun ξh σh hξh hσh hacch => not_nearFeasible_of_qipUnitaryValue_le (hadamardCoinVerifier 3)
+      (by norm_num) hH hξh hσh ((by norm_num : ((3 / 4 + 1 / 2) / 2 : ℝ) = 5 / 8) ▸ hacch)⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.IP
 
