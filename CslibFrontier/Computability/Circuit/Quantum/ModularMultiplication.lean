@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
@@ -43,15 +44,22 @@ extended Euclidean algorithm `Turing.MultiTapeTM.BinaryGcd.modInv`. The circuits
 (NOT, CNOT and Toffoli), uniformly generated in polynomial time from `N` and `b` in binary, with
 gate counts polynomial in their bit lengths; all ancillas return to `|0⟩`.
 
-**Scope.** This is a step toward Shor's factoring algorithm (tracked in issue 20506): the
-controlled powers `b = x ^ (2 ^ j) mod N` and their use in phase estimation are not part of this
-module.
+Phase estimation needs the powers of this multiplication controlled by several qubits
+(`Cslib.Quantum.exists_powModFamily`): on control bits `b₀, …, b_{t-1}` and the bits of `y`, it
+multiplies by `x ^ k mod N` for the selected exponent `k = ∑_{j : bⱼ} eⱼ`
+(`Cslib.Quantum.selectedSum`), with the exponents `eⱼ` given in binary and `x ^ k mod N` computed by
+repeated squaring (`Turing.MultiTapeTM.powMod`). It is one in-place permutation rather than `t`
+singly controlled multiplications, so that no gate depends on precomputed powers.
+
+**Scope.** This is a step toward Shor's factoring algorithm (tracked in issue 20506): the use of
+these circuits in phase estimation is not part of this module.
 
 ## Main definitions
 
 * `Cslib.Quantum.blockSwapCodes`: swaps the bit blocks `0 .. n - 1` and `n .. 2n - 1`.
 * `Cslib.Quantum.mulModValue`, `Cslib.Quantum.mulModBits`: controlled multiplication modulo `N`,
   on numbers and on bits.
+* `Cslib.Quantum.selectedSum`: the exponent `k` selected by control bits.
 
 ## Main results
 
@@ -62,6 +70,8 @@ module.
 * `Cslib.Quantum.mulModValue_modInv`: multiplying by `b⁻¹ mod N` undoes multiplying by `b`.
 * `Cslib.Quantum.exists_controlledMulModFamily`: uniform circuits for controlled multiplication
   modulo `N`.
+* `Cslib.Quantum.exists_powModFamily`: uniform circuits for multiplication by `x ^ k mod N`
+  controlled by `t` qubits.
 
 ## References
 
@@ -365,5 +375,112 @@ theorem exists_controlledMulModFamily :
   have := hket a W hW (ofList _ (c :: lowBits a.1.size y))
   rwa [ofFn_ofList hlen', mulModBits_cons _ _ _ _ _ (by simp), lsbValue_lowBits hy,
     ofFn_ofList (by simp)] at this
+
+/-! ### Multiply controlled modular exponentiation -/
+
+/-- The exponent `∑_{j : bⱼ} eⱼ` selected by the control bits `b` from the exponents `e`. -/
+@[expose] def selectedSum (word : List Bool) (es : List ℕ) : ℕ :=
+  ((word.zip es).map fun q => if q.1 then q.2 else 0).sum
+
+/-- Only the first `es.length` control bits are read. -/
+private theorem selectedSum_append {b : List Bool} (es : List ℕ) (hb : b.length = es.length)
+    (r : List Bool) : selectedSum (b ++ r) es = selectedSum b es := by
+  unfold selectedSum
+  conv_lhs => rw [← List.append_nil es, List.zip_append hb, List.zip_nil_right, List.append_nil]
+
+/-- Multiplication of the value bits by `x ^ (∑_{j : bⱼ} eⱼ)` modulo `N`, controlled by the bits
+`b` of the first `es.length` qubits; for `inv = true`, by its inverse modulo `N`. -/
+private def powModBits (N x : ℕ) (es : List ℕ) (inv : Bool) (word : List Bool) : List Bool :=
+  word.take es.length ++ lowBits N.size
+    (mulModValue N (powMod N x (selectedSum word es))
+      (if inv then BinaryGcd.modInv (powMod N x (selectedSum word es)) N
+        else powMod N x (selectedSum word es))
+      true (lsbValue ((word.drop es.length).take N.size)))
+
+/-- `powModBits` on control bits `b` and the bits `r` of a value. -/
+private theorem powModBits_append (N x : ℕ) (es : List ℕ) (inv : Bool) {b r : List Bool}
+    (hb : b.length = es.length) (hr : r.length ≤ N.size) :
+    powModBits N x es inv (b ++ r) = b ++ lowBits N.size
+      (mulModValue N (powMod N x (selectedSum b es))
+        (if inv then BinaryGcd.modInv (powMod N x (selectedSum b es)) N
+          else powMod N x (selectedSum b es)) true (lsbValue r)) := by
+  rw [powModBits, selectedSum_append es hb, ← hb, List.take_left, List.drop_left,
+    List.take_of_length_le hr]
+
+/-- `powModBits` is computable in polynomial time. -/
+private theorem computableInPolyTime_powModBits (inv : Bool) :
+    ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × List Bool =>
+        powModBits q.1.1.1 q.1.1.2 q.1.2 inv q.2)
+      (encProd (encProd (encProd encNat encNat) (encList encNat)) encBits) encBits := by
+  have hz : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × List Bool => q.2.zip q.1.2)
+      (encProd (encProd (encProd encNat encNat) (encList encNat)) encBits)
+      (encList (encProd encBool encNat)) :=
+    (ComputableInPolyTime.zip encBool encNat).comp
+      ((ComputableInPolyTime.bitsToList.comp (by polytime)).prod (by polytime))
+  have hk : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × List Bool =>
+      powMod q.1.1.1 q.1.1.2 (selectedSum q.2 q.1.2))
+      (encProd (encProd (encProd encNat encNat) (encList encNat)) encBits) encNat :=
+    computableInPolyTime_powMod (by polytime) (by polytime) (by unfold selectedSum; polytime)
+  have hv : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List ℕ) × List Bool =>
+      mulModValue q.1.1.1 (powMod q.1.1.1 q.1.1.2 (selectedSum q.2 q.1.2))
+        (if inv then BinaryGcd.modInv (powMod q.1.1.1 q.1.1.2 (selectedSum q.2 q.1.2)) q.1.1.1
+          else powMod q.1.1.1 q.1.1.2 (selectedSum q.2 q.1.2))
+        true (lsbValue ((q.2.drop q.1.2.length).take q.1.1.1.size)))
+      (encProd (encProd (encProd encNat encNat) (encList encNat)) encBits) encNat := by
+    cases inv <;> polytime [mulModValue]
+  have := ComputableInPolyTime.bitsLow (width := fun q : ((ℕ × ℕ) × List ℕ) × List Bool =>
+    q.1.1.1.size) (by polytime) hv
+  polytime [powModBits]
+
+/-- **Multiply controlled modular exponentiation circuits**: for `N`, `x` and exponents
+`e₀, …, e_{t-1}` in binary, uniform classical circuits over NOT, CNOT and Toffoli map
+`|b⟩|y⟩|0…0⟩`, with `t` control bits `b` and `y < 2 ^ N.size` in `N.size` bits, to
+`|b⟩|y'⟩|0…0⟩`, where `y' = x^k y mod N` for `k = ∑_{j : bⱼ} eⱼ` when `y < N` and
+`gcd(x^k mod N, N) = 1`, and `y' = y` otherwise. -/
+theorem exists_powModFamily :
+    ∃ (w : (ℕ × ℕ) × List ℕ → ℕ) (C : (ℕ × ℕ) × List ℕ → List GateCode) (p : Polynomial ℕ),
+      ComputableInPolyTime w (encProd (encProd encNat encNat) (encList encNat)) encUnary ∧
+      ComputableInPolyTime C (encProd (encProd encNat encNat) (encList encNat))
+        (encList encGateCode) ∧
+      (∀ N x es, 2 * (es.length + N.size) ≤ w ((N, x), es)) ∧
+      (∀ N x es, (C ((N, x), es)).length ≤
+        6 * p.eval (encProd (encProd encNat encNat) (encList encNat) ((N, x), es)).length +
+          5 * (es.length + N.size)) ∧
+      (∀ a, IsClassical (w a) (C a)) ∧
+      (∀ N x es W, w ((N, x), es) ≤ W → ∀ (b : List Bool), b.length = es.length →
+        ∀ y, y < 2 ^ N.size →
+        (Circuit.ofCodes W (C ((N, x), es))).eval (ket (inputState W (b ++ lowBits N.size y))) =
+          ket (inputState W (b ++ lowBits N.size
+            (mulModValue N (powMod N x (selectedSum b es)) (powMod N x (selectedSum b es))
+              true y)))) := by
+  obtain ⟨w, C, p, hw, hC, hle, hlen, hcls, hket⟩ :=
+    exists_inPlaceFamily_param (enc := encProd (encProd encNat encNat) (encList encNat))
+      (n := fun a => a.2.length + a.1.1.size)
+      (F := fun q => powModBits q.1.1.1 q.1.1.2 q.1.2 false q.2)
+      (G := fun q => powModBits q.1.1.1 q.1.1.2 q.1.2 true q.2)
+      (by polytime) (computableInPolyTime_powModBits false) (computableInPolyTime_powModBits true)
+      (fun a x => by
+        dsimp only
+        have hsplit := List.take_append_drop a.2.length (List.ofFn x)
+        set b := (List.ofFn x).take a.2.length with hbdef
+        set r := (List.ofFn x).drop a.2.length with hrdef
+        have hb : b.length = a.2.length := by simp [hbdef]
+        have hr : r.length = a.1.1.size := by simp [hrdef]
+        have hy := lsbValue_lt r
+        rw [hr] at hy
+        rw [← hsplit, powModBits_append _ _ _ _ hb hr.le, ofFn_ofList (by simp [hb]),
+          powModBits_append _ _ _ _ hb (by simp)]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [lsbValue_lowBits (mulModValue_lt _ hy), mulModValue_modInv]
+        have hl := lowBits_lsbValue r
+        rw [hr] at hl
+        rw [hl, hsplit, ofList_ofFn])
+  refine ⟨w, C, p, hw, hC, fun N x es => hle ((N, x), es), fun N x es => hlen ((N, x), es),
+    hcls, fun N x es W hW b hb y hy => ?_⟩
+  have hlen' : (b ++ lowBits N.size y).length = es.length + N.size := by simp [hb]
+  have := hket ((N, x), es) W hW (ofList _ (b ++ lowBits N.size y))
+  rw [ofFn_ofList hlen', powModBits_append _ _ _ _ hb (by simp), lsbValue_lowBits hy,
+    ofFn_ofList (by simp [hb])] at this
+  simpa only [Bool.false_eq_true, ↓reduceIte] using this
 
 end Cslib.Quantum
