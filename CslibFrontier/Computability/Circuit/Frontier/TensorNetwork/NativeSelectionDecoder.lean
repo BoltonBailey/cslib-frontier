@@ -24,18 +24,24 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.Native
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D) (e : D ≃ Fin (Fintype.card D))
 
+/-- Flatten both arrays of a block with the refresh length expressed in next-stage bases. -/
+def stageTapes (s n : ℕ) : T.SelectionTape n s ≃
+    (Fin (guessRows T.port s T.degrees n * 8) → ℕ) ×
+    (Fin (T.nextBases n * 2 ^ s * Fintype.card D) → ℕ) :=
+  have size : beforeRefresh T.degrees n * 2 ^ s * (2 ^ T.port * Fintype.card D) =
+      T.nextBases n * 2 ^ s * Fintype.card D := by
+    unfold BlockTables.nextBases
+    ac_rfl
+  (blockTapeEquiv T e s n).trans
+    ((Equiv.refl _).prodCongr (Equiv.arrowCongr (finCongr size) (Equiv.refl ℕ)))
+
 /-- Flatten the shrinking rows and refresh indices separately, in execution order. -/
 def selectionTapeEquiv (r : ℕ) : (depth n : ℕ) → T.IterationTape r depth n ≃
     (Fin (guessSize T r depth n) → ℕ) × (Fin (indexSize T r depth n) → ℕ)
   | 0, _ => (Equiv.ofUnique Unit (Fin 0 → ℕ)).trans (Equiv.prodUnique _ (Fin 0 → ℕ)).symm
   | k + 1, n =>
     let s := T.inputLanes r k
-    have size : beforeRefresh T.degrees n * 2 ^ s * (2 ^ T.port * Fintype.card D) =
-        T.nextBases n * 2 ^ s * Fintype.card D := by
-      unfold BlockTables.nextBases
-      ac_rfl
-    let head := (blockTapeEquiv T e s n).trans
-      ((Equiv.refl _).prodCongr (Equiv.arrowCongr (finCongr size) (Equiv.refl ℕ)))
+    let head := stageTapes T e s n
     let tail := selectionTapeEquiv r k (T.nextBases n)
     (head.prodCongr tail).trans ((Equiv.prodProdProdComm ..).trans
       ((Fin.appendEquiv ..).prodCongr (Fin.appendEquiv ..)))
