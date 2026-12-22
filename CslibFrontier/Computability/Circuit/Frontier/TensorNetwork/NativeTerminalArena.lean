@@ -22,9 +22,19 @@ by one affine expression in the starting address, base count and volume.
 
 public section
 
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena
+namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
 
 open Geometry ShrinkVertexStep ForbiddenRows
+
+/-- Allocate the three graph arrays before the native label pass supplies both label arrays. -/
+@[expose] def NativeChildGraph.rawGraph (base len : ℕ) : Arrays where
+  colors := 0
+  offsets := 0
+  targets := base
+  shifts := base + len
+  inverse := base + len + len
+
+namespace NativeBlock.TerminalArena
 
 /-- Allocate the two tapes, the three base graph arrays and the next labeling workspace. -/
 @[expose] def advanceBase (n j next tail base : ℕ) : ℕ :=
@@ -32,7 +42,8 @@ open Geometry ShrinkVertexStep ForbiddenRows
   let d := 2 ^ next
   let a := arena n j (shrinkBits next tail) d base
   let darts := nodes * d
-  NativeNextLabels.frontier nodes next (a.routes + a.count + darts + darts + darts)
+  let graph := NativeChildGraph.rawGraph (a.routes + a.count) darts
+  NativeNextLabels.frontier nodes next (graph.inverse + darts)
 
 /-- Follow the actual sequence of allocations through the last shrinking level. -/
 @[expose] def finalArena (port suffix : ℕ) : List ℕ → ℕ → ℕ → ℕ → Arena
@@ -71,7 +82,7 @@ private theorem step_base (n j next port suffix base : ℕ) (js : List ℕ) :
       shrinkBits next (laneBits port 0 js) + suffix := by
     rw [laneBits_eq port suffix js]
     simp only [shrinkBits, Nat.add_assoc]
-  dsimp only [advanceBase]
+  dsimp only [advanceBase, NativeChildGraph.rawGraph]
   rw [← ArenaSetup.layout_eq]
   simp only [NativeNextLabels.frontier, NativeNextLabels.scratchBase, NativeNextLabels.labelBase,
     ArenaSetup.layout, Plan.base, step, bits, pow_add]
@@ -125,4 +136,21 @@ theorem final_layout (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
   dsimp only [arena]
   rw [plan_nodes]
 
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.TerminalArena
+/-- Both numbered tapes end before the next workspace begins. -/
+theorem tapes_before_advance (n j next tail base : ℕ) :
+    let a := arena n j (shrinkBits next tail) (2 ^ next) base
+    a.routes + a.count ≤ advanceBase n j next tail base := by
+  dsimp only [advanceBase, NativeChildGraph.rawGraph, NativeNextLabels.frontier,
+    NativeNextLabels.scratchBase, NativeNextLabels.labelBase]
+  omega
+
+/-- A frame reaching the terminal widths covers both tapes of the current interior step. -/
+theorem tapes_before_final (port suffix next : ℕ) (js : List ℕ) (n j base : ℕ) :
+    let a := arena n j (shrinkBits next (laneBits port suffix js)) (2 ^ next) base
+    a.routes + a.count ≤ (finalArena port suffix (next :: js) n j base).widths := by
+  rw [finalArena]
+  exact (tapes_before_advance ..).trans (final_layout ..).2.2
+
+end NativeBlock.TerminalArena
+
+end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
