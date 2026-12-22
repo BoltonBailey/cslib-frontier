@@ -14,11 +14,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -310,8 +307,7 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
       (fun p : ℕ × List Bool × List TraceStep => replayCfg machine p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits (encList encTraceStep)))
       encFiniteConfig := by
-  obtain ⟨cCfg, hcCfg⟩ :=
-    length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
+  obtain ⟨cCfg, hcCfg⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
   refine (ComputableInPolyTime.foldlWith_spec
     (encA := encTraceStep) (encL := encList encTraceStep) (encB := encFiniteConfig)
     (par := fun p : ℕ × List Bool × List TraceStep => p.1) (list := fun p => p.2.2)
@@ -323,7 +319,7 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
     (fun p consumed cfg => FiniteConfig.SpaceBound p.2.1.length consumed.length p.1 cfg)
     (fun p => FiniteConfig.spaceBound_init machine.initial p.2.1 p.1)
     (fun p consumed cfg item _ hinv => by
-      dsimp only [replayStep] at hinv ⊢
+      dsimp only [replayStep]
       simp only [List.length_append, List.length_singleton]
       cases cfg.tapes.state with
       | none => exact hinv.mono le_rfl (Nat.le_succ _) le_rfl
@@ -332,14 +328,17 @@ private theorem computableInPolyTime_replayCfg_raw {k : ℕ} {Control : Type} [F
         cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
             cfg.answerSymbols item.coin with
         | step action symbol move => exact hinv.step action symbol move
-        | query ch next => cases ch; exact hinv.receive () next _ (List.length_take_le _ _))
+        | query ch next =>
+          cases ch
+          exact hinv.receive () next _ (List.length_take_le _ _))
     (size := fun p : ℕ × List Bool × List TraceStep =>
       cCfg * (p.2.1.length + (encList encTraceStep p.2.2).length + p.1 + 1))
     (by growth_poly)
     (fun ⟨lim, w, trace⟩ consumed cfg hpre hinv => by
       have hlenPre := hpre.length_le.trans (length_le_length_encList encTraceStep trace)
-      exact (hcCfg w.length consumed.length lim cfg hinv).trans
-        (Nat.mul_le_mul_left cCfg (by dsimp only; omega)))).1
+      refine (hcCfg w.length consumed.length lim cfg hinv).trans (Nat.mul_le_mul_left cCfg ?_)
+      dsimp only
+      omega)).1
 
 /-- `replayCfg` is computable in plain polynomial time for every finite-control `MultiTapePTM`. -/
 theorem computableInPolyTime_replayCfg_comp {k : ℕ} {Control α : Type} [Finite Control]
@@ -603,16 +602,10 @@ private def replayPairStep {k : ℕ} {Control : Type}
     (acc : FiniteConfig k Bool Control Unit × List (List Bool × List Bool))
     (step : TraceStep) :
     FiniteConfig k Bool Control Unit × List (List Bool × List Bool) :=
-  match acc.1.tapes.state with
-  | none => acc
-  | some state =>
-    match machine.tr state acc.1.tapes.inputSymbol acc.1.tapes.workTapeSymbols
-        acc.1.answerSymbols step.coin with
-    | .step action symbol move => (acc.1.step action symbol move, acc.2)
-    | .query () next =>
-      let msg := (acc.1.channels ()).1
-      (acc.1.receive () next ((encProd encBits encBits (step.hashKey, step.ots)).take limit),
-        (msg, step.hashKey) :: acc.2)
+  (replayStep machine limit acc.1 step,
+    match queryOf machine acc.1 step.coin with
+    | none => acc.2
+    | some msg => (msg, step.hashKey) :: acc.2)
 
 private theorem replayPairStep_fst {k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Unit) (limit : ℕ)
@@ -622,19 +615,7 @@ private theorem replayPairStep_fst {k : ℕ} {Control : Type}
       trace.foldl (replayStep machine limit) cfg := by
   induction trace generalizing cfg pairs with
   | nil => rfl
-  | cons step rest ih =>
-    have hfst : (replayPairStep machine limit (cfg, pairs) step).1 =
-        replayStep machine limit cfg step := by
-      unfold replayPairStep replayStep
-      cases cfg.tapes.state with
-      | none => rfl
-      | some state =>
-        dsimp only
-        cases machine.tr state cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols
-            cfg.answerSymbols step.coin with
-        | step _ _ _ => rfl
-        | query ch _ => cases ch; rfl
-    exact (ih _ _).trans (congrArg (List.foldl (replayStep machine limit) · rest) hfst)
+  | cons _ _ ih => exact ih _ _
 
 private theorem iterate_finiteStep_pairSigningOracle {k : ℕ} {Control : Type}
     (S : SignatureScheme) (H : KeyedHashFamily)
@@ -654,51 +635,39 @@ private theorem iterate_finiteStep_pairSigningOracle {k : ℕ} {Control : Type}
           (FiniteConfig.init machine.initial word, []) := by
   induction steps with
   | zero =>
-    simp only [OracleComp.iterate_zero, OracleComp.interpret_pure, StateT.run_pure,
-      Probability.PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_map, List.foldl_nil]
+    simp only [OracleComp.iterate_zero, ProbComp.eval_pure, List.foldl_nil, runWith_norm, pmf_norm]
   | succ steps ih =>
     rw [OracleComp.iterate_succ, OracleComp.interpret_bind, StateT.run_bind,
       Probability.PMF.monad_bind_eq_bind, ih,
       OracleComp.iterate_succ, ProbComp.eval_bind, PMF.map_bind, PMF.bind_map]
     refine PMF.bind_congr_on_support _ _ _ fun trace _ => ?_
-    let acc := trace.foldl (replayPairStep machine limit)
-      (FiniteConfig.init machine.initial word, [])
-    have haccEq : trace.foldl (replayPairStep machine limit)
-        (FiniteConfig.init machine.initial word, []) = acc := rfl
+    dsimp only [Function.comp_def]
+    generalize haccEq : trace.foldl (replayPairStep machine limit)
+      (FiniteConfig.init machine.initial word, []) = acc
     have hcfg : acc.1 = replayCfg machine limit word trace :=
-      replayPairStep_fst machine limit _ [] trace
-    change (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-        (pairSigningOracle S H n otsk))
-      (machine.finiteStep _ _ acc.1)).run acc.2 =
-      (ProbComp.eval (sampleStep S H machine n otsk limit word trace)).map
-        (fun trace' => trace'.foldl (replayPairStep machine limit)
-          (FiniteConfig.init machine.initial word, []))
+      haccEq ▸ replayPairStep_fst machine limit _ [] trace
     simp only [sampleStep, appendTraceStep, ← hcfg]
     cases hs : acc.1.tapes.state with
     | none =>
-      simp only [finiteStep, queryOf, hs, OracleComp.interpret_pure, StateT.run_pure,
-        ProbComp.eval_uniform, BitString.eval_sampleList, List.foldl_append, List.foldl_cons,
-        List.foldl_nil, haccEq, pmf_norm]
-      simp only [replayPairStep, hs, PMF.bind_const]
+      simp only [finiteStep, queryOf, hs, replayPairStep, replayStep, List.foldl_append,
+        List.foldl_cons, List.foldl_nil, haccEq, ProbComp.eval_uniform, BitString.eval_sampleList,
+        PMF.bind_const, runWith_norm, pmf_norm]
     | some state =>
       simp only [finiteStep, queryOf, hs, bind_map_left, OracleComp.interpret_bind, StateT.run_bind,
         ProbOracleComp.run_interpret_sample, ProbComp.eval_uniform, BitString.eval_sampleList,
         pmf_norm]
-      congr 1; funext bit
+      congr 1
+      funext bit
       cases htr : machine.tr state acc.1.tapes.inputSymbol acc.1.tapes.workTapeSymbols
           acc.1.answerSymbols bit with
       | step action symbol move =>
-        simp only [OracleComp.interpret_pure, StateT.run_pure, Probability.PMF.monad_pure_eq_pure,
-          ProbComp.eval_pure, PMF.pure_map, List.foldl_append, List.foldl_cons, List.foldl_nil,
-          haccEq]
-        simp only [replayPairStep, hs, htr, PMF.bind_const]
+        simp only [replayPairStep, replayStep, queryOf, hs, htr, List.foldl_append,
+          List.foldl_cons, List.foldl_nil, haccEq, PMF.bind_const, runWith_norm, pmf_norm]
       | query ch next =>
         cases ch
-        simp only [OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind,
-          StateT.run_pure, ProbOracleComp.interpret_query, List.foldl_append, List.foldl_cons,
-          List.foldl_nil, haccEq, pmf_norm]
-        simp only [StateT.run, pairSigningOracle, replayPairStep, hs, htr, _root_.PMF.map, pmf_norm]
+        simp only [replayPairStep, replayStep, queryOf, hs, htr, List.foldl_append,
+          List.foldl_cons, List.foldl_nil, haccEq, pairSigningOracle, _root_.PMF.map,
+          runWith_norm, pmf_norm]
 
 private theorem mem_support_iterate_sampleStep_props {k : ℕ} {Control : Type}
     (S : SignatureScheme) (H : KeyedHashFamily)
@@ -738,50 +707,28 @@ private theorem exists_slot_of_mem_replayPairs {k : ℕ} {Control : Type}
   induction trace using List.reverseRecOn with
   | nil => simp at hmem
   | append_singleton pre item ih =>
-    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil] at hmem
-    set acc := pre.foldl (replayPairStep machine limit)
-      (FiniteConfig.init machine.initial word, [])
-    have liftOld : (mJ, kJ) ∈ acc.2 →
-        ∃ j < (pre ++ [item]).length,
-          let stepJ := (pre ++ [item]).getD j ⟨false, [], []⟩
-          queryOf machine (replayCfg machine limit word ((pre ++ [item]).take j))
-            stepJ.coin = some mJ ∧ stepJ.hashKey = kJ := fun hold => by
-      obtain ⟨j, hj, hq, hk⟩ := ih hold
-      refine ⟨j, by simp; omega, ?_⟩
-      have htake : (pre ++ [item]).take j = pre.take j := List.take_append_of_le_length hj.le
-      have hget : (pre ++ [item]).getD j ⟨false, [], []⟩ = pre.getD j ⟨false, [], []⟩ := by
-        rw [List.getD_eq_getElem _ _ (by simp; omega), List.getD_eq_getElem _ _ hj,
-          List.getElem_append_left hj]
-      simpa only [htake, hget] using ⟨hq, hk⟩
-    dsimp only [replayPairStep] at hmem
-    cases hs : acc.1.tapes.state with
-    | none => simp only [hs] at hmem; exact liftOld hmem
-    | some state =>
-      cases htr : machine.tr state acc.1.tapes.inputSymbol acc.1.tapes.workTapeSymbols
-          acc.1.answerSymbols item.coin with
-      | step _ _ _ => simp only [hs, htr] at hmem; exact liftOld hmem
-      | query ch _ =>
-        cases ch
-        simp only [hs, htr, List.mem_cons] at hmem
-        rcases hmem with hhead | htail
-        · rcases Prod.mk.inj hhead with ⟨rfl, rfl⟩
-          have hcfg : acc.1 = replayCfg machine limit word pre :=
-            replayPairStep_fst machine limit _ [] pre
-          refine ⟨pre.length, by simp, ?_⟩
-          simp [← hcfg, queryOf, hs, htr]
-        · exact liftOld htail
-
-private theorem succProbability_map_le_add_sum {α ι : Type*} [Fintype ι] (μ : PMF α)
-    (f g : α → Bool) (h : ι → α → Bool)
-    (hfg : ∀ x ∈ μ.support, f x = true → g x = true ∨ ∃ i, h i x = true) :
-    Game.succProbability (μ.map f) ≤
-      Game.succProbability (μ.map g) + ∑ i, ((μ.map (h i)) true).toNNReal := by
-  have hsum : (μ.map f) true ≤ (μ.map g) true + ∑ i, (μ.map (h i)) true :=
-    (PMF.map_true_le_add μ (B := fun x => decide (∃ i, h i x = true)) fun x hx hf =>
-      (hfg x hx hf).imp_right fun ⟨i, hi⟩ => decide_eq_true ⟨i, hi⟩).trans
-      (add_le_add le_rfl (PMF.map_true_le_sum μ Finset.univ fun x _ hx =>
-        let ⟨i, hi⟩ := of_decide_eq_true hx; ⟨i, Finset.mem_univ i, hi⟩))
-  ennreal_to_nnreal [Game.succProbability] using hsum
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, replayPairStep] at hmem
+    rw [show (pre.foldl (replayPairStep machine limit)
+        (FiniteConfig.init machine.initial word, [])).1 = replayCfg machine limit word pre from
+      replayPairStep_fst machine limit _ [] pre] at hmem
+    have hstep : (queryOf machine (replayCfg machine limit word pre) item.coin = some mJ ∧
+        item.hashKey = kJ) ∨
+        (mJ, kJ) ∈ (pre.foldl (replayPairStep machine limit)
+          (FiniteConfig.init machine.initial word, [])).2 := by
+      cases hq : queryOf machine (replayCfg machine limit word pre) item.coin with
+      | none =>
+        rw [hq] at hmem
+        exact Or.inr hmem
+      | some msg =>
+        rw [hq, List.mem_cons, Prod.mk.injEq] at hmem
+        exact hmem.imp_left fun ⟨hm, hk⟩ => ⟨congrArg some hm.symm, hk.symm⟩
+    rcases hstep with ⟨hq, hk⟩ | hold
+    · refine ⟨pre.length, by simp, ?_⟩
+      simpa [List.getD_eq_getElem?_getD] using ⟨hq, hk⟩
+    · obtain ⟨j, hj, hq, hk⟩ := ih hold
+      refine ⟨j, Nat.lt_trans hj (by simp), ?_⟩
+      simpa [List.take_append_of_le_length hj.le, List.getD_eq_getElem?_getD,
+        List.getElem?_append_left hj] using ⟨hq, hk⟩
 
 private noncomputable def traceSamplePMF {k : ℕ} {Control : Type}
     (S : SignatureScheme) (H : KeyedHashFamily)
@@ -841,48 +788,31 @@ private theorem eval_targetCollisionGame_tcrMultiAdversary {k : ℕ} {Control : 
       (PMF.uniformOfFintype (Fin (dyadicSize (fuelUpper H ckg dkg c d n)))).bind fun i =>
         tcrSlotTrial S H machine c d n i.val := by
   intro _
-  simp only [targetCollisionGame, tcrMultiAdversary, tcrSlotTrial, eval_sampleDyadicIndex,
-    BitString.eval_sampleList, pmf_norm]
+  simp only [targetCollisionGame, tcrMultiAdversary, tcrSlotTrial, simFuelOf, simWordOf, simPkOf,
+    eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
   peel_binds keys i
-  by_cases hlt : i.val < simFuelOf c d n keys.1
-  · dsimp only [simFuelOf, simWordOf, simPkOf] at hlt ⊢
-    simp only [hlt, ↓reduceIte, ProbComp.eval_uniform, tcrStateDecoder.decode_enc,
+  split_ifs with hlt
+  · simp only [hlt, ↓reduceIte, ProbComp.eval_uniform, tcrStateDecoder.decode_enc,
       _root_.PMF.map, pmf_norm]
-  · dsimp only [simFuelOf, simWordOf, simPkOf] at hlt ⊢
-    simp only [hlt, ↓reduceIte, tcrStateDecoder.decode_enc, Bool.false_eq_true,
+  · simp only [hlt, ↓reduceIte, tcrStateDecoder.decode_enc, Bool.false_eq_true,
       _root_.PMF.map, pmf_norm]
 
-private theorem succProbability_winTcrAt_le_trial {k : ℕ} {Control : Type}
+private theorem winTcrAt_apply_true_le_trial {k : ℕ} {Control : Type}
     (S : SignatureScheme) (H : KeyedHashFamily)
     (machine : MultiTapePTM k Bool Control Unit) (c d n slot : ℕ) :
-    (((traceSamplePMF S H machine c d n).map (winTcrAt H machine c d n slot)) true).toNNReal ≤
-      Game.succProbability (tcrSlotTrial S H machine c d n slot) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+    ((traceSamplePMF S H machine c d n).map (winTcrAt H machine c d n slot)) true ≤
+      (tcrSlotTrial S H machine c d n slot) true := by
   simp only [traceSamplePMF, tcrSlotTrial, PMF.monad_bind_eq_bind, PMF.map_bind]
   refine PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
-  let B := simFuelOf c d n keys.1
-  let word := simWordOf n keys.1
+  set B := simFuelOf c d n keys.1
+  set word := simWordOf n keys.1
   let stepFn := sampleStep S H machine n keys.2 B word
   by_cases hlt : slot < B
-  · simp only [B] at hlt
-    simp only [hlt, ↓reduceIte, PMF.map_comp]
-    have hiter : ProbComp.eval (OracleComp.iterate B stepFn []) =
-        (ProbComp.eval (OracleComp.iterate slot stepFn [])).bind fun preTrace =>
-          (PMF.uniformOfFintype Bool).bind fun b =>
-            (BitString.uniformList (H.keyLen n)).bind fun kStar =>
-              (ProbComp.eval (appendTraceStep S H machine n keys.2 B word preTrace b kStar)).bind
-                fun midTrace =>
-                  ProbComp.eval (OracleComp.iterate (B - 1 - slot) stepFn midTrace) := by
-      conv_lhs => rw [show B = slot + 1 + (B - 1 - slot) by omega,
-        OracleComp.iterate_add, OracleComp.iterate_succ]
-      simp only [ProbComp.eval_bind, PMF.bind_bind]
-      congr 1; funext preTrace
-      simp only [stepFn, sampleStep, ProbComp.eval_bind, ProbComp.eval_uniform,
-        BitString.eval_sampleList, PMF.bind_bind]
-    change ((ProbComp.eval (OracleComp.iterate B stepFn [])).map
-      (fun trace => winTcrAt H machine c d n slot (keys, trace))) true ≤ _
-    rw [hiter]
-    simp only [PMF.map_bind]
+  · simp only [hlt, ↓reduceIte, PMF.map_comp, Function.comp_def]
+    nth_rw 1 [show B = slot + 1 + (B - 1 - slot) by omega]
+    rw [OracleComp.iterate_add, OracleComp.iterate_succ]
+    simp only [sampleStep, ProbComp.eval_bind, ProbComp.eval_uniform,
+      BitString.eval_sampleList, PMF.map_bind, PMF.bind_bind]
     refine PMF.bind_apply_mono_on_support _ true fun preTrace hpreSupp => ?_
     have hpreLen : preTrace.length = slot := by
       simpa using (mem_support_iterate_sampleStep_props S H machine n keys.2 B word
@@ -896,21 +826,17 @@ private theorem succProbability_winTcrAt_le_trial {k : ℕ} {Control : Type}
         (B - 1 - slot) midTrace hfullSupp).1
     obtain ⟨ots, rfl, _⟩ := exists_ots_of_mem_support_appendTraceStep S H machine
       n keys.2 B word preTrace b kStar hmidSupp
-    have htake : ((preTrace ++ [(⟨b, kStar, ots⟩ : TraceStep)]) ++ postTrace).take slot =
-        preTrace := by
-      simp [List.append_assoc, ← hpreLen]
-    have hget : ((preTrace ++ [(⟨b, kStar, ots⟩ : TraceStep)]) ++ postTrace).getD slot
-        ⟨false, [], []⟩ = (⟨b, kStar, ots⟩ : TraceStep) := by
-      rw [List.append_assoc, List.getD_eq_getElem _ _ (by simp [hpreLen]),
-        List.getElem_append_right (by rw [hpreLen])]
-      simp [hpreLen]
-    dsimp only [winTcrAt, B, word] at hwin ⊢
-    simp only [decide_eq_true hlt, Bool.true_and, htake, hget] at hwin
+    dsimp only [winTcrAt, B, word] at hlt hwin ⊢
+    rw [← hpreLen] at hlt
+    simp only [decide_eq_true hlt, Bool.true_and, List.append_assoc, List.singleton_append,
+      ← hpreLen, List.take_left, List.getD_eq_getElem?_getD, List.getElem?_append_right le_rfl,
+      Nat.sub_self, List.getElem?_cons_zero] at hwin ⊢
     cases hq : queryOf machine
         (replayCfg machine (simFuelOf c d n keys.1) (simWordOf n keys.1) preTrace) b with
     | none => simp [hq] at hwin
-    | some mJ => simpa [hq] using hwin
-  · simp [B, hlt, PMF.map_comp, PMF.map_apply, winTcrAt]
+    | some mJ => simpa only [hq, Option.getD_some] using hwin
+  · dsimp only [B] at hlt
+    simp [hlt, PMF.map_comp, PMF.map_apply, winTcrAt]
 
 end MultiSimulator
 
@@ -989,7 +915,7 @@ private theorem winWordGame_imp_winSigGame_or_winTcrAt {k : ℕ} {Control : Type
   have hpkLen := hpkBound keys.1 keys.2 hkeys
   have hfuelLtD : simFuelOf c d n keys.1 < dyadicSize (fuelUpper H ckg dkg c d n) :=
     Nat.lt_of_le_of_lt (Nat.mul_le_mul_left c (Nat.pow_le_pow_left
-      (by dsimp only [simWordOf, simPkOf]; enc_len) d)) (lt_dyadicSize _)
+      (by enc_len [simWordOf, simPkOf]) d)) (lt_dyadicSize _)
   have hprops := mem_support_iterate_sampleStep_props S H machine n keys.2
     (simFuelOf c d n keys.1) (simWordOf n keys.1) (simFuelOf c d n keys.1) [] htrace
   have htraceLen : trace.length = simFuelOf c d n keys.1 := by simpa using hprops.2.1
@@ -1010,26 +936,24 @@ private theorem winWordGame_imp_winSigGame_or_winTcrAt {k : ℕ} {Control : Type
     have hjFuel : j < simFuelOf c d n keys.1 := hjLt.trans_eq htraceLen
     have hkJLen : kJ.length = H.keyLen n := by
       rw [← hkJEq, List.getD_eq_getElem _ _ hjLt]
-      exact hprops.2.2 (fun _ h => by cases h) _ (List.getElem_mem hjLt)
+      exact hprops.2.2 (by simp) _ (List.getElem_mem hjLt)
     obtain ⟨hkEq, hdEq⟩ := otsMsg_inj H hkJLen (H.length_eq n kJ mJ hkJLen)
       hkStarLen (H.length_eq n parsed.1 msig.1 hkStarLen) hMEq
     rw [← hkEq] at hdEq
-    have hmNe : mJ ≠ msig.1 := fun hEq => Bool.false_ne_true (hnotQueried.symm.trans
-      (List.contains_iff_mem.mpr (List.mem_map.mpr ⟨(mJ, kJ), hpMem, hEq⟩)))
     refine ⟨⟨j, hjFuel.trans hfuelLtD⟩, ?_⟩
     have hresFst : res.1 = replayCfg machine (simFuelOf c d n keys.1) (simWordOf n keys.1) trace :=
       replayPairStep_fst machine _ _ [] trace
-    dsimp only [winTcrAt]
-    simp only [decide_eq_true hjFuel, Bool.true_and, hqJ, hkJEq, ← hresFst]
-    dsimp only [msig] at hdEq hmNe
-    simp only [isCollision, hdEq, beq_self_eq_true, Bool.and_true, Bool.true_and, bne_iff_ne]
-    exact hmNe
+    simp only [winTcrAt, decide_eq_true hjFuel, Bool.true_and, hqJ, hkJEq, ← hresFst,
+      isCollision]
+    dsimp only [msig] at hdEq
+    simp only [hdEq, beq_self_eq_true, Bool.and_true, bne_iff_ne]
+    intro hEq
+    exact Bool.false_ne_true
+      (hnotQueried.symm.trans (List.contains_iff_mem.mpr (List.mem_map.mpr ⟨(mJ, kJ), hpMem, hEq⟩)))
   · left
-    have hcontFalse : queriedS.contains MStar = false :=
-      Bool.eq_false_iff.mpr (mt List.contains_iff_mem.mp hMemS)
     simp only [winSigGame, replayWinOf, length_otsMsg, beq_self_eq_true, Bool.true_and,
       Bool.and_eq_true, Bool.not_eq_true']
-    exact ⟨hcontFalse, hverifyS⟩
+    exact ⟨Bool.eq_false_iff.mpr (mt List.contains_iff_mem.mp hMemS), hverifyS⟩
 
 /-- **Concrete security bound for `TCRSignature.wordScheme` with an explicit realizing machine**
 ([BonehShoup2023], Section 13.2.1, Theorem 13.2, p. 534): at every security parameter `n`, the
@@ -1071,62 +995,62 @@ theorem succProbability_wordScheme_eufCmaGame_le_of_machine {k : ℕ} {Control :
   have hDpos : 0 < D := dyadicSize_pos _
   have : NeZero D := ⟨hDpos.ne'⟩
   let μ := traceSamplePMF S H machine c d n
+  have hrun := runWith_pairSigningOracle_eq_map S H adversary machine c d n hmachine
   have hwordEq : ProbComp.eval ((wordScheme S H).eufCmaGame adversary n) =
       μ.map (winWordGame S H machine c d n) := by
     simp only [WordSignatureScheme.eufCmaGame, wordScheme_keyGen, wordScheme_verify, keyGen,
       μ, traceSamplePMF, runWith_norm, pmf_norm]
     peel_binds keys
-    have hsim := ProbOracleComp.runWith_map_state
-      (oracle := pairSigningOracle S H n keys.2)
-      (oracle' := fun q s => ProbComp.eval ((wordScheme S H).signingOracle (simPkOf n keys.2) q s))
-      (represent := List.map Prod.fst)
-      (step := fun ⟨⟨⟩, msg⟩ pairs => by
+    have hsim := ProbOracleComp.runWith_map_state (pairSigningOracle S H n keys.2)
+      (fun q s => ProbComp.eval ((wordScheme S H).signingOracle (simPkOf n keys.2) q s))
+      (List.map Prod.fst) (fun ⟨⟨⟩, msg⟩ pairs => by
         simp only [pairSigningOracle, WordSignatureScheme.signingOracle,
           SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, wordScheme_sign, sign,
-          simPkOf, keyDecoder.decode_enc, ↓reduceIte, BitString.eval_sampleList,
-          List.map_cons, _root_.PMF.map, pmf_norm])
+          simPkOf, keyDecoder.decode_enc, ↓reduceIte, BitString.eval_sampleList, List.map_cons,
+          _root_.PMF.map, pmf_norm])
       (adversary n (simPkOf n keys.1)) []
-    have hrun := runWith_pairSigningOracle_eq_map S H adversary machine c d n hmachine keys
-    simp only [List.map_nil, simPkOf] at hsim hrun
-    rw [← hsim, hrun]
+    have hrk := hrun keys
+    simp only [List.map_nil, simPkOf] at hsim hrk
+    rw [← hsim, hrk]
     simp only [_root_.PMF.map, winWordGame, replayWinOf, simPkOf, pmf_norm]
   have hsigEq : ProbComp.eval (S.eufCmaGame (manyTimeForger H sigBound adversary) (otsParam H n)) =
       μ.map (winSigGame S H machine c d n) := by
     simp only [SignatureScheme.eufCmaGame, manyTimeForger, simPkOf, otsParamInv_otsParam,
       ↓reduceIte, μ, traceSamplePMF, runWith_norm, pmf_norm]
     peel_binds keys
-    have hsim := ProbOracleComp.runWith_map_state
-      (oracle := pairSigningOracle S H n keys.2)
-      (oracle' := fun q (state : Unit × List (List Bool)) =>
+    have hsim := ProbOracleComp.runWith_map_state (pairSigningOracle S H n keys.2)
+      (fun q (st : Unit × List (List Bool)) =>
         (ProbOracleComp.runWith
           (fun req s => ProbComp.eval (S.signingOracle (otsParam H n) keys.2 req s))
-          (StateT.run (manyTimeHandler H sigBound n q) state.1) state.2).map
+          (StateT.run (manyTimeHandler H sigBound n q) st.1) st.2).map
           fun p => (p.1.1, p.1.2, p.2))
-      (represent := fun pairs : List (List Bool × List Bool) =>
-        ((), pairs.map fun p => otsMsg H n p.2 (H.eval n p.2 p.1)))
-      (step := fun ⟨⟨⟩, msg⟩ pairs => by
+      (fun ps : List (List Bool × List Bool) =>
+        ((), ps.map fun p => otsMsg H n p.2 (H.eval n p.2 p.1)))
+      (fun ⟨⟨⟩, msg⟩ pairs => by
         change _ = (ProbOracleComp.runWith _ (manyTimeHandler H sigBound n ((), msg) ()) _).map
           fun p => (p.1.1, p.1.2, p.2)
-        simp only [manyTimeHandler, SignatureScheme.signingOracle,
-          SignatureScheme.signingOracleOn, length_otsMsg, beq_self_eq_true, ↓reduceIte,
-          pairSigningOracle, BitString.eval_sampleList, List.map_cons, _root_.PMF.map,
-          runWith_norm, pmf_norm]
+        simp only [manyTimeHandler, SignatureScheme.signingOracle, SignatureScheme.signingOracleOn,
+          length_otsMsg, beq_self_eq_true, ↓reduceIte, pairSigningOracle, BitString.eval_sampleList,
+          List.map_cons, _root_.PMF.map, runWith_norm, pmf_norm]
         peel_binds hashKey ots
         rw [List.take_of_length_le (hsigBound n keys.1 keys.2 keys_mem
           (otsMsg H n hashKey (H.eval n hashKey msg)) (length_otsMsg H n hashKey _) ots ots_mem)])
       (adversary n (simPkOf n keys.1)) []
-    have hrun := runWith_pairSigningOracle_eq_map S H adversary machine c d n hmachine keys
-    simp only [List.map_nil, simPkOf] at hsim hrun
-    rw [← hsim, hrun]
+    have hrk := hrun keys
+    simp only [List.map_nil, simPkOf] at hsim hrk
+    rw [← hsim, hrk]
     simp only [_root_.PMF.map, winSigGame, replayWinOf, otsForgeryOf, pmf_norm]
   rw [hwordEq, hsigEq, eval_targetCollisionGame_tcrMultiAdversary S H machine ckg dkg c d n,
     Game.succProbability_uniform, Fintype.card_fin,
     mul_div_cancel₀ _ (show (D : ℝ≥0) ≠ 0 by exact_mod_cast hDpos.ne')]
-  exact (succProbability_map_le_add_sum μ _ _ (fun i : Fin D => winTcrAt H machine c d n i.val)
-    fun _ hsupp hw => winWordGame_imp_winSigGame_or_winTcrAt S H machine ckg dkg c d n
-      (hpkBound n) hsupp hw).trans
-    (add_le_add le_rfl (Finset.sum_le_sum fun i _ =>
-      succProbability_winTcrAt_le_trial S H machine c d n i.val))
+  ennreal_to_nnreal [Game.succProbability] using
+    (PMF.map_true_le_add μ
+      (B := fun x => decide (∃ i : Fin D, winTcrAt H machine c d n i.val x = true))
+      fun _ hsupp hw => (winWordGame_imp_winSigGame_or_winTcrAt S H machine ckg dkg c d n
+        (hpkBound n) hsupp hw).imp_right fun ⟨i, hi⟩ => decide_eq_true ⟨i, hi⟩).trans
+      (add_le_add le_rfl ((PMF.map_true_le_sum μ Finset.univ fun _ _ hx =>
+        Exists.elim (of_decide_eq_true hx) fun i hi => ⟨i, Finset.mem_univ i, hi⟩).trans
+        (Finset.sum_le_sum fun i _ => winTcrAt_apply_true_le_trial S H machine c d n i.val)))
 
 /-- **Existential many-query reduction for `TCRSignature.wordScheme`** ([BonehShoup2023], Section
 13.2.1, Theorem 13.2, p. 534): every strict oracle-PPT forger `adversary` against
