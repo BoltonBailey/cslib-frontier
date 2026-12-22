@@ -356,6 +356,83 @@ class EditionsHelperTests(unittest.TestCase):
             self.assertLessEqual(len(short[key][1]), 24)
             self.assertEqual(editions.extract_decl_sigs(repo, None, [(key, key)]), {})
 
+    def test_api_docs_db_docstring_start_line_normalized_to_decl_header(self):
+        """Regression for nightly docs.yml: api-docs.db `declaration_ranges.start_line`
+        points to a leading `/-- ... -/` docstring (or standalone `@[...]`), so
+        `LibraryIndex.decl_map`, `mod_headlines`, and `TheoremExtractor.extract` must
+        all agree on the declaration header line."""
+        from contextlib import closing
+        import sqlite3
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            rel = "CslibFrontier/Crypto/MLKEM/CiphertextEncoding.lean"
+            p = repo / rel
+            p.parent.mkdir(parents=True)
+            p.write_text(
+                "namespace Cslib.Crypto.MLKEM\n"
+                "/-- ML-KEM-768 ciphertexts occupy 1088 bytes. -/\n"
+                "@[simp] theorem ciphertextByteLength_mlkem768 : 1088 = 1088 := rfl\n"
+                "\n"
+                "/-- Macro-style decl only present in api-docs.db. -/\n"
+                "@[expose]\n"
+                "  def indentedHelper : Nat := 7\n"
+                "end Cslib.Crypto.MLKEM\n",
+                encoding="utf-8",
+            )
+            db_path = repo / "docbuild/.lake/build/api-docs.db"
+            db_path.parent.mkdir(parents=True)
+            with closing(sqlite3.connect(db_path)) as db:
+                db.execute(
+                    "CREATE TABLE name_info (module_name TEXT, position INT, name TEXT, kind TEXT, render INT)"
+                )
+                db.execute(
+                    "CREATE TABLE declaration_ranges (module_name TEXT, position INT, start_line INT)"
+                )
+                db.execute(
+                    "CREATE TABLE declaration_markdown_docstrings (module_name TEXT, position INT, text TEXT)"
+                )
+                mod = "CslibFrontier.Crypto.MLKEM.CiphertextEncoding"
+                # Point start_line at the `/-- ... -/` docstring lines (2 and 5) just like doc-gen4.
+                db.execute(
+                    "INSERT INTO name_info VALUES (?, 1, ?, 'theorem', 1)",
+                    (mod, "Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768"),
+                )
+                db.execute("INSERT INTO declaration_ranges VALUES (?, 1, 2)", (mod,))
+                db.execute(
+                    "INSERT INTO declaration_markdown_docstrings VALUES (?, 1, 'ML-KEM-768 doc.')",
+                    (mod,),
+                )
+                db.execute(
+                    "INSERT INTO name_info VALUES (?, 2, ?, 'def', 1)",
+                    (mod, "Cslib.Crypto.MLKEM.indentedHelper"),
+                )
+                db.execute("INSERT INTO declaration_ranges VALUES (?, 2, 5)", (mod,))
+                db.commit()
+
+            lib = rm.LibraryIndex(repo, [rel], api_db=db_path)
+            ex = rm.TheoremExtractor(repo, lib)
+
+            # Scanned inline-attributed theorem: normalized from docstring line 2 -> header line 3.
+            self.assertEqual(lib.decl_map["Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768"][2], 3)
+            info = ex.extract(
+                "Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768",
+                "CslibFrontier.Crypto.MLKEM.CiphertextEncoding",
+            )
+            self.assertEqual(info.get("line"), 3)
+            self.assertIn("ciphertextByteLength_mlkem768", info.get("sig") or "")
+
+            # DB-only indented decl: normalized past docstring (5) and standalone `@[expose]` (6) -> line 7.
+            self.assertEqual(lib.decl_map["Cslib.Crypto.MLKEM.indentedHelper"][2], 7)
+            info2 = ex.extract(
+                "Cslib.Crypto.MLKEM.indentedHelper",
+                "CslibFrontier.Crypto.MLKEM.CiphertextEncoding",
+            )
+            self.assertEqual(info2.get("line"), 7)
+            headlines = dict((n, ln) for n, _, ln in lib.mod_headlines["Crypto.MLKEM.CiphertextEncoding"])
+            self.assertEqual(headlines["Cslib.Crypto.MLKEM.ciphertextByteLength_mlkem768"], 3)
+            self.assertEqual(headlines["Cslib.Crypto.MLKEM.indentedHelper"], 7)
+
     def test_live_repo_signature_regressions_fixed(self):
         """Spot-check live-repo declarations dynamically (no hardcoded line numbers)."""
         targets = [

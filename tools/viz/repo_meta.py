@@ -1058,20 +1058,44 @@ class LibraryIndex:
                 self.mod_doc[short_mod] = chosen_doc
 
             pub_decls: list[tuple[str, str, int]] = []
+            scanned_line: dict[str, int] = {}
             for fname, kc, line_no, is_priv in decls:
                 if is_priv:
                     continue
                 pub_decls.append((fname, kc, line_no))
+                scanned_line[fname] = line_no
                 tail = fname.rsplit(".", 1)[-1]
                 prev = self.decl_map.get(fname)
                 if prev is None:
                     self.decl_map[fname] = (full_mod, kc, line_no)
                     self.tail_map[tail].append((full_mod, fname))
-                elif prev[0] != full_mod:
+                elif prev[0] == full_mod:
+                    # Normalize `api-docs.db` `declaration_ranges.start_line` (which points at
+                    # leading docstrings / standalone `@[...]` attributes) to the header line.
+                    self.decl_map[fname] = (prev[0], prev[1], line_no)
+                else:
                     self.ambiguous_full.add(fname)
                     self.tail_map[tail].append((full_mod, fname))
 
-            source_for_headlines = db_by_mod.get(short_mod) or pub_decls
+            db_entries = db_by_mod.get(short_mod)
+            if db_entries:
+                src_lines: list[str] | None = None
+                norm_db: list[tuple[str, str, int]] = []
+                for dname, dkc, dline in db_entries:
+                    nline = scanned_line.get(dname)
+                    if nline is None and dline > 0:
+                        if src_lines is None:
+                            src_lines = text.splitlines()
+                        if dline <= len(src_lines):
+                            adv = _advance_to_decl_line(src_lines, dline - 1)
+                            nline = adv + 1 if adv < len(src_lines) else dline
+                    final_line = nline if nline is not None else dline
+                    if dname in self.decl_map and self.decl_map[dname][0] == full_mod:
+                        self.decl_map[dname] = (full_mod, self.decl_map[dname][1], final_line)
+                    norm_db.append((dname, dkc, final_line))
+                source_for_headlines = norm_db
+            else:
+                source_for_headlines = pub_decls
             if source_for_headlines:
                 # Pick up to 8 representative public declarations: theorems & main types/defs first,
                 # keeping later (endpoint) theorems in a module well-represented.

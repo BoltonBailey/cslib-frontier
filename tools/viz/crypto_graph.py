@@ -1399,7 +1399,18 @@ def build_crypto_graph_data(repo_root: Path) -> dict:
             is_vocab = src_node.get("assumptionStatus") == "vocabulary"
             in_gap_mod = any(m in gap_mods for m in ev_mods)
             in_via_mod = any(m in via_mods for m in ev_mods)
-            has_colocated_ppt = any(bool(mod_info[m]["directPPTCerts"]) for m in ev_mods if m in mod_info)
+            has_colocated_ppt = any(
+                bool(mod_info[m]["directPPTCerts"])
+                or any(
+                    imp in mod_info
+                    and mod_to_comp.get(imp) == ck
+                    and imp not in gap_mods
+                    and bool(mod_info[imp]["directPPTCerts"])
+                    for imp in mod_info[m]["imports"]
+                )
+                for m in ev_mods
+                if m in mod_info
+            )
             if is_vocab:
                 ekind = "assumes"
             elif aname in w_gap_assumps or in_gap_mod or (unscoped_gap_comp and aname not in w_via_assumps):

@@ -606,6 +606,58 @@ register_result "late-theorem-entry" where
             self.assertNotIn("component:Crypto.Primitives.Hash.Keccak", zp_in)
             self.assertNotIn("component:Crypto.Protocols.OPRF.RFC9497", zp_in)
 
+    def test_split_reduction_and_privacy_module_emits_reduction_edge(self) -> None:
+        """When a headline theorem module directly imports a same-component reduction module
+        holding direct `IsPPT`/`IsOraclePPT` certificates (without baseline entries), the
+        non-vocabulary assumption edge classifies as `reduction`, while an unrelated module
+        not importing the reduction stays `assumes`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            _seed_synthetic_repo(root)
+
+            _write(
+                root / "CslibFrontier/Crypto/Primitives/SplitScheme/Reduction.lean",
+                """namespace Cslib.Crypto.SplitScheme
+theorem isOraclePPT_splitReduction : IsOraclePPT splitReduction := trivial
+end Cslib.Crypto.SplitScheme
+""",
+            )
+            _write(
+                root / "CslibFrontier/Crypto/Primitives/SplitScheme/Privacy.lean",
+                """public import CslibFrontier.Crypto.Primitives.SplitScheme.Reduction
+import CslibFrontier.Crypto.Computational.DiffieHellman.Basic
+import CslibFrontier.Crypto.Game.Toy
+namespace Cslib.Crypto.SplitScheme
+theorem privacy_of_ddh (h : Cslib.Crypto.PrimeOrderGroupFamily.DDH)
+    (hv : Cslib.Crypto.Game.Indistinguishable) : True := trivial
+end Cslib.Crypto.SplitScheme
+""",
+            )
+            # Sibling component that references DDH without importing any PPT certificate.
+            _write(
+                root / "CslibFrontier/Crypto/Primitives/UnreducedScheme/Privacy.lean",
+                """import CslibFrontier.Crypto.Computational.DiffieHellman.Basic
+namespace Cslib.Crypto.UnreducedScheme
+theorem unreduced_of_ddh (h : Cslib.Crypto.PrimeOrderGroupFamily.DDH) : True := trivial
+end Cslib.Crypto.UnreducedScheme
+""",
+            )
+
+            data = cg.build_crypto_graph_data(root)
+            edge_kinds = {(e["source"], e["target"]): e["kind"] for e in data["edges"]}
+            self.assertEqual(
+                edge_kinds[("assumption:PrimeOrderGroupFamily.DDH", "component:Crypto.Primitives.SplitScheme")],
+                "reduction",
+            )
+            self.assertEqual(
+                edge_kinds[("assumption:Game.Indistinguishable", "component:Crypto.Primitives.SplitScheme")],
+                "assumes",
+            )
+            self.assertEqual(
+                edge_kinds[("assumption:PrimeOrderGroupFamily.DDH", "component:Crypto.Primitives.UnreducedScheme")],
+                "assumes",
+            )
+
     def test_frontend_js_invariants(self) -> None:
         js = (HERE / "site/crypto-graph.js").read_text(encoding="utf-8")
         # Never fall back to quotient BFS `up.set` for component exactAssumptions.
