@@ -284,14 +284,6 @@ theorem IsInfixFree.isMaximalUniformCode_of_isMaximalSuffixCode (hi : IsInfixFre
   exact ((isInfixFree_reverse_iff L).mpr hi).isMaximalUniformCode_of_isMaximalPrefixCode
     ((isMaximalSuffixCode_iff_isMaximalPrefixCode_reverse L).mp hms)
 
-/-- A code that is a maximal code and a prefix code is a maximal prefix code. -/
-private theorem IsMaximalCode.isMaximalPrefixCode_of_isPrefixFree (h : IsMaximalCode L)
-    (hp : IsPrefixFree L) : IsMaximalPrefixCode L :=
-  ⟨hp, h.1.epsilon_notMem, fun w hw hw0 hpf =>
-    h.2 w hw (hpf.isUniquelyDecodable (by
-      rintro (h0 | h0)
-      exacts [hw0 h0.symm, h.1.epsilon_notMem h0]))⟩
-
 /-- **[JurgensenKonstantinidis1997, Theorem 10.3(n)]** For an infix code, being a maximal code,
 a maximal prefix code and a maximal uniform code are equivalent. -/
 theorem IsInfixFree.tfae_maximal (hi : IsInfixFree L) :

@@ -50,4 +50,5 @@ register_result "maximal-codes-are-complete" where
     and the Lean statement requires it (`hud`). (b) for infinite thin codes is not \
     formalized. Also records \
     the Kraft-sum characterization of finite maximal codes over a finite nonempty alphabet. Parts \
-    (c)–(f) are not formalized."
+    (c)–(f) for finite languages are the entries `finite-maximal-prefix-codes`, \
+    `finite-maximal-bifix-codes` and `finite-maximal-circular-decodable-codes`."

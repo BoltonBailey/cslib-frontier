@@ -172,7 +172,7 @@ def IsCircularCode (K : Language α) : Prop :=
 
 /-- If a list of words `Z₁ ++ Z₂` equals `P ++ v₀ :: R`, then `Z₁` cannot end strictly inside
 `v₀`. -/
-private theorem not_flatten_length_eq {Z₁ Z₂ P R : List (List α)} {v₀ w : List α}
+theorem not_flatten_length_eq {Z₁ Z₂ P R : List (List α)} {v₀ w : List α}
     (h : Z₁ ++ Z₂ = P ++ v₀ :: R) (hw : w ≠ []) (hlt : w.length < v₀.length)
     (hlen : Z₁.flatten.length = P.flatten.length + w.length) : False := by
   have hw' := List.length_pos_of_ne_nil hw

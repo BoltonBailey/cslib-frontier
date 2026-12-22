@@ -708,6 +708,45 @@ theorem isMaximalPrefixCode_iff_kraft_eq_one [Fintype α] [Nonempty α] {S : Fin
         (Finset.coe_subset.mpr Finset.subset_union_left)))
   simpa [hempty] using hcard
 
+/-- **[JurgensenKonstantinidis1997, Lemma 10.1]** A prefix code which is a maximal code is a
+maximal prefix code. -/
+theorem IsMaximalCode.isMaximalPrefixCode_of_isPrefixFree {C : Set (List α)}
+    (h : IsMaximalCode C) (hp : IsPrefixFree C) : IsMaximalPrefixCode C :=
+  ⟨hp, h.1.epsilon_notMem, fun w hw hw0 hpf =>
+    h.2 w hw (hpf.isUniquelyDecodable (by
+      rintro (h0 | h0)
+      exacts [hw0 h0.symm, h.1.epsilon_notMem h0]))⟩
+
+/-- **[JurgensenKonstantinidis1997, Theorem 10.1(c)]** for finite languages, over any alphabet: a
+finite language is a maximal prefix code if and only if it is a prefix code and a maximal code.
+(The source states this for thin languages over an alphabet with at least two letters.) -/
+theorem isMaximalPrefixCode_iff_isPrefixFree_and_isMaximalCode {S : Finset (List α)} :
+    IsMaximalPrefixCode (S : Set (List α)) ↔
+      IsPrefixFree (S : Set (List α)) ∧ IsMaximalCode (S : Set (List α)) := by
+  classical
+  refine ⟨fun h => ⟨h.1, ?_⟩, fun h => h.2.isMaximalPrefixCode_of_isPrefixFree h.1⟩
+  have hud := h.1.isUniquelyDecodable h.2.1
+  rcases isEmpty_or_nonempty α with _ | _
+  · exact (isMaximalCode_iff_isCompleteLanguage hud).mpr fun
+      | [] => ⟨[], Submonoid.one_mem _, List.infix_refl []⟩
+      | a :: _ => isEmptyElim a
+  rcases finite_or_infinite α with _ | _
+  · have := Fintype.ofFinite α
+    exact (isMaximalCode_iff_kraft_eq_one hud).mpr
+      ((isMaximalPrefixCode_iff_kraft_eq_one h.1 h.2.1).mp h)
+  obtain ⟨a, ha⟩ := Infinite.exists_notMem_finset (S.biUnion List.toFinset)
+  have hfresh {x : List α} (hx : x ∈ S) : a ∉ x := fun hax =>
+    ha (Finset.mem_biUnion.mpr ⟨x, hx, List.mem_toFinset.mpr hax⟩)
+  refine (h.2.2 [a] (fun hS => hfresh hS (List.mem_singleton_self a)) (List.cons_ne_nil _ _)
+    ?_).elim
+  rintro x (rfl | hx) y (rfl | hy) hxy
+  · rfl
+  · exact (hfresh hy (hxy.subset (List.mem_singleton_self a))).elim
+  · rcases List.prefix_cons_iff.mp hxy with rfl | ⟨t, rfl, -⟩
+    · exact (h.2.1 hx).elim
+    · exact (hfresh hx List.mem_cons_self).elim
+  · exact h.1 x hx y hy hxy
+
 /-- Every finite prefix-free code (`[] ∉ S`) over a finite alphabet extends to a finite maximal
 prefix code (and hence a finite maximal uniquely decodable code). -/
 theorem exists_maximalPrefixCode_superset [Finite α] {S : Finset (List α)}
