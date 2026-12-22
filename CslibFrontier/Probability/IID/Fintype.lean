@@ -22,8 +22,11 @@ together with:
   along any arrival bijection `σ : Fin n ≃ E`.
 * `Cslib.Probability.PMF.iid_eq_piFintype`: identification of `iid μ k` with `piFintype` of a
   constant family.
+* `Cslib.Probability.PMF.tsum_prod_fintype`: Tonelli/Fubini factorization for `ℝ≥0∞`-valued
+  products over a finite index type.
 * `Cslib.Probability.PMF.toMeasure_piFintype`: `piFintype μ` induces the product measure
   `Measure.pi (fun i => (μ i).toMeasure)` on any measurable codomain.
+* `Cslib.Probability.PMF.piFintype_map_eval`: each coordinate marginal of `piFintype μ` is `μ i`.
 * `Cslib.Probability.PMF.tsum_piFintype_decouple`: swapping one coordinate with an independent copy
   leaves expectations invariant when `g w y` is insensitive to `w e`.
 * `Cslib.Probability.PMF.combineFinsetElem`, `Cslib.Probability.PMF.piFintype_finset_eq_bind_erase`:
@@ -84,6 +87,21 @@ private theorem tsum_prod_fin :
     simp only [e, Equiv.coe_fn_symm_mk, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ,
       ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, tsum_prod_fin (fun i => f i.succ)]
 
+/-- Tonelli/Fubini factorization for `ℝ≥0∞`-valued products over a finite index type:
+`∑' w : E → α, ∏ i : E, f i (w i) = ∏ i : E, ∑' a : α, f i a`. -/
+theorem tsum_prod_fintype (f : E → α → ℝ≥0∞) :
+    ∑' w : E → α, ∏ i : E, f i (w i) = ∏ i : E, ∑' a : α, f i a := by
+  let σ : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
+  calc ∑' w : E → α, ∏ i : E, f i (w i)
+      = ∑' w : Fin (Fintype.card E) → α, ∏ i : E, f i (w (σ.symm i)) :=
+        ((Equiv.arrowCongr σ (Equiv.refl α)).tsum_eq _).symm
+    _ = ∑' w : Fin (Fintype.card E) → α, ∏ j : Fin (Fintype.card E), f (σ j) (w j) :=
+        tsum_congr fun w => (Fintype.prod_equiv σ _ _ fun j => by simp).symm
+    _ = ∏ j : Fin (Fintype.card E), ∑' a : α, f (σ j) a :=
+        tsum_prod_fin (fun j a => f (σ j) a)
+    _ = ∏ i : E, ∑' a : α, f i a :=
+        Fintype.prod_equiv σ _ _ fun _ => rfl
+
 /-- The measure induced by `piFintype μ` is the product measure
 `Measure.pi (fun i => (μ i).toMeasure)`, without requiring `α` to be countable or have measurable
 singletons. -/
@@ -103,18 +121,15 @@ theorem toMeasure_piFintype [MeasurableSpace α] (μ : E → PMF α) :
       obtain ⟨i₀, hi₀⟩ := hw
       exact (Finset.prod_eq_zero (Finset.mem_univ i₀) (Set.indicator_of_notMem hi₀ _)).symm
   simp only [hind, PMF.toMeasure_apply _ (hs _)]
-  let σ : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
-  calc ∑' w : E → α, ∏ i : E, (s i).indicator (μ i) (w i)
-      = ∑' w : Fin (Fintype.card E) → α, ∏ i : E, (s i).indicator (μ i) (w (σ.symm i)) :=
-        ((Equiv.arrowCongr σ (Equiv.refl α)).tsum_eq
-          (fun w : E → α => ∏ i : E, (s i).indicator (μ i) (w i))).symm
-    _ = ∑' w : Fin (Fintype.card E) → α,
-          ∏ j : Fin (Fintype.card E), (s (σ j)).indicator (μ (σ j)) (w j) :=
-        tsum_congr fun w => (Fintype.prod_equiv σ _ _ fun j => by simp).symm
-    _ = ∏ j : Fin (Fintype.card E), ∑' a : α, (s (σ j)).indicator (μ (σ j)) a :=
-        tsum_prod_fin (fun j a => (s (σ j)).indicator (μ (σ j)) a)
-    _ = ∏ i : E, ∑' a : α, (s i).indicator (μ i) a :=
-        Fintype.prod_equiv σ _ _ fun _ => rfl
+  exact tsum_prod_fintype (fun i a => (s i).indicator (μ i) a)
+
+/-- Each coordinate of `piFintype μ` has marginal distribution `μ i`. -/
+@[simp] theorem piFintype_map_eval (μ : E → PMF α) (i : E) :
+    (piFintype μ).map (fun w => w i) = μ i := by
+  let _ : MeasurableSpace α := ⊤
+  apply PMF.toMeasure_injective
+  rw [← PMF.toMeasure_map _ _ (measurable_pi_apply i), toMeasure_piFintype]
+  exact (MeasureTheory.measurePreserving_eval (fun j => (μ j).toMeasure) i).map_eq
 
 /-- **Decoupling one coordinate** of independent draws: if `g w y` ignores the coordinate `w e`,
 then replacing `w e` by the same coordinate of an independent copy `w'` does not change the

@@ -257,6 +257,13 @@ noncomputable def discreteLaplace (t : ℝ) (ht : 0 < t) : PMF ℤ :=
   twoSidedGeometric (Real.exp (-1 / t)) (Real.exp_pos _).le
     (Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by norm_num) ht))
 
+/-- `discreteLaplace t` is the two-sided geometric distribution with ratio `exp (-1 / t)`. -/
+theorem discreteLaplace_eq_twoSidedGeometric (t : ℝ) (ht : 0 < t) :
+    discreteLaplace t ht =
+      twoSidedGeometric (Real.exp (-1 / t)) (Real.exp_pos _).le
+        (Real.exp_lt_one_iff.mpr (div_neg_of_neg_of_pos (by norm_num) ht)) := by
+  rw [discreteLaplace]
+
 /-- The discrete Laplace distribution gives `z` the mass
 `(exp (1 / t) - 1) / (exp (1 / t) + 1) · exp (-|z| / t)` [CanonneKamathSteinke2020,
 Definition 28]. -/
