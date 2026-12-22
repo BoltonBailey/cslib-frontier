@@ -7,10 +7,12 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.ReverseSecurity
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.HybridInterval
@@ -29,7 +31,8 @@ uniform asymptotic families (`RevGilboaVOLEFamily`) over an `ExecBaseOTFamily`
 (`CslibFrontier/Crypto/Protocols/OT/BaseOT/Uniform.lean`):
 
 1. **Word records and encodings:** `WordRevGilboaReceiverView`, `WordRevGilboaSenderView`,
-   `WordBlockOTSenderChal`, `WordBlockOTRecvChal`, and their framed encodings.
+   `WordRevGilboaBlock`, `WordBlockOTSenderChal`, `WordBlockOTRecvChal`, and their framed
+   encodings.
 2. **Uniform reductions and simulators:** `revGilboaWordToOTSenderDist` and
    `revGilboaWordToOTRecvDist` wrap `revGilboaToOTSenderDist` and `revGilboaToOTRecvDist`;
    `wordRevGilboaReceiverSim` and `wordRevGilboaSenderSim` realize `revGilboaReceiverSim` and
@@ -44,32 +47,46 @@ uniform asymptotic families (`RevGilboaVOLEFamily`) over an `ExecBaseOTFamily`
 
 * `Cslib.Crypto.Protocols.VOLE.WordRevGilboaReceiverView`,
   `Cslib.Crypto.Protocols.VOLE.WordRevGilboaSenderView`,
+  `Cslib.Crypto.Protocols.VOLE.WordRevGilboaBlock`,
   `Cslib.Crypto.Protocols.VOLE.WordBlockOTSenderChal`,
-  `Cslib.Crypto.Protocols.VOLE.WordBlockOTRecvChal`: word-level Reverse-Gilboa view and
-  block-indexed OT challenge records, with their `enc_structure` encodings and named compound
-  input encodings (`encRevGilboaRecvInput`, `encRevGilboaSenderInput`,
-  `encBlockOTSenderChalInput`, `encBlockOTRecvChalInput`).
+  `Cslib.Crypto.Protocols.VOLE.WordBlockOTRecvChal`: word-level Reverse-Gilboa view, hybrid-block,
+  and block-indexed OT challenge records, with framed encodings (`encWordRevGilboaReceiverView`,
+  `encWordRevGilboaSenderView`, `encWordRevGilboaBlock`, `encWordBlockOTSenderChal`,
+  `encWordBlockOTRecvChal`), total polynomial-time view decoders (`decWordRevGilboaReceiverView`,
+  `decWordRevGilboaSenderView`), and named compound input encodings (`encRevGilboaRecvInput`,
+  `encRevGilboaSenderInput`, `encBlockOTSenderChalInput`, `encBlockOTRecvChalInput`).
 * `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.revGilboaWordToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.revGilboaWordToOTRecvDist`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordOtMul2BasisPairs`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordRevBlockReal`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordRevBlockSim`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordRevGilboaReceiverSim`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordRevGilboaSenderSim`: uniform Reverse-Gilboa
-  family, reductions, and word simulators.
+  family, reductions, shared Layer-1 word helpers, and word simulators.
 * `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.BlockOTSenderInd`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.BlockOTRecvInd`: novel randomized-block
   semi-honest Base-OT security assumptions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevGilboaReceiverSim_eq`,
-  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevGilboaSenderSim_eq`: distributional
-  agreement of the word simulators with `revGilboaReceiverSim` and `revGilboaSenderSim`.
-* `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_revGilboaWordToOTSenderDist`,
+* `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.wordOtMul2BasisPairs_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevBlockReal_false_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevBlockSim_false_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevBlockReal_true_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevBlockSim_true_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevGilboaReceiverSim_eq`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.eval_wordRevGilboaSenderSim_eq`: word-level
+  and distributional agreement for the shared Layer-1 helpers and word simulators.
+* `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.poly_wordOtMul2BasisPairs`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_wordRevBlockReal`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_wordRevBlockSim`,
+  `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_revGilboaWordToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_revGilboaWordToOTRecvDist`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_wordRevGilboaReceiverSim`,
   `Cslib.Crypto.Protocols.VOLE.RevGilboaVOLEFamily.isPPTOn_wordRevGilboaSenderSim`: uniform
-  strict-PPT certificates for both reductions and both simulators.
+  polynomial-time and strict-PPT certificates for the shared helpers, reductions, and simulators.
 * `RevGilboaVOLEFamily.negligible_corruptReceiverAdvantage_of_blockOTSenderInd`,
   `RevGilboaVOLEFamily.negligible_corruptSenderAdvantage_of_blockOTRecvInd`:
   uniform asymptotic Reverse-Gilboa Base-VOLE security headlines.
@@ -141,17 +158,36 @@ Reverse-Gilboa. -/
   trR : List Bool
   deriving DecidableEq
 
-/-- Framed encoding of `WordRevGilboaReceiverView` in field order `delta, r, trOT, w`: the first
-three fields are length-framed via `encProd`, and `w` is trailing. -/
-enc_structure encWordRevGilboaReceiverView : WordRevGilboaReceiverView where
-  delta : encBits, r : (encList (encList encBits)), trOT : (encList encBits),
-  w : (encList encBits)
+/-- Word-encoded single Reverse-Gilboa hybrid block `(row, trOT, share)`. -/
+@[ext] structure WordRevGilboaBlock where
+  /-- Block row vector (`masks` for receiver, `chosen` for sender). -/
+  row : List (List Bool)
+  /-- Block OT transcript. -/
+  trOT : List Bool
+  /-- Block VOLE share (`shareV` for receiver, `shareW` for sender). -/
+  share : List Bool
+  deriving DecidableEq
 
-/-- Framed encoding of `WordRevGilboaSenderView` in field order `γ, chosen, trOT, v`: the first
-three fields are length-framed via `encProd`, and `v` is trailing. -/
-enc_structure encWordRevGilboaSenderView : WordRevGilboaSenderView where
-  γ : (encList encBits), chosen : (encList (encList encBits)), trOT : (encList encBits),
-  v : (encList encBits)
+/-- Framed encoding and total polynomial-time decoder for `WordRevGilboaReceiverView` in field
+order `delta, r, trOT, w`: the first three fields are length-framed via `encProd`, and `w` is
+trailing. -/
+dec_structure encWordRevGilboaReceiverView decWordRevGilboaReceiverView :
+    WordRevGilboaReceiverView where
+  delta : Decoder.bits, r : (Decoder.list (Decoder.list Decoder.bits)),
+  trOT : (Decoder.list Decoder.bits), w : (Decoder.list Decoder.bits)
+
+/-- Framed encoding and total polynomial-time decoder for `WordRevGilboaSenderView` in field order
+`γ, chosen, trOT, v`: the first three fields are length-framed via `encProd`, and `v` is
+trailing. -/
+dec_structure encWordRevGilboaSenderView decWordRevGilboaSenderView : WordRevGilboaSenderView where
+  γ : (Decoder.list Decoder.bits), chosen : (Decoder.list (Decoder.list Decoder.bits)),
+  trOT : (Decoder.list Decoder.bits), v : (Decoder.list Decoder.bits)
+
+/-- Framed encoding of `WordRevGilboaBlock` in field order `row, trOT, share`: `row`
+(`encList encBits`) and `trOT` (`encBits`) are length-framed via `encProd`, and `share`
+(`encBits`) is trailing. -/
+enc_structure encWordRevGilboaBlock : WordRevGilboaBlock where
+  row : (encList encBits), trOT : encBits, share : encBits
 
 /-- Framed `WordBlockOTSenderChal` encoding: unary `blockIdx` (`encUnary`), `masks`, `m`, `trS`,
 and trailing `chosen` (the first four fields are length-framed via `encProd`). -/
@@ -289,7 +325,8 @@ structure IsEfficient (F : RevGilboaVOLEFamily) : Prop where
       (F.R.decodeVec n (F.otFam.d n) input.chosen, input.trR)
   else pure false
 
-private def wordOtMul2BasisPairs (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Word-level basis-OT message pairs matching `otMul2BasisPairs`. -/
+def wordOtMul2BasisPairs (F : RevGilboaVOLEFamily) (n : ℕ)
     (deltaW : List Bool) (rW : List (List Bool)) : List WordMsgPair :=
   let pow2W := F.wordPow2 n
   (List.range (F.otFam.d n)).map fun i =>
@@ -319,23 +356,16 @@ noncomputable def wordRevGilboaSenderSim (F : RevGilboaVOLEFamily) (n : ℕ)
     F.otFam.wordSimOTR n (γC.getD j []) (chosen.getD j [])
   return ⟨γC, chosen, trOT, vC⟩
 
-@[ext] private structure WordRevGilboaBlock where
-  row : List (List Bool)
-  trOT : List Bool
-  share : List Bool
-  deriving DecidableEq
-
-private enc_structure encWordRevGilboaBlock : WordRevGilboaBlock where
-  row : (encList encBits), trOT : encBits, share : encBits
-
-private noncomputable def wordRevBlockReal (F : RevGilboaVOLEFamily) (isSender : Bool) (n : ℕ)
+/-- Word-level real single-block Reverse-Gilboa hybrid program (`isSender` selects sender view). -/
+noncomputable def wordRevBlockReal (F : RevGilboaVOLEFamily) (isSender : Bool) (n : ℕ)
     (deltaC : List Bool) (γk : List Bool) : ProbComp WordRevGilboaBlock := do
   let rk ← (List.range (F.otFam.d n)).mapM fun _ => BitString.sampleList (F.R.bitLen n)
   let res ← F.otFam.wordExec n (wordOtMul2BasisPairs F n deltaC rk) γk
   return if isSender then ⟨res.chosen, res.trR, F.R.wordSum n rk⟩
     else ⟨rk, res.trS, F.R.wordNeg n (F.R.wordSum n res.chosen)⟩
 
-private noncomputable def wordRevBlockSim (F : RevGilboaVOLEFamily) (isSender : Bool) (n : ℕ)
+/-- Word-level simulated single-block Reverse-Gilboa hybrid program. -/
+noncomputable def wordRevBlockSim (F : RevGilboaVOLEFamily) (isSender : Bool) (n : ℕ)
     (deltaC : List Bool) (γk : List Bool) : ProbComp WordRevGilboaBlock :=
   if isSender then do
     let vk ← BitString.sampleList (F.R.bitLen n)
@@ -403,7 +433,8 @@ private noncomputable def wordRevOTRecvReduction (F : RevGilboaVOLEFamily) (delt
 
 /-! ## 3. Distributional Bridges for Word Reductions and Simulators -/
 
-private theorem wordOtMul2BasisPairs_eq (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Word-level basis-OT pair encoding matches `otMul2BasisPairs`. -/
+theorem wordOtMul2BasisPairs_eq (F : RevGilboaVOLEFamily) (n : ℕ)
     (delta : F.R.Carrier n) (r : Fin (F.otFam.d n) → F.R.Carrier n) :
     wordOtMul2BasisPairs F n (F.R.encodeElem n delta) (F.R.encodeVec n r) =
       F.otFam.encodePairs n (otMul2BasisPairs (R := F.R.Carrier n) (F.pow2 n) delta r) := by
@@ -420,65 +451,62 @@ private theorem wordOtMul2BasisPairs_eq (F : RevGilboaVOLEFamily) (n : ℕ)
   · simp only [BitRingFamily.encodeElem, F.R.wordMul_eq, otMul2BasisPairs, ↓reduceIte]
     exact F.R.wordSub_eq n (delta * F.pow2 n ⟨i, hi⟩) (r ⟨i, hi⟩)
 
-private theorem eval_wordRevBlockReal_false_eq (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Distributional agreement of `wordRevBlockReal false` with `revGilboaRecvBlockReal`. -/
+theorem eval_wordRevBlockReal_false_eq (F : RevGilboaVOLEFamily) (n : ℕ)
     (delta : F.R.Carrier n) (γk : Fin (F.otFam.d n) → Bool) :
     ProbComp.eval (wordRevBlockReal F false n (F.R.encodeElem n delta) (List.ofFn γk)) =
       (ProbComp.eval (revGilboaRecvBlockReal (F.pow2 n) (F.otFam.ot n) delta γk)).map fun b =>
         ⟨F.R.encodeVec n b.masks, b.trOT, F.R.encodeElem n b.shareV⟩ := by
-  unfold wordRevBlockReal revGilboaRecvBlockReal
-  simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    F.R.eval_sampleVec_eq_uniform n (F.otFam.d n), PMF.bind_map]
+  simp only [wordRevBlockReal, revGilboaRecvBlockReal, Bool.false_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+    F.R.eval_sampleVec_eq_uniform n (F.otFam.d n), PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun rk => ?_)
-  dsimp only [Function.comp_def]
   rw [wordOtMul2BasisPairs_eq, BaseOTFamily.encodePairs, F.otFam.eval_wordExec_eq, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun res => ?_)
   have hsum : F.R.wordSum n (List.ofFn fun i => List.ofFn (F.R.equiv n (res.chosen i))) =
       List.ofFn (F.R.equiv n (∑ i, res.chosen i)) := F.R.wordSum_encodeVec n res.chosen
   simp only [Function.comp_def, PMF.pure_map, hsum, F.R.wordNeg_eq, BitRingFamily.encodeElem]
 
-private theorem eval_wordRevBlockSim_false_eq (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Distributional agreement of `wordRevBlockSim false` with `revGilboaRecvBlockSim`. -/
+theorem eval_wordRevBlockSim_false_eq (F : RevGilboaVOLEFamily) (n : ℕ)
     (delta : F.R.Carrier n) (γk : Fin (F.otFam.d n) → Bool) :
     ProbComp.eval (wordRevBlockSim F false n (F.R.encodeElem n delta) (List.ofFn γk)) =
       (ProbComp.eval (revGilboaRecvBlockSim (F.pow2 n) (F.otFam.simOTS n) delta γk)).map fun b =>
         ⟨F.R.encodeVec n b.masks, b.trOT, F.R.encodeElem n b.shareV⟩ := by
-  unfold wordRevBlockSim revGilboaRecvBlockSim
-  simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    F.R.eval_sampleList_eq_uniform n, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun wk => ?_)
-  dsimp only [Function.comp_def]
-  rw [F.R.eval_wordSampleAdditiveShares_eq, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun rk => ?_)
-  dsimp only [Function.comp_def]
+  simp only [wordRevBlockSim, revGilboaRecvBlockSim, Bool.false_eq_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, F.R.eval_sampleList_eq_uniform n,
+    PMF.bind_map, Function.comp_def, F.R.eval_wordSampleAdditiveShares_eq]
+  refine congrArg (PMF.bind _) (funext fun wk => congrArg (PMF.bind _) (funext fun rk => ?_))
   rw [wordOtMul2BasisPairs_eq, BaseOTFamily.encodePairs, F.otFam.eval_wordSimOTS_eq]
   refine congrArg (PMF.bind _) (funext fun trS => ?_)
   simp only [PMF.pure_map, F.wordPow2_eq, F.R.wordToDelta_eq, BitRingFamily.encodeElem,
     F.R.wordMul_eq, BitRingFamily.wordSub, F.R.wordNeg_eq, F.R.wordAdd_eq, sub_eq_add_neg]
 
-private theorem eval_wordRevBlockReal_true_eq (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Distributional agreement of `wordRevBlockReal true` with `revGilboaSendBlockReal`. -/
+theorem eval_wordRevBlockReal_true_eq (F : RevGilboaVOLEFamily) (n : ℕ)
     (delta : F.R.Carrier n) (γk : Fin (F.otFam.d n) → Bool) :
     ProbComp.eval (wordRevBlockReal F true n (F.R.encodeElem n delta) (List.ofFn γk)) =
       (ProbComp.eval (revGilboaSendBlockReal (F.pow2 n) (F.otFam.ot n) delta γk)).map fun b =>
         ⟨F.R.encodeVec n b.chosen, b.trOT, F.R.encodeElem n b.shareW⟩ := by
-  unfold wordRevBlockReal revGilboaSendBlockReal
-  simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    F.R.eval_sampleVec_eq_uniform n (F.otFam.d n), PMF.bind_map]
+  simp only [wordRevBlockReal, revGilboaSendBlockReal, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map_bind, F.R.eval_sampleVec_eq_uniform n (F.otFam.d n), PMF.bind_map,
+    Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun rk => ?_)
-  dsimp only [Function.comp_def]
   rw [wordOtMul2BasisPairs_eq, BaseOTFamily.encodePairs, F.otFam.eval_wordExec_eq, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun res => ?_)
   rw [F.R.wordSum_encodeVec]
   simp only [Function.comp_def, PMF.pure_map, BitRingFamily.encodeVec, BitRingFamily.encodeElem]
 
-private theorem eval_wordRevBlockSim_true_eq (F : RevGilboaVOLEFamily) (n : ℕ)
+/-- Distributional agreement of `wordRevBlockSim true` with `revGilboaSendBlockSim`. -/
+theorem eval_wordRevBlockSim_true_eq (F : RevGilboaVOLEFamily) (n : ℕ)
     (delta : F.R.Carrier n) (γk : Fin (F.otFam.d n) → Bool) :
     ProbComp.eval (wordRevBlockSim F true n (F.R.encodeElem n delta) (List.ofFn γk)) =
       (ProbComp.eval (revGilboaSendBlockSim (F.pow2 n) (F.otFam.simOTR n) delta γk)).map fun b =>
         ⟨F.R.encodeVec n b.chosen, b.trOT, F.R.encodeElem n b.shareW⟩ := by
-  unfold wordRevBlockSim revGilboaSendBlockSim
-  simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-    F.R.eval_sampleList_eq_uniform n, PMF.bind_map]
+  simp only [wordRevBlockSim, revGilboaSendBlockSim, ↓reduceIte, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map_bind, F.R.eval_sampleList_eq_uniform n, PMF.bind_map,
+    Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun vk => ?_)
-  dsimp only [Function.comp_def]
   rw [show F.R.wordNeg n (F.R.encodeElem n vk) = F.R.encodeElem n (-vk) from F.R.wordNeg_eq n vk,
     F.R.eval_wordSampleAdditiveShares_eq, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun chosenk => ?_)
@@ -689,7 +717,8 @@ theorem eval_wordRevGilboaSenderSim_eq (F : RevGilboaVOLEFamily) (n : ℕ)
 
 /-! ## 4. Uniform Strict-PPT Certificates for Reductions and Simulators -/
 
-private theorem poly_wordOtMul2BasisPairs {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
+/-- Polynomial-time computability of `wordOtMul2BasisPairs`. -/
+theorem poly_wordOtMul2BasisPairs {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
     {α : Type} {encIn : α ↪ List Bool} {param : α → ℕ} {deltaW : α → List Bool}
     {rW : α → List (List Bool)}
     (hparam : ComputableInPolyTime param encIn encUnary)
@@ -703,26 +732,12 @@ private theorem poly_wordOtMul2BasisPairs {F : RevGilboaVOLEFamily} (hF : F.IsEf
   have _ := hF.ring.wordNeg
   have _ := hF.ring.wordAdd
   have _ := hF.ring.wordMul
-  have _ : ComputableInPolyTime
-      (fun p : α × ℕ => (rW p.1).getD p.2 (F.R.wordZero (param p.1)))
-      (encProd encIn encUnary) encBits := by polytime
-  have _ : ComputableInPolyTime
-      (fun p : α × ℕ => (F.wordPow2 (param p.1)).getD p.2 (F.R.wordZero (param p.1)))
-      (encProd encIn encUnary) encBits := by polytime
-  have hm0 : ComputableInPolyTime
-      (fun p : α × ℕ => F.R.wordNeg (param p.1) ((rW p.1).getD p.2 (F.R.wordZero (param p.1))))
-      (encProd encIn encUnary) encBits := by polytime
-  have hm1 : ComputableInPolyTime
-      (fun p : α × ℕ =>
-        F.R.wordAdd (param p.1)
-          (F.R.wordMul (param p.1) (deltaW p.1)
-            ((F.wordPow2 (param p.1)).getD p.2 (F.R.wordZero (param p.1))))
-          (F.R.wordNeg (param p.1) ((rW p.1).getD p.2 (F.R.wordZero (param p.1)))))
-      (encProd encIn encUnary) encBits := by polytime
   unfold wordOtMul2BasisPairs BitRingFamily.wordSub
-  exact ComputableInPolyTime.mapWithInput (by polytime) (encWordMsgPair_mk_polyTime hm0 hm1)
+  exact ComputableInPolyTime.mapWithInput (by polytime)
+    (encWordMsgPair_mk_polyTime (by polytime) (by polytime))
 
-private theorem isPPTOn_wordRevBlockReal {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
+/-- Uniform strict-PPT certificate for `wordRevBlockReal`. -/
+theorem isPPTOn_wordRevBlockReal {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
     (isSender : Bool) {α : Type} {encIn : α ↪ List Bool} {param : α → ℕ}
     {deltaC γk : α → List Bool}
     (hparam : ComputableInPolyTime param encIn encUnary)
@@ -736,10 +751,9 @@ private theorem isPPTOn_wordRevBlockReal {F : RevGilboaVOLEFamily} (hF : F.IsEff
   have _ := hF.ring.wordNeg
   have hrk : IsPPTOn encIn (encList encBits) fun a =>
       (List.range (F.otFam.d (param a))).mapM fun _ =>
-        BitString.sampleList (F.R.bitLen (param a)) := by
-    have hs : IsPPTOn (encProd encIn encUnary) encBits fun p =>
-        BitString.sampleList (F.R.bitLen (param p.1)) := by realize_ppt
-    exact hs.mapMWith (by polytime)
+        BitString.sampleList (F.R.bitLen (param a)) :=
+    (by realize_ppt : IsPPTOn (encProd encIn encUnary) encBits fun p =>
+      BitString.sampleList (F.R.bitLen (param p.1))).mapMWith (by polytime)
   have _ := poly_wordOtMul2BasisPairs hF (encIn := encProd encIn (encList encBits))
     (hparam.comp (.fst _ _)) (hdel.comp (.fst _ _)) (.snd _ _)
   let eOut := encProd (encProd encIn (encList encBits)) encWordBaseOTExecResult
@@ -753,7 +767,8 @@ private theorem isPPTOn_wordRevBlockReal {F : RevGilboaVOLEFamily} (hF : F.IsEff
     simp only [wordRevBlockReal, ↓reduceIte]
     realize_ppt
 
-private theorem isPPTOn_wordRevBlockSim {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
+/-- Uniform strict-PPT certificate for `wordRevBlockSim`. -/
+theorem isPPTOn_wordRevBlockSim {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
     (isSender : Bool) {α : Type} {encIn : α ↪ List Bool} {param : α → ℕ}
     {deltaC γk : α → List Bool}
     (hparam : ComputableInPolyTime param encIn encUnary)
@@ -770,8 +785,7 @@ private theorem isPPTOn_wordRevBlockSim {F : RevGilboaVOLEFamily} (hF : F.IsEffi
   have _ := hF.ring.wordAdd
   have _ := hF.ring.wordNeg
   let e2 := encProd (encProd encIn encBits) (encList encBits)
-  let e3 := encProd e2 encBits
-  have _ := BitRingFamily.poly_wordToDelta hF.ring (encIn := e3)
+  have _ := BitRingFamily.poly_wordToDelta hF.ring (encIn := encProd e2 encBits)
     (param := fun p => param p.1.1.1) (d := fun p => F.otFam.d (param p.1.1.1))
     (pow2W := fun p => F.wordPow2 (param p.1.1.1)) (δ := fun p => γk p.1.1.1)
     (by polytime) (by polytime) (by polytime) (by polytime)
@@ -962,45 +976,53 @@ theorem isPPTOn_revGilboaWordToOTRecvDist {F : RevGilboaVOLEFamily} (hF : F.IsEf
         ⟨uVec, vVec, deltaC, p.2.map WordRevGilboaBlock.share⟩) := by realize_ppt
   exact IsPPTOn.ite (by polytime) (hblocks.bind_pair hcall) (by realize_ppt)
 
+private theorem isPPTOn_wordRevSimShares {F : RevGilboaVOLEFamily} (hF : F.IsEfficient)
+    {α : Type} {encA : α ↪ List Bool} (neg : Bool) :
+    IsPPTOn (encProd encUnary (encProd encA (encList encBits))) (encList (encList encBits))
+      fun p =>
+        let wC := F.R.wordCanonVec p.1 (F.t p.1) p.2.2
+        (List.range (F.t p.1)).mapM fun j =>
+          let x := wC.getD j (F.R.wordZero p.1)
+          F.R.wordSampleAdditiveShares p.1 (F.otFam.d p.1)
+            (if neg then F.R.wordNeg p.1 x else x) := by
+  have _ := hF.ot.toBase.d
+  have _ := hF.t
+  have _ := hF.ring.wordZero
+  have _ := hF.ring.wordNeg
+  let eL := encProd (encProd encUnary (encProd encA (encList encBits))) encUnary
+  have _ := BitRingFamily.poly_wordCanonVec hF.ring (encIn := eL)
+    (param := fun q => q.1.1) (k := fun q => F.t q.1.1) (ws := fun q => q.1.2.2)
+    (by polytime) (by polytime) (by polytime)
+  cases neg
+  · exact (BitRingFamily.isPPTOn_wordSampleAdditiveShares hF.ring (encIn := eL)
+      (param := fun q => q.1.1) (d := fun q => F.otFam.d q.1.1)
+      (target := fun q => (F.R.wordCanonVec q.1.1 (F.t q.1.1) q.1.2.2).getD q.2
+        (F.R.wordZero q.1.1)) (by polytime) (by polytime) (by polytime)).mapMWith (by polytime)
+  · exact (BitRingFamily.isPPTOn_wordSampleAdditiveShares hF.ring (encIn := eL)
+      (param := fun q => q.1.1) (d := fun q => F.otFam.d q.1.1)
+      (target := fun q => F.R.wordNeg q.1.1
+        ((F.R.wordCanonVec q.1.1 (F.t q.1.1) q.1.2.2).getD q.2 (F.R.wordZero q.1.1)))
+      (by polytime) (by polytime) (by polytime)).mapMWith (by polytime)
+
 /-- Uniform strict-PPT certificate for `wordRevGilboaReceiverSim`. -/
 theorem isPPTOn_wordRevGilboaReceiverSim {F : RevGilboaVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn (encProd encUnary (encProd encBits (encList encBits))) encWordRevGilboaReceiverView
       fun p => F.wordRevGilboaReceiverSim p.1 p.2.1 p.2.2 := by
-  have _ := hF.ot.toBase.d
   have _ := hF.t
   have _ := hF.ring.bitLen
-  have _ := hF.ring.wordZero
-  have _ := hF.ot.toBase.wordSimOTS
   let eIn := encProd encUnary (encProd encBits (encList encBits))
-  have hr : IsPPTOn eIn (encList (encList encBits)) fun p =>
-      let wC := F.R.wordCanonVec p.1 (F.t p.1) p.2.2
-      (List.range (F.t p.1)).mapM fun j =>
-        F.R.wordSampleAdditiveShares p.1 (F.otFam.d p.1) (wC.getD j (F.R.wordZero p.1)) := by
-    have _ := BitRingFamily.poly_wordCanonVec hF.ring (encIn := encProd eIn encUnary)
-      (param := fun q => q.1.1) (k := fun q => F.t q.1.1) (ws := fun q => q.1.2.2)
-      (by polytime) (by polytime) (by polytime)
-    have hstep := BitRingFamily.isPPTOn_wordSampleAdditiveShares hF.ring
-      (encIn := encProd eIn encUnary) (param := fun q => q.1.1)
-      (d := fun q => F.otFam.d q.1.1)
-      (target := fun q => (F.R.wordCanonVec q.1.1 (F.t q.1.1) q.1.2.2).getD q.2
-        (F.R.wordZero q.1.1))
-      (by polytime) (by polytime) (by polytime)
-    exact hstep.mapMWith (by polytime)
+  have hr := isPPTOn_wordRevSimShares hF (encA := encBits) false
+  dsimp only [Bool.false_eq_true, ↓reduceIte] at hr
+  let eL := encProd (encProd eIn (encList (encList encBits))) encUnary
+  have hpairs := poly_wordOtMul2BasisPairs hF (encIn := eL) (param := fun r => r.1.1.1)
+    (deltaW := fun r => BitString.listRow (F.R.bitLen r.1.1.1) 0 r.1.1.2.1)
+    (rW := fun r => r.1.2.getD r.2 []) (by polytime) (by polytime) (by polytime)
   have htr : IsPPTOn (encProd eIn (encList (encList encBits))) (encList encBits) fun q =>
       let deltaC := BitString.listRow (F.R.bitLen q.1.1) 0 q.1.2.1
       (List.range (F.t q.1.1)).mapM fun j =>
-        F.otFam.wordSimOTS q.1.1 (wordOtMul2BasisPairs F q.1.1 deltaC (q.2.getD j [])) := by
-    let eL := encProd (encProd eIn (encList (encList encBits))) encUnary
-    have hpairs := poly_wordOtMul2BasisPairs hF (encIn := eL)
-      (param := fun r => r.1.1.1)
-      (deltaW := fun r => BitString.listRow (F.R.bitLen r.1.1.1) 0 r.1.1.2.1)
-      (rW := fun r => r.1.2.getD r.2 [])
-      (by polytime) (by polytime) (by polytime)
-    have hstep : IsPPTOn eL encBits fun r =>
-        let deltaC := BitString.listRow (F.R.bitLen r.1.1.1) 0 r.1.1.2.1
-        F.otFam.wordSimOTS r.1.1.1 (wordOtMul2BasisPairs F r.1.1.1 deltaC (r.1.2.getD r.2 [])) :=
-      hF.ot.toBase.wordSimOTS.preprocess (ComputableInPolyTime.prod (by polytime) hpairs)
-    exact hstep.mapMWith (by polytime)
+        F.otFam.wordSimOTS q.1.1 (wordOtMul2BasisPairs F q.1.1 deltaC (q.2.getD j [])) :=
+    (hF.ot.toBase.wordSimOTS.preprocess
+      (ComputableInPolyTime.prod (by polytime) hpairs)).mapMWith (by polytime)
   let eAll := encProd (encProd eIn (encList (encList encBits))) (encList encBits)
   have hwC := BitRingFamily.poly_wordCanonVec hF.ring (encIn := eAll)
     (param := fun q => q.1.1.1) (k := fun q => F.t q.1.1.1) (ws := fun q => q.1.1.2.2)
@@ -1018,53 +1040,30 @@ theorem isPPTOn_wordRevGilboaSenderSim {F : RevGilboaVOLEFamily} (hF : F.IsEffic
       encWordRevGilboaSenderView fun p => F.wordRevGilboaSenderSim p.1 p.2.1 p.2.2 := by
   have _ := hF.ot.toBase.d
   have _ := hF.t
-  have _ := hF.ring.wordZero
-  have _ := hF.ring.wordNeg
   let eIn := encProd encUnary (encProd (encList encBits) (encList encBits))
-  have hch : IsPPTOn eIn (encList (encList encBits)) fun p =>
-      let vC := F.R.wordCanonVec p.1 (F.t p.1) p.2.2
-      (List.range (F.t p.1)).mapM fun j =>
-        F.R.wordSampleAdditiveShares p.1 (F.otFam.d p.1)
-          (F.R.wordNeg p.1 (vC.getD j (F.R.wordZero p.1))) := by
-    have _ := BitRingFamily.poly_wordCanonVec hF.ring (encIn := encProd eIn encUnary)
-      (param := fun q => q.1.1) (k := fun q => F.t q.1.1) (ws := fun q => q.1.2.2)
-      (by polytime) (by polytime) (by polytime)
-    have hstep := BitRingFamily.isPPTOn_wordSampleAdditiveShares hF.ring
-      (encIn := encProd eIn encUnary) (param := fun q => q.1.1)
-      (d := fun q => F.otFam.d q.1.1)
-      (target := fun q => F.R.wordNeg q.1.1
-        ((F.R.wordCanonVec q.1.1 (F.t q.1.1) q.1.2.2).getD q.2 (F.R.wordZero q.1.1)))
-      (by polytime) (by polytime) (by polytime)
-    exact hstep.mapMWith (by polytime)
+  have hch := isPPTOn_wordRevSimShares hF (encA := encList encBits) true
+  dsimp only [↓reduceIte] at hch
+  let eL := encProd (encProd eIn (encList (encList encBits))) encUnary
+  have _ := poly_wordRevGammaCanon hF (encIn := eL)
+    (param := fun r => r.1.1.1) (γ := fun r => r.1.1.2.1) (by polytime) (by polytime)
   have htr : IsPPTOn (encProd eIn (encList (encList encBits))) (encList encBits) fun q =>
       let γC := (List.range (F.t q.1.1)).map fun j =>
         BitString.listRow (F.otFam.d q.1.1) 0 (q.1.2.1.getD j [])
       (List.range (F.t q.1.1)).mapM fun j =>
-        F.otFam.wordSimOTR q.1.1 (γC.getD j []) (q.2.getD j []) := by
-    let eL := encProd (encProd eIn (encList (encList encBits))) encUnary
-    have _ := poly_wordRevGammaCanon hF (encIn := eL)
-      (param := fun r => r.1.1.1) (γ := fun r => r.1.1.2.1) (by polytime) (by polytime)
-    have hstep : IsPPTOn eL encBits fun r =>
-        let γC := (List.range (F.t r.1.1.1)).map fun j =>
-          BitString.listRow (F.otFam.d r.1.1.1) 0 (r.1.1.2.1.getD j [])
-        F.otFam.wordSimOTR r.1.1.1 (γC.getD r.2 []) (r.1.2.getD r.2 []) :=
-      hF.ot.toBase.wordSimOTR.preprocess (by polytime : ComputableInPolyTime
-        (fun r : (((ℕ × List (List Bool) × List (List Bool)) ×
-            List (List (List Bool))) × ℕ) =>
-          (r.1.1.1,
-            ((List.range (F.t r.1.1.1)).map fun j =>
-              BitString.listRow (F.otFam.d r.1.1.1) 0 (r.1.1.2.1.getD j [])).getD r.2 [],
-            r.1.2.getD r.2 [])) eL encWordBaseOTRecvSimInput)
-    exact hstep.mapMWith (by polytime)
+        F.otFam.wordSimOTR q.1.1 (γC.getD j []) (q.2.getD j []) :=
+    (hF.ot.toBase.wordSimOTR.preprocess (input := eL)
+      (prepare := fun r => (r.1.1.1,
+        ((List.range (F.t r.1.1.1)).map fun j =>
+          BitString.listRow (F.otFam.d r.1.1.1) 0 (r.1.1.2.1.getD j [])).getD r.2 [],
+        r.1.2.getD r.2 [])) (by polytime)).mapMWith (by polytime)
   let eAll := encProd (encProd eIn (encList (encList encBits))) (encList encBits)
   have hγA := poly_wordRevGammaCanon hF (encIn := eAll)
     (param := fun q => q.1.1.1) (γ := fun q => q.1.1.2.1) (by polytime) (by polytime)
   have hvA := BitRingFamily.poly_wordCanonVec hF.ring (encIn := eAll)
     (param := fun q => q.1.1.1) (k := fun q => F.t q.1.1.1) (ws := fun q => q.1.1.2.2)
     (by polytime) (by polytime) (by polytime)
-  have hret := encWordRevGilboaSenderView_mk_polyTime hγA
-    (ComputableInPolyTime.comp (.snd _ _) (.fst _ _)) (.snd _ _) hvA
-  exact hch.bind_pair (htr.map_pair hret)
+  exact hch.bind_pair (htr.map_pair (encWordRevGilboaSenderView_mk_polyTime hγA
+    (ComputableInPolyTime.comp (.snd _ _) (.fst _ _)) (.snd _ _) hvA))
 
 /-! ## 5. Randomized-Block Base-OT Security Assumptions and Asymptotic Headlines -/
 
@@ -1208,34 +1207,24 @@ private theorem revGilboa_blockHybrid_negligible {t : ℕ → ℕ} (ht : Polynom
     obtain ⟨α, fReal, fSim, K, rSlot, iSlot, hrEq, hiEq, hbr, hbi, hrSlot, hiSlot⟩ := hStep n
     let g : ℕ → Game := fun k =>
       ProbComp.eval (OracleComp.pi (Game.hybridFamily fReal fSim k) >>= K)
-    have hR : blockReal n = (ProbComp.eval (ProbComp.sampleUniformInterval (t n) n)).bind
-        fun j? => j?.elim (PMF.pure false) g := by
-      rw [hbr]
-      have h := Game.eval_bind_sampleUniformInterval_elim n (PMF.pure ())
+    have hElim (slot : Fin (t n) → ProbComp Bool) (target : ℕ → Game)
+        (hslot : ∀ j : Fin (t n), ProbComp.eval (slot j) = target j.val) :
+        ProbComp.eval (do
+          let j? ← ProbComp.sampleUniformInterval (t n) n
+          match j? with
+          | none => pure false
+          | some j => if hj : j < t n then slot ⟨j, hj⟩ else pure false) =
+        (ProbComp.eval (ProbComp.sampleUniformInterval (t n) n)).bind fun j? =>
+          j?.elim (PMF.pure false) target := by
+      simpa only [PMF.pure_bind] using Game.eval_bind_sampleUniformInterval_elim n (PMF.pure ())
         (fun j? _ => match j? with
           | none => pure false
-          | some j => if hj : j < t n then rSlot ⟨j, hj⟩ else pure false)
-        g (fun _ => ProbComp.eval_pure false)
-        (fun j => by
-          dsimp only
-          rw [dite_eq_left j.isLt, PMF.pure_bind]
-          exact hrSlot j)
-      simpa only [PMF.pure_bind] using h
-    have hI : blockIdeal n = (ProbComp.eval (ProbComp.sampleUniformInterval (t n) n)).bind
-        fun j? => j?.elim (PMF.pure false) fun k => g (k + 1) := by
-      rw [hbi]
-      have h := Game.eval_bind_sampleUniformInterval_elim n (PMF.pure ())
-        (fun j? _ => match j? with
-          | none => pure false
-          | some j => if hj : j < t n then iSlot ⟨j, hj⟩ else pure false)
-        (fun k => g (k + 1)) (fun _ => ProbComp.eval_pure false)
-        (fun j => by
-          dsimp only
-          rw [dite_eq_left j.isLt, PMF.pure_bind]
-          exact hiSlot j)
-      simpa only [PMF.pure_bind] using h
+          | some j => if hj : j < t n then slot ⟨j, hj⟩ else pure false)
+        target (fun _ => ProbComp.eval_pure false) fun j => by
+          simpa only [dite_eq_left j.isLt, PMF.pure_bind] using hslot j
     rw [hrEq, hiEq]
-    simpa only [g, Game.hybridFamily_zero, Game.hybridFamily_self, hR, hI] using
+    simpa only [g, Game.hybridFamily_zero, Game.hybridFamily_self,
+      hbr.trans (hElim rSlot g hrSlot), hbi.trans (hElim iSlot (fun k => g (k + 1)) hiSlot)] using
       Game.advantage_hybrid_interval_le (t n) n g
   negligible using hbound
 

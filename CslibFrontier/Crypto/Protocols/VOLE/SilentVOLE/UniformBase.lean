@@ -33,15 +33,20 @@ Reverse-Gilboa Silent-VOLE:
    ([BoyleCouteauGilboaIshaiKohlScholl2019], Definition 7, §3.3, p. 16, full version HAL
    `hal-03373123v1`; regular-block context in Remark 9, §3.3, p. 16), with polynomial-time sparse
    syndrome and dense block-compression operations matching `regularSparseVec` and `packBlocks`.
-2. **Executable SPVOLE families and Layer-1 interfaces (`ExecSPVOLEFamily`, `WordSPVOLEExecOut`,
-   `ExecSPVOLEFamily.wordSpvoleExec`, `Layer1Out`, `WordLayer1Out`, `MultiTreeLayer1`):** lifts
+2. **Executable SPVOLE families and Layer-1/2 interfaces (`ExecSPVOLEFamily`,
+   `WordSPVOLEExecOut`, `ExecSPVOLEFamily.wordSpvoleExec`, `WordLayer2Out`,
+   `ExecSPVOLEFamily.wordLayer2Run`, `Layer1Out`, `WordLayer1Out`, `MultiTreeLayer1`):** lifts
    exact-width `SPVOLEFamily` (`R.bitLen n = n`, forcing dyadic ring cardinality `2 ^ n`) to an
-   `ExecBaseOTFamily` with certified strict-PPT single-tree execution and shared Layer-1 interface.
+   `ExecBaseOTFamily` with certified strict-PPT single-tree and compressed `t`-tree Layer-2
+   execution plus shared Layer-1 interface, alongside shared `BitRingFamily` word helpers
+   (`BitRingFamily.getD_encodeVec`, `BitRingFamily.wordLinComb`).
 3. **Uniform bit decompositions (`UniformBitDecomp`, `bitVecBitDecomp`):** lifts `RingBitDecomp`
    to polynomial-time word families and instantiates it on `bitVecRingFamilyOf id`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordLinComb`: coordinatewise word-level affine
+  combination `base ± vec * Δ` over a `BitRingFamily`.
 * `Cslib.Crypto.Protocols.VOLE.RegularRingCode`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.parityCheckMatrixAt`,
@@ -60,6 +65,8 @@ Reverse-Gilboa Silent-VOLE:
   `Cslib.Crypto.Protocols.VOLE.encWordSPVOLEExecOut`,
   `Cslib.Crypto.Protocols.VOLE.encSPVOLEExecInput`,
   `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.wordSpvoleExec`,
+  `Cslib.Crypto.Protocols.VOLE.WordLayer2Out`, `Cslib.Crypto.Protocols.VOLE.encWordLayer2Out`,
+  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.wordLayer2Run`,
   `Cslib.Crypto.Protocols.VOLE.Layer1Out`, `Cslib.Crypto.Protocols.VOLE.WordLayer1Out`,
   `Cslib.Crypto.Protocols.VOLE.encWordLayer1Out`,
   `Cslib.Crypto.Protocols.VOLE.decWordLayer1Out`,
@@ -74,8 +81,12 @@ Reverse-Gilboa Silent-VOLE:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.VOLE.eval_sampleAlphas_eq`: uniform sampling law for `t` independent
-  `d`-bit offset words.
+* `Cslib.Crypto.Protocols.VOLE.eval_sampleAlphas_eq`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.getD_encodeVec`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordLinComb_eq`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.poly_wordLinComb`: uniform sampling law for `t`
+  independent `d`-bit offset words and shared `BitRingFamily` vector indexing and affine
+  combination correctness and efficiency.
 * `Cslib.Crypto.Protocols.VOLE.RegularRingCode.syndrome_eq_mulVec_regularSparseVec`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.mulVecBlocks_eq_mulVec_packBlocks`,
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.syndrome_of_raw_eq`,
@@ -84,8 +95,10 @@ Reverse-Gilboa Silent-VOLE:
   `Cslib.Crypto.Protocols.VOLE.RegularRingCode.ringDualLPN_bridge_advantage`: correctness,
   efficiency, and advantage bridge for `RegularRingCode`.
 * `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.eval_wordSpvoleExec_eq`,
-  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_wordSpvoleExec`: single-tree execution
-  agreement and uniform strict-PPT certificate.
+  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_wordSpvoleExec`,
+  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.eval_wordLayer2Run_eq`,
+  `Cslib.Crypto.Protocols.VOLE.ExecSPVOLEFamily.isPPTOn_wordLayer2Run`: single-tree and compressed
+  `t`-tree Layer-2 execution agreement and uniform strict-PPT certificates.
 * `Cslib.Crypto.Protocols.VOLE.bitVecBitDecomp_isEfficient`: efficiency certificate for
   `bitVecBitDecomp`.
 
@@ -128,6 +141,54 @@ theorem isPPTOn_rangeMapM {α β : Type} {eα : α ↪ List Bool} {eβ : β ↪ 
     (hbody : IsPPTOn (encProd eα encUnary) eβ fun p => body p.1 p.2) :
     IsPPTOn eα (encList eβ) fun a => (List.range (len a)).mapM (body a) :=
   hbody.mapMWith (ComputableInPolyTime.range.comp hlen)
+
+/-- Indexing into `R.encodeVec n v` at `i : Fin k` via `List.getD` recovers `R.encodeElem n (v i)`.
+-/
+theorem BitRingFamily.getD_encodeVec (R : BitRingFamily) {n k : ℕ} (v : Fin k → R.Carrier n)
+    (i : Fin k) (d : List Bool) :
+    (R.encodeVec n v).getD i.val d = R.encodeElem n (v i) := by
+  simp [BitRingFamily.encodeVec, List.getD_eq_getElem?_getD, i.isLt]
+
+/-- Coordinatewise word-level affine combination `base ± vec * Δ` over `R` (`isAdd = true` computes
+`base + vec * Δ`; `isAdd = false` computes `base - vec * Δ`). -/
+def BitRingFamily.wordLinComb (R : BitRingFamily) (isAdd : Bool) (n k : ℕ)
+    (base vec : List (List Bool)) (Δ : List Bool) : List (List Bool) :=
+  (List.range k).map fun i =>
+    let b := base.getD i []
+    let uv := R.wordMul n (vec.getD i []) Δ
+    if isAdd then R.wordAdd n b uv else R.wordSub n b uv
+
+/-- `R.wordLinComb` agrees with coordinatewise `base i + vec i * Δ` (`isAdd = true`) or
+`base i - vec i * Δ` (`isAdd = false`) on encoded ring vectors. -/
+theorem BitRingFamily.wordLinComb_eq (R : BitRingFamily) (isAdd : Bool) (n k : ℕ)
+    (base vec : Fin k → R.Carrier n) (Δ : R.Carrier n) :
+    R.wordLinComb isAdd n k (R.encodeVec n base) (R.encodeVec n vec) (R.encodeElem n Δ) =
+      R.encodeVec n fun i => if isAdd then base i + vec i * Δ else base i - vec i * Δ :=
+  List.ext_getElem (by simp [BitRingFamily.wordLinComb, BitRingFamily.encodeVec]) fun i hi _ => by
+    have hi' : i < k := by simpa [BitRingFamily.wordLinComb] using hi
+    simp only [BitRingFamily.wordLinComb, BitRingFamily.encodeVec, BitRingFamily.encodeElem,
+      List.getElem_map, List.getElem_range, List.getElem_ofFn, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, hi', ↓reduceDIte, Option.getD_some, R.wordMul_eq]
+    cases isAdd
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact R.wordSub_eq n _ _
+    · simp only [↓reduceIte]
+      exact R.wordAdd_eq n _ _
+
+/-- `R.wordLinComb` is polynomial-time computable when `R` is efficient. -/
+theorem BitRingFamily.poly_wordLinComb {R : BitRingFamily} (hR : R.IsEfficient) (isAdd : Bool)
+    {α : Type} {encIn : α ↪ List Bool} {param k : α → ℕ}
+    {base vec : α → List (List Bool)} {Δ : α → List Bool}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hk : ComputableInPolyTime k encIn encUnary)
+    (hbase : ComputableInPolyTime base encIn (encList encBits))
+    (hvec : ComputableInPolyTime vec encIn (encList encBits))
+    (hΔ : ComputableInPolyTime Δ encIn encBits) :
+    ComputableInPolyTime
+      (fun a => R.wordLinComb isAdd (param a) (k a) (base a) (vec a) (Δ a))
+      encIn (encList encBits) := by
+  have ⟨_, _, _, _, _⟩ := hR
+  realize_ppt [BitRingFamily.wordLinComb, BitRingFamily.wordSub]
 
 /-! ## 1. `RegularRingCode` and Standard `RingDualLPN` Assumption -/
 
@@ -470,6 +531,24 @@ enc_structure encWordSPVOLEExecOut : WordSPVOLEExecOut where
   w : (encList encBits), receiverView : encWordSPVOLEReceiverView,
   v : (encList encBits), senderView : encWordSPVOLESenderView
 
+/-- Word-encoded output `(corr, spS, spR)` of running `C.blocks n` parallel interactive SPVOLE
+trees and compressing via `C.withBlockDepth F.d`. -/
+@[ext] structure WordLayer2Out where
+  /-- Compressed length-`C.length n` VOLE correlation. -/
+  corr : WordVOLECorr
+  /-- Layer-2 SPVOLE corrupted-sender views across all `C.blocks n` trees. -/
+  spS : List WordSPVOLESenderView
+  /-- Layer-2 SPVOLE corrupted-receiver views across all `C.blocks n` trees. -/
+  spR : List WordSPVOLEReceiverView
+  deriving DecidableEq
+
+/-- Framed encoding of `WordLayer2Out` in field order `corr, spS, spR`: `corr` (`encWordVOLECorr`)
+and `spS` (`encList encWordSPVOLESenderView`) are length-framed via nested `encProd`, and `spR`
+(`encList encWordSPVOLEReceiverView`) is trailing. -/
+enc_structure encWordLayer2Out : WordLayer2Out where
+  corr : encWordVOLECorr, spS : (encList encWordSPVOLESenderView),
+  spR : (encList encWordSPVOLEReceiverView)
+
 /-- Framed encoding of `(1ⁿ, wBase, α, uBase, vBase)` for `wordSpvoleExec`: `n` (`encUnary`),
 `wBase` (`encBits`), `α` (`encBits`), and `uBase` (`encBits`) are length-framed via nested
 `encProd`, and `vBase` (`encBits`) is trailing. -/
@@ -582,6 +661,7 @@ theorem eval_wordSpvoleExec_eq (F : ExecSPVOLEFamily) (n : ℕ)
 
 attribute [local fun_prop] SPVOLEFamily.poly_wordLevelSums SPVOLEFamily.poly_wordTreeLeaves
   BaseOTFamily.poly_wordCanonMsgs SPVOLEFamily.poly_wordTreeMsgSum SPVOLEFamily.poly_wordSenderOut
+  isPPTOn_rangeMapM RegularRingCode.poly_syndrome RegularRingCode.poly_mulVecBlocks
 
 /-- Uniform strict-PPT certificate for `F.wordSpvoleExec`. -/
 theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
@@ -593,6 +673,54 @@ theorem isPPTOn_wordSpvoleExec {F : ExecSPVOLEFamily} (hF : F.IsEfficient) :
   have := hF.toSPVOLE.ring.bitLen
   have := hF.wordExec
   realize_ppt [wordSpvoleExec]
+
+/-- Word-level `C.blocks n`-tree Layer-2 interactive SPVOLE execution and `C.withBlockDepth F.d`
+compression from a word-encoded Layer-1 base correlation `gCorr` and puncture offsets `αs`. -/
+noncomputable def wordLayer2Run (F : ExecSPVOLEFamily) (C : RegularRingCode F.R) (n : ℕ)
+    (αs : List (List Bool)) (gCorr : WordVOLECorr) : ProbComp WordLayer2Out := do
+  let pOuts ← (List.range (C.blocks n)).mapM fun i => F.wordSpvoleExec n
+    (gCorr.w.getD i []) (αs.getD i []) (gCorr.u.getD i []) (gCorr.v.getD i [])
+  let C' := C.withBlockDepth F.d
+  return ⟨⟨C'.syndrome n αs gCorr.u, C'.mulVecBlocks n (pOuts.map (·.v)), gCorr.delta,
+      C'.mulVecBlocks n (pOuts.map (·.w))⟩,
+    pOuts.map (·.senderView), pOuts.map (·.receiverView)⟩
+
+/-- Distributional agreement of `F.wordLayer2Run C n` with `C.blocks n` parallel `spvoleExec`
+trees compressed by `C.parityCheckMatrixAt n (F.d n)`. -/
+theorem eval_wordLayer2Run_eq (F : ExecSPVOLEFamily) (C : RegularRingCode F.R) (n : ℕ)
+    (αs : List (List Bool)) (gCorr : VOLECorrelation (F.R.Carrier n) (C.blocks n)) :
+    let α := fun i : Fin (C.blocks n) => BitString.ofList (F.d n) (αs.getD i [])
+    let H := C.parityCheckMatrixAt n (F.d n)
+    ProbComp.eval (F.wordLayer2Run C n αs (F.R.encodeVOLECorr n gCorr)) =
+      (ProbComp.eval (OracleComp.pi fun i => spvoleExec (F.toSPVOLEFamily.fixedGen n)
+          (F.toSPVOLEFamily.leafEquiv n) (F.otFam.ot n) (gCorr.w i) (α i) (gCorr.u i)
+          (gCorr.v i))).map fun p =>
+        WordLayer2Out.mk
+          (F.R.encodeVOLECorr n ⟨H *ᵥ regularSparseVec α gCorr.u,
+            H *ᵥ packBlocks (fun i => (p i).v), gCorr.delta,
+            H *ᵥ packBlocks (fun i => (p i).w)⟩)
+          (List.ofFn fun i => F.toSPVOLEFamily.encodeSenderView n (p i).senderView)
+          (List.ofFn fun i => F.toSPVOLEFamily.encodeReceiverView n (p i).receiverView) := by
+  intro α H
+  simp only [wordLayer2Run, ProbComp.eval_bind, ProbComp.eval_pure, BitRingFamily.encodeVOLECorr]
+  rw [Game.eval_mapM_range_eq_pi_map _ _ (F.encodeExecOut n) fun i => by
+        simpa only [α, BitRingFamily.getD_encodeVec, F.R.decodeElem_encodeElem] using
+          F.eval_wordSpvoleExec_eq n (F.R.encodeElem n (gCorr.w i)) (αs.getD i.val [])
+            (F.R.encodeElem n (gCorr.u i)) (F.R.encodeElem n (gCorr.v i)),
+    PMF.bind_map, PMF.map]
+  simp only [List.map_ofFn, Function.comp_def, encodeExecOut, SPVOLEFamily.encodeFieldVec,
+    (C.withBlockDepth F.d).syndrome_of_raw_eq n (F.d n) rfl, F.R.decodeVec_encodeVec,
+    (C.withBlockDepth F.d).mulVecBlocks_eq_mulVec_packBlocks n]
+  rfl
+
+/-- Uniform strict-PPT certificate for `F.wordLayer2Run C`. -/
+theorem isPPTOn_wordLayer2Run {F : ExecSPVOLEFamily} {C : RegularRingCode F.R}
+    (hF : F.IsEfficient) (hC : C.IsEfficient) :
+    IsPPTOn (encProd encUnary (encProd (encList encBits) encWordVOLECorr)) encWordLayer2Out
+      fun (n, αs, gCorr) => F.wordLayer2Run C n αs gCorr := by
+  have := hC.withBlockDepth hF.toSPVOLE.ot.d hF.toSPVOLE.twoPowD
+  have := isPPTOn_wordSpvoleExec hF
+  realize_ppt [wordLayer2Run]
 
 end ExecSPVOLEFamily
 

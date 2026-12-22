@@ -373,10 +373,6 @@ private noncomputable abbrev svReal (F : SilentVOLEFamily) (n : ℕ) :=
 private noncomputable abbrev svIdeal (F : SilentVOLEFamily) (n : ℕ) :=
   fun _ : Fin (D1 F n) => ProbComp.uniform (Fin (T1 F n) → R1 F n)
 
-private theorem getD_encodeVec {R : BitRingFamily} {n k : ℕ} (v : Fin k → R.Carrier n)
-    (i : Fin k) (d : List Bool) : (R.encodeVec n v).getD i.val d = R.encodeElem n (v i) := by
-  simp [BitRingFamily.encodeVec, List.getD_eq_getElem?_getD, i.isLt]
-
 private theorem isPPTOn_natCases {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ℕ → α → ProbComp β} (h0 : IsPPTOn encA encB (f 0))
     (hS : IsPPTOn (encProd encUnary encA) encB fun p => f (p.1 + 1) p.2) :
@@ -468,18 +464,6 @@ private theorem decodeVec_spvole_eq (ws : List (List Bool)) :
       simpa only [BitRingFamily.encodeElem, List.length_ofFn, F.spvole.hbitLen] using
         (congrArg List.length (F.hEnc n 0)).symm]
 
-private def wordLinAdd (k : ℕ) (base vec : List (List Bool)) (Δ : List Bool) : List (List Bool) :=
-  (List.range k).map fun i =>
-    F.spvole.R.wordAdd (n + 1) (base.getD i []) (F.spvole.R.wordMul (n + 1) (vec.getD i []) Δ)
-
-private theorem wordLinAdd_eq (k : ℕ) (base vec : Fin k → R1 F n) (Δ : R1 F n) :
-    wordLinAdd F n k (encV F n base) (encV F n vec) (encE F n Δ) =
-      encV F n fun i => base i + vec i * Δ :=
-  List.ext_getElem (by simp [wordLinAdd, BitRingFamily.encodeVec]) fun i hi _ => by
-    have hi' : i < k := by simpa [wordLinAdd] using hi
-    simp [wordLinAdd, BitRingFamily.encodeVec, BitRingFamily.encodeElem, List.getD_eq_getElem?_getD,
-      hi', F.spvole.R.wordMul_eq, F.spvole.R.wordAdd_eq]
-
 private def encGS (v : GilboaSenderView (D1 F n) (T1 F n) (R1 F n) (F.gilboa.Seed n) (List Bool)) :
     WordGilboaSenderView :=
   ⟨encV F n v.u, F.gilboa.otFam.encodePairs n v.otPairs, v.trOT, encV F n v.v⟩
@@ -523,13 +507,7 @@ end RingTransport
 attribute [local fun_prop] isPPTOn_rangeMapM RegularRingCode.poly_syndrome
   RegularRingCode.poly_mulVecBlocks SPVOLEFamily.poly_wordTreeLeaves
   GilboaVOLEFamily.poly_wordGilboaOTViews BitRingFamily.poly_wordCanonVec
-
-private theorem poly_wordLinAdd {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    ComputableInPolyTime (fun ((n, k), b, v, Δ) => wordLinAdd F n k b v Δ)
-      (encProd (encProd encUnary encUnary) (encProd (encList encBits) (encProd (encList encBits)
-        encBits))) (encList encBits) := by
-  have := hF.spvole.toSPVOLE.ring
-  realize_ppt [wordLinAdd]
+  BitRingFamily.poly_wordLinComb
 
 /-- Distributional equality of `F.wordSilentVoleFsSenderSim` with `F.fsSenderSim`. -/
 theorem eval_wordSilentVoleFsSenderSim_eq (F : SilentVOLEFamily) (n : ℕ) :
@@ -542,7 +520,7 @@ theorem eval_wordSilentVoleFsSenderSim_eq (F : SilentVOLEFamily) (n : ℕ) :
     F.spvole.R.decodeVec_encodeVec, pmf_norm]
   peel_binds α uB gS
   rw [Game.eval_mapM_range_eq_pi_map _ _ ((S2 F).encodeSenderView (n + 1)) fun i => by
-        simp only [encGS, getD_encodeVec]
+        simp only [encGS, BitRingFamily.getD_encodeVec]
         simpa only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, Fin.isLt, ↓reduceDIte,
           Option.getD_some, F.spvole.R.decodeElem_encodeElem] using
           (S2 F).eval_wordSimSPVOLESender_eq (n + 1) (List.ofFn (α i)) (encE F n (uB i))
@@ -564,7 +542,7 @@ theorem eval_wordSilentVoleFsReceiverSim_eq (F : SilentVOLEFamily) (n : ℕ) (Δ
     F.spvole.R.decodeVec_encodeVec, pmf_norm]
   peel_binds wB gR
   rw [Game.eval_mapM_range_eq_pi_map _ _ ((S2 F).encodeReceiverView (n + 1)) fun i => by
-        simpa only [getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
+        simpa only [BitRingFamily.getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
           (S2 F).eval_wordSimSPVOLEReceiver_eq (n + 1) (encE F n (wB i)), PMF.bind_map]
   peel_binds pR
   simp only [encodeReceiverTrace, encGR, List.map_ofFn, Function.comp_def,
@@ -598,50 +576,19 @@ theorem isPPTOn_wordSilentVoleFsReceiverSim {F : SilentVOLEFamily} (hF : F.IsEff
 section LayerWordRuns
 variable (F : SilentVOLEFamily) (n : ℕ)
 
-private noncomputable def wordSVLayer2Run (αs : List (List Bool)) (gCorr : WordVOLECorr) :
-    ProbComp (WordVOLECorr × List WordSPVOLESenderView × List WordSPVOLEReceiverView) := do
-  let pOuts ← (List.range (T1 F n)).mapM fun i => F.spvole.wordSpvoleExec (n + 1)
-    (gCorr.w.getD i []) (αs.getD i []) (gCorr.u.getD i []) (gCorr.v.getD i [])
-  let C' := F.code.withBlockDepth F.spvole.d
-  return (⟨C'.syndrome (n + 1) αs gCorr.u, C'.mulVecBlocks (n + 1) (pOuts.map (·.v)), gCorr.delta,
-      C'.mulVecBlocks (n + 1) (pOuts.map (·.w))⟩,
-    pOuts.map (·.senderView), pOuts.map (·.receiverView))
 private noncomputable def wordSVLayer1OTRun (aux : SVLayer1OTAux) (choices : List Bool)
     (m : List WordMsgPair) (chosen : List (List Bool)) (tr : List Bool) :
     ProbComp (WordVOLECorr × WordSilentVOLESenderTrace × WordSilentVOLEReceiverTrace) := do
   let views := F.gilboa.wordGilboaOTViews n choices aux.uBase m chosen tr
-  let res ← wordSVLayer2Run F n aux.alphas views.1
-  return (res.1, ⟨views.2.1, res.2.1⟩, ⟨views.2.2, res.2.2⟩)
+  let res ← F.spvole.wordLayer2Run F.code (n + 1) aux.alphas views.1
+  return (res.corr, ⟨views.2.1, res.spS⟩, ⟨views.2.2, res.spR⟩)
 private noncomputable def wordSVLayer1PRG1FromBase
     (D : ℕ → WordVOLECorr × WordSilentVOLEReceiverTrace → ProbComp Bool) (j : ℕ)
     (vWord : List (List Bool)) (delta : List Bool) (alphas uBase : List (List Bool)) :
     ProbComp Bool := do
   let h ← F.gilboa.wordGilboaPRGSample n j (F.decomp.wordBits (n + 1) delta) uBase vWord
-  let res ← wordSVLayer2Run F n alphas h.1
-  D n (res.1, ⟨h.2, res.2.2⟩)
-
-private theorem eval_wordSVLayer2Run_eq (αs : List (List Bool))
-    (gCorr : VOLECorrelation (R1 F n) (T1 F n)) :
-    let α := fun i : Fin (T1 F n) => BitString.ofList (D2 F n) (αs.getD i [])
-    ProbComp.eval (wordSVLayer2Run F n αs (F.spvole.R.encodeVOLECorr (n + 1) gCorr)) =
-      (ProbComp.eval (OracleComp.pi fun i => spvoleExec (G2 F n) (L2 F n)
-          (F.spvole.otFam.ot (n + 1)) (gCorr.w i) (α i) (gCorr.u i) (gCorr.v i))).map fun p =>
-        (F.spvole.R.encodeVOLECorr (n + 1) ⟨H1 F n *ᵥ regularSparseVec α gCorr.u,
-            H1 F n *ᵥ packBlocks (fun i => (p i).v), gCorr.delta,
-            H1 F n *ᵥ packBlocks (fun i => (p i).w)⟩,
-          List.ofFn fun i => (S2 F).encodeSenderView (n + 1) (p i).senderView,
-          List.ofFn fun i => (S2 F).encodeReceiverView (n + 1) (p i).receiverView) := by
-  simp only [wordSVLayer2Run, BitRingFamily.encodeVOLECorr, pmf_norm]
-  rw [Game.eval_mapM_range_eq_pi_map _ _ (F.spvole.encodeExecOut (n + 1)) fun i => by
-        simpa only [getD_encodeVec, F.spvole.R.decodeElem_encodeElem] using
-          F.spvole.eval_wordSpvoleExec_eq (n + 1) (encE F n (gCorr.w i)) (αs.getD i.val [])
-            (encE F n (gCorr.u i)) (encE F n (gCorr.v i))]
-  simp only [List.map_ofFn, ExecSPVOLEFamily.encodeExecOut, SPVOLEFamily.encodeFieldVec,
-    (F.code.withBlockDepth F.spvole.d).syndrome_of_raw_eq (n + 1) (D2 F n) rfl,
-    F.spvole.R.decodeVec_encodeVec,
-    (F.code.withBlockDepth F.spvole.d).mulVecBlocks_eq_mulVec_packBlocks (n + 1), pmf_norm,
-    PMF.map]
-  rfl
+  let res ← F.spvole.wordLayer2Run F.code (n + 1) alphas h.1
+  D n (res.corr, ⟨h.2, res.spR⟩)
 
 private theorem eval_wordSVLayer1OTRun_eq (aux : SVLayer1OTAux) (choices : List Bool)
     (m : List WordMsgPair) (chosen : List (List Bool)) (tr : List Bool) :
@@ -666,10 +613,11 @@ private theorem eval_wordSVLayer1OTRun_eq (aux : SVLayer1OTAux) (choices : List 
         (F.gilboa.otFam.decodePairs n m) (F.spvole.R.decodeVec (n + 1) (T1 F n) aux.uBase) :=
     F.decodeVec_spvole_eq n aux.uBase ▸ F.vecRingIso_cw n _ _ _
   simp only [wordSVLayer1OTRun, F.gilboa.wordGilboaOTViews_eq, F.encodeVOLECorr_vecRingIso,
-    ProbComp.eval_bind, eval_wordSVLayer2Run_eq, pmf_norm, ← F.decodeVec_spvole_eq,
-    F.vecRingIso_gilboaComputeV, F.ringIso_toDelta, F.vecRingIso_gilboaComputeW, congrFun hcw,
-    GilboaVOLEFamily.encodeSenderView, GilboaVOLEFamily.encodeReceiverView, encodeSenderTrace,
-    encodeReceiverTrace, ← F.encodeVec_vecRingIso, PMF.map, Function.comp_def]
+    ProbComp.eval_bind, F.spvole.eval_wordLayer2Run_eq F.code (n + 1), pmf_norm,
+    ← F.decodeVec_spvole_eq, F.vecRingIso_gilboaComputeV, F.ringIso_toDelta,
+    F.vecRingIso_gilboaComputeW, congrFun hcw, GilboaVOLEFamily.encodeSenderView,
+    GilboaVOLEFamily.encodeReceiverView, encodeSenderTrace, encodeReceiverTrace,
+    ← F.encodeVec_vecRingIso, PMF.map, Function.comp_def]
 
 private theorem eval_wordSVLayer1PRG1FromBase_eq
     (D : ℕ → WordVOLECorr × WordSilentVOLEReceiverTrace → ProbComp Bool) (j : ℕ)
@@ -700,22 +648,15 @@ private theorem eval_wordSVLayer1PRG1FromBase_eq
                   | exact (F.map_vecRingIso_gilboaG n).symm),
     PMF.piFin_map, PMF.bind_map]
   peel_binds opp
-  simp only [F.encodeVOLECorr_vecRingIso, eval_wordSVLayer2Run_eq, gilboaHybOut,
-    F.vecRingIso_add_mul, congrFun (F.vecRingIso_cw n (fun i => F.gilboa.G n (kAct i)) _ _),
+  simp only [F.encodeVOLECorr_vecRingIso, F.spvole.eval_wordLayer2Run_eq F.code (n + 1),
+    gilboaHybOut, F.vecRingIso_add_mul,
+    congrFun (F.vecRingIso_cw n (fun i => F.gilboa.G n (kAct i)) _ _),
     ← F.decodeVec_spvole_eq, F.spvole.R.decodeVec_encodeVec, F.ringIso_toDelta,
     F.vecRingIso_gilboaComputeW, ← F.encodeVec_vecRingIso, congrFun (ofList_getD_alphas α),
     svL1Recv, svToLayer1RecvDist, GilboaVOLEFamily.encodeReceiverView, typedRecvDist,
     encodeReceiverTrace, pmf_norm]
   rfl
 end LayerWordRuns
-
-private theorem isPPTOn_wordSVLayer2Run {F : SilentVOLEFamily} (hF : F.IsEfficient) :
-    IsPPTOn (encProd encUnary (encProd (encList encBits) encWordVOLECorr))
-      (encProd encWordVOLECorr (encProd (encList encWordSPVOLESenderView)
-        (encList encWordSPVOLEReceiverView))) fun p => wordSVLayer2Run F p.1 p.2.1 p.2.2 := by
-  have := hF.code.withBlockDepth hF.spvole.toSPVOLE.ot.d hF.spvole.toSPVOLE.twoPowD
-  have := ExecSPVOLEFamily.isPPTOn_wordSpvoleExec hF.spvole
-  realize_ppt [wordSVLayer2Run]
 
 private theorem isPPTOn_wordSVLayer1OTRun {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     IsPPTOn (encProd (encProd encUnary (encProd encSVLayer1OTAux encBits))
@@ -724,7 +665,7 @@ private theorem isPPTOn_wordSVLayer1OTRun {F : SilentVOLEFamily} (hF : F.IsEffic
         encWordSilentVOLEReceiverTrace)) fun ((n, aux, δ), m, ch, tr) =>
       wordSVLayer1OTRun F n aux δ m ch tr := by
   have := hF.gilboa
-  have := isPPTOn_wordSVLayer2Run hF
+  have := ExecSPVOLEFamily.isPPTOn_wordLayer2Run hF.spvole hF.code
   realize_ppt [wordSVLayer1OTRun]
 
 /-- Uniform strict-PPT certificate for `F.svWordToLayer1OTSenderDist`. -/
@@ -769,7 +710,7 @@ theorem isPPTOn_svWordToLayer1PRG1Dist {F : SilentVOLEFamily} (hF : F.IsEfficien
   have := hF.spvole.toSPVOLE.ring.wordZero
   have := hF.spvole.toSPVOLE.ot.d
   have := GilboaVOLEFamily.isPPTOn_wordGilboaPRGSample hF.gilboa
-  have := isPPTOn_wordSVLayer2Run hF
+  have := ExecSPVOLEFamily.isPPTOn_wordLayer2Run hF.spvole hF.code
   refine (by realize_ppt [wordSVLayer1PRG1FromBase] : IsPPTOn encWordVecInput encBool fun p => do
       let some j ← ProbComp.sampleUniformInterval (D1 F p.1) p.1 | return false
       if j < D1 F p.1 then do
@@ -800,16 +741,16 @@ theorem isPPTOn_svWordToRingDualLPNDist {F : SilentVOLEFamily} (hF : F.IsEfficie
         let ΔW ← BitString.sampleList (n + 1)
         let simOut ← F.wordSilentVoleFsReceiverSim n ΔW
         let uC := F.spvole.R.wordCanonVec (n + 1) (F.code.length (n + 1)) uVecW
-        D n (⟨uC, wordLinAdd F n (F.code.length (n + 1)) simOut.1 uC ΔW, ΔW, simOut.1⟩, simOut.2))
+        D n (⟨uC, F.spvole.R.wordLinComb true (n + 1) (F.code.length (n + 1)) simOut.1 uC ΔW,
+          ΔW, simOut.1⟩, simOut.2))
       (by realize_ppt) (by
         have := hF.spvole.toSPVOLE.ring
         have := isPPTOn_wordSilentVoleFsReceiverSim hF
-        have := poly_wordLinAdd hF
         realize_ppt)).congr fun | (0, _) => rfl | (n + 1, uVecW) => ?_
   simp only [svWordToRingDualLPNDist, svToRingDualLPNDist, fsReceiverSim, typedRecvDist,
     F.eval_sampleElem_eq, ProbComp.eval_uniform, F.eval_wordSilentVoleFsReceiverSim_eq n,
     F.spvole.R.decodeElem_encodeElem, BitRingFamily.encodeVOLECorr, F.spvole.R.wordCanonVec_eq,
-    wordLinAdd_eq, CharTwo.sub_eq_add, pmf_norm]
+    F.spvole.R.wordLinComb_eq, ↓reduceIte, CharTwo.sub_eq_add, pmf_norm]
 
 /-! ## 4. Layer-1/2/3 Discharge and Asymptotic `F_sVOLE` Security Headlines -/
 
@@ -898,9 +839,9 @@ private noncomputable def senderMultiTreeLayer1 (F : SilentVOLEFamily) :
     (fun n Δ uB => gilboaSenderSim (F.gilboaGen n) (F.gilboa.otFam.simOTS n) uB >>= fun g =>
       pure (g, g.v, fun i => uB i * Δ + g.v i))
     (fun n ΔW uW => F.gilboa.wordGilboaSenderSim n uW >>= fun g =>
-      pure (g, g.v, wordLinAdd F n (T1 F n) g.v uW ΔW))
+      pure (g, g.v, F.spvole.R.wordLinComb true (n + 1) (T1 F n) g.v uW ΔW))
     (fun n _ _ => by simp only [F.eval_wordGilboaSenderSim_spvole n, F.spvole.R.decodeVec_encodeVec,
-      encGS, wordLinAdd_eq, add_comm, pmf_norm])
+      encGS, F.spvole.R.wordLinComb_eq, ↓reduceIte, add_comm, pmf_norm])
     (fun _ _ _ _ hp _ => by
       rcases (by simpa [ProbComp.eval_bind, ProbComp.eval_pure] using hp : ∃ g, _ ∧ _) with
         ⟨_, _, rfl⟩
@@ -915,10 +856,10 @@ private noncomputable def recvMultiTreeLayer1 (F : SilentVOLEFamily) :
         >>= fun g => pure (g, fun i => wB i + uB i * Δ, wB))
     (fun n ΔW uW => ((List.range (T1 F n)).mapM fun _ => BitString.sampleList (n + 1)) >>= fun wW =>
       F.gilboa.wordGilboaReceiverSim n (F.decomp.wordBits (n + 1) ΔW) wW >>= fun g =>
-        pure (g, wordLinAdd F n (T1 F n) wW uW ΔW, wW))
+        pure (g, F.spvole.R.wordLinComb true (n + 1) (T1 F n) wW uW ΔW, wW))
     (fun n _ _ => by simp only [F.eval_sampleVec_eq, ProbComp.eval_uniform,
       F.wordBits_eq_ringBitDecomp, F.eval_wordGilboaReceiverSim_spvole n, BitString.ofList_ofFn,
-      F.spvole.R.decodeVec_encodeVec, encGR, wordLinAdd_eq, pmf_norm])
+      F.spvole.R.decodeVec_encodeVec, encGR, F.spvole.R.wordLinComb_eq, ↓reduceIte, pmf_norm])
     (fun _ Δ uB _ hp i => by
       rcases (by simpa [ProbComp.eval_bind, ProbComp.eval_pure] using hp : ∃ _ _, _ ∧ _) with
         ⟨_, _, _, _, rfl⟩
@@ -927,14 +868,14 @@ private noncomputable def recvMultiTreeLayer1 (F : SilentVOLEFamily) :
 private theorem isEfficient_senderMultiTreeLayer1 {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     F.senderMultiTreeLayer1.IsEfficient :=
   isEfficient_mkSVLayer1 hF (by
+    have := hF.spvole.toSPVOLE.ring
     have := GilboaVOLEFamily.isPPTOn_wordGilboaSenderSim hF.gilboa
-    have := poly_wordLinAdd hF
     realize_ppt)
 private theorem isEfficient_recvMultiTreeLayer1 {F : SilentVOLEFamily} (hF : F.IsEfficient) :
     F.recvMultiTreeLayer1.IsEfficient :=
   isEfficient_mkSVLayer1 hF (by
+    have := hF.spvole.toSPVOLE.ring
     have := GilboaVOLEFamily.isPPTOn_wordGilboaReceiverSim hF.gilboa
-    have := poly_wordLinAdd hF
     realize_ppt)
 
 private noncomputable def liftMultiTreeDist {G V T : Type} (decG : List Bool → G)

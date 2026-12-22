@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Game.PiHybrid
 public import CslibFrontier.Crypto.Protocols.VOLE.Compression
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.ZMod.Basic -- shake: keep
 
 /-!
@@ -30,6 +32,11 @@ Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS
   extractor `bits : F → Fin d → Bool` satisfying `toDelta pow2 (bits x) = x`.
 * **Concrete regular-noise ring dual-LPN games (`ringDualLPNReal`, `ringDualLPNIdeal`):** compares
   `H *ᵥ regularSparseVec α uBase` against a uniform vector in `Fin m → F`.
+* **Shared concrete compression, probability, and correctness helpers
+  (`packBlocks_singlePoint_w_eq`, `packBlocks_singlePoint_v_eq`, `eval_pi_bind_pure`,
+  `advantage_bind_le_tsum_step`, `avg_le_one_of_le_one`, `sum_fin_le`,
+  `spvole_multiTree_compress_fail_le`):** single-point block-compression identities, bounded
+  `PMF`-mixture advantage steps, and the `t`-tree SPVOLE compression failure bound.
 * **Shared Layer-2 multi-tree SPVOLE reductions and bounds (`svSenderTreeReal`, `svSenderTreeSim`,
   `svSenderCompress`, `svToLayer2OTRecvDist`, `svToLayer2PPRFDist`,
   `svSender_multiTree_advantage_le`, `svRecvTreeReal`, `svRecvTreeSim`, `svRecvCompress`,
@@ -56,6 +63,15 @@ Reverse-Gilboa Silent-VOLE ([BoyleCouteauGilboaIshaiKohlScholl2019]; [BoyleCGIKS
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.VOLE.packBlocks_singlePoint_w_eq`,
+  `Cslib.Crypto.Protocols.VOLE.packBlocks_singlePoint_v_eq`,
+  `Cslib.Crypto.Protocols.VOLE.eval_pi_bind_pure`,
+  `Cslib.Crypto.Protocols.VOLE.advantage_bind_le_tsum_step`,
+  `Cslib.Crypto.Protocols.VOLE.avg_le_one_of_le_one`,
+  `Cslib.Crypto.Protocols.VOLE.sum_fin_le`,
+  `Cslib.Crypto.Protocols.VOLE.spvole_multiTree_compress_fail_le`: shared single-point block
+  compression identities, bounded `PMF`-mixture advantage helpers, and Layer-2 multi-tree SPVOLE
+  compression failure-probability bound.
 * `Cslib.Crypto.Protocols.VOLE.svSender_multiTree_advantage_le`,
   `Cslib.Crypto.Protocols.VOLE.svRecv_multiTree_advantage_le`: shared `t`-tree Layer-2 SPVOLE
   concrete security reductions.
@@ -104,6 +120,64 @@ nonempty type `F`. -/
 @[expose] noncomputable def ringDualLPNIdeal {F : Type} [Fintype F] [Nonempty F] (m : ℕ)
     (D : (Fin m → F) → ProbComp Bool) : Game :=
   ProbComp.eval (ProbComp.uniform (Fin m → F) >>= D)
+
+/-- Compressing single-point VOLE `w` tables `(if x = α i then uBase i else 0) * Δ + v i x`
+across `t` blocks equals `(H *ᵥ regularSparseVec α uBase) k * Δ + (H *ᵥ packBlocks v) k`. -/
+theorem packBlocks_singlePoint_w_eq {F : Type} [CommRing F] {m t d : ℕ}
+    (H : Matrix (Fin m) (Fin (t * 2 ^ d)) F) (Δ : F) (α : Fin t → BitString d)
+    (uBase : Fin t → F) (v : Fin t → BitString d → F) :
+    H *ᵥ packBlocks (fun i x => (if x = α i then uBase i else 0) * Δ + v i x) =
+      fun k => (H *ᵥ regularSparseVec α uBase) k * Δ + (H *ᵥ packBlocks v) k :=
+  funext (silentVole_compress_valid H Δ α uBase (fun _ _ => rfl))
+
+/-- Compressing single-point VOLE `v` tables `w i x - (if x = α i then uBase i else 0) * Δ`
+across `t` blocks equals `(H *ᵥ packBlocks w) k - (H *ᵥ regularSparseVec α uBase) k * Δ`. -/
+theorem packBlocks_singlePoint_v_eq {F : Type} [CommRing F] {m t d : ℕ}
+    (H : Matrix (Fin m) (Fin (t * 2 ^ d)) F) (Δ : F) (α : Fin t → BitString d)
+    (uBase : Fin t → F) (w : Fin t → BitString d → F) :
+    H *ᵥ packBlocks (fun i x => w i x - (if x = α i then uBase i else 0) * Δ) =
+      fun k => (H *ᵥ packBlocks w) k - (H *ᵥ regularSparseVec α uBase) k * Δ :=
+  funext fun k => eq_sub_of_add_eq' (silentVole_compress_valid H Δ α uBase
+    (v := fun i x => w i x - (if x = α i then uBase i else 0) * Δ) (w := w) (fun _ _ => by ring)
+    k).symm
+
+/-- Pushforward identity for `OracleComp.pi` post-composed coordinatewise with `pure ∘ g i`. -/
+theorem eval_pi_bind_pure {k : ℕ} {α β : Type}
+    (f : Fin k → ProbComp α) (g : Fin k → α → β) :
+    ProbComp.eval (OracleComp.pi fun i => f i >>= fun a => pure (g i a)) =
+      (ProbComp.eval (OracleComp.pi f)).map fun xs i => g i (xs i) := by
+  simpa only [bind_pure_comp] using ProbComp.eval_pi_map f g
+
+/-- Bounded `PMF`-mixture advantage step in `ℝ≥0`: when every branch advantage is bounded by
+`f a ≤ B`, the mixture advantage is bounded by `∑' a, (p a).toNNReal * f a ≤ B` (certifying
+`Summable` in `ℝ≥0` even over infinite index types `α`). -/
+theorem advantage_bind_le_tsum_step {α : Type*} (p : PMF α) (g₁ g₂ : α → Game)
+    {f : α → ℝ≥0} {B : ℝ≥0}
+    (h : ∀ a, Game.advantage (g₁ a) (g₂ a) ≤ f a ∧ f a ≤ B) :
+    Game.advantage (p.bind g₁) (p.bind g₂) ≤ ∑' a, (p a).toNNReal * f a ∧
+      ∑' a, (p a).toNNReal * f a ≤ B := by
+  have hB : ∑' a, p a * (f a : ℝ≥0∞) ≤ B :=
+    (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).2) _).trans_eq
+      (by rw [ENNReal.tsum_mul_right, p.tsum_coe, one_mul])
+  have hcoe : ((∑' a, (p a).toNNReal * f a : ℝ≥0) : ℝ≥0∞) = ∑' a, p a * (f a : ℝ≥0∞) :=
+    (ENNReal.coe_tsum (by simpa only [Function.comp_def, ENNReal.toNNReal_mul,
+        ENNReal.toNNReal_coe] using
+      ENNReal.summable_toNNReal_of_tsum_ne_top (ne_top_of_le_ne_top ENNReal.coe_ne_top hB))).trans
+      (tsum_congr fun a => by rw [ENNReal.coe_mul, ENNReal.coe_toNNReal (p.apply_ne_top a)])
+  rw [← ENNReal.coe_le_coe, ← ENNReal.coe_le_coe, hcoe]
+  exact ⟨(Game.coe_advantage_bind_le_tsum p g₁ g₂).trans
+    (tsum_le_tsum fun a => mul_le_mul_right (ENNReal.coe_le_coe.mpr (h a).1) _), hB⟩
+
+/-- Finite average of `[0, 1]`-valued `ℝ≥0` quantities is at most `1`. -/
+theorem avg_le_one_of_le_one {α : Type*} [Fintype α] (f : α → ℝ≥0)
+    (hf : ∀ a, f a ≤ 1) : (∑ a : α, f a) / Fintype.card α ≤ 1 :=
+  div_le_one_of_le₀
+    ((Finset.sum_le_card_nsmul Finset.univ f 1 fun a _ => hf a).trans_eq (by simp)) zero_le
+
+/-- Sum of `k` `ℝ≥0` quantities each bounded by `c` is at most `(k : ℝ≥0) * c`. -/
+theorem sum_fin_le {k : ℕ} (f : Fin k → ℝ≥0) (c : ℝ≥0) (hf : ∀ a, f a ≤ c) :
+    ∑ a, f a ≤ (k : ℝ≥0) * c :=
+  (Finset.sum_le_card_nsmul Finset.univ f c fun a _ => hf a).trans_eq (by simp)
 
 end CoreDefinitions
 
@@ -216,6 +290,37 @@ SPVOLE trees into `spvoleToOTSenderDist`. -/
       (svRecvTreeReal G2 leaf ot2 α uBase vBase wBase)
       (svRecvTreeSim G2 leaf simOT2S Δ α uBase wBase)
       (fun xs => D (svRecvCompress G2 leaf H Δ α uBase xs)) j) s
+
+/-- **Shared Layer-2 multi-tree SPVOLE compression correctness bound:** given a valid length-`t`
+base correlation `hwBase : ∀ i, wBase i = uBase i * Δ + vBase i`, compressing `t` independent
+`spvoleExec` trees via `H` violates `VOLECorrelation.Valid` with probability at most
+`t * ot2.failProb`. -/
+theorem spvole_multiTree_compress_fail_le
+    (G2 : PRG.Generator (BitString κ) (BitString (2 * κ))) (leaf : BitString κ → F)
+    (ot2 : BaseOTScheme dPprf (BitString κ) TrS2 TrR2)
+    (H : Matrix (Fin m) (Fin (t * 2 ^ dPprf)) F)
+    {Δ : F} {uBase vBase wBase : Fin t → F} (hwBase : ∀ i, wBase i = uBase i * Δ + vBase i)
+    (α : Fin t → BitString dPprf) :
+    (ProbComp.eval (OracleComp.pi fun i =>
+        spvoleExec G2 leaf ot2 (wBase i) (α i) (uBase i) (vBase i))).toOuterMeasure
+        {pOuts | ¬(VOLECorrelation.mk (H *ᵥ regularSparseVec α uBase)
+          (H *ᵥ packBlocks (fun i => (pOuts i).v)) Δ
+          (H *ᵥ packBlocks (fun i => (pOuts i).w))).Valid} ≤
+      ((t : ℝ≥0) * ot2.failProb : ℝ≥0) := by
+  let f i := spvoleExec G2 leaf ot2 (wBase i) (α i) (uBase i) (vBase i)
+  rw [← PMF.toOuterMeasure_apply_inter_support]
+  refine le_trans (MeasureTheory.measure_mono (t := ⋃ i : Fin t, (fun q : Fin t → _ => q i) ⁻¹'
+      {out | ∃ x, out.w x ≠ out.u x * Δ + out.v x}) fun pOuts ⟨hbad, hmem⟩ => by
+    by_contra hnone
+    simp only [Set.mem_iUnion, Set.mem_preimage, Set.mem_ofPred_eq, not_exists, not_not] at hnone
+    exact hbad (silentVole_compress_valid H Δ α uBase fun i x => by
+      have hi := (ProbComp.mem_support_pi_iff _ _).mp hmem i
+      supp_cases hi [f, spvoleExec] with ⟨_, _, _, hEq⟩
+      simpa only [hEq] using hnone i x)) ((MeasureTheory.measure_iUnion_le _).trans ?_)
+  rw [tsum_fintype]
+  refine (Finset.sum_le_sum (g := fun _ : Fin t => (ot2.failProb : ℝ≥0∞)) fun i _ => by
+    simpa only [← PMF.toOuterMeasure_map_apply, ProbComp.eval_pi_eq_piFin, PMF.piFin_map_eval] using
+      spvoleExec_correct_prob G2 leaf ot2 (hwBase i) (α i)).trans_eq (by simp)
 
 /-- **Shared Layer-2 multi-tree corrupted-sender bound:** over any finite commutative ring `F`
 equipped with a leaf bijection `leafEquiv : BitString κ ≃ F` (forcing `|F| = 2 ^ κ`) and valid
