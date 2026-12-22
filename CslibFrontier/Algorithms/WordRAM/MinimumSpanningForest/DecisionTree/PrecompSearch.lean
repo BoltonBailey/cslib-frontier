@@ -15,12 +15,7 @@ import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.Preco
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTree.PrecompMaskSearch
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.Nat.Choose.Two
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Ring
 
 /-!
 # Word-RAM Optimal Decision-Tree Search and Precomputation (`precomputeDTProg`)
@@ -63,9 +58,7 @@ open Cslib.Query.MinimumSpanningForest
 
 private theorem le_dtPrecompCost_of_exp_le {r0 k x : ℕ} (hr2 : 2 ≤ r0)
     (hk : k ≤ 4 * r0 ^ 4 + 16) (hx : x ≤ 2 ^ (2 ^ k)) : x ≤ dtPrecompCost r0 := by
-  have hnot1 : ¬ (r0 ≤ 1) := by omega
-  dsimp only [dtPrecompCost]
-  simp only [hnot1, ↓reduceIte]
+  simp only [dtPrecompCost, show ¬r0 ≤ 1 by omega, ↓reduceIte]
   exact hx.trans (Nat.pow_le_pow_right (by decide) (Nat.pow_le_pow_right (by decide) hk))
 
 private theorem dtArith_poly_helper {r0 e mE mD P ee s2d T : ℕ}
@@ -75,27 +68,18 @@ private theorem dtArith_poly_helper {r0 e mE mD P ee s2d T : ℕ}
       21 * P ^ 3 ∧
     (mD + 1) * (2 * s2d + 1 + T * (5 + 2 * e + 9 * s2d + ee * (4 + 5 * mD))) ≤
       26 * P ^ 3 * T ∧ r0 * (1 + 2 * r0) + 2 ≤ 4 * P ^ 2 := by
-  have h16P : 16 * P ≤ P ^ 2 := (Nat.mul_le_mul_right P h16).trans_eq (sq P).symm
-  have h16P2 : 16 * P ^ 2 ≤ P ^ 3 := (Nat.mul_le_mul_right (P ^ 2) h16).trans_eq (by ring)
+  have h16P : 16 * P ≤ P ^ 2 := by nlinarith
+  have h16P2 : 16 * P ^ 2 ≤ P ^ 3 := by nlinarith
   have h1 : e * (5 + 2 * r0) ≤ P * (5 + 2 * P) := Nat.mul_le_mul he (by omega)
-  have h2 : ee * (2 + 7 * e + r0 + e * (5 + 2 * r0)) ≤ 2 * P + 13 * P ^ 2 + 2 * P ^ 3 :=
-    (Nat.mul_le_mul hee (by omega : _ ≤ 2 + 8 * P + P * (5 + 2 * P))).trans_eq (by ring)
-  have h3 : e * (1 + 2 * e) ≤ P + 2 * P ^ 2 :=
-    (Nat.mul_le_mul he (by omega : _ ≤ 1 + 2 * P)).trans_eq (by ring)
-  have h4 : ee * (4 + 5 * mD) ≤ 4 * P + 5 * P ^ 2 :=
-    (Nat.mul_le_mul hee (by omega : _ ≤ 4 + 5 * P)).trans_eq (by ring)
-  have hr : r0 * (1 + 2 * r0) ≤ P + 2 * P ^ 2 :=
-    (Nat.mul_le_mul hr0 (by omega : _ ≤ 1 + 2 * P)).trans_eq (by ring)
-  have hm : 5 + 2 * e + 9 * s2d + ee * (4 + 5 * mD) ≤ 10 * P ^ 2 := by omega
+  have h2 : ee * (2 + 7 * e + r0 + e * (5 + 2 * r0)) ≤ P * (2 + 8 * P + P * (5 + 2 * P)) :=
+    Nat.mul_le_mul hee (by omega)
+  have h4 : ee * (4 + 5 * mD) ≤ P * (4 + 5 * P) := Nat.mul_le_mul hee (by omega)
   have hTm : T * (5 + 2 * e + 9 * s2d + ee * (4 + 5 * mD)) ≤ 10 * P ^ 2 * T :=
-    (Nat.mul_le_mul_left T hm).trans_eq (by ring)
-  have h2P : 2 * s2d + 1 ≤ 3 * P ^ 2 * T :=
-    (by omega : 2 * s2d + 1 ≤ 3 * P ^ 2).trans (Nat.le_mul_of_pos_right _ hT)
-  have h5 : 2 * s2d + 1 + T * (5 + 2 * e + 9 * s2d + ee * (4 + 5 * mD)) ≤ 13 * P ^ 2 * T :=
-    (Nat.add_le_add h2P hTm).trans_eq (by ring)
-  have h6 : (mD + 1) * (13 * P ^ 2 * T) ≤ 2 * P * (13 * P ^ 2 * T) :=
-    Nat.mul_le_mul_right _ (by omega)
-  refine ⟨by omega, (Nat.mul_le_mul_left _ h5).trans (h6.trans_eq (by ring)), by omega⟩
+    (Nat.mul_le_mul_left T (by nlinarith : _ ≤ 10 * P ^ 2)).trans_eq (by ring)
+  have h5 : 2 * s2d + 1 + T * (5 + 2 * e + 9 * s2d + ee * (4 + 5 * mD)) ≤ 13 * P ^ 2 * T := by
+    nlinarith [Nat.le_mul_of_pos_right (3 * P ^ 2) hT]
+  refine ⟨by nlinarith, (Nat.mul_le_mul_left _ h5).trans
+    ((Nat.mul_le_mul_right _ (by omega : mD + 1 ≤ 2 * P)).trans_eq (by ring)), by nlinarith⟩
 
 private theorem dtPrecompArithBounds_core {r0 e A B P T : ℕ} (h16 : 16 ≤ A) (hB : B = 2 * A)
     (hP : P = 2 ^ A) (hT : T = 2 ^ (2 ^ B))
@@ -116,27 +100,23 @@ private theorem dtPrecompArithBounds_core {r0 e A B P T : ℕ} (h16 : 16 ≤ A) 
     hp2
   have hP3 : P ^ 3 ≤ 2 ^ (2 * B) := by
     have h2 : P ^ 2 = 2 ^ B := by rw [sq, hP, ← Nat.pow_add, show A + A = B by omega]
-    have h3 : P ≤ 2 ^ B := by wram_omega
-    rw [show P ^ 3 = P ^ 2 * P by ring]
-    exact (Nat.mul_le_mul h2.le h3).trans_eq (by rw [← Nat.pow_add, two_mul])
-  have h1 := (Nat.mul_le_mul_left 21 hP3).trans (Nat.le_mul_of_pos_right _ hT_pos)
-  have h2 := Nat.mul_le_mul_right T (Nat.mul_le_mul_left 26 hP3)
-  have h47_sum : 47 * 2 ^ (2 * B) * T = 21 * 2 ^ (2 * B) * T + 26 * 2 ^ (2 * B) * T := by ring
-  have htot := (Nat.add_le_add hp1 hp2').trans ((Nat.add_le_add h1 h2).trans_eq h47_sum.symm)
+    calc P ^ 3 = P ^ 2 * P := by ring
+      _ ≤ 2 ^ B * 2 ^ B := Nat.mul_le_mul h2.le (by wram_omega)
+      _ = 2 ^ (2 * B) := by rw [← Nat.pow_add, two_mul]
   have h47 : 47 * 2 ^ (2 * B) * T ≤ 2 ^ (2 ^ (B + 11)) := by
     have : 2 ^ (2 * B + 6) = 2 ^ (2 * B) * 64 := by rw [Nat.pow_add]
     have hm := (Nat.mul_le_mul_right T (by omega : 47 * 2 ^ (2 * B) ≤ 2 ^ (2 * B + 6))).trans_eq
       (by rw [hT, Nat.mul_comm, ← Nat.pow_add])
-    have h2 : 2 ^ (B + 11) = 2 ^ B * 2048 := by rw [Nat.pow_add]
+    have : 2 ^ (B + 11) = 2 ^ B * 2048 := by rw [Nat.pow_add]
     exact hm.trans (by wram_omega [Nat.lt_two_pow_self (n := B)])
-  exact ⟨by simpa only [Nat.add_assoc] using htot.trans h47, hp3⟩
+  have h1 : 21 * P ^ 3 ≤ 21 * 2 ^ (2 * B) * T :=
+    (Nat.mul_le_mul_left 21 hP3).trans (Nat.le_mul_of_pos_right _ hT_pos)
+  exact ⟨by nlinarith [hp1, hp2', h1, hP3, h47], hp3⟩
 
 private theorem dtPrecompCost_tot_helper {r0 mE K x : ℕ} (hr2 : 2 ≤ r0)
     (hmE : 2 ^ mE ≤ 2 ^ (r0 ^ 4)) (hKlo : r0 ^ 4 + 1 ≤ K) (hKhi : K ≤ 2 * r0 ^ 4 + 11)
     (hx : x ≤ 2 ^ (2 ^ K)) : x + 2 ^ mE * 2 ^ (2 ^ K) ≤ dtPrecompCost r0 := by
-  have hnot1 : ¬ (r0 ≤ 1) := by omega
-  rw [show dtPrecompCost r0 = 2 ^ (2 ^ (4 * r0 ^ 4 + 16)) by
-    simp only [dtPrecompCost, hnot1, ↓reduceIte]]
+  refine le_dtPrecompCost_of_exp_le hr2 le_rfl ?_
   have h1 : 1 + 2 ^ mE ≤ 2 ^ (r0 ^ 4 + 1) := by wram_omega
   have hmul : (1 + 2 ^ mE) * 2 ^ (2 ^ K) ≤ 2 ^ (2 ^ K + r0 ^ 4 + 1) :=
     (Nat.mul_le_mul_right _ h1).trans_eq (by rw [Nat.mul_comm, ← Nat.pow_add, add_assoc])
@@ -160,62 +140,51 @@ private theorem dtPrecompArithBounds {r0 e : ℕ} (hr2 : 2 ≤ r0) (he : e ≤ r
     (numMasks + wsSz + numMasks * 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) ≤ dtPrecompCost r0) ∧
     (r0 * (1 + 2 * r0) + numMasks * 2 ^ (2 ^ (2 * r0 ^ 4 + 11)) + 2 ≤ dtPrecompCost r0) := by
   dsimp only
-  have hc2 : ∀ n : ℕ, n.choose 2 ≤ n ^ 2 := fun n => by
+  have hc2 (n : ℕ) : n.choose 2 ≤ n ^ 2 := by
     rw [Nat.choose_two_right]
-    exact (Nat.div_le_self _ 2).trans
-      ((Nat.mul_le_mul_left _ (Nat.sub_le _ 1)).trans_eq (sq n).symm)
+    exact (Nat.div_le_self _ 2).trans (by nlinarith [Nat.sub_le n 1])
   have h16 : 16 ≤ r0 ^ 4 := (by decide : 16 ≤ 2 ^ 4).trans (Nat.pow_le_pow_left hr2 4)
-  have h16_P : 16 ≤ 2 ^ (r0 ^ 4) := by wram_omega [show (16 : ℕ) = 2 ^ 4 by decide]
   have hr0_sq : r0 ^ 2 ≤ r0 ^ 4 := Nat.pow_le_pow_right (by omega) (by decide)
-  have hmaxE_pos : 1 ≤ r0.choose 2 := Nat.choose_pos hr2
   have hmaxE_le : r0.choose 2 ≤ r0 ^ 2 := hc2 r0
-  have he_sq_A : e ^ 2 ≤ r0 ^ 4 := (Nat.pow_le_pow_left (he.trans hmaxE_le) 2).trans_eq (by ring)
   have hmaxD_le : (r0.choose 2).choose 2 ≤ r0 ^ 4 :=
     (hc2 _).trans ((Nat.pow_le_pow_left hmaxE_le 2).trans_eq (by ring))
-  have hr0_P : r0 ≤ 2 ^ (r0 ^ 4) :=
-    (Nat.le_self_pow (by decide) r0).trans (hr0_sq.trans Nat.lt_two_pow_self.le)
-  have he_P : e ≤ 2 ^ (r0 ^ 4) := ((he.trans hmaxE_le).trans hr0_sq).trans Nat.lt_two_pow_self.le
-  have hmaxE_P : r0.choose 2 ≤ 2 ^ (r0 ^ 4) := (hmaxE_le.trans hr0_sq).trans Nat.lt_two_pow_self.le
-  have hmaxD_P : (r0.choose 2).choose 2 ≤ 2 ^ (r0 ^ 4) := hmaxD_le.trans Nat.lt_two_pow_self.le
-  have hee_P : e ^ e ≤ 2 ^ (r0 ^ 4) :=
-    ((Nat.pow_le_pow_left Nat.lt_two_pow_self.le e).trans_eq
-      (by rw [← Nat.pow_mul, sq])).trans (Nat.pow_le_pow_right (by decide) he_sq_A)
+  have hP := Nat.lt_two_pow_self (n := r0 ^ 4)
   have h2d_P : 2 ^ (r0.choose 2).choose 2 ≤ 2 ^ (r0 ^ 4) := by wram_omega
   have h2e_P : 2 ^ r0.choose 2 ≤ 2 ^ (r0 ^ 4) := by wram_omega
-  have hsk : (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4)) := by
-    have hb := ((Nat.choose_le_choose 2 he).trans hmaxD_le).trans Nat.lt_two_pow_self.le
+  have hee_P : e ^ e ≤ 2 ^ (r0 ^ 4) :=
+    ((Nat.pow_le_pow_left Nat.lt_two_pow_self.le e).trans_eq
+      (by rw [← Nat.pow_mul, sq])).trans
+      (Nat.pow_le_pow_right (by decide)
+        ((Nat.pow_le_pow_left (he.trans hmaxE_le) 2).trans_eq (by ring)))
+  have hsk : (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4)) :=
     calc (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1)
-        ≤ (2 ^ (r0 ^ 4)) ^ (2 ^ (r0.choose 2).choose 2 - 1) := Nat.pow_le_pow_left hb _
-      _ ≤ (2 ^ (r0 ^ 4)) ^ (2 ^ (r0 ^ 4)) :=
-          Nat.pow_le_pow_right Nat.one_le_two_pow ((Nat.sub_le _ 1).trans h2d_P)
-      _ ≤ 2 ^ (2 ^ (r0 ^ 4) * 2 ^ (r0 ^ 4)) := by
-          rw [← Nat.pow_mul]
-          exact Nat.pow_le_pow_right (by decide)
-            (Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le)
+        ≤ (2 ^ (r0 ^ 4)) ^ (2 ^ (r0 ^ 4)) :=
+          (Nat.pow_le_pow_left (((Nat.choose_le_choose 2 he).trans hmaxD_le).trans hP.le) _).trans
+            (Nat.pow_le_pow_right Nat.one_le_two_pow ((Nat.sub_le _ 1).trans h2d_P))
+      _ ≤ 2 ^ (2 ^ (r0 ^ 4) * 2 ^ (r0 ^ 4)) :=
+          Nat.pow_mul 2 _ _ ▸ Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ hP.le)
       _ = 2 ^ (2 ^ (2 * r0 ^ 4)) := by rw [← Nat.pow_add, two_mul]
-  obtain ⟨hbig, hr0_bd⟩ := dtPrecompArithBounds_core h16 rfl rfl rfl
-    hr0_P he_P hmaxE_P hmaxD_P hee_P h2d_P hsk
+  obtain ⟨hbig, hr0_bd⟩ := dtPrecompArithBounds_core h16 rfl rfl rfl (by nlinarith)
+    (by omega) (by omega) (by omega) hee_P h2d_P hsk
   have h2_5 := Nat.lt_two_pow_self (n := 2 * r0 ^ 4 + 5)
   have h2_11 := Nat.lt_two_pow_self (n := 2 * r0 ^ 4 + 11)
   have h8 : 2 ^ (r0 ^ 4 + 3) = 2 ^ (r0 ^ 4) * 8 := by rw [Nat.pow_add]
   have hfr : e ^ e + (2 + e + 2 * (2 ^ (r0.choose 2).choose 2 - 1) + 2 ^ (r0.choose 2).choose 2) ≤
-      2 ^ (2 ^ (2 * r0 ^ 4 + 5)) := by wram_omega
-  have hns_le : (e.choose 2) ^ (2 ^ (r0.choose 2).choose 2 - 1) + 1 ≤
-      2 ^ (2 ^ (2 * r0 ^ 4 + 11)) := by
-    have : 2 ^ (2 * r0 ^ 4) < 2 ^ (2 * r0 ^ 4 + 11) := by wram_omega
-    wram_omega [hsk]
+      2 ^ (2 ^ (2 * r0 ^ 4 + 5)) := by wram_omega [show r0 ^ 2 ≥ r0 by nlinarith]
   have htot1 := dtPrecompCost_tot_helper hr2 h2e_P (by omega) (by omega)
     (show 2 ^ r0.choose 2 + (9 * r0.choose 2 + 2 * (r0.choose 2).choose 2 +
         3 * 2 ^ (r0.choose 2).choose 2 + r0 + 1) ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) by
       have : 2 ^ (r0 ^ 4) * 32 ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 5)) :=
         (Nat.pow_add 2 (r0 ^ 4) 5).symm.trans_le (Nat.pow_le_pow_right (by decide) (by omega))
-      omega)
+      nlinarith [show r0 ≤ r0 ^ 2 by nlinarith])
   have htot2 := dtPrecompCost_tot_helper hr2 h2e_P (by omega) (by omega)
     (show r0 * (1 + 2 * r0) + 2 ≤ 2 ^ (2 ^ (2 * r0 ^ 4 + 11)) by
       have : 2 ^ (2 * r0 ^ 4 + 2) = 2 ^ (2 * r0 ^ 4) * 4 := by rw [Nat.pow_add]
       have hP2 : (2 ^ (r0 ^ 4)) ^ 2 = 2 ^ (2 * r0 ^ 4) := by rw [← Nat.pow_mul, Nat.mul_comm]
       wram_omega [hP2 ▸ hr0_bd])
-  exact ⟨hfr, by wram_omega, hns_le, hbig, by wram_omega, hmaxE_pos, htot1, by omega⟩
+  exact ⟨hfr, by wram_omega,
+    by wram_omega [hsk, show 2 ^ (2 * r0 ^ 4) < 2 ^ (2 * r0 ^ 4 + 11) by wram_omega],
+    hbig, by wram_omega [h16, hP, h8], Nat.choose_pos hr2, htot1, by omega⟩
 
 /-! ## Section 2: Per-Mask Dispatch and Table Construction Loop -/
 
@@ -243,6 +212,7 @@ private def dtProcessMaskStepSafe (w : ℕ) (x : DTPrecompEnv × ℕ) (s : Memor
   (¬e ≤ 1 → dtFillPowProgSafe w ⟨x.1.bufC.powEArr, e, e⟩ s1 ∧
     dtBuildAndSearchProgSafe w ⟨x.1, x.2, e⟩ s2)
 
+set_option realize.tidy true in
 private theorem realizes_dtProcessMaskStep : Realizes .exact
     dtProcessMaskStep (appendWords dtPrecompEnvWords WordEncoding.encode)
     WordEncoding.encode dtProcessMaskStepSafe (fun _ _ => 0) := by
@@ -251,9 +221,7 @@ private theorem realizes_dtProcessMaskStep : Realizes .exact
     realizes_dtFillPowProg, realizes_dtBuildAndSearchProg]
   all_goals
     obtain ⟨h2, hidx, htb, hdec, htriv, hbig⟩ := h
-    first
-    | exact hdec | exact htriv (by omega)
-    | exact (hbig (by omega)).1 | exact (hbig (by omega)).2 | fits
+    first | exact htriv (by omega) | exact (hbig (by omega)).1 | exact (hbig (by omega)).2 | fits
 
 private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
     {env : DTPrecompEnv} {s : Memory.State}
@@ -271,84 +239,79 @@ private theorem dtProcessMaskStep_spec {w baseFront mask : ℕ}
       Memory.WellFormed w s' ∧
       DTMaskEntryValid env.r0 env.bufA.tableBase mask (optDepth (endsOfMask env.r0 mask)) s' ∧
       s.frontier ≤ s'.mem (env.bufA.tableBase + mask) := by
-  have hr2 := hlay.1
+  intro S
   have hmaxE := hlay.2.1
   have hnm := hlay.2.2.1
   have hmaxD := hlay.2.2.2.1
-  obtain ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, -, hep_pe, -, hep_ws, -⟩ := hlay.edges_bounds
-  obtain ⟨-, -, -, -, -, -, hpe_ws, -, hu_ap, -, -⟩ := hlay.work_bounds
+  have ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, hep_ap, _, _, _, _⟩ := hlay.edges_bounds
+  have ⟨_, _, _, _, _, _, hpe_ws, _, _, _, _⟩ := hlay.work_bounds
+  have hap_pe : env.bufB.allPairA ≤ env.bufC.powEArr := by grind
   have hfit_mE1 : Fits w (env.maxE + 1) := by
     fits [hnm ▸ hfit_nm, Nat.lt_two_pow_self (n := env.maxE)]
-  let dArgs : DTDecodeMaskArgs := ⟨env.bufA.r0PairA, env.bufA.r0PairB, env.bufA.edgeU,
-    env.bufA.edgeV, env.bufA.edgePair, mask, env.maxE⟩
-  have hdec_safe : dtDecodeMaskProgSafe w dArgs s := by
+  have hdec_safe : dtDecodeMaskProgSafe w
+      ⟨env.bufA.r0PairA, env.bufA.r0PairB, env.bufA.edgeU, env.bufA.edgeV, env.bufA.edgePair,
+        mask, env.maxE⟩ s := by
     rw [dtDecodeMaskProgSafe_iff]
-    dsimp only [dArgs]
+    dsimp only
     exact ⟨h2, hfit_mE1, by omega, by omega, by omega, by omega, by omega⟩
-  have hdec_tri := dtDecodeMaskProg_spec hwf hdec_safe hmaxE hpairs_r0
-    (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega)) (.inl (hmaxE ▸ by wram_omega))
-    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
-    (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega)) (.inr (hmaxE ▸ by wram_omega))
+  have hdec_tri := by
+    refine dtDecodeMaskProg_spec hwf hdec_safe hmaxE hpairs_r0 ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    all_goals
+      dsimp only
+      first | exact .inl (by omega) | exact .inr (by omega)
   obtain ⟨e, s1, he_def, hs1_def, hdec_eq, -, hda, hdec_fr, hdec_wf, hdec_arr⟩ := hdec_tri.exists_eq
-  dsimp only [dArgs] at hda hdec_arr
-  have he_le : e ≤ env.maxE := by
-    rw [hda, hmaxE, length_maskEdgePairs]
-    exact (Finset.card_filter_le _ _).trans_eq (Finset.card_range _)
+  dsimp only at hda hdec_arr
+  have he_le : e ≤ env.maxE := by grind
   have h4_le_exp : 4 ≤ 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)) := by
     wram_omega [show (4 : ℕ) = 2 ^ 2 by decide, Nat.lt_two_pow_self (n := 2 * env.r0 ^ 4 + 5)]
-  let S := {a | (env.bufA.edgeU ≤ a ∧ a < baseFront) ∨
-    a = env.bufA.tableBase + mask ∨ s.frontier ≤ a}
   obtain ⟨har_fr, har_ee, har_ns, har_step, har_triv, _, _, _⟩ :=
-    dtPrecompArithBounds hr2 (hmaxE ▸ he_le)
+    dtPrecompArithBounds hlay.1 (hmaxE ▸ he_le)
   rw [← hmaxE, ← hmaxD] at har_fr har_step
   rw [← hmaxE] at har_triv
   by_cases he1 : e ≤ 1
-  · obtain ⟨htr_safe, htr_tri⟩ := dtWriteTrivialEntry_spec (w := w) (r0 := env.r0)
-      (tableBase := env.bufA.tableBase) (mask := mask) (e := e) (edgePair := env.bufA.edgePair)
-      h2 hdec_wf he1 hda (by rw [hdec_fr, ← hmaxE, ← hnm]; omega)
-      (by rw [← hmaxE, ← hnm]; exact hmask)
-      (by omega) (.inl (by rw [← hmaxE, ← hnm]; omega))
-      (by rw [hdec_fr]; fits) (fun j hj => (hdec_arr j hj).2.2)
-    have hopt0 : optDepth (endsOfMask env.r0 mask) = 0 :=
-      optDepth_eq_zero_of_le_one (by rw [← hda]; exact he1) _
-    refine ⟨by dsimp only [dtProcessMaskStepSafe]; exact ⟨h2, by fits, by omega, hdec_safe,
-      fun _ => he_def ▸ hs1_def ▸ htr_safe, fun h => absurd (he_def ▸ he1) h⟩, ?_⟩
+  · obtain ⟨htr_safe, htr_tri⟩ := dtWriteTrivialEntry_spec (tableBase := env.bufA.tableBase)
+      (edgePair := env.bufA.edgePair) h2 hdec_wf he1 hda (hmaxE ▸ hnm ▸ by omega)
+      (hmaxE ▸ hnm ▸ hmask) (by omega) (.inl (hmaxE ▸ hnm ▸ by omega))
+      (hdec_fr.symm ▸ by fits) fun j hj => (hdec_arr j hj).2.2
+    have hopt0 : optDepth (endsOfMask env.r0 mask) = 0 := optDepth_eq_zero_of_le_one (hda ▸ he1) _
+    refine ⟨by
+        dsimp only [dtProcessMaskStepSafe]
+        exact ⟨h2, by fits, by omega, hdec_safe,
+          fun _ => he_def ▸ hs1_def ▸ htr_safe, fun h => absurd (he_def ▸ he1) h⟩,
+      ?_⟩
     obtain ⟨_, s2, -, -, htr_eq, -, hs2_fr, hs2_wf, hs2_ptr, hs2_val⟩ := htr_tri.exists_eq
     clear hdec_tri htr_tri
     dsimp only [dtProcessMaskStep]
     framed_triple [he1]
     · exact ⟨rfl, by omega, by omega, hs2_wf, hopt0 ▸ hs2_val, by rw [hs2_ptr, hdec_fr]⟩
   · have hfit_ee : Fits w (e ^ e + 1) :=
-      hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har_ee)
-    have hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1) := by
-      rw [hmaxD, hmaxE]
-      exact hfit_cost.of_le (le_dtPrecompCost_of_exp_le hr2 (by omega) har_ns)
+      hfit_cost.of_le (le_dtPrecompCost_of_exp_le hlay.1 (by omega) har_ee)
+    have hfit_ns : Fits w ((e.choose 2) ^ (2 ^ env.maxD - 1) + 1) :=
+      hmaxD ▸ hmaxE ▸ hfit_cost.of_le (le_dtPrecompCost_of_exp_le hlay.1 (by omega) har_ns)
     have hfp_safe : dtFillPowProgSafe w ⟨env.bufC.powEArr, e, e⟩ s1 := by
       rw [dtFillPowProgSafe_iff]
       dsimp only
-      exact ⟨h2, by fits, by omega, by fits, by omega⟩
-    have hfp_tri := dtFillPowProg_spec hdec_wf hfp_safe
-    obtain ⟨_, s2, -, hs2_def, hfp_eq, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ := hfp_tri.exists_eq
+      exact ⟨h2, by fits, Nat.le_of_succ_le (Nat.lt_of_not_ge he1), hfit_ee.of_le (Nat.le_succ _),
+        by omega⟩
+    obtain ⟨_, s2, -, hs2_def, hfp_eq, hfp_mod, _, hfp_fr, hfp_wf, hfp_arr⟩ :=
+      (dtFillPowProg_spec hdec_wf hfp_safe).exists_eq
     dsimp only at hfp_mod hfp_fr hfp_arr
-    have hfp_pres_ev : ∀ a < baseFront, a < env.bufC.powEArr → s2.mem a = s1.mem a :=
-      fun a ha1 ha2 => hfp_mod.mem_eq_of_not_mem (by omega) (by region_omega)
-    obtain ⟨hbs_safe, hbs_tri⟩ := dtBuildAndSearchProg_spec (w := w) (baseFront := baseFront)
-      (mask := mask) (e := e) hfp_wf hlay (by rw [hfp_fr, hdec_fr]; exact hbf_lt) (by omega)
-      hda hmask hfit_ns (by rw [hfp_fr, hdec_fr]; fits) hfp_arr
-      (fun j hj => have := (hda ▸ hj).trans_le he_le
-        ⟨(hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).1,
-         (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.1⟩)
-      (fun j hj => have := (hda ▸ hj).trans_le he_le
-        (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.2)
-    refine ⟨by dsimp only [dtProcessMaskStepSafe]; exact ⟨h2, by fits, by omega, hdec_safe,
-      fun h => absurd (he_def ▸ h) he1,
-      fun _ => ⟨he_def ▸ hs1_def ▸ hfp_safe, he_def ▸ hs1_def ▸ hs2_def ▸ hbs_safe⟩⟩, ?_⟩
+    have hfp_pres_ev (a : ℕ) (ha1 : a < baseFront) (ha2 : a < env.bufC.powEArr) :
+        s2.mem a = s1.mem a := hfp_mod.mem_eq_of_not_mem (by omega) (by region_omega)
+    obtain ⟨hbs_safe, hbs_tri⟩ := dtBuildAndSearchProg_spec hfp_wf hlay (by omega) (by omega) hda
+      hmask hfit_ns (hfp_fr.symm ▸ hdec_fr.symm ▸ by fits) hfp_arr
+      (fun j hj => ⟨(hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).1,
+        (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.1⟩)
+      (fun j hj => (hfp_pres_ev _ (by omega) (by omega)).trans (hdec_arr j hj).2.2)
+    refine ⟨by
+        dsimp only [dtProcessMaskStepSafe]
+        exact ⟨h2, by fits, by omega, hdec_safe, fun h => absurd (he_def ▸ h) he1,
+          fun _ => ⟨he_def ▸ hs1_def ▸ hfp_safe, he_def ▸ hs1_def ▸ hs2_def ▸ hbs_safe⟩⟩,
+      ?_⟩
     obtain ⟨_, s3, -, -, hbs_eq, -, hs3_fr, hs3_wf, hs3_val, hs3_ptr, hs3_ge⟩ := hbs_tri.exists_eq
-    clear hdec_tri hfp_tri hbs_tri
+    clear hdec_tri hbs_tri
     dsimp only [dtProcessMaskStep]
     framed_triple [he1]
-    dsimp only [dArgs]
-    wram_omega
 
 private def dtPrecompTrivial (_ : Unit) : Memory.Prog ℕ := do
   let tblBlk ← Memory.allocBlockDirty 1
@@ -362,6 +325,7 @@ private def dtPrecompTrivial (_ : Unit) : Memory.Prog ℕ := do
 private def dtPrecompTrivialSafe (w : ℕ) (_ : Unit) (s : Memory.State) : Prop :=
   Fits w 2 ∧ Fits w (s.frontier + 4)
 
+set_option realize.tidy true in
 private theorem realizes_dtPrecompTrivial : Realizes .exact
     dtPrecompTrivial WordEncoding.encode WordEncoding.encode
     dtPrecompTrivialSafe (fun _ _ => 0) := by
@@ -379,7 +343,7 @@ private theorem dtPrecompTrivial_spec {w r0 : ℕ} {s : Memory.State}
     Memory.FramedTriple w s (dtPrecompTrivial ()) (dtPrecompCost r0) ∅ fun res s' =>
       Memory.WellFormed w s' ∧ s'.frontier ≤ s.frontier + dtPrecompCost r0 ∧
       HoldsDTTable r0 res s'.mem ∧ DTTableInBounds r0 res s'.frontier s'.mem := by
-  have hcost_val : dtPrecompCost r0 = 64 := by simp [dtPrecompCost, hr1]
+  have hcost_val : dtPrecompCost r0 = 64 := by grind
   let tb := s.frontier
   let ep := s.frontier + 1
   have htri : Memory.FramedTriple w s (dtPrecompTrivial ()) 6 (∅ ∪ Set.Ici s.frontier) fun res s' =>
@@ -388,21 +352,18 @@ private theorem dtPrecompTrivial_spec {w r0 : ℕ} {s : Memory.State}
     dsimp only [dtPrecompTrivial]
     framed_walk
     exact ⟨rfl, rfl, by update_simp, by update_simp, by update_simp, by update_simp⟩
-  refine htri.drop_fresh.wellFormed hwf |>.mono (by rw [hcost_val]; omega) ?_
+  refine htri.drop_fresh.wellFormed hwf |>.mono (by omega) ?_
   rintro res s' ⟨⟨rfl, hfr, hptr, hep0, hep1, hep2⟩, hwf'⟩
-  have hmaxE0 : r0.choose 2 = 0 := by
-    match r0 with | 0 | 1 => decide | _ + 2 => omega
-  have hlen0 : (maskEdgePairs r0 0).length = 0 := by
-    rw [length_maskEdgePairs, hmaxE0, Finset.range_zero, Finset.filter_empty, Finset.card_empty]
-  have hopt0 : optDepth (endsOfMask r0 0) = 0 :=
-    optDepth_eq_zero_of_le_one (by rw [hlen0]; exact Nat.zero_le _) _
-  refine ⟨hwf', by rw [hfr, hcost_val]; omega, (holdsDTTable_iff _ _ _).mpr fun mask hm => by
-      rw [show mask = 0 by rw [hmaxE0] at hm; omega]
+  have hmaxE0 : r0.choose 2 = 0 := Nat.choose_eq_zero_of_lt (by omega)
+  have hlen0 : (maskEdgePairs r0 0).length = 0 := by grind
+  have hopt0 : optDepth (endsOfMask r0 0) = 0 := optDepth_eq_zero_of_le_one (by omega) _
+  refine ⟨hwf', by omega, (holdsDTTable_iff _ _ _).mpr fun mask hm => by
+      obtain rfl : mask = 0 := by simpa [hmaxE0] using hm
       simp only [Nat.add_zero, hptr, hep0, hlen0, hep1, hopt0]
       exact ⟨trivial, trivial, fun _ hj => absurd hj (Nat.not_lt_zero _),
         by simpa only [hlen0] using dtMaskEntryValid_empty_leaf (r0 := r0) (mask := 0) hlen0 hep2⟩,
-    (dtTableInBounds_iff _ _ _ _).mpr ⟨by rw [hmaxE0, hfr]; omega, fun mask hm => by
-      rw [show mask = 0 by rw [hmaxE0] at hm; omega]
+    (dtTableInBounds_iff _ _ _ _).mpr ⟨by simp [hmaxE0, tb, hfr], fun mask hm => by
+      obtain rfl : mask = 0 := by simpa [hmaxE0] using hm
       simp only [Nat.add_zero, hptr, hlen0, hep1, hfr]
       omega⟩⟩
 
@@ -445,6 +406,7 @@ private def dtPrecompMainSafe (w r0 : ℕ) (s : Memory.State) : Prop :=
   dtFillAllPairsProgSafe w ⟨env.bufA.r0PairA, env.bufA.r0PairB, r0⟩ s2 ∧
   iterationSafe dtProcessMaskStep dtProcessMaskStepSafe w env numMasks 0 s3
 
+set_option realize.tidy true in
 private theorem realizes_dtPrecompMain : Realizes .exact
     dtPrecompMain WordEncoding.encode WordEncoding.encode dtPrecompMainSafe (fun _ _ => 0) := by
   unfold dtPrecompMain mkDTPrecompEnv
@@ -453,12 +415,16 @@ private theorem realizes_dtPrecompMain : Realizes .exact
     repeat rw [Memory.clientState_allocBlockDirty] at *
     try simp only [Memory.clientResult_allocBlockDirty] at *
     obtain ⟨h2, hr2, hmul1, hnm, hmul2, hml, halloc, hap, hit⟩ := h
+    dsimp only [mkDTPrecompEnv] at hap hit
+    have hmaxE1 : 1 ≤ d * (d - 1) / 2 :=
+      Nat.div_pos (Nat.mul_le_mul hr2 (Nat.sub_le_sub_right hr2 1)) (by omega)
     first
-    | exact hit | exact hap | exact halloc.of_le (Nat.le_add_left _ _)
-    | exact h2 | exact hmul1 | exact hnm | exact hmul2 | exact hml | omega
-    | (have hmaxE1 : 1 ≤ d * (d - 1) / 2 :=
-        Nat.div_pos (Nat.mul_le_mul hr2 (Nat.sub_le_sub_right hr2 1)) (by omega)
-       first | exact hmaxE1 | fits [hmul1, hnm, hmul2, hml, halloc])
+    | exact halloc.of_le (Nat.le_add_left _ _)
+    | exact hmaxE1
+    | exact hap
+    | exact hit
+    | omega
+    | fits
 
 private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
     {s s0 : Memory.State} (h2 : Fits w 2) (hfit : Fits w (s.frontier + dtPrecompCost env.r0))
@@ -475,11 +441,8 @@ private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
       Memory.WellFormed w s4 ∧ s4.frontier ≤ s.frontier + dtPrecompCost env.r0 ∧
       HoldsDTTable env.r0 env.bufA.tableBase s4.mem ∧
       DTTableInBounds env.r0 env.bufA.tableBase s4.frontier s4.mem := by
-  have hmaxE := hlay.2.1
-  have hnm := hlay.2.2.1
-  obtain ⟨htb_r0, hr0a_b, hr0b_u, hu_v, hv_ep, -, -, -, hep_ws, -⟩ := hlay.edges_bounds
+  intro S
   have hfit_cost : Fits w (dtPrecompCost env.r0) := by fits
-  let S : Set ℕ := {a | s.frontier ≤ a}
   let inv (k st : ℕ) (t : Memory.State) : Prop := st = k ∧ s0.frontier ≤ t.frontier ∧
     t.frontier ≤ s0.frontier + k * 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)) ∧ Memory.WellFormed w t ∧
     HoldsAllPairs env.r0 env.bufA.r0PairA env.bufA.r0PairB t.mem ∧
@@ -492,43 +455,37 @@ private theorem dtPrecompMain_loop_spec {w baseFront : ℕ} {env : DTPrecompEnv}
     intro k hk st t ⟨hst_eq, ht_ge, ht_le, hwt, hpairs_t, hprev_m⟩ _
     subst st
     have hfit_step : Fits w (t.frontier + 2 ^ (2 ^ (2 * env.r0 ^ 4 + 5))) := by
-      have := Nat.mul_le_mul_right (2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)))
-        (by omega : k + 1 ≤ env.numMasks)
-      rw [Nat.add_mul, Nat.one_mul] at this
+      have := Nat.add_mul k 1 (2 ^ (2 ^ (2 * env.r0 ^ 4 + 5))) ▸
+        Nat.mul_le_mul_right (2 ^ (2 ^ (2 * env.r0 ^ 4 + 5))) (by omega : k + 1 ≤ env.numMasks)
       fits
-    obtain ⟨hpm_safe, hpm_tri⟩ := dtProcessMaskStep_spec (w := w) (baseFront := baseFront)
-      (mask := k) h2 hwt hlay (hbf_le ▸ ht_ge) hk hfit_nm hfit_cost hfit_step hpairs_t
+    obtain ⟨hpm_safe, hpm_tri⟩ := dtProcessMaskStep_spec h2 hwt hlay (hbf_le ▸ ht_ge) hk hfit_nm
+      hfit_cost hfit_step hpairs_t
     let St := {a | (env.bufA.edgeU ≤ a ∧ a < baseFront) ∨
       a = env.bufA.tableBase + k ∨ t.frontier ≤ a}
-    refine ⟨hpm_safe, hpm_tri.weaken (fun a ha => by region_omega)
+    refine ⟨hpm_safe, hpm_tri.weaken (fun a ha => by grind)
       fun a' t' ⟨hpm_res, hpm_fr_ge, hpm_fr_le, hpm_wf, hpm_val, hpm_ptr⟩ hpm_mod => ?_⟩
-    have ht'_pres : ∀ a < t.frontier, a ∉ St → t'.mem a = t.mem a :=
-      fun a ha haS => hpm_mod.mem_eq_of_not_mem ha haS
-    refine ⟨hpm_res, ht_ge.trans hpm_fr_ge, by rw [Nat.add_mul, Nat.one_mul]; omega, hpm_wf,
-      fun pk hpk =>
-        ⟨(ht'_pres _ (by omega) (by region_omega)).trans (hpairs_t pk hpk).1,
-         (ht'_pres _ (by omega) (by region_omega)).trans (hpairs_t pk hpk).2⟩,
+    have ht'_pres {a} (ha : a < t.frontier) (haS : a ∉ St) : t'.mem a = t.mem a :=
+      hpm_mod.mem_eq_of_not_mem ha haS
+    refine ⟨hpm_res, ht_ge.trans hpm_fr_ge,
+      by grind [Nat.add_mul k 1 (2 ^ (2 ^ (2 * env.r0 ^ 4 + 5)))], hpm_wf,
+      fun pk hpk => ⟨(ht'_pres (by grind) (by grind)).trans (hpairs_t pk hpk).1,
+        (ht'_pres (by grind) (by grind)).trans (hpairs_t pk hpk).2⟩,
       fun m hm => if hmk : m < k then by
           obtain ⟨hm_v, hm_lt, hm_p⟩ := hprev_m m hmk
-          have hptr_eq := ht'_pres (env.bufA.tableBase + m) (by omega) (by region_omega)
+          have hptr_eq := ht'_pres (a := env.bufA.tableBase + m) (by grind) (by grind)
           exact ⟨dtMaskEntryValid_preserve hm_v hpm_fr_ge hptr_eq fun a _ ha2 =>
-            ht'_pres a ha2 (by region_omega), hm_lt, hptr_eq.symm ▸ hm_p⟩
-        else by
-          have hme : m = k := by omega
-          subst hme
-          exact ⟨hpm_val, by omega, ht_ge.trans hpm_ptr⟩⟩
+            ht'_pres ha2 (by grind), hm_lt, hptr_eq.symm ▸ hm_p⟩
+        else (show m = k by omega) ▸ ⟨hpm_val, by grind, ht_ge.trans hpm_ptr⟩⟩
   obtain ⟨hpm_safe, hloop⟩ := Memory.FramedTriple.iterate (a₀ := 0) (Q := inv env.numMasks) inv
     ⟨rfl, le_rfl, by simp, hwf0, hpairs0, fun _ hm => absurd hm (Nat.not_lt_zero _)⟩ hstep
     fun _ _ h _ => h
-  refine ⟨hpm_safe, hloop.mono (Nat.mul_comm _ _).le fun _ _ ie => ⟨ie.2.2.2.1,
+  exact ⟨hpm_safe, hloop.mono (Nat.mul_comm _ _).le fun _ _ ie => ⟨ie.2.2.2.1,
     ie.2.2.1.trans hfr_add, (holdsDTTable_iff _ _ _).mpr fun mask hm => by
-      obtain ⟨he_v, hd_v, hp_v, hT, _⟩ := (ie.2.2.2.2.2 mask (by rw [hnm, hmaxE]; exact hm)).1
-      dsimp only
-      rw [hd_v]
-      exact ⟨he_v, rfl, hp_v, hT⟩,
-    (dtTableInBounds_iff _ _ _ _).mpr ⟨by have := ie.2.1; rw [← hmaxE, ← hnm]; omega,
-      fun mask hm => let ⟨_, hd_v, _, _, hb⟩ := (ie.2.2.2.2.2 mask (by rw [hnm, hmaxE]; exact hm)).1
-        by dsimp only; rw [hd_v]; exact hb⟩⟩⟩
+      obtain ⟨he_v, hd_v, hp_v, hT, _⟩ := (ie.2.2.2.2.2 mask (by grind)).1
+      exact ⟨he_v, hd_v, hp_v, hd_v ▸ hT⟩,
+    (dtTableInBounds_iff _ _ _ _).mpr ⟨by grind, fun mask hm => by
+      obtain ⟨_, hd_v, _, _, hb⟩ := (ie.2.2.2.2.2 mask (by grind)).1
+      simpa only [hd_v] using hb⟩⟩⟩
 
 private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hr2 : 2 ≤ r0) (hfit : Fits w (s.frontier + dtPrecompCost r0)) :
@@ -536,18 +493,14 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
     Memory.FramedTriple w s (dtPrecompMain r0) (dtPrecompCost r0) ∅ fun res s' =>
       Memory.WellFormed w s' ∧ s'.frontier ≤ s.frontier + dtPrecompCost r0 ∧
       HoldsDTTable r0 res s'.mem ∧ DTTableInBounds r0 res s'.frontier s'.mem := by
-  have h2 : Fits w 2 := by fits [dtPrecompCost_ge_64 r0]
-  have hmaxE_eq := (Nat.choose_two_right r0).symm
+  have h2 : Fits w 2 := by fits [show 64 ≤ dtPrecompCost r0 by grind]
   let maxE := r0.choose 2
   let numMasks := 2 ^ maxE
   let maxD := maxE.choose 2
   let maxLeaves := 2 ^ maxD
   let wsSz := 9 * maxE + 2 * maxD + 3 * maxLeaves + r0 + 1
-  have hmaxE1 : 1 ≤ r0.choose 2 := Nat.choose_pos hr2
-  have har := dtPrecompArithBounds (r0 := r0) (e := maxE) hr2 le_rfl
-  have har_tot_fr := har.2.2.2.2.2.2.1
-  have har_tot_cost := har.2.2.2.2.2.2.2
-  clear har
+  obtain ⟨_, _, _, _, _, _, har_tot_fr, har_tot_cost⟩ :=
+    dtPrecompArithBounds (r0 := r0) (e := maxE) hr2 le_rfl
   have hfit_alloc : Fits w (s.frontier + numMasks + wsSz) := by wram_omega
   let env := mkDTPrecompEnv r0 maxE numMasks maxD maxLeaves s.frontier (s.frontier + numMasks)
   have hlay : DTEnvLayout env (s.frontier + numMasks + wsSz) := dtEnvLayout_mkDTPrecompEnv hr2
@@ -555,35 +508,33 @@ private theorem dtPrecompMain_spec {w r0 : ℕ} {s : Memory.State}
       s.frontier + dtPrecompCost r0 := by wram_omega
   have hfit_nm : Fits w numMasks := by wram_omega
   let s2 : Memory.State := ⟨s.mem, s.frontier + numMasks + wsSz⟩
-  have hap_safe : dtFillAllPairsProgSafe w ⟨env.bufA.r0PairA, env.bufA.r0PairB, r0⟩ s2 := by
-    rw [dtFillAllPairsProgSafe_iff]
-    dsimp only [env, mkDTPrecompEnv]
-    exact ⟨h2, by wram_omega, by wram_omega, fun _ => by wram_omega, by wram_omega, by wram_omega,
-      .inl (by omega)⟩
-  have hap_tri := dtFillAllPairsProg_spec (s := s2) ⟨hfit_alloc, hwf.mem_fits⟩ hap_safe
-  obtain ⟨_, s3, -, hs3_def, hap_eq, -, -, hfp_fr, hfp_wf, hfp_arr⟩ := hap_tri.exists_eq
+  have hap_safe : dtFillAllPairsProgSafe w ⟨env.bufA.r0PairA, env.bufA.r0PairB, r0⟩ s2 :=
+    (dtFillAllPairsProgSafe_iff _ _ _).mpr
+      ⟨h2, by wram_omega, by wram_omega, fun _ => by grind, by grind, by grind, .inl (by grind)⟩
+  obtain ⟨_, s3, -, hs3_def, hap_eq, -, -, hfp_fr, hfp_wf, hfp_arr⟩ :=
+    (dtFillAllPairsProg_spec (s := s2) ⟨hfit_alloc, hwf.mem_fits⟩ hap_safe).exists_eq
   obtain ⟨hloop_safe, hloop_tri⟩ := dtPrecompMain_loop_spec (s := s) (s0 := s3) h2 hfit hlay rfl
-    hfp_fr (by dsimp only [env]; rw [hfp_fr]; exact hfr_add) hfit_nm hfp_wf hfp_arr
+    hfp_fr (hfp_fr.symm ▸ hfr_add) hfit_nm hfp_wf hfp_arr
   obtain ⟨_, s4, -, -, hloop_eq, -, hs4_wf, hs4_fr, hs4_tab, hs4_bnd⟩ := hloop_tri.exists_eq
-  clear hap_tri hloop_tri
-  have hfit_alloc1 : Fits w (s.frontier + numMasks) := by fits
+  clear hloop_tri
   have hshift_eq : ∀ n, 1 <<< n = 2 ^ n := fun n => by rw [Nat.shiftLeft_eq, Nat.one_mul]
-  refine ⟨by dsimp only [dtPrecompMainSafe]; simp only [← Nat.choose_two_right, hshift_eq]; exact
-      ⟨h2, hr2, by rw [← Nat.two_mul_choose_two r0]; wram_omega, hfit_nm,
-        by rw [← Nat.two_mul_choose_two (r0.choose 2)]; wram_omega, by wram_omega,
-        hfit_alloc, hap_safe, hs3_def ▸ hloop_safe⟩,
-    Memory.FramedTriple.drop_fresh (S := ∅) (by
-      have hcost_le : r0 * (1 + 2 * r0) + (env.numMasks * 2 ^ (2 ^ (2 * env.r0 ^ 4 + 11)) + 0) +
-          1 + 1 ≤ dtPrecompCost r0 := by
-        dsimp only [env, mkDTPrecompEnv]
-        wram_omega
-      dsimp only [dtPrecompMain, dtRunPrecompLoop]
+  refine ⟨by
+      dsimp only [dtPrecompMainSafe]
       simp only [← Nat.choose_two_right, hshift_eq]
-      refine (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc1
-        (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc ?_)).mono (by omega) fun _ _ h => h
-      framed_triple
-      dsimp only [env, mkDTPrecompEnv]
-      region_omega)⟩
+      exact ⟨h2, hr2, Nat.two_mul_choose_two r0 ▸ by wram_omega, hfit_nm,
+        Nat.two_mul_choose_two (r0.choose 2) ▸ by wram_omega, by wram_omega, hfit_alloc,
+        hap_safe, hs3_def ▸ hloop_safe⟩,
+    Memory.FramedTriple.drop_fresh (S := ∅) ?_⟩
+  have hcost_le : r0 * (1 + 2 * r0) + (env.numMasks * 2 ^ (2 ^ (2 * env.r0 ^ 4 + 11)) + 0) +
+      1 + 1 ≤ dtPrecompCost r0 := by
+    dsimp only [env, mkDTPrecompEnv, numMasks, maxE]
+    omega
+  dsimp only [dtPrecompMain, dtRunPrecompLoop]
+  simp only [← Nat.choose_two_right, hshift_eq]
+  refine (Memory.FramedTriple.allocBlockDirty_bind (by fits)
+    (Memory.FramedTriple.allocBlockDirty_bind hfit_alloc ?_)).mono (by omega) fun _ _ h => h
+  framed_triple
+  grind
 
 /-! ## Section 3: Public `precomputeDTProg` Entry Point and Specifications -/
 
@@ -607,7 +558,7 @@ private theorem realizes_precomputeDTProg_raw : Realizes .exact
     (fun _ _ => 0) := by
   unfold precomputeDTProg
   realize [realizes_dtPrecompTrivial, realizes_dtPrecompMain]
-  all_goals split_ifs at h <;> first | exact h | omega | (obtain ⟨h2, _⟩ := h; fits)
+  all_goals split_ifs at h <;> first | exact h | omega | fits [h.1]
 
 /-- Framed specification for `precomputeDTProg`: computes a `HoldsDTTable` and `DTTableInBounds`
 table in `dtPrecompCost r0` time and frontier space without modifying existing memory below
@@ -627,11 +578,8 @@ theorem realizes_precomputeDTProg : Realizes .exact
     precomputeDTProgSafe (fun _ _ => 0) := by
   refine realizes_precomputeDTProg_raw.consequence (fun w r0 s _ hwf hs => ?_) (fun _ _ => le_rfl)
   by_cases hr1 : r0 ≤ 1 <;> simp only [hr1, ↓reduceIte]
-  · rw [precomputeDTProgSafe_iff] at hs
-    have hfit4 : Fits w (s.frontier + 4) := by
-      have : dtPrecompCost r0 = 64 := by simp [dtPrecompCost, hr1]
-      fits
-    exact ⟨by fits, hfit4⟩
+  · have hs' : Fits w (s.frontier + 64) := by simpa [precomputeDTProgSafe_iff, hr1] using hs
+    exact ⟨by fits, by fits⟩
   · exact (dtPrecompMain_spec hwf (by omega) hs).1
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

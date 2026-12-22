@@ -12,9 +12,6 @@ import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.Compactio
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.ForRangeFold
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Foundations.Data.Nat.Choose.Two
-import CslibFrontier.Tactic.Fits
-import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -237,18 +234,17 @@ private theorem realizes_dtBatchSumLoop : Realizes .exact
         rcases hv with ⟨h1, _⟩
         dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1
         fits [hmem.frontier_fits])
-    fun _ _ => by rw [dtBatchSumBody, memoryCost_bind']; exact Nat.le_add_right 1 _
+    fun _ _ => memoryCost_bind' .. ▸ Nat.le_add_right 1 _
 
 private def dtFillConst (p : ℕ × ℕ) : Memory.Prog Unit :=
   fillConstProg (Prod.fst p) (Prod.snd p) (Prod.snd p)
 
+set_option realize.tidy true in
 private theorem realizes_dtFillConst : Realizes .exact
     dtFillConst WordEncoding.encode WordEncoding.encode
     (fun w p s => Fits w 16 ∧ Prod.fst p + Prod.snd p ≤ s.frontier) (fun _ _ => 0) := by
   unfold dtFillConst
   realize [realizes_fillConstProg]
-  obtain ⟨_, hb⟩ := h
-  exact hb
 
 private def dtMapVertex (d : DTMapVertArgs) : Memory.Prog (ℕ × ℕ) := do
   let cur ← Memory.read (d.vertMap + d.u)
@@ -267,15 +263,16 @@ private theorem realizes_dtMapVertex : Realizes .exact
     dtMapVertex (WordEncoding.encode (α := DTMapVertArgs)) (WordEncoding.encode (α := ℕ × ℕ))
     dtMapVertexSafe (fun _ _ => 0) := by
   unfold dtMapVertex
-  realize
+  realize with hv'
   all_goals
-    obtain ⟨h16, hv1, hv⟩ := h
-    dsimp only [dtMapVertex, StateTransitionSpec.clientHistory] at hv
-    by_cases h0 : s.mem (d.vertMap + d.u) = d.n <;>
-      simp only [h0, ↓reduceIte, StateTransitionSpec.runClient_lift_bind',
-        StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.read,
-        Memory.write, Memory.step_read, Memory.step_write, Memory.valid] at hv <;>
-      fits
+    obtain ⟨h16, hv1, _⟩ := h
+    rcases hv' with ⟨h1, hv'⟩
+    dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1
+    try simp only [PFunctor.FreeM.pure_bind, hc, ↓reduceIte,
+      StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
+      StateTransitionSpec.stepFn, Memory.write, Memory.step_read, Memory.step_write,
+      Memory.valid] at hv'
+    fits [hmem.frontier_fits]
 
 private def dtWriteCompEdge (d : DTWriteCompArgs) : Memory.Prog Unit := do
   let wt ← Memory.read (d.edgeBase + 4 * d.idx + 2)
@@ -293,14 +290,13 @@ private theorem realizes_dtWriteCompEdge : Realizes .exact
     dtWriteCompEdge (WordEncoding.encode (α := DTWriteCompArgs)) (WordEncoding.encode (α := Unit))
     dtWriteCompEdgeSafe (fun _ _ => 0) := by
   unfold dtWriteCompEdge
-  realize
+  realize with hv'
   all_goals
-    obtain ⟨h16, hv⟩ := h
-    dsimp only [dtWriteCompEdge, StateTransitionSpec.clientHistory] at hv
-    simp only [StateTransitionSpec.runClient_lift_bind', StateTransitionSpec.validHistory_cons,
-      StateTransitionSpec.stepFn, Memory.read, Memory.write, Memory.step_read, Memory.step_write,
-      Memory.valid] at hv
-    fits
+    obtain ⟨h16, _⟩ := h
+    rcases hv' with ⟨h1, h2, ⟨h3, _⟩, ⟨h4, _⟩, ⟨h5, _⟩, ⟨h6, _⟩, _⟩
+    dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write,
+      Memory.valid] at h1 h2 h3 h4 h5 h6
+    fits [hmem.frontier_fits]
 
 private def dtCompactEdgeBody : (DTCompactEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, k), acc) => do
@@ -336,11 +332,12 @@ private theorem realizes_dtCompactEdgeLoop : Realizes .exact
       realize [realizes_dtMapVertex, realizes_dtWriteCompEdge] with hv
       all_goals
         rcases d with ⟨⟨env, k⟩, acc⟩
+        dsimp only at ⊢
         obtain ⟨h16, hm1, hm2, hwr⟩ := h
         rcases hv with ⟨h1, h2, _⟩
         dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2
-        first | exact hm1 | exact hm2 | exact hwr | (dsimp only; fits [hmem.frontier_fits]))
-    fun ((env, k), acc) _ => by rw [dtCompactEdgeBody, memoryCost_bind']; exact Nat.le_add_right 1 _
+        first | exact hm1 | exact hm2 | exact hwr | fits [hmem.frontier_fits])
+    fun ((env, k), acc) _ => memoryCost_bind' .. ▸ Nat.le_add_right 1 _
 
 private def dtResetVertMapBody (x : DTResetEnv × ℕ) : Memory.Prog Unit := do
   let env := Prod.fst x
@@ -359,7 +356,7 @@ private theorem realizes_dtResetVertMapLoop : Realizes .exact
         rcases hv with ⟨h1, ⟨h2, _⟩, _⟩
         dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid] at h1 h2
         fits [hmem.frontier_fits])
-    (fun _ _ => by rw [dtResetVertMapBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    (fun _ _ => memoryCost_bind' .. ▸ Nat.le_add_right 1 _)
     fun _ _ _ _ _ h16 _ _ _ => h16
 
 private def dtLiftOutBody (x : DTLiftEnv × ℕ) : Memory.Prog Unit := do
@@ -384,7 +381,7 @@ private theorem realizes_dtLiftOutLoop : Realizes .exact
         dsimp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.step_write,
           Memory.valid] at h1 h2 h3 h4 h5 h6
         fits [hmem.frontier_fits])
-    (fun _ _ => by rw [dtLiftOutBody, memoryCost_bind']; exact Nat.le_add_right 1 _)
+    (fun _ _ => memoryCost_bind' .. ▸ Nat.le_add_right 1 _)
     fun _ _ _ _ _ h16 _ _ _ => h16
 
 private def dtBatchEvalAndLift (d : DTLiftEvalArgs) : Memory.Prog (ℕ × ℕ) := do
@@ -401,17 +398,13 @@ private def dtBatchEvalAndLiftSafe (w : ℕ) (d : DTLiftEvalArgs) (s : Memory.St
   Fits w (d.compIdx + 1) ∧ Fits w (d.outCnt + delta) ∧
   evalDecisionTreeWithSlotMapProgSafe w q s
 
+set_option realize.tidy true in
 private theorem realizes_dtBatchEvalAndLift : Realizes .exact
     dtBatchEvalAndLift (WordEncoding.encode (α := DTLiftEvalArgs))
     (WordEncoding.encode (α := ℕ × ℕ))
     dtBatchEvalAndLiftSafe (fun _ _ => 0) := by
   unfold dtBatchEvalAndLift
   realize [realizes_evalDecisionTreeWithSlotMapProg, realizes_dtLiftOutLoop]
-  all_goals
-    obtain ⟨h16, hob, hci, hoc, hdt⟩ := h
-    first
-    | exact hdt
-    | fits
 
 private def dtBatchCompStep (x : DTBatchEnv × ℕ × ℕ) : Memory.Prog (ℕ × ℕ) := do
   let env := Prod.fst x
@@ -446,6 +439,7 @@ private def dtBatchCompStepSafe (w : ℕ) (x : DTBatchEnv × ℕ × ℕ)
   dtBatchEvalAndLiftSafe w ⟨env.tableBase, vCount, m, compEdges, env.outBase, env.activeVerts,
     env.slotMap, Prod.fst st, Prod.snd st⟩ s3
 
+set_option realize.tidy true in
 private theorem realizes_dtBatchCompStep : Realizes .exact
     dtBatchCompStep
     (appendWords (WordEncoding.encode (α := DTBatchEnv))
@@ -456,10 +450,7 @@ private theorem realizes_dtBatchCompStep : Realizes .exact
   realize [realizes_dtCompactEdgeLoop, realizes_dtResetVertMapLoop, realizes_dtBatchEvalAndLift]
   all_goals
     obtain ⟨h16, hlt, h4m, hs1, hc, hev⟩ := h
-    first
-    | exact hc
-    | exact hev
-    | fits
+    fits
 
 /-- Batch evaluates the precomputed optimal decision tree on `k` uncompacted simple components
 `C_0..C_{k-1}` in `Fin n` (each with `≤ r0` active vertices), sharing one `O(n)`-initialized
@@ -499,6 +490,7 @@ def evalDecisionTreeBatchProgSafe (w : ℕ) (d : DTBatchArgs) (s : Memory.State)
     ⟨d.tableBase, d.numVerts, d.compMetaBase, vertMap, activeVerts, slotMap, outBase⟩
     d.numComps (0, 0) s5
 
+set_option realize.tidy true in
 /-- Uniform `Realizes .exact` certificate for `evalDecisionTreeBatchProg` with `work = 0`. -/
 theorem realizes_evalDecisionTreeBatchProg : Realizes .exact
     evalDecisionTreeBatchProg (WordEncoding.encode (α := DTBatchArgs))
@@ -509,11 +501,6 @@ theorem realizes_evalDecisionTreeBatchProg : Realizes .exact
   all_goals
     obtain ⟨h16, h4m, hmul, hme, hs1, hvm, hs3, hs5, hsum, hcomp⟩ := h
     first
-    | exact hsum
-    | exact h16
-    | exact le_rfl
-    | exact iterationSafe_imp hcomp (fun _ => rfl) (fun _ _ hs => hs)
-    | decide
     | omega
     | fits
 
@@ -543,16 +530,15 @@ private theorem forRangeFold_dtBatchSum_spec {w compMetaBase n : ℕ}
   intro prog
   refine (forRangeFoldProg_framed (c := 1)
     (fun k acc t => acc = ((Cs.take k).map List.length).sum ∧ t = s) ⟨rfl, rfl⟩
-    (fun k hk acc t ⟨hacc, ht⟩ _ => ?_) fun _ _ ⟨hacc, ht⟩ _ => ⟨by simpa using hacc, ht⟩).imp_right
-    fun h => h.mono (by omega) fun _ _ => id
-  subst hacc ht
-  obtain ⟨hsum_k1, hsum_le⟩ := list_map_take_sum_add Cs List.length hk
-  have hm_val := (hmeta k hk).2
-  refine ⟨⟨h16, by dsimp only; rw [hm_val]; fits⟩, ?_⟩
-  dsimp only [dtBatchSumBody]
-  framed_walk
-  rw [hm_val, hsum_k1]
-  exact ⟨rfl, rfl⟩
+    (fun k hk acc t ⟨hacc, ht⟩ _ => by
+      subst hacc ht
+      obtain ⟨hsum_k1, hsum_le⟩ := list_map_take_sum_add Cs List.length hk
+      refine ⟨⟨h16, (hmeta k hk).2.symm ▸ by fits⟩, ?_⟩
+      dsimp only [dtBatchSumBody]
+      framed_walk [(hmeta k hk).2]
+      exact ⟨hsum_k1.symm, rfl⟩)
+    fun _ _ ⟨hacc, ht⟩ _ => ⟨by simpa using hacc, ht⟩).imp_right fun h =>
+      h.mono (by omega) fun _ _ => id
 
 private structure VertMapInv (vertMap activeVerts n : ℕ) (active : List ℕ) (mem : ℕ → ℕ) :
     Prop where
@@ -628,32 +614,23 @@ private theorem dtMapVertex_spec {w vertMap activeVerts n r0 u vc : ℕ}
       List.prefix_rfl, rfl, hlen_le_r0, ht, htu, hinv, hactive_V⟩
   rw [hinv.vert_out u hu hu_mem]
   refine .ite (fun _ => ?_) fun hne => absurd rfl hne
-  -- A new vertex: append it to `active` and record its slot in `vertMap`.
-  have hV' : ∀ x ∈ active ++ [u], ∃ hx : x < n, (⟨x, hx⟩ : Fin n) ∈ V := fun x hx => by
-    rcases List.mem_append.mp hx with hx | hx
-    · exact hactive_V x hx
-    · obtain rfl := List.mem_singleton.mp hx; exact ⟨hu, huV⟩
+  have hV' : ∀ x ∈ active ++ [u], ∃ hx : x < n, (⟨x, hx⟩ : Fin n) ∈ V := fun x hx =>
+    (List.mem_append.mp hx).elim (hactive_V x) fun hx => List.mem_singleton.mp hx ▸ ⟨hu, huV⟩
   have hnd' : (active ++ [u]).Nodup := List.nodup_append.mpr ⟨hinv.nodup, List.nodup_singleton u,
     fun a ha b hb hab => hu_mem (List.mem_singleton.mp hb ▸ hab ▸ ha)⟩
-  have hlen' := length_le_card_of_mem hnd' hV'
-  rw [List.length_append, List.length_singleton] at hlen'
+  have hlen' : active.length + 1 ≤ V.card := by simpa using length_le_card_of_mem hnd' hV'
   framed_walk
-  refine ⟨rfl, le_rfl, active ++ [u], List.prefix_append _ _, by simp, by simp; omega, by simp,
+  refine ⟨rfl, le_rfl, active ++ [u], List.prefix_append _ _, by simp, by grind, by simp,
     by simp, ⟨hnd', fun x hx => (hV' x hx).1, fun t ht => ?_, fun x hx t ht htx => ?_,
       fun x hx hnot => ?_⟩, hV'⟩
-  · simp only [List.length_append, List.length_singleton] at ht
-    by_cases htl : t = active.length
-    · subst htl; update_simp; simp
-    · update_simp; rw [hinv.active_mem t (by omega), List.getElem_append_left]
-  · by_cases htl : t = active.length
-    · subst htl; obtain rfl : x = u := by simpa using htx.symm
-      update_simp
-    · have ht_old : t < active.length := by simp at ht; omega
-      rw [List.getElem_append_left ht_old] at htx
-      have hxu : x ≠ u := fun heq => hu_mem (heq ▸ htx ▸ List.getElem_mem ht_old)
-      update_simp; exact hinv.vert_in x hx t ht_old htx
-  · have hxu : x ≠ u := fun heq => hnot (by simp [heq])
-    update_simp; exact hinv.vert_out x hx fun ha => hnot (by simp [ha])
+  · have := hinv.active_mem
+    grind [Function.update_apply, List.getElem_append_left, List.getElem_append_right]
+  · have := hinv.vert_in x hx t
+    have : ∀ ht_old : t < active.length, (active ++ [u])[t] = x → x ≠ u := fun ht_old htx heq =>
+      hu_mem (heq ▸ (List.getElem_append_left ht_old ▸ htx) ▸ List.getElem_mem ht_old)
+    grind [Function.update_apply, List.getElem_append_left, List.getElem_append_right]
+  · have := hinv.vert_out x hx (by grind)
+    grind [Function.update_apply]
 
 private theorem dtWriteCompEdge_spec {w n : ℕ} {edgeBase compEdges idx mu mv : ℕ}
     {C : List (IndexedEdge n)} {s : Memory.State}
@@ -675,8 +652,8 @@ private theorem dtWriteCompEdge_spec {w n : ℕ} {edgeBase compEdges idx mu mv :
   obtain ⟨_, _, hw, hid'⟩ := hin idx hidx
   refine Memory.FramedTriple.safe_and ?_ fun hv => ⟨h16, hv⟩
   dsimp only [dtWriteCompEdge, args]
-  framed_walk
-  exact ⟨rfl, by update_simp, by update_simp, by update_simp; exact hw, by update_simp; exact hid'⟩
+  framed_walk [hw, hid']
+  exact ⟨rfl, by update_simp, by update_simp, by update_simp, by update_simp⟩
 
 private def EdgeCompInv {n : ℕ} (compEdges : ℕ) (C : List (IndexedEdge n)) (k : ℕ)
     (active : List ℕ) (mem : ℕ → ℕ) : Prop :=
@@ -745,21 +722,19 @@ private theorem forRangeFold_dtCompactEdge_spec
       obtain ⟨hu, hv, -, -⟩ := hin_t k hk
       obtain ⟨-, -, hw_s, hid_s⟩ := hin k hk
       obtain ⟨huV, hvV⟩ := hCV C[k] (List.getElem_mem hk)
-      obtain ⟨hsafe_1, hft_1⟩ := @dtMapVertex_spec w vertMap activeVerts n r0
-        (t.mem (edgeBase + 4 * k)) vCount active V t h16 (by rwa [htfr])
-        (hu ▸ C[k].u.isLt) (by simpa [hu] using huV) hV_card hactV hvm_t hact_len
+      obtain ⟨hsafe_1, hft_1⟩ := dtMapVertex_spec (r0 := r0) (u := t.mem (edgeBase + 4 * k))
+        h16 (htfr ▸ hfr) (hu ▸ C[k].u.isLt) (by simpa [hu] using huV) hV_card hactV hvm_t hact_len
         (by region_omega) (by region_omega) hdisj_va
       obtain ⟨ru, s1, hru_def, hs1_def, h1, hmod1, hs1_fr, hub1, act1, hpre1, hact1_len, hact1_r0,
         hlt1, heq1, hvm1, hact1V⟩ := hft_1.exists_eq
-      obtain ⟨hsafe_2, hft_2⟩ := @dtMapVertex_spec w vertMap activeVerts n r0
-        (t.mem (edgeBase + 4 * k + 1)) ru.2 act1 V s1 h16 (by rwa [hs1_fr, htfr])
-        (hv ▸ C[k].v.isLt) (by simpa [hv] using hvV) hV_card hact1V hvm1 hact1_len
-        (by region_omega) (by region_omega) hdisj_va
+      obtain ⟨hsafe_2, hft_2⟩ := dtMapVertex_spec (r0 := r0) (u := t.mem (edgeBase + 4 * k + 1))
+        h16 (hs1_fr ▸ htfr ▸ hfr) (hv ▸ C[k].v.isLt) (by simpa [hv] using hvV) hV_card hact1V hvm1
+        hact1_len (by region_omega) (by region_omega) hdisj_va
       obtain ⟨rv, s2, hrv_def, hs2_def, h2, hmod2, hs2_fr, hub2, act2, hpre2, hact2_len, hact2_r0,
         hlt2, heq2, hvm2, hact2V⟩ := hft_2.exists_eq
       have hmod12 := hmod1.union hmod2
-      obtain ⟨hsafe_w, hft_w⟩ := @dtWriteCompEdge_spec w n edgeBase compEdges k ru.1 rv.1 C s2
-        h16 (by region_omega) (by region_omega) hk (hw_s ▸ hwf.mem_fits _)
+      obtain ⟨hsafe_w, hft_w⟩ := dtWriteCompEdge_spec (compEdges := compEdges) (mu := ru.1)
+        (mv := rv.1) h16 (by region_omega) (by region_omega) hk (hw_s ▸ hwf.mem_fits _)
         (hid_s ▸ hwf.mem_fits _)
         (hin_t.congr fun a _ _ => hmod12.2 a (by region_omega) (by region_omega))
         (by region_omega) (by region_omega)
@@ -773,41 +748,41 @@ private theorem forRangeFold_dtCompactEdge_spec
       refine ⟨by omega, by omega, hs3_fr.trans (hs2_fr.trans (hs1_fr.trans htfr)), act2,
         hact2_len, hvm2.congr (fun _ _ => hmod3.2 _ (by region_omega) (by region_omega))
           (fun _ _ => hmod3.2 _ (by region_omega) (by region_omega)),
-        hact2V, fun j hj hjC => ?_⟩
-      rcases eq_or_ne j k with rfl | hjk
-      · exact ⟨ru.1, rv.1, hlt1.trans_le hpre2.length_le, hlt2,
-          ((hpre2.getElem hlt1).symm.trans heq1).trans hu, heq2.trans hv, hw0, hw1, hw2, hw3⟩
-      · obtain ⟨mu, mv, hmu, hmv, hmu_e, hmv_e, h0, h1, h2, h3⟩ := hedges j (by omega) hjC
-        have hm (q : ℕ) (_ : q < 4) :
-            s3.mem (compEdges + 4 * j + q) = t.mem (compEdges + 4 * j + q) :=
-          (hmod12.union hmod3).2 _ (by region_omega) (by region_omega)
-        have hpre := hpre1.trans hpre2
-        exact ⟨mu, mv, hmu.trans_le hpre.length_le, hmv.trans_le hpre.length_le,
-          (hpre.getElem hmu).symm.trans hmu_e, (hpre.getElem hmv).symm.trans hmv_e,
-          (Nat.add_zero _ ▸ hm 0 (by omega)).trans h0, (hm 1 (by omega)).trans h1,
-          (hm 2 (by omega)).trans h2, (hm 3 (by omega)).trans h3⟩)
+        hact2V, fun j hj hjC => by
+          rcases eq_or_ne j k with rfl | hjk
+          · exact ⟨ru.1, rv.1, hlt1.trans_le hpre2.length_le, hlt2,
+              ((hpre2.getElem hlt1).symm.trans heq1).trans hu, heq2.trans hv, hw0, hw1, hw2, hw3⟩
+          · obtain ⟨mu, mv, hmu, hmv, hmu_e, hmv_e, h0, h1, h2, h3⟩ := hedges j (by omega) hjC
+            have hm {q} (_ : q < 4) := (hmod12.union hmod3).2 (compEdges + 4 * j + q)
+              (by region_omega) (by region_omega)
+            have hpre := hpre1.trans hpre2
+            exact ⟨mu, mv, hmu.trans_le hpre.length_le, hmv.trans_le hpre.length_le,
+              (hpre.getElem hmu).symm.trans hmu_e, (hpre.getElem hmv).symm.trans hmv_e,
+              (Nat.add_zero _ ▸ hm (q := 0) (by omega)).trans h0, (hm (q := 1) (by omega)).trans h1,
+              (hm (q := 2) (by omega)).trans h2, (hm (q := 3) (by omega)).trans h3⟩⟩)
     fun _ _ h _ => h
-  refine ⟨hsafe_end, (hft_end.wellFormed hwf).mono le_rfl fun vCount s' ⟨hinv_end, hwf_end⟩ => ?_⟩
-  obtain ⟨hacc2_end, haccr0_end, hfr_end, active, hact_len, hvm_end, _, hedges_end⟩ := hinv_end
+  refine ⟨hsafe_end, (hft_end.wellFormed hwf).mono le_rfl
+    fun vCount s' ⟨⟨hacc2_end, haccr0_end, hfr_end, active, hact_len, hvm_end, _, hedges_end⟩,
+      hwf_end⟩ => ?_⟩
   let lift : Fin vCount → Fin n := fun t =>
     ⟨active[t.val]'(by omega), hvm_end.lt_n _ (List.getElem_mem (by omega))⟩
-  have hmem (i : ℕ) (hi : i < C.length) := hedges_end i hi hi
+  have hlt_c (i : Fin C.length) :
+      s'.mem (compEdges + 4 * i.val) < vCount ∧ s'.mem (compEdges + 4 * i.val + 1) < vCount :=
+    let ⟨_, _, hmu, hmv, _, _, hm0, hm1, _, _⟩ := hedges_end i.val i.isLt i.isLt
+    ⟨by omega, by omega⟩
   let C' : List (IndexedEdge vCount) := (List.finRange C.length).map fun i =>
-    ⟨⟨s'.mem (compEdges + 4 * i.val), by
-        obtain ⟨mu, _, hmu, _, _, _, hm0, _⟩ := hmem i.val i.isLt; omega⟩,
-     ⟨s'.mem (compEdges + 4 * i.val + 1), by
-        obtain ⟨_, mv, _, hmv, _, _, _, hm1, _⟩ := hmem i.val i.isLt; omega⟩,
-     C[i.val].weight, C[i.val].id⟩
+    ⟨⟨s'.mem (compEdges + 4 * i.val), (hlt_c i).1⟩,
+     ⟨s'.mem (compEdges + 4 * i.val + 1), (hlt_c i).2⟩, C[i.val].weight, C[i.val].id⟩
   refine ⟨hfr_end, hwf_end, haccr0_end, hacc2_end, active, lift, C', hact_len,
     fun _ _ h => Fin.ext (hvm_end.nodup.getElem_inj_iff.mp (congrArg Fin.val h)),
-    fun _ _ => rfl, hvm_end, by simp [C'], fun i hi => ?_, ?_⟩
-  · have hiC : i < C.length := by simpa [C'] using hi
-    obtain ⟨_, _, _, _, _, _, _, _, hm2, hm3⟩ := hmem i hiC
-    simp [C', hm2, hm3]
-  · refine List.ext_getElem (by simp [C']) fun i _ hi2 => ?_
-    obtain ⟨mu, mv, hmu, hmv, hmu_e, hmv_e, hm0, hm1, _, _⟩ := hmem i hi2
-    simp only [C', List.getElem_map, List.getElem_finRange, Fin.val_cast, lift]
-    simp only [hm0, hm1, hmu_e, hmv_e]
+    fun _ _ => rfl, hvm_end, by simp [C'], fun i hi => by
+      obtain ⟨_, _, _, _, _, _, _, _, hm2, hm3⟩ := hedges_end i (by simpa [C'] using hi)
+        (by simpa [C'] using hi)
+      simp [C', hm2, hm3],
+    List.ext_getElem (by simp [C']) fun i _ hi2 => by
+      obtain ⟨_, _, _, _, hmu_e, hmv_e, hm0, hm1, _, _⟩ := hedges_end i hi2 hi2
+      simp only [C', List.getElem_map, List.getElem_finRange, Fin.val_cast, lift, hm0, hm1, hmu_e,
+        hmv_e]⟩
 
 private theorem forRange_dtResetVertMap_spec {w activeVerts vertMap n : ℕ}
     {active : List ℕ} {s : Memory.State}
@@ -838,18 +813,18 @@ private theorem forRange_dtResetVertMap_spec {w activeVerts vertMap n : ℕ}
     have hfit_fr := hwf.frontier_fits
     refine Memory.FramedTriple.wellFormed hwt ?_
     dsimp only [dtResetVertMapBody, env]
-    framed_walk
-    rw [hu_eq]
-    refine ⟨htfr, fun x hx hnot => ?_, fun j hj hj' => ?_⟩
-    · have hne : x ≠ active[k]'hk := fun heq => hnot (heq ▸ List.getElem_mem hk)
-      update_simp; exact hnot_act x hx hnot
-    · by_cases hjk : j = k
-      · subst hjk; update_simp
-      · have hne : active[j]'hj' ≠ active[k]'hk :=
-          fun heq => hjk (hinv.nodup.getElem_inj_iff.mp heq)
-        update_simp; exact hreset j (by omega) hj'
+    framed_walk [hu_eq]
+    refine ⟨htfr, fun x hx hnot => by
+        have := hnot_act x hx hnot
+        have : x ≠ active[k]'hk := fun heq => hnot (heq ▸ List.getElem_mem hk)
+        grind [Function.update_apply],
+      fun j hj hj' => by
+        have := hreset j
+        have := hinv.nodup.getElem_inj_iff (hi := hj') (hj := hk)
+        grind [Function.update_apply]⟩
   · by_cases hmem : x ∈ active
-    · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hmem; exact hact j hj hj
+    · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hmem
+      exact hact j hj hj
     · exact (hnot x hx hmem).trans (hinv.vert_out x hx hmem)
 
 private theorem forRange_dtLiftOut_spec {w n v activeVerts outBase : ℕ}
@@ -883,22 +858,21 @@ private theorem forRange_dtLiftOut_spec {w n v activeVerts outBase : ℕ}
     fun _ ⟨⟨hfr, _, hlifted⟩, hwf'⟩ _ =>
       ⟨hfr, hwf', fun i hi => hlifted i (by simpa [F_lifted] using hi) hi⟩
   obtain ⟨hmu, hmv, hw, hid⟩ := hholds k hk
-  have hu_lt := F'[k].u.isLt; have hv_lt := F'[k].v.isLt
   have hav : ∀ z (hz : z < v), t.mem (activeVerts + z) = (lift ⟨z, hz⟩).val := fun z hz =>
     (hmod.2 _ (by region_omega) (by region_omega)).trans (hlift z hz)
-  replace hmu := (hrest _ (by omega)).trans hmu; replace hmv := (hrest _ (by omega)).trans hmv
-  replace hw := (hrest _ (by omega)).trans hw; replace hid := (hrest _ (by omega)).trans hid
   refine Memory.FramedTriple.wellFormed hwt ?_
   dsimp only [dtLiftOutBody, env]
-  framed_walk
-  · exact hwt.mem_fits _
-  · exact hwt.mem_fits _
-  rw [hmu, hmv, hav _ hu_lt, hav _ hv_lt]
-  refine ⟨htfr, fun x hx => ?_, fun i hi hiL => ?_⟩
-  · update_simp; exact hrest x (by omega)
-  · by_cases hik : i = k
-    · subst hik; update_simp; simp [F_lifted, hw, hid]
-    · update_simp; exact hlifted i (by omega) hiL
+  framed_walk [(hrest _ (by omega)).trans hmu, (hrest _ (by omega)).trans hmv,
+    hav _ F'[k].u.isLt, hav _ F'[k].v.isLt]
+  · exact (hav _ F'[k].u.isLt) ▸ hwt.mem_fits _
+  · exact (hav _ F'[k].v.isLt) ▸ hwt.mem_fits _
+  refine ⟨htfr, fun x hx => by grind [Function.update_apply], fun i hi hiL => if hik : i < k then by
+      grind [hlifted i hik hiL, Function.update_apply]
+    else by
+      obtain rfl : i = k := by omega
+      simp only [F_lifted, List.getElem_map]
+      grind [(hrest _ (by omega)).trans hw, (hrest _ (by omega)).trans hid,
+        Function.update_apply]⟩
 
 private def BatchCompInv {w : ℕ} (d : DTBatchArgs)
     (Cs : List (List (IndexedEdge d.numVerts))) (s0 : Memory.State)
@@ -966,36 +940,35 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
   let t1 : Memory.State := ⟨t.mem, compEdges + 4 * m⟩
   have hfit_t1 : Fits w (t.frontier + 4 * m) := by fits
   obtain ⟨V, hV_card, hCV⟩ := hvr k' hk
-  obtain ⟨hsafe_c, hft_c⟩ := @forRangeFold_dtCompactEdge_spec w d.numVerts d.r0 edgeBase compEdges
-    vertMap (vertMap + d.numVerts) Cs[k'] V t1 h16 ⟨hfit_t1, hwt.mem_fits⟩ hV_card hCV
+  obtain ⟨hsafe_c, hft_c⟩ := forRangeFold_dtCompactEdge_spec (r0 := d.r0) (s := t1)
+    (edgeBase := edgeBase) (compEdges := compEdges) (vertMap := vertMap)
+    (activeVerts := vertMap + d.numVerts) h16 ⟨hfit_t1, hwt.mem_fits⟩ hV_card hCV
     (hin_k.congr fun a _ _ => hlt_s a (by omega)) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by region_omega) (by region_omega) (by region_omega)
     (by region_omega) (by region_omega) (by region_omega) hvm_t
   obtain ⟨vCount, t2, hcr_def, ht2_def, hc, hmod_c, hfr_c, hwf_t2, hcr_r0, hcr_2m, active, lift, C',
     hact_len, hlift_inj, hlift_val, hvm_t2, hC'_len, hC'_holds, hC'_map⟩ := hft_c.exists_eq
-  have hft_r := @forRange_dtResetVertMap_spec w (vertMap + d.numVerts) vertMap
-    d.numVerts active t2 hwf_t2 hvm_t2 (by region_omega) (by region_omega) (by region_omega)
+  have hft_r := forRange_dtResetVertMap_spec hwf_t2 hvm_t2
+    (by region_omega) (by region_omega) (by region_omega)
   rw [hact_len] at hft_r
   obtain ⟨_, t3, -, ht3_def, hr, hmod_r, hfr_r, hwf_t3, hvm_t3⟩ := hft_r.exists_eq
   have hpres_t3 : ∀ a < s0.frontier, t3.mem a = s0.mem a := fun a ha =>
     ((hmod_c.union hmod_r).2 a (by region_omega) (by region_omega)).trans (hlt_s a ha)
   have hmax_cr : vCount.choose 2 ≤ d.r0.choose 2 := Nat.choose_le_choose 2 hcr_r0
-  have hfit_mul : Fits w (vCount * (vCount - 1)) := by rw [← Nat.two_mul_choose_two]; fits
-  have hev := @evalDecisionTreeWithSlotMapProg_spec w d.r0 tableFrontier
-    ⟨d.tableBase, vCount, m, compEdges, s0.frontier + 4 * outCnt, slotMap⟩ C' t3 h16 hwf_t3
+  have hfit_mul : Fits w (vCount * (vCount - 1)) := Nat.two_mul_choose_two vCount ▸ by fits
+  have hev := evalDecisionTreeWithSlotMapProg_spec
+    (d := ⟨d.tableBase, vCount, m, compEdges, s0.frontier + 4 * outCnt, slotMap⟩) h16 hwf_t3
     hcr_r0 hC'_len.symm (compactVertices_isSimple hC'_map (hsimp k' hk))
     (hC'_holds.congr fun a _ _ => hmod_r.2 a (by region_omega) (by region_omega))
     (by region_omega) (by region_omega) (by region_omega)
     (htab.congr hbnd fun a ha => hpres_t3 a (by omega))
     (hbnd.mono le_rfl fun a ha => hpres_t3 a (by omega)) (by region_omega) (by region_omega)
-    (by region_omega) (by region_omega) (by region_omega) (by region_omega) hfit_mul
-    (by region_omega)
+    (by region_omega) (by region_omega) hfit_mul (by region_omega)
   obtain ⟨_, t4, hdelta_def, ht4_def, hdt, hmod_dt, hsafe_dt, hwf_t4, ht4_fr_le, -, F', rfl,
     hF'_sub, hF'_holds, hF'_msf⟩ := hev.exists_eq
   have h34 := hmod_dt.1
   have hfl_le : F'.length ≤ C'.length := hF'_sub.length_le
-  have hft_l := @forRange_dtLiftOut_spec w d.numVerts vCount (vertMap + d.numVerts)
-    (s0.frontier + 4 * outCnt) lift F' t4 hwf_t4 (fun j hj =>
+  have hft_l := forRange_dtLiftOut_spec lift F' hwf_t4 (fun j hj =>
       ((hmod_r.union hmod_dt).2 _ (by region_omega) (by region_omega)).trans
         ((hvm_t2.active_mem j (hact_len ▸ hj)).trans (hlift_val j hj).symm))
     (by region_omega) (by region_omega) (by region_omega) hF'_holds
@@ -1004,47 +977,39 @@ private theorem dtBatchCompStep_spec {w tableFrontier : ℕ}
   have hopt_C'_eq : optDepth (edgeEnds (C'.map IndexedEdge.toWeighted)) = optD :=
     optDepth_reindex _ _ (Fin.castOrderIso (by simp [hC'_len])).toEquiv ⟨lift, hlift_inj⟩
       fun i => by
-      have hi_c : i.val < C'.length := by simpa using i.isLt
-      have hi_s : i.val < Cs[k'].length := by simpa [← hC'_len] using i.isLt
-      have hget := congrArg (·[i.val]?) hC'_map
-      simp only [List.getElem?_map, List.getElem?_eq_getElem hi_c, List.getElem?_eq_getElem hi_s,
-        Option.map_some, Option.some.injEq] at hget
-      change Sym2.map lift (edgeEnds (C'.map IndexedEdge.toWeighted) i) =
-        edgeEnds (Cs[k'].map IndexedEdge.toWeighted) ⟨i.val, by simpa using hi_s⟩
-      simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.map_mk]
-      exact congrArg (fun e => s(e.u, e.v)) hget
+        have hget : (C'.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩)[i.val]'(by
+            simpa using i.isLt) = Cs[k'][i.val]'(by simpa [hC'_len] using i.isLt) := by
+          simp [hC'_map]
+        simpa [edgeEnds, IndexedEdge.toWeighted, Fin.castOrderIso] using
+          congrArg (fun e => s(e.u, e.v)) hget
   refine ⟨by
       dsimp only [dtBatchCompStepSafe, dtBatchEvalAndLiftSafe, batchEnv]
       rw [heb_val, hm_val, hcr_def, ht2_def, ht3_def, hdelta_def]
-      exact ⟨h16, by omega, by fits, hfit_t1, hsafe_c, h16, by fits, by fits, by fits,
-        hsafe_dt⟩, ?_⟩
+      exact ⟨h16, by omega, by fits, hfit_t1, hsafe_c, h16, by fits, by fits, by fits, hsafe_dt⟩,
+    ?_⟩
   dsimp only [dtBatchCompStep, dtBatchEvalAndLift, batchEnv]
   framed_walk [heb_val, hm_val]
   let F_new : List (IndexedEdge d.numVerts) := F'.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩
-  have hF_new_sub : F_new.Subperm Cs[k'] :=
-    hC'_map ▸ let ⟨l, hp, hs⟩ := hF'_sub; ⟨l.map _, hp.map _, hs.map _⟩
   have hF_new_msf : IsMinSpanningForest (Cs[k'].map IndexedEdge.toWeighted)
-      (F_new.map IndexedEdge.toWeighted) :=
-    (show F_new.map IndexedEdge.toWeighted =
-      contractEdgeList lift (F'.map IndexedEdge.toWeighted) by
-        simp [F_new, contractEdgeList, contractEdge, List.map_map, Function.comp_def,
-          IndexedEdge.toWeighted]) ▸ compactVertices_isMinSpanningForest hlift_inj hC'_map hF'_msf
+      (F_new.map IndexedEdge.toWeighted) := by
+    simpa [F_new, contractEdgeList, contractEdge, List.map_map, Function.comp_def,
+      IndexedEdge.toWeighted] using compactVertices_isMinSpanningForest hlift_inj hC'_map hF'_msf
   refine ⟨rfl, by region_omega, by region_omega, hwf_t5,
     fun a ha => (hmod15.2 a (by region_omega) (by region_omega)).trans (hlt_s a ha),
     fun x hx => ((hmod_dt.union hmod_l).2 _ (by region_omega) (by region_omega)).trans
       (hvm_t3 x hx),
-    Fs ++ [F_new], by simp [hFs_len], by simp [List.flatten_append, hflat_len, F_new],
-    by rw [hsumM_k1]; omega,
+    Fs ++ [F_new], by simp [hFs_len], by simp [List.flatten_append, hflat_len, F_new], by grind,
     by rw [List.flatten_append, List.flatten_singleton]
        exact holdsIndexedEdges_append
          (hflat_holds.congr fun a _ ha => hmod15.2 a (by region_omega) (by region_omega))
          (hflat_len.symm ▸ hF_lifted_holds),
-    fun i hi hiC hiF => by
-      rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi) with hil | rfl
-      · rw [List.getElem_append_left (hFs_len.symm ▸ hil)]
-        exact hFs_msf i hil hiC (hFs_len.symm ▸ hil)
-      · rw [List.getElem_append_right hFs_len.le]
-        simpa [hFs_len] using ⟨hF_new_sub, hF_new_msf⟩⟩
+    fun i hi hiC hiF => if hil : i < k' then by
+        simpa only [List.getElem_append_left (hFs_len.symm ▸ hil)] using
+          hFs_msf i hil hiC (hFs_len.symm ▸ hil)
+      else by
+        obtain rfl : i = k' := by omega
+        simpa [List.getElem_append_right hFs_len.le, hFs_len] using
+          ⟨hC'_map ▸ hF'_sub.elim fun l ⟨hp, hs⟩ => ⟨l.map _, hp.map _, hs.map _⟩, hF_new_msf⟩⟩
 
 /-- Framed specification of `evalDecisionTreeBatchProg`: batch-evaluates the precomputed optimal
 decision tree over `k` uncompacted simple components `C_0..C_{k-1}` in `Fin n` (each with at
@@ -1092,64 +1057,61 @@ theorem evalDecisionTreeBatchProg_spec {w tableFrontier : ℕ} {d : DTBatchArgs}
             IsMinSpanningForest (Cs[i].map IndexedEdge.toWeighted)
               (Fs[i].map IndexedEdge.toWeighted) := by
   intro prog totalM sumOptD
-  obtain ⟨hsafe_sum, hft_sum⟩ := @forRangeFold_dtBatchSum_spec w d.compMetaBase d.numVerts Cs
-    edgeBases s h16 hwf (fun i hi => by
-      obtain ⟨h1, h2⟩ := hmeta i hi
-      exact ⟨by simpa [List.getElem?_eq_getElem (heb_len.symm ▸ hi)] using h1, h2⟩)
-    hmeta_lt (by fits)
-  have hsum_run := (framedTriple_iff_realization.mp hft_sum).2.2.2
-  -- Allocate the output and `vertMap`, fill `vertMap` with `n`, allocate the two scratch buffers.
+  obtain ⟨hsafe_sum, hft_sum⟩ := forRangeFold_dtBatchSum_spec (edgeBases := edgeBases) h16 hwf
+    (fun i hi => ⟨by simpa [List.getElem?_eq_getElem (heb_len.symm ▸ hi)] using (hmeta i hi).1,
+      (hmeta i hi).2⟩) hmeta_lt (by fits)
+  obtain ⟨_, s', hsum_res, hsum_st, hft_sum', -, rfl, hs'_eq⟩ := hft_sum.exists_eq
+  rw [hs'_eq] at hsum_st hft_sum'
   let vertMap := s.frontier + 4 * totalM
   let s2 : Memory.State := ⟨s.mem, vertMap + d.numVerts⟩
   obtain ⟨_, s3, -, hs3_def, hfill, hmod_fill, hfr_fill, hwf3, hvm_vals⟩ :=
-    (@fillConstProg_spec w vertMap d.numVerts d.numVerts s2 ⟨by region_omega, hwf.mem_fits⟩
-      (by fits) (by fits) (by region_omega)).exists_eq
+    (fillConstProg_spec (base := vertMap) (val := d.numVerts) (count := d.numVerts) (s := s2)
+      ⟨by region_omega, hwf.mem_fits⟩ (by fits) (by fits) (by region_omega)).exists_eq
   change (Memory.spec 0).clientState s2 (dtFillConst (vertMap, d.numVerts)) = s3 at hs3_def
   let slotMap := s3.frontier + d.r0
   let maxE := if d.r0 = 0 then 0 else d.r0 * (d.r0 - 1) / 2
   have hmaxE : maxE = d.r0.choose 2 := by
-    dsimp only [maxE]; rw [Nat.choose_two_right]; split_ifs with h <;> simp [h]
-  have hfit_mul : Fits w (d.r0 * (d.r0 - 1)) := by
-    rw [← Nat.two_mul_choose_two]
-    fits
+    rw [Nat.choose_two_right]
+    dsimp only [maxE]
+    split_ifs with h <;> simp [h]
+  have hfit_mul : Fits w (d.r0 * (d.r0 - 1)) := Nat.two_mul_choose_two d.r0 ▸ by fits
   let s5 : Memory.State := ⟨s3.mem, slotMap + maxE⟩
   let batchEnv : DTBatchEnv :=
     ⟨d.tableBase, d.numVerts, d.compMetaBase, vertMap, s3.frontier, slotMap, s.frontier⟩
-  -- Evaluate the components one by one, amortizing the cost against the remaining sizes.
   let Φ (k : ℕ) : ℕ := 45 * (totalM - ((Cs.take k).map List.length).sum) +
     15 * (sumOptD - ((Cs.take k).map fun C =>
       optDepth (edgeEnds (C.map IndexedEdge.toWeighted))).sum) + 18 * (Cs.length - k)
   have hav : s3.frontier = vertMap + d.numVerts := hfr_fill
   obtain ⟨hsafe_loop, hft_loop⟩ := Memory.FramedTriple.iterate_potential (s := s5)
     (body := dtBatchCompStep) (safe := dtBatchCompStepSafe) (d := batchEnv) (n := Cs.length)
-    (a₀ := (0, 0)) (B := 0) (S := Set.Ici s.frontier)
-    (Q := BatchCompInv (w := w) d Cs s Cs.length) Φ
-    (BatchCompInv (w := w) d Cs s) ⟨rfl, by region_omega, by region_omega,
-      ⟨by region_omega, hwf3.mem_fits⟩,
+    (a₀ := (0, 0)) (B := 0) (S := Set.Ici s.frontier) Φ (BatchCompInv (w := w) d Cs s)
+    ⟨rfl, by region_omega, by region_omega, ⟨by region_omega, hwf3.mem_fits⟩,
       fun a ha => hmod_fill.2 a (by region_omega) (by region_omega), hvm_vals, [], rfl, rfl,
       Nat.zero_le _, fun _ hi => by simp at hi, fun _ hi _ _ => absurd hi (Nat.not_lt_zero _)⟩
     (fun k hk st t hinv _ => by
       obtain ⟨hsafe_c, hft_c⟩ := dtBatchCompStep_spec h16 heb_len hmeta hmeta_lt hin hsimp hvr
         htab hbnd htab_fr hfit hk st t hinv
       rw [← hav] at hsafe_c hft_c
-      obtain ⟨hsumM_k1, hsumM_le⟩ := list_map_take_sum_add Cs List.length hk
-      obtain ⟨hsumO_k1, hsumO_le⟩ := list_map_take_sum_add Cs
+      have := list_map_take_sum_add Cs List.length hk
+      have := list_map_take_sum_add Cs
         (fun C => optDepth (edgeEnds (C.map IndexedEdge.toWeighted))) hk
-      exact ⟨hsafe_c, _, by dsimp only [Φ]; omega, hft_c⟩)
+      exact ⟨hsafe_c, _, by grind, hft_c⟩)
     fun _ _ h _ => h
   obtain ⟨res, s6, -, -, hloop, -, -, hfr_end_le, hfr_end_ge, hwf_end, -, -, Fs, hFs_len,
       hflat_len, hacc_le_end, hflat_holds, hFs_msf⟩ :=
     (hft_loop.mono (c' := 45 * totalM + 15 * sumOptD + 18 * Cs.length) (by simp [Φ])
       fun _ _ => id).exists_eq
   rw [List.take_of_length_le le_rfl] at hfr_end_le hacc_le_end
-  have hsafe_fin : evalDecisionTreeBatchProgSafe w d s := by
-    dsimp only [evalDecisionTreeBatchProgSafe]; rw [hk_eq, hsum_run.1, hsum_run.2, hs3_def]
-    exact ⟨h16, by fits, hfit_mul, by fits, by fits, by fits, by fits, by fits, hsafe_sum,
-      hsafe_loop⟩
   refine .drop_fresh ?_
-  dsimp only [prog, evalDecisionTreeBatchProg]; rw [hk_eq]
+  dsimp only [prog, evalDecisionTreeBatchProg]
+  rw [hk_eq]
   framed_walk
-  exact ⟨hsafe_fin, rfl, by omega, by dsimp only; omega, hwf_end, Fs, hFs_len, hflat_holds,
+  exact ⟨by
+      dsimp only [evalDecisionTreeBatchProgSafe]
+      rw [hk_eq, hsum_res, hsum_st, hs3_def]
+      exact ⟨h16, by fits, hfit_mul, by fits, by fits, by fits, by fits, by fits, hsafe_sum,
+        hsafe_loop⟩,
+    rfl, by omega, by grind, hwf_end, Fs, hFs_len, hflat_holds,
     hflat_len, fun i hi hiF => hFs_msf i hi hi hiF⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

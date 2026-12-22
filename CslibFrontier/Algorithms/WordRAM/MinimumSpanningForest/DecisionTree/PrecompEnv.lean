@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.DecisionTre
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Workspace Environments, Permutation Coding, and Entry Invariants for DT Precomputation
@@ -227,6 +226,7 @@ private theorem permCode_digit {e : ℕ} (p : Equiv.Perm (Fin e)) {i : ℕ} (hi 
   Equiv.ofBijective f ((Fintype.bijective_iff_injective_and_card f).mpr ⟨hinj, rfl⟩)
 
 /-- Underlying `Nat` digit at index `i` of `permOfCode he code hcp`. -/
+@[scoped grind =]
 theorem permOfCode_apply_val {e : ℕ} (he : 1 ≤ e) (code : ℕ)
     (hcp : CodeIsPerm e code) (i : Fin e) :
     (permOfCode he code hcp i).val = (code / e ^ i.val) % e := rfl
@@ -238,6 +238,7 @@ theorem codeIsPerm_permCode {e : ℕ} (p : Equiv.Perm (Fin e)) :
   exact hne (congrArg Fin.val (p.injective (Fin.ext h)))
 
 /-- Decoding `permCode p` via `permOfCode` recovers `p`. -/
+@[scoped grind =]
 theorem permOfCode_permCode {e : ℕ} (he : 1 ≤ e) (p : Equiv.Perm (Fin e)) :
     permOfCode he (permCode p) (codeIsPerm_permCode p) = p := by
   ext ⟨i, hi⟩
@@ -247,23 +248,17 @@ theorem permOfCode_permCode {e : ℕ} (he : 1 ≤ e) (p : Equiv.Perm (Fin e)) :
 for `2 ≤ e`. -/
 theorem dtPow_le_self_bounds {e : ℕ} (he : 2 ≤ e) :
     e ≤ e ^ e ∧ e.choose 2 ≤ e ^ e ∧ e * (e - 1) ≤ e ^ e := by
-  have h1 : e ≤ e ^ e := Nat.le_self_pow (by omega) e
-  have h2 : e.choose 2 ≤ e ^ e := by
-    rw [Nat.choose_two_right]
-    exact (Nat.div_le_self _ 2).trans ((Nat.mul_le_mul_left e (Nat.sub_le e 1)).trans
-      (by rw [← sq]; exact Nat.pow_le_pow_right (by omega) he))
-  have h3 : e * (e - 1) ≤ e ^ e := by
-    rcases eq_or_ne e 2 with rfl | hne
-    · decide
-    · calc e * (e - 1) ≤ e * e := Nat.mul_le_mul_left e (Nat.sub_le e 1)
-        _ = e ^ 2 := (sq e).symm
-        _ ≤ e ^ e := Nat.pow_le_pow_right (by omega) (by omega)
-  exact ⟨h1, h2, h3⟩
+  have hmul : e * (e - 1) ≤ e ^ e := by
+    calc e * (e - 1) ≤ e * e := Nat.mul_le_mul_left e (Nat.sub_le e 1)
+      _ = e ^ 2 := (sq e).symm
+      _ ≤ e ^ e := Nat.pow_le_pow_right (by omega) he
+  exact ⟨Nat.le_self_pow (by omega) e,
+    Nat.choose_two_right e ▸ (Nat.div_le_self _ 2).trans hmul, hmul⟩
 
 /-! ## Section 2: Contiguous Layout Invariant and Per-Mask Predicates -/
 
 /-- Exact contiguous scratch-workspace layout invariant for `env` ending at `wsEnd`. -/
-@[expose] def DTEnvLayout (env : DTPrecompEnv) (wsEnd : ℕ) : Prop :=
+@[expose, scoped grind =] def DTEnvLayout (env : DTPrecompEnv) (wsEnd : ℕ) : Prop :=
   2 ≤ env.r0 ∧ env.maxE = env.r0.choose 2 ∧ env.numMasks = 2 ^ env.maxE ∧
   env.maxD = env.maxE.choose 2 ∧ env.bufA.tableBase + env.numMasks ≤ env.bufA.r0PairA ∧
   env.bufA.r0PairB = env.bufA.r0PairA + env.maxE ∧
@@ -284,7 +279,8 @@ theorem dtPow_le_self_bounds {e : ℕ} (he : 2 ≤ e) :
 
 /-- Standard contiguous `DTPrecompEnv` layout starting the lookup table at `tableBase` and the
 scratch workspace at `b` with dimensions `(r0, maxE, numMasks, maxD, maxLeaves)`. -/
-@[expose] def mkDTPrecompEnv (r0 maxE numMasks maxD maxLeaves tableBase b : ℕ) : DTPrecompEnv :=
+@[expose, scoped grind =] def mkDTPrecompEnv
+    (r0 maxE numMasks maxD maxLeaves tableBase b : ℕ) : DTPrecompEnv :=
   let bufA : DTPrecompBufA :=
     ⟨tableBase, b, b + maxE, b + 2 * maxE, b + 3 * maxE, b + 4 * maxE⟩
   let bufB : DTPrecompBufB :=
@@ -306,29 +302,11 @@ theorem dtEnvLayout_mkDTPrecompEnv {r0 tableBase : ℕ} (hr2 : 2 ≤ r0) :
     let wsSz := 9 * maxE + 2 * maxD + 3 * maxLeaves + r0 + 1
     DTEnvLayout (mkDTPrecompEnv r0 maxE numMasks maxD maxLeaves tableBase (tableBase + numMasks))
       (tableBase + numMasks + wsSz) := by
-  dsimp only [mkDTPrecompEnv, DTEnvLayout]
-  refine ⟨hr2, rfl, rfl, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, ?_, ?_, ?_, rfl,
-    ?_, ?_⟩ <;> wram_omega
+  grind
 
 /-- Lower bound `2 ≤ env.r0` extracted from `DTEnvLayout`. -/
 theorem DTEnvLayout.r0_ge {env : DTPrecompEnv} {wsEnd : ℕ}
     (h : DTEnvLayout env wsEnd) : 2 ≤ env.r0 := h.1
-
-private theorem DTEnvLayout.milestones {env : DTPrecompEnv} {wsEnd : ℕ}
-    (h : DTEnvLayout env wsEnd) :
-    env.bufA.r0PairA ≤ env.bufA.edgeU ∧ env.bufA.edgeU ≤ env.bufB.allPairA ∧
-    env.bufB.allPairA ≤ env.bufB.leafAns ∧ env.bufB.leafAns ≤ env.bufB.leafSeen ∧
-    env.bufB.leafSeen ≤ env.bufB.rankArr ∧ env.bufB.rankArr ≤ env.bufC.powEArr ∧
-    env.bufC.powEArr ≤ env.bufC.powSkelArr ∧ env.bufC.powSkelArr ≤ wsEnd := by
-  rcases h with ⟨_, _, _, _, _, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩
-  exact ⟨(h1 ▸ Nat.le_add_right _ _).trans (h2 ▸ Nat.le_add_right _ _),
-    ((h3 ▸ Nat.le_add_right _ _).trans (h4 ▸ Nat.le_add_right _ _)).trans
-      (h5 ▸ Nat.le_add_right _ _),
-    (h6 ▸ Nat.le_add_right _ _).trans (h7 ▸ Nat.le_add_right _ _),
-    h8 ▸ Nat.le_add_right _ _, h9 ▸ Nat.le_add_right _ _,
-    (((h10 ▸ Nat.le_add_right _ _).trans (h11 ▸ Nat.le_add_right _ _)).trans
-      (h12 ▸ Nat.le_add_right _ _)).trans (h13 ▸ Nat.le_add_right _ _),
-    h14 ▸ Nat.le_add_right _ _, (Nat.le_add_right _ _).trans h15⟩
 
 /-- Address ordering and non-overlap bounds for `bufA` edge arrays in `DTEnvLayout`. -/
 theorem DTEnvLayout.edges_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
@@ -343,12 +321,7 @@ theorem DTEnvLayout.edges_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufA.edgePair + env.maxE ≤ env.bufB.leafSeen ∧
     env.bufA.edgePair + env.maxE ≤ wsEnd ∧
     env.bufA.r0PairB + env.maxE ≤ env.bufC.powEArr := by
-  rcases h.milestones with ⟨_, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
-  rcases h with ⟨_, _, _, _, htb, h1, h2, h3, h4, h5, _⟩
-  have ap_ls := ap_la.trans la_ls
-  have ap_pe := ap_ls.trans (ls_rk.trans rk_pe)
-  exact ⟨htb, h1.ge, h2.ge, h3.ge, h4.ge, h5.ge, h5.ge.trans ap_pe, h5.ge.trans ap_ls,
-    h5.ge.trans (ap_pe.trans (pe_ps.trans ps_ws)), h2.ge.trans (eu_ap.trans ap_pe)⟩
+  grind
 
 /-- Address ordering and non-overlap bounds for `bufB` and table regions in `DTEnvLayout`. -/
 theorem DTEnvLayout.buf_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
@@ -369,17 +342,8 @@ theorem DTEnvLayout.buf_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufB.leafSeen + 2 ^ env.maxD ≤ env.bufC.powEArr ∧
     env.bufB.leafSeen + 2 ^ env.maxD ≤ env.bufC.powSkelArr ∧
     env.bufB.leafSeen + 2 ^ env.maxD ≤ wsEnd := by
-  rcases h.milestones with ⟨r0_eu, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
-  rcases h with ⟨_, _, _, _, htb, _, _, _, _, _, h6, h7, h8, h9, _⟩
-  have ls_pe := ls_rk.trans rk_pe
-  have tb_ap := htb.trans (r0_eu.trans eu_ap)
-  have tb_ls := tb_ap.trans (ap_la.trans la_ls)
-  exact ⟨Nat.one_le_two_pow, Nat.one_le_two_pow, tb_ap, tb_ls, tb_ls.trans ls_pe,
-    tb_ls.trans (ls_pe.trans (pe_ps.trans ps_ws)), h6.ge, h7.ge, h7.ge.trans la_ls,
-    h7.ge.trans (la_ls.trans ls_pe), h7.ge.trans (la_ls.trans (ls_pe.trans pe_ps)),
-    h7.ge.trans (la_ls.trans (ls_pe.trans (pe_ps.trans ps_ws))), h8.ge, h9.ge,
-    h9.ge.trans rk_pe, h9.ge.trans (rk_pe.trans pe_ps),
-    h9.ge.trans (rk_pe.trans (pe_ps.trans ps_ws))⟩
+  refine ⟨Nat.one_le_two_pow, Nat.one_le_two_pow, ?_⟩
+  grind
 
 /-- Address ordering and non-overlap bounds for `bufC` scratch arrays in `DTEnvLayout`. -/
 theorem DTEnvLayout.work_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
@@ -395,11 +359,7 @@ theorem DTEnvLayout.work_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
     env.bufA.edgeU ≤ env.bufB.allPairA ∧
     env.bufA.edgePair + env.maxE ≤ env.bufB.leafAns ∧
     env.bufB.allPairB + env.maxD ≤ env.bufB.rankArr := by
-  rcases h.milestones with ⟨_, eu_ap, ap_la, la_ls, ls_rk, rk_pe, pe_ps, ps_ws⟩
-  rcases h with ⟨_, _, _, _, _, _, _, _, _, h5, _, h7, h8, _, h10, h11, h12, h13, h14, h15⟩
-  exact ⟨h10.ge, h11.ge, h12.ge, h13.ge, h14.ge, h15, h14.ge.trans ps_ws,
-    h8.ge.trans ((ls_rk.trans rk_pe).trans pe_ps), eu_ap, h5.ge.trans ap_la,
-    h7.ge.trans (la_ls.trans ls_rk)⟩
+  grind
 
 /-- Per-mask table-entry correctness and frontier-bounds invariant at depth `d`. -/
 @[expose] def DTMaskEntryValid (r0 tableBase mask d : ℕ) (s : Memory.State) : Prop :=
@@ -422,14 +382,13 @@ theorem dtMaskEntryValid_preserve {r0 tableBase mask d : ℕ} {s₁ s₂ : Memor
     (hptr : s₂.mem (tableBase + mask) = s₁.mem (tableBase + mask))
     (hent : ∀ a, s₁.mem (tableBase + mask) ≤ a → a < s₁.frontier → s₂.mem a = s₁.mem a) :
     DTMaskEntryValid r0 tableBase mask d s₂ := by
-  dsimp only [DTMaskEntryValid] at hv ⊢
+  have h2d : 1 ≤ 2 ^ d := Nat.one_le_two_pow
   rcases hv with ⟨he, hd, hep, ⟨T, hc, hcor, hh⟩, hbd⟩
+  dsimp only [DTMaskEntryValid] at hbd ⊢
   rw [hptr]
-  refine ⟨by rw [hent _ le_rfl (by wram_omega), he],
-    by rw [hent _ (by omega) (by wram_omega), hd],
-    fun j hj => by rw [hent _ (by omega) (by wram_omega), hep j hj], ⟨T, hc, hcor, ?_⟩, by omega⟩
-  exact HoldsCompleteTree.congr (fun k _ _ => hent _ (by omega) (by omega))
-    (fun l _ _ => hent _ (by omega) (by omega)) le_rfl le_rfl (by simp) hh
+  refine ⟨by grind, by grind, fun j hj => by grind,
+    ⟨T, hc, hcor, HoldsCompleteTree.congr (fun k _ _ => by grind) (fun l _ _ => by grind)
+      le_rfl le_rfl (by simp) hh⟩, by omega⟩
 
 /-- Depth-`0` empty-leaf decision-tree witness whenever `maskEdgePairs r0 mask` is empty and
 `mem (ep + 2) = 0`. -/
@@ -483,18 +442,12 @@ theorem dtMaskIn_of_modifies {env : DTPrecompEnv} {mask e permAns : ℕ}
        (env.bufA.edgePair ≤ a ∧ a < env.bufA.edgePair + e) ∨
        (permAns ≤ a ∧ a < permAns + e ^ e)) → a ∉ S) :
     DTMaskIn env he_eq permAns he1 s₂ :=
-  ⟨fun j hj => (hmod.mem_eq_of_not_mem (by omega)
-      (hdisj _ (Or.inl ⟨by omega, by omega⟩))).trans (hm.1 j hj),
-   fun pk hpk => ⟨(hmod.mem_eq_of_not_mem (by omega)
-      (hdisj _ (Or.inr (Or.inl ⟨by omega, by omega⟩)))).trans (hm.2.1 pk hpk).1,
-     (hmod.mem_eq_of_not_mem (by omega)
-      (hdisj _ (Or.inr (Or.inr (Or.inl ⟨by omega, by omega⟩))))).trans (hm.2.1 pk hpk).2⟩,
-   fun j hj => (hmod.mem_eq_of_not_mem (by have := he_eq ▸ hj; omega)
-      (hdisj _ (Or.inr (Or.inr (Or.inr (Or.inl
-        ⟨by have := he_eq ▸ hj; omega, by have := he_eq ▸ hj; omega⟩)))))).trans (hm.2.2.1 j hj),
+  ⟨fun j hj => (hmod.mem_eq_of_not_mem (by omega) (hdisj _ (by grind))).trans (hm.1 j hj),
+   fun pk hpk => ⟨(hmod.mem_eq_of_not_mem (by omega) (hdisj _ (by grind))).trans (hm.2.1 pk hpk).1,
+     (hmod.mem_eq_of_not_mem (by omega) (hdisj _ (by grind))).trans (hm.2.1 pk hpk).2⟩,
+   fun j hj => (hmod.mem_eq_of_not_mem (by grind) (hdisj _ (by grind))).trans (hm.2.2.1 j hj),
    fun code hc => by
-     rw [hmod.mem_eq_of_not_mem (by omega)
-       (hdisj _ (Or.inr (Or.inr (Or.inr (Or.inr ⟨by omega, by omega⟩)))))]
+     rw [hmod.mem_eq_of_not_mem (by omega) (hdisj _ (by grind))]
      exact hm.2.2.2 code hc⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest
