@@ -100,13 +100,7 @@ variable (τ : RowTask P HP)
   st := τ.frame.st
 
 /-- The kind of the left factors of the products of a task. -/
-@[expose] def leftKind : Option (RowKind (Fin (HP.m + 1))) :=
-  match τ.kind with
-  | .pilotCorr (i + 1) => some (.pilotCorr i)
-  | .score (i + 1) => some (.pilotCorr i)
-  | .corr (i + 1) => some (.corr i)
-  | .copyBin _ => some (.corr (HP.k - 1))
-  | _ => none
+@[expose] def leftKind : Option (RowKind (Fin (HP.m + 1))) := τ.kind.leftFactor HP.k
 
 /-- The left factor of a product. -/
 @[expose] def left (κ : RowKind (Fin (HP.m + 1))) : RowTask P HP := ⟨τ.leftFrame, τ.stage, κ, false⟩
@@ -305,10 +299,7 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (E
 
 /-- Whether a table is supported on the usage mask. These are also the tasks with a preparation:
 every task but a score or a preparation itself. -/
-@[expose] def RowTask.masked (τ : RowTask P HP) : Bool :=
-  match τ.kind, τ.prep with
-  | .score _, _ => false
-  | _, prep => !prep
+@[expose] def RowTask.masked (τ : RowTask P HP) : Bool := τ.kind.masked τ.prep
 
 open Classical in
 /-- Evaluate a row function at the two signals and rank of a supplied state, with the usage mask. -/

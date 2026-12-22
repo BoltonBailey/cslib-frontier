@@ -92,9 +92,7 @@ variable [Fact P.Prime]
 
 /-- The environment with these coordinates; frame vectors that are zero are replaced. -/
 @[expose] noncomputable def ofCoords (w : ℕ → ZMod P) : Environment P 3 := fun j =>
-  (fun i => w (8 * j + i),
-    if h : (fun i : Fin 4 => w (8 * j + 4 + i)) ≠ 0 then Frame.equivNeZero.symm ⟨_, h⟩
-    else Classical.arbitrary _)
+  (fun i => w (8 * j + i), Frame.ofVec fun i : Fin 4 => w (8 * j + 4 + i))
 
 theorem coord_ofCoords {w : ℕ → ZMod P} (hw : ValidCoords w) {t : ℕ} (ht : t < 24) :
     coord (ofCoords w) t = w t := by
@@ -108,7 +106,7 @@ theorem coord_ofCoords {w : ℕ → ZMod P} (hw : ValidCoords w) {t : ℕ} (ht :
   · have hi : t % 8 - 4 < 4 := by omega
     have := coord_frame (ofCoords w) ⟨t / 8, hj⟩ ⟨t % 8 - 4, hi⟩
     rw [show 8 * (t / 8) + 4 + (t % 8 - 4) = t by omega] at this
-    rw [this, ofCoords, dite_eq_left (hw ⟨t / 8, hj⟩)]
+    rw [this, ofCoords, Frame.ofVec_val (hw ⟨t / 8, hj⟩)]
     change w (8 * (t / 8) + 4 + (t % 8 - 4)) = w t
     rw [show 8 * (t / 8) + 4 + (t % 8 - 4) = t by omega]
 

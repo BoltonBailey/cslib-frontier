@@ -327,7 +327,8 @@ theorem rank_left {κ : RowKind (Fin (HP.m + 1))} (hκ : τ.leftKind = some κ) 
   have hk := HP.k_pos
   obtain ⟨F, l, κ', b⟩ := τ
   rcases κ' with _ | j | (_ | i) | (_ | i) | (_ | i) <;>
-    simp only [RowTask.leftKind, Option.some.injEq, reduceCtorEq] at hκ <;> subst hκ <;>
+    simp only [RowTask.leftKind, RowKind.leftFactor, Option.some.injEq,
+        reduceCtorEq] at hκ <;> subst hκ <;>
     simp only [RowTask.rank, RowTask.left, RowKind.depth, Bool.false_eq_true, ↓reduceIte] <;> omega
 
 omit [Fact P.Prime] in

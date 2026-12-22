@@ -203,15 +203,19 @@ theorem truth_eq (hζ : p.ζ ≠ 0) (σ : Environment P 3) (x y : ZMod P) : τ.t
       ring
     · rw [ite_eq_left hy, narrowTruth, ite_eq_right hy, zero_mul]
   cases κ <;> cases b <;> first
-  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn] using
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowKind.masked, RowTask.detectors,
+      RowTask.truth, taskFn] using
       (hprep _ _ _).symm
-  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn,
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowKind.masked, RowTask.detectors,
+      RowTask.truth, taskFn,
       prepTrue, RowTask.preparation, RowTask.matrix, RowTask.entryFn] using hdense _ _
-  | simp only [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn,
+  | simp only [preTruth_eq, secondTrue, RowTask.masked, RowKind.masked, RowTask.detectors,
+      RowTask.truth, taskFn,
       trueGate, trueMult, Bool.not_true, Bool.false_eq_true, false_and, ↓reduceIte,
       Option.isSome_some, mul_one]
     exact congrArg (· * _) (hprep _ _ _).symm
-  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowTask.detectors, RowTask.truth, taskFn,
+  | simpa [preTruth_eq, secondTrue, RowTask.masked, RowKind.masked, RowTask.detectors,
+      RowTask.truth, taskFn,
       prepTrue, RowTask.preparation, RowTask.matrix, RowTask.entryFn, trueGate, trueMult] using
       hnarrow _ _ _
 

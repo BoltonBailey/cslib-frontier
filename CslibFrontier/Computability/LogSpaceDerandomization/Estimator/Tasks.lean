@@ -152,6 +152,21 @@ structure VecTask where
   | .corr i => 16 + 6 * T + 2 * i
   | .copyBin _ => 20 + 8 * T
 
+/-- The kind of the left factors of the products of a task of kind `kind`, with `rounds`
+correction rounds. The hierarchy has `0 < rounds`; `rounds - 1` keeps the function total, so that
+it reduces by `rfl`. -/
+@[expose] def RowKind.leftFactor {S : Type} (rounds : ℕ) : RowKind S → Option (RowKind S)
+  | .pilotCorr (i + 1) | .score (i + 1) => some (.pilotCorr i)
+  | .corr (i + 1) => some (.corr i)
+  | .copyBin _ => some (.corr (rounds - 1))
+  | _ => none
+
+/-- Whether a task of kind `kind` with preparation bit `prep` is supported on the usage mask.
+These are also the tasks with a preparation: every task but a score or a preparation itself. -/
+@[expose] def RowKind.masked {S : Type} : RowKind S → Bool → Bool
+  | .score _, _ => false
+  | _, prep => !prep
+
 /-- The distance of the ranks of two stages. -/
 @[expose] def stageLag (T : ℕ) : ℕ := 50 + 8 * T
 

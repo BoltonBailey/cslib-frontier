@@ -111,6 +111,24 @@ variable [Fact P.Prime]
 theorem Frame.equivNeZero_apply (F : Frame P H 1) : (Frame.equivNeZero F).val = F.val 0 :=
   rfl
 
+open Classical in
+/-- The frame of length one with vector `v`; an arbitrary frame when `v` is zero. -/
+noncomputable def Frame.ofVec [Nonempty (Frame P H 1)] (v : Fin H → ZMod P) :
+    Frame P H 1 :=
+  if h : v ≠ 0 then Frame.equivNeZero.symm ⟨v, h⟩ else Classical.arbitrary _
+
+/-- A nonzero vector is the vector of its frame. -/
+theorem Frame.ofVec_val [Nonempty (Frame P H 1)] {v : Fin H → ZMod P} (h : v ≠ 0) :
+    (Frame.ofVec v).val 0 = v := by
+  rw [Frame.ofVec, dite_eq_left h]
+  rfl
+
+/-- The frame of the vector of a frame of length one is that frame. -/
+theorem Frame.ofVec_val_zero [Nonempty (Frame P H 1)] (F : Frame P H 1) :
+    Frame.ofVec (F.val 0) = F := by
+  rw [Frame.ofVec, dite_eq_left (by exact (Frame.equivNeZero F).property)]
+  exact Frame.equivNeZero.symm_apply_apply F
+
 /-- There are `P ^ H - 1` frames of length one. -/
 theorem Frame.card_one : Fintype.card (Frame P H 1) = P ^ H - 1 := by
   rw [Fintype.card_congr Frame.equivNeZero, Fintype.card_subtype_compl, Fintype.card_fun,

@@ -269,9 +269,9 @@ theorem sparse_prep {m : ℕ} (h : Q.CoversRowsAt E m) (σ : Environment P 3) (x
   have h1' := h1 y
   obtain ⟨F, l, κ, b⟩ := τ
   cases κ <;> cases b <;> first
-    | simpa only [RowTask.masked, prepEst, Bool.not_false, ↓reduceIte] using h1'
-    | simp only [RowTask.masked, prepEst, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        Pi.zero_apply, reduceCtorEq, sum_const_zero]
+    | simpa only [RowTask.masked, RowKind.masked, prepEst, Bool.not_false, ↓reduceIte] using h1'
+    | simp only [RowTask.masked, RowKind.masked, prepEst, Bool.not_true, Bool.false_eq_true,
+        ↓reduceIte, Pi.zero_apply, reduceCtorEq, sum_const_zero]
 
 end PortSystem
 
