@@ -375,12 +375,6 @@ end Steps
 
 /-! ### Invertible moves of global registers -/
 
-private theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) :
-    write r i (r.getD i 0) = r := by
-  induction i generalizing r with
-  | zero => cases r <;> simp_all [write]
-  | succ i ih => cases r <;> simp_all [write]
-
 /-- **The restore law of `withMoved`.** Let `v` be the value of `e` once global register `j` is
 in register `t`. If the body, started with `v` added to global register `j`, ends with the same
 global registers, the statement ends with the global registers it started with. -/

@@ -97,6 +97,23 @@ theorem write_write (r : List ℕ) (i a b : ℕ) : write (write r i a) i b = wri
   | zero => cases r <;> rfl
   | succ i ih => cases r <;> simp [write, ih]
 
+theorem write_comm (r : List ℕ) {i j : ℕ} (h : i ≠ j) (a b : ℕ) :
+    write (write r i a) j b = write (write r j b) i a := by
+  induction i generalizing r j with
+  | zero =>
+    cases j with
+    | zero => exact absurd rfl h
+    | succ j => cases r <;> simp [write]
+  | succ i ih =>
+    cases j with
+    | zero => cases r <;> simp [write]
+    | succ j => cases r <;> simp [write, ih (r := _) (fun e => h (by rw [e]))]
+
+theorem write_getD_self {r : List ℕ} {i : ℕ} (h : i < r.length) : write r i (r.getD i 0) = r := by
+  induction i generalizing r with
+  | zero => cases r <;> simp_all [write]
+  | succ i ih => cases r <;> simp_all [write]
+
 /-- The value that a read stores for an input bit: `1` for `true`, `0` for `false` and `2` past
 the end of the input. -/
 @[expose] def readCode : Option Bool → ℕ
