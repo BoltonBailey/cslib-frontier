@@ -13,6 +13,8 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComDeliverySteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComNetSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSteps
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -1644,5 +1646,87 @@ private example {AdvQ AdvR : Type}
     eval_exec_fHComAndWord_eq _ AAnd C ZAnd κ z, fHComAndWord_isPPT hcap⟩
 
 end HComWordLayer2Tests
+
+/-!
+### Computational strict-PPT UC emulation of `comAndProtocol`
+-/
+
+section ComAndEmulatesTests
+
+open Cslib.Probability Turing.MultiTapeTM
+
+/-- Non-vacuity and boundary of the statistical error `(cap κ : ℝ≥0) * 2⁻¹ ^ κ`: at `cap κ = κ`
+it is `4 / 16 < 1` at `κ = 4` and `10 / 1024 < 1 / 100` at `κ = 10`, whereas `cap κ = 2 ^ κ`
+(computable in polynomial time from unary `κ` to binary, but not `PolynomiallyBounded`) gives
+error `1` at every `κ`. -/
+private example (κ : ℕ) :
+    ((4 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 4 < 1) ∧
+      ((10 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 10 < (100 : ℝ≥0)⁻¹) ∧
+      ((2 ^ κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ = 1 := by
+  refine ⟨by norm_num, by norm_num, ?_⟩
+  push_cast
+  rw [← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]
+
+/-- External-`module` instantiation of `ComAnd.Realize` and `isPPT_compSim_comAndSimWord` on
+`cap := fun κ => κ`, every static corruption set `C : Finset (Fin 2)`, an explicit strict-PPT
+environment reading the head bit of its auxiliary word `z`, and the deterministic `pure [true]`
+sampler. -/
+private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
+    let cap : ℕ → ℕ := fun κ => κ
+    let Z : Environment 2 HComAndInput HComAndOutput
+        (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+        (RoutedNetR HComAndOutput ComAndFullNetR) :=
+      fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun _ => pure [true]
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
+      (RoutedNetR HComAndOutput ComAndFullNetR)
+    Computational.EmulatesOn hcomAndPartyPort control (comAndSource control) (comAndTarget Q R)
+        (comAndProtocol cap) (fHComAnd cap).toProtocol ∧
+      Computational.EmulatesOn hcomAndPartyPort control (comAndSource control) (comAndTarget Q R)
+        (comAndProtocol cap) (fHComAndWord cap).toProtocol ∧
+      Computational.ConcreteEmulates (comAndRuntimeSource control) (comAndRuntimeTarget control)
+        (comAndProtocol cap) (fHComAnd cap).toProtocol
+        (fun _ b => b) (fun κ _ => (cap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ) ∧
+      (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort ∧
+      (compSim (comAndSimWord cap) D).IsPPT comAndIdealNetPort comAndRealNetPort ∧
+      Game.Indistinguishable
+        (Computational.sampled (exec (comAndProtocol cap) D C Z))
+        (Computational.sampled (exec (fHComAnd cap).toProtocol (comAndSimWord cap) C Z))
+        (IsPPTOn encUnary encBits) ∧
+      Computational.Close
+        (exec (comAndProtocol cap) D C Z)
+        (exec (fHComAnd cap).toProtocol (compSim (comAndSimWord cap) D) C Z) ∧
+      advantage (comAndProtocol cap) (fHComAnd cap).toProtocol D
+        (compSim (comAndSimWord cap) D) C Z 5 [true, false] ≤ (5 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 5 ∧
+      Game.advantage
+        (Computational.sampled (exec (comAndProtocol cap) D C Z) draw 4)
+        (Computational.sampled (exec (fHComAnd cap).toProtocol
+          (compSim (comAndSimWord cap) D) C Z) draw 4) ≤ (4 : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ 4 := by
+  intro cap Z draw D
+  have hcap : ComputableInPolyTime cap encUnary encNat := ComputableInPolyTime.unary_to_binary
+  have hcapPoly : PolynomiallyBounded cap := PolynomiallyBounded.id
+  have hZ : Z.IsPPT hcomAndPartyPort comAndRealNetPort := by
+    have hhead : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+        encEnvParam encBool := by
+      realize_ppt
+    exact hhead.isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hTests : (comAndSource comAndRealNetPort).Tests hcomAndPartyPort comAndRealNetPort D C Z :=
+    ⟨hZ, trivial⟩
+  have hdraw : IsPPTOn encUnary encBits draw := (ComputableInPolyTime.const [true]).isPPTOn
+  obtain ⟨budget, _, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
+  have wD := comAndDummyWitness hcap hcapPoly
+  have wC := comAnd_concreteWitness hcap comAndRealNetPort comAndSource_eligible_dummy
+  have w := comAndWitness hcap hcapPoly comAndRealNetPort comAndSource_eligible_dummy
+  exact ⟨comAnd_emulatesOn_admissible hcap hcapPoly control,
+    comAnd_emulatesOn_fHComAndWord_admissible hcap hcapPoly control,
+    comAnd_concreteEmulates hcap control,
+    fHComAndWord_isPPT hcap,
+    isPPT_compSim_comAndSimWord hcap (steadyAdversaryAdmissible_dummy 2 comAndRealNetPort),
+    wD.close C Z hTests, w.close C Z hTests,
+    by simpa [cap] using advantage_comAndWord_compSim_le cap D C Z 5 [true, false],
+    wC.bound 4 (budget 4) C Z draw ⟨trivial, Nat.zero_le _, hrun 4⟩⟩
+
+end ComAndEmulatesTests
 
 end CslibFrontierTests.Crypto.ConcreteUcHomomorphicCommitment
