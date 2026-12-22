@@ -20,8 +20,9 @@ can still act when another cell contains an unused word. We apply the register
 lemma to the read and require correct decoding only at that address.
 
 Both estimates bound the transition from collision-free inputs with at most
-`k` occupied cells to outputs with a repeated digest. The relevant alphabet
-size is the number of values at an address, independent of the encoding width.
+`k` occupied cells to outputs with a repeated digest. The query uses a common lower
+bound on the alphabet sizes. The read uses the alphabet size at the addressed cell.
+Neither bound depends on the wire encoding width.
 -/
 
 public section
@@ -58,10 +59,7 @@ private theorem normBound_diagonal_embedOp_diagonal (e : A ↪ W) (M : Matrix A 
     commutator_mul_diagonal_of_disjoint _ (p ∘ e) (q ∘ e) (fun a => hpq (e a)),
     map_neg, map_neg, LinearMap.neg_apply, LinearMap.neg_apply, norm_neg, norm_neg] at hn
   rw [hn]
-  refine (h _).trans (mul_le_mul_of_nonneg_left ?_ hb)
-  apply le_of_sq_le_sq _ (norm_nonneg _)
-  rw [norm_sq_eq_restrictVec_add_complVec (e := e) φ]
-  exact le_add_of_nonneg_right (sq_nonneg _)
+  exact (h _).trans (mul_le_mul_of_nonneg_left (norm_restrictVec_le e φ) hb)
 
 end Lift
 

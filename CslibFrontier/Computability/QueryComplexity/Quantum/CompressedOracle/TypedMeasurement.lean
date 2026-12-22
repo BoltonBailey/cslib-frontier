@@ -88,8 +88,7 @@ theorem sum_norm_sq_commutator_embedOp_outcomeProj_le
     simp only [Function.comp_apply, firstHit_eq_of_iff (fun x => hhit x a)]
   simp only [outcomeProj_eq hit', norm_commutator_embedOp_diagonal, hd]
   refine (h _).trans (mul_le_mul_of_nonneg_left ?_ (sq_nonneg _))
-  rw [norm_sq_eq_restrictVec_add_complVec (e := e) φ]
-  exact le_add_of_nonneg_right (sq_nonneg _)
+  exact pow_le_pow_left₀ (norm_nonneg _) (norm_restrictVec_le e φ) 2
 
 end Embed
 
@@ -151,9 +150,7 @@ theorem normBound_commutator_typedReadReg (enc : V ↪ (Fin w → Bool))
   apply (normBound_commutator_compressedQuery_valueProj
     (typedScratchXor_mem_unitaryGroup enc) R _).trans
   gcongr
-  apply le_of_sq_le_sq _ (norm_nonneg _)
-  rw [norm_sq_eq_restrictVec_add_complVec (e := typedReadEmbed enc) φ]
-  exact le_add_of_nonneg_right (sq_nonneg _)
+  exact norm_restrictVec_le _ φ
 
 variable {X : Type*} [Fintype X] [LinearOrder X]
 

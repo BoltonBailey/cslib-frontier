@@ -180,6 +180,15 @@ theorem norm_sq_eq_restrictVec_add_complVec (φ : EuclideanSpace ℂ W) :
   simp only [EuclideanSpace.norm_sq_eq, restrictVec, complVec]
   exact sum_embed e _
 
+omit [DecidableEq W] in
+/-- Restriction to the coordinates of an embedding cannot increase the norm. -/
+theorem norm_restrictVec_le (e : A ↪ W) (φ : EuclideanSpace ℂ W) :
+    ‖restrictVec e φ‖ ≤ ‖φ‖ := by
+  classical
+  apply le_of_sq_le_sq _ (norm_nonneg _)
+  rw [norm_sq_eq_restrictVec_add_complVec (e := e) φ]
+  exact le_add_of_nonneg_right (sq_nonneg _)
+
 /-- Extension by zero is an isometry. -/
 theorem norm_embedVec (ψ : EuclideanSpace ℂ A) : ‖embedVec e ψ‖ = ‖ψ‖ := by
   have h := norm_sq_eq_restrictVec_add_complVec (e := e) (embedVec e ψ)
