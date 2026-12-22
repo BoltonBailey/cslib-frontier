@@ -176,12 +176,16 @@ theorem thresholdCompose_rowDim {F Party : Type*} [Semiring F] {m : ℕ}
     (thresholdCompose k pts sub).rowDim p = ∑ i : Fin m, (sub i).rowDim p :=
   rfl
 
-private def composeRowEquiv {F Party : Type*} [Semiring F] {m : ℕ}
+/-- Row-index equivalence identifying `(i : Fin m) × Fin ((sub i).rowDim p)` with
+`Fin ((thresholdCompose k pts sub).rowDim p)`. -/
+@[expose] def composeRowEquiv {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party) (p : Party) :
     ((i : Fin m) × Fin ((sub i).rowDim p)) ≃ Fin ((thresholdCompose k pts sub).rowDim p) :=
   finSigmaFinEquiv
 
-private def composeTailEquiv {F Party : Type*} [Semiring F] {m : ℕ}
+/-- Tail-column equivalence identifying `Fin (k - 1) ⊕ ((i : Fin m) × Fin ((sub i).tailDim))`
+with `Fin (thresholdCompose k pts sub).tailDim`. -/
+@[expose] def composeTailEquiv {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party) :
     (Fin (k - 1) ⊕ ((i : Fin m) × Fin ((sub i).tailDim))) ≃
       Fin (thresholdCompose k pts sub).tailDim :=
@@ -208,14 +212,17 @@ private theorem thresholdCompose_matrix_apply {F Party : Type*} [Semiring F] {m 
   subst h
   rfl
 
-private theorem thresholdCompose_matrix_zero {F Party : Type*} [Semiring F] {m : ℕ}
+/-- Column-`0` matrix entry of `thresholdCompose` on child `i`'s `ri`-th row. -/
+theorem thresholdCompose_matrix_zero {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party)
     (p : Party) (i : Fin m) (ri : Fin ((sub i).rowDim p)) :
     (thresholdCompose k pts sub).matrix p (composeRowEquiv k pts sub p ⟨i, ri⟩) 0 =
       (sub i).matrix p ri 0 :=
   (thresholdCompose_matrix_apply k pts sub p i ri 0).trans Fin.cases_zero
 
-private theorem thresholdCompose_matrix_succ_inl {F Party : Type*} [Semiring F] {m : ℕ}
+/-- Vandermonde polynomial column entry `Sum.inl j` of `thresholdCompose` on child `i`'s
+`ri`-th row. -/
+theorem thresholdCompose_matrix_succ_inl {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party)
     (p : Party) (i : Fin m) (ri : Fin ((sub i).rowDim p)) (j : Fin (k - 1)) :
     (thresholdCompose k pts sub).matrix p (composeRowEquiv k pts sub p ⟨i, ri⟩)
@@ -225,7 +232,9 @@ private theorem thresholdCompose_matrix_succ_inl {F Party : Type*} [Semiring F] 
     (Fin.succ (finSumFinEquiv (Sum.inl j)))).trans <| by
     rw [Fin.cases_succ, Equiv.symm_apply_apply]
 
-private theorem thresholdCompose_matrix_succ_inr {F Party : Type*} [Semiring F] {m : ℕ}
+/-- Disjoint child tail column entry `Sum.inr ⟨i', ci'⟩` of `thresholdCompose` on child `i`'s
+`ri`-th row. -/
+theorem thresholdCompose_matrix_succ_inr {F Party : Type*} [Semiring F] {m : ℕ}
     (k : ℕ) (pts : Fin m → F) (sub : Fin m → MonotoneSpanProgram F Party)
     (p : Party) (i : Fin m) (ri : Fin ((sub i).rowDim p))
     (i' : Fin m) (ci' : Fin ((sub i').tailDim)) :
@@ -534,7 +543,8 @@ mutual
 
 end
 
-private theorem maxFanin_le_of_mem_maxFaninList {c : ThresholdFormula Party}
+/-- Maximum child `maxFanin` bound for any member `c ∈ args`. -/
+theorem maxFanin_le_of_mem_maxFaninList {c : ThresholdFormula Party}
     {args : List (ThresholdFormula Party)} (hc : c ∈ args) :
     c.maxFanin ≤ maxFaninList args := by
   induction args with
@@ -627,7 +637,8 @@ pp. 982–983). -/
 
 end
 
-private theorem compileList_apply {F : Type u} {Party : Type v}
+/-- Coordinatewise unfolding of `compileList pts args h i`. -/
+theorem compileList_apply {F : Type u} {Party : Type v}
     [Semiring F] [DecidableEq Party] {n : ℕ} (pts : Fin n → F)
     (args : List (ThresholdFormula Party))
     (h : maxFaninList args ≤ n) (i : Fin args.length) :

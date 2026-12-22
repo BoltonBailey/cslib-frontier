@@ -20,7 +20,8 @@ A position in a selected block is shifted by the length of the actual preceding 
 The intervals are bounded, disjoint and exhaustive, even when some blocks are empty or
 values repeat. The getter retains the selected occurrence rather than locating its value.
 `List.exists_eq_append_cons_of_lt_sum_map` gives the corresponding split for weighted lists,
-`Cslib.ForMathlib.List.splitLengths_eq_zip_partialSums_dropLast` and
+`Cslib.ForMathlib.List.splitLengths_eq_zip_partialSums_dropLast`,
+`Cslib.ForMathlib.List.sum_take_ofFn_eq`, `Cslib.ForMathlib.List.partialSums_dropLast_ofFn`, and
 `Cslib.ForMathlib.List.splitLengths_spec` relate Mathlib's `List.splitLengths` to Batteries'
 `List.partialSums` and `finSigmaFinEquiv`, and
 `Cslib.ForMathlib.List.getElem_flatten_of_finSigmaFinEquiv` indexes into flattened block lists via
@@ -140,22 +141,24 @@ theorem splitLengths_eq_zip_partialSums_dropLast {β : Type*} (lens : List ℕ) 
       List.map_cons, List.drop_zero, List.zip_map_left, List.map_map]
     simp [Function.comp_def, List.drop_drop]
 
-private lemma sum_take_ofFn_eq {N : ℕ} (f : Fin N → ℕ) (i : Fin N) :
-    ((List.ofFn f).take i.val).sum = ∑ j : Fin i.val, f (Fin.castLE i.isLt.le j) := by
-  have htake : (List.ofFn f).take i.val =
-      List.ofFn fun j : Fin i.val => f (Fin.castLE i.isLt.le j) := by
-    refine List.ext_getElem (by simp [i.isLt.le]) fun k hk _ => ?_
-    simp only [List.length_take, List.length_ofFn, Nat.min_eq_left i.isLt.le] at hk
+/-- Summing the first `k ≤ N` entries of `List.ofFn f` equals the restricted `Fin k` sum. -/
+theorem sum_take_ofFn_eq {N : ℕ} (f : Fin N → ℕ) {k : ℕ} (hk : k ≤ N) :
+    ((List.ofFn f).take k).sum = ∑ j : Fin k, f (Fin.castLE hk j) := by
+  have htake : (List.ofFn f).take k = List.ofFn fun j : Fin k => f (Fin.castLE hk j) := by
+    refine List.ext_getElem (by simp [hk]) fun u hu _ => ?_
+    simp only [List.length_take, List.length_ofFn, Nat.min_eq_left hk] at hu
     simp
   rw [htake, List.sum_ofFn]
 
-private lemma partialSums_dropLast_ofFn {N : ℕ} (d : Fin N → ℕ) :
+/-- Dropping the last entry of `(List.ofFn d).partialSums` gives the prefix sums strictly before
+each index `i : Fin N`. -/
+theorem partialSums_dropLast_ofFn {N : ℕ} (d : Fin N → ℕ) :
     (List.ofFn d).partialSums.dropLast =
       List.ofFn fun i : Fin N => ∑ j : Fin i.val, d (Fin.castLE i.isLt.le j) := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
   have hi' : i < N := by simpa using hi
   rw [List.getElem_dropLast hi, List.getElem_partialSums, List.getElem_ofFn]
-  exact sum_take_ofFn_eq d ⟨i, hi'⟩
+  exact sum_take_ofFn_eq d hi'.le
 
 /-- Specification of `List.splitLengths` on tabulated block lengths `List.ofFn d`. -/
 theorem splitLengths_spec {β : Type*} {N : ℕ} (sol : List β) (d : Fin N → ℕ)
@@ -170,7 +173,7 @@ theorem splitLengths_spec {β : Type*} {N : ℕ} (sol : List β) (d : Fin N → 
   have hsplit := splitLengths_eq_zip_partialSums_dropLast (List.ofFn d) sol
   refine ⟨hlen, fun p => ?_⟩
   have htake_le : ∑ j : Fin p.val, d (Fin.castLE p.isLt.le j) + d p ≤ ∑ i : Fin N, d i := by
-    rw [← sum_take_ofFn_eq d p, ← List.sum_ofFn,
+    rw [← sum_take_ofFn_eq d p.isLt.le, ← List.sum_ofFn,
       ← List.sum_take_add_sum_drop (List.ofFn d) p.val]
     have hdrop : d p ≤ ((List.ofFn d).drop p.val).sum := by
       rw [List.drop_eq_getElem_cons (by simp [p.isLt]), List.sum_cons, List.getElem_ofFn]
@@ -203,8 +206,10 @@ theorem getElem_flatten_of_finSigmaFinEquiv {β : Type*} {m : ℕ} {d : Fin m �
   have hmap : ls.map List.length = List.ofFn d :=
     List.ext_getElem (by simp [hlen]) fun j hj _ => by
       simpa using hsub ⟨j, by simpa [hlen] using hj⟩
-  have hoff : (ls.take i.val).flatten.length + r.val = (finSigmaFinEquiv ⟨i, r⟩ : ℕ) := by
-    rw [List.length_flatten, List.map_take, hmap, sum_take_ofFn_eq, finSigmaFinEquiv_apply]
+  have hoff :
+      (ls.take i.val).flatten.length + r.val = (finSigmaFinEquiv ⟨i, r⟩ : ℕ) := by
+    rw [List.length_flatten, List.map_take, hmap, sum_take_ofFn_eq _ i.isLt.le,
+      finSigmaFinEquiv_apply]
   have hlt := List.flatMap_prefix_add_lt ls id hi hr
   have hget := List.getElem_flatMap_prefix_add ls id hi hr
   simp only [List.flatMap_id, id_eq, hoff] at hlt hget
