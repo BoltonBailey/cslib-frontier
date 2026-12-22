@@ -128,13 +128,21 @@ theorem final_layout (port suffix : ℕ) (js : List ℕ) (n j base : ℕ) :
   dsimp only [arena]
   rw [plan_nodes]
 
+/-- The three graph arrays and the following labels never move the free
+address backwards, even for an empty graph. -/
+theorem graphBase_le_frontier (n j base : ℕ) :
+    let darts := n * 2 ^ j
+    let graph := NativeChildGraph.rawGraph base darts
+    base ≤ NativeNextLabels.frontier n j (graph.inverse + darts) := by
+  dsimp only [NativeChildGraph.rawGraph, NativeNextLabels.frontier,
+    NativeNextLabels.scratchBase, NativeNextLabels.labelBase]
+  omega
+
 /-- Both numbered tapes end before the next workspace begins. -/
 theorem tapes_before_advance (n j next tail base : ℕ) :
     let a := arena n j (shrinkBits next tail) (2 ^ next) base
     a.routes + a.count ≤ advanceBase n j next tail base := by
-  dsimp only [advanceBase, NativeChildGraph.rawGraph, NativeNextLabels.frontier,
-    NativeNextLabels.scratchBase, NativeNextLabels.labelBase]
-  omega
+  exact graphBase_le_frontier (n * 2 ^ tagBits (2 ^ j)) next _
 
 /-- A frame reaching the terminal widths covers both tapes of the current interior step. -/
 theorem tapes_before_final (port suffix next : ℕ) (js : List ℕ) (n j base : ℕ) :

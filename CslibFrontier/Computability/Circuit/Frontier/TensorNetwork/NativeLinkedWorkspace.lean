@@ -35,6 +35,29 @@ of the raw input does not enter the allocation. -/
   let graph := NativeChildGraph.rawGraph (work.arrays.routes.route + darts * 2 ^ r) darts
   NativeNextLabels.frontier count next (graph.inverse + darts)
 
+/-- The terminal arena and both refreshed tapes fit below the graph.
+The graph and labels in turn fit below the next free address. -/
+theorem linkedBase_layout (p r : ℕ) (js : List ℕ) (n j next edges base raw : ℕ) :
+    let a := finalArena p r js n j base
+    let nodes := beforeRefresh (j :: js) n
+    let work := workspace a.widths a.routes nodes p r (2 ^ next) edges raw
+    let arcs := nodes * 2 ^ p * 2 ^ next * 2 ^ r
+    let frontier := work.arrays.routes.route + arcs
+    base ≤ a.routes + a.count ∧
+      a.routes + a.count ≤ work.arrays.widths.width ∧
+      work.arrays.widths.width + arcs = work.arrays.routes.route ∧
+      frontier ≤ linkedBase p r js n j next edges base := by
+  intro a nodes work arcs frontier
+  obtain ⟨count, adjacent, low⟩ := final_layout p r js n j base
+  refine ⟨?_, ?_, rfl, ?_⟩
+  · dsimp only [a]
+    omega
+  · change a.count = nodes * 2 ^ p * 2 ^ (p + r) at count
+    rw [count]
+    dsimp only [work, workspace]
+    omega
+  · exact graphBase_le_frontier (nodes * 2 ^ p) next frontier
+
 /-- Split the allocation into volume, base-count and fixed parts.
 The two restored tapes and the per-region scratch use the suffix volume.
 The next graph arrays use only the number of bases. -/
