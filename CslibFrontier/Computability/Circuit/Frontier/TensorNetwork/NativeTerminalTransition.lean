@@ -52,6 +52,32 @@ theorem arenaRegs_zero (k₁ k₂ n j r out base : ℕ) (T : Tables) (flag : Boo
   simp only [arenaRegs, zeroReg, Data.banks, Fin.addCases_right, Fin.addCases_left]
   rfl
 
+/-- The paired envelope bounds both ranking banks and their keys. The two input
+arrays fit below the ranking workspace for either kind of child. -/
+theorem arena_bounds {n j r out w base : ℕ} (k₁ k₂ : ℕ) (T : Tables) (flag : Bool)
+    (mem : ℕ → ℕ) (small : ∀ b, Fits w (mem b))
+    (alloc : T.Allocated n (2 ^ j) (arena n j r out base).rankBase)
+    (bound : Fits w (NativePairedDarts.wordEnvelope n j r out (arena n j r out base).rankBase)) :
+    let a := arena n j r out base
+    let v := n * 2 ^ tagBits (2 ^ j) * 2 ^ r
+    let second := dartBase a.rankBase v a.count + a.count
+    let x := initial k₁ n j r out v a.count a.slots a.desc a.rankBase T flag mem
+    let y := initial k₂ n j r out v a.count a.slots a.desc second T flag mem
+    (x.banks y.regs).Bounded w ∧ Fits w (9 * arcCount n j r * out) ∧
+      a.slots + a.count * 6 ≤ a.rankBase ∧ a.desc + a.motifs * 4 ≤ a.rankBase := by
+  intro a v second x y
+  have rank : Fits w a.rankBase :=
+    bound.of_le (by
+      simp only [NativePairedDarts.wordEnvelope, NativePairedDarts.endAddress_eq,
+        Nat.add_assoc]
+      exact Nat.le_add_right ..)
+  have desc : a.desc + a.motifs * 4 ≤ a.rankBase := descriptors_before_rankBase ..
+  have slots : a.slots + a.count * 6 = a.rankBase := rfl
+  obtain ⟨bounded, _, keys⟩ := NativePairedDarts.initial_bounded k₁ k₂ T flag mem
+    small alloc (slotBase := a.slots) (descBase := a.desc) (rank.of_le (by omega))
+    (rank.of_le (by omega)) bound
+  exact ⟨bounded, keys, slots.le, desc⟩
+
 /-- Under the paired ranking envelope alone, the stored rows
 suffice to build the terminal child in the public arena. -/
 theorem exists_arena_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (Registers k₁ k₂)),
@@ -88,18 +114,10 @@ theorem exists_arena_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (R
       2 ^ shrinkBits j r + 9 * arcCount n j r * out
     rw [Nat.add_assoc a.widths a.count, Nat.mul_assoc 9]
     exact Nat.add_le_add (by simp only [Nat.add_assoc]; exact Nat.le_add_right ..) (by omega)
-  have rank : Fits w a.rankBase :=
-    bound.of_le (by
-      simp only [NativePairedDarts.wordEnvelope, NativePairedDarts.endAddress_eq,
-        Nat.add_assoc]
-      exact Nat.le_add_right ..)
-  have desc : a.desc + a.motifs * 4 ≤ a.rankBase := descriptors_before_rankBase ..
-  have slots : a.slots + a.count * 6 = a.rankBase := rfl
-  obtain ⟨bounded, _, keys⟩ := NativePairedDarts.initial_bounded k₁ k₂ T step.layout mem
-    small alloc (slotBase := a.slots) (descBase := a.desc) (rank.of_le (by omega))
-    (rank.of_le (by omega)) bound
+  obtain ⟨bounded, keys, slots, desc⟩ :=
+    arena_bounds k₁ k₂ T step.layout mem small alloc bound
   exact build (slotBase := a.slots) (descBase := a.desc) (base := a.rankBase)
     step N term T mem bounded (fun i c => rows.slot i (Fin.castAdd 2 c))
-    (fun i => rows.slot i 5) rows.motif alloc held slots.le desc keys room
+    (fun i => rows.slot i 5) rows.motif alloc held slots desc keys room
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeTerminalChild
