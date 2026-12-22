@@ -29,32 +29,40 @@ variable {n : ℕ} {D K : Type} {G : RotationMap (Fin n) D} {old : RefreshTie (F
   {announced : Fin n × D → ℕ} (T : G.PortTemplate old announced K) (v : Fin n)
   (demand : WireEnds tieSrc tieDst old v) (bits : (e : G.PortArcs v) → BitString (announced e.val))
 
+variable (number : T.table.PortParameter → ℕ) {m t b : ℕ} (inc : Fin m ≃ G.PortArcs v)
+  (ties : Fin t ≃ RefreshTable.TieEnd v) (dirs : D ≃ Fin b)
+  (supply chunks : List (List Src))
+
+/-- Tabulate the template with the resolved incident sources and per-copy chunks. -/
+@[expose] def tabulatedPort : SelectorMap where
+  copies := T.copies
+  headerBits := T.headerWidth
+  selectors := T.table.count
+  anchor := inc.symm ⟨(v, T.anchor), Or.inl rfl⟩
+  supply := supply
+  widths := List.ofFn fun k => List.ofFn fun sel => T.table.width sel (inc k).val
+  checks := ((List.finRange n).flatMap fun a => List.ofFn fun x : Fin b =>
+    (List.ofFn fun sel => T.table.width sel (a, dirs.symm x), T.payload (a, dirs.symm x))).dedup
+  demand := chunks
+  table := List.ofFn fun sel => List.ofFn fun x =>
+    number (T.table.decodePortKey inc ties sel x)
+
 /-- The tabulated port map decodes the template when the supplied fields and the
 zero-padded chunks of each copy read the prescribed bits. -/
-theorem encodes_tabulatedPort (d : SelectorMap) (env : Env)
-    (number : T.table.PortParameter → ℕ) {m t b : ℕ} (inc : Fin m ≃ G.PortArcs v)
-    (ties : Fin t ≃ RefreshTable.TieEnd v) (dirs : D ≃ Fin b)
-    (hcopies : d.copies = T.copies) (hheader : d.headerBits = T.headerWidth)
-    (hselectors : d.selectors = T.table.count)
-    (hsupply : d.supplyBits env = List.ofFn fun k => List.ofFn (bits (inc k)))
-    (hanchor : d.anchor = inc.symm ⟨(v, T.anchor), Or.inl rfl⟩)
-    (hwidths : d.widths = List.ofFn fun k => List.ofFn fun sel => T.table.width sel (inc k).val)
-    (hchecks : d.checks = ((List.finRange n).flatMap fun a => List.ofFn fun x : Fin b =>
-      (List.ofFn fun sel => T.table.width sel (a, dirs.symm x), T.payload (a, dirs.symm x))).dedup)
-    (hdemand : ∀ i : Fin T.copies, Src.readAll env (d.demand.getD i []) =
-      (List.ofFn fun q => List.ofFn
-        (sliceFields (fun _ : Fin T.copies => T.base (ties q).1)
-          (BitString.zeroExtend (demand (ties q).1 (ties q).2)) i)).flatten)
-    (htable : d.table = List.ofFn fun sel => List.ofFn fun x =>
-      number (T.table.decodePortKey inc ties sel x)) :
-    d.Encodes (T.select v demand bits) number env := by
-  refine encodes_portTemplateSelect T v demand bits d env
-    (fun o => (List.ofFn fun q => List.ofFn (o (ties q).1 (ties q).2)).flatten)
-    number inc hcopies hheader hselectors hsupply hanchor ?_ ?_ hdemand ?_
+theorem encodes_tabulatedPort (env : Env)
+    (hsupply : supply.map (Src.readAll env) = List.ofFn fun k => List.ofFn (bits (inc k)))
+    (hdemand : ∀ i : Fin T.copies, Src.readAll env (chunks.getD i []) =
+      RefreshTable.demandBits (base := T.base) ties fun a j =>
+        sliceFields (fun _ : Fin T.copies => T.base a) (BitString.zeroExtend (demand a j)) i) :
+    (tabulatedPort T v number inc ties dirs supply chunks).Encodes
+      (T.select v demand bits) number env := by
+  refine encodes_portTemplateSelect T v demand bits _ env
+    (RefreshTable.demandBits ties)
+    number inc rfl rfl rfl hsupply rfl ?_ ?_ hdemand ?_
   · intro k sel
-    rw [hwidths, List.getD_ofFn, List.getD_ofFn]
+    simp only [tabulatedPort, List.getD_ofFn]
   · intro c
-    simp only [hchecks, List.mem_dedup, List.mem_flatMap, List.mem_finRange, true_and,
+    simp only [tabulatedPort, List.mem_dedup, List.mem_flatMap, List.mem_finRange, true_and,
       List.mem_ofFn]
     constructor
     · rintro ⟨a, x, rfl⟩
@@ -62,7 +70,7 @@ theorem encodes_tabulatedPort (d : SelectorMap) (env : Env)
     · rintro ⟨⟨a, x⟩, rfl⟩
       exact ⟨a, dirs x, by simp⟩
   · intro sel src o
-    rw [htable, List.getD_ofFn]
+    simp only [tabulatedPort, List.getD_ofFn]
     exact T.table.getD_portKey inc ties sel number 0 src o
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe.SelectorMap
