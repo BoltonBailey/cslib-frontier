@@ -1,8 +1,9 @@
 # Codebase views
 
-The nightly **API documentation** workflow builds these views from the same checkout of `main`
-as the API docs and publishes them at <https://www.cslib.io/cslib-frontier/viz/>, so the two
-always describe the same commit; every page names it. Nothing generated is committed. The
+The **API documentation** workflow builds these views every three hours from the same checkout of
+`main` as the API docs and publishes them at <https://www.cslib.io/cslib-frontier/viz/>, so the two
+always describe the same commit; every page names it. Only the nightly run renders the two videos
+and reads worker activity; the other runs republish the last ones. Nothing generated is committed. The
 [Codebase visualizations](../../.github/workflows/viz.yml) workflow tests pull requests that
 change this directory and uploads the built site as an artifact.
 
@@ -97,8 +98,8 @@ Pull request views need metadata from GitHub: `--fetch-prs` reads it with the to
 `GITHUB_TOKEN` or `GH_TOKEN` (read-only; in CI the workflow's own token, with
 `pull-requests: read`), and `--prs-json FILE` reuses the `prs.json` an earlier run wrote. With
 `--prs-previous URL|FILE`, the fetch starts from that list and asks GitHub only for pull requests
-updated since (newest first), a page or two instead of the whole history; the nightly build
-passes the `prs.json` it published the night before. Without either, those views and the Pull
+updated since (newest first), a page or two instead of the whole history; the published
+site's build passes the `prs.json` it published last. Without either, those views and the Pull
 requests page are skipped.
 
 Without `--lean-lib`, census charts are skipped, result entries and theorem signatures are read
@@ -179,7 +180,7 @@ registered results' headline theorems appear inside its cone (`depends_on_result
 `site_data.py` computes the transitively reduced prerequisite and downstream result DAG.
 `lean_census.py` compiles it with the workspace's own `lean` and `leanc`, cached by source hash.
 
-Each nightly run fetches the previously published `lean-history.json`, adds the current commit
+Each documentation run fetches the previously published `lean-history.json`, adds the current commit
 (one entry per UTC day) and publishes the result, failing rather than publishing a truncated
 series if the fetch fails for any reason but a 404.
 

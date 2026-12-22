@@ -310,12 +310,12 @@ class WorkflowWiringTests(unittest.TestCase):
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),
                         docs.index("      - name: Generate API documentation"))
+        self.assertIn("scripts/build_api_docs.sh", docs)
         self.assertIn(
             "python3 -B scripts/barrel_gen.py --module CslibFrontier "
             "--out docbuild/.lake/generated/CslibFrontierDoc.lean",
-            docs,
+            (REPO / "scripts/build_api_docs.sh").read_text(),
         )
-        self.assertIn("DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs", docs)
 
 
 if __name__ == "__main__":

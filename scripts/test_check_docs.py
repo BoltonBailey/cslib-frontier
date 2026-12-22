@@ -1838,13 +1838,12 @@ class CheckConfigTests(unittest.TestCase):
         self.addCleanup(root_patch.stop)
         bibliography = "@book{AroraBarak09,\n}\n"
         (self.root / "references.bib").write_text(bibliography)
-        (self.root / "docbuild/docs").mkdir(parents=True)
-        (self.root / "docbuild/docs/references.bib").write_text(bibliography)
         (self.root / "CITATION.cff").write_text(
             (Path(__file__).resolve().parents[1] / "CITATION.cff").read_text(encoding="utf-8"),
             encoding="utf-8",
         )
         (self.root / "guide").mkdir()
+        (self.root / "docbuild").mkdir()
         self.manifests = {
             "": [self.package("cslib", "a")],
             "docbuild": [self.package("doc-gen4", "d", "v4.36.0-rc1"), self.package("cslib", "a"),
@@ -1951,14 +1950,17 @@ class CheckConfigTests(unittest.TestCase):
     def test_allow_toolchain_lag_still_enforces_self_consistency_and_bib(self):
         (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.37.0-rc1\n")
         self.manifests[""][0]["rev"] = "b"
-        # Bibliography mismatch still fails even with --allow-toolchain-lag.
-        (self.root / "docbuild/docs/references.bib").write_text("% drifted\n")
+        # A bibliography that invalidates the documentation cache still fails.
+        (self.root / "docbuild/docs").mkdir(parents=True)
+        (self.root / "docbuild/docs/references.bib").write_text("")
         self.write_manifests()
         with self.assertRaisesRegex(ValueError, "bibliography"):
             check_docs.check_config(allow_toolchain_lag=True)
-        (self.root / "docbuild/docs/references.bib").write_text(
-            (self.root / "references.bib").read_text()
-        )
+        (self.root / "docbuild/docs/references.bib").unlink()
+        (self.root / "docbuild/docs/references.bib").symlink_to("missing")
+        with self.assertRaisesRegex(ValueError, "bibliography"):
+            check_docs.check_config(allow_toolchain_lag=True)
+        (self.root / "docbuild/docs/references.bib").unlink()
         # Same-toolchain cslib manifest drift still fails even with --allow-toolchain-lag.
         (self.root / "lean-toolchain").write_text(self.toolchain + "\n")
         with self.assertRaisesRegex(ValueError, "Documentation lockfile differs for cslib"):
@@ -2215,8 +2217,9 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         docs = (repo_root / ".github/workflows/docs.yml").read_text()
         restore = self.step(docs, "Restore the documentation database")
-        discard = self.step(docs, "Discard an incomplete documentation cache restore")
+        discard = self.step(docs, "Unpack the documentation database")
         generate = self.step(docs, "Generate API documentation")
+        pack = self.step(docs, "Pack the documentation database")
         save = self.step(docs, "Save the documentation database")
 
         expected_prefix = (
@@ -2238,46 +2241,47 @@ class DocsWorkflowCacheTests(unittest.TestCase):
             db = root / "docbuild/.lake/build/api-docs.db"
             wal = root / "docbuild/.lake/build/api-docs.db-wal"
             marker = root / "docbuild/.lake/build/doc-data/CslibFrontier.doc"
-            for outcome, matched, kept in (
-                ("success", "docgen-db-v1-abc", True),
-                ("success", "", False),
-                ("failure", "docgen-db-v1-abc", False),
-                ("skipped", "", False),
+            archive = root / "docbuild/.lake/api-docs-cache.tar"
+            for outcome, matched, corrupt, kept in (
+                ("success", "docgen-db-v1-abc", False, True),
+                ("success", "docgen-db-v1-abc", True, False),
+                ("success", "", False, False),
+                ("failure", "docgen-db-v1-abc", False, False),
+                ("skipped", "", False, False),
             ):
-                for path in (db, wal, marker):
+                for path in (db, marker):
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_text("data")
+                    path.write_text("cached")
+                subprocess.run(["tar", "-cf", archive, "-C", db.parent, "api-docs.db", "doc-data"],
+                               check=True)
+                if corrupt:
+                    archive.write_bytes(archive.read_bytes()[:700])
+                for path in (db, wal, marker):
+                    path.write_text("left over")
                 env = {
                     **os.environ,
                     "DOCGEN_RESTORE_OUTCOME": outcome,
                     "DOCGEN_MATCHED_KEY": matched,
                 }
                 subprocess.run(["bash", "-eu", "-c", discard_script], cwd=root, env=env, check=True)
-                self.assertEqual(db.exists(), kept, (outcome, matched))
-                self.assertEqual(wal.exists(), kept, (outcome, matched))
-                self.assertEqual(marker.exists(), kept, (outcome, matched))
+                for path in (db, marker):
+                    self.assertEqual(path.read_text() if path.exists() else None,
+                                     "cached" if kept else None, (outcome, matched, corrupt))
+                self.assertFalse(wal.exists() or archive.exists(), (outcome, matched))
 
         self.assertIn("python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt", generate)
-        self.assertIn(
-            "python3 -B scripts/barrel_gen.py --module CslibFrontier "
-            "--out docbuild/.lake/generated/CslibFrontierDoc.lean",
-            generate,
-        )
         self.assertIn("python3 -B scripts/check_docs.py --checkpoint-cache", generate)
-        self.assertLess(
-            generate.index("--prepare-cache"),
-            generate.index("scripts/barrel_gen.py"),
-        )
-        self.assertLess(
-            generate.index("scripts/barrel_gen.py"),
-            generate.index("lake -d docbuild build CslibFrontierDoc:docs"),
-        )
-        self.assertLess(
-            generate.index("lake -d docbuild build CslibFrontierDoc:docs"),
-            generate.index("--checkpoint-cache"),
-        )
+        order = [generate.index(part) for part in (
+            "--prepare-cache", "scripts/build_api_docs.sh", "--checkpoint-cache")]
+        self.assertEqual(order, sorted(order))
+        # One file: actions/cache cannot save a directory with as many entries as `doc-data`.
+        for text in (restore, save):
+            self.assertIn("path: docbuild/.lake/api-docs-cache.tar\n", text)
 
-        condition = save.split("if: >-\n", 1)[1].split("continue-on-error:", 1)[0].strip()
+        self.assertIn("tar -cf docbuild/.lake/api-docs-cache.tar ", pack)
+        self.assertIn("continue-on-error: true\n", pack)
+        self.assertIn("if: steps.docgen-pack.outcome == 'success'\n", save)
+        condition = pack.split("if: >-\n", 1)[1].split("continue-on-error:", 1)[0].strip()
         values = {
             "github.ref": "refs/heads/main",
             "vars.DISABLE_CACHE_RESTORE": "",
@@ -2330,6 +2334,15 @@ class DocsWorkflowCacheTests(unittest.TestCase):
         self.assertIn("rm -rf docbuild/.lake/build/doc/viz\n          cp -R tools/viz/_site", docs)
         self.assertIn('rm -rf "$dest"\n              cp -R "$dir/_site" "$dest"', docs)
 
+
+    def test_frequent_schedule_matches_the_partial_site_condition(self):
+        docs = (Path(__file__).resolve().parents[1] / ".github/workflows/docs.yml").read_text()
+        crons = re.findall(r'(?m)^    - cron: "(.+)"$', docs)
+        self.assertEqual(len(crons), 2)
+        self.assertIn(f"FULL_SITE: ${{{{ github.event.schedule != '{crons[1]}' }}}}", docs)
+        hours = sorted(int(hour) for cron in crons for hour in cron.split()[1].split(","))
+        self.assertEqual(hours, list(range(0, 24, 3)))
+        self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", docs)
 
     @unittest.skipUnless(shutil.which("jq"), "needs jq")
     def test_scheduled_builds_keep_one_failure_issue_without_giving_the_build_write_access(self):

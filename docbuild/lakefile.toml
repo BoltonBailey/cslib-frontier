@@ -1,7 +1,5 @@
 # Separate documentation project, following https://github.com/leanprover/doc-gen4.
-# Inherits ../lean-toolchain. Generate the ephemeral umbrella root with
-# `python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean`
-# then build with: lake -d docbuild build CslibFrontierDoc:docs
+# Inherits ../lean-toolchain. Build with scripts/build_api_docs.sh.
 name = "docbuild"
 version = "0.1.0"
 reservoir = false

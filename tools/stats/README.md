@@ -1,6 +1,6 @@
 # Lean source history dashboard
 
-The daily **API documentation** workflow publishes this static site at
+The **API documentation** workflow publishes this static site at
 <https://www.cslib.io/cslib-frontier/stats/> in the same Pages upload as the API and guide.
 It also runs on `workflow_dispatch`; only runs on `main` deploy. No separate Pages deployment
 or scheduled commit bot is needed. A failed statistics build fails that docs run rather than

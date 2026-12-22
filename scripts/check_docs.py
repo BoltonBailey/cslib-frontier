@@ -470,9 +470,10 @@ def check_config(*, allow_toolchain_lag=False):
             for key in LOCKED_KEYS:
                 require(docs_packages[name].get(key) == guide_packages[name].get(key),
                         f"Guide and documentation lockfiles differ for {name}: {key}")
-    require((ROOT / "docbuild/docs/references.bib").read_bytes()
-            == (ROOT / "references.bib").read_bytes(),
-            "Documentation bibliography differs from references.bib")
+    bibliography = ROOT / "docbuild/docs/references.bib"
+    require(not bibliography.exists() and not bibliography.is_symlink(),
+            "docbuild/docs/references.bib makes every bibliography change rebuild all documentation "
+            "data; scripts/build_api_docs.sh passes references.bib instead")
     check_citation_cff(ROOT)
     # scripts/check_hygiene.py checks the bibliography's keys.
     return lagging

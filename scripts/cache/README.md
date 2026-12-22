@@ -175,8 +175,11 @@ to turn off this backup independently.
 
 ## Documentation database cache
 
-Nightly API documentation runs (`.github/workflows/docs.yml`) cache `docbuild/.lake/build/api-docs.db`
-and `docbuild/.lake/build/doc-data` across runs so `doc-gen4` skips unchanged `docInfo` passes.
+API documentation runs (`.github/workflows/docs.yml`) cache `docbuild/.lake/build/api-docs.db`
+and `docbuild/.lake/build/doc-data` across runs so `doc-gen4` skips unchanged `docInfo` passes. They
+are stored as one tar file, because `actions/cache` cannot list a directory with as many files as
+`doc-data`. `scripts/build_api_docs.sh` keeps the bibliography out of the `docInfo` passes, which
+would otherwise all repeat whenever a citation is added.
 Generated HTML under `docbuild/.lake/build/doc` is not cached and is rebuilt on every run. Only
 `main` writes to the Actions cache, and only when the restore was not already an exact key hit;
 non-`main` `workflow_dispatch` runs read without creating branch-scoped entries that would consume
@@ -188,14 +191,14 @@ and run ID for exact hits. Increment `CACHE_RECOVERY_GENERATION` to invalidate c
 a commit, or set `DISABLE_CACHE_RESTORE=true` (or `1`) to bypass both restore and save. Failed or
 missed restores discard any partial `api-docs.db*` and `doc-data` outputs before generation.
 
-Before running `lake -d docbuild build CslibFrontier:docs`, `scripts/check_docs.py --prepare-cache --discard-corrupt`
+Before `scripts/build_api_docs.sh` runs, `scripts/check_docs.py --prepare-cache --discard-corrupt`
 removes non-marker files from `doc-data` (bibliography outputs, `.docs_built`, per-module search
 JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed `CslibFrontier*`
 module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and
 `name_info` rows cannot leak into HTML or trigger `check_docs.py`'s obsolete-module check), and
 runs `PRAGMA wal_checkpoint(TRUNCATE)`. After generation, `scripts/check_docs.py --checkpoint-cache`
 checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. To prevent
-accumulated nightly generations from crowding `.lake` and `elan` out of the 10 GB repository
+accumulated generations from crowding `.lake` and `elan` out of the 10 GB repository
 Actions cache budget, `scripts/ci/prune_lake_caches.py` prunes superseded `docgen-db-v1-*`
 entries (along with `codebase-viz-v1-*` and `lean-stats-v1-*`) on `main`, keeping only the newest
 entry per prefix. Monitor compressed cache usage on `main`: if even a single retained generation
@@ -230,7 +233,7 @@ strings case-insensitively and no server-side runner restriction enforces exact 
 identity on `pull_request` runs), and a `workflow_dispatch` run on `refs/heads/bump/next` runs on
 the runner named by `BUMP_BUILD_RUNNER` when set. GitHub does not pass repository variables to
 `pull_request` runs from forks, so those stay on `ubuntu-24.04`. The `docs`
-job in `.github/workflows/docs.yml` (nightly `schedule` and manual `workflow_dispatch` on `main`)
+job in `.github/workflows/docs.yml` (`schedule`, every three hours, and manual `workflow_dispatch` on `main`)
 optionally runs on the runner named by `DOCS_BUILD_RUNNER` (`gh variable set DOCS_BUILD_RUNNER
 --body cslib-ubuntu-24.04-8core`). Pull requests from forks, other manual runs of
 `lean_action_ci.yml`,
@@ -349,7 +352,7 @@ The repository's Actions cache holds 10 GB, and once a save takes it past that, 
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
 entry of `main` (including any stale `lake-build-…` snapshots when `SNAPSHOT_KEY` is empty) once
 `.lake/packages` (and any opted-in snapshot) is present (`scripts/ci/prune_lake_caches.py`), and in the
-same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
+same `refs/heads/main` listing also prunes strictly older entries of the rolling
 documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
 entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key
 caches (`elan-`, `guide-deps-v1-`, `manual-debs-`) untouched. The deletion

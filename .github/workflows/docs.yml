@@ -5,7 +5,10 @@ name: API documentation
 # never run this; the Guide workflow builds pull requests that change the guide.
 on:
   schedule:
+    # Every three hours. The 03:17 run also renders the videos and reads worker activity, which takes
+    # about 15 minutes; the other runs reuse what it published.
     - cron: "17 3 * * *"
+    - cron: "17 0,6,9,12,15,18,21 * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,16 +17,18 @@ permissions:
   issues: read # the agent activity view reads public issue disclosures
 
 env:
+  FULL_SITE: ${{ github.event.schedule != '17 0,6,9,12,15,18,21 * * *' }}
   CACHE_RECOVERY_GENERATION: ${{ vars.CACHE_RECOVERY_GENERATION || '0' }}
   DISABLE_CACHE_RESTORE: ${{ vars.DISABLE_CACHE_RESTORE }}
   COMPLEXITYLIB_CACHE_URLS: ${{ vars.COMPLEXITYLIB_CACHE_URLS }}
   LAKE_NO_CACHE: ${{ vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1' }}
   MATHLIB_NO_CACHE_ON_UPDATE: ${{ (vars.DISABLE_CACHE_RESTORE == 'true' || vars.DISABLE_CACHE_RESTORE == '1') && '1' || '0' }}
 
-# A newer build of the same branch supersedes an older one, so only the latest build deploys.
+# On `main`, a new build waits for the running one. Cancelling it instead would stop the site from
+# ever deploying whenever a build takes longer than the schedule's interval.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   docs:
@@ -117,6 +122,8 @@ jobs:
       # rows from `api-docs.db` with `PRAGMA foreign_keys = ON`. After generation,
       # `--checkpoint-cache` runs `PRAGMA wal_checkpoint(TRUNCATE)` so saving `api-docs.db` alone
       # preserves all committed WAL rows. Only `main` writes to the Actions cache.
+      # The cache holds one tar file, because actions/cache fails to save ("Maximum call stack size
+      # exceeded") when it has to list a directory of more than about 120,000 files like `doc-data`.
       - name: Restore the documentation database
         id: docgen-db
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
@@ -124,41 +131,50 @@ jobs:
         timeout-minutes: 10
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: |
-            docbuild/.lake/build/api-docs.db
-            docbuild/.lake/build/doc-data
+          path: docbuild/.lake/api-docs-cache.tar
           key: docgen-db-v1-${{ env.CACHE_RECOVERY_GENERATION }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'docbuild/lakefile.toml', 'docbuild/lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}
           restore-keys: |
             docgen-db-v1-${{ env.CACHE_RECOVERY_GENERATION }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'docbuild/lakefile.toml', 'docbuild/lake-manifest.json') }}-
-      - name: Discard an incomplete documentation cache restore
+      - name: Unpack the documentation database
         env:
           DOCGEN_RESTORE_OUTCOME: ${{ steps.docgen-db.outcome }}
           DOCGEN_MATCHED_KEY: ${{ steps.docgen-db.outputs.cache-matched-key }}
         run: |
-          if [ "$DOCGEN_RESTORE_OUTCOME" != "success" ] || [ -z "$DOCGEN_MATCHED_KEY" ]; then
-            rm -rf -- docbuild/.lake/build/api-docs.db* docbuild/.lake/build/doc-data
+          rm -rf -- docbuild/.lake/build/api-docs.db* docbuild/.lake/build/doc-data
+          if [ "$DOCGEN_RESTORE_OUTCOME" = "success" ] && [ -n "$DOCGEN_MATCHED_KEY" ]; then
+            mkdir -p docbuild/.lake/build
+            tar -xf docbuild/.lake/api-docs-cache.tar -C docbuild/.lake/build ||
+              rm -rf -- docbuild/.lake/build/api-docs.db* docbuild/.lake/build/doc-data
           fi
+          rm -f -- docbuild/.lake/api-docs-cache.tar
       - name: Generate API documentation
         run: |
           python3 -B scripts/check_docs.py --prepare-cache --discard-corrupt
-          python3 -B scripts/barrel_gen.py --module CslibFrontier --out docbuild/.lake/generated/CslibFrontierDoc.lean
-          DISABLE_EQUATIONS=1 lake -d docbuild build CslibFrontierDoc:docs
+          scripts/build_api_docs.sh
           python3 -B scripts/check_docs.py --checkpoint-cache
       # Saved straight after generation on `main` only (excluding exact hits and cache opt-out), so
       # a later failing step does not lose the work and branch runs cannot evict repo caches.
-      - name: Save the documentation database
+      - name: Pack the documentation database
+        id: docgen-pack
         if: >-
           github.ref == 'refs/heads/main' &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           steps.docgen-db.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 10
+        run: |
+          tar -cf docbuild/.lake/api-docs-cache.tar --exclude='*.bmp' --exclude='backrefs-*.json' \
+            -C docbuild/.lake/build api-docs.db doc-data
+      - name: Save the documentation database
+        if: steps.docgen-pack.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: |
-            docbuild/.lake/build/api-docs.db
-            docbuild/.lake/build/doc-data
+          path: docbuild/.lake/api-docs-cache.tar
           key: docgen-db-v1-${{ env.CACHE_RECOVERY_GENERATION }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'docbuild/lakefile.toml', 'docbuild/lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}
+      - name: Remove the packed documentation database
+        run: rm -f -- docbuild/.lake/api-docs-cache.tar
       # Built from this run's checkout and its library build, so the views describe the same commit
       # as the API docs. The Lean census extends the series published by the previous run. The
       # results registry is exported from the built CslibFrontierResults.
@@ -167,18 +183,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           lake build CslibFrontierResults
+          site=https://www.cslib.io/cslib-frontier/viz activity="$RUNNER_TEMP/agent-activity.json"
+          daily=(--fetch-agent-activity)
+          if [ "$FULL_SITE" != true ] &&
+              curl -fsS --retry 3 --create-dirs --output-dir tools/viz/_site --remote-name-all \
+                "$site"/{atlas,evolution}.{mp4,png} &&
+              curl -fsS --retry 3 -o "$activity" "$site/agent-activity.json"; then
+            daily=(--no-video --agent-activity-json "$activity")
+          fi
           "$RUNNER_TEMP/viz-venv/bin/python" -m unittest discover -s tools/viz -p 'test_*.py'
           "$RUNNER_TEMP/viz-venv/bin/python" tools/viz/build.py \
             --lean-lib .lake/build/lib/lean \
             --require-registry \
             --omit-lean-census \
             --fetch-prs \
-            --fetch-agent-activity \
+            "${daily[@]}" \
             --prs-previous https://www.cslib.io/cslib-frontier/viz/prs.json \
             --lean-history https://www.cslib.io/cslib-frontier/viz/lean-history.json
       - name: Save codebase visualization cache
         if: >-
-          github.ref == 'refs/heads/main' &&
+          github.ref == 'refs/heads/main' && env.FULL_SITE == 'true' &&
           vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1' &&
           steps.viz-cache.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -308,7 +332,7 @@ jobs:
       - name: Pack Guide dependencies for daytime cache misses
         id: guide-backup
         if: >-
-          github.event_name == 'schedule' && github.ref == 'refs/heads/main' &&
+          github.event_name == 'schedule' && github.ref == 'refs/heads/main' && env.FULL_SITE == 'true' &&
           vars.DISABLE_GUIDE_ARTIFACT != 'true' && vars.DISABLE_GUIDE_ARTIFACT != '1' &&
           steps.guide-deps.outcome == 'success' && steps.guide-deps.outputs.key != ''
         continue-on-error: true
