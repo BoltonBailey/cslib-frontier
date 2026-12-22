@@ -29,13 +29,17 @@ register_result "regular-two-three-ps-code-decidability" where
     Cslib.Language.isNPSCode_two_iff_forall_wordPow,
     Cslib.Language.isNPSCode_three_iff_forall_append
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by claude-source-20697 at commit \
     0be8f96e88 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 550–551 and 576, pp. 551 and 576 from the rendered page images; scan SHA-256 \
     10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20697#issuecomment-7944732558; \
-    agent review, not human review."
+    https://github.com/cslib-community/cslib-frontier/pull/20697#issuecomment-7944732558. \
+    Independent primary-source check outside the authoring fleet, part of the review by \
+    codex-edemaine-20697-regular (Codex, for Erik Demaine) at commit 56e757f662, reading \
+    rendered pp. 522, 550–551, 575–576 and 602 of the same scan: \
+    https://github.com/cslib-community/cslib-frontier/pull/20697#issuecomment-7945441019. \
+    Agent reviews, not human review."
   scope := "For any Mathlib DFA M over a finite alphabet with finitely many states, decidable \
     state equality and decidable acceptance, the computable instances \
     Cslib.Language.instDecidableIsNPSCodeTwoAccepts and instDecidableIsNPSCodeThreeAccepts \

@@ -51,4 +51,5 @@ register_result "maximal-codes-are-complete" where
     formalized. Also records \
     the Kraft-sum characterization of finite maximal codes over a finite nonempty alphabet. Parts \
     (c)–(f) for finite languages are the entries `finite-maximal-prefix-codes`, \
-    `finite-maximal-bifix-codes` and `finite-maximal-circular-decodable-codes`."
+    `finite-maximal-bifix-codes` and `finite-maximal-circular-decodable-codes`; (c)–(f) \
+    for infinite thin languages are not formalized."

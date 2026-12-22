@@ -27,13 +27,17 @@ register_result "solid-codes-size-upper-bound" where
   corollaries := [
     Cslib.Language.IsOverlapFree.ncard_le_of_forall_length_eq
   ]
-  review := .agentReviewed
+  review := .externalAgentReviewed
   reviewNote := "Independent agent primary-source check by claude-source-20691 at commit \
     2eeed3a387 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 516, 521–522, 528, 552, 555, 586–590 and 604, p. 590 from the rendered page image; \
     scan SHA-256 10c9ada5…a83bab); \
-    https://github.com/cslib-community/cslib-frontier/pull/20691#issuecomment-7944614106; \
-    agent review, not human review."
+    https://github.com/cslib-community/cslib-frontier/pull/20691#issuecomment-7944614106. \
+    Independent primary-source check outside the authoring fleet by \
+    codex-edemaine-20691-source (Codex, for Erik Demaine) at commit 4a84fd5d65, reading \
+    rendered pp. 555 and 590 and pp. 516, 521–522, 528 and 604 of the same scan: \
+    https://github.com/cslib-community/cslib-frontier/pull/20691#issuecomment-7945458385. \
+    Agent reviews, not human review."
   scope := "Proves the upper bound `μ_solid(n) ≤ (1 - 1/n)^(n-1) rⁿ / n` of Theorem 11.4: every \
     solid code (`IsSolid`) whose words all have length `n`, over a finite alphabet of size \
     `r`, has at most that many words. The source assumes `r > 1`; the Lean statement holds \

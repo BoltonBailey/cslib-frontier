@@ -20,7 +20,8 @@ Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §8, Table 8.1, p. 5
 several classes of codes by *implicational conditions* on pointed monoids `(M, Λ)`, and prove in
 Proposition 8.2 (p. 571) that the conditions `I_pₙ`, `I_iₙ`, `I_oₙ`, `I_sₙ`, `I_pₙ,sₙ`,
 `I_iₙ,oₙ`, `I_pi`, `I_si`, `I_h` and `I_solid` are invariant (`PointedPredicate.IsInvariant`).
-The condition `I_i` of infix codes is in `SyntacticMonoid.lean`.
+The condition `I_i` of infix codes, the `n = 1` case of `I_iₙ` (p. 552), is in
+`SyntacticMonoid.lean`.
 
 The shuffle conditions encode their variables as lists of pairs, as the shuffle relations
 `PShuffle`, `SShuffle`, `IShuffle` and `OShuffle` do: `I_pₙ` reads
@@ -30,9 +31,12 @@ The shuffle conditions encode their variables as lists of pairs, as the shuffle 
 
 * `isInvariant_pShuffleCondition`, `isInvariant_sShuffleCondition`,
   `isInvariant_iShuffleCondition`, `isInvariant_oShuffleCondition`, `isInvariant_pInfixCondition`,
-  `isInvariant_sInfixCondition`, `isInvariant_overlapFreeCondition`, `isInvariant_solidCondition`,
-  `isInvariant_hypercodeCondition` (Proposition 8.2); `I_pₙ,sₙ` and `I_iₙ,oₙ` follow by
-  `PointedPredicate.IsInvariant.and`.
+  `isInvariant_sInfixCondition`, `isInvariant_solidCondition`, `isInvariant_hypercodeCondition`
+  (Proposition 8.2); `I_pₙ,sₙ` and `I_iₙ,oₙ` follow by `PointedPredicate.IsInvariant.and`.
+  `isInvariant_overlapFreeCondition` (overlap-freeness is not among the Proposition 8.2
+  conditions) is the step toward the solid-code condition.
+* The index `n = 0` is admitted: there `I_pₙ`, `I_sₙ` and `I_oₙ` are trivially true, while
+  `I_iₙ` keeps its leading insertion `y₀` and reads `1 ∈ Λ → Λ ⊆ {1}`.
 * `pShuffleCondition_iff`, `sShuffleCondition_iff`, `iShuffleCondition_iff`,
   `oShuffleCondition_iff`, `pInfixCondition_iff`, `sInfixCondition_iff`, `overlapFreeCondition_iff`,
   `solidCondition_iff`, `hypercodeCondition_iff`: on the free monoid over any alphabet, each

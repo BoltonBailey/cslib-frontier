@@ -136,7 +136,6 @@ private theorem exists_unbordered_of_not_isMaximalCode {S : Finset (List α)}
   rw [not_nontrivial_iff_subsingleton] at hnt
   obtain ⟨x, hx⟩ | hS := S.eq_empty_or_nonempty.symm
   · refine (h ⟨hud, fun w hw hins => ?_⟩).elim
-    have hw0 : w ≠ [] := fun h0 => hins.epsilon_notMem (h0 ▸ Set.mem_insert w _)
     have := hins [x, w] [w, x] (by simp [hx]) (by simp [hx])
       (List.ext_getElem (by simp [add_comm]) fun _ _ _ => Subsingleton.elim _ _)
     exact hw (Finset.mem_coe.mpr ((List.cons.inj this).1 ▸ hx))
