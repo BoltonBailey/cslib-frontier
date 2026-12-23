@@ -85,6 +85,7 @@ register_result "fortnow-s2p-search-to-decision-collapse" where
     satisfying SolvesSearch S f, then lowers P^O to ZPP^NP via Cai's S₂P ⊆ ZPP^NP \
     (S2P_subset_ZPPNP) and relativized P^{ZPP^A} ⊆ ZPP^A (Oracle.ZPPNP); (b) zero-error \
     randomized search (SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_subset_ZPPSearchNP) \
-    models ZPPSearch^NP via seeded Option (List Bool) machines with ≥ 1/2 answer probability over \
-    uniform p(|enc a|)-bit random strings (ZPPSearchWithOracle) rather than expected polynomial \
-    time."
+    models ZPPSearch^NP via seeded Option (Option (List Bool)) machines (none = abort, some none = \
+    certified no solution, some (some w) = valid solution w) with ≥ 1/2 answer probability on \
+    every instance over uniform p(|enc a|)-bit random strings (ZPPSearchWithOracle) rather than \
+    expected polynomial time."

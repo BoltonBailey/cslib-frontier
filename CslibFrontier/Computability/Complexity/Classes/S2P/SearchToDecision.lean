@@ -20,11 +20,11 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleTranscript
+import CslibFrontier.Computability.Complexity.Classes.TruncatedVerifier
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Ring
 
 /-!
 # Search versus Decision for `S₂P`: Equivalence with `TFNP^NP`
@@ -87,7 +87,9 @@ search problems verifiable in polynomial time with an `NP` oracle:
 * `Cslib.Complexity.PWithOracle_subset_ZPPNP_of_mem_ZPPNP`,
   `Cslib.Complexity.PWithOracle_subset_ZPPNP_of_mem_S2P`: `P^{ZPP^NP} ⊆ ZPP^NP` and
   `P^{S₂P} ⊆ ZPP^NP`.
-* `Cslib.Complexity.FPSearchWithOracle_subset_ZPPSearchWithOracle`: `FPSearch^O ⊆ ZPPSearch^O`.
+* `Cslib.Complexity.FPSearchWithOracle_subset_ZPPSearchWithOracle`,
+  `Cslib.Complexity.searchDomain_mem_ZPPWithOracle`: `FPSearch^O ⊆ ZPPSearch^O` and domains of
+  `ZPPSearch^O` relations lie in `ZPP^O`.
 * `Cslib.Complexity.SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_reduces_to_S2P`,
   `Cslib.Complexity.SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_subset_ZPPSearchNP`:
   if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP` ([Fortnow][Fortnow2025],
@@ -800,22 +802,26 @@ theorem PWithOracle_subset_ZPPNP_of_mem_S2P {O : Set (List Bool)} (hO : O ∈ S2
     (enc : α ↪ List Bool) : PWithOracle O enc ⊆ ZPPNP enc :=
   PWithOracle_subset_ZPPNP_of_mem_ZPPNP (S2P_subset_ZPPNP encBits hO) enc
 
-/-- Zero-error probabilistic search solver: every `some w` output is a valid solution of `R`, and
-on every solvable instance at least half of the random strings of length `p(|enc a|)` yield a
-solution. -/
+/-- Zero-error probabilistic search solver: using random strings of length `p(|enc a|)`, every
+`some (some w)` output is a valid solution of `R`, every `some none` output certifies that `a` has
+no solution (`a ∉ searchDomain R`), `none` represents an abort ("don't know"), and on every
+instance `a` at least half of the random strings yield a definitive (`isSome`) answer. -/
 @[expose] def SolvesSearchWithZeroError (enc : α ↪ List Bool) (p : Polynomial ℕ)
-    (V : α × List Bool → Option (List Bool)) (R : α → List Bool → Prop) : Prop :=
-  ∀ a, (∀ r : Fin (p.eval (enc a).length) → Bool, ∀ w, V (a, List.ofFn r) = some w → R a w) ∧
-    (a ∈ searchDomain R →
-      2 ^ p.eval (enc a).length ≤
-        2 * acceptCount (fun x => (V x).isSome) a (p.eval (enc a).length))
+    (V : α × List Bool → Option (Option (List Bool))) (R : α → List Bool → Prop) : Prop :=
+  ∀ a,
+    (∀ r : Fin (p.eval (enc a).length) → Bool, ∀ o, V (a, List.ofFn r) = some o →
+      (∀ w, o = some w → R a w) ∧ (o = none → a ∉ searchDomain R)) ∧
+    2 ^ p.eval (enc a).length ≤
+      2 * acceptCount (fun x => (V x).isSome) a (p.eval (enc a).length)
 
-/-- Search problems solved with zero error in probabilistic polynomial time relative to oracle
-`O`. -/
+/-- Search problems solved with zero error in probabilistic polynomial time relative to oracle `O`,
+with solver outputs `none` (abort), `some none` (certified unsolvable), and `some (some w)` (valid
+solution `w`). -/
 @[expose] def ZPPSearchWithOracle (O : Set (List Bool)) (enc : α ↪ List Bool) :
     Set (α → List Bool → Prop) :=
-  {R | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option (List Bool)),
-    ComputableInPolyTimeWithOracle O V (encProd enc encBits) (encOption encBits) ∧
+  {R | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option (Option (List Bool))),
+    ComputableInPolyTimeWithOracle O V (encProd enc encBits)
+        (encSilentOption (encSilentOption encBits)) ∧
       SolvesSearchWithZeroError enc p V R}
 
 /-- Search problems solved with zero error in probabilistic polynomial time with an `NP` oracle. -/
@@ -828,27 +834,25 @@ theorem mem_ZPPSearchNP {R : α → List Bool → Prop} :
   simp only [ZPPSearchNP, Set.mem_iUnion, exists_prop]
 
 /-- **`FPSearch^O ⊆ ZPPSearch^O`**: any deterministic polynomial-time `O`-oracle search solver
-succeeds with zero random bits on every solvable instance. -/
+succeeds with zero random bits on every instance. -/
 theorem FPSearchWithOracle_subset_ZPPSearchWithOracle (O : Set (List Bool)) (enc : α ↪ List Bool) :
     FPSearchWithOracle O enc ⊆ ZPPSearchWithOracle O enc := by
   rintro R ⟨-, f, hf, hsolve⟩
-  refine ⟨0, fun x => f x.1, hf.preprocess (fst enc encBits), fun a =>
-    ⟨fun _ w hw => hsolve.rel hw, fun ha => ?_⟩⟩
-  simp [acceptCount, hsolve.isSome_iff.2 ha]
+  refine ⟨0, fun x => some (f x.1),
+    (hf.preprocess (fst enc encBits)).map (optionSome (encSilentOption encBits)), fun a =>
+    ⟨fun _ o ho => Option.some.inj ho ▸ hsolve a, by simp [acceptCount]⟩⟩
 
-/-- Pulling back a search solver along a search reduction `(f, g)`. -/
+/-- Pulling back a single correct search answer along a search reduction `(f, g)`. -/
 private theorem solvesSearch_map_of_reduction {R : α → List Bool → Prop} {S : β → List Bool → Prop}
-    {f : α → β} {g : α × List Bool → List Bool} {s : β → Option (List Bool)}
-    (hdom : ∀ a, a ∈ searchDomain R → f a ∈ searchDomain S)
-    (hsol : ∀ a w, S (f a) w → R a (g (a, w))) (hsolve : SolvesSearch S s) :
-    SolvesSearch R fun a => (s (f a)).map fun w => g (a, w) := fun a => by
-  cases hsa : s (f a) with
-  | none =>
-    exact ⟨fun _ h => by simp [hsa] at h, fun _ ha => hsolve.notMem hsa (hdom a ha)⟩
-  | some w =>
-    refine ⟨fun w' hw' => ?_, fun h => by simp [hsa] at h⟩
-    simp only [hsa, Option.map_some, Option.some.injEq] at hw'
-    exact hw' ▸ hsol a w (hsolve.rel hsa)
+    {f : α → β} {g : α × List Bool → List Bool} {a : α} {o : Option (List Bool)}
+    (hdom : a ∈ searchDomain R → f a ∈ searchDomain S)
+    (hsol : ∀ w, S (f a) w → R a (g (a, w)))
+    (hok : (∀ w, o = some w → S (f a) w) ∧ (o = none → f a ∉ searchDomain S)) :
+    (∀ w, o.map (fun v => g (a, v)) = some w → R a w) ∧
+      (o.map (fun v => g (a, v)) = none → a ∉ searchDomain R) := by
+  cases o with
+  | none => exact ⟨fun _ hw => (by cases hw), fun _ ha => hok.2 rfl (hdom ha)⟩
+  | some v => exact ⟨fun _ hw => Option.some.inj hw ▸ hsol v (hok.1 v rfl), fun h => (by cases h)⟩
 
 /-- `ZPPSearchWithOracle O` is closed backwards under polynomial-time search reductions. -/
 theorem SearchReducible.mem_ZPPSearchWithOracle {O : Set (List Bool)}
@@ -866,38 +870,24 @@ theorem SearchReducible.mem_ZPPSearchWithOracle {O : Set (List Bool)}
       encoding_length encB
     polytime
   refine ⟨P₁, fun x =>
-      (V (f x.1, x.2.take (p.eval (encB (f x.1)).length))).map (fun w => g (x.1, w)),
+      (V (f x.1, x.2.take (p.eval (encB (f x.1)).length))).map
+        (Option.map fun w => g (x.1, w)),
     (hV.preprocess hprep).map_with
-      (g := fun x o => o.map (fun w => g (x.1, w))) (by polytime), fun a => ?_⟩
+      (g := fun x o => o.map (Option.map fun w => g (x.1, w))) (by polytime), fun a => ?_⟩
   have hlen : p.eval (encB (f a)).length ≤ P₁.eval (encA a).length := hP₁ a
   constructor
-  · intro r w hw
-    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.1 hw
+  · intro r o ho
+    obtain ⟨o', ho', rfl⟩ := Option.map_eq_some_iff.1 ho
     obtain ⟨u, hu⟩ : ∃ u : Fin (p.eval (encB (f a)).length) → Bool,
         List.ofFn u = (List.ofFn r).take (p.eval (encB (f a)).length) :=
       ⟨fun i => r ⟨i.val, Nat.lt_of_lt_of_le i.isLt hlen⟩,
         List.ext_getElem (by simp [hlen]) (by simp)⟩
-    exact hsol a v ((hsolve (f a)).1 u v (by simpa only [hu] using hv))
-  · intro ha
-    have htake : acceptCount
-        (fun x => ((V (f x.1, x.2.take (p.eval (encB (f x.1)).length))).map
-          (fun w => g (x.1, w))).isSome) a
-        (P₁.eval (encA a).length) =
-        2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-          acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length) := by
-      simpa only [acceptCount, Option.isSome_map] using
-        BitString.card_filter_take hlen (fun w => (V (f a, w)).isSome = true)
-    rw [htake]
-    calc 2 ^ P₁.eval (encA a).length
-        = 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length +
-            p.eval (encB (f a)).length) := by rw [Nat.sub_add_cancel hlen]
-      _ = 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            2 ^ p.eval (encB (f a)).length := pow_add _ _ _
-      _ ≤ 2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            (2 * acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length)) :=
-          Nat.mul_le_mul_left _ ((hsolve (f a)).2 (hdom a ha))
-      _ = 2 * (2 ^ (P₁.eval (encA a).length - p.eval (encB (f a)).length) *
-            acceptCount (fun x => (V x).isSome) (f a) (p.eval (encB (f a)).length)) := by ring
+    exact solvesSearch_map_of_reduction (hdom a) (hsol a)
+      ((hsolve (f a)).1 u o' (by simpa only [hu] using ho'))
+  · simpa only [Nat.one_mul, acceptCount, Option.isSome_map] using
+      BitString.mul_two_pow_le_mul_card_filter_take (c := 1) (d := 2) hlen
+        (fun w => (V (f a, w)).isSome = true)
+        (by simpa only [Nat.one_mul, acceptCount] using (hsolve (f a)).2)
 
 /-- `ZPPSearchNP` is closed backwards under polynomial-time search reductions. -/
 theorem SearchReducible.mem_ZPPSearchNP {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -950,26 +940,36 @@ theorem exists_searchSum_mem_TFNPNP_of_mem_SigmaP_two_inter_PiP_two {L : Set α}
         alternation_true_cons, alternation_false_cons, alternation_nil, List.append_nil] using
         (hA₂ a).1 ha
 
-/-- A zero-error `ZPP^O` search solver for a total disjoint sum `searchSum R₁ R₂` with disjoint
-domains decides `searchDomain R₁` in `ZPP^O`. -/
+/-- **Domains of `ZPPSearch^O` relations are in `ZPP^O`**: map `some (some w)` to `some true`,
+`some none` to `some false`, and `none` to `none`. -/
+theorem searchDomain_mem_ZPPWithOracle {O : Set (List Bool)} {R : α → List Bool → Prop}
+    (hR : R ∈ ZPPSearchWithOracle O enc) : searchDomain R ∈ ZPPWithOracle O enc := by
+  obtain ⟨p, V, hV, hsolve⟩ := hR
+  refine ⟨p, fun x => (V x).map Option.isSome,
+    hV.map (g := Option.map Option.isSome) (by fun_prop), fun a => ⟨fun r b hb => ?_, ?_⟩⟩
+  · obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hb
+    have hok := (hsolve a).1 r o ho
+    cases o with
+    | none => exact iff_of_false Bool.false_ne_true (hok.2 rfl)
+    | some w => exact iff_of_true rfl ⟨w, hok.1 w rfl⟩
+  · simpa only [acceptCount, Option.isSome_map] using (hsolve a).2
+
+/-- A zero-error `ZPP^O` search solver for a disjoint sum `searchSum R₁ R₂` with disjoint domains
+decides `searchDomain R₁` in `ZPP^O`. -/
 theorem searchDomain_mem_ZPPWithOracle_of_searchSum_mem_ZPPSearchWithOracle
     {O : Set (List Bool)} {R₁ R₂ : α → List Bool → Prop}
     (hRS : searchSum R₁ R₂ ∈ ZPPSearchWithOracle O enc)
-    (htot : IsTotalSearch (searchSum R₁ R₂))
     (hdisj : Disjoint (searchDomain R₁) (searchDomain R₂)) :
     searchDomain R₁ ∈ ZPPWithOracle O enc := by
   obtain ⟨p, V, hV, hsolve⟩ := hRS
-  refine ⟨p, fun x => (V x).map (fun w => w.headD false),
-    hV.map (by polytime : ComputableInPolyTime (fun o : Option (List Bool) =>
-      o.map (fun w => w.headD false)) (encOption encBits) (encOption encBool)),
+  refine ⟨p, fun x => (V x).map (fun o => (o.getD []).headD false),
+    hV.map (by polytime : ComputableInPolyTime (fun o : Option (Option (List Bool)) =>
+      o.map (fun o' => (o'.getD []).headD false))
+      (encSilentOption (encSilentOption encBits)) (encSilentOption encBool)),
     fun a => ⟨fun r b hb => ?_, ?_⟩⟩
-  · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hb
-    have hrel := (hsolve a).1 r w hw
-    rcases w with _ | ⟨_ | _, u⟩
-    · exact hrel.elim
-    · exact ⟨(fun h => by cases h), fun h => (Set.disjoint_left.1 hdisj h ⟨u, hrel⟩).elim⟩
-    · exact ⟨fun _ => ⟨u, hrel⟩, fun _ => rfl⟩
-  · simpa only [acceptCount, Option.isSome_map] using (hsolve a).2 (htot a)
+  · obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hb
+    exact (mem_searchDomain_iff_headD_of_searchSum ((hsolve a).1 r o ho) hdisj).symm
+  · simpa only [acceptCount, Option.isSome_map] using (hsolve a).2
 
 /-- **Fortnow's Corollary 5 (`S₂P`-Search reduces to `S₂P` decision `⇒ Σ₂P ∩ Π₂P ⊆ ZPP^NP`)**
 ([Fortnow][Fortnow2025], Corollary 5, Section 4, p. 3): if every `S₂P`-Search problem is solved in
@@ -983,7 +983,8 @@ theorem SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_reduces_to_S2P
   obtain ⟨S, hS, f, g, hf, hg, hdom, hsol⟩ :=
     exists_mem_S2PSearch_searchReducible_of_mem_TFNPNP hRS
   obtain ⟨O, hO, s, hs, hsolve⟩ := hred S hS
-  have hsolve' := solvesSearch_map_of_reduction hdom hsol hsolve
+  have hsolve' : SolvesSearch (searchSum R₁ R₂) fun a => (s (f a)).map fun w => g (a, w) :=
+    fun a => solvesSearch_map_of_reduction (hdom a) (hsol a) (hsolve (f a))
   have hLO : L ∈ PWithOracle O enc := by
     rw [← hR₁]
     refine ⟨fun a => (((s (f a)).map (fun w => g (a, w))).getD []).headD false,
@@ -999,12 +1000,10 @@ theorem SigmaP_two_inter_PiP_two_subset_ZPPNP_of_S2PSearch_subset_ZPPSearchNP
     SigmaP 2 enc ∩ PiP 2 enc ⊆ ZPPNP enc := by
   intro L hL
   obtain ⟨R₁, R₂, hR₁, hR₂, hRS⟩ := exists_searchSum_mem_TFNPNP_of_mem_SigmaP_two_inter_PiP_two hL
-  have htot : IsTotalSearch (searchSum R₁ R₂) :=
-    (TFNPNP_eq_TFNPWithOracle_image_SAT enc ▸ hRS).2
   obtain ⟨O, hO, hRSO⟩ :=
     mem_ZPPSearchNP.1 ((S2PSearch_subset_ZPPSearchNP_iff_TFNPNP_subset_ZPPSearchNP enc).1 h hRS)
   exact mem_ZPPNP.2 ⟨O, hO,
-    hR₁ ▸ searchDomain_mem_ZPPWithOracle_of_searchSum_mem_ZPPSearchWithOracle hRSO htot
+    hR₁ ▸ searchDomain_mem_ZPPWithOracle_of_searchSum_mem_ZPPSearchWithOracle hRSO
       (hR₁ ▸ hR₂ ▸ disjoint_compl_right)⟩
 
 /-! ### Non-vacuity and boundary witnesses -/
@@ -1014,17 +1013,32 @@ Player 2 matches `x.headD false = false`. -/
 private def headBitGame (p : List Bool × List Bool) : Bool :=
   (p.1.headD false && p.2.getD 0 false) || (!p.1.headD false && !p.2.getD 1 false)
 
--- Positive YES/NO witnesses, negative non-witnesses, and `S2PSearch` / `TFNPNP` / `ZPPSearchNP`
--- membership for the input-reading game `headBitGame` (exercising both `some` and `none` branches
--- of `ZPPSearchWithOracle` at exact probability `1 / 2`).
+-- Positive YES/NO witnesses, negative non-witnesses, `S2PSearch` / `TFNPNP` / `ZPPSearchNP`
+-- membership for `headBitGame` (exercising `some (some w)` and `none` at exact probability
+-- `1 / 2`), plus a partial-relation positive witness (exercising `some none` on an unsolvable
+-- input and `searchDomain_mem_ZPPWithOracle`) and negative witnesses rejecting both an RP-style
+-- always-`none`-on-unsolvable solver and a false-`some none` solver.
 private example :
+    let Rpart : List Bool → List Bool → Prop := fun a w => a.headD false = true ∧ w = [true]
+    let Vpart : List Bool × List Bool → Option (Option (List Bool)) :=
+      fun x => if x.2.headD false then some (if x.1.headD false then some [true] else none)
+        else none
     s2pSearch encBits 1 1 headBitGame [true, false] [true, true] ∧
     s2pSearch encBits 1 1 headBitGame [false, true] [false, true] ∧
     ¬s2pSearch encBits 1 1 headBitGame [true, false] [false, true] ∧
     ¬s2pSearch encBits 1 1 headBitGame [true, false] [true, false] ∧
     s2pSearch encBits 1 1 headBitGame ∈ S2PSearch encBits ∧
     s2pSearch encBits 1 1 headBitGame ∈ TFNPNP encBits ∧
-    s2pSearch encBits 1 1 headBitGame ∈ ZPPSearchNP encBits := by
+    s2pSearch encBits 1 1 headBitGame ∈ ZPPSearchNP encBits ∧
+    Vpart ([false], [true]) = some none ∧
+    [false] ∉ searchDomain Rpart ∧
+    Rpart ∈ ZPPSearchWithOracle ∅ encBits ∧
+    searchDomain Rpart ∈ ZPPWithOracle ∅ encBits ∧
+    (∀ p : Polynomial ℕ,
+      ¬SolvesSearchWithZeroError encBits p
+        (fun x => if x.1.headD false then some (some [true]) else none) Rpart) ∧
+    (∀ p : Polynomial ℕ, ¬SolvesSearchWithZeroError encBits p (fun _ => some none) Rpart) := by
+  intro Rpart Vpart
   have hpt : ComputableInPolyTime headBitGame (encProd encBits encBits) encBool := by
     polytime [headBitGame]
   have hS : IsS2PVerifier encBits 1 1 headBitGame {x | x.headD false = true} := fun x =>
@@ -1048,13 +1062,29 @@ private example :
     fun h => by have := h.2 [true] (by simp); simp [headBitGame] at this
   have hbad2 : ¬s2pSearch encBits 1 1 headBitGame [true, false] [true, false] :=
     fun h => by have := h.2 [true] (by simp); simp [headBitGame] at this
+  have hhalf (f : List Bool → Option (List Bool)) (a : List Bool) :
+      2 ^ (1 : Polynomial ℕ).eval (encBits a).length ≤
+        2 * acceptCount (fun x => (if x.2.headD false then some (f x.1) else none).isSome)
+          a ((1 : Polynomial ℕ).eval (encBits a).length) := by
+    rw [Polynomial.eval_one]
+    simp only [pow_one, acceptCount]
+    have hEq : (univ.filter fun r : Fin 1 → Bool =>
+        (if (List.ofFn r).headD false then some (f a) else none).isSome = true) =
+        {fun _ => true} := by
+      ext r
+      simp only [mem_filter, mem_univ, true_and, mem_singleton, List.ofFn_succ, List.ofFn_zero,
+        List.headD_cons]
+      cases hr : r 0 <;> simp [funext_iff, Fin.forall_fin_one, hr]
+    rw [hEq, card_singleton]
   have hzpp : s2pSearch encBits 1 1 headBitGame ∈ ZPPSearchNP encBits := by
     refine mem_ZPPSearchNP.2 ⟨encCNF '' SAT, image_SAT_mem_NP, 1,
-      fun x => if x.2.headD false then some [x.1.headD false, true] else none,
+      fun x => if x.2.headD false then some (some [x.1.headD false, true]) else none,
       ComputableInPolyTime.computableInPolyTimeWithOracle (by polytime) _, fun a => ⟨?_, ?_⟩⟩
-    · intro r w hw
-      dsimp only at hw
-      split_ifs at hw with hr
+    · intro r o ho
+      dsimp only at ho
+      split_ifs at ho with hr
+      cases ho
+      refine ⟨fun w hw => ?_, fun h => by cases h⟩
       cases hw
       cases ha : a.headD false
       · refine ⟨by simp, fun y hy => ?_⟩
@@ -1063,17 +1093,32 @@ private example :
       · refine ⟨by simp, fun z hz => ?_⟩
         simp only [Polynomial.eval_one] at hz
         rcases z with _ | ⟨b, _ | _⟩ <;> simp_all [headBitGame]
-    · intro _
-      rw [Polynomial.eval_one]
-      simp only [pow_one, acceptCount]
-      have hEq : (univ.filter fun r : Fin 1 → Bool =>
-          (if (List.ofFn r).headD false then some [a.headD false, true] else none).isSome =
-            true) = {fun _ => true} := by
-        ext r
-        simp only [mem_filter, mem_univ, true_and, mem_singleton, List.ofFn_succ, List.ofFn_zero,
-          List.headD_cons]
-        cases hr : r 0 <;> simp [funext_iff, Fin.forall_fin_one, hr]
-      rw [hEq, card_singleton]
-  exact ⟨hyes, hno, hbad1, hbad2, hmem, S2PSearch_subset_TFNPNP encBits hmem, hzpp⟩
+    · exact hhalf (fun a => some [a.headD false, true]) a
+  have hpart : Rpart ∈ ZPPSearchWithOracle ∅ encBits := by
+    refine ⟨1, Vpart,
+      ComputableInPolyTime.computableInPolyTimeWithOracle (by polytime [Vpart]) _,
+      fun a => ⟨?_, ?_⟩⟩
+    · intro r o ho
+      dsimp only [Vpart] at ho
+      split_ifs at ho with hr ha
+      · cases ho
+        exact ⟨fun w hw => Option.some.inj hw ▸ ⟨ha, rfl⟩, fun h => (by cases h)⟩
+      · cases ho
+        exact ⟨fun _ hw => (by cases hw), fun _ ⟨_, hR⟩ => ha hR.1⟩
+    · exact hhalf (fun a => if a.headD false then some [true] else none) a
+  have hnot_rp : ∀ p : Polynomial ℕ,
+      ¬SolvesSearchWithZeroError encBits p
+        (fun x => if x.1.headD false then some (some [true]) else none) Rpart := by
+    intro p h
+    have hle := (h [false]).2
+    simp only [acceptCount, List.headD_cons, Bool.false_eq_true, ↓reduceIte,
+      Option.isSome_none, Finset.filter_false, card_empty, mul_zero, Nat.le_zero] at hle
+    exact pow_ne_zero _ two_ne_zero hle
+  have hnot_false_none : ∀ p : Polynomial ℕ,
+      ¬SolvesSearchWithZeroError encBits p (fun _ => some none) Rpart := fun _ h =>
+    ((h [true]).1 (fun _ => false) none rfl).2 rfl ⟨[true], rfl, rfl⟩
+  exact ⟨hyes, hno, hbad1, hbad2, hmem, S2PSearch_subset_TFNPNP encBits hmem, hzpp, rfl,
+    fun ⟨_, h⟩ => Bool.false_ne_true h.1, hpart, searchDomain_mem_ZPPWithOracle hpart,
+    hnot_rp, hnot_false_none⟩
 
 end Cslib.Complexity

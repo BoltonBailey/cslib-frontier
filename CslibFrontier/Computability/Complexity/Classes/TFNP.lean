@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # Search problems: FNP, FP and TFNP
@@ -371,24 +369,28 @@ theorem exists_searchSum_mem_TFNP {A : Set α} (hA : A ∈ NP enc) (hA' : A ∈ 
   rw [hSA]
   exact em _
 
+/-- **A correct search answer for a disjoint sum decides the first domain.** If the domains of `R`
+and `S` are disjoint and `o : Option (List Bool)` is a valid answer for `searchSum R S` on `a`
+(every `some w` is a solution and `none` certifies `a ∉ searchDomain (searchSum R S)`), then `a` is
+in the domain of `R` exactly when `o` is a solution tagged `true`. -/
+theorem mem_searchDomain_iff_headD_of_searchSum {a : α} {o : Option (List Bool)}
+    (ho : (∀ w, o = some w → searchSum R S a w) ∧ (o = none → a ∉ searchDomain (searchSum R S)))
+    (hdisj : Disjoint (searchDomain R) (searchDomain S)) :
+    a ∈ searchDomain R ↔ (o.getD []).headD false = true := by
+  rcases o with _ | _ | ⟨_ | _, u⟩
+  · exact iff_of_false (fun h => (searchDomain_searchSum ▸ ho.2 rfl) (.inl h)) Bool.false_ne_true
+  · exact (ho.1 [] rfl).elim
+  · exact iff_of_false (fun h => Set.disjoint_left.1 hdisj h ⟨u, ho.1 _ rfl⟩) Bool.false_ne_true
+  · exact iff_of_true ⟨u, ho.1 _ rfl⟩ rfl
+
 /-- **A solver of a disjoint sum decides the first domain.** If the domains of `R` and `S` are
 disjoint and `f` solves `searchSum R S`, an instance is in the domain of `R` exactly when `f`
 returns a solution tagged `true`. -/
 theorem SolvesSearch.mem_searchDomain_iff_headD {f : α → Option (List Bool)}
     (hsolve : SolvesSearch (searchSum R S) f)
     (hdisj : Disjoint (searchDomain R) (searchDomain S)) (a : α) :
-    a ∈ searchDomain R ↔ ((f a).getD []).headD false = true := by
-  cases ha : f a with
-  | none =>
-    have := hsolve.notMem ha
-    rw [searchDomain_searchSum] at this
-    exact ⟨fun h => (this (.inl h)).elim, fun h => by simp at h⟩
-  | some w =>
-    have hw := hsolve.rel ha
-    rcases w with _ | ⟨_ | _, u⟩
-    · exact hw.elim
-    · exact ⟨fun h => (Set.disjoint_left.1 hdisj h ⟨u, hw⟩).elim, fun h => by simp at h⟩
-    · exact ⟨fun _ => rfl, fun _ => ⟨u, hw⟩⟩
+    a ∈ searchDomain R ↔ ((f a).getD []).headD false = true :=
+  mem_searchDomain_iff_headD_of_searchSum (hsolve a) hdisj
 
 /-- **Solving a disjoint sum decides the first domain.** If the domains of `R` and `S` are
 disjoint and `searchSum R S` is in `FPSearch`, the domain of `R` is in `P`: an instance is in it
