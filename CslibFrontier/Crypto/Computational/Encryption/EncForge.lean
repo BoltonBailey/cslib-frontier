@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.RealizePPT
@@ -179,15 +179,9 @@ theorem eval_run_encForgeOracle_eq_map_fst_ciPairOracle (E : SymmetricCipher)
         (E.ciPairOracle n k)) prog).run [])).map
       (fun (a, s') => (a, s'.map Prod.fst)) := by
   rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret]
-  exact (ProbOracleComp.run_interpret_map_state
-    (oracle := fun q s => ProbComp.eval (E.ciPairOracle n k q s))
-    (oracle' := fun q s => ProbComp.eval (E.encForgeOracle n k q s))
-    (represent := List.map Prod.fst)
-    (step := by
-      intro ⟨⟨⟩, msg⟩ queriedPairs
-      unfold ciPairOracle encForgeOracle
-      split_ifs <;> simp [ProbComp.eval_pure, PMF.pure_map, PMF.map_comp, Function.comp_def])
-    prog []).symm
+  exact (ProbOracleComp.run_interpret_map_state _ _ (List.map Prod.fst) (fun ⟨⟨⟩, _⟩ _ => by
+    unfold ciPairOracle encForgeOracle
+    split_ifs <;> simp [pmf_norm]) prog []).symm
 
 /-- Running an adaptive program against `ciEncryptionOracle` produces the exact same distribution as
 running it against `ciPairOracle` and projecting the pair log via `Prod.snd`. -/
@@ -201,15 +195,25 @@ theorem eval_run_ciEncryptionOracle_eq_map_snd_ciPairOracle (E : SymmetricCipher
         (E.ciPairOracle n k)) prog).run [])).map
       (fun (a, s') => (a, s'.map Prod.snd)) := by
   rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret]
-  exact (ProbOracleComp.run_interpret_map_state
-    (oracle := fun q s => ProbComp.eval (E.ciPairOracle n k q s))
-    (oracle' := fun q s => ProbComp.eval (E.ciEncryptionOracle n k q s))
-    (represent := List.map Prod.snd)
-    (step := by
-      intro ⟨⟨⟩, msg⟩ queriedPairs
-      unfold ciPairOracle ciEncryptionOracle
-      split_ifs <;> simp [ProbComp.eval_pure, PMF.pure_map, PMF.map_comp, Function.comp_def])
-    prog []).symm
+  exact (ProbOracleComp.run_interpret_map_state _ _ (List.map Prod.snd) (fun ⟨⟨⟩, _⟩ _ => by
+    unfold ciPairOracle ciEncryptionOracle
+    split_ifs <;> simp [pmf_norm]) prog []).symm
+
+private theorem not_contains_snd_of_fresh_decrypt (E : SymmetricCipher) (n : ℕ) (k : List Bool)
+    (hk : k ∈ (ProbComp.eval (E.keyGen n)).support)
+    (ct : List Bool) (queriedPairs : List (List Bool × List Bool))
+    (hinv : ∀ pair ∈ queriedPairs,
+      pair.1.length = n ∧ pair.2 ∈ (ProbComp.eval (E.encrypt n k pair.1)).support)
+    (hfresh : (queriedPairs.map Prod.fst).contains ((E.decrypt n k ct).getD []) = false) :
+    (queriedPairs.map Prod.snd).contains ct = false := by
+  rw [Bool.eq_false_iff]
+  intro hmemCt
+  obtain ⟨pair, hpairMem, rfl⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmemCt)
+  obtain ⟨hmsgLen, hctSupport⟩ := hinv pair hpairMem
+  have hmemMsg : ((E.decrypt n k pair.2).getD []) ∈ queriedPairs.map Prod.fst := by
+    rw [E.decrypt_encrypt n k hk pair.1 hmsgLen pair.2 hctSupport, Option.getD_some]
+    exact List.mem_map_of_mem hpairMem
+  exact Bool.false_ne_true (hfresh.symm.trans (List.contains_iff_mem.mpr hmemMsg))
 
 private theorem mem_support_of_logsEncryptions (E : SymmetricCipher) (n : ℕ) (k : List Bool)
     (oracle : Unit × List Bool → StateT (List (List Bool × List Bool)) ProbComp (List Bool))
@@ -260,28 +264,16 @@ theorem succProbability_encForgeGame_le_ciGame (E : SymmetricCipher)
     (adversary : CIAdversary) (n : ℕ) :
     Game.succProbability (ProbComp.eval (E.encForgeGame adversary n)) ≤
       Game.succProbability (ProbComp.eval (E.ciGame adversary n)) := by
-  simp only [Game.succProbability, encForgeGame, ciGame, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun k => ?_
-  by_cases hk : k ∈ (ProbComp.eval (E.keyGen n)).support
-  · refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [E.eval_run_encForgeOracle_eq_map_fst_ciPairOracle n k (adversary n []),
-      E.eval_run_ciEncryptionOracle_eq_map_snd_ciPairOracle n k (adversary n []),
-      PMF.bind_map, PMF.bind_map]
-    refine Probability.PMF.map_true_mono _ fun out hout hwin => ?_
-    have hinv := E.mem_support_ciPairOracle n k (adversary n []) out.1 out.2 hout
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin ⊢
-    refine ⟨?_, hwin.1⟩
-    rw [Bool.eq_false_iff]
-    intro hmemCt
-    obtain ⟨pair, hpairMem, hpairSnd⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmemCt)
-    obtain ⟨hmsgLen, hctSupport⟩ := hinv pair hpairMem
-    have hmemMsg : ((E.decrypt n k out.1).getD []) ∈ out.2.map Prod.fst := by
-      rw [← hpairSnd, E.decrypt_encrypt n k hk pair.1 hmsgLen pair.2 hctSupport, Option.getD_some]
-      exact List.mem_map_of_mem hpairMem
-    exact Bool.false_ne_true (hwin.2.symm.trans (List.contains_iff_mem.mpr hmemMsg))
-  · simp [(ProbComp.eval (E.keyGen n)).apply_eq_zero_iff k |>.mpr hk]
+  simp only [Game.succProbability, encForgeGame, ciGame, pmf_norm]
+  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true)
+    (PMF.bind_apply_mono_on_support _ true fun k hk => ?_)
+  rw [E.eval_run_encForgeOracle_eq_map_fst_ciPairOracle n k (adversary n []),
+    E.eval_run_ciEncryptionOracle_eq_map_snd_ciPairOracle n k (adversary n []),
+    PMF.bind_map, PMF.bind_map]
+  refine Probability.PMF.map_true_mono _ fun out hout hwin => ?_
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin ⊢
+  exact ⟨E.not_contains_snd_of_fresh_decrypt n k hk out.1 out.2
+    (E.mem_support_ciPairOracle n k (adversary n []) out.1 out.2 hout) hwin.2, hwin.1⟩
 
 /-- Ciphertext integrity (`CiphertextIntegrity`) implies fresh-message encryption unforgeability
 (`EncForge`). -/
@@ -312,29 +304,18 @@ private noncomputable def etmForgeJointOracle (E : SymmetricCipher) (M : MACSche
 private theorem eval_run_encForgeOracle_encryptThenMAC_eq (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
     (n : ℕ) (ke km : List Bool) (prog : FunctionOracleComp Unit (List Bool)) :
-    ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        ((encryptThenMAC E M hctLen).encForgeOracle n (encProd encBits encBits (ke, km))))
-      prog).run []) =
-    (ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (etmForgeJointOracle E M n ke km)) prog).run [])).map
+    ProbOracleComp.runWith
+      (fun q s => ProbComp.eval
+        ((encryptThenMAC E M hctLen).encForgeOracle n (encProd encBits encBits (ke, km)) q s))
+      prog [] =
+    (ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s)) prog []).map
       (fun (a, s') => (a, s'.map Prod.fst)) := by
-  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret]
-  exact (ProbOracleComp.run_interpret_map_state
-    (oracle := fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s))
-    (oracle' := fun q s =>
-      ProbComp.eval ((encryptThenMAC E M hctLen).encForgeOracle n
-        (encProd encBits encBits (ke, km)) q s))
-    (represent := List.map Prod.fst)
-    (step := by
-      intro ⟨⟨⟩, msg⟩ queriedPairs
-      unfold etmForgeJointOracle SymmetricCipher.encForgeOracle
-      dsimp only [encryptThenMAC]
-      rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
-      split_ifs <;> simp [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
-        PMF.map_comp, Function.comp_def])
-    prog []).symm
+  exact (ProbOracleComp.runWith_map_state _ _ (List.map Prod.fst) (fun ⟨⟨⟩, _⟩ _ => by
+    unfold etmForgeJointOracle SymmetricCipher.encForgeOracle
+    dsimp only [encryptThenMAC]
+    rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
+    split_ifs <;> simp [pmf_norm]) prog []).symm
 
 private theorem eval_run_etmToMACHandler_signingOracle_eq (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
@@ -345,71 +326,43 @@ private theorem eval_run_etmToMACHandler_signingOracle_eq (E : SymmetricCipher) 
       ∀ c, c.length = M.msgLen n →
       ∀ tag ∈ (ProbComp.eval (M.sign km c)).support, tag.length ≤ tagBound n)
     (prog : FunctionOracleComp Unit (List Bool)) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-        (fun q s => ProbComp.eval (M.signingOracle n km q s)))
+    ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (M.signingOracle n km q s))
       ((OracleComp.interpret
         (OracleComp.sumHandler
           (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
           (etmToMACHandler E n (tagBound n) ke))
-        prog).run ())).run []) =
-    (ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (etmForgeJointOracle E M n ke km)) prog).run [])).map
-      (fun (a, s') => ((a, ()), s'.map Prod.snd)) := by
-  rw [ProbOracleComp.run_interpret_run_interpret, ProbOracleComp.eval_run_interpret]
-  have hsim := ProbOracleComp.run_interpret_map_state
-    (oracle := fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s))
-    (oracle' := fun q (state : Unit × List (List Bool)) =>
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          (fun q s => ProbComp.eval (M.signingOracle n km q s)))
-        (etmToMACHandler E n (tagBound n) ke q state.1)).run state.2).map
-        (fun result => (result.1.1, result.1.2, result.2)))
-    (represent := fun s : List (List Bool × List Bool) => ((), s.map Prod.snd))
-    (step := by
-      intro ⟨⟨⟩, msg⟩ queriedPairs
-      change (ProbComp.eval (etmForgeJointOracle E M n ke km ((), msg) queriedPairs)).map
-          (fun x => (x.1, (), x.2.map Prod.snd)) =
-        ((OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-            (fun q s => ProbComp.eval (M.signingOracle n km q s)))
-          (etmToMACHandler E n (tagBound n) ke ((), msg) ())).run
-            (queriedPairs.map Prod.snd)).map
-          (fun result => (result.1.1, result.1.2, result.2))
-      unfold etmForgeJointOracle etmToMACHandler
+        prog).run ()) [] =
+    (ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s)) prog []).map
+      (fun (a, s') => ((a, ()), s'.map Prod.snd)) :=
+  ProbOracleComp.runWith_run_interpret_map
+    (etmToMACHandler E n (tagBound n) ke)
+    (fun q s => ProbComp.eval (M.signingOracle n km q s))
+    (fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s))
+    (fun _ => ()) (List.map Prod.snd)
+    (fun ⟨⟨⟩, msg⟩ queriedPairs => by
+      dsimp only [etmForgeJointOracle, etmToMACHandler, StateT.run]
       by_cases hlenEq : (msg.length == n) = true
-      · simp only [hlenEq, ↓reduceIte, OracleComp.interpret_bind, StateT.run_bind,
-          ProbOracleComp.run_interpret_sample, pmf_norm]
-        apply PMF.bind_congr_on_support
-        intro c hc
-        have hcLen : c.length = M.msgLen n := hctLen n ke hke msg (beq_iff_eq.mp hlenEq) c hc
-        simp only [OracleComp.interpret_map, StateT.run_map, ProbOracleComp.interpret_query,
-          _root_.PMF.monad_map_eq_map, MACScheme.signingOracle, SignatureScheme.signingOracleOn,
-          hcLen, beq_self_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure]
-        dsimp only [StateT.run]
-        simp only [PMF.map_bind, PMF.pure_map]
-        apply PMF.bind_congr_on_support
-        intro tag htag
+      · simp only [hlenEq, ↓reduceIte, runWith_norm, pmf_norm]
+        refine PMF.bind_congr_on_support _ _ _ fun c hc => ?_
+        have hcLen := hctLen n ke hke msg (beq_iff_eq.mp hlenEq) c hc
+        simp only [MACScheme.signingOracle, SignatureScheme.signingOracleOn, hcLen,
+          beq_self_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+        refine PMF.bind_congr_on_support _ _ _ fun tag htag => ?_
         rw [List.take_of_length_le (htagBound km hkm c hcLen tag htag)]
         rfl
-      · simp [hlenEq, OracleComp.interpret_pure, StateT.run_pure,
-          Probability.PMF.monad_pure_eq_pure, ProbComp.eval_pure])
+      · simp only [hlenEq, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm])
     prog []
-  dsimp only [List.map] at hsim
-  have hsim' :=
-    congrArg (PMF.map (fun result => ((result.1, result.2.1), result.2.2))) hsim
-  simp only [PMF.map_comp, Function.comp_def] at hsim'
-  exact hsim'.symm
 
 private theorem mem_support_etmForgeJointOracle (E : SymmetricCipher) (M : MACScheme)
     (n : ℕ) (ke km : List Bool) (prog : FunctionOracleComp Unit (List Bool))
     (result : List Bool) (queriedPairs : List (List Bool × List Bool))
-    (hmem : (result, queriedPairs) ∈ (ProbComp.eval ((OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (etmForgeJointOracle E M n ke km)) prog).run [])).support) :
+    (hmem : (result, queriedPairs) ∈ (ProbOracleComp.runWith
+      (fun q s => ProbComp.eval (etmForgeJointOracle E M n ke km q s)) prog []).support) :
     ∀ pair ∈ queriedPairs,
       pair.1.length = n ∧ pair.2 ∈ (ProbComp.eval (E.encrypt n ke pair.1)).support := by
+  rw [ProbOracleComp.runWith_eq_run_interpret, ← ProbOracleComp.eval_run_interpret] at hmem
   refine SymmetricCipher.mem_support_of_logsEncryptions E n ke (etmForgeJointOracle E M n ke km)
     (fun msg s a s' hstep => ?_) prog result queriedPairs hmem
   unfold etmForgeJointOracle at hstep
@@ -434,96 +387,35 @@ theorem succProbability_encForgeGame_encryptThenMAC_le (E : SymmetricCipher) (M 
       Game.succProbability
         (ProbComp.eval (M.eufCmaGame (etmToMACForger E M tagBound adversary) n)) := by
   simp only [Game.succProbability, SymmetricCipher.encForgeGame, MACScheme.eufCmaGame,
-    etmToMACForger, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret]
-  have hinner (km : List Bool) :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-          (fun q s => ProbComp.eval (M.signingOracle n km q s)))
-        (do
-          let ke ← ProbOracleComp.sample (E.keyGen n)
-          (fun out : List Bool × Unit =>
-            if (encProd encBits encBits (undelimit out.1, dropDelimited out.1) == out.1) &&
-                (E.decrypt n ke (undelimit out.1)).isSome then
-              (undelimit out.1, dropDelimited out.1)
-            else
-              (if M.msgLen n == 0 then [false] else [], [])) <$>
-            (OracleComp.interpret
-              (OracleComp.sumHandler
-                (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-                (etmToMACHandler E n (tagBound n) ke))
-              (adversary n [])).run ())).run []).bind
-        (fun out => PMF.pure
-          ((out.1.1.length == M.msgLen n) && !out.2.contains out.1.1 &&
-            M.verify km out.1.1 out.1.2)) =
-      (ProbComp.eval (E.keyGen n)).bind (fun ke =>
-        ((OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifOracle m))
-            (fun q s => ProbComp.eval (M.signingOracle n km q s)))
-          ((OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-              (etmToMACHandler E n (tagBound n) ke))
-            (adversary n [])).run ())).run []).bind
-          (fun out => PMF.pure
-            (let pair :=
-              if (encProd encBits encBits (undelimit out.1.1, dropDelimited out.1.1) == out.1.1) &&
-                  (E.decrypt n ke (undelimit out.1.1)).isSome then
-                (undelimit out.1.1, dropDelimited out.1.1)
-              else
-                (if M.msgLen n == 0 then [false] else [], [])
-             (pair.1.length == M.msgLen n) && !out.2.contains pair.1 &&
-               M.verify km pair.1 pair.2))) := by
-    rw [OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_sample]
-    simp only [pmf_norm]
-    congr 1
-    funext ke
-    rw [OracleComp.interpret_map, StateT.run_map]
-    simp only [_root_.PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def]
-  simp only [hinner]
-  have hkg : (encryptThenMAC E M hctLen).keyGen n = (do
-      let ke ← E.keyGen n
-      let km ← M.keyGen n
-      return encProd encBits encBits (ke, km)) := rfl
-  rw [PMF.bind_comm (ProbComp.eval (M.keyGen n)), hkg]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun ke => ?_
-  by_cases hke : ke ∈ (ProbComp.eval (E.keyGen n)).support
-  · refine mul_le_mul_of_nonneg_left ?_ zero_le
-    rw [PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun km => ?_
-    by_cases hkm : km ∈ (ProbComp.eval (M.keyGen n)).support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rw [← ProbOracleComp.eval_run_interpret,
-        eval_run_encForgeOracle_encryptThenMAC_eq E M hctLen n ke km (adversary n []),
-        eval_run_etmToMACHandler_signingOracle_eq E M hctLen n tagBound ke km hke hkm
-          htagBound (adversary n []),
-        PMF.bind_map, PMF.bind_map]
-      refine Probability.PMF.map_true_mono _ fun out hout hwin => ?_
-      have hinv := mem_support_etmForgeJointOracle E M n ke km (adversary n []) out.1 out.2 hout
-      dsimp only [Function.comp_def, encryptThenMAC] at hwin ⊢
-      rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hwin
-      split_ifs at hwin with hcond
-      · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin hcond
-        have hpairCond : ((encProd encBits encBits (undelimit out.1, dropDelimited out.1) ==
-            out.1) &&
-            (E.decrypt n ke (undelimit out.1)).isSome) = true :=
-          (Bool.and_eq_true _ _).mpr ⟨hcond.1.1, hwin.1⟩
-        simp only [hpairCond, ↓reduceIte, hcond.1.2, hcond.2, Bool.true_and, Bool.and_true,
-          Bool.not_eq_true']
-        rw [Bool.eq_false_iff]
-        intro hmemCt
-        obtain ⟨pair, hpairMem, hpairSnd⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmemCt)
-        obtain ⟨hmsgLen, hctSupport⟩ := hinv pair hpairMem
-        have hmemMsg : ((E.decrypt n ke (undelimit out.1)).getD []) ∈ out.2.map Prod.fst := by
-          rw [← hpairSnd, E.decrypt_encrypt n ke hke pair.1 hmsgLen pair.2 hctSupport,
-            Option.getD_some]
-          exact List.mem_map_of_mem hpairMem
-        exact Bool.false_ne_true (hwin.2.symm.trans (List.contains_iff_mem.mpr hmemMsg))
-      · simp at hwin
-    · simp [(ProbComp.eval (M.keyGen n)).apply_eq_zero_iff km |>.mpr hkm]
-  · simp [(ProbComp.eval (E.keyGen n)).apply_eq_zero_iff ke |>.mpr hke]
+    etmToMACForger, ProbOracleComp.eval_run_interpret_eq_runWith,
+    ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_map, pmf_norm]
+  rw [show ProbComp.eval ((encryptThenMAC E M hctLen).keyGen n) =
+      (ProbComp.eval (E.keyGen n)).bind fun ke =>
+        (ProbComp.eval (M.keyGen n)).bind fun km =>
+          PMF.pure (encProd encBits encBits (ke, km)) by
+    simp only [encryptThenMAC, pmf_norm]]
+  simp only [pmf_norm]
+  rw [PMF.bind_comm (ProbComp.eval (M.keyGen n))]
+  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true)
+    (PMF.bind_apply_mono_on_support _ true fun ke hke =>
+      PMF.bind_apply_mono_on_support _ true fun km hkm => ?_)
+  rw [eval_run_encForgeOracle_encryptThenMAC_eq E M hctLen n ke km (adversary n []),
+    eval_run_etmToMACHandler_signingOracle_eq E M hctLen n tagBound ke km hke hkm htagBound
+      (adversary n []),
+    PMF.bind_map, PMF.bind_map]
+  refine Probability.PMF.map_true_mono _ fun out hout hwin => ?_
+  have hinv := mem_support_etmForgeJointOracle E M n ke km (adversary n []) out.1 out.2 hout
+  dsimp only [Function.comp_def, encryptThenMAC, Prod.map, id_eq] at hwin ⊢
+  rw [undelimit_encProd_encBits, dropDelimited_encProd_encBits] at hwin
+  split_ifs at hwin with hcond
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hwin hcond
+    have hpairCond : ((encProd encBits encBits (undelimit out.1, dropDelimited out.1) ==
+        out.1) && (E.decrypt n ke (undelimit out.1)).isSome) = true :=
+      (Bool.and_eq_true _ _).mpr ⟨hcond.1.1, hwin.1⟩
+    simp only [hpairCond, ↓reduceIte, hcond.1.2, hcond.2, Bool.true_and, Bool.and_true,
+      Bool.not_eq_true']
+    exact E.not_contains_snd_of_fresh_decrypt n ke hke (undelimit out.1) out.2 hinv hwin.2
+  · simp at hwin
 
 /-- **Encrypt-then-MAC `EncForge` security under `EUFCMA`**
 ([KatzLindell2020], Exercise 5.5, printed p. 165): if `M` satisfies ordinary fresh-message
