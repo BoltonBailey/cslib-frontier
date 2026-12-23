@@ -175,6 +175,14 @@ private theorem abs_mul_rat_le {d α β : ℕ} {a b : Negacyclic ℤ d}
   exact_mod_cast (show |(a * b).coeffs i| ≤ (d : ℤ) * (α : ℤ) * (β : ℤ) by
     simpa only [Negacyclic.coeffs_mul] using abs_negacyclicMul_le ha hb i)
 
+private theorem quot_coeff_eq {d : ℕ} {m : ℕ} {p₁ p₂ K : Negacyclic ℤ d}
+    (h : p₁ = p₂ + (m : ℤ) • K) (i : Fin d) :
+    (m : ℤ) * K.coeffs i = p₁.coeffs i - p₂.coeffs i := by
+  have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) h
+  simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
+    smul_eq_mul] at hi
+  linarith
+
 /-- Coefficientwise rounding error of `roundScalePoly`:
 `2 * |((q : ℤ) • roundScalePoly t q C - (t : ℤ) • C).coeffs i| ≤ q`. -/
 theorem two_mul_abs_roundScalePoly_error_le {d q : ℕ} (hq : 0 < q) (t : ℕ)
@@ -216,52 +224,35 @@ theorem phaseCarry_exists_and_bound {d t q B_s B_v : ℕ} [NeZero t] [NeZero q]
       rw [map_sub, map_mul, castPoly_centerLiftPoly, castPoly_centerLiftPoly]
       exact hph)
   refine ⟨K, hK_eq, fun i => ?_⟩
-  have hqK : (q : ℤ) * K.coeffs i = (centerLiftPoly ct.body).coeffs i -
-      (centerLiftPoly ct.mask * s).coeffs i - (delta q t : ℤ) * (plainLift m).coeffs i -
-      v.coeffs i := by
-    have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hK_eq
-    simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
-      Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul] at hi
-    linarith
   have hq2 : (2 : ℤ) * ((q / 2 : ℕ) : ℤ) ≤ (q : ℤ) := by exact_mod_cast Nat.mul_div_le q 2
   have hb : 2 * |(centerLiftPoly ct.body).coeffs i| ≤ (q : ℤ) := by
     linarith [abs_centerLiftPoly_le ct.body i]
   have has : 2 * |(centerLiftPoly ct.mask * s).coeffs i| ≤ (q : ℤ) * (d : ℤ) * (B_s : ℤ) := by
-    have h1 : |(centerLiftPoly ct.mask * s).coeffs i| ≤ (d : ℤ) * (q / 2 : ℕ) * (B_s : ℤ) := by
-      simpa only [Negacyclic.coeffs_mul] using
-        abs_negacyclicMul_le (abs_centerLiftPoly_le ct.mask) hs i
-    have h3 := mul_le_mul_of_nonneg_right hq2 (Int.natCast_nonneg (d * B_s))
-    rw [Nat.cast_mul] at h3
-    calc 2 * |(centerLiftPoly ct.mask * s).coeffs i|
-        ≤ 2 * ((d : ℤ) * (q / 2 : ℕ) * (B_s : ℤ)) := mul_le_mul_of_nonneg_left h1 zero_le_two
-      _ = 2 * ((q / 2 : ℕ) : ℤ) * ((d : ℤ) * (B_s : ℤ)) := by ring
-      _ ≤ (q : ℤ) * ((d : ℤ) * (B_s : ℤ)) := h3
-      _ = (q : ℤ) * (d : ℤ) * (B_s : ℤ) := by ring
+    have h1 := abs_negacyclicMul_le (abs_centerLiftPoly_le ct.mask) hs i
+    rw [← Negacyclic.coeffs_mul, mul_comm (d : ℤ), mul_assoc] at h1
+    have h3 := mul_le_mul_of_nonneg_right hq2
+      (mul_nonneg (Int.natCast_nonneg d) (Int.natCast_nonneg B_s))
+    exact (((mul_le_mul_of_nonneg_left h1 zero_le_two).trans_eq
+      (mul_assoc _ _ _).symm).trans h3).trans_eq (mul_assoc _ _ _).symm
   have hdm : |(delta q t : ℤ) * (plainLift m).coeffs i| ≤ (q : ℤ) := by
     rw [abs_of_nonneg (mul_nonneg (Int.natCast_nonneg _) (plainLift_nonneg m i))]
-    have h1 := mul_le_mul_of_nonneg_left (plainLift_le m i) (Int.natCast_nonneg (delta q t))
-    have h2 : (delta q t : ℤ) * (t - 1 : ℕ) ≤ (q : ℤ) := by
-      exact_mod_cast ((Nat.mul_le_mul_left _ (Nat.sub_le t 1)).trans (Nat.div_mul_le_self q t))
-    linarith
-  have hv_lt : 2 * |v.coeffs i| < (q : ℤ) := by
-    have hB' : (2 : ℤ) * (B_v : ℤ) < (q : ℤ) := by exact_mod_cast hB
-    linarith [hv i]
+    exact (mul_le_mul_of_nonneg_left (plainLift_le m i) (Int.natCast_nonneg (delta q t))).trans
+      (by exact_mod_cast (Nat.mul_le_mul_left _ (Nat.sub_le t 1)).trans (Nat.div_mul_le_self q t))
   have htri : (q : ℤ) * |K.coeffs i| ≤ |(centerLiftPoly ct.body).coeffs i| +
       |(centerLiftPoly ct.mask * s).coeffs i| + |(delta q t : ℤ) * (plainLift m).coeffs i| +
       |v.coeffs i| := by
-    rw [← abs_of_pos hq_pos, ← abs_mul, hqK]
-    linarith [abs_sub ((centerLiftPoly ct.body).coeffs i - (centerLiftPoly ct.mask * s).coeffs i -
-        (delta q t : ℤ) * (plainLift m).coeffs i) (v.coeffs i),
-      abs_sub ((centerLiftPoly ct.body).coeffs i - (centerLiftPoly ct.mask * s).coeffs i)
-        ((delta q t : ℤ) * (plainLift m).coeffs i),
-      abs_sub ((centerLiftPoly ct.body).coeffs i) ((centerLiftPoly ct.mask * s).coeffs i)]
+    rw [← abs_of_pos hq_pos, ← abs_mul, quot_coeff_eq hK_eq i]
+    simp only [Negacyclic.coeffs_sub, Negacyclic.coeffs_add, Negacyclic.coeffs_smul,
+      Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    exact ((abs_sub _ _).trans (add_le_add (abs_sub _ _) (abs_add_le _ _))).trans_eq
+      (add_assoc _ _ _).symm
   have h2K : 2 * |K.coeffs i| < ((d * B_s + 4 : ℕ) : ℤ) := by
+    have hB' : (2 : ℤ) * (B_v : ℤ) < (q : ℤ) := by exact_mod_cast hB
     have h2qK : (q : ℤ) * (2 * |K.coeffs i|) < (q : ℤ) * ((d * B_s + 4 : ℕ) : ℤ) := by
       push_cast
-      linarith
+      linarith [hv i]
     exact lt_of_mul_lt_mul_left h2qK hq_pos.le
-  have hcoe : ((K.coeffs i).natAbs : ℤ) = |K.coeffs i| := Int.natCast_natAbs _
-  rw [← hcoe]
+  rw [← Int.natCast_natAbs (K.coeffs i)] at h2K ⊢
   exact Int.ofNat_le.mpr (by omega)
 
 /-- Integer wrap-around decomposition for plaintext multiplication:
@@ -275,32 +266,22 @@ theorem plainMulWrap_exists {d t : ℕ} [NeZero t] (m₁ m₂ : Negacyclic (ZMod
     (plainLift m₁ * plainLift m₂) (plainLift (m₁ * m₂)) (by
       rw [map_mul, castPoly_plainLift, castPoly_plainLift, castPoly_plainLift])
   refine ⟨W, hW_eq, fun i => ?_⟩
-  have hd_pos : 1 ≤ d := Fin.pos i
-  have htW : (t : ℤ) * W.coeffs i =
-      (plainLift m₁ * plainLift m₂).coeffs i - (plainLift (m₁ * m₂)).coeffs i := by
-    have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hW_eq
-    simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
-      smul_eq_mul] at hi
-    linarith
   have hprod : |(plainLift m₁ * plainLift m₂).coeffs i| ≤
       (d : ℤ) * (t - 1 : ℕ) * (t - 1 : ℕ) := by
     simpa only [Negacyclic.coeffs_mul] using
       abs_negacyclicMul_le (abs_plainLift_le m₁) (abs_plainLift_le m₂) i
-  have hmp_lo := plainLift_nonneg (m₁ * m₂) i
-  have hmp_hi := plainLift_le (m₁ * m₂) i
-  have hpb := abs_le.mp hprod
+  have h1 : (d : ℤ) * (t - 1 : ℕ) * (t - 1 : ℕ) + (t - 1 : ℕ) ≤
+      (t : ℤ) * ((d * (t - 1) : ℕ) : ℤ) := by
+    have hdt : d * (t - 1) + 1 ≤ d * t := by
+      have hmul : d * (t - 1) + d = d * t := by rw [← mul_add_one, show t - 1 + 1 = t by omega]
+      have hd_pos := Fin.pos i
+      omega
+    exact_mod_cast (calc d * (t - 1) * (t - 1) + (t - 1) = (d * (t - 1) + 1) * (t - 1) := by ring
+      _ ≤ (d * t) * (t - 1) := Nat.mul_le_mul_right _ hdt
+      _ = t * (d * (t - 1)) := by ring)
   have hbound : |(t : ℤ) * W.coeffs i| ≤ (t : ℤ) * ((d * (t - 1) : ℕ) : ℤ) := by
-    rw [htW, abs_le]
-    have h1 : (d : ℤ) * (t - 1 : ℕ) * (t - 1 : ℕ) + (t - 1 : ℕ) ≤
-        (t : ℤ) * ((d * (t - 1) : ℕ) : ℤ) := by
-      have hstep : d * (t - 1) + 1 ≤ d * t := by
-        have hdt : d * (t - 1) + d = d * t := by
-          rw [← mul_add_one, show t - 1 + 1 = t by omega]
-        omega
-      exact_mod_cast (calc d * (t - 1) * (t - 1) + (t - 1) = (d * (t - 1) + 1) * (t - 1) := by ring
-        _ ≤ (d * t) * (t - 1) := Nat.mul_le_mul_right _ hstep
-        _ = t * (d * (t - 1)) := by ring)
-    constructor <;> linarith
+    rw [quot_coeff_eq hW_eq i]
+    exact (abs_sub _ _).trans ((add_le_add hprod (abs_plainLift_le (m₁ * m₂) i)).trans h1)
   rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr ht_pos)] at hbound
   exact le_of_mul_le_mul_left hbound (Int.natCast_pos.mpr ht_pos)
 
@@ -314,34 +295,25 @@ theorem roundError_quad_bound {d q B_s : ℕ}
     (hδ₂ : ∀ i : Fin d, 2 * |δ₂.coeffs i| ≤ (q : ℤ)) (i : Fin d) :
     2 * |(δ₀ + δ₁ * s + δ₂ * s ^ 2).coeffs i| ≤
       (q : ℤ) * (1 + (d : ℤ) * (B_s : ℤ) + (d : ℤ) ^ 2 * (B_s : ℤ) ^ 2) := by
-  have h2δ (δ : Negacyclic ℤ d) (hδ : ∀ j, 2 * |δ.coeffs j| ≤ (q : ℤ)) (j : Fin d) :
-      |((2 : ℤ) • δ).coeffs j| ≤ (q : ℕ) := by
-    simp only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
-      abs_of_pos (by decide : (0 : ℤ) < 2)]
-    exact hδ j
+  have hterm {δ p : Negacyclic ℤ d} {B : ℕ}
+      (hδ : ∀ j, 2 * |δ.coeffs j| ≤ (q : ℤ)) (hp : ∀ j, |p.coeffs j| ≤ B) :
+      2 * |(δ * p).coeffs i| ≤ (q : ℤ) * ((d : ℤ) * (B : ℤ)) := by
+    have h2δ (j : Fin d) : |((2 : ℤ) • δ).coeffs j| ≤ (q : ℕ) := by
+      simpa only [Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, abs_mul,
+        abs_of_pos (by decide : (0 : ℤ) < 2)] using hδ j
+    have h := abs_negacyclicMul_le h2δ hp i
+    rw [← Negacyclic.coeffs_mul, smul_mul_assoc, Negacyclic.coeffs_smul, Pi.smul_apply,
+      smul_eq_mul, abs_mul, abs_of_pos (by decide : (0 : ℤ) < 2)] at h
+    exact h.trans_eq (by rw [mul_comm (d : ℤ), mul_assoc])
   have hs2 : ∀ j : Fin d, |(s ^ 2).coeffs j| ≤ (d * B_s ^ 2 : ℕ) := fun j => by
     rw [sq]
     simpa only [Negacyclic.coeffs_mul, sq, Nat.cast_mul, mul_assoc] using
       abs_negacyclicMul_le hs hs j
-  have hterm1 : 2 * |(δ₁ * s).coeffs i| ≤ (q : ℤ) * ((d : ℤ) * (B_s : ℤ)) := by
-    have h := abs_negacyclicMul_le (h2δ δ₁ hδ₁) hs i
-    have hsmul : ((2 : ℤ) • δ₁ * s).coeffs i = 2 * (δ₁ * s).coeffs i := by
-      rw [smul_mul_assoc, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul]
-    rw [← Negacyclic.coeffs_mul, hsmul, abs_mul, abs_of_pos (by decide : (0 : ℤ) < 2)] at h
-    linarith
-  have hterm2 : 2 * |(δ₂ * s ^ 2).coeffs i| ≤ (q : ℤ) * ((d : ℤ) ^ 2 * (B_s : ℤ) ^ 2) := by
-    have h := abs_negacyclicMul_le (h2δ δ₂ hδ₂) hs2 i
-    have hsmul : ((2 : ℤ) • δ₂ * s ^ 2).coeffs i = 2 * (δ₂ * s ^ 2).coeffs i := by
-      rw [smul_mul_assoc, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul]
-    rw [← Negacyclic.coeffs_mul, hsmul, abs_mul, abs_of_pos (by decide : (0 : ℤ) < 2)] at h
-    push_cast at h
-    linarith
-  have htri : |(δ₀ + δ₁ * s + δ₂ * s ^ 2).coeffs i| ≤
-      |δ₀.coeffs i| + |(δ₁ * s).coeffs i| + |(δ₂ * s ^ 2).coeffs i| := by
-    simp only [Negacyclic.coeffs_add, Pi.add_apply]
-    exact (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) le_rfl)
-  have := hδ₀ i
-  linarith
+  have h2 := hterm hδ₂ hs2
+  push_cast at h2
+  simp only [Negacyclic.coeffs_add, Pi.add_apply]
+  linarith [(abs_add_le (δ₀.coeffs i + (δ₁ * s).coeffs i) ((δ₂ * s ^ 2).coeffs i)).trans
+    (add_le_add (abs_add_le _ _) le_rfl), hδ₀ i, hterm hδ₁ hs]
 
 private theorem abs_lin7_le (x₁ x₂ x₃ x₄ x₅ x₆ x₇ : ℚ) :
     |-x₁ - x₂ + x₃ + x₄ - x₅ + x₆ + x₇| ≤
@@ -382,8 +354,7 @@ theorem tensorMul_phase_and_noise_le {d t q B_s B₁ B₂ : ℕ} [NeZero t] [NeZ
       (tensorMul t ct₁ ct₂).phase (castPoly s) =
         castPoly ((delta q t : ℤ) • plainLift (m₁ * m₂) + v_tensor) ∧
       ∀ i : Fin d, |(v_tensor.coeffs i : ℚ)| ≤ tensorNoiseBound d t q B_s B₁ B₂ := by
-  have hq_pos : 0 < q := NeZero.pos q
-  have hq_rat : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr hq_pos
+  have hq_rat : (0 : ℚ) < (q : ℚ) := Nat.cast_pos.mpr (NeZero.pos q)
   obtain ⟨K₁, hK₁_eq, hK₁_bd⟩ := phaseCarry_exists_and_bound s hs ct₁ m₁ v₁ hph₁ hv₁ hB₁
   obtain ⟨K₂, hK₂_eq, hK₂_bd⟩ := phaseCarry_exists_and_bound s hs ct₂ m₂ v₂ hph₂ hv₂ hB₂
   obtain ⟨W, hW_eq, hW_bd⟩ := plainMulWrap_exists m₁ m₂
@@ -425,16 +396,18 @@ theorem tensorMul_phase_and_noise_le {d t q B_s B₁ B₂ : ℕ} [NeZero t] [NeZ
     linear_combination ι (t : ℤ) * hC + ι (q : ℤ) * ι (delta q t : ℤ) * hW_eq +
       (-(ι (delta q t : ℤ) * (M₁ * M₂)) - ι (q : ℤ) * (W + M₁ * K₂ + M₂ * K₁)) * hqt
   refine ⟨v_tensor, k_prod, hint_eq, hmod_eq, fun i => ?_⟩
-  have hround_r : (2 : ℚ) * |((δ₀ + δ₁ * s + δ₂ * s ^ 2).coeffs i : ℚ)| ≤
-      (q : ℚ) * (1 + (d : ℚ) * (B_s : ℚ) + (d : ℚ) ^ 2 * (B_s : ℚ) ^ 2) := by
-    exact_mod_cast roundError_quad_bound s hs δ₀ δ₁ δ₂
-      (two_mul_abs_roundScalePoly_error_le hq_pos t _)
-      (two_mul_abs_roundScalePoly_error_le hq_pos t _)
-      (two_mul_abs_roundScalePoly_error_le hq_pos t _) i
-  simp only [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add] at hround_r
+  have hround_r : |(δ₀.coeffs i : ℚ) + ((δ₁ * s).coeffs i : ℚ) + ((δ₂ * s ^ 2).coeffs i : ℚ)| ≤
+      (q : ℚ) * (1 / 2 * (1 + (d : ℚ) * (B_s : ℚ) + (d : ℚ) ^ 2 * (B_s : ℚ) ^ 2)) := by
+    have h : (2 : ℚ) * |((δ₀ + δ₁ * s + δ₂ * s ^ 2).coeffs i : ℚ)| ≤
+        (q : ℚ) * (1 + (d : ℚ) * (B_s : ℚ) + (d : ℚ) ^ 2 * (B_s : ℚ) ^ 2) := by
+      exact_mod_cast roundError_quad_bound s hs δ₀ δ₁ δ₂
+        (two_mul_abs_roundScalePoly_error_le (NeZero.pos q) t _)
+        (two_mul_abs_roundScalePoly_error_le (NeZero.pos q) t _)
+        (two_mul_abs_roundScalePoly_error_le (NeZero.pos q) t _) i
+    simp only [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add] at h
+    linarith
   have hW_q : |(W.coeffs i : ℚ)| ≤ (d : ℚ) * ((t - 1 : ℕ) : ℚ) := by
-    exact_mod_cast (show |W.coeffs i| ≤ (d : ℤ) * (t - 1 : ℕ) by
-      simpa only [Nat.cast_mul] using hW_bd i)
+    exact_mod_cast (hW_bd i).trans_eq (Nat.cast_mul d (t - 1))
   have htDelta : (t : ℚ) * ((q / t : ℕ) : ℚ) ≤ (q : ℚ) := by exact_mod_cast Nat.mul_div_le q t
   have hDelta_tm1 : ((q / t : ℕ) : ℚ) * ((t - 1 : ℕ) : ℚ) ≤ (q : ℚ) := by
     exact_mod_cast ((Nat.mul_le_mul_left _ (Nat.sub_le t 1)).trans (Nat.div_mul_le_self q t))
@@ -464,10 +437,7 @@ theorem tensorMul_phase_and_noise_le {d t q B_s B₁ B₂ : ℕ} [NeZero t] [NeZ
       rw [abs_mul, abs_of_pos hq_rat], hi]
     refine (abs_lin7_le _ _ _ _ _ _ _).trans
       ((add_le_add (add_le_add (add_le_add (add_le_add (add_le_add (add_le_add h1 h2) h3) h4) h5)
-          h6)
-        (show |(δ₀.coeffs i : ℚ) + ((δ₁ * s).coeffs i : ℚ) + ((δ₂ * s ^ 2).coeffs i : ℚ)| ≤
-            (q : ℚ) * (1 / 2 * (1 + (d : ℚ) * (B_s : ℚ) + (d : ℚ) ^ 2 * (B_s : ℚ) ^ 2)) by
-          linarith)).trans_eq ?_)
+          h6) hround_r).trans_eq ?_)
     dsimp only [tensorNoiseBound]
     have hq_cancel : (q : ℚ) * ((t : ℚ) / (q : ℚ) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ))) =
         (t : ℚ) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) := by
@@ -512,13 +482,8 @@ theorem mul_phase_and_noise_le {d t q : ℕ} [NeZero t] [NeZero q]
   let e_ks := polyDecomp b ℓ (tensorMul t ct₁ ct₂).c2 ⬝ᵥ e_int
   refine ⟨v_tensor, k_prod, v_tensor + e_ks, hint_eq, ?_, fun i => ?_⟩
   · rw [mul, hrelin_ph, hquad_ph, ← map_add, add_assoc]
-  · have htri : |((v_tensor + e_ks).coeffs i : ℚ)| ≤
-        |(v_tensor.coeffs i : ℚ)| + |(e_ks.coeffs i : ℚ)| := by
-      simp only [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add]
-      exact abs_add_le _ _
-    have hks : |(e_ks.coeffs i : ℚ)| ≤ ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℚ) := by
-      exact_mod_cast hrelin_bd i
-    linarith [hv_tensor_bd i]
+  · simp only [Negacyclic.coeffs_add, Pi.add_apply, Int.cast_add]
+    exact (abs_add_le _ _).trans (add_le_add (hv_tensor_bd i) (by exact_mod_cast hrelin_bd i))
 
 /-- BFV homomorphic multiplication decryption correctness: `mul t b ℓ rlk ct₁ ct₂` decrypts to
 `m₁ * m₂` whenever the closed-form multiplication noise bound satisfies the decryption guard. -/
@@ -542,30 +507,19 @@ theorem decrypt_mul {d t q : ℕ} [NeZero t] [NeZero q]
     exact Fin.elim0 i
   have hd1 : (1 : ℚ) ≤ (d : ℚ) := by exact_mod_cast Nat.pos_of_ne_zero hd
   have ht1 : (1 : ℚ) ≤ (t : ℚ) := by exact_mod_cast NeZero.pos t
-  have hBK1 : (1 : ℚ) ≤ (((d * B_s + 3) / 2 : ℕ) : ℚ) := by
-    exact_mod_cast (show 1 ≤ (d * B_s + 3) / 2 by omega)
-  have hlin : ((B₁ : ℚ) + (B₂ : ℚ)) ≤ (t : ℚ) * tensorNoiseBound d t q B_s B₁ B₂ := by
-    have hcoeff : (1 : ℚ) ≤
-        (d : ℚ) * ((t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) + ((t - 1 : ℕ) : ℚ)) := by
-      have htm1 : (0 : ℚ) ≤ ((t - 1 : ℕ) : ℚ) := Nat.cast_nonneg _
-      have htBK : (1 : ℚ) ≤ (t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) :=
-        one_le_mul_of_one_le_of_one_le ht1 hBK1
-      exact one_le_mul_of_one_le_of_one_le hd1 (by linarith)
-    have hB_nn : (0 : ℚ) ≤ (B₁ : ℚ) + (B₂ : ℚ) := by positivity
-    have htb : ((B₁ : ℚ) + (B₂ : ℚ)) ≤ tensorNoiseBound d t q B_s B₁ B₂ := by
-      dsimp only [tensorNoiseBound]
-      have hnonneg : (0 : ℚ) ≤ ((t : ℚ) / (q : ℚ)) * ((d : ℚ) * (B₁ : ℚ) * (B₂ : ℚ)) +
-          2 * ((q % t : ℕ) : ℚ) * (d : ℚ) * ((t - 1 : ℕ) : ℚ) *
-            (1 + (((d * B_s + 3) / 2 : ℕ) : ℚ)) +
-          (1 / 2 : ℚ) * (1 + (d : ℚ) * (B_s : ℚ) + ((d : ℚ) ^ 2) * ((B_s : ℚ) ^ 2)) := by
-        positivity
-      have hmul := mul_le_mul_of_nonneg_right hcoeff hB_nn
-      linarith
-    exact (le_mul_of_one_le_left hB_nn ht1).trans (mul_le_mul_of_nonneg_left htb (by linarith))
+  have hcoeff : (1 : ℚ) ≤
+      (d : ℚ) * ((t : ℚ) * (((d * B_s + 3) / 2 : ℕ) : ℚ) + ((t - 1 : ℕ) : ℚ)) :=
+    one_le_mul_of_one_le_of_one_le hd1 (le_add_of_le_of_nonneg
+      (one_le_mul_of_one_le_of_one_le ht1 (by exact_mod_cast (show 1 ≤ (d * B_s + 3) / 2 by omega)))
+      (Nat.cast_nonneg _))
   have hBsum : (2 : ℚ) * ((B₁ : ℚ) + (B₂ : ℚ)) < (q : ℚ) := by
-    have hrest : (0 : ℚ) ≤ (t : ℚ) * ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℚ) +
-        ((q % t : ℕ) : ℚ) * ((t - 1 : ℕ) : ℚ) := by positivity
-    linarith
+    have htb : (B₁ : ℚ) + (B₂ : ℚ) ≤ (t : ℚ) * tensorNoiseBound d t q B_s B₁ B₂ :=
+      (le_mul_of_one_le_left (by positivity) ht1).trans (mul_le_mul_of_nonneg_left
+        ((le_mul_of_one_le_left (by positivity) hcoeff).trans (le_add_of_le_of_nonneg
+          (le_add_of_le_of_nonneg (le_add_of_le_of_nonneg le_rfl (by positivity)) (by positivity))
+          (by positivity))) (by positivity))
+    linarith [show (0 : ℚ) ≤ (t : ℚ) * ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℚ) +
+        ((q % t : ℕ) : ℚ) * ((t - 1 : ℕ) : ℚ) by positivity]
   have hB₁ : 2 * B₁ < q := by exact_mod_cast (show (2 : ℚ) * (B₁ : ℚ) < (q : ℚ) by linarith)
   have hB₂ : 2 * B₂ < q := by exact_mod_cast (show (2 : ℚ) * (B₂ : ℚ) < (q : ℚ) by linarith)
   obtain ⟨_, _, v_mul, _, hph, hbd⟩ :=
@@ -599,21 +553,14 @@ theorem automorphKeySwitch_phase_and_noise_le {d t q : ℕ} [NeZero t] [NeZero q
   obtain ⟨w, hw_eq⟩ := exists_quot_of_castPoly_eq t m_tau_int (plainLift m_tau) (by
     rw [mapPoly_galoisAutomorph, castPoly_plainLift, castPoly_plainLift])
   have hw_bd : ∀ i : Fin d, |w.coeffs i| ≤ 1 := fun i => by
-    have hm_bd := abs_le.mp (abs_galoisAutomorph_le hk hcop (abs_plainLift_le m) i)
-    have hl_lo := plainLift_nonneg m_tau i
-    have hl_hi := plainLift_le m_tau i
-    have htw : (t : ℤ) * w.coeffs i = m_tau_int.coeffs i - (plainLift m_tau).coeffs i := by
-      have hi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hw_eq
-      simp only [Negacyclic.coeffs_add, Negacyclic.coeffs_smul, Pi.add_apply, Pi.smul_apply,
-        smul_eq_mul] at hi
-      linarith
-    have hbd2 : |(t : ℤ) * w.coeffs i| < 2 * (t : ℤ) := by
-      dsimp only [m_tau_int] at htw
-      rw [htw, abs_lt]
-      constructor <;> omega
+    have hm_bd : |m_tau_int.coeffs i| ≤ (t - 1 : ℕ) :=
+      abs_galoisAutomorph_le hk hcop (abs_plainLift_le m) i
+    have hbd2 : |(t : ℤ) * w.coeffs i| < (t : ℤ) * 2 := by
+      rw [quot_coeff_eq hw_eq i]
+      have hmt := abs_plainLift_le m_tau i
+      exact (abs_sub _ _).trans_lt (by omega)
     rw [abs_mul, abs_of_pos (Int.natCast_pos.mpr ht_pos)] at hbd2
-    have hlt2 : |w.coeffs i| < 2 :=
-      lt_of_mul_lt_mul_left (by simpa only [mul_comm (2 : ℤ)] using hbd2) (Int.natCast_nonneg t)
+    have hlt2 := lt_of_mul_lt_mul_left hbd2 (Int.natCast_nonneg t)
     omega
   let v_aut := galoisAutomorph k hk v - e_ks - ((q % t : ℕ) : ℤ) • w
   have hqt : (t : ℤ) * ((q / t : ℕ) : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
@@ -623,22 +570,19 @@ theorem automorphKeySwitch_phase_and_noise_le {d t q : ℕ} [NeZero t] [NeZero q
     have hpoly : (delta q t : ℤ) • m_tau_int + galoisAutomorph k hk v - e_ks =
         (delta q t : ℤ) • plainLift m_tau + v_aut + (q : ℤ) • w := by
       ext i
-      have hwi := congrArg (fun p : Negacyclic ℤ d => p.coeffs i) hw_eq
+      have hwi := quot_coeff_eq hw_eq i
       simp only [v_aut, Negacyclic.coeffs_add, Negacyclic.coeffs_sub, Negacyclic.coeffs_smul,
-        Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul] at hwi ⊢
-      linear_combination (delta q t : ℤ) * hwi + w.coeffs i * hqt
+        Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
+      linear_combination -(delta q t : ℤ) * hwi + w.coeffs i * hqt
     rw [hpoly, map_add, castPoly_smul_self, add_zero]
   · simp only [v_aut, Negacyclic.coeffs_sub, Negacyclic.coeffs_smul, Pi.sub_apply,
       Pi.smul_apply, smul_eq_mul]
-    have t1 := abs_sub ((galoisAutomorph k hk v).coeffs i - e_ks.coeffs i)
-      (((q % t : ℕ) : ℤ) * w.coeffs i)
-    have t2 := abs_sub ((galoisAutomorph k hk v).coeffs i) (e_ks.coeffs i)
-    rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)] at t1
-    have hv_tau := abs_galoisAutomorph_le hk hcop hv i
-    have hks := hks_bd i
-    have hrm := mul_le_mul_of_nonneg_left (hw_bd i) (Int.natCast_nonneg (q % t))
-    rw [Nat.cast_add, Nat.cast_add, Nat.cast_mul, Nat.cast_mul, Nat.cast_mul]
-    linarith
+    have hrm : |((q % t : ℕ) : ℤ) * w.coeffs i| ≤ ((q % t : ℕ) : ℤ) := by
+      rw [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)]
+      simpa using mul_le_mul_of_nonneg_left (hw_bd i) (Int.natCast_nonneg (q % t))
+    push_cast
+    exact (abs_sub _ _).trans (add_le_add ((abs_sub _ _).trans
+      (add_le_add (abs_galoisAutomorph_le hk hcop hv i) (hks_bd i))) hrm)
 
 /-- BFV Galois automorphism key-switching decryption correctness. -/
 theorem decrypt_automorphKeySwitch {d t q : ℕ} [NeZero t] [NeZero q]
@@ -948,13 +892,9 @@ theorem relin_oneTime_indistinguishable_of_circularSecure (d q t b ℓ : ℕ →
       ComputationallyIndistinguishable (relinEncodedEnsemble d q t b ℓ secret error m)
         (circularIdealEnsemble d q ℓ) := by
     have hmap := hcirc.map (f := relinPost d q t m) (computableInPolyTime_relinPost hq hm)
-    have hL : (fun κ => (circularRealEnsemble d q b ℓ secret error κ).map (relinPost d q t m κ)) =
-        relinEncodedEnsemble d q t b ℓ secret error m :=
-      funext fun κ => circularRealEnsemble_map_relinPost d q t b ℓ secret error m κ
-    have hR : (fun κ => (circularIdealEnsemble d q ℓ κ).map (relinPost d q t m κ)) =
-        circularIdealEnsemble d q ℓ :=
-      funext fun κ => circularIdealEnsemble_map_relinPost d q t ℓ m κ
-    rwa [hL, hR] at hmap
+    rw [funext (circularRealEnsemble_map_relinPost d q t b ℓ secret error m),
+      funext (circularIdealEnsemble_map_relinPost d q t ℓ m)] at hmap
+    exact hmap
   exact (h_unif m₀ hm₀).trans (h_unif m₁ hm₁).symm
 
 end
