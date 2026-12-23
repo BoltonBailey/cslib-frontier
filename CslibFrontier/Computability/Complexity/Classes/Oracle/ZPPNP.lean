@@ -66,9 +66,11 @@ multi-tape oracle machine model, and proves three structural results:
    `2 ^ (m + 7) * 8 ^ (6 m + 48) < 9 ^ (6 m + 48)` shows that at least half of all random shift
    tables cover every seed (`BPP_subset_RPWithOracle_image_SAT`). Closure of `BPP` under complement
    gives `BPP ⊆ coRP^{encCNF '' SAT}` and `BPP ⊆ ZPP^{encCNF '' SAT}`.
-3. **Oracle lowness of `ZPP` (and its relativization to any base oracle `A`):** every language
-   `O ∈ ZPP^A` adds zero power to `RP`, `coRP`, `ZPP`, and `P` over `A`: `RP^O ⊆ RP^A`,
-   `coRP^O ⊆ coRP^A`, `ZPP^O ⊆ ZPP^A`, and `P^O ⊆ ZPP^A`
+3. **Oracle lowness of `ZPP` for `RP`, `coRP`, and `ZPP`, and closure of `ZPP` under
+   polynomial-time Turing reductions (relativized to any base oracle `A`):** every language
+   `O ∈ ZPP^A` adds zero power to `RP`, `coRP`, and `ZPP` over `A` (`RP^O ⊆ RP^A`,
+   `coRP^O ⊆ coRP^A`, `ZPP^O ⊆ ZPP^A`), and deterministic polynomial time with oracle `O` stays
+   inside `ZPP^A` (`P^O ⊆ ZPP^A`, closure of `ZPP^A` under polynomial-time Turing reductions)
    (`RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle`,
    `coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle`,
    `ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`,
@@ -80,10 +82,12 @@ multi-tape oracle machine model, and proves three structural results:
    any false positive on non-members, a union bound over at most `T(n)` deterministic true-oracle
    queries gives acceptance probability at least `3 / 8 ≥ 1 / 3` on members, and three independent
    runs (`repeatAny` via `decidesWithOneSidedError_repeatAny_of_inv_bound`) boost acceptance to at
-   least `1 / 2`. Specializing `A = ∅` gives `RP^O = RP`, `coRP^O = coRP`, `ZPP^O = ZPP`, and
-   `P^O ⊆ ZPP` for `O ∈ ZPP` (`RPWithOracle_eq_RP_of_mem_ZPP`), and conversely any language low for
-   `RP`, `ZPP`, or `P ⊆ ZPP` must belong to `ZPP` (`RPWithOracle_eq_RP_iff`,
-   `ZPPWithOracle_eq_ZPP_iff`, `PWithOracle_subset_ZPP_iff`).
+   least `1 / 2`. Specializing `A = ∅` gives oracle lowness `RP^O = RP`, `coRP^O = coRP`, and
+   `ZPP^O = ZPP`, together with closure under polynomial-time Turing reductions `P^O ⊆ ZPP`, for
+   `O ∈ ZPP` (`RPWithOracle_eq_RP_of_mem_ZPP`, `coRPWithOracle_eq_coRP_of_mem_ZPP`,
+   `ZPPWithOracle_eq_ZPP_of_mem_ZPP`, `PWithOracle_subset_ZPP_of_mem_ZPP`), and conversely any
+   oracle satisfying `RP^O = RP`, `ZPP^O = ZPP`, or `P^O ⊆ ZPP` on `encBits` must belong to `ZPP`
+   (`RPWithOracle_eq_RP_iff`, `ZPPWithOracle_eq_ZPP_iff`, `PWithOracle_subset_ZPP_iff`).
 
 ## Main definitions
 
@@ -108,17 +112,20 @@ multi-tape oracle machine model, and proves three structural results:
   `BPP ⊆ RP^{SAT} ∩ coRP^{SAT} = ZPP^{SAT}`.
 * `Cslib.Complexity.RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle`,
   `Cslib.Complexity.coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle`,
-  `Cslib.Complexity.ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`,
-  `Cslib.Complexity.PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`: relativized oracle
-  lowness of `ZPP^A` (`RP^{ZPP^A} ⊆ RP^A`, `coRP^{ZPP^A} ⊆ coRP^A`, `ZPP^{ZPP^A} ⊆ ZPP^A`, and
-  `P^{ZPP^A} ⊆ ZPP^A`).
+  `Cslib.Complexity.ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`: relativized oracle
+  lowness of `ZPP^A` for `RP^A`, `coRP^A`, and `ZPP^A` (`RP^{ZPP^A} ⊆ RP^A`,
+  `coRP^{ZPP^A} ⊆ coRP^A`, `ZPP^{ZPP^A} ⊆ ZPP^A`).
+* `Cslib.Complexity.PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle`: closure of `ZPP^A`
+  under polynomial-time Turing reductions (`P^{ZPP^A} ⊆ ZPP^A`).
 * `Cslib.Complexity.RPWithOracle_eq_RP_of_mem_ZPP`,
   `Cslib.Complexity.coRPWithOracle_eq_coRP_of_mem_ZPP`,
-  `Cslib.Complexity.ZPPWithOracle_eq_ZPP_of_mem_ZPP`,
-  `Cslib.Complexity.PWithOracle_subset_ZPP_of_mem_ZPP`: oracle lowness of `ZPP` for `RP`, `coRP`,
-  `ZPP`, and `P`.
+  `Cslib.Complexity.ZPPWithOracle_eq_ZPP_of_mem_ZPP`: oracle lowness of `ZPP` for `RP`, `coRP`,
+  and `ZPP`.
+* `Cslib.Complexity.PWithOracle_subset_ZPP_of_mem_ZPP`: closure of `ZPP` under polynomial-time
+  Turing reductions (`P^{ZPP} ⊆ ZPP`).
 * `Cslib.Complexity.RPWithOracle_eq_RP_iff`, `Cslib.Complexity.ZPPWithOracle_eq_ZPP_iff`,
-  `Cslib.Complexity.PWithOracle_subset_ZPP_iff`: exact lowness characterizations of `ZPP`.
+  `Cslib.Complexity.PWithOracle_subset_ZPP_iff`: exact characterizations of `O ∈ ZPP` via
+  `RP^O = RP`, `ZPP^O = ZPP`, and `P^O ⊆ ZPP` on `encBits`.
 
 ## References
 
@@ -893,8 +900,8 @@ theorem ZPPWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle {A O : Set (List
     (RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle hO enc)
     (coRPWithOracle_subset_coRPWithOracle_of_mem_ZPPWithOracle hO enc)
 
-/-- **`P^{ZPP^A} ⊆ ZPP^A`**: deterministic polynomial time with a `ZPP^A` oracle stays inside
-`ZPP^A`. -/
+/-- **`P^{ZPP^A} ⊆ ZPP^A`**: closure of `ZPP^A` under polynomial-time Turing reductions
+(deterministic polynomial time with a `ZPP^A` oracle stays inside `ZPP^A`). -/
 theorem PWithOracle_subset_ZPPWithOracle_of_mem_ZPPWithOracle {A O : Set (List Bool)}
     (hO : O ∈ ZPPWithOracle A encBits) (enc : α ↪ List Bool) :
     PWithOracle O enc ⊆ ZPPWithOracle A enc :=
@@ -923,7 +930,8 @@ theorem ZPPWithOracle_eq_ZPP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP en
   rw [ZPPWithOracle_eq_RPWithOracle_inter_coRPWithOracle, ZPP_eq_RP_inter_coRP,
     RPWithOracle_eq_RP_of_mem_ZPP hO enc, coRPWithOracle_eq_coRP_of_mem_ZPP hO enc]
 
-/-- **`P^{ZPP} ⊆ ZPP`**: deterministic polynomial time with a `ZPP` oracle stays inside `ZPP`. -/
+/-- **`P^{ZPP} ⊆ ZPP`**: closure of `ZPP` under polynomial-time Turing reductions (deterministic
+polynomial time with a `ZPP` oracle stays inside `ZPP`). -/
 theorem PWithOracle_subset_ZPP_of_mem_ZPP {O : Set (List Bool)} (hO : O ∈ ZPP encBits)
     (enc : α ↪ List Bool) : PWithOracle O enc ⊆ ZPP enc :=
   (PWithOracle_subset_ZPPWithOracle O enc).trans (ZPPWithOracle_eq_ZPP_of_mem_ZPP hO enc).subset
@@ -944,7 +952,8 @@ theorem ZPPWithOracle_eq_ZPP_iff {O : Set (List Bool)} :
   ⟨fun h => h ▸ PWithOracle_subset_ZPPWithOracle O encBits (mem_PWithOracle_self O),
     fun hO => ZPPWithOracle_eq_ZPP_of_mem_ZPP hO encBits⟩
 
-/-- Exact lowness characterization for `P^O ⊆ ZPP`: `P^O ⊆ ZPP` on bit strings iff `O ∈ ZPP`. -/
+/-- Exact characterization of `ZPP` via closure under polynomial-time Turing reductions:
+`P^O ⊆ ZPP` on bit strings iff `O ∈ ZPP`. -/
 theorem PWithOracle_subset_ZPP_iff {O : Set (List Bool)} :
     PWithOracle O encBits ⊆ ZPP encBits ↔ O ∈ ZPP encBits :=
   ⟨fun h => h (mem_PWithOracle_self O), fun hO => PWithOracle_subset_ZPP_of_mem_ZPP hO encBits⟩

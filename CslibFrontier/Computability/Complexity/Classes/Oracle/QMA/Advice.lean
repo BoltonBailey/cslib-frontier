@@ -36,13 +36,21 @@ oracle `U : Cslib.Quantum.UnitaryOracle`, following
 The module establishes:
 1. All six canonical inclusions among `BQP^U`, `BQP^U/poly`, `BQP^U/qpoly`, `QCMA^U`,
    `QCMA^U/poly`, `QMA^U`, and `QMA^U/qpoly`.
-2. The unconditional Aaronson–Kuperberg query–advice–witness lower bound
-   `ε ^ 2 * 2 ^ n ≤ 32 * T ^ 2 * (a + m + 1)`
+2. The unconditional Aaronson–Kuperberg query–witness lower bound
+   `ε ^ 2 * 2 ^ n ≤ 32 * T ^ 2 * (a + m + 1)` for two classical registers of lengths `a` and `m`
+   where the same `(s, y)` pair is evaluated against both `R_{ψ_f}` and `V`
    (`Cslib.Quantum.aaronson_kuperberg_query_advice_tradeoff`), derived directly from
-   `Cslib.Quantum.exists_phaseState_forall_witness_acceptProb_close`.
-3. The 1-query `BQP^U/qpoly` upper bound for the unary marked-state language
-   `unitaryMarkedLanguage U` relative to any reflection oracle `U`
-   (`Cslib.Complexity.unitaryMarkedLanguage_mem_BQPWithUnitaryOracleQPoly`).
+   `Cslib.Quantum.exists_phaseState_forall_witness_acceptProb_close`. Because `s` may depend on `f`
+   but not on the choice between `V` and `R_{ψ_f}`, this is mathematically equivalent to an
+   `(a + m)`-bit untrusted classical witness (unlike the trusted oracle-dependent advice in
+   `BQPWithUnitaryOraclePoly` and `QCMAWithUnitaryOraclePoly`).
+3. Membership of the unary marked-state language `unitaryMarkedLanguage U` in `BQP^U/qpoly`
+   relative to any reflection oracle `U`
+   (`Cslib.Complexity.unitaryMarkedLanguage_mem_BQPWithUnitaryOracleQPoly`). This theorem states
+   only bounded-error `BQP^U/qpoly` membership (its proof reuses `markedStateVerifier`, while every
+   tally language already lies in `P/1 ⊆ BQP^U/poly ⊆ BQP^U/qpoly` with `0` queries as noted in
+   `AdviceSeparation.lean`); the explicit 1-query exact `(1, 0)` `QMA^U` upper-bound theorems live
+   in `MarkedVerifier.lean`.
 
 ## Main definitions
 
@@ -60,10 +68,13 @@ The module establishes:
   `Cslib.Complexity.QCMAWithUnitaryOracle_subset_Poly`,
   `Cslib.Complexity.BQPWithUnitaryOracleQPoly_subset_QMAWithUnitaryOracleQPoly`,
   `Cslib.Complexity.QMAWithUnitaryOracle_subset_QPoly`: canonical class inclusions.
-* `Cslib.Quantum.aaronson_kuperberg_query_advice_tradeoff`: exponential query–advice–witness
-  tradeoff [Aaronson and Kuperberg][AaronsonKuperberg2007].
+* `Cslib.Quantum.aaronson_kuperberg_query_advice_tradeoff`: exponential query–witness tradeoff
+  with `(a + m)` classical bits split across two registers evaluated identically against both
+  oracles [Aaronson and Kuperberg][AaronsonKuperberg2007], Theorem 3.3.
 * `Cslib.Complexity.unitaryMarkedLanguage_mem_BQPWithUnitaryOracleQPoly`:
-  `IsReflectionOracle U → unitaryMarkedLanguage U ∈ BQPWithUnitaryOracleQPoly U encBits`.
+  `IsReflectionOracle U → unitaryMarkedLanguage U ∈ BQPWithUnitaryOracleQPoly U encBits`
+  (`BQP^U/qpoly` membership via `markedStateVerifier`; see `MarkedVerifier.lean` for the explicit
+  1-query exact `(1, 0)` `QMA^U` upper-bound theorems).
 
 ## References
 
@@ -197,15 +208,16 @@ private theorem acceptProb_smul_of_norm_eq_one (V : UniformUnitaryOracleVerifier
   unfold UniformUnitaryOracleVerifierFamily.acceptProb UniformUnitaryOracleVerifierFamily.run
   rw [map_smul, map_smul, measureProb_smul, hc, one_pow, one_mul]
 
-/-! ### Aaronson–Kuperberg query–advice–witness tradeoff -/
+/-! ### Aaronson–Kuperberg query–witness tradeoff (two classical registers) -/
 
-/-- **Existence of an indistinguishable phase-state reflection oracle against all classical
-advice–witness pairs**: given a base oracle `V` with `V n = 1`, a well-formed unitary-oracle
+/-- **Existence of an indistinguishable phase-state reflection oracle against all `(a + m)`-bit
+classical register pairs**: given a base oracle `V` with `V n = 1`, a well-formed unitary-oracle
 circuit `codes` on `W` qubits making `T = codes.queryCountAt n` queries at arity `n`, and an
 arbitrary family of `2 ^ a * 2 ^ m` unit initial states `init s y`, whenever `ε > 0` and
 `32 * T ^ 2 * (a + m + 1) < ε ^ 2 * 2 ^ n`, there exists `f : (Fin n → Bool) → Bool` such that
 planting `reflectGate (phaseState f)` shifts the acceptance probability by strictly less than `ε`
-for **every** classical advice `s : Fin a → Bool` and classical witness `y : Fin m → Bool`. -/
+when evaluated on the same `(s, y)` pair for **every** `s : Fin a → Bool` and `y : Fin m → Bool`
+(mathematically equivalent to an `(a + m)`-bit untrusted classical witness). -/
 private theorem exists_phaseState_forall_advice_witness_acceptProb_close {W n a m : ℕ}
     {V : UnitaryOracle}
     (hVn : V n = 1) (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed W)
@@ -235,12 +247,19 @@ private theorem exists_phaseState_forall_advice_witness_acceptProb_close {W n a 
     simp only [init', Equiv.symm_apply_apply]
   rwa [heq] at h
 
-/-- **Aaronson–Kuperberg Unconditional Query–Advice–Witness Lower Bound** [Aaronson and
-Kuperberg][AaronsonKuperberg2007]: if a well-formed unitary-oracle circuit `codes`
-making `T = codes.queryCountAt n` queries at arity `n` with `a` bits of classical advice and `m`
-bits of classical witness distinguishes every `n`-qubit Boolean phase-state reflection `R_{ψ_f}`
-from `V` (`V n = 1`) by margin at least `ε > 0`, then
-`ε ^ 2 * 2 ^ n ≤ 32 * T ^ 2 * (a + m + 1)`. -/
+/-- **Aaronson–Kuperberg Unconditional Query–Witness Lower Bound (Two Classical Registers)**
+[Aaronson and Kuperberg][AaronsonKuperberg2007], Theorem 3.3: if a well-formed unitary-oracle
+circuit `codes` making `T = codes.queryCountAt n` queries at arity `n` satisfies that for every
+`f : (Fin n → Bool) → Bool` there exist an `a`-bit string `s` and an `m`-bit string `y` such that
+evaluating `codes` on the **same** initial state `init s y` against both `R_{ψ_f}` and `V`
+(`V n = 1`) separates acceptance probabilities by at least `ε > 0`, then
+`ε ^ 2 * 2 ^ n ≤ 32 * T ^ 2 * (a + m + 1)`.
+
+Because `hdist` evaluates the same `(s, y)` pair under both `R_{ψ_f}` and `V`, `s` may depend on
+`f` but not on the choice between `V` and `R_{ψ_f}`; mathematically this is equivalent to an
+`(a + m)`-bit untrusted classical witness (unlike the trusted oracle-dependent advice in
+`BQPWithUnitaryOraclePoly` and `QCMAWithUnitaryOraclePoly`, where allowing distinct `s_f ≠ s_V`
+distinguishes `R_{ψ_f}` from `1` with `T = 0`, `a = 1`, `ε = 1`). -/
 theorem aaronson_kuperberg_query_advice_tradeoff {W n a m : ℕ} {V : UnitaryOracle}
     (hVn : V n = 1) (codes : UnitaryOracleCircuit) (hcodes : ∀ g ∈ codes, g.WellFormed W)
     (init : (Fin a → Bool) → (Fin m → Bool) → Qubits W) (hinit : ∀ s y, ‖init s y‖ = 1)
@@ -446,13 +465,21 @@ theorem QMAWithUnitaryOracle_subset_QPoly (U : UnitaryOracle) (enc : α ↪ List
       rw [norm_combineAdviceWitness, norm_ket, hφ, mul_one]
     exact (hV a).2 ha _ hnorm
 
-/-! ### Unary marked-state `BQP^U/qpoly` upper bound -/
+/-! ### Unary marked-state `BQP^U/qpoly` membership -/
 
-/-- **1-Query `BQP^U/qpoly` Upper Bound for the Unary Marked-State Language**
-[Aaronson and Kuperberg][AaronsonKuperberg2007]: for every reflection oracle `U`
-(`IsReflectionOracle U`), `unitaryMarkedLanguage U` lies in `BQPWithUnitaryOracleQPoly U encBits`,
-decided by `markedStateVerifier` with exact completeness `1`, exact soundness `0`, and a single
-length-dependent `n`-qubit quantum advice state `ψ n`. -/
+/-- **`BQP^U/qpoly` membership for the unary marked-state language**: for every reflection oracle
+`U` (`IsReflectionOracle U`), `unitaryMarkedLanguage U` lies in
+`BQPWithUnitaryOracleQPoly U encBits`.
+
+This statement asserts only bounded-error `BQP^U/qpoly` membership (the proof reuses
+`markedStateVerifier` with the marked state as advice, while as a tally language
+`unitaryMarkedLanguage U` already lies in `P/1 ⊆ BQP^U/poly ⊆ BQP^U/qpoly` with `0` queries and
+`1` classical advice bit, as noted in `AdviceSeparation.lean`). For the explicit 1-query exact
+`(1, 0)` `QMA^U` upper-bound theorems of [Aaronson and Kuperberg][AaronsonKuperberg2007],
+Section 3 (Proof of Theorem 1.1), see `markedStateVerifier_queryCount`,
+`markedStateVerifier_acceptProb_yes`, `markedStateVerifier_acceptProb_no_of_one`,
+`markedStateVerifier_acceptProb_no_of_not_mem`, and
+`unitaryMarkedLanguage_mem_QMAWithUnitaryOracle` in `MarkedVerifier.lean`. -/
 theorem unitaryMarkedLanguage_mem_BQPWithUnitaryOracleQPoly {U : UnitaryOracle}
     (hU : IsReflectionOracle U) :
     unitaryMarkedLanguage U ∈ BQPWithUnitaryOracleQPoly U encBits := by

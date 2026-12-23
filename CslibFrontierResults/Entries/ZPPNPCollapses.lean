@@ -35,7 +35,8 @@ register_result "zachos-heller-bpp-subset-zpp-np" where
     SigmaP 2 enc ∩ PiP 2 enc in the seeded multi-tape oracle Turing machine model."
 
 register_result "zpp-oracle-lowness" where
-  title := "Oracle lowness of ZPP for RP, coRP, ZPP, and P"
+  title := "Oracle lowness of ZPP for RP, coRP, and ZPP, and closure of ZPP under P-Turing \
+    reductions (P^ZPP ⊆ ZPP)"
   topic := "randomized complexity"
   sources := [
     { paper := Gill1977, theorem := unverified, locator := unverified },
@@ -53,8 +54,9 @@ register_result "zpp-oracle-lowness" where
   review := .recorded
   scope := "For every bit-string oracle O ∈ ZPP encBits and every instance encoding enc, \
     RPWithOracle O enc = RP enc, coRPWithOracle O enc = coRP enc, ZPPWithOracle O enc = ZPP enc, \
-    and PWithOracle O enc ⊆ ZPP enc, with exact iff characterizations for RP, ZPP, and P on \
-    encBits."
+    and PWithOracle O enc ⊆ ZPP enc (closure of ZPP under polynomial-time Turing reductions, not \
+    lowness for P), with exact iff characterizations of O ∈ ZPP via RP^O = RP, ZPP^O = ZPP, and \
+    P^O ⊆ ZPP on encBits."
 
 register_result "sat-corp-self-reduction-collapse" where
   title := "SAT ∈ coRP (and promise-coRP reductions) collapse NP and coNP to ZPP"

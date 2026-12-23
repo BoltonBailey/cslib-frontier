@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.AdviceSeparation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.MarkedVerifier
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.PermutationSeparation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
@@ -245,9 +246,10 @@ example :
   · rw [combineAdviceWitness_ket, hcb]
   · rw [norm_combineAdviceWitness, norm_ket, norm_ket, mul_one]
 
--- Non-vacuous witness of `aaronson_kuperberg_query_advice_tradeoff` at `n = 12`, `a = 1`, `m = 1`,
--- `T = 1`, `ε = 1 / 6` (`32 * 1^2 * (1 + 1 + 1) = 96 < (1 / 6)^2 * 2^12 = 1024 / 9`): no 1-query
--- 12-qubit circuit with 1 bit of classical advice and a 1-bit witness can distinguish all
+-- Non-vacuous positive witness of `aaronson_kuperberg_query_advice_tradeoff` at `n = 12`, `a = 1`,
+-- `m = 1`, `T = 1`, `ε = 1 / 6` (`32 * 1^2 * (1 + 1 + 1) = 96 < (1 / 6)^2 * 2^12 = 1024 / 9`): no
+-- 1-query 12-qubit circuit evaluating the same `(s, y)` pair (`a = 1`, `m = 1`, equivalent to a
+-- 2-bit untrusted witness) against both `R_{ψ_f}` and the identity oracle can distinguish all
 -- `12`-qubit Boolean phase-state reflections from the identity oracle by `1 / 6`.
 example :
     let qCircuit : UnitaryOracleCircuit := [.query ⟨false, none, List.range 12⟩]
@@ -272,6 +274,68 @@ example :
     (V := fun _ => 1) rfl qCircuit hwf init (fun s y => norm_ket _) (by norm_num) hnot
   rw [hcnt] at hle
   norm_num at hle
+
+-- Negative/boundary witness for `aaronson_kuperberg_query_advice_tradeoff`: allowing distinct
+-- oracle-dependent advice strings `s_f ≠ s_V` (`a = 1`, `m = 0`, `T = 0`, `ε = 1`) distinguishes
+-- every `1`-qubit phase-state reflection `R_{ψ_f}` from `V = 1` with gap `1`, even though
+-- `32 * 0^2 * (1 + 0 + 1) = 0 < 1^2 * 2^1` (whereas evaluating the same `(s, y)` yields gap `0`).
+example :
+    let qCircuit : UnitaryOracleCircuit := []
+    let init : (Fin 1 → Bool) → (Fin 0 → Bool) → Qubits 1 := fun s _ => ket (fun _ => s 0)
+    qCircuit.queryCountAt 1 = 0 ∧
+    (∀ (f : (Fin 1 → Bool) → Bool) (y : Fin 0 → Bool),
+      |measureProb ((UnitaryOracleCircuit.toCircuit 1
+            (plantReflection (fun _ => 1) 1 (phaseState f) (norm_phaseState f)) qCircuit).eval
+            (init ![true] y)) (accepting 1) -
+        measureProb ((UnitaryOracleCircuit.toCircuit 1 (fun _ => 1) qCircuit).eval
+            (init ![false] y)) (accepting 1)| = (1 : ℝ)) ∧
+    (∀ (f : (Fin 1 → Bool) → Bool) (s : Fin 1 → Bool) (y : Fin 0 → Bool),
+      |measureProb ((UnitaryOracleCircuit.toCircuit 1
+            (plantReflection (fun _ => 1) 1 (phaseState f) (norm_phaseState f)) qCircuit).eval
+            (init s y)) (accepting 1) -
+        measureProb ((UnitaryOracleCircuit.toCircuit 1 (fun _ => 1) qCircuit).eval
+            (init s y)) (accepting 1)| = (0 : ℝ)) := by
+  intro qCircuit init
+  have hprob (b : Bool) :
+      measureProb (ket (fun _ : Fin 1 => b)) (accepting 1) = if b then (1 : ℝ) else 0 := by
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, measureProb]
+      refine Finset.sum_eq_zero fun z hz => ?_
+      have hz0 : z 0 = true := (mem_accepting Nat.one_pos).mp hz
+      have hne : z ≠ fun _ => false := fun h => by rw [h] at hz0; cases hz0
+      simp only [ket_apply, ite_eq_right hne, norm_zero, ne_eq, OfNat.ofNat_ne_zero,
+        not_false_eq_true, zero_pow]
+    · simp only [↓reduceIte, measureProb]
+      rw [Finset.sum_eq_single (fun _ : Fin 1 => true)]
+      · simp only [ket_apply, ↓reduceIte, norm_one, one_pow]
+      · intro z _ hz
+        simp only [ket_apply, ite_eq_right hz, norm_zero, ne_eq, OfNat.ofNat_ne_zero,
+          not_false_eq_true, zero_pow]
+      · intro h
+        exact absurd ((mem_accepting Nat.one_pos).mpr rfl) h
+  refine ⟨rfl, fun f y => ?_, fun f s y => ?_⟩
+  · simp only [qCircuit, UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil,
+      init, Matrix.cons_val_zero, hprob, ↓reduceIte, Bool.false_eq_true, sub_zero, abs_one]
+  · simp only [qCircuit, UnitaryOracleCircuit.toCircuit, List.filterMap_nil, Circuit.eval_nil,
+      sub_self, abs_zero]
+
+-- Positive and negative/boundary witness for `markedStateVerifier`: `0` queries at `ℓ = 0`, `1`
+-- query at `ℓ = 1`, exact completeness `1` against a planted 1-qubit reflection oracle on `[true]`,
+-- and exact soundness `0` for every witness against the identity oracle `U = 1` on `[true]`.
+example :
+    let Urefl : UnitaryOracle :=
+      plantReflection (fun _ => 1) 1 (phaseState fun _ => false) (norm_phaseState _)
+    (markedStateVerifier.description 0).instructions.queryCount = 0 ∧
+    (markedStateVerifier.description 1).instructions.queryCount = 1 ∧
+    (∃ w : Qubits (markedStateVerifier.description [true].length).witnessLength,
+      ‖w‖ = 1 ∧ markedStateVerifier.acceptProb Urefl [true] w = 1) ∧
+    (∀ w : Qubits (markedStateVerifier.description [true].length).witnessLength,
+      markedStateVerifier.acceptProb (fun _ => 1) [true] w = 0) := by
+  intro Urefl
+  refine ⟨markedStateVerifier_queryCount 0, by simp only [markedStateVerifier_queryCount]; decide,
+    markedStateVerifier_acceptProb_yes (n := 1) le_rfl (norm_phaseState _)
+      (plantReflection_self _ _ _ _),
+    fun w => markedStateVerifier_acceptProb_no_of_one [true] rfl w⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.QMA.Advice
 
