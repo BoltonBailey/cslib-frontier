@@ -153,14 +153,10 @@ theorem encode_decode_eq_self {m : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : Δ ≠ 
       (CKKS.canonicalEmbedRealEquiv hm) (Δ⁻¹ • mapPoly (Int.castRingHom ℝ) y) =
         CKKS.decode hd Δ y := by
     funext j
-    have hcast :
-        mapPoly Complex.ofRealHom (mapPoly (Int.castRingHom ℝ) y) =
-          mapPoly (Int.castRingHom ℂ) y := by
-      ext k
-      simp
-    simp only [CKKS.canonicalEmbedRealEquiv_apply, CKKS.decode_apply, mapPoly_smul,
-      Complex.ofRealHom_eq_coe, CKKS.canonicalEmbed_smul, Pi.smul_apply, smul_eq_mul, hcast,
-      Complex.ofReal_inv]
+    rw [CKKS.decode_apply, ← CKKS.embedInt_apply, CKKS.embedInt_eq_canonicalEmbedReal,
+      CKKS.canonicalEmbedReal_apply]
+    simp only [CKKS.canonicalEmbedRealEquiv_apply, mapPoly_smul, Complex.ofRealHom_eq_coe,
+      CKKS.canonicalEmbed_smul, Pi.smul_apply, smul_eq_mul, Complex.ofReal_inv]
   have hsymm :
       (CKKS.canonicalEmbedRealEquiv hm).symm (CKKS.decode hd Δ y) =
         Δ⁻¹ • mapPoly (Int.castRingHom ℝ) y := by

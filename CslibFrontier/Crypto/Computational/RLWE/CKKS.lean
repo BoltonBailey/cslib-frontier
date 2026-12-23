@@ -89,10 +89,12 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
   key-switching (`polyDecomp` from `KeySwitch`) rather than special-modulus (`P * q_L`)
   modulus-raising key-switching; (3) input encoding (`encode`) uses deterministic coefficientwise
   rounding; (4) all evaluation and bootstrapping error bounds are deterministic worst-case bounds.
-* Bootstrapping results cover the diagonal linear transform (`CoeffToSlot`/`SlotToCoeff` algebraic
-  layer) and real/complex analytic modular-reduction approximation bounds (`EvalMod` error budget),
-  not homomorphic Chebyshev polynomial evaluation circuits, modulus raising, or bootstrapping
-  circular security.
+* In this module, bootstrapping results cover the diagonal linear transform
+  (`CoeffToSlot`/`SlotToCoeff` algebraic layer) and real/complex analytic modular-reduction
+  approximation bounds (`EvalMod` error budget), not homomorphic Chebyshev polynomial evaluation
+  circuits or bootstrapping circular security; modulus raising and the concrete Vandermonde
+  `CoeffToSlot` / `SlotToCoeff` transforms live in
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`.
 * Security results prove **single-ciphertext, fixed-two-message symmetric eavesdropping
   indistinguishability** against uniform strict-PPT word distinguishers, with no public key, no
   evaluation keys in the adversary view, no chosen-plaintext oracle, and no adversary message
@@ -169,7 +171,8 @@ theorem add_phase_and_error_le {d q : ℕ} (hd : d ≠ 0) (s : Negacyclic (ZMod 
   rw [map_add, Pi.add_apply]
   exact (norm_add_le _ _).trans (add_le_add (hB₁ j) (hB₂ j))
 
-private theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyclic ℤ d)
+/-- Canonical-embedding norm bound for a base-`2^b` key-switching error polynomial. -/
+theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyclic ℤ d)
     (hbd : ∀ i : Fin d, |e_ks.coeffs i| ≤ (ℓ * d * (2 ^ b - 1) * B_ksk : ℕ))
     (j : Fin (d / 2)) :
     ‖embedInt hd e_ks j‖ ≤
@@ -509,16 +512,14 @@ theorem mulRescale_phase_and_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
     (hE₁ j) (hE₂ j) (norm_embedInt_ks_le hd e_ks hrel_bd j)
   have hsum : ∑ l : Fin d, |(s.coeffs l : ℝ)| ≤ (d : ℝ) * B_s :=
     (Finset.sum_le_sum fun l _ => (by exact_mod_cast hs l : _ ≤ (B_s : ℝ))).trans_eq (by simp)
-  have hcastC (p : Negacyclic ℤ d) : mapPoly (Int.castRingHom ℂ) p =
-      mapPoly Complex.ofRealHom (mapPoly (Int.castRingHom ℝ) p) :=
-    Negacyclic.ext (funext fun _ => by simp)
   rw [show embedInt hd v' j - (Δ' : ℂ) * (z₁ j * z₂ j) =
       (r : ℂ) * (embedInt hd v₁ j * embedInt hd v₂ j + embedInt hd e_ks j -
         ((Δ₁ : ℂ) * z₁ j) * ((Δ₁ : ℂ) * z₂ j)) +
         canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j by
-    simp only [embedInt_apply, hcastC v', hrs_eq, map_add, mapPoly_smul, Complex.ofRealHom_eq_coe,
-      canonicalEmbed_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, ← hcastC, map_mul,
-      Pi.mul_apply, (by exact_mod_cast hstep : (Δ' : ℂ) = (r : ℂ) * (Δ₁ : ℂ) ^ 2), r]
+    simp only [embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply, hrs_eq, map_add,
+      mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul, Pi.add_apply, Pi.smul_apply,
+      smul_eq_mul, map_mul, Pi.mul_apply,
+      (by exact_mod_cast hstep : (Δ' : ℂ) = (r : ℂ) * (Δ₁ : ℂ) ^ 2), r]
     ring]
   refine (norm_add_le _ _).trans (add_le_add ?_ ((hrs_emb j).trans (by nlinarith)))
   simpa [r, abs_of_nonneg (by positivity : 0 ≤ r)] using
