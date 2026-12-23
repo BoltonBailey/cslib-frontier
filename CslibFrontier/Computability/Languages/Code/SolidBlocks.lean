@@ -26,12 +26,17 @@ element; the forward direction is the cited bound, the reverse direction the ele
 ## Main definitions
 
 * `Cslib.Language.posPowAppend`: the language `a⁺b⁺` of words `a^m b^n` with `m, n ≥ 1`.
+* `Cslib.Language.posPowWrap`: the language `a⁺ w b⁺` of words `a^m w b^n` with `m, n ≥ 1`.
 
 ## Main results
 
 * `IsSolid.subsingleton_inter_posPowAppend`: a solid code contains at most one word of `a⁺b⁺`.
+* `IsSolid.subsingleton_inter_posPowWrap`: more generally, at most one word of `a⁺ w b⁺` (not
+  from the source; used for the general Lemma 11.1 in `SolidAltBlocks.lean`).
 * `isSolid_singleton_replicate_append_replicate`: `{a^m b^n}` is a solid code for `a ≠ b` and
   `m, n ≥ 1` (elementary, not from the source).
+* `replicate_append_inj_of_head?_ne`, `head?_replicate_append_ne`: cancelling a leading block of
+  one letter (shared with `SolidAltBlocks.lean` and `SolidFourBlocks.lean`).
 * `isSolid_iff_subsingleton_of_subset_posPowAppend`: for `a ≠ b`, a language inside `a⁺b⁺` is a
   solid code iff it has at most one element.
 
@@ -52,20 +57,32 @@ positive power of `b`. -/
 def posPowAppend (a b : α) : Set (List α) :=
   {w | ∃ m n, 0 < m ∧ 0 < n ∧ w = List.replicate m a ++ List.replicate n b}
 
-private theorem replicate_append_replicate_infix {a b : α} {m n p q : ℕ} (hmp : m ≤ p)
-    (hnq : n ≤ q) :
-    List.replicate m a ++ List.replicate n b <:+: List.replicate p a ++ List.replicate q b := by
+/-- The language `a⁺ w b⁺` of words `a^m w b^n` with `m, n ≥ 1`: the fixed word `w` between a
+positive power of `a` and a positive power of `b`. -/
+def posPowWrap (a : α) (w : List α) (b : α) : Set (List α) :=
+  {u | ∃ m n, 0 < m ∧ 0 < n ∧ u = List.replicate m a ++ w ++ List.replicate n b}
+
+@[simp]
+theorem posPowWrap_nil (a b : α) : posPowWrap a [] b = posPowAppend a b := by
+  simp [posPowWrap, posPowAppend]
+
+private theorem replicate_append_replicate_infix {a b : α} {w : List α} {m n p q : ℕ}
+    (hmp : m ≤ p) (hnq : n ≤ q) :
+    List.replicate m a ++ w ++ List.replicate n b <:+:
+      List.replicate p a ++ w ++ List.replicate q b := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hmp
   obtain ⟨e, rfl⟩ := Nat.exists_eq_add_of_le hnq
   refine ⟨List.replicate d a, List.replicate e b, ?_⟩
   rw [Nat.add_comm m d, List.replicate_add, List.replicate_add]
   simp only [List.append_assoc]
 
-/-- **[JurgensenKonstantinidis1997, §11, remark following Lemma 11.1 (case `k = 0`), p. 592]** For
-any letters `a` and `b`, a solid code contains at most one word of `a⁺b⁺`. The source states
-`|C ∩ 0⁺1⁺| ≤ 1` over the alphabet `{0, 1}`. -/
-theorem IsSolid.subsingleton_inter_posPowAppend {K : Set (List α)} (hK : IsSolid K) (a b : α) :
-    (K ∩ posPowAppend a b).Subsingleton := by
+/-- For any letters `a`, `b` and any word `w`, a solid code contains at most one word of
+`a⁺ w b⁺`. Two such words `a^m w b^n` and `a^p w b^q` with `m ≤ p` are either an infix of each
+other (if `n ≤ q`) or overlap in `a^m w b^q` (if `q < n`). This generalizes the case `w = []`
+stated in the source (`IsSolid.subsingleton_inter_posPowAppend`); it is the uniqueness step of
+Lemma 11.1 in `SolidAltBlocks.lean`, proved here, not taken from the source. -/
+theorem IsSolid.subsingleton_inter_posPowWrap {K : Set (List α)} (hK : IsSolid K) (a : α)
+    (w : List α) (b : α) : (K ∩ posPowWrap a w b).Subsingleton := by
   rintro x ⟨hx, m, n, hm, hn, rfl⟩ y ⟨hy, p, q, hp, hq, rfl⟩
   wlog hmp : m ≤ p generalizing m n p q
   · exact (this p q hp hq hy m n hm hn hx (by omega)).symm
@@ -75,13 +92,42 @@ theorem IsSolid.subsingleton_inter_posPowAppend {K : Set (List α)} (hK : IsSoli
     exfalso
     obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_lt hmp'
     obtain ⟨e, rfl⟩ := Nat.exists_eq_add_of_lt hqn
-    refine hK.2.2 (List.replicate (d + 1) a) (List.replicate m a ++ List.replicate q b)
+    refine hK.2.2 (List.replicate (d + 1) a) (List.replicate m a ++ w ++ List.replicate q b)
       (List.replicate (e + 1) b) (by simp) (by simp; omega) (by simp) ?_ ?_
-    · rw [← List.append_assoc, ← List.replicate_add, Nat.add_comm (d + 1) m, ← Nat.add_assoc]
+    · rw [← List.append_assoc, ← List.append_assoc, ← List.replicate_add, Nat.add_comm (d + 1) m,
+        ← Nat.add_assoc]
       exact hy
     · rw [List.append_assoc, ← List.replicate_add, ← Nat.add_assoc]
       exact hx
   · exact hK.2.1 _ hx _ hy (replicate_append_replicate_infix hmp hnq)
+
+/-- **[JurgensenKonstantinidis1997, §11, remark following Lemma 11.1 (case `k = 0`), p. 592]** For
+any letters `a` and `b`, a solid code contains at most one word of `a⁺b⁺`. The source states
+`|C ∩ 0⁺1⁺| ≤ 1` over the alphabet `{0, 1}`. -/
+theorem IsSolid.subsingleton_inter_posPowAppend {K : Set (List α)} (hK : IsSolid K) (a b : α) :
+    (K ∩ posPowAppend a b).Subsingleton := by
+  simpa using hK.subsingleton_inter_posPowWrap a [] b
+
+/-- Cancelling a leading block of `c`s: if `c^m x = c^n y` and neither `x` nor `y` starts with
+`c`, then `m = n` and `x = y`. -/
+theorem replicate_append_inj_of_head?_ne {c : α} {m n : ℕ} {x y : List α}
+    (h : List.replicate m c ++ x = List.replicate n c ++ y) (hx : x.head? ≠ some c)
+    (hy : y.head? ≠ some c) : m = n ∧ x = y := by
+  wlog hmn : m ≤ n generalizing m n x y
+  · obtain ⟨h₁, h₂⟩ := this h.symm hy hx (by omega)
+    exact ⟨h₁.symm, h₂.symm⟩
+  obtain ⟨e, rfl⟩ := Nat.exists_eq_add_of_le hmn
+  rw [List.replicate_add, List.append_assoc] at h
+  have h := List.append_cancel_left h
+  cases e with
+  | zero => simpa using h
+  | succ e => simp [h, List.replicate_succ] at hx
+
+/-- A word starting with a positive block of `d`s does not start with a letter `c ≠ d`. -/
+theorem head?_replicate_append_ne {c d : α} (hcd : c ≠ d) {n : ℕ} (hn : 0 < n)
+    (x : List α) : (List.replicate n d ++ x).head? ≠ some c := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_lt hn
+  simpa [List.replicate_succ] using hcd.symm
 
 /-- A word `a^m b^n` with `a ≠ b` and `m, n ≥ 1` has no nonempty proper border. -/
 private theorem not_overlap_replicate_append_replicate {a b : α} (hab : a ≠ b) {m n : ℕ}
