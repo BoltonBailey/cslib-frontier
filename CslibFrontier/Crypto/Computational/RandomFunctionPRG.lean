@@ -130,17 +130,21 @@ private theorem expect_mem_le_div_card {S : Type*} [Fintype S] [DecidableEq S]
   rw [Fintype.expect_eq_sum_div_card, sum_boole, filter_mem_eq_inter, univ_inter]
   exact div_le_div_of_nonneg_right (Nat.cast_le.2 hm) (Nat.cast_nonneg _)
 
+/-- Any difference of products of two `0`/`1` bit values has absolute value at most `1`. -/
+private theorem abs_bitVal_mul_sub_le_one (a₁ a₂ b₁ b₂ : Bool) :
+    |bitVal ℝ a₁ * bitVal ℝ a₂ - bitVal ℝ b₁ * bitVal ℝ b₂| ≤ 1 := by
+  cases a₁ <;> cases a₂ <;> cases b₁ <;> cases b₂ <;> norm_num
+
 /-- **Resampling discrepancy lemma:** if `G'` agrees with `G` on `t₁.queries G ∪ t₂.queries G`
 whenever `¬ p`, then the product `bitVal (t₁.eval ·) * bitVal (t₂.eval ·)` changes by at most
 `if p then 1 else 0`. -/
-private theorem abs_eval_mul_sub_le_ite {S Y : Type*} [DecidableEq S] {q : ℕ}
-    (t₁ t₂ : QueryTree S Y Bool q) {G G' : S → Y} {p : Prop} [Decidable p]
-    (h : ¬ p → ∀ u ∈ t₁.queries G ∪ t₂.queries G, G' u = G u) :
+private theorem abs_eval_mul_sub_le_ite {S Y : Type*} [DecidableEq S] {q₁ q₂ : ℕ}
+    (t₁ : QueryTree S Y Bool q₁) (t₂ : QueryTree S Y Bool q₂) {G G' : S → Y} {p : Prop}
+    [Decidable p] (h : ¬ p → ∀ u ∈ t₁.queries G ∪ t₂.queries G, G' u = G u) :
     |bitVal ℝ (t₁.eval G') * bitVal ℝ (t₂.eval G') -
       bitVal ℝ (t₁.eval G) * bitVal ℝ (t₂.eval G)| ≤ if p then 1 else 0 := by
   split_ifs with hp
-  · cases t₁.eval G' <;> cases t₂.eval G' <;> cases t₁.eval G <;> cases t₂.eval G <;>
-      norm_num [bitVal]
+  · exact abs_bitVal_mul_sub_le_one _ _ _ _
   · rw [t₁.eval_eq_of_forall_mem_queries fun u hu => h hp u (mem_union_left _ hu),
         t₂.eval_eq_of_forall_mem_queries fun u hu => h hp u (mem_union_right _ hu),
         sub_self, abs_zero]
@@ -171,30 +175,46 @@ randomized family of `q`-query adaptive distinguishers. -/
     (T : ρ → Y → QueryTree S Y Bool q) (G : S → Y) : ℝ :=
   ∑ r : ρ, w r * prgAdv (T r) G
 
+/-- **Weighted expected PRG advantage:** multiplying `prgAdv T G` by the acceptance rate of any
+`r`-query family `U : Z → QueryTree S Y Bool r` yields expected bias at most `(q + r) / |S|`. -/
+private theorem abs_expect_prgAdv_mul_le {Z : Type*} [Fintype Z] [Nonempty Z] {r : ℕ}
+    (T : Y → QueryTree S Y Bool q) (U : Z → QueryTree S Y Bool r) :
+    |𝔼 G : S → Y, prgAdv T G * 𝔼 z : Z, bitVal ℝ ((U z).eval G)| ≤
+      ((q : ℝ) + r) / (Fintype.card S : ℝ) := by
+  let ψ : Y → Z → (S → Y) → ℝ := fun y z G => bitVal ℝ ((T y).eval G) * bitVal ℝ ((U z).eval G)
+  have hrm : 𝔼 G : S → Y, realAcceptProb T G * 𝔼 z : Z, bitVal ℝ ((U z).eval G) =
+      𝔼 G, 𝔼 y, 𝔼 z, 𝔼 s, ψ y z (Function.update G s y) := by
+    simp_rw [realAcceptProb, Fintype.expect_mul_expect]
+    rw [Finset.expect_comm, Finset.expect_congr rfl fun s _ =>
+      expect_update_self s (fun y G => 𝔼 z, ψ y z G)]
+    exact expect_comm4 _
+  have him : 𝔼 G : S → Y, idealAcceptProb T G * 𝔼 z : Z, bitVal ℝ ((U z).eval G) =
+      𝔼 G, 𝔼 y, 𝔼 z, 𝔼 _s : S, ψ y z G := by
+    simp only [idealAcceptProb, Fintype.expect_mul_expect]
+    exact Finset.expect_congr rfl fun G _ => Finset.expect_congr rfl fun y _ =>
+      Finset.expect_congr rfl fun z _ => (Fintype.expect_const (ψ y z G)).symm
+  rw [show (𝔼 G : S → Y, prgAdv T G * 𝔼 z : Z, bitVal ℝ ((U z).eval G)) =
+      (𝔼 G, realAcceptProb T G * 𝔼 z, bitVal ℝ ((U z).eval G)) -
+        𝔼 G, idealAcceptProb T G * 𝔼 z, bitVal ℝ ((U z).eval G) by
+      simp only [prgAdv, sub_mul, Finset.expect_sub_distrib],
+    hrm, him]
+  simp only [← Finset.expect_sub_distrib]
+  refine (abs_expect3_le _).trans <| Finset.expect_le univ_nonempty fun G _ =>
+    Finset.expect_le univ_nonempty fun y _ => Finset.expect_le univ_nonempty fun z _ =>
+      ((Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s _ =>
+        abs_eval_mul_sub_le_ite (T y) (U z) (G' := Function.update G s y)
+          (p := s ∈ (T y).queries G ∪ (U z).queries G) fun hs u hu =>
+            Function.update_of_ne (ne_of_mem_of_not_mem hu hs) _ _).trans ?_
+  simpa only [Nat.cast_add] using expect_mem_le_div_card <| (card_union_le _ _).trans
+    (Nat.add_le_add ((T y).card_queries_le G) ((U z).card_queries_le G))
+
 /-- **Signed expected PRG advantage:** for any `q`-query adaptive distinguisher family
 `T : Y → QueryTree S Y Bool q`, `|𝔼 G, prgAdv T G| ≤ q / |S|`. -/
 theorem abs_expect_prgAdv_le (T : Y → QueryTree S Y Bool q) :
     |𝔼 G : S → Y, prgAdv T G| ≤ (q : ℝ) / (Fintype.card S : ℝ) := by
-  have hreal : 𝔼 G : S → Y, realAcceptProb T G =
-      𝔼 G : S → Y, 𝔼 y : Y, 𝔼 s : S, bitVal ℝ ((T y).eval (Function.update G s y)) := by
-    unfold realAcceptProb
-    rw [Finset.expect_comm, Finset.expect_congr rfl fun s _ =>
-      expect_update_self s (fun y G => bitVal ℝ ((T y).eval G))]
-    exact expect_comm3 _
-  have hideal : 𝔼 G : S → Y, idealAcceptProb T G =
-      𝔼 G : S → Y, 𝔼 y : Y, 𝔼 _s : S, bitVal ℝ ((T y).eval G) := by
-    simp only [idealAcceptProb, Fintype.expect_const]
-  rw [show (𝔼 G, prgAdv T G) = (𝔼 G, realAcceptProb T G) - 𝔼 G, idealAcceptProb T G from
-    Finset.expect_sub_distrib _ _ _, hreal, hideal]
-  simp only [← Finset.expect_sub_distrib]
-  refine (abs_expect3_le _).trans <| Finset.expect_le univ_nonempty fun G _ =>
-    Finset.expect_le univ_nonempty fun y _ => (Finset.expect_le_expect fun s _ => ?_).trans
-      (expect_mem_le_div_card ((T y).card_queries_le G))
-  have h1 := abs_eval_mul_sub_le_ite (T y) (T y) (G := G) (G' := Function.update G s y)
-    (p := s ∈ (T y).queries G) fun hs u hu =>
-      Function.update_of_ne (show u ≠ s from fun h => hs (h ▸ (union_self ((T y).queries G) ▸ hu)))
-        _ _
-  simpa only [← sq, bitVal_pow _ two_ne_zero] using h1
+  simpa only [Fintype.expect_unique, QueryTree.eval_ret, bitVal_true, mul_one,
+    Nat.cast_zero, add_zero] using
+    abs_expect_prgAdv_mul_le T (fun _ : Unit => (QueryTree.ret true : QueryTree S Y Bool 0))
 
 /-- **Second-moment random-function PRG security:** for any `q`-query adaptive distinguisher family
 `T : Y → QueryTree S Y Bool q`, `𝔼 G, prgAdv T G ^ 2 ≤ (8 * q + 1) / |S|`. -/
@@ -206,28 +226,10 @@ theorem expect_prgAdv_sq_le (T : Y → QueryTree S Y Bool q) :
       (2 * (q : ℝ)) / (Fintype.card S : ℝ) :=
     Finset.expect_le univ_nonempty fun G _ => Finset.expect_le univ_nonempty fun y₁ _ =>
       Finset.expect_le univ_nonempty fun y₂ _ => by
-        simpa only [Nat.cast_mul, Nat.cast_ofNat] using expect_mem_le_div_card <|
-          (card_union_le _ _).trans ((Nat.add_le_add ((T y₁).card_queries_le G)
-            ((T y₂).card_queries_le G)).trans_eq (Nat.two_mul q).symm)
+        simpa only [Nat.cast_add, two_mul] using expect_mem_le_div_card <| (card_union_le _ _).trans
+          (Nat.add_le_add ((T y₁).card_queries_le G) ((T y₂).card_queries_le G))
   have hideal_sq : 𝔼 G : S → Y, idealAcceptProb T G ^ 2 = 𝔼 G, 𝔼 y₁, 𝔼 y₂, ψ y₁ y₂ G :=
     Finset.expect_congr rfl fun G _ => by rw [sq, idealAcceptProb, Fintype.expect_mul_expect]
-  have hcross : |𝔼 G : S → Y, realAcceptProb T G * idealAcceptProb T G -
-      𝔼 G : S → Y, idealAcceptProb T G ^ 2| ≤ (2 * (q : ℝ)) / (Fintype.card S : ℝ) := by
-    have hrm : 𝔼 G : S → Y, realAcceptProb T G * idealAcceptProb T G =
-        𝔼 G, 𝔼 y₁, 𝔼 y₂, 𝔼 s, ψ y₁ y₂ (Function.update G s y₁) := by
-      simp_rw [realAcceptProb, idealAcceptProb, Fintype.expect_mul_expect]
-      rw [Finset.expect_comm, Finset.expect_congr rfl fun s _ =>
-        expect_update_self s (fun y₁ G => 𝔼 y₂, ψ y₁ y₂ G)]
-      exact expect_comm4 _
-    rw [hrm, hideal_sq, show (𝔼 G : S → Y, 𝔼 y₁ : Y, 𝔼 y₂ : Y, ψ y₁ y₂ G) =
-      𝔼 G : S → Y, 𝔼 y₁ : Y, 𝔼 y₂ : Y, 𝔼 _s : S, ψ y₁ y₂ G by simp only [Fintype.expect_const]]
-    simp only [← Finset.expect_sub_distrib]
-    refine (abs_expect3_le _).trans <| (Finset.expect_le_expect fun G _ =>
-      Finset.expect_le_expect fun y₁ _ => Finset.expect_le_expect fun y₂ _ =>
-        (Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s _ =>
-          abs_eval_mul_sub_le_ite (T y₁) (T y₂) (G' := Function.update G s y₁)
-            (p := s ∈ Q G y₁ y₂) fun hs u hu =>
-              Function.update_of_ne (show u ≠ s from fun h => hs (h ▸ hu)) _ _).trans hq_bd
   have hreal_sq : |𝔼 G : S → Y, realAcceptProb T G ^ 2 -
       𝔼 G : S → Y, idealAcceptProb T G ^ 2| ≤ (4 * (q : ℝ) + 1) / (Fintype.card S : ℝ) := by
     have hpt (s₁ s₂ : S) : |𝔼 G : S → Y, ψ (G s₁) (G s₂) G - 𝔼 G : S → Y, idealAcceptProb T G ^ 2| ≤
@@ -236,17 +238,15 @@ theorem expect_prgAdv_sq_le (T : Y → QueryTree S Y Bool q) :
       by_cases heq : s₁ = s₂
       · subst heq
         rw [hideal_sq, show (𝔼 G : S → Y, ψ (G s₁) (G s₁) G) =
-          𝔼 G : S → Y, 𝔼 _y₁ : Y, 𝔼 _y₂ : Y, ψ (G s₁) (G s₁) G by simp only [Fintype.expect_const]]
+            𝔼 G, 𝔼 _y₁ : Y, 𝔼 _y₂ : Y, ψ (G s₁) (G s₁) G by simp only [Fintype.expect_const]]
         simp only [← Finset.expect_sub_distrib, ite_true]
         refine ((abs_expect3_le _).trans <| Finset.expect_le univ_nonempty fun G _ =>
-          Finset.expect_le univ_nonempty fun y₁ _ => Finset.expect_le univ_nonempty fun y₂ _ => by
-            dsimp only [ψ]
-            cases (T (G s₁)).eval G <;> cases (T y₁).eval G <;> cases (T y₂).eval G <;>
-              norm_num [bitVal]).trans (le_add_of_nonneg_right <| by positivity)
+          Finset.expect_le univ_nonempty fun y₁ _ => Finset.expect_le univ_nonempty fun y₂ _ =>
+            abs_bitVal_mul_sub_le_one _ _ _ _).trans (le_add_of_nonneg_right <| by positivity)
       · rw [expect_update_self s₂ (fun y₂ G => ψ (G s₁) y₂ G)]
         simp only [heq, ite_false, zero_add, Function.update_of_ne heq]
         rw [Finset.expect_comm, Finset.expect_congr rfl fun y₂ _ =>
-          expect_update_self s₁ (fun y₁ G => ψ y₁ y₂ (Function.update G s₂ y₂)),
+            expect_update_self s₁ (fun y₁ G => ψ y₁ y₂ (Function.update G s₂ y₂)),
           expect_comm3, hideal_sq]
         simp only [← Finset.expect_sub_distrib]
         refine (abs_expect3_le _).trans <| Finset.expect_le_expect fun G _ =>
@@ -254,41 +254,31 @@ theorem expect_prgAdv_sq_le (T : Y → QueryTree S Y Bool q) :
             (abs_eval_mul_sub_le_ite (T y₁) (T y₂)
               (G' := Function.update (Function.update G s₁ y₁) s₂ y₂)
               (p := s₁ ∈ Q G y₁ y₂ ∨ s₂ ∈ Q G y₁ y₂) fun hnot u hu => by
-                rw [Function.update_of_ne (show u ≠ s₂ from fun h => hnot (Or.inr (h ▸ hu))),
-                  Function.update_of_ne (show u ≠ s₁ from fun h => hnot (Or.inl (h ▸ hu)))])
+                rw [Function.update_of_ne (ne_of_mem_of_not_mem hu fun h => hnot (Or.inr h)),
+                  Function.update_of_ne (ne_of_mem_of_not_mem hu fun h => hnot (Or.inl h))])
               |>.trans (by split_ifs <;> simp_all)
-    rw [show (𝔼 G : S → Y, realAcceptProb T G ^ 2) = 𝔼 s₁, 𝔼 s₂, 𝔼 G, ψ (G s₁) (G s₂) G from by
-        simp_rw [sq, realAcceptProb, Fintype.expect_mul_expect]
-        exact expect_comm3 _,
-      ← Fintype.expect_const (ι := S) (𝔼 G : S → Y, idealAcceptProb T G ^ 2),
-      ← Fintype.expect_const (ι := S) (𝔼 _s : S, 𝔼 G : S → Y, idealAcceptProb T G ^ 2),
-      ← Finset.expect_sub_distrib]
-    simp_rw [← Finset.expect_sub_distrib (s := (univ : Finset S))]
-    calc |𝔼 s₁, 𝔼 s₂, (𝔼 G, ψ (G s₁) (G s₂) G - 𝔼 G, idealAcceptProb T G ^ 2)|
-        ≤ 𝔼 s₁, 𝔼 s₂, ((if s₁ = s₂ then (1 : ℝ) else 0) + 𝔼 G, 𝔼 y₁, 𝔼 y₂,
-            ((if s₁ ∈ Q G y₁ y₂ then (1 : ℝ) else 0) + if s₂ ∈ Q G y₁ y₂ then (1 : ℝ) else 0)) :=
-          (Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s₁ _ =>
-            (Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s₂ _ => hpt s₁ s₂
-      _ = 1 / (Fintype.card S : ℝ) +
-            ((𝔼 G, 𝔼 y₁, 𝔼 y₂, 𝔼 s, (if s ∈ Q G y₁ y₂ then (1 : ℝ) else 0)) +
-              𝔼 G, 𝔼 y₁, 𝔼 y₂, 𝔼 s, (if s ∈ Q G y₁ y₂ then (1 : ℝ) else 0)) := by
-          simp_rw [Finset.expect_add_distrib, Fintype.expect_ite_eq, Fintype.expect_const,
-            NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast, one_div, mul_one]
-          congr 1
-          rw [expect_comm4, expect_comm4]
-      _ ≤ 1 / (Fintype.card S : ℝ) +
-            ((2 * (q : ℝ)) / (Fintype.card S : ℝ) + (2 * (q : ℝ)) / (Fintype.card S : ℝ)) :=
-          add_le_add le_rfl (add_le_add hq_bd hq_bd)
-      _ = (4 * (q : ℝ) + 1) / (Fintype.card S : ℝ) := by ring
-  calc 𝔼 G : S → Y, prgAdv T G ^ 2
-      = (𝔼 G, realAcceptProb T G ^ 2 - 𝔼 G, idealAcceptProb T G ^ 2) -
-          2 * (𝔼 G, realAcceptProb T G * idealAcceptProb T G - 𝔼 G, idealAcceptProb T G ^ 2) := by
-        simp only [prgAdv, sub_sq, Finset.expect_sub_distrib, Finset.expect_add_distrib,
-          ← Finset.mul_expect, mul_assoc]
-        ring
-    _ ≤ (4 * (q : ℝ) + 1) / (Fintype.card S : ℝ) + 2 * ((2 * (q : ℝ)) / (Fintype.card S : ℝ)) :=
-        by linarith [(abs_le.1 hreal_sq).2, (abs_le.1 hcross).1]
-    _ = (8 * (q : ℝ) + 1) / (Fintype.card S : ℝ) := by ring
+    rw [show (𝔼 G : S → Y, realAcceptProb T G ^ 2) - 𝔼 G, idealAcceptProb T G ^ 2 =
+        𝔼 s₁, 𝔼 s₂, (𝔼 G, ψ (G s₁) (G s₂) G - 𝔼 G, idealAcceptProb T G ^ 2) by
+      simp only [Finset.expect_sub_distrib, Fintype.expect_const, sq, realAcceptProb,
+        Fintype.expect_mul_expect]
+      rw [expect_comm3]]
+    refine ((Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s₁ _ =>
+      (Finset.abs_expect_le _ _).trans <| Finset.expect_le_expect fun s₂ _ => hpt s₁ s₂).trans ?_
+    simp_rw [Finset.expect_add_distrib, Fintype.expect_ite_eq, Fintype.expect_const,
+      NNRat.smul_def, NNRat.cast_inv, NNRat.cast_natCast, mul_one]
+    rw [expect_comm4 (α := S)]
+    refine (add_le_add_right (add_le_add hq_bd hq_bd) _).trans_eq ?_
+    ring
+  rw [show (𝔼 G : S → Y, prgAdv T G ^ 2) =
+      (𝔼 G, realAcceptProb T G ^ 2 - 𝔼 G, idealAcceptProb T G ^ 2) -
+        2 * (𝔼 G, prgAdv T G * idealAcceptProb T G) by
+    rw [← Finset.expect_sub_distrib, Finset.mul_expect, ← Finset.expect_sub_distrib]
+    exact Finset.expect_congr rfl fun G _ => by
+      simp only [prgAdv]
+      ring]
+  refine (sub_le_sub (abs_le.1 hreal_sq).2 (mul_le_mul_of_nonneg_left
+    (abs_le.1 (abs_expect_prgAdv_mul_le T T)).1 zero_le_two)).trans_eq ?_
+  ring
 
 /-- **Second-moment security for finite randomized mixtures:** for any finite distribution `w`
 (`w ≥ 0`, `∑ w = 1`) over `q`-query adaptive distinguishers `T : ρ → Y → QueryTree S Y Bool q`,
@@ -297,15 +287,13 @@ theorem expect_mixPrgAdv_sq_le {ρ : Type*} [Fintype ρ] {w : ρ → ℝ}
     (hw_nonneg : ∀ r, 0 ≤ w r) (hw_sum : ∑ r, w r = 1)
     (T : ρ → Y → QueryTree S Y Bool q) :
     𝔼 G : S → Y, mixPrgAdv w T G ^ 2 ≤ (8 * (q : ℝ) + 1) / (Fintype.card S : ℝ) := by
-  have hjensen (G : S → Y) : mixPrgAdv w T G ^ 2 ≤ ∑ r, w r * prgAdv (T r) G ^ 2 :=
-    (even_two.convexOn_pow (𝕜 := ℝ)).map_sum_le (fun r _ => hw_nonneg r) hw_sum
-      (fun _ _ => Set.mem_univ _)
   calc 𝔼 G : S → Y, mixPrgAdv w T G ^ 2
       ≤ 𝔼 G : S → Y, ∑ r : ρ, w r * prgAdv (T r) G ^ 2 :=
-        Finset.expect_le_expect fun G _ => hjensen G
+        Finset.expect_le_expect fun G _ =>
+          (even_two.convexOn_pow (𝕜 := ℝ)).map_sum_le (fun r _ => hw_nonneg r) hw_sum
+            (fun _ _ => Set.mem_univ _)
     _ = ∑ r : ρ, w r * 𝔼 G : S → Y, prgAdv (T r) G ^ 2 := by
-        rw [Finset.expect_sum_comm]
-        exact sum_congr rfl fun _ _ => (Finset.mul_expect _ _ _).symm
+        simp only [Finset.expect_sum_comm, Finset.mul_expect]
     _ ≤ ∑ r : ρ, w r * ((8 * (q : ℝ) + 1) / (Fintype.card S : ℝ)) :=
         sum_le_sum fun r _ => mul_le_mul_of_nonneg_left (expect_prgAdv_sq_le (T r)) (hw_nonneg r)
     _ = (8 * (q : ℝ) + 1) / (Fintype.card S : ℝ) := by rw [← sum_mul, hw_sum, one_mul]
@@ -319,16 +307,11 @@ theorem prob_abs_mixPrgAdv_ge_le {ρ : Type*} [Fintype ρ] {w : ρ → ℝ}
     (Finset.dens (univ.filter fun G : S → Y => ε ≤ |mixPrgAdv w T G|) : ℝ) ≤
       (8 * (q : ℝ) + 1) / (ε ^ 2 * (Fintype.card S : ℝ)) := by
   have hfilt : (univ.filter fun G : S → Y => ε ≤ |mixPrgAdv w T G|) =
-      (univ.filter fun G : S → Y => ε ^ 2 ≤ mixPrgAdv w T G ^ 2) := by
-    ext G
-    simp only [mem_filter, mem_univ, true_and]
-    rw [← sq_abs (mixPrgAdv w T G)]
-    exact ⟨fun h => pow_le_pow_left₀ hε.le h 2, fun h => le_of_sq_le_sq h (abs_nonneg _)⟩
-  have hmk := (Fintype.mul_dens_filter_le_expect
-    (fun G : S → Y => sq_nonneg (mixPrgAdv w T G)) (ε ^ 2)).trans
-    (expect_mixPrgAdv_sq_le hw_nonneg hw_sum T)
+      (univ.filter fun G : S → Y => ε ^ 2 ≤ mixPrgAdv w T G ^ 2) :=
+    Finset.ext fun G => by simp [sq_le_sq, abs_of_pos hε]
   rw [hfilt, mul_comm (ε ^ 2), ← div_div, le_div_iff₀' (sq_pos_of_pos hε)]
-  exact hmk
+  exact (Fintype.mul_dens_filter_le_expect (fun G : S → Y => sq_nonneg (mixPrgAdv w T G))
+    (ε ^ 2)).trans (expect_mixPrgAdv_sq_le hw_nonneg hw_sum T)
 
 /-- **High-probability PRG security for deterministic `q`-query distinguishers:** specialization of
 `prob_abs_mixPrgAdv_ge_le` at `ρ := Unit`. -/
@@ -353,24 +336,22 @@ private theorem zeroQuery_prgAdv_eq_neg_rademacher {N : ℕ} [NeZero N] (G : Fin
     prgAdv (zeroQueryDistinguisher N) G =
       -∑ s : Fin N, (1 / (2 * (N : ℝ))) * signVal (G s) := by
   have hN_ne : (N : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne N
-  unfold prgAdv realAcceptProb idealAcceptProb zeroQueryDistinguisher
-  simp only [QueryTree.eval_ret, Fintype.expect_bool, bitVal_false, bitVal_true, zero_add]
-  rw [← Fintype.expect_const (ι := Fin N) (1 / 2 : ℝ), ← Finset.expect_sub_distrib,
-    Fintype.expect_eq_sum_div_card, Fintype.card_fin, ← Finset.sum_neg_distrib, div_eq_mul_inv,
-    Finset.sum_mul]
-  refine sum_congr rfl fun s _ => ?_
-  have hsign := signVal_eq_one_sub_two_mul_bitVal (G s)
+  simp only [prgAdv, realAcceptProb, idealAcceptProb, zeroQueryDistinguisher, QueryTree.eval_ret,
+    Fintype.expect_bool, bitVal_false, bitVal_true, zero_add]
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+  simp only [signVal_eq_one_sub_two_mul_bitVal, ← Finset.mul_sum, Finset.sum_sub_distrib,
+    Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   field_simp [hN_ne]
-  linarith
+  ring
 
 /-- **Exact second moment of the `0`-query distinguisher:**
 `𝔼 G : Fin N → Bool, prgAdv (zeroQueryDistinguisher N) G ^ 2 = 1 / (4 * N)`. -/
 theorem zeroQuery_expect_prgAdv_sq {N : ℕ} (hN : 1 ≤ N) :
     𝔼 G : Fin N → Bool, prgAdv (zeroQueryDistinguisher N) G ^ 2 = 1 / (4 * (N : ℝ)) := by
   have : NeZero N := ⟨by omega⟩
-  have hN_ne : (N : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne N
   simp_rw [zeroQuery_prgAdv_eq_neg_rademacher, neg_sq]
   rw [expect_sq_sum_mul_signVal, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+  have hN_ne : (N : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne N
   field_simp [hN_ne]
   ring
 
@@ -380,18 +361,14 @@ theorem zeroQuery_expect_abs_prgAdv_ge {N : ℕ} (hN : 1 ≤ N) :
     1 / (2 * Real.sqrt (3 * (N : ℝ))) ≤
       𝔼 G : Fin N → Bool, |prgAdv (zeroQueryDistinguisher N) G| := by
   have : NeZero N := ⟨by omega⟩
-  have hN_pos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
   simp_rw [zeroQuery_prgAdv_eq_neg_rademacher, abs_neg]
-  have hkh := sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal
-    (fun _ : Fin N => (1 / (2 * (N : ℝ))))
-  refine le_trans ?_ hkh
-  have hsum : (∑ _s : Fin N, (1 / (2 * (N : ℝ))) ^ 2) / 3 = 1 / (4 * (3 * (N : ℝ))) := by
-    rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-    field_simp [ne_of_gt hN_pos]
-    ring
-  rw [hsum, Real.sqrt_div zero_le_one, Real.sqrt_one,
-    Real.sqrt_mul (show (0 : ℝ) ≤ 4 by norm_num),
-    show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
+  refine le_trans (Real.le_sqrt_of_sq_le ?_)
+    (sqrt_sum_sq_div_three_le_expect_abs_sum_mul_signVal fun _ : Fin N => 1 / (2 * (N : ℝ)))
+  rw [div_pow, one_pow, mul_pow, Real.sq_sqrt (by positivity), sum_const, card_univ,
+    Fintype.card_fin, nsmul_eq_mul]
+  have hN_ne : (N : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne N
+  field_simp [hN_ne]
+  exact le_of_eq (by ring)
 
 /-- **Exponential lower bound on `Bool` (`n ≥ 8`):**
 for `N = 2 ^ n` with `8 ≤ n`,
@@ -399,31 +376,24 @@ for `N = 2 ^ n` with `8 ≤ n`,
 theorem zeroQuery_expect_abs_prgAdv_gt_two_pow {n : ℕ} (hn : 8 ≤ n) :
     (2 : ℝ) ^ (-(3 * (n : ℝ) / 4)) <
       𝔼 G : Fin (2 ^ n) → Bool, |prgAdv (zeroQueryDistinguisher (2 ^ n)) G| := by
-  refine lt_of_lt_of_le ?_ (zeroQuery_expect_abs_prgAdv_ge (Nat.one_le_pow n 2 (by norm_num)))
-  have hpos_pow : 0 < (2 : ℝ) ^ (3 * (n : ℝ) / 4) := Real.rpow_pos_of_pos (by norm_num) _
-  have hsqrt_pos : 0 < Real.sqrt (3 * ((2 ^ n : ℕ) : ℝ)) := Real.sqrt_pos.2 (by positivity)
-  rw [Real.rpow_neg (by norm_num), ← one_div, one_div_lt_one_div hpos_pow (by positivity)]
-  have hsq_lt : (2 * Real.sqrt (3 * ((2 ^ n : ℕ) : ℝ))) ^ 2 <
-      ((2 : ℝ) ^ (3 * (n : ℝ) / 4)) ^ 2 := by
-    have hlhs : (2 * Real.sqrt (3 * ((2 ^ n : ℕ) : ℝ))) ^ 2 = 12 * (2 : ℝ) ^ n := by
-      rw [mul_pow, Real.sq_sqrt (by positivity), Nat.cast_pow, Nat.cast_ofNat]
-      ring
-    have hrhs : ((2 : ℝ) ^ (3 * (n : ℝ) / 4)) ^ 2 =
-        (2 : ℝ) ^ n * (2 : ℝ) ^ ((n : ℝ) / 2) := by
-      rw [← Real.rpow_natCast ((2 : ℝ) ^ (3 * (n : ℝ) / 4)) 2,
-        ← Real.rpow_mul (by norm_num), ← Real.rpow_natCast (2 : ℝ) n,
-        ← Real.rpow_add (by norm_num)]
-      congr 1
-      push_cast
-      ring
-    rw [hlhs, hrhs]
-    have h16 : (16 : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) / 2) :=
-      calc (16 : ℝ) = (2 : ℝ) ^ (4 : ℝ) := by norm_num
-        _ ≤ (2 : ℝ) ^ ((n : ℝ) / 2) :=
-            Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith [hn])
-    have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := by positivity
-    nlinarith
-  nlinarith
+  refine lt_of_lt_of_le ?_ (zeroQuery_expect_abs_prgAdv_ge Nat.one_le_two_pow)
+  rw [Real.rpow_neg zero_le_two, ← one_div,
+    one_div_lt_one_div (Real.rpow_pos_of_pos (by norm_num) _) (by positivity)]
+  refine lt_of_pow_lt_pow_left₀ 2 (by positivity) ?_
+  have h16 : (16 : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) / 2) :=
+    (by norm_num : (16 : ℝ) = 2 ^ (4 : ℝ)).trans_le <|
+      Real.rpow_le_rpow_of_exponent_le (by norm_num) (by cast_linarith [hn])
+  calc (2 * Real.sqrt (3 * ((2 ^ n : ℕ) : ℝ))) ^ 2
+      = 12 * (2 : ℝ) ^ (n : ℝ) := by
+        rw [mul_pow, Real.sq_sqrt (by positivity), Nat.cast_pow, Nat.cast_ofNat, Real.rpow_natCast]
+        ring
+    _ < (2 : ℝ) ^ ((n : ℝ) / 2) * (2 : ℝ) ^ (n : ℝ) :=
+        mul_lt_mul_of_pos_right (by linarith) (by positivity)
+    _ = ((2 : ℝ) ^ (3 * (n : ℝ) / 4)) ^ 2 := by
+        rw [← Real.rpow_add zero_lt_two, ← Real.rpow_natCast _ 2, ← Real.rpow_mul zero_le_two]
+        congr 1
+        push_cast
+        ring
 
 /-- The `0`-query first-bit distinguisher on `m`-bit strings (`0 < m`), returning `y ⟨0, hm⟩`. -/
 @[expose] def zeroQueryFirstBitDistinguisher (N m : ℕ) (hm : 0 < m) :
@@ -436,15 +406,9 @@ theorem zeroQueryFirstBit_expect_abs_eq {N m : ℕ} (hm : 0 < m) :
     𝔼 G : Fin N → (Fin m → Bool),
         |prgAdv (zeroQueryFirstBitDistinguisher N m hm) G| =
       𝔼 G : Fin N → Bool, |prgAdv (zeroQueryDistinguisher N) G| := by
-  let eY : (Fin m → Bool) ≃ Bool × ({ j : Fin m // j ≠ ⟨0, hm⟩ } → Bool) :=
-    Equiv.funSplitAt (⟨0, hm⟩ : Fin m) Bool
-  let eF : (Fin N → (Fin m → Bool)) ≃
-      (Fin N → Bool) × (Fin N → ({ j : Fin m // j ≠ ⟨0, hm⟩ } → Bool)) :=
-    { toFun := fun G => (fun s => (eY (G s)).1, fun s => (eY (G s)).2)
-      invFun := fun p s => eY.symm (p.1 s, p.2 s)
-      left_inv := fun G => funext fun s => eY.symm_apply_apply (G s)
-      right_inv := fun p => Prod.ext (funext fun s => congrArg Prod.fst (eY.apply_symm_apply _))
-        (funext fun s => congrArg Prod.snd (eY.apply_symm_apply _)) }
+  let eY := Equiv.funSplitAt (⟨0, hm⟩ : Fin m) Bool
+  let eF := (Equiv.piCongrRight fun _ : Fin N => eY).trans
+    (Equiv.arrowProdEquivProdArrow (Fin N) (fun _ => Bool) _)
   have hpoint (G : Fin N → (Fin m → Bool)) :
       prgAdv (zeroQueryFirstBitDistinguisher N m hm) G =
         prgAdv (zeroQueryDistinguisher N) (eF G).1 := by
@@ -488,18 +452,14 @@ private example :
     (Finset.dens (univ.filter fun G : Fin 256 → Bool =>
         (1 / 2 : ℝ) ≤ |mixPrgAdv w T G|) : ℝ) ≤ 9 / 64 := by
   intro w T
-  have hw_nn : ∀ r : Bool, 0 ≤ w r := fun _ => by norm_num [w]
-  have hw_sum : ∑ r : Bool, w r = 1 := by
-    rw [Fintype.sum_bool]
-    norm_num [w]
-  have h1 := abs_expect_prgAdv_le (T true)
-  have h2 := expect_mixPrgAdv_sq_le hw_nn hw_sum T
-  have h3 := prob_abs_prgAdv_ge_le (T true) (ε := 1 / 2) (by norm_num)
-  have h4 := prob_abs_mixPrgAdv_ge_le hw_nn hw_sum T (ε := 1 / 2) (by norm_num)
-  have h256 : (Fintype.card (Fin 256) : ℝ) = 256 := by norm_num
-  rw [h256] at h1 h2 h3 h4
-  norm_num at h1 h2 h3 h4
-  exact ⟨h1, h2, h3, h4⟩
+  have hw_nn : ∀ r : Bool, 0 ≤ w r := fun _ => by norm_num
+  have hw_sum : ∑ r : Bool, w r = 1 := by norm_num [Fintype.sum_bool, w]
+  exact ⟨(abs_expect_prgAdv_le (T true)).trans_eq (by norm_num [Fintype.card_fin]),
+    (expect_mixPrgAdv_sq_le hw_nn hw_sum T).trans_eq (by norm_num [Fintype.card_fin]),
+    (prob_abs_prgAdv_ge_le (T true) (ε := 1 / 2) (by norm_num)).trans_eq
+      (by norm_num [Fintype.card_fin]),
+    (prob_abs_mixPrgAdv_ge_le hw_nn hw_sum T (ε := 1 / 2) (by norm_num)).trans_eq
+      (by norm_num [Fintype.card_fin])⟩
 
 -- Concrete exact second moment and `n = 8` Rademacher lower-bound witnesses.
 private example :
@@ -509,12 +469,10 @@ private example :
     (2 : ℝ) ^ (-(3 * (8 : ℝ) / 4)) <
       𝔼 G : Fin (2 ^ 8) → (Fin (8 + 4) → Bool),
         |prgAdv (zeroQueryFirstBitDistinguisher (2 ^ 8) (8 + 4) (by decide)) G| := by
-  refine ⟨?_, ?_,
+  refine ⟨(zeroQuery_expect_prgAdv_sq (by decide)).trans (by norm_num), ?_,
     zeroQueryFirstBit_expect_abs_prgAdv_gt_two_pow (n := 8) (r := 4) (by decide)⟩
-  · rw [zeroQuery_expect_prgAdv_sq (by decide)]
-    norm_num
-  · simpa only [Nat.cast_ofNat, show (3 : ℝ) * 256 = 768 by norm_num] using
-      zeroQuery_expect_abs_prgAdv_ge (N := 256) (by decide)
+  simpa only [Nat.cast_ofNat, show (3 : ℝ) * 256 = 768 by norm_num] using
+    zeroQuery_expect_abs_prgAdv_ge (N := 256) (by decide)
 
 end Witnesses
 
