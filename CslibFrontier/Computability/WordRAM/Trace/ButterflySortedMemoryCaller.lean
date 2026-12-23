@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryRead
 import CslibFrontier.Computability.WordRAM.CopyBankArgs
-import CslibFrontier.Computability.WordRAM.RegisterFrame
-import Cslib.Foundations.Data.Fin.Tuple
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -95,14 +93,8 @@ theorem exec {m a w cur prev s : ℕ}
     fin_cases i <;> rfl
   obtain ⟨u, run, hm, hb, hv⟩ := SortedMemoryRead.exec current previous hasPrevious x.mem
     hCur hPrev addrWidth wordWidth hCurrent hPrevious
-  have runB := ExecWithin.banks_right x input.regs (b := code) (w := m)
-    (T := 22 * a + 33 * w + 39) (v := u) run
-  have flag := Data.extend_regs_of_eq (Fin.natAdd_injective 58 s) u (x.banks input.regs)
-    verdict (Fin.natAdd s verdict) rfl
-  refine ⟨_, (runA.seq runB).mono (by omega), Data.ext (funext fun j => ?_) hm,
-    flag ▸ hb, flag ▸ hv⟩
-  rw [Data.comap_regs,
-    Data.extend_regs_of_forall_ne _ _ _ (fun i => (Fin.castAdd_ne_natAdd j i).symm)]
-  simp only [Data.banks, Fin.addCases_left]
+  refine ⟨_, (runA.seq (run.banks_right_of_mem_eq x rfl hm)).mono (by omega),
+    x.comap_banks_left u.regs, ?_⟩
+  simpa only [Data.banks, Fin.addCases_right] using And.intro hb hv
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SortedMemoryRead.Caller

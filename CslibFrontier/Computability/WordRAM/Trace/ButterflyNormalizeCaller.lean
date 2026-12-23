@@ -141,16 +141,9 @@ theorem physical_exec {h low r k w base m s : ℕ} (cmp : RowAdjacency.Family) (
     · fin_cases j <;> first | rfl | exact (show False by revert hj; decide).elim
   obtain ⟨u, hu, hm, hb, hv⟩ := exec_column cmp z column atWord x.mem hk wide address
   rw [column_read (base := base) column v o fixedAt pre ticks x.mem out ho] at hv
-  let y := u.extend (Fin.natAdd s) (x.banks args.regs)
-  have run := ExecWithin.banks_right x args.regs (b := replay) (v := u)
-    (w := m) (T := 11 * k + 36) hu
-  have result : y.regs (verdict s) = u.regs Normalize.verdict :=
-    Data.extend_regs_of_eq (Fin.natAdd_injective 31 s) u _ _ _ rfl
   have locateRun := locate_exec (r := r) row endOffset x hEnd address
-  refine ⟨y, (locateRun.seq (load.seq run)).mono (by omega), hm,
-    Data.ext (funext fun i => ?_) hm, result ▸ hb, result ▸ hv⟩
-  rw [Data.comap_regs, Data.extend_regs_of_forall_ne u _ _
-    (fun j => (Fin.castAdd_ne_natAdd i j).symm)]
-  simp only [Data.banks, Fin.addCases_left]
+  have scan := hu.banks_right_of_mem_eq x rfl hm
+  refine ⟨_, (locateRun.seq (load.seq scan)).mono (by omega), rfl, x.comap_banks_left u.regs, ?_⟩
+  simpa only [verdict, Data.banks, Fin.addCases_right] using And.intro hb hv
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Normalize.Caller

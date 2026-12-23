@@ -139,14 +139,9 @@ theorem physical_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset lo
     copyBank_exec_banks commandEnd x _ _ (fun i => by fin_cases i <;> rfl)
       (frame w start status p x.mem)
   obtain ⟨u, run, hm, hb, hv⟩ := exec start status p x.mem _ wide room image
-  have scan := ExecWithin.banks_right x input.regs (b := code) (w := m)
-    (T := 16 * EventOutput.probeWidth w + 64) (v := u) run
-  have bit := Data.extend_regs_of_eq (Fin.natAdd_injective 41 s) u (x.banks input.regs)
-    verdict (Fin.natAdd s verdict) rfl
+  have scan := run.banks_right_of_mem_eq x rfl hm
   refine ⟨_, ((locate_exec row offset x addr room).seq (load.seq scan)).mono (by omega),
-    Data.ext (funext fun j => ?_) hm, bit ▸ hb, bit ▸ hv⟩
-  rw [Data.comap_regs,
-    Data.extend_regs_of_forall_ne _ _ _ (fun i => (Fin.castAdd_ne_natAdd j i).symm)]
-  simp only [Data.banks, Fin.addCases_left]
+    x.comap_banks_left u.regs, ?_⟩
+  simpa only [Data.banks, Fin.addCases_right] using And.intro hb hv
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.EventReplay.Caller
