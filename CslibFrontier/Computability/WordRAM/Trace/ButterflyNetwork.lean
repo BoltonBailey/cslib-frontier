@@ -65,8 +65,14 @@ private theorem across_mask (m : Lane) (k : Fin h) (x : Lane) :
 @[expose] def incoming (v : Position h) (side : Bool) : Arc h :=
   (((finRotate h).symm v.1, across ((finRotate h).symm v.1) v.2 side), side)
 
-private theorem target_incoming (v : Position h) (side : Bool) : target (incoming v side) = v := by
+/-- The incoming arc on a port ends at the named position. -/
+theorem target_incoming (v : Position h) (side : Bool) : target (incoming v side) = v := by
   simp only [incoming, target, Equiv.apply_symm_apply, across_twice]
+
+/-- The four arcs at a position: the outgoing stay and flip arcs, then the incoming stay and
+flip arcs. -/
+@[expose] def packetArc (v : Position h) : Fin 4 → Arc h :=
+  ![(v, false), (v, true), incoming v false, incoming v true]
 
 /-- Select the occupied side of each vector slot at the named cursor. -/
 @[expose] def selected (mask : S → Lane) (k : Fin h) (port : Bool → S → Bool) : S → Bool :=

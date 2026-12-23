@@ -21,6 +21,7 @@ Row cells and carry slots occupy consecutive blocks in a common ordering.
 
 ## Main results
 
+* `ordinalEquiv_val`: `ordinalEquiv` numbers the slots by their physical bit addresses.
 * `ordinal_bijective` numbers the row bits and carry bits without gaps.
 * `checks_iff` reduces the two-port routing test to local bit comparisons.
 * `exec` computes the selected side within fifteen ticks.
@@ -53,19 +54,22 @@ def direction (d low size width ordinary k i : ℕ) : Bool :=
     decide (t / d < d ∧ t / d = t % d + (k + low))
   else decide (k ≤ q - ordinary)
 
-/-- The scalar scan visits every physical bit slot exactly once, including the carry copies. -/
-theorem ordinal_bijective (h low width : ℕ) :
-    let N := (cells h low + h) * width
-    ∃ f : Neighbors.Slot h low width ((h + low) * (h + low)) → Fin N,
-      (∀ s, (f s).val = ordinal s) ∧ Function.Bijective f := by
-  intro N
-  let rows : Cell ((h + low) * (h + low)) low width ≃ Fin (cells h low * width) :=
-    (Equiv.prodAssoc _ _ _).symm.trans
-      ((Equiv.prodCongr finProdFinEquiv (Equiv.refl _)).trans finProdFinEquiv)
-  let slots := (Equiv.sumCongr rows (@finProdFinEquiv h width)).trans
+/-- The physical bit addresses as a numbering of the slots: row cells first, then the carry
+slots. -/
+def ordinalEquiv (h low width : ℕ) :
+    Neighbors.Slot h low width ((h + low) * (h + low)) ≃ Fin ((cells h low + h) * width) :=
+  (Equiv.sumCongr
+    ((Equiv.prodAssoc _ _ _).symm.trans
+      ((Equiv.prodCongr finProdFinEquiv (Equiv.refl _)).trans finProdFinEquiv) :
+      Cell ((h + low) * (h + low)) low width ≃ Fin (cells h low * width))
+    (@finProdFinEquiv h width)).trans
     (finSumFinEquiv.trans (finCongr (Nat.add_mul (cells h low) h width).symm))
-  refine ⟨slots, ?_, slots.bijective⟩
-  rintro (⟨t, o, b⟩ | ⟨j, b⟩)
+
+/-- The numbering of a slot is its physical bit address. -/
+theorem ordinalEquiv_val {h low width : ℕ}
+    (s : Neighbors.Slot h low width ((h + low) * (h + low))) :
+    (ordinalEquiv h low width s).val = ordinal s := by
+  rcases s with ⟨t, o, b⟩ | ⟨j, b⟩
   · change b.val + width * (o.val + 2 ^ low * t.val) =
       (t.val * 2 ^ low + o.val) * width + b.val
     ac_rfl
@@ -73,6 +77,13 @@ theorem ordinal_bijective (h low width : ℕ) :
       (cells h low + j.val) * width + b.val
     rw [Nat.add_mul]
     ac_rfl
+
+/-- The scalar scan visits every physical bit slot exactly once, including the carry copies. -/
+theorem ordinal_bijective (h low width : ℕ) :
+    let N := (cells h low + h) * width
+    ∃ f : Neighbors.Slot h low width ((h + low) * (h + low)) → Fin N,
+      (∀ s, (f s).val = ordinal s) ∧ Function.Bijective f :=
+  ⟨ordinalEquiv h low width, ordinalEquiv_val, (ordinalEquiv h low width).bijective⟩
 
 private theorem coordinates_lane {h low : ℕ} (x : Fin (2 ^ (h + low))) :
     ((Batcher.coordinates h low x).1).val = x.val / 2 ^ low := rfl
