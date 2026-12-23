@@ -10,9 +10,9 @@ module
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
+import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
-import CslibFrontier.Computability.Complexity.Classes.QIP.MMWUGapSolver
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
@@ -1666,63 +1666,67 @@ private theorem pertPolyTrace_isValid (V : QIPVerifier 3 Bool Bool) :
       ((3 / 4 - 1 / 2) ^ 2 / 2048 * qip3GapRounds Bool Bool (3 / 4) (1 / 2))
       (qip3GapExpTol Bool Bool (3 / 4) (1 / 2) / 2)
     let ρ : ℝ := (3 / 4 - 1 / 2) ^ 2 / (4096 * 5 ^ m')
-    0 < ρ ∧ (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').IsValid V (3 / 4) (1 / 2) := by
+    0 < ρ ∧ (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').IsValid V (3 / 4) (1 / 2)
+      (qip3GapRounds Bool Bool (3 / 4) (1 / 2)) := by
   intro m' K' ρ
   have h5m : (1 : ℝ) ≤ 5 ^ m' := one_le_pow₀ (by norm_num)
-  have hρ0 : 0 < ρ := by
+  have hρ0 : 0 < ρ := div_pos (by norm_num) (by positivity)
+  have hη0 : 0 < qip3GapExpTol Bool Bool (3 / 4) (1 / 2) := mul_pos (by norm_num) (Real.exp_pos _)
+  have hρ_out0 : 0 ≤ 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ := by nlinarith
+  have hρ_bd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (3 / 4 - 1 / 2) ^ 2 / 2048 := by
+    refine (by nlinarith : _ ≤ 2 * 5 ^ m' * ρ).trans_eq ?_
     dsimp only [ρ]
-    positivity
-  have hη0 : 0 < qip3GapExpTol Bool Bool (3 / 4) (1 / 2) := by
-    dsimp only [qip3GapExpTol]
-    positivity
-  have hK' : expTruncOrder
-      ((3 / 4 - 1 / 2) ^ 2 / 2048 * qip3GapRounds Bool Bool (3 / 4) (1 / 2))
-      (qip3GapExpTol Bool Bool (3 / 4) (1 / 2) / 2) = K' := rfl
+    field_simp [(by positivity : (0 : ℝ) < 5 ^ m').ne']
+    ring
   have hwh (t : ℕ) : ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t).IsHermitian ∧
-      ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t).IsHermitian := by
-    have hacc := pertPolyAcc_isHermitian V (3 / 4) (1 / 2) ρ m' K' t
-    exact ⟨isHermitian_expTrunc_add_smul_one K' _ _ hacc.1,
+      ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t).IsHermitian :=
+    let hacc := pertPolyAcc_isHermitian V (3 / 4) (1 / 2) ρ m' K' t
+    ⟨isHermitian_expTrunc_add_smul_one K' _ _ hacc.1,
       isHermitian_expTrunc_add_smul_one K' _ _ hacc.2⟩
   have hnorm_smul_one {κ : Type} [Fintype κ] [DecidableEq κ] [Nonempty κ] {r : ℝ} (hr : 0 ≤ r) :
       ‖r • (1 : Matrix κ κ ℂ)‖ ≤ r := by simp [norm_smul, abs_of_nonneg hr]
   refine ⟨hρ0, qip3ApproxTrace_isValid_of_perturbed V (pertPolyTrace V (3 / 4) (1 / 2) ρ m' K')
-    (by norm_num) (fun t => pertSignSeq ρ ((2 : ℝ)⁻¹ •
+    (T := qip3GapRounds Bool Bool (3 / 4) (1 / 2)) (K := K') (m' := m')
+    (δ_obs := 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ) (by norm_num) le_rfl le_rfl
+    (fun t => pertSignSeq ρ ((2 : ℝ)⁻¹ •
       (partialTraceRight (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₁ t)) -
         qip3Channel1 V (traceNormalize ((pertPolyTrace V (3 / 4) (1 / 2) ρ m' K').weight₂ t)))))
     (fun t _ => (hwh t).1) (fun t _ => (hwh t).2)
     (fun t _ => by
-      dsimp only
-      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).1]
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      exact hnorm_smul_one (half_pos hη0).le)
+      rw [mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).1]
+      simpa only [pertPolyTrace, qip3GapExpTol, add_sub_cancel_left] using
+        hnorm_smul_one (half_pos hη0).le)
     (fun t _ => by
-      dsimp only
-      rw [hK', mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).2]
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      exact hnorm_smul_one (half_pos hη0).le)
+      rw [mmwuLogPotential, ← (pertPolyAcc_eq_sum V (3 / 4) (1 / 2) ρ m' K' t).2]
+      simpa only [pertPolyTrace, qip3GapExpTol, add_sub_cancel_left] using
+        hnorm_smul_one (half_pos hη0).le)
     (fun _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
     (fun _ _ _ _ => by simpa only [pertSignSeq, add_sub_cancel_left] using hnorm_smul_one hρ0.le)
-    (fun t _ => isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V (hwh t).1 (hwh t).2) m')
-    (fun _ _ => rfl)
-    (by
-      have h5p : (0 : ℝ) < 5 ^ m' := by positivity
-      have hbd : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ (3 / 4 - 1 / 2) ^ 2 / 2048 := by
-        have h1 : 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ ≤ 2 * 5 ^ m' * ρ := by nlinarith
-        refine h1.trans_eq ?_
-        dsimp only [ρ]
-        field_simp [h5p.ne']
+    (fun t _ => (isHermitian_pertSignSeq ρ (isHermitian_scaled_diff V (hwh t).1 (hwh t).2) m').smul
+      (IsSelfAdjoint.all _))
+    (fun _ _ hZn => by
+      dsimp only [pertPolyTrace, pertPolyObs]
+      rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (by positivity)]
+      exact (mul_le_mul_of_nonneg_left hZn (by positivity)).trans_eq
+        (inv_mul_cancel₀ (by linarith)))
+    (fun _ _ hZn => by
+      dsimp only [pertPolyTrace, pertPolyObs]
+      set ρ_out := 5 ^ m' * ρ + (5 ^ m' - 1) / 4 * ρ
+      have h1pos : (1 + ρ_out) ≠ 0 := by linarith
+      have hsc_eq : -(ρ_out / (1 + ρ_out)) = (1 + ρ_out)⁻¹ - 1 := by
+        field_simp [h1pos]
         ring
-      exact le_min (hbd.trans (by norm_num)) hbd)
+      rw [show (1 + ρ_out)⁻¹ • pertSignSeq ρ _ m' - pertSignSeq ρ _ m' =
+          (-(ρ_out / (1 + ρ_out))) • pertSignSeq ρ _ m' by rw [hsc_eq, sub_smul, one_smul],
+        norm_smul, Real.norm_eq_abs, abs_neg, abs_of_nonneg (by positivity)]
+      exact (mul_le_mul_of_nonneg_left hZn (by positivity)).trans_eq (div_mul_cancel₀ _ h1pos))
+    (hρ_bd.trans (by norm_num)) (by linarith)
     (fun _ _ => by
-      dsimp only [pertPolyTrace]
-      rw [add_sub_cancel_left]
-      norm_num)
+      simpa only [pertPolyTrace, add_sub_cancel_left] using
+        (by norm_num : |((3 / 4 : ℝ) - 1 / 2) ^ 2 / 512| ≤ (3 / 4 - 1 / 2) ^ 2 / 256))
     (fun _ _ => by
-      dsimp only [pertPolyTrace]
-      rw [sub_sub_cancel_left, abs_neg]
-      norm_num)⟩
+      simpa only [pertPolyTrace, sub_sub_cancel_left, abs_neg] using
+        (by norm_num : |((3 / 4 : ℝ) - 1 / 2) ^ 2 / 512| ≤ (3 / 4 - 1 / 2) ^ 2 / 256))⟩
 
 /-- Concrete 2-dimensional matrix-polynomial MMWU separation and nonzero-perturbation witness on
 `swapVerifier 3` and `hadamardCoinVerifier 3` at `(c, s) = (3 / 4, 1 / 2)`, together with
@@ -1763,7 +1767,7 @@ example :
     qip3GapExpOrder_le Bool Bool (by norm_num) (by norm_num),
     qip3GapSignIters_le Bool (by norm_num) (by norm_num),
     hρ,
-    (qip3ApproxTrace_separates (swapVerifier 3) (by norm_num) (by norm_num) hvS
+    (qip3ApproxTrace_separates (swapVerifier 3) (by norm_num) (by norm_num) le_rfl hvS
       (Or.inl hS)).mpr hS,
     qip3ApproxTrace_sound (hadamardCoinVerifier 3) (by norm_num) hvH hH⟩
 
@@ -1784,3 +1788,118 @@ example :
   norm_num at h1
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.MMWUGapSolver
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWU
+
+open Cslib Cslib.Quantum Cslib.Matrix.GaussianDyadic Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open scoped Matrix.Norms.L2Operator Kronecker
+
+/-- Explicit computable fixed-point encoding of `swapVerifier 3` at `p` fractional bits. -/
+private def swapFpInput (p : ℕ) : QIP3FixedPointInput Bool Bool where
+  v0 := false
+  acc := {true}
+  step0 := ((2 : ℕ) ^ p : ℤ) • (1 : Matrix (Bool × Bool) (Bool × Bool) GaussianInt)
+  step1 := ((2 : ℕ) ^ p : ℤ) • Matrix.of fun x y => if x = y.swap then (1 : GaussianInt) else 0
+
+/-- Computability witness: `qip3FpDecides` and all fixed-point parameters/primitives compile without
+`noncomputable`. -/
+private def computableFpCheck (inp : QIP3FixedPointInput Bool Bool) (c s : ℚ) :
+    Bool × ℕ × ℕ × ℕ × ℕ :=
+  (qip3FpDecides inp c s, qip3FpPrecision Bool Bool c s, qip3FpRounds Bool Bool c s,
+    qip3FpExpOrder Bool Bool c s, qip3FpSignIters Bool c s)
+
+/-- Concrete kernel-evaluated fixed-point arithmetic checks on `2 × 2` `GaussianInt` matrices and
+computable parameter formulas. -/
+example :
+    qip3FpGapInv (3 / 4) (1 / 2) = 5 ∧
+    fpMatDiv 2 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = 1 ∧
+    fpExpTrunc 1 2 (0 : Matrix Bool Bool GaussianInt) = (2 : ℤ) • 1 ∧
+    fpTraceNormalize 1 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = 1 ∧
+    fpNewtonSchulzStep 1 ((2 : ℤ) • (1 : Matrix Bool Bool GaussianInt)) = (2 : ℤ) • 1 := by
+  refine ⟨by norm_num [qip3FpGapInv], by decide, by decide, by decide, by decide⟩
+
+private theorem swapFpInput_approximates (p : ℕ) :
+    (swapFpInput p).Approximates (swapVerifier 3) p
+      (2 * (Fintype.card Bool * Fintype.card Bool : ℝ) / (2 : ℝ) ^ p) := by
+  have h2p : (0 : ℝ) < (2 : ℝ) ^ p := by positivity
+  refine ⟨rfl, rfl, ?_, ?_⟩
+  · have h0 : fpMatDecode p (swapFpInput p).step0 =
+        ((swapVerifier 3).step ⟨0, by decide⟩ : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
+      rw [swapFpInput, fpMatDecode_zsmul, fpMatDecode, smul_smul]
+      push_cast
+      rw [mul_inv_cancel₀ h2p.ne', one_smul]
+      have hst : ((swapVerifier 3).step 0 : Matrix (Bool × Bool) (Bool × Bool) ℂ) = 1 := by
+        simp [swapVerifier]
+      rw [hst]
+      ext x y
+      simp only [Matrix.map_apply, Matrix.one_apply]
+      split_ifs <;> simp
+    rw [h0, sub_self, norm_zero]
+    positivity
+  · have h1 : fpMatDecode p (swapFpInput p).step1 =
+        ((swapVerifier 3).step ⟨1, by decide⟩ : Matrix (Bool × Bool) (Bool × Bool) ℂ) := by
+      rw [swapFpInput, fpMatDecode_zsmul, fpMatDecode, smul_smul]
+      push_cast
+      rw [mul_inv_cancel₀ h2p.ne', one_smul]
+      have hst : ((swapVerifier 3).step 1 : Matrix (Bool × Bool) (Bool × Bool) ℂ) = swapBoolU := by
+        simp [swapVerifier]
+      rw [hst]
+      ext x y
+      simp only [Matrix.map_apply, Matrix.of_apply, swapBoolU]
+      split_ifs <;> simp
+    rw [h1, sub_self, norm_zero]
+    positivity
+
+private theorem computableFpCheck_fst (inp : QIP3FixedPointInput Bool Bool) (c s : ℚ) :
+    (computableFpCheck inp c s).1 = qip3FpDecides inp c s := by
+  dsimp only [computableFpCheck]
+
+/-- End-to-end concrete finite-precision `QIP(3)` MMWU separation and polynomial precision bound on
+`swapVerifier 3` (via explicit computable `swapFpInput`) and `hadamardCoinVerifier 3` (with `1 / √2`
+gates via `QIP3FixedPointInput.ofVerifier`) at `(c, s) = (3 / 4, 1 / 2)`. -/
+example :
+    let p := qip3FpPrecision Bool Bool (3 / 4) (1 / 2)
+    (computableFpCheck (swapFpInput p) (3 / 4) (1 / 2)).1 = true ∧
+    qip3FpDecides (swapFpInput p) (3 / 4) (1 / 2) = true ∧
+    qip3FpDecides (QIP3FixedPointInput.ofVerifier (hadamardCoinVerifier 3) p) (3 / 4) (1 / 2) =
+      false ∧
+    (p : ℝ) ≤ 524292 * Real.log (Fintype.card Bool * Fintype.card Bool ^ 2) /
+        (((3 / 4 : ℚ) : ℝ) - ((1 / 2 : ℚ) : ℝ)) ^ 2 +
+        112 * Real.log (1 / (((3 / 4 : ℚ) : ℝ) - ((1 / 2 : ℚ) : ℝ))) + 493 := by
+  intro p
+  have hS : ((3 / 4 : ℚ) : ℝ) ≤ qipUnitaryValue (swapVerifier 3) := by
+    rw [qipUnitaryValue_swapVerifier (m := 3) (by decide)]
+    norm_num
+  have hH : qipUnitaryValue (hadamardCoinVerifier 3) ≤ ((1 / 2 : ℚ) : ℝ) := by
+    simpa only [Rat.cast_div, Rat.cast_one, Rat.cast_ofNat] using
+      (qipUnitaryValue_hadamardCoinVerifier 3).le
+  have hSwap := qip3FpDecides_complete (swapFpInput p) (swapVerifier 3) (by norm_num) (by norm_num)
+    (swapFpInput_approximates p) hS
+  have hHad := qip3FpDecides_sound (QIP3FixedPointInput.ofVerifier (hadamardCoinVerifier 3) p)
+    (hadamardCoinVerifier 3) (by norm_num)
+    (QIP3FixedPointInput.approximates_ofVerifier (hadamardCoinVerifier 3) p) hH
+  rw [computableFpCheck_fst]
+  exact ⟨hSwap, hSwap, hHad, qip3FpPrecision_le Bool Bool (by norm_num) (by norm_num)⟩
+
+/-- Uniform intermediate entry-magnitude witness on computable `swapFpInput` across all rounds `t`,
+Taylor steps `k`, and Newton–Schulz iterations `j` (no exponential bit-width blowup). -/
+example (c s : ℚ) (hsc : s < c) :
+    let p := qip3FpPrecision Bool Bool c s
+    let T := qip3FpRounds Bool Bool c s
+    let R := qip3FpRadius Bool Bool c s
+    let K := qip3FpExpOrder Bool Bool c s
+    let m' := qip3FpSignIters Bool c s
+    ∀ t < T, ∀ k ≤ K, ∀ j ≤ m',
+      let r := qip3FpRound (swapFpInput p) c s t
+      let st₁ := (fpExpTruncStep p r.logPot₁)^[k] (fpExpTruncInit p)
+      let Zj := (fpNewtonSchulzStep p)^[j] r.signInit
+      (∀ i₁ i₂, (st₁.acc i₁ i₂).re.natAbs ≤ 2 ^ (p + 2 * R + 3) ∧
+        (st₁.acc i₁ i₂).im.natAbs ≤ 2 ^ (p + 2 * R + 3)) ∧
+      (∀ i₁ i₂, (Zj i₁ i₂).re.natAbs ≤ 2 ^ (p + 1) ∧ (Zj i₁ i₂).im.natAbs ≤ 2 ^ (p + 1)) := by
+  intro p T R K m' t ht k hk j hj
+  obtain ⟨_, _, _, _, hexp, _, _, hns, _⟩ :=
+    qip3FpSolver_entry_bounds (swapFpInput p) (swapVerifier 3) hsc (swapFpInput_approximates p) t ht
+  exact ⟨(hexp k hk).2.1, hns j hj⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.FixedPointMMWU
