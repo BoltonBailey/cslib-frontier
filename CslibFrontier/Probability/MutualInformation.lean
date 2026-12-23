@@ -58,6 +58,8 @@ the form `mutualInfo (ν.map fun ω => (A ω, B ω))`. In this form:
   `Cslib.Probability.PMF.condMutualInfo_map_eq_zero_of_determined`,
   `Cslib.Probability.PMF.mutualInfo_bind_map_prodMk`: vanishing criteria;
   `Cslib.Probability.PMF.mutualInfo_eq_zero_iff`: `I(A; B) = 0` exactly for independent pairs.
+* `Cslib.Probability.PMF.mutualInfo_bind_eq_entropy_map`: a channel that depends on its input
+  only through a statistic its output determines carries exactly that statistic, `I(A; B) = H(f A)`.
 
 ## Implementation notes
 
@@ -327,5 +329,49 @@ theorem mutualInfo_bind_map_prodMk [Finite α] [Finite β] (p : PMF α) (q : PMF
   rw [mutualInfo, map_fst_bind_pair, entropy_prod]
   simp [PMF.map_bind, PMF.map_comp, Function.comp_def,
     show q.map (fun x => x) = q from PMF.map_id q, PMF.bind_const]
+
+/-- **Information through a statistic.** Let a channel `ch` depend on its input `a` only through
+a statistic `f a`, and let its output determine that statistic. Then the output carries exactly the
+information in the statistic: `I(A; B) = H(f A)`. -/
+theorem mutualInfo_bind_eq_entropy_map [Finite α] [Finite β] [Finite γ] (p : PMF α)
+    (ch : α → PMF β) (f : α → γ) (g : β → γ) (hch : ∀ a a', f a = f a' → ch a = ch a')
+    (hg : ∀ a, ∀ b ∈ (ch a).support, g b = f a) :
+    mutualInfo (p.bind fun a => (ch a).map (a, ·)) = entropy (p.map f) := by
+  classical
+  set J := p.bind fun a => (ch a).map (a, ·) with hJ
+  have hsupp : ∀ ω ∈ J.support, g ω.2 = f ω.1 := by
+    rintro ⟨a, b⟩ hω
+    rw [PMF.mem_support_iff, hJ, bind_map_prodMk_apply, mul_ne_zero_iff] at hω
+    exact hg a b ((PMF.mem_support_iff _ _).2 hω.2)
+  -- the statistic `f a` adds nothing to `a`
+  have h1 : mutualInfo J = mutualInfo (J.map fun ω => ((f ω.1, ω.1), ω.2)) := by
+    have := mutualInfo_map_prodMap J (e₁ := fun a => (f a, a)) (e₂ := id)
+      (fun a a' h => (Prod.mk.inj h).2) Function.injective_id
+    rw [← this]; rfl
+  rw [h1, mutualInfo_map_prodMk_eq_add]
+  -- given the statistic, the input and the output are independent
+  have h2 : condMutualInfo (J.map fun ω => (f ω.1, ω.1, ω.2)) = 0 := by
+    refine condMutualInfo_eq_zero_of_apply_eq_mul _ (fun q a => if f a = q then p a else 0)
+      (fun q b => if h : ∃ a, f a = q then ch h.choose b else 0) fun q a b => ?_
+    have hinj : Function.Injective fun ω : α × β => (f ω.1, ω.1, ω.2) :=
+      fun ω ω' h => Prod.ext (Prod.mk.inj (Prod.mk.inj h).2).1 (Prod.mk.inj (Prod.mk.inj h).2).2
+    by_cases hq : f a = q
+    · subst hq
+      have hex : ∃ a', f a' = f a := ⟨a, rfl⟩
+      rw [show ((f a, a, b) : γ × α × β) = (fun ω : α × β => (f ω.1, ω.1, ω.2)) (a, b) from rfl,
+        map_apply_of_injective _ hinj, hJ, bind_map_prodMk_apply, ite_eq_left rfl, dite_eq_left hex,
+        hch _ _ hex.choose_spec.symm]
+    · rw [ite_eq_right hq, zero_mul, PMF.map_apply]
+      refine tsum_eq_zero_iff.2 fun ω => ite_eq_right fun h => hq ?_
+      have := Prod.mk.inj h; rw [this.1, (Prod.mk.inj this.2).1]
+  -- the output determines the statistic
+  have h3 : mutualInfo (J.map fun ω => (f ω.1, ω.2)) = entropy (p.map f) := by
+    rw [mutualInfo_map, entropy_map_eq_of_comp J (F := fun ω => ω.2) (e := fun b => (g b, b))
+      (fun b b' h => (Prod.mk.inj h).2) fun ω hω => by rw [hsupp ω hω]]
+    have : J.map (fun ω => f ω.1) = p.map f := by
+      rw [show (fun ω : α × β => f ω.1) = f ∘ Prod.fst from rfl, ← PMF.map_comp, hJ,
+        map_fst_bind_pair]
+    rw [this]; ring
+  rw [h2, h3, add_zero]
 
 end Cslib.Probability.PMF

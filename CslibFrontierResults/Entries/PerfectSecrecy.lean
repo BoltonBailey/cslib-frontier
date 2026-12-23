@@ -154,20 +154,56 @@ register_result "shannon-pure-residue-classes" where
     Cslib.Crypto.Protocols.PerfectSecrecy.cryptogramClass_eq_of_mem_orbit,
     Cslib.Crypto.Protocols.PerfectSecrecy.card_orbit_eq_card_cryptogramClass,
     Cslib.Crypto.Protocols.PerfectSecrecy.card_orbit_dvd,
-    Cslib.Crypto.Protocols.PerfectSecrecy.card_maps_mul_card_orbit]
+    Cslib.Crypto.Protocols.PerfectSecrecy.card_maps_mul_card_orbit,
+    Cslib.Crypto.Protocols.PerfectSecrecy.cryptogramClass_eq_or_disjoint]
   review := .agentReviewed
   reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
     started from the author's session, on 2026-12-22 UTC, PASS with notes (the omissions its scope \
     declares) at 6983b9667c, against the 1949 journal text (Jiejun Kong's retypeset edition, \
-    original pagination), §6, pp. 670–673, and §7, pp. 673–678 (agent review, not human review)."
+    original pagination), §6, pp. 670–673, and §7, pp. 673–678 (agent review, not human review). \
+    Delta re-check on 2026-12-23 UTC of part 1 for cryptograms \
+    (cryptogramClass_eq_or_disjoint): PASS (agent review, not human review)."
   scope := "For a nonempty pure family of bijections T : K → (M ≃ C), the message residue classes \
     are the orbits of the group of Theorem 1, which partition the messages; the cryptogram class \
     of a message is its set of encipherments. Enciphering a class with any key lands in its \
     cryptogram class and deciphering comes back (part 2); a class and its cryptogram class have \
     the same size, which divides the number of distinct maps (part 3); and a message goes to each \
-    cryptogram of its class under the same number of maps (part 4, counted as maps). Not \
-    registered: that distinct cryptogram classes are disjoint (part 1 for cryptograms) and the \
+    cryptogram of its class under the same number of maps (part 4, counted as maps). Two \
+    cryptogram classes are equal or disjoint (part 1 for cryptograms). Not registered: the \
     decipherment half of part 4. No adversary or computational bound."
+
+register_result "pure-cipher-leaks-residue-class" where
+  title := "A pure cipher with a uniform key leaks exactly the residue class of the message"
+  topic := "cryptography"
+  original := true
+  sources := [
+    { paper := Shannon1949Secrecy,
+      theorem := "Introduction and summary, Theorem 3 and Theorem 11 (background)",
+      locator := "§1, p. 659; §7, pp. 675–676; §12, p. 689" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.ciphertextDist_ofEquiv_eq_of_mem_orbit,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.mutualInfo_jointDist_ofEquiv,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.mutualInfo_jointDist_ofEquiv_le,
+    Cslib.Crypto.Protocols.PerfectSecrecy.EncScheme.conditionalEntropy_jointDist_swap_ofEquiv]
+  review := .agentReviewed
+  reviewNote := "Original result, with Shannon's informal statement, Theorem 3 and Theorem 11 \
+    credited as background. Agent source check (0 human reviews) by a separate-context Claude \
+    Opus 5.5 agent started from the author's session, on 2026-12-23 UTC: FAIL on attribution \
+    (p. 659 and Theorem 11 uncredited), fixed in wording only; delta re-check PASS with notes, \
+    against the 1949 journal text (Jiejun Kong's retypeset edition, original pagination), §1, \
+    p. 659, §7, pp. 675–676, and §12, p. 689 (agent review, not human review)."
+  scope := "For a pure family of distinct bijections T : K → (M ≃ C) on finite types with a \
+    uniform key, and any prior on messages: messages of one residue class have the same \
+    cryptogram law, a cryptogram determines the class of its message, and so I(M; C) equals the \
+    entropy of the class of M, at most log₂ of the number of classes, and H(M | C) = H(M) - \
+    H(class of M). The information step is the general lemma \
+    Cslib.Probability.PMF.mutualInfo_bind_eq_entropy_map: a channel that depends on its input \
+    only through a statistic its output determines carries exactly that statistic. Shannon \
+    says informally that all the enemy learns from a cryptogram is its residue class (§1, p. \
+    659), and Theorem 11 (§12, p. 689) gives H_E(K) for a pure cipher by computing H(E) over the \
+    classes, from which this identity follows with Theorem 3 (4); he does not state I(M; C) = \
+    H(class of M) or H(M | C) = H(M) - H(class of M). No adversary or computational bound."
 
 register_result "shannon-pure-posterior-messages" where
   title := "In a pure system the posterior probabilities of the messages do not depend on the key"
