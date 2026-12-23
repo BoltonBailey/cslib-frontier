@@ -57,11 +57,47 @@ namespace Cslib.Logic.PL.CNF
 
 variable {m n : ℕ}
 
+/-- The clause with a positive literal for every edge of `G` among the pairs of `l`, in the order
+of `l` (the pairs that are not edges are skipped). The pigeon clauses and the onto clauses are
+the cases of the pairs of one pigeon and of the pairs of one hole. -/
+def edgeClause (G : Fin m → Fin n → Bool) (l : List (Fin m × Fin n)) :
+    Clause {e : Fin m × Fin n // G e.1 e.2 = true} :=
+  l.filterMap fun e => if h : G e.1 e.2 = true then some (⟨e, h⟩, true) else none
+
+/-- `edgeClause G l` holds under `σ` iff some edge of `G` among the pairs of `l` is `true`. -/
+theorem eval_edgeClause (G : Fin m → Fin n → Bool)
+    (σ : {e : Fin m × Fin n // G e.1 e.2 = true} → Bool) (l : List (Fin m × Fin n)) :
+    (edgeClause G l).eval σ = true ↔ ∃ e ∈ l, ∃ h : G e.1 e.2 = true, σ ⟨e, h⟩ = true := by
+  simp only [edgeClause, Clause.eval_eq_true_iff, List.mem_filterMap]
+  constructor
+  · rintro ⟨lit, ⟨e, he, hlit⟩, hl⟩
+    split_ifs at hlit with hG
+    obtain rfl := Option.some.inj hlit
+    exact ⟨e, he, hG, hl⟩
+  · rintro ⟨e, he, hG, hσ⟩
+    exact ⟨(⟨e, hG⟩, true), ⟨e, he, by simp [hG]⟩, hσ⟩
+
+/-- `edgeClause G l` has no repeated literal when `l` has no repeated pair. -/
+theorem nodup_edgeClause (G : Fin m → Fin n → Bool) {l : List (Fin m × Fin n)} (hl : l.Nodup) :
+    (edgeClause G l).Nodup := by
+  refine hl.filterMap ?_
+  intro e e' lit he he'
+  by_cases h : G e.1 e.2 = true <;> by_cases h' : G e'.1 e'.2 = true
+  · simp only [h, h', dite_true, Option.mem_def, Option.some.injEq] at he he'
+    simpa using he.trans he'.symm
+  all_goals simp_all [Option.mem_def]
+
 /-- The **pigeon clause** of pigeon `u` in `PHP(G)`: `u` sits in one of its neighbouring holes. -/
 def graphPigeonClause (G : Fin m → Fin n → Bool) (u : Fin m) :
     Clause {e : Fin m × Fin n // G e.1 e.2 = true} :=
-  (List.finRange n).filterMap fun v =>
-    if h : G u v = true then some (⟨(u, v), h⟩, true) else none
+  edgeClause G ((List.finRange n).map fun v => (u, v))
+
+/-- The pigeon clause of `u` lists the neighbouring holes of `u` in increasing order. -/
+theorem graphPigeonClause_eq (G : Fin m → Fin n → Bool) (u : Fin m) :
+    graphPigeonClause G u = (List.finRange n).filterMap fun v =>
+      if h : G u v = true then some (⟨(u, v), h⟩, true) else none := by
+  rw [graphPigeonClause, edgeClause, List.filterMap_map]
+  rfl
 
 /-- The **hole clause** of pigeons `u`, `u'` and hole `v` in `PHP(G)`: `u` and `u'` do not both
 sit in `v`. -/
@@ -109,15 +145,18 @@ theorem mem_graphPigeonhole {G : Fin m → Fin n → Bool}
 @[simp] theorem eval_graphPigeonClause (G : Fin m → Fin n → Bool)
     (σ : {e : Fin m × Fin n // G e.1 e.2 = true} → Bool) (u : Fin m) :
     (graphPigeonClause G u).eval σ = true ↔ ∃ v, ∃ h : G u v = true, σ ⟨(u, v), h⟩ = true := by
-  simp only [graphPigeonClause, Clause.eval_eq_true_iff, List.mem_filterMap, List.mem_finRange,
-    true_and]
+  rw [graphPigeonClause, eval_edgeClause]
+  simp only [List.mem_map, List.mem_finRange, true_and]
   constructor
-  · rintro ⟨l, ⟨v, hv⟩, hl⟩
-    split_ifs at hv with hG
-    obtain rfl := Option.some.inj hv
-    exact ⟨v, hG, hl⟩
+  · rintro ⟨e, ⟨v, rfl⟩, hG, hσ⟩
+    exact ⟨v, hG, hσ⟩
   · rintro ⟨v, hG, hσ⟩
-    exact ⟨(⟨(u, v), hG⟩, true), ⟨v, by simp [hG]⟩, hσ⟩
+    exact ⟨(u, v), ⟨v, rfl⟩, hG, hσ⟩
+
+/-- The pigeon clause of `u` has no repeated literal. -/
+theorem nodup_graphPigeonClause (G : Fin m → Fin n → Bool) (u : Fin m) :
+    (graphPigeonClause G u).Nodup :=
+  nodup_edgeClause G ((List.nodup_finRange n).map fun _ _ h => (Prod.mk.inj h).2)
 
 /-- `graphHoleClause G u u' v hu hu'` holds under `σ` iff not both `(u, v)` and `(u', v)` are
 `true`. -/
@@ -127,6 +166,14 @@ theorem mem_graphPigeonhole {G : Fin m → Fin n → Bool}
     (graphHoleClause G u u' v hu hu').eval σ = true ↔
       σ ⟨(u, v), hu⟩ = false ∨ σ ⟨(u', v), hu'⟩ = false := by
   simp [graphHoleClause]
+
+/-- Every clause of `PHP(G)` has no repeated literal. -/
+theorem nodup_of_mem_graphPigeonhole {G : Fin m → Fin n → Bool}
+    {c : Clause {e : Fin m × Fin n // G e.1 e.2 = true}} (hc : c ∈ graphPigeonhole G) :
+    c.Nodup := by
+  rcases mem_graphPigeonhole.1 hc with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
+  · exact nodup_graphPigeonClause G u
+  · simp [graphHoleClause, hlt.ne]
 
 /-- **Semantics of the graph pigeonhole formula**: `σ` satisfies `PHP(G)` iff every pigeon sits in
 some neighbouring hole and no two pigeons share a hole. -/

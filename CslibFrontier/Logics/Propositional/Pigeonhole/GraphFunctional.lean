@@ -131,31 +131,19 @@ theorem not_satisfiable_graphFunctionalPigeonhole (G : Fin m → Fin n → Bool)
 /-- The pigeon clause of `u` has one literal for each neighbouring hole. -/
 theorem length_graphPigeonClause (G : Fin m → Fin n → Bool) (u : Fin m) :
     (graphPigeonClause G u).length = #{v | G u v = true} := by
-  rw [graphPigeonClause, List.length_filterMap_eq_countP, List.countP_eq_length_filter,
+  rw [graphPigeonClause_eq, List.length_filterMap_eq_countP, List.countP_eq_length_filter,
     Finset.card_def, Finset.filter_val, Fin.univ_def]
   simp only [Multiset.filter_coe, Multiset.coe_card]
   congr 1
   refine List.filter_congr fun v _ => ?_
   by_cases h : G u v = true <;> simp [h]
 
-/-- The pigeon clause of `u` has no repeated literal. -/
-theorem nodup_graphPigeonClause (G : Fin m → Fin n → Bool) (u : Fin m) :
-    (graphPigeonClause G u).Nodup := by
-  refine (List.nodup_finRange n).filterMap ?_
-  intro v v' l hv hv'
-  by_cases h : G u v = true <;> by_cases h' : G u v' = true
-  · simp only [h, h', dite_true, Option.mem_def, Option.some.injEq] at hv hv'
-    simpa using hv.trans hv'.symm
-  all_goals simp_all [Option.mem_def]
-
 /-- Every clause of `FPHP(G)` has no repeated literal. -/
 theorem nodup_of_mem_graphFunctionalPigeonhole {G : Fin m → Fin n → Bool}
     {c : Clause {e : Fin m × Fin n // G e.1 e.2 = true}} (hc : c ∈ graphFunctionalPigeonhole G) :
     c.Nodup := by
   rcases mem_graphFunctionalPigeonhole.1 hc with h | ⟨u, v, v', hv, hv', hlt, rfl⟩
-  · rcases mem_graphPigeonhole.1 h with ⟨u, rfl⟩ | ⟨u, u', v, hu, hu', hlt, rfl⟩
-    · exact nodup_graphPigeonClause G u
-    · simp [graphHoleClause, hlt.ne]
+  · exact nodup_of_mem_graphPigeonhole h
   · simp [graphFunctionalClause, hlt.ne]
 
 /-- The clauses of `FPHP(G)` have at most `max d 2` literals when every pigeon has at most `d`
