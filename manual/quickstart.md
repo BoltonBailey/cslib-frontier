@@ -39,7 +39,7 @@ export LEAN_NUM_THREADS=4
 
 ## 3. Fast single-file edit and check loop
 
-Build only the module and test file you are editing (avoid `import CslibFrontier` in leaf clients):
+Build only the module and test file you are editing (import specific topic or tactic modules rather than building the entire library while iterating):
 
 ```bash
 scripts/build.sh CslibFrontierTests.NPCompleteness --wfail --iofail

@@ -60,7 +60,7 @@ The package is `cslib-frontier`; imports start with `CslibFrontier.`. Most decla
 | `ROADMAP.md` | Outstanding directions and incomplete endpoints |
 | `-- upstream:` markers and `CONTRIBUTING.md` (Upstreaming) | Local-copy status and live CSLib/Mathlib coordination |
 
-Import a topic module or tactic module first. `import CslibFrontier` imports the entire library and is usually unnecessary for a small client. The [architecture reference](../design-and-assurance/architecture.md) explains the layers.
+Import a specific topic module or tactic module directly: Lake discovers `CslibFrontier/` modules via `.submodules` globs rather than a checked-in root `CslibFrontier.lean` barrel. The [architecture reference](../design-and-assurance/architecture.md) explains the layers.
 
 ## A first worked example
 

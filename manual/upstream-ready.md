@@ -64,7 +64,7 @@ Before opening an upstream PR, check three polish items on the target file:
 - **Destination markers and additions:** resolve any `needs-destination`, `multi-dest`, or
   `directory-proposal` flag reported by `scripts/upstream_plan.py prepare-mathlib`; files marked
   `addition` or `existing-file-addition` must be merged manually into the existing upstream file.
-- **Linter and style parity:** run `lake lint` (or `python3 scripts/quick_check.py --lint-only`)
+- **Linter and style parity:** run `python3 -B scripts/run_linter.py` (or `python3 scripts/quick_check.py --lint-only`)
   and confirm general typeclass binders (`[CommRing R]`, `[Field K]`, `[RCLike 𝕜]`).
 
 ## Selected 50 zero-local-dependency Foundations leaves

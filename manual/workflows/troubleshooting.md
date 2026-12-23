@@ -130,7 +130,6 @@ Full `scripts/check.sh` and `scripts/full_check.py` run [`scripts/check_vm_map_c
 ```bash
 python3 scripts/check_vm_map_count.py
 python3 scripts/check_vm_map_count.py --measure CslibFrontierResults.Entries
-python3 scripts/check_vm_map_count.py --measure CslibFrontier
 ```
 
 When an operator controls the host or VM kernel configuration, raise `vm.max_map_count` to `262144` or higher (for example `sudo sysctl -w vm.max_map_count=262144` or a persistent `/etc/sysctl.d/` setting; GitHub-hosted Ubuntu runners use `2097152`, and unprivileged containers inherit the host kernel's sysctl). Do not silently modify shared-host kernel settings without operator authorization, and do not claim a local full `scripts/check.sh` run passed when whole-library steps were skipped or blocked: validate affected modules with `scripts/check.sh --focused` or a targeted `scripts/build.sh` command, record the `vm.max_map_count` blocker in the PR or issue, and rely on hosted CI for whole-library validation.

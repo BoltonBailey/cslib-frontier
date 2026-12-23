@@ -105,8 +105,10 @@ for empty index/value types and the required callback certificates. Import
 for this plain API. Its computed-index rules use the captured-input dispatch theorem in
 [PolyTimeFinitePrimitives.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/PolyTimeFinitePrimitives.lean).
 The regression rejects imports of the higher tidy calculus;
-`Complexity.PolyTime.Finite` re-exports the same plain dispatch theorem. The plain
-`Complexity.Degree.Primitives` entry point registers
+[`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Finite.lean)
+re-exports the same plain dispatch theorem. The plain
+[`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/Degree/Primitives.lean)
+entry point registers
 `ComputableInDegree` for `fun_prop`; extracted list rules do not require `Quantitative`
 to enable automation.
 

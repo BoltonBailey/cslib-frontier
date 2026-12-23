@@ -215,7 +215,7 @@ When several coordinators share one host, give them a single limit on concurrent
 not only a thread count. Their builds can exhaust the kernel's file handles before its
 processors, and then everyone's builds fail
 ([diagnosis](workflows/troubleshooting.md#diagnose-too-many-open-files-in-system)).
-On Linux hosts and containers, local whole-library gates (`lake test`, `lake lint`,
+On Linux hosts and containers, local whole-library gates (`lake test`, `scripts/run_linter.py`,
 `lake exe checkInitImports`, and full `scripts/check.sh`) also need `vm.max_map_count` well above
 the stock `65530` kernel default (`262144` or higher; `python3 scripts/check_vm_map_count.py`
 checks this before full runs) so single-process whole-library imports do not fail with misleading
