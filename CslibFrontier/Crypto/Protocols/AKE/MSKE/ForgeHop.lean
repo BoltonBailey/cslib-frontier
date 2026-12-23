@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AKE.MSKE.Forge
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Probability.PMF.Bool
@@ -206,15 +205,18 @@ private theorem MSKEStateMono.refl (s : MSKEState) : MSKEStateMono s s :=
 
 private theorem MSKEStateMono.setStageState {s : MSKEState} {st : Fin 2} {ss : MSKEStageState}
     (hI : (s.stageState st).aInit = true →
-      ss.aInit = true ∧ ss.aEph = (s.stageState st).aEph ∧ ss.aSent = (s.stageState st).aSent)
+      ss.aInit = true ∧ ss.aEph = (s.stageState st).aEph ∧ ss.aSent = (s.stageState st).aSent :=
+      by exact fun h => ⟨h, rfl, rfl⟩)
     (hB : (s.stageState st).bFin = true →
       ss.bFin = true ∧ ss.bRecv = (s.stageState st).bRecv ∧ ss.bSent = (s.stageState st).bSent ∧
-      ss.bKey = (s.stageState st).bKey ∧ ss.bCorruptAtAccept = (s.stageState st).bCorruptAtAccept)
+      ss.bKey = (s.stageState st).bKey ∧ ss.bCorruptAtAccept = (s.stageState st).bCorruptAtAccept :=
+      by exact fun h => ⟨h, rfl, rfl, rfl, rfl⟩)
     (hA : (s.stageState st).aFin = true →
       ss.aFin = true ∧ ss.aRecv = (s.stageState st).aRecv ∧ ss.aKey = (s.stageState st).aKey ∧
-      ss.aCorruptAtAccept = (s.stageState st).aCorruptAtAccept)
-    (hRA : (s.stageState st).revA = true → ss.revA = true)
-    (hRB : (s.stageState st).revB = true → ss.revB = true) :
+      ss.aCorruptAtAccept = (s.stageState st).aCorruptAtAccept :=
+      by exact fun h => ⟨h, rfl, rfl, rfl⟩)
+    (hRA : (s.stageState st).revA = true → ss.revA = true := by exact id)
+    (hRB : (s.stageState st).revB = true → ss.revB = true := by exact id) :
     MSKEStateMono s (s.setStageState st ss) := by
   refine ⟨by simp, by simp, fun h => by simp [h], fun st' h => ?_, fun st' h => ?_,
     fun st' h => ?_, fun st' h => ?_, fun st' h => ?_⟩
@@ -242,46 +244,26 @@ theorem mskeSimChallenger_mono (F : PrimeOrderGroupFamily) (S : WordSignatureSch
     exact .refl _
   | sendStage0Init | sendStage1Init =>
     dsimp only [mskeSimChallenger, simMSKEInit] at hm
-    split_ifs at hm with hblk
-    · supp_cases hm
-      exact .refl _
-    · supp_cases hm
-      exact MSKEStateMono.setStageState (fun h => by simp_all [mskeInitBlocked])
-        (fun h => ⟨h, rfl, rfl, rfl, rfl⟩) (fun h => ⟨h, rfl, rfl, rfl⟩) id id
+    split_ifs at hm <;> supp_cases hm <;>
+      first | exact .refl _ |
+        exact MSKEStateMono.setStageState (hI := fun h => by simp_all [mskeInitBlocked])
   | sendStage0Respond | sendStage1Respond =>
     dsimp only [mskeSimChallenger, simMSKERespond] at hm
-    split_ifs at hm with hblk hv hfg
-    · supp_cases hm
-      exact .refl _
-    · supp_cases hm
-      exact .refl _
-    · supp_cases hm
-      exact MSKEStateMono.setStageState (fun h => ⟨h, rfl, rfl⟩)
-        (fun h => by simp_all [mskeRespBlocked]) (fun h => ⟨h, rfl, rfl, rfl⟩) id id
-    · supp_cases hm
-      exact .refl _
+    split_ifs at hm <;> supp_cases hm <;>
+      first | exact .refl _ |
+        exact MSKEStateMono.setStageState (hB := fun h => by simp_all [mskeRespBlocked])
   | sendStage0Finish | sendStage1Finish =>
     dsimp only [mskeSimChallenger, simMSKEFinish] at hm
-    split_ifs at hm with hblk hv hfg
-    · supp_cases hm
-      exact .refl _
-    · supp_cases hm
-      exact .refl _
-    · supp_cases hm
-      exact MSKEStateMono.setStageState (fun h => ⟨h, rfl, rfl⟩)
-        (fun h => ⟨h, rfl, rfl, rfl, rfl⟩) (fun h => by simp_all [mskeFinBlocked]) id id
-    · supp_cases hm
-      exact .refl _
+    split_ifs at hm <;> supp_cases hm <;>
+      first | exact .refl _ |
+        exact MSKEStateMono.setStageState (hA := fun h => by simp_all [mskeFinBlocked])
   | revealStage =>
     dsimp only [mskeSimChallenger] at hm
-    split_ifs at hm
-    · supp_cases hm
-      cases (decMSKEStageQuery.decode req).role <;>
-        exact MSKEStateMono.setStageState (fun h => ⟨h, rfl, rfl⟩)
-          (fun h => ⟨h, rfl, rfl, rfl, rfl⟩) (fun h => ⟨h, rfl, rfl, rfl⟩)
-          (by simp [MSKEStageState.markRevealed]) (by simp [MSKEStageState.markRevealed])
-    · supp_cases hm
-      exact .refl _
+    split_ifs at hm <;> supp_cases hm
+    · cases (decMSKEStageQuery.decode req).role <;>
+        exact MSKEStateMono.setStageState (hRA := by simp [MSKEStageState.markRevealed])
+          (hRB := by simp [MSKEStageState.markRevealed])
+    · exact .refl _
   | corrupt =>
     dsimp only [mskeSimChallenger] at hm
     split_ifs at hm <;> supp_cases hm
@@ -289,13 +271,8 @@ theorem mskeSimChallenger_mono (F : PrimeOrderGroupFamily) (S : WordSignatureSch
     · exact { MSKEStateMono.refl _ with corruptB := fun _ => rfl }
   | testStage =>
     dsimp only [mskeSimChallenger] at hm
-    split_ifs at hm with ht hfin
-    · supp_cases hm
-      exact .refl _
-    · cases idealKeyOpt <;> supp_cases hm <;>
-        exact { MSKEStateMono.refl _ with tested := fun h => absurd h ht }
-    · supp_cases hm
-      exact .refl _
+    split_ifs at hm with ht <;> cases idealKeyOpt <;> supp_cases hm <;>
+      first | exact .refl _ | exact { MSKEStateMono.refl _ with tested := fun h => absurd h ht }
 
 /-- Presampling the one-shot ideal key draw `dK` outside `ProbOracleComp.runWith` for any
 `mskeSimChallenger`. Shared by Hop 1 (`advantage_simMSKEGame_idealKey_le`) and Hop 3 (`DDHPre`). -/
@@ -322,19 +299,15 @@ theorem mskeSimChallenger_presample_k (F : PrimeOrderGroupFamily) (S : WordSigna
         have htf : s.tested = false := Bool.eq_false_iff.mpr ht
         by_cases hfin : (s.stageState (decMSKEStageQuery.decode req).stage).finOf
             (decMSKEStageQuery.decode req).role = true
-        · refine Or.inr ⟨?_, fun r a s' hm => ?_⟩
-          · simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte, hfin,
-              PMF.pure_map, PMF.map_comp, Function.comp_def]
-            rfl
-          · simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte, hfin,
-              PMF.pure_map] at hm
-            supp_cases hm
-            rfl
-        · refine Or.inl ⟨fun _ _ => by
-              simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte,
-                ite_eq_right hfin], fun a s' hm => ?_⟩
-          simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte,
-            ite_eq_right hfin] at hm
+        · refine Or.inr ⟨by simp [hParam, mskeSimChallenger, htf, hfin, PMF.map],
+            fun r a s' hm => ?_⟩
+          simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte, hfin,
+            PMF.pure_map] at hm
+          supp_cases hm
+          rfl
+        · refine Or.inl ⟨fun _ _ => by simp [hParam, mskeSimChallenger, htf, hfin],
+            fun a s' hm => ?_⟩
+          simp only [hParam, mskeSimChallenger, htf, Bool.false_eq_true, ↓reduceIte, hfin] at hm
           supp_cases hm
           exact ht
       | _ =>
@@ -359,9 +332,9 @@ theorem mskeGame_eq_simMSKEGame (F : PrimeOrderGroupFamily) (S : WordSignatureSc
         adversary n := by
   have hLG : (twoStageSignedDH F S).longTermKeyGen n = S.keyGen n := rfl
   simp only [mskeGame, simMSKEGame, hLG]
-  refine congrArg (PMF.bind (setup n)) (funext fun d =>
-    congrArg (PMF.bind _) (funext fun ⟨pkA, skA⟩ =>
-      congrArg (PMF.bind _) (funext fun ⟨pkB, skB⟩ => ?_)))
+  peel_binds d keysA keysB
+  rcases keysA with ⟨pkA, skA⟩
+  rcases keysB with ⟨pkB, skB⟩
   have hStep : mskeChallenger (twoStageSignedDH F S) n d pkA skA pkB skB ideal =
       simMSKEChallenger F S n d pkA skA pkB skB false false
         (if ideal then some ((twoStageSignedDH F S).idealKey d) else none) := by
@@ -373,19 +346,14 @@ theorem mskeGame_eq_simMSKEGame (F : PrimeOrderGroupFamily) (S : WordSignatureSc
         mskeBindFinB, MSKEState.stageState, MSKEState.setStageState, beq_self_eq_true,
         show ((1 : Fin 2) == 0) = false from rfl, show ((0 : Fin 2) == 1) = false from rfl,
         Bool.false_and, Bool.true_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    · split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
-    · split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind, ↓reduceIte, Bool.false_eq_true]
-    · split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_map, ↓reduceIte, Bool.false_eq_true]
-    · rw [Bool.or_comm (!s.stage0.aFin)]
-      split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind]
-    · rw [Bool.or_comm (!s.stage0.bFin)]
-      split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        Function.comp_def, PMF.map, PMF.bind_bind, PMF.pure_bind, ↓reduceIte, Bool.false_eq_true]
-    · split_ifs <;> simp only [ProbComp.eval_pure, PMF.pure_map, ↓reduceIte, Bool.false_eq_true]
-    · cases ideal <;> simp
+    all_goals
+      solve
+      | (cases ideal <;> simp)
+      | (split_ifs <;>
+          simp only [pmf_norm, PMF.map, Function.comp_def, ↓reduceIte, Bool.false_eq_true])
+      | (first | rw [Bool.or_comm (!s.stage0.aFin)] | rw [Bool.or_comm (!s.stage0.bFin)]
+         split_ifs <;>
+          simp only [pmf_norm, PMF.map, Function.comp_def, ↓reduceIte, Bool.false_eq_true])
   rw [hStep]
 
 /-- **Hop 1**: replacing the uniform ideal key distribution with `mskeSampleExpKeyLaw` changes
@@ -477,11 +445,14 @@ private theorem mskeForgeFlagStep_agree_false (F : PrimeOrderGroupFamily) (S : W
       Bool.not_false] at hfl ⊢
     all_goals split_ifs <;> simp_all
 
-private def mskeLogInv (pkA pkB : List Bool) (forBob : Bool) (s : MSKEState)
-    (log : List (List Bool)) : Prop :=
+private def mskeOrd (s : MSKEState) : Prop :=
   (s.stage0.aFin = true → s.stage0.aInit = true) ∧
   (s.stage1.aInit = true → s.stage0.aFin = true) ∧
-  (s.stage1.bFin = true → s.stage0.bFin = true) ∧
+  (s.stage1.bFin = true → s.stage0.bFin = true)
+
+private def mskeLogInv (pkA pkB : List Bool) (forBob : Bool) (s : MSKEState)
+    (log : List (List Bool)) : Prop :=
+  mskeOrd s ∧
   ∀ m ∈ log,
     if forBob then
       ∃ st : Fin 2, (s.stageState st).bFin = true ∧
@@ -584,23 +555,54 @@ private theorem mskeForgeStep_lift {F : PrimeOrderGroupFamily} {S : WordSignatur
     cases heq
     exact Or.inl (hRel a0 fs' log' hm0)
 
+private theorem mskeForgeStep_det {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
+    {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
+    {pkA skA pkB skB : List Bool} {q : MSKEOp × List Bool}
+    {fs : MSKEForgeState} {log : List (List Bool)} {s : MSKEState} {bad : Bool}
+    (a : List Bool) (fs' : MSKEForgeState) (hs : fs.st = s)
+    (hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩ q fs = pure (a, fs'))
+    (hS : mskeForgeStopH F S n d pkA skA pkB skB forBob ideal q (s, bad) =
+      PMF.pure (a, (fs'.st, fs'.forged)))
+    (hrel' : mskeForgeRel S pkA pkB forBob (fs', log) (fs'.st, fs'.forged)) :
+    mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB q (fs, log) (s, bad) := by
+  subst hs
+  refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
+  · simp only [mskeForgeCombH, hH, ProbOracleComp.runWith_pure, PMF.pure_map, hS]
+  · simp only [mskeForgeCombH, hH, ProbOracleComp.runWith_pure, PMF.pure_map] at hm
+    supp_cases hm
+    exact hrel'
+
 private theorem mskeForgeStep_pure {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
     {pkA skA pkB skB : List Bool} {q : MSKEOp × List Bool}
     {fs : MSKEForgeState} {log : List (List Bool)} {s : MSKEState} {bad : Bool} (a : List Bool)
     (hbadF : bad = false) (hrel : mskeForgeRel S pkA pkB forBob (fs, log) (s, bad))
-    (hC : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB q (fs, log) =
-      PMF.pure (a, (fs, log)))
+    (hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩ q fs = pure (a, fs))
     (hS : mskeForgeStopH F S n d pkA skA pkB skB forBob ideal q (s, bad) =
       PMF.pure (a, (s, false))) :
     mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB q (fs, log) (s, bad) := by
   obtain ⟨rfl, _⟩ := hrel.2.2.2.2 hbadF
   have hfgF : fs.forged = false := hrel.2.1.trans hbadF
-  refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-  · rw [hC, hS, PMF.pure_map, hfgF]
-  · rw [hC] at hm
-    supp_cases hm
-    simpa only [hfgF, ← hbadF] using hrel
+  exact mskeForgeStep_det a fs rfl hH (by simpa only [hfgF] using hS)
+    (by simpa only [hfgF, ← hbadF] using hrel)
+
+private theorem mskeForgeCombH_eq_run {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
+    {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
+    {pkA skA pkB skB : List Bool} {q : MSKEOp × List Bool}
+    {fs : MSKEForgeState} {log : List (List Bool)}
+    {sub : FunctionOracleComp Unit (List Bool × MSKEForgeState)}
+    (hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩ q fs = sub) :
+    mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB q (fs, log) =
+      (ProbOracleComp.runWith
+        (fun q' l => ProbComp.eval (S.signingOracle (if forBob then skB else skA) q' l))
+        sub log).map fun ⟨⟨a, fs'⟩, l'⟩ => (a, fs', l') := by
+  simp only [mskeForgeCombH, hH]
 
 private theorem mskeForge_runWith_sample_sign {F : PrimeOrderGroupFamily}
     {S : WordSignatureScheme} {sigBound : ℕ → ℕ → ℕ} {n : ℕ} {d : F.Desc}
@@ -619,88 +621,32 @@ private theorem mskeForge_runWith_sample_sign {F : PrimeOrderGroupFamily}
     (ProbComp.eval (F.sampleExp n d)).bind fun x =>
       (ProbComp.eval (S.sign (if useOracle then skSelf else skOther) (pay x))).map fun sig =>
         ((out x sig).1, (out x sig).2, if useOracle then pay x :: log else log) := by
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    PMF.map_bind, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun x => ?_)
   cases useOracle with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-      PMF.bind_bind, PMF.pure_bind, Function.comp_def, PMF.map]
+  | false => simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, PMF.map]
   | true =>
-    simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-      SignatureScheme.signingOracleOn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind, Function.comp_def, Prod.map, id_eq, PMF.map]
-    refine PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_
+    simp only [↓reduceIte, runWith_norm, pmf_norm, WordSignatureScheme.signingOracle,
+      SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn, PMF.map]
+    refine congrArg (PMF.bind _) (funext fun x =>
+      PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_)
     simp only [List.take_of_length_le (hBound _ sig hsig)]
 
 private theorem mskeLogInv_preserve {pkA pkB : List Bool} {forBob : Bool}
     {s : MSKEState} {log : List (List Bool)} {st : Fin 2} {ss : MSKEStageState}
     (hLog : mskeLogInv pkA pkB forBob s log)
-    (hOrd : ((s.setStageState st ss).stage0.aFin = true →
-        (s.setStageState st ss).stage0.aInit = true) ∧
-      ((s.setStageState st ss).stage1.aInit = true → (s.setStageState st ss).stage0.aFin = true) ∧
-      ((s.setStageState st ss).stage1.bFin = true → (s.setStageState st ss).stage0.bFin = true))
+    (hOrd : mskeOrd (s.setStageState st ss))
     (hKeep : if forBob then
         ss.bFin = (s.stageState st).bFin ∧ ss.bRecv = (s.stageState st).bRecv ∧
         ss.bSent = (s.stageState st).bSent
       else
         ss.aInit = (s.stageState st).aInit ∧ ss.aSent = (s.stageState st).aSent) :
     mskeLogInv pkA pkB forBob (s.setStageState st ss) log := by
-  refine ⟨hOrd.1, hOrd.2.1, hOrd.2.2, fun m hm => ?_⟩
-  have hM := hLog.2.2.2 m hm
-  have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
+  refine ⟨hOrd, fun m hm => ?_⟩
+  have hM := hLog.2 m hm
   cases forBob <;>
     (obtain ⟨st', h', hmEq⟩ := hM
-     have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
      refine ⟨st', ?_, ?_⟩ <;>
-       (rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl <;>
+       (fin_cases st <;> fin_cases st' <;>
          simp_all [MSKEState.setStageState, MSKEState.stageState, mskeBindInit, mskeBindRespB]))
-
-private theorem mskeLogInv_cons {pkA pkB : List Bool} {forBob : Bool}
-    {s : MSKEState} {log : List (List Bool)} {st : Fin 2} {ss : MSKEStageState} {pay : List Bool}
-    (hLog : mskeLogInv pkA pkB forBob s log)
-    (hOrd : ((s.setStageState st ss).stage0.aFin = true →
-        (s.setStageState st ss).stage0.aInit = true) ∧
-      ((s.setStageState st ss).stage1.aInit = true → (s.setStageState st ss).stage0.aFin = true) ∧
-      ((s.setStageState st ss).stage1.bFin = true → (s.setStageState st ss).stage0.bFin = true))
-    (hFresh : if forBob then (s.stageState st).bFin = false ∧ ss.bFin = true ∧
-        pay = encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB,
-          mskeBindRespB (s.setStageState st ss) st,
-          (decSignedShareMsg.decode ss.bRecv).share, (decSignedShareMsg.decode ss.bSent).share⟩
-      else (s.stageState st).aInit = false ∧ ss.aInit = true ∧
-        pay = encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB,
-          mskeBindInit (s.setStageState st ss) st,
-          (decSignedShareMsg.decode ss.aSent).share, []⟩) :
-    mskeLogInv pkA pkB forBob (s.setStageState st ss) (pay :: log) := by
-  refine ⟨hOrd.1, hOrd.2.1, hOrd.2.2, fun m hm => ?_⟩
-  have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  rcases List.mem_cons.mp hm with rfl | hmOld
-  · cases forBob <;> exact ⟨st, by simp [hFresh.2.1], by simp [hFresh.2.2]⟩
-  · have hM := hLog.2.2.2 m hmOld
-    cases forBob with
-    | true =>
-      obtain ⟨hF0, _, _⟩ := hFresh
-      obtain ⟨st', hb', hmEq⟩ := hM
-      have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
-      rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl
-      · simp [hb'] at hF0
-      · have hb0 := hLog.2.2.1 hb'
-        simp [MSKEState.stageState, hb0] at hF0
-      · exact ⟨0, hb', hmEq⟩
-      · simp [hb'] at hF0
-    | false =>
-      obtain ⟨hF0, _, _⟩ := hFresh
-      obtain ⟨st', ha', hmEq⟩ := hM
-      have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
-      rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl
-      · simp [ha'] at hF0
-      · have ha0 := hLog.1 (hLog.2.1 ha')
-        simp [MSKEState.stageState, ha0] at hF0
-      · exact ⟨0, ha', hmEq⟩
-      · simp [ha'] at hF0
 
 private theorem mskeLogInv_not_contains {pkA pkB : List Bool} {forBob : Bool} {s : MSKEState}
     {log : List (List Bool)} (hLog : mskeLogInv pkA pkB forBob s log) (st : Fin 2)
@@ -712,69 +658,43 @@ private theorem mskeLogInv_not_contains {pkA pkB : List Bool} {forBob : Bool} {s
       else encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindRespA s st, sh1, []⟩) = false := by
   rw [Bool.eq_false_iff]
   intro hmem
-  have hM := hLog.2.2.2 _ (List.contains_iff_mem.mp hmem)
+  have hM := hLog.2 _ (List.contains_iff_mem.mp hmem)
   have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  cases forBob with
-  | false =>
-    obtain ⟨st', ha', hmEq⟩ := hM
-    have hInj := encMSKEAuthPayload.injective hmEq
-    have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
-    have hBind := congrArg MSKEAuthPayload.bindShare hInj
-    have hSh := congrArg MSKEAuthPayload.shareA hInj
-    rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl
-    · simp_all [mskeForgeCondA]
-    · simp_all [mskeInitTag]
-    · simp_all [mskeInitTag]
-    · have ha0 := hLog.1 (hLog.2.1 ha')
-      simp_all [mskeForgeCondA, mskeBindRespA, mskeBindInit]
-  | true =>
-    obtain ⟨st', hb', hmEq⟩ := hM
-    have hInj := encMSKEAuthPayload.injective hmEq
-    have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
-    have hBind := congrArg MSKEAuthPayload.bindShare hInj
-    have hShA := congrArg MSKEAuthPayload.shareA hInj
-    have hShB := congrArg MSKEAuthPayload.shareB hInj
-    rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl
-    · simp_all [mskeForgeCondB]
-    · simp_all [mskeRespTag]
-    · simp_all [mskeRespTag]
-    · have hb0 := hLog.2.2.1 hb'
-      simp_all [mskeForgeCondB, mskeBindFinB, mskeBindRespB]
+  cases forBob <;>
+    (obtain ⟨st', h', hmEq⟩ := hM
+     have hInj := encMSKEAuthPayload.injective hmEq
+     simp only [MSKEAuthPayload.mk.injEq] at hInj
+     have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
+     rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl <;>
+       (try have h0 := hLog.1.1 (hLog.1.2.1 h')) <;>
+       (try have hb0 := hLog.1.2.2 h') <;>
+       simp_all [mskeInitTag, mskeRespTag, mskeForgeCondA, mskeForgeCondB,
+         mskeBindRespA, mskeBindInit, mskeBindFinB, mskeBindRespB])
 
 private theorem mskeOrd_setStage {s : MSKEState} {st : Fin 2} {ss : MSKEStageState}
-    (h0 : s.stage0.aFin = true → s.stage0.aInit = true)
-    (h1 : s.stage1.aInit = true → s.stage0.aFin = true)
-    (h2 : s.stage1.bFin = true → s.stage0.bFin = true)
+    (hOrd : mskeOrd s)
     (hA0 : st = 0 → (s.stageState 0).aFin ≠ ss.aFin → ss.aInit = true)
     (hA1 : st = 1 → (s.stageState 1).aInit ≠ ss.aInit → s.stage0.aFin = true)
     (hB1 : st = 1 → (s.stageState 1).bFin ≠ ss.bFin → s.stage0.bFin = true)
     (hMono : ((s.stageState st).aInit = true → ss.aInit = true) ∧
       ((s.stageState st).aFin = true → ss.aFin = true) ∧
       ((s.stageState st).bFin = true → ss.bFin = true)) :
-    ((s.setStageState st ss).stage0.aFin = true → (s.setStageState st ss).stage0.aInit = true) ∧
-    ((s.setStageState st ss).stage1.aInit = true → (s.setStageState st ss).stage0.aFin = true) ∧
-    ((s.setStageState st ss).stage1.bFin = true → (s.setStageState st ss).stage0.bFin = true) := by
-  have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  rcases hst with rfl | rfl
-  · refine ⟨fun hf => ?_, fun h => hMono.2.1 (h1 h), fun h => hMono.2.2 (h2 h)⟩
-    by_cases heq : s.stage0.aFin = ss.aFin
-    · exact hMono.1 (h0 (heq.trans hf))
-    · exact hA0 rfl heq
-  · refine ⟨h0, fun ha => ?_, fun hb => ?_⟩
-    · by_cases heq : s.stage1.aInit = ss.aInit
-      · exact h1 (heq.trans ha)
-      · exact hA1 rfl heq
-    · by_cases heq : s.stage1.bFin = ss.bFin
-      · exact h2 (heq.trans hb)
-      · exact hB1 rfl heq
+    mskeOrd (s.setStageState st ss) := by
+  fin_cases st <;> refine ⟨?_, ?_, ?_⟩
+  · exact fun hf => by by_cases h : s.stage0.aFin = ss.aFin <;>
+      first | exact hMono.1 (hOrd.1 (h.trans hf)) | exact hA0 rfl h
+  · exact fun ha => hMono.2.1 (hOrd.2.1 ha)
+  · exact fun hb => hMono.2.2 (hOrd.2.2 hb)
+  · exact hOrd.1
+  · exact fun ha => by by_cases h : s.stage1.aInit = ss.aInit <;>
+      first | exact hOrd.2.1 (h.trans ha) | exact hA1 rfl h
+  · exact fun hb => by by_cases h : s.stage1.bFin = ss.bFin <;>
+      first | exact hOrd.2.2 (h.trans hb) | exact hB1 rfl h
 
 private theorem mskeLogInv_update {pkA pkB : List Bool} {forBob logThis : Bool}
     {s : MSKEState} {log : List (List Bool)} {st : Fin 2} {ss : MSKEStageState} {pay : List Bool}
     (hLog : mskeLogInv pkA pkB forBob s log)
-    (hOrd : ((s.setStageState st ss).stage0.aFin = true →
-        (s.setStageState st ss).stage0.aInit = true) ∧
-      ((s.setStageState st ss).stage1.aInit = true → (s.setStageState st ss).stage0.aFin = true) ∧
-      ((s.setStageState st ss).stage1.bFin = true → (s.setStageState st ss).stage0.bFin = true))
+    (hOrd : mskeOrd (s.setStageState st ss))
     (hKeep : logThis = false → if forBob then
         ss.bFin = (s.stageState st).bFin ∧ ss.bRecv = (s.stageState st).bRecv ∧
         ss.bSent = (s.stageState st).bSent
@@ -791,7 +711,26 @@ private theorem mskeLogInv_update {pkA pkB : List Bool} {forBob logThis : Bool}
     mskeLogInv pkA pkB forBob (s.setStageState st ss) (if logThis then pay :: log else log) := by
   cases logThis with
   | false => exact mskeLogInv_preserve hLog hOrd (hKeep rfl)
-  | true => exact mskeLogInv_cons hLog hOrd (hFresh rfl)
+  | true =>
+    refine ⟨hOrd, fun m hm => ?_⟩
+    rcases List.mem_cons.mp hm with rfl | hmOld
+    · cases forBob <;> exact ⟨st, by simp [(hFresh rfl).2.1], by simp [(hFresh rfl).2.2]⟩
+    · have hM := hLog.2 m hmOld
+      have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
+      cases forBob <;>
+        (obtain ⟨hF0, _, _⟩ := hFresh rfl
+         obtain ⟨st', h', hmEq⟩ := hM
+         have hst' : st' = 0 ∨ st' = 1 := by fin_cases st' <;> simp
+         rcases hst with rfl | rfl <;> rcases hst' with rfl | rfl <;>
+           first
+           | exact ⟨0, h', hmEq⟩
+           | exact False.elim (Bool.false_ne_true (hF0.symm.trans h'))
+           | exact False.elim (Bool.false_ne_true (hF0.symm.trans (hLog.1.2.2 h')))
+           | exact False.elim (Bool.false_ne_true (hF0.symm.trans (hLog.1.1 (hLog.1.2.1 h')))))
+
+private theorem ite_bool_left {α : Type*} (b : Bool) (x y : α) :
+    (if b then (if b then x else y) else (if b then y else x)) = x := by
+  cases b <;> rfl
 
 private theorem mskeForge_couple_init {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
@@ -804,85 +743,74 @@ private theorem mskeForge_couple_init {F : PrimeOrderGroupFamily} {S : WordSigna
     (hrel : mskeForgeRel S pkA pkB forBob (fs, log) (s, bad)) :
     mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB
       (if st == 0 then .sendStage0Init else .sendStage1Init, req) (fs, log) (s, bad) := by
-  dsimp only [mskeForgeRel] at hrel
-  obtain ⟨hab, hfg, hLog, hfgOk, hEqS⟩ := hrel
-  obtain ⟨rfl, hncSelf⟩ := hEqS hbadF
-  have hfgF : fs.forged = false := hfg.trans hbadF
+  obtain ⟨rfl, hncSelf⟩ := hrel.2.2.2.2 hbadF
+  have hab : fs.aborted = false := hrel.1
+  have hfgF : fs.forged = false := hrel.2.1.trans hbadF
+  have hLog : mskeLogInv pkA pkB forBob fs.st log := hrel.2.2.1
   have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-  have hOp : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
-      (if st == 0 then .sendStage0Init else .sendStage1Init, req) (fs, log) =
-      (ProbOracleComp.runWith
-        (fun q' l => ProbComp.eval (S.signingOracle (if forBob then skB else skA) q' l))
-        (mskeForgeInit F S sigBound forBob st
-          ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
-            if forBob then skA else skB⟩ fs) log).map fun ⟨⟨a, fs'⟩, l'⟩ => (a, fs', l') := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeCombH, mskeForgeHandler, hab, hfgF,
-      Bool.or_self, beq_self_eq_true, show ((1 : Fin 2) == 0) = false from rfl, reduceCtorEq,
-      beq_iff_eq, Bool.false_eq_true, ↓reduceIte]
+  have hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩
+      (if st == 0 then .sendStage0Init else .sendStage1Init, req) fs =
+      mskeForgeInit F S sigBound forBob st
+        ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+          if forBob then skA else skB⟩ fs := by
+    rcases hst with rfl | rfl <;> simp [mskeForgeHandler, hab, hfgF]
   have hStopEq : mskeForgeStopH F S n d pkA skA pkB skB forBob ideal
       (if st == 0 then .sendStage0Init else .sendStage1Init, req) (fs.st, bad) =
       (simMSKEInit F S d pkA skA pkB (ProbComp.eval (F.sampleExp n d)) st fs.st).map
         fun x => (x.1, (x.2, false)) := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeStopH, hbadF, beq_self_eq_true,
-      show ((1 : Fin 2) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger]
+    rcases hst with rfl | rfl <;> simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag,
+      simMSKEChallenger, mskeSimChallenger]
   by_cases hblk : mskeInitBlocked fs.st st = true
-  · refine mskeForgeStep_pure [] hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩ ?_ ?_
-    · rw [hOp]
-      simp only [mskeForgeInit, hblk, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-    · rw [hStopEq]
-      simp only [simMSKEInit, hblk, ↓reduceIte, PMF.pure_map]
-  · have hC : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
+  · exact mskeForgeStep_pure [] hbadF hrel
+      (by simp only [hH, mskeForgeInit, hblk, ↓reduceIte])
+      (by simp only [hStopEq, simMSKEInit, hblk, ↓reduceIte, PMF.pure_map])
+  · let shX (x : ℕ) := F.smul (d, x, F.encode d (F.generator d))
+    have hC : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
         (if st == 0 then .sendStage0Init else .sendStage1Init, req) (fs, log) =
         (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-          let shX := F.smul (d, x, F.encode d (F.generator d))
-          let pay := encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindInit fs.st st, shX, []⟩
+          let pay := encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindInit fs.st st, shX x, []⟩
           (ProbComp.eval (S.sign skA pay)).map fun sig =>
-            let msg := encSignedShareMsg ⟨shX, sig⟩
+            let msg := encSignedShareMsg ⟨shX x, sig⟩
             (msg, ({ fs with st := (fs.st.setStageState st
                 { fs.st.stageState st with aInit := true, aEph := encNat x, aSent := msg }) },
               if forBob then log else pay :: log)) := by
-      rw [hOp]
+      rw [mskeForgeCombH_eq_run hH]
       simp only [mskeForgeInit, ite_eq_right hblk]
-      have hS := mskeForge_runWith_sample_sign (F := F) (S := S) (sigBound := sigBound) (n := n)
-        (d := d) (skSelf := if forBob then skB else skA) (skOther := if forBob then skA else skB)
-        (!forBob) (fun x => encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindInit fs.st st,
-          F.smul (d, x, F.encode d (F.generator d)), []⟩)
+      have hS := mskeForge_runWith_sample_sign (d := d) (skSelf := if forBob then skB else skA)
+        (skOther := if forBob then skA else skB) (!forBob)
+        (fun x => encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindInit fs.st st, shX x, []⟩)
         (fun x sig =>
-          let msg := encSignedShareMsg ⟨F.smul (d, x, F.encode d (F.generator d)), sig⟩
+          let msg := encSignedShareMsg ⟨shX x, sig⟩
           (msg, { fs with st := (fs.st.setStageState st
             { fs.st.stageState st with aInit := true, aEph := encNat x, aSent := msg }) }))
         log hBoundSelf
-      cases forBob <;> simpa using hS
+      cases forBob <;> simpa [shX] using hS
     refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
     · rw [hC, hStopEq]
       simp only [simMSKEInit, ite_eq_right hblk, hfgF, PMF.map_bind, PMF.map_comp,
-        Function.comp_def]
+        Function.comp_def, shX]
     · rw [hC] at hm
       supp_cases hm
       refine ⟨hab, rfl, ?_, by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
-      have hLogIf (m : List Bool) : (if forBob = true then log else m :: log) =
-          if (!forBob) = true then m :: log else log := by cases forBob <;> rfl
-      rw [hLogIf]
+      rw [show ∀ m : List Bool, (if forBob = true then log else m :: log) =
+          if (!forBob) = true then m :: log else log from fun _ => by cases forBob <;> rfl]
       exact mskeLogInv_update (st := st) (logThis := !forBob) hLog
-        (mskeOrd_setStage hLog.1 hLog.2.1 hLog.2.2.1 (fun _ _ => rfl)
+        (mskeOrd_setStage hLog.1 (fun _ _ => rfl)
           (fun h1 _ => by
             subst h1
-            cases h : fs.st.stage0.aFin <;> first | rfl | exact absurd hblk (by
-              simp [mskeInitBlocked, h]))
+            exact Bool.eq_true_of_not_eq_false fun h => hblk (by simp [mskeInitBlocked, h]))
           (fun h1 h => absurd (h1 ▸ rfl) h) ⟨fun _ => rfl, id, id⟩)
-        (fun h => by
-          have hb : forBob = true := by simpa using h
-          simp [hb])
+        (fun h => by cases forBob <;> simp_all)
         (fun h => by
           have hb : forBob = false := by simpa using h
           simp only [hb, Bool.false_eq_true, ↓reduceIte]
           refine ⟨?_, trivial, by
-            rcases hst with rfl | rfl <;> simp [mskeBindInit, MSKEState.setStageState,
+            fin_cases st <;> simp [mskeBindInit, MSKEState.setStageState,
               -encSignedShareMsg_apply, decSignedShareMsg.decode_enc]⟩
-          rcases hst with rfl | rfl <;>
-            simp only [mskeInitBlocked, MSKEState.stageState, Bool.or_eq_true, not_or,
-              Bool.not_eq_true] at hblk ⊢ <;> exact hblk.1)
+          fin_cases st <;> simp only [mskeInitBlocked, MSKEState.stageState, Bool.or_eq_true,
+            not_or, Bool.not_eq_true] at hblk ⊢ <;> exact hblk.1)
 
 private theorem mskeForge_couple_respond {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
@@ -895,101 +823,100 @@ private theorem mskeForge_couple_respond {F : PrimeOrderGroupFamily} {S : WordSi
     (hrel : mskeForgeRel S pkA pkB forBob (fs, log) (s, bad)) :
     mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB
       (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) (fs, log) (s, bad) := by
-  dsimp only [mskeForgeRel] at hrel
-  obtain ⟨hab, hfg, hLog, hfgOk, hEqS⟩ := hrel
-  obtain ⟨rfl, hncSelf⟩ := hEqS hbadF
-  have hfgF : fs.forged = false := hfg.trans hbadF
+  obtain ⟨rfl, hncSelf⟩ := hrel.2.2.2.2 hbadF
+  have hab : fs.aborted = false := hrel.1
+  have hfgF : fs.forged = false := hrel.2.1.trans hbadF
+  have hLog : mskeLogInv pkA pkB forBob fs.st log := hrel.2.2.1
   have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
   let w := decSignedShareMsg.decode req
   let payA := encMSKEAuthPayload ⟨mskeInitTag st, pkA, pkB, mskeBindRespA fs.st st, w.share, []⟩
   let empty := encRespondReply ⟨[], false⟩
-  have hOp : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
-      (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) (fs, log) =
-      (ProbOracleComp.runWith (fun q' l => ProbComp.eval (S.signingOracle (if forBob then skB else
-        skA) q' l)) (mskeForgeRespond F S sigBound forBob st ⟨n, d, if forBob then pkB else pkA,
-        if forBob then pkA else pkB, if forBob then skA else skB⟩ req fs) log).map
-        fun ⟨⟨a, fs'⟩, l'⟩ => (a, fs', l') := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeCombH, mskeForgeHandler, hab, hfgF,
-      Bool.or_self, beq_self_eq_true, show ((1 : Fin 2) == 0) = false from rfl, reduceCtorEq,
-      beq_iff_eq, Bool.false_eq_true, ↓reduceIte]
+  have hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩
+      (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) fs =
+      mskeForgeRespond F S sigBound forBob st
+        ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+          if forBob then skA else skB⟩ req fs := by
+    rcases hst with rfl | rfl <;> simp [mskeForgeHandler, hab, hfgF]
   have hStopEq : mskeForgeStopH F S n d pkA skA pkB skB forBob ideal
       (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) (fs.st, bad) =
       (simMSKERespond F S d pkA pkB skB (ProbComp.eval (F.sampleExp n d)) true st req fs.st).map
         fun x => (x.1, (x.2, !forBob && !mskeRespBlocked fs.st st && (encSignedShareMsg w == req &&
           S.verify pkA payA w.sig) && mskeForgeCondA fs.st st w.share)) := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeStopH, hbadF, beq_self_eq_true,
-      show ((1 : Fin 2) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, Bool.or_true, w, payA]
-  dsimp only [w, payA] at hStopEq
+    rcases hst with rfl | rfl <;> simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag,
+      simMSKEChallenger, mskeSimChallenger, w, payA]
   by_cases hblk : mskeRespBlocked fs.st st = true
-  · exact mskeForgeStep_pure empty hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩
-      (by simp only [hOp, mskeForgeRespond, hblk, ↓reduceIte, ProbOracleComp.runWith_pure,
-        PMF.pure_map, empty])
+  · exact mskeForgeStep_pure empty hbadF hrel
+      (by simp only [hH, mskeForgeRespond, hblk, ↓reduceIte, empty])
       (by simp only [hStopEq, simMSKERespond, hblk, Bool.not_true, Bool.and_false, Bool.false_and,
         ↓reduceIte, PMF.pure_map, empty])
   · by_cases hv : (encSignedShareMsg w == req && S.verify pkA payA w.sig) = true
     · by_cases hfa : mskeForgeCondA fs.st st w.share = true
       · cases forBob with
         | true =>
-          exact mskeForgeStep_pure empty hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩
-            (by simp only [hOp, mskeForgeRespond, ite_eq_right hblk, ↓reduceIte, hv, hfa,
-              ProbOracleComp.runWith_pure, PMF.pure_map, empty, w, payA])
+          exact mskeForgeStep_pure empty hbadF hrel
+            (by
+              rw [hH]
+              simp only [mskeForgeRespond, ite_eq_right hblk, ↓reduceIte, hv, hfa, empty, w, payA])
             (by simp only [hStopEq, simMSKERespond, ite_eq_right hblk, hv, hfa, Bool.true_and,
               Bool.not_true, Bool.false_and, ↓reduceIte, PMF.pure_map, empty, w, payA])
         | false =>
-          refine mskeForgeStep_lift (by simp only [hOp, hStopEq, mskeForgeRespond, simMSKERespond,
-              hv, hfa, Bool.true_and, Bool.not_false, Bool.eq_false_iff.mpr hblk,
-              Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map, w,
-              payA]) fun _ _ _ hm => ?_
-          simp only [hOp, mskeForgeRespond, ite_eq_right hblk, Bool.false_eq_true, ↓reduceIte,
-            hv, hfa, ProbOracleComp.runWith_pure, PMF.pure_map, w, payA] at hm
-          supp_cases hm
-          exact ⟨hab, rfl, hLog, fun _ => ⟨mskeLogInv_not_contains hLog st w.share [] hfa,
-            (Bool.and_eq_true _ _ |>.mp hv).2⟩, fun h => by simp at h⟩
-      · let payB (y : ℕ) := encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB, mskeBindRespB fs.st st,
-          w.share, F.smul (d, y, F.encode d (F.generator d))⟩
-        let outR (y : ℕ) (sig : List Bool) := (encRespondReply ⟨encSignedShareMsg
-          ⟨F.smul (d, y, F.encode d (F.generator d)), sig⟩, true⟩, { fs with st :=
-            (fs.st.setStageState st { fs.st.stageState st with
-            bFin := true, bRecv := req,
-            bSent := encSignedShareMsg ⟨F.smul (d, y, F.encode d (F.generator d)), sig⟩,
-            bKey := F.smul (d, y, w.share),
-            bCorruptAtAccept := fs.st.corruptA || fs.st.corruptB }) })
-        have hS := mskeForge_runWith_sample_sign (F := F) (S := S) (sigBound := sigBound) (n := n)
-          (d := d) (skSelf := if forBob then skB else skA) (skOther := if forBob then skA else skB)
-          forBob payB outR log hBoundSelf
+          exact mskeForgeStep_det empty
+            { fs with forged := true, forgeMsg := payA, forgeSig := w.sig } rfl
+            (by
+              rw [hH]
+              simp only [mskeForgeRespond, ite_eq_right hblk, Bool.false_eq_true, ↓reduceIte,
+                hv, hfa, empty, w, payA])
+            (by simp only [hStopEq, simMSKERespond, Bool.eq_false_iff.mpr hblk, Bool.not_false,
+              Bool.false_eq_true, hv, hfa, Bool.true_and, ↓reduceIte, PMF.pure_map, empty, w,
+              payA])
+            ⟨hab, rfl, hLog, fun _ => ⟨mskeLogInv_not_contains hLog st w.share [] hfa,
+              (Bool.and_eq_true _ _ |>.mp hv).2⟩, fun h => by simp at h⟩
+      · let shY (y : ℕ) := F.smul (d, y, F.encode d (F.generator d))
+        let payB (y : ℕ) :=
+          encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB, mskeBindRespB fs.st st, w.share, shY y⟩
+        let outR (y : ℕ) (sig : List Bool) :=
+          (encRespondReply ⟨encSignedShareMsg ⟨shY y, sig⟩, true⟩,
+            { fs with st := fs.st.setStageState st { fs.st.stageState st with
+              bFin := true, bRecv := req, bSent := encSignedShareMsg ⟨shY y, sig⟩,
+              bKey := F.smul (d, y, w.share),
+              bCorruptAtAccept := fs.st.corruptA || fs.st.corruptB } })
+        have hS := mskeForge_runWith_sample_sign (d := d) (skSelf := if forBob then skB else skA)
+          (skOther := if forBob then skA else skB) forBob payB outR log hBoundSelf
         have hC : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
             (if st == 0 then .sendStage0Respond else .sendStage1Respond, req) (fs, log) =
             (ProbComp.eval (F.sampleExp n d)).bind fun y => (ProbComp.eval (S.sign skB
               (payB y))).map fun sig => ((outR y sig).1, (outR y sig).2,
                 if forBob then payB y :: log else log) := by
-          cases forBob <;> simpa only [hOp, mskeForgeRespond, ite_eq_right hblk, Bool.false_eq_true,
-            ↓reduceIte, hv, ite_eq_right hfa, payA, payB, outR, w] using hS
+          rw [mskeForgeCombH_eq_run hH]
+          cases forBob <;> simpa only [mskeForgeRespond, ite_eq_right hblk, Bool.false_eq_true,
+            ↓reduceIte, hv, ite_eq_right hfa, payA, payB, outR, w, shY] using hS
         refine mskeForgeStep_lift (by simp only [hC, hStopEq, simMSKERespond, ite_eq_right hblk, hv,
             Bool.eq_false_iff.mpr hfa, Bool.and_false, Bool.false_eq_true, ↓reduceIte, hfgF,
-            PMF.map_bind, PMF.map_comp, Function.comp_def, outR, payA, payB, w]) fun _ _ _ hm => ?_
+            PMF.map_bind, PMF.map_comp, Function.comp_def, outR, payA, payB, w, shY])
+          fun _ _ _ hm => ?_
         rw [hC] at hm
         supp_cases hm
         dsimp only [outR]
         refine ⟨hab, rfl, mskeLogInv_update (st := st) (logThis := forBob) hLog
-          (mskeOrd_setStage hLog.1 hLog.2.1 hLog.2.2.1 (fun h0 h => absurd (h0 ▸ rfl) h)
+          (mskeOrd_setStage hLog.1 (fun h0 h => absurd (h0 ▸ rfl) h)
             (fun h1 h => absurd (h1 ▸ rfl) h) (fun h1 _ => by
               subst h1
-              cases h : fs.st.stage0.bFin <;> first | rfl | exact absurd hblk (by
-                simp [mskeRespBlocked, h])) ⟨id, id, fun _ => rfl⟩) (fun hb => by simp [hb])
+              exact Bool.eq_true_of_not_eq_false fun h => hblk (by simp [mskeRespBlocked, h]))
+            ⟨id, id, fun _ => rfl⟩) (fun hb => by simp [hb])
           (fun hb => ?_), by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
         simp only [hb, ↓reduceIte]
-        refine ⟨?_, trivial, by rcases hst with rfl | rfl <;> simp [payB, mskeBindRespB,
-          MSKEState.setStageState, -encSignedShareMsg_apply, decSignedShareMsg.decode_enc, w]⟩
-        rcases hst with rfl | rfl <;> simp only [mskeRespBlocked, MSKEState.stageState,
+        refine ⟨?_, trivial, by fin_cases st <;> simp [payB, mskeBindRespB,
+          MSKEState.setStageState, -encSignedShareMsg_apply, decSignedShareMsg.decode_enc, w, shY]⟩
+        fin_cases st <;> simp only [mskeRespBlocked, MSKEState.stageState,
           Bool.or_eq_true, not_or, Bool.not_eq_true] at hblk ⊢ <;> exact hblk.1
-    · dsimp only [w, payA] at hv
-      exact mskeForgeStep_pure empty hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩
-        (by cases forBob <;> simp only [hOp, mskeForgeRespond, ite_eq_right hblk,
-          Bool.false_eq_true, ↓reduceIte, ite_eq_right hv, ProbOracleComp.runWith_pure,
-          PMF.pure_map, empty])
+    · exact mskeForgeStep_pure empty hbadF hrel
+        (by simp only [hH, mskeForgeRespond, ite_eq_right hblk, ite_bool_left,
+          ite_eq_right hv, empty, w, payA])
         (by simp only [hStopEq, simMSKERespond, ite_eq_right hblk, Bool.eq_false_iff.mpr hv,
-          Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map, empty])
+          Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map, empty,
+          w, payA])
 
 private theorem mskeForge_couple_finish {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
@@ -999,102 +926,82 @@ private theorem mskeForge_couple_finish {F : PrimeOrderGroupFamily} {S : WordSig
     (hrel : mskeForgeRel S pkA pkB forBob (fs, log) (s, bad)) :
     mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB
       (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) (fs, log) (s, bad) := by
-  dsimp only [mskeForgeRel] at hrel
-  obtain ⟨hab, hfg, hLog, hfgOk, hEqS⟩ := hrel
-  obtain ⟨rfl, hncSelf⟩ := hEqS hbadF
-  have hfgF : fs.forged = false := hfg.trans hbadF
+  obtain ⟨rfl, hncSelf⟩ := hrel.2.2.2.2 hbadF
+  have hab : fs.aborted = false := hrel.1
+  have hfgF : fs.forged = false := hrel.2.1.trans hbadF
+  have hLog : mskeLogInv pkA pkB forBob fs.st log := hrel.2.2.1
   have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
   let w1 := decSignedShareMsg.decode (fs.st.stageState st).aSent
   let w2 := decSignedShareMsg.decode req
   let payB :=
     encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB, mskeBindFinB fs.st st, w1.share, w2.share⟩
-  have hOp : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
-      (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) (fs, log) =
-      (ProbOracleComp.runWith
-        (fun q' l => ProbComp.eval (S.signingOracle (if forBob then skB else skA) q' l))
-        (mskeForgeFinish F S forBob st
-          ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
-            if forBob then skA else skB⟩ req fs) log).map fun ⟨⟨a, fs'⟩, l'⟩ => (a, fs', l') := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeCombH, mskeForgeHandler, hab, hfgF,
-      Bool.or_self, beq_self_eq_true, show ((1 : Fin 2) == 0) = false from rfl, reduceCtorEq,
-      beq_iff_eq, Bool.false_eq_true, ↓reduceIte]
+  have hH : mskeForgeHandler F S sigBound forBob ideal
+      ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+        if forBob then skA else skB⟩
+      (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) fs =
+      mskeForgeFinish F S forBob st
+        ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+          if forBob then skA else skB⟩ req fs := by
+    rcases hst with rfl | rfl <;> simp [mskeForgeHandler, hab, hfgF]
   have hStopEq : mskeForgeStopH F S n d pkA skA pkB skB forBob ideal
       (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) (fs.st, bad) =
       (simMSKEFinish F S d pkA pkB forBob st req fs.st).map fun x =>
         (x.1, (x.2, forBob && !mskeFinBlocked fs.st st &&
-          (encSignedShareMsg (decSignedShareMsg.decode req) == req &&
-            S.verify pkB (encMSKEAuthPayload ⟨mskeRespTag st, pkA, pkB, mskeBindFinB fs.st st,
-              (decSignedShareMsg.decode (fs.st.stageState st).aSent).share,
-              (decSignedShareMsg.decode req).share⟩) (decSignedShareMsg.decode req).sig) &&
-          mskeForgeCondB fs.st st (decSignedShareMsg.decode (fs.st.stageState st).aSent).share
-            (decSignedShareMsg.decode req).share)) := by
-    rcases hst with rfl | rfl <;> simp only [mskeForgeStopH, hbadF, beq_self_eq_true,
-      show ((1 : Fin 2) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte,
-      mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, Bool.and_true]
+          (encSignedShareMsg w2 == req && S.verify pkB payB w2.sig) &&
+          mskeForgeCondB fs.st st w1.share w2.share)) := by
+    rcases hst with rfl | rfl <;> simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag,
+      simMSKEChallenger, mskeSimChallenger, w1, w2, payB]
   by_cases hblk : mskeFinBlocked fs.st st = true
-  · refine mskeForgeStep_pure (encBool false) hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩ ?_ ?_
-    · simp only [hOp, mskeForgeFinish, hblk, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-    · simp only [hStopEq, simMSKEFinish, hblk, Bool.not_true, Bool.and_false, Bool.false_and,
-        ↓reduceIte, PMF.pure_map]
+  · exact mskeForgeStep_pure (encBool false) hbadF hrel
+      (by simp only [hH, mskeForgeFinish, hblk, ↓reduceIte])
+      (by simp only [hStopEq, simMSKEFinish, hblk, Bool.not_true, Bool.and_false, Bool.false_and,
+        ↓reduceIte, PMF.pure_map])
   · by_cases hv : (encSignedShareMsg w2 == req && S.verify pkB payB w2.sig) = true
-    · dsimp only [w1, w2, payB] at hv
-      by_cases hfb : (forBob && mskeForgeCondB fs.st st w1.share w2.share) = true
-      · dsimp only [w1, w2] at hfb
-        obtain ⟨hBTrue, hfcB⟩ := Bool.and_eq_true _ _ |>.mp hfb
+    · by_cases hfb : (forBob && mskeForgeCondB fs.st st w1.share w2.share) = true
+      · obtain ⟨hBTrue, hfcB⟩ := Bool.and_eq_true _ _ |>.mp hfb
         subst hBTrue
-        have hC : mskeForgeCombH F S sigBound true ideal n d pkA skA pkB skB
-            (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) (fs, log) =
-            PMF.pure (encBool false,
-              ({ fs with forged := true, forgeMsg := payB, forgeSig := w2.sig }, log)) := by
-          simp only [hOp, mskeForgeFinish, ite_eq_right hblk, ↓reduceIte, hv, hfcB,
-            Bool.true_and, ProbOracleComp.runWith_pure, PMF.pure_map, w1, w2, payB]
-        refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-        · simp only [hC, hStopEq, simMSKEFinish, hv, hfcB, Bool.true_and,
+        exact mskeForgeStep_det (encBool false)
+          { fs with forged := true, forgeMsg := payB, forgeSig := w2.sig } rfl
+          (by
+            rw [hH]
+            simp only [mskeForgeFinish, ite_eq_right hblk, ↓reduceIte, hv, hfcB, Bool.true_and,
+              w1, w2, payB])
+          (by simp only [hStopEq, simMSKEFinish, hv, hfcB, Bool.true_and,
             Bool.eq_false_iff.mpr hblk, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
-            PMF.pure_map]
-        · rw [hC] at hm
-          supp_cases hm
-          refine ⟨hab, rfl, hLog, fun _ => ⟨?_, (Bool.and_eq_true _ _ |>.mp hv).2⟩,
-            fun h => by simp at h⟩
-          simpa only [↓reduceIte] using
-            mskeLogInv_not_contains hLog st w1.share w2.share (by simpa [w1, w2] using hfcB)
-      · dsimp only [w1, w2] at hfb
-        have hC : mskeForgeCombH F S sigBound forBob ideal n d pkA skA pkB skB
-            (if st == 0 then .sendStage0Finish else .sendStage1Finish, req) (fs, log) =
-            PMF.pure (encBool true,
-              ({ fs with st := (fs.st.setStageState st { fs.st.stageState st with
-                  aFin := true, aRecv := req,
-                  aKey := F.smul (d, ofBits (fs.st.stageState st).aEph, w2.share),
-                  aCorruptAtAccept := fs.st.corruptA || fs.st.corruptB }) }, log)) := by
-          cases forBob <;> simp only [hOp, mskeForgeFinish, ite_eq_right hblk, Bool.false_eq_true,
-            ↓reduceIte, hv, ite_eq_right hfb, ProbOracleComp.runWith_pure, PMF.pure_map, w2]
-        refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-        · have hFlagF : (forBob && !mskeFinBlocked fs.st st && true &&
-              mskeForgeCondB fs.st st (decSignedShareMsg.decode (fs.st.stageState st).aSent).share
-                (decSignedShareMsg.decode req).share) = false := by
-            cases h1 : forBob <;>
-              cases h2 : mskeForgeCondB fs.st st
-                (decSignedShareMsg.decode (fs.st.stageState st).aSent).share
-                (decSignedShareMsg.decode req).share <;> simp_all
-          simp only [hC, hStopEq, simMSKEFinish, ite_eq_right hblk, hv, ite_eq_right hfb, hFlagF,
-            hfgF, ↓reduceIte, PMF.pure_map, w2]
-        · rw [hC] at hm
-          supp_cases hm
-          refine ⟨hab, rfl, mskeLogInv_preserve hLog ?_ (by cases forBob <;> simp),
-            by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
-          rcases hst with rfl | rfl
-          · refine ⟨fun _ => ?_, fun _ => rfl, hLog.2.2.1⟩
-            cases h : fs.st.stage0.aInit
-            · simp [mskeFinBlocked, MSKEState.stageState, h] at hblk
-            · simpa [MSKEState.setStageState, MSKEState.stageState] using h
-          · exact ⟨hLog.1, hLog.2.1, hLog.2.2.1⟩
-    · dsimp only [w1, w2, payB] at hv
-      refine mskeForgeStep_pure (encBool false) hbadF ⟨hab, hfg, hLog, hfgOk, hEqS⟩ ?_ ?_
-      · cases forBob <;> simp only [hOp, mskeForgeFinish, ite_eq_right hblk, Bool.false_eq_true,
-          ↓reduceIte, ite_eq_right hv, ProbOracleComp.runWith_pure, PMF.pure_map]
-      · simp only [hStopEq, simMSKEFinish, ite_eq_right hblk,
-          Bool.eq_false_iff.mpr hv, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, PMF.pure_map]
+            PMF.pure_map, w1, w2, payB])
+          ⟨hab, rfl, hLog, fun _ => ⟨by
+              simpa only [↓reduceIte] using
+                mskeLogInv_not_contains hLog st w1.share w2.share (by simpa [w1, w2] using hfcB),
+            (Bool.and_eq_true _ _ |>.mp hv).2⟩, fun h => by simp at h⟩
+      · exact mskeForgeStep_det (encBool true)
+          { fs with st := fs.st.setStageState st { fs.st.stageState st with
+            aFin := true, aRecv := req, aKey := F.smul (d, ofBits (fs.st.stageState st).aEph,
+              w2.share), aCorruptAtAccept := fs.st.corruptA || fs.st.corruptB } } rfl
+          (by simp only [hH, mskeForgeFinish, ite_eq_right hblk, ite_bool_left,
+            ↓reduceIte, hv, ite_eq_right hfb, w1, w2, payB])
+          (by
+            have hFlagF : (forBob && !mskeFinBlocked fs.st st && true &&
+                mskeForgeCondB fs.st st w1.share w2.share) = false := by
+              cases forBob <;> simp_all
+            simp only [hStopEq, simMSKEFinish, ite_eq_right hblk, hv, ite_eq_right hfb, hFlagF,
+              hfgF, ↓reduceIte, PMF.pure_map, w1, w2, payB])
+          ⟨hab, rfl, mskeLogInv_preserve hLog
+            (mskeOrd_setStage hLog.1
+              (fun h0 _ => by
+                subst h0
+                exact Bool.eq_true_of_not_eq_false fun h => hblk (by
+                  have hInitF : fs.st.stage0.aInit = false := h
+                  simp only [mskeFinBlocked, MSKEState.stageState, beq_self_eq_true, ↓reduceIte,
+                    hInitF, Bool.not_false, Bool.true_or]))
+              (fun h1 h => absurd (h1 ▸ rfl) h) (fun h1 h => absurd (h1 ▸ rfl) h)
+              ⟨id, fun _ => rfl, id⟩)
+            (by cases forBob <;> simp), by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
+    · exact mskeForgeStep_pure (encBool false) hbadF hrel
+        (by simp only [hH, mskeForgeFinish, ite_eq_right hblk, ite_bool_left,
+          ite_eq_right hv, w1, w2, payB])
+        (by simp only [hStopEq, simMSKEFinish, ite_eq_right hblk, Bool.eq_false_iff.mpr hv,
+          Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, PMF.pure_map, w1, w2,
+          payB])
 
 private theorem mskeForge_couple_oracle {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     {sigBound : ℕ → ℕ → ℕ} {forBob ideal : Bool} {n : ℕ} {d : F.Desc}
@@ -1104,102 +1011,88 @@ private theorem mskeForge_couple_oracle {F : PrimeOrderGroupFamily} {S : WordSig
     (hbadF : bad = false) (hrel : mskeForgeRel S pkA pkB forBob (fs, log) (s, bad)) :
     mskeForgeStepGoal F S sigBound forBob ideal n d pkA skA pkB skB
       (op, req) (fs, log) (s, bad) := by
-  dsimp only [mskeForgeRel] at hrel
-  obtain ⟨hab, hfg, hLog, hfgOk, hEqS⟩ := hrel
-  obtain ⟨rfl, hncSelf⟩ := hEqS hbadF
-  have hfgF : fs.forged = false := hfg.trans hbadF
-  have hRel0 : mskeForgeRel S pkA pkB forBob (fs, log) (fs.st, bad) :=
-    ⟨hab, hfg, hLog, hfgOk, hEqS⟩
-  cases op with
-  | getParams =>
-    refine mskeForgeStep_pure (encAKEPublic F.Desc F.encDesc ⟨d, pkA, pkB⟩) hbadF hRel0 ?_ ?_
-    · cases forBob <;> simp only [mskeForgeCombH, mskeForgeHandler, hab, hfgF, Bool.or_self,
-        beq_self_eq_true, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-    · simp only [mskeForgeStopH, hbadF, Bool.false_eq_true, ↓reduceIte, mskeForgeFlagStep,
-        mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, PMF.pure_map]
-  | revealStage =>
-    rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
+  obtain ⟨rfl, hncSelf⟩ := hrel.2.2.2.2 hbadF
+  have hab : fs.aborted = false := hrel.1
+  have hfgF : fs.forged = false := hrel.2.1.trans hbadF
+  have hLog : mskeLogInv pkA pkB forBob fs.st log := hrel.2.2.1
+  rcases hop with rfl | rfl | rfl | rfl
+  · exact mskeForgeStep_pure (encAKEPublic F.Desc F.encDesc ⟨d, pkA, pkB⟩) hbadF hrel
+      (by simp [mskeForgeHandler, hab, hfgF, ite_bool_left])
+      (by simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+        mskeSimChallenger])
+  · rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
     by_cases hfin : (fs.st.stageState st).finOf r = true
-    · refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, mskeForgeStopH,
-          mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, hab, hfgF, hbadF,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ↓reduceIte,
-          hsq, hfin, ProbOracleComp.runWith_pure, PMF.pure_map]
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ↓reduceIte,
-          hsq, hfin, ProbOracleComp.runWith_pure, PMF.pure_map] at hm
-        supp_cases hm
-        have hst : st = 0 ∨ st = 1 := by fin_cases st <;> simp
-        refine ⟨rfl, rfl, mskeLogInv_preserve hLog
-          (by rcases hst with rfl | rfl <;> cases r <;> exact ⟨hLog.1, hLog.2.1, hLog.2.2.1⟩)
+    · exact mskeForgeStep_det ((fs.st.stageState st).keyOf r)
+        { fs with st := fs.st.setStageState st ((fs.st.stageState st).markRevealed r) } rfl
+        (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, hsq, hfin])
+        (by simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger, hsq, hfin, hfgF])
+        ⟨hab, rfl, mskeLogInv_preserve hLog
+          (by fin_cases st <;> cases r <;> exact hLog.1)
           (by cases forBob <;> cases r <;> simp [MSKEStageState.markRevealed]),
-          by simp, fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
-    · refine mskeForgeStep_pure [] hbadF hRel0 ?_ ?_
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ↓reduceIte,
-          hsq, ite_eq_right hfin, ProbOracleComp.runWith_pure, PMF.pure_map]
-      · simp only [mskeForgeStopH, hbadF, Bool.false_eq_true, ↓reduceIte, mskeForgeFlagStep,
-          mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, hsq, ite_eq_right hfin, PMF.pure_map]
-  | corrupt =>
+          by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
+    · exact mskeForgeStep_pure [] hbadF hrel
+        (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, hsq, hfin])
+        (by simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger, hsq, hfin])
+  · have hbeq (r : Role) :
+        (r == .left) = match r with | .left => true | .right => false := by cases r <;> rfl
     match hr : decRole.decode req, forBob with
     | .left, false | .right, true =>
-      refine Or.inr ⟨fun _ _ hm => ?_, fun _ _ hm => ?_⟩
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true,
-          Bool.not_false, ↓reduceIte, hr, ProbOracleComp.runWith_pure, PMF.pure_map] at hm
+      refine Or.inr ⟨fun a s1' hm => ?_, fun _ _ hm => ?_⟩
+      · replace hm : (a, s1') ∈ (PMF.pure ([], ({ fs with aborted := true }, log))).support := by
+          simpa [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, hr, hbeq,
+            runWith_norm, PMF.pure_map] using hm
         supp_cases hm
+        exact ⟨rfl, hfgF⟩
+      · supp_cases hm [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger, hr, hbeq]
         exact ⟨rfl, rfl⟩
-      · simp only [mskeForgeStopH, hbadF, Bool.false_eq_true, ↓reduceIte, mskeForgeFlagStep,
-          mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, hr, beq_self_eq_true,
-          reduceCtorEq, beq_iff_eq, PMF.pure_map] at hm
-        supp_cases hm
-        exact ⟨rfl, rfl⟩
-    | .left, true | .right, false =>
-      refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, mskeForgeStopH,
-          mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, hab, hfgF, hbadF,
-          Bool.or_self, beq_self_eq_true, reduceCtorEq, beq_iff_eq, Bool.false_eq_true,
-          Bool.not_true, hr, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true,
-          Bool.not_true, hr, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map] at hm
-        supp_cases hm
-        exact ⟨rfl, rfl, hLog, by simp, fun _ => ⟨rfl, hncSelf⟩⟩
-  | testStage =>
-    rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
+    | .left, true =>
+      exact mskeForgeStep_det skA { fs with st := { fs.st with corruptA := true } } rfl
+        (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, hr])
+        (by simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger, hr, hfgF])
+        ⟨hab, rfl, hLog, by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
+    | .right, false =>
+      exact mskeForgeStep_det skB { fs with st := { fs.st with corruptB := true } } rfl
+        (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, hr, hbeq])
+        (by simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger, hr, hbeq, hfgF])
+        ⟨hab, rfl, hLog, by simp [hfgF], fun _ => ⟨rfl, by simpa using hncSelf⟩⟩
+  · rcases hsq : decMSKEStageQuery.decode req with ⟨r, st⟩
     by_cases ht : fs.st.tested = true
-    · refine mskeForgeStep_pure [] hbadF hRel0 ?_ ?_
-      · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, ht,
-          Bool.or_self, reduceCtorEq, beq_iff_eq, Bool.false_eq_true, ↓reduceIte,
-          ProbOracleComp.runWith_pure, PMF.pure_map]
-      · simp only [mskeForgeStopH, hbadF, ht, Bool.false_eq_true, ↓reduceIte, mskeForgeFlagStep,
-          mskeForgeFlag, simMSKEChallenger, mskeSimChallenger, PMF.pure_map]
+    · exact mskeForgeStep_pure [] hbadF hrel
+        (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, ht])
+        (by simp [mskeForgeStopH, hbadF, ht, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+          mskeSimChallenger])
     · by_cases hfin : (fs.st.stageState st).finOf r = true
-      · refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
-        · cases ideal <;>
-            simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, mskeForgeStopH,
-              mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger, mskeSimChallenger,
-              mskeSampleExpKeyLaw, hab, hfgF, hbadF, Bool.or_self, reduceCtorEq, beq_iff_eq,
-              ite_eq_right ht, hsq, hfin, Bool.false_eq_true, ↓reduceIte,
-              ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-              ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.pure_bind,
-              Function.comp_def, PMF.map]
-        · cases ideal <;>
-            (simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-                Bool.or_self, reduceCtorEq, beq_iff_eq, ite_eq_right ht, hsq, hfin,
-                Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-                ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-                PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def] at hm
+      · have hH : mskeForgeHandler F S sigBound forBob ideal
+            ⟨n, d, if forBob then pkB else pkA, if forBob then pkA else pkB,
+              if forBob then skA else skB⟩ (.testStage, req) fs =
+            let st' := { fs.st with tested := true, testRole := r, testStage := st }
+            if ideal then do
+              let c ← ProbOracleComp.sample (F.sampleExp n d)
+              let k := F.smul (d, c, F.encode d (F.generator d))
+              pure (encSilentOption encBits (some k), { fs with st := st' })
+            else pure (encSilentOption encBits (some ((fs.st.stageState st).keyOf r)),
+              { fs with st := st' }) := by
+          simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, ht, hsq, hfin]
+        refine mskeForgeStep_lift ?_ fun _ _ _ hm => ?_
+        · rw [mskeForgeCombH_eq_run hH]
+          cases ideal <;>
+            simp [mskeForgeStopH, hbadF, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+              mskeSimChallenger, mskeSampleExpKeyLaw, ht, hsq, hfin, hfgF, runWith_norm, pmf_norm,
+              PMF.map, Function.comp_def]
+        · rw [mskeForgeCombH_eq_run hH] at hm
+          cases ideal <;>
+            (simp only [Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm] at hm
              supp_cases hm
-             exact ⟨rfl, rfl, hLog, by simp, fun _ => ⟨rfl, hncSelf⟩⟩)
-      · refine mskeForgeStep_pure [] hbadF hRel0 ?_ ?_
-        · simp only [mskeForgeCombH, mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF,
-            Bool.or_self, reduceCtorEq, beq_iff_eq, ite_eq_right ht, hsq, ite_eq_right hfin,
-            Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map]
-        · simp only [mskeForgeStopH, hbadF, ite_eq_right ht, hsq, ite_eq_right hfin,
-            Bool.false_eq_true, ↓reduceIte, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
-            mskeSimChallenger, PMF.pure_map]
-  | _ => rcases hop with h | h | h | h <;> cases h
+             exact ⟨hab, rfl, hLog, by simp [hfgF], fun _ => ⟨rfl, hncSelf⟩⟩)
+      · exact mskeForgeStep_pure [] hbadF hrel
+          (by simp [mskeForgeHandler, mskeForgeOracleHandler, hab, hfgF, ht, hsq, hfin])
+          (by simp [mskeForgeStopH, hbadF, ht, mskeForgeFlagStep, mskeForgeFlag, simMSKEChallenger,
+            mskeSimChallenger, hsq, hfin])
 
 /-- **Hop 2**: rejecting uncorrupted Alice (`forBob = false`) or Bob (`forBob = true`, with Alice
 forgeries already rejected) signature forgeries changes `simMSKEGame` by at most the EUF-CMA
@@ -1216,9 +1109,7 @@ theorem advantage_simMSKEGame_forge_le (F : PrimeOrderGroupFamily) (S : WordSign
         (fun d => if ideal then some (mskeSampleExpKeyLaw F n d) else none) adversary n) ≤
       Game.succProbability (ProbComp.eval (S.eufCmaGame
         (mskeToEUFCMA F S setupComp sigBound forBob ideal adversary) n)) := by
-  simp only [simMSKEGame, WordSignatureScheme.eufCmaGame, mskeToEUFCMA, ProbComp.eval_bind,
-    ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_bind,
-    ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm]
+  simp only [simMSKEGame, WordSignatureScheme.eufCmaGame, mskeToEUFCMA, runWith_norm, pmf_norm]
   rw [PMF.bind_comm (ProbComp.eval (S.keyGen n)) (ProbComp.eval (setupComp n))]
   refine Game.advantage_bind_le_succProbability_bind_on_support _ _ _ _ fun d _ => ?_
   conv_rhs => rw [show ∀ g : _ → _ → Game, (ProbComp.eval (S.keyGen n)).bind (fun a =>
@@ -1242,41 +1133,44 @@ theorem advantage_simMSKEGame_forge_le (F : PrimeOrderGroupFamily) (S : WordSign
   have hiub1S := ProbOracleComp.IdenticalUntilBad.of_flag
     (first := OracleComp.withBadFlag (step true)) (second := hStop)
     (OracleComp.isFlagMonotone_withBadFlag _)
-    (fun _ _ _ hx => (congrArg (fun p : _ × _ × Bool => p.2.2)
-      ((PMF.mem_support_pure_iff _ _).mp (by simpa [hStop, mskeForgeStopH] using hx))).trans rfl)
+    (fun _ _ _ hx => by
+      supp_cases hx [hStop, mskeForgeStopH]
+      rfl)
     fun _ _ _ _ => by simp [hStop, mskeForgeStopH, step]
   have hCouple : (ProbOracleComp.runWith hComb (adversary n []) ({}, [])).map post1 =
       (ProbOracleComp.runWith hStop (adversary n []) ({}, false)).map fun x => x.2.2 :=
     ProbOracleComp.runWith_map_eq_of_rel_dead hComb hStop (mskeForgeRel S pkA pkB forBob)
-      mskeForgeDead1
-      (mskeForgeDead2 forBob) post1 (fun x => x.2.2)
+      mskeForgeDead1 (mskeForgeDead2 forBob) post1 (fun x => x.2.2)
       (fun _ ⟨fs, _⟩ ⟨_, bad⟩ ⟨_, hfg, _, hfgOk, _⟩ => by cases bad <;> simp_all [post1])
       (fun _ _ hd => by simp [post1, hd.2]) (fun _ _ hd => hd.2)
-      (fun _ ⟨fs, log⟩ hd _ _ hm => by
-        simp only [hComb, mskeForgeCombH, mskeForgeHandler, show fs.aborted = true from hd.1,
-          Bool.true_or, ↓reduceIte, ProbOracleComp.runWith_pure, PMF.pure_map] at hm
-        exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)).2 ▸ hd)
+      (fun q ⟨fs, log⟩ hd a s₁' hm => by
+        replace hm : (a, s₁') ∈ (PMF.pure ([], (fs, log))).support := by
+          simpa [hComb, mskeForgeCombH, mskeForgeHandler, show fs.aborted = true from hd.1,
+            runWith_norm, PMF.pure_map] using hm
+        supp_cases hm
+        exact hd)
       (mskeForge_dead2_mono F S n d pkA skA pkB skB forBob ideal)
       (fun ⟨op, req⟩ ⟨fs, log⟩ ⟨s, bad⟩ hrel => by
-        by_cases hbad : bad = true
-        · have hfgT : fs.forged = true := hrel.2.1.trans hbad
-          exact Or.inl ⟨PMF.pure ([], (fs, log), (s, true)), by simp [hComb, mskeForgeCombH,
-            mskeForgeHandler, hfgT, ProbOracleComp.runWith_pure], by simp [hStop, mskeForgeStopH,
-            hbad], fun _ _ _ hm => by
+        cases bad with
+        | true =>
+          have hfgT : fs.forged = true := hrel.2.1
+          exact Or.inl ⟨PMF.pure ([], (fs, log), (s, true)),
+            by simp [hComb, mskeForgeCombH, mskeForgeHandler, hfgT, runWith_norm],
+            by simp [hStop, mskeForgeStopH], fun _ _ _ hm => by
               supp_cases hm
               exact Or.inl ⟨hrel.1, hfgT, hrel.2.2.1, hrel.2.2.2.1, fun h => by simp at h⟩⟩
-        · have hF : bad = false := Bool.eq_false_iff.mpr hbad
+        | false =>
           cases op with
-          | getParams => exact mskeForge_couple_oracle _ req fs log s bad (.inl rfl) hF hrel
-          | sendStage0Init => exact mskeForge_couple_init hBnd 0 req fs log s bad hF hrel
-          | sendStage0Respond => exact mskeForge_couple_respond hBnd 0 req fs log s bad hF hrel
-          | sendStage0Finish => exact mskeForge_couple_finish 0 req fs log s bad hF hrel
-          | sendStage1Init => exact mskeForge_couple_init hBnd 1 req fs log s bad hF hrel
-          | sendStage1Respond => exact mskeForge_couple_respond hBnd 1 req fs log s bad hF hrel
-          | sendStage1Finish => exact mskeForge_couple_finish 1 req fs log s bad hF hrel
+          | getParams => exact mskeForge_couple_oracle _ req fs log s false (.inl rfl) rfl hrel
+          | sendStage0Init => exact mskeForge_couple_init hBnd 0 req fs log s false rfl hrel
+          | sendStage0Respond => exact mskeForge_couple_respond hBnd 0 req fs log s false rfl hrel
+          | sendStage0Finish => exact mskeForge_couple_finish 0 req fs log s false rfl hrel
+          | sendStage1Init => exact mskeForge_couple_init hBnd 1 req fs log s false rfl hrel
+          | sendStage1Respond => exact mskeForge_couple_respond hBnd 1 req fs log s false rfl hrel
+          | sendStage1Finish => exact mskeForge_couple_finish 1 req fs log s false rfl hrel
           | revealStage | corrupt | testStage =>
-            exact mskeForge_couple_oracle _ req fs log s bad (by decide) hF hrel)
-      (adversary n []) ({}, []) ({}, false) ⟨rfl, rfl, ⟨by simp, by simp, by simp,
+            exact mskeForge_couple_oracle _ req fs log s false (by decide) rfl hrel)
+      (adversary n []) ({}, []) ({}, false) ⟨rfl, rfl, ⟨⟨by simp, by simp, by simp⟩,
         fun _ h => by simp at h⟩, by simp, fun _ => ⟨rfl, by cases forBob <;> rfl⟩⟩
   have hBind (rt : Bool) : (ProbOracleComp.runWith (OracleComp.withBadFlag (step rt))
       (adversary n []) ({}, false)).bind (PMF.pure ∘ outF ∘ Prod.map id Prod.fst) = _ :=
@@ -1292,7 +1186,6 @@ theorem advantage_simMSKEGame_forge_le (F : PrimeOrderGroupFamily) (S : WordSign
   rw [show {x : Bool × MSKEState × Bool | OracleComp.FlagBad x.2} = (fun x => x.2.2) ⁻¹' {true}
       from rfl, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, ← hCouple]
   cases forBob <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
-    rw [ProbOracleComp.runWith_run_interpret, PMF.bind_map] <;>
     exact Cslib.Probability.PMF.map_true_mono _ fun x _ hx => by simp_all [post1]
 
 end Cslib.Crypto.Protocols.AKE
