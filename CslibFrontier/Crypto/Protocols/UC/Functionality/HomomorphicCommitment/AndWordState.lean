@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -24,17 +24,37 @@ XOR-homomorphic bit-commitment functionality `fHComAnd` of
 `CslibFrontier/Crypto/Protocols/UC/Functionality/HomomorphicCommitment.lean` (#1212, #5293,
 #8377, #11047).
 
-Internally, the private word-state representation pairs `HCom2WordState` with per-sender
-association lists using binary `encNat` slot indices, ordering the verified slot constructor before
-pending so `deliverAnd` updates pending slots in place with zero additive state growth.
+`HComAndWordState` pairs `HCom2WordState` with per-sender association lists using binary `encNat`
+slot indices, ordering the verified slot constructor before pending so `deliverAnd` updates pending
+slots in place with zero additive state growth. It exposes its state codec, transitions, simulation
+laws, polytime certificates, and encoded-state growth bounds for downstream extensions such as
+`AuthGMWFromHComAnd.HComMulWordState`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.fHComAndWord`: word-state ideal functionality counterpart of
-  `fHComAnd`.
+* `Cslib.Crypto.Protocols.UC.andSlotEquiv`, `encAndSlotState`, `andSlotDecoder`: sum equivalence,
+  binary encoding, and total decoder for `AndSlotState`.
+* `Cslib.Crypto.Protocols.UC.HComAndWordState`, `encHComAndWordState`, `hcomAndWordStateDecoder`:
+  association-list word state and total decoder for `fHComAnd`.
+* `Cslib.Crypto.Protocols.UC.HComAndWordState.toHComAndState`, `HComAndWordState.init`,
+  `HComAndWordState.stepInput`, `HComAndWordState.stepBackdoor`, `fHComAndWord`: simulation map,
+  initial state, word-state transitions, and ideal functionality counterpart of `fHComAnd`.
+
+## Interface lemmas
+
+* `Cslib.Crypto.Protocols.UC.HComAndWordState.toHComAndState_hcom`,
+  `HComAndWordState.toHComAndState_setHCom`, `HComAndWordState.toHComAndState_init`: projection,
+  update, and initial-state laws for the unexposed simulation map
+  `HComAndWordState.toHComAndState`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.HComAndWordState.stepInput_toHComAndState`,
+  `HComAndWordState.stepBackdoor_toHComAndState`: exact simulation laws.
+* `Cslib.Crypto.Protocols.UC.computable_hcomAndWord_stepInput`,
+  `computable_hcomAndWord_stepBackdoor`, `length_encHComAndWordState_setHCom_le`,
+  `length_encHComAndWordState_stepInput_le`, `length_encHComAndWordState_stepBackdoor_le`: step
+  polytime and encoded-state growth bounds.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComAndWord_eq`: exact UC execution equivalence with
   `fHComAnd`.
 * `Cslib.Crypto.Protocols.UC.fHComAndWord_isPPT`: uniform strict-PPT certificate for
@@ -70,7 +90,7 @@ open Turing.MultiTapeTM Cslib.Probability
 
 /-- Sum presentation of `AndSlotState`, placing `.verified` before `.pending` so verifying a
 pending slot decreases encoded length. -/
-private def andSlotEquiv :
+@[expose] def andSlotEquiv :
     AndSlotState ≃ (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))) :=
   port_equiv% (AndSlotState ≃ (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))))
     | .idle <=> .inl ()
@@ -80,17 +100,17 @@ private def andSlotEquiv :
 
 /-- Binary sum encoding of `AndSlotState` (`andSlotEquiv` followed by right-nested `encSum`),
 with `.verified` at depth `2` before `.pending` at depth `3`. -/
-private abbrev encAndSlotState : AndSlotState ↪ List Bool :=
+abbrev encAndSlotState : AndSlotState ↪ List Bool :=
   andSlotEquiv.toEmbedding.trans
     (encSum encUnit (encSum (encProd encNat encNat) (encSum (encProd encNat encNat) encUnit)))
 
 /-- Total decoder for `AndSlotState` over `encAndSlotState`. -/
-private def andSlotDecoder : Decoder encAndSlotState :=
+@[expose] def andSlotDecoder : Decoder encAndSlotState :=
   (Decoder.unit.sum ((Decoder.nat.pair Decoder.nat).sum
     ((Decoder.nat.pair Decoder.nat).sum Decoder.unit))).mapEquiv andSlotEquiv
 
 /-- Association-list word state for `fHComAnd`. -/
-private structure HComAndWordState : Type where
+structure HComAndWordState : Type where
   /-- Underlying bidirectional XOR-homomorphic commitment banks. -/
   hcom : HCom2WordState
   /-- Association list of sender `0`'s committed-AND slot states. -/
@@ -101,7 +121,7 @@ private structure HComAndWordState : Type where
 
 /-- Framed tuple encoding `(hcom, andSlots0, andSlots1)` and total decoder for
 `HComAndWordState`. -/
-private dec_structure encHComAndWordState hcomAndWordStateDecoder : HComAndWordState where
+dec_structure encHComAndWordState hcomAndWordStateDecoder : HComAndWordState where
   hcom : hcom2WordStateDecoder,
   andSlots0 : (Decoder.list (Decoder.nat.pair andSlotDecoder)),
   andSlots1 : (Decoder.list (Decoder.nat.pair andSlotDecoder))
@@ -135,15 +155,29 @@ private def verifySlotEntry (idD : ℕ) : ℕ × AndSlotState → ℕ × AndSlot
   | e => e
 
 /-- Interpret `HComAndWordState` as `HComAndState`. -/
-private def HComAndWordState.toHComAndState (s : HComAndWordState) : HComAndState where
+def HComAndWordState.toHComAndState (s : HComAndWordState) : HComAndState where
   hcom := s.hcom.toHCom2State
   andSlots sender idD := s.slot sender idD
 
+/-- The `hcom` projection of `toHComAndState` matches `HCom2WordState.toHCom2State`. -/
+@[simp] theorem HComAndWordState.toHComAndState_hcom (s : HComAndWordState) :
+    s.toHComAndState.hcom = s.hcom.toHCom2State := by
+  cases s
+  rfl
+
+/-- Replacing the `hcom` field commutes with `toHComAndState`. -/
+theorem HComAndWordState.toHComAndState_setHCom (s : HComAndWordState) (h : HCom2WordState) :
+    ({ s with hcom := h } : HComAndWordState).toHComAndState =
+      { s.toHComAndState with hcom := h.toHCom2State } := by
+  cases s
+  rfl
+
 /-- Initial `HComAndWordState` with slot capacity `c`. -/
-private def HComAndWordState.init (c : ℕ) : HComAndWordState :=
+@[expose] def HComAndWordState.init (c : ℕ) : HComAndWordState :=
   { hcom := HCom2WordState.init c }
 
-private theorem HComAndWordState.toHComAndState_init (c : ℕ) :
+/-- `HComAndWordState.init` interprets to `HComAndState.init`. -/
+@[simp] theorem HComAndWordState.toHComAndState_init (c : ℕ) :
     (HComAndWordState.init c).toHComAndState = HComAndState.init c := by
   dsimp only [HComAndWordState.toHComAndState, HComAndWordState.init, HComAndState.init]
   congr 1
@@ -152,7 +186,7 @@ private theorem HComAndWordState.toHComAndState_init (c : ℕ) :
     fin_cases sender <;> rfl
 
 /-- Word-state party-port transition matching `HComAndState.stepInput`. -/
-private def HComAndWordState.stepInput (i : Fin 2) (x : HComAndInput)
+def HComAndWordState.stepInput (i : Fin 2) (x : HComAndInput)
     (s : HComAndWordState) : Option HComAndOutput × HComAndWordState :=
   match x with
   | .commit id b =>
@@ -178,7 +212,7 @@ private def HComAndWordState.stepInput (i : Fin 2) (x : HComAndInput)
       (if (s.hcom.bank sender).aborted then some .aborted else none, s)
 
 /-- Word-state backdoor transition matching `HComAndState.stepBackdoor`. -/
-private def HComAndWordState.stepBackdoor (q : HComAndBackdoor) (s : HComAndWordState) :
+def HComAndWordState.stepBackdoor (q : HComAndBackdoor) (s : HComAndWordState) :
     Option HComAndOutput × HComAndWordState :=
   match q with
   | .hcom bq =>
@@ -303,7 +337,7 @@ private theorem prod_map_hcom_ext (s : HComAndWordState) {o1 o2 : Option HComOut
     hh
 
 /-- `HComAndWordState.stepInput` commutes with `toHComAndState`. -/
-private theorem HComAndWordState.stepInput_toHComAndState (i : Fin 2) (x : HComAndInput)
+theorem HComAndWordState.stepInput_toHComAndState (i : Fin 2) (x : HComAndInput)
     (s : HComAndWordState) :
     let res := s.stepInput i x
     (res.1, res.2.toHComAndState) = s.toHComAndState.stepInput i x := by
@@ -342,7 +376,7 @@ private theorem HComAndWordState.stepInput_toHComAndState (i : Fin 2) (x : HComA
     | idle | pending _ _ | aborted => exact rfl
 
 /-- `HComAndWordState.stepBackdoor` commutes with `toHComAndState`. -/
-private theorem HComAndWordState.stepBackdoor_toHComAndState (q : HComAndBackdoor)
+theorem HComAndWordState.stepBackdoor_toHComAndState (q : HComAndBackdoor)
     (s : HComAndWordState) :
     let res := s.stepBackdoor q
     (res.1, res.2.toHComAndState) = s.toHComAndState.stepBackdoor q := by
@@ -707,7 +741,8 @@ private theorem computable_hcomAndWord_slotMatchAbort :
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     fun st _ _ => by cases st <;> simp [encAndSlotState_elim]
 
-private theorem computable_hcomAndWord_stepInput :
+/-- `HComAndWordState.stepInput` is computable in polynomial time over `hcomAndPartyPort`. -/
+theorem computable_hcomAndWord_stepInput :
     ComputableInPolyTime
       (fun p : (Fin 2 × HComAndInput) × HComAndWordState => p.2.stepInput p.1.1 p.1.2)
       (encProd hcomAndPartyPort.query encHComAndWordState)
@@ -742,7 +777,8 @@ private theorem computable_hcomAndWord_stepInput :
     realize_ppt
   exact helim.comp hperm
 
-private theorem computable_hcomAndWord_stepBackdoor :
+/-- `HComAndWordState.stepBackdoor` is computable in polynomial time over `hcomAndBackPort`. -/
+theorem computable_hcomAndWord_stepBackdoor :
     ComputableInPolyTime
       (fun p : HComAndBackdoor × HComAndWordState => p.2.stepBackdoor p.1)
       (encProd hcomAndBackPort.query encHComAndWordState)
@@ -782,7 +818,8 @@ private theorem length_encHComAndWordState (s : HComAndWordState) :
       (encList (encProd encNat encAndSlotState) s.andSlots1).length + 2 := by
   enc_len [encHComAndWordState_apply, encHComAndWordStateFields]
 
-private theorem length_encHComAndWordState_setHCom_le (s : HComAndWordState)
+/-- Encoded-state growth bound when replacing the `hcom` field of `HComAndWordState`. -/
+theorem length_encHComAndWordState_setHCom_le (s : HComAndWordState)
     {h' : HCom2WordState} {d : ℕ}
     (hh : (encHCom2WordState h').length ≤ (encHCom2WordState s.hcom).length + d) :
     (encHComAndWordState { s with hcom := h' }).length ≤
@@ -861,7 +898,8 @@ private theorem length_encHComAndWordState_stepInput_hcom_le (i : Fin 2)
   rw [hstep]
   omega
 
-private theorem length_encHComAndWordState_stepInput_le (q : Fin 2 × HComAndInput)
+/-- Encoded-state growth bound for `HComAndWordState.stepInput` over `hcomAndPartyPort`. -/
+theorem length_encHComAndWordState_stepInput_le (q : Fin 2 × HComAndInput)
     (s : HComAndWordState) :
     (encHComAndWordState (s.stepInput q.1 q.2).2).length ≤
       (encHComAndWordState s).length + 32 * (hcomAndPartyPort.query q).length + 192 := by
@@ -907,7 +945,8 @@ private theorem length_encHComAndWordState_stepInput_le (q : Fin 2 × HComAndInp
     · dsimp only
       omega
 
-private theorem length_encHComAndWordState_stepBackdoor_le (q : HComAndBackdoor)
+/-- Encoded-state growth bound for `HComAndWordState.stepBackdoor` over `hcomAndBackPort`. -/
+theorem length_encHComAndWordState_stepBackdoor_le (q : HComAndBackdoor)
     (s : HComAndWordState) :
     (encHComAndWordState (s.stepBackdoor q).2).length ≤
       (encHComAndWordState s).length + 32 * (hcomAndBackPort.query q).length + 192 := by

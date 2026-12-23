@@ -50,6 +50,8 @@ persist after a later abort.
 * `Cslib.Crypto.Protocols.UC.xorBits_append`: XOR linearity over list concatenation.
 * `Cslib.Crypto.Protocols.UC.HComState.BitsRel.stepBackdoor`, `HComState.PubEq.stepBackdoor`,
   `HComAndState.stepBackdoor_bits`: backdoor equivalence preservation and frame lemmas.
+* `Cslib.Crypto.Protocols.UC.HComAndState.stepInput_bits_none_of_none`: party-input steps never
+  erase a committed bit.
 * `Cslib.Crypto.Protocols.UC.fHCom_polyBounded`, `fHCom2_polyBounded`, `fHComAnd_polyBounded`:
   zero-call budget bounds.
 
@@ -598,6 +600,46 @@ theorem HComAndState.stepBackdoor_bits (s : HComAndState) (q : HComAndBackdoor) 
 theorem HComAndState.stepBackdoor_opened (s : HComAndState) (q : HComAndBackdoor) (k : Fin 2) :
     ((s.stepBackdoor q).2.hcom.bank k).opened = (s.hcom.bank k).opened :=
   HComAndState.stepBackdoor_hcom_eq HComState.opened HComState.stepBackdoor_opened
+
+/-- Party-input steps on `HComAndState` never erase a committed bit: a slot of bank `k` that is
+uncommitted after the step was already uncommitted before it. -/
+theorem HComAndState.stepInput_bits_none_of_none (s : HComAndState) (i : Fin 2)
+    (x : HComAndInput) {k : Fin 2} {id : ℕ}
+    (hnone : ((s.stepInput i x).2.hcom.bank k).bits id = none) :
+    (s.hcom.bank k).bits id = none := by
+  cases x with
+  | commit cid b =>
+    dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender] at hnone
+    by_cases hki : k = i
+    · subst hki
+      simp only [Function.update_self] at hnone
+      split_ifs at hnone
+      · dsimp only at hnone
+        by_cases hid : id = cid
+        · subst hid
+          simp at hnone
+        · simpa [Function.update_of_ne hid] using hnone
+      · exact hnone
+    · simpa [Function.update_of_ne hki] using hnone
+  | openLin ids =>
+    dsimp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender] at hnone
+    by_cases hki : k = i
+    · subst hki
+      simp only [Function.update_self] at hnone
+      split_ifs at hnone <;> exact hnone
+    · simpa [Function.update_of_ne hki] using hnone
+  | queryCommit _ | queryOpen _ => exact hnone
+  | proveAnd _ _ _ =>
+    dsimp only [HComAndState.stepInput] at hnone
+    split_ifs at hnone <;> exact hnone
+  | queryAnd _ _ idD =>
+    dsimp only [HComAndState.stepInput] at hnone
+    cases hst : s.andSlots (1 - i) idD with
+    | verified _ _ =>
+      simp only [hst] at hnone
+      split_ifs at hnone <;> exact hnone
+    | idle | pending _ _ | aborted =>
+      simpa only [hst] using hnone
 
 /-! ### Zero-call budget bounds -/
 

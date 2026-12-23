@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -295,22 +296,6 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
   exact ⟨h1.trans hwrap, h2.trans hwrap⟩
 
 /-! ### Length and polynomial-time helpers for `assocGet`, `assocSet`, and routing -/
-
-private theorem length_encList_filter_add_le {α : Type} (enc : α ↪ List Bool)
-    (pred : α → Bool) {xs : List α} {x : α} (hx : x ∈ xs) (hp : pred x = false) :
-    (encList enc (xs.filter pred)).length + (2 * (enc x).length + 1) ≤
-      (encList enc xs).length := by
-  induction xs with
-  | nil => simp at hx
-  | cons y ys ih =>
-    rcases List.mem_cons.mp hx with rfl | hys
-    · have hf := length_encList_sublist enc (List.filter_sublist (l := ys) (p := pred))
-      simp [hp, length_encList] at hf ⊢
-      omega
-    · have ih' := ih hys
-      cases hy : pred y <;>
-        simp [hy, length_encList] at ih' ⊢ <;>
-        omega
 
 /-- Canonical association-list bitstring encoding `List (SID × V)` for multi-session state
 tables. -/
