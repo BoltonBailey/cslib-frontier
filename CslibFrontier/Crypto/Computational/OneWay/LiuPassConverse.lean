@@ -220,10 +220,10 @@ theorem computableInPolyTime_liuPassCore {t : ℕ → ℕ}
 /-! ### Preimage soundness and canonical planting -/
 
 /-- Any preimage of `targetImage i y` under `liuPassCore t n` certifies
-`timeBoundedNat t y ≤ i`. -/
+`timeBoundedNat t y _ ≤ i`. -/
 theorem timeBoundedNat_le_of_liuPassCore_eq_targetImage {t : ℕ → ℕ} {n i : ℕ} {x y : List Bool}
     (hy : y.length = n) (ht : n + 1 ≤ t n) (h : liuPassCore t n x = targetImage i y) :
-    timeBoundedNat t y ≤ i := by
+    timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)) ≤ i := by
   obtain ⟨hdec, hrun⟩ := liuPassCore_eq_targetImage_iff.mp h
   have ht_y : y.length + 1 ≤ t y.length := hy ▸ ht
   rw [timeBoundedNat_le_iff (timeBounded_ne_top ht_y), timeBounded_le_natCast_iff]
@@ -232,20 +232,21 @@ theorem timeBoundedNat_le_of_liuPassCore_eq_targetImage {t : ℕ → ℕ} {n i :
 
 private theorem timeBoundedNat_le_maxComplexity {t : ℕ → ℕ} {n : ℕ} {y : List Bool}
     (hy : y.length = n) (ht : n + 1 ≤ t n) :
-    timeBoundedNat t y ≤ maxComplexity n := by
+    timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)) ≤ maxComplexity n := by
   have hty : y.length + 1 ≤ t y.length := hy ▸ ht
   simpa [maxComplexity, hy] using timeBoundedNat_le_length_add hty
 
 private theorem length_binaryWord_timeBoundedNat {t : ℕ → ℕ} {n : ℕ} {y : List Bool}
     (hy : y.length = n) (ht : n + 1 ≤ t n) :
-    (BitString.binaryWord (lenWidth n) (timeBoundedNat t y)).length = lenWidth n :=
+    (BitString.binaryWord (lenWidth n)
+      (timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)))).length = lenWidth n :=
   BitString.length_binaryWord
     (lt_of_le_of_lt (timeBoundedNat_le_maxComplexity hy ht) (maxComplexity_lt_two_pow_lenWidth n))
 
 private noncomputable def plant (t : ℕ → ℕ) (n : ℕ) (ht : n + 1 ≤ t n)
     (y : List Bool) : List Bool :=
   if hy : y.length = n then
-    let i := timeBoundedNat t y
+    let i := timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht))
     let prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top (hy ▸ ht))).choose
     BitString.binaryWord (lenWidth n) i ++ prog ++ List.replicate (maxComplexity n - i) false
   else
@@ -264,10 +265,11 @@ private theorem length_plant {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) {y
 
 private theorem liuPassCore_plant {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) {y : List Bool}
     (hy : y.length = n) :
-    liuPassCore t n (plant t n ht y) = targetImage (timeBoundedNat t y) y := by
+    liuPassCore t n (plant t n ht y) =
+      targetImage (timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht))) y := by
   subst hy
   rw [liuPassCore_eq_targetImage_iff]
-  set i := timeBoundedNat t y
+  set i := timeBoundedNat t y (timeBounded_ne_top ht)
   set prog := (exists_length_eq_timeBoundedNat (timeBounded_ne_top ht)).choose
   have hprog_spec := (exists_length_eq_timeBoundedNat (timeBounded_ne_top ht)).choose_spec
   have hi_le : i ≤ maxComplexity y.length := timeBoundedNat_le_maxComplexity rfl ht
@@ -286,11 +288,11 @@ private theorem liuPassCore_plant {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t 
   exact hprog_spec.1
 
 /-- Every $n$-bit string $y$ has a canonical `inputSchedule n`-bit preimage under `liuPassCore t n`
-for the framed output `targetImage (timeBoundedNat t y) y` whenever $t(n) \ge n + 1$. -/
+for the framed output `targetImage (timeBoundedNat t y _) y` whenever $t(n) \ge n + 1$. -/
 theorem exists_liuPassCore_eq_targetImage_timeBoundedNat {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
     {n : ℕ} {y : List Bool} (hy : y.length = n) :
     ∃ x : List Bool, x.length = inputSchedule n ∧
-      liuPassCore t n x = targetImage (timeBoundedNat t y) y :=
+      liuPassCore t n x = targetImage (timeBoundedNat t y (timeBounded_ne_top (ht y.length))) y :=
   ⟨plant t n (ht n) y, length_plant (ht n) hy, liuPassCore_plant (ht n) hy⟩
 
 private theorem plant_injective (t : ℕ → ℕ) (n : ℕ) (ht : n + 1 ≤ t n) :
@@ -337,12 +339,15 @@ noncomputable def heuristicCand (t : ℕ → ℕ)
 private theorem heuristicCand_eq_of_tryComplexity {t : ℕ → ℕ}
     {evalA : (ℕ × List Bool) → List Bool → List Bool} {n : ℕ} {y coins : List Bool}
     (hy : y.length = n) (ht : n + 1 ≤ t n)
-    (htry : tryComplexity t evalA n y coins (timeBoundedNat t y) = true) :
-    heuristicCand t evalA y coins = timeBoundedNat t y := by
-  have hi_le : timeBoundedNat t y ≤ maxComplexity n := timeBoundedNat_le_maxComplexity hy ht
-  set k₀ := maxComplexity n - timeBoundedNat t y
+    (htry : tryComplexity t evalA n y coins
+      (timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht))) = true) :
+    heuristicCand t evalA y coins = timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)) := by
+  have hi_le : timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)) ≤ maxComplexity n :=
+    timeBoundedNat_le_maxComplexity hy ht
+  set k₀ := maxComplexity n - timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht))
   have hk₀_le : k₀ ≤ maxComplexity n := Nat.sub_le _ _
-  have hsub_k₀ : maxComplexity n - k₀ = timeBoundedNat t y := Nat.sub_sub_self hi_le
+  have hsub_k₀ : maxComplexity n - k₀ = timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht)) :=
+    Nat.sub_sub_self hi_le
   have hk₀_try : tryComplexity t evalA n y coins (maxComplexity n - k₀) = true :=
     hsub_k₀.symm ▸ htry
   have hprop : tryComplexity t evalA n y coins
@@ -355,8 +360,9 @@ private theorem heuristicCand_eq_of_tryComplexity {t : ℕ → ℕ}
     Nat.findGreatest_le (maxComplexity n)
   have hbest_eq : bestSlack t evalA n y coins = k₀ := by omega
   unfold heuristicCand
-  rw [hy]
-  change maxComplexity n - bestSlack t evalA n y coins = timeBoundedNat t y
+  conv_lhs => rw [hy]
+  change maxComplexity n - bestSlack t evalA n y coins =
+    timeBoundedNat t y (timeBounded_ne_top (hy ▸ ht))
   rw [hbest_eq, hsub_k₀]
 
 private noncomputable def coinBudget (cA dA n : ℕ) : ℕ :=
@@ -408,22 +414,24 @@ private theorem fail_term_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n)
         (BitString.uniformList B).map (evalA (n, targetImage i y)))
     (y : BitString n) :
     ((BitString.uniformList B).map fun coins =>
-        decide (heuristicCand t evalA (List.ofFn y) coins =
-          timeBoundedNat t (List.ofFn y))) false ≤
+        decide ((heuristicCand t evalA (List.ofFn y) coins : ℕ∞) =
+          timeBounded t (List.ofFn y))) false ≤
       ((ProbComp.eval (A n (liuPassCore t n (plant t n ht (List.ofFn y))))).map
         fun candidate => liuPassCore t n (candidate.take (inputSchedule n)) ==
           liuPassCore t n (plant t n ht (List.ofFn y))) false := by
   have hy : (List.ofFn y).length = n := List.length_ofFn
-  have hi_le : timeBoundedNat t (List.ofFn y) ≤ maxComplexity n :=
+  have hne : timeBounded t (List.ofFn y) ≠ ⊤ := timeBounded_ne_top (by rwa [hy])
+  have hi_le : timeBoundedNat t (List.ofFn y) hne ≤ maxComplexity n :=
     timeBoundedNat_le_maxComplexity hy ht
   rw [liuPassCore_plant ht hy, hlawA _ hi_le _ hy, PMF.map_comp, PMF.map_apply, PMF.map_apply]
   refine tsum_le_tsum fun coins => ?_
   dsimp only [Function.comp_def]
   split_ifs with h1 h2
   · rfl
-  · cases hb : tryComplexity t evalA n (List.ofFn y) coins (timeBoundedNat t (List.ofFn y))
+  · cases hb : tryComplexity t evalA n (List.ofFn y) coins (timeBoundedNat t (List.ofFn y) hne)
     · exact absurd hb.symm h2
-    · exact absurd (heuristicCand_eq_of_tryComplexity hy ht hb) (by simpa using h1)
+    · have heq := heuristicCand_eq_of_tryComplexity hy ht hb
+      simp only [heq, natCast_timeBoundedNat, decide_true, Bool.false_eq_true] at h1
   · exact zero_le
   · rfl
 
@@ -440,13 +448,13 @@ theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 
     (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
       (((BitString.uniformList n).bind fun y =>
         (BitString.uniformList B).map fun coins =>
-          decide (heuristicCand t evalA y coins = timeBoundedNat t y)) false) ≤
+          decide ((heuristicCand t evalA y coins : ℕ∞) = timeBounded t y)) false) ≤
       (ProbComp.eval
         (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)) false := by
   classical
   let failH (y : List Bool) : ENNReal :=
     ((BitString.uniformList B).map fun coins =>
-      decide (heuristicCand t evalA y coins = timeBoundedNat t y)) false
+      decide ((heuristicCand t evalA y coins : ℕ∞) = timeBounded t y)) false
   let failA (x : List Bool) : ENNReal :=
     ((ProbComp.eval (A n (liuPassCore t n x))).map fun candidate =>
       liuPassCore t n (candidate.take (inputSchedule n)) == liuPassCore t n x) false
@@ -524,7 +532,7 @@ candidate function `OneWayReindex.reindex inputSchedule (liuPassCore t)` is a we
 theorem weakOneWay_reindex_liuPassCore
     {t : ℕ → ℕ} (ht_comp : ComputableInPolyTime t encUnary encUnary)
     (ht : ∀ n, n + 1 ≤ t n)
-    (hK : MildlyHardOnAverage (timeBoundedNat t)) :
+    (hK : MildlyHardOnAverage fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length))) :
     WeakOneWay (OneWayReindex.reindex inputSchedule (liuPassCore t)) := by
   obtain ⟨p, hp_pos, hK_hard⟩ := hK
   let C : ℕ := 2 ^ (Kolmogorov.copyOverhead + 1)
@@ -549,18 +557,23 @@ theorem weakOneWay_reindex_liuPassCore
   let distH : PMF Bool :=
     (BitString.uniformList n).bind fun y =>
       (BitString.uniformList B).map fun coins =>
-        decide (heuristicCand t evalA y coins = timeBoundedNat t y)
+        decide ((heuristicCand t evalA y coins : ℕ∞) = timeBounded t y)
   let distA : PMF Bool :=
     ProbComp.eval (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)
   have hdistH_eq :
       ((BitString.uniformList n).bind fun y =>
-        (ProbComp.eval (H y)).map fun v => decide (v = timeBoundedNat t y)) =
+        (ProbComp.eval (H y)).map fun v =>
+          decide (v = timeBoundedNat t y (timeBounded_ne_top (ht y.length)))) =
         distH := by
     dsimp only [distH, H]
     apply PMF.bind_congr_on_support
     intro y hy
     have hlen : y.length = n := BitString.length_of_mem_support_uniformList hy
-    simp [hlen, B, PMF.map, Function.comp_def]
+    have hne : timeBounded t y ≠ ⊤ := timeBounded_ne_top (ht y.length)
+    have hdec (v : ℕ) :
+        decide (v = timeBoundedNat t y hne) = decide ((v : ℕ∞) = timeBounded t y) :=
+      decide_eq_decide.mpr (by rw [← natCast_timeBoundedNat hne, ENat.natCast_inj])
+    simp [hlen, B, PMF.map, Function.comp_def, hdec]
   rw [PMF.monad_bind_eq_bind, hdistH_eq] at hn_H
   have hsumH := PMF.toReal_true_add_toReal_false distH
   have hsumA := PMF.toReal_true_add_toReal_false distA
@@ -604,7 +617,7 @@ heuristics (`MildlyHardOnAverage (timeBoundedNat t)`), then there exists a weak 
 theorem exists_weakOneWay_of_mildlyHardOnAverage_timeBoundedNat
     {t : ℕ → ℕ} (ht_comp : ComputableInPolyTime t encUnary encUnary)
     (ht : ∀ n, n + 1 ≤ t n)
-    (hK : MildlyHardOnAverage (timeBoundedNat t)) :
+    (hK : MildlyHardOnAverage fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length))) :
     ∃ f : List Bool → List Bool, WeakOneWay f :=
   ⟨OneWayReindex.reindex inputSchedule (liuPassCore t),
     weakOneWay_reindex_liuPassCore ht_comp ht hK⟩
@@ -630,12 +643,11 @@ If $t : \mathbb{N} \to \mathbb{N}$ is computable in unary polynomial time with $
 all $n$ (a sufficient clock hypothesis in the native model ensuring finite $K^t$ via
 `timeBoundedNat_le_length_add`, where the source writes $t(n) > 0$), and $t$-time-bounded
 Kolmogorov complexity `timeBoundedNat t` is mildly hard on average against uniform strict PPT
-heuristics (`MildlyHardOnAverage (timeBoundedNat t)`), then there exists a strong one-way function
-(`OneWay`). -/
+heuristics (`MildlyHardOnAverage`), then there exists a strong one-way function (`OneWay`). -/
 theorem exists_oneWay_of_mildlyHardOnAverage_timeBoundedNat
     {t : ℕ → ℕ} (ht_comp : ComputableInPolyTime t encUnary encUnary)
     (ht : ∀ n, n + 1 ≤ t n)
-    (hK : MildlyHardOnAverage (timeBoundedNat t)) :
+    (hK : MildlyHardOnAverage fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length))) :
     ∃ F : List Bool → List Bool, OneWay F :=
   exists_oneWay_of_exists_weakOneWay
     (exists_weakOneWay_of_mildlyHardOnAverage_timeBoundedNat ht_comp ht hK)
@@ -657,8 +669,9 @@ where the source writes $t(n) > 0$) such that `timeBoundedNat (fun n => t.eval n
 on average against uniform strict PPT heuristics, then there exists a strong one-way function
 (`OneWay`). -/
 theorem exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
-    (h : ∃ t : Polynomial ℕ, (∀ n, n + 1 ≤ t.eval n) ∧
-      MildlyHardOnAverage (timeBoundedNat (fun n => t.eval n))) :
+    (h : ∃ t : Polynomial ℕ, ∃ ht : ∀ n, n + 1 ≤ t.eval n,
+      MildlyHardOnAverage fun x =>
+        timeBoundedNat (fun n => t.eval n) x (timeBounded_ne_top (ht x.length))) :
     ∃ F : List Bool → List Bool, OneWay F :=
   let ⟨t, ht, hK⟩ := h
   exists_oneWay_of_mildlyHardOnAverage_timeBoundedNat

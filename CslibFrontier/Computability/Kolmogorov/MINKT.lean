@@ -261,12 +261,12 @@ theorem mem_MINKTAt_iff_exists_program {t s : ℕ → ℕ} {x : List Bool} :
       ∃ p : List Bool, p.length ≤ s x.length ∧ x ∈ (universalTM.run p).runFor (t x.length) :=
   timeBounded_le_natCast_iff
 
-/-- Whenever `timeBounded t x ≠ ⊤` (in particular, whenever `t x.length ≥ x.length + 1`),
+/-- Whenever `h : timeBounded t x ≠ ⊤` (in particular, whenever `t x.length ≥ x.length + 1`),
 membership in `MINKTAt t s` is equivalent to the `ℕ`-valued inequality
-`timeBoundedNat t x ≤ s x.length`. -/
+`timeBoundedNat t x h ≤ s x.length`. -/
 theorem mem_MINKTAt_iff_timeBoundedNat_le {t s : ℕ → ℕ} {x : List Bool}
     (h : timeBounded t x ≠ ⊤) :
-    x ∈ MINKTAt t s ↔ timeBoundedNat t x ≤ s x.length :=
+    x ∈ MINKTAt t s ↔ timeBoundedNat t x h ≤ s x.length :=
   (timeBoundedNat_le_iff h).symm
 
 namespace MINKTAt

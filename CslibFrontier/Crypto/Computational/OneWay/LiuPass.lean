@@ -253,7 +253,7 @@ private theorem condEPPRG_real_threshold_accept_le
     (hbound₀ : ∀ x : ℕ × List Bool,
       p₀.eval (encProd encUnary encBits x).length ≤ t (truncGen G x).length →
         timeBounded t (truncGen G x) ≤ (encProd encUnary encBits x).length + c_sim)
-    {n c m : ℕ} (ht_p₀ : p₀.eval (m + (2 * γ + 3)) ≤ t m) (ht_ge_m : m + 1 ≤ t m)
+    {n c m : ℕ} (ht_p₀ : p₀.eval (m + (2 * γ + 3)) ≤ t m)
     (E_n : Finset (BitString n)) (hE_n : E_n.Nonempty)
     (hn_ent : (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) ≤
       PMF.entropy ((PMF.uniformOfFinset E_n hE_n).map fun x =>
@@ -269,8 +269,8 @@ private theorem condEPPRG_real_threshold_accept_le
       (2 : ℝ) ^ ((m : ℝ) - (((n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ)) - 3)) *
         (1 - (((BitString.uniformList m).bind fun x =>
           (ProbComp.eval (H x)).map fun v =>
-            decide (timeBoundedNat t x - d * (Nat.log 2 m + 1) ≤ v ∧
-              v ≤ timeBoundedNat t x)) true).toReal) := by
+            decide (timeBounded t x ≤ (v + d * (Nat.log 2 m + 1) : ℕ) ∧
+              (v : ℕ∞) ≤ timeBounded t x)) true).toReal) := by
   set m₀ := n + γ * Nat.log 2 n with hm₀_def
   set k := 2 * Nat.log 2 n + 3 with hk_def
   set g_err := d * (Nat.log 2 m + 1) with hg_err_def
@@ -297,7 +297,8 @@ private theorem condEPPRG_real_threshold_accept_le
   have hent_pG : B ≤ PMF.entropy pG_dist := by
     have htake := entropy_ofList_take_ge hm_le_m₀ p_full
     cast_linarith [hB_def, hn_ent, htake, show m₀ - m = c by omega]
-  have hlow : ∀ y ∈ pG_dist.support, timeBoundedNat t (List.ofFn y) < m - k - g_err := by
+  have hlow : ∀ y ∈ pG_dist.support,
+      timeBounded t (List.ofFn y) < ((m - k - g_err : ℕ) : ℕ∞) := by
     intro y hy
     have hy' : List.ofFn y ∈ (pG_dist.map List.ofFn).support :=
       (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
@@ -312,10 +313,9 @@ private theorem condEPPRG_real_threshold_accept_le
     have hKt := hbound₀ (c, List.ofFn x) (by
       rw [htrunc_eq, List.length_ofFn]
       exact (hp₀_mono (by omega)).trans ht_p₀)
-    rw [htrunc_eq] at hKt
-    exact (((timeBoundedNat_le_iff (timeBounded_ne_top
-      (by simpa [List.length_ofFn] using ht_ge_m))).mpr hKt).trans
-      ((Nat.add_le_add_right hlen_enc _).trans_eq (Nat.add_assoc _ _ _))).trans_lt hKt_low
+    exact (htrunc_eq ▸ hKt).trans_lt (by
+      exact_mod_cast
+        ((Nat.add_le_add_right hlen_enc c_sim).trans_eq (Nat.add_assoc _ _ _)).trans_lt hKt_low)
   rw [hreal_eq]
   exact generator_threshold_accept_le hm_pos hB3 hent_pG k g_err hlow (fun y => ProbComp.eval (H y))
 
@@ -396,10 +396,11 @@ uniform strict PPT heuristics. -/
 theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 2 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
         MildlyHardOnAverageToOneSidedApprox
-          (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) := by
+          (fun n => d * (Nat.log 2 n + 1))
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) := by
   obtain ⟨hG_poly, hG_len, E, hE, hG_sec, hG_ent⟩ := hG
   obtain ⟨p₀, c_sim, hp₀_ge, hp₀_mono, hbound₀⟩ :=
     exists_timeBounded_of_computableInPolyTime (computableInPolyTime_truncGen hG_poly)
@@ -423,8 +424,9 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
       m = n + γ * Nat.log 2 n - c.val →
       (((BitString.uniformList m).bind fun x =>
         (ProbComp.eval (H x)).map fun v =>
-          decide (timeBoundedNat t x - d * (Nat.log 2 m + 1) ≤ v ∧
-            v ≤ timeBoundedNat t x)) true).toReal ≤
+          decide (timeBoundedNat t x (timeBounded_ne_top ((hpG_ge _).trans (ht _))) -
+              d * (Nat.log 2 m + 1) ≤ v ∧
+            v ≤ timeBoundedNat t x (timeBounded_ne_top ((hpG_ge _).trans (ht _))))) true).toReal ≤
         1 - 1 / ((q.eval m : ℕ) : ℝ) := by
     filter_upwards [hall_sec, hG_ent,
       eventually_ge_atTop (4 * (γ + 1) + 4),
@@ -443,18 +445,32 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
       simp only [thresholdDistinguisher, thresholdValue, ProbComp.eval_map, ← hm_def,
         ← BitString.uniformList_take hm_le_m₀, PMF.bind_map]
       rfl
-    have ht_ge_m : m + 1 ≤ t m := (hpG_ge m).trans (ht m)
-    have hclaim1 := uniformList_threshold_accept_ge ht_ge_m (2 * Nat.log 2 n + 3)
+    have hclaim1 := uniformList_threshold_accept_ge t m (2 * Nat.log 2 n + 3)
       (d * (Nat.log 2 m + 1)) (fun y => ProbComp.eval (H y))
     have hclaim2 := condEPPRG_real_threshold_accept_le hG_len hp₀_mono hbound₀
-      (by simpa [hpG_eval] using ht m) ht_ge_m (E n) (hE n) hn_ent hlog_bound hc_le hm_def
+      (by simpa [hpG_eval] using ht m) (E n) (hE n) hn_ent hlog_bound hc_le hm_def
       hm_le_m₀ (by omega) hKt_low H
+    have happrox_eq :
+        ((BitString.uniformList m).bind fun x =>
+          (ProbComp.eval (H x)).map fun v =>
+            decide (timeBoundedNat t x (timeBounded_ne_top ((hpG_ge _).trans (ht _))) -
+                d * (Nat.log 2 m + 1) ≤ v ∧
+              v ≤ timeBoundedNat t x (timeBounded_ne_top ((hpG_ge _).trans (ht _))))) =
+        (BitString.uniformList m).bind fun x =>
+          (ProbComp.eval (H x)).map fun v =>
+            decide (timeBounded t x ≤ (v + d * (Nat.log 2 m + 1) : ℕ) ∧
+              (v : ℕ∞) ≤ timeBounded t x) := by
+      refine congrArg (BitString.uniformList m).bind (funext fun x =>
+        congrArg (ProbComp.eval (H x)).map (funext fun v => decide_eq_decide.mpr ?_))
+      have hne := timeBounded_ne_top ((hpG_ge x.length).trans (ht x.length))
+      rw [← natCast_timeBoundedNat hne, ENat.natCast_le_natCast, ENat.natCast_le_natCast]
+      omega
     have hadv := hn_sec c
     simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
       PMF.monad_bind_eq_bind] at hadv
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
       hideal_eq, abs_sub_comm] at hadv
-    rw [hq_eval]
+    rw [hq_eval, happrox_eq]
     exact oneSided_succ_le_of_threshold_bounds hm4 (by omega) hm_ge_n hm_le_nsq (by omega)
       (toReal_apply_le_one _ _)
       hclaim1 hclaim2 ((le_abs_self _).trans hadv)
@@ -468,9 +484,10 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_
 theorem CondEPPRG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 2 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverageToOneSidedApprox (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverageToOneSidedApprox (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ :=
     hG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ d hγ
   ⟨pG, hpG, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
@@ -486,10 +503,11 @@ uniform strict PPT heuristics. -/
 theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
         MildlyHardOnAverageToApprox
-          (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) := by
+          (fun n => d * (Nat.log 2 n + 1))
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) := by
   obtain ⟨pG, hpG, h⟩ :=
     hG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ (2 * d) (by omega)
   refine ⟨pG, hpG, fun ht => MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverageToApprox
@@ -503,9 +521,10 @@ Symmetric $(d \lceil \log_2 n \rceil)$-approximation corollary of
 theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n) (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ := hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d hγ
   ⟨pG, hpG, fun ht =>
     (h ht).mono fun n => Nat.mul_le_mul_left d (nat_clog_two_le_log_two_succ n)⟩
@@ -517,9 +536,10 @@ Symmetric $(d \lfloor \log_2 n \rfloor)$-approximation corollary of
 theorem CondEPPRG.exists_mildlyHardOnAverageToApprox_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ := hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d hγ
   ⟨pG, hpG, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
 
@@ -529,9 +549,10 @@ polynomial-threshold form)
 theorem CondEPPRG.exists_mildlyHardOnAverage_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (hγ : 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverage (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverage
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ :=
     hG.exists_mildlyHardOnAverageToOneSidedApprox_timeBoundedNat_log_succ 0 (by omega)
   ⟨pG, hpG, fun ht => (h ht).mildlyHardOnAverage⟩
@@ -541,9 +562,10 @@ theorem CondEPPRG.exists_mildlyHardOnAverage_timeBoundedNat
 theorem CondEPPRG.exists_mildlyHardOnAverageToApproxDet_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (d : ℕ) (hγ : 4 * d + 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverageToApproxDet (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverageToApproxDet (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ := hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat d hγ
   ⟨pG, hpG, fun ht => (h ht).mildlyHardOnAverageToApproxDet⟩
 
@@ -552,9 +574,10 @@ theorem CondEPPRG.exists_mildlyHardOnAverageToApproxDet_timeBoundedNat
 theorem CondEPPRG.exists_mildlyHardOnAverageDet_timeBoundedNat
     {G : List Bool → List Bool} {γ α : ℕ} (hγ : 3 ≤ γ)
     (hG : CondEPPRG G (fun n => 1 / (n : ℝ) ^ 2) γ α) :
-    ∃ pG : Polynomial ℕ, (∀ n, n + 1 ≤ pG.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, pG.eval n ≤ t n) →
-        MildlyHardOnAverageDet (timeBoundedNat t) :=
+    ∃ pG : Polynomial ℕ, ∃ hpG : ∀ n, n + 1 ≤ pG.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, pG.eval n ≤ t n),
+        MildlyHardOnAverageDet
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hpG _).trans (ht _)))) :=
   let ⟨pG, hpG, h⟩ := hG.exists_mildlyHardOnAverage_timeBoundedNat hγ
   ⟨pG, hpG, fun ht => (h ht).mildlyHardOnAverageDet⟩
 
@@ -583,10 +606,11 @@ $d (\lfloor \log_2 n \rfloor + 1)$ (`d * (Nat.log 2 n + 1)`) against uniform str
 heuristics. -/
 theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ
     {f : List Bool → List Bool} (hf : OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
         MildlyHardOnAverageToApprox
-          (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) :=
+          (fun n => d * (Nat.log 2 n + 1))
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, _, hG⟩ := hf.exists_condEPPRG 2 (4 * d + 3)
   hG.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d le_rfl
 
@@ -598,9 +622,10 @@ $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n)
 $d \lceil \log_2 n \rceil$ (`d * Nat.clog 2 n`) against uniform strict PPT heuristics. -/
 theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog
     {f : List Bool → List Bool} (hf : OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n) (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
   ⟨p, hp, fun ht =>
     (h ht).mono fun n => Nat.mul_le_mul_left d (nat_clog_two_le_log_two_succ n)⟩
@@ -613,9 +638,10 @@ $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n)
 $d \lfloor \log_2 n \rfloor$ (`d * Nat.log 2 n`) against uniform strict PPT heuristics. -/
 theorem OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat
     {f : List Bool → List Bool} (hf : OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
   ⟨p, hp, fun ht => (h ht).mono fun _ => Nat.mul_le_mul_left d (Nat.le_succ _)⟩
 
@@ -629,14 +655,15 @@ $$\Pr_{x \leftarrow \{0, 1\}^n, v \leftarrow \mathcal{H}(x)}[|(v : \mathbb{R}) -
   d \log_2 n] \le 1 - \frac{1}{q(n)}.$$ -/
 theorem OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat
     {f : List Bool → List Bool} (hf : OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
         ∃ q : Polynomial ℕ, (∀ n, 0 < q.eval n) ∧
           ∀ H : List Bool → ProbComp ℕ, IsPPTOn encBits encNat H →
             ∀ᶠ n in atTop,
               (((BitString.uniformList n).bind fun x =>
                 (ProbComp.eval (H x)).map fun v : ℕ =>
-                  decide (|(v : ℝ) - (timeBoundedNat t x : ℝ)| ≤
+                  decide (|(v : ℝ) -
+                    (timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _))) : ℝ)| ≤
                     (d : ℝ) * Real.logb 2 (n : ℝ))) true).toReal ≤
                 1 - 1 / ((q.eval n : ℕ) : ℝ) :=
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
@@ -649,9 +676,10 @@ $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$, `timeBoundedNat
 on average against uniform strict PPT heuristics. -/
 theorem OneWay.exists_mildlyHardOnAverage_timeBoundedNat
     {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverage (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverage
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, _, hG⟩ := hf.exists_condEPPRG 2 3
   hG.exists_mildlyHardOnAverage_timeBoundedNat le_rfl
 
@@ -659,9 +687,10 @@ theorem OneWay.exists_mildlyHardOnAverage_timeBoundedNat
 `OneWay.exists_mildlyHardOnAverageToApprox_timeBoundedNat`. -/
 theorem OneWay.exists_mildlyHardOnAverageToApproxDet_timeBoundedNat
     {f : List Bool → List Bool} (hf : OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageToApproxDet (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageToApproxDet (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat d
   ⟨p, hp, fun ht => (h ht).mildlyHardOnAverageToApproxDet⟩
 
@@ -669,9 +698,10 @@ theorem OneWay.exists_mildlyHardOnAverageToApproxDet_timeBoundedNat
 `OneWay.exists_mildlyHardOnAverage_timeBoundedNat`. -/
 theorem OneWay.exists_mildlyHardOnAverageDet_timeBoundedNat
     {f : List Bool → List Bool} (hf : OneWay f) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageDet (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageDet
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨p, hp, h⟩ := hf.exists_mildlyHardOnAverage_timeBoundedNat
   ⟨p, hp, fun ht => (h ht).mildlyHardOnAverageDet⟩
 
@@ -694,10 +724,11 @@ $d (\lfloor \log_2 n \rfloor + 1)$ (`d * (Nat.log 2 n + 1)`) against uniform str
 heuristics. -/
 theorem exists_mildlyHardOnAverageToApprox_log_succ_of_exists_oneWay
     (h : ∃ f : List Bool → List Bool, OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
         MildlyHardOnAverageToApprox
-          (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t) :=
+          (fun n => d * (Nat.log 2 n + 1))
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_log_succ d
 
@@ -709,9 +740,10 @@ $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n)
 $d \lceil \log_2 n \rceil$ (`d * Nat.clog 2 n`) against uniform strict PPT heuristics. -/
 theorem exists_mildlyHardOnAverageToApprox_clog_of_exists_oneWay
     (h : ∃ f : List Bool → List Bool, OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n) (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat_clog d
 
@@ -723,9 +755,10 @@ $p \in \mathbb{N}[X]$ with $p(n) \ge n + 1$ such that for every time bound $t(n)
 $d \lfloor \log_2 n \rfloor$ (`d * Nat.log 2 n`) against uniform strict PPT heuristics. -/
 theorem exists_mildlyHardOnAverageToApprox_of_exists_oneWay
     (h : ∃ f : List Bool → List Bool, OneWay f) (d : ℕ) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n) (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n)
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverageToApprox_timeBoundedNat d
 
@@ -736,9 +769,10 @@ $p(n) \ge n + 1$ such that for every time bound $t(n) \ge p(n)$, `timeBoundedNat
 on average against uniform strict PPT heuristics. -/
 theorem exists_mildlyHardOnAverage_of_exists_oneWay
     (h : ∃ f : List Bool → List Bool, OneWay f) :
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-        MildlyHardOnAverage (timeBoundedNat t) :=
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+        MildlyHardOnAverage
+          (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _)))) :=
   let ⟨_, hf⟩ := h
   hf.exists_mildlyHardOnAverage_timeBoundedNat
 
@@ -753,8 +787,9 @@ $K^t$ via `timeBoundedNat_le_length_add`, where the source writes $t(n) > 0$) su
 heuristics (`MildlyHardOnAverage`). -/
 theorem exists_oneWay_iff_exists_mildlyHardOnAverage_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
-      (∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-        MildlyHardOnAverage (timeBoundedNat fun n => p.eval n)) :=
+      (∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+        MildlyHardOnAverage fun x =>
+          timeBoundedNat (fun n => p.eval n) x (timeBounded_ne_top (hp x.length))) :=
   ⟨fun h =>
     let ⟨p, hp, hhard⟩ := exists_mildlyHardOnAverage_of_exists_oneWay h
     ⟨p, hp, hhard fun _ => le_rfl⟩,
@@ -780,9 +815,10 @@ $p(n) \ge n + 1$ for all $n$ such that for every time bound $t(n) \ge p(n)$, `ti
 is mildly hard on average against uniform strict PPT heuristics (`MildlyHardOnAverage`). -/
 theorem exists_oneWay_iff_exists_forall_mildlyHardOnAverage_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
-      (∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-        ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-          MildlyHardOnAverage (timeBoundedNat t)) :=
+      (∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+        ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+          MildlyHardOnAverage
+            (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _))))) :=
   ⟨exists_mildlyHardOnAverage_of_exists_oneWay, fun ⟨p, hp, hhard⟩ =>
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat ⟨p, hp, hhard fun _ => le_rfl⟩⟩
 
@@ -796,10 +832,11 @@ $d (\lfloor \log_2 n \rfloor + 1)$ (`d * (Nat.log 2 n + 1)`) against uniform str
 (`MildlyHardOnAverageToApprox`). -/
 theorem exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_log_succ_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
-      (∀ d : ℕ, ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-        ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
+      (∀ d : ℕ, ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+        ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
           MildlyHardOnAverageToApprox
-            (fun n => d * (Nat.log 2 n + 1)) (timeBoundedNat t)) :=
+            (fun n => d * (Nat.log 2 n + 1))
+            (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _))))) :=
   ⟨exists_mildlyHardOnAverageToApprox_log_succ_of_exists_oneWay, fun h =>
     let ⟨p, hp, hhard⟩ := h 0
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
@@ -815,9 +852,10 @@ $d \lceil \log_2 n \rceil$ (`d * Nat.clog 2 n`) against uniform strict PPT heuri
 (`MildlyHardOnAverageToApprox`). -/
 theorem exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_clog_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
-      (∀ d : ℕ, ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-        ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-          MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n) (timeBoundedNat t)) :=
+      (∀ d : ℕ, ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+        ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+          MildlyHardOnAverageToApprox (fun n => d * Nat.clog 2 n)
+            (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _))))) :=
   ⟨exists_mildlyHardOnAverageToApprox_clog_of_exists_oneWay, fun h =>
     let ⟨p, hp, hhard⟩ := h 0
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat
@@ -833,9 +871,10 @@ $d \lfloor \log_2 n \rfloor$ (`d * Nat.log 2 n`) against uniform strict PPT heur
 (`MildlyHardOnAverageToApprox`). -/
 theorem exists_oneWay_iff_forall_exists_mildlyHardOnAverageToApprox_timeBoundedNat :
     (∃ f : List Bool → List Bool, OneWay f) ↔
-      (∀ d : ℕ, ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-        ∀ {t : ℕ → ℕ}, (∀ n, p.eval n ≤ t n) →
-          MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n) (timeBoundedNat t)) :=
+      (∀ d : ℕ, ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+        ∀ {t : ℕ → ℕ} (ht : ∀ n, p.eval n ≤ t n),
+          MildlyHardOnAverageToApprox (fun n => d * Nat.log 2 n)
+            (fun x => timeBoundedNat t x (timeBounded_ne_top ((hp _).trans (ht _))))) :=
   ⟨exists_mildlyHardOnAverageToApprox_of_exists_oneWay, fun h =>
     let ⟨p, hp, hhard⟩ := h 0
     exists_oneWay_of_exists_mildlyHardOnAverage_timeBoundedNat

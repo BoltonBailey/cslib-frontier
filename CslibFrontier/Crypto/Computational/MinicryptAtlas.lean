@@ -166,8 +166,10 @@ abbrev minicryptCharacterizations : List Prop :=
     ∃ (g : List Bool → List Bool) (ℓ : ℕ → ℕ), PseudorandomGenerator g ℓ,
     ∃ F : List Bool → List Bool → List Bool, PseudorandomFunction F,
     ∃ S : SignatureScheme, S.OneTimeEUFCMA,
-    ∃ p : Polynomial ℕ, (∀ n, n + 1 ≤ p.eval n) ∧
-      Complexity.MildlyHardOnAverage (Kolmogorov.timeBoundedNat fun n => p.eval n) ]
+    ∃ p : Polynomial ℕ, ∃ hp : ∀ n, n + 1 ≤ p.eval n,
+      Complexity.MildlyHardOnAverage fun x =>
+        Kolmogorov.timeBoundedNat (fun n => p.eval n) x
+          (Kolmogorov.timeBounded_ne_top (hp x.length)) ]
 
 /-- **Six-way equivalence of uniform Minicrypt**: weak one-way functions ([LiuPass2020], §2.1,
 Theorem 2.3; historical attribution [Yao1982], [Goldreich2001]), strong one-way functions

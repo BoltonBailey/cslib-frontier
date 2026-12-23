@@ -6,7 +6,6 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG
 import CslibFrontier.Crypto.Computational.OneWay.LiuPass
 
 /-! Concrete regularity-bucket and converse-preimage witnesses for Liu–Pass. -/
@@ -35,9 +34,15 @@ example :
     ∃ x : List Bool,
       x.length = LiuPassConverse.inputSchedule 3 ∧
       LiuPassConverse.liuPassCore (fun n => n + 1) 3 x =
-        LiuPassConverse.targetImage (timeBoundedNat (fun n => n + 1) [true, false, true])
+        LiuPassConverse.targetImage
+          (timeBoundedNat (fun n => n + 1) [true, false, true] (timeBounded_ne_top le_rfl))
           [true, false, true] :=
   LiuPassConverse.exists_liuPassCore_eq_targetImage_timeBoundedNat
     (t := fun n => n + 1) (fun _ => le_rfl) (y := [true, false, true]) rfl
+
+/-- Infeasible step budget boundary witness: at `t = 0`, `timeBounded (fun _ => 0) x = ⊤` for every
+string `x`, so `timeBoundedNat` cannot be invoked at `t = 0`. -/
+example (x : List Bool) : timeBounded (fun _ => 0) x = ⊤ := by
+  simp [timeBounded_eq_timeBoundedAt]
 
 end Cslib.Crypto.LiuPassTests

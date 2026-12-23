@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
@@ -32,7 +30,8 @@ concrete game framework (`Cslib.Crypto.Game.SuccWithin`,
 
 * `Cslib.Crypto.kolmogorovExactGame`, `Cslib.Crypto.kolmogorovOneSidedGame`,
   `Cslib.Crypto.kolmogorovApproxGame`: concrete `Game` formulations of exact and `g`-approximate
-  average-case `timeBoundedNat t` prediction over `x ← BitString.uniformList n`.
+  average-case `ℕ∞`-valued `timeBounded t` prediction over `x ← BitString.uniformList n` (so
+  infeasible step budgets `⊤` never match any finite output `v : ℕ`).
 * `Cslib.Crypto.liuPassInverterHeuristic`: seeded `K^t` search heuristic invoking
   `LiuPassConverse.heuristicCand` from a deterministic inverter evaluator.
 * `Cslib.Crypto.kolmogorovThresholdGame`: threshold distinguisher testing `threshold ≤ v` for
@@ -97,28 +96,29 @@ open scoped NNReal ENNReal
 
 /-! ### Concrete `K^t` prediction and approximation games -/
 
-/-- Concrete exact `timeBoundedNat t` prediction game over `x ← {0, 1}^n`. -/
+/-- Concrete exact `timeBounded t` prediction game over `x ← {0, 1}^n`: checks
+`(v : ℕ∞) = timeBounded t x`, so infeasible step budgets (`⊤`) never match any `v : ℕ`. -/
 @[expose] noncomputable def kolmogorovExactGame (t : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
     (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
-  return decide (v = timeBoundedNat t x)
+  return decide ((v : ℕ∞) = timeBounded t x)
 
-/-- Concrete one-sided `g`-approximation game `timeBoundedNat t x - g n ≤ v ≤ timeBoundedNat t x`
-over `x ← {0, 1}^n`. -/
+/-- Concrete one-sided `g`-approximation game `timeBounded t x ≤ v + g n ∧ v ≤ timeBounded t x`
+in `ℕ∞` over `x ← {0, 1}^n` (so infeasible budgets `⊤` never match). -/
 @[expose] noncomputable def kolmogorovOneSidedGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
     (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
-  return decide (timeBoundedNat t x - g n ≤ v ∧ v ≤ timeBoundedNat t x)
+  return decide (timeBounded t x ≤ (v + g n : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t x)
 
-/-- Concrete symmetric `g`-approximation game `Nat.dist v (timeBoundedNat t x) ≤ g n` over
-`x ← {0, 1}^n`. -/
+/-- Concrete symmetric `g`-approximation game `timeBounded t x ≤ v + g n ∧
+v ≤ timeBounded t x + g n` in `ℕ∞` over `x ← {0, 1}^n` (so infeasible budgets `⊤` never match). -/
 @[expose] noncomputable def kolmogorovApproxGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
     (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
-  return decide (Nat.dist v (timeBoundedNat t x) ≤ g n)
+  return decide (timeBounded t x ≤ (v + g n : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t x + g n)
 
 /-- Every exact hit lies in the one-sided `g`-approximation window. -/
 theorem kolmogorovExact_succ_le_oneSided (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ) (n : ℕ) :
@@ -126,8 +126,11 @@ theorem kolmogorovExact_succ_le_oneSided (t g : ℕ → ℕ) (H : List Bool → 
       Game.succProbability (kolmogorovOneSidedGame t g H n) := by
   refine Game.succProbability_mono ?_
   simp only [kolmogorovExactGame, kolmogorovOneSidedGame, pmf_norm]
-  exact PMF.bind_apply_mono_on_support _ true fun x _ =>
-    PMF.map_true_mono _ fun v _ hv => by simp only [decide_eq_true_eq] at hv ⊢; omega
+  refine PMF.bind_apply_mono_on_support _ true fun x _ =>
+    PMF.map_true_mono _ fun v _ hv => ?_
+  simp only [decide_eq_true_eq] at hv ⊢
+  rw [← hv]
+  exact ⟨ENat.natCast_le_natCast.mpr (Nat.le_add_right v (g n)), le_rfl⟩
 
 /-- One-sided underestimation accuracy is bounded above by symmetric `g`-approximation accuracy. -/
 theorem kolmogorovOneSided_succ_le_approx (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ) (n : ℕ) :
@@ -135,11 +138,49 @@ theorem kolmogorovOneSided_succ_le_approx (t g : ℕ → ℕ) (H : List Bool →
       Game.succProbability (kolmogorovApproxGame t g H n) := by
   refine Game.succProbability_mono ?_
   simp only [kolmogorovOneSidedGame, kolmogorovApproxGame, pmf_norm]
-  exact PMF.bind_apply_mono_on_support _ true fun x _ =>
-    PMF.map_true_mono _ fun v _ hv => by
-      unfold Nat.dist
-      simp only [decide_eq_true_eq] at hv ⊢
-      omega
+  refine PMF.bind_apply_mono_on_support _ true fun x _ =>
+    PMF.map_true_mono _ fun v _ hv => ?_
+  simp only [decide_eq_true_eq] at hv ⊢
+  exact ⟨hv.1, hv.2.trans le_self_add⟩
+
+/-- At an infeasible zero step budget `t n = 0`, `timeBounded t x = ⊤` for every `n`-bit string `x`,
+so every heuristic `H` has success probability `0` in `kolmogorovApproxGame` (and therefore also in
+`kolmogorovOneSidedGame` and `kolmogorovExactGame`). -/
+theorem succProbability_kolmogorovApprox_zeroTime_eq_zero {t g : ℕ → ℕ} {n : ℕ}
+    (ht0 : t n = 0) (H : List Bool → ProbComp ℕ) :
+    Game.succProbability (kolmogorovApproxGame t g H n) = 0 := by
+  have hzero : kolmogorovApproxGame t g H n true = 0 := by
+    simp only [kolmogorovApproxGame, pmf_norm, PMF.bind_apply, tsum_eq_zero_iff]
+    intro x
+    by_cases hx : x ∈ (BitString.uniformList n).support
+    · have hlen := BitString.length_of_mem_support_uniformList hx
+      have htop : timeBoundedAt (t x.length) x = ⊤ := by
+        rw [hlen, ht0, timeBoundedAt_zero]
+      simp only [PMF.pure_apply, timeBounded_eq_timeBoundedAt, htop, top_le_iff,
+        ENat.natCast_ne_top, false_and, decide_false, Bool.true_eq_false, ↓reduceIte,
+        mul_zero, tsum_zero]
+    · rw [PMF.mem_support_iff, not_not] at hx
+      rw [hx, zero_mul]
+  rw [← NNReal.coe_inj, Game.coe_succProbability, hzero]
+  simp
+
+/-- At `t n = 0`, every heuristic has success probability `0` in `kolmogorovOneSidedGame`. -/
+theorem succProbability_kolmogorovOneSided_zeroTime_eq_zero {t g : ℕ → ℕ} {n : ℕ}
+    (ht0 : t n = 0) (H : List Bool → ProbComp ℕ) :
+    Game.succProbability (kolmogorovOneSidedGame t g H n) = 0 :=
+  le_antisymm
+    ((kolmogorovOneSided_succ_le_approx t g H n).trans_eq
+      (succProbability_kolmogorovApprox_zeroTime_eq_zero ht0 H))
+    zero_le
+
+/-- At `t n = 0`, every heuristic has success probability `0` in `kolmogorovExactGame`. -/
+theorem succProbability_kolmogorovExact_zeroTime_eq_zero {t : ℕ → ℕ} {n : ℕ}
+    (ht0 : t n = 0) (H : List Bool → ProbComp ℕ) :
+    Game.succProbability (kolmogorovExactGame t H n) = 0 :=
+  le_antisymm
+    ((kolmogorovExact_succ_le_oneSided t (fun _ => 0) H n).trans_eq
+      (succProbability_kolmogorovOneSided_zeroTime_eq_zero ht0 H))
+    zero_le
 
 /-! ### Concrete Liu–Pass Theorem 4.1 (`K^t` -> `liuPassCore` OWF inversion) -/
 
@@ -156,7 +197,7 @@ private theorem kolmogorovExact_liuPassInverterHeuristic_false_eq {t coins : ℕ
     kolmogorovExactGame t (liuPassInverterHeuristic t coins evalA) n false =
       ((BitString.uniformList n).bind fun y =>
         (BitString.uniformList (coins n)).map fun c =>
-          decide (heuristicCand t evalA y c = timeBoundedNat t y)) false := by
+          decide ((heuristicCand t evalA y c : ℕ∞) = timeBounded t y)) false := by
   rw [kolmogorovExactGame]
   congr 1
   refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
@@ -263,10 +304,11 @@ private theorem mildlyHardOnAverageWith_of_game_succWithin {HRes : Type*}
   change (Game.succProbability _ : ℝ) ≤ _
   exact (NNReal.coe_le_coe.mpr (hK n (r n) H hw)).trans hb
 
-/-- Shared concrete-to-asymptotic recovery of `MildlyHardOnAverage (timeBoundedNat t)` from
+/-- Shared concrete-to-asymptotic recovery of guarded `MildlyHardOnAverage` from
 resource-dependent `Game.SuccWithin` hardness of `kolmogorovExactGame t` along `PolyResource`
 schedules (`Game.IndistinguishableWithin.indistinguishable` pattern). -/
 theorem mildlyHardOnAverage_of_kolmogorovExact_succWithin {HRes : Type*} {t : ℕ → ℕ}
+    (ht : ∀ n, n + 1 ≤ t n)
     {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
     {ε : ℕ → HRes → ℝ≥0} (PolyResource : (ℕ → HRes) → Prop)
     (hK : Game.SuccWithin (kolmogorovExactGame t) WithinH ε)
@@ -275,20 +317,31 @@ theorem mildlyHardOnAverage_of_kolmogorovExact_succWithin {HRes : Type*} {t : �
       ∃ r : ℕ → HRes, PolyResource r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
     (hbound : ∀ r : ℕ → HRes, PolyResource r →
       ∀ᶠ n in Filter.atTop, (ε n (r n) : ℝ) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ)) :
-    MildlyHardOnAverage (timeBoundedNat t) :=
+    MildlyHardOnAverage fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length)) :=
   mildlyHardOnAverageWith_of_game_succWithin PolyResource
     (fun n r H hw => by
       have hk := hK n r H hw
-      simp only [kolmogorovExactGame, pmf_norm] at hk ⊢
+      have heq : kolmogorovExactGame t H n = (BitString.uniformList n).bind fun x =>
+          (ProbComp.eval (H x)).map fun v =>
+            decide (v = timeBoundedNat t x (timeBounded_ne_top (ht x.length))) := by
+        simp only [kolmogorovExactGame, pmf_norm, PMF.map]
+        refine PMF.bind_congr_on_support _ _ _ fun x _ =>
+          congrArg (ProbComp.eval (H x)).bind (funext fun v => ?_)
+        congr 1
+        refine decide_eq_decide.mpr ?_
+        have hne := timeBounded_ne_top (ht x.length)
+        rw [← natCast_timeBoundedNat hne, ENat.natCast_inj]
+      rw [heq] at hk
       exact hk)
     hp_pos hsched hbound
 
-/-- Shared concrete-to-asymptotic recovery of `MildlyHardOnAverageToOneSidedApprox g
-(timeBoundedNat t)` from `Game.SuccWithin` hardness of `kolmogorovOneSidedGame t g` for an
-arbitrary approximation window `g : ℕ → ℕ`. Callers recover `MildlyHardOnAverage (timeBoundedNat t)`
-directly via `MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverage`. -/
+/-- Shared concrete-to-asymptotic recovery of guarded `MildlyHardOnAverageToOneSidedApprox g`
+from `Game.SuccWithin` hardness of `kolmogorovOneSidedGame t g` for an arbitrary approximation
+window `g : ℕ → ℕ`. Callers recover `MildlyHardOnAverage` directly via
+`MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverage`. -/
 theorem mildlyHardOnAverageToOneSidedApprox_of_kolmogorovOneSided_succWithin {HRes : Type*}
-    {t g : ℕ → ℕ} {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
+    {t g : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
+    {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
     {ε : ℕ → HRes → ℝ≥0} (PolyResource : (ℕ → HRes) → Prop)
     (hK : Game.SuccWithin (kolmogorovOneSidedGame t g) WithinH ε)
     {p : Polynomial ℕ} (hp_pos : ∀ n, 0 < p.eval n)
@@ -296,11 +349,24 @@ theorem mildlyHardOnAverageToOneSidedApprox_of_kolmogorovOneSided_succWithin {HR
       ∃ r : ℕ → HRes, PolyResource r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
     (hbound : ∀ r : ℕ → HRes, PolyResource r →
       ∀ᶠ n in Filter.atTop, (ε n (r n) : ℝ) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ)) :
-    MildlyHardOnAverageToOneSidedApprox g (timeBoundedNat t) :=
+    MildlyHardOnAverageToOneSidedApprox g
+      fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length)) :=
   mildlyHardOnAverageWith_of_game_succWithin PolyResource
     (fun n r H hw => by
       have hk := hK n r H hw
-      simp only [kolmogorovOneSidedGame, pmf_norm] at hk ⊢
+      have heq : kolmogorovOneSidedGame t g H n = (BitString.uniformList n).bind fun x =>
+          (ProbComp.eval (H x)).map fun v =>
+            decide (timeBoundedNat t x (timeBounded_ne_top (ht x.length)) - g n ≤ v ∧
+              v ≤ timeBoundedNat t x (timeBounded_ne_top (ht x.length))) := by
+        simp only [kolmogorovOneSidedGame, pmf_norm, PMF.map]
+        refine PMF.bind_congr_on_support _ _ _ fun x _ =>
+          congrArg (ProbComp.eval (H x)).bind (funext fun v => ?_)
+        congr 1
+        refine decide_eq_decide.mpr ?_
+        have hne := timeBounded_ne_top (ht x.length)
+        rw [← natCast_timeBoundedNat hne, ENat.natCast_le_natCast, ENat.natCast_le_natCast]
+        omega
+      rw [heq] at hk
       exact hk)
     hp_pos hsched hbound
 
@@ -314,12 +380,12 @@ theorem mildlyHardOnAverageToOneSidedApprox_of_kolmogorovOneSided_succWithin {HR
   let v ← ProbComp.eval (H y)
   return decide (threshold ≤ v)
 
-/-- Pointwise concrete Theorem 5.2 generator-transfer inequality (without redundant `1 ≤ m`,
-derived from `(pG n).support` + `hlow`). -/
+/-- Pointwise concrete Theorem 5.2 generator-transfer inequality (without redundant `1 ≤ m` or
+`m + 1 ≤ t m`, both derived directly from `pG.support` and `hlow` on `ℕ∞`-valued `timeBounded`). -/
 theorem succProbability_kolmogorovOneSided_le_of_generator {t : ℕ → ℕ} {m : ℕ}
-    (ht : m + 1 ≤ t m) {pG : PMF (BitString m)} {B : ℝ}
+    {pG : PMF (BitString m)} {B : ℝ}
     (hB3 : 3 ≤ B) (hent : B ≤ PMF.entropy pG) (k g_err : ℕ)
-    (hlow : ∀ x ∈ pG.support, timeBoundedNat t (List.ofFn x) < m - k - g_err)
+    (hlow : ∀ x ∈ pG.support, timeBounded t (List.ofFn x) < ((m - k - g_err : ℕ) : ℕ∞))
     (H : List Bool → ProbComp ℕ) {εPRG : ℝ}
     (hadv : (Game.advantage
       (kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err))
@@ -330,16 +396,20 @@ theorem succProbability_kolmogorovOneSided_le_of_generator {t : ℕ → ℕ} {m 
   have hm : 1 ≤ m := by
     obtain ⟨x, hx⟩ := pG.support_nonempty
     have hlt := hlow x hx
-    omega
+    by_contra h0
+    have hm0 : m = 0 := by omega
+    subst hm0
+    simp at hlt
   let p_succ := (kolmogorovOneSidedGame t (fun _ => g_err) H m true).toReal
-  have hc1 := uniformList_threshold_accept_ge ht k g_err (fun y => ProbComp.eval (H y))
+  have hc1 := uniformList_threshold_accept_ge t m k g_err (fun y => ProbComp.eval (H y))
   have hc2 := generator_threshold_accept_le hm hB3 hent k g_err hlow (fun y => ProbComp.eval (H y))
   have hadv' := (Game.sub_le_coe_advantage_of_le
     (g₁ := kolmogorovThresholdGame H (BitString.uniformList m) (m - k - g_err))
     (g₂ := kolmogorovThresholdGame H (pG.map List.ofFn) (m - k - g_err)) le_rfl le_rfl).trans
     (Game.advantage_comm _ _ ▸ hadv)
   have hp1 : (((BitString.uniformList m).bind fun y => (ProbComp.eval (H y)).map fun v =>
-      decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal = p_succ :=
+      decide (timeBounded t y ≤ (v + g_err : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t y)) true).toReal =
+      p_succ :=
     rfl
   rw [hp1] at hc1 hc2
   simp only [Game.coe_succProbability, kolmogorovThresholdGame, PMF.monad_bind_eq_bind,
@@ -363,9 +433,9 @@ theorem kolmogorovOneSided_succWithin_of_generator_within {HRes PRGRes : Type*} 
     {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
     {WithinPRG : ℕ → PRGRes → (ℕ → List Bool → ProbComp Bool) → Prop}
     {εPRG : ℕ → PRGRes → ℝ≥0} (mapRes : ℕ → HRes → PRGRes)
-    (ht : ∀ n, m n + 1 ≤ t (m n))
     (hB3 : ∀ n, 3 ≤ B n) (hent : ∀ n, B n ≤ PMF.entropy (pG n))
-    (hlow : ∀ n, ∀ x ∈ (pG n).support, timeBoundedNat t (List.ofFn x) < m n - k n - g_err n)
+    (hlow : ∀ n, ∀ x ∈ (pG n).support,
+      timeBounded t (List.ofFn x) < ((m n - k n - g_err n : ℕ) : ℕ∞))
     (hPRG : Game.IndistinguishableWithin
       (fun D n => (pG n).map List.ofFn |>.bind fun y => ProbComp.eval (D (m n) y))
       (fun D n => (BitString.uniformList (m n)).bind fun y => ProbComp.eval (D (m n) y))
@@ -389,12 +459,12 @@ theorem kolmogorovOneSided_succWithin_of_generator_within {HRes PRGRes : Type*} 
       kolmogorovThresholdGame H (BitString.uniformList (m n)) (m n - k n - g_err n) := by
     simp only [kolmogorovThresholdGame, D, ProbComp.eval_map]; rfl
   rw [heq1, heq2] at hadv
-  have hreal := succProbability_kolmogorovOneSided_le_of_generator (ht n) (hB3 n) (hent n)
+  have hreal := succProbability_kolmogorovOneSided_le_of_generator (hB3 n) (hent n)
     (k n) (g_err n) (hlow n) H hadv
   exact Real.toNNReal_coe.symm.trans_le (Real.toNNReal_mono hreal)
 
 /-- Conditional concrete-generator-to-asymptotic recovery helper step (not the cited Liu–Pass
-Theorem 5.2; tracked under `#4088`, `#5285`): derives `MildlyHardOnAverage (timeBoundedNat t)`
+Theorem 5.2; tracked under `#4088`, `#5285`): derives `MildlyHardOnAverageENat (timeBounded t)`
 along polynomial schedules `PolyH` from eventual clock, entropy, and low-complexity hypotheses
 together with a caller-supplied threshold-distinguisher admissibility witness `hwithin` into
 `WithinPRG`. -/
@@ -408,7 +478,7 @@ theorem mildlyHardOnAverage_of_concrete_generator_within {HRes PRGRes : Type*} {
     (hB3 : ∀ᶠ n in Filter.atTop, 3 ≤ B n)
     (hent : ∀ᶠ n in Filter.atTop, B n ≤ PMF.entropy (pG n))
     (hlow : ∀ᶠ n in Filter.atTop, ∀ x ∈ (pG n).support,
-      timeBoundedNat t (List.ofFn x) < n - k n)
+      timeBounded t (List.ofFn x) < ((n - k n : ℕ) : ℕ∞))
     (hPRG : Game.IndistinguishableWithin
       (fun D n => (pG n).map List.ofFn |>.bind fun y => ProbComp.eval (D n y))
       (fun D n => (BitString.uniformList n).bind fun y => ProbComp.eval (D n y))
@@ -422,12 +492,13 @@ theorem mildlyHardOnAverage_of_concrete_generator_within {HRes PRGRes : Type*} {
         1 / ((Polynomial.eval n p : ℕ) : ℝ) ≤
           (1 / (n : ℝ) - (2 : ℝ) ^ (-(k n : ℝ)) - (εPRG n (mapRes n (r n)) : ℝ)) /
             (1 + (2 : ℝ) ^ ((n : ℝ) - (B n - 3)))) :
-    MildlyHardOnAverage (timeBoundedNat t) := by
+    MildlyHardOnAverageENat (timeBounded t) := by
+  refine ⟨ht.mono fun n htn x hx => timeBounded_ne_top (hx ▸ htn), ?_⟩
   obtain ⟨p, hp_pos, hslack⟩ := hpoly
   refine ⟨p, hp_pos, fun H hH => ?_⟩
   obtain ⟨r, hr_poly, hr_within⟩ := hsched H hH
-  filter_upwards [ht, hB3, hent, hlow, hr_within, hslack r hr_poly] with
-    n htn hBn hentn hlown hwn hsl
+  filter_upwards [hB3, hent, hlow, hr_within, hslack r hr_poly] with
+    n hBn hentn hlown hwn hsl
   let D : ℕ → List Bool → ProbComp Bool :=
     fun len y => (fun v => decide (len - k n ≤ v)) <$> H y
   have hadv := NNReal.coe_le_coe.mpr (hPRG n (mapRes n (r n)) D (hwithin n (r n) H hwn))
@@ -439,12 +510,13 @@ theorem mildlyHardOnAverage_of_concrete_generator_within {HRes PRGRes : Type*} {
       kolmogorovThresholdGame H (BitString.uniformList n) (n - k n - 0) := by
     simp only [kolmogorovThresholdGame, D, ProbComp.eval_map, Nat.sub_zero]; rfl
   rw [heq1, heq2] at hadv
-  have hreal := succProbability_kolmogorovOneSided_le_of_generator htn hBn hentn (k n) 0
+  have hreal := succProbability_kolmogorovOneSided_le_of_generator hBn hentn (k n) 0
     (fun x hx => by simpa only [Nat.sub_zero] using hlown x hx) H hadv
   have hsucc : (((BitString.uniformList n).bind fun x =>
-      (ProbComp.eval (H x)).map fun v => decide (v = timeBoundedNat t x)) true).toReal =
+      (ProbComp.eval (H x)).map fun v : ℕ => decide ((v : ℕ∞) = timeBounded t x)) true).toReal =
       Game.succProbability (kolmogorovExactGame t H n) := by
-    simp [kolmogorovExactGame, Game.coe_succProbability, PMF.monad_bind_eq_bind]
+    rw [Game.coe_succProbability]
+    simp only [kolmogorovExactGame, pmf_norm, PMF.map, Function.comp_def]
   have hexact : (Game.succProbability (kolmogorovExactGame t H n) : ℝ) ≤
       (Game.succProbability (kolmogorovOneSidedGame t (fun _ => 0) H n) : ℝ) :=
     NNReal.coe_le_coe.mpr (kolmogorovExact_succ_le_oneSided t (fun _ => 0) H n)
@@ -467,10 +539,9 @@ theorem succProbability_kolmogorovOneSided_largeWindow_eq_one {t g : ℕ → ℕ
     Game.succProbability_eq_one_iff.mpr ?_
   have hlen := BitString.length_of_mem_support_uniformList hx
   have htx : x.length + 1 ≤ t x.length := hlen ▸ ht
-  have hle := timeBoundedNat_le_length_add htx
-  rw [hlen] at hle
-  have hsub : timeBoundedNat t x - g n = 0 := Nat.sub_eq_zero_of_le (hle.trans hg)
-  simp [hsub]
+  have hle : timeBounded t x ≤ ((g n : ℕ) : ℕ∞) :=
+    (timeBounded_le_length_add htx).trans (ENat.natCast_le_natCast.mpr (hlen.symm ▸ hg))
+  simp only [zero_add, Nat.cast_zero, zero_le, and_true, hle, decide_true]
 
 /-- **One-sided window-boundary refutation:** `kolmogorovOneSidedGame t g` cannot satisfy
 `Game.SuccWithin` below `1` over any `{Within}` admitting `constZeroHeuristic` when

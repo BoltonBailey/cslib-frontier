@@ -33,8 +33,8 @@ follow the full version `arXiv:2009.11514v1` (and ECCC TR20-052).
 
 * `Cslib.Kolmogorov.mildlyHardOnAverageENat_timeBounded_iff`,
   `Cslib.Kolmogorov.mildlyHardOnAverageIOENat_timeBounded_iff`:
-  equivalence between `ℕ∞`-valued `timeBounded t` hardness and `ℕ`-valued `timeBoundedNat t`
-  hardness whenever `∀ n, n + 1 ≤ t n`.
+  equivalence between `ℕ∞`-valued `timeBounded t` hardness and `ℕ`-valued guarded
+  `timeBoundedNat t` hardness whenever `∀ n, n + 1 ≤ t n`.
 * `Cslib.Kolmogorov.exists_timeBounded_generator_le`: for any length-nondecreasing
   polynomial-time generator $G : \{0, 1\}^* \to \{0, 1\}^*$, there exist a polynomial $p_G$ and a
   constant $c$ such that for all $t \ge p_G$ and all $z$, $K^t(G(z)) \le |z| + c$
@@ -43,7 +43,7 @@ follow the full version `arXiv:2009.11514v1` (and ECCC TR20-052).
   `Cslib.Kolmogorov.exists_timeBounded_of_computableInPolyTime`
   (`CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime`), which allows any encoded input
   type.
-* `Cslib.Kolmogorov.sum_uniform_timeBoundedNat_lt_le`: counting bound on the fraction of $n$-bit
+* `Cslib.Kolmogorov.sum_uniform_timeBounded_lt_le`: counting bound on the fraction of $n$-bit
   strings with $K^t(x) < n - k$
   ([Liu and Pass, Proof of Theorem 5.2, Equation (2), §5.2, p. 11 of
   arXiv:2009.11514v1][LiuPass2020]).
@@ -71,21 +71,24 @@ open scoped BigOperators ENNReal
 
 private theorem natCast_eq_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
     (v : ℕ) (x : List Bool) :
-    ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
+    ((v : ℕ∞) = timeBounded t x) ↔
+      (v = timeBoundedNat t x (timeBounded_ne_top (ht x.length))) := by
   rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
 
 /-- Whenever `∀ n, n + 1 ≤ t n`, `MildlyHardOnAverageENat (timeBounded t)` is equivalent to
-`MildlyHardOnAverage (timeBoundedNat t)`. -/
+`MildlyHardOnAverage` of the guarded `ℕ`-valued `timeBoundedNat t`. -/
 theorem mildlyHardOnAverageENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) :
-    MildlyHardOnAverageENat (timeBounded t) ↔ MildlyHardOnAverage (timeBoundedNat t) := by
+    MildlyHardOnAverageENat (timeBounded t) ↔
+      MildlyHardOnAverage (fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length))) := by
   rw [MildlyHardOnAverageENat,
     and_iff_right (.of_forall fun _ x _ => timeBounded_ne_top (ht x.length))]
   simp only [MildlyHardOnAverage, natCast_eq_timeBounded_iff ht]
 
 /-- Whenever `∀ n, n + 1 ≤ t n`, `MildlyHardOnAverageIOENat (timeBounded t)` is equivalent to
-`MildlyHardOnAverageIO (timeBoundedNat t)`. -/
+`MildlyHardOnAverageIO` of the guarded `ℕ`-valued `timeBoundedNat t`. -/
 theorem mildlyHardOnAverageIOENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) :
-    MildlyHardOnAverageIOENat (timeBounded t) ↔ MildlyHardOnAverageIO (timeBoundedNat t) := by
+    MildlyHardOnAverageIOENat (timeBounded t) ↔
+      MildlyHardOnAverageIO (fun x => timeBoundedNat t x (timeBounded_ne_top (ht x.length))) := by
   rw [MildlyHardOnAverageIOENat,
     and_iff_right (.of_forall fun _ x _ => timeBounded_ne_top (ht x.length))]
   simp only [MildlyHardOnAverageIO, natCast_eq_timeBounded_iff ht]
@@ -119,44 +122,43 @@ theorem timeBoundedNat_generator_le {G : List Bool → List Bool} {pG : Polynomi
     (hbound : ∀ {t : ℕ → ℕ}, (∀ m, pG.eval m ≤ t m) → ∀ z : List Bool,
       timeBounded t (G z) ≤ (z.length + c : ℕ))
     {t : ℕ → ℕ} (ht : ∀ m, pG.eval m ≤ t m) (z : List Bool) :
-    timeBoundedNat t (G z) ≤ z.length + c :=
-  (timeBoundedNat_le_iff (timeBounded_ne_top ((hpG _).trans (ht _)))).mpr (hbound ht z)
+    timeBoundedNat t (G z) (timeBounded_ne_top ((hpG _).trans (ht _))) ≤ z.length + c :=
+  (timeBoundedNat_le_iff _).mpr (hbound ht z)
 
-/-- Fewer than `2 ^ r` bitstrings of length `n` have `timeBoundedNat t (List.ofFn x) < r`
-whenever `n + 1 ≤ t n`. -/
-theorem card_filter_timeBoundedNat_lt {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) (r : ℕ) :
+/-- Fewer than `2 ^ r` bitstrings of length `n` have `timeBounded t (List.ofFn x) < r`, for any
+step-bound function `t` (without assuming `n + 1 ≤ t n`, since `⊤ < (r : ℕ)` is false). -/
+theorem card_filter_timeBounded_lt (t : ℕ → ℕ) (n r : ℕ) :
     ((Finset.univ : Finset (BitString n)).filter fun x =>
-      timeBoundedNat t (List.ofFn x) < r).card < 2 ^ r := by
+      timeBounded t (List.ofFn x) < (r : ℕ)).card < 2 ^ r := by
   obtain _ | s := r
   · simp
   refine (Finset.card_le_card fun x hx => ?_).trans_lt
     (card_filter_timeBoundedAt_le_lt (fun _ _ h => List.ofFn_inj.mp h) (t n) s)
   simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-  have hne : timeBounded t (List.ofFn x) ≠ ⊤ :=
-    timeBounded_ne_top (by simpa [List.length_ofFn] using ht)
-  have h := (timeBoundedNat_le_iff hne).mp (Nat.lt_add_one_iff.mp hx)
-  rwa [timeBounded_eq_timeBoundedAt, List.length_ofFn] at h
+  rw [timeBounded_eq_timeBoundedAt, List.length_ofFn] at hx
+  exact Order.le_of_lt_add_one (by simpa only [Nat.cast_add, Nat.cast_one] using hx)
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Equation (2), §5.2, p. 11 of
 arXiv:2009.11514v1][LiuPass2020]:
 Probability that a random $n$-bit string has $K^t(x) < n - k$ is at most $2^{-k}$.** -/
-theorem sum_uniform_timeBoundedNat_lt_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1 ≤ t n) (k : ℕ) :
+theorem sum_uniform_timeBounded_lt_le (t : ℕ → ℕ) (n k : ℕ) :
     (∑ x : BitString n, (PMF.uniformOfFintype (BitString n) x).toReal *
-      if timeBoundedNat t (List.ofFn x) < n - k then (1 : ℝ) else 0) ≤
+      if timeBounded t (List.ofFn x) < ((n - k : ℕ) : ℕ∞) then (1 : ℝ) else 0) ≤
       (2 : ℝ) ^ (-(k : ℝ)) := by
   by_cases hkn : k ≤ n
   · simp only [sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_boole, Fintype.card_fun,
       Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
     calc (((Finset.univ : Finset (BitString n)).filter fun x =>
-            timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n
+            timeBounded t (List.ofFn x) < ((n - k : ℕ) : ℕ∞)).card : ℝ) / (2 : ℝ) ^ n
         ≤ (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by
           gcongr
-          exact_mod_cast (card_filter_timeBoundedNat_lt ht (n - k)).le
+          exact_mod_cast (card_filter_timeBounded_lt t n (n - k)).le
       _ = (2 : ℝ) ^ (-(k : ℝ)) := by
           rw [← Real.rpow_natCast 2 (n - k), Nat.cast_sub hkn]
           real_log
-  · simp only [Nat.sub_eq_zero_of_le (by omega : n ≤ k), Nat.not_lt_zero, ↓reduceIte, mul_zero,
-      Finset.sum_const_zero]
+  · have hsub : n - k = 0 := Nat.sub_eq_zero_of_le (by omega)
+    simp only [hsub, Nat.cast_zero, show ∀ a : ℕ∞, ¬ a < 0 from fun _ => not_lt_bot, ↓reduceIte,
+      mul_zero, Finset.sum_const_zero]
     positivity
 
 private theorem pmf_map_true_le_one_sub_of_imp_false {α : Type*} (q : PMF α) (P Q : α → Bool)
@@ -166,33 +168,38 @@ private theorem pmf_map_true_le_one_sub_of_imp_false {α : Type*} (q : PMF α) (
     map_true_mono q (E := P) (F := fun a => !Q a) fun v _ hv => by simp [hdisj v hv]
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 1, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:
-Acceptance probability of the threshold distinguisher on the uniform distribution $U_m$.** -/
-theorem uniformList_threshold_accept_ge {t : ℕ → ℕ} {m : ℕ} (ht : m + 1 ≤ t m)
-    (k g_err : ℕ) (q : List Bool → PMF ℕ) :
+Acceptance probability of the threshold distinguisher on the uniform distribution $U_m$.** Stated
+directly on `ℕ∞`-valued `timeBounded t` so infeasible budgets (`⊤`) never satisfy the approximation
+predicate. -/
+theorem uniformList_threshold_accept_ge (t : ℕ → ℕ) (m k g_err : ℕ) (q : List Bool → PMF ℕ) :
     (((BitString.uniformList m).bind fun y =>
         (q y).map fun v =>
-          decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal -
+          decide (timeBounded t y ≤ (v + g_err : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t y)) true).toReal -
       (2 : ℝ) ^ (-(k : ℝ)) ≤
     (((BitString.uniformList m).bind fun y =>
         (q y).map fun v => decide (m - k - g_err ≤ v)) true).toReal := by
   let approx (y : List Bool) :=
-    (q y).map fun v => decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)
+    (q y).map fun v => decide (timeBounded t y ≤ (v + g_err : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t y)
   let accept (y : List Bool) := (q y).map fun v => decide (m - k - g_err ≤ v)
   have hpoint (x : BitString m) : (approx (List.ofFn x) true).toReal ≤
       (accept (List.ofFn x) true).toReal +
-        if timeBoundedNat t (List.ofFn x) < m - k then (1 : ℝ) else 0 := by
+        if timeBounded t (List.ofFn x) < ((m - k : ℕ) : ℕ∞) then (1 : ℝ) else 0 := by
     split_ifs with hlt
     · linarith [toReal_apply_le_one (approx (List.ofFn x)) true,
         ENNReal.toReal_nonneg (a := accept (List.ofFn x) true)]
     · rw [add_zero]
-      exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-        (map_true_mono _ fun v _ hv => by simp only [decide_eq_true_eq] at hv ⊢; omega)
+      refine ENNReal.toReal_mono (PMF.apply_ne_top _ _)
+        (map_true_mono _ fun v _ hv => ?_)
+      simp only [decide_eq_true_eq] at hv ⊢
+      have hge : ((m - k : ℕ) : ℕ∞) ≤ (v + g_err : ℕ) := (not_lt.mp hlt).trans hv.1
+      have hnat : m - k ≤ v + g_err := ENat.natCast_le_natCast.mp hge
+      omega
   have hsum : ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
         (approx (List.ofFn x) true).toReal ≤
       (∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
         (accept (List.ofFn x) true).toReal) +
       ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
-        if timeBoundedNat t (List.ofFn x) < m - k then (1 : ℝ) else 0 := by
+        if timeBounded t (List.ofFn x) < ((m - k : ℕ) : ℕ∞) then (1 : ℝ) else 0 := by
     rw [← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun x _ => ?_
     rw [← mul_add]
@@ -202,24 +209,26 @@ theorem uniformList_threshold_accept_ge {t : ℕ → ℕ} {m : ℕ} (ht : m + 1 
       ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
         (f (List.ofFn x) true).toReal := by
     simp only [BitString.uniformList, PMF.bind_map, bind_apply_toReal, Function.comp_apply]
-  linarith [hbind approx, hbind accept, sum_uniform_timeBoundedNat_lt_le ht k]
+  linarith [hbind approx, hbind accept, sum_uniform_timeBounded_lt_le t m k]
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 2, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:
 Acceptance probability of the threshold distinguisher on an entropy-preserving generator
-distribution $p_G$.** -/
+distribution $p_G$.** Stated directly on `ℕ∞`-valued `timeBounded t` so infeasible budgets (`⊤`) can
+neither satisfy `hlow` vacuously nor match the approximation predicate. -/
 theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
     {pG : PMF (BitString m)} {B : ℝ} (hB3 : 3 ≤ B) (hent : B ≤ entropy pG)
     (k g_err : ℕ)
-    (hlow : ∀ x ∈ pG.support, timeBoundedNat t (List.ofFn x) < m - k - g_err)
+    (hlow : ∀ x ∈ pG.support, timeBounded t (List.ofFn x) < ((m - k - g_err : ℕ) : ℕ∞))
     (q : List Bool → PMF ℕ) :
     ((((pG.map List.ofFn).bind fun y =>
         (q y).map fun v => decide (m - k - g_err ≤ v)) true).toReal) ≤
       1 - 1 / (m : ℝ) + (2 : ℝ) ^ ((m : ℝ) - (B - 3)) *
         (1 - (((BitString.uniformList m).bind fun y =>
           (q y).map fun v =>
-            decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal) := by
+            decide (timeBounded t y ≤ (v + g_err : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t y))
+              true).toReal) := by
   let approx (y : List Bool) :=
-    (q y).map fun v => decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)
+    (q y).map fun v => decide (timeBounded t y ≤ (v + g_err : ℕ) ∧ (v : ℕ∞) ≤ timeBounded t y)
   let accept (y : List Bool) := (q y).map fun v => decide (m - k - g_err ≤ v)
   let fail (x : BitString m) : ℝ := 1 - (approx (List.ofFn x) true).toReal
   have hfail_nonneg (x : BitString m) : 0 ≤ fail x := sub_nonneg.mpr (toReal_apply_le_one _ _)
@@ -232,9 +241,11 @@ theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
           by_cases hsup : x ∈ pG.support
           · have h1 : (accept (List.ofFn x) true).toReal ≤ fail x :=
               pmf_map_true_le_one_sub_of_imp_false (q (List.ofFn x)) _ _ fun v hv => by
-                have := hlow x hsup
+                have hlt := hlow x hsup
                 simp only [decide_eq_true_eq, decide_eq_false_iff_not] at hv ⊢
-                omega
+                intro happrox
+                have hlt' : (v : ℕ∞) < ((m - k - g_err : ℕ) : ℕ∞) := happrox.2.trans_lt hlt
+                exact not_lt_of_ge hv (ENat.natCast_lt_natCast.mp hlt')
             exact (mul_le_mul_of_nonneg_left h1 ENNReal.toReal_nonneg).trans
               (mul_le_mul_of_nonneg_right (Finset.mem_filter.mp hx).2 (hfail_nonneg x))
           · rw [PMF.mem_support_iff, not_not] at hsup

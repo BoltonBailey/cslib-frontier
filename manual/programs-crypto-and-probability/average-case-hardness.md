@@ -53,11 +53,11 @@ Each row is one of three cores at a fixed correctness test `correct n x v`: [Mil
 
 [MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverageToApprox](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Complexity/AverageCase.lean#L316) converts one-sided `2g` hardness into symmetric `g` hardness when `x ↦ g(x.length)` is natively polynomial time. The proof shifts a purported symmetric approximator downward; the same inverse-polynomial failure gap is preserved. A deterministic companion is provided. These are proved bridges, not definitional identifications. Smaller success windows inherit hardness; approximation hardness also implies exact hardness.
 
-[mildlyHardOnAverageENat_timeBounded_iff](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Kolmogorov/AverageCase.lean#L67) and its IO companion identify the ENat and Nat target versions when `n+1 ≤ t(n)` for every `n`. A literal-printing program supplies that sufficient clock, ensuring finite `K^t`; the Nat wrapper alone does not establish finiteness. The [description-method chapter](../machines-and-classes/computability-and-description.md) explains the underlying machine encoding and step clock.
+[mildlyHardOnAverageENat_timeBounded_iff](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Kolmogorov/AverageCase.lean#L67) and its IO companion identify the ENat and guarded Nat target versions when `n+1 ≤ t(n)` for every `n`. A literal-printing program supplies that sufficient clock (`timeBounded_ne_top`), which `timeBoundedNat` requires as an explicit finiteness proof (`timeBounded t x ≠ ⊤`) so infeasible budgets (`⊤`) never project to `0`. The [description-method chapter](../machines-and-classes/computability-and-description.md) explains the underlying machine encoding and step clock.
 
 ## Main equivalences and their exact scope
 
-Write `K^t` for the library's `timeBoundedNat t`, and `OWF` for existence of a function satisfying its uniform native `OneWay` predicate. The main theorem statements are:
+Write `K^t` for the library's guarded `timeBoundedNat t` (using `timeBounded_ne_top` under the clock hypothesis `n + 1 ≤ t n`), and `OWF` for existence of a function satisfying its uniform native `OneWay` predicate. The main theorem statements are:
 
 | Endpoint | Right-hand side equivalent to `OWF` |
 |---|---|

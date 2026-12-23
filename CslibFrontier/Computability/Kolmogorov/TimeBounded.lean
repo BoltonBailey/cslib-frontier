@@ -7,14 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Kolmogorov.Incompressibility
+public import CslibFrontier.Computability.Kolmogorov.Incompressibility -- shake: keep
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Foundations.Data.BitString.List.Binary.Bits
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Log
 
 /-!
 # Time-bounded Kolmogorov complexity (`K^t`) and Levin's `Kt`
@@ -48,13 +47,13 @@ time-bounded Kolmogorov complexity `Cslib.Kolmogorov.levinKt` (`Kt`).
   to `List Bool` via `(· != 0)`, matching the global "print $x$" convention of
   [Ko][Ko1986], [Liu and Pass, Section 2.2][LiuPass2020], and [Hirahara][Hirahara2018], as well as
   `Turing.MultiTapeTM.runFor_eq_simulate`.
-* **Values in `ℕ∞` with finite-form bridges:**
+* **Values in `ℕ∞` with guarded finite-form bridges:**
   `plain`, `timeBoundedAt`, `timeBounded`, and `levinKt` take values in `ℕ∞` via
   `DescriptionMethod.ecomplexity` and `DescriptionMethod.etimeBoundedComplexity`, accompanied by
-  `ℕ`-valued wrappers (`plainNat`, `timeBoundedNat`, `levinKtNat`) and proved equivalence bridges
-  (`timeBounded_le_natCast_iff`, `timeBoundedNat_le_iff`, `timeBoundedNat_eq_sInf`,
-  `levinKt_le_natCast_iff`) showing agreement with the literature's `min` over `ℕ` whenever a
-  witness exists.
+  `ℕ`-valued wrappers (`plainNat`, `levinKtNat`, and the finiteness-guarded `timeBoundedNat`) and
+  proved equivalence bridges (`timeBounded_le_natCast_iff`, `timeBoundedNat_le_iff`,
+  `timeBoundedNat_eq_sInf`, `levinKt_le_natCast_iff`) showing agreement with the literature's `min`
+  over `ℕ` whenever a witness exists.
 
 ## Main definitions
 
@@ -411,14 +410,12 @@ theorem timeBounded_eq_timeBoundedAt (t : ℕ → ℕ) (x : List Bool) :
     timeBounded t x = timeBoundedAt (t x.length) x :=
   rfl
 
-/-- Time-bounded Kolmogorov complexity $K^t(x)$ as a natural number. Whenever a program outputs $x$
-within $t(|x|)$ steps (`timeBounded t x ≠ ⊤`), `(timeBoundedNat t x : ℕ∞) = timeBounded t x`
-(`natCast_timeBoundedNat`).
-
-**Warning**: this total projection sends an infeasible budget (`⊤`) to zero. For prediction
-and threshold questions, keep `timeBounded` or require a finite value before projecting. -/
-noncomputable def timeBoundedNat (t : ℕ → ℕ) (x : List Bool) : ℕ :=
-  (timeBounded t x).toNat
+/-- Time-bounded Kolmogorov complexity $K^t(x)$ as a natural number, guarded by an explicit proof
+`h : timeBounded t x ≠ ⊤` that some program outputs `x` within `t |x|` steps. Casting back to `ℕ∞`
+recovers `timeBounded t x` (`natCast_timeBoundedNat`), avoiding any `⊤ ↦ 0` default at infeasible
+step budgets. -/
+noncomputable def timeBoundedNat (t : ℕ → ℕ) (x : List Bool) (h : timeBounded t x ≠ ⊤) : ℕ :=
+  (timeBounded t x).untop h
 
 /-! ### Equivalence bridges between `ℕ∞` and finite (`ℕ`) formulations -/
 
@@ -474,35 +471,35 @@ theorem timeBounded_ne_top_iff {t : ℕ → ℕ} {x : List Bool} :
     timeBounded t x ≠ ⊤ ↔ ∃ p : List Bool, x ∈ (universalTM.run p).runFor (t x.length) :=
   timeBoundedAt_ne_top_iff
 
-/-- Whenever `timeBounded t x ≠ ⊤`, the natural-number wrapper `timeBoundedNat t x` casts back to
-`timeBounded t x`. -/
+/-- Casting `timeBoundedNat t x h` back to `ℕ∞` recovers `timeBounded t x`. -/
+@[simp]
 theorem natCast_timeBoundedNat {t : ℕ → ℕ} {x : List Bool} (h : timeBounded t x ≠ ⊤) :
-    (timeBoundedNat t x : ℕ∞) = timeBounded t x :=
-  ENat.natCast_toNat h
+    (timeBoundedNat t x h : ℕ∞) = timeBounded t x :=
+  WithTop.coe_untop _ h
 
-/-- Whenever `timeBounded t x ≠ ⊤`, the `ℕ`-valued inequality `timeBoundedNat t x ≤ k` is
+/-- Whenever `h : timeBounded t x ≠ ⊤`, the `ℕ`-valued inequality `timeBoundedNat t x h ≤ k` is
 equivalent to `timeBounded t x ≤ k`. -/
 theorem timeBoundedNat_le_iff {t : ℕ → ℕ} {x : List Bool} {k : ℕ} (h : timeBounded t x ≠ ⊤) :
-    timeBoundedNat t x ≤ k ↔ timeBounded t x ≤ k := by
+    timeBoundedNat t x h ≤ k ↔ timeBounded t x ≤ k := by
   rw [← ENat.natCast_le_natCast, natCast_timeBoundedNat h]
 
-/-- Whenever `timeBounded t x ≠ ⊤`, `timeBoundedNat t x` is the exact length of a shortest program
-outputting `x` within `t |x|` steps. -/
+/-- Whenever `h : timeBounded t x ≠ ⊤`, `timeBoundedNat t x h` is the exact length of a shortest
+program outputting `x` within `t |x|` steps. -/
 theorem exists_length_eq_timeBoundedNat {t : ℕ → ℕ} {x : List Bool} (h : timeBounded t x ≠ ⊤) :
     ∃ p : List Bool,
-      x ∈ (universalTM.run p).runFor (t x.length) ∧ p.length = timeBoundedNat t x := by
+      x ∈ (universalTM.run p).runFor (t x.length) ∧ p.length = timeBoundedNat t x h := by
   obtain ⟨p, hp, hlen⟩ := exists_length_eq_etimeBoundedComplexity h
   refine ⟨p, hp, ?_⟩
-  have hcast : (p.length : ℕ∞) = (timeBoundedNat t x : ℕ∞) :=
+  have hcast : (p.length : ℕ∞) = (timeBoundedNat t x h : ℕ∞) :=
     hlen.trans (natCast_timeBoundedNat h).symm
   exact ENat.natCast_inj.mp hcast
 
-/-- Whenever a witness program exists (`timeBounded t x ≠ ⊤`), `timeBoundedNat t x` equals the
-`ℕ`-infimum `sInf {p.length | x ∈ (universalTM.run p).runFor (t x.length)}`, matching the source
-definition $K^t(x) = \min\{|\Pi| : U(\Pi, 1^{t(|x|)}) = x\}$ in
+/-- Whenever a witness program exists (`h : timeBounded t x ≠ ⊤`), `timeBoundedNat t x h` equals
+the `ℕ`-infimum `sInf {p.length | x ∈ (universalTM.run p).runFor (t x.length)}`, matching the
+source definition $K^t(x) = \min\{|\Pi| : U(\Pi, 1^{t(|x|)}) = x\}$ in
 [Liu and Pass, Section 2.2][LiuPass2020]. -/
 theorem timeBoundedNat_eq_sInf {t : ℕ → ℕ} {x : List Bool} (h : timeBounded t x ≠ ⊤) :
-    timeBoundedNat t x =
+    timeBoundedNat t x h =
       sInf {k : ℕ | ∃ p : List Bool, p.length = k ∧
         x ∈ (universalTM.run p).runFor (t x.length)} := by
   obtain ⟨p₀, hp₀, hlen₀⟩ := exists_length_eq_timeBoundedNat h
@@ -577,11 +574,11 @@ theorem timeBounded_ne_top {t : ℕ → ℕ} {x : List Bool} (ht : x.length + 1 
     timeBounded t x ≠ ⊤ :=
   ne_top_of_le_ne_top (ENat.natCast_ne_top _) (timeBounded_le_length_add ht)
 
-/-- Natural-number upper bound `timeBoundedNat t x ≤ x.length + copyOverhead` when
+/-- Natural-number upper bound `timeBoundedNat t x _ ≤ x.length + copyOverhead` when
 `x.length + 1 ≤ t x.length`. -/
 theorem timeBoundedNat_le_length_add {t : ℕ → ℕ} {x : List Bool}
     (ht : x.length + 1 ≤ t x.length) :
-    timeBoundedNat t x ≤ x.length + copyOverhead :=
+    timeBoundedNat t x (timeBounded_ne_top ht) ≤ x.length + copyOverhead :=
   (timeBoundedNat_le_iff (timeBounded_ne_top ht)).mpr (timeBounded_le_length_add ht)
 
 /-- **Relation to plain complexity (`K(x) ≤ K^t(x)` at step budget `t`).** Dropping the step bound
@@ -611,9 +608,9 @@ theorem plain_ne_top (x : List Bool) : plain x ≠ ⊤ :=
 theorem natCast_plainNat (x : List Bool) : (plainNat x : ℕ∞) = plain x :=
   natCast_complexity (plain_ne_top x)
 
-/-- Whenever `timeBounded t x ≠ ⊤`, `plainNat x ≤ timeBoundedNat t x`. -/
+/-- Whenever `h : timeBounded t x ≠ ⊤`, `plainNat x ≤ timeBoundedNat t x h`. -/
 theorem plainNat_le_timeBoundedNat {t : ℕ → ℕ} {x : List Bool} (h : timeBounded t x ≠ ⊤) :
-    plainNat x ≤ timeBoundedNat t x := by
+    plainNat x ≤ timeBoundedNat t x h := by
   rw [← ENat.natCast_le_natCast, natCast_plainNat, natCast_timeBoundedNat h]
   exact plain_le_timeBounded t x
 
