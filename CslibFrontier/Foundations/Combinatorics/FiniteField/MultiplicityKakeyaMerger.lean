@@ -14,12 +14,9 @@ public import CslibFrontier.Probability.Extractor.LeftoverHash
 public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # Concrete-Parameter Curve-Tube Incidence and High-Min-Entropy Curve-Merger Steps
@@ -34,8 +31,8 @@ concrete-parameter steps for caller-supplied `CurveTubeParams`:
    heavy-tube incidence bound for degree-`(Λ - 1)` Lagrange curves (`curveTubeIncidenceBound_of_le`)
    and deduce a concrete-parameter curve-merger bound (`isSource_curveMerger`) into
    `Cslib.Probability.PMF.IsSource` with exact min-entropy `log₂ K_out` (via
-   `Cslib.Probability.PMF.isSource_of_heavy_le_exact`, with zero `log₂(1 - ε)` loss). Because the
-   parameter hypotheses `1 ≤ P.dropOrder ≤ P.mult` and
+   `Cslib.Probability.PMF.isSource_of_heavy_le_exact`, with zero `log₂(1 - ε)` loss). Because
+   `CurveTubeParams` enforces `0 < P.dropOrder` and the hypotheses `P.dropOrder ≤ P.mult` and
    `K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n` force `P.mult ≤ P.polyDeg`
    whenever `1 ≤ n` and `1 ≤ K_out`, the first term of `curveMergerError P k` is at least
    `|F| ^ (n - 1) * 2 ^ (-k)` and hence `1 ≤ curveMergerError P k` whenever
@@ -63,7 +60,8 @@ concrete-parameter steps for caller-supplied `CurveTubeParams`:
 
 ## Main results
 
-* `Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le`,
+* `Cslib.Combinatorics.FiniteField.CurveTubeParams.card_lt_of_incidence_bound`,
+  `Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le`,
   `Cslib.Combinatorics.FiniteField.isSource_curveMerger`,
   `Cslib.Combinatorics.FiniteField.dist_curveMergerTwoUniversal_le`,
   `Cslib.Combinatorics.FiniteField.toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor`,
@@ -96,10 +94,40 @@ structure CurveTubeParams (F : Type*) (n Λ : ℕ) where
   nodes : Fin Λ ↪ F
   /-- Vanishing multiplicity `m` enforced on the target set `B`. -/
   mult : ℕ
-  /-- Dropped vanishing order `r ≤ m` defining the exceptional set `Z`. -/
+  /-- Dropped vanishing order `1 ≤ r ≤ m` defining the exceptional set `Z`. -/
   dropOrder : ℕ
   /-- Total degree bound `d` of the interpolating polynomial. -/
   polyDeg : ℕ
+  /-- Positive dropped vanishing order (`0 < dropOrder`), preventing the degenerate `dropOrder = 0`
+  escape where `Z = Finset.univ` satisfies `CurveTubeIncidenceBound` vacuously and
+  `curveMergerError` divides by zero. -/
+  dropOrder_pos : 0 < dropOrder
+
+/-- Under `P.polyDeg < P.dropOrder * Fintype.card F` (nontrivial Schwartz–Zippel density
+`d / (r |F|) < 1`, relying on `0 < P.dropOrder`), any exceptional set `Z` satisfying the
+`CurveTubeIncidenceBound` cardinality bound `#Z * P.dropOrder * |F| ≤ P.polyDeg * |F| ^ n` has
+`#Z < |F| ^ n` and is therefore a strict subset of `Finset.univ`. -/
+theorem CurveTubeParams.card_lt_of_incidence_bound {F : Type*} [Fintype F]
+    {n Λ : ℕ} (P : CurveTubeParams F n Λ) (hdeg : P.polyDeg < P.dropOrder * Fintype.card F)
+    {Z : Finset (Fin n → F)}
+    (hZ : #Z * P.dropOrder * Fintype.card F ≤ P.polyDeg * Fintype.card F ^ n) :
+    #Z < Fintype.card F ^ n ∧ Z ≠ Finset.univ := by
+  have hpow_pos : 0 < Fintype.card F ^ n :=
+    pow_pos (Nat.pos_of_mul_pos_left (Nat.zero_lt_of_lt hdeg)) n
+  have hlt : #Z < Fintype.card F ^ n := by
+    by_contra hge
+    have h1 : Fintype.card F ^ n * (P.dropOrder * Fintype.card F) ≤
+        #Z * (P.dropOrder * Fintype.card F) :=
+      Nat.mul_le_mul_right _ (not_lt.mp hge)
+    have h2 : #Z * (P.dropOrder * Fintype.card F) ≤ P.polyDeg * Fintype.card F ^ n := by
+      simpa only [mul_assoc] using hZ
+    have h3 : P.polyDeg * Fintype.card F ^ n <
+        (P.dropOrder * Fintype.card F) * Fintype.card F ^ n :=
+      Nat.mul_lt_mul_of_pos_right hdeg hpow_pos
+    rw [mul_comm (Fintype.card F ^ n)] at h1
+    exact (lt_of_le_of_lt (h1.trans h2) h3).false
+  refine ⟨hlt, fun heq => hlt.ne ?_⟩
+  rw [heq, card_univ, Fintype.card_fun, Fintype.card_fin]
 
 /-- Pure-math heavy-tube incidence bound for degree-`(Λ - 1)` Lagrange curves
 `Kakeya.lagrangeCurveMerger` hitting a target set `B ⊆ F ^ n`. -/
@@ -115,10 +143,9 @@ structure CurveTubeParams (F : Type*) (n Λ : ℕ) where
 
 /-- Concrete-parameter curve-tube incidence discharge step (for caller-supplied `P`, not the
 universal parameter-instantiation theorem of [DvirKoppartySarafSudan2013], tracked in #12425):
-holds whenever `1 ≤ P.dropOrder ≤ P.mult`. -/
+holds whenever `P.dropOrder ≤ P.mult` (`0 < P.dropOrder` is bundled in `CurveTubeParams`). -/
 theorem curveTubeIncidenceBound_of_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {n Λ : ℕ} (P : CurveTubeParams F n Λ)
-    (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult) :
+    {n Λ : ℕ} (P : CurveTubeParams F n Λ) (hrm : P.dropOrder ≤ P.mult) :
     CurveTubeIncidenceBound P := by
   classical
   intro B hB
@@ -248,14 +275,14 @@ private theorem sum_filter_map_toReal {α β : Type*} [Fintype α] [DecidableEq 
 
 /-- Concrete-parameter curve-merger step (not the full cited universal parameter-instantiation
 merger of [DvirKoppartySarafSudan2013] or a general somewhere-`k`-source merger; tracked in
-#12425): if `1 ≤ P.dropOrder ≤ P.mult` and the `i₀`-th marginal of `μ` has min-entropy `≥ k`,
+#12425): if `P.dropOrder ≤ P.mult` and the `i₀`-th marginal of `μ` has min-entropy `≥ k`,
 then `curveMergerDist P.nodes μ` is a `(Real.logb 2 K_out, curveMergerError P k)`-source (exact
 min-entropy via mass redistribution). Because `1 ≤ curveMergerError P k` whenever `1 ≤ n` and
 `k ≤ (n - 1) * log₂ |F|`, this bound is nontrivial only in the high-min-entropy /
 somewhere-random regime `k > (n - 1) * log₂ |F|`. -/
 theorem isSource_curveMerger
     {F : Type*} [Field F] [Fintype F] {n Λ : ℕ}
-    (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
+    (P : CurveTubeParams F n Λ) (hrm : P.dropOrder ≤ P.mult)
     {K_out : ℕ} (hK_pos : 1 ≤ K_out) (hK_le : K_out ≤ Fintype.card F ^ n)
     (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
     (μ : PMF (Fin Λ → (Fin n → F))) (i₀ : Fin Λ) {k : ℝ}
@@ -279,7 +306,7 @@ theorem isSource_curveMerger
           _ = 1 := sum_toReal out
       have hdiv : (#B : ℝ) / (K_out : ℝ) < 1 := by rwa [div_eq_mul_inv]
       exact_mod_cast (div_lt_one hK_real_pos).mp hdiv
-  obtain ⟨Z, hZ_card, hZ_good⟩ := curveTubeIncidenceBound_of_le P hr hrm B
+  obtain ⟨Z, hZ_card, hZ_good⟩ := curveTubeIncidenceBound_of_le P hrm B
     ((Nat.mul_le_mul_right _ hB_lt.le).trans_lt hK)
   refine isSource_of_heavy_le_exact out hK_pos
     (by simpa only [Fintype.card_fun, Fintype.card_fin] using hK_le) ?_
@@ -305,7 +332,7 @@ theorem isSource_curveMerger
     have hZ_real : (#Z : ℝ) ≤
         ((P.polyDeg * Fintype.card F ^ n : ℕ) : ℝ) / ((P.dropOrder * Fintype.card F : ℕ) : ℝ) := by
       have hden : (0 : ℝ) < ((P.dropOrder * Fintype.card F : ℕ) : ℝ) := by
-        exact_mod_cast Nat.mul_pos hr Fintype.card_pos
+        exact_mod_cast Nat.mul_pos P.dropOrder_pos Fintype.card_pos
       rw [le_div_iff₀ hden]
       exact_mod_cast (show #Z * (P.dropOrder * Fintype.card F) ≤ P.polyDeg * Fintype.card F ^ n by
         simpa only [mul_assoc] using hZ_card)
@@ -350,7 +377,7 @@ seed `t : F` marginalized out) with a two-universal hash family (`IsTwoUniversal
 theorem dist_curveMergerTwoUniversal_le
     {F Seed Output : Type*} [Field F] [Fintype F]
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}
-    (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
+    (P : CurveTubeParams F n Λ) (hrm : P.dropOrder ≤ P.mult)
     {K_out : ℕ} (hK_pos : 1 ≤ K_out) (hK_le : K_out ≤ Fintype.card F ^ n)
     (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
     {hash : Seed → (Fin n → F) → Output}
@@ -363,7 +390,7 @@ theorem dist_curveMergerTwoUniversal_le
       (PMF.uniformOfFintype Seed).map fun s => (s, hash s y))
       (PMF.uniformOfFintype (Seed × Output)) ≤ (curveMergerError P k : ℝ) + δ / 2 :=
   (hhash.isStrongExtractor_of_logb_le hδ hlog).dist_le_of_isSource
-    (isSource_curveMerger P hr hrm hK_pos hK_le hK μ i₀ hk)
+    (isSource_curveMerger P hrm hK_pos hK_le hK μ i₀ hk)
 
 /-- Strict-majority vote of `V : Output → Bool` over all seed pairs `(t, s) : F × Seed` evaluating
 `ext (lagrangeCurveMerger nodes x t) s` on a fixed block tuple `x`. -/
@@ -477,7 +504,7 @@ seed pairs `(t, s) : F × Seed` disagrees with `ans` with `μ`-probability at mo
 theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
     {F Seed Output : Type*} [Field F] [Fintype F]
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}
-    (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
+    (P : CurveTubeParams F n Λ) (hrm : P.dropOrder ≤ P.mult)
     {K_out : ℕ} (hK_pos : 1 ≤ K_out) (hK_le : K_out ≤ Fintype.card F ^ n)
     (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
     (ext : (Fin n → F) → Seed → Output) {ε_ext : ℝ}
@@ -495,7 +522,7 @@ theorem toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor
   set D : PMF Output := (curveMergerDist P.nodes μ).bind fun y =>
     (PMF.uniformOfFintype Seed).map fun s => ext y s
   have hdist : dist D (PMF.uniformOfFintype Output) ≤ (curveMergerError P k : ℝ) + ε_ext :=
-    hExt.dist_le_of_isSource (isSource_curveMerger P hr hrm hK_pos hK_le hK μ i₀ hk)
+    hExt.dist_le_of_isSource (isSource_curveMerger P hrm hK_pos hK_le hK μ i₀ hk)
   set score : Output → ℝ := fun y => (if V y = true then (1 : ℝ) else 0) - 1 / 2
   have hgap := abs_sum_mul_sub_le D (PMF.uniformOfFintype Output) score (bound := 1 / 2) fun y => by
     dsimp only [score]
@@ -542,7 +569,7 @@ for `1 ≤ n` and `k ≤ (n - 1) * log₂ |F|`; tracked in #12425): for a fixed 
 theorem exists_seedMajority_eq_of_curveMergerExtractor
     {F Seed Output : Type*} [Field F] [Fintype F]
     [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] {n Λ : ℕ}
-    (P : CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder) (hrm : P.dropOrder ≤ P.mult)
+    (P : CurveTubeParams F n Λ) (hrm : P.dropOrder ≤ P.mult)
     {K_out : ℕ} (hK_pos : 1 ≤ K_out) (hK_le : K_out ≤ Fintype.card F ^ n)
     (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
     (ext : (Fin n → F) → Seed → Output) {ε_ext : ℝ}
@@ -559,7 +586,7 @@ theorem exists_seedMajority_eq_of_curveMergerExtractor
   set E : Set (Fin Λ → Fin n → F) := {x | seedMajority P.nodes ext V x = ans}
   have hfail : (μ.toOuterMeasure Eᶜ).toReal ≤
       2 * ((1 / 3 : ℝ) + (curveMergerError P k : ℝ) + ε_ext) :=
-    toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor P hr hrm hK_pos hK_le hK ext hExt
+    toOuterMeasure_seedMajority_ne_le_of_curveMergerExtractor P hrm hK_pos hK_le hK ext hExt
       μ i₀ hk V ans (fun h => by linarith [hTrue h]) hFalse
   have hsum := toOuterMeasure_toReal_add_compl μ E
   have hpos : 0 < (μ.toOuterMeasure E).toReal := by linarith

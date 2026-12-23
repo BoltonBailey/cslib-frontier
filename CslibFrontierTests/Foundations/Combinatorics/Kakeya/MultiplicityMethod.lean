@@ -10,13 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Combinatorics.FiniteField.MultiplicityKakeyaMerger
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.LinearAlgebra.LinearIndependent.Basic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests for Finite-Field Kakeya Sets and the Method of Multiplicities
@@ -34,6 +27,10 @@ Strict-`module` client tests exercising `Cslib.Combinatorics.Kakeya`:
 5. Concrete Lagrange curve merger witnesses for `eval_lagrangeCurveMerger_node`,
    `card_curveKakeya_ge_dkss` (proper target `K ⊊ Finset.univ` with non-constant curves over
    `ZMod 5`), and exact tightness of `card_badSeeds_affineCurveMerger_le` over `ZMod 2`.
+6. Curve-merger high-min-entropy threshold boundary (`1 ≤ curveMergerError P k` for
+   `k ≤ (n - 1) * log₂ |F|`).
+7. Concrete `CurveTubeParams` / `CurveTubeIncidenceBound` witness over `ZMod 5` (`Z ≠ Finset.univ`)
+   contrasted with the degenerate `dropOrder = 0` `Z = Finset.univ` collapse.
 -/
 
 public section
@@ -427,7 +424,7 @@ example :
 and every `k ≤ (n - 1) * log₂ |F|`, `curveMergerError P k ≥ 1`, witnessing that the bound is
 vacuous outside the high-min-entropy / somewhere-random regime `k > (n - 1) * log₂ |F|`. -/
 example {F : Type*} [Field F] [Fintype F] {n Λ : ℕ} (hn : 1 ≤ n)
-    (P : Cslib.Combinatorics.FiniteField.CurveTubeParams F n Λ) (hr : 1 ≤ P.dropOrder)
+    (P : Cslib.Combinatorics.FiniteField.CurveTubeParams F n Λ)
     (hrm : P.dropOrder ≤ P.mult) {K_out : ℕ} (hK_pos : 1 ≤ K_out)
     (hK : K_out * Nat.choose (P.mult + n - 1) n < Nat.choose (P.polyDeg + n) n)
     {k : ℝ} (hk : k ≤ ((n - 1 : ℕ) : ℝ) * Real.logb 2 (Fintype.card F)) :
@@ -441,7 +438,7 @@ example {F : Type*} [Field F] [Fintype F] {n Λ : ℕ} (hn : 1 ≤ n)
   have hdrop_le_deg : (P.dropOrder : ℝ) ≤ (P.polyDeg : ℝ) := by
     exact_mod_cast hrm.trans hmult_le_deg
   have hcard_pos : (0 : ℝ) < (Fintype.card F : ℝ) := by exact_mod_cast Fintype.card_pos (α := F)
-  have hdrop_pos : (0 : ℝ) < (P.dropOrder : ℝ) := by exact_mod_cast hr
+  have hdrop_pos : (0 : ℝ) < (P.dropOrder : ℝ) := by exact_mod_cast P.dropOrder_pos
   have hpow_card : (Fintype.card F : ℝ) ^ n = (Fintype.card F : ℝ) ^ (n - 1) * Fintype.card F := by
     rw [← pow_succ, Nat.sub_add_cancel hn]
   have hratio_ge : (Fintype.card F : ℝ) ^ (n - 1) ≤
@@ -473,5 +470,60 @@ example {F : Type*} [Field F] [Fintype F] {n Λ : ℕ} (hn : 1 ≤ n)
     ((P.polyDeg * (Λ - 1) : ℕ) : ℝ) /
       (((P.mult - P.dropOrder + 1) * Fintype.card F : ℕ) : ℝ)
   linarith
+
+/-! ### 7. Concrete `CurveTubeParams` witness and `dropOrder = 0` vacuity boundary -/
+
+private def paramsF5 : Cslib.Combinatorics.FiniteField.CurveTubeParams (ZMod 5) 2 2 where
+  nodes := nodesF5
+  mult := 2
+  dropOrder := 2
+  polyDeg := 3
+  dropOrder_pos := by decide
+
+private def targetF5 : Finset (Fin 2 → ZMod 5) :=
+  {![0, 0], ![1, 0], ![0, 1]}
+
+/-- Concrete non-vacuous `CurveTubeParams` / `CurveTubeIncidenceBound` witness over `(ZMod 5) ^ 2`
+(`mult = 2`, `dropOrder = 2`, `polyDeg = 3`, `#targetF5 = 3`, with `3 * C(3, 2) = 9 < 10 = C(5, 2)`)
+guaranteeing a proper exceptional set `Z ≠ Finset.univ` (`#Z < 25`) and curve-tube intersection at
+most `3`, contrasted with the unguarded `dropOrder = 0` degeneracy where `Z = Finset.univ`
+trivially satisfies `#Z * 0 * |F| ≤ polyDeg * |F| ^ n` and vacuous curve control. -/
+example :
+    Cslib.Combinatorics.FiniteField.CurveTubeIncidenceBound paramsF5 ∧
+    (∃ Z : Finset (Fin 2 → ZMod 5),
+      #Z * paramsF5.dropOrder * Fintype.card (ZMod 5) ≤
+        paramsF5.polyDeg * Fintype.card (ZMod 5) ^ 2 ∧
+      #Z < 25 ∧
+      Z ≠ Finset.univ ∧
+      ∀ (x : Fin 2 → Fin 2 → ZMod 5) (i₀ : Fin 2), x i₀ ∉ Z →
+        #{t : ZMod 5 | lagrangeCurveMerger paramsF5.nodes x t ∈ targetF5} ≤ 3) ∧
+    (#(Finset.univ : Finset (Fin 2 → ZMod 5)) * 0 * Fintype.card (ZMod 5) ≤
+        paramsF5.polyDeg * Fintype.card (ZMod 5) ^ 2 ∧
+      (∀ (x : Fin 2 → Fin 2 → ZMod 5) (i₀ : Fin 2),
+        x i₀ ∉ (Finset.univ : Finset (Fin 2 → ZMod 5)) →
+        #{t : ZMod 5 | lagrangeCurveMerger nodesF5 x t ∈ Finset.univ} ≤ 0) ∧
+      #{t : ZMod 5 | lagrangeCurveMerger (n := 2) nodesF5 (fun _ => 0) t ∈ Finset.univ} = 5) := by
+  have hinc : Cslib.Combinatorics.FiniteField.CurveTubeIncidenceBound paramsF5 :=
+    Cslib.Combinatorics.FiniteField.curveTubeIncidenceBound_of_le paramsF5 (by decide)
+  have htarget_card : #targetF5 ≤ 3 :=
+    (Finset.card_insert_le _ _).trans (Nat.succ_le_succ ((Finset.card_insert_le _ _).trans
+      (Nat.succ_le_succ (by simp))))
+  have hchoose : #targetF5 * Nat.choose (paramsF5.mult + 2 - 1) 2 <
+      Nat.choose (paramsF5.polyDeg + 2) 2 :=
+    lt_of_le_of_lt (Nat.mul_le_mul_right _ htarget_card) (by decide)
+  obtain ⟨Z, hZ_card, hZ_curve⟩ := hinc targetF5 hchoose
+  have hdeg : paramsF5.polyDeg < paramsF5.dropOrder * Fintype.card (ZMod 5) :=
+    lt_of_lt_of_le (lt_of_lt_of_eq (by decide : paramsF5.polyDeg < 5) (ZMod.card 5).symm)
+      (Nat.le_mul_of_pos_left _ paramsF5.dropOrder_pos)
+  obtain ⟨hZ_lt, hZ_ne⟩ := paramsF5.card_lt_of_incidence_bound hdeg hZ_card
+  rw [ZMod.card] at hZ_lt
+  refine ⟨hinc, ⟨Z, hZ_card, by omega, hZ_ne, fun x i₀ hx => ?_⟩, ?_, ?_, ?_⟩
+  · have h := hZ_curve x i₀ hx
+    dsimp only [paramsF5] at h ⊢
+    omega
+  · simp
+  · intro x i₀ hx
+    exact False.elim (hx (Finset.mem_univ _))
+  · simp [ZMod.card]
 
 end CslibFrontierTests.KakeyaMultiplicityMethod
