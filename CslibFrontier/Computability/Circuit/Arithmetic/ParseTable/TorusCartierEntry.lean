@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryFrame
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryGuessPipeline
+public import CslibFrontier.Computability.WordRAM.FrameTables
 
 /-!
 # A fixed randomized program for a Cartier entry
@@ -17,7 +18,14 @@ The first three header words describe the bit frame, the next three describe
 the guess frame and the seventh points to the evaluator configuration. The
 deterministic bit frame can reuse the scratch bank of the guess program.
 
+## Main definitions
+
+* `CartierImage` describes the two frames and the evaluator configuration below scratch.
+
 ## Main results
+
+* `CartierImage.of_packed` recovers the image from the header with its adjacent
+  evaluator words and the two consecutive descriptor tables.
 
 * `exists_fixed_cartier_entry` gives one program with polynomial bounds, exact
   binary depth and acceptance probability equal to the Cartier choice count
@@ -36,6 +44,43 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 open Cslib.ForMathlib.FiniteField.Laurent
 open Cslib.WordRAM Cslib.Probability RegisterTrace.BinaryChoice CartierRow Turing.MultiTapeTM
 
+/-- The static input of the entry program. The addresses of the tables and
+the evaluator configuration are read from the header, not supplied as registers. -/
+@[expose] def CartierImage (mem : ℕ → ℕ) (header dst : ℕ) (pins : List BitFrame.Source)
+    (guesses : List GuessFrame.Pin) (decode raw eval : ℕ) : Prop :=
+  let base := dst + pins.length
+  let n := guesses.length
+  ∃ table next cfg,
+    Block.HoldsList header [dst, table, pins.length] mem ∧
+    Block.HoldsList (header + 3) [base, next, n] mem ∧ mem (header + 6) = cfg ∧
+    Block.HoldsList cfg [base, entryDecodeBase base n, decode, entryRawBase base n decode,
+      entryEvalBase base n decode raw, eval] mem ∧
+    BitFrame.Loop.Table mem table pins ∧ GuessFrame.Loop.Table mem next guesses ∧
+    header + 6 < dst ∧ table + 2 * pins.length ≤ dst ∧ next + 2 * n ≤ dst ∧ cfg + 5 < dst
+
+/-- In the static region the evaluator configuration follows the seven header
+words, and the two descriptor tables are the final two leaf blocks. -/
+theorem CartierImage.of_packed {mem : ℕ → ℕ} {header dst table decode raw eval : ℕ}
+    {pins : List BitFrame.Source} {guesses : List GuessFrame.Pin} :
+    let len := pins.length
+    let base := dst + len
+    let n := guesses.length
+    Block.HoldsList header
+      ([dst, table, len] ++ [base, table + 2 * len, n] ++ [header + 7] ++
+       [base, entryDecodeBase base n, decode, entryRawBase base n decode,
+        entryEvalBase base n decode raw, eval]) mem →
+    Block.HoldsList table (BitFrame.Loop.tableWords pins ++ GuessFrame.Loop.tableWords guesses)
+      mem →
+    header + 13 ≤ dst → table + 2 * (len + n) ≤ dst →
+    CartierImage mem header dst pins guesses decode raw eval := by
+  intro len base n block tables below room
+  simp only [Block.holdsList_append_iff, List.length_append, List.length_cons, List.length_nil]
+    at block
+  obtain ⟨⟨⟨bits, guess⟩, ptr⟩, cfg⟩ := block
+  obtain ⟨bt, gt⟩ := frameTables_iff.mp tables
+  exact ⟨table, table + 2 * len, header + 7, bits, guess, ptr.get 0 (by simp), cfg,
+    bt, gt, by omega, by omega, by omega, by omega⟩
+
 /-- A single program packs a boxed pair of indices, guesses an entry and tests it.
 The tables and evaluator configuration lie below the two adjacent work areas.
 The caller supplies the correctness of the arithmetic circuit on these indices. -/
@@ -50,7 +95,7 @@ theorem exists_fixed_cartier_entry :
         (V : Module.Basis (Fin b) (ZMod p) (EvaluationField k p ((p ^ u - 1) * S)))
         (g : ι → MvPolynomial (Option ι) k) (i j : Index ι (Fin a) H) (m : ι → ℕ)
         (circuit : List (ArithOp ℕ × List ℕ) × List ℕ)
-        (w header dst bitTable guessTable cfg : ℕ) (x : Data r),
+        (w header dst : ℕ) (x : Data r),
         let μ := fun l : Option ι => l.elim 0 m
         let len := TorusEntryInput.span c I M (Nat.clog 2 a)
         let base := dst + len
@@ -65,20 +110,13 @@ theorem exists_fixed_cartier_entry :
         let R := c * (b * Nat.clog 2 p) + Nat.clog 2 p
         let res := entryReservation n (sd n) (U n) (se (U n))
         x.regs cfgReg = header →
-        Block.HoldsList header [dst, bitTable, len] x.mem →
-        Block.HoldsList (header + 3) [base, guessTable, n] x.mem →
-        x.mem (header + 6) = cfg →
-        Block.HoldsList cfg [base, entryDecodeBase base n, sd n, entryRawBase base n (sd n),
-          entryEvalBase base n (sd n) (U n), se (U n)] x.mem →
-        BitFrame.Loop.Table x.mem bitTable pins →
-        GuessFrame.Loop.Table x.mem guessTable guesses →
+        CartierImage x.mem header dst pins guesses (sd n) (U n) (se (U n)) →
         TorusEntryInput.Boxed src param i j m x.mem →
         2 * H < 2 ^ I → (∀ l, μ l < 2 ^ M) →
         (∀ z guess, (rawTorusEntryOfIndices axes B u S H W V i j μ z circuit guess).accepts =
           decide (guess < polynomialEntryThreshold B u S H g (fun l => (μ l : ℤ)) i j z)) →
-        header + 6 < dst → bitTable + 2 * len ≤ dst → guessTable + 2 * n ≤ dst →
-        cfg + 5 < dst → sources.Below dst →
-        (∀ a i, BitFrame.Source.bit a i ∈ pins → Fits w (x.mem a)) →
+        sources.Below dst →
+        (∀ addr' bit, BitFrame.Source.bit addr' bit ∈ pins → Fits w (x.mem addr')) →
         Fits w (base + res) →
         ∃ law : PMF Bool,
           ExecRandLaw w code x
@@ -93,8 +131,12 @@ theorem exists_fixed_cartier_entry :
   refine ⟨_, (BitFrame.Header.code bank).seq test, FrameHeader.ptr _, out, T, sd, se, U,
     ht, hs, he, hu, ?_⟩
   intro ι k _ _ _ _ p a b h c H _ _ _ param axes src B u S W I M V g i j m circuit
-    w header dst bitTable guessTable cfg x μ len base addr axis fixed sources pins guesses n R res
-    hp bits hdr field conf bt gt box hI hM correct below bitEnd guessEnd cfgEnd safe read space
+    w header dst x μ len base addr axis fixed sources pins guesses n R res
+    hp stored box hI hM correct safe read space
+  obtain ⟨bitTable, guessTable, cfg, bits, hdr, field, conf, bt, gt, below, bitEnd, guessEnd,
+    cfgEnd⟩ := stored
+  have size : pins.length = len := TorusEntryInput.pins_length sources
+  rw [size] at bits hdr conf bitEnd
   obtain ⟨y, prep, ptr, frame, bitsAt, reads, image⟩ :=
     TorusEntryInput.exec_boxed (w := w) bank param axes src B u S W I M V i j m circuit x
       box hp bits bt (space.of_le (by omega)) (space.of_le (by omega)) bitEnd safe read

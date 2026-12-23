@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrameLoop
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Loop
+import CslibFrontier.Computability.WordRAM.TableRows
 import CslibFrontier.Foundations.Data.List.Counting
 
 /-!
@@ -35,22 +36,8 @@ private theorem pairs_iff {α : Type*} (f g : α → ℕ) (xs : List α) (mem : 
     HoldsList base (xs.flatMap fun p => [f p, g p]) mem ↔
       ∀ i (hi : i < xs.length), mem (base + 2 * i) = f xs[i] ∧
         mem (base + 2 * i + 1) = g xs[i] := by
-  induction xs generalizing base with
-  | nil => simp [holdsList_nil]
-  | cons x xs ih =>
-    rw [List.flatMap_cons, holdsList_append_iff, ih, holdsList_cons_iff, holdsList_cons_iff]
-    constructor
-    · rintro ⟨⟨h₀, h₁, _⟩, tail⟩ (_ | i) hi
-      · exact ⟨h₀, h₁⟩
-      · simpa only [List.getElem_cons_succ, List.length_cons, List.length_nil,
-          Nat.mul_succ, Nat.add_assoc, Nat.add_comm 2 (2 * i)] using
-          tail i (Nat.lt_of_succ_lt_succ hi)
-    · intro h
-      refine ⟨⟨(h 0 (Nat.succ_pos _)).1, (h 0 (Nat.succ_pos _)).2, holdsList_nil _ _⟩, ?_⟩
-      intro i hi
-      simpa only [List.getElem_cons_succ, List.length_cons, List.length_nil,
-        Nat.mul_succ, Nat.add_assoc, Nat.add_comm 2 (2 * i)] using
-        h (i + 1) (Nat.succ_lt_succ hi)
+  rw [holdsList_flatMap_iff (width := 2) (fun _ _ => rfl)]
+  simp only [holdsList_cons_iff, holdsList_nil, and_true]
 
 namespace BitFrame.Loop
 
