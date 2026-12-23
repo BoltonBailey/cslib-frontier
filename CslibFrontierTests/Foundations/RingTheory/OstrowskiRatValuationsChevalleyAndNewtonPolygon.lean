@@ -8,32 +8,27 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Checked Witnesses for `OstrowskiRatValuationsChevalleyAndNewtonPolygon`
 
-Ordinary-`import` `module`-client tests exercising all 24 public declarations of
+Ordinary-`import` `module`-client tests exercising all 18 public declarations of
 `CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon` with
 top-level `assert_not_exists Real` and `assert_not_exists Complex` and full, non-conjunct-discarding
 binder-free witnesses:
 
 1. Rational product formula (`q = 1, -1, 1/2, -12/35`), `ratPLocalValuationSubring`,
    `mem_ratPLocalValuationSubring_iff`, `ostrowski_rat_valuationSubring_classification` (both `⊤`
-   and `ℤ_{(5)}` branches), Ostrowski–Krull intersection `⋂_p ℤ_{(p)} = ℤ`,
+   and `ℤ_{(5)}` branches), Ostrowski–Krull intersection `⋂_p ℤ_{(p)} = ℤ`, and
    `ostrowski_rat_discrete_valuation_iff` on `AddValuation ℚ (WithTop ℤ)` (both `padicValRat 3` and
-   trivial valuation), `ostrowski_ultrametric_iff_nat_bounded`,
-   `ostrowski_nonarch_absVal_classification`, `ostrowski_arch_absVal_place_equiv`, and
-   `ostrowski_ratAbsVal_trichotomy` on both archimedean `AbsoluteValue.abs` and ultrametric
-   `3`-adic `φ`;
+   trivial valuation);
 2. Dumas's `tropicalNewton_spec` and `dumas_tropicalNewton_mul`, single-segment coprime-slope
    irreducibility over `ℤ` and `ℚ` (`X ^ 3 + 4 * X + 4` and non-primitive `3 * (X ^ 3 + 4 * X + 4)`
    at `p = 2`), Sophie Germain's `X ^ 4 + 4` sharpness (`sophie_germain_dumas_coprime_sharp`),
    Eisenstein criterion (`eisenstein_irreducible_of_dumas` on `X ^ 3 + 6 * X + 2`, concretely
    exercising both `ℚ[X]` and primitive `ℤ[X]` irreducibility), non-Eisenstein Königsberger–Dumas
-   binomials (`X ^ 5 + 4`, `X ^ 4 - 27`), prime-power cyclotomics (`Φ_{16}`, `Φ_9`), and Schur's
-   prime-power truncated exponential irreducibility at `(p, m) = (2, 0), (3, 2)`.
+   binomials (`X ^ 5 + 4`, `X ^ 4 - 27`), and Schur's prime-power truncated exponential
+   irreducibility at `(p, m) = (2, 0), (3, 2)`.
 -/
 
 assert_not_exists Real
@@ -44,7 +39,7 @@ namespace CslibFrontierTests.RingTheory.OstrowskiRatValuationsChevalleyAndNewton
 open scoped BigOperators Polynomial
 open Cslib.RingTheory.ValuationsAndNewtonPolygon
 
-/-! ### 1. Ostrowski witnesses (`ValuationSubring`, `AddValuation`, `AbsoluteValue`) -/
+/-! ### 1. Rational product formula, `ValuationSubring`, and `AddValuation` witnesses -/
 
 /-- Rational product formula witnesses on `q = 1, -1, 1/2, -12/35` over `S = {2, 3, 5, 7}`. -/
 example :
@@ -203,133 +198,7 @@ example :
   refine ⟨⟨v3, hv3_nt, (ostrowski_rat_discrete_valuation_iff v3).mp hv3_nt⟩,
     ⟨vtriv, (ostrowski_rat_discrete_valuation_iff vtriv).not.mp hvtriv_triv⟩⟩
 
-/-- Ultrametric `3`-adic absolute value on `ℚ` taking values in `ℚ`, exercising
-`ostrowski_ultrametric_iff_nat_bounded`, `ostrowski_nonarch_absVal_classification`, and
-`ostrowski_ratAbsVal_trichotomy` (ultrametric branch). -/
-example :
-    ∃ φ : AbsoluteValue ℚ ℚ,
-      ((∀ x y : ℚ, φ (x + y) ≤ max (φ x) (φ y)) ↔ ∀ n : ℕ, φ (n : ℚ) ≤ 1) ∧
-      (∃! p : ℕ,
-        p.Prime ∧ 0 < φ (p : ℚ) ∧ φ (p : ℚ) < 1 ∧
-          (∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x) ∧
-          (∀ x : ℚ, φ x < 1 ↔ x = 0 ∨ 0 < padicValRat p x)) ∧
-      ((∀ x y : ℚ, φ (x + y) ≤ max (φ x) (φ y)) ∧
-        ∃! p : ℕ, p.Prime ∧ 0 < φ (p : ℚ) ∧ φ (p : ℚ) < 1 ∧
-          (∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x) ∧
-          (∀ x : ℚ, φ x < 1 ↔ x = 0 ∨ 0 < padicValRat p x)) := by
-  have : Fact (3 : ℕ).Prime := ⟨Nat.prime_three⟩
-  let φ : AbsoluteValue ℚ ℚ :=
-    { toFun := fun x => if x = 0 then 0 else (3 : ℚ)⁻¹ ^ padicValRat 3 x
-      map_mul' := fun x y => by
-        by_cases hx : x = 0
-        · subst hx; simp
-        · by_cases hy : y = 0
-          · subst hy; simp
-          · rw [ite_eq_right (mul_ne_zero hx hy), ite_eq_right hx, ite_eq_right hy,
-              padicValRat.mul hx hy, zpow_add₀ (by norm_num)]
-      nonneg' := fun x => by
-        by_cases hx : x = 0
-        · simp [hx]
-        · rw [ite_eq_right hx]; exact zpow_nonneg (by norm_num) _
-      eq_zero' := fun x => by
-        by_cases hx : x = 0
-        · simp [hx]
-        · rw [ite_eq_right hx]
-          exact ⟨fun h => absurd h (zpow_ne_zero _ (by norm_num)), fun h => absurd h hx⟩
-      add_le' := fun x y => by
-        by_cases hxy : x + y = 0
-        · rw [ite_eq_left hxy]
-          have hnn : ∀ z : ℚ, (0 : ℚ) ≤ if z = 0 then 0 else (3 : ℚ)⁻¹ ^ padicValRat 3 z := by
-            intro z; by_cases hz : z = 0
-            · simp [hz]
-            · rw [ite_eq_right hz]; exact zpow_nonneg (by norm_num) _
-          exact add_nonneg (hnn x) (hnn y)
-        · by_cases hx : x = 0
-          · subst hx; simp
-          · by_cases hy : y = 0
-            · subst hy; simp
-            · rw [ite_eq_right hxy, ite_eq_right hx, ite_eq_right hy]
-              have hmin := padicValRat.min_le_padicValRat_add (p := 3) hxy
-              have hpow_anti : ∀ a b : ℤ, a ≤ b → ((3 : ℚ)⁻¹) ^ b ≤ ((3 : ℚ)⁻¹) ^ a := by
-                intro a b hab
-                have h3 : (1 : ℚ) ≤ 3 := by norm_num
-                have h1 : (3 : ℚ) ^ a ≤ (3 : ℚ) ^ b := zpow_le_zpow_right₀ h3 hab
-                rw [inv_zpow, inv_zpow]
-                exact inv_anti₀ (zpow_pos (by norm_num) a) h1
-              have hle_max : ((3 : ℚ)⁻¹) ^ padicValRat 3 (x + y) ≤
-                  max (((3 : ℚ)⁻¹) ^ padicValRat 3 x) (((3 : ℚ)⁻¹) ^ padicValRat 3 y) := by
-                rcases le_total (padicValRat 3 x) (padicValRat 3 y) with h | h
-                · rw [min_eq_left h] at hmin
-                  exact (hpow_anti _ _ hmin).trans (le_max_left _ _)
-                · rw [min_eq_right h] at hmin
-                  exact (hpow_anti _ _ hmin).trans (le_max_right _ _)
-              have hx0 : (0 : ℚ) ≤ ((3 : ℚ)⁻¹) ^ padicValRat 3 x := zpow_nonneg (by norm_num) _
-              have hy0 : (0 : ℚ) ≤ ((3 : ℚ)⁻¹) ^ padicValRat 3 y := zpow_nonneg (by norm_num) _
-              exact hle_max.trans
-                (max_le (le_add_of_nonneg_right hy0) (le_add_of_nonneg_left hx0)) }
-  have h3 : φ 3 = 3⁻¹ := by
-    change (if (3 : ℚ) = 0 then 0 else (3 : ℚ)⁻¹ ^ padicValRat 3 3) = 3⁻¹
-    rw [ite_eq_right (by norm_num), show (3 : ℚ) = ((3 : ℕ) : ℚ) by norm_num, padicValRat.of_nat,
-      Nat.Prime.multiplicity_self, Nat.cast_one, zpow_one]
-  have hnt : φ.IsNontrivial := ⟨3, by norm_num, by rw [h3]; norm_num⟩
-  have hbdd : ∀ n : ℕ, φ (n : ℚ) ≤ 1 := fun n => by
-    by_cases hn : n = 0
-    · subst hn; simp
-    · change (if (n : ℚ) = 0 then 0 else (3 : ℚ)⁻¹ ^ padicValRat 3 (n : ℚ)) ≤ 1
-      rw [ite_eq_right (Nat.cast_ne_zero.mpr hn), padicValRat.of_nat, zpow_natCast]
-      exact pow_le_one₀ (by norm_num) (by norm_num)
-  have htri : (∀ x y : ℚ, φ (x + y) ≤ max (φ x) (φ y)) ∧
-      ∃! p : ℕ, p.Prime ∧ 0 < φ (p : ℚ) ∧ φ (p : ℚ) < 1 ∧
-        (∀ x : ℚ, x ≠ 0 → φ x = φ (p : ℚ) ^ padicValRat p x) ∧
-        (∀ x : ℚ, φ x < 1 ↔ x = 0 ∨ 0 < padicValRat p x) := by
-    rcases ostrowski_ratAbsVal_trichotomy φ hnt with hnon | ⟨_, hgt1, _, _, _⟩
-    · exact hnon
-    · exfalso
-      have hgt := hgt1 3 (by decide)
-      rw [show ((3 : ℕ) : ℚ) = 3 by norm_num, h3] at hgt
-      norm_num at hgt
-  exact ⟨φ, ostrowski_ultrametric_iff_nat_bounded φ,
-    ostrowski_nonarch_absVal_classification φ hnt hbdd, htri⟩
-
-/-- Full 6-conjunct witness for `ostrowski_arch_absVal_place_equiv` on `AbsoluteValue.abs`. -/
-example :
-    (∀ n : ℕ, 2 ≤ n → 1 < (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (n : ℚ)) ∧
-      (∀ a b : ℕ, 2 ≤ a → 2 ≤ b → ∀ u v : ℕ,
-        (b ^ u ≤ a ^ v ↔
-          (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (b : ℚ) ^ u ≤
-            (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (a : ℚ) ^ v) ∧
-        (b ^ u < a ^ v ↔
-          (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (b : ℚ) ^ u <
-            (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (a : ℚ) ^ v)) ∧
-      (∀ x : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x < 1 ↔ |x| < 1) ∧
-      (∀ x y : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x <
-        (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) y ↔ |x| < |y|) ∧
-      (∀ r s : ℕ, 1 ≤ r → 1 ≤ s →
-        (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) 2 ^ s = (2 : ℚ) ^ r →
-        ∀ x : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x ^ s = |(x : ℚ)| ^ r) ∧
-      ((AbsoluteValue.abs : AbsoluteValue ℚ ℚ) 2 = 2 →
-        ∀ x : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x = |(x : ℚ)|) :=
-  ostrowski_arch_absVal_place_equiv (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) ⟨2, by norm_num⟩
-
-/-- Full trichotomy witness on archimedean `AbsoluteValue.abs` (no conjuncts discarded). -/
-example :
-    (¬ ∀ x y : ℚ,
-        (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (x + y) ≤
-          max ((AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x)
-            ((AbsoluteValue.abs : AbsoluteValue ℚ ℚ) y)) ∧
-      (∀ n : ℕ, 2 ≤ n → 1 < (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) (n : ℚ)) ∧
-      (∀ x : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x < 1 ↔ |x| < 1) ∧
-      (∀ x y : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x <
-        (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) y ↔ |x| < |y|) ∧
-      (∀ r s : ℕ, 1 ≤ r → 1 ≤ s →
-        (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) 2 ^ s = (2 : ℚ) ^ r →
-        ∀ x : ℚ, (AbsoluteValue.abs : AbsoluteValue ℚ ℚ) x = |x|) := by
-  rcases ostrowski_ratAbsVal_trichotomy (AbsoluteValue.abs : AbsoluteValue ℚ ℚ)
-      ⟨2, by norm_num, by norm_num⟩ with ⟨hultra, _⟩ | harch
-  · exfalso; have h := hultra 1 1; norm_num at h
-  · exact harch
-
-/-! ### 2. Dumas Newton Polygon, Sophie Germain, Eisenstein, Binomials, Cyclotomics, & Schur -/
+/-! ### 2. Dumas Newton Polygon, Sophie Germain, Eisenstein, Binomials, and Schur -/
 
 /-- Full witness for `tropicalNewton_spec` on `X ^ 2 + 2 * X + 4`. -/
 example :
@@ -478,8 +347,8 @@ example :
     (by rw [hf_coeff 0]; norm_num)
   exact ⟨heis.left, heis.right hf_mon.isPrimitive⟩
 
-/-- Full 2-conjunct witnesses for `binomial_prime_pow_irreducible` on `X ^ 5 + 4`, `X ^ 3 + 9`,
-and `X ^ 4 - 27`. -/
+/-- Full 2-conjunct witnesses for `binomial_prime_pow_irreducible` on `X ^ 5 + 4` and
+`X ^ 4 - 27`. -/
 example :
     Irreducible (Polynomial.X ^ 5 + Polynomial.C ((1 : ℤ) * ((2 ^ 2 : ℕ) : ℤ))) ∧
       Irreducible ((Polynomial.X ^ 5 + Polynomial.C ((1 : ℤ) * ((2 ^ 2 : ℕ) : ℤ))).map
@@ -493,21 +362,6 @@ example :
         (Int.castRingHom ℚ)) :=
   binomial_prime_pow_irreducible (p := 3) (n := 4) (r := 3) (c := -1)
     (by decide) (by decide) (by decide) (by decide) (by decide)
-
-/-- Full 4-conjunct witnesses for `primePowCyclotomic_spec_and_irreducible` on `Φ_{16}` & `Φ_9`. -/
-example :
-    (Polynomial.X ^ (2 ^ (4 - 1)) - 1) * primePowCyclotomic 2 4 = Polynomial.X ^ (2 ^ 4) - 1 ∧
-      (primePowCyclotomic 2 4).natDegree = (2 - 1) * 2 ^ (4 - 1) ∧
-      Irreducible (primePowCyclotomic 2 4) ∧
-      Irreducible ((primePowCyclotomic 2 4).map (Int.castRingHom ℚ)) :=
-  primePowCyclotomic_spec_and_irreducible (p := 2) (k := 4) (by decide) (by decide)
-
-example :
-    (Polynomial.X ^ (3 ^ (2 - 1)) - 1) * primePowCyclotomic 3 2 = Polynomial.X ^ (3 ^ 2) - 1 ∧
-      (primePowCyclotomic 3 2).natDegree = (3 - 1) * 3 ^ (2 - 1) ∧
-      Irreducible (primePowCyclotomic 3 2) ∧
-      Irreducible ((primePowCyclotomic 3 2).map (Int.castRingHom ℚ)) :=
-  primePowCyclotomic_spec_and_irreducible (p := 3) (k := 2) (by decide) (by decide)
 
 /-- Full 3-conjunct witnesses for `schur_primePow_truncExp_irreducible` on `(2, 0)` & `(3, 2)`. -/
 example :
