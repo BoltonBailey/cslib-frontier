@@ -16,7 +16,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.NormNum
 
 /-!
 # Information-Theoretic `Prio3` VDAF Core
@@ -59,8 +58,8 @@ background context (locators not verified).
   simultaneous acceptance of `B` copies of a cheating report degrades from `ε ^ B` to `ε`, and
   partitioning the challenge space hits `Pr[∃ i, accept_i] = 1` at `B = 8` on `ZMod 17`).
 * **Security regimes:** Robustness (`prio3SingleChallengeCore_singleReport_robustness_le`, for all
-  `s : ℕ`) is proved in the single-report non-adaptive information-theoretic setting with batch
-  aggregation refinement (`IsSingleReportRobust`); privacy
+  `s ≥ 1` via `[NeZero s]`) is proved in the single-report non-adaptive information-theoretic
+  setting with correctness and batch aggregation refinement (`IsSingleReportRobust`); privacy
   (`prio3SingleChallengeCore_semiHonest_privacy`, requiring `[NeZero s]` to avoid `0 - 1 = 0`
   truncation) is proved in the information-theoretic static semi-honest coalition model.
 * **Noncomputable specification:** All definitions are `noncomputable` probabilistic
@@ -90,8 +89,8 @@ background context (locators not verified).
   (`HasBatchRefinement`) showing every accepted batch of `prio3ValidReport`-satisfying submissions
   unshards to `(ms.map truncate).sum` with all refined measurements valid.
 * `Cslib.Crypto.Protocols.VDAF.prio3SingleChallengeCore_singleReport_robustness_le`: single-report
-  non-adaptive robustness with refinement (`IsSingleReportRobust`) for every `s : ℕ`, with zero
-  disagreement error and invalid-acceptance error bounded by `flp.soundnessError`
+  non-adaptive robustness with correctness and refinement (`IsSingleReportRobust`) for every
+  `s ≥ 1`, with zero disagreement error and invalid-acceptance error bounded by `flp.soundnessError`
   (`(2 * numMul) / (|F| - numMul)`).
 * `Cslib.Crypto.Protocols.VDAF.prio3SingleChallengeCore_semiHonest_privacy`: exact
   `(s - 1)`-privacy (`IsTPrivate`) against any static semi-honest coalition of up to `s - 1`
@@ -455,23 +454,26 @@ theorem prio3SingleChallengeCore_batchRefinement (flp : FLP F inputLen numMul)
 
 /-- Intermediate single-report non-adaptive IT core step (falls short of full CFRG `Prio3` and
 multi-report shared-key soundness, tracked in `#18077`): single-report non-adaptive robustness with
-aggregation refinement (`IsSingleReportRobust`) for `prio3SingleChallengeCore`, holding for every
-aggregator count `s : ℕ`. Against any malicious client submitting arbitrary malformed input shares
-`inShares : Fin s → Prio3InputShare F inputLen numMul`:
-1. Honest aggregators never disagree (`disagreementGame` has success probability `0`).
-2. Whenever `prio3ValidReport` fails (`¬ flp.circuit.Valid (∑ j, (inShares j).measurementShare)`),
+correctness and aggregation refinement (`IsSingleReportRobust`) for `prio3SingleChallengeCore`,
+holding for every aggregator count `s ≥ 1` (`[NeZero s]`):
+1. Honest valid batches succeed and recover `(ms.map truncate).sum` with probability `1`.
+2. Against any malicious client submitting arbitrary malformed input shares
+   `inShares : Fin s → Prio3InputShare F inputLen numMul`, honest aggregators never disagree
+   (`disagreementGame` has success probability `0`).
+3. Whenever `prio3ValidReport` fails (`¬ flp.circuit.Valid (∑ j, (inShares j).measurementShare)`),
    the probability over uniform `r ←$ flp.Challenge` that any honest aggregator accepts is at most
    `flp.soundnessError` (`(2 * numMul) / (|F| - numMul)`).
-3. Every accepted batch of `prio3ValidReport`-satisfying submissions unshards to
+4. Every accepted batch of `prio3ValidReport`-satisfying submissions unshards to
    `some ((ms.map truncate).sum)` for valid refined measurements `ms`. -/
 theorem prio3SingleChallengeCore_singleReport_robustness_le (flp : FLP F inputLen numMul)
-    (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) :
+    (truncate : (Fin inputLen → F) →+ Agg) (s : ℕ) [NeZero s] :
     (prio3SingleChallengeCore flp truncate s).IsSingleReportRobust
       (fun _ x => flp.circuit.Valid x)
       (fun _ ms => (ms.map truncate).sum)
       (prio3ValidReport flp)
       prio3Refine
       flp.soundnessError where
+  correct := prio3SingleChallengeCore_correct flp truncate s
   prepRobust :=
     { disagreement_le := by
         intro _ _ _ inShares
@@ -495,39 +497,30 @@ theorem prio3SingleChallengeCore_singleReport_robustness_le (flp : FLP F inputLe
         simp only [hgame, Game.succProbability_pure_false, zero_le]
       invalidAccept_le := by
         intro _ _ _ inShares hinvalid
-        rcases eq_or_ne s 0 with rfl | hs
-        · have hfalse : ∀ r : flp.Challenge,
-              ((prio3SingleChallengeCore flp truncate 0).runPrep r () () () inShares).anyAccepted =
-                false :=
-            fun _ => by
-              simp only [VDAF.PrepTranscript.anyAccepted, IsEmpty.exists_iff, decide_false]
-          simp only [VDAF.invalidAcceptGame, pmf_norm, hfalse, PMF.bind_const,
-            Game.succProbability_pure_false, zero_le]
-        · have : NeZero s := ⟨hs⟩
-          have hgame : (prio3SingleChallengeCore flp truncate s).invalidAcceptGame
-              () () () inShares =
-              flp.verifyGame (∑ j : Fin s, (inShares j).measurementShare)
-                (∑ j : Fin s, (inShares j).proofShare) := by
-            have hpoint : ∀ r : flp.Challenge,
-                ((prio3SingleChallengeCore flp truncate s).runPrep r () () ()
-                  inShares).anyAccepted =
-                  flp.decide r.val (flp.query r.val
-                    (∑ j : Fin s, (inShares j).measurementShare)
-                    (∑ j : Fin s, (inShares j).proofShare)) := by
-              intro r
-              rw [prio3_runPrep_eq]
-              by_cases hdec : flp.decide r.val
-                  (flp.query r.val (∑ j : Fin s, (inShares j).measurementShare)
-                    (∑ j : Fin s, (inShares j).proofShare)) = true
-              · simp only [VDAF.PrepTranscript.anyAccepted, hdec, ↓reduceIte, Option.isSome_some,
-                  decide_eq_true_eq]
-                exact ⟨0, trivial⟩
-              · simp only [VDAF.PrepTranscript.anyAccepted, hdec, Bool.false_eq_true, ↓reduceIte,
-                  Option.isSome_none, exists_false, decide_false]
-            simp only [VDAF.invalidAcceptGame, FLP.verifyGame, pmf_norm, hpoint]
-            rfl
-          rw [hgame]
-          exact flp.succProbability_verifyGame_le hinvalid _ }
+        have hgame : (prio3SingleChallengeCore flp truncate s).invalidAcceptGame
+            () () () inShares =
+            flp.verifyGame (∑ j : Fin s, (inShares j).measurementShare)
+              (∑ j : Fin s, (inShares j).proofShare) := by
+          have hpoint : ∀ r : flp.Challenge,
+              ((prio3SingleChallengeCore flp truncate s).runPrep r () () ()
+                inShares).anyAccepted =
+                flp.decide r.val (flp.query r.val
+                  (∑ j : Fin s, (inShares j).measurementShare)
+                  (∑ j : Fin s, (inShares j).proofShare)) := by
+            intro r
+            rw [prio3_runPrep_eq]
+            by_cases hdec : flp.decide r.val
+                (flp.query r.val (∑ j : Fin s, (inShares j).measurementShare)
+                  (∑ j : Fin s, (inShares j).proofShare)) = true
+            · simp only [VDAF.PrepTranscript.anyAccepted, hdec, ↓reduceIte, Option.isSome_some,
+                decide_eq_true_eq]
+              exact ⟨0, trivial⟩
+            · simp only [VDAF.PrepTranscript.anyAccepted, hdec, Bool.false_eq_true, ↓reduceIte,
+                Option.isSome_none, exists_false, decide_false]
+          simp only [VDAF.invalidAcceptGame, FLP.verifyGame, pmf_norm, hpoint]
+          rfl
+        rw [hgame]
+        exact flp.succProbability_verifyGame_le hinvalid _ }
   refinement := prio3SingleChallengeCore_batchRefinement flp truncate s
 
 /-! ### Information-Theoretic Static Semi-Honest `(s - 1)`-Privacy -/
