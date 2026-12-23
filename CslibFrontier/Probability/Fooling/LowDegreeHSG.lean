@@ -24,12 +24,17 @@ generators (formalization after [Yankovitz2026]; exact locator not verified offl
 * `CslibFrontier/Probability/Fooling/LowDegreeHSG/LargeFieldHSG.lean`: elementary large-field HSG
   (no algebraic-geometry codes) over every finite field `F` with `d < Fintype.card F`
   (`Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge`,
-  `Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg`), hitting every nonzero
+  `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG`,
+  `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge`), hitting every nonzero
   `P : MvPolynomial (Fin n) F` of total degree `≤ d` with density
-  `(1 - 2 ^ (-t)) * (1 - d / |F|)`, bridging directly to `Cslib.Circuits.Arithmetic.IsHittingSet`
-  (`Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet`) with polynomial-in-`n`
+  `(1 - 2 ^ (-t)) * (1 - d / |F|)` (approaching the Schwartz–Zippel barrier `1 - d / |F|` as
+  `t → ∞`, with seed length scaling as `Θ(((d + t) / (1 - d / |F|)) * log_{|F|} n)`), bridging
+  directly to `Cslib.Circuits.Arithmetic.IsHittingSet`
+  (`Cslib.Circuits.Arithmetic.largeFieldLowDegreeHittingSet`,
+  `Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le`,
+  `Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet`) with polynomial-in-`n`
   cardinality strictly beating both `(d + 1) ^ n` and `|F| ^ n`
-  (`Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`), together with the matching
+  (`Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`), together with the
   `1 - d / |F|` optimality barrier (`Cslib.Circuits.Arithmetic.exists_largeField_density_le`).
 
 ## Source → Lean mapping and scope
@@ -47,8 +52,11 @@ registration is deferred):
   polynomial-in-`n` hitting-set size → `Cslib.Circuits.Arithmetic.largeFieldLinearGen`,
   `Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge`,
   `Cslib.Circuits.Arithmetic.largeFieldSeedExp`,
-  `Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg`,
-  `Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet`,
+  `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG`,
+  `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge`,
+  `Cslib.Circuits.Arithmetic.largeFieldLowDegreeHittingSet`,
+  `Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le`,
+  `Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet`,
   `Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow`, with optimality barrier
   `Cslib.Circuits.Arithmetic.exists_largeField_density_le`.
 * **Scope limits:** `linearCombGen` and `f2LowDegreeHSG` are concrete computable maps (no
@@ -56,8 +64,8 @@ registration is deferred):
   Turing-machine polynomial-time evaluation of `f2LowDegreeHSG` on unary `(n, d, t)` and arbitrary
   seed words is certified in `CslibFrontier/Computability/PolyTime/BitString/LowDegreeHSG.lean`
   (`Cslib.BitString.f2LowDegreeHSGWord`, `Cslib.BitString.f2LowDegreeHSGWord_eq_ofFn`,
-  `Cslib.BitString.f2LowDegreeHSGWord_polyTime`). By contrast, `exists_largeField_lowDegree_hsg`
-  packages `largeFieldLinearGen` into an existential generator over
+  `Cslib.BitString.f2LowDegreeHSGWord_polyTime`). By contrast, `largeFieldLowDegreeHSG`
+  instantiates `largeFieldLinearGen` as a `noncomputable` generator over
   `Fin (largeFieldSeedExp |F| n d t) → F` using finite-field existence and
   `Fintype.equivOfCardEq`; machine-level evaluation complexity of `LargeFieldHSG` is not yet
   certified.

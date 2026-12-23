@@ -72,28 +72,31 @@ register_result "f2-low-degree-hsg-almost-optimal-density" where
     f2LowDegreeHSGWord, f2LowDegreeHSGWord_eq_ofFn, and f2LowDegreeHSGWord_polyTime."
 
 register_result "large-field-low-degree-hsg-almost-optimal-density" where
-  title := "Elementary large-field low-degree polynomial HSG matching Schwartz–Zippel density"
+  title := "Elementary large-field low-degree polynomial HSG with (1 - 2⁻ᵗ)(1 - d/|F|) density"
   topic := "pseudorandomness and derandomization"
-  sources := [
-    { paper := Yankovitz2026,
-      theorem := unverified,
-      locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Circuits.Arithmetic.exists_largeField_density_le,
     Cslib.Circuits.Arithmetic.largeFieldLinearGen_density_ge,
-    Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_hsg,
-    Cslib.Circuits.Arithmetic.exists_largeField_lowDegree_isHittingSet,
+    Cslib.Circuits.Arithmetic.largeFieldLowDegreeHSG_density_ge,
+    Cslib.Circuits.Arithmetic.card_largeFieldLowDegreeHittingSet_le,
+    Cslib.Circuits.Arithmetic.isHittingSet_largeFieldLowDegreeHittingSet,
     Cslib.Circuits.Arithmetic.exists_n_largeField_beats_pow
   ]
   review := .recorded
-  scope := "Clean-room elementary construction (without algebraic-geometry codes) inspired by the \
-    public ECCC TR26-267 abstract (Yankovitz2026; primary report PDF not locally inspected, no \
-    PDF theorem/page locators claimed). Over any finite field F with d < |F|, proves the \
-    Schwartz–Zippel 1 - d/|F| optimality barrier and constructs a hitting set generator \
-    achieving density ≥ (1 - 2^(-t)) * (1 - d/|F|) with seed length O_{q,d,t}(log_q n) field \
-    elements, beating B^n for every B ≥ 2 and sufficiently large n. Machine-level \
-    polynomial-time evaluation complexity is not certified."
+  scope := "Self-contained elementary clean-room construction (without algebraic-geometry codes) \
+    inspired by the public ECCC TR26-267 abstract (Yankovitz2026; primary report PDF not locally \
+    inspected, registered with original := true and no claimed source locators). Over any finite \
+    field F with d < |F|, proves the Schwartz–Zippel 1 - d/|F| optimality barrier and defines the \
+    named noncomputable algebraic generator largeFieldLowDegreeHSG (instantiating \
+    largeFieldLinearGen via GaloisField existence and Fintype.equivOfCardEq) and hitting set \
+    largeFieldLowDegreeHittingSet. Achieves exact density ≥ (1 - 2^(-t)) * (1 - d/|F|) \
+    (approaching 1 - d/|F| as t → ∞, losing multiplicative factor 1 - 2^(-t) at finite t) with \
+    seed length largeFieldSeedExp q n d t = (4 * q / (q - d) + 1) * (d + t) * \
+    (2 * max 1 ⌈log_q(2n)⌉ + 1) field elements — carrying an explicit (d + t) / (1 - d/q) factor \
+    in q, d, t while remaining O_{q,d,t}(log_q n) in n and beating B^n for every B ≥ 2 and \
+    sufficiently large n. Machine-level polynomial-time evaluation complexity is not certified."
 
 register_result "mod-composite-low-degree-fourier-growth" where
   title := "Level-k Fourier L₁ growth bounds for low-degree modular polynomials"
