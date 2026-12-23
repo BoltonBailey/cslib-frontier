@@ -15,8 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
 -/
 
 register_result "chen-tell-williams-targeted-hsg-refutation" where
-  title := "Chen–Tell–Williams: equivalence of PromiseBPP ⊆ PromiseP, targeted hitting-set \
-    generators, and single-witness refutation"
+  title := "Equivalence of PromiseBPP ⊆ PromiseP, class-uniform DTIME[n^k] targeted hitting-set \
+    generators, and dense-relation single-witness finding (after Chen–Tell–Williams)"
   topic := "pseudorandomness and derandomization"
   sources := [
     { paper := ChenTellWilliams2023,
@@ -34,19 +34,19 @@ register_result "chen-tell-williams-targeted-hsg-refutation" where
   review := .recorded
   reviewNote := "Primary ECCC TR23-105 PDF (SHA-256 5f5f68585d2a76c7; FOCS 2023 pagination \
     unverified; AndreevClementiRolim1998 paywalled/unverified) read by authoring agent on \
-    2026-12-07 UTC; independent 6-point Lean statement audit by up-rev-12185-r2 \
-    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
-    not yet independently checked against the primary ECCC PDF (eccc.weizmann.ac.il unreachable \
-    from up-rev-12185-r3 in \
-    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) or \
-    human-reviewed."
+    2026-12-07 UTC; definitions upgraded from per-verifier to class-uniform DTIME[n^k] targeted \
+    HSGs with universal-TM union bridge; not yet independently re-checked against the primary \
+    ECCC PDF or human-reviewed."
   scope := "Native multi-tape Turing-machine equivalence on encBits between PromiseBPP encBits ⊆ \
-    PromiseP encBits, TargetedHSGExists, and SingleWitnessRefuterExists for all polynomial-time \
-    verifiers (p, V) with density threshold 1 / 2. Combines Theorem 3.16's bit-by-bit \
-    prefix-density search-to-decision witness finding with Lautemann shift-covering (historical \
-    credit: AndreevClementiRolim1998, paywalled/unverified). Streaming str-TISP and TC⁰ refutation \
-    characterizations (Chen–Tell–Williams Theorems 1.1–1.2, 6.1, Corollary 6.5) are not formalized \
-    here."
+    PromiseP encBits, class-uniform TargetedHSGExists (∀ p k, ∃ H ∈ FP, ∀ D ∈ DTIME (· ^ k), \
+    ∀ᶠ N, ∀ x of length N, density ≥ 1 / 2 → H x hits D (x, ·)), and SingleWitnessRefuterExists \
+    (deterministic polynomial-time single-witness finding for ≥ 1 / 2-dense polynomial-time \
+    relations). Likewise FrequentlyTargetedHSGExists quantifies a single H and shared infinite \
+    length set S before ∀ D ∈ DTIME (· ^ k). Combines Theorem 3.16's bit-by-bit prefix-density \
+    search-to-decision witness finding with universal-TM enumeration and Lautemann shift-covering \
+    (historical credit: AndreevClementiRolim1998, paywalled/unverified). Streaming str-TISP and \
+    TC⁰ hard-function refutation characterizations (Chen–Tell–Williams Theorems 1.1–1.2, 6.1, \
+    Corollary 6.5) are not formalized here."
 
 register_result "arora-barak-hardness-randomness-tradeoffs" where
   title := "Worst-case E circuit hardness implies BPP ⊆ QP, BPP ⊆ SUBEXP, and infinitely-often \

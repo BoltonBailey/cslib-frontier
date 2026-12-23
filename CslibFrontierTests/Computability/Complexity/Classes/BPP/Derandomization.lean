@@ -10,8 +10,8 @@ module
 import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
 import CslibFrontier.Computability.Complexity.Classes.BPP.PolyDesignNW
 import CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.DelimitedInput
 
 /-!
 # BPP Derandomization, NW Designs, and Targeted HSG Witnesses
@@ -141,32 +141,77 @@ end CslibFrontierTests.Computability.Complexity.Classes.BPP.PolyDesignNW
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
 
-open Cslib.Complexity Turing.MultiTapeTM
+open Cslib.Complexity Filter Turing Turing.MultiTapeTM
 
-/-! ### Concrete targeted-HSG, witness-refuter, and non-witness checks -/
+/-! ### Concrete class-uniform targeted-HSG, witness-refuter, and non-witness checks -/
 
-/-- On a 1-random-bit predicate accepting iff the first random bit is `true` (exact `1 / 2`
-acceptance density on every input), `[[true]]` is a targeted HSG (and hence frequently targeted),
-while `[[false]]` is not. -/
+/-- The 1-bit distinguisher `D₀ (x, r) = r.headD false` lies in `DTIME (· ^ 1)`, and so does its
+negation `D₁ (x, r) = !(r.headD false)`. -/
+private theorem mem_DTIME_headD_and_not :
+    let D₀ : List Bool × List Bool → Bool := fun p => p.2.headD false
+    let D₁ : List Bool × List Bool → Bool := fun p => !(p.2.headD false)
+    {q | D₀ q = true} ∈ DTIME (encProd encBits encBits) (· ^ 1) ∧
+      {q | D₁ q = true} ∈ DTIME (encProd encBits encBits) (· ^ 1) := by
+  intro D₀ D₁
+  have hD₀ : {q | D₀ q = true} ∈ DTIME (encProd encBits encBits) (· ^ 1) := by
+    refine ⟨1, 1, decidableInTimeAndSpace_iff.2
+      ⟨D₀, ⟨0, FirstBitAfterFrameState, inferInstance, firstBitAfterFrameTM, fun q => ?_⟩,
+        fun _ => Iff.rfl⟩⟩
+    have hrun := firstBitAfterFrameTM_computesInTimeAndSpace q.1 q.2
+    have hlen : 2 * (q.1.length + 1) ≤ 1 * (encProd encBits encBits q).length ^ 1 + 1 := by
+      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, pow_one, one_mul]
+      omega
+    exact ⟨hrun.1, hrun.2.1.mono hlen, hrun.2.2.mono (Nat.zero_le _)⟩
+  have hD₁_eq : {q | D₁ q = true} = {q | D₀ q = true}ᶜ := by
+    ext q
+    simp [D₀, D₁]
+  exact ⟨hD₀, hD₁_eq ▸ compl_mem_DTIME hD₀⟩
+
+/-- Class-uniform positive and negative witnesses for `IsTargetedHSG` and `IsFrequentlyTargetedHSG`:
+on coin polynomial `Polynomial.C 1` and time exponent `1`, the 2-element generator
+`[[true], [false]]` is a valid class-uniform targeted HSG (and hence frequently targeted),
+simultaneously hitting both `D₀ (x, r) = r.headD false` and `D₁ (x, r) = !(r.headD false)`,
+whereas the singleton generator `[[true]]` hits `D₀` yet fails `IsTargetedHSG` and
+`IsFrequentlyTargetedHSG` because it misses `D₁ ∈ DTIME (· ^ 1)` at every length `N`. -/
 example :
-    let V : List Bool × List Bool → Bool := fun p => p.2.headD false
-    IsTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) ∧
-      IsFrequentlyTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) ∧
-      ¬ IsTargetedHSG (Polynomial.C 1) V (fun _ => [[false]]) := by
-  intro V
-  have hhit : IsTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) :=
-    ⟨ComputableInPolyTime.const [[true]], fun _ r hr => by simp_all,
-      fun _ _ => ⟨[true], by simp, rfl⟩⟩
-  refine ⟨hhit, hhit.isFrequentlyTargetedHSG, ?_⟩
-  rintro ⟨_, _, h⟩
-  have hacc : acceptCount V [] 1 = 1 := by decide
-  obtain ⟨r, hr, hV⟩ := h [] (by simp [hacc])
-  simp only [List.mem_singleton] at hr
-  subst hr
-  simp [V] at hV
+    let D₀ : List Bool × List Bool → Bool := fun p => p.2.headD false
+    let D₁ : List Bool × List Bool → Bool := fun p => !(p.2.headD false)
+    IsTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true], [false]]) ∧
+      IsFrequentlyTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true], [false]]) ∧
+      (∀ x, (∃ r ∈ ([[true], [false]] : List (List Bool)), D₀ (x, r) = true) ∧
+        (∃ r ∈ ([[true], [false]] : List (List Bool)), D₁ (x, r) = true)) ∧
+      ¬ IsTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true]]) ∧
+      ¬ IsFrequentlyTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true]]) := by
+  intro D₀ D₁
+  have hhit : IsTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true], [false]]) := by
+    refine ⟨ComputableInPolyTime.const [[true], [false]], fun _ r hr => by
+      rcases List.mem_cons.1 hr with rfl | hr <;> simp_all,
+      fun D _ => Filter.Eventually.of_forall fun _ x _ hdens => ?_⟩
+    simp only [Polynomial.eval_C, pow_one] at hdens
+    have hpos : 0 < acceptCount D x 1 := by omega
+    obtain ⟨r, hr⟩ := Finset.card_pos.1 hpos
+    have hD : D (x, List.ofFn r) = true := (Finset.mem_filter.1 hr).2
+    refine ⟨List.ofFn r, ?_, hD⟩
+    cases hb : r 0 <;> simp [List.ofFn_succ, hb]
+  have hnot_freq : ¬ IsFrequentlyTargetedHSG (Polynomial.C 1) 1 (fun _ => [[true]]) := by
+    rintro ⟨_, _, S, hS_freq, hS_hit⟩
+    have hD₁ : {q | D₁ q = true} ∈ DTIME (encProd encBits encBits) (· ^ 1) :=
+      mem_DTIME_headD_and_not.2
+    obtain ⟨N, hNS, hN⟩ := (hS_freq.and_eventually (hS_hit D₁ hD₁)).exists
+    have hacc : acceptCount D₁ (List.replicate N false) 1 = 1 := by
+      change acceptCount D₁ [] 1 = 1
+      decide
+    obtain ⟨r, hr, htrue⟩ := hN hNS (List.replicate N false) List.length_replicate
+      (by simp [hacc])
+    simp only [List.mem_singleton] at hr
+    subst hr
+    simp [D₁] at htrue
+  refine ⟨hhit, hhit.isFrequentlyTargetedHSG,
+    fun _ => ⟨⟨[true], by simp, rfl⟩, ⟨[false], by simp, rfl⟩⟩,
+    fun h => hnot_freq h.isFrequentlyTargetedHSG, hnot_freq⟩
 
-/-- On the same 1-random-bit predicate, outputting `[true]` is a valid witness refuter, whereas
-outputting `[false]` fails to refute. -/
+/-- On the 1-random-bit predicate `D₀ (x, r) = r.headD false`, outputting `[true]` is a valid
+single-witness refuter, whereas outputting `[false]` fails to refute. -/
 example :
     let V : List Bool × List Bool → Bool := fun p => p.2.headD false
     IsWitnessRefuter (Polynomial.C 1) V (fun _ => [true]) ∧

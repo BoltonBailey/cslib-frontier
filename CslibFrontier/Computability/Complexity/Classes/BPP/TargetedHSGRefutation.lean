@@ -11,8 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.RP
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Combinatorics.Lautemann
@@ -20,26 +21,40 @@ import CslibFrontier.Languages.Probabilistic.Concentration
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Targeted hitting-set generators, refutation, and PromiseBPP derandomization
+# Class-uniform targeted hitting-set generators, witness finding, and PromiseBPP derandomization
 
-This module formalizes the three-way equivalence of [Chen, Tell, and Williams][ChenTellWilliams2023]
-(FOCS 2023) between:
+This module formalizes the three-way equivalence on `encBits` (after [Chen, Tell, and
+Williams][ChenTellWilliams2023], ECCC TR23-105 Theorem 3.16 and Section 6.1 / Theorem 6.4,
+combined with universal-TM enumeration and Lautemann shift-covering) between:
 
 1. **Full `PromiseBPP` derandomization:** `PromiseBPP encBits ⊆ PromiseP encBits`
    ([Goldreich][Goldreich2006]);
-2. **Targeted hitting-set generators (`TargetedHSGExists`):** every polynomial-time verifier `V`
-   with coin polynomial `p` admits a deterministic polynomial-time generator `H` outputting a list
-   of `p(|x|)`-bit candidates that hits `V (x, ·)` whenever its acceptance density is at least
-   `1 / 2`;
-3. **Deterministic single-witness refutation (`SingleWitnessRefuterExists`):** every
-   polynomial-time predicate `P_bad` admits a deterministic polynomial-time refuter `R` producing a
-   single `p(|x|)`-bit witness satisfying `P_bad (x, R x) = true` whenever `P_bad (x, ·)` has
-   density at least `1 / 2`.
+2. **Class-uniform targeted hitting-set generators (`TargetedHSGExists`):** for every coin-length
+   polynomial `p` and time exponent `k`, there exists a single deterministic polynomial-time
+   generator `H` (independent of any distinguisher `D`) outputting `p(|x|)`-bit candidates that,
+   for every distinguisher `D` with `{q | D q = true} ∈ DTIME (encProd encBits encBits) (· ^ k)`
+   and all sufficiently large input lengths `N`, hits `D (x, ·)` on every length-`N` input `x`
+   whose acceptance density is at least `1 / 2`;
+3. **Deterministic single-witness finding for dense relations (`SingleWitnessRefuterExists`):**
+   every polynomial-time predicate `P_bad` with witness-length polynomial `p` admits a
+   deterministic polynomial-time algorithm `R` producing a single `p(|x|)`-bit witness satisfying
+   `P_bad (x, R x) = true` whenever `P_bad (x, ·)` has acceptance density at least `1 / 2`
+   (prefix-density search-to-decision witness finding, i.e., `Search-BPP ⊆ FP` for `≥ 1 / 2`-dense
+   relations).
+
+## Source scope and exclusions
+
+* `TargetedHSGExists` and `FrequentlyTargetedHSGExists` use the class-uniform quantifier order
+  (`∀ p k, ∃ H, ... ∀ D ∈ DTIME (· ^ k), ∀ᶠ N, ...`, and in the infinitely-often case
+  `∀ p k, ∃ H S, (∃ᶠ N, N ∈ S) ∧ ∀ D ∈ DTIME (· ^ k), ∀ᶠ N, N ∈ S → ...`), so one generator `H`
+  (and one infinite length set `S`) works uniformly across all `DTIME[n ^ k]` distinguishers.
+* `SingleWitnessRefuterExists` formalizes deterministic single-witness finding for `≥ 1 / 2`-dense
+  polynomial-time relations (following Theorem 3.16 and Theorem 6.4 of [ChenTellWilliams2023]).
+  The paper's hard-function refutation characterizations against streaming `str-TISP` algorithms
+  and `TC⁰` circuits (Theorems 1.1–1.2, 6.1, and Corollary 6.5) are not formalized here.
 
 The cycle of implications proceeds as follows:
 
@@ -50,19 +65,25 @@ The cycle of implications proceeds as follows:
   lies in `PromiseBPP encBits` by independent repeated sampling ([Hoeffding][Hoeffding1963]), and
   run bit-by-bit greedy prefix search using the resulting deterministic polynomial-time decider.
 * **`SingleWitnessRefuterExists → TargetedHSGExists`
-  (`targetedHSGExists_of_singleWitnessRefuterExists`):** wrap the single witness `R x` into a
-  singleton candidate list (filtering to length `p(|x|)`).
+  (`targetedHSGExists_of_singleWitnessRefuterExists`):** for fixed `(p, k)`, define a universal
+  clocked Turing-machine verifier (`Ladner.runIndexed`) simulating machine index `i` for
+  `i * (2 * |x| + 1 + p(|x|) + 1) ^ k` steps, apply `SingleWitnessRefuterExists` once to obtain a
+  single polynomial-time witness finder `R`, and output the union list over indices `i ≤ |x|`.
+  Every `DTIME[n ^ k]` distinguisher `D` has a fixed simulation index `i₀`, so `H` hits `D` on
+  all inputs of length `N ≥ i₀`.
 * **`TargetedHSGExists → PromiseBPP ⊆ PromiseP`
   (`PromiseBPP_subset_PromiseP_of_targetedHSGExists`):** following [Andreev, Clementi, and
   Rolim][AndreevClementiRolim1998] and Lautemann's shift-covering argument [Lautemann1983],
-  [AroraBarak09], amplify a
-  `PromiseBPP` verifier to error at most `2 ^ (-q(n))` and apply targeted hitting-set generators
-  twice—first to eliminate the inner shift-covering quantifier and second to hit a good shift tuple.
+  [AroraBarak09], amplify a `PromiseBPP` verifier to error at most `2 ^ (-q(n))`, apply
+  class-uniform targeted hitting-set generators twice (first to eliminate the inner shift-covering
+  quantifier and second to hit a good shift tuple), and patch the finitely many inputs below the
+  asymptotic length threshold with a constant lookup table.
 
 We also include the direct `PromiseRP` derandomization
 (`PromiseRP_subset_PromiseP_of_targetedHSGExists`), the language corollary
-`BPP_eq_P_of_targetedHSGExists`, and the slice-inhabited infinitely-often companions
-(`IsFrequentlyTargetedHSG`, `mem_InfinitelyOftenPromise_P_of_isFrequentlyTargetedHSG`,
+`BPP_eq_P_of_targetedHSGExists`, and the class-uniform slice-inhabited infinitely-often companions
+(`IsFrequentlyTargetedHSG`, `FrequentlyTargetedHSGExists`,
+`mem_InfinitelyOftenPromise_P_of_isFrequentlyTargetedHSG`,
 `RP_subset_InfinitelyOften_P_of_isFrequentlyTargetedHSG`).
 
 ## Main definitions
@@ -101,32 +122,37 @@ namespace Cslib.Complexity
 
 open Filter Finset Probability PromiseProblem Turing.MultiTapeTM
 
-/-! ### Core definitions: targeted HSGs, witness refuters, and generator refutation -/
+/-! ### Core definitions: class-uniform targeted HSGs and dense-relation witness refuters -/
 
-/-- A deterministic polynomial-time generator `H` is a **targeted hitting-set generator** for a
-verifier `V` with coin-length polynomial `p` when, on every input `x`, `H x` outputs a list of
-`p(|x|)`-bit strings containing at least one accepted string whenever `V (x, ·)` accepts at least
-half of all `p(|x|)`-bit strings. -/
+/-- A deterministic polynomial-time generator `H` is a **class-uniform targeted hitting-set
+generator** for coin-length polynomial `p` and deterministic time exponent `k` when, on every
+input `x`, `H x` outputs a list of `p(|x|)`-bit strings such that for every distinguisher `D` in
+`DTIME (encProd encBits encBits) (· ^ k)` and all sufficiently large input lengths `N`, `H x`
+contains a string accepted by `D (x, ·)` whenever `|x| = N` and `D (x, ·)` accepts at least half
+of all `p(|x|)`-bit strings. -/
 @[expose]
-def IsTargetedHSG (p : Polynomial ℕ) (V : List Bool × List Bool → Bool)
+def IsTargetedHSG (p : Polynomial ℕ) (k : ℕ)
     (H : List Bool → List (List Bool)) : Prop :=
   ComputableInPolyTime H encBits (encList encBits) ∧
     (∀ x, ∀ r ∈ H x, r.length = p.eval x.length) ∧
-    ∀ x, 2 ^ p.eval x.length ≤ 2 * acceptCount V x (p.eval x.length) →
-      ∃ r ∈ H x, V (x, r) = true
+    ∀ D : List Bool × List Bool → Bool,
+      {q | D q = true} ∈ DTIME (encProd encBits encBits) (· ^ k) →
+      ∀ᶠ N : ℕ in atTop, ∀ x : List Bool, x.length = N →
+        2 ^ p.eval x.length ≤ 2 * acceptCount D x (p.eval x.length) →
+          ∃ r ∈ H x, D (x, r) = true
 
-/-- **Targeted hitting-set generators exist** for every polynomial-time verifier on standard
-bitstrings `encBits` [ChenTellWilliams2023]. -/
+/-- **Class-uniform targeted hitting-set generators exist** on standard bitstrings `encBits`: for
+every coin-length polynomial `p` and deterministic time exponent `k`, there exists a single
+polynomial-time generator `H` hitting every `DTIME (· ^ k)` distinguisher on all sufficiently
+large inputs of density at least `1 / 2`. -/
 @[expose]
 def TargetedHSGExists : Prop :=
-  ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-    ComputableInPolyTime V (encProd encBits encBits) encBool →
-      ∃ H, IsTargetedHSG p V H
+  ∀ (p : Polynomial ℕ) (k : ℕ), ∃ H, IsTargetedHSG p k H
 
-/-- A deterministic polynomial-time algorithm `R` is a **single-witness refuter** for a predicate
-`P_bad` with witness-length polynomial `p` when, on every input `x` for which `P_bad (x, ·)` holds
-on at least half of all `p(|x|)`-bit strings, `R x` is a `p(|x|)`-bit string satisfying
-`P_bad (x, R x) = true`. -/
+/-- A deterministic polynomial-time algorithm `R` is a **single-witness refuter** (dense-relation
+witness finder) for a predicate `P_bad` with witness-length polynomial `p` when, on every input
+`x` for which `P_bad (x, ·)` holds on at least half of all `p(|x|)`-bit strings, `R x` is a
+`p(|x|)`-bit string satisfying `P_bad (x, R x) = true`. -/
 @[expose]
 def IsWitnessRefuter (p : Polynomial ℕ) (P_bad : List Bool × List Bool → Bool)
     (R : List Bool → List Bool) : Prop :=
@@ -134,8 +160,10 @@ def IsWitnessRefuter (p : Polynomial ℕ) (P_bad : List Bool × List Bool → Bo
     ∀ x, 2 ^ p.eval x.length ≤ 2 * acceptCount P_bad x (p.eval x.length) →
       (R x).length = p.eval x.length ∧ P_bad (x, R x) = true
 
-/-- **Deterministic single-witness refuters exist** for every polynomial-time bad-witness predicate
-on standard bitstrings `encBits` [ChenTellWilliams2023]. -/
+/-- **Deterministic single-witness refuters (dense-relation witness finders) exist** for every
+polynomial-time predicate on standard bitstrings `encBits` (prefix-density search-to-decision
+witness finding, after [ChenTellWilliams2023], ECCC TR23-105 Theorem 3.16; this does not formalize
+hard-function refutation against `str-TISP` or `TC⁰`). -/
 @[expose]
 def SingleWitnessRefuterExists : Prop :=
   ∀ (p : Polynomial ℕ) (P_bad : List Bool × List Bool → Bool),
@@ -415,35 +443,158 @@ theorem singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP
     rw [Nat.sub_self, pow_zero, mul_one, suffixAcceptCount_zero] at hdens
     exact ⟨hlen, by split_ifs at hdens with htrue <;> first | exact htrue | omega⟩
 
-/-! ### `SingleWitnessRefuterExists → TargetedHSGExists` and `PromiseRP` derandomization -/
+/-! ### `SingleWitnessRefuterExists → TargetedHSGExists` via universal TM union and `PromiseRP` -/
 
-/-- **Targeted HSGs from deterministic refutation**: wrapping a single-witness refuter `R` into a
-singleton list (filtering to length `p(|x|)`) yields a targeted hitting-set generator. -/
+/-- Total polynomial-time decoder for framed pairs `(i, x)` with machine index `i` in unary. -/
+private def pairUnaryBitsDecoder : Decoder (encProd encUnary encBits) :=
+  Decoder.unary.pair Decoder.bits
+
+/-- Universal clocked verifier for coin polynomial `p` and time exponent `k`: decodes a pair
+`(i, x)` from `ur.1` and simulates machine index `i` on `encProd encBits encBits (x, r.take m)`
+for `i * (2 * |x| + 1 + m + 1) ^ k` steps, where `m = p(|x|)`. -/
+private def univTimeVerifier (p : Polynomial ℕ) (k : ℕ)
+    (ur : List Bool × List Bool) : Bool :=
+  let ix := pairUnaryBitsDecoder.decode ur.1
+  let m := p.eval ix.2.length
+  let T := ix.1 * (2 * ix.2.length + 1 + m + 1) ^ k
+  decide (Ladner.runIndexed ix.1 (encProd encBits encBits (ix.2, ur.2.take m)) T =
+    ([Turing.MultiTapeTM.Universal.eBit true], true))
+
+private theorem computableInPolyTime_univTimeVerifier (p : Polynomial ℕ) (k : ℕ) :
+    ComputableInPolyTime (univTimeVerifier p k) (encProd encBits encBits) encBool := by
+  have := pairUnaryBitsDecoder.computableInPolyTime
+  have : ComputableInPolyTime (fun q : List Bool × List Bool => encProd encBits encBits q)
+      (encProd encBits encBits) encBits := .of_eq fun _ => rfl
+  polytime [univTimeVerifier]
+
+/-- **Class-uniform targeted HSGs from dense-relation witness finding**: for fixed `(p, k)`,
+applying `SingleWitnessRefuterExists` to `univTimeVerifier p k` and taking the union of outputs
+over machine indices `i ≤ |x|` yields a single polynomial-time targeted HSG hitting every
+`DTIME (encProd encBits encBits) (· ^ k)` distinguisher for all sufficiently large input lengths.
+-/
 theorem targetedHSGExists_of_singleWitnessRefuterExists
     (hRef : SingleWitnessRefuterExists) : TargetedHSGExists := by
-  intro p V hV
-  obtain ⟨R, hR_poly, hR_hit⟩ := hRef p V hV
-  refine ⟨fun x => if (R x).length == p.eval x.length then [R x] else [], by polytime,
-    fun x r hr => ?_, fun x hx => ?_⟩
-  · dsimp only at hr
-    split_ifs at hr with hlen
-    · simpa only [List.mem_singleton.1 hr] using beq_iff_eq.1 hlen
-    · simp at hr
-  · obtain ⟨hlen, htrue⟩ := hR_hit x hx
-    exact ⟨R x, by simp [hlen], htrue⟩
+  intro p k
+  obtain ⟨R, hR_poly, hR_hit⟩ := hRef p (univTimeVerifier p k)
+    (computableInPolyTime_univTimeVerifier p k)
+  let cand (x : List Bool) (i : ℕ) : List Bool :=
+    let r := (R (encProd encUnary encBits (i, x))).take (p.eval x.length)
+    r ++ List.replicate (p.eval x.length - r.length) false
+  let H (x : List Bool) : List (List Bool) :=
+    (List.range (x.length + 1)).map (cand x)
+  have henc_pt : ComputableInPolyTime (fun q : ℕ × List Bool => encProd encUnary encBits q)
+      (encProd encUnary encBits) encBits := .of_eq fun _ => rfl
+  have hcand_pt : ComputableInPolyTime (fun q : List Bool × ℕ => cand q.1 q.2)
+      (encProd encBits encUnary) encBits := by polytime [cand]
+  refine ⟨H, ComputableInPolyTime.mapWithInput (by polytime) hcand_pt,
+    fun x r hr => ?_, fun D hD => ?_⟩
+  · obtain ⟨i, _, rfl⟩ := List.mem_map.1 hr
+    simp only [cand, List.length_append, List.length_replicate]
+    have := List.length_take_le (p.eval x.length) (R (encProd encUnary encBits (i, x)))
+    omega
+  · obtain ⟨c₁, c₂, hdec⟩ := hD
+    obtain ⟨f, ⟨kt, State, hfin, tm, htm⟩, hf⟩ := decidableInTimeAndSpace_iff.mp hdec
+    have := Fintype.ofFinite State
+    let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
+    obtain ⟨i₀, hi₀, hdesc⟩ :=
+      Ladner.exists_index_ge (Universal.desc eS Universal.eBit tm) (c₁ + c₂)
+    have hsim (x r : List Bool) :
+        univTimeVerifier p k (encProd encUnary encBits (i₀, x), r) =
+          D (x, r.take (p.eval x.length)) := by
+      let q : List Bool × List Bool := (x, r.take (p.eval x.length))
+      let w : List Bool := encProd encBits encBits q
+      let B : ℕ := 2 * x.length + 1 + p.eval x.length + 1
+      have hw_len : w.length ≤ B := by
+        simp only [w, q, B, encProd_apply, encBits_apply, List.length_append, length_delimit]
+        have := List.length_take_le (p.eval x.length) r
+        omega
+      have hT : c₁ * w.length ^ k + c₂ ≤ i₀ * B ^ k := by
+        have h1 : 1 ≤ B ^ k := Nat.one_le_pow _ _ (by omega)
+        have hpow : w.length ^ k ≤ B ^ k := Nat.pow_le_pow_left hw_len k
+        calc c₁ * w.length ^ k + c₂ ≤ (c₁ + c₂) * B ^ k := by nlinarith
+          _ ≤ i₀ * B ^ k := Nat.mul_le_mul_right _ hi₀
+      obtain ⟨hhalt, hout⟩ := (htm q).runFrom_of_le le_rfl
+      have hrun : Ladner.runIndexed i₀ w (i₀ * B ^ k) = ([Universal.eBit (f q)], true) := by
+        rw [Ladner.runIndexed, hdesc, Universal.universal_desc]
+        simp only [Turing.Cfg.Halted] at hhalt
+        rw [runFrom_eq_of_halt tm _ hT hhalt, hout, hhalt]
+        rfl
+      simp only [univTimeVerifier, pairUnaryBitsDecoder.decode_enc]
+      change decide (Ladner.runIndexed i₀ w (i₀ * B ^ k) = ([Universal.eBit true], true)) = D q
+      rw [hrun, Bool.eq_iff_iff.2 (hf q).symm]
+      cases D q <;> decide
+    refine Filter.eventually_atTop.2 ⟨i₀, fun N hN x hx hdens => ?_⟩
+    let u := encProd encUnary encBits (i₀, x)
+    have hmL : p.eval x.length ≤ p.eval u.length := Polynomial.eval_mono p (by
+      simpa only [u, encBits_apply] using length_le_encProd_right encUnary encBits (i₀, x))
+    have hacc : acceptCount (univTimeVerifier p k) u (p.eval u.length) =
+        2 ^ (p.eval u.length - p.eval x.length) * acceptCount D x (p.eval x.length) := by
+      rw [acceptCount, Finset.filter_congr (q := fun r : BitString (p.eval u.length) =>
+        D (x, (List.ofFn r).take (p.eval x.length)) = true) fun r _ => by rw [hsim],
+        BitString.card_filter_take hmL (fun w => D (x, w) = true)]
+      rfl
+    have hdens_u : 2 ^ p.eval u.length ≤
+        2 * acceptCount (univTimeVerifier p k) u (p.eval u.length) := by
+      rw [hacc, show 2 ^ p.eval u.length =
+          2 ^ (p.eval u.length - p.eval x.length) * 2 ^ p.eval x.length by
+            rw [← pow_add, Nat.sub_add_cancel hmL], Nat.mul_left_comm]
+      exact Nat.mul_le_mul_left _ hdens
+    obtain ⟨hRlen, hRtrue⟩ := hR_hit u hdens_u
+    have htake_len : ((R u).take (p.eval x.length)).length = p.eval x.length := by
+      rw [List.length_take, hRlen, min_eq_left hmL]
+    have hcand_eq : cand x i₀ = (R u).take (p.eval x.length) := by
+      simp only [cand, u, htake_len, Nat.sub_self, List.replicate_zero, List.append_nil]
+    refine ⟨cand x i₀, List.mem_map.2 ⟨i₀, List.mem_range.2 (by omega), rfl⟩, ?_⟩
+    rw [hcand_eq, ← hsim x (R u)]
+    exact hRtrue
 
-/-- **One-sided derandomization from targeted HSGs**: if targeted hitting-set generators exist,
-then `PromiseRP encBits ⊆ PromiseP encBits`. -/
+/-- Patching a polynomial-time Boolean function on all inputs shorter than `N₀` with a constant
+finite lookup table preserves polynomial-time computability and solves `Q ∈ PromiseP encBits`. -/
+private theorem mem_PromiseP_of_eventually {Q : PromiseProblem (List Bool)}
+    {g : List Bool → Bool} (hg : ComputableInPolyTime g encBits encBool)
+    (hsol : ∀ᶠ N : ℕ in atTop, ∀ x : List Bool, x.length = N →
+      (x ∈ Q.yes → g x = true) ∧ (x ∈ Q.no → g x = false)) :
+    Q ∈ PromiseP encBits := by
+  classical
+  obtain ⟨N₀, hN₀⟩ := Filter.eventually_atTop.1 hsol
+  let shortYes : List (List Bool) :=
+    ((List.range N₀).flatMap BitString.enumList).filter fun w => decide (w ∈ Q.yes)
+  have hshort_pt : ComputableInPolyTime (fun x : List Bool => shortYes.any (· == x))
+      encBits encBool :=
+    ComputableInPolyTime.anyWithInput (encA := encBits) (ComputableInPolyTime.const shortYes)
+      (by polytime)
+  have hmem_short {x : List Bool} (hx : x.length < N₀) :
+      shortYes.any (· == x) = true ↔ x ∈ Q.yes := by
+    simp only [shortYes, List.any_eq_true, List.mem_filter, List.mem_flatMap, List.mem_range,
+      BitString.mem_enumList, decide_eq_true_eq, beq_iff_eq]
+    exact ⟨fun ⟨w, ⟨_, hw⟩, hwx⟩ => hwx ▸ hw,
+      fun hxy => ⟨x, ⟨⟨x.length, hx, rfl⟩, hxy⟩, rfl⟩⟩
+  refine mem_PromiseP_iff.2 ⟨fun x => if x.length < N₀ then shortYes.any (· == x) else g x,
+    by polytime, fun x hxy => ?_, fun x hxn => ?_⟩
+  · dsimp only
+    split_ifs with hlt
+    · exact (hmem_short hlt).2 hxy
+    · exact (hN₀ x.length (not_lt.1 hlt) x rfl).1 hxy
+  · dsimp only
+    split_ifs with hlt
+    · exact Bool.eq_false_iff.2 fun h => Q.disjoint.le_bot ⟨(hmem_short hlt).1 h, hxn⟩
+    · exact (hN₀ x.length (not_lt.1 hlt) x rfl).2 hxn
+
+/-- **One-sided derandomization from class-uniform targeted HSGs**: if targeted hitting-set
+generators exist, then `PromiseRP encBits ⊆ PromiseP encBits`. -/
 theorem PromiseRP_subset_PromiseP_of_targetedHSGExists
     (hHSG : TargetedHSGExists) : PromiseRP encBits ⊆ PromiseP encBits := by
   intro Q hQ
   obtain ⟨p, V, hV, hsol⟩ := mem_PromiseRP_iff.1 hQ
-  obtain ⟨H, hH_poly, hH_len, hH_hit⟩ := hHSG p V hV
-  refine mem_PromiseP_iff.2 ⟨fun x => (H x).any fun r => V (x, r),
-    ComputableInPolyTime.anyWithInput hH_poly hV,
-    fun x hx => List.any_eq_true.2 (hH_hit x ((hsol x).1 hx)),
-    fun x hx => List.any_eq_false.2 fun r hr => by
-      simp [hsol.exists_certificate.2 x hx r (hH_len x r hr)]⟩
+  obtain ⟨k, hk⟩ :=
+    (mem_P_iff_exists_mem_DTIME (A := {q | V q = true})).1 ⟨V, hV, fun _ => Iff.rfl⟩
+  obtain ⟨H, hH_poly, hH_len, hH_hit⟩ := hHSG p k
+  refine mem_PromiseP_of_eventually (g := fun x => (H x).any fun r => V (x, r))
+    (ComputableInPolyTime.anyWithInput hH_poly hV) ?_
+  refine (hH_hit V hk).mono fun N hN x hx =>
+    ⟨fun hxy => List.any_eq_true.2 (hN x hx ((hsol x).1 hxy)),
+     fun hxn => List.any_eq_false.2 fun r hr => by
+       simp [hsol.exists_certificate.2 x hxn r (hH_len x r hr)]⟩
 
 /-! ### `TargetedHSGExists → PromiseBPP ⊆ PromiseP` via two-round Lautemann shifts -/
 
@@ -580,9 +731,10 @@ private theorem lautemann_no_inner_acceptCount_ge (q p' : Polynomial ℕ)
         rfl]
   exact Nat.mul_le_mul_left (2 ^ (L - m)) (by omega)
 
-/-- **Full `PromiseBPP` derandomization from targeted HSGs** ([AndreevClementiRolim1998],
-[ChenTellWilliams2023]; via Lautemann's shift-covering argument [Lautemann1983], [AroraBarak09]):
-if targeted hitting-set generators exist, then `PromiseBPP encBits ⊆ PromiseP encBits`. -/
+/-- **Full `PromiseBPP` derandomization from class-uniform targeted HSGs**
+([AndreevClementiRolim1998], [ChenTellWilliams2023]; via Lautemann's shift-covering argument
+[Lautemann1983], [AroraBarak09]): if class-uniform targeted hitting-set generators exist, then
+`PromiseBPP encBits ⊆ PromiseP encBits`. -/
 theorem PromiseBPP_subset_PromiseP_of_targetedHSGExists
     (hHSG : TargetedHSGExists) : PromiseBPP encBits ⊆ PromiseP encBits := by
   intro Q hQ
@@ -594,29 +746,46 @@ theorem PromiseBPP_subset_PromiseP_of_targetedHSGExists
   let W := lautemannInnerVerifier q p' V'
   have hW_poly := computableInPolyTime_lautemannInnerVerifier q p'
     (computableInPolyTime_repeatMajority hV₀ (6 * q) p₀)
-  obtain ⟨H₁, hH₁_poly, _, hH₁_hit⟩ := hHSG p' W hW_poly
+  obtain ⟨k₁, hk₁⟩ :=
+    (mem_P_iff_exists_mem_DTIME (A := {q | W q = true})).1 ⟨W, hW_poly, fun _ => Iff.rfl⟩
+  obtain ⟨H₁, hH₁_poly, _, hH₁_hit⟩ := hHSG p' k₁
+  obtain ⟨N₁, hN₁⟩ := Filter.eventually_atTop.1 (hH₁_hit W hk₁)
   let U (xs : List Bool × List Bool) : Bool :=
     !(H₁ (encProd encBits encBits xs)).any fun r => W (encProd encBits encBits xs, r)
   have : ComputableInPolyTime (fun xs : List Bool × List Bool => encProd encBits encBits xs)
       (encProd encBits encBits) encBits := .of_eq fun _ => rfl
   have hU_poly : ComputableInPolyTime U (encProd encBits encBits) encBool := by polytime
-  obtain ⟨H₂, hH₂_poly, _, hH₂_hit⟩ := hHSG (q * p') U hU_poly
-  refine mem_PromiseP_iff.2 ⟨fun x => (H₂ x).any fun s => U (x, s),
-    ComputableInPolyTime.anyWithInput hH₂_poly hU_poly,
-    fun x hx => List.any_eq_true.2 (hH₂_hit x (lautemann_yes_acceptCount_ge q p' V' H₁ x
-      (by simp only [p', q, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
-            Polynomial.eval_one]; nlinarith) ((hQ' x).1 hx))),
-    fun x hx => List.any_eq_false.2 fun s _ => by
-      simpa only [U, Bool.not_eq_true, Bool.not_eq_false', List.any_eq_true] using
-        hH₁_hit (encProd encBits encBits (x, s))
-          (lautemann_no_inner_acceptCount_ge q p' V' x s ((hQ' x).2 hx))⟩
+  obtain ⟨k₂, hk₂⟩ :=
+    (mem_P_iff_exists_mem_DTIME (A := {q | U q = true})).1 ⟨U, hU_poly, fun _ => Iff.rfl⟩
+  obtain ⟨H₂, hH₂_poly, _, hH₂_hit⟩ := hHSG (q * p') k₂
+  obtain ⟨N₂, hN₂⟩ := Filter.eventually_atTop.1 (hH₂_hit U hk₂)
+  refine mem_PromiseP_of_eventually (g := fun x => (H₂ x).any fun s => U (x, s))
+    (ComputableInPolyTime.anyWithInput hH₂_poly hU_poly)
+    (Filter.eventually_atTop.2 ⟨max N₁ N₂, fun N hN x hx => ⟨fun hxy => ?_, fun hxn => ?_⟩⟩)
+  · exact List.any_eq_true.2 (hN₂ N (le_trans (le_max_right _ _) hN) x hx
+      (lautemann_yes_acceptCount_ge q p' V' H₁ x
+        (by simp only [p', q, Polynomial.eval_mul, Polynomial.eval_add, Polynomial.eval_ofNat,
+              Polynomial.eval_one]; nlinarith) ((hQ' x).1 hxy)))
+  · refine List.any_eq_false.2 fun s _ => ?_
+    have hu_len : N₁ ≤ (encProd encBits encBits (x, s)).length := by
+      have hle : x.length ≤ (encProd encBits encBits (x, s)).length := by
+        simpa only [encBits_apply] using length_le_encProd_left encBits encBits (x, s)
+      omega
+    simpa only [U, Bool.not_eq_true, Bool.not_eq_false', List.any_eq_true] using
+      hN₁ _ hu_len (encProd encBits encBits (x, s)) rfl
+        (lautemann_no_inner_acceptCount_ge q p' V' x s ((hQ' x).2 hxn))
 
 /-! ### Main 3-way equivalence and `BPP = P` corollary -/
 
-/-- **Chen–Tell–Williams three-way equivalence** [ChenTellWilliams2023]: on standard bitstrings
-`encBits`, full `PromiseBPP` derandomization (`PromiseBPP encBits ⊆ PromiseP encBits`), existence
-of targeted hitting-set generators (`TargetedHSGExists`), and existence of deterministic
-single-witness refuters (`SingleWitnessRefuterExists`) are all equivalent. -/
+/-- **Three-way equivalence of `PromiseBPP` derandomization, class-uniform targeted HSGs, and
+dense-relation witness finding** (after [ChenTellWilliams2023], ECCC TR23-105 Theorem 3.16 and
+Section 6.1 / Theorem 6.4, combined with universal-TM enumeration and Lautemann shift-covering):
+on standard bitstrings `encBits`, `PromiseBPP encBits ⊆ PromiseP encBits`, class-uniform targeted
+hitting-set generators (`TargetedHSGExists`: `∀ p k, ∃ H, ... ∀ D ∈ DTIME (· ^ k), ∀ᶠ N, ...`),
+and deterministic single-witness finding for `≥ 1 / 2`-dense polynomial-time relations
+(`SingleWitnessRefuterExists`: `∀ p P_bad, ∃ R, ...`) are all equivalent. Hard-function refutation
+characterizations against streaming `str-TISP` algorithms and `TC⁰` circuits (Theorems 1.1–1.2,
+6.1, Corollary 6.5 of [ChenTellWilliams2023]) are not formalized here. -/
 theorem PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation :
     (PromiseBPP encBits ⊆ PromiseP encBits ↔ TargetedHSGExists) ∧
       (TargetedHSGExists ↔ SingleWitnessRefuterExists) :=
@@ -627,69 +796,78 @@ theorem PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation :
       (PromiseBPP_subset_PromiseP_of_targetedHSGExists h),
     targetedHSGExists_of_singleWitnessRefuterExists⟩⟩
 
-/-- **`BPP = P` from targeted HSGs**: if targeted hitting-set generators exist, then
-`BPP encBits = P encBits`. -/
+/-- **`BPP = P` from class-uniform targeted HSGs**: if class-uniform targeted hitting-set
+generators exist, then `BPP encBits = P encBits`. -/
 theorem BPP_eq_P_of_targetedHSGExists (hHSG : TargetedHSGExists) :
     BPP encBits = P encBits :=
   Set.Subset.antisymm (fun _ hA => ofSet_mem_PromiseP.1
     (PromiseBPP_subset_PromiseP_of_targetedHSGExists hHSG (ofSet_mem_PromiseBPP.2 hA)))
     P_subset_BPP
 
-/-! ### Infinitely-often (`i.o.`) targeted hitting-set generators -/
+/-! ### Infinitely-often (`i.o.`) class-uniform targeted hitting-set generators -/
 
-/-- A deterministic polynomial-time generator `H` is an **infinitely-often targeted hitting-set
-generator** for a verifier `V` with coin-length polynomial `p` when `H x` always outputs strings of
-length `p(|x|)` and, for infinitely many input lengths `N`, hits `V (x, ·)` on every length-`N`
-input `x` whose acceptance density is at least `1 / 2`. -/
+/-- A deterministic polynomial-time generator `H` is a **class-uniform infinitely-often targeted
+hitting-set generator** for coin-length polynomial `p` and deterministic time exponent `k` when
+`H x` always outputs strings of length `p(|x|)` and there exists an infinite set `S : Set ℕ` of
+input lengths (independent of the distinguisher `D`) such that for every distinguisher `D` in
+`DTIME (encProd encBits encBits) (· ^ k)` and all sufficiently large `N ∈ S`, `H x` hits
+`D (x, ·)` on every length-`N` input `x` whose acceptance density is at least `1 / 2`. -/
 @[expose]
-def IsFrequentlyTargetedHSG (p : Polynomial ℕ) (V : List Bool × List Bool → Bool)
+def IsFrequentlyTargetedHSG (p : Polynomial ℕ) (k : ℕ)
     (H : List Bool → List (List Bool)) : Prop :=
   ComputableInPolyTime H encBits (encList encBits) ∧
     (∀ x, ∀ r ∈ H x, r.length = p.eval x.length) ∧
-    ∃ᶠ N : ℕ in atTop, ∀ x : List Bool, x.length = N →
-      2 ^ p.eval x.length ≤ 2 * acceptCount V x (p.eval x.length) →
-        ∃ r ∈ H x, V (x, r) = true
+    ∃ S : Set ℕ, (∃ᶠ N : ℕ in atTop, N ∈ S) ∧
+      ∀ D : List Bool × List Bool → Bool,
+        {q | D q = true} ∈ DTIME (encProd encBits encBits) (· ^ k) →
+        ∀ᶠ N : ℕ in atTop, N ∈ S → ∀ x : List Bool, x.length = N →
+          2 ^ p.eval x.length ≤ 2 * acceptCount D x (p.eval x.length) →
+            ∃ r ∈ H x, D (x, r) = true
 
-/-- Every targeted hitting-set generator is in particular an infinitely-often targeted
-hitting-set generator. -/
-theorem IsTargetedHSG.isFrequentlyTargetedHSG {p : Polynomial ℕ}
-    {V : List Bool × List Bool → Bool} {H : List Bool → List (List Bool)}
-    (hH : IsTargetedHSG p V H) : IsFrequentlyTargetedHSG p V H :=
-  ⟨hH.1, hH.2.1, (Filter.Eventually.of_forall fun _ x _ hx => hH.2.2 x hx).frequently⟩
+/-- Every class-uniform targeted hitting-set generator is in particular a class-uniform
+infinitely-often targeted hitting-set generator (with `S = Set.univ`). -/
+theorem IsTargetedHSG.isFrequentlyTargetedHSG {p : Polynomial ℕ} {k : ℕ}
+    {H : List Bool → List (List Bool)}
+    (hH : IsTargetedHSG p k H) : IsFrequentlyTargetedHSG p k H :=
+  ⟨hH.1, hH.2.1, Set.univ, Filter.Frequently.of_forall fun _ => trivial,
+    fun D hD => (hH.2.2 D hD).mono fun _ hN _ => hN⟩
 
-/-- **Infinitely-often targeted hitting-set generators exist** for every polynomial-time verifier on
-standard bitstrings `encBits`. -/
+/-- **Class-uniform infinitely-often targeted hitting-set generators exist** on standard bitstrings
+`encBits`: for every coin-length polynomial `p` and deterministic time exponent `k`, there exists
+a single polynomial-time generator `H` and infinite set of lengths `S` hitting every
+`DTIME (· ^ k)` distinguisher on all sufficiently large `N ∈ S`. -/
 @[expose]
 def FrequentlyTargetedHSGExists : Prop :=
-  ∀ (p : Polynomial ℕ) (V : List Bool × List Bool → Bool),
-    ComputableInPolyTime V (encProd encBits encBits) encBool →
-      ∃ H, IsFrequentlyTargetedHSG p V H
+  ∀ (p : Polynomial ℕ) (k : ℕ), ∃ H, IsFrequentlyTargetedHSG p k H
 
-/-- **Per-verifier infinitely-often `PromiseRP` derandomization**: if `V` is a polynomial-time
-one-sided-error solver for `Q` with coin-length polynomial `p`, `H` is an infinitely-often targeted
-hitting-set generator for `(p, V)`, and `Q.yes ∪ Q.no` is nonempty at all sufficiently large input
-lengths (`hinh`), then `Q` lies in slice-inhabited `i.o.-PromiseP`
-(`Q ∈ InfinitelyOftenPromise encBits (P encBits)`). -/
+/-- **Infinitely-often `PromiseRP` derandomization from one class-uniform `i.o.` targeted HSG**:
+if `V` is a `DTIME (· ^ k)` one-sided-error solver for `Q` with coin-length polynomial `p`, `H` is
+a class-uniform infinitely-often targeted hitting-set generator for `(p, k)`, and `Q.yes ∪ Q.no`
+is nonempty at all sufficiently large input lengths (`hinh`), then `Q` lies in slice-inhabited
+`i.o.-PromiseP` (`Q ∈ InfinitelyOftenPromise encBits (P encBits)`). -/
 theorem mem_InfinitelyOftenPromise_P_of_solvesWithOneSidedError_isFrequentlyTargetedHSG
-    {Q : PromiseProblem (List Bool)} {p : Polynomial ℕ}
+    {Q : PromiseProblem (List Bool)} {p : Polynomial ℕ} {k : ℕ}
     {V : List Bool × List Bool → Bool} {H : List Bool → List (List Bool)}
-    (hV : ComputableInPolyTime V (encProd encBits encBits) encBool)
+    (hV : {q | V q = true} ∈ DTIME (encProd encBits encBits) (· ^ k))
     (hQ : Q.SolvesWithOneSidedError encBits p V)
-    (hH : IsFrequentlyTargetedHSG p V H)
+    (hH : IsFrequentlyTargetedHSG p k H)
     (hinh : ∀ᶠ N : ℕ in atTop, ∃ x : List Bool, (x ∈ Q.yes ∨ x ∈ Q.no) ∧ x.length = N) :
     Q ∈ InfinitelyOftenPromise encBits (P encBits) := by
-  obtain ⟨hH_poly, hH_len, hH_freq⟩ := hH
+  obtain ⟨f, hf, hiff⟩ := mem_P_iff_exists_mem_DTIME.2 ⟨k, hV⟩
+  have hV_poly : ComputableInPolyTime V (encProd encBits encBits) encBool :=
+    (funext fun q => Bool.eq_iff_iff.2 (hiff q).symm : f = V) ▸ hf
+  obtain ⟨hH_poly, hH_len, S, hS_freq, hS_hit⟩ := hH
   refine ⟨{x | ((H x).any fun r => V (x, r)) = true},
-    ⟨_, ComputableInPolyTime.anyWithInput hH_poly hV, fun _ => Iff.rfl⟩,
-    (hH_freq.and_eventually hinh).mono fun N ⟨hN, hN_inh⟩ =>
+    ⟨_, ComputableInPolyTime.anyWithInput hH_poly hV_poly, fun _ => Iff.rfl⟩,
+    (hS_freq.and_eventually ((hS_hit V hV).and hinh)).mono fun N ⟨hNS, hN, hN_inh⟩ =>
       ⟨hN_inh, fun x hx =>
-        ⟨fun hxy => List.any_eq_true.2 (hN x hx ((hQ x).1 hxy)),
+        ⟨fun hxy => List.any_eq_true.2 (hN hNS x hx ((hQ x).1 hxy)),
          fun hxn => by
            simp only [Set.mem_ofPred_eq, Bool.not_eq_true, List.any_eq_false]
            exact fun r hr => hQ.exists_certificate.2 x hxn r (hH_len x r hr)⟩⟩⟩
 
-/-- **Infinitely-often `PromiseRP` derandomization from infinitely-often targeted HSGs**: if every
-polynomial-time verifier admits an infinitely-often targeted hitting-set generator, then every
+/-- **Infinitely-often `PromiseRP` derandomization from class-uniform infinitely-often targeted
+HSGs**: if class-uniform infinitely-often targeted hitting-set generators exist, then every
 `Q ∈ PromiseRP encBits` whose promise domain is eventually slice-inhabited lies in
 `InfinitelyOftenPromise encBits (P encBits)`. -/
 theorem mem_InfinitelyOftenPromise_P_of_isFrequentlyTargetedHSG
@@ -698,9 +876,11 @@ theorem mem_InfinitelyOftenPromise_P_of_isFrequentlyTargetedHSG
     (hinh : ∀ᶠ N : ℕ in atTop, ∃ x : List Bool, (x ∈ Q.yes ∨ x ∈ Q.no) ∧ x.length = N) :
     Q ∈ InfinitelyOftenPromise encBits (P encBits) := by
   obtain ⟨p, V, hV, hsol⟩ := mem_PromiseRP_iff.1 hQ
-  obtain ⟨H, hH⟩ := hHSG p V hV
+  obtain ⟨k, hk⟩ :=
+    (mem_P_iff_exists_mem_DTIME (A := {q | V q = true})).1 ⟨V, hV, fun _ => Iff.rfl⟩
+  obtain ⟨H, hH⟩ := hHSG p k
   exact mem_InfinitelyOftenPromise_P_of_solvesWithOneSidedError_isFrequentlyTargetedHSG
-    hV hsol hH hinh
+    hk hsol hH hinh
 
 /-- **Infinitely-often `RP ⊆ i.o.-P` on canonical bitstrings (`encBits`)** from infinitely-often
 targeted hitting-set generators: discharges slice nonemptiness unconditionally via

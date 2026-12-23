@@ -20,34 +20,35 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Decoding
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs
 import CslibFrontier.Computability.Complexity.Classes.BPP.WorstCaseHardness
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Black-box Nisan–Wigderson targeted HSGs from `E`/`FP` De Morgan hardness and dense SAT finder
 
-This module connects worst-case De Morgan circuit lower bounds in `E` and `FP` to the targeted
-hitting-set / refutation framework of [Chen, Tell, and Williams][ChenTellWilliams2023]
-(`TargetedHSGRefutation.lean`):
+This module connects worst-case De Morgan circuit lower bounds in `E` and `FP` to the
+class-uniform targeted hitting-set and dense-relation witness-finding framework in
+`TargetedHSGRefutation.lean` (after [Chen, Tell, and Williams][ChenTellWilliams2023]):
 
-1. **Exponential `E` and `FP` De Morgan hardness ⇒ black-box NW targeted HSGs (all lengths and
-   infinitely often):**
+1. **Exponential `E` and `FP` De Morgan hardness ⇒ black-box NW class-uniform targeted HSGs (all
+   lengths and infinitely often):**
    * `targetedHSGExists_of_eventually_two_pow_le_complexity`: composing
      `PromiseBPP_subset_PromiseP_of_eventually_two_pow_le_complexity` ([ImpagliazzoWigderson1997],
-     [SudanTrevisanVadhan2001], [NisanWigderson1994]) with the three-way equivalence of
-     [ChenTellWilliams2023] derives `TargetedHSGExists`, `SingleWitnessRefuterExists`,
-     `PromiseBPP encBits ⊆ PromiseP encBits`, and `BPP encBits = P encBits` from eventual
-     exponential worst-case De Morgan hardness in `E encBits`.
+     [SudanTrevisanVadhan2001], [NisanWigderson1994]) with the three-way equivalence in
+     `TargetedHSGRefutation.lean` derives class-uniform `TargetedHSGExists`,
+     `SingleWitnessRefuterExists`, `PromiseBPP encBits ⊆ PromiseP encBits`, and
+     `BPP encBits = P encBits` from eventual exponential worst-case De Morgan hardness in
+     `E encBits`.
    * `frequentlyTargetedHSGExists_of_frequently_two_pow_le_complexity`: applies the shared
-     infinitely-often Nisan–Wigderson generator (`exists_io_nw_generator`) to obtain
-     `FrequentlyTargetedHSGExists` and `RP encBits ⊆ InfinitelyOften encBits (P encBits)` from
-     infinitely-often exponential worst-case De Morgan hardness in `E encBits`.
+     infinitely-often Nisan–Wigderson generator (`exists_io_nw_generator`) and the quadratic
+     TM-to-circuit bound (`exists_complexity_slice_le_of_computableInTime`) to obtain
+     class-uniform `FrequentlyTargetedHSGExists` and
+     `RP encBits ⊆ InfinitelyOften encBits (P encBits)` from infinitely-often exponential
+     worst-case De Morgan hardness in `E encBits`.
    * `targetedHSGExists_of_FP_deMorgan_hard` and `frequentlyTargetedHSGExists_of_FP_deMorgan_hard`:
      specialize both endpoints to any `F ∈ FP` whose `n`-variable truth tables
      `ttSlice F (List.replicate (2 ^ n) false)` require De Morgan circuit size at least
@@ -67,12 +68,13 @@ hitting-set / refutation framework of [Chen, Tell, and Williams][ChenTellWilliam
 ## Main results
 
 * `Cslib.Complexity.targetedHSGExists_of_eventually_two_pow_le_complexity`: eventual exponential
-  worst-case De Morgan hardness in `E` implies `TargetedHSGExists`, `SingleWitnessRefuterExists`,
-  `PromiseBPP encBits ⊆ PromiseP encBits`, and `BPP encBits = P encBits`.
+  worst-case De Morgan hardness in `E` implies class-uniform `TargetedHSGExists`,
+  `SingleWitnessRefuterExists`, `PromiseBPP encBits ⊆ PromiseP encBits`, and
+  `BPP encBits = P encBits`.
 * `Cslib.Complexity.targetedHSGExists_of_FP_deMorgan_hard`: `FP` truth-table specialization on
   `List.replicate (2 ^ n) false` slices.
 * `Cslib.Complexity.frequentlyTargetedHSGExists_of_frequently_two_pow_le_complexity`:
-  infinitely-often exponential worst-case De Morgan hardness in `E` implies
+  infinitely-often exponential worst-case De Morgan hardness in `E` implies class-uniform
   `FrequentlyTargetedHSGExists` and `RP encBits ⊆ InfinitelyOften encBits (P encBits)`.
 * `Cslib.Complexity.frequentlyTargetedHSGExists_of_FP_deMorgan_hard`: infinitely-often `FP`
   truth-table specialization on `List.replicate (2 ^ n) false` slices.
@@ -155,14 +157,14 @@ private theorem complexity_fpTableLanguage_slice (F : List Bool → List Bool) (
 
 /-! ### Exponential `E` and `FP` De Morgan hardness ⇒ targeted HSGs (all lengths and i.o.) -/
 
-/-- **Exponential worst-case De Morgan hardness in `E` ⇒ `TargetedHSGExists` and refutation**:
-if some language `L ∈ E encBits` has slices requiring non-uniform De Morgan circuit size at least
-`2 ^ (γ * n)` for all sufficiently large `n` (`γ > 0`; instances with `γ ≥ 1` are vacuous since
-every `n`-bit Boolean function has De Morgan circuit size `O(2 ^ n / n)`, so the non-vacuous
-regime is `0 < γ < 1`), then `TargetedHSGExists`, `SingleWitnessRefuterExists`,
-`PromiseBPP encBits ⊆ PromiseP encBits`, and `BPP encBits = P encBits` all hold (composing
-[ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001], [NisanWigderson1994], and
-[ChenTellWilliams2023]). -/
+/-- **Exponential worst-case De Morgan hardness in `E` ⇒ class-uniform `TargetedHSGExists` and
+dense-relation witness finding**: if some language `L ∈ E encBits` has slices requiring
+non-uniform De Morgan circuit size at least `2 ^ (γ * n)` for all sufficiently large `n` (`γ > 0`;
+instances with `γ ≥ 1` are vacuous since every `n`-bit Boolean function has De Morgan circuit size
+`O(2 ^ n / n)`, so the non-vacuous regime is `0 < γ < 1`), then class-uniform `TargetedHSGExists`,
+`SingleWitnessRefuterExists`, `PromiseBPP encBits ⊆ PromiseP encBits`, and
+`BPP encBits = P encBits` all hold (composing [ImpagliazzoWigderson1997],
+[SudanTrevisanVadhan2001], [NisanWigderson1994], and `TargetedHSGRefutation.lean`). -/
 theorem targetedHSGExists_of_eventually_two_pow_le_complexity
     {L : Language Bool} (hL : (L : Set (List Bool)) ∈ E encBits)
     {γ : ℝ} (hγ : 0 < γ)
@@ -177,10 +179,11 @@ theorem targetedHSGExists_of_eventually_two_pow_le_complexity
   exact ⟨hT, PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation.2.1 hT, hP,
     BPP_eq_P_of_targetedHSGExists hT⟩
 
-/-- **Non-uniform De Morgan hardness of `F ∈ FP` truth tables ⇒ `TargetedHSGExists` and
-refutation**: if `F ∈ FP` outputs truth tables `ttSlice F (List.replicate (2 ^ n) false)`
-requiring non-uniform De Morgan circuit size at least `2 ^ (γ * n)` for all sufficiently large `n`
-(`γ > 0`; non-vacuous for `0 < γ < 1`), then `TargetedHSGExists`, `SingleWitnessRefuterExists`,
+/-- **Non-uniform De Morgan hardness of `F ∈ FP` truth tables ⇒ class-uniform `TargetedHSGExists`
+and dense-relation witness finding**: if `F ∈ FP` outputs truth tables
+`ttSlice F (List.replicate (2 ^ n) false)` requiring non-uniform De Morgan circuit size at least
+`2 ^ (γ * n)` for all sufficiently large `n` (`γ > 0`; non-vacuous for `0 < γ < 1`), then
+class-uniform `TargetedHSGExists`, `SingleWitnessRefuterExists`,
 `PromiseBPP encBits ⊆ PromiseP encBits`, and `BPP encBits = P encBits` hold via black-box
 Nisan–Wigderson reconstruction (reducing `F` to a language in `E encBits` on `0 ^ (2 ^ n)` slices;
 distinct from [ChenTell2021]'s uniform non-black-box instance-wise reconstruction). -/
@@ -195,13 +198,14 @@ theorem targetedHSGExists_of_FP_deMorgan_hard
   targetedHSGExists_of_eventually_two_pow_le_complexity (fpTableLanguage_mem_E hF) hγ
     (hhard.mono fun n hn => by rwa [complexity_fpTableLanguage_slice])
 
-/-- **Infinitely-often exponential worst-case De Morgan hardness in `E` ⇒
+/-- **Infinitely-often exponential worst-case De Morgan hardness in `E` ⇒ class-uniform
 `FrequentlyTargetedHSGExists`**: if some language `L ∈ E encBits` has slices requiring
 non-uniform De Morgan circuit size at least `2 ^ (γ * n)` for infinitely many `n` (`γ > 0`;
 instances with `γ ≥ 1` are vacuous since every `n`-bit Boolean function has De Morgan circuit size
-`O(2 ^ n / n)`, so the non-vacuous regime is `0 < γ < 1`), then `FrequentlyTargetedHSGExists` and
-`RP encBits ⊆ InfinitelyOften encBits (P encBits)` hold via the infinitely-often Nisan–Wigderson
-generator (`exists_io_nw_generator`). -/
+`O(2 ^ n / n)`, so the non-vacuous regime is `0 < γ < 1`), then class-uniform
+`FrequentlyTargetedHSGExists` and `RP encBits ⊆ InfinitelyOften encBits (P encBits)` hold via the
+shared infinitely-often Nisan–Wigderson generator (`exists_io_nw_generator`) and the quadratic
+TM-to-circuit size bound (`exists_complexity_slice_le_of_computableInTime`). -/
 theorem frequentlyTargetedHSGExists_of_frequently_two_pow_le_complexity
     {L : Language Bool} (hL : (L : Set (List Bool)) ∈ E encBits)
     {γ : ℝ} (hγ : 0 < γ)
@@ -209,41 +213,62 @@ theorem frequentlyTargetedHSGExists_of_frequently_two_pow_le_complexity
       (2 : ℝ) ^ (γ * n) ≤ complexity Boolean.interpretation (single (L.slice n))) :
     FrequentlyTargetedHSGExists ∧ RP encBits ⊆ InfinitelyOften encBits (P encBits) := by
   have hFT : FrequentlyTargetedHSGExists := by
-    intro p V hV
-    obtain ⟨c, a, hca⟩ := exists_complexity_verifierTest_le (enc := encBits) p hV
-    obtain ⟨gen, seedFn, hgen_pt, hseed_pt, hseed_poly, hgen_len, hfreq⟩ :=
-      exists_io_nw_generator (V := V) hL hγ hard encBits List.length
-        ComputableInPolyTime.length_bits (fun _ => True) p (fun N => c * (N + 1) ^ a) (by fun_prop)
-        fun x _ => by
-          have h := (hca x).2 (p.eval x.length) le_rfl
-          simp only [encBits_apply] at h
-          have htake : (fun y : BitString (p.eval x.length) =>
-              V (x, (List.ofFn y).take (p.eval x.length))) =
-              (fun y : BitString (p.eval x.length) => V (x, List.ofFn y)) := by
-            funext y
-            rw [List.take_of_length_le (by simp)]
-          rw [htake] at h
-          exact h.trans (Nat.le_add_right _ 2)
+    intro p k
+    let Tc : ℕ → ℕ := fun N => (N + 1) * (2 * N + 1 + p.eval N + 1) ^ (2 * (k + 1))
+    obtain ⟨gen, seedFn, S, hgen_pt, hseed_pt, hseed_poly, hgen_len, hS_freq, hS_fool⟩ :=
+      exists_io_nw_generator hL hγ hard encBits List.length
+        ComputableInPolyTime.length_bits p Tc (by fun_prop)
     refine ⟨fun x => (BitString.enumList (seedFn x)).map (gen x),
       ComputableInPolyTime.mapWithInput
         (ComputableInPolyTime.bitsEnumList_of_polyBounded hseed_pt hseed_poly) hgen_pt,
-      fun x r hr => ?_,
-      hfreq.mono fun N hN x hx hdens => ?_⟩
+      fun x r hr => ?_, S, hS_freq, fun D hD => ?_⟩
     · obtain ⟨z, _, rfl⟩ := List.mem_map.1 hr
       exact hgen_len x z
-    · have hgap := hN x hx trivial
+    · obtain ⟨c₁, c₂, hdec⟩ := hD
+      obtain ⟨f, htm, hf⟩ := decidableInTimeAndSpace_iff.mp hdec
+      obtain ⟨L_D, C, hLD, hC⟩ := exists_complexity_slice_le_of_computableInTime
+        (t := fun n => c₁ * n ^ k + c₂) (s := fun n => c₁ * n ^ k + c₂) htm
+      have hD_iff (q : List Bool × List Bool) : D q = true ↔ encProd encBits encBits q ∈ L_D :=
+        (hf q).trans (hLD q)
+      refine Filter.eventually_atTop.2 ⟨C * (c₁ + c₂ + 2) ^ 2, fun N hN hNS x hx hdens => ?_⟩
+      set m := p.eval N
+      set M := 2 * N + 1 + m
+      have hC_le : C * (M + (c₁ * M ^ k + c₂) + 1) ^ 2 ≤ Tc N := by
+        have h1 : 1 ≤ (M + 1) ^ (k + 1) := Nat.one_le_pow _ _ (by omega)
+        have hM1 : M + 1 ≤ (M + 1) ^ (k + 1) := Nat.le_self_pow (Nat.succ_ne_zero k) (M + 1)
+        have hMk : M ^ k ≤ (M + 1) ^ (k + 1) :=
+          (Nat.pow_le_pow_left (Nat.le_succ M) k).trans
+            (Nat.pow_le_pow_right (by omega) (Nat.le_succ k))
+        have hM_le : M + (c₁ * M ^ k + c₂) + 1 ≤ (c₁ + c₂ + 2) * (M + 1) ^ (k + 1) := by nlinarith
+        calc C * (M + (c₁ * M ^ k + c₂) + 1) ^ 2
+            ≤ C * ((c₁ + c₂ + 2) * (M + 1) ^ (k + 1)) ^ 2 :=
+              Nat.mul_le_mul_left C (Nat.pow_le_pow_left hM_le 2)
+          _ = C * (c₁ + c₂ + 2) ^ 2 * (M + 1) ^ (2 * (k + 1)) := by
+              rw [mul_pow, ← pow_mul, mul_comm (k + 1) 2, mul_assoc]
+          _ ≤ (N + 1) * (M + 1) ^ (2 * (k + 1)) := Nat.mul_le_mul_right _ (by omega)
+      have hD_comp : complexity Boolean.interpretation
+          (single fun r : BitString m => D (x, List.ofFn r)) ≤ Tc N + 2 := by
+        have hsub := complexity_le_of_append_take L_D (delimit x) (le_refl m)
+          (f := fun r : BitString m => D (x, List.ofFn r)) fun r => by
+            rw [hD_iff, encProd_apply, encBits_apply, List.take_of_length_le (by simp)]
+            rfl
+        have hlen_eq : (delimit x).length + m = M := by
+          rw [length_delimit, hx]
+        rw [hlen_eq] at hsub
+        exact hsub.trans (Nat.add_le_add_right ((hC M).trans hC_le) 2)
+      have hgap := hS_fool N hNS D x hx hD_comp
       rw [hx] at hdens
-      have hreal_dense : (1 / 2 : ℝ) ≤ (acceptCount V x (p.eval N) : ℝ) / (2 : ℝ) ^ p.eval N := by
+      have hreal_dense : (1 / 2 : ℝ) ≤ (acceptCount D x m : ℝ) / (2 : ℝ) ^ m := by
         rw [le_div_iff₀ (by positivity)]
         cast_linarith
       have hpos : (0 : ℝ) <
-          (#{z : BitString (seedFn x) | V (x, gen x (List.ofFn z)) = true} : ℝ) /
+          (#{z : BitString (seedFn x) | D (x, gen x (List.ofFn z)) = true} : ℝ) /
             (2 : ℝ) ^ seedFn x := by
         rcases abs_sub_lt_iff.1 hgap with ⟨_, hlt⟩
         linarith
-      have hcard : 0 < #{z : BitString (seedFn x) | V (x, gen x (List.ofFn z)) = true} := by
+      have hcard : 0 < #{z : BitString (seedFn x) | D (x, gen x (List.ofFn z)) = true} := by
         by_contra h0
-        have h0' : #{z : BitString (seedFn x) | V (x, gen x (List.ofFn z)) = true} = 0 := by omega
+        have h0' : #{z : BitString (seedFn x) | D (x, gen x (List.ofFn z)) = true} = 0 := by omega
         rw [h0', Nat.cast_zero, zero_div] at hpos
         exact lt_irrefl _ hpos
       obtain ⟨z, hz⟩ := Finset.card_pos.1 hcard
@@ -252,10 +277,10 @@ theorem frequentlyTargetedHSGExists_of_frequently_two_pow_le_complexity
         (Finset.mem_filter.1 hz).2⟩
   exact ⟨hFT, fun _ hA => RP_subset_InfinitelyOften_P_of_isFrequentlyTargetedHSG hFT hA⟩
 
-/-- **Infinitely-often non-uniform De Morgan hardness of `F ∈ FP` truth tables ⇒
+/-- **Infinitely-often non-uniform De Morgan hardness of `F ∈ FP` truth tables ⇒ class-uniform
 `FrequentlyTargetedHSGExists`**: if `F ∈ FP` outputs truth tables
 `ttSlice F (List.replicate (2 ^ n) false)` requiring non-uniform De Morgan circuit size at least
-`2 ^ (γ * n)` for infinitely many `n` (`γ > 0`; non-vacuous for `0 < γ < 1`), then
+`2 ^ (γ * n)` for infinitely many `n` (`γ > 0`; non-vacuous for `0 < γ < 1`), then class-uniform
 `FrequentlyTargetedHSGExists` and `RP encBits ⊆ InfinitelyOften encBits (P encBits)` hold via
 black-box Nisan–Wigderson reconstruction (reducing `F` to `E encBits` on `0 ^ (2 ^ n)` slices;
 distinct from [ChenTell2021]'s uniform non-black-box instance-wise reconstruction). -/
