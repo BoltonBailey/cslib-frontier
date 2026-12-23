@@ -270,25 +270,136 @@ def fin5Primary (v : ℕ) : Fin 5 :=
   ⟨v % 5, Nat.mod_lt v (by decide)⟩
 
 /-- Verifying that `pbftQuorumSize (Fin 5) 1 = 4` (`|P| = 5 > 3 * 1`, strictly larger than
-`3 * f + 1 = 4`) satisfies both 3-phase liveness and cross-view commit agreement. -/
+`3 * f + 1 = 4`) satisfies honest-only 3-phase normal-case reachability
+(`∀ a ∈ acts, a.IsHonestNormalCase {4} 0 0`) and cross-view commit agreement. -/
 theorem fin5_nonMinimal_quorum_liveness_and_safety :
     pbftQuorumSize (Fin 5) 1 = 4 ∧
-      ∃ st' : PBFTState (Fin 5) Bool,
+      ∃ acts : List (PBFTAction (Fin 5) Bool),
+        (∀ a ∈ acts, a.IsHonestNormalCase ({4} : Finset (Fin 5)) 0 0) ∧
+        let st' := acts.foldl (pbftStep fin5Primary 1 ({4} : Finset (Fin 5)))
+          (initPBFTState (Fin 5) Bool)
         PBFTReachable fin5Primary 1 ({4} : Finset (Fin 5)) st' ∧
         (∀ i : Fin 5, i ∉ ({4} : Finset (Fin 5)) → CommittedLocal st' i 0 0 (some true)) ∧
         ∀ v₂ val₂, CommittedLocal st' 0 v₂ 0 val₂ → val₂ = some true := by
   refine ⟨by decide, ?_⟩
-  obtain ⟨acts, hreach, hcom⟩ :=
+  obtain ⟨acts, hhonest, hreach, hcom⟩ :=
     pbft_honest_primary_three_phase_liveness_idealAuth (P := Fin 5) (V := Bool)
       (primary := fin5Primary) (f := 1) (F := {4}) (by decide) PBFTReachable.init
       (v := 0) (s := 0) (some true) (by decide)
       (fun _ _ => ⟨rfl, rfl⟩)
       (fun _ _ _ he => absurd he (Finset.notMem_empty _))
-  refine ⟨acts.foldl (pbftStep fin5Primary 1 {4}) (initPBFTState (Fin 5) Bool),
-    hreach, hcom, fun v₂ val₂ hcom₂ => ?_⟩
+  refine ⟨acts, hhonest, hreach, hcom, fun v₂ val₂ hcom₂ => ?_⟩
   exact (pbft_commit_agreement_idealAuth (P := Fin 5) (f := 1) (F := {4})
     (by decide) (by decide) hreach
     (i₁ := 1) (i₂ := 0) (by decide) (by decide) (hcom 1 (by decide)) hcom₂).symm
+
+/-- Schedule on `Fin 4` at `f = 0`, `F = {1, 2, 3}` (`F.card = 3 > f`) that reaches a commit at
+sole honest replica `0` only by enlisting `byzSend` votes from `{1, 2, 3}`. -/
+def byzAssistedCommitTraceFin4 : List (PBFTAction (Fin 4) Bool) :=
+  let cert : PreparedCert (Fin 4) Bool := ⟨0, 0, some true, {1, 2, 3}⟩
+  [ .propose 0 0 (some true)
+  , .byzSend (.prepare 0 0 (some true) 1)
+  , .byzSend (.prepare 0 0 (some true) 2)
+  , .byzSend (.prepare 0 0 (some true) 3)
+  , .completePrepare 0 cert
+  , .byzSend (.commit 0 0 (some true) 1)
+  , .byzSend (.commit 0 0 (some true) 2)
+  , .byzSend (.commit 0 0 (some true) 3)
+  , .completeCommit 0 cert {0, 1, 2, 3} ]
+
+/-- Negative boundary witness for `IsHonestNormalCase` (`Fin 4`, `Bool`, `f = 0`, `F = {1, 2, 3}`):
+without `F.card ≤ f`, a trace using `byzSend` commits `(0, 0, some true)` at honest replica `0`,
+whereas **no** `byzSend`-free trace (and hence no `IsHonestNormalCase` trace) from
+`initPBFTState (Fin 4) Bool` can ever commit at any replica. -/
+theorem fin4_no_byzSendFree_commit_of_three_faults :
+    let F : Finset (Fin 4) := {1, 2, 3}
+    let stByz := byzAssistedCommitTraceFin4.foldl (pbftStep fin4Primary 0 F)
+      (initPBFTState (Fin 4) Bool)
+    PBFTReachable fin4Primary 0 F stByz ∧
+      CommittedLocal stByz 0 0 0 (some true) ∧
+      ∀ (primary : ℕ → Fin 4) (acts : List (PBFTAction (Fin 4) Bool)),
+        (∀ a ∈ acts, ∀ m, a ≠ .byzSend m) →
+        ∀ (i : Fin 4) (v s : ℕ) (val : Option Bool),
+          ¬ CommittedLocal
+            (acts.foldl (pbftStep primary 0 F) (initPBFTState (Fin 4) Bool)) i v s val := by
+  refine ⟨PBFTReachable.init.foldl_steps byzAssistedCommitTraceFin4, by decide, ?_⟩
+  intro primary acts hnoByz i v s val
+  let F : Finset (Fin 4) := {1, 2, 3}
+  have hrep {st : PBFTState (Fin 4) Bool} (hcom : ∀ j, (st.replicas j).committed = ∅)
+      (k : Fin 4) (r : ReplicaState (Fin 4) Bool) (hr : r.committed = ∅) (j : Fin 4) :
+      (Function.update st.replicas k r j).committed = ∅ := by
+    rw [Function.update_apply]
+    split_ifs
+    · exact hr
+    · exact hcom j
+  have hstep : ∀ (st : PBFTState (Fin 4) Bool) (a : PBFTAction (Fin 4) Bool),
+      (∀ m, a ≠ .byzSend m) →
+      (∀ m ∈ st.network, m.signer primary ∉ F) →
+      (∀ j, (st.replicas j).committed = ∅) →
+      let st' := pbftStep primary 0 F st a
+      (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
+    intro st a ha hnet hcom
+    cases a with
+    | completeCommit k c committers =>
+      dsimp only [pbftStep]
+      split_ifs with hg
+      · have hsub : committers ⊆ ({0} : Finset (Fin 4)) := fun q hq =>
+          (by decide : ∀ x : Fin 4, x ∉ ({1, 2, 3} : Finset (Fin 4)) → x ∈ ({0} : Finset (Fin 4)))
+            q (hnet _ (hg.2.2.2.2.2 q hq))
+        have hle : committers.card ≤ 1 := (Finset.card_le_card hsub).trans (by decide)
+        exact absurd hg.2.2.2.2.1 (by change ¬ 4 ≤ committers.card; omega)
+      · exact ⟨hnet, hcom⟩
+    | formNewView _ vset =>
+      dsimp only [pbftStep]
+      cases computeOset vset with
+      | none => exact ⟨hnet, hcom⟩
+      | some oset =>
+        dsimp only []
+        split_ifs with hg
+        · refine ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) fun hm =>
+            (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_, hrep hcom _ _ (hcom _)⟩
+          obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+          exact hg.1
+        · exact ⟨hnet, hcom⟩
+    | enterNewView _ _ _ _ =>
+      dsimp only [pbftStep]
+      split_ifs with hg
+      · refine ⟨fun m hm => (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_,
+          hrep hcom _ _ (hcom _)⟩
+        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+        exact hg.1
+      · exact ⟨hnet, hcom⟩
+    | byzSend m => exact absurd rfl (ha m)
+    | propose _ _ _ | acceptPrePrepare _ _ _ _ | completePrepare _ _ | startViewChange _ _ =>
+      dsimp only [pbftStep]
+      split_ifs with hg
+      · exact ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) (hnet m),
+          hrep hcom _ _ (hcom _)⟩
+      · exact ⟨hnet, hcom⟩
+  have hfold : ∀ (l : List (PBFTAction (Fin 4) Bool)) (st : PBFTState (Fin 4) Bool),
+      (∀ a ∈ l, ∀ m, a ≠ .byzSend m) →
+      (∀ m ∈ st.network, m.signer primary ∉ F) →
+      (∀ j, (st.replicas j).committed = ∅) →
+      let st' := l.foldl (pbftStep primary 0 F) st
+      (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
+    intro l
+    induction l with
+    | nil =>
+      intro st _ hnet hcom
+      exact ⟨hnet, hcom⟩
+    | cons a as ih =>
+      intro st hl hnet hcom
+      obtain ⟨hnet', hcom'⟩ := hstep st a (hl a List.mem_cons_self) hnet hcom
+      exact ih (pbftStep primary 0 F st a) (fun b hb => hl b (.tail _ hb)) hnet' hcom'
+  have hempty : ((acts.foldl (pbftStep primary 0 F) (initPBFTState (Fin 4) Bool)).replicas
+      i).committed = ∅ :=
+    (hfold acts (initPBFTState (Fin 4) Bool) hnoByz
+      (fun _ hm => absurd hm (Finset.notMem_empty _)) (fun _ => rfl)).2 i
+  intro hmem
+  change ⟨v, s, val⟩ ∈ ((acts.foldl (pbftStep primary 0 F)
+    (initPBFTState (Fin 4) Bool)).replicas i).committed at hmem
+  rw [hempty] at hmem
+  exact Finset.notMem_empty _ hmem
 
 /-- Exercising `exists_pbft_splitBrain_fin3` at `|P| = 3 * f` (`Fin 3, f = 1`): honest replicas
 `0 ∉ {2}` and `1 ∉ {2}` reach conflicting SMR service states (`!false = true ≠ false = !true`)

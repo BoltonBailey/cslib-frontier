@@ -18,12 +18,19 @@ Synchronized honest-primary 3-phase liveness step (after
 split-brain view-change counterexample for the ideal-authentication, checkpoint-free PBFT model of
 `CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Model` (as part of `#7506`).
 
+## Main definitions
+
+* `Cslib.Distributed.ByzantineQuorum.PBFTAction.IsHonestNormalCase`: predicate characterizing
+  honest normal-case 3-phase actions for view `v` and slot `s` among non-faulty replicas `i ∉ F`
+  (excluding `byzSend` and view-change actions).
+
 ## Main results
 
 * `Cslib.Distributed.ByzantineQuorum.pbft_honest_primary_three_phase_liveness_idealAuth`:
-  synchronized delivery of `PrePrepare → Prepare → Commit` among `univ \ F` commits `(v, s, val)`
-  at every honest replica when `primary v ∉ F` and all honest replicas are active in view `v` at
-  fresh slot `s`.
+  existential honest-only normal-case reachability step (`∀ a ∈ acts, a.IsHonestNormalCase F v s`)
+  committing `(v, s, val)` at every honest replica `i ∉ F` when `primary v ∉ F` and all honest
+  replicas are active in view `v` at fresh slot `s` (not partial-synchrony/GST or view-change
+  liveness).
 * `Cslib.Distributed.ByzantineQuorum.exists_pbft_splitBrain_fin3`: `|P| = 3 * f` (`Fin 3, f = 1`)
   split-brain view-change counterexample in which honest replicas `0` and `1` commit conflicting
   values at slot `0`.
@@ -220,12 +227,35 @@ private lemma pbft_honestPrimaryThreePhaseActions_commits {P V : Type*} [Fintype
         ⟨fun q hq => (hprep_post q (Finset.mem_sdiff.mp hq).2).1, hv, hin, hc⟩
   exact hcom_post
 
-/-- Synchronized honest-primary 3-phase liveness step toward `#7506` (after [Castro and Liskov,
-§§4.2, 4.5.2, pp. 4–5, 7][CastroLiskov1999]; ideal-authentication checkpoint-free model): from any
-reachable configuration `st` (`F.card ≤ f`) in which `primary v ∉ F` and every honest replica `i ∉
-F` is active in view `v` (`view = v`, `inViewChange = false`) with fresh slot `s`, there exists a
-finite 3-phase normal-case schedule reaching a configuration `st'` in which **every** honest
-replica `i ∉ F` has locally committed `(v, s, val)`. -/
+/-- Predicate characterizing honest normal-case 3-phase actions for view `v` and slot `s` among
+non-faulty replicas `i ∉ F`: accepts only `.propose v s _`, `.acceptPrePrepare i v s _` (`i ∉ F`),
+`.completePrepare i c` (`i ∉ F`, `c.view = v`, `c.slot = s`), and `.completeCommit i c _` (`i ∉ F`,
+`c.view = v`, `c.slot = s`), excluding `byzSend` and view-change actions. -/
+@[expose] def PBFTAction.IsHonestNormalCase {P V : Type*}
+    (F : Finset P) (v s : ℕ) : PBFTAction P V → Prop
+  | .propose v' s' _ => v' = v ∧ s' = s
+  | .acceptPrePrepare i v' s' _ => i ∉ F ∧ v' = v ∧ s' = s
+  | .completePrepare i c => i ∉ F ∧ c.view = v ∧ c.slot = s
+  | .completeCommit i c _ => i ∉ F ∧ c.view = v ∧ c.slot = s
+  | .startViewChange _ _ | .formNewView _ _ | .enterNewView _ _ _ _ | .byzSend _ => False
+
+instance instDecidablePBFTActionIsHonestNormalCase {P V : Type*} [DecidableEq P]
+    (F : Finset P) (v s : ℕ) : (a : PBFTAction P V) → Decidable (a.IsHonestNormalCase F v s)
+  | .propose v' s' _ => inferInstanceAs (Decidable (v' = v ∧ s' = s))
+  | .acceptPrePrepare i v' s' _ => inferInstanceAs (Decidable (i ∉ F ∧ v' = v ∧ s' = s))
+  | .completePrepare i c | .completeCommit i c _ =>
+    inferInstanceAs (Decidable (i ∉ F ∧ c.view = v ∧ c.slot = s))
+  | .startViewChange _ _ | .formNewView _ _ | .enterNewView _ _ _ _ | .byzSend _ => isFalse id
+
+/-- Existential honest-only normal-case 3-phase reachability step toward `#7506` (after [Castro and
+Liskov, §§4.2, 4.5.2, pp. 4–5, 7][CastroLiskov1999]; ideal-authentication checkpoint-free model):
+from any reachable configuration `st` (`F.card ≤ f`) in which `primary v ∉ F` and every honest
+replica `i ∉ F` is active in view `v` (`view = v`, `inViewChange = false`) with fresh slot `s`,
+there exists a finite schedule `acts` consisting exclusively of honest normal-case actions for
+`(v, s)` (`∀ a ∈ acts, a.IsHonestNormalCase F v s`, with no `byzSend` or view-change steps) reaching
+a configuration `st'` in which **every** honest replica `i ∉ F` has locally committed `(v, s, val)`.
+This certifies existential honest-only normal-case reachability from an already-synchronized view,
+not partial-synchrony/GST timer synchronization or view-change liveness. -/
 theorem pbft_honest_primary_three_phase_liveness_idealAuth {P V : Type*} [Fintype P]
     [DecidableEq P] [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
     (hF : F.card ≤ f) {st : PBFTState P V} (hst : PBFTReachable primary f F st)
@@ -233,12 +263,21 @@ theorem pbft_honest_primary_three_phase_liveness_idealAuth {P V : Type*} [Fintyp
     (hactive : ∀ i, i ∉ F → (st.replicas i).view = v ∧ (st.replicas i).inViewChange = false)
     (hfresh : ∀ i, i ∉ F → ∀ e ∈ (st.replicas i).accepted, e.view = v → e.slot = s → False) :
     ∃ acts : List (PBFTAction P V),
+      (∀ a ∈ acts, a.IsHonestNormalCase F v s) ∧
       let st' := acts.foldl (pbftStep primary f F) st
       PBFTReachable primary f F st' ∧ ∀ i, i ∉ F → CommittedLocal st' i v s val := by
   let enumP := (Finset.univ : Finset P).toList
-  exact ⟨honestPrimaryThreePhaseActions primary F enumP v s val,
+  refine ⟨honestPrimaryThreePhaseActions primary F enumP v s val, ?_,
     pbft_honestPrimaryThreePhaseActions_commits hF (Finset.nodup_toList _)
       (fun i => Finset.mem_toList.mpr (Finset.mem_univ i)) hst val hp_honest hactive hfresh⟩
+  intro a ha
+  simp only [honestPrimaryThreePhaseActions, List.mem_append, List.mem_singleton, List.mem_map,
+    List.mem_filter, decide_eq_true_eq] at ha
+  rcases ha with ((rfl | ⟨j, ⟨_, hjF, _⟩, rfl⟩) | ⟨i, ⟨_, hiF⟩, rfl⟩) | ⟨i, ⟨_, hiF⟩, rfl⟩
+  · exact ⟨rfl, rfl⟩
+  · exact ⟨hjF, rfl, rfl⟩
+  · exact ⟨hiF, rfl, rfl⟩
+  · exact ⟨hiF, rfl, rfl⟩
 
 /-! ### `|P| ≤ 3 * f` split-brain view-change counterexample (`Fin 3, f = 1`) -/
 
