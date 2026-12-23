@@ -25,11 +25,13 @@ key-switching) over `Negacyclic (ZMod q) d` for arbitrary `[NeZero q]`:
 2. **RLWE ciphertexts and phase** (`Ciphertext`, `Ciphertext.phase`, `Ciphertext.mulConst`,
    `Ciphertext.mapAut`): structured RLWE ciphertexts `(mask, body)` over `Negacyclic (ZMod q) d`
    with decryption phase `body - mask * s` and linearity/automorphism identities.
-3. **Key-switching and automorphism key-switching** (`KeySwitchKey`, `keySwitch`,
-   `automorphKeySwitch`, `abs_dotProduct_le`, `phase_keySwitch`, `phase_keySwitch_noise_le`,
-   `phase_automorphKeySwitch`, `phase_automorphKeySwitch_noise_le`): exact modular phase identities
-   for arbitrary KSK error polynomials (supporting both standard and `t`-scaled BGV key-switching
-   keys) and the explicit `ℓ_∞` noise bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * (2^b - 1) * B_ksk`.
+3. **Key-switching and automorphism key-switching** (`KeySwitchKey`, `keySwitchWith`, `keySwitch`,
+   `automorphKeySwitch`, `abs_dotProduct_le`, `phase_keySwitchWith`, `phase_keySwitch`,
+   `phase_keySwitch_noise_le`, `phase_automorphKeySwitch`, `phase_automorphKeySwitch_noise_le`):
+   key switching with a caller-supplied digit vector and its phase identity for arbitrary gadget
+   weights, and for base-`2^b` digits exact modular phase identities for arbitrary KSK error
+   polynomials (supporting both standard and `t`-scaled BGV key-switching keys) and the explicit
+   `ℓ_∞` noise bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * (2^b - 1) * B_ksk`.
 
 ## Scope
 
@@ -44,9 +46,10 @@ and circular/KDM assumptions for key-switching keys belong to scheme modules sta
 * `Cslib.Crypto.RLWE.Ciphertext`, `Cslib.Crypto.RLWE.Ciphertext.phase`,
   `Cslib.Crypto.RLWE.Ciphertext.mulConst`, `Cslib.Crypto.RLWE.Ciphertext.mapAut`: RLWE ciphertext
   record, decryption phase, plaintext-polynomial scaling, and Galois automorphism action.
-* `Cslib.Crypto.RLWE.KeySwitchKey`, `Cslib.Crypto.RLWE.IsKSK`, `Cslib.Crypto.RLWE.keySwitch`,
-  `Cslib.Crypto.RLWE.automorphKeySwitch`: base-`2^b` key-switching key, its key relation with
-  integer errors, key-switching, and automorphism key-switching.
+* `Cslib.Crypto.RLWE.KeySwitchKey`, `Cslib.Crypto.RLWE.IsKSK`, `Cslib.Crypto.RLWE.keySwitchWith`,
+  `Cslib.Crypto.RLWE.keySwitch`, `Cslib.Crypto.RLWE.automorphKeySwitch`: base-`2^b` key-switching
+  key, its key relation with integer errors, general and base-`2^b` key-switching, and automorphism
+  key-switching.
 
 ## Main results
 
@@ -58,9 +61,10 @@ and circular/KDM assumptions for key-switching keys belong to scheme modules sta
   linearity, plaintext scaling, and Galois automorphism compatibility of `Ciphertext.phase`.
 * `Cslib.Crypto.RLWE.abs_dotProduct_le`: `ℓ_∞` bound `‖u ⬝ᵥ e‖_∞ ≤ ℓ * d * B_u * B_e` for integer
   negacyclic polynomial dot products.
-* `Cslib.Crypto.RLWE.phase_keySwitch`, `Cslib.Crypto.RLWE.phase_keySwitch_noise_le`: modular
-  key-switching phase identity (supporting arbitrary KSK error polynomials) and integer-lifted
-  noise bound `≤ ℓ * d * (2^b - 1) * B_ksk`.
+* `Cslib.Crypto.RLWE.phase_keySwitchWith`, `Cslib.Crypto.RLWE.phase_keySwitch`,
+  `Cslib.Crypto.RLWE.phase_keySwitch_noise_le`: general and modular key-switching phase identities
+  (supporting arbitrary KSK error polynomials) and integer-lifted noise bound
+  `≤ ℓ * d * (2^b - 1) * B_ksk`.
 * `Cslib.Crypto.RLWE.phase_automorphKeySwitch`,
   `Cslib.Crypto.RLWE.phase_automorphKeySwitch_noise_le`: automorphism key-switching phase identity
   and explicit `ℓ_∞` noise bound.
@@ -233,12 +237,18 @@ Keys whose errors carry a scale (such as `t • e`) use the scaled polynomials a
     (ksk : KeySwitchKey d q ℓ) (e_int : Fin ℓ → Negacyclic ℤ d) : Prop :=
   ∀ j : Fin ℓ, (ksk.entries j).phase s = (2 ^ (j.val * b) : ZMod q) • s_in + castPoly (e_int j)
 
+/-- RLWE key-switching of `ct` using a caller-supplied digit vector `u` and key-switching key
+`ksk`. The mask of `ct` is not read: the caller chooses `u`, typically a digit decomposition of
+`ct.mask`. -/
+@[expose] def keySwitchWith {d q ℓ : ℕ} (ksk : KeySwitchKey d q ℓ)
+    (u : Fin ℓ → Negacyclic ℤ d) (ct : Ciphertext d q) : Ciphertext d q where
+  mask := -∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).mask
+  body := ct.body - ∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).body
+
 /-- Base-`2^b` RLWE key-switching of `ct` using key-switching key `ksk`. -/
 @[expose] def keySwitch {d q : ℕ} (b ℓ : ℕ) (ksk : KeySwitchKey d q ℓ)
     (ct : Ciphertext d q) : Ciphertext d q :=
-  let u := polyDecomp b ℓ ct.mask
-  { mask := -∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).mask
-    body := ct.body - ∑ j : Fin ℓ, castPoly (u j) * (ksk.entries j).body }
+  keySwitchWith ksk (polyDecomp b ℓ ct.mask) ct
 
 /-- Apply Galois automorphism `τ_k` componentwise to an RLWE ciphertext and key-switch from
 `τ_k(s)` back to `s` via `ksk`. -/
@@ -256,6 +266,28 @@ theorem abs_dotProduct_le {d ℓ B_u B_e : ℕ} {u e : Fin ℓ → Negacyclic �
   simp only [Function.comp_def, Negacyclic.ofCoeffs_coeffs] at h
   exact h ▸ abs_innerPoly_le hu he i
 
+/-- General RLWE key-switching phase identity for arbitrary gadget weights `g` and digit polynomials
+`u`: if every key entry has phase `g j • s_in + e j` under `s`, the switched phase is
+`ct.phase s_in` plus the recomposition residual `ct.mask - ∑ j, g j • castPoly (u j)` times `s_in`,
+minus `∑ j, castPoly (u j) * e j`. The residual vanishes when `u` recomposes `ct.mask` under `g`. -/
+theorem phase_keySwitchWith {d q ℓ : ℕ} (g : Fin ℓ → ZMod q)
+    (s s_in : Negacyclic (ZMod q) d) (ksk : KeySwitchKey d q ℓ)
+    (u : Fin ℓ → Negacyclic ℤ d) (e : Fin ℓ → Negacyclic (ZMod q) d)
+    (hksk : ∀ j : Fin ℓ, (ksk.entries j).phase s = g j • s_in + e j)
+    (ct : Ciphertext d q) :
+    (keySwitchWith ksk u ct).phase s =
+      ct.phase s_in + (ct.mask - ∑ j : Fin ℓ, g j • castPoly (u j)) * s_in -
+        ∑ j : Fin ℓ, castPoly (u j) * e j := by
+  simp only [Ciphertext.phase] at hksk
+  simp only [Ciphertext.phase, keySwitchWith, neg_mul, sub_neg_eq_add, Finset.sum_mul]
+  have hsum : (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).body) -
+      (∑ j : Fin ℓ, castPoly (q := q) (u j) * (ksk.entries j).mask * s) =
+      (∑ j : Fin ℓ, g j • castPoly (q := q) (u j)) * s_in +
+        ∑ j : Fin ℓ, castPoly (q := q) (u j) * e j := by
+    simp only [← Finset.sum_sub_distrib, mul_assoc, ← mul_sub, hksk, mul_add,
+      Finset.sum_add_distrib, mul_smul_comm, ← smul_mul_assoc, ← Finset.sum_mul]
+  linear_combination -hsum
+
 /-- Exact RLWE key-switching phase identity over arbitrary `[NeZero q]` with `q ≤ 2 ^ (ℓ * b)`:
 holds for arbitrary modular KSK error polynomials `e j` (supporting both standard and `t`-scaled
 BGV key-switching keys). -/
@@ -267,15 +299,8 @@ theorem phase_keySwitch {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (�
     (ct : Ciphertext d q) :
     (keySwitch b ℓ ksk ct).phase s =
       ct.phase s_in - ∑ j : Fin ℓ, castPoly (polyDecomp b ℓ ct.mask j) * e j := by
-  simp only [Ciphertext.phase] at hksk
-  simp only [Ciphertext.phase, keySwitch, neg_mul, sub_neg_eq_add, Finset.sum_mul]
-  have hsum : (∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * (ksk.entries j).body) -
-      (∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * (ksk.entries j).mask * s) =
-      ct.mask * s_in + ∑ j : Fin ℓ, castPoly (q := q) (polyDecomp b ℓ ct.mask j) * e j := by
-    simp only [← Finset.sum_sub_distrib, mul_assoc, ← mul_sub, hksk, mul_add,
-      Finset.sum_add_distrib, mul_smul_comm, ← smul_mul_assoc, ← Finset.sum_mul,
-      polyDecomp_recompose b ℓ hq ct.mask]
-  linear_combination -hsum
+  rw [keySwitch, phase_keySwitchWith _ s s_in ksk _ e hksk ct,
+    polyDecomp_recompose b ℓ hq ct.mask, sub_self, zero_mul, add_zero]
 
 /-- Integer-lifted RLWE key-switching phase identity and `ℓ_∞` noise upper bound
 `‖e_ks‖_∞ ≤ ℓ * d * (2 ^ b - 1) * B_ksk`. -/

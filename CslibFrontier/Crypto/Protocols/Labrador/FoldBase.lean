@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.RLWE.Automorphism
 public import CslibFrontier.Crypto.Protocols.Labrador.GenericRing
+public import CslibFrontier.Foundations.Data.Int.Radix.Balanced
 public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Probability.JohnsonLindenstrauss.ModularCore
 import CslibFrontier.Probability.JohnsonLindenstrauss.ModularUpperTail
@@ -37,9 +38,9 @@ upper-tail JL pass probability) over any `spec : SplittingRingSpec`, following
   predicates, and honest 1-round completeness; soundness, relaxed-opening extraction, and
   recursive composition are left to downstream modules.
 * **Centered representatives:** modular centering uses Mathlib's `ZMod.valMinAbs` (matching
-  `CslibFrontier.Probability.JohnsonLindenstrauss.ModularCore`), and unsigned base-`b` digits reuse
-  `Cslib.Radix.digit`. The `σ_{-1}` conjugation in `jlRowPhi` reuses
-  `Cslib.Crypto.RLWE.galoisAutomorph (2 * 64 - 1)`.
+  `CslibFrontier.Probability.JohnsonLindenstrauss.ModularCore`), unsigned base-`b` digits reuse
+  `Cslib.Radix.digit`, and balanced base-`b` limbs reuse `Cslib.Radix.intDecomp`. The `σ_{-1}`
+  conjugation in `jlRowPhi` reuses `Cslib.Crypto.RLWE.galoisAutomorph (2 * 64 - 1)`.
 * **JL completeness bound:** `honest_jlCheckOk_prob_ge` derives the unconditional Markov
   upper-tail bound `1 - (mJl / 2) * β² / bpSq` directly from `modular_jl_upper_tail_markov`.
 * **Ceiling square root:** for `r ≥ 1`, `Nat.sqrt (r - 1) + 1` equals `⌈√r⌉` (and equals `1` at
@@ -55,8 +56,8 @@ upper-tail JL pass probability) over any `spec : SplittingRingSpec`, following
   `Cslib.Crypto.Protocols.Labrador.SplittingRingSpec.minPrime`: folding and scalar `ψ`-aggregation
   challenge spaces.
 * `Cslib.Crypto.Protocols.Labrador.liftIntVec`, `ringMulVec`, `polyVecEll2Sq`, `flattenWit`,
-  `intDecomp`, `intDecompLimbBound`, `JLSeed`, `jlMatOfSeed`: integer-vector lifting, negacyclic
-  scaling, squared `ℓ₂` norm, balanced base-`b` decomposition, and `CBD_1` JL seeds.
+  `JLSeed`, `jlMatOfSeed`: integer-vector lifting, negacyclic scaling, squared `ℓ₂` norm, and
+  `CBD_1` JL seeds.
 * `Cslib.Crypto.Protocols.Labrador.evalQuad`, `evalLin`, `evalConstraint`,
   `PrincipalRelationStmt`, `PrincipalRelationWit`, `principalRelation`: the LaBRADOR Principal
   Relation over `spec.Ring`.
@@ -219,85 +220,11 @@ theorem flattenWit_ell2Sq {r n : ℕ} (sInt : Fin r → Fin n × Fin 64 → ℤ)
   simp only [Equiv.symm_apply_apply]
   exact Fintype.sum_prod_type _
 
-private theorem dvd_sub_valMinAbs (b : ℕ) (x : ℤ) :
-    (b : ℤ) ∣ x - (x : ZMod b).valMinAbs :=
-  (ZMod.intCast_zmod_eq_zero_iff_dvd _ b).mp
-    (by simp only [Int.cast_sub, ZMod.coe_valMinAbs, sub_self])
-
 /-- Every centered representative `a.valMinAbs` satisfies `2 * |a.valMinAbs| ≤ q` for `q ≠ 0`. -/
 theorem two_mul_abs_valMinAbs_le {q : ℕ} [NeZero q] (a : ZMod q) :
     2 * |a.valMinAbs| ≤ (q : ℤ) := by
   rw [← Int.natCast_natAbs]
   exact_mod_cast (Nat.mul_le_mul_left 2 (ZMod.natAbs_valMinAbs_le a)).trans (Nat.mul_div_le q 2)
-
-/-- Balanced base-`b` decomposition of an integer `x` into `d` limbs using `ZMod.valMinAbs`,
-storing the remaining quotient in the top limb so reconstruction holds unconditionally for all
-`d ≥ 1`. -/
-@[expose] def intDecomp (b : ℕ) : (d : ℕ) → ℤ → Fin d → ℤ
-  | 0, _ => Fin.elim0
-  | 1, x => fun _ => x
-  | d + 2, x =>
-    let r := (x : ZMod b).valMinAbs
-    Fin.cons r (intDecomp b (d + 1) ((x - r) / (b : ℤ)))
-
-/-- Unconditional reconstruction for `intDecomp` whenever `1 ≤ d` (including `b = 0`, where
-`ZMod 0 = ℤ` and `valMinAbs` is the identity). -/
-theorem intDecomp_recomp (b : ℕ) : ∀ (d : ℕ) (_ : 1 ≤ d) (x : ℤ),
-    (∑ ℓ : Fin d, (b : ℤ) ^ ℓ.val * intDecomp b d x ℓ) = x
-  | 0, hd, _ => by omega
-  | 1, _, x => by simp only [Fin.sum_univ_one, Fin.val_zero, pow_zero, one_mul, intDecomp]
-  | d + 2, _, x => by
-    rw [Fin.sum_univ_succ]
-    set r := (x : ZMod b).valMinAbs
-    have htail : (∑ i : Fin (d + 1), (b : ℤ) ^ i.succ.val * intDecomp b (d + 2) x i.succ) =
-        (b : ℤ) * ∑ i : Fin (d + 1),
-          (b : ℤ) ^ i.val * intDecomp b (d + 1) ((x - r) / (b : ℤ)) i := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [intDecomp, Fin.cons_succ, Fin.val_succ, pow_succ', mul_assoc, r]
-    rw [htail, intDecomp_recomp b (d + 1) (Nat.succ_pos d) _]
-    simp only [Fin.val_zero, pow_zero, one_mul, intDecomp, Fin.cons_zero]
-    have hmul : (b : ℤ) * ((x - r) / (b : ℤ)) = x - r :=
-      Int.mul_ediv_cancel' (dvd_sub_valMinAbs b x)
-    change r + (b : ℤ) * ((x - r) / (b : ℤ)) = x
-    linarith
-
-/-- Per-limb `ℓ_∞` upper bound for `intDecomp b d x` given `|x| ≤ M`. -/
-@[expose] def intDecompLimbBound (b : ℕ) : ℕ → ℕ → ℕ
-  | 0, _ => 0
-  | 1, M => M
-  | d + 2, M => max (b / 2) (intDecompLimbBound b (d + 1) ((M + b / 2) / b))
-
-/-- Every limb of `intDecomp b d x` has absolute value at most `intDecompLimbBound b d M` when
-`1 ≤ b`. -/
-theorem intDecomp_abs_le {b : ℕ} (hb : 1 ≤ b) : ∀ (d M : ℕ) {x : ℤ}, |x| ≤ (M : ℤ) →
-    ∀ ℓ : Fin d, |intDecomp b d x ℓ| ≤ (intDecompLimbBound b d M : ℤ)
-  | 0, _, _, _, ℓ => ℓ.elim0
-  | 1, _, _, hx, _ => by simpa only [intDecomp, intDecompLimbBound] using hx
-  | d + 2, M, x, hx, ℓ => by
-    have : NeZero b := ⟨by omega⟩
-    have hr_le : |(x : ZMod b).valMinAbs| ≤ ((b / 2 : ℕ) : ℤ) := by
-      rw [← Int.natCast_natAbs]
-      exact_mod_cast ZMod.natAbs_valMinAbs_le (x : ZMod b)
-    refine Fin.cases ?_ (fun i => ?_) ℓ
-    · simp only [intDecomp, Fin.cons_zero, intDecompLimbBound, Nat.cast_max]
-      exact hr_le.trans (le_max_left _ _)
-    · simp only [intDecomp, Fin.cons_succ, intDecompLimbBound, Nat.cast_max]
-      set r := (x : ZMod b).valMinAbs
-      have hmul : (b : ℤ) * ((x - r) / (b : ℤ)) = x - r :=
-        Int.mul_ediv_cancel' (dvd_sub_valMinAbs b x)
-      have habs_mul : (b : ℤ) * |(x - r) / (b : ℤ)| ≤ ((M + b / 2 : ℕ) : ℤ) := by
-        calc (b : ℤ) * |(x - r) / (b : ℤ)|
-            = |(b : ℤ) * ((x - r) / (b : ℤ))| := by rw [abs_mul, Int.abs_natCast]
-          _ = |x - r| := by rw [hmul]
-          _ ≤ |x| + |r| := abs_sub x r
-          _ ≤ (M : ℤ) + ((b / 2 : ℕ) : ℤ) := add_le_add hx hr_le
-          _ = ((M + b / 2 : ℕ) : ℤ) := by push_cast; rfl
-      have hq_le : |(x - r) / (b : ℤ)| ≤ (((M + b / 2) / b : ℕ) : ℤ) := by
-        rw [show (((M + b / 2) / b : ℕ) : ℤ) = ((M + b / 2 : ℕ) : ℤ) / (b : ℤ) by norm_cast]
-        exact (Int.le_ediv_iff_mul_le (by exact_mod_cast (show 0 < b by omega))).mpr
-          (by rwa [mul_comm])
-      exact (intDecomp_abs_le hb (d + 1) ((M + b / 2) / b) hq_le i).trans (le_max_right _ _)
 
 /-- Finite uniform challenge space generating an `m × N` `CBD_1` JL matrix. -/
 abbrev JLSeed (m N : ℕ) : Type := Fin m → Fin N → Bool × Bool
@@ -422,7 +349,7 @@ theorem decompRingVec_ell2Sq_le (spec : SplittingRingSpec) {M b d : ℕ} (hb : 1
 
 /-- Balanced base-`b` decomposition of a folded integer vector `z` into `d` limbs. -/
 @[expose] def decompZ (b d : ℕ) {n : ℕ} (z : Fin n × Fin 64 → ℤ) :
-    Fin d → Fin n × Fin 64 → ℤ := fun ℓ p => intDecomp b d (z p) ℓ
+    Fin d → Fin n × Fin 64 → ℤ := fun ℓ p => Radix.intDecomp b d (z p) ℓ
 
 /-- Integer recomposition `∑ ℓ, b^ℓ * z^{(ℓ)}` of `d` folded-witness limbs. -/
 @[expose] def recompZInt (b : ℕ) {d n : ℕ} (zLimbs : Fin d → Fin n × Fin 64 → ℤ) :
@@ -431,7 +358,7 @@ theorem decompRingVec_ell2Sq_le (spec : SplittingRingSpec) {M b d : ℕ} (hb : 1
 /-- `recompZInt` unconditionally inverts `decompZ` for `1 ≤ d`. -/
 theorem recompZInt_decompZ (b : ℕ) {d n : ℕ} (hd : 1 ≤ d) (z : Fin n × Fin 64 → ℤ) :
     recompZInt b (decompZ b d z) = z :=
-  funext fun p => intDecomp_recomp b d hd (z p)
+  funext fun p => Radix.intDecomp_recomp b d hd (z p)
 
 /-- Pack two `r × r` ring matrices `(g, h)` into a vector of length `r * r + r * r`. -/
 @[expose] def packGH {R : Type*} {r : ℕ} (g h : Fin r → Fin r → R) : Fin (r * r + r * r) → R :=
@@ -518,7 +445,7 @@ structure LabradorFoldParams (spec : SplittingRingSpec) (r : ℕ) where
   /-- Positive limb count `dz ≥ 1`. -/
   hdz : 1 ≤ dz
   /-- Honest folded `z` limbs are centered modulo `spec.modulus`. -/
-  hcz : 2 * intDecompLimbBound bz dz (59 * (Nat.sqrt (r - 1) + 1) * βHon) ≤ spec.modulus
+  hcz : 2 * Radix.intDecompLimbBound bz dz (59 * (Nat.sqrt (r - 1) + 1) * βHon) ≤ spec.modulus
 
 /-- Two-tier Ajtai commitment matrices `(A, B, C)` for one LaBRADOR folding level. -/
 structure LabradorFoldCRS (spec : SplittingRingSpec) {r : ℕ} (n : ℕ)
@@ -881,7 +808,7 @@ theorem honest_zInt_bounds {r n β : ℕ} (c : Fin r → LabChallenge)
 `r ≥ 1`). -/
 @[expose] def LabradorFoldParams.zLimbInfBound {spec : SplittingRingSpec} {r : ℕ}
     (fp : LabradorFoldParams spec r) : ℕ :=
-  intDecompLimbBound fp.bz fp.dz (59 * (Nat.sqrt (r - 1) + 1) * fp.βHon)
+  Radix.intDecompLimbBound fp.bz fp.dz (59 * (Nat.sqrt (r - 1) + 1) * fp.βHon)
 
 /-- Explicit honest total squared-`ℓ₂` bound for `(zLimbs, tLimbs, ghLimbs)`. -/
 @[expose] def LabradorFoldParams.honestNextEll2Sq {spec : SplittingRingSpec} {r : ℕ}
@@ -908,7 +835,7 @@ theorem honest_opening_norm_and_center {spec : SplittingRingSpec} {r n : ℕ}
   have hzInf := (honest_zInt_bounds c hβ).2
   have hzl : ∀ ℓ p, |decompZ fp.bz fp.dz (honestZInt c wit.sInt) ℓ p| ≤
       (fp.zLimbInfBound : ℤ) := fun ℓ p =>
-    intDecomp_abs_le fp.hbz fp.dz (59 * (Nat.sqrt (r - 1) + 1) * fp.βHon) (hzInf p) ℓ
+    Radix.intDecomp_abs_le fp.hbz fp.dz (59 * (Nat.sqrt (r - 1) + 1) * fp.βHon) (hzInf p) ℓ
   exact ⟨fun ℓ => polyVecEll2Sq_le_of_abs_le (hzl ℓ),
     decompRingVec_ell2Sq_le spec hb₁ _,
     decompRingVec_ell2Sq_le spec hb₂ _,

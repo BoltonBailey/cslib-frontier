@@ -160,7 +160,7 @@ theorem phase_rgswExternalProduct {d q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q �
       m * ct.phase s + castPoly (rgswExtNoise b ℓ ct e₀ e₁) := by
   have hsplit : rgswExternalProduct b ℓ C ct =
       -keySwitch b ℓ ⟨C.maskPart⟩ ⟨ct.mask, 0⟩ + -keySwitch b ℓ ⟨C.bodyPart⟩ ⟨ct.body, 0⟩ := by
-    ext <;> simp [rgswExternalProduct_eq, keySwitch]
+    ext <;> simp [rgswExternalProduct_eq, keySwitch, keySwitchWith]
   have h₁ := phase_keySwitch b ℓ hq s (-m * s) ⟨C.maskPart⟩ (fun j => castPoly (e₀ j))
     hC.1 ⟨ct.mask, 0⟩
   have h₂ := phase_keySwitch b ℓ hq s m ⟨C.bodyPart⟩ (fun j => castPoly (e₁ j))
