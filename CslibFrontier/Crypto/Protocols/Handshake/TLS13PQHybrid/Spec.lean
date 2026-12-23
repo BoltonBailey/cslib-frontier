@@ -14,12 +14,14 @@ public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
 public import Mathlib.Data.FinEnum
 
 /-!
-# TLS 1.3 PQ/T Hybrid Key Exchange (RFC 9954 / RFC 10024) and RFC 9846 Context Specification
+# TLS 1.3 PQ/T Hybrid Key Exchange (RFC 9954 / RFC 10024) and Role/Identity Context Framing
 
 Canonical byte-level specification for Post-Quantum / Traditional (PQ/T) hybrid key exchange in
-TLS 1.3 (RFC 9954 hybrid framework, locator not verified; RFC 10024 `ecdhe-mlkem` hybrid groups,
-locator not verified) together with RFC 9846 (`tls13bis`, Appendix F.8, locator not verified) role
-and peer-identity transcript/PSK context framing:
+TLS 1.3 (RFC 9954 §3 concatenation construction; RFC 10024 `ecdhe-mlkem` hybrid groups, see
+`## References` below) together with RFC 8446 / RFC 9846 §4.4.3 `CertificateVerify` role framing
+and library-defined custom role/identity context encodings inspired by the Selfie reflection
+discussion in RFC 9846 (`tls13bis`, Appendix F.8, "External PSKs and Rerouting") and RFC 9257 §4.1
+("Shared PSKs"), contrasted with RFC 9258 §5.1 (`ImportedIdentity`) external-PSK diversification:
 
 * **Hybrid named groups (`HybridNamedGroup`)**: `X25519MLKEM768` (`0x11EC`, PQ-first),
   `SecP256r1MLKEM768` (`0x11EB`, traditional-first), and `SecP384r1MLKEM1024` (`0x11ED`,
@@ -33,11 +35,15 @@ and peer-identity transcript/PSK context framing:
   no intermediate pre-hash combiner, propagating `Option` rejection on out-of-range label,
   context, or RFC 5869 output lengths and returning
   `Option (Cslib.Crypto.Protocols.Handshake.TLS13KeySchedule (List Byte))`.
-* **RFC 9846 role and identity separation (`EndpointRole`, `roleCertVerifyInput`,
-  `RoleBoundContext`, `encodeRoleBoundContext`, `encodeExternalPskContext`)**: unifies client and
-  server `CertificateVerify` signing inputs (agreeing on `.server` with `TLS13Core.certVerifyInput`)
-  and defines prefix-free identity/role-bound transcript and external-PSK context encodings proved
-  injective and resistant to role/identity reflection.
+* **RFC 8446 / RFC 9846 `CertificateVerify` framing (`EndpointRole`, `roleCertVerifyInput`)**:
+  unifies client and server `CertificateVerify` signing inputs (agreeing on `.server` with
+  `TLS13Core.certVerifyInput`) and proves joint injectivity in `(role, transcriptHash)`.
+* **Library-defined custom role and identity context encodings (`RoleBoundContext`,
+  `encodeRoleBoundContext`, `encodeExternalPskContext`)**: custom prefix-free encodings inspired by
+  RFC 9846 Appendix F.8 (security-considerations prose pointing to RFC 9257, not a wire format) and
+  RFC 9257 / RFC 9258 external-PSK guidance. These are **not** RFC wire formats: RFC 9258 §5.1
+  instead diversifies external PSKs at import time via `ImportedIdentity` carrying non-empty
+  `external_identity<1..2^16-1>`, `context<0..2^16-1>`, `target_protocol`, and `target_kdf`.
 
 All byte-level definitions are `@[expose]` so test vectors in
 `CslibFrontierTests.Crypto.TLS13PQHybrid` reduce directly in the Lean kernel (`decide +kernel`).
@@ -64,11 +70,13 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.tls13HybridKeyScheduleSHA256`: RFC 8446 /
   RFC 9846 / RFC 9954 SHA-256 hybrid key schedule.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.EndpointRole`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.roleCertVerifyInput`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.RoleBoundContext`,
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.roleCertVerifyInput`: client/server roles and
+  RFC 8446 / RFC 9846 §4.4.3 `CertificateVerify` signing inputs.
+* `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.RoleBoundContext`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeRoleBoundContext`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeExternalPskContext`: RFC 9846 role and
-  identity binding encodings.
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.encodeExternalPskContext`: library-defined custom
+  role- and identity-binding context encodings inspired by RFC 9257 / RFC 9258 / RFC 9846
+  Appendix F.8 (not RFC wire formats).
 
 ## Main results
 
@@ -96,14 +104,18 @@ or HMAC-SHA-256; computational security reductions live in sibling modules `Hybr
   RFC 5869, May 2010][RFC5869], Sections 2.2--2.3.
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1--4.2 (`i2osp`).
-* Background standards (primary-source section locators not verified in this file):
+* Standards with verified section locators cited above:
   E. Rescorla, *The Transport Layer Security (TLS) Protocol Version 1.3*, RFC 8446 (2018) and
-  RFC 9846 (`tls13bis`, Appendix F.8); D. Stebila, S. Fluhrer, S. Gueron, *Hybrid key exchange in
-  TLS 1.3*, RFC 9954 (`draft-ietf-tls-hybrid-design`); D. Kwiatkowski, P. Kampanakis, B. Westerbaan,
-  D. Stebila, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3*,
-  RFC 10024 (`draft-ietf-tls-ecdhe-mlkem`); R. Housley, J. Hoyland, M. Sethi, C. A. Wood,
-  *Guidance for External Pre-Shared Key (PSK) Usage in TLS*, RFC 9257, and *Importing External
-  Pre-Shared Keys (PSKs) for TLS 1.3*, RFC 9258.
+  RFC 9846 (`tls13bis`), Sections 4.4.3 (`CertificateVerify`), 7.1 (`HkdfLabel` / key schedule),
+  and Appendix F.8 ("External PSKs and Rerouting"); D. Stebila, S. Fluhrer, S. Gueron, *Hybrid key
+  exchange in TLS 1.3*, RFC 9954 (`draft-ietf-tls-hybrid-design`), Section 3 (concatenation
+  construction); R. Housley, J. Hoyland, M. Sethi, C. A. Wood, *Guidance for External Pre-Shared
+  Key (PSK) Usage in TLS*, RFC 9257, Section 4.1 ("Shared PSKs"), and *Importing External
+  Pre-Shared Keys (PSKs) for TLS 1.3*, RFC 9258, Section 5.1 ("External PSK Diversification" /
+  `ImportedIdentity`).
+* Background standard (primary-source section locators not verified in this file):
+  D. Kwiatkowski, P. Kampanakis, B. Westerbaan, D. Stebila, *Post-Quantum Traditional (PQ/T) Hybrid
+  Key Agreement Mechanisms for TLS 1.3*, RFC 10024 (`draft-ietf-tls-ecdhe-mlkem`).
 -/
 
 @[expose] public section
@@ -644,7 +656,7 @@ private example (g : HybridNamedGroup) (s l c psk ssPQ ssTrad thHs thAp : List B
         (fun ks => ks.serverAppTrafficSecret.length) = some 32 := by
   grind
 
-/-! ### 4. RFC 9846 (`tls13bis`) Role and Identity-Bound Contexts -/
+/-! ### 4. CertificateVerify Role Separation and Custom Identity-Bound Context Encodings -/
 
 /-- Endpoint role in a TLS 1.3 handshake (`client` or `server`). -/
 inductive EndpointRole where
@@ -659,7 +671,8 @@ instance : FinEnum EndpointRole :=
 
 namespace EndpointRole
 
-/-- Distinct 1-byte wire tag for each endpoint role (`0x01` client, `0x02` server). -/
+/-- Library-defined 1-byte tag for each endpoint role (`0x01` client, `0x02` server; custom
+encoding used by `encodeRoleBoundContext`, not an RFC wire enum). -/
 def toByte : EndpointRole → Byte
   | .client => 0x01
   | .server => 0x02
@@ -706,8 +719,11 @@ theorem roleCertVerifyInput_injective :
   have htail := List.append_cancel_left heq
   cases r₁ <;> cases r₂ <;> simp_all [certVerifyContextBytes, asciiBytes]
 
-/-- RFC 9846 (`tls13bis`) / RFC 9257 / RFC 9258 role- and peer-identity-bound handshake context
-binding ordered `(clientId, serverId)`, active `role`, negotiated `group`, and `transcriptHash`. -/
+/-- Library-defined custom role- and peer-identity-bound handshake context inspired by the Selfie
+reflection discussion in RFC 9846 (`tls13bis`, Appendix F.8) and RFC 9257 / RFC 9258 (not an RFC
+wire format: RFC 9846 Appendix F.8 is security-considerations prose pointing to RFC 9257, and
+RFC 9258 §5.1 diversifies external PSKs at import time via `ImportedIdentity`). Binds ordered
+`(clientId, serverId)`, active `role`, negotiated `group`, and `transcript` bytes. -/
 structure RoleBoundContext where
   /-- Authenticated or expected client endpoint identity bytes. -/
   clientId : List Byte
@@ -717,26 +733,26 @@ structure RoleBoundContext where
   role : EndpointRole
   /-- Negotiated PQ/T hybrid named group. -/
   group : HybridNamedGroup
-  /-- Handshake transcript hash bytes. -/
-  transcriptHash : List Byte
+  /-- Handshake transcript payload bytes (raw framed messages or a transcript digest). -/
+  transcript : List Byte
   deriving DecidableEq, Repr
 
-/-- Prefix-free encoding of `RoleBoundContext`:
+/-- Library-defined custom prefix-free encoding of `RoleBoundContext` (not an RFC wire format):
 `i2osp 2 |clientId| ‖ clientId ‖ i2osp 2 |serverId| ‖ serverId ‖ [role.toByte] ‖`
-`group.codepointBytes ‖ i2osp 2 |transcriptHash| ‖ transcriptHash`. -/
+`group.codepointBytes ‖ i2osp 2 |transcript| ‖ transcript`. -/
 def encodeRoleBoundContext (ctx : RoleBoundContext) : Option (List Byte) :=
   (i2osp 2 ctx.clientId.length).bind fun cLen =>
     (i2osp 2 ctx.serverId.length).bind fun sLen =>
-      (i2osp 2 ctx.transcriptHash.length).map fun tLen =>
+      (i2osp 2 ctx.transcript.length).map fun tLen =>
         cLen ++ ctx.clientId ++ sLen ++ ctx.serverId ++
-          (ctx.role.toByte :: (ctx.group.codepointBytes ++ tLen ++ ctx.transcriptHash))
+          (ctx.role.toByte :: (ctx.group.codepointBytes ++ tLen ++ ctx.transcript))
 
-/-- `encodeRoleBoundContext` succeeds iff `clientId`, `serverId`, and `transcriptHash` each fit in
+/-- `encodeRoleBoundContext` succeeds iff `clientId`, `serverId`, and `transcript` each fit in
 16-bit lengths (`< 65536`). -/
 @[simp, scoped grind =] theorem encodeRoleBoundContext_isSome_iff (ctx : RoleBoundContext) :
     (encodeRoleBoundContext ctx).isSome ↔
       ctx.clientId.length < 256 ^ 2 ∧ ctx.serverId.length < 256 ^ 2 ∧
-        ctx.transcriptHash.length < 256 ^ 2 := by
+        ctx.transcript.length < 256 ^ 2 := by
   unfold encodeRoleBoundContext
   rw [isSome_bind_eq _ _ _ fun _ => isSome_bind_eq _ _ _ fun _ => Option.isSome_map]
   simp
@@ -776,7 +792,7 @@ theorem encodeRoleBoundContext_ne_swap_roles {ctx : RoleBoundContext} {bs₁ bs�
     (congrArg RoleBoundContext.role (encodeRoleBoundContext_injective h₁ (heq ▸ h₂))).symm
 
 /-- Swapping distinct `(clientId, serverId)` strictly separates encoded `RoleBoundContext`s even
-under identical role, group, and transcript hash. -/
+under identical role, group, and transcript payload. -/
 theorem encodeRoleBoundContext_ne_swap_ids {ctx : RoleBoundContext} {bs₁ bs₂ : List Byte}
     (hne : ctx.clientId ≠ ctx.serverId)
     (h₁ : encodeRoleBoundContext ctx = some bs₁)
@@ -785,8 +801,11 @@ theorem encodeRoleBoundContext_ne_swap_ids {ctx : RoleBoundContext} {bs₁ bs₂
     bs₁ ≠ bs₂ := fun heq =>
   hne (congrArg RoleBoundContext.clientId (encodeRoleBoundContext_injective h₁ (heq ▸ h₂)))
 
-/-- RFC 9846 Appendix F.8 / RFC 9258 directional external-PSK importer context binding ordered
-`(clientId, serverId, externalIdentity)` with 2-byte length prefixes. -/
+/-- Library-defined custom directional external-PSK context encoding inspired by RFC 9257 / RFC 9258
+and RFC 9846 Appendix F.8 (not the RFC 9258 §5.1 `ImportedIdentity` wire format, which binds
+non-empty `external_identity<1..2^16-1>`, `context<0..2^16-1>`, `target_protocol`, and `target_kdf`
+at PSK import time). Prefixes `"tls13-ext-psk"` before 2-byte length-prefixed
+`(clientId, serverId, externalIdentity)` (permitting empty inputs). -/
 def encodeExternalPskContext (clientId serverId externalIdentity : List Byte) :
     Option (List Byte) :=
   (i2osp 2 clientId.length).bind fun cLen =>

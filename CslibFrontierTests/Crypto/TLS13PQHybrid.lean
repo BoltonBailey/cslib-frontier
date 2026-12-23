@@ -32,17 +32,19 @@ non-vacuity witnesses exercising all six modules under
    `encodeServerKeyShare`/`decodeServerKeyShare` round-trips and wrong-length rejection, and
    `combineSharedSecret` PQ-first (`X25519MLKEM768`) vs Trad-first (`SecP256r1MLKEM768`) ordering.
 2. **L1 SHA-256 TLS 1.3 hybrid key-schedule vectors**: exact RFC 8448 empty-transcript hash,
-   early secret, and derived early secret, `tls13ExpandLabelSHA256` boundary checks (`L = 0` vs
-   `L = 255 * 32 + 1 = 8161`), plus full 10-secret `tls13HybridKeyScheduleSHA256` vectors for both
-   `X25519MLKEM768` and `SecP256r1MLKEM768`, together with 1-bit tamper checks on `ssPQ`, `ssTrad`,
-   `thHs`, and `thAp`.
-3. **L1 RFC 9846 role & identity-bound contexts**: `roleCertVerifyInput` server compatibility and
-   client/server separation, plus `encodeRoleBoundContext` and `encodeExternalPskContext`
-   anti-reflection checks.
+   early secret, and derived early secret, `tls13ExpandLabelSHA256` boundary checks (`L = 0` and
+   `L = 8160` vs over-limit `L = 8161` and `L = 8224`), `tls13HybridKeyScheduleSHA256` rejection
+   on 256-byte transcript hashes, plus full 10-secret `tls13HybridKeyScheduleSHA256` vectors for
+   both `X25519MLKEM768` and `SecP256r1MLKEM768`, together with 1-bit tamper checks on `ssPQ`,
+   `ssTrad`, `thHs`, and `thAp`.
+3. **L1 `CertificateVerify` role separation and custom identity-bound contexts**: RFC 8446 §4.4.3
+   `roleCertVerifyInput` server compatibility and client/server separation, plus library-defined
+   custom `encodeRoleBoundContext` and `encodeExternalPskContext` anti-reflection checks.
 4. **L2 Selfie counterexample & anti-reflection non-vacuity**: concrete `ZMod 16` scheme
    witnessing `selfieAttack_succeeds_prob_one = 1`, `selfieAttack_keySeparation_adv_eq = 15 / 16`,
-   `selfieAttack_keySeparation_adv_ge_half`, `roleBoundPSK_selfieReflection_prob_zero_of_injOn = 0`,
-   and `roleBoundPSK_selfie_prob_le`, plus a `SelfieEncCtx` strict-PPT certificate instantiation.
+   `selfieAttack_keySeparation_adv_ge_half`, distinct-transcript `fkS ≠ fkC` separation,
+   `roleBoundPSK_selfieReflection_prob_zero_of_injOn = 0`, and `roleBoundPSK_selfie_prob_le`, plus
+   a `SelfieEncCtx` strict-PPT / strict oracle-PPT certificate instantiation.
 5. **L3 Active `ZMod 7` hybrid KEX & uniform word-level non-vacuity**: odd-prime `ZMod 7`
    `TLS13HybridScheme` + `TLS13HybridEncCtx` (with `ProbComp.sampleModNat`, `isPPTOn_sampleModNat`,
    and `closeTo_uniform_sampleModNat`) instantiating `tls13Hybrid_honest_agreement`,
@@ -186,16 +188,28 @@ private def vecP256SATS : List Byte :=
 theorem sha256EmptyHash_vector : sha256EmptyHash = vecEmptyHash := by
   decide +kernel
 
-/-- RFC 5869 §2.3 / RFC 8446 §7.1 boundary check: `tls13ExpandLabelSHA256` distinguishes
-zero-length expansion (`L = 0`, returning `some []`) from over-limit expansion
-(`L = 255 * 32 + 1 = 8161`, returning `none`). -/
+/-- RFC 5869 §2.3 / RFC 8446 §7.1 boundary check: `tls13ExpandLabelSHA256` accepts `L = 0`
+(`some []`) and `L = 255 * 32 = 8160` (`some` of length 8160), rejects over-limit `L = 8161` and
+`L = 8224` (`none`), and `tls13HybridKeyScheduleSHA256` rejects 256-byte transcript hashes. -/
 theorem tls13ExpandLabelSHA256_boundary_vectors :
     tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 0 = some [] ∧
+    (tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 8160).map
+        List.length = some 8160 ∧
     tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash (255 * 32 + 1) =
       none ∧
+    tls13ExpandLabelSHA256 (List.replicate 32 0) (asciiBytes "key") [] 8224 = none ∧
+    tls13HybridKeyScheduleSHA256 .x25519MLKEM768 [] vecSsPQ vecSsTrad (List.replicate 256 0)
+      vecThAp = none ∧
     tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 0 ≠
       tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash (255 * 32 + 1) := by
-  decide +kernel
+  refine ⟨by decide +kernel, ?_, by decide +kernel, by decide +kernel, ?_, by decide +kernel⟩
+  · simpa [Cslib.Crypto.HKDF.ValidHKDFExpandLen, vecEmptyHash, asciiBytes] using
+      length_tls13ExpandLabelSHA256 vecEarlySecret (asciiBytes "derived") vecEmptyHash 8160
+  · exact Option.not_isSome_iff_eq_none.mp fun h => by
+      have := (tls13HybridKeyScheduleSHA256_isSome_iff .x25519MLKEM768 [] vecSsPQ vecSsTrad
+        (List.replicate 256 0) vecThAp).mp h
+      simp only [List.length_replicate] at this
+      omega
 
 /-- Exact RFC 8448 §3 early and derived-early secrets plus `X25519MLKEM768` (`ss_PQ ‖ ss_T`)
 handshake secret, server finished key, and application traffic secrets verified in the kernel. -/
@@ -234,7 +248,7 @@ theorem tls13HybridKeySchedule_tamper_checks :
         (fun ks => ks.clientAppTrafficSecret != vecX25519CATS) = some true := by
   decide +kernel
 
-/-! ## 3. L1 RFC 9846 Role and Identity-Bound Context Checks (kernel-checked) -/
+/-! ## 3. L1 `CertificateVerify` Role Separation and Custom Context Checks (kernel-checked) -/
 
 theorem rfc9846_roleCertVerify_and_context_separation :
     roleCertVerifyInput .server vecEmptyHash = certVerifyInput vecEmptyHash ∧
@@ -267,9 +281,9 @@ private def selfieInjHash (bs : List Byte) : ZMod 16 :=
 
 private def selfieZMod16Scheme : PSKHandshakeScheme Bool Bool (ZMod 16) (ZMod 16) where
   group := .x25519MLKEM768
-  deriveFinKey k := k
+  deriveFinKey k d := k + d
   deriveAppKey k d := k + d
-  mac fk d := fk + d
+  mac fk d := fk + 2 * d
   hash := selfieInjHash
   wire := boolPSKWire
 
@@ -280,9 +294,20 @@ private theorem selfieInjHash_injOn :
     cases c₂ <;> cases s₂ <;> cases rC₂ <;> cases rS₂ <;>
     first | rfl | exact absurd heq (by decide)
 
+private theorem selfieZMod16_tag_injective (psk : ZMod 16) :
+    Function.Injective fun d =>
+      selfieZMod16Scheme.mac (selfieZMod16Scheme.deriveFinKey psk d) d := by
+  intro d₁ d₂ h
+  have h3 : (3 : ZMod 16) * d₁ = (3 : ZMod 16) * d₂ := by
+    dsimp [selfieZMod16Scheme] at h
+    linear_combination h
+  have h11 : (11 : ZMod 16) * 3 = 1 := by decide
+  have := congrArg ((11 : ZMod 16) * ·) h3
+  simpa [← mul_assoc, h11] using this
+
 /-- Non-vacuity witness for BOTH the Selfie reflection attack (`= 1`, key-separation advantage
-`= 15 / 16 ≥ 1 / 2`) AND the RFC 9846 identity-bound fix (`= 0`, plus active reduction bound) on
-one concrete `ZMod 16` `PSKHandshakeScheme`. -/
+`= 15 / 16 ≥ 1 / 2`) AND the custom identity-bound transcript fix (`fkS ≠ fkC` on distinct
+transcripts, acceptance probability `= 0`) on one concrete `ZMod 16` `PSKHandshakeScheme`. -/
 theorem selfie_zmod16_nonvacuity :
     Experiment.succProbability
       (selfieZMod16Scheme.selfieActiveExperiment false false true
@@ -298,22 +323,37 @@ theorem selfie_zmod16_nonvacuity :
         (selfieReflectionMitm false) selfieKeyEqDistinguisher false)
       (selfieZMod16Scheme.selfieKeySepExperiment false false true
         (selfieReflectionMitm false) selfieKeyEqDistinguisher true) ∧
+    (let thS := selfieZMod16Scheme.transcriptHash true false false ⟨false⟩ ⟨false⟩
+     let thC := selfieZMod16Scheme.transcriptHash true false true ⟨false⟩ ⟨false⟩
+     thS ≠ thC ∧
+       selfieZMod16Scheme.deriveFinKey 0 thS ≠ selfieZMod16Scheme.deriveFinKey 0 thC) ∧
     Experiment.succProbability
       (selfieZMod16Scheme.selfieActiveExperiment true false true
         (selfieReflectionMitm false)) = 0 :=
   ⟨selfieZMod16Scheme.selfieAttack_succeeds_prob_one false true,
    selfieZMod16Scheme.selfieAttack_keySeparation_adv_eq false true,
    selfieZMod16Scheme.selfieAttack_keySeparation_adv_ge_half false true (by decide),
+   by decide +kernel,
    selfieZMod16Scheme.roleBoundPSK_selfieReflection_prob_zero_of_injOn (by decide)
-     selfieInjHash_injOn (fun fk => add_right_injective fk)⟩
+     selfieInjHash_injOn selfieZMod16_tag_injective⟩
 
 private def selfieBoolScheme : PSKHandshakeScheme Bool Bool Bool Bool where
   group := .x25519MLKEM768
-  deriveFinKey k := k
+  deriveFinKey k d := xor k d
   deriveAppKey k d := xor k d
   mac fk d := xor fk d
   hash bs := bs.isEmpty
   wire := boolPSKWire
+
+private def selfieBoolOracleCodec : OracleCodec Unit Bool fun _ => Bool where
+  encodeQuery b := ((), [b])
+  decodeQuery req := match req.2 with | [b] => some b | _ => none
+  decodeQuery_eq_some_iff := by
+    rintro ⟨⟨⟩, w⟩ b
+    cases w with
+    | nil => simp
+    | cons h t => cases t <;> simp [eq_comm]
+  encodeReply _ := ⟨fun b => [b], fun _ _ h => (List.cons.inj h).1⟩
 
 private instance : Finite (PSKClientHello Bool) :=
   Finite.of_injective PSKClientHello.clientRandom fun a b h => by cases a; cases b; simpa using h
@@ -336,25 +376,39 @@ private def selfieBoolCtx : SelfieEncCtx selfieBoolScheme Unit where
       (ListEncoding.isEmpty (enc₁ := encByte) (enc := encByteList))
   hEncodeBound := ComputableInPolyTime.of_finite _
 
-/-- Non-vacuity witness for `SelfieEncCtx` and all 4 Selfie anti-reflection PPT certificates. -/
+/-- Non-vacuity witness for `SelfieEncCtx` and all 4 Selfie anti-reflection PPT / oracle-PPT
+certificates, including the left-inverse oracle reply round-trip for `selfieBoolOracleCodec`. -/
 theorem selfie_efficiency_nonvacuity :
     IsPPTOn encUnit (encProd encByteList encByteList)
       (fun _ => selfieBoolScheme.selfieToCRHF false true (selfieReflectionMitm false)) ∧
-    IsPPTOn encBool encBool
-      (selfieBoolScheme.selfieToFkKDF false true (selfieReflectionMitm false)) ∧
+    (∀ q r, (selfieBoolOracleCodec.encodeReply q r).headD false = r) ∧
+    selfieBoolOracleCodec.adapt
+      (selfieBoolOracleCodec.toWord (fun _ => 1) (fun _ w => w.headD false)
+        (selfieBoolScheme.selfieToFkPRF false true (selfieReflectionMitm false))) =
+      selfieBoolScheme.selfieToFkPRF false true (selfieReflectionMitm false) ∧
+    IsOraclePPTOn encUnit encBool
+      (fun _ => selfieBoolOracleCodec.toWord (fun _ => 1) (fun _ w => w.headD false)
+        (selfieBoolScheme.selfieToFkPRF false true (selfieReflectionMitm false))) ∧
     IsPPTOn encUnit (encProd encBool selfieBoolCtx.encMS)
-      (fun _ => selfieBoolScheme.selfieToMACChoose false (selfieReflectionMitm false)) ∧
+      (fun _ => selfieBoolScheme.selfieToMACChoose false true (selfieReflectionMitm false)) ∧
     IsPPTOn (encProd selfieBoolCtx.encMS encBool) (encProd encBool encBool)
-      (fun (st, fin) => selfieBoolScheme.selfieToMACGuess false true
-        (selfieReflectionMitm false) st fin) := by
+      (fun (st, fin) => PSKHandshakeScheme.selfieToMACGuess st fin) := by
   have hP1 := isPPTOn_selfieReflectionMitm_phase1 selfieBoolCtx false
   have hP2 := isPPTOn_selfieReflectionMitm_phase2 selfieBoolCtx false
   have _hBound := selfieBoolScheme.roleBoundPSK_selfie_prob_le (by decide : true ≠ false)
     (selfieReflectionMitm false)
+  have hEncQ : ComputableInPolyTime selfieBoolOracleCodec.encodeQuery encBool
+      (encProd encUnit encBits) := ComputableInPolyTime.of_finite _
+  have hDecK : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool :=
+    ComputableInDegree.computableInPolyTime
+      (ListEncoding.headD (enc₁ := encBool) (enc := encBits) false)
   exact ⟨isPPTOn_selfieToCRHF selfieBoolCtx false true _ hP1 hP2,
-    isPPTOn_selfieToFkKDF selfieBoolCtx false true _ hP1 hP2,
-    isPPTOn_selfieToMACChoose selfieBoolCtx false _ hP1,
-    isPPTOn_selfieToMACGuess selfieBoolCtx false true _ hP2⟩
+    fun _ _ => rfl,
+    selfieBoolOracleCodec.adapt_toWord (fun _ _ => le_rfl) (fun _ _ => rfl) _,
+    isOraclePPTOn_selfieToFkPRF selfieBoolCtx false true _ hP1 hP2 encUnit
+      selfieBoolOracleCodec hEncQ _ hDecK 1,
+    isPPTOn_selfieToMACChoose selfieBoolCtx false true _ hP1 hP2,
+    isPPTOn_selfieToMACGuess selfieBoolCtx⟩
 
 /-! ## 5. L3 Odd-Prime `ZMod 7` Hybrid KEX & Efficiency Non-Vacuity Witness -/
 

@@ -8,50 +8,66 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Computational.KeyDerivation
 public import CslibFrontier.Crypto.Game.Forgery
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Spec
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.GameHop
 
 /-!
-# RFC 9846 (`tls13bis`) Selfie Reflection Attack Counterexample and Identity-Bound Fix
+# Selfie Reflection Attack Counterexample and Identity-Bound Transcript Mitigation
 
-Formalizes the Drucker–Gueron (2019) **Selfie** reflection vulnerability documented in RFC 9846
-(`tls13bis`, Appendix F.8, locator not verified) and RFC 9257 / RFC 9258 (locator not verified)
+Formalizes the Drucker–Gueron (2019) **Selfie** reflection vulnerability discussed in RFC 9846
+(`tls13bis`, Appendix F.8, "External PSKs and Rerouting") and RFC 9257 §4.1 ("Shared PSKs")
+(contrasted with RFC 9258 §5.1 import-time `ImportedIdentity` external-PSK diversification)
 for TLS 1.3 external-PSK handshakes where an endpoint `selfId` acts as both client and server under
-a shared group/pairwise symmetric PSK, together with the identity/role-bound transcript fix:
+a shared group/pairwise symmetric PSK, together with a library-defined custom identity- and
+role-bound transcript mitigation:
 
 * **Defensive counterexample (`bindIdentity = false`)**: when `(clientId, serverId)` identity
   binding is omitted from the PSK handshake transcript, the trivial zero-secret reflection
   adversary `selfieReflectionMitm` routes `selfId`'s outgoing `ClientHello` (intended for a
   distinct peer `intendedPeer ≠ selfId`) back to `selfId`'s own server endpoint and forwards the
-  resulting server flight back to `selfId`'s client. The client accepts a self-connection with
-  exact probability `1` (`selfieAttack_succeeds_prob_one`), and `selfieKeyEqDistinguisher`
-  distinguishes the client's application traffic key from uniform given the reflected server key
-  with exact advantage `1 - (Fintype.card K)⁻¹` (`selfieAttack_keySeparation_adv_eq`, `≥ 1 / 2`
-  whenever `2 ≤ Fintype.card K`).
-* **RFC 9846 / RFC 9257 / RFC 9258 identity-bound fix (`bindIdentity = true`)**: binding ordered
-  `(clientId, serverId)` into the transcript via `encodeRoleBoundContext` (from `Spec.lean`) ensures
+  resulting server flight back to `selfId`'s client. Because both endpoints hash the identical
+  unbound transcript `CH ‖ SH`, they derive the same transcript-bound `Finished` key `fkS = fkC`,
+  so the client accepts a self-connection with exact probability `1`
+  (`selfieAttack_succeeds_prob_one`), and `selfieKeyEqDistinguisher` distinguishes the client's
+  application traffic key from uniform given the reflected server key with exact advantage
+  `1 - (Fintype.card K)⁻¹` (`selfieAttack_keySeparation_adv_eq`, `≥ 1 / 2` whenever
+  `2 ≤ Fintype.card K`).
+* **Custom identity-bound transcript fix (`bindIdentity = true`)**: binding ordered
+  `(clientId, serverId)` into the raw transcript via the library-defined custom encoding
+  `encodeRoleBoundContext` (from `Spec.lean`, inspired by RFC 9846 Appendix F.8 / RFC 9257 /
+  RFC 9258, rather than RFC 9258 §5.1 import-time `ImportedIdentity` PSK diversification) ensures
   that for every `intendedPeer ≠ selfId` and every adversarial `declaredClient`, the server's
   encoded transcript bytes `(declaredClient, selfId, ...)` and client's encoded transcript bytes
-  `(selfId, intendedPeer, ...)` are unconditionally distinct (`encodeBoundTranscript_ne_of_ne`).
-  Consequently, any active reflection adversary `M` succeeds with probability at most the sum of
-  `selfieToCRHF` collision probability, `selfieToFkKDF` key-derivation advantage, and 1-time
-  `Finished` MAC forgery probability (`roleBoundPSK_selfie_prob_le`), and the passive reflection
-  adversary succeeds with exact probability `0` whenever `hash` is collision-free on bound
-  transcripts (`Set.InjOn S.hash (S.wire.boundTranscripts S.group)`) and `mac fk` is injective
-  (`roleBoundPSK_selfieReflection_prob_zero_of_injOn`).
+  `(selfId, intendedPeer, ...)` are unconditionally distinct
+  (`encodeBoundTranscript_ne_of_serverId_ne`). Consequently, any active reflection adversary `M`
+  succeeds with probability at most the sum of `selfieToCRHF` collision probability, `selfieToFkPRF`
+  2-query PRF advantage for transcript-dependent `deriveFinKey`, and 1-time `Finished` MAC forgery
+  probability (`roleBoundPSK_selfie_prob_le`), and the passive reflection adversary succeeds with
+  exact probability `0` whenever `hash` is collision-free on bound transcripts
+  (`Set.InjOn S.hash (S.wire.boundTranscripts S.group)`) and `d ↦ S.mac (S.deriveFinKey psk d) d`
+  is injective (`roleBoundPSK_selfieReflection_prob_zero_of_injOn`).
 
-Strict-PPT efficiency certificates for `selfieToCRHF`, `selfieToFkKDF`, `selfieToMACChoose`, and
-`selfieToMACGuess` live in `CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Efficiency`.
+Strict-PPT and strict oracle-PPT efficiency certificates for `selfieToCRHF`, `selfieToFkPRF`,
+`selfieToMACChoose`, and `selfieToMACGuess` live in
+`CslibFrontier.Crypto.Protocols.Handshake.TLS13PQHybrid.Efficiency`.
 
 ## Scope
 
-Fixed-parameter single-session PSK handshake core capturing the exact reflection mechanism of
-RFC 9846 Appendix F.8 (one honest client initiation by `selfId` targeting `intendedPeer` and one
-server response by `selfId` sharing the same PSK), without multi-session concurrent oracles or
-AEAD record-layer encryption.
+Fixed-parameter single-session PSK-only handshake core capturing the reflection mechanism discussed
+in RFC 9846 Appendix F.8 (one honest client initiation by `selfId` targeting `intendedPeer` and one
+server response by `selfId` sharing the same PSK):
+
+* Models transcript-dependent `Finished`-key derivation `deriveFinKey : K → D → K` (mirroring
+  TLS 1.3 `HKDF-Expand-Label(Derive-Secret(HS, "s hs traffic", th), "finished", "", HashLen)` so
+  altered transcripts `thS ≠ thC` derive distinct finished keys `fkS` and `fkC`).
+* Omits PSK binders, `EncryptedExtensions` (`EE`), `(EC)DHE`/PQ-KEM key exchange (recording
+  `group : HybridNamedGroup` only as a domain separator in `RoleBoundContext`), client `Finished`,
+  multi-session concurrent oracles, and AEAD record-layer encryption.
+* Uses the library-defined custom `encodeRoleBoundContext` transcript-binding encoding for
+  `bindIdentity = true` rather than RFC 9258 §5.1 import-time `ImportedIdentity` PSK
+  diversification.
 
 ## Main definitions
 
@@ -60,7 +76,7 @@ AEAD record-layer encryption.
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKServerFlight`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKWireFormat`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme`: PSK handshake messages and
-  scheme interface with toggleable `bindIdentity : Bool`.
+  scheme interface with toggleable `bindIdentity : Bool` and transcript-dependent `deriveFinKey`.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.SelfieMitm`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.selfieReflectionMitm`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.selfieKeyEqDistinguisher`: active reflection
@@ -69,7 +85,7 @@ AEAD record-layer encryption.
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieKeySepExperiment`:
   reflection acceptance and key-separation security games.
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieToCRHF`,
-  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieToFkKDF`,
+  `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieToFkPRF`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieToMACChoose`,
   `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.PSKHandshakeScheme.selfieToMACGuess`: explicit
   reductions for the identity-bound anti-reflection bound.
@@ -83,21 +99,25 @@ AEAD record-layer encryption.
 * `PSKHandshakeScheme.roleBoundPSK_reflection_dichotomy`: deterministic anti-reflection dichotomy
   under `bindIdentity = true` for `intendedPeer ≠ selfId`.
 * `PSKHandshakeScheme.roleBoundPSK_selfie_prob_le`: active computational anti-reflection bound
-  reducing to CRHF, KDF, and 1-time `Finished` MAC.
+  reducing to CRHF, 2-query `deriveFinKey` PRF, and 1-time `Finished` MAC.
 * `PSKHandshakeScheme.roleBoundPSK_selfieReflection_prob_zero_of_injOn`: zero reflection
   probability against `selfieReflectionMitm` when `hash` is injective on `boundTranscripts` and
-  `mac fk` is injective.
+  `d ↦ S.mac (S.deriveFinKey psk d) d` is injective.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Sections 6.1, 7.6, 8.1, and 11.5 (underlying MAC, CRHF, and KDF
+  Version 0.6][BonehShoup2023], Sections 4.4, 6.1, and 8.1 (underlying PRF, MAC, and CRHF
   primitives).
-* Background standards and attack paper (primary-source section locators not verified in this file):
+* Standards with verified section locators cited above:
+  E. Rescorla, *The Transport Layer Security (TLS) Protocol Version 1.3*, RFC 8446 (2018) and
+  RFC 9846 (`tls13bis`), Appendix F.8 ("External PSKs and Rerouting"); R. Housley, J. Hoyland,
+  M. Sethi, C. A. Wood, *Guidance for External Pre-Shared Key (PSK) Usage in TLS*, RFC 9257,
+  Section 4.1 ("Shared PSKs"), and *Importing External Pre-Shared Keys (PSKs) for TLS 1.3*,
+  RFC 9258, Section 5.1 ("External PSK Diversification" / `ImportedIdentity`).
+* Background attack paper (primary-source section locators not verified in this file):
   N. Drucker and S. Gueron, *Selfie: reflections on TLS 1.3 with PSK*, J. Cryptology 34(3):27,
-  2021 (IACR ePrint 2019/347); E. Rescorla, *The Transport Layer Security (TLS) Protocol Version
-  1.3*, RFC 9846 (`tls13bis`, Appendix F.8); R. Housley, J. Hoyland, M. Sethi, C. A. Wood,
-  RFC 9257 and RFC 9258.
+  2021 (IACR ePrint 2019/347).
 -/
 
 public section
@@ -170,8 +190,10 @@ theorem length_encodeUnboundTranscript_lt (ch : PSKClientHello R) (sh : PSKServe
   simp only [encodeUnboundTranscript, List.length_append, hlen _ h1, hlen _ h2]
   omega
 
-/-- RFC 9846 / RFC 9258 identity- and role-bound transcript encoding embedding ordered
-`(clientId, serverId, .server, group, CH ‖ SH)` via `encodeRoleBoundContext`. -/
+/-- Library-defined custom identity- and role-bound transcript encoding inspired by RFC 9846
+Appendix F.8 / RFC 9257 / RFC 9258 (not an RFC wire format): places ordered
+`(clientId, serverId, .server, group, CH ‖ SH)` into `encodeRoleBoundContext`, passing the raw
+framed `CH ‖ SH` bytes into `RoleBoundContext.transcript`. -/
 @[expose] def encodeBoundTranscript (group : HybridNamedGroup) (clientId serverId : Id)
     (ch : PSKClientHello R) (sh : PSKServerHello R) : List Byte :=
   (encodeRoleBoundContext
@@ -192,7 +214,8 @@ theorem encodeRoleBoundContext_eq_some_bound (group : HybridNamedGroup) (clientI
       ⟨W.encodeId_lt clientId, W.encodeId_lt serverId, W.length_encodeUnboundTranscript_lt ch sh⟩
   simp only [encodeBoundTranscript, hbs, Option.getD_some]
 
-/-- Set of all RFC 9846 identity-bound transcript byte strings produced by `W` for `group`. -/
+/-- Set of all library-defined identity-bound transcript byte strings produced by `W` for `group`.
+-/
 @[expose] def boundTranscripts (group : HybridNamedGroup) : Set (List Byte) :=
   { b | ∃ c s ch sh, b = W.encodeBoundTranscript group c s ch sh }
 
@@ -209,13 +232,17 @@ theorem encodeBoundTranscript_ne_of_serverId_ne {group : HybridNamedGroup}
 
 end PSKWireFormat
 
-/-- Fixed-parameter TLS 1.3 PSK handshake scheme for analyzing the RFC 9846 Selfie reflection
-attack (`bindIdentity = false`) and its role/identity-bound mitigation (`bindIdentity = true`). -/
+/-- Fixed-parameter TLS 1.3 PSK-only handshake core for analyzing the Selfie reflection attack
+(`bindIdentity = false`) and its library-defined custom role/identity-bound transcript mitigation
+(`bindIdentity = true`). -/
 structure PSKHandshakeScheme (Id R K D : Type) where
-  /-- Negotiated hybrid named group recorded in `RoleBoundContext`. -/
+  /-- Hybrid named group identifier recorded as a domain separator in `RoleBoundContext` (no
+  `(EC)DHE` or PQ-KEM exchange is modeled in this PSK-only core). -/
   group : HybridNamedGroup
-  /-- Derive the `Finished` MAC key from the shared PSK. -/
-  deriveFinKey : K → K
+  /-- Derive the `Finished` MAC key from the shared PSK and handshake transcript digest
+  (mirroring TLS 1.3 `HKDF-Expand-Label(Derive-Secret(HS, "s hs traffic", th), "finished", "",
+  HashLen)` so distinct transcripts yield distinct finished keys). -/
+  deriveFinKey : K → D → K
   /-- Derive the application traffic key from the shared PSK and handshake transcript digest. -/
   deriveAppKey : K → D → K
   /-- `Finished` MAC (`HMAC(finished_key, th)`). -/
@@ -283,7 +310,8 @@ variable [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq K]
 
 /-- Active Selfie reflection acceptance experiment: node `selfId` initiates a client handshake
 intending to authenticate `intendedPeer`, while `M` interacts only with `selfId`'s own server
-endpoint sharing the same symmetric PSK. `M` wins if `selfId`'s client accepts `flightC`. -/
+endpoint sharing the same symmetric PSK. Each endpoint derives its `Finished` key from `(psk, th)`
+for its own transcript digest (`thS` vs `thC`). `M` wins if `selfId`'s client accepts `flightC`. -/
 @[expose] noncomputable def selfieActiveExperiment (bindIdentity : Bool)
     (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁) : Experiment := do
   let psk ← $ᵗ K
@@ -291,13 +319,14 @@ endpoint sharing the same symmetric PSK. `M` wins if `selfId`'s client accepts `
   let rS ← $ᵗ R
   let ch : PSKClientHello R := ⟨rC⟩
   let out₁ ← M.phase1 ch
-  let fk := S.deriveFinKey psk
   let shS : PSKServerHello R := ⟨rS⟩
   let thS := S.transcriptHash bindIdentity out₁.declaredClient selfId out₁.ch' shS
-  let flightS : PSKServerFlight R K := ⟨shS, S.mac fk thS⟩
+  let fkS := S.deriveFinKey psk thS
+  let flightS : PSKServerFlight R K := ⟨shS, S.mac fkS thS⟩
   let flightC ← M.phase2 out₁.state flightS
   let thC := S.transcriptHash bindIdentity selfId intendedPeer ch flightC.sh
-  return decide (flightC.finished = S.mac fk thC)
+  let fkC := S.deriveFinKey psk thC
+  return decide (flightC.finished = S.mac fkC thC)
 
 /-- Selfie key-separation experiment: runs the reflected handshake; when `selfId`'s client accepts,
 hands the distinguisher `D` both `selfId`'s server-derived application key `appKeyS` and either
@@ -311,13 +340,14 @@ the client's application key `appKeyC` (`ideal = false`) or an independent unifo
   let rS ← $ᵗ R
   let ch : PSKClientHello R := ⟨rC⟩
   let out₁ ← M.phase1 ch
-  let fk := S.deriveFinKey psk
   let shS : PSKServerHello R := ⟨rS⟩
   let thS := S.transcriptHash bindIdentity out₁.declaredClient selfId out₁.ch' shS
-  let flightS : PSKServerFlight R K := ⟨shS, S.mac fk thS⟩
+  let fkS := S.deriveFinKey psk thS
+  let flightS : PSKServerFlight R K := ⟨shS, S.mac fkS thS⟩
   let flightC ← M.phase2 out₁.state flightS
   let thC := S.transcriptHash bindIdentity selfId intendedPeer ch flightC.sh
-  if flightC.finished = S.mac fk thC then
+  let fkC := S.deriveFinKey psk thC
+  if flightC.finished = S.mac fkC thC then
     let appKeyS := S.deriveAppKey psk thS
     if ideal then
       let kRand ← $ᵗ K
@@ -385,13 +415,13 @@ theorem selfieAttack_keySeparation_adv_ge_half (selfId intendedPeer : Id)
 
 end Games
 
-/-! ### 3. RFC 9846 Identity-Bound Anti-Reflection Dichotomy and Security Reduction -/
+/-! ### 3. Custom Identity-Bound Anti-Reflection Dichotomy and Security Reduction -/
 
 /-- **Deterministic anti-reflection dichotomy (`roleBoundPSK_reflection_dichotomy`)**: under
-identity-bound transcripts (`bindIdentity = true`) with `intendedPeer ≠ selfId`, whenever `selfId`'s
-client accepts `flightC` against `selfId`'s server endpoint, either `S.hash` collides on the
-unconditionally distinct encoded contexts, or `flightC.finished` is a valid `Finished` MAC tag on a
-digest `thC ≠ thS` distinct from the server's single MAC query. -/
+custom identity-bound transcripts (`bindIdentity = true`) with `intendedPeer ≠ selfId`, whenever
+`selfId`'s client accepts `flightC` under client finished key `fk` against `selfId`'s server
+endpoint, either `S.hash` collides on the unconditionally distinct encoded contexts, or
+`flightC.finished` is a valid `Finished` MAC tag under `fk` on a digest `thC ≠ thS`. -/
 theorem roleBoundPSK_reflection_dichotomy {selfId intendedPeer declaredClient : Id}
     {ch ch' : PSKClientHello R} {shS : PSKServerHello R} {flightC : PSKServerFlight R K} {fk : K}
     (hne : intendedPeer ≠ selfId)
@@ -427,89 +457,95 @@ the client and server identity-bound encoded transcripts. -/
   let rS ← $ᵗ R
   let ch : PSKClientHello R := ⟨rC⟩
   let out₁ ← M.phase1 ch
-  let fk := S.deriveFinKey psk
   let shS : PSKServerHello R := ⟨rS⟩
   let bS := S.encodeTranscript true out₁.declaredClient selfId out₁.ch' shS
-  let flightS : PSKServerFlight R K := ⟨shS, S.mac fk (S.hash bS)⟩
+  let thS := S.hash bS
+  let flightS : PSKServerFlight R K := ⟨shS, S.mac (S.deriveFinKey psk thS) thS⟩
   let flightC ← M.phase2 out₁.state flightS
   let bC := S.encodeTranscript true selfId intendedPeer ch flightC.sh
   return (bC, bS)
 
-/-- **Finished-key KDF reduction (`selfieToFkKDF`)**: given candidate `fk : K`, runs `M` under
-`bindIdentity = true` and checks whether `M` produces a distinct-digest valid `Finished` tag. -/
--- negative-witness: exempt (explicit KDF reduction adversary returning Experiment, not a game)
-@[expose] noncomputable def selfieToFkKDF (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁)
-    (fk : K) : Experiment := do
+/-- **Finished-key 2-query PRF reduction (`selfieToFkPRF`)**: queries the `D → K` finished-key
+oracle at `thS` to form `flightS`, runs `M.phase2`, then queries at `thC` and checks whether `M`
+produces a valid `Finished` tag on a distinct digest `thC ≠ thS`. -/
+@[expose] noncomputable def selfieToFkPRF (selfId intendedPeer : Id)
+    (M : SelfieMitm Id R K St₁) : ProbOracleComp (fun _ : D => K) Bool := do
+  let rC ← ProbOracleComp.sample ($ᵗ R)
+  let rS ← ProbOracleComp.sample ($ᵗ R)
+  let ch : PSKClientHello R := ⟨rC⟩
+  let out₁ ← ProbOracleComp.sample (M.phase1 ch)
+  let shS : PSKServerHello R := ⟨rS⟩
+  let thS := S.transcriptHash true out₁.declaredClient selfId out₁.ch' shS
+  let fkS ← ProbOracleComp.query thS
+  let flightS : PSKServerFlight R K := ⟨shS, S.mac fkS thS⟩
+  let flightC ← ProbOracleComp.sample (M.phase2 out₁.state flightS)
+  let thC := S.transcriptHash true selfId intendedPeer ch flightC.sh
+  let fkC ← ProbOracleComp.query thC
+  return decide (thC ≠ thS ∧ flightC.finished = S.mac fkC thC)
+
+/-- Saved state between the `choose` and `guess` stages of `oneTimeForgeExperiment` for
+anti-reflection `Finished` MAC unforgeability: candidate client digest and tag produced against an
+independent server `Finished` key. -/
+structure SelfieMACState (D K : Type) where
+  /-- Client's identity-bound transcript digest `thC`. -/
+  thC : D
+  /-- Candidate `Finished` MAC tag delivered by `M` to the client. -/
+  finished : K
+  deriving DecidableEq
+
+/-- **One-time `Finished` MAC reduction (choose stage)**: runs `M` with an independent uniform
+server finished key `fkS`, submits `thS` as the single queried message, and saves
+`(thC, flightC.finished)` in `SelfieMACState`. -/
+@[expose] noncomputable def selfieToMACChoose (selfId intendedPeer : Id)
+    (M : SelfieMitm Id R K St₁) : ProbComp (D × SelfieMACState D K) := do
   let rC ← $ᵗ R
   let rS ← $ᵗ R
   let ch : PSKClientHello R := ⟨rC⟩
   let out₁ ← M.phase1 ch
   let shS : PSKServerHello R := ⟨rS⟩
   let thS := S.transcriptHash true out₁.declaredClient selfId out₁.ch' shS
-  let flightS : PSKServerFlight R K := ⟨shS, S.mac fk thS⟩
+  let fkS ← $ᵗ K
+  let flightS : PSKServerFlight R K := ⟨shS, S.mac fkS thS⟩
   let flightC ← M.phase2 out₁.state flightS
   let thC := S.transcriptHash true selfId intendedPeer ch flightC.sh
-  return decide (thC ≠ thS ∧ flightC.finished = S.mac fk thC)
+  return (thS, ⟨thC, flightC.finished⟩)
 
-/-- Saved state between the `choose` and `guess` stages of `oneTimeForgeExperiment` for
-anti-reflection `Finished` MAC unforgeability. -/
-structure SelfieMACState (R St₁ : Type) where
-  /-- Honest client hello. -/
-  ch : PSKClientHello R
-  /-- Honest server hello. -/
-  shS : PSKServerHello R
-  /-- Adversary state from `phase1`. -/
-  st₁ : St₁
+/-- **One-time `Finished` MAC reduction (guess stage)**: outputs the saved candidate
+`(st.thC, st.finished)` without using the oracle tag on `thS`. -/
+@[expose] def selfieToMACGuess (st : SelfieMACState D K) (_fin : K) : ProbComp (D × K) :=
+  pure (st.thC, st.finished)
 
-/-- **One-time `Finished` MAC reduction (choose stage)**: runs `M.phase1` and outputs the server's
-identity-bound transcript digest `thS` as the single queried message. -/
-@[expose] noncomputable def selfieToMACChoose (selfId : Id) (M : SelfieMitm Id R K St₁) :
-    ProbComp (D × SelfieMACState R St₁) := do
-  let rC ← $ᵗ R
-  let rS ← $ᵗ R
-  let ch : PSKClientHello R := ⟨rC⟩
-  let out₁ ← M.phase1 ch
-  let shS : PSKServerHello R := ⟨rS⟩
-  return (S.transcriptHash true out₁.declaredClient selfId out₁.ch' shS, ⟨ch, shS, out₁.state⟩)
-
-/-- **One-time `Finished` MAC reduction (guess stage)**: completes `flightS` with oracle tag `fin`,
-runs `M.phase2`, and outputs `(thC, flightC.finished)`. -/
-@[expose] def selfieToMACGuess (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁)
-    (st : SelfieMACState R St₁) (fin : K) : ProbComp (D × K) := do
-  let flightC ← M.phase2 st.st₁ ⟨st.shS, fin⟩
-  return (S.transcriptHash true selfId intendedPeer st.ch flightC.sh, flightC.finished)
-
-/-- **RFC 9846 Active Anti-Reflection Security Bound (`roleBoundPSK_selfie_prob_le`)**: under
-identity-bound transcripts (`bindIdentity = true`) with `intendedPeer ≠ selfId`, every active
-adversary `M` attempting to reflect `selfId`'s handshake back to `selfId` succeeds with probability
-bounded in `ℝ≥0` by `S.hash` collision probability, `deriveFinKey` KDF advantage, and 1-time
-`Finished` MAC forgery probability. -/
-theorem roleBoundPSK_selfie_prob_le {selfId intendedPeer : Id} (hne : intendedPeer ≠ selfId)
-    (M : SelfieMitm Id R K St₁) :
+/-- **Custom Identity-Bound Active Anti-Reflection Security Bound (`roleBoundPSK_selfie_prob_le`)**:
+under the library-defined identity-bound transcript encoding (`bindIdentity = true`) with
+`intendedPeer ≠ selfId`, every active adversary `M` attempting to reflect `selfId`'s handshake back
+to `selfId` succeeds with probability bounded in `ℝ≥0` by `S.hash` collision probability, 2-query
+`deriveFinKey` PRF advantage, and 1-time `Finished` MAC forgery probability. -/
+theorem roleBoundPSK_selfie_prob_le [Fintype D] {selfId intendedPeer : Id}
+    (hne : intendedPeer ≠ selfId) (M : SelfieMitm Id R K St₁) :
     Experiment.succProbability (S.selfieActiveExperiment true selfId intendedPeer M) ≤
       Experiment.succProbability
         (S.selfieCollisionExperiment (S.selfieToCRHF selfId intendedPeer M)) +
-      KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ()) S.deriveFinKey
-        (PMF.uniformOfFintype K)
-        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) +
+      PRF.advantage S.deriveFinKey (S.selfieToFkPRF selfId intendedPeer M) +
       Experiment.succProbability
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
           (fun fk d tag => decide (tag = S.mac fk d))
-          (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
+          (S.selfieToMACChoose selfId intendedPeer M) selfieToMACGuess) := by
   have hSplit : Experiment.succProbability (S.selfieActiveExperiment true selfId intendedPeer M) ≤
       Experiment.succProbability
         (S.selfieCollisionExperiment (S.selfieToCRHF selfId intendedPeer M)) +
-      Game.succProbability (KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
-        S.deriveFinKey (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk))) := by
+      Experiment.succProbability
+        (PRF.realExperiment S.deriveFinKey (S.selfieToFkPRF selfId intendedPeer M)) := by
     simp only [Experiment.succProbability, selfieActiveExperiment, selfieCollisionExperiment,
-      selfieToCRHF, KeyDerivation.realOutput, selfieToFkKDF, transcriptHash, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
+      selfieToCRHF, PRF.realExperiment, selfieToFkPRF, transcriptHash, ProbOracleComp.run_bind,
+      ProbOracleComp.run_sample, ProbOracleComp.run_query, ProbOracleComp.run_pure,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
     refine Game.succProbability_bind_le_add_on_support _ fun psk _ =>
       Game.succProbability_bind_le_add_on_support _ fun rC _ =>
       Game.succProbability_bind_le_add_on_support _ fun rS _ =>
       Game.succProbability_bind_le_add_on_support _ fun out₁ _ =>
       Game.succProbability_bind_le_add_on_support _ fun fl _ => ?_
-    by_cases hacc : fl.finished = S.mac (S.deriveFinKey psk)
+    by_cases hacc : fl.finished = S.mac
+        (S.deriveFinKey psk (S.hash (S.encodeTranscript true selfId intendedPeer ⟨rC⟩ fl.sh)))
         (S.hash (S.encodeTranscript true selfId intendedPeer ⟨rC⟩ fl.sh))
     · rcases S.roleBoundPSK_reflection_dichotomy
           (declaredClient := out₁.declaredClient) (ch' := out₁.ch') (shS := ⟨rS⟩) hne hacc with
@@ -517,39 +553,53 @@ theorem roleBoundPSK_selfie_prob_le {selfId intendedPeer : Id} (hne : intendedPe
       · simp [Game.succProbability, hacc, hb, show S.hash _ = S.hash _ from hh]
       · simp [Game.succProbability, hacc, show S.hash _ ≠ S.hash _ from hh]
     · simp [Game.succProbability, hacc]
-  have hIdeal : KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
-        (PMF.uniformOfFintype K)
-        (fun _ fk => ProbComp.eval (S.selfieToFkKDF selfId intendedPeer M fk)) =
+  have hIdeal : ProbComp.eval (PRF.idealExperiment (S.selfieToFkPRF selfId intendedPeer M)) =
       ProbComp.eval (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
         (fun fk d tag => decide (tag = S.mac fk d))
-        (S.selfieToMACChoose selfId M) (S.selfieToMACGuess selfId intendedPeer M)) := by
-    simp only [KeyDerivation.idealOutput, PMF.bind_const, selfieToFkKDF, oneTimeForgeExperiment,
-      selfieToMACChoose, selfieToMACGuess, freshPair, List.mem_singleton, Prod.mk.injEq,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-    peel_binds fk rC rS out₁ fl
-    exact congrArg PMF.pure (by grind)
+        (S.selfieToMACChoose selfId intendedPeer M) selfieToMACGuess) := by
+    rw [PRF.eval_idealExperiment_eq_runWith_memoize]
+    simp only [selfieToFkPRF, oneTimeForgeExperiment, selfieToMACChoose, selfieToMACGuess,
+      freshPair, List.mem_singleton, Prod.mk.injEq, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_sample, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      memoize, List.lookup, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      pmf_norm]
+    symm
+    refine (PMF.bind_comm ..).trans <| congrArg _ <| funext fun rC =>
+      (PMF.bind_comm ..).trans <| congrArg _ <| funext fun rS =>
+        (PMF.bind_comm ..).trans <| congrArg _ <| funext fun out₁ =>
+          (PMF.bind_comm ..).trans <| congrArg _ <| funext fun fkS =>
+            (PMF.bind_comm ..).trans <| congrArg _ <| funext fun fl => ?_
+    by_cases hth : S.transcriptHash true selfId intendedPeer ⟨rC⟩ fl.sh =
+        S.transcriptHash true out₁.declaredClient selfId out₁.ch' ⟨rS⟩
+    · simp [hth, PMF.bind_const]
+    · simp only [beq_eq_false_iff_ne.mpr hth, pmf_norm]
+      exact congrArg _ (funext fun _ => congrArg PMF.pure (by grind))
   refine hSplit.trans ?_
   rw [add_assoc]
   gcongr
-  rw [Experiment.succProbability, ← hIdeal, add_comm]
+  rw [Experiment.succProbability, Experiment.succProbability, ← hIdeal, add_comm]
   exact Game.succProbability_le_add_of_advantage_le le_rfl
 
 omit [DecidableEq D] in
 /-- **Unconditional zero reflection probability against `selfieReflectionMitm`**: when `S.hash` is
 injective on `S.wire.boundTranscripts S.group` (no hash collisions among identity-bound
-transcripts), `S.mac fk` is injective, and `intendedPeer ≠ selfId`, enabling RFC 9846 identity
-binding reduces `selfieReflectionMitm`'s acceptance probability from `1` to exactly `0`. -/
+transcripts), `d ↦ S.mac (S.deriveFinKey psk d) d` is injective for every `psk`, and
+`intendedPeer ≠ selfId`, enabling custom identity binding reduces `selfieReflectionMitm`'s
+acceptance probability from `1` to exactly `0`. -/
 theorem roleBoundPSK_selfieReflection_prob_zero_of_injOn {selfId intendedPeer : Id}
     (hne : intendedPeer ≠ selfId)
     (hHash : Set.InjOn S.hash (S.wire.boundTranscripts S.group))
-    (hMac : ∀ fk, Function.Injective (S.mac fk)) :
+    (hTag : ∀ psk, Function.Injective fun d => S.mac (S.deriveFinKey psk d) d) :
     Experiment.succProbability
       (S.selfieActiveExperiment true selfId intendedPeer (selfieReflectionMitm selfId)) = 0 := by
   have hFalse (psk : K) (rC rS : R) :
-      S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩) ≠
-        S.mac (S.deriveFinKey psk) (S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩) :=
+      S.mac (S.deriveFinKey psk (S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩))
+          (S.transcriptHash true selfId selfId ⟨rC⟩ ⟨rS⟩) ≠
+        S.mac (S.deriveFinKey psk (S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩))
+          (S.transcriptHash true selfId intendedPeer ⟨rC⟩ ⟨rS⟩) :=
     fun heq => S.wire.encodeBoundTranscript_ne_of_serverId_ne hne.symm <|
-      hHash ⟨selfId, selfId, ⟨rC⟩, ⟨rS⟩, rfl⟩ ⟨selfId, intendedPeer, ⟨rC⟩, ⟨rS⟩, rfl⟩ (hMac _ heq)
+      hHash ⟨selfId, selfId, ⟨rC⟩, ⟨rS⟩, rfl⟩ ⟨selfId, intendedPeer, ⟨rC⟩, ⟨rS⟩, rfl⟩
+        (hTag psk heq)
   simp [Experiment.succProbability, Game.succProbability, selfieActiveExperiment,
     selfieReflectionMitm, hFalse, ProbComp.eval_bind, PMF.bind_const]
 

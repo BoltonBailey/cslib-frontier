@@ -35,10 +35,10 @@ reduction defined in `Selfie.lean` and `HybridKEX.lean`.
 
 ## Main results
 
-* Strict-PPT certificates for the Selfie reflection counterexample and all 4 identity-bound
-  anti-reflection reductions (`isPPTOn_selfieReflectionMitm_phase1`,
+* Strict-PPT and strict oracle-PPT certificates for the Selfie reflection counterexample and all 4
+  identity-bound anti-reflection reductions (`isPPTOn_selfieReflectionMitm_phase1`,
   `isPPTOn_selfieReflectionMitm_phase2`, `isPPTOn_selfieKeyEqDistinguisher`,
-  `isPPTOn_selfieToCRHF`, `isPPTOn_selfieToFkKDF`, `isPPTOn_selfieToMACChoose`,
+  `isPPTOn_selfieToCRHF`, `isOraclePPTOn_selfieToFkPRF`, `isPPTOn_selfieToMACChoose`,
   `isPPTOn_selfieToMACGuess`).
 * Strict-PPT and strict oracle-PPT certificates for all 16 active 1-RTT PQ/T hybrid reductions
   (`isPPTOn_hybridFSCont`, `isPPTOn_hybridFSIdealCont`, `isPPTOn_hybridBindCont`,
@@ -59,7 +59,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake Cslib.Probability Turin
 
 section Encodings
 
-variable {Id PQPK PQCT PQSS G R Aux K PK SK Sig St₁ St₂ : Type}
+variable {Id PQPK PQCT PQSS G R Aux K D PK SK Sig St₁ St₂ : Type}
 
 /-- Polynomial-time encoding of `PSKClientHello`. -/
 enc_structure encPSKClientHello (encR : R ↪ List Bool) : PSKClientHello R where
@@ -80,9 +80,9 @@ enc_structure encSelfiePhase1Out (encId : Id ↪ List Bool) (encR : R ↪ List B
   declaredClient : encId, ch' : (encPSKClientHello encR), state : encSt₁
 
 /-- Polynomial-time encoding of `PSKHandshakeScheme.SelfieMACState`. -/
-enc_structure encSelfieMACState (encR : R ↪ List Bool) (encSt₁ : St₁ ↪ List Bool) :
-    PSKHandshakeScheme.SelfieMACState R St₁ where
-  ch : (encPSKClientHello encR), shS : (encPSKServerHello encR), st₁ : encSt₁
+enc_structure encSelfieMACState (encD : D ↪ List Bool) (encK : K ↪ List Bool) :
+    PSKHandshakeScheme.SelfieMACState D K where
+  thC : encD, finished : encK
 
 /-- Polynomial-time encoding of `KEM.Challenge`. -/
 enc_structure encKEMChallengeStruct (encPK : PQPK ↪ List Bool) (encCT : PQCT ↪ List Bool)
@@ -168,8 +168,8 @@ structure SelfieEncCtx {Id R K D : Type} [Fintype R] [Nonempty R] [Fintype K] [N
   hUnifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R)
   /-- Strict-PPT uniform key sampler. -/
   hUnifK : IsPPTOn encUnit encK (fun _ => ProbComp.uniform K)
-  /-- Poly-time `Finished`-key derivation `deriveFinKey`. -/
-  hDeriveFinKey : ComputableInPolyTime S.deriveFinKey encK encK
+  /-- Poly-time transcript-dependent `Finished`-key derivation `deriveFinKey`. -/
+  hDeriveFinKey : ComputableInPolyTime (fun (k, d) => S.deriveFinKey k d) (encProd encK encD) encK
   /-- Poly-time `Finished` MAC. -/
   hMac : ComputableInPolyTime (fun (k, d) => S.mac k d) (encProd encK encD) encK
   /-- Poly-time transcript hash `S.hash`. -/
@@ -192,7 +192,7 @@ abbrev SelfieEncCtx.encFl := encPSKServerFlight ctx.encR ctx.encK
 /-- `SelfiePhase1Out` encoding shorthand for `ctx`. -/
 abbrev SelfieEncCtx.encP1 := encSelfiePhase1Out ctx.encId ctx.encR ctx.encSt₁
 /-- `SelfieMACState` encoding shorthand for `ctx`. -/
-abbrev SelfieEncCtx.encMS := encSelfieMACState ctx.encR ctx.encSt₁
+abbrev SelfieEncCtx.encMS := encSelfieMACState ctx.encD ctx.encK
 
 /-- **Strict-PPT certificate for `selfieReflectionMitm` phase 1**. -/
 theorem isPPTOn_selfieReflectionMitm_phase1 (selfId : Id) :
@@ -221,28 +221,38 @@ theorem isPPTOn_selfieToCRHF
       (fun _ => S.selfieToCRHF selfId intendedPeer M) := by
   realize_ppt [PSKHandshakeScheme.selfieToCRHF]
 
-/-- **Strict-PPT certificate for `selfieToFkKDF`**. -/
-theorem isPPTOn_selfieToFkKDF [DecidableEq K] [DecidableEq D]
+/-- **Strict oracle-PPT certificate for `selfieToFkPRF`** via `Cslib.OracleCodec.toWord`. -/
+theorem isOraclePPTOn_selfieToFkPRF [DecidableEq K] [DecidableEq D]
     (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁)
     (hP1 : IsPPTOn ctx.encCH ctx.encP1 M.phase1)
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn ctx.encK encBool (S.selfieToFkKDF selfId intendedPeer M) := by
-  realize_ppt [PSKHandshakeScheme.selfieToFkKDF, PSKHandshakeScheme.transcriptHash]
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl))
+    {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
+    (c : OracleCodec Op D fun _ => K)
+    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encD (encProd opEncoding encBits))
+    (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
+    IsOraclePPTOn encUnit encBool (fun _ =>
+      c.toWord (fun _ => maxReply) (fun _ => decK)
+        (S.selfieToFkPRF selfId intendedPeer M)) := by
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
+  simp only [PSKHandshakeScheme.selfieToFkPRF, PSKHandshakeScheme.transcriptHash,
+    OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+    OracleCodec.toWord_pure]
+  realize_ppt
 
 /-- **Strict-PPT certificate for `selfieToMACChoose`**. -/
 theorem isPPTOn_selfieToMACChoose
-    (selfId : Id) (M : SelfieMitm Id R K St₁)
-    (hP1 : IsPPTOn ctx.encCH ctx.encP1 M.phase1) :
-    IsPPTOn encUnit (encProd ctx.encD ctx.encMS) (fun _ => S.selfieToMACChoose selfId M) := by
+    (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁)
+    (hP1 : IsPPTOn ctx.encCH ctx.encP1 M.phase1)
+    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
+    IsPPTOn encUnit (encProd ctx.encD ctx.encMS)
+      (fun _ => S.selfieToMACChoose selfId intendedPeer M) := by
   realize_ppt [PSKHandshakeScheme.selfieToMACChoose, PSKHandshakeScheme.transcriptHash]
 
 /-- **Strict-PPT certificate for `selfieToMACGuess`**. -/
-theorem isPPTOn_selfieToMACGuess
-    (selfId intendedPeer : Id) (M : SelfieMitm Id R K St₁)
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) ctx.encFl (fun (st₁, fl) => M.phase2 st₁ fl)) :
+theorem isPPTOn_selfieToMACGuess :
     IsPPTOn (encProd ctx.encMS ctx.encK) (encProd ctx.encD ctx.encK)
-      (fun (st, fin) => S.selfieToMACGuess selfId intendedPeer M st fin) := by
-  realize_ppt [PSKHandshakeScheme.selfieToMACGuess, PSKHandshakeScheme.transcriptHash]
+      (fun (st, fin) => PSKHandshakeScheme.selfieToMACGuess st fin) := by
+  realize_ppt [PSKHandshakeScheme.selfieToMACGuess]
 
 end SelfieCerts
 
