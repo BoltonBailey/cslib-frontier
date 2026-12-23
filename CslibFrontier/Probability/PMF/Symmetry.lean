@@ -29,6 +29,8 @@ orbit-averaging fiber bounds for finite `PMF`s.
   equivariant bijection preserving real point masses of the source distribution.
 * `Cslib.Probability.PMF.toReal_eq_inv_card_of_const`: a finite `PMF` with constant real point
   mass has mass `(Fintype.card β : ℝ)⁻¹` everywhere.
+* `Cslib.Probability.PMF.eq_uniformOfFintype_of_forall_eq`: a law giving every value the same mass
+  is uniform.
 * `Cslib.Probability.PMF.toReal_map_pair_le_div_of_orbit_bound`,
   `Cslib.Probability.PMF.toReal_map_pair_le_div_nat_of_orbit_bound`: orbit-averaging fiber bounds
   `Pr[obs = o, tgt = t] ≤ Pr[obs = o] / M` from a finite family of mass-preserving bijections.
@@ -105,6 +107,15 @@ theorem toReal_eq_inv_card_of_const {β : Type*} [Fintype β] (q : PMF β)
   have hsum := sum_toReal q
   simp_rw [fun y => hconst y y₀, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsum
   exact eq_inv_of_mul_eq_one_right hsum
+
+/-- A law that gives every value of a nonempty finite type the same mass is the uniform law. -/
+theorem eq_uniformOfFintype_of_forall_eq {α : Type*} [Fintype α] [Nonempty α] {p : PMF α}
+    (h : ∀ a b, p a = p b) : p = uniformOfFintype α := by
+  ext a
+  rw [uniformOfFintype_apply]
+  refine ENNReal.eq_inv_of_mul_eq_one_left ?_
+  rw [← PMF.tsum_coe p, tsum_fintype, Finset.sum_congr rfl fun b _ => h b a, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul, mul_comm]
 
 private theorem toReal_map_mul_card_of_equiv_on {Ω β G : Type*} [Fintype Ω] [Fintype G]
     [DecidableEq β] (μ : PMF Ω) (act : G → Ω ≃ Ω) (f : Ω → β) (b : β)

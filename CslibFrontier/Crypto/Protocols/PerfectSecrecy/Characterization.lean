@@ -9,6 +9,7 @@ module
 
 public import Cslib.Crypto.Protocols.PerfectSecrecy.Basic
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
 
 /-!
 # Characterizations of perfect security (Boneh–Shoup §2.1.2, Stinson–Paterson Theorem 3.4)
@@ -175,11 +176,7 @@ theorem perfectlySecret_ofPure_iff_of_card_eq [Fintype M] [Fintype K] [Fintype C
       obtain ⟨m', hm'⟩ := hsurj k' (enc k m)
       rw [← map_apply_of_injective gen (hbij m).1 k, hI m m', ← hm',
         map_apply_of_injective gen (hbij m').1 k']
-    refine ⟨PMF.ext fun k => ?_, fun m c => (hbij m).existsUnique c⟩
-    rw [uniformOfFintype_apply]
-    refine ENNReal.eq_inv_of_mul_eq_one_left ?_
-    rw [← PMF.tsum_coe gen, tsum_fintype, Finset.sum_congr rfl fun k' _ => hconst k' k,
-      Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
+    exact ⟨eq_uniformOfFintype_of_forall_eq hconst, fun m c => (hbij m).existsUnique c⟩
   · rintro ⟨rfl, hu⟩
     exact ciphertextIndist_ofPure_uniformOfFintype_of_existsUnique enc dec h hu
 
