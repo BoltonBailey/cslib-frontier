@@ -49,8 +49,8 @@ algebraic transcript reconstruction for BDLOP sigma relation checks over `ℤ_q[
   `Cslib.Crypto.BDLOPTripleRelaxedExtraction`: linear-relation prover, verifier, simulator, and
   extracted-relation witness.
 * `Cslib.Crypto.BDLOPMulCommit`, `Cslib.Crypto.BDLOPMulResponse`, `Cslib.Crypto.BDLOPMulVerify`,
-  `Cslib.Crypto.bdlopMulSim`: auxiliary-commitment multiplicative-relation prover, verifier, and
-  simulator.
+  `Cslib.Crypto.bdlopMulSim`, `Cslib.Crypto.bdlopMulExtractSIS`: auxiliary-commitment
+  multiplicative-relation prover, verifier, simulator, and computable `ModuleSIS` extractor.
 
 ## Main results
 
@@ -60,7 +60,7 @@ algebraic transcript reconstruction for BDLOP sigma relation checks over `ℤ_q[
 * `Cslib.Crypto.bdlop_linProof_complete`, `Cslib.Crypto.bdlop_linProof_relaxedSound`,
   `Cslib.Crypto.bdlopLinVerify_bdlopLinSim`.
 * `Cslib.Crypto.bdlop_mulProof_complete`, `Cslib.Crypto.bdlop_mulProof_relaxedSound`,
-  `Cslib.Crypto.bdlopMulVerify_bdlopMulSim`.
+  `Cslib.Crypto.bdlopMulExtractSIS_bdlopMulRespond`, `Cslib.Crypto.bdlopMulVerify_bdlopMulSim`.
 
 ## Implementation notes
 
@@ -68,11 +68,12 @@ algebraic transcript reconstruction for BDLOP sigma relation checks over `ℤ_q[
   `BDLOPLinVerify`, `BDLOPMulVerify`) and the extracted 3-commitment relation witness
   (`BDLOPTripleRelaxedExtraction`) are modeled as `Prop`-valued `structure`s with named fields,
   avoiding `let`-bound theorem statements and nested conjunction projections.
-* Multiplicative 3-challenge soundness (`bdlop_mulProof_relaxedSound`) extracts openings on pairs
-  `(c₁, c₂)` and `(c₁, c₃)`: if any commitment opens to distinct messages,
-  `bdlop_binding_of_moduleSIS` returns a short `ModuleSIS.IsSolution`; otherwise the verifier
-  equation yields a quadratic polynomial vanishing at three pairwise-unit-separated points
-  (`Cslib.quad_zero_of_three_unit_diff`), forcing `m₁ * m₂ - m₃ = 0`.
+* Multiplicative 3-challenge soundness (`bdlop_mulProof_relaxedSound`) checks the explicit
+  computable candidate vector `bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃` formed from the
+  four cross-differences `(c₁ - c₃) · (z₁ - z₂) - (c₁ - c₂) · (z₁ - z₃)`: if any candidate is
+  nonzero, it is directly a short `ModuleSIS.IsSolution` for `key.A₁`; if all four vanish,
+  `bdlop_binding_of_moduleSIS` forces all four extracted messages to agree between `(c₁, c₂)`
+  and `(c₁, c₃)`, and `Cslib.quad_zero_of_three_unit_diff` forces `m₁ * m₂ - m₃ = 0`.
 
 ## References
 
@@ -808,10 +809,97 @@ private theorem bdlop_mulProof_rel_eq {B_z : ℕ} (key : BDLOPKey d q n_b 1 k)
       linear_combination h₁.relation_eq
   exact (sub_eq_zero.mp hq).symm
 
+/-- Computable `ModuleSIS` kernel-vector extractor for three-transcript BDLOP multiplicative
+relation checks: returns the first nonzero cross-difference
+`(c₁ - c₃) · (resp₁.zₜ - resp₂.zₜ) - (c₁ - c₂) · (resp₁.zₜ - resp₃.zₜ)` across
+`t ∈ {1, 2, 3, 0}`, or `0` if all four vanish. -/
+@[expose] def bdlopMulExtractSIS (c₁ c₂ c₃ : Fin d → ℤ)
+    (resp₁ resp₂ resp₃ : BDLOPMulResponse d k) : Fin k → Fin d → ℤ :=
+  let cand (u₁ u₂ u₃ : Fin k → Fin d → ℤ) : Fin k → Fin d → ℤ :=
+    fun j => negacyclicMul (c₁ - c₃) (u₁ j - u₂ j) - negacyclicMul (c₁ - c₂) (u₁ j - u₃ j)
+  let v₁ := cand resp₁.z₁ resp₂.z₁ resp₃.z₁
+  let v₂ := cand resp₁.z₂ resp₂.z₂ resp₃.z₂
+  let v₃ := cand resp₁.z₃ resp₂.z₃ resp₃.z₃
+  let v₀ := cand resp₁.z₀ resp₂.z₀ resp₃.z₀
+  if v₁ ≠ 0 then v₁ else if v₂ ≠ 0 then v₂ else if v₃ ≠ 0 then v₃ else v₀
+
+private theorem bdlopOpeningRespond_cross_eq_zero
+    (y r : Fin k → Fin d → ℤ) (c₁ c₂ c₃ : Fin d → ℤ) :
+    (fun j =>
+      negacyclicMul (c₁ - c₃) (bdlopOpeningRespond y r c₁ j - bdlopOpeningRespond y r c₂ j) -
+        negacyclicMul (c₁ - c₂) (bdlopOpeningRespond y r c₁ j - bdlopOpeningRespond y r c₃ j)) =
+      0 := by
+  funext j
+  have hsub (a b : Fin d → ℤ) :
+      bdlopOpeningRespond y r a j - bdlopOpeningRespond y r b j =
+        negacyclicMul (a - b) (r j) := by
+    simp only [bdlopOpeningRespond, add_sub_add_left_eq_sub, sub_negacyclicMul]
+  rw [hsub c₁ c₂, hsub c₁ c₃, ← negacyclicMul_assoc, ← negacyclicMul_assoc,
+    negacyclicMul_comm (c₁ - c₃), sub_self]
+  rfl
+
+/-- On honest transcripts produced by `bdlopMulRespond`, every cross-difference vanishes, so
+`bdlopMulExtractSIS` returns `0`. -/
+theorem bdlopMulExtractSIS_bdlopMulRespond
+    (y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ : Fin k → Fin d → ℤ) (c₁ c₂ c₃ : Fin d → ℤ) :
+    bdlopMulExtractSIS c₁ c₂ c₃
+      (bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₁)
+      (bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₂)
+      (bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₃) = 0 := by
+  simp only [bdlopMulExtractSIS, bdlopMulRespond, bdlopOpeningRespond_cross_eq_zero,
+    ne_eq, not_true_eq_false, ↓reduceIte]
+
+private theorem bdlop_extractedOpening_cross_dichotomy {B_c B_z : ℕ}
+    (key : BDLOPKey d q n_b 1 k) (com : BDLOPCommitment d q n_b 1)
+    {c₁ c₂ c₃ : Fin d → ℤ} {u₁ u₂ u₃ : Fin k → Fin d → ℤ}
+    {hu₁₂ : IsUnit (Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (c₁ - c₂)))}
+    {hu₁₃ : IsUnit (Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (c₁ - c₃)))}
+    (ho₂ : IsBDLOPRelaxedOpening key com
+      (bdlopExtractedOpening key com hu₁₂ u₁ u₂) (2 * B_c) (2 * B_z))
+    (ho₃ : IsBDLOPRelaxedOpening key com
+      (bdlopExtractedOpening key com hu₁₃ u₁ u₃) (2 * B_c) (2 * B_z)) :
+    let v : Fin k → Fin d → ℤ :=
+      fun j => negacyclicMul (c₁ - c₃) (u₁ j - u₂ j) - negacyclicMul (c₁ - c₂) (u₁ j - u₃ j)
+    (v ≠ 0 ∧ ModuleSIS.IsSolution key.A₁ (8 * d * B_c * B_z) v) ∨
+      (v = 0 ∧
+        extractRelaxedMsg key com hu₁₂ (u₁ - u₂) = extractRelaxedMsg key com hu₁₃ (u₁ - u₃)) := by
+  intro v
+  by_cases hv : v = 0
+  · refine Or.inr ⟨hv, Classical.byContradiction fun hm => ?_⟩
+    exact (bdlop_binding_of_moduleSIS key com ho₂ ho₃ hm).1
+      (by simpa only [bdlopExtractedOpening, Pi.sub_apply] using hv)
+  · refine Or.inl ⟨hv, hv, fun j i => ?_, ?_⟩
+    · have h1 := abs_negacyclicMul_le ho₃.fBar_bound (ho₂.r_bound j) i
+      have h2 := abs_negacyclicMul_le ho₂.fBar_bound (ho₃.r_bound j) i
+      have h3 := abs_sub (negacyclicMul (c₁ - c₃) (u₁ j - u₂ j) i)
+        (negacyclicMul (c₁ - c₂) (u₁ j - u₃ j) i)
+      dsimp only [v, bdlopExtractedOpening, Pi.sub_apply] at h1 h2 ⊢
+      push_cast at h1 h2 ⊢
+      have h8 : (d : ℤ) * (2 * B_c) * (2 * B_z) + d * (2 * B_c) * (2 * B_z) =
+          8 * d * B_c * B_z := by ring
+      linarith
+    · have hb₂ : moduleSISMap key.A₁ (BDLOP.castPolyVec (u₁ - u₂)) =
+          fun i => negacyclicMul (fun t => ((c₁ - c₂) t : ZMod q)) (com.t₁ i) := ho₂.binding_eq
+      have hb₃ : moduleSISMap key.A₁ (BDLOP.castPolyVec (u₁ - u₃)) =
+          fun i => negacyclicMul (fun t => ((c₁ - c₃) t : ZMod q)) (com.t₁ i) := ho₃.binding_eq
+      change moduleSISMap key.A₁
+        (BDLOP.castPolyVec (BDLOP.polyScale (c₁ - c₃) (u₁ - u₂) -
+          BDLOP.polyScale (c₁ - c₂) (u₁ - u₃))) = 0
+      rw [BDLOP.castPolyVec_sub, BDLOP.castPolyVec_polyScale, BDLOP.castPolyVec_polyScale,
+        moduleSISMap_sub, BDLOP.moduleSISMap_polyScale, BDLOP.moduleSISMap_polyScale, hb₂, hb₃]
+      funext i
+      change negacyclicMul (fun t => ((c₁ - c₃) t : ZMod q))
+          (negacyclicMul (fun t => ((c₁ - c₂) t : ZMod q)) (com.t₁ i)) -
+        negacyclicMul (fun t => ((c₁ - c₂) t : ZMod q))
+          (negacyclicMul (fun t => ((c₁ - c₃) t : ZMod q)) (com.t₁ i)) = 0
+      rw [← negacyclicMul_assoc, ← negacyclicMul_assoc,
+        negacyclicMul_comm (fun t => ((c₁ - c₃) t : ZMod q)), sub_self]
+
 /-- **3-Challenge Relaxed Soundness of the Auxiliary-Commitment Multiplicative Check**: from three
-accepting transcripts at `c₁, c₂, c₃` with pairwise invertible differences, we extract EITHER
-valid relaxed openings for `(com₁, com₂, com₃)` satisfying `m₃ = m₁ * m₂` OR a short `ModuleSIS`
-solution for `key.A₁` of norm at most `8 * d * B_c * B_z`. -/
+accepting transcripts at `c₁, c₂, c₃` with pairwise invertible differences, EITHER the extracted
+openings for `(com₁, com₂, com₃)` satisfy `m₃ = m₁ * m₂`, OR the explicit computable vector
+`bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃` is a short `ModuleSIS` solution for `key.A₁` of
+norm at most `8 * d * B_c * B_z`. -/
 theorem bdlop_mulProof_relaxedSound {B_c B_z : ℕ} (key : BDLOPKey d q n_b 1 k)
     (com₁ com₂ com₃ : BDLOPCommitment d q n_b 1) (msg : BDLOPMulCommit d q n_b)
     {c₁ c₂ c₃ : Fin d → ℤ} {resp₁ resp₂ resp₃ : BDLOPMulResponse d k}
@@ -828,32 +916,34 @@ theorem bdlop_mulProof_relaxedSound {B_c B_z : ℕ} (key : BDLOPKey d q n_b 1 k)
       (bdlopExtractedOpening key com₃ hu₁₂ resp₁.z₃ resp₂.z₃)
       (2 * B_c) (2 * B_z)
       (fun m₁ m₂ m₃ => m₃ = m₁ * m₂) ∨
-    (∃ z, ModuleSIS.IsSolution key.A₁ (8 * d * B_c * B_z) z) := by
+    ModuleSIS.IsSolution key.A₁ (8 * d * B_c * B_z)
+      (bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃) := by
   obtain ⟨h1₂, h2₂, h3₂, h0₂⟩ :=
     bdlop_mulProof_extractOpenings key com₁ com₂ com₃ msg hc₁ hc₂ hu₁₂ h₁ h₂
   obtain ⟨h1₃, h2₃, h3₃, h0₃⟩ :=
     bdlop_mulProof_extractOpenings key com₁ com₂ com₃ msg hc₁ hc₃ hu₁₃ h₁ h₃
-  have hnorm : 2 * d * (2 * B_c) * (2 * B_z) = 8 * d * B_c * B_z := by ring
-  -- Either all four extracted messages agree between `(c₁, c₂)` and `(c₁, c₃)` (`m₃ = m₁ * m₂`),
-  -- or a disagreeing commitment yields a `ModuleSIS` solution via `bdlop_binding_of_moduleSIS`.
-  by_cases hm₁ : extractRelaxedMsg key com₁ hu₁₂ (resp₁.z₁ - resp₂.z₁) =
-      extractRelaxedMsg key com₁ hu₁₃ (resp₁.z₁ - resp₃.z₁)
-  · by_cases hm₂ : extractRelaxedMsg key com₂ hu₁₂ (resp₁.z₂ - resp₂.z₂) =
-        extractRelaxedMsg key com₂ hu₁₃ (resp₁.z₂ - resp₃.z₂)
-    · by_cases hm₃ : extractRelaxedMsg key com₃ hu₁₂ (resp₁.z₃ - resp₂.z₃) =
-          extractRelaxedMsg key com₃ hu₁₃ (resp₁.z₃ - resp₃.z₃)
-      · by_cases hm₀ : extractRelaxedMsg key msg.com₀ hu₁₂ (resp₁.z₀ - resp₂.z₀) =
-            extractRelaxedMsg key msg.com₀ hu₁₃ (resp₁.z₀ - resp₃.z₀)
-        · exact Or.inl
-            { opening₁ := h1₂
-              opening₂ := h2₂
-              opening₃ := h3₂
-              relation := bdlop_mulProof_rel_eq key com₁ com₂ com₃ msg hu₁₂ hu₁₃ hu₂₃
-                h₁ h₂ h₃ hm₁ hm₂ hm₃ hm₀ }
-        · exact Or.inr ⟨_, hnorm ▸ bdlop_binding_of_moduleSIS key msg.com₀ h0₂ h0₃ hm₀⟩
-      · exact Or.inr ⟨_, hnorm ▸ bdlop_binding_of_moduleSIS key com₃ h3₂ h3₃ hm₃⟩
-    · exact Or.inr ⟨_, hnorm ▸ bdlop_binding_of_moduleSIS key com₂ h2₂ h2₃ hm₂⟩
-  · exact Or.inr ⟨_, hnorm ▸ bdlop_binding_of_moduleSIS key com₁ h1₂ h1₃ hm₁⟩
+  unfold bdlopMulExtractSIS
+  dsimp only
+  rcases bdlop_extractedOpening_cross_dichotomy key com₁ h1₂ h1₃ with ⟨hv₁, hs₁⟩ | ⟨hv₁, hm₁⟩
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hv₁)]
+    exact Or.inr hs₁
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr hv₁))]
+  rcases bdlop_extractedOpening_cross_dichotomy key com₂ h2₂ h2₃ with ⟨hv₂, hs₂⟩ | ⟨hv₂, hm₂⟩
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hv₂)]
+    exact Or.inr hs₂
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr hv₂))]
+  rcases bdlop_extractedOpening_cross_dichotomy key com₃ h3₂ h3₃ with ⟨hv₃, hs₃⟩ | ⟨hv₃, hm₃⟩
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hv₃)]
+    exact Or.inr hs₃
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (not_not.mpr hv₃))]
+  rcases bdlop_extractedOpening_cross_dichotomy key msg.com₀ h0₂ h0₃ with ⟨_, hs₀⟩ | ⟨_, hm₀⟩
+  · exact Or.inr hs₀
+  exact Or.inl
+    { opening₁ := h1₂
+      opening₂ := h2₂
+      opening₃ := h3₂
+      relation := bdlop_mulProof_rel_eq key com₁ com₂ com₃ msg hu₁₂ hu₁₃ hu₂₃
+        h₁ h₂ h₃ hm₁ hm₂ hm₃ hm₀ }
 
 end RankOneRelations
 

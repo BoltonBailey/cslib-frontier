@@ -46,7 +46,7 @@ private theorem moduleSISMap_vec3 {q : ℕ}
       A 0 0 0 * v 0 0 + A 0 1 0 * v 1 0 + A 0 2 0 * v 2 0 := by
   simp only [moduleSISMap, Fin.sum_univ_three, Fin.isValue, Pi.add_apply, negacyclicMul_d1]
 
-private theorem poly_coeffs0_mul (a b : Negacyclic (ZMod 65537) 1) :
+private theorem poly_coeffs0_mul {q : ℕ} (a b : Negacyclic (ZMod q) 1) :
     (a * b).coeffs 0 = a.coeffs 0 * b.coeffs 0 := by
   have ha : Negacyclic.ofCoeffs a.coeffs = a := rfl
   have hb : Negacyclic.ofCoeffs b.coeffs = b := rfl
@@ -56,18 +56,18 @@ private theorem poly_coeffs0_mul (a b : Negacyclic (ZMod 65537) 1) :
   rw [hm, Negacyclic.coeffs_ofCoeffs]
   exact negacyclicMul_d1 a.coeffs b.coeffs 0
 
-private theorem isUnit_cast_const (c : ℤ) (v : ZMod 65537)
-    (hv : (c : ZMod 65537) * v = 1) :
-    IsUnit (Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs (fun _ : Fin 1 => c))) := by
+private theorem isUnit_cast_const {q : ℕ} (c : ℤ) (v : ZMod q)
+    (hv : (c : ZMod q) * v = 1) :
+    IsUnit (Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (fun _ : Fin 1 => c))) := by
   refine isUnit_iff_exists_inv.mpr ⟨Negacyclic.ofCoeffs fun _ : Fin 1 => v, ?_⟩
-  have hcast : Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs (fun _ : Fin 1 => c)) =
-      Negacyclic.ofCoeffs (fun _ : Fin 1 => (c : ZMod 65537)) := by
+  have hcast : Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (fun _ : Fin 1 => c)) =
+      Negacyclic.ofCoeffs (fun _ : Fin 1 => (c : ZMod q)) := by
     ext i; rfl
   rw [hcast, ← Negacyclic.ofCoeffs_negacyclicMul]
   ext i
   fin_cases i
-  change negacyclicMul (fun _ => (c : ZMod 65537)) (fun _ => v) 0 =
-    (1 : Negacyclic (ZMod 65537) 1).coeffs 0
+  change negacyclicMul (fun _ => (c : ZMod q)) (fun _ => v) 0 =
+    (1 : Negacyclic (ZMod q) 1).coeffs 0
   rw [negacyclicMul_d1, hv]
   simp [Negacyclic.coeffs_one]
 
@@ -80,32 +80,6 @@ private theorem sampleKey_A2_row (j : Fin 3) :
     sampleKey.A₂ 0 j 0 =
       if j.val = 0 then (0 : ZMod 65537) else if j.val = 1 then 1 else 7 := by
   fin_cases j <;> decide
-
-private theorem no_small_sis_16 :
-    ¬ ∃ z : Fin 3 → Fin 1 → ℤ, ModuleSIS.IsSolution sampleKey.A₁ 16 z := by
-  rintro ⟨z, hne, hbd, hzero⟩
-  have hrow0 := congrFun (congrFun hzero 0) 0
-  change moduleSISMap sampleKey.A₁ (fun j s => (z j s : ZMod 65537)) 0 0 = 0 at hrow0
-  rw [moduleSISMap_vec3] at hrow0
-  simp only [sampleKey_A1_row, Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero, Fin.val_two,
-    OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, one_mul] at hrow0
-  have heq : ((z 0 0 + 40 * z 1 0 + 1600 * z 2 0 : ℤ) : ZMod 65537) = 0 := by
-    push_cast
-    linear_combination hrow0
-  obtain ⟨k, hk⟩ := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp heq
-  obtain ⟨h0l, h0u⟩ := abs_le.mp (hbd 0 0)
-  obtain ⟨h1l, h1u⟩ := abs_le.mp (hbd 1 0)
-  obtain ⟨h2l, h2u⟩ := abs_le.mp (hbd 2 0)
-  have hk0 : k = 0 := by
-    by_contra hk_ne
-    rcases Int.lt_or_gt_of_ne hk_ne with hlt | hgt <;> omega
-  have hz_sum : z 0 0 + 40 * z 1 0 + 1600 * z 2 0 = 0 := by omega
-  have hz2 : z 2 0 = 0 := by omega
-  have hz1 : z 1 0 = 0 := by omega
-  have hz0 : z 0 0 = 0 := by omega
-  apply hne
-  ext j i
-  fin_cases j <;> fin_cases i <;> simp [hz0, hz1, hz2]
 
 private theorem respond_abs_le_two (y r : Fin 3 → Fin 1 → ℤ) (c : Fin 1 → ℤ)
     (hy : ∀ j, |y j 0| ≤ 1) (hr : ∀ j, |r j 0| ≤ 1) (hc : |c 0| ≤ 1)
@@ -300,9 +274,9 @@ private theorem moduleSISMap_sampleA2_vec3Z (a b c : ℤ) :
     moduleSISMap sampleKey.A₂ (vec3Z a b c) 0 0 = ((b + 7 * c : ℤ) : ZMod 65537) :=
   moduleSISMap_sampleA2_vec3 a b c
 
-private theorem isUnit_sub_const (c₁ c₂ : Fin 1 → ℤ) (v : ZMod 65537)
-    (hv : ((c₁ 0 - c₂ 0 : ℤ) : ZMod 65537) * v = 1) :
-    IsUnit (Negacyclic.castPoly (q := 65537) (Negacyclic.ofCoeffs (c₁ - c₂))) := by
+private theorem isUnit_sub_const {q : ℕ} (c₁ c₂ : Fin 1 → ℤ) (v : ZMod q)
+    (hv : ((c₁ 0 - c₂ 0 : ℤ) : ZMod q) * v = 1) :
+    IsUnit (Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (c₁ - c₂))) := by
   have hfun : c₁ - c₂ = fun _ : Fin 1 => c₁ 0 - c₂ 0 := by
     funext i
     fin_cases i
@@ -387,8 +361,9 @@ private theorem mulVerify_of_unit (r₁ r₂ r₃ r₀ y₁ y₂ y₃ y₀ : Fin
 
 /-- Positive non-vacuity witness for the masked auxiliary-commitment multiplicative check:
 all masks `wᵢ`, `v`, and `com₀` are nonzero, `bdlopMulVerify_bdlopMulSim` holds, and
-`bdlop_mulProof_relaxedSound` plus `no_small_sis_16` takes the **left** `m₃ = m₁ * m₂` branch
-(`3 * 5 = 15`) without hitting the `8 * d * B_c * B_z = 16` SIS fallback. -/
+`bdlop_mulProof_relaxedSound` takes the **left** `m₃ = m₁ * m₂` branch (`3 * 5 = 15`) directly
+because `bdlopMulExtractSIS` vanishes on honest transcripts
+(`bdlopMulExtractSIS_bdlopMulRespond`). -/
 example :
     let r₁ := vec3 1 1 0
     let r₂ := vec3 0 1 1
@@ -436,17 +411,324 @@ example :
     (respond_abs_le_two y₂ r₂ c₁ hy₂ hr₂ (by decide))
     (respond_abs_le_two y₃ r₃ c₁ hy₃ hr₃ (by decide))
     (respond_abs_le_two y₀ r₀ c₁ hy₀ hr₀ (by decide))
-  have hu₁₂ := isUnit_sub_const c₁ c₂ (-1) (by decide)
-  have hu₁₃ := isUnit_sub_const c₁ c₃ 1 (by decide)
-  have hu₂₃ := isUnit_sub_const c₂ c₃ 32769 (by decide)
+  have hu₁₂ := isUnit_sub_const (q := 65537) c₁ c₂ (-1) (by decide)
+  have hu₁₃ := isUnit_sub_const (q := 65537) c₁ c₃ 1 (by decide)
+  have hu₂₃ := isUnit_sub_const (q := 65537) c₂ c₃ 32769 (by decide)
   have hc1 : ∀ i, |c₁ i| ≤ 1 := fun i => by fin_cases i; decide
   have hc2 : ∀ i, |c₂ i| ≤ 1 := fun i => by fin_cases i; decide
   have hc3 : ∀ i, |c₃ i| ≤ 1 := fun i => by fin_cases i; decide
   have hsound := bdlop_mulProof_relaxedSound (B_c := 1) sampleKey com₁ com₂ com₃ msg
     hc1 hc2 hc3 hu₁₂ hu₁₃ hu₂₃ hv1 hv2 hv3
-  have hleft := hsound.resolve_right (by simpa using no_small_sis_16)
+  have hleft := hsound.resolve_right
+    (fun h => h.1 (bdlopMulExtractSIS_bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₁ c₂ c₃))
   obtain ⟨hct₁, hct₂, hw₁, hw₀, hv⟩ := mulWitness_nonzero
   exact ⟨hct₁, hct₂, hw₁, hw₀, hv, hv1, hsim, hu₁₂, hleft.relation⟩
+
+private def compKey : BDLOPKey 1 257 1 1 3 :=
+  bdlopSystematicKey
+    (show Matrix (Fin 1) (Fin (1 + 1)) (Fin 1 → ZMod 257) from
+      fun _ j _ => if j.val = 0 then 16 else 17)
+    (show Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 257) from fun _ _ _ => 7)
+
+private def poly257 (x : ZMod 257) : Negacyclic (ZMod 257) 1 :=
+  Negacyclic.ofCoeffs fun _ => x
+
+private theorem compKey_A1_row (j : Fin 3) :
+    compKey.A₁ 0 j 0 =
+      if j.val = 0 then (1 : ZMod 257) else if j.val = 1 then 16 else 17 := by
+  fin_cases j <;> decide
+
+private theorem compKey_A2_row (j : Fin 3) :
+    compKey.A₂ 0 j 0 =
+      if j.val = 0 then (0 : ZMod 257) else if j.val = 1 then 1 else 7 := by
+  fin_cases j <;> decide
+
+private theorem moduleSISMap_compA1_vec3 (a b c : ℤ) :
+    moduleSISMap compKey.A₁ (fun j i => (vec3 a b c j i : ZMod 257)) 0 0 =
+      ((a + 16 * b + 17 * c : ℤ) : ZMod 257) := by
+  rw [moduleSISMap_vec3]
+  simp only [compKey_A1_row, vec3, Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero,
+    Fin.val_two, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one]
+  push_cast
+  ring
+
+private theorem moduleSISMap_compA2_vec3 (a b c : ℤ) :
+    moduleSISMap compKey.A₂ (fun j i => (vec3 a b c j i : ZMod 257)) 0 0 =
+      ((b + 7 * c : ℤ) : ZMod 257) := by
+  rw [moduleSISMap_vec3]
+  simp only [compKey_A2_row, vec3, Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero,
+    Fin.val_two, OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one]
+  push_cast
+  ring
+
+private theorem compKey_sis_short :
+    ModuleSIS.IsSolution compKey.A₁ (8 * 1 * 1 * 2) (vec3 1 1 (-1)) := by
+  refine ⟨?_, fun j i => by fin_cases j <;> fin_cases i <;> decide, ?_⟩
+  · intro h
+    have h0 : vec3 1 1 (-1) 0 0 = 0 := congrFun (congrFun h 0) 0
+    revert h0
+    decide
+  · ext i t
+    fin_cases i
+    fin_cases t
+    change moduleSISMap compKey.A₁ (fun j s => (vec3 1 1 (-1) j s : ZMod 257)) 0 0 = 0
+    rw [moduleSISMap_compA1_vec3]
+    decide
+
+private theorem compKey_maskedEval_shift (r y u : Fin 3 → Fin 1 → ℤ)
+    (m : Fin 1 → Fin 1 → ZMod 257) (c : Fin 1 → ℤ) :
+    (bdlopMaskedEval compKey
+      (bdlopCommit compKey (fun j i => (r j i : ZMod 257)) m) c
+      (bdlopOpeningRespond y r c + u)).coeffs 0 =
+      (c 0 : ZMod 257) * m 0 0 -
+        moduleSISMap compKey.A₂ (fun j i => (y j i : ZMod 257)) 0 0 -
+        moduleSISMap compKey.A₂ (fun j i => (u j i : ZMod 257)) 0 0 := by
+  simp only [bdlopMaskedEval, bdlopMsgPoly, bdlopA₂Dot, bdlopCommit,
+    Negacyclic.coeffs_sub, Pi.sub_apply]
+  rw [poly_coeffs0_mul]
+  have hc : (Negacyclic.castPoly (q := 257) (Negacyclic.ofCoeffs c)).coeffs 0 = (c 0 : ZMod 257) :=
+    rfl
+  rw [hc]
+  simp only [Pi.add_apply]
+  rw [moduleSISMap_vec3, moduleSISMap_vec3, moduleSISMap_vec3, moduleSISMap_vec3]
+  simp only [bdlopOpeningRespond, Pi.add_apply, negacyclicMul_d1]
+  push_cast
+  ring
+
+private theorem extractRelaxedMsg_honest_d1 {q : ℕ} (key : BDLOPKey 1 q 1 1 3)
+    (r y : Fin 3 → Fin 1 → ℤ) (m : ZMod q) {c₁ c₂ : Fin 1 → ℤ}
+    (hu : IsUnit (Negacyclic.castPoly (q := q) (Negacyclic.ofCoeffs (c₁ - c₂)))) :
+    (bdlopMsgPoly (extractRelaxedMsg key
+      (bdlopCommit key (fun j i => (r j i : ZMod q)) (fun _ _ => m)) hu
+      (bdlopOpeningRespond y r c₁ - bdlopOpeningRespond y r c₂))).coeffs 0 = m := by
+  let com := bdlopCommit key (fun j i => (r j i : ZMod q)) (fun _ _ => m)
+  have hspec := congrFun (congrFun (extractRelaxedMsg_spec key com hu
+    (bdlopOpeningRespond y r c₁ - bdlopOpeningRespond y r c₂)) 0) 0
+  have ht2 : com.t₂ 0 0 = moduleSISMap key.A₂ (fun j i => (r j i : ZMod q)) 0 0 + m := rfl
+  simp only [Pi.add_apply, negacyclicMul_d1, ht2] at hspec
+  have hsub :
+      (fun j i => ((bdlopOpeningRespond y r c₁ - bdlopOpeningRespond y r c₂) j i : ZMod q)) =
+        BDLOP.polyScale (fun _ => ((c₁ 0 - c₂ 0 : ℤ) : ZMod q)) (fun j i => (r j i : ZMod q)) := by
+    funext j i
+    fin_cases i
+    simp only [Pi.sub_apply, bdlopOpeningRespond, Pi.add_apply, negacyclicMul_d1, BDLOP.polyScale]
+    push_cast
+    ring
+  rw [hsub, BDLOP.moduleSISMap_polyScale] at hspec
+  simp only [BDLOP.polyScale, negacyclicMul_d1] at hspec
+  have hcsub : ((c₁ - c₂) 0 : ZMod q) = ((c₁ 0 - c₂ 0 : ℤ) : ZMod q) := rfl
+  rw [hcsub] at hspec
+  have hcancel : ((c₁ 0 - c₂ 0 : ℤ) : ZMod q) *
+      (extractRelaxedMsg key com hu
+        (bdlopOpeningRespond y r c₁ - bdlopOpeningRespond y r c₂) 0 0 - m) = 0 := by
+    linear_combination hspec
+  have hunit0 : IsUnit ((c₁ 0 - c₂ 0 : ℤ) : ZMod q) := by
+    obtain ⟨u, hu'⟩ := hu
+    refine isUnit_iff_exists_inv.mpr ⟨(↑u⁻¹ : Negacyclic (ZMod q) 1).coeffs 0, ?_⟩
+    have hmul := congrArg (fun p : Negacyclic (ZMod q) 1 => p.coeffs 0) u.mul_inv
+    rw [hu', poly_coeffs0_mul] at hmul
+    change ((c₁ 0 - c₂ 0 : ℤ) : ZMod q) * (↑u⁻¹ : Negacyclic (ZMod q) 1).coeffs 0 = _ at hmul
+    simpa only [Negacyclic.coeffs_one, Fin.val_zero, ↓reduceIte] using hmul
+  exact sub_eq_zero.mp (hunit0.mul_right_eq_zero.mp hcancel)
+
+/-- Positive compressing-regime witness (`d = 1, q = 257, β = 16`, where `17^3 = 4913 > 257` and
+`compKey_sis_short` proves `∃ z, ModuleSIS.IsSolution compKey.A₁ 16 z` holds unconditionally):
+on honest transcripts `bdlopMulExtractSIS` vanishes, so `bdlop_mulProof_relaxedSound` still
+extracts the left `m₃ = m₁ * m₂` branch. -/
+example :
+    let r₁ := vec3 1 1 0
+    let r₂ := vec3 0 1 1
+    let r₃ := vec3 1 0 1
+    let r₀ := vec3 0 1 0
+    let y₁ := vec3 1 0 1
+    let y₂ := vec3 1 (-1) 0
+    let y₃ := vec3 0 1 1
+    let y₀ := vec3 0 0 1
+    let com₁ := bdlopCommit compKey (fun j i => (r₁ j i : ZMod 257)) (fun _ _ => 3)
+    let com₂ := bdlopCommit compKey (fun j i => (r₂ j i : ZMod 257)) (fun _ _ => 5)
+    let com₃ := bdlopCommit compKey (fun j i => (r₃ j i : ZMod 257)) (fun _ _ => 15)
+    let msg := bdlopMulCommit compKey (poly257 3) (poly257 5) y₁ y₂ y₃ y₀ r₀
+    let c₁ : Fin 1 → ℤ := fun _ => 0
+    let c₂ : Fin 1 → ℤ := fun _ => 1
+    let c₃ : Fin 1 → ℤ := fun _ => -1
+    let resp₁ := bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₁
+    let resp₂ := bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₂
+    let resp₃ := bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₃
+    (∃ z, ModuleSIS.IsSolution compKey.A₁ (8 * 1 * 1 * 2) z) ∧
+      BDLOPMulVerify compKey com₁ com₂ com₃ 2 msg c₁ resp₁ ∧
+      bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃ = 0 ∧
+      (∃ hu₁₂ : IsUnit (Negacyclic.castPoly (q := 257) (Negacyclic.ofCoeffs (c₁ - c₂))),
+        BDLOPTripleRelaxedExtraction compKey com₁ com₂ com₃
+          (bdlopExtractedOpening compKey com₁ hu₁₂ resp₁.z₁ resp₂.z₁)
+          (bdlopExtractedOpening compKey com₂ hu₁₂ resp₁.z₂ resp₂.z₂)
+          (bdlopExtractedOpening compKey com₃ hu₁₂ resp₁.z₃ resp₂.z₃)
+          2 4 (fun m₁ m₂ m₃ => m₃ = m₁ * m₂)) := by
+  intro r₁ r₂ r₃ r₀ y₁ y₂ y₃ y₀ com₁ com₂ com₃ msg c₁ c₂ c₃ resp₁ resp₂ resp₃
+  have hrel : poly257 15 = poly257 3 * poly257 5 := by
+    ext i
+    fin_cases i
+    change (15 : ZMod 257) = (poly257 3 * poly257 5).coeffs 0
+    rw [poly_coeffs0_mul]
+    decide
+  have mkV (c : Fin 1 → ℤ) (hc : |c 0| ≤ 1) :=
+    bdlop_mulProof_complete compKey r₁ r₂ r₃ r₀ y₁ y₂ y₃ y₀ (poly257 3) (poly257 5) (poly257 15) c
+      hrel (respond_abs_le_two y₁ r₁ c vec3_abs_le_one vec3_abs_le_one hc)
+      (respond_abs_le_two y₂ r₂ c vec3_abs_le_one vec3_abs_le_one hc)
+      (respond_abs_le_two y₃ r₃ c vec3_abs_le_one vec3_abs_le_one hc)
+      (respond_abs_le_two y₀ r₀ c vec3_abs_le_one vec3_abs_le_one hc)
+  have hv1 := mkV c₁ (by decide)
+  have hu₁₂ := isUnit_sub_const (q := 257) c₁ c₂ (-1) (by decide)
+  have hu₁₃ := isUnit_sub_const (q := 257) c₁ c₃ 1 (by decide)
+  have hu₂₃ := isUnit_sub_const (q := 257) c₂ c₃ 129 (by decide)
+  have hzero := bdlopMulExtractSIS_bdlopMulRespond y₁ y₂ y₃ y₀ r₁ r₂ r₃ r₀ c₁ c₂ c₃
+  have hsound := bdlop_mulProof_relaxedSound (B_c := 1) compKey com₁ com₂ com₃ msg
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    hu₁₂ hu₁₃ hu₂₃ hv1 (mkV c₂ (by decide)) (mkV c₃ (by decide))
+  exact ⟨⟨_, compKey_sis_short⟩, hv1, hzero, hu₁₂, hsound.resolve_right (fun h => h.1 hzero)⟩
+
+private def compCheatResp (c : Fin 1 → ℤ) (δ : Fin 3 → Fin 1 → ℤ) : BDLOPMulResponse 1 3 :=
+  { bdlopMulRespond (vec3 1 0 1) (vec3 1 (-1) 0) (vec3 0 1 1) (vec3 0 0 1)
+      (vec3 1 1 0) (vec3 0 1 1) (vec3 1 0 1) (vec3 0 1 0) c with
+    z₀ := bdlopOpeningRespond (vec3 0 0 1) (vec3 0 1 0) c + δ }
+
+private theorem compKey_mulVerify_cheat (δ : Fin 3 → Fin 1 → ℤ) (c : Fin 1 → ℤ)
+    (hδA1 : moduleSISMap compKey.A₁ (fun j i => (δ j i : ZMod 257)) = 0)
+    (hδbd : ∀ j i, |(bdlopOpeningRespond (vec3 0 0 1) (vec3 0 1 0) c + δ) j i| ≤ (2 : ℕ))
+    (hbal : (c 0 : ZMod 257) * (c 0 : ZMod 257) * 6 +
+      moduleSISMap compKey.A₂ (fun j i => (δ j i : ZMod 257)) 0 0 = 0)
+    (hc : |c 0| ≤ 1 := by decide) :
+    BDLOPMulVerify compKey
+      (bdlopCommit compKey (fun j i => (vec3 1 1 0 j i : ZMod 257)) (fun _ _ => 3))
+      (bdlopCommit compKey (fun j i => (vec3 0 1 1 j i : ZMod 257)) (fun _ _ => 5))
+      (bdlopCommit compKey (fun j i => (vec3 1 0 1 j i : ZMod 257)) (fun _ _ => 9))
+      2 (bdlopMulCommit compKey (poly257 3) (poly257 5)
+        (vec3 1 0 1) (vec3 1 (-1) 0) (vec3 0 1 1) (vec3 0 0 1) (vec3 0 1 0)) c
+      (compCheatResp c δ) := by
+  have hrel : poly257 15 = poly257 3 * poly257 5 := by
+    ext i
+    fin_cases i
+    change (15 : ZMod 257) = (poly257 3 * poly257 5).coeffs 0
+    rw [poly_coeffs0_mul]
+    decide
+  have hv := bdlop_mulProof_complete compKey (vec3 1 1 0) (vec3 0 1 1) (vec3 1 0 1) (vec3 0 1 0)
+    (vec3 1 0 1) (vec3 1 (-1) 0) (vec3 0 1 1) (vec3 0 0 1) (poly257 3) (poly257 5) (poly257 15) c
+    hrel (respond_abs_le_two _ _ c vec3_abs_le_one vec3_abs_le_one hc)
+    (respond_abs_le_two _ _ c vec3_abs_le_one vec3_abs_le_one hc)
+    (respond_abs_le_two _ _ c vec3_abs_le_one vec3_abs_le_one hc)
+    (respond_abs_le_two _ _ c vec3_abs_le_one vec3_abs_le_one hc)
+  refine ⟨hv.opening₁, hv.opening₂, ⟨hv.opening₃.z_bound, hv.opening₃.binding_eq⟩, ⟨hδbd, ?_⟩, ?_⟩
+  · have hsum : (fun j i =>
+        (((bdlopOpeningRespond (vec3 0 0 1) (vec3 0 1 0) c + δ) j i : ℤ) : ZMod 257)) =
+        (fun j i => (bdlopOpeningRespond (vec3 0 0 1) (vec3 0 1 0) c j i : ZMod 257)) +
+          fun j i => (δ j i : ZMod 257) := by
+      funext j i
+      exact Int.cast_add _ _
+    dsimp only [compCheatResp]
+    rw [hsum, moduleSISMap_add, hδA1, add_zero]
+    exact hv.opening₀.binding_eq
+  · ext i
+    fin_cases i
+    change (bdlopMaskedEval compKey _ c _ * bdlopMaskedEval compKey _ c _).coeffs 0 -
+      (Negacyclic.castPoly (q := 257) (Negacyclic.ofCoeffs c) *
+        bdlopMaskedEval compKey _ c _).coeffs 0 -
+      (bdlopMaskedEval compKey _ c _).coeffs 0 = _
+    rw [poly_coeffs0_mul, poly_coeffs0_mul]
+    have hA2_0 : moduleSISMap compKey.A₂ (fun _ _ => ((0 : ℤ) : ZMod 257)) 0 0 = 0 := by
+      rw [moduleSISMap_vec3]
+      simp only [Int.cast_zero, mul_zero, add_zero]
+    have he1 := compKey_maskedEval_shift (vec3 1 1 0) (vec3 1 0 1) 0 (fun _ _ => 3) c
+    have he2 := compKey_maskedEval_shift (vec3 0 1 1) (vec3 1 (-1) 0) 0 (fun _ _ => 5) c
+    have he3 := compKey_maskedEval_shift (vec3 1 0 1) (vec3 0 1 1) 0 (fun _ _ => 9) c
+    have he0 := compKey_maskedEval_shift (vec3 0 1 0) (vec3 0 0 1) δ
+      (fun _ => (bdlopA₂Dot compKey (vec3 0 1 1) - poly257 3 * bdlopA₂Dot compKey (vec3 1 (-1) 0) -
+        poly257 5 * bdlopA₂Dot compKey (vec3 1 0 1)).coeffs) c
+    simp only [add_zero, Pi.zero_apply, hA2_0, sub_zero] at he1 he2 he3
+    dsimp only [compCheatResp, bdlopMulRespond, bdlopMulCommit]
+    change _ * _ - (c 0 : ZMod 257) * _ - _ =
+      (bdlopA₂Dot compKey (vec3 1 0 1) * bdlopA₂Dot compKey (vec3 1 (-1) 0)).coeffs 0 +
+        (bdlopA₂Dot compKey (vec3 0 0 1)).coeffs 0
+    rw [he1, he2, he3, he0, poly_coeffs0_mul]
+    simp only [Negacyclic.coeffs_sub, Pi.sub_apply, poly_coeffs0_mul, bdlopA₂Dot, poly257,
+      Negacyclic.coeffs_ofCoeffs]
+    linear_combination hbal
+
+/-- Negative/inconsistent-opening witness on the compressing key `compKey`: a cheating prover
+commits to the false product `m₃ = 9 ≠ 3 * 5 = 15 (mod 257)` and shifts `resp₂.z₀, resp₃.z₀` by
+the kernel vector `u = vec3 1 1 (-1)` so all three `BDLOPMulVerify` transcripts accept, the left
+extraction branch is provably false, and `bdlopMulExtractSIS` returns the genuine
+`ModuleSIS.IsSolution` `vec3 (-2) (-2) 2`. -/
+example :
+    let com₁ := bdlopCommit compKey (fun j i => (vec3 1 1 0 j i : ZMod 257)) (fun _ _ => 3)
+    let com₂ := bdlopCommit compKey (fun j i => (vec3 0 1 1 j i : ZMod 257)) (fun _ _ => 5)
+    let com₃Bad := bdlopCommit compKey (fun j i => (vec3 1 0 1 j i : ZMod 257)) (fun _ _ => 9)
+    let msg := bdlopMulCommit compKey (poly257 3) (poly257 5)
+      (vec3 1 0 1) (vec3 1 (-1) 0) (vec3 0 1 1) (vec3 0 0 1) (vec3 0 1 0)
+    let c₁ : Fin 1 → ℤ := fun _ => 0
+    let c₂ : Fin 1 → ℤ := fun _ => 1
+    let c₃ : Fin 1 → ℤ := fun _ => -1
+    let resp₁ := compCheatResp c₁ 0
+    let resp₂ := compCheatResp c₂ (vec3 1 1 (-1))
+    let resp₃ := compCheatResp c₃ (vec3 1 1 (-1))
+    BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₁ resp₁ ∧
+      BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₂ resp₂ ∧
+      BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₃ resp₃ ∧
+      bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃ = vec3 (-2) (-2) 2 ∧
+      ModuleSIS.IsSolution compKey.A₁ (8 * 1 * 1 * 2)
+        (bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃) ∧
+      (∀ hu₁₂ : IsUnit (Negacyclic.castPoly (q := 257) (Negacyclic.ofCoeffs (c₁ - c₂))),
+        ¬ BDLOPTripleRelaxedExtraction compKey com₁ com₂ com₃Bad
+          (bdlopExtractedOpening compKey com₁ hu₁₂ resp₁.z₁ resp₂.z₁)
+          (bdlopExtractedOpening compKey com₂ hu₁₂ resp₁.z₂ resp₂.z₂)
+          (bdlopExtractedOpening compKey com₃Bad hu₁₂ resp₁.z₃ resp₂.z₃)
+          2 4 (fun m₁ m₂ m₃ => m₃ = m₁ * m₂)) := by
+  intro com₁ com₂ com₃Bad msg c₁ c₂ c₃ resp₁ resp₂ resp₃
+  have huA1 : moduleSISMap compKey.A₁ (fun j i => (vec3 1 1 (-1) j i : ZMod 257)) = 0 :=
+    compKey_sis_short.2.2
+  have huA2 : moduleSISMap compKey.A₂ (fun j i => (vec3 1 1 (-1) j i : ZMod 257)) 0 0 = -6 := by
+    rw [moduleSISMap_compA2_vec3]
+    decide
+  have hv1 : BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₁ resp₁ :=
+    compKey_mulVerify_cheat 0 c₁
+      (by ext i t
+          simp only [Pi.zero_apply, Int.cast_zero, moduleSISMap, Finset.sum_apply,
+            negacyclicMul_d1, mul_zero, Finset.sum_const_zero])
+      (fun j i => by fin_cases j <;> fin_cases i <;> decide)
+      (by simp only [c₁, Int.cast_zero, zero_mul, Pi.zero_apply, moduleSISMap, Finset.sum_apply,
+        negacyclicMul_d1, mul_zero, Finset.sum_const_zero, add_zero])
+  have hv2 : BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₂ resp₂ :=
+    compKey_mulVerify_cheat (vec3 1 1 (-1)) c₂ huA1
+      (fun j i => by fin_cases j <;> fin_cases i <;> decide)
+      (by rw [huA2]
+          decide)
+  have hv3 : BDLOPMulVerify compKey com₁ com₂ com₃Bad 2 msg c₃ resp₃ :=
+    compKey_mulVerify_cheat (vec3 1 1 (-1)) c₃ huA1
+      (fun j i => by fin_cases j <;> fin_cases i <;> decide)
+      (by rw [huA2]
+          decide)
+  have hu₁₂ := isUnit_sub_const (q := 257) c₁ c₂ (-1) (by decide)
+  have hu₁₃ := isUnit_sub_const (q := 257) c₁ c₃ 1 (by decide)
+  have hu₂₃ := isUnit_sub_const (q := 257) c₂ c₃ 129 (by decide)
+  have hnoLeft : ∀ hu : IsUnit (Negacyclic.castPoly (q := 257) (Negacyclic.ofCoeffs (c₁ - c₂))),
+      ¬ BDLOPTripleRelaxedExtraction compKey com₁ com₂ com₃Bad
+        (bdlopExtractedOpening compKey com₁ hu resp₁.z₁ resp₂.z₁)
+        (bdlopExtractedOpening compKey com₂ hu resp₁.z₂ resp₂.z₂)
+        (bdlopExtractedOpening compKey com₃Bad hu resp₁.z₃ resp₂.z₃)
+        2 4 (fun m₁ m₂ m₃ => m₃ = m₁ * m₂) := by
+    intro hu htr
+    have hrel0 := congrArg (fun p : Negacyclic (ZMod 257) 1 => p.coeffs 0) htr.relation
+    dsimp only [bdlopExtractedOpening, com₁, com₂, com₃Bad, resp₁, resp₂, compCheatResp,
+      bdlopMulRespond] at hrel0
+    rw [poly_coeffs0_mul, extractRelaxedMsg_honest_d1, extractRelaxedMsg_honest_d1,
+      extractRelaxedMsg_honest_d1] at hrel0
+    revert hrel0
+    decide
+  have hsound := bdlop_mulProof_relaxedSound (B_c := 1) compKey com₁ com₂ com₃Bad msg
+    (fun _ => by decide) (fun _ => by decide) (fun _ => by decide)
+    hu₁₂ hu₁₃ hu₂₃ hv1 hv2 hv3
+  have hex : bdlopMulExtractSIS c₁ c₂ c₃ resp₁ resp₂ resp₃ = vec3 (-2) (-2) 2 := by
+    funext j i
+    fin_cases j <;> fin_cases i <;> decide
+  exact ⟨hv1, hv2, hv3, hex, hsound.resolve_left (hnoLeft hu₁₂), hnoLeft⟩
 
 /-- Positive witness for `bdlop_relaxedOpening_of_augmentedSolution`: embedding `r₁ = ![1, 1, 0]`
 for `com₁` as `w = Fin.snoc r₁ 1` yields a `ModuleSIS.IsSolution` of
