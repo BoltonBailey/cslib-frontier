@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
-import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -23,30 +22,6 @@ open Module ProbabilityTheory Cslib Cslib.Probability ZLattice
 open scoped ENNReal RealInnerProductSpace
 
 namespace CslibFrontierTests.DiscreteGaussian1D
-
-private theorem exp_neg_three_pi_lt_one_sixteenth : Real.exp (-3 * Real.pi) < 1 / 16 := by
-  have hpi : 4 * Real.log 2 < 3 * Real.pi := by linarith [Real.log_two_lt_d9, Real.pi_gt_three]
-  have hlt : Real.exp (-3 * Real.pi) < Real.exp (-4 * Real.log 2) :=
-    Real.exp_lt_exp.mpr (by linarith)
-  have hval : Real.exp (-4 * Real.log 2) = 1 / 16 := by
-    rw [show (-4 : ℝ) * Real.log 2 = -((4 : ℕ) * Real.log 2) by norm_num, Real.exp_neg,
-      Real.exp_natCast_mul, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
-    norm_num
-  rwa [hval] at hlt
-
-private noncomputable abbrev D1 := LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal
-
-private instance : DiscreteTopology D1 := ZLattice.discreteTopology_dualSubmodule intLatticeReal
-private instance : IsZLattice ℝ D1 := ZLattice.isZLattice_dualSubmodule intLatticeReal
-
-private theorem dual_small_two : ZLattice.gaussianMass D1 (1 / 2) 0 - 1 ≤ 1 / 2 :=
-  ZLattice.gaussianMass_dual_sub_one_le_of_gap intLatticeReal 2 (by norm_num)
-    1 (by norm_num) (fun _ hw => ZLattice.one_le_norm_of_mem_dualSubmodule_intLatticeReal hw)
-    (1 / 2) (by norm_num) (by
-      have hdim : finrank ℝ ℝ = 1 := finrank_self ℝ
-      have hexp : -3 * Real.pi * (2 : ℝ) ^ 2 * 1 ^ 2 / 4 = -3 * Real.pi := by ring
-      rw [hdim, pow_one, hexp]
-      linarith [exp_neg_three_pi_lt_one_sixteenth])
 
 private theorem concrete_sampleZ_err_le_quarter :
     (1 - 1 / (16 * (2 * (2 : ℕ) + 6 : ℝ))) ^ 340 +
@@ -112,7 +87,10 @@ example :
   have h := closeTo_eval_sampleZ_discreteGaussian concreteSampleZInput
     (by decide : (0 : ℚ) < 4) (by rw [concreteSampleZInput_sqrt]; norm_num) (by decide : 1 ≤ 2)
     (ε := 1 / 2) (by norm_num) (by norm_num)
-    (by rw [concreteSampleZInput_sqrt]; exact dual_small_two)
+    (by
+      rw [concreteSampleZInput_sqrt]
+      exact Cslib.ForMathlib.ZLattice.gaussianMass_dual_intLatticeReal_sub_one_le_half
+        (by norm_num))
     (by decide : 8 * (2 * 2 + 6) ≤ 2 ^ 10)
   rw [concreteSampleZInput_dg_eq] at h
   exact h.mono (ENNReal.ofReal_le_ofReal concrete_sampleZ_err_le_quarter)

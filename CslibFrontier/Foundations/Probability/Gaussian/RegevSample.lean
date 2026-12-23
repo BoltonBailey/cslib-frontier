@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Probability.Gaussian.CoefficientFiber
+public import CslibFrontier.Foundations.Probability.Gaussian.Int
 public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
 public import CslibFrontier.Probability.Product
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
@@ -21,13 +22,18 @@ import CslibFrontier.Foundations.MeasureTheory.Function.Round
 import CslibFrontier.Foundations.MeasureTheory.Group.UnitAddCircle
 import CslibFrontier.Foundations.MeasureTheory.Measure.ProdMap
 import CslibFrontier.Foundations.MeasureTheory.Measure.TotalVariation.Mixture
+import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
+import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
+import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.MeasureTheory.Function.Floor
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
 /-!
 # LWE sample generation from lattice discrete Gaussians
@@ -91,6 +97,13 @@ is formalized or claimed here.
   distributional intermediate step (after [Regev2009], §4) bounding the rounded `ZMod q`
   single-sample half-L¹ distance (`CloseTo`) by `3 * ε`, and `m`-sample tensorization via
   `Cslib.Probability.PMF.pi`.
+* `Cslib.ForMathlib.ZLattice.regevSampleRounded_eq_bind`: bind-form decomposition of
+  `ZLattice.regevSampleRounded` over `discreteGaussian L r hr 0`.
+* `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_iUnion_unitIco_le`,
+  `Cslib.ForMathlib.ZLattice.closeTo_discreteGaussianInt_floor_gaussianReal`, and
+  `Cslib.ForMathlib.ZLattice.closeTo_map_roundMod_discreteGaussianInt`: elementary 1-D periodic
+  unit-interval Gaussian tail bound (`1 / Δ + 3 / s` for `0 < Δ`), continuous-to-discrete floor
+  discretization (`1 / s`), and shifted `roundMod` discretization (`1 / 2 ^ k + 4 / s`).
 
 ## References
 
@@ -917,3 +930,432 @@ theorem closeTo_regevSampleRounded_pi (L : Submodule ℤ E) [DiscreteTopology L]
 end RegevSampleCloseness
 
 end ZLattice
+
+/-! ### Part 4: Interface lemmas and 1-D discrete-Gaussian discretization -/
+
+namespace Cslib.ForMathlib
+
+namespace ProbabilityTheory
+
+open _root_.ProbabilityTheory
+
+/-- Unfolding `ProbabilityTheory.roundedGaussian` to its underlying `Measure.toPMF` pushforward. -/
+theorem roundedGaussian_eq_toPMF (q : ℕ) [NeZero q] (α : ℝ) :
+    roundedGaussian q α =
+      ((gaussianReal 0 ((α ^ 2 / (2 * Real.pi)).toNNReal)).map (roundMod q)).toPMF := by
+  rfl
+
+end ProbabilityTheory
+
+namespace ZLattice
+
+open _root_.ProbabilityTheory _root_.ZLattice
+
+/-- Bind-form decomposition of `ZLattice.regevSampleRounded`: draw `v ~ D_{L, r}`, then sample the
+shifted rounded Gaussian coordinate and pair it with `coefficientMod L b q v`. -/
+theorem regevSampleRounded_eq_bind {E ι : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    [Fintype ι] (L : Submodule ℤ E) [DiscreteTopology L]
+    (b : Module.Basis ι ℤ L) (q : ℕ) [NeZero q] (r α' : ℝ) (hr : 0 < r) (x : E) :
+    regevSampleRounded L b q r α' hr x =
+      (discreteGaussian L r hr 0).bind fun v =>
+        (((gaussianReal 0 ((α' ^ 2 / (2 * Real.pi)).toNNReal)).map
+          fun e : ℝ => roundMod q (⟪(v : E), x⟫ / (q : ℝ) + e)).toPMF).map
+          fun y => (coefficientMod L b q v, y) := by
+  classical
+  set Φ : L × ℝ → (ι → ZMod q) × ZMod q :=
+    fun p => (coefficientMod L b q p.1, roundMod q (⟪(p.1 : E), x⟫ / (q : ℝ) + p.2))
+  have _ : Countable L := TopologicalSpace.separableSpace_iff_countable.mp inferInstance
+  have _ : DiscreteMeasurableSpace L := ⟨fun s => (isOpen_discrete s).measurableSet⟩
+  have hΦ : Measurable Φ := by fun_prop
+  ext p
+  rw [← PMF.toMeasure_apply_singleton _ p (measurableSet_singleton p),
+    regevSampleRounded_toMeasure_eq_map, Measure.map_apply hΦ (measurableSet_singleton p),
+    Measure.prod_apply (hΦ (measurableSet_singleton p)),
+    lintegral_countable', PMF.bind_apply]
+  refine tsum_congr fun v => ?_
+  rw [mul_comm, PMF.toMeasure_apply_singleton _ v (measurableSet_singleton v), PMF.map_apply]
+  refine congrArg _ ?_
+  by_cases ha : p.1 = coefficientMod L b q v
+  · simp only [Prod.ext_iff, ha, true_and, tsum_ite_eq']
+    rw [Measure.toPMF_apply, Measure.map_apply (by fun_prop) (measurableSet_singleton p.2)]
+    exact congrArg _ (Set.ext fun e => by
+      simp only [Set.mem_preimage, Set.mem_singleton_iff, Φ, Prod.ext_iff, ha, true_and, eq_comm])
+  · have hne (y : ZMod q) : p ≠ (coefficientMod L b q v, y) := fun h => ha (congrArg Prod.fst h)
+    simp only [hne, ↓reduceIte, tsum_zero]
+    rw [show Prod.mk v ⁻¹' (Φ ⁻¹' {p}) = ∅ from Set.ext fun e => by
+      simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_empty_iff_false, iff_false, Φ,
+        Prod.ext_iff]
+      exact fun h => ha h.1.symm, measure_empty]
+
+end ZLattice
+
+section Discretization
+
+open _root_.ProbabilityTheory _root_.ZLattice
+
+private theorem gaussianPDFReal_eq_inv_mul_gaussianWeight {s : ℝ} (hs : 0 < s) (x : ℝ) :
+    gaussianPDFReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal) x = s⁻¹ * gaussianWeight s x := by
+  have hcoe : (((s ^ 2 / (2 * Real.pi)).toNNReal : ℝ≥0) : ℝ) = s ^ 2 / (2 * Real.pi) :=
+    Real.coe_toNNReal _ (by positivity)
+  have h2pi : 2 * Real.pi * (((s ^ 2 / (2 * Real.pi)).toNNReal : ℝ≥0) : ℝ) = s ^ 2 := by
+    rw [hcoe]
+    field_simp [Real.pi_ne_zero]
+  rw [gaussianPDFReal_def]
+  dsimp only
+  rw [h2pi, Real.sqrt_sq hs.le, sub_zero, gaussianWeight, Real.norm_eq_abs, sq_abs, hcoe]
+  congr 2
+  field_simp [Real.pi_ne_zero, hs.ne']
+
+private theorem gaussianWeight_le_of_sq_le {s a b : ℝ} (hab : b ^ 2 ≤ a ^ 2) :
+    gaussianWeight s a ≤ gaussianWeight s b := by
+  unfold gaussianWeight
+  apply Real.exp_le_exp.mpr
+  simp only [Real.norm_eq_abs, sq_abs, neg_mul, neg_div, neg_le_neg_iff]
+  exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hab Real.pi_pos.le) (sq_nonneg s)
+
+private theorem gaussianReal_apply_eq_ofReal_integral {s : ℝ} (hs : 0 < s) (S : Set ℝ) :
+    gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal) S =
+      ENNReal.ofReal ((∫ t in S, gaussianWeight s t) / s) := by
+  rw [gaussianReal_apply_eq_integral _ (Real.toNNReal_pos.mpr (by positivity)).ne']
+  simp_rw [gaussianPDFReal_eq_inv_mul_gaussianWeight hs]
+  rw [MeasureTheory.integral_const_mul, inv_mul_eq_div]
+
+private theorem gaussianReal_unitIco_le {s : ℝ} (hs : 0 < s) (a : ℝ) :
+    gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal) (Set.Ico a (a + 1)) ≤
+      ENNReal.ofReal (1 / s) := by
+  have h2pi : 2 * Real.pi * (((s ^ 2 / (2 * Real.pi)).toNNReal : ℝ≥0) : ℝ) = s ^ 2 := by
+    rw [Real.coe_toNNReal _ (by positivity)]
+    field_simp [Real.pi_ne_zero]
+  refine (gaussianReal_le_ofReal_mul_volume 0
+    (Real.toNNReal_pos.mpr (by positivity)).ne' _).trans ?_
+  rw [h2pi, Real.sqrt_sq hs.le, Real.volume_Ico, add_sub_cancel_left, ENNReal.ofReal_one, mul_one,
+    one_div]
+
+private theorem gaussianWeight_const_le_integral_Ico {s a b c : ℝ} (hab : a ≤ b)
+    (h : ∀ t ∈ Set.Ico a b, c ≤ gaussianWeight s t) :
+    (b - a) * c ≤ ∫ t in Set.Ico a b, gaussianWeight s t := by
+  have hint : IntegrableOn (fun t : ℝ => gaussianWeight s t) (Set.Ico a b) volume :=
+    (_root_.ProbabilityTheory.continuous_gaussianWeight s).continuousOn.integrableOn_Icc.mono_set
+      Set.Ico_subset_Icc_self
+  have hconst : IntegrableOn (fun _ : ℝ => c) (Set.Ico a b) volume :=
+    integrableOn_const (by rw [Real.volume_Ico]; exact ENNReal.ofReal_ne_top)
+  calc
+    (b - a) * c = ∫ _ in Set.Ico a b, c := by
+      rw [MeasureTheory.setIntegral_const, smul_eq_mul, Measure.real, Real.volume_Ico,
+        ENNReal.toReal_ofReal (sub_nonneg.mpr hab)]
+    _ ≤ ∫ t in Set.Ico a b, gaussianWeight s t :=
+      MeasureTheory.setIntegral_mono_on hconst hint measurableSet_Ico h
+
+private theorem gaussianReal_unitIcc_le_div_mul_Ico {s a b c Δ : ℝ} (hs : 0 < s) (hΔ : 0 < Δ)
+    (hupper : ∀ t ∈ Set.Icc a (a + 1), gaussianWeight s t ≤ gaussianWeight s c)
+    (hlower : ∀ t ∈ Set.Ico b (b + Δ), gaussianWeight s c ≤ gaussianWeight s t) :
+    gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal) (Set.Icc a (a + 1)) ≤
+      ENNReal.ofReal (1 / Δ) *
+        gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal) (Set.Ico b (b + Δ)) := by
+  have hu : ∫ t in Set.Icc a (a + 1), gaussianWeight s t ≤ gaussianWeight s c := by
+    have hint : IntegrableOn (fun t : ℝ => gaussianWeight s t) (Set.Icc a (a + 1)) volume :=
+      (_root_.ProbabilityTheory.continuous_gaussianWeight s).continuousOn.integrableOn_Icc
+    have hconst : IntegrableOn (fun _ : ℝ => gaussianWeight s c) (Set.Icc a (a + 1)) volume :=
+      integrableOn_const (by rw [Real.volume_Icc]; exact ENNReal.ofReal_ne_top)
+    refine (MeasureTheory.setIntegral_mono_on hint hconst measurableSet_Icc hupper).trans_eq ?_
+    rw [MeasureTheory.setIntegral_const, smul_eq_mul, Measure.real, Real.volume_Icc,
+      add_sub_cancel_left, ENNReal.toReal_ofReal zero_le_one, one_mul]
+  have hl : Δ * gaussianWeight s c ≤ ∫ t in Set.Ico b (b + Δ), gaussianWeight s t := by
+    simpa only [add_sub_cancel_left] using
+      gaussianWeight_const_le_integral_Ico (by linarith : b ≤ b + Δ) hlower
+  rw [gaussianReal_apply_eq_ofReal_integral hs, gaussianReal_apply_eq_ofReal_integral hs,
+    ← ENNReal.ofReal_mul (by positivity)]
+  refine ENNReal.ofReal_le_ofReal ((div_le_div_of_nonneg_right hu hs.le).trans ?_)
+  rw [one_div_mul_eq_div, div_div, mul_comm s Δ, ← div_div]
+  exact div_le_div_of_nonneg_right ((le_div_iff₀ hΔ).mpr (by linarith only [hl])) hs.le
+
+private theorem gaussianReal_iUnion_nonneg_unitIcc_le {s a Δ : ℝ} (hs : 0 < s) (ha : 0 ≤ a)
+    (hΔ : 0 < Δ) :
+    gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal)
+        (⋃ m : ℕ, Set.Icc (a + ((m + 1 : ℕ) : ℝ) * Δ) (a + ((m + 1 : ℕ) : ℝ) * Δ + 1)) ≤
+      ENNReal.ofReal (1 / (2 * Δ)) := by
+  set v : ℝ≥0 := (s ^ 2 / (2 * Real.pi)).toNNReal
+  set γ : Measure ℝ := gaussianReal 0 v
+  have hstep (m : ℕ) :
+      γ (Set.Icc (a + ((m + 1 : ℕ) : ℝ) * Δ) (a + ((m + 1 : ℕ) : ℝ) * Δ + 1)) ≤
+        ENNReal.ofReal (1 / Δ) *
+          γ (Set.Ico (a + (m : ℝ) * Δ) (a + (m : ℝ) * Δ + Δ)) := by
+    have hadd : a + (m : ℝ) * Δ + Δ = a + ((m + 1 : ℕ) : ℝ) * Δ := by
+      push_cast
+      ring
+    have hx : 0 ≤ a + (m : ℝ) * Δ := by positivity
+    exact gaussianReal_unitIcc_le_div_mul_Ico hs hΔ (c := a + ((m + 1 : ℕ) : ℝ) * Δ)
+      (fun t ht => gaussianWeight_le_of_sq_le (by nlinarith only [ht.1, hx, hΔ, hadd]))
+      (fun t ht => gaussianWeight_le_of_sq_le (by nlinarith only [ht.1, ht.2, hx, hΔ, hadd]))
+  have hdisj : Pairwise (Function.onFun Disjoint fun m : ℕ =>
+      Set.Ico (a + (m : ℝ) * Δ) (a + (m : ℝ) * Δ + Δ)) := by
+    intro i j hij
+    wlog hlt : i < j generalizing i j
+    · exact (this hij.symm (by omega)).symm
+    exact Set.disjoint_left.mpr fun t hti htj => by
+      have hle : (i : ℝ) + 1 ≤ (j : ℝ) := by exact_mod_cast hlt
+      nlinarith only [hti.2, htj.1, hle, hΔ]
+  have hhalf : γ (Set.Ici 0) ≤ ENNReal.ofReal (1 / 2) := by
+    have h0 : γ ({0} : Set ℝ) = 0 := le_antisymm
+      ((gaussianReal_le_ofReal_mul_volume 0 (Real.toNNReal_pos.mpr (by positivity)).ne' _).trans_eq
+        (by rw [Real.volume_singleton, mul_zero])) zero_le
+    have hle : γ (Set.Ici 0) ≤ γ (Set.Iio 0) := by
+      have hpre : Set.Ici (0 : ℝ) = (fun t : ℝ => -t) ⁻¹' Set.Iic 0 := by
+        ext t
+        simp
+      rw [hpre, ← Measure.map_apply measurable_neg measurableSet_Iic, gaussianReal_zero_map_neg v]
+      exact ((measure_mono fun t ht => lt_or_eq_of_le ht).trans
+        (measure_union_le (Set.Iio 0) {0})).trans_eq (by rw [h0, add_zero])
+    have h2 : γ (Set.Ici 0) * 2 ≤ 1 := by
+      rw [mul_two]
+      refine (add_le_add hle le_rfl).trans ?_
+      rw [← measure_union (Set.disjoint_left.mpr fun _ h1 h2 => not_lt.mpr h2 h1) measurableSet_Ici]
+      exact prob_le_one
+    rw [ENNReal.ofReal_div_of_pos two_pos, ENNReal.ofReal_one, ENNReal.ofReal_ofNat]
+    exact (ENNReal.le_div_iff_mul_le (Or.inl two_ne_zero) (Or.inl ENNReal.ofNat_ne_top)).mpr h2
+  calc
+    γ (⋃ m : ℕ, Set.Icc (a + ((m + 1 : ℕ) : ℝ) * Δ) (a + ((m + 1 : ℕ) : ℝ) * Δ + 1))
+      ≤ ∑' m : ℕ, γ (Set.Icc (a + ((m + 1 : ℕ) : ℝ) * Δ) (a + ((m + 1 : ℕ) : ℝ) * Δ + 1)) :=
+        measure_iUnion_le _
+    _ ≤ ENNReal.ofReal (1 / Δ) *
+          ∑' m : ℕ, γ (Set.Ico (a + (m : ℝ) * Δ) (a + (m : ℝ) * Δ + Δ)) :=
+        (tsum_le_tsum hstep).trans_eq ENNReal.tsum_mul_left
+    _ = ENNReal.ofReal (1 / Δ) *
+          γ (⋃ m : ℕ, Set.Ico (a + (m : ℝ) * Δ) (a + (m : ℝ) * Δ + Δ)) := by
+        rw [measure_iUnion hdisj fun _ => measurableSet_Ico]
+    _ ≤ ENNReal.ofReal (1 / Δ) * γ (Set.Ici 0) := by
+        gcongr
+        exact Set.iUnion_subset fun m t ht =>
+          le_trans (by positivity : (0 : ℝ) ≤ a + (m : ℝ) * Δ) ht.1
+    _ ≤ ENNReal.ofReal (1 / (2 * Δ)) := by
+        refine (mul_le_mul_of_nonneg_left hhalf zero_le).trans_eq ?_
+        rw [← ENNReal.ofReal_mul (by positivity)]
+        congr 1
+        ring
+
+private theorem roundMod_floor_ne_subset_iUnion (q : ℕ) [NeZero q] (k : ℕ) (μ : ℝ) :
+    {t : ℝ | roundMod q (μ + ((Int.floor t : ℤ) : ℝ) / ((q * 2 ^ k : ℕ) : ℝ)) ≠
+        roundMod q (μ + t / ((q * 2 ^ k : ℕ) : ℝ))} ⊆
+      ⋃ j : ℤ, Set.Ico (((2 : ℝ) ^ k) * (-(q : ℝ) * μ - 1 / 2) + (j : ℝ) * (2 : ℝ) ^ k)
+        (((2 : ℝ) ^ k) * (-(q : ℝ) * μ - 1 / 2) + (j : ℝ) * (2 : ℝ) ^ k + 1) := by
+  intro t ht
+  have hΔ : (0 : ℝ) < (2 : ℝ) ^ k := by positivity
+  have hmul (x : ℝ) :
+      (q : ℝ) * (μ + x / ((q * 2 ^ k : ℕ) : ℝ)) = (q : ℝ) * μ + x / (2 : ℝ) ^ k := by
+    push_cast
+    field_simp [Nat.cast_ne_zero.mpr (NeZero.ne q), hΔ.ne']
+  set j : ℤ := ⌊(q : ℝ) * μ + t / (2 : ℝ) ^ k + 1 / 2⌋
+  have hlt_j : (q : ℝ) * μ + ((Int.floor t : ℤ) : ℝ) / (2 : ℝ) ^ k + 1 / 2 < (j : ℝ) :=
+    Int.floor_lt.mp <| lt_of_le_of_ne (Int.floor_mono (by gcongr; exact Int.floor_le t))
+      fun h => ht (by simp only [roundMod, hmul, round_eq, h, j])
+  exact Set.mem_iUnion.mpr ⟨j,
+    by linarith only [(le_div_iff₀ hΔ).mp (by linarith only [Int.floor_le ((q : ℝ) * μ +
+        t / (2 : ℝ) ^ k + 1 / 2)] : (j : ℝ) - (q : ℝ) * μ - 1 / 2 ≤ t / (2 : ℝ) ^ k)],
+    by linarith only [(div_lt_iff₀ hΔ).mp (by linarith only [hlt_j] :
+        ((Int.floor t : ℤ) : ℝ) / (2 : ℝ) ^ k < (j : ℝ) - (q : ℝ) * μ - 1 / 2),
+      Int.sub_one_lt_floor t]⟩
+
+namespace ProbabilityTheory
+
+/-- Periodic unit-interval tail bound for a centered 1-D Gaussian: for every width `s > 0`,
+offset `b : ℝ`, and period `Δ > 0`, the `N(0, s² / (2π))`-mass of
+`⋃ j : ℤ, [b + j * Δ, b + j * Δ + 1)` is at most `1 / Δ + 3 / s`. -/
+theorem gaussianReal_iUnion_unitIco_le {s b Δ : ℝ} (hs : 0 < s) (hΔ : 0 < Δ) :
+    gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal)
+        (⋃ j : ℤ, Set.Ico (b + (j : ℝ) * Δ) (b + (j : ℝ) * Δ + 1)) ≤
+      ENNReal.ofReal (1 / Δ + 3 / s) := by
+  rcases lt_or_ge Δ 1 with hΔ1 | hΔ1
+  · exact prob_le_one.trans (ENNReal.one_le_ofReal.mpr <| by
+      linarith only [(one_lt_div hΔ).mpr hΔ1, show (0 : ℝ) < 3 / s by positivity])
+  set γ : Measure ℝ := gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal)
+  set j₀ : ℤ := Int.floor (-b / Δ)
+  set b' : ℝ := b + (j₀ : ℝ) * Δ
+  have hb'_le : b' ≤ 0 := by linarith only [(le_div_iff₀ hΔ).mp (Int.floor_le (-b / Δ))]
+  have hb'_ge : 0 ≤ b' + Δ := by
+    linarith only [(div_lt_iff₀ hΔ).mp (Int.lt_floor_add_one (-b / Δ))]
+  set mid : Finset ℤ := {-1, 0, 1}
+  set Spos : Set ℝ := ⋃ m : ℕ, Set.Icc ((b' + Δ) + ((m + 1 : ℕ) : ℝ) * Δ)
+    ((b' + Δ) + ((m + 1 : ℕ) : ℝ) * Δ + 1)
+  set Sneg : Set ℝ := (fun t : ℝ => -t) ⁻¹'
+    (⋃ m : ℕ, Set.Icc ((-b' + Δ - 1) + ((m + 1 : ℕ) : ℝ) * Δ)
+      ((-b' + Δ - 1) + ((m + 1 : ℕ) : ℝ) * Δ + 1))
+  have hcover : (⋃ j : ℤ, Set.Ico (b + (j : ℝ) * Δ) (b + (j : ℝ) * Δ + 1)) ⊆
+      (⋃ k ∈ mid, Set.Ico (b' + (k : ℝ) * Δ) (b' + (k : ℝ) * Δ + 1)) ∪ (Spos ∪ Sneg) :=
+    Set.iUnion_subset fun j t ht => by
+      have hshift : b + (j : ℝ) * Δ = b' + ((j - j₀ : ℤ) : ℝ) * Δ := by
+        rw [Int.cast_sub]
+        dsimp only [b']
+        ring
+      rw [hshift] at ht
+      rcases hk : j - j₀ with (_ | _ | m) | (_ | m)
+      · exact Or.inl (Set.mem_biUnion (by decide : (0 : ℤ) ∈ mid) (by simpa [hk] using ht))
+      · exact Or.inl (Set.mem_biUnion (by decide : (1 : ℤ) ∈ mid) (by simpa [hk] using ht))
+      · have heq : b' + ((Int.ofNat (m + 1 + 1) : ℤ) : ℝ) * Δ =
+            (b' + Δ) + ((m + 1 : ℕ) : ℝ) * Δ := by
+          push_cast [Int.ofNat_eq_natCast]
+          ring
+        rw [hk] at ht
+        exact Or.inr (Or.inl (Set.mem_iUnion.mpr ⟨m, by linarith only [ht.1, heq],
+          by linarith only [ht.2, heq]⟩))
+      · exact Or.inl (Set.mem_biUnion (by decide : (-1 : ℤ) ∈ mid) (by simpa [hk] using ht))
+      · have heq : b' + ((Int.negSucc (m + 1) : ℤ) : ℝ) * Δ =
+            -((-b' + Δ - 1) + ((m + 1 : ℕ) : ℝ) * Δ + 1) := by
+          simp only [Int.cast_negSucc, Nat.cast_add, Nat.cast_one]
+          ring
+        rw [hk] at ht
+        exact Or.inr (Or.inr (Set.mem_preimage.mpr (Set.mem_iUnion.mpr ⟨m,
+          by linarith only [ht.2, heq], by linarith only [ht.1, heq]⟩)))
+  have hmid : γ (⋃ k ∈ mid, Set.Ico (b' + (k : ℝ) * Δ) (b' + (k : ℝ) * Δ + 1)) ≤
+      ENNReal.ofReal (3 / s) :=
+    ((measure_biUnion_finset_le mid _).trans
+      (Finset.sum_le_sum fun _ _ => gaussianReal_unitIco_le hs _)).trans_eq <| by
+        rw [Finset.sum_const, show mid.card = 3 by decide, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
+          ← ENNReal.ofReal_mul (Nat.cast_nonneg _), Nat.cast_ofNat, mul_one_div]
+  have hneg : γ Sneg ≤ ENNReal.ofReal (1 / (2 * Δ)) := by
+    rw [← Measure.map_apply measurable_neg (MeasurableSet.iUnion fun _ => measurableSet_Icc),
+      gaussianReal_zero_map_neg]
+    exact gaussianReal_iUnion_nonneg_unitIcc_le hs (by linarith only [hb'_le, hΔ1]) hΔ
+  exact ((measure_mono hcover).trans ((measure_union_le _ _).trans
+    (add_le_add le_rfl (measure_union_le Spos Sneg)))).trans <|
+      (add_le_add hmid (add_le_add (gaussianReal_iUnion_nonneg_unitIcc_le hs hb'_ge hΔ)
+        hneg)).trans_eq <| by
+          rw [← ENNReal.ofReal_add (by positivity) (by positivity),
+            ← ENNReal.ofReal_add (by positivity) (by positivity)]
+          congr 1
+          ring
+
+end ProbabilityTheory
+
+namespace ZLattice
+
+/-- Elementary 1-D discretization bound: for any width `s > 0`, `discreteGaussianInt s hs 0` is
+within half-L¹ statistical distance `1 / s` of the floor pushforward of `N(0, s² / (2π))`. -/
+theorem closeTo_discreteGaussianInt_floor_gaussianReal (s : ℝ) (hs : 0 < s) :
+    CloseTo (discreteGaussianInt s hs 0)
+      (((gaussianReal 0 ((s ^ 2 / (2 * Real.pi)).toNNReal)).map Int.floor).toPMF)
+      (ENNReal.ofReal (1 / s)) := by
+  set v : ℝ≥0 := (s ^ 2 / (2 * Real.pi)).toNNReal
+  set d : ℤ → ℝ≥0∞ := fun k =>
+    discreteGaussianInt s hs 0 k - ((gaussianReal 0 v).map Int.floor).toPMF k
+  have hsZ : s ≤ gaussianMass intLatticeReal s 0 := by
+    simpa only [Module.finrank_self, pow_one, covolume_intLatticeReal, div_one] using
+      div_covolume_le_gaussianMass_zero intLatticeReal s hs
+  have hsub (k : ℤ) : d k ≤ ENNReal.ofReal ((gaussianWeight s (k : ℝ) -
+      ∫ t in Set.Ico (k : ℝ) ((k : ℝ) + 1), gaussianWeight s t) / s) := by
+    have hpre : Int.floor ⁻¹' ({k} : Set ℤ) = Set.Ico (k : ℝ) ((k : ℝ) + 1) := by
+      ext t
+      simp
+    dsimp only [d]
+    rw [discreteGaussianInt_apply, sub_zero,
+      ← ENNReal.ofReal_div_of_pos (hs.trans_le hsZ), Measure.toPMF_apply,
+      Measure.map_apply Int.measurable_floor (measurableSet_singleton k), hpre,
+      gaussianReal_apply_eq_ofReal_integral hs, ← ENNReal.ofReal_sub _ (div_nonneg
+        (MeasureTheory.setIntegral_nonneg measurableSet_Ico
+          fun t _ => (gaussianWeight_pos s t).le) hs.le), sub_div]
+    exact ENNReal.ofReal_le_ofReal (sub_le_sub_right
+      (div_le_div_of_nonneg_left (gaussianWeight_pos s _).le hs hsZ) _)
+  have hterm_neg {k : ℤ} (hk : k < 0) : d k = 0 := by
+    have hk1 : (k : ℝ) + 1 ≤ 0 := by exact_mod_cast (by omega : k + 1 ≤ 0)
+    have hI : gaussianWeight s (k : ℝ) ≤
+        ∫ t in Set.Ico (k : ℝ) ((k : ℝ) + 1), gaussianWeight s t := by
+      simpa only [add_sub_cancel_left, one_mul] using
+        gaussianWeight_const_le_integral_Ico (s := s) (by linarith : (k : ℝ) ≤ (k : ℝ) + 1)
+          fun t ht => gaussianWeight_le_of_sq_le (by nlinarith only [ht.1, ht.2, hk1])
+    exact le_antisymm ((hsub k).trans (le_of_eq (ENNReal.ofReal_eq_zero.mpr
+      (div_nonpos_of_nonpos_of_nonneg (sub_nonpos.mpr hI) hs.le)))) zero_le
+  have hterm_nat (m : ℕ) : d (m : ℤ) ≤
+      ENNReal.ofReal ((gaussianWeight s (m : ℝ) - gaussianWeight s ((m + 1 : ℕ) : ℝ)) / s) := by
+    have hI : gaussianWeight s ((m + 1 : ℕ) : ℝ) ≤
+        ∫ t in Set.Ico (m : ℝ) ((m : ℝ) + 1), gaussianWeight s t := by
+      simpa only [add_sub_cancel_left, one_mul] using
+        gaussianWeight_const_le_integral_Ico (s := s) (by linarith : (m : ℝ) ≤ (m : ℝ) + 1)
+          fun t ht => gaussianWeight_le_of_sq_le
+            (by nlinarith only [ht.1, ht.2, Nat.cast_nonneg (α := ℝ) m, Nat.cast_succ (R := ℝ) m])
+    exact (hsub (m : ℤ)).trans (ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right
+      (by simp only [Int.cast_natCast]; linarith only [hI]) hs.le))
+  rw [closeTo_iff_tsum_tsub_le, show (∑' k : ℤ, d k) = ∑' m : ℕ, d (m : ℤ) from
+      tsum_eq_tsum_of_ne_zero_bij (fun m => (m.val : ℤ))
+        (fun _ _ h => Subtype.ext (Nat.cast_injective (show (_ : ℤ) = _ from h)))
+        (fun k hk => (le_or_gt 0 k).elim
+          (fun h0 => ⟨⟨k.toNat, by
+              simpa only [Function.mem_support, Int.toNat_of_nonneg h0] using hk⟩,
+            Int.toNat_of_nonneg h0⟩)
+          (fun hneg => absurd (hterm_neg hneg) hk))
+        (fun _ => rfl)]
+  refine (tsum_le_tsum hterm_nat).trans <|
+    ENNReal.tsum_eq_iSup_nat.trans_le (iSup_le fun N => ?_)
+  rw [← ENNReal.ofReal_sum_of_nonneg fun m _ => div_nonneg (sub_nonneg.mpr <|
+      gaussianWeight_le_of_sq_le
+        (by nlinarith only [Nat.cast_nonneg (α := ℝ) m, Nat.cast_succ (R := ℝ) m])) hs.le,
+    ← Finset.sum_div, Finset.sum_range_sub' (fun m : ℕ => gaussianWeight s (m : ℝ)) N]
+  exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right
+    (by linarith only [show gaussianWeight s ((0 : ℕ) : ℝ) = 1 by simp [gaussianWeight],
+      gaussianWeight_pos s (N : ℝ)]) hs.le)
+
+/-- Discretization of a shifted continuous rounded Gaussian onto the fine grid `M = q * 2 ^ k`:
+with `s = M * α'`, pushing `discreteGaussianInt s hs 0` through `y ↦ roundMod q (μ + y / M)` is
+within half-L¹ statistical distance `1 / 2 ^ k + 4 / s` of the continuous shifted rounded Gaussian
+`((gaussianReal 0 ((α' ^ 2 / (2 * Real.pi)).toNNReal)).map (fun e => roundMod q (μ + e))).toPMF`. -/
+theorem closeTo_map_roundMod_discreteGaussianInt (q : ℕ) [NeZero q] (k : ℕ) (α' : ℝ) (hα' : 0 < α')
+    (μ : ℝ) :
+    let M : ℕ := q * 2 ^ k
+    let s : ℝ := (M : ℝ) * α'
+    have hs : 0 < s := mul_pos (Nat.cast_pos.mpr (Nat.mul_pos (NeZero.pos q) (by positivity))) hα'
+    CloseTo
+      ((discreteGaussianInt s hs 0).map fun y : ℤ => roundMod q (μ + (y : ℝ) / (M : ℝ)))
+      (((gaussianReal 0 ((α' ^ 2 / (2 * Real.pi)).toNNReal)).map
+        fun e : ℝ => roundMod q (μ + e)).toPMF)
+      (ENNReal.ofReal (1 / (2 : ℝ) ^ k + 4 / s)) := by
+  intro M s hs
+  set v : ℝ≥0 := (α' ^ 2 / (2 * Real.pi)).toNNReal
+  set vs : ℝ≥0 := (s ^ 2 / (2 * Real.pi)).toNNReal
+  have hM : (0 : ℝ) < (M : ℝ) := Nat.cast_pos.mpr (Nat.mul_pos (NeZero.pos q) (by positivity))
+  set f₁ : ℝ → ZMod q := fun t => roundMod q (μ + ((Int.floor t : ℤ) : ℝ) / (M : ℝ))
+  set f₂ : ℝ → ZMod q := fun t => roundMod q (μ + t / (M : ℝ))
+  have hf₁ : Measurable f₁ := (measurable_roundMod q).comp
+    (measurable_const.add ((measurable_from_top.comp Int.measurable_floor).div_const (M : ℝ)))
+  have hfloor : (((gaussianReal 0 vs).map Int.floor).toPMF).map
+      (fun y : ℤ => roundMod q (μ + (y : ℝ) / (M : ℝ))) = ((gaussianReal 0 vs).map f₁).toPMF :=
+    PMF.toMeasure_injective <| by
+      rw [← PMF.toMeasure_map _ _ measurable_from_top, Measure.toPMF_toMeasure,
+        Measure.toPMF_toMeasure, Measure.map_map measurable_from_top Int.measurable_floor]
+      rfl
+  have hscale : ((gaussianReal 0 vs).map f₂).toPMF =
+      ((gaussianReal 0 v).map fun e : ℝ => roundMod q (μ + e)).toPMF :=
+    PMF.toMeasure_injective <| by
+      have hvar : NNReal.mk (((M : ℝ)⁻¹) ^ 2) (sq_nonneg _) * vs = v := NNReal.coe_injective <| by
+        rw [NNReal.coe_mul, NNReal.coe_mk, Real.coe_toNNReal _ (by positivity),
+          Real.coe_toNNReal _ (by positivity)]
+        dsimp only [s]
+        field_simp [hM.ne', Real.pi_ne_zero]
+      have hgm : (gaussianReal 0 vs).map (fun t : ℝ => t / (M : ℝ)) = gaussianReal 0 v := by
+        simpa only [div_eq_inv_mul, mul_zero, hvar] using
+          gaussianReal_map_const_mul (μ := 0) (v := vs) ((M : ℝ)⁻¹)
+      rw [Measure.toPMF_toMeasure, Measure.toPMF_toMeasure, ← hgm,
+        Measure.map_map (f := fun t : ℝ => t / (M : ℝ))
+          (g := fun e : ℝ => roundMod q (μ + e)) (by fun_prop) (by fun_prop)]
+      rfl
+  have hstep2 : CloseTo (((gaussianReal 0 vs).map f₁).toPMF) (((gaussianReal 0 vs).map f₂).toPMF)
+      (ENNReal.ofReal (1 / (2 : ℝ) ^ k + 3 / s)) := fun E => by
+    rw [← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ MeasurableSet.of_discrete,
+      ← PMF.toMeasure_apply_eq_toOuterMeasure_apply _ MeasurableSet.of_discrete,
+      Measure.toPMF_toMeasure, Measure.toPMF_toMeasure,
+      Measure.map_apply hf₁ MeasurableSet.of_discrete,
+      Measure.map_apply (by fun_prop : Measurable f₂) MeasurableSet.of_discrete]
+    have hsub : f₁ ⁻¹' E ⊆ f₂ ⁻¹' E ∪ {t : ℝ | f₁ t ≠ f₂ t} :=
+      fun t ht => (eq_or_ne (f₁ t) (f₂ t)).imp
+        (fun h => by simpa only [Set.mem_preimage, h] using ht) id
+    exact ((measure_mono hsub).trans (measure_union_le _ _)).trans <| add_le_add le_rfl <|
+      (measure_mono (roundMod_floor_ne_subset_iUnion q k μ)).trans
+        (ProbabilityTheory.gaussianReal_iUnion_unitIco_le hs (by positivity))
+  have hcomb := (hfloor ▸ (closeTo_discreteGaussianInt_floor_gaussianReal s hs).map _).trans
+    (hscale ▸ hstep2)
+  rw [← ENNReal.ofReal_add (by positivity) (by positivity)] at hcomb
+  exact hcomb.mono (ENNReal.ofReal_le_ofReal (le_of_eq (by ring)))
+
+end ZLattice
+
+end Discretization
+
+end Cslib.ForMathlib

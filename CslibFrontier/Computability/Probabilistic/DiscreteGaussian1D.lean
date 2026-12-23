@@ -63,6 +63,8 @@ variant of [GentryPeikertVaikuntanathan2008], §4.1, Lemmas 4.2–4.3 (pp. 14–
   smoothing-parameter forms.
 * `Cslib.Probability.mem_support_sampleZ_abs_sub_le`: real distance support bound
   `|(z : ℝ) - inp.center| ≤ inp.tail * √(inp.sSq) + 3` for `0 < inp.sSq`.
+* `Cslib.Probability.sampleZ_rejectBase_nonneg`: nonnegativity of the per-trial rejection base
+  `1 - 1 / (16 * (2 * tail + 6))`.
 
 ## References
 
@@ -585,6 +587,14 @@ theorem closeTo_eval_sampleZ_discreteGaussian_of_smoothingParameter_le
           + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2)))) :=
   closeTo_eval_sampleZ_discreteGaussian inp hsSq hs1 ht hε.le hε_le
     ((ZLattice.smoothingParameter_le_iff intLatticeReal (by positivity) hε).mp hη) hprec
+
+/-- Nonnegativity of the per-trial rejection-probability base `1 - 1 / (16 * (2 * tail + 6))`
+appearing in `closeTo_eval_sampleZ_discreteGaussian`. -/
+theorem sampleZ_rejectBase_nonneg (tail : ℕ) :
+    0 ≤ 1 - 1 / (16 * (2 * (tail : ℝ) + 6)) := by
+  have : (1 : ℝ) ≤ 16 * (2 * (tail : ℝ) + 6) := by
+    linarith only [Nat.cast_nonneg (α := ℝ) tail]
+  linarith only [div_le_one_of_le₀ this (by positivity)]
 
 /-- Every point in the support of `sampleZ inp` lies within `(inp.tail : ℝ) * √(inp.sSq) + 3` of
 `inp.center` for `0 < inp.sSq` (including the timeout fallback `inp.center.floor`). -/
