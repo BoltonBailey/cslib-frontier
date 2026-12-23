@@ -4,7 +4,8 @@
 Checks enforced by default (see AGENTS.md):
 1. Every module under CslibFrontier/ has a valid standalone `-- upstream:` line comment.
 2. No `sorry`, custom `axiom`, or `native_decide` in CslibFrontier/ or the test library
-   (CslibFrontierTests/), and no top-level `opaque` declarations in CslibFrontier/.
+   (CslibFrontierTests/), and no top-level `opaque` or `unsafe` declarations or
+   `@[implemented_by]` attributes in CslibFrontier/.
    (Lean 4's `admit` tactic macro expands to `sorry` and is rejected at compile time by
    `lake build --wfail` and `CslibFrontierTests/Axioms.lean`.)
 3. Every `set_option maxHeartbeats` or `set_option maxRecDepth` has an explanatory comment
@@ -123,6 +124,11 @@ CUSTOM_AXIOM_RE = re.compile(
     re.M,
 )
 OPAQUE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"opaque(?![\w'!?])"))
+UNSAFE_DECL = _DeclMatcher(re.compile(MODIFIERS + r"unsafe(?![\w'!?])"))
+IMPLEMENTED_BY_ATTR_RE = re.compile(
+    r"(?:@\[(?:[^\[\]]|\[[^\[\]]*\])*\bimplemented_by\b(?:[^\[\]]|\[[^\[\]]*\])*\]"
+    r"|\battribute\s+\[(?:[^\[\]]|\[[^\[\]]*\])*\bimplemented_by\b(?:[^\[\]]|\[[^\[\]]*\])*\])"
+)
 SET_OPTION_RE = re.compile(r"\bset_option\s+(maxHeartbeats|maxRecDepth)\b(?:\s+\S+)?")
 HEARTBEAT_VALUE_RE = re.compile(r"\bset_option\s+maxHeartbeats\b\s*([^\s;,)]+)?")
 DEFAULT_MAX_HEARTBEATS = 200000
@@ -742,6 +748,16 @@ def check_file(
         for m in OPAQUE_DECL.finditer(syntax):
             line_no = syntax.count("\n", 0, m.end()) + 1
             errors.append(f"{rel}:{line_no}: forbidden `opaque` declaration")
+
+    if in_complexity and "unsafe" in syntax:
+        for m in UNSAFE_DECL.finditer(syntax):
+            line_no = syntax.count("\n", 0, m.end()) + 1
+            errors.append(f"{rel}:{line_no}: forbidden `unsafe` declaration")
+
+    if in_complexity and "implemented_by" in syntax:
+        for m in IMPLEMENTED_BY_ATTR_RE.finditer(syntax):
+            line_no = syntax.count("\n", 0, m.start()) + 1
+            errors.append(f"{rel}:{line_no}: forbidden `implemented_by` attribute")
 
     if SET_OPTION_RE.search(syntax):
         reasons = justification_lines(raw, spans)

@@ -327,6 +327,51 @@ class CheckHygieneTests(unittest.TestCase):
         )
         self.assertEqual(check_hygiene.check_file(test_file, root=self.root), [])
 
+    def test_unsafe_and_implemented_by_forbidden_in_library_but_allowed_in_tests(self) -> None:
+        lib = self.write(
+            "CslibFrontier/HasUnsafe.lean",
+            "module\n"
+            "-- upstream: candidate\n"
+            "unsafe def rawCast (x : Nat) : Nat := x\n"
+            "@[inline]\n"
+            "public unsafe inductive RawBox where\n"
+            "open Nat in unsafe def rawCast2 (x : Nat) : Nat := x\n"
+            "@[implemented_by rawCast]\n"
+            "def spec1 (x : Nat) : Nat := x\n"
+            "@[\n"
+            "  inline,\n"
+            "  implemented_by rawCast\n"
+            "]\n"
+            "def spec2 (x : Nat) : Nat := x\n"
+            "attribute [implemented_by rawCast] spec1\n"
+            "-- unsafe def inComment : Nat := 0\n"
+            "/-- Mentioning `unsafe` and `@[implemented_by]` in docs is fine. -/\n"
+            "@[aesop unsafe 90% apply (rule_sets := [PolyTime])]\n"
+            "theorem aesopRule : True := trivial\n"
+            "attribute [aesop unsafe 75% apply] aesopRule\n"
+            'macro "mk" : command => `(\n'
+            "  unsafe def quoted : Nat := 0)\n",
+        )
+        self.assertEqual(
+            check_hygiene.check_file(lib, root=self.root),
+            [
+                "CslibFrontier/HasUnsafe.lean:3: forbidden `unsafe` declaration",
+                "CslibFrontier/HasUnsafe.lean:5: forbidden `unsafe` declaration",
+                "CslibFrontier/HasUnsafe.lean:6: forbidden `unsafe` declaration",
+                "CslibFrontier/HasUnsafe.lean:7: forbidden `implemented_by` attribute",
+                "CslibFrontier/HasUnsafe.lean:9: forbidden `implemented_by` attribute",
+                "CslibFrontier/HasUnsafe.lean:14: forbidden `implemented_by` attribute",
+            ],
+        )
+        test_file = self.write(
+            "CslibFrontierTests/UnsafeFixture.lean",
+            "module\n"
+            "unsafe def testImpl (x : Nat) : Nat := x\n"
+            "@[implemented_by testImpl]\n"
+            "def testSpec (x : Nat) : Nat := x\n",
+        )
+        self.assertEqual(check_hygiene.check_file(test_file, root=self.root), [])
+
     def test_added_only_max_lines_checks_new_files_and_skips_existing_or_renamed(self) -> None:
         def git(*args: str) -> str:
             return subprocess.check_output(["git", *args], cwd=self.root, text=True)
