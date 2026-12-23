@@ -19,8 +19,12 @@ Module-encapsulated regression checks, computable `ZMod 2` instances, and a conc
 The two-gate circuit `andXorC` computes `(x₀ ∧ x₁) ⊕ x₂` over `HalfGates.signature`. Over
 `ZMod 2`, honest evaluation matches plaintext evaluation on every input by computation, while
 flipping the encrypted share bit of gate `0` (`witnessForged`) aborts when `ΔB = 1` and forges the
-output when `ΔB = 0`. Over `GaloisField 2 4`, `witnessForged` achieves the malicious-garbler
-soundness bound `1 / 16` with exact equality (`witness_wrk17_gf16`). -/
+output when `ΔB = 0`. Additional boundary witnesses check that `AndGate` excludes XOR gate `1` of
+`andXorC` (`4` garbled-table rows total), that pure-XOR circuit `xorOnlyC` has `0` garbled-table
+rows independent of `ΔA` while still evaluating honestly and rejecting forged output openings, and
+that corrupting `andProd` falsifies `Preproc.Valid`. Over `GaloisField 2 4`, `witnessForged`
+achieves the malicious-garbler soundness bound `1 / 16` with exact equality
+(`witness_wrk17_gf16`). -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
@@ -42,7 +46,7 @@ def witnessHash {F : Type*} [Ring F] : Hash andXorC.size F :=
   fun _ α β lu lv => ⟨α, lu + lv + (if β then 1 else 0), lu * lv + 1⟩
 
 /-- Concrete honest preprocessing over any ring `F` for `andXorC`. -/
-def witnessPreproc {F : Type*} [Ring F] (ΔB : F) : Preproc 3 andXorC.size F :=
+def witnessPreproc {F : Type*} [Ring F] (ΔB : F) : Preproc andXorC F :=
   Preproc.mkHonest andXorC 1 ΔB
     (fun w => if w.toNat % 2 = 0 then 1 else 0)
     (fun w => ⟨decide (w.toNat % 2 = 1), decide (w.toNat < 2),
@@ -50,13 +54,23 @@ def witnessPreproc {F : Type*} [Ring F] (ΔB : F) : Preproc 3 andXorC.size F :=
     (fun _ => ⟨true, 1, 0⟩)
 
 /-- Explicit malicious garbled circuit flipping the encrypted bit `sA` in AND gate `0`. -/
-def witnessForged {F : Type*} [Ring F] (P : Preproc 3 andXorC.size F) :
-    Garbled 3 1 andXorC.size F :=
+def witnessForged {F : Type*} [Ring F] (P : Preproc andXorC F) : Garbled andXorC F :=
   let G := garble andXorC witnessHash P
   { G with
     table := fun g α β =>
       let row := G.table g α β
-      if g.val = 0 then { row with bit := !row.bit } else row }
+      if g.val.val = 0 then { row with bit := !row.bit } else row }
+
+/-- Pure-XOR circuit computing `x₀ ⊕ x₁` with zero AND gates. -/
+def xorOnlyC : Circuit HalfGates.signature 2 1 :=
+  ⟨Program.empty.gate ⟨HalfGates.Op.xor, ![Wire.input 0, Wire.input 1]⟩, fun _ => Wire.gate 0⟩
+
+/-- Concrete honest preprocessing over any ring `F` for `xorOnlyC` with configurable `ΔA`. -/
+def xorOnlyPreproc {F : Type*} [Ring F] (ΔA ΔB : F) : Preproc xorOnlyC F :=
+  Preproc.mkHonest xorOnlyC ΔA ΔB
+    (fun w => if w.toNat = 0 then 1 else 0)
+    (fun w => ⟨decide (w.toNat = 0), decide (w.toNat = 1), 1, 0⟩)
+    (fun _ => ⟨false, 0, 0⟩)
 
 /-! ### Computable checks on `andXorC` and `ZMod 2` -/
 
@@ -84,6 +98,61 @@ example : ∀ x : Fin 3 → Bool,
     some ![!((x 0 && x 1) ^^ x 2)] := by
   decide
 
+/-! ### Free-XOR Table-Domain Positive and Boundary Witnesses -/
+
+/-- `andXorC` has `4` garbled-table rows (from AND gate `0`) and none for XOR gate `1`. -/
+example :
+    Fintype.card (AndGate andXorC × Bool × Bool) = 4 ∧
+    (¬ ∃ g : AndGate andXorC, g.val = ⟨1, by decide⟩) := by
+  refine ⟨?_, ?_⟩
+  · rw [card_andGate_rows]
+    decide
+  · rintro ⟨⟨g, hg⟩, rfl⟩
+    cases hg
+
+/-- Pure-XOR circuit `xorOnlyC` has `0` garbled-table rows, so `garbleTable` is identical across
+distinct global keys `ΔA` (zero Free-XOR key leakage), while honest evaluation computes `x₀ ⊕ x₁`
+and a forged output opening aborts when `ΔB = 1` and forges when `ΔB = 0`. -/
+example :
+    Fintype.card (AndGate xorOnlyC × Bool × Bool) = 0 ∧
+    (∀ H : Hash xorOnlyC.size (ZMod 2),
+      (garble xorOnlyC H (xorOnlyPreproc (F := ZMod 2) 0 1)).table =
+        (garble xorOnlyC H (xorOnlyPreproc (F := ZMod 2) 1 1)).table) ∧
+    (∀ x : Fin 2 → Bool,
+      eval xorOnlyC (fun _ _ _ _ _ => ⟨false, 0, 0⟩) (xorOnlyPreproc (F := ZMod 2) 1 1)
+        (garble xorOnlyC (fun _ _ _ _ _ => ⟨false, 0, 0⟩) (xorOnlyPreproc (F := ZMod 2) 1 1))
+        (inputLabels (xorOnlyPreproc (F := ZMod 2) 1 1) x) x =
+      some ![x 0 ^^ x 1]) ∧
+    (∀ x : Fin 2 → Bool,
+      let H0 : Hash xorOnlyC.size (ZMod 2) := fun _ _ _ _ _ => ⟨false, 0, 0⟩
+      let P := xorOnlyPreproc (F := ZMod 2) 1 1
+      let G := garble xorOnlyC H0 P
+      let Gbad : Garbled xorOnlyC (ZMod 2) :=
+        { G with outOpen := fun o => { G.outOpen o with bit := !(G.outOpen o).bit } }
+      eval xorOnlyC H0 P Gbad (inputLabels P x) x = none ∧
+      eval xorOnlyC H0 (P.rekeyB 0) Gbad (inputLabels P x) x = some ![!(x 0 ^^ x 1)]) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [card_andGate_rows]
+    decide
+  · intro H
+    funext ⟨g, hg⟩ α β
+    fin_cases g
+    cases hg
+  · decide
+  · decide
+
+/-- Boundary witness: violating `andProd_secret` on `andXorC` falsifies `Preproc.Valid`. -/
+example :
+    let P := witnessPreproc (F := ZMod 2) 1
+    let Pbad : Preproc andXorC (ZMod 2) :=
+      { P with andProd := fun g => (P.andProd g).xorConst P.ΔB true }
+    ¬ Pbad.Valid := by
+  intro P Pbad hV
+  have hP : P.Valid := Preproc.mkHonest_valid andXorC 1 1 _ _ _
+  have hGood := hP.andProd_secret ⟨⟨0, by decide⟩, rfl⟩
+  have hBad := hV.andProd_secret ⟨⟨0, by decide⟩, rfl⟩
+  simp only [Pbad, AuthBit.secret_xorConst, hGood, Bool.xor_true, Bool.not_eq_self] at hBad
+
 /-! ### Exact Tightness Analysis over Any Characteristic-2 Ring -/
 
 private theorem andXorC_eval (x : Fin 3 → Bool) :
@@ -92,27 +161,27 @@ private theorem andXorC_eval (x : Fin 3 → Bool) :
   decide
 
 private theorem witnessTrace_input {F : Type*} [Ring F]
-    (P : Preproc 3 andXorC.size F) (x : Fin 3 → Bool) (i : Fin 3) :
+    (P : Preproc andXorC F) (x : Fin 3 → Bool) (i : Fin 3) :
     trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x (.input i) =
       honestWireState andXorC P x (.input i) := by
   simp [trace_input, initWire, witnessForged, garble, AuthBit.openA, inputLabels,
     honestWireState, AuthBit.secret, Program.trace_input]
 
 private theorem witnessTrace_gate0_dec {F : Type*} [Ring F] [CharP F 2]
-    (P : Preproc 3 andXorC.size F) (x : Fin 3 → Bool) :
-    let g0 : Fin andXorC.size := ⟨0, by decide⟩
+    (P : Preproc andXorC F) (x : Fin 3 → Bool) :
+    let g0 : AndGate andXorC := ⟨⟨0, by decide⟩, rfl⟩
     let z0 := x 0 ^^ (P.wireMask (.input 0)).secret
     let z1 := x 1 ^^ (P.wireMask (.input 1)).secret
-    let rowBit0 := P.andRowAuthBit andXorC g0 z0 z1
+    let rowBit0 := P.andRowAuthBit g0 z0 z1
     traceGateDec andXorC witnessHash P (witnessForged P) (inputLabels P x) x g0 =
-      ⟨!rowBit0.rA, rowBit0.macA, label (P.L0 (.gate g0)) P.ΔA rowBit0.rA + rowBit0.keyA⟩ := by
+      ⟨!rowBit0.rA, rowBit0.macA, label (P.L0 (.gate g0.val)) P.ΔA rowBit0.rA + rowBit0.keyA⟩ := by
   dsimp only
-  set g0 : Fin andXorC.size := ⟨0, by decide⟩
+  set g0 : AndGate andXorC := ⟨⟨0, by decide⟩, rfl⟩
   set z0 := x 0 ^^ (P.wireMask (.input 0)).secret
   set z1 := x 1 ^^ (P.wireMask (.input 1)).secret
-  set rowBit0 := P.andRowAuthBit andXorC g0 z0 z1
-  have hL : HalfGates.left andXorC g0 = .input 0 := rfl
-  have hR : HalfGates.right andXorC g0 = .input 1 := rfl
+  set rowBit0 := P.andRowAuthBit g0 z0 z1
+  have hL : HalfGates.left andXorC g0.val = .input 0 := rfl
+  have hR : HalfGates.right andXorC g0.val = .input 1 := rfl
   have h0 : trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x (.input 0) =
       ⟨z0, label (P.L0 (.input 0)) P.ΔA z0⟩ := by
     rw [witnessTrace_input]
@@ -132,48 +201,45 @@ private theorem witnessTrace_gate0_dec {F : Type*} [Ring F] [CharP F 2]
       CharTwo.add_self_eq_zero, g0, rowBit0, hL, hR]
 
 private theorem witnessTrace_output_flipped {F : Type*} [Ring F] [CharP F 2]
-    (P : Preproc 3 andXorC.size F) (hP : P.Valid andXorC) (x : Fin 3 → Bool) :
+    (P : Preproc andXorC F) (hP : P.Valid) (x : Fin 3 → Bool) :
     (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
         (andXorC.outputs 0)).maskedBit =
       !((andXorC.eval HalfGates.interpretation x 0) ^^
         (P.wireMask (andXorC.outputs 0)).secret) := by
-  set g0 : Fin andXorC.size := ⟨0, by decide⟩
+  set g0 : AndGate andXorC := ⟨⟨0, by decide⟩, rfl⟩
   set g1 : Fin andXorC.size := ⟨1, by decide⟩
   set z0 := x 0 ^^ (P.wireMask (.input 0)).secret
   set z1 := x 1 ^^ (P.wireMask (.input 1)).secret
-  set rowBit0 := P.andRowAuthBit andXorC g0 z0 z1
+  set rowBit0 := P.andRowAuthBit g0 z0 z1
   have h0 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (.input 0)).maskedBit = z0 := by
-    rw [witnessTrace_input]
-    rfl
+      (.input 0)).maskedBit = z0 :=
+    congrArg WireState.maskedBit (witnessTrace_input P x 0)
   have h1 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (.input 1)).maskedBit = z1 := by
-    rw [witnessTrace_input]
-    rfl
+      (.input 1)).maskedBit = z1 :=
+    congrArg WireState.maskedBit (witnessTrace_input P x 1)
   have h2 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (.input 2)).maskedBit = (x 2 ^^ (P.wireMask (.input 2)).secret) := by
-    rw [witnessTrace_input]
-    rfl
-  have hsec0 : rowBit0.secret = ((x 0 && x 1) ^^ (P.wireMask (.gate g0)).secret) := by
-    have hs := P.andRowAuthBit_secret hP (g := g0) rfl z0 z1
-    have hL : HalfGates.left andXorC g0 = .input 0 := rfl
-    have hR : HalfGates.right andXorC g0 = .input 1 := rfl
+      (.input 2)).maskedBit = (x 2 ^^ (P.wireMask (.input 2)).secret) :=
+    congrArg WireState.maskedBit (witnessTrace_input P x 2)
+  have hsec0 : rowBit0.secret = ((x 0 && x 1) ^^ (P.wireMask (.gate g0.val)).secret) := by
+    have hs := P.andRowAuthBit_secret hP g0 z0 z1
+    have hL : HalfGates.left andXorC g0.val = .input 0 := rfl
+    have hR : HalfGates.right andXorC g0.val = .input 1 := rfl
     rw [hL, hR] at hs
     simpa [z0, z1, Bool.xor_assoc] using hs
   have hg0 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (.gate g0)).maskedBit = !((x 0 && x 1) ^^ (P.wireMask (.gate g0)).secret) := by
+      (.gate g0.val)).maskedBit = !((x 0 && x 1) ^^ (P.wireMask (.gate g0.val)).secret) := by
     rw [trace_gate]
     change ((traceGateDec andXorC witnessHash P (witnessForged P) (inputLabels P x) x g0).bit ^^
-        (P.andRowAuthBit andXorC g0
+        (P.andRowAuthBit g0
           (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x (.input 0)).maskedBit
           (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
             (.input 1)).maskedBit).rB) = _
     rw [h0, h1, witnessTrace_gate0_dec]
     simpa [Bool.not_xor, AuthBit.secret, rowBit0, g0, z0, z1] using congrArg (! ·) hsec0
   have hM1 : (P.wireMask (.gate g1)).secret =
-      ((P.wireMask (.gate g0)).secret ^^ (P.wireMask (.input 2)).secret) := by
+      ((P.wireMask (.gate g0.val)).secret ^^ (P.wireMask (.input 2)).secret) := by
     have h := congrArg AuthBit.secret (hP.xor_wireMask g1 rfl)
-    have hL1 : HalfGates.left andXorC g1 = .gate g0 := rfl
+    have hL1 : HalfGates.left andXorC g1 = .gate g0.val := rfl
     have hR1 : HalfGates.right andXorC g1 = .input 2 := rfl
     rw [hL1, hR1] at h
     simpa [AuthBit.secret_xor] using h
@@ -181,35 +247,35 @@ private theorem witnessTrace_output_flipped {F : Type*} [Ring F] [CharP F 2]
       (.gate g1)).maskedBit = _
   rw [trace_gate]
   change ((trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-        (.gate g0)).maskedBit ^^
+        (.gate g0.val)).maskedBit ^^
       (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
         (.input 2)).maskedBit) = _
   rw [hg0, h2, andXorC_eval, show andXorC.outputs 0 = .gate g1 from rfl, hM1, Bool.not_xor]
   congr 1
   generalize (x 0 && x 1) = a
   generalize x 2 = b
-  generalize (P.wireMask (.gate g0)).secret = c
+  generalize (P.wireMask (.gate g0.val)).secret = c
   generalize (P.wireMask (.input 2)).secret = d
   cases a <;> cases b <;> cases c <;> cases d <;> rfl
 
 /-- Exact forging set for `witnessForged`: on every input `x`, it accepts a wrong output iff
 `ΔB = 0`. -/
 theorem witnessForged_event_eq {F : Type*} [Ring F] [DecidableEq F] [CharP F 2]
-    (P : Preproc 3 andXorC.size F) (hP : P.Valid andXorC) (x : Fin 3 → Bool) :
+    (P : Preproc andXorC F) (hP : P.Valid) (x : Fin 3 → Bool) :
     {ΔB : F | ∃ y,
         eval andXorC witnessHash (P.rekeyB ΔB) (witnessForged P) (inputLabels P x) x = some y ∧
         y ≠ andXorC.eval HalfGates.interpretation x} = {0} := by
-  set g0 : Fin andXorC.size := ⟨0, by decide⟩
+  set g0 : AndGate andXorC := ⟨⟨0, by decide⟩, rfl⟩
   set z0 := x 0 ^^ (P.wireMask (.input 0)).secret
   set z1 := x 1 ^^ (P.wireMask (.input 1)).secret
-  set rowBit0 := P.andRowAuthBit andXorC g0 z0 z1
+  set rowBit0 := P.andRowAuthBit g0 z0 z1
   have h0 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (HalfGates.left andXorC g0)).maskedBit = z0 := by
-    rw [show HalfGates.left andXorC g0 = .input 0 from rfl, witnessTrace_input]
+      (HalfGates.left andXorC g0.val)).maskedBit = z0 := by
+    rw [show HalfGates.left andXorC g0.val = .input 0 from rfl, witnessTrace_input]
     rfl
   have h1 : (trace andXorC witnessHash P (witnessForged P) (inputLabels P x) x
-      (HalfGates.right andXorC g0)).maskedBit = z1 := by
-    rw [show HalfGates.right andXorC g0 = .input 1 from rfl, witnessTrace_input]
+      (HalfGates.right andXorC g0.val)).maskedBit = z1 := by
+    rw [show HalfGates.right andXorC g0.val = .input 1 from rfl, witnessTrace_input]
     rfl
   have hflip0 : (!rowBit0.rA) ≠ rowBit0.rA := by cases rowBit0.rA <;> decide
   ext ΔB
@@ -219,7 +285,7 @@ theorem witnessForged_event_eq {F : Type*} [Ring F] [DecidableEq F] [CharP F 2]
     obtain ⟨_, hgates, _, _⟩ :=
       (eval_rekeyB_eq_some_iff andXorC witnessHash P (witnessForged P) (inputLabels P x) x ΔB y).mp
         heval
-    have hchk := hgates g0 rfl
+    have hchk := hgates g0
     dsimp only at hchk
     rw [h0, h1, witnessTrace_gate0_dec] at hchk
     exact ((Opening.verifies_rekeyB_forge_iff hflip0).mp hchk).trans
@@ -228,10 +294,11 @@ theorem witnessForged_event_eq {F : Type*} [Ring F] [DecidableEq F] [CharP F 2]
     refine ⟨fun o => !(andXorC.eval HalfGates.interpretation x o), ?_, fun h => ?_⟩
     · rw [eval_rekeyB_eq_some_iff]
       refine ⟨fun i => (AuthBit.rekeyB_valid (hP.wireMask_valid (.input i)) 0).macA_eq,
-        fun g hand => ?_,
+        fun g => ?_,
         fun o => (AuthBit.rekeyB_valid (hP.wireMask_valid (andXorC.outputs o)) 0).macA_eq,
         fun o => ?_⟩
       · have hg : g = g0 := by
+          rcases g with ⟨g, hand⟩
           fin_cases g
           · rfl
           · cases hand
@@ -262,7 +329,7 @@ theorem witness_wrk17_gf16 :
         (garble andXorC witnessHash (witnessPreproc (F := GaloisField 2 4) 1))
         (inputLabels (witnessPreproc (F := GaloisField 2 4) 1) x) x =
       some ![((x 0 && x 1) ^^ x 2)]) ∧
-    (∀ (G : Garbled 3 1 andXorC.size (GaloisField 2 4)) (inL : Fin 3 → GaloisField 2 4)
+    (∀ (G : Garbled andXorC (GaloisField 2 4)) (inL : Fin 3 → GaloisField 2 4)
         (x : Fin 3 → Bool),
       (PMF.uniformOfFintype (GaloisField 2 4)).toOuterMeasure
           {ΔB : GaloisField 2 4 |
@@ -291,7 +358,7 @@ theorem witness_wrk17_gf16 :
     rw [← Nat.card_eq_fintype_card, GaloisField.card 2 4 (by norm_num)]
     norm_num
   set P := witnessPreproc (F := GaloisField 2 4) 1
-  have hP : P.Valid andXorC := Preproc.mkHonest_valid andXorC 1 1 _ _ _
+  have hP : P.Valid := Preproc.mkHonest_valid andXorC 1 1 _ _ _
   refine ⟨hcard, inferInstance, fun x => ?_, fun G inL x => ?_, ?_, fun x => ?_⟩
   · rw [eval_correct andXorC witnessHash P hP x]
     congr 1

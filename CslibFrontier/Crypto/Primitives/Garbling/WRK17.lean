@@ -27,7 +27,7 @@ The information-theoretic authenticated garbling layer of Wang, Ranellucci, and 
   abort (`garble`, `eval` in `WRK17.Protocol`), honest evaluation correctness (`eval_correct`),
   and online output soundness (correctness-with-abort) `≤ 1 / |F|` independent of circuit size
   and output count (`eval_rekeyB_maliciousGarbler_sound_le` in `WRK17.Soundness`).
-* Preprocessing validity (`Preproc.Valid C`), independence of the malicious garbler's message
+* Preprocessing validity (`Preproc.Valid`), independence of the malicious garbler's message
   `(G, inLabels)` from Evaluator `B`'s uniform global key `ΔB` (modeled via `Preproc.rekeyB`),
   and single-message all-Evaluator input `x : Fin n → Bool` are assumed as preconditions. The
   interactive preprocessing protocol (`Π_Pre` / leaky AND distillation), two-party Garbler-input
@@ -40,19 +40,21 @@ The information-theoretic authenticated garbling layer of Wang, Ranellucci, and 
 * `Cslib.Crypto.Garbling.WRK17.AuthBit`, `Cslib.Crypto.Garbling.WRK17.Opening`,
   `Cslib.Crypto.Garbling.WRK17.label`: authenticated bits, openings, and Free-XOR wire labels.
 * `Cslib.Crypto.Garbling.WRK17.Row`, `Cslib.Crypto.Garbling.WRK17.WireState`,
-  `Cslib.Crypto.Garbling.WRK17.Preproc`, `Cslib.Crypto.Garbling.WRK17.Garbled`,
-  `Cslib.Crypto.Garbling.WRK17.garble`, `Cslib.Crypto.Garbling.WRK17.trace`,
-  `Cslib.Crypto.Garbling.WRK17.eval`: garbled rows, preprocessing, garbling, and evaluation with
-  abort.
+  `Cslib.Crypto.Garbling.WRK17.AndGate`, `Cslib.Crypto.Garbling.WRK17.Preproc`,
+  `Cslib.Crypto.Garbling.WRK17.Garbled`, `Cslib.Crypto.Garbling.WRK17.garble`,
+  `Cslib.Crypto.Garbling.WRK17.trace`, `Cslib.Crypto.Garbling.WRK17.eval`: garbled rows,
+  AND-gate indices, preprocessing, garbling, and evaluation with abort.
 
 ## Main results
 
 * `Cslib.Crypto.Garbling.WRK17.label_add`,
   `Cslib.Crypto.Garbling.WRK17.open_forge_prob_eq`: Free-XOR linearity and exact `1 / |F|`
   single-bit IT-MAC unforgeability.
-* `Cslib.Crypto.Garbling.WRK17.Preproc.mkHonest_valid`,
-  `Cslib.Crypto.Garbling.WRK17.evalAllWires_eq_some_iff`: honest preprocessing validity and
-  exact characterization of non-aborting wire evaluation.
+* `Cslib.Crypto.Garbling.WRK17.card_andGate_rows`,
+  `Cslib.Crypto.Garbling.WRK17.Preproc.mkHonest_valid`,
+  `Cslib.Crypto.Garbling.WRK17.evalAllWires_eq_some_iff`: four garbled rows per AND gate (zero
+  per XOR gate), honest preprocessing validity, and exact characterization of non-aborting wire
+  evaluation.
 * `Cslib.Crypto.Garbling.WRK17.eval_correct`,
   `Cslib.Crypto.Garbling.WRK17.trace_honest_or_first_flipped_gate`,
   `Cslib.Crypto.Garbling.WRK17.eval_maliciousGarbler_unique_deltaB`,
