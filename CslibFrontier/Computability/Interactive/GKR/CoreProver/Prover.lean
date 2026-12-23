@@ -375,16 +375,7 @@ private theorem exists_poly_mono_bound {α β : Type} {f : α → β} {encIn : �
   exact ⟨P, hP, hmP, hO.mono_le (fun a => (Nat.le_add_right _ _).trans (hle a))
     (fun a => (Nat.le_add_left _ _).trans (hle a))⟩
 
-@[local fun_prop]
-private theorem computableInPolyTime_foldl_max_nat {α : Type} {enc : α ↪ List Bool}
-    {l : α → List ℕ} (hl : ComputableInPolyTime l enc encNatList) :
-    ComputableInPolyTime (fun x => (l x).foldl max 1) enc encNat :=
-  foldl_inv (encA := encNat) hl (by polytime) (binary_max' (by polytime) (by polytime))
-    (fun x acc => acc = 1 ∨ acc ∈ l x) (fun _ => .inl rfl)
-    (fun _ acc a ha hinv => (max_choice acc a).elim (·.symm ▸ hinv) (·.symm ▸ .inr ha))
-    (size := fun x => (encNatList (l x)).length + 1) (by growth_poly)
-    fun _ _ h => h.elim (by rintro rfl; simp [encNat_apply])
-      fun hm => (length_le_encList_of_mem encNat hm).trans (Nat.le_succ _)
+attribute [local fun_prop] binary_foldl_max
 
 /-- Polynomial-time access to a circuit family's depth, widths, and Boolean wiring once a unary
 size pad `pad ≥ W ι + (C ι).sizeBound` is supplied alongside the input. -/
@@ -782,7 +773,7 @@ theorem exists_computableInO_coreHistoryReply_of_isLogSpaceUniform {I : Type}
   have _ := hu.width.computableInPolyTime
   have hsb_pt : ComputableInPolyTime (fun ι => (C ι).sizeBound) encI encNat :=
     binary_max' (unary_to_binary.comp hdU)
-      (computableInPolyTime_foldl_max_nat (mapWithInput (range.comp (by polytime)) (by polytime)))
+      (binary_foldl_max 1 (mapWithInput (range.comp (by polytime)) (by polytime)))
   obtain ⟨Ts, Ss, hTs, hSs, hsO⟩ := hsb_pt.exists_computableInO
   obtain ⟨_, hS, hL⟩ := polyBounded_add3 (fun _ : I => 0) (fun ι => (C ι).sizeBound)
     (fun ι => (encI ι).length)
