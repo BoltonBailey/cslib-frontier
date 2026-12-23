@@ -78,16 +78,6 @@ variable {V E : Type u}
   ((univ \ F).filter fun e => ∀ f ∈ F, edgeRank G (insert e (F.erase f)) = edgeRank G F →
     e ≤ f).card
 
-private theorem liftDelSet_erase [DecidableEq E] {e : E}
-    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
-    liftDelSet (B.erase x) = (liftDelSet B).erase x.val :=
-  Finset.map_erase _ _ _
-
-private theorem liftDelSet_insert [DecidableEq E] {e : E}
-    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
-    liftDelSet (insert x B) = insert x.val (liftDelSet B) :=
-  Finset.map_insert _ _ _
-
 private theorem erase_insert_liftDelSet [DecidableEq E] {e : E}
     (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
     (insert e (liftDelSet B)).erase x.val = insert e (liftDelSet (B.erase x)) := by
@@ -123,12 +113,7 @@ private theorem edgeConn_of_isMaxForest
     {G : EdgeGraph V E} {F : Finset E} (hF : IsMaxForest G F) {a b : V}
     (h : EdgeConn G univ a b) : EdgeConn G F a b := by
   classical
-  have hc : compCount G F = compCount G univ := by
-    have h1 := hF.rank_eq
-    have h2 := compCount_le_card G F
-    have h3 := compCount_le_card G univ
-    unfold edgeRank at h1
-    omega
+  have hc : compCount G F = compCount G univ := by grind
   let φ : Quotient (connSetoid G F) → Quotient (connSetoid G univ) :=
     Quotient.lift (Quotient.mk _) fun _ _ hxy => Quotient.sound (edgeConn_mono (subset_univ F) hxy)
   have hbij : Function.Bijective φ :=
@@ -143,20 +128,15 @@ private theorem not_edgeConn_erase_of_isMaxForest [DecidableEq E]
   intro hc
   have h1 := edgeRank_insert G (F.erase f) f
   rw [insert_erase hfF] at h1
-  simp only [hc, ↓reduceIte] at h1
-  have h2 := edgeRank_le_card G (F.erase f)
-  have h3 := card_erase_lt_of_mem hfF
-  have h4 := hF.rank_eq
-  have h5 := hF.card_eq
-  omega
+  have := card_erase_lt_of_mem hfF
+  grind
 
 private theorem exists_exchange_of_isMaxForest_insert [DecidableEq E]
     {G : EdgeGraph V E} {F : Finset E} (hF : IsMaxForest G F)
     {e : E} (hnl : ¬ IsLoop G e) :
     ∃ f ∈ F, edgeRank G (insert e (F.erase f)) = edgeRank G F := by
   have huv_F : EdgeConn G F (G.ends e).fst (G.ends e).snd :=
-    edgeConn_of_isMaxForest hF <|
-      Relation.EqvGen.rel _ _ ⟨e, mem_univ e, Or.inl Prod.mk.eta.symm⟩
+    edgeConn_of_isMaxForest hF (edgeConn_of_mem (mem_univ e))
   obtain ⟨S, hSF_mem, hSmin⟩ :=
     Finset.exists_min_image (F.powerset.filter fun S => EdgeConn G S (G.ends e).fst (G.ends e).snd)
       Finset.card ⟨F, mem_filter.mpr ⟨mem_powerset.mpr Subset.rfl, huv_F⟩⟩
@@ -180,9 +160,7 @@ private theorem exists_exchange_of_isMaxForest_insert [DecidableEq E]
   refine ⟨f, hfF, ?_⟩
   have h1 := edgeRank_insert G (F.erase f) f
   rw [insert_erase hfF] at h1
-  simp only [hf_not, ↓reduceIte] at h1
-  rw [edgeRank_insert]
-  simp only [he_not, ↓reduceIte, h1]
+  grind
 
 private theorem exists_cocircuit_exchange_of_not_isBridge [DecidableEq E]
     {G : EdgeGraph V E} {F : Finset E} (hF : IsMaxForest G F)
@@ -207,9 +185,7 @@ private theorem exists_cocircuit_exchange_of_not_isBridge [DecidableEq E]
       · exact ih1 hxy
   obtain ⟨e', he'mem, he'nc⟩ :=
     hcross _ _ (by_contra hnb) (not_edgeConn_erase_of_isMaxForest hF heF)
-  refine ⟨e', (mem_erase.mp he'mem).left, ?_⟩
-  rw [edgeRank_insert]
-  simp [he'nc]
+  exact ⟨e', (mem_erase.mp he'mem).left, by grind⟩
 
 @[instance_reducible]
 private def subLinearOrder [LinearOrder E] (e : E) : LinearOrder {e' : E // e' ≠ e} :=
@@ -225,10 +201,8 @@ attribute [local instance high] subLinearOrder
 private theorem isMaxForest_liftDelSet_iff [DecidableEq E]
     {G : EdgeGraph V E} {e : E} (hr_del : edgeRank (deleteEdge G e) univ = edgeRank G univ)
     (B : Finset {e' : E // e' ≠ e}) :
-    IsMaxForest G (liftDelSet B) ↔ IsMaxForest (deleteEdge G e) B := by
-  have h1 := edgeRank_deleteEdge G e B
-  have h2 := card_liftDelSet B
-  constructor <;> intro h <;> exact ⟨by have := h.rank_eq; omega, by have := h.card_eq; omega⟩
+    IsMaxForest G (liftDelSet B) ↔ IsMaxForest (deleteEdge G e) B :=
+  ⟨fun h => ⟨by grind, by grind⟩, fun h => ⟨by grind, by grind⟩⟩
 
 private theorem isMaxForest_insert_liftDelSet_iff {W : Type u} [Fintype W] [DecidableEq W]
     [DecidableEq E] {G : EdgeGraph V E} {e : E} {H : EdgeGraph W {e' : E // e' ≠ e}}
@@ -237,22 +211,19 @@ private theorem isMaxForest_insert_liftDelSet_iff {W : Type u} [Fintype W] [Deci
     (hr_univ : edgeRank H univ + 1 = edgeRank G univ)
     (B : Finset {e' : E // e' ≠ e}) :
     IsMaxForest G (insert e (liftDelSet B)) ↔ IsMaxForest H B := by
-  have hcard : (insert e (liftDelSet B)).card = B.card + 1 := by
-    rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet]
-  have hr := hr_ins B
-  constructor <;> intro h <;> exact ⟨by have := h.rank_eq; omega, by have := h.card_eq; omega⟩
+  have := card_insert_of_notMem (not_mem_liftDelSet B)
+  have := hr_ins B
+  exact ⟨fun h => ⟨by grind, by grind⟩, fun h => ⟨by grind, by grind⟩⟩
 
 private theorem intActivity_liftDel_eq [LinearOrder E] {e : E}
     (hmax : ∀ x : E, x ≤ e) (G : EdgeGraph V E) (B : Finset {e' : E // e' ≠ e}) :
     intActivity (deleteEdge G e) B = intActivity G (liftDelSet B) := by
   symm
-  refine card_filter_liftDelSet B _ _ fun x _ => ⟨fun h f hf => ?_, fun h f hf => ?_⟩
-  · rw [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase] at hf
-    exact h f.val hf
-  · by_cases hfe : f = e
-    · exact hfe ▸ hmax x.val
-    · exact h ⟨f, hfe⟩ (by
-        rwa [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase])
+  refine card_filter_liftDelSet B _ _ fun x _ =>
+    ⟨fun h f hf => h f.val (by simpa using hf), fun h f hf => ?_⟩
+  by_cases hfe : f = e
+  · exact hfe ▸ hmax x.val
+  · exact h ⟨f, hfe⟩ (by simpa using hf)
 
 private theorem intActivity_insert_max_eq {W : Type u} [Fintype W] [DecidableEq W]
     [LinearOrder E] {e : E}
@@ -286,13 +257,12 @@ private theorem intActivity_insert_max_eq {W : Type u} [Fintype W] [DecidableEq 
             insert_subset (mem_erase.mpr ⟨hfe, mem_univ f⟩)
               (by rw [← liftDelSet_univ e]; exact map_subset_map.mpr (subset_univ B))
           have h1 := edgeRank_mono G hsub
-          have h2 := edgeRank_deleteEdge_univ_of_isBridge G hbr
+          rw [← liftDelSet_univ e, ← edgeRank_deleteEdge] at h1
           have h3 := edgeRank_insert G (liftDelSet B) e
           simp only [not_edgeConn_liftDelSet_of_isBridge G hbr B, ↓reduceIte] at h3
-          have h4 := hr B
-          have h5 := hB.rank_eq
-          rw [edgeRank_deleteEdge, liftDelSet_univ] at h2
-          omega
+          have := hr B
+          have : IsBridge G e := hbr
+          grind
     simp only [hiff]
 
 private theorem extActivity_insert_max_eq {W : Type u} [Fintype W] [DecidableEq W]
@@ -311,7 +281,7 @@ private theorem extActivity_insert_max_eq {W : Type u} [Fintype W] [DecidableEq 
   rw [hsdiff]
   refine card_filter_liftDelSet (univ \ B) _ _ fun x _ =>
     ⟨fun h f hf heq => ?_, fun h f hf heq => ?_⟩
-  · exact h f.val (mem_insert_of_mem (mem_liftDelSet_iff.mpr ⟨f, hf, rfl⟩)) (by
+  · exact h f.val (mem_insert_of_mem (val_mem_liftDelSet_iff.mpr hf)) (by
       rw [erase_insert_liftDelSet, insert_insert_liftDelSet, hr, hr, heq])
   · by_cases hfe : f = e
     · exact hfe ▸ hmax x.val
@@ -339,11 +309,9 @@ private theorem extActivity_liftDel_eq [LinearOrder E] {e : E}
   rw [hsdiff]
   refine (card_filter_insert_liftDelSet (univ \ B) _ _ fun x _ =>
     ⟨fun h f hf heq => ?_, fun h f hf heq => ?_⟩).trans (congrArg (_ + ·) ?_)
-  · exact h f.val (mem_liftDelSet_iff.mpr ⟨f, hf, rfl⟩) (by
-      rwa [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase] at heq)
+  · exact h f.val (val_mem_liftDelSet_iff.mpr hf) (by simpa using heq)
   · rcases mem_liftDelSet_iff.mp hf with ⟨y, hyB, rfl⟩
-    exact h y hyB (by
-      rwa [edgeRank_deleteEdge, edgeRank_deleteEdge, liftDelSet_insert, liftDelSet_erase])
+    exact h y hyB (by simpa using heq)
   · have hiff : (∀ f ∈ liftDelSet B,
         edgeRank G (insert e ((liftDelSet B).erase f)) = edgeRank G (liftDelSet B) → e ≤ f) ↔
         (G.ends e).fst = (G.ends e).snd := by
@@ -352,15 +320,9 @@ private theorem extActivity_liftDel_eq [LinearOrder E] {e : E}
           ((isMaxForest_liftDelSet_iff hr_del B).mpr hB) hnl
         exact (fun h : f = e => not_mem_liftDelSet B (h ▸ hfB))
           (le_antisymm (hmax f) (hall f hfB hfeq))
-      · rw [edgeRank_insert] at heq
-        simp only [edgeConn_of_isLoop hloop, ↓reduceIte] at heq
-        have h1 := edgeRank_le_card G ((liftDelSet B).erase f)
-        have h2 := card_erase_lt_of_mem hf
-        have h3 := hB.rank_eq
-        have h4 := hB.card_eq
-        rw [edgeRank_deleteEdge] at h3
-        rw [card_liftDelSet] at h2
-        omega
+      · have := card_erase_lt_of_mem hf
+        have : IsLoop G e := hloop
+        grind
     simp only [hiff]
 
 private theorem sum_maxForest_notMem_eq_deleteEdge [DecidableEq E] {M : Type*} [AddCommMonoid M]
@@ -421,15 +383,14 @@ theorem tuttePoly_eq_sum_activities [LinearOrder E] (G : EdgeGraph V E) :
     have hfilt : univ.filter (IsMaxForest G) = {∅} := by
       ext A
       simp only [mem_filter, mem_univ, true_and, mem_singleton, eq_empty_of_isEmpty A, iff_true]
-      exact ⟨by simp [eq_empty_of_isEmpty], by simp [edgeRank_empty]⟩
+      exact ⟨by simp [eq_empty_of_isEmpty], by simp⟩
     rw [tuttePoly_of_isEmpty, hfilt, Finset.sum_singleton]
     simp [intActivity, extActivity]
   | succ n ih =>
     intro W F _ _ _ _ hcard G
     let e : F := univ.max' (Finset.card_pos.mp (by rw [card_univ, hcard]; omega))
     have hmax : ∀ x : F, x ≤ e := fun x => le_max' univ x (mem_univ x)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n :=
-      Nat.add_right_cancel ((card_subtype_ne e).trans hcard)
+    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by grind [card_subtype_ne e]
     have ih_del := ih hcard' (deleteEdge G e)
     have ih_con := ih hcard' (contractEdge G e)
     by_cases hloop : IsLoop G e
@@ -447,16 +408,14 @@ theorem tuttePoly_eq_sum_activities [LinearOrder E] (G : EdgeGraph V E) :
       · have hr_univ := (edgeRank_deleteEdge_univ_of_isBridge G hbr).symm
         have hr_ins : ∀ S : Finset {e' : F // e' ≠ e},
             edgeRank G (insert e (liftDelSet S)) = edgeRank (deleteEdge G e) S + 1 := fun S => by
-          rw [edgeRank_insert]
-          simp [not_edgeConn_liftDelSet_of_isBridge G hbr S, edgeRank_deleteEdge]
+          simp [edgeRank_insert, not_edgeConn_liftDelSet_of_isBridge G hbr S]
         have hfilt : univ.filter (IsMaxForest G) =
             univ.filter (fun A => IsMaxForest G A ∧ e ∈ A) :=
           Finset.filter_congr fun A _ => ⟨fun hA => ⟨hA, by_contra fun heA => by
             have h1 := edgeRank_mono G (A := A) (B := univ.erase e) fun x hx =>
               mem_erase.mpr ⟨fun h => heA (h ▸ hx), mem_univ x⟩
             rw [← liftDelSet_univ e, ← edgeRank_deleteEdge] at h1
-            have h2 := hA.rank_eq
-            omega⟩, And.left⟩
+            grind⟩, And.left⟩
         rw [tuttePoly_of_isBridge G hbr, ih_del, Finset.mul_sum, hfilt]
         refine sum_maxForest_mem_eq_of_rank_succ G (deleteEdge G e) hr_ins hr_univ _ _
           fun B hB => ?_
@@ -516,31 +475,25 @@ private theorem betaInvariant_duality_of_two_le :
     intro W F _ _ _ hcard G
     classical
     obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n :=
-      Nat.add_right_cancel ((card_subtype_ne e).trans hcard)
+    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by grind [card_subtype_ne e]
     have : Nonempty {e' : F // e' ≠ e} := Fintype.card_pos_iff.mp (by omega)
     by_cases hloop : IsLoop G e
     · rw [tuttePoly_of_isLoop G hloop]
       have hL := coeff_X_one_mul_single (tuttePoly (deleteEdge G e)) 1 0
       have hR := coeff_X_one_mul_single (tuttePoly (deleteEdge G e)) 0 1
-      simp only [Finsupp.single_zero, add_zero, zero_add, Nat.sub_self, ↓reduceIte,
-        one_ne_zero] at hL hR
-      rw [hL, hR, coeff_zero_tuttePoly_eq_zero]
+      simp_all [coeff_zero_tuttePoly_eq_zero]
     · by_cases hbr : IsBridge G e
       · rw [tuttePoly_of_isBridge G hbr]
         have hL := coeff_X_zero_mul_single (tuttePoly (deleteEdge G e)) 1 0
         have hR := coeff_X_zero_mul_single (tuttePoly (deleteEdge G e)) 0 1
-        simp only [Finsupp.single_zero, add_zero, zero_add, Nat.sub_self, ↓reduceIte,
-          one_ne_zero] at hL hR
-        rw [hL, hR, coeff_zero_tuttePoly_eq_zero]
+        simp_all [coeff_zero_tuttePoly_eq_zero]
       · rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, AddMonoidAlgebra.coeff_add,
           add_apply, add_apply]
         by_cases hn2 : 2 ≤ n
         · rw [ih hn2 hcard' (deleteEdge G e), ih hn2 hcard' (contractEdge G e)]
         · obtain ⟨f⟩ := (inferInstance : Nonempty {e' : F // e' ≠ e})
           have hsub_empty : IsEmpty {x : {e' : F // e' ≠ e} // x ≠ f} :=
-            Fintype.card_eq_zero_iff.mp
-              (Nat.add_right_cancel ((card_subtype_ne f).trans (hcard'.trans (by omega))))
+            Fintype.card_eq_zero_iff.mp (by grind [card_subtype_ne f])
           have hf_eq : ∀ x : {e' : F // e' ≠ e}, x = f := fun x =>
             by_contra fun h => hsub_empty.false ⟨x, h⟩
           have her_eq : univ.erase e = ({f.val} : Finset F) := by
@@ -553,21 +506,17 @@ private theorem betaInvariant_duality_of_two_le :
             have her_f : (univ.erase f : Finset {e' : F // e' ≠ e}) = ∅ :=
               Finset.ext fun x => by simp [hf_eq x]
             intro hc
-            rw [her_f, edgeConn_deleteEdge_iff, show liftDelSet ∅ = ∅ from rfl,
-              edgeConn_empty_iff] at hc
-            exact hloop <| hf_ends.elim id (fun h => h.elim
-              (fun ⟨h1, h2⟩ => h1.trans (hc.trans h2.symm))
-              (fun ⟨h1, h2⟩ => h1.trans (hc.symm.trans h2.symm)))
+            simp [her_f] at hc
+            grind
           have hf_con_loop : IsLoop (contractEdge G e) f := by
             apply Quotient.sound
             rcases hf_ends with h0 | ⟨h1, h2⟩ | ⟨h1, h2⟩
             · exact absurd h0 hloop
             · exact .rel _ _ ⟨e, mem_singleton_self e, Or.inl (Prod.ext h1 h2)⟩
             · exact .rel _ _ ⟨e, mem_singleton_self e, Or.inr (Prod.ext h1 h2)⟩
-          rw [tuttePoly_of_isBridge (deleteEdge G e) hf_del_br,
+          simp [tuttePoly_of_isBridge (deleteEdge G e) hf_del_br,
             tuttePoly_of_isLoop (contractEdge G e) hf_con_loop,
-            tuttePoly_of_isEmpty, tuttePoly_of_isEmpty, mul_one, mul_one]
-          simp [MvPolynomial.coeff_X, Finsupp.single_eq_single_iff]
+            MvPolynomial.coeff_X, Finsupp.single_eq_single_iff]
 
 end BetaInvariant
 
@@ -583,14 +532,12 @@ theorem betaInvariant_nonneg_and_duality [Fintype V] [DecidableEq V] [Fintype E]
       (2 ≤ Fintype.card E → (∃ e : E, IsBridge G e) → betaInvariant G = 0) := by
   refine ⟨coeff_tuttePoly_nonneg G _, fun h2 => betaInvariant_duality_of_two_le _ h2 rfl G, ?_, ?_⟩
   · rintro ⟨e, he⟩
-    unfold betaInvariant
-    rw [tuttePoly_of_isLoop G he]
+    rw [betaInvariant, tuttePoly_of_isLoop G he]
     simpa using coeff_X_one_mul_single (tuttePoly (deleteEdge G e)) 1 0
   · rintro h2 ⟨e, he⟩
     have : Nonempty {e' : E // e' ≠ e} :=
-      Fintype.card_pos_iff.mp (by have := card_subtype_ne e; omega)
-    unfold betaInvariant
-    rw [tuttePoly_of_isBridge G he]
+      Fintype.card_pos_iff.mp (by grind [card_subtype_ne e])
+    rw [betaInvariant, tuttePoly_of_isBridge G he]
     simpa [coeff_zero_tuttePoly_eq_zero] using
       coeff_X_zero_mul_single (tuttePoly (deleteEdge G e)) 1 0
 

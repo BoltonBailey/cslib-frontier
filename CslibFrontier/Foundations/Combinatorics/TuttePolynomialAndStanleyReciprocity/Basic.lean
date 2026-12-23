@@ -117,10 +117,7 @@ private theorem walkSteps_trans {G : EdgeGraph V E} {A : Finset E} {k₁ k₂ : 
     (h₁ : WalkSteps G A k₁ a b) (h₂ : WalkSteps G A k₂ b c) :
     WalkSteps G A (k₁ + k₂) a c := by
   induction k₂ generalizing c with
-  | zero =>
-    change b = c at h₂
-    subst h₂
-    exact h₁
+  | zero => exact (show b = c from h₂) ▸ h₁
   | succ k₂ ih =>
     rcases h₂ with ⟨z, hz, hzc⟩
     exact ⟨z, ih hz, hzc⟩
@@ -140,8 +137,7 @@ private theorem walkSteps_to_fin_path {G : EdgeGraph V E} {A : Finset E} {k : �
       ∀ i : Fin k, EdgeAdj G A (f i.castSucc) (f i.succ) := by
   induction k generalizing b with
   | zero =>
-    change a = b at hw
-    subst hw
+    obtain rfl : a = b := hw
     exact ⟨fun _ => a, rfl, rfl, fun i => i.elim0⟩
   | succ k ih =>
     rcases hw with ⟨w, hw, hwb⟩
@@ -149,20 +145,22 @@ private theorem walkSteps_to_fin_path {G : EdgeGraph V E} {A : Finset E} {k : �
     refine ⟨Fin.snoc f b, by simp [Fin.snoc, h0], by simp [Fin.snoc], fun i => ?_⟩
     induction i using Fin.lastCases with
     | last => simpa [Fin.snoc, hlast] using hwb
-    | cast j =>
-      rw [Fin.snoc_castSucc, ← Fin.castSucc_succ, Fin.snoc_castSucc]
-      exact hstep j
+    | cast j => simpa [Fin.snoc_castSucc, ← Fin.castSucc_succ] using hstep j
 
-private theorem walkSteps_of_fin_path {G : EdgeGraph V E} {A : Finset E} {k : ℕ}
+private theorem walkSteps_slice {G : EdgeGraph V E} {A : Finset E} {k : ℕ}
     (f : Fin (k + 1) → V)
-    (hstep : ∀ i : Fin k, EdgeAdj G A (f i.castSucc) (f i.succ)) :
-    WalkSteps G A k (f 0) (f (Fin.last k)) := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    exact ⟨f (Fin.last k).castSucc,
-      ih (fun i => f i.castSucc) (fun i => hstep i.castSucc),
-      hstep (Fin.last k)⟩
+    (hstep : ∀ i : Fin k, EdgeAdj G A (f i.castSucc) (f i.succ))
+    {a b : ℕ} (hab : a ≤ b) (hb : b ≤ k) :
+    WalkSteps G A (b - a) (f ⟨a, by omega⟩) (f ⟨b, by omega⟩) := by
+  induction b with
+  | zero =>
+    obtain rfl : a = 0 := by omega
+    rfl
+  | succ b ih =>
+    rcases eq_or_lt_of_le hab with rfl | hlt
+    · simp [WalkSteps]
+    · rw [show b + 1 - a = (b - a) + 1 by omega]
+      exact ⟨f ⟨b, by omega⟩, ih (by omega) (by omega), hstep ⟨b, by omega⟩⟩
 
 /-- Two vertices are connected in `(V, A)` iff they are joined by a walk of length `< |V|`. -/
 private theorem edgeConn_iff_exists_walkSteps_lt_card [Fintype V]
@@ -170,19 +168,15 @@ private theorem edgeConn_iff_exists_walkSteps_lt_card [Fintype V]
     EdgeConn G A u v ↔ ∃ k ∈ range (Fintype.card V), WalkSteps G A k u v := by
   constructor
   · intro h
-    -- Convert `EqvGen` derivation into an arbitrary-length walk.
     have hex : ∃ k, WalkSteps G A k u v := by
       induction h with
       | rel a b hab => exact ⟨1, a, rfl, hab⟩
       | refl a => exact ⟨0, rfl⟩
-      | symm _ _ _ ih =>
-        obtain ⟨k, hk⟩ := ih
-        exact ⟨k, walkSteps_symm hk⟩
+      | symm _ _ _ ih => exact ih.imp fun _ => walkSteps_symm
       | trans _ _ _ _ _ ih1 ih2 =>
         obtain ⟨k₁, h₁⟩ := ih1
         obtain ⟨k₂, h₂⟩ := ih2
         exact ⟨k₁ + k₂, walkSteps_trans h₁ h₂⟩
-    -- Shorten any walk of length `≥ |V|` by cutting out a repeated vertex.
     obtain ⟨k, hk⟩ := hex
     induction k using Nat.strong_induction_on with
     | ind k ih =>
@@ -195,30 +189,16 @@ private theorem edgeConn_iff_exists_walkSteps_lt_card [Fintype V]
         obtain ⟨i, j, hij_ne, hfij⟩ := Fintype.exists_ne_map_eq_of_card_lt f hcard
         wlog hij : i < j generalizing i j
         · exact this j i hij_ne.symm hfij.symm (lt_of_le_of_ne (not_lt.mp hij) hij_ne.symm)
-        have hij_lt : i.val < j.val := hij
-        have hj_lt : j.val < k + 1 := j.isLt
         have hw1 : WalkSteps G A i.val u (f i) := by
-          let f1 : Fin (i.val + 1) → V := fun t => f ⟨t.val, by omega⟩
-          simpa [f1, h0] using walkSteps_of_fin_path f1 fun t => hstep ⟨t.val, by omega⟩
-        have hw2 : WalkSteps G A (k - j.val) (f j) v := by
-          let f2 : Fin (k - j.val + 1) → V := fun t => f ⟨j.val + t.val, by omega⟩
-          have hs2 := walkSteps_of_fin_path f2 fun t => by
-            have hst := hstep ⟨j.val + t.val, by omega⟩
-            simpa [f2, Nat.add_assoc] using hst
-          have hf2_last : f2 (Fin.last (k - j.val)) = v := by
-            have heq : (⟨j.val + (k - j.val), by omega⟩ : Fin (k + 1)) = Fin.last k :=
-              Fin.ext (by simp only [Fin.val_last]; omega)
-            simpa [f2, heq] using hlast
-          simpa [f2, hf2_last] using hs2
-        rw [← hfij] at hw2
+          simpa [h0] using walkSteps_slice f hstep (a := 0) (b := i.val) (Nat.zero_le _) (by omega)
+        have hw2 : WalkSteps G A (k - j.val) (f i) v := by
+          simpa [hfij, ← hlast, Fin.last] using
+            walkSteps_slice f hstep (a := j.val) (b := k) (by omega) le_rfl
         exact ih (i.val + (k - j.val)) (by omega) (walkSteps_trans hw1 hw2)
   · rintro ⟨k, _, hk⟩
     clear ‹k ∈ range (Fintype.card V)›
     induction k generalizing v with
-    | zero =>
-      change u = v at hk
-      subst hk
-      exact Relation.EqvGen.refl u
+    | zero => exact (show u = v from hk) ▸ Relation.EqvGen.refl u
     | succ k ih =>
       rcases hk with ⟨w, hw, hwv⟩
       exact Relation.EqvGen.trans _ _ _ (ih w hw) (Relation.EqvGen.rel _ _ hwv)
@@ -245,7 +225,7 @@ instance instDecidableRelConnSetoid [Fintype V] [DecidableEq V]
   Fintype.card (Quotient (connSetoid G A))
 
 /-- Graphic matroid rank `|V| - compCount G A` of an edge subset `A`. -/
-@[expose] def edgeRank [Fintype V] [DecidableEq V]
+@[expose, scoped grind =] def edgeRank [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (A : Finset E) : ℕ :=
   Fintype.card V - compCount G A
 
@@ -255,11 +235,12 @@ instance instDecidableRelConnSetoid [Fintype V] [DecidableEq V]
   A.card - edgeRank G A
 
 /-- An edge `e` is a self-loop when its two endpoints coincide. -/
-@[expose] def IsLoop (G : EdgeGraph V E) (e : E) : Prop :=
+@[expose, scoped grind =] def IsLoop (G : EdgeGraph V E) (e : E) : Prop :=
   (G.ends e).fst = (G.ends e).snd
 
 /-- An edge `e` is a bridge (isthmus / coloop) when deleting `e` disconnects its endpoints. -/
-@[expose] def IsBridge [Fintype E] [DecidableEq E] (G : EdgeGraph V E) (e : E) : Prop :=
+@[expose, scoped grind =] def IsBridge [Fintype E] [DecidableEq E]
+    (G : EdgeGraph V E) (e : E) : Prop :=
   ¬ EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd
 
 /-- An edge `e` is ordinary when it is neither a loop nor a bridge. -/
@@ -269,14 +250,27 @@ structure IsOrdinary [Fintype E] [DecidableEq E] (G : EdgeGraph V E) (e : E) : P
   /-- The edge is not a bridge. -/
   not_bridge : ¬ IsBridge G e
 
+scoped grind_pattern IsOrdinary.not_loop => IsOrdinary G e
+
 /-- Edge deletion `G \ e`, keeping vertices `V` and restricting to edges `{e' : E // e' ≠ e}`. -/
 @[expose] def deleteEdge (G : EdgeGraph V E) (e : E) : EdgeGraph V {e' : E // e' ≠ e} where
   ends e' := G.ends e'.val
+
+/-- Endpoints of an edge in `deleteEdge G e`. -/
+@[simp, scoped grind =] theorem deleteEdge_ends (G : EdgeGraph V E) (e : E)
+    (e' : {e' : E // e' ≠ e}) : (deleteEdge G e).ends e' = G.ends e'.val := rfl
 
 /-- Edge contraction `G / e`, identifying the endpoints of `e` in `Quotient (connSetoid G {e})`. -/
 @[expose] def contractEdge (G : EdgeGraph V E) (e : E) :
     EdgeGraph (Quotient (connSetoid G {e})) {e' : E // e' ≠ e} where
   ends e' := (Quotient.mk _ (G.ends e'.val).fst, Quotient.mk _ (G.ends e'.val).snd)
+
+/-- Endpoints of an edge in `contractEdge G e`. -/
+@[simp, scoped grind =] theorem contractEdge_ends (G : EdgeGraph V E) (e : E)
+    (e' : {e' : E // e' ≠ e}) :
+    (contractEdge G e).ends e' =
+      (Quotient.mk (connSetoid G {e}) (G.ends e'.val).fst,
+       Quotient.mk (connSetoid G {e}) (G.ends e'.val).snd) := rfl
 
 /-- Disjoint union `G₁ ⊔ G₂` of two edge-indexed multigraphs. -/
 @[expose] def edgeDisjointUnion (G₁ : EdgeGraph V₁ E₁) (G₂ : EdgeGraph V₂ E₂) :
@@ -285,9 +279,25 @@ structure IsOrdinary [Fintype E] [DecidableEq E] (G : EdgeGraph V E) (e : E) : P
     | Sum.inl e₁ => (Sum.inl (G₁.ends e₁).fst, Sum.inl (G₁.ends e₁).snd)
     | Sum.inr e₂ => (Sum.inr (G₂.ends e₂).fst, Sum.inr (G₂.ends e₂).snd)
 
+/-- Endpoints of a left edge in `edgeDisjointUnion G₁ G₂`. -/
+@[simp, scoped grind =] theorem edgeDisjointUnion_ends_inl (G₁ : EdgeGraph V₁ E₁)
+    (G₂ : EdgeGraph V₂ E₂) (e₁ : E₁) :
+    (edgeDisjointUnion G₁ G₂).ends (Sum.inl e₁) =
+      (Sum.inl (G₁.ends e₁).fst, Sum.inl (G₁.ends e₁).snd) := rfl
+
+/-- Endpoints of a right edge in `edgeDisjointUnion G₁ G₂`. -/
+@[simp, scoped grind =] theorem edgeDisjointUnion_ends_inr (G₁ : EdgeGraph V₁ E₁)
+    (G₂ : EdgeGraph V₂ E₂) (e₂ : E₂) :
+    (edgeDisjointUnion G₁ G₂).ends (Sum.inr e₂) =
+      (Sum.inr (G₂.ends e₂).fst, Sum.inr (G₂.ends e₂).snd) := rfl
+
 /-- Reverse the orientation of edges selected by `s : E → Bool`. -/
 @[expose] def flipOrient (G : EdgeGraph V E) (s : E → Bool) : EdgeGraph V E where
   ends e := if s e then ((G.ends e).snd, (G.ends e).fst) else G.ends e
+
+/-- Endpoints of an edge in `flipOrient G s`. -/
+@[simp, scoped grind =] theorem flipOrient_ends (G : EdgeGraph V E) (s : E → Bool) (e : E) :
+    (flipOrient G s).ends e = if s e then ((G.ends e).snd, (G.ends e).fst) else G.ends e := rfl
 
 /-! ### Core Rank–Nullity, Deletion, and Contraction Infrastructure -/
 
@@ -298,20 +308,36 @@ theorem edgeConn_mono {G : EdgeGraph V E} {A B : Finset E} (hAB : A ⊆ B)
     {u v : V} (h : EdgeConn G A u v) : EdgeConn G B u v :=
   Relation.EqvGen.mono (fun _ _ ⟨e, he, hends⟩ => ⟨e, hAB he, hends⟩) _ _ h
 
+/-- Endpoints of an edge in `A` are connected in `(V, A)`. -/
+theorem edgeConn_of_mem {G : EdgeGraph V E} {A : Finset E} {e : E} (he : e ∈ A) :
+    EdgeConn G A (G.ends e).fst (G.ends e).snd :=
+  Relation.EqvGen.rel _ _ ⟨e, he, Or.inl Prod.mk.eta.symm⟩
+
+/-- Two multigraphs on the same vertex type with identical connectivity have the same component
+count. -/
+theorem compCount_eq_of_edgeConn_iff [Fintype V] [DecidableEq V]
+    {G₁ : EdgeGraph V E₁} {G₂ : EdgeGraph V E₂} {A₁ : Finset E₁} {A₂ : Finset E₂}
+    (h : ∀ a b : V, EdgeConn G₁ A₁ a b ↔ EdgeConn G₂ A₂ a b) :
+    compCount G₁ A₁ = compCount G₂ A₂ :=
+  Fintype.card_congr
+    { toFun := Quotient.lift (Quotient.mk (connSetoid G₂ A₂)) fun a b hab =>
+        Quotient.sound ((h a b).mp hab)
+      invFun := Quotient.lift (Quotient.mk (connSetoid G₁ A₁)) fun a b hab =>
+        Quotient.sound ((h a b).mpr hab)
+      left_inv := fun q => Quotient.inductionOn q fun _ => rfl
+      right_inv := fun q => Quotient.inductionOn q fun _ => rfl }
+
 /-- In the empty edge set, two vertices are connected iff they are equal. -/
-theorem edgeConn_empty_iff (G : EdgeGraph V E) (u v : V) :
-    EdgeConn G ∅ u v ↔ u = v := by
-  constructor
-  · exact Relation.eqvGen_le (r := EdgeAdj G ∅) (r' := Eq)
-      (fun _ _ ⟨e, he, _⟩ => absurd he (notMem_empty e)) u v
-  · rintro rfl
-    exact Relation.EqvGen.refl u
+@[simp, scoped grind =] theorem edgeConn_empty_iff (G : EdgeGraph V E) (u v : V) :
+    EdgeConn G ∅ u v ↔ u = v :=
+  ⟨Relation.eqvGen_le (r := EdgeAdj G ∅) (r' := Eq)
+      (fun _ _ ⟨e, he, _⟩ => absurd he (notMem_empty e)) u v,
+   fun h => h ▸ Relation.EqvGen.refl u⟩
 
 /-- The empty edge set has `Fintype.card V` connected components. -/
-theorem compCount_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
+@[simp, scoped grind =] theorem compCount_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
     compCount G ∅ = Fintype.card V := by
   classical
-  unfold compCount
   refine Fintype.card_congr
     { toFun := Quotient.lift id fun a b h => (edgeConn_empty_iff G a b).mp h
       invFun := Quotient.mk _
@@ -326,10 +352,10 @@ theorem card_subtype_ne [Fintype E] [DecidableEq E] (e : E) :
   omega
 
 /-- The empty edge set has graphic matroid rank `0`. -/
-theorem edgeRank_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
+@[simp, scoped grind =] theorem edgeRank_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
     edgeRank G ∅ = 0 := by
   classical
-  rw [edgeRank, compCount_empty, Nat.sub_self]
+  grind
 
 /-- Inserting an edge `e` merges the connected components of its two endpoints. -/
 theorem edgeConn_insert_iff [DecidableEq E] (G : EdgeGraph V E) (A : Finset E) (e : E)
@@ -338,180 +364,147 @@ theorem edgeConn_insert_iff [DecidableEq E] (G : EdgeGraph V E) (A : Finset E) (
       EdgeConn G A a b ∨
       (EdgeConn G A a (G.ends e).fst ∧ EdgeConn G A (G.ends e).snd b) ∨
       (EdgeConn G A a (G.ends e).snd ∧ EdgeConn G A (G.ends e).fst b) := by
+  let q := Quotient.mk (connSetoid G A)
   let u := (G.ends e).fst
   let v := (G.ends e).snd
+  have hq : ∀ x y, EdgeConn G A x y ↔ q x = q y := fun _ _ =>
+    (Quotient.eq (r := connSetoid G A)).symm
+  simp only [hq]
   let R : V → V → Prop := fun x y =>
-    EdgeConn G A x y ∨
-    (EdgeConn G A x u ∧ EdgeConn G A v y) ∨
-    (EdgeConn G A x v ∧ EdgeConn G A u y)
-  have hR_refl : ∀ x, R x x := fun x => Or.inl (Relation.EqvGen.refl x)
-  have hR_symm : ∀ x y, R x y → R y x := by
-    intro x y h
-    rcases h with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact Or.inl (Relation.EqvGen.symm _ _ h)
-    · exact Or.inr (Or.inr ⟨Relation.EqvGen.symm _ _ h2, Relation.EqvGen.symm _ _ h1⟩)
-    · exact Or.inr (Or.inl ⟨Relation.EqvGen.symm _ _ h2, Relation.EqvGen.symm _ _ h1⟩)
-  have hR_trans : ∀ x y z, R x y → R y z → R x z := by
-    intro x y z h1 h2
-    rcases h1 with h1 | ⟨h1a, h1b⟩ | ⟨h1a, h1b⟩ <;> rcases h2 with h2 | ⟨h2a, h2b⟩ | ⟨h2a, h2b⟩
-    · exact Or.inl (Relation.EqvGen.trans _ _ _ h1 h2)
-    · exact Or.inr (Or.inl ⟨Relation.EqvGen.trans _ _ _ h1 h2a, h2b⟩)
-    · exact Or.inr (Or.inr ⟨Relation.EqvGen.trans _ _ _ h1 h2a, h2b⟩)
-    · exact Or.inr (Or.inl ⟨h1a, Relation.EqvGen.trans _ _ _ h1b h2⟩)
-    · exact Or.inr (Or.inl ⟨h1a, h2b⟩)
-    · exact Or.inl (Relation.EqvGen.trans _ _ _ h1a h2b)
-    · exact Or.inr (Or.inr ⟨h1a, Relation.EqvGen.trans _ _ _ h1b h2⟩)
-    · exact Or.inl (Relation.EqvGen.trans _ _ _ h1a h2b)
-    · exact Or.inr (Or.inr ⟨h1a, h2b⟩)
+    q x = q y ∨ (q x = q u ∧ q v = q y) ∨ (q x = q v ∧ q u = q y)
+  have : IsEquiv V R :=
+    { refl := fun _ => Or.inl rfl
+      symm := fun _ _ _ => by grind
+      trans := fun _ _ _ _ _ => by grind }
   constructor
+  · refine Relation.eqvGen_le (r := EdgeAdj G (insert e A)) (r' := R) ?_ a b
+    rintro x y ⟨f, hf, hends⟩
+    rcases mem_insert.mp hf with rfl | hfA
+    · rcases hends with h1 | h2
+      · simp only [Prod.ext_iff] at h1
+        exact Or.inr (Or.inl ⟨by rw [← h1.1], by rw [← h1.2]⟩)
+      · simp only [Prod.ext_iff] at h2
+        exact Or.inr (Or.inr ⟨by rw [← h2.2], by rw [← h2.1]⟩)
+    · exact Or.inl (Quotient.sound (s := connSetoid G A)
+        (Relation.EqvGen.rel x y ⟨f, hfA, hends⟩))
   · intro h
-    induction h with
-    | rel x y hxy =>
-      rcases hxy with ⟨f, hf, hends⟩
-      rcases mem_insert.mp hf with rfl | hfA
-      · rcases hends with h1 | h2
-        · have hx : x = u := (Prod.ext_iff.mp h1).left.symm
-          have hy : y = v := (Prod.ext_iff.mp h1).right.symm
-          exact Or.inr (Or.inl ⟨hx ▸ Relation.EqvGen.refl u, hy ▸ Relation.EqvGen.refl v⟩)
-        · have hx : x = v := (Prod.ext_iff.mp h2).right.symm
-          have hy : y = u := (Prod.ext_iff.mp h2).left.symm
-          exact Or.inr (Or.inr ⟨hx ▸ Relation.EqvGen.refl v, hy ▸ Relation.EqvGen.refl u⟩)
-      · exact Or.inl (Relation.EqvGen.rel x y ⟨f, hfA, hends⟩)
-    | refl x => exact hR_refl x
-    | symm _ _ _ ih => exact hR_symm _ _ ih
-    | trans _ _ _ _ _ ih1 ih2 => exact hR_trans _ _ _ ih1 ih2
-  · intro h
-    have huv : EdgeConn G (insert e A) u v :=
-      Relation.EqvGen.rel u v ⟨e, mem_insert_self e A, Or.inl Prod.mk.eta.symm⟩
-    have hvu : EdgeConn G (insert e A) v u := Relation.EqvGen.symm _ _ huv
-    rcases h with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact edgeConn_mono (subset_insert e A) h
-    · exact Relation.EqvGen.trans _ _ _
-        (Relation.EqvGen.trans _ _ _ (edgeConn_mono (subset_insert e A) h1) huv)
-        (edgeConn_mono (subset_insert e A) h2)
-    · exact Relation.EqvGen.trans _ _ _
-        (Relation.EqvGen.trans _ _ _ (edgeConn_mono (subset_insert e A) h1) hvu)
-        (edgeConn_mono (subset_insert e A) h2)
+    let q' := Quotient.mk (connSetoid G (insert e A))
+    have huv : q' u = q' v :=
+      Quotient.sound (s := connSetoid G (insert e A)) (edgeConn_of_mem (mem_insert_self e A))
+    have hlift : ∀ x y, q x = q y → q' x = q' y := fun _ _ hxy =>
+      Quotient.sound (s := connSetoid G (insert e A))
+        (edgeConn_mono (subset_insert e A) (Quotient.exact (s := connSetoid G A) hxy))
+    exact Quotient.exact (s := connSetoid G (insert e A)) (show q' a = q' b by grind)
 
 /-- Inserting an edge whose endpoints are already connected preserves `compCount`. -/
-theorem compCount_insert_of_conn [Fintype V] [DecidableEq V] [DecidableEq E]
+@[scoped grind =] theorem compCount_insert_of_conn [Fintype V] [DecidableEq V] [DecidableEq E]
     (G : EdgeGraph V E) (A : Finset E) (e : E)
     (hconn : EdgeConn G A (G.ends e).fst (G.ends e).snd) :
     compCount G (insert e A) = compCount G A := by
-  have heq : ∀ a b, EdgeConn G (insert e A) a b ↔ EdgeConn G A a b := fun a b => by
-    rw [edgeConn_insert_iff]
-    constructor
-    · rintro (h | ⟨h1, h2⟩ | ⟨h1, h2⟩)
-      · exact h
-      · exact Relation.EqvGen.trans _ _ _ (Relation.EqvGen.trans _ _ _ h1 hconn) h2
-      · exact Relation.EqvGen.trans _ _ _
-          (Relation.EqvGen.trans _ _ _ h1 (Relation.EqvGen.symm _ _ hconn)) h2
-    · exact Or.inl
-  unfold compCount
-  refine Fintype.card_congr
-    { toFun := Quotient.lift (Quotient.mk (connSetoid G A)) fun a b h =>
-        Quotient.sound ((heq a b).mp h)
-      invFun := Quotient.lift (Quotient.mk (connSetoid G (insert e A))) fun a b h =>
-        Quotient.sound ((heq a b).mpr h)
-      left_inv := fun q => Quotient.inductionOn q fun _ => rfl
-      right_inv := fun q => Quotient.inductionOn q fun _ => rfl }
+  refine compCount_eq_of_edgeConn_iff fun a b => ?_
+  rw [edgeConn_insert_iff]
+  let q := Quotient.mk (connSetoid G A)
+  have hq : ∀ x y, EdgeConn G A x y ↔ q x = q y := fun _ _ =>
+    (Quotient.eq (r := connSetoid G A)).symm
+  have hquv : q (G.ends e).fst = q (G.ends e).snd := Quotient.sound (s := connSetoid G A) hconn
+  simp only [hq]
+  grind
 
 /-- Inserting an edge between distinct components decreases `compCount` by `1`. -/
 private theorem compCount_insert_of_not_conn [Fintype V] [DecidableEq V] [DecidableEq E]
     (G : EdgeGraph V E) (A : Finset E) (e : E)
     (hnot : ¬ EdgeConn G A (G.ends e).fst (G.ends e).snd) :
     compCount G (insert e A) + 1 = compCount G A := by
-  let Q := Quotient (connSetoid G A)
-  let qu : Q := Quotient.mk (connSetoid G A) (G.ends e).fst
-  let qv : Q := Quotient.mk (connSetoid G A) (G.ends e).snd
-  have hne : qu ≠ qv := fun h => hnot (Quotient.exact h)
-  let toSub : Quotient (connSetoid G (insert e A)) → {q : Q // q ≠ qv} :=
+  let q := Quotient.mk (connSetoid G A)
+  have hne : q (G.ends e).fst ≠ q (G.ends e).snd :=
+    fun h => hnot (Quotient.exact (s := connSetoid G A) h)
+  let toSub : Quotient (connSetoid G (insert e A)) →
+      {x : Quotient (connSetoid G A) // x ≠ q (G.ends e).snd} :=
     Quotient.lift
-      (fun a =>
-        if h : Quotient.mk (connSetoid G A) a = qv then ⟨qu, hne⟩
-        else ⟨Quotient.mk (connSetoid G A) a, h⟩)
+      (fun a => if h : q a = q (G.ends e).snd then ⟨q (G.ends e).fst, hne⟩ else ⟨q a, h⟩)
       fun a b hab => by
-        have hab' := (edgeConn_insert_iff G A e a b).mp hab
-        rcases hab' with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · have hq : Quotient.mk (connSetoid G A) a = Quotient.mk (connSetoid G A) b :=
-            Quotient.sound h
-          simp only [hq]
-        · have ha : Quotient.mk (connSetoid G A) a = qu := Quotient.sound h1
-          have hb : Quotient.mk (connSetoid G A) b = qv := (Quotient.sound h2).symm
-          simp only [ha, hb, hne, ↓reduceDIte]
-        · have ha : Quotient.mk (connSetoid G A) a = qv := Quotient.sound h1
-          have hb : Quotient.mk (connSetoid G A) b = qu := (Quotient.sound h2).symm
-          simp only [ha, hb, hne, ↓reduceDIte]
-  let ofSub : {q : Q // q ≠ qv} → Quotient (connSetoid G (insert e A)) :=
+        rcases (edgeConn_insert_iff G A e a b).mp hab with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
+        · simp only [show q a = q b from Quotient.sound (s := connSetoid G A) h]
+        · simp only [show q a = q (G.ends e).fst from Quotient.sound (s := connSetoid G A) h1,
+            show q b = q (G.ends e).snd from (Quotient.sound (s := connSetoid G A) h2).symm,
+            hne, ↓reduceDIte]
+        · simp only [show q a = q (G.ends e).snd from Quotient.sound (s := connSetoid G A) h1,
+            show q b = q (G.ends e).fst from (Quotient.sound (s := connSetoid G A) h2).symm,
+            hne, ↓reduceDIte]
+  let ofSub : {x : Quotient (connSetoid G A) // x ≠ q (G.ends e).snd} →
+      Quotient (connSetoid G (insert e A)) :=
     fun s => Quotient.lift (Quotient.mk (connSetoid G (insert e A)))
-      (fun a b h => Quotient.sound (edgeConn_mono (subset_insert e A) h)) s.val
-  have hequiv : Quotient (connSetoid G (insert e A)) ≃ {q : Q // q ≠ qv} :=
+      (fun _ _ h => Quotient.sound (s := connSetoid G (insert e A))
+        (edgeConn_mono (subset_insert e A) h)) s.val
+  have hequiv : Quotient (connSetoid G (insert e A)) ≃
+      {x : Quotient (connSetoid G A) // x ≠ q (G.ends e).snd} :=
     { toFun := toSub
       invFun := ofSub
       left_inv := fun x => Quotient.inductionOn x fun a => by
         simp only [toSub, ofSub, Quotient.lift_mk]
         split_ifs with ha
-        · apply Quotient.sound
-          change EdgeConn G (insert e A) (G.ends e).fst a
-          rw [edgeConn_insert_iff]
-          exact Or.inr (Or.inl ⟨Relation.EqvGen.refl _,
-            Relation.EqvGen.symm _ _ (Quotient.exact ha)⟩)
+        · exact Quotient.sound (s := connSetoid G (insert e A))
+            ((edgeConn_insert_iff G A e (G.ends e).fst a).mpr
+              (Or.inr (Or.inl ⟨Relation.EqvGen.refl _,
+                Relation.EqvGen.symm _ _ (Quotient.exact (s := connSetoid G A) ha)⟩)))
         · rfl
-      right_inv := fun ⟨q, hq⟩ => Quotient.inductionOn q (fun a ha => by
-        simp only [toSub, ofSub, Quotient.lift_mk, ha, ↓reduceDIte]) hq }
-  unfold compCount
+      right_inv := fun ⟨x, hx⟩ => Quotient.inductionOn x (fun a ha => by
+        simp only [toSub, ofSub, Quotient.lift_mk, q] at ha ⊢
+        simp only [ha, ↓reduceDIte]) hx }
+  change Fintype.card (Quotient (connSetoid G (insert e A))) + 1 = Fintype.card _
   rw [Fintype.card_congr hequiv]
-  exact card_subtype_ne qv
+  exact card_subtype_ne (q (G.ends e).snd)
+
+local grind_pattern compCount_insert_of_not_conn => compCount G (insert e A)
 
 /-- Every edge subset has at most `Fintype.card V` connected components. -/
 theorem compCount_le_card [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (A : Finset E) : compCount G A ≤ Fintype.card V := by
   classical
   induction A using Finset.induction_on with
-  | empty => exact (compCount_empty G).le
+  | empty => grind
   | insert e A _ ih =>
-    by_cases hc : EdgeConn G A (G.ends e).fst (G.ends e).snd
-    · rw [compCount_insert_of_conn G A e hc]
-      exact ih
-    · have := compCount_insert_of_not_conn G A e hc
-      omega
+    by_cases hc : EdgeConn G A (G.ends e).fst (G.ends e).snd <;> grind
+
+scoped grind_pattern compCount_le_card => compCount G A
 
 /-- Rank update when inserting a single edge `e`. -/
-theorem edgeRank_insert [Fintype V] [DecidableEq V] [DecidableEq E]
+@[scoped grind =] theorem edgeRank_insert [Fintype V] [DecidableEq V] [DecidableEq E]
     (G : EdgeGraph V E) (A : Finset E) (e : E) :
     edgeRank G (insert e A) =
       if EdgeConn G A (G.ends e).fst (G.ends e).snd then edgeRank G A else edgeRank G A + 1 := by
-  unfold edgeRank
-  split_ifs with hc
-  · rw [compCount_insert_of_conn G A e hc]
-  · have h1 := compCount_insert_of_not_conn G A e hc
-    have h2 := compCount_le_card G A
-    omega
+  split_ifs with hc <;> grind
 
 /-- Graphic matroid rank of `A` is bounded above by `A.card`. -/
 theorem edgeRank_le_card [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (A : Finset E) : edgeRank G A ≤ A.card := by
   classical
   induction A using Finset.induction_on with
-  | empty =>
-    rw [edgeRank_empty]
-    exact Nat.zero_le _
+  | empty => grind
   | insert e A he ih =>
     rw [edgeRank_insert, card_insert_of_notMem he]
     split_ifs <;> omega
+
+scoped grind_pattern edgeRank_le_card => edgeRank G A
 
 /-- Graphic matroid rank is monotone with respect to subset inclusion. -/
 theorem edgeRank_mono [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) {A B : Finset E} (hAB : A ⊆ B) : edgeRank G A ≤ edgeRank G B := by
   classical
-  have hB : B = A ∪ (B \ A) := (union_sdiff_of_subset hAB).symm
-  rw [hB]
+  rw [← union_sdiff_of_subset hAB]
   generalize B \ A = D
   induction D using Finset.induction_on with
   | empty => simp
   | insert e D _ ih =>
     rw [union_insert, edgeRank_insert]
     split_ifs <;> omega
+
+/-- Every edge subset has rank at most `edgeRank G univ`. -/
+theorem edgeRank_le_univ [Fintype V] [DecidableEq V] [Fintype E]
+    (G : EdgeGraph V E) (A : Finset E) : edgeRank G A ≤ edgeRank G univ :=
+  edgeRank_mono G (subset_univ A)
+
+scoped grind_pattern edgeRank_le_univ => edgeRank G A
 
 /-- Embedding of edge subsets `Finset {e' : E // e' ≠ e}` of `G \ e` into `Finset E`. -/
 @[expose] def liftDelSet {e : E} (B : Finset {e' : E // e' ≠ e}) : Finset E :=
@@ -522,20 +515,37 @@ theorem mem_liftDelSet_iff {e : E} {B : Finset {e' : E // e' ≠ e}} {y : E} :
     y ∈ liftDelSet B ↔ ∃ x ∈ B, x.val = y := by
   simp only [liftDelSet, mem_map, Function.Embedding.coeFn_mk]
 
+/-- Membership of a lifted non-deleted edge in `liftDelSet B`. -/
+@[simp, scoped grind =] theorem val_mem_liftDelSet_iff {e : E} {B : Finset {e' : E // e' ≠ e}}
+    {x : {e' : E // e' ≠ e}} : x.val ∈ liftDelSet B ↔ x ∈ B := by
+  simp only [liftDelSet, mem_map, Function.Embedding.coeFn_mk, Subtype.val_inj, exists_eq_right]
+
 /-- The deleted edge `e` never belongs to `liftDelSet B`. -/
-theorem not_mem_liftDelSet {e : E} (B : Finset {e' : E // e' ≠ e}) :
+@[simp] theorem not_mem_liftDelSet {e : E} (B : Finset {e' : E // e' ≠ e}) :
     e ∉ liftDelSet B := by
   simp only [liftDelSet, mem_map, Function.Embedding.coeFn_mk]
   rintro ⟨⟨e', he'⟩, _, h⟩
   exact he' h
 
 /-- `liftDelSet` preserves cardinality. -/
-theorem card_liftDelSet {e : E} (B : Finset {e' : E // e' ≠ e}) :
+@[simp, scoped grind =] theorem card_liftDelSet {e : E} (B : Finset {e' : E // e' ≠ e}) :
     (liftDelSet B).card = B.card :=
   card_map _
 
+/-- `liftDelSet` commutes with `Finset.erase`. -/
+@[simp, scoped grind =] theorem liftDelSet_erase [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
+    liftDelSet (B.erase x) = (liftDelSet B).erase x.val :=
+  Finset.map_erase _ _ _
+
+/-- `liftDelSet` commutes with `insert`. -/
+@[simp, scoped grind =] theorem liftDelSet_insert [DecidableEq E] {e : E}
+    (B : Finset {e' : E // e' ≠ e}) (x : {e' : E // e' ≠ e}) :
+    liftDelSet (insert x B) = insert x.val (liftDelSet B) :=
+  Finset.map_insert _ _ _
+
 /-- `liftDelSet` maps `univ` of `{e' : E // e' ≠ e}` to `univ.erase e`. -/
-theorem liftDelSet_univ [Fintype E] [DecidableEq E] (e : E) :
+@[simp, scoped grind =] theorem liftDelSet_univ [Fintype E] [DecidableEq E] (e : E) :
     liftDelSet (univ : Finset {e' : E // e' ≠ e}) = univ.erase e := by
   ext x
   simp only [liftDelSet, mem_map, mem_univ, Function.Embedding.coeFn_mk, true_and, mem_erase,
@@ -546,40 +556,29 @@ theorem liftDelSet_univ [Fintype E] [DecidableEq E] (e : E) :
 private theorem edgeAdj_deleteEdge_iff (G : EdgeGraph V E) (e : E)
     (B : Finset {e' : E // e' ≠ e}) (a b : V) :
     EdgeAdj (deleteEdge G e) B a b ↔ EdgeAdj G (liftDelSet B) a b := by
-  simp only [EdgeAdj, deleteEdge, liftDelSet, mem_map, Function.Embedding.coeFn_mk]
-  constructor
-  · rintro ⟨f, hf, hends⟩
-    exact ⟨f.val, ⟨f, hf, rfl⟩, hends⟩
-  · rintro ⟨f, ⟨f', hf', rfl⟩, hends⟩
-    exact ⟨f', hf', hends⟩
+  simp only [EdgeAdj, deleteEdge_ends, liftDelSet, mem_map, Function.Embedding.coeFn_mk]
+  exact ⟨fun ⟨f, hf, hends⟩ => ⟨f.val, ⟨f, hf, rfl⟩, hends⟩,
+    fun ⟨_, ⟨f', hf', rfl⟩, hends⟩ => ⟨f', hf', hends⟩⟩
 
 /-- Connectivity in `deleteEdge G e` matches connectivity in `G` on `liftDelSet B`. -/
-theorem edgeConn_deleteEdge_iff (G : EdgeGraph V E) (e : E)
+@[simp, scoped grind =] theorem edgeConn_deleteEdge_iff (G : EdgeGraph V E) (e : E)
     (B : Finset {e' : E // e' ≠ e}) (a b : V) :
     EdgeConn (deleteEdge G e) B a b ↔ EdgeConn G (liftDelSet B) a b :=
   ⟨Relation.EqvGen.mono (fun x y h => (edgeAdj_deleteEdge_iff G e B x y).mp h) a b,
    Relation.EqvGen.mono (fun x y h => (edgeAdj_deleteEdge_iff G e B x y).mpr h) a b⟩
 
 /-- Component count in `deleteEdge G e` equals component count in `G` on `liftDelSet B`. -/
-private theorem compCount_deleteEdge [Fintype V] [DecidableEq V]
+@[local grind =] private theorem compCount_deleteEdge [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
-    compCount (deleteEdge G e) B = compCount G (liftDelSet B) := by
-  classical
-  unfold compCount
-  refine Fintype.card_congr
-    { toFun := Quotient.lift (Quotient.mk (connSetoid G (liftDelSet B))) fun a b h =>
-        Quotient.sound ((edgeConn_deleteEdge_iff G e B a b).mp h)
-      invFun := Quotient.lift (Quotient.mk (connSetoid (deleteEdge G e) B)) fun a b h =>
-        Quotient.sound ((edgeConn_deleteEdge_iff G e B a b).mpr h)
-      left_inv := fun q => Quotient.inductionOn q fun _ => rfl
-      right_inv := fun q => Quotient.inductionOn q fun _ => rfl }
+    compCount (deleteEdge G e) B = compCount G (liftDelSet B) :=
+  compCount_eq_of_edgeConn_iff (edgeConn_deleteEdge_iff G e B)
 
 /-- Rank in `deleteEdge G e` equals rank in `G` on `liftDelSet B`. -/
-theorem edgeRank_deleteEdge [Fintype V] [DecidableEq V]
+@[simp, scoped grind =] theorem edgeRank_deleteEdge [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
     edgeRank (deleteEdge G e) B = edgeRank G (liftDelSet B) := by
   classical
-  rw [edgeRank, edgeRank, compCount_deleteEdge]
+  grind
 
 /-- Connectivity in `contractEdge G e` matches connectivity in `G` on `insert e (liftDelSet B)`. -/
 private theorem edgeConn_contractEdge_iff [DecidableEq E] (G : EdgeGraph V E) (e : E)
@@ -587,81 +586,54 @@ private theorem edgeConn_contractEdge_iff [DecidableEq E] (G : EdgeGraph V E) (e
     EdgeConn (contractEdge G e) B (Quotient.mk (connSetoid G {e}) a)
         (Quotient.mk (connSetoid G {e}) b) ↔
       EdgeConn G (insert e (liftDelSet B)) a b := by
+  let q := Quotient.mk (connSetoid G {e})
+  let qG := Quotient.mk (connSetoid G (insert e (liftDelSet B)))
+  let qC := Quotient.mk (connSetoid (contractEdge G e) B)
   constructor
   · intro h
-    suffices ∀ x y : Quotient (connSetoid G {e}),
-        EdgeConn (contractEdge G e) B x y →
-        ∀ a b : V, Quotient.mk (connSetoid G {e}) a = x →
-          Quotient.mk (connSetoid G {e}) b = y →
-          EdgeConn G (insert e (liftDelSet B)) a b from
-      this _ _ h a b rfl rfl
-    intro x y hxy
-    induction hxy with
-    | rel x y hrel =>
-      intro a b ha hb
-      have hbridge : ∀ {u v : V},
-          Quotient.mk (connSetoid G {e}) a = Quotient.mk (connSetoid G {e}) u →
-          Quotient.mk (connSetoid G {e}) v = Quotient.mk (connSetoid G {e}) b →
-          EdgeAdj G (insert e (liftDelSet B)) u v →
-          EdgeConn G (insert e (liftDelSet B)) a b := fun hau hvb hadj =>
-        Relation.EqvGen.trans _ _ _
-          (Relation.EqvGen.trans _ _ _
-            (edgeConn_mono (singleton_subset_iff.mpr (mem_insert_self _ _)) (Quotient.exact hau))
-            (Relation.EqvGen.rel _ _ hadj))
-          (edgeConn_mono (singleton_subset_iff.mpr (mem_insert_self _ _)) (Quotient.exact hvb))
-      rcases hrel with ⟨f, hf, h1 | h2⟩
-      · exact hbridge (ha.trans (Prod.ext_iff.mp h1).left.symm)
-          ((Prod.ext_iff.mp h1).right.trans hb.symm)
-          ⟨f.val, mem_insert_of_mem (mem_map.mpr ⟨f, hf, rfl⟩), Or.inl Prod.mk.eta.symm⟩
-      · exact hbridge (ha.trans (Prod.ext_iff.mp h2).right.symm)
-          ((Prod.ext_iff.mp h2).left.trans hb.symm)
-          ⟨f.val, mem_insert_of_mem (mem_map.mpr ⟨f, hf, rfl⟩), Or.inr Prod.mk.eta.symm⟩
-    | refl x =>
-      intro a b ha hb
-      exact edgeConn_mono (singleton_subset_iff.mpr (mem_insert_self _ _))
-        (Quotient.exact (ha.trans hb.symm))
-    | symm _ _ _ ih =>
-      intro a b ha hb
-      exact Relation.EqvGen.symm _ _ (ih b a hb ha)
-    | trans _ y _ _ _ ih1 ih2 =>
-      intro a b ha hb
-      obtain ⟨c, rfl⟩ := Quotient.exists_rep y
-      exact Relation.EqvGen.trans _ _ _ (ih1 a c ha rfl) (ih2 c b rfl hb)
-  · let r' : V → V → Prop := fun x y =>
-      EdgeConn (contractEdge G e) B (Quotient.mk (connSetoid G {e}) x)
-        (Quotient.mk (connSetoid G {e}) y)
-    have : IsEquiv V r' :=
-      { refl := fun _ => Relation.EqvGen.refl _
-        symm := fun _ _ h => Relation.EqvGen.symm _ _ h
-        trans := fun _ _ _ h1 h2 => Relation.EqvGen.trans _ _ _ h1 h2 }
-    refine Relation.eqvGen_le (r := EdgeAdj G (insert e (liftDelSet B))) (r' := r') ?_ a b
-    rintro x y ⟨f, hf, hends⟩
-    rcases mem_insert.mp hf with hfe | hfB
-    · rw [hfe] at hends
-      have hq : Quotient.mk (connSetoid G {e}) x = Quotient.mk (connSetoid G {e}) y :=
-        Quotient.sound (Relation.EqvGen.rel x y ⟨e, mem_singleton_self e, hends⟩)
-      change EdgeConn (contractEdge G e) B _ _
-      rw [hq]
-      exact Relation.EqvGen.refl _
-    · rcases mem_map.mp hfB with ⟨f', hf', rfl⟩
-      rcases hends with h1 | h2
-      · have hx : (G.ends f'.val).fst = x := (Prod.ext_iff.mp h1).left
-        have hy : (G.ends f'.val).snd = y := (Prod.ext_iff.mp h1).right
-        exact Relation.EqvGen.rel _ _ ⟨f', hf', Or.inl (by simp [contractEdge, hx, hy])⟩
-      · have hx : (G.ends f'.val).fst = y := (Prod.ext_iff.mp h2).left
-        have hy : (G.ends f'.val).snd = x := (Prod.ext_iff.mp h2).right
-        exact Relation.EqvGen.rel _ _ ⟨f', hf', Or.inr (by simp [contractEdge, hx, hy])⟩
+    let φ : Quotient (connSetoid G {e}) → Quotient (connSetoid G (insert e (liftDelSet B))) :=
+      Quotient.lift qG fun x y hxy =>
+        Quotient.sound (edgeConn_mono (singleton_subset_iff.mpr (mem_insert_self _ _)) hxy)
+    have hφ : ∀ x y, EdgeConn (contractEdge G e) B x y → φ x = φ y :=
+      Relation.eqvGen_le (r := EdgeAdj (contractEdge G e) B) (r' := fun x y => φ x = φ y)
+        (by
+          rintro x y ⟨f, hf, h1 | h2⟩
+          · simp only [contractEdge_ends, Prod.mk.injEq] at h1
+            rw [← h1.1, ← h1.2]
+            exact Quotient.sound (edgeConn_of_mem
+              (mem_insert_of_mem (val_mem_liftDelSet_iff.mpr hf)))
+          · simp only [contractEdge_ends, Prod.mk.injEq] at h2
+            rw [← h2.2, ← h2.1]
+            exact (Quotient.sound
+              (edgeConn_of_mem (mem_insert_of_mem (val_mem_liftDelSet_iff.mpr hf)))).symm)
+    exact Quotient.exact (hφ (q a) (q b) h)
+  · intro h
+    have hψ : ∀ x y, EdgeConn G (insert e (liftDelSet B)) x y → qC (q x) = qC (q y) :=
+      Relation.eqvGen_le (r := EdgeAdj G (insert e (liftDelSet B)))
+        (r' := fun x y => qC (q x) = qC (q y))
+        (by
+          rintro x y ⟨f, hf, hends⟩
+          rcases mem_insert.mp hf with rfl | hfB
+          · exact congrArg qC
+              (Quotient.sound (Relation.EqvGen.rel x y ⟨f, mem_singleton_self f, hends⟩))
+          · rcases mem_liftDelSet_iff.mp hfB with ⟨f', hf', rfl⟩
+            refine Quotient.sound (Relation.EqvGen.rel _ _ ⟨f', hf', ?_⟩)
+            rcases hends with h1 | h2
+            · simp only [Prod.ext_iff] at h1
+              exact Or.inl (by simp [q, h1.1, h1.2])
+            · simp only [Prod.ext_iff] at h2
+              exact Or.inr (by simp [q, h2.1, h2.2]))
+    exact Quotient.exact (hψ a b h)
 
 /-- Component count in `contractEdge G e` equals component count in `G` on
 `insert e (liftDelSet B)`. -/
-private theorem compCount_contractEdge [Fintype V] [DecidableEq V] [DecidableEq E]
-    (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
-    compCount (contractEdge G e) B = compCount G (insert e (liftDelSet B)) := by
-  unfold compCount
-  refine Fintype.card_congr
+@[local grind =] private theorem compCount_contractEdge [Fintype V] [DecidableEq V]
+    [DecidableEq E] (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
+    compCount (contractEdge G e) B = compCount G (insert e (liftDelSet B)) :=
+  Fintype.card_congr
     { toFun := Quotient.lift
         (Quotient.lift (Quotient.mk (connSetoid G (insert e (liftDelSet B))))
-          fun a b h => Quotient.sound
+          fun _ _ h => Quotient.sound
             (edgeConn_mono (singleton_subset_iff.mpr (mem_insert_self _ _)) h))
         fun x y h => Quotient.inductionOn₂ x y (fun a b hab =>
           Quotient.sound ((edgeConn_contractEdge_iff G e B a b).mp hab)) h
@@ -676,10 +648,7 @@ theorem card_contractEdge_vertices [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) :
     Fintype.card (Quotient (connSetoid G {e})) + 1 = Fintype.card V := by
   classical
-  have hnot : ¬ EdgeConn G ∅ (G.ends e).fst (G.ends e).snd := by
-    rw [edgeConn_empty_iff]
-    exact hnl
-  have h1 := compCount_insert_of_not_conn G ∅ e hnot
+  have h1 := compCount_insert_of_not_conn G ∅ e (by grind)
   rw [insert_empty_eq, compCount_empty] at h1
   exact h1
 
@@ -687,17 +656,15 @@ theorem card_contractEdge_vertices [Fintype V] [DecidableEq V]
 theorem edgeRank_contractEdge [Fintype V] [DecidableEq V] [DecidableEq E]
     (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) (B : Finset {e' : E // e' ≠ e}) :
     edgeRank (contractEdge G e) B + 1 = edgeRank G (insert e (liftDelSet B)) := by
-  have hv := card_contractEdge_vertices G hnl
-  have hc := compCount_contractEdge G e B
-  have hle1 : compCount (contractEdge G e) B ≤ Fintype.card (Quotient (connSetoid G {e})) :=
-    compCount_le_card (contractEdge G e) B
-  unfold edgeRank
-  omega
+  have := card_contractEdge_vertices G hnl
+  grind
 
 /-- Endpoints of a self-loop are connected in every edge subset. -/
 theorem edgeConn_of_isLoop {G : EdgeGraph V E} {A : Finset E} {e : E} (h : IsLoop G e) :
     EdgeConn G A (G.ends e).fst (G.ends e).snd :=
   h ▸ Relation.EqvGen.refl _
+
+scoped grind_pattern edgeConn_of_isLoop => EdgeConn G A (G.ends e).fst (G.ends e).snd
 
 /-- Connectivity in a singleton edge set `{e}` identifies only the endpoints of `e`. -/
 theorem edgeConn_singleton_iff (G : EdgeGraph V E) (e : E) (a b : V) :
@@ -707,25 +674,20 @@ theorem edgeConn_singleton_iff (G : EdgeGraph V E) (e : E) (a b : V) :
   classical
   have h := edgeConn_insert_iff G ∅ e a b
   simp only [insert_empty_eq, edgeConn_empty_iff] at h
-  rw [h]
-  exact ⟨fun hx => by rcases hx with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto,
-    fun hx => by rcases hx with rfl | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> tauto⟩
+  grind
 
 /-- `liftDelSet` is injective. -/
 theorem liftDelSet_injective {e : E} :
     Function.Injective (liftDelSet (e := e)) := fun B₁ B₂ h => by
   ext ⟨x, hx⟩
-  have := Finset.ext_iff.mp h x
-  simpa [liftDelSet, hx] using this
+  simpa [liftDelSet, hx] using Finset.ext_iff.mp h x
 
 /-- `fun B => insert e (liftDelSet B)` is injective. -/
 theorem insert_liftDelSet_injective [DecidableEq E] {e : E} :
     Function.Injective (fun B : Finset {e' : E // e' ≠ e} => insert e (liftDelSet B)) :=
   fun B₁ B₂ h => by
     ext ⟨x, hx⟩
-    have := Finset.ext_iff.mp h x
-    simp only [mem_insert, liftDelSet, mem_map, Function.Embedding.coeFn_mk] at this
-    simpa [hx] using this
+    simpa [liftDelSet, hx] using Finset.ext_iff.mp h x
 
 /-- Filtering `A` into `{e' : E // e' ≠ e}` recovers `A` via `liftDelSet` when `e ∉ A`. -/
 theorem liftDelSet_filter_of_notMem [Fintype E] [DecidableEq E]
@@ -746,22 +708,23 @@ theorem insert_liftDelSet_filter_of_mem [Fintype E] [DecidableEq E]
     fun hx => if hxe : x = e then Or.inl hxe else Or.inr ⟨⟨x, hxe⟩, hx, rfl⟩⟩
 
 /-- Deleting a non-bridge preserves full graphic rank. -/
-theorem edgeRank_deleteEdge_univ_of_edgeConn [Fintype V] [DecidableEq V] [Fintype E]
-    [DecidableEq E] (G : EdgeGraph V E) {e : E}
+@[scoped grind =] theorem edgeRank_deleteEdge_univ_of_edgeConn [Fintype V] [DecidableEq V]
+    [Fintype E] [DecidableEq E] (G : EdgeGraph V E) {e : E}
     (hc : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd) :
     edgeRank (deleteEdge G e) univ = edgeRank G univ := by
-  rw [edgeRank_deleteEdge, liftDelSet_univ]
-  conv_rhs => rw [← insert_erase (mem_univ e), edgeRank_insert]
-  simp [hc]
+  have h := edgeRank_insert G (univ.erase e) e
+  rw [insert_erase (mem_univ e)] at h
+  grind
 
 /-- Deleting a bridge decreases full rank by `1`. -/
 theorem edgeRank_deleteEdge_univ_of_isBridge [Fintype V] [DecidableEq V] [Fintype E]
     [DecidableEq E] (G : EdgeGraph V E) {e : E} (hbr : IsBridge G e) :
     edgeRank G univ = edgeRank (deleteEdge G e) univ + 1 := by
-  rw [edgeRank_deleteEdge, liftDelSet_univ]
-  conv_lhs => rw [← insert_erase (mem_univ e), edgeRank_insert]
-  have hnot : ¬ EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd := hbr
-  simp [hnot]
+  have h := edgeRank_insert G (univ.erase e) e
+  rw [insert_erase (mem_univ e)] at h
+  grind
+
+scoped grind_pattern edgeRank_deleteEdge_univ_of_isBridge => edgeRank (deleteEdge G e) univ
 
 /-- If `e` is a bridge, no subset of `G \ e` connects its endpoints. -/
 theorem not_edgeConn_liftDelSet_of_isBridge [Fintype E] [DecidableEq E]
@@ -778,6 +741,8 @@ theorem edgeRank_contractEdge_univ [Fintype V] [DecidableEq V] [Fintype E] [Deci
     edgeRank (contractEdge G e) univ + 1 = edgeRank G univ := by
   have h1 := edgeRank_contractEdge G hnl (univ : Finset {e' : E // e' ≠ e})
   rwa [liftDelSet_univ, insert_erase (mem_univ e)] at h1
+
+scoped grind_pattern edgeRank_contractEdge_univ => edgeRank (contractEdge G e) univ
 
 end RankNullity
 

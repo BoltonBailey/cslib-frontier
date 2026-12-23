@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.ChromaticAndNBC
 import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Tactic.Ring
 
 /-!
 # Acyclic orientations and Stanley's chromatic reciprocity theorem
@@ -109,19 +107,21 @@ private theorem dirWalkSteps_to_fin_path {D : V → V → Bool} {k : ℕ} {a b :
     refine ⟨Fin.snoc f b, by simp [Fin.snoc, h0], by simp [Fin.snoc], fun i => ?_⟩
     induction i using Fin.lastCases with
     | last => simpa [Fin.snoc, hlast] using hwb
-    | cast j =>
-      rw [Fin.snoc_castSucc, ← Fin.castSucc_succ, Fin.snoc_castSucc]
-      exact hstep j
+    | cast j => simpa [Fin.snoc_castSucc, ← Fin.castSucc_succ] using hstep j
 
-private theorem dirWalkSteps_of_fin_path {D : V → V → Bool} {k : ℕ}
-    (f : Fin (k + 1) → V) (hstep : ∀ i : Fin k, D (f i.castSucc) (f i.succ) = true) :
-    DirWalkSteps D k (f 0) (f (Fin.last k)) := by
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    exact ⟨f (Fin.last k).castSucc,
-      ih (fun i => f i.castSucc) (fun i => hstep i.castSucc),
-      hstep (Fin.last k)⟩
+private theorem dirWalkSteps_slice {D : V → V → Bool} {k : ℕ}
+    (f : Fin (k + 1) → V) (hstep : ∀ i : Fin k, D (f i.castSucc) (f i.succ) = true)
+    {a b : ℕ} (hab : a ≤ b) (hb : b ≤ k) :
+    DirWalkSteps D (b - a) (f ⟨a, by omega⟩) (f ⟨b, by omega⟩) := by
+  induction b with
+  | zero =>
+    obtain rfl : a = 0 := by omega
+    rfl
+  | succ b ih =>
+    rcases eq_or_lt_of_le hab with rfl | hlt
+    · simp [DirWalkSteps]
+    · rw [show b + 1 - a = (b - a) + 1 by omega]
+      exact ⟨f ⟨b, by omega⟩, ih (by omega) (by omega), hstep ⟨b, by omega⟩⟩
 
 /-- On a finite vertex set, `TransGen` for `D` holds iff a directed walk of length in
 `[1, |V|]` exists. -/
@@ -148,21 +148,13 @@ private theorem transGen_bool_iff_exists_dirWalkSteps [Fintype V] (D : V → V �
         · exact this j i hij_ne.symm hfij.symm (lt_of_le_of_ne (not_lt.mp hij) hij_ne.symm)
         have : i.val < j.val := hij
         have : j.val < k := j.isLt
-        have hw1 : DirWalkSteps D i.val u (f i.castSucc) := by
-          let f1 : Fin (i.val + 1) → V := fun t => f ⟨t.val, by omega⟩
-          have hs1 := dirWalkSteps_of_fin_path f1 fun t => hstep ⟨t.val, by omega⟩
-          rwa [show f1 0 = u from h0,
-            show f1 (Fin.last i.val) = f i.castSucc from congrArg f (Fin.ext rfl)] at hs1
-        have hw2 : DirWalkSteps D (k - j.val) (f j.castSucc) v := by
-          let f2 : Fin (k - j.val + 1) → V := fun t => f ⟨j.val + t.val, by omega⟩
-          have hs2 := dirWalkSteps_of_fin_path f2 fun t => by
-            have hst := hstep ⟨j.val + t.val, by omega⟩
-            simpa [f2, Nat.add_assoc] using hst
-          have hf2_last : f2 (Fin.last (k - j.val)) = v :=
-            (congrArg f (Fin.ext (by simp only [Fin.val_last]; omega))).trans hlast
-          rwa [show f2 0 = f j.castSucc from congrArg f (Fin.ext (by simp)), hf2_last] at hs2
-        exact ih (i.val + (k - j.val)) (by omega) (by omega)
-          (dirWalkSteps_trans hw1 (hfij ▸ hw2))
+        have hw1 : DirWalkSteps D i.val u (f i.castSucc) :=
+          h0 ▸ dirWalkSteps_slice f hstep (a := 0) (b := i.val) (Nat.zero_le _) (by omega)
+        have hw2 : DirWalkSteps D (k - j.val) (f i.castSucc) v := by
+          have h2 := dirWalkSteps_slice f hstep (a := j.val) (b := k) (by omega) le_rfl
+          rwa [show f ⟨j.val, by omega⟩ = f i.castSucc from hfij.symm,
+            show f ⟨k, by omega⟩ = v from hlast] at h2
+        exact ih (i.val + (k - j.val)) (by omega) (by omega) (dirWalkSteps_trans hw1 hw2)
   · rintro ⟨k, hk, hwalk⟩
     have hk1 : 1 ≤ k := (mem_Icc.mp hk).1
     clear hk
@@ -393,8 +385,8 @@ private theorem card_stanleyCompatible_of_parallel [Fintype V] [DecidableEq V] [
     · subst hxe
       rcases hpar with ⟨f, hf, hpf⟩
       rcases hx with h | h
-      · exact ⟨f, hf, by simpa only [deleteEdge, h] using hpf⟩
-      · exact ⟨f, hf, (by simpa only [deleteEdge, h] using hpf : _ ∨ _).symm⟩
+      · exact ⟨f, hf, by simpa only [deleteEdge_ends, h] using hpf⟩
+      · exact ⟨f, hf, (by simpa only [deleteEdge_ends, h] using hpf : _ ∨ _).symm⟩
     · exact ⟨⟨x, hxe⟩, mem_univ _, hx⟩
   refine congrArg card (Finset.filter_congr fun ⟨D, c⟩ _ => ⟨fun hp =>
     ⟨⟨fun x => hp.acyclicOrient.orient_edge x.val,
@@ -515,13 +507,13 @@ private theorem card_stanleyCompatible_eq_del_add_extra [Fintype V] [DecidableEq
       · have hnot : ¬ (((G.ends x.val).1 = u ∧ (G.ends x.val).2 = v) ∨
             ((G.ends x.val).1 = v ∧ (G.ends x.val).2 = u)) := by
           rintro (⟨h1, h2⟩ | ⟨h1, h2⟩) <;>
-            exact hpar ⟨x, mem_univ x, by simp [deleteEdge, Prod.ext_iff, h1, h2, u, v]⟩
+            exact hpar ⟨x, mem_univ x, by simp [Prod.ext_iff, h1, h2, u, v]⟩
         exact (hao.orient_edge x.val).imp
-          (fun h => by simpa only [dropEdgeDir, deleteEdge, hnot, ↓reduceIte] using h)
+          (fun h => by simpa only [dropEdgeDir, deleteEdge_ends, hnot, ↓reduceIte] using h)
           (fun h => by
             have hnot' : ¬ (((G.ends x.val).2 = u ∧ (G.ends x.val).1 = v) ∨
                 ((G.ends x.val).2 = v ∧ (G.ends x.val).1 = u)) := by tauto
-            simpa only [dropEdgeDir, deleteEdge, hnot', ↓reduceIte] using h)
+            simpa only [dropEdgeDir, deleteEdge_ends, hnot', ↓reduceIte] using h)
       · obtain ⟨h', h1⟩ := hdrop_imp h
         obtain ⟨x, _, hx⟩ := hao.edge_adj a b h'
         refine ⟨⟨x, ?_⟩, mem_univ _, hx⟩
@@ -643,8 +635,8 @@ private theorem card_stanleyExtra_eq_contract [Fintype V] [DecidableEq V] [Finty
         ha ▸ hb ▸ hp_sc.monotone a b hab⟩⟩
     obtain ⟨a, b, rfl, rfl, hab⟩ := (hco _ _ _).mp h
     obtain ⟨x, _, hx⟩ := hao.edge_adj a b hab
-    exact ⟨x, mem_univ x, hx.imp (fun h1 => by simp [contractEdge, show G.ends x.val = _ from h1])
-      (fun h2 => by simp [contractEdge, show G.ends x.val = _ from h2])⟩
+    exact ⟨x, mem_univ x, hx.imp (fun h1 => by simp [show G.ends x.val = _ from h1])
+      (fun h2 => by simp [show G.ends x.val = _ from h2])⟩
   · intro p₁ hp₁ p₂ hp₂ heq
     obtain ⟨hD_eq, hc_eq⟩ := Prod.ext_iff.mp heq
     have himp {q₁ q₂} (hq₁ : q₁ ∈ stanleyExtra G e k) (hq₂ : q₂ ∈ stanleyExtra G e k)
@@ -686,14 +678,10 @@ private theorem card_stanleyExtra_eq_contract [Fintype V] [DecidableEq V] [Finty
     · simp only [toQ, hco]
       refine ⟨fun ⟨_, _, ha, hb, hab⟩ => ha ▸ hb ▸ (of_decide_eq_true hab).2, fun hq12 => ?_⟩
       rcases hao_q.edge_adj q₁ q₂ hq12 with ⟨x, _, h1 | h2⟩
-      · obtain ⟨hq1, hq2⟩ := Prod.ext_iff.mp h1
-        dsimp only [contractEdge] at hq1 hq2
-        exact ⟨_, _, hq1, hq2,
-          decide_eq_true ⟨⟨x, mem_univ x, .inl rfl⟩, hq1.symm ▸ hq2.symm ▸ hq12⟩⟩
-      · obtain ⟨hq2, hq1⟩ := Prod.ext_iff.mp h2
-        dsimp only [contractEdge] at hq1 hq2
-        exact ⟨_, _, hq1, hq2,
-          decide_eq_true ⟨⟨x, mem_univ x, .inr rfl⟩, hq1.symm ▸ hq2.symm ▸ hq12⟩⟩
+      · simp only [contractEdge_ends, Prod.mk.injEq] at h1
+        exact ⟨_, _, h1.1, h1.2, decide_eq_true ⟨⟨x, mem_univ x, .inl rfl⟩, h1.1 ▸ h1.2 ▸ hq12⟩⟩
+      · simp only [contractEdge_ends, Prod.mk.injEq] at h2
+        exact ⟨_, _, h2.2, h2.1, decide_eq_true ⟨⟨x, mem_univ x, .inr rfl⟩, h2.1 ▸ h2.2 ▸ hq12⟩⟩
 
 end StanleyReciprocity
 
@@ -715,15 +703,13 @@ theorem stanley_chromatic_reciprocity [Fintype V] [DecidableEq V] [Fintype E]
   | zero =>
     intro W F _ _ _ _ hcard G
     have : IsEmpty F := Fintype.card_eq_zero_iff.mp hcard
-    have huniv : (univ : Finset (Finset F)) = {∅} := by ext A; simp [eq_empty_of_isEmpty]
-    rw [chromPoly, huniv, Finset.sum_singleton, card_empty, compCount_empty, pow_zero, one_mul,
-      Polynomial.eval_pow, Polynomial.eval_X, ← mul_pow, neg_mul_neg, one_mul,
-      card_stanleyCompatible_of_isEmpty G k]
+    rw [chromPoly_of_isEmpty, Polynomial.eval_pow, Polynomial.eval_X, ← mul_pow, neg_mul_neg,
+      one_mul, card_stanleyCompatible_of_isEmpty G k]
     norm_cast
   | succ n ih =>
     intro W F _ _ _ _ hcard G
     obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by have := card_subtype_ne e; omega
+    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by grind [card_subtype_ne e]
     by_cases hloop : IsLoop G e
     · rw [chromPoly_of_isLoop G hloop, Polynomial.eval_zero, mul_zero,
         card_stanleyCompatible_of_isLoop G hloop k, Nat.cast_zero]
@@ -760,10 +746,7 @@ theorem card_acyclicOrientations_eq_chromPoly_neg_one_and_tutte
     simpa using (stanley_chromatic_reciprocity G (k := 1)).symm
   refine ⟨hAO_chi, ?_⟩
   rw [hAO_chi, (eval_chromPoly_nat_and_tutte G 0 (-1)).2]
-  have hexp : Fintype.card V + edgeRank G univ + compCount G univ = 2 * Fintype.card V := by
-    have := compCount_le_card G univ
-    unfold edgeRank
-    omega
+  have hexp : Fintype.card V + edgeRank G univ + compCount G univ = 2 * Fintype.card V := by grind
   rw [show (1 : ℤ) - (-1) = 2 by decide, ← mul_assoc, ← mul_assoc, ← pow_add, ← pow_add,
     hexp, pow_mul, show (-1 : ℤ) ^ 2 = 1 by decide, one_pow, one_mul]
 

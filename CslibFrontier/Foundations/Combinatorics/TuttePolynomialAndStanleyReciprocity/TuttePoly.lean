@@ -87,76 +87,12 @@ variable {V V₁ V₂ E E₁ E₂ : Type u}
     (MvPolynomial.X 0 - 1) ^ (edgeRank G univ - edgeRank G A) *
       (MvPolynomial.X 1 - 1) ^ (edgeNullity G A)
 
-private theorem edgeNullity_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
-    edgeNullity G ∅ = 0 := by
-  classical
-  rw [edgeNullity, card_empty, edgeRank_empty]
-
-private theorem edgeNullity_insert [Fintype V] [DecidableEq V] [DecidableEq E]
-    (G : EdgeGraph V E) (A : Finset E) {e : E} (he : e ∉ A) :
-    edgeNullity G (insert e A) =
-      if EdgeConn G A (G.ends e).fst (G.ends e).snd then edgeNullity G A + 1
-      else edgeNullity G A := by
-  have hle : edgeRank G A ≤ A.card := edgeRank_le_card G A
-  unfold edgeNullity
-  rw [card_insert_of_notMem he, edgeRank_insert]
-  split_ifs <;> omega
-
-private theorem edgeNullity_deleteEdge [Fintype V] [DecidableEq V]
-    (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
-    edgeNullity (deleteEdge G e) B = edgeNullity G (liftDelSet B) := by
-  classical
-  rw [edgeNullity, edgeNullity, card_liftDelSet, edgeRank_deleteEdge]
-
-private theorem edgeNullity_contractEdge [Fintype V] [DecidableEq V] [DecidableEq E]
-    (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) (B : Finset {e' : E // e' ≠ e}) :
-    edgeNullity (contractEdge G e) B = edgeNullity G (insert e (liftDelSet B)) := by
-  have hr := edgeRank_contractEdge G hnl B
-  have hcard : (insert e (liftDelSet B)).card = B.card + 1 := by
-    rw [card_insert_of_notMem (not_mem_liftDelSet B), card_liftDelSet]
-  unfold edgeNullity
-  omega
-
-private theorem edgeNullity_deleteEdge_univ_of_edgeConn [Fintype V] [DecidableEq V] [Fintype E]
-    [DecidableEq E] (G : EdgeGraph V E) {e : E}
-    (hc : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd) :
-    edgeNullity (deleteEdge G e) univ + 1 = edgeNullity G univ := by
-  rw [edgeNullity_deleteEdge, liftDelSet_univ]
-  conv_rhs =>
-    rw [← insert_erase (mem_univ e), edgeNullity_insert G (univ.erase e) (notMem_erase e univ)]
-  simp [hc]
-
-private theorem edgeNullity_deleteEdge_univ_of_isBridge [Fintype V] [DecidableEq V] [Fintype E]
-    [DecidableEq E] (G : EdgeGraph V E) {e : E} (hbr : IsBridge G e) :
-    edgeNullity G univ = edgeNullity (deleteEdge G e) univ := by
-  rw [edgeNullity_deleteEdge, liftDelSet_univ]
-  conv_lhs =>
-    rw [← insert_erase (mem_univ e), edgeNullity_insert G (univ.erase e) (notMem_erase e univ)]
-  have hnot : ¬ EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd := hbr
-  simp [hnot]
-
-private theorem edgeNullity_contractEdge_univ [Fintype V] [DecidableEq V] [Fintype E]
-    [DecidableEq E] (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) :
-    edgeNullity (contractEdge G e) univ = edgeNullity G univ := by
-  have h1 := edgeNullity_contractEdge G hnl (univ : Finset {e' : E // e' ≠ e})
-  rwa [liftDelSet_univ, insert_erase (mem_univ e)] at h1
-
 private theorem sum_finset_split_edge [Fintype E] [DecidableEq E] {M : Type*} [AddCommMonoid M]
     (e : E) (f : Finset E → M) :
     ∑ A : Finset E, f A =
       ∑ B : Finset {e' : E // e' ≠ e}, (f (liftDelSet B) + f (insert e (liftDelSet B))) := by
-  rw [Finset.sum_add_distrib]
-  have hpart : (univ : Finset (Finset E)) =
-      univ.filter (fun A => e ∉ A) ∪ univ.filter (fun A => e ∈ A) := by
-    ext A
-    simp only [mem_univ, mem_union, mem_filter, true_and, true_iff]
-    exact (em (e ∈ A)).symm
-  have hdisj : Disjoint (univ.filter fun A : Finset E => e ∉ A)
-      (univ.filter fun A : Finset E => e ∈ A) := by
-    rw [Finset.disjoint_left]
-    intro A h1 h2
-    exact (mem_filter.mp h1).right (mem_filter.mp h2).right
-  conv_lhs => rw [hpart, Finset.sum_union hdisj]
+  rw [← Finset.sum_filter_add_sum_filter_not univ (fun A : Finset E => e ∈ A), add_comm,
+    Finset.sum_add_distrib]
   congr 1
   · refine (Finset.sum_bij (fun (B : Finset {e' : E // e' ≠ e}) _ => liftDelSet B)
       (fun B _ => mem_filter.mpr ⟨mem_univ _, not_mem_liftDelSet B⟩)
@@ -171,32 +107,86 @@ private theorem sum_finset_split_edge [Fintype E] [DecidableEq E] {M : Type*} [A
         insert_liftDelSet_filter_of_mem (mem_filter.mp hA).right⟩)
       (fun _ _ => rfl)).symm
 
+attribute [scoped grind =] edgeNullity
+
+/-- The empty edge set has nullity `0`. -/
+@[simp, scoped grind =] theorem edgeNullity_empty [Fintype V] [DecidableEq V] (G : EdgeGraph V E) :
+    edgeNullity G ∅ = 0 := by
+  classical
+  grind
+
 /-- An edgeless multigraph has Tutte polynomial `1`. -/
-theorem tuttePoly_of_isEmpty [Fintype V] [DecidableEq V] [Fintype E]
+@[simp, scoped grind =] theorem tuttePoly_of_isEmpty [Fintype V] [DecidableEq V] [Fintype E]
     [IsEmpty E] (G : EdgeGraph V E) :
     tuttePoly G = 1 := by
   classical
-  unfold tuttePoly
-  have huniv : (univ : Finset (Finset E)) = {∅} := by
-    ext A
-    simp [eq_empty_of_isEmpty]
-  rw [huniv, Finset.sum_singleton, eq_empty_of_isEmpty (univ : Finset E),
-    Nat.sub_self, edgeNullity_empty, pow_zero, pow_zero, mul_one]
+  let : Unique (Finset E) := ⟨⟨∅⟩, eq_empty_of_isEmpty⟩
+  rw [tuttePoly, Fintype.sum_unique]
+  simp [eq_empty_of_isEmpty]
+
+/-- Nullity update when inserting a fresh edge `e ∉ A`. -/
+theorem edgeNullity_insert [Fintype V] [DecidableEq V] [DecidableEq E]
+    (G : EdgeGraph V E) (A : Finset E) {e : E} (he : e ∉ A) :
+    edgeNullity G (insert e A) =
+      if EdgeConn G A (G.ends e).fst (G.ends e).snd then edgeNullity G A + 1
+      else edgeNullity G A := by
+  have := card_insert_of_notMem he
+  split_ifs <;> grind
+
+/-- Nullity in `deleteEdge G e` equals nullity in `G` on `liftDelSet B`. -/
+@[simp, scoped grind =] theorem edgeNullity_deleteEdge [Fintype V] [DecidableEq V]
+    (G : EdgeGraph V E) (e : E) (B : Finset {e' : E // e' ≠ e}) :
+    edgeNullity (deleteEdge G e) B = edgeNullity G (liftDelSet B) := by
+  classical
+  grind
+
+/-- Nullity in `contractEdge G e` equals nullity in `G` on `insert e (liftDelSet B)`. -/
+theorem edgeNullity_contractEdge [Fintype V] [DecidableEq V] [DecidableEq E]
+    (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) (B : Finset {e' : E // e' ≠ e}) :
+    edgeNullity (contractEdge G e) B = edgeNullity G (insert e (liftDelSet B)) := by
+  have := edgeRank_contractEdge G hnl B
+  have := card_insert_of_notMem (not_mem_liftDelSet B)
+  grind
+
+/-- Deleting a non-bridge decreases full nullity by `1`. -/
+theorem edgeNullity_deleteEdge_univ_of_edgeConn [Fintype V] [DecidableEq V] [Fintype E]
+    [DecidableEq E] (G : EdgeGraph V E) {e : E}
+    (hc : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd) :
+    edgeNullity (deleteEdge G e) univ + 1 = edgeNullity G univ := by
+  have h := edgeNullity_insert G (univ.erase e) (notMem_erase e univ)
+  rw [insert_erase (mem_univ e)] at h
+  grind
+
+scoped grind_pattern edgeNullity_deleteEdge_univ_of_edgeConn => edgeNullity (deleteEdge G e) univ
+
+/-- Deleting a bridge preserves full nullity. -/
+theorem edgeNullity_deleteEdge_univ_of_isBridge [Fintype V] [DecidableEq V]
+    [Fintype E] [DecidableEq E] (G : EdgeGraph V E) {e : E} (hbr : IsBridge G e) :
+    edgeNullity G univ = edgeNullity (deleteEdge G e) univ := by
+  have h := edgeNullity_insert G (univ.erase e) (notMem_erase e univ)
+  rw [insert_erase (mem_univ e)] at h
+  grind
+
+scoped grind_pattern edgeNullity_deleteEdge_univ_of_isBridge => edgeNullity (deleteEdge G e) univ
+
+/-- Contracting a non-loop edge preserves full nullity. -/
+@[scoped grind =] theorem edgeNullity_contractEdge_univ [Fintype V] [DecidableEq V] [Fintype E]
+    [DecidableEq E] (G : EdgeGraph V E) {e : E} (hnl : ¬ IsLoop G e) :
+    edgeNullity (contractEdge G e) univ = edgeNullity G univ := by
+  have h := edgeNullity_contractEdge G hnl (univ : Finset {e' : E // e' ≠ e})
+  rwa [liftDelSet_univ, insert_erase (mem_univ e)] at h
 
 /-- A loop multiplies the Tutte polynomial by `Y`. -/
 theorem tuttePoly_of_isLoop [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E]
     (G : EdgeGraph V E) {e : E} (he : IsLoop G e) :
     tuttePoly G = MvPolynomial.X 1 * tuttePoly (deleteEdge G e) := by
-  have hruniv : edgeRank G univ = edgeRank (deleteEdge G e) univ :=
-    (edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop he)).symm
-  unfold tuttePoly
-  rw [sum_finset_split_edge e, Finset.mul_sum]
+  have hruniv := edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop he)
+  rw [tuttePoly, tuttePoly, sum_finset_split_edge e, Finset.mul_sum]
   refine Finset.sum_congr rfl fun B _ => ?_
-  have hconn : EdgeConn G (liftDelSet B) (G.ends e).fst (G.ends e).snd :=
-    edgeConn_of_isLoop he
+  have hconn : EdgeConn G (liftDelSet B) (G.ends e).fst (G.ends e).snd := edgeConn_of_isLoop he
   rw [edgeRank_insert, edgeNullity_insert G (liftDelSet B) (not_mem_liftDelSet B)]
-  simp only [hconn, ↓reduceIte, hruniv]
-  rw [← edgeRank_deleteEdge G e B, ← edgeNullity_deleteEdge G e B, pow_succ]
+  simp only [hconn, ↓reduceIte, ← hruniv, ← edgeRank_deleteEdge G e B,
+    ← edgeNullity_deleteEdge G e B, pow_succ]
   ring
 
 /-- A bridge multiplies the Tutte polynomial by `X`. -/
@@ -204,20 +194,17 @@ theorem tuttePoly_of_isBridge [Fintype V] [DecidableEq V] [Fintype E] [Decidable
     (G : EdgeGraph V E) {e : E} (he : IsBridge G e) :
     tuttePoly G = MvPolynomial.X 0 * tuttePoly (deleteEdge G e) := by
   have hruniv := edgeRank_deleteEdge_univ_of_isBridge G he
-  unfold tuttePoly
-  rw [sum_finset_split_edge e, Finset.mul_sum]
+  rw [tuttePoly, tuttePoly, sum_finset_split_edge e, Finset.mul_sum]
   refine Finset.sum_congr rfl fun B _ => ?_
   have hnot := not_edgeConn_liftDelSet_of_isBridge G he B
-  have hrle : edgeRank (deleteEdge G e) B ≤ edgeRank (deleteEdge G e) univ :=
-    edgeRank_mono (deleteEdge G e) (subset_univ B)
-  rw [edgeRank_insert, edgeNullity_insert G (liftDelSet B) (not_mem_liftDelSet B)]
-  simp only [hnot, ↓reduceIte, hruniv]
-  rw [← edgeRank_deleteEdge G e B, ← edgeNullity_deleteEdge G e B]
-  have hsub1 : edgeRank (deleteEdge G e) univ + 1 - edgeRank (deleteEdge G e) B =
-      (edgeRank (deleteEdge G e) univ - edgeRank (deleteEdge G e) B) + 1 := by omega
-  have hsub2 : edgeRank (deleteEdge G e) univ + 1 - (edgeRank (deleteEdge G e) B + 1) =
-      edgeRank (deleteEdge G e) univ - edgeRank (deleteEdge G e) B := by omega
-  rw [hsub1, hsub2, pow_succ]
+  have hr1 : edgeRank G univ - edgeRank G (liftDelSet B) =
+      (edgeRank (deleteEdge G e) univ - edgeRank (deleteEdge G e) B) + 1 := by grind
+  have hr2 : edgeRank G univ - edgeRank G (insert e (liftDelSet B)) =
+      edgeRank (deleteEdge G e) univ - edgeRank (deleteEdge G e) B := by grind
+  have hn2 : edgeNullity G (insert e (liftDelSet B)) = edgeNullity (deleteEdge G e) B := by
+    rw [edgeNullity_insert G (liftDelSet B) (not_mem_liftDelSet B)]
+    simp [hnot]
+  rw [hr1, hr2, hn2, ← edgeNullity_deleteEdge G e B, pow_succ]
   ring
 
 /-- Deletion–contraction recurrence `T_G = T_{G \ e} + T_{G / e}` for every ordinary edge `e`. -/
@@ -225,18 +212,15 @@ theorem tuttePoly_of_isOrdinary [Fintype V] [DecidableEq V] [Fintype E] [Decidab
     (G : EdgeGraph V E) {e : E} (he : IsOrdinary G e) :
     tuttePoly G = tuttePoly (deleteEdge G e) + tuttePoly (contractEdge G e) := by
   have hr_del := edgeRank_deleteEdge_univ_of_edgeConn G (by_contra he.not_bridge)
-  have hr_con := edgeRank_contractEdge_univ G he.not_loop
-  unfold tuttePoly
-  rw [sum_finset_split_edge e, Finset.sum_add_distrib]
-  congr 1
-  · refine Finset.sum_congr rfl fun B _ => ?_
-    rw [hr_del, edgeRank_deleteEdge, edgeNullity_deleteEdge]
-  · refine Finset.sum_congr rfl fun B _ => ?_
-    have hrB := edgeRank_contractEdge G he.not_loop B
-    have hnB := edgeNullity_contractEdge G he.not_loop B
-    have hsub : edgeRank G univ - edgeRank G (insert e (liftDelSet B)) =
-        edgeRank (contractEdge G e) univ - edgeRank (contractEdge G e) B := by omega
-    rw [hsub, hnB]
+  rw [tuttePoly, tuttePoly, tuttePoly, sum_finset_split_edge e, Finset.sum_add_distrib]
+  congr 1 <;> refine Finset.sum_congr rfl fun B _ => ?_
+  · simp [hr_del]
+  · have hsub : edgeRank G univ - edgeRank G (insert e (liftDelSet B)) =
+        edgeRank (contractEdge G e) univ - edgeRank (contractEdge G e) B := by
+      have := edgeRank_contractEdge G he.not_loop B
+      have := edgeRank_contractEdge_univ G he.not_loop
+      omega
+    rw [hsub, edgeNullity_contractEdge G he.not_loop B]
 
 /-! ### Disjoint Union Multiplicativity and Orientation Invariance -/
 
@@ -263,66 +247,56 @@ private theorem edgeConn_edgeDisjointUnion_iff [Fintype E₁] [Fintype E₂]
       | Sum.inr a, Sum.inr b => EdgeConn G₂ A₂ a b
       | _, _ => False := by
   let A := splitUnionEdges.symm (A₁, A₂)
-  let R : V₁ ⊕ V₂ → V₁ ⊕ V₂ → Prop
-    | Sum.inl a, Sum.inl b => EdgeConn G₁ A₁ a b
-    | Sum.inr a, Sum.inr b => EdgeConn G₂ A₂ a b
-    | _, _ => False
-  have : IsEquiv (V₁ ⊕ V₂) R :=
-    { refl := fun a => by cases a <;> exact Relation.EqvGen.refl _
-      symm := fun a b h => by
-        cases a <;> cases b
-        · exact Relation.EqvGen.symm _ _ h
-        · exact h
-        · exact h
-        · exact Relation.EqvGen.symm _ _ h
-      trans := fun a b c h1 h2 => by
-        cases a <;> cases b <;> cases c <;> try exact False.elim h1
-        · exact Relation.EqvGen.trans _ _ _ h1 h2
-        · exact False.elim h2
-        · exact False.elim h2
-        · exact Relation.EqvGen.trans _ _ _ h1 h2 }
+  let φ : V₁ ⊕ V₂ → Quotient (connSetoid G₁ A₁) ⊕ Quotient (connSetoid G₂ A₂) :=
+    Sum.map (Quotient.mk _) (Quotient.mk _)
+  have hφ_iff : ∀ u v, φ u = φ v ↔ match u, v with
+      | Sum.inl a, Sum.inl b => EdgeConn G₁ A₁ a b
+      | Sum.inr a, Sum.inr b => EdgeConn G₂ A₂ a b
+      | _, _ => False := by
+    rintro (a | a) (b | b) <;> simp [φ, Quotient.eq, connSetoid]
   constructor
-  · refine Relation.eqvGen_le (r := EdgeAdj (edgeDisjointUnion G₁ G₂) A) (r' := R) ?_ x y
-    rintro a b ⟨e, he, hends⟩
-    rcases e with e₁ | e₂
+  · intro h
+    rw [← hφ_iff]
+    refine Relation.eqvGen_le (r := EdgeAdj (edgeDisjointUnion G₁ G₂) A)
+      (r' := fun u v => φ u = φ v) ?_ x y h
+    rintro a b ⟨e₁ | e₂, he, h | h⟩
     · have he₁ : e₁ ∈ A₁ := by simpa [A, splitUnionEdges] using he
-      rcases a with a₁ | a₂ <;> rcases b with b₁ | b₂ <;>
-        rcases hends with h | h <;> simp [edgeDisjointUnion] at h
-      · exact Relation.EqvGen.rel a₁ b₁ ⟨e₁, he₁, Or.inl (Prod.ext h.left h.right)⟩
-      · exact Relation.EqvGen.rel a₁ b₁ ⟨e₁, he₁, Or.inr (Prod.ext h.left h.right)⟩
+      simp only [edgeDisjointUnion_ends_inl, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact congrArg Sum.inl (Quotient.sound (edgeConn_of_mem he₁))
+    · have he₁ : e₁ ∈ A₁ := by simpa [A, splitUnionEdges] using he
+      simp only [edgeDisjointUnion_ends_inl, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact congrArg Sum.inl (Quotient.sound (edgeConn_of_mem he₁)).symm
     · have he₂ : e₂ ∈ A₂ := by simpa [A, splitUnionEdges] using he
-      rcases a with a₁ | a₂ <;> rcases b with b₁ | b₂ <;>
-        rcases hends with h | h <;> simp [edgeDisjointUnion] at h
-      · exact Relation.EqvGen.rel a₂ b₂ ⟨e₂, he₂, Or.inl (Prod.ext h.left h.right)⟩
-      · exact Relation.EqvGen.rel a₂ b₂ ⟨e₂, he₂, Or.inr (Prod.ext h.left h.right)⟩
-  · have hlift_conn : ∀ {W F : Type u} (H : EdgeGraph W F) (B : Finset F)
+      simp only [edgeDisjointUnion_ends_inr, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact congrArg Sum.inr (Quotient.sound (edgeConn_of_mem he₂))
+    · have he₂ : e₂ ∈ A₂ := by simpa [A, splitUnionEdges] using he
+      simp only [edgeDisjointUnion_ends_inr, Prod.mk.injEq] at h
+      rcases h with ⟨rfl, rfl⟩
+      exact congrArg Sum.inr (Quotient.sound (edgeConn_of_mem he₂)).symm
+  · have hlift : ∀ {W F : Type u} (H : EdgeGraph W F) (B : Finset F)
         (iV : W → V₁ ⊕ V₂) (iE : F → E₁ ⊕ E₂),
         (∀ e ∈ B, iE e ∈ A) →
         (∀ e, (edgeDisjointUnion G₁ G₂).ends (iE e) = (iV (H.ends e).fst, iV (H.ends e).snd)) →
         ∀ u v, EdgeConn H B u v → EdgeConn (edgeDisjointUnion G₁ G₂) A (iV u) (iV v) := by
-      intro W F H B iV iE hmem hends u v
-      let r' : W → W → Prop := fun a b => EdgeConn (edgeDisjointUnion G₁ G₂) A (iV a) (iV b)
-      have : IsEquiv W r' :=
-        { refl := fun _ => Relation.EqvGen.refl _
-          symm := fun _ _ h => Relation.EqvGen.symm _ _ h
-          trans := fun _ _ _ h1 h2 => Relation.EqvGen.trans _ _ _ h1 h2 }
-      refine Relation.eqvGen_le (r := EdgeAdj H B) (r' := r') ?_ u v
-      rintro a b ⟨e, he, h1 | h2⟩
-      · exact Relation.EqvGen.rel _ _ ⟨iE e, hmem e he, Or.inl (by rw [hends e, h1])⟩
-      · exact Relation.EqvGen.rel _ _ ⟨iE e, hmem e he, Or.inr (by rw [hends e, h2])⟩
-    cases x with
-    | inl a =>
-      cases y with
-      | inl b =>
-        exact hlift_conn G₁ A₁ Sum.inl Sum.inl
-          (fun e he => by simp [A, splitUnionEdges, he]) (fun _ => rfl) a b
-      | inr _ => exact False.elim
-    | inr a =>
-      cases y with
-      | inl _ => exact False.elim
-      | inr b =>
-        exact hlift_conn G₂ A₂ Sum.inr Sum.inr
-          (fun e he => by simp [A, splitUnionEdges, he]) (fun _ => rfl) a b
+      intro W F H B iV iE hmem hends u v h
+      induction h with
+      | rel a b hab =>
+        rcases hab with ⟨e, he, h1 | h2⟩
+        · exact Relation.EqvGen.rel _ _ ⟨iE e, hmem e he, Or.inl (by rw [hends e, h1])⟩
+        · exact Relation.EqvGen.rel _ _ ⟨iE e, hmem e he, Or.inr (by rw [hends e, h2])⟩
+      | refl _ => exact Relation.EqvGen.refl _
+      | symm _ _ _ ih => exact Relation.EqvGen.symm _ _ ih
+      | trans _ _ _ _ _ ih1 ih2 => exact Relation.EqvGen.trans _ _ _ ih1 ih2
+    cases x <;> cases y
+    · exact hlift G₁ A₁ Sum.inl Sum.inl (fun _ he => by simp [A, splitUnionEdges, he])
+        (fun _ => by simp [edgeDisjointUnion]) _ _
+    · exact False.elim
+    · exact False.elim
+    · exact hlift G₂ A₂ Sum.inr Sum.inr (fun _ he => by simp [A, splitUnionEdges, he])
+        (fun _ => rfl) _ _
 
 private theorem compCount_edgeDisjointUnion [Fintype V₁] [DecidableEq V₁] [Fintype E₁]
     [DecidableEq E₁] [Fintype V₂] [DecidableEq V₂] [Fintype E₂] [DecidableEq E₂]
@@ -330,23 +304,19 @@ private theorem compCount_edgeDisjointUnion [Fintype V₁] [DecidableEq V₁] [F
     compCount (edgeDisjointUnion G₁ G₂) (splitUnionEdges.symm (A₁, A₂)) =
       compCount G₁ A₁ + compCount G₂ A₂ := by
   have hconn := edgeConn_edgeDisjointUnion_iff G₁ G₂ A₁ A₂
-  unfold compCount
+  change Fintype.card _ = Fintype.card _ + Fintype.card _
   rw [← Fintype.card_sum]
   refine Fintype.card_congr
-    { toFun := Quotient.lift
-        (fun x => match x with
-          | Sum.inl a => Sum.inl (Quotient.mk (connSetoid G₁ A₁) a)
-          | Sum.inr b => Sum.inr (Quotient.mk (connSetoid G₂ A₂) b))
-        fun x y h => by
-          have h' := (hconn x y).mp h
-          cases x <;> cases y <;> simp only at h'
-          · exact congrArg Sum.inl (Quotient.sound h')
-          · exact congrArg Sum.inr (Quotient.sound h')
-      invFun := fun s => match s with
-        | Sum.inl q₁ => Quotient.lift (fun a => Quotient.mk _ (Sum.inl a))
-            (fun a b h => Quotient.sound ((hconn (Sum.inl a) (Sum.inl b)).mpr h)) q₁
-        | Sum.inr q₂ => Quotient.lift (fun a => Quotient.mk _ (Sum.inr a))
-            (fun a b h => Quotient.sound ((hconn (Sum.inr a) (Sum.inr b)).mpr h)) q₂
+    { toFun := Quotient.lift (Sum.map (Quotient.mk _) (Quotient.mk _)) fun x y h => by
+        have h' := (hconn x y).mp h
+        cases x <;> cases y <;> simp only at h'
+        · exact congrArg Sum.inl (Quotient.sound h')
+        · exact congrArg Sum.inr (Quotient.sound h')
+      invFun := Sum.elim
+        (Quotient.lift (fun a => Quotient.mk _ (Sum.inl a))
+          fun a b h => Quotient.sound ((hconn (Sum.inl a) (Sum.inl b)).mpr h))
+        (Quotient.lift (fun a => Quotient.mk _ (Sum.inr a))
+          fun a b h => Quotient.sound ((hconn (Sum.inr a) (Sum.inr b)).mpr h))
       left_inv := fun q => Quotient.inductionOn q fun x => by cases x <;> rfl
       right_inv := fun s => by
         cases s with
@@ -359,58 +329,41 @@ theorem tuttePoly_edgeDisjointUnion [Fintype V₁] [DecidableEq V₁] [Fintype E
     (G₁ : EdgeGraph V₁ E₁) (G₂ : EdgeGraph V₂ E₂) :
     tuttePoly (edgeDisjointUnion G₁ G₂) = tuttePoly G₁ * tuttePoly G₂ := by
   classical
-  have hrank : ∀ (A₁ : Finset E₁) (A₂ : Finset E₂),
+  have hrank (A₁ : Finset E₁) (A₂ : Finset E₂) :
       edgeRank (edgeDisjointUnion G₁ G₂) (splitUnionEdges.symm (A₁, A₂)) =
         edgeRank G₁ A₁ + edgeRank G₂ A₂ := by
-    intro A₁ A₂
-    have h1 := compCount_le_card G₁ A₁
-    have h2 := compCount_le_card G₂ A₂
-    unfold edgeRank
-    rw [Fintype.card_sum, compCount_edgeDisjointUnion G₁ G₂ A₁ A₂]
-    omega
-  have hcardA : ∀ (A₁ : Finset E₁) (A₂ : Finset E₂),
+    have := compCount_edgeDisjointUnion G₁ G₂ A₁ A₂
+    have := Fintype.card_sum (α := V₁) (β := V₂)
+    grind
+  have hcardA (A₁ : Finset E₁) (A₂ : Finset E₂) :
       (splitUnionEdges.symm (A₁, A₂)).card = A₁.card + A₂.card := by
-    intro A₁ A₂
-    dsimp only [splitUnionEdges, Equiv.coe_fn_symm_mk]
-    rw [card_union_of_disjoint]
-    · simp
-    · rw [Finset.disjoint_left]
+    have hdisj : Disjoint (A₁.map ⟨Sum.inl, Sum.inl_injective⟩)
+        (A₂.map ⟨Sum.inr, Sum.inr_injective⟩) := by
+      rw [Finset.disjoint_left]
       intro e h1 h2
       rcases mem_map.mp h1 with ⟨_, _, rfl⟩
-      rcases mem_map.mp h2 with ⟨_, _, heq⟩
-      cases heq
-  have hnull : ∀ (A₁ : Finset E₁) (A₂ : Finset E₂),
+      rcases mem_map.mp h2 with ⟨_, _, h⟩
+      cases h
+    simpa [splitUnionEdges] using card_union_of_disjoint hdisj
+  have hnull (A₁ : Finset E₁) (A₂ : Finset E₂) :
       edgeNullity (edgeDisjointUnion G₁ G₂) (splitUnionEdges.symm (A₁, A₂)) =
         edgeNullity G₁ A₁ + edgeNullity G₂ A₂ := by
-    intro A₁ A₂
-    have hr1 := edgeRank_le_card G₁ A₁
-    have hr2 := edgeRank_le_card G₂ A₂
-    unfold edgeNullity
-    rw [hcardA, hrank]
-    omega
+    have := hcardA A₁ A₂
+    have := hrank A₁ A₂
+    grind
   have huniv_eq : splitUnionEdges.symm (univ, univ) = (univ : Finset (E₁ ⊕ E₂)) := by
     ext e
     cases e <;> simp [splitUnionEdges]
-  -- Reindex the corank–nullity sum along `splitUnionEdges` and factor each term.
-  unfold tuttePoly
-  rw [Finset.sum_mul_sum, ← Fintype.sum_prod_type']
+  rw [tuttePoly, tuttePoly, tuttePoly, Finset.sum_mul_sum, ← Fintype.sum_prod_type']
   refine Fintype.sum_equiv splitUnionEdges _ _ fun A => ?_
-  have hA : splitUnionEdges.symm (splitUnionEdges A) = A := splitUnionEdges.symm_apply_apply A
+  have hA := splitUnionEdges.symm_apply_apply A
   set A₁ := (splitUnionEdges A).fst
   set A₂ := (splitUnionEdges A).snd
-  have hrA : edgeRank (edgeDisjointUnion G₁ G₂) A = edgeRank G₁ A₁ + edgeRank G₂ A₂ := by
-    conv_lhs => rw [← hA]
-    exact hrank A₁ A₂
-  have hrU : edgeRank (edgeDisjointUnion G₁ G₂) univ = edgeRank G₁ univ + edgeRank G₂ univ := by
-    rw [← huniv_eq]
-    exact hrank univ univ
-  have hnA : edgeNullity (edgeDisjointUnion G₁ G₂) A = edgeNullity G₁ A₁ + edgeNullity G₂ A₂ := by
-    conv_lhs => rw [← hA]
-    exact hnull A₁ A₂
-  have hle1 : edgeRank G₁ A₁ ≤ edgeRank G₁ univ := edgeRank_mono G₁ (subset_univ A₁)
-  have hle2 : edgeRank G₂ A₂ ≤ edgeRank G₂ univ := edgeRank_mono G₂ (subset_univ A₂)
+  have hrA := hA ▸ hrank A₁ A₂
+  have hrU := huniv_eq ▸ hrank univ univ
+  have hnA := hA ▸ hnull A₁ A₂
   have hsub : edgeRank (edgeDisjointUnion G₁ G₂) univ - edgeRank (edgeDisjointUnion G₁ G₂) A =
-      (edgeRank G₁ univ - edgeRank G₁ A₁) + (edgeRank G₂ univ - edgeRank G₂ A₂) := by omega
+      (edgeRank G₁ univ - edgeRank G₁ A₁) + (edgeRank G₂ univ - edgeRank G₂ A₂) := by grind
   rw [hsub, hnA, pow_add, pow_add]
   ring
 
@@ -421,65 +374,79 @@ theorem tuttePoly_flipOrient [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) (s : E → Bool) :
     tuttePoly (flipOrient G s) = tuttePoly G := by
   classical
-  have hadj : ∀ A u v, EdgeAdj (flipOrient G s) A u v ↔ EdgeAdj G A u v := fun A u v => by
-    simp only [EdgeAdj, flipOrient]
+  have hadj (A : Finset E) (u v : V) : EdgeAdj (flipOrient G s) A u v ↔ EdgeAdj G A u v := by
+    simp only [EdgeAdj, flipOrient_ends]
     refine exists_congr fun e => and_congr_right fun _ => ?_
     cases s e
     · simp
     · simp only [↓reduceIte, Prod.ext_iff]
       tauto
-  have hconn : ∀ A u v, EdgeConn (flipOrient G s) A u v ↔ EdgeConn G A u v := fun A u v =>
+  have hconn (A : Finset E) (u v : V) : EdgeConn (flipOrient G s) A u v ↔ EdgeConn G A u v :=
     ⟨Relation.EqvGen.mono (fun a b h => (hadj A a b).mp h) u v,
      Relation.EqvGen.mono (fun a b h => (hadj A a b).mpr h) u v⟩
-  have hcomp : ∀ A, compCount (flipOrient G s) A = compCount G A := fun A => by
-    unfold compCount
-    refine Fintype.card_congr
-      { toFun := Quotient.lift (Quotient.mk (connSetoid G A)) fun a b h =>
-          Quotient.sound ((hconn A a b).mp h)
-        invFun := Quotient.lift (Quotient.mk (connSetoid (flipOrient G s) A)) fun a b h =>
-          Quotient.sound ((hconn A a b).mpr h)
-        left_inv := fun q => Quotient.inductionOn q fun _ => rfl
-        right_inv := fun q => Quotient.inductionOn q fun _ => rfl }
-  unfold tuttePoly
+  have hcomp (A : Finset E) : compCount (flipOrient G s) A = compCount G A :=
+    compCount_eq_of_edgeConn_iff (hconn A)
+  rw [tuttePoly, tuttePoly]
   refine Finset.sum_congr rfl fun A _ => ?_
   simp only [edgeRank, edgeNullity, hcomp]
 
 /-! ### Coefficient Nonnegativity, Degree Bounds, and Universal Recipe -/
+
+private theorem edgeGraph_delCon_ind
+    (P : ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F],
+      EdgeGraph W F → Prop)
+    (hEmpty : ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F]
+      [IsEmpty F] (G : EdgeGraph W F), P G)
+    (hLoop : ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F]
+      (G : EdgeGraph W F) (e : F), IsLoop G e → P (deleteEdge G e) → P G)
+    (hBridge : ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F]
+      (G : EdgeGraph W F) (e : F), IsBridge G e → P (deleteEdge G e) → P G)
+    (hOrd : ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F]
+      (G : EdgeGraph W F) (e : F), IsOrdinary G e →
+        P (deleteEdge G e) → P (contractEdge G e) → P G)
+    [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E] (G : EdgeGraph V E) : P G := by
+  suffices ∀ n : ℕ, ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F],
+      Fintype.card F = n → ∀ (G : EdgeGraph W F), P G from
+    this (Fintype.card E) rfl G
+  intro n
+  induction n with
+  | zero =>
+    intro W F _ _ _ _ hcard G
+    have : IsEmpty F := Fintype.card_eq_zero_iff.mp hcard
+    exact hEmpty G
+  | succ n ih =>
+    intro W F _ _ _ _ hcard G
+    obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
+    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by grind [card_subtype_ne e]
+    by_cases hloop : IsLoop G e
+    · exact hLoop G e hloop (ih hcard' (deleteEdge G e))
+    · by_cases hbr : IsBridge G e
+      · exact hBridge G e hbr (ih hcard' (deleteEdge G e))
+      · exact hOrd G e ⟨hloop, hbr⟩ (ih hcard' (deleteEdge G e)) (ih hcard' (contractEdge G e))
 
 /-- Every coefficient of `tuttePoly G` is nonnegative. -/
 theorem coeff_tuttePoly_nonneg [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) (m : Fin 2 →₀ ℕ) :
     0 ≤ (tuttePoly G).coeff m := by
   classical
-  suffices ∀ n : ℕ, ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F],
-      Fintype.card F = n → ∀ (G : EdgeGraph W F) (m : Fin 2 →₀ ℕ),
-      0 ≤ (tuttePoly G).coeff m from
-    this (Fintype.card E) rfl G m
-  intro n
-  induction n with
-  | zero =>
-    intro W F _ _ _ _ hcard G m
-    have : IsEmpty F := Fintype.card_eq_zero_iff.mp hcard
-    rw [tuttePoly_of_isEmpty, MvPolynomial.coeff_one]
-    split_ifs <;> omega
-  | succ n ih =>
-    intro W F _ _ _ _ hcard G m
-    obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by
-      have := card_subtype_ne e
-      omega
-    by_cases hloop : IsLoop G e
-    · rw [tuttePoly_of_isLoop G hloop, MvPolynomial.coeff_X_mul']
+  refine edgeGraph_delCon_ind (fun G => ∀ m, 0 ≤ (tuttePoly G).coeff m)
+    (fun G m => by
+      simp only [tuttePoly_of_isEmpty, MvPolynomial.coeff_one]
+      split_ifs <;> omega)
+    (fun G e h ih m => by
+      rw [tuttePoly_of_isLoop G h, MvPolynomial.coeff_X_mul']
       split_ifs
-      · exact ih hcard' (deleteEdge G e) _
-      · exact le_rfl
-    · by_cases hbr : IsBridge G e
-      · rw [tuttePoly_of_isBridge G hbr, MvPolynomial.coeff_X_mul']
-        split_ifs
-        · exact ih hcard' (deleteEdge G e) _
-        · exact le_rfl
-      · rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, AddMonoidAlgebra.coeff_add, add_apply]
-        exact add_nonneg (ih hcard' (deleteEdge G e) m) (ih hcard' (contractEdge G e) m)
+      · exact ih _
+      · exact le_rfl)
+    (fun G e h ih m => by
+      rw [tuttePoly_of_isBridge G h, MvPolynomial.coeff_X_mul']
+      split_ifs
+      · exact ih _
+      · exact le_rfl)
+    (fun G e h ihd ihc m => by
+      rw [tuttePoly_of_isOrdinary G h, AddMonoidAlgebra.coeff_add, add_apply]
+      exact add_nonneg (ihd m) (ihc m))
+    G m
 
 /-- Nonzero monomials of `tuttePoly G` have `X`-degree `≤ edgeRank G univ` and `Y`-degree
 `≤ edgeNullity G univ`. -/
@@ -488,65 +455,43 @@ theorem degree_bounds_of_coeff_tuttePoly_ne_zero
     (G : EdgeGraph V E) {m : Fin 2 →₀ ℕ} (hm : (tuttePoly G).coeff m ≠ 0) :
     m 0 ≤ edgeRank G univ ∧ m 1 ≤ edgeNullity G univ := by
   classical
-  suffices ∀ n : ℕ, ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F],
-      Fintype.card F = n → ∀ (G : EdgeGraph W F) {m : Fin 2 →₀ ℕ},
-      (tuttePoly G).coeff m ≠ 0 → m 0 ≤ edgeRank G univ ∧ m 1 ≤ edgeNullity G univ from
-    this (Fintype.card E) rfl G hm
-  intro n
-  induction n with
-  | zero =>
-    intro W F _ _ _ _ hcard G m hm
-    have : IsEmpty F := Fintype.card_eq_zero_iff.mp hcard
-    rw [tuttePoly_of_isEmpty, MvPolynomial.coeff_one] at hm
-    split_ifs at hm with h0
-    · subst h0
-      simp
-    · exact absurd rfl hm
-  | succ n ih =>
-    intro W F _ _ _ _ hcard G m hm
-    obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by
-      have := card_subtype_ne e
-      omega
-    have hmul_step : ∀ (i : Fin 2),
-        tuttePoly G = MvPolynomial.X i * tuttePoly (deleteEdge G e) →
-        (tuttePoly G).coeff m ≠ 0 →
-        m 0 ≤ edgeRank (deleteEdge G e) univ + (if i = 0 then 1 else 0) ∧
-        m 1 ≤ edgeNullity (deleteEdge G e) univ + (if i = 1 then 1 else 0) := by
-      intro i hT hm'
-      rw [hT, MvPolynomial.coeff_X_mul'] at hm'
-      split_ifs at hm' with hi
-      · obtain ⟨hr, hn⟩ := ih hcard' (deleteEdge G e) hm'
-        have hpos : 1 ≤ m i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
-        fin_cases i <;> (simp at hr hn hpos ⊢; omega)
-      · exact absurd rfl hm'
-    by_cases hloop : IsLoop G e
-    · have hruniv := (edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
-      have hnuniv :=
-        (edgeNullity_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
-      obtain ⟨hr, hn⟩ := hmul_step 1 (tuttePoly_of_isLoop G hloop) hm
-      simp only [Fin.reduceEq, ↓reduceIte, add_zero] at hr hn
-      omega
-    · by_cases hbr : IsBridge G e
-      · have hruniv := edgeRank_deleteEdge_univ_of_isBridge G hbr
-        have hnuniv := edgeNullity_deleteEdge_univ_of_isBridge G hbr
-        obtain ⟨hr, hn⟩ := hmul_step 0 (tuttePoly_of_isBridge G hbr) hm
-        simp only [↓reduceIte, Fin.reduceEq, add_zero] at hr hn
-        omega
-      · have hord : IsOrdinary G e := ⟨hloop, hbr⟩
-        have hr_del := edgeRank_deleteEdge_univ_of_edgeConn G (by_contra hbr)
-        have hn_del := edgeNullity_deleteEdge_univ_of_edgeConn G (by_contra hbr)
-        have hr_con := edgeRank_contractEdge_univ G hloop
-        have hn_con := edgeNullity_contractEdge_univ G hloop
-        rw [tuttePoly_of_isOrdinary G hord, AddMonoidAlgebra.coeff_add, add_apply] at hm
-        by_cases h1 : (tuttePoly (deleteEdge G e)).coeff m ≠ 0
-        · obtain ⟨hr, hn⟩ := ih hcard' (deleteEdge G e) h1
-          omega
-        · have h2 : (tuttePoly (contractEdge G e)).coeff m ≠ 0 := by
-            push Not at h1
-            rwa [h1, zero_add] at hm
-          obtain ⟨hr, hn⟩ := ih hcard' (contractEdge G e) h2
-          omega
+  refine edgeGraph_delCon_ind
+    (fun G => ∀ {m}, (tuttePoly G).coeff m ≠ 0 → m 0 ≤ edgeRank G univ ∧ m 1 ≤ edgeNullity G univ)
+    (fun G m hm => by
+      simp only [tuttePoly_of_isEmpty, MvPolynomial.coeff_one] at hm
+      split_ifs at hm with h0
+      · subst h0
+        simp
+      · exact absurd rfl hm)
+    (fun G e hloop ih m hm => by
+      have hc := edgeConn_of_isLoop hloop (A := univ.erase e)
+      rw [tuttePoly_of_isLoop G hloop, MvPolynomial.coeff_X_mul'] at hm
+      split_ifs at hm with hi
+      · obtain ⟨hr, hn⟩ := ih hm
+        have hpos : 1 ≤ m 1 := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
+        simp only [Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte] at hr hn
+        grind
+      · exact absurd rfl hm)
+    (fun G e hbr ih m hm => by
+      rw [tuttePoly_of_isBridge G hbr, MvPolynomial.coeff_X_mul'] at hm
+      split_ifs at hm with hi
+      · obtain ⟨hr, hn⟩ := ih hm
+        have hpos : 1 ≤ m 0 := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
+        simp only [Finsupp.tsub_apply, Finsupp.single_apply, Fin.reduceEq, ↓reduceIte] at hr hn
+        grind
+      · exact absurd rfl hm)
+    (fun G e hord ihd ihc m hm => by
+      have hc : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd := by_contra hord.not_bridge
+      rw [tuttePoly_of_isOrdinary G hord, AddMonoidAlgebra.coeff_add, add_apply] at hm
+      by_cases h1 : (tuttePoly (deleteEdge G e)).coeff m ≠ 0
+      · obtain ⟨hr, hn⟩ := ihd h1
+        grind
+      · have h2 : (tuttePoly (contractEdge G e)).coeff m ≠ 0 := by
+          push Not at h1
+          rwa [h1, zero_add] at hm
+        obtain ⟨hr, hn⟩ := ihc h2
+        grind)
+    G hm
 
 /-- Division-free homogenized Tutte–Grothendieck recipe evaluation over an arbitrary commutative
 ring `R` (matching `α ^ n(G) * β ^ r(G) * T_G(x₀ / β, y₀ / α)` when `α, β` are invertible). -/
@@ -559,8 +504,8 @@ ring `R` (matching `α ^ n(G) * β ^ r(G) * T_G(x₀ / β, y₀ / α)` when `α,
         x₀ ^ i * y₀ ^ j * α ^ (edgeNullity G univ - j) * β ^ (edgeRank G univ - i)
 
 /-- Coefficient formula for multiplication by `X = MvPolynomial.X 0`. -/
-theorem coeff_X_zero_mul_single {R : Type*} [CommSemiring R] (p : MvPolynomial (Fin 2) R)
-    (i j : ℕ) :
+@[simp, scoped grind =] theorem coeff_X_zero_mul_single {R : Type*} [CommSemiring R]
+    (p : MvPolynomial (Fin 2) R) (i j : ℕ) :
     (MvPolynomial.X 0 * p).coeff (Finsupp.single 0 i + Finsupp.single 1 j) =
       if i = 0 then 0 else p.coeff (Finsupp.single 0 (i - 1) + Finsupp.single 1 j) := by
   rw [MvPolynomial.coeff_X_mul']
@@ -574,8 +519,8 @@ theorem coeff_X_zero_mul_single {R : Type*} [CommSemiring R] (p : MvPolynomial (
     simp [hi, hsub]
 
 /-- Coefficient formula for multiplication by `Y = MvPolynomial.X 1`. -/
-theorem coeff_X_one_mul_single {R : Type*} [CommSemiring R] (p : MvPolynomial (Fin 2) R)
-    (i j : ℕ) :
+@[simp, scoped grind =] theorem coeff_X_one_mul_single {R : Type*} [CommSemiring R]
+    (p : MvPolynomial (Fin 2) R) (i j : ℕ) :
     (MvPolynomial.X 1 * p).coeff (Finsupp.single 0 i + Finsupp.single 1 j) =
       if j = 0 then 0 else p.coeff (Finsupp.single 0 i + Finsupp.single 1 (j - 1)) := by
   rw [MvPolynomial.coeff_X_mul']
@@ -598,40 +543,35 @@ private theorem tutteRecipeEval_extend_bounds {R : Type*} [CommRing R]
           x₀ ^ i * y₀ ^ j * α ^ (n - j) * β ^ (r - i) =
       α ^ (n - edgeNullity G univ) * β ^ (r - edgeRank G univ) *
         tutteRecipeEval G α β x₀ y₀ := by
-  unfold tutteRecipeEval
-  rw [Finset.mul_sum]
+  rw [tutteRecipeEval, Finset.mul_sum]
   symm
   refine Finset.sum_subset_zero_on_sdiff (range_mono (Nat.succ_le_succ hr)) ?_ ?_
   · intro i hi
-    have hgt : edgeRank G univ < i := by
-      simp only [mem_sdiff, mem_range] at hi
-      omega
+    simp only [mem_sdiff, mem_range] at hi
     refine Finset.sum_eq_zero fun j _ => ?_
     have h0 : (tuttePoly G).coeff (Finsupp.single 0 i + Finsupp.single 1 j) = 0 := by
       by_contra hne
       have hdeg := (degree_bounds_of_coeff_tuttePoly_ne_zero G hne).left
       simp only [add_apply, Finsupp.single_eq_same] at hdeg
       omega
-    rw [h0, Int.cast_zero, zero_mul, zero_mul, zero_mul, zero_mul]
+    simp [h0]
   · intro i hi
     have hi_le : i ≤ edgeRank G univ := Nat.lt_succ_iff.mp (mem_range.mp hi)
     rw [Finset.mul_sum]
     refine Finset.sum_subset_zero_on_sdiff (range_mono (Nat.succ_le_succ hn)) ?_ ?_
     · intro j hj
-      have hgt : edgeNullity G univ < j := by
-        simp only [mem_sdiff, mem_range] at hj
-        omega
+      simp only [mem_sdiff, mem_range] at hj
       have h0 : (tuttePoly G).coeff (Finsupp.single 0 i + Finsupp.single 1 j) = 0 := by
         by_contra hne
         have hdeg := (degree_bounds_of_coeff_tuttePoly_ne_zero G hne).right
         simp only [add_apply, Finsupp.single_eq_same] at hdeg
         omega
-      rw [h0, Int.cast_zero, zero_mul, zero_mul, zero_mul, zero_mul]
+      simp [h0]
     · intro j hj
       have hj_le : j ≤ edgeNullity G univ := Nat.lt_succ_iff.mp (mem_range.mp hj)
-      have hsub_r : r - i = (r - edgeRank G univ) + (edgeRank G univ - i) := by omega
-      have hsub_n : n - j = (n - edgeNullity G univ) + (edgeNullity G univ - j) := by omega
-      rw [hsub_r, hsub_n, pow_add, pow_add]
+      rw [show r - i = (r - edgeRank G univ) + (edgeRank G univ - i) by omega,
+        show n - j = (n - edgeNullity G univ) + (edgeNullity G univ - j) by omega,
+        pow_add, pow_add]
       ring
 
 /-- **Universal Tutte–Grothendieck recipe theorem**: any multigraph invariant over any commutative
@@ -651,63 +591,47 @@ theorem eq_tutteRecipeEval {R : Type*} [CommRing R] (α β x₀ y₀ : R)
         inv G = α * inv (deleteEdge G e) + β * inv (contractEdge G e))
     [Fintype V] [DecidableEq V] [Fintype E] [DecidableEq E] (G : EdgeGraph V E) :
     inv G = tutteRecipeEval G α β x₀ y₀ := by
-  suffices ∀ n : ℕ, ∀ {W F : Type u} [Fintype W] [DecidableEq W] [Fintype F] [DecidableEq F],
-      Fintype.card F = n → ∀ (G : EdgeGraph W F), inv G = tutteRecipeEval G α β x₀ y₀ from
-    this (Fintype.card E) rfl G
-  intro n
-  induction n with
-  | zero =>
-    intro W F _ _ _ _ hcard G
-    have : IsEmpty F := Fintype.card_eq_zero_iff.mp hcard
-    rw [hEmpty G, tutteRecipeEval, eq_empty_of_isEmpty (univ : Finset F),
-      edgeRank_empty, edgeNullity_empty, tuttePoly_of_isEmpty]
-    simp [MvPolynomial.coeff_one]
-  | succ n ih =>
-    intro W F _ _ _ _ hcard G
-    obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
-    have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by
-      have := card_subtype_ne e
-      omega
-    by_cases hloop : IsLoop G e
-    · have hruniv := (edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
-      have hnuniv :=
-        (edgeNullity_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
-      rw [hLoop G e hloop, ih hcard' (deleteEdge G e), tutteRecipeEval, tutteRecipeEval,
+  refine edgeGraph_delCon_ind (fun G => inv G = tutteRecipeEval G α β x₀ y₀)
+    (fun G => by
+      rw [hEmpty G, tutteRecipeEval, eq_empty_of_isEmpty (univ : Finset _)]
+      simp [MvPolynomial.coeff_one])
+    (fun G e hloop ih => by
+      have hruniv := (edgeRank_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
+      have hnuniv := (edgeNullity_deleteEdge_univ_of_edgeConn G (edgeConn_of_isLoop hloop)).symm
+      rw [hLoop G e hloop, ih, tutteRecipeEval, tutteRecipeEval,
         tuttePoly_of_isLoop G hloop, hruniv, hnuniv]
       conv_rhs => enter [2, i]; rw [Finset.sum_range_succ']
       sum_ring [coeff_X_one_mul_single, ↓reduceIte, Int.cast_zero, zero_mul, Nat.succ_ne_zero,
-        Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ]
-    · by_cases hbr : IsBridge G e
-      · have hruniv := edgeRank_deleteEdge_univ_of_isBridge G hbr
-        have hnuniv := edgeNullity_deleteEdge_univ_of_isBridge G hbr
-        rw [hBridge G e hbr, ih hcard' (deleteEdge G e), tutteRecipeEval, tutteRecipeEval,
-          tuttePoly_of_isBridge G hbr, hruniv, hnuniv]
-        conv_rhs => rw [Finset.sum_range_succ']
-        sum_ring [coeff_X_zero_mul_single, ↓reduceIte, Int.cast_zero, zero_mul, Nat.succ_ne_zero,
-          Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ]
-      · have hord : IsOrdinary G e := ⟨hloop, hbr⟩
-        have hr_del := edgeRank_deleteEdge_univ_of_edgeConn G (by_contra hbr)
-        have hn_del := edgeNullity_deleteEdge_univ_of_edgeConn G (by_contra hbr)
-        have hr_con := edgeRank_contractEdge_univ G hloop
-        have hn_con := edgeNullity_contractEdge_univ G hloop
-        have hdel_eq := tutteRecipeEval_extend_bounds (deleteEdge G e) α β x₀ y₀
-          (r := edgeRank G univ) (n := edgeNullity G univ) (by omega) (by omega)
-        have hcon_eq := tutteRecipeEval_extend_bounds (contractEdge G e) α β x₀ y₀
-          (r := edgeRank G univ) (n := edgeNullity G univ) (by omega) (by omega)
-        have hdel_exp : edgeNullity G univ - edgeNullity (deleteEdge G e) univ = 1 ∧
-            edgeRank G univ - edgeRank (deleteEdge G e) univ = 0 := by omega
-        have hcon_exp : edgeNullity G univ - edgeNullity (contractEdge G e) univ = 0 ∧
-            edgeRank G univ - edgeRank (contractEdge G e) univ = 1 := by omega
-        rw [hdel_exp.left, hdel_exp.right, pow_one, pow_zero, mul_one] at hdel_eq
-        rw [hcon_exp.left, hcon_exp.right, pow_zero, pow_one, one_mul] at hcon_eq
-        rw [hOrd G e hord, ih hcard' (deleteEdge G e), ih hcard' (contractEdge G e),
-          ← hdel_eq, ← hcon_eq, tutteRecipeEval, tuttePoly_of_isOrdinary G hord]
-        sum_ring [AddMonoidAlgebra.coeff_add, add_apply, Int.cast_add]
+        Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ])
+    (fun G e hbr ih => by
+      have hruniv := edgeRank_deleteEdge_univ_of_isBridge G hbr
+      have hnuniv := edgeNullity_deleteEdge_univ_of_isBridge G hbr
+      rw [hBridge G e hbr, ih, tutteRecipeEval, tutteRecipeEval,
+        tuttePoly_of_isBridge G hbr, hruniv, hnuniv]
+      conv_rhs => rw [Finset.sum_range_succ']
+      sum_ring [coeff_X_zero_mul_single, ↓reduceIte, Int.cast_zero, zero_mul, Nat.succ_ne_zero,
+        Nat.succ_sub_succ_eq_sub, Nat.sub_zero, pow_succ])
+    (fun G e hord ihd ihc => by
+      have hc : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd := by_contra hord.not_bridge
+      have hdel_eq := tutteRecipeEval_extend_bounds (deleteEdge G e) α β x₀ y₀
+        (r := edgeRank G univ) (n := edgeNullity G univ) (by grind) (by grind)
+      have hcon_eq := tutteRecipeEval_extend_bounds (contractEdge G e) α β x₀ y₀
+        (r := edgeRank G univ) (n := edgeNullity G univ) (by grind) (by grind)
+      rw [show edgeNullity G univ - edgeNullity (deleteEdge G e) univ = 1 by grind,
+        show edgeRank G univ - edgeRank (deleteEdge G e) univ = 0 by grind,
+        pow_one, pow_zero, mul_one] at hdel_eq
+      rw [show edgeNullity G univ - edgeNullity (contractEdge G e) univ = 0 by grind,
+        show edgeRank G univ - edgeRank (contractEdge G e) univ = 1 by grind,
+        pow_zero, pow_one, one_mul] at hcon_eq
+      rw [hOrd G e hord, ihd, ihc, ← hdel_eq, ← hcon_eq, tutteRecipeEval,
+        tuttePoly_of_isOrdinary G hord]
+      sum_ring [AddMonoidAlgebra.coeff_add, add_apply, Int.cast_add])
+    G
 
 /-! ### Forest Predicates and Evaluation Atlas -/
 
 /-- An edge subset `A` is an acyclic forest when its rank equals its cardinality. -/
-@[expose] def IsEdgeForest [Fintype V] [DecidableEq V]
+@[expose, scoped grind =] def IsEdgeForest [Fintype V] [DecidableEq V]
     (G : EdgeGraph V E) (A : Finset E) : Prop :=
   edgeRank G A = A.card
 
@@ -720,8 +644,11 @@ structure IsMaxForest [Fintype V] [DecidableEq V] [Fintype E]
   /-- The subset has cardinality equal to the full graphic matroid rank. -/
   card_eq : A.card = edgeRank G univ
 
+scoped grind_pattern IsMaxForest.rank_eq => IsMaxForest G A
+scoped grind_pattern IsMaxForest.card_eq => IsMaxForest G A
+
 /-- An edge subset `A` is rank-spanning when it attains full rank `edgeRank G univ`. -/
-@[expose] def IsRankSpanning [Fintype V] [DecidableEq V] [Fintype E]
+@[expose, scoped grind =] def IsRankSpanning [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) (A : Finset E) : Prop :=
   edgeRank G A = edgeRank G univ
 
@@ -745,11 +672,10 @@ private theorem eval_tuttePoly_eq_card_filter [Fintype V] [DecidableEq V] [Finty
         if P A then 1 else 0) :
     MvPolynomial.eval ![x, y] (tuttePoly G) = ((univ.filter P).card : ℤ) := by
   classical
-  unfold tuttePoly
-  rw [map_sum, Finset.card_filter, Nat.cast_sum]
+  rw [tuttePoly, map_sum, Finset.card_filter, Nat.cast_sum]
   refine Finset.sum_congr rfl fun A _ => ?_
-  rw [map_mul, map_pow, map_pow, map_sub, map_sub, MvPolynomial.eval_X, MvPolynomial.eval_X,
-    map_one, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, hterm A]
+  simp only [map_mul, map_pow, map_sub, MvPolynomial.eval_X, map_one, Matrix.cons_val_zero,
+    Matrix.cons_val_one, Matrix.cons_val_fin_one, hterm A]
   split_ifs <;> simp
 
 /-- `T_G(1, 1)` counts maximal spanning forests of `G`. -/
@@ -757,23 +683,13 @@ theorem eval_tuttePoly_one_one [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) :
     MvPolynomial.eval ![1, 1] (tuttePoly G) = ((univ.filter (IsMaxForest G)).card : ℤ) := by
   refine eval_tuttePoly_eq_card_filter G 1 1 (IsMaxForest G) fun A => ?_
-  have hr1 : edgeRank G A ≤ edgeRank G univ := edgeRank_mono G (subset_univ A)
-  have hr2 : edgeRank G A ≤ A.card := edgeRank_le_card G A
   simp only [sub_self, zero_pow_eq]
   by_cases h : IsMaxForest G A
-  · have h1 := h.rank_eq
-    have h2 := h.card_eq
-    have hn : edgeNullity G A = 0 := by
-      unfold edgeNullity
-      omega
-    simp [h, h1, hn]
+  · simp [h, show edgeRank G univ - edgeRank G A = 0 by grind,
+      show edgeNullity G A = 0 by grind]
   · simp only [h, ↓reduceIte]
     by_cases h1 : edgeRank G univ - edgeRank G A = 0
-    · have hneq : edgeNullity G A ≠ 0 := by
-        intro hn
-        unfold edgeNullity at hn
-        exact h ⟨by omega, by omega⟩
-      simp [h1, hneq]
+    · simp [h1, show edgeNullity G A ≠ 0 from fun hn => h ⟨by grind, by grind⟩]
     · simp [h1]
 
 /-- `T_G(2, 1)` counts all edge forests of `G`. -/
@@ -781,12 +697,8 @@ theorem eval_tuttePoly_two_one [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) :
     MvPolynomial.eval ![2, 1] (tuttePoly G) = ((univ.filter (IsEdgeForest G)).card : ℤ) := by
   refine eval_tuttePoly_eq_card_filter G 2 1 (IsEdgeForest G) fun A => ?_
-  have hr2 : edgeRank G A ≤ A.card := edgeRank_le_card G A
-  have hiff : edgeNullity G A = 0 ↔ IsEdgeForest G A := by
-    unfold edgeNullity IsEdgeForest
-    omega
-  have h21 : (2 : ℤ) - 1 = 1 := by decide
-  rw [h21, one_pow, one_mul, sub_self, zero_pow_eq]
+  have hiff : edgeNullity G A = 0 ↔ IsEdgeForest G A := by grind
+  rw [show (2 : ℤ) - 1 = 1 by decide, one_pow, one_mul, sub_self, zero_pow_eq]
   by_cases h : IsEdgeForest G A <;> simp [h, hiff]
 
 /-- `T_G(1, 2)` counts all rank-spanning edge subsets of `G`. -/
@@ -794,12 +706,8 @@ theorem eval_tuttePoly_one_two [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) :
     MvPolynomial.eval ![1, 2] (tuttePoly G) = ((univ.filter (IsRankSpanning G)).card : ℤ) := by
   refine eval_tuttePoly_eq_card_filter G 1 2 (IsRankSpanning G) fun A => ?_
-  have hr1 : edgeRank G A ≤ edgeRank G univ := edgeRank_mono G (subset_univ A)
-  have hiff : edgeRank G univ - edgeRank G A = 0 ↔ IsRankSpanning G A := by
-    unfold IsRankSpanning
-    omega
-  have h21 : (2 : ℤ) - 1 = 1 := by decide
-  rw [h21, one_pow, mul_one, sub_self, zero_pow_eq]
+  have hiff : edgeRank G univ - edgeRank G A = 0 ↔ IsRankSpanning G A := by grind
+  rw [show (2 : ℤ) - 1 = 1 by decide, one_pow, mul_one, sub_self, zero_pow_eq]
   by_cases h : IsRankSpanning G A <;> simp [h, hiff]
 
 /-- `T_G(2, 2) = 2 ^ |E|`. -/
@@ -807,21 +715,17 @@ theorem eval_tuttePoly_two_two [Fintype V] [DecidableEq V] [Fintype E]
     (G : EdgeGraph V E) :
     MvPolynomial.eval ![2, 2] (tuttePoly G) = (2 : ℤ) ^ Fintype.card E := by
   classical
-  unfold tuttePoly
-  rw [map_sum]
-  have hterm : ∀ A : Finset E,
+  rw [tuttePoly, map_sum]
+  have hterm (A : Finset E) :
       MvPolynomial.eval ![2, 2]
         ((MvPolynomial.X 0 - 1) ^ (edgeRank G univ - edgeRank G A) *
-          (MvPolynomial.X 1 - 1) ^ (edgeNullity G A)) = (1 : ℤ) := fun A => by
-    rw [map_mul, map_pow, map_pow, map_sub, map_sub, MvPolynomial.eval_X, MvPolynomial.eval_X,
-      map_one, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
-    have h21 : (2 : ℤ) - 1 = 1 := by decide
-    rw [h21, one_pow, one_pow, mul_one]
+          (MvPolynomial.X 1 - 1) ^ (edgeNullity G A)) = (1 : ℤ) := by
+    simp [show (2 : ℤ) - 1 = 1 by decide]
   simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_finset, nsmul_eq_mul, mul_one]
   norm_cast
 
 /-- `T_G(0, 0) = 0` whenever `E` is nonempty. -/
-theorem eval_tuttePoly_zero_zero [Fintype V] [DecidableEq V] [Fintype E]
+@[simp, scoped grind =] theorem eval_tuttePoly_zero_zero [Fintype V] [DecidableEq V] [Fintype E]
     [Nonempty E] (G : EdgeGraph V E) :
     MvPolynomial.eval ![0, 0] (tuttePoly G) = 0 := by
   classical
@@ -837,24 +741,17 @@ theorem eval_tuttePoly_zero_zero [Fintype V] [DecidableEq V] [Fintype E]
     intro W F _ _ _ _ hcard G
     obtain ⟨e⟩ := Fintype.card_pos_iff.mp (by omega : 0 < Fintype.card F)
     by_cases hloop : IsLoop G e
-    · rw [tuttePoly_of_isLoop G hloop, map_mul, MvPolynomial.eval_X]
-      simp
+    · simp [tuttePoly_of_isLoop G hloop]
     · by_cases hbr : IsBridge G e
-      · rw [tuttePoly_of_isBridge G hbr, map_mul, MvPolynomial.eval_X]
-        simp
+      · simp [tuttePoly_of_isBridge G hbr]
       · have hn1 : 1 ≤ n := by
           by_contra h0
-          have hcard1 : Fintype.card F = 1 := by omega
-          have herase : univ.erase e = (∅ : Finset F) := by
-            have hc : (univ.erase e).card = 0 := by
-              rw [card_erase_of_mem (mem_univ e), card_univ, hcard1]
-            exact card_eq_zero.mp hc
+          have herase : univ.erase e = (∅ : Finset F) :=
+            card_eq_zero.mp (by rw [card_erase_of_mem (mem_univ e), card_univ]; omega)
           have hconn : EdgeConn G (univ.erase e) (G.ends e).fst (G.ends e).snd := by_contra hbr
           rw [herase, edgeConn_empty_iff] at hconn
           exact hloop hconn
-        have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by
-          have := card_subtype_ne e
-          omega
+        have hcard' : Fintype.card {e' : F // e' ≠ e} = n := by grind [card_subtype_ne e]
         rw [tuttePoly_of_isOrdinary G ⟨hloop, hbr⟩, map_add,
           ih hn1 hcard' (deleteEdge G e), ih hn1 hcard' (contractEdge G e), add_zero]
 
