@@ -31,10 +31,12 @@ encoding to `D n`.
 The hybrid distinguishers place real samples in slots `< slot`, the single-user challenge in
 `slot`, and ideal samples in slots `> slot`:
 
-* `muSampleHybridAtSlot`: fixed-slot hybrid distinguisher (`slot : ℕ`), directly certified
-  `IsPPT encBool` (`isPPT_muSampleHybridAtSlot`) and yielding both the triangle-inequality sum
-  bound (`advantage_muSampleGame_le_sum`) and exact `users n * ε n` preservation of
-  `Game.IndistinguishableWithError` (`indistinguishableWithError_muSampleGame`).
+* `muSampleHybridAtSlot`: fixed-slot hybrid distinguisher (`slot : ℕ`), certified `IsPPT encBool`
+  per fixed `slot` (`isPPT_muSampleHybridAtSlot`, with machine and polynomial depending on `slot`,
+  not uniform in `slot`) and yielding both the triangle-inequality sum bound
+  (`advantage_muSampleGame_le_sum`) and exact `users n * ε n` statistical
+  (unbounded-distinguisher) transfer of `Game.IndistinguishableWithError`
+  (`indistinguishableWithError_muSampleGame_unbounded`).
 * `muSampleToSingleUserHybrid`: uniform-slot hybrid distinguisher parameterized by a slot sampler
   `sampleSlot : ℕ → ProbComp ℕ`, directly certified `IsPPT encBool`
   (`isPPT_muSampleToSingleUserHybrid`) whenever `sampleSlot` is strict PPT. Instantiated with an
@@ -62,9 +64,10 @@ The hybrid distinguishers place real samples in slots `< slot`, the single-user 
   `Cslib.Crypto.advantage_muSampleGame_eq_mul_hybrid`,
   `Cslib.Crypto.advantage_muSampleGame_le_mul_unif`,
   `Cslib.Crypto.advantage_muSampleGame_le_two_mul_dyadic`: concrete `ℝ≥0` hybrid bounds.
-* `Cslib.Crypto.indistinguishableWithError_muSampleGame`,
-  `Cslib.Crypto.indistinguishable_muSampleGame`: concrete-error and asymptotic multi-user security
-  transfer from single-user indistinguishability.
+* `Cslib.Crypto.indistinguishableWithError_muSampleGame_unbounded`,
+  `Cslib.Crypto.indistinguishable_muSampleGame`: statistical (unbounded-distinguisher) concrete
+  error transfer and asymptotic computational multi-user security transfer from single-user
+  indistinguishability.
 -/
 
 public section
@@ -149,8 +152,11 @@ samples after `x` (slots `> slot`), then runs `D n` on the encoded list. -/
     else
       pure false
 
-/-- `muSampleHybridAtSlot` preserves uniform strict PPT whenever `users` is unary polynomial-time
-and `realSample`, `idealSample`, and `D` are strict PPT. -/
+/-- Per-fixed-slot strict-PPT certificate for `muSampleHybridAtSlot`: for each fixed `slot : ℕ`,
+the hybrid distinguisher is `IsPPT encBool` whenever `users` is unary polynomial-time and
+`realSample`, `idealSample`, and `D` are strict PPT. The realizing machine and polynomial depend on
+`slot` (not uniform in `slot`); for a single uniform reduction across all slots, use
+`muSampleToSingleUserHybrid` and `isPPT_muSampleToSingleUserHybrid`. -/
 theorem isPPT_muSampleHybridAtSlot {users : ℕ → ℕ}
     {realSample idealSample : ℕ → ProbComp (List Bool)} {D : Distinguisher}
     (husers : ComputableInPolyTime users encUnary encUnary)
@@ -349,24 +355,31 @@ theorem advantage_muSampleGame_le_two_mul_dyadic (users : ℕ → ℕ)
   · have hzero : users n = 0 := Nat.eq_zero_of_not_pos hpos
     simp [hzero, muSampleGame]
 
-/-! ### Concrete-Error and Asymptotic Multi-User Indistinguishability -/
+/-! ### Statistical Concrete-Error and Asymptotic Multi-User Indistinguishability -/
 
-/-- Exact factor-`users n` preservation of concrete `Game.IndistinguishableWithError` under the
-non-interactive multi-user lift for strict PPT distinguishers. -/
-theorem indistinguishableWithError_muSampleGame {users : ℕ → ℕ}
+/-- Exact factor-`users n` statistical (unbounded-distinguisher) transfer of
+`Game.IndistinguishableWithError` under the non-interactive multi-user lift.
+
+This theorem quantifies over arbitrary distinguishers (`Admissible := fun _ => True`) and requires
+no polynomial-time hypotheses on `users`, `realSample`, or `idealSample`. Do not instantiate
+`Game.IndistinguishableWithError` with `IsPPT encBool` for computational security: because
+`Game.IndistinguishableWithError` lets the distinguisher vary with `n` against a single error
+schedule `ε n` and `IsPPT` places no uniform cap on machine states or polynomials,
+`IsPPT`-admissible `Game.IndistinguishableWithError` collapses to statistical closeness. For
+computational multi-user security, use `indistinguishable_muSampleGame` (asymptotic) or combine
+`advantage_muSampleGame_le_two_mul_dyadic`, `isPPT_muSampleToSingleUserHybrid`, and
+`isPPTOn_muDyadicSlot`. -/
+theorem indistinguishableWithError_muSampleGame_unbounded {users : ℕ → ℕ}
     {realSample idealSample : ℕ → ProbComp (List Bool)} {ε : ℕ → ℝ≥0}
-    (husers : ComputableInPolyTime users encUnary encUnary)
-    (hreal : IsPPTOn encUnary encBits realSample)
-    (hideal : IsPPTOn encUnary encBits idealSample)
     (hsingle : Game.IndistinguishableWithError
       (fun D n => ProbComp.eval (singleSampleGame realSample D n))
       (fun D n => ProbComp.eval (singleSampleGame idealSample D n))
-      (IsPPT encBool) ε) :
+      (fun _ => True) ε) :
     Game.IndistinguishableWithError
       (fun D n => ProbComp.eval (muSampleGame users realSample D n))
       (fun D n => ProbComp.eval (muSampleGame users idealSample D n))
-      (IsPPT encBool) (fun n => (users n : ℝ≥0) * ε n) := by
-  intro D hD n
+      (fun _ => True) (fun n => (users n : ℝ≥0) * ε n) := by
+  intro D _ n
   refine (advantage_muSampleGame_le_sum users realSample idealSample D n).trans ?_
   calc
     ∑ slot ∈ Finset.range (users n),
@@ -376,8 +389,7 @@ theorem indistinguishableWithError_muSampleGame {users : ℕ → ℕ}
           (ProbComp.eval (singleSampleGame idealSample
             (muSampleHybridAtSlot users realSample idealSample D slot) n))
       ≤ ∑ _ ∈ Finset.range (users n), ε n :=
-        Finset.sum_le_sum fun slot _ =>
-          hsingle _ (isPPT_muSampleHybridAtSlot husers hreal hideal hD slot) n
+        Finset.sum_le_sum fun slot _ => hsingle _ trivial n
     _ = (users n : ℝ≥0) * ε n := by simp
 
 /-- Twice any unary polynomial-time user-count schedule is polynomially bounded. -/

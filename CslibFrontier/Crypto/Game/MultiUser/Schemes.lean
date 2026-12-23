@@ -29,7 +29,7 @@ duplicating hybrid or guessing proofs:
    `muOracleGame`, providing `cpaMUGame`, `INDCPAMU`, certified hybrid reduction
    `cpaMUToSingleHybrid` (`isOraclePPT_cpaMUToSingleHybrid`), concrete `≤ users n * single` bounds
    in `ℝ≥0`, dyadic strict-PPT bounds, and `SymmetricCipher.INDCPA.indcpaMU`.
-2. **`INT-CTXT-MU` and `AEAD-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.ciGame` via
+2. **`INT-CTXT-MU` and `AE-MU` (`SymmetricCipher`)**: Lifts `SymmetricCipher.ciGame` via
    `MUForgeSpec` (`ciForgeSpec`), proving exact single-user equivalence
    (`eval_singleForgeGame_ciForgeSpec`), `ciMUGame`, `CiphertextIntegrityMU`, certified guessing
    reduction `ciMUToSingle` (`isOraclePPT_ciMUToSingle`), concrete `ℝ≥0` guessing bounds,
@@ -44,10 +44,17 @@ duplicating hybrid or guessing proofs:
    `kemMURealGame`, `kemMUIdealGame`, `KEMINDCPAMU`, certified PPT hybrid reduction
    `kemMUToSingleHybrid`, concrete `ℝ≥0` bounds, and `Encryption.KEMINDCPA.kemINDCPAMU`.
 
+Scope for the `SymmetricCipher` multi-user notions (`INDCPAMU`, `CiphertextIntegrityMU`,
+`AuthenticatedEncryptionMU`): plain `SymmetricCipher` authenticated encryption (`AE`, with no
+associated data and no nonce; cf. `NonceCipher.AEAD` for nonce-based AEAD with associated data),
+fixed `n`-bit plaintexts, a single global CPA challenge bit shared across users, single-attempt
+ciphertext integrity without a decryption or verification oracle, and independent keys with no key
+corruptions.
+
 For multi-key PRF security and its connection to `muOracleGame`
 (`eval_prfPolyMultiRealGame_eq_muOracleGame`), see
 `CslibFrontier.Crypto.Computational.PseudorandomFunction.MultiKey`. For the tight multi-user
-Encrypt-then-MAC AEAD composition theorem (with no extra `users n` loss between `MU` components
+Encrypt-then-MAC AE composition theorem (with no extra `users n` loss between `MU` components
 and `MU` Encrypt-then-MAC), see `CslibFrontier.Crypto.Game.MultiUser.EncryptThenMAC`.
 
 ## Main definitions
@@ -100,7 +107,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped BigOperators NNReal
 
-/-! ### 1. Multi-User Symmetric `IND-CPA-MU`, `INT-CTXT-MU`, and `AEAD-MU` -/
+/-! ### 1. Multi-User Symmetric `IND-CPA-MU`, `INT-CTXT-MU`, and `AE-MU` -/
 
 namespace SymmetricCipher
 
@@ -225,7 +232,7 @@ theorem INDCPA.indcpaMU {E : SymmetricCipher} (h : E.INDCPA) {users : ℕ → �
   indistinguishable_muOracleGame (encOp := encFinEnum Unit) husers E.keyGen_ppt E.keyGen_ppt
     (E.isPPTOn_cpaOracle false) (E.isPPTOn_cpaOracle true) h
 
-/-! #### Multi-User Ciphertext Integrity (`INT-CTXT-MU`) and Authenticated Encryption (`AEAD-MU`) -/
+/-! #### Multi-User Ciphertext Integrity (`INT-CTXT-MU`) and Authenticated Encryption (`AE-MU`) -/
 
 /-- `MUForgeSpec` packaging the single-user ciphertext-integrity game `E.ciGame`. -/
 @[expose] noncomputable def ciForgeSpec (E : SymmetricCipher) :
@@ -337,12 +344,13 @@ theorem CiphertextIntegrity.ciphertextIntegrityMU {E : SymmetricCipher} (h : E.C
   intro adversary hadversary
   simpa only [E.eval_singleForgeGame_ciForgeSpec] using h adversary hadversary
 
-/-- Multi-user authenticated encryption (`AEAD-MU`) for a symmetric cipher with `users n`
-independent users: both `INDCPAMU users` and `CiphertextIntegrityMU users`. -/
+/-- Multi-user authenticated encryption (`AE-MU`) for a plain `SymmetricCipher` (no associated data
+and no nonce; cf. `NonceCipher.AEAD`) with `users n` independent users: both `INDCPAMU users` and
+`CiphertextIntegrityMU users`. -/
 @[expose] def AuthenticatedEncryptionMU (E : SymmetricCipher) (users : ℕ → ℕ) : Prop :=
   E.INDCPAMU users ∧ E.CiphertextIntegrityMU users
 
-/-- **Asymptotic `AEAD-MU` security**: single-user `AuthenticatedEncryption` implies
+/-- **Asymptotic `AE-MU` security**: single-user `AuthenticatedEncryption` implies
 `AuthenticatedEncryptionMU users` for any unary polynomial-time user count `users : ℕ → ℕ`. -/
 theorem AuthenticatedEncryption.authenticatedEncryptionMU {E : SymmetricCipher}
     (h : E.AuthenticatedEncryption) {users : ℕ → ℕ}

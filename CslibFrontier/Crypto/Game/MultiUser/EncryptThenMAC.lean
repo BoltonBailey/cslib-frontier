@@ -22,15 +22,21 @@ import CslibFrontier.Tactic.RealizeOraclePPT
 /-!
 # Tight Multi-User Authenticated Encryption Composition for Encrypt-then-MAC
 
-This module proves the **tight** multi-user AEAD composition theorem for generic Encrypt-then-MAC
+This module proves the **tight** multi-user AE composition theorem for generic Encrypt-then-MAC
 (`encryptThenMAC E M hctLen`), showing that composing a multi-user IND-CPA symmetric cipher `E`
-with a multi-user SUF-CMA MAC `M` yields multi-user authenticated encryption (`AEAD-MU`) with
+with a multi-user SUF-CMA MAC `M` yields multi-user authenticated encryption (`AE-MU`) with
 **no additional `users n` security loss** beyond the component multi-user security bounds:
 
 $$\mathrm{Adv}_{\mathrm{IND\text{-}CPA\text{-}MU}}(\mathrm{EtM}, A) +
   \Pr[\mathrm{INT\text{-}CTXT\text{-}MU}(\mathrm{EtM}, B)] \le
   \mathrm{Adv}_{\mathrm{IND\text{-}CPA\text{-}MU}}(E, R_{\mathrm{CPA}}(A)) +
   \Pr[\mathrm{SUF\text{-}CMA\text{-}MU}(M, R_{\mathrm{MAC}}(B))].$$
+
+Scope: this formalizes plain `SymmetricCipher` authenticated encryption (`AE`, with no associated
+data and no nonce; cf. `NonceCipher.AEAD` for nonce-based AEAD with associated data), fixed `n`-bit
+plaintexts, a single global CPA challenge bit shared across users, single-attempt ciphertext
+integrity (`INT-CTXT-MU`) without a decryption or verification oracle, and independent user keys
+with no key corruptions.
 
 Both multi-user reductions (`etmMUToCPAMUAdversary` and `etmMUToMACMUForger`) are stateless open
 handlers (`ProbOracleComp.simulate`) with explicit `1:1` external query preservation and explicit
@@ -54,12 +60,12 @@ strict oracle-PPT certificates.
   `Cslib.Crypto.isOraclePPT_etmMUToMACMUForger`,
   `Cslib.Crypto.succProbability_ciMUGame_encryptThenMAC_le`: exact factor-1 multi-user
   INT-CTXT-to-SUF-CMA reduction for `encryptThenMAC`.
-* `Cslib.Crypto.aeadMU_encryptThenMAC_le`: combined tight `ℝ≥0` multi-user AEAD composition bound
+* `Cslib.Crypto.aeMU_encryptThenMAC_le`: combined tight `ℝ≥0` multi-user AE composition bound
   with zero extra `users n` factor.
 * `Cslib.Crypto.indcpaMU_encryptThenMAC`,
   `Cslib.Crypto.ciphertextIntegrityMU_encryptThenMAC_of_sufCmaMU`,
   `Cslib.Crypto.authenticatedEncryptionMU_encryptThenMAC_of_indcpaMU_sufCmaMU`,
-  `Cslib.Crypto.authenticatedEncryptionMU_encryptThenMAC_of_single`: asymptotic multi-user AEAD
+  `Cslib.Crypto.authenticatedEncryptionMU_encryptThenMAC_of_single`: asymptotic multi-user AE
   composition from both multi-user and single-user component assumptions.
 -/
 
@@ -530,13 +536,13 @@ theorem succProbability_ciMUGame_encryptThenMAC_le (E : SymmetricCipher) (M : MA
         · simp [Game.succProbability]
   · simp [ht]
 
-/-! ### 3. Combined Tight Multi-User AEAD Composition Bounds and Asymptotic Theorems -/
+/-! ### 3. Combined Tight Multi-User AE Composition Bounds and Asymptotic Theorems -/
 
-/-- **Combined tight `ℝ≥0` multi-user AEAD composition bound** for `encryptThenMAC`: the sum of
+/-- **Combined tight `ℝ≥0` multi-user AE composition bound** for `encryptThenMAC`: the sum of
 multi-user IND-CPA advantage and multi-user INT-CTXT probability is bounded with **factor 1** (no
 extra `users n` loss) by the sum of `E`'s multi-user IND-CPA advantage and `M`'s multi-user
 SUF-CMA forgery probability. -/
-theorem aeadMU_encryptThenMAC_le (E : SymmetricCipher) (M : MACScheme)
+theorem aeMU_encryptThenMAC_le (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n)) (users tagBound : ℕ → ℕ)
     (cpaAdv : OracleDistinguisher)
     (ciAdv : ℕ → List Bool → FunctionOracleComp Unit (ℕ × List Bool)) (n : ℕ)
@@ -597,7 +603,7 @@ theorem authenticatedEncryptionMU_encryptThenMAC_of_indcpaMU_sufCmaMU (E : Symme
   ⟨indcpaMU_encryptThenMAC E M hctLen husers hE,
     ciphertextIntegrityMU_encryptThenMAC_of_sufCmaMU E M hctLen husers hM⟩
 
-/-- **End-to-end `AEAD-MU` for `encryptThenMAC` from single-user assumptions**: single-user
+/-- **End-to-end `AE-MU` for `encryptThenMAC` from single-user assumptions**: single-user
 `E.INDCPA` and `M.SUFCMA` imply `(encryptThenMAC E M hctLen).AuthenticatedEncryptionMU users` for
 every unary polynomial-time user count `users : ℕ → ℕ`. -/
 theorem authenticatedEncryptionMU_encryptThenMAC_of_single (E : SymmetricCipher) (M : MACScheme)
