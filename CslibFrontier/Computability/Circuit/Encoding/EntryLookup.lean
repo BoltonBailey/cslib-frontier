@@ -27,7 +27,9 @@ alphabet, including out-of-range queries and replications of empty lists.
   and local offset of a gate or output in disjoint-input replication.
 * `appendCode_output_iff` recovers the child and its output index from a successful lookup.
 * `shiftCodeWire_eq_iff` and `shiftCodeWire_parallelRight_eq_iff` invert the offsets in
-  shared-input append and parallel composition.
+  shared-input append and parallel composition; `shiftCodeWire_eq_iff_of_lt` and
+  `shiftCodeWire_eq_iff_of_le` specialize the first to input wires and to wires past the gap,
+  and `not_mem_map_shiftCodeWire` says that no shifted wire lies in the gap.
 * `compCodeWire_eq_iff_of_lt` and `compCodeWire_eq_iff_of_le` separate substituted outputs
   from translated gate indices.
 * `replicateWire_eq_iff` recovers the copy and local wire even if one region has width zero.
@@ -103,6 +105,23 @@ theorem shiftCodeWire_eq_iff {n off u w : ℕ} :
       (w < n ∧ u = w) ∨ (n + off ≤ w ∧ n ≤ u ∧ u = w - off) := by
   unfold shiftCodeWire
   split_ifs with hu <;> omega
+
+/-- An input wire is the shift of itself only. -/
+theorem shiftCodeWire_eq_iff_of_lt {n off u w : ℕ} (hw : w < n) :
+    shiftCodeWire n off u = w ↔ u = w := by
+  rw [shiftCodeWire_eq_iff]
+  omega
+
+/-- A wire past the gap is the shift of the wire `off` below it only. -/
+theorem shiftCodeWire_eq_iff_of_le {n off u w : ℕ} (hw : n + off ≤ w) :
+    shiftCodeWire n off u = w ↔ u = w - off := by
+  rw [shiftCodeWire_eq_iff]
+  omega
+
+/-- A wire in the gap left by the shift is not a shifted wire. -/
+theorem not_mem_map_shiftCodeWire {l : List ℕ} {n off w : ℕ} (hlo : n ≤ w) (hhi : w < n + off) :
+    w ∉ l.map (shiftCodeWire n off) := by
+  simp [List.mem_map, shiftCodeWire_eq_iff, Nat.not_lt.mpr hlo, Nat.not_le.mpr hhi]
 
 /-- A shifted output is either an unchanged input or a translated gate wire. -/
 theorem map_shiftCodeWire_eq_some {n off w : ℕ} {o : Option ℕ} :

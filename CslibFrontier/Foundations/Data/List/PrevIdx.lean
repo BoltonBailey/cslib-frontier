@@ -23,6 +23,8 @@ searches for multiple keys.
 * `listPrevIdx?_append` reduces a concatenation to its two blocks.
 * `listPrevIdx?_any_mem` combines searches for individual keys.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
+* `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
+  through a renaming.
 -/
 
 @[expose] public section
@@ -230,5 +232,35 @@ theorem listPrevIdx?_flatMap_range_single {B : ℕ → List α} {k t : ℕ} (ht 
       (listPrevIdx? (B t) P (bound - off)).map (off + ·) := by
   rw [listPrevIdx?_flatMap_range B k P bound [t] (by simpa using hother)]
   simp [ht]
+
+/-! ### Searching for a key -/
+
+section BEq
+
+variable [BEq α] [LawfulBEq α]
+
+/-- A key that does not occur in the list has no previous occurrence. -/
+theorem listPrevIdx?_beq_eq_none {l : List α} {w : α} {k : ℕ} (h : w ∉ l) :
+    listPrevIdx? l (· == w) k = none :=
+  listPrevIdx?_eq_none_of_forall fun _ hx => beq_eq_false_iff_ne.mpr fun e => h (e ▸ hx)
+
+/-- A key that does not occur in the right part is searched for in the left part, with the
+cutoff clipped to its length. -/
+theorem listPrevIdx?_append_beq {l r : List α} {w : α} {k : ℕ} (h : w ∉ r) :
+    listPrevIdx? (l ++ r) (· == w) k = listPrevIdx? l (· == w) (min k l.length) := by
+  rw [listPrevIdx?_append]
+  split
+  · rw [Nat.min_eq_left ‹_›]
+  · rw [listPrevIdx?_beq_eq_none h, Nat.min_eq_right (by omega)]
+
+/-- Searching a mapped list for a key whose only preimage among the members is `u` is searching
+the original list for `u`. -/
+theorem listPrevIdx?_map_beq {β : Type*} [BEq β] [LawfulBEq β] {f : α → β} {l : List α} {w : β}
+    {u : α} {k : ℕ} (h : ∀ x ∈ l, f x = w ↔ x = u) :
+    listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
+  rw [listPrevIdx?_map]
+  exact listPrevIdx?_congr fun x hx => by rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
+
+end BEq
 
 end Cslib

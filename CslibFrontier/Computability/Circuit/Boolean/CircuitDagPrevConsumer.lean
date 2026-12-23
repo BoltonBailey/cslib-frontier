@@ -50,6 +50,7 @@ Families of codes supply the members that can read an input wire through
 
 * `Dag.consumerWire_eq_allWires`: `Dag.consumerWire` reads argument wires, then outputs.
 * `codeBounded_circuit`: the code of a typed circuit satisfies the wire-range invariant.
+* `CodeBounded.appendCode`, `CodeBounded.compCode`: append and composition preserve it.
 * `Dag.WiresBounded.balanced_pos`: the operator arity and member bounds at a nonempty balanced
   node.
 * `Dag.outSupportDesc_spec`: every output carrying the wire lies in the interval.
@@ -185,6 +186,48 @@ theorem codeBounded_circuit {n m : ℕ} (C : Circuit signature n m) : CodeBounde
   obtain ⟨g, hg, hwg⟩ := List.mem_flatMap.1 hw
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
   exact ((gates.getElem j hj).2 w hwg).trans_le (by omega)
+
+/-- Appending two bounded codes on the same inputs gives a bounded code. -/
+theorem CodeBounded.appendCode {n : ℕ} {c d : List (Op × List ℕ) × List ℕ}
+    (hc : CodeBounded n c) (hd : CodeBounded n d) : CodeBounded n (Circuit.appendCode n c d) := by
+  have both {xs ys : List ℕ} (left : ∀ w ∈ xs, w < n + c.1.length)
+      (right : ∀ w ∈ ys, w < n + d.1.length) :
+      ∀ w ∈ xs ++ ys.map (shiftCodeWire n c.1.length), w < n + (c.1.length + d.1.length) := by
+    intro w hw
+    rw [List.mem_append, List.mem_map] at hw
+    rcases hw with hw | ⟨u, hu, rfl⟩
+    · have := left w hw
+      omega
+    · have := right u hu
+      unfold shiftCodeWire
+      split <;> omega
+  rw [CodeBounded, length_appendCode, argWires_appendCode]
+  exact ⟨both hc.1 hd.1, both hc.2 hd.2⟩
+
+/-- Composing a bounded code with a code bounded on its outputs gives a bounded code. -/
+theorem CodeBounded.compCode {n : ℕ} {d c : List (Op × List ℕ) × List ℕ}
+    (hc : CodeBounded n c) (hd : CodeBounded c.2.length d) :
+    CodeBounded n (Circuit.compCode n d c) := by
+  have translate (u) (hu : u < c.2.length + d.1.length) :
+      compCodeWire n c u < n + (c.1.length + d.1.length) := by
+    unfold compCodeWire
+    split
+    · next hi =>
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+      have := hc.2 _ (List.getElem_mem hi)
+      omega
+    · omega
+  constructor
+  · intro w hw
+    rw [argWires_compCode, List.mem_append, List.mem_map] at hw
+    rw [length_compCode]
+    rcases hw with hw | ⟨u, hu, rfl⟩
+    · exact (hc.1 _ hw).trans_le (by omega)
+    · exact translate _ (hd.1 _ hu)
+  · intro w hw
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw
+    rw [length_compCode]
+    exact translate _ (hd.2 _ hu)
 
 /-- Wire ranges across a `Dag`, on top of the arity agreements of its combining nodes. -/
 structure Dag.WiresBounded {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
