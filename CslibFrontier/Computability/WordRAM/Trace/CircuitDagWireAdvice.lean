@@ -1,0 +1,180 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Circuit.Boolean.WireExpr
+public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
+
+/-!
+# The advice substitution of the memory checker as an arithmetic description
+
+`Probe.adviceTraceCheck a w n advice` runs the sorting memory checker `Probe.traceCheck` after one
+two-constant substitution. The substitution builds every timestamped record from a raw probe row
+(`Probe.recordSources`: the address twice, the row number, the tag, the word and a blank initial
+word), where the raw rows are the blank padding rows and one write row per advice entry
+(`Probe.adviceRows`), followed by the live rows (`Probe.prefixSources`).
+
+A circuit DAG stores this substitution as one `SubstExpr` of fixed shape:
+`DagWires.adviceSubstExpr` is `DagWires.recordExpr` followed (`SubstExpr.bind`) by
+`DagWires.advicePrefixExpr`. Its shape does not depend on the number of live rows or advice
+entries. They enter only through numerals, and the advice addresses and values through the two
+lists that `SubstExpr.adv` nodes read. The `len` and `base` arguments of
+`DagWires.advicePrefixExpr` select a slice of those lists, which `SubstExpr.eval_adv_slice`
+evaluates; `DagWires.adviceSubstExpr` reads the whole lists (`advice.length` and `0`).
+
+## Main definitions
+
+* `DagWires.recordExpr`: the record wiring `Probe.recordSources`.
+* `DagWires.advicePrefixExpr`: the padding, advice and live rows.
+* `DagWires.adviceSubstExpr`: the substitution of `Probe.adviceTraceCheck`.
+
+## Main results
+
+* `DagWires.eval_recordExpr`: `DagWires.recordExpr` evaluates to `Probe.recordSources`.
+* `DagWires.eval_adviceSubstExpr`: `DagWires.adviceSubstExpr` evaluates to the substitution of
+  `Probe.adviceTraceCheck`.
+-/
+
+@[expose] public section
+
+namespace Cslib.WordRAM.RegisterTrace.Compiler.DagWires
+
+open Circuits Circuits.Boolean WireExpr
+
+/-- `Probe.recordSources d a w`: each timestamped record reads the address, tag and word of its
+raw probe row, and gets its row number and a blank initial word as constants. -/
+def recordExpr (d a w : ℕ) : SubstExpr :=
+  let RW := (a + d) + ((a + (w + w)) + 1)
+  let raw := (a + w) + 1
+  .cond RW a (.inp (digits RW (affine raw 1) idE))
+    (.cond RW d (.bit (divE RW) (d - 1) (modE RW))
+      (.cond RW 1 (.inp (digits RW (affine raw 0) (affine 0 0)))
+        (.cond RW a (.inp (digits RW (affine raw 1) idE))
+          (.cond RW w (.inp (digits RW (affine raw (1 + a)) idE))
+            (.const false)))))
+
+/-- The raw rows in front of the live rows: `Z` blank read rows, then `len` write rows with the
+bits of an address and a value, then the live rows. Write row `q` reads entry `q` of the advice
+lists from the slices `addrs` and `vals`, which start at entry `base`. -/
+def advicePrefixExpr (a w Z len base : ℕ) (addrs vals : List ℕ) : SubstExpr :=
+  let raw := (a + w) + 1
+  .cond 0 ((Z + len) * raw)
+    (.cond 0 (Z * raw) (.const false)
+      (.cond raw 1 (.const true)
+        (.cond raw a (.adv base addrs (divE raw) (a - 1) (modE raw))
+          (.adv base vals (divE raw) (w - 1) (modE raw)))))
+    (.inp idE)
+
+/-- The substitution of `Probe.adviceTraceCheck a w n advice`. -/
+def adviceSubstExpr {a w : ℕ} (n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) : SubstExpr :=
+  let d := Nat.clog 2 (advice.length + n)
+  .bind (recordExpr d a w)
+    (advicePrefixExpr a w (2 ^ d - (advice.length + n)) advice.length 0
+      (advice.map (·.1.val)) (advice.map (·.2.val)))
+
+/-- `recordExpr d a w` describes the record wiring `Probe.recordSources d a w`. -/
+theorem eval_recordExpr (d a w : ℕ)
+    (j : Fin (BitonicSort.arity d * ((a + d) + ((a + (w + w)) + 1)))) :
+    (recordExpr d a w).eval j = (Probe.recordSources d a w j).map Fin.val id := by
+  obtain ⟨⟨i, k⟩, rfl⟩ := finProdFinEquiv.surjective j
+  have hk := k.isLt
+  rw [Probe.recordSources_apply, finProdFinEquiv_apply_val]
+  simp (disch := omega) only [recordExpr, SubstExpr.eval_cond_add_mul, SubstExpr.eval_inp,
+    SubstExpr.eval_bit, SubstExpr.eval_const, eval_digits_add_mul, eval_affine, zero_mul,
+    one_mul, add_zero, zero_add]
+  split_ifs <;> first | rfl | (congr 1; omega) | (congr 2; omega)
+
+private theorem probeBits_blank {a w : ℕ} (b : Fin ((a + w) + 1)) :
+    Probe.probeBits (a := a) (w := w) false 0 0 b = false := by
+  refine Fin.cases rfl (fun b => ?_) b
+  refine Fin.addCases (fun s => ?_) (fun s => ?_) b <;>
+    simp [Probe.probeBits, BitString.highBits_apply_testBit (Nat.two_pow_pos _)]
+
+private theorem adviceRows_get_of_lt {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (n : ℕ) (i : Fin (Probe.adviceRows advice n).length)
+    (h : (i : ℕ) < 2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n)) :
+    (Probe.adviceRows advice n).get i = Probe.probeBits false 0 0 := by
+  rw [List.get_eq_getElem]
+  simp [Probe.adviceRows, Probe.paddedAdviceRows, h]
+
+private theorem adviceRows_get_of_le {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (n : ℕ) (i : Fin (Probe.adviceRows advice n).length)
+    (h : 2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n) ≤ i)
+    (hq : (i : ℕ) - (2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n)) < advice.length) :
+    (Probe.adviceRows advice n).get i =
+      Probe.probeBits true advice[(i : ℕ) - (2 ^ Nat.clog 2 (advice.length + n) -
+        (advice.length + n))].1 advice[(i : ℕ) - (2 ^ Nat.clog 2 (advice.length + n) -
+        (advice.length + n))].2 := by
+  rw [List.get_eq_getElem]
+  simp [Probe.adviceRows, Probe.paddedAdviceRows, List.getElem_append, Nat.not_lt.2 h]
+
+private theorem eval_advicePrefixExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
+    (n : ℕ) (p : Fin (2 ^ Nat.clog 2 (advice.length + n) * ((a + w) + 1))) :
+    (advicePrefixExpr a w (2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n))
+        advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))).eval p =
+      (Probe.prefixSources (Probe.adviceRows advice n) (Probe.length_adviceRows_add advice n)
+        p).map Fin.val id := by
+  obtain ⟨⟨i, b⟩, rfl⟩ := finProdFinEquiv.surjective p
+  simp only [Probe.prefixSources, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply,
+    Function.comp_apply, finProdFinEquiv_apply_val, advicePrefixExpr]
+  have hL : (Probe.adviceRows advice n).length =
+      2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n) + advice.length := by
+    simp [Probe.adviceRows, Probe.paddedAdviceRows]
+  rw [show (i : ℕ) = (Fin.cast (Probe.length_adviceRows_add advice n).symm i : ℕ) from rfl]
+  generalize Fin.cast (Probe.length_adviceRows_add advice n).symm i = I
+  have hget₁ := adviceRows_get_of_lt advice n
+  have hget₂ := adviceRows_get_of_le advice n
+  generalize 2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n) = Z at hL hget₁ hget₂ ⊢
+  refine Fin.addCases (fun i₀ => ?_) (fun i₁ => ?_) I
+  swap
+  · rw [Fin.append_right, Fin.val_natAdd, show (b : ℕ) + (a + w + 1) *
+      ((Probe.adviceRows advice n).length + i₁) = (Z + advice.length) * (a + w + 1) +
+        (b + (a + w + 1) * i₁) by rw [hL]; ring, SubstExpr.eval_cond_zero_add]
+    simp only [SubstExpr.eval_inp, eval_affine, Sum.map_inl, finProdFinEquiv_apply_val]
+    congr 1
+    ring
+  rw [Fin.append_left, Fin.val_castAdd,
+    SubstExpr.eval_cond_zero_of_lt (hL ▸ (finProdFinEquiv (i₀, b)).isLt)]
+  by_cases hz : (i₀ : ℕ) < Z
+  · have hblank : b.val + (a + w + 1) * i₀.val < Z * (a + w + 1) :=
+      (finProdFinEquiv ((⟨i₀, hz⟩ : Fin Z), b)).isLt
+    rw [SubstExpr.eval_cond_zero_of_lt hblank, hget₁ i₀ hz, probeBits_blank]
+    rfl
+  obtain ⟨q, hq'⟩ : ∃ q, (i₀ : ℕ) = Z + q := ⟨_, (Nat.add_sub_cancel' (by omega)).symm⟩
+  have hq : q < advice.length := by
+    have := i₀.isLt
+    omega
+  rw [hget₂ i₀ (by omega) (by omega)]
+  simp only [hq', Nat.add_sub_cancel_left]
+  rw [show (b : ℕ) + (a + w + 1) * (Z + q) = Z * (a + w + 1) + (b + (a + w + 1) * q) by ring,
+    SubstExpr.eval_cond_zero_add]
+  refine Fin.cases ?_ (fun b => Fin.addCases (fun s => ?_) (fun s => ?_) b) b
+  all_goals
+    simp (disch := omega) only [SubstExpr.eval_cond_add_mul, ite_eq_left, ite_eq_right,
+      Fin.val_zero, Fin.val_succ, Fin.val_castAdd, Fin.val_natAdd, Probe.probeBits,
+      Fin.cons_zero, Fin.cons_succ, Fin.append_left, Fin.append_right, SubstExpr.eval_const,
+      SubstExpr.eval_adv, eval_digits_add_mul, Sum.map_inr, id_eq]
+  all_goals simp [eval_affine, BitString.highBits_apply_testBit advice[q].1.isLt,
+    BitString.highBits_apply_testBit advice[q].2.isLt, Fin.val_rev, Nat.sub_sub, Nat.add_comm,
+    List.getD_eq_getElem?_getD, hq]
+
+/-- `adviceSubstExpr n advice` describes the substitution of `Probe.adviceTraceCheck`: each
+timestamped record reads its raw row from the padding and advice rows or from the live input. -/
+theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ)
+    (j : Fin (BitonicSort.arity (Nat.clog 2 (advice.length + n)) *
+      ((a + Nat.clog 2 (advice.length + n)) + ((a + (w + w)) + 1)))) :
+    (adviceSubstExpr n advice).eval j =
+      ((Probe.recordSources (Nat.clog 2 (advice.length + n)) a w j).elim
+        (Probe.prefixSources (Probe.adviceRows advice n) (Probe.length_adviceRows_add advice n))
+        Sum.inr).map Fin.val id := by
+  rw [adviceSubstExpr, SubstExpr.eval_bind, eval_recordExpr]
+  rcases Probe.recordSources (Nat.clog 2 (advice.length + n)) a w j with p | b
+  · exact eval_advicePrefixExpr advice n p
+  · rfl
+
+end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

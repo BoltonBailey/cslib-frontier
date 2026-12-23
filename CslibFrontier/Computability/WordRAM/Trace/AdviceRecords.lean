@@ -24,6 +24,8 @@ initialization pad the trace to the least power of two accommodating it.
 
 * `paddedAdviceRows` prepends blank reads to the advice writes.
 * `probeBits` encodes a tagged probe as a raw row; `readProbe_probeBits` decodes it.
+* `adviceRows` lists the padding and advice rows; `prefixSources` wires fixed rows in front of the
+  live rows.
 * `adviceMemory` is the memory after the advice writes; `adviceTraceCheck` is the checker with
   the advice rows hardwired.
 
@@ -82,8 +84,6 @@ theorem adviceMemory_zero {a w i : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ 
       Function.update_of_ne (free e (by simp)).symm]
     exact ih fun z h => free z (by simp [h])
 
-private def depth (s n : ℕ) := Nat.clog 2 (s + n)
-
 /-- Pad the advice to a given capacity before the live ticks. The embedding chooses
 whether to keep each probe alone or include it in a larger event word. -/
 @[expose] def paddedAdviceRows {a w : ℕ} {α : Type} (capacity n : ℕ)
@@ -101,11 +101,15 @@ theorem length_paddedAdviceRows {a w capacity n : ℕ} {α : Type}
   simp only [paddedAdviceRows, List.length_append, List.length_replicate, List.length_map]
   omega
 
-private def adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :=
-  paddedAdviceRows (2 ^ depth advice.length n) n id advice
+/-- The raw rows of `adviceTraceCheck` before the `n` live rows: blank reads up to the least
+power of two holding the advice and the live rows, then one write row per advice entry. -/
+@[expose] def adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
+    List (BitString ((a + w) + 1)) :=
+  paddedAdviceRows (2 ^ Nat.clog 2 (advice.length + n)) n id advice
 
-private theorem prefix_length {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
-    (adviceRows advice n).length + n = 2 ^ depth advice.length n :=
+/-- The advice rows and the live rows fill the least power of two holding them. -/
+theorem length_adviceRows_add {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) (n : ℕ) :
+    (adviceRows advice n).length + n = 2 ^ Nat.clog 2 (advice.length + n) :=
   length_paddedAdviceRows id advice (Nat.le_pow_clog (by decide : 1 < 2) (advice.length + n))
 
 /-- Padding reads from blank memory leave it unchanged before the advice writes. -/
@@ -124,7 +128,9 @@ theorem replay_paddedAdviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (
     Option.bind_some, adviceMemory]
   exact replay_writes advice (fun e => e.1.val) (fun e => e.2.val) _
 
-private def prefixSources {r n N : ℕ} (pre : List (BitString r)) (h : pre.length + n = N) :
+/-- Wire `N` rows of width `r` from the fixed rows `pre` (as constants) followed by the `n` input
+rows, in order. -/
+@[expose] def prefixSources {r n N : ℕ} (pre : List (BitString r)) (h : pre.length + n = N) :
     Fin (N * r) → Fin (n * r) ⊕ Bool :=
   let rows := Fin.append (fun (i : Fin pre.length) (b : Fin r) => Sum.inr (pre.get i b))
     (fun (i : Fin n) (b : Fin r) => Sum.inl (finProdFinEquiv (i, b)))
@@ -147,10 +153,10 @@ private theorem ofFn_prefixSources {r n N : ℕ} (pre : List (BitString r))
 
 /-- The live input contains only the chronological records of the run. The advice writes, padding,
 keys and timestamps are supplied by one substitution into the full memory checker. -/
-def adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
+@[expose] def adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
     Circuit signature (n * ((a + w) + 1)) 1 :=
-  let d := depth advice.length n
-  let pins := prefixSources (adviceRows advice n) (prefix_length advice n)
+  let d := Nat.clog 2 (advice.length + n)
+  let pins := prefixSources (adviceRows advice n) (length_adviceRows_add advice n)
   (traceCheck d a w).comp
     (substituteCircuit (fun j => (recordSources d a w j).elim pins Sum.inr))
 
@@ -159,7 +165,7 @@ and blank-padding bits, regardless of the advice length. -/
 theorem size_adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
     (adviceTraceCheck a w n advice).size =
       (traceCheck (Nat.clog 2 (advice.length + n)) a w).size + 2 := by
-  simp [adviceTraceCheck, depth, Nat.add_comm]
+  simp [adviceTraceCheck, Nat.add_comm]
 
 /-- Every live bit string is accepted exactly when the probes it decodes replay from the
 given finite advice memory. The advice cells and their order are fixed by the circuit. -/
@@ -168,8 +174,8 @@ theorem eval_adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (
     (adviceTraceCheck a w n advice).eval interpretation x 0 = true ↔
       (replayMemory (List.ofFn (readProbe a w ∘ BitString.block x))
         (adviceMemory advice)).isSome := by
-  let d := depth advice.length n
-  let pins := prefixSources (adviceRows advice n) (prefix_length advice n)
+  let d := Nat.clog 2 (advice.length + n)
+  let pins := prefixSources (adviceRows advice n) (length_adviceRows_add advice n)
   let y := substitute pins x
   have he : (adviceTraceCheck a w n advice).eval interpretation x =
       (rawTraceCheck d a w).eval interpretation y := by
@@ -177,7 +183,7 @@ theorem eval_adviceTraceCheck (a w n : ℕ) (advice : List (Fin (2 ^ a) × Fin (
       rawTraceCheck, d, y, pins]
   rw [he, eval_rawTraceCheck]
   have hs := congrArg (List.map (readProbe a w)) (ofFn_prefixSources (adviceRows advice n)
-    (prefix_length advice n) x)
+    (length_adviceRows_add advice n) x)
   change (replayMemory (List.ofFn (readProbe a w ∘ BitString.block y)) _).isSome = true ↔ _
   rw [← List.map_ofFn]
   rw [show (List.ofFn (BitString.block y)).map (readProbe a w) = _ from hs]
@@ -233,7 +239,8 @@ private theorem digits_uniform {α : Type} {enc : α ↪ List Bool} {w z : α �
 private theorem prefixBits_adviceRows {a w : ℕ} (advice : List (Fin (2 ^ a) × Fin (2 ^ w)))
     (n : ℕ) :
     prefixBits (adviceRows advice n) =
-      List.replicate ((2 ^ depth advice.length n - (advice.length + n)) * ((a + w) + 1)) false ++
+      List.replicate ((2 ^ Nat.clog 2 (advice.length + n) - (advice.length + n)) *
+          ((a + w) + 1)) false ++
         (advice.map fun p => (p.1.val, p.2.val)).flatMap
           (fun p => true :: (digits a p.1 ++ digits w p.2)) := by
   have row (tag : Bool) (addr : Fin (2 ^ a)) (v : Fin (2 ^ w)) :
@@ -261,7 +268,7 @@ private theorem prefixBits_uniform {α : Type} {enc : α ↪ List Bool} {a w n :
     (hs : ComputableInPolyTime (fun x => (advice x).length) enc encUnary)
     (ht : ComputableInPolyTime (fun x => (advice x).map fun p => (p.1.val, p.2.val))
       enc (encList encCell))
-    (hpow : ComputableInPolyTime (fun x => 2 ^ depth (advice x).length (n x)) enc encUnary) :
+    (hpow : ComputableInPolyTime (fun x => 2 ^ Nat.clog 2 ((advice x).length + n x)) enc encUnary) :
     ComputableInPolyTime (fun x => prefixBits (adviceRows (advice x) (n x))) enc
       (encList encBool) := by
   have hpad := unary_sub' hpow (unary_add' hs hn)
@@ -285,7 +292,7 @@ theorem adviceTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {a w n : �
       enc (encList (encProd encNat encNat))) :
     ComputableInPolyTime (fun x => (adviceTraceCheck (a x) (w x) (n x) (advice x)).code)
       enc encCode := by
-  let d := fun x => depth (advice x).length (n x)
+  let d := fun x => Nat.clog 2 ((advice x).length + n x)
   have hs : ComputableInPolyTime (fun x => (advice x).length) enc encUnary := by
     simpa only [Function.comp_def, List.length_map] using (length_list encCell).comp ht
   have htotal := unary_add' hs hn
@@ -295,20 +302,21 @@ theorem adviceTraceCheck_uniform {α : Type} {enc : α ↪ List Bool} {a w n : �
     binary_to_unary_bounded (binary_two_pow.comp hd)
       (unary_mul' (const 2) (unary_add' htotal (const 1))) (fun x => by
         by_cases h : (advice x).length + n x = 0
-        · simp [d, depth, h]
+        · simp [d, h]
         · exact (Nat.pow_clog_le_mul Nat.one_lt_two h).trans (by omega))
   have hrows : ComputableInPolyTime (fun x => arity (d x)) enc encUnary := by
     simpa only [arity_eq_two_pow] using hpow
   have hstride := unary_add' (unary_add' ha hw) (const 1)
   have hin := unary_mul' hn hstride
-  let ρ := fun x => prefixSources (adviceRows (advice x) (n x)) (prefix_length (advice x) (n x))
+  let ρ := fun x =>
+    prefixSources (adviceRows (advice x) (n x)) (length_adviceRows_add (advice x) (n x))
   let ei := Circuit.encWithFinUnary enc (fun x => 2 ^ d x * ((a x + w x) + 1))
   have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
   have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
   have hpre : ComputableInPolyTime
       (fun x => (adviceRows (advice x) (n x)).length * ((a x + w x) + 1)) enc encUnary := by
     have he (x : α) : (adviceRows (advice x) (n x)).length = 2 ^ d x - n x := by
-      have h := prefix_length (advice x) (n x)
+      have h := length_adviceRows_add (advice x) (n x)
       change _ + n x = 2 ^ d x at h
       omega
     simp only [he]

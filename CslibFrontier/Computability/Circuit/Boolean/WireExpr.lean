@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Algebra.Order.Group.Nat
@@ -383,6 +384,25 @@ theorem eval_cond_add {R c s : ℕ} (hR : c + s < R) (q : ℕ) (lo hi : SubstExp
   rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hR, ite_eq_right (by omega)]
   congr 1
   omega
+
+/-- A low-digit split at mixed-radix digits `col < R` and `row`. Unlike `eval_cond_of_lt` and
+`eval_cond_add`, both branches keep the row digit apart, so nested splits rewrite by `simp`. -/
+theorem eval_cond_add_mul {R c col row : ℕ} (hcol : col < R) (lo hi : SubstExpr) :
+    (cond R c lo hi).eval (col + R * row) =
+      if col < c then lo.eval (col + R * row) else hi.eval (col - c + R * row) := by
+  rw [eval_cond, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hcol]
+  split
+  · rfl
+  · congr 1
+    omega
+
+/-- An advice node may read a slice `(full.drop base).take len` of its word list instead of the
+whole list, at every argument whose word index lies in the slice. -/
+theorem eval_adv_slice {base len : ℕ} {full : List ℕ} {f : WireExpr} {c : ℕ} {g : WireExpr}
+    {j : ℕ} (h₁ : base ≤ f.eval j) (h₂ : f.eval j < base + len) :
+    (adv base ((full.drop base).take len) f c g).eval j = (adv 0 full f c g).eval j := by
+  rw [eval_adv, eval_adv, Nat.sub_zero,
+    List.getD_take_drop full base (by omega : f.eval j - base < len), Nat.add_sub_of_le h₁]
 
 /-- A strict upper bound for the inputs read at arguments below `n`. -/
 def rangeBound : SubstExpr → ℕ → ℕ
