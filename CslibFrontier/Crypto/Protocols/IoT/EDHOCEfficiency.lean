@@ -42,8 +42,9 @@ live in `CslibFrontier.Crypto.Protocols.IoT.Efficiency`.
   `isPPTOn_edhocSigmaToMsg3CRHF`, `isPPTOn_edhocSigmaToDDH`, `isPPTOn_edhocSigmaToDDHIdeal`,
   `isPPTOn_edhocSigmaToPRK2eKDF`, `isPPTOn_edhocSigmaToPRK2eKDFIdeal`,
   `isOraclePPTOn_edhocSigmaToPRK2ePRFAux`, `isOraclePPTOn_edhocSigmaToPRK2ePRF`,
-  `isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal`, `isPPTOn_edhocSigmaPostView`,
-  `isPPTOn_edhocSigmaPostCont`, `isPPTOn_edhocSigmaHandshakeSample`.
+  `isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal`, `isPPTOn_edhocSigmaExporterToKeyInd`,
+  `isPPTOn_edhocSigmaExporterPostCont`, `isPPTOn_edhocSigmaHandshakeView`,
+  `isPPTOn_edhocSigmaHandshakeSample`.
 -/
 
 public section
@@ -62,7 +63,6 @@ variable {G K D CID Cred EAD Sig CT3 PT2 : Type} {q : ℕ}
 abbrev encEDHOCLabel : EDHOCLabel ↪ List Bool :=
   encFinEnum EDHOCLabel
 
-
 /-- Polynomial-time encoding of `EDHOCRole`. -/
 abbrev encEDHOCRole : EDHOCRole ↪ List Bool :=
   encFinEnum EDHOCRole
@@ -70,11 +70,6 @@ abbrev encEDHOCRole : EDHOCRole ↪ List Bool :=
 /-- Framed triple encoding of a DDH challenge `(X, Y, Z)`. -/
 abbrev encIoTDDHTriple (encG : G ↪ List Bool) : (G × G × G) ↪ List Bool :=
   encProd encG (encProd encG encG)
-
-/-- Framed triple encoding of an EDHOC session/exporter key triple `(prkOut, ms, salt)`. -/
-abbrev encKeyTriple (encK : K ↪ List Bool) : (K × K × K) ↪ List Bool :=
-  encProd encK (encProd encK encK)
-
 
 /-- Polynomial-time encoding of `EDHOCMsg1`. -/
 enc_structure encEDHOCMsg1 (encG : G ↪ List Bool) (encCID : CID ↪ List Bool)
@@ -118,12 +113,10 @@ enc_structure encEDHOCMsg3Binding (encD : D ↪ List Bool) (encCred : Cred ↪ L
     (encEAD : EAD ↪ List Bool) : EDHOCMsg3Binding D Cred EAD where
   idCredI : encCred, th3 : encD, ead3 : encEAD
 
-
-/-- Framed encoding of an exporter-tail continuation input `(v, prkOut, ms, salt)`. -/
+/-- Framed encoding of an exporter-tail continuation input `(v, ms, salt)`. -/
 abbrev encExporterContIn {V : Type} (encV : V ↪ List Bool) (encK : K ↪ List Bool) :
-    (V × K × K × K) ↪ List Bool :=
-  encProd encV (encKeyTriple encK)
-
+    (V × K × K) ↪ List Bool :=
+  encProd encV (encProd encK encK)
 
 /-- Framed encoding of a DH public-key pair with a derived key `((X, Y), k)`. -/
 abbrev encGroupPairKey (encG : G ↪ List Bool) (encK : K ↪ List Bool) :
@@ -140,7 +133,6 @@ abbrev encHashCtx2In (encCID : CID ↪ List Bool) (encCred : Cred ↪ List Bool)
 abbrev encHashCtx3In (encCred : Cred ↪ List Bool) (encD : D ↪ List Bool)
     (encEAD : EAD ↪ List Bool) : (Cred × D × EAD) ↪ List Bool :=
   encProd encCred (encProd encD encEAD)
-
 
 /-- Polynomial-time encoding of `EDHOCSession`. -/
 enc_structure encEDHOCSession (encCred : Cred ↪ List Bool) (encEAD : EAD ↪ List Bool)
@@ -163,22 +155,21 @@ theorem isPPTOn_edhocExporterKDFDist
     (hExport : ComputableInPolyTime (fun p : K × Bool => exportKey p.1 p.2)
       (encProd encK encBool) encK)
     (sampleV : ProbComp V) (hSampleV : IsPPTOn encUnit encV fun _ => sampleV)
-    (cont : V → K → K → K → ProbComp Bool)
+    (cont : V → K → K → ProbComp Bool)
     (hCont : IsPPTOn (encExporterContIn encV encK) encBool
-      fun (v, prkOut, ms, salt) => cont v prkOut ms salt) :
-    IsPPTOn (encProd encK encK) encBool
-      fun (prkOut, prkExp) => edhocExporterKDFDist exportKey sampleV cont prkOut prkExp := by
+      fun (v, ms, salt) => cont v ms salt) :
+    IsPPTOn (encProd encUnit encK) encBool
+      fun (u, prkExp) => edhocExporterKDFDist exportKey sampleV cont u prkExp := by
   unfold edhocExporterKDFDist
   realize_ppt
 
 /-- **Strict oracle-PPT certificate for `edhocExporterToPRF`** via `Cslib.OracleCodec.toWord`. -/
-theorem isOraclePPTOn_edhocExporterToPRF [Fintype K] [Nonempty K]
+theorem isOraclePPTOn_edhocExporterToPRF
     {encV : V ↪ List Bool} {encK : K ↪ List Bool}
-    (hUnifK : IsPPTOn encUnit encK fun _ => ProbComp.uniform K)
     (sampleV : ProbComp V) (hSampleV : IsPPTOn encUnit encV fun _ => sampleV)
-    (cont : V → K → K → K → ProbComp Bool)
+    (cont : V → K → K → ProbComp Bool)
     (hCont : IsPPTOn (encExporterContIn encV encK) encBool
-      fun (v, prkOut, ms, salt) => cont v prkOut ms salt)
+      fun (v, ms, salt) => cont v ms salt)
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
     (c : OracleCodec Op Bool fun _ => K)
     (hEncQ : ComputableInPolyTime c.encodeQuery encBool (encProd opEncoding encBits))
@@ -189,10 +180,9 @@ theorem isOraclePPTOn_edhocExporterToPRF [Fintype K] [Nonempty K]
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (edhocExporterToPRF sampleV cont)) = (fun _ => do
         let v ← ProbOracleComp.sample sampleV
-        let uOut ← ProbOracleComp.sample ($ᵗ K)
         let ms ← c.queryWord (fun _ => maxReply) (fun _ => decK) false
         let salt ← c.queryWord (fun _ => maxReply) (fun _ => decK) true
-        ProbOracleComp.sample (cont v uOut ms salt)) := by
+        ProbOracleComp.sample (cont v ms salt)) := by
     funext _
     simp only [edhocExporterToPRF, OracleCodec.toWord_bind, OracleCodec.toWord_sample,
       OracleCodec.toWord_query]
@@ -300,13 +290,13 @@ private structure EDHOCSigmaStageArgs (G K PK SK : Type) where
   X : G
   Y : G
   prk2e : K
-  optOverride : Option (K × K × K)
+  optOverride : Option K
 
 private enc_structure encEDHOCSigmaStageArgs (encG : G ↪ List Bool) (encK : K ↪ List Bool)
     (encPK : PK ↪ List Bool) (encSK : SK ↪ List Bool) :
     EDHOCSigmaStageArgs G K PK SK where
   pkI : encPK, skI : encSK, pkR : encPK, skR : encSK, X : encG, Y : encG, prk2e : encK,
-  optOverride : (encSilentOption (encKeyTriple encK))
+  optOverride : (encSilentOption encK)
 
 variable {q : ℕ}
 
@@ -345,13 +335,16 @@ abbrev EDHOCSigmaEncCtx.encP2Out := encProd ctx.encM2 ctx.encSt₂
 abbrev EDHOCSigmaEncCtx.encP3In := encProd ctx.encSt₂ (encSilentOption ctx.encM3)
 /-- MITM phase-3 output encoding `(optMsg3, st₃)`. -/
 abbrev EDHOCSigmaEncCtx.encP3Out := encProd (encSilentOption ctx.encM3) ctx.encSt₃
-/-- Forward-secrecy `guess` input encoding `(st₃, skI, skR, optChallengeKeys)`. -/
+/-- Forward-secrecy `guess` input encoding `(st₃, skI, skR, optPrkOut)`. -/
 abbrev EDHOCSigmaEncCtx.encGuessIn :=
+  encProd ctx.encSt₃ (encProd ctx.encSK (encProd ctx.encSK (encSilentOption ctx.encK)))
+/-- Forward-secrecy exporter `guess` input encoding `(st₃, skI, skR, optExporterKeys)`. -/
+abbrev EDHOCSigmaEncCtx.encExporterGuessIn :=
   encProd ctx.encSt₃
-    (encProd ctx.encSK (encProd ctx.encSK (encSilentOption (encKeyTriple ctx.encK))))
-/-- Post-handshake exporter view encoding `Option (St₃ × SK × SK × Bool)`. -/
-abbrev EDHOCSigmaEncCtx.encPostView :=
-  encSilentOption (encProd ctx.encSt₃ (encProd ctx.encSK (encProd ctx.encSK encBool)))
+    (encProd ctx.encSK (encProd ctx.encSK (encSilentOption (encProd ctx.encK ctx.encK))))
+/-- Active-handshake view encoding `(st₃, skI, skR, accepted)`. -/
+abbrev EDHOCSigmaEncCtx.encHandshakeView :=
+  encProd ctx.encSt₃ (encProd ctx.encSK (encProd ctx.encSK encBool))
 /-- `EDHOCMsg2Binding` pair encoding. -/
 abbrev EDHOCSigmaEncCtx.encM2BindPair :=
   encProd (encEDHOCMsg2Binding ctx.encG ctx.encCID ctx.encCred ctx.encEAD)
@@ -655,7 +648,6 @@ private theorem isPPTOn_edhocSigmaMatchedRunner_expand
   have := ctx.hHashCtx3
   have := ctx.hAead3Enc
   have := ctx.hHashTH4
-  have := ctx.hExportKey
   unfold EDHOCSigmaScheme.edhocSigmaMatchedRunner
   dsimp only
   realize_ppt
@@ -706,10 +698,8 @@ theorem isPPTOn_edhocSigmaToDDHIdeal
       let (pkR, skR) ← S.sigScheme.keyGen
       let prk2e := S.extractDH (S.hashTH2 Y ⟨p.method, p.suite, X, p.cI, p.ead1⟩) Z
       let uOut ← $ᵗ K
-      let uMS ← $ᵗ K
-      let uSalt ← $ᵗ K
       let a : EDHOCSigmaStageArgs G K PK SK :=
-        ⟨pkI, skI, pkR, skR, X, Y, prk2e, some (uOut, uMS, uSalt)⟩
+        ⟨pkI, skI, pkR, skR, X, Y, prk2e, some uOut⟩
       S.edhocSigmaMatchedRunner p A a.pkI a.skI a.pkR a.skR a.X a.Y
         (fun (lbl, d) => S.expand a.prk2e lbl d) a.optOverride) := rfl
   rw [heq]
@@ -756,10 +746,8 @@ theorem isPPTOn_edhocSigmaToPRK2eKDFIdeal
         let (pkI, skI) ← S.sigScheme.keyGen
         let (pkR, skR) ← S.sigScheme.keyGen
         let uOut ← $ᵗ K
-        let uMS ← $ᵗ K
-        let uSalt ← $ᵗ K
         let a : EDHOCSigmaStageArgs G K PK SK :=
-          ⟨pkI, skI, pkR, skR, xy.1, xy.2, prk2e, some (uOut, uMS, uSalt)⟩
+          ⟨pkI, skI, pkR, skR, xy.1, xy.2, prk2e, some uOut⟩
         S.edhocSigmaMatchedRunner p A a.pkI a.skI a.pkR a.skR a.X a.Y
           (fun (lbl, d) => S.expand a.prk2e lbl d) a.optOverride) := rfl
   rw [heq]
@@ -795,8 +783,6 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
   have := ctx.hHashCtx3
   have := ctx.hAead3Enc
   have := ctx.hHashTH4
-  have := ctx.hExpand
-  have := ctx.hExportKey
   have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
       (S.edhocSigmaToPRK2ePRFAux ideal sampleExp p A)) = (fun _ => do
@@ -835,15 +821,11 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFAux
               let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ (some ⟨ct3⟩))
               if ideal then
                 let uOut ← ProbOracleComp.sample ($ᵗ K)
-                let uMS ← ProbOracleComp.sample ($ᵗ K)
-                let uSalt ← ProbOracleComp.sample ($ᵗ K)
-                ProbOracleComp.sample (A.guess st₃ skI skR (some (uOut, uMS, uSalt)))
+                ProbOracleComp.sample (A.guess st₃ skI skR (some uOut))
               else
                 let th4 := S.hashTH4 th3 pt3
                 let prkOut ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.prkOut, th4)
-                let prkExp := S.expand prkOut .prkExporter S.emptyDigest
-                ProbOracleComp.sample (A.guess st₃ skI skR
-                  (some (prkOut, S.exportKey prkExp false, S.exportKey prkExp true)))
+                ProbOracleComp.sample (A.guess st₃ skI skR (some prkOut))
             else
               let (_, st₃) ← ProbOracleComp.sample (A.phase3 st₂ none)
               ProbOracleComp.sample (A.guess st₃ skI skR none)) := by
@@ -908,48 +890,46 @@ theorem isOraclePPTOn_edhocSigmaToPRK2ePRFIdeal
   isOraclePPTOn_edhocSigmaToPRK2ePRFAux ctx true p A hP1 hP2 hP3 hGuess opEncoding c hEncQ
     decK hDecK maxReply
 
-/-- **Strict-PPT certificate for `edhocSigmaPostView`**. -/
-theorem isPPTOn_edhocSigmaPostView
-    [DecidableEq G] [DecidableEq D] [DecidableEq CID] [DecidableEq EAD]
-    (p : EDHOCSessionParams CID Cred EAD)
-    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
-    (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => A.phase1 pkI pkR m1)
-    (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => A.phase2 st₁ m2)
-    (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => A.phase3 st₂ om3) :
-    IsPPTOn encUnit ctx.encPostView fun _ => S.edhocSigmaPostView sampleExp p A := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hSmul
-  have := ctx.hUnifK
-  have := ctx.hHashTH2
-  have := ctx.hHashCtx2
-  have := ctx.hSigSign
-  have := ctx.hMask2
-  have := ctx.hSigVerify
-  have := ctx.hHashTH3
-  have := ctx.hHashCtx3
-  have := ctx.hAead3Enc
-  unfold EDHOCSigmaScheme.edhocSigmaPostView
+/-- **Strict-PPT certificate for `(edhocSigmaExporterToKeyInd A).guess`**. -/
+theorem isPPTOn_edhocSigmaExporterToKeyInd
+    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 (K × K) St₁ St₂ St₃)
+    (hGuess : IsPPTOn ctx.encExporterGuessIn encBool
+      fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
+    IsPPTOn ctx.encGuessIn encBool fun (st₃, skI, skR, o) =>
+      (S.edhocSigmaExporterToKeyInd A).guess st₃ skI skR o := by
+  have := ctx.hExpand
+  have := ctx.hExportKey
+  unfold EDHOCSigmaScheme.edhocSigmaExporterToKeyInd
   dsimp only
   realize_ppt
 
-/-- **Strict-PPT certificate for `edhocSigmaPostCont`**. -/
-theorem isPPTOn_edhocSigmaPostCont
-    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 K St₁ St₂ St₃)
-    (hGuess : IsPPTOn ctx.encGuessIn encBool fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
-    IsPPTOn (encExporterContIn ctx.encPostView ctx.encK) encBool
-      fun (optView, prkOut, ms, salt) =>
-        EDHOCSigmaScheme.edhocSigmaPostCont A optView prkOut ms salt := by
-  have heq : (fun (optView, prkOut, ms, salt) =>
-      EDHOCSigmaScheme.edhocSigmaPostCont A optView prkOut ms salt) =
-      (fun (optView, prkOut, ms, salt) =>
-        match optView with
-        | none => pure false
-        | some (st₃, skI, skR, b) =>
-          A.guess st₃ skI skR (if b then some (prkOut, ms, salt) else none)) := by
-    funext ⟨o, k₁, k₂, k₃⟩
-    rcases o with _ | ⟨_, _, _, _ | _⟩ <;> rfl
-  rw [heq]
+/-- **Strict-PPT certificate for `edhocSigmaExporterPostCont`**. -/
+theorem isPPTOn_edhocSigmaExporterPostCont
+    (A : EDHOCSigmaFSAdversary G CID Cred EAD PK SK Sig CT3 (K × K) St₁ St₂ St₃)
+    (hGuess : IsPPTOn ctx.encExporterGuessIn encBool
+      fun (st₃, skI, skR, o) => A.guess st₃ skI skR o) :
+    IsPPTOn (encExporterContIn ctx.encHandshakeView ctx.encK) encBool
+      fun (view, ms, salt) => EDHOCSigmaScheme.edhocSigmaExporterPostCont A view ms salt := by
+  unfold EDHOCSigmaScheme.edhocSigmaExporterPostCont
+  realize_ppt
+
+/-- **Strict-PPT certificate for `edhocSigmaHandshakeView`**. -/
+theorem isPPTOn_edhocSigmaHandshakeView
+    {Caller : Type} {encCaller : Caller ↪ List Bool}
+    (p : EDHOCSessionParams CID Cred EAD)
+    (Madv : EDHOCSigmaMitm G CID Cred EAD PK Sig CT3 St₁ St₂ St₃)
+    (hP1 : IsPPTOn ctx.encP1In ctx.encP1Out fun (pkI, pkR, m1) => Madv.phase1 pkI pkR m1)
+    (hP2 : IsPPTOn ctx.encP2In ctx.encP2Out fun (st₁, m2) => Madv.phase2 st₁ m2)
+    (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3) :
+    IsPPTOn encCaller ctx.encHandshakeView fun _ =>
+      S.edhocSigmaHandshakeView sampleExp p Madv := by
+  have := ctx.hSigKeyGen
+  have := ctx.hSampleExp
+  have := ctx.hSmul
+  have := isPPTOn_edhocSigma_resp1 ctx p
+  have := isPPTOn_edhocSigma_init2 ctx p
+  unfold EDHOCSigmaScheme.edhocSigmaHandshakeView EDHOCSigmaScheme.init1
+  dsimp only
   realize_ppt
 
 /-- **Strict-PPT certificate for `edhocSigmaHandshakeSample`** used in stateful EDHOC SIGMA-I →
@@ -962,13 +942,8 @@ theorem isPPTOn_edhocSigmaHandshakeSample
     (hP3 : IsPPTOn ctx.encP3In ctx.encP3Out fun (st₂, om3) => Madv.phase3 st₂ om3) :
     IsPPTOn encUnit (encSilentOption (encProd ctx.encSt₃ (encProd ctx.encSK ctx.encSK)))
       fun _ => edhocSigmaHandshakeSample S sampleExp p Madv := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hSmul
-  have := isPPTOn_edhocSigma_resp1 ctx p
-  have := isPPTOn_edhocSigma_init2 ctx p
-  unfold edhocSigmaHandshakeSample EDHOCSigmaScheme.init1
-  dsimp only
+  have := isPPTOn_edhocSigmaHandshakeView (encCaller := encUnit) ctx p Madv hP1 hP2 hP3
+  unfold edhocSigmaHandshakeSample
   realize_ppt
 
 end EDHOCSigmaCerts
