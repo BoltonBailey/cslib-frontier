@@ -7,11 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
 public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
 public import CslibFrontier.DataStructure.SplayTree.WilberSecond.ArboralSatisfaction
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotAccounting
 import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
@@ -149,13 +147,8 @@ private theorem mem_row {s : Finset (Fin n)} {ops : List (KeyedOp (Fin n))} {i :
   rw [row, Finset.mem_insert, Finset.mem_filter]
   simp only [Finset.mem_univ, true_and, Finset.Nonempty, Finset.mem_filter, columnRows,
     Finset.mem_image, Prod.exists]
-  constructor
-  · rintro (rfl | ⟨d, _, he⟩)
-    · exact .inl rfl
-    · exact .inr ⟨d, he⟩
-  · rintro (rfl | ⟨d, he⟩)
-    · exact .inl rfl
-    · exact .inr ⟨d, ⟨x, d, ⟨he.1, rfl⟩, rfl⟩, he⟩
+  exact or_congr_right ⟨fun ⟨d, _, he⟩ => ⟨d, he⟩,
+    fun ⟨d, he⟩ => ⟨d, ⟨x, d, ⟨he.1, rfl⟩, rfl⟩, he⟩⟩
 
 /-- `Greedy.row` coincides with standard height-frontier `Geometry.touchSet` evaluated on the
 surviving sub-history `liveHistory s ops i G`. -/
@@ -165,7 +158,7 @@ theorem row_eq_touchSet (s : Finset (Fin n)) (ops : List (KeyedOp (Fin n)))
   ext x
   rw [mem_row, mem_touchSet_iff_historyGeometricTouched (represents_heightsOf _)
     (liveHistory_historyBelow s ops i G), historyGeometricTouched]
-  by_cases hxa : x = a <;> simp [hxa]
+  tauto
 
 /-- Accumulated history through the first `i` deque updates starting from `H`. -/
 @[expose] def past (s : Finset (Fin n)) (H : History n) (ops : List (KeyedOp (Fin n))) :
@@ -206,21 +199,21 @@ private theorem mem_past (k : ℕ) (p : Point n) :
     rw [past]
     by_cases hk : k < ops.length
     · simp only [hk, ↓reduceDIte, mem_addRow, Nat.cast_add, Nat.cast_one, ih]
-      constructor
+      refine ⟨?_, ?_⟩
       · rintro ((h | ⟨i, hi, hm, hr⟩) | ⟨hm, hr⟩)
         · exact .inl h
-        · exact .inr ⟨i, by omega, hm, hr⟩
-        · exact .inr ⟨⟨k, hk⟩, by simp, hm, hr⟩
+        · exact .inr ⟨i, Nat.lt_succ_of_lt hi, hm, hr⟩
+        · exact .inr ⟨⟨k, hk⟩, Nat.lt_succ_self k, hm, hr⟩
       · rintro (h | ⟨i, hi, hm, hr⟩)
         · exact .inl (.inl h)
-        · rcases (Nat.lt_succ_iff.mp hi).lt_or_eq with hlt | he
-          · exact .inl (.inr ⟨i, hlt, hm, hr⟩)
-          · have eq : i = ⟨k, hk⟩ := Fin.ext he
-            subst i
-            exact .inr ⟨hm, hr⟩
+        · exact (Nat.lt_succ_iff.mp hi).lt_or_eq.elim
+            (fun hlt => .inl (.inr ⟨i, hlt, hm, hr⟩))
+            (fun he => .inr ⟨(Fin.ext (b := ⟨k, hk⟩) he ▸ hm : p.1 ∈ touches s H ops ⟨k, hk⟩),
+              he ▸ hr⟩)
     · simp only [hk, ↓reduceDIte, ih]
-      apply or_congr_right
-      exact exists_congr fun i => and_congr_left fun _ => by have := i.isLt; omega
+      exact or_congr_right (exists_congr fun i => and_congr_left fun _ =>
+        have hlt : i.val < k := i.isLt.trans_le (not_lt.mp hk)
+        iff_of_true hlt (Nat.lt_succ_of_lt hlt))
 
 private theorem past_row_le (hH : ∀ p ∈ H, p.2 ≤ 0) (k : ℕ) {p : Point n}
     (hp : p ∈ past s H ops k) : p.2 ≤ (k : ℤ) := by
@@ -237,39 +230,27 @@ theorem liveHistory_past_succ (hH : ∀ p ∈ H, p.2 ≤ 0) {i : ℕ} (hi : i < 
       (addRow (liveHistory s ops i (past s H ops i)) (touches s H ops ⟨i, hi⟩) (i + 1)).filter
         fun p => p.1 ∈ before s ops (i + 1) := by
   ext p
-  simp only [mem_liveHistory, Finset.mem_filter, mem_addRow]
-  have hpast : past s H ops (i + 1) =
-      addRow (past s H ops i) (touches s H ops ⟨i, hi⟩) (i + 1) := by
-    simp only [past, hi, ↓reduceDIte, touches]
-    rfl
-  rw [hpast, mem_addRow]
+  simp only [mem_liveHistory, Finset.mem_filter, mem_addRow,
+    show past s H ops (i + 1) = addRow (past s H ops i) (touches s H ops ⟨i, hi⟩) (i + 1) by
+      simp [past, hi, touches]]
   constructor
   · rintro ⟨hp | ⟨hm, hr⟩, hsurv⟩
     · have hle := past_row_le hH i hp
-      refine ⟨.inl ⟨hp, by omega, fun k hk hlt => hsurv.2 k (by omega) hlt⟩,
+      exact ⟨.inl ⟨hp, by omega, fun k hk => hsurv.2 k (Nat.le_succ_of_le hk)⟩,
         hsurv.2 (i + 1) le_rfl (by omega)⟩
-    · refine ⟨.inr ⟨hm, hr⟩, hsurv.2 (i + 1) le_rfl (by omega)⟩
+    · exact ⟨.inr ⟨hm, hr⟩, hsurv.2 (i + 1) le_rfl (by omega)⟩
   · rintro ⟨⟨hp, hsurv⟩ | ⟨hm, hr⟩, hmem⟩
-    · refine ⟨.inl hp, by have := hsurv.1; omega, fun k hk hlt => ?_⟩
-      rcases (Nat.le_succ_iff.mp hk) with hki | rfl
-      · exact hsurv.2 k hki hlt
-      · exact hmem
-    · refine ⟨.inr ⟨hm, hr⟩, by omega, fun k hk hlt => ?_⟩
-      have hki : k = i + 1 := by omega
-      exact hki ▸ hmem
+    · refine ⟨.inl hp, LT.lt.trans hsurv.1 (by grind), fun k hk hlt => ?_⟩
+      exact (Nat.le_succ_iff.mp hk).elim (fun hki => hsurv.2 k hki hlt) (· ▸ hmem)
+    · exact ⟨.inr ⟨hm, hr⟩, by omega, fun k hk hlt => (show k = i + 1 by omega) ▸ hmem⟩
 
 private theorem row_append (ys : List (KeyedOp (Fin n))) {i : ℕ} (hi : i ≤ ops.length)
     (G : History n) (a : Fin n) : row s (ops ++ ys) i G a = row s ops i G a := by
-  have same (x : Fin n) (d : ℤ) :
-      Survives s (ops ++ ys) x d i ↔ Survives s ops x d i := by
-    unfold Survives
-    apply and_congr_right
-    intro _
-    constructor <;> intro h k hk hr <;>
-      simpa only [before, List.take_append_of_le_length (hk.trans hi)] using h k hk hr
   have hlive : liveHistory s (ops ++ ys) i G = liveHistory s ops i G := by
     ext p
-    simp only [mem_liveHistory, same]
+    simp only [mem_liveHistory, Survives]
+    exact and_congr_right fun _ => and_congr_right fun _ => forall_congr' fun k =>
+      imp_congr_right fun hk => by simp [before, List.take_append_of_le_length (hk.trans hi)]
   ext x
   simp only [mem_row, hlive]
 
@@ -278,21 +259,21 @@ private theorem past_append (ys : List (KeyedOp (Fin n))) (i : ℕ) (hi : i ≤ 
   induction i with
   | zero => rfl
   | succ i ih =>
-    have hk : i < ops.length := by omega
-    have hk' : i < (ops ++ ys).length := by simp; omega
-    simp only [past, hk, hk', ↓reduceDIte, ih hk.le, List.getElem_append_left hk,
-      row_append ys hk.le]
+    have hk : i < ops.length := Nat.lt_of_succ_le hi
+    simp only [past, hk, List.length_append ▸ Nat.lt_add_right ys.length hk, ↓reduceDIte,
+      ih hk.le, List.getElem_append_left hk, row_append ys hk.le]
 
 private theorem touches_append (ys : List (KeyedOp (Fin n))) (i : Fin ops.length) :
-    touches s H (ops ++ ys) ⟨i, by simp; omega⟩ = touches s H ops i := by
+    touches s H (ops ++ ys) ⟨i, List.length_append ▸ Nat.lt_add_right _ i.isLt⟩ =
+      touches s H ops i := by
   change row s (ops ++ ys) i _ (ops ++ ys)[i.val].key = row s ops i _ ops[i.val].key
   rw [past_append ys i i.isLt.le, List.getElem_append_left i.isLt, row_append ys i.isLt.le]
 
 private theorem dequeCost_le_append (ys : List (KeyedOp (Fin n))) :
     dequeCost s H ops ≤ dequeCost s H (ops ++ ys) := by
-  unfold dequeCost
+  rw [dequeCost, dequeCost]
   let e : Fin ops.length ↪ Fin (ops ++ ys).length :=
-    ⟨fun i => ⟨i, by simp; omega⟩,
+    ⟨fun i => ⟨i, List.length_append ▸ Nat.lt_add_right _ i.isLt⟩,
       fun _ _ h => Fin.ext (congrArg (fun j : Fin (ops ++ ys).length => j.val) h)⟩
   calc
     _ = ∑ j ∈ Finset.univ.map e, (touches s H (ops ++ ys) j).card := by
@@ -432,7 +413,7 @@ private theorem arborallySatisfied_addRow_row (s : Finset (Fin n)) (ops : List (
     (hL : ArborallySatisfied (liveHistory s ops i G)) :
     ArborallySatisfied (addRow (liveHistory s ops i G) (row s ops i G a) (i + 1)) := by
   intro p hpS q hqS hne1 hne2
-  rcases mem_addRow.mp hpS with hpL | ⟨hpT, hp2⟩ <;> rcases mem_addRow.mp hqS with hqL | ⟨hqT, hq2⟩
+  obtain ⟨hpL | ⟨hpT, hp2⟩, hqL | ⟨hqT, hq2⟩⟩ := And.intro (mem_addRow.mp hpS) (mem_addRow.mp hqS)
   · obtain ⟨r, hrL, hbox, hrp, hrq⟩ := hL p hpL q hqL hne1 hne2
     exact ⟨r, mem_addRow.mpr (.inl hrL), hbox, hrp, hrq⟩
   · have hqeq : q = (q.1, ((i + 1 : ℕ) : ℤ)) := Prod.ext rfl hq2
@@ -578,11 +559,8 @@ theorem exists_mem_before_touched_of_nonempty {s : Finset (Fin n)} {H : History 
       by_cases hxe : x = ops[k].key
       · refine ⟨((k + 1 : ℕ) : ℤ), Finset.mem_filter.mpr
           ⟨mem_addRow.mpr (.inr ⟨hxe ▸ raw_mem ⟨k, hk'⟩, rfl⟩), hx⟩⟩
-      · have hxprev : x ∈ before s ops k := by
-          rw [before_succ_local hk'] at hx
-          unfold KeyedOp.next at hx
-          split at hx <;> simpa [hxe] using hx
-        obtain ⟨d, hd⟩ := ih hk'.le x hxprev
+      · obtain ⟨d, hd⟩ := ih hk'.le x
+          (by simpa [before_succ_local hk', KeyedOp.next, apply_ite (x ∈ ·), hxe] using hx)
         exact ⟨d, Finset.mem_filter.mpr ⟨mem_addRow.mpr (.inl hd), hx⟩⟩
   obtain ⟨y, hy⟩ := hne
   obtain ⟨d, hd⟩ := hliveCov i.val i.isLt.le y hy
@@ -655,17 +633,14 @@ private theorem compare_heights {n : ℕ} {s : Finset (Fin n)} {ops : List (Keye
       have hmem : (z, Lift.time a) ∈ Lift.physicalGrid (encMarks L H) :=
         (Lift.mem_physicalGrid (encMarks L H) _).mpr ⟨a, hk ▸ encRaw L H a, rfl⟩
       have hta : Lift.time a < Lift.time i := by
-        unfold Lift.time
-        exact_mod_cast Nat.add_lt_add_right hkj 1
-      have ha := le_colHeightBelow_of_mem hmem hta
-      change Lift.time a ≤ d z at ha
-      exact (not_lt_of_ge ha) hdk
+        rw [Lift.time, Lift.time]
+        exact Int.add_lt_add_right (Int.ofNat_lt.mpr hkj) 1
+      exact not_lt_of_ge (le_colHeightBelow_of_mem hmem hta) hdk
     have hb : d z < b := by
       by_contra! hb
       have hdz : d z ≤ (((encIndex L i).val + 1 : ℕ) : ℤ) := by
-        unfold Lift.time at hzt
-        change d z < (i.val : ℤ) + 1 at hzt
-        change d z ≤ ((i.val + 1 : ℕ) : ℤ)
+        have : d z < (i.val : ℤ) + 1 := hzt
+        dsimp only [encIndex, Fin.val_cast]
         omega
       have hzLive : (z, d z) ∈ liveHistory s ops i (past s H ops i) :=
         mem_liveHistory.mpr ⟨(previous_mem L H hH i hp hzt).mp hzm, hzSurv⟩
