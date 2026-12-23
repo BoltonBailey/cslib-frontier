@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Tactic.SuppCases
 
@@ -61,6 +61,13 @@ private def CorruptBothInv (κ : ℕ) (st : RealLocalState) : Prop :=
   st.proto = { secParam := κ, serverCorrupt := true, clientCorrupt := true } ∧
   st.pake = { secParam := κ, corrupt0 := true, corrupt1 := true }
 
+private theorem corruptBoth_pure_step {α : Type} {κ : ℕ} {a : α} {st : RealLocalState}
+    (hinv : CorruptBothInv κ st) :
+    (∀ r st', (r, st') ∈ (PMF.pure (a, st)).support → CorruptBothInv κ st') ∧ True := by
+  refine ⟨fun _ _ hm => ?_, trivial⟩
+  supp_cases hm
+  exact hinv
+
 /-- Under `C = {0, 1}` with empty file/session tables, `simEvalLocalRO` agrees exactly with
 `memoize` on `st.ro`. -/
 private theorem simEvalLocalRO_corruptBoth (allowEnvCompromise : Bool)
@@ -73,17 +80,11 @@ private theorem simEvalLocalRO_corruptBoth (allowEnvCompromise : Bool)
   dsimp only [corruptBothRep]
   unfold simEvalLocalRO memoize
   cases hlk : st.ro.lookup hq with
-  | some v =>
-    simp only [ProbOracleComp.runWith_pure, PMF.monad_pure_eq_pure, PMF.pure_map]
+  | some v => simp only [runWith_norm, pmf_norm]
   | none =>
     simp only [↓reduceIte, simEnsureFile, PAKEtoAPAKESimState.getFile,
-      List.lookup_nil, queryIdealBackdoor, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_query, fapakeRoutedKernel, fapakeOnBackdoor,
-      APAKEState.getFile, Option.map_none, ProbComp.eval_pure, ProbOracleComp.runWith_pure,
-      ProbOracleComp.runWith_sample, BitString.eval_uniformBits, PMF.pure_map,
-      PMF.pure_bind, PMF.bind_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.map_bind]
-    rfl
+      List.lookup_nil, queryIdealBackdoor, fapakeRoutedKernel, fapakeOnBackdoor,
+      APAKEState.getFile, Option.map_none, BitString.eval_uniformBits, runWith_norm, pmf_norm]
 
 /-- Subroutine-port step agreement under `C = {0, 1}`. -/
 private theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
@@ -102,33 +103,24 @@ private theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
     fin_cases i <;> decide
   fin_cases j
   · rcases sq with ⟨i, px⟩ | bq
-    · simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, StateT.run,
-        ProbOracleComp.runWith_pure, PMF.pure_map]
-      exact ⟨fun _ _ hm => by
-        supp_cases hm
-        exact ⟨hp, hpk⟩, trivial⟩
+    · simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, StateT.run, runWith_norm,
+        pmf_norm]
+      exact corruptBoth_pure_step ⟨hp, hpk⟩
     · cases bq with
       | listSessions =>
         simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, simHandlePakeBackdoor,
           simSyncServerOrder, queryIdealBackdoor, StateT.run, hpk, fpakeOnBackdoor,
-          PAKEState.sessionViews, List.map_nil, ProbComp.eval_pure, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_query, fapakeRoutedKernel, fapakeOnBackdoor,
-          APAKEState.sessionViews, ProbOracleComp.runWith_pure,
-          PAKEtoAPAKESimState.flushServerKeys, List.foldl_nil, PMF.pure_map, PMF.pure_bind,
-          corruptBothRep]
-        exact ⟨fun _ _ hm => by
-          supp_cases hm
-          exact ⟨hp, rfl⟩, trivial⟩
+          PAKEState.sessionViews, List.map_nil, fapakeRoutedKernel, fapakeOnBackdoor,
+          APAKEState.sessionViews, PAKEtoAPAKESimState.flushServerKeys, List.foldl_nil,
+          corruptBothRep, runWith_norm, pmf_norm]
+        exact corruptBoth_pure_step (st := ⟨st.proto, _, st.ro⟩) ⟨hp, rfl⟩
       | readSession sid p | testPwd sid p _ | newKey sid p _ =>
         rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
           (simp only [realLocalStepSub, idealLocalStep, pakeToApakeSim, simHandlePakeBackdoor,
             simEnsureServer, PAKEtoAPAKESimState.getClient, List.lookup_nil, Option.map_none,
             StateT.run, hpk, fpakeOnBackdoor, PAKEState.getView, PAKEState.getRecord,
-            ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-            PMF.pure_map, PMF.pure_bind, corruptBothRep, one_ne_zero, ↓reduceIte]
-           exact ⟨fun _ _ hm => by
-             supp_cases hm
-             exact ⟨hp, rfl⟩, trivial⟩)
+            corruptBothRep, one_ne_zero, ↓reduceIte, runWith_norm, pmf_norm]
+           exact corruptBoth_pure_step (st := ⟨st.proto, _, st.ro⟩) ⟨hp, rfl⟩)
   · have hro_wrap : ∀ (hq : PAKEtoAPAKEHashQuery)
         (mk : List Bool → RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR),
         (∀ r st', (r, st') ∈ ((memoize (fun _ => BitString.uniformList (outLen κ)) hq st.ro).map
@@ -142,18 +134,11 @@ private theorem realLocalStepSub_corruptBoth (allowEnvCompromise : Bool)
               pure (mk r.1, r.2))
             (corruptBothRep κ st).2).map fun x => (x.1.1, x.1.2, x.2) := by
       intro hq mk
-      simp only [ProbOracleComp.runWith_bind,
-        simEvalLocalRO_corruptBoth allowEnvCompromise saltLen outLen keyLen κ hq st,
-        PMF.bind_map, PMF.map_bind, PMF.map_comp]
-      refine ⟨fun _ _ hm => ?_, ?_⟩
-      · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-        rcases hm with ⟨⟨v, ro'⟩, _, _, rfl⟩
-        exact ⟨hp, hpk⟩
-      · change PMF.bind (memoize _ hq st.ro) _ = PMF.bind (memoize _ hq st.ro) _
-        congr 1
-        funext ⟨v, ro'⟩
-        dsimp only [Function.comp]
-        rw [ProbOracleComp.runWith_pure, PMF.pure_map]
+      simp only [simEvalLocalRO_corruptBoth allowEnvCompromise saltLen outLen keyLen κ hq st,
+        runWith_norm, pmf_norm]
+      refine ⟨fun _ _ hm => ?_, rfl⟩
+      supp_cases hm
+      exact ⟨hp, hpk⟩
     rcases sq with ⟨i, hq⟩ | hq
     · simpa only [realLocalStepSub, idealLocalStep, pakeToApakeSim, hmem i, ↓reduceIte,
         StateT.run] using hro_wrap hq (fun v => .inr (.inr ⟨1, .inl (some v)⟩))
@@ -191,39 +176,23 @@ private theorem eval_exec_pakeToApake_corruptBoth (allowEnvCompromise : Bool)
     rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
     · simp only [realLocalStep, realLocalStepParty, idealLocalStep, hmem i, ↓reduceIte,
         PMF.pure_map]
-      exact ⟨fun _ _ hm => by
-        supp_cases hm
-        exact hinv, trivial⟩
-    · simp only [realLocalStep, idealLocalStep, pakeToApakeSim, StateT.run,
-        ProbOracleComp.runWith_pure, PMF.pure_map]
-      exact ⟨fun _ _ hm => by
-        supp_cases hm
-        exact hinv, trivial⟩
+      exact corruptBoth_pure_step hinv
+    · simp only [realLocalStep, idealLocalStep, pakeToApakeSim, StateT.run, runWith_norm, pmf_norm]
+      exact corruptBoth_pure_step hinv
     · obtain ⟨hp, hpk⟩ := hinv
       cases nq with
       | readPwdFile uid =>
-        have hstep1 : idealLocalStep allowEnvCompromise saltLen outLen keyLen kcLen κ {0, 1}
-            (.inr (.inr (.outer (.readPwdFile uid)))) (corruptBothRep κ st) =
-            PMF.pure (.inr (.inl (.pwdFile none)), corruptBothRep κ st) := by
-          simp only [idealLocalStep, pakeToApakeSim, simHandleOuterNet, simEnsureFile,
-            queryIdealBackdoor, PAKEtoAPAKESimState.getFile, List.lookup_nil, StateT.run,
-            ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, fapakeRoutedKernel,
-            fapakeOnBackdoor, APAKEState.getFile, ProbComp.eval_pure, ProbOracleComp.runWith_pure,
-            PMF.pure_map, PMF.pure_bind, corruptBothRep, Option.map_none, ↓reduceIte]
-        rw [hstep1]
-        simp only [realLocalStep, realLocalStepOuterNet, hp, PAKEtoAPAKEState.getFile,
-          List.lookup_nil, PMF.pure_map]
-        exact ⟨fun _ _ hm => by
-          supp_cases hm
-          exact ⟨hp, hpk⟩, trivial⟩
+        simp only [realLocalStep, realLocalStepOuterNet, idealLocalStep, pakeToApakeSim,
+          simHandleOuterNet, simEnsureFile, queryIdealBackdoor, PAKEtoAPAKEState.getFile,
+          PAKEtoAPAKESimState.getFile, List.lookup_nil, StateT.run, fapakeRoutedKernel,
+          fapakeOnBackdoor, APAKEState.getFile, corruptBothRep, hp, Option.map_none, ↓reduceIte,
+          runWith_norm, pmf_norm]
+        exact corruptBoth_pure_step ⟨hp, hpk⟩
       | readServerSalt _ | deliverSalt _ _ | readServerConfirm _ | readClientConfirm _
       | deliverServerConfirm _ _ | deliverClientConfirm _ _ =>
         simp only [realLocalStep, realLocalStepOuterNet, idealLocalStep, pakeToApakeSim,
-          simHandleOuterNet, h0, h1, ↓reduceIte, StateT.run, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_pure, PMF.pure_map, PMF.pure_bind, corruptBothRep]
-        exact ⟨fun _ _ hm => by
-          supp_cases hm
-          exact ⟨hp, hpk⟩, trivial⟩
+          simHandleOuterNet, h0, h1, ↓reduceIte, StateT.run, corruptBothRep, runWith_norm, pmf_norm]
+        exact corruptBoth_pure_step ⟨hp, hpk⟩
     · exact realLocalStepSub_corruptBoth allowEnvCompromise saltLen outLen keyLen kcLen κ j sq st
         hinv
   exact ProbOracleComp.runWith_map_fst_of_invariant
@@ -291,6 +260,99 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_corruptServer
     · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
   rw [hstep]
 
+/-- Predicate selecting ideal backdoor queries (excluding party-input queries). -/
+private def IsIdealBackdoorQ : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)) → Prop
+  | .inl _ => False
+  | .inr _ => True
+
+@[local grind .] private theorem queriesSatisfy_pure {α : Type} (a : α) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (pure a : ProbOracleComp APAKEIdealNetSpec α) :=
+  .pure a
+
+@[local grind .] private theorem queriesSatisfy_sample {α : Type} (p : ProbComp α) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (ProbOracleComp.sample (spec := APAKEIdealNetSpec) p) :=
+  ProbOracleComp.QueriesSatisfy.sample p
+
+@[local grind <=] private theorem queriesSatisfy_bind {α β : Type}
+    {m : ProbOracleComp APAKEIdealNetSpec α} {f : α → ProbOracleComp APAKEIdealNetSpec β}
+    (hm : ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ m)
+    (hf : ∀ x, ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ (f x)) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ (m >>= f) :=
+  hm.bind hf
+
+@[local grind .] private theorem queryIdealBackdoor_queries_backdoor (bq : APAKEBackQ (List Bool)) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (queryIdealBackdoor (fun q => ProbOracleComp.query q) bq) :=
+  OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ => .pure _
+
+/-- `simEnsureFile` only issues ideal backdoor queries. -/
+@[local grind .] private theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
+    (uid : APAKEUserId) (st : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (simEnsureFile saltLen outLen (fun q => ProbOracleComp.query q) uid st) := by
+  unfold simEnsureFile
+  grind
+
+/-- `simEnsureServer` only issues ideal backdoor queries. -/
+@[local grind .] private theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
+    (sid : PAKESessionId) (st : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (simEnsureServer saltLen outLen (fun q => ProbOracleComp.query q) sid st) := by
+  unfold simEnsureServer
+  grind
+
+/-- `simEvalLocalRO` only issues ideal backdoor queries. -/
+@[local grind .] private theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
+    (hq : PAKEtoAPAKEHashQuery) (st : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (simEvalLocalRO saltLen outLen hq st) := by
+  unfold simEvalLocalRO
+  grind
+
+/-- `simHandleOuterNet` only issues ideal backdoor queries. -/
+@[local grind .] private theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
+    (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (simHandleOuterNet saltLen outLen (fun q => ProbOracleComp.query q) nq s) := by
+  cases nq <;> dsimp only [simHandleOuterNet] <;> grind
+
+/-- `simHandlePakeBackdoor` only issues ideal backdoor queries. -/
+@[local grind .] private theorem simHandlePakeBackdoor_queries_backdoor
+    (saltLen outLen keyLen kcLen : ℕ → ℕ) (bq : PAKEBackQ PAKEKeyBundle)
+    (s : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (simHandlePakeBackdoor saltLen outLen keyLen kcLen
+        (fun q => ProbOracleComp.query q)
+        (fun uid salt rw st => pure (findHashPreimage uid salt rw st.roCache)) bq s) := by
+  cases bq <;> dsimp only [simHandlePakeBackdoor, simSyncServerOrder] <;> grind (gen := 12)
+
+/-- Every handle call of `pakeToApakeSim` only issues ideal backdoor queries. -/
+private theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2))
+    (aq : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) (s : PAKEtoAPAKESimState) :
+    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
+      (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) := by
+  rcases aq with ⟨i, x⟩ | ⟨nq | ⟨j, sq⟩⟩
+  · exact .pure _
+  · dsimp only [pakeToApakeSim, StateT.run]
+    grind
+  · fin_cases j <;> rcases sq with ⟨_, _⟩ | _ <;> dsimp only [pakeToApakeSim, StateT.run] <;> grind
+
+private theorem runWith_pakeToApakeSim_fapake_eq_static (saltLen outLen keyLen kcLen : ℕ → ℕ)
+    (κ : ℕ) (C : Finset (Fin 2)) (aq : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+    (s : PAKEtoAPAKESimState) (f : APAKEState (List Bool)) :
+    ProbOracleComp.runWith (fapakeRoutedKernel true keyLen C)
+        (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) f =
+      ProbOracleComp.runWith (fapakeRoutedKernel false keyLen C)
+        (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) f := by
+  refine (pakeToApakeSim_queries_backdoor saltLen outLen keyLen kcLen κ C aq s).runWith_congr
+    (fun r _ hr => ?_) f
+  rcases r with ⟨_, _⟩ | bq
+  · exact False.elim hr
+  · rfl
+
 /-- `fapakeRoutedKernel true` preserves `serverCorrupt = true` on `C = {0}`. -/
 private theorem fapakeRoutedKernel_preserves_serverCorrupt (keyLen : ℕ → ℕ)
     (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)))
@@ -328,32 +390,6 @@ theorem eval_exec_fapake_eq_static_of_corruptServer
   change (exec (selectFapake true keyLen).toProtocol _ {0} Z κ z).eval =
     (exec (selectFapake false keyLen).toProtocol _ {0} Z κ z).eval
   rw [eval_exec_fapake_sim_eq_runWith, eval_exec_fapake_sim_eq_runWith]
-  have hf_eq : ∀ q f, f.serverCorrupt = true →
-      fapakeRoutedKernel true keyLen {0} q f = fapakeRoutedKernel false keyLen {0} q f := by
-    intro q f hf
-    rcases q with ⟨i, x⟩ | bq
-    · dsimp only [fapakeRoutedKernel]
-      by_cases hi : i ∈ ({0} : Finset (Fin 2))
-      · simp only [hi, ↓reduceIte, Bool.false_eq_true, fapakeStaticOnInput_eq_of_serverCorrupt hf]
-      · simp only [hi, ↓reduceIte]
-    · rfl
-  have hrun_eq : ∀ {α : Type} (prog : ProbOracleComp APAKEIdealNetSpec α)
-      (f : APAKEState (List Bool)), f.serverCorrupt = true →
-      ProbOracleComp.runWith (fapakeRoutedKernel true keyLen {0}) prog f =
-        ProbOracleComp.runWith (fapakeRoutedKernel false keyLen {0}) prog f := by
-    intro α prog f hf
-    have h := ProbOracleComp.runWith_map_state_of_invariant
-      (fapakeRoutedKernel true keyLen {0}) (fapakeRoutedKernel false keyLen {0})
-      id (fun st => st.serverCorrupt = true)
-      (fapakeRoutedKernel_preserves_serverCorrupt keyLen)
-      (fun q st hst => by
-        rw [show (fun x : APAKEIdealNetSpec q × APAKEState (List Bool) => (x.1, id x.2)) = id from
-          funext fun ⟨_, _⟩ => rfl, PMF.map_id, hf_eq q st hst]
-        rfl)
-      prog f hf
-    rw [show (fun x : α × APAKEState (List Bool) => (x.1, id x.2)) = id from
-      funext fun ⟨_, _⟩ => rfl, PMF.map_id] at h
-    exact h
   exact ProbOracleComp.runWith_map_fst_of_invariant
     (idealLocalStep true saltLen outLen keyLen kcLen κ {0})
     (idealLocalStep false saltLen outLen keyLen kcLen κ {0})
@@ -387,7 +423,7 @@ theorem eval_exec_fapake_eq_static_of_corruptServer
         · simp only [hi, ↓reduceIte, Bool.false_eq_true, id_eq,
             fapakeStaticOnInput_eq_of_serverCorrupt hf]
       · dsimp only [idealLocalStep]
-        rw [hrun_eq _ f hf]
+        rw [runWith_pakeToApakeSim_fapake_eq_static]
         rfl)
     (Z κ z) (idealLocalInit κ {0}) rfl
 
@@ -420,156 +456,6 @@ theorem eval_exec_pakeToApakeLocal_eq_static_of_noCompromise
     | storePwdFile _ _ | serverSession _ _ | clientSession _ _ _ | poll _ => rfl
   · rcases nq with _ | ⟨nq | ⟨j, sq⟩⟩ <;> rfl
 
-/-- Predicate selecting ideal backdoor queries (excluding party-input queries). -/
-private def IsIdealBackdoorQ : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool)) → Prop
-  | .inl _ => False
-  | .inr _ => True
-
-private theorem queryIdealBackdoor_queries_backdoor (bq : APAKEBackQ (List Bool)) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (queryIdealBackdoor (fun q => ProbOracleComp.query q) bq) :=
-  OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query trivial) fun _ => .pure _
-
-/-- `simEnsureFile` only issues ideal backdoor queries. -/
-private theorem simEnsureFile_queries_backdoor (saltLen outLen : ℕ → ℕ)
-    (uid : APAKEUserId) (st : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (simEnsureFile saltLen outLen (fun q => ProbOracleComp.query q) uid st) := by
-  unfold simEnsureFile
-  split
-  · exact .pure _
-  · refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-    repeat' split
-    all_goals first
-      | exact .pure _
-      | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ =>
-          (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-
-/-- `simEnsureServer` only issues ideal backdoor queries. -/
-private theorem simEnsureServer_queries_backdoor (saltLen outLen : ℕ → ℕ)
-    (sid : PAKESessionId) (st : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (simEnsureServer saltLen outLen (fun q => ProbOracleComp.query q) sid st) := by
-  unfold simEnsureServer
-  split_ifs
-  · exact .pure _
-  · split
-    · exact .pure _
-    · refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-      repeat' split
-      all_goals first
-        | exact .pure _
-        | exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-
-/-- `simEvalLocalRO` only issues ideal backdoor queries. -/
-private theorem simEvalLocalRO_queries_backdoor (saltLen outLen : ℕ → ℕ)
-    (hq : PAKEtoAPAKEHashQuery) (st : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (simEvalLocalRO saltLen outLen hq st) := by
-  unfold simEvalLocalRO
-  repeat' split
-  all_goals first
-    | exact .pure _
-    | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-    | (refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, s₁⟩ => ?_
-       repeat' split
-       all_goals first
-         | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-         | (refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-            repeat' split
-            all_goals first
-              | exact .pure _
-              | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _))
-
-/-- `simHandleOuterNet` only issues ideal backdoor queries. -/
-private theorem simHandleOuterNet_queries_backdoor (saltLen outLen : ℕ → ℕ)
-    (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (simHandleOuterNet saltLen outLen (fun q => ProbOracleComp.query q) nq s) := by
-  cases nq <;> dsimp only [simHandleOuterNet]
-  all_goals repeat' split
-  all_goals first
-    | exact .pure _
-    | exact (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-    | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-    | exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ =>
-        (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-    | (refine (queryIdealBackdoor_queries_backdoor _).bind fun br => ?_
-       repeat' split
-       all_goals exact .pure _)
-    | (refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
-       repeat' split
-       all_goals first
-         | exact .pure _
-         | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _)
-
-/-- `simHandlePakeBackdoor` only issues ideal backdoor queries. -/
-private theorem simHandlePakeBackdoor_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
-    (bq : PAKEBackQ PAKEKeyBundle) (s : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (simHandlePakeBackdoor saltLen outLen keyLen kcLen
-        (fun q => ProbOracleComp.query q)
-        (fun uid salt rw st => pure (findHashPreimage uid salt rw st.roCache)) bq s) := by
-  have hpre : ∀ (sid : PAKESessionId) (p : Fin 2) (mpw : Option (List Bool))
-      (mkSome : Option APAKEBackR → PAKEBackR × PAKEtoAPAKESimState)
-      (mkNone : PAKEBackR × PAKEtoAPAKESimState),
-      ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-        (do
-          let mpw' ← (pure mpw : ProbOracleComp APAKEIdealNetSpec (Option (List Bool)))
-          match mpw' with
-          | some pw =>
-            let br ← queryIdealBackdoor (fun q => ProbOracleComp.query q) (.testPwd sid p pw)
-            pure (mkSome br)
-          | none => pure mkNone) := by
-    intro sid p mpw mkSome mkNone
-    refine OracleComp.QueriesSatisfy.bind (.pure _) fun mpw' => ?_
-    cases mpw' with
-    | some _ => exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _
-    | none => exact .pure _
-  cases bq <;> dsimp only [simHandlePakeBackdoor, simSyncServerOrder]
-  all_goals repeat' split
-  all_goals first
-    | exact .pure _
-    | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-    | exact ((queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _).bind fun _ => .pure _
-    | exact (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun _ => .pure _
-    | exact hpre _ _ _ _ _
-    | (refine (simEnsureServer_queries_backdoor saltLen outLen _ _).bind fun ⟨msv, _⟩ => ?_
-       repeat' split
-       all_goals first
-         | exact .pure _
-         | exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-         | exact hpre _ _ _ _ _)
-    | (refine (simEnsureFile_queries_backdoor saltLen outLen _ _).bind fun ⟨mf, _⟩ => ?_
-       repeat' split
-       all_goals first
-         | exact hpre _ _ _ _ _
-         | exact (queryIdealBackdoor_queries_backdoor _).bind fun _ => .pure _)
-
-/-- Every handle call of `pakeToApakeSim` only issues ideal backdoor queries. -/
-private theorem pakeToApakeSim_queries_backdoor (saltLen outLen keyLen kcLen : ℕ → ℕ)
-    (κ : ℕ) (C : Finset (Fin 2))
-    (aq : RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ) (s : PAKEtoAPAKESimState) :
-    ProbOracleComp.QueriesSatisfy IsIdealBackdoorQ
-      (((pakeToApakeSim saltLen outLen keyLen kcLen κ C).handle aq).run s) := by
-  rcases aq with ⟨i, x⟩ | ⟨nq | ⟨j, sq⟩⟩
-  · exact .pure _
-  · dsimp only [pakeToApakeSim, StateT.run]
-    exact (simHandleOuterNet_queries_backdoor saltLen outLen nq s).bind fun _ => .pure _
-  · fin_cases j
-    · rcases sq with ⟨i, px⟩ | bq
-      · exact .pure _
-      · dsimp only [pakeToApakeSim, StateT.run]
-        exact (simHandlePakeBackdoor_queries_backdoor saltLen outLen keyLen kcLen bq s).bind
-          fun _ => .pure _
-    · rcases sq with ⟨i, hq⟩ | hq
-      · dsimp only [pakeToApakeSim, StateT.run]
-        split_ifs
-        · exact (simEvalLocalRO_queries_backdoor saltLen outLen hq s).bind fun _ => .pure _
-        · exact .pure _
-      · dsimp only [pakeToApakeSim, StateT.run]
-        exact (simEvalLocalRO_queries_backdoor saltLen outLen hq s).bind fun _ => .pure _
-
 /-- On any `NoCompromiseLocalEnv` environment, `fapakeUniform` and `fapakeStaticUniform` paired
 with `pakeToApakeSim` have identical distributions for every `C : Finset (Fin 2)`. -/
 theorem eval_exec_fapake_eq_static_of_noCompromise
@@ -599,11 +485,6 @@ theorem eval_exec_fapake_eq_static_of_noCompromise
         exact hq
       rw [fapakeStaticOnInput_eq_of_noCompromise f i x hnc]
   · dsimp only [idealLocalStep]
-    congr 1
-    refine (pakeToApakeSim_queries_backdoor saltLen outLen keyLen kcLen κ C aq s).runWith_congr
-      (fun r f' hr => ?_) f
-    rcases r with ⟨_, _⟩ | bq
-    · exact False.elim hr
-    · rfl
+    rw [runWith_pakeToApakeSim_fapake_eq_static]
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

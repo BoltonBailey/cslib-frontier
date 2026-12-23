@@ -196,25 +196,18 @@ private theorem idealLocalInv_setRecord_new {κ : ℕ} {C : Finset (Fin 2)}
   { hi with
     sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hi.sessionsNodup
     fServerValid := fun sid' r' hr' => by
-      rw [APAKEState.getRecord_setRecord] at hr'
-      split_ifs at hr' with h
-      · rcases h with ⟨hp, _⟩
-        cases hr'
-        exact ⟨hp ▸ hpC, hfile hp.symm⟩
-      · exact hi.fServerValid sid' r' hr'
+      change (0 : Fin 2) ∉ C ∧ (f.getFile r'.uid).isSome = true
+      have := hi.fServerValid sid' r'
+      grind [APAKEState.getRecord_setRecord]
     fClientValid := fun sid' r' hr' => by
-      rw [APAKEState.getRecord_setRecord] at hr'
-      split_ifs at hr' with h
-      · exact h.1 ▸ hpC
-      · exact hi.fClientValid sid' r' hr'
+      have := hi.fClientValid sid' r'
+      grind [APAKEState.getRecord_setRecord]
     simServerValid := fun sid' sv' hsv' => by
       obtain ⟨h0', r, hr, ruid, sf, hsf, hsalt⟩ := hi.simServerValid sid' sv' hsv'
-      have hne : ¬((0 : Fin 2) = p ∧ sid' = sid) := fun ⟨hp, hs⟩ => by simp [hp, hs, hrec] at hr
-      exact ⟨h0', r, by simp [APAKEState.getRecord_setRecord, hne, hr], ruid, sf, hsf, hsalt⟩
+      exact ⟨h0', r, by grind [APAKEState.getRecord_setRecord], ruid, sf, hsf, hsalt⟩
     simClientValid := fun sid' cl' hcl' => by
       obtain ⟨h1', r, hr, ruid⟩ := hi.simClientValid sid' cl' hcl'
-      have hne : ¬((1 : Fin 2) = p ∧ sid' = sid) := fun ⟨hp, hs⟩ => by simp [hp, hs, hrec] at hr
-      exact ⟨h1', r, by simp [APAKEState.getRecord_setRecord, hne, hr], ruid⟩ }
+      exact ⟨h1', r, by grind [APAKEState.getRecord_setRecord], ruid⟩ }
 
 private theorem simAbort_step {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
     {s sMarked : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
@@ -236,20 +229,18 @@ private theorem simAbort_step {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ} {
   dsimp only [fapakeOnBackdoor]
   cases hrec : f.getRecord p sid with
   | none =>
-    rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+    simp only [runWith_norm, pmf_norm]
     exact eagerRelate_pure_noop hiM fun _ _ => by
       simp [EagerIdealState.applyAbort, buildEagerState, hrec]
   | some rec =>
     by_cases hnone : rec.outcome.isNone
-    · simp only [hnone, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-        ProbOracleComp.runWith_pure, PMF.pure_map]
+    · simp only [hnone, ↓reduceIte, runWith_norm, pmf_norm]
       refine eagerRelate_pure_congr (idealLocalInv_setRecord_existing hiM hrec rfl) rfl rfl
         fun fn _ => ?_
       simp only [buildEagerState_setRecord_eq hrec, EagerIdealState.applyAbort,
         show (buildEagerState sMarked f fn).fSessions ⟨p, sid⟩ = some rec from hrec,
         hnone, ↓reduceIte]
-    · simp only [hnone]
-      rw [ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure, PMF.pure_map]
+    · simp only [hnone, runWith_norm, pmf_norm]
       exact eagerRelate_pure_noop hiM fun _ _ => by
         simp [EagerIdealState.applyAbort, buildEagerState, hrec, hnone]
 
@@ -546,16 +537,15 @@ theorem idealLocalStep_sim_storePwdFile (saltLen outLen keyLen kcLen : ℕ → �
       { hinv with
         filesNodup := nodup_map_fst_upsertAssoc uid fr f.files hinv.filesNodup
         filesCompromised := fun u r hu => by
-          rw [APAKEState.getFile_setFile] at hu
-          split_ifs at hu <;>
-            first | exact Option.some.inj hu ▸ hinv.fServerCorrupt
-                  | exact hinv.filesCompromised u r hu
+          have := hinv.filesCompromised u r
+          have := hinv.fServerCorrupt
+          grind [APAKEState.getFile_setFile]
         simFileRegistered := fun u sf hu => by
-          rw [APAKEState.getFile_setFile]
-          split_ifs <;> simp [hinv.simFileRegistered u sf hu]
-        fServerValid := fun sid r hr => ⟨(hinv.fServerValid sid r hr).1, by
-          rw [APAKEState.getFile_setFile]
-          split_ifs <;> simp [(hinv.fServerValid sid r hr).2]⟩ }
+          have := hinv.simFileRegistered u sf hu
+          grind [APAKEState.getFile_setFile]
+        fServerValid := fun sid r hr => by
+          have := hinv.fServerValid sid r hr
+          grind [APAKEState.getFile_setFile] }
     refine eagerRelate_pure_step hinv' ?_
     have hfilt : ((f'.files.map Prod.fst).filter fun u => (s.getFile u).isNone) =
         ((f.files.map Prod.fst).filter fun u => (s.getFile u).isNone) ++ [uid] := by
@@ -616,9 +606,8 @@ theorem idealLocalStep_sim_serverSession (saltLen outLen keyLen kcLen : ℕ → 
         let rec0 : APAKESessionRecord (List Bool) := { uid := uid, password := none }
         have hsv_none : s.getServer sid = none :=
           Option.eq_none_iff_forall_ne_some.mpr fun sv hsv => by
-            obtain ⟨_, r, hr, _⟩ := hinv.simServerValid sid sv hsv
-            rw [hrec] at hr
-            cases hr
+            have := hinv.simServerValid sid sv hsv
+            grind
         refine eagerRelate_pure_congr
           (idealLocalInv_setRecord_new hinv hrec rec0 hiC fun _ => by simp [rec0, hfu])
           rfl rfl fun fn hfn => ?_
@@ -761,21 +750,19 @@ theorem idealLocalStep_sim_deliverSalt (saltLen outLen keyLen kcLen : ℕ → �
         have hinv1 : IdealLocalInv κ C (s₁, f) :=
           { hinv0 with
             simClientValid := fun sid' cl' hcl' => by
+              have := hinv.simClientValid sid' cl'
               simp only [s₁, PAKEtoAPAKESimState.getClient, PAKEtoAPAKESimState.setClient,
                 flushServerKeys_clientSessions, lookup_upsertAssoc] at hcl'
-              split_ifs at hcl' with hsid
-              · subst hsid
-                exact ⟨h1, rec, hrec, Option.some.inj hcl' ▸ rfl⟩
-              · exact hinv.simClientValid sid' cl' hcl' }
+              grind [PAKEtoAPAKESimState.getClient] }
         have hinv2 : IdealLocalInv κ C (s₂, f) := by
           dsimp only [s₂, PAKEtoAPAKESimState.addPakeKey]
           split_ifs <;> exact { hinv1 with }
-        refine eagerRelate_pure_congr hinv2 (by simp [PAKEtoAPAKESimState.setClient]) rfl
+        refine eagerRelate_pure_congr hinv2 (by grind [PAKEtoAPAKESimState.setClient]) rfl
           fun fn _ => ?_
         simp only [idealEagerStep, buildEagerState, h1, ↓reduceIte, hcl, hrec]
         refine congrArg PMF.pure (congrArg (_, ·) ?_)
         congr 1
-        · simp [PAKEtoAPAKESimState.setClient]
+        · grind [PAKEtoAPAKESimState.setClient]
         · funext sid'
           simp [PAKEtoAPAKESimState.getServer, PAKEtoAPAKESimState.setClient]
         · funext sid'
@@ -1215,14 +1202,12 @@ theorem idealLocalStep_sim_ro (saltLen outLen keyLen kcLen : ℕ → ℕ)
         (simEvalLocalRO_bind (saltLen := saltLen) (outLen := outLen) (keyLen := keyLen) hinv hq)
   rcases sq with ⟨i, hq⟩ | hq
   · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-        PMF.map_bind, PMF.pure_map]
+    · simp only [hi, ↓reduceIte, runWith_norm, PMF.map_bind, PMF.pure_map]
       exact eagerStep_congr_rhs (hro_wrap hq fun v => .inr (.inr ⟨1, .inl (some v)⟩)) fun _ _ => by
         simp [idealEagerStep, hi]
     · simp only [hi, ↓reduceIte]
       exact runWith_pure_noop hinv rfl fun _ _ => by simp [idealEagerStep, hi]
-  · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, PMF.map_bind,
-      PMF.pure_map]
+  · simp only [runWith_norm, PMF.map_bind, PMF.pure_map]
     exact hro_wrap hq fun v => .inr (.inr ⟨1, .inr v⟩)
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE

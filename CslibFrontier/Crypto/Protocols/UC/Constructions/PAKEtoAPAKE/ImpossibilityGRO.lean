@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityBase
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
@@ -70,17 +71,14 @@ theorem eval_globalExec_pakeToApakeGRO_offlineCheck
       (spec := partySpec 2 PAKEInput (PAKEOutput PAKEKeyBundle) ⊕ₒ netSpec (List Bool) (List Bool))
       (.inr q.encode)) (fun q => (id_map _).symm)
     κ z ([] : List (List Bool × List Bool)) rfl fun q => ?_
-  rw [closeEval_gRO_handle]
   have h1 : memoize (fun _ => BitString.uniformList (outLen κ)) q.encode [] =
       (BitString.uniformList (outLen κ)).map fun rw => (rw, [(q.encode, rw)]) := by
     simp only [memoize, List.lookup_nil, PMF.map]
     rfl
-  erw [h1, PMF.bind_map]
+  uc_norm! [closeEval_gRO_handle, h1]
   refine (congrArg ((BitString.uniformList (outLen κ)).bind ·) (funext fun rw => ?_)).trans
     (PMF.bind_const _ _)
-  erw [Function.comp_apply, closeEval_gRO_handle]
-  simp only [memoize, List.lookup_cons, beq_self_eq_true]
-  exact (PMF.pure_map _ _).trans (by simp)
+  uc_norm! [closeEval_gRO_handle, memoize, List.lookup_cons, beq_self_eq_true]
 
 /-- Ideal-world upper bound for `groOfflineCheckEnv`: against `(fapakeUniform, UC.gRO)`, every
 `pS`-bounded simulator passes the offline check with probability at most
@@ -119,14 +117,22 @@ theorem eval_globalExec_fapake_gro_offlineCheck_le
       | some x =>
         rw [hq] at hnot
         exact fun hm => hnot (List.mem_cons_of_mem x hm)
-    have hceq := closeEval_gRO_handle outLen κ gq cache
-    erw [hceq, RandomOracle.mem_support_memoize_iff] at hm
-    rcases hm with ⟨_, hcEq⟩ | ⟨_, _, hcEq⟩
+    let r' : List Bool := r
+    let cache0 : List (List Bool × List Bool) := cache
+    let cache'' : List (List Bool × List Bool) := cache'
+    have hm' : (r', cache'') ∈
+        (memoize (fun _ => BitString.uniformList (outLen κ)) gq cache0).support := by
+      rw [← closeEval_gRO_handle outLen κ gq cache0]
+      exact hm
+    rw [RandomOracle.mem_support_memoize_iff] at hm'
+    rcases hm' with ⟨_, hcEq⟩ | ⟨_, _, hcEq⟩
     · dsimp only at hcEq
+      change List.lookup q.encode cache'' = none
       rw [hcEq]
       exact hInv q hnotw
     · dsimp only at hcEq
-      erw [hcEq, List.lookup_cons, beq_false_of_ne (Ne.symm hne)]
+      change List.lookup q.encode cache'' = none
+      rw [hcEq, List.lookup_cons, beq_false_of_ne (Ne.symm hne)]
       exact hInv q hnotw
   · dsimp only
     have hnone := hInv { uid := ⟨[]⟩, salt := salt, pw := pw } hpw
@@ -136,14 +142,7 @@ theorem eval_globalExec_fapake_gro_offlineCheck_le
         memoize (fun _ => BitString.uniformList (outLen κ))
           ({ uid := ⟨[]⟩, salt := salt, pw := pw } : PAKEtoAPAKEHashQuery).encode cache :=
       closeEval_gRO_handle outLen κ _ cache
-    change (PMF.map _ (Machine.closeEval (((gRO outLen κ).handle _).run
-      (cache : List (List Bool × List Bool))))) true ≤ _
-    rw [hg]
-    simp only [memoize, hnone]
-    erw [PMF.map_bind]
-    refine (congrArg (fun p : PMF Bool => p true)
-      (congrArg ((BitString.uniformList (outLen κ)).bind ·)
-        (funext fun _ => PMF.pure_map _ _))).le.trans ?_
+    uc_norm! [hg, memoize, hnone]
     change ((BitString.uniformList (outLen κ)).map fun v => decide (v = rw)) true ≤ _
     rw [Probability.PMF.map_decide_eq_apply_true]
     exact BitString.uniformList_apply_le (outLen κ) rw

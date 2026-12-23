@@ -504,22 +504,24 @@ private theorem addPakeKey_eq_with_pakeOrder (s : PAKEtoAPAKESimState) (k : PAKE
   rw [addPakeKey_eq_with_pakeOrder s k]
 
 /-- `addPakeKey` preserves `files`. -/
-@[simp] theorem addPakeKey_files (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
+@[simp, scoped grind =] theorem addPakeKey_files (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
     (s.addPakeKey k).files = s.files := by
   rw [addPakeKey_eq_with_pakeOrder s k]
 
 /-- `addPakeKey` preserves `roCache`. -/
-@[simp] theorem addPakeKey_roCache (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
+@[simp, scoped grind =] theorem addPakeKey_roCache (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
     (s.addPakeKey k).roCache = s.roCache := by
   rw [addPakeKey_eq_with_pakeOrder s k]
 
 /-- `addPakeKey` preserves `serverSessions`. -/
-@[simp] theorem addPakeKey_serverSessions (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
+@[simp, scoped grind =] theorem addPakeKey_serverSessions (s : PAKEtoAPAKESimState)
+    (k : PAKESessionKey) :
     (s.addPakeKey k).serverSessions = s.serverSessions := by
   rw [addPakeKey_eq_with_pakeOrder s k]
 
 /-- `addPakeKey` preserves `clientSessions`. -/
-@[simp] theorem addPakeKey_clientSessions (s : PAKEtoAPAKESimState) (k : PAKESessionKey) :
+@[simp, scoped grind =] theorem addPakeKey_clientSessions (s : PAKEtoAPAKESimState)
+    (k : PAKESessionKey) :
     (s.addPakeKey k).clientSessions = s.clientSessions := by
   rw [addPakeKey_eq_with_pakeOrder s k]
 
@@ -554,25 +556,25 @@ private theorem flushServerKeys_eq_with_pakeOrder (s : PAKEtoAPAKESimState)
   rw [flushServerKeys_eq_with_pakeOrder s views]
 
 /-- `flushServerKeys` preserves `files`. -/
-@[simp] theorem flushServerKeys_files (s : PAKEtoAPAKESimState)
+@[simp, scoped grind =] theorem flushServerKeys_files (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
     (s.flushServerKeys views).files = s.files := by
   rw [flushServerKeys_eq_with_pakeOrder s views]
 
 /-- `flushServerKeys` preserves `roCache`. -/
-@[simp] theorem flushServerKeys_roCache (s : PAKEtoAPAKESimState)
+@[simp, scoped grind =] theorem flushServerKeys_roCache (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
     (s.flushServerKeys views).roCache = s.roCache := by
   rw [flushServerKeys_eq_with_pakeOrder s views]
 
 /-- `flushServerKeys` preserves `serverSessions`. -/
-@[simp] theorem flushServerKeys_serverSessions (s : PAKEtoAPAKESimState)
+@[simp, scoped grind =] theorem flushServerKeys_serverSessions (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
     (s.flushServerKeys views).serverSessions = s.serverSessions := by
   rw [flushServerKeys_eq_with_pakeOrder s views]
 
 /-- `flushServerKeys` preserves `clientSessions`. -/
-@[simp] theorem flushServerKeys_clientSessions (s : PAKEtoAPAKESimState)
+@[simp, scoped grind =] theorem flushServerKeys_clientSessions (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
     (s.flushServerKeys views).clientSessions = s.clientSessions := by
   rw [flushServerKeys_eq_with_pakeOrder s views]
@@ -586,33 +588,21 @@ private theorem flushServerKeys_pakeOrder_of_subset (s s' : PAKEtoAPAKESimState)
   have hmem (l acc : List PAKESessionKey) (k : PAKESessionKey)
       (hk : k ∈ acc ∨ (k ∈ l ∧ k.party = 0)) : k ∈ l.foldl step acc := by
     induction l generalizing acc with
-    | nil => simpa using hk
-    | cons hd tl ih =>
-      apply ih
-      rcases hk with h | ⟨h, hp⟩
-      · left
-        dsimp only [step]
-        split_ifs <;> simp [h]
-      · rcases List.mem_cons.mp h with rfl | htl
-        · left
-          dsimp only [step]
-          split_ifs <;> simp_all
-        · exact Or.inr ⟨htl, hp⟩
+    | nil => grind
+    | cons hd tl ih => exact ih _ (by grind)
   have hnoop (l acc : List PAKESessionKey) (hall : ∀ k ∈ l, k.party = 0 → k ∈ acc) :
       l.foldl step acc = acc := by
     induction l with
     | nil => rfl
     | cons hd tl ih =>
-      simp only [List.foldl_cons]
-      rw [show step acc hd = acc by
-        dsimp only [step]
-        split_ifs with h0 hm <;> first | rfl | exact absurd (hall hd List.mem_cons_self h0) hm]
+      simp only [List.foldl_cons, show step acc hd = acc by grind]
       exact ih fun k hk => hall k (List.mem_cons_of_mem _ hk)
   rw [foldl_flushServerKeys_pakeOrder_eq]
   exact hnoop _ _ fun k hk hp =>
     hsub k (foldl_flushServerKeys_pakeOrder_eq s views ▸ hmem _ _ k (Or.inr ⟨hk, hp⟩))
 
 /-- Flushing the same `views` list twice does not alter `pakeOrder`. -/
+@[scoped grind =]
 theorem flushServerKeys_idempotent (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) :
     ((s.flushServerKeys views).flushServerKeys views).pakeOrder =
@@ -620,6 +610,7 @@ theorem flushServerKeys_idempotent (s : PAKEtoAPAKESimState)
   flushServerKeys_pakeOrder_of_subset s (s.flushServerKeys views) views fun _ => id
 
 /-- Adding a client key after flushing `views` stays invariant under re-flushing `views`. -/
+@[scoped grind =]
 theorem flushServerKeys_addClient (s : PAKEtoAPAKESimState)
     (views : List (PAKESessionKey × APAKESessionView)) (sid : PAKESessionId) :
     (((s.flushServerKeys views).addPakeKey (PAKESessionKey.mk 1 sid)).flushServerKeys
@@ -627,7 +618,7 @@ theorem flushServerKeys_addClient (s : PAKEtoAPAKESimState)
       ((s.flushServerKeys views).addPakeKey (PAKESessionKey.mk 1 sid)).pakeOrder := by
   refine flushServerKeys_pakeOrder_of_subset s _ views fun k hk => ?_
   dsimp only [PAKEtoAPAKESimState.addPakeKey]
-  split_ifs <;> simp [hk]
+  grind
 
 /-- Sample independent `(salt, rw)` pairs for each `uid` in `missing`, populating `base`. -/
 @[expose] noncomputable def sampleMissingFiles (saltLen outLen : ℕ → ℕ) (κ : ℕ)
@@ -721,12 +712,16 @@ theorem IdealLocalInv.serverCorrupt_iff {κ : ℕ} {C : Finset (Fin 2)}
     s.serverCorrupt = true ↔ (0 : Fin 2) ∈ C := by
   rw [hinv.simServerCorrupt, decide_eq_true_eq]
 
+scoped grind_pattern IdealLocalInv.serverCorrupt_iff => IdealLocalInv κ C (s, f)
+
 /-- Under `IdealLocalInv`, `s.clientCorrupt = true` iff `1 ∈ C`. -/
 theorem IdealLocalInv.clientCorrupt_iff {κ : ℕ} {C : Finset (Fin 2)}
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     (hinv : IdealLocalInv κ C (s, f)) :
     s.clientCorrupt = true ↔ (1 : Fin 2) ∈ C := by
   rw [hinv.simClientCorrupt, decide_eq_true_eq]
+
+scoped grind_pattern IdealLocalInv.clientCorrupt_iff => IdealLocalInv κ C (s, f)
 
 /-- Under `IdealLocalInv`, `f.isCorrupt i` agrees with `decide (i ∈ C)` for both parties. -/
 theorem IdealLocalInv.isCorrupt_eq_decide {κ : ℕ} {C : Finset (Fin 2)}
@@ -744,17 +739,24 @@ theorem IdealLocalInv.isCorrupt_eq_false {κ : ℕ} {C : Finset (Fin 2)}
     f.isCorrupt i = false := by
   rw [hinv.isCorrupt_eq_decide i, decide_eq_false hiC]
 
-@[local simp] private theorem simGetFile_setFile (s : PAKEtoAPAKESimState)
+scoped grind_pattern IdealLocalInv.isCorrupt_eq_false => IdealLocalInv κ C (s, f), f.isCorrupt i
+
+@[local grind =] private theorem simGetFile_setFile (s : PAKEtoAPAKESimState)
     (uid uid' : APAKEUserId) (sf : SimFileRec) :
     (s.setFile uid sf).getFile uid' = if uid' = uid then some sf else s.getFile uid' :=
   lookup_upsertAssoc uid uid' sf s.files
 
-@[local simp] private theorem simGetServer_setServer (s : PAKEtoAPAKESimState)
+@[local grind =] private theorem simGetServer_setServer (s : PAKEtoAPAKESimState)
     (sid sid' : PAKESessionId) (sv : SimServerRec) :
     (s.setServer sid sv).getServer sid' = if sid' = sid then some sv else s.getServer sid' :=
   lookup_upsertAssoc sid sid' sv s.serverSessions
 
-@[local simp] private theorem simGetClient_setClient (s : PAKEtoAPAKESimState)
+@[local grind =] private theorem simGetFile_setServer (s : PAKEtoAPAKESimState)
+    (sid : PAKESessionId) (sv : SimServerRec) (uid : APAKEUserId) :
+    (s.setServer sid sv).getFile uid = s.getFile uid :=
+  rfl
+
+@[local grind =] private theorem simGetClient_setClient (s : PAKEtoAPAKESimState)
     (sid sid' : PAKESessionId) (cl : SimClientRec) :
     (s.setClient sid cl).getClient sid' = if sid' = sid then some cl else s.getClient sid' :=
   lookup_upsertAssoc sid sid' cl s.clientSessions
@@ -771,39 +773,26 @@ theorem idealLocalInv_setRecord_existing {κ : ℕ} {C : Finset (Fin 2)}
     (hi : IdealLocalInv κ C (s, f)) {p : Fin 2} {sid : PAKESessionId}
     {rec rec' : APAKESessionRecord (List Bool)}
     (hrec : f.getRecord p sid = some rec) (huid : rec'.uid = rec.uid) :
-    IdealLocalInv κ C (s, f.setRecord p sid rec') := by
-  have hget : ∀ q sid' r', (f.setRecord p sid rec').getRecord q sid' = some r' →
-      ∃ r, f.getRecord q sid' = some r ∧ r'.uid = r.uid := fun q sid' r' hr' => by
-    rw [APAKEState.getRecord_setRecord] at hr'
-    split_ifs at hr' with h
-    · rcases h with ⟨rfl, rfl⟩
-      cases hr'
-      exact ⟨rec, hrec, huid⟩
-    · exact ⟨r', hr', rfl⟩
-  have hex : ∀ q sid' r, f.getRecord q sid' = some r →
-      ∃ r', (f.setRecord p sid rec').getRecord q sid' = some r' ∧ r'.uid = r.uid :=
-    fun q sid' r hr => by
-      by_cases h : q = p ∧ sid' = sid
-      · rcases h with ⟨rfl, rfl⟩
-        cases hrec.symm.trans hr
-        exact ⟨rec', by simp, huid⟩
-      · exact ⟨r, by simp [APAKEState.getRecord_setRecord, h, hr], rfl⟩
-  refine { hi with
+    IdealLocalInv κ C (s, f.setRecord p sid rec') :=
+  { hi with
     sessionsNodup := nodup_map_fst_upsertAssoc _ _ _ hi.sessionsNodup
     fServerValid := fun sid' r' hr' => by
-      obtain ⟨r, hr, hru⟩ := hget 0 sid' r' hr'
-      simpa [hru] using hi.fServerValid sid' r hr
+      change (0 : Fin 2) ∉ C ∧ (f.getFile r'.uid).isSome = true
+      have := hi.fServerValid sid'
+      grind [APAKEState.getRecord_setRecord]
     fClientValid := fun sid' r' hr' => by
-      obtain ⟨r, hr, _⟩ := hget 1 sid' r' hr'
-      exact hi.fClientValid sid' r hr
+      have := hi.fClientValid sid'
+      grind [APAKEState.getRecord_setRecord]
     simServerValid := fun sid' sv' hsv' => by
       obtain ⟨h0, r₀, hr₀, ruid, sf, hsf, hsalt⟩ := hi.simServerValid sid' sv' hsv'
-      obtain ⟨r', hr', hru⟩ := hex 0 sid' r₀ hr₀
-      exact ⟨h0, r', hr', hru.trans ruid, sf, hsf, hsalt⟩
+      refine ⟨h0, if (0 : Fin 2) = p ∧ sid' = sid then rec' else r₀, ?_, ?_, sf, hsf, hsalt⟩
+      · grind [APAKEState.getRecord_setRecord]
+      · grind
     simClientValid := fun sid' cl' hcl' => by
       obtain ⟨h1, r₁, hr₁, ruid⟩ := hi.simClientValid sid' cl' hcl'
-      obtain ⟨r', hr', hru⟩ := hex 1 sid' r₁ hr₁
-      exact ⟨h1, r', hr', hru.trans ruid⟩ }
+      refine ⟨h1, if (1 : Fin 2) = p ∧ sid' = sid then rec' else r₁, ?_, ?_⟩
+      · grind [APAKEState.getRecord_setRecord]
+      · grind }
 
 /-- Updating an existing `s.serverSessions` record with same `uid` and `salt` preserves
 `IdealLocalInv`. -/
@@ -814,13 +803,9 @@ theorem idealLocalInv_setServer_same {κ : ℕ} {C : Finset (Fin 2)}
     IdealLocalInv κ C (s.setServer sid sv', f) :=
   { hi with
     simServerValid := fun sid' r' hr' => by
-      rw [simGetServer_setServer] at hr'
-      split_ifs at hr' with hsid
-      · subst hsid
-        cases hr'
-        obtain ⟨h0, rec, hr, ruid, sf, hsf, hs⟩ := hi.simServerValid sid' sv hsv
-        exact ⟨h0, rec, hr, ruid.trans huid.symm, sf, huid.symm ▸ hsf, hsalt.trans hs⟩
-      · exact hi.simServerValid sid' r' hr' }
+      obtain ⟨h0, rec, hr, ruid, sf, hsf, hs⟩ := hi.simServerValid sid sv hsv
+      have := hi.simServerValid sid' r'
+      grind }
 
 /-- Updating an existing `s.clientSessions` record with same `uid` preserves `IdealLocalInv`. -/
 theorem idealLocalInv_setClient_same {κ : ℕ} {C : Finset (Fin 2)}
@@ -830,13 +815,8 @@ theorem idealLocalInv_setClient_same {κ : ℕ} {C : Finset (Fin 2)}
     IdealLocalInv κ C (s.setClient sid cl', f) :=
   { hi with
     simClientValid := fun sid' r' hr' => by
-      rw [simGetClient_setClient] at hr'
-      split_ifs at hr' with hsid
-      · subst hsid
-        cases hr'
-        obtain ⟨h1, rec, hr, ruid⟩ := hi.simClientValid sid' cl hcl
-        exact ⟨h1, rec, hr, ruid.trans huid.symm⟩
-      · exact hi.simClientValid sid' r' hr' }
+      have := hi.simClientValid sid'
+      grind }
 
 /-- Flushing `f.sessionViews` preserves `IdealLocalInv`. -/
 theorem idealLocalInv_flushServerKeys {κ : ℕ} {C : Finset (Fin 2)}
@@ -1069,7 +1049,7 @@ theorem eagerRelate_setClient {saltLen outLen : ℕ → ℕ} {κ : ℕ}
     flushServerKeys_pakeOrder_of_eq (s' := s.setClient sid cl) (s := s) f.sessionViews rfl]
   congr 1
   funext sid'
-  simp [Function.update_apply]
+  grind
 
 /-- Hop 1 step simulation for a deterministic lazy step `PMF.pure (r, st')`. -/
 theorem eagerRelate_pure_step {α : Type} {saltLen outLen : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
@@ -1143,17 +1123,12 @@ theorem simEnsureFile_support {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ} {
       supp_cases hx
       refine ⟨rfl, { hinv with
         simFileRegistered := fun u sf' hu => by
-          rw [simGetFile_setFile] at hu
-          split_ifs at hu with heq
-          · subst heq
-            simp [hfu]
-          · exact hinv.simFileRegistered u sf' hu
+          have := hinv.simFileRegistered u sf'
+          grind
         simServerValid := fun sid sv hsv => by
           obtain ⟨h0, rec, hr, ruid, sf₀, hsf₀, hsalt⟩ := hinv.simServerValid sid sv hsv
-          have hne : sv.uid ≠ uid := fun h => by
-            cases hsf₀.symm.trans (h ▸ hsf)
-          exact ⟨h0, rec, hr, ruid, sf₀, by simpa [hne] using hsf₀, hsalt⟩ },
-        rfl, rfl, rfl, rfl, fun _ h => by simp [← Option.some.inj h], by simp⟩
+          exact ⟨h0, rec, hr, ruid, sf₀, by grind, hsalt⟩ },
+        rfl, rfl, rfl, rfl, by grind, by simp⟩
 
 /-- `simEnsureFile` preserves the `eagerRelate` distribution by commuting lazy file sampling with
 `sampleMissingFiles`. -/
@@ -1206,10 +1181,10 @@ private theorem simEnsureFile_bind_eagerRelate {saltLen outLen keyLen : ℕ → 
             ((s.setFile uid ⟨salt, rw_val⟩).getFile u).isNone) =
           ((f.files.map Prod.fst).filter fun u => (s.getFile u).isNone).filter (· != uid) := by
         rw [List.filter_filter]
-        exact List.filter_congr fun u _ => by by_cases hu : u = uid <;> simp [hu]
+        exact List.filter_congr fun u _ => by grind
       have hbase : baseFileFn (s.setFile uid ⟨salt, rw_val⟩) f =
           Function.update (baseFileFn s f) uid (some (fr.password, ⟨salt, rw_val⟩)) :=
-        funext fun u => by by_cases hu : u = uid <;> simp [baseFileFn, hu, hfu]
+        funext fun u => by grind [baseFileFn]
       rw [hfilt, hbase]
       exact congrArg (PMF.map · _) (funext fun fn =>
         buildEagerState_congr fn rfl rfl rfl (flushServerKeys_pakeOrder_of_eq f.sessionViews rfl))
@@ -1256,13 +1231,10 @@ theorem simEnsureServer_support {saltLen outLen keyLen : ℕ → ℕ} {κ : ℕ}
           with ⟨sf, rfl⟩
         refine ⟨rfl, { hinv1 with
           simServerValid := fun sid' sv' hsv' => by
-            rw [simGetServer_setServer] at hsv'
-            split_ifs at hsv' with hsid
-            · subst hsid
-              cases hsv'
-              exact ⟨h0, rec, hrec, rfl, sf, hget sf rfl, rfl⟩
-            · exact hinv1.simServerValid sid' sv' hsv' },
-          by simp [h0], fun _ hr => by simp [← Option.some.inj hr]⟩
+            have := hinv1.simServerValid sid' sv'
+            have := hget sf rfl
+            grind },
+          by simp [h0], by grind⟩
 
 /-- On every supported output of `simEnsureFile`, the returned file option agrees with
 `(fn uid).map Prod.snd` on every supported `fn`. -/
@@ -1392,8 +1364,8 @@ theorem buildEagerState_simServers_of_ensureServer {saltLen outLen keyLen : ℕ 
         cases h : s₁.getServer sid with
         | none => rfl
         | some r =>
-          obtain ⟨_, rec, hr, _⟩ := hi1.simServerValid sid r h
-          cases hrec.symm.trans hr
+          have := hi1.simServerValid sid r h
+          grind
       simp [hsv, hrec]
 
 /-- Compose `simEnsureServer` with any continuation `prog` whose Hop 1 simulation against
@@ -1438,10 +1410,8 @@ theorem bind_simEnsureServer_step {β γ : Type} {saltLen outLen keyLen : ℕ �
       have hfl_rel : eagerRelate saltLen outLen κ (s.flushServerKeys f.sessionViews, f) =
           eagerRelate saltLen outLen κ (s, f) := by
         simpa only [PMF.map_id] using eagerRelate_map_of_files_eq (saltLen := saltLen)
-          (outLen := outLen) (κ := κ) (g := id) (flushServerKeys_files _ _) fun fn =>
-            buildEagerState_congr fn (flushServerKeys_roCache _ _)
-              (flushServerKeys_serverSessions _ _) (flushServerKeys_clientSessions _ _)
-              (flushServerKeys_idempotent s f.sessionViews)
+          (outLen := outLen) (κ := κ) (g := id) (by grind) fun fn =>
+            buildEagerState_congr fn (by grind) (by grind) (by grind) (by grind)
       cases hrec : f.getRecord 0 sid with
       | none =>
         simp only [APAKEState.getView, hrec, Option.map_none, runWith_norm, pmf_norm]

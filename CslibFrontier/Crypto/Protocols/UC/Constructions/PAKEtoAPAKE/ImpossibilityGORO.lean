@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityBase
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -88,9 +89,8 @@ theorem eval_globalExec_pakeToApakeGORO_offlineCheck
     exact Machine.closeEval_sample _
   rw [h1, obsQuery_miss (h := (rfl : (ObsState.empty : ObsState Unit (GOROVal outBits)).ro.cells
     () q = none)), ProbComp.eval_map]
-  erw [PMF.bind_map]
+  uc_norm
   drop_uniform with v
-  erw [Function.comp_apply]
   let st1 : ObsState Unit (GOROVal outBits) :=
     { ro := ProgrammableRO.commit () [⟨q, v⟩]
         (ObsState.empty : ObsState Unit (GOROVal outBits)).ro,
@@ -108,7 +108,8 @@ theorem eval_globalExec_pakeToApakeGORO_offlineCheck
     simp [st1, ProgrammableRO.commit_cells, ProgrammableRO.patch_apply, List.dlookup]
   change PMF.map (fun y => decide (List.ofFn y.1 = List.ofFn v))
       (Machine.closeEval (((goroSetup outBits κ).handle (.environment, .hash () q)).run st1)) = _
-  erw [h2, obsQuery_hit (h := hhit), ProbComp.eval_pure, PMF.pure_map]
+  rw [h2, obsQuery_hit (h := hhit)]
+  uc_norm
   simp
 
 /-- Ideal-world upper bound for `goroOfflineCheckEnv`: against `(fapakeUniform, goroSetup)`, every
@@ -170,7 +171,7 @@ theorem eval_globalExec_fapake_goro_offlineCheck_le
         (obsQuery (n := 2) crossSessionLog .environment ()
           { uid := ⟨[]⟩, salt := salt, pw := pw } st).eval :=
       Machine.closeEval_sample _
-    erw [h2, obsQuery_miss (h := hnone), ProbComp.eval_map, PMF.map_comp, ProbComp.eval_uniform]
+    uc_norm! [h2, obsQuery_miss (h := hnone), ProbComp.eval_map, ProbComp.eval_uniform]
     refine (Probability.PMF.uniformOfFintype_bind_pure_apply_true_le
       (E := fun v : Fin outBits → Bool => decide (List.ofFn v = rw)) fun v₁ hv₁ v₂ hv₂ =>
         List.ofFn_injective ((of_decide_eq_true hv₁).trans (of_decide_eq_true hv₂).symm)).trans_eq

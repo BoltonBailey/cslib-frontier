@@ -252,16 +252,6 @@ private theorem liftPartyWithG_sample_bind {n : ℕ} {In Out NetQ NetR ιG α β
   rw [← OracleComp.substitute_eq_interpret]
   rfl
 
-/-- `liftPartyWithG` forwards right-hand `GSpec` queries unchanged. -/
-private theorem liftPartyWithG_query_inr_bind {n : ℕ} {In Out NetQ NetR ιG β : Type}
-    {GSpec : ιG → Type} (g : ιG) (cont : GSpec g → ProbOracleComp (partySpec n In Out ⊕ₒ GSpec) β) :
-    liftPartyWithG (n := n) (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
-        (ProbOracleComp.query (spec := partySpec n In Out ⊕ₒ GSpec) (.inr g) >>= cont) =
-      ProbOracleComp.query (spec := protocolSpec n In Out NetQ NetR ⊕ₒ GSpec) (.inr g) >>=
-        fun r => liftPartyWithG (cont r) := by
-  simp only [liftPartyWithG, OracleComp.interpret_bind]
-  rfl
-
 /-! ### 3. Shared `C = {0}` stateless `fapake` reduction -/
 
 /-- Blind single-step answer and optional password guess extracted from `fapake` under `C = {0}`
@@ -450,11 +440,8 @@ private theorem pakeToApakeGlobal_step1_handle {ιG : Type} {GSpec : ιG → Typ
             p0))) := by
     change Equiv.prodAssoc _ _ _ <$> subM.runFrom
       (liftPartyWithG (((H κ {0}).handle (.inl (1, .storePwdFile ⟨[]⟩ pw))).run s0)) p0 = _
-    erw [hcore, liftPartyWithG_sample_bind, Machine.runFrom_sample_bind, map_bind]
-    refine congrArg (ProbOracleComp.sample _ >>= ·) (funext fun salt => ?_)
-    erw [liftPartyWithG_query_inr_bind, Machine.runFrom_bind, Machine.runFrom_query,
-      shareRight_handle_inr_run]
-    uc_norm
+    rw [hcore]
+    uc_norm! [liftPartyWithG_sample_bind]
   have hrc : (SR.handle (.inl (.inl (1, .storePwdFile ⟨[]⟩ pw)))).run (s0, p0) =
       (P.handle (.inl (1, .storePwdFile ⟨[]⟩ pw))).run (s0, p0) := by
     dsimp only [SR, shareRight, routeCorrupt]
@@ -497,14 +484,12 @@ private theorem pakeToApakeGlobal_step2_readPwdFile {ιG : Type} {GSpec : ιG �
     change Equiv.prodAssoc _ _ _ <$> (shareRight (routeCorrupt ({0} : Finset (Fin 2))
       ((fpakeBundle keyLen kcLen).toGlobalProtocol (GSpec := GSpec) κ {0}))).runFrom
         (liftPartyWithG ((Sum.inl <$> (H κ {0}).handle (.inr (.readPwdFile ⟨[]⟩))).run s1)) p0 = _
-    erw [StateT.run_map, hcore, map_pure]
-    rfl
+    uc_norm! [hcore]
   have hSR2 : ((shareRight (routeCorrupt ({0} : Finset (Fin 2)) P)).handle
       (.inl (.inr (.inr (.inl (.readPwdFile ⟨[]⟩)))))).run (s1, p0) =
       pure (.inr (.inl (.pwdFile (some (salt, rw)))), (s1, p0)) := by
     dsimp only [shareRight, routeCorrupt, routeNet]
-    erw [StateT.run_map, hP2]
-    uc_norm
+    uc_norm! [hP2]
   change Equiv.prodAssoc _ _ _ <$> (G κ).runFrom
     (((shareRight (routeCorrupt ({0} : Finset (Fin 2)) P)).handle _).run (s1, p0)) sG = _
   rw [hSR2]
@@ -568,8 +553,8 @@ theorem eval_globalExec_pakeToApakeGlobal_offlineCheck {ιG : Type} {GSpec : ιG
     salt (partyToBits hq v1) sG1]
   uc_norm
   dsimp only
-  erw [Machine.closeEval_comp_handle SR (G κ) (.inr (envHashQ hq)) _ sG1, shareRight_handle_inr_run]
-  uc_norm
+  dsimp only [M, SR]
+  uc_norm! [Machine.closeEval_comp_handle, shareRight_handle_inr_run]
 
 /-- Single-step real oracle transition on `C = {0}` combining `realFapakeC0Reply pw` with `G`. -/
 private noncomputable def fapakeC0RealStep {ιG : Type} {GSpec : ιG → Type}
@@ -636,8 +621,8 @@ private theorem closeEval_fapake_C0_liftNetWithG {ιG α : Type} {GSpec : ιG �
   | inr gq =>
     dsimp only [fapakeC0RealStep]
     rw [Machine.runFrom_query, Machine.closeEval_comp_handle F (G κ) (.inr gq) stC0 g]
-    erw [shareRight_handle_inr_run]
-    uc_norm
+    dsimp only [F]
+    uc_norm! [shareRight_handle_inr_run]
 
 /-- Ideal-world execution unfolding of `globalOfflineCheckEnv` against
 `(fapakeUniform keyLen).toGlobalProtocol` and any pure-init global setup `G`. -/
@@ -696,9 +681,9 @@ private theorem eval_globalExec_fapake_C0_offlineCheck {ιG : Type} {GSpec : ιG
     have hrun := closeEval_fapake_C0_liftNetWithG G keyLen κ pw
       (((S κ {0}).handle qRead).run sS) sG0
     dsimp only at hrun
-    erw [Machine.runFrom_comp, Machine.closeEval_map] at hrun
+    uc_norm! [Machine.runFrom_comp] at hrun
     have hproj := congrArg (PMF.map fun y => (y.1.1, ((y.1.2, y.2.1), y.2.2))) hrun
-    erw [PMF.map_comp, PMF.map_comp] at hproj
+    uc_norm at hproj
     exact hproj
   rw [hstep2]
   uc_norm

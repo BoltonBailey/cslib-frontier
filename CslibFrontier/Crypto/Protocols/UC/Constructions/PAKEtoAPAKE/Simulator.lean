@@ -191,6 +191,45 @@ abbrev APAKEIdealNetSpec :
     | .inr br => some br
     | .inl _ => none
 
+@[local grind .] private theorem isQueryBounded_pure {ι α : Type} {spec : OracleSpec ι}
+    (a : α) (n : ℕ) : OracleComp.IsQueryBounded (pure a : OracleComp spec α) n :=
+  OracleComp.IsCostBounded.pure a n
+
+private theorem isQueryBounded_idealQuery (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) :
+    OracleComp.IsQueryBounded (ProbOracleComp.query (spec := APAKEIdealNetSpec) q) 1 :=
+  OracleComp.IsCostBounded.query (Sum.inr q)
+
+local grind_pattern isQueryBounded_idealQuery =>
+  ProbOracleComp.query (spec := APAKEIdealNetSpec) q
+
+private theorem isQueryBounded_sample_uniformBits {ι : Type} {Spec : ι → Type}
+    (k : ℕ) :
+    OracleComp.IsQueryBounded
+      (ProbOracleComp.sample (spec := Spec) (BitString.uniformBits k)) 1 :=
+  Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded k)
+
+local grind_pattern isQueryBounded_sample_uniformBits =>
+  ProbOracleComp.sample (spec := Spec) (BitString.uniformBits k)
+
+private theorem isQueryBounded_sample_keyBundle {ι : Type} {Spec : ι → Type}
+    (keyLen kcLen : ℕ → ℕ) (κ : ℕ) :
+    OracleComp.IsQueryBounded
+      (ProbOracleComp.sample (spec := Spec) (sampleKeyBundle keyLen kcLen κ)) 3 :=
+  Machine.isQueryBounded_sample (sampleKeyBundle_isQueryBounded keyLen kcLen κ)
+
+local grind_pattern isQueryBounded_sample_keyBundle =>
+  ProbOracleComp.sample (spec := Spec) (sampleKeyBundle keyLen kcLen κ)
+
+private theorem isQueryBounded_bind_sub {ι α β : Type} {spec : OracleSpec ι}
+    {m : OracleComp spec α} {f : α → OracleComp spec β} {k n : ℕ}
+    (hm : OracleComp.IsQueryBounded m k) (hk : k ≤ n)
+    (hf : ∀ x, OracleComp.IsQueryBounded (f x) (n - k)) :
+    OracleComp.IsQueryBounded (m >>= f) n :=
+  (hm.bind hf).mono (by omega)
+
+local grind_pattern isQueryBounded_bind_sub =>
+  OracleComp.IsQueryBounded (m >>= f) n, OracleComp.IsQueryBounded m k
+
 private theorem queryIdealBackdoor_isQueryBounded {ι : Type} {Spec : ι → Type}
     (lift : (q : RoutedNetQ 2 APAKEInput (APAKEBackQ (List Bool))) →
       ProbOracleComp Spec (APAKEIdealNetSpec q))
@@ -198,7 +237,9 @@ private theorem queryIdealBackdoor_isQueryBounded {ι : Type} {Spec : ι → Typ
     (bq : APAKEBackQ (List Bool)) :
     OracleComp.IsQueryBounded (queryIdealBackdoor lift bq) 1 := by
   unfold queryIdealBackdoor
-  exact ((hlift (.inr bq)).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  grind
+
+local grind_pattern queryIdealBackdoor_isQueryBounded => queryIdealBackdoor lift bq
 
 /-- Lazily ensure `s.getFile uid` is populated whenever `uid` is registered in `fapake` (`≤ 3`
 calls: `readFile`, `salt` draw, `rw` draw). -/
@@ -228,26 +269,9 @@ private theorem simEnsureFile_isQueryBounded {ι : Type} {Spec : ι → Type}
     (uid : APAKEUserId) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simEnsureFile saltLen outLen lift uid s) 3 := by
   unfold simEnsureFile
-  cases s.getFile uid with
-  | some _ => exact OracleComp.IsCostBounded.pure _ 3
-  | none =>
-    refine ((queryIdealBackdoor_isQueryBounded lift hlift (.readFile uid)).bind (m := 2)
-      fun br => ?_).mono (by omega)
-    cases br with
-    | none => exact OracleComp.IsCostBounded.pure _ 2
-    | some r =>
-      cases r with
-      | fileList _ | sessionList _ | sessionView _ | testResult _ | keyDelivered _ =>
-        exact OracleComp.IsCostBounded.pure _ 2
-      | fileStatus mc =>
-        cases mc with
-        | none => exact OracleComp.IsCostBounded.pure _ 2
-        | some _ =>
-          exact ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
-            (m := 1) fun _ =>
-              ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind
-                (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono
-            (by omega)
+  grind (gen := 14)
+
+local grind_pattern simEnsureFile_isQueryBounded => simEnsureFile saltLen outLen lift uid s
 
 /-- Flush newly started honest server sessions `(0, sid)` from `fapake.listSessions` into
 `s.pakeOrder` (`1` call). -/
@@ -267,8 +291,9 @@ private theorem simSyncServerOrder_isQueryBounded {ι : Type} {Spec : ι → Typ
     (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simSyncServerOrder lift s) 1 := by
   unfold simSyncServerOrder
-  exact ((queryIdealBackdoor_isQueryBounded lift hlift .listSessions).bind (m := 0) fun _ =>
-    OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  grind
+
+local grind_pattern simSyncServerOrder_isQueryBounded => simSyncServerOrder lift s
 
 /-- Lazily ensure honest server session `(0, sid)` is materialized in `s.serverSessions` whenever
 `0 ∉ C` and `fapake` has an active server session on `sid` (`≤ 4` calls). Calling `listSessions`
@@ -305,30 +330,9 @@ private theorem simEnsureServer_isQueryBounded {ι : Type} {Spec : ι → Type}
     (sid : PAKESessionId) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simEnsureServer saltLen outLen lift sid s) 4 := by
   unfold simEnsureServer
-  cases hsc : s.serverCorrupt
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    cases s.getServer sid with
-    | some _ => exact OracleComp.IsCostBounded.pure _ 4
-    | none =>
-      refine ((queryIdealBackdoor_isQueryBounded lift hlift .listSessions).bind (m := 3)
-        fun br => ?_).mono (by omega)
-      cases br with
-      | none => exact OracleComp.IsCostBounded.pure _ 3
-      | some r =>
-        cases r with
-        | fileList _ | fileStatus _ | sessionView _ | testResult _ | keyDelivered _ =>
-          exact OracleComp.IsCostBounded.pure _ 3
-        | sessionList views =>
-          dsimp only
-          cases views.lookup { party := 0, sid := sid } with
-          | none => exact OracleComp.IsCostBounded.pure _ 3
-          | some view =>
-            refine ((simEnsureFile_isQueryBounded saltLen outLen lift hlift view.uid
-              (s.flushServerKeys views)).bind (m := 0) fun _ =>
-                OracleComp.IsCostBounded.pure _ 0).mono ?_
-            omega
-  · simp only [↓reduceIte]
-    exact OracleComp.IsCostBounded.pure _ 4
+  grind (gen := 14)
+
+local grind_pattern simEnsureServer_isQueryBounded => simEnsureServer saltLen outLen lift sid s
 
 /-- Shared outer-network handler for `PAKEtoAPAKENetQ` (`≤ 5` calls per activation). -/
 @[expose] def simHandleOuterNet {ι : Type} {Spec : ι → Type}
@@ -447,46 +451,9 @@ private theorem simHandleOuterNet_isQueryBounded {ι : Type} {Spec : ι → Type
     (hlift : ∀ q, OracleComp.IsQueryBounded (lift q) 1)
     (nq : PAKEtoAPAKENetQ) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simHandleOuterNet saltLen outLen lift nq s) 5 := by
-  cases nq with
-  | readPwdFile _ | readServerSalt _ | readServerConfirm _ | readClientConfirm _ =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    all_goals first
-      | exact OracleComp.IsCostBounded.pure _ 5
-      | exact ((simEnsureFile_isQueryBounded saltLen outLen lift hlift _ _).bind (m := 0)
-          fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      | exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift _ _).bind (m := 0)
-          fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | deliverSalt sid salt =>
-    dsimp only [simHandleOuterNet]
-    repeat' split
-    all_goals first
-      | exact OracleComp.IsCostBounded.pure _ 5
-      | refine ((queryIdealBackdoor_isQueryBounded lift hlift .listSessions).bind (m := 0)
-          fun br => ?_).mono (by omega)
-        repeat' split
-        all_goals exact OracleComp.IsCostBounded.pure _ 0
-  | deliverServerConfirm sid tagS =>
-    dsimp only [simHandleOuterNet]
-    repeat' split
-    all_goals first
-      | exact OracleComp.IsCostBounded.pure _ 5
-      | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      | exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid _).bind (m := 1)
-          fun _ => ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by omega)
-  | deliverClientConfirm sid tagC =>
-    dsimp only [simHandleOuterNet]
-    split_ifs
-    · exact OracleComp.IsCostBounded.pure _ 5
-    · refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 1)
-        fun ⟨msv, s₁⟩ => ?_).mono (by omega)
-      repeat' split
-      all_goals first
-        | exact OracleComp.IsCostBounded.pure _ 1
-        | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  cases nq <;> dsimp only [simHandleOuterNet] <;> grind (gen := 14)
+
+local grind_pattern simHandleOuterNet_isQueryBounded => simHandleOuterNet saltLen outLen lift nq s
 
 /-- Shared `fpakeBundle` backdoor handler parameterized by the ideal query lifting `lift` and
 online password-guess extractor `extractGuess`. Uses at most `7` calls when `extractGuess` uses
@@ -598,92 +565,10 @@ private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → 
     (bq : PAKEBackQ PAKEKeyBundle) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded
       (simHandlePakeBackdoor saltLen outLen keyLen kcLen lift extractGuess bq s) 7 := by
-  have htest : ∀ {β : Type} (sid : PAKESessionId) (p : Fin 2) (uid : APAKEUserId)
-      (salt rw : List Bool) (s₁ : PAKEtoAPAKESimState) (f : Option APAKEBackR → β) (g : β) (m : ℕ),
-      2 ≤ m → OracleComp.IsQueryBounded
-        (do
-          let mpw ← extractGuess uid salt rw s₁
-          match mpw with
-          | some pwGuess =>
-            let br ← queryIdealBackdoor lift (.testPwd sid p pwGuess)
-            return f br
-          | none => return g) m := fun sid p uid salt rw s₁ f g m hm => by
-    refine ((hextract uid salt rw s₁).bind (m := 1) fun mpw => ?_).mono (by omega)
-    cases mpw with
-    | none => exact OracleComp.IsCostBounded.pure _ 1
-    | some pwGuess =>
-      exact ((queryIdealBackdoor_isQueryBounded lift hlift (.testPwd sid p pwGuess)).bind (m := 0)
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  have hnk : ∀ {β : Type} (st : PAKEStatus) (chosen? : Option PAKEKeyBundle) (κ : ℕ)
-      (f : PAKEKeyBundle → β) (m : ℕ),
-      3 ≤ m → OracleComp.IsQueryBounded
-        (match st, chosen? with
-        | .compromised, some c => do
-          let b ← (pure c : ProbOracleComp Spec PAKEKeyBundle)
-          return f b
-        | _, _ => do
-          let b ← ProbOracleComp.sample (spec := Spec) (sampleKeyBundle keyLen kcLen κ)
-          return f b) m := fun st chosen? κ f m hm => by
-    cases st <;> cases chosen? <;>
-      first
-      | exact ((OracleComp.IsCostBounded.pure _ 0).bind (m := 0) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-      | exact ((Machine.isQueryBounded_sample (sampleKeyBundle_isQueryBounded _ _ _)).bind (m := 0)
-          fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  cases bq with
-  | listSessions =>
-    dsimp only [simHandlePakeBackdoor]
-    exact ((simSyncServerOrder_isQueryBounded lift hlift s).bind (m := 0) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | readSession sid p =>
-    dsimp only [simHandlePakeBackdoor]
-    split_ifs
-    · exact ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 0)
-        fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-    · exact OracleComp.IsCostBounded.pure _ 7
-  | testPwd sid p rwGuess =>
-    dsimp only [simHandlePakeBackdoor]
-    by_cases hp : p = 0
-    · simp only [hp, ↓reduceIte]
-      refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 3)
-        fun ⟨msv, s₁⟩ => ?_).mono (by omega)
-      repeat' split
-      all_goals first
-        | exact OracleComp.IsCostBounded.pure _ 3
-        | exact htest sid 0 _ _ rwGuess s₁ _ _ 3 (by omega)
-    · simp only [hp, ↓reduceIte]
-      repeat' split
-      all_goals first
-        | exact OracleComp.IsCostBounded.pure _ 7
-        | exact htest sid 1 _ _ rwGuess s _ _ 7 (by omega)
-        | (refine ((simEnsureFile_isQueryBounded saltLen outLen lift hlift _ s).bind (m := 4)
-            fun ⟨mf, s₁⟩ => ?_).mono (by omega)
-           repeat' split
-           all_goals first
-             | exact htest sid 1 _ _ rwGuess s₁ _ _ 4 (by omega)
-             | exact ((queryIdealBackdoor_isQueryBounded lift hlift _).bind (m := 0) fun _ =>
-                 OracleComp.IsCostBounded.pure _ 0).mono (by omega))
-  | newKey sid p chosen? =>
-    dsimp only [simHandlePakeBackdoor]
-    by_cases hp : p = 0
-    · simp only [hp, ↓reduceIte]
-      refine ((simEnsureServer_isQueryBounded saltLen outLen lift hlift sid s).bind (m := 3)
-        fun ⟨msv, s₁⟩ => ?_).mono (by omega)
-      cases msv with
-      | none => exact OracleComp.IsCostBounded.pure _ 3
-      | some sv =>
-        dsimp only
-        split_ifs
-        · exact OracleComp.IsCostBounded.pure _ 3
-        · exact hnk sv.pakeStatus chosen? s₁.secParam _ 3 (by omega)
-    · simp only [hp, ↓reduceIte]
-      cases s.getClient sid with
-      | none => exact OracleComp.IsCostBounded.pure _ 7
-      | some cl =>
-        dsimp only
-        split_ifs
-        · exact OracleComp.IsCostBounded.pure _ 7
-        · exact hnk cl.pakeStatus chosen? s.secParam _ 7 (by omega)
+  cases bq <;> dsimp only [simHandlePakeBackdoor] <;> grind (gen := 18)
+
+local grind_pattern simHandlePakeBackdoor_isQueryBounded =>
+  simHandlePakeBackdoor saltLen outLen keyLen kcLen lift extractGuess bq s
 
 /-! ### 3. Local programmable-RO dummy-adversary simulator (`pakeToApakeSim`) -/
 
@@ -720,35 +605,10 @@ private theorem simHandlePakeBackdoor_isQueryBounded {ι : Type} {Spec : ι → 
 private theorem simEvalLocalRO_isQueryBounded (saltLen outLen : ℕ → ℕ)
     (hq : PAKEtoAPAKEHashQuery) (s : PAKEtoAPAKESimState) :
     OracleComp.IsQueryBounded (simEvalLocalRO saltLen outLen hq s) 5 := by
-  have hsample : ∀ (st : PAKEtoAPAKESimState) (m : ℕ), 1 ≤ m →
-      OracleComp.IsQueryBounded
-        (do
-          let v ← ProbOracleComp.sample (spec := APAKEIdealNetSpec)
-            (BitString.uniformBits (outLen st.secParam))
-          return (v, { st with roCache := (hq, v) :: st.roCache })) m := fun st m hm =>
-    ((Machine.isQueryBounded_sample (BitString.uniformBits_isQueryBounded _)).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   unfold simEvalLocalRO
-  cases s.roCache.lookup hq with
-  | some _ => exact OracleComp.IsCostBounded.pure _ 5
-  | none =>
-    split_ifs
-    · refine ((simEnsureFile_isQueryBounded saltLen outLen (fun q => ProbOracleComp.query q)
-        (fun q => OracleComp.IsCostBounded.query (Sum.inr q)) hq.uid s).bind (m := 2)
-        fun ⟨mf, s₁⟩ => ?_).mono (by omega)
-      cases mf with
-      | none => exact hsample s₁ 2 (by omega)
-      | some f =>
-        dsimp only
-        split_ifs
-        · refine ((queryIdealBackdoor_isQueryBounded (fun q => ProbOracleComp.query q)
-            (fun q => OracleComp.IsCostBounded.query (Sum.inr q))
-            (.offlineTestPwd hq.uid hq.pw)).bind (m := 1) fun br => ?_).mono (by omega)
-          rcases br with _ | (_ | _ | _ | _ | (_ | _) | _ | _) <;>
-            try solve | exact hsample s₁ 1 (by omega)
-          exact OracleComp.IsCostBounded.pure _ 1
-        · exact hsample s₁ 2 (by omega)
-    · exact hsample s 5 (by omega)
+  grind (gen := 16)
+
+local grind_pattern simEvalLocalRO_isQueryBounded => simEvalLocalRO saltLen outLen hq s
 
 /-- Dummy-adversary simulator for the local programmable-RO `(fpake, fro)`-hybrid `PAKE-to-aPAKE`
 compiler across all four static corruption sets `C ⊆ Fin 2`. -/
@@ -795,38 +655,11 @@ theorem pakeToApakeSim_polyBounded (saltLen outLen keyLen kcLen : ℕ → ℕ) :
   intro κ C
   rw [Polynomial.eval_C]
   refine ⟨OracleComp.IsCostBounded.pure _ 7, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | nq
+  rcases q with ⟨_, _⟩ | (nq | ⟨j, sq⟩)
   · exact OracleComp.IsCostBounded.pure _ 7
-  · rcases nq with nq | ⟨j, sq⟩
-    · dsimp only [pakeToApakeSim, StateT.run]
-      refine ((simHandleOuterNet_isQueryBounded saltLen outLen (fun q => ProbOracleComp.query q)
-        (fun q => OracleComp.IsCostBounded.query (Sum.inr q)) nq s).bind (m := 0) fun _ =>
-          OracleComp.IsCostBounded.pure _ 0).mono ?_
-      omega
-    · fin_cases j
-      · rcases sq with ⟨i, px⟩ | bq
-        · exact OracleComp.IsCostBounded.pure _ 7
-        · dsimp only [pakeToApakeSim, StateT.run]
-          refine ((simHandlePakeBackdoor_isQueryBounded saltLen outLen keyLen kcLen
-            (fun q => ProbOracleComp.query q)
-            (fun q => OracleComp.IsCostBounded.query (Sum.inr q))
-            (fun uid salt rw st => pure (findHashPreimage uid salt rw st.roCache))
-            (fun _ _ _ _ => OracleComp.IsCostBounded.pure _ 1) bq s).bind (m := 0) fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono ?_
-          omega
-      · rcases sq with ⟨i, hq⟩ | hq
-        · dsimp only [pakeToApakeSim, StateT.run]
-          by_cases hi : i ∈ C
-          · simp only [hi, ↓reduceIte]
-            refine ((simEvalLocalRO_isQueryBounded saltLen outLen hq s).bind (m := 0) fun _ =>
-              OracleComp.IsCostBounded.pure _ 0).mono ?_
-            omega
-          · simp only [hi, ↓reduceIte]
-            exact OracleComp.IsCostBounded.pure _ 7
-        · dsimp only [pakeToApakeSim, StateT.run]
-          refine ((simEvalLocalRO_isQueryBounded saltLen outLen hq s).bind (m := 0) fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono ?_
-          omega
+  · dsimp only [pakeToApakeSim, StateT.run]
+    grind
+  · fin_cases j <;> rcases sq with ⟨_, _⟩ | _ <;> dsimp only [pakeToApakeSim, StateT.run] <;> grind
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
 

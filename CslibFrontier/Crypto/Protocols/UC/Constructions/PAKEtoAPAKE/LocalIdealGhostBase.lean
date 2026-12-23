@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEagerBase
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalRealMidBase
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -560,20 +560,15 @@ private theorem ghostEvalRO_map_e (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset 
       evalEagerRO outLen κ C hq g.e := by
   dsimp only [ghostEvalRO, evalEagerRO]
   cases g.e.roCache.lookup hq with
-  | some v => simp [PMF.pure_map]
+  | some _ => simp [PMF.pure_map]
   | none =>
     by_cases h0 : (0 : Fin 2) ∈ C
     · simp only [h0, ↓reduceIte]
-      cases hgf : g.e.files hq.uid with
-      | none => simp [PMF.map_comp, Function.comp_def]
-      | some x =>
-        rcases x with ⟨pwReg, sf⟩
-        by_cases hs : sf.salt = hq.salt
-        · by_cases hp : hq.pw = pwReg
-          · simp [hs, hp, PMF.pure_map]
-          · simp [hs, hp, PMF.map_comp, Function.comp_def]
-        · simp [hs, PMF.map_comp, Function.comp_def]
-    · simp [h0, PMF.map_comp, Function.comp_def]
+      cases g.e.files hq.uid with
+      | none => simp [pmf_norm]
+      | some x => by_cases hs : x.2.salt = hq.salt <;> by_cases hp : hq.pw = x.1 <;>
+          simp [hs, hp, pmf_norm]
+    · simp [h0, pmf_norm]
 
 private theorem map_ite_pure {β : Type} (p : Prop) [Decidable p] (r : β)
     (g₁ : GhostState) (e₁ : EagerIdealState) (hg₁ : g₁.e = e₁)
@@ -603,11 +598,9 @@ private theorem map_confirm_eq {α : Type} (st : PAKEStatus) (c₁ : Prop) [Deci
     | .interrupted => PMF.pure (r, eAbort)
     | .fresh => if c₂ then μ₂.map (r, ·) else PMF.pure (r, eAbort) := by
   cases st with
-  | compromised =>
-    by_cases hc : c₁ <;> simp [hc, PMF.map_comp, Function.comp_def, Prod.map, PMF.pure_map, hmk]
-  | interrupted => simp [PMF.pure_map, hmk]
-  | fresh =>
-    cases c₂ <;> simp [PMF.map_comp, Function.comp_def, Prod.map, PMF.pure_map, hmk]
+  | compromised => by_cases hc : c₁ <;> simp [hc, pmf_norm, hmk]
+  | interrupted => simp [pmf_norm, hmk]
+  | fresh => cases c₂ <;> simp [pmf_norm, hmk]
 
 private theorem map_ghostEvalRO_wrap {β : Type} (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (wrap : List Bool → β) :
@@ -695,11 +688,11 @@ theorem eval_ghost_eq_idealEager (saltLen outLen keyLen kcLen : ℕ → ℕ)
                   refine map_ite_pure ((0 : Fin 2) ∈ C) _ g g.e rfl _ _ ?_
                   cases g.e.simServers sid with | none => simp [PMF.pure_map] | some sv =>
                   refine map_ite_pure _ _ g g.e rfl _ _ ?_
-                  cases sv.pakeStatus <;> cases chosen? <;> simp [PMF.map_comp, Function.comp_def]
+                  cases sv.pakeStatus <;> cases chosen? <;> simp [pmf_norm]
                 · simp only [hp, ↓reduceIte]
                   cases g.e.simClients sid with | none => simp [PMF.pure_map] | some cl =>
                   refine map_ite_pure _ _ g g.e rfl _ _ ?_
-                  cases cl.pakeStatus <;> cases chosen? <;> simp [PMF.map_comp, Function.comp_def]
+                  cases cl.pakeStatus <;> cases chosen? <;> simp [pmf_norm]
           · rcases sq with ⟨i, hq⟩ | hq
             · dsimp only [ghostStep, idealEagerStep]
               refine map_ite_pure_pos (i ∈ C) _ g _ _ (map_ghostEvalRO_wrap
@@ -839,9 +832,7 @@ theorem samplePendingRO_apply_of_notMem (outLen : ℕ → ℕ) (κ : ℕ)
     rfl
   | cons hd tl ih =>
     supp_cases hf [samplePendingRO]
-    have hne : q ≠ hd := fun h => hq (h ▸ List.mem_cons_self ..)
-    rw [Function.update_of_ne hne]
-    exact ih _ ‹_› (fun h => hq (List.mem_cons_of_mem _ h))
+    grind
 
 /-- Every RO map in the support of `samplePendingRO outLen κ qs` assigns `some _` to each key in
 `qs`. -/
@@ -853,11 +844,68 @@ theorem samplePendingRO_isSome_of_mem (outLen : ℕ → ℕ) (κ : ℕ)
   | nil => cases hq
   | cons hd tl ih =>
     supp_cases hf [samplePendingRO]
-    by_cases heq : q = hd
+    grind
+
+/-- Generic list-indexed independent sampling into `Function.update`, unifying `samplePendingRO`
+and `sampleSessionExtras`. -/
+private noncomputable def sampleUpdateList {ι α : Type} [DecidableEq ι] (base : ι → α)
+    (μ : PMF α) : List ι → PMF (ι → α)
+  | [] => PMF.pure base
+  | k :: rest => μ.bind fun v => (sampleUpdateList base μ rest).map (Function.update · k v)
+
+private theorem sampleUpdateList_pull {ι α : Type} [DecidableEq ι] (base : ι → α) (μ : PMF α)
+    (l : List ι) (k : ι) (hmem : k ∈ l) :
+    sampleUpdateList base μ l =
+      μ.bind fun v =>
+        (sampleUpdateList base μ (l.filter (· != k))).map (Function.update · k v) := by
+  induction l with
+  | nil => cases hmem
+  | cons hd tl ih =>
+    by_cases heq : hd = k
     · subst heq
-      simp
-    · rw [Function.update_of_ne heq]
-      exact ih _ ‹_› ((List.mem_cons.mp hq).resolve_left heq)
+      simp only [sampleUpdateList, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
+        ↓reduceIte]
+      refine PMF.bind_congr_on_support _ _ _ fun v _ => ?_
+      clear ih hmem
+      induction tl with
+      | nil => rfl
+      | cons x xs ihx =>
+        by_cases hx : x = hd
+        · subst hx
+          simp only [sampleUpdateList, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
+            ↓reduceIte, pmf_norm, Function.update_idem, PMF.bind_const, ihx]
+        · simp only [sampleUpdateList, List.filter_cons, bne_iff_ne.mpr hx, ↓reduceIte, pmf_norm]
+          refine PMF.bind_congr_on_support _ _ _ fun w _ => ?_
+          have hstep := congrArg (PMF.map (Function.update · x w)) ihx
+          simp only [pmf_norm] at hstep
+          exact (PMF.map_congr_on_support _ _ _ fun f _ => Function.update_comm hx w v f).trans
+            (hstep.trans (PMF.map_congr_on_support _ _ _ fun f _ =>
+              (Function.update_comm hx w v f).symm))
+    · have htl : k ∈ tl := (List.mem_cons.mp hmem).resolve_left (Ne.symm heq)
+      simp only [sampleUpdateList, List.filter_cons, bne_iff_ne.mpr heq, ↓reduceIte, ih htl,
+        pmf_norm]
+      rw [PMF.bind_comm]
+      exact PMF.bind_congr_on_support _ _ _ fun v _ =>
+        PMF.bind_congr_on_support _ _ _ fun w _ =>
+          PMF.map_congr_on_support _ _ _ fun f _ => Function.update_comm (Ne.symm heq) v w f
+
+private theorem samplePendingRO_eq_sampleUpdateList (outLen : ℕ → ℕ) (κ : ℕ)
+    (qs : List PAKEtoAPAKEHashQuery) :
+    samplePendingRO outLen κ qs =
+      sampleUpdateList (fun _ => none) ((BitString.uniformList (outLen κ)).map some) qs := by
+  induction qs with
+  | nil => rfl
+  | cons hd tl ih => simp only [samplePendingRO, sampleUpdateList, ih, pmf_norm]
+
+private theorem sampleSessionExtras_eq_sampleUpdateList (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
+    (sids : List PAKESessionId) :
+    sampleSessionExtras keyLen kcLen κ sids =
+      sampleUpdateList (fun _ => (emptyKeyBundle, emptyKeyBundle))
+        ((sampleKeyBundle keyLen kcLen κ).eval.bind fun ex0 =>
+          (sampleKeyBundle keyLen kcLen κ).eval.map (ex0, ·)) sids := by
+  induction sids with
+  | nil => rfl
+  | cons hd tl ih => simp only [sampleSessionExtras, sampleUpdateList, ih, pmf_norm]
 
 /-- Pulls the independent uniform draw for a key `hq ∈ qs` out to the front of
 `samplePendingRO outLen κ qs`. -/
@@ -867,42 +915,8 @@ theorem samplePendingRO_pull (outLen : ℕ → ℕ) (κ : ℕ)
       (BitString.uniformList (outLen κ)).bind fun v =>
         (samplePendingRO outLen κ (qs.filter (· != hq))).map fun f =>
           Function.update f hq (some v) := by
-  induction qs with
-  | nil => cases hmem
-  | cons hd tl ih =>
-    by_cases heq : hd = hq
-    · subst heq
-      simp only [samplePendingRO, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
-        ↓reduceIte]
-      refine PMF.bind_congr_on_support _ _ _ fun v _ => ?_
-      clear ih hmem
-      induction tl with
-      | nil => rfl
-      | cons x xs ihx =>
-        by_cases hx : x = hd
-        · subst hx
-          simp only [samplePendingRO, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
-            ↓reduceIte, PMF.map_bind, PMF.map_comp, Function.comp_def, Function.update_idem,
-            PMF.bind_const, ihx]
-        · simp only [samplePendingRO, List.filter_cons, bne_iff_ne.mpr hx, ↓reduceIte,
-            PMF.map_bind, PMF.map_comp, Function.comp_def]
-          refine PMF.bind_congr_on_support _ _ _ fun w _ => ?_
-          refine (PMF.map_congr_on_support _ _ _ fun f _ =>
-            Function.update_comm hx (some w) (some v) f).trans ?_
-          have hstep := congrArg (PMF.map (Function.update · x (some w))) ihx
-          simp only [PMF.map_comp, Function.comp_def] at hstep
-          exact hstep.trans (PMF.map_congr_on_support _ _ _ fun f _ =>
-            (Function.update_comm hx (some w) (some v) f).symm)
-    · have htl : hq ∈ tl := (List.mem_cons.mp hmem).resolve_left (Ne.symm heq)
-      have hbne : (hd != hq) = true := bne_iff_ne.mpr heq
-      simp only [samplePendingRO, List.filter_cons, hbne, ↓reduceIte]
-      rw [ih htl]
-      simp only [PMF.map_bind, PMF.map_comp]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun v _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun w _ => ?_
-      refine PMF.map_congr_on_support _ _ _ fun f _ => ?_
-      exact Function.update_comm (Ne.symm heq) (some v) (some w) f
+  rw [samplePendingRO_eq_sampleUpdateList, sampleUpdateList_pull _ _ qs hq hmem]
+  simp only [← samplePendingRO_eq_sampleUpdateList, pmf_norm]
 
 /-- Pulls the independent pair of `sampleKeyBundle` draws for `sid ∈ sids` out to the front of
 `sampleSessionExtras keyLen kcLen κ sids`. -/
@@ -913,53 +927,8 @@ theorem sampleSessionExtras_pull (keyLen kcLen : ℕ → ℕ) (κ : ℕ)
         (sampleKeyBundle keyLen kcLen κ).eval.bind fun ex1 =>
           (sampleSessionExtras keyLen kcLen κ (sids.filter (· != sid))).map fun f =>
             Function.update f sid (ex0, ex1) := by
-  induction sids with
-  | nil => cases hmem
-  | cons hd tl ih =>
-    by_cases heq : hd = sid
-    · subst heq
-      simp only [sampleSessionExtras, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
-        ↓reduceIte]
-      refine PMF.bind_congr_on_support _ _ _ fun ex0 _ =>
-        PMF.bind_congr_on_support _ _ _ fun ex1 _ => ?_
-      clear ih hmem
-      induction tl with
-      | nil => rfl
-      | cons x xs ihx =>
-        by_cases hx : x = hd
-        · subst hx
-          simp only [sampleSessionExtras, List.filter_cons, bne_self_eq_false, Bool.false_eq_true,
-            ↓reduceIte, PMF.map_bind, PMF.map_comp, Function.comp_def, Function.update_idem,
-            PMF.bind_const, ihx]
-        · simp only [sampleSessionExtras, List.filter_cons, bne_iff_ne.mpr hx, ↓reduceIte,
-            PMF.map_bind, PMF.map_comp, Function.comp_def]
-          refine PMF.bind_congr_on_support _ _ _ fun a _ =>
-            PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-          refine (PMF.map_congr_on_support _ _ _ fun f _ =>
-            Function.update_comm hx (a, b) (ex0, ex1) f).trans ?_
-          have hstep := congrArg (PMF.map (Function.update · x (a, b))) ihx
-          simp only [PMF.map_comp, Function.comp_def] at hstep
-          exact hstep.trans (PMF.map_congr_on_support _ _ _ fun f _ =>
-            (Function.update_comm hx (a, b) (ex0, ex1) f).symm)
-    · have htl : sid ∈ tl := (List.mem_cons.mp hmem).resolve_left (Ne.symm heq)
-      have hbne : (hd != sid) = true := bne_iff_ne.mpr heq
-      simp only [sampleSessionExtras, List.filter_cons, hbne, ↓reduceIte]
-      rw [ih htl]
-      simp only [PMF.map_bind, PMF.map_comp]
-      conv_lhs =>
-        arg 2; ext ex0_hd
-        rw [PMF.bind_comm]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun ex0_sid _ => ?_
-      conv_lhs =>
-        arg 2; ext ex0_hd
-        rw [PMF.bind_comm]
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun ex1_sid _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun ex0_hd _ => ?_
-      refine PMF.bind_congr_on_support _ _ _ fun ex1_hd _ => ?_
-      refine PMF.map_congr_on_support _ _ _ fun f _ => ?_
-      exact Function.update_comm (Ne.symm heq) (ex0_sid, ex1_sid) (ex0_hd, ex1_hd) f
+  rw [sampleSessionExtras_eq_sampleUpdateList, sampleUpdateList_pull _ _ sids sid hmem]
+  simp only [← sampleSessionExtras_eq_sampleUpdateList, pmf_norm]
 
 /-- Unfold `(sampleKeyBundle keyLen kcLen κ).eval` into three independent uniform bitstring
 draws. -/
@@ -969,10 +938,9 @@ theorem eval_sampleKeyBundle (keyLen kcLen : ℕ → ℕ) (κ : ℕ) :
         (BitString.uniformList (kcLen κ)).bind fun kcS =>
           (BitString.uniformList (kcLen κ)).map fun kcC =>
             PAKEKeyBundle.mk key kcS kcC := by
-  simp only [sampleKeyBundle, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_uniformBits]
-  refine PMF.bind_congr_on_support _ _ _ fun key _ => ?_
-  refine PMF.bind_congr_on_support _ _ _ fun kcS _ => ?_
-  rw [← PMF.bind_pure_comp]; rfl
+  simp only [sampleKeyBundle, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_uniformBits,
+    pmf_norm]
+  rfl
 
 /-- Swapping `key` between a fresh `PAKEKeyBundle` and a fresh `U(keyLen κ)` preserves the joint
 distribution. -/
@@ -981,17 +949,8 @@ theorem sampleKeyBundle_swap_key (keyLen kcLen : ℕ → ℕ) (κ : ℕ) :
       (BitString.uniformList (keyLen κ)).map fun k => (b, k)) =
     ((sampleKeyBundle keyLen kcLen κ).eval.bind fun b =>
       (BitString.uniformList (keyLen κ)).map fun k => ({ b with key := k }, b.key)) := by
-  simp only [eval_sampleKeyBundle, PMF.bind_bind, ← PMF.bind_pure_comp, Function.comp_def,
-    PMF.pure_bind]
-  conv_lhs =>
-    arg 2; ext k₁; arg 2; ext kcS; rw [PMF.bind_comm]
-  conv_lhs =>
-    arg 2; ext k₁; rw [PMF.bind_comm]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun k₂ _ => ?_
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun kcS _ => ?_
-  rw [PMF.bind_comm]
+  simp only [eval_sampleKeyBundle, pmf_norm]
+  pmf_swap
 
 /-! ### 5. Structural invariant `GhostInv` (while `saltBad = false`) -/
 
@@ -1111,48 +1070,42 @@ theorem ghostInv_init (C : Finset (Fin 2)) : GhostInv C ghostInit where
   blindTagSInv := fun _ _ h => by simp [ghostInit] at h
   blindTagCInv := fun _ _ h => by simp [ghostInit] at h
 
-private theorem saltBad_of_pure {α : Type} {a a' : α} {g g' : GhostState}
-    (hm : (a', g') ∈ (PMF.pure (a, g)).support) (hb : g.saltBad = true) : g'.saltBad = true := by
-  supp_cases hm
-  exact hb
-
-private theorem saltBad_of_mem_map {α β : Type} {μ : PMF α} {f : α → β × GhostState}
-    {x : β × GhostState} (hm : x ∈ (μ.map f).support)
-    (hf : ∀ y ∈ μ.support, (f y).2.saltBad = true) : x.2.saltBad = true := by
-  rw [PMF.mem_support_map_iff] at hm
-  rcases hm with ⟨y, hy, rfl⟩
-  exact hf y hy
-
-private theorem saltBad_of_ite_pure {β : Type} {p : Prop} [Decidable p] {a a' : β}
-    {g₁ g' : GhostState} {f : PMF (β × GhostState)}
-    (hm : (a', g') ∈ (if p then PMF.pure (a, g₁) else f).support)
-    (hb : g₁.saltBad = true)
-    (hf : (a', g') ∈ f.support → g'.saltBad = true) : g'.saltBad = true := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte] at hm; exact saltBad_of_pure hm hb
-  · simp only [hp, ↓reduceIte] at hm; exact hf hm
-
-private theorem saltBad_of_ite_pure_pos {β : Type} {p : Prop} [Decidable p] {a a' : β}
-    {g₁ g' : GhostState} {f : PMF (β × GhostState)}
-    (hm : (a', g') ∈ (if p then f else PMF.pure (a, g₁)).support)
-    (hb : g₁.saltBad = true)
-    (hf : (a', g') ∈ f.support → g'.saltBad = true) : g'.saltBad = true := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte] at hm; exact hf hm
-  · simp only [hp, ↓reduceIte] at hm; exact saltBad_of_pure hm hb
-
 private theorem ghostEvalRO_saltBad_monotone (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (hq : PAKEtoAPAKEHashQuery) (g : GhostState) (hb : g.saltBad = true)
     (x : List Bool × GhostState) (hm : x ∈ (ghostEvalRO outLen κ C hq g).support) :
     x.2.saltBad = true := by
   dsimp only [ghostEvalRO] at hm
-  cases ha : g.e.roCache.lookup hq with
-  | some _ => simp only [ha] at hm; exact saltBad_of_pure hm hb
-  | none =>
-    simp only [ha] at hm
-    split at hm
-    · exact saltBad_of_pure hm hb
-    · exact saltBad_of_mem_map hm fun _ _ => hb
+  repeat' split at hm
+  all_goals
+    supp_cases hm
+    exact hb
+
+private def PreservesSaltBad {α : Type} (μ : PMF (α × GhostState)) : Prop :=
+  ∀ y ∈ μ.support, y.2.saltBad = true
+
+@[local grind .] private theorem preservesSaltBad_pure {α : Type} {a : α} {g : GhostState}
+    (h : g.saltBad = true) : PreservesSaltBad (PMF.pure (a, g)) := fun _ hy => by
+  supp_cases hy
+  exact h
+
+@[local grind <=] private theorem preservesSaltBad_map {α β : Type} {μ : PMF β}
+    {f : β → α × GhostState} (h : ∀ b, (f b).2.saltBad = true) :
+    PreservesSaltBad (μ.map f) := fun _ hy => by
+  supp_cases hy
+  exact h _
+
+@[local grind <=] private theorem preservesSaltBad_bind {α β : Type} {μ : PMF β}
+    {f : β → PMF (α × GhostState)} (h : ∀ b, PreservesSaltBad (f b)) :
+    PreservesSaltBad (μ.bind f) := fun _ hy => by
+  supp_cases hy
+  exact h _ _ ‹_›
+
+private theorem preservesSaltBad_map_ghostEvalRO {α : Type}
+    (outLen : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (hq : PAKEtoAPAKEHashQuery) (g : GhostState)
+    (hb : g.saltBad = true) (f : List Bool → α) :
+    PreservesSaltBad ((ghostEvalRO outLen κ C hq g).map fun x => (f x.1, x.2)) := fun _ hy => by
+  supp_cases hy
+  exact ghostEvalRO_saltBad_monotone outLen κ C hq g hb _ ‹_›
 
 /-- `saltBad = true` is absorbing under `ghostStep`. -/
 theorem ghostStep_saltBad_monotone (saltLen outLen keyLen kcLen : ℕ → ℕ)
@@ -1162,93 +1115,25 @@ theorem ghostStep_saltBad_monotone (saltLen outLen keyLen kcLen : ℕ → ℕ)
     (x : PAKEtoAPAKELocalExecSpec q × GhostState)
     (hm : x ∈ (ghostStep saltLen outLen keyLen kcLen κ C q g).support) :
     x.2.saltBad = true := by
-  rcases x with ⟨a, g'⟩
-  dsimp only
-  rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
-  · dsimp only [ghostStep] at hm
-    refine saltBad_of_ite_pure hm hb fun hm => ?_
-    cases x with
-    | storePwdFile uid pw =>
-      dsimp only at hm
-      split at hm
-      · exact saltBad_of_pure hm hb
-      · supp_cases hm
-        simp [hb]
-    | compromiseFile _ | poll _ => exact saltBad_of_pure hm hb
-    | serverSession sid uid =>
-      refine saltBad_of_ite_pure_pos hm hb fun hm => ?_
-      split at hm <;> exact saltBad_of_pure hm hb
-    | clientSession sid uid pw =>
-      refine saltBad_of_ite_pure_pos hm hb fun hm => ?_
-      split at hm <;> exact saltBad_of_pure hm hb
-  · exact saltBad_of_pure hm hb
-  · dsimp only [ghostStep] at hm
-    cases nq with
-    | readPwdFile _ | readServerSalt _ | readServerConfirm _ =>
-      by_cases h0 : (0 : Fin 2) ∈ C <;>
-        simp only [h0, ↓reduceIte] at hm <;> exact saltBad_of_pure hm hb
-    | readClientConfirm _ =>
-      by_cases h1 : (1 : Fin 2) ∈ C <;>
-        simp only [h1, ↓reduceIte] at hm <;> exact saltBad_of_pure hm hb
-    | deliverSalt sid salt =>
-      refine saltBad_of_ite_pure hm hb fun hm => ?_
-      split at hm
-      · exact saltBad_of_pure hm hb
-      · split at hm <;> exact saltBad_of_pure hm hb
-    | deliverServerConfirm sid tagS =>
-      refine saltBad_of_ite_pure hm hb fun hm => ?_
-      split at hm
-      · exact saltBad_of_pure hm hb
-      · refine saltBad_of_ite_pure hm hb fun hm => ?_
-        split at hm
-        · exact saltBad_of_pure hm hb
-        · exact saltBad_of_mem_map hm fun _ _ => hb
-    | deliverClientConfirm sid tagC =>
-      refine saltBad_of_ite_pure hm hb fun hm => ?_
-      split at hm
-      · exact saltBad_of_pure hm hb
-      · refine saltBad_of_ite_pure hm hb fun hm => ?_
-        split at hm
-        · exact saltBad_of_pure hm hb
-        · exact saltBad_of_mem_map hm fun _ _ => hb
+  suffices PreservesSaltBad (ghostStep saltLen outLen keyLen kcLen κ C q g) from this x hm
+  rcases q with ⟨i, inp⟩ | ⟨⟨_, _⟩ | ⟨nq | ⟨j, sq⟩⟩⟩
+  · cases inp <;> dsimp only [ghostStep] <;> grind
+  · exact preservesSaltBad_pure hb
+  · cases nq <;> dsimp only [ghostStep] <;> grind
   · fin_cases j
     · rcases sq with ⟨_, _⟩ | bq
-      · exact saltBad_of_pure hm hb
-      · dsimp only [ghostStep] at hm
-        cases bq with
-        | listSessions | readSession _ _ => exact saltBad_of_pure hm hb
-        | testPwd sid p rwGuess =>
-          by_cases hp : p = 0
-          · simp only [hp, ↓reduceIte] at hm
-            refine saltBad_of_ite_pure hm hb fun hm => ?_
-            split at hm
-            · exact saltBad_of_pure hm hb
-            · refine saltBad_of_ite_pure_pos hm hb fun hm => ?_
-              split at hm <;> exact saltBad_of_pure hm hb
-          · simp only [hp, ↓reduceIte] at hm
-            split at hm
-            · exact saltBad_of_pure hm hb
-            · refine saltBad_of_ite_pure_pos hm hb fun hm => ?_
-              refine saltBad_of_ite_pure hm hb fun hm => ?_
-              split at hm <;> exact saltBad_of_pure hm hb
-        | newKey sid p chosen? =>
-          by_cases hp : p = 0
-          · simp only [hp, ↓reduceIte] at hm
-            refine saltBad_of_ite_pure hm hb fun hm => ?_
-            split at hm
-            · exact saltBad_of_pure hm hb
-            · refine saltBad_of_ite_pure hm hb fun hm => ?_
-              exact saltBad_of_mem_map hm fun _ _ => hb
-          · simp only [hp, ↓reduceIte] at hm
-            split at hm
-            · exact saltBad_of_pure hm hb
-            · refine saltBad_of_ite_pure hm hb fun hm => ?_
-              exact saltBad_of_mem_map hm fun _ _ => hb
-    · dsimp only [ghostStep] at hm
+      · exact preservesSaltBad_pure hb
+      · cases bq <;> dsimp only [ghostStep] <;> grind
+    · dsimp only [ghostStep]
       rcases sq with ⟨i, hq⟩ | hq
-      · refine saltBad_of_ite_pure_pos hm hb fun hm => ?_
-        exact saltBad_of_mem_map hm fun y hy => ghostEvalRO_saltBad_monotone outLen κ C hq g hb y hy
-      · exact saltBad_of_mem_map hm fun y hy => ghostEvalRO_saltBad_monotone outLen κ C hq g hb y hy
+      · by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
+        · exact preservesSaltBad_map_ghostEvalRO outLen κ C hq g hb
+            (fun v => (.inr (.inr ⟨1, .inl (some v)⟩) :
+              PAKEtoAPAKELocalExecSpec (.inr (.inr (.sub 1 (.inl (i, hq)))))))
+        · exact preservesSaltBad_pure hb
+      · exact preservesSaltBad_map_ghostEvalRO outLen κ C hq g hb
+          (fun v => (.inr (.inr ⟨1, .inr v⟩) :
+            PAKEtoAPAKELocalExecSpec (.inr (.inr (.sub 1 (.inr hq))))))
 
 /-! ### 6. Structural `MidState`, `buildMidState`, and `g2Relate` lemmas -/
 
@@ -1292,6 +1177,7 @@ theorem g2Relate_comm_det {α : Type} (outLen keyLen kcLen : ℕ → ℕ) (κ : 
   exact (hstep roFn hro extras hex).symm
 
 /-- The registered password view of `buildMidState` agrees with `g.regPw`. -/
+@[scoped grind =]
 theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
     (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
     (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) (u : APAKEUserId) :
@@ -1299,11 +1185,10 @@ theorem buildMidState_regPw (C : Finset (Fin 2)) (g : GhostState)
   dsimp only [MidState.regPw, GhostState.regPw, buildMidState]
   cases g.e.files u with
   | none => rfl
-  | some x =>
-    rcases x with ⟨pw, sf⟩
-    by_cases h0 : (0 : Fin 2) ∈ C <;> simp [h0]
+  | some x => by_cases h0 : (0 : Fin 2) ∈ C <;> simp [h0]
 
 /-- Under `0 ∈ C`, `files` of `buildMidState` equals `g.e.files`. -/
+@[scoped grind =]
 theorem buildMidState_files_of_mem (C : Finset (Fin 2)) (g : GhostState) (h0 : (0 : Fin 2) ∈ C)
     (roFn : PAKEtoAPAKEHashQuery → Option (List Bool))
     (extras : PAKESessionId → PAKEKeyBundle × PAKEKeyBundle) (u : APAKEUserId) :
@@ -1311,9 +1196,7 @@ theorem buildMidState_files_of_mem (C : Finset (Fin 2)) (g : GhostState) (h0 : (
   dsimp only [buildMidState]
   cases g.e.files u with
   | none => rfl
-  | some x =>
-    rcases x with ⟨pw, sf⟩
-    simp [h0]
+  | some x => simp [h0]
 
 /-- Express `(buildMidState C g roFn extras).bad` directly in terms of its `MidState` fields
 (`allROOutputs`, `roLookup`, `servers`, and `clients`). -/
@@ -1374,24 +1257,10 @@ theorem buildMidState_idealAcceptServerConfirm (C : Finset (Fin 2)) (g : GhostSt
     by_cases h0 : (0 : Fin 2) ∈ C
     · simp [h0]
     · simp only [h0, ↓reduceIte, GhostState.clientPw, hfs1, hpw1, Option.bind_some,
-        Option.getD_some, huid1]
-      have hreg : ∀ u, (buildMidState C g roFn extras).regPw u = g.regPw u :=
-        buildMidState_regPw C g roFn extras
-      simp only [hreg]
+        Option.getD_some, huid1, buildMidState_regPw]
       dsimp only [buildMidState]
-      cases hss : g.e.simServers sid with
-      | none => rfl
-      | some sv =>
-        simp only [Option.map_some]
-        cases hsb : sv.pakeBundle with
-        | none => rfl
-        | some b₀ =>
-          simp only [Option.map_some]
-          cases sv.pakeStatus with
-          | compromised => rfl
-          | interrupted => rfl
-          | fresh =>
-            by_cases hfm : g.isFreshMatch C sid = true <;> simp [hfm]
+      rcases g.e.simServers sid with _ | ⟨_, _, _ | _ | _, _ | _, _⟩ <;> try rfl
+      by_cases hfm : g.isFreshMatch C sid = true <;> simp [hfm]
 
 /-- `idealAcceptClientConfirm` on `buildMidState` agrees with
 `GhostState.idealAcceptClientConfirm`. -/
@@ -1418,26 +1287,16 @@ theorem buildMidState_idealAcceptClientConfirm (C : Finset (Fin 2)) (g : GhostSt
   | fresh =>
     by_cases h1 : (1 : Fin 2) ∈ C
     · simp [h1]
-    · simp only [h1, ↓reduceIte]
-      have hreg := buildMidState_regPw C g roFn extras sv.uid
-      simp only [hreg]
+    · simp only [h1, ↓reduceIte, buildMidState_regPw]
       dsimp only [buildMidState]
       cases hsc : g.e.simClients sid with
-      | none =>
-        cases g.e.fSessions (PAKESessionKey.mk 1 sid) <;> rfl
+      | none => cases g.e.fSessions (PAKESessionKey.mk 1 sid) <;> rfl
       | some cl =>
         obtain ⟨_, ⟨rec1, pw1, hfs1, huid1, hpw1, _, _, _, _, _⟩, _⟩ := hinv.simCl sid cl hsc
         simp only [hfs1, Option.map_some, GhostState.clientPw, hpw1, Option.bind_some,
           Option.getD_some, huid1]
-        cases hcb : cl.pakeBundle with
-        | none => rfl
-        | some b₁ =>
-          simp only [Option.map_some]
-          cases cl.pakeStatus with
-          | compromised => rfl
-          | interrupted => rfl
-          | fresh =>
-            by_cases hfm : g.isFreshMatch C sid = true <;> simp [hfm]
+        rcases cl with ⟨_, _, _ | _ | _, _ | _, _⟩ <;> try rfl
+        by_cases hfm : g.isFreshMatch C sid = true <;> simp [hfm]
 
 /-- Once either party on a fresh matching session `sid` has produced a key outcome, `buildMidState`
 is independent of the first extra bundle's `.key` field at `sid`. -/
@@ -1461,59 +1320,37 @@ theorem buildMidState_extras_fst_key_indep (C : Finset (Fin 2)) (g' : GhostState
         | some (APAKEOutput.key k) => k
         | _ => match (g'.e.fSessions (PAKESessionKey.mk 1 sid)).bind APAKESessionRecord.outcome with
           | some (APAKEOutput.key k) => k | _ => ex0.key) := by
-    rcases hhasKey with ⟨k, h0⟩ | ⟨k, h1⟩
-    · simp [h0]
-    · cases h0 : (g'.e.fSessions (PAKESessionKey.mk 0 sid)).bind APAKESessionRecord.outcome with
-      | none => simp [h1] | some o => cases o <;> simp [h1]
-  have hsv : (buildMidState C g' roFn
-        (Function.update fRest sid ({ ex0 with key := k₁ }, ex1))).servers =
-      (buildMidState C g' roFn (Function.update fRest sid (ex0, ex1))).servers := by
-    funext s'
+    grind
+  refine MidState.ext rfl rfl rfl rfl ?_ ?_ rfl ?_
+  · funext s'
     dsimp only [buildMidState]
     by_cases hs : s' = sid
     · subst hs
       simp only [Function.update_self, hfm, ↓reduceIte]
-      cases g'.e.simServers s' with
-      | none => rfl
-      | some sv =>
-        simp only [Option.map_some]
-        cases sv.pakeBundle with
-        | none => rfl
-        | some _ => cases sv.pakeStatus with
-          | compromised => rfl
-          | interrupted | fresh =>
-            simp only [Option.map_some, Option.some.injEq, MidServerRec.mk.injEq,
-              PAKEKeyBundle.mk.injEq, true_and, and_true]
-            exact hsk
+      rcases g'.e.simServers s' with _ | ⟨_, _, _ | _ | _, _ | _, _⟩ <;>
+        first
+        | rfl
+        | (simp only [Option.map_some, Option.some.injEq, MidServerRec.mk.injEq,
+            PAKEKeyBundle.mk.injEq, true_and, and_true]
+           exact hsk)
     · simp only [Function.update_of_ne hs]
-  have hcl : (buildMidState C g' roFn
-        (Function.update fRest sid ({ ex0 with key := k₁ }, ex1))).clients =
-      (buildMidState C g' roFn (Function.update fRest sid (ex0, ex1))).clients := by
-    funext s'
+  · funext s'
     dsimp only [buildMidState]
     by_cases hs : s' = sid
     · subst hs
       simp only [Function.update_self, hfm, ↓reduceIte]
       cases hfs1 : g'.e.fSessions (PAKESessionKey.mk 1 s') with
       | none => rfl
-      | some _ => cases g'.e.simClients s' with
-        | none => rfl
-        | some cl =>
-          simp only [Option.map_some]
-          cases cl.pakeBundle with
-          | none => rfl
-          | some _ => cases cl.pakeStatus with
-            | compromised => rfl
-            | interrupted | fresh =>
-              simp only [Option.map_some, Option.some.injEq, MidClientRec.mk.injEq,
-                PAKEKeyBundle.mk.injEq, true_and, and_true]
-              rw [hfs1] at hsk
-              exact hsk
+      | some _ =>
+        simp only [hfs1, Option.bind_some] at hsk
+        rcases g'.e.simClients s' with _ | ⟨_, _, _ | _ | _, _ | _, _⟩ <;>
+          first
+          | rfl
+          | (simp only [Option.map_some, Option.some.injEq, MidClientRec.mk.injEq,
+              PAKEKeyBundle.mk.injEq, true_and, and_true]
+             exact hsk)
     · simp only [Function.update_of_ne hs]
-  have hbad : (buildMidState C g' roFn
-        (Function.update fRest sid ({ ex0 with key := k₁ }, ex1))).bad =
-      (buildMidState C g' roFn (Function.update fRest sid (ex0, ex1))).bad := by
-    dsimp only [buildMidState]
+  · dsimp only [buildMidState]
     congr 1
     · congr 1
       exact List.any_congr rfl fun ⟨s', _⟩ => by
@@ -1521,25 +1358,14 @@ theorem buildMidState_extras_fst_key_indep (C : Finset (Fin 2)) (g' : GhostState
         by_cases hs : s' = sid
         · subst hs
           simp only [Function.update_self, hfm, ↓reduceIte]
-          cases g'.e.simClients s' with
-          | none => rfl
-          | some cl =>
-            simp only [Option.bind_some]
-            cases cl.pakeBundle with
-            | none => rfl | some _ => cases cl.pakeStatus <;> rfl
+          rcases g'.e.simClients s' with _ | ⟨_, _, _ | _ | _, _ | _, _⟩ <;> rfl
         · simp only [Function.update_of_ne hs]
     · exact List.any_congr rfl fun ⟨s', _⟩ => by
         dsimp only
         by_cases hs : s' = sid
         · subst hs
           simp only [Function.update_self, hfm, ↓reduceIte]
-          cases g'.e.simServers s' with
-          | none => rfl
-          | some sv =>
-            simp only [Option.bind_some]
-            cases sv.pakeBundle with
-            | none => rfl | some _ => cases sv.pakeStatus <;> rfl
+          rcases g'.e.simServers s' with _ | ⟨_, _, _ | _ | _, _ | _, _⟩ <;> rfl
         · simp only [Function.update_of_ne hs]
-  exact MidState.ext rfl rfl rfl rfl hsv hcl rfl hbad
 
 end Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
