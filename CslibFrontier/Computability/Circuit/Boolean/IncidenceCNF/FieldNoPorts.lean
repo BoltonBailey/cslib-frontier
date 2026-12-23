@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Cone
 import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharacteristics
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FieldPriceClass
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.SpectralConvexity
-import CslibFrontier.Foundations.Analysis.Normed.PiLpDist
 import CslibFrontier.Foundations.Geometry.FiniteHilbertCoordinates
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.EuclideanSiteCone
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RelativePatch
