@@ -15,7 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.Relation
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
 import CslibFrontier.Computability.PCP.Completeness
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
@@ -61,29 +61,37 @@ Fiat–Shamir challenge queries:
    two-stage execution (a `Q_MT`-query Merkle phase followed by a `(t_FS + 1)`-query Fiat–Shamir
    phase) by `(t_FS + 1) * (1 / 2) ^ m + Q_MT * (Q_MT * (1 / 2 ^ σ))`.
 3. **Full adaptive two-channel ROM soundness (`micaliSoundness_bound`).**
-   When a single-stage cheating prover `P : OracleComp (MicaliSpec α) (α × MicaliProof)`
-   interleaves Merkle hash queries (`Sum.inl`) and Fiat–Shamir queries (`Sum.inr`) arbitrarily, a
-   fresh `σ`-bit Merkle digest preserves the extracted proof `micaliExtractProof V tr x rt` of
-   every earlier Fiat–Shamir query `(x, rt)` unless it collides with an existing Merkle digest,
-   inverts the left or right child of an existing Merkle query, or hits an earlier Fiat–Shamir root
-   `rt` (`micaliExtractProof_cons_of_ne`). Bounding this joint bad event across `Q_MT` Merkle
-   queries and `t_FS + 1` Fiat–Shamir queries (the prover's `t_FS` queries plus the verifier's
-   evaluation query) yields Micali's unconditional ROM soundness bound:
+   When a randomized single-stage cheating prover
+   `P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)` interleaves private coin sampling
+   (`unifSpec`), Merkle hash queries (`Sum.inl`), and Fiat-Shamir queries (`Sum.inr`) arbitrarily,
+   a fresh `σ`-bit Merkle digest preserves the extracted proof `micaliExtractProof V tr x rt` of
+   every earlier Fiat-Shamir query `(x, rt)` unless it collides with an existing Merkle digest,
+   inverts the left or right child of an existing Merkle query, or hits an earlier Fiat-Shamir root
+   `rt` (`micaliExtractProof_cons_of_ne`), while private coin draws leave the ROM state unchanged
+   and cost `0` on both oracle channels. Bounding this joint bad event across `Q_MT` Merkle queries
+   and `t_FS + 1` Fiat–Shamir queries (the prover's `t_FS` queries plus the verifier's evaluation
+   query) yields the unconditional ROM soundness bound for this unsalted two-channel variant:
    `micaliSoundnessGame V L P σ m true ≤`
    `(t_FS + 1) * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + (t_FS + 1)) * (1 / 2 ^ σ))`.
-4. **CS proofs for NP relations and languages (`exists_micaliCSProof_of_npRelation`,
-   `exists_micaliCSProof_of_mem_NP`).** Combining Micali's construction with the PCP theorem and
-   its witness compiler (`exists_pcpVerifier_of_npRelation`) gives unconditional non-interactive
-   random-oracle CS proofs with polylogarithmic proof size for any NP relation `R : NPRelation enc`
-   and every language `L ∈ NP`, with a polynomial-time map `compile` sending arbitrary `R`-witnesses
-   to accepted compact PCP tables (`V.tableVerifier`).
+4. **Unsalted two-channel CS proofs for NP relations and languages
+   (`exists_micaliCSProof_of_npRelation`, `exists_micaliCSProof_of_mem_NP`).** Combining this
+   unsalted two-channel Micali construction with the PCP theorem and its witness compiler
+   (`exists_pcpVerifier_of_npRelation`) gives unconditional non-interactive random-oracle CS proofs
+   with polylogarithmic proof size for any NP relation `R : NPRelation enc` and every language
+   `L ∈ NP`, with a polynomial-time map `compile` sending arbitrary `R`-witnesses to accepted
+   compact PCP tables (`V.tableVerifier`).
 
-The cited construction includes privacy parameters and a salt in the Fiat–Shamir query; here
-that query is `(x, root)`. Our explicit error expression counts all Merkle queries in the prover
-and verifier execution, including queries on malformed paths, and is not the source's literal
-multi-extraction bound. The separate-budget corollary requires a verifier bound only for outputs
-in `P.support`. Native ROM-oracle verifier runtime and truncation of oversized proofs are not
-established here.
+The cited construction includes privacy parameters and a salt in the Fiat-Shamir query; here
+that query is `(x, root)`. Part 2's auxiliary single-channel / two-stage lemmas operate on
+deterministic `OracleComp` programs, whereas the full adaptive Micali ROM soundness theorems
+(`micaliSoundness_bound`, `micaliSoundness_bound_of_prover_verifier`,
+`exists_micaliCSProof_of_npRelation`, `exists_micaliCSProof_of_mem_NP`) cover arbitrary randomized
+`ProbOracleComp (MicaliSpec α)` cheating provers with private coins (`unifSpec`). Our explicit
+error expression counts all Merkle queries in the prover and verifier execution, including queries
+on malformed paths, and is not the source's literal multi-extraction bound. The separate-budget
+corollary requires a verifier bound only for outputs in `P.support`. Native ROM-oracle verifier
+runtime and truncation of oversized proofs are established in
+`CslibFrontier.Crypto.Computational.Kilian.MicaliRaw`.
 
 ## Main definitions
 
@@ -93,8 +101,9 @@ established here.
   extraction of the compact bit table and full PCP proof from a Merkle trace `tr`.
 * `Cslib.Crypto.FSTraceSound`, `Cslib.Crypto.MicaliGoodState`: soundness invariants on the
   Fiat–Shamir trace and combined `(tr_MT, tr_FS)` ROM state.
-* `Cslib.Crypto.micaliMTCost`, `Cslib.Crypto.micaliFSCost`: per-channel query cost functions on
-  `MicaliSpec α`.
+* `Cslib.Crypto.micaliMTCost`, `Cslib.Crypto.micaliFSCost`, `Cslib.Crypto.micaliProbMTCost`,
+  `Cslib.Crypto.micaliProbFSCost`: per-channel query cost functions on `MicaliSpec α` and
+  `probOracleSpec (MicaliSpec α)` (assigning cost `0` to private coin draws).
 * `Cslib.Crypto.micaliSoundnessProg`, `Cslib.Crypto.micaliSoundnessGame`,
   `Cslib.Crypto.micaliMemoize`: the Micali ROM soundness experiment and its list-cache handler.
 * `Cslib.Crypto.micaliProofBits`: payload bit length of a `MicaliProof`.
@@ -112,13 +121,14 @@ established here.
 * `Cslib.Crypto.micaliExtractProof_cons_of_ne`: invariance of extracted PCP proofs under
   non-inverting Merkle trace extensions.
 * `Cslib.Crypto.micaliSoundness_bound`, `Cslib.Crypto.micaliSoundness_bound_of_prover_verifier`:
-  Micali's explicit ROM soundness theorem for adaptive two-channel cheating provers.
+  explicit ROM soundness bounds for the unsalted two-channel variant against adaptive randomized
+  cheating provers.
 * `Cslib.Crypto.micaliProofBits_micaliProvePure_le`,
   `Cslib.Crypto.micaliProofBits_micaliProvePure_le_log`: succinctness of honest Micali proofs.
 * `Cslib.Crypto.exists_micaliCSProof_of_npRelation`,
-  `Cslib.Crypto.exists_micaliCSProof_of_mem_NP`: every NP relation and language in `NP` has a
-  Micali CS proof system in the random oracle model, with polynomial-time witness compilation from
-  arbitrary NP witnesses.
+  `Cslib.Crypto.exists_micaliCSProof_of_mem_NP`: every NP relation and language in `NP` has an
+  unsalted two-channel Micali CS proof system in the random oracle model, with polynomial-time
+  witness compilation from arbitrary NP witnesses.
 
 ## References
 
@@ -335,9 +345,9 @@ private theorem toOuterMeasure_memoize_not_fsTraceSound_step [BEq α] (V : PCPVe
       exact (ProbComp.eval (kilianChallenges V m x)).toOuterMeasure.mono fun ρs hbad =>
         not_not.mp fun hnot => hbad (fsTraceSound_cons_iff.mpr ⟨fun _ => hnot, htr⟩)
 
-/-- **Fiat–Shamir challenge union bound**: any program making at most `Q_FS` queries to the lazy
-Fiat–Shamir oracle starting from the empty trace violates `FSTraceSound V L tr` with probability at
-most `Q_FS * (1 / 2) ^ m`. -/
+/-- **Fiat-Shamir challenge union bound**: any deterministic `OracleComp` program making at most
+`Q_FS` queries to the lazy Fiat-Shamir oracle starting from the empty trace violates
+`FSTraceSound V L tr` with probability at most `Q_FS * (1 / 2) ^ m`. -/
 theorem toOuterMeasure_run_memoize_not_fsTraceSound_le [BEq α] {β : Type}
     (V : PCPVerifier α) (L : Set α) (m : ℕ) (tr : List (List Bool × List Bool))
     (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
@@ -374,8 +384,8 @@ theorem micaliGoodState_nil (V : PCPVerifier α) (L : Set α) :
     MicaliGoodState V L ([], []) :=
   ⟨traceCollisionFree_nil, fsTraceSound_nil V L []⟩
 
-/-- **Two-stage ROM soundness bound** (combining
-`toOuterMeasure_run_memoize_not_traceCollisionFree_le` with
+/-- **Two-stage ROM soundness bound** (for deterministic two-stage `OracleComp` programs,
+combining `toOuterMeasure_run_memoize_not_traceCollisionFree_le` with
 `toOuterMeasure_run_memoize_not_fsTraceSound_le`): if a first stage `mtProg` makes at most `Q_MT`
 queries to a uniform `σ`-bit Merkle random oracle (producing a state `st` and Merkle trace `tr`) and
 a second stage `fsProg st` makes at most `t_FS + 1` queries to the Fiat–Shamir random oracle
@@ -429,13 +439,23 @@ def micaliMTCost : List Bool ⊕ (α × List Bool) → ℕ
   | .inl _ => 1
   | .inr _ => 0
 
-/-- Cost of a Micali oracle call on the Fiat–Shamir channel (`Sum.inr`). -/
+/-- Cost of a Micali oracle call on the Fiat-Shamir channel (`Sum.inr`). -/
 @[expose]
 def micaliFSCost : List Bool ⊕ (α × List Bool) → ℕ
   | .inl _ => 0
   | .inr _ => 1
 
-/-- `micaliVerify V x proof` always makes at most `1` Fiat–Shamir query (`(x, proof.root)`). -/
+/-- Merkle hash query cost on `ProbOracleComp (MicaliSpec α)`: private coin draws cost `0`,
+Merkle hash queries cost `1`, and Fiat-Shamir queries cost `0`. -/
+abbrev micaliProbMTCost : ℕ ⊕ (List Bool ⊕ (α × List Bool)) → ℕ :=
+  Sum.elim (fun _ => 0) micaliMTCost
+
+/-- Fiat-Shamir query cost on `ProbOracleComp (MicaliSpec α)`: private coin draws and Merkle hash
+queries cost `0`, and Fiat-Shamir queries cost `1`. -/
+abbrev micaliProbFSCost : ℕ ⊕ (List Bool ⊕ (α × List Bool)) → ℕ :=
+  Sum.elim (fun _ => 0) micaliFSCost
+
+/-- `micaliVerify V x proof` always makes at most `1` Fiat-Shamir query (`(x, proof.root)`). -/
 private theorem isCostBounded_micaliFSCost_micaliVerify (V : PCPVerifier α) (x : α)
     (proof : MicaliProof) :
     IsCostBounded micaliFSCost (micaliVerify V x proof) 1 := by
@@ -446,49 +466,53 @@ private theorem isCostBounded_micaliFSCost_micaliVerify (V : PCPVerifier α) (x 
         (kilianVerifyProg V x proof.root ρs proof.response)
 
 open Classical in
-/-- The Micali soundness execution as an `OracleComp (MicaliSpec α)` program: run the cheating
-prover `P` to obtain `(x, proof)`, run `micaliVerify V x proof`, and return `true` when `x ∉ L` and
-the verifier accepts. -/
+/-- The Micali soundness execution as a `ProbOracleComp (MicaliSpec α)` program: run the
+randomized cheating prover `P` to obtain `(x, proof)`, run `micaliVerify V x proof`, and return
+`true` when `x ∉ L` and the verifier accepts. -/
 @[expose] noncomputable def micaliSoundnessProg (V : PCPVerifier α) (L : Set α)
-    (P : OracleComp (MicaliSpec α) (α × MicaliProof)) : OracleComp (MicaliSpec α) Bool := do
+    (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) :
+    ProbOracleComp (MicaliSpec α) Bool := do
   let (x, proof) ← P
-  let ok ← micaliVerify V x proof
+  let ok ← OracleComp.liftRight (spec₁ := unifSpec) (micaliVerify V x proof)
   return decide (x ∉ L) && ok
 
-/-- If the cheating prover `P` makes at most `t_FS` Fiat–Shamir queries, then
-`micaliSoundnessProg V L P` makes at most `t_FS + 1` Fiat–Shamir queries. -/
+/-- If the randomized cheating prover `P` makes at most `t_FS` Fiat-Shamir queries, then
+`micaliSoundnessProg V L P` makes at most `t_FS + 1` Fiat-Shamir queries. -/
 theorem isCostBounded_micaliFSCost_micaliSoundnessProg (V : PCPVerifier α) (L : Set α)
-    {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_FS : ℕ}
-    (hFS : IsCostBounded micaliFSCost P t_FS) :
-    IsCostBounded micaliFSCost (micaliSoundnessProg V L P) (t_FS + 1) := by
+    {P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)} {t_FS : ℕ}
+    (hFS : IsCostBounded micaliProbFSCost P t_FS) :
+    IsCostBounded micaliProbFSCost (micaliSoundnessProg V L P) (t_FS + 1) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hFS.bind fun (x, proof) => (isCostBounded_micaliFSCost_micaliVerify V x proof).bind_pure
+  exact hFS.bind fun (x, proof) =>
+    ((isCostBounded_micaliFSCost_micaliVerify V x proof).liftRight
+      (cost := micaliProbFSCost) fun _ => le_rfl).bind_pure
 
-/-- If `P` makes at most `t_MT` Merkle hash queries and `micaliVerify V x proof` makes at most
-`q_V` Merkle hash queries for every `(x, proof)` that `P` can output, then
-`micaliSoundnessProg V L P` makes at most `t_MT + q_V` Merkle hash queries. -/
+/-- If the randomized cheating prover `P` makes at most `t_MT` Merkle hash queries and
+`micaliVerify V x proof` makes at most `q_V` Merkle hash queries for every `(x, proof)` that `P`
+can output, then `micaliSoundnessProg V L P` makes at most `t_MT + q_V` Merkle hash queries. -/
 theorem isCostBounded_micaliMTCost_micaliSoundnessProg (V : PCPVerifier α) (L : Set α)
-    {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_MT q_V : ℕ}
-    (hMT : IsCostBounded micaliMTCost P t_MT)
+    {P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)} {t_MT q_V : ℕ}
+    (hMT : IsCostBounded micaliProbMTCost P t_MT)
     (hV : ∀ x proof, (x, proof) ∈ P.support →
       IsCostBounded micaliMTCost (micaliVerify V x proof) q_V) :
-    IsCostBounded micaliMTCost (micaliSoundnessProg V L P) (t_MT + q_V) := by
+    IsCostBounded micaliProbMTCost (micaliSoundnessProg V L P) (t_MT + q_V) := by
   unfold micaliSoundnessProg
   open Classical in
-  exact hMT.bind_on_support fun (x, proof) hmem => (hV x proof hmem).bind_pure
+  exact hMT.bind_on_support fun (x, proof) hmem =>
+    ((hV x proof hmem).liftRight (cost := micaliProbMTCost) fun _ => le_rfl).bind_pure
 
 /-- The Micali ROM soundness experiment with `σ`-bit Merkle digests and `m` PCP repetitions: runs
-`micaliSoundnessProg V L P` against the shared lazy random oracle
-`RandomOracle.answer (micaliOracleDist V σ m)` starting from an empty cache. -/
+`micaliSoundnessProg V L P` (with fresh private randomness for `P`) against the shared lazy random
+oracle `RandomOracle.answer (micaliOracleDist V σ m)` starting from an empty cache. -/
 @[expose] noncomputable def micaliSoundnessGame [DecidableEq α] (V : PCPVerifier α) (L : Set α)
-    (P : OracleComp (MicaliSpec α) (α × MicaliProof)) (σ m : ℕ) : PMF Bool :=
-  (OracleComp.runWith (RandomOracle.answer (micaliOracleDist V σ m))
+    (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) (σ m : ℕ) : PMF Bool :=
+  (ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist V σ m))
     (micaliSoundnessProg V L P) (fun _ => none)).map Prod.fst
 
 /-- Two-channel association-list handler implementing
 `RandomOracle.answer (micaliOracleDist V σ m)`: Merkle queries are memoized in the first trace and
-Fiat–Shamir queries in the second. -/
+Fiat-Shamir queries in the second. -/
 noncomputable abbrev micaliMemoize [BEq α] (V : PCPVerifier α) (σ m : ℕ) :
     (q : List Bool ⊕ (α × List Bool)) → StateT (MicaliTraceState α) PMF (MicaliSpec α q) :=
   RandomOracle.memoizeSum (fun _ : List Bool => BitString.uniformList σ)
@@ -497,16 +521,26 @@ noncomputable abbrev micaliMemoize [BEq α] (V : PCPVerifier α) (σ m : ℕ) :
 /-- `micaliSoundnessGame` has the same output distribution as running `micaliSoundnessProg` under
 `micaliMemoize` from the empty trace pair `([], [])`. -/
 private theorem micaliSoundnessGame_eq_run_micaliMemoize [DecidableEq α] (V : PCPVerifier α)
-    (L : Set α) (P : OracleComp (MicaliSpec α) (α × MicaliProof)) (σ m : ℕ) :
+    (L : Set α) (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) (σ m : ℕ) :
     micaliSoundnessGame V L P σ m =
-      ((OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run ([], [])).map
+      (ProbOracleComp.runWith (micaliMemoize V σ m) (micaliSoundnessProg V L P) ([], [])).map
         Prod.fst := by
-  have hdist : micaliOracleDist V σ m =
-      sumHandler (spec₁ := MerkleHashSpec) (spec₂ := MicaliFSSpec α)
-        (fun _ => BitString.uniformList σ) (fun q => ProbComp.eval (kilianChallenges V m q.1)) :=
-    funext fun | .inl _ | .inr ⟨_, _⟩ => rfl
-  rw [micaliSoundnessGame, hdist]
-  exact (RandomOracle.map_fst_run_interpret_memoizeSum_nil _ _ _).symm
+  simpa only [micaliSoundnessGame, PMF.map_comp, Function.comp_def, show RandomOracle.Cache.sum
+      (RandomOracle.ofList ([] : List (List Bool × List Bool)))
+      (RandomOracle.ofList ([] : List ((α × List Bool) × List (List Bool)))) = fun _ => none
+    from funext fun | .inl _ | .inr _ => rfl] using (congrArg (PMF.map Prod.fst) <|
+    ProbOracleComp.runWith_map_state (micaliMemoize V σ m)
+      (RandomOracle.answer (micaliOracleDist V σ m))
+      (fun st => RandomOracle.Cache.sum (RandomOracle.ofList st.1) (RandomOracle.ofList st.2))
+      (fun q ⟨_, _⟩ => by
+        rw [show micaliOracleDist V σ m = sumHandler _ _ from funext fun | .inl _ | .inr _ => rfl]
+        rcases q with q | q <;>
+          simp only [micaliMemoize, RandomOracle.memoizeSum_inl, RandomOracle.memoizeSum_inr,
+            RandomOracle.answer_sum_inl, RandomOracle.answer_sum_inr,
+            ← RandomOracle.memoize_map_ofList, PMF.map_comp, Function.comp_def]
+        · rfl
+        · rfl)
+      (micaliSoundnessProg V L P) ([], [])).symm
 
 /-- The list of digests in `(tr_MT, tr_FS)` that a fresh Merkle hash answer must avoid in order to
 preserve `MicaliGoodState`: existing Merkle outputs, left/right child digests of existing Merkle
@@ -580,53 +614,52 @@ private theorem toOuterMeasure_micaliMemoize_not_goodState_step [BEq α]
         (toOuterMeasure_memoize_not_fsTraceSound_step V L m tr_MT hsound xrt hst.2)
       exact (fsHandler xrt tr_FS).toOuterMeasure.mono fun _ hbad hfs => hbad ⟨hst.1, hfs⟩
 
-/-- **Accumulated bad-state bound for `micaliMemoize`**: any program with Merkle query budget
-`Q_MT` and Fiat–Shamir query budget `Q_FS` starting from `([], [])` violates `MicaliGoodState V L`
-with probability at most
+/-- **Accumulated bad-state bound for `micaliMemoize`**: any randomized `ProbOracleComp` program
+with Merkle query budget `Q_MT` and Fiat-Shamir query budget `Q_FS` starting from `([], [])`
+violates `MicaliGoodState V L` with probability at most
 `Q_FS * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + Q_FS) * (1 / 2 ^ σ))`. -/
 private theorem toOuterMeasure_run_micaliMemoize_not_goodState_le [BEq α] {β : Type}
     (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
     (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
-    {prog : OracleComp (MicaliSpec α) β} {Q_MT Q_FS : ℕ}
-    (hMT : IsCostBounded micaliMTCost prog Q_MT)
-    (hFS : IsCostBounded micaliFSCost prog Q_FS) :
-    ((OracleComp.interpret (micaliMemoize V σ m) prog).run ([], [])).toOuterMeasure
+    {prog : ProbOracleComp (MicaliSpec α) β} {Q_MT Q_FS : ℕ}
+    (hMT : IsCostBounded micaliProbMTCost prog Q_MT)
+    (hFS : IsCostBounded micaliProbFSCost prog Q_FS) :
+    (ProbOracleComp.runWith (micaliMemoize V σ m) prog ([], [])).toOuterMeasure
       {out | ¬ MicaliGoodState V L out.2} ≤
       (Q_FS : ℝ≥0∞) * (1 / 2) ^ m +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + Q_FS : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
+  rw [ProbOracleComp.runWith_eq_run_interpret]
   let u : ℝ≥0∞ := (1 : ℝ≥0∞) / 2 ^ σ
-  have hstep (a b k : ℕ) (hle : a ≤ b + k) :
-      (a : ℝ≥0∞) * u ≤ (b : ℝ≥0∞) * u + (k : ℝ≥0∞) * u := by
-    rw [← add_mul, ← Nat.cast_add]
-    gcongr
-  have h := toOuterMeasure_bad_le_two
-    (handler := micaliMemoize V σ m)
-    (bad := fun st => ¬ MicaliGoodState V L st)
-    micaliMTCost micaliFSCost
+  have hstep (a b k : ℕ) (h : a ≤ b + k) : (a : ℝ≥0∞) * u ≤ (b : ℝ≥0∞) * u + (k : ℝ≥0∞) * u :=
+    (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr h) zero_le).trans_eq
+      (by rw [Nat.cast_add, add_mul])
+  refine (toOuterMeasure_bad_le_two
+    (handler := sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (micaliMemoize V σ m))
+    (bad := fun st => ¬ MicaliGoodState V L st) micaliProbMTCost micaliProbFSCost
     (fun (tr_MT, tr_FS) => ((3 * tr_MT.length + tr_FS.length : ℕ) : ℝ≥0∞) * u)
-    (3 * u)
-    u
-    ((1 / 2) ^ m)
-    (fun q st hst => toOuterMeasure_micaliMemoize_not_goodState_step V L σ m hsound q
-      (not_not.mp hst))
-    (fun q (tr_MT, tr_FS) _ x hx _ => by
-      cases q with
-      | inl msg =>
+    (3 * u) u ((1 / 2) ^ m)
+    (fun
+      | .inl n, st, hst => (PMF.toOuterMeasure_bind_apply (ProbComp.unifOracle n)
+          (fun a => PMF.pure (a, st)) _).trans_le (by simp [not_not.mp hst])
+      | .inr q, st, hst =>
+        toOuterMeasure_micaliMemoize_not_goodState_step V L σ m hsound q (not_not.mp hst))
+    (fun
+      | .inl n, (tr_MT, tr_FS), _, x, hx, _ => by
+        rcases (PMF.mem_support_bind_iff (ProbComp.unifOracle n) _ x).mp hx with ⟨_, _, ha⟩
+        simp [(PMF.mem_support_pure_iff _ _).mp (by simpa using ha)]
+      | .inr (.inl msg), (tr_MT, tr_FS), _, x, hx, _ => by
         supp_cases hx [RandomOracle.memoizeSum_inl] with ⟨⟨_, tr_MT'⟩, hmem, rfl⟩
-        have : tr_MT'.length ≤ tr_MT.length + 1 :=
-          RandomOracle.length_le_of_mem_support_memoize _ msg tr_MT hmem
-        simpa [micaliMTCost, micaliFSCost] using
-          hstep (3 * tr_MT'.length + tr_FS.length) (3 * tr_MT.length + tr_FS.length) 3 (by omega)
-      | inr xrt =>
+        have := RandomOracle.length_le_of_mem_support_memoize _ msg tr_MT hmem
+        simpa [micaliMTCost, micaliFSCost] using hstep (3 * tr_MT'.length + tr_FS.length)
+          (3 * tr_MT.length + tr_FS.length) 3 (by dsimp at this; omega)
+      | .inr (.inr xrt), (tr_MT, tr_FS), _, x, hx, _ => by
         supp_cases hx [RandomOracle.memoizeSum_inr] with ⟨⟨_, tr_FS'⟩, hmem, rfl⟩
-        have : tr_FS'.length ≤ tr_FS.length + 1 :=
-          RandomOracle.length_le_of_mem_support_memoize _ xrt tr_FS hmem
-        simpa [micaliMTCost, micaliFSCost] using
-          hstep (3 * tr_MT.length + tr_FS'.length) (3 * tr_MT.length + tr_FS.length) 1 (by omega))
-    hMT hFS (s := ([], [])) (not_not.mpr (micaliGoodState_nil V L))
-  refine h.trans (le_of_eq ?_)
-  simp only [List.length_nil, mul_zero, add_zero, u]
-  push_cast; ring
+        have := RandomOracle.length_le_of_mem_support_memoize _ xrt tr_FS hmem
+        simpa [micaliMTCost, micaliFSCost] using hstep (3 * tr_MT.length + tr_FS'.length)
+          (3 * tr_MT.length + tr_FS.length) 1 (by dsimp at this; omega))
+    hMT hFS (s := ([], [])) (not_not.mpr (micaliGoodState_nil V L))).trans (le_of_eq ?_)
+  simp only [List.length_nil, mul_zero, add_zero, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, u]
+  ring
 
 /-! #### Support invariants of `memoize`, `kilianVerifyProg` and `micaliVerify` -/
 
@@ -684,65 +717,67 @@ private theorem allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg
 must violate `MicaliGoodState V L st'`. -/
 private theorem not_micaliGoodState_of_mem_support_micaliSoundnessProg [DecidableEq α]
     (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
-    (P : OracleComp (MicaliSpec α) (α × MicaliProof)) {st' : MicaliTraceState α}
+    (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) {st' : MicaliTraceState α}
     (hmem : (true, st') ∈
-      ((OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run
+      (ProbOracleComp.runWith (micaliMemoize V σ m) (micaliSoundnessProg V L P)
         ([], [])).support) :
     ¬ MicaliGoodState V L st' := by
-  supp_cases hmem [micaliSoundnessProg, interp_norm] with
+  supp_cases hmem [micaliSoundnessProg, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+    ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret] with
     ⟨⟨⟨x, proof⟩, st₁⟩, hP, ⟨ok, st₃⟩, hMV, hwin, rfl⟩
   obtain ⟨hx_not_L, rfl⟩ : x ∉ L ∧ ok = true := by
     simpa [Bool.and_eq_true, decide_eq_true_eq] using hwin.symm
   supp_cases hMV [micaliVerify, run_interpret_bind] with ⟨⟨ρs, st₂⟩, hFS_call, hKV⟩
   obtain ⟨⟨hnodup_MT₁, hsupp_MT₁⟩, hnodup_FS₁, hsupp_FS₁⟩ :=
-    RandomOracle.mem_support_run_interpret_memoizeSum (fun _ : List Bool => BitString.uniformList σ)
-      (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1))
-      (fun tr => (tr.map Prod.fst).Nodup ∧ ∀ e ∈ tr, e.2 ∈ (BitString.uniformList σ).support)
-      (fun tr => (tr.map Prod.fst).Nodup ∧
-        ∀ e ∈ tr, e.2 ∈ (ProbComp.eval (kilianChallenges V m e.1.1)).support)
-      (fun q _ _ _ h hmem => (mem_support_memoize_nodup _ q h.1 h.2 hmem).2.2)
-      (fun q _ _ _ h hmem => (mem_support_memoize_nodup _ q h.1 h.2 hmem).2.2) P
-      (st := ([], [])) (by simp) hP
+    ProbOracleComp.runWith_invariant (micaliMemoize V σ m)
+      (fun st =>
+        ((st.1.map Prod.fst).Nodup ∧ ∀ e ∈ st.1, e.2 ∈ (BitString.uniformList σ).support) ∧
+        ((st.2.map Prod.fst).Nodup ∧
+          ∀ e ∈ st.2, e.2 ∈ (ProbComp.eval (kilianChallenges V m e.1.1)).support))
+      (fun
+        | .inl msg, ⟨_, _⟩, ⟨h₁, h₂⟩, _, _, hs =>
+          let ⟨_, hm, heq⟩ := RandomOracle.mem_support_memoizeSum_inl.mp hs
+          heq ▸ ⟨(mem_support_memoize_nodup _ msg h₁.1 h₁.2 hm).2.2, h₂⟩
+        | .inr xrt, ⟨_, _⟩, ⟨h₁, h₂⟩, _, _, hs =>
+          let ⟨_, hm, heq⟩ := RandomOracle.mem_support_memoizeSum_inr.mp hs
+          heq ▸ ⟨h₁, (mem_support_memoize_nodup _ xrt h₂.1 h₂.2 hm).2.2⟩)
+      P ([], []) (by simp) (x, proof) st₁ hP
   rcases st₁ with ⟨tr_MT₁, tr_FS₁⟩
   supp_cases hFS_call [liftRight_query, run_interpret_query, RandomOracle.memoizeSum_inr]
     with ⟨⟨ρs', tr_FS₂⟩, hfs_mem, rfl, rfl⟩
-  obtain ⟨hρs_in_FS₂, -, hnodup_FS₂, hsupp_FS₂⟩ :=
-    mem_support_memoize_nodup
-      (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1)) (x, proof.root)
-      hnodup_FS₁ hsupp_FS₁ hfs_mem
+  obtain ⟨hρs_in_FS₂, -, -, hsupp_FS₂⟩ := mem_support_memoize_nodup
+    (fun q : α × List Bool => ProbComp.eval (kilianChallenges V m q.1)) (x, proof.root)
+    hnodup_FS₁ hsupp_FS₁ hfs_mem
   supp_cases hKV [RandomOracle.run_interpret_memoizeSum_liftLeft]
     with ⟨⟨ok', tr_MT₃⟩, hkv_mem, rfl, rfl⟩
   obtain ⟨-, hnodup_MT₃, -, heval⟩ :=
     mem_support_run_memoize_invariant (fun _ : List Bool => BitString.uniformList σ)
       (kilianVerifyProg V x proof.root ρs' proof.response) hnodup_MT₁ hsupp_MT₁ hkv_mem
   set hTree : List Bool → List Bool := fun q => (tr_MT₃.lookup q).getD []
-  have hcons : TraceConsistentWith hTree tr_MT₃ :=
-    traceConsistentWith_lookup_of_nodup tr_MT₃ [] hnodup_MT₃
-  have hpaths : AllOpeningsQueriedInTrace (fun _ => hTree) [] V tr_MT₃ x ρs' proof.response :=
-    allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg _ V x proof.root ρs' proof.response
-      hkv_mem fun k v hv => by simp [hTree, hv]
+  have hpaths := allOpeningsQueriedInTrace_of_mem_support_kilianVerifyProg _ V x proof.root ρs'
+    proof.response hkv_mem (h := hTree) fun k v hv => by simp [hTree, hv]
   have hver : kilianVerify (fun _ => hTree) V [] x proof.root ρs' proof.response = true := by
-    simpa [evalPure_kilianVerifyProg] using (heval hTree hcons).symm
-  have hρs_len : ∀ ρ ∈ ρs', ρ.length = V.coins x := by
-    have hsupp_ρs := hsupp_FS₂ ((x, proof.root), ρs') hρs_in_FS₂
-    simp only [kilianChallenges, ProbComp.mem_support_replicate_iff] at hsupp_ρs
-    exact fun ρ hρ => BitString.length_of_mem_support_uniformList (by simpa using hsupp_ρs.2 ρ hρ)
+    simpa [evalPure_kilianVerifyProg] using
+      (heval hTree (traceConsistentWith_lookup_of_nodup tr_MT₃ [] hnodup_MT₃)).symm
+  have hsupp_ρs := (ProbComp.mem_support_replicate_iff ..).mp (hsupp_FS₂ _ hρs_in_FS₂)
   rintro ⟨hfree, hfs_sound⟩
   exact hfs_sound x proof.root ρs' hρs_in_FS₂ hx_not_L fun ρ hρ =>
-    kilianVerify_sound_of_traceCollisionFree hfree hpaths hver hρ (hρs_len ρ hρ)
+    kilianVerify_sound_of_traceCollisionFree hfree hpaths hver hρ
+      (BitString.length_of_mem_support_uniformList (by simpa using hsupp_ρs.2 ρ hρ))
 
 /-- **Adaptive ROM soundness for the unsalted two-channel variant** (compare [Micali2000];
-[ChiesaYogev2024], Theorem 21.2.1, printed pp. 241–242):
+[ChiesaYogev2024], Theorem 21.2.1, printed pp. 241-242):
 for any PCP verifier `V` whose soundness error on statements outside `L` is at most `1 / 2` per
-repetition, and any cheating prover `P` making at most `t_FS` Fiat–Shamir queries such that the
-combined execution `micaliSoundnessProg V L P` makes at most `Q_MT` Merkle hash queries, the
-probability that `P` outputs `(x, proof)` with `x ∉ L` accepted by `micaliVerify` is at most
+repetition, and any randomized cheating prover `P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)`
+making at most `t_FS` Fiat-Shamir queries such that the combined execution
+`micaliSoundnessProg V L P` makes at most `Q_MT` Merkle hash queries, the probability that `P`
+outputs `(x, proof)` with `x ∉ L` accepted by `micaliVerify` is at most
 `(t_FS + 1) * (1 / 2) ^ m + Q_MT * ((3 * Q_MT + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α) (σ m : ℕ)
     (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
-    {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_FS Q_MT : ℕ}
-    (hFS : IsCostBounded micaliFSCost P t_FS)
-    (hMT : IsCostBounded micaliMTCost (micaliSoundnessProg V L P) Q_MT) :
+    {P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)} {t_FS Q_MT : ℕ}
+    (hFS : IsCostBounded micaliProbFSCost P t_FS)
+    (hMT : IsCostBounded micaliProbMTCost (micaliSoundnessProg V L P) Q_MT) :
     micaliSoundnessGame V L P σ m true ≤
       ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
         (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ)) := by
@@ -753,18 +788,19 @@ theorem micaliSoundness_bound [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (toOuterMeasure_run_micaliMemoize_not_goodState_le V L σ m hsound hMT
       (isCostBounded_micaliFSCost_micaliSoundnessProg V L hFS))
 
-/-- **Micali's ROM Soundness Theorem (separate prover/verifier Merkle budgets)**: if the cheating
-prover `P` makes at most `t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and
-`micaliVerify V x proof` makes at most `q_V` Merkle hash queries for outputs in `P.support`,
-then `micaliSoundnessGame`
+/-- **Adaptive ROM soundness for the unsalted two-channel variant (separate prover/verifier Merkle
+budgets)** (compare [Micali2000]; [ChiesaYogev2024], Theorem 21.2.1, printed pp. 241–242): if the
+randomized cheating prover `P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)` makes at most
+`t_MT` Merkle hash queries and at most `t_FS` Fiat–Shamir queries, and `micaliVerify V x proof`
+makes at most `q_V` Merkle hash queries for outputs in `P.support`, then `micaliSoundnessGame`
 accepts a false statement with probability at most
 `(t_FS + 1) * (1 / 2) ^ m + (t_MT + q_V) * ((3 * (t_MT + q_V) + (t_FS + 1)) * (1 / 2 ^ σ))`. -/
 theorem micaliSoundness_bound_of_prover_verifier [DecidableEq α] (V : PCPVerifier α) (L : Set α)
     (σ m : ℕ)
     (hsound : ∀ x ∉ L, ∀ π : List Bool, 2 * V.acceptCount x π ≤ 2 ^ V.coins x)
-    {P : OracleComp (MicaliSpec α) (α × MicaliProof)} {t_MT t_FS q_V : ℕ}
-    (hMT : IsCostBounded micaliMTCost P t_MT)
-    (hFS : IsCostBounded micaliFSCost P t_FS)
+    {P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)} {t_MT t_FS q_V : ℕ}
+    (hMT : IsCostBounded micaliProbMTCost P t_MT)
+    (hFS : IsCostBounded micaliProbFSCost P t_FS)
     (hV : ∀ x proof, (x, proof) ∈ P.support →
       IsCostBounded micaliMTCost (micaliVerify V x proof) q_V) :
     micaliSoundnessGame V L P σ m true ≤
@@ -842,16 +878,16 @@ theorem micaliProofBits_micaliProvePure_le_log {enc : α ↪ List Bool} {c : ℕ
   nlinarith [Nat.mul_le_mul_left q hmℓ,
     Nat.mul_le_mul_left (q * c) (Nat.mul_le_mul_right ℓ hms), Nat.mul_le_mul_left (q * L) h₄]
 
-/-- **Micali's CS Proofs for arbitrary NP relations in the Random Oracle Model**
-([Micali2000]; compare [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every NP relation
-`R : NPRelation enc` has a polynomial-time PCP verifier `V` with `O(log n)` random bits and at most
-`d` queries per random string together with a polynomial-time witness compiler
+/-- **Unsalted two-channel Micali CS proofs for arbitrary NP relations in the Random Oracle
+Model** (compare [Micali2000]; [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every
+NP relation `R : NPRelation enc` has a polynomial-time PCP verifier `V` with `O(log n)` random bits
+and at most `d` queries per random string together with a polynomial-time witness compiler
 `compile : α × List Bool → List Bool` such that:
 * `compile` turns every `R`-witness into a table accepted by `V.tableVerifier`, and the honest
-  Micali ROM protocol accepts `compile (x, w)` with probability `1` for every `R.IsWitness x w`
-  (`micaliHonestGame_eq_pure_true`),
+  unsalted two-channel Micali ROM protocol accepts `compile (x, w)` with probability `1` for every
+  `R.IsWitness x w` (`micaliHonestGame_eq_pure_true`),
 * the protocol satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any
-  cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
+  randomized cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
 * honest proofs have `O((σ + m + 1)² · (log₂ |enc x| + 1))` payload bits. -/
 theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List Bool}
     (R : NPRelation enc) :
@@ -864,9 +900,9 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       (∀ x w, R.IsWitness x w → V.tableVerifier (x, compile (x, w)) = true) ∧
       (∀ x w, R.IsWitness x w →
         ∀ σ m, micaliHonestGame V x (compile (x, w)) σ m = PMF.pure true) ∧
-      (∀ (P : OracleComp (MicaliSpec α) (α × MicaliProof)) (t_FS Q_MT σ m : ℕ),
-        IsCostBounded micaliFSCost P t_FS →
-        IsCostBounded micaliMTCost (micaliSoundnessProg V R.language P) Q_MT →
+      (∀ (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) (t_FS Q_MT σ m : ℕ),
+        IsCostBounded micaliProbFSCost P t_FS →
+        IsCostBounded micaliProbMTCost (micaliSoundnessProg V R.language P) Q_MT →
         micaliSoundnessGame V R.language P σ m true ≤
           ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
             (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ))) ∧
@@ -887,15 +923,15 @@ theorem exists_micaliCSProof_of_npRelation [DecidableEq α] {enc : α ↪ List B
       micaliProofBits_micaliProvePure_le_log hlen hm hρs (fun ρ hρ => hq x ρ hρ)
         (hpcp.coins_le x)⟩
 
-/-- **Micali's CS Proofs for `NP` in the Random Oracle Model**
-([Micali2000]; compare [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every language
-`L ∈ NP` has a polynomial-time PCP verifier `V` with `O(log n)` random bits and a constant number
-of queries whose accepted compact tables (`V.tableVerifier`) characterize `L`, such that Micali's
-non-interactive ROM protocol over `V`:
+/-- **Unsalted two-channel Micali CS proofs for `NP` in the Random Oracle Model** (compare
+[Micali2000]; [ChiesaYogev2024], Construction 21.1.1 and Theorem 21.2.1): every language `L ∈ NP`
+has a polynomial-time PCP verifier `V` with `O(log n)` random bits and a constant number of queries
+whose accepted compact tables (`V.tableVerifier`) characterize `L`, such that the unsalted
+two-channel non-interactive ROM protocol over `V`:
 * accepts the honest prover with probability `1` on every accepted compact table
   (`micaliHonestGame_eq_pure_true`),
-* satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any cheating
-  prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
+* satisfies the unconditional ROM soundness bound `micaliSoundness_bound` against any randomized
+  cheating prover `P` with Fiat–Shamir budget `t_FS` and total Merkle budget `Q_MT`, and
 * produces honest proofs of `O((σ + m + 1)² · (log₂ |enc x| + 1))` payload bits. -/
 theorem exists_micaliCSProof_of_mem_NP [DecidableEq α] {enc : α ↪ List Bool} {L : Set α}
     (hL : L ∈ NP enc) :
@@ -905,9 +941,9 @@ theorem exists_micaliCSProof_of_mem_NP [DecidableEq α] {enc : α ↪ List Bool}
       (∀ x, x ∈ L ↔ ∃ table, V.tableVerifier (x, table) = true) ∧
       (∀ x table, V.tableVerifier (x, table) = true →
         ∀ σ m, micaliHonestGame V x table σ m = PMF.pure true) ∧
-      (∀ (P : OracleComp (MicaliSpec α) (α × MicaliProof)) (t_FS Q_MT σ m : ℕ),
-        IsCostBounded micaliFSCost P t_FS →
-        IsCostBounded micaliMTCost (micaliSoundnessProg V L P) Q_MT →
+      (∀ (P : ProbOracleComp (MicaliSpec α) (α × MicaliProof)) (t_FS Q_MT σ m : ℕ),
+        IsCostBounded micaliProbFSCost P t_FS →
+        IsCostBounded micaliProbMTCost (micaliSoundnessProg V L P) Q_MT →
         micaliSoundnessGame V L P σ m true ≤
           ((t_FS + 1 : ℕ) : ℝ≥0∞) * (1 / 2) ^ m +
             (Q_MT : ℝ≥0∞) * (((3 * Q_MT + (t_FS + 1) : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ σ))) ∧

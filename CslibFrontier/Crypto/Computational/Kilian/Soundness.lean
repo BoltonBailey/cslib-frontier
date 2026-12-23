@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.Rewinding.Consistency
@@ -635,47 +633,59 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
       enc_len [B₂]
     enc_len [encKilianView_apply, encKilianClaim_apply, hk, pBound]
 
+private theorem exists_monotone_polyBound {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ g : ℕ → ℕ, PolynomiallyBounded g ∧ Monotone g ∧ ∀ m, f m ≤ g m := by
+  obtain ⟨c, d, hle⟩ := polynomiallyBounded_iff_le.mp hf
+  exact ⟨fun m => c * (m + 1) ^ d, polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩,
+    fun _ _ hab => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hab) d), hle⟩
+
 /-- **Machine-level verifier runtime and space against strict PPT provers**: under a
 polynomial-time hash with `n`-bit digests and a polynomial-time PCP verifier using `O(log |enc x|)`
-random bits, the fixed binary machine computing `kilianVerify` runs on every transcript supported
-in `kilianSoundnessGame` against a strict PPT prover `P` within time and space bounded by
-polynomially bounded functions of `n`. -/
+random bits, there is one fixed binary multi-tape Turing machine (independent of the prover `P`)
+computing `kilianVerify` on every `KilianView α` in polynomial time and space in the
+encoded view, whose time and space on every transcript supported in `kilianSoundnessGame` against
+any uniform strict PPT prover `P` are bounded by polynomially bounded functions of `n`. -/
 theorem computableInTimeAndSpace_kilianVerify_of_isPPT {enc : α ↪ List Bool} {c : ℕ}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = k.length) (hV : V.PolyTime enc)
-    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    {P : KilianProver α} (hP : P.IsPPT enc) :
+    (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1)) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State)
-      (tAdv sAdv : ℕ → ℕ),
-      PolynomiallyBounded tAdv ∧ PolynomiallyBounded sAdv ∧
-      ∀ (n : ℕ) (key : List Bool), key.length = n →
-        ∀ cm ∈ (ProbComp.eval (P.commit n key)).support,
-          ∀ ρs ∈ (ProbComp.eval (kilianChallenges V n cm.stmt)).support,
-            ∀ resp ∈ (ProbComp.eval (P.answer n cm.state ρs)).support,
-              let view : KilianView α :=
-                { key := key, stmt := cm.stmt, root := cm.root,
-                  challenges := ρs, response := resp }
-              tm.ComputesInTimeAndSpace (encKilianView enc view)
-                (encBool (kilianVerify H V key cm.stmt cm.root ρs resp))
-                (tAdv n) (sAdv n) := by
+      (t s : ℕ → ℕ),
+      PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
+      tm.ComputesFunInTimeAndSpace (encKilianView enc) encBool
+        (fun v => kilianVerify H V v.key v.stmt v.root v.challenges v.response)
+        (fun v => t (encKilianView enc v).length)
+        (fun v => s (encKilianView enc v).length) ∧
+      ∀ (P : KilianProver α), P.IsPPT enc →
+        ∃ tAdv sAdv : ℕ → ℕ,
+          PolynomiallyBounded tAdv ∧ PolynomiallyBounded sAdv ∧
+          ∀ (n : ℕ) (key : List Bool), key.length = n →
+            ∀ cm ∈ (ProbComp.eval (P.commit n key)).support,
+              ∀ ρs ∈ (ProbComp.eval (kilianChallenges V n cm.stmt)).support,
+                ∀ resp ∈ (ProbComp.eval (P.answer n cm.state ρs)).support,
+                  let view : KilianView α :=
+                    { key := key, stmt := cm.stmt, root := cm.root,
+                      challenges := ρs, response := resp }
+                  t (encKilianView enc view).length ≤ tAdv n ∧
+                  s (encKilianView enc view).length ≤ sAdv n ∧
+                  tm.ComputesInTimeAndSpace (encKilianView enc view)
+                    (encBool (kilianVerify H V key cm.stmt cm.root ρs resp))
+                    (tAdv n) (sAdv n) := by
+  obtain ⟨t₀, s₀, ht₀, hs₀, kTM, State, hfin, tm, htm⟩ :=
+    computableInPolyTime_kilianVerify hH hlen hV hcoins
+  obtain ⟨t, ht_pb, ht_mono, htle⟩ := exists_monotone_polyBound ht₀
+  obtain ⟨s, hs_pb, hs_mono, hsle⟩ := exists_monotone_polyBound hs₀
+  have htm' := htm.mono (fun v => htle _) (fun v => hsle _)
+  refine ⟨kTM, State, hfin, tm, t, s, ht_pb, hs_pb, htm', fun P hP => ?_⟩
   obtain ⟨pBound, hpBound, hlen_view⟩ := length_kilianVerifierInput_of_isPPT_le hcoins hP
-  obtain ⟨kTM, State, hfin, tm, _, _, tAdv, sAdv, _, _, ht_pb, hs_pb, _, hbound⟩ :=
-    computableInTimeAndSpace_kilianVerify_of_bound hH hlen hV hcoins
-      (fun v => ∃ cm ∈ (ProbComp.eval (P.commit v.key.length v.key)).support,
-        v.stmt = cm.stmt ∧ v.root = cm.root ∧
-        v.challenges ∈ (ProbComp.eval (kilianChallenges V v.key.length cm.stmt)).support ∧
-        v.response ∈ (ProbComp.eval (P.answer v.key.length cm.state v.challenges)).support)
-      (fun v => v.key.length) pBound hpBound fun ⟨⟨k, stmt, root⟩, challenges, response⟩
-          ⟨cm, hcm, hstmt, hroot, hρs, hresp⟩ => by
-        dsimp only at hstmt hroot
-        subst hstmt hroot
-        exact hlen_view k.length k rfl cm hcm challenges hρs response hresp
-  refine ⟨kTM, State, hfin, tm, tAdv, sAdv, ht_pb, hs_pb,
+  refine ⟨fun n => t (pBound n), fun n => s (pBound n), ht_pb.comp hpBound, hs_pb.comp hpBound,
     fun n key hk cm hcm ρs hρs resp hresp => ?_⟩
-  simpa [hk] using (hbound
+  let view : KilianView α :=
     { key := key, stmt := cm.stmt, root := cm.root, challenges := ρs, response := resp }
-    ⟨cm, by simpa [hk] using hcm, rfl, rfl, by simpa [hk] using hρs,
-      by simpa [hk] using hresp⟩).2.2
+  have hlenV := hlen_view n key hk cm hcm ρs hρs resp hresp
+  exact ⟨ht_mono hlenV, hs_mono hlenV,
+    ⟨(htm' view).1, (htm' view).2.1.mono (ht_mono hlenV),
+      (htm' view).2.2.mono (hs_mono hlenV)⟩⟩
 
 end Cslib.Crypto

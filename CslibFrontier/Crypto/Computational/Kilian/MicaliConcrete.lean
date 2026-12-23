@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliRaw
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -85,20 +85,21 @@ Merkle digests and `m n` Fiat–Shamir repetitions. -/
       (((3 * (r.mtProver + r.mtVerifier) + (r.fsProver + 1) : ℕ) : ℝ≥0) *
         ((2 : ℝ≥0)⁻¹) ^ σ n)
 
-/-- Admissibility predicate for structured Micali ROM cheating provers under `MicaliBudget`. -/
+/-- Admissibility predicate for randomized structured Micali ROM cheating provers under
+`MicaliBudget`. -/
 @[expose] def WithinMicali {α : Type} (V : PCPVerifier α) (n : ℕ) (r : MicaliBudget)
-    (P : ℕ → OracleComp (MicaliSpec α) (α × MicaliProof)) : Prop :=
-  (P n).IsCostBounded micaliMTCost r.mtProver ∧
-    (P n).IsCostBounded micaliFSCost r.fsProver ∧
+    (P : ℕ → ProbOracleComp (MicaliSpec α) (α × MicaliProof)) : Prop :=
+  (P n).IsCostBounded micaliProbMTCost r.mtProver ∧
+    (P n).IsCostBounded micaliProbFSCost r.fsProver ∧
     ∀ x proof, (x, proof) ∈ (P n).support →
       OracleComp.IsCostBounded micaliMTCost (micaliVerify V x proof) r.mtVerifier
 
-/-- Admissibility predicate for bounded-prefix raw-byte Micali ROM cheating provers under
-`MicaliBudget` when verifier queries per repetition are at most `d`. -/
+/-- Admissibility predicate for randomized bounded-prefix raw-byte Micali ROM cheating provers
+under `MicaliBudget` when verifier queries per repetition are at most `d`. -/
 @[expose] def WithinMicaliRaw {α : Type} (V : PCPVerifier α) (m : ℕ → ℕ) (d n : ℕ)
-    (r : MicaliBudget) (P : ℕ → OracleComp (MicaliSpec α) (α × List Bool)) : Prop :=
-  (P n).IsCostBounded micaliMTCost r.mtProver ∧
-    (P n).IsCostBounded micaliFSCost r.fsProver ∧
+    (r : MicaliBudget) (P : ℕ → ProbOracleComp (MicaliSpec α) (α × List Bool)) : Prop :=
+  (P n).IsCostBounded micaliProbMTCost r.mtProver ∧
+    (P n).IsCostBounded micaliProbFSCost r.fsProver ∧
     ∀ x rawProof, (x, rawProof) ∈ (P n).support →
       m n * d * (kilianDepth V x + 1) ≤ r.mtVerifier
 
@@ -240,49 +241,48 @@ theorem grindVerifier_sound :
   simpa [grindVerifier] using Nat.mul_le_mul_left 2 hcard
 
 private def fsGrindLoop (fallback : List Bool) :
-    ℕ → OracleComp (MicaliSpec Bool) (Bool × MicaliProof)
+    ℕ → ProbOracleComp (MicaliSpec Bool) (Bool × MicaliProof)
   | 0 => pure (true, { root := fallback, response := [[]] })
   | k + 1 => do
-    let ρs ← OracleComp.liftRight (spec₁ := MerkleHashSpec)
-      (OracleComp.query (spec := MicaliFSSpec Bool) (true, List.replicate k true))
+    let ρs ← ProbOracleComp.query (spec := MicaliSpec Bool) (.inr (true, List.replicate k true))
     if ρs = [[true]] then
       pure (true, { root := List.replicate k true, response := [[]] })
     else
       fsGrindLoop fallback k
 
-/-- Adaptive Fiat–Shamir grinding loop querying `t` distinct roots `List.replicate i true`
+/-- Adaptive Fiat-Shamir grinding loop querying `t` distinct roots `List.replicate i true`
 (`i = 0, ..., t - 1`) in `m = 1` repetition; on receiving `[[true]]`, it stops and returns that
 winning root. If all `t` queries miss, it returns the fresh unqueried root `List.replicate t true`,
 yielding `t + 1` independent trials (matching `fsProver + 1` in `micaliSoundnessErr`). Because
 structured `micaliVerify` does not enforce `proof.root.length = σ`, `List.replicate i true` stays
 distinct for every `σ : ℕ` even when `t + 1 > 2 ^ σ`. -/
-def fsGrindProver (t : ℕ) : OracleComp (MicaliSpec Bool) (Bool × MicaliProof) :=
+def fsGrindProver (t : ℕ) : ProbOracleComp (MicaliSpec Bool) (Bool × MicaliProof) :=
   fsGrindLoop (List.replicate t true) t
 
 private theorem isCostBounded_fsGrindLoop (fallback : List Bool) (k : ℕ) :
-    (fsGrindLoop fallback k).IsCostBounded micaliMTCost 0 ∧
-      (fsGrindLoop fallback k).IsCostBounded micaliFSCost k := by
+    (fsGrindLoop fallback k).IsCostBounded micaliProbMTCost 0 ∧
+      (fsGrindLoop fallback k).IsCostBounded micaliProbFSCost k := by
   induction k with
   | zero => exact ⟨.pure _ 0, .pure _ 0⟩
   | succ k ih =>
     dsimp [fsGrindLoop]
     refine ⟨?_, ?_⟩
-    · refine (OracleComp.IsCostBounded.liftRight_of_cost_inr_eq_zero (cost := micaliMTCost)
-        (fun _ => rfl) _).bind (m := 0) fun ρs => ?_
+    · refine (ProbOracleComp.isCostBounded_query (spec := MicaliSpec Bool) micaliMTCost
+        (.inr (true, List.replicate k true))).bind (m := 0) fun ρs => ?_
       split_ifs
       · exact .pure _ 0
       · exact ih.1
     · rw [Nat.add_comm k 1]
-      refine ((OracleComp.IsCostBounded.query (spec := MicaliFSSpec Bool) (cost := fun _ => 1)
-        _).liftRight (cost := micaliFSCost) fun _ => le_rfl).bind (m := k) fun ρs => ?_
+      refine (ProbOracleComp.isCostBounded_query (spec := MicaliSpec Bool) micaliFSCost
+        (.inr (true, List.replicate k true))).bind (m := k) fun ρs => ?_
       split_ifs
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
       · exact ih.2
 
-/-- `fsGrindProver t` makes `0` Merkle queries and at most `t` Fiat–Shamir queries. -/
+/-- `fsGrindProver t` makes `0` Merkle queries and at most `t` Fiat-Shamir queries. -/
 theorem isCostBounded_fsGrindProver (t : ℕ) :
-    (fsGrindProver t).IsCostBounded micaliMTCost 0 ∧
-      (fsGrindProver t).IsCostBounded micaliFSCost t :=
+    (fsGrindProver t).IsCostBounded micaliProbMTCost 0 ∧
+      (fsGrindProver t).IsCostBounded micaliProbFSCost t :=
   isCostBounded_fsGrindLoop (List.replicate t true) t
 
 /-- Any family running `fsGrindProver t` with `t ≤ r.fsProver` satisfies `WithinMicali` for
@@ -319,14 +319,14 @@ private theorem kilianChallenges_one_grind_eq :
 
 private theorem map_fst_runWith_grind_fs (σ : ℕ) (root : List Bool)
     (c : RandomOracle.Cache (MicaliSpec Bool)) (hc : c (.inr (true, root)) = none)
-    (k : List (List Bool) → OracleComp (MicaliSpec Bool) Bool) :
-    (OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
-        (OracleComp.liftRight (spec₁ := MerkleHashSpec)
-          (OracleComp.query (spec := MicaliFSSpec Bool) (true, root)) >>= k) c).map Prod.fst =
+    (k : List (List Bool) → ProbOracleComp (MicaliSpec Bool) Bool) :
+    (ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
+        (ProbOracleComp.query (spec := MicaliSpec Bool) (.inr (true, root)) >>= k) c).map
+        Prod.fst =
       (PMF.uniformOfFintype Bool).bind fun b =>
-        (OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
+        (ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
           (k [[b]]) (Function.update c (.inr (true, root)) (some [[b]]))).map Prod.fst := by
-  rw [OracleComp.runWith_bind, OracleComp.liftRight_query, OracleComp.runWith_query,
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
     RandomOracle.answer_of_none _ _ _ hc]
   simp only [micaliOracleDist, kilianChallenges_one_grind_eq, PMF.map_bind, PMF.bind_map,
     Function.comp_def]
@@ -344,7 +344,7 @@ private theorem verify_grind_singleton (σ : ℕ) (root : List Bool) (b : Bool)
 
 private theorem verify_grind_soundness_leaf (σ : ℕ) (L : Set Bool) (hL : (true : Bool) ∉ L)
     (c : RandomOracle.Cache (MicaliSpec Bool)) (root : List Bool) (b : Bool) :
-    ((OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
+    ((ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
         (micaliSoundnessProg grindVerifier L (pure (true, { root := root, response := [[]] })))
         (Function.update c (.inr (true, root)) (some [[b]]))).map Prod.fst) = PMF.pure b := by
   have hup : Function.update c (.inr (true, root)) (some [[b]]) (.inr (true, root)) =
@@ -353,41 +353,40 @@ private theorem verify_grind_soundness_leaf (σ : ℕ) (L : Set Bool) (hL : (tru
   dsimp only
   have hd : ∀ inst, @decide ((true : Bool) ∉ L) inst = true := fun _ => decide_eq_true hL
   rw [hd]
-  simp only [Bool.true_and, bind_pure]
+  simp only [Bool.true_and, bind_pure, ProbOracleComp.runWith_liftRight]
   exact verify_grind_singleton σ root b _ hup
 
 private theorem runWith_fsGrindLoop_false (σ : ℕ) (fallback : List Bool) (m : ℕ)
     (hfb_len : m ≤ fallback.length) (c : RandomOracle.Cache (MicaliSpec Bool))
     (hfb : c (.inr (true, fallback)) = none)
     (hc : ∀ i < m, c (.inr (true, List.replicate i true)) = none) :
-    ((OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
+    ((ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
         (micaliSoundnessProg grindVerifier {false} (fsGrindLoop fallback m)) c).map Prod.fst)
       false = (1 / 2 : ℝ≥0∞) ^ (m + 1) := by
   induction m generalizing c with
   | zero =>
     have hstep : micaliSoundnessProg grindVerifier {false} (fsGrindLoop fallback 0) =
-        (OracleComp.liftRight (spec₁ := MerkleHashSpec)
-          (OracleComp.query (spec := MicaliFSSpec Bool) (true, fallback)) >>= fun ρs =>
-            OracleComp.liftLeft (spec₂ := MicaliFSSpec Bool)
-              (kilianVerifyProg grindVerifier true fallback ρs [[]])) := by
-      simp [micaliSoundnessProg, fsGrindLoop, micaliVerify,
+        (ProbOracleComp.query (spec := MicaliSpec Bool) (.inr (true, fallback)) >>= fun ρs =>
+          OracleComp.liftRight (spec₁ := unifSpec) (OracleComp.liftLeft (spec₂ := MicaliFSSpec Bool)
+            (kilianVerifyProg grindVerifier true fallback ρs [[]]))) := by
+      simp [micaliSoundnessProg, fsGrindLoop, micaliVerify, ProbOracleComp.query,
         show true.and = id from funext Bool.true_and]
     rw [hstep, map_fst_runWith_grind_fs σ fallback c hfb, PMF.uniformOfFintype_bool_bind_apply]
     have hres : ∀ b : Bool,
-        ((OracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
-          (OracleComp.liftLeft (spec₂ := MicaliFSSpec Bool)
-            (kilianVerifyProg grindVerifier true fallback [[b]] [[]]))
+        ((ProbOracleComp.runWith (RandomOracle.answer (micaliOracleDist grindVerifier σ 1))
+          (OracleComp.liftRight (spec₁ := unifSpec)
+            (OracleComp.liftLeft (spec₂ := MicaliFSSpec Bool)
+              (kilianVerifyProg grindVerifier true fallback [[b]] [[]])))
           (Function.update c (.inr (true, fallback)) (some [[b]]))).map Prod.fst) = PMF.pure b :=
       fun b => by
         have hkv : kilianVerifyProg grindVerifier true fallback [[b]] [[]] = pure b := by
           cases b <;> simp [kilianVerifyProg, kilianCheckProg, grindVerifier]
-        simp [hkv, OracleComp.liftLeft_pure, OracleComp.runWith_pure, PMF.pure_map]
+        simp [hkv, OracleComp.liftLeft_pure, PMF.pure_map]
     simp [hres, PMF.pure_apply]
   | succ k ih =>
     have hk := hc k (Nat.lt_succ_self k)
     have hstep : fsGrindLoop fallback (k + 1) = (do
-        let ρs ← OracleComp.liftRight (spec₁ := MerkleHashSpec)
-          (OracleComp.query (spec := MicaliFSSpec Bool) (true, List.replicate k true))
+        let ρs ← ProbOracleComp.query (spec := MicaliSpec Bool) (.inr (true, List.replicate k true))
         if ρs = [[true]] then
           pure (true, { root := List.replicate k true, response := [[]] })
         else fsGrindLoop fallback k) := rfl

@@ -7,9 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Kilian.Micali
-import CslibFrontier.Crypto.Computational.Kilian.MicaliRaw
-import CslibFrontier.Crypto.Computational.Kilian.MicaliSoundness
+import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 import CslibFrontierTests.Crypto.MerkleTestHash
 
 set_option linter.privateModule false
@@ -28,7 +26,7 @@ Consolidates concrete witnesses for `Kilian.Micali`, `Kilian.MicaliSoundness`, a
 
 namespace CslibFrontierTests.Crypto.Micali
 
-open Cslib Cslib.Complexity Cslib.Crypto Cslib.Probability
+open Cslib Cslib.Complexity Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.MerkleTestHash
 
 private abbrev pHash : List Bool → List Bool := polyHash
@@ -164,5 +162,233 @@ example :
       (σ := 2) (m := 2) (d := 1) (fun _ _ _ => by simp [toyVerifier]) ?_
     rw [List.length_replicate]
     decide
+
+/-! ### 4. Stateful ROM bisimulation invariant and oversized-digest boundary -/
+
+-- Positive witness: `runWith_functionOracle_micaliVerifyRawWord_randomOracle` equates
+-- `micaliVerifyRawWord` and `micaliVerifyRawBounded` on `RandomOracle.answer` from `fun _ => none`;
+-- boundary: a cache pre-populated with a `(σ + 1)`-bit `.inl` digest violates the `≤ σ` invariant.
+example (rawProof : List Bool) :
+    ProbOracleComp.runWith
+        ((micaliWordCodec encBits).functionOracle
+          (RandomOracle.answer (micaliOracleDist toyVerifier 2 2)))
+        (micaliVerifyRawWord toyVerifier encBits 1 1 (⟨2, 2, x⟩, rawProof)) (fun _ => none) =
+      OracleComp.runWith (RandomOracle.answer (micaliOracleDist toyVerifier 2 2))
+        (micaliVerifyRawBounded toyVerifier 2 2 x rawProof) (fun _ => none) ∧
+    (∀ w (d' : List Bool),
+      (fun _ : List Bool ⊕ (List Bool × List Bool) => none) (.inl w) = some d' →
+        d'.length ≤ 1) ∧
+    ¬ (∀ w (d' : List Bool),
+      (Function.update (fun _ : List Bool ⊕ (List Bool × List Bool) => none) (.inl [])
+        (some [true, false])) (.inl w) = some d' → d'.length ≤ 1) := by
+  refine ⟨runWith_functionOracle_micaliVerifyRawWord_randomOracle
+      (V := toyVerifier) (enc := encBits) (c := 1) (d := 1) (σ := 2) (m := 2)
+      (fun _ => by simp [toyVerifier]) (fun _ _ _ => by simp [toyVerifier])
+      x rawProof (fun _ => none) (fun _ _ h => by simp at h),
+    fun _ _ h => by simp at h, fun h => ?_⟩
+  have hle := h [] [true, false] (by simp)
+  simp at hle
+
+/-- Zero-coin 1-query verifier exhibiting the `σ + 1` oversized-digest bisimulation boundary. -/
+private def zeroCoinVerifier : PCPVerifier Bool where
+  coins _ := 0
+  queries _ := [0]
+  verdict y := y.answers == [true]
+
+/-- Stateful handler returning a length-2 (`σ + 1`) Merkle digest on `.inl` queries and `[[]]` on
+`.inr` queries. -/
+private noncomputable def oversizedOracle :
+    (q : List Bool ⊕ (Bool × List Bool)) → StateT Unit PMF (MicaliSpec Bool q)
+  | .inl _, () => PMF.pure ([true, false], ())
+  | .inr _, () => PMF.pure ([[]], ())
+
+private abbrev oversizedRawProof : List Bool := encMicaliProof ⟨[true], [[⟨true, []⟩]]⟩
+
+private theorem runWith_oversized_word :
+    ProbOracleComp.runWith ((micaliWordCodec encBool).functionOracle oversizedOracle)
+        (micaliVerifyRawWord zeroCoinVerifier encBool 0 1 (⟨1, 1, false⟩, oversizedRawProof)) () =
+      PMF.pure (true, ()) := by
+  have hfacts :
+      oversizedRawProof.take (micaliMaxProofCap zeroCoinVerifier 1 1 1 false + 1) =
+        oversizedRawProof ∧
+      micaliHasRootPrefix 1 oversizedRawProof = true ∧
+      undelimit (oversizedRawProof.take 3) = [true] ∧
+      ¬ (encList encBits [[]]).length > micaliFSReplyCap encBool 0 1 false ∧
+      (encList encBits [[]]).take (micaliFSReplyCap encBool 0 1 false + 1) = encList encBits [[]] ∧
+      ¬ oversizedRawProof.length > kilianRawProverCap zeroCoinVerifier [false] false [[]] ∧
+      kilianStructValid zeroCoinVerifier false [true] [[]] [[⟨true, []⟩]] = true := by
+    decide
+  have hresp : (micaliProofDecoder.decode oversizedRawProof).response = [[⟨true, []⟩]] :=
+    congrArg MicaliProof.response (micaliProofDecoder.decode_enc _)
+  have hfs_q : ((micaliWordCodec encBool).functionOracle oversizedOracle)
+      (.fs, encProd encBool encBits (false, [true])) () = PMF.pure (encList encBits [[]], ()) := by
+    simpa [micaliWordCodec, oversizedOracle, Functor.map, StateT.map, PMF.pure_bind] using
+      congrFun ((micaliWordCodec encBool).functionOracle_encodeQuery oversizedOracle
+        (.inr (false, [true]))) ()
+  have hmt_q : ((micaliWordCodec encBool).functionOracle oversizedOracle) (.merkle, [true]) () =
+      PMF.pure ([true, false], ()) := by
+    simpa [micaliWordCodec, oversizedOracle, Functor.map, StateT.map, PMF.pure_bind] using
+      congrFun ((micaliWordCodec encBool).functionOracle_encodeQuery oversizedOracle
+        (.inl [true])) ()
+  rw [micaliVerifyRawWord, hfacts.1, micaliVerifyRawWordCore]
+  dsimp only
+  rw [hfacts.2.1]
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hfacts.2.2.1,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, hfs_q,
+    PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq, hfacts.2.2.2.2.1, hfacts.2.2.2.1,
+    (Decoder.list Decoder.bits).decode_enc, show zeroCoinVerifier.coins false = 0 from rfl,
+    List.length_cons, List.length_nil, beq_self_eq_true, List.all_cons, List.all_nil,
+    Bool.and_self, List.replicate_one, hfacts.2.2.2.2.2.1, hresp, hfacts.2.2.2.2.2.2,
+    kilianVerifyWord, kilianCheckWord, show kilianDepth zeroCoinVerifier false = 0 from by decide,
+    show kilianPosition zeroCoinVerifier false 0 = 0 from by decide,
+    show zeroCoinVerifier.queries (false, []) = [0] from rfl, merkleVerifyWord,
+    List.zip_cons_cons, List.zip_nil_right, List.mapM_cons, List.mapM_nil, OracleComp.iterate,
+    Nat.pow_zero, Nat.zero_lt_one, and_self, hmt_q, ProbOracleComp.runWith_pure, bind_assoc,
+    pure_bind]
+  rfl
+
+private theorem runWith_oversized_bounded :
+    OracleComp.runWith oversizedOracle
+        (micaliVerifyRawBounded zeroCoinVerifier 1 1 false oversizedRawProof) () =
+      PMF.pure (false, ()) := by
+  have hfacts :
+      micaliHasRootPrefix 1 oversizedRawProof = true ∧
+      undelimit (oversizedRawProof.take 3) = [true] ∧
+      ¬ oversizedRawProof.length > kilianRawProverCap zeroCoinVerifier [false] false [[]] ∧
+      kilianStructValid zeroCoinVerifier false [true] [[]] [[⟨true, []⟩]] = true := by
+    decide
+  have hresp : (micaliProofDecoder.decode oversizedRawProof).response = [[⟨true, []⟩]] :=
+    congrArg MicaliProof.response (micaliProofDecoder.decode_enc _)
+  rw [micaliVerifyRawBounded]
+  dsimp only
+  rw [hfacts.1]
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, hfacts.2.1, OracleComp.runWith_bind,
+    OracleComp.liftRight_query, OracleComp.runWith_query, oversizedOracle, PMF.pure_bind,
+    show zeroCoinVerifier.coins false = 0 from rfl, List.length_cons, List.length_nil,
+    beq_self_eq_true, List.all_cons, List.all_nil, Bool.and_self, List.replicate_one, hfacts.2.2.1,
+    hresp, hfacts.2.2.2, OracleComp.liftLeft_bind, kilianVerifyProg, kilianCheckProg,
+    show kilianDepth zeroCoinVerifier false = 0 from by decide,
+    show kilianPosition zeroCoinVerifier false 0 = 0 from by decide,
+    show zeroCoinVerifier.queries (false, []) = [0] from rfl, merkleVerifyProg,
+    merkleRootOfPathProg, merkleInputsProg, List.zip_cons_cons, List.zip_nil_right,
+    List.mapM_cons, List.mapM_nil, List.foldlM_nil, Nat.pow_zero, Nat.zero_lt_one, and_self,
+    OracleComp.liftLeft_pure, OracleComp.liftLeft_query, OracleComp.runWith_pure, bind_assoc,
+    pure_bind]
+  rfl
+
+-- Negative/boundary witness: when an `.inl` Merkle handler returns a `(σ + 1)`-bit digest
+-- (`[true, false]` at `σ = 1`), `micaliVerifyRawWord` silently truncates it via `List.take 1` and
+-- accepts (`PMF.pure (true, ())`), while `micaliVerifyRawBounded` rejects (`PMF.pure (false, ())`),
+-- showing the `.inl` digest-length `≤ σ` invariant precondition is strictly necessary.
+example :
+    ProbOracleComp.runWith ((micaliWordCodec encBool).functionOracle oversizedOracle)
+        (micaliVerifyRawWord zeroCoinVerifier encBool 0 1 (⟨1, 1, false⟩, oversizedRawProof)) () =
+      PMF.pure (true, ()) ∧
+    OracleComp.runWith oversizedOracle
+        (micaliVerifyRawBounded zeroCoinVerifier 1 1 false oversizedRawProof) () =
+      PMF.pure (false, ()) ∧
+    ProbOracleComp.runWith ((micaliWordCodec encBool).functionOracle oversizedOracle)
+        (micaliVerifyRawWord zeroCoinVerifier encBool 0 1 (⟨1, 1, false⟩, oversizedRawProof)) () ≠
+      OracleComp.runWith oversizedOracle
+        (micaliVerifyRawBounded zeroCoinVerifier 1 1 false oversizedRawProof) () := by
+  refine ⟨runWith_oversized_word, runWith_oversized_bounded, ?_⟩
+  rw [runWith_oversized_word, runWith_oversized_bounded]
+  intro h
+  have h1 := congrFun (congrArg DFunLike.coe h) (true, ())
+  simp [PMF.pure_apply] at h1
+
+/-! ### 5. Randomized `ProbOracleComp` provers for Micali soundness -/
+
+/-- A genuinely randomized zero-query `ProbOracleComp` prover flipping a private bit via `unifSpec`
+to choose between two candidate proofs (`t_MT = 0, t_FS = 0`). -/
+private def randCoinProver : ProbOracleComp (MicaliSpec Bool) (Bool × MicaliProof) := do
+  let b ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  if b.val == 0 then pure (true, ⟨[false], [[]]⟩) else pure (true, ⟨[true], [[]]⟩)
+
+/-- Randomized zero-query raw prover flipping a private bit via `unifSpec`. -/
+private def randRawCoinProver : ProbOracleComp (MicaliSpec Bool) (Bool × List Bool) := do
+  let b ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  if b.val == 0 then pure (true, encMicaliProof ⟨[false], [[]]⟩)
+  else pure (true, encMicaliProof ⟨[true], [[]]⟩)
+
+/-- A randomized prover making one Fiat-Shamir query (cannot fit in budget `0`). -/
+private def oneFSQueryProver : ProbOracleComp (MicaliSpec Bool) (Bool × MicaliProof) := do
+  let b ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  let _ ← ProbOracleComp.query (spec := MicaliSpec Bool) (.inr (true, [b.val == 0]))
+  pure (true, ⟨[b.val == 0], [[]]⟩)
+
+-- Positive witness: `micaliSoundness_bound_of_prover_verifier` and `micaliRawSoundness_bound`
+-- accept randomized `ProbOracleComp` provers using private `unifSpec` coins at zero oracle cost
+-- (`t_MT = 0, t_FS = 0`), with two distinct outputs in support.
+example (σ m : ℕ) :
+    (true, (⟨[false], [[]]⟩ : MicaliProof)) ∈ randCoinProver.support ∧
+    (true, (⟨[true], [[]]⟩ : MicaliProof)) ∈ randCoinProver.support ∧
+    micaliSoundnessGame grindVerifier {false} randCoinProver σ m true ≤
+      ((0 + 1 : ℕ) : ENNReal) * (1 / 2) ^ m +
+        (0 : ENNReal) * ((0 + 1 : ℕ) * ((1 : ENNReal) / 2 ^ σ)) ∧
+    micaliRawSoundnessGame grindVerifier {false} randRawCoinProver σ m true ≤
+      ((0 + 1 : ℕ) : ENNReal) * (1 / 2) ^ m +
+        (0 : ENNReal) * ((0 + 1 : ℕ) * ((1 : ENNReal) / 2 ^ σ)) := by
+  have hMT0 : OracleComp.IsCostBounded micaliProbMTCost randCoinProver 0 := by
+    refine (ProbOracleComp.isCostBounded_sample micaliMTCost (ProbComp.unifFin 1)).bind (m := 0)
+      fun b => ?_
+    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hFS0 : OracleComp.IsCostBounded micaliProbFSCost randCoinProver 0 := by
+    refine (ProbOracleComp.isCostBounded_sample micaliFSCost (ProbComp.unifFin 1)).bind (m := 0)
+      fun b => ?_
+    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hRawMT0 : OracleComp.IsCostBounded micaliProbMTCost randRawCoinProver 0 := by
+    refine (ProbOracleComp.isCostBounded_sample micaliMTCost (ProbComp.unifFin 1)).bind (m := 0)
+      fun b => ?_
+    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hRawFS0 : OracleComp.IsCostBounded micaliProbFSCost randRawCoinProver 0 := by
+    refine (ProbOracleComp.isCostBounded_sample micaliFSCost (ProbComp.unifFin 1)).bind (m := 0)
+      fun b => ?_
+    split_ifs <;> exact OracleComp.IsCostBounded.pure _ 0
+  have hV0 : ∀ x prf, (x, prf) ∈ randCoinProver.support →
+      OracleComp.IsCostBounded micaliMTCost (micaliVerify grindVerifier x prf) 0 := by
+    intro x prf _
+    refine (OracleComp.IsCostBounded.query (spec := MicaliSpec Bool) (cost := micaliMTCost)
+      (.inr (x, prf.root))).bind (m := 0) fun ρs => ?_
+    have hkv : kilianVerifyProg grindVerifier x prf.root ρs prf.response =
+        pure (prf.response.length == ρs.length &&
+          (List.map (fun p => p.2.length == 0 && decide (p.1 = [true])) (ρs.zip prf.response)).all
+            id) := by
+      simp [kilianVerifyProg, kilianCheckProg, grindVerifier]
+    rw [hkv, OracleComp.liftLeft_pure]
+    exact OracleComp.IsCostBounded.pure _ 0
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [randCoinProver, ProbOracleComp.sample_unifFin, OracleComp.support]
+    exact ⟨_, ⟨(0 : Fin 2), rfl⟩, by simp [OracleComp.supportWith_pure]⟩
+  · simp only [randCoinProver, ProbOracleComp.sample_unifFin, OracleComp.support]
+    exact ⟨_, ⟨(1 : Fin 2), rfl⟩, by simp [OracleComp.supportWith_pure]⟩
+  · simpa using micaliSoundness_bound_of_prover_verifier grindVerifier {false} σ m
+      grindVerifier_sound hMT0 hFS0 hV0
+  · simpa using micaliRawSoundness_bound grindVerifier {false} σ m 0 grindVerifier_sound
+      (fun _ _ _ => by simp [grindVerifier]) hRawMT0 hRawFS0 (q_V := 0) (fun _ _ _ => by simp)
+
+-- Negative/boundary witness: a private coin draw costs `0` Fiat-Shamir queries, whereas issuing
+-- one Fiat-Shamir query violates budget `0` (`¬ IsCostBounded micaliProbFSCost oneFSQueryProver 0`)
+-- while fitting in budget `1`.
+example :
+    ¬ OracleComp.IsCostBounded micaliProbFSCost oneFSQueryProver 0 ∧
+    OracleComp.IsCostBounded micaliProbFSCost oneFSQueryProver 1 := by
+  refine ⟨fun h => ?_, ?_⟩
+  · unfold oneFSQueryProver at h
+    rw [ProbOracleComp.sample_unifFin] at h
+    change OracleComp.IsCostBounded micaliProbFSCost
+      (PFunctor.FreeM.liftBind (P := PFunctor.mk _ (unifSpec ⊕ₒ MicaliSpec Bool)) (Sum.inl 1)
+        fun (b : Fin 2) =>
+          PFunctor.FreeM.liftBind (P := PFunctor.mk _ (unifSpec ⊕ₒ MicaliSpec Bool))
+            (Sum.inr (Sum.inr (true, [b.val == 0]))) fun _ =>
+              pure (true, ({ root := [b.val == 0], response := [[]] } : MicaliProof))) 0 at h
+    rw [OracleComp.IsCostBounded.liftBind_iff] at h
+    have h1 := h.2 (0 : Fin 2)
+    rw [OracleComp.IsCostBounded.liftBind_iff] at h1
+    simp [micaliProbFSCost, micaliFSCost] at h1
+  · unfold oneFSQueryProver
+    exact (ProbOracleComp.isCostBounded_sample micaliFSCost (ProbComp.unifFin 1)).bind fun b =>
+      (ProbOracleComp.isCostBounded_query (spec := MicaliSpec Bool) micaliFSCost
+        (.inr (true, [b.val == 0]))).bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0
 
 end CslibFrontierTests.Crypto.Micali

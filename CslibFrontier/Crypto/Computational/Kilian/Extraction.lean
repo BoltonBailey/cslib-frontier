@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
@@ -53,11 +54,22 @@ Given security parameter `n`, key `k`, and prover `P : KilianProver α`:
   strict PPT (`KilianProver.IsPPT`, `IsPPT`), and the extracted object is an explicit compact PCP
   table `table` for the `O(log |enc x|)`-coin verifier. **No NP witness `w` is extracted** by
   `kilianTableExtractor`.
+* **Coupled single-`(k, cm)` extraction vs. resampled amplification:**
+  `kilianCoupledExtractFailGame` runs a single verification execution and `kilianCollectRuns` from
+  the **same** sampled `(k, cm)` (`cm ← P.commit n k`), so `HashFamily.kilianTableExtraction`
+  bounds `Pr[accept(k, cm) ∧ ¬passes(extract(k, cm))]` by `(p n + 1)⁻¹ + ν n` with a single
+  prover-independent per-`(ρ₀, i)` attempt schedule `T` (total per-key `P.answer` calls
+  `2 ^ V.coins cm.stmt * n * T n`, certified by `length_of_mem_support_kilianCollectRuns`). The
+  uncoupled marginal inequality `succProbability_kilianAcceptGame_le_extracted` is retained only
+  as a corollary. Note that `kilianAmplifiedExtractor` in `Kilian.Knowledge` resamples `(k, cm)`
+  independently on each round and therefore amplifies only for fixed statements or universal
+  first-stage invariants on `P.commit`, not adaptively per accepted `(k, cm)` transcript.
 * **Rational coin-acceptance fractions `< 1` vs. exact 100% `V.tableVerifier`:** for any rational
   fraction `num / den < 1` and any noticeable inverse-polynomial slack `1 / (p n + 1)`,
-  `HashFamily.kilianTableExtraction` shows that `kilianTableExtractor` runs in strict PPT and
-  extracts `(x, table)` whose expanded proof `V.proofOfTable x table` passes strictly more than
-  `(num / den) * 2 ^ V.coins x` coins up to `(num / den) ^ n + 1 / (p n + 1) + negl n` loss.
+  `HashFamily.kilianTableExtraction` provides one prover-independent polynomial-time schedule `T`
+  such that for every strict-PPT `P`, `kilianTableExtractor H V P T` runs in strict PPT and the
+  coupled acceptance-without-extraction failure probability is at most `1 / (p n + 1) + negl n`
+  (with finite-parameter slack `(num / den) ^ n + n * θ + M * (1 - θ) ^ T n + Adv^bind`).
   Exact 100% agreement (`V.tableVerifier (x, table) = true`) is not claimed: a cheating prover
   with acceptance probability `1 - o(1)` can silently abort whenever a single designated rare coin
   `ρ₀` appears in its `n` challenges (`Pr[abort] ≤ n / 2^r = o(1)`), hiding `ρ₀`'s witness bit
@@ -78,8 +90,9 @@ in #643, #6060).
   with the prover's response, and its framed encoding.
 * `Cslib.Crypto.KilianExtractedTable`, `Cslib.Crypto.encKilianExtractedTable`: the committed
   statement, Merkle root, and extracted compact table, and its framed encoding.
-* `Cslib.Crypto.kilianAcceptGame`, `Cslib.Crypto.kilianExtractionFracGame`: single-run prover
-  acceptance and strict-fraction table-extraction experiments.
+* `Cslib.Crypto.kilianAcceptGame`, `Cslib.Crypto.kilianExtractionFracGame`,
+  `Cslib.Crypto.kilianCoupledExtractFailGame`: single-run prover acceptance, strict-fraction table
+  extraction, and coupled single-`(k, cm)` acceptance-without-extraction failure experiments.
 * `Cslib.Crypto.kilianRunsToOpenings`, `Cslib.Crypto.kilianExtractTableFromRuns`,
   `Cslib.Crypto.kilianRunsBindingOutput`: deterministic transcript extraction and conflict
   detection.
@@ -95,8 +108,14 @@ in #643, #6060).
   `V.proofOfTable x table`.
 * `Cslib.Crypto.isPPT_kilianTableExtractor`,
   `Cslib.Crypto.isPPT_kilianExtractorBindingAdversary`: uniform strict PPT efficiency.
-* `Cslib.Crypto.succProbability_kilianAcceptGame_le_extracted`: exact finite-parameter rewinding
-  extraction bound for any threshold `num / den` and per-coin attempt count `T n`.
+* `Cslib.Crypto.length_of_mem_support_kilianCollectRuns`: exact per-key `P.answer` trial count
+  `2 ^ V.coins cm.stmt * n * T n` of `kilianCollectRuns`.
+* `Cslib.Crypto.succProbability_kilianCoupledExtractFailGame_le`,
+  `Cslib.Crypto.succProbability_kilianAcceptGame_le_coupled_add`,
+  `Cslib.Crypto.succProbability_kilianAcceptGame_le_extracted`: exact finite-parameter coupled
+  rewinding extraction bound (and uncoupled marginal corollary) for any threshold `num / den` and
+  per-`(ρ₀, i)` coin-and-slot repetition count `T n` (total `2 ^ V.coins cm.stmt * n * T n`
+  `P.answer` calls per key).
 * `Cslib.Crypto.HashFamily.kilianTableExtraction`,
   `Cslib.Crypto.kilianExtract_mem_of_isPCP`,
   `Cslib.Crypto.HashFamily.kilianTableExtraction_npRelation`: rewinding compact PCP-table
@@ -300,6 +319,48 @@ noncomputable def kilianExtractionFracGame (H : List Bool → List Bool → List
   return decide
     (num * 2 ^ V.coins ext.stmt <
       den * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table))
+
+/-- Coupled single-`(k, cm)` acceptance-without-extraction failure experiment: samples a single
+hash key `k` and commitment `cm ← P.commit n k`, then runs one verification challenge execution
+and `kilianCollectRuns` from the **same** `(k, cm)`, returning `true` iff the verifier accepts the
+run while the table reconstructed for `cm.stmt` fails to exceed the `num / den` coin-acceptance
+fraction. -/
+noncomputable def kilianCoupledExtractFailGame (H : List Bool → List Bool → List Bool)
+    (V : PCPVerifier α) (P : KilianProver α) (T : ℕ → ℕ) (num den n : ℕ) : ProbComp Bool := do
+  let k ← BitString.sampleList n
+  let cm ← P.commit n k
+  let ρs ← kilianChallenges V n cm.stmt
+  let resp ← P.answer n cm.state ρs
+  let runs ← kilianCollectRuns V P T n cm
+  let table := kilianExtractTableFromRuns H V k cm.stmt cm.root runs
+  return kilianVerify H V k cm.stmt cm.root ρs resp &&
+    !decide (num * 2 ^ V.coins cm.stmt <
+      den * V.acceptCount cm.stmt (V.proofOfTable cm.stmt table))
+
+/-- Every run list in the support of `kilianCollectRuns V P T n cm` contains exactly
+`2 ^ V.coins cm.stmt * n * T n` trials: `T n` calls to `P.answer` for each of the
+`2 ^ V.coins cm.stmt` PCP coins `ρ₀` and `n` challenge slots `i < n`. -/
+theorem length_of_mem_support_kilianCollectRuns {V : PCPVerifier α} {P : KilianProver α}
+    {T : ℕ → ℕ} {n : ℕ} {cm : KilianCommitment α} {runs : List KilianChallengeRun}
+    (hruns : runs ∈ (ProbComp.eval (kilianCollectRuns V P T n cm)).support) :
+    runs.length = 2 ^ V.coins cm.stmt * n * T n := by
+  supp_cases hruns [kilianCollectRuns] with ⟨nested, hnested, rfl⟩
+  rw [ProbComp.mem_support_mapM_iff] at hnested
+  have hflat : ∀ {β : Type} (ls : List (List β)) (m : ℕ),
+      (∀ l ∈ ls, l.length = m) → ls.flatten.length = ls.length * m := fun ls m h => by
+    rw [List.length_flatten, List.map_congr_left h, List.map_const', List.sum_replicate,
+      smul_eq_mul]
+  have hmid : ∀ x ∈ nested, x.length = n ∧ ∀ y ∈ x, y.length = T n := by
+    intro x hx
+    obtain ⟨_, _, hxmem⟩ := hnested.flip.exists_mem_of_mem hx
+    rw [ProbComp.mem_support_mapM_iff] at hxmem
+    refine ⟨by rw [← hxmem.length_eq, List.length_range], fun y hy => ?_⟩
+    obtain ⟨_, _, hymem⟩ := hxmem.flip.exists_mem_of_mem hy
+    exact ((ProbComp.mem_support_replicate_iff _ _ _).mp hymem).1
+  rw [hflat nested.flatten (T n) fun y hy => by
+      obtain ⟨x, hx, hyx⟩ := List.mem_flatten.mp hy
+      exact (hmid x hx).2 y hyx,
+    hflat nested n fun x hx => (hmid x hx).1, ← hnested.length_eq, BitString.length_enumList]
 
 section Efficiency
 
@@ -661,12 +722,157 @@ private theorem kilianCollectRuns_cover_failure_le
   exact_mod_cast (List.toFinset_card_le good).trans
     ((List.length_filter_le _ _).trans (by simpa [BitString.length_enumList] using hM))
 
-/-- **Exact finite-parameter rewinding extraction bound** for Kilian's protocol: for any rational
-threshold `num / den` (`0 < den`), per-coin attempt budget `T n`, per-instance acceptance threshold
-`θ ∈ (0, 1]`, and coin-space bound `2 ^ V.coins cm.stmt ≤ M`, the prover's single-run acceptance
-probability is bounded by `(num / den) ^ n + n * θ + M * (1 - θ) ^ T n` plus the binding error of
-`kilianExtractorBindingAdversary` and the probability that `kilianTableExtractor` extracts a compact
-table whose expanded proof accepts strictly more than a `num / den` fraction of PCP coins. -/
+private theorem eval_kilianCoupledExtractFailGame_true
+    (H : List Bool → List Bool → List Bool) (V : PCPVerifier α) (P : KilianProver α)
+    (T : ℕ → ℕ) (num den n : ℕ) :
+    ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true =
+      ∑' k, ProbComp.eval (BitString.sampleList n) k *
+        ∑' cm, ProbComp.eval (P.commit n k) cm *
+          ((ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure
+              {run | kilianVerify H V k cm.stmt cm.root run.challenges run.response = true} *
+            (ProbComp.eval (kilianCollectRuns V P T n cm)).toOuterMeasure
+              {runs | num * 2 ^ V.coins cm.stmt < den * V.acceptCount cm.stmt
+                (V.proofOfTable cm.stmt
+                  (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))}ᶜ) := by
+  rw [kilianCoupledExtractFailGame, ProbComp.eval_bind, PMF.bind_apply]
+  refine tsum_congr fun k => congrArg (_ * ·) ?_
+  rw [ProbComp.eval_bind, PMF.bind_apply]
+  refine tsum_congr fun cm => congrArg (_ * ·) ?_
+  have hinner := Probability.PMF.bind_and_apply_true (ProbComp.eval (kilianSingleRun V P n cm))
+    (ProbComp.eval (kilianCollectRuns V P T n cm))
+    (fun run => kilianVerify H V k cm.stmt cm.root run.challenges run.response)
+    (fun runs => !decide (num * 2 ^ V.coins cm.stmt < den * V.acceptCount cm.stmt
+      (V.proofOfTable cm.stmt (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))))
+  rw [Probability.PMF.map_apply_eq_toOuterMeasure,
+    Probability.PMF.map_apply_eq_toOuterMeasure] at hinner
+  simp only [kilianSingleRun, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind] at hinner ⊢
+  simpa only [Set.compl_def, Set.mem_ofPred_eq, Bool.not_eq_true',
+    decide_eq_false_iff_not] using hinner
+
+/-- **Exact finite-parameter coupled rewinding extraction bound** for Kilian's protocol: for any
+rational threshold `num / den` (`0 < den`), per-`(ρ₀, i)` coin-and-slot attempt budget `T n`
+(totaling `2 ^ V.coins cm.stmt * n * T n` prover-answer calls per key), per-instance acceptance
+threshold `θ ∈ [0, 1]`, and coin-space bound `2 ^ V.coins cm.stmt ≤ M`, the coupled probability
+that a run accepts on `(k, cm)` while the table extracted from the **same** `(k, cm)` fails to
+exceed `num / den` of PCP coins is bounded by `(num / den) ^ n + n * θ + M * (1 - θ) ^ T n` plus
+the Merkle binding error of `kilianExtractorBindingAdversary`. -/
+theorem succProbability_kilianCoupledExtractFailGame_le
+    {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianProver α}
+    (T : ℕ → ℕ) (num den n M : ℕ) {θ : ℝ}
+    (hden : 0 < den) (hθ0 : 0 ≤ θ) (hθ1 : θ ≤ 1)
+    (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
+      2 ^ V.coins cm.stmt ≤ M) :
+    (Game.succProbability (ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n)) : ℝ) ≤
+      ((num : ℝ) / den) ^ n + (n : ℝ) * θ + (M : ℝ) * (1 - θ) ^ T n +
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+          (kilianExtractorBindingAdversary H V P T) n)) : ℝ) := by
+  classical
+  have hden0 : (den : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hden.ne'
+  let errConst : ℝ≥0∞ := ((num : ℝ≥0∞) / den) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ +
+    (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n)
+  let B k (cm : KilianCommitment α) := {runs | merkleBreaksBinding H (fun _ l => l.length == 1)
+    n k (kilianRunsBindingOutput H V k cm.stmt cm.root runs) = true}
+  let col (cm : KilianCommitment α) := ProbComp.eval (kilianCollectRuns V P T n cm)
+  suffices hENN : ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true ≤ errConst +
+      ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (kilianExtractorBindingAdversary H V P T) n) true by
+    have h1θ : 0 ≤ (1 - θ) ^ T n := pow_nonneg (sub_nonneg.mpr hθ1) _
+    dsimp only [errConst] at hENN
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
+    ennreal_to_real using hENN
+  calc ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true
+      = _ := eval_kilianCoupledExtractFailGame_true H V P T num den n
+    _ ≤ ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
+          (errConst + (col cm).toOuterMeasure (B k cm)) :=
+        Probability.PMF.tsum_mul_mono_support _ fun k hk =>
+          Probability.PMF.tsum_mul_mono_support _ fun cm hcm => ?_
+    _ = _ := by
+        simp only [col, B, merkleBindingGame, kilianExtractorBindingAdversary,
+          ← Probability.PMF.map_apply_eq_toOuterMeasure, PMF.map, Function.comp_def, pmf_norm,
+          PMF.bind_apply, mul_add, tsum_add, Probability.PMF.tsum_mul_const]
+  let good := kilianGoodCoins H V P n k cm θ
+  by_cases hcase : den * good.length ≤ num * 2 ^ V.coins cm.stmt
+  · refine ((mul_le_mul_of_nonneg_left (Probability.PMF.toOuterMeasure_le_one _ _) zero_le).trans_eq
+      (mul_one _)).trans (((kilianSingleRun_bound_of_threshold H V P n k cm hθ0).trans
+        (add_le_add (pow_le_pow_left ?_ n) le_rfl)).trans (le_self_add.trans le_self_add))
+    ennreal_to_real
+    rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
+    exact_mod_cast hcase
+  · refine ((mul_le_mul_of_nonneg_right (Probability.PMF.toOuterMeasure_le_one _ _)
+        zero_le).trans_eq (one_mul _)).trans
+      ((MeasureTheory.measure_mono (t := _ ∪ B k cm) fun runs hnotE => ?_).trans
+      ((MeasureTheory.measure_union_le _ _).trans <| add_le_add
+        ((kilianCollectRuns_cover_failure_le H V P T n M k cm hθ0 hθ1
+          (hM k (BitString.length_of_mem_support_uniformList (by simpa using hk)) cm hcm)).trans
+          le_add_self) le_rfl))
+    rcases accepts_kilianExtractTableFromRuns_or_breaksBinding (H := H) (V := V) (n := n)
+        (k := k) (x := cm.stmt) (root := cm.root) (runs := runs) with hbrk | hcons
+    · exact Or.inr hbrk
+    · refine Or.inl fun hcov => hnotE <| (lt_of_not_ge hcase).trans_le
+        (Nat.mul_le_mul_left den <| (List.countP_eq_length_filter ..).symm.trans_le
+          ((List.countP_mono_left fun ρ₀ hρ₀ hpred => ?_).trans_eq (BitString.countP_enumList _ _)))
+      obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ := hcov ρ₀ (List.mem_filter.mpr ⟨hρ₀, hpred⟩)
+      exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀)
+
+/-- Marginal decomposition of `kilianAcceptGame` through `kilianCoupledExtractFailGame` and
+`kilianExtractionFracGame`: accepting on `(k, cm)` occurs either when extraction fails on that
+same `(k, cm)` or when extraction succeeds. -/
+theorem succProbability_kilianAcceptGame_le_coupled_add
+    (H : List Bool → List Bool → List Bool) (V : PCPVerifier α) (P : KilianProver α)
+    (T : ℕ → ℕ) (num den n : ℕ) :
+    Game.succProbability (ProbComp.eval (kilianAcceptGame H V P n)) ≤
+      Game.succProbability (ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n)) +
+        Game.succProbability (ProbComp.eval (kilianExtractionFracGame H V P T num den n)) := by
+  classical
+  let A k (cm : KilianCommitment α) :=
+    {run : KilianChallengeRun |
+      kilianVerify H V k cm.stmt cm.root run.challenges run.response = true}
+  let E k (cm : KilianCommitment α) := {runs | num * 2 ^ V.coins cm.stmt < den *
+    V.acceptCount cm.stmt
+      (V.proofOfTable cm.stmt (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))}
+  let col (cm : KilianCommitment α) := ProbComp.eval (kilianCollectRuns V P T n cm)
+  have hENN : ProbComp.eval (kilianAcceptGame H V P n) true ≤
+      ProbComp.eval (kilianCoupledExtractFailGame H V P T num den n) true +
+        ProbComp.eval (kilianExtractionFracGame H V P T num den n) true := by
+    calc ProbComp.eval (kilianAcceptGame H V P n) true
+        = ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
+            (ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure (A k cm) := by
+          simp [kilianAcceptGame, kilianSingleRun, A, ← Probability.PMF.map_apply_eq_toOuterMeasure,
+            PMF.map, Function.comp_def, pmf_norm, PMF.bind_apply]
+      _ ≤ ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
+            ((ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure (A k cm) *
+              (col cm).toOuterMeasure (E k cm)ᶜ + (col cm).toOuterMeasure (E k cm)) := by
+          refine tsum_le_tsum fun k => mul_le_mul_of_nonneg_left
+            (tsum_le_tsum fun cm => mul_le_mul_of_nonneg_left ?_ zero_le) zero_le
+          have h1 : (col cm).toOuterMeasure (E k cm)ᶜ + (col cm).toOuterMeasure (E k cm) = 1 := by
+            rw [add_comm, Probability.PMF.toOuterMeasure_add_compl_ennreal]
+          calc (ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure (A k cm)
+              = (ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure (A k cm) *
+                  ((col cm).toOuterMeasure (E k cm)ᶜ + (col cm).toOuterMeasure (E k cm)) := by
+                rw [h1, mul_one]
+            _ ≤ _ := by
+                rw [mul_add]
+                exact add_le_add le_rfl
+                  ((mul_le_mul_of_nonneg_right (Probability.PMF.toOuterMeasure_le_one _ _)
+                    zero_le).trans_eq (one_mul _))
+      _ = _ := by
+          simp only [mul_add, tsum_add]
+          rw [eval_kilianCoupledExtractFailGame_true]
+          congr 1
+          simp only [kilianExtractionFracGame, kilianTableExtractor, col, E,
+            ← Probability.PMF.map_decide_apply_true, PMF.map, Function.comp_def, pmf_norm,
+            PMF.bind_apply]
+  simpa only [Game.succProbability, ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
+      (PMF.apply_ne_top _ _)] using
+    ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) hENN
+
+/-- Uncoupled marginal corollary of `succProbability_kilianCoupledExtractFailGame_le` and
+`succProbability_kilianAcceptGame_le_coupled_add`: bounds `kilianAcceptGame` by
+`(num / den) ^ n + n * θ + M * (1 - θ) ^ T n` plus the binding error of
+`kilianExtractorBindingAdversary` and `kilianExtractionFracGame` (with per-`(ρ₀, i)` attempt budget
+`T n`, totaling `2 ^ V.coins cm.stmt * n * T n` prover-answer calls per key). For adaptive
+mixed-statement provers, use `succProbability_kilianCoupledExtractFailGame_le` directly. -/
 theorem succProbability_kilianAcceptGame_le_extracted
     {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianProver α}
     (T : ℕ → ℕ) (num den n M : ℕ) {θ : ℝ}
@@ -678,63 +884,12 @@ theorem succProbability_kilianAcceptGame_le_extracted
         (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
           (kilianExtractorBindingAdversary H V P T) n) true).toReal +
         (ProbComp.eval (kilianExtractionFracGame H V P T num den n) true).toReal := by
-  classical
-  have hden0 : (den : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hden.ne'
-  let errConst : ℝ≥0∞ := ((num : ℝ≥0∞) / den) ^ n + (n : ℝ≥0∞) * ENNReal.ofReal θ +
-    (M : ℝ≥0∞) * ENNReal.ofReal ((1 - θ) ^ T n)
-  let B k (cm : KilianCommitment α) := {runs | merkleBreaksBinding H (fun _ l => l.length == 1)
-    n k (kilianRunsBindingOutput H V k cm.stmt cm.root runs) = true}
-  let E k (cm : KilianCommitment α) := {runs | num * 2 ^ V.coins cm.stmt < den *
-    V.acceptCount cm.stmt
-      (V.proofOfTable cm.stmt (kilianExtractTableFromRuns H V k cm.stmt cm.root runs))}
-  let col (cm : KilianCommitment α) := ProbComp.eval (kilianCollectRuns V P T n cm)
-  suffices hENN : ProbComp.eval (kilianAcceptGame H V P n) true ≤ errConst +
-      ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
-        (kilianExtractorBindingAdversary H V P T) n) true +
-      ProbComp.eval (kilianExtractionFracGame H V P T num den n) true by
-    have h1θ : 0 ≤ (1 - θ) ^ T n := pow_nonneg (sub_nonneg.mpr hθ1) _
-    dsimp only [errConst] at hENN
-    ennreal_to_real using hENN
-  calc ProbComp.eval (kilianAcceptGame H V P n) true
-      = ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
-          (ProbComp.eval (kilianSingleRun V P n cm)).toOuterMeasure
-            {run | kilianVerify H V k cm.stmt cm.root run.challenges run.response = true} := by
-        simp [kilianAcceptGame, kilianSingleRun, ← Probability.PMF.map_apply_eq_toOuterMeasure,
-          PMF.map, Function.comp_def, pmf_norm, PMF.bind_apply]
-    _ ≤ ∑' k, ProbComp.eval (BitString.sampleList n) k * ∑' cm, ProbComp.eval (P.commit n k) cm *
-          (errConst + (col cm).toOuterMeasure (B k cm) + (col cm).toOuterMeasure (E k cm)) :=
-        Probability.PMF.tsum_mul_mono_support _ fun k hk =>
-          Probability.PMF.tsum_mul_mono_support _ fun cm hcm => ?_
-    _ = _ := by
-        simp only [col, B, E, merkleBindingGame, kilianExtractorBindingAdversary,
-          kilianExtractionFracGame, kilianTableExtractor, ← Probability.PMF.map_decide_apply_true,
-          Bool.decide_eq_true, PMF.map, Function.comp_def, pmf_norm, PMF.bind_apply, mul_add,
-          tsum_add, Probability.PMF.tsum_mul_const, add_assoc]
-  let good := kilianGoodCoins H V P n k cm θ
-  by_cases hcase : den * good.length ≤ num * 2 ^ V.coins cm.stmt
-  · refine ((kilianSingleRun_bound_of_threshold H V P n k cm hθ0).trans
-      (add_le_add (pow_le_pow_left ?_ n) le_rfl)).trans
-      (le_self_add.trans (le_self_add.trans le_self_add))
-    ennreal_to_real
-    rw [div_le_div_iff₀ (by positivity) (by positivity), mul_comm _ (den : ℝ)]
-    exact_mod_cast hcase
-  · refine ((Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
-        (by simp [PMF.toOuterMeasure_apply] : (1 : ℝ≥0∞) = (col cm).toOuterMeasure Set.univ)).trans
-      ((MeasureTheory.measure_mono (t := (_ ∪ B k cm) ∪ E k cm) fun runs _ => ?_).trans
-      ((MeasureTheory.measure_union_le _ _).trans <| add_le_add
-        ((MeasureTheory.measure_union_le _ _).trans <| add_le_add
-          ((kilianCollectRuns_cover_failure_le H V P T n M k cm hθ0 hθ1
-            (hM k (BitString.length_of_mem_support_uniformList (by simpa using hk)) cm hcm)).trans
-            le_add_self) le_rfl) le_rfl))
-    rcases accepts_kilianExtractTableFromRuns_or_breaksBinding (H := H) (V := V) (n := n)
-        (k := k) (x := cm.stmt) (root := cm.root) (runs := runs) with hbrk | hcons
-    · exact Or.inl (Or.inr hbrk)
-    · refine or_iff_not_imp_left.mpr fun hno => (lt_of_not_ge hcase).trans_le
-        (Nat.mul_le_mul_left den <| (List.countP_eq_length_filter ..).symm.trans_le
-          ((List.countP_mono_left fun ρ₀ hρ₀ hpred => ?_).trans_eq (BitString.countP_enumList _ _)))
-      obtain ⟨run, hrun, hrunAcc, hρ₀in⟩ :=
-        not_not.mp (fun h => hno (Or.inl h)) ρ₀ (List.mem_filter.mpr ⟨hρ₀, hpred⟩)
-      exact hcons run hrun hrunAcc ρ₀ hρ₀in (BitString.mem_enumList.mp hρ₀)
+  have hsplit := NNReal.coe_le_coe.mpr
+    (succProbability_kilianAcceptGame_le_coupled_add H V P T num den n)
+  have hc := succProbability_kilianCoupledExtractFailGame_le (H := H) (V := V) (P := P)
+    T num den n M hden hθ0 hθ1 hM
+  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit hc
+  linarith
 
 end Bound
 
@@ -746,28 +901,30 @@ section Asymptotic
 collision-resistant `HashFamily` and `O(log |enc x|)`-coin PCP verifier `V` (a step toward
 [BarakGoldreich2001], Construction 3.4 and Lemma 3.5, uniform strict-PPT compact-table counterpart;
 locator not re-verified against primary PDF; full witness extraction and headline audit tracked in
-#643, #6060): for any prover `P : KilianProver α`, any strict rational acceptance threshold
-`num / den < 1`, and any polynomial inverse slack `(p n + 1)⁻¹`, there exists a polynomial-time
-attempt budget `T` such that `kilianTableExtractor H V P T` runs in uniform strict PPT and succeeds
-in extracting a compact PCP table passing `> (num / den) * 2 ^ V.coins ext.stmt` coins with
-probability at least `Pr[P accepts] - 1 / (p n + 1) - ν n` for negligible `ν`. No NP witness `w`
-is extracted. -/
+#643, #6060): for any strict rational acceptance threshold `num / den < 1` and any polynomial
+inverse slack `(p n + 1)⁻¹`, there exists one prover-independent polynomial-time per-`(ρ₀, i)`
+attempt schedule `T` such that for every uniform strict-PPT prover `P : KilianProver α`,
+`kilianTableExtractor H V P T` runs in uniform strict PPT and the coupled single-`(k, cm)`
+acceptance-without-extraction failure probability `kilianCoupledExtractFailGame H V P T num den n`
+is at most `(p n + 1)⁻¹ + ν n` for negligible `ν`. No NP witness `w` is extracted. -/
 theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List Bool}
-    {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ} {P : KilianProver α}
+    {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
     (hH : HashFamily H) (hV : V.PolyTime enc)
     (hcoins : ∀ a, V.coins a ≤ c * (Nat.log 2 (enc a).length + 1))
-    (hP : P.IsPPT enc) (p : ℕ → ℕ) (hp : ComputableInPolyTime p encUnary encUnary)
+    (p : ℕ → ℕ) (hp : ComputableInPolyTime p encUnary encUnary)
     {num den : ℕ} (hnum : num < den) :
     ∃ T : ℕ → ℕ,
       ComputableInPolyTime T encUnary encUnary ∧
-      IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) ∧
-      ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
-        ∀ n : ℕ,
-          Game.succProbability (ProbComp.eval (kilianAcceptGame H V P n)) ≤
-            Game.succProbability (ProbComp.eval (kilianExtractionFracGame H V P T num den n)) +
-              ((p n + 1 : ℕ) : ℝ≥0)⁻¹ + ν n := by
+      ∀ (P : KilianProver α), P.IsPPT enc →
+        IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) ∧
+        ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+          ∀ n : ℕ,
+            Game.succProbability (ProbComp.eval
+              (kilianCoupledExtractFailGame H V P T num den n)) ≤
+                ((p n + 1 : ℕ) : ℝ≥0)⁻¹ + ν n := by
   let T : ℕ → ℕ := fun n => n * ((p n + 1) * (n + 1))
   have hT : ComputableInPolyTime T encUnary encUnary := by fun_prop
+  refine ⟨T, hT, fun P hP => ?_⟩
   obtain ⟨c₁, d₁, hlen₁⟩ := hP.commit.on.length_le
   let M : ℕ → ℕ := fun n => (2 * (c₁ * (3 * n + 2) ^ d₁ + 1)) ^ c
   have hM : ∀ n k, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
@@ -787,14 +944,14 @@ theorem HashFamily.kilianTableExtraction {H : List Bool → List Bool → List B
     (div_lt_one (by exact_mod_cast hden)).mpr (by exact_mod_cast hnum)
   have hν₃ := (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
     (isPPT_kilianExtractorBindingAdversary hH.polyTime hH.length_eq hV hcoins hP hT)
-  refine ⟨T, hT, isPPT_kilianTableExtractor hH.polyTime hH.length_eq hV hcoins hP hT,
+  refine ⟨isPPT_kilianTableExtractor hH.polyTime hH.length_eq hV hcoins hP hT,
     fun n => ((num : ℝ≥0) / den) ^ n + (M n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n +
       Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
         (kilianExtractorBindingAdversary H V P T) n)),
     by negligible, fun n => ?_⟩
   let θ : ℝ := 1 / (((p n + 1) * (n + 1) : ℕ) : ℝ)
   have hθ1 : θ ≤ 1 := div_le_one_of_le₀ (by cast_nlinarith) (by positivity)
-  have hfin := succProbability_kilianAcceptGame_le_extracted (H := H) (V := V) (P := P)
+  have hfin := succProbability_kilianCoupledExtractFailGame_le (H := H) (V := V) (P := P)
     T num den n (M n) hden (by positivity) hθ1 (hM n)
   have hnθ : (n : ℝ) * θ ≤ ((p n + 1 : ℕ) : ℝ)⁻¹ := by
     rw [show θ = 1 / _ from rfl, mul_one_div, ← one_div,
@@ -828,12 +985,13 @@ theorem kilianExtract_mem_of_isPCP {enc : α ↪ List Bool} {r q : ℕ → ℕ} 
 /-- Rewinding compact PCP-table extraction step for arbitrary NP relations (full witness
 extraction and headline audit tracked in #643, #6060): under a collision-resistant `HashFamily`,
 every `R : NPRelation enc` admits a polynomial-time `O(log n)`-coin PCP verifier `V` and witness
-compiler `compile` (from the PCP completeness bridge) such that every uniform strict PPT prover's
-acceptance probability is upper-bounded by the `1 / 2`-coin table extraction probability up to
-arbitrary inverse-polynomial slack and negligible cryptographic error. No NP witness `w` is
-extracted constructively by `kilianTableExtractor`; the existential guarantee
-`∃ w, R.IsWitness ext.stmt w` is a non-constructive PCP-soundness consequence of
-`ext.stmt ∈ R.language` via `kilianExtract_mem_of_isPCP`. -/
+compiler `compile` (from the PCP completeness bridge) such that for any polynomial slack index `p`,
+one prover-independent polynomial-time per-`(ρ₀, i)` attempt schedule `T` bounds the coupled
+single-`(k, cm)` acceptance-without-extraction failure probability (`kilianCoupledExtractFailGame`)
+of every uniform strict-PPT prover by `(p n + 1)⁻¹ + ν n`. No NP witness `w` is extracted
+constructively by `kilianTableExtractor`; the existential guarantee `∃ w, R.IsWitness ext.stmt w`
+is a non-constructive PCP-soundness consequence of `ext.stmt ∈ R.language` via
+`kilianExtract_mem_of_isPCP`. -/
 theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool → List Bool}
     (hH : HashFamily H) (enc : α ↪ List Bool) (R : NPRelation enc) :
     ∃ (V : PCPVerifier α) (compile : α × List Bool → List Bool) (c d : ℕ),
@@ -845,21 +1003,21 @@ theorem HashFamily.kilianTableExtraction_npRelation {H : List Bool → List Bool
         1 * 2 ^ V.coins ext.stmt <
           2 * V.acceptCount ext.stmt (V.proofOfTable ext.stmt ext.table) →
         ∃ w, R.IsWitness ext.stmt w) ∧
-      ∀ (P : KilianProver α), P.IsPPT enc →
-        ∀ p : ℕ → ℕ, ComputableInPolyTime p encUnary encUnary →
-          ∃ T : ℕ → ℕ,
-            ComputableInPolyTime T encUnary encUnary ∧
+      ∀ p : ℕ → ℕ, ComputableInPolyTime p encUnary encUnary →
+        ∃ T : ℕ → ℕ,
+          ComputableInPolyTime T encUnary encUnary ∧
+          ∀ (P : KilianProver α), P.IsPPT enc →
             IsPPT (encKilianExtractedTable enc) (kilianTableExtractor H V P T) ∧
             ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
               ∀ n : ℕ,
-                Game.succProbability (ProbComp.eval (kilianAcceptGame H V P n)) ≤
-                  Game.succProbability (ProbComp.eval (kilianExtractionFracGame H V P T 1 2 n)) +
+                Game.succProbability (ProbComp.eval
+                  (kilianCoupledExtractFailGame H V P T 1 2 n)) ≤
                     ((p n + 1 : ℕ) : ℝ≥0)⁻¹ + ν n := by
   obtain ⟨V, compile, c, d, hV, hpcp, hcompile, hcomp⟩ := exists_pcpVerifier_of_npRelation enc R
   refine ⟨V, compile, c, d, hV, hpcp, hcompile, hcomp, fun ext hfrac => ?_, ?_⟩
   · exact (R.mem_language).mp (kilianExtract_mem_of_isPCP hpcp ext hfrac)
-  · intro P hP p hp
-    exact hH.kilianTableExtraction hV hpcp.coins_le hP p hp (by norm_num : 1 < 2)
+  · intro p hp
+    exact hH.kilianTableExtraction hV hpcp.coins_le p hp (by norm_num : 1 < 2)
 
 end Asymptotic
 

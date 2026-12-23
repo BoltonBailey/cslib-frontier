@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.Kilian.Knowledge
 public import CslibFrontier.Crypto.Computational.Kilian.Soundness
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Foundations.Data.Finset.Sampling
-import CslibFrontier.Languages.Probabilistic.Repeat
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Tactic.SuppCases
@@ -29,17 +27,21 @@ tightness witness `constLeafKilianProver` against `equivVerifier` (`Soundness`).
 
 ## Main definitions
 
-* `Cslib.Crypto.kilianRewindAttempts`, `Cslib.Crypto.kilianAmplifyRounds`: calibrated per-key
-  rewinding attempts and independent extraction amplification rounds.
+* `Cslib.Crypto.kilianRewindAttempts`, `Cslib.Crypto.kilianAmplifyRounds`: calibrated per-`(ρ₀, i)`
+  coin-and-slot rewinding repetition count (giving `2 ^ V.coins cm.stmt * n * kilianRewindAttempts`
+  total `P.answer` calls per key, at most `2 ^ mBits * n * kilianRewindAttempts p n κ mBits`) and
+  independent extraction amplification rounds.
 * `Cslib.Crypto.kilianExtractionFailGame`: failure event game for `kilianAmplifiedExtractionGame`.
 * `Cslib.Crypto.equivVerifier`, `Cslib.Crypto.constLeafKilianProver`: 1-coin PCP verifier with
   soundness error `1 / 2` and honest constant-leaf prover witnessing exact `(1 / 2) ^ n` soundness.
 
 ## Main results
 
-* `Cslib.Crypto.succProbability_kilianAcceptGame_le_calibrated`,
-  `Cslib.Crypto.succProbability_kilianRawAcceptGame_le_calibrated`: finite rewinding calibration
-  inequalities for structured and raw provers without `1 ≤ n` side conditions.
+* `Cslib.Crypto.succProbability_kilianCoupledExtractFailGame_le_calibrated`,
+  `Cslib.Crypto.succProbability_kilianRawCoupledExtractFailGame_le_calibrated`: finite calibrated
+  coupled single-`(k, cm)` rewinding extraction bounds (with uncoupled marginal corollaries
+  `succProbability_kilianAcceptGame_le_calibrated` and
+  `succProbability_kilianRawAcceptGame_le_calibrated`) without `1 ≤ n` side conditions.
 * `Cslib.Crypto.succWithin_kilianExtractionFailGame`: `Game.SuccWithin` bound pushing amplified
   extraction failure below `(1 / 2) ^ r n`.
 * `Cslib.Crypto.equivVerifier_sound`, `Cslib.Crypto.succProbability_kilianSoundnessGame_constLeaf`:
@@ -61,8 +63,13 @@ open scoped NNReal ENNReal
 
 /-! ### Calibrated finite rewinding and amplified extraction failure -/
 
-/-- Explicit rewinding repetition count per key reducing finite rewinding slack to `(p + 1)⁻¹` and
-tail-cut error to `2 ^ (-κ)` when `V.coins cm.stmt ≤ mBits`. -/
+/-- Explicit rewinding repetition count per `(ρ₀, i)` coin-and-slot pair reducing finite rewinding
+slack to `(p + 1)⁻¹` and tail-cut error to `2 ^ (-κ)` when `V.coins cm.stmt ≤ mBits`. Because
+`kilianCollectRuns` iterates over all `2 ^ V.coins cm.stmt` PCP coins `ρ₀` and all `n` challenge
+slots `i < n`, the total per-key `P.answer` call count is
+`2 ^ V.coins cm.stmt * n * kilianRewindAttempts p n κ mBits` (at most
+`2 ^ mBits * n * kilianRewindAttempts p n κ mBits`; see
+`length_of_mem_support_kilianCollectRuns`). -/
 @[expose] def kilianRewindAttempts (p n κ mBits : ℕ) : ℕ :=
   (n * (p + 1) + 1) * (κ + mBits)
 
@@ -71,25 +78,27 @@ extraction succeeds with probability at least `(q + 1)⁻¹`. -/
 @[expose] def kilianAmplifyRounds (q r : ℕ) : ℕ :=
   (q + 1) * r
 
-/-- **Calibrated finite rewinding bound (structured provers)**: setting `T = kilianRewindAttempts`
-with `V.coins cm.stmt ≤ mBits` bounds `kilianAcceptGame` by `((num : ℝ) / den) ^ n + (p + 1)⁻¹ +
-2 ^ (-κ)` plus the extractor's binding and fractional-extraction probabilities. -/
-theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
+/-- **Calibrated finite coupled rewinding bound (structured provers)**: setting per-`(ρ₀, i)`
+repetition count `T = kilianRewindAttempts p n κ mBits` (totaling
+`2 ^ V.coins cm.stmt * n * T ≤ 2 ^ mBits * n * T` `P.answer` calls per key) with
+`V.coins cm.stmt ≤ mBits` bounds the coupled single-`(k, cm)` failure game
+`kilianCoupledExtractFailGame` by `((num : ℝ) / den) ^ n + (p + 1)⁻¹ + 2 ^ (-κ)` plus
+the extractor's Merkle binding error. -/
+theorem succProbability_kilianCoupledExtractFailGame_le_calibrated {α : Type}
     {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianProver α}
     (p num den n κ mBits : ℕ) (hden : 0 < den)
     (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
       V.coins cm.stmt ≤ mBits) :
-    (ProbComp.eval (kilianAcceptGame H V P n) true).toReal ≤
+    (Game.succProbability (ProbComp.eval (kilianCoupledExtractFailGame H V P
+        (fun _ => kilianRewindAttempts p n κ mBits) num den n)) : ℝ) ≤
       ((num : ℝ) / den) ^ n + (p + 1 : ℝ)⁻¹ + (1 / 2 : ℝ) ^ κ +
-        (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
           (kilianExtractorBindingAdversary H V P (fun _ => kilianRewindAttempts p n κ mBits))
-          n) true).toReal +
-        (ProbComp.eval (kilianExtractionFracGame H V P (fun _ => kilianRewindAttempts p n κ mBits)
-          num den n) true).toReal := by
+          n)) : ℝ) := by
   let θ : ℝ := ((n * (p + 1) + 1 : ℕ) : ℝ)⁻¹
   have hθ0 : 0 ≤ θ := by positivity
   have hθ1 : θ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast (by omega : 1 ≤ n * (p + 1) + 1))
-  have hbase := succProbability_kilianAcceptGame_le_extracted
+  have hbase := succProbability_kilianCoupledExtractFailGame_le
     (H := H) (V := V) (P := P) (fun _ => kilianRewindAttempts p n κ mBits) num den n (2 ^ mBits)
     (θ := θ) hden hθ0 hθ1 fun k hk cm hcm => Nat.pow_le_pow_right (by decide) (hM k hk cm hcm)
   have hnθ : (n : ℝ) * θ ≤ (p + 1 : ℝ)⁻¹ := by
@@ -113,8 +122,59 @@ theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
           rw [mul_left_comm, mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ mBits) ≠ 0), mul_one]
   linarith
 
-/-- **Calibrated finite rewinding bound (raw provers)**: lifts
-`succProbability_kilianAcceptGame_le_calibrated` to `kilianRawAcceptGame`. -/
+/-- **Calibrated finite coupled rewinding bound (raw provers)**: lifts
+`succProbability_kilianCoupledExtractFailGame_le_calibrated` to `kilianRawCoupledExtractFailGame`
+(with per-`(ρ₀, i)` attempt count `kilianRewindAttempts p n κ mBits`, totaling at most
+`2 ^ mBits * n * kilianRewindAttempts p n κ mBits` `P.answer` calls per key). -/
+theorem succProbability_kilianRawCoupledExtractFailGame_le_calibrated {α : Type}
+    {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianRawProver α}
+    (p num den n κ mBits : ℕ) (hden : 0 < den)
+    (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
+      V.coins cm.stmt ≤ mBits) :
+    (Game.succProbability (ProbComp.eval (kilianRawCoupledExtractFailGame H V P
+        (fun _ => kilianRewindAttempts p n κ mBits) num den n)) : ℝ) ≤
+      ((num : ℝ) / den) ^ n + (p + 1 : ℝ)⁻¹ + (1 / 2 : ℝ) ^ κ +
+        (Game.succProbability (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+          (kilianExtractorBindingAdversary H V P.toKilianProver
+            (fun _ => kilianRewindAttempts p n κ mBits)) n)) : ℝ) := by
+  have hM' : ∀ k : List Bool, k.length = n →
+      ∀ cm ∈ (ProbComp.eval (P.toKilianProver.commit n k)).support, V.coins cm.stmt ≤ mBits := by
+    intro k hk cm hcm
+    supp_cases hcm [KilianRawProver.toKilianProver] with ⟨cm₀, hcm₀, rfl⟩
+    exact hM k hk cm₀ hcm₀
+  have hraw := NNReal.coe_le_coe.mpr (succProbability_kilianRawCoupledExtractFailGame_le H V P
+    (fun _ => kilianRewindAttempts p n κ mBits) num den n)
+  exact hraw.trans (succProbability_kilianCoupledExtractFailGame_le_calibrated
+    p num den n κ mBits hden hM')
+
+/-- Uncoupled marginal corollary of `succProbability_kilianCoupledExtractFailGame_le_calibrated`
+(structured provers): setting per-`(ρ₀, i)` repetition count `T = kilianRewindAttempts p n κ mBits`
+(at most `2 ^ mBits * n * kilianRewindAttempts p n κ mBits` `P.answer` calls per key) with
+`V.coins cm.stmt ≤ mBits` bounds `kilianAcceptGame` by `((num : ℝ) / den) ^ n + (p + 1)⁻¹ +
+2 ^ (-κ)` plus the extractor's binding and fractional-extraction probabilities. -/
+theorem succProbability_kilianAcceptGame_le_calibrated {α : Type}
+    {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianProver α}
+    (p num den n κ mBits : ℕ) (hden : 0 < den)
+    (hM : ∀ k : List Bool, k.length = n → ∀ cm ∈ (ProbComp.eval (P.commit n k)).support,
+      V.coins cm.stmt ≤ mBits) :
+    (ProbComp.eval (kilianAcceptGame H V P n) true).toReal ≤
+      ((num : ℝ) / den) ^ n + (p + 1 : ℝ)⁻¹ + (1 / 2 : ℝ) ^ κ +
+        (ProbComp.eval (merkleBindingGame H (fun _ leaf => leaf.length == 1)
+          (kilianExtractorBindingAdversary H V P (fun _ => kilianRewindAttempts p n κ mBits))
+          n) true).toReal +
+        (ProbComp.eval (kilianExtractionFracGame H V P (fun _ => kilianRewindAttempts p n κ mBits)
+          num den n) true).toReal := by
+  have hsplit := NNReal.coe_le_coe.mpr (succProbability_kilianAcceptGame_le_coupled_add H V P
+    (fun _ => kilianRewindAttempts p n κ mBits) num den n)
+  have hc := succProbability_kilianCoupledExtractFailGame_le_calibrated
+    (H := H) (V := V) (P := P) p num den n κ mBits hden hM
+  simp only [Game.succProbability, NNReal.coe_add, ENNReal.coe_toNNReal_eq_toReal] at hsplit hc
+  linarith
+
+/-- Uncoupled marginal corollary of `succProbability_kilianAcceptGame_le_calibrated` (raw provers):
+lifts the uncoupled calibrated bound to `kilianRawAcceptGame` (using per-`(ρ₀, i)` attempt count
+`kilianRewindAttempts p n κ mBits`, at most `2 ^ mBits * n * kilianRewindAttempts p n κ mBits`
+`P.answer` calls per key). -/
 theorem succProbability_kilianRawAcceptGame_le_calibrated {α : Type}
     {H : List Bool → List Bool → List Bool} {V : PCPVerifier α} {P : KilianRawProver α}
     (p num den n κ mBits : ℕ) (hden : 0 < den)
