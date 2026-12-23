@@ -364,17 +364,19 @@ theorem toWordKeySchedule_length_le (suite : HPKESuiteParams) (mode : HPKEMode)
 
 /-! ### 3. Concrete finite non-vacuity witnesses (`ZMod 7` and strict oracle-PPT adversary) -/
 
-private def toyKDF : HPKEKDF where
-  nH := 2
+private def toyKDF : KDF.ByteKDF where
+  digestLen := 2
   extract salt ikm :=
     let s := salt.foldl (fun a b => (a + b.val) % 256) 0
     let k := ikm.foldl (fun a b => (a + 3 * b.val) % 256) 1
     [⟨s % 256, Nat.mod_lt _ (by decide)⟩, ⟨k % 256, Nat.mod_lt _ (by decide)⟩]
   extract_length _ _ := rfl
   expand prk info L :=
-    (List.range L).map fun i =>
-      ⟨(prk.length + info.length + i) % 256, Nat.mod_lt _ (by decide)⟩
-  expand_length _ _ _ := by simp
+    if L ≤ 255 * 2 then
+      some ((List.range L).map fun i =>
+        ⟨(prk.length + info.length + i) % 256, Nat.mod_lt _ (by decide)⟩)
+    else none
+  expand_length _ _ L := by split_ifs <;> simp
 
 private def toyDHKEM : DHKEMParams 7 (ZMod 7) where
   kemId := 1
@@ -382,6 +384,7 @@ private def toyDHKEM : DHKEMParams 7 (ZMod 7) where
   kdf := toyKDF
   nSecret := 2
   nSecret_lt := by decide
+  nSecret_le := by decide
   g := 1
   encode x := [⟨x.val, lt_trans (ZMod.val_lt x) (by decide)⟩]
   decode
@@ -406,10 +409,13 @@ private def toySuite : HPKESuiteParams where
   aeadId_lt := by decide
   kdf := toyKDF
   nH_lt := by decide
+  nH_le := by decide
   nK := 2
   nK_lt := by decide
+  nK_le := by decide
   nN := 2
   nN_lt := by decide
+  nN_le := by decide
   aead := toyAEAD
 
 private theorem toySuite_toWordAEAD_ptLen (k ct aad n m : List Bool)

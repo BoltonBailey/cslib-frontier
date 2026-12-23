@@ -81,23 +81,23 @@ theorem rfc8613_c1_info_commonIV :
 theorem rfc8613_c1_senderKey :
     groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt [] none 10
         16 =
-      [0xf0, 0x91, 0x0e, 0xd7, 0x29, 0x5e, 0x6a, 0xd4,
-       0xb5, 0x4f, 0xc7, 0x93, 0x15, 0x43, 0x02, 0xff] := by
+      some [0xf0, 0x91, 0x0e, 0xd7, 0x29, 0x5e, 0x6a, 0xd4,
+            0xb5, 0x4f, 0xc7, 0x93, 0x15, 0x43, 0x02, 0xff] := by
   decide +kernel
 
 /-- RFC 8613 Appendix C.1: exact HKDF-SHA-256 Recipient Key verified in the Lean kernel. -/
 theorem rfc8613_c1_recipientKey :
     groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt [0x01] none
         10 16 =
-      [0xff, 0xb1, 0x4e, 0x09, 0x3c, 0x94, 0xc9, 0xca,
-       0xc9, 0x47, 0x16, 0x48, 0xb4, 0xf9, 0x87, 0x10] := by
+      some [0xff, 0xb1, 0x4e, 0x09, 0x3c, 0x94, 0xc9, 0xca,
+            0xc9, 0x47, 0x16, 0x48, 0xb4, 0xf9, 0x87, 0x10] := by
   decide +kernel
 
 /-- RFC 8613 Appendix C.1: exact HKDF-SHA-256 Common IV verified in the Lean kernel. -/
 theorem rfc8613_c1_commonIV :
     groupOSCOREDeriveCommonIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt none 10 13 =
-      [0x46, 0x22, 0xd4, 0xdd, 0x6d, 0x94, 0x41, 0x68,
-       0xee, 0xfb, 0x54, 0x98, 0x7c] := by
+      some [0x46, 0x22, 0xd4, 0xdd, 0x6d, 0x94, 0x41, 0x68,
+            0xee, 0xfb, 0x54, 0x98, 0x7c] := by
   decide +kernel
 
 /-! ## 2. RFC 10021 Group OSCORE (`Gid`, Pairwise Mode, Nonce) Vectors (Kernel-Checked) -/
@@ -120,32 +120,31 @@ private def groupPairwiseKeyExpected : List Byte :=
 theorem rfc10021_group_commonIV :
     groupOSCOREDeriveCommonIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt
         (some groupGid) 10 13 =
-      groupCommonIVExpected := by
+      some groupCommonIVExpected := by
   decide +kernel
 
 /-- RFC 10021 Group OSCORE `Gid`-bound Group Mode `Sender Key` verified in the kernel. -/
 theorem rfc10021_group_senderKey :
     groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
         (some groupGid) 10 16 =
-      groupSenderKeyExpected := by
+      some groupSenderKeyExpected := by
   decide +kernel
 
 /-- RFC 10021 Group OSCORE per-sender `Sender IV` and length invariant verified in the kernel. -/
 theorem rfc10021_group_senderIV :
     groupOSCOREDeriveSenderIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
         (some groupGid) 10 13 =
-      [0x70, 0xb6, 0xb0, 0xf1, 0xe5, 0xe2, 0xa5, 0xd1, 0x30, 0xb7, 0x01, 0xef, 0x00] ∧
+      some [0x70, 0xb6, 0xb0, 0xf1, 0xe5, 0xe2, 0xa5, 0xd1, 0x30, 0xb7, 0x01, 0xef, 0x00] ∧
     (groupOSCOREDeriveSenderIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
-        (some groupGid) 10 13).length = 13 :=
+        (some groupGid) 10 13).map List.length = some 13 :=
   ⟨by decide +kernel,
-   length_groupOSCOREDeriveSenderIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt
-     groupSid (some groupGid) 10 13⟩
+   by rw [length_groupOSCOREDeriveSenderIV]; decide⟩
 
 /-- RFC 10021 Group OSCORE Pairwise Mode key (`"Pairwise Key"`) verified in the kernel. -/
 theorem rfc10021_group_pairwiseKey :
     groupOSCOREDerivePairwiseKey edhocSuiteSHA256 groupSenderKeyExpected [0xa1] [0xb2]
         [0xde, 0xad, 0xbe, 0xef] groupSid (some groupGid) 10 16 =
-      groupPairwiseKeyExpected := by
+      some groupPairwiseKeyExpected := by
   decide +kernel
 
 /-- RFC 10021 AEAD nonce `Common IV ⊕ (S ∥ pad ∥ Sender ID ∥ pad₅(PIV))` verified in the kernel. -/
@@ -160,9 +159,11 @@ theorem rfc10021_negative_separation :
     groupSenderKeyExpected ≠ groupPairwiseKeyExpected ∧
     groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
         (some [0x15]) 10 16 ≠
-      groupSenderKeyExpected ∧
+      some groupSenderKeyExpected ∧
     groupOSCORENonce groupCommonIVExpected [] 7 ≠
-      groupOSCORENonce groupCommonIVExpected [0x00] 7 := by
+      groupOSCORENonce groupCommonIVExpected [0x00] 7 ∧
+    groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
+      (some groupGid) 10 (255 * 32 + 1) = none := by
   decide +kernel
 
 /-! ## 3. RFC 9528 EDHOC SIGMA-I & `AuthKEM-EDHOC` Key Schedule Vectors (Kernel-Checked) -/
@@ -183,12 +184,24 @@ private def edhocBaseInputs (ikm3 ikm4 : Option (List Byte)) : EDHOCByteInputs w
   ikm4e3m := ikm4
   plaintext3 := [0x30, 0x31, 0x32, 0x33]
 
-private def edhocSigmaSchedule : EDHOCByteSchedule :=
+private def edhocSigmaSchedule? : Option EDHOCByteSchedule :=
   deriveEDHOCByteSchedule edhocSuiteSHA256 (edhocBaseInputs none none)
 
-private def edhocAuthKEMSchedule : EDHOCByteSchedule :=
+private theorem edhocSigmaSchedule?_isSome : edhocSigmaSchedule?.isSome = true := by
+  decide +kernel
+
+private def edhocSigmaSchedule : EDHOCByteSchedule :=
+  edhocSigmaSchedule?.get edhocSigmaSchedule?_isSome
+
+private def edhocAuthKEMSchedule? : Option EDHOCByteSchedule :=
   deriveEDHOCByteSchedule edhocSuiteSHA256
     (edhocBaseInputs (some [0x55, 0x66, 0x77, 0x88]) (some [0x99, 0xaa, 0xbb, 0xcc]))
+
+private theorem edhocAuthKEMSchedule?_isSome : edhocAuthKEMSchedule?.isSome = true := by
+  decide +kernel
+
+private def edhocAuthKEMSchedule : EDHOCByteSchedule :=
+  edhocAuthKEMSchedule?.get edhocAuthKEMSchedule?_isSome
 
 /-- RFC 9528 EDHOC SIGMA-I: `TH_2`, `PRK_2e`, `KEYSTREAM_2`, `MAC_2`, and `CIPHERTEXT_2` verified
 in the Lean kernel. -/
@@ -221,12 +234,13 @@ theorem rfc9528_sigma_exporter_vector :
     edhocSigmaSchedule.oscoreMasterSalt =
       [0xd3, 0x9f, 0x10, 0x93, 0xe5, 0xe8, 0x09, 0x22] ∧
     (edhocByteScheduleToGroupOSCORE edhocSuiteSHA256 edhocSigmaSchedule groupGid
-        groupSid).commonIV =
-      [0x6c, 0x8c, 0x28, 0x32, 0x18, 0xc5, 0xc8, 0xa4, 0x5d, 0xd8, 0x61, 0xf1, 0xab] ∧
+        groupSid).map (·.commonIV) =
+      some [0x6c, 0x8c, 0x28, 0x32, 0x18, 0xc5, 0xc8, 0xa4, 0x5d, 0xd8, 0x61, 0xf1, 0xab] ∧
     (edhocByteScheduleToGroupOSCORE edhocSuiteSHA256 edhocSigmaSchedule groupGid
-        groupSid).senderKey =
-      [0xce, 0xfc, 0xd1, 0x3e, 0x24, 0x61, 0xc0, 0x49,
-       0x15, 0x58, 0x87, 0xbe, 0xb7, 0xdf, 0x4b, 0x74] := by
+        groupSid).map (·.senderKey) =
+      some [0xce, 0xfc, 0xd1, 0x3e, 0x24, 0x61, 0xc0, 0x49,
+            0x15, 0x58, 0x87, 0xbe, 0xb7, 0xdf, 0x4b, 0x74] ∧
+    edhocExporter edhocSuiteSHA256 edhocSigmaSchedule.prkExporter 0 [] (255 * 32 + 1) = none := by
   decide +kernel
 
 /-- `AuthKEM-EDHOC` byte schedule (`ikm3e2m = some _`, `ikm4e3m = some _`): `PRK_3e2m`, `PRK_4e3m`,
@@ -248,22 +262,24 @@ theorem authkem_edhoc_exporter_vector :
     edhocAuthKEMSchedule.oscoreMasterSalt =
       [0x32, 0x3b, 0x92, 0x4e, 0x25, 0x4a, 0x83, 0x85] ∧
     (edhocByteScheduleToGroupOSCORE edhocSuiteSHA256 edhocAuthKEMSchedule groupGid
-        groupSid).senderKey =
-      [0xa0, 0x05, 0xea, 0xac, 0x61, 0xd1, 0xed, 0xf4,
-       0xf5, 0x7f, 0x62, 0x70, 0xd9, 0xb8, 0x46, 0x22] := by
+        groupSid).map (·.senderKey) =
+      some [0xa0, 0x05, 0xea, 0xac, 0x61, 0xd1, 0xed, 0xf4,
+            0xf5, 0x7f, 0x62, 0x70, 0xd9, 0xb8, 0x46, 0x22] := by
   decide +kernel
 
 /-- Negative tamper checks: modifying `EAD_2` or `ID_CRED_R` changes `MAC_2`, and XOR-unmasking
 `CIPHERTEXT_2` recovers `PLAINTEXT_2`. -/
 theorem rfc9528_tamper_and_unmask :
     (deriveEDHOCByteSchedule edhocSuiteSHA256
-      { edhocBaseInputs none none with ead2 := some [0x0a] }).mac2 ≠ edhocSigmaSchedule.mac2 ∧
+      { edhocBaseInputs none none with ead2 := some [0x0a] }).map (·.mac2) ≠
+      some edhocSigmaSchedule.mac2 ∧
     (deriveEDHOCByteSchedule edhocSuiteSHA256
-      { edhocBaseInputs none none with idCredR := [0x07] }).mac2 ≠ edhocSigmaSchedule.mac2 ∧
+      { edhocBaseInputs none none with idCredR := [0x07] }).map (·.mac2) ≠
+      some edhocSigmaSchedule.mac2 ∧
     xorBytes edhocSigmaSchedule.ciphertext2 edhocSigmaSchedule.keystream2 =
       (edhocBaseInputs none none).plaintext2 := by
   refine ⟨by decide +kernel, by decide +kernel,
-    edhocByteSchedule_unmask_ciphertext2 edhocSuiteSHA256 _⟩
+    edhocByteSchedule_unmask_ciphertext2 (Option.some_get edhocSigmaSchedule?_isSome).symm⟩
 
 /-! ## 4. Defensive Missing-Check Counterexample Witnesses -/
 
@@ -326,11 +342,12 @@ example :
         ((streamXORCipher (fun (_ : List Byte) (n : List Byte) => n)).encrypt k m₂ ad₂ n) =
         xorBytes m₁ m₂) ∧
     (let ks : List Byte → List Byte → List Byte := fun k _ => k
-     let key := groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt
-       groupSid (some groupGid) 10 16
-     let commonIV := groupOSCOREDeriveCommonIV edhocSuiteSHA256 rfc8613MasterSecret
-       rfc8613MasterSalt (some groupGid) 10 13
-     ∃ nonce, groupOSCORENonce commonIV groupSid 0x14 = some nonce ∧
+     ∃ commonIV key nonce,
+       groupOSCOREDeriveCommonIV edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt
+         (some groupGid) 10 13 = some commonIV ∧
+       groupOSCOREDeriveSenderKey edhocSuiteSHA256 rfc8613MasterSecret rfc8613MasterSalt groupSid
+         (some groupGid) 10 16 = some key ∧
+       groupOSCORENonce commonIV groupSid 0x14 = some nonce ∧
        xorBytes ((streamXORCipher ks).encrypt key [0x01, 0x02] [] nonce)
          ((streamXORCipher ks).encrypt key [0x03, 0x04] [] nonce) =
          xorBytes [0x01, 0x02] [0x03, 0x04]) ∧
@@ -353,7 +370,9 @@ example :
   · exact brokenGroupOSCORE_noModeSeparation_collision edhocSuiteSHA256 (fun k _ => k)
       rfc8613MasterSecret rfc8613MasterSalt groupGid groupSid 10 16 13 0x14
       [0x01, 0x02] [0x03, 0x04] [] [] (by decide) (by decide) (by decide) (by decide)
-      (fun _ _ => by simp)
+      (by decide) (by decide) (fun _ _ _ _ hKey _ => by
+        have hlen := KDF.ByteKDF.length_of_expand_eq_some hKey
+        simp [hlen])
   · exact brokenGroupOSCORE_crossMode_cpa_advantage_eq_one ($ᵗ Bool)
       (fun b _ => [if b then 1 else 0]) () [0xaa] [0x00] [0x01] [] [] rfl rfl (by decide)
       (fun _ _ => by simp)

@@ -32,8 +32,9 @@ locator not verified), big-endian `I2OSP` ([RFC8017]), and deterministic nonce-b
      and cross-mode separation theorems (`ohttpRequestInfo_injective`,
      `chunkedRequestInfo_injective`, `ohttpRequestInfo_ne_chunkedRequestInfo`).
 3. **HPKE context export (`hpkeContextExport`):**
-   `LabeledExpand(exporter_secret, "sec", exporter_context, L)` (RFC 9180 Section 5.3,
-   locator not verified), parameterized over any `HPKE.HPKEKDF` (such as RFC 5869 `HKDF-SHA256`).
+   `LabeledExpand(exporter_secret, "sec", exporter_context, L)` (RFC 9180 Section 5.3),
+   parameterized over any `KDF.ByteKDF` (e.g. RFC 5869 `HKDF-SHA256` with
+   `maxExpandLen = 255 * Nh`, or another KDF's own RFC 9180 §5.3 bound).
 4. **RFC 9458 Sections 4.3–4.4 request and response encapsulation/decapsulation:**
    `encapsulateRequest`, `decapsulateRequest`, `deriveResponseKeys` (`salt = enc || response_nonce`,
    `HKDF-Extract(salt, secret)`, `HKDF-Expand(prk, "key", Nk)`, `HKDF-Expand(prk, "nonce", Nn)`),
@@ -316,17 +317,18 @@ theorem responseKeyLabel_ne_responseNonceLabel :
 
 /-! ### 2. RFC 9180 Context.Export -/
 
-/-- RFC 9180 Section 5.3 (locator not verified) `Context.Export(exporter_context, L)`:
+/-- RFC 9180 Section 5.3 `Context.Export(exporter_context, L)`:
 computes `LabeledExpand(ctx.exporterSecret, "sec", exporterContext, L)`, returning `none` when
-`65536 ≤ L`. -/
+`65536 ≤ L` or `suite.kdf.maxExpandLen < L` (`255 * suite.kdf.digestLen` for HKDF suites). -/
 @[expose] def hpkeContextExport (suite : HPKESuiteParams) (ctx : HPKEContext)
     (exporterContext : List Byte) (L : ℕ) : Option (List Byte) :=
   labeledExpand suite.kdf suite.suiteId ctx.exporterSecret hpkeExportLabel exporterContext L
 
-/-- `hpkeContextExport` succeeds if and only if `L < 65536`. -/
+/-- `hpkeContextExport` succeeds if and only if `L < 65536` and `L ≤ suite.kdf.maxExpandLen`. -/
 @[simp, scoped grind =] theorem hpkeContextExport_isSome_iff {suite : HPKESuiteParams}
     {ctx : HPKEContext} {exporterContext : List Byte} {L : ℕ} :
-    (hpkeContextExport suite ctx exporterContext L).isSome ↔ L < 65536 :=
+    (hpkeContextExport suite ctx exporterContext L).isSome ↔
+      L < 65536 ∧ L ≤ suite.kdf.maxExpandLen :=
   labeledExpand_isSome_iff
 
 /-- Every successful output of `hpkeContextExport` has exact length `L`. -/
@@ -388,6 +390,12 @@ theorem responseSecretLen_lt (suite : HPKESuiteParams) :
 
 scoped grind_pattern responseSecretLen_lt => responseSecretLen suite
 
+/-- `responseSecretLen suite ≤ suite.kdf.maxExpandLen`, derived from `suite.nK_le` and
+`suite.nN_le`. -/
+theorem responseSecretLen_le (suite : HPKESuiteParams) :
+    responseSecretLen suite ≤ suite.kdf.maxExpandLen :=
+  max_le suite.nK_le suite.nN_le
+
 /-- RFC 9458 Section 4.4 (locator not verified) response HKDF salt `concat(enc, response_nonce)`. -/
 @[expose] def responseSalt (enc responseNonce : List Byte) : List Byte :=
   enc ++ responseNonce
@@ -416,8 +424,8 @@ label (`ohttpResponseLabel` for standard OHTTP, `chunkedResponseLabel` for Chunk
   if responseNonce.length == responseSecretLen suite then do
     let secret ← hpkeContextExport suite ctx exportLabel (responseSecretLen suite)
     let prk := suite.kdf.extract (responseSalt enc responseNonce) secret
-    let aeadKey := suite.kdf.expand prk responseKeyLabel suite.nK
-    let aeadNonce := suite.kdf.expand prk responseNonceLabel suite.nN
+    let aeadKey ← suite.kdf.expand prk responseKeyLabel suite.nK
+    let aeadNonce ← suite.kdf.expand prk responseNonceLabel suite.nN
     return ⟨aeadKey, aeadNonce⟩
   else
     none
@@ -439,8 +447,14 @@ label (`ohttpResponseLabel` for standard OHTTP, `chunkedResponseLabel` for Chunk
   · simp only [hlen, beq_self_eq_true, ↓reduceIte, Option.bind_eq_bind, Option.pure_def]
     obtain ⟨sec, hsec⟩ := Option.isSome_iff_exists.mp
       ((hpkeContextExport_isSome_iff (suite := suite) (ctx := ctx)
-        (exporterContext := exportLabel)).mpr (responseSecretLen_lt suite))
-    simp [hsec]
+        (exporterContext := exportLabel)).mpr
+        ⟨responseSecretLen_lt suite, responseSecretLen_le suite⟩)
+    let prk := suite.kdf.extract (responseSalt enc responseNonce) sec
+    obtain ⟨ak, hak⟩ := Option.isSome_iff_exists.mp
+      ((suite.kdf.expand_isSome_iff prk responseKeyLabel suite.nK).mpr suite.nK_le)
+    obtain ⟨an, han⟩ := Option.isSome_iff_exists.mp
+      ((suite.kdf.expand_isSome_iff prk responseNonceLabel suite.nN).mpr suite.nN_le)
+    simp [hsec, prk, hak, han]
   · simp [beq_eq_false_iff_ne.mpr hlen, hlen]
 
 /-- Every successful `deriveResponseKeys` output has `aeadKey.length = Nk` and
@@ -452,8 +466,8 @@ theorem deriveResponseKeys_lengths {suite : HPKESuiteParams} {ctx : HPKEContext}
   simp only [deriveResponseKeys, Option.bind_eq_bind, Option.pure_def] at h
   split at h
   · simp only [Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨_, _, rfl⟩ := h
-    exact ⟨suite.kdf.expand_length _ _ _, suite.kdf.expand_length _ _ _⟩
+    obtain ⟨_, _, _, hak, _, han, rfl⟩ := h
+    exact ⟨KDF.ByteKDF.length_of_expand_eq_some hak, KDF.ByteKDF.length_of_expand_eq_some han⟩
   · cases h
 
 /-- RFC 9458 Section 4.3 (locator not verified) client request encapsulation:

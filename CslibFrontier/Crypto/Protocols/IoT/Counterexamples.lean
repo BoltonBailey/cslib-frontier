@@ -164,33 +164,37 @@ theorem streamXORCipher_nonceReuse_plaintext_xor_leak {K N : Type} (ks : K → N
 
 /-- **Defensive Counterexample 1c (omitted Group-vs-Pairwise mode separation):** if Pairwise Mode
 omits HKDF mode separation and reuses the Group Mode `Sender Key` with the same `groupOSCORENonce`,
-then for any valid `(ivLen, senderID, piv)` the constructed `groupOSCORENonce` exists and
-encrypting `mGroup` and `mPairwise` under that `(key, nonce)` deterministically leaks
-`xorBytes mGroup mPairwise`. -/
+then for any valid `(keyLen, ivLen, senderID, piv)` within the RFC 5869 expand bound, the derived
+`(commonIV, key, nonce)` exist and encrypting `mGroup` and `mPairwise` under that `(key, nonce)`
+deterministically leaks `xorBytes mGroup mPairwise`. -/
 theorem brokenGroupOSCORE_noModeSeparation_collision
     (suite : EDHOCHashKDF) (ks : List Byte → List Byte → List Byte)
     (masterSecret masterSalt gid senderID : List Byte) (algAead keyLen ivLen piv : ℕ)
     (mGroup mPairwise adGroup adPairwise : List Byte)
+    (hKeyBound : keyLen ≤ suite.maxExpandLen) (hIvBound : ivLen ≤ suite.maxExpandLen)
     (hIv : 7 ≤ ivLen) (hSid : senderID.length ≤ ivLen - 6) (hSid256 : senderID.length < 256)
     (hPiv : piv < 256 ^ 5)
-    (hLe : ∀ nonce,
-      groupOSCORENonce
-        (groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen)
-        senderID piv = some nonce →
-      mGroup.length ≤
-        (ks (groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid)
-          algAead keyLen) nonce).length) :
-    let commonIV :=
-      groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen
-    let key :=
-      groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid) algAead keyLen
-    ∃ nonce, groupOSCORENonce commonIV senderID piv = some nonce ∧
+    (hLe : ∀ commonIV key nonce,
+      groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen =
+        some commonIV →
+      groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid) algAead keyLen =
+        some key →
+      groupOSCORENonce commonIV senderID piv = some nonce →
+      mGroup.length ≤ (ks key nonce).length) :
+    ∃ commonIV key nonce,
+      groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen =
+        some commonIV ∧
+      groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID (some gid) algAead keyLen =
+        some key ∧
+      groupOSCORENonce commonIV senderID piv = some nonce ∧
       xorBytes ((streamXORCipher ks).encrypt key mGroup adGroup nonce)
         ((streamXORCipher ks).encrypt key mPairwise adPairwise nonce) =
         xorBytes mGroup mPairwise := by
-  dsimp only
-  set commonIV := groupOSCOREDeriveCommonIV suite masterSecret masterSalt (some gid) algAead ivLen
-  have hLenIV : commonIV.length = ivLen := length_groupOSCOREDeriveCommonIV ..
+  obtain ⟨commonIV, hCommonIV⟩ := Option.isSome_iff_exists.mp
+    ((suite.toByteKDF.expand_isSome_iff _ _ ivLen).mpr hIvBound)
+  obtain ⟨key, hKey⟩ := Option.isSome_iff_exists.mp
+    ((suite.toByteKDF.expand_isSome_iff _ _ keyLen).mpr hKeyBound)
+  have hLenIV : commonIV.length = ivLen := KDF.ByteKDF.length_of_expand_eq_some hCommonIV
   obtain ⟨pivBytes, hpiv⟩ :=
     Option.isSome_iff_exists.mp ((i2osp_isSome_iff (len := 5) (n := piv)).mpr hPiv)
   have hCond : 7 ≤ commonIV.length ∧ senderID.length ≤ commonIV.length - 6 ∧
@@ -202,10 +206,10 @@ theorem brokenGroupOSCORE_noModeSeparation_collision
     split_ifs
     rw [hpiv]
     rfl
-  refine ⟨xorBytes commonIV raw, ?_, ?_⟩
+  refine ⟨commonIV, key, xorBytes commonIV raw, hCommonIV, hKey, ?_, ?_⟩
   · simp only [groupOSCORENonce, hRaw, Option.map_some]
   · exact streamXORCipher_nonceReuse_plaintext_xor_leak ks _ _ mGroup mPairwise adGroup adPairwise
-      (hLe _ (by simp only [groupOSCORENonce, hRaw, Option.map_some]))
+      (hLe commonIV key _ hCommonIV hKey (by simp only [groupOSCORENonce, hRaw, Option.map_some]))
 
 /-- Cross-mode IND-CPA experiment without mode separation: sample a key `k ← sampleKey`, expose
 one Group Mode ciphertext encrypting `mGroup` at `nonce`, and challenge on Pairwise Mode

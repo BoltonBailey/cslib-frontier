@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
+public import CslibFrontier.Crypto.Primitives.KDF.ByteInterface
 public import CslibFrontier.Crypto.Protocols.IoT.CBOR
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.FinEnum
@@ -21,7 +22,10 @@ public import Mathlib.Data.FinEnum
 
 This module defines the single canonical specifications for:
 
-1. **Part A — Canonical byte-level RFC 9528 EDHOC key schedule and exporter (`@[expose]`):**
+1. **Part A — Canonical byte-level RFC 9528 SHA-2/HKDF key schedule and exporter (`@[expose]`):**
+   Scoped to **SHA-2/HKDF cipher suites and the single-expansion `EDHOC_KDF` path** in RFC 9528
+   Section 4.1.2; RFC 9528 SHAKE/KMAC suites and the optional Appendix G long-plaintext path
+   (`|PLAINTEXT_2| > 255 * HashLen`) are out of scope here.
    * `EDHOCLabel` (`0..10`, RFC 9528 Section 4.1.2, locator not verified): `KEYSTREAM_2`,
      `SALT_3e2m`, `MAC_2`, `K_3`, `IV_3`, `SALT_4e3m`, `MAC_3`, `PRK_out`, `K_4`, `IV_4`,
      `PRK_exporter`, with `edhocKDFInfo` formatting the deterministic CBOR sequence
@@ -29,10 +33,12 @@ This module defines the single canonical specifications for:
    * Transcript hash pipeline (`edhocTH2`, `edhocContext2`, `edhocTH3`, `edhocContext3`,
      `edhocTH4`) binding `message_1`, `G_Y`, `C_R`, `ID_CRED_R`, `CRED_R`, `EAD_2`, `ID_CRED_I`,
      `CRED_I`, and `EAD_3`.
-   * Full key schedule (`deriveEDHOCByteSchedule`) computing `PRK_2e`, `PRK_3e2m`, `PRK_4e3m`,
-     `MAC_2`, `K_3`, `IV_3`, `MAC_3`, `PRK_out`, `PRK_exporter`, and `EDHOC_Exporter` for OSCORE
-     Master Secret (`label = 0`) and Master Salt (`label = 1`), parameterized over `EDHOCHashKDF`
-     (instantiated with SHA-256 / HKDF-SHA-256 in `CslibFrontier.Crypto.Protocols.IoT.SHA256Suite`).
+   * Single-expansion SHA-2/HKDF key schedule (`deriveEDHOCByteSchedule`) computing `PRK_2e`,
+     `PRK_3e2m`, `PRK_4e3m`, `MAC_2`, `K_3`, `IV_3`, `MAC_3`, `PRK_out`, `PRK_exporter`, and
+     `EDHOC_Exporter` for OSCORE Master Secret (`label = 0`) and Master Salt (`label = 1`),
+     parameterized over `EDHOCHashKDF` (extending `Cslib.Crypto.KDF.ByteKDF` with transcript hash
+     `hash`, instantiated with SHA-256 / HKDF-SHA-256 in
+     `CslibFrontier.Crypto.Protocols.IoT.SHA256Suite`).
 2. **Part B — Typed RFC 9528 EDHOC SIGMA-I 3-message handshake (`EDHOCSigmaScheme`):**
    * Ephemeral Diffie–Hellman over an additive `ZMod q`-module `G`, XOR-masked `message_2`
      (`KEYSTREAM_2`), AEAD-protected `message_3` (`Cslib.Crypto.NonceCipher`), signature-based
@@ -53,8 +59,8 @@ This module defines the single canonical specifications for:
   `Cslib.Crypto.Protocols.IoT.edhocExporter`,
   `Cslib.Crypto.Protocols.IoT.edhocExportOSCOREMasterSecret`,
   `Cslib.Crypto.Protocols.IoT.edhocExportOSCOREMasterSalt`,
-  `Cslib.Crypto.Protocols.IoT.deriveEDHOCByteSchedule`: RFC 9528 byte-level KDF, transcript
-  hashes, key schedule, and OSCORE exporter.
+  `Cslib.Crypto.Protocols.IoT.deriveEDHOCByteSchedule`: RFC 9528 §4.1.2 SHA-2/HKDF single-expansion
+  byte-level KDF, transcript hashes, key schedule, and OSCORE exporter.
 * `Cslib.Crypto.Protocols.IoT.EDHOCSigmaScheme`, `Cslib.Crypto.Protocols.IoT.EDHOCMsg1`,
   `Cslib.Crypto.Protocols.IoT.EDHOCMsg2`, `Cslib.Crypto.Protocols.IoT.EDHOCMsg3`,
   `Cslib.Crypto.Protocols.IoT.EDHOCSession`, `Cslib.Crypto.Protocols.IoT.EDHOCSessionParams`:
@@ -77,7 +83,8 @@ This module defines the single canonical specifications for:
 ## References
 
 * G. Selander, J. Preuß Mattsson, and F. Palombini, *Ephemeral Diffie-Hellman Over COSE (EDHOC)*,
-  IETF RFC 9528, March 2024, Sections 4–5 and Appendix A.1 (locator not verified).
+  IETF RFC 9528, March 2024, Sections 4–5 and Appendix A.1 (SHAKE/KMAC suites and the optional
+  Appendix G long-plaintext path are out of scope).
 * G. Selander, J. Preuß Mattsson, M. Serafin, M. Tiloca, and M. Vučinić, *Traces of Ephemeral
   Diffie-Hellman Over COSE (EDHOC)*, IETF RFC 9529, March 2024 (locator not verified).
 * J. Preuß Mattsson et al., *KEM-based Authentication for EDHOC (AuthKEM-EDHOC)*, IETF LAKE WG
@@ -200,77 +207,83 @@ theorem edhocKDFInfo_injective {l₁ l₂ len₁ len₂ : ℕ} {c₁ c₂ out : 
   obtain ⟨rfl, _⟩ := cborUInt_append_inj hln₁ hln₂ h3'
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Byte-level hash and HKDF ciphersuite bundle for RFC 9528 EDHOC. -/
-structure EDHOCHashKDF where
-  /-- Hash digest length in bytes (`32` for SHA-256). -/
-  hashLen : ℕ
+/-- Byte-level transcript hash and HKDF ciphersuite bundle for RFC 9528 Section 4.1.2 (locator not
+verified) SHA-2/HKDF EDHOC suites, extending `Cslib.Crypto.KDF.ByteKDF` (`extract`, `expand`,
+`digestLen`, and `maxExpandLen`) with the transcript hash function `hash`. RFC 9528 SHAKE/KMAC
+suites are out of scope here. -/
+structure EDHOCHashKDF extends KDF.ByteKDF where
   /-- Cryptographic hash function `H`. -/
   hash : List Byte → List Byte
-  /-- `EDHOC_Extract(salt, ikm)`. -/
-  extract : List Byte → List Byte → List Byte
-  /-- `EDHOC_Expand(prk, info, L)`. -/
-  expand : List Byte → List Byte → ℕ → List Byte
-  /-- Every hash output has length `hashLen`. -/
-  hash_length : ∀ m, (hash m).length = hashLen
-  /-- Every extract output has length `hashLen`. -/
-  extract_length : ∀ salt ikm, (extract salt ikm).length = hashLen
-  /-- Every expand output has exact length `L`. -/
-  expand_length : ∀ prk info L, (expand prk info L).length = L
+  /-- Every hash output has length `digestLen`. -/
+  hash_length : ∀ m, (hash m).length = digestLen
 
-attribute [simp, scoped grind =] EDHOCHashKDF.hash_length EDHOCHashKDF.extract_length
-  EDHOCHashKDF.expand_length
+attribute [simp, scoped grind =] EDHOCHashKDF.hash_length
 
-/-- RFC 9528 Section 4.1.2 `EDHOC_KDF(PRK, label, context, length)`. -/
+/-- RFC 9528 Section 4.1.2 single-expansion `EDHOC_KDF(PRK, label, context, length)` for SHA-2/HKDF
+suites, returning `none` when `length > suite.maxExpandLen` (`255 * suite.digestLen` for HKDF; the
+optional Appendix G long-plaintext path is out of scope). -/
 def edhocKDF (suite : EDHOCHashKDF) (prk : List Byte) (label : ℕ) (context : List Byte)
-    (length : ℕ) : List Byte :=
+    (length : ℕ) : Option (List Byte) :=
   suite.expand prk (edhocKDFInfoBytes label context length) length
 
-/-- `edhocKDF` always returns exactly `length` bytes. -/
+/-- `edhocKDF` returns `some` of length `length` when `length ≤ suite.maxExpandLen`, and `none`
+otherwise. -/
 @[simp, scoped grind =] theorem length_edhocKDF (suite : EDHOCHashKDF) (prk : List Byte)
     (label : ℕ) (context : List Byte) (length : ℕ) :
-    (edhocKDF suite prk label context length).length = length :=
+    (edhocKDF suite prk label context length).map List.length =
+      if length ≤ suite.maxExpandLen then some length else none :=
   suite.expand_length _ _ _
 
 /-- RFC 9528 Section 4.2 `EDHOC_Exporter(exporter_label, context, length)` expanding from
-`PRK_exporter`. -/
+`PRK_exporter`, returning `none` when `length > suite.maxExpandLen`. -/
 def edhocExporter (suite : EDHOCHashKDF) (prkExporter : List Byte) (exporterLabel : ℕ)
-    (context : List Byte) (length : ℕ) : List Byte :=
+    (context : List Byte) (length : ℕ) : Option (List Byte) :=
   edhocKDF suite prkExporter exporterLabel context length
 
-/-- `edhocExporter` always returns exactly `length` bytes. -/
+/-- `edhocExporter` returns `some` of length `length` when `length ≤ suite.maxExpandLen`, and
+`none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExporter (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (exporterLabel : ℕ) (context : List Byte) (length : ℕ) :
-    (edhocExporter suite prkExporter exporterLabel context length).length = length :=
+    (edhocExporter suite prkExporter exporterLabel context length).map List.length =
+      if length ≤ suite.maxExpandLen then some length else none :=
   length_edhocKDF suite prkExporter exporterLabel context length
 
 /-- RFC 9528 Appendix A.1 (locator not verified) OSCORE Master Secret export
 `EDHOC_Exporter(0, h'', keyLen)`. -/
 def edhocExportOSCOREMasterSecret (suite : EDHOCHashKDF) (prkExporter : List Byte)
-    (keyLen : ℕ := 16) : List Byte :=
+    (keyLen : ℕ := 16) : Option (List Byte) :=
   edhocExporter suite prkExporter 0 [] keyLen
 
 /-- RFC 9528 Appendix A.1 (locator not verified) OSCORE Master Salt export
 `EDHOC_Exporter(1, h'', saltLen)`. -/
 def edhocExportOSCOREMasterSalt (suite : EDHOCHashKDF) (prkExporter : List Byte)
-    (saltLen : ℕ := 8) : List Byte :=
+    (saltLen : ℕ := 8) : Option (List Byte) :=
   edhocExporter suite prkExporter 1 [] saltLen
 
-/-- `edhocExportOSCOREMasterSecret` returns exact length `keyLen`. -/
+/-- `edhocExportOSCOREMasterSecret` returns `some` of length `keyLen` when
+`keyLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExportOSCOREMasterSecret (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (keyLen : ℕ) :
-    (edhocExportOSCOREMasterSecret suite prkExporter keyLen).length = keyLen :=
+    (edhocExportOSCOREMasterSecret suite prkExporter keyLen).map List.length =
+      if keyLen ≤ suite.maxExpandLen then some keyLen else none :=
   length_edhocExporter suite prkExporter 0 [] keyLen
 
-/-- `edhocExportOSCOREMasterSalt` returns exact length `saltLen`. -/
+/-- `edhocExportOSCOREMasterSalt` returns `some` of length `saltLen` when
+`saltLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_edhocExportOSCOREMasterSalt (suite : EDHOCHashKDF)
     (prkExporter : List Byte) (saltLen : ℕ) :
-    (edhocExportOSCOREMasterSalt suite prkExporter saltLen).length = saltLen :=
+    (edhocExportOSCOREMasterSalt suite prkExporter saltLen).map List.length =
+      if saltLen ≤ suite.maxExpandLen then some saltLen else none :=
   length_edhocExporter suite prkExporter 1 [] saltLen
 
 /-- RFC 9528 Section 5.3.2 (locator not verified) transcript hash `TH_2 = H(G_Y, H(message_1))`
 using CBOR byte-string framing. -/
 def edhocTH2 (suite : EDHOCHashKDF) (gY msg1 : List Byte) : List Byte :=
   suite.hash (cborBstrBytes gY ++ cborBstrBytes (suite.hash msg1))
+
+private example (suite : EDHOCHashKDF) (gY msg1 : List Byte) :
+    (edhocTH2 suite gY msg1).length = suite.digestLen := by
+  grind [edhocTH2]
 
 /-- RFC 9528 Section 5.3.2 (locator not verified) `context_2` sequence
 `C_R || ID_CRED_R || TH_2 || CRED_R [|| EAD_2]` with CBOR framing. -/
@@ -300,10 +313,11 @@ format, `PLAINTEXT_3` is an unboxed CBOR sequence rather than a single `bstr`). 
 def edhocTH4 (suite : EDHOCHashKDF) (th3 plaintext3 credI : List Byte) : List Byte :=
   suite.hash (cborBstrBytes th3 ++ cborBstrBytes plaintext3 ++ cborBstrBytes credI)
 
-/-- Input record for the complete byte-level RFC 9528 EDHOC key schedule. Setting `ikm3e2m` or
-`ikm4e3m` to `none` models signature-only authentication (`PRK_3e2m = PRK_2e` /
-`PRK_4e3m = PRK_3e2m`), while `some ss` mixes static DH or AuthKEM shared secrets into
-`PRK_3e2m` / `PRK_4e3m`. -/
+/-- Input record for the byte-level RFC 9528 Section 4.1.2 SHA-2/HKDF EDHOC key schedule
+(single-expansion path; SHAKE/KMAC suites and optional Appendix G long-plaintext chunking are out
+of scope). Setting `ikm3e2m` or `ikm4e3m` to `none` models signature-only authentication
+(`PRK_3e2m = PRK_2e` / `PRK_4e3m = PRK_3e2m`), while `some ss` mixes static DH or AuthKEM shared
+secrets into `PRK_3e2m` / `PRK_4e3m`. -/
 structure EDHOCByteInputs where
   /-- Encoded `message_1` bytes. -/
   msg1 : List Byte
@@ -345,7 +359,8 @@ structure EDHOCByteInputs where
   oscoreSaltLen : ℕ := 8
   deriving DecidableEq, Repr
 
-/-- Complete derived byte-level RFC 9528 EDHOC key schedule and OSCORE exporter outputs. -/
+/-- Derived byte-level RFC 9528 Section 4.1.2 SHA-2/HKDF EDHOC key schedule (single-expansion path)
+and OSCORE exporter outputs. -/
 structure EDHOCByteSchedule where
   /-- `TH_2`. -/
   th2 : List Byte
@@ -385,42 +400,48 @@ structure EDHOCByteSchedule where
   oscoreMasterSalt : List Byte
   deriving DecidableEq, Repr
 
-/-- Derive the complete byte-level RFC 9528 EDHOC key schedule and OSCORE exports from `inp`. -/
-def deriveEDHOCByteSchedule (suite : EDHOCHashKDF) (inp : EDHOCByteInputs) : EDHOCByteSchedule :=
+/-- Derive the byte-level RFC 9528 Section 4.1.2 SHA-2/HKDF EDHOC key schedule (single-expansion
+path) and OSCORE exports from `inp`, returning `none` if any requested KDF output length exceeds
+`suite.maxExpandLen` (`255 * suite.digestLen` for HKDF suites). RFC 9528 SHAKE/KMAC suites and the
+optional Appendix G long-plaintext path are out of scope. -/
+def deriveEDHOCByteSchedule (suite : EDHOCHashKDF) (inp : EDHOCByteInputs) :
+    Option EDHOCByteSchedule := do
   let th2 := edhocTH2 suite inp.gY inp.msg1
   let prk2e := suite.extract th2 inp.gXY
-  let keystream2 := edhocKDF suite prk2e EDHOCLabel.keystream2.toNat th2 inp.plaintext2.length
-  let salt3e2m := edhocKDF suite prk2e EDHOCLabel.salt3e2m.toNat th2 suite.hashLen
+  let keystream2 ← edhocKDF suite prk2e EDHOCLabel.keystream2.toNat th2 inp.plaintext2.length
+  let salt3e2m ← edhocKDF suite prk2e EDHOCLabel.salt3e2m.toNat th2 suite.digestLen
   let prk3e2m := match inp.ikm3e2m with
     | none => prk2e
     | some ss => suite.extract salt3e2m ss
   let ctx2 := edhocContext2 inp.cR inp.idCredR th2 inp.credR inp.ead2
-  let mac2 := edhocKDF suite prk3e2m EDHOCLabel.mac2.toNat ctx2 inp.macLen
+  let mac2 ← edhocKDF suite prk3e2m EDHOCLabel.mac2.toNat ctx2 inp.macLen
   let ciphertext2 := xorBytes inp.plaintext2 keystream2
   let th3 := edhocTH3 suite th2 inp.plaintext2 inp.credR
-  let k3 := edhocKDF suite prk3e2m EDHOCLabel.k3.toNat th3 inp.aeadKeyLen
-  let iv3 := edhocKDF suite prk3e2m EDHOCLabel.iv3.toNat th3 inp.aeadIVLen
-  let salt4e3m := edhocKDF suite prk3e2m EDHOCLabel.salt4e3m.toNat th3 suite.hashLen
+  let k3 ← edhocKDF suite prk3e2m EDHOCLabel.k3.toNat th3 inp.aeadKeyLen
+  let iv3 ← edhocKDF suite prk3e2m EDHOCLabel.iv3.toNat th3 inp.aeadIVLen
+  let salt4e3m ← edhocKDF suite prk3e2m EDHOCLabel.salt4e3m.toNat th3 suite.digestLen
   let prk4e3m := match inp.ikm4e3m with
     | none => prk3e2m
     | some ss => suite.extract salt4e3m ss
   let ctx3 := edhocContext3 inp.idCredI th3 inp.credI inp.ead3
-  let mac3 := edhocKDF suite prk4e3m EDHOCLabel.mac3.toNat ctx3 inp.macLen
+  let mac3 ← edhocKDF suite prk4e3m EDHOCLabel.mac3.toNat ctx3 inp.macLen
   let th4 := edhocTH4 suite th3 inp.plaintext3 inp.credI
-  let prkOut := edhocKDF suite prk4e3m EDHOCLabel.prkOut.toNat th4 suite.hashLen
-  let prkExporter := edhocKDF suite prkOut EDHOCLabel.prkExporter.toNat [] suite.hashLen
-  let masterSecret := edhocExportOSCOREMasterSecret suite prkExporter inp.oscoreKeyLen
-  let masterSalt := edhocExportOSCOREMasterSalt suite prkExporter inp.oscoreSaltLen
-  { th2, prk2e, keystream2, salt3e2m, prk3e2m, mac2, ciphertext2, th3, k3, iv3, salt4e3m, prk4e3m,
-    mac3, th4, prkOut, prkExporter, oscoreMasterSecret := masterSecret,
-    oscoreMasterSalt := masterSalt }
+  let prkOut ← edhocKDF suite prk4e3m EDHOCLabel.prkOut.toNat th4 suite.digestLen
+  let prkExporter ← edhocKDF suite prkOut EDHOCLabel.prkExporter.toNat [] suite.digestLen
+  let masterSecret ← edhocExportOSCOREMasterSecret suite prkExporter inp.oscoreKeyLen
+  let masterSalt ← edhocExportOSCOREMasterSalt suite prkExporter inp.oscoreSaltLen
+  pure ⟨th2, prk2e, keystream2, salt3e2m, prk3e2m, mac2, ciphertext2, th3, k3, iv3, salt4e3m,
+    prk4e3m, mac3, th4, prkOut, prkExporter, masterSecret, masterSalt⟩
 
-/-- XOR-unmasking `ciphertext2` with `keystream2` recovers `plaintext2` exactly. -/
-theorem edhocByteSchedule_unmask_ciphertext2 (suite : EDHOCHashKDF) (inp : EDHOCByteInputs) :
-    let sc := deriveEDHOCByteSchedule suite inp
+/-- XOR-unmasking `ciphertext2` with `keystream2` recovers `plaintext2` exactly on any valid
+derived `EDHOCByteSchedule`. -/
+theorem edhocByteSchedule_unmask_ciphertext2 {suite : EDHOCHashKDF} {inp : EDHOCByteInputs}
+    {sc : EDHOCByteSchedule} (h : deriveEDHOCByteSchedule suite inp = some sc) :
     xorBytes sc.ciphertext2 sc.keystream2 = inp.plaintext2 := by
-  dsimp only [deriveEDHOCByteSchedule]
-  exact xorBytes_cancel_right (by rw [length_edhocKDF])
+  simp only [deriveEDHOCByteSchedule, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+    Option.some.injEq] at h
+  obtain ⟨ks2, hks2, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := h
+  exact xorBytes_cancel_right (KDF.ByteKDF.length_of_expand_eq_some hks2).symm.le
 
 end ByteLevel
 

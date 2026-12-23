@@ -171,64 +171,74 @@ theorem oscoreInfo_injective
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Derive the RFC 8613 / RFC 10021 Group OSCORE `Common IV` via `suite` HKDF (`id = []`,
-`type = "IV"`). -/
+`type = "IV"`), returning `none` when `ivLen > suite.maxExpandLen`. -/
 def groupOSCOREDeriveCommonIV (suite : EDHOCHashKDF) (masterSecret masterSalt : List Byte)
-    (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : List Byte :=
+    (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : Option (List Byte) :=
   suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes [] gid algAead oscoreKeyTypeIV ivLen) ivLen
 
 /-- Derive a per-sender Group Mode `Sender Key` via `suite` HKDF bound to `(senderID, gid)`
-(`type = "Key"`). -/
+(`type = "Key"`), returning `none` when `keyLen > suite.maxExpandLen`. -/
 def groupOSCOREDeriveSenderKey (suite : EDHOCHashKDF) (masterSecret masterSalt senderID : List Byte)
-    (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : List Byte :=
+    (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : Option (List Byte) :=
   suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypeKey keyLen) keyLen
 
-/-- Derive a per-sender `Sender IV` via `suite` HKDF bound to `(senderID, gid)` (`type = "IV"`). -/
+/-- Derive a per-sender `Sender IV` via `suite` HKDF bound to `(senderID, gid)` (`type = "IV"`),
+returning `none` when `ivLen > suite.maxExpandLen`. -/
 def groupOSCOREDeriveSenderIV (suite : EDHOCHashKDF) (masterSecret masterSalt senderID : List Byte)
-    (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : List Byte :=
+    (gid : Option (List Byte)) (algAead : ℕ := 10) (ivLen : ℕ := 13) : Option (List Byte) :=
   suite.expand (suite.extract masterSalt masterSecret)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypeIV ivLen) ivLen
 
-/-- Derive a Pairwise Mode key via `suite` HKDF using `senderKey` as salt, abstract prefix-free
+/-- Derive a Pairwise Mode key via `suite` HKDF (returning `none` when
+`keyLen > suite.maxExpandLen`), using `senderKey` as salt, abstract prefix-free
 CBOR-framed `(senderCred, recipCred, sharedSecret)` as IKM, and distinct `type = "Pairwise Key"`
 in the HKDF `info` array (note: RFC 10021 builds a distinct `info` CBOR array rather than
 concatenating credentials into IKM; locator not verified). -/
 def groupOSCOREDerivePairwiseKey (suite : EDHOCHashKDF)
     (senderKey senderCred recipCred sharedSecret senderID : List Byte)
-    (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : List Byte :=
+    (gid : Option (List Byte)) (algAead : ℕ := 10) (keyLen : ℕ := 16) : Option (List Byte) :=
   let ikm := cborBstrBytes senderCred ++ cborBstrBytes recipCred ++ cborBstrBytes sharedSecret
   suite.expand (suite.extract senderKey ikm)
     (oscoreInfoBytes senderID gid algAead oscoreKeyTypePairwise keyLen) keyLen
 
-/-- `groupOSCOREDeriveCommonIV` always produces `ivLen` bytes. -/
+/-- `groupOSCOREDeriveCommonIV` returns `some` of length `ivLen` when `ivLen ≤ suite.maxExpandLen`,
+and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_groupOSCOREDeriveCommonIV (suite : EDHOCHashKDF)
     (masterSecret masterSalt : List Byte) (gid : Option (List Byte)) (algAead ivLen : ℕ) :
-    (groupOSCOREDeriveCommonIV suite masterSecret masterSalt gid algAead ivLen).length = ivLen :=
+    (groupOSCOREDeriveCommonIV suite masterSecret masterSalt gid algAead ivLen).map List.length =
+      if ivLen ≤ suite.maxExpandLen then some ivLen else none :=
   suite.expand_length _ _ _
 
-/-- `groupOSCOREDeriveSenderKey` always produces `keyLen` bytes. -/
+/-- `groupOSCOREDeriveSenderKey` returns `some` of length `keyLen` when
+`keyLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderKey (suite : EDHOCHashKDF)
     (masterSecret masterSalt senderID : List Byte) (gid : Option (List Byte))
     (algAead keyLen : ℕ) :
-    (groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID gid algAead keyLen).length =
-      keyLen :=
+    (groupOSCOREDeriveSenderKey suite masterSecret masterSalt senderID gid algAead keyLen).map
+        List.length =
+      if keyLen ≤ suite.maxExpandLen then some keyLen else none :=
   suite.expand_length _ _ _
 
-/-- `groupOSCOREDeriveSenderIV` always produces `ivLen` bytes. -/
+/-- `groupOSCOREDeriveSenderIV` returns `some` of length `ivLen` when `ivLen ≤ suite.maxExpandLen`,
+and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_groupOSCOREDeriveSenderIV (suite : EDHOCHashKDF)
     (masterSecret masterSalt senderID : List Byte) (gid : Option (List Byte))
     (algAead ivLen : ℕ) :
-    (groupOSCOREDeriveSenderIV suite masterSecret masterSalt senderID gid algAead ivLen).length =
-      ivLen :=
+    (groupOSCOREDeriveSenderIV suite masterSecret masterSalt senderID gid algAead ivLen).map
+        List.length =
+      if ivLen ≤ suite.maxExpandLen then some ivLen else none :=
   suite.expand_length _ _ _
 
-/-- `groupOSCOREDerivePairwiseKey` always produces `keyLen` bytes. -/
+/-- `groupOSCOREDerivePairwiseKey` returns `some` of length `keyLen` when
+`keyLen ≤ suite.maxExpandLen`, and `none` otherwise. -/
 @[simp, scoped grind =] theorem length_groupOSCOREDerivePairwiseKey (suite : EDHOCHashKDF)
     (senderKey senderCred recipCred sharedSecret senderID : List Byte)
     (gid : Option (List Byte)) (algAead keyLen : ℕ) :
     (groupOSCOREDerivePairwiseKey suite senderKey senderCred recipCred sharedSecret senderID gid
-      algAead keyLen).length = keyLen :=
+        algAead keyLen).map List.length =
+      if keyLen ≤ suite.maxExpandLen then some keyLen else none :=
   suite.expand_length _ _ _
 
 /-- Unmasked RFC 8613 §5.2 / RFC 10021 nonce body:
@@ -317,17 +327,18 @@ structure EDHOCGroupOSCOREContext where
   deriving DecidableEq, Repr
 
 /-- Export an EDHOC byte schedule (`EDHOC_Exporter` Master Secret and Master Salt) directly into
-a Group OSCORE `Common IV` and per-sender `Sender Key`. -/
+a Group OSCORE `Common IV` and per-sender `Sender Key`, returning `none` if `ivLen` or `keyLen`
+exceeds `suite.maxExpandLen`. -/
 def edhocByteScheduleToGroupOSCORE (suite : EDHOCHashKDF) (sc : EDHOCByteSchedule)
     (gid senderID : List Byte) (algAead : ℕ := 10) (keyLen : ℕ := 16) (ivLen : ℕ := 13) :
-    EDHOCGroupOSCOREContext where
-  gid := gid
-  commonIV :=
+    Option EDHOCGroupOSCOREContext := do
+  let commonIV ←
     groupOSCOREDeriveCommonIV suite sc.oscoreMasterSecret sc.oscoreMasterSalt (some gid) algAead
       ivLen
-  senderKey :=
+  let senderKey ←
     groupOSCOREDeriveSenderKey suite sc.oscoreMasterSecret sc.oscoreMasterSalt senderID (some gid)
       algAead keyLen
+  pure { gid, commonIV, senderKey }
 
 end ByteLevel
 

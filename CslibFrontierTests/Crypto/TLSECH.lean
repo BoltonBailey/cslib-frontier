@@ -255,17 +255,19 @@ theorem ech_grease_length_parity_vector :
 
 /-! ## 2. Concrete `ZMod 7` HPKE + Byte-Level `echSeal` / `echOpen` Round-Trip Vector -/
 
-private def testKDF : HPKEKDF where
-  nH := 2
+private def testKDF : KDF.ByteKDF where
+  digestLen := 2
   extract salt ikm :=
     let s := salt.foldl (fun a b => (a + b.val) % 256) 0
     let k := ikm.foldl (fun a b => (a + 3 * b.val) % 256) 1
     [⟨s % 256, Nat.mod_lt _ (by decide)⟩, ⟨k % 256, Nat.mod_lt _ (by decide)⟩]
   extract_length _ _ := rfl
   expand prk info L :=
-    (List.range L).map fun i =>
-      ⟨(prk.length + info.length + i) % 256, Nat.mod_lt _ (by decide)⟩
-  expand_length _ _ _ := by simp
+    if L ≤ 255 * 2 then
+      some ((List.range L).map fun i =>
+        ⟨(prk.length + info.length + i) % 256, Nat.mod_lt _ (by decide)⟩)
+    else none
+  expand_length _ _ L := by split_ifs <;> simp
 
 private def testDHKEM : DHKEMParams 7 (ZMod 7) where
   kemId := 1
@@ -273,6 +275,7 @@ private def testDHKEM : DHKEMParams 7 (ZMod 7) where
   kdf := testKDF
   nSecret := 2
   nSecret_lt := by decide
+  nSecret_le := by decide
   g := 1
   encode x := [⟨x.val, lt_trans (ZMod.val_lt x) (by decide)⟩]
   decode
@@ -303,10 +306,13 @@ private def testSuite : HPKESuiteParams where
   aeadId_lt := by decide
   kdf := testKDF
   nH_lt := by decide
+  nH_le := by decide
   nK := 2
   nK_lt := by decide
+  nK_le := by decide
   nN := 2
   nN_lt := by decide
+  nN_le := by decide
   aead := testAEAD
 
 private def skRUnit : (ZMod 7)ˣ := Units.mkOfMulEqOne (3 : ZMod 7) (5 : ZMod 7) (by decide)

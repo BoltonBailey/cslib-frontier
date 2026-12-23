@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
 public import CslibFrontier.Crypto.Primitives.ByteString.Ascii
 public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.ByteString.Xor
+public import CslibFrontier.Crypto.Primitives.KDF.ByteInterface
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Defs
 
@@ -23,7 +24,10 @@ big-endian `I2OSP` (`Cslib.Crypto.i2osp`, [RFC8017]), byte-wise XOR (`Cslib.Cryp
 ASCII octet encoding (`Cslib.Crypto.asciiBytes`), and deterministic nonce-based AEAD syntax
 (`Cslib.Crypto.NonceCipher`, [BonehShoup2023]):
 
-1. **KDF domain separation (RFC 9180, Section 4, locator not verified):** `HPKEKDF`, the version
+1. **KDF domain separation (RFC 9180, Sections 4 and 5.3):** reuses
+   `Cslib.Crypto.KDF.ByteKDF` (`Extract`, `Expand`, extract length `Nh = digestLen`, and
+   KDF-specific maximum expand output length `maxExpandLen`, which is `255 * Nh` for HKDF suites
+   and KDF-specified for future non-HKDF KDFs per RFC 9180 Section 5.3), together with the version
    tag `"HPKE-v1"`, `kemSuiteId` (`"KEM" || I2OSP(kem_id, 2)`), `hpkeSuiteId`
    (`"HPKE" || I2OSP(kem_id, 2) || I2OSP(kdf_id, 2) || I2OSP(aead_id, 2)`), `HPKELabel`,
    `labeledExtract`, and `labeledExpand`, with prefix-free suite/label domain-separation injectivity
@@ -54,12 +58,12 @@ security, and independent primary-source verification against RFC 9180 with
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.HPKE.hpkeVersion`, `Cslib.Crypto.Protocols.HPKE.HPKEKDF`,
+* `Cslib.Crypto.Protocols.HPKE.hpkeVersion`,
   `Cslib.Crypto.Protocols.HPKE.kemSuiteId`, `Cslib.Crypto.Protocols.HPKE.hpkeSuiteId`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteTag`, `Cslib.Crypto.Protocols.HPKE.HPKELabel`,
   `Cslib.Crypto.Protocols.HPKE.labeledExtractInput`, `Cslib.Crypto.Protocols.HPKE.labeledExtract`,
   `Cslib.Crypto.Protocols.HPKE.labeledExpandInput`, `Cslib.Crypto.Protocols.HPKE.labeledExpand`:
-  RFC 9180 Section 4 (locator not verified) KDF and labeled extract/expand interface.
+  RFC 9180 Section 4 labeled extract/expand interface over `KDF.ByteKDF`.
 * `Cslib.Crypto.Protocols.HPKE.DHKEMParams`, `Cslib.Crypto.Protocols.HPKE.DHKEMEncapOutput`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.encap`, `Cslib.Crypto.Protocols.HPKE.DHKEMParams.decap`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.authEncap`,
@@ -115,22 +119,6 @@ open Cslib.Crypto
 /-- RFC 9180 Section 4 (locator not verified) version identifier `"HPKE-v1"` (7 ASCII octets). -/
 @[expose] def hpkeVersion : List Byte :=
   asciiBytes "HPKE-v1"
-
-/-- Key Derivation Function interface for RFC 9180 Section 4 (locator not verified; `Extract`,
-`Expand`, and digest byte length `Nh`). -/
-structure HPKEKDF where
-  /-- Fixed output length `Nh` (in bytes) of `extract`. -/
-  nH : ℕ
-  /-- `Extract(salt, ikm)` producing an `nH`-byte pseudorandom key. -/
-  extract : List Byte → List Byte → List Byte
-  /-- `Expand(prk, info, L)` producing `L` bytes of output keying material. -/
-  expand : List Byte → List Byte → ℕ → List Byte
-  /-- Every output of `extract` has exact length `nH`. -/
-  extract_length : ∀ salt ikm, (extract salt ikm).length = nH
-  /-- Every output of `expand` has exact length `L`. -/
-  expand_length : ∀ prk info L, (expand prk info L).length = L
-
-attribute [simp, scoped grind =] HPKEKDF.extract_length HPKEKDF.expand_length
 
 /-- KEM ciphersuite identifier `concat("KEM", I2OSP(kem_id, 2))` (RFC 9180, Section 4.1, locator
 not verified), returning `none` when `65536 ≤ kemId`. -/
@@ -285,13 +273,13 @@ theorem hpkeLabel_append_inj {l₁ l₂ : HPKELabel} {t₁ t₂ : List Byte}
   hpkeVersion ++ suiteId ++ label ++ ikm
 
 /-- `LabeledExtract(salt, label, ikm)` (RFC 9180, Section 4, locator not verified). -/
-@[expose] def labeledExtract (kdf : HPKEKDF) (suiteId salt label ikm : List Byte) : List Byte :=
+@[expose] def labeledExtract (kdf : KDF.ByteKDF) (suiteId salt label ikm : List Byte) : List Byte :=
   kdf.extract salt (labeledExtractInput suiteId label ikm)
 
-/-- Every output of `labeledExtract` has exact length `kdf.nH`. -/
-@[simp, scoped grind =] theorem labeledExtract_length (kdf : HPKEKDF)
+/-- Every output of `labeledExtract` has exact length `kdf.digestLen`. -/
+@[simp, scoped grind =] theorem labeledExtract_length (kdf : KDF.ByteKDF)
     (suiteId salt label ikm : List Byte) :
-    (labeledExtract kdf suiteId salt label ikm).length = kdf.nH :=
+    (labeledExtract kdf suiteId salt label ikm).length = kdf.digestLen :=
   kdf.extract_length _ _
 
 /-- Input `labeled_info = concat(I2OSP(L, 2), "HPKE-v1", suite_id, label, info)` passed to `Expand`
@@ -300,24 +288,40 @@ by `LabeledExpand` (RFC 9180, Section 4, locator not verified), returning `none`
 @[expose] def labeledExpandInput (suiteId label info : List Byte) (L : ℕ) : Option (List Byte) :=
   (i2osp 2 L).map fun lenBytes => lenBytes ++ hpkeVersion ++ suiteId ++ label ++ info
 
-/-- `LabeledExpand(prk, label, info, L)` (RFC 9180, Section 4, locator not verified), returning
-`none` when `65536 ≤ L`. -/
-@[expose] def labeledExpand (kdf : HPKEKDF) (suiteId prk label info : List Byte) (L : ℕ) :
+/-- `LabeledExpand(prk, label, info, L)` (RFC 9180, Sections 4 and 5.3),
+returning `none` when `65536 ≤ L` or `kdf.maxExpandLen < L` (`255 * kdf.digestLen` for HKDF
+suites). -/
+@[expose] def labeledExpand (kdf : KDF.ByteKDF) (suiteId prk label info : List Byte) (L : ℕ) :
     Option (List Byte) :=
-  (labeledExpandInput suiteId label info L).map fun labeledInfo => kdf.expand prk labeledInfo L
+  (labeledExpandInput suiteId label info L).bind fun labeledInfo => kdf.expand prk labeledInfo L
 
-/-- `labeledExpand` succeeds if and only if `L < 65536`. -/
-@[simp, scoped grind =] theorem labeledExpand_isSome_iff {kdf : HPKEKDF}
+/-- `labeledExpand` succeeds if and only if `L < 65536` and `L ≤ kdf.maxExpandLen`. -/
+@[simp, scoped grind =] theorem labeledExpand_isSome_iff {kdf : KDF.ByteKDF}
     {suiteId prk label info : List Byte} {L : ℕ} :
-    (labeledExpand kdf suiteId prk label info L).isSome ↔ L < 65536 := by
-  simp only [labeledExpand, labeledExpandInput, Option.isSome_map, i2osp_isSome_iff]
+    (labeledExpand kdf suiteId prk label info L).isSome ↔ L < 65536 ∧ L ≤ kdf.maxExpandLen := by
+  unfold labeledExpand labeledExpandInput
+  cases hi : i2osp 2 L with
+  | none =>
+    have hge : 65536 ≤ L := by simpa using i2osp_eq_none_iff.mp hi
+    simp [show ¬ L < 65536 by omega]
+  | some bs =>
+    have hlt : L < 65536 := by
+      have his : (i2osp 2 L).isSome = true := by simp [hi]
+      simpa using i2osp_isSome_iff.mp his
+    simp [hlt]
 
 /-- Every successful output of `labeledExpand` has exact length `L`. -/
-theorem labeledExpand_length {kdf : HPKEKDF} {suiteId prk label info : List Byte} {L : ℕ}
+theorem labeledExpand_length {kdf : KDF.ByteKDF} {suiteId prk label info : List Byte} {L : ℕ}
     {out : List Byte} (h : labeledExpand kdf suiteId prk label info L = some out) :
     out.length = L := by
-  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact kdf.expand_length _ _ _
+  obtain ⟨_, _, hexp⟩ := Option.bind_eq_some_iff.mp h
+  exact KDF.ByteKDF.length_of_expand_eq_some hexp
+
+private example (kdf : KDF.ByteKDF) (suiteId salt prk label ikm info : List Byte) (L : ℕ)
+    (hLt : L < 65536) (hLe : L ≤ kdf.maxExpandLen) :
+    (labeledExtract kdf suiteId salt label ikm).length = kdf.digestLen ∧
+    (labeledExpand kdf suiteId prk label info L).isSome := by
+  grind
 
 /-- **Suite/label domain-separation injectivity for `LabeledExtract` (RFC 9180, Section 4, locator
 not verified):** for any prefix-compatible suite identifiers and prefix-compatible labels (in
@@ -370,11 +374,13 @@ structure DHKEMParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMod q) G]
   /-- `kemId` fits in `I2OSP(kem_id, 2)`. -/
   kemId_lt : kemId < 65536
   /-- Underlying KDF for `ExtractAndExpand`. -/
-  kdf : HPKEKDF
+  kdf : KDF.ByteKDF
   /-- Shared-secret length `Nsecret` in bytes. -/
   nSecret : ℕ
   /-- `nSecret` fits in `I2OSP(Nsecret, 2)`. -/
   nSecret_lt : nSecret < 65536
+  /-- `nSecret` lies within the selected KDF's expand bound `kdf.maxExpandLen`. -/
+  nSecret_le : nSecret ≤ kdf.maxExpandLen
   /-- Base group generator `g`. -/
   g : G
   /-- Public-key wire encoding `SerializePublicKey`. -/
@@ -425,7 +431,7 @@ a neutral product `sk • pk = 0` with `none`; otherwise returns `some (p.encode
     List Byte :=
   let eaePrk := labeledExtract p.kdf p.suiteId [] HPKELabel.eaePrk.toBytes dhBytes
   (labeledExpand p.kdf p.suiteId eaePrk HPKELabel.sharedSecret.toBytes kemContext p.nSecret).get
-    (labeledExpand_isSome_iff.mpr p.nSecret_lt)
+    (labeledExpand_isSome_iff.mpr ⟨p.nSecret_lt, p.nSecret_le⟩)
 
 /-- Every `extractAndExpand` output has exact length `p.nSecret`. -/
 @[simp, scoped grind =] theorem extractAndExpand_length (p : DHKEMParams q G)
@@ -567,17 +573,23 @@ structure HPKESuiteParams where
   /-- `aeadId` fits in 2 bytes. -/
   aeadId_lt : aeadId < 65536
   /-- HPKE-layer KDF (`KeySchedule`). -/
-  kdf : HPKEKDF
-  /-- `kdf.nH` fits in `I2OSP(Nh, 2)` for `exporter_secret`. -/
-  nH_lt : kdf.nH < 65536
+  kdf : KDF.ByteKDF
+  /-- `kdf.digestLen` (`Nh`) fits in `I2OSP(Nh, 2)` for `exporter_secret`. -/
+  nH_lt : kdf.digestLen < 65536
+  /-- `kdf.digestLen` (`Nh`) lies within the selected KDF's expand bound `kdf.maxExpandLen`. -/
+  nH_le : kdf.digestLen ≤ kdf.maxExpandLen
   /-- AEAD key length `Nk` in bytes. -/
   nK : ℕ
   /-- `nK` fits in `I2OSP(Nk, 2)`. -/
   nK_lt : nK < 65536
+  /-- `nK` lies within the selected KDF's expand bound `kdf.maxExpandLen`. -/
+  nK_le : nK ≤ kdf.maxExpandLen
   /-- AEAD nonce length `Nn` in bytes. -/
   nN : ℕ
   /-- `nN` fits in `I2OSP(Nn, 2)`. -/
   nN_lt : nN < 65536
+  /-- `nN` lies within the selected KDF's expand bound `kdf.maxExpandLen`. -/
+  nN_le : nN ≤ kdf.maxExpandLen
   /-- Deterministic nonce-based AEAD (`encrypt k pt aad nonce`, `decrypt k ct aad nonce`). -/
   aead : NonceCipher (List Byte) (List Byte) (List Byte) (List Byte) (List Byte)
 
@@ -634,11 +646,11 @@ following RFC 9180 Section 5.1 (`KeySchedule`, locator not verified), returning 
     let ksContext := keyScheduleContext suite mode info pskId
     let secret := labeledExtract suite.kdf suite.suiteId sharedSecret HPKELabel.secret.toBytes psk
     let key := (labeledExpand suite.kdf suite.suiteId secret HPKELabel.key.toBytes ksContext
-      suite.nK).get (labeledExpand_isSome_iff.mpr suite.nK_lt)
+      suite.nK).get (labeledExpand_isSome_iff.mpr ⟨suite.nK_lt, suite.nK_le⟩)
     let baseNonce := (labeledExpand suite.kdf suite.suiteId secret HPKELabel.baseNonce.toBytes
-      ksContext suite.nN).get (labeledExpand_isSome_iff.mpr suite.nN_lt)
+      ksContext suite.nN).get (labeledExpand_isSome_iff.mpr ⟨suite.nN_lt, suite.nN_le⟩)
     let exporterSecret := (labeledExpand suite.kdf suite.suiteId secret HPKELabel.exp.toBytes
-      ksContext suite.kdf.nH).get (labeledExpand_isSome_iff.mpr suite.nH_lt)
+      ksContext suite.kdf.digestLen).get (labeledExpand_isSome_iff.mpr ⟨suite.nH_lt, suite.nH_le⟩)
     some ⟨key, baseNonce, exporterSecret⟩
   else
     none
@@ -648,7 +660,7 @@ theorem keySchedule_lengths {suite : HPKESuiteParams} {mode : HPKEMode}
     {sharedSecret info psk pskId : List Byte} {out : KeyScheduleOutput}
     (h : keySchedule suite mode sharedSecret info psk pskId = some out) :
     out.key.length = suite.nK ∧ out.baseNonce.length = suite.nN ∧
-      out.exporterSecret.length = suite.kdf.nH := by
+      out.exporterSecret.length = suite.kdf.digestLen := by
   simp only [keySchedule] at h
   split at h
   · cases h
@@ -902,13 +914,16 @@ theorem hpke_openAuth_sealAuth {q : ℕ} {G : Type*} [AddCommGroup G] [Module (Z
 /-! ### Concrete `ZMod 7` RFC 9180 boundary witness -/
 
 private example :
-    let toyKdf : HPKEKDF :=
-      { nH := 2
+    let toyKdf : KDF.ByteKDF :=
+      { digestLen := 2
         extract := fun s i => [⟨(s.length + i.length) % 256, Nat.mod_lt _ (by decide)⟩, 0x42]
         expand := fun prk info L =>
-          List.replicate L ⟨(prk.length + info.length) % 256, Nat.mod_lt _ (by decide)⟩
+          if L ≤ 255 * 2 then
+            some (List.replicate L ⟨(prk.length + info.length) % 256, Nat.mod_lt _ (by decide)⟩)
+          else none
         extract_length := fun _ _ => rfl
-        expand_length := fun _ _ L => List.length_replicate }
+        expand_length := fun _ _ L => by
+          split_ifs <;> simp }
     let pad (k n : List Byte) (len : ℕ) : List Byte :=
       List.replicate len ⟨(k.length + n.length) % 256, Nat.mod_lt _ (by decide)⟩
     let tag (k d n c : List Byte) : Byte :=
@@ -928,6 +943,7 @@ private example :
         kdf := toyKdf
         nSecret := 2
         nSecret_lt := by decide
+        nSecret_le := by decide
         g := (1 : ZMod 7)
         encode := fun x => [⟨x.val, by have := x.val_lt; omega⟩]
         decode := fun bs => match bs with
@@ -939,9 +955,9 @@ private example :
       { kemId := 0x0020, kemId_lt := by decide
         kdfId := 0x0001, kdfId_lt := by decide
         aeadId := 0x0001, aeadId_lt := by decide
-        kdf := toyKdf, nH_lt := by decide
-        nK := 2, nK_lt := by decide
-        nN := 1, nN_lt := by decide
+        kdf := toyKdf, nH_lt := by decide, nH_le := by decide
+        nK := 2, nK_lt := by decide, nK_le := by decide
+        nN := 1, nN_lt := by decide, nN_le := by decide
         aead := toyAead }
     let skR : (ZMod 7)ˣ := ⟨2, 4, by decide, by decide⟩
     let skS : (ZMod 7)ˣ := ⟨3, 5, by decide, by decide⟩
