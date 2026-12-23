@@ -45,6 +45,7 @@ the cycle-cover analysis of gadget constructions, such as those of Valiant's the
 * `Cslib.ForMathlib.Matrix.permOn_add`: the permanent sum of a sum of two matrices.
 * `Cslib.ForMathlib.Matrix.permOn_laplace`: expansion along one row.
 * `Cslib.ForMathlib.Matrix.permOn_map_map`: reindexing the rows and the columns along embeddings.
+* `Cslib.ForMathlib.Matrix.map_permOn`: a ring homomorphism commutes with `permOn`.
 * `Cslib.ForMathlib.Matrix.sum_perm_filter_eq_mul_permOn`: the permutations with prescribed images
   of a set of rows contribute the prescribed entries times a permanent sum of the other rows.
 * `Cslib.ForMathlib.Matrix.permOn_eq_permOnList`: `permOn` evaluated by `permOnList`.
@@ -348,6 +349,12 @@ theorem permOnList_map {U V R : Type*} [DecidableEq U] [DecidableEq V] [CommSemi
     congr 1
     refine List.map_congr_left fun j _ => ?_
     simp only [Function.comp_apply, ← ih, List.map_erase g.injective]
+
+/-- A ring homomorphism commutes with `permOn`. -/
+theorem map_permOn {S : Type*} [CommSemiring S] (f : R →+* S) (M : Matrix V V R)
+    (A B : Finset V) :
+    f (permOn M A B) = permOn (M.map f) A B := by
+  simp only [permOn, map_sum, map_prod, Matrix.map_apply]
 
 /-- A ring homomorphism commutes with `permOnList`. -/
 theorem map_permOnList {V R S : Type*} [DecidableEq V] [CommSemiring R]

@@ -28,6 +28,8 @@ affine polynomials has rank at most `2 · m` at every zero of the determinant
 
 ## Main results
 
+* `Cslib.ForMathlib.Matrix.exists_mul_zero_col`: any singular square matrix over a field admits an
+  invertible right multiplier producing a zero column.
 * `Matrix.hessian_sum_smul_prod_X`: the Hessian of a permutation sum.
 * `Matrix.rank_hessian_det_mvPolynomialX_le`: the generic determinant's Hessian has rank at most
   `2 · m` at a singular matrix.
@@ -45,15 +47,34 @@ affine polynomials has rank at most `2 · m` at every zero of the determinant
 
 public section
 
+open _root_.MvPolynomial Equiv Finset
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- Any singular square matrix over a field can be multiplied on the right by an invertible matrix
+so that some column vanishes. -/
+theorem exists_mul_zero_col {ι K : Type*} [Fintype ι] [DecidableEq ι] [Field K]
+    {M : Matrix ι ι K} (hM : M.det = 0) :
+    ∃ Q : Matrix ι ι K, Q.det ≠ 0 ∧ ∃ z : ι, ∀ i, (M * Q) i z = 0 := by
+  obtain ⟨v, hv0, hv⟩ := _root_.Matrix.exists_mulVec_eq_zero_iff.2 hM
+  obtain ⟨z, hz⟩ : ∃ z, v z ≠ 0 := Function.ne_iff.mp hv0
+  refine ⟨(1 : Matrix ι ι K).updateCol z v, ?_, z, fun i => ?_⟩
+  · rwa [show ((1 : Matrix ι ι K).updateCol z v).det = v z by
+      simpa [_root_.Matrix.one_apply] using
+        _root_.Matrix.det_updateCol_sum (1 : Matrix ι ι K) z v]
+  · simpa only [_root_.Matrix.mul_apply, _root_.Matrix.updateCol_self,
+      _root_.Matrix.mulVec, dotProduct, Pi.zero_apply] using congrFun hv i
+
+end Cslib.ForMathlib.Matrix
+
 namespace Matrix
 
-open MvPolynomial Equiv Finset
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] {K : Type*} [Field K]
-
-/-- The Hessian of a weighted permutation sum. -/
-theorem hessian_sum_smul_prod_X (w : Perm ι → K) (x : ι × ι → K) (a b : ι × ι) :
-    hessian x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) K) a b =
+/-- The Hessian of a weighted permutation sum over any commutative semiring. -/
+theorem hessian_sum_smul_prod_X {R : Type*} [CommSemiring R]
+    (w : Perm ι → R) (x : ι × ι → R) (a b : ι × ι) :
+    hessian x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) R) a b =
       ∑ σ : Perm ι, if a.2 ≠ b.2 ∧ σ a.2 = a.1 ∧ σ b.2 = b.1 then
         w σ * ∏ i ∈ (univ.erase b.2).erase a.2, x (σ i, i) else 0 := by
   obtain ⟨r, c⟩ := a
@@ -63,11 +84,15 @@ theorem hessian_sum_smul_prod_X (w : Perm ι → K) (x : ι × ι → K) (a b : 
   by_cases h' : σ c' = r'
   · simp only [mem_univ, h', and_self, ite_true, pderiv_prod_X, mem_erase]
     by_cases h : c ≠ c' ∧ σ c = r
-    · simp [h]
+    · simp only [h, ne_eq, not_false_eq_true, and_self, ite_true]
+      rw [MvPolynomial.smul_eq_C_mul, map_mul, eval_C, map_prod]
+      exact congrArg (w σ * ·) (Finset.prod_congr rfl fun _ _ => eval_X _)
     · rw [ite_eq_right_iff.2 fun h'' => absurd ⟨h''.1.1, h''.2⟩ h,
         ite_eq_right_iff.2 fun h'' => absurd ⟨h''.1, h''.2.1⟩ h]
-      simp
-  · simp [h']
+      simp only [smul_zero, map_zero]
+  · simp only [mem_univ, h', and_false, ite_false, map_zero, smul_zero]
+
+variable {K : Type*} [Field K]
 
 /-- If column `z` of `x` vanishes, the Hessian of the generic determinant at `x` vanishes off the
 rows and columns indexed by column `z`. -/
@@ -111,12 +136,7 @@ theorem rank_hessian_det_mvPolynomialX_le {x : ι × ι → K}
     (hessian x (mvPolynomialX ι ι K).det).rank ≤ 2 * Fintype.card ι := by
   set M : Matrix ι ι K := Matrix.of fun i j => x (i, j) with hM
   rw [eval_det_mvPolynomialX] at hx
-  obtain ⟨v, hv0, hv⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hx
-  obtain ⟨z, hz⟩ : ∃ z, v z ≠ 0 := Function.ne_iff.mp hv0
-  set Q : Matrix ι ι K := (1 : Matrix ι ι K).updateCol z v with hQ
-  have hQ0 : Q.det ≠ 0 := by
-    rwa [show Q.det = v z by simpa [Matrix.one_apply] using
-      Matrix.det_updateCol_sum (1 : Matrix ι ι K) z v]
+  obtain ⟨Q, hQ0, z, hQz⟩ := Cslib.ForMathlib.Matrix.exists_mul_zero_col hx
   let L' : ι × ι → MvPolynomial (ι × ι) K := fun p => ∑ k, X (p.1, k) * C (Q k p.2)
   have hL' (p) : (L' p).totalDegree ≤ 1 :=
     totalDegree_finsetSum_le fun _ _ => (totalDegree_mul _ _).trans (by simp)
@@ -126,7 +146,7 @@ theorem rank_hessian_det_mvPolynomialX_le {x : ι × ι → K}
     ext i j
     simp [L', Matrix.mul_apply]
   have hy (i) : eval x (L' (i, z)) = 0 := by
-    simpa [L', hQ, updateCol_self, Matrix.mulVec, dotProduct, hM] using congrFun hv i
+    simpa [L', Matrix.mul_apply, hM] using hQz i
   have key : (hessian x (aeval L' (mvPolynomialX ι ι K).det)).rank ≤ 2 * Fintype.card ι :=
     (rank_hessian_aeval_le x L' hL' _).trans
       (rank_le_two_mul_card_of_eq_zero _ z fun _ _ ha hb =>

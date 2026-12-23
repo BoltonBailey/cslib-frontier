@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.RingTheory.PowerSeries.Basic
 
 /-!
 # Power-series matrix-rank lower-semicontinuity and smooth-zero Hensel lifting
@@ -413,15 +412,6 @@ theorem exists_powerSeries_zero_of_smooth_approximates {K : Type*} [Field K] {σ
     simpa only [RingHom.comp_id, MvPolynomial.eval₂_id, hQps_eval, map_zero] using
       (MvPolynomial.hom_eval₂ Qps (RingHom.id _) (HahnSeries.ofPowerSeries ℤ K) xtilde).symm
 
-private theorem hessian_map_eq {R S σ : Type*} [CommRing R] [CommRing S]
-    (φ : R →+* S) (x : σ → R) (p : MvPolynomial σ R) :
-    (MvPolynomial.hessian x p).map φ = MvPolynomial.hessian (φ ∘ x) (MvPolynomial.map φ p) := by
-  ext i j
-  simp only [Matrix.map_apply, MvPolynomial.hessian, MvPolynomial.pderiv_map,
-    MvPolynomial.eval_map]
-  simpa only [RingHom.comp_id, MvPolynomial.eval₂_id, Function.comp_def] using
-    MvPolynomial.hom_eval₂ (MvPolynomial.pderiv i (MvPolynomial.pderiv j p)) (RingHom.id R) φ x
-
 /-- **Hessian-rank lower-semicontinuity for approximating polynomials:** if `Q` approximates `f`
 and `xtilde : σ → K⟦X⟧` lifts `x₀ : σ → K` (i.e. `PowerSeries.constantCoeff (xtilde i) = x₀ i`),
 then the Hessian rank of `f` at `x₀` is at most the Hessian rank of `Q` at `xtilde` over
@@ -436,12 +426,12 @@ theorem rank_hessian_le_rank_hessian_of_approximates {K : Type*} [Field K]
   obtain ⟨Qps, hQps_L, hQps_0⟩ := hQ.exists_powerSeries_eq
   have hH0 : (MvPolynomial.hessian xtilde Qps).map PowerSeries.constantCoeff =
       MvPolynomial.hessian x₀ f := by
-    rw [hessian_map_eq, hQps_0]
+    rw [Cslib.ForMathlib.MvPolynomial.hessian_map_eq, hQps_0]
     congr 1
     exact funext hx
   have hHL : (MvPolynomial.hessian xtilde Qps).map (HahnSeries.ofPowerSeries ℤ K) =
       MvPolynomial.hessian (fun i => HahnSeries.ofPowerSeries ℤ K (xtilde i)) Q := by
-    rw [hessian_map_eq, hQps_L]
+    rw [Cslib.ForMathlib.MvPolynomial.hessian_map_eq, hQps_L]
     rfl
   rw [← hH0, ← hHL]
   exact rank_map_constantCoeff_le_rank_map_ofPowerSeries (MvPolynomial.hessian xtilde Qps)

@@ -42,6 +42,8 @@ is not formalized here.
 
 ## Main results
 
+* `Cslib.ForMathlib.Matrix.isHomogeneous_permanent_mvPolynomialX`: the generic `ι × ι` permanent
+  is homogeneous of degree `card ι`.
 * `Matrix.eval_permanent_mignonRessayrePoint`: the generic permanent vanishes at the point.
 * `Matrix.hessian_permanent_mignonRessayrePoint`: the entries of the Hessian there.
 * `Matrix.rank_hessian_permanent_mignonRessayrePoint`: the Hessian has full rank `N ^ 2`.
@@ -59,6 +61,20 @@ is not formalized here.
 public section
 
 open MvPolynomial Equiv Finset
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- The generic `ι × ι` permanent in `MvPolynomial (ι × ι) R` is homogeneous of degree `|ι|`. -/
+theorem isHomogeneous_permanent_mvPolynomialX {ι R : Type*} [Fintype ι] [DecidableEq ι]
+    [CommSemiring R] :
+    (_root_.Matrix.mvPolynomialX ι ι R).permanent.IsHomogeneous (Fintype.card ι) := by
+  rw [_root_.Matrix.permanent_mvPolynomialX_eq_sum]
+  exact IsHomogeneous.sum _ _ _ fun σ _ => by
+    simpa only [one_smul, Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one] using
+      IsHomogeneous.prod Finset.univ (fun i : ι => (X (σ i, i) : MvPolynomial (ι × ι) R))
+        (fun _ => 1) (fun _ _ => isHomogeneous_X R _)
+
+end Cslib.ForMathlib.Matrix
 
 /-- If `J J = N J`, `J D J = (N - 1) J`, `D D = D`, and `N - 1`, `p` and `p + s` are nonzero, then
 `X ↦ p • (J - 1) X (J - 1) + s • (D (J - 1) D) X (D (J - 1) D)` is injective. -/

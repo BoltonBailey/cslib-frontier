@@ -35,6 +35,9 @@ The coefficients are chosen at the given point, not uniformly over all points.
 
 ## Main results
 
+* `Cslib.ForMathlib.MvPolynomial.gradient_map_eq`,
+  `Cslib.ForMathlib.MvPolynomial.hessian_map_eq`: mapping coefficients commutes with evaluating
+  gradients and Hessians.
 * `Cslib.ForMathlib.MvPolynomial.IsHomogeneous.dotProduct_gradient`,
   `Cslib.ForMathlib.MvPolynomial.IsHomogeneous.hessian_mulVec_self`: Euler's gradient and Hessian
   identities for homogeneous polynomials.
@@ -110,6 +113,23 @@ namespace Cslib.ForMathlib.MvPolynomial
 open _root_.MvPolynomial
 
 variable {ι R : Type*} [CommSemiring R]
+
+/-- Mapping coefficients commutes with evaluating the gradient. -/
+theorem gradient_map_eq {S : Type*} [CommSemiring S] (φ : R →+* S) (x : ι → R)
+    (p : MvPolynomial ι R) :
+    φ ∘ gradient x p = gradient (φ ∘ x) (map φ p) := by
+  ext i
+  simp only [Function.comp_apply, gradient, pderiv_map, eval_map]
+  simpa only [RingHom.comp_id, eval₂_id, Function.comp_def] using
+    hom_eval₂ (pderiv i p) (RingHom.id R) φ x
+
+/-- Mapping coefficients commutes with evaluating the Hessian matrix. -/
+theorem hessian_map_eq {S : Type*} [CommSemiring S] (φ : R →+* S) (x : ι → R)
+    (p : MvPolynomial ι R) :
+    (hessian x p).map φ = hessian (φ ∘ x) (map φ p) := by
+  ext i j
+  simpa only [Matrix.map_apply, hessian, pderiv_map, Function.comp_apply, gradient] using
+    congrFun (gradient_map_eq φ x (pderiv j p)) i
 
 /-- Euler's homogeneous function identity for the gradient: `∇p(x) · x = d · p(x)`. -/
 theorem IsHomogeneous.dotProduct_gradient [Fintype ι] {d : ℕ} {p : MvPolynomial ι R}

@@ -14,6 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
+import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
@@ -857,11 +858,11 @@ theorem sq_le_two_mul_borderDeterminantalComplexity_permanent_of_charZero {K : T
 
 /-- The generic `n × n` permanent is homogeneous of degree `n`. -/
 theorem isHomogeneous_permanent_genericMatrix {K : Type u} [CommRing K] (n : ℕ) :
-    (genericMatrix K n).permanent.IsHomogeneous n :=
-  IsHomogeneous.sum _ _ _ fun _ _ => by
-    simpa [genericMatrix] using IsHomogeneous.prod Finset.univ
-      (fun i : Fin n => (X (finProdFinEquiv (_, i)) : MvPolynomial (Fin (n * n)) K))
-      (fun _ => 1) (fun _ _ => isHomogeneous_X K _)
+    (genericMatrix K n).permanent.IsHomogeneous n := by
+  rw [genericMatrix_eq_map_rename, ← AlgHom.map_permanent]
+  simpa only [Fintype.card_fin] using
+    (Cslib.ForMathlib.Matrix.isHomogeneous_permanent_mvPolynomialX
+      (ι := Fin n) (R := K)).rename_isHomogeneous (f := finProdFinEquiv)
 
 /-- **Landsberg–Manivel–Ressayre bound for Mulmuley–Sohoni padded `GL`-degenerations**: over any
 field `K` with `(n - 1)! ≠ 0`, if the padded `n × n` permanent
