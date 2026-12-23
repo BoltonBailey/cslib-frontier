@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -41,7 +42,9 @@ algebraic operations of `CslibFrontier/Crypto/Protocols/KZG.lean`:
    `BonehBoyenSig.polyProd`, `BonehBoyenSig.polyDivLinear`, `Polynomial.evalCoeffListMod`,
    `PrimeOrderGroupFamily.negModNat`, and `PrimeOrderGroupFamily.invModNat` for exact encoding
    bridges to `kzgCommit`, `kzgOpenSingle`, `kzgVerifySingle`, `kzgOpenMulti`, and
-   `kzgVerifyMulti`, word-level additive/scalar commitment and opening homomorphisms, single- and
+   `kzgVerifyMulti` (with `kzgVerifyMultiWord` enforcing matching SRS power-table lengths,
+   `ptsYs.length < srsW.g1Pow.length`, and pairwise distinct evaluation points modulo
+   `P.G₀.order d`), word-level additive/scalar commitment and opening homomorphisms, single- and
    multi-point completeness (`kzgVerifySingleWord_openSingleWord`,
    `kzgVerifyMultiWord_openMultiWord`), and singleton batch agreement
    (`kzgVerifyMultiWord_singleton`).
@@ -515,8 +518,11 @@ def kzgOpenMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRSWo
     (pts coeffs : List ℕ) : List Bool :=
   kzgCommitWord P d srsW (multiQuotientMod (P.G₀.order d) pts coeffs)
 
-/-- Word-level multi-point KZG verification: checks `e(C - [I_S]₀, g₁) = e(π, [Z_S]₁)` on
-paired point/value lists `ptsYs` using `interpPolyMod` and `BonehBoyenSig.polyProd`. -/
+/-- Word-level multi-point KZG verification: checks matching SRS power-table lengths
+(`srsW.g0Pow.length = srsW.g1Pow.length`), batch degree bound (`ptsYs.length < srsW.g1Pow.length`),
+pairwise distinctness of evaluation points modulo `P.G₀.order d`, and the pairing equation
+`e(C - [I_S]₀, g₁) = e(π, [Z_S]₁)` on paired point/value lists `ptsYs` using `interpPolyMod` and
+`BonehBoyenSig.polyProd`. -/
 def kzgVerifyMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRSWord)
     (comm : List Bool) (ptsYs : List (ℕ × ℕ)) (pi : List Bool) : Bool :=
   let q := P.G₀.order d
@@ -527,7 +533,34 @@ def kzgVerifyMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (srsW : KZGSRS
   let zS := kzgCommitG1Word P d srsW
     (BonehBoyenSig.polyProd q 1 ((ptsYs.map Prod.fst).map (PrimeOrderGroupFamily.negModNat q)))
   let rhs := P.pairEncoded (d, pi, zS)
-  decide (lhs = rhs)
+  (srsW.g0Pow.length == srsW.g1Pow.length) &&
+    decide (ptsYs.length < srsW.g1Pow.length) &&
+    decide ((ptsYs.map fun p => p.1 % q).Nodup) &&
+    decide (lhs = rhs)
+
+/-- `kzgVerifyMultiWord` rejects any SRS word whose `G₀` and `G₁` power tables have different
+lengths. -/
+theorem kzgVerifyMultiWord_eq_false_of_srs_length_ne (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (srsW : KZGSRSWord) (comm : List Bool) (ptsYs : List (ℕ × ℕ)) (pi : List Bool)
+    (hne : srsW.g0Pow.length ≠ srsW.g1Pow.length) :
+    kzgVerifyMultiWord P d srsW comm ptsYs pi = false := by
+  simp [kzgVerifyMultiWord, hne]
+
+/-- `kzgVerifyMultiWord` rejects any batch whose length is at least `srsW.g1Pow.length`
+(i.e. `deg < ptsYs.length` for a degree-`deg` SRS). -/
+theorem kzgVerifyMultiWord_eq_false_of_g1Pow_length_le (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (srsW : KZGSRSWord) (comm : List Bool) (ptsYs : List (ℕ × ℕ)) (pi : List Bool)
+    (hlen : srsW.g1Pow.length ≤ ptsYs.length) :
+    kzgVerifyMultiWord P d srsW comm ptsYs pi = false := by
+  simp [kzgVerifyMultiWord, Nat.not_lt.mpr hlen]
+
+/-- `kzgVerifyMultiWord` rejects any batch whose evaluation points are not pairwise distinct modulo
+`P.G₀.order d`. -/
+theorem kzgVerifyMultiWord_eq_false_of_not_nodup (P : PairingGroupFamily) (d : P.G₀.Desc)
+    (srsW : KZGSRSWord) (comm : List Bool) (ptsYs : List (ℕ × ℕ)) (pi : List Bool)
+    (hdup : ¬ (ptsYs.map fun p => p.1 % P.G₀.order d).Nodup) :
+    kzgVerifyMultiWord P d srsW comm ptsYs pi = false := by
+  simp [kzgVerifyMultiWord, hdup]
 
 theorem kzgOpenSingleWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
     (srs : KZGSRS P d deg) (coeffs : List ℕ) (z : ℕ) :
@@ -571,13 +604,20 @@ theorem kzgVerifyMultiWord_eq (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : 
       kzgVerifyMulti srs comm
         (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).toFinset y pi := by
   have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
+  have hnodupMod : (ptsYs.map fun p => p.1 % P.G₀.order d).Nodup := by
+    simpa only [List.Nodup, List.pairwise_map, ne_eq, ZMod.natCast_eq_natCast_iff'] using hnodup
+  have hcard : (ptsYs.map fun p : ℕ × ℕ => (p.1 : ZMod (P.G₀.order d))).toFinset.card =
+      ptsYs.length := by
+    rw [List.toFinset_card_of_nodup hnodup, List.length_map]
   rw [Bool.eq_iff_iff, kzgVerifyMulti_eq_true_iff]
   dsimp only [kzgVerifyMultiWord]
   rw [kzgCommitWord_eq, ofNatCoeffList_interpPolyMod hnodup y hy, kzgCommitG1Word_eq,
     ofNatCoeffList_polyProd_negModNat]
-  simp only [P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.G₀.add_encode,
-    ← sub_eq_add_neg, P.pairEncoded_encode, _root_.Lagrange.nodal, List.prod_toFinset _ hnodup,
-    List.map_map, Function.comp_def, id_eq, decide_eq_true_eq, (P.GT.encode_injective d).eq_iff]
+  simp only [kzgSRSToWord, List.length_ofFn, beq_self_eq_true, Bool.true_and, hnodupMod,
+    decide_true, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, Nat.lt_succ_iff, hcard,
+    P.G₀.smul_encode, ZMod.natCast_self_sub_one, neg_one_smul, P.G₀.add_encode, ← sub_eq_add_neg,
+    P.pairEncoded_encode, _root_.Lagrange.nodal, List.prod_toFinset _ hnodup, List.map_map,
+    Function.comp_def, id_eq, (P.GT.encode_injective d).eq_iff]
 
 /-- Word-level single-point KZG completeness: an opening produced by `kzgOpenSingleWord` on a
 polynomial of length `≤ deg + 1` verifies under `kzgVerifySingleWord` for `KZGSRS.setup`. -/
@@ -597,10 +637,12 @@ theorem kzgVerifySingleWord_openSingleWord (P : PairingGroupFamily) (d : P.G₀.
     kzgVerifySingle_openSingle (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg
       (z : ZMod (P.G₀.order d))
 
-/-- Word-level batch multi-point KZG completeness under `KZGSRS.setup`. -/
+/-- Word-level batch multi-point KZG completeness under `KZGSRS.setup`
+(`coeffs.length ≤ deg + 1`, `pts.length ≤ deg`). -/
 theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily) (d : P.G₀.Desc) (deg τ : ℕ)
     {coeffs : List ℕ} (hlen : coeffs.length ≤ deg + 1)
-    {pts : List ℕ} (hnodup : (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).Nodup) :
+    {pts : List ℕ} (hpts : pts.length ≤ deg)
+    (hnodup : (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).Nodup) :
     let q := P.G₀.order d
     let srsW := kzgSetupWord P d deg τ
     let comm := kzgCommitWord P d srsW coeffs
@@ -610,13 +652,15 @@ theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily) (d : P.G₀.De
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   have hdeg : (ofNatCoeffList (P.G₀.order d) coeffs).natDegree ≤ deg :=
     (Polynomial.natDegree_ofCoeffList_le _).trans (by simpa using Nat.sub_le_of_le_add hlen)
+  have hS : (pts.map fun z : ℕ => (z : ZMod (P.G₀.order d))).toFinset.card ≤ deg :=
+    (List.toFinset_card_le _).trans (by simpa only [List.length_map] using hpts)
   dsimp only
   rw [kzgSetupWord_eq_toWord, kzgCommitWord_eq, kzgOpenMultiWord_eq P d deg _ hnodup,
     kzgVerifyMultiWord_eq P d deg _ _ (by simpa only [List.map_map, Function.comp_def] using hnodup)
       (ofNatCoeffList (P.G₀.order d) coeffs).eval
       (by simp [ofNatCoeffList, Polynomial.natCast_evalCoeffListMod])]
   simpa only [List.map_map, Function.comp_def] using
-    kzgVerifyMulti_openMulti (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg
+    kzgVerifyMulti_openMulti (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg hS
 
 /-- Singleton batch verification agreement at the word level (`1 ≤ deg`). -/
 theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
@@ -674,8 +718,10 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
   have _ := P.G₁.computableInPolyTime_generator
   have _ := P.computableInPolyTime_pairEncoded
   let E := encProd (encProd (encProd (encKZGInstance P) encBits) encEvalPointList) encBits
+  have hinst : ComputableInPolyTime (fun p => p.1.1.1) E (encKZGInstance P) := by fun_prop
+  have _ := computableInPolyTime_kzgSRSToWord P hinst
   have _ := (computableInPolyTime_kzgCommitWord P).comp
-    ((by fun_prop : ComputableInPolyTime (fun p => p.1.1.1) E (encKZGInstance P)).prod
+    (hinst.prod
       (computableInPolyTime_interpPolyMod P (enc := E)
         (d := fun p => p.1.1.1.desc) (ptsYs := fun p => p.1.2) (by realize_ppt) (by realize_ppt)))
   have _ := (computableInPolyTime_kzgCommitG1Word P).comp
@@ -683,6 +729,9 @@ theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (d : P.G₀.Desc) 
       (fun p => (p.1.1.1, BonehBoyenSig.polyProd (P.G₀.order p.1.1.1.desc) 1
         ((p.1.2.map Prod.fst).map (PrimeOrderGroupFamily.negModNat (P.G₀.order p.1.1.1.desc)))))
       E (encKZGNatListInput P))
+  have _ := ComputableInPolyTime.decide_nodup
+    (by realize_ppt : ComputableInPolyTime
+      (fun p => p.1.2.map fun x => x.1 % P.G₀.order p.1.1.1.desc) E (encList encNat))
   dsimp only [kzgVerifyMultiWord]
   realize_ppt
 

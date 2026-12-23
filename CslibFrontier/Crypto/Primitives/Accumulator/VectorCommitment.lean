@@ -603,14 +603,16 @@ theorem kzgSubvectorVC_correct (τDist : PMF (ZMod (P.G₀.order desc)))
   simpa only [kzgSubvectorVC,
     _root_.Lagrange.eval_interpolate_at_node m hω.injOn (Finset.mem_univ i)] using hv
 
-/-- **Subvector completeness of `kzgSubvectorVC`** under `KZGSRS.setup` (`q ≤ d + 1`). -/
+/-- **Subvector completeness of `kzgSubvectorVC`** under `KZGSRS.setup` (`q ≤ d`). -/
 theorem kzgSubvectorVC_subvectorCorrect (τDist : PMF (ZMod (P.G₀.order desc)))
-    {ω : Fin q → ZMod (P.G₀.order desc)} (hω : Function.Injective ω) (hqd : q ≤ d + 1) :
+    {ω : Fin q → ZMod (P.G₀.order desc)} (hω : Function.Injective ω) (hqd : q ≤ d) :
     (kzgSubvectorVC P desc d τDist ω).SubvectorCorrectOn
       (fun srs => ∃ τ, srs = KZGSRS.setup P desc d τ) (fun _ _ _ => True) := by
   rintro _ ⟨τ, rfl⟩ m _ I
+  have hcard : (I.image ω).card ≤ d :=
+    Finset.card_image_le.trans ((I.card_le_univ.trans (by simp)).trans hqd)
   have hv := kzgVerifyMulti_openMulti (P := P) (desc := desc) (d := d) τ (S := I.image ω)
-    (natDegree_lagrangeInterpolate_le ω m hqd)
+    (natDegree_lagrangeInterpolate_le ω m (Nat.le_succ_of_le hqd)) hcard
   have hinterp :
       _root_.Lagrange.interpolate (I.image ω) id (Function.extend ω m (fun _ => 0)) =
         _root_.Lagrange.interpolate (I.image ω) id
@@ -727,14 +729,13 @@ theorem succProbability_kzgSubvectorVC_positionBindingGame_le
     eqv.commitment (ω eqv.index) eqv.msg₁ eqv.proof₁ eqv.msg₂ eqv.proof₂ hne hv₁ hv₂
   exact decide_eq_true ⟨hτ, hw⟩
 
-/-- **Algebraic multi-point subvector equivocation relation for `kzgSubvectorVC`** on any subset
-whose image under `ω` has cardinality at most `d`. -/
+/-- **Algebraic multi-point subvector equivocation relation for `kzgSubvectorVC`**: any accepting
+subvector equivocation under `KZGSRS.setup` satisfies the batch KZG exponent identity. -/
 theorem kzgSubvectorVC_subvectorEquivocation_relation
     (τDist : PMF (ZMod (P.G₀.order desc))) (ω : Fin q → ZMod (P.G₀.order desc))
     (τ : ZMod (P.G₀.order desc))
     (eqv : SubvectorEquivocation q (ZMod (P.G₀.order desc))
       (P.G₀.Carrier desc) (P.G₀.Carrier desc))
-    (hcard : (eqv.indices.image ω).card ≤ d)
     (heqv : (kzgSubvectorVC P desc d τDist ω).IsSubvectorEquivocation
       (KZGSRS.setup P desc d τ) eqv) :
     (_root_.Lagrange.nodal (eqv.indices.image ω) id).eval τ • (eqv.proof₁ - eqv.proof₂) =
@@ -743,7 +744,7 @@ theorem kzgSubvectorVC_subvectorEquivocation_relation
         _root_.Lagrange.interpolate (eqv.indices.image ω) id
             (Function.extend ω eqv.values₁ (fun _ => 0))).eval
           τ) • P.G₀.generator desc :=
-  kzgVerifyMulti_equivocation_relation τ eqv.commitment (eqv.indices.image ω) hcard
+  kzgVerifyMulti_equivocation_relation τ eqv.commitment (eqv.indices.image ω)
     (Function.extend ω eqv.values₁ (fun _ => 0)) (Function.extend ω eqv.values₂ (fun _ => 0))
     eqv.proof₁ eqv.proof₂ heqv.2.1 heqv.2.2
 

@@ -28,6 +28,10 @@ Concrete `ZMod 11` pairing tests reusing `CslibFrontierTests.Crypto.PrimeFieldGr
 3. Negative and boundary checks for wrong evaluation (`kzgVerifySingle_wrong_value_false`),
    wrong proof (`kzgVerifySingle_wrong_proof_false`), and degree-bound overflow
    (`kzgCommit_degree_overflow_mismatch` with `f.natDegree > d`).
+4. Multi-point algebraic (`kzgVerifyMulti`) and word-level (`kzgVerifyMultiWord`) positive batch
+   witnesses (`|S| = deg`), wrong-value rejection, oversized-batch rejection (`|S| = deg + 1` and
+   `|S| = deg + 2`), mismatched SRS table length rejection, and duplicate/congruent-mod-`q` point
+   rejection.
 -/
 
 public section
@@ -254,5 +258,141 @@ private theorem kzg_srsReader_d11_nonVacuity (d : ℕ → ℕ) (n : ℕ) :
       kzgSrsReaderAttacker n)⟩
 
 end ConcreteKzgTests
+
+section MultiPointTests
+
+open Cslib.Crypto.PairingGroupFamily
+
+/-- Positive algebraic multi-point witness at the boundary `|S| = deg = 2` on `testPairing`/`d11`.
+-/
+private example :
+    let srs := KZGSRS.setup testPairing d11 2 7
+    let f : Polynomial (ZMod 11) := C 3 + C 2 * X + X ^ 2
+    let S : Finset (ZMod 11) := {1, 2}
+    kzgVerifyMulti srs (kzgCommit srs f) S (fun z => f.eval z) (kzgOpenMulti srs f S) = true := by
+  have hf : (C (3 : ZMod 11) + C 2 * X + X ^ 2).natDegree ≤ 2 := by
+    compute_degree!
+  have hS : ({1, 2} : Finset (ZMod 11)).card ≤ 2 := by decide
+  exact kzgVerifyMulti_openMulti (P := testPairing) (desc := d11) (d := 2) 7 hf hS
+
+/-- Negative algebraic witness rejecting `|S| = deg + 1` (`S = {1, 2}` at `deg = 1`) for every
+trapdoor `τ`, blocking the vanishing-polynomial truncation forgery `Z_S = X^2 - 3X + 2`. -/
+private example (τ : ZMod 11) :
+    kzgVerifyMulti (KZGSRS.setup testPairing d11 1 τ) 0 ({1, 2} : Finset (ZMod 11))
+      (fun z => z ^ 2) 1 = false := by
+  rw [Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨hcard, _⟩
+  exact (by decide : ¬ (({1, 2} : Finset (ZMod 11)).card ≤ 1)) hcard
+
+/-- Negative algebraic witness rejecting `|S| = deg + 2` (`S = {0, 1, 2}` at `deg = 1`) for every
+trapdoor `τ`, blocking the interpolant truncation forgery `I_S = X^2`. -/
+private example (τ : ZMod 11) :
+    kzgVerifyMulti (KZGSRS.setup testPairing d11 1 τ) 0 ({0, 1, 2} : Finset (ZMod 11))
+      (fun z => z ^ 2) 0 = false := by
+  rw [Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨hcard, _⟩
+  exact (by decide : ¬ (({0, 1, 2} : Finset (ZMod 11)).card ≤ 1)) hcard
+
+/-- Positive word-level distinct-point batch witness at the boundary `|S| = deg = 2` on
+`testPairing`/`d11`. -/
+private example :
+    let srsW := kzgSetupWord testPairing d11 2 7
+    let coeffs := [3, 2, 1]
+    let comm := kzgCommitWord testPairing d11 srsW coeffs
+    let ptsYs := ([1, 2] : List ℕ).map fun z => (z, Polynomial.evalCoeffListMod 11 z coeffs)
+    let pi := kzgOpenMultiWord testPairing d11 srsW [1, 2] coeffs
+    kzgVerifyMultiWord testPairing d11 srsW comm ptsYs pi = true :=
+  kzgVerifyMultiWord_openMultiWord testPairing d11 2 7 (by decide) (by decide) (by decide)
+
+/-- Negative word-level witness on a valid distinct-point batch (`|S| = 2 ≤ deg = 2`) with a false
+claimed value `f(1) = 1` for `f = 0`. -/
+private example :
+    let srsW := kzgSetupWord testPairing d11 2 7
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(1, 1), (2, 0)] pi = false := by
+  dsimp only
+  have hy : ∀ p ∈ ([(1, 1), (2, 0)] : List (ℕ × ℕ)),
+      (C (2 : ZMod 11) - X).eval (p.1 : ZMod 11) = (p.2 : ZMod 11) := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+      eval_sub, eval_C, eval_X]
+    exact ⟨by decide, by decide⟩
+  rw [kzgSetupWord_eq_toWord,
+    kzgVerifyMultiWord_eq testPairing d11 2 _ 0 (by decide)
+      (fun z => (C (2 : ZMod 11) - X).eval z) hy 0,
+    Bool.eq_false_iff, ne_eq, kzgVerifyMulti_eq_true_iff]
+  rintro ⟨_, heq⟩
+  have hS : (([(1, 1), (2, 0)].map fun p : ℕ × ℕ => (p.1 : ZMod 11)).toFinset : Finset (ZMod 11)) =
+      {1, 2} := by decide
+  have hcard : ({1, 2} : Finset (ZMod 11)).card = 2 := by decide
+  have hdeg : (C (2 : ZMod 11) - X).degree < (({1, 2} : Finset (ZMod 11)).card : WithBot ℕ) := by
+    rw [hcard]
+    exact (degree_sub_le _ _).trans_lt (max_lt (degree_C_le.trans_lt (by decide))
+      (degree_X_le.trans_lt (by decide)))
+  have hI : _root_.Lagrange.interpolate ({1, 2} : Finset (ZMod 11)) id
+      (fun z => (C (2 : ZMod 11) - X).eval z) = C 2 - X :=
+    (_root_.Lagrange.eq_interpolate (s := {1, 2}) (v := id)
+      Function.injective_id.injOn hdeg).symm
+  have hnat : (C (2 : ZMod (testPairing.G₀.order d11)) - X).natDegree ≤ 2 :=
+    (natDegree_sub_le _ _).trans (by simp)
+  rw [hS, hI, kzgCommit_setup (P := testPairing) (desc := d11) (d := 2) hnat] at heq
+  simp only [testPairing, PairingGroupFamily.ofSmulGenerator, bilinearOfSmulGenerator_apply,
+    primeFields, self, eval_sub, eval_C, eval_X, Nat.cast_ofNat, smul_eq_mul, mul_one, zero_sub,
+    zero_mul] at heq
+  exact (by decide : -((2 : ZMod 11) - 7) ≠ 0) heq
+
+/-- Negative word-level witness rejecting `|S| = deg + 1` (`[(1, 1), (2, 4)]` at `deg = 1`) for
+every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 1 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 (testPairing.G₀.generator d11)
+    kzgVerifyMultiWord testPairing d11 srsW comm [(1, 1), (2, 4)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_g1Pow_length_le testPairing d11 _ _ _ _ (by simp [kzgSetupWord])
+
+/-- Negative word-level witness rejecting `|S| = deg + 2` (`[(0, 0), (1, 1), (2, 4)]` at `deg = 1`)
+for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 1 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 0), (1, 1), (2, 4)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_g1Pow_length_le testPairing d11 _ _ _ _ (by simp [kzgSetupWord])
+
+/-- Negative word-level witness rejecting an SRS word with mismatched `g0Pow` and `g1Pow` lengths.
+-/
+private example :
+    let srsW : KZGSRSWord := ⟨[[], []], [], [[], [], []]⟩
+    kzgVerifyMultiWord testPairing d11 srsW [] [(0, 0)] [] = false :=
+  kzgVerifyMultiWord_eq_false_of_srs_length_ne testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting contradictory duplicate points `[(0, 1), (0, 10)]` on
+`f = 0` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (0, 10)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting duplicate points `[(0, 1), (0, 1)]` falsely opening
+`f = 2` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 2
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (0, 1)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+/-- Negative word-level witness rejecting `ℕ`-distinct points congruent modulo `11`
+(`[(0, 1), (11, 10)]`) on `f = 0` at `deg = 2` for every trapdoor `τ`. -/
+private example (τ : ℕ) :
+    let srsW := kzgSetupWord testPairing d11 2 τ
+    let comm := testPairing.G₀.encode d11 0
+    let pi := testPairing.G₀.encode d11 0
+    kzgVerifyMultiWord testPairing d11 srsW comm [(0, 1), (11, 10)] pi = false :=
+  kzgVerifyMultiWord_eq_false_of_not_nodup testPairing d11 _ _ _ _ (by decide)
+
+end MultiPointTests
 
 end CslibFrontierTests.Crypto.KZG
