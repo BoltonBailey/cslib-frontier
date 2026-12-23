@@ -39,11 +39,23 @@ The socially optimal allocation assigns `{a}` to Alice and `{b}` to Bob (welfare
 
 An ascending item-price auction (`IsAscendingDemandProg`) is a `FreeM (DemandQuery (Fin 2))`
 program whose queried item prices along every execution branch are coordinatewise nondecreasing
-(`p ≤ q`). Because no nondecreasing sequence of price vectors can visit both
-`{p | p 0 < 1 ∧ 1 < p 1}` and `{p | p 1 < 1 ∧ 1 < p 0}`, any ascending item-price demand-query
-auction (even with complete knowledge of Bob's valuation and arbitrary real price increments) fails
-to determine a welfare-maximizing allocation across all `0 < α, β < 1`
-(`not_exists_ascendingDemandProg_optimal`).
+(`p ≤ q`). Because `FreeM` represents finite-depth deterministic query trees (uniformly bounded
+depth, querying only finitely many price vectors overall), ruling out exact optimality over an
+unquantized open real domain `(0, 1)²` would hold even without monotonicity or complementarity.
+Accordingly, we prove two non-degenerate impossibility theorems using the quadrant-invariance
+lemmas:
+
+* on the 3-point finite grid `{1 / 4, 1 / 2, 3 / 4}²` (`not_exists_ascendingDemandProg_optimal`),
+  where finite-tree threshold separation succeeds for non-ascending queries (`4` queries) and for
+  ascending queries on the additive gross-substitutes analogue (`2` queries), no ascending
+  item-price demand-query auction determines an optimal allocation;
+* over `(0, 1)²`, no ascending item-price demand-query auction even achieves additive
+  `c`-approximation to optimal welfare for any `c < 1 / 2`
+  (`not_exists_ascendingDemandProg_approx`).
+
+**Scope.** `FreeM (DemandQuery M)` models uniformly bounded-depth deterministic decision trees
+(not unbounded-depth adaptive ascending processes that terminate only per valid oracle), and
+`IsAscendingFrom` enforces coordinatewise monotonicity along every syntactic branch of the tree.
 
 ## Main definitions
 
@@ -57,15 +69,20 @@ to determine a welfare-maximizing allocation across all `0 < α, β < 1`
 
 ## Main results
 
-* `Cslib.GameTheory.CombinatorialAuction.optimal_itemPriceImposs_of_gt`,
-  `Cslib.GameTheory.CombinatorialAuction.optimal_itemPriceImposs_of_lt`: unique optimal allocation
-  characterization when `β < α` vs. `α < β`.
+* `Cslib.GameTheory.CombinatorialAuction.approx_itemPriceImposs_of_gt`,
+  `Cslib.GameTheory.CombinatorialAuction.approx_itemPriceImposs_of_lt`,
+  `Cslib.GameTheory.CombinatorialAuction.optimal_itemPriceImposs_of_gt`,
+  `Cslib.GameTheory.CombinatorialAuction.optimal_itemPriceImposs_of_lt`: unique near-optimal and
+  optimal allocation characterization when `β < α` vs. `α < β`.
 * `Cslib.GameTheory.CombinatorialAuction.isDemand_aliceImpossVal_iff_of_not_regionA`,
   `Cslib.GameTheory.CombinatorialAuction.isDemand_aliceImpossVal_iff_of_not_regionB`: invariance of
   Alice's demand correspondence outside the two incompatible price quadrants.
 * `Cslib.GameTheory.CombinatorialAuction.not_exists_ascendingDemandProg_optimal`: **Exercise 11.8**
-  ([BlumrosenNisan2007], p. 299): no ascending item-price demand-query auction determines the
-  socially efficient allocation for all `0 < α, β < 1`.
+  ([BlumrosenNisan2007], p. 299): no ascending `FreeM` item-price demand-query auction determines
+  the socially efficient allocation on the 3-point finite grid `{1 / 4, 1 / 2, 3 / 4}²`.
+* `Cslib.GameTheory.CombinatorialAuction.not_exists_ascendingDemandProg_approx`: no ascending
+  `FreeM` item-price demand-query auction achieves additive `c`-approximation for any `c < 1 / 2`
+  over `(0, 1)²`.
 
 ## References
 
@@ -175,13 +192,14 @@ private theorem welfare_swapAlloc (α β : ℝ) (a : Allocation (Fin 2) (Fin 2))
   simp only [welfare, Fin.sum_univ_two, itemPriceImpossProfile, swapAlloc,
     aliceImpossVal_map_swap, bobImpossVal, Finset.map_nonempty]
 
-/-- When `0 < β < α`, every socially optimal allocation gives Alice `{0}` and Bob `{1}`. -/
-theorem optimal_itemPriceImposs_of_gt {α β : ℝ} (hα0 : 0 < α) (hβα : β < α)
+/-- When `c < α`, `c < α - β`, and `c < 2`, every allocation within additive welfare `c` of the
+optimum gives Alice `{0}` and Bob `{1}`. -/
+theorem approx_itemPriceImposs_of_gt {α β c : ℝ} (hα : c < α) (hβα : c < α - β) (hc2 : c < 2)
     {a : Allocation (Fin 2) (Fin 2)}
     (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
-      welfare (itemPriceImpossProfile α β) b ≤ welfare (itemPriceImpossProfile α β) a) :
+      welfare (itemPriceImpossProfile α β) b - c ≤ welfare (itemPriceImpossProfile α β) a) :
     a = allocAliceA := by
-  have hle : α + 2 ≤ aliceImpossVal α β (a.bundle 0) + bobImpossVal (a.bundle 1) := by
+  have hle : α + 2 - c ≤ aliceImpossVal α β (a.bundle 0) + bobImpossVal (a.bundle 1) := by
     have h := hopt allocAliceA
     rw [welfare_allocAliceA] at h
     simpa only [welfare, Fin.sum_univ_two, itemPriceImpossProfile] using h
@@ -207,17 +225,36 @@ theorem optimal_itemPriceImposs_of_gt {α β : ℝ} (hα0 : 0 < α) (hβα : β 
     ext y; fin_cases y <;> simp [h0not, h1in]
   exact Allocation.ext (funext fun i => by fin_cases i <;> assumption)
 
+/-- When `c < β`, `c < β - α`, and `c < 2`, every allocation within additive welfare `c` of the
+optimum gives Alice `{1}` and Bob `{0}`. -/
+theorem approx_itemPriceImposs_of_lt {α β c : ℝ} (hβ : c < β) (hαβ : c < β - α) (hc2 : c < 2)
+    {a : Allocation (Fin 2) (Fin 2)}
+    (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
+      welfare (itemPriceImpossProfile α β) b - c ≤ welfare (itemPriceImpossProfile α β) a) :
+    a = allocAliceB := by
+  have h : swapAlloc a = allocAliceA :=
+    approx_itemPriceImposs_of_gt hβ hαβ hc2 fun b => by
+      simpa only [welfare_swapAlloc, swapAlloc_invol] using hopt (swapAlloc b)
+  rw [← swapAlloc_invol a, h]
+  exact Allocation.ext (funext fun i => by fin_cases i <;> decide)
+
+/-- When `0 < β < α`, every socially optimal allocation gives Alice `{0}` and Bob `{1}`. -/
+theorem optimal_itemPriceImposs_of_gt {α β : ℝ} (hα0 : 0 < α) (hβα : β < α)
+    {a : Allocation (Fin 2) (Fin 2)}
+    (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
+      welfare (itemPriceImpossProfile α β) b ≤ welfare (itemPriceImpossProfile α β) a) :
+    a = allocAliceA :=
+  approx_itemPriceImposs_of_gt hα0 (sub_pos.mpr hβα) (by norm_num) fun b => by
+    simpa only [sub_zero] using hopt b
+
 /-- When `0 < α < β`, every socially optimal allocation gives Alice `{1}` and Bob `{0}`. -/
 theorem optimal_itemPriceImposs_of_lt {α β : ℝ} (hβ0 : 0 < β) (hαβ : α < β)
     {a : Allocation (Fin 2) (Fin 2)}
     (hopt : ∀ b : Allocation (Fin 2) (Fin 2),
       welfare (itemPriceImpossProfile α β) b ≤ welfare (itemPriceImpossProfile α β) a) :
-    a = allocAliceB := by
-  have h : swapAlloc a = allocAliceA :=
-    optimal_itemPriceImposs_of_gt hβ0 hαβ fun b => by
-      simpa only [welfare_swapAlloc, swapAlloc_invol] using hopt (swapAlloc b)
-  rw [← swapAlloc_invol a, h]
-  exact Allocation.ext (funext fun i => by fin_cases i <;> decide)
+    a = allocAliceB :=
+  approx_itemPriceImposs_of_lt hβ0 (sub_pos.mpr hαβ) (by norm_num) fun b => by
+    simpa only [sub_zero] using hopt b
 
 /-! ### Demand-correspondence invariance outside the two incompatible quadrants -/
 
@@ -391,15 +428,15 @@ yields a valid oracle whenever `o₀`'s answers on the trace remain valid for th
 private theorem eval_eq_of_avoids_region
     {prog : FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2))}
     {o₀ : {ι : Type} → DemandQuery (Fin 2) ι → ι}
-    {α β : ℝ}
+    {α β c : ℝ}
     (hvalid_trace : ∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α β) p (o₀ (.demand p)))
     (hopt : ∀ (oracle : {ι : Type} → DemandQuery (Fin 2) ι → ι),
       DemandQuery.IsValidOracle (aliceImpossVal α β) oracle →
       ∀ b : Allocation (Fin 2) (Fin 2),
-        welfare (itemPriceImpossProfile α β) b ≤
+        welfare (itemPriceImpossProfile α β) b - c ≤
           welfare (itemPriceImpossProfile α β) (prog.eval oracle)) :
     ∀ b : Allocation (Fin 2) (Fin 2),
-      welfare (itemPriceImpossProfile α β) b ≤
+      welfare (itemPriceImpossProfile α β) b - c ≤
         welfare (itemPriceImpossProfile α β) (prog.eval o₀) := by
   classical
   obtain ⟨o₁, ho₁⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal α β)
@@ -415,41 +452,98 @@ private theorem eval_eq_of_avoids_region
   rw [heq]
   exact hopt o' hvalid'
 
-/-- **Impossibility of ascending item-price auctions for complementary valuations**
-([BlumrosenNisan2007], Exercise 11.8, p. 299): no ascending item-price demand-query auction
+/-- Core quadrant-avoidance contradiction on the 4-point cross
+`{(1 - δ, 1 / 2), (δ, 1 / 2), (1 / 2, δ), (1 / 2, 1 - δ)}` with additive slack `c < 1 / 2 - δ`. -/
+private theorem absurd_of_ascendingDemandProg_approx_cross {c δ : ℝ}
+    (hδ0 : 0 < δ) (hδ1 : δ < 1 / 2) (hgap : c < 1 / 2 - δ)
+    {prog : FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2))}
+    (hasc : IsAscendingDemandProg prog)
+    (hopt : ∀ α β : ℝ,
+      ((α = 1 - δ ∧ β = 1 / 2) ∨ (α = δ ∧ β = 1 / 2) ∨
+        (α = 1 / 2 ∧ β = δ) ∨ (α = 1 / 2 ∧ β = 1 - δ)) →
+      ∀ (oracle : {ι : Type} → DemandQuery (Fin 2) ι → ι),
+        DemandQuery.IsValidOracle (aliceImpossVal α β) oracle →
+        ∀ b : Allocation (Fin 2) (Fin 2),
+          welfare (itemPriceImpossProfile α β) b - c ≤
+            welfare (itemPriceImpossProfile α β) (prog.eval oracle)) : False := by
+  obtain ⟨o₀, ho₀⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (1 / 2))
+  have hAB : allocAliceA = allocAliceB := by
+    rcases pairwise_le_avoids_quadrant (isAscendingFrom_pairwise o₀ hasc) with hnoA | hnoB
+    · have h1 : prog.eval o₀ = allocAliceA :=
+        approx_itemPriceImposs_of_gt (by linarith) (by linarith) (by linarith)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by linarith)
+              (hnoA p hp) _).1 (ho₀ p))
+            (hopt (1 - δ) (1 / 2) (Or.inl ⟨rfl, rfl⟩)))
+      have h2 : prog.eval o₀ = allocAliceB :=
+        approx_itemPriceImposs_of_lt (by linarith) (by linarith) (by linarith)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by linarith)
+              (hnoA p hp) _).1 (ho₀ p))
+            (hopt δ (1 / 2) (Or.inr (Or.inl ⟨rfl, rfl⟩))))
+      exact h1.symm.trans h2
+    · have h1 : prog.eval o₀ = allocAliceA :=
+        approx_itemPriceImposs_of_gt (by linarith) (by linarith) (by linarith)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by linarith)
+              (hnoB p hp) _).1 (ho₀ p))
+            (hopt (1 / 2) δ (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))))
+      have h2 : prog.eval o₀ = allocAliceB :=
+        approx_itemPriceImposs_of_lt (by linarith) (by linarith) (by linarith)
+          (eval_eq_of_avoids_region
+            (fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by linarith)
+              (hnoB p hp) _).1 (ho₀ p))
+            (hopt (1 / 2) (1 - δ) (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))))
+      exact h1.symm.trans h2
+  exact absurd (congrArg (fun a => a.bundle 0) hAB) (by decide)
+
+/-- **Impossibility of ascending item-price auctions on the 3-point finite grid `{1/4, 1/2, 3/4}`**
+([BlumrosenNisan2007], Exercise 11.8, p. 299): no ascending `FreeM` item-price demand-query auction
 (even with full knowledge of Bob's fixed valuation) can output a welfare-maximizing allocation for
-every `(α, β) ∈ (0, 1)²` and every valid demand oracle for Alice. -/
+every `(α, β) ∈ {1 / 4, 1 / 2, 3 / 4}²` and every valid demand oracle for Alice. Restricting
+`(α, β)` to this finite grid eliminates the continuous-threshold degeneracy of finite `FreeM` trees
+(contrast the 4-query non-ascending solver for `aliceImpossVal` and 2-query ascending solver for the
+additive gross-substitutes analogue on the same grid). -/
 theorem not_exists_ascendingDemandProg_optimal :
     ¬ ∃ prog : FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2)),
       IsAscendingDemandProg prog ∧
-      ∀ α β : ℝ, 0 < α → α < 1 → 0 < β → β < 1 →
+      ∀ α ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ), ∀ β ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ),
         ∀ (oracle : {ι : Type} → DemandQuery (Fin 2) ι → ι),
           DemandQuery.IsValidOracle (aliceImpossVal α β) oracle →
           ∀ b : Allocation (Fin 2) (Fin 2),
             welfare (itemPriceImpossProfile α β) b ≤
               welfare (itemPriceImpossProfile α β) (prog.eval oracle) := by
   rintro ⟨prog, hasc, hopt⟩
-  obtain ⟨o₀, ho₀⟩ := DemandQuery.exists_isValidOracle (aliceImpossVal (1 / 2) (1 / 2))
-  obtain ⟨α₁, β₁, α₂, β₂, h1, h2, hv₁, hv₂⟩ :
-      ∃ α₁ β₁ α₂ β₂ : ℝ, (0 < α₁ ∧ α₁ < 1 ∧ 0 < β₁ ∧ β₁ < 1 ∧ β₁ < α₁) ∧
-        (0 < α₂ ∧ α₂ < 1 ∧ 0 < β₂ ∧ β₂ < 1 ∧ α₂ < β₂) ∧
-        (∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α₁ β₁) p (o₀ (.demand p))) ∧
-        (∀ p ∈ queriedPrices o₀ prog, IsDemand (aliceImpossVal α₂ β₂) p (o₀ (.demand p))) := by
-    rcases pairwise_le_avoids_quadrant (isAscendingFrom_pairwise o₀ hasc) with hnoA | hnoB
-    · refine ⟨3 / 4, 1 / 2, 1 / 4, 1 / 2, by norm_num, by norm_num, ?_, ?_⟩ <;>
-        exact fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionA (by norm_num) (by norm_num)
-          (hnoA p hp) _).1 (ho₀ p)
-    · refine ⟨1 / 2, 1 / 4, 1 / 2, 3 / 4, by norm_num, by norm_num, ?_, ?_⟩ <;>
-        exact fun p hp => (isDemand_aliceImpossVal_iff_of_not_regionB (by norm_num) (by norm_num)
-          (hnoB p hp) _).1 (ho₀ p)
-  rcases h1 with ⟨hα₁, hα₁', hβ₁, hβ₁', hgt⟩
-  rcases h2 with ⟨hα₂, hα₂', hβ₂, hβ₂', hlt⟩
-  have hAB : allocAliceA = allocAliceB :=
-    (optimal_itemPriceImposs_of_gt hα₁ hgt
-        (eval_eq_of_avoids_region hv₁ (hopt _ _ hα₁ hα₁' hβ₁ hβ₁'))).symm.trans
-      (optimal_itemPriceImposs_of_lt hβ₂ hlt
-        (eval_eq_of_avoids_region hv₂ (hopt _ _ hα₂ hα₂' hβ₂ hβ₂')))
-  have h0 : ({0} : Finset (Fin 2)) = {1} := congrArg (fun a => a.bundle 0) hAB
-  exact absurd h0 (by decide)
+  refine absurd_of_ascendingDemandProg_approx_cross (c := 0) (δ := 1 / 4)
+    (by norm_num) (by norm_num) (by norm_num) hasc ?_
+  intro α β hmem oracle ho b
+  have hgrid : α ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ) ∧ β ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ) := by
+    rcases hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      norm_num [Set.mem_insert_iff, Set.mem_singleton_iff]
+  simpa only [sub_zero] using hopt α hgrid.1 β hgrid.2 oracle ho b
+
+/-- **Additive approximation impossibility for ascending item-price auctions**
+([BlumrosenNisan2007], Exercise 11.8, p. 299): for every `c < 1 / 2`, no ascending `FreeM`
+item-price demand-query auction achieves additive `c`-approximation to optimal welfare across all
+`(α, β) ∈ (0, 1)²` and every valid demand oracle for Alice. -/
+theorem not_exists_ascendingDemandProg_approx {c : ℝ} (hc : c < 1 / 2) :
+    ¬ ∃ prog : FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2)),
+      IsAscendingDemandProg prog ∧
+      ∀ α β : ℝ, 0 < α → α < 1 → 0 < β → β < 1 →
+        ∀ (oracle : {ι : Type} → DemandQuery (Fin 2) ι → ι),
+          DemandQuery.IsValidOracle (aliceImpossVal α β) oracle →
+          ∀ b : Allocation (Fin 2) (Fin 2),
+            welfare (itemPriceImpossProfile α β) b - c ≤
+              welfare (itemPriceImpossProfile α β) (prog.eval oracle) := by
+  rintro ⟨prog, hasc, hopt⟩
+  set δ : ℝ := (1 / 2 - max c 0) / 2 with hδ
+  have hmax : max c 0 < 1 / 2 := max_lt hc (by norm_num)
+  have h0 : 0 ≤ max c 0 := le_max_right c 0
+  have hc_le : c ≤ max c 0 := le_max_left c 0
+  refine absurd_of_ascendingDemandProg_approx_cross (c := c) (δ := δ)
+    (by linarith) (by linarith) (by linarith) hasc ?_
+  intro α β hmem
+  rcases hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+    exact hopt _ _ (by linarith) (by linarith) (by linarith) (by linarith)
 
 end Cslib.GameTheory.CombinatorialAuction

@@ -10,10 +10,6 @@ module
 import CslibFrontier.Algorithms.Lean.CombinatorialAuction.DynamicProgramming
 import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
 import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.ItemPriceImpossibility
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Checked tests for combinatorial auction DP, greedy procurement, and item-price impossibility
@@ -36,9 +32,11 @@ Non-vacuous client examples and boundary witnesses for:
   ([BlumrosenNisan2007], Exercise 11.8, p. 299):
   - optimal allocation switching between `allocAliceA` and `allocAliceB` across `α > β` vs. `α < β`;
   - concrete ascending demand-query witness checking `IsAscendingDemandProg` nonvacuity, alongside
-    a genuinely 2-query non-ascending contrast program `nonAscendingProbe` querying `(3/8, 15/8)`
-    then `(15/8, 3/8)` that fails `IsAscendingDemandProg` and separates `(1/2, 1/4)` from both
-    `(1/2, 3/4)` and `(1/4, 1/2)`.
+    a 2-query non-ascending probe `nonAscendingProbe` on 3 points, a 4-query non-ascending `FreeM`
+    solver `nonAscendingGridSolver` that solves `aliceImpossVal` optimally on all 9 pairs of the
+    3-point finite grid `{1 / 4, 1 / 2, 3 / 4}²` (and fails `IsAscendingDemandProg`), and a
+    2-query ascending `FreeM` solver `ascendingAddGridSolver` that solves the additive
+    (gross-substitutes) valuation analogue on all 9 pairs of `{1 / 4, 1 / 2, 3 / 4}²`.
 -/
 
 set_option linter.privateModule false
@@ -330,5 +328,239 @@ example (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
   change (if o (.demand ![3 / 8, 15 / 8]) = {0} ∧ o (.demand ![15 / 8, 3 / 8]) = ∅ then
     FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o = allocAliceB
   simp [h1, h2]
+
+/-- A 4-query non-ascending `FreeM` program solving `aliceImpossVal` across all 9 pairs of
+`{1 / 4, 1 / 2, 3 / 4}²` by probing `(3/8, 2)`, `(5/8, 2)` (determining `α`), then
+`(2, 3/8)`, `(2, 5/8)` (determining `β`). -/
+private noncomputable def nonAscendingGridSolver :
+    FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2)) :=
+  FreeM.liftBind (.demand ![3 / 8, 2]) fun S₁ =>
+    FreeM.liftBind (.demand ![5 / 8, 2]) fun S₂ =>
+      FreeM.liftBind (.demand ![2, 3 / 8]) fun S₃ =>
+        FreeM.liftBind (.demand ![2, 5 / 8]) fun S₄ =>
+          let rA : ℕ := (if S₁ = {0} then 1 else 0) + (if S₂ = {0} then 1 else 0)
+          let rB : ℕ := (if S₃ = {1} then 1 else 0) + (if S₄ = {1} then 1 else 0)
+          if rB ≤ rA then .pure allocAliceA else .pure allocAliceB
+
+/-- Negative witness: `nonAscendingGridSolver` fails `IsAscendingDemandProg` because item `1`'s
+price drops from `2` at query 2 to `3 / 8` at query 3. -/
+example : ¬ IsAscendingDemandProg nonAscendingGridSolver := by
+  rintro ⟨_, h1⟩
+  have h3 := ((h1 ∅).2 ∅).1 _ rfl 1
+  norm_num at h3
+
+private theorem demand_regionA_iff {α β t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) (hβ1 : β < 1)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![t, 2] S) :
+    (t < α → S = {0}) ∧ (α < t → S = ∅) := by
+  constructor
+  · intro hlt
+    have h0 := hdem {0}
+    rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+    · simp at h0; linarith
+    · rfl
+    · simp at h0; linarith
+    · simp [Fin.sum_univ_two] at h0; linarith
+  · intro hgt
+    have h0 := hdem ∅
+    rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+    · rfl
+    · simp at h0; linarith
+    · simp at h0; linarith
+    · simp [Fin.sum_univ_two] at h0; linarith
+
+private theorem demand_regionB_iff {α β t : ℝ} (ht0 : 0 < t) (ht1 : t < 1) (hα1 : α < 1)
+    {S : Finset (Fin 2)} (hdem : IsDemand (aliceImpossVal α β) ![2, t] S) :
+    (t < β → S = {1}) ∧ (β < t → S = ∅) := by
+  constructor
+  · intro hlt
+    have h0 := hdem {1}
+    rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+    · simp at h0; linarith
+    · simp at h0; linarith
+    · rfl
+    · simp [Fin.sum_univ_two] at h0; linarith
+  · intro hgt
+    have h0 := hdem ∅
+    rcases finset_fin2_dichotomy S with rfl | rfl | rfl | rfl
+    · rfl
+    · simp at h0; linarith
+    · simp at h0; linarith
+    · simp [Fin.sum_univ_two] at h0; linarith
+
+private theorem welfare_itemPriceImposs_le_max {α β : ℝ} (hα0 : 0 ≤ α)
+    (b : Allocation (Fin 2) (Fin 2)) :
+    welfare (itemPriceImpossProfile α β) b ≤ max α β + 2 := by
+  simp only [welfare, Fin.sum_univ_two, itemPriceImpossProfile]
+  have hdisj : Disjoint (b.bundle 0) (b.bundle 1) := b.disjoint (by decide : (0 : Fin 2) ≠ 1)
+  by_cases h1 : (b.bundle 1).Nonempty
+  · simp only [bobImpossVal, h1, ↓reduceIte]
+    rcases finset_fin2_dichotomy (b.bundle 0) with h0 | h0 | h0 | h0
+    · simp only [h0, aliceImpossVal_empty]; linarith [le_max_left α β]
+    · simp only [h0, aliceImpossVal_zero]; linarith [le_max_left α β]
+    · simp only [h0, aliceImpossVal_one]; linarith [le_max_right α β]
+    · obtain ⟨x, hx⟩ := h1
+      exact (Finset.disjoint_left.1 hdisj (h0 ▸ Finset.mem_univ x) hx).elim
+  · simp only [bobImpossVal, h1, ↓reduceIte, add_zero]
+    rcases finset_fin2_dichotomy (b.bundle 0) with h0 | h0 | h0 | h0
+    · simp only [h0, aliceImpossVal_empty]; linarith [le_max_left α β]
+    · simp only [h0, aliceImpossVal_zero]; linarith [le_max_left α β]
+    · simp only [h0, aliceImpossVal_one]; linarith [le_max_right α β]
+    · simp only [h0, aliceImpossVal_univ]; linarith [le_max_left α β]
+
+/-- Positive contrast witness: without monotonicity, the 4-query non-ascending program
+`nonAscendingGridSolver` finds a welfare-maximizing allocation for `aliceImpossVal` on all 9 pairs
+of `{1 / 4, 1 / 2, 3 / 4}²` and every valid demand oracle. -/
+example (α β : ℝ) (hα : α ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ))
+    (hβ : β ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ))
+    (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
+    (ho : DemandQuery.IsValidOracle (aliceImpossVal α β) o)
+    (b : Allocation (Fin 2) (Fin 2)) :
+    welfare (itemPriceImpossProfile α β) b ≤
+      welfare (itemPriceImpossProfile α β) (nonAscendingGridSolver.eval o) := by
+  have h1 := demand_regionA_iff (by norm_num) (by norm_num)
+    (by rcases hβ with rfl | rfl | rfl <;> norm_num) (ho ![3 / 8, 2])
+  have h2 := demand_regionA_iff (by norm_num) (by norm_num)
+    (by rcases hβ with rfl | rfl | rfl <;> norm_num) (ho ![5 / 8, 2])
+  have h3 := demand_regionB_iff (by norm_num) (by norm_num)
+    (by rcases hα with rfl | rfl | rfl <;> norm_num) (ho ![2, 3 / 8])
+  have h4 := demand_regionB_iff (by norm_num) (by norm_num)
+    (by rcases hα with rfl | rfl | rfl <;> norm_num) (ho ![2, 5 / 8])
+  have hmax : welfare (itemPriceImpossProfile α β) b ≤ max α β + 2 :=
+    welfare_itemPriceImposs_le_max
+      (by rcases hα with rfl | rfl | rfl <;> norm_num) b
+  change welfare (itemPriceImpossProfile α β) b ≤
+    welfare (itemPriceImpossProfile α β)
+      ((if (if o (.demand ![2, 3 / 8]) = {1} then 1 else 0) +
+              (if o (.demand ![2, 5 / 8]) = {1} then 1 else 0) ≤
+            (if o (.demand ![3 / 8, 2]) = {0} then 1 else 0) +
+              (if o (.demand ![5 / 8, 2]) = {0} then 1 else 0)
+        then FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o)
+  rcases hα with rfl | rfl | rfl <;> rcases hβ with rfl | rfl | rfl <;>
+    simp only [h1.1, h1.2, h2.1, h2.2, h3.1, h3.2, h4.1, h4.2,
+      show (3 / 8 : ℝ) < 1 / 2 by norm_num, show (3 / 8 : ℝ) < 3 / 4 by norm_num,
+      show (1 / 4 : ℝ) < 3 / 8 by norm_num, show (5 / 8 : ℝ) < 3 / 4 by norm_num,
+      show (1 / 4 : ℝ) < 5 / 8 by norm_num, show (1 / 2 : ℝ) < 5 / 8 by norm_num,
+      show (∅ : Finset (Fin 2)) ≠ {0} by decide, show (∅ : Finset (Fin 2)) ≠ {1} by decide,
+      ↓reduceIte] <;>
+    · norm_num [welfare_allocAliceA, welfare_allocAliceB] at hmax ⊢
+      linarith
+
+/-- Additive (gross-substitutes) valuation analogue of `aliceImpossVal`:
+`v(S) = (if 0 ∈ S then α else 0) + (if 1 ∈ S then β else 0)`. -/
+private def aliceAddVal (α β : ℝ) (S : Finset (Fin 2)) : ℝ :=
+  (if (0 : Fin 2) ∈ S then α else 0) + (if (1 : Fin 2) ∈ S then β else 0)
+
+private def addImpossProfile (α β : ℝ) : Fin 2 → Finset (Fin 2) → ℝ
+  | 0 => aliceAddVal α β
+  | 1 => bobImpossVal
+
+/-- A 2-query ascending `FreeM` program solving `addImpossProfile` on all 9 pairs of
+`{1 / 4, 1 / 2, 3 / 4}²` by querying `(3 / 8, 3 / 8)` then `(5 / 8, 5 / 8)`. -/
+private noncomputable def ascendingAddGridSolver :
+    FreeM (DemandQuery (Fin 2)) (Allocation (Fin 2) (Fin 2)) :=
+  FreeM.liftBind (.demand ![3 / 8, 3 / 8]) fun S₁ =>
+    FreeM.liftBind (.demand ![5 / 8, 5 / 8]) fun S₂ =>
+      let rA : ℕ := (if (0 : Fin 2) ∈ S₁ then 1 else 0) + (if (0 : Fin 2) ∈ S₂ then 1 else 0)
+      let rB : ℕ := (if (1 : Fin 2) ∈ S₁ then 1 else 0) + (if (1 : Fin 2) ∈ S₂ then 1 else 0)
+      if rB ≤ rA then .pure allocAliceA else .pure allocAliceB
+
+/-- `ascendingAddGridSolver` is genuinely ascending (`3 / 8 ≤ 5 / 8` coordinatewise). -/
+example : IsAscendingDemandProg ascendingAddGridSolver := by
+  refine ⟨fun _ h => (by cases h), fun _ => ⟨?_, fun _ => by dsimp only; split_ifs <;> trivial⟩⟩
+  intro q hq j
+  injection hq with hq
+  rw [← hq]
+  fin_cases j <;> norm_num
+
+private theorem addDemand_mem_iff {α β t : ℝ} {S : Finset (Fin 2)}
+    (hdem : IsDemand (aliceAddVal α β) ![t, t] S) :
+    (t < α → (0 : Fin 2) ∈ S) ∧ (α < t → (0 : Fin 2) ∉ S) ∧
+    (t < β → (1 : Fin 2) ∈ S) ∧ (β < t → (1 : Fin 2) ∉ S) := by
+  refine ⟨fun hlt => ?_, fun hgt => ?_, fun hlt => ?_, fun hgt => ?_⟩
+  · by_contra h0
+    have h := hdem (insert 0 S)
+    have hsum : ∑ j ∈ insert (0 : Fin 2) S, (![t, t] : Fin 2 → ℝ) j =
+        t + ∑ j ∈ S, (![t, t] : Fin 2 → ℝ) j := by
+      rw [Finset.sum_insert h0]; rfl
+    simp only [aliceAddVal, Finset.mem_insert, true_or, ↓reduceIte, h0,
+      show (1 : Fin 2) ≠ 0 by decide, false_or, hsum] at h
+    linarith
+  · intro h0
+    have h := hdem (S.erase 0)
+    have hsum : ∑ j ∈ S, (![t, t] : Fin 2 → ℝ) j =
+        t + ∑ j ∈ S.erase 0, (![t, t] : Fin 2 → ℝ) j := by
+      rw [← Finset.add_sum_erase S _ h0]; rfl
+    have h10 : ((1 : Fin 2) ≠ 0) ↔ True := by decide
+    simp only [aliceAddVal, Finset.mem_erase, show (0 : Fin 2) ≠ 0 ↔ False by decide, false_and,
+      h10, true_and, ↓reduceIte, h0, hsum] at h
+    linarith
+  · by_contra h1
+    have h := hdem (insert 1 S)
+    have hsum : ∑ j ∈ insert (1 : Fin 2) S, (![t, t] : Fin 2 → ℝ) j =
+        t + ∑ j ∈ S, (![t, t] : Fin 2 → ℝ) j := by
+      rw [Finset.sum_insert h1]; rfl
+    simp only [aliceAddVal, Finset.mem_insert, true_or, ↓reduceIte, h1,
+      show (0 : Fin 2) ≠ 1 by decide, false_or, hsum] at h
+    linarith
+  · intro h1
+    have h := hdem (S.erase 1)
+    have hsum : ∑ j ∈ S, (![t, t] : Fin 2 → ℝ) j =
+        t + ∑ j ∈ S.erase 1, (![t, t] : Fin 2 → ℝ) j := by
+      rw [← Finset.add_sum_erase S _ h1]; rfl
+    have h01 : ((0 : Fin 2) ≠ 1) ↔ True := by decide
+    simp only [aliceAddVal, Finset.mem_erase, show (1 : Fin 2) ≠ 1 ↔ False by decide, false_and,
+      h01, true_and, ↓reduceIte, h1, hsum] at h
+    linarith
+
+/-- Positive contrast witness: without complementarity, the 2-query ascending program
+`ascendingAddGridSolver` solves the additive (gross-substitutes) analogue `addImpossProfile`
+optimally on all 9 pairs of `{1 / 4, 1 / 2, 3 / 4}²` and every valid demand oracle. -/
+example (α β : ℝ) (hα : α ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ))
+    (hβ : β ∈ ({1 / 4, 1 / 2, 3 / 4} : Set ℝ))
+    (o : {ι : Type} → DemandQuery (Fin 2) ι → ι)
+    (ho : DemandQuery.IsValidOracle (aliceAddVal α β) o)
+    (b : Allocation (Fin 2) (Fin 2)) :
+    welfare (addImpossProfile α β) b ≤
+      welfare (addImpossProfile α β) (ascendingAddGridSolver.eval o) := by
+  have h1 := addDemand_mem_iff (ho ![3 / 8, 3 / 8])
+  have h2 := addDemand_mem_iff (ho ![5 / 8, 5 / 8])
+  have hα0 : 0 ≤ α := by rcases hα with rfl | rfl | rfl <;> norm_num
+  have hmax : welfare (addImpossProfile α β) b ≤ max α β + 2 := by
+    simp only [welfare, Fin.sum_univ_two, addImpossProfile, aliceAddVal]
+    have hdisj : Disjoint (b.bundle 0) (b.bundle 1) := b.disjoint (by decide : (0 : Fin 2) ≠ 1)
+    by_cases hb1 : (b.bundle 1).Nonempty
+    · simp only [bobImpossVal, hb1, ↓reduceIte]
+      rcases finset_fin2_dichotomy (b.bundle 0) with h0 | h0 | h0 | h0
+      · simp only [h0, Finset.notMem_empty, ↓reduceIte, add_zero]
+        linarith [le_max_left α β]
+      · simp only [h0, Finset.mem_singleton, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide, add_zero]
+        linarith [le_max_left α β]
+      · simp only [h0, Finset.mem_singleton, show (0 : Fin 2) ≠ 1 by decide, ↓reduceIte, zero_add]
+        linarith [le_max_right α β]
+      · obtain ⟨x, hx⟩ := hb1
+        exact (Finset.disjoint_left.1 hdisj (h0 ▸ Finset.mem_univ x) hx).elim
+    · simp only [bobImpossVal, hb1, ↓reduceIte, add_zero]
+      rcases hα with rfl | rfl | rfl <;> rcases hβ with rfl | rfl | rfl <;>
+        rcases finset_fin2_dichotomy (b.bundle 0) with h0 | h0 | h0 | h0 <;>
+        simp [h0] <;> norm_num
+  have hA : welfare (addImpossProfile α β) allocAliceA = α + 2 := by
+    simp [welfare, Fin.sum_univ_two, addImpossProfile, aliceAddVal, allocAliceA, bobImpossVal]
+  have hB : welfare (addImpossProfile α β) allocAliceB = β + 2 := by
+    simp [welfare, Fin.sum_univ_two, addImpossProfile, aliceAddVal, allocAliceB, bobImpossVal]
+  change welfare (addImpossProfile α β) b ≤
+    welfare (addImpossProfile α β)
+      ((if (if (1 : Fin 2) ∈ o (.demand ![3 / 8, 3 / 8]) then 1 else 0) +
+              (if (1 : Fin 2) ∈ o (.demand ![5 / 8, 5 / 8]) then 1 else 0) ≤
+            (if (0 : Fin 2) ∈ o (.demand ![3 / 8, 3 / 8]) then 1 else 0) +
+              (if (0 : Fin 2) ∈ o (.demand ![5 / 8, 5 / 8]) then 1 else 0)
+        then FreeM.pure allocAliceA else FreeM.pure allocAliceB).eval o)
+  rcases hα with rfl | rfl | rfl <;> rcases hβ with rfl | rfl | rfl <;>
+    simp only [h1.1, h1.2.1, h1.2.2.1, h1.2.2.2, h2.1, h2.2.1, h2.2.2.1, h2.2.2.2,
+      show (3 / 8 : ℝ) < 1 / 2 by norm_num, show (3 / 8 : ℝ) < 3 / 4 by norm_num,
+      show (1 / 4 : ℝ) < 3 / 8 by norm_num, show (5 / 8 : ℝ) < 3 / 4 by norm_num,
+      show (1 / 4 : ℝ) < 5 / 8 by norm_num, show (1 / 2 : ℝ) < 5 / 8 by norm_num,
+      ↓reduceIte] <;>
+    · norm_num [hA, hB] at hmax ⊢
+      linarith
 
 end CslibFrontierTests.GameTheory.CombinatorialAuctionExercises
