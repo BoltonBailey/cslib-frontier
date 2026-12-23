@@ -24,14 +24,29 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Chunked Oblivious HTTP: Word-Level Framing and Streaming OAE2 Confidentiality
+# Chunked Oblivious HTTP: Word-Level Framing and Single-Stream AEAD-Layer CPA
 
-This module formalizes word-level counter-XOR nonce & finality-AAD framing and asymptotic streaming
-OAE2 confidentiality for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
-`draft-ietf-ohai-chunked-ohttp`, locator not verified) directly from `NonceCipher.INDCPAAD`
-([BonehShoup2023], Section 9.5). Streaming ciphertext integrity, prefix/final-chunk truncation
-immunity, unified `NonceCipher.AEAD` security, and the word-level truncation counterexample live in
+This module formalizes word-level counter-XOR nonce & finality-AAD framing and asymptotic
+single-stream AEAD-layer confidentiality (`OAE2`-style, after Hoang-Reyhanitabar-Rogaway-Vizár,
+CRYPTO 2015, and T. Pauly and M. Thomson, `draft-ietf-ohai-chunked-ohttp`, locators not verified)
+directly from `NonceCipher.INDCPAAD` ([BonehShoup2023], Section 9.5). Single-stream finalized
+ciphertext integrity, prefix/final-chunk truncation immunity, combined `NonceCipher.AEAD` security,
+and the word-level truncation counterexample live in
 `CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity`.
+
+## Scope and model boundaries
+
+`ohttpChunkedCPAGame` and `ohttpChunkedCPA_indistinguishable_of_indcpaAD` model the **AEAD layer
+of a single Chunked OHTTP message stream**, not full HRRV15 OAE2 or full Chunked OHTTP:
+
+1. **AEAD-layer only:** omits the Chunked OHTTP HPKE/KEM/KDF/header/response-key derivation layer
+   (which is formalized at the specification level in
+   `CslibFrontier.Crypto.Protocols.OHTTP.Chunked`).
+2. **Single-stream with secret uniform `baseNonce`:** samples a single secret uniform `nonceLen`-bit
+   `baseNonce` (not an adversary-chosen public nonce and not multi-stream).
+3. **Left-or-right `IND-CPA` (not `IND$`):** distinguishes encryption of `msg₀` vs `msg₁`, rather
+   than real ciphertexts vs uniform random bits, with no decryption oracle and no caller-supplied
+   per-chunk AD (only `[]` vs `"final"`).
 
 ## Main definitions
 
@@ -41,8 +56,8 @@ immunity, unified `NonceCipher.AEAD` security, and the word-level truncation cou
 * `Cslib.Crypto.Protocols.OHTTP.OHTTPChunkCPAQuery`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkCPACodec`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCPAGame`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCPARed`: word-level streaming OAE2 CPA game and
-  explicit reduction to `NonceCipher.INDCPAAD`.
+  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCPARed`: word-level single-stream AEAD-layer CPA game
+  and explicit reduction to `NonceCipher.INDCPAAD`.
 
 ## Main results
 
@@ -55,15 +70,15 @@ immunity, unified `NonceCipher.AEAD` security, and the word-level truncation cou
   of the word-level Chunked OHTTP AAD and counter-XOR nonce schedules.
 * `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpChunkedCPARed`,
   `Cslib.Crypto.Protocols.OHTTP.eval_ohttpChunkedCPAGame_eq_cpa`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCPA_indistinguishable_of_indcpaAD`: streaming OAE2
-  confidentiality from `NonceCipher.INDCPAAD`.
+  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCPA_indistinguishable_of_indcpaAD`: single-stream
+  AEAD-layer left-or-right CPA confidentiality from `NonceCipher.INDCPAAD`.
 
 ## References
 
 * T. Pauly and M. Thomson, *Chunked Oblivious HTTP Messages*, IETF Internet-Draft
   `draft-ietf-ohai-chunked-ohttp` (locator not verified).
 * V. T. Hoang, R. Reyhanitabar, P. Rogaway, and D. Vizár, *Online Authenticated-Encryption and its
-  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2; locator not verified).
+  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2-style streaming framing; locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 9.5 (Definitions 9.7–9.9, printed pp. 378–379).
 -/
@@ -180,7 +195,7 @@ theorem chunkNonceWord_bytesToBitsBE {nN : ℕ} {baseNonce : List Byte} {i : ℕ
     Option.getD_some, bytesToBitsBE_xorBytes, bytesToBitsBE_natToFixedBytesBE,
     Nat.mod_eq_of_lt hi]
 
-/-! ### 2. Word-level Streaming OAE2 Confidentiality (`ohttpChunkedCPAGame`) -/
+/-! ### 2. Word-level Single-Stream AEAD-Layer CPA (`ohttpChunkedCPAGame`) -/
 
 /-- A streaming Chunked OHTTP left-or-right challenge chunk query: candidate chunk plaintexts
 `(msg₀, msg₁)` and finality flag `isFinal`. -/
@@ -248,9 +263,10 @@ enc_structure encOHTTPChunkCPAState : OHTTPChunkCPAState where
     else
       pure (none, ⟨false, st.ctr, st.finished⟩)
 
-/-- Typed streaming OAE2 left-or-right CPA experiment for Chunked OHTTP: samples key `k` and
-uniform `nonceLen`-bit `baseNonce`, runs `adversary` against `ohttpChunkedCPAOracle`, and returns
-`st.ok && guess`. -/
+/-- Typed single-stream AEAD-layer left-or-right CPA experiment for Chunked OHTTP (OAE2-style; not
+full HRRV15 `IND$`): samples key `k` and secret uniform `nonceLen`-bit `baseNonce`, runs `adversary`
+against `ohttpChunkedCPAOracle` with no caller AD or decryption oracle, and returns `st.ok &&
+guess`. -/
 @[expose] noncomputable def ohttpChunkedCPAExperiment
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (nonceLen : ℕ) (valid : List Bool → List Bool → Bool)
@@ -265,8 +281,8 @@ uniform `nonceLen`-bit `baseNonce`, runs `adversary` against `ohttpChunkedCPAOra
       adversary).run ⟨true, 0, false⟩
   return (st.ok && guess)
 
-/-- Word-level streaming OAE2 CPA game for Chunked OHTTP, adapting a `FunctionOracleComp Unit Bool`
-distinguisher via `ohttpChunkCPACodec`. -/
+/-- Word-level single-stream AEAD-layer left-or-right CPA game for Chunked OHTTP, adapting a
+`FunctionOracleComp Unit Bool` distinguisher via `ohttpChunkCPACodec`. -/
 @[expose] noncomputable def ohttpChunkedCPAGame
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (nonceLen : ℕ) (valid : List Bool → List Bool → Bool)
@@ -587,9 +603,10 @@ theorem eval_ohttpChunkedCPAGame_eq_cpa
   simp only [ProbOracleComp.runWith_pure, PMF.map_bind, PMF.pure_map]
   exact hrunEq.symm
 
-/-- Word-level Chunked OHTTP streaming OAE2 confidentiality: `NonceCipher.INDCPAAD` implies
-computational indistinguishability of `ohttpChunkedCPAGame` across `b = false` and `b = true`
-against all uniform strict `IsOraclePPT encBool` distinguishers. -/
+/-- Word-level Chunked OHTTP single-stream AEAD-layer left-or-right CPA confidentiality
+(OAE2-style; secret uniform `baseNonce`, no caller AD, no decryption oracle, not `IND$`):
+`NonceCipher.INDCPAAD` implies computational indistinguishability of `ohttpChunkedCPAGame` across
+`b = false` and `b = true` against all uniform strict `IsOraclePPT encBool` distinguishers. -/
 theorem ohttpChunkedCPA_indistinguishable_of_indcpaAD
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {nonceLen : ℕ → ℕ}

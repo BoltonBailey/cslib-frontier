@@ -24,25 +24,28 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Chunked Oblivious HTTP: Streaming OAE2 Integrity, Truncation Immunity, and Counterexample
+# Chunked OHTTP: Single-Stream AEAD-Layer Integrity, Truncation Immunity, and Counterexample
 
 This module builds on `CslibFrontier.Crypto.Protocols.OHTTP.ChunkedCPA` (re-exported via
-`public import`, which formalizes word-level framing and streaming OAE2 confidentiality) to prove
-asymptotic streaming OAE2 ciphertext integrity, prefix/final-chunk truncation immunity, unified
-`NonceCipher.AEAD` security, and a word-level PPT truncation counterexample when `"final"` AAD is
+`public import`, which formalizes word-level framing and single-stream AEAD-layer left-or-right CPA
+confidentiality) to prove asymptotic single-stream finalized ciphertext integrity,
+prefix/final-chunk truncation immunity, combined `NonceCipher.AEAD` single-stream CPA +
+finalized-stream CI security, and a word-level PPT truncation counterexample when `"final"` AAD is
 omitted for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
-`draft-ietf-ohai-chunked-ohttp`, locator not verified):
+`draft-ietf-ohai-chunked-ohttp`, locator not verified; OAE2-style framing after
+Hoang-Reyhanitabar-Rogaway-Vizár, CRYPTO 2015, locator not verified):
 
-1. **Streaming OAE2 ciphertext integrity & prefix/final-chunk truncation immunity
+1. **Single-stream finalized ciphertext integrity & prefix/final-chunk truncation immunity
    (`ohttpChunkedCIGame`, `ohttpChunkedTruncationGame`, `ohttpChunkedCIRed`,
    `ohttpChunkedCI_negligible_of_ciphertextIntegrity`,
-   `ohttpChunkedTruncation_negligible_of_ciphertextIntegrity`, `ohttpChunkedOAE2_of_aead`):**
+   `ohttpChunkedTruncation_negligible_of_ciphertextIntegrity`,
+   `ohttpChunked_singleStream_cpa_ci_of_aead`):**
    * Explicit stateful reduction `ohttpChunkedCIRed` with strict oracle-PPT certificate
      `isOraclePPT_ohttpChunkedCIRed` logs emitted `(ct, ad, nonce)` triples and extracts the first
      fresh chunk triple via `List.find?`, proving `succProbability_ohttpChunkedCIGame_le_ciGame`,
      `ohttpChunkedCI_negligible_of_ciphertextIntegrity`,
-     `ohttpChunkedTruncation_negligible_of_ciphertextIntegrity`, and the unified
-     `ohttpChunkedOAE2_of_aead` directly from `NonceCipher.AEAD`.
+     `ohttpChunkedTruncation_negligible_of_ciphertextIntegrity`, and the combined
+     `ohttpChunked_singleStream_cpa_ci_of_aead` directly from `NonceCipher.AEAD`.
 2. **Word-level defensive truncation counterexample (`ohttpChunkedNoFinalAADTruncationGame`,
    `ohttpChunkedNoFinalAADTruncAdv`, `ohttpChunkedNoFinalAAD_truncation_succProb_eq_one`,
    `not_ohttpChunkedNoFinalAAD_truncation_negligible`):**
@@ -52,6 +55,23 @@ omitted for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
      a 2-chunk stream to its first chunk and win with exact probability `1`, proving
      `¬ Negligible` for every correct cipher with `1 ≤ nonceLen n`.
 
+## Scope and model boundaries
+
+`ohttpChunkedCIGame`, `ohttpChunkedTruncationGame`, and `ohttpChunked_singleStream_cpa_ci_of_aead`
+model the **AEAD layer of a single Chunked OHTTP message stream** (OAE2-style, after HRRV15), NOT
+full HRRV15 OAE2 and NOT end-to-end Chunked OHTTP:
+
+1. **AEAD-layer only:** omits the Chunked OHTTP HPKE/KEM/KDF/header/response-key derivation layer
+   (present only at the specification level in `CslibFrontier.Crypto.Protocols.OHTTP.Chunked`).
+2. **Single-stream with secret uniform `baseNonce`:** uses a single secret uniform `nonceLen`-bit
+   `baseNonce` (not an adversary-chosen public nonce and not multi-stream).
+3. **Left-or-right `IND-CPA` (not `IND$`):** `ohttpChunkedCPAGame` distinguishes `msg₀` vs `msg₁`
+   without a decryption oracle or caller-supplied per-chunk AD (only `[]` vs `"final"`).
+4. **Single-shot finalized-stream `INT-CTXT`:** `ohttpChunkedCIGame` grants no interactive online
+   decryption oracle and verifies a complete finalized stream (`chunkAADWord true` on the last
+   element of `cts`), so it does not capture online release of unfinalized forged prefixes before a
+   final chunk arrives.
+
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.OHTTP.OHTTPChunkEncQuery`,
@@ -59,7 +79,7 @@ omitted for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedStreamDecrypts`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCIGame`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedTruncationGame`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCIRed`: word-level streaming OAE2 integrity /
+  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCIRed`: word-level single-stream finalized integrity /
   truncation games and explicit reduction to `NonceCipher.CiphertextIntegrity`.
 * `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedNoFinalAADTruncationGame`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedNoFinalAADTruncAdv`: weakened no-`"final"`-AAD
@@ -71,8 +91,9 @@ omitted for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
   `Cslib.Crypto.Protocols.OHTTP.succProbability_ohttpChunkedCIGame_le_ciGame`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedCI_negligible_of_ciphertextIntegrity`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedTruncation_negligible_of_ciphertextIntegrity`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedOAE2_of_aead`: streaming OAE2 integrity and truncation
-  immunity from `NonceCipher.CiphertextIntegrity` / `NonceCipher.AEAD`.
+  `Cslib.Crypto.Protocols.OHTTP.ohttpChunked_singleStream_cpa_ci_of_aead`: single-stream AEAD-layer
+  (OAE2-style) confidentiality, finalized-stream integrity, and truncation immunity from
+  `NonceCipher.CiphertextIntegrity` / `NonceCipher.AEAD`.
 * `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpChunkedNoFinalAADTruncAdv`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpChunkedNoFinalAAD_truncation_succProb_eq_one`,
   `Cslib.Crypto.Protocols.OHTTP.not_ohttpChunkedNoFinalAAD_truncation_negligible`: word-level
@@ -83,7 +104,7 @@ omitted for **Chunked Oblivious HTTP Messages** (T. Pauly and M. Thomson,
 * T. Pauly and M. Thomson, *Chunked Oblivious HTTP Messages*, IETF Internet-Draft
   `draft-ietf-ohai-chunked-ohttp` (locator not verified).
 * V. T. Hoang, R. Reyhanitabar, P. Rogaway, and D. Vizár, *Online Authenticated-Encryption and its
-  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2; locator not verified).
+  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2-style streaming framing; locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 9.5 (Definitions 9.7–9.9, printed pp. 378–379).
 -/
@@ -95,7 +116,7 @@ namespace Cslib.Crypto.Protocols.OHTTP
 open Cslib Cslib.Crypto Cslib.Crypto.NonceCipher Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 3. Word-level Streaming OAE2 Ciphertext Integrity & Truncation Immunity -/
+/-! ### 3. Word-level Single-Stream Finalized Ciphertext Integrity & Truncation Immunity -/
 
 /-- A streaming Chunked OHTTP encryption query: chunk plaintext `msg` and finality flag `isFinal`.
 -/
@@ -189,9 +210,9 @@ theorem ohttpChunkedStreamDecrypts_eq_true_iff
     obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp (by simpa using hget)
     exact hall i hi
 
-/-- Winning predicate for general streaming OAE2 ciphertext integrity (`ohttpChunkedCIGame`):
-accepts any non-empty decrypting stream `cts` within the nonce cap that is not a verbatim replay of
-a completed (`finished = true`) honest stream. -/
+/-- Winning predicate for single-shot finalized-stream ciphertext integrity (`ohttpChunkedCIGame`):
+accepts any non-empty decrypting finalized stream `cts` within the nonce cap that is not a verbatim
+replay of a completed (`finished = true`) honest stream. -/
 @[expose] def ohttpChunkedCIWins
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (nonceLen : ℕ) (k baseNonce : List Bool) (opt : Option (List (List Bool)))
@@ -217,7 +238,8 @@ ciphertext stream that passes `ohttpChunkedStreamDecrypts`. -/
       (cts == st.revStream.reverse.take cts.length) &&
       ohttpChunkedStreamDecrypts E nonceLen k baseNonce cts
 
-/-- Typed streaming OAE2 ciphertext-integrity experiment for Chunked OHTTP. -/
+/-- Typed single-stream finalized-stream ciphertext-integrity experiment for Chunked OHTTP
+(OAE2-style AEAD layer; secret uniform `baseNonce`, no interactive online decryption oracle). -/
 @[expose] noncomputable def ohttpChunkedCIExperiment
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (nonceLen : ℕ) (validMsg : List Bool → Bool)
@@ -232,7 +254,7 @@ ciphertext stream that passes `ohttpChunkedStreamDecrypts`. -/
       adversary).run ⟨true, 0, false, []⟩
   return ohttpChunkedCIWins E nonceLen k baseNonce out st
 
-/-- Word-level streaming OAE2 ciphertext-integrity game for Chunked OHTTP. -/
+/-- Word-level single-stream finalized-stream ciphertext-integrity game for Chunked OHTTP. -/
 @[expose] noncomputable def ohttpChunkedCIGame
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (nonceLen : ℕ) (validMsg : List Bool → Bool)
@@ -862,9 +884,10 @@ theorem succProbability_ohttpChunkedTruncationGame_le_ciGame
     simp only [ohttpChunkedCIWins, hok, hne, hnotReplay, hdec, decide_eq_true (by omega :
       cts.length ≤ 2 ^ nonceLen), Bool.and_true]
 
-/-- Word-level Chunked OHTTP streaming OAE2 ciphertext integrity: `NonceCipher.CiphertextIntegrity`
-implies negligible forging probability in `ohttpChunkedCIGame` against all uniform strict
-`IsOraclePPT encOHTTPChunkStreamOpt` adversaries. -/
+/-- Word-level Chunked OHTTP single-stream finalized ciphertext integrity (AEAD layer; secret
+uniform `baseNonce`, single-shot finalized forgery without an interactive online decryption oracle):
+`NonceCipher.CiphertextIntegrity` implies negligible forging probability in `ohttpChunkedCIGame`
+against all uniform strict `IsOraclePPT encOHTTPChunkStreamOpt` adversaries. -/
 theorem ohttpChunkedCI_negligible_of_ciphertextIntegrity
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {nonceLen : ℕ → ℕ}
@@ -921,10 +944,14 @@ theorem ohttpChunkedTruncation_negligible_of_ciphertextIntegrity
       (validMsg n) (adversary n [])
   negligible using hBound
 
-/-- Unified Chunked OHTTP streaming OAE2 theorem: `NonceCipher.AEAD` (joint `INDCPAAD` and
-`CiphertextIntegrity`) implies streaming OAE2 confidentiality, full streaming ciphertext integrity,
-and prefix/final-chunk truncation immunity. -/
-theorem ohttpChunkedOAE2_of_aead
+/-- Single-stream AEAD-layer Chunked OHTTP confidentiality, finalized-stream ciphertext integrity,
+and prefix/final-chunk truncation immunity (OAE2-style, after Hoang-Reyhanitabar-Rogaway-Vizár,
+CRYPTO 2015; not full HRRV15 OAE2 or end-to-end Chunked OHTTP: AEAD-layer only with no
+HPKE/KEM/KDF/header/response-key layer, single-stream, secret uniform `baseNonce`, left-or-right
+`IND-CPA` rather than `IND$`, no caller-supplied AD, and single-shot finalized-stream `INT-CTXT`
+without an interactive online decryption oracle): `NonceCipher.AEAD` (joint `INDCPAAD` and
+`CiphertextIntegrity`) implies all three single-stream properties. -/
+theorem ohttpChunked_singleStream_cpa_ci_of_aead
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {nonceLen : ℕ → ℕ}
     {valid : ℕ → List Bool → List Bool → Bool} {validMsg validNonce : ℕ → List Bool → Bool}

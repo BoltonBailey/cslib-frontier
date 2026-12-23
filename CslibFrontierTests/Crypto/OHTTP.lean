@@ -7,9 +7,14 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Primitives.KDF.HKDF
 import CslibFrontier.Crypto.Protocols.OHTTP
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
 
@@ -34,12 +39,14 @@ non-vacuity witnesses for `CslibFrontier.Crypto.Protocols.OHTTP`:
    every hypothesis of `ohttpRelayIndepResp_adv_le`, `ohttpRelay_adv_le` (in the non-trivial
    guessing regime `2 * q₁ * γ = 1/2 < 1`), `ohttpTargetAnon_advantage_eq_zero`,
    `ohttpTargetAnonSwap_advantage_eq_zero`, `ohttpTargetAnon_broken_of_leaked_clientId`,
-   `ohttpBinding_succProb_le`, `ohttpBinding_broken_without_enc_in_salt`,
+   `ohttpSelectiveSharedExpBinding_succProb_le`, `ohttpBindingNoEncInSalt_broken_of_kemCollision`,
    `succProbability_chunkCIExperiment_noFinalAAD_eq_one`,
    `ohttpChunkedNoFinalAAD_truncation_succProb_eq_one`,
-   `not_ohttpChunkedNoFinalAAD_truncation_negligible`, and the uniform strict oracle-PPT
-   certificates `isOraclePPT_ohttpChunkedCPARed`, `isOraclePPT_ohttpChunkedCIRed`, and
-   `isOraclePPT_ohttpChunkedNoFinalAADTruncAdv`.
+   `not_ohttpChunkedNoFinalAAD_truncation_negligible`, and the uniform `n`-indexed strict
+   oracle-PPT certificates across `RelaySecurity`, `RelayCoupled`, `BindingCore`, `ChunkedCPA`,
+   and `ChunkedSecurity` (including direct `NonceCipher.INDCPAAD` and `CiphertextIntegrity`
+   discharges, wrong-length/binding-KEM/coupled-`ctReq` boundaries, `encUnit` collapse separation,
+   and `ohttpChunked_singleStream_cpa_ci_of_aead` specialization plus non-final/IND$ boundaries).
 -/
 
 set_option linter.privateModule false
@@ -630,8 +637,53 @@ private theorem nonvacuity_target_anon :
    ohttpTargetAnonSwap_advantage_eq_zero _ _ _ _ _ _ _ _,
    ohttpTargetAnon_broken_of_leaked_clientId _ _ _ (by decide) [] [] [false]⟩
 
-/-- Non-vacuity witness for Request-Response Binding (`ohttpBinding_succProb_le`) and its defensive
-missing-`enc`-in-salt counterexample (`ohttpBinding_broken_without_enc_in_salt`). -/
+/-- Non-binding 2-bit word KEM whose decapsulation ignores the head bit (`decaps _ [_, b] =
+some [b]`), so `flipHeadBit enc` collides on the exact same shared secret `ss` while
+preserving ciphertext length `2` and `KEM.Correct`. -/
+private noncomputable def collidingWordKEM :
+    KEM (List Bool) (List Bool) (List Bool) (List Bool) where
+  keyGen := pure ([false], [false])
+  encaps _ := do
+    let c ← BitString.sampleList 2
+    return (c, c.tail)
+  decaps _ c := match c with
+    | [_, b] => some [b]
+    | _ => none
+
+private theorem collidingWordKEM_enc_len :
+    ∀ keys ∈ (ProbComp.eval collidingWordKEM.keyGen).support,
+      ∀ encOut ∈ (ProbComp.eval (collidingWordKEM.encaps keys.1)).support,
+        encOut.1.length = 2 := by
+  intro keys _ encOut henc
+  simp only [collidingWordKEM, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at henc
+  obtain ⟨c, hc, rfl⟩ := henc
+  exact BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hc)
+
+private theorem collidingWordKEM_correct_and_collide :
+    collidingWordKEM.Correct ∧
+    (∀ keys ∈ (ProbComp.eval collidingWordKEM.keyGen).support,
+      ∀ encOut ∈ (ProbComp.eval (collidingWordKEM.encaps keys.1)).support,
+        collidingWordKEM.decaps keys.2 (flipHeadBit encOut.1) = some encOut.2) := by
+  have hmem : ∀ keys ∈ (ProbComp.eval collidingWordKEM.keyGen).support,
+      ∀ encOut ∈ (ProbComp.eval (collidingWordKEM.encaps keys.1)).support,
+        ∃ a b, encOut = ([a, b], [b]) := by
+    intro keys _ encOut henc
+    simp only [collidingWordKEM, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at henc
+    obtain ⟨c, hc, rfl⟩ := henc
+    have hlen : c.length = 2 :=
+      BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hc)
+    match c, hlen with
+    | [a, b], _ => exact ⟨a, b, rfl⟩
+  refine ⟨fun keys hk encOut he => ?_, fun keys hk encOut he => ?_⟩
+  · obtain ⟨a, b, rfl⟩ := hmem keys hk encOut he; rfl
+  · obtain ⟨a, b, rfl⟩ := hmem keys hk encOut he; rfl
+
+/-- Non-vacuity witness for intermediate selective shared-exporter-secret binding
+(`ohttpSelectiveSharedExpBinding_succProb_le`) and the fixed-length `E.decaps`-backed
+missing-`enc`-in-salt splicing counterexample (`ohttpBindingNoEncInSalt_broken_of_kemCollision`)
+on the explicit colliding KEM `collidingWordKEM`. -/
 private theorem nonvacuity_binding_and_counterexample :
     let expKs : List Bool → List Bool → List Bool := fun _ _ => [false]
     let respKdf : List Bool → List Bool → List Bool × List Bool := fun _ _ => ([false], [false])
@@ -641,40 +693,45 @@ private theorem nonvacuity_binding_and_counterexample :
     let adv : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery) :=
       fun _ => pure none
     Game.succProbability (ProbComp.eval
-        (ohttpBindingExperiment toyWordKEM expKs respKdf toyWordAead sampleRN validR [] [false]
-          adv)) ≤
+        (ohttpSelectiveSharedExpBindingExperiment toyWordKEM expKs respKdf toyWordAead sampleRN
+          validR [] [false] adv)) ≤
       Experiment.advantage
           (toyWordKEM.cpaExperiment (BitString.sampleList 2)
-            (ohttpBindingKemRed expKs respKdf toyWordAead sampleRN validR [] [false] adv) false)
+            (ohttpSelectiveBindingKemRed expKs respKdf toyWordAead sampleRN validR [] [false] adv)
+            false)
           (toyWordKEM.cpaExperiment (BitString.sampleList 2)
-            (ohttpBindingKemRed expKs respKdf toyWordAead sampleRN validR [] [false] adv) true) +
+            (ohttpSelectiveBindingKemRed expKs respKdf toyWordAead sampleRN validR [] [false] adv)
+            true) +
         Experiment.advantage
           (kdfPrfExperiment (ohttpExpAsPair expKs) (BitString.sampleList 2)
             (ohttpSampleExpAsPair sample1)
-            (ohttpBindingExpKdfRed toyWordKEM respKdf toyWordAead sampleRN validR [] [false] 16
-              adv) false)
+            (ohttpSelectiveBindingExpKdfRed toyWordKEM respKdf toyWordAead sampleRN validR []
+              [false] 16 adv) false)
           (kdfPrfExperiment (ohttpExpAsPair expKs) (BitString.sampleList 2)
             (ohttpSampleExpAsPair sample1)
-            (ohttpBindingExpKdfRed toyWordKEM respKdf toyWordAead sampleRN validR [] [false] 16
-              adv) true) +
+            (ohttpSelectiveBindingExpKdfRed toyWordKEM respKdf toyWordAead sampleRN validR []
+              [false] 16 adv) true) +
         Experiment.advantage
           (kdfPrfExperiment respKdf sample1 (ohttpSampleRespKN sample1 sample1)
-            (ohttpBindingRespKdfRed toyWordKEM toyWordAead sampleRN validR [false] 16 adv) false)
+            (ohttpSelectiveBindingRespKdfRed toyWordKEM toyWordAead sampleRN validR [false] 16 adv)
+            false)
           (kdfPrfExperiment respKdf sample1 (ohttpSampleRespKN sample1 sample1)
-            (ohttpBindingRespKdfRed toyWordKEM toyWordAead sampleRN validR [false] 16 adv) true) +
+            (ohttpSelectiveBindingRespKdfRed toyWordKEM toyWordAead sampleRN validR [false] 16 adv)
+            true) +
         Game.succProbability (ProbComp.eval (toyWordAead.ciGame sample1 validR validR
-            (ohttpBindingSameCiRed toyWordKEM toyWordAead sampleRN sample1 sample1 validR [false] 8
-              adv))) +
+            (ohttpSelectiveBindingSameCiRed toyWordKEM toyWordAead sampleRN sample1 sample1 validR
+              [false] 8 adv))) +
         Game.succProbability (ProbComp.eval (toyWordAead.ciGame sample1 validR validR
-            (ohttpBindingFreshCiRed toyWordKEM toyWordAead sampleRN sample1 sample1 validR [false]
-              adv))) ∧
+            (ohttpSelectiveBindingFreshCiRed toyWordKEM toyWordAead sampleRN sample1 sample1 validR
+              [false] adv))) ∧
+    collidingWordKEM.Correct ∧
     Game.succProbability (ProbComp.eval
-        (ohttpBindingNoEncInSaltExperiment toyWordKEM expKs respKdf toyWordAead sampleRN validR []
-          [false] (ohttpCrossRequestSpliceAdv [true]))) = 1 := by
+        (ohttpBindingNoEncInSaltExperiment collidingWordKEM expKs respKdf toyWordAead sampleRN 2 1
+          validR [] [false] (ohttpCrossRequestSpliceAdv [true]))) = 1 := by
   intro expKs respKdf sampleRN sample1 validR adv
-  refine ⟨?_, ?_⟩
-  · refine ohttpBinding_succProb_le toyWordKEM (BitString.sampleList 2) sample1 expKs respKdf
-      toyWordAead sampleRN sample1 sample1 validR validR [] [false] adv (expCap := 16)
+  refine ⟨?_, collidingWordKEM_correct_and_collide.1, ?_⟩
+  · refine ohttpSelectiveSharedExpBinding_succProb_le toyWordKEM (BitString.sampleList 2) sample1
+      expKs respKdf toyWordAead sampleRN sample1 sample1 validR validR [] [false] adv (expCap := 16)
       (respKnCap := 16) (ctCap := 8) ?_ ?_ ?_ ?_ rfl (fun _ _ => rfl) ?_
     · intro _; decide
     · intro es hes
@@ -684,10 +741,13 @@ private theorem nonvacuity_binding_and_counterexample :
     · intro k hk n hn
       simp only [sample1, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hk hn
       subst hk; subst hn; decide
-    · intro _ _ _
-      simp [toyWordAead]
-  · exact ohttpBinding_broken_without_enc_in_salt toyWordKEM expKs respKdf toyWordAead
-      toyWordAead_correct sampleRN validR [] [false] [true] rfl
+    · intro _ _ _; simp [toyWordAead]
+  · refine ohttpBindingNoEncInSalt_broken_of_kemCollision collidingWordKEM expKs respKdf toyWordAead
+      toyWordAead_correct sampleRN 2 1 (by omega) (by omega) collidingWordKEM_enc_len ?_
+      collidingWordKEM_correct_and_collide.2 validR [] [false] [true] rfl
+    intro rn hrn
+    simp only [sampleRN, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hrn
+    subst hrn; rfl
 
 /-- Non-vacuity witness for both byte-level (`succProbability_chunkCIExperiment_noFinalAAD_eq_one`)
 and word-level (`ohttpChunkedNoFinalAAD_truncation_succProb_eq_one`,
@@ -809,17 +869,17 @@ private theorem negative_witness_ohttpRelayUnlinkExperiment :
   rw [Experiment.advantage, hEval false, hEval true]
   simp [Game.advantage, Game.succProbability]
 
-private theorem negative_witness_ohttpBindingExperiment :
+private theorem negative_witness_ohttpSelectiveSharedExpBindingExperiment :
     Game.succProbability (ProbComp.eval
-      (ohttpBindingExperiment toyWordKEM testExpKs testRespKdf brokenWordAead testSample1
-        (fun _ => true) [] [false]
+      (ohttpSelectiveSharedExpBindingExperiment toyWordKEM testExpKs testRespKdf brokenWordAead
+        testSample1 (fun _ => true) [] [false]
         (fun inp => pure (some ⟨inp.rnStar, true :: inp.ctHonest⟩)))) = 1 := by
   have hEval :
-      ProbComp.eval (ohttpBindingExperiment toyWordKEM testExpKs testRespKdf brokenWordAead
-        testSample1 (fun _ => true) [] [false]
+      ProbComp.eval (ohttpSelectiveSharedExpBindingExperiment toyWordKEM testExpKs testRespKdf
+        brokenWordAead testSample1 (fun _ => true) [] [false]
         (fun inp => pure (some ⟨inp.rnStar, true :: inp.ctHonest⟩))) = PMF.pure true := by
-    simp [ohttpBindingExperiment, toyWordKEM, testExpKs, testRespKdf, brokenWordAead, testSample1,
-      PMF.map, Function.comp_def, PMF.bind_const]
+    simp [ohttpSelectiveSharedExpBindingExperiment, toyWordKEM, testExpKs, testRespKdf,
+      brokenWordAead, testSample1, PMF.map, Function.comp_def, PMF.bind_const]
   rw [hEval]
   simp [Game.succProbability]
 
@@ -959,5 +1019,657 @@ private theorem negative_witness_ohttpChunkedTruncationGame :
       ohttpChunkedStreamDecrypts, brokenWordAead, runWith_norm, pmf_norm, PMF.bind_const]
   rw [hEval]
   simp [Game.succProbability]
+
+/-! ### 5. Soundness & Boundary Witnesses (Missing-`enc`, Selective Model, Uniform PPT, Chunked) -/
+
+/- Boundary/negative witness for `ohttpBindingNoEncInSaltExperiment`:
+(0) a key-authenticating word AEAD (`encrypt k m = k ++ m`) is `Correct`;
+(1) wrong-length `enc` and `rn` oracle queries are rejected with `[]`;
+(2) wrong-length candidate forgeries are rejected with exact probability `0`;
+(3) under the ciphertext-binding KEM `toyWordKEM` (`decaps` returns distinct shared secrets on
+distinct 2-bit ciphertexts) with that key-authenticating AEAD, `ohttpCrossRequestSpliceAdv` fails
+with exact probability `0`. -/
+private example :
+    let keyTaggedWordAead :
+        NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun k m _ _ => k ++ m
+        decrypt := fun k c _ _ =>
+          if c.take k.length == k then some (c.drop k.length) else none }
+    keyTaggedWordAead.Correct ∧
+    ohttpBindingCrossOracleNoEncInSalt toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+      keyTaggedWordAead 2 1 (fun _ => true) [false] [] [false, false]
+      ((), encOHTTPBindingQuery ⟨[true, false, false], [true], [true]⟩) = [] ∧
+    ohttpBindingCrossOracleNoEncInSalt toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+      keyTaggedWordAead 2 1 (fun _ => true) [false] [] [false, false]
+      ((), encOHTTPBindingQuery ⟨[true, false], [true, false], [true]⟩) = [] ∧
+    Game.succProbability (ProbComp.eval
+      (ohttpBindingNoEncInSaltExperiment toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+        brokenWordAead testSample1 2 1 (fun _ => true) [] [false]
+        (fun inp => pure (some ⟨true :: inp.rnStar, inp.ctHonest⟩)))) = 0 ∧
+    Game.succProbability (ProbComp.eval
+      (ohttpBindingNoEncInSaltExperiment toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+        keyTaggedWordAead testSample1 2 1 (fun _ => true) [] [false]
+        (ohttpCrossRequestSpliceAdv [true]))) = 0 := by
+  intro keyTaggedWordAead
+  refine ⟨fun k m _ _ => by simp [keyTaggedWordAead], by decide, by decide, ?_, ?_⟩
+  · have hEval : ProbComp.eval
+        (ohttpBindingNoEncInSaltExperiment toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+          brokenWordAead testSample1 2 1 (fun _ => true) [] [false]
+          (fun inp => pure (some ⟨true :: inp.rnStar, inp.ctHonest⟩))) = PMF.pure false := by
+      simp only [ohttpBindingNoEncInSaltExperiment, toyWordKEM, testSample1, runWith_norm, pmf_norm]
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => ?_
+      simp [runWith_norm, pmf_norm]
+    rw [hEval]
+    simp [Game.succProbability]
+  · have hEval : ProbComp.eval
+        (ohttpBindingNoEncInSaltExperiment toyWordKEM (fun ss _ => ss) (fun es rn => (es, rn))
+          keyTaggedWordAead testSample1 2 1 (fun _ => true) [] [false]
+          (ohttpCrossRequestSpliceAdv [true])) = PMF.pure false := by
+      simp only [ohttpBindingNoEncInSaltExperiment, ohttpCrossRequestSpliceAdv,
+        ohttpBindingCrossOracleNoEncInSalt, decOHTTPBindingQuery.decode_enc, toyWordKEM,
+        testSample1, runWith_norm, pmf_norm]
+      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c hc => ?_
+      have hlen : c.length = 2 :=
+        BitString.length_of_mem_support_uniformList (by simpa [BitString.eval_sampleList] using hc)
+      match c, hlen with
+      | [a, b], _ =>
+        have hlenFlip : ((flipHeadBit [a, b]).length == 2) = true := by
+          cases a <;> cases b <;> decide
+        have hneFlip : (flipHeadBit [a, b] != [a, b]) = true := by
+          cases a <;> cases b <;> decide
+        have hrnFlip : ((flipHeadBit [false]).length == 1) = true := by decide
+        simp only [hlenFlip, hneFlip, hrnFlip, Bool.and_self, ↓reduceIte,
+          (Decoder.option Decoder.bits).decode_enc, runWith_norm, pmf_norm]
+        cases a <;> cases b <;> simp [flipHeadBit, keyTaggedWordAead]
+    rw [hEval]
+    simp [Game.succProbability]
+
+/- Boundary witness for the selective, no-`ctReq` scope of
+`ohttpSelectiveSharedExpBindingExperiment`: wrapping any correct AEAD `E` (including an
+authenticating one) to prepend the 1-bit request nonce preserves `Correct` yet leaks `expSec`
+through `ctReq` whenever `reqKs` shares `expSec` as request nonce, letting a relay observing `ctReq`
+forge a distinct ciphertext decrypting to `some [true]`. -/
+private example
+    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hE : E.Correct) :
+    let noncePrefixAead :
+        NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun k m ad n => n.take 1 ++ E.encrypt k m ad n
+        decrypt := fun k c ad n =>
+          let p := n.take 1
+          if c.take p.length == p then E.decrypt k (c.drop p.length) ad n else none }
+    noncePrefixAead.Correct ∧
+    ∀ (ss rnStar : List Bool),
+      let expSec := [ss.headD false]
+      let rkn := ([false], expSec)
+      let ctReq := noncePrefixAead.encrypt rkn.1 [false] [] rkn.2
+      let ctHonest := noncePrefixAead.encrypt expSec [false] [] rnStar
+      let ctEvil := noncePrefixAead.encrypt (ctReq.take 1) [true] [] rnStar
+      ctEvil ≠ ctHonest ∧ noncePrefixAead.decrypt expSec ctEvil [] rnStar = some [true] := by
+  intro noncePrefixAead
+  have hCorr : noncePrefixAead.Correct := fun k m ad n => by
+    simp [noncePrefixAead, hE k m ad n]
+  refine ⟨hCorr, fun ss rnStar => ?_⟩
+  have hTake : (noncePrefixAead.encrypt [false] [false] [] [ss.headD false]).take 1 =
+      [ss.headD false] := by
+    simp [noncePrefixAead]
+  have hEvil : noncePrefixAead.decrypt [ss.headD false]
+      (noncePrefixAead.encrypt
+        ((noncePrefixAead.encrypt [false] [false] [] [ss.headD false]).take 1) [true] [] rnStar)
+      [] rnStar = some [true] := by
+    rw [hTake]
+    exact hCorr _ _ _ _
+  have hHon : noncePrefixAead.decrypt [ss.headD false]
+      (noncePrefixAead.encrypt [ss.headD false] [false] [] rnStar) [] rnStar = some [false] :=
+    hCorr _ _ _ _
+  refine ⟨fun h => ?_, hEvil⟩
+  have hEq : some [true] = some [false] :=
+    hEvil.symm.trans
+      ((congrArg (noncePrefixAead.decrypt [ss.headD false] · [] rnStar) h).trans hHon)
+  simp at hEq
+
+/-- Uniform `n`-indexed word KEM sampling `n`-bit ciphertexts and shared secrets. -/
+private noncomputable def uniformWordKEM (n : ℕ) :
+    KEM (List Bool) (List Bool) (List Bool) (List Bool) where
+  keyGen := pure (List.replicate n false, List.replicate n false)
+  encaps _ := do
+    let c ← BitString.sampleList n
+    return (c, c)
+  decaps _ c := if c.length == n then some c else none
+
+/-- Non-trivial `n`-indexed Relay adversary reading unary `n` and `pk` to output `n`-bit
+challenge plaintexts and inspect the response ciphertext. -/
+private noncomputable def uniformRelayAdv (n : ℕ) : OHTTPRelayAdv where
+  choose pk := pure ⟨List.replicate n false, List.replicate n true,
+    List.replicate n false, List.replicate n true, pk, [], []⟩
+  guess ch := pure (ch.ctResp.headD false)
+
+/-- Non-trivial `n`-indexed two-client Relay Unlinkability adversary reading unary `n` and `pk`. -/
+private noncomputable def uniformUnlinkAdv (n : ℕ) : OHTTPRelayUnlinkAdv where
+  choose pk := pure ⟨List.replicate n false, List.replicate n true,
+    List.replicate n false, List.replicate n true, pk, [], []⟩
+  guess ch := pure (ch.session₀.ctResp.headD false)
+
+private theorem uniformWordKEM_and_toyAead_ppt :
+    IsPPTOn encUnary (encProd encBits encBits) (fun n => (uniformWordKEM n).keyGen) ∧
+    IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (uniformWordKEM p.1).encaps p.2) ∧
+    ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => (uniformWordKEM p.1).decaps p.2.1 p.2.2)
+      (encKeyedInput encBits) (encSilentOption encBits) ∧
+    ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        toyWordAead.encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits ∧
+    ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        toyWordAead.decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits) := by
+  have hZipXor : ComputableInPolyTime
+      (fun p : List Bool × List Bool => List.zipWith Bool.xor p.1 p.2)
+      (encProd encBits encBits) encBits := by realize_ppt
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · unfold uniformWordKEM; realize_ppt
+  · unfold uniformWordKEM; realize_ppt
+  · unfold uniformWordKEM; realize_ppt
+  · unfold toyWordAead; realize_ppt
+  · unfold toyWordAead; realize_ppt
+
+private theorem uniformRelayAndUnlinkAdv_ppt :
+    IsOraclePPT encOHTTPRelayChoice (fun n pk => (uniformRelayAdv n).choose pk) ∧
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
+      (fun p => (uniformRelayAdv p.1).guess p.2) ∧
+    IsOraclePPT encOHTTPRelayUnlinkChoice (fun n pk => (uniformUnlinkAdv n).choose pk) ∧
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayUnlinkChallenge) encBool
+      (fun p => (uniformUnlinkAdv p.1).guess p.2) ∧
+    IsPPTOn encUnary encBits (fun n => BitString.sampleList n) ∧
+    IsPPTOn encUnary (encProd encBits encBits)
+      (fun n => (fun k => (k, k)) <$> BitString.sampleList n) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold uniformRelayAdv; realize_ppt
+  · unfold uniformRelayAdv; realize_ppt
+  · unfold uniformUnlinkAdv; realize_ppt
+  · unfold uniformUnlinkAdv; realize_ppt
+  · realize_ppt
+  · realize_ppt
+
+/- Positive witness instantiating the 3 modular `RelaySecurity` uniform `n`-indexed PPT
+certificates on `uniformRelayAdv` (reading `1^n`) and directly discharging `NonceCipher.INDCPAAD`
+with equal-length `valid` through `isOraclePPT_ohttpRelayToRespCpaRed`. -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hCPA : NonceCipher.INDCPAAD E (fun n => BitString.sampleList n)
+      (fun _ m₀ m₁ => m₀.length == m₁.length) (fun _ _ => true)) :
+    let validEq : List Bool → List Bool → Bool := fun m₀ m₁ => m₀.length == m₁.length
+    IsOraclePPT encHPKEBaseChoice (fun n pk =>
+      (ohttpRelayToHpkeBaseRed (E n) (BitString.sampleList n) (BitString.sampleList n)
+        (BitString.sampleList n) validEq (uniformRelayAdv n)).choose pk) ∧
+    IsOraclePPTOn (encProd encUnary encTripleBits) encBool (fun p =>
+      (ohttpRelayToHpkeBaseRed (E p.1) (BitString.sampleList p.1) (BitString.sampleList p.1)
+        (BitString.sampleList p.1) validEq
+        (uniformRelayAdv p.1)).guess p.2.1 p.2.2.1 p.2.2.2) ∧
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval ((E n).cpaExperiment (BitString.sampleList n) validEq (fun _ => true)
+        (adCPACodec.adapt (ohttpRelayToRespCpaRed (uniformWordKEM n) testReqKs (E n)
+          (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0
+          (uniformRelayAdv n))) false))
+      (ProbComp.eval ((E n).cpaExperiment (BitString.sampleList n) validEq (fun _ => true)
+        (adCPACodec.adapt (ohttpRelayToRespCpaRed (uniformWordKEM n) testReqKs (E n)
+          (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0
+          (uniformRelayAdv n))) true))) := by
+  intro validEq
+  obtain ⟨hKG, hEncaps, hDecaps, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨hChoose, hGuess, _, _, hSRN, _⟩ := uniformRelayAndUnlinkAdv_ppt
+  have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
+  refine ⟨?_, ?_, ?_⟩
+  · exact isOraclePPT_ohttpRelayToHpkeBaseRed_choose E (fun n => BitString.sampleList n)
+      (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ => validEq)
+      uniformRelayAdv hChoose
+  · exact isOraclePPTOn_ohttpRelayToHpkeBaseRed_guess E (fun n => BitString.sampleList n)
+      (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ => validEq)
+      uniformRelayAdv hEnc hSRN hSRN hSRN hValid hGuess
+  · exact hCPA (fun n _ => ohttpRelayToRespCpaRed (uniformWordKEM n) testReqKs (E n)
+      (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0 (uniformRelayAdv n))
+      (isOraclePPT_ohttpRelayToRespCpaRed uniformWordKEM (fun _ => testReqKs) E
+        (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ => validEq)
+        (fun _ => validEq) (fun _ => 0) uniformRelayAdv hKG hEncaps hDecaps (.const _) hEnc hDec
+        hSRN hSRN hValid hValid (.const 0) hChoose hGuess)
+
+/- Positive witness instantiating the 4 two-client unlinkability uniform `n`-indexed PPT
+certificates in `RelaySecurity` on `uniformUnlinkAdv` (reading `1^n`). -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits) :
+    IsOraclePPT encOHTTPRelayChoice (fun n pk =>
+      (ohttpRelayUnlinkRed₀ (uniformWordKEM n) testReqKs testExpKs testRespKdf (E n)
+        (BitString.sampleList n) 0 (uniformUnlinkAdv n)).choose pk) ∧
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool (fun p =>
+      (ohttpRelayUnlinkRed₀ (uniformWordKEM p.1) testReqKs testExpKs testRespKdf (E p.1)
+        (BitString.sampleList p.1) 0 (uniformUnlinkAdv p.1)).guess p.2) ∧
+    IsOraclePPT encOHTTPRelayChoice (fun n pk =>
+      (ohttpRelayUnlinkRed₁ (uniformWordKEM n) testReqKs testExpKs testRespKdf (E n)
+        (BitString.sampleList n) 0 (uniformUnlinkAdv n)).choose pk) ∧
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool (fun p =>
+      (ohttpRelayUnlinkRed₁ (uniformWordKEM p.1) testReqKs testExpKs testRespKdf (E p.1)
+        (BitString.sampleList p.1) 0 (uniformUnlinkAdv p.1)).guess p.2) := by
+  obtain ⟨_, hEncaps, _, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨_, _, hUChoose, hUGuess, hSRN, _⟩ := uniformRelayAndUnlinkAdv_ppt
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact isOraclePPT_ohttpRelayUnlinkRed₀_choose uniformWordKEM (fun _ => testReqKs)
+      (fun _ => testExpKs) (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => 0)
+      uniformUnlinkAdv hUChoose
+  · exact isOraclePPTOn_ohttpRelayUnlinkRed₀_guess uniformWordKEM (fun _ => testReqKs)
+      (fun _ => testExpKs) (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => 0)
+      uniformUnlinkAdv hEncaps (.const _) (.const _) (.const _) hEnc hSRN (.const 0) hUGuess
+  · exact isOraclePPT_ohttpRelayUnlinkRed₁_choose uniformWordKEM (fun _ => testReqKs)
+      (fun _ => testExpKs) (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => 0)
+      uniformUnlinkAdv hUChoose
+  · exact isOraclePPTOn_ohttpRelayUnlinkRed₁_guess uniformWordKEM (fun _ => testReqKs)
+      (fun _ => testExpKs) (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => 0)
+      uniformUnlinkAdv hEncaps (.const _) (.const _) (.const _) hEnc hSRN (.const 0) hUGuess
+
+/- Positive witness instantiating the 3 KEM and KDF uniform `n`-indexed PPT certificates in
+`RelayCoupled` on `uniformRelayAdv` (reading `1^n`) with equal-length `valid`. -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits)) :
+    let validEq : List Bool → List Bool → Bool := fun m₀ m₁ => m₀.length == m₁.length
+    let sRKN : ℕ → ProbComp (List Bool × List Bool) :=
+      fun n => (fun k => (k, k)) <$> BitString.sampleList n
+    IsOraclePPTOn (encProd encUnary encKEMChallengeBits) encBool (fun p =>
+      ohttpRelayKemRed testReqKs testExpKs testRespKdf (E p.1) (BitString.sampleList p.1)
+        validEq validEq p.1 (uniformRelayAdv p.1) p.2) ∧
+    IsOraclePPT encBool (fun n _ =>
+      ohttpRelayHpkeKdfRed (uniformWordKEM n) testReqKs testRespKdf (E n) (BitString.sampleList n)
+        validEq validEq (4 * n + 8) (uniformRelayAdv n)) ∧
+    IsOraclePPT encBool (fun n _ =>
+      ohttpRelayRespKdfRed (uniformWordKEM n) testReqKs (sRKN n) (E n) (BitString.sampleList n)
+        validEq validEq (4 * n + 8) (uniformRelayAdv n)) := by
+  intro validEq sRKN
+  obtain ⟨hKG, hEncaps, hDecaps, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨hChoose, hGuess, _, _, hSRN, hSRKN⟩ := uniformRelayAndUnlinkAdv_ppt
+  have hCap4 : ComputableInPolyTime (fun n => 4 * n + 8) encUnary encUnary := by realize_ppt
+  have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
+  refine ⟨?_, ?_, ?_⟩
+  · exact isOraclePPTOn_ohttpRelayKemRed (fun _ => testReqKs) (fun _ => testExpKs)
+      (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => validEq)
+      (fun _ => validEq) id uniformRelayAdv (.const _) (.const _) (.const _) hEnc hDec hSRN
+      hValid hValid ComputableInPolyTime.id' hChoose hGuess
+  · exact isOraclePPT_ohttpRelayHpkeKdfRed uniformWordKEM (fun _ => testReqKs)
+      (fun _ => testRespKdf) E (fun n => BitString.sampleList n) (fun _ => validEq)
+      (fun _ => validEq) (fun n => 4 * n + 8) uniformRelayAdv hKG hEncaps hDecaps (.const _)
+      (.const _) hEnc hDec hSRN hValid hValid hCap4 hChoose hGuess
+  · exact isOraclePPT_ohttpRelayRespKdfRed uniformWordKEM (fun _ => testReqKs) sRKN E
+      (fun n => BitString.sampleList n) (fun _ => validEq) (fun _ => validEq)
+      (fun n => 4 * n + 8) uniformRelayAdv hKG hEncaps hDecaps (.const _) hSRKN hEnc hDec hSRN
+      hValid hValid hCap4 hChoose hGuess
+
+/- Positive witness instantiating the 3 AEAD uniform `n`-indexed PPT certificates in `RelayCoupled`
+on `uniformRelayAdv` (reading `1^n`) and directly discharging `NonceCipher.INDCPAAD` with
+equal-length `valid` through `isOraclePPT_ohttpRelayRespCpaRed`. -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hCPA : NonceCipher.INDCPAAD E (fun n => BitString.sampleList n)
+      (fun _ m₀ m₁ => m₀.length == m₁.length) (fun _ _ => true)) :
+    let validEq : List Bool → List Bool → Bool := fun m₀ m₁ => m₀.length == m₁.length
+    let sRKN : ℕ → ProbComp (List Bool × List Bool) :=
+      fun n => (fun k => (k, k)) <$> BitString.sampleList n
+    IsPPTOn encUnary encAEADChoice (fun n =>
+      (ohttpRelayReqAeadRed (uniformWordKEM n) testReqKs (sRKN n) (E n) (BitString.sampleList n)
+        (BitString.sampleList n) (BitString.sampleList n) validEq 0
+        (uniformRelayAdv n)).choose) ∧
+    IsOraclePPTOn Encryption.encGuessInput encBool (fun p =>
+      (ohttpRelayReqAeadRed (uniformWordKEM p.1) testReqKs (sRKN p.1) (E p.1)
+        (BitString.sampleList p.1) (BitString.sampleList p.1) (BitString.sampleList p.1)
+        validEq 0 (uniformRelayAdv p.1)).guess p.2.1 p.2.2) ∧
+    Negligible (fun n => Game.advantage
+      (ProbComp.eval ((E n).cpaExperiment (BitString.sampleList n) validEq (fun _ => true)
+        (adCPACodec.adapt (ohttpRelayRespCpaRed (uniformWordKEM n) testReqKs (sRKN n) (E n)
+          (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0
+          (uniformRelayAdv n))) false))
+      (ProbComp.eval ((E n).cpaExperiment (BitString.sampleList n) validEq (fun _ => true)
+        (adCPACodec.adapt (ohttpRelayRespCpaRed (uniformWordKEM n) testReqKs (sRKN n) (E n)
+          (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0
+          (uniformRelayAdv n))) true))) := by
+  intro validEq sRKN
+  obtain ⟨hKG, hEncaps, hDecaps, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨hChoose, hGuess, _, _, hSRN, hSRKN⟩ := uniformRelayAndUnlinkAdv_ppt
+  have hValid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => validEq p.2.1 p.2.2)
+      encValidPairInput encBool := by dsimp only [validEq]; realize_ppt
+  refine ⟨?_, ?_, ?_⟩
+  · exact isPPTOn_ohttpRelayReqAeadRed_choose uniformWordKEM (fun _ => testReqKs) sRKN E
+      (fun n => BitString.sampleList n) (fun n => BitString.sampleList n)
+      (fun n => BitString.sampleList n) (fun _ => validEq) (fun _ => 0) uniformRelayAdv hKG
+      hEncaps hDecaps (.const _) hEnc hDec hSRN hSRN hSRN hValid hChoose
+  · exact isOraclePPTOn_ohttpRelayReqAeadRed_guess uniformWordKEM (fun _ => testReqKs) sRKN E
+      (fun n => BitString.sampleList n) (fun n => BitString.sampleList n)
+      (fun n => BitString.sampleList n) (fun _ => validEq) (fun _ => 0) uniformRelayAdv hDecaps
+      (.const _) hSRKN hDec (.const 0) hGuess
+  · exact hCPA (fun n _ => ohttpRelayRespCpaRed (uniformWordKEM n) testReqKs (sRKN n) (E n)
+      (BitString.sampleList n) (BitString.sampleList n) validEq validEq 0 (uniformRelayAdv n))
+      (isOraclePPT_ohttpRelayRespCpaRed uniformWordKEM (fun _ => testReqKs) sRKN E
+        (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ => validEq)
+        (fun _ => validEq) (fun _ => 0) uniformRelayAdv hKG hEncaps hDecaps (.const _) hSRKN hEnc
+        hDec hSRN hSRN hValid hValid (.const 0) hChoose hGuess)
+
+/-- Non-trivial `n`-indexed selective binding adversary reading unary `n` and `inp` to issue an
+`n`-bit cross-request query and assemble a candidate forgery. -/
+private noncomputable def uniformBindingAdv (n : ℕ) (inp : OHTTPBindingInput) :
+    FunctionOracleComp Unit (Option OHTTPBindingForgery) := do
+  let r ← List.take (n + 1) <$>
+    ProbOracleComp.query ((), encOHTTPBindingQuery ⟨List.replicate n true, inp.rnStar, []⟩)
+  return some ⟨inp.rnStar, r.tail⟩
+
+private theorem uniformBindingAdv_ppt :
+    IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => uniformBindingAdv p.1 p.2) := by
+  unfold uniformBindingAdv; realize_ppt
+
+/- Positive witness instantiating the 3 KEM and KDF uniform `n`-indexed PPT certificates in
+`BindingCore` on `uniformBindingAdv` (reading `1^n`). -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hDec : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits)) :
+    IsPPTOn (encProd encUnary encKEMChallengeBits) encBool (fun p =>
+      ohttpSelectiveBindingKemRed testExpKs testRespKdf (E p.1) (BitString.sampleList p.1)
+        (fun _ => true) (List.replicate p.1 false) (List.replicate p.1 false)
+        (uniformBindingAdv p.1) p.2) ∧
+    IsOraclePPT encBool (fun n _ =>
+      ohttpSelectiveBindingExpKdfRed (uniformWordKEM n) testRespKdf (E n) (BitString.sampleList n)
+        (fun _ => true) (List.replicate n false) (List.replicate n false) (4 * n + 8)
+        (uniformBindingAdv n)) ∧
+    IsOraclePPT encBool (fun n _ =>
+      ohttpSelectiveBindingRespKdfRed (uniformWordKEM n) (E n) (BitString.sampleList n)
+        (fun _ => true) (List.replicate n false) (4 * n + 8) (uniformBindingAdv n)) := by
+  obtain ⟨hKG, hEncaps, _, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨_, _, _, _, hSRN, _⟩ := uniformRelayAndUnlinkAdv_ppt
+  have hInfo : ComputableInPolyTime (fun n => List.replicate n false) encUnary encBits := by
+    realize_ppt
+  have hCap : ComputableInPolyTime (fun n => 4 * n + 8) encUnary encUnary := by realize_ppt
+  refine ⟨?_, ?_, ?_⟩
+  · exact isPPTOn_ohttpSelectiveBindingKemRed (fun _ => testExpKs) (fun _ => testRespKdf) E
+      (fun n => BitString.sampleList n) (fun _ _ => true) (fun n => List.replicate n false)
+      (fun n => List.replicate n false) uniformBindingAdv (.const _) (.const _) hEnc hDec hSRN
+      (.const true) hInfo hInfo uniformBindingAdv_ppt
+  · exact isOraclePPT_ohttpSelectiveBindingExpKdfRed uniformWordKEM (fun _ => testRespKdf) E
+      (fun n => BitString.sampleList n) (fun _ _ => true) (fun n => List.replicate n false)
+      (fun n => List.replicate n false) (fun n => 4 * n + 8) uniformBindingAdv hKG hEncaps
+      (.const _) hEnc hDec hSRN (.const true) hInfo hInfo hCap uniformBindingAdv_ppt
+  · exact isOraclePPT_ohttpSelectiveBindingRespKdfRed uniformWordKEM E
+      (fun n => BitString.sampleList n) (fun _ _ => true) (fun n => List.replicate n false)
+      (fun n => 4 * n + 8) uniformBindingAdv hKG hEncaps hEnc hDec hSRN (.const true) hInfo hCap
+      uniformBindingAdv_ppt
+
+/- Positive witness instantiating both `CiphertextIntegrity` uniform `n`-indexed PPT certificates
+in `BindingCore` on `uniformBindingAdv` (reading `1^n`) and directly discharging
+`NonceCipher.CiphertextIntegrity`. -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hEnc : ComputableInPolyTime
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (E p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hCI : NonceCipher.CiphertextIntegrity E (fun n => BitString.sampleList n)
+      (fun _ _ => true) (fun _ _ => true)) :
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      ((E n).ciGame (BitString.sampleList n) (fun _ => true) (fun _ => true)
+        (ohttpSelectiveBindingSameCiRed (uniformWordKEM n) (E n) (BitString.sampleList n)
+          (BitString.sampleList n) (BitString.sampleList n) (fun _ => true) (List.replicate n false)
+          n (uniformBindingAdv n))))) ∧
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      ((E n).ciGame (BitString.sampleList n) (fun _ => true) (fun _ => true)
+        (ohttpSelectiveBindingFreshCiRed (uniformWordKEM n) (E n) (BitString.sampleList n)
+          (BitString.sampleList n) (BitString.sampleList n) (fun _ => true) (List.replicate n false)
+          (uniformBindingAdv n))))) := by
+  obtain ⟨hKG, hEncaps, _, _, _⟩ := uniformWordKEM_and_toyAead_ppt
+  obtain ⟨_, _, _, _, hSRN, _⟩ := uniformRelayAndUnlinkAdv_ppt
+  have hInfo : ComputableInPolyTime (fun n => List.replicate n false) encUnary encBits := by
+    realize_ppt
+  refine ⟨?_, ?_⟩
+  · exact hCI.negligible (fun n _ => ohttpSelectiveBindingSameCiRed (uniformWordKEM n) (E n)
+      (BitString.sampleList n) (BitString.sampleList n) (BitString.sampleList n) (fun _ => true)
+      (List.replicate n false) n (uniformBindingAdv n))
+      (isOraclePPT_ohttpSelectiveBindingSameCiRed uniformWordKEM E (fun n => BitString.sampleList n)
+        (fun n => BitString.sampleList n) (fun n => BitString.sampleList n) (fun _ _ => true)
+        (fun n => List.replicate n false) id uniformBindingAdv hKG hEncaps hEnc hSRN hSRN hSRN
+        (.const true) hInfo ComputableInPolyTime.id' uniformBindingAdv_ppt)
+  · exact hCI.negligible (fun n _ => ohttpSelectiveBindingFreshCiRed (uniformWordKEM n) (E n)
+      (BitString.sampleList n) (BitString.sampleList n) (BitString.sampleList n) (fun _ => true)
+      (List.replicate n false) (uniformBindingAdv n))
+      (isOraclePPT_ohttpSelectiveBindingFreshCiRed uniformWordKEM E
+        (fun n => BitString.sampleList n) (fun n => BitString.sampleList n)
+        (fun n => BitString.sampleList n) (fun _ _ => true) (fun n => List.replicate n false)
+        uniformBindingAdv hKG hEncaps hEnc hSRN hSRN hSRN (.const true) hInfo
+        uniformBindingAdv_ppt)
+
+/- Boundary witness separating pointwise `IsOraclePPTOn encUnit` from uniform `IsOraclePPT` and
+confirming that exponential padding schedules (`ctPad n = 2 ^ n`) fail the lifted
+`ComputableInPolyTime · encUnary encUnary` premise. -/
+private example :
+    (∀ n : ℕ, IsOraclePPTOn (Operation := Unit) encUnit encBits
+      fun _ => pure (List.replicate (2 ^ n) false)) ∧
+    ¬ IsOraclePPTOn (Operation := Unit) encUnary encBits
+      (fun n => pure (List.replicate (2 ^ n) false)) ∧
+    ¬ IsOraclePPT (Operation := Unit) encBits
+      (fun n _ => pure (List.replicate (2 ^ n) false)) ∧
+    ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary := by
+  have hNotUnary : ¬ IsOraclePPTOn (Operation := Unit) encUnary encBits
+      (fun n => pure (List.replicate (2 ^ n) false)) := by
+    intro h
+    obtain ⟨c, d, hlen⟩ := h.length_le
+    have hpoly : PolynomiallyBounded (fun n => c * (n + 1) ^ d) :=
+      polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hpoly.eventually_lt_two_pow
+    have hmem : (List.replicate (2 ^ N) false, ()) ∈
+        (ProbOracleComp.runWith (fun _ (s : Unit) => PMF.pure ([], s))
+          (pure (List.replicate (2 ^ N) false) : FunctionOracleComp Unit (List Bool)) ()).support :=
+      by simp [ProbOracleComp.runWith_pure]
+    have hle := hlen N Unit (fun _ s => PMF.pure ([], s)) () () _ hmem
+    simp only [encBits_apply, encUnary_apply, List.length_replicate] at hle
+    exact not_lt_of_ge hle (hN N le_rfl)
+  have hNotExp : ¬ ComputableInPolyTime (fun n : ℕ => 2 ^ n) encUnary encUnary := by
+    intro h
+    obtain ⟨b, hbPoly, hle⟩ := h.polyBounded
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hbPoly.eventually_lt_two_pow
+    exact not_lt_of_ge (by simpa [encUnary_apply] using hle N) (hN N le_rfl)
+  exact ⟨fun n => (ComputableInPolyTime.const (List.replicate (2 ^ n) false)).isOraclePPTOn,
+    hNotUnary, fun h => hNotUnary (h.on.preprocess (prepare := fun n => (n, [])) (by realize_ppt)),
+    hNotExp⟩
+
+/- Positive specialization witness for `ohttpChunked_singleStream_cpa_ci_of_aead` on an abstract
+`AEAD` cipher family `E` with equal-length `valid`, `(n + 1)`-bit nonces, and `ctBound n m = m + n`,
+discharging every non-assumption hypothesis simultaneously. -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hCt : ∀ n, (E n).CiphertextLengthLE (BitString.sampleList n) (fun _ => true)
+      (fun x => x.length == n + 1) (fun m => m + n))
+    (hAEAD : NonceCipher.AEAD E (fun n => BitString.sampleList n)
+      (fun _ m₀ m₁ => m₀.length == m₁.length) (fun _ _ => true)
+      (fun n x => x.length == n + 1)) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval
+        (ohttpChunkedCPAGame (E n) (BitString.sampleList n) (n + 1)
+          (fun m₀ m₁ => m₀.length == m₁.length) (A n []) false))
+      (fun A n => ProbComp.eval
+        (ohttpChunkedCPAGame (E n) (BitString.sampleList n) (n + 1)
+          (fun m₀ m₁ => m₀.length == m₁.length) (A n []) true))
+      (IsOraclePPT encBool) ∧
+    (∀ A : ℕ → List Bool → FunctionOracleComp Unit (Option (List (List Bool))),
+      IsOraclePPT encOHTTPChunkStreamOpt A →
+        Negligible (fun n => Game.succProbability (ProbComp.eval
+          (ohttpChunkedCIGame (E n) (BitString.sampleList n) (n + 1) (fun _ => true)
+            (A n []))))) ∧
+    (∀ A : ℕ → List Bool → FunctionOracleComp Unit (Option (List (List Bool))),
+      IsOraclePPT encOHTTPChunkStreamOpt A →
+        Negligible (fun n => Game.succProbability (ProbComp.eval
+          (ohttpChunkedTruncationGame (E n) (BitString.sampleList n) (n + 1) (fun _ => true)
+            (A n []))))) :=
+  ohttpChunked_singleStream_cpa_ci_of_aead (ctBound := fun n m => m + n)
+    (by realize_ppt) (by realize_ppt) (.const true) (by realize_ppt)
+    (fun _ _ hx => by simp [hx]) (fun _ _ _ _ => ⟨rfl, rfl⟩) hCt hAEAD
+
+/- Boundary witness (1) for the finalized-stream scope of
+`ohttpChunked_singleStream_cpa_ci_of_aead`: modifying any correct AEAD `E` to accept arbitrary
+ciphertexts whenever `ad = []` preserves `Correct` and leaves `ohttpChunkedCIGame` identically
+distributed at `nonceLen = 0` for every `sampleKey`, `validMsg`, and adversary `A` (since every
+admissible stream has length `1` and uses `chunkAADWord true`), while an online non-final receiver
+(`ad = chunkAADWord false = []`) accepts every arbitrary ciphertext. -/
+private example
+    {E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    (hE : E.Correct) :
+    let nonFinalOpenAead :
+        NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := E.encrypt
+        decrypt := fun k c ad n =>
+          match E.decrypt k c ad n with
+          | some m => some m
+          | none => if ad == [] then some c else none }
+    nonFinalOpenAead.Correct ∧
+    (∀ sampleKey validMsg A,
+      ohttpChunkedCIGame nonFinalOpenAead sampleKey 0 validMsg A =
+        ohttpChunkedCIGame E sampleKey 0 validMsg A) ∧
+    ∀ k c n, (nonFinalOpenAead.decrypt k c (chunkAADWord false) n).isSome = true := by
+  intro nonFinalOpenAead
+  refine ⟨fun k m ad n => by simp [nonFinalOpenAead, hE k m ad n], ?_, fun k c n => ?_⟩
+  · intro sampleKey validMsg A
+    have hfin : (bytesToBitsBE chunkFinalAAD == []) = false := by decide
+    have hWins : ∀ k bn opt st,
+        ohttpChunkedCIWins nonFinalOpenAead 0 k bn opt st =
+          ohttpChunkedCIWins E 0 k bn opt st := by
+      intro k bn opt st
+      cases opt with
+      | none => rfl
+      | some cts =>
+        cases cts with
+        | nil => rfl
+        | cons ct rest =>
+          cases rest with
+          | nil =>
+            simp only [ohttpChunkedCIWins, ohttpChunkedStreamDecrypts, nonFinalOpenAead,
+              chunkAADWord, List.length_singleton, List.zipIdx_cons, List.zipIdx_nil,
+              List.all_cons, List.all_nil, Bool.and_true, Nat.reduceAdd, beq_self_eq_true,
+              ↓reduceIte, hfin]
+            cases E.decrypt k ct (bytesToBitsBE chunkFinalAAD) (chunkNonceWord 0 bn 0) <;> rfl
+          | cons ct₂ rest' =>
+            simp [ohttpChunkedCIWins]
+    have hEncEq (k bn : List Bool) :
+        ohttpChunkedEncOracle nonFinalOpenAead 0 validMsg k bn =
+          ohttpChunkedEncOracle E 0 validMsg k bn := by
+      funext q st
+      rfl
+    simp only [ohttpChunkedCIGame, ohttpChunkedCIExperiment, hEncEq, hWins]
+  · cases h : E.decrypt k c [] n <;> simp [nonFinalOpenAead, chunkAADWord, h]
+
+/- Boundary witness (2) for the LR-IND-CPA (not `IND$`) scope of
+`ohttpChunked_singleStream_cpa_ci_of_aead`: prepending a constant `false` bit to any cipher family
+`E` preserves both `Correct` and `NonceCipher.INDCPAAD` while separating every ciphertext from
+uniform random bits (`head? = some false`). -/
+private example
+    {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
+    {sampleKey : ℕ → ProbComp (List Bool)}
+    {valid : ℕ → List Bool → List Bool → Bool} {validNonce : ℕ → List Bool → Bool}
+    (hE : ∀ n, (E n).Correct)
+    (hCPA : NonceCipher.INDCPAAD E sampleKey valid validNonce) :
+    let falsePrefixAead (n : ℕ) :
+        NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun k m ad nonce => false :: (E n).encrypt k m ad nonce
+        decrypt := fun k c ad nonce => match c with
+          | false :: rest => (E n).decrypt k rest ad nonce
+          | _ => none }
+    (∀ n, (falsePrefixAead n).Correct) ∧
+    NonceCipher.INDCPAAD falsePrefixAead sampleKey valid validNonce ∧
+    ∀ n k m ad nonce, ((falsePrefixAead n).encrypt k m ad nonce).head? = some false := by
+  intro falsePrefixAead
+  refine ⟨fun n k m ad nonce => by simp [falsePrefixAead, hE n k m ad nonce], ?_,
+    fun _ _ _ _ _ => rfl⟩
+  intro W hW
+  obtain ⟨_, _, _, machine, c, d, hrealize⟩ := hW.on.exists_halting_polyClock
+  let fuel (p : ℕ × List Bool) : ℕ := c * ((encProd encUnary encBits p).length + 1) ^ d
+  have hfuel : ComputableInPolyTime fuel (encProd encUnary encBits) encUnary := by
+    realize_ppt [fuel]
+  let prefixReply (r : List Bool) := if r.headD false then true :: false :: r.tail else r
+  let capped (p : ℕ × List Bool) (req : Unit × List Bool) : FunctionOracleComp Unit (List Bool) :=
+    prefixReply <$> (List.take (fuel p) <$> ProbOracleComp.query ((), req.2))
+  let W' n x := ProbOracleComp.simulate (capped (n, x)) (W n x)
+  have hW' : IsOraclePPT encBool W' :=
+    (hW.isOraclePPTOn_simulate (input := encProd encUnary encBits) (operationEncoding := encUnit)
+      (handler := capped) .id' (by
+        realize_ppt [encStatelessHandlerCall, capped, prefixReply])).isOraclePPT
+  have hTake (T : ℕ) (r : List Bool) :
+      (prefixReply (r.take T)).take T = (prefixReply r).take T := by
+    rcases r with _ | ⟨_ | _, tl⟩ <;> rcases T with _ | _ | T <;> simp [prefixReply, List.take_take]
+  have hDecBool : ∀ g : Bool, (encBool g == encBool true) = g := by decide
+  have hEq (n : ℕ) (b : Bool) :
+      ProbComp.eval ((falsePrefixAead n).cpaExperiment (sampleKey n) (valid n) (validNonce n)
+        (adCPACodec.adapt (W n [])) b) =
+      ProbComp.eval ((E n).cpaExperiment (sampleKey n) (valid n) (validNonce n)
+        (adCPACodec.adapt (W' n [])) b) := by
+    simp only [NonceCipher.cpaExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbOracleComp.eval_run_interpret_eq_runWith, adCPACodec.runWith_adapt]
+    congr 1
+    funext k
+    let oE := adCPACodec.functionOracle (m := StateT (Bool × List (List Bool)) PMF) fun q s =>
+      ProbComp.eval ((E n).cpaOracle (valid n) (validNonce n) k b q s)
+    let oF := adCPACodec.functionOracle (m := StateT (Bool × List (List Bool)) PMF) fun q s =>
+      ProbComp.eval ((falsePrefixAead n).cpaOracle (valid n) (validNonce n) k b q s)
+    have hoF (req : Unit × List Bool) (s : Bool × List (List Bool)) :
+        oF req s = (oE req s).map (fun p => (prefixReply p.1, p.2)) := by
+      rcases s with ⟨ok, seen⟩
+      simp only [oF, oE, OracleCodec.functionOracle]
+      cases hdec : adCPACodec.decodeQuery req with
+      | none => simp [prefixReply, Pure.pure, StateT.pure, PMF.map]
+      | some q =>
+        dsimp only [Functor.map, StateT.map, NonceCipher.cpaOracle, falsePrefixAead]
+        split_ifs <;> simp [adCPACodec, encSilentOption, prefixReply, PMF.map]
+    have hMapEq : (ProbOracleComp.runWith oF (W n []) (true, [])).map (Prod.map encBool id) =
+        (ProbOracleComp.runWith oE (W' n []) (true, [])).map (Prod.map encBool id) := by
+      rw [show W' n [] = ProbOracleComp.simulate (capped (n, [])) (W n []) from rfl,
+        ProbOracleComp.runWith_simulate, (hrealize (n, []) _ oF _).1, (hrealize (n, []) _ _ _).1]
+      rw [Turing.MultiTapePTM.runOracle_eq_simulate_take machine (fuel (n, [])),
+        ProbOracleComp.runWith_simulate, ProbOracleComp.runWith_simulate]
+      congr 1
+      funext ⟨⟨⟩, req⟩ s
+      simp only [capped, runWith_norm, pmf_norm, hoF, Prod.map, id_eq, hTake]
+    have hRes := congrArg (PMF.map fun p : List Bool × (Bool × List (List Bool)) =>
+      p.2.1 && (p.1 == encBool true)) hMapEq
+    rw [PMF.map_comp, PMF.map_comp] at hRes
+    simpa only [Function.comp_def, Prod.map_fst, Prod.map_snd, id_eq, hDecBool,
+      ← PMF.bind_pure_comp] using hRes
+  simpa only [hEq] using hCPA W' hW'
 
 end CslibFrontierTests.Crypto.OHTTP

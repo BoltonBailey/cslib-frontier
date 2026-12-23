@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA
+public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option.Take
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
@@ -32,15 +33,17 @@ and 8; locator not verified), composing `CslibFrontier.Crypto.Protocols.HPKE.Bas
    (excluding the challenge request) and an independent response key/nonce, Relay-Obliviousness
    reduces directly to `HPKE.hpkeBaseIndCca2Experiment` (via `ohttpRelayToHpkeBaseRed`) plus
    1-query `NonceCipher.cpaExperiment` adapted through `adCPACodec` (via `ohttpRelayToRespCpaRed`),
-   with direct strict oracle-PPT certificates (`isOraclePPTOn_ohttpRelayToHpkeBaseRed_choose`,
-   `isOraclePPTOn_ohttpRelayToHpkeBaseRed_guess`, `isOraclePPTOn_ohttpRelayToRespCpaRed`).
-   The full coupled RFC 9458 reduction (including HPKE exporter and `salt = enc || response_nonce`
+   paired with uniform `n : ℕ`-indexed strict oracle-PPT certificates
+   (`isOraclePPT_ohttpRelayToHpkeBaseRed_choose`, `isOraclePPTOn_ohttpRelayToHpkeBaseRed_guess`,
+   `isOraclePPT_ohttpRelayToRespCpaRed`, where `isOraclePPT_ohttpRelayToRespCpaRed` directly
+   discharges `NonceCipher.INDCPAAD`).
+   The coupled RFC 9458 reduction (including HPKE exporter and `salt = enc || response_nonce`
    HKDF hops) builds on these records in `CslibFrontier.Crypto.Protocols.OHTTP.RelayCoupled`.
 2. **Two-Client Relay Unlinkability (`ohttpRelayUnlinkExperiment`, `ohttpRelayUnlink_adv_le`):**
    An active malicious Relay observing two clients' encapsulated request-response sessions cannot
    distinguish `(id₀ ↦ (req₀, resp₀), id₁ ↦ (req₁, resp₁))` from the swapped assignment, proved via
-   a 2-hybrid reduction (`game_trans`) to single-session `ohttpRelayExperiment` with certified
-   explicit reductions (`ohttpRelayUnlinkRed₀`, `ohttpRelayUnlinkRed₁`).
+   a 2-hybrid reduction (`game_trans`) to single-session `ohttpRelayExperiment` with uniform
+   `n : ℕ`-indexed strict oracle-PPT certificates (`ohttpRelayUnlinkRed₀`, `ohttpRelayUnlinkRed₁`).
 3. **Target Anonymity & Defensive Leakage Counterexample (`ohttpTargetAnonExperiment`,
    `ohttpTargetAnonSwapExperiment`, `ohttpTargetAnon_advantage_eq_zero`,
    `ohttpTargetAnonSwap_advantage_eq_zero`, `ohttpTargetAnon_broken_of_leaked_clientId`):**
@@ -51,13 +54,18 @@ and 8; locator not verified), composing `CslibFrontier.Crypto.Protocols.HPKE.Bas
 
 ## Scope and model boundaries
 
-The Relay-Obliviousness and Unlinkability theorems in this module are fixed-instance concrete
-reduction bounds (`Experiment.advantage ... ≤ ...`) paired with direct `IsOraclePPTOn`
-certificates over word-level `KEM`, KDF, and `NonceCipher` abstractions (matching
-`CslibFrontier/Crypto/Protocols/HPKE/BaseSecurity.lean`). Request-response binding
-(`CslibFrontier/Crypto/Protocols/OHTTP/Binding.lean`), coupled RFC 9458 Relay security
-(`CslibFrontier/Crypto/Protocols/OHTTP/RelayCoupled.lean`), and asymptotic streaming OAE2 security
-(`CslibFrontier/Crypto/Protocols/OHTTP/ChunkedSecurity.lean`) live in sibling modules.
+The Relay-Obliviousness and Unlinkability advantage inequalities (`ohttpRelayIndepResp_adv_le`,
+`ohttpRelayUnlink_adv_le`) are fixed-instance concrete reduction bounds (`Experiment.advantage ...
+≤ ...`) over word-level `KEM`, KDF, and `NonceCipher` abstractions (matching
+`CslibFrontier/Crypto/Protocols/HPKE/BaseSecurity.lean`). All four explicit reductions carry seven
+uniform `n : ℕ`-indexed strict oracle-PPT phase certificates (`choose`/`guess` for each of the three
+two-phase reductions plus `ohttpRelayToRespCpaRed`, concluding `IsOraclePPT` / `IsOraclePPTOn` on
+unary `n`), avoiding `encUnit`-collapsed constant clocks and composing directly with uniform
+asymptotic assumptions such as `NonceCipher.INDCPAAD`. Request-response binding
+(`CslibFrontier/Crypto/Protocols/OHTTP/Binding.lean`), coupled RFC 9458 Relay reductions
+(`CslibFrontier/Crypto/Protocols/OHTTP/RelayCoupled.lean`), and single-stream AEAD-layer Chunked
+OHTTP security (`CslibFrontier/Crypto/Protocols/OHTTP/ChunkedSecurity.lean`) live in sibling
+modules.
 
 ## Main definitions
 
@@ -84,16 +92,17 @@ certificates over word-level `KEM`, KDF, and `NonceCipher` abstractions (matchin
 ## Main results
 
 * `Cslib.Crypto.Protocols.OHTTP.ohttpRelayIndepResp_adv_le`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayToHpkeBaseRed_choose`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpRelayToHpkeBaseRed_choose`,
   `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayToHpkeBaseRed_guess`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayToRespCpaRed`: modular Relay-Obliviousness
-  reduction from HPKE Base IND-CCA + response AEAD CPA.
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpRelayToRespCpaRed`: modular Relay-Obliviousness
+  concrete reduction and uniform `n`-indexed oracle-PPT certificates (the response CPA certificate
+  directly discharges `NonceCipher.INDCPAAD`).
 * `Cslib.Crypto.Protocols.OHTTP.ohttpRelayUnlink_adv_le`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayUnlinkRed₀_choose`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpRelayUnlinkRed₀_choose`,
   `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayUnlinkRed₀_guess`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayUnlinkRed₁_choose`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpRelayUnlinkRed₁_choose`,
   `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpRelayUnlinkRed₁_guess`: two-client Relay
-  Unlinkability reduction.
+  Unlinkability concrete reduction and uniform `n`-indexed oracle-PPT certificates.
 * `Cslib.Crypto.Protocols.OHTTP.ohttpTargetAnon_advantage_eq_zero`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpTargetAnonSwap_advantage_eq_zero`,
   `Cslib.Crypto.Protocols.OHTTP.ohttpTargetAnon_broken_of_leaked_clientId`: Target Anonymity
@@ -115,7 +124,7 @@ namespace Cslib.Crypto.Protocols.OHTTP
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.HPKE
-open Cslib.Crypto.NonceCipher (adCPACodec)
+open Cslib.Crypto.NonceCipher (adCPACodec encValidPairInput)
 open scoped NNReal
 
 /-! ### 1. Records, encodings, and Relay-Obliviousness games -/
@@ -195,7 +204,7 @@ fresh `respKey ← sampleRespKey`, `rn ← sampleRN`, `respNonce ← sampleRespN
   else
     return false
 
-/-- **Full RFC 9458 coupled Relay-Obliviousness experiment:** request is sealed with HPKE Base
+/-- **Coupled RFC 9458 Relay-Obliviousness experiment:** request is sealed with HPKE Base
 `(E, reqKs, aead)`, exporter secret `expSec := expKs ss* info`, response keys are derived via
 `respKdf expSec (encProd encBits encBits (enc*, rn*))`, and response is sealed with `aead` under
 empty AAD, with adaptive Phase-1/Phase-2 Gateway `OpenBase` decryption oracles. -/
@@ -433,140 +442,170 @@ theorem ohttpRelayIndepResp_adv_le
     Bool.false_eq_true, ↓reduceIte]
   exact Game.advantage_triangle _ _ _
 
-/-! ### 3. PPT efficiency certificates for modular Relay-Obliviousness reductions -/
+/-! ### 3. Uniform `n`-indexed PPT efficiency certificates for modular Relay-Obliviousness -/
 
-/-- Polynomial-time computability of the HPKE Base Phase-1 decryption oracle
-`hpkeBasePhase1Oracle` given polynomial-time KEM decapsulation, key-schedule derivation, and AEAD
-decryption. -/
+/-- Uniform polynomial-time computability of the HPKE Base Phase-1 decryption oracle
+`hpkeBasePhase1Oracle` over a security-parameter-indexed family `(E, reqKs, aead)`. -/
 theorem ohttpHpkePhase1Oracle_polyTime
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (hDecaps : ComputableInPolyTime (fun p : List Bool × List Bool => E.decaps p.1 p.2)
-      (encProd encBits encBits) (encSilentOption encBits))
-    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => reqKs p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (hDecaps : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
+      (encKeyedInput encBits) (encSilentOption encBits))
+    (hKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hDec : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits (encSilentOption encBits)) :
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits)) :
     ComputableInPolyTime
-      (fun p : List Bool × (Unit × List Bool) => hpkeBasePhase1Oracle E reqKs aead p.1 p.2)
-      (encProd encBits (encProd encUnit encBits)) encBits := by
+      (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
+        hpkeBasePhase1Oracle (E p.1.1) (reqKs p.1.1) (aead p.1.1) p.1.2 p.2)
+      (encProd (encProd encUnary encBits) (encProd encUnit encBits)) encBits := by
   have heq :
-      (fun p : List Bool × (Unit × List Bool) => hpkeBasePhase1Oracle E reqKs aead p.1 p.2) =
+      (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
+        hpkeBasePhase1Oracle (E p.1.1) (reqKs p.1.1) (aead p.1.1) p.1.2 p.2) =
       (fun p =>
         let q := decHPKEBaseQuery.decode p.2.2
-        encSilentOption encBits (match E.decaps p.1 q.enc with
+        encSilentOption encBits (match (E p.1.1).decaps p.1.2 q.enc with
           | none => none
           | some ss =>
-            let kn := reqKs ss q.info
-            aead.decrypt kn.1 q.ct q.aad kn.2)) := by
-    funext ⟨sk, req⟩
+            let kn := reqKs p.1.1 ss q.info
+            (aead p.1.1).decrypt kn.1 q.ct q.aad kn.2)) := by
+    funext ⟨⟨n, sk⟩, req⟩
     simp only [hpkeBasePhase1Oracle, hpkeBaseOpenFn]
-    cases E.decaps sk (decHPKEBaseQuery.decode req.2).enc <;> rfl
+    cases (E n).decaps sk (decHPKEBaseQuery.decode req.2).enc <;> rfl
   rw [heq]
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayToHpkeBaseRed.choose`.** -/
-theorem isOraclePPTOn_ohttpRelayToHpkeBaseRed_choose
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validResp : List Bool → List Bool → Bool) (A : OHTTPRelayAdv)
-    (hChoose : IsOraclePPTOn encBits encOHTTPRelayChoice A.choose) :
-    IsOraclePPTOn encBits encHPKEBaseChoice
-      (ohttpRelayToHpkeBaseRed aead sampleRN sampleRespKey sampleRespNonce validResp A).choose := by
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayToHpkeBaseRed.choose`** over an
+`n : ℕ`-indexed primitive and adversary family. -/
+theorem isOraclePPT_ohttpRelayToHpkeBaseRed_choose
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validResp : ℕ → List Bool → List Bool → Bool) (A : ℕ → OHTTPRelayAdv)
+    (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk)) :
+    IsOraclePPT encHPKEBaseChoice (fun n pk =>
+      (ohttpRelayToHpkeBaseRed (aead n) (sampleRN n) (sampleRespKey n) (sampleRespNonce n)
+        (validResp n) (A n)).choose pk) := by
   unfold ohttpRelayToHpkeBaseRed
   dsimp only
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayToHpkeBaseRed.guess`.** -/
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayToHpkeBaseRed.guess`** over an
+`n : ℕ`-indexed primitive and adversary family. -/
 theorem isOraclePPTOn_ohttpRelayToHpkeBaseRed_guess
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validResp : List Bool → List Bool → Bool) (A : OHTTPRelayAdv)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validResp : ℕ → List Bool → List Bool → Bool) (A : ℕ → OHTTPRelayAdv)
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hSampleRespKey : IsPPTOn encUnit encBits (fun _ => sampleRespKey))
-    (hSampleRespNonce : IsPPTOn encUnit encBits (fun _ => sampleRespNonce))
-    (hValidResp : ComputableInPolyTime (fun p : List Bool × List Bool => validResp p.1 p.2)
-      (encProd encBits encBits) encBool)
-    (hGuess : IsOraclePPTOn encOHTTPRelayChallenge encBool A.guess) :
-    IsOraclePPTOn encTripleBits encBool
-      (fun p => (ohttpRelayToHpkeBaseRed aead sampleRN sampleRespKey sampleRespNonce validResp
-        A).guess p.1 p.2.1 p.2.2) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
+    (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
+    (hValidResp : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
+      encValidPairInput encBool)
+    (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
+      (fun p => (A p.1).guess p.2)) :
+    IsOraclePPTOn (encProd encUnary encTripleBits) encBool
+      (fun p => (ohttpRelayToHpkeBaseRed (aead p.1) (sampleRN p.1) (sampleRespKey p.1)
+        (sampleRespNonce p.1) (validResp p.1) (A p.1)).guess p.2.1 p.2.2.1 p.2.2.2) := by
   unfold ohttpRelayToHpkeBaseRed
   dsimp only
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayToRespCpaRed`.** -/
-theorem isOraclePPTOn_ohttpRelayToRespCpaRed
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN sampleRespNonce : ProbComp (List Bool))
-    (validReq validResp : List Bool → List Bool → Bool) (ctPad : ℕ) (A : OHTTPRelayAdv)
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
-    (hDecaps : ComputableInPolyTime (fun p : List Bool × List Bool => E.decaps p.1 p.2)
-      (encProd encBits encBits) (encSilentOption encBits))
-    (hKs : ComputableInPolyTime (fun p : List Bool × List Bool => reqKs p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayToRespCpaRed`** over an `n : ℕ`-indexed
+primitive, padding schedule, and adversary family. Composes directly with `NonceCipher.INDCPAAD`. -/
+theorem isOraclePPT_ohttpRelayToRespCpaRed
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validReq validResp : ℕ → List Bool → List Bool → Bool) (ctPad : ℕ → ℕ)
+    (A : ℕ → OHTTPRelayAdv)
+    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
+    (hDecaps : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => (E p.1).decaps p.2.1 p.2.2)
+      (encKeyedInput encBits) (encSilentOption encBits))
+    (hKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
     (hDec : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits (encSilentOption encBits))
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hSampleRespNonce : IsPPTOn encUnit encBits (fun _ => sampleRespNonce))
-    (hValidReq : ComputableInPolyTime (fun p : List Bool × List Bool => validReq p.1 p.2)
-      (encProd encBits encBits) encBool)
-    (hValidResp : ComputableInPolyTime (fun p : List Bool × List Bool => validResp p.1 p.2)
-      (encProd encBits encBits) encBool)
-    (hChoose : IsOraclePPTOn encBits encOHTTPRelayChoice A.choose)
-    (hGuess : IsOraclePPTOn encOHTTPRelayChallenge encBool A.guess) :
-    IsOraclePPTOn encUnit encBool
-      (fun _ => ohttpRelayToRespCpaRed E reqKs aead sampleRN sampleRespNonce validReq validResp
-        ctPad A) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
+    (hValidReq : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => validReq p.1 p.2.1 p.2.2)
+      encValidPairInput encBool)
+    (hValidResp : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool => validResp p.1 p.2.1 p.2.2)
+      encValidPairInput encBool)
+    (hCtPad : ComputableInPolyTime ctPad encUnary encUnary)
+    (hChoose : IsOraclePPT encOHTTPRelayChoice (fun n pk => (A n).choose pk))
+    (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
+      (fun p => (A p.1).guess p.2)) :
+    IsOraclePPT encBool (fun n _ =>
+      ohttpRelayToRespCpaRed (E n) (reqKs n) (aead n) (sampleRN n) (sampleRespNonce n)
+        (validReq n) (validResp n) (ctPad n) (A n)) := by
   have hO1 := ohttpHpkePhase1Oracle_polyTime E reqKs aead hDecaps hKs hDec
-  have hPhase1 : IsPPTOn (encProd encBits encBits) encOHTTPRelayChoice
-      (fun keys => (A.choose keys.1).run fun req =>
-        pure (hpkeBasePhase1Oracle E reqKs aead keys.2 req)) :=
-    hChoose.isPPTOn_run (operationEncoding := encUnit) (prepare := Prod.fst) (by realize_ppt)
-      (hO1.comp (g := fun p : (List Bool × List Bool) × (Unit × List Bool) => (p.1.2, p.2))
-        (by realize_ppt)).isPPTOn
+  have hPhase1 : IsPPTOn encKeyPairInput encOHTTPRelayChoice
+      (fun p => ((A p.1).choose p.2.1).run fun req =>
+        pure (hpkeBasePhase1Oracle (E p.1) (reqKs p.1) (aead p.1) p.2.2 req)) :=
+    hChoose.on.isPPTOn_run (operationEncoding := encUnit)
+      (prepare := fun p : ℕ × List Bool × List Bool => (p.1, p.2.1)) (by realize_ppt)
+      (hO1.comp (g := fun p : (ℕ × List Bool × List Bool) × (Unit × List Bool) =>
+        ((p.1.1, p.1.2.2), p.2)) (by realize_ppt)).isPPTOn
   have hO2 : ComputableInPolyTime
-      (fun p : ((((List Bool × List Bool) × List Bool) × List Bool) × List Bool) ×
+      (fun p : (((((ℕ × List Bool) × List Bool) × List Bool) × List Bool) × List Bool) ×
           (Unit × List Bool) =>
-        hpkeBasePhase2Oracle E reqKs aead p.1.1.1.1.1 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd (encProd encBits encBits) encBits) encBits) encBits)
+        hpkeBasePhase2Oracle (E p.1.1.1.1.1.1) (reqKs p.1.1.1.1.1.1) (aead p.1.1.1.1.1.1)
+          p.1.1.1.1.1.2 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
+      (encProd
+        (encProd (encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
+          encBits)
         (encProd encUnit encBits)) encBits := by
     have heq :
-        (fun p : ((((List Bool × List Bool) × List Bool) × List Bool) × List Bool) ×
+        (fun p : (((((ℕ × List Bool) × List Bool) × List Bool) × List Bool) × List Bool) ×
             (Unit × List Bool) =>
-          hpkeBasePhase2Oracle E reqKs aead p.1.1.1.1.1 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2) =
+          hpkeBasePhase2Oracle (E p.1.1.1.1.1.1) (reqKs p.1.1.1.1.1.1) (aead p.1.1.1.1.1.1)
+            p.1.1.1.1.1.2 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2) =
         (fun p =>
           let q := decHPKEBaseQuery.decode p.2.2
           if q == ⟨p.1.1.1.1.2, p.1.1.1.2, p.1.1.2, p.1.2⟩ then []
-          else hpkeBasePhase1Oracle E reqKs aead p.1.1.1.1.1 p.2) := rfl
+          else hpkeBasePhase1Oracle (E p.1.1.1.1.1.1) (reqKs p.1.1.1.1.1.1) (aead p.1.1.1.1.1.1)
+            p.1.1.1.1.1.2 p.2) := rfl
     rw [heq]
     realize_ppt
   have hPhase2 : IsPPTOn
-      (encProd (encProd (encProd (encProd encBits encBits) encBits) encBits) encOHTTPRelayChallenge)
+      (encProd (encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
+        encOHTTPRelayChallenge)
       encBool
-      (fun p => (A.guess p.2).run fun req =>
-        pure (hpkeBasePhase2Oracle E reqKs aead p.1.1.1.1 p.1.1.1.2 p.1.1.2 p.1.2 p.2.ctReq req)) :=
-    hGuess.isPPTOn_run (operationEncoding := encUnit) (prepare := Prod.snd) (by realize_ppt)
-      (hO2.comp (g := fun p : ((((List Bool × List Bool) × List Bool) × List Bool) ×
+      (fun p => ((A p.1.1.1.1.1).guess p.2).run fun req =>
+        pure (hpkeBasePhase2Oracle (E p.1.1.1.1.1) (reqKs p.1.1.1.1.1) (aead p.1.1.1.1.1)
+          p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2.ctReq req)) :=
+    hGuess.isPPTOn_run
+      (input := encProd
+        (encProd (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBits)
+        encOHTTPRelayChallenge)
+      (operationEncoding := encUnit)
+      (prepare := fun p : ((((ℕ × List Bool) × List Bool) × List Bool) × List Bool) ×
+          OHTTPRelayChallenge => (p.1.1.1.1.1, p.2))
+      (by realize_ppt)
+      (hO2.comp (g := fun p : (((((ℕ × List Bool) × List Bool) × List Bool) × List Bool) ×
           OHTTPRelayChallenge) × (Unit × List Bool) =>
-        (((((p.1.1.1.1.1, p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2.ctReq), p.2))
-        (by realize_ppt)).isPPTOn
+        ((((((p.1.1.1.1.1.1, p.1.1.1.1.1.2), p.1.1.1.1.2), p.1.1.1.2), p.1.1.2), p.1.2.ctReq),
+          p.2)) (by realize_ppt)).isPPTOn
   unfold ohttpRelayToRespCpaRed
   realize_ppt
 
@@ -899,108 +938,127 @@ theorem ohttpRelayUnlink_adv_le
     (relayUnlinkMid E reqKs expKs respKdf aead sampleRN validReq validResp A)]
     using [le_rfl, le_rfl]
 
-private theorem isOraclePPTOn_filterQuery_guess (pad : ℕ) (A : OHTTPRelayUnlinkAdv)
-    (hGuess : IsOraclePPTOn encOHTTPRelayUnlinkChallenge encBool A.guess) :
-    IsOraclePPTOn (encProd encHPKEBaseQuery encOHTTPRelayUnlinkChallenge) encBool
-      (fun p : HPKEBaseQuery × OHTTPRelayUnlinkChallenge =>
+private theorem isOraclePPTOn_filterQuery_guess (pad : ℕ → ℕ) (A : ℕ → OHTTPRelayUnlinkAdv)
+    (hPad : ComputableInPolyTime pad encUnary encUnary)
+    (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayUnlinkChallenge) encBool
+      (fun p => (A p.1).guess p.2)) :
+    IsOraclePPTOn (encProd (encProd encUnary encHPKEBaseQuery) encOHTTPRelayUnlinkChallenge) encBool
+      (fun p : (ℕ × HPKEBaseQuery) × OHTTPRelayUnlinkChallenge =>
         OracleComp.interpret
-          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-            (filterQueryHandler pad p.1))
-          (A.guess p.2)) := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encHPKEBaseQuery encUnit) encBits
-      (fun p : HPKEBaseQuery × (Unit × List Bool) => filterQueryHandler pad p.1 p.2) := by
+          (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
+            (filterQueryHandler (pad p.1.1) p.1.2))
+          ((A p.1.1).guess p.2)) := by
+  have hHandler : IsOraclePPTOn
+      (encStatelessHandlerCall (encProd encUnary encHPKEBaseQuery) encUnit) encBits
+      (fun p : (ℕ × HPKEBaseQuery) × (Unit × List Bool) =>
+        filterQueryHandler (pad p.1.1) p.1.2 p.2) := by
     dsimp only [encStatelessHandlerCall]
     unfold filterQueryHandler
     realize_ppt
-  exact hGuess.interpret_preprocess_open (operationEncoding := encUnit) (prepare := Prod.snd)
+  exact hGuess.interpret_preprocess_open (operationEncoding := encUnit)
+    (prepare := fun p : (ℕ × HPKEBaseQuery) × OHTTPRelayUnlinkChallenge => (p.1.1, p.2))
     (by realize_ppt)
     (hHandler.preprocess
-      (prepare := fun p : (HPKEBaseQuery × OHTTPRelayUnlinkChallenge) × (Unit × List Bool) =>
+      (prepare := fun p : ((ℕ × HPKEBaseQuery) × OHTTPRelayUnlinkChallenge) × (Unit × List Bool) =>
         (p.1.1, p.2))
       (by dsimp only [encStatelessHandlerCall]; realize_ppt))
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayUnlinkRed₀.choose`.** -/
-theorem isOraclePPTOn_ohttpRelayUnlinkRed₀_choose
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (pad : ℕ) (A : OHTTPRelayUnlinkAdv)
-    (hChoose : IsOraclePPTOn encBits encOHTTPRelayUnlinkChoice A.choose) :
-    IsOraclePPTOn encBits encOHTTPRelayChoice
-      (ohttpRelayUnlinkRed₀ E reqKs expKs respKdf aead sampleRN pad A).choose := by
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayUnlinkRed₀.choose`** over an
+`n : ℕ`-indexed primitive, padding schedule, and adversary family. -/
+theorem isOraclePPT_ohttpRelayUnlinkRed₀_choose
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (expKs : ℕ → List Bool → List Bool → List Bool)
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (pad : ℕ → ℕ) (A : ℕ → OHTTPRelayUnlinkAdv)
+    (hChoose : IsOraclePPT encOHTTPRelayUnlinkChoice (fun n pk => (A n).choose pk)) :
+    IsOraclePPT encOHTTPRelayChoice (fun n pk =>
+      (ohttpRelayUnlinkRed₀ (E n) (reqKs n) (expKs n) (respKdf n) (aead n) (sampleRN n)
+        (pad n) (A n)).choose pk) := by
   unfold ohttpRelayUnlinkRed₀
   dsimp only
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayUnlinkRed₀.guess`.** -/
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayUnlinkRed₀.guess`** over an
+`n : ℕ`-indexed primitive, padding schedule, and adversary family. -/
 theorem isOraclePPTOn_ohttpRelayUnlinkRed₀_guess
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (pad : ℕ) (A : OHTTPRelayUnlinkAdv)
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
-    (hReqKs : ComputableInPolyTime (fun p : List Bool × List Bool => reqKs p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
-    (hExpKs : ComputableInPolyTime (fun p : List Bool × List Bool => expKs p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (expKs : ℕ → List Bool → List Bool → List Bool)
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (pad : ℕ → ℕ) (A : ℕ → OHTTPRelayUnlinkAdv)
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
+    (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
+    (hExpKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => expKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hGuess : IsOraclePPTOn encOHTTPRelayUnlinkChallenge encBool A.guess) :
-    IsOraclePPTOn encOHTTPRelayChallenge encBool
-      (ohttpRelayUnlinkRed₀ E reqKs expKs respKdf aead sampleRN pad A).guess := by
-  have hInterp := isOraclePPTOn_filterQuery_guess pad A hGuess
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hPad : ComputableInPolyTime pad encUnary encUnary)
+    (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayUnlinkChallenge) encBool
+      (fun p => (A p.1).guess p.2)) :
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
+      (fun p => (ohttpRelayUnlinkRed₀ (E p.1) (reqKs p.1) (expKs p.1) (respKdf p.1) (aead p.1)
+        (sampleRN p.1) (pad p.1) (A p.1)).guess p.2) := by
+  have hInterp := isOraclePPTOn_filterQuery_guess pad A hPad hGuess
   unfold ohttpRelayUnlinkRed₀
   dsimp only
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayUnlinkRed₁.choose`.** -/
-theorem isOraclePPTOn_ohttpRelayUnlinkRed₁_choose
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (pad : ℕ) (A : OHTTPRelayUnlinkAdv)
-    (hChoose : IsOraclePPTOn encBits encOHTTPRelayUnlinkChoice A.choose) :
-    IsOraclePPTOn encBits encOHTTPRelayChoice
-      (ohttpRelayUnlinkRed₁ E reqKs expKs respKdf aead sampleRN pad A).choose := by
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayUnlinkRed₁.choose`** over an
+`n : ℕ`-indexed primitive, padding schedule, and adversary family. -/
+theorem isOraclePPT_ohttpRelayUnlinkRed₁_choose
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (expKs : ℕ → List Bool → List Bool → List Bool)
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (pad : ℕ → ℕ) (A : ℕ → OHTTPRelayUnlinkAdv)
+    (hChoose : IsOraclePPT encOHTTPRelayUnlinkChoice (fun n pk => (A n).choose pk)) :
+    IsOraclePPT encOHTTPRelayChoice (fun n pk =>
+      (ohttpRelayUnlinkRed₁ (E n) (reqKs n) (expKs n) (respKdf n) (aead n) (sampleRN n)
+        (pad n) (A n)).choose pk) := by
   unfold ohttpRelayUnlinkRed₁
   dsimp only
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpRelayUnlinkRed₁.guess`.** -/
+/-- **Uniform strict oracle-PPT certificate for `ohttpRelayUnlinkRed₁.guess`** over an
+`n : ℕ`-indexed primitive, padding schedule, and adversary family. -/
 theorem isOraclePPTOn_ohttpRelayUnlinkRed₁_guess
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (reqKs : List Bool → List Bool → List Bool × List Bool)
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (pad : ℕ) (A : OHTTPRelayUnlinkAdv)
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
-    (hReqKs : ComputableInPolyTime (fun p : List Bool × List Bool => reqKs p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
-    (hExpKs : ComputableInPolyTime (fun p : List Bool × List Bool => expKs p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (reqKs : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (expKs : ℕ → List Bool → List Bool → List Bool)
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (pad : ℕ → ℕ) (A : ℕ → OHTTPRelayUnlinkAdv)
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
+    (hReqKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => reqKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
+    (hExpKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => expKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hGuess : IsOraclePPTOn encOHTTPRelayUnlinkChallenge encBool A.guess) :
-    IsOraclePPTOn encOHTTPRelayChallenge encBool
-      (ohttpRelayUnlinkRed₁ E reqKs expKs respKdf aead sampleRN pad A).guess := by
-  have hInterp := isOraclePPTOn_filterQuery_guess pad A hGuess
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hPad : ComputableInPolyTime pad encUnary encUnary)
+    (hGuess : IsOraclePPTOn (encProd encUnary encOHTTPRelayUnlinkChallenge) encBool
+      (fun p => (A p.1).guess p.2)) :
+    IsOraclePPTOn (encProd encUnary encOHTTPRelayChallenge) encBool
+      (fun p => (ohttpRelayUnlinkRed₁ (E p.1) (reqKs p.1) (expKs p.1) (respKdf p.1) (aead p.1)
+        (sampleRN p.1) (pad p.1) (A p.1)).guess p.2) := by
+  have hInterp := isOraclePPTOn_filterQuery_guess pad A hPad hGuess
   unfold ohttpRelayUnlinkRed₁
   dsimp only
   realize_ppt

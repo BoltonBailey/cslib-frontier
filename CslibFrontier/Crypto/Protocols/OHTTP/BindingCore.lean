@@ -26,38 +26,68 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# OHTTP Request-Response Binding: Concrete Full-Stack Reduction and PPT Certificates
+# Intermediate Selective Shared-Exporter-Secret OHTTP Binding Reduction and Uniform PPT Certificates
 
-This module formalizes the concrete full-stack **Request-Response Binding** game and tight five-hop
-reduction for Oblivious HTTP (M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January
-2024, Sections 4.4 and 8; locator not verified). Asymptotic response-layer binding from
+This module provides an **intermediate fixed-instance concrete step** (after M. Thomson and
+C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.4 and 8; locator not
+verified) formalizing a simplified selective, shared-exporter-secret Request-Response Binding game
+(`ohttpSelectiveSharedExpBindingExperiment`), a five-hop concrete reduction bound
+(`ohttpSelectiveSharedExpBinding_succProb_le`), and uniform `n : ℕ`-indexed strict-PPT / strict
+oracle-PPT certificates for all five explicit reductions. Asymptotic response-layer binding from
 `PseudorandomFunctionOn` + `NonceCipher.CiphertextIntegrity` and the defensive missing-`enc`-in-salt
 counterexample live in `CslibFrontier.Crypto.Protocols.OHTTP.Binding`.
+
+## Scope and model boundaries
+
+`ohttpSelectiveSharedExpBindingExperiment` and `ohttpSelectiveSharedExpBinding_succProb_le` are an
+**intermediate step**, NOT full RFC 9458 Request-Response Binding:
+
+1. **Selective static challenge:** `infoStar` and `honestResp` are fixed statically before key
+   generation rather than chosen adaptively by the adversary.
+2. **No request ciphertext or joint key schedule:** `OHTTPBindingInput` exposes only
+   `(pk, encStar, rnStar, ctHonest)` with no `reqKs` and no challenge request ciphertext `ctReq`.
+   Consequently, the KDF hop uses isolated `ohttpExpAsPair expKs` rather than the coupled
+   `ohttpCombinedKs reqKs expKs` schedule.
+3. **No Gateway `OpenBase` / `E.decaps` oracle (shared-`expSec` cross-request oracle):** the
+   experiment discards the Gateway secret key `keys.2` and answers cross-request queries
+   `q.enc ≠ encStar` via `ohttpSharedExpBindingCrossOracle`, which reuses the target's own
+   `expSec := expKs ss* infoStar` instead of calling `E.decaps keys.2 q.enc`. Consequently, the KEM
+   hop uses KEM `IND-CPA` (`KEM.cpaExperiment`) rather than KEM `IND-CCA`.
+4. **Concrete bound paired with uniform `n`-indexed PPT certificates:**
+   `ohttpSelectiveSharedExpBinding_succProb_le` is a fixed-instance concrete bound (not an
+   asymptotic `Negligible` theorem from named assumptions in `assumptions.md`). All five explicit
+   reductions carry uniform `n : ℕ`-indexed strict-PPT / oracle-PPT certificates (`IsPPTOn` /
+   `IsOraclePPT` on unary `n`), avoiding `encUnit`-collapsed constant clocks; in particular,
+   `isOraclePPT_ohttpSelectiveBindingSameCiRed` and `isOraclePPT_ohttpSelectiveBindingFreshCiRed`
+   directly discharge `NonceCipher.CiphertextIntegrity`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.OHTTP.OHTTPBindingInput`,
   `Cslib.Crypto.Protocols.OHTTP.OHTTPBindingQuery`,
   `Cslib.Crypto.Protocols.OHTTP.OHTTPBindingForgery`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingCrossOracle`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingExperiment`: concrete full-stack Request-Response Binding
-  game and cross-request oracle.
-* `Cslib.Crypto.Protocols.OHTTP.ohttpBindingKemRed`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingExpKdfRed`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingRespKdfRed`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingSameCiRed`,
-  `Cslib.Crypto.Protocols.OHTTP.ohttpBindingFreshCiRed`: explicit reductions for all five hops.
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSharedExpBindingCrossOracle`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveSharedExpBindingExperiment`: selective,
+  shared-exporter-secret, no-`ctReq`, no-decapsulation-oracle intermediate binding game and
+  cross-request oracle.
+* `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveBindingKemRed`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveBindingExpKdfRed`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveBindingRespKdfRed`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveBindingSameCiRed`,
+  `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveBindingFreshCiRed`: explicit reductions for all five
+  hops of the intermediate step.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.OHTTP.ohttpBinding_succProb_le`: tight five-hop concrete Request-Response
-  Binding bound.
-* `Cslib.Crypto.Protocols.OHTTP.isPPTOn_ohttpBindingKemRed`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpBindingExpKdfRed`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpBindingRespKdfRed`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpBindingSameCiRed`,
-  `Cslib.Crypto.Protocols.OHTTP.isOraclePPTOn_ohttpBindingFreshCiRed`: strict-PPT / oracle-PPT
-  certificates for all five concrete reductions.
+* `Cslib.Crypto.Protocols.OHTTP.ohttpSelectiveSharedExpBinding_succProb_le`: intermediate five-hop
+  concrete bound for `ohttpSelectiveSharedExpBindingExperiment`.
+* `Cslib.Crypto.Protocols.OHTTP.isPPTOn_ohttpSelectiveBindingKemRed`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpSelectiveBindingExpKdfRed`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpSelectiveBindingRespKdfRed`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpSelectiveBindingSameCiRed`,
+  `Cslib.Crypto.Protocols.OHTTP.isOraclePPT_ohttpSelectiveBindingFreshCiRed`: uniform `n`-indexed
+  strict-PPT / oracle-PPT certificates for all five reductions (the two CI certificates directly
+  discharge `NonceCipher.CiphertextIntegrity`).
 
 ## References
 
@@ -75,11 +105,11 @@ open Cslib Cslib.Crypto Cslib.Crypto.NonceCipher Cslib.Crypto.Protocols.HPKE Csl
   Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Concrete full-stack Request-Response Binding game and reductions -/
+/-! ### 1. Intermediate selective shared-exporter-secret binding game and reductions -/
 
-/-- Public input handed to a Request-Response Binding adversary: Gateway public key `pk`, target
-request encapsulation `encStar`, honest target response nonce `rnStar`, and honest response
-ciphertext `ctHonest`. -/
+/-- Public input handed to an adversary in `ohttpSelectiveSharedExpBindingExperiment`: Gateway
+public key `pk`, target request encapsulation `encStar`, honest target response nonce `rnStar`, and
+honest response ciphertext `ctHonest`. Does not include the challenge request ciphertext `ctReq`. -/
 structure OHTTPBindingInput where
   /-- Gateway public key `pk`. -/
   pk : List Bool
@@ -121,10 +151,11 @@ structure OHTTPBindingForgery where
 enc_structure encOHTTPBindingForgery : OHTTPBindingForgery where
   rn : encBits, ct : encBits
 
-/-- Cross-request response oracle: on a query `(enc', rn', resp')` with `enc' ≠ encStar` and
-`validResp resp' = true`, derives response keys from `salt = encProd encBits encBits (enc', rn')`
-and returns `some (aead.encrypt k resp' [] n)`. -/
-@[expose] def ohttpBindingCrossOracle
+/-- Shared-exporter-secret cross-request response oracle for the intermediate binding step: on a
+query `(enc', rn', resp')` with `enc' ≠ encStar` and `validResp resp' = true`, derives response keys
+from the target's shared `expSec` (without calling `E.decaps`) and
+`salt = encProd encBits encBits (enc', rn')`, returning `some (aead.encrypt k resp' [] n)`. -/
+@[expose] def ohttpSharedExpBindingCrossOracle
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (validResp : List Bool → Bool) (expSec encStar : List Bool)
@@ -136,12 +167,15 @@ and returns `some (aead.encrypt k resp' [] n)`. -/
   else
     []
 
-/-- **Concrete full-stack OHTTP Request-Response Binding experiment:** generates `(pk, sk)`,
-encapsulates `enc*` and `ss*`, derives `expSec := expKs ss* infoStar`, computes honest response
-`ctHonest` at `(enc*, rn*)`, grants adaptive cross-request oracle access for `enc' ≠ enc*`, and
-accepts `some cand` iff `(cand.rn, cand.ct) ≠ (rn*, ctHonest)` and `cand.ct` decrypts under
-`respKdf expSec (encProd encBits encBits (enc*, cand.rn))`. -/
-@[expose] noncomputable def ohttpBindingExperiment
+/-- **Intermediate selective, shared-exporter-secret binding experiment** (step after RFC 9458
+Sections 4.4 and 8; not full RFC 9458 Request-Response Binding): with static `(infoStar,
+honestResp)`, generates `(pk, sk)`, discards `sk` (no `OpenBase` or `E.decaps` oracle), encapsulates
+`(enc*, ss*)` with no `ctReq`, derives `expSec := expKs ss* infoStar`, computes `ctHonest` at
+`(enc*, rn*)`, answers cross-request queries `enc' ≠ enc*` under the target's shared `expSec` via
+`ohttpSharedExpBindingCrossOracle`, and accepts `some cand` iff `(cand.rn, cand.ct) ≠ (rn*,
+ctHonest)` and `cand.ct` decrypts under `respKdf expSec (encProd encBits encBits (enc*, cand.rn))`.
+-/
+@[expose] noncomputable def ohttpSelectiveSharedExpBindingExperiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (expKs : List Bool → List Bool → List Bool)
     (respKdf : List Bool → List Bool → List Bool × List Bool)
@@ -157,7 +191,7 @@ accepts `some cand` iff `(cand.rn, cand.ct) ≠ (rn*, ctHonest)` and `cand.ct` d
   let respKN := respKdf expSec (encProd encBits encBits (encOut.1, rnStar))
   let ctHonest := aead.encrypt respKN.1 honestResp [] respKN.2
   let out ← (A ⟨keys.1, encOut.1, rnStar, ctHonest⟩).run fun req =>
-    pure (ohttpBindingCrossOracle respKdf aead validResp expSec encOut.1 req)
+    pure (ohttpSharedExpBindingCrossOracle respKdf aead validResp expSec encOut.1 req)
   match out with
   | none => return false
   | some cand =>
@@ -167,10 +201,10 @@ accepts `some cand` iff `(cand.rn, cand.ct) ≠ (rn*, ctHonest)` and `cand.ct` d
       let kn := respKdf expSec (encProd encBits encBits (encOut.1, cand.rn))
       return (aead.decrypt kn.1 cand.ct [] kn.2).isSome
 
-/-- **Explicit KEM `IND-CPA` reduction** for Request-Response Binding: embeds `ch = (pk, enc*, ss)`
-into exporter derivation and runs `ohttpBindingExperiment`'s cross-request oracle and forgery
-check. -/
-noncomputable def ohttpBindingKemRed
+/-- **Explicit KEM `IND-CPA` reduction** for `ohttpSelectiveSharedExpBindingExperiment`: embeds
+`ch = (pk, enc*, ss)` into exporter derivation and runs `ohttpSharedExpBindingCrossOracle` and the
+forgery check. -/
+noncomputable def ohttpSelectiveBindingKemRed
     (expKs : List Bool → List Bool → List Bool)
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -183,7 +217,7 @@ noncomputable def ohttpBindingKemRed
   let respKN := respKdf expSec (encProd encBits encBits (ch.ct, rnStar))
   let ctHonest := aead.encrypt respKN.1 honestResp [] respKN.2
   let out ← (A ⟨ch.pk, ch.ct, rnStar, ctHonest⟩).run fun req =>
-    pure (ohttpBindingCrossOracle respKdf aead validResp expSec ch.ct req)
+    pure (ohttpSharedExpBindingCrossOracle respKdf aead validResp expSec ch.ct req)
   match out with
   | none => return false
   | some cand =>
@@ -204,8 +238,9 @@ noncomputable def ohttpBindingKemRed
     ProbComp (List Bool × List Bool) :=
   (fun es => (es, [])) <$> sampleExpSec
 
-/-- **Explicit 1-query HPKE exporter KDF `PRF` reduction** for Request-Response Binding. -/
-noncomputable def ohttpBindingExpKdfRed
+/-- **Explicit 1-query HPKE exporter KDF `PRF` reduction** for
+`ohttpSelectiveSharedExpBindingExperiment`. -/
+noncomputable def ohttpSelectiveBindingExpKdfRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (respKdf : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -221,7 +256,7 @@ noncomputable def ohttpBindingExpKdfRed
   let respKN := respKdf expSec (encProd encBits encBits (encOut.1, rnStar))
   let ctHonest := aead.encrypt respKN.1 honestResp [] respKN.2
   let out ← ProbOracleComp.sample ((A ⟨keys.1, encOut.1, rnStar, ctHonest⟩).run fun req =>
-    pure (ohttpBindingCrossOracle respKdf aead validResp expSec encOut.1 req))
+    pure (ohttpSharedExpBindingCrossOracle respKdf aead validResp expSec encOut.1 req))
   match out with
   | none => return false
   | some cand =>
@@ -244,10 +279,11 @@ private def bindingRespKdfHandler
   else
     pure []
 
-/-- **Explicit response HKDF `PRF` reduction** for Request-Response Binding: queries the external
-`respKdf` PRF oracle on `salt = encProd encBits encBits (enc*, rn*)`, on every admissible
-cross-request query `enc' ≠ enc*`, and on the candidate forgery salt `(enc*, cand.rn)`. -/
-noncomputable def ohttpBindingRespKdfRed
+/-- **Explicit response HKDF `PRF` reduction** for `ohttpSelectiveSharedExpBindingExperiment`:
+queries the external `respKdf` PRF oracle on `salt = encProd encBits encBits (enc*, rn*)`, on every
+admissible cross-request query `enc' ≠ enc*`, and on the candidate forgery salt `(enc*, cand.rn)`.
+-/
+noncomputable def ohttpSelectiveBindingRespKdfRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
@@ -302,11 +338,11 @@ private noncomputable def runLazyCross
     ((A inp).runState
       (lazyCrossOracleHandler aead sampleRespKey sampleRespNonce validResp inp.encStar)).run []
 
-/-- **Explicit 1-query same-nonce `NonceCipher.ciGame` reduction** for Request-Response Binding:
-encrypts `honestResp` once via the `INT-CTXT` encryption oracle at `respNonce*`, simulates
-cross-request queries locally with independent cached keys, and outputs `⟨cand.ct, [], respNonce*⟩`
-when `cand.rn = rn*` and `cand.ct ≠ ctHonest`. -/
-noncomputable def ohttpBindingSameCiRed
+/-- **Explicit 1-query same-nonce `NonceCipher.ciGame` reduction** for
+`ohttpSelectiveSharedExpBindingExperiment`: encrypts `honestResp` once via the `INT-CTXT`
+encryption oracle at `respNonce*`, simulates cross-request queries locally with independent cached
+keys, and outputs `⟨cand.ct, [], respNonce*⟩` when `cand.rn = rn*` and `cand.ct ≠ ctHonest`. -/
+noncomputable def ohttpSelectiveBindingSameCiRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
@@ -333,11 +369,12 @@ noncomputable def ohttpBindingSameCiRed
       else
         return none
 
-/-- **Explicit 0-query fresh-nonce `NonceCipher.ciGame` reduction** for Request-Response Binding:
-generates the honest response locally under independent `(respKey*, respNonce*)`, simulates
-cross-request queries locally, and whenever `cand.rn ≠ rn*`, samples a fresh `respNonceCand` and
-outputs `⟨cand.ct, [], respNonceCand⟩` against the external `INT-CTXT` key. -/
-noncomputable def ohttpBindingFreshCiRed
+/-- **Explicit 0-query fresh-nonce `NonceCipher.ciGame` reduction** for
+`ohttpSelectiveSharedExpBindingExperiment`: generates the honest response locally under independent
+`(respKey*, respNonce*)`, simulates cross-request queries locally, and whenever `cand.rn ≠ rn*`,
+samples a fresh `respNonceCand` and outputs `⟨cand.ct, [], respNonceCand⟩` against the external
+`INT-CTXT` key. -/
+noncomputable def ohttpSelectiveBindingFreshCiRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
@@ -362,7 +399,7 @@ noncomputable def ohttpBindingFreshCiRed
     else
       return none
 
-/-! ### 2. Concrete 5-hop proof of `ohttpBinding_succProb_le` -/
+/-! ### 2. Concrete 5-hop proof of `ohttpSelectiveSharedExpBinding_succProb_le` -/
 
 private noncomputable def bindingIdealGame
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -405,10 +442,12 @@ private theorem eval_ohttpBindingKemRed
     (infoStar honestResp : List Bool)
     (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
     ProbComp.eval (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) false) =
-      ProbComp.eval (ohttpBindingExperiment E expKs respKdf aead sampleRN validResp
-        infoStar honestResp A) := by
-  simp [KEM.cpaExperiment, ohttpBindingKemRed, ohttpBindingExperiment, pmf_norm]
+        (ohttpSelectiveBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A)
+        false) =
+      ProbComp.eval (ohttpSelectiveSharedExpBindingExperiment E expKs respKdf aead sampleRN
+        validResp infoStar honestResp A) := by
+  simp [KEM.cpaExperiment, ohttpSelectiveBindingKemRed, ohttpSelectiveSharedExpBindingExperiment,
+    pmf_norm]
 
 private theorem eval_ohttpBindingExpKdfRed
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
@@ -426,18 +465,19 @@ private theorem eval_ohttpBindingExpKdfRed
     (bit : Bool) :
     ProbComp.eval (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS
         (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
-        bit) =
+        (ohttpSelectiveBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp
+          expCap A) bit) =
       ProbComp.eval (if bit then
         kdfPrfExperiment respKdf sampleExpSec
           (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-          (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false
+          (ohttpSelectiveBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false
       else
         E.cpaExperiment sampleSS
-          (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
+          (ohttpSelectiveBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A)
+          true) := by
   cases bit
-  · simp only [kdfPrfExperiment, ohttpExpAsPair, ohttpBindingExpKdfRed, KEM.cpaExperiment,
-      ohttpBindingKemRed, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
+  · simp only [kdfPrfExperiment, ohttpExpAsPair, ohttpSelectiveBindingExpKdfRed, KEM.cpaExperiment,
+      ohttpSelectiveBindingKemRed, Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm]
     pmf_swap with keys encOut ss
     have htake := List.take_of_length_le (hExpCap ss)
     simp only [htake, (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
@@ -447,8 +487,8 @@ private theorem eval_ohttpBindingExpKdfRed
     | some cand =>
       dsimp only
       split_ifs <;> simp [runWith_norm]
-  · simp only [kdfPrfExperiment, ohttpSampleExpAsPair, ohttpBindingExpKdfRed,
-      ohttpBindingRespKdfRed, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState,
+  · simp only [kdfPrfExperiment, ohttpSampleExpAsPair, ohttpSelectiveBindingExpKdfRed,
+      ohttpSelectiveBindingRespKdfRed, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.eval_runState,
       eval_cachedSamplerOracle, cachedDistOracle, Cslib.memoize, List.lookup_nil,
       runWith_norm, pmf_norm]
     pmf_hoist (ProbComp.eval sampleExpSec)
@@ -460,7 +500,7 @@ private theorem eval_ohttpBindingExpKdfRed
     congr 1
     · congr 2
       funext req
-      dsimp only [bindingRespKdfHandler, ohttpBindingCrossOracle]
+      dsimp only [bindingRespKdfHandler, ohttpSharedExpBindingCrossOracle]
       split_ifs <;> simp only [runWith_norm, pmf_norm, htakeKN,
         (Decoder.pair Decoder.bits Decoder.bits).decode_enc]
     · funext out
@@ -559,10 +599,10 @@ private theorem eval_ohttpBindingRespKdfRed_true
     (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
     ProbComp.eval (kdfPrfExperiment respKdf sampleExpSec
         (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) =
+        (ohttpSelectiveBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) =
       ProbComp.eval (bindingIdealGame E aead sampleRN sampleRespKey sampleRespNonce
         validResp honestResp A) := by
-  simp only [kdfPrfExperiment, ohttpBindingRespKdfRed, bindingIdealGame, runLazyCross,
+  simp only [kdfPrfExperiment, ohttpSelectiveBindingRespKdfRed, bindingIdealGame, runLazyCross,
     ohttpSampleRespKN, ↓reduceIte, ProbOracleComp.eval_runState, eval_cachedSamplerOracle,
     cachedDistOracle, Cslib.memoize, List.lookup_nil, runWith_norm, pmf_norm]
   peel_binds keys encOut rnStar kStar nStar
@@ -616,8 +656,8 @@ private theorem eval_ohttpBindingSameCiRed
       (aead.encrypt k honestResp [] n).length ≤ ctCap)
     (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
     ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-        (ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp
-          ctCap A)) =
+        (ohttpSelectiveBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+          honestResp ctCap A)) =
       (ProbComp.eval E.keyGen).bind fun keys =>
       (ProbComp.eval (E.encaps keys.1)).bind fun encOut =>
       (ProbComp.eval sampleRN).bind fun rnStar =>
@@ -633,7 +673,7 @@ private theorem eval_ohttpBindingSameCiRed
             (aead.decrypt kStar cand.ct [] nStar).isSome) := by
   rw [NonceCipher.ciGame, NonceCipher.eval_intCtxtExperiment]
   simp_rw [encQueryCodec.runWith_adapt]
-  simp only [ohttpBindingSameCiRed, runWith_norm, pmf_norm]
+  simp only [ohttpSelectiveBindingSameCiRed, runWith_norm, pmf_norm]
   pmf_swap with keys encOut rnStar
   peel_binds kStar nStar
   rw [encQueryCodec.functionOracle_stateT_of_some _
@@ -662,7 +702,7 @@ private theorem eval_ohttpBindingFreshCiRed
     (hRNValid : ∀ n ∈ (ProbComp.eval sampleRespNonce).support, validRespNonce n = true)
     (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery)) :
     ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-        (ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+        (ohttpSelectiveBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
           honestResp A)) =
       (ProbComp.eval E.keyGen).bind fun keys =>
       (ProbComp.eval (E.encaps keys.1)).bind fun encOut =>
@@ -683,7 +723,7 @@ private theorem eval_ohttpBindingFreshCiRed
           PMF.pure false := by
   rw [NonceCipher.ciGame, NonceCipher.eval_intCtxtExperiment]
   simp_rw [encQueryCodec.runWith_adapt]
-  simp only [ohttpBindingFreshCiRed, runWith_norm, pmf_norm]
+  simp only [ohttpSelectiveBindingFreshCiRed, runWith_norm, pmf_norm]
   pmf_swap with keys encOut rnStar
   conv_lhs => rw [PMF.bind_comm]
   peel_binds kStar
@@ -697,14 +737,18 @@ private theorem eval_ohttpBindingFreshCiRed
       simp [hRNValid nCand nCand_mem]
     · simp [hne, PMF.bind_const]
 
-/-- **Concrete 5-hop OHTTP Request-Response Binding reduction:** bounds the forgery probability of
-any cross-request adversary `A` against `ohttpBindingExperiment` tightly by:
-1. KEM `IND-CPA` advantage of `ohttpBindingKemRed`
-2. `+` HPKE exporter KDF-PRF advantage of `ohttpBindingExpKdfRed`
-3. `+` response HKDF-PRF advantage of `ohttpBindingRespKdfRed` on `salt = enc || response_nonce`
-4. `+` 1-query same-nonce AEAD `INT-CTXT` forging probability of `ohttpBindingSameCiRed`
-5. `+` 0-query fresh-nonce AEAD `INT-CTXT` forging probability of `ohttpBindingFreshCiRed`. -/
-theorem ohttpBinding_succProb_le
+/-- **Intermediate 5-hop concrete selective, shared-exporter-secret binding bound** (step after
+RFC 9458 Sections 4.4 and 8; not full RFC 9458 Request-Response Binding: static `(infoStar,
+honestResp)`, no `reqKs`/`ctReq`, no Gateway `OpenBase` or `E.decaps` oracle, shared `expSec`
+cross-request oracle): bounds the forgery probability in `ohttpSelectiveSharedExpBindingExperiment`
+by:
+1. KEM `IND-CPA` advantage of `ohttpSelectiveBindingKemRed`
+2. `+` isolated HPKE exporter KDF-PRF advantage of `ohttpSelectiveBindingExpKdfRed`
+3. `+` response HKDF-PRF advantage of `ohttpSelectiveBindingRespKdfRed` on `salt = (enc, rn)`
+4. `+` 1-query same-nonce AEAD `INT-CTXT` forging probability of `ohttpSelectiveBindingSameCiRed`
+5. `+` 0-query fresh-nonce AEAD `INT-CTXT` forging probability of
+   `ohttpSelectiveBindingFreshCiRed`. -/
+theorem ohttpSelectiveSharedExpBinding_succProb_le
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleSS sampleExpSec : ProbComp (List Bool))
     (expKs : List Bool → List Bool → List Bool)
@@ -725,51 +769,56 @@ theorem ohttpBinding_succProb_le
     (hRNValid : ∀ n ∈ (ProbComp.eval sampleRespNonce).support, validRespNonce n = true)
     (hCtCap : ∀ k ∈ (ProbComp.eval sampleRespKey).support, ∀ n,
       (aead.encrypt k honestResp [] n).length ≤ ctCap) :
-    Game.succProbability (ProbComp.eval (ohttpBindingExperiment E expKs respKdf aead sampleRN
-        validResp infoStar honestResp A)) ≤
+    Game.succProbability (ProbComp.eval (ohttpSelectiveSharedExpBindingExperiment E expKs respKdf
+        aead sampleRN validResp infoStar honestResp A)) ≤
       Experiment.advantage
           (E.cpaExperiment sampleSS
-            (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) false)
+            (ohttpSelectiveBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp
+              A) false)
           (E.cpaExperiment sampleSS
-            (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) +
+            (ohttpSelectiveBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp
+              A) true) +
         Experiment.advantage
           (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-            (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
+            (ohttpSelectiveBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp
+              expCap A) false)
+          (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
+            (ohttpSelectiveBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp
+              expCap A) true) +
+        Experiment.advantage
+          (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
+            (ohttpSelectiveBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A)
             false)
-          (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-            (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
+          (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
+            (ohttpSelectiveBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A)
             true) +
-        Experiment.advantage
-          (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-            (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
-          (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-            (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) +
         Game.succProbability (ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-          (ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp
-            ctCap A))) +
+          (ohttpSelectiveBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+            honestResp ctCap A))) +
         Game.succProbability (ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-          (ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+          (ohttpSelectiveBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
             honestResp A))) := by
-  let g0 := ProbComp.eval
-    (ohttpBindingExperiment E expKs respKdf aead sampleRN validResp infoStar honestResp A)
+  let g0 := ProbComp.eval (ohttpSelectiveSharedExpBindingExperiment E expKs respKdf aead sampleRN
+    validResp infoStar honestResp A)
   let g1 := ProbComp.eval (E.cpaExperiment sampleSS
-    (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true)
+    (ohttpSelectiveBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true)
   let g2 := ProbComp.eval (kdfPrfExperiment respKdf sampleExpSec
     (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-    (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
+    (ohttpSelectiveBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
   let g3 := ProbComp.eval (bindingIdealGame E aead sampleRN sampleRespKey sampleRespNonce
     validResp honestResp A)
   let sameCI := ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-    (ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp
-      ctCap A))
+    (ohttpSelectiveBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+      honestResp ctCap A))
   let freshCI := ProbComp.eval (aead.ciGame sampleRespKey validResp validRespNonce
-    (ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp honestResp A))
+    (ohttpSelectiveBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
+      honestResp A))
   have hIdealLe : Game.succProbability g3 ≤
       Game.succProbability sameCI + Game.succProbability freshCI := by
-    rw [show sameCI = _ from eval_ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce
-        validResp validRespNonce honestResp hHonestValid hRNValid hCtCap A,
-      show freshCI = _ from eval_ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce
-        validResp validRespNonce honestResp hRNValid A]
+    rw [show sameCI = _ from eval_ohttpBindingSameCiRed E aead sampleRN sampleRespKey
+        sampleRespNonce validResp validRespNonce honestResp hHonestValid hRNValid hCtCap A,
+      show freshCI = _ from eval_ohttpBindingFreshCiRed E aead sampleRN sampleRespKey
+        sampleRespNonce validResp validRespNonce honestResp hRNValid A]
     simp only [g3, bindingIdealGame, ProbComp.eval_bind]
     refine Game.succProbability_bind_le_add_on_support _ fun keys _ =>
       Game.succProbability_bind_le_add_on_support _ fun encOut _ =>
@@ -790,324 +839,341 @@ theorem ohttpBinding_succProb_le
   have h01 := Game.succProbability_le_add_of_advantage_le (g₀ := g0) (g₁ := g1) le_rfl
   have h12 := Game.succProbability_le_add_of_advantage_le (g₀ := g1) (g₁ := g2) le_rfl
   have h23 := Game.succProbability_le_add_of_advantage_le (g₀ := g2) (g₁ := g3) le_rfl
-  have hAdv01 : Game.advantage g0 g1 = Experiment.advantage
-      (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) false)
-      (E.cpaExperiment sampleSS
-        (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) true) := by
-    simp only [Experiment.advantage, g0, g1, eval_ohttpBindingKemRed]
-  have hAdv12 : Game.advantage g1 g2 = Experiment.advantage
-      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A) false)
-      (kdfPrfExperiment (ohttpExpAsPair expKs) sampleSS (ohttpSampleExpAsPair sampleExpSec)
-        (ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp expCap A)
-        true) := by
-    simp only [Experiment.advantage, g1, g2,
-      eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN sampleRespKey
-        sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A false,
-      eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN sampleRespKey
-        sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A true,
-      Bool.false_eq_true, ↓reduceIte]
-  have hAdv23 : Game.advantage g2 g3 = Experiment.advantage
-      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) false)
-      (kdfPrfExperiment respKdf sampleExpSec (ohttpSampleRespKN sampleRespKey sampleRespNonce)
-        (ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) true) := by
-    simp only [Experiment.advantage, g2, g3,
-      eval_ohttpBindingRespKdfRed_true E sampleExpSec respKdf aead sampleRN sampleRespKey
-        sampleRespNonce validResp honestResp hRespKnSupp A]
-  rw [hAdv01] at h01
-  rw [hAdv12] at h12
-  rw [hAdv23] at h23
+  simp only [Experiment.advantage, eval_ohttpBindingKemRed E sampleSS expKs respKdf aead
+      sampleRN validResp infoStar honestResp A,
+    eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN
+      sampleRespKey sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A
+      false,
+    eval_ohttpBindingExpKdfRed E sampleSS sampleExpSec expKs respKdf aead sampleRN
+      sampleRespKey sampleRespNonce validResp infoStar honestResp hExpCap hExpSupp hRespKnCap A
+      true,
+    eval_ohttpBindingRespKdfRed_true E sampleExpSec respKdf aead sampleRN sampleRespKey
+      sampleRespNonce validResp honestResp hRespKnSupp A,
+    Bool.false_eq_true, ↓reduceIte]
   calc Game.succProbability g0
-      ≤ Game.succProbability g1 + _ := h01
-    _ ≤ (Game.succProbability g2 + _) + _ := add_le_add h12 le_rfl
-    _ ≤ ((Game.succProbability g3 + _) + _) + _ := add_le_add (add_le_add h23 le_rfl) le_rfl
-    _ ≤ _ := (add_le_add (add_le_add (add_le_add hIdealLe le_rfl) le_rfl) le_rfl).trans_eq (by ring)
+      ≤ Game.succProbability g1 + Game.advantage g0 g1 := h01
+    _ ≤ (Game.succProbability g2 + Game.advantage g1 g2) + Game.advantage g0 g1 :=
+      add_le_add h12 le_rfl
+    _ ≤ ((Game.succProbability g3 + Game.advantage g2 g3) + Game.advantage g1 g2) +
+        Game.advantage g0 g1 := add_le_add (add_le_add h23 le_rfl) le_rfl
+    _ ≤ _ := (add_le_add (add_le_add (add_le_add hIdealLe le_rfl) le_rfl) le_rfl).trans_eq
+      (by dsimp only [g0, g1, g2, g3, sameCI, freshCI]; ring)
 
-/-! ### 3. Direct strict-PPT and strict oracle-PPT certificates for concrete reductions -/
+/-! ### 3. Uniform `n`-indexed strict-PPT and strict oracle-PPT certificates -/
 
-private theorem ohttpBindingCrossOracle_polyTime
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (validResp : List Bool → Bool)
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+private theorem ohttpSharedExpBindingCrossOracle_polyTime
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validResp : ℕ → List Bool → Bool)
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hValidResp : ComputableInPolyTime validResp encBits encBool) :
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool) :
     ComputableInPolyTime
-      (fun p : (List Bool × List Bool) × (Unit × List Bool) =>
-        ohttpBindingCrossOracle respKdf aead validResp p.1.1 p.1.2 p.2)
-      (encProd (encProd encBits encBits) (encProd encUnit encBits)) encBits := by
-  unfold ohttpBindingCrossOracle
+      (fun p : (ℕ × List Bool × List Bool) × (Unit × List Bool) =>
+        ohttpSharedExpBindingCrossOracle (respKdf p.1.1) (aead p.1.1) (validResp p.1.1)
+          p.1.2.1 p.1.2.2 p.2)
+      (encProd (encKeyedInput encBits) (encProd encUnit encBits)) encBits := by
+  unfold ohttpSharedExpBindingCrossOracle
   realize_ppt
 
 private theorem isPPTOn_runLazyCross
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validResp : List Bool → Bool) {respKnCap : ℕ}
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validResp : ℕ → List Bool → Bool)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRespKey : IsPPTOn encUnit encBits (fun _ => sampleRespKey))
-    (hSampleRespNonce : IsPPTOn encUnit encBits (fun _ => sampleRespNonce))
-    (hRespKnSupp : ∀ k ∈ (ProbComp.eval sampleRespKey).support,
-      ∀ n ∈ (ProbComp.eval sampleRespNonce).support,
-      (encProd encBits encBits (k, n)).length ≤ respKnCap)
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsPPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery)
-      (runLazyCross aead sampleRespKey sampleRespNonce validResp A) := by
-  have hSampleKN : IsPPTOn encUnit encBits
-      (fun _ => encProd encBits encBits <$> ohttpSampleRespKN sampleRespKey sampleRespNonce) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
+    (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsPPTOn (encProd encUnary encOHTTPBindingInput) (encSilentOption encOHTTPBindingForgery)
+      (fun p => runLazyCross (aead p.1) (sampleRespKey p.1) (sampleRespNonce p.1)
+        (validResp p.1) (A p.1) p.2) := by
+  have hSampleKN : IsPPTOn encUnary encBits
+      (fun n => encProd encBits encBits <$>
+        ohttpSampleRespKN (sampleRespKey n) (sampleRespNonce n)) := by
     unfold ohttpSampleRespKN
     realize_ppt
-  have hHandler : IsPPTOn
-      (encHandlerCall encOHTTPBindingInput encUnit (encList (encProd encBits encBits)))
-      (encProd encBits (encList (encProd encBits encBits)))
-      (fun ⟨inp, req, cache⟩ =>
-        lazyCrossOracleHandler aead sampleRespKey sampleRespNonce validResp inp.encStar req
-          cache) := by
-    dsimp only [encHandlerCall]
-    unfold lazyCrossOracleHandler
-    realize_ppt
-  have hRun : IsPPTOn encOHTTPBindingInput
-      (encProd (encSilentOption encOHTTPBindingForgery) (encList (encProd encBits encBits)))
-      (fun inp =>
-        ((A inp).runState
-          (lazyCrossOracleHandler aead sampleRespKey sampleRespNonce validResp inp.encStar)).run
-            []) := by
-    refine hA.run_interpret_preprocess_of_cons_le (input := encOHTTPBindingInput)
-      (operationEncoding := encUnit) (entryEncoding := encProd encBits encBits)
-      (handler := fun inp req cache =>
-        lazyCrossOracleHandler aead sampleRespKey sampleRespNonce validResp inp.encStar req cache)
-      (prepare := id) (entryBound := fun _ w => 6 * w.length + 10 + respKnCap)
-      (by realize_ppt) hHandler (.const []) (by growth_poly) ?_
-    intro inp req cache result hres
-    dsimp only [lazyCrossOracleHandler] at hres
-    split_ifs at hres with hcond
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hres
-      supp_cases hres with ⟨res, hmemC, rfl⟩
-      rcases cachedSamplerOracle_cache_of_mem_support hmemC with heq | ⟨_, hfresh, heq⟩
-      · exact Or.inl heq
-      · simp only [eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
-          hfresh, ohttpSampleRespKN, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
-          pmf_norm] at hmemC
-        supp_cases hmemC with ⟨k, hk, n, hn, rfl⟩
-        set w := encProd encBits encBits (k, n)
-        set q := decOHTTPBindingQuery.decode req.2
-        refine Or.inr ⟨(encProd encBits encBits (q.enc, q.rn), w), rfl, ?_⟩
-        have hqEnc : q.enc.length ≤ req.2.length := Cslib.Encoding.length_undelimit_le _
-        have hqRn : q.rn.length ≤ req.2.length :=
-          (Cslib.Encoding.length_undelimit_le _).trans (Cslib.Encoding.length_dropDelimited_le _)
-        have hwLe : w.length ≤ respKnCap := hRespKnSupp k hk n hn
-        enc_len [hqEnc, hqRn, hwLe]
-    · supp_cases hres
-      exact Or.inl rfl
+  obtain ⟨cKN, dKN, hKNLen⟩ := hSampleKN.length_le
   unfold runLazyCross
-  exact hRun.map (.fst (encSilentOption encOHTTPBindingForgery) _)
+  refine (hA.run_interpret_preprocess_of_cons_le
+    (input := encProd encUnary encOHTTPBindingInput) (operationEncoding := encUnit)
+    (entryEncoding := encProd encBits encBits)
+    (handler := fun p req cache =>
+      lazyCrossOracleHandler (aead p.1) (sampleRespKey p.1) (sampleRespNonce p.1)
+        (validResp p.1) p.2.encStar req cache)
+    (prepare := id) (entryBound := fun p w => 6 * w.length + 10 + cKN * (p.1 + 1) ^ dKN)
+    (by realize_ppt)
+    (by
+      dsimp only [encHandlerCall]
+      unfold lazyCrossOracleHandler
+      realize_ppt)
+    (.const []) (by growth_poly) ?_).map (.fst (encSilentOption encOHTTPBindingForgery) _)
+  intro p req cache result hres
+  dsimp only [lazyCrossOracleHandler] at hres
+  split_ifs at hres with hcond
+  · simp only [ProbComp.eval_bind, ProbComp.eval_pure] at hres
+    supp_cases hres with ⟨res, hmemC, rfl⟩
+    rcases cachedSamplerOracle_cache_of_mem_support hmemC with heq | ⟨_, hfresh, heq⟩
+    · exact Or.inl heq
+    · simp only [eval_cachedSamplerOracle, cachedDistOracle, ↓reduceIte, Cslib.memoize,
+        hfresh, pmf_norm] at hmemC
+      supp_cases hmemC with ⟨kn, hkn, rfl⟩
+      set w := encProd encBits encBits kn
+      set q := decOHTTPBindingQuery.decode req.2
+      refine Or.inr ⟨(encProd encBits encBits (q.enc, q.rn), w), rfl, ?_⟩
+      have hqEnc : q.enc.length ≤ req.2.length := Cslib.Encoding.length_undelimit_le _
+      have hqRn : q.rn.length ≤ req.2.length :=
+        (Cslib.Encoding.length_undelimit_le _).trans (Cslib.Encoding.length_dropDelimited_le _)
+      have hwLe : w.length ≤ cKN * (p.1 + 1) ^ dKN := by
+        simpa [encBits_apply, encUnary_apply] using hKNLen p.1 w
+          ((ProbComp.eval_map _ _).symm ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨kn, hkn, rfl⟩)
+      enc_len [hqEnc, hqRn, hwLe]
+  · supp_cases hres
+    exact Or.inl rfl
 
-private theorem isPPTOn_ohttpBindingCrossRun
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (validResp : List Bool → Bool)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+private theorem isPPTOn_ohttpSharedExpBindingCrossRun
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (validResp : ℕ → List Bool → Bool)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsPPTOn (encProd (encProd encOHTTPBindingInput encBits) encBits)
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsPPTOn (encProd (encProd (encProd encUnary encOHTTPBindingInput) encBits) encBits)
       (encSilentOption encOHTTPBindingForgery)
-      (fun p : (OHTTPBindingInput × List Bool) × List Bool =>
-        (A p.1.1).run fun req =>
-          pure (ohttpBindingCrossOracle respKdf aead validResp p.1.2 p.2 req)) :=
-  hA.isPPTOn_run (input := encProd (encProd encOHTTPBindingInput encBits) encBits)
+      (fun p : ((ℕ × OHTTPBindingInput) × List Bool) × List Bool =>
+        (A p.1.1.1 p.1.1.2).run fun req =>
+          pure (ohttpSharedExpBindingCrossOracle (respKdf p.1.1.1) (aead p.1.1.1)
+            (validResp p.1.1.1) p.1.2 p.2 req)) :=
+  hA.isPPTOn_run
+    (input := encProd (encProd (encProd encUnary encOHTTPBindingInput) encBits) encBits)
     (operationEncoding := encUnit) (prepare := fun p => p.1.1) (by realize_ppt)
-    ((ohttpBindingCrossOracle_polyTime respKdf aead validResp hRespKdf hEnc hValidResp).comp
-      (g := fun p : ((OHTTPBindingInput × List Bool) × List Bool) × (Unit × List Bool) =>
-        ((p.1.1.2, p.1.2), p.2)) (by realize_ppt)).isPPTOn
+    ((ohttpSharedExpBindingCrossOracle_polyTime respKdf aead validResp hRespKdf hEnc
+      hValidResp).comp
+      (g := fun p : (((ℕ × OHTTPBindingInput) × List Bool) × List Bool) × (Unit × List Bool) =>
+        ((p.1.1.1.1, p.1.1.2, p.1.2), p.2)) (by realize_ppt)).isPPTOn
 
-/-- **Strict-PPT certificate for `ohttpBindingKemRed`.** -/
-theorem isPPTOn_ohttpBindingKemRed
-    (expKs : List Bool → List Bool → List Bool)
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
-    (infoStar honestResp : List Bool)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hExpKs : ComputableInPolyTime (fun p : List Bool × List Bool => expKs p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+/-- **Uniform strict-PPT certificate for `ohttpSelectiveBindingKemRed`** over an `n : ℕ`-indexed
+primitive, static challenge schedule, and adversary family. -/
+theorem isPPTOn_ohttpSelectiveBindingKemRed
+    (expKs : ℕ → List Bool → List Bool → List Bool)
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (validResp : ℕ → List Bool → Bool)
+    (infoStar honestResp : ℕ → List Bool)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hExpKs : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => expKs p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) encBits)
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
     (hDec : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits (encSilentOption encBits))
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsPPTOn encKEMChallengeBits encBool
-      (ohttpBindingKemRed expKs respKdf aead sampleRN validResp infoStar honestResp A) := by
-  have hRun := isPPTOn_ohttpBindingCrossRun respKdf aead validResp A hRespKdf hEnc hValidResp hA
-  unfold ohttpBindingKemRed
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hInfoStar : ComputableInPolyTime infoStar encUnary encBits)
+    (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsPPTOn (encProd encUnary encKEMChallengeBits) encBool
+      (fun p => ohttpSelectiveBindingKemRed (expKs p.1) (respKdf p.1) (aead p.1) (sampleRN p.1)
+        (validResp p.1) (infoStar p.1) (honestResp p.1) (A p.1) p.2) := by
+  have hRun := isPPTOn_ohttpSharedExpBindingCrossRun respKdf aead validResp A hRespKdf hEnc
+    hValidResp hA
+  unfold ohttpSelectiveBindingKemRed
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpBindingExpKdfRed`.** -/
-theorem isOraclePPTOn_ohttpBindingExpKdfRed
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (respKdf : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
-    (infoStar honestResp : List Bool) (expCap : ℕ)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
-    (hRespKdf : ComputableInPolyTime (fun p : List Bool × List Bool => respKdf p.1 p.2)
-      (encProd encBits encBits) (encProd encBits encBits))
+/-- **Uniform strict oracle-PPT certificate for `ohttpSelectiveBindingExpKdfRed`** over an
+`n : ℕ`-indexed primitive, cap schedule, and adversary family. -/
+theorem isOraclePPT_ohttpSelectiveBindingExpKdfRed
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (respKdf : ℕ → List Bool → List Bool → List Bool × List Bool)
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (validResp : ℕ → List Bool → Bool)
+    (infoStar honestResp : ℕ → List Bool) (expCap : ℕ → ℕ)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
+    (hRespKdf : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => respKdf p.1 p.2.1 p.2.2)
+      (encKeyedInput encBits) (encProd encBits encBits))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
     (hDec : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits (encSilentOption encBits))
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsOraclePPTOn encUnit encBool
-      (fun _ => ohttpBindingExpKdfRed E respKdf aead sampleRN validResp infoStar honestResp
-        expCap A) := by
-  have hRun := isPPTOn_ohttpBindingCrossRun respKdf aead validResp A hRespKdf hEnc hValidResp hA
-  unfold ohttpBindingExpKdfRed
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hInfoStar : ComputableInPolyTime infoStar encUnary encBits)
+    (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
+    (hExpCap : ComputableInPolyTime expCap encUnary encUnary)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsOraclePPT encBool (fun n _ =>
+      ohttpSelectiveBindingExpKdfRed (E n) (respKdf n) (aead n) (sampleRN n) (validResp n)
+        (infoStar n) (honestResp n) (expCap n) (A n)) := by
+  have hRun := isPPTOn_ohttpSharedExpBindingCrossRun respKdf aead validResp A hRespKdf hEnc
+    hValidResp hA
+  unfold ohttpSelectiveBindingExpKdfRed
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpBindingRespKdfRed`.** -/
-theorem isOraclePPTOn_ohttpBindingRespKdfRed
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN : ProbComp (List Bool)) (validResp : List Bool → Bool)
-    (honestResp : List Bool) (respKnCap : ℕ)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
+/-- **Uniform strict oracle-PPT certificate for `ohttpSelectiveBindingRespKdfRed`** over an
+`n : ℕ`-indexed primitive, cap schedule, and adversary family. -/
+theorem isOraclePPT_ohttpSelectiveBindingRespKdfRed
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN : ℕ → ProbComp (List Bool)) (validResp : ℕ → List Bool → Bool)
+    (honestResp : ℕ → List Bool) (respKnCap : ℕ → ℕ)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
     (hDec : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.decrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits (encSilentOption encBits))
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsOraclePPTOn encUnit encBool
-      (fun _ => ohttpBindingRespKdfRed E aead sampleRN validResp honestResp respKnCap A) := by
-  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encBits encUnit) encBits
-      (fun p : List Bool × (Unit × List Bool) =>
-        bindingRespKdfHandler aead validResp respKnCap p.1 p.2) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).decrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) (encSilentOption encBits))
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
+    (hRespKnCap : ComputableInPolyTime respKnCap encUnary encUnary)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsOraclePPT encBool (fun n _ =>
+      ohttpSelectiveBindingRespKdfRed (E n) (aead n) (sampleRN n) (validResp n) (honestResp n)
+        (respKnCap n) (A n)) := by
+  have hHandler : IsOraclePPTOn (encStatelessHandlerCall (encProd encUnary encBits) encUnit)
+      encBits
+      (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
+        bindingRespKdfHandler (aead p.1.1) (validResp p.1.1) (respKnCap p.1.1) p.1.2 p.2) := by
     dsimp only [encStatelessHandlerCall]
     unfold bindingRespKdfHandler
     realize_ppt
-  have hRun : IsOraclePPTOn
-      (encProd (encProd (encProd (encProd encUnit (encProd encBits encBits))
-        (encProd encBits encBits)) encBits) encBits)
-      (encSilentOption encOHTTPBindingForgery)
-      (fun p : (((Unit × (List Bool × List Bool)) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        OracleComp.interpret
-          (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n))
-            (bindingRespKdfHandler aead validResp respKnCap p.1.1.2.1))
-          (A ⟨p.1.1.1.2.1, p.1.1.2.1, p.1.2,
-            aead.encrypt ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1 honestResp []
-              ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2⟩)) :=
-    hA.interpret_preprocess_open
-      (input := encProd (encProd (encProd (encProd encUnit (encProd encBits encBits))
-        (encProd encBits encBits)) encBits) encBits)
-      (operationEncoding := encUnit)
-      (prepare := fun p : (((Unit × (List Bool × List Bool)) × (List Bool × List Bool)) ×
+  let encP := encProd (encProd (encProd (encProd (encProd encUnary encBits)
+    (encProd encBits encBits)) (encProd encBits encBits)) encBits) encBits
+  have hRun : IsOraclePPTOn encP (encSilentOption encOHTTPBindingForgery)
+      (fun p : ((((ℕ × List Bool) × (List Bool × List Bool)) × (List Bool × List Bool)) ×
           List Bool) × List Bool =>
-        ⟨p.1.1.1.2.1, p.1.1.2.1, p.1.2,
-          aead.encrypt ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1 honestResp []
-            ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2⟩)
-      (by realize_ppt)
+        OracleComp.interpret
+          (OracleComp.sumHandler (fun m => ProbOracleComp.sample (ProbComp.unifFin m))
+            (bindingRespKdfHandler (aead p.1.1.1.1.1) (validResp p.1.1.1.1.1)
+              (respKnCap p.1.1.1.1.1) p.1.1.2.1))
+          (A p.1.1.1.1.1 ⟨p.1.1.1.2.1, p.1.1.2.1, p.1.2,
+            (aead p.1.1.1.1.1).encrypt ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1
+              (honestResp p.1.1.1.1.1) []
+              ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2⟩)) :=
+    hA.interpret_preprocess_open (input := encP) (operationEncoding := encUnit)
+      (prepare := fun p : ((((ℕ × List Bool) × (List Bool × List Bool)) ×
+          (List Bool × List Bool)) × List Bool) × List Bool =>
+        (p.1.1.1.1.1, ⟨p.1.1.1.2.1, p.1.1.2.1, p.1.2,
+          (aead p.1.1.1.1.1).encrypt ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).1
+            (honestResp p.1.1.1.1.1) []
+            ((Decoder.pair Decoder.bits Decoder.bits).decode p.2).2⟩))
+      (by dsimp only [encP]; realize_ppt)
       (hHandler.preprocess
-        (prepare := fun p : ((((Unit × (List Bool × List Bool)) × (List Bool × List Bool)) ×
-            List Bool) × List Bool) × (Unit × List Bool) => (p.1.1.1.2.1, p.2))
-        (by dsimp only [encStatelessHandlerCall]; realize_ppt))
-  unfold ohttpBindingRespKdfRed
+        (prepare := fun p : (((((ℕ × List Bool) × (List Bool × List Bool)) ×
+            (List Bool × List Bool)) × List Bool) × List Bool) × (Unit × List Bool) =>
+          ((p.1.1.1.1.1.1, p.1.1.1.2.1), p.2))
+        (by dsimp only [encStatelessHandlerCall, encP]; realize_ppt))
+  dsimp only [encP] at hRun
+  unfold ohttpSelectiveBindingRespKdfRed
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpBindingSameCiRed`.** -/
-theorem isOraclePPTOn_ohttpBindingSameCiRed
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validResp : List Bool → Bool) (honestResp : List Bool) {respKnCap : ℕ} (ctCap : ℕ)
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
+/-- **Uniform strict oracle-PPT certificate for `ohttpSelectiveBindingSameCiRed`** over an
+`n : ℕ`-indexed primitive, cap schedule, and adversary family. Composes directly with
+`NonceCipher.CiphertextIntegrity`. -/
+theorem isOraclePPT_ohttpSelectiveBindingSameCiRed
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool) (ctCap : ℕ → ℕ)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hSampleRespKey : IsPPTOn encUnit encBits (fun _ => sampleRespKey))
-    (hSampleRespNonce : IsPPTOn encUnit encBits (fun _ => sampleRespNonce))
-    (hRespKnSupp : ∀ k ∈ (ProbComp.eval sampleRespKey).support,
-      ∀ n ∈ (ProbComp.eval sampleRespNonce).support,
-      (encProd encBits encBits (k, n)).length ≤ respKnCap)
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsOraclePPTOn encUnit (encSilentOption (encForgery encBits encBits encBits))
-      (fun _ => ohttpBindingSameCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
-        honestResp ctCap A) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
+    (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
+    (hCtCap : ComputableInPolyTime ctCap encUnary encUnary)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) (fun n _ =>
+      ohttpSelectiveBindingSameCiRed (E n) (aead n) (sampleRN n) (sampleRespKey n)
+        (sampleRespNonce n) (validResp n) (honestResp n) (ctCap n) (A n)) := by
   have hLazy := isPPTOn_runLazyCross aead sampleRespKey sampleRespNonce validResp A
-    hEnc hSampleRespKey hSampleRespNonce hRespKnSupp hValidResp hA
-  unfold ohttpBindingSameCiRed
+    hEnc hSampleRespKey hSampleRespNonce hValidResp hA
+  unfold ohttpSelectiveBindingSameCiRed
   realize_ppt
 
-/-- **Strict oracle-PPT certificate for `ohttpBindingFreshCiRed`.** -/
-theorem isOraclePPTOn_ohttpBindingFreshCiRed
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (sampleRN sampleRespKey sampleRespNonce : ProbComp (List Bool))
-    (validResp : List Bool → Bool) (honestResp : List Bool) {respKnCap : ℕ}
-    (A : OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
-    (hKeyGen : IsPPTOn encUnit (encProd encBits encBits) (fun _ => E.keyGen))
-    (hEncaps : IsPPTOn encBits (encProd encBits encBits) E.encaps)
+/-- **Uniform strict oracle-PPT certificate for `ohttpSelectiveBindingFreshCiRed`** over an
+`n : ℕ`-indexed primitive, cap schedule, and adversary family. Composes directly with
+`NonceCipher.CiphertextIntegrity`. -/
+theorem isOraclePPT_ohttpSelectiveBindingFreshCiRed
+    (E : ℕ → KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (aead : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (sampleRN sampleRespKey sampleRespNonce : ℕ → ProbComp (List Bool))
+    (validResp : ℕ → List Bool → Bool) (honestResp : ℕ → List Bool)
+    (A : ℕ → OHTTPBindingInput → FunctionOracleComp Unit (Option OHTTPBindingForgery))
+    (hKeyGen : IsPPTOn encUnary (encProd encBits encBits) (fun n => (E n).keyGen))
+    (hEncaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
+      (fun p => (E p.1).encaps p.2))
     (hEnc : ComputableInPolyTime
-      (fun p : ((List Bool × List Bool) × List Bool) × List Bool =>
-        aead.encrypt p.1.1.1 p.1.1.2 p.1.2 p.2)
-      encAEADInputBits encBits)
-    (hSampleRN : IsPPTOn encUnit encBits (fun _ => sampleRN))
-    (hSampleRespKey : IsPPTOn encUnit encBits (fun _ => sampleRespKey))
-    (hSampleRespNonce : IsPPTOn encUnit encBits (fun _ => sampleRespNonce))
-    (hRespKnSupp : ∀ k ∈ (ProbComp.eval sampleRespKey).support,
-      ∀ n ∈ (ProbComp.eval sampleRespNonce).support,
-      (encProd encBits encBits (k, n)).length ≤ respKnCap)
-    (hValidResp : ComputableInPolyTime validResp encBits encBool)
-    (hA : IsOraclePPTOn encOHTTPBindingInput (encSilentOption encOHTTPBindingForgery) A) :
-    IsOraclePPTOn encUnit (encSilentOption (encForgery encBits encBits encBits))
-      (fun _ => ohttpBindingFreshCiRed E aead sampleRN sampleRespKey sampleRespNonce validResp
-        honestResp A) := by
+      (fun p : ℕ × (((List Bool × List Bool) × List Bool) × List Bool) =>
+        (aead p.1).encrypt p.2.1.1.1 p.2.1.1.2 p.2.1.2 p.2.2)
+      (encProd encUnary encAEADInputBits) encBits)
+    (hSampleRN : IsPPTOn encUnary encBits sampleRN)
+    (hSampleRespKey : IsPPTOn encUnary encBits sampleRespKey)
+    (hSampleRespNonce : IsPPTOn encUnary encBits sampleRespNonce)
+    (hValidResp : ComputableInPolyTime (fun p : ℕ × List Bool => validResp p.1 p.2)
+      (encProd encUnary encBits) encBool)
+    (hHonestResp : ComputableInPolyTime honestResp encUnary encBits)
+    (hA : IsOraclePPTOn (encProd encUnary encOHTTPBindingInput)
+      (encSilentOption encOHTTPBindingForgery) (fun p => A p.1 p.2)) :
+    IsOraclePPT (encSilentOption (encForgery encBits encBits encBits)) (fun n _ =>
+      ohttpSelectiveBindingFreshCiRed (E n) (aead n) (sampleRN n) (sampleRespKey n)
+        (sampleRespNonce n) (validResp n) (honestResp n) (A n)) := by
   have hLazy := isPPTOn_runLazyCross aead sampleRespKey sampleRespNonce validResp A
-    hEnc hSampleRespKey hSampleRespNonce hRespKnSupp hValidResp hA
-  unfold ohttpBindingFreshCiRed
+    hEnc hSampleRespKey hSampleRespNonce hValidResp hA
+  unfold ohttpSelectiveBindingFreshCiRed
   realize_ppt
 
 end Cslib.Crypto.Protocols.OHTTP

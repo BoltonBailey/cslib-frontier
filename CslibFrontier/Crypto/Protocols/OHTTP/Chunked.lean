@@ -39,7 +39,7 @@ engine of `CslibFrontier.Crypto.Protocols.AEAD.Chunked` on top of
      chunks via `AEAD.chunkEncrypt` / `AEAD.chunkDecrypt`.
    * Full honest-run round-trip correctness (`chunkedOHTTP_request_roundTrip`,
      `chunkedOHTTP_response_roundTrip`, `chunkedOHTTP_roundTrip`).
-3. **Positive streaming OAE2 truncation & integrity bounds:**
+3. **Positive single-stream AEAD-layer truncation & integrity bounds (OAE2-style):**
    * `chunkedOHTTP_forged_last_chunk_of_truncation`: any proper non-empty prefix
      `(chunkEncrypt ...).take m` (`0 < m < chunks.length`) that decrypts under `chunkedOHTTPConfig`
      yields an explicit fresh single-chunk AEAD forgery at index `m - 1` under AAD `"final"`.
@@ -56,8 +56,9 @@ engine of `CslibFrontier.Crypto.Protocols.AEAD.Chunked` on top of
      explicit 1-query active truncation adversary wins `AEAD.chunkCIExperiment` with exact
      probability `1` when the `"final"` AAD check is omitted.
 
-Word-level asymptotic streaming OAE2 confidentiality and truncation-integrity theorems with
-`IsOraclePPT` certificates live in `CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity`.
+Word-level asymptotic single-stream AEAD-layer (OAE2-style) confidentiality and finalized-stream
+truncation-integrity theorems with `IsOraclePPT` certificates live in
+`CslibFrontier.Crypto.Protocols.OHTTP.ChunkedSecurity`.
 
 ## Main definitions
 
@@ -104,7 +105,7 @@ Word-level asymptotic streaming OAE2 confidentiality and truncation-integrity th
 * M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 4.3–4.4
   (locator not verified).
 * V. T. Hoang, R. Reyhanitabar, P. Rogaway, and D. Vizár, *Online Authenticated-Encryption and its
-  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2; locator not verified).
+  Nonce-Reuse Misuse-Resistance*, CRYPTO 2015 (OAE2-style streaming framing; locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Sections 5.5 and 9.5.
 -/
