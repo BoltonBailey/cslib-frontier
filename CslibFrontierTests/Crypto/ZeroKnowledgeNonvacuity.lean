@@ -7,9 +7,8 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Crypto.Computational.ZeroKnowledge.AuxClock
 import CslibFrontier.Crypto.Computational.ZeroKnowledge.Soundness
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Nonvacuity witnesses for zero-knowledge and soundness assumptions
@@ -66,8 +65,10 @@ while failing `ZKProof.NegligibleSoundness`. -/
 noncomputable def alwaysAcceptZKProof : ZKProof encBits ({[]} : Set (List Bool)) (fun _ => 1) where
   verifier _ _ := pure true
   prover _ _ _ := Prover.const []
-  isWitness a _ := decide (a = [])
+  isWitness a w := decide (a = [] ∧ w = [])
   polyTime_isWitness := by polytime
+  polyBalanced_isWitness :=
+    ⟨fun _ => 0, .const 0, fun _ h => by simp [(of_decide_eq_true h).2]⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := (ComputableInPolyTime.const true).isOraclePPTOn
   interact _ _ _ prog := prog.run (fun _ => pure [])
@@ -229,5 +230,39 @@ theorem not_unboundedAuxiliaryInputZeroKnowledge_leakWitness :
 theorem not_auxiliaryInputZeroKnowledge_leakWitness :
     ¬ AuxiliaryInputZeroKnowledge encBits leakWitnessProver anyWitness :=
   fun h => not_generableZeroKnowledge_leakWitness h.generableZeroKnowledge
+
+/-! ### Nonvacuity of `ZKProof.polyBalanced_isWitness` -/
+
+/-- Doubly-exponentially padded witness predicate accepting `w` for `a` iff
+`2 ^ 2 ^ a.length ≤ w.length`. It characterizes `Set.univ` (`∀ a, ∃ w, ...`), but every valid
+witness is too long for any polynomial bound in `a.length`. -/
+def doubleExpPaddedWitness (a w : List Bool) : Bool :=
+  decide (2 ^ 2 ^ a.length ≤ w.length)
+
+/-- A doubly-exponentially padded witness relation fails `PolyBalanced`. -/
+theorem not_polyBalanced_doubleExpPaddedWitness :
+    ¬ PolyBalanced encBits {p : List Bool × List Bool | doubleExpPaddedWitness p.1 p.2 = true} := by
+  rintro ⟨q, hq, hle⟩
+  obtain ⟨n, hn⟩ := hq.eventually_lt_two_pow.exists
+  have hmem : doubleExpPaddedWitness (List.replicate n false)
+      (List.replicate (2 ^ 2 ^ n) false) = true := by
+    simp [doubleExpPaddedWitness]
+  have hbound := hle (List.replicate n false, List.replicate (2 ^ 2 ^ n) false) hmem
+  have hpow : 2 ^ n ≤ 2 ^ 2 ^ n := Nat.pow_le_pow_right (by decide) Nat.lt_two_pow_self.le
+  simp only [encBits_apply, List.length_replicate] at hbound
+  omega
+
+/-- No `ZKProof` for `Set.univ` can bundle `doubleExpPaddedWitness`:
+`ZKProof.polyBalanced_isWitness` blocks superpolynomially padded witness relations. -/
+theorem not_exists_zkProof_doubleExpPaddedWitness {soundness : ℕ → ENNReal} :
+    ¬ ∃ zk : ZKProof encBits (Set.univ : Set (List Bool)) soundness,
+      ∀ a w, zk.isWitness a w = doubleExpPaddedWitness a w := by
+  rintro ⟨zk, hzk⟩
+  refine not_polyBalanced_doubleExpPaddedWitness ?_
+  have heq : {p : List Bool × List Bool | zk.isWitness p.1 p.2 = true} =
+      {p : List Bool × List Bool | doubleExpPaddedWitness p.1 p.2 = true} := by
+    ext ⟨a, w⟩
+    simp [hzk a w]
+  exact heq ▸ zk.polyBalanced_isWitness
 
 end CslibFrontierTests.Crypto.ZeroKnowledgeNonvacuity

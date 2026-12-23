@@ -64,6 +64,7 @@ noncomputable def emptyZKProof : ZKProof encBits (∅ : Set (List Bool)) (fun _ 
   prover _ _ _ := silentProver
   isWitness _ _ := false
   polyTime_isWitness := by fun_prop
+  polyBalanced_isWitness := ⟨fun _ => 0, .const 0, fun _ h => Bool.noConfusion h⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := by fun_prop
   interact _ _ _ := silentInteract
@@ -75,14 +76,16 @@ noncomputable def emptyZKProof : ZKProof encBits (∅ : Set (List Bool)) (fun _ 
     ⟨fun _ _ _ => pure [], by fun_prop, fun _ _ _ _ _ _ hw => Bool.noConfusion (hw 0)⟩
 
 /-- Unconditional instance of `ZKProof` for the full language `Set.univ`, in which
-every witness is valid. The verifier always accepts, the prover sends empty replies, and the
-simulator runs `Vstar` against that same silent prover, so the zero-knowledge quantifiers range over
-satisfiable witness families. -/
+the empty word `[]` is the valid witness for every instance. The verifier always accepts, the
+prover sends empty replies, and the simulator runs `Vstar` against that same silent prover, so the
+zero-knowledge quantifiers range over satisfiable witness families. -/
 noncomputable def univZKProof : ZKProof encBits (Set.univ : Set (List Bool)) (fun _ => 1 / 3) where
   verifier _ _ := pure true
   prover _ _ _ := silentProver
-  isWitness _ _ := true
+  isWitness _ w := decide (w = [])
   polyTime_isWitness := by fun_prop
+  polyBalanced_isWitness :=
+    ⟨fun _ => 0, .const 0, fun _ h => by simp [of_decide_eq_true h]⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := by fun_prop
   interact _ _ _ := silentInteract
@@ -125,6 +128,7 @@ private noncomputable def amplifiedEmptyZKProof :
   prover := emptyZKProof.prover
   isWitness := emptyZKProof.isWitness
   polyTime_isWitness := emptyZKProof.polyTime_isWitness
+  polyBalanced_isWitness := emptyZKProof.polyBalanced_isWitness
   mem_iff_exists_witness := emptyZKProof.mem_iff_exists_witness
   isOraclePPT_verifier :=
     emptyZKProof.isOraclePPT_verifier.sequentialRepeat_count (by fun_prop)

@@ -10,14 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Soundness
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.Levin
 public import CslibFrontier.Crypto.Computational.GMW.Sequential.Simulator
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!
 # Soundness-amplified `ZKProof` builders for NP with uniform generable zero knowledge
@@ -92,8 +84,9 @@ noncomputable def PseudorandomGenerator.zkProofOfReduction
     ZKProof enc A (fun n => (1 / 3 : ENNReal) ^ (k n)) where
   verifier := GMW.gmwSeqVerifier generator length f k
   prover n a w := GMW.gmwSeqProver generator (n + 7) (length (n + 7)) (f a) w (k n)
-  isWitness a w := ThreeSAT.verifier (f a, w)
+  isWitness := (hG.singleZKProofOfReduction hstretch hf hred).isWitness
   polyTime_isWitness := (hG.singleZKProofOfReduction hstretch hf hred).polyTime_isWitness
+  polyBalanced_isWitness := (hG.singleZKProofOfReduction hstretch hf hred).polyBalanced_isWitness
   mem_iff_exists_witness :=
     (hG.singleZKProofOfReduction hstretch hf hred).mem_iff_exists_witness
   isOraclePPT_verifier := GMW.isOraclePPTOn_gmwSeqVerifier hG.polyTime hG.length_eq hf hk
@@ -101,14 +94,16 @@ noncomputable def PseudorandomGenerator.zkProofOfReduction
   eval_interact n a w prog :=
     GMW.eval_gmwSeqInteract generator (n + 7) (length (n + 7)) (f a) w (k n) prog
   isPPT_interact _ hV := GMW.isPPTOn_gmwSeqInteract hG.polyTime hG.length_eq hf hk hV
-  complete n a _ hw := GMW.acceptProb_gmwSeqVerifier_gmwSeqProver hG.length_eq f k n a hw
+  complete n a _ hw :=
+    GMW.acceptProb_gmwSeqVerifier_gmwSeqProver hG.length_eq f k n a ((Bool.and_eq_true _ _).mp hw).2
   sound n a ha P :=
     GMW.acceptProb_gmwSeqVerifier_le hG.length_eq hstretch f k n a (mt (hred a).mpr ha) P
   zero_knowledge Vstar hV :=
     ⟨GMW.gmwSeqSimulator enc generator length f k Vstar,
       GMW.isPPTOn_gmwSeqSimulator hG.polyTime hG.length_eq hf hk hV,
       fun _ _ _ ha hw_comp hz hw_sat =>
-        GMW.gmwSeqView_indistinguishable_gmwSeqSimulator hG hf hk hV ha hw_comp hz hw_sat⟩
+        GMW.gmwSeqView_indistinguishable_gmwSeqSimulator hG hf hk hV ha hw_comp hz
+          fun n => ((Bool.and_eq_true _ _).mp (hw_sat n)).2⟩
 
 /-- When `∀ n, n ≤ k n`, `hG.zkProofOfReduction hstretch hf hred hk` has negligible soundness. -/
 theorem PseudorandomGenerator.negligibleSoundness_zkProofOfReduction
@@ -143,7 +138,8 @@ theorem PseudorandomGenerator.auxiliaryInputZeroKnowledge_zkProofOfReduction_of_
   exact ⟨GMW.gmwSeqSimulator enc generator length f k Vstar,
     GMW.isPPTOn_gmwSeqSimulator hG.polyTime hG.length_eq hf hk hV,
     fun _ _ _ _ ha hw hz hz' hw_sat _ hadv =>
-      hAdv.gmwSeqView_negligible hf hk hV hadv ha hw hz hz' hw_sat⟩
+      hAdv.gmwSeqView_negligible hf hk hV hadv ha hw hz hz'
+        fun n => ((Bool.and_eq_true _ _).mp (hw_sat n)).2⟩
 
 /-- Sequentially amplified masked-3SAT `ZKProof` builder for `ThreeSAT` at repetition schedule
 `k n := n + 1`, giving uniform `GenerableZeroKnowledge` only (#6044; see `GenerableZeroKnowledge`)
@@ -195,7 +191,11 @@ noncomputable def PseudorandomGenerator.levinZKProof
     ZKProof enc R.language (fun n => (1 / 3 : ENNReal) ^ (k n)) :=
   (hG.zkProofOfReduction hstretch r.computableInPolyTime_toFun r.mem_language_iff_mem_threeSAT
       hk).withRelationWitness r
-    fun a w h => (r.isWitness_forwardWitness a w h).2
+    fun a w h => by
+      have h' := r.isWitness_forwardWitness a w h
+      simpa only [PseudorandomGenerator.zkProofOfReduction,
+        PseudorandomGenerator.singleZKProofOfReduction, Bool.and_eq_true, decide_eq_true_eq,
+        ThreeSAT.npRelation, NPRelation.isWitness_iff, Polynomial.eval_X] using h'
 
 /-- The bundled witness check of `levinZKProof` is the NP relation `R.IsWitness` itself. -/
 @[simp]

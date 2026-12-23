@@ -3314,7 +3314,8 @@ register_result "gmw-zero-knowledge" where
   ]
   scope := "From any nonuniformly one-way function, every language L in NP and every \
     NPRelation R admits a sequentially amplified ZKProof system (adapted masked-3SAT \
-    protocol) with soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
+    protocol) with a polynomially balanced witness relation (ZKProof.polyBalanced_isWitness), \
+    soundness (1/3)^(n+1), NegligibleSoundness, and auxiliary-input zero \
     knowledge in family-indexed, unbounded-auxiliary-input, and Goldreich instance-indexed \
     forms; the relation version preserves R's native witnesses via a Levin reduction. \
     Theorem 4.4.10 assumes a commitment scheme with nonuniform secrecy, which the remark after \

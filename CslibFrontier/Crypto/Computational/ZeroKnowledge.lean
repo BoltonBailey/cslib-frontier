@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Complexity.Classes.IP
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
-public import CslibFrontier.Crypto.Computational.GMW.Soundness
+public import CslibFrontier.Crypto.Computational.GMW.Soundness -- shake: keep
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!
 # Computational zero-knowledge interactive proofs for NP
@@ -78,14 +76,16 @@ entries.
   `GMW.gmwView_negligible_of_advice_prg`). That premise is novel to this library: it follows from
   a nonuniform PRG (`NonuniformPRG.advicePRG`) and is not known to follow from a uniform PRG or
   one-way function. The library's GMW theorem is `NonuniformOneWay.exists_zkProof_of_mem_NP`.
-* **Bundled witness relation (`ZKProof.isWitness`).** `ZKProof` bundles its
-  own polynomial-time witness predicate `isWitness : α → List Bool → Bool` characterizing `A`
-  (`mem_iff_exists_witness`). No witness-length bound is imposed, so `isWitness` by itself need not
-  be an `NP` relation; membership in `IP` (`ZKProof.mem_IP`) does not need one, and in
-  `zero_knowledge` the witness family `w : ℕ → List Bool` is polynomial-time-generable in `1^n`. In
+* **Bundled witness relation (`ZKProof.isWitness`).** `ZKProof` bundles its own polynomial-time,
+  polynomially balanced witness predicate `isWitness : α → List Bool → Bool` characterizing `A`
+  (`mem_iff_exists_witness`, `polyBalanced_isWitness`), matching the witness-length requirement of
+  `NP`. Every polynomially bounded yes-instance family therefore admits a polynomially bounded
+  valid witness family (`ZKProof.exists_polynomiallyBounded_witness`), ruling out superpolynomially
+  padded witness relations that would render bounded-witness zero knowledge vacuous. In
   `PseudorandomGenerator.singleZKProofOfReduction`, the bundled predicate
-  `isWitness a w := ThreeSAT.verifier (f a, w)` checks a `ThreeSAT` witness for the Karp-reduced
-  formula `f a` rather than a witness for the original `NP` verifier of `A`.
+  `isWitness a w := decide (w.length = (encCNF (f a)).length) && ThreeSAT.verifier (f a, w)`
+  checks a length-bounded `ThreeSAT` witness for the Karp-reduced formula `f a` rather than a
+  witness for the original `NP` verifier of `A`.
 
 ## Main definitions
 
@@ -109,9 +109,11 @@ entries.
 * `Cslib.Crypto.AuxiliaryInputZeroKnowledge.generableZeroKnowledge`,
   `Cslib.Crypto.ZKProof.AuxiliaryInputZeroKnowledge.generableZeroKnowledge`:
   general auxiliary-input zero-knowledge implies poly-time-generable zero-knowledge.
-* `Cslib.Crypto.ZKProof.isInteractiveProof`, `Cslib.Crypto.ZKProof.mem_IP`:
+* `Cslib.Crypto.ZKProof.isInteractiveProof`, `Cslib.Crypto.ZKProof.mem_IP`,
+  `Cslib.Crypto.ZKProof.exists_polynomiallyBounded_witness`:
   every language with a `ZKProof` whose soundness bound is at most `1 / 3` at some security
-  parameter belongs to `IP`.
+  parameter belongs to `IP`, and every polynomially bounded yes-instance family admits a
+  polynomially bounded valid witness family.
 * `Cslib.Crypto.ZKProof.zero_knowledge_const`,
   `Cslib.Crypto.ZKProof.AuxiliaryInputZeroKnowledge.zero_knowledge_const`:
   fixed-instance computational zero-knowledge.
@@ -302,12 +304,12 @@ gives `fun n => (1 / 3) ^ (k n)`
   instance `a`, certified uniform strict oracle PPT in `(1^n, a)` by `isOraclePPT_verifier`.
 * `prover n a w`: the honest prover strategy on security parameter `n`, instance `a`, and
   witness `w`, certified efficient by `interact`, `eval_interact`, and `isPPT_interact`.
-* `isWitness a w`: the bundled polynomial-time witness predicate characterizing membership in `A`
-  (`mem_iff_exists_witness`). No witness-length bound is imposed, so `isWitness` by itself need
-  not be an `NP` relation (in `zero_knowledge`, `w` is polynomial-time-generable in `1^n`). When
-  constructed via a Karp reduction `f : α → CNF ℕ` to `ThreeSAT`
-  (`PseudorandomGenerator.singleZKProofOfReduction`),
-  `isWitness a w` is `ThreeSAT.verifier (f a, w)`, checking a `ThreeSAT` witness for `f a`.
+* `isWitness a w`: the bundled polynomial-time, polynomially balanced witness predicate
+  characterizing membership in `A` (`mem_iff_exists_witness`, `polyBalanced_isWitness`), so every
+  valid witness has length at most a polynomial in `(enc a).length`. When constructed via a Karp
+  reduction `f : α → CNF ℕ` to `ThreeSAT` (`PseudorandomGenerator.singleZKProofOfReduction`),
+  `isWitness a w` is `decide (w.length = (encCNF (f a)).length) && ThreeSAT.verifier (f a, w)`,
+  checking a length-bounded `ThreeSAT` witness for `f a`.
 * `complete` and `sound`: completeness `1` for valid witnesses and soundness error at most
   `soundness n` against all computationally unbounded stateful provers `P : Prover Unit`.
 * `zero_knowledge`: **uniform zero-knowledge with poly-time-generable families**
@@ -331,6 +333,10 @@ structure ZKProof {α : Type} (enc : α ↪ List Bool) (A : Set α) (soundness :
   polyTime_isWitness :
     ComputableInPolyTime (fun p : α × List Bool => isWitness p.1 p.2)
       (encProd enc encBits) encBool
+  /-- `isWitness` is polynomially balanced: every valid witness `w` for `a` has length at most a
+  polynomial in `(enc a).length`. -/
+  polyBalanced_isWitness :
+    PolyBalanced enc {p : α × List Bool | isWitness p.1 p.2 = true}
   /-- `a ∈ A` if and only if some witness `w` satisfies `isWitness a w = true`. -/
   mem_iff_exists_witness : ∀ a, a ∈ A ↔ ∃ w, isWitness a w = true
   /-- The honest verifier is uniform strict oracle PPT in `(1^n, a)`. -/
@@ -439,6 +445,19 @@ theorem mem_IP (zk : ZKProof enc A soundness) (h : ∃ n, soundness n ≤ 1 / 3)
   exact ⟨zk.verifier n, by fun_prop, ⟨(zk.isInteractiveProof n).complete,
     fun a ha P => (zk.sound n a ha P).trans hn⟩⟩
 
+/-- Any polynomially bounded family of yes-instances `a : ℕ → α` (`∀ n, a n ∈ A`) admits a
+polynomially bounded family of valid witnesses `w : ℕ → List Bool` for `zk`. -/
+theorem exists_polynomiallyBounded_witness (zk : ZKProof enc A soundness)
+    {a : ℕ → α} (ha_mem : ∀ n, a n ∈ A)
+    (ha_poly : PolynomiallyBounded (fun n => (enc (a n)).length)) :
+    ∃ w : ℕ → List Bool,
+      PolynomiallyBounded (fun n => (w n).length) ∧
+      ∀ n, zk.isWitness (a n) (w n) = true := by
+  obtain ⟨q, hq_poly, hq_le⟩ := zk.polyBalanced_isWitness
+  choose w hw using fun n => (zk.mem_iff_exists_witness (a n)).mp (ha_mem n)
+  exact ⟨w, PolynomiallyBounded.mono_of_le (hq_poly.comp ha_poly)
+    fun n => hq_le (a n, w n) (hw n), hw⟩
+
 /-- Fixed-instance computational zero-knowledge: for every fixed instance `a` and valid witness `w`
 (`zk.isWitness a w = true`), and every polynomial-time auxiliary input family `z : ℕ → List Bool`,
 the real interaction output and simulator output are computationally indistinguishable. -/
@@ -465,7 +484,8 @@ end ZKProof
 /-- Single-session masked-3SAT `ZKProof` builder with uniform `GenerableZeroKnowledge` only (#6044;
 see `GenerableZeroKnowledge`) and soundness `1 / 3` for any language `A` Karp-reducible via
 `f : α → CNF ℕ` to `ThreeSAT`, from a pseudorandom generator with stretch at least `3 * k + 1`.
-The bundled witness check `isWitness a w` is `ThreeSAT.verifier (f a, w)` on the reduced formula
+The bundled witness check `isWitness a w` is
+`decide (w.length = (encCNF (f a)).length) && ThreeSAT.verifier (f a, w)` on the reduced formula
 `f a`. -/
 noncomputable def PseudorandomGenerator.singleZKProofOfReduction
     {α : Type} {enc : α ↪ List Bool} {A : Set α}
@@ -477,23 +497,26 @@ noncomputable def PseudorandomGenerator.singleZKProofOfReduction
     ZKProof enc A (fun _ => 1 / 3) where
   verifier := GMW.gmwVerifier generator length f
   prover n a w := GMW.gmwProver generator (n + 7) (length (n + 7)) (f a) w
-  isWitness a w := ThreeSAT.verifier (f a, w)
+  isWitness a w := decide (w.length = (encCNF (f a)).length) && ThreeSAT.verifier (f a, w)
   polyTime_isWitness := by
     have := hf
+    have henc := ComputableInPolyTime.encoding_comp (hf.comp (ComputableInPolyTime.fst enc encBits))
     fun_prop
+  polyBalanced_isWitness := by
+    obtain ⟨q, hq, hle⟩ := hf.polyBounded_length
+    exact ⟨q, hq, fun ⟨a, w⟩ hw => by
+      have hlen : w.length = (encCNF (f a)).length :=
+        of_decide_eq_true ((Bool.and_eq_true _ _).mp hw).1
+      exact hlen.le.trans (hle a)⟩
   mem_iff_exists_witness a := by
-    rw [hred a]
-    refine ⟨fun ha => ?_, fun ⟨w, hw⟩ => ?_⟩
-    · obtain ⟨w, _, hw⟩ := (ThreeSAT.isVerifier (f a)).mp ha
-      exact ⟨w, hw⟩
-    · simp only [ThreeSAT.verifier, SAT.verifier, Bool.and_eq_true, List.all_eq_true,
-        decide_eq_true_eq] at hw
-      exact ⟨hw.1, SAT.assignment (f a) w, hw.2⟩
+    rw [hred a, ThreeSAT.isVerifier (f a)]
+    simp only [Polynomial.eval_X, Bool.and_eq_true, decide_eq_true_eq]
   isOraclePPT_verifier := GMW.isOraclePPTOn_gmwVerifier hG.polyTime hG.length_eq hf
   interact n a w prog := GMW.gmwInteract generator (n + 7) (length (n + 7)) (f a) w prog
   eval_interact n a w prog := GMW.eval_gmwInteract generator (n + 7) (length (n + 7)) (f a) w prog
   isPPT_interact _ hV := GMW.isPPTOn_gmwInteract hG.polyTime hG.length_eq hf hV
-  complete n a _ hw := GMW.acceptProb_gmwVerifier_gmwProver hG.length_eq f n a hw
+  complete n a _ hw :=
+    GMW.acceptProb_gmwVerifier_gmwProver hG.length_eq f n a ((Bool.and_eq_true _ _).mp hw).2
   sound n a ha P :=
     GMW.acceptProb_gmwVerifier_le hG.length_eq hstretch f n a (mt (hred a).mpr ha) P
   zero_knowledge Vstar hV :=
@@ -501,7 +524,7 @@ noncomputable def PseudorandomGenerator.singleZKProofOfReduction
       GMW.isPPTOn_gmwSimulator hG.polyTime hG.length_eq hf hV,
       fun _ _ _ ha hw_comp hz hw_sat =>
         GMW.gmwView_indistinguishable_gmwSimulator hG hf hV ha hw_comp hz
-          hw_sat⟩
+          fun n => ((Bool.and_eq_true _ _).mp (hw_sat n)).2⟩
 
 /-- A step toward the Goldreich–Micali–Wigderson theorem, not that theorem: it rests on
 `GMW.AdvicePRG`, a premise novel to this library. Under `GMW.AdvicePRG enc generator length`, the
@@ -523,7 +546,8 @@ theorem PseudorandomGenerator.auxiliaryInputZeroKnowledge_singleZKProofOfReducti
   exact ⟨GMW.gmwSimulator generator length f Vstar,
     GMW.isPPTOn_gmwSimulator hG.polyTime hG.length_eq hf hV,
     fun _ _ _ _ ha hw hz hz' hw_sat _ hadv =>
-      hAdv.gmwView_negligible hf hV hadv ha hw hz hz' hw_sat⟩
+      hAdv.gmwView_negligible hf hV hadv ha hw hz hz'
+        fun n => ((Bool.and_eq_true _ _).mp (hw_sat n)).2⟩
 
 /-- Single-session masked-3SAT `ZKProof` builder for `ThreeSAT` with uniform
 `GenerableZeroKnowledge` only (#6044; see `GenerableZeroKnowledge`) and soundness `1 / 3`, from any

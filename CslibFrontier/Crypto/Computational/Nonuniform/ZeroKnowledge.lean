@@ -101,8 +101,9 @@ private theorem NonuniformPRG.exists_three_mul {generator : List Bool → List B
 
 /-- **Soundness-amplified auxiliary-input GMW zero knowledge from a nonuniform PRG.** Given any
 nonuniform pseudorandom generator, every language `A ∈ NP enc` has a computational zero-knowledge
-interactive proof system with negligible soundness `(1 / 3) ^ (n + 1)`
-(`ZKProof.NegligibleSoundness`) and general auxiliary-input zero knowledge
+interactive proof system with a polynomially balanced witness relation
+(`ZKProof.polyBalanced_isWitness`), negligible soundness `(1 / 3) ^ (n + 1)`
+(`ZKProof.NegligibleSoundness`), and general auxiliary-input zero knowledge
 (`ZKProof.AuxiliaryInputZeroKnowledge`, and hence `ZKProof.UnboundedAuxiliaryInputZeroKnowledge` and
 `ZKProof.InstanceAuxiliaryInputZeroKnowledge`). -/
 theorem NonuniformPRG.exists_zkProof_of_mem_NP
@@ -132,8 +133,9 @@ theorem NonuniformPRG.exists_zkProof_of_npRelation
 
 /-- **Goldreich–Micali–Wigderson theorem in full (from a nonuniform one-way function).** If a
 nonuniform one-way function exists, every language `A ∈ NP enc` has a computational zero-knowledge
-interactive proof system with negligible soundness `(1 / 3) ^ (n + 1)` against computationally
-unbounded stateful provers (`ZKProof.NegligibleSoundness`) and general auxiliary-input zero
+interactive proof system with a polynomially balanced witness relation
+(`ZKProof.polyBalanced_isWitness`), negligible soundness `(1 / 3) ^ (n + 1)` against computationally
+unbounded stateful provers (`ZKProof.NegligibleSoundness`), and general auxiliary-input zero
 knowledge (`ZKProof.AuxiliaryInputZeroKnowledge`, and hence
 `ZKProof.UnboundedAuxiliaryInputZeroKnowledge` and
 `ZKProof.InstanceAuxiliaryInputZeroKnowledge`). -/

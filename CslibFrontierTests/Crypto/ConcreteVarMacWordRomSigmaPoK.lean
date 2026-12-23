@@ -446,6 +446,7 @@ private noncomputable def emptySeqZKProof :
       respond := fun q s => PMF.pure (GMW.twoRoundStep (fun _ => []) (fun _ => []) q.2 s) }
   isWitness _ _ := false
   polyTime_isWitness := ComputableInPolyTime.const false
+  polyBalanced_isWitness := ⟨fun _ => 0, .const 0, fun _ h => Bool.noConfusion h⟩
   mem_iff_exists_witness a := by simp
   isOraclePPT_verifier := (ComputableInPolyTime.const false).isOraclePPTOn
   interact _ _ _ prog :=
