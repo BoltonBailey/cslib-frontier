@@ -219,9 +219,9 @@ private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {
   obtain ⟨c₀, hc₀, hl₀⟩ := lineAt_eq_some.mp hl
   rw [hc] at hc₀
   cases hc₀
-  have hz' : D.Legal root Lb (y, .chosen rs ℓ e) := ⟨(hv.cursor_up hl₀ hup).mp hz.1, hz.2⟩
+  have hz' : D.Legal root Lb (y, .chosen rs ℓ e) := ⟨(hv.cursor_up hl₀ he hup).mp hz.1, hz.2⟩
   have hg := hfit hR hz'
-  have htok := (hv.down_up hl₀ hup).2
+  have htok := (hv.down_up hl₀ he hup).2
   have htU := D.tokens_le_bnd root (.chosen rs ℓ e)
   have hU : D.rowBnd c ℓ + D.childBnd root rs ℓ e ≤ D.bnd root (.chosen rs ℓ e) := by
     simp [bnd, bndAt, hc]
@@ -250,7 +250,7 @@ private theorem chosen_child {g g' r : List ℕ} {x y : σ} {rs : List Record} {
       omega
     · rw [pk_eq (c := 2) (i := 3) (f := 0) (by simp) rfl rfl rfl]
       simp [getD_write, h4, h5, h6, h8, consAll, Node.nums, Nums.enc, recEnc]
-  · have hq := (hv.child_up hl₀ hup hch).2
+  · have hq := (hv.child_up hl₀ he hup hch).2
     have : D.childBnd root rs ℓ e = D.ordinals c' 0 := by simp [childBnd, hl, hch]
     refine Triple.ite_of_ge (by simp [getD_write, childCode, hch, hq])
       (tStep hv hcons hRbw hfit hz hW (k := .walk (⟨ℓ, e, t⟩ :: rs) 0 q)
@@ -291,11 +291,13 @@ private theorem chosen_case {g r : List ℕ} {x : σ} {rs : List Record} {ℓ e 
     simpa [step] using hmv
   obtain ⟨hb', hnode, rfl⟩ := hm
   obtain ⟨l, hl, hup⟩ := Option.bind_eq_some_iff.mp hmv
-  obtain ⟨c₀, -, hl₀⟩ := lineAt_eq_some.mp hl
+  obtain ⟨c₀, hc₀, hl₀⟩ := lineAt_eq_some.mp hl
+  obtain ⟨-, c, hc, -, he⟩ := hz.2
+  cases hc.symm.trans hc₀
   have ht : t + 1 < 2 ^ D.sCall (.chosen rs ℓ e) :=
-    lt_of_le_len (U := D.tokens) (by have := (hv.down_up hl₀ hup).2; omega) (by omega)
+    lt_of_le_len (U := D.tokens) (by have := (hv.down_up hl₀ he hup).2; omega) (by omega)
   have hR' : EdgeR Rb' a.node (D.pk root B) g' (y, .chosen rs ℓ e) := ⟨hb', hnode ▸ hR.2⟩
-  refine ⟨hnode, hfit hR' ⟨(hv.cursor_up hl₀ hup).mp hz.1, hz.2⟩,
+  refine ⟨hnode, hfit hR' ⟨(hv.cursor_up hl₀ he hup).mp hz.1, hz.2⟩,
     lt_of_lt_of_le ht (Nat.pow_le_pow_right (by omega) hsc), fun hr₃ => Triple.ite_of_ge
       (by simp) (chosen_child hv hrow hB hdrop hcons hRbw hfit hz hW hn hl hup hR' hr₃ ?_
         (by simp [getD_write, h4]) (by simp [getD_write]) (by simp [getD_write])
@@ -357,9 +359,10 @@ private theorem close_case {g r : List ℕ} {x : σ} {rs : List Record} {rc : Re
     simpa [hstepk, close] using hmv
   obtain ⟨hb', hnode, rfl⟩ := hm
   obtain ⟨l, hl, hpf⟩ := Option.bind_eq_some_iff.mp hmv
-  obtain ⟨c₀, -, hl₀⟩ := lineAt_eq_some.mp hl
+  obtain ⟨c₀, hl₀, he⟩ := close_line hk hz.2 hl
   have hR' : EdgeR Rb' a.node (D.pk root B) g' (y, k) := ⟨hb', hnode ▸ hR.2⟩
-  have hg' := hfit hR' ⟨(hv.cursor_post hl₀ (Option.filter_eq_some_iff.mp hpf).1).mp hz.1, hz.2⟩
+  have hg' := hfit hR'
+    ⟨(hv.cursor_post hl₀ he (Option.filter_eq_some_iff.mp hpf).1).mp hz.1, hz.2⟩
   refine ⟨hnode, hg', lt_len_three (U := D.bnd root k) (by omega) (by omega),
     fun hr₅ => Triple.ite_of_ge (by simp) ?_⟩
   refine tDrop hW hdrop hg' hr₅ (i := 10) (by omega) fun hr₆ => ?_

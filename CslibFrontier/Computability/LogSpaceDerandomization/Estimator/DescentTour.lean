@@ -252,7 +252,8 @@ noncomputable def tour : Tour σ Node where
     | _ => false
 
 /-- The inverse routes, tokens and final maps undo the forward ones, the forward steps stay
-below the bounds, and the moves and final maps keep the legal cursors `Lb` in both directions. -/
+below the bounds, and the moves and final maps keep the legal cursors `Lb` in both directions.
+The conditions on a line are asked only for the terms of its group. -/
 structure Valid (Lb : σ → Prop) : Prop where
   route_back {c : ρ} {x : σ} {ℓ o : ℕ} {r : ℕ ⊕ ℕ} :
     D.route c x ℓ o = some r → D.routeBack c x ℓ r = some o
@@ -261,18 +262,19 @@ structure Valid (Lb : σ → Prop) : Prop where
   route_inr {c : ρ} {x : σ} {ℓ o e : ℕ} :
     D.route c x ℓ o = some (.inr e) → e < D.terms c ℓ
   down_up {c : ρ} {ℓ e t : ℕ} {l : DescentLine ρ σ} {x y : σ} :
-    D.line c ℓ e = some l → l.move.up l.port x = some (t, y) →
+    D.line c ℓ e = some l → e < D.terms c ℓ → l.move.up l.port x = some (t, y) →
       l.move.down t y = some (l.port, x) ∧ t < D.tokens
   child_up {c c' : ρ} {ℓ e t q : ℕ} {l : DescentLine ρ σ} {x y : σ} :
-    D.line c ℓ e = some l → l.move.up l.port x = some (t, y) → l.child = some (c', q) →
+    D.line c ℓ e = some l → e < D.terms c ℓ → l.move.up l.port x = some (t, y) →
+      l.child = some (c', q) →
       0 < D.groups c' ∧ q < D.ordinals c' 0
   postBack_post {c : ρ} {ℓ e : ℕ} {l : DescentLine ρ σ} {x y : σ} :
-    D.line c ℓ e = some l → l.post x = some y → l.postBack y = some x
+    D.line c ℓ e = some l → e < D.terms c ℓ → l.post x = some y → l.postBack y = some x
   admits {x : σ} {i : ℕ} : D.admits x i = true → 0 < D.groups root ∧ i < D.ordinals root 0
   cursor_up {c : ρ} {ℓ e t : ℕ} {l : DescentLine ρ σ} {x y : σ} :
-    D.line c ℓ e = some l → l.move.up l.port x = some (t, y) → (Lb x ↔ Lb y)
+    D.line c ℓ e = some l → e < D.terms c ℓ → l.move.up l.port x = some (t, y) → (Lb x ↔ Lb y)
   cursor_post {c : ρ} {ℓ e : ℕ} {l : DescentLine ρ σ} {x y : σ} :
-    D.line c ℓ e = some l → l.post x = some y → (Lb x ↔ Lb y)
+    D.line c ℓ e = some l → e < D.terms c ℓ → l.post x = some y → (Lb x ↔ Lb y)
 
 variable {D root} {Lb : σ → Prop}
 
@@ -298,6 +300,42 @@ theorem close_eq_some {rs : List Record} {r : Record} {y : σ} {z : σ × Node}
   obtain ⟨y', hy, rfl⟩ := Option.map_eq_some_iff.mp h
   obtain ⟨hp, hf⟩ := Option.filter_eq_some_iff.mp hy
   exact ⟨l, y', hl, hp, hf, rfl⟩
+
+/-- The line of a term below the number of terms of its group. -/
+private theorem line_of_lineAt {rs : List Record} {ℓ e : ℕ} {l : DescentLine ρ σ}
+    (hl : D.lineAt root rs ℓ e = some l) (he : ∀ c, D.row root rs = some c → e < D.terms c ℓ) :
+    ∃ c, D.line c ℓ e = some l ∧ e < D.terms c ℓ :=
+  let ⟨c, hc, hl'⟩ := lineAt_eq_some.mp hl
+  ⟨c, hl', he c hc⟩
+
+/-- The term of a legal chosen node is below the number of terms of its group. -/
+private theorem chosen_terms {rs : List Record} {ℓ e : ℕ}
+    (hx : D.NodeLegal root (.chosen rs ℓ e)) (c : ρ) (hc : D.row root rs = some c) :
+    e < D.terms c ℓ := by
+  obtain ⟨-, c', hc', -, he⟩ := hx
+  cases hc.symm.trans hc'
+  exact he
+
+/-- The top record of a legal arrived or finished node is within the bounds of its row. -/
+private theorem close_recordOk {rs : List Record} {r : Record} {k : Node}
+    (hk : k = .arrived rs r ∨ k = .done (r :: rs)) (hx : D.NodeLegal root k) :
+    D.Stack root rs ∧ ∃ c, D.row root rs = some c ∧ D.RecordOk c r := by
+  rcases hk with rfl | rfl
+  · exact hx
+  · obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.mp hx.2
+    obtain ⟨l, hl, -⟩ := row_cons_eq_some.mp hc'
+    obtain ⟨c, hc, -⟩ := lineAt_eq_some.mp hl
+    exact ⟨hx.1.1, c, hc, hx.1.2 c hc⟩
+
+/-- The line of the top record of a legal arrived or finished node. -/
+theorem close_line {rs : List Record} {r : Record} {k : Node} {l : DescentLine ρ σ}
+    (hk : k = .arrived rs r ∨ k = .done (r :: rs)) (hx : D.NodeLegal root k)
+    (hl : D.lineAt root rs r.code r.term = some l) :
+    ∃ c, D.line c r.code r.term = some l ∧ r.term < D.terms c r.code :=
+  line_of_lineAt hl fun c hc => by
+    obtain ⟨-, c', hc', hr⟩ := close_recordOk hk hx
+    cases hc.symm.trans hc'
+    exact hr.2.1
 
 /-- **The shapes of the forward steps**, for proofs by cases on a step: a start passes its test,
 a walk takes the next group or chooses a term, a chosen term moves to a leaf or enters its child
@@ -363,21 +401,23 @@ theorem step_cases {Q : σ × Node → σ × Node → Prop} {x y : σ × Node}
 private theorem cand_idx (hv : D.Valid root Lb) {x y : σ × Node} (hx : D.NodeLegal root x.2)
     (h : D.step root x = some y) : idx x.2 < nc y.2 ∧ D.cand root y (idx x.2) = some x := by
   have hb {rs : List Record} {ℓ e t : ℕ} {l : DescentLine ρ σ} {x x' : σ}
-      (hl : D.lineAt root rs ℓ e = some l) (hu : l.move.up l.port x = some (t, x')) :
+      (hl : D.lineAt root rs ℓ e = some l) (hu : l.move.up l.port x = some (t, x'))
+      (hx : D.NodeLegal root (.chosen rs ℓ e)) :
       D.back root rs ⟨ℓ, e, t⟩ x' = some (x, .chosen rs ℓ e) := by
-    obtain ⟨c, -, hl'⟩ := lineAt_eq_some.mp hl
-    simp [back, hl, (hv.down_up hl' hu).1]
+    obtain ⟨c, hl', he⟩ := line_of_lineAt hl (chosen_terms hx)
+    simp [back, hl, (hv.down_up hl' he hu).1]
   refine step_cases (Q := fun x y => D.NodeLegal root x.2 →
       idx x.2 < nc y.2 ∧ D.cand root y (idx x.2) = some x) h
     (fun _ _ _ _ => ⟨by simp [nc, idx], rfl⟩)
     (fun _ _ _ _ _ _ hc hr _ => ⟨by simp [nc, idx], by simp [cand, hc, hv.route_back hr, idx]⟩)
     (fun _ _ _ _ _ _ hc hr _ => ⟨by simp [nc, idx], by simp [cand, hc, hv.route_back hr, idx]⟩)
-    (fun _ _ _ _ _ _ _ hl hu hch _ => ⟨by simp [nc, idx], by simpa [cand, idx] using hb hl hu⟩)
-    (fun _ _ _ _ _ _ _ _ _ hl hu hch _ =>
-      ⟨by simp [nc, idx], by simpa [cand, idx] using hb hl hu⟩)
-    (fun y _ rs r k l hk hl hp _ _ => ?_) (fun y rs ℓ n h2 _ => ?_) ?_ ?_ hx
-  · obtain ⟨c, -, hl'⟩ := lineAt_eq_some.mp hl
-    have hu := hv.postBack_post hl' hp
+    (fun _ _ _ _ _ _ _ hl hu hch hx =>
+      ⟨by simp [nc, idx], by simpa [cand, idx] using hb hl hu hx⟩)
+    (fun _ _ _ _ _ _ _ _ _ hl hu hch hx =>
+      ⟨by simp [nc, idx], by simpa [cand, idx] using hb hl hu hx⟩)
+    (fun y _ rs r k l hk hl hp _ hx => ?_) (fun y rs ℓ n h2 _ => ?_) ?_ ?_ hx
+  · obtain ⟨c, hl', he⟩ := close_line hk hx hl
+    have hu := hv.postBack_post hl' he hp
     rcases hk with rfl | rfl <;>
       exact ⟨by simp [nc, idx], by simp [cand, idx, unclose, Record.unpack_pack, hl, hu]⟩
   · refine ⟨by simp only [nc, idx, h2, ↓reduceIte]; omega, ?_⟩
@@ -391,21 +431,21 @@ private theorem cand_idx (hv : D.Valid root Lb) {x y : σ × Node} (hx : D.NodeL
     obtain rfl : n = 1 := by omega
     exact ⟨by simp [nc, idx], by simp [cand, idx]⟩
 
-/-- A forward step keeps the legal cursors in both directions. -/
-private theorem cursor_step (hv : D.Valid root Lb) {x y : σ × Node} (h : D.step root x = some y) :
-    Lb x.1 ↔ Lb y.1 :=
-  step_cases (Q := fun x y => Lb x.1 ↔ Lb y.1) h (fun _ _ _ => .rfl)
-    (fun _ _ _ _ _ _ _ _ => .rfl) (fun _ _ _ _ _ _ _ _ => .rfl)
-    (fun _ _ _ _ _ _ _ hl hu _ => by
-      obtain ⟨c, -, hl'⟩ := lineAt_eq_some.mp hl
-      exact hv.cursor_up hl' hu)
-    (fun _ _ _ _ _ _ _ _ _ hl hu _ => by
-      obtain ⟨c, -, hl'⟩ := lineAt_eq_some.mp hl
-      exact hv.cursor_up hl' hu)
-    (fun _ _ _ _ _ _ _ hl hp _ => by
-      obtain ⟨c, -, hl'⟩ := lineAt_eq_some.mp hl
-      exact hv.cursor_post hl' hp)
-    (fun _ _ _ _ _ => .rfl) (fun _ _ _ _ => .rfl) (fun _ _ _ _ _ => .rfl)
+/-- A forward step from a legal node keeps the legal cursors in both directions. -/
+private theorem cursor_step (hv : D.Valid root Lb) {x y : σ × Node} (hx : D.NodeLegal root x.2)
+    (h : D.step root x = some y) : Lb x.1 ↔ Lb y.1 :=
+  step_cases (Q := fun x y => D.NodeLegal root x.2 → (Lb x.1 ↔ Lb y.1)) h (fun _ _ _ _ => .rfl)
+    (fun _ _ _ _ _ _ _ _ _ => .rfl) (fun _ _ _ _ _ _ _ _ _ => .rfl)
+    (fun _ _ _ _ _ _ _ hl hu _ hx => by
+      obtain ⟨c, hl', he⟩ := line_of_lineAt hl (chosen_terms hx)
+      exact hv.cursor_up hl' he hu)
+    (fun _ _ _ _ _ _ _ _ _ hl hu _ hx => by
+      obtain ⟨c, hl', he⟩ := line_of_lineAt hl (chosen_terms hx)
+      exact hv.cursor_up hl' he hu)
+    (fun _ _ _ _ _ _ hk hl hp _ hx => by
+      obtain ⟨c, hl', he⟩ := close_line hk hx hl
+      exact hv.cursor_post hl' he hp)
+    (fun _ _ _ _ _ _ => .rfl) (fun _ _ _ _ _ => .rfl) (fun _ _ _ _ _ _ => .rfl) hx
 
 private theorem pack_le {c : ρ} {r : Record} (h : D.RecordOk c r) :
     r.pack ≤ Nat.pair (D.terms c r.code) D.tokens + 1 := by
@@ -429,19 +469,15 @@ private theorem nodeLegal_step (hv : D.Valid root Lb) {x y : σ × Node}
   · obtain ⟨hs, c, hc, hℓ, he⟩ := hx
     obtain ⟨c', hc', hl'⟩ := lineAt_eq_some.mp hl
     cases hc.symm.trans hc'
-    exact ⟨hs, c, hc, hℓ, he, (hv.down_up hl' hu).2⟩
+    exact ⟨hs, c, hc, hℓ, he, (hv.down_up hl' he hu).2⟩
   · obtain ⟨hs, c, hc, hℓ, he⟩ := hx
     obtain ⟨c', hc', hl'⟩ := lineAt_eq_some.mp hl
     cases hc.symm.trans hc'
     refine ⟨⟨hs, fun c₀ hc₀ => ?_⟩, c'', row_cons_eq_some.mpr ⟨l, hl, q, hch⟩,
-      hv.child_up hl' hu hch⟩
+      hv.child_up hl' he hu hch⟩
     cases hc₀.symm.trans hc
-    exact ⟨hℓ, he, (hv.down_up hl' hu).2⟩
-  · obtain ⟨hs, c, hc, hr⟩ : D.Stack root rs ∧ ∃ c, D.row root rs = some c ∧ D.RecordOk c r := by
-      rcases hk with rfl | rfl
-      · exact hx
-      · obtain ⟨c, hc, -⟩ := lineAt_eq_some.mp hl
-        exact ⟨hx.1.1, c, hc, hx.1.2 c hc⟩
+    exact ⟨hℓ, he, (hv.down_up hl' he hu).2⟩
+  · obtain ⟨hs, c, hc, hr⟩ := close_recordOk hk hx
     exact ⟨hs, c, hc, hr.1, by simp [Record.pack], pack_le hr⟩
   · exact ⟨hs, c, hc, hℓ, by omega, by omega⟩
 
@@ -459,8 +495,8 @@ theorem sound (hv : D.Valid root Lb) : (D.tour root).Sound (D.Legal root Lb) whe
   pre_legal {y x i} hy _ h := by
     obtain ⟨-, h⟩ := Option.filter_eq_some_iff.mp h
     simp only [decide_eq_true_eq] at h
-    exact ⟨(cursor_step hv h.1).mpr hy.1, h.2.2⟩
-  step_legal {x y} hx h := ⟨(cursor_step hv h).mp hx.1, nodeLegal_step hv hx.2 h⟩
+    exact ⟨(cursor_step hv h.2.2 h.1).mpr hy.1, h.2.2⟩
+  step_legal {x y} hx h := ⟨(cursor_step hv hx.2 h).mp hx.1, nodeLegal_step hv hx.2 h⟩
   mark_nc {k} h := by
     cases k <;> first | rfl | cases h
 

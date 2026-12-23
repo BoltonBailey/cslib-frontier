@@ -398,16 +398,18 @@ theorem descentCandidates_terms (r : DescentRow P) (x : ZMod P) (j : ℕ) :
       (.ofTask r.task) concreteParams.k N r.budget P ζBits c margin (ofEnv r.env) x.val j y.val ν
   exact congrArg (fun Y : CandidateRow _ _ => Y.terms j) h
 
-/-- The line facts behind validity: a step of a line is undone by the inverse move, has a token
-below `tokens`, keeps cursors below `P`, and enters its child row at a port of the first group;
-the post map of a line is undone by its inverse and keeps cursors below `P`. -/
-private theorem descentLine_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
+/-- The line facts behind validity: a step of the line of a term is undone by the inverse move,
+has a token below `tokens`, keeps cursors below `P`, and enters its child row at a port of the
+first group; the post map of the line is undone by its inverse and keeps cursors below `P`. -/
+private theorem descentLine_valid (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens) {r : DescentRow P}
-    {ℓ e : ℕ} {l : DescentLine (DescentRow P) ℕ} (h : descentLine p N base low M₀ r ℓ e = some l) :
+    {ℓ e : ℕ} {l : DescentLine (DescentRow P) ℕ} (h : descentLine p N base low M₀ r ℓ e = some l)
+    (he : e < descCount concreteParams.m p.walk N (r.slack ℓ)) :
     (∀ x t y, l.move.up l.port x = some (t, y) →
       l.move.down t y = some (l.port, x) ∧ t < tokens ∧ (x < P ↔ y < P) ∧
         ∀ w q, l.child = some (w, q) → 0 < groups w.budget ∧ q < w.cap (w.group 0)) ∧
     ∀ x y, l.post x = some y → l.postBack y = some x ∧ (x < P ↔ y < P) := by
+  have : NeZero N := ⟨fun h0 => by simp [descCount, h0] at he⟩
   have htok : 0 < tokens := lt_of_lt_of_le (NeZero.pos N) hN
   have henters {w : DescentRow P} {z q : ℕ} (h : w.enters z q = true) :
       z < P ∧ 0 < groups w.budget ∧ q < w.cap (w.group 0) := by
@@ -484,16 +486,16 @@ theorem cappedDescent_route_inl {w : DescentRow P} {x ℓ o o' : ℕ}
 /-- **The descent of the final positions is valid** on cursors below `P`, when the base move and
 the moves of the lower rows are valid with tokens below `tokens`, the ports are below `tokens`,
 and the start test admits only ports of the first group. -/
-theorem cappedDescent_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
+theorem cappedDescent_valid (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
     (root : DescentRow P) :
     (cappedDescent read p N ζBits ηBits c margin base low M₀ tokens admits).Valid root
       (· < P) := by
-  have hl := @descentLine_valid P _ p N base low M₀ tokens _ hbaseV hlowV hN
+  have hl := @descentLine_valid P _ p N base low M₀ tokens hbaseV hlowV hN
   refine ⟨?route_back, cappedDescent_route_inl base low M₀ tokens admits, ?route_inr,
-    fun hl' hu => ?_, fun hl' hu hc => ?_, fun hl' hp => (hl hl').2 _ _ hp |>.1, fun h => ?_,
-    fun hl' hu => ?_, fun hl' hp => ?_⟩
+    fun hl' he hu => ?_, fun hl' he hu hc => ?_, fun hl' he hp => (hl hl' he).2 _ _ hp |>.1,
+    fun h => ?_, fun hl' he hu => ?_, fun hl' he hp => ?_⟩
   case route_back =>
     intro w x ℓ o s h
     simp only [cappedDescent] at h ⊢
@@ -511,14 +513,14 @@ theorem cappedDescent_valid [NeZero N] (hbaseV : base.Valid tokens (· < P))
     have : w.slack ℓ = dyadicSlack (groups w.budget) (w.group ℓ) := rfl
     rw [this]
     omega
-  · exact ⟨((hl hl').1 _ _ _ hu).1, ((hl hl').1 _ _ _ hu).2.1⟩
-  · exact ((hl hl').1 _ _ _ hu).2.2.2 _ _ hc
+  · exact ⟨((hl hl' he).1 _ _ _ hu).1, ((hl hl' he).1 _ _ _ hu).2.1⟩
+  · exact ((hl hl' he).1 _ _ _ hu).2.2.2 _ _ hc
   · refine ⟨Nat.succ_pos _, ?_⟩
     change _ < root.cap (root.group 0)
     rw [DescentRow.cap_group_zero]
     exact hadm _ _ h
-  · exact ((hl hl').1 _ _ _ hu).2.2.1
-  · exact ((hl hl').2 _ _ hp).2
+  · exact ((hl hl' he).1 _ _ _ hu).2.2.1
+  · exact ((hl hl' he).2 _ _ hp).2
 
 /-- The digits per unit of slack of the numbers of the descent: of the group codes, the walk
 numbers, the terms, the tokens and the residuals of a forgotten record. -/
