@@ -22,9 +22,9 @@ variables and clauses, then the clauses, each a list of nonzero integers ended b
 certificate for the formula read refers to the same variables as the file. It checks the header:
 the literals are within its number of variables and the clauses are as many as it says. As in
 the SATLIB benchmarks, a line `%` ends the formula. A line is split into words at whitespace
-(`Char.isWhitespace`). A number is read as `String.toNat?` and `String.toInt?` read it: a nonempty
-string of decimal digits with `_` digit separators, each between two digits (`1_000`), an
-integer one with an optional `-`. The digits themselves are read by the decimal reader
+(`Char.isWhitespace`). A number is read as a nonempty string of decimal digits with `_` digit
+separators, each between two digits (`1_000`); a signed integer allows a leading `-` only on a
+positive magnitude (rejecting malformed `-0`). The digits themselves are read by the decimal reader
 `Nat.ofDecimal?` shared with the OPB front end.
 
 `Cslib.Logic.PL.CNF.toDIMACS` writes a formula, the header giving one more variable than the
@@ -76,9 +76,13 @@ between two digits. The separators are dropped and the digits read by `Nat.ofDec
 def natOfChars? (cs : List Char) : Option ℕ :=
   if isNatChars false cs then Nat.ofDecimal? (cs.filter (· != '_')) else none
 
-/-- An integer: a natural number with an optional `-`. -/
+/-- An integer: a natural number, or `-` followed by a positive natural number (rejecting signed
+zero `-0` so it cannot act as a DIMACS clause terminator). -/
 def intOfChars? : List Char → Option ℤ
-  | '-' :: cs => (natOfChars? cs).map fun n : ℕ => -(n : ℤ)
+  | '-' :: cs =>
+    match natOfChars? cs with
+    | some (n + 1) => some (-((n + 1 : ℕ) : ℤ))
+    | _ => none
   | cs => (natOfChars? cs).map fun n : ℕ => (n : ℤ)
 
 /-! ### Reading -/
@@ -256,11 +260,15 @@ theorem intOfChars?_of_ne {c : Char} {cs : List Char} (h : c ≠ '-') :
 @[simp] theorem intOfChars?_toDecimal (a : ℤ) : intOfChars? a.toDecimal = some a := by
   unfold Int.toDecimal
   split
-  · simp [intOfChars?]
-    omega
+  · rename_i h
+    cases hna : a.natAbs with
+    | zero => omega
+    | succ n =>
+      simp only [intOfChars?, natOfChars?_toDecimal, Option.some.injEq]
+      omega
   · obtain ⟨d, ds, hds, hd⟩ := Nat.exists_toDecimal_eq_cons a.natAbs
     rw [hds, intOfChars?_of_ne (ne_of_isDigit hd (by decide)), ← hds]
-    simp
+    simp only [natOfChars?_toDecimal, Option.map_some, Option.some.injEq]
     omega
 
 /-- **Reading a literal**: the integer of its word names it. -/
@@ -381,6 +389,40 @@ theorem CNF.ofDIMACS_toDIMACS (φ : CNF ℕ) : CNF.ofDIMACS φ.toDIMACS = .ok φ
   simp [header?, readLines_clauses φ fun _ => CNF.lt_dimacsVars, bind, Except.bind, pure,
     Except.pure]
 
+/-! ### Regression checks -/
 
+private example :
+    Dimacs.intOfChars? ['0'] = some 0 ∧
+    Dimacs.intOfChars? ['-', '1'] = some (-1) ∧
+    Dimacs.intOfChars? ['-', '0'] = none ∧
+    Dimacs.intOfChars? ['-', '0', '_', '0'] = none := by
+  decide
+
+private example :
+    CNF.ofDIMACS "p cnf 1 1\n1 0\n-1" =
+      .error "DIMACS: the last clause is not ended by 0" ∧
+    CNF.ofDIMACS "p cnf 1 1\n1 0\n-1\n%\n0\n" =
+      .error "DIMACS: the last clause is not ended by 0" ∧
+    CNF.ofDIMACS "p cnf 1 1\n-0\n" = .error "DIMACS: '-0' is not an integer" ∧
+    CNF.ofDIMACS "p cnf 1 1\n1 -0\n" = .error "DIMACS: '-0' is not an integer" ∧
+    CNF.ofDIMACS "\ncfoo\np cnf 1 2\n1 0\n-1 0\n%\n0\n" =
+      .ok [[(0, true)], [(0, false)]] := by
+  have hsplit : ∀ l : List Char,
+      l.splitOn '\n' = l.foldr (fun c acc =>
+        if c == '\n' then [] :: acc else acc.modifyHead (c :: ·)) [[]] := by
+    intro l
+    rw [List.splitOn_eq_splitOnP]
+    induction l with
+    | nil => exact List.splitOnP_nil
+    | cons c cs ih => rw [List.splitOnP_cons_eq_ite_modifyHead, List.foldr_cons, ih]
+  have heq : ∀ {a b : Except String (CNF ℕ)},
+      (match a, b with
+        | .error e₁, .error e₂ => e₁ == e₂
+        | .ok c₁, .ok c₂ => c₁ == c₂
+        | _, _ => false) = true → a = b := by
+    intro a b h
+    cases a <;> cases b <;> simp_all
+  simp only [CNF.ofDIMACS, String.toList_split_char, hsplit]
+  exact ⟨heq (by decide), heq (by decide), heq (by decide), heq (by decide), heq (by decide)⟩
 
 end Cslib.Logic.PL

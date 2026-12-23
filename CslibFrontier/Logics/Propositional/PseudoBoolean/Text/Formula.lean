@@ -184,27 +184,69 @@ theorem parseOPB_eq_some_of_parseOPBLabelled {s : String} {I : Instance}
 theorem parseOPB_eq_parseOPBWith (s : String) : parseOPB s = parseOPBWith (opbNames s) s := rfl
 
 /-- The clauses of a DIMACS body over the variables `1, …, V`: nonzero integers of magnitude at
-most `V`, each clause ended by `0`. -/
+most `V`, each clause ended by the exact token `"0"`. -/
 @[expose] def dimacsClauses (V : ℕ) : List String → List ℤ → Option (CNF ℕ)
   | [], [] => some []
   | [], _ :: _ => none
   | t :: ts, cur =>
-    match int? t with
-    | none => none
-    | some 0 => (dimacsClauses V ts []).map (Clause.ofDIMACS cur.reverse :: ·)
-    | some i => if i.natAbs ≤ V then dimacsClauses V ts (i :: cur) else none
+    if t == "0" then (dimacsClauses V ts []).map (Clause.ofDIMACS cur.reverse :: ·)
+    else
+      match int? t with
+      | some i => if i ≠ 0 ∧ i.natAbs ≤ V then dimacsClauses V ts (i :: cur) else none
+      | none => none
 
-/-- **A DIMACS CNF formula**: comment lines starting with `c`, the header `p cnf V C`, then
-exactly `C` clauses over the variables `1, …, V`. -/
+/-- The non-empty token lines of a DIMACS text, stopping before the first line whose first token
+starts with `%` (SATLIB end-of-formula marker, covering leading whitespace) and dropping lines
+whose first token starts with `c` (comment lines, covering leading whitespace). Uses `plainTokens`
+so inline `%` in header or clause lines is preserved and rejected rather than stripped as a
+comment. -/
+@[expose] def dimacsTokenLines (s : String) : List (List String) :=
+  (((lines s).map plainTokens).takeWhile fun l => l.head?.all (!startsWithChar '%' ·)).filter
+    fun l => l.head?.any (!startsWithChar 'c' ·)
+
+/-- **A DIMACS CNF formula**: blank lines and comment lines whose first token starts with `c` are
+ignored, a line whose first token starts with `%` ends the formula (as in SATLIB), then the header
+`p cnf V C` and exactly `C` clauses over the variables `1, …, V`. -/
 @[expose] def parseDIMACS (s : String) : Option (CNF ℕ) :=
-  let lines := (lines s).map tokens |>.filter fun l => l.head? != some "c"
-  match lines with
+  match dimacsTokenLines s with
   | ["p", "cnf", V, C] :: body =>
     match nat? V, nat? C with
     | some V, some C =>
       (dimacsClauses V body.flatten []).bind fun φ => if φ.length = C then some φ else none
     | _, _ => none
   | _ => none
+
+/-! ### Regression checks -/
+
+private example :
+    (parseOPB "+1 x1 >= 1;\n% +1 ~x1 >= 1;\n").isNone ∧
+    (parseOPB "+1 x1 >= 1; % tail\n").isNone ∧
+    (parseOPB "* % comment\n+1 x1 >= 1;\n").isSome ∧
+    (parseOPB "+1 x1 >= +0;\n").isSome ∧
+    (parseOPB "+1 x1 >= -0;\n").isSome ∧
+    (parseOPB "min: +0 x1 -0;\n+0 x1 -0 x2 >= -0;\n").isSome := by
+  decide
+
+private example :
+    parseDIMACS "\np cnf 1 2\n1 0\n-1 0\n" = some [[(0, true)], [(0, false)]] ∧
+    parseDIMACS "cfoo\np cnf 1 2\n1 0\n-1 0\n" = some [[(0, true)], [(0, false)]] ∧
+    parseDIMACS "  c indented\np cnf 1 2\n1 0\n-1 0\n  %\n0\n" =
+      some [[(0, true)], [(0, false)]] ∧
+    parseDIMACS "p cnf 1 2\n1 0\n-1 0\n%\n0\n" = some [[(0, true)], [(0, false)]] ∧
+    parseDIMACS "p cnf 1 1\n1 % -1\n0\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 0 % tail\n" = none ∧
+    parseDIMACS "p cnf 1 1\n-0\n" = none ∧
+    parseDIMACS "p cnf 1 1\n+0\n" = none ∧
+    parseDIMACS "p cnf 1 1\n-00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n+00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 -0\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 +0\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 -00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 +00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 00\n" = none ∧
+    parseDIMACS "p cnf 1 1\n1 0\n-1\n" = none := by
+  decide
 
 end Cslib.Logic.PL.VeriPB.Text
 
