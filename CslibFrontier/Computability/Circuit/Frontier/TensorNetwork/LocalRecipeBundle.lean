@@ -31,11 +31,14 @@ built along the constructions of prepared contractions:
 
 The composite order of `Bundle.append` is the order of the upper bundle, its owners are
 numbered lexicographically, and its route is `LocalRecipe.Route.ofOrders`, as in
-`Recipe.Represents.appendOfOrders`.
+`Recipe.Represents.appendOfOrders`. Appending adds the leaves and nodes of the lower data once
+for each owner of the upper bundle.
 
 ## Main definitions
 
 * `Recipe.LocalData`, `Recipe.LocalData.recipe`: local data and its recipe.
+* `Recipe.LocalData.leafCount`, `Recipe.LocalData.nodeCount`: the numbers of leaves and of nodes
+  of local data.
 * `Recipe.Bundle`: local data whose recipe represents a prepared contraction.
 * `Recipe.Bundle.identity`, `Recipe.Bundle.rekey`, `Recipe.Bundle.append`,
   `Recipe.Bundle.ofHEq`: bundles along the constructions of prepared contractions.
@@ -87,6 +90,48 @@ theorem LocalData.recipes_eq_map (l : List LocalData) : LocalData.recipes l = l.
 theorem lowerAt_recipes_ofFn {m : ℕ} (f : Fin m → LocalData) (i : Fin m) :
     lowerAt (LocalData.recipes (List.ofFn f)) i = (f i).recipe := by
   simp [lowerAt, LocalData.recipes_eq_map, List.getD_eq_getElem?_getD]
+
+mutual
+
+/-- The number of leaves of local data: its shrinking, refresh and identity stages. -/
+def LocalData.leafCount : LocalData → ℕ
+  | .shrink _ => 1
+  | .refresh _ => 1
+  | .identity _ _ => 1
+  | .rekey data _ => data.leafCount
+  | .append upper lower _ => LocalData.leafCountList lower + upper.leafCount
+
+/-- The total number of leaves of a list of local data. -/
+def LocalData.leafCountList : List LocalData → ℕ
+  | [] => 0
+  | data :: rest => data.leafCount + LocalData.leafCountList rest
+
+end
+
+mutual
+
+/-- The number of nodes of local data, counting each leaf, `rekey` and `append` once. -/
+def LocalData.nodeCount : LocalData → ℕ
+  | .shrink _ => 1
+  | .refresh _ => 1
+  | .identity _ _ => 1
+  | .rekey data _ => data.nodeCount + 1
+  | .append upper lower _ => LocalData.nodeCountList lower + upper.nodeCount + 1
+
+/-- The total number of nodes of a list of local data. -/
+def LocalData.nodeCountList : List LocalData → ℕ
+  | [] => 0
+  | data :: rest => data.nodeCount + LocalData.nodeCountList rest
+
+end
+
+private theorem LocalData.leafCountList_eq_sum (l : List LocalData) :
+    LocalData.leafCountList l = (l.map leafCount).sum := by
+  induction l <;> simp [LocalData.leafCountList, *]
+
+private theorem LocalData.nodeCountList_eq_sum (l : List LocalData) :
+    LocalData.nodeCountList l = (l.map nodeCount).sum := by
+  induction l <;> simp [LocalData.nodeCountList, *]
 
 /-- Local data with orders for which its recipe represents a prepared contraction at a
 position. -/
@@ -256,6 +301,37 @@ noncomputable def Bundle.append :
     (orderA := Bundle.lowerOrder bank ub lb) (ownersA := Bundle.lowerOwners bank ub lb) bank
     ub.rep fun mid => (lb mid).rep.congr (Bundle.lowerAt_lowers bank ub lb mid).symm
       (fun _ => rfl) (fun _ => rfl)
+
+/-- If the upper bundle has at most `n` owners and `ul` leaves, and each lower bundle at most
+`ll` leaves, the appended bundle has at most `n * ll + ul` leaves. -/
+theorem Bundle.leafCount_append_le {n ul ll : ℕ} (hn : ub.data.recipe.oldOut.length ≤ n)
+    (hu : ub.data.leafCount ≤ ul) (hl : ∀ mid, (lb mid).data.leafCount ≤ ll) :
+    (Bundle.append bank ub lb).data.leafCount ≤ n * ll + ul := by
+  simp only [Bundle.append, Bundle.lowers, LocalData.leafCount, LocalData.leafCountList_eq_sum,
+    List.map_ofFn, List.sum_ofFn, Function.comp_apply]
+  refine Nat.add_le_add ((Finset.sum_le_card_nsmul _ _ ll fun i _ => hl _).trans ?_) hu
+  simpa using Nat.mul_le_mul_right ll hn
+
+/-- If the upper bundle has at most `n` owners and `uo` nodes, and each lower bundle at most
+`lo` nodes, the appended bundle has at most `n * lo + uo + 1` nodes, counting the `append`
+node. -/
+theorem Bundle.nodeCount_append_le {n uo lo : ℕ} (hn : ub.data.recipe.oldOut.length ≤ n)
+    (hu : ub.data.nodeCount ≤ uo) (hl : ∀ mid, (lb mid).data.nodeCount ≤ lo) :
+    (Bundle.append bank ub lb).data.nodeCount ≤ n * lo + uo + 1 := by
+  simp only [Bundle.append, Bundle.lowers, LocalData.nodeCount, LocalData.nodeCountList_eq_sum,
+    List.map_ofFn, List.sum_ofFn, Function.comp_apply]
+  refine Nat.add_le_add_right (Nat.add_le_add
+    ((Finset.sum_le_card_nsmul _ _ lo fun i _ => hl _).trans ?_) hu) 1
+  simpa using Nat.mul_le_mul_right lo hn
+
+/-- The lower stages of an appended bundle have at most `n * m` owners in total, when the upper
+bundle has at most `n` owners and each lower bundle at most `m`. -/
+theorem Bundle.sum_lowerCounts_le {n m : ℕ} (hn : ub.data.recipe.oldOut.length ≤ n)
+    (hm : ∀ mid, (lb mid).data.recipe.oldOut.length ≤ m) :
+    ∑ i, Bundle.lowerCounts bank ub lb i ≤ n * m := by
+  refine (Finset.sum_le_card_nsmul _ _ m fun i _ =>
+    (Bundle.lowerCounts_eq bank ub lb i).trans_le (hm _)).trans ?_
+  simpa using Nat.mul_le_mul_right m hn
 
 end Append
 
