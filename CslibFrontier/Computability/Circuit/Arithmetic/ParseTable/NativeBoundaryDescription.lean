@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryInput
 public import CslibFrontier.Computability.WordRAM.DescriptionAppend
-public import CslibFrontier.Computability.WordRAM.Trace.InstructionFetch
+public import CslibFrontier.Computability.WordRAM.Trace.ProgramTapeWords
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -39,7 +39,7 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.NativeBoundary
 open Cslib.ForMathlib.FiniteField.Laurent
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler CartierRow
-open Cslib.WordRAM.DescriptionCopy.Append
+open Cslib.WordRAM.DescriptionCopy.Append Butterfly.Chronological.Fetch
 
 /-- The fixed native program, its addressed advice, and the remaining fixed data.
 The latter includes parameters and the distinguished boundary index. -/
@@ -51,14 +51,6 @@ structure Stored (r w : ℕ) where
   /-- Other data that do not change with the variable index. -/
   fixed : List ℕ
 
-/-- One of the four native instruction fields in memory order. -/
-def fieldWord (f : Uniform.Record) (j : Fin 4) : ℕ := ![f.opcode, f.first, f.second, f.third] j
-
-/-- The raw instruction words have exactly the compiler's opcode and operand format. -/
-def Stored.programWords {r w : ℕ} (D : Stored r w) : List ℕ :=
-  List.ofFn fun a : Fin (4 * D.program.length) =>
-    fieldWord (fields D.program[a.val / 4]?) ⟨a.val % 4, Nat.mod_lt _ (by decide)⟩
-
 /-- Address-value advice records use the same order as the public trace advice. -/
 def Stored.adviceWords {r w : ℕ} (D : Stored r w) : List ℕ :=
   List.ofFn fun a : Fin (2 * D.advice.length) =>
@@ -68,7 +60,7 @@ def Stored.adviceWords {r w : ℕ} (D : Stored r w) : List ℕ :=
 /-- The lengths precede the instruction, advice and fixed-data regions. -/
 def Stored.serialize {r w : ℕ} (D : Stored r w) : List ℕ :=
   [D.program.length, D.advice.length, D.fixed.length] ++
-    (D.programWords ++ (D.adviceWords ++ D.fixed))
+    (ProgramTape.words D.program ++ (D.adviceWords ++ D.fixed))
 
 /-- Serialization places the fixed data immediately after the lengths, program and advice. -/
 theorem Stored.serialize_split {r w : ℕ} (D : Stored r w) :
@@ -76,7 +68,8 @@ theorem Stored.serialize_split {r w : ℕ} (D : Stored r w) :
       D.serialize = front ++ D.fixed := by
   rw [Stored.serialize, ← List.append_assoc, ← List.append_assoc]
   refine ⟨_, ?_, rfl⟩
-  simp only [List.length_append, Stored.programWords, Stored.adviceWords, List.length_ofFn]
+  simp only [List.length_append, ProgramTape.words_length, Stored.adviceWords,
+    List.length_ofFn]
   rfl
 
 /-- Number of fixed words, including the three length headers. -/
