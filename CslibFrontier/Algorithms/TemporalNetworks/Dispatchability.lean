@@ -324,19 +324,21 @@ variable [AddCommGroup G] [LinearOrder G]
 /-! ### Shortest distances -/
 
 /-- `d` holds the shortest distances of `D`, with `0` on the diagonal. -/
-private structure IsDist (D d : V → V → WithTop G) : Prop where
+structure IsDist (D d : V → V → WithTop G) : Prop where
   self : ∀ i, d i i = 0
   le : ∀ i j, d i j ≤ D i j
   tri : ∀ i j k, d i j ≤ d i k + d k j
   walk : ∀ i j (w : G), d i j = w → ∃ p, (distanceGraph D).IsWalk (fun _ => True) i j p ∧
     (distanceGraph D).walkWeight p = w
 
-private theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
+/-- No walk is shorter than the distance. -/
+theorem IsDist.le_walkWeight [IsOrderedAddMonoid G] {D d : V → V → WithTop G}
     (hd : IsDist D d) {x y : V} {p} (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
     d x y ≤ ((distanceGraph D).walkWeight p : G) :=
   le_walkWeight_of_triangle hd.self hd.le hd.tri h
 
-private theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
+/-- A network with a schedule has shortest distances. -/
+theorem exists_isDist [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G}
     {s : V → G} (hs : ∀ i j, (s j : WithTop G) ≤ s i + D i j) : ∃ d, IsDist D d := by
   classical
   have := Fintype.ofFinite V
