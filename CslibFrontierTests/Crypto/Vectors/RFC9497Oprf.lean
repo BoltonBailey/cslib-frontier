@@ -19,7 +19,7 @@ conformance suite exercising the canonical definitions in `Cslib.Crypto.P256`,
 `Cslib.Crypto.Protocols.OPRF.RFC9497.BatchedDLEQ`, and `Cslib.Crypto.Protocols.OPRF.RFC9497`:
 
 1. **Official RFC 9497 Appendix A.3.1–A.3.3 (`OPRF`/`VOPRF`/`POPRF(P-256, SHA-256)`)
-   [DavidsonFazHernandezSullivanWood2023] (locators not verified):**
+   [DavidsonFazHernandezSullivanWood2023]:**
    * Appendix A.3.1 (Mode `0x00` OPRF): `DeriveKeyPair` (`skSm`), `HashToGroup`, `blind`,
      `blindEvaluate`, `finalize`, and `evaluate` on Test Vector 1 (`input = [0x00]`).
    * Appendix A.3.2 (Mode `0x01` VOPRF): `DeriveKeyPair` (`skSm`, compressed `pkSm`), `blind`,
@@ -463,7 +463,7 @@ private theorem verify_false_of_chal {mode : Byte} {pk C D : P256Torsion} {c s c
       ⟨(c : ZMod p256N), (s : ZMod p256N)⟩ = false := by
   rw [Bool.eq_false_iff, ne_eq, verifyProof_eq_true_iff]; dsimp only [reconstructCommitment]
   rw [show (sStmt pk C D).pk = pk from rfl, hc]; exact zmod_ne_of_mod_ne hne
-/-! ### Shared RFC 9497 Appendix A.3 (locator not verified) inputs -/
+/-! ### Shared RFC 9497 Appendix A.3 inputs -/
 private def a3Seed : List Byte := List.replicate 32 (0xa3 : Byte)
 private def a3KeyInfo : List Byte := asciiBytes "test key"
 private def a3Input1 : List Byte := [0x00]
@@ -488,16 +488,16 @@ private theorem toRaw_blind1 (P : P256Torsion) :
 private theorem unblind_smul (k : ZMod p256N) (P : P256Torsion) :
     a3Blind1Unit⁻¹ • (k • (a3Blind1Unit • P)) = k • P := by
   rw [Units.smul_def a3Blind1Unit, smul_comm k, ← Units.smul_def a3Blind1Unit, inv_smul_smul]
-/-! ### RFC 9497 Appendix A.3.1 (locator not verified): Mode `0x00` OPRF -/
+/-! ### RFC 9497 Appendix A.3.1: Mode `0x00` OPRF -/
 private def oprfSkNat : ℕ := 0x159749d750713afe245d2d39ccfaae8381c53ce92d098a9375ee70739c7ac0bf
-/-- Official RFC 9497 Appendix A.3.1 [DavidsonFazHernandezSullivanWood2023] (locator not verified):
+/-- Official RFC 9497 Appendix A.3.1 [DavidsonFazHernandezSullivanWood2023]:
 `DeriveKeyPair` for Mode `0x00` `OPRF(P-256, SHA-256)`. -/
 theorem rfc9497_a31_deriveKeyPair :
     hashToScalarP256 (Wire.dst .deriveKeyPair Wire.modeOPRF Wire.p256Sha256.suiteIDBytes)
       ((Wire.deriveKeyPairInput a3Seed a3KeyInfo 0x00).getD []) = (oprfSkNat : ZMod p256N) :=
   hashToScalarP256_eq (by decide +kernel)
-/-- Official RFC 9497 Appendix A.3.1.1 [DavidsonFazHernandezSullivanWood2023] (locator not
-verified): Mode `0x00` OPRF Test Vector 1 (`blind`, `blindEvaluate`, `finalize`, `evaluate`). -/
+/-- Official RFC 9497 Appendix A.3.1.1 [DavidsonFazHernandezSullivanWood2023]:
+Mode `0x00` OPRF Test Vector 1 (`blind`, `blindEvaluate`, `finalize`, `evaluate`). -/
 theorem rfc9497_a31_tv1_oprf :
     let H1 := h1Torsion Wire.modeOPRF; let sk : ZMod p256N := (oprfSkNat : ZMod p256N)
     let bl := a3Blind1Unit • H1 a3Input1; let ev := sk • bl
@@ -534,7 +534,7 @@ theorem rfc9497_a31_tv1_oprf :
     by rw [encodeCompressed_eq_encOpt, hEv]; decide +kernel,
     by simp only [finalize, ite_eq_right (torsion_ne_zero (by rw [hEv]; rfl)), unblind_smul, hOut],
     by simp only [evaluate, ite_eq_right hPne, hOut]⟩
-/-! ### RFC 9497 Appendix A.3.2 (locator not verified): Mode `0x01` VOPRF -/
+/-! ### RFC 9497 Appendix A.3.2: Mode `0x01` VOPRF -/
 private def voprfSkNat : ℕ := 0xca5d94c8807817669a51b196c34c1b7f8442fde4334a7121ae4736364312fca6
 private def voprfHashes : DLEQHashes p256N P256Torsion :=
   p256DLEQHashes (fun x => encodeCompressed x.val) Wire.modeVOPRF
@@ -584,7 +584,7 @@ private theorem vFinalize_none {ev : P256Torsion} {p : BatchedProof p256N}
     voprfFinalize torsionG voprfHashes h2Oprf vPk a3Input1 a3Blind1Unit vBl ⟨ev, p⟩ = none := by
   simp only [voprfFinalize, ite_eq_right (not_or3 (by rw [vBl_toRaw]; rfl)
     (by rw [toRaw_vPk (g := torsionG) rfl]; rfl) hEv), hver, Bool.false_eq_true, ↓reduceIte]
-/-- Official RFC 9497 Appendix A.3.2 [DavidsonFazHernandezSullivanWood2023] (locator not verified):
+/-- Official RFC 9497 Appendix A.3.2 [DavidsonFazHernandezSullivanWood2023]:
 `DeriveKeyPair` for Mode `0x01` `VOPRF(P-256, SHA-256)` (`skSm` and compressed `pkSm`). -/
 theorem rfc9497_a32_deriveKeyPair :
     hashToScalarP256 (Wire.dst .deriveKeyPair Wire.modeVOPRF Wire.p256Sha256.suiteIDBytes)
@@ -593,8 +593,8 @@ theorem rfc9497_a32_deriveKeyPair :
       hexBytes "03e17e70604bcabe198882c0a1f27a92441e774224ed9c702e51dd17038b102462" :=
   ⟨hashToScalarP256_eq (by decide +kernel),
    by rw [encodeCompressed_eq_encOpt, toRaw_vPk (g := torsionG) rfl]; decide +kernel⟩
-/-- Official RFC 9497 Appendix A.3.2.1 [DavidsonFazHernandezSullivanWood2023] (locator not
-verified): Mode `0x01` VOPRF Test Vector 1 (`blind`, `voprfBlindEvaluate`, 64-byte DLEQ `proof`,
+/-- Official RFC 9497 Appendix A.3.2.1 [DavidsonFazHernandezSullivanWood2023]:
+Mode `0x01` VOPRF Test Vector 1 (`blind`, `voprfBlindEvaluate`, 64-byte DLEQ `proof`,
 `verifyProof`, and `voprfFinalize`). -/
 theorem rfc9497_a32_tv1_voprf :
     let H1 := h1Torsion Wire.modeVOPRF; let sk : ZMod p256N := (voprfSkNat : ZMod p256N)
@@ -635,7 +635,7 @@ theorem rfc9497_a32_tv1_voprf :
     (by rw [hPk]; rfl) (by rw [vEv_toRaw]; rfl)), ite_eq_left hVer, ite_eq_right hEvNe,
     unblind_smul, h2Oprf, encodeCompressed_eq_encOpt]
   rw [toRaw_sub_smul (by decide), vP1_toRaw.left]; decide +kernel
-/-- Spec-derived tamper rejections on RFC 9497 Appendix A.3.2.1 (locator not verified): 1-bit LSB
+/-- Spec-derived tamper rejections on RFC 9497 Appendix A.3.2.1: 1-bit LSB
 flips in proof `c` and `s` (both even in TV 1) and negated `evaluatedElement` (`-ev`) are each
 rejected by `verifyProof` (`false`) and `voprfFinalize` (`none`). -/
 theorem rfc9497_a32_tv1_tamper_rejections :
@@ -687,7 +687,7 @@ theorem rfc9497_a32_tv1_tamper_rejections :
   have hEvS : (P256.toRaw vEv.val).isSome = true := by rw [vEv_toRaw]; rfl
   exact ⟨hFlipC, vFinalize_none hEvS hFlipC, hFlipS, vFinalize_none hEvS hFlipS,
     hBad, vFinalize_none (by rw [hNegEv]; rfl) hBad⟩
-/-! ### RFC 9497 Appendix A.3.3 (locator not verified): Mode `0x02` POPRF -/
+/-! ### RFC 9497 Appendix A.3.3: Mode `0x02` POPRF -/
 private def poprfSkNat : ℕ := 0x6ad2173efa689ef2c27772566ad7ff6e2d59b3b196f00219451fb2c89ee4dae2
 private def poprfInfo : List Byte := asciiBytes "test info"
 private def poprfWrongInfo : List Byte := asciiBytes "test infp"
@@ -729,8 +729,10 @@ private theorem pBl_toRaw : P256.toRaw pBl.val = some pRawBl := by
   rw [toRaw_blind1, pP2_toRaw.left]; decide +kernel
 private theorem pEv_toRaw : P256.toRaw pEv.val = some pRawEv := by
   rw [pEv, pTk_inv_eq, toRaw_sub_smul (by decide), pBl_toRaw]; decide +kernel
-/-- Official RFC 9497 Appendix A.3.3 [DavidsonFazHernandezSullivanWood2023] (locator not verified):
-`DeriveKeyPair`, `tweakedKey`, and `tweakedPublicKey` verification (`Wire.framedInfo "test info"`
+/-- Official RFC 9497 Appendix A.3.3 [DavidsonFazHernandezSullivanWood2023]:
+`DeriveKeyPair`, `tweakedKey`, and `tweakedPublicKey` verification (Appendix A.3.3 prints `skSm`
+and `pkSm` for `DeriveKeyPair`, `Info = "test info"` appears in Appendix A.3.3.1,
+`tweakedKey`/`tweakedPublicKey` are spec-derived intermediates, and `Wire.framedInfo "test info"`
 is already verified in `CslibFrontierTests.Crypto.Vectors.ProtocolsAndWire`). -/
 theorem rfc9497_a33_deriveKeyPair_and_tweak :
     hashToScalarP256 (Wire.dst .deriveKeyPair Wire.modePOPRF Wire.p256Sha256.suiteIDBytes)
@@ -747,8 +749,8 @@ theorem rfc9497_a33_deriveKeyPair_and_tweak :
       change encOpt (jacSmul (P256.toRaw P256.G) _) = _; rw [P256.toRaw_G]; decide +kernel,
    pTk_eq,
    by rw [tweakedPublicKey_smul_eq, encodeCompressed_eq_encOpt, pTpk_toRaw]; decide +kernel⟩
-/-- Official RFC 9497 Appendix A.3.3.1 [DavidsonFazHernandezSullivanWood2023] (locator not
-verified): Mode `0x02` POPRF Test Vector 1 (`blind`, `poprfBlindEvaluate`, swapped-role 64-byte
+/-- Official RFC 9497 Appendix A.3.3.1 [DavidsonFazHernandezSullivanWood2023]:
+Mode `0x02` POPRF Test Vector 1 (`blind`, `poprfBlindEvaluate`, swapped-role 64-byte
 DLEQ `proof`, and `poprfFinalize`). -/
 theorem rfc9497_a33_tv1_poprf :
     let H1 := h1Torsion Wire.modePOPRF; let sk : ZMod p256N := (poprfSkNat : ZMod p256N)
@@ -789,7 +791,7 @@ theorem rfc9497_a33_tv1_poprf :
       (by rw [pEv_toRaw]; rfl)), ite_eq_left hVer, unblind_smul]
   simp only [h2Poprf, encodeCompressed_eq_encOpt, Option.some.injEq]
   rw [pTk_inv_eq, toRaw_sub_smul (by decide), pP2_toRaw.left]; decide +kernel
-/-- Spec-derived wrong-`info` rejection on RFC 9497 Appendix A.3.3.1 (locator not verified):
+/-- Spec-derived wrong-`info` rejection on RFC 9497 Appendix A.3.3.1:
 finalizing under `poprfWrongInfo` (`"test infp"`, differing in the final byte from `"test info"`)
 fails DLEQ verification and returns `none`. -/
 theorem rfc9497_a33_tv1_wrong_info_rejection :
@@ -824,7 +826,7 @@ theorem rfc9497_a33_tv1_wrong_info_rejection :
 private def p256SubgroupVoprfHashes : DLEQHashes p256N P256Subgroup :=
   p256DLEQHashes (fun x => encodeCompressed x.val) Wire.modeVOPRF
 /-- Spec-derived concrete `BatchedDLEQ.generateProof` and `verifyProof` witness directly on
-`P256Subgroup` using the RFC 9497 Appendix A.3.2 (locator not verified) key pair
+`P256Subgroup` using the RFC 9497 Appendix A.3.2 key pair
 `(voprfSkNat, pkSm)` and `C = 2 • subgroupGenerator`. -/
 theorem rfc9497_p256Subgroup_batchedDLEQ :
     let g := subgroupGenerator; let sk : ZMod p256N := (voprfSkNat : ZMod p256N)

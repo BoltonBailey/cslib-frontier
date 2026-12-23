@@ -20,7 +20,7 @@ import CslibFrontier.Tactic.UniformRelabel
 
 This module formalizes the batched Chaum–Pedersen discrete-logarithm equality (`DLEQ`) proof
 system used by RFC 9497 `VOPRF` (`mode = 0x01`) and `POPRF` (`mode = 0x02`)
-([DavidsonFazHernandezSullivanWood2023], locator not verified) over an additive `ZMod q`-module
+([DavidsonFazHernandezSullivanWood2023], Section 2.2) over an additive `ZMod q`-module
 `G` with base generator `g : G`.
 
 Given a public key `pk` and equal-length lists `Cs = [C_0, ..., C_{m-1}]` and
@@ -44,9 +44,12 @@ directly to `BatchVerify.eval_batchCheckAdd_le_inv_q` and `BatchVerify.eval_batc
 ## Scope
 
 This module models group arithmetic, hash-derived weights/challenges as explicit functions, and
-exact finite-`PMF` laws over uniform weights, nonces, and challenges. Random-oracle programming,
-Fiat–Shamir forking reductions, and strict-PPT word-level realizations are out of scope here and
-tracked under `#17987` (Milestones 3–5).
+exact finite-`PMF` laws over uniform weights, nonces, and challenges. Note that `BatchedStatement`
+currently permits empty element lists (`Cs = Ds = []`), whereas RFC 9497 Sections 2.2.1–2.2.2
+require non-empty element lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated
+follow-up with `Protocol.lean` and `WordPPT.lean` (tracked under `#17987` and `#21329`).
+Random-oracle programming, Fiat–Shamir forking reductions, and strict-PPT word-level realizations
+are out of scope here and tracked under `#17987` (Milestones 3–5).
 
 ## Main definitions
 
@@ -90,8 +93,8 @@ tracked under `#17987` (Milestones 3–5).
 ## References
 
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497][DavidsonFazHernandezSullivanWood2023]
-  (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497][DavidsonFazHernandezSullivanWood2023],
+  Sections 2.2.1–2.2.2.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 19.5.2 (Chaum–Pedersen Sigma protocol).
 -/
@@ -167,7 +170,7 @@ convention `s = r - c * sk`, where verification reconstructs `t2 = s • g + c �
 
 /-- Hash functions used by RFC 9497's batched Chaum–Pedersen DLEQ proof: per-index weight
 derivation for `ComputeComposites` and challenge derivation for `GenerateProof`/`VerifyProof`
-([DavidsonFazHernandezSullivanWood2023], locator not verified). -/
+([DavidsonFazHernandezSullivanWood2023], Sections 2.2.1–2.2.2). -/
 structure DLEQHashes (q : ℕ) (G : Type) where
   /-- Per-index composite weight `(pk, i, C_i, D_i) ↦ d_i` modeling RFC 9497's
   `ComputeComposites` scalar derivation. -/
@@ -203,7 +206,7 @@ theorem BatchedStatement.valid_singleton_iff (g : G) (sk : ZMod q) (pk C D : G) 
 
 /-- Combine a `BatchedStatement` into its composite pair `(M, Z)` using weights `d`:
 `M = ∑ i, d i • C_i` and `Z = ∑ i, d i • D_i` (modeling RFC 9497 `ComputeComposites`,
-[DavidsonFazHernandezSullivanWood2023], locator not verified). -/
+[DavidsonFazHernandezSullivanWood2023], Section 2.2.2). -/
 @[expose] def computeComposites (stmt : BatchedStatement G)
     (d : Fin stmt.Cs.length → ZMod q) : CompositePair G where
   M := ∑ i : Fin stmt.Cs.length, d i • stmt.Cs[i]
@@ -228,7 +231,10 @@ theorem computeComposites_Z_eq_smul_M {stmt : BatchedStatement G} {sk : ZMod q}
 
 /-- Generate a batched Chaum–Pedersen DLEQ proof for `stmt` with weights `d`, secret key `sk`, and
 commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
-([DavidsonFazHernandezSullivanWood2023], locator not verified). -/
+([DavidsonFazHernandezSullivanWood2023], Section 2.2.1). Note that `BatchedStatement` currently
+permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.1 requires non-empty element
+lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated follow-up with
+`Protocol.lean` and `WordPPT.lean` (`#17987`, `#21329`). -/
 @[expose] def generateProof (g : G) (H_chal : G → G → G → G → G → ZMod q)
     (stmt : BatchedStatement G) (d : Fin stmt.Cs.length → ZMod q) (sk r : ZMod q) :
     BatchedProof q :=
@@ -238,7 +244,10 @@ commitment nonce `r`, using RFC 9497's sign convention `s = r - c * sk`
 
 /-- Verify a batched Chaum–Pedersen DLEQ proof against `stmt` and weights `d` under RFC 9497's
 sign convention (`t2 = s • g + c • pk`, `t3 = s • M + c • Z`, checking
-`c = H_chal pk M Z t2 t3`; [DavidsonFazHernandezSullivanWood2023], locator not verified). -/
+`c = H_chal pk M Z t2 t3`; [DavidsonFazHernandezSullivanWood2023], Section 2.2.2). Note that
+`BatchedStatement` currently permits empty lists (`Cs = Ds = []`), whereas RFC 9497 Section 2.2.2
+requires non-empty element lists (`m ≥ 1`); enforcing non-emptiness is deferred to a coordinated
+follow-up with `Protocol.lean` and `WordPPT.lean` (`#17987`, `#21329`). -/
 @[expose] def verifyProof (g : G) (H_chal : G → G → G → G → G → ZMod q)
     (stmt : BatchedStatement G) (d : Fin stmt.Cs.length → ZMod q) (proof : BatchedProof q) :
     Bool :=
