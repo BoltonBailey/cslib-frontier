@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
-import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -34,7 +33,7 @@ bound, the extractor instead samples challenges with fair coins and pays for the
 * **Conditional Rule-2 PoK transfer step**:
   `succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within` transfers a
   `Game.SuccWithin` bound `ε_ext` on `knowledgeExtractor` (over statement distribution `μ`,
-  fair-coin challenge sampler `schnorrSampleChallenge`, extractor word map `schnorrExtractWord`,
+  fair-coin challenge sampler `familySampleExp`, extractor word map `schnorrExtractWord`,
   and separate extractor resource predicate `(WithinExt, mapRes)`) to
   `1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n (mapRes n r))` in `acceptanceGame`
   (`#4088`, `#5285`, `#5293`).
@@ -140,7 +139,7 @@ theorem succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition {Resource
 /-- Conditional Rule-2 PoK algebraic transfer step (not a standalone cited headline; tracked in
 `#4088`, `#5285`, `#5293`; see `policy/statements.md`, "Faithful headlines"): over a statement
 distribution `μ n : PMF (F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n))`, using the fair-coin
-challenge sampler `F.schnorrSampleChallenge` (`1 / 2 ^ n`-close to uniform) and extractor
+challenge sampler `fun i => F.familySampleExp i.1 i.2` (`1 / 2 ^ n`-close to uniform) and extractor
 `F.schnorrExtractWord`, a `Game.SuccWithin` bound `ε_ext n (mapRes n r)` on `knowledgeExtractor`
 under `(WithinExt, mapRes)` yields average acceptance probability at most
 `1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n (mapRes n r))` in `acceptanceGame` for
@@ -155,7 +154,7 @@ theorem succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within
     {ε_ext : ℕ → ExtResource → ℝ≥0}
     (hmap : ∀ n r A, WithinAcc n r A →
       WithinExt n (mapRes n r)
-        (knowledgeExtractor F.chaumPedersenEncoding F.schnorrSampleChallenge
+        (knowledgeExtractor F.chaumPedersenEncoding (fun i => F.familySampleExp i.1 i.2)
           F.schnorrExtractWord A))
     (hext : Game.SuccWithin
       (fun E n => (μ n).bind fun y =>
@@ -176,9 +175,9 @@ theorem succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within
       (encW := fun i => F.encScalar i.2)
       F.efficientSpecialSoundness_chaumPedersenProb.specialSoundness
       F.extractorRealizedBy_chaumPedersen
-      F.schnorrSampleChallenge (idx := fun n => (n, d n)) μ
+      (fun i => F.familySampleExp i.1 i.2) (idx := fun n => (n, d n)) μ
       (mapRes := mapRes) (δ := fun n _ => (1 / 2 : ℝ≥0) ^ n)
-      (fun n _ => by simpa [one_div_pow] using F.closeTo_schnorrSampleChallenge (n, d n))
+      (fun n _ => by simpa [one_div_pow] using F.closeTo_uniform_familySampleExp n (d n))
       hmap hext
 
 end ConcreteSoundness

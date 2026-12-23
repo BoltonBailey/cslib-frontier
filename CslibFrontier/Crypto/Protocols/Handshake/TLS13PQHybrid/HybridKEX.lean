@@ -246,7 +246,7 @@ exponent sampler `sampleExp`. -/
   let tFin_S : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV_S, sig⟩
   let hs := S.extractHybrid S.derivedEarly enc.2 (y • ch'.tradShare)
   let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let fin := S.mac fk (S.finHash tFin_S)
   let (flightC, _) ← ProbOracleComp.sample
     (M.phase2 st₁ ⟨sh, S.serverEE, S.serverCert, sig, fin⟩)
@@ -344,7 +344,7 @@ into `(CH.pqPK, SH.pqCT, ssPQ)` while sampling classical DH scalars locally via 
   let thHs := S.hsHash ⟨rC, chal.pk, X⟩ ⟨rS, chal.ct, Y⟩
   let sHTS := S.expand hs .sHsTraffic thHs
   hybridRunMatchedStage S M cont pk sk rC rS chal.pk chal.ct X Y
-    (S.expand sHTS .finished S.emptyHash) (S.expand hs .derived S.emptyHash)
+    (S.deriveFinishedKey sHTS) (S.expand hs .derived S.emptyHash)
 
 /-- **PQ-leg Left-Slot Dual-PRF reduction (`hybridToDualPRFLeft`)**: queries the left-keyed
 `extractHybrid derivedEarly` oracle once at `ssTrad = (x * y) • S.g` while sampling `pqKEM`
@@ -366,7 +366,7 @@ public parameters locally. -/
   let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
   let sHTS := S.expand hs .sHsTraffic thHs
   ProbOracleComp.sample (hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 X Y
-    (S.expand sHTS .finished S.emptyHash) (S.expand hs .derived S.emptyHash))
+    (S.deriveFinishedKey sHTS) (S.expand hs .derived S.emptyHash))
 
 /-- **Classical-leg DDH reduction (`hybridToDDH`)**: embeds `(X, Y, Z)` into classical shares and
 DH secret while running `S.pqKEM.keyGen` and `S.pqKEM.encaps` locally. -/
@@ -383,7 +383,7 @@ DH secret while running `S.pqKEM.keyGen` and `S.pqKEM.encaps` locally. -/
   let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
   let sHTS := S.expand hs .sHsTraffic thHs
   hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 X Y
-    (S.expand sHTS .finished S.emptyHash) (S.expand hs .derived S.emptyHash)
+    (S.deriveFinishedKey sHTS) (S.expand hs .derived S.emptyHash)
 
 /-- **Classical-leg Right-Slot Dual-PRF reduction (`hybridToDualPRFRight`)**: queries the
 right-keyed `Function.swap (extractHybrid derivedEarly)` oracle once at `ssPQ = enc.2` while
@@ -405,7 +405,7 @@ sampling `x, y ← sampleExp`. -/
   let thHs := S.hsHash ⟨rC, pqKeys.1, X⟩ ⟨rS, enc.1, Y⟩
   let sHTS := S.expand hs .sHsTraffic thHs
   ProbOracleComp.sample (hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 X Y
-    (S.expand sHTS .finished S.emptyHash) (S.expand hs .derived S.emptyHash))
+    (S.deriveFinishedKey sHTS) (S.expand hs .derived S.emptyHash))
 
 /-- **HKDF-Expand (`handshakeSecret` stage) PRF reduction**: queries `expand` on the two distinct
 labels `(.sHsTraffic, thHs)` and `(.derived, emptyHash)`. -/
@@ -426,7 +426,7 @@ labels `(.sHsTraffic, thHs)` and `(.derived, emptyHash)`. -/
   let sHTS ← ProbOracleComp.query (TLS13Label.sHsTraffic, thHs)
   let dHS ← ProbOracleComp.query (TLS13Label.derived, S.emptyHash)
   ProbOracleComp.sample (hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 X Y
-    (S.expand sHTS .finished S.emptyHash) dHS)
+    (S.deriveFinishedKey sHTS) dHS)
 
 /-- **HKDF-Extract (`masterSecret` stage) KDF reduction** for hybrid Forward Secrecy. -/
 -- negative-witness: exempt (explicit KDF reduction adversary, not a security game)
@@ -451,7 +451,7 @@ labels `(.sHsTraffic, thHs)` and `(.derived, emptyHash)`. -/
       else
         A.phase3 inp.state inp.sk none)
     pk sk rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
-    (S.expand sHTS .finished S.emptyHash) S.earlySecret
+    (S.deriveFinishedKey sHTS) S.earlySecret
 
 /-- **HKDF-Expand (`masterSecret` stage) PRF reduction** for hybrid Forward Secrecy. -/
 @[expose] noncomputable def hybridFSToApExpandPRF (sampleExp : ProbComp (ZMod q))
@@ -465,7 +465,7 @@ labels `(.sHsTraffic, thHs)` and `(.derived, emptyHash)`. -/
   let rC ← ProbOracleComp.sample ($ᵗ R)
   let rS ← ProbOracleComp.sample ($ᵗ R)
   let sHTS ← ProbOracleComp.sample ($ᵗ K)
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   match ← ProbOracleComp.sample (hybridRunMatchedInput S A.toHybridMitm pk sk rC rS
       pqKeys.1 enc.1 (x • S.g) (y • S.g) fk S.earlySecret) with
   | none => return false
@@ -606,7 +606,7 @@ private noncomputable def hybridUniformHsStage (sampleExp : ProbComp (ZMod q))
   let sHTS ← $ᵗ K
   let dHS ← $ᵗ K
   hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
-    (S.expand sHTS .finished S.emptyHash) dHS
+    (S.deriveFinishedKey sHTS) dHS
 
 omit [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K] [Nonempty K]
   [DecidableEq K] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G]
@@ -674,7 +674,7 @@ private theorem eval_hybridUniformHsStage_drop_dHS (sampleExp : ProbComp (ZMod q
         let rS ← $ᵗ R
         let sHTS ← $ᵗ K
         hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
-          (S.expand sHTS .finished S.emptyHash) S.earlySecret) := by
+          (S.deriveFinishedKey sHTS) S.earlySecret) := by
   simp only [hybridUniformHsStage, ProbComp.eval_uniform, pmf_norm]
   peel_binds keys pqKeys enc x y rC rS sHTS
   exact (congrArg (PMF.bind (PMF.uniformOfFintype K)) (funext fun dHS =>
@@ -755,7 +755,7 @@ private theorem eval_hsExpandIdeal_eq_uniformHs (sampleExp : ProbComp (ZMod q))
   peel_binds pk pqKeys enc x y rC rS
   exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun sHTS dHS =>
     hybridRunMatchedStage S M cont pk.1 pk.2 rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
-      (S.expand sHTS .finished S.emptyHash) dHS
+      (S.deriveFinishedKey sHTS) dHS
 
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [DecidableEq K]
   [Fintype D] [DecidableEq D] [DecidableEq Sig] [Inhabited Sig] in
@@ -776,7 +776,7 @@ private theorem eval_dualPRFIdeal_eq_hsExpandReal {Dom : Type} [Fintype Dom] [De
       let thHs := S.hsHash ⟨rC, pqKeys.1, x • S.g⟩ ⟨rS, enc.1, y • S.g⟩
       let sHTS := S.expand hs .sHsTraffic thHs
       ProbOracleComp.sample (hybridRunMatchedStage S M cont pk sk rC rS pqKeys.1 enc.1
-        (x • S.g) (y • S.g) (S.expand sHTS .finished S.emptyHash)
+        (x • S.g) (y • S.g) (S.deriveFinishedKey sHTS)
         (S.expand hs .derived S.emptyHash))) : ProbOracleComp (fun _ : Dom => K) Bool)) =
       ProbComp.eval (PRF.realExperiment (fun k p => S.expand k p.1 p.2)
         (hybridToHsExpandPRF S sampleExp M cont)) := by
@@ -788,8 +788,8 @@ private theorem eval_dualPRFIdeal_eq_hsExpandReal {Dom : Type} [Fintype Dom] [De
   peel_binds x y rC rS
   exact PRF.eval_ideal_one (qFn enc x y) fun hs =>
     S.hybridRunMatchedStage M cont keys.1 keys.2 rC rS pqKeys.1 enc.1 (x • S.g) (y • S.g)
-      (S.expand (S.expand hs .sHsTraffic
-        (S.hsHash ⟨rC, pqKeys.1, x • S.g⟩ ⟨rS, enc.1, y • S.g⟩)) .finished S.emptyHash)
+      (S.deriveFinishedKey (S.expand hs .sHsTraffic
+        (S.hsHash ⟨rC, pqKeys.1, x • S.g⟩ ⟨rS, enc.1, y • S.g⟩)))
       (S.expand hs .derived S.emptyHash)
 
 omit [DecidableEq PQSS] [DecidableEq K] [DecidableEq Sig] [Inhabited Sig] in
@@ -909,7 +909,7 @@ private theorem matchedPrefix_eq_ddhReal
       let hs := S.extractHybrid S.derivedEarly ssPQ ((x * y) • S.g)
       let sHTS := S.expand hs .sHsTraffic (S.hsHash ch sh)
       let dHS := S.expand hs .derived S.emptyHash
-      let fk := S.expand sHTS .finished S.emptyHash
+      let fk := S.deriveFinishedKey sHTS
       let tCV : HybridCVTranscript PQPK PQCT G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
       let tFinS : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV, sig⟩
       let tS : HybridFullTranscript PQPK PQCT G R Aux Sig K := ⟨tFinS, S.mac fk (S.finHash tFinS)⟩
@@ -953,7 +953,7 @@ private theorem clientFinish_on_matched (hPQ : S.pqKEM.Correct)
     let sh : HybridServerHello PQCT G R := ⟨rS, pqCT, y • S.g⟩
     let hs := S.extractHybrid S.derivedEarly ssPQ ((x * y) • S.g)
     let sHTS := S.expand hs .sHsTraffic (S.hsHash ch sh)
-    let fk := S.expand sHTS .finished S.emptyHash
+    let fk := S.deriveFinishedKey sHTS
     let tCV : HybridCVTranscript PQPK PQCT G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
     let tFin : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV, cvC⟩
     let tFull : HybridFullTranscript PQPK PQCT G R Aux Sig K := ⟨tFin, finC⟩
@@ -1331,7 +1331,7 @@ private theorem hybridBind_reduce_to_matched (hPQ : S.pqKEM.Correct)
       Experiment.succProbability (hybridCollisionExperiment S (hybridToBindCRHF S sampleExp M)) +
       2 * δ + bMatch +
       KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-        (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+        S.deriveFinishedKey (PMF.uniformOfFintype K)
         (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) +
       Experiment.succProbability
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
@@ -1339,7 +1339,7 @@ private theorem hybridBind_reduce_to_matched (hPQ : S.pqKEM.Correct)
           (hybridBindToMACChoose S sampleExp M) (hybridBindToMACGuess S M)) := by
   have hFkReal : ProbComp.eval (hybridUniformHsStage S sampleExp M (hybridBindCont S)) =
       KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
-        (fun sHTS => S.expand sHTS .finished S.emptyHash)
+        S.deriveFinishedKey
         (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) := by
     rw [eval_hybridUniformHsStage_drop_dHS S sampleExp M _ fun _ _ _ _ _ _ _ => rfl]
     simp only [KeyDerivation.realOutput, hybridBindToFkKDF, ProbComp.eval_uniform, pmf_norm]
@@ -1371,7 +1371,7 @@ theorem tls13Hybrid_transcriptBinding_adv_le_pq
       PRF.advantage (fun k p => S.expand k p.1 p.2)
         (hybridToHsExpandPRF S sampleExp M (hybridBindCont S)) +
       KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-        (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+        S.deriveFinishedKey (PMF.uniformOfFintype K)
         (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) +
       Experiment.succProbability
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
@@ -1402,7 +1402,7 @@ theorem tls13Hybrid_transcriptBinding_adv_le_trad
       PRF.advantage (fun k p => S.expand k p.1 p.2)
         (hybridToHsExpandPRF S sampleExp M (hybridBindCont S)) +
       KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-        (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+        S.deriveFinishedKey (PMF.uniformOfFintype K)
         (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) +
       Experiment.succProbability
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
@@ -1434,7 +1434,7 @@ theorem tls13Hybrid_transcriptBinding_adv_le_min
         PRF.advantage (fun k p => S.expand k p.1 p.2)
           (hybridToHsExpandPRF S sampleExp M (hybridBindCont S)) +
         KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-          (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+          S.deriveFinishedKey (PMF.uniformOfFintype K)
           (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) +
         Experiment.succProbability
           (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
@@ -1451,7 +1451,7 @@ theorem tls13Hybrid_transcriptBinding_adv_le_min
         PRF.advantage (fun k p => S.expand k p.1 p.2)
           (hybridToHsExpandPRF S sampleExp M (hybridBindCont S)) +
         KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-          (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+          S.deriveFinishedKey (PMF.uniformOfFintype K)
           (fun _ fk => ProbComp.eval (hybridBindToFkKDF S sampleExp M fk)) +
         Experiment.succProbability
           (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))

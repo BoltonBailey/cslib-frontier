@@ -30,8 +30,8 @@ core over an additive `ZMod q`-module `G`, following Dowling–Fischlin–Günth
 * **RFC 8446 framing (`frameHandshakeMessage`, `certVerifyInput`)**: 1-byte `HandshakeType` +
   3-byte big-endian `i2osp 3` length-prefixed framing and RFC 8446 §4.4.3 `CertificateVerify`
   prefix, with prefix-free injectivity proofs.
-* **Key schedule & honest agreement (`TLS13KeySchedule`, `tls13_honest_agreement`)**: full
-  multi-stage secret derivation bound to `H(CH || SH)`, `H(CH || SH || EE || Cert)`,
+* **Key schedule & honest agreement (`TLS13KeySchedule`, `tls13_honest_agreement`)**: 10-stage
+  server-authenticated 1-RTT secret derivation bound to `H(CH || SH)`, `H(CH || SH || EE || Cert)`,
   `H(CH || SH || EE || Cert || CV)`, and `H(CH || SH || EE || Cert || CV || Fin)`.
 * **Forward secrecy (`tls13_forwardSecrecy_adv_le`)**: active single-session forward secrecy in
   `ℝ≥0` under post-handshake server signing-key reveal, reducing to 1-time EUF-CMA, CRHF, DDH,
@@ -45,10 +45,15 @@ Single-session 1-RTT server-authenticated ephemeral-DH handshake core at fixed p
 protocol experiments draw exact `$ᵗ ZMod q` scalars matching `ddhAdvantage`, while every reduction
 and security bound is parameterized by an arbitrary exponent sampler `sampleExp : ProbComp (ZMod q)`
 with `CloseTo` statistical-distance transfer, enabling strict fair-coin PPT realization on odd
-prime-order groups), without PSK/0-RTT, client certificates, key updates, or multi-session
-concurrent server oracle queries. `TLS13ServerFlight` models `EE`, `Cert`, `CV`, and `Fin` in
-plaintext rather than AEAD-encrypted under `serverHandshakeTrafficSecret`. Strict-PPT efficiency
-certificates for every reduction live in
+prime-order groups). Omitted from the model: PSK/0-RTT, client certificates, client `Finished`
+and `client_finished_key`, `exporter_master_secret`, `resumption_master_secret`, key updates, and
+multi-session concurrent server oracle queries. `TLS13ServerFlight` models `EE`, `Cert`, `CV`, and
+`Fin` in plaintext rather than AEAD-encrypted under `serverHandshakeTrafficSecret`. RFC 8446
+§4.4.4 `finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length)` (0-byte empty
+context `""`, not `H("")`) is modeled via the dedicated `TLS13Scheme.deriveFinishedKey : K → K`
+field, separate from the RFC 8446 §7.1 `Derive-Secret` labels in `TLS13Label`. Uniform
+`(1^n, d)`-indexed strict-PPT and strict oracle-PPT efficiency certificates for every reduction
+over `PrimeOrderGroupFamily` live in
 `CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency`.
 
 ## References
@@ -98,18 +103,19 @@ theorem TLS13HandshakeType.toByte_injective : Function.Injective TLS13HandshakeT
   intro a b h
   cases a <;> cases b <;> first | rfl | cases h
 
-/-- Frame a handshake message payload with its 1-byte `HandshakeType` and 3-byte big-endian
-length (`uint24`, RFC 8446 §4), returning `none` when `256 ^ 3 ≤ body.length`. -/
-@[expose] def frameHandshakeMessage (ty : TLS13HandshakeType) (body : List Byte) :
-    Option (List Byte) :=
-  (i2osp 3 body.length).map fun lenBytes => ty.toByte :: (lenBytes ++ body)
+/-- Frame a handshake message payload with its 1-byte `HandshakeType` and `lenBytes`-byte
+big-endian length, returning `none` when `256 ^ lenBytes ≤ body.length`. RFC 8446 §4 uses
+`lenBytes = 3` (`uint24`, see `frameHandshakeMessage`). -/
+@[expose] def frameHandshakeMessageWith (lenBytes : ℕ) (ty : TLS13HandshakeType)
+    (body : List Byte) : Option (List Byte) :=
+  (i2osp lenBytes body.length).map fun lb => ty.toByte :: (lb ++ body)
 
-/-- Prefix-free injectivity of RFC 8446 `Handshake` framing: equal concatenations recover the
-type, payload, and remaining suffix. -/
-theorem frameHandshakeMessage_append_inj {ty₁ ty₂ : TLS13HandshakeType}
+/-- Prefix-free injectivity of `frameHandshakeMessageWith`: equal concatenations at a common
+length-field width `lenBytes` recover the type, payload, and remaining suffix. -/
+theorem frameHandshakeMessageWith_append_inj {lenBytes : ℕ} {ty₁ ty₂ : TLS13HandshakeType}
     {b₁ b₂ f₁ f₂ r₁ r₂ : List Byte}
-    (h₁ : frameHandshakeMessage ty₁ b₁ = some f₁)
-    (h₂ : frameHandshakeMessage ty₂ b₂ = some f₂)
+    (h₁ : frameHandshakeMessageWith lenBytes ty₁ b₁ = some f₁)
+    (h₂ : frameHandshakeMessageWith lenBytes ty₂ b₂ = some f₂)
     (heq : f₁ ++ r₁ = f₂ ++ r₂) : ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ := by
   obtain ⟨len₁, hlen₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
   obtain ⟨len₂, hlen₂, rfl⟩ := Option.map_eq_some_iff.mp h₂
@@ -124,6 +130,45 @@ theorem frameHandshakeMessage_append_inj {ty₁ ty₂ : TLS13HandshakeType}
   obtain ⟨hb, hr⟩ := List.append_inj htail hblen
   exact ⟨hty', hb, hr⟩
 
+/-- Total wrapper around `frameHandshakeMessageWith` returning `[]` only for bodies of length
+`≥ 256 ^ lenBytes`. -/
+@[expose] def frameHandshakeMessageBytesWith (lenBytes : ℕ) (ty : TLS13HandshakeType)
+    (body : List Byte) : List Byte :=
+  (frameHandshakeMessageWith lenBytes ty body).getD []
+
+/-- On payloads shorter than `256 ^ lenBytes`, `frameHandshakeMessageBytesWith lenBytes` is
+prefix-free injective. -/
+theorem frameHandshakeMessageBytesWith_append_inj {lenBytes : ℕ} {ty₁ ty₂ : TLS13HandshakeType}
+    {b₁ b₂ r₁ r₂ : List Byte}
+    (hb₁ : b₁.length < 256 ^ lenBytes) (hb₂ : b₂.length < 256 ^ lenBytes)
+    (heq : frameHandshakeMessageBytesWith lenBytes ty₁ b₁ ++ r₁ =
+      frameHandshakeMessageBytesWith lenBytes ty₂ b₂ ++ r₂) :
+    ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ := by
+  obtain ⟨len₁, hlen₁⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₁)
+  obtain ⟨len₂, hlen₂⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₂)
+  have hf₁ : frameHandshakeMessageWith lenBytes ty₁ b₁ = some (ty₁.toByte :: (len₁ ++ b₁)) := by
+    simp only [frameHandshakeMessageWith, hlen₁, Option.map_some]
+  have hf₂ : frameHandshakeMessageWith lenBytes ty₂ b₂ = some (ty₂.toByte :: (len₂ ++ b₂)) := by
+    simp only [frameHandshakeMessageWith, hlen₂, Option.map_some]
+  rw [frameHandshakeMessageBytesWith, frameHandshakeMessageBytesWith, hf₁, hf₂,
+    Option.getD_some, Option.getD_some] at heq
+  exact frameHandshakeMessageWith_append_inj hf₁ hf₂ heq
+
+/-- Frame a handshake message payload with its 1-byte `HandshakeType` and 3-byte big-endian
+length (`uint24`, RFC 8446 §4), returning `none` when `256 ^ 3 ≤ body.length`. -/
+@[expose] def frameHandshakeMessage (ty : TLS13HandshakeType) (body : List Byte) :
+    Option (List Byte) :=
+  (i2osp 3 body.length).map fun lenBytes => ty.toByte :: (lenBytes ++ body)
+
+/-- Prefix-free injectivity of RFC 8446 `Handshake` framing: equal concatenations recover the
+type, payload, and remaining suffix. -/
+theorem frameHandshakeMessage_append_inj {ty₁ ty₂ : TLS13HandshakeType}
+    {b₁ b₂ f₁ f₂ r₁ r₂ : List Byte}
+    (h₁ : frameHandshakeMessage ty₁ b₁ = some f₁)
+    (h₂ : frameHandshakeMessage ty₂ b₂ = some f₂)
+    (heq : f₁ ++ r₁ = f₂ ++ r₂) : ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ :=
+  frameHandshakeMessageWith_append_inj h₁ h₂ heq
+
 /-- Total wrapper around `frameHandshakeMessage` returning `[]` only for bodies of length
 `≥ 256 ^ 3`. -/
 @[expose] def frameHandshakeMessageBytes (ty : TLS13HandshakeType) (body : List Byte) :
@@ -134,16 +179,8 @@ theorem frameHandshakeMessage_append_inj {ty₁ ty₂ : TLS13HandshakeType}
 theorem frameHandshakeMessageBytes_append_inj {ty₁ ty₂ : TLS13HandshakeType}
     {b₁ b₂ r₁ r₂ : List Byte} (hb₁ : b₁.length < 256 ^ 3) (hb₂ : b₂.length < 256 ^ 3)
     (heq : frameHandshakeMessageBytes ty₁ b₁ ++ r₁ = frameHandshakeMessageBytes ty₂ b₂ ++ r₂) :
-    ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ := by
-  obtain ⟨len₁, hlen₁⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₁)
-  obtain ⟨len₂, hlen₂⟩ := Option.isSome_iff_exists.mp (i2osp_isSome_iff.mpr hb₂)
-  have hf₁ : frameHandshakeMessage ty₁ b₁ = some (ty₁.toByte :: (len₁ ++ b₁)) := by
-    simp only [frameHandshakeMessage, hlen₁, Option.map_some]
-  have hf₂ : frameHandshakeMessage ty₂ b₂ = some (ty₂.toByte :: (len₂ ++ b₂)) := by
-    simp only [frameHandshakeMessage, hlen₂, Option.map_some]
-  rw [frameHandshakeMessageBytes, frameHandshakeMessageBytes, hf₁, hf₂,
-    Option.getD_some, Option.getD_some] at heq
-  exact frameHandshakeMessage_append_inj hf₁ hf₂ heq
+    ty₁ = ty₂ ∧ b₁ = b₂ ∧ r₁ = r₂ :=
+  frameHandshakeMessageBytesWith_append_inj hb₁ hb₂ heq
 
 /-- Exact RFC 8446 §4.4.3 server `CertificateVerify` signing content: 64 ASCII spaces (`0x20`),
 `"TLS 1.3, server CertificateVerify"`, a single `0x00` separator byte, and `transcriptHash`. -/
@@ -159,7 +196,10 @@ theorem certVerifyInput_injective : Function.Injective certVerifyInput := by
   simp only [certVerifyInput, List.append_assoc] at h
   exact List.append_cancel_left (List.append_cancel_left (List.append_cancel_left h))
 
-/-- Key-derivation labels used in the RFC 8446 §7.1 1-RTT handshake key schedule. -/
+/-- `Derive-Secret` labels used in the RFC 8446 §7.1 1-RTT handshake key schedule. Each label
+takes a transcript digest `D` (specifically `H("")` for `.derived`). RFC 8446 §4.4.4
+`finished_key` uses the empty 0-byte context `""` and is modeled separately by
+`TLS13Scheme.deriveFinishedKey`. -/
 inductive TLS13Label where
   /-- `"derived"` (stage transition salt). -/
   | derived
@@ -167,8 +207,6 @@ inductive TLS13Label where
   | cHsTraffic
   /-- `"s hs traffic"` (`server_handshake_traffic_secret`). -/
   | sHsTraffic
-  /-- `"finished"` (`finished_key`). -/
-  | finished
   /-- `"c ap traffic"` (`client_application_traffic_secret_0`). -/
   | cApTraffic
   /-- `"s ap traffic"` (`server_application_traffic_secret_0`). -/
@@ -176,8 +214,8 @@ inductive TLS13Label where
   deriving DecidableEq, Repr
 
 instance : FinEnum TLS13Label :=
-  FinEnum.ofList [.derived, .cHsTraffic, .sHsTraffic, .finished, .cApTraffic, .sApTraffic]
-    (by rintro (_ | _ | _ | _ | _ | _) <;> decide)
+  FinEnum.ofList [.derived, .cHsTraffic, .sHsTraffic, .cApTraffic, .sApTraffic]
+    (by rintro (_ | _ | _ | _ | _) <;> decide)
 
 /-! ### 2. Handshake messages, transcripts, key schedule, and protocol execution -/
 
@@ -239,7 +277,8 @@ structure TLS13FullTranscript (G R Aux Sig K : Type) where
   finished : K
   deriving DecidableEq
 
-/-- Full multi-stage RFC 8446 §7.1 1-RTT key schedule. -/
+/-- 10-stage server-authenticated RFC 8446 §7.1 1-RTT key schedule (omitting
+`client_finished_key`, `exporter_master_secret`, and `resumption_master_secret`). -/
 structure TLS13KeySchedule (K : Type) where
   /-- `Early Secret = HKDF-Extract(0, 0)`. -/
   earlySecret : K
@@ -251,8 +290,8 @@ structure TLS13KeySchedule (K : Type) where
   clientHandshakeTrafficSecret : K
   /-- `server_handshake_traffic_secret`. -/
   serverHandshakeTrafficSecret : K
-  /-- `finished_key = S.expand sHTS .finished S.emptyHash` (RFC 8446 §4.4.4 `finished_key`,
-  modeled via the scheme's fixed-digest `expand` interface at `S.emptyHash`). -/
+  /-- RFC 8446 §4.4.4 `finished_key = HKDF-Expand-Label(sHTS, "finished", "", Hash.length)`
+  with empty 0-byte context `""`, derived via `TLS13Scheme.deriveFinishedKey`. -/
   serverFinishedKey : K
   /-- `Derived Handshake Secret = Derive-Secret(handshakeSecret, "derived", "")`. -/
   derivedHandshake : K
@@ -264,8 +303,13 @@ structure TLS13KeySchedule (K : Type) where
   serverAppTrafficSecret : K
   deriving DecidableEq
 
-/-- Injective, 24-bit-length-bounded byte serializers for TLS 1.3 handshake fields. -/
+/-- Injective, length-bounded byte serializers for TLS 1.3 handshake fields. RFC 8446 §4 uses the
+default 3-byte (`uint24`) length field (`lenBytes := 3`); asymptotic group-family instantiations
+whose element encodings can exceed `256 ^ 3` bytes may widen `lenBytes` with the security
+parameter. -/
 structure TLS13WireFormat (G R Aux Sig K : Type) where
+  /-- Width in bytes of each handshake length prefix (RFC 8446 §4 `uint24` is `3`). -/
+  lenBytes : ℕ := 3
   /-- Serialize `ClientHello` body bytes. -/
   encodeCH : TLS13ClientHello G R → List Byte
   /-- Serialize `ServerHello` body bytes. -/
@@ -286,55 +330,55 @@ structure TLS13WireFormat (G R Aux Sig K : Type) where
   encodeSig_injective : Function.Injective encodeSig
   /-- Injectivity of `encodeTag`. -/
   encodeTag_injective : Function.Injective encodeTag
-  /-- RFC 8446 24-bit payload length bound for `ClientHello`. -/
-  encodeCH_lt : ∀ ch, (encodeCH ch).length < 256 ^ 3
-  /-- RFC 8446 24-bit payload length bound for `ServerHello`. -/
-  encodeSH_lt : ∀ sh, (encodeSH sh).length < 256 ^ 3
-  /-- RFC 8446 24-bit payload length bound for `Aux` payloads. -/
-  encodeAux_lt : ∀ a, (encodeAux a).length < 256 ^ 3
-  /-- RFC 8446 24-bit payload length bound for `CertificateVerify`. -/
-  encodeSig_lt : ∀ s, (encodeSig s).length < 256 ^ 3
-  /-- RFC 8446 24-bit payload length bound for `Finished`. -/
-  encodeTag_lt : ∀ k, (encodeTag k).length < 256 ^ 3
+  /-- Payload length bound for `ClientHello`. -/
+  encodeCH_lt : ∀ ch, (encodeCH ch).length < 256 ^ lenBytes
+  /-- Payload length bound for `ServerHello`. -/
+  encodeSH_lt : ∀ sh, (encodeSH sh).length < 256 ^ lenBytes
+  /-- Payload length bound for `Aux` payloads. -/
+  encodeAux_lt : ∀ a, (encodeAux a).length < 256 ^ lenBytes
+  /-- Payload length bound for `CertificateVerify`. -/
+  encodeSig_lt : ∀ s, (encodeSig s).length < 256 ^ lenBytes
+  /-- Payload length bound for `Finished`. -/
+  encodeTag_lt : ∀ k, (encodeTag k).length < 256 ^ lenBytes
 
 namespace TLS13WireFormat
 
 variable {G R Aux Sig K : Type} (W : TLS13WireFormat G R Aux Sig K)
 
-/-- RFC 8446 framed bytes of `CH || SH`. -/
+/-- Framed bytes of `CH || SH`. -/
 @[expose] def encodeHsTranscript (ch : TLS13ClientHello G R) (sh : TLS13ServerHello G R) :
     List Byte :=
-  frameHandshakeMessageBytes .clientHello (W.encodeCH ch) ++
-    frameHandshakeMessageBytes .serverHello (W.encodeSH sh)
+  frameHandshakeMessageBytesWith W.lenBytes .clientHello (W.encodeCH ch) ++
+    frameHandshakeMessageBytesWith W.lenBytes .serverHello (W.encodeSH sh)
 
-/-- RFC 8446 framed bytes of `CH || SH || EE || Cert`. -/
+/-- Framed bytes of `CH || SH || EE || Cert`. -/
 @[expose] def encodeCVTranscript (t : TLS13CVTranscript G R Aux) : List Byte :=
   W.encodeHsTranscript t.ch t.sh ++
-    frameHandshakeMessageBytes .encryptedExtensions (W.encodeAux t.ee) ++
-    frameHandshakeMessageBytes .certificate (W.encodeAux t.cert)
+    frameHandshakeMessageBytesWith W.lenBytes .encryptedExtensions (W.encodeAux t.ee) ++
+    frameHandshakeMessageBytesWith W.lenBytes .certificate (W.encodeAux t.cert)
 
-/-- RFC 8446 framed bytes of `CH || SH || EE || Cert || CV`. -/
+/-- Framed bytes of `CH || SH || EE || Cert || CV`. -/
 @[expose] def encodeFinTranscript (t : TLS13FinTranscript G R Aux Sig) : List Byte :=
   W.encodeCVTranscript t.cv ++
-    frameHandshakeMessageBytes .certificateVerify (W.encodeSig t.certVerify)
+    frameHandshakeMessageBytesWith W.lenBytes .certificateVerify (W.encodeSig t.certVerify)
 
-/-- RFC 8446 framed bytes of `CH || SH || EE || Cert || CV || Fin`. -/
+/-- Framed bytes of `CH || SH || EE || Cert || CV || Fin`. -/
 @[expose] def encodeFullTranscript (t : TLS13FullTranscript G R Aux Sig K) : List Byte :=
   W.encodeFinTranscript t.fin ++
-    frameHandshakeMessageBytes .finished (W.encodeTag t.finished)
+    frameHandshakeMessageBytesWith W.lenBytes .finished (W.encodeTag t.finished)
 
 private theorem encodeCVTranscript_append_inj {t₁ t₂ r₁ r₂ : _}
     (heq : W.encodeCVTranscript t₁ ++ r₁ = W.encodeCVTranscript t₂ ++ r₂) :
     t₁ = t₂ ∧ r₁ = r₂ := by
   simp only [encodeCVTranscript, encodeHsTranscript, List.append_assoc] at heq
   obtain ⟨_, hch, hr₁⟩ :=
-    frameHandshakeMessageBytes_append_inj (W.encodeCH_lt _) (W.encodeCH_lt _) heq
+    frameHandshakeMessageBytesWith_append_inj (W.encodeCH_lt _) (W.encodeCH_lt _) heq
   obtain ⟨_, hsh, hr₂⟩ :=
-    frameHandshakeMessageBytes_append_inj (W.encodeSH_lt _) (W.encodeSH_lt _) hr₁
+    frameHandshakeMessageBytesWith_append_inj (W.encodeSH_lt _) (W.encodeSH_lt _) hr₁
   obtain ⟨_, hee, hr₃⟩ :=
-    frameHandshakeMessageBytes_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₂
+    frameHandshakeMessageBytesWith_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₂
   obtain ⟨_, hcert, hr₄⟩ :=
-    frameHandshakeMessageBytes_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₃
+    frameHandshakeMessageBytesWith_append_inj (W.encodeAux_lt _) (W.encodeAux_lt _) hr₃
   cases t₁
   cases t₂
   simp only [TLS13CVTranscript.mk.injEq]
@@ -351,10 +395,12 @@ theorem encodeFinTranscript_injective : Function.Injective W.encodeFinTranscript
   intro t₁ t₂ h
   simp only [encodeFinTranscript] at h
   obtain ⟨hcv, hr⟩ := W.encodeCVTranscript_append_inj h
-  have hr' : frameHandshakeMessageBytes .certificateVerify (W.encodeSig t₁.certVerify) ++ [] =
-      frameHandshakeMessageBytes .certificateVerify (W.encodeSig t₂.certVerify) ++ [] := by
+  have hr' : frameHandshakeMessageBytesWith W.lenBytes .certificateVerify
+        (W.encodeSig t₁.certVerify) ++ [] =
+      frameHandshakeMessageBytesWith W.lenBytes .certificateVerify
+        (W.encodeSig t₂.certVerify) ++ [] := by
     simpa only [List.append_nil] using hr
-  obtain ⟨_, hsig, _⟩ := frameHandshakeMessageBytes_append_inj (W.encodeSig_lt _)
+  obtain ⟨_, hsig, _⟩ := frameHandshakeMessageBytesWith_append_inj (W.encodeSig_lt _)
     (W.encodeSig_lt _) hr'
   cases t₁
   cases t₂
@@ -369,13 +415,18 @@ structure TLS13Scheme (G : Type) (q : ℕ) (R Aux K D PK SK Sig : Type) where
   g : G
   /-- Constant `Early Secret = HKDF-Extract(0, 0)`. -/
   earlySecret : K
-  /-- Constant empty-transcript hash `H("")`. -/
+  /-- Constant empty-transcript hash `H("")` (RFC-conformant instances set
+  `emptyHash = hash []`). -/
   emptyHash : D
   /-- HKDF-Extract taking salt and DH group element. -/
   extractDH : K → G → K
   /-- HKDF-Extract taking salt and zero IKM (`Master Secret` stage). -/
   extractZero : K → K
-  /-- Domain-separated HKDF-Expand-Label keyed by secret, RFC 8446 label, and transcript hash. -/
+  /-- RFC 8446 §4.4.4 `finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length)`
+  using the empty 0-byte context `""` (not `H("")`). -/
+  deriveFinishedKey : K → K
+  /-- Domain-separated RFC 8446 §7.1 `Derive-Secret` / `HKDF-Expand-Label` keyed by secret,
+  `TLS13Label`, and transcript hash `D`. -/
   expand : K → TLS13Label → D → K
   /-- Transcript hash function `H`. -/
   hash : List Byte → D
@@ -435,7 +486,7 @@ handshake transcript hash `thHs`, and application transcript hash `thAp`. -/
   let hs := S.extractDH S.derivedEarly dh
   let cHTS := S.expand hs .cHsTraffic thHs
   let sHTS := S.expand hs .sHsTraffic thHs
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let dHS := S.expand hs .derived S.emptyHash
   let ms := S.extractZero dHS
   let cATS := S.expand ms .cApTraffic thAp
@@ -458,7 +509,7 @@ handshake transcript hash `thHs`, and application transcript hash `thAp`. -/
   let tFin : TLS13FinTranscript G R Aux Sig := ⟨tCV, sig⟩
   let hs := S.extractDH S.derivedEarly dh
   let sHTS := S.expand hs .sHsTraffic thHs
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let fin := S.mac fk (S.finHash tFin)
   let tFull : TLS13FullTranscript G R Aux Sig K := ⟨tFin, fin⟩
   let ks := S.deriveKeySchedule dh thHs (S.apHash tFull)
@@ -532,13 +583,13 @@ same `serverHandshakeTrafficSecret` on distinct full transcripts `tC ≠ tS`, th
 `Finished` MAC tag on the distinct digest `S.finHash tC.fin` under the shared finished key. -/
 theorem tls13_transcriptBinding_dichotomy
     {tC tS : TLS13FullTranscript G R Aux Sig K} {sHTS : K}
-    (hfinC : tC.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tC.fin))
-    (hfinS : tS.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tS.fin))
+    (hfinC : tC.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tC.fin))
+    (hfinS : tS.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tS.fin))
     (hne : tC ≠ tS) :
     (S.wire.encodeFinTranscript tC.fin ≠ S.wire.encodeFinTranscript tS.fin ∧
       S.hash (S.wire.encodeFinTranscript tC.fin) = S.hash (S.wire.encodeFinTranscript tS.fin)) ∨
     (S.finHash tC.fin ≠ S.finHash tS.fin ∧
-      tC.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tC.fin)) := by
+      tC.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tC.fin)) := by
   have hfinNe : tC.fin ≠ tS.fin := by
     intro hEq
     apply hne
@@ -698,7 +749,7 @@ valid `Finished` tag under `finishedKey`). -/
   let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
   let hs := S.extractDH S.derivedEarly (y • ch'.ephemeralShare)
   let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let fin := S.mac fk (S.finHash tFin_S)
   let flightS : TLS13ServerFlight G R Aux Sig K := ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
   let (flightC, _) ← ProbOracleComp.sample (M.phase2 st₁ flightS)
@@ -790,7 +841,7 @@ aborts (`false`) whenever `CH' ≠ CH` or `T_cv_C ≠ T_cv_S`, requiring neither
   let hs := S.extractDH S.derivedEarly Z
   let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
   let sHTS := S.expand hs .sHsTraffic thHs
-  tls13RunMatchedStage S M cont pk sk rC rS X Y (S.expand sHTS .finished S.emptyHash)
+  tls13RunMatchedStage S M cont pk sk rC rS X Y (S.deriveFinishedKey sHTS)
     (S.expand hs .derived S.emptyHash)
 
 /-- **HKDF-Extract (`handshakeSecret`) KDF reduction**: given candidate `hs : K`, simulates the
@@ -806,7 +857,7 @@ matched handshake using `hs` and exponent sampler `sampleExp`. -/
   let thHs := S.hsHash ⟨rC, x • S.g⟩ ⟨rS, y • S.g⟩
   let sHTS := S.expand hs .sHsTraffic thHs
   tls13RunMatchedStage S M cont pk sk rC rS (x • S.g) (y • S.g)
-    (S.expand sHTS .finished S.emptyHash) (S.expand hs .derived S.emptyHash)
+    (S.deriveFinishedKey sHTS) (S.expand hs .derived S.emptyHash)
 
 /-- **HKDF-Expand (`handshakeSecret` stage) PRF reduction**: draws exponents via `sampleExp` and
 queries the `expand` oracle on the two distinct labels `(.sHsTraffic, thHs)` and
@@ -824,7 +875,7 @@ queries the `expand` oracle on the two distinct labels `(.sHsTraffic, thHs)` and
   let sHTS ← ProbOracleComp.query (TLS13Label.sHsTraffic, thHs)
   let dHS ← ProbOracleComp.query (TLS13Label.derived, S.emptyHash)
   ProbOracleComp.sample (tls13RunMatchedStage S M cont pk sk rC rS (x • S.g) (y • S.g)
-    (S.expand sHTS .finished S.emptyHash) dHS)
+    (S.deriveFinishedKey sHTS) dHS)
 
 /-- **HKDF-Extract (`masterSecret` stage) KDF reduction** for Forward Secrecy. -/
 @[expose] noncomputable def tls13FSToMsExtractKDF (sampleExp : ProbComp (ZMod q))
@@ -845,7 +896,7 @@ queries the `expand` oracle on the two distinct labels `(.sHsTraffic, thHs)` and
           (some (S.expand ms .cApTraffic thAp, S.expand ms .sApTraffic thAp))
       else
         A.phase3 inp.state inp.sk none)
-    pk sk rC rS (x • S.g) (y • S.g) (S.expand sHTS .finished S.emptyHash) S.earlySecret
+    pk sk rC rS (x • S.g) (y • S.g) (S.deriveFinishedKey sHTS) S.earlySecret
 
 /-- **HKDF-Expand (`masterSecret` stage) PRF reduction** for Forward Secrecy: draws exponents via
 `sampleExp` and queries `expand` on `(.cApTraffic, thAp)` and `(.sApTraffic, thAp)`. -/
@@ -858,7 +909,7 @@ queries the `expand` oracle on the two distinct labels `(.sHsTraffic, thHs)` and
   let rC ← ProbOracleComp.sample ($ᵗ R)
   let rS ← ProbOracleComp.sample ($ᵗ R)
   let sHTS ← ProbOracleComp.sample ($ᵗ K)
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   match ← ProbOracleComp.sample
     (tls13RunMatchedInput S A.toTLS13Mitm pk sk rC rS (x • S.g) (y • S.g) fk S.earlySecret) with
   | none => return false
@@ -1012,7 +1063,7 @@ private noncomputable def tls13UniformHsStage (sampleExp : ProbComp (ZMod q))
   let sHTS ← $ᵗ K
   let dHS ← $ᵗ K
   tls13RunMatchedStage S M cont pk sk rC rS (x • S.g) (y • S.g)
-    (S.expand sHTS .finished S.emptyHash) dHS
+    (S.deriveFinishedKey sHTS) dHS
 
 omit [Fintype G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K] [DecidableEq K] [Fintype D]
   [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq Sig] [DecidableEq D]
@@ -1086,7 +1137,7 @@ private theorem eval_tls13UniformHsStage_drop_dHS (sampleExp : ProbComp (ZMod q)
         let rS ← $ᵗ R
         let sHTS ← $ᵗ K
         tls13RunMatchedStage S M cont pk sk rC rS (x • S.g) (y • S.g)
-          (S.expand sHTS .finished S.emptyHash) S.earlySecret) := by
+          (S.deriveFinishedKey sHTS) S.earlySecret) := by
   simp only [tls13UniformHsStage, ProbComp.eval_bind, ProbComp.eval_uniform]
   peel_binds keys x y rC rS sHTS
   exact (congrArg (PMF.bind (PMF.uniformOfFintype K)) (funext fun dHS =>
@@ -1214,7 +1265,7 @@ private theorem matchedReal_to_uniformHs_adv_le
     pmf_swap with pk x y rC rS
     exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun sHTS dHS =>
       tls13RunMatchedStage S M cont pk.1 pk.2 rC rS (x • S.g) (y • S.g)
-        (S.expand sHTS .finished S.emptyHash) dHS
+        (S.deriveFinishedKey sHTS) dHS
   rw [← hHop3]
   game_trans [ProbComp.eval (ddhRandomExperiment q S.g (tls13ToDDH S M cont)),
     KeyDerivation.realOutput (PMF.uniformOfFintype G) (fun _ => ()) (S.extractDH S.derivedEarly)
@@ -1240,7 +1291,7 @@ private theorem matchedPrefix_eq_ddhReal
       let hs := S.extractDH S.derivedEarly ((x * y) • S.g)
       let sHTS := S.expand hs .sHsTraffic (S.hsHash ch sh)
       let dHS := S.expand hs .derived S.emptyHash
-      let fk := S.expand sHTS .finished S.emptyHash
+      let fk := S.deriveFinishedKey sHTS
       let tCV : TLS13CVTranscript G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
       let tFinS : TLS13FinTranscript G R Aux Sig := ⟨tCV, sig⟩
       let tS : TLS13FullTranscript G R Aux Sig K := ⟨tFinS, S.mac fk (S.finHash tFinS)⟩
@@ -1287,7 +1338,7 @@ private theorem clientFinish_on_matched (pk : PK) (x y : ZMod q) (rC rS : R) (cv
     let sh : TLS13ServerHello G R := ⟨rS, y • S.g⟩
     let hs := S.extractDH S.derivedEarly ((x * y) • S.g)
     let sHTS := S.expand hs .sHsTraffic (S.hsHash ch sh)
-    let fk := S.expand sHTS .finished S.emptyHash
+    let fk := S.deriveFinishedKey sHTS
     let tCV : TLS13CVTranscript G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
     let tFin : TLS13FinTranscript G R Aux Sig := ⟨tCV, cvC⟩
     let tFull : TLS13FullTranscript G R Aux Sig K := ⟨tFin, finC⟩
@@ -1317,8 +1368,8 @@ traffic keys `(cATS, sATS)` is bounded in `ℝ≥0` by 1-time signature EUF-CMA,
 collision resistance, DDH, HKDF-Extract KDF advantage, HKDF-Expand PRF advantage (with every
 reduction drawing exponents via `sampleExp`), plus `6 * δ` statistical-distance transfer.
 Setting `sampleExp = $ᵗ ZMod q` and `δ = 0` recovers the exact fixed-group bound; instantiating
-`sampleExp` with `ProbComp.sampleModNat` yields a strict fair-coin PPT reduction on any odd
-prime-order group. -/
+`sampleExp` with `PrimeOrderGroupFamily.familySampleExp` yields a strict fair-coin PPT reduction on
+any prime-order group. -/
 theorem tls13_forwardSecrecy_adv_le
     (hg : Function.Bijective fun c : ZMod q => c • S.g)
     (sampleExp : ProbComp (ZMod q)) {δ : ℝ≥0}
@@ -1535,7 +1586,7 @@ theorem tls13_transcriptBinding_adv_le
       PRF.advantage (fun k p => S.expand k p.1 p.2)
         (tls13ToHsExpandPRF S sampleExp M (tls13BindCont S)) +
       KeyDerivation.advantage (PMF.uniformOfFintype K) (fun _ => ())
-        (fun sHTS => S.expand sHTS .finished S.emptyHash) (PMF.uniformOfFintype K)
+        S.deriveFinishedKey (PMF.uniformOfFintype K)
         (fun _ fk => ProbComp.eval (tls13BindToFkKDF S sampleExp M fk)) +
       Experiment.succProbability
         (oneTimeForgeExperiment ($ᵗ K) (fun fk d => pure (S.mac fk d))
@@ -1543,7 +1594,7 @@ theorem tls13_transcriptBinding_adv_le
           (tls13BindToMACChoose S sampleExp M) (tls13BindToMACGuess S M)) +
       4 * δ := by
   let gFkReal := KeyDerivation.realOutput (PMF.uniformOfFintype K) (fun _ => ())
-    (fun sHTS => S.expand sHTS .finished S.emptyHash)
+    S.deriveFinishedKey
     (fun _ fk => ProbComp.eval (tls13BindToFkKDF S sampleExp M fk))
   let gFkIdeal := KeyDerivation.idealOutput (PMF.uniformOfFintype K) (fun _ => ())
     (PMF.uniformOfFintype K) (fun _ fk => ProbComp.eval (tls13BindToFkKDF S sampleExp M fk))
@@ -1580,9 +1631,10 @@ private def tls13ZMod7Scheme :
   emptyHash := 0
   extractDH _ z := z
   extractZero k := k
+  deriveFinishedKey k := k + 4
   expand k l d := k + d + match l with
     | .derived => 1 | .cHsTraffic => 2 | .sHsTraffic => 3
-    | .finished => 4 | .cApTraffic => 5 | .sApTraffic => 6
+    | .cApTraffic => 5 | .sApTraffic => 6
   hash bs := (bs.length : ZMod 7)
   digestBytes d := [zmod7Byte d]
   digestBytes_injective _ _ h := zmod7Byte_injective (List.cons.inj h).1

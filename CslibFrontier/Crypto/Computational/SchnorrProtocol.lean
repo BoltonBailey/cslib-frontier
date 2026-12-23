@@ -72,8 +72,6 @@ Main results for the protocol:
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEncoding`: its word encodings.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrExtract`, `schnorrExtractWord`: the extractor,
   computed with `extractNat`, and the word function computing it on encodings.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSampleChallenge`: a fair-coin challenge sampler
-  within `1 / 2 ^ n` of uniform on `ZMod q`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSimulator`: the simulator with `sampleExp`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSimulateWord`: the simulator as a strict PPT program
   on words.
@@ -99,9 +97,6 @@ Main results for the protocol:
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrRespondBits_schnorrProbFamily`: word-level
   realizations of `schnorrProbFamily`'s commitment and response by `schnorrSigKeyGen` and
   `schnorrRespondBits`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_schnorrSampleChallenge`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_schnorrSampleChallenge`: the challenge sampler is
-  strict PPT and `1 / 2 ^ n`-close to uniform.
 * `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_schnorrSimulateWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.eval_schnorrSimulateWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_schnorrSimulator`,
@@ -145,15 +140,6 @@ open Probability Turing.MultiTapeTM Protocols Protocols.SigmaProtocol Interactiv
 open scoped ENNReal NNReal
 
 variable (F : PrimeOrderGroupFamily)
-
-/-- Group elements as words, through the family's injective encoding. -/
-def encodeEmbedding (d : F.Desc) : F.Carrier d ↪ List Bool :=
-  ⟨F.encode d, F.encode_injective d⟩
-
-/-- Scalars modulo the group order as binary numbers, through their least nonnegative
-representatives. -/
-def encScalar (d : F.Desc) : ZMod (F.order d) ↪ List Bool :=
-  ⟨fun a => encNat a.val, encNat.injective.comp (ZMod.val_injective _)⟩
 
 /-- Schnorr's Sigma protocol ([BonehShoup2023], Example 19.1) in the group described by `i.2`,
 with challenges in `ZMod q`. The security parameter `i.1` does not change the protocol. The honest
@@ -272,12 +258,6 @@ theorem efficientSpecialSoundness_schnorr :
 
 /-! ### Special HVZK -/
 
-/-- A challenge sampler for `schnorrFamily` with fair coins: at index `(n, d)`, sample `s` with
-`sampleExp n d` and read it modulo the group order. It is within statistical distance `1 / 2 ^ n`
-of uniform (`closeTo_schnorrSampleChallenge`). -/
-noncomputable def schnorrSampleChallenge (i : ℕ × F.Desc) : ProbComp (ZMod (F.order i.2)) :=
-  (Nat.cast : ℕ → ZMod (F.order i.2)) <$> F.sampleExp i.1 i.2
-
 variable {F} in
 /-- Reducing a computed binary natural modulo the group order `F.order (d a)` and encoding the
 remainder in binary is computable in polynomial time. -/
@@ -288,24 +268,6 @@ theorem computableInPolyTime_mod_order_bits {α : Type} {encIn : α ↪ List Boo
     (hk : ComputableInPolyTime k encIn encNat) :
     ComputableInPolyTime (fun a => (k a % F.order (d a)).bits) encIn encBits :=
   (ComputableInPolyTime.binary_mod' hk (F.computableInPolyTime_order.comp hd)).encoding_comp
-
-/-- One machine samples the encoded challenges of `schnorrSampleChallenge` from the encoded index:
-it samples `s` with `sampleExp n d` and writes the binary encoding of `s mod q`. -/
-theorem isPPTOn_schnorrSampleChallenge :
-    IsPPTOn (encProd encUnary F.encDesc) encBits
-      fun i => F.schnorrEncoding.challenge i <$> F.schnorrSampleChallenge i := by
-  refine (show IsPPTOn (encProd encUnary F.encDesc) encBits fun i =>
-      F.sampleExp i.1 i.2 >>= fun s => pure (s % F.order i.2).bits by ppt).congr fun i => ?_
-  simp only [schnorrSampleChallenge, schnorrEncoding, encScalar, Function.Embedding.coeFn_mk,
-    encNat_apply, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, PMF.map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def, ZMod.val_natCast]
-
-/-- `schnorrSampleChallenge` is within statistical distance `1 / 2 ^ n` of uniform on
-`ZMod q`. -/
-theorem closeTo_schnorrSampleChallenge (i : ℕ × F.Desc) :
-    CloseTo (PMF.uniformOfFintype (ZMod (F.order i.2)))
-      (ProbComp.eval (F.schnorrSampleChallenge i)) (1 / 2 ^ i.1 : ℝ≥0) :=
-  (ProbComp.eval_map ..).symm ▸ F.closeTo_uniform_sampleExp i.1 i.2
 
 /-- On an encoded statement and challenge, `schnorrSimulateWord` computes the encoded output of
 `schnorrSimulator`. -/

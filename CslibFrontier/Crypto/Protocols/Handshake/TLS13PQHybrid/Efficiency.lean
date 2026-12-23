@@ -304,6 +304,8 @@ structure TLS13HybridEncCtx {PQPK PQSK PQCT PQSS G R Aux K D PK SK Sig : Type} {
     (fun (ssPQ, z) => S.extractHybrid S.derivedEarly ssPQ z) (encProd encPQSS encG) encK
   /-- Poly-time `extractZero`. -/
   hExtractZero : ComputableInPolyTime S.extractZero encK encK
+  /-- Poly-time RFC 8446 §4.4.4 `deriveFinishedKey`. -/
+  hDeriveFinishedKey : ComputableInPolyTime S.deriveFinishedKey encK encK
   /-- Poly-time `expand`. -/
   hExpand : ComputableInPolyTime (fun (k, lbl, d) => S.expand k lbl d)
     (encProd encK (encProd encTLS13Label encD)) encK

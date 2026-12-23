@@ -25,7 +25,7 @@ Schnorr's Sigma protocol `schnorrFamily` ([BonehShoup2023]), indexed by a unary 
 parameter `n` and a group description `d`, is a proof of knowledge of the discrete logarithm of
 the statement `u`. The knowledge extractor `schnorrKnowledgeExtractor A` is the generic rewinding
 extractor of `CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge` for a prover `A` on
-words. It draws its two challenges with the fair-coin sampler `schnorrSampleChallenge` and computes
+words. It draws its two challenges with the fair-coin sampler `familySampleExp` and computes
 `(c - c')⁻¹ (z - z')` modulo the group order `q` with `schnorrExtractWord`.
 
 * **Efficiency** (`isPPTOn_schnorrKnowledgeExtractor`): the extractor is uniform strict PPT
@@ -51,7 +51,7 @@ of `CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition` and
 `CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient` on the fair-coin Schnorr Sigma protocol
 `schnorrProbFamily` (original instantiations combining [BonehShoup2023], Examples 19.1–19.3 with
 Theorems 19.18–19.19 and Exercise 19.6). In the OR composition (`schnorrOrProbFamily`), the honest
-prover draws the simulated side's challenge with `schnorrSampleChallenge`, simulates the other side
+prover draws the simulated side's challenge with `familySampleExp`, simulates the other side
 with `schnorrSimulator`, and commits on its witness side with `schnorrProbFamily`. Because a
 strict-PPT fair-coin machine cannot sample `ZMod q` with zero error when `q` is not a power of two,
 Definition 19.5(ii)'s identical transcript distribution is relaxed to `4 / 2 ^ n` (`andProof`),
@@ -69,7 +69,7 @@ closeness and to Definition 20.6 (`ComputationalSpecialHVZK`) with exact zero ac
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrSubChallengeWord`: word-level challenge subtraction
   modulo the group order for `orProofWith` composition.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrOrProbFamily`: fair-coin OR-proof of two Schnorr
-  protocols using `schnorrSampleChallenge`, `schnorrProbFamily`, and `schnorrSimulator`.
+  protocols using `familySampleExp`, `schnorrProbFamily`, and `schnorrSimulator`.
 
 ## Main results
 
@@ -118,18 +118,20 @@ open scoped ENNReal NNReal
 variable (F : PrimeOrderGroupFamily)
 
 /-- The rewinding knowledge extractor for Schnorr's protocol: run the prover `A` to its
-commitment, answer two challenges sampled by `schnorrSampleChallenge` from the same state, and
+commitment, answer two challenges sampled by `familySampleExp` from the same state, and
 apply `schnorrExtractWord` to the two conversations. -/
 noncomputable def schnorrKnowledgeExtractor (A : MaliciousProver (ℕ × F.Desc)) :
     (ℕ × F.Desc) × List Bool → ProbComp (List Bool) :=
-  knowledgeExtractor F.schnorrEncoding F.schnorrSampleChallenge F.schnorrExtractWord A
+  knowledgeExtractor F.schnorrEncoding (fun i => F.familySampleExp i.1 i.2) F.schnorrExtractWord A
 
 /-- **Schnorr's knowledge extractor is uniform strict PPT** whenever the prover is. -/
 theorem isPPTOn_schnorrKnowledgeExtractor {A : MaliciousProver (ℕ × F.Desc)}
     (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor A) :=
-  isPPTOn_knowledgeExtractor (enc := F.schnorrEncoding) F.isPPTOn_schnorrSampleChallenge
+  isPPTOn_knowledgeExtractor (enc := F.schnorrEncoding)
+    (F.isPPTOn_familySampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
+      (ComputableInPolyTime.snd encUnary F.encDesc))
     F.computableInPolyTime_schnorrExtractWord hA
 
 /-- **Schnorr's protocol is a proof of knowledge of discrete logarithms.** At the security
@@ -146,8 +148,9 @@ theorem le_add_sqrt_schnorrExtractionGame (A : MaliciousProver (ℕ × F.Desc)) 
           (fun i α u => α • F.generator i.2 = u) (F.schnorrKnowledgeExtractor A) (n, d) u)) := by
   simpa only [ZMod.card, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
     mul_one_div, schnorrKnowledgeExtractor] using
-    le_add_sqrt_extractionGame F.efficientSpecialSoundness_schnorr.specialSoundness
-      F.extractorRealizedBy_schnorrExtractWord A (n, d) u (F.closeTo_schnorrSampleChallenge (n, d))
+    le_add_sqrt_extractionGame (sampleChallenge := fun i => F.familySampleExp i.1 i.2)
+      F.efficientSpecialSoundness_schnorr.specialSoundness
+      F.extractorRealizedBy_schnorrExtractWord A (n, d) u (F.closeTo_uniform_familySampleExp n d)
 
 /-- **Average-statement extraction for Schnorr's protocol.** At security parameter `n`, in the
 group described by `d` of order `q`, and for any statement distribution `μ : PMF (F.Carrier d)`,
@@ -165,8 +168,9 @@ theorem le_add_sqrt_bind_schnorrExtractionGame (A : MaliciousProver (ℕ × F.De
             (fun i α u => α • F.generator i.2 = u) (F.schnorrKnowledgeExtractor A) (n, d) u)) := by
   simpa only [ZMod.card, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
     mul_one_div, schnorrKnowledgeExtractor] using
-    le_add_sqrt_bind_extractionGame F.efficientSpecialSoundness_schnorr.specialSoundness
-      F.extractorRealizedBy_schnorrExtractWord A (n, d) μ (F.closeTo_schnorrSampleChallenge (n, d))
+    le_add_sqrt_bind_extractionGame (sampleChallenge := fun i => F.familySampleExp i.1 i.2)
+      F.efficientSpecialSoundness_schnorr.specialSoundness
+      F.extractorRealizedBy_schnorrExtractWord A (n, d) μ (F.closeTo_uniform_familySampleExp n d)
 
 /-! ### Average-key proof of knowledge under `DiscreteLog` -/
 
@@ -229,21 +233,21 @@ theorem succProbability_schnorrPoKGame_le (setup : ℕ → PMF F.Desc)
   set δ : ℝ≥0 := 1 / 2 ^ n
   let G (d : F.Desc) : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
     acceptanceGame F.schnorrFamily F.schnorrEncoding A (n, d) (α • F.generator d)
-      (ProbComp.eval (F.schnorrSampleChallenge (n, d)))
+      (ProbComp.eval (F.familySampleExp n d))
   have hswap : (Game.succProbability (F.schnorrPoKGame setup A n) : ℝ) ≤
       Game.succProbability ((setup n).bind G) + δ :=
     Game.coe_succProbability_le_add_of_advantage_le <| NNReal.coe_le_coe.mpr <|
       Game.closeTo_iff_advantage_le.mp <| by
         simp only [schnorrPoKGame, G, acceptanceGame]
         peel_binds d α ts
-        exact (F.closeTo_schnorrSampleChallenge (n, d)).bind_left _
+        exact (F.closeTo_uniform_familySampleExp n d).bind_left _
   refine hswap.trans ((add_le_add_left (Rewinding.le_add_sqrt_of_sq_sub_mul_le (κ := 1 / m + δ)
     (by positivity) <| Game.sq_sub_mul_le_bind (setup n) G _ fun d hd => by
       have hsq := sq_sub_mul_le_bind_extractionGame
         F.efficientSpecialSoundness_schnorr.specialSoundness
-        F.extractorRealizedBy_schnorrExtractWord F.schnorrSampleChallenge A (n, d)
+        F.extractorRealizedBy_schnorrExtractWord (fun i => F.familySampleExp i.1 i.2) A (n, d)
         ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) fun c =>
-          ((F.closeTo_schnorrSampleChallenge (n, d)).toReal_apply_le_of_uniformOfFintype c).trans
+          ((F.closeTo_uniform_familySampleExp n d).toReal_apply_le_of_uniformOfFintype c).trans
             (add_le_add_left (ZMod.card (F.order d) ▸ one_div_le_one_div_of_le (by positivity)
               (Nat.cast_le.mpr (hm d hd))) _)
       simp only [PMF.bind_map, Function.comp_def] at hsq
@@ -301,10 +305,10 @@ private theorem one_sub_zero_le_toOuterMeasure {α : Type} {p : PMF α} {s : Set
     (h : ∀ x ∈ p.support, x ∈ s) : (1 : ℝ≥0∞) - 0 ≤ p.toOuterMeasure s := by
   rw [tsub_zero, (PMF.toOuterMeasure_apply_eq_one_iff p s).mpr h]
 
-private theorem closeTo_schnorrSampleChallenge_ennreal (i : ℕ × F.Desc) :
+private theorem closeTo_familySampleExp_ennreal (i : ℕ × F.Desc) :
     CloseTo (PMF.uniformOfFintype (ZMod (F.order i.2)))
-      (ProbComp.eval (F.schnorrSampleChallenge i)) (1 / 2 ^ i.1 : ℝ≥0∞) := by
-  simpa using F.closeTo_schnorrSampleChallenge i
+      (ProbComp.eval (F.familySampleExp i.1 i.2)) (1 / 2 ^ i.1 : ℝ≥0∞) := by
+  simpa using F.closeTo_uniform_familySampleExp i.1 i.2
 
 private theorem closeTo_transcript_schnorrProb (i : ℕ × F.Desc) (α : ZMod (F.order i.2))
     (u : F.Carrier i.2) (c : ZMod (F.order i.2)) :
@@ -422,13 +426,13 @@ private noncomputable abbrev schnorrOrIdealFamily (i : ℕ × F.Desc) :
     (F.schnorrIdealSimulate i) (F.schnorrIdealSimulate i)
 
 /-- Fair-coin OR-proof of two Schnorr protocols ([BonehShoup2023], Section 19.7.2, pp. 788–789):
-the honest prover draws the simulated side's challenge with `schnorrSampleChallenge`, simulates the
+the honest prover draws the simulated side's challenge with `familySampleExp`, simulates the
 other side with `schnorrSimulator`, and commits on its witness side with `schnorrProbFamily`. -/
 noncomputable abbrev schnorrOrProbFamily (i : ℕ × F.Desc) :
     SigmaProtocol (ZMod (F.order i.2) ⊕ ZMod (F.order i.2))
       (F.Carrier i.2 × F.Carrier i.2) (F.Carrier i.2 × F.Carrier i.2)
       (ZMod (F.order i.2)) (ZMod (F.order i.2) × ZMod (F.order i.2) × ZMod (F.order i.2)) :=
-  SigmaProtocol.orProofWith (ProbComp.eval (F.schnorrSampleChallenge i))
+  SigmaProtocol.orProofWith (ProbComp.eval (F.familySampleExp i.1 i.2))
     (F.schnorrProbFamily i) (F.schnorrProbFamily i)
     (fun u c => ProbComp.eval (F.schnorrSimulator i u c))
     (fun u c => ProbComp.eval (F.schnorrSimulator i u c))
@@ -468,14 +472,14 @@ private theorem closeTo_transcript_schnorrOrProbFamily (i : ℕ × F.Desc)
       ((F.schnorrOrProbFamily i).transcript x y c) (3 / 2 ^ i.1 : ℝ≥0∞) :=
   (closeTo_orProofWith_transcript
     (sampleChallenge := PMF.uniformOfFintype (ZMod (F.order i.2)))
-    (sampleChallenge' := ProbComp.eval (F.schnorrSampleChallenge i))
+    (sampleChallenge' := ProbComp.eval (F.familySampleExp i.1 i.2))
     (P₀ := F.schnorrFamily i) (P₀' := F.schnorrProbFamily i)
     (P₁ := F.schnorrFamily i) (P₁' := F.schnorrProbFamily i)
     (simulate₀ := F.schnorrIdealSimulate i)
     (simulate₀' := fun u c => ProbComp.eval (F.schnorrSimulator i u c))
     (simulate₁ := F.schnorrIdealSimulate i)
     (simulate₁' := fun u c => ProbComp.eval (F.schnorrSimulator i u c))
-    hxy c (F.closeTo_schnorrSampleChallenge_ennreal i)
+    hxy c (F.closeTo_familySampleExp_ennreal i)
     (F.simulatorRealizedBy_schnorrSimulator i y.1) (F.simulatorRealizedBy_schnorrSimulator i y.2)
     (fun α _ c₀ => F.closeTo_transcript_schnorrProb i α y.1 c₀)
     (fun α _ c₁ => F.closeTo_transcript_schnorrProb i α y.2 c₁)).mono
@@ -483,9 +487,9 @@ private theorem closeTo_transcript_schnorrOrProbFamily (i : ℕ × F.Desc)
 
 /-- On every valid pair `(x, y)` and challenge `c`, the honest transcript of `schnorrOrProbFamily`
 and the strict PPT simulator
-`orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator` are within statistical
-distance `6 / 2 ^ n` (`3 / 2 ^ n` from the honest OR prover's three `sampleExp` draws and
-`3 / 2 ^ n` from the OR simulator's three `sampleExp` draws; original instantiation combining
+`orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator` are within
+statistical distance `6 / 2 ^ n` (`3 / 2 ^ n` from the honest OR prover's three `sampleExp` draws
+and `3 / 2 ^ n` from the OR simulator's three `sampleExp` draws; original instantiation combining
 [BonehShoup2023], Example 19.3, p. 774, with Theorem 19.19, p. 789, relaxing Definition 19.5(ii)'s
 identical transcript distribution to `6 / 2 ^ n` statistical closeness in the strict-PPT fair-coin
 model). -/
@@ -496,9 +500,10 @@ theorem closeTo_transcript_schnorrOrProbFamily_simulator (i : ℕ × F.Desc)
     (c : ZMod (F.order i.2)) :
     CloseTo ((F.schnorrOrProbFamily i).transcript x y c)
       (ProbComp.eval
-        (orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator i y c))
+        (orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator
+          i y c))
       (6 / 2 ^ i.1) :=
-  ((simulatorRealizedBy_orSimulator F.closeTo_schnorrSampleChallenge_ennreal
+  ((simulatorRealizedBy_orSimulator F.closeTo_familySampleExp_ennreal
     F.simulatorRealizedBy_schnorrSimulator
     F.simulatorRealizedBy_schnorrSimulator).closeTo_transcript_of_closeTo
     (P := F.schnorrOrIdealFamily) (P' := F.schnorrOrProbFamily) (δP := fun j => 3 / 2 ^ j.1)
@@ -508,7 +513,7 @@ theorem closeTo_transcript_schnorrOrProbFamily_simulator (i : ℕ × F.Desc)
 
 /-- In Attack Game 20.4 (`chvzkRealGame` vs `chvzkSimGame`), the fair-coin OR-proof
 `schnorrOrProbFamily` and
-`orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator` differ in
+`orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator` differ in
 distinguishing advantage by at most `6 / 2 ^ n` against *every* adversary (including computationally
 unbounded ones). -/
 theorem advantage_chvzkGame_schnorrOrProbFamily_le {σ : Type} (setup : ℕ → PMF F.Desc)
@@ -527,9 +532,10 @@ theorem advantage_chvzkGame_schnorrOrProbFamily_le {σ : Type} (setup : ℕ → 
         (fun i => orRelation (fun α u => α • F.generator i.2 = u)
           (fun α u => α • F.generator i.2 = u))
         (fun m => (setup m).map (m, ·))
-        (orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator) A n) ≤
+        (orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator)
+        A n) ≤
       6 / 2 ^ n :=
-  ((simulatorRealizedBy_orSimulator F.closeTo_schnorrSampleChallenge_ennreal
+  ((simulatorRealizedBy_orSimulator F.closeTo_familySampleExp_ennreal
     F.simulatorRealizedBy_schnorrSimulator
     F.simulatorRealizedBy_schnorrSimulator).advantage_chvzkGame_le_of_closeTo_transcript
     (P := F.schnorrOrIdealFamily) (P' := F.schnorrOrProbFamily)
@@ -547,7 +553,8 @@ theorem advantage_chvzkGame_schnorrOrProbFamily_le {σ : Type} (setup : ℕ → 
 /-- **Computational special HVZK of the fair-coin OR-proof of two Schnorr protocols** (original
 instantiation combining [BonehShoup2023], Example 19.3, p. 774, and Theorem 19.19, p. 789, with
 Definition 20.6, p. 840): against the fair-coin honest prover of `schnorrOrProbFamily`, the strict
-PPT simulator `orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator`
+PPT simulator
+`orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator`
 satisfies Definition 20.6 with exact zero acceptance error (`δ = fun _ => 0`), relaxing
 Theorem 19.19's exact transcript identity to `6 / 2 ^ n` statistical closeness
 (`closeTo_transcript_schnorrOrProbFamily_simulator`) and Definition 20.6 in the strict-PPT
@@ -559,9 +566,11 @@ theorem computationalSpecialHVZK_orProof_schnorr (setup : ℕ → PMF F.Desc) :
       (F.schnorrEncoding.orProof F.schnorrEncoding)
       (fun i => encSum (F.encScalar i.2) (F.encScalar i.2))
       (fun n => (setup n).map (n, ·))
-      (orSimulator F.schnorrSampleChallenge F.schnorrSimulator F.schnorrSimulator)
+      (orSimulator (fun i => F.familySampleExp i.1 i.2) F.schnorrSimulator F.schnorrSimulator)
       (fun _ => 0) where
-  ppt := isPPT_orSimulator rfl (fun _ => rfl) F.isPPTOn_schnorrSampleChallenge
+  ppt := isPPT_orSimulator rfl (fun _ => rfl)
+    (F.isPPTOn_familySampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
+      (ComputableInPolyTime.snd encUnary F.encDesc))
     F.computableInPolyTime_schnorrSubChallengeWord F.schnorrSubChallengeWord_eq
     F.isPPT_schnorrSimulator F.isPPT_schnorrSimulator
   accepts i y c := one_sub_zero_le_toOuterMeasure fun tz htz => by

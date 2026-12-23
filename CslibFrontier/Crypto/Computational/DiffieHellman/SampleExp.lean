@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Encodings
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.IID
@@ -25,11 +26,19 @@ replacing `m` independent `sampleExp n d` draws by as many independent exact uni
 changes `Game.advantage` by at most `m / 2 ^ n`. The two- and three-draw forms state this for
 nested binds, the shape their clients use.
 
+## Main definitions
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.familySampleExp`: fair-coin approximate exponent sampler in
+  `ZMod (F.order d)` obtained by casting `sampleExp n d`.
+
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_uniform_sampleExp`,
   `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_map_uniform_sampleExp`: `sampleExp n d` modulo `q` is
   within statistical distance `1 / 2 ^ n` of uniform on `ZMod q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_familySampleExp`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_uniform_familySampleExp`: uniform strict-PPT
+  realization and `1 / 2 ^ n` statistical closeness for `familySampleExp`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le`: replacing two independent
   `sampleExp n d` draws by two independent uniform draws on `ZMod (F.order d)` changes
   `Game.advantage` by at most `2 / 2 ^ n`.
@@ -238,5 +247,37 @@ theorem mem_support_sampleExp_of_lt (n : ℕ) (d : F.Desc) {r : ℕ} (hr : r < F
   exact ⟨r, (ProbComp.mem_support_sampleBinaryNat_iff _ r).mpr
     ((hr.trans hord).trans_le (Nat.pow_le_pow_right (by omega) (Nat.le_add_left _ _))),
     Nat.mod_eq_of_lt hr⟩
+
+/-- Uniform fair-coin approximate exponent sampler in `ZMod (F.order d)` obtained by casting
+`F.sampleExp n d` modulo `F.order d`. -/
+@[expose] noncomputable def familySampleExp (n : ℕ) (d : F.Desc) :
+    ProbComp (ZMod (F.order d)) :=
+  (Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d
+
+/-- `familySampleExp` is uniform strict PPT whenever `n` (in unary) and `d` are computable in
+polynomial time. -/
+theorem isPPTOn_familySampleExp {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → F.Desc}
+    (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn Turing.MultiTapeTM.encUnary)
+    (hd : Turing.MultiTapeTM.ComputableInPolyTime d encIn F.encDesc) :
+    IsPPTOn encIn Turing.MultiTapeTM.encBits
+      (fun a => F.encScalar (d a) <$> F.familySampleExp (n a) (d a)) := by
+  have hraw : IsPPTOn encIn Turing.MultiTapeTM.encBits
+      (fun a => Turing.MultiTapeTM.encNat <$> F.sampleExp (n a) (d a)) :=
+    isPPTOn_iff_encoded.mp (F.isPPTOn_sampleExp hn hd)
+  refine hraw.congr fun a => ?_
+  simp only [familySampleExp, ProbComp.eval_map, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun x hx => ?_
+  have hlt : x < F.order (d a) := F.lt_order_of_mem_support_sampleExp hx
+  change Turing.MultiTapeTM.encNat x =
+    Turing.MultiTapeTM.encNat (x : ZMod (F.order (d a))).val
+  rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+
+/-- `F.familySampleExp n d` lies within statistical distance `1 / 2 ^ n` of exact uniform on
+`ZMod (F.order d)`. -/
+theorem closeTo_uniform_familySampleExp (n : ℕ) (d : F.Desc) :
+    CloseTo (PMF.uniformOfFintype (ZMod (F.order d)))
+      (ProbComp.eval (F.familySampleExp n d)) (1 / 2 ^ n : ℝ≥0) := by
+  simpa only [familySampleExp, ProbComp.eval_map] using F.closeTo_uniform_sampleExp n d
 
 end Cslib.Crypto.PrimeOrderGroupFamily

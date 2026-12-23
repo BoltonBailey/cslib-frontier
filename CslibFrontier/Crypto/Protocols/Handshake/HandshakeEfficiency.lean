@@ -14,45 +14,54 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 public import CslibFrontier.Crypto.Protocols.Handshake.NoiseXX
 public import CslibFrontier.Crypto.Protocols.Handshake.TLS13Core
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
+import CslibFrontier.Computability.Probabilistic.PPT.Dependent
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Strict-PPT Efficiency Certificates for TLS 1.3 and Noise XX Reductions
+# Uniform Strict-PPT Efficiency Certificates for TLS 1.3 and Noise XX Reductions
 
-Fixed-parameter strict-PPT (`IsPPTOn`) and strict oracle-PPT (`IsOraclePPTOn`, lowered to word
-oracles via `Cslib.OracleCodec.toWord`) efficiency certificates for every explicit security
-reduction defined in `CslibFrontier.Crypto.Protocols.Handshake.TLS13Core` and
-`CslibFrontier.Crypto.Protocols.Handshake.NoiseXX`, parameterized by an explicit fair-coin
-exponent sampler `sampleExp : ProbComp (ZMod q)`, together with concrete odd-prime non-vacuity
-witnesses (`G = ZMod 7`, `q = 7`, using `ProbComp.sampleModNat` + `isPPTOn_sampleModNat` +
-`closeTo_uniform_sampleModNat`) verifying joint satisfiability of the encoding, sampling, and
-`CloseTo` hypotheses on an odd prime-order group.
+Uniform `(1^n, d)`-indexed strict-PPT (`IsPPTOn`, `PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`)
+and strict oracle-PPT (`IsOraclePPTOn`, lowered to word oracles via `Cslib.OracleCodec.toWord`
+with unary-polynomial reply caps) efficiency certificates for every explicit security reduction
+defined in `CslibFrontier.Crypto.Protocols.Handshake.TLS13Core` and
+`CslibFrontier.Crypto.Protocols.Handshake.NoiseXX` over an arbitrary
+`PrimeOrderGroupFamily`, drawing exponents via `PrimeOrderGroupFamily.familySampleExp` (casting
+`PrimeOrderGroupFamily.sampleExp n d` modulo `F.order d`, within statistical distance `1 / 2 ^ n`
+of exact uniform on `ZMod (F.order d)`).
+
+Each certificate constructs one uniform strict-(oracle-)PPT Turing machine reading the unary
+security parameter `1^n` and public group parameters `d` (`encHandshakeParam F`, `encParamInput`,
+or `PrimeOrderGroupFamily.encDDHInput`) rather than fixing finite instances outside the machine
+clock. The three DDH reductions directly discharge `PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Handshake.TLS13EncCtx`: fixed-parameter encoding, `sampleExp`, and
-  primitive-PPT context for TLS 1.3 reductions.
-* `Cslib.Crypto.Protocols.Handshake.NoiseXXEncCtx`: fixed-parameter encoding, `sampleExp`, and
-  primitive-PPT context for Noise XX reductions.
+* `Cslib.Crypto.Protocols.Handshake.HandshakeParam`,
+  `Cslib.Crypto.Protocols.Handshake.encHandshakeParam`,
+  `Cslib.Crypto.Protocols.Handshake.ParamInput`,
+  `Cslib.Crypto.Protocols.Handshake.encParamInput`: uniform `(1^n, d)` parameter and dependent
+  input encodings over a `PrimeOrderGroupFamily`.
+* `Cslib.Crypto.Protocols.Handshake.TLS13EncCtx`: uniform `(1^n, d)`-indexed encoding and
+  primitive-PPT context for a family of `TLS13Scheme` instances.
+* `Cslib.Crypto.Protocols.Handshake.NoiseXXEncCtx`: uniform `(1^n, d)`-indexed encoding and
+  primitive-PPT context for a family of `NoiseXXScheme` instances.
 
 ## Main results
 
-* Strict-PPT and strict oracle-PPT certificates for all 14 TLS 1.3 reductions
+* Uniform `(1^n, d)` strict-PPT and strict oracle-PPT certificates for all 14 TLS 1.3 reductions
   (`isPPTOn_tls13FSCont`, `isPPTOn_tls13FSIdealCont`, `isPPTOn_tls13BindCont`,
+  `isPPT_tls13ToDDH`, `isPPTOn_tls13ToHsExtractKDF`, `isOraclePPTOn_tls13ToHsExpandPRF`,
+  `isPPTOn_tls13FSToMsExtractKDF`, `isOraclePPTOn_tls13FSToApExpandPRF`,
   `isOraclePPTOn_tls13ToSigForger`, `isPPTOn_tls13ToCVCRHF`, `isPPTOn_tls13ToBindCRHF`,
-  `isPPTOn_tls13ToDDH`, `isPPTOn_tls13ToHsExtractKDF`,
-  `isOraclePPTOn_tls13ToHsExpandPRF`, `isPPTOn_tls13FSToMsExtractKDF`,
-  `isOraclePPTOn_tls13FSToApExpandPRF`, `isPPTOn_tls13BindToFkKDF`,
-  `isPPTOn_tls13BindToMACChoose`, `isPPTOn_tls13BindToMACGuess`).
-* Strict-PPT and strict oracle-PPT certificates for all 8 parameterized Noise XX reductions
-  (`isPPTOn_noiseXXFSToDDH`, `isPPTOn_noiseXXFSToEeKDF`, `isOraclePPTOn_noiseXXFSToEsPRF`,
-  `isOraclePPTOn_noiseXXFSToSePRF`, `isPPTOn_noiseXXFSToSplitKDF`,
-  `isPPTOn_noiseXXKCIToDDH`, `isOraclePPTOn_noiseXXKCIToDualPRF`,
+  `isPPTOn_tls13BindToFkKDF`, `isPPTOn_tls13BindToMACChoose`, `isPPTOn_tls13BindToMACGuess`).
+* Uniform `(1^n, d)` strict-PPT and strict oracle-PPT certificates for all 8 parameterized Noise XX
+  reductions (`isPPT_noiseXXFSToDDH`, `isPPTOn_noiseXXFSToEeKDF`,
+  `isOraclePPTOn_noiseXXFSToEsPRF`, `isOraclePPTOn_noiseXXFSToSePRF`,
+  `isPPTOn_noiseXXFSToSplitKDF`, `isPPT_noiseXXKCIToDDH`, `isOraclePPTOn_noiseXXKCIToDualPRF`,
   `isPPTOn_noiseXXKCIToAEADForge`).
 -/
 
@@ -61,6 +70,8 @@ public section
 namespace Cslib.Crypto.Protocols.Handshake
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Turing.MultiTapeTM.ComputableInPolyTime (encProd_mk encProd_fst encProd_snd
+  encSilentOption_none encSilentOption_some decide_eq_of_enc decide_ne_of_enc)
 
 /-! ### 1. Structure/inductive encodings -/
 
@@ -172,83 +183,294 @@ abbrev encAEADNonceIn {X : Type} (encK : K ↪ List Bool) (encX : X ↪ List Boo
 
 end Encodings
 
-/-! ### 2. Fixed-parameter TLS 1.3 PPT reduction certificates -/
+/-! ### 2. Uniform `(1^n, d)` family encodings and exponent sampling -/
 
-/-- Fixed-parameter encoding, exponent-sampler, and primitive-PPT context for a `TLS13Scheme`.
-Byte lists use the canonical raw big-endian `Turing.MultiTapeTM.encByteList`. -/
-structure TLS13EncCtx {G R Aux K D PK SK Sig : Type} {q : ℕ} [NeZero q]
-    [AddCommGroup G] [Module (ZMod q) G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
-    (S : TLS13Scheme G q R Aux K D PK SK Sig) (sampleExp : ProbComp (ZMod q))
-    (St₁ St₂ : Type) where
-  /-- Encoding of group elements. -/
-  encG : G ↪ List Bool
-  /-- Encoding of scalars in `ZMod q`. -/
-  encExp : ZMod q ↪ List Bool
-  /-- Encoding of handshake nonces. -/
-  encR : R ↪ List Bool
-  /-- Encoding of `EncryptedExtensions`/`Certificate` payloads. -/
-  encAux : Aux ↪ List Bool
-  /-- Encoding of symmetric keys and MAC tags. -/
-  encK : K ↪ List Bool
-  /-- Encoding of transcript digests. -/
-  encD : D ↪ List Bool
-  /-- Encoding of server verification keys. -/
-  encPK : PK ↪ List Bool
-  /-- Encoding of server signing keys. -/
-  encSK : SK ↪ List Bool
-  /-- Encoding of signatures. -/
-  encSig : Sig ↪ List Bool
-  /-- Encoding of adversary phase-1 state. -/
-  encSt₁ : St₁ ↪ List Bool
-  /-- Encoding of adversary phase-2 state. -/
-  encSt₂ : St₂ ↪ List Bool
-  /-- Strict-PPT fair-coin-realizable scalar sampler `sampleExp`. -/
-  hSampleExp : IsPPTOn encUnit encExp (fun _ => sampleExp)
-  /-- Strict-PPT uniform nonce sampler. -/
-  hUnifR : IsPPTOn encUnit encR (fun _ => ProbComp.uniform R)
-  /-- Strict-PPT uniform key sampler. -/
-  hUnifK : IsPPTOn encUnit encK (fun _ => ProbComp.uniform K)
-  /-- Poly-time arbitrary scalar multiplication `(y, X) ↦ y • X`. -/
-  hSmul2 : ComputableInPolyTime (fun (y, X) => y • X) (encProd encExp encG) encG
-  /-- Poly-time `extractDH derivedEarly`. -/
-  hExtractDH : ComputableInPolyTime (fun z : G => S.extractDH S.derivedEarly z) encG encK
-  /-- Poly-time `extractZero`. -/
-  hExtractZero : ComputableInPolyTime S.extractZero encK encK
-  /-- Poly-time `expand`. -/
-  hExpand : ComputableInPolyTime (fun (k, lbl, d) => S.expand k lbl d)
-    (encProd encK (encProd encTLS13Label encD)) encK
-  /-- Poly-time `hsHash`. -/
+/-- Uniform `(1^n, d)` parameter bundle for a handshake protocol family over a
+`PrimeOrderGroupFamily`: unary security parameter `secParam` and public group parameters
+`groupParameters`. -/
+structure HandshakeParam (F : PrimeOrderGroupFamily) : Type where
+  /-- Security parameter `n`, encoded in unary (`1^n`). -/
+  secParam : ℕ
+  /-- Public prime-order group parameters `d`, encoded via `F.encDesc`. -/
+  groupParameters : F.Desc
+
+/-- Encoding of `HandshakeParam F` framing unary `1^n` before `F.encDesc d`. -/
+enc_structure encHandshakeParam (F : PrimeOrderGroupFamily) : HandshakeParam F where
+  secParam : encUnary, groupParameters : F.encDesc
+
+/-- Dependent input pairing uniform `(1^n, d)` parameters with a parameter-indexed value `V p`. -/
+structure ParamInput (F : PrimeOrderGroupFamily) (V : HandshakeParam F → Type) : Type where
+  /-- Uniform `(1^n, d)` parameter bundle. -/
+  param : HandshakeParam F
+  /-- Parameter-indexed value. -/
+  val : V param
+
+/-- Encoding of `ParamInput F V` framing `(1^n, d)` before the encoded `V p` value. -/
+enc_structure encParamInput (F : PrimeOrderGroupFamily) (V : HandshakeParam F → Type)
+    (encV : ∀ p, V p ↪ List Bool) : ParamInput F V where
+  param : (encHandshakeParam F),
+  val : (encV param) using (encV param).injective
+
+/-! #### Private `HandshakeParam` / `ParamInput` combinators -/
+
+section DependentCombinators
+
+private theorem sparam {F : PrimeOrderGroupFamily}
+    {V : HandshakeParam F → Type} {encV : ∀ p, V p ↪ List Bool} :
+    ComputableInPolyTime (ParamInput.param (F := F) (V := V))
+      (encParamInput F V encV) (encHandshakeParam F) :=
+  encParamInput_param_polyTime F V encV ComputableInPolyTime.id'
+
+private theorem computable_param_sec {F : PrimeOrderGroupFamily} :
+    ComputableInPolyTime (HandshakeParam.secParam (F := F))
+      (encHandshakeParam F) encUnary :=
+  encHandshakeParam_secParam_polyTime F ComputableInPolyTime.id'
+
+private theorem computable_param_desc {F : PrimeOrderGroupFamily} :
+    ComputableInPolyTime (HandshakeParam.groupParameters (F := F))
+      (encHandshakeParam F) F.encDesc :=
+  encHandshakeParam_groupParameters_polyTime F ComputableInPolyTime.id'
+
+@[local fun_prop]
+private theorem computable_paramInput_val {F : PrimeOrderGroupFamily}
+    {V : HandshakeParam F → Type} {encV : ∀ p, V p ↪ List Bool} :
+    ComputableInPolyTime (fun x : ParamInput F V => encV x.param x.val)
+      (encParamInput F V encV) encBits :=
+  encParamInput_val_polyTime F V encV ComputableInPolyTime.id'
+
+private theorem IsPPTOn.dbind_param {F : PrimeOrderGroupFamily} {α γ : Type}
+    {B : HandshakeParam F → Type} {encA : α ↪ List Bool} {encB : ∀ p, B p ↪ List Bool}
+    {encC : γ ↪ List Bool} {p : α → HandshakeParam F}
+    {first : ∀ p, ProbComp (B p)} {second : ∀ a, B (p a) → ProbComp γ}
+    (hp : ComputableInPolyTime p encA (encHandshakeParam F))
+    (hfirst : IsPPTOn (encHandshakeParam F) encBits (fun q => encB q <$> first q))
+    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
+        (encSigma encA (fun a => encB (p a))) encA →
+      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
+        (encSigma encA (fun a => encB (p a))) encBits →
+      IsPPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
+    IsPPTOn encA encC (fun a => first (p a) >>= second a) :=
+  IsPPTOn.dbind (hfirst.preprocess hp) hsecond
+
+private theorem IsOraclePPTOn.dsample_param {F : PrimeOrderGroupFamily} {Op α γ : Type}
+    [DecidableEq Op] {B : HandshakeParam F → Type} {encA : α ↪ List Bool}
+    {encB : ∀ p, B p ↪ List Bool} {encC : γ ↪ List Bool} {p : α → HandshakeParam F}
+    {first : ∀ p, ProbComp (B p)} {second : ∀ a, B (p a) → FunctionOracleComp Op γ}
+    (hp : ComputableInPolyTime p encA (encHandshakeParam F))
+    (hfirst : IsPPTOn (encHandshakeParam F) encBits (fun q => encB q <$> first q))
+    (hsecond : ComputableInPolyTime (Sigma.fst (β := fun a => B (p a)))
+        (encSigma encA (fun a => encB (p a))) encA →
+      ComputableInPolyTime (fun x : Σ a, B (p a) => encB (p x.1) x.2)
+        (encSigma encA (fun a => encB (p a))) encBits →
+      IsOraclePPTOn (encSigma encA (fun a => encB (p a))) encC (fun x => second x.1 x.2)) :
+    IsOraclePPTOn encA encC (fun a => ProbOracleComp.sample (first (p a)) >>= second a) :=
+  IsOraclePPTOn.dsample (hfirst.preprocess hp) hsecond
+
+private theorem ComputableInPolyTime.of_paramInput {F : PrimeOrderGroupFamily}
+    {V : HandshakeParam F → Type} {γ : Type}
+    {encV : ∀ p, V p ↪ List Bool} {encC : γ ↪ List Bool}
+    {f : ParamInput F V → γ}
+    (h : ComputableInPolyTime (ParamInput.param (F := F) (V := V))
+        (encParamInput F V encV) (encHandshakeParam F) →
+      ComputableInPolyTime (fun x : ParamInput F V => encV x.param x.val)
+        (encParamInput F V encV) encBits →
+      ComputableInPolyTime f (encParamInput F V encV) encC) :
+    ComputableInPolyTime f (encParamInput F V encV) encC :=
+  h sparam computable_paramInput_val
+
+private theorem ite_eval_pure_eq {α : Type} (p : Prop) (d₁ d₂ : Decidable p) (a b : α) :
+    @ite (PMF α) p d₁ (PMF.pure a) (PMF.pure b) =
+      ProbComp.eval (@ite (ProbComp α) p d₂ (pure a) (pure b)) := by
+  by_cases h : p <;> simp only [h, ↓reduceIte, ProbComp.eval_pure]
+
+private theorem computable_ddhInput_param (F : PrimeOrderGroupFamily) :
+    ComputableInPolyTime
+      (fun x : F.DDHInput => HandshakeParam.mk x.secParam x.groupParameters)
+      F.encDDHInput (encHandshakeParam F) :=
+  encHandshakeParam_mk_polyTime F
+    (F.encDDHInput_secParam_polyTime ComputableInPolyTime.id')
+    (F.encDDHInput_groupParameters_polyTime ComputableInPolyTime.id')
+
+private theorem isOraclePPTOn_queryWord_family {F : PrimeOrderGroupFamily}
+    {Op : Type} [DecidableEq Op] [Finite Op] {opEncoding : Op ↪ List Bool}
+    {Q Out : HandshakeParam F → Type}
+    {encQ : ∀ p, Q p ↪ List Bool} {encOut : ∀ p, Out p ↪ List Bool}
+    (c : ∀ p, OracleCodec Op (Q p) fun _ => Out p)
+    (hEncQ : ComputableInPolyTime (fun x : ParamInput F Q => (c x.param).encodeQuery x.val)
+      (encParamInput F Q encQ) (encProd opEncoding encBits))
+    (decOut : ∀ p, List Bool → Out p)
+    (hDecOut : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => encOut x.1 (decOut x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encParamInput F Q encQ) encBits (fun x =>
+      encOut x.param <$>
+        (c x.param).queryWord (fun _ => maxReply x.param) (fun _ => decOut x.param) x.val) := by
+  have hq : IsOraclePPTOn (encParamInput F Q encQ) encBits (fun x =>
+      List.take (maxReply x.param) <$>
+        ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool)
+          ((c x.param).encodeQuery x.val)) :=
+    IsOraclePPTOn.query_take_with hEncQ.fst' hEncQ.snd' (hMaxReply.comp sparam)
+  have hmap := hq.map_with (f := fun x w => encOut x.param (decOut x.param w)) (by
+    have hpair : ComputableInPolyTime (fun z : ParamInput F Q × List Bool => (z.1.param, z.2))
+        (encProd (encParamInput F Q encQ) encBits)
+        (encProd (encHandshakeParam F) encBits) := by
+      realize_ppt
+    exact hDecOut.comp hpair)
+  simpa only [OracleCodec.queryWord, Functor.map_map] using hmap
+
+private theorem computable_encParamInput_mk {F : PrimeOrderGroupFamily} {α : Type}
+    {V : HandshakeParam F → Type} {enc : α ↪ List Bool} {encV : ∀ p, V p ↪ List Bool}
+    {p : α → HandshakeParam F} {v : ∀ a, V (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hv : ComputableInPolyTime (fun a => encV (p a) (v a)) enc encBits) :
+    ComputableInPolyTime (fun a => ParamInput.mk (V := V) (p a) (v a)) enc
+      (encParamInput F V encV) :=
+  encParamInput_mk_polyTime F V encV hp hv
+
+end DependentCombinators
+
+/-! ### 3. Uniform `(1^n, d)`-indexed TLS 1.3 PPT reduction certificates -/
+
+/-- Uniform `(1^n, d)`-indexed encoding and primitive-PPT context for a family of `TLS13Scheme`
+instances over a `PrimeOrderGroupFamily`. Exponents are drawn via `familySampleExp`, and byte lists
+use `Turing.MultiTapeTM.encByteList`. -/
+structure TLS13EncCtx (F : PrimeOrderGroupFamily)
+    {R Aux K D PK SK Sig : HandshakeParam F → Type}
+    [∀ p, Fintype (R p)] [∀ p, Nonempty (R p)] [∀ p, Fintype (K p)] [∀ p, Nonempty (K p)]
+    (S : ∀ p : HandshakeParam F,
+      TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (R p) (Aux p) (K p) (D p) (PK p) (SK p) (Sig p))
+    (St₁ St₂ : HandshakeParam F → Type) where
+  /-- Each scheme uses the family's canonical generator `F.generator p.groupParameters`. -/
+  hGen : ∀ p, (S p).g = F.generator p.groupParameters
+  /-- Encoding of handshake nonces at `p`. -/
+  encR : ∀ p, R p ↪ List Bool
+  /-- Encoding of `EncryptedExtensions`/`Certificate` payloads at `p`. -/
+  encAux : ∀ p, Aux p ↪ List Bool
+  /-- Encoding of symmetric keys and MAC tags at `p`. -/
+  encK : ∀ p, K p ↪ List Bool
+  /-- Encoding of transcript digests at `p`. -/
+  encD : ∀ p, D p ↪ List Bool
+  /-- Encoding of server verification keys at `p`. -/
+  encPK : ∀ p, PK p ↪ List Bool
+  /-- Encoding of server signing keys at `p`. -/
+  encSK : ∀ p, SK p ↪ List Bool
+  /-- Encoding of signatures at `p`. -/
+  encSig : ∀ p, Sig p ↪ List Bool
+  /-- Encoding of adversary phase-1 state at `p`. -/
+  encSt₁ : ∀ p, St₁ p ↪ List Bool
+  /-- Encoding of adversary phase-2 state at `p`. -/
+  encSt₂ : ∀ p, St₂ p ↪ List Bool
+  /-- Uniform strict-PPT nonce sampler on `(1^n, d)`. -/
+  hUnifR : IsPPTOn (encHandshakeParam F) encBits
+    (fun p => encR p <$> ProbComp.uniform (R p))
+  /-- Uniform strict-PPT key sampler on `(1^n, d)`. -/
+  hUnifK : IsPPTOn (encHandshakeParam F) encBits
+    (fun p => encK p <$> ProbComp.uniform (K p))
+  /-- Uniform poly-time `earlySecret` constant on `(1^n, d)`. -/
+  hEarlySecret : ComputableInPolyTime (fun p => encK p (S p).earlySecret)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `emptyHash` constant on `(1^n, d)`. -/
+  hEmptyHash : ComputableInPolyTime (fun p => encD p (S p).emptyHash)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `serverEE` constant on `(1^n, d)`. -/
+  hServerEE : ComputableInPolyTime (fun p => encAux p (S p).serverEE)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `serverCert` constant on `(1^n, d)`. -/
+  hServerCert : ComputableInPolyTime (fun p => encAux p (S p).serverCert)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `extractDH derivedEarly` on `(1^n, d, z)`. -/
+  hExtractDH : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => F.Carrier p.groupParameters) =>
+      encK x.param ((S x.param).extractDH (S x.param).derivedEarly x.val))
+    (encParamInput F _ (fun p => F.encodeEmbedding p.groupParameters)) encBits
+  /-- Uniform poly-time `extractZero` on `(1^n, d, k)`. -/
+  hExtractZero : ComputableInPolyTime
+    (fun x : ParamInput F K => encK x.param ((S x.param).extractZero x.val))
+    (encParamInput F K encK) encBits
+  /-- Uniform poly-time RFC 8446 §4.4.4 `deriveFinishedKey` on `(1^n, d, k)`. -/
+  hDeriveFinishedKey : ComputableInPolyTime
+    (fun x : ParamInput F K => encK x.param ((S x.param).deriveFinishedKey x.val))
+    (encParamInput F K encK) encBits
+  /-- Uniform poly-time `expand` on `(1^n, d, (k, lbl, dig))`. -/
+  hExpand : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × TLS13Label × D p) =>
+      let (k, lbl, dig) := x.val
+      encK x.param ((S x.param).expand k lbl dig))
+    (encParamInput F _ (fun p => encProd (encK p) (encProd encTLS13Label (encD p)))) encBits
+  /-- Uniform poly-time `hsHash` on `(1^n, d, (ch, sh))`. -/
   hHsHash : ComputableInPolyTime
-    (fun (ch, sh) => S.hsHash ch sh)
-    (encProd (encTLS13ClientHello encG encR) (encTLS13ServerHello encG encR)) encD
-  /-- Poly-time `cvSignMsg`. -/
-  hCVSignMsg : ComputableInPolyTime S.cvSignMsg
-    (encTLS13CVTranscript encG encR encAux) encByteList
-  /-- Poly-time `finHash`. -/
-  hFinHash : ComputableInPolyTime S.finHash
-    (encTLS13FinTranscript encG encR encAux encSig) encD
-  /-- Poly-time `apHash`. -/
-  hApHash : ComputableInPolyTime S.apHash
-    (encTLS13FullTranscript encG encR encAux encSig encK) encD
-  /-- Poly-time `encodeCVTranscript`. -/
-  hEncodeCV : ComputableInPolyTime S.wire.encodeCVTranscript
-    (encTLS13CVTranscript encG encR encAux) encByteList
-  /-- Poly-time `encodeFinTranscript`. -/
-  hEncodeFin : ComputableInPolyTime S.wire.encodeFinTranscript
-    (encTLS13FinTranscript encG encR encAux encSig) encByteList
-  /-- Poly-time `Finished` MAC. -/
-  hMac : ComputableInPolyTime (fun (k, d) => S.mac k d) (encProd encK encD) encK
-  /-- Strict-PPT signature key generation. -/
-  hSigKeyGen : IsPPTOn encUnit (encProd encPK encSK) (fun _ => S.sigKeyGen)
-  /-- Strict-PPT signing algorithm. -/
-  hSigSign : IsPPTOn (encProd encSK encByteList) encSig (fun (sk, m) => S.sigSign sk m)
-  /-- Poly-time signature verification. -/
-  hSigVerify : ComputableInPolyTime (fun (pk, m, σ) => S.sigVerify pk m σ)
-    (encProd encPK (encProd encByteList encSig)) encBool
+    (fun x : ParamInput F (fun p =>
+        TLS13ClientHello (F.Carrier p.groupParameters) (R p) ×
+        TLS13ServerHello (F.Carrier p.groupParameters) (R p)) =>
+      let (ch, sh) := x.val
+      encD x.param ((S x.param).hsHash ch sh))
+    (encParamInput F _ (fun p =>
+      encProd (encTLS13ClientHello (F.encodeEmbedding p.groupParameters) (encR p))
+        (encTLS13ServerHello (F.encodeEmbedding p.groupParameters) (encR p)))) encBits
+  /-- Uniform poly-time `cvSignMsg` on `(1^n, d, tCV)`. -/
+  hCVSignMsg : ComputableInPolyTime
+    (fun x : ParamInput F (fun p =>
+        TLS13CVTranscript (F.Carrier p.groupParameters) (R p) (Aux p)) =>
+      (S x.param).cvSignMsg x.val)
+    (encParamInput F _ (fun p =>
+      encTLS13CVTranscript (F.encodeEmbedding p.groupParameters) (encR p) (encAux p))) encByteList
+  /-- Uniform poly-time `finHash` on `(1^n, d, tFin)`. -/
+  hFinHash : ComputableInPolyTime
+    (fun x : ParamInput F (fun p =>
+        TLS13FinTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)) =>
+      encD x.param ((S x.param).finHash x.val))
+    (encParamInput F _ (fun p =>
+      encTLS13FinTranscript (F.encodeEmbedding p.groupParameters) (encR p) (encAux p) (encSig p)))
+    encBits
+  /-- Uniform poly-time `apHash` on `(1^n, d, tFull)`. -/
+  hApHash : ComputableInPolyTime
+    (fun x : ParamInput F (fun p =>
+        TLS13FullTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p)) =>
+      encD x.param ((S x.param).apHash x.val))
+    (encParamInput F _ (fun p =>
+      encTLS13FullTranscript (F.encodeEmbedding p.groupParameters) (encR p) (encAux p)
+        (encSig p) (encK p))) encBits
+  /-- Uniform poly-time `encodeCVTranscript` on `(1^n, d, tCV)`. -/
+  hEncodeCV : ComputableInPolyTime
+    (fun x : ParamInput F (fun p =>
+        TLS13CVTranscript (F.Carrier p.groupParameters) (R p) (Aux p)) =>
+      (S x.param).wire.encodeCVTranscript x.val)
+    (encParamInput F _ (fun p =>
+      encTLS13CVTranscript (F.encodeEmbedding p.groupParameters) (encR p) (encAux p))) encByteList
+  /-- Uniform poly-time `encodeFinTranscript` on `(1^n, d, tFin)`. -/
+  hEncodeFin : ComputableInPolyTime
+    (fun x : ParamInput F (fun p =>
+        TLS13FinTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)) =>
+      (S x.param).wire.encodeFinTranscript x.val)
+    (encParamInput F _ (fun p =>
+      encTLS13FinTranscript (F.encodeEmbedding p.groupParameters) (encR p) (encAux p) (encSig p)))
+    encByteList
+  /-- Uniform poly-time `Finished` MAC on `(1^n, d, (k, dig))`. -/
+  hMac : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × D p) =>
+      let (k, dig) := x.val
+      encK x.param ((S x.param).mac k dig))
+    (encParamInput F _ (fun p => encProd (encK p) (encD p))) encBits
+  /-- Uniform strict-PPT signature key generation on `(1^n, d)`. -/
+  hSigKeyGen : IsPPTOn (encHandshakeParam F) encBits
+    (fun p => encProd (encPK p) (encSK p) <$> (S p).sigKeyGen)
+  /-- Uniform strict-PPT signing algorithm on `(1^n, d, (sk, m))`. -/
+  hSigSign : IsPPTOn
+    (encParamInput F (fun p => SK p × List Byte) (fun p => encProd (encSK p) encByteList)) encBits
+    (fun x => let (sk, m) := x.val; encSig x.param <$> (S x.param).sigSign sk m)
+  /-- Uniform poly-time signature verification on `(1^n, d, (pk, m, σ))`. -/
+  hSigVerify : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => PK p × List Byte × Sig p) =>
+      let (pk, m, σ) := x.val
+      (S x.param).sigVerify pk m σ)
+    (encParamInput F _ (fun p => encProd (encPK p) (encProd encByteList (encSig p)))) encBool
 
-section TLS13Certs
+section TLS13AuxStructs
 
-variable {G R Aux K D PK SK Sig St₁ St₂ : Type}
+variable {G R K PK SK : Type} {q : ℕ}
 
 private structure TLS13StageArgs (G R K PK SK : Type) where
   pk : PK
@@ -267,1438 +489,2261 @@ private enc_structure encTLS13StageArgs
   pk : encPK, sk : encSK, rC : encR, rS : encR,
   shareC : encG, shareS : encG, fk : encK, dHS : encK
 
-variable {q : ℕ} [NeZero q]
-  [AddCommGroup G] [Module (ZMod q) G] [Fintype R] [Nonempty R] [Fintype K] [Nonempty K]
-  {S : TLS13Scheme G q R Aux K D PK SK Sig} {sampleExp : ProbComp (ZMod q)}
-  (ctx : TLS13EncCtx S sampleExp St₁ St₂)
+private structure TLS13BaseDraws (q : ℕ) (R PK SK : Type) where
+  pk : PK
+  sk : SK
+  x : ZMod q
+  y : ZMod q
+  rC : R
+  rS : R
 
-/-- ClientHello encoding shorthand for `ctx`. -/
-abbrev TLS13EncCtx.encCH := encTLS13ClientHello ctx.encG ctx.encR
-/-- ServerFlight encoding shorthand for `ctx`. -/
-abbrev TLS13EncCtx.encFl := encTLS13ServerFlight ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK
-/-- MatchedInput encoding shorthand for `ctx`. -/
-abbrev TLS13EncCtx.encMI :=
-  encTLS13MatchedInput ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK ctx.encSK ctx.encSt₂
-/-- BindMACState encoding shorthand for `ctx`. -/
-abbrev TLS13EncCtx.encMS :=
-  encTLS13BindMACState ctx.encG ctx.encR ctx.encSig ctx.encSt₁
-/-- Forward-secrecy adversary phase-3 input encoding `(st₂, sk, out)` for `ctx`: right-nested
-`encProd` framing `st₂` (`ctx.encSt₂`), then framing `sk` (`ctx.encSK`), followed by unframed
-trailing `encOption (encProd ctx.encK ctx.encK)` (`encSilentOption`: empty word `[]` for `none`,
-leading tag bit `true :: w` for `some (k₁, k₂)` where `w` frames `k₁` via `ctx.encK` before
-unframed trailing `k₂` via `ctx.encK`). -/
-abbrev TLS13EncCtx.encFSPhase3In :=
-  encProd ctx.encSt₂ (encProd ctx.encSK (encOption (encProd ctx.encK ctx.encK)))
-/-- Stage-arguments encoding shorthand for `ctx`. -/
-private abbrev encStage :=
-  encTLS13StageArgs ctx.encG ctx.encR ctx.encK ctx.encPK ctx.encSK
+private enc_structure encTLS13BaseDraws
+    (encExp : ZMod q ↪ List Bool) (encR : R ↪ List Bool)
+    (encPK : PK ↪ List Bool) (encSK : SK ↪ List Bool) :
+    TLS13BaseDraws q R PK SK where
+  pk : encPK, sk : encSK, x : encExp, y : encExp, rC : encR, rS : encR
 
-private theorem computable_tls13Smul :
-    ComputableInPolyTime (fun x : ZMod q => x • S.g) ctx.encExp ctx.encG := by
-  have := ctx.hSmul2
+end TLS13AuxStructs
+
+section TLS13Certs
+
+variable {F : PrimeOrderGroupFamily}
+  {R Aux K D PK SK Sig St₁ St₂ : HandshakeParam F → Type}
+  [∀ p, Fintype (R p)] [∀ p, Nonempty (R p)] [∀ p, Fintype (K p)] [∀ p, Nonempty (K p)]
+  {S : ∀ p : HandshakeParam F,
+    TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+      (R p) (Aux p) (K p) (D p) (PK p) (SK p) (Sig p)}
+  (ctx : TLS13EncCtx F S St₁ St₂)
+
+/-- Group-element encoding at `p` for `ctx`. -/
+abbrev TLS13EncCtx.encG (_ : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  F.encodeEmbedding p.groupParameters
+/-- `ClientHello` encoding at `p` for `ctx`. -/
+abbrev TLS13EncCtx.encCH (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13ClientHello (ctx.encG p) (ctx.encR p)
+/-- `ServerFlight` encoding at `p` for `ctx`. -/
+abbrev TLS13EncCtx.encFl (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13ServerFlight (ctx.encG p) (ctx.encR p) (ctx.encAux p) (ctx.encSig p) (ctx.encK p)
+/-- `TLS13MatchedInput` encoding at `p` for `ctx`. -/
+abbrev TLS13EncCtx.encMI (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13MatchedInput (ctx.encG p) (ctx.encR p) (ctx.encAux p) (ctx.encSig p) (ctx.encK p)
+    (ctx.encSK p) (ctx.encSt₂ p)
+/-- `TLS13BindMACState` encoding at `p` for `ctx`. -/
+abbrev TLS13EncCtx.encMS (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13BindMACState (ctx.encG p) (ctx.encR p) (ctx.encSig p) (ctx.encSt₁ p)
+/-- Parameter-indexed MITM phase-1 input `(1^n, d, (pk, ch))`. -/
+abbrev TLS13EncCtx.encPhase1In (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F (fun p => PK p × TLS13ClientHello (F.Carrier p.groupParameters) (R p))
+    (fun p => encProd (ctx.encPK p) (ctx.encCH p))
+/-- MITM phase-1 output `(ch', st₁)` encoding at `p`. -/
+abbrev TLS13EncCtx.encPhase1Out (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encProd (ctx.encCH p) (ctx.encSt₁ p)
+/-- Parameter-indexed MITM phase-2 input `(1^n, d, (st₁, fl))`. -/
+abbrev TLS13EncCtx.encPhase2In (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F
+    (fun p => St₁ p × TLS13ServerFlight (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p))
+    (fun p => encProd (ctx.encSt₁ p) (ctx.encFl p))
+/-- MITM phase-2 output `(fl', st₂)` encoding at `p`. -/
+abbrev TLS13EncCtx.encPhase2Out (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encProd (ctx.encFl p) (ctx.encSt₂ p)
+/-- Parameter-indexed forward-secrecy phase-3 input `(1^n, d, (st₂, sk, out))`: frames `(1^n, d)`,
+then `st₂`, then `sk`, followed by `encOption (encProd (ctx.encK p) (ctx.encK p))`. -/
+abbrev TLS13EncCtx.encFSPhase3In (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F (fun p => St₂ p × SK p × Option (K p × K p))
+    (fun p => encProd (ctx.encSt₂ p)
+      (encProd (ctx.encSK p) (encOption (encProd (ctx.encK p) (ctx.encK p)))))
+/-- Parameter-indexed `TLS13MatchedInput` input `(1^n, d, inp)`. -/
+abbrev TLS13EncCtx.encMatchedIn (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F
+    (fun p => TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p))
+    ctx.encMI
+/-- Parameter-indexed key input `(1^n, d, k)`. -/
+abbrev TLS13EncCtx.encKeyIn (ctx : TLS13EncCtx F S St₁ St₂) := encParamInput F K ctx.encK
+/-- Parameter-indexed verification-key input `(1^n, d, pk)`. -/
+abbrev TLS13EncCtx.encPKIn (ctx : TLS13EncCtx F S St₁ St₂) := encParamInput F PK ctx.encPK
+/-- Parameter-indexed MAC-guess input `(1^n, d, (st, tag))`. -/
+abbrev TLS13EncCtx.encMACGuessIn (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F
+    (fun p => TLS13Scheme.TLS13BindMACState (F.Carrier p.groupParameters) (R p) (Sig p) (St₁ p) ×
+      K p)
+    (fun p => encProd (ctx.encMS p) (ctx.encK p))
+/-- Parameter-indexed `expand` PRF oracle query `(1^n, d, (lbl, dig))`. -/
+abbrev TLS13EncCtx.encExpandQueryIn (ctx : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F (fun p => TLS13Label × D p) (fun p => encProd encTLS13Label (ctx.encD p))
+/-- Parameter-indexed signing oracle query `(1^n, d, msg)`. -/
+abbrev TLS13EncCtx.encSigQueryIn (_ : TLS13EncCtx F S St₁ St₂) :=
+  encParamInput F (fun _ => List Byte) (fun _ => encByteList)
+
+/-! #### Private TLS 1.3 dependent helpers -/
+
+private abbrev TLS13EncCtx.encExp (_ : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  F.encScalar p.groupParameters
+
+private abbrev TLS13EncCtx.encSH (ctx : TLS13EncCtx F S St₁ St₂) (p : HandshakeParam F) :=
+  encTLS13ServerHello (ctx.encG p) (ctx.encR p)
+
+private abbrev encStage (p : HandshakeParam F) :=
+  encTLS13StageArgs (ctx.encG p) (ctx.encR p) (ctx.encK p) (ctx.encPK p) (ctx.encSK p)
+
+private abbrev encDraws (p : HandshakeParam F) :=
+  encTLS13BaseDraws (ctx.encExp p) (ctx.encR p) (ctx.encPK p) (ctx.encSK p)
+
+private noncomputable def tls13NonceDraws
+    (F : PrimeOrderGroupFamily) (R : HandshakeParam F → Type) [∀ p, Fintype (R p)]
+    [∀ p, Nonempty (R p)] (p : HandshakeParam F) :
+    ProbComp (ZMod (F.order p.groupParameters) × ZMod (F.order p.groupParameters) ×
+      R p × R p) := do
+  let x ← F.familySampleExp p.secParam p.groupParameters
+  let y ← F.familySampleExp p.secParam p.groupParameters
+  let rC ← $ᵗ R p
+  let rS ← $ᵗ R p
+  return (x, y, rC, rS)
+
+private noncomputable def tls13BaseDraws
+    (S : ∀ p : HandshakeParam F,
+      TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (R p) (Aux p) (K p) (D p) (PK p) (SK p) (Sig p))
+    (p : HandshakeParam F) :
+    ProbComp (TLS13BaseDraws (F.order p.groupParameters) (R p) (PK p) (SK p)) := do
+  let (pk, sk) ← (S p).sigKeyGen
+  let x ← F.familySampleExp p.secParam p.groupParameters
+  let y ← F.familySampleExp p.secParam p.groupParameters
+  let rC ← $ᵗ R p
+  let rS ← $ᵗ R p
+  return ⟨pk, sk, x, y, rC, rS⟩
+
+private theorem computable_tls13GenSmul {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F} {k : ∀ a, ZMod (F.order (p a).groupParameters)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hk : ComputableInPolyTime (fun a => ctx.encExp (p a) (k a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encG (p a) (k a • (S (p a)).g)) enc encBits :=
+  (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul_generator
+    (computable_param_desc.comp hp) hk).of_enc_eq fun a => by
+    rw [ctx.hGen]; rfl
+
+private theorem isPPTOn_tls13NonceDraws :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (ctx.encExp p) (encProd (ctx.encExp p) (encProd (ctx.encR p) (ctx.encR p))) <$>
+        tls13NonceDraws F R p) := by
+  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+  unfold tls13NonceDraws
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' hs fun s1 hx => ?_
+  refine IsPPTOn.dbind_param s1 hs fun s2 hy => ?_
+  refine IsPPTOn.dbind_param (s1.comp s2) ctx.hUnifR fun s3 hrC => ?_
+  refine IsPPTOn.dbind_param (s1.comp (s2.comp s3)) ctx.hUnifR fun s4 hrS => ?_
+  exact (encProd_mk (hx.comp (s2.comp (s3.comp s4)))
+    (encProd_mk (hy.comp (s3.comp s4))
+      (encProd_mk (hrC.comp s4) hrS))).isPPTOn
+
+private theorem isPPTOn_tls13BaseDraws :
+    IsPPTOn (encHandshakeParam F) encBits (fun p => encDraws ctx p <$> tls13BaseDraws S p) := by
+  have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
+      let (pk, sk) ← (S p).sigKeyGen
+      let (x, y, rC, rS) ← tls13NonceDraws F R p
+      return encDraws ctx p ⟨pk, sk, x, y, rC, rS⟩) := by
+    refine IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hSigKeyGen fun s1 hkeys => ?_
+    refine IsPPTOn.dbind_param s1 (isPPTOn_tls13NonceDraws ctx) fun s2 hnr => ?_
+    have hkeys' := hkeys.comp s2
+    exact ((encProd_mk (encProd_fst hkeys')
+      (encProd_mk (encProd_snd hkeys') hnr)).of_enc_eq fun _ => rfl).isPPTOn
+  refine hProg.congr fun _ => ?_
+  simp only [tls13BaseDraws, tls13NonceDraws, ProbComp.eval_map, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind, PMF.pure_map]
+
+private theorem computable_tls13CV {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {ch : ∀ a, TLS13ClientHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {sh : ∀ a, TLS13ServerHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {ee cert : ∀ a, Aux (p a)}
+    (hch : ComputableInPolyTime (fun a => ctx.encCH (p a) (ch a)) enc encBits)
+    (hsh : ComputableInPolyTime (fun a => ctx.encSH (p a) (sh a)) enc encBits)
+    (hee : ComputableInPolyTime (fun a => ctx.encAux (p a) (ee a)) enc encBits)
+    (hcert : ComputableInPolyTime (fun a => ctx.encAux (p a) (cert a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) ⟨ch a, sh a, ee a, cert a⟩) enc encBits :=
+  (encProd_mk hch (encProd_mk hsh
+    (encProd_mk hee hcert))).of_enc_eq fun _ => rfl
+
+private theorem computable_tls13Fin {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {cv : ∀ a, TLS13CVTranscript (F.Carrier (p a).groupParameters) (R (p a)) (Aux (p a))}
+    {sig : ∀ a, Sig (p a)}
+    (hcv : ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (cv a)) enc encBits)
+    (hsig : ComputableInPolyTime (fun a => ctx.encSig (p a) (sig a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13FinTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) ⟨cv a, sig a⟩) enc encBits :=
+  (encProd_mk hcv hsig).of_enc_eq fun _ => rfl
+
+private theorem computable_tls13Full {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {fin : ∀ a, TLS13FinTranscript (F.Carrier (p a).groupParameters)
+      (R (p a)) (Aux (p a)) (Sig (p a))}
+    {tag : ∀ a, K (p a)}
+    (hfin : ComputableInPolyTime (fun a => encTLS13FinTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (fin a)) enc encBits)
+    (htag : ComputableInPolyTime (fun a => ctx.encK (p a) (tag a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (ctx.encK (p a)) ⟨fin a, tag a⟩) enc encBits :=
+  (encProd_mk hfin htag).of_enc_eq fun _ => rfl
+
+private theorem computable_tls13CVSignMsg_bits {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {tCV : ∀ a, TLS13CVTranscript (F.Carrier (p a).groupParameters) (R (p a)) (Aux (p a))}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (htCV : ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (tCV a)) enc encBits) :
+    ComputableInPolyTime (fun a => encByteList ((S (p a)).cvSignMsg (tCV a))) enc encBits :=
+  (ctx.hCVSignMsg.comp (computable_encParamInput_mk hp htCV)).encoding_comp
+
+private theorem computable_tls13ServerCV {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {ch : ∀ a, TLS13ClientHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {sh : ∀ a, TLS13ServerHello (F.Carrier (p a).groupParameters) (R (p a))}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hch : ComputableInPolyTime (fun a => ctx.encCH (p a) (ch a)) enc encBits)
+    (hsh : ComputableInPolyTime (fun a => ctx.encSH (p a) (sh a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) ⟨ch a, sh a, (S (p a)).serverEE, (S (p a)).serverCert⟩) enc encBits :=
+  computable_tls13CV ctx hch hsh (ctx.hServerEE.comp hp) (ctx.hServerCert.comp hp)
+
+private theorem computable_tls13ServerFlight {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sh : ∀ a, TLS13ServerHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {sig : ∀ a, Sig (p a)} {fin : ∀ a, K (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsh : ComputableInPolyTime (fun a => ctx.encSH (p a) (sh a)) enc encBits)
+    (hsig : ComputableInPolyTime (fun a => ctx.encSig (p a) (sig a)) enc encBits)
+    (hfin : ComputableInPolyTime (fun a => ctx.encK (p a) (fin a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encFl (p a)
+      ⟨sh a, (S (p a)).serverEE, (S (p a)).serverCert, sig a, fin a⟩) enc encBits :=
+  (encProd_mk hsh (encProd_mk (ctx.hServerEE.comp hp)
+    (encProd_mk (ctx.hServerCert.comp hp)
+      (encProd_mk hsig hfin)))).of_enc_eq fun _ => rfl
+
+private theorem computable_tls13ServerFinTag {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {ch' : ∀ a, TLS13ClientHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {sh : ∀ a, TLS13ServerHello (F.Carrier (p a).groupParameters) (R (p a))}
+    {y : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {tCV : ∀ a, TLS13CVTranscript (F.Carrier (p a).groupParameters) (R (p a)) (Aux (p a))}
+    {sig : ∀ a, Sig (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hch' : ComputableInPolyTime (fun a => ctx.encCH (p a) (ch' a)) enc encBits)
+    (hsh : ComputableInPolyTime (fun a => ctx.encSH (p a) (sh a)) enc encBits)
+    (hy : ComputableInPolyTime (fun a => ctx.encExp (p a) (y a)) enc encBits)
+    (htCV : ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (tCV a)) enc encBits)
+    (hsig : ComputableInPolyTime (fun a => ctx.encSig (p a) (sig a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encK (p a)
+      ((S (p a)).mac ((S (p a)).deriveFinishedKey ((S (p a)).expand
+        ((S (p a)).extractDH (S (p a)).derivedEarly (y a • (ch' a).ephemeralShare))
+        .sHsTraffic ((S (p a)).hsHash (ch' a) (sh a))))
+        ((S (p a)).finHash ⟨tCV a, sig a⟩))) enc encBits := by
+  have hshC' : ComputableInPolyTime (fun a => ctx.encG (p a) (ch' a).ephemeralShare) enc encBits :=
+    encProd_snd (hch'.of_enc_eq fun _ => rfl)
+  have hhs := ctx.hExtractDH.comp (computable_encParamInput_mk hp
+    (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+      (computable_param_desc.comp hp) hy hshC'))
+  have hsHTS := ctx.hExpand.comp (computable_encParamInput_mk hp
+    (encProd_mk hhs (encProd_mk
+      (ComputableInPolyTime.const (encTLS13Label .sHsTraffic))
+      (ctx.hHsHash.comp (computable_encParamInput_mk hp (encProd_mk hch' hsh))))))
+  have hfk := ctx.hDeriveFinishedKey.comp (computable_encParamInput_mk hp hsHTS)
+  have htFin := computable_tls13Fin ctx htCV hsig
+  exact ctx.hMac.comp (computable_encParamInput_mk hp
+    (encProd_mk hfk (ctx.hFinHash.comp (computable_encParamInput_mk hp htFin))))
+
+private theorem computable_tls13HsKeyPair {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {hs : ∀ a, K (p a)} {rC rS : ∀ a, R (p a)}
+    {X Y : ∀ a, F.Carrier (p a).groupParameters}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hhs : ComputableInPolyTime (fun a => ctx.encK (p a) (hs a)) enc encBits)
+    (hrC : ComputableInPolyTime (fun a => ctx.encR (p a) (rC a)) enc encBits)
+    (hX : ComputableInPolyTime (fun a => ctx.encG (p a) (X a)) enc encBits)
+    (hrS : ComputableInPolyTime (fun a => ctx.encR (p a) (rS a)) enc encBits)
+    (hY : ComputableInPolyTime (fun a => ctx.encG (p a) (Y a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encK (p a)
+      ((S (p a)).deriveFinishedKey ((S (p a)).expand (hs a) .sHsTraffic
+        ((S (p a)).hsHash ⟨rC a, X a⟩ ⟨rS a, Y a⟩)))) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encK (p a)
+      ((S (p a)).expand (hs a) .derived (S (p a)).emptyHash)) enc encBits := by
+  have hch : ComputableInPolyTime (fun a => ctx.encCH (p a) ⟨rC a, X a⟩) enc encBits :=
+    (encProd_mk hrC hX).of_enc_eq fun _ => rfl
+  have hsh : ComputableInPolyTime (fun a => ctx.encSH (p a) ⟨rS a, Y a⟩) enc encBits :=
+    (encProd_mk hrS hY).of_enc_eq fun _ => rfl
+  have hth := ctx.hHsHash.comp (computable_encParamInput_mk hp (encProd_mk hch hsh))
+  have hsHTS := ctx.hExpand.comp (computable_encParamInput_mk hp
+    (encProd_mk hhs (encProd_mk
+      (ComputableInPolyTime.const (encTLS13Label .sHsTraffic)) hth)))
+  have hfk := ctx.hDeriveFinishedKey.comp (computable_encParamInput_mk hp hsHTS)
+  have hdHS := ctx.hExpand.comp (computable_encParamInput_mk hp
+    (encProd_mk hhs (encProd_mk
+      (ComputableInPolyTime.const (encTLS13Label .derived)) (ctx.hEmptyHash.comp hp))))
+  exact ⟨hfk, hdHS⟩
+
+private theorem computable_tls13Matched_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {inp : ∀ a, TLS13Scheme.TLS13MatchedInput (F.Carrier (p a).groupParameters) (R (p a))
+      (Aux (p a)) (Sig (p a)) (K (p a)) (SK (p a)) (St₂ (p a))}
+    (h : ComputableInPolyTime (fun a => ctx.encMI (p a) (inp a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encSt₂ (p a) (inp a).state) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encSK (p a) (inp a).sk) enc encBits ∧
+    ComputableInPolyTime (fun a => encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (ctx.encK (p a)) (inp a).serverTranscript) enc encBits ∧
+    ComputableInPolyTime (fun a => encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (ctx.encK (p a)) (inp a).clientTranscript) enc encBits ∧
+    ComputableInPolyTime (fun a => (inp a).sigValid) enc encBool ∧
+    ComputableInPolyTime (fun a => ctx.encK (p a) (inp a).finishedKey) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encK (p a) (inp a).derivedHandshake) enc encBits := by
+  have h1 := h.of_enc_eq (g := fun a => encProd (ctx.encSt₂ (p a)) (encProd (ctx.encSK (p a))
+      (encProd (encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a)) (ctx.encAux (p a))
+          (ctx.encSig (p a)) (ctx.encK (p a)))
+        (encProd (encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a)) (ctx.encAux (p a))
+            (ctx.encSig (p a)) (ctx.encK (p a)))
+          (encProd encBool (encProd (ctx.encK (p a)) (ctx.encK (p a)))))))
+      ((inp a).state, (inp a).sk, (inp a).serverTranscript, (inp a).clientTranscript,
+        (inp a).sigValid, (inp a).finishedKey, (inp a).derivedHandshake)) fun _ => rfl
+  have r1 := encProd_snd h1
+  have r2 := encProd_snd r1
+  have r3 := encProd_snd r2
+  have r4 := encProd_snd r3
+  have r5 := encProd_snd r4
+  exact ⟨encProd_fst h1, encProd_fst r1, encProd_fst r2,
+    encProd_fst r3, (encProd_fst r4).of_enc_eq fun _ => rfl,
+    encProd_fst r5, encProd_snd r5⟩
+
+private theorem computable_tls13Full_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {t : ∀ a, TLS13FullTranscript (F.Carrier (p a).groupParameters) (R (p a))
+      (Aux (p a)) (Sig (p a)) (K (p a))}
+    (h : ComputableInPolyTime (fun a => encTLS13FullTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (ctx.encK (p a)) (t a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13FinTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (t a).fin) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encK (p a) (t a).finished) enc encBits := by
+  have h1 := h.of_enc_eq (g := fun a => encProd
+      (encTLS13FinTranscript (ctx.encG (p a)) (ctx.encR (p a))
+        (ctx.encAux (p a)) (ctx.encSig (p a)))
+      (ctx.encK (p a)) ((t a).fin, (t a).finished)) fun _ => rfl
+  exact ⟨encProd_fst h1, encProd_snd h1⟩
+
+private theorem computable_tls13Flight_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {fl : ∀ a, TLS13ServerFlight (F.Carrier (p a).groupParameters) (R (p a))
+      (Aux (p a)) (Sig (p a)) (K (p a))}
+    (h : ComputableInPolyTime (fun a => ctx.encFl (p a) (fl a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encSH (p a) (fl a).sh) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encAux (p a) (fl a).ee) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encAux (p a) (fl a).cert) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encSig (p a) (fl a).certVerify) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encK (p a) (fl a).finished) enc encBits := by
+  have h1 := h.of_enc_eq (g := fun a => encProd (ctx.encSH (p a)) (encProd (ctx.encAux (p a))
+      (encProd (ctx.encAux (p a)) (encProd (ctx.encSig (p a)) (ctx.encK (p a)))))
+      ((fl a).sh, (fl a).ee, (fl a).cert, (fl a).certVerify, (fl a).finished)) fun _ => rfl
+  have r1 := encProd_snd h1
+  have r2 := encProd_snd r1
+  have r3 := encProd_snd r2
+  exact ⟨encProd_fst h1, encProd_fst r1, encProd_fst r2,
+    encProd_fst r3, encProd_snd r3⟩
+
+private theorem computable_tls13MatchedCheck {α : Type} {enc : α ↪ List Bool}
+    [∀ p, DecidableEq (K p)] {p : α → HandshakeParam F}
+    {inp : ∀ a, TLS13Scheme.TLS13MatchedInput (F.Carrier (p a).groupParameters) (R (p a))
+      (Aux (p a)) (Sig (p a)) (K (p a)) (SK (p a)) (St₂ (p a))}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (h : ComputableInPolyTime (fun a => ctx.encMI (p a) (inp a)) enc encBits) :
+    ComputableInPolyTime (fun a => (inp a).sigValid &&
+      decide ((inp a).clientTranscript.finished =
+        (S (p a)).mac (inp a).finishedKey ((S (p a)).finHash (inp a).clientTranscript.fin)))
+      enc encBool := by
+  obtain ⟨_, _, _, hct, hsig, hfk, _⟩ := computable_tls13Matched_fields ctx h
+  obtain ⟨hfin, htag⟩ := computable_tls13Full_fields ctx hct
+  have hfh : ComputableInPolyTime
+      (fun a => ctx.encD (p a) ((S (p a)).finHash (inp a).clientTranscript.fin))
+      enc encBits := ctx.hFinHash.comp (computable_encParamInput_mk hp hfin)
+  have hmac : ComputableInPolyTime (fun a => ctx.encK (p a)
+      ((S (p a)).mac (inp a).finishedKey ((S (p a)).finHash (inp a).clientTranscript.fin)))
+      enc encBits := ctx.hMac.comp (computable_encParamInput_mk hp (encProd_mk hfk hfh))
+  have hdec := decide_eq_of_enc htag hmac
   realize_ppt
 
-/-- **Strict-PPT certificate for `tls13FSCont`**. -/
-theorem isPPTOn_tls13FSCont [DecidableEq K]
-    (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
-    IsPPTOn ctx.encMI encBool (S.tls13FSCont A) := by
-  have := ctx.hExtractZero
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
-  unfold TLS13Scheme.tls13FSCont
-  realize_ppt
+private theorem isPPTOn_tls13FSContWithMS [∀ p, DecidableEq (K p)]
+    {α : Type} {enc : α ↪ List Bool} {p : α → HandshakeParam F}
+    {ms : ∀ a, K (p a)}
+    {inp : ∀ a, TLS13Scheme.TLS13MatchedInput (F.Carrier (p a).groupParameters) (R (p a))
+      (Aux (p a)) (Sig (p a)) (K (p a)) (SK (p a)) (St₂ (p a))}
+    (A : ∀ p, TLS13Scheme.TLS13FSAdversary (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (SK p) (St₁ p) (St₂ p))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool
+      (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out))
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hms : ComputableInPolyTime (fun a => ctx.encK (p a) (ms a)) enc encBits)
+    (hmi : ComputableInPolyTime (fun a => ctx.encMI (p a) (inp a)) enc encBits) :
+    IsPPTOn enc encBool (fun a =>
+      if (inp a).sigValid && decide ((inp a).clientTranscript.finished =
+          (S (p a)).mac (inp a).finishedKey ((S (p a)).finHash (inp a).clientTranscript.fin)) then
+        let thAp := (S (p a)).apHash (inp a).clientTranscript
+        (A (p a)).phase3 (inp a).state (inp a).sk
+          (some ((S (p a)).expand (ms a) .cApTraffic thAp,
+            (S (p a)).expand (ms a) .sApTraffic thAp))
+      else (A (p a)).phase3 (inp a).state (inp a).sk none) := by
+  obtain ⟨hst, hsk, _, hct, _, _, _⟩ := computable_tls13Matched_fields ctx hmi
+  have hth := ctx.hApHash.comp (computable_encParamInput_mk hp hct)
+  have hkc := ctx.hExpand.comp (computable_encParamInput_mk hp
+    (encProd_mk hms (encProd_mk (ComputableInPolyTime.const (encTLS13Label .cApTraffic)) hth)))
+  have hks := ctx.hExpand.comp (computable_encParamInput_mk hp
+    (encProd_mk hms (encProd_mk (ComputableInPolyTime.const (encTLS13Label .sApTraffic)) hth)))
+  exact IsPPTOn.cond (computable_tls13MatchedCheck ctx hp hmi)
+    (hP3.preprocess (computable_encParamInput_mk hp
+      (encProd_mk hst (encProd_mk hsk (encSilentOption_some (encProd_mk hkc hks))))))
+    (hP3.preprocess (computable_encParamInput_mk hp
+      (encProd_mk hst (encProd_mk hsk encSilentOption_none))))
 
-/-- **Strict-PPT certificate for `tls13FSIdealCont`**. -/
-theorem isPPTOn_tls13FSIdealCont [DecidableEq K]
-    (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
-    IsPPTOn ctx.encMI encBool (S.tls13FSIdealCont A) := by
-  have := ctx.hUnifK
-  have := ctx.hFinHash
-  have := ctx.hMac
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13FSCont`**. -/
+theorem isPPTOn_tls13FSCont [∀ p, DecidableEq (K p)]
+    (A : ∀ p, TLS13Scheme.TLS13FSAdversary (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (SK p) (St₁ p) (St₂ p))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool
+      (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out)) :
+    IsPPTOn ctx.encMatchedIn encBool (fun x => (S x.param).tls13FSCont (A x.param) x.val) := by
+  have hp := sparam (F := F) (encV := ctx.encMI)
+  have hmi := computable_paramInput_val (F := F) (encV := ctx.encMI)
+  obtain ⟨_, _, _, _, _, _, hdhs⟩ := computable_tls13Matched_fields ctx hmi
+  exact isPPTOn_tls13FSContWithMS ctx A hP3 hp
+    (ctx.hExtractZero.comp (computable_encParamInput_mk hp hdhs)) hmi
+
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13FSIdealCont`**. -/
+theorem isPPTOn_tls13FSIdealCont [∀ p, DecidableEq (K p)]
+    (A : ∀ p, TLS13Scheme.TLS13FSAdversary (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (SK p) (St₁ p) (St₂ p))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool
+      (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out)) :
+    IsPPTOn ctx.encMatchedIn encBool (fun x => (S x.param).tls13FSIdealCont (A x.param) x.val) := by
+  have hp := sparam (F := F) (encV := ctx.encMI)
+  have hmi : ComputableInPolyTime (fun x => ctx.encMI x.param x.val) ctx.encMatchedIn encBits :=
+    computable_paramInput_val
+  obtain ⟨hst, hsk, _, _, _, _, _⟩ := computable_tls13Matched_fields ctx hmi
+  have hcond := computable_tls13MatchedCheck ctx hp hmi
+  have hYes : IsPPTOn ctx.encMatchedIn encBool (fun x => do
+      let kc ← $ᵗ K x.param
+      let ks ← $ᵗ K x.param
+      (A x.param).phase3 x.val.state x.val.sk (some (kc, ks))) := by
+    refine IsPPTOn.dbind_param hp ctx.hUnifK fun s1 hkc => ?_
+    refine IsPPTOn.dbind_param (hp.comp s1) ctx.hUnifK fun s2 hks => ?_
+    exact hP3.preprocess (computable_encParamInput_mk (hp.comp (s1.comp s2))
+      (encProd_mk (hst.comp (s1.comp s2)) (encProd_mk (hsk.comp (s1.comp s2))
+        (encSilentOption_some (encProd_mk (hkc.comp s2) hks)))))
+  have hNo := hP3.preprocess (computable_encParamInput_mk hp
+    (encProd_mk hst (encProd_mk hsk encSilentOption_none)))
   unfold TLS13Scheme.tls13FSIdealCont
-  realize_ppt
+  exact IsPPTOn.cond hcond hYes hNo
 
-/-- **Strict-PPT certificate for `tls13BindCont`**. -/
-theorem isPPTOn_tls13BindCont [DecidableEq K] [DecidableEq D] :
-    IsPPTOn ctx.encMI encBool S.tls13BindCont := by
-  have := ctx.hFinHash
-  have := ctx.hMac
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13BindCont`**. -/
+theorem isPPTOn_tls13BindCont [∀ p, DecidableEq (K p)] [∀ p, DecidableEq (D p)] :
+    IsPPTOn ctx.encMatchedIn encBool (fun x => (S x.param).tls13BindCont x.val) := by
+  have hp : ComputableInPolyTime ParamInput.param ctx.encMatchedIn (encHandshakeParam F) := by
+    fun_prop
+  have hmi : ComputableInPolyTime (fun x => ctx.encMI x.param x.val) ctx.encMatchedIn encBits :=
+    computable_paramInput_val
+  obtain ⟨_, _, hst, hct, hsig, hfk, _⟩ := computable_tls13Matched_fields ctx hmi
+  obtain ⟨hsfin, _⟩ := computable_tls13Full_fields ctx hst
+  obtain ⟨hcfin, hctag⟩ := computable_tls13Full_fields ctx hct
+  have hcfh := ctx.hFinHash.comp (computable_encParamInput_mk hp hcfin)
+  have hsfh := ctx.hFinHash.comp (computable_encParamInput_mk hp hsfin)
+  have hmac := ctx.hMac.comp (computable_encParamInput_mk hp (encProd_mk hfk hcfh))
+  have hne := decide_ne_of_enc hcfh hsfh
+  have heq := decide_eq_of_enc hctag hmac
   unfold TLS13Scheme.tls13BindCont
   realize_ppt
 
-private def tls13RunMatchedInputArgs
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (S : TLS13Scheme G q R Aux K D PK SK Sig)
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (a : TLS13StageArgs G R K PK SK) :
-    ProbComp (Option (TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂)) :=
-  S.tls13RunMatchedInput M a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS
+private theorem computable_tls13Stage_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {a : ∀ z, TLS13StageArgs (F.Carrier (p z).groupParameters) (R (p z))
+      (K (p z)) (PK (p z)) (SK (p z))}
+    (h : ComputableInPolyTime (fun z => encStage ctx (p z) (a z)) enc encBits) :
+    ComputableInPolyTime (fun z => ctx.encPK (p z) (a z).pk) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encSK (p z) (a z).sk) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encR (p z) (a z).rC) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encR (p z) (a z).rS) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encG (p z) (a z).shareC) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encG (p z) (a z).shareS) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encK (p z) (a z).fk) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encK (p z) (a z).dHS) enc encBits := by
+  have h1 := h.of_enc_eq (g := fun z => encProd (ctx.encPK (p z)) (encProd (ctx.encSK (p z))
+      (encProd (ctx.encR (p z)) (encProd (ctx.encR (p z)) (encProd (ctx.encG (p z))
+        (encProd (ctx.encG (p z)) (encProd (ctx.encK (p z)) (ctx.encK (p z))))))))
+      ((a z).pk, (a z).sk, (a z).rC, (a z).rS, (a z).shareC, (a z).shareS, (a z).fk, (a z).dHS))
+      fun _ => rfl
+  have r1 := encProd_snd h1
+  have r2 := encProd_snd r1
+  have r3 := encProd_snd r2
+  have r4 := encProd_snd r3
+  have r5 := encProd_snd r4
+  have r6 := encProd_snd r5
+  exact ⟨encProd_fst h1, encProd_fst r1, encProd_fst r2,
+    encProd_fst r3, encProd_fst r4, encProd_fst r5,
+    encProd_fst r6, encProd_snd r6⟩
 
-private def tls13MkMatchedOpt
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (S : TLS13Scheme G q R Aux K D PK SK Sig)
-    (x : TLS13StageArgs G R K PK SK × TLS13CVTranscript G R Aux ×
-      TLS13FullTranscript G R Aux Sig K × TLS13ServerFlight G R Aux Sig K × St₂) :
-    Option (TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂) :=
-  let (a, tCV_S, tFull_S, flightC, st₂) := x
-  let tCV_C : TLS13CVTranscript G R Aux := ⟨⟨a.rC, a.shareC⟩, flightC.sh, flightC.ee, flightC.cert⟩
-  if tCV_C ≠ tCV_S then none
-  else
-    let tFin_C : TLS13FinTranscript G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
-    some ⟨st₂, a.sk, tFull_S, ⟨tFin_C, flightC.finished⟩,
-      S.sigVerify a.pk (S.cvSignMsg tCV_C) flightC.certVerify, a.fk, a.dHS⟩
+private theorem computable_tls13Draws_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {b : ∀ z, TLS13BaseDraws (F.order (p z).groupParameters) (R (p z)) (PK (p z)) (SK (p z))}
+    (h : ComputableInPolyTime (fun z => encDraws ctx (p z) (b z)) enc encBits) :
+    ComputableInPolyTime (fun z => ctx.encPK (p z) (b z).pk) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encSK (p z) (b z).sk) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encExp (p z) (b z).x) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encExp (p z) (b z).y) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encR (p z) (b z).rC) enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encR (p z) (b z).rS) enc encBits := by
+  have h1 := h.of_enc_eq (g := fun z => encProd (ctx.encPK (p z)) (encProd (ctx.encSK (p z))
+      (encProd (ctx.encExp (p z)) (encProd (ctx.encExp (p z))
+        (encProd (ctx.encR (p z)) (ctx.encR (p z))))))
+      ((b z).pk, (b z).sk, (b z).x, (b z).y, (b z).rC, (b z).rS)) fun _ => rfl
+  have r1 := encProd_snd h1
+  have r2 := encProd_snd r1
+  have r3 := encProd_snd r2
+  have r4 := encProd_snd r3
+  exact ⟨encProd_fst h1, encProd_fst r1, encProd_fst r2,
+    encProd_fst r3, encProd_fst r4, encProd_snd r4⟩
+
+private theorem computable_tls13Draws_hellos {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {b : ∀ z, TLS13BaseDraws (F.order (p z).groupParameters) (R (p z)) (PK (p z)) (SK (p z))}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (h : ComputableInPolyTime (fun z => encDraws ctx (p z) (b z)) enc encBits) :
+    ComputableInPolyTime (fun z => ctx.encCH (p z) ⟨(b z).rC, (b z).x • (S (p z)).g⟩)
+      enc encBits ∧
+    ComputableInPolyTime (fun z => ctx.encSH (p z) ⟨(b z).rS, (b z).y • (S (p z)).g⟩)
+      enc encBits := by
+  obtain ⟨_, _, hx, hy, hrC, hrS⟩ := computable_tls13Draws_fields ctx h
+  exact ⟨(encProd_mk hrC (computable_tls13GenSmul ctx hp hx)).of_enc_eq
+      (g := fun z => ctx.encCH (p z) ⟨(b z).rC, (b z).x • (S (p z)).g⟩) fun _ => rfl,
+    (encProd_mk hrS (computable_tls13GenSmul ctx hp hy)).of_enc_eq
+      (g := fun z => ctx.encSH (p z) ⟨(b z).rS, (b z).y • (S (p z)).g⟩) fun _ => rfl⟩
+
+private theorem computable_tls13Stage_mk {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {pk : ∀ z, PK (p z)} {sk : ∀ z, SK (p z)} {rC rS : ∀ z, R (p z)}
+    {shareC shareS : ∀ z, F.Carrier (p z).groupParameters} {fk dHS : ∀ z, K (p z)}
+    (hpk : ComputableInPolyTime (fun z => ctx.encPK (p z) (pk z)) enc encBits)
+    (hsk : ComputableInPolyTime (fun z => ctx.encSK (p z) (sk z)) enc encBits)
+    (hrC : ComputableInPolyTime (fun z => ctx.encR (p z) (rC z)) enc encBits)
+    (hrS : ComputableInPolyTime (fun z => ctx.encR (p z) (rS z)) enc encBits)
+    (hC : ComputableInPolyTime (fun z => ctx.encG (p z) (shareC z)) enc encBits)
+    (hS : ComputableInPolyTime (fun z => ctx.encG (p z) (shareS z)) enc encBits)
+    (hfk : ComputableInPolyTime (fun z => ctx.encK (p z) (fk z)) enc encBits)
+    (hdHS : ComputableInPolyTime (fun z => ctx.encK (p z) (dHS z)) enc encBits) :
+    ComputableInPolyTime
+      (fun z => encStage ctx (p z) ⟨pk z, sk z, rC z, rS z, shareC z, shareS z, fk z, dHS z⟩)
+      enc encBits :=
+  (encProd_mk hpk (encProd_mk hsk (encProd_mk hrC
+    (encProd_mk hrS (encProd_mk hC (encProd_mk hS
+      (encProd_mk hfk hdHS))))))).of_enc_eq fun _ => rfl
+
+private abbrev encStageIn :=
+  encParamInput F
+    (fun p => TLS13StageArgs (F.Carrier p.groupParameters) (R p) (K p) (PK p) (SK p))
+    (encStage ctx)
 
 private theorem isPPTOn_tls13RunMatchedInput
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn (encStage ctx) (encOption ctx.encMI)
-      (tls13RunMatchedInputArgs S M) := by
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
-  have := ctx.hSigVerify
-  have hMkOpt : ComputableInPolyTime (tls13MkMatchedOpt S)
-      (encProd (encStage ctx)
-        (encProd (encTLS13CVTranscript ctx.encG ctx.encR ctx.encAux)
-          (encProd (encTLS13FullTranscript ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK)
-            (encProd ctx.encFl ctx.encSt₂))))
-      (encOption ctx.encMI) := by
-    unfold tls13MkMatchedOpt
-    realize_ppt
-  have heq : tls13RunMatchedInputArgs S M = (fun a => do
-      let ch : TLS13ClientHello G R := ⟨a.rC, a.shareC⟩
-      let (ch', st₁) ← M.phase1 a.pk ch
-      if ch' ≠ ch then pure none
-      else
-        let sh : TLS13ServerHello G R := ⟨a.rS, a.shareS⟩
-        let tCV_S : TLS13CVTranscript G R Aux := ⟨ch, sh, S.serverEE, S.serverCert⟩
-        let sig ← S.sigSign a.sk (S.cvSignMsg tCV_S)
-        let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
-        let fin := S.mac a.fk (S.finHash tFin_S)
-        let tFull_S : TLS13FullTranscript G R Aux Sig K := ⟨tFin_S, fin⟩
-        let (flightC, st₂) ← M.phase2 st₁ ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
-        pure (tls13MkMatchedOpt S (a, tCV_S, tFull_S, flightC, st₂))) := by
-    funext a
-    simp only [tls13RunMatchedInputArgs, TLS13Scheme.tls13RunMatchedInput, tls13MkMatchedOpt]
-    refine congrArg (Bind.bind _) (funext fun p₁ => ?_)
-    split_ifs
-    · rfl
-    · refine congrArg (Bind.bind _) (funext fun sig =>
-        congrArg (Bind.bind _) (funext fun p₂ => ?_))
-      split_ifs <;> rfl
-  rw [heq]
-  realize_ppt
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
+    IsPPTOn (encStageIn ctx) encBits (fun x =>
+      encOption (ctx.encMI x.param) <$> (S x.param).tls13RunMatchedInput (M x.param)
+        x.val.pk x.val.sk x.val.rC x.val.rS x.val.shareC x.val.shareS x.val.fk x.val.dHS) := by
+  have hp0 := sparam (F := F) (encV := encStage ctx)
+  have ha0 : ComputableInPolyTime (fun x => encStage ctx x.param x.val) (encStageIn ctx) encBits :=
+    computable_paramInput_val
+  obtain ⟨hpk0, _, hrC0, _, hC0, _, _, _⟩ := computable_tls13Stage_fields ctx ha0
+  have hch0 := (encProd_mk hrC0 hC0).of_enc_eq (g := fun x =>
+    ctx.encCH x.param ⟨x.val.rC, x.val.shareC⟩) fun _ => rfl
+  unfold TLS13Scheme.tls13RunMatchedInput
+  simp only [map_bind]
+  refine IsPPTOn.dbind (hP1.preprocess
+    (computable_encParamInput_mk hp0 (encProd_mk hpk0 hch0))) fun s1 hv1 => ?_
+  have hp1 := hp0.comp s1
+  obtain ⟨_, hsk1, _, hrS1, _, hS1, hfk1, _⟩ :=
+    computable_tls13Stage_fields ctx (ha0.comp s1)
+  have hch1 := hch0.comp s1
+  have hch'1 := encProd_fst hv1
+  have hst₁1 := encProd_snd hv1
+  have hsh1 := (encProd_mk hrS1 hS1).of_enc_eq (g := fun z =>
+    ctx.encSH z.1.param ⟨z.1.val.rS, z.1.val.shareS⟩) fun _ => rfl
+  have hcvS1 := computable_tls13ServerCV ctx hp1 hch1 hsh1
+  simp only [apply_ite (Functor.map _), map_pure]
+  refine IsPPTOn.ite (decide_ne_of_enc hch'1 hch1)
+    (encSilentOption_none (encA := fun z => ctx.encMI z.1.param)).isPPTOn ?_
+  simp only [map_bind]
+  refine IsPPTOn.dbind (ctx.hSigSign.preprocess (computable_encParamInput_mk hp1
+    (encProd_mk hsk1 (computable_tls13CVSignMsg_bits ctx hp1 hcvS1))))
+    fun s2 hsig2 => ?_
+  have hp2 := hp1.comp s2
+  have hcvS2 := hcvS1.comp s2
+  have htFinS2 := computable_tls13Fin ctx hcvS2 hsig2
+  have hfin2 := ctx.hMac.comp (computable_encParamInput_mk hp2
+    (encProd_mk (hfk1.comp s2)
+      (ctx.hFinHash.comp (computable_encParamInput_mk hp2 htFinS2))))
+  have hflS2 := computable_tls13ServerFlight ctx hp2 (hsh1.comp s2) hsig2 hfin2
+  refine IsPPTOn.dbind (hP2.preprocess
+    (computable_encParamInput_mk hp2 (encProd_mk (hst₁1.comp s2) hflS2)))
+    fun s3 hv3 => ?_
+  have hp3 := hp2.comp s3
+  obtain ⟨hpk3, hsk3, _, _, _, _, hfk3, hdhs3⟩ :=
+    computable_tls13Stage_fields ctx (ha0.comp (s1.comp (s2.comp s3)))
+  obtain ⟨hshC, heeC, hcertC, hcvC, hfinC⟩ :=
+    computable_tls13Flight_fields ctx (encProd_fst hv3)
+  have hcvC3 := computable_tls13CV ctx (hch1.comp (s2.comp s3)) hshC heeC hcertC
+  have hsigOk := ctx.hSigVerify.comp (computable_encParamInput_mk hp3
+    (encProd_mk hpk3 (encProd_mk
+      (computable_tls13CVSignMsg_bits ctx hp3 hcvC3) hcvC)))
+  have htFullS := computable_tls13Full ctx (htFinS2.comp s3) (hfin2.comp s3)
+  have htFullC := computable_tls13Full ctx (computable_tls13Fin ctx hcvC3 hcvC) hfinC
+  have hmiSome := (encProd_mk (encProd_snd hv3)
+    (encProd_mk hsk3 (encProd_mk htFullS (encProd_mk htFullC
+      (encProd_mk (hsigOk.of_enc_eq fun _ => rfl)
+        (encProd_mk hfk3 hdhs3)))))).of_enc_eq (g := fun u => ctx.encMI u.1.1.1.param
+    ⟨u.2.2, u.1.1.1.val.sk, ⟨_, _⟩, ⟨⟨_, u.2.1.certVerify⟩, u.2.1.finished⟩,
+      (S u.1.1.1.param).sigVerify u.1.1.1.val.pk ((S u.1.1.1.param).cvSignMsg _) u.2.1.certVerify,
+      u.1.1.1.val.fk, u.1.1.1.val.dHS⟩) fun _ => rfl
+  simp only [apply_ite (Functor.map _), map_pure]
+  refine IsPPTOn.ite (decide_ne_of_enc hcvC3 (hcvS2.comp s3))
+    (encSilentOption_none (encA := fun u => ctx.encMI u.1.1.1.param)).isPPTOn
+    (encSilentOption_some hmiSome).isPPTOn
 
 private theorem isPPTOn_tls13RunMatchedStage_env
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    {Env : Type} (encEnv : Env ↪ List Bool)
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : Env → TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn (encProd encEnv ctx.encMI) encBool (fun (e, inp) => cont e inp)) :
-    IsPPTOn (encProd encEnv (encStage ctx)) encBool
-      (fun (e, a) => S.tls13RunMatchedStage M (cont e)
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    {Env : HandshakeParam F → Type} (encEnv : ∀ p, Env p ↪ List Bool)
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (cont : ∀ p, Env p → TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment)
+    (hCont : IsPPTOn
+      (encParamInput F (fun p => Env p × TLS13Scheme.TLS13MatchedInput
+        (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (SK p) (St₂ p))
+        (fun p => encProd (encEnv p) (ctx.encMI p)))
+      encBool (fun x => let (e, inp) := x.val; cont x.param e inp)) :
+    IsPPTOn
+      (encParamInput F (fun p => Env p × TLS13StageArgs (F.Carrier p.groupParameters) (R p)
+        (K p) (PK p) (SK p)) (fun p => encProd (encEnv p) (encStage ctx p)))
+      encBool
+      (fun x => let (e, a) := x.val; (S x.param).tls13RunMatchedStage (M x.param) (cont x.param e)
         a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := by
-  have := isPPTOn_tls13RunMatchedInput ctx M hP1 hP2
-  have heq : (fun (e, a) => S.tls13RunMatchedStage M (cont e)
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) =
-      (fun (e, a) => do
-        match ← tls13RunMatchedInputArgs S M a with
-        | none => return false
-        | some inp => cont e inp) := rfl
-  rw [heq]
-  realize_ppt
+  have hp := sparam (F := F) (encV := fun p => encProd (encEnv p) (encStage ctx p))
+  have hval := computable_paramInput_val (F := F)
+    (encV := fun p => encProd (encEnv p) (encStage ctx p))
+  have hin := (isPPTOn_tls13RunMatchedInput ctx M hP1 hP2).preprocess
+    (computable_encParamInput_mk hp (encProd_snd hval))
+  exact (IsPPTOn.dbind_option
+    (onNone := fun _ => pure false)
+    (onSome := fun (x : ParamInput F (fun p => Env p × TLS13StageArgs (F.Carrier p.groupParameters)
+      (R p) (K p) (PK p) (SK p))) inp => cont x.param x.val.1 inp)
+    hin (ComputableInPolyTime.const false).isPPTOn
+    fun s1 hmi =>
+      (hCont.preprocess (computable_encParamInput_mk (hp.comp s1)
+        (encProd_mk (encProd_fst (hval.comp s1)) hmi))).congr
+        fun ⟨⟨_, _, _⟩, _⟩ => rfl).congr fun ⟨_, _, _⟩ => by
+    simp only [TLS13Scheme.tls13RunMatchedStage, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun o => ?_)
+    cases o <;> rfl
 
 private theorem isPPTOn_tls13RunMatchedStage
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn ctx.encMI encBool cont) :
-    IsPPTOn (encStage ctx) encBool
-      (fun a => S.tls13RunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := by
-  have hEnv := isPPTOn_tls13RunMatchedStage_env ctx encUnit M hP1 hP2 (fun _ => cont)
-    (by realize_ppt)
-  realize_ppt
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (cont : ∀ p, TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment)
+    (hCont : IsPPTOn ctx.encMatchedIn encBool (fun x => cont x.param x.val)) :
+    IsPPTOn (encStageIn ctx) encBool (fun x =>
+      (S x.param).tls13RunMatchedStage (M x.param) (cont x.param)
+        x.val.pk x.val.sk x.val.rC x.val.rS x.val.shareC x.val.shareS x.val.fk x.val.dHS) := by
+  have hCont' : IsPPTOn
+      (encParamInput F (fun p => Unit × TLS13Scheme.TLS13MatchedInput
+        (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (SK p) (St₂ p))
+        (fun p => encProd encUnit (ctx.encMI p)))
+      encBool (fun x => cont x.param x.val.2) :=
+    hCont.preprocess (computable_encParamInput_mk
+      (sparam (F := F) (encV := fun p => encProd encUnit (ctx.encMI p)))
+      (encProd_snd
+        (computable_paramInput_val (F := F) (encV := fun p => encProd encUnit (ctx.encMI p)))))
+  have hEnv := isPPTOn_tls13RunMatchedStage_env ctx (fun _ => encUnit) M hP1 hP2
+    (fun p _ => cont p) hCont'
+  exact hEnv.preprocess (computable_encParamInput_mk
+    (sparam (F := F) (encV := encStage ctx))
+    (encProd_mk (ComputableInPolyTime.const (encUnit ()))
+      (computable_paramInput_val (F := F) (encV := encStage ctx))))
 
-/-- **Strict-PPT certificate for `tls13ToDDH`**. -/
-theorem isPPTOn_tls13ToDDH
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn ctx.encMI encBool cont) :
-    IsPPTOn (encDDHTriple ctx.encG) encBool
-      (fun (X, Y, Z) => S.tls13ToDDH M cont X Y Z) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hUnifR
-  have := ctx.hExtractDH
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : (fun (X, Y, Z) => S.tls13ToDDH M cont X Y Z) = (fun (X, Y, Z) => do
-      let (pk, sk) ← S.sigKeyGen
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let hs := S.extractDH S.derivedEarly Z
-      let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+/-- **Uniform `(1^n, d)` strict-PPT DDH certificate for `tls13ToDDH`**, directly discharging
+`PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`. -/
+theorem isPPT_tls13ToDDH
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (cont : ∀ p, TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment)
+    (hCont : IsPPTOn ctx.encMatchedIn encBool (fun x => cont x.param x.val)) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT
+      (fun n d X Y Z => (S ⟨n, d⟩).tls13ToDDH (M ⟨n, d⟩) (cont ⟨n, d⟩) X Y Z) := by
+  change IsPPTOn F.encDDHInput encBool fun x =>
+    (S ⟨x.secParam, x.groupParameters⟩).tls13ToDDH (M ⟨x.secParam, x.groupParameters⟩)
+      (cont ⟨x.secParam, x.groupParameters⟩) x.leftPublic x.rightPublic x.candidateShared
+  have hp0 := computable_ddhInput_param F
+  unfold TLS13Scheme.tls13ToDDH
+  refine IsPPTOn.dbind_param hp0 ctx.hSigKeyGen fun s1 hkeys => ?_
+  refine IsPPTOn.dbind_param (hp0.comp s1) ctx.hUnifR fun s2 hrC => ?_
+  refine IsPPTOn.dbind_param (hp0.comp (s1.comp s2)) ctx.hUnifR fun s3 hrS => ?_
+  have hddh := s1.comp (s2.comp s3)
+  have hp := hp0.comp hddh
+  have hkeys' := hkeys.comp (s2.comp s3)
+  have hX := F.encDDHInput_leftPublic_polyTime hddh
+  have hY := F.encDDHInput_rightPublic_polyTime hddh
+  have hZ := F.encDDHInput_candidateShared_polyTime hddh
+  have hhs := ctx.hExtractDH.comp (computable_encParamInput_mk hp hZ)
+  obtain ⟨hfk, hdHS⟩ := computable_tls13HsKeyPair ctx hp hhs (hrC.comp s3) hX hrS hY
+  exact (isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont).preprocess
+    (computable_encParamInput_mk hp (computable_tls13Stage_mk ctx (encProd_fst hkeys')
+      (encProd_snd hkeys') (hrC.comp s3) hrS hX hY hfk hdHS))
 
-/-- **Strict-PPT certificate for `tls13ToHsExtractKDF`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13ToHsExtractKDF`**. -/
 theorem isPPTOn_tls13ToHsExtractKDF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn ctx.encMI encBool cont) :
-    IsPPTOn ctx.encK encBool (S.tls13ToHsExtractKDF sampleExp M cont) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : S.tls13ToHsExtractKDF sampleExp M cont = (fun hs => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let X := x • S.g
-      let Y := y • S.g
-      let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
-      let sHTS := S.expand hs .sHsTraffic thHs
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash,
-          S.expand hs .derived S.emptyHash⟩
-      S.tls13RunMatchedStage M cont a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (cont : ∀ p, TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment)
+    (hCont : IsPPTOn ctx.encMatchedIn encBool (fun x => cont x.param x.val)) :
+    IsPPTOn ctx.encKeyIn encBool (fun x =>
+      (S x.param).tls13ToHsExtractKDF
+        (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) (cont x.param)
+        x.val) := by
+  have hProg : IsPPTOn ctx.encKeyIn encBool (fun x => do
+      let b ← tls13BaseDraws S x.param
+      let X := b.x • (S x.param).g
+      let Y := b.y • (S x.param).g
+      let thHs := (S x.param).hsHash ⟨b.rC, X⟩ ⟨b.rS, Y⟩
+      let sHTS := (S x.param).expand x.val .sHsTraffic thHs
+      (S x.param).tls13RunMatchedStage (M x.param) (cont x.param)
+        b.pk b.sk b.rC b.rS X Y ((S x.param).deriveFinishedKey sHTS)
+        ((S x.param).expand x.val .derived (S x.param).emptyHash)) := by
+    refine IsPPTOn.dbind_param sparam (isPPTOn_tls13BaseDraws ctx) fun s1 hdraws => ?_
+    have hp := (sparam (F := F) (encV := ctx.encK)).comp s1
+    have hhs := (computable_paramInput_val (F := F) (encV := ctx.encK)).comp s1
+    obtain ⟨hpk, hsk, hx, hy, hrC, hrS⟩ := computable_tls13Draws_fields ctx hdraws
+    have hX := computable_tls13GenSmul ctx hp hx
+    have hY := computable_tls13GenSmul ctx hp hy
+    obtain ⟨hfk, hdHS⟩ := computable_tls13HsKeyPair ctx hp hhs hrC hX hrS hY
+    exact (isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont).preprocess
+      (computable_encParamInput_mk hp (computable_tls13Stage_mk ctx hpk hsk hrC hrS hX hY hfk hdHS))
+  refine hProg.congr fun _ => ?_
+  simp only [TLS13Scheme.tls13ToHsExtractKDF, tls13BaseDraws, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict oracle-PPT certificate for `tls13ToHsExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `tls13ToHsExpandPRF`** via
+`Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
 theorem isOraclePPTOn_tls13ToHsExpandPRF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
-    (cont : TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment)
-    (hCont : IsPPTOn ctx.encMI encBool cont)
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (cont : ∀ p, TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment)
+    (hCont : IsPPTOn ctx.encMatchedIn encBool (fun x => cont x.param x.val))
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op (TLS13Label × D) fun _ => K)
-    (hEncQ : ComputableInPolyTime c.encodeQuery
-      (encProd encTLS13Label ctx.encD) (encProd opEncoding encBits))
-    (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      c.toWord (fun _ => maxReply) (fun _ => decK) (S.tls13ToHsExpandPRF sampleExp M cont)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.tls13ToHsExpandPRF sampleExp M cont)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let X := x • S.g
-      let Y := y • S.g
-      let thHs := S.hsHash ⟨rC, X⟩ ⟨rS, Y⟩
-      let sHTS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sHsTraffic, thHs)
-      let dHS ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.derived, S.emptyHash)
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, X, Y, S.expand sHTS .finished S.emptyHash, dHS⟩
-      ProbOracleComp.sample (S.tls13RunMatchedStage M cont
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS)) := by
-    funext _
-    simp only [TLS13Scheme.tls13ToHsExpandPRF, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample, OracleCodec.toWord_query]
-  rw [heq]
-  realize_ppt
+    (c : ∀ p, OracleCodec Op (TLS13Label × D p) fun _ => K p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encExpandQueryIn (encProd opEncoding encBits))
+    (decK : ∀ p, List Bool → K p)
+    (hDecK : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encK x.1 (decK x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
+      (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
+        ((S p).tls13ToHsExpandPRF
+          (F.familySampleExp p.secParam p.groupParameters) (M p) (cont p))) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decK hDecK maxReply hMaxReply
+  have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
+      let b ← ProbOracleComp.sample (tls13BaseDraws S p)
+      let X := b.x • (S p).g
+      let Y := b.y • (S p).g
+      let thHs := (S p).hsHash ⟨b.rC, X⟩ ⟨b.rS, Y⟩
+      let sHTS ← (c p).queryWord (fun _ => maxReply p) (fun _ => decK p) (.sHsTraffic, thHs)
+      let dHS ← (c p).queryWord (fun _ => maxReply p) (fun _ => decK p) (.derived, (S p).emptyHash)
+      ProbOracleComp.sample ((S p).tls13RunMatchedStage (M p) (cont p)
+        b.pk b.sk b.rC b.rS X Y ((S p).deriveFinishedKey sHTS) dHS)) := by
+    refine IsOraclePPTOn.dsample_param ComputableInPolyTime.id' (isPPTOn_tls13BaseDraws ctx)
+      fun s1 hdraws => ?_
+    obtain ⟨hch1, hsh1⟩ := computable_tls13Draws_hellos ctx s1 hdraws
+    have hth1 := ctx.hHsHash.comp (computable_encParamInput_mk s1 (encProd_mk hch1 hsh1))
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk s1
+      (encProd_mk (ComputableInPolyTime.const (encTLS13Label .sHsTraffic)) hth1)))
+      fun s2 hsHTS => ?_
+    have hp2 := s1.comp s2
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk hp2
+      (encProd_mk (ComputableInPolyTime.const (encTLS13Label .derived))
+        (ctx.hEmptyHash.comp hp2))))
+      fun s3 hdHS => ?_
+    have hp3 := hp2.comp s3
+    obtain ⟨hpk, hsk, hx, hy, hrC, hrS⟩ :=
+      computable_tls13Draws_fields ctx (hdraws.comp (s2.comp s3))
+    have hfk := ctx.hDeriveFinishedKey.comp (computable_encParamInput_mk hp3 (hsHTS.comp s3))
+    exact ((isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont).preprocess
+      (computable_encParamInput_mk hp3 (computable_tls13Stage_mk ctx hpk hsk hrC hrS
+        (computable_tls13GenSmul ctx hp3 hx) (computable_tls13GenSmul ctx hp3 hy)
+        hfk hdHS))).isOraclePPTOn
+  refine hProg.congr fun p State oracle s => ?_
+  simp only [TLS13Scheme.tls13ToHsExpandPRF, tls13BaseDraws, OracleCodec.toWord_bind,
+    OracleCodec.toWord_sample, OracleCodec.toWord_query, ProbOracleComp.sample_bind,
+    ProbOracleComp.sample_pure, bind_assoc, pure_bind]
 
-/-- **Strict-PPT certificate for `tls13FSToMsExtractKDF`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13FSToMsExtractKDF`**. -/
 theorem isPPTOn_tls13FSToMsExtractKDF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K]
-    (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => A.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => A.phase2 st₁ fl))
-    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out)) :
-    IsPPTOn ctx.encK encBool (S.tls13FSToMsExtractKDF sampleExp A) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hUnifK
-  have := computable_tls13Smul ctx
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
-  let cont : K → TLS13Scheme.TLS13MatchedInput G R Aux Sig K SK St₂ → Experiment :=
-    fun ms inp =>
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)] [∀ p, DecidableEq (K p)]
+    (A : ∀ p, TLS13Scheme.TLS13FSAdversary (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (SK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (A x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (A x.param).phase2 st₁ fl))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool
+      (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out)) :
+    IsPPTOn ctx.encKeyIn encBool (fun x =>
+      (S x.param).tls13FSToMsExtractKDF
+        (F.familySampleExp x.param.secParam x.param.groupParameters) (A x.param) x.val) := by
+  let cont : ∀ p, K p → TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) (R p) (Aux p)
+      (Sig p) (K p) (SK p) (St₂ p) → Experiment :=
+    fun p ms inp =>
       if inp.sigValid && decide (inp.clientTranscript.finished =
-          S.mac inp.finishedKey (S.finHash inp.clientTranscript.fin)) then
-        let thAp := S.apHash inp.clientTranscript
-        A.phase3 inp.state inp.sk
-          (some (S.expand ms .cApTraffic thAp, S.expand ms .sApTraffic thAp))
-      else
-        A.phase3 inp.state inp.sk none
-  have hCont : IsPPTOn (encProd ctx.encK ctx.encMI) encBool (fun (ms, inp) => cont ms inp) := by
-    dsimp only [cont]
-    realize_ppt
-  have hStage := isPPTOn_tls13RunMatchedStage_env ctx ctx.encK A.toTLS13Mitm hP1 hP2 cont hCont
-  have heq : S.tls13FSToMsExtractKDF sampleExp A = (fun ms => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let sHTS ← $ᵗ K
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, x • S.g, y • S.g, S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
-      S.tls13RunMatchedStage A.toTLS13Mitm (cont ms)
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+          (S p).mac inp.finishedKey ((S p).finHash inp.clientTranscript.fin)) then
+        let thAp := (S p).apHash inp.clientTranscript
+        (A p).phase3 inp.state inp.sk
+          (some ((S p).expand ms .cApTraffic thAp, (S p).expand ms .sApTraffic thAp))
+      else (A p).phase3 inp.state inp.sk none
+  have hCont : IsPPTOn
+      (encParamInput F (fun p => K p × TLS13Scheme.TLS13MatchedInput
+        (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) (SK p) (St₂ p))
+        (fun p => encProd (ctx.encK p) (ctx.encMI p)))
+      encBool (fun x => cont x.param x.val.1 x.val.2) :=
+    let hval := computable_paramInput_val (F := F)
+      (encV := fun p => encProd (ctx.encK p) (ctx.encMI p))
+    isPPTOn_tls13FSContWithMS ctx A hP3 sparam (encProd_fst hval) (encProd_snd hval)
+  have hStage := isPPTOn_tls13RunMatchedStage_env ctx ctx.encK (fun p => (A p).toTLS13Mitm)
+    hP1 hP2 cont hCont
+  have hProg : IsPPTOn ctx.encKeyIn encBool (fun x => do
+      let b ← tls13BaseDraws S x.param
+      let sHTS ← $ᵗ K x.param
+      (S x.param).tls13RunMatchedStage (A x.param).toTLS13Mitm (cont x.param x.val)
+        b.pk b.sk b.rC b.rS (b.x • (S x.param).g) (b.y • (S x.param).g)
+        ((S x.param).deriveFinishedKey sHTS) (S x.param).earlySecret) := by
+    refine IsPPTOn.dbind_param sparam (isPPTOn_tls13BaseDraws ctx) fun s1 hdraws => ?_
+    refine IsPPTOn.dbind_param ((sparam (F := F) (encV := ctx.encK)).comp s1) ctx.hUnifK
+      fun s2 hsHTS => ?_
+    have hp := (sparam (F := F) (encV := ctx.encK)).comp (s1.comp s2)
+    have hms := (computable_paramInput_val (F := F) (encV := ctx.encK)).comp (s1.comp s2)
+    obtain ⟨hpk, hsk, hx, hy, hrC, hrS⟩ := computable_tls13Draws_fields ctx (hdraws.comp s2)
+    have hfk := ctx.hDeriveFinishedKey.comp (computable_encParamInput_mk hp hsHTS)
+    exact hStage.preprocess (computable_encParamInput_mk hp
+      (encProd_mk hms (computable_tls13Stage_mk ctx hpk hsk hrC hrS
+        (computable_tls13GenSmul ctx hp hx) (computable_tls13GenSmul ctx hp hy)
+        hfk (ctx.hEarlySecret.comp hp))))
+  refine hProg.congr fun _ => ?_
+  simp only [TLS13Scheme.tls13FSToMsExtractKDF, tls13BaseDraws, cont, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict oracle-PPT certificate for `tls13FSToApExpandPRF`** via `Cslib.OracleCodec.toWord`. -/
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `tls13FSToApExpandPRF`** via
+`Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
 theorem isOraclePPTOn_tls13FSToApExpandPRF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K]
-    (A : TLS13Scheme.TLS13FSAdversary G R Aux Sig K PK SK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => A.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => A.phase2 st₁ fl))
-    (hP3 : IsPPTOn ctx.encFSPhase3In encBool (fun (st₂, sk, out) => A.phase3 st₂ sk out))
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)] [∀ p, DecidableEq (K p)]
+    (A : ∀ p, TLS13Scheme.TLS13FSAdversary (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (SK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (A x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (A x.param).phase2 st₁ fl))
+    (hP3 : IsPPTOn ctx.encFSPhase3In encBool
+      (fun x => let (st₂, sk, out) := x.val; (A x.param).phase3 st₂ sk out))
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op (TLS13Label × D) fun _ => K)
-    (hEncQ : ComputableInPolyTime c.encodeQuery
-      (encProd encTLS13Label ctx.encD) (encProd opEncoding encBits))
-    (decK : List Bool → K) (hDecK : ComputableInPolyTime decK encBits ctx.encK) (maxReply : ℕ) :
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      c.toWord (fun _ => maxReply) (fun _ => decK) (S.tls13FSToApExpandPRF sampleExp A)) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := ctx.hUnifK
-  have := computable_tls13Smul ctx
-  have := ctx.hExpand
-  have := ctx.hFinHash
-  have := ctx.hApHash
-  have := ctx.hMac
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
-  have := isPPTOn_tls13RunMatchedInput ctx A.toTLS13Mitm hP1 hP2
-  have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
-        (S.tls13FSToApExpandPRF sampleExp A)) = (fun _ => do
-      let (pk, sk) ← ProbOracleComp.sample S.sigKeyGen
-      let x ← ProbOracleComp.sample sampleExp
-      let y ← ProbOracleComp.sample sampleExp
-      let rC ← ProbOracleComp.sample ($ᵗ R)
-      let rS ← ProbOracleComp.sample ($ᵗ R)
-      let sHTS ← ProbOracleComp.sample ($ᵗ K)
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, x • S.g, y • S.g, S.expand sHTS .finished S.emptyHash, S.earlySecret⟩
-      match ← ProbOracleComp.sample (tls13RunMatchedInputArgs S A.toTLS13Mitm a) with
+    (c : ∀ p, OracleCodec Op (TLS13Label × D p) fun _ => K p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encExpandQueryIn (encProd opEncoding encBits))
+    (decK : ∀ p, List Bool → K p)
+    (hDecK : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encK x.1 (decK x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
+      (c p).toWord (fun _ => maxReply p) (fun _ => decK p)
+        ((S p).tls13FSToApExpandPRF (F.familySampleExp p.secParam p.groupParameters) (A p))) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decK hDecK maxReply hMaxReply
+  let qW p := (c p).queryWord (fun _ => maxReply p) (fun _ => decK p)
+  let tail p (inp : TLS13Scheme.TLS13MatchedInput (F.Carrier p.groupParameters) _ _ _ _ _ _) :=
+    if inp.sigValid && decide (inp.clientTranscript.finished =
+        (S p).mac inp.finishedKey ((S p).finHash inp.clientTranscript.fin)) then do
+      let kc ← qW p (.cApTraffic, (S p).apHash inp.clientTranscript)
+      let ks ← qW p (.sApTraffic, (S p).apHash inp.clientTranscript)
+      ProbOracleComp.sample ((A p).phase3 inp.state inp.sk (some (kc, ks)))
+    else ProbOracleComp.sample ((A p).phase3 inp.state inp.sk none)
+  have hTail : IsOraclePPTOn ctx.encMatchedIn encBool (fun x => tail x.param x.val) := by
+    have hp := sparam (F := F) (encV := ctx.encMI)
+    obtain ⟨hs, hsk, _, hc, _, _, _⟩ := computable_tls13Matched_fields ctx computable_paramInput_val
+    have hth := ctx.hApHash.comp (computable_encParamInput_mk hp hc)
+    refine IsOraclePPTOn.cond (computable_tls13MatchedCheck ctx hp computable_paramInput_val) ?_
+      (hP3.preprocess (computable_encParamInput_mk hp (encProd_mk hs
+        (encProd_mk hsk encSilentOption_none)))).isOraclePPTOn
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk hp
+      (encProd_mk (ComputableInPolyTime.const (encTLS13Label .cApTraffic)) hth)))
+      fun s1 hkc => ?_
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk (hp.comp s1)
+      (encProd_mk (ComputableInPolyTime.const (encTLS13Label .sApTraffic))
+        (hth.comp s1)))) fun s2 hks => ?_
+    have s12 := s1.comp s2
+    exact (hP3.preprocess (computable_encParamInput_mk (hp.comp s12)
+      (encProd_mk (hs.comp s12) (encProd_mk (hsk.comp s12)
+        (encSilentOption_some (encProd_mk (hkc.comp s2) hks)))))).isOraclePPTOn
+  have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
+      let b ← ProbOracleComp.sample (tls13BaseDraws S p)
+      let sHTS ← ProbOracleComp.sample ($ᵗ K p)
+      match ← ProbOracleComp.sample ((S p).tls13RunMatchedInput (A p).toTLS13Mitm b.pk b.sk b.rC
+        b.rS (b.x • (S p).g) (b.y • (S p).g) ((S p).deriveFinishedKey sHTS) (S p).earlySecret) with
       | none => return false
-      | some inp =>
-        if inp.sigValid && decide (inp.clientTranscript.finished =
-            S.mac inp.finishedKey (S.finHash inp.clientTranscript.fin)) then
-          let thAp := S.apHash inp.clientTranscript
-          let kc ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.cApTraffic, thAp)
-          let ks ← c.queryWord (fun _ => maxReply) (fun _ => decK) (.sApTraffic, thAp)
-          ProbOracleComp.sample (A.phase3 inp.state inp.sk (some (kc, ks)))
-        else
-          ProbOracleComp.sample (A.phase3 inp.state inp.sk none)) := by
-    funext _
-    simp only [TLS13Scheme.tls13FSToApExpandPRF, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample]
-    refine congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ =>
-            congrArg (Bind.bind _) (funext fun _ =>
-              congrArg (Bind.bind _) (funext fun _ =>
-                congrArg (Bind.bind _) (funext fun inp => ?_)))))))
-    cases inp with
+      | some inp => tail p inp) := by
+    refine IsOraclePPTOn.dsample_param ComputableInPolyTime.id' (isPPTOn_tls13BaseDraws ctx)
+      fun s1 hdraws => ?_
+    refine IsOraclePPTOn.dsample_param s1 ctx.hUnifK fun s2 hsHTS => ?_
+    have hp := s1.comp s2
+    obtain ⟨hpk, hsk, hx, hy, hrC, hrS⟩ := computable_tls13Draws_fields ctx (hdraws.comp s2)
+    have hRun := (isPPTOn_tls13RunMatchedInput ctx (fun p => (A p).toTLS13Mitm) hP1 hP2).preprocess
+      (computable_encParamInput_mk hp (computable_tls13Stage_mk ctx hpk hsk hrC hrS
+        (computable_tls13GenSmul ctx hp hx) (computable_tls13GenSmul ctx hp hy)
+        (ctx.hDeriveFinishedKey.comp (computable_encParamInput_mk hp hsHTS))
+        (ctx.hEarlySecret.comp hp)))
+    exact (IsOraclePPTOn.dsample_option (Op := Op)
+      (onNone := fun _ => pure false) (onSome := fun x inp => tail x.1.1 inp)
+      hRun (ComputableInPolyTime.const false).isOraclePPTOn
+      fun s3 hmi => hTail.preprocess (computable_encParamInput_mk (hp.comp s3) hmi)).congr
+      fun _ _ _ _ => congrArg (ProbOracleComp.runWith _ · _)
+        (congrArg (Bind.bind _) (funext fun o => by cases o <;> rfl))
+  refine hProg.congr fun p State oracle s =>
+    congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_
+  simp only [TLS13Scheme.tls13FSToApExpandPRF, tls13BaseDraws, tail, qW, OracleCodec.toWord_bind,
+    OracleCodec.toWord_sample, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure,
+    bind_assoc, pure_bind]
+  iterate 6 refine congrArg (Bind.bind _) (funext fun _ => ?_)
+  refine congrArg (Bind.bind _) (funext fun o => by
+    cases o with
     | none => rfl
-    | some inp =>
-      simp only [apply_ite (c.toWord _ _), OracleCodec.toWord_bind, OracleCodec.toWord_query,
-        OracleCodec.toWord_sample]
-  rw [heq]
-  realize_ppt
+    | some _ =>
+      simp only [apply_ite ((c p).toWord _ _), OracleCodec.toWord_bind, OracleCodec.toWord_query,
+        OracleCodec.toWord_sample])
 
-/-- **Strict oracle-PPT certificate for `tls13ToSigForger`** via `Cslib.OracleCodec.toWord`. -/
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `tls13ToSigForger`** via
+`Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
 theorem isOraclePPTOn_tls13ToSigForger
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl))
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op (List Byte) fun _ => Sig)
-    (hEncQ : ComputableInPolyTime c.encodeQuery encByteList (encProd opEncoding encBits))
-    (decSig : List Bool → Sig)
-    (hDecSig : ComputableInPolyTime decSig encBits ctx.encSig) (maxReply : ℕ) :
-    IsOraclePPTOn ctx.encPK (encProd encByteList ctx.encSig) (fun pk =>
-      c.toWord (fun _ => maxReply) (fun _ => decSig) (S.tls13ToSigForger sampleExp M pk)) := by
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hSmul2
-  have := ctx.hExtractDH
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
-  have heq : (fun pk : PK =>
-        c.toWord (fun _ => maxReply) (fun _ => decSig) (S.tls13ToSigForger sampleExp M pk)) =
-      (fun pk => do
-        let x ← ProbOracleComp.sample sampleExp
-        let y ← ProbOracleComp.sample sampleExp
-        let rC ← ProbOracleComp.sample ($ᵗ R)
-        let rS ← ProbOracleComp.sample ($ᵗ R)
-        let ch := S.clientInit rC x
-        let (ch', st₁) ← ProbOracleComp.sample (M.phase1 pk ch)
-        let sh : TLS13ServerHello G R := ⟨rS, y • S.g⟩
-        let tCV_S : TLS13CVTranscript G R Aux := ⟨ch', sh, S.serverEE, S.serverCert⟩
-        let sig ← c.queryWord (fun _ => maxReply) (fun _ => decSig) (S.cvSignMsg tCV_S)
-        let tFin_S : TLS13FinTranscript G R Aux Sig := ⟨tCV_S, sig⟩
-        let hs := S.extractDH S.derivedEarly (y • ch'.ephemeralShare)
-        let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-        let fk := S.expand sHTS .finished S.emptyHash
-        let fin := S.mac fk (S.finHash tFin_S)
-        let flightS : TLS13ServerFlight G R Aux Sig K := ⟨sh, S.serverEE, S.serverCert, sig, fin⟩
-        let (flightC, _) ← ProbOracleComp.sample (M.phase2 st₁ flightS)
-        let tCV_C : TLS13CVTranscript G R Aux := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-        return (S.cvSignMsg tCV_C, flightC.certVerify)) := by
-    funext pk
-    simp only [TLS13Scheme.tls13ToSigForger, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample, OracleCodec.toWord_query, OracleCodec.toWord_pure]
-  rw [heq]
-  unfold TLS13Scheme.clientInit
-  realize_ppt
+    (c : ∀ p, OracleCodec Op (List Byte) fun _ => Sig p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encSigQueryIn (encProd opEncoding encBits))
+    (decSig : ∀ p, List Bool → Sig p)
+    (hDecSig : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encSig x.1 (decSig x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn ctx.encPKIn encBits (fun x =>
+      encProd encByteList (ctx.encSig x.param) <$>
+        (c x.param).toWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
+          ((S x.param).tls13ToSigForger
+            (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) x.val)) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decSig hDecSig maxReply hMaxReply
+  have hProg : IsOraclePPTOn ctx.encPKIn encBits (fun x => do
+      let (xe, ye, rC, rS) ← ProbOracleComp.sample (tls13NonceDraws F R x.param)
+      let ch : TLS13ClientHello _ _ := ⟨rC, xe • (S x.param).g⟩
+      let (ch', st₁) ← ProbOracleComp.sample ((M x.param).phase1 x.val ch)
+      let sh : TLS13ServerHello _ _ := ⟨rS, ye • (S x.param).g⟩
+      let tCV_S : TLS13CVTranscript _ _ _ := ⟨ch', sh, (S x.param).serverEE, (S x.param).serverCert⟩
+      let sig ← (c x.param).queryWord (fun _ => maxReply x.param) (fun _ => decSig x.param)
+        ((S x.param).cvSignMsg tCV_S)
+      let hs := (S x.param).extractDH (S x.param).derivedEarly (ye • ch'.ephemeralShare)
+      let sHTS := (S x.param).expand hs .sHsTraffic ((S x.param).hsHash ch' sh)
+      let fin := (S x.param).mac ((S x.param).deriveFinishedKey sHTS)
+        ((S x.param).finHash ⟨tCV_S, sig⟩)
+      let (flightC, _) ← ProbOracleComp.sample ((M x.param).phase2 st₁
+        ⟨sh, (S x.param).serverEE, (S x.param).serverCert, sig, fin⟩)
+      return encProd encByteList (ctx.encSig x.param)
+        ((S x.param).cvSignMsg ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩,
+          flightC.certVerify)) := by
+    refine IsOraclePPTOn.dsample_param sparam (isPPTOn_tls13NonceDraws ctx) fun s1 hv1 => ?_
+    have hp1 := (sparam (F := F) (encV := ctx.encPK)).comp s1
+    have hx1 := encProd_fst hv1
+    have hr1 := encProd_snd hv1
+    have hy1 := encProd_fst hr1
+    have hch1 := (encProd_mk (encProd_fst (encProd_snd hr1))
+      (computable_tls13GenSmul ctx hp1 hx1)).of_enc_eq (g := fun z =>
+      ctx.encCH z.1.param ⟨z.2.2.2.1, z.2.1 • (S z.1.param).g⟩) fun _ => rfl
+    refine IsOraclePPTOn.dsample (hP1.preprocess (computable_encParamInput_mk hp1
+      (encProd_mk ((computable_paramInput_val (F := F) (encV := ctx.encPK)).comp s1)
+        hch1))) fun s2 hv2 => ?_
+    have hp2 := hp1.comp s2
+    have hy2 := hy1.comp s2
+    have hch'2 := encProd_fst hv2
+    have hst₁2 := encProd_snd hv2
+    have hsh2 := (encProd_mk
+      ((encProd_snd (encProd_snd hr1)).comp s2)
+      (computable_tls13GenSmul ctx hp2 hy2)).of_enc_eq (g := fun w =>
+      ctx.encSH w.1.1.param ⟨w.1.2.2.2.2, w.1.2.2.1 • (S w.1.1.param).g⟩) fun _ => rfl
+    have hcvS2 := computable_tls13ServerCV ctx hp2 hch'2 hsh2
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk hp2
+      (computable_tls13CVSignMsg_bits ctx hp2 hcvS2))) fun s3 hsig3 => ?_
+    have hp3 := hp2.comp s3
+    have hfin := computable_tls13ServerFinTag ctx hp3 (hch'2.comp s3) (hsh2.comp s3)
+      (hy2.comp s3) (hcvS2.comp s3) hsig3
+    have hflS := computable_tls13ServerFlight ctx hp3 (hsh2.comp s3) hsig3 hfin
+    refine IsOraclePPTOn.dsample (hP2.preprocess (computable_encParamInput_mk hp3
+      (encProd_mk (hst₁2.comp s3) hflS))) fun s4 hv4 => ?_
+    obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ :=
+      computable_tls13Flight_fields ctx (encProd_fst hv4)
+    have hcvC := computable_tls13CV ctx (hch1.comp (s2.comp (s3.comp s4))) hshC heeC hcertC
+    exact (encProd_mk
+      (computable_tls13CVSignMsg_bits ctx (hp3.comp s4) hcvC) hsigC).isOraclePPTOn
+  refine hProg.congr fun x State oracle s => ?_
+  simp only [TLS13Scheme.tls13ToSigForger, TLS13Scheme.clientInit, tls13NonceDraws,
+    OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+    OracleCodec.toWord_pure, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, map_bind,
+    map_pure, bind_assoc, pure_bind]
 
-private noncomputable def serverRespondPair (S : TLS13Scheme G q R Aux K D PK SK Sig)
-    (sk : SK) (rS : R) (y : ZMod q) (ch' : TLS13ClientHello G R) :
-    ProbComp (TLS13ServerFlight G R Aux Sig K × TLS13FullTranscript G R Aux Sig K) := do
-  let sh : TLS13ServerHello G R := ⟨rS, y • S.g⟩
-  let tCV : TLS13CVTranscript G R Aux := ⟨ch', sh, S.serverEE, S.serverCert⟩
-  let sig ← S.sigSign sk (S.cvSignMsg tCV)
-  let tFin : TLS13FinTranscript G R Aux Sig := ⟨tCV, sig⟩
-  let hs := S.extractDH S.derivedEarly (y • ch'.ephemeralShare)
-  let sHTS := S.expand hs .sHsTraffic (S.hsHash ch' sh)
-  let fk := S.expand sHTS .finished S.emptyHash
-  let fin := S.mac fk (S.finHash tFin)
-  return (⟨sh, S.serverEE, S.serverCert, sig, fin⟩, ⟨tFin, fin⟩)
+private noncomputable def serverRespondPair (p : HandshakeParam F)
+    (S : ∀ p : HandshakeParam F,
+      TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (R p) (Aux p) (K p) (D p) (PK p) (SK p) (Sig p))
+    (sk : SK p) (rS : R p) (y : ZMod (F.order p.groupParameters))
+    (ch' : TLS13ClientHello (F.Carrier p.groupParameters) (R p)) :
+    ProbComp (TLS13ServerFlight (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) ×
+      TLS13FullTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p)) := do
+  let sh : TLS13ServerHello _ _ := ⟨rS, y • (S p).g⟩
+  let tCV : TLS13CVTranscript _ _ _ := ⟨ch', sh, (S p).serverEE, (S p).serverCert⟩
+  let sig ← (S p).sigSign sk ((S p).cvSignMsg tCV)
+  let tFin : TLS13FinTranscript _ _ _ _ := ⟨tCV, sig⟩
+  let hs := (S p).extractDH (S p).derivedEarly (y • ch'.ephemeralShare)
+  let sHTS := (S p).expand hs .sHsTraffic ((S p).hsHash ch' sh)
+  let fin := (S p).mac ((S p).deriveFinishedKey sHTS) ((S p).finHash tFin)
+  return (⟨sh, (S p).serverEE, (S p).serverCert, sig, fin⟩, ⟨tFin, fin⟩)
 
 private theorem isPPTOn_serverRespondPair :
-    IsPPTOn (encProd ctx.encSK (encProd ctx.encR (encProd ctx.encExp ctx.encCH)))
-      (encProd ctx.encFl
-        (encTLS13FullTranscript ctx.encG ctx.encR ctx.encAux ctx.encSig ctx.encK))
-      (fun (sk, rS, y, ch') => serverRespondPair S sk rS y ch') := by
-  have := computable_tls13Smul ctx
-  have := ctx.hSmul2
-  have := ctx.hExtractDH
-  have := ctx.hHsHash
-  have := ctx.hExpand
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hMac
-  have := ctx.hSigSign
+    IsPPTOn
+      (encParamInput F
+        (fun p => SK p × R p × ZMod (F.order p.groupParameters) ×
+          TLS13ClientHello (F.Carrier p.groupParameters) (R p))
+        (fun p => encProd (ctx.encSK p)
+          (encProd (ctx.encR p) (encProd (ctx.encExp p) (ctx.encCH p)))))
+      encBits
+      (fun x =>
+        let (sk, rS, y, ch') := x.val
+        encProd (ctx.encFl x.param) (encTLS13FullTranscript (ctx.encG x.param) (ctx.encR x.param)
+          (ctx.encAux x.param) (ctx.encSig x.param) (ctx.encK x.param)) <$>
+          serverRespondPair x.param S sk rS y ch') := by
+  have hp0 := sparam (F := F) (encV := fun p =>
+    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (ctx.encExp p) (ctx.encCH p))))
+  have hv0 := computable_paramInput_val (F := F) (encV := fun p =>
+    encProd (ctx.encSK p) (encProd (ctx.encR p) (encProd (ctx.encExp p) (ctx.encCH p))))
+  have hsk0 := encProd_fst hv0
+  have hr0 := encProd_snd hv0
+  have hy0 := encProd_fst (encProd_snd hr0)
+  have hch'0 := encProd_snd (encProd_snd hr0)
+  have hsh0 := (encProd_mk (encProd_fst hr0)
+    (computable_tls13GenSmul ctx hp0 hy0)).of_enc_eq (g := fun x =>
+    ctx.encSH x.param ⟨x.val.2.1, x.val.2.2.1 • (S x.param).g⟩) fun _ => rfl
+  have hcv0 := computable_tls13ServerCV ctx hp0 hch'0 hsh0
   unfold serverRespondPair
-  realize_ppt
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind (ctx.hSigSign.preprocess (computable_encParamInput_mk hp0
+    (encProd_mk hsk0 (computable_tls13CVSignMsg_bits ctx hp0 hcv0))))
+    fun s1 hsig1 => ?_
+  have hp1 := hp0.comp s1
+  have hfin := computable_tls13ServerFinTag ctx hp1 (hch'0.comp s1) (hsh0.comp s1)
+    (hy0.comp s1) (hcv0.comp s1) hsig1
+  have hfl := computable_tls13ServerFlight ctx hp1 (hsh0.comp s1) hsig1 hfin
+  have htFull := computable_tls13Full ctx (computable_tls13Fin ctx (hcv0.comp s1) hsig1) hfin
+  exact (encProd_mk hfl htFull).isPPTOn
 
-/-- **Strict-PPT certificate for `tls13ToCVCRHF`**. -/
+private abbrev encCRHFIn :=
+  encParamInput F
+    (fun p => TLS13CVTranscript (F.Carrier p.groupParameters) (R p) (Aux p) ×
+      TLS13FinTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) ×
+      TLS13FullTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p))
+    (fun p => encProd (encTLS13CVTranscript (ctx.encG p) (ctx.encR p) (ctx.encAux p))
+      (encProd (encTLS13FinTranscript (ctx.encG p) (ctx.encR p) (ctx.encAux p) (ctx.encSig p))
+        (encTLS13FullTranscript (ctx.encG p) (ctx.encR p) (ctx.encAux p)
+          (ctx.encSig p) (ctx.encK p))))
+
+private noncomputable def tls13Phase1Draws
+    (S : ∀ p : HandshakeParam F,
+      TLS13Scheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (R p) (Aux p) (K p) (D p) (PK p) (SK p) (Sig p))
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p)) (p : HandshakeParam F) :
+    ProbComp (TLS13BaseDraws (F.order p.groupParameters) (R p) (PK p) (SK p) ×
+      TLS13ClientHello (F.Carrier p.groupParameters) (R p) × St₁ p) := do
+  let b ← tls13BaseDraws S p
+  let (ch', st₁) ← (M p).phase1 b.pk ⟨b.rC, b.x • (S p).g⟩
+  return (b, ch', st₁)
+
+private theorem isPPTOn_tls13Phase1Draws
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch)) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (encDraws ctx p) (ctx.encPhase1Out p) <$> tls13Phase1Draws S M p) := by
+  unfold tls13Phase1Draws
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' (isPPTOn_tls13BaseDraws ctx)
+    fun s1 hdraws => ?_
+  obtain ⟨hpk1, _, _, _, _, _⟩ := computable_tls13Draws_fields ctx hdraws
+  obtain ⟨hch1, _⟩ := computable_tls13Draws_hellos ctx s1 hdraws
+  refine IsPPTOn.dbind (hP1.preprocess
+    (computable_encParamInput_mk s1 (encProd_mk hpk1 hch1))) fun s2 hv2 => ?_
+  exact (encProd_mk (hdraws.comp s2) hv2).isPPTOn
+
+private theorem isPPTOn_tls13CRHF_aux
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl))
+    (out : ∀ p, TLS13CVTranscript (F.Carrier p.groupParameters) (R p) (Aux p) →
+      TLS13FinTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) →
+      TLS13FullTranscript (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p) (K p) →
+      List Byte × List Byte)
+    (hOut : ComputableInPolyTime
+      (fun x => let (tCV_C, tFin_C, tS) := x.val; out x.param tCV_C tFin_C tS)
+      (encCRHFIn ctx) (encProd encByteList encByteList)) :
+    IsPPTOn (encHandshakeParam F) (encProd encByteList encByteList) (fun p => do
+      let (b, ch', st₁) ← tls13Phase1Draws S M p
+      let ch : TLS13ClientHello _ _ := ⟨b.rC, b.x • (S p).g⟩
+      let (flightS, tS) ← serverRespondPair p S b.sk b.rS b.y ch'
+      let (flightC, _) ← (M p).phase2 st₁ flightS
+      let tCV_C : TLS13CVTranscript _ _ _ := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
+      return out p tCV_C ⟨tCV_C, flightC.certVerify⟩ tS) := by
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' (isPPTOn_tls13Phase1Draws ctx M hP1)
+    fun s1 h1 => ?_
+  have hdraws1 := encProd_fst h1
+  have hv1 := encProd_snd h1
+  obtain ⟨_, hsk1, _, hy1, _, hrS1⟩ := computable_tls13Draws_fields ctx hdraws1
+  obtain ⟨hch1, _⟩ := computable_tls13Draws_hellos ctx s1 hdraws1
+  have hst₁1 := encProd_snd hv1
+  refine IsPPTOn.dbind ((isPPTOn_serverRespondPair ctx).preprocess (computable_encParamInput_mk s1
+    (encProd_mk hsk1 (encProd_mk hrS1
+      (encProd_mk hy1 (encProd_fst hv1)))))) fun s2 hv2 => ?_
+  have hp2 := s1.comp s2
+  have htS2 := encProd_snd hv2
+  refine IsPPTOn.dbind (hP2.preprocess (computable_encParamInput_mk hp2
+    (encProd_mk (hst₁1.comp s2) (encProd_fst hv2)))) fun s3 hv3 => ?_
+  obtain ⟨hshC, heeC, hcertC, hsigC, _⟩ :=
+    computable_tls13Flight_fields ctx (encProd_fst hv3)
+  have hcvC := computable_tls13CV ctx (hch1.comp (s2.comp s3)) hshC heeC hcertC
+  have hfinC := computable_tls13Fin ctx hcvC hsigC
+  exact (hOut.comp (computable_encParamInput_mk (hp2.comp s3)
+    (encProd_mk hcvC (encProd_mk hfinC (htS2.comp s3))))).isPPTOn
+
+private theorem computable_tls13Fin_cv {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {t : ∀ a, TLS13FinTranscript (F.Carrier (p a).groupParameters)
+      (R (p a)) (Aux (p a)) (Sig (p a))}
+    (h : ComputableInPolyTime (fun a => encTLS13FinTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (ctx.encSig (p a)) (t a)) enc encBits) :
+    ComputableInPolyTime (fun a => encTLS13CVTranscript (ctx.encG (p a)) (ctx.encR (p a))
+      (ctx.encAux (p a)) (t a).cv) enc encBits :=
+  encProd_fst (h.of_enc_eq fun _ => rfl)
+
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13ToCVCRHF`**. -/
 theorem isPPTOn_tls13ToCVCRHF
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn encUnit (encProd encByteList encByteList)
-      (fun _ => S.tls13ToCVCRHF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hEncodeCV
-  have := isPPTOn_serverRespondPair ctx
-  have hProg : IsPPTOn encUnit (encProd encByteList encByteList) (fun _ => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let ch : TLS13ClientHello G R := ⟨rC, x • S.g⟩
-      let (ch', st₁) ← M.phase1 pk ch
-      let (flightS, tS) ← serverRespondPair S sk rS y ch'
-      let (flightC, _) ← M.phase2 st₁ flightS
-      let tCV_C : TLS13CVTranscript G R Aux := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-      return (S.wire.encodeCVTranscript tCV_C, S.wire.encodeCVTranscript tS.fin.cv)) := by
-    realize_ppt
-  refine hProg.congr fun _ => ?_
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
+    IsPPTOn (encHandshakeParam F) (encProd encByteList encByteList) (fun p =>
+      (S p).tls13ToCVCRHF (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+  have hOut : ComputableInPolyTime
+      (fun x => ((S x.param).wire.encodeCVTranscript x.val.1,
+        (S x.param).wire.encodeCVTranscript x.val.2.2.fin.cv))
+      (encCRHFIn ctx) (encProd encByteList encByteList) := by
+    refine ComputableInPolyTime.of_paramInput fun hp hv => ?_
+    have hcvS := computable_tls13Fin_cv ctx
+      (computable_tls13Full_fields ctx (encProd_snd (encProd_snd hv))).1
+    exact (ctx.hEncodeCV.comp (computable_encParamInput_mk hp (encProd_fst hv))).prod
+      (ctx.hEncodeCV.comp (computable_encParamInput_mk hp hcvS))
+  refine (isPPTOn_tls13CRHF_aux ctx M hP1 hP2
+    (fun p tCV_C _ tS => ((S p).wire.encodeCVTranscript tCV_C,
+      (S p).wire.encodeCVTranscript tS.fin.cv)) hOut).congr fun _ => ?_
   simp only [TLS13Scheme.tls13ToCVCRHF, TLS13Scheme.serverRespond, TLS13Scheme.clientInit,
-    TLS13Scheme.deriveKeySchedule, serverRespondPair, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind]
+    TLS13Scheme.deriveKeySchedule, tls13Phase1Draws, tls13BaseDraws, serverRespondPair,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict-PPT certificate for `tls13ToBindCRHF`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13ToBindCRHF`**. -/
 theorem isPPTOn_tls13ToBindCRHF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn encUnit (encProd encByteList encByteList)
-      (fun _ => S.tls13ToBindCRHF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hEncodeCV
-  have := ctx.hEncodeFin
-  have := isPPTOn_serverRespondPair ctx
-  have hProg : IsPPTOn encUnit (encProd encByteList encByteList) (fun _ => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let ch : TLS13ClientHello G R := ⟨rC, x • S.g⟩
-      let (ch', st₁) ← M.phase1 pk ch
-      let (flightS, tS) ← serverRespondPair S sk rS y ch'
-      let (flightC, _) ← M.phase2 st₁ flightS
-      let tCV_C : TLS13CVTranscript G R Aux := ⟨ch, flightC.sh, flightC.ee, flightC.cert⟩
-      let tFin_C : TLS13FinTranscript G R Aux Sig := ⟨tCV_C, flightC.certVerify⟩
-      if tCV_C ≠ tS.fin.cv then
-        return (S.wire.encodeCVTranscript tCV_C, S.wire.encodeCVTranscript tS.fin.cv)
-      else
-        return (S.wire.encodeFinTranscript tFin_C, S.wire.encodeFinTranscript tS.fin)) := by
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
+    IsPPTOn (encHandshakeParam F) (encProd encByteList encByteList) (fun p =>
+      (S p).tls13ToBindCRHF (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+  have hOut : ComputableInPolyTime
+      (fun x =>
+        if x.val.1 ≠ x.val.2.2.fin.cv then
+          ((S x.param).wire.encodeCVTranscript x.val.1,
+            (S x.param).wire.encodeCVTranscript x.val.2.2.fin.cv)
+        else
+          ((S x.param).wire.encodeFinTranscript x.val.2.1,
+            (S x.param).wire.encodeFinTranscript x.val.2.2.fin))
+      (encCRHFIn ctx) (encProd encByteList encByteList) := by
+    refine ComputableInPolyTime.of_paramInput fun hp hv => ?_
+    have hcvC := encProd_fst hv
+    have hfinC := encProd_fst (encProd_snd hv)
+    have hfinS :=
+      (computable_tls13Full_fields ctx (encProd_snd (encProd_snd hv))).1
+    have hcvS := computable_tls13Fin_cv ctx hfinS
+    have hne := decide_ne_of_enc hcvC hcvS
+    have hA := (ctx.hEncodeCV.comp (computable_encParamInput_mk hp hcvC)).prod
+      (ctx.hEncodeCV.comp (computable_encParamInput_mk hp hcvS))
+    have hB := (ctx.hEncodeFin.comp (computable_encParamInput_mk hp hfinC)).prod
+      (ctx.hEncodeFin.comp (computable_encParamInput_mk hp hfinS))
     realize_ppt
-  refine hProg.congr fun _ => ?_
+  refine (isPPTOn_tls13CRHF_aux ctx M hP1 hP2
+    (fun p tCV_C tFin_C tS =>
+      if tCV_C ≠ tS.fin.cv then
+        ((S p).wire.encodeCVTranscript tCV_C, (S p).wire.encodeCVTranscript tS.fin.cv)
+      else
+        ((S p).wire.encodeFinTranscript tFin_C, (S p).wire.encodeFinTranscript tS.fin)) hOut).congr
+    fun _ => ?_
   simp only [TLS13Scheme.tls13ToBindCRHF, TLS13Scheme.serverRespond, TLS13Scheme.clientInit,
-    TLS13Scheme.deriveKeySchedule, serverRespondPair, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind]
+    TLS13Scheme.deriveKeySchedule, tls13Phase1Draws, tls13BaseDraws, serverRespondPair,
+    ProbComp.eval_bind, ProbComp.eval_pure, apply_ite PMF.pure, PMF.bind_bind, PMF.pure_bind]
   congr!
+  exact ite_eval_pure_eq _ _ _ _ _
 
-/-- **Strict-PPT certificate for `tls13BindToFkKDF`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13BindToFkKDF`**. -/
 theorem isPPTOn_tls13BindToFkKDF
-    [DecidableEq G] [DecidableEq R] [DecidableEq Aux] [DecidableEq K] [DecidableEq D]
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn ctx.encK encBool (S.tls13BindToFkKDF sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 S.tls13BindCont
+    [∀ d, DecidableEq (F.Carrier d)] [∀ p, DecidableEq (R p)]
+    [∀ p, DecidableEq (Aux p)] [∀ p, DecidableEq (K p)] [∀ p, DecidableEq (D p)]
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
+    IsPPTOn ctx.encKeyIn encBool (fun x =>
+      (S x.param).tls13BindToFkKDF
+        (F.familySampleExp x.param.secParam x.param.groupParameters) (M x.param) x.val) := by
+  have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 (fun p => (S p).tls13BindCont)
     (isPPTOn_tls13BindCont ctx)
-  have heq : S.tls13BindToFkKDF sampleExp M = (fun fk => do
-      let (pk, sk) ← S.sigKeyGen
-      let x ← sampleExp
-      let y ← sampleExp
-      let rC ← $ᵗ R
-      let rS ← $ᵗ R
-      let a : TLS13StageArgs G R K PK SK :=
-        ⟨pk, sk, rC, rS, x • S.g, y • S.g, fk, S.earlySecret⟩
-      S.tls13RunMatchedStage M S.tls13BindCont
-        a.pk a.sk a.rC a.rS a.shareC a.shareS a.fk a.dHS) := rfl
-  rw [heq]
-  realize_ppt
+  have hProg : IsPPTOn ctx.encKeyIn encBool (fun x => do
+      let b ← tls13BaseDraws S x.param
+      (S x.param).tls13RunMatchedStage (M x.param) (S x.param).tls13BindCont
+        b.pk b.sk b.rC b.rS (b.x • (S x.param).g) (b.y • (S x.param).g)
+        x.val (S x.param).earlySecret) := by
+    refine IsPPTOn.dbind_param sparam (isPPTOn_tls13BaseDraws ctx) fun s1 hdraws => ?_
+    have hp := (sparam (F := F) (encV := ctx.encK)).comp s1
+    obtain ⟨hpk, hsk, hx, hy, hrC, hrS⟩ := computable_tls13Draws_fields ctx hdraws
+    exact hStage.preprocess (computable_encParamInput_mk hp (computable_tls13Stage_mk ctx
+      hpk hsk hrC hrS (computable_tls13GenSmul ctx hp hx) (computable_tls13GenSmul ctx hp hy)
+      ((computable_paramInput_val (F := F) (encV := ctx.encK)).comp s1)
+      (ctx.hEarlySecret.comp hp)))
+  refine hProg.congr fun _ => ?_
+  simp only [TLS13Scheme.tls13BindToFkKDF, tls13BaseDraws, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict-PPT certificate for `tls13BindToMACChoose`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13BindToMACChoose`**. -/
 theorem isPPTOn_tls13BindToMACChoose
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP1 : IsPPTOn (encProd ctx.encPK ctx.encCH) (encProd ctx.encCH ctx.encSt₁)
-      (fun (pk, ch) => M.phase1 pk ch)) :
-    IsPPTOn encUnit (encProd ctx.encD ctx.encMS) (fun _ => S.tls13BindToMACChoose sampleExp M) := by
-  have := ctx.hSigKeyGen
-  have := ctx.hSampleExp
-  have := ctx.hUnifR
-  have := computable_tls13Smul ctx
-  have := ctx.hCVSignMsg
-  have := ctx.hFinHash
-  have := ctx.hSigSign
-  unfold TLS13Scheme.tls13BindToMACChoose
-  realize_ppt
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP1 : IsPPTOn ctx.encPhase1In encBits
+      (fun x => let (pk, ch) := x.val; ctx.encPhase1Out x.param <$> (M x.param).phase1 pk ch)) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (ctx.encD p) (ctx.encMS p) <$>
+        (S p).tls13BindToMACChoose (F.familySampleExp p.secParam p.groupParameters) (M p)) := by
+  have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
+      let (b, _, st₁) ← tls13Phase1Draws S M p
+      let ch : TLS13ClientHello _ _ := ⟨b.rC, b.x • (S p).g⟩
+      let sh : TLS13ServerHello _ _ := ⟨b.rS, b.y • (S p).g⟩
+      let tCV : TLS13CVTranscript _ _ _ := ⟨ch, sh, (S p).serverEE, (S p).serverCert⟩
+      let sig ← (S p).sigSign b.sk ((S p).cvSignMsg tCV)
+      return encProd (ctx.encD p) (ctx.encMS p)
+        ((S p).finHash ⟨tCV, sig⟩, ⟨ch, sh, sig, st₁⟩)) := by
+    refine IsPPTOn.dbind_param ComputableInPolyTime.id' (isPPTOn_tls13Phase1Draws ctx M hP1)
+      fun s1 h1 => ?_
+    have hdraws1 := encProd_fst h1
+    obtain ⟨_, hsk1, _, _, _, _⟩ := computable_tls13Draws_fields ctx hdraws1
+    obtain ⟨hch1, hsh1⟩ := computable_tls13Draws_hellos ctx s1 hdraws1
+    have hst₁1 := encProd_snd (encProd_snd h1)
+    have hcv1 := computable_tls13ServerCV ctx s1 hch1 hsh1
+    refine IsPPTOn.dbind (ctx.hSigSign.preprocess (computable_encParamInput_mk s1
+      (encProd_mk hsk1
+        (computable_tls13CVSignMsg_bits ctx s1 hcv1)))) fun s2 hsig2 => ?_
+    have hp2 := s1.comp s2
+    have htFin := computable_tls13Fin ctx (hcv1.comp s2) hsig2
+    have hfh := ctx.hFinHash.comp (computable_encParamInput_mk hp2 htFin)
+    have hms := (encProd_mk (hch1.comp s2) (encProd_mk (hsh1.comp s2)
+      (encProd_mk hsig2 (hst₁1.comp s2)))).of_enc_eq fun _ => rfl
+    exact (encProd_mk hfh hms).isPPTOn
+  refine hProg.congr fun _ => ?_
+  simp only [TLS13Scheme.tls13BindToMACChoose, tls13Phase1Draws, tls13BaseDraws, ProbComp.eval_map,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind, PMF.pure_bind,
+    PMF.pure_map]
 
-/-- **Strict-PPT certificate for `tls13BindToMACGuess`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `tls13BindToMACGuess`**. -/
 theorem isPPTOn_tls13BindToMACGuess
-    (M : TLS13Scheme.TLS13Mitm G R Aux Sig K PK St₁ St₂)
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encFl) (encProd ctx.encFl ctx.encSt₂)
-      (fun (st₁, fl) => M.phase2 st₁ fl)) :
-    IsPPTOn (encProd ctx.encMS ctx.encK) (encProd ctx.encD ctx.encK)
-      (fun (st, tag) => S.tls13BindToMACGuess M st tag) := by
-  have := ctx.hFinHash
+    (M : ∀ p, TLS13Scheme.TLS13Mitm (F.Carrier p.groupParameters) (R p) (Aux p) (Sig p)
+      (K p) (PK p) (St₁ p) (St₂ p))
+    (hP2 : IsPPTOn ctx.encPhase2In encBits
+      (fun x => let (st₁, fl) := x.val; ctx.encPhase2Out x.param <$> (M x.param).phase2 st₁ fl)) :
+    IsPPTOn ctx.encMACGuessIn encBits (fun x =>
+      let (st, tag) := x.val
+      encProd (ctx.encD x.param) (ctx.encK x.param) <$>
+        (S x.param).tls13BindToMACGuess (M x.param) st tag) := by
+  have hp0 := sparam (F := F) (encV := fun p => encProd (ctx.encMS p) (ctx.encK p))
+  have hv0 := computable_paramInput_val (F := F)
+    (encV := fun p => encProd (ctx.encMS p) (ctx.encK p))
+  have hms0 := encProd_fst hv0
+  have hch0 : ComputableInPolyTime (fun x => ctx.encCH x.param x.val.1.ch)
+      ctx.encMACGuessIn encBits := encProd_fst (hms0.of_enc_eq fun _ => rfl)
+  have hmsRest := encProd_snd (hms0.of_enc_eq fun _ => rfl)
+  have hsh0 : ComputableInPolyTime (fun x => ctx.encSH x.param x.val.1.sh)
+      ctx.encMACGuessIn encBits := encProd_fst hmsRest
+  have hsig0 : ComputableInPolyTime (fun x => ctx.encSig x.param x.val.1.sig)
+      ctx.encMACGuessIn encBits := encProd_fst (encProd_snd hmsRest)
+  have hst₁0 : ComputableInPolyTime (fun x => ctx.encSt₁ x.param x.val.1.st₁)
+      ctx.encMACGuessIn encBits := encProd_snd (encProd_snd hmsRest)
+  have hflS0 := computable_tls13ServerFlight ctx hp0 hsh0 hsig0 (encProd_snd hv0)
   unfold TLS13Scheme.tls13BindToMACGuess
-  realize_ppt
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind (hP2.preprocess
+    (computable_encParamInput_mk hp0 (encProd_mk hst₁0 hflS0))) fun s1 hv1 => ?_
+  obtain ⟨hshC, heeC, hcertC, hsigC, hfinC⟩ :=
+    computable_tls13Flight_fields ctx (encProd_fst hv1)
+  have hfinT := computable_tls13Fin ctx
+    (computable_tls13CV ctx (hch0.comp s1) hshC heeC hcertC) hsigC
+  exact (encProd_mk
+    (ctx.hFinHash.comp (computable_encParamInput_mk (hp0.comp s1) hfinT)) hfinC).isPPTOn
 
 end TLS13Certs
 
-/-! ### 3. Fixed-parameter `Noise_XX` PPT reduction certificates -/
+/-! ### 4. Uniform `(1^n, d)`-indexed `Noise_XX` PPT reduction certificates -/
 
-/-- Fixed-parameter encoding, exponent-sampler, and primitive-PPT context for a `NoiseXXScheme`
-using `Cslib.Crypto.NonceCipher`. -/
-structure NoiseXXEncCtx {G K D CTStatic CTEmpty : Type} {q : ℕ} [NeZero q]
-    [AddCommGroup G] [Module (ZMod q) G] [Fintype K] [Nonempty K]
-    (S : NoiseXXScheme G q K D CTStatic CTEmpty) (sampleExp : ProbComp (ZMod q))
-    (St₁ : Type) where
-  /-- Encoding of group elements. -/
-  encG : G ↪ List Bool
-  /-- Encoding of scalars in `ZMod q`. -/
-  encExp : ZMod q ↪ List Bool
-  /-- Encoding of symmetric keys. -/
-  encK : K ↪ List Bool
-  /-- Encoding of handshake digests. -/
-  encD : D ↪ List Bool
-  /-- Encoding of encrypted static-key ciphertexts. -/
-  encS : CTStatic ↪ List Bool
-  /-- Encoding of encrypted empty-payload ciphertexts. -/
-  encE : CTEmpty ↪ List Bool
-  /-- Encoding of KCI adversary phase-1 state. -/
-  encSt₁ : St₁ ↪ List Bool
-  /-- Strict-PPT fair-coin-realizable scalar sampler `sampleExp`. -/
-  hSampleExp : IsPPTOn encUnit encExp (fun _ => sampleExp)
-  /-- Strict-PPT uniform key sampler. -/
-  hUnifK : IsPPTOn encUnit encK (fun _ => ProbComp.uniform K)
-  /-- Poly-time arbitrary scalar multiplication `(y, X) ↦ y • X`. -/
-  hSmul2 : ComputableInPolyTime (fun p : ZMod q × G => p.1 • p.2) (encProd encExp encG) encG
-  /-- Poly-time `hkdf2`. -/
-  hHkdf2 : ComputableInPolyTime (fun p : K × G => S.hkdf2 p.1 p.2)
-    (encProd encK encG) (encProd encK encK)
-  /-- Poly-time `splitOp`. -/
-  hSplitOp : ComputableInPolyTime S.splitOp encK (encProd encK encK)
-  /-- Poly-time `mixHashOp` on encoded group elements. -/
-  hMixHashG : ComputableInPolyTime (fun p : D × G => S.mixHashOp p.1 (S.encodeGroup p.2))
-    (encProd encD encG) encD
-  /-- Poly-time `mixHashOp` on encoded static ciphertexts. -/
-  hMixHashS : ComputableInPolyTime (fun p : D × CTStatic => S.mixHashOp p.1 (S.encodeCTStatic p.2))
-    (encProd encD encS) encD
-  /-- Poly-time `mixHashOp` on encoded empty-payload ciphertexts. -/
-  hMixHashE : ComputableInPolyTime (fun p : D × CTEmpty => S.mixHashOp p.1 (S.encodeCTEmpty p.2))
-    (encProd encD encE) encD
-  /-- Poly-time `aeadStatic.encrypt` (`NonceCipher.encrypt`). -/
-  hEncStatic : ComputableInPolyTime (fun (k, pt, ad, n) => S.aeadStatic.encrypt k pt ad n)
-    (encAEADNonceIn encK encG encD) encS
-  /-- Poly-time `aeadStatic.decrypt` (`NonceCipher.decrypt`). -/
-  hDecStatic : ComputableInPolyTime (fun (k, ct, ad, n) => S.aeadStatic.decrypt k ct ad n)
-    (encAEADNonceIn encK encS encD) (encOption encG)
-  /-- Poly-time `aeadEmpty.encrypt` on `()`. -/
-  hEncEmpty : ComputableInPolyTime (fun (k, ad, n) => S.aeadEmpty.encrypt k () ad n)
-    (encProd encK (encProd encD encNat)) encE
-  /-- Poly-time `aeadEmpty.decrypt.isSome`. -/
-  hDecEmpty : ComputableInPolyTime (fun (k, ct, ad, n) => (S.aeadEmpty.decrypt k ct ad n).isSome)
-    (encAEADNonceIn encK encE encD) encBool
+/-- Uniform `(1^n, d)`-indexed encoding and primitive-PPT context for a family of `NoiseXXScheme`
+instances over a `PrimeOrderGroupFamily` using `Cslib.Crypto.NonceCipher`. Exponents are drawn via
+`familySampleExp`. -/
+structure NoiseXXEncCtx (F : PrimeOrderGroupFamily)
+    {K D CTStatic CTEmpty : HandshakeParam F → Type}
+    [∀ p, Fintype (K p)] [∀ p, Nonempty (K p)]
+    (S : ∀ p : HandshakeParam F,
+      NoiseXXScheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (K p) (D p) (CTStatic p) (CTEmpty p))
+    (St₁ : HandshakeParam F → Type) where
+  /-- Each scheme uses the family's canonical generator `F.generator p.groupParameters`. -/
+  hGen : ∀ p, (S p).g = F.generator p.groupParameters
+  /-- Encoding of symmetric keys at `p`. -/
+  encK : ∀ p, K p ↪ List Bool
+  /-- Encoding of handshake digests at `p`. -/
+  encD : ∀ p, D p ↪ List Bool
+  /-- Encoding of encrypted static-key ciphertexts at `p`. -/
+  encS : ∀ p, CTStatic p ↪ List Bool
+  /-- Encoding of encrypted empty-payload ciphertexts at `p`. -/
+  encE : ∀ p, CTEmpty p ↪ List Bool
+  /-- Encoding of KCI adversary phase-1 state at `p`. -/
+  encSt₁ : ∀ p, St₁ p ↪ List Bool
+  /-- Uniform strict-PPT key sampler on `(1^n, d)`. -/
+  hUnifK : IsPPTOn (encHandshakeParam F) encBits
+    (fun p => encK p <$> ProbComp.uniform (K p))
+  /-- Uniform poly-time `initChainingKey` constant on `(1^n, d)`. -/
+  hInitChainingKey : ComputableInPolyTime (fun p => encK p (S p).initChainingKey)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `initHash` constant on `(1^n, d)`. -/
+  hInitHash : ComputableInPolyTime (fun p => encD p (S p).initHash)
+    (encHandshakeParam F) encBits
+  /-- Uniform poly-time `hkdf2` on `(1^n, d, (ck, dh))`. -/
+  hHkdf2 : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × F.Carrier p.groupParameters) =>
+      let (ck, dh) := x.val
+      encProd (encK x.param) (encK x.param) ((S x.param).hkdf2 ck dh))
+    (encParamInput F _ (fun p => encProd (encK p) (F.encodeEmbedding p.groupParameters))) encBits
+  /-- Uniform poly-time `splitOp` on `(1^n, d, ck)`. -/
+  hSplitOp : ComputableInPolyTime
+    (fun x : ParamInput F K => encProd (encK x.param) (encK x.param) ((S x.param).splitOp x.val))
+    (encParamInput F K encK) encBits
+  /-- Uniform poly-time `mixHashOp` on encoded group elements. -/
+  hMixHashG : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => D p × F.Carrier p.groupParameters) =>
+      let (h, g) := x.val
+      encD x.param ((S x.param).mixHashOp h ((S x.param).encodeGroup g)))
+    (encParamInput F _ (fun p => encProd (encD p) (F.encodeEmbedding p.groupParameters))) encBits
+  /-- Uniform poly-time `mixHashOp` on encoded static ciphertexts. -/
+  hMixHashS : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => D p × CTStatic p) =>
+      let (h, c) := x.val
+      encD x.param ((S x.param).mixHashOp h ((S x.param).encodeCTStatic c)))
+    (encParamInput F _ (fun p => encProd (encD p) (encS p))) encBits
+  /-- Uniform poly-time `mixHashOp` on encoded empty-payload ciphertexts. -/
+  hMixHashE : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => D p × CTEmpty p) =>
+      let (h, c) := x.val
+      encD x.param ((S x.param).mixHashOp h ((S x.param).encodeCTEmpty c)))
+    (encParamInput F _ (fun p => encProd (encD p) (encE p))) encBits
+  /-- Uniform poly-time `aeadStatic.encrypt`. -/
+  hEncStatic : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × F.Carrier p.groupParameters × D p × ℕ) =>
+      let (k, pt, ad, n) := x.val
+      encS x.param ((S x.param).aeadStatic.encrypt k pt ad n))
+    (encParamInput F _ (fun p =>
+      encAEADNonceIn (encK p) (F.encodeEmbedding p.groupParameters) (encD p)))
+    encBits
+  /-- Uniform poly-time `aeadStatic.decrypt`. -/
+  hDecStatic : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × CTStatic p × D p × ℕ) =>
+      let (k, ct, ad, n) := x.val
+      encOption (F.encodeEmbedding x.param.groupParameters)
+        ((S x.param).aeadStatic.decrypt k ct ad n))
+    (encParamInput F _ (fun p => encAEADNonceIn (encK p) (encS p) (encD p))) encBits
+  /-- Uniform poly-time `aeadEmpty.encrypt` on `()`. -/
+  hEncEmpty : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × D p × ℕ) =>
+      let (k, ad, n) := x.val
+      encE x.param ((S x.param).aeadEmpty.encrypt k () ad n))
+    (encParamInput F _ (fun p => encProd (encK p) (encProd (encD p) encNat))) encBits
+  /-- Uniform poly-time `aeadEmpty.decrypt.isSome`. -/
+  hDecEmpty : ComputableInPolyTime
+    (fun x : ParamInput F (fun p => K p × CTEmpty p × D p × ℕ) =>
+      let (k, ct, ad, n) := x.val
+      ((S x.param).aeadEmpty.decrypt k ct ad n).isSome)
+    (encParamInput F _ (fun p => encAEADNonceIn (encK p) (encE p) (encD p))) encBool
 
-section NoiseXXCerts
+section NoiseXXAuxStructs
 
-variable {G K D CTStatic CTEmpty St₁ : Type}
+variable {K D : Type} {q : ℕ}
+
+private structure NoiseXX4Exps (q : ℕ) where
+  sI : ZMod q
+  sR : ZMod q
+  eI : ZMod q
+  eR : ZMod q
+
+private enc_structure encNoiseXX4Exps (encExp : ZMod q ↪ List Bool) : NoiseXX4Exps q where
+  sI : encExp, sR : encExp, eI : encExp, eR : encExp
+
+private structure NoiseXX3Exps (q : ℕ) where
+  sI : ZMod q
+  sR : ZMod q
+  eR : ZMod q
+
+private enc_structure encNoiseXX3Exps (encExp : ZMod q ↪ List Bool) : NoiseXX3Exps q where
+  sI : encExp, sR : encExp, eR : encExp
 
 private enc_structure encNoiseSymmetricState
     (encK : K ↪ List Bool) (encD : D ↪ List Bool) :
     NoiseSymmetricState K D where
   chainingKey : encK, handshakeHash : encD
 
-variable {q : ℕ} [NeZero q]
-  [AddCommGroup G] [Module (ZMod q) G] [Fintype K] [Nonempty K]
-  {S : NoiseXXScheme G q K D CTStatic CTEmpty} {sampleExp : ProbComp (ZMod q)}
-  (ctx : NoiseXXEncCtx S sampleExp St₁)
+end NoiseXXAuxStructs
 
-/-- Forward-secrecy view encoding shorthand for `ctx`. -/
-abbrev NoiseXXEncCtx.encFS :=
-  encNoiseXXFSView ctx.encExp ctx.encG ctx.encK ctx.encD ctx.encS ctx.encE
-private abbrev encTr := encNoiseXXTranscript ctx.encG ctx.encS ctx.encE
-/-- Noise message-2 encoding shorthand for `ctx`. -/
-abbrev NoiseXXEncCtx.encM2 := encNoiseXXMsg2 ctx.encG ctx.encS ctx.encE
-/-- Noise message-3 encoding shorthand for `ctx`. -/
-abbrev NoiseXXEncCtx.encM3 := encNoiseXXMsg3 ctx.encS ctx.encE
+section NoiseXXCerts
 
-private theorem computable_noiseSmul :
-    ComputableInPolyTime (fun x : ZMod q => x • S.g) ctx.encExp ctx.encG := by
-  have := ctx.hSmul2
-  realize_ppt
+variable {F : PrimeOrderGroupFamily}
+  {K D CTStatic CTEmpty St₁ : HandshakeParam F → Type}
+  [∀ p, Fintype (K p)] [∀ p, Nonempty (K p)]
+  {S : ∀ p : HandshakeParam F,
+    NoiseXXScheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+      (K p) (D p) (CTStatic p) (CTEmpty p)}
+  (ctx : NoiseXXEncCtx F S St₁)
+
+/-- Group-element encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encG (_ : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  F.encodeEmbedding p.groupParameters
+/-- Scalar encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encExp (_ : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  F.encScalar p.groupParameters
+/-- Key-pair encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encKeyPair (ctx : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  encProd (ctx.encK p) (ctx.encK p)
+/-- Forward-secrecy view encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encFS (ctx : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  encNoiseXXFSView (ctx.encExp p) (ctx.encG p) (ctx.encK p) (ctx.encD p) (ctx.encS p) (ctx.encE p)
+/-- Message-2 encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encM2 (ctx : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  encNoiseXXMsg2 (ctx.encG p) (ctx.encS p) (ctx.encE p)
+/-- Message-3 encoding at `p` for `ctx`. -/
+abbrev NoiseXXEncCtx.encM3 (ctx : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  encNoiseXXMsg3 (ctx.encS p) (ctx.encE p)
+/-- Parameter-indexed forward-secrecy view `(1^n, d, view)`. -/
+abbrev NoiseXXEncCtx.encFSIn (ctx : NoiseXXEncCtx F S St₁) :=
+  encParamInput F
+    (fun p => NoiseXXScheme.NoiseXXFSView (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    ctx.encFS
+/-- Parameter-indexed key-pair input `(1^n, d, (k₁, k₂))`. -/
+abbrev NoiseXXEncCtx.encKeyPairIn (ctx : NoiseXXEncCtx F S St₁) :=
+  encParamInput F (fun p => K p × K p) ctx.encKeyPair
+/-- Parameter-indexed KCI phase-1 input `(1^n, d, (S_i, s_r))`. -/
+abbrev NoiseXXEncCtx.encKCIPhase1In (ctx : NoiseXXEncCtx F S St₁) :=
+  encParamInput F (fun p => F.Carrier p.groupParameters × ZMod (F.order p.groupParameters))
+    (fun p => encProd (ctx.encG p) (ctx.encExp p))
+/-- KCI phase-1 output `(eA, st₁)` encoding at `p`. -/
+abbrev NoiseXXEncCtx.encKCIPhase1Out (ctx : NoiseXXEncCtx F S St₁) (p : HandshakeParam F) :=
+  encProd (ctx.encExp p) (ctx.encSt₁ p)
+/-- Parameter-indexed KCI phase-2 input `(1^n, d, (st₁, msg₂))`. -/
+abbrev NoiseXXEncCtx.encKCIPhase2In (ctx : NoiseXXEncCtx F S St₁) :=
+  encParamInput F
+    (fun p => St₁ p × NoiseXXMsg2 (F.Carrier p.groupParameters) (CTStatic p) (CTEmpty p))
+    (fun p => encProd (ctx.encSt₁ p) (ctx.encM2 p))
+/-- Parameter-indexed group-element oracle query `(1^n, d, dh)`. -/
+abbrev NoiseXXEncCtx.encGroupQueryIn (ctx : NoiseXXEncCtx F S St₁) :=
+  encParamInput F (fun p => F.Carrier p.groupParameters) ctx.encG
+/-- Parameter-indexed chaining-key oracle query `(1^n, d, ck)`. -/
+abbrev NoiseXXEncCtx.encKeyQueryIn (ctx : NoiseXXEncCtx F S St₁) := encParamInput F K ctx.encK
+
+/-! #### Private `Noise_XX` dependent helpers -/
+
+private abbrev encTr (p : HandshakeParam F) :=
+  encNoiseXXTranscript (ctx.encG p) (ctx.encS p) (ctx.encE p)
+
+private noncomputable def noiseXX4Exps (F : PrimeOrderGroupFamily) (p : HandshakeParam F) :
+    ProbComp (NoiseXX4Exps (F.order p.groupParameters)) := do
+  let sI ← F.familySampleExp p.secParam p.groupParameters
+  let sR ← F.familySampleExp p.secParam p.groupParameters
+  let eI ← F.familySampleExp p.secParam p.groupParameters
+  let eR ← F.familySampleExp p.secParam p.groupParameters
+  return ⟨sI, sR, eI, eR⟩
+
+private noncomputable def noiseXX3Exps (F : PrimeOrderGroupFamily) (p : HandshakeParam F) :
+    ProbComp (NoiseXX3Exps (F.order p.groupParameters)) := do
+  let sI ← F.familySampleExp p.secParam p.groupParameters
+  let sR ← F.familySampleExp p.secParam p.groupParameters
+  let eR ← F.familySampleExp p.secParam p.groupParameters
+  return ⟨sI, sR, eR⟩
+
+private theorem computable_noiseGenSmul {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F} {k : ∀ a, ZMod (F.order (p a).groupParameters)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hk : ComputableInPolyTime (fun a => ctx.encExp (p a) (k a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encG (p a) (k a • (S (p a)).g)) enc encBits :=
+  (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul_generator
+    (computable_param_desc.comp hp) hk).of_enc_eq fun a => by
+    rw [ctx.hGen]; rfl
+
+private theorem isPPTOn_noiseXX4Exps (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encNoiseXX4Exps (F.encScalar p.groupParameters) <$> noiseXX4Exps F p) := by
+  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+  unfold noiseXX4Exps
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' hs fun s1 hsI => ?_
+  refine IsPPTOn.dbind_param s1 hs fun s2 hsR => ?_
+  refine IsPPTOn.dbind_param (s1.comp s2) hs fun s3 heI => ?_
+  refine IsPPTOn.dbind_param (s1.comp (s2.comp s3)) hs fun s4 heR => ?_
+  exact ((encProd_mk (hsI.comp (s2.comp (s3.comp s4)))
+    (encProd_mk (hsR.comp (s3.comp s4))
+      (encProd_mk (heI.comp s4) heR))).of_enc_eq fun _ => rfl).isPPTOn
+
+private theorem isPPTOn_noiseXX3Exps (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encNoiseXX3Exps (F.encScalar p.groupParameters) <$> noiseXX3Exps F p) := by
+  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+  unfold noiseXX3Exps
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' hs fun s1 hsI => ?_
+  refine IsPPTOn.dbind_param s1 hs fun s2 hsR => ?_
+  refine IsPPTOn.dbind_param (s1.comp s2) hs fun s3 heR => ?_
+  exact ((encProd_mk (hsI.comp (s2.comp s3))
+    (encProd_mk (hsR.comp s3) heR)).of_enc_eq fun _ => rfl).isPPTOn
 
 private theorem isPPTOn_noiseUnifKK :
-    IsPPTOn encUnit (encProd ctx.encK ctx.encK) (fun _ => ProbComp.uniform (K × K)) := by
-  have hPair : IsPPTOn encUnit (encProd ctx.encK ctx.encK) (fun _ => do
-      let a ← $ᵗ K
-      let b ← $ᵗ K
-      return (a, b)) := by
-    have := ctx.hUnifK
-    realize_ppt
-  refine hPair.congr fun _ => ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+    IsPPTOn (encHandshakeParam F) encBits
+      (fun p => ctx.encKeyPair p <$> ProbComp.uniform (K p × K p)) := by
+  have hPair : IsPPTOn (encHandshakeParam F) encBits (fun p => do
+      let a ← $ᵗ K p
+      let b ← $ᵗ K p
+      return ctx.encKeyPair p (a, b)) := by
+    refine IsPPTOn.dbind_param ComputableInPolyTime.id' ctx.hUnifK fun s1 ha => ?_
+    refine IsPPTOn.dbind_param s1 ctx.hUnifK fun s2 hb => ?_
+    exact (encProd_mk (ha.comp s2) hb).isPPTOn
+  refine hPair.congr fun p => ?_
+  simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
   rw [← PMF.uniformOfFintype_prod]
-  simp only [← _root_.PMF.bind_pure_comp, Function.comp_def]
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
-private def noisePrefix (S : NoiseXXScheme G q K D CTStatic CTEmpty)
-    (sR : ZMod q) (eIPub eRPub : G) (kEE : K) : CTStatic × D :=
-  let h₁ := S.mixHashOp S.initHash (S.encodeGroup eIPub)
-  let h₂ := S.mixHashOp h₁ (S.encodeGroup eRPub)
-  let ctSR := S.aeadStatic.encrypt kEE (sR • S.g) h₂ 0
-  let h₄ := S.mixHashOp h₂ (S.encodeCTStatic ctSR)
-  (ctSR, h₄)
+private theorem computable_noise4Exps_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F} {e : ∀ a, NoiseXX4Exps (F.order (p a).groupParameters)}
+    (h : ComputableInPolyTime (fun a => encNoiseXX4Exps (ctx.encExp (p a)) (e a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).sI) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).sR) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).eI) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).eR) enc encBits := by
+  have h1 := encProd_fst (h.of_enc_eq fun _ => rfl)
+  have hr1 := encProd_snd (h.of_enc_eq fun _ => rfl)
+  exact ⟨h1, encProd_fst hr1, encProd_fst (encProd_snd hr1),
+    encProd_snd (encProd_snd hr1)⟩
 
-private def noiseMid (S : NoiseXXScheme G q K D CTStatic CTEmpty)
-    (sI : ZMod q) (h₄ : D) (kES : K) : CTEmpty × CTStatic × D :=
-  let ctP₂ := S.aeadEmpty.encrypt kES () h₄ 0
-  let h₆ := S.mixHashOp h₄ (S.encodeCTEmpty ctP₂)
-  let ctSI := S.aeadStatic.encrypt kES (sI • S.g) h₆ 1
-  let h₇ := S.mixHashOp h₆ (S.encodeCTStatic ctSI)
-  (ctP₂, ctSI, h₇)
+private theorem computable_noise3Exps_fields {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F} {e : ∀ a, NoiseXX3Exps (F.order (p a).groupParameters)}
+    (h : ComputableInPolyTime (fun a => encNoiseXX3Exps (ctx.encExp (p a)) (e a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).sI) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).sR) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encExp (p a) (e a).eR) enc encBits := by
+  have h1 := encProd_fst (h.of_enc_eq fun _ => rfl)
+  have hr1 := encProd_snd (h.of_enc_eq fun _ => rfl)
+  exact ⟨h1, encProd_fst hr1, encProd_snd hr1⟩
 
-private def noiseTail (S : NoiseXXScheme G q K D CTStatic CTEmpty)
-    (h₇ : D) (ckSE kSE : K) : CTEmpty × D × K × K :=
-  let ctP₃ := S.aeadEmpty.encrypt kSE () h₇ 0
-  let h₉ := S.mixHashOp h₇ (S.encodeCTEmpty ctP₃)
-  (ctP₃, h₉, S.splitOp ckSE)
+private theorem computable_noiseAEADStep {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {kS kE : ∀ a, K (p a)} {s : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {hIn : ∀ a, D (p a)} (nonce : ℕ)
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hkS : ComputableInPolyTime (fun a => ctx.encK (p a) (kS a)) enc encBits)
+    (hs : ComputableInPolyTime (fun a => ctx.encExp (p a) (s a)) enc encBits)
+    (hhIn : ComputableInPolyTime (fun a => ctx.encD (p a) (hIn a)) enc encBits)
+    (hkE : ComputableInPolyTime (fun a => ctx.encK (p a) (kE a)) enc encBits) :
+    let ctS a := (S (p a)).aeadStatic.encrypt (kS a) (s a • (S (p a)).g) (hIn a) nonce
+    let hMid a := (S (p a)).mixHashOp (hIn a) ((S (p a)).encodeCTStatic (ctS a))
+    let ctE a := (S (p a)).aeadEmpty.encrypt (kE a) () (hMid a) 0
+    let hOut a := (S (p a)).mixHashOp (hMid a) ((S (p a)).encodeCTEmpty (ctE a))
+    ComputableInPolyTime (fun a => ctx.encS (p a) (ctS a)) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encE (p a) (ctE a)) enc encBits ∧
+    ComputableInPolyTime (fun a => ctx.encD (p a) (hOut a)) enc encBits := by
+  have hctS := ctx.hEncStatic.comp (computable_encParamInput_mk hp
+    (encProd_mk hkS (encProd_mk (computable_noiseGenSmul ctx hp hs)
+      (encProd_mk hhIn (ComputableInPolyTime.const (encNat nonce))))))
+  have hMid := ctx.hMixHashS.comp (computable_encParamInput_mk hp (encProd_mk hhIn hctS))
+  have hctE := ctx.hEncEmpty.comp (computable_encParamInput_mk hp
+    (encProd_mk hkE
+      (encProd_mk hMid (ComputableInPolyTime.const (encNat 0)))))
+  have hOut := ctx.hMixHashE.comp (computable_encParamInput_mk hp (encProd_mk hMid hctE))
+  exact ⟨hctS, hctE, hOut⟩
 
-private theorem computable_noisePrefix :
-    ComputableInPolyTime
-      (fun (sR, eIPub, eRPub, kEE) => noisePrefix S sR eIPub eRPub kEE)
-      (encProd ctx.encExp (encProd ctx.encG (encProd ctx.encG ctx.encK)))
-      (encProd ctx.encS ctx.encD) := by
-  have := computable_noiseSmul ctx
-  have := ctx.hMixHashG
-  have := ctx.hMixHashS
-  have := ctx.hEncStatic
-  unfold noisePrefix
-  realize_ppt
+private theorem computable_noiseBuildFromSE {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sI sR : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {eIPub eRPub : ∀ a, F.Carrier (p a).groupParameters}
+    {kEE kES ckSE kSE : ∀ a, K (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsI : ComputableInPolyTime (fun a => ctx.encExp (p a) (sI a)) enc encBits)
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (heI : ComputableInPolyTime (fun a => ctx.encG (p a) (eIPub a)) enc encBits)
+    (heR : ComputableInPolyTime (fun a => ctx.encG (p a) (eRPub a)) enc encBits)
+    (hkEE : ComputableInPolyTime (fun a => ctx.encK (p a) (kEE a)) enc encBits)
+    (hkES : ComputableInPolyTime (fun a => ctx.encK (p a) (kES a)) enc encBits)
+    (hckSE : ComputableInPolyTime (fun a => ctx.encK (p a) (ckSE a)) enc encBits)
+    (hkSE : ComputableInPolyTime (fun a => ctx.encK (p a) (kSE a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      encProd (encTr ctx (p a)) (encProd (ctx.encD (p a)) (ctx.encKeyPair (p a)))
+        ((S (p a)).buildFromSE (sI a) (sR a) (eIPub a) (eRPub a) (kEE a) (kES a) (ckSE a) (kSE a)))
+      enc encBits := by
+  have h₁ := ctx.hMixHashG.comp (computable_encParamInput_mk hp
+    (encProd_mk (ctx.hInitHash.comp hp) heI))
+  have h₂ := ctx.hMixHashG.comp (computable_encParamInput_mk hp (encProd_mk h₁ heR))
+  obtain ⟨hctSR, hctP₂, h₆⟩ := computable_noiseAEADStep ctx 0 hp hkEE hsR h₂ hkES
+  obtain ⟨hctSI, hctP₃, h₉⟩ := computable_noiseAEADStep ctx 1 hp hkES hsI h₆ hkSE
+  have hkeys := ctx.hSplitOp.comp (computable_encParamInput_mk hp hckSE)
+  have htr := (encProd_mk heI (encProd_mk
+    (encProd_mk heR (encProd_mk hctSR hctP₂))
+    (encProd_mk hctSI hctP₃))).of_enc_eq fun _ => rfl
+  exact (encProd_mk htr (encProd_mk h₉ hkeys)).of_enc_eq fun _ => rfl
 
-private theorem computable_noiseMid :
-    ComputableInPolyTime
-      (fun (sI, h₄, kES) => noiseMid S sI h₄ kES)
-      (encProd ctx.encExp (encProd ctx.encD ctx.encK))
-      (encProd ctx.encE (encProd ctx.encS ctx.encD)) := by
-  have := computable_noiseSmul ctx
-  have := ctx.hMixHashS
-  have := ctx.hMixHashE
-  have := ctx.hEncStatic
-  have := ctx.hEncEmpty
-  unfold noiseMid
-  realize_ppt
+private theorem computable_noiseBuildFromES {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sI sR : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {eIPub eRPub : ∀ a, F.Carrier (p a).groupParameters}
+    {kEE ckES kES : ∀ a, K (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsI : ComputableInPolyTime (fun a => ctx.encExp (p a) (sI a)) enc encBits)
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (heI : ComputableInPolyTime (fun a => ctx.encG (p a) (eIPub a)) enc encBits)
+    (heR : ComputableInPolyTime (fun a => ctx.encG (p a) (eRPub a)) enc encBits)
+    (hkEE : ComputableInPolyTime (fun a => ctx.encK (p a) (kEE a)) enc encBits)
+    (hckES : ComputableInPolyTime (fun a => ctx.encK (p a) (ckES a)) enc encBits)
+    (hkES : ComputableInPolyTime (fun a => ctx.encK (p a) (kES a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      encProd (encTr ctx (p a)) (encProd (ctx.encD (p a)) (ctx.encKeyPair (p a)))
+        ((S (p a)).buildFromES (sI a) (sR a) (eIPub a) (eRPub a) (kEE a) (ckES a) (kES a)))
+      enc encBits := by
+  have hse := ctx.hHkdf2.comp (computable_encParamInput_mk hp
+    (encProd_mk hckES (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+      (computable_param_desc.comp hp) hsI heR)))
+  exact (computable_noiseBuildFromSE ctx hp hsI hsR heI heR hkEE hkES
+    (encProd_fst hse) (encProd_snd hse)).of_enc_eq fun _ => rfl
 
-private theorem computable_noiseTail :
-    ComputableInPolyTime
-      (fun (h₇, ckSE, kSE) => noiseTail S h₇ ckSE kSE)
-      (encProd ctx.encD (encProd ctx.encK ctx.encK))
-      (encProd ctx.encE (encProd ctx.encD (encProd ctx.encK ctx.encK))) := by
-  have := ctx.hSplitOp
-  have := ctx.hMixHashE
-  have := ctx.hEncEmpty
-  unfold noiseTail
-  realize_ppt
+private theorem computable_noiseBuildFromEE {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sI sR : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {eIPub eRPub : ∀ a, F.Carrier (p a).groupParameters}
+    {ckEE kEE : ∀ a, K (p a)}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsI : ComputableInPolyTime (fun a => ctx.encExp (p a) (sI a)) enc encBits)
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (heI : ComputableInPolyTime (fun a => ctx.encG (p a) (eIPub a)) enc encBits)
+    (heR : ComputableInPolyTime (fun a => ctx.encG (p a) (eRPub a)) enc encBits)
+    (hckEE : ComputableInPolyTime (fun a => ctx.encK (p a) (ckEE a)) enc encBits)
+    (hkEE : ComputableInPolyTime (fun a => ctx.encK (p a) (kEE a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      encProd (encTr ctx (p a)) (encProd (ctx.encD (p a)) (ctx.encKeyPair (p a)))
+        ((S (p a)).buildFromEE (sI a) (sR a) (eIPub a) (eRPub a) (ckEE a) (kEE a)))
+      enc encBits := by
+  have hes := ctx.hHkdf2.comp (computable_encParamInput_mk hp
+    (encProd_mk hckEE (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+      (computable_param_desc.comp hp) hsR heI)))
+  exact (computable_noiseBuildFromES ctx hp hsI hsR heI heR hkEE
+    (encProd_fst hes) (encProd_snd hes)).of_enc_eq fun _ => rfl
 
-private theorem computable_noiseMid_snd :
-    ComputableInPolyTime
-      (fun (sI, h₄, kES) => (noiseMid S sI h₄ kES).2)
-      (encProd ctx.encExp (encProd ctx.encD ctx.encK))
-      (encProd ctx.encS ctx.encD) := by
-  have := computable_noiseMid ctx
-  realize_ppt
+private theorem computable_resp1FromScalar {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sR eA : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {eRPub : ∀ a, F.Carrier (p a).groupParameters}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (heA : ComputableInPolyTime (fun a => ctx.encExp (p a) (eA a)) enc encBits)
+    (heR : ComputableInPolyTime (fun a => ctx.encG (p a) (eRPub a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      encProd (ctx.encM2 (p a))
+        (encProd (encNoiseSymmetricState (ctx.encK (p a)) (ctx.encD (p a))) (ctx.encK (p a)))
+        ((S (p a)).resp1FromScalar (sR a) (eA a) (eRPub a))) enc encBits := by
+  have heAPub := computable_noiseGenSmul ctx hp heA
+  have h₁ := ctx.hMixHashG.comp (computable_encParamInput_mk hp
+    (encProd_mk (ctx.hInitHash.comp hp) heAPub))
+  have h₂ := ctx.hMixHashG.comp (computable_encParamInput_mk hp (encProd_mk h₁ heR))
+  have hee := ctx.hHkdf2.comp (computable_encParamInput_mk hp
+    (encProd_mk (ctx.hInitChainingKey.comp hp)
+      (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+        (computable_param_desc.comp hp) heA heR)))
+  have hes := ctx.hHkdf2.comp (computable_encParamInput_mk hp
+    (encProd_mk (encProd_fst hee)
+      (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+        (computable_param_desc.comp hp) hsR heAPub)))
+  obtain ⟨hctSR, hctP₂, h₆⟩ :=
+    computable_noiseAEADStep ctx 0 hp (encProd_snd hee) hsR h₂ (encProd_snd hes)
+  have hm2 := (encProd_mk heR (encProd_mk hctSR hctP₂)).of_enc_eq fun _ => rfl
+  have hst := (encProd_mk (encProd_fst hes) h₆).of_enc_eq fun _ => rfl
+  exact (encProd_mk hm2
+    (encProd_mk hst (encProd_snd hes))).of_enc_eq fun _ => rfl
 
-private theorem computable_noiseTail_snd :
-    ComputableInPolyTime
-      (fun (h₇, ckSE, kSE) => (noiseTail S h₇ ckSE kSE).2)
-      (encProd ctx.encD (encProd ctx.encK ctx.encK))
-      (encProd ctx.encD (encProd ctx.encK ctx.encK)) := by
-  have := computable_noiseTail ctx
-  realize_ppt
+private theorem computable_noiseStaticDecMatch [∀ d, DecidableEq (F.Carrier d)]
+    {α : Type} {enc : α ↪ List Bool} {p : α → HandshakeParam F}
+    {kES : ∀ a, K (p a)} {ctS : ∀ a, CTStatic (p a)} {h6 : ∀ a, D (p a)}
+    {sIPub : ∀ a, F.Carrier (p a).groupParameters}
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hkES : ComputableInPolyTime (fun a => ctx.encK (p a) (kES a)) enc encBits)
+    (hctS : ComputableInPolyTime (fun a => ctx.encS (p a) (ctS a)) enc encBits)
+    (hh6 : ComputableInPolyTime (fun a => ctx.encD (p a) (h6 a)) enc encBits)
+    (hsI : ComputableInPolyTime (fun a => ctx.encG (p a) (sIPub a)) enc encBits) :
+    ComputableInPolyTime (fun a =>
+      decide ((S (p a)).aeadStatic.decrypt (kES a) (ctS a) (h6 a) 1 = some (sIPub a)))
+      enc encBool :=
+  decide_eq_of_enc
+    (ctx.hDecStatic.comp (computable_encParamInput_mk hp
+      (encProd_mk hkES (encProd_mk hctS
+        (encProd_mk hh6 (ComputableInPolyTime.const (encNat 1)))))))
+    (encSilentOption_some hsI)
 
-private theorem computable_buildFromEE :
-    ComputableInPolyTime
-      (fun (sI, sR, eIPub, eRPub, ckEE, kEE) =>
-        S.buildFromEE sI sR eIPub eRPub ckEE kEE)
-      (encProd ctx.encExp (encProd ctx.encExp
-        (encProd ctx.encG (encProd ctx.encG (encProd ctx.encK ctx.encK)))))
-      (encProd (encTr ctx) (encProd ctx.encD (encProd ctx.encK ctx.encK))) := by
-  have := ctx.hSmul2
-  have := ctx.hHkdf2
-  have := computable_noisePrefix ctx
-  have := computable_noiseMid ctx
-  have := computable_noiseMid_snd ctx
-  have := computable_noiseTail ctx
-  have := computable_noiseTail_snd ctx
-  have heq : (fun (sI, sR, eIPub, eRPub, ckEE, kEE) =>
-        S.buildFromEE sI sR eIPub eRPub ckEE kEE) =
-      (fun (sI, sR, eIPub, eRPub, ckEE, kEE) =>
-        let (ctSR, h₄) := noisePrefix S sR eIPub eRPub kEE
-        let (ckES, kES) := S.hkdf2 ckEE (sR • eIPub)
-        let (ctP₂, ctSI, h₇) := noiseMid S sI h₄ kES
-        let (ckSE, kSE) := S.hkdf2 ckES (sI • eRPub)
-        let (ctP₃, h₉, keys) := noiseTail S h₇ ckSE kSE
-        (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, h₉, keys)) := rfl
-  rw [heq]
-  realize_ppt
+private theorem computable_noiseFSView {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sI sR : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {tr : ∀ a, NoiseXXTranscript (F.Carrier (p a).groupParameters)
+      (CTStatic (p a)) (CTEmpty (p a))}
+    {h : ∀ a, D (p a)} {keys : ∀ a, K (p a) × K (p a)}
+    (hsI : ComputableInPolyTime (fun a => ctx.encExp (p a) (sI a)) enc encBits)
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (htr : ComputableInPolyTime (fun a => encTr ctx (p a) (tr a)) enc encBits)
+    (hh : ComputableInPolyTime (fun a => ctx.encD (p a) (h a)) enc encBits)
+    (hkeys : ComputableInPolyTime (fun a => ctx.encKeyPair (p a) (keys a)) enc encBits) :
+    ComputableInPolyTime (fun a => ctx.encFS (p a) ⟨sI a, sR a, tr a, h a, keys a⟩) enc encBits :=
+  (encProd_mk hsI (encProd_mk hsR
+    (encProd_mk htr (encProd_mk hh hkeys)))).of_enc_eq fun _ => rfl
 
-private theorem computable_buildFromEE_snd :
-    ComputableInPolyTime
-      (fun (sI, sR, eIPub, eRPub, ckEE, kEE) =>
-        (S.buildFromEE sI sR eIPub eRPub ckEE kEE).2)
-      (encProd ctx.encExp (encProd ctx.encExp
-        (encProd ctx.encG (encProd ctx.encG (encProd ctx.encK ctx.encK)))))
-      (encProd ctx.encD (encProd ctx.encK ctx.encK)) := by
-  have := computable_buildFromEE ctx
-  realize_ppt
+private theorem isPPTOn_noiseFinishFS {α : Type} {enc : α ↪ List Bool}
+    {p : α → HandshakeParam F}
+    {sI sR : ∀ a, ZMod (F.order (p a).groupParameters)}
+    {built : ∀ a, NoiseXXTranscript (F.Carrier (p a).groupParameters)
+      (CTStatic (p a)) (CTEmpty (p a)) × D (p a) × K (p a) × K (p a)}
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val))
+    (hp : ComputableInPolyTime p enc (encHandshakeParam F))
+    (hsI : ComputableInPolyTime (fun a => ctx.encExp (p a) (sI a)) enc encBits)
+    (hsR : ComputableInPolyTime (fun a => ctx.encExp (p a) (sR a)) enc encBits)
+    (hbuilt : ComputableInPolyTime (fun a =>
+      encProd (encTr ctx (p a)) (encProd (ctx.encD (p a)) (ctx.encKeyPair (p a))) (built a))
+      enc encBits) (ideal : Bool) :
+    IsPPTOn enc encBool (fun a =>
+      let (tr, h, keys) := built a
+      if ideal then ($ᵗ (K (p a) × K (p a))) >>= fun kRand => A (p a) ⟨sI a, sR a, tr, h, kRand⟩
+      else A (p a) ⟨sI a, sR a, tr, h, keys⟩) := by
+  have htr := encProd_fst hbuilt
+  have hh := encProd_fst (encProd_snd hbuilt)
+  have hkeys := encProd_snd (encProd_snd hbuilt)
+  cases ideal with
+  | false =>
+    exact hA.preprocess (computable_encParamInput_mk hp
+      (computable_noiseFSView ctx hsI hsR htr hh hkeys))
+  | true =>
+    refine IsPPTOn.dbind_param hp (isPPTOn_noiseUnifKK ctx) fun s1 hkRand => ?_
+    exact hA.preprocess (computable_encParamInput_mk (hp.comp s1)
+      (computable_noiseFSView ctx (hsI.comp s1) (hsR.comp s1) (htr.comp s1) (hh.comp s1) hkRand))
 
-private theorem computable_buildFromES :
-    ComputableInPolyTime
-      (fun (sI, sR, eIPub, eRPub, kEE, ckES, kES) =>
-        S.buildFromES sI sR eIPub eRPub kEE ckES kES)
-      (encProd ctx.encExp (encProd ctx.encExp
-        (encProd ctx.encG (encProd ctx.encG (encProd ctx.encK (encProd ctx.encK ctx.encK))))))
-      (encProd (encTr ctx) (encProd ctx.encD (encProd ctx.encK ctx.encK))) := by
-  have := ctx.hSmul2
-  have := ctx.hHkdf2
-  have := computable_noisePrefix ctx
-  have := computable_noiseMid ctx
-  have := computable_noiseMid_snd ctx
-  have := computable_noiseTail ctx
-  have := computable_noiseTail_snd ctx
-  have heq : (fun (sI, sR, eIPub, eRPub, kEE, ckES, kES) =>
-        S.buildFromES sI sR eIPub eRPub kEE ckES kES) =
-      (fun (sI, sR, eIPub, eRPub, kEE, ckES, kES) =>
-        let (ctSR, h₄) := noisePrefix S sR eIPub eRPub kEE
-        let (ctP₂, ctSI, h₇) := noiseMid S sI h₄ kES
-        let (ckSE, kSE) := S.hkdf2 ckES (sI • eRPub)
-        let (ctP₃, h₉, keys) := noiseTail S h₇ ckSE kSE
-        (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, h₉, keys)) := rfl
-  rw [heq]
-  realize_ppt
+/-- **Uniform `(1^n, d)` strict-PPT DDH certificate for `noiseXXFSToDDH`** (both real and ideal
+branches), directly discharging `PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`. -/
+theorem isPPT_noiseXXFSToDDH
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val)) (ideal : Bool) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (fun n d X Y Z =>
+      (S ⟨n, d⟩).noiseXXFSToDDH (F.familySampleExp n d) (A ⟨n, d⟩) ideal X Y Z) := by
+  change IsPPTOn F.encDDHInput encBool fun x =>
+    (S ⟨x.secParam, x.groupParameters⟩).noiseXXFSToDDH
+      (F.familySampleExp x.secParam x.groupParameters) (A ⟨x.secParam, x.groupParameters⟩)
+      ideal x.leftPublic x.rightPublic x.candidateShared
+  have hp0 := computable_ddhInput_param F
+  have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+  unfold NoiseXXScheme.noiseXXFSToDDH
+  refine IsPPTOn.dbind_param hp0 hs fun s1 hsI => ?_
+  refine IsPPTOn.dbind_param (hp0.comp s1) hs fun s2 hsR => ?_
+  have hddh := s1.comp s2
+  have hp := hp0.comp hddh
+  have hX := F.encDDHInput_leftPublic_polyTime hddh
+  have hY := F.encDDHInput_rightPublic_polyTime hddh
+  have hZ := F.encDDHInput_candidateShared_polyTime hddh
+  have hee := ctx.hHkdf2.comp (computable_encParamInput_mk hp
+    (encProd_mk (ctx.hInitChainingKey.comp hp) hZ))
+  exact isPPTOn_noiseFinishFS ctx A hA hp (hsI.comp s2) hsR
+    (computable_noiseBuildFromEE ctx hp (hsI.comp s2) hsR hX hY
+      (encProd_fst hee) (encProd_snd hee)) ideal
 
-private theorem computable_buildFromSE :
-    ComputableInPolyTime
-      (fun (sI, sR, eIPub, eRPub, kEE, kES, ckSE, kSE) =>
-        S.buildFromSE sI sR eIPub eRPub kEE kES ckSE kSE)
-      (encProd ctx.encExp (encProd ctx.encExp
-        (encProd ctx.encG (encProd ctx.encG
-          (encProd ctx.encK (encProd ctx.encK (encProd ctx.encK ctx.encK)))))))
-      (encProd (encTr ctx) (encProd ctx.encD (encProd ctx.encK ctx.encK))) := by
-  have := computable_noisePrefix ctx
-  have := computable_noiseMid ctx
-  have := computable_noiseMid_snd ctx
-  have := computable_noiseTail ctx
-  have := computable_noiseTail_snd ctx
-  have heq : (fun (sI, sR, eIPub, eRPub, kEE, kES, ckSE, kSE) =>
-        S.buildFromSE sI sR eIPub eRPub kEE kES ckSE kSE) =
-      (fun (sI, sR, eIPub, eRPub, kEE, kES, ckSE, kSE) =>
-        let (ctSR, h₄) := noisePrefix S sR eIPub eRPub kEE
-        let (ctP₂, ctSI, h₇) := noiseMid S sI h₄ kES
-        let (ctP₃, h₉, keys) := noiseTail S h₇ ckSE kSE
-        (⟨⟨eIPub⟩, ⟨eRPub, ctSR, ctP₂⟩, ⟨ctSI, ctP₃⟩⟩, h₉, keys)) := rfl
-  rw [heq]
-  realize_ppt
-
-private theorem computable_resp1FromScalar :
-    ComputableInPolyTime
-      (fun (sR, eA, eRPub) => S.resp1FromScalar sR eA eRPub)
-      (encProd ctx.encExp (encProd ctx.encExp ctx.encG))
-      (encProd ctx.encM2 (encProd (encNoiseSymmetricState ctx.encK ctx.encD) ctx.encK)) := by
-  have := computable_noiseSmul ctx
-  have := ctx.hSmul2
-  have := ctx.hHkdf2
-  have := ctx.hMixHashG
-  have := ctx.hMixHashS
-  have := ctx.hMixHashE
-  have := ctx.hEncStatic
-  have := ctx.hEncEmpty
-  unfold NoiseXXScheme.resp1FromScalar NoiseXXScheme.mixKey NoiseXXScheme.mixHash
-    NoiseXXScheme.initState
-  dsimp only
-  realize_ppt
-
-/-- **Strict-PPT certificate for `noiseXXFSToDDH`** (both real and ideal branches). -/
-theorem isPPTOn_noiseXXFSToDDH
-    (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn ctx.encFS encBool A) (ideal : Bool) :
-    IsPPTOn (encDDHTriple ctx.encG) encBool
-      (fun (X, Y, Z) => S.noiseXXFSToDDH sampleExp A ideal X Y Z) := by
-  have := ctx.hSampleExp
-  have := isPPTOn_noiseUnifKK ctx
-  have := ctx.hHkdf2
-  have := computable_buildFromEE ctx
-  have := computable_buildFromEE_snd ctx
-  cases ideal
-  all_goals
-    unfold NoiseXXScheme.noiseXXFSToDDH
-    dsimp only [Bool.false_eq_true, ↓reduceIte]
-    realize_ppt
-
-/-- **Strict-PPT certificate for `noiseXXFSToEeKDF`** (both real and ideal branches). -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `noiseXXFSToEeKDF`** (both real and ideal
+branches). -/
 theorem isPPTOn_noiseXXFSToEeKDF
-    (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn ctx.encFS encBool A) (ideal : Bool) :
-    IsPPTOn (encProd ctx.encK ctx.encK) encBool (S.noiseXXFSToEeKDF sampleExp A ideal) := by
-  have := ctx.hSampleExp
-  have := isPPTOn_noiseUnifKK ctx
-  have := computable_noiseSmul ctx
-  have := computable_buildFromEE ctx
-  cases ideal
-  all_goals
-    unfold NoiseXXScheme.noiseXXFSToEeKDF
-    dsimp only [Bool.false_eq_true, ↓reduceIte]
-    realize_ppt
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val)) (ideal : Bool) :
+    IsPPTOn ctx.encKeyPairIn encBool (fun x =>
+      (S x.param).noiseXXFSToEeKDF
+        (F.familySampleExp x.param.secParam x.param.groupParameters) (A x.param) ideal x.val) := by
+  have hProg : IsPPTOn ctx.encKeyPairIn encBool (fun x => do
+      let e ← noiseXX4Exps F x.param
+      let (tr, h, keys) := (S x.param).buildFromEE e.sI e.sR
+        (e.eI • (S x.param).g) (e.eR • (S x.param).g) x.val.1 x.val.2
+      if ideal then
+        ($ᵗ (K x.param × K x.param)) >>= fun kRand => A x.param ⟨e.sI, e.sR, tr, h, kRand⟩
+      else A x.param ⟨e.sI, e.sR, tr, h, keys⟩) := by
+    refine IsPPTOn.dbind_param sparam (isPPTOn_noiseXX4Exps F) fun s1 hexps => ?_
+    have hp := (sparam (F := F) (encV := ctx.encKeyPair)).comp s1
+    have hv := (computable_paramInput_val (F := F) (encV := ctx.encKeyPair)).comp s1
+    obtain ⟨hsI, hsR, heI, heR⟩ := computable_noise4Exps_fields ctx hexps
+    exact isPPTOn_noiseFinishFS ctx A hA hp hsI hsR
+      (computable_noiseBuildFromEE ctx hp hsI hsR
+        (computable_noiseGenSmul ctx hp heI) (computable_noiseGenSmul ctx hp heR)
+        (encProd_fst hv) (encProd_snd hv)) ideal
+  refine hProg.congr fun _ => ?_
+  simp only [NoiseXXScheme.noiseXXFSToEeKDF, noiseXX4Exps, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSToEsPRF`** (both real and ideal branches) via
-`Cslib.OracleCodec.toWord`. -/
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `noiseXXFSToEsPRF`** (both real and
+ideal branches) via `Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
 theorem isOraclePPTOn_noiseXXFSToEsPRF
-    (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn ctx.encFS encBool A) (ideal : Bool)
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val)) (ideal : Bool)
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op G fun _ => K × K)
-    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
-    (decKK : List Bool → K × K)
-    (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF sampleExp A ideal)) := by
-  have := ctx.hSampleExp
-  have := ctx.hUnifK
-  have := isPPTOn_noiseUnifKK ctx
-  have := computable_noiseSmul ctx
-  have := ctx.hSmul2
-  have := computable_buildFromES ctx
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
-  cases ideal
-  · have heq : (fun _ : Unit =>
-          c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF sampleExp A false)) =
-        (fun _ => do
-          let sI ← ProbOracleComp.sample sampleExp
-          let sR ← ProbOracleComp.sample sampleExp
-          let eI ← ProbOracleComp.sample sampleExp
-          let eR ← ProbOracleComp.sample sampleExp
-          let kEE ← ProbOracleComp.sample ($ᵗ K)
-          let (ckES, kES) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sR • (eI • S.g))
-          let (tr, h, keys) := S.buildFromES sI sR (eI • S.g) (eR • S.g) kEE ckES kES
-          ProbOracleComp.sample (A ⟨sI, sR, tr, h, keys⟩)) := by
-      funext _
-      simp only [NoiseXXScheme.noiseXXFSToEsPRF, Bool.false_eq_true, ↓reduceIte,
-        OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query]
-    rw [heq]
-    realize_ppt
-  · have heq : (fun _ : Unit =>
-          c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF sampleExp A true)) =
-        (fun _ => do
-          let sI ← ProbOracleComp.sample sampleExp
-          let sR ← ProbOracleComp.sample sampleExp
-          let eI ← ProbOracleComp.sample sampleExp
-          let eR ← ProbOracleComp.sample sampleExp
-          let kEE ← ProbOracleComp.sample ($ᵗ K)
-          let (ckES, kES) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sR • (eI • S.g))
-          let (tr, h, _) := S.buildFromES sI sR (eI • S.g) (eR • S.g) kEE ckES kES
-          let kRand ← ProbOracleComp.sample ($ᵗ (K × K))
-          ProbOracleComp.sample (A ⟨sI, sR, tr, h, kRand⟩)) := by
-      funext _
-      simp only [NoiseXXScheme.noiseXXFSToEsPRF, ↓reduceIte, OracleCodec.toWord_bind,
-        OracleCodec.toWord_sample, OracleCodec.toWord_query]
-    rw [heq]
-    realize_ppt
+    (c : ∀ p, OracleCodec Op (F.Carrier p.groupParameters) fun _ => K p × K p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encGroupQueryIn (encProd opEncoding encBits))
+    (decKK : ∀ p, List Bool → K p × K p)
+    (hDecKK : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encKeyPair x.1 (decKK x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
+      (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
+        ((S p).noiseXXFSToEsPRF (F.familySampleExp p.secParam p.groupParameters) (A p) ideal)) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
+      let e ← ProbOracleComp.sample (noiseXX4Exps F p)
+      let kEE ← ProbOracleComp.sample ($ᵗ K p)
+      let (ckES, kES) ← (c p).queryWord (fun _ => maxReply p) (fun _ => decKK p)
+        (e.sR • (e.eI • (S p).g))
+      let (tr, h, keys) := (S p).buildFromES e.sI e.sR (e.eI • (S p).g) (e.eR • (S p).g)
+        kEE ckES kES
+      ProbOracleComp.sample
+        (if ideal then ($ᵗ (K p × K p)) >>= fun kRand => A p ⟨e.sI, e.sR, tr, h, kRand⟩
+         else A p ⟨e.sI, e.sR, tr, h, keys⟩)) := by
+    refine IsOraclePPTOn.dsample_param ComputableInPolyTime.id' (isPPTOn_noiseXX4Exps F)
+      fun s1 hexps => ?_
+    refine IsOraclePPTOn.dsample_param s1 ctx.hUnifK fun s2 hkEE => ?_
+    have hp1 := s1.comp s2
+    obtain ⟨_, hsR1, heI1, _⟩ := computable_noise4Exps_fields ctx (hexps.comp s2)
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk hp1
+      (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+        (computable_param_desc.comp hp1) hsR1
+        (computable_noiseGenSmul ctx hp1 heI1)))) fun s3 hes => ?_
+    have hp2 := hp1.comp s3
+    obtain ⟨hsI, hsR, heI, heR⟩ := computable_noise4Exps_fields ctx (hexps.comp (s2.comp s3))
+    exact (isPPTOn_noiseFinishFS ctx A hA hp2 hsI hsR
+      (computable_noiseBuildFromES ctx hp2 hsI hsR
+        (computable_noiseGenSmul ctx hp2 heI) (computable_noiseGenSmul ctx hp2 heR)
+        (hkEE.comp s3) (encProd_fst hes)
+        (encProd_snd hes)) ideal).isOraclePPTOn
+  refine hProg.congr fun p State oracle s => ?_
+  cases ideal <;>
+    simp only [NoiseXXScheme.noiseXXFSToEsPRF, noiseXX4Exps, Bool.false_eq_true, ↓reduceIte,
+      OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+      ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc, pure_bind]
 
-/-- **Strict oracle-PPT certificate for `noiseXXFSToSePRF`** (both real and ideal branches) via
-`Cslib.OracleCodec.toWord`. -/
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `noiseXXFSToSePRF`** (both real and
+ideal branches) via `Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
 theorem isOraclePPTOn_noiseXXFSToSePRF
-    (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn ctx.encFS encBool A) (ideal : Bool)
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val)) (ideal : Bool)
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op G fun _ => K × K)
-    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encG (encProd opEncoding encBits))
-    (decKK : List Bool → K × K)
-    (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF sampleExp A ideal)) := by
-  have := ctx.hSampleExp
-  have := ctx.hUnifK
-  have := isPPTOn_noiseUnifKK ctx
-  have := computable_noiseSmul ctx
-  have := ctx.hSmul2
-  have := computable_buildFromSE ctx
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
-  cases ideal
-  · have heq : (fun _ : Unit =>
-          c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF sampleExp A false)) =
-        (fun _ => do
-          let sI ← ProbOracleComp.sample sampleExp
-          let sR ← ProbOracleComp.sample sampleExp
-          let eI ← ProbOracleComp.sample sampleExp
-          let eR ← ProbOracleComp.sample sampleExp
-          let kEE ← ProbOracleComp.sample ($ᵗ K)
-          let kES ← ProbOracleComp.sample ($ᵗ K)
-          let (ckSE, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sI • (eR • S.g))
-          let (tr, h, keys) := S.buildFromSE sI sR (eI • S.g) (eR • S.g) kEE kES ckSE kSE
-          ProbOracleComp.sample (A ⟨sI, sR, tr, h, keys⟩)) := by
-      funext _
-      simp only [NoiseXXScheme.noiseXXFSToSePRF, Bool.false_eq_true, ↓reduceIte,
-        OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query]
-    rw [heq]
-    realize_ppt
-  · have heq : (fun _ : Unit =>
-          c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF sampleExp A true)) =
-        (fun _ => do
-          let sI ← ProbOracleComp.sample sampleExp
-          let sR ← ProbOracleComp.sample sampleExp
-          let eI ← ProbOracleComp.sample sampleExp
-          let eR ← ProbOracleComp.sample sampleExp
-          let kEE ← ProbOracleComp.sample ($ᵗ K)
-          let kES ← ProbOracleComp.sample ($ᵗ K)
-          let (ckSE, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) (sI • (eR • S.g))
-          let (tr, h, _) := S.buildFromSE sI sR (eI • S.g) (eR • S.g) kEE kES ckSE kSE
-          let kRand ← ProbOracleComp.sample ($ᵗ (K × K))
-          ProbOracleComp.sample (A ⟨sI, sR, tr, h, kRand⟩)) := by
-      funext _
-      simp only [NoiseXXScheme.noiseXXFSToSePRF, ↓reduceIte, OracleCodec.toWord_bind,
-        OracleCodec.toWord_sample, OracleCodec.toWord_query]
-    rw [heq]
-    realize_ppt
+    (c : ∀ p, OracleCodec Op (F.Carrier p.groupParameters) fun _ => K p × K p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encGroupQueryIn (encProd opEncoding encBits))
+    (decKK : ∀ p, List Bool → K p × K p)
+    (hDecKK : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encKeyPair x.1 (decKK x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
+      (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
+        ((S p).noiseXXFSToSePRF (F.familySampleExp p.secParam p.groupParameters) (A p) ideal)) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
+      let e ← ProbOracleComp.sample (noiseXX4Exps F p)
+      let kEE ← ProbOracleComp.sample ($ᵗ K p)
+      let kES ← ProbOracleComp.sample ($ᵗ K p)
+      let (ckSE, kSE) ← (c p).queryWord (fun _ => maxReply p) (fun _ => decKK p)
+        (e.sI • (e.eR • (S p).g))
+      let (tr, h, keys) := (S p).buildFromSE e.sI e.sR (e.eI • (S p).g) (e.eR • (S p).g)
+        kEE kES ckSE kSE
+      ProbOracleComp.sample
+        (if ideal then ($ᵗ (K p × K p)) >>= fun kRand => A p ⟨e.sI, e.sR, tr, h, kRand⟩
+         else A p ⟨e.sI, e.sR, tr, h, keys⟩)) := by
+    refine IsOraclePPTOn.dsample_param ComputableInPolyTime.id' (isPPTOn_noiseXX4Exps F)
+      fun s1 hexps => ?_
+    refine IsOraclePPTOn.dsample_param s1 ctx.hUnifK fun s2 hkEE => ?_
+    refine IsOraclePPTOn.dsample_param (s1.comp s2) ctx.hUnifK fun s3 hkES => ?_
+    have hp1 := s1.comp (s2.comp s3)
+    obtain ⟨hsI1, _, _, heR1⟩ := computable_noise4Exps_fields ctx (hexps.comp (s2.comp s3))
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk hp1
+      (PrimeOrderGroupFamily.computableInPolyTime_encodeEmbedding_smul
+        (computable_param_desc.comp hp1) hsI1
+        (computable_noiseGenSmul ctx hp1 heR1)))) fun s4 hse => ?_
+    have hp2 := hp1.comp s4
+    obtain ⟨hsI, hsR, heI, heR⟩ :=
+      computable_noise4Exps_fields ctx (hexps.comp (s2.comp (s3.comp s4)))
+    exact (isPPTOn_noiseFinishFS ctx A hA hp2 hsI hsR
+      (computable_noiseBuildFromSE ctx hp2 hsI hsR
+        (computable_noiseGenSmul ctx hp2 heI) (computable_noiseGenSmul ctx hp2 heR)
+        (hkEE.comp (s3.comp s4)) (hkES.comp s4) (encProd_fst hse)
+        (encProd_snd hse)) ideal).isOraclePPTOn
+  refine hProg.congr fun p State oracle s => ?_
+  cases ideal <;>
+    simp only [NoiseXXScheme.noiseXXFSToSePRF, noiseXX4Exps, Bool.false_eq_true, ↓reduceIte,
+      OracleCodec.toWord_bind, OracleCodec.toWord_sample, OracleCodec.toWord_query,
+      ProbOracleComp.sample_bind, ProbOracleComp.sample_pure, bind_assoc, pure_bind]
 
-/-- **Strict-PPT certificate for `noiseXXFSToSplitKDF`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `noiseXXFSToSplitKDF`**. -/
 theorem isPPTOn_noiseXXFSToSplitKDF
-    (A : NoiseXXScheme.NoiseXXFSAdversary G q K D CTStatic CTEmpty)
-    (hA : IsPPTOn ctx.encFS encBool A) :
-    IsPPTOn (encProd ctx.encK ctx.encK) encBool (S.noiseXXFSToSplitKDF sampleExp A) := by
-  have := ctx.hSampleExp
-  have := ctx.hUnifK
-  have := computable_noiseSmul ctx
-  have := computable_buildFromSE ctx
-  unfold NoiseXXScheme.noiseXXFSToSplitKDF
-  realize_ppt
+    (A : ∀ p, NoiseXXScheme.NoiseXXFSAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (K p) (D p) (CTStatic p) (CTEmpty p))
+    (hA : IsPPTOn ctx.encFSIn encBool (fun x => A x.param x.val)) :
+    IsPPTOn ctx.encKeyPairIn encBool (fun x =>
+      (S x.param).noiseXXFSToSplitKDF
+        (F.familySampleExp x.param.secParam x.param.groupParameters) (A x.param) x.val) := by
+  have hProg : IsPPTOn ctx.encKeyPairIn encBool (fun x => do
+      let e ← noiseXX4Exps F x.param
+      let kEE ← $ᵗ K x.param
+      let kES ← $ᵗ K x.param
+      let kSE ← $ᵗ K x.param
+      let (tr, h, _) := (S x.param).buildFromSE e.sI e.sR
+        (e.eI • (S x.param).g) (e.eR • (S x.param).g) kEE kES (S x.param).initChainingKey kSE
+      A x.param ⟨e.sI, e.sR, tr, h, x.val⟩) := by
+    have hp0 := sparam (F := F) (encV := ctx.encKeyPair)
+    have hv0 := computable_paramInput_val (F := F) (encV := ctx.encKeyPair)
+    refine IsPPTOn.dbind_param hp0 (isPPTOn_noiseXX4Exps F) fun s1 hexps => ?_
+    refine IsPPTOn.dbind_param (hp0.comp s1) ctx.hUnifK fun s2 hkEE => ?_
+    refine IsPPTOn.dbind_param (hp0.comp (s1.comp s2)) ctx.hUnifK fun s3 hkES => ?_
+    refine IsPPTOn.dbind_param (hp0.comp (s1.comp (s2.comp s3))) ctx.hUnifK fun s4 hkSE => ?_
+    have hbase := s1.comp (s2.comp (s3.comp s4))
+    have hp := hp0.comp hbase
+    obtain ⟨hsI, hsR, heI, heR⟩ :=
+      computable_noise4Exps_fields ctx (hexps.comp (s2.comp (s3.comp s4)))
+    have hbuilt := computable_noiseBuildFromSE ctx hp hsI hsR
+      (computable_noiseGenSmul ctx hp heI) (computable_noiseGenSmul ctx hp heR)
+      (hkEE.comp (s3.comp s4)) (hkES.comp s4) (ctx.hInitChainingKey.comp hp) hkSE
+    have hview := computable_noiseFSView ctx hsI hsR (encProd_fst hbuilt)
+      (encProd_fst (encProd_snd hbuilt)) (hv0.comp hbase)
+    exact hA.preprocess (computable_encParamInput_mk hp hview)
+  refine hProg.congr fun _ => ?_
+  simp only [NoiseXXScheme.noiseXXFSToSplitKDF, noiseXX4Exps, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
 
-/-- **Strict-PPT certificate for `noiseXXKCIToDDH`**. -/
-theorem isPPTOn_noiseXXKCIToDDH [DecidableEq G]
-    (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
-    (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
-      (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
-      (fun (st₁, m₂) => A.phase2 st₁ m₂)) :
-    IsPPTOn (encDDHTriple ctx.encG) encBool
-      (fun (X, Y, Z) => S.noiseXXKCIToDDH sampleExp A X Y Z) := by
-  have := ctx.hSampleExp
-  have := ctx.hHkdf2
-  have := ctx.hMixHashS
-  have := ctx.hDecStatic
-  have := ctx.hDecEmpty
-  have := computable_resp1FromScalar ctx
-  unfold NoiseXXScheme.noiseXXKCIToDDH NoiseXXScheme.mixKey NoiseXXScheme.mixHash
-  realize_ppt
+/-- **Uniform `(1^n, d)` strict-PPT DDH certificate for `noiseXXKCIToDDH`**, directly discharging
+`PrimeOrderGroupFamily.DDHDistinguisher.IsPPT`. -/
+theorem isPPT_noiseXXKCIToDDH [∀ d, DecidableEq (F.Carrier d)]
+    (A : ∀ p, NoiseXXScheme.NoiseXXKCIAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (CTStatic p) (CTEmpty p) (St₁ p))
+    (hP1 : IsPPTOn ctx.encKCIPhase1In encBits
+      (fun x => let (sI, sR) := x.val; ctx.encKCIPhase1Out x.param <$> (A x.param).phase1 sI sR))
+    (hP2 : IsPPTOn ctx.encKCIPhase2In encBits
+      (fun x => let (st₁, m₂) := x.val; ctx.encM3 x.param <$> (A x.param).phase2 st₁ m₂)) :
+    PrimeOrderGroupFamily.DDHDistinguisher.IsPPT
+      (fun n d X Y Z => (S ⟨n, d⟩).noiseXXKCIToDDH (F.familySampleExp n d) (A ⟨n, d⟩) X Y Z) := by
+  change IsPPTOn F.encDDHInput encBool fun x =>
+    (S ⟨x.secParam, x.groupParameters⟩).noiseXXKCIToDDH
+      (F.familySampleExp x.secParam x.groupParameters) (A ⟨x.secParam, x.groupParameters⟩)
+      x.leftPublic x.rightPublic x.candidateShared
+  have hProg : IsPPTOn F.encDDHInput encBool fun x => do
+      let p : HandshakeParam F := ⟨x.secParam, x.groupParameters⟩
+      let sR ← F.familySampleExp x.secParam x.groupParameters
+      let (eA, st₁) ← (A p).phase1 x.leftPublic sR
+      let (msg₂, st₆, kES) := (S p).resp1FromScalar sR eA x.rightPublic
+      let msg₃ ← (A p).phase2 st₁ msg₂
+      let st₇ := (S p).mixHash st₆ ((S p).encodeCTStatic msg₃.encStatic)
+      let (_, kSE) := (S p).mixKey st₇ x.candidateShared
+      return decide ((S p).aeadStatic.decrypt kES msg₃.encStatic st₆.handshakeHash 1 =
+          some x.leftPublic) &&
+        ((S p).aeadEmpty.decrypt kSE msg₃.encPayload st₇.handshakeHash 0).isSome := by
+    have hp0 := computable_ddhInput_param F
+    have hs := F.isPPTOn_familySampleExp computable_param_sec computable_param_desc
+    refine IsPPTOn.dbind_param hp0 hs fun s1 hsR1 => ?_
+    have hp1 := hp0.comp s1
+    refine IsPPTOn.dbind (hP1.preprocess (computable_encParamInput_mk hp1
+      (encProd_mk (F.encDDHInput_leftPublic_polyTime s1) hsR1))) fun s2 hv2 => ?_
+    have hp2 := hp1.comp s2
+    have hresp2 := computable_resp1FromScalar ctx hp2 (hsR1.comp s2)
+      (encProd_fst hv2) (F.encDDHInput_rightPublic_polyTime (s1.comp s2))
+    refine IsPPTOn.dbind (hP2.preprocess (computable_encParamInput_mk hp2
+      (encProd_mk (encProd_snd hv2) (encProd_fst hresp2))))
+      fun s3 hm3 => ?_
+    have hddh := s1.comp (s2.comp s3)
+    have hp3 := hp0.comp hddh
+    have hresp3 := hresp2.comp s3
+    have hst₆ := encProd_fst (encProd_snd hresp3)
+    have hck₆ := encProd_fst (hst₆.of_enc_eq fun _ => rfl)
+    have hh₆ := encProd_snd (hst₆.of_enc_eq fun _ => rfl)
+    have hctS := encProd_fst (hm3.of_enc_eq fun _ => rfl)
+    have hctE := encProd_snd (hm3.of_enc_eq fun _ => rfl)
+    have hmatch := computable_noiseStaticDecMatch ctx hp3
+      (encProd_snd (encProd_snd hresp3)) hctS hh₆
+      (F.encDDHInput_leftPublic_polyTime hddh)
+    have hh₇ := ctx.hMixHashS.comp
+      (computable_encParamInput_mk hp3 (encProd_mk hh₆ hctS))
+    have hkSE := encProd_snd (ctx.hHkdf2.comp (computable_encParamInput_mk hp3
+      (encProd_mk hck₆ (F.encDDHInput_candidateShared_polyTime hddh))))
+    have hdecE := ctx.hDecEmpty.comp (computable_encParamInput_mk hp3
+      (encProd_mk hkSE (encProd_mk hctE
+        (encProd_mk hh₇ (ComputableInPolyTime.const (encNat 0))))))
+    exact ((ComputableInPolyTime.bool_and' hmatch hdecE).of_enc_eq fun _ => rfl).isPPTOn
+  refine hProg.congr fun x => ?_
+  simp only [NoiseXXScheme.noiseXXKCIToDDH, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
+    congrArg (PMF.bind _) (funext fun msg₃ => ?_)))
+  cases (S ⟨x.secParam, x.groupParameters⟩).aeadStatic.decrypt _ msg₃.encStatic _ 1 with
+  | none => simp only [reduceCtorEq, decide_false, Bool.false_and]
+  | some sIPub =>
+    by_cases h : sIPub = x.leftPublic
+    · simp only [h, ne_eq, not_true_eq_false, ↓reduceIte, decide_true, Bool.true_and]
+    · simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, Option.some.injEq, decide_false,
+        Bool.false_and]
 
-/-- **Strict oracle-PPT certificate for `noiseXXKCIToDualPRF`** via `Cslib.OracleCodec.toWord`. -/
-theorem isOraclePPTOn_noiseXXKCIToDualPRF [DecidableEq G]
-    (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
-    (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
-      (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
-      (fun (st₁, m₂) => A.phase2 st₁ m₂))
+private noncomputable def noiseXXKCIPrefix
+    (S : ∀ p : HandshakeParam F,
+      NoiseXXScheme (F.Carrier p.groupParameters) (F.order p.groupParameters)
+        (K p) (D p) (CTStatic p) (CTEmpty p))
+    (A : ∀ p, NoiseXXScheme.NoiseXXKCIAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (CTStatic p) (CTEmpty p) (St₁ p))
+    (p : HandshakeParam F) :
+    ProbComp (ZMod (F.order p.groupParameters) ×
+      NoiseSymmetricState (K p) (D p) × K p × NoiseXXMsg3 (CTStatic p) (CTEmpty p)) := do
+  let e ← noiseXX3Exps F p
+  let (eA, st₁) ← (A p).phase1 (e.sI • (S p).g) e.sR
+  let (msg₂, st₆, kES) := (S p).resp1FromScalar e.sR eA (e.eR • (S p).g)
+  let msg₃ ← (A p).phase2 st₁ msg₂
+  return (e.sI, st₆, kES, msg₃)
+
+private theorem isPPTOn_noiseXXKCIPrefix
+    (A : ∀ p, NoiseXXScheme.NoiseXXKCIAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (CTStatic p) (CTEmpty p) (St₁ p))
+    (hP1 : IsPPTOn ctx.encKCIPhase1In encBits
+      (fun x => let (sI, sR) := x.val; ctx.encKCIPhase1Out x.param <$> (A x.param).phase1 sI sR))
+    (hP2 : IsPPTOn ctx.encKCIPhase2In encBits
+      (fun x => let (st₁, m₂) := x.val; ctx.encM3 x.param <$> (A x.param).phase2 st₁ m₂)) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (ctx.encExp p) (encProd (encNoiseSymmetricState (ctx.encK p) (ctx.encD p))
+        (encProd (ctx.encK p) (ctx.encM3 p))) <$> noiseXXKCIPrefix S A p) := by
+  unfold noiseXXKCIPrefix
+  simp only [map_bind, map_pure]
+  refine IsPPTOn.dbind_param ComputableInPolyTime.id' (isPPTOn_noiseXX3Exps F) fun s1 hexps => ?_
+  obtain ⟨hsI1, hsR1, heR1⟩ := computable_noise3Exps_fields ctx hexps
+  refine IsPPTOn.dbind (hP1.preprocess (computable_encParamInput_mk s1
+    (encProd_mk (computable_noiseGenSmul ctx s1 hsI1) hsR1))) fun s2 hv2 => ?_
+  have hp2 := s1.comp s2
+  have hresp2 := computable_resp1FromScalar ctx hp2 (hsR1.comp s2)
+    (encProd_fst hv2) (computable_noiseGenSmul ctx hp2 (heR1.comp s2))
+  refine IsPPTOn.dbind (hP2.preprocess (computable_encParamInput_mk hp2
+    (encProd_mk (encProd_snd hv2) (encProd_fst hresp2))))
+    fun s3 hm3 => ?_
+  have hr3 := encProd_snd (hresp2.comp s3)
+  exact (encProd_mk (hsI1.comp (s2.comp s3)) (encProd_mk
+    (encProd_fst hr3) (encProd_mk (encProd_snd hr3) hm3))).isPPTOn
+
+/-- **Uniform `(1^n, d)` strict oracle-PPT certificate for `noiseXXKCIToDualPRF`** via
+`Cslib.OracleCodec.toWord` with a unary-polynomial reply cap. -/
+theorem isOraclePPTOn_noiseXXKCIToDualPRF [∀ d, DecidableEq (F.Carrier d)]
+    (A : ∀ p, NoiseXXScheme.NoiseXXKCIAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (CTStatic p) (CTEmpty p) (St₁ p))
+    (hP1 : IsPPTOn ctx.encKCIPhase1In encBits
+      (fun x => let (sI, sR) := x.val; ctx.encKCIPhase1Out x.param <$> (A x.param).phase1 sI sR))
+    (hP2 : IsPPTOn ctx.encKCIPhase2In encBits
+      (fun x => let (st₁, m₂) := x.val; ctx.encM3 x.param <$> (A x.param).phase2 st₁ m₂))
     {Op : Type} [DecidableEq Op] [Finite Op] (opEncoding : Op ↪ List Bool)
-    (c : OracleCodec Op K fun _ => K × K)
-    (hEncQ : ComputableInPolyTime c.encodeQuery ctx.encK (encProd opEncoding encBits))
-    (decKK : List Bool → K × K)
-    (hDecKK : ComputableInPolyTime decKK encBits (encProd ctx.encK ctx.encK)) (maxReply : ℕ) :
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXKCIToDualPRF sampleExp A)) := by
-  have := ctx.hSampleExp
-  have := computable_noiseSmul ctx
-  have := ctx.hMixHashS
-  have := ctx.hDecStatic
-  have := ctx.hDecEmpty
-  have := computable_resp1FromScalar ctx
-  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
-  have heq : (fun _ : Unit =>
-        c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXKCIToDualPRF sampleExp A)) =
-      (fun _ => do
-        let sI ← ProbOracleComp.sample sampleExp
-        let sR ← ProbOracleComp.sample sampleExp
-        let eR ← ProbOracleComp.sample sampleExp
-        let (eA, st₁) ← ProbOracleComp.sample (A.phase1 (sI • S.g) sR)
-        let (msg₂, st₆, kES) := S.resp1FromScalar sR eA (eR • S.g)
-        let msg₃ ← ProbOracleComp.sample (A.phase2 st₁ msg₂)
-        match S.aeadStatic.decrypt kES msg₃.encStatic st₆.handshakeHash 1 with
-        | none => return false
-        | some sIPub =>
-          if sIPub ≠ sI • S.g then
-            return false
-          else
-            let st₇ := S.mixHash st₆ (S.encodeCTStatic msg₃.encStatic)
-            let (_, kSE) ← c.queryWord (fun _ => maxReply) (fun _ => decKK) st₇.chainingKey
-            return (S.aeadEmpty.decrypt kSE msg₃.encPayload st₇.handshakeHash 0).isSome) := by
-    funext _
-    simp only [NoiseXXScheme.noiseXXKCIToDualPRF, OracleCodec.toWord_bind,
-      OracleCodec.toWord_sample]
-    refine congrArg (Bind.bind _) (funext fun _ =>
-      congrArg (Bind.bind _) (funext fun _ =>
-        congrArg (Bind.bind _) (funext fun _ =>
-          congrArg (Bind.bind _) (funext fun _ =>
-            congrArg (Bind.bind _) (funext fun msg₃ => ?_)))))
-    cases S.aeadStatic.decrypt _ msg₃.encStatic _ 1
-    · rfl
-    · simp only [apply_ite (c.toWord _ _), OracleCodec.toWord_bind,
-        OracleCodec.toWord_query, OracleCodec.toWord_pure]
-  rw [heq]
-  unfold NoiseXXScheme.mixHash
-  realize_ppt
+    (c : ∀ p, OracleCodec Op (K p) fun _ => K p × K p)
+    (hEncQ : ComputableInPolyTime (fun x => (c x.param).encodeQuery x.val)
+      ctx.encKeyQueryIn (encProd opEncoding encBits))
+    (decKK : ∀ p, List Bool → K p × K p)
+    (hDecKK : ComputableInPolyTime
+      (fun x : HandshakeParam F × List Bool => ctx.encKeyPair x.1 (decKK x.1 x.2))
+      (encProd (encHandshakeParam F) encBits) encBits)
+    (maxReply : HandshakeParam F → ℕ)
+    (hMaxReply : ComputableInPolyTime maxReply (encHandshakeParam F) encUnary) :
+    IsOraclePPTOn (encHandshakeParam F) encBool (fun p =>
+      (c p).toWord (fun _ => maxReply p) (fun _ => decKK p)
+        ((S p).noiseXXKCIToDualPRF (F.familySampleExp p.secParam p.groupParameters) (A p))) := by
+  have hQ := isOraclePPTOn_queryWord_family c hEncQ decKK hDecKK maxReply hMaxReply
+  have hProg : IsOraclePPTOn (encHandshakeParam F) encBool (fun p => do
+      let (sI, st₆, kES, msg₃) ← ProbOracleComp.sample (noiseXXKCIPrefix S A p)
+      if decide ((S p).aeadStatic.decrypt kES msg₃.encStatic st₆.handshakeHash 1 =
+          some (sI • (S p).g)) then
+        let st₇ := (S p).mixHash st₆ ((S p).encodeCTStatic msg₃.encStatic)
+        let (_, kSE) ← (c p).queryWord (fun _ => maxReply p) (fun _ => decKK p) st₇.chainingKey
+        return ((S p).aeadEmpty.decrypt kSE msg₃.encPayload st₇.handshakeHash 0).isSome
+      else return false) := by
+    refine IsOraclePPTOn.dsample_param ComputableInPolyTime.id'
+      (isPPTOn_noiseXXKCIPrefix ctx A hP1 hP2) fun s1 hpre => ?_
+    have hsI := encProd_fst hpre
+    have hr1 := encProd_snd hpre
+    have hst₆ := encProd_fst hr1
+    have hck₆ := encProd_fst (hst₆.of_enc_eq fun _ => rfl)
+    have hh₆ := encProd_snd (hst₆.of_enc_eq fun _ => rfl)
+    have hkES := encProd_fst (encProd_snd hr1)
+    have hm3 := encProd_snd (encProd_snd hr1)
+    have hctS := encProd_fst (hm3.of_enc_eq fun _ => rfl)
+    have hctE := encProd_snd (hm3.of_enc_eq fun _ => rfl)
+    have hcond := computable_noiseStaticDecMatch ctx s1 hkES hctS hh₆
+      (computable_noiseGenSmul ctx s1 hsI)
+    refine IsOraclePPTOn.cond hcond ?_ (ComputableInPolyTime.const false).isOraclePPTOn
+    refine IsOraclePPTOn.dbind (hQ.preprocess (computable_encParamInput_mk s1 hck₆))
+      fun s2 hse => ?_
+    have hp2 := s1.comp s2
+    have hh₇ := ctx.hMixHashS.comp (computable_encParamInput_mk hp2
+      (encProd_mk (hh₆.comp s2) (hctS.comp s2)))
+    exact (ctx.hDecEmpty.comp (computable_encParamInput_mk hp2
+      (encProd_mk (encProd_snd hse)
+        (encProd_mk (hctE.comp s2)
+          (encProd_mk hh₇ (ComputableInPolyTime.const (encNat 0))))))).isOraclePPTOn
+  refine hProg.congr fun p State oracle s =>
+    congrArg (fun prog => ProbOracleComp.runWith oracle prog s) ?_
+  simp only [NoiseXXScheme.noiseXXKCIToDualPRF, noiseXXKCIPrefix, noiseXX3Exps,
+    OracleCodec.toWord_bind, OracleCodec.toWord_sample, ProbOracleComp.sample_bind,
+    ProbOracleComp.sample_pure, bind_assoc, pure_bind]
+  refine congrArg (Bind.bind _) (funext fun sI => congrArg (Bind.bind _) (funext fun _ =>
+    congrArg (Bind.bind _) (funext fun _ => congrArg (Bind.bind _) (funext fun _ =>
+      congrArg (Bind.bind _) (funext fun msg₃ => ?_)))))
+  cases (S p).aeadStatic.decrypt _ msg₃.encStatic _ 1 with
+  | none => rfl
+  | some sIPub =>
+    by_cases h : sIPub = sI • (S p).g
+    · simp only [h, ne_eq, not_true_eq_false, ↓reduceIte, OracleCodec.toWord_bind,
+        OracleCodec.toWord_query, OracleCodec.toWord_pure, decide_true]
+    · simp only [h, ne_eq, not_false_eq_true, ↓reduceIte, OracleCodec.toWord_pure,
+        Option.some.injEq, decide_false, Bool.false_eq_true]
 
-/-- **Strict-PPT certificate for `noiseXXKCIToAEADForge`**. -/
+/-- **Uniform `(1^n, d)` strict-PPT certificate for `noiseXXKCIToAEADForge`**. -/
 theorem isPPTOn_noiseXXKCIToAEADForge
-    (A : NoiseXXScheme.NoiseXXKCIAdversary G q CTStatic CTEmpty St₁)
-    (hP1 : IsPPTOn (encProd ctx.encG ctx.encExp) (encProd ctx.encExp ctx.encSt₁)
-      (fun (sI, sR) => A.phase1 sI sR))
-    (hP2 : IsPPTOn (encProd ctx.encSt₁ ctx.encM2) ctx.encM3
-      (fun (st₁, m₂) => A.phase2 st₁ m₂)) :
-    IsPPTOn encUnit (encProd ctx.encD ctx.encE)
-      (fun _ => S.noiseXXKCIToAEADForge sampleExp A) := by
-  have := ctx.hSampleExp
-  have := computable_noiseSmul ctx
-  have := ctx.hMixHashS
-  have := computable_resp1FromScalar ctx
-  unfold NoiseXXScheme.noiseXXKCIToAEADForge NoiseXXScheme.mixHash
-  realize_ppt
+    (A : ∀ p, NoiseXXScheme.NoiseXXKCIAdversary (F.Carrier p.groupParameters)
+      (F.order p.groupParameters) (CTStatic p) (CTEmpty p) (St₁ p))
+    (hP1 : IsPPTOn ctx.encKCIPhase1In encBits
+      (fun x => let (sI, sR) := x.val; ctx.encKCIPhase1Out x.param <$> (A x.param).phase1 sI sR))
+    (hP2 : IsPPTOn ctx.encKCIPhase2In encBits
+      (fun x => let (st₁, m₂) := x.val; ctx.encM3 x.param <$> (A x.param).phase2 st₁ m₂)) :
+    IsPPTOn (encHandshakeParam F) encBits (fun p =>
+      encProd (ctx.encD p) (ctx.encE p) <$>
+        (S p).noiseXXKCIToAEADForge (F.familySampleExp p.secParam p.groupParameters) (A p)) := by
+  have hProg : IsPPTOn (encHandshakeParam F) encBits (fun p => do
+      let (_, st₆, _, msg₃) ← noiseXXKCIPrefix S A p
+      let st₇ := (S p).mixHash st₆ ((S p).encodeCTStatic msg₃.encStatic)
+      return encProd (ctx.encD p) (ctx.encE p) (st₇.handshakeHash, msg₃.encPayload)) := by
+    refine IsPPTOn.dbind_param ComputableInPolyTime.id'
+      (isPPTOn_noiseXXKCIPrefix ctx A hP1 hP2) fun s1 hpre => ?_
+    have hr1 := encProd_snd hpre
+    have hh₆ := encProd_snd ((encProd_fst hr1).of_enc_eq fun _ => rfl)
+    have hm3 := encProd_snd (encProd_snd hr1)
+    have hctS := encProd_fst (hm3.of_enc_eq fun _ => rfl)
+    have hctE := encProd_snd (hm3.of_enc_eq fun _ => rfl)
+    have hh₇ := ctx.hMixHashS.comp
+      (computable_encParamInput_mk s1 (encProd_mk hh₆ hctS))
+    exact (encProd_mk hh₇ hctE).isPPTOn
+  refine hProg.congr fun _ => ?_
+  simp only [NoiseXXScheme.noiseXXKCIToAEADForge, noiseXXKCIPrefix, noiseXX3Exps,
+    ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.bind_bind,
+    PMF.pure_bind, PMF.pure_map]
 
 end NoiseXXCerts
-
-/-! ### 4. Concrete odd-prime non-vacuity witness (`G = ZMod 7`, `q = 7`) -/
-
-open scoped ENNReal NNReal
-
-private abbrev encZMod7 : ZMod 7 ↪ List Bool :=
-  encFinEnum (Fin 7)
-
-private noncomputable def zmod7SampleExp (w : ℕ) : ProbComp (ZMod 7) :=
-  (Nat.cast : ℕ → ZMod 7) <$> ProbComp.sampleModNat w 7
-
-private theorem computable_natCast_zmod7 :
-    ComputableInPolyTime (Nat.cast : ℕ → ZMod 7) encNat encZMod7 := by
-  have hmod : ComputableInPolyTime (fun x : ℕ => x % 7) encNat encNat := by realize_ppt
-  have hunary : ComputableInPolyTime (fun x : ℕ => x % 7) encNat encUnary :=
-    ComputableInPolyTime.binary_to_unary_bounded hmod (.const 6) (fun x => by omega)
-  exact ((ComputableInPolyTime.unary_finMod (by decide : 0 < 7) encZMod7).comp
-    hunary).of_enc_eq fun x => congrArg encZMod7 <| Fin.ext <| by
-      change ZMod.val (x : ZMod 7) = (x % 7) % 7
-      rw [ZMod.val_natCast, Nat.mod_mod]
-
-private theorem isPPTOn_zmod7SampleExp (w : ℕ) :
-    IsPPTOn encUnit encZMod7 (fun _ => zmod7SampleExp w) :=
-  (isPPTOn_sampleModNat (input := encUnit) (width := fun _ => w) (modulus := fun _ => 7)
-    (.const w) (.const 7)).map computable_natCast_zmod7
-
-private theorem closeTo_zmod7SampleExp (w : ℕ) :
-    CloseTo (PMF.uniformOfFintype (ZMod 7)) (ProbComp.eval (zmod7SampleExp w))
-      (((7 : ℝ≥0) / 2 ^ w : ℝ≥0) : ℝ≥0∞) := by
-  simpa only [zmod7SampleExp, ProbComp.eval_map,
-    ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_ofNat, ENNReal.coe_pow,
-    Nat.cast_ofNat] using closeTo_uniform_sampleModNat w 7
-
-private def zmod7EffByte (x : ZMod 7) : Byte := ⟨x.val, lt_trans x.val_lt (by decide)⟩
-
-private theorem zmod7EffByte_injective : Function.Injective zmod7EffByte := fun _ _ h =>
-  ZMod.val_injective 7 (Fin.mk.inj h)
-
-private def tls13ZMod7EffScheme :
-    TLS13Scheme (ZMod 7) 7 Bool Unit Bool Bool Unit Unit Bool where
-  g := 1
-  earlySecret := false
-  emptyHash := false
-  extractDH _ z := decide (z = 1)
-  extractZero k := k
-  expand k _ d := xor k d
-  hash bs := decide (bs.length % 2 = 1)
-  digestBytes d := [if d then 1 else 0]
-  digestBytes_injective a b h := by
-    cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-  mac fk d := xor fk d
-  sigKeyGen := pure ((), ())
-  sigSign _ m := pure m.isEmpty
-  sigVerify _ m σ := decide (σ = m.isEmpty)
-  serverEE := ()
-  serverCert := ()
-  wire :=
-    { encodeCH := fun ch => [if ch.clientRandom then 1 else 0, zmod7EffByte ch.ephemeralShare]
-      encodeSH := fun sh => [if sh.serverRandom then 1 else 0, zmod7EffByte sh.ephemeralShare]
-      encodeAux := fun _ => []
-      encodeSig := fun s => [if s then 1 else 0]
-      encodeTag := fun k => [if k then 1 else 0]
-      encodeCH_injective := fun a b h => by
-        cases a
-        cases b
-        rename_i r₁ g₁ r₂ g₂
-        simp only [List.cons.injEq, and_true] at h
-        have hr : r₁ = r₂ := by
-          cases r₁ <;> cases r₂ <;> first | rfl | exact absurd h.1 (by simp)
-        exact congrArg₂ TLS13ClientHello.mk hr (zmod7EffByte_injective h.2)
-      encodeSH_injective := fun a b h => by
-        cases a
-        cases b
-        rename_i r₁ g₁ r₂ g₂
-        simp only [List.cons.injEq, and_true] at h
-        have hr : r₁ = r₂ := by
-          cases r₁ <;> cases r₂ <;> first | rfl | exact absurd h.1 (by simp)
-        exact congrArg₂ TLS13ServerHello.mk hr (zmod7EffByte_injective h.2)
-      encodeAux_injective := fun _ _ _ => rfl
-      encodeSig_injective := fun a b h => by
-        cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-      encodeTag_injective := fun a b h => by
-        cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
-      encodeCH_lt := fun _ => by simp
-      encodeSH_lt := fun _ => by simp
-      encodeAux_lt := fun _ => by simp
-      encodeSig_lt := fun _ => by simp
-      encodeTag_lt := fun _ => by simp }
-
-private def noiseZMod7EffScheme :
-    NoiseXXScheme (ZMod 7) 7 Bool Bool (ZMod 7) Bool where
-  g := 1
-  initChainingKey := false
-  initHash := false
-  mixHashOp h bs := xor h (decide (bs.length % 2 = 1))
-  hkdf2 ck dh := (xor ck (decide (dh = 1)), ck)
-  splitOp ck := (ck, !ck)
-  aeadStatic :=
-    { encrypt := fun k pt ad n =>
-        pt + (if k then 1 else 0) + (if ad then 2 else 0) + (if n = 1 then 4 else 0)
-      decrypt := fun k ct ad n =>
-        some (ct - (if k then 1 else 0) - (if ad then 2 else 0) - (if n = 1 then 4 else 0)) }
-  aeadEmpty :=
-    { encrypt := fun k _ ad n => xor k (xor (decide (n = 1)) ad)
-      decrypt := fun k ct ad n =>
-        if ct = xor k (xor (decide (n = 1)) ad) then some () else none }
-  encodeGroup x := [zmod7EffByte x]
-  encodeCTStatic c := [zmod7EffByte c]
-  encodeCTEmpty c := [if c then 1 else 0]
-
-private instance : Finite (TLS13ClientHello (ZMod 7) Bool) :=
-  Finite.of_injective (fun c => (c.clientRandom, c.ephemeralShare)) fun a b h => by
-    cases a
-    cases b
-    simpa using h
-
-private instance : Finite (TLS13ServerHello (ZMod 7) Bool) :=
-  Finite.of_injective (fun s => (s.serverRandom, s.ephemeralShare)) fun a b h => by
-    cases a
-    cases b
-    simpa using h
-
-private instance : Finite (TLS13CVTranscript (ZMod 7) Bool Unit) :=
-  Finite.of_injective (fun t => (t.ch, t.sh)) fun a b h => by
-    cases a
-    cases b
-    simpa using h
-
-private instance : Finite (TLS13FinTranscript (ZMod 7) Bool Unit Bool) :=
-  Finite.of_injective (fun t => (t.cv, t.certVerify)) fun a b h => by
-    cases a
-    cases b
-    simpa using h
-
-private instance : Finite (TLS13FullTranscript (ZMod 7) Bool Unit Bool Bool) :=
-  Finite.of_injective (fun t => (t.fin, t.finished)) fun a b h => by
-    cases a
-    cases b
-    simpa using h
-
-private def tls13ZMod7Ctx (w : ℕ) :
-    TLS13EncCtx tls13ZMod7EffScheme (zmod7SampleExp w) Unit Unit where
-  encG := encZMod7
-  encExp := encZMod7
-  encR := encBool
-  encAux := encUnit
-  encK := encBool
-  encD := encBool
-  encPK := encUnit
-  encSK := encUnit
-  encSig := encBool
-  encSt₁ := encUnit
-  encSt₂ := encUnit
-  hSampleExp := isPPTOn_zmod7SampleExp w
-  hUnifR := isPPTOn_uniform_bool encUnit
-  hUnifK := isPPTOn_uniform_bool encUnit
-  hSmul2 := ComputableInPolyTime.of_finite _
-  hExtractDH := ComputableInPolyTime.of_finite _
-  hExtractZero := ComputableInPolyTime.of_finite _
-  hExpand := ComputableInPolyTime.of_finite _
-  hHsHash := ComputableInPolyTime.of_finite _
-  hCVSignMsg := ComputableInPolyTime.of_finite _
-  hFinHash := ComputableInPolyTime.of_finite _
-  hApHash := ComputableInPolyTime.of_finite _
-  hEncodeCV := ComputableInPolyTime.of_finite _
-  hEncodeFin := ComputableInPolyTime.of_finite _
-  hMac := ComputableInPolyTime.of_finite _
-  hSigKeyGen := by realize_ppt [tls13ZMod7EffScheme]
-  hSigSign := by
-    have _ : ComputableInPolyTime (List.isEmpty (α := Byte)) encByteList encBool :=
-      ComputableInDegree.computableInPolyTime
-        (ListEncoding.isEmpty (enc₁ := encByte) (enc := encByteList))
-    realize_ppt [tls13ZMod7EffScheme]
-  hSigVerify := by
-    have _ : ComputableInPolyTime (List.isEmpty (α := Byte)) encByteList encBool :=
-      ComputableInDegree.computableInPolyTime
-        (ListEncoding.isEmpty (enc₁ := encByte) (enc := encByteList))
-    realize_ppt [tls13ZMod7EffScheme]
-
-private def noiseZMod7Ctx (w : ℕ) :
-    NoiseXXEncCtx noiseZMod7EffScheme (zmod7SampleExp w) Unit where
-  encG := encZMod7
-  encExp := encZMod7
-  encK := encBool
-  encD := encBool
-  encS := encZMod7
-  encE := encBool
-  encSt₁ := encUnit
-  hSampleExp := isPPTOn_zmod7SampleExp w
-  hUnifK := isPPTOn_uniform_bool encUnit
-  hSmul2 := ComputableInPolyTime.of_finite _
-  hHkdf2 := ComputableInPolyTime.of_finite _
-  hSplitOp := ComputableInPolyTime.of_finite _
-  hMixHashG := ComputableInPolyTime.of_finite _
-  hMixHashS := ComputableInPolyTime.of_finite _
-  hMixHashE := ComputableInPolyTime.of_finite _
-  hEncStatic := by
-    let f : Bool × ZMod 7 × Bool × Bool → ZMod 7 := fun (k, pt, ad, b) =>
-      pt + (if k then 1 else 0) + (if ad then 2 else 0) + (if b then 4 else 0)
-    have hf : ComputableInPolyTime f
-        (encProd encBool (encProd encZMod7 (encProd encBool encBool)))
-        encZMod7 := ComputableInPolyTime.of_finite f
-    have hproj : ComputableInPolyTime
-        (fun (k, pt, ad, n) => (k, pt, ad, decide (n = 1)))
-        (encAEADNonceIn encBool encZMod7 encBool)
-        (encProd encBool (encProd encZMod7 (encProd encBool encBool))) := by
-      realize_ppt
-    exact (hf.comp hproj).of_enc_eq fun ⟨k, pt, ad, n⟩ => by simp [f, noiseZMod7EffScheme]
-  hDecStatic := by
-    let f : Bool × ZMod 7 × Bool × Bool → Option (ZMod 7) := fun (k, ct, ad, b) =>
-      some (ct - (if k then 1 else 0) - (if ad then 2 else 0) - (if b then 4 else 0))
-    have hf : ComputableInPolyTime f
-        (encProd encBool (encProd encZMod7 (encProd encBool encBool)))
-        (encOption encZMod7) := ComputableInPolyTime.of_finite f
-    have hproj : ComputableInPolyTime
-        (fun (k, ct, ad, n) => (k, ct, ad, decide (n = 1)))
-        (encAEADNonceIn encBool encZMod7 encBool)
-        (encProd encBool (encProd encZMod7 (encProd encBool encBool))) := by
-      realize_ppt
-    exact (hf.comp hproj).of_enc_eq fun ⟨k, ct, ad, n⟩ => by simp [f, noiseZMod7EffScheme]
-  hEncEmpty := by realize_ppt [noiseZMod7EffScheme]
-  hDecEmpty := by
-    have heq : (fun (k, ct, ad, n) => (noiseZMod7EffScheme.aeadEmpty.decrypt k ct ad n).isSome) =
-        fun (k, ct, ad, n) => decide (ct = xor k (xor (decide (n = 1)) ad)) := by
-      funext ⟨k, ct, ad, n⟩
-      simp only [noiseZMod7EffScheme]
-      split_ifs with h <;> simp [h]
-    rw [heq]
-    realize_ppt
-
-private def zmod7PairCodec : OracleCodec Unit (ZMod 7) fun _ => Bool × Bool where
-  encodeQuery x := ((), encZMod7 x)
-  decodeQuery req :=
-    if h : req.2.length < 7 then
-      if req.2 = List.replicate req.2.length true then some ⟨req.2.length, h⟩ else none
-    else none
-  decodeQuery_eq_some_iff := by
-    rintro ⟨⟨⟩, w⟩ x
-    have henc : encZMod7 x = List.replicate x.val true := encFinEnum_fin_apply (count := 7) x
-    constructor
-    · intro h
-      split_ifs at h with hlt hrep
-      · obtain rfl := Option.some.inj h
-        exact Prod.ext rfl (henc.trans hrep.symm)
-    · rintro ⟨_, rfl⟩
-      simp only [henc, List.length_replicate, x.val_lt, ↓reduceDIte, ↓reduceIte]
-      rfl
-  encodeReply _ := ⟨fun p => [p.1, p.2], fun a b h => by
-    cases a
-    cases b
-    simpa using h⟩
-
-private def decBoolPair (w : List Bool) : Bool × Bool :=
-  (w.getD 0 false, w.getD 1 false)
-
-/-- Concrete odd-prime non-vacuity witness instantiating `TLS13EncCtx`, `NoiseXXEncCtx`,
-`isPPTOn_sampleModNat`, `closeTo_uniform_sampleModNat`, `OracleCodec.toWord` +
-`OracleCodec.run_functionOracle_toWord`, and both forward-secrecy headline theorems on prime-order
-`G = ZMod 7`, `q = 7`, `K = Bool`. -/
-private example (w : ℕ) :
-    IsPPTOn (encDDHTriple (tls13ZMod7Ctx w).encG) encBool
-      (fun (X, Y, Z) => tls13ZMod7EffScheme.tls13ToDDH
-        ⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩
-        tls13ZMod7EffScheme.tls13BindCont X Y Z) ∧
-    IsPPTOn (tls13ZMod7Ctx w).encK encBool
-      (tls13ZMod7EffScheme.tls13ToHsExtractKDF (zmod7SampleExp w)
-        ⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩
-        tls13ZMod7EffScheme.tls13BindCont) ∧
-    IsPPTOn (encDDHTriple (noiseZMod7Ctx w).encG) encBool
-      (fun (X, Y, Z) => noiseZMod7EffScheme.noiseXXFSToDDH (zmod7SampleExp w)
-        (fun _ => pure false) false X Y Z) ∧
-    IsOraclePPTOn encUnit encBool (fun _ =>
-      zmod7PairCodec.toWord (fun _ => 2) (fun _ => decBoolPair)
-        (noiseZMod7EffScheme.noiseXXFSToEsPRF (zmod7SampleExp w) (fun _ => pure false) false)) ∧
-    (∀ oracle : ZMod 7 → ProbComp (Bool × Bool),
-      ProbComp.eval ((zmod7PairCodec.toWord (fun _ => 2) (fun _ => decBoolPair)
-        (noiseZMod7EffScheme.noiseXXFSToEsPRF (zmod7SampleExp w) (fun _ => pure false) false)).run
-        (zmod7PairCodec.functionOracle oracle)) =
-      ProbComp.eval ((noiseZMod7EffScheme.noiseXXFSToEsPRF (zmod7SampleExp w)
-        (fun _ => pure false) false).run oracle)) ∧
-    (∃ bound : ℝ≥0,
-      Experiment.advantage
-        (tls13ZMod7EffScheme.tls13FSExperiment
-          ⟨⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩, fun _ _ _ => pure false⟩ false)
-        (tls13ZMod7EffScheme.tls13FSExperiment
-          ⟨⟨fun _ ch => pure (ch, ()), fun _ fl => pure (fl, ())⟩, fun _ _ _ => pure false⟩ true) ≤
-        bound) ∧
-    (∃ bound : ℝ≥0,
-      Experiment.advantage
-        (noiseZMod7EffScheme.noiseXXFSExperiment (fun _ => pure false) false)
-        (noiseZMod7EffScheme.noiseXXFSExperiment (fun _ => pure false) true) ≤ bound) := by
-  have hbi : Function.Bijective fun c : ZMod 7 => c • (1 : ZMod 7) :=
-    ⟨fun _ _ h => by simpa using h, fun y => ⟨y, by simp⟩⟩
-  refine ⟨
-    isPPTOn_tls13ToDDH (tls13ZMod7Ctx w) _ (by realize_ppt) (by realize_ppt) _
-      (isPPTOn_tls13BindCont (tls13ZMod7Ctx w)),
-    isPPTOn_tls13ToHsExtractKDF (tls13ZMod7Ctx w) _ (by realize_ppt) (by realize_ppt) _
-      (isPPTOn_tls13BindCont (tls13ZMod7Ctx w)),
-    isPPTOn_noiseXXFSToDDH (noiseZMod7Ctx w) _ (by realize_ppt) false,
-    isOraclePPTOn_noiseXXFSToEsPRF (noiseZMod7Ctx w) _ (by realize_ppt) false encUnit
-      zmod7PairCodec (ComputableInPolyTime.of_finite _) decBoolPair
-      (by realize_ppt [decBoolPair]) 2,
-    fun oracle => zmod7PairCodec.run_functionOracle_toWord oracle
-      (fun _ _ _ => le_rfl) (fun _ ⟨_, _⟩ => rfl) _,
-    ⟨_, tls13ZMod7EffScheme.tls13_forwardSecrecy_adv_le hbi (zmod7SampleExp w)
-      (closeTo_zmod7SampleExp w) _⟩,
-    ⟨_, noiseZMod7EffScheme.noiseXX_forwardSecrecy_adv_le hbi (zmod7SampleExp w)
-      (closeTo_zmod7SampleExp w) _⟩⟩
 
 end Cslib.Crypto.Protocols.Handshake

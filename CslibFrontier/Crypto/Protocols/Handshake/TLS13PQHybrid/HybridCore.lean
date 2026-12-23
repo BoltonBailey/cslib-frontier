@@ -234,6 +234,9 @@ structure TLS13HybridScheme (PQPK PQSK PQCT PQSS G : Type) (q : ℕ)
   extractHybrid : K → PQSS → G → K
   /-- `Master Secret` extraction `HKDF-Extract(dHS, 0)`. -/
   extractZero : K → K
+  /-- RFC 8446 §4.4.4 `finished_key = HKDF-Expand-Label(BaseKey, "finished", "", Hash.length)`
+  with empty 0-byte context `""` (not `H("")`). -/
+  deriveFinishedKey : K → K
   /-- Domain-separated `HKDF-Expand-Label` keyed by secret, `TLS13Label`, and transcript digest. -/
   expand : K → TLS13Label → D → K
   /-- Transcript hash function `H`. -/
@@ -294,7 +297,7 @@ variable {PQPK PQSK PQCT PQSS G R Aux K D PK SK Sig : Type} {q : ℕ}
   let hs := S.extractHybrid S.derivedEarly ssPQ dh
   let cHTS := S.expand hs .cHsTraffic thHs
   let sHTS := S.expand hs .sHsTraffic thHs
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let dHS := S.expand hs .derived S.emptyHash
   let ms := S.extractZero dHS
   let cATS := S.expand ms .cApTraffic thAp
@@ -319,7 +322,7 @@ signs `CertificateVerify`, computes `Finished`, and returns `(flight, transcript
   let tFin : HybridFinTranscript PQPK PQCT G R Aux Sig := ⟨tCV, sig⟩
   let hs := S.extractHybrid S.derivedEarly enc.2 dh
   let sHTS := S.expand hs .sHsTraffic thHs
-  let fk := S.expand sHTS .finished S.emptyHash
+  let fk := S.deriveFinishedKey sHTS
   let fin := S.mac fk (S.finHash tFin)
   let tFull : HybridFullTranscript PQPK PQCT G R Aux Sig K := ⟨tFin, fin⟩
   let ks := S.deriveKeySchedule enc.2 dh thHs (S.apHash tFull)
@@ -413,13 +416,13 @@ omit [AddCommGroup G] [Module (ZMod q) G] in
 or a valid `Finished` MAC on a distinct digest. -/
 theorem tls13Hybrid_transcriptBinding_dichotomy
     {tC tS : HybridFullTranscript PQPK PQCT G R Aux Sig K} {sHTS : K}
-    (hfinC : tC.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tC.fin))
-    (hfinS : tS.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tS.fin))
+    (hfinC : tC.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tC.fin))
+    (hfinS : tS.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tS.fin))
     (hne : tC ≠ tS) :
     (S.wire.encodeFinTranscript tC.fin ≠ S.wire.encodeFinTranscript tS.fin ∧
       S.hash (S.wire.encodeFinTranscript tC.fin) = S.hash (S.wire.encodeFinTranscript tS.fin)) ∨
     (S.finHash tC.fin ≠ S.finHash tS.fin ∧
-      tC.finished = S.mac (S.expand sHTS .finished S.emptyHash) (S.finHash tC.fin)) := by
+      tC.finished = S.mac (S.deriveFinishedKey sHTS) (S.finHash tC.fin)) := by
   have hfinNe : tC.fin ≠ tS.fin := fun hEq => hne <| by
     cases tC
     cases tS

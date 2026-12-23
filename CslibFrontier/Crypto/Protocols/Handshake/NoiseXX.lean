@@ -56,7 +56,8 @@ transfer (enabling strict fair-coin PPT realization on odd prime-order groups). 
 carry explicit empty payloads, empty-payload message 1 (`-> e`) omits the trailing `MixHash("")`
 step of Noise Rev 34 §5.3 consistently across `init1` and `resp1`, and KCI attackers are
 known-ephemeral (`e_a : ZMod q`, avoiding snPRF-ODH on arbitrary adversarially-chosen group
-points). Strict-PPT efficiency certificates for every reduction live in
+points). Uniform `(1^n, d)`-indexed strict-PPT and strict oracle-PPT efficiency certificates for
+every reduction over `PrimeOrderGroupFamily` live in
 `CslibFrontier.Crypto.Protocols.Handshake.HandshakeEfficiency`.
 
 ## References
