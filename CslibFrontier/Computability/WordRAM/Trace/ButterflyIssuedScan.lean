@@ -31,10 +31,6 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketLiterals.Scan
 
 open Layers Clock
 
-private theorem row_time {h low : ℕ} (l : Lane h) (o : Offset low) :
-    (Batcher.row l o).val = l.val * 2 ^ low + o.val :=
-  (Nat.add_comm ..).trans (congrArg (· + o.val) (Nat.mul_comm ..))
-
 private theorem tape_bounds {m pad n base size i tape w : ℕ}
     (room : Fits m (tape + LiteralSlices.count pad n base size * w))
     (lo : base ≤ i) (hi : i < base + size) (stop : i < pad + n) (hit : pad ≤ i) :
@@ -76,21 +72,21 @@ theorem exec_issued {h low t r k w m : ℕ} (l : Lane h)
         src o = pack start (false, 0) (issued o)) := by
   intro pre base G pad first plen L slice issued time span room header tapeEnd read fixed image
   have inactive (o : Offset low) : o.val < G.rows ↔ (Batcher.row l o).val < pre := by
-    rw [row_time]
+    rw [Batcher.row_val]
     change o.val < min (2 ^ low) (pre - base) ↔ base + o.val < pre
     omega
   have ready : Ready G L m := by
     refine ⟨span, room, fun i hi => ?_⟩
     let o : Offset low := ⟨i, hi.trans_le (Nat.min_le_left ..)⟩
     have ht : Fits m (base + i) := by
-      rw [show base + i = (Batcher.row l o).val from (row_time l o).symm]
+      rw [show base + i = (Batcher.row l o).val from (Batcher.row_val l o).symm]
       exact Fits.mono (show Fits (h + low) _ from (Batcher.row l o).isLt) time
     have endBit : L.commandStart + 3 = G.chron := by
       change plen + 1 + (w + 1) + w + 3 = plen + ((w + 1 + w) + 1 + 3)
       omega
     have stop : base + i < pad + advice.length := by
       have hp := (inactive o).mp hi
-      rw [row_time] at hp
+      rw [Batcher.row_val] at hp
       simpa only [pre, literals, Probe.paddedAdviceRows, List.length_append, List.length_replicate,
         List.length_map, pad] using hp
     rw [show slice.length = LiteralSlices.count pad advice.length base (2 ^ low) from
@@ -103,7 +99,7 @@ theorem exec_issued {h low t r k w m : ℕ} (l : Lane h)
   have compare (o : Offset low) (ho : (Batcher.row l o).val < pre) (b : Fin G.chron) :
       mem (source + o.val * stride + b.val) = expected L mem (base + o.val) b.val ↔
         src o b = pack start (false, 0) (issued o) b := by
-    rw [read o ho b, show base + o.val = _ from (row_time l o).symm,
+    rw [read o ho b, show base + o.val = _ from (Batcher.row_val l o).symm,
       show expected L mem (Batcher.row l o).val b.val = _ from
         expected_issued (t := t) advice dense l start fixedAt tape mem fixed image o ho b]
     exact Bool.toNat_inj

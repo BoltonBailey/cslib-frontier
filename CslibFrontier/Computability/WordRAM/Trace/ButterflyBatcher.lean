@@ -37,6 +37,11 @@ variable {h low width : ℕ}
 def row (l : Lane h) (o : Offset low) : Fin (2 ^ (h + low)) :=
   (finProdFinEquiv (l, o)).cast (pow_add 2 h low).symm
 
+/-- The absolute time of an offset in a lane of `2 ^ low` consecutive rows. -/
+theorem row_val (l : Lane h) (o : Offset low) :
+    (row l o).val = l.val * 2 ^ low + o.val :=
+  (Nat.add_comm ..).trans (congrArg (· + o.val) (Nat.mul_comm ..))
+
 /-- Split a whole row into its high-bit lane and low-bit offset. -/
 def coordinates (h low : ℕ) : Fin (2 ^ (h + low)) ≃ Lane h × Offset low :=
   ((@finProdFinEquiv (2 ^ h) (2 ^ low)).trans (finCongr (pow_add 2 h low).symm)).symm

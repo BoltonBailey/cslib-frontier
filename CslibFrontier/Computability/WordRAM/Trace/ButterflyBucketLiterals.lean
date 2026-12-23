@@ -217,7 +217,7 @@ theorem expected_issued {h low t r k w : ℕ}
     expected L mem (Batcher.row l o).val b.val = (Clock.pack start (false, 0) emit b).toNat := by
   intro pad base first plen L emit
   let i := (Batcher.row l o).val
-  have hTime : i = base + o.val := (Nat.add_comm ..).trans (congrArg (· + o.val) (Nat.mul_comm ..))
+  have hTime : i = base + o.val := Batcher.row_val l o
   rw [show (Clock.literals h low t advice).length = pad + advice.length by
     simp [Clock.literals, paddedAdviceRows, pad]] at ho
   by_cases hp : i < pad

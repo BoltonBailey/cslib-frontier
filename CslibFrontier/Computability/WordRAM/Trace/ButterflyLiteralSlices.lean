@@ -117,9 +117,7 @@ theorem issuedLiteral_eq (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (l :
   let j := i - pad
   let first := LiteralSlices.cut pad advice.length base
   let count := LiteralSlices.count pad advice.length base (2 ^ low)
-  have hrow : (Batcher.row l o).val = i := by
-    change o.val + 2 ^ low * l.val = l.val * 2 ^ low + o.val
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
+  have hrow : (Batcher.row l o).val = i := Batcher.row_val l o
   have hlo : base ≤ i := Nat.le_add_right ..
   have hhi : i < base + 2 ^ low := Nat.add_lt_add_left o.isLt _
   let emit (e : Fin (2 ^ (w + 1)) × Fin (2 ^ w)) : BitString (EventOutput.outputWidth w) :=

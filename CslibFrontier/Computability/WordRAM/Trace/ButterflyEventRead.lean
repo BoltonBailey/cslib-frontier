@@ -38,7 +38,8 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketEvents
 
 open Layers SlotDirection Probe
 
-/-- Geometry of the contiguous layer-zero image in the actual four-port packet. -/
+/-- Geometry of the contiguous layer-zero image. At cursor zero the occupied
+side is selected by whether the low offset has width zero. -/
 @[expose] def physical {h : ℕ} (c : Fin h) (l : Lane h) (low r k w base : ℕ) : Layout :=
   let W := Clock.tickWidth r k w + Clock.memoryWidth h low w
   let L := RelayScan.physical c low W base
@@ -122,9 +123,7 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
       expected L mem o.val j.val =
         (routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j).toNat := by
     rw [routedProbe_apply]
-    have ht : (Batcher.row v.2 o).val = L.time + o.val := by
-      change o.val + 2 ^ low * v.2.val = v.2.val * 2 ^ low + o.val
-      rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
+    have ht : (Batcher.row v.2 o).val = L.time + o.val := Batcher.row_val v.2 o
     simp only [expected, show L.address = w + 1 from rfl, show L.key = w + 1 + (h + low) from rfl,
       show L.blank = w + 1 + (h + low) + (w + 1 + w + 1) from rfl, ht]
     split_ifs with ha hk hp

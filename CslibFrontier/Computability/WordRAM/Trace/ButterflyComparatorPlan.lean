@@ -185,9 +185,7 @@ private theorem locate_exec {h low r k w base m : ℕ} {v : Position h} (x : Dat
     ∃ y, ExecWithin m locate x y 4 ∧ y.mem = x.mem ∧
       y.regs atLayer = t.val ∧ y.regs atOffset = o.val ∧
       y.regs absolute = (Batcher.row v.2 o).val ∧ y.regs nextLayer = t.succ.val := by
-  have hRow : (Batcher.row v.2 o).val = v.2.val * 2 ^ low + o.val := by
-    change o.val + 2 ^ low * v.2.val = _
-    rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
+  have hRow := Batcher.row_val v.2 o
   have hTime : Fits m (v.2.val * 2 ^ low + o.val) := by
     rw [← hRow]
     exact (Batcher.row v.2 o).isLt.trans_le (Nat.pow_le_pow_right (by decide) B.time)
