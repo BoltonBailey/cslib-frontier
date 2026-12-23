@@ -45,7 +45,8 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
   `[w, n]` also at every other time `n'`, since all instances `[λ, n]` coincide. We therefore
   use the noiseless channel that ignores positions; it has the same output sets `⟨y⟩_γ = {y}`.
 * `Channel.IsContextIndependent.mem_outputs_self`: `𝒫₂` and `𝒫₃` make error-free
-  transmission possible (p. 524). For such channels correcting codes are detecting
+  transmission possible (p. 524), indeed between any two times
+  (`Channel.IsContextIndependent.atTime_self`). For such channels correcting codes are detecting
   (`Channel.IsCorrecting.isDetecting`).
 -/
 
@@ -295,13 +296,17 @@ def IsOmegaCorrecting [Inhabited α] (K : Set (List α)) : Prop :=
 
 variable {γ}
 
+/-- With `𝒫₂` and `𝒫₃`, every schema `y` is transmitted unchanged between any two times: extend
+the empty transmission `([λ, n'] | [λ, n])` of `𝒫₃` by the suffix `y`. -/
+theorem IsContextIndependent.atTime_self (h₂ : γ.IsContextIndependent) (h₃ : γ.EmptyToEmpty)
+    (y : WordSchema α) (n n' : ℤ) : γ (y.atTime n') (y.atTime n) := by
+  simpa only [WordSchema.nil_append] using
+    h₂ [] (.fin []) (.fin []) y n n' (.inl trivial) (h₃ n n')
+
 /-- With `𝒫₂` and `𝒫₃`, error-free transmission is always possible (p. 524): `y ∈ ⟨y⟩_γ`. -/
 theorem IsContextIndependent.mem_outputs_self (h₂ : γ.IsContextIndependent)
-    (h₃ : γ.EmptyToEmpty) (y : WordSchema α) : y ∈ γ.outputs y := by
-  refine ⟨0, 0, ?_⟩
-  cases y with
-  | fin w => simpa using h₂ w (.fin []) (.fin []) (.fin []) 0 0 (.inl trivial) (h₃ 0 0)
-  | inf s => simpa using h₂ [] (.fin []) (.fin []) (.inf s) 0 0 (.inl trivial) (h₃ 0 0)
+    (h₃ : γ.EmptyToEmpty) (y : WordSchema α) : y ∈ γ.outputs y :=
+  ⟨0, 0, h₂.atTime_self h₃ y 0 0⟩
 
 private theorem detecting_of_correcting {M : Set (WordSchema α)}
     (hself : ∀ y ∈ M, y ∈ γ.outputs y)
@@ -358,10 +363,8 @@ theorem outputs_noiseless (y : WordSchema α) : (noiseless α).outputs y = {y} :
 theorem not_isContextIndependent_identity [Nonempty α] :
     ¬(identity α).IsContextIndependent := by
   intro h
-  have := h [Classical.arbitrary α] (.fin []) (.fin []) (.fin []) 0 1 (.inl trivial) rfl
-  simp only [WordSchema.append_nil, identity,
-    WordSchema.atTime_eq_atTime_iff] at this
-  simp at this
+  have := h.atTime_self (fun _ _ => rfl) (.fin [Classical.arbitrary α]) 0 1
+  simp [identity, WordSchema.atTime_eq_atTime_iff] at this
 
 theorem isPChannel_noiseless [Inhabited α] : (noiseless α).IsPChannel where
   isStationary _ _ _ _ := by simp [noiseless]
