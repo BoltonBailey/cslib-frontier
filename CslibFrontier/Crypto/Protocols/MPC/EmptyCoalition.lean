@@ -81,8 +81,8 @@ theorem SimulatorFamily.isPPT_empty (E : P.Encoding) : (SimulatorFamily.empty P)
 /-- An environment against the empty coalition, as an environment against the coalition `I`: it
 chooses the same inputs and state, and guesses from the state and the outputs of all parties,
 ignoring the views of the parties in `I`. -/
-@[expose] def Environment.forgetViews (Z : Environment P ∅) (I : Finset (Fin m)) :
-    Environment P I where
+@[expose] def Environment.forgetViews {setup : ℕ → PMF P.Desc} (Z : Environment P setup ∅)
+    (I : Finset (Fin m)) : Environment P setup I where
   choose := Z.choose
   guess n d st r := Z.guess n d st (fun i => isEmptyElim i, r.2)
 
@@ -106,18 +106,21 @@ theorem idealJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule 
 empty coalition: the protocol runs on the same inputs, and the environment guesses from the same
 outputs. -/
 @[simp] theorem realGame_forgetViews (W : WorldFamily P) (setup : ℕ → PMF P.Desc)
-    (I : Finset (Fin m)) (Z : Environment P ∅) (n : ℕ) :
+    (I : Finset (Fin m)) (Z : Environment P setup ∅) (n : ℕ) :
     P.realGame W setup I (Z.forgetViews I) n = P.realGame W setup ∅ Z n := by
   simp only [realGame, Environment.forgetViews, Protocol.realJoint, pmf_norm]
-  refine congrArg _ (funext fun d => congrArg _ (funext fun c => congrArg _ (funext fun r => ?_)))
-  exact congrArg (fun v => ProbComp.eval (Z.guess n d c.state v))
-    (Prod.ext (Subsingleton.elim _ _) rfl)
+  refine congrArg _ (funext fun d => ?_)
+  split_ifs with hd
+  · refine congrArg _ (funext fun c => congrArg _ (funext fun r => ?_))
+    exact congrArg (fun v => ProbComp.eval (Z.guess n d c.state v))
+      (Prod.ext (Subsingleton.elim _ _) rfl)
+  · rfl
 
 /-- The ideal game of a forgetful environment against the coalition `I`, with any simulator family
 `S` for `I`, is the ideal game of the empty coalition with `SimulatorFamily.empty P`: the
 environment ignores the views that `S` produces. -/
 @[simp] theorem idealGame_forgetViews (f : FunctionalityFamily P) (setup : ℕ → PMF P.Desc)
-    {I : Finset (Fin m)} (S : SimulatorFamily P I) (Z : Environment P ∅) (n : ℕ) :
+    {I : Finset (Fin m)} (S : SimulatorFamily P I) (Z : Environment P setup ∅) (n : ℕ) :
     P.idealGame f setup I S (Z.forgetViews I) n =
       P.idealGame f setup ∅ (SimulatorFamily.empty P) Z n := by
   simp only [idealGame, Environment.forgetViews, SimulatorFamily.empty, eval_idealJoint,
@@ -138,7 +141,7 @@ not a cited result. -/
 theorem SemiHonestSecure.empty_of_forall_negligible {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc}
     {I : Finset (Fin m)} {S : SimulatorFamily P I}
-    (h : ∀ Z : Environment P I, Negligible fun n =>
+    (h : ∀ Z : Environment P setup I, Negligible fun n =>
       Game.advantage (P.realGame W setup I Z n) (P.idealGame f setup I S Z n))
     (E : P.Encoding) : P.SemiHonestSecure W f setup ∅ E :=
   ⟨SimulatorFamily.empty P, SimulatorFamily.isPPT_empty E, fun Z _ => by

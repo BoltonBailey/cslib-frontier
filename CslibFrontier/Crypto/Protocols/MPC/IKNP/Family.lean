@@ -395,32 +395,36 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
 receiver: at level `k`, given the inputs `t` and the bits `w`, run `Z.choose`, then
 `iknpReduction` with `Z.guess`, which writes `t` as the receiver's matrix and masks the chosen
 entries with `hash tⱼ` and the unchosen ones with `wⱼ`. -/
-@[expose] noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
+@[expose] noncomputable def iknpReceiverToCR
+    (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}) :
     CorrelationRobust.Distinguisher m := fun k p => do
-  let c ← Z.choose k ()
+  let c ← Z.choose k () (by simp)
   iknpReduction (CorrelationRobust.atLevel hash k (m k)) c.inputs (Z.guess k () c.state) p
 
 /-- The real game against a corrupted receiver is the real correlation-robustness game of the
 reduction. -/
-theorem realGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
+theorem realGame_iknp_receiver_eq
+    (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}) (n : ℕ) :
     (iknpFamily hash m).realGame (fun n _ => batchOTWorld n (BitString (m n)))
         (fun _ => PMF.pure ()) {1} Z n =
       CorrelationRobust.realGame (CorrelationRobust.atLevel hash n (m n))
         (iknpReceiverToCR hash m Z n) := by
-  simp only [ProtocolFamily.realGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
-    realJoint_iknp_receiver_bind, CorrelationRobust.realGame, iknpReceiverToCR,
-    ProbComp.eval_bind]
+  simp only [ProtocolFamily.realGame, PMF.pure_bind,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, realJoint_iknp_receiver_bind,
+    CorrelationRobust.realGame, iknpReceiverToCR, ProbComp.eval_bind]
   pmf_swap
 
 /-- The ideal game against a corrupted receiver with `iknpReceiverSim` is the ideal
 correlation-robustness game of the reduction. -/
-theorem idealGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n : ℕ) :
+theorem idealGame_iknp_receiver_eq
+    (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}) (n : ℕ) :
     (iknpFamily hash m).idealGame (fun n _ => batchOTFunctionality (m n) Bool)
         (fun _ => PMF.pure ()) {1}
         (fun n _ => iknpReceiverSim (CorrelationRobust.atLevel hash n (m n))) Z n =
       CorrelationRobust.idealGame (iknpReceiverToCR hash m Z n) := by
-  simp only [ProtocolFamily.idealGame, PMF.monad_bind_eq_bind, PMF.pure_bind,
-    ← ProbComp.eval_bind, idealJoint_iknp_receiver_bind]
+  simp only [ProtocolFamily.idealGame, PMF.pure_bind,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ← ProbComp.eval_bind,
+    idealJoint_iknp_receiver_bind]
   simp only [CorrelationRobust.idealGame, iknpReceiverToCR, ProbComp.eval_bind]
   pmf_swap
 
@@ -497,16 +501,19 @@ theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash encBits enc
 /-- `iknpReceiverToCR Z` is uniform strict PPT whenever `Z` is and the hash is computed in
 polynomial time. -/
 theorem isPPT_iknpReceiverToCR (hh : ComputableInPolyTime hash encBits encBool)
-    {Z : Environment (iknpFamily hash m) {1}} (hZ : Z.IsPPT (iknpEncoding hash m)) :
+    {Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}}
+    (hZ : Z.IsPPT (iknpEncoding hash m)) :
     (iknpReceiverToCR hash m Z).IsPPT := by
   let E := iknpEncoding hash m
   obtain ⟨W, hW, hWeq⟩ := hZ.guess.exists_bool_factor (encGuessInput_apply E)
+  have hZchoose := isPPTOn_total_of_encSupportedDesc
+    (fun _ d => by simp [Subsingleton.elim d ()]) hZ.choose
   have hprog : IsPPTOn (CorrelationRobust.encInput m) encBool (fun x => do
       let cw ← (fun c => ((fun i => E.input.rep x.level () i (c.inputs i)), c.state)) <$>
-        Z.choose x.level ()
+        Z.choose x.level () (by simp)
       W (reductionGuessWords hash x.level (List.ofFn fun j => List.ofFn (x.inputs j))
         (List.ofFn x.outputs) (cw.1 0) (cw.1 1) cw.2)) := by
-    refine IsPPTOn.bind_with (hZ.choose.preprocess
+    refine IsPPTOn.bind_with (hZchoose.preprocess
       (prepare := fun x : CorrelationRobust.Input m => (x.level, ()))
       ((CorrelationRobust.encInput_level_polyTime m .id').prod (.const ()))) ?_
     exact hW.preprocess (reductionGuessWords_polyTime (m := m) hash hh

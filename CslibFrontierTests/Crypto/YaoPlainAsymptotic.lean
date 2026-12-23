@@ -195,8 +195,8 @@ example (family : List Bool → List Bool → List Bool)
     let Sm' := fun n d => Function.update (Sm n d) {1}
       (maskedOTReceiverSim (F.kdfMask H d) (F.kdfPadsProb n d) (BitString.sampleList (n + 2)))
     let S₂' := fun n d => Function.update (S₂ n d) {1} (F.ddhOTReceiverSimProb n d)
-    let Z : Environment (Yao.kdfDDHProbFamily Gs F H c) {1} :=
-      { choose := fun _ _ =>
+    let Z : Environment (Yao.kdfDDHProbFamily Gs F H c) (fun n => ProbComp.eval (setup n)) {1} :=
+      { choose := fun _ _ _ =>
           pure ⟨Fin.cases (motive := fun i => Yao.Input (Yao.andGateParams family) i)
             (fun _ => true) (fun _ _ => false), [true]⟩
         guess := fun n d st r =>
@@ -219,7 +219,7 @@ example (family : List Bool → List Bool → List Bool)
   have hZ : Z.IsPPT (Yao.kdfDDHProbEncoding Gs F H c) := by
     refine ⟨(ComputableInPolyTime.const
       ((fun i : Fin 2 => Fin.cases [true] (fun _ => [false]) i), [true])).isPPTOn.congr
-      fun ⟨_, _⟩ => by
+      fun ⟨⟨_, _⟩, _⟩ => by
         simp only [Z, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
         refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) rfl)
         fin_cases i <;> rfl, ?_⟩
@@ -237,11 +237,11 @@ example (family : List Bool → List Bool → List Bool)
       (hnonempty.comp hview)).isPPTOn
   exact ⟨Yao.isPPT_kdfDDHProbEnvToPrvSim (.const _) heff.inLen heff.ev hH_pt hmsg hsetup
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
-    Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen heff.coins
-      heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
+    Yao.isPPT_roundEnvToKDFDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
+      heff.coins heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
-    Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen heff.coins
-      heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
+    Yao.isPPT_roundEnvToDDHDistinguisher_kdfDDHDrawnTransferEnv (.const _) heff.inLen
+      heff.coins heff.gb heff.evalGarbled heff.decode hH_pt hmsg (.const 1)
       (fun _ _ => Function.update_self ..) (fun _ _ => Function.update_self ..) hZ,
     hPrv.kdfDDHProbFamily_semiHonestSecure_evaluator rfl
       (PointPermute.scheme_isValid family).correct
@@ -415,7 +415,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     ((Yao.andGateParams family).fn = Yao.andGateCircuit ∧
       (Yao.andGateParams family).evaluatorLen = 1 ∧
       (Yao.zeroKDF n F (d, [])).length = n + 2) ∧
-    ((Yao.zeroKDFEnv F family n).IsPPT E ∧
+    ((Yao.zeroKDFEnv (setup := setup) F family n).IsPPT E ∧
       P.realGame (fun _ _ => noOracleWorld) setup {1} (Yao.zeroKDFEnv F family n) n =
         PMF.pure true ∧
       P.idealGame f setup {1} S (Yao.zeroKDFEnv F family n) n =
@@ -452,16 +452,16 @@ overhead records (`Yao.not_withinPlainYaoEnvControl_choose_zero_states`,
 example (family : List Bool → List Bool → List Bool)
     (hf : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
-    (F : PrimeOrderGroupFamily) (n tapes coeff degree : ℕ)
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n tapes coeff degree : ℕ)
     (choose : ControlTime.ControlProfile) (guess : PolyControlBudget) :
     let H := Yao.zeroKDF n F
     let c := fun _ : ℕ => Yao.andGateParams family
-    let Z₀ : Environment (Yao.kdfDDHProbFamily (PointPermute.scheme family) F H c) {0} :=
-      { choose := fun _ _ =>
+    let Z₀ : Environment (Yao.kdfDDHProbFamily (PointPermute.scheme family) F H c) setup {0} :=
+      { choose := fun _ _ _ =>
           pure ⟨Fin.cases (motive := fun i => Yao.Input (Yao.andGateParams family) i)
             (fun _ => false) (fun _ _ => false), []⟩
         guess := fun _ _ _ _ => pure false }
-    let Z₁ := Yao.zeroKDFEnv F family n
+    let Z₁ := Yao.zeroKDFEnv F family n (setup := setup)
     let ovPrv : Yao.PlainYaoPrvOverhead := ⟨0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1⟩
     let ovDist : Yao.RoundDistOverhead := ⟨0, 0, 1, 1, 0, 0, 1, 1⟩
     let B : Yao.PlainYaoEnvControlProfile :=

@@ -14,9 +14,6 @@ import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichterConcrete
 import CslibFrontier.Crypto.Protocols.SecretSharing.BlakleyConcrete
 import CslibFrontier.Crypto.Protocols.SecretSharing.BlundoKPS
 import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
-import CslibFrontier.Init
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete secret-sharing and multiplicative LSSS tests
@@ -1541,7 +1538,8 @@ private def rep3Desc : CDMDesc 3 where
 `cdmMulFamily 3` instantiated at `replicated3`, alongside `cdmMulSimWords`'s uniform PPT
 certificate. -/
 example {Resource : Type*}
-    (Within : ℕ → Resource → Environment (cdmMulFamily 3) {2} → Prop) (n : ℕ) :
+    (Within : ℕ → Resource → Environment (cdmMulFamily 3) (fun _ => PMF.pure rep3Desc) {2} → Prop)
+    (n : ℕ) :
     IsPPTOn encCDMWordSimInput (encList encCDMPartyViewWords) cdmMulSimWords ∧
       (cdmMulSimApprox 3 {2}).IsPPT (cdmMulEncoding 3) ∧
       (cdmMulFamily 3).SemiHonestWithin (fun _ _ => noOracleWorld)
@@ -1581,7 +1579,8 @@ private def xor2Desc : CDMDesc 2 where
 
 /-- Exact `0`-error PPT simulation and `SemiHonestWithin` over `ZMod 2` (`xor2Desc`). -/
 example {Resource : Type*}
-    (Within : ℕ → Resource → Environment (cdmMulFamily 2) {0} → Prop) (n : ℕ)
+    (Within : ℕ → Resource → Environment (cdmMulFamily 2) (fun _ => PMF.pure xor2Desc) {0} → Prop)
+    (n : ℕ)
     (uvI : (i : ({0} : Finset (Fin 2))) → MulInput xor2Desc.msp i)
     (yI : (i : ({0} : Finset (Fin 2))) → LinearShare xor2Desc.msp i) :
     ProbComp.eval (cdmMulSimApprox 2 {0} n xor2Desc uvI yI) =

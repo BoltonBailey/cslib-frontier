@@ -1095,7 +1095,7 @@ theorem eval_kdfDDHProbEnvToPrvSim_guess_factor (F : PrimeOrderGroupFamily)
       (OTOut (List Bool)) J) (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
-    (Z : Environment (kdfDDHProbFamily Gs F H c) {1})
+    (Z : Environment (kdfDDHProbFamily Gs F H c) (fun n => ProbComp.eval (setup n)) {1})
     (W : ℕ × F.Desc × List Bool × List Bool × List Bool → ProbComp Bool)
     (hWeq : ∀ x : GuessInput (kdfDDHProbFamily Gs F H c) {1},
       Z.guess x.secParam x.desc x.state (x.views, x.outputs) = W (x.secParam, x.desc, x.state,

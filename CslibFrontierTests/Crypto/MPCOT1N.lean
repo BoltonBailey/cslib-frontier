@@ -8,19 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDH
-import CslibFrontier.Crypto.Protocols.MPC.OT1N
 import CslibFrontier.Crypto.Protocols.MPC.OT1N.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner
 import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
-import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation
 import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.Ring.BooleanRing
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for OT-based MPC building blocks
@@ -661,8 +654,9 @@ example :
     let v0b := otPrecompView0 p₁ p₀ (fun _ => false)
     let v1a := otPrecompView1 (fun _ => false) (fun _ => false) (fun _ _ => false) p₀
     let v1b := otPrecompView1 (fun _ => true) (fun _ => false) (fun _ _ => false) p₀
-    let WithinEnv : ℕ → ℕ → Environment (otPrecompFamily (fun _ => 2) (fun _ => 2)) {0} →
-        Prop := fun _ q Z => ∀ n d, (Z.choose n d).IsQueryBounded q
+    let WithinEnv : ℕ → ℕ →
+        Environment (otPrecompFamily (fun _ => 2) (fun _ => 2)) (fun _ => PMF.pure ()) {0} →
+        Prop := fun _ q Z => ∀ n d hd, (Z.choose n d hd).IsQueryBounded q
     otPrecompPairsToWords p₀ ≠ otPrecompPairsToWords p₁ ∧
       (otPrecompSenderViewWords v0a : OTPrecompSenderViewWords) ≠
         otPrecompSenderViewWords v0b ∧
@@ -674,7 +668,7 @@ example :
         (fun n _ => randomOTWorld (k n) (BitString (w n)))
         (fun n _ => batchOTFunctionality (k n) (BitString (w n)))
         (fun _ => PMF.pure ()) {0} (otPrecompEncoding k w)
-        (fun _ q Z => ∀ n d, (Z.choose n d).IsQueryBounded q) (fun _ _ => 0) ∧
+        (fun _ q Z => ∀ n d hd, (Z.choose n d hd).IsQueryBounded q) (fun _ _ => 0) ∧
       (otPrecompFamily k w).SemiHonestSecure
         (fun n _ => randomOTWorld (k n) (BitString (w n)))
         (fun n _ => batchOTFunctionality (k n) (BitString (w n)))

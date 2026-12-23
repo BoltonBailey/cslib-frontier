@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete security, output correctness, and separations for the empty MPC coalition
@@ -97,8 +96,8 @@ resource predicates `WithinEmpty` and `WithinI`, whenever `WithinEmpty n r Z` im
 theorem indistinguishableWithin_empty_of_forgetViews {ResourceEmpty ResourceI : Type*}
     {P : ProtocolFamily m} {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {S : SimulatorFamily P I}
-    {WithinEmpty : ℕ → ResourceEmpty → Environment P ∅ → Prop}
-    {WithinI : ℕ → ResourceI → Environment P I → Prop}
+    {WithinEmpty : ℕ → ResourceEmpty → Environment P setup ∅ → Prop}
+    {WithinI : ℕ → ResourceI → Environment P setup I → Prop}
     {εI : ℕ → ResourceI → ℝ≥0} (mapRes : ℕ → ResourceEmpty → ResourceI)
     (hforget : ∀ n r Z, WithinEmpty n r Z → WithinI n (mapRes n r) (Z.forgetViews I))
     (hI : Game.IndistinguishableWithin (P.realGame W setup I) (P.idealGame f setup I S)
@@ -115,8 +114,8 @@ indistinguishability without requiring `S.IsPPT E` or `IsPPT` of `Environment.fo
 theorem semiHonestWithin_empty_of_forgetViews {ResourceEmpty ResourceI : Type*}
     {P : ProtocolFamily m} {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {S : SimulatorFamily P I} (E : P.Encoding)
-    {WithinEmpty : ℕ → ResourceEmpty → Environment P ∅ → Prop}
-    {WithinI : ℕ → ResourceI → Environment P I → Prop}
+    {WithinEmpty : ℕ → ResourceEmpty → Environment P setup ∅ → Prop}
+    {WithinI : ℕ → ResourceI → Environment P setup I → Prop}
     {εI : ℕ → ResourceI → ℝ≥0} (mapRes : ℕ → ResourceEmpty → ResourceI)
     (hforget : ∀ n r Z, WithinEmpty n r Z → WithinI n (mapRes n r) (Z.forgetViews I))
     (hI : Game.IndistinguishableWithin (P.realGame W setup I) (P.idealGame f setup I S)
@@ -142,15 +141,18 @@ theorem realJoint_empty_eq_map_outputs {spec : MultiOracleSpec} {sc : Schedule m
   rw [hfn, PMF.map_id]
 
 /-- Output closeness (`CloseTo` between protocol and functionality outputs) implies `CloseTo`
-between the real and ideal empty-coalition games for every environment `Z : Environment P ∅`. -/
+between the real and ideal empty-coalition games for every environment
+`Z : Environment P setup ∅`. -/
 theorem closeTo_emptyGame_of_output_closeTo {P : ProtocolFamily m} {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {n : ℕ} {δ : ℝ≥0∞}
     (h : ∀ d x, CloseTo (((P.protocol n d).realJoint (W n d) ∅ x).map Prod.snd)
       (ProbComp.eval (f n d x)) δ)
-    (Z : Environment P ∅) :
+    (Z : Environment P setup ∅) :
     CloseTo (P.realGame W setup ∅ Z n) (P.idealGame f setup ∅ (SimulatorFamily.empty P) Z n) δ := by
-  simp only [realGame, idealGame, PMF.monad_bind_eq_bind]
-  peel_binds
+  simp only [realGame, idealGame]
+  peel_binds d
+  simp only [d_mem, ↓reduceDIte]
+  peel_binds c
   rw [realJoint_empty_eq_map_outputs (P.protocol n d),
     idealJoint_empty_eq_map_outputs (f n d)]
   exact CloseTo.bind_left
@@ -166,7 +168,7 @@ output distribution is within statistical distance `ε n` of the functionality o
 theorem semiHonestWithin_empty_of_output_closeTo {Resource : Type*} {P : ProtocolFamily m}
     (W : WorldFamily P) (f : FunctionalityFamily P)
     (setup : ℕ → PMF P.Desc) (E : P.Encoding)
-    (Within : ℕ → Resource → Environment P ∅ → Prop) (ε : ℕ → ℝ≥0)
+    (Within : ℕ → Resource → Environment P setup ∅ → Prop) (ε : ℕ → ℝ≥0)
     (h : ∀ n d x, CloseTo (((P.protocol n d).realJoint (W n d) ∅ x).map Prod.snd)
       (ProbComp.eval (f n d x)) (ε n : ℝ≥0∞)) :
     P.SemiHonestWithin W f setup ∅ E Within (fun n _ => ε n) :=
@@ -199,36 +201,37 @@ section Separations
   fun _ _ => Functionality.ofDeterministic fun _ _ => true
 
 /-- Deterministic `∅`-environment checking party `0`'s output on `wrongOutputFamily`. -/
-@[expose] def wrongOutputEnv : Environment wrongOutputFamily ∅ where
-  choose _ _ := pure ⟨fun _ => false, []⟩
+@[expose] def wrongOutputEnv (setup : ℕ → PMF Unit) : Environment wrongOutputFamily setup ∅ where
+  choose _ _ _ := pure ⟨fun _ => false, []⟩
   guess _ _ _ r := pure (r.2 0)
 
 /-- Against every `SimulatorFamily` for `∅`, `wrongOutputEnv` distinguishes real from ideal
 execution with exact advantage `1`. -/
 theorem advantage_wrongOutputFamily_empty_eq_one (setup : ℕ → PMF Unit)
     (S : SimulatorFamily wrongOutputFamily ∅) (n : ℕ) :
-    Game.advantage (wrongOutputFamily.realGame (fun _ _ => noOracleWorld) setup ∅ wrongOutputEnv n)
-      (wrongOutputFamily.idealGame wrongOutputFunc setup ∅ S wrongOutputEnv n) = 1 := by
+    Game.advantage
+        (wrongOutputFamily.realGame (fun _ _ => noOracleWorld) setup ∅ (wrongOutputEnv setup) n)
+        (wrongOutputFamily.idealGame wrongOutputFunc setup ∅ S (wrongOutputEnv setup) n) = 1 := by
   have hreal :
-      wrongOutputFamily.realGame (fun _ _ => noOracleWorld) setup ∅ wrongOutputEnv n =
+      wrongOutputFamily.realGame (fun _ _ => noOracleWorld) setup ∅ (wrongOutputEnv setup) n =
         PMF.pure false := by
-    simp only [ProtocolFamily.realGame]
-    dsimp only [wrongOutputFamily]
-    simp_rw [Protocol.realJoint, Protocol.evalWith_eq]
-    simp only [pmf_norm]
-    drop_uniform with d
-    cases d
-    simp [wrongOutputFamily, wrongOutputEnv, Steps.evalWith_done, Protocol.outputOfView,
-      Steps.outputAt]
+    simp only [ProtocolFamily.realGame, wrongOutputEnv]
+    refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+    split_ifs with h
+    · cases d
+      simp [wrongOutputFamily, Protocol.realJoint, Protocol.evalWith_eq,
+        Steps.evalWith_done, Protocol.outputOfView, Steps.outputAt]
+    · exact absurd hd h
   have hideal :
-      wrongOutputFamily.idealGame wrongOutputFunc setup ∅ S wrongOutputEnv n = PMF.pure true := by
-    simp only [ProtocolFamily.idealGame]
-    simp_rw [ProtocolFamily.idealJoint_empty_eq_map_outputs]
-    dsimp only [wrongOutputFamily, wrongOutputFunc]
-    simp only [pmf_norm]
-    drop_uniform with d
-    cases d
-    simp [wrongOutputFamily, wrongOutputEnv, Functionality.ofDeterministic]
+      wrongOutputFamily.idealGame wrongOutputFunc setup ∅ S (wrongOutputEnv setup) n =
+        PMF.pure true := by
+    simp only [ProtocolFamily.idealGame, wrongOutputEnv]
+    refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+    split_ifs with h
+    · rw [ProbComp.eval_pure, PMF.pure_bind, ProtocolFamily.idealJoint_empty_eq_map_outputs]
+      dsimp only [wrongOutputFamily, wrongOutputFunc, Functionality.ofDeterministic]
+      simp only [ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
+    · exact absurd hd h
   rw [hreal, hideal]
   exact Game.advantage_pure_of_ne (by decide)
 
@@ -256,7 +259,7 @@ party `1`. -/
 and `{Within}`, `leakyCorrectFamily k` is `0`-error `SemiHonestWithin` at `∅`. -/
 theorem leakyCorrectFamily_empty_semiHonestWithin_zero {Resource : Type*} (k : ℕ)
     (setup : ℕ → PMF Unit) (E : (leakyCorrectFamily k).Encoding)
-    (Within : ℕ → Resource → Environment (leakyCorrectFamily k) ∅ → Prop) :
+    (Within : ℕ → Resource → Environment (leakyCorrectFamily k) setup ∅ → Prop) :
     (leakyCorrectFamily k).SemiHonestWithin (fun _ _ => noOracleWorld) (leakyCorrectFunc k)
       setup ∅ E Within (fun _ _ => 0) := by
   refine ProtocolFamily.semiHonestWithin_empty_of_output_closeTo (fun _ _ => noOracleWorld)
@@ -275,8 +278,9 @@ theorem leakyCorrectFamily_empty_semiHonestWithin_zero {Resource : Type*} (k : �
 
 /-- `{1}`-coalition environment sampling a uniform `b : Fin (k + 1)` for party `0` and checking
 whether party `1`'s received message equals party `0`'s output. -/
-@[expose] noncomputable def leakyCorrectEnv (k : ℕ) : Environment (leakyCorrectFamily k) {1} where
-  choose _ _ := do
+@[expose] noncomputable def leakyCorrectEnv (k : ℕ) (setup : ℕ → PMF Unit) :
+    Environment (leakyCorrectFamily k) setup {1} where
+  choose _ _ _ := do
     let b ← $ᵗ Fin (k + 1)
     return ⟨![b, 0], []⟩
   guess _ _ _ r :=
@@ -287,15 +291,14 @@ whether party `1`'s received message equals party `0`'s output. -/
 /-- In the real execution of `leakyCorrectFamily k`, `leakyCorrectEnv k` accepts with probability
 `1`. -/
 theorem realGame_leakyCorrectEnv_eq_pure_true (k : ℕ) (setup : ℕ → PMF Unit) (n : ℕ) :
-    (leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1} (leakyCorrectEnv k) n =
+    (leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1}
+        (leakyCorrectEnv k setup) n =
       PMF.pure true := by
-  simp only [ProtocolFamily.realGame]
-  dsimp only [leakyCorrectFamily]
-  simp_rw [Protocol.realJoint, Protocol.evalWith_eq]
-  simp only [leakyCorrectEnv, Steps.evalWith_message, Steps.evalWith_done,
-    Protocol.outputOfView, Steps.outputAt, bind_pure_comp, pmf_norm]
-  drop_uniform with d
-  simp
+  refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+  split_ifs with h
+  · simp [leakyCorrectFamily, leakyCorrectEnv, Protocol.realJoint, Protocol.evalWith_eq,
+      Steps.evalWith_message, Steps.evalWith_done, Protocol.outputOfView, Steps.outputAt]
+  · exact absurd hd h
 
 private noncomputable def leakyZeroInputSim {k : ℕ}
     (S : SimulatorFamily (leakyCorrectFamily k) {1}) (n : ℕ) :
@@ -307,7 +310,8 @@ private noncomputable def leakyZeroInputSim {k : ℕ}
 
 private theorem idealGame_leakyCorrectEnv_eq (k : ℕ) (setup : ℕ → PMF Unit)
     (S : SimulatorFamily (leakyCorrectFamily k) {1}) (n : ℕ) :
-    (leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S (leakyCorrectEnv k) n =
+    (leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S
+        (leakyCorrectEnv k setup) n =
       (ProbComp.eval (leakyZeroInputSim S n)).bind fun v =>
         (PMF.uniformOfFintype (Fin (k + 1))).map fun b =>
           decide ((v ⟨1, Finset.mem_singleton_self 1⟩).received.1 rfl = b) := by
@@ -319,33 +323,31 @@ private theorem idealGame_leakyCorrectEnv_eq (k : ℕ) (setup : ℕ → PMF Unit
     intro b
     refine congrArg₂ (S n ()) ?_ ?_ <;>
       (funext ⟨i, hi⟩; obtain rfl := Finset.mem_singleton.mp hi; rfl)
-  simp only [ProtocolFamily.idealGame]
-  simp_rw [eval_idealJoint]
-  dsimp only [leakyCorrectFamily, leakyCorrectFunc]
-  simp only [pmf_norm]
-  drop_uniform with d
-  cases d
-  simp only [leakyCorrectFamily, leakyCorrectEnv, Functionality.ofDeterministic,
-    ProbComp.eval_uniform, pmf_norm]
-  refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (by pmf_swap)
-  have heq :
-      S n PUnit.unit (({1} : Finset (Fin 2)).restrict ![b, (0 : Fin (k + 1))])
-        (({1} : Finset (Fin 2)).restrict fun i : Fin 2 =>
-          if i = 0 then ![b, (0 : Fin (k + 1))] 0 else (0 : Fin (k + 1))) =
-        leakyZeroInputSim S n := hSim b
-  simp only [Matrix.cons_val_zero, ↓reduceIte]
-  exact congrArg (fun p => (ProbComp.eval p).bind _) heq
+  simp only [ProtocolFamily.idealGame, leakyCorrectEnv]
+  refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+  split_ifs with h
+  · cases d
+    rw [ProbComp.eval_bind, ProbComp.eval_uniform]
+    simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind]
+    refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (by pmf_swap)
+    have hev := eval_idealJoint (leakyCorrectFunc k n ()) {1} (S n ()) ![b, 0]
+    rw [hev]
+    simp only [leakyCorrectFunc, Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind,
+      Matrix.cons_val_zero, PMF.bind_map, Function.comp_def, ↓reduceIte]
+    exact congrArg (fun p => (ProbComp.eval p).bind _) (hSim b)
+  · exact absurd hd h
 
 /-- Against **every** simulator `S`, `leakyCorrectEnv k` accepts in the ideal game with exact
 probability `(k + 1)⁻¹`. -/
 theorem idealGame_leakyCorrectEnv_succProbability (k : ℕ) (setup : ℕ → PMF Unit)
     (S : SimulatorFamily (leakyCorrectFamily k) {1}) (n : ℕ) :
     Game.succProbability
-        ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S (leakyCorrectEnv k) n) =
+        ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S
+          (leakyCorrectEnv k setup) n) =
       ((k : ℝ≥0) + 1)⁻¹ := by
   have heval :
-      ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S (leakyCorrectEnv k) n)
-          true =
+      ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S
+          (leakyCorrectEnv k setup) n) true =
         ((k : ℝ≥0∞) + 1)⁻¹ := by
     rw [idealGame_leakyCorrectEnv_eq, PMF.bind_apply]
     have hrow : ∀ v : (i : ({1} : Finset (Fin 2))) →
@@ -367,8 +369,10 @@ against every simulator `S` (`1 / 2` for `k = 1`, approaching `1` as `k` grows).
 theorem advantage_leakyCorrectEnv_eq (k : ℕ) (setup : ℕ → PMF Unit)
     (S : SimulatorFamily (leakyCorrectFamily k) {1}) (n : ℕ) :
     Game.advantage
-        ((leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1} (leakyCorrectEnv k) n)
-        ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S (leakyCorrectEnv k) n) =
+        ((leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1}
+          (leakyCorrectEnv k setup) n)
+        ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} S
+          (leakyCorrectEnv k setup) n) =
       (k : ℝ≥0) / ((k : ℝ≥0) + 1) := by
   rw [realGame_leakyCorrectEnv_eq_pure_true, Game.advantage_pure_true_left,
     Game.failProbability_eq, idealGame_leakyCorrectEnv_succProbability]
@@ -376,8 +380,9 @@ theorem advantage_leakyCorrectEnv_eq (k : ℕ) (setup : ℕ → PMF Unit)
   rw [eq_div_iff hpos.ne', tsub_mul, one_mul, inv_mul_cancel₀ hpos.ne', add_tsub_cancel_right]
 
 /-- Fixed non-zero input environment (`x 0 = 1`) for `leakyCorrectFamily k` (`1 ≤ k`). -/
-@[expose] def leakyFixedEnv (k : ℕ) : Environment (leakyCorrectFamily k) {1} where
-  choose _ _ := pure ⟨![⟨1 % (k + 1), Nat.mod_lt _ (Nat.succ_pos k)⟩, 0], []⟩
+@[expose] def leakyFixedEnv (k : ℕ) (setup : ℕ → PMF Unit) :
+    Environment (leakyCorrectFamily k) setup {1} where
+  choose _ _ _ := pure ⟨![⟨1 % (k + 1), Nat.mod_lt _ (Nat.succ_pos k)⟩, 0], []⟩
   guess _ _ _ r :=
     let recv : Fin (k + 1) := (r.1 ⟨1, Finset.mem_singleton_self 1⟩).received.1 rfl
     pure (decide (recv = ⟨1 % (k + 1), Nat.mod_lt _ (Nat.succ_pos k)⟩))
@@ -391,28 +396,32 @@ advantage `1`. -/
 theorem advantage_leakyFixedEnv_zeroSim_eq_one {k : ℕ} (hk : 1 ≤ k) (setup : ℕ → PMF Unit)
     (n : ℕ) :
     Game.advantage
-        ((leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1} (leakyFixedEnv k) n)
+        ((leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1}
+          (leakyFixedEnv k setup) n)
         ((leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} (leakyZeroSim k)
-          (leakyFixedEnv k) n) = 1 := by
+          (leakyFixedEnv k setup) n) = 1 := by
   have h1 : (0 : Fin (k + 1)) ≠ ⟨1 % (k + 1), Nat.mod_lt _ (Nat.succ_pos k)⟩ := by
     intro h
     have hv := congrArg Fin.val h
     simp [Nat.mod_eq_of_lt (by omega : 1 < k + 1)] at hv
   have hreal :
-      (leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1} (leakyFixedEnv k) n =
+      (leakyCorrectFamily k).realGame (fun _ _ => noOracleWorld) setup {1}
+          (leakyFixedEnv k setup) n =
         PMF.pure true := by
-    simp only [ProtocolFamily.realGame, Protocol.realJoint, Protocol.evalWith_eq,
-      leakyCorrectFamily, leakyFixedEnv, Steps.evalWith_message, Steps.evalWith_done,
-      Protocol.outputOfView, Steps.outputAt, pmf_norm]
-    drop_uniform with d
-    simp
+    refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+    split_ifs with h
+    · simp [Protocol.realJoint, Protocol.evalWith_eq, leakyCorrectFamily, leakyFixedEnv,
+        Steps.evalWith_message, Steps.evalWith_done, Protocol.outputOfView, Steps.outputAt]
+    · exact absurd hd h
   have hideal :
       (leakyCorrectFamily k).idealGame (leakyCorrectFunc k) setup {1} (leakyZeroSim k)
-          (leakyFixedEnv k) n =
+          (leakyFixedEnv k setup) n =
         PMF.pure false := by
-    simp only [ProtocolFamily.idealGame]
-    simp_rw [eval_idealJoint]
-    simp [leakyCorrectFamily, leakyCorrectFunc, leakyZeroSim, leakyFixedEnv, h1]
+    refine (PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
+    split_ifs with h
+    · rw [leakyFixedEnv, ProbComp.eval_pure, PMF.pure_bind, eval_idealJoint]
+      simp [leakyCorrectFunc, leakyZeroSim, Functionality.ofDeterministic, h1]
+    · exact absurd hd h
   rw [hreal, hideal]
   exact Game.advantage_pure_of_ne (by decide)
 

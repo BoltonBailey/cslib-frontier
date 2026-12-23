@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -97,8 +99,9 @@ differences:
   public parameters (without bundling an oracle world or ideal functionality).
 * `Cslib.Crypto.Protocols.MPC.WorldFamily`, `Cslib.Crypto.Protocols.MPC.FunctionalityFamily`:
   oracle-world and ideal-functionality families for a `ProtocolFamily`.
-* `Cslib.Crypto.Protocols.MPC.InputChoice`, `Cslib.Crypto.Protocols.MPC.Environment`: two-stage
-  environments.
+* `Cslib.Crypto.Protocols.MPC.InputChoice`, `Cslib.Crypto.Protocols.MPC.SupportedDesc`,
+  `Cslib.Crypto.Protocols.MPC.encSupportedDesc`, `Cslib.Crypto.Protocols.MPC.Environment`:
+  supported public-parameter domains and two-stage environments.
 * `Cslib.Crypto.Protocols.MPC.SimulatorFamily`: simulator families for a coalition.
 * `Cslib.Crypto.Protocols.MPC.ProtocolFamily.realGame`,
   `Cslib.Crypto.Protocols.MPC.ProtocolFamily.idealGame`: the real and ideal games.
@@ -189,13 +192,20 @@ structure InputChoice (P : ProtocolFamily m) (n : ℕ) (d : P.Desc) where
   /-- The state passed to the guessing stage. -/
   state : List Bool
 
-/-- A two-stage environment against `P` when the parties in `I` are corrupted. Given the security
-parameter `n` and public parameters `d`, `choose` picks all parties' inputs and a state; `guess`
-sees the state, the views of the parties in `I` and the outputs of all parties, and returns a
-bit. -/
-structure Environment (P : ProtocolFamily m) (I : Finset (Fin m)) where
-  /-- Choose the inputs of all parties and a state. -/
-  choose : (n : ℕ) → (d : P.Desc) → ProbComp (InputChoice P n d)
+/-- Supported `(n, d)` pairs under a setup law `setup : ℕ → PMF P.Desc`: those public parameters
+`d` in the support `(setup n).support` of the `n`-th setup distribution. -/
+abbrev SupportedDesc (P : ProtocolFamily m) (setup : ℕ → PMF P.Desc) : Type :=
+  {p : ℕ × P.Desc // p.2 ∈ (setup p.1).support}
+
+/-- A two-stage environment against `P` under setup law `setup` when the parties in `I` are
+corrupted. Given the security parameter `n` and supported public parameters
+`d ∈ (setup n).support`, `choose` picks all parties' inputs and a state; `guess` sees the state,
+the views of the parties in `I` and the outputs of all parties, and returns a bit. Restricting
+`choose` to supported descriptors ensures that an unreachable off-support descriptor with an empty
+`InputChoice` fiber cannot vacate `Environment`. -/
+structure Environment (P : ProtocolFamily m) (setup : ℕ → PMF P.Desc) (I : Finset (Fin m)) where
+  /-- Choose the inputs of all parties and a state for supported public parameters. -/
+  choose : (n : ℕ) → (d : P.Desc) → d ∈ (setup n).support → ProbComp (InputChoice P n d)
   /-- Guess from the state, the views of the parties in `I` and the outputs of all parties. -/
   guess : (n : ℕ) → (d : P.Desc) → List Bool →
     ((i : I) → PartyView (P.In n d) (P.Coins n d) (P.sc n d) i) × ((i : Fin m) → P.Out n d i) →
@@ -223,22 +233,30 @@ variable (P : ProtocolFamily m)
 /-- The real game: draw public parameters `d` from the setup law, let `Z` choose the inputs, run
 the protocol in oracle world `W`, and give `Z` the views of the parties in `I` and all outputs. -/
 @[expose] noncomputable def realGame (W : WorldFamily P) (setup : ℕ → PMF P.Desc)
-    (I : Finset (Fin m)) (Z : Environment P I) (n : ℕ) : Game := do
-  let d ← setup n
-  let c ← ProbComp.eval (Z.choose n d)
-  let r ← (P.protocol n d).realJoint (W n d) I c.inputs
-  ProbComp.eval (Z.guess n d c.state r)
+    (I : Finset (Fin m)) (Z : Environment P setup I) (n : ℕ) : Game :=
+  (setup n).bind fun d =>
+    open scoped Classical in
+    if h : d ∈ (setup n).support then
+      (ProbComp.eval (Z.choose n d h)).bind fun c =>
+        ((P.protocol n d).realJoint (W n d) I c.inputs).bind fun r =>
+          ProbComp.eval (Z.guess n d c.state r)
+    else
+      PMF.pure false
 
 /-- The ideal game: draw public parameters `d` from the setup law, let `Z` choose the inputs,
 compute the outputs with the functionality `f`, let `S n d` produce the views of the parties in `I`
 from their inputs and outputs, and give `Z` these views and all outputs. -/
 @[expose] noncomputable def idealGame (f : FunctionalityFamily P) (setup : ℕ → PMF P.Desc)
-    (I : Finset (Fin m)) (S : SimulatorFamily P I) (Z : Environment P I) (n : ℕ) :
-    Game := do
-  let d ← setup n
-  let c ← ProbComp.eval (Z.choose n d)
-  let r ← ProbComp.eval (idealJoint (f n d) I (S n d) c.inputs)
-  ProbComp.eval (Z.guess n d c.state r)
+    (I : Finset (Fin m)) (S : SimulatorFamily P I) (Z : Environment P setup I) (n : ℕ) :
+    Game :=
+  (setup n).bind fun d =>
+    open scoped Classical in
+    if h : d ∈ (setup n).support then
+      (ProbComp.eval (Z.choose n d h)).bind fun c =>
+        (ProbComp.eval (idealJoint (f n d) I (S n d) c.inputs)).bind fun r =>
+          ProbComp.eval (Z.guess n d c.state r)
+    else
+      PMF.pure false
 
 end ProtocolFamily
 
@@ -376,17 +394,68 @@ enc_structure encSimInput (E : P.Encoding) : SimInput P I where
   outputs : (E.output.encCoalition secParam desc I)
     using (E.output.encCoalition secParam desc I).injective
 
+/-- Encoding of supported `(n, d)` pairs under `setup` via `encProd encUnary E.desc`. -/
+@[expose] noncomputable def encSupportedDesc (E : P.Encoding) (setup : ℕ → PMF P.Desc) :
+    SupportedDesc P setup ↪ List Bool :=
+  ⟨fun p => encProd encUnary E.desc p.val,
+    fun _ _ h => Subtype.ext ((encProd encUnary E.desc).injective h)⟩
+
+@[simp] theorem encSupportedDesc_apply (E : P.Encoding) (setup : ℕ → PMF P.Desc)
+    (p : SupportedDesc P setup) :
+    encSupportedDesc E setup p = encProd encUnary E.desc p.val := rfl
+
 end
 
+/-- Restricting a total uniform strict-PPT program on `ℕ × P.Desc` to `SupportedDesc P setup`
+preserves `IsPPTOn`. -/
+theorem isPPTOn_encSupportedDesc_of_total {E : P.Encoding} {setup : ℕ → PMF P.Desc}
+    {β : Type} {encOut : β ↪ List Bool} {f : ℕ × P.Desc → ProbComp β}
+    (hf : IsPPTOn (encProd encUnary E.desc) encOut f) :
+    IsPPTOn (encSupportedDesc E setup) encOut fun p => f p.val :=
+  hf.preprocess (ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl)
+
+/-- When every `(n, d)` lies in `(setup n).support`, a uniform strict-PPT program on
+`SupportedDesc P setup` lifts back to `ℕ × P.Desc`. -/
+theorem isPPTOn_total_of_encSupportedDesc {E : P.Encoding} {setup : ℕ → PMF P.Desc}
+    {β : Type} {encOut : β ↪ List Bool} (hsupp : ∀ n d, d ∈ (setup n).support)
+    {f : SupportedDesc P setup → ProbComp β}
+    (hf : IsPPTOn (encSupportedDesc E setup) encOut f) :
+    IsPPTOn (encProd encUnary E.desc) encOut fun p => f ⟨p, hsupp p.1 p.2⟩ :=
+  hf.preprocess (ComputableInPolyTime.of_enc_eq ComputableInPolyTime.id' fun _ => rfl)
+
+/-- Composing a PPT descriptor sampler `samp` with a PPT continuation defined only on supported
+`(n, d)` pairs is uniform strict PPT (with an arbitrary fallback off-support). -/
+theorem isPPTOn_bind_supportedDesc {E : P.Encoding} {β : Type} {encOut : β ↪ List Bool}
+    (samp : ℕ → ProbComp P.Desc) (hsamp : IsPPTOn encUnary E.desc samp)
+    (g : SupportedDesc P (fun n => ProbComp.eval (samp n)) → ProbComp β)
+    (hg : IsPPTOn (encSupportedDesc E (fun n => ProbComp.eval (samp n))) encOut g)
+    (fallback : ℕ → P.Desc → ProbComp β) :
+    IsPPTOn encUnary encOut fun n =>
+      samp n >>= fun d =>
+        open scoped Classical in
+        if hd : d ∈ (ProbComp.eval (samp n)).support then g ⟨(n, d), hd⟩ else fallback n d := by
+  obtain ⟨ext, hext, heq⟩ := (isPPTOn_iff_encoded.mp hg).exists_extension
+    ComputableInPolyTime.id' fun _ => rfl
+  have hcomp : IsPPTOn encUnary encBits fun n =>
+      samp n >>= fun d => ext (encProd encUnary E.desc (n, d)) :=
+    hsamp.bind_with (hext.preprocess ComputableInPolyTime.id'.encoding_comp)
+  refine isPPTOn_iff_encoded.mpr (hcomp.congr fun n => ?_)
+  simp only [ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
+  refine PMF.bind_congr_on_support (ProbComp.eval (samp n)) _ _ fun d hd => ?_
+  simp only [hd, ↓reduceDIte]
+  simpa only [encSupportedDesc_apply, ProbComp.eval_map] using heq ⟨(n, d), hd⟩
+
 /-- An environment is PPT for the encoding `E` when its choosing stage is computed by a uniform
-strict PPT machine that reads the unary security parameter and the public parameters and writes
-the table of the representations of the chosen inputs and the state, and its guessing stage by
-one that reads `encGuessInput E` and writes the output bit. -/
-structure Environment.IsPPT (E : P.Encoding) (Z : Environment P I) : Prop where
-  /-- The choosing stage is uniform strict PPT. -/
-  choose : IsPPTOn (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits)
-    fun (n, d) =>
-      (fun c => ((fun i => E.input.rep n d i (c.inputs i)), c.state)) <$> Z.choose n d
+strict PPT machine on supported `(n, d)` pairs that reads the unary security parameter and the
+public parameters and writes the table of the representations of the chosen inputs and the state,
+and its guessing stage by one that reads `encGuessInput E` and writes the output bit. -/
+structure Environment.IsPPT {setup : ℕ → PMF P.Desc} (E : P.Encoding)
+    (Z : Environment P setup I) : Prop where
+  /-- The choosing stage is uniform strict PPT on supported `(n, d)` pairs. -/
+  choose : IsPPTOn (encSupportedDesc E setup) (encProd (encDPi E.input.enc) encBits)
+    fun p =>
+      (fun c => ((fun i => E.input.rep p.val.1 p.val.2 i (c.inputs i)), c.state)) <$>
+        Z.choose p.val.1 p.val.2 p.property
   /-- The guessing stage is uniform strict PPT. -/
   guess : IsPPTOn (encGuessInput E) encBool
     fun y => Z.guess y.secParam y.desc y.state (y.views, y.outputs)
@@ -419,7 +488,7 @@ environment. -/
 theorem realGame_eq_idealGame {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {S : SimulatorFamily P I}
     (h : ∀ n d, PerfectSemiHonestPrivateFor (P.protocol n d) (W n d) (f n d) I (S n d))
-    (Z : Environment P I) (n : ℕ) :
+    (Z : Environment P setup I) (n : ℕ) :
     P.realGame W setup I Z n = P.idealGame f setup I S Z n := by
   simp only [realGame, idealGame, h _ _ _]
 
@@ -431,10 +500,12 @@ theorem advantage_idealGame_le {f : FunctionalityFamily P} {setup : ℕ → PMF 
     (h : ∀ d xI yI (k : ((i : I) → PartyView (P.In n d) (P.Coins n d) (P.sc n d) i) → Game),
       Game.advantage ((ProbComp.eval (S n d xI yI)).bind k)
         ((ProbComp.eval (S' n d xI yI)).bind k) ≤ ε)
-    (Z : Environment P I) :
+    (Z : Environment P setup I) :
     Game.advantage (P.idealGame f setup I S Z n) (P.idealGame f setup I S' Z n) ≤ ε := by
   simp only [idealGame, eval_idealJoint, pmf_norm]
-  peel_binds d x y
+  peel_binds d
+  simp only [d_mem, ↓reduceDIte]
+  peel_binds x y
   exact h d _ _ _
 
 /-- **Perfect privacy with PPT simulators gives security.** If at every `n` and `d` the ideal joint
@@ -459,14 +530,14 @@ bound encoded description size (control-state count, work-tape count, and retain
 Statistical and query-only bounds are unaffected. -/
 @[expose] def SemiHonestWithin {Resource : Type*} (P : ProtocolFamily m) (W : WorldFamily P)
     (f : FunctionalityFamily P) (setup : ℕ → PMF P.Desc) (I : Finset (Fin m)) (E : P.Encoding)
-    (Within : ℕ → Resource → Environment P I → Prop) (ε : ℕ → Resource → ℝ≥0) : Prop :=
+    (Within : ℕ → Resource → Environment P setup I → Prop) (ε : ℕ → Resource → ℝ≥0) : Prop :=
   ∃ S : SimulatorFamily P I, S.IsPPT E ∧
     Game.IndistinguishableWithin (P.realGame W setup I) (P.idealGame f setup I S) Within ε
 
 /-- Enlarging the concrete error bound preserves `SemiHonestWithin`. -/
 theorem SemiHonestWithin.mono {Resource : Type*} {P : ProtocolFamily m} {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
-    {Within : ℕ → Resource → Environment P I → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
+    {Within : ℕ → Resource → Environment P setup I → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
     (h : P.SemiHonestWithin W f setup I E Within ε₁) (hle : ∀ n r, ε₁ n r ≤ ε₂ n r) :
     P.SemiHonestWithin W f setup I E Within ε₂ :=
   let ⟨S, hS, hind⟩ := h
@@ -476,8 +547,8 @@ theorem SemiHonestWithin.mono {Resource : Type*} {P : ProtocolFamily m} {W : Wor
 theorem SemiHonestWithin.of_within {SourceResource TargetResource : Type*}
     {P : ProtocolFamily m} {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
-    {SourceWithin : ℕ → SourceResource → Environment P I → Prop}
-    {TargetWithin : ℕ → TargetResource → Environment P I → Prop}
+    {SourceWithin : ℕ → SourceResource → Environment P setup I → Prop}
+    {TargetWithin : ℕ → TargetResource → Environment P setup I → Prop}
     {ε : ℕ → SourceResource → ℝ≥0}
     (h : P.SemiHonestWithin W f setup I E SourceWithin ε)
     (mapRes : ℕ → TargetResource → SourceResource)
@@ -491,7 +562,7 @@ for any resource predicate `Within`. -/
 theorem SemiHonestWithin.of_perfect {Resource : Type*} {P : ProtocolFamily m} {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
     {S : SimulatorFamily P I} (hS : S.IsPPT E)
-    (Within : ℕ → Resource → Environment P I → Prop)
+    (Within : ℕ → Resource → Environment P setup I → Prop)
     (h : ∀ n d, PerfectSemiHonestPrivateFor (P.protocol n d) (W n d) (f n d) I (S n d)) :
     P.SemiHonestWithin W f setup I E Within (fun _ _ => 0) :=
   ⟨S, hS, fun n _ Z _ => by
@@ -501,7 +572,7 @@ theorem SemiHonestWithin.of_perfect {Resource : Type*} {P : ProtocolFamily m} {W
 theorem SemiHonestWithin.of_close_sim {Resource : Type*} {P : ProtocolFamily m} {W : WorldFamily P}
     {f : FunctionalityFamily P} {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
     {S S' : SimulatorFamily P I}
-    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {Within : ℕ → Resource → Environment P setup I → Prop} {ε : ℕ → Resource → ℝ≥0}
     {δ : ℕ → ℝ≥0}
     (h : Game.IndistinguishableWithin (P.realGame W setup I) (P.idealGame f setup I S) Within ε)
     (hS' : S'.IsPPT E)
@@ -520,7 +591,7 @@ instantiations of `Within` must enforce description-size bounds (#5285). -/
 theorem SemiHonestWithin.semiHonestSecure_of_schedule {Resource : Type*}
     {P : ProtocolFamily m} {W : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
-    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {Within : ℕ → Resource → Environment P setup I → Prop} {ε : ℕ → Resource → ℝ≥0}
     (PolyResource : (ℕ → Resource) → Prop)
     (h : P.SemiHonestWithin W f setup I E Within ε)
     (hsched : ∀ Z, Z.IsPPT E →

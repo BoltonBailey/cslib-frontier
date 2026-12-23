@@ -94,10 +94,9 @@ model (#6045) against static semi-honest garbler corruption (`I = {0}`), at ever
 arbitrary `{Within}` and parameter distribution `setup : ℕ → PMF (Yao.Params G)` whenever `G` is
 correct and uses `projectiveEncode`. -/
 theorem indistinguishableWithin_oneSidedYao_garbler {Fn : Type} {G : Scheme Fn}
-    {Resource : Type*}
-    {Within : ℕ → Resource → Environment (oneSidedFamily G) {0} → Prop}
-    (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
-    (setup : ℕ → PMF (Yao.Params G)) :
+    {Resource : Type*} (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
+    (setup : ℕ → PMF (Yao.Params G))
+    {Within : ℕ → Resource → Environment (oneSidedFamily G) setup {0} → Prop} :
     Game.IndistinguishableWithin
       (fun Z n => (oneSidedFamily G).realGame
         (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n)
@@ -119,10 +118,9 @@ theorem indistinguishableWithin_oneSidedYao_garbler {Fn : Type} {G : Scheme Fn}
 arbitrary `{Within}` and parameter distribution `setup : ℕ → PMF (Yao.Params G)` whenever `G` is
 correct and uses `projectiveEncode`. -/
 theorem indistinguishableWithin_yao_garbler {Fn : Type} {G : Scheme Fn}
-    {Resource : Type*}
-    {Within : ℕ → Resource → Environment (Yao.family G) {0} → Prop}
-    (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
-    (setup : ℕ → PMF (Yao.Params G)) :
+    {Resource : Type*} (hproj : G.encode = projectiveEncode) (hcorrect : G.Correct)
+    (setup : ℕ → PMF (Yao.Params G))
+    {Within : ℕ → Resource → Environment (Yao.family G) setup {0} → Prop} :
     Game.IndistinguishableWithin
       (fun Z n => (Yao.family G).realGame
         (fun _ c => batchOTWorld c.evaluatorLen (List Bool)) setup {0} Z n)
@@ -144,24 +142,30 @@ end GarblerZeroError
 section EvaluatorConcreteTransfers
 
 private theorem oneSidedEvaluatorToPrvSim_choose_mem_support {Fn : Type} {G : Scheme Fn}
-    {samp : ℕ → ProbComp (Yao.Params G)} {Z : Environment (oneSidedFamily G) {1}} {n : ℕ}
+    {samp : ℕ → ProbComp (Yao.Params G)}
+    {Z : Environment (oneSidedFamily G) (fun n => ProbComp.eval (samp n)) {1}} {n : ℕ}
     {query : Garbling.Query Fn} {state : ReductionState G}
     (hmem :
       (query, state) ∈ (ProbComp.eval ((oneSidedEvaluatorToPrvSim samp Z n).choose ())).support) :
     ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn := by
-  simp only [oneSidedEvaluatorToPrvSim, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨c, hc, ch, _, hpair⟩ := hmem
+  simp only [oneSidedEvaluatorToPrvSim, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+  obtain ⟨c, hc, hrest⟩ := hmem
+  simp only [hc, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrest
+  obtain ⟨ch, _, hpair⟩ := hrest
   exact ⟨c, hc, congrArg Garbling.Query.fn (Prod.mk.inj hpair).1⟩
 
 private theorem evaluatorToPrvSim_choose_mem_support {Fn : Type} {G : Scheme Fn}
-    {samp : ℕ → ProbComp (Yao.Params G)} {Z : Environment (Yao.family G) {1}} {n : ℕ}
+    {samp : ℕ → ProbComp (Yao.Params G)}
+    {Z : Environment (Yao.family G) (fun n => ProbComp.eval (samp n)) {1}} {n : ℕ}
     {query : Garbling.Query Fn} {state : ReductionState G}
     (hmem : (query, state) ∈ (ProbComp.eval ((evaluatorToPrvSim samp Z n).choose ())).support) :
     ∃ c ∈ (ProbComp.eval (samp n)).support, query.fn = c.fn := by
-  simp only [evaluatorToPrvSim, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨c, hc, ch, _, hpair⟩ := hmem
+  simp only [evaluatorToPrvSim, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
+  obtain ⟨c, hc, hrest⟩ := hmem
+  simp only [hc, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrest
+  obtain ⟨ch, _, hpair⟩ := hrest
   exact ⟨c, hc, congrArg Garbling.Query.fn (Prod.mk.inj hpair).1⟩
 
 private theorem pos_of_eight_mul_le_two_pow {n p : ℕ} (hp : 3 ≤ p) (hpow : 8 * p ≤ 2 ^ n) :
@@ -224,7 +228,8 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction
     {SrcRes TgtRes : Type*}
     {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
-      ℕ → TgtRes → Environment (oneSidedFamily (PointPermute.scheme family)) {1} → Prop}
+      ℕ → TgtRes → Environment (oneSidedFamily (PointPermute.scheme family))
+        (fun k => ProbComp.eval (samp k)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (hprf : ∀ n r A, WithinSrc n r A →
       PRF.advantage (PRF.label (PRF.atLevel family (n + 1)))
@@ -265,7 +270,8 @@ theorem indistinguishableWithin_yao_hybrid_pointPermute_of_reduction
     {SrcRes TgtRes : Type*}
     {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
-      ℕ → TgtRes → Environment (Yao.family (PointPermute.scheme family)) {1} → Prop}
+      ℕ → TgtRes → Environment (Yao.family (PointPermute.scheme family))
+        (fun k => ProbComp.eval (samp k)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (hprf : ∀ n r A, WithinSrc n r A →
       PRF.advantage (PRF.label (PRF.atLevel family (n + 1)))
@@ -348,7 +354,8 @@ theorem indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction
     {SrcRes TgtRes : Type*}
     {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
-      ℕ → TgtRes → Environment (oneSidedFamily (HalfGates.scheme hash)) {1} → Prop}
+      ℕ → TgtRes → Environment (oneSidedFamily (HalfGates.scheme hash))
+        (fun k => ProbComp.eval (samp k)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (hccr : ∀ n r A, WithinSrc n r A →
       (∀ k, CCR.IsTweakUnique ((CCR.codec k).adapt (A k []))) →
@@ -390,7 +397,8 @@ theorem indistinguishableWithin_yao_hybrid_halfGates_of_reduction
     {SrcRes TgtRes : Type*}
     {WithinSrc : ℕ → SrcRes → (ℕ → List Bool → FunctionOracleComp Unit Bool) → Prop}
     {WithinTgt :
-      ℕ → TgtRes → Environment (Yao.family (HalfGates.scheme hash)) {1} → Prop}
+      ℕ → TgtRes → Environment (Yao.family (HalfGates.scheme hash))
+        (fun k => ProbComp.eval (samp k)) {1} → Prop}
     {ε : ℕ → SrcRes → ℝ≥0}
     (hccr : ∀ n r A, WithinSrc n r A →
       (∀ k, CCR.IsTweakUnique ((CCR.codec k).adapt (A k []))) →
@@ -455,9 +463,10 @@ section SharpnessAndBreaks
 /-- Explicit deterministic distinguishing environment separating
 `PointPermute.scheme (fun _ _ => [])` from the canonical simulator
 `PointPermute.simWord (fun _ _ => [])` on `constZeroCircuit`, by testing `gateZeroRowsEqual`. -/
-@[expose] def rowCollisionEnv (family : List Bool → List Bool → List Bool) :
-    Environment (oneSidedFamily (PointPermute.scheme family)) {1} where
-  choose _ c := pure ⟨allFalseInput c, []⟩
+@[expose] def rowCollisionEnv (family : List Bool → List Bool → List Bool)
+    {setup : ℕ → PMF (Yao.Params (PointPermute.scheme family))} :
+    Environment (oneSidedFamily (PointPermute.scheme family)) setup {1} where
+  choose _ c _ := pure ⟨allFalseInput c, []⟩
   guess k _ _ views :=
     pure (gateZeroRowsEqual k ((views.fst ⟨1, Finset.mem_singleton_self 1⟩).received.fst rfl).fn)
 
@@ -528,7 +537,7 @@ theorem succProbability_realGame_rowCollisionEnv_eq_one (k : ℕ) :
         (rowCollisionEnv (fun _ _ => [])) k = PMF.pure true := by
     simp only [ProtocolFamily.realGame, Yao.realJoint_oneSided_evaluator, rowCollisionEnv,
       Yao.oneSidedEvaluatorView, Yao.garblerMessage, singletonView, constZeroParams, pmf_norm,
-      gateZeroRowsEqual_real, PMF.bind_const]
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, gateZeroRowsEqual_real, PMF.bind_const]
   rw [htrue, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
 
 private theorem labelBits_injective {k : ℕ} :
@@ -606,6 +615,7 @@ theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
   simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, rowCollisionEnv, allFalseInput,
     constZeroParams, length_circuitInput, Bool.false_eq_true, ↓reduceIte,
     oneSidedViewOfPrvView, oneSidedEvaluatorView, singletonView, Option.getD_some, pmf_norm,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte,
     PointPermute.eval_simWord, simulate, ProbComp.eval_uniform, gateZeroRowsEqual_viewWord]
   set τ := (ConventionalCircuit.toCircuit constZeroCircuit).topology
   let g0 : Fin (ConventionalCircuit.toCircuit constZeroCircuit).size :=
@@ -661,7 +671,8 @@ This is a single-simulator separation, not a universal `∀ S` break: `constZero
 constant `false`, so an alternative constant simulator achieves `0` advantage. -/
 theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource : Type*}
     {Within : ℕ → Resource →
-      Environment (oneSidedFamily (PointPermute.scheme (fun _ _ => []))) {1} → Prop}
+      Environment (oneSidedFamily (PointPermute.scheme (fun _ _ => [])))
+        (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1} → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hw : Within n r (rowCollisionEnv (fun _ _ => [])))
     (hlt : ε n r < 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹) :

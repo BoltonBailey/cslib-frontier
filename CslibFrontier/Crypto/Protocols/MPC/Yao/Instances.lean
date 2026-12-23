@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.PrvSim
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Privacy
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Steps for Yao's protocol in the ideal OT hybrid model over concrete garbling schemes
@@ -229,7 +230,8 @@ namespace Protocols.MPC.Yao
 at parameter `k`, circuit parameters `c`, and saved state `st`. -/
 @[expose] noncomputable def pointPermuteOneSidedTypedDistinguisher
     {prf : List Bool → List Bool → List Bool} (k : ℕ) (c : Params (PointPermute.scheme prf))
-    (st : List Bool) (Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1})
+    (st : List Bool) {setup : ℕ → PMF (Params (PointPermute.scheme prf))}
+    (Z : Environment (oneSidedFamily (PointPermute.scheme prf)) setup {1})
     (r : ((i : ({1} : Finset (Fin 2))) → PartyView (YaoIn c.garblerLen c.evaluatorLen)
         (YaoCoins (pointPermuteSplitCircuit c) (BitString (k + 1)))
         (yaoSchedule (pointPermuteSplitCircuit c) (BitString (k + 1))) i) ×
@@ -251,7 +253,8 @@ at parameter `k`, circuit parameters `c`, and saved state `st`. -/
 parameter `k`, circuit parameters `c`, and saved state `st`. -/
 @[expose] noncomputable def pointPermuteBothTypedDistinguisher
     {prf : List Bool → List Bool → List Bool} (k : ℕ) (c : Params (PointPermute.scheme prf))
-    (st : List Bool) (Z : Environment (Yao.family (PointPermute.scheme prf)) {1})
+    (st : List Bool) {setup : ℕ → PMF (Params (PointPermute.scheme prf))}
+    (Z : Environment (Yao.family (PointPermute.scheme prf)) setup {1})
     (r : ((i : ({1} : Finset (Fin 2))) → PartyView (YaoIn c.garblerLen c.evaluatorLen)
         (YaoCoins (pointPermuteSplitCircuit c) (BitString (k + 1)))
         (yaoBothSchedule (pointPermuteSplitCircuit c) (BitString (k + 1))) i) ×
@@ -385,30 +388,34 @@ distinguisher `MPC.yaoEvaluatorDistinguisher` across both `Garbling.realGame` (`
 theorem eval_prvSimExperiment_oneSidedEvaluatorToPrvSim_pointPermute
     (prf : List Bool → List Bool → List Bool)
     (samp : ℕ → ProbComp (Params (PointPermute.scheme prf)))
-    (Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1}) (k : ℕ) (b : Bool) :
+    (Z : Environment (oneSidedFamily (PointPermute.scheme prf))
+      (fun n => ProbComp.eval (samp n)) {1}) (k : ℕ) (b : Bool) :
     ProbComp.eval (prvSimExperiment (PointPermute.scheme prf) phiTopo k
         (PointPermute.simWord prf k) (oneSidedEvaluatorToPrvSim samp Z k) b) =
-      (ProbComp.eval (samp k)).bind fun c =>
-        (ProbComp.eval (Z.choose k c)).bind fun ch =>
-          if b then
-            realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
-              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
-              (yaoInput ch.inputs)
-              (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
-                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
-                  (yaoInput ch.inputs))
-                (pointPermuteOneSidedTypedDistinguisher k c ch.state Z))
-          else
-            simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
-              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
-              (yaoInput ch.inputs)
-              (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
-                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
-                  (yaoInput ch.inputs))
-                (pointPermuteOneSidedTypedDistinguisher k c ch.state Z)) := by
-  simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, length_circuitInput, ↓reduceIte,
-    Option.getD_some, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
+      (ProbComp.eval (samp k)).bind fun c => open scoped Classical in
+        if hc : c ∈ (ProbComp.eval (samp k)).support then
+          (ProbComp.eval (Z.choose k c hc)).bind fun ch =>
+            if b then
+              realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+                (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+                (yaoInput ch.inputs)
+                (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                  ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                    (yaoInput ch.inputs))
+                  (pointPermuteOneSidedTypedDistinguisher k c ch.state Z))
+            else
+              simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+                (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+                (yaoInput ch.inputs)
+                (yaoEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                  ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                    (yaoInput ch.inputs))
+                  (pointPermuteOneSidedTypedDistinguisher k c ch.state Z))
+        else PMF.pure false := by
+  simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, pmf_norm]
+  refine PMF.bind_congr_on_support (ProbComp.eval (samp k)) _ _ fun c hc => ?_
+  simp only [hc, ↓reduceDIte, length_circuitInput, ↓reduceIte, Option.getD_some, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun ch => ?_)
   simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
   have hbody := pointPermute_split_world_eq (prf := prf) k c ch.inputs
     (fun V => Z.guess k c ch.state
@@ -433,30 +440,34 @@ theorem eval_prvSimExperiment_oneSidedEvaluatorToPrvSim_pointPermute
 theorem eval_prvSimExperiment_evaluatorToPrvSim_pointPermute
     (prf : List Bool → List Bool → List Bool)
     (samp : ℕ → ProbComp (Params (PointPermute.scheme prf)))
-    (Z : Environment (Yao.family (PointPermute.scheme prf)) {1}) (k : ℕ) (b : Bool) :
+    (Z : Environment (Yao.family (PointPermute.scheme prf))
+      (fun n => ProbComp.eval (samp n)) {1}) (k : ℕ) (b : Bool) :
     ProbComp.eval (prvSimExperiment (PointPermute.scheme prf) phiTopo k
         (PointPermute.simWord prf k) (evaluatorToPrvSim samp Z k) b) =
-      (ProbComp.eval (samp k)).bind fun c =>
-        (ProbComp.eval (Z.choose k c)).bind fun ch =>
-          if b then
-            realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
-              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
-              (yaoInput ch.inputs)
-              (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
-                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
-                  (yaoInput ch.inputs))
-                (pointPermuteBothTypedDistinguisher k c ch.state Z))
-          else
-            simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
-              (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
-              (yaoInput ch.inputs)
-              (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
-                ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
-                  (yaoInput ch.inputs))
-                (pointPermuteBothTypedDistinguisher k c ch.state Z)) := by
-  simp only [prvSimExperiment, evaluatorToPrvSim, length_circuitInput, ↓reduceIte,
-    Option.getD_some, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun c => congrArg (PMF.bind _) (funext fun ch => ?_))
+      (ProbComp.eval (samp k)).bind fun c => open scoped Classical in
+        if hc : c ∈ (ProbComp.eval (samp k)).support then
+          (ProbComp.eval (Z.choose k c hc)).bind fun ch =>
+            if b then
+              realGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+                (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+                (yaoInput ch.inputs)
+                (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                  ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                    (yaoInput ch.inputs))
+                  (pointPermuteBothTypedDistinguisher k c ch.state Z))
+            else
+              simGame (pointPermuteSplitCircuit c) Circuits.fullInterpretation
+                (PRF.label (PRF.atLevel prf (k + 1))) (pointPermuteSplitTweak k c)
+                (yaoInput ch.inputs)
+                (yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit c) (ch.inputs 1)
+                  ((pointPermuteSplitCircuit c).eval Circuits.fullInterpretation
+                    (yaoInput ch.inputs))
+                  (pointPermuteBothTypedDistinguisher k c ch.state Z))
+        else PMF.pure false := by
+  simp only [prvSimExperiment, evaluatorToPrvSim, pmf_norm]
+  refine PMF.bind_congr_on_support (ProbComp.eval (samp k)) _ _ fun c hc => ?_
+  simp only [hc, ↓reduceDIte, length_circuitInput, ↓reduceIte, Option.getD_some, pmf_norm]
+  refine congrArg (PMF.bind _) (funext fun ch => ?_)
   simp only [BitString.ofList_ofFn (n := c.evaluatorLen) (ch.inputs 1)]
   have hbody := pointPermute_split_world_eq (prf := prf) k c ch.inputs
     (fun V => Z.guess k c ch.state
@@ -612,10 +623,6 @@ noncomputable def encPointPermuteYaoViewInput (prf : List Bool → List Bool →
     subst hV'
     rfl
 
-private def defaultPointPermuteParams (prf : List Bool → List Bool → List Bool) :
-    Params (PointPermute.scheme prf) :=
-  ⟨⟨⟨2, 1, 1, fun _ => 1, fun _ => 2, fun _ _ _ => false⟩, by decide⟩, 1, show 1 ≤ 2 by decide⟩
-
 private noncomputable def pointPermuteYaoViewToGuess (prf : List Bool → List Bool → List Bool)
     (x : PointPermuteYaoViewInput) :
     ℕ × ReductionState (PointPermute.scheme prf) × Option PrvView :=
@@ -623,16 +630,15 @@ private noncomputable def pointPermuteYaoViewToGuess (prf : List Bool → List B
     some (PointPermute.viewWord x.secParam (ConventionalCircuit.toCircuit x.fn).topology
       (castPointPermuteView (x.params prf) x.secParam x.view)))
 
-private theorem isPPTOn_pointPermuteYaoView_of_adv {prf : List Bool → List Bool → List Bool}
-    {A : ℕ → PrvSimAdversary ValidCircuit (ReductionState (PointPermute.scheme prf))}
-    (hA : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
-      (encSilentOption encPrvView) encBool
-      (encReductionState (G := PointPermute.scheme prf) encValidCircuit) A)
+private theorem isPPTOn_pointPermuteYaoView_of_guess {prf : List Bool → List Bool → List Bool}
+    {g : ℕ × ReductionState (PointPermute.scheme prf) × Option PrvView → ProbComp Bool}
+    (hg : IsPPTOn (encProd encUnary (encProd
+      (encReductionState (G := PointPermute.scheme prf) encValidCircuit)
+      (encSilentOption encPrvView))) encBool g)
     {f : PointPermuteYaoViewInput → ProbComp Bool}
-    (heq : ∀ x, let p := pointPermuteYaoViewToGuess prf x
-      ProbComp.eval (A p.1 |>.guess p.2.1 p.2.2) = ProbComp.eval (f x)) :
+    (heq : ∀ x, ProbComp.eval (g (pointPermuteYaoViewToGuess prf x)) = ProbComp.eval (f x)) :
     IsPPTOn (encPointPermuteYaoViewInput prf) encBool f :=
-  (hA.guess.preprocess (ComputableInPolyTime.of_eq (f := pointPermuteYaoViewToGuess prf)
+  (hg.preprocess (ComputableInPolyTime.of_eq (f := pointPermuteYaoViewToGuess prf)
     (encIn := encPointPermuteYaoViewInput prf) fun _ => rfl)).congr heq
 
 private theorem ofList_ofFn_evaluatorInput (prf : List Bool → List Bool → List Bool)
@@ -644,18 +650,17 @@ private theorem ofList_ofFn_evaluatorInput (prf : List Bool → List Bool → Li
 `PointPermute.scheme prf`, the typed one-sided Yao evaluator distinguisher induced by any PPT
 word-level environment `Z` is uniform strict PPT on `encPointPermuteYaoViewInput prf`. -/
 theorem isPPTOn_yaoEvaluatorDistinguisher {prf : List Bool → List Bool → List Bool}
-    {Z : Environment (oneSidedFamily (PointPermute.scheme prf)) {1}}
+    {setup : ℕ → PMF (Params (PointPermute.scheme prf))}
+    {Z : Environment (oneSidedFamily (PointPermute.scheme prf)) setup {1}}
     (hZ : Z.IsPPT (oneSidedEncoding (PointPermute.scheme prf) encValidCircuit)) :
     IsPPTOn (encPointPermuteYaoViewInput prf) encBool
       fun x => yaoEvaluatorDistinguisher (pointPermuteSplitCircuit (x.params prf)) x.evaluatorInput
         x.output (pointPermuteOneSidedTypedDistinguisher x.secParam (x.params prf) x.envState Z)
         x.view :=
-  isPPTOn_pointPermuteYaoView_of_adv
-    (isPPT_oneSidedEvaluatorToPrvSim (G := PointPermute.scheme prf) (encFn := encValidCircuit)
-      (samp := fun _ => pure (defaultPointPermuteParams prf))
-      circuitData_polyTime.fst' evalCirc_polyTime
-      (ComputableInPolyTime.const (defaultPointPermuteParams prf)).isPPTOn hZ) fun x => by
-    simp only [pointPermuteYaoViewToGuess, oneSidedEvaluatorToPrvSim, yaoEvaluatorDistinguisher,
+  isPPTOn_pointPermuteYaoView_of_guess
+    (isPPTOn_oneSidedEvaluatorToPrvSim_guess (G := PointPermute.scheme prf)
+      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ.guess) fun x => by
+    simp only [pointPermuteYaoViewToGuess, yaoEvaluatorDistinguisher,
       pointPermuteOneSidedTypedDistinguisher, singletonView, MPC.evaluatorView, yaoOutputs,
       Option.getD_some, ofList_ofFn_evaluatorInput, castPointPermuteView]
     exact congrArg ProbComp.eval (congrArg (Z.guess x.secParam (x.params prf) x.envState)
@@ -668,18 +673,17 @@ theorem isPPTOn_yaoEvaluatorDistinguisher {prf : List Bool → List Bool → Lis
 `PointPermute.scheme prf`, the typed two-output Yao evaluator distinguisher induced by any PPT
 word-level environment `Z` is uniform strict PPT on `encPointPermuteYaoViewInput prf`. -/
 theorem isPPTOn_yaoBothEvaluatorDistinguisher {prf : List Bool → List Bool → List Bool}
-    {Z : Environment (Yao.family (PointPermute.scheme prf)) {1}}
+    {setup : ℕ → PMF (Params (PointPermute.scheme prf))}
+    {Z : Environment (Yao.family (PointPermute.scheme prf)) setup {1}}
     (hZ : Z.IsPPT (Yao.encoding (PointPermute.scheme prf) encValidCircuit)) :
     IsPPTOn (encPointPermuteYaoViewInput prf) encBool
       fun x => yaoBothEvaluatorDistinguisher (pointPermuteSplitCircuit (x.params prf))
         x.evaluatorInput x.output
         (pointPermuteBothTypedDistinguisher x.secParam (x.params prf) x.envState Z) x.view :=
-  isPPTOn_pointPermuteYaoView_of_adv
-    (isPPT_evaluatorToPrvSim (G := PointPermute.scheme prf) (encFn := encValidCircuit)
-      (samp := fun _ => pure (defaultPointPermuteParams prf))
-      circuitData_polyTime.fst' evalCirc_polyTime
-      (ComputableInPolyTime.const (defaultPointPermuteParams prf)).isPPTOn hZ) fun x => by
-    simp only [pointPermuteYaoViewToGuess, evaluatorToPrvSim, yaoBothEvaluatorDistinguisher,
+  isPPTOn_pointPermuteYaoView_of_guess
+    (isPPTOn_evaluatorToPrvSim_guess (G := PointPermute.scheme prf)
+      (encFn := encValidCircuit) circuitData_polyTime.fst' hZ.guess) fun x => by
+    simp only [pointPermuteYaoViewToGuess, yaoBothEvaluatorDistinguisher,
       pointPermuteBothTypedDistinguisher, singletonView, evaluatorBothView,
       Schedule.Received.split_append, MPC.evaluatorView, Option.getD_some,
       ofList_ofFn_evaluatorInput, castPointPermuteView]

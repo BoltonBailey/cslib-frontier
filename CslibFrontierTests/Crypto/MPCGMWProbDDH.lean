@@ -10,10 +10,8 @@ module
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.MPC.GMW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDHBridge
-import CslibFrontier.Crypto.Protocols.MPC.GMW.ProbDDH
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Plain-Model Fair-Coin `PrimeOrderGroupFamily` DDH-GMW
@@ -500,7 +498,8 @@ example :
 /-- External-module uniform strict-PPT certificates for `ddhOTReduction`,
 `roundEnvToFixedDDHDistinguisher`, `fixedDDHOTRoundEnvProg`, and
 `fixedDDHOTHybridDistinguisher` (behind a dyadic draw) on `twoPartyAndCircuit`. -/
-example (F : PrimeOrderGroupFamily) (Z : Environment F.ddhOTProbFamily {1})
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (Z : Environment F.ddhOTProbFamily setup {1})
     (hZ : Z.IsPPT F.ddhOTEncoding) (E : F.DDHOTReceiverRoundEnv) (hE : E.IsPPT) : True := by
   have _ := F.isPPT_ddhOTReduction hZ
   have _ := isPPT_roundEnvToFixedDDHDistinguisher F hE

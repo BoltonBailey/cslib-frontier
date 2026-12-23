@@ -198,10 +198,11 @@ specialize `Yao.idealGame_evaluator_eq` and `Yao.realGame_evaluator_eq` from
 `CslibFrontier/Crypto/Protocols/MPC/Yao/Security.lean`. -/
 private noncomputable def fixedEvaluatorEnv (c : Params G) (x : (i : Fin 2) → Input c i)
     (D : ((i : ({1} : Finset (Fin 2))) → PartyView (Input c) Coins (schedule c) i) ×
-      ((i : Fin 2) → List Bool) → ProbComp Bool) : Environment (family G) {1} where
-  choose _ d :=
-    if h : d = c then pure ⟨h ▸ x, []⟩
-    else pure ⟨fun i => Fin.cases (fun _ => false) (fun _ _ => false) i, []⟩
+      ((i : Fin 2) → List Bool) → ProbComp Bool) :
+    Environment (family G) (fun _ => ProbComp.eval (pure c)) {1} where
+  choose _ d hd :=
+    have h : d = c := by simpa [ProbComp.eval_pure] using hd
+    pure ⟨h ▸ x, []⟩
   guess _ d _ r :=
     if h : d = c then D (h ▸ r) else pure false
 
@@ -213,7 +214,7 @@ is uniform strict PPT whenever `G` reads input lengths (`hinLen`) and evaluates 
 polynomial time. -/
 theorem isPPT_evaluatorDistinguisherToPrvSim {encFn : Fn ↪ List Bool}
     {c : ℕ → Params G} {x : (n : ℕ) → (i : Fin 2) → Input (c n) i} {st : ℕ → List Bool}
-    {Z : Environment (family G) {1}}
+    {setup : ℕ → PMF (Params G)} {Z : Environment (family G) setup {1}}
     (hinLen : Turing.MultiTapeTM.ComputableInPolyTime G.inLen encFn Turing.MultiTapeTM.encUnary)
     (hev : Turing.MultiTapeTM.ComputableInPolyTime (fun (f, x) => G.ev f x)
       (Turing.MultiTapeTM.encProd encFn Turing.MultiTapeTM.encBits) Turing.MultiTapeTM.encBits)
@@ -241,7 +242,7 @@ theorem isPPT_evaluatorDistinguisherToPrvSim {encFn : Fn ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime (fun n => G.ev (c n).fn (circuitInput (x n)))
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
   refine ⟨by realize_ppt [evaluatorDistinguisherToPrvSim], ?_⟩
-  have hguess := (isPPT_evaluatorToPrvSim hinLen hev hc.isPPTOn hZ).guess
+  have hguess := isPPTOn_evaluatorToPrvSim_guess hinLen hZ.guess
   have hprep : Turing.MultiTapeTM.ComputableInPolyTime
       (fun p : ℕ × Unit × Option PrvView =>
         (p.1, (⟨c p.1, st p.1, List.ofFn (x p.1 1), G.ev (c p.1).fn (circuitInput (x p.1))⟩ :
@@ -254,7 +255,7 @@ theorem isPPT_evaluatorDistinguisherToPrvSim {encFn : Fn ↪ List Bool}
           (Turing.MultiTapeTM.encSilentOption encPrvView))) := by
     polytime
   refine (hguess.preprocess hprep).congr fun ⟨n, _, V⟩ => ?_
-  simp only [evaluatorToPrvSim, evaluatorDistinguisherToPrvSim,
+  simp only [evaluatorDistinguisherToPrvSim,
     BitString.ofList_ofFn (n := (c n).evaluatorLen) (x n 1)]
 
 private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (c : Params G)
@@ -265,8 +266,8 @@ private theorem eval_prvSimExperiment_evaluatorDistinguisherToPrvSim (n : ℕ) (
       ProbComp.eval (prvSimExperiment G Φ n (S n)
         (evaluatorToPrvSim (fun _ => pure c) (fixedEvaluatorEnv c x D) n) b) := by
   simp only [prvSimExperiment, evaluatorToPrvSim, evaluatorDistinguisherToPrvSim, fixedEvaluatorEnv,
-    ↓reduceDIte, BitString.ofList_ofFn (n := c.evaluatorLen) (x 1), ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.pure_bind]
+    ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte,
+    BitString.ofList_ofFn (n := c.evaluatorLen) (x 1), ProbComp.eval_bind, PMF.pure_bind]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): original bookkeeping at a fixed instance, stated as an equality of games.
@@ -285,8 +286,8 @@ theorem eval_idealJoint_evaluatorSim_bind_eq_prvSimExperiment (n : ℕ) (c : Par
         (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) false) := by
   rw [eval_prvSimExperiment_evaluatorDistinguisherToPrvSim,
     ← idealGame_evaluator_eq (fun _ => pure c) (fixedEvaluatorEnv c x D) Φ S n]
-  simp only [ProtocolFamily.idealGame, family, fixedEvaluatorEnv, ↓reduceDIte, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.pure_bind]
+  simp only [ProtocolFamily.idealGame, family, fixedEvaluatorEnv, ProbComp.eval_pure,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ProbComp.eval_bind, PMF.pure_bind]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): original bookkeeping at a fixed instance, stated as an equality of games; the transfers
@@ -309,8 +310,8 @@ theorem realJoint_protocol_evaluator_bind_eq_prvSimExperiment
         (prvSimExperiment G Φ n (S n) (evaluatorDistinguisherToPrvSim c x D) true) := by
   rw [eval_prvSimExperiment_evaluatorDistinguisherToPrvSim,
     ← realGame_evaluator_eq hproj hcorrect hn (fun _ => pure c) (fixedEvaluatorEnv c x D) Φ S]
-  simp only [ProtocolFamily.realGame, family, fixedEvaluatorEnv, ↓reduceDIte, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.pure_bind]
+  simp only [ProtocolFamily.realGame, family, fixedEvaluatorEnv, ProbComp.eval_pure,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, PMF.pure_bind]
 
 /-- Step towards [LindellPinkas2009], Theorem 7 for a corrupted evaluator, not the cited result
 (#6045): the transfers are the ideal `batchOTWorld` and the statement is at a fixed instance.

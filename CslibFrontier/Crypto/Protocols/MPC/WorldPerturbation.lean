@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 
@@ -103,14 +102,16 @@ theorem semiHonestAdvantage_le_add_mul_of_oracleCloseTo {m : ℕ} {spec : MultiO
 `P.realGame` by at most `r * δ` in `Game.advantage` when every `(P.sc n d).oracleRounds ≤ r`. -/
 theorem ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo {m : ℕ}
     (P : ProtocolFamily m) (W₁ W₂ : WorldFamily P) (setup : ℕ → PMF P.Desc)
-    (I : Finset (Fin m)) (Z : Environment P I) (n r : ℕ)
+    (I : Finset (Fin m)) (Z : Environment P setup I) (n r : ℕ)
     (hr : ∀ d, (P.sc n d).oracleRounds ≤ r) {δ : ℝ≥0}
     (hW : ∀ d op q,
       CloseTo (ProbComp.eval (W₁ n d op q)) (ProbComp.eval (W₂ n d op q)) (δ : ℝ≥0∞)) :
     Game.advantage (P.realGame W₁ setup I Z n) (P.realGame W₂ setup I Z n) ≤
       (r : ℝ≥0) * δ := by
-  simp only [ProtocolFamily.realGame, Protocol.realJoint, PMF.monad_bind_eq_bind]
-  peel_binds d c
+  simp only [ProtocolFamily.realGame, Protocol.realJoint]
+  peel_binds d
+  simp only [d_mem, ↓reduceDIte]
+  peel_binds c
   have hct : CloseTo
       (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₁ n d) c.inputs))
       (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₂ n d) c.inputs))
@@ -130,7 +131,7 @@ world `W₂` within `δ n` per oracle query, adding `r n * δ n` when
 theorem ProtocolFamily.SemiHonestWithin.of_oracleCloseTo {m : ℕ} {Resource : Type*}
     {P : ProtocolFamily m} {W₁ W₂ : WorldFamily P} {f : FunctionalityFamily P}
     {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
-    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    {Within : ℕ → Resource → Environment P setup I → Prop} {ε : ℕ → Resource → ℝ≥0}
     (r : ℕ → ℕ) (hr : ∀ n d, (P.sc n d).oracleRounds ≤ r n) {δ : ℕ → ℝ≥0}
     (h : P.SemiHonestWithin W₁ f setup I E Within ε)
     (hW : ∀ n d op q,

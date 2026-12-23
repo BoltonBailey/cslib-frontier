@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -143,10 +144,11 @@ private noncomputable def seqBatchOTSubChoose (k : ℕ → ℕ)
     (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {sub : (n : ℕ) → (d : Desc) →
       Protocol 2 (spec₂ n d) (sc₂ n d) (OTIn (M n d)) (Coins₂ n d) (OTOut (M n d))}
-    {I : Finset (Fin 2)} (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
-    (n : ℕ) (d : Desc) :
+    {setup : ℕ → PMF Desc} {I : Finset (Fin 2)}
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
+    (n : ℕ) (d : Desc) (hd : d ∈ (setup n).support) :
     ProbComp (InputChoice (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) n d) := do
-  let ch ← Z.choose n d
+  let ch ← Z.choose n d hd
   let idx ← sampleDyadicIndex (k n)
   if hidx : idx < k n then
     let t : Fin (k n) := ⟨idx, hidx⟩
@@ -179,25 +181,32 @@ private theorem isPPTOn_seqBatchOTSubChoose (k : ℕ → ℕ)
     {sub : (n : ℕ) → (d : Desc) →
       Protocol 2 (spec₂ n d) (sc₂ n d) (OTIn (M n d)) (Coins₂ n d) (OTOut (M n d))}
     (coins₂ : PartyEncoding Desc 2 Coins₂)
-    (received₂ : PartyEncoding Desc 2 fun n d s => (sc₂ n d).Received s) {I : Finset (Fin 2)}
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
+    (received₂ : PartyEncoding Desc 2 fun n d s => (sc₂ n d).Received s)
+    {setup : ℕ → PMF Desc} {I : Finset (Fin 2)}
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
     (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z) :
-    IsPPTOn (encProd encUnary encDesc) (encProd (encDPi (otInEncoding mEnc).enc) encBits)
-      (fun x => (fun c => (fun i => (otInEncoding mEnc).rep x.1 x.2 i (c.inputs i), c.state)) <$>
-        seqBatchOTSubChoose k mEnc Z x.1 x.2) := by
-  let PC := (ℕ × Desc) × (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool)
-  let encPair := encProd encUnary encDesc
+    IsPPTOn (encSupportedDesc (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding setup)
+      (encProd (encDPi (otInEncoding mEnc).enc) encBits)
+      (fun x => (fun c =>
+        (fun i => (otInEncoding mEnc).rep x.val.1 x.val.2 i (c.inputs i), c.state)) <$>
+        seqBatchOTSubChoose k mEnc Z x.val.1 x.val.2 x.property) := by
+  let SD := SupportedDesc (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup
+  let PC := SD × (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool)
+  let encPair := encSupportedDesc (batchSubEncoding (sub := sub) k mEnc coins₂ received₂).toEncoding
+    setup
   let encCh := encProd (encDPi (batchQueryEncoding k mEnc).enc) encBits
   let encPC := encProd encPair encCh
   let qW (s : Fin 2) (pc : PC) := (batchQueryEncoding k mEnc).enc s (pc.2.1 s)
   let hZChoose : IsPPTOn encPair encCh (fun p => (fun c =>
-      (fun i => (batchQueryEncoding k mEnc).rep p.1 p.2 i (c.inputs i), c.state)) <$>
-      Z.choose p.1 p.2) := hZ.choose.congr_enc id (fun _ => rfl) (fun _ => rfl)
+      (fun i => (batchQueryEncoding k mEnc).rep p.val.1 p.val.2 i (c.inputs i), c.state)) <$>
+      Z.choose p.val.1 p.val.2 p.property) := hZ.choose
   let hWordsPC : ComputableInPolyTime (fun (p : PC) (s : Fin 2) => qW s p) encPC (encPi encBits) :=
     ((ComputableInPolyTime.fst (encDPi (batchQueryEncoding k mEnc).enc) encBits).comp
       (ComputableInPolyTime.snd encPair encCh)).of_enc_eq fun _ => rfl
   let hqW (s : Fin 2) : ComputableInPolyTime (qW s) encPC encBits :=
     (ComputableInPolyTime.pi_apply encBits s).comp hWordsPC
+  have _ : ComputableInPolyTime (fun p : SD => p.val) encPair (encProd encUnary encDesc) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   have _ := mEnc.default_polyTime
   have _ := (hqW 0).comp (ComputableInPolyTime.fst encPC encUnary)
   have _ := (hqW 1).comp (ComputableInPolyTime.fst encPC encUnary)
@@ -207,8 +216,8 @@ private theorem isPPTOn_seqBatchOTSubChoose (k : ℕ → ℕ)
       (encProd encBits encBits
         (if decide (idx < (qW 1 pc).length) = true then
           ((Decoder.bits.pair Decoder.bits).list.decode (qW 0 pc)).getD idx ([], [])
-        else (mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)),
-          mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)))))
+        else (mEnc.enc (mEnc.rep pc.1.val.1 pc.1.val.2 (mEnc.default pc.1.val.1 pc.1.val.2)),
+          mEnc.enc (mEnc.rep pc.1.val.1 pc.1.val.2 (mEnc.default pc.1.val.1 pc.1.val.2)))))
       fun _ => encBool (if decide (idx < (qW 1 pc).length) = true then
         (qW 1 pc).getD idx false else false)
   let stepSaved (pc : PC) (idx : ℕ) : List Bool :=
@@ -230,10 +239,10 @@ private theorem isPPTOn_seqBatchOTSubChoose (k : ℕ → ℕ)
   dsimp only [stepDyadic, stepVec, stepSaved, qW]
   simp only [seqBatchOTSubChoose, pmf_norm, Functor.map_map, bind_map_left]
   refine congrArg _ (funext fun ch => ?_)
-  have hdec := decode_batchQueryWords_pair k mEnc x.1 x.2 ch
+  have hdec := decode_batchQueryWords_pair k mEnc x.val.1 x.val.2 ch
   simp only [hdec.2, List.length_ofFn]
   refine congrArg _ (funext fun idx => ?_)
-  by_cases hidx : idx < k x.1 <;>
+  by_cases hidx : idx < k x.val.1 <;>
     simp only [hidx, ↓reduceDIte, ↓reduceIte, decide_true, decide_false, Bool.false_eq_true,
       pmf_norm, defaultOTIn, Turing.MultiTapeTM.encProd_apply, encDPi_apply,
       Turing.MultiTapeTM.encBits_apply]
@@ -469,9 +478,10 @@ noncomputable def seqBatchOTSubEnv {Desc : Type} {encDesc : Desc ↪ List Bool} 
     (received₂ : PartyEncoding Desc 2 fun n d s => (sc₂ n d).Received s) (I : Finset (Fin 2))
     (S₂ : Option (SimulatorFamily (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I))
     (hSubReal : SeqBatchOTSubRealPPT encDesc mEnc sub W₂ coins₂ received₂)
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
+    {setup : ℕ → PMF Desc}
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
     (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z) :
-    Environment (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I where
+    Environment (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) setup I where
   choose := seqBatchOTSubChoose k mEnc Z
   guess := seqBatchOTSubGuess mEnc coins₂ received₂ S₂
     (pptWordExt (IsPPTOn.map hSubReal ComputableInPolyTime.id'.encoding_comp)) (pptBoolExt hZ.guess)
@@ -488,7 +498,8 @@ theorem isPPT_seqBatchOTSubEnv {Desc : Type} {encDesc : Desc ↪ List Bool}
     (received₂ : PartyEncoding Desc 2 fun n d s => (sc₂ n d).Received s) (I : Finset (Fin 2))
     (S₂ : Option (SimulatorFamily (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I))
     (hSubReal : SeqBatchOTSubRealPPT encDesc mEnc sub W₂ coins₂ received₂)
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
+    {setup : ℕ → PMF Desc}
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
     (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z) :
     Environment.IsPPT (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding
       (seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I S₂ hSubReal Z hZ) :=
@@ -833,7 +844,8 @@ private theorem eval_seqBatchOTSubEnv_choose_bind_eq (k : ℕ → ℕ)
     (S : SimulatorFamily (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I)
     (hS : S.IsPPT (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding)
     (hSubReal : SeqBatchOTSubRealPPT encDesc mEnc sub W₂ coins₂ received₂)
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
+    {setup : ℕ → PMF Desc}
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
     (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z)
     (n : ℕ) (d : Desc) (ch : InputChoice (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) n d)
     (κ : (J : Finset (Fin 2)) → ((s : Fin 2) → OTIn (M n d) s) →
@@ -935,53 +947,77 @@ theorem eval_seqBatchOTSubEnv_eq {Desc : Type} {encDesc : Desc ↪ List Bool}
     (S : SimulatorFamily (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I)
     (hS : S.IsPPT (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding)
     (hSubReal : SeqBatchOTSubRealPPT encDesc mEnc sub W₂ coins₂ received₂)
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
-    (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z)
-    (setup : ℕ → PMF Desc) (n : ℕ)
+    (setup : ℕ → PMF Desc)
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
+    (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z) (n : ℕ)
     (κ : (d : Desc) → (J : Finset (Fin 2)) → ((s : Fin 2) → OTIn (M n d) s) →
       PMF (((s : J) → PartyView (OTIn (M n d)) (Coins₂ n d) (sc₂ n d) s.val) ×
         ((s : Fin 2) → OTOut (M n d) s))) :
-    ((setup n).bind fun d =>
-        (ProbComp.eval ((seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S)
-            hSubReal Z hZ).choose n d)).bind fun ch =>
-          (κ d I ch.inputs).bind fun r =>
-            ProbComp.eval ((seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S)
-                hSubReal Z hZ).guess n d ch.state r)) =
+    ((setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval ((seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S)
+              hSubReal Z hZ).choose n d hd)).bind fun ch =>
+            (κ d I ch.inputs).bind fun r =>
+              ProbComp.eval ((seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S)
+                  hSubReal Z hZ).guess n d ch.state r)
+        else PMF.pure false) =
       (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind fun idx =>
         if idx.val < k n then
-          (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-            (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
-                (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
-                I ch.inputs (Z.guess n d ch.state) idx.val).bind
-              (Composition.roundGame fun _ J q => κ d J q)
+          (setup n).bind fun d => open scoped Classical in
+            if hd : d ∈ (setup n).support then
+              (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+                (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
+                    (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
+                    I ch.inputs (Z.guess n d ch.state) idx.val).bind
+                  (Composition.roundGame fun _ J q => κ d J q)
+            else PMF.pure false
         else PMF.pure false := by
   calc
-    _ = (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
+    _ = (setup n).bind fun d =>
+        (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind fun idx =>
+          if idx.val < k n then
+            open scoped Classical in
+            if hd : d ∈ (setup n).support then
+              (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+                (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
+                    (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
+                    I ch.inputs (Z.guess n d ch.state) idx.val).bind
+                  (Composition.roundGame fun _ J q => κ d J q)
+            else PMF.pure false
+          else PMF.pure false := by
+      refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hd, ↓reduceDIte, seqBatchOTSubEnv, seqBatchOTSubChoose, ProbComp.eval_bind,
+        PMF.bind_bind]
+      trans (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
         (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind fun idx =>
           if idx.val < k n then
             (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
                 (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
                 I ch.inputs (Z.guess n d ch.state) idx.val).bind
               (Composition.roundGame fun _ J q => κ d J q)
-          else PMF.pure false := by
-      refine congrArg (setup n).bind (funext fun d => ?_)
-      dsimp only [seqBatchOTSubEnv, seqBatchOTSubChoose]
-      simp only [ProbComp.eval_bind, PMF.bind_bind]
-      refine congrArg (ProbComp.eval (Z.choose n d)).bind (funext fun ch => ?_)
-      rw [← eval_seqBatchOTSubEnv_choose_bind_eq k mEnc sub W₂ coins₂ received₂ I S hS hSubReal
-        Z hZ n d ch (κ d)]
-      refine congrArg (ProbComp.eval (sampleDyadicIndex (k n))).bind (funext fun idx => ?_)
-      by_cases hidx : idx < k n <;>
-        simp only [hidx, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_bind] <;> rfl
+          else PMF.pure false
+      · refine congrArg (ProbComp.eval (Z.choose n d hd)).bind (funext fun ch => ?_)
+        rw [← eval_seqBatchOTSubEnv_choose_bind_eq k mEnc sub W₂ coins₂ received₂ I S hS hSubReal
+          Z hZ n d ch (κ d)]
+        refine congrArg (ProbComp.eval (sampleDyadicIndex (k n))).bind (funext fun idx => ?_)
+        by_cases hidx : idx < k n <;>
+          simp only [hidx, ↓reduceDIte, ProbComp.eval_pure, PMF.pure_bind] <;> rfl
+      · rw [PMF.bind_comm]
+        refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind (funext fun idx => ?_)
+        by_cases hidx : idx.val < k n <;> simp only [hidx, ↓reduceIte, PMF.bind_const]
     _ = _ := by
-      rw [congrArg (setup n).bind (funext fun d => PMF.bind_comm _ _ _), PMF.bind_comm]
+      rw [PMF.bind_comm]
       refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind (funext fun idx => ?_)
       by_cases hidx : idx.val < k n <;> simp only [hidx, ↓reduceIte, PMF.bind_const]
+
+section SeqBatchOTSecurity
+
+variable {Desc : Type} {encDesc : Desc ↪ List Bool}
 
 /-- Concrete advantage bound comparing sequential `seqBatchOT` with `seqBatchOTSubEnv`:
 the security advantage of `seqBatchOTComposedFamily` against `Z` is at most `dyadicSize (k n)`
 times the advantage of `seqBatchOTSingleFamily` against `seqBatchOTSubEnv`. -/
-theorem advantage_seqBatchOT_le_mul {Desc : Type} {encDesc : Desc ↪ List Bool}
+theorem advantage_seqBatchOT_le_mul
     (k : ℕ → ℕ) {M : ℕ → Desc → Type} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {spec₂ : ℕ → Desc → MultiOracleSpec} {sc₂ : (n : ℕ) → (d : Desc) → Schedule 2 (spec₂ n d)}
     {Coins₂ : (n : ℕ) → (d : Desc) → Fin 2 → Type}
@@ -993,7 +1029,7 @@ theorem advantage_seqBatchOT_le_mul {Desc : Type} {encDesc : Desc ↪ List Bool}
     (I : Finset (Fin 2)) (S : SimulatorFamily (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I)
     (hS : S.IsPPT (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding)
     (hSubReal : SeqBatchOTSubRealPPT encDesc mEnc sub W₂ coins₂ received₂)
-    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) I)
+    (Z : Environment (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub) setup I)
     (hZ : Environment.IsPPT (batchSubEncoding k mEnc coins₂ received₂).toEncoding Z) (n : ℕ) :
     Game.advantage ((seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub).realGame W₂ setup I Z n)
         ((seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub).idealGame
@@ -1005,17 +1041,22 @@ theorem advantage_seqBatchOT_le_mul {Desc : Type} {encDesc : Desc ↪ List Bool}
         ((seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub).idealGame
           (fun n d => otFunctionality (M n d)) setup I S
           (seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S) hSubReal Z hZ) n) := by
-  let games (j : ℕ) : Game := (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-    (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
-        (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
-        I ch.inputs (Z.guess n d ch.state) j).bind
-      (Composition.roundGame fun _ J q => ProbComp.eval
-        (idealJoint (otWorld (M n d) ()) J (liftSingleOTSim mEnc sub W₂ S J n d) q))
+  let games (j : ℕ) : Game := (setup n).bind fun d => open scoped Classical in
+    if hd : d ∈ (setup n).support then
+      (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+        (composeRoundEnv (seqBatchOT (k n) (M n d)) (otWorld (M n d)) (W₂ n d)
+            (fun _ => sub n d) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
+            I ch.inputs (Z.guess n d ch.state) j).bind
+          (Composition.roundGame fun _ J q => ProbComp.eval
+            (idealJoint (otWorld (M n d) ()) J (liftSingleOTSim mEnc sub W₂ S J n d) q))
+    else PMF.pure false
   have h0 : games 0 = (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub).idealGame
       (fun n d => batchOTFunctionality (k n) (M n d)) setup I
       (seqBatchOTComposedSimFamily k mEnc sub W₂ S) Z n := by
     dsimp only [games, ProtocolFamily.idealGame, seqBatchOTComposedSimFamily]
-    refine congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))
+    refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+    simp only [hd, ↓reduceDIte]
+    refine congrArg _ (funext fun ch => ?_)
     rw [composeRoundEnv_zero_bind_roundGame,
       ← (perfectSemiHonestPrivate_seqBatchOT (k n) (M n d)) I ch.inputs, ← ProbComp.eval_bind]
     exact ((eval_idealJoint_composeSim_bind (seqBatchOT (k n) (M n d))
@@ -1025,9 +1066,11 @@ theorem advantage_seqBatchOT_le_mul {Desc : Type} {encDesc : Desc ↪ List Bool}
   have hkGame : games (k n) =
       (seqBatchOTComposedFamily k M spec₂ sc₂ Coins₂ sub).realGame W₂ setup I Z n := by
     dsimp only [games, ProtocolFamily.realGame, seqBatchOTComposedFamily]
-    exact congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch =>
+    refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+    simp only [hd, ↓reduceDIte]
+    exact congrArg _ (funext fun ch =>
       composeRoundEnv_bind_roundGame_of_oracleRounds_le _ _ _ _ _ _ _ _ _
-        (oracleRounds_seqBatchOTSchedule (k n) (M n d)).le))
+        (oracleRounds_seqBatchOTSchedule (k n) (M n d)).le)
   have havg := Game.advantage_hybrid_average games (k n) (dyadicSize (k n)) (lt_dyadicSize (k n)).le
   rw [h0, hkGame] at havg
   have hL : ((PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind fun idx =>
@@ -1035,27 +1078,30 @@ theorem advantage_seqBatchOT_le_mul {Desc : Type} {encDesc : Desc ↪ List Bool}
       (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub).idealGame
         (fun n d => otFunctionality (M n d)) setup I S
         (seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S) hSubReal Z hZ) n := by
-    rw [← eval_seqBatchOTSubEnv_eq k mEnc sub W₂ coins₂ received₂ I S hS hSubReal Z hZ setup n
+    rw [← eval_seqBatchOTSubEnv_eq k mEnc sub W₂ coins₂ received₂ I S hS hSubReal setup Z hZ n
       (fun d J q => ProbComp.eval (idealJoint (otWorld (M n d) ()) J
         (liftSingleOTSim mEnc sub W₂ S J n d) q))]
-    refine congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))
+    refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+    simp only [hd, ↓reduceDIte]
+    refine congrArg _ (funext fun ch => ?_)
     rw [show ProbComp.eval (idealJoint (otWorld (M n d) ()) I
         (liftSingleOTSim mEnc sub W₂ S I n d) ch.inputs) =
       ProbComp.eval (idealJoint (otFunctionality (M n d)) I (S n d) ch.inputs) from by
       simp only [idealJoint, otWorld, ProbComp.eval_bind, ProbComp.eval_pure]
       exact congrArg (PMF.bind _) (funext fun _ =>
         eval_liftSingleOTSim_refl mEnc sub W₂ S n d rfl _ _ _)]
-    rfl
   have hR : ((PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind fun idx =>
         if idx.val < k n then games (idx.val + 1) else PMF.pure false) =
       (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub).realGame W₂ setup I
         (seqBatchOTSubEnv k mEnc sub W₂ coins₂ received₂ I (some S) hSubReal Z hZ) n := by
     refine Eq.trans ?_ (eval_seqBatchOTSubEnv_eq k mEnc sub W₂ coins₂ received₂ I S hS hSubReal
-      Z hZ setup n (fun d J q => (sub n d).realJoint (W₂ n d) J q)).symm
+      setup Z hZ n (fun d J q => (sub n d).realJoint (W₂ n d) J q)).symm
     refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize (k n)))).bind (funext fun idx => ?_)
     split_ifs with hlt
-    · exact congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch =>
-        composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ idx.val))
+    · refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hd, ↓reduceDIte]
+      exact congrArg _ (funext fun ch =>
+        composeRoundEnv_succ_bind_roundGame _ _ _ _ _ _ _ _ idx.val)
     · rfl
   rw [hL, hR, Game.advantage_comm] at havg
   rw [havg, Game.advantage_comm]
@@ -1066,7 +1112,7 @@ theorem): under stand-alone static-coalition semi-honest security against unifor
 two-stage environments with `SubViewWords` view encodings, `d`-independent
 `PolynomiallyBounded k` (padded via `dyadicSize (k n)`), and joint single-OT real execution PPT
 `hSubReal`, `seqBatchOTComposedFamily` realizes `batchOTFunctionality` in `W₂`. -/
-theorem ProtocolFamily.SemiHonestSecure.seqBatchOT {Desc : Type} {encDesc : Desc ↪ List Bool}
+theorem ProtocolFamily.SemiHonestSecure.seqBatchOT
     (k : ℕ → ℕ) (hk : PolynomiallyBounded k)
     {M : ℕ → Desc → Type} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {spec₂ : ℕ → Desc → MultiOracleSpec} {sc₂ : (n : ℕ) → (d : Desc) → Schedule 2 (spec₂ n d)}
@@ -1091,6 +1137,8 @@ theorem ProtocolFamily.SemiHonestSecure.seqBatchOT {Desc : Type} {encDesc : Desc
   have hDyadic := dyadicSize_polynomiallyBounded.comp hk
   negligible using fun n =>
     advantage_seqBatchOT_le_mul k mEnc sub W₂ coins₂ received₂ setup I S hS hSubReal Z hZ n
+
+end SeqBatchOTSecurity
 
 end SeqBatchOTSubEnv
 
@@ -1356,9 +1404,9 @@ noncomputable def composeSeqBatchOTRoundEnvToSubEnv {m : ℕ} (S : SeqBatchOTSys
       (fun c => (E.coins₁.enc i) ((E.coins₁.rep p.1 p.2 i) c)) <$>
         (S.outer p.1 p.2).sampleCoins i)
     (hSubReal : SeqBatchOTSubRealPPT E.desc E.msg S.sub W₂ E.coins₂ E.received₂)
-    (Z : Environment S.composedFamily I) (hZ : Environment.IsPPT E.composedEncoding Z)
-    (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
-    Environment S.singleOTFamily (S.sc₁.nthSubCoalition I j hj) :=
+    {setup : ℕ → PMF S.Desc} (Z : Environment S.composedFamily setup I)
+    (hZ : Environment.IsPPT E.composedEncoding Z) (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
+    Environment S.singleOTFamily setup (S.sc₁.nthSubCoalition I j hj) :=
   let hComp := E.componentsPPT W₂ hOuterCoins hSubReal
   let S₁₂ (_ : Unit) J := (S₂ J).map (seqBatchOTComposedSimFamily S.k E.msg S.sub W₂)
   seqBatchOTSubEnv S.k E.msg S.sub W₂ E.coins₂ E.received₂
@@ -1376,8 +1424,8 @@ theorem isPPT_composeSeqBatchOTRoundEnvToSubEnv {m : ℕ} (S : SeqBatchOTSystem 
       (fun c => (E.coins₁.enc i) ((E.coins₁.rep p.1 p.2 i) c)) <$>
         (S.outer p.1 p.2).sampleCoins i)
     (hSubReal : SeqBatchOTSubRealPPT E.desc E.msg S.sub W₂ E.coins₂ E.received₂)
-    (Z : Environment S.composedFamily I) (hZ : Environment.IsPPT E.composedEncoding Z)
-    (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
+    {setup : ℕ → PMF S.Desc} (Z : Environment S.composedFamily setup I)
+    (hZ : Environment.IsPPT E.composedEncoding Z) (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
     Environment.IsPPT E.singleOTEncoding
       (S.composeSeqBatchOTRoundEnvToSubEnv E W₂ S₂ I hOuterCoins hSubReal Z hZ j hj) :=
   let hComp := E.componentsPPT W₂ hOuterCoins hSubReal
@@ -1400,23 +1448,28 @@ theorem eval_composeSeqBatchOTRoundEnvToSubEnv_eq {m : ℕ} (S : SeqBatchOTSyste
       (fun c => (E.coins₁.enc i) ((E.coins₁.rep p.1 p.2 i) c)) <$>
         (S.outer p.1 p.2).sampleCoins i)
     (hSubReal : SeqBatchOTSubRealPPT E.desc E.msg S.sub W₂ E.coins₂ E.received₂)
-    (Z : Environment S.composedFamily I) (hZ : Environment.IsPPT E.composedEncoding Z)
-    (j : ℕ) (hj : j < S.sc₁.oracleRounds) (setup : ℕ → PMF S.Desc) (n : ℕ)
+    (setup : ℕ → PMF S.Desc) (Z : Environment S.composedFamily setup I)
+    (hZ : Environment.IsPPT E.composedEncoding Z) (j : ℕ) (hj : j < S.sc₁.oracleRounds) (n : ℕ)
     (κ : (d : S.Desc) → (J : Finset (Fin 2)) → ((s : Fin 2) → OTIn (S.M n d) s) →
       PMF (((s : J) → PartyView (OTIn (S.M n d)) (S.Coins₂ n d) (S.sc₂ n d) s.val) ×
         ((s : Fin 2) → OTOut (S.M n d) s))) :
-    ((setup n).bind fun d =>
-        (ProbComp.eval ((S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I
-            hOuterCoins hSubReal Z hZ j hj).choose n d)).bind fun ch =>
-          (κ d (S.sc₁.nthSubCoalition I j hj) ch.inputs).bind fun r =>
-            ProbComp.eval ((S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I
-                hOuterCoins hSubReal Z hZ j hj).guess n d ch.state r)) =
+    ((setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval ((S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I
+              hOuterCoins hSubReal Z hZ j hj).choose n d hd)).bind fun ch =>
+            (κ d (S.sc₁.nthSubCoalition I j hj) ch.inputs).bind fun r =>
+              ProbComp.eval ((S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I
+                  hOuterCoins hSubReal Z hZ j hj).guess n d ch.state r)
+        else PMF.pure false) =
       (PMF.uniformOfFintype (Fin (dyadicSize (S.k n)))).bind fun idx =>
         if idx.val < S.k n then
-          (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-            (composeSeqBatchOTRoundEnv (S.k n) (S.M n d) (S.outer n d) (W₂ n d) (S.sub n d)
-                (fun J => S₂ J n d) I ch.inputs (Z.guess n d ch.state) j idx.val).bind
-              (Composition.roundGame fun _ J q => κ d J q)
+          (setup n).bind fun d => open scoped Classical in
+            if hd : d ∈ (setup n).support then
+              (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+                (composeSeqBatchOTRoundEnv (S.k n) (S.M n d) (S.outer n d) (W₂ n d) (S.sub n d)
+                    (fun J => S₂ J n d) I ch.inputs (Z.guess n d ch.state) j idx.val).bind
+                  (Composition.roundGame fun _ J q => κ d J q)
+            else PMF.pure false
         else PMF.pure false := by
   let hComp := E.componentsPPT W₂ hOuterCoins hSubReal
   let S₁₂ (_ : Unit) J := seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J)
@@ -1432,7 +1485,7 @@ theorem eval_composeSeqBatchOTRoundEnvToSubEnv_eq {m : ℕ} (S : SeqBatchOTSyste
         hSubReal Zj hZj from rfl,
     eval_seqBatchOTSubEnv_eq S.k E.msg S.sub W₂ E.coins₂ E.received₂
       (S.sc₁.nthSubCoalition I j hj) (S₂ (S.sc₁.nthSubCoalition I j hj)) (hS₂ j hj) hSubReal
-      Zj hZj setup n κ]
+      setup Zj hZj n κ]
   refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize (S.k n)))).bind (funext fun idx => ?_)
   split_ifs with hlt
   · let κOuter (d : S.Desc) (_ : Unit) (J : Finset (Fin 2))
@@ -1451,13 +1504,18 @@ theorem eval_composeSeqBatchOTRoundEnvToSubEnv_eq {m : ℕ} (S : SeqBatchOTSyste
           (κOuter d () K q').bind fun r => ProbComp.eval (D' r) := by
       simp only [composeRoundEnv, seqBatchOT, κOuter, ProbComp.eval_pi_pure, pmf_norm,
         CompositionSystem.Detail.roundEnv_bind_roundGame_eq_hybridKernelRunAt]
-    refine (congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))).trans
+    refine Eq.trans ?_
       ((S.toCompositionSystem.eval_composeRoundEnvToSubEnv_eq E.toCompositionEncoding W₂
-        (fun _ => S.idealBatchFunc) S₁₂ I hS₁₂ hComp Z hZ j hj setup n κOuter).trans ?_)
-    · rw [← hWrap d _ ch.inputs _, composeRoundEnv, composeRoundEnv, PMF.bind_bind, PMF.bind_bind]
+        (fun _ => S.idealBatchFunc) S₁₂ I hS₁₂ hComp setup Z hZ j hj n κOuter).trans ?_)
+    · refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hd, ↓reduceDIte]
+      refine congrArg _ (funext fun ch => ?_)
+      rw [← hWrap d _ ch.inputs _, composeRoundEnv, composeRoundEnv, PMF.bind_bind, PMF.bind_bind]
       exact congrArg (PMF.bind _) (funext fun _ =>
         eval_roundEnv_seqOTSteps_lift_eq E.msg S.sub W₂ S₂ _ _ _ _ _ _ _ _ _ _)
-    · refine congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))
+    · refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+      simp only [hd, ↓reduceDIte]
+      refine congrArg _ (funext fun ch => ?_)
       dsimp only [composeSeqBatchOTRoundEnv]
       rw [Composition.bind_elim_bind_roundGame,
         show S.toCompositionSystem.idealWorld (fun _ => S.idealBatchFunc) n d =
@@ -1489,7 +1547,8 @@ theorem advantage_compose_seqBatchOT_le_add_sum_subEnv {m : ℕ} (S : SeqBatchOT
     (S₂ : (J : Finset (Fin 2)) → SimulatorFamily S.singleOTFamily J)
     (hS₂ : ∀ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
       (S₂ (S.sc₁.nthSubCoalition I j hj)).IsPPT E.singleOTEncoding)
-    (Z : Environment S.composedFamily I) (hZ : Environment.IsPPT E.composedEncoding Z) (n : ℕ) :
+    (Z : Environment S.composedFamily setup I) (hZ : Environment.IsPPT E.composedEncoding Z)
+    (n : ℕ) :
     Game.advantage (S.composedFamily.realGame W₂ setup I Z n)
         (S.composedFamily.idealGame f setup I (S.toCompositionSystem.composeSimFamily I S₁
           (fun _ J => seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J))) Z n) ≤

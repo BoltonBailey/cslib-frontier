@@ -149,17 +149,20 @@ noncomputable def constantInputs (F : PrimeOrderGroupFamily) (d : F.Desc) :
 
 /-- A receiver-corrupting environment for `ddhOTProbFamily` that sends the messages `0` and `g`
 with choice bit `false`, and always guesses `true`. -/
-noncomputable def constantProbEnvironment (F : PrimeOrderGroupFamily) :
-    Environment F.ddhOTProbFamily {1} where
-  choose _ d := pure ⟨constantInputs F d, []⟩
+noncomputable def constantProbEnvironment (F : PrimeOrderGroupFamily)
+    {setup : ℕ → PMF F.Desc} :
+    Environment F.ddhOTProbFamily setup {1} where
+  choose _ d _ := pure ⟨constantInputs F d, []⟩
   guess _ _ _ _ := pure true
 
 -- The class of PPT environments for `ddhOTProbFamily` is not empty.
-example (F : PrimeOrderGroupFamily) : (constantProbEnvironment F).IsPPT F.ddhOTEncoding where
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) :
+    (constantProbEnvironment F (setup := setup)).IsPPT F.ddhOTEncoding where
   choose := by
-    refine (ComputableInPolyTime.isPPTOn (f := fun p : ℕ × F.Desc =>
-      ((fun i => F.ddhOTEncoding.input.rep p.1 p.2 i (constantInputs F p.2 i)), ([] : List Bool)))
-      ((ComputableInPolyTime.dpi fun i => ?_).prod (.const []))).congr fun _ => rfl
+    refine (isPPTOn_encSupportedDesc_of_total (ComputableInPolyTime.isPPTOn
+      (f := fun p : ℕ × F.Desc =>
+        ((fun i => F.ddhOTEncoding.input.rep p.1 p.2 i (constantInputs F p.2 i)), ([] : List Bool)))
+      ((ComputableInPolyTime.dpi fun i => ?_).prod (.const [])))).congr fun _ => rfl
     refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun k => k.elim0) j) i
     · exact (computableInPolyTime_encode_zero (d := fun p : ℕ × F.Desc => p.2) (by fun_prop)).prod
         (computableInPolyTime_encode_generator (d := fun p : ℕ × F.Desc => p.2) (by fun_prop))

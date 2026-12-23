@@ -219,11 +219,13 @@ section FamilyAndControl
 /-- Finite-control admissibility for two-stage `iknpFamily hash m` environments under a shared
 `ControlProfile` bounding both the choosing stage and guessing stage. -/
 abbrev WithinIKNPControl (hash : List Bool → Bool) (m : ℕ → ℕ) (I : Finset (Fin 2))
-    (n : ℕ) (B : ControlTime.ControlProfile) (Z : Environment (iknpFamily hash m) I) : Prop :=
+    (n : ℕ) (B : ControlTime.ControlProfile)
+    (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) I) : Prop :=
   let E := iknpEncoding hash m
   ControlTime.WithinControlProfile (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits)
     n B (fun (k, d) =>
-      (fun c => ((fun i => E.input.rep k d i (c.inputs i)), c.state)) <$> Z.choose k d) ∧
+      (fun c => ((fun i => E.input.rep k d i (c.inputs i)), c.state)) <$>
+        Z.choose k d (by cases d; simp [PMF.support_pure])) ∧
   ControlTime.WithinControlProfile (encGuessInput E) encBool
     n B (fun y => Z.guess y.secParam y.desc y.state (y.views, y.outputs))
 
@@ -232,7 +234,8 @@ theorem WithinIKNPControl.mono {hash : List Bool → Bool} {m : ℕ → ℕ} {I 
     {n : ℕ} {B₁ B₂ : ControlTime.ControlProfile}
     (ht : B₁.tapes ≤ B₂.tapes) (hs : B₁.states ≤ B₂.states)
     (hp : ∀ len, B₁.profile len ≤ B₂.profile len)
-    {Z : Environment (iknpFamily hash m) I} (h : WithinIKNPControl hash m I n B₁ Z) :
+    {Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) I}
+    (h : WithinIKNPControl hash m I n B₁ Z) :
     WithinIKNPControl hash m I n B₂ Z :=
   ⟨ComputesInControlTimeOn.mono h.1 ht hs fun _ => hp _,
    ComputesInControlTimeOn.mono h.2 ht hs fun _ => hp _⟩
@@ -240,12 +243,14 @@ theorem WithinIKNPControl.mono {hash : List Bool → Bool} {m : ℕ → ℕ} {I 
 /-- Every uniform strict-PPT environment for `iknpEncoding hash m` satisfies `WithinIKNPControl`
 along some fixed polynomially bounded `ControlProfile`. -/
 theorem exists_withinIKNPControl_of_isPPT {hash : List Bool → Bool} {m : ℕ → ℕ}
-    {I : Finset (Fin 2)} {Z : Environment (iknpFamily hash m) I}
+    {I : Finset (Fin 2)} {Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) I}
     (hZ : Z.IsPPT (iknpEncoding hash m)) :
     ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
       ∀ n, WithinIKNPControl hash m I n B Z := by
   obtain ⟨k₁, s₁, c₁, d₁, -, -, h₁⟩ :=
-    ControlTime.exists_computesInControlTimeOn_of_isPPTOn hZ.choose
+    ControlTime.exists_computesInControlTimeOn_of_isPPTOn
+      (isPPTOn_total_of_encSupportedDesc
+        (fun _ d => by simp [Subsingleton.elim d (), PMF.support_pure]) hZ.choose)
   obtain ⟨k₂, s₂, c₂, d₂, -, -, h₂⟩ :=
     ControlTime.exists_computesInControlTimeOn_of_isPPTOn hZ.guess
   refine ⟨⟨max k₁ k₂, max s₁ s₂, ControlTime.gluePoly (max c₁ c₂) (max d₁ d₂)⟩,
@@ -259,7 +264,8 @@ theorem exists_withinIKNPControl_of_isPPT {hash : List Bool → Bool} {m : ℕ �
 under any resource predicate `Within`, induced from `{0}` via
 `ProtocolFamily.semiHonestWithin_empty_of_forgetViews`. -/
 theorem iknpFamily_empty_semiHonestWithin {Resource : Type*} (hash : List Bool → Bool)
-    (m : ℕ → ℕ) (Within : ℕ → Resource → Environment (iknpFamily hash m) ∅ → Prop) :
+    (m : ℕ → ℕ)
+    (Within : ℕ → Resource → Environment (iknpFamily hash m) (fun _ => PMF.pure ()) ∅ → Prop) :
     (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) ∅ (iknpEncoding hash m)
       Within (fun _ _ => 0) := by
@@ -273,7 +279,7 @@ corrupted sender (`{0}`), every environment has advantage `0` under any resource
 `Within`. -/
 theorem iknpFamily_sender_semiHonestWithin {Resource : Type*} (hash : List Bool → Bool)
     (m : ℕ → ℕ)
-    (Within : ℕ → Resource → Environment (iknpFamily hash m) {0} → Prop) :
+    (Within : ℕ → Resource → Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {0} → Prop) :
     (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0} (iknpEncoding hash m)
       Within (fun _ _ => 0) :=
@@ -524,7 +530,8 @@ theorem idealJoint_iknp_univ (hash : List Bool → Bool) (m : ℕ → ℕ) (n : 
 `iknpFamily hash m` against any environment resource predicate `Within` when `hash` is polytime. -/
 theorem iknpFamily_univ_semiHonestWithin {Resource : Type*} (hash : List Bool → Bool)
     (m : ℕ → ℕ) (hh : ComputableInPolyTime hash encBits encBool)
-    (Within : ℕ → Resource → Environment (iknpFamily hash m) Finset.univ → Prop) :
+    (Within : ℕ → Resource →
+      Environment (iknpFamily hash m) (fun _ => PMF.pure ()) Finset.univ → Prop) :
     (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) Finset.univ
       (iknpEncoding hash m) Within (fun _ _ => 0) :=
@@ -623,10 +630,11 @@ step schedule `iknpCRSteps`. -/
   profile := iknpCRSteps c d B.profile
 
 private theorem eval_iknpReceiverToCR_eq (hash : List Bool → Bool) (m : ℕ → ℕ)
-    (Z : Environment (iknpFamily hash m) {1}) (x : CorrelationRobust.Input m) :
+    (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1})
+    (x : CorrelationRobust.Input m) :
     (ProbComp.eval ((fun c =>
         ((fun i => (iknpEncoding hash m).input.rep x.level () i (c.inputs i)), c.state)) <$>
-        Z.choose x.level ())).bind
+        Z.choose x.level () (by simp [PMF.support_pure]))).bind
       (fun y => ProbComp.eval
         (let g := iknpPrepGuess hash m (x, y)
          Z.guess g.secParam g.desc g.state (g.views, g.outputs))) =
@@ -669,7 +677,8 @@ computable in polynomial time, fixed constants `(kGlue, sGlue, c, d)` (independe
 theorem exists_withinControlProfile_iknpReceiverToCR (hash : List Bool → Bool) (m : ℕ → ℕ)
     (hh : ComputableInPolyTime hash encBits encBool) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlTime.ControlProfile) (Z : Environment (iknpFamily hash m) {1}),
+      ∀ (n : ℕ) (B : ControlTime.ControlProfile)
+        (Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}),
         WithinIKNPControl hash m {1} n B Z →
         CorrelationRobust.WithinCRControl m n (iknpCRControlProfile kGlue sGlue c d B)
           (iknpReceiverToCR hash m Z) := by
@@ -820,7 +829,7 @@ end ControlLift
 section Separations
 
 private theorem isPPT_iknpGuess_of_viewWords {hash : List Bool → Bool} {m : ℕ → ℕ}
-    {Z : Environment (iknpFamily hash m) {1}}
+    {Z : Environment (iknpFamily hash m) (fun _ => PMF.pure ()) {1}}
     (f : ℕ → List Bool → IKNPReceiverViewWords → Bool)
     (hf : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × IKNPReceiverViewWords => f p.1.1 p.1.2 p.2)
@@ -855,12 +864,12 @@ private theorem isPPT_iknpGuess_of_viewWords {hash : List Bool → Bool} {m : �
 
 private theorem advantage_iknp_bind_uniform_eq_half {hash : List Bool → Bool} {m₀ : ℕ}
     (S : SimulatorFamily (iknpFamily hash (fun _ => m₀)) {1})
-    (Z : Environment (iknpFamily hash (fun _ => m₀)) {1}) (n : ℕ)
+    (Z : Environment (iknpFamily hash (fun _ => m₀)) (fun _ => PMF.pure ()) {1}) (n : ℕ)
     (hreal : (iknpFamily hash (fun _ => m₀)).realGame (fun k _ => batchOTWorld k (BitString m₀))
       (fun _ => PMF.pure ()) {1} Z n = PMF.pure true)
     {α : Type} (samp : PMF α) (state : α → Bool → List Bool)
     (X : α → Bool → Fin m₀ → Bool → Bool) (hX0 : ∀ a b j, X a b j false = false)
-    (hchoose : ProbComp.eval (Z.choose n ()) = samp.bind fun a =>
+    (hchoose : ProbComp.eval (Z.choose n () (by simp [PMF.support_pure])) = samp.bind fun a =>
       (PMF.uniformOfFintype Bool).map fun b =>
         ⟨Fin.cases (motive := fun i => (batchOTSpec m₀ Bool).Query () i) (X a b)
           (fun _ _ => false), state a b⟩)
@@ -884,8 +893,8 @@ private theorem advantage_iknp_bind_uniform_eq_half {hash : List Bool → Bool} 
       (iknpFamily hash (fun _ => m₀)).idealGame (fun _ _ => batchOTFunctionality m₀ Bool)
           (fun _ => PMF.pure ()) {1} S Z n = PMF.uniformOfFintype Bool := by
     simp only [ProtocolFamily.idealGame, eval_idealJoint, batchOTFunctionality,
-      Functionality.ofDeterministic, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
-      PMF.pure_bind, hchoose]
+      Functionality.ofDeterministic, ProbComp.eval_pure, PMF.pure_bind, PMF.support_pure,
+      Set.mem_singleton_iff, ↓reduceDIte, hchoose]
     have hsim : ∀ a b,
         S n () (({1} : Finset (Fin 2)).restrict (inp a b))
           (({1} : Finset (Fin 2)).restrict (batchOTAnswer (inp a b))) =
@@ -923,8 +932,8 @@ private theorem advantage_iknp_bind_uniform_eq_half {hash : List Bool → Bool} 
 uniform `b : Bool` as the sender's unchosen bit `X 0 true` (`X 0 false = false`, `r = 0`), stores
 `[b]`, and tests `y_{0,1} ^^ hash [] = b`. -/
 noncomputable def iknpZeroKappaEnv (hash : List Bool → Bool) :
-    Environment (iknpFamily hash (fun _ => 1)) {1} where
-  choose _ _ := do
+    Environment (iknpFamily hash (fun _ => 1)) (fun _ => PMF.pure ()) {1} where
+  choose _ _ _ := do
     let b ← ProbComp.uniform Bool
     return ⟨Fin.cases (fun _ bit => if bit then b else false) (fun _ _ => false), [b]⟩
   guess k _ state r := pure (if k = 0 then
@@ -945,7 +954,7 @@ theorem isPPT_iknpZeroKappaEnv (hash : List Bool → Bool) :
                 ([false], [b]) (fun _ => [false]) i : E.input.Rep i),
             [b])) := by
       realize_ppt
-    refine hprog.congr fun ⟨k, _⟩ => ?_
+    refine (isPPTOn_encSupportedDesc_of_total hprog).congr fun ⟨⟨k, _⟩, _⟩ => ?_
     simp only [iknpZeroKappaEnv, ProbComp.eval_bind, ProbComp.eval_uniform, pmf_norm]
     refine congrArg _ (funext fun b => congrArg PMF.pure (Prod.ext ?_ rfl))
     funext i
@@ -1033,8 +1042,9 @@ every `n : ℕ` (including `n = 0`): chooses two uniform unchosen sender bits `(
 `r = 0`, and checks whether `(y_{0,1} ^^ y_{1,1} ^^ t₀[0] ^^ t₁[0]) = (b₀ ^^ b₁)` (canceling
 `s[0]` when `1 ≤ n`). -/
 noncomputable def iknpPairParityEnv :
-    Environment (iknpFamily (fun xs => xs.headD false) (fun _ => 2)) {1} where
-  choose _ _ := do
+    Environment (iknpFamily (fun xs => xs.headD false) (fun _ => 2))
+      (fun _ => PMF.pure ()) {1} where
+  choose _ _ _ := do
     let b0 ← ProbComp.uniform Bool
     let b1 ← ProbComp.uniform Bool
     return ⟨Fin.cases (fun j bit => if bit then (if j = 0 then b0 else b1) else false)
@@ -1062,7 +1072,7 @@ theorem isPPT_iknpPairParityEnv :
                 ([false, false], [b0, b1]) (fun _ => [false, false]) i : E.input.Rep i),
             [b0, b1])) := by
       realize_ppt
-    refine hprog.congr fun ⟨k, _⟩ => ?_
+    refine (isPPTOn_encSupportedDesc_of_total hprog).congr fun ⟨⟨k, _⟩, _⟩ => ?_
     simp only [iknpPairParityEnv, ProbComp.eval_bind, ProbComp.eval_uniform, pmf_norm]
     refine congrArg _ (funext fun b0 => congrArg _ (funext fun b1 => congrArg PMF.pure
       (Prod.ext ?_ rfl)))

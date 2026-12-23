@@ -9,8 +9,6 @@ module
 import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.DrawnTransfer
-import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
-import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 
 /-!
 # Tests for the token length of a garbling scheme (`Garbling.Scheme.HasTokenLength`)
@@ -223,7 +221,7 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     {n : ℕ} (hn : 0 < n)
     (Z : Environment (Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c)
-      {1}) :
+      (fun m => ProbComp.eval (setup m)) {1}) :
     Game.advantage
         ((Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c).idealGame
           (fun n _ => Yao.functionality (PointPermute.scheme family) (c n))

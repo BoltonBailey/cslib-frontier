@@ -157,7 +157,7 @@ variable (F : PrimeOrderGroupFamily)
 /-- **Unconditional `0`-error empty-coalition (`∅`) concrete security** of `F.ddhOTProbFamily`
 against any environment resource predicate `Within`, reusing `idealJoint_ddhOTProb_empty`. -/
 theorem ddhOTProbFamily_empty_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
-    (Within : ℕ → Resource → Environment F.ddhOTProbFamily ∅ → Prop) :
+    (Within : ℕ → Resource → Environment F.ddhOTProbFamily setup ∅ → Prop) :
     F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => otFunctionality (F.Carrier d)) setup ∅ F.ddhOTEncoding Within (fun _ _ => 0) :=
   ProtocolFamily.SemiHonestWithin.of_perfect
@@ -168,7 +168,7 @@ corrupted sender (`{0}`), every environment (regardless of resources) has advant
 `2 / 2 ^ n` between the real game and `F.ddhOTSenderSimProb`. -/
 theorem ddhOTProbFamily_sender_indistinguishableWithin {Resource : Type*}
     (setup : ℕ → PMF F.Desc)
-    (Within : ℕ → Resource → Environment F.ddhOTProbFamily {0} → Prop) :
+    (Within : ℕ → Resource → Environment F.ddhOTProbFamily setup {0} → Prop) :
     Game.IndistinguishableWithin
       (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {0})
       (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {0}
@@ -179,7 +179,7 @@ theorem ddhOTProbFamily_sender_indistinguishableWithin {Resource : Type*}
 /-- **Concrete `ProtocolFamily.SemiHonestWithin` form of unconditional statistical sender privacy**
 for `F.ddhOTProbFamily` at error `2 / 2 ^ n`. -/
 theorem ddhOTProbFamily_sender_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
-    (Within : ℕ → Resource → Environment F.ddhOTProbFamily {0} → Prop) :
+    (Within : ℕ → Resource → Environment F.ddhOTProbFamily setup {0} → Prop) :
     F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => otFunctionality (F.Carrier d)) setup {0} F.ddhOTEncoding Within
       (fun n _ => 2 / 2 ^ n) :=
@@ -191,23 +191,25 @@ theorem ddhOTProbFamily_sender_semiHonestWithin {Resource : Type*} (setup : ℕ 
 `Game.IndistinguishableWithin` bound `(WithinDDH, εDDH)` across the constructed reduction
 `F.ddhOTReceiverToDDHDistinguisher` assuming `hMap`, with additive statistical error `14 / 2 ^ n`.
 Computational instantiations of `WithinOT` / `WithinDDH` must enforce encoded description-size
-bounds (`#5285`). -/
+bounds (`#5285`); for finite-control bounds, `WithinDDH` should be invariant off
+`(setup n).support`, where `F.ddhOTReceiverToDDHDistinguisher` falls back to its totalized stage-1
+extension. -/
 theorem ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction {OTRes DDHRes : Type*}
     (setup : ℕ → PMF F.Desc)
-    {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily {1} → Prop}
+    {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily setup {1} → Prop}
     {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
     {εDDH : ℕ → DDHRes → ℝ≥0} (mapRes : ℕ → OTRes → DDHRes)
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
       WithinDDH εDDH)
     (hMap : ∀ n r Z, WithinOT n r Z →
-      WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher Z)) :
+      WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher setup Z)) :
     Game.IndistinguishableWithin
       (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1})
       (F.ddhOTProbFamily.idealGame (fun _ d => otFunctionality (F.Carrier d)) setup {1}
         F.ddhOTReceiverSimProb)
       WithinOT (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) := by
   simpa only [one_mul] using
-    Game.IndistinguishableWithin.of_reduction hDDH F.ddhOTReceiverToDDHDistinguisher mapRes
+    Game.IndistinguishableWithin.of_reduction hDDH (F.ddhOTReceiverToDDHDistinguisher setup) mapRes
       (fun _ _ => 1) (fun n _ => 14 / 2 ^ n) hMap
       fun n _ Z _ => by
         simpa only [one_mul] using F.advantage_ddhOTProbReceiverGame_le setup Z n
@@ -216,16 +218,17 @@ theorem ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction {OTRes DDH
 against a corrupted receiver (`{1}`), **not** a cited standalone security theorem (`#5293`,
 `#6045`): pairs `F.isPPT_ddhOTReceiverSimProb` with
 `ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction`. Computational instantiations of
-`WithinOT` / `WithinDDH` must enforce encoded description-size bounds (`#5285`). -/
+`WithinOT` / `WithinDDH` must enforce encoded description-size bounds (`#5285`); for finite-control
+bounds, `WithinDDH` should be invariant off `(setup n).support`. -/
 theorem ddhOTProbFamily_receiver_semiHonestWithin_of_reduction {OTRes DDHRes : Type*}
     (setup : ℕ → PMF F.Desc)
-    {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily {1} → Prop}
+    {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily setup {1} → Prop}
     {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
     {εDDH : ℕ → DDHRes → ℝ≥0} (mapRes : ℕ → OTRes → DDHRes)
     (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
       WithinDDH εDDH)
     (hMap : ∀ n r Z, WithinOT n r Z →
-      WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher Z)) :
+      WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher setup Z)) :
     F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => otFunctionality (F.Carrier d)) setup {1} F.ddhOTEncoding WithinOT
       (fun n r => εDDH n (mapRes n r) + 14 / 2 ^ n) :=
@@ -236,7 +239,7 @@ theorem ddhOTProbFamily_receiver_semiHonestWithin_of_reduction {OTRes DDHRes : T
 `F.ddhOTProbFamily` against any environment resource predicate `Within`, reusing
 `F.isPPT_ddhOTFullSimProb` and `F.idealJoint_ddhOTProb_univ`. -/
 theorem ddhOTProbFamily_univ_semiHonestWithin {Resource : Type*} (setup : ℕ → PMF F.Desc)
-    (Within : ℕ → Resource → Environment F.ddhOTProbFamily Finset.univ → Prop) :
+    (Within : ℕ → Resource → Environment F.ddhOTProbFamily setup Finset.univ → Prop) :
     F.ddhOTProbFamily.SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => otFunctionality (F.Carrier d)) setup Finset.univ F.ddhOTEncoding Within
       (fun _ _ => 0) :=

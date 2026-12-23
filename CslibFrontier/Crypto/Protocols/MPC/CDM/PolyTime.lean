@@ -1207,14 +1207,14 @@ theorem eval_cdmMulSimApprox_eq_mulSim_of_two {m : ℕ} (I : Finset (Fin m)) (n 
 private theorem realGame_eq_idealGame_mulSim {m : ℕ} (I : Finset (Fin m))
     {setup : ℕ → PMF (CDMDesc m)}
     (hsetup : ∀ n, ∀ d ∈ (setup n).support, ¬ d.msp.Accepts I ∧ (I ≠ Finset.univ ∨ m = 0))
-    (Z : Environment (cdmMulFamily m) I) (n : ℕ) :
+    (Z : Environment (cdmMulFamily m) setup I) (n : ℕ) :
     (cdmMulFamily m).realGame (fun _ _ => noOracleWorld) setup I Z n =
       (cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
         (fun _ d => mulSim d.msp d.recomb I) Z n := by
   refine Cslib.Probability.PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
   obtain ⟨hI, hne | rfl⟩ := hsetup n d hd
-  · simp only [idealJoint_mulFunctionality_eq_realJoint d.msp d.recomb hI hne]
-  · simp only [idealJoint_mulFunctionality_eq_realJoint_zero d.msp d.recomb I]
+  · simp only [hd, ↓reduceDIte, idealJoint_mulFunctionality_eq_realJoint d.msp d.recomb hI hne]
+  · simp only [hd, ↓reduceDIte, idealJoint_mulFunctionality_eq_realJoint_zero d.msp d.recomb I]
 
 /-- **Concrete `(1 / 2 ^ n)`-secure `SemiHonestWithin` for `cdmMulFamily m`** against any static
 coalition `I` that is rejected across the support of `setup` (either `I ≠ Finset.univ` or `m = 0`),
@@ -1223,7 +1223,7 @@ with uniform strict-PPT simulator `cdmMulSimApprox m I` and arbitrary distinguis
 theorem cdmMulFamily_semiHonestWithin {Resource : Type*} {m : ℕ} (I : Finset (Fin m))
     (setup : ℕ → PMF (CDMDesc m))
     (hsetup : ∀ n, ∀ d ∈ (setup n).support, ¬ d.msp.Accepts I ∧ (I ≠ Finset.univ ∨ m = 0))
-    (Within : ℕ → Resource → Environment (cdmMulFamily m) I → Prop) :
+    (Within : ℕ → Resource → Environment (cdmMulFamily m) setup I → Prop) :
     (cdmMulFamily m).SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => mulFunctionality d.msp d.recomb) setup I (cdmMulEncoding m) Within
       (fun n _ => (1 : ℝ≥0) / 2 ^ n) := by
@@ -1242,7 +1242,7 @@ theorem cdmMulFamily_semiHonestWithin_zmod2 {Resource : Type*} {m : ℕ} (I : Fi
     (setup : ℕ → PMF (CDMDesc m))
     (hsetup : ∀ n, ∀ d ∈ (setup n).support,
       d.modulus = 2 ∧ ¬ d.msp.Accepts I ∧ (I ≠ Finset.univ ∨ m = 0))
-    (Within : ℕ → Resource → Environment (cdmMulFamily m) I → Prop) :
+    (Within : ℕ → Resource → Environment (cdmMulFamily m) setup I → Prop) :
     (cdmMulFamily m).SemiHonestWithin (fun _ _ => noOracleWorld)
       (fun _ d => mulFunctionality d.msp d.recomb) setup I (cdmMulEncoding m) Within
       (fun _ _ => 0) := by
@@ -1254,7 +1254,8 @@ theorem cdmMulFamily_semiHonestWithin_zmod2 {Resource : Type*} {m : ℕ} (I : Fi
         (cdmMulFamily m).idealGame (fun _ d => mulFunctionality d.msp d.recomb) setup I
           (cdmMulSimApprox m I) Z n :=
     Cslib.Probability.PMF.bind_congr_on_support (setup n) _ _ fun d hd => by
-      simp only [eval_idealJoint, eval_cdmMulSimApprox_eq_mulSim_of_two I n (hsetup n d hd).1]
+      simp only [hd, ↓reduceDIte, eval_idealJoint,
+        eval_cdmMulSimApprox_eq_mulSim_of_two I n (hsetup n d hd).1]
   rw [hideal, Game.advantage_self]
 
 /-- **Asymptotic `SemiHonestSecure` of `cdmMulFamily m`** against any static coalition `I`

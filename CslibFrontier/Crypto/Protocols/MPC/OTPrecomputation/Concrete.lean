@@ -823,7 +823,7 @@ section Family
 theorem otPrecompFamily_biasedChoice_semiHonestWithin {Resource : Type*}
     (k w : ℕ → ℕ) (j₀ : ∀ n, Fin (k n)) (a b : ℕ → ℕ) [∀ n, NeZero (b n)]
     (setup : ℕ → PMF Unit) (I : Finset (Fin 2))
-    (Within : ℕ → Resource → Environment (otPrecompFamily k w) I → Prop) :
+    (Within : ℕ → Resource → Environment (otPrecompFamily k w) setup I → Prop) :
     (otPrecompFamily k w).SemiHonestWithin
       (fun n _ => biasedChoiceRandomOTWorld (k n) (BitString (w n)) (j₀ n) (a n) (b n))
       (fun n _ => batchOTFunctionality (k n) (BitString (w n))) setup I

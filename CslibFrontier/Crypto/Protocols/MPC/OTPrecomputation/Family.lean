@@ -638,7 +638,7 @@ theorem isPPT_otPrecompSim (k w : ℕ → ℕ) (I : Finset (Fin 2)) :
 `{setup, Resource, Within}`. -/
 theorem otPrecompFamily_semiHonestWithin {Resource : Type*} (k w : ℕ → ℕ)
     (setup : ℕ → PMF Unit) (I : Finset (Fin 2))
-    (Within : ℕ → Resource → Environment (otPrecompFamily k w) I → Prop) :
+    (Within : ℕ → Resource → Environment (otPrecompFamily k w) setup I → Prop) :
     (otPrecompFamily k w).SemiHonestWithin
       (fun n _ => randomOTWorld (k n) (BitString (w n)))
       (fun n _ => batchOTFunctionality (k n) (BitString (w n))) setup I

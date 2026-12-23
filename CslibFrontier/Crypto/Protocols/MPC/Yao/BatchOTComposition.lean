@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -612,10 +613,11 @@ noncomputable def oneSidedTransferEnv (G : Scheme Fn) (c : ℕ → Params G)
     (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
-    (I : Finset (Fin 2)) (Z : Environment (composedOneSidedFamily G c OT) I) :
-    Environment (batchOTFamily c OT) I where
-  choose n d := do
-    let ch ← Z.choose n d
+    (I : Finset (Fin 2)) {setup : ℕ → PMF Desc}
+    (Z : Environment (composedOneSidedFamily G c OT) setup I) :
+    Environment (batchOTFamily c OT) setup I where
+  choose n d hd := do
+    let ch ← Z.choose n d hd
     let gCoins ← BitString.sampleList (G.coins n (c n).fn)
     let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
     return ⟨transferQueries n (c n) ch.inputs (coinTuple gCoins),
@@ -648,10 +650,11 @@ noncomputable def transferEnv (G : Scheme Fn) (c : ℕ → Params G)
     (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
-    (I : Finset (Fin 2)) (Z : Environment (composedFamily G c OT) I) :
-    Environment (batchOTFamily c OT) I where
-  choose n d := do
-    let ch ← Z.choose n d
+    (I : Finset (Fin 2)) {setup : ℕ → PMF Desc}
+    (Z : Environment (composedFamily G c OT) setup I) :
+    Environment (batchOTFamily c OT) setup I where
+  choose n d hd := do
+    let ch ← Z.choose n d hd
     let gCoins ← BitString.sampleList (G.coins n (c n).fn)
     let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
     return ⟨transferQueries n (c n) ch.inputs (coinTuple gCoins),
@@ -747,37 +750,51 @@ private theorem isPPT_transferEnv_choose {encFn : Fn ↪ List Bool} {c : ℕ →
     {OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ())}
-    {encDesc : Desc ↪ List Bool} {α : ℕ → Desc → Type}
+    {encDesc : Desc ↪ List Bool} {coinsOT : PartyEncoding Desc 2 Coins₂}
+    {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
+    {setup : ℕ → PMF Desc} {α : ℕ → Desc → Type}
     {inputs : ∀ n d, α n d → (i : Fin 2) → Input (c n) i} {state : ∀ n d, α n d → List Bool}
-    {chooseZ : (n : ℕ) → (d : Desc) → ProbComp (α n d)}
+    {chooseZ : (n : ℕ) → (d : Desc) → d ∈ (setup n).support → ProbComp (α n d)}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
-    (hchoose : IsPPTOn (encProd encUnary encDesc) (encProd (encDPi (inputEncoding G).enc) encBits)
-      fun (n, d) => (fun ch => ((fun i => (inputEncoding G).rep n (c n) i (inputs n d ch i)),
-        state n d ch)) <$> chooseZ n d) :
-    IsPPTOn (encProd encUnary encDesc)
+    (hchoose : IsPPTOn (encSupportedDesc (batchOTEncoding (OT := OT) c encDesc coinsOT recvOT)
+      setup) (encProd (encDPi (inputEncoding G).enc) encBits)
+      fun p => (fun ch => ((fun i => (inputEncoding G).rep p.val.1 (c p.val.1) i
+        (inputs p.val.1 p.val.2 ch i)), state p.val.1 p.val.2 ch)) <$>
+        chooseZ p.val.1 p.val.2 p.property) :
+    IsPPTOn (encSupportedDesc (batchOTEncoding (OT := OT) c encDesc coinsOT recvOT) setup)
       (encProd (encDPi (batchOTInputEncoding c).enc) encBits)
-      fun (n, d) =>
-        (fun ch : InputChoice (batchOTFamily c OT) n d =>
-          ((fun i => (batchOTInputEncoding c).rep n d i (ch.inputs i)), ch.state)) <$>
+      fun p =>
+        (fun ch : InputChoice (batchOTFamily c OT) p.val.1 p.val.2 =>
+          ((fun i => (batchOTInputEncoding c).rep p.val.1 p.val.2 i (ch.inputs i)), ch.state)) <$>
           (do
-            let ch ← chooseZ n d
-            let gCoins ← BitString.sampleList (G.coins n (c n).fn)
-            let msg := garblerMessage G n (c n) (inputs n d ch 0) gCoins
-            return ⟨transferQueries n (c n) (inputs n d ch) (coinTuple gCoins),
-              encTransferEnvState ⟨state n d ch, List.ofFn (inputs n d ch 0),
-                List.ofFn (inputs n d ch 1), gCoins, msg.fn, msg.labels, msg.decInfo⟩⟩) := by
-  let E_arg := encProd (encProd (encProd encUnary encDesc)
+            let ch ← chooseZ p.val.1 p.val.2 p.property
+            let gCoins ← BitString.sampleList (G.coins p.val.1 (c p.val.1).fn)
+            let msg := garblerMessage G p.val.1 (c p.val.1) (inputs p.val.1 p.val.2 ch 0) gCoins
+            return ⟨transferQueries p.val.1 (c p.val.1) (inputs p.val.1 p.val.2 ch)
+                (coinTuple gCoins),
+              encTransferEnvState ⟨state p.val.1 p.val.2 ch,
+                List.ofFn (inputs p.val.1 p.val.2 ch 0),
+                List.ofFn (inputs p.val.1 p.val.2 ch 1),
+                gCoins, msg.fn, msg.labels, msg.decInfo⟩⟩) := by
+  let encSD := encSupportedDesc (batchOTEncoding (OT := OT) c encDesc coinsOT recvOT) setup
+  let E_arg := encProd (encProd encSD
     (encProd (encDPi (inputEncoding G).enc) encBits)) encBits
+  have _ : ComputableInPolyTime
+      (fun p : SupportedDesc (batchOTFamily c OT) setup => p.val) encSD
+      (encProd encUnary encDesc) :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   have := heff.gb
   have := heff.inLen
   have := heff.coins
-  have hc_arg : ComputableInPolyTime (fun a => c a.1.1.1) E_arg (encParams encFn) := by polytime
+  have hc_arg : ComputableInPolyTime (fun a => c a.1.1.val.1) E_arg (encParams encFn) := by
+    polytime
   have hel_arg := encParams_evaluatorLen_polyTime hc_arg heff.inLen
   have hx0_arg : ComputableInPolyTime (fun a => a.1.2.1 0) E_arg encBits := by polytime
   have hx1_arg : ComputableInPolyTime (fun a => a.1.2.1 1) E_arg encBits := by polytime
   have hrep : ComputableInPolyTime
-      (fun a => batchOTInputRepOf (garblerMsgAndOffers (G.gb a.1.1.1 (c a.1.1.1).fn a.2)
-          (G.inLen (c a.1.1.1).fn) (c a.1.1.1).garblerLen (c a.1.1.1).evaluatorLen (a.1.2.1 0)).2
+      (fun a => batchOTInputRepOf (garblerMsgAndOffers (G.gb a.1.1.val.1 (c a.1.1.val.1).fn a.2)
+          (G.inLen (c a.1.1.val.1).fn) (c a.1.1.val.1).garblerLen (c a.1.1.val.1).evaluatorLen
+          (a.1.2.1 0)).2
         (a.1.2.1 1)) E_arg (encDPi (batchOTInputEncoding (Desc := Desc) c).enc) :=
     ComputableInPolyTime.dpi fun i => by
       fin_cases i
@@ -785,17 +802,17 @@ private theorem isPPT_transferEnv_choose {encFn : Fn ↪ List Bool} {c : ℕ →
         polytime
       · exact hx1_arg
   have hst : ComputableInPolyTime (fun a =>
-        let g := G.gb a.1.1.1 (c a.1.1.1).fn a.2
-        let mo := garblerMsgAndOffers g (G.inLen (c a.1.1.1).fn) (c a.1.1.1).garblerLen
-          (c a.1.1.1).evaluatorLen (a.1.2.1 0)
+        let g := G.gb a.1.1.val.1 (c a.1.1.val.1).fn a.2
+        let mo := garblerMsgAndOffers g (G.inLen (c a.1.1.val.1).fn) (c a.1.1.val.1).garblerLen
+          (c a.1.1.val.1).evaluatorLen (a.1.2.1 0)
         (⟨a.1.2.2, a.1.2.1 0, a.1.2.1 1, a.2, g.fn, mo.1, g.decInfo⟩ : TransferEnvState))
       E_arg encTransferEnvState := by polytime
-  have hcoins : IsPPTOn (encProd (encProd encUnary encDesc)
+  have hcoins : IsPPTOn (encProd encSD
       (encProd (encDPi (inputEncoding G).enc) encBits)) encBits
-      (fun a => BitString.sampleList (G.coins a.1.1 (c a.1.1).fn)) :=
+      (fun a => BitString.sampleList (G.coins a.1.val.1 (c a.1.val.1).fn)) :=
     isPPTOn_sampleList.preprocess (by polytime)
   refine ((hchoose.bind_pair (hcoins.map_pair .id')).map
-    (hrep.prod hst.encoding_comp)).congr fun ⟨n, d⟩ => ?_
+    (hrep.prod hst.encoding_comp)).congr fun ⟨⟨n, d⟩, hd⟩ => ?_
   simp only [batchOTInputEncoding, inputEncoding, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun ch => congrArg (PMF.bind _) (funext fun gCoins => ?_))
   have hmo := garblerMsgAndOffers_ofFn n (c n) (inputs n d ch 0) gCoins
@@ -908,7 +925,7 @@ private theorem isPPT_transferEnv_guess_composed {P : ProtocolFamily 2} {encFn :
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ())}
     {I : Finset (Fin 2)} {coinsOT : PartyEncoding P.Desc 2 Coins₂}
     {recvOT : PartyEncoding P.Desc 2 fun n d i => (sc₂ n d).Received i}
-    {E_c : P.Encoding} {Z : Environment P I}
+    {E_c : P.Encoding} {setup : ℕ → PMF P.Desc} {Z : Environment P setup I}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hZ : IsPPTOn (encGuessInput E_c) encBool
       fun y => Z.guess y.secParam y.desc y.state (y.views, y.outputs))
@@ -998,11 +1015,11 @@ theorem isPPT_oneSidedTransferEnv {encFn : Fn ↪ List Bool} {c : ℕ → Params
     {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
     {coinsOT : PartyEncoding Desc 2 Coins₂}
     {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
-    {Z : Environment (composedOneSidedFamily G c OT) I}
+    {setup : ℕ → PMF Desc} {Z : Environment (composedOneSidedFamily G c OT) setup I}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hZ : Z.IsPPT (composedOneSidedEncoding G c encDesc coinsOT recvOT)) :
     (oneSidedTransferEnv G c OT I Z).IsPPT (batchOTEncoding c encDesc coinsOT recvOT) where
-  choose := isPPT_transferEnv_choose heff hc hZ.choose
+  choose := isPPT_transferEnv_choose (coinsOT := coinsOT) (recvOT := recvOT) heff hc hZ.choose
   guess := isPPT_transferEnv_guess_composed heff hc hZ.guess Prod.fst (.fst _ _) id .id'
     oneSidedOutputs
     (ComputableInPolyTime.dpi fun i => by
@@ -1032,11 +1049,11 @@ theorem isPPT_transferEnv {encFn : Fn ↪ List Bool} {c : ℕ → Params G}
     {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
     {coinsOT : PartyEncoding Desc 2 Coins₂}
     {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
-    {Z : Environment (composedFamily G c OT) I}
+    {setup : ℕ → PMF Desc} {Z : Environment (composedFamily G c OT) setup I}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hZ : Z.IsPPT (composedEncoding G c encDesc coinsOT recvOT)) :
     (transferEnv G c OT I Z).IsPPT (batchOTEncoding c encDesc coinsOT recvOT) where
-  choose := isPPT_transferEnv_choose heff hc hZ.choose
+  choose := isPPT_transferEnv_choose (coinsOT := coinsOT) (recvOT := recvOT) heff hc hZ.choose
   guess := isPPT_transferEnv_guess_composed heff hc hZ.guess
     (fun (g, y) => ⟨g.input, g.coins, g.otCoins, g.otRecv, y⟩) (by polytime) id .id'
     (fun y _ => y) (ComputableInPolyTime.dpi fun _ => .id') (fun _ => rfl)
@@ -1068,10 +1085,11 @@ private theorem eval_batchOTIdealGame_transferEnv_core (c : ℕ → Params G)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
     (setup : ℕ → PMF Desc) (I : Finset (Fin 2))
     (S_OT : SimulatorFamily (batchOTFamily c OT) I) (n : ℕ)
-    (chooseZ : (d : Desc) → ProbComp (((i : Fin 2) → Input (c n) i) × List Bool))
-    (E : Environment (batchOTFamily c OT) I)
-    (hchoose : ∀ d, E.choose n d = do
-      let p ← chooseZ d
+    (chooseZ : (d : Desc) → d ∈ (setup n).support →
+      ProbComp (((i : Fin 2) → Input (c n) i) × List Bool))
+    (E : Environment (batchOTFamily c OT) setup I)
+    (hchoose : ∀ d (hd : d ∈ (setup n).support), E.choose n d hd = do
+      let p ← chooseZ d hd
       let gCoins ← BitString.sampleList (G.coins n (c n).fn)
       let msg := garblerMessage G n (c n) (p.fst 0) gCoins
       return ⟨transferQueries n (c n) p.fst (coinTuple gCoins),
@@ -1091,17 +1109,23 @@ private theorem eval_batchOTIdealGame_transferEnv_core (c : ℕ → Params G)
         dist d x gCoins st otV) :
     (batchOTFamily c OT).idealGame
         (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT E n =
-      (setup n).bind fun d => (ProbComp.eval (chooseZ d)).bind fun p =>
-        (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
-          (ProbComp.eval (S_OT n d (I.restrict (transferQueries n (c n) p.fst (coinTuple gCoins)))
-            (I.restrict
-              (batchOTAnswer (transferQueries n (c n) p.fst (coinTuple gCoins)))))).bind
-            fun otV => ProbComp.eval (dist d p.fst gCoins p.snd otV) := by
-  simp only [ProtocolFamily.idealGame, hchoose, idealJoint, batchOTFunctionality,
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (chooseZ d hd)).bind fun p =>
+            (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
+              (ProbComp.eval (S_OT n d
+                (I.restrict (transferQueries n (c n) p.fst (coinTuple gCoins)))
+                (I.restrict
+                  (batchOTAnswer (transferQueries n (c n) p.fst (coinTuple gCoins)))))).bind
+                fun otV => ProbComp.eval (dist d p.fst gCoins p.snd otV)
+        else PMF.pure false := by
+  simp only [ProtocolFamily.idealGame]
+  refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+  simp only [hd, ↓reduceDIte, hchoose d hd, idealJoint, batchOTFunctionality,
     Functionality.ofDeterministic, BitString.eval_sampleList, pmf_norm]
-  exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun p =>
+  exact congrArg (PMF.bind _) (funext fun p =>
     congrArg (PMF.bind _) (funext fun gCoins => congrArg (PMF.bind _) (funext fun otV =>
-      congrArg ProbComp.eval (hguess d p.fst p.snd gCoins otV)))))
+      congrArg ProbComp.eval (hguess d p.fst p.snd gCoins otV))))
 
 private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
     (OT : (n : ℕ) → (d : Desc) → Protocol 2 (spec₂ n d) (sc₂ n d)
@@ -1110,11 +1134,11 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
     (W₂ : WorldFamily (batchOTFamily c OT)) (setup : ℕ → PMF Desc) (I : Finset (Fin 2))
     (S_OT : SimulatorFamily (batchOTFamily c OT) I) (n : ℕ) (b : Bool)
     {J : Finset (Fin 2)} (hJ : J = I) {α : Desc → Type}
-    (chooseZ : (d : Desc) → ProbComp (α d))
+    (chooseZ : (d : Desc) → d ∈ (setup n).support → ProbComp (α d))
     (inputs : ∀ d, α d → (i : Fin 2) → Input (c n) i) (state : ∀ d, α d → List Bool)
-    (E : Environment (batchOTFamily c OT) I)
-    (hchoose : ∀ d, E.choose n d = do
-      let ch ← chooseZ d
+    (E : Environment (batchOTFamily c OT) setup I)
+    (hchoose : ∀ d (hd : d ∈ (setup n).support), E.choose n d hd = do
+      let ch ← chooseZ d hd
       let gCoins ← BitString.sampleList (G.coins n (c n).fn)
       let msg := garblerMessage G n (c n) (inputs d ch 0) gCoins
       return ⟨transferQueries n (c n) (inputs d ch) (coinTuple gCoins),
@@ -1137,17 +1161,22 @@ private theorem eval_batchOTGame_transferEnv_core (c : ℕ → Params G)
     (if b then (batchOTFamily c OT).realGame W₂ setup I E n
      else (batchOTFamily c OT).idealGame
        (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT E n) =
-      (setup n).bind fun d => (ProbComp.eval (chooseZ d)).bind fun ch =>
-        (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind fun r =>
-          (if b then (OT n d).realJoint (W₂ n d) J (transferQueries n (c n) (inputs d ch) r)
-           else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool)) J
-              (hJ.symm ▸ S_OT n d) (transferQueries n (c n) (inputs d ch) r))).bind
-            fun otRes => ProbComp.eval (dist d (inputs d ch) r (state d ch) otRes) := by
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (chooseZ d hd)).bind fun ch =>
+            (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind fun r =>
+              (if b then (OT n d).realJoint (W₂ n d) J (transferQueries n (c n) (inputs d ch) r)
+               else ProbComp.eval (idealJoint
+                  (batchOTFunctionality (c n).evaluatorLen (List Bool)) J
+                  (hJ.symm ▸ S_OT n d) (transferQueries n (c n) (inputs d ch) r))).bind
+                fun otRes => ProbComp.eval (dist d (inputs d ch) r (state d ch) otRes)
+        else PMF.pure false := by
   subst hJ
   rw [eval_pi_sampleCoins G]
   cases b <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, ProtocolFamily.realGame, ProtocolFamily.idealGame,
-      hchoose, BitString.eval_sampleList, pmf_norm, hguess]
+    (simp only [Bool.false_eq_true, ↓reduceIte, ProtocolFamily.realGame, ProtocolFamily.idealGame]
+     refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+     simp only [hd, ↓reduceDIte, hchoose d hd, BitString.eval_sampleList, pmf_norm, hguess])
 
 /-- **Exact both-world (`realGame` / `idealGame`) equality for `oneSidedTransferEnv`**: for every
 garbling scheme `G`, parameters `c`, batched-OT protocol family `OT`, world `W₂`, setup `setup`,
@@ -1164,25 +1193,30 @@ theorem eval_batchOTGame_oneSidedTransferEnv (c : ℕ → Params G)
     (S₂ : (n : ℕ) → (d : Desc) → (_ : Unit) → (J : Finset (Fin 2)) →
       CoalitionSimulator (sc₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
         (Coins₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()) J)
-    (Z : Environment (composedOneSidedFamily G c OT) I) (n : ℕ) (b : Bool) :
+    (Z : Environment (composedOneSidedFamily G c OT) setup I) (n : ℕ) (b : Bool) :
     (if b then (batchOTFamily c OT).realGame W₂ setup I (oneSidedTransferEnv G c OT I Z) n
      else (batchOTFamily c OT).idealGame
        (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT
        (oneSidedTransferEnv G c OT I Z) n) =
-      (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-        (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind fun r =>
-          (if b then (OT n d).realJoint (W₂ n d) (subCoalition (Function.Embedding.refl (Fin 2)) I)
-              (transferQueries n (c n) ch.inputs r)
-           else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
-              (subCoalition (Function.Embedding.refl (Fin 2)) I)
-              ((subCoalition_refl I).symm ▸ S_OT n d) (transferQueries n (c n) ch.inputs r))).bind
-            fun otRes =>
-              ProbComp.eval (oneSidedTransferDistinguisher n (c n) (S₂ n d) I ch.inputs r
-                (Z.guess n d ch.state) otRes) :=
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+            (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind fun r =>
+              (if b then (OT n d).realJoint (W₂ n d)
+                  (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                  (transferQueries n (c n) ch.inputs r)
+               else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
+                  (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                  ((subCoalition_refl I).symm ▸ S_OT n d)
+                  (transferQueries n (c n) ch.inputs r))).bind
+                fun otRes =>
+                  ProbComp.eval (oneSidedTransferDistinguisher n (c n) (S₂ n d) I ch.inputs r
+                    (Z.guess n d ch.state) otRes)
+        else PMF.pure false :=
   eval_batchOTGame_transferEnv_core c OT W₂ setup I S_OT n b (subCoalition_refl I)
     (Z.choose n) (fun _ ch => ch.inputs) (fun _ ch => ch.state) (oneSidedTransferEnv G c OT I Z)
-    (fun _ => by simp [oneSidedTransferEnv]) (fun d x r st => oneSidedTransferDistinguisher n (c n)
-      (S₂ n d) I x r (Z.guess n d st))
+    (fun _ _ => by simp [oneSidedTransferEnv])
+    (fun d x r st => oneSidedTransferDistinguisher n (c n) (S₂ n d) I x r (Z.guess n d st))
     fun d x st gCoins otRes => by
       simp only [oneSidedTransferEnv, oneSidedTransferDistinguisher, roundDistinguisher, kernelProg,
         transferEnvStateDecoder.decode_enc, inputOfState_ofFn, pure_bind]
@@ -1200,26 +1234,34 @@ theorem eval_batchOTGame_transferEnv (c : ℕ → Params G)
     (S₂ : (n : ℕ) → (d : Desc) → (_ : Unit) → (J : Finset (Fin 2)) →
       CoalitionSimulator (sc₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ())
         (Coins₂ n d) ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()) J)
-    (Z : Environment (composedFamily G c OT) I) (n : ℕ) (b : Bool) :
+    (Z : Environment (composedFamily G c OT) setup I) (n : ℕ) (b : Bool) :
     (if b then (batchOTFamily c OT).realGame W₂ setup I (transferEnv G c OT I Z) n
      else (batchOTFamily c OT).idealGame
        (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT
        (transferEnv G c OT I Z) n) =
-      (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-        (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins)).bind fun r =>
-          (if b then (OT n d).realJoint (W₂ n d) (subCoalition (Function.Embedding.refl (Fin 2)) I)
-              (transferQueries n (c n) ch.inputs r)
-           else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
-              (subCoalition (Function.Embedding.refl (Fin 2)) I)
-              ((subCoalition_refl I).symm ▸ S_OT n d) (transferQueries n (c n) ch.inputs r))).bind
-            fun otRes =>
-              ProbComp.eval (transferDistinguisher n (c n) (S₂ n d) I ch.inputs r
-                (Z.guess n d ch.state) otRes) := by
-  change _ = (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-    (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind _
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+            (ProbComp.eval (OracleComp.pi (protocol G n (c n)).sampleCoins)).bind fun r =>
+              (if b then (OT n d).realJoint (W₂ n d)
+                  (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                  (transferQueries n (c n) ch.inputs r)
+               else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
+                  (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                  ((subCoalition_refl I).symm ▸ S_OT n d)
+                  (transferQueries n (c n) ch.inputs r))).bind
+                fun otRes =>
+                  ProbComp.eval (transferDistinguisher n (c n) (S₂ n d) I ch.inputs r
+                    (Z.guess n d ch.state) otRes)
+        else PMF.pure false := by
+  change _ = (setup n).bind fun d => open scoped Classical in
+    if hd : d ∈ (setup n).support then
+      (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+        (ProbComp.eval (OracleComp.pi (oneSidedProtocol G n (c n)).sampleCoins)).bind _
+    else PMF.pure false
   exact eval_batchOTGame_transferEnv_core c OT W₂ setup I S_OT n b (subCoalition_refl I)
     (Z.choose n) (fun _ ch => ch.inputs) (fun _ ch => ch.state) (transferEnv G c OT I Z)
-    (fun _ => by simp [transferEnv]) (fun d x r st => transferDistinguisher n (c n) (S₂ n d) I x r
+    (fun _ _ => by simp [transferEnv]) (fun d x r st => transferDistinguisher n (c n) (S₂ n d) I x r
       (Z.guess n d st))
     fun d x st gCoins otRes => by
       simp only [transferEnv, transferDistinguisher, roundDistinguisher, kernelProg,
@@ -1406,7 +1448,7 @@ theorem isPPTOn_oneSidedTransferDistinguisher {encFn : Fn ↪ List Bool} {c : �
     {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
     {coinsOT : PartyEncoding Desc 2 Coins₂}
     {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
-    {Z : Environment (composedOneSidedFamily G c OT) I}
+    {setup : ℕ → PMF Desc} {Z : Environment (composedOneSidedFamily G c OT) setup I}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hZ : Z.IsPPT (composedOneSidedEncoding G c encDesc coinsOT recvOT)) :
     IsPPTOn (encTransferDistInput c encDesc coinsOT recvOT I) encBool
@@ -1433,7 +1475,7 @@ theorem isPPTOn_transferDistinguisher {encFn : Fn ↪ List Bool} {c : ℕ → Pa
     {I : Finset (Fin 2)} {encDesc : Desc ↪ List Bool}
     {coinsOT : PartyEncoding Desc 2 Coins₂}
     {recvOT : PartyEncoding Desc 2 fun n d i => (sc₂ n d).Received i}
-    {Z : Environment (composedFamily G c OT) I}
+    {setup : ℕ → PMF Desc} {Z : Environment (composedFamily G c OT) setup I}
     (heff : G.IsEfficient encFn) (hc : ComputableInPolyTime c encUnary (encParams encFn))
     (hZ : Z.IsPPT (composedEncoding G c encDesc coinsOT recvOT)) :
     IsPPTOn (encTransferDistInput c encDesc coinsOT recvOT I) encBool
@@ -1454,30 +1496,34 @@ theorem eval_batchOTIdealGame_oneSidedTransferEnv (c : ℕ → Params G)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
     (setup : ℕ → PMF Desc) (I : Finset (Fin 2))
     (S_OT : SimulatorFamily (batchOTFamily c OT) I)
-    (Z : Environment (composedOneSidedFamily G c OT) I) (n : ℕ) :
+    (Z : Environment (composedOneSidedFamily G c OT) setup I) (n : ℕ) :
     (batchOTFamily c OT).idealGame
         (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT
         (oneSidedTransferEnv G c OT I Z) n =
-      (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-        (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
-          let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
-          let q := transferQueries n (c n) ch.inputs (coinTuple gCoins)
-          (ProbComp.eval (S_OT n d (I.restrict q) (I.restrict (batchOTAnswer q)))).bind fun otV =>
-            ProbComp.eval (Z.guess n d ch.state
-              (fun i : I =>
-                ⟨ch.inputs i.val, (coinTuple gCoins i.val,
-                  (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
-                    (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).coins) i, ())),
-                  (Round.deliverMessage (spec := batchOTSpec (c n).evaluatorLen (List Bool))
-                      (sender := 0) (receiver := 1) msg i.val,
-                    (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ n d)
-                      (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).received)
-                      i).append ())⟩,
-                oneSidedOutputs (evaluatorOutput G msg
-                  fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j)))) := by
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+            (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
+              let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
+              let q := transferQueries n (c n) ch.inputs (coinTuple gCoins)
+              (ProbComp.eval (S_OT n d (I.restrict q) (I.restrict (batchOTAnswer q)))).bind
+                fun otV =>
+                ProbComp.eval (Z.guess n d ch.state
+                  (fun i : I =>
+                    ⟨ch.inputs i.val, (coinTuple gCoins i.val,
+                      (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
+                        (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).coins) i, ())),
+                      (Round.deliverMessage (spec := batchOTSpec (c n).evaluatorLen (List Bool))
+                          (sender := 0) (receiver := 1) msg i.val,
+                        (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ n d)
+                          (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).received)
+                          i).append ())⟩,
+                    oneSidedOutputs (evaluatorOutput G msg
+                      fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j))))
+        else PMF.pure false := by
   have h := eval_batchOTIdealGame_transferEnv_core c OT setup I S_OT n
-    (fun d => (fun ch => (ch.inputs, ch.state)) <$> Z.choose n d)
-    (oneSidedTransferEnv G c OT I Z) (fun _ => by simp [oneSidedTransferEnv])
+    (fun d hd => (fun ch => (ch.inputs, ch.state)) <$> Z.choose n d hd)
+    (oneSidedTransferEnv G c OT I Z) (fun _ _ => by simp [oneSidedTransferEnv])
     (fun d x gCoins st otV => Z.guess n d st
       (fun i : I =>
         ⟨x i.val, (coinTuple gCoins i.val, (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
@@ -1505,33 +1551,37 @@ theorem eval_batchOTIdealGame_transferEnv (c : ℕ → Params G)
       ((batchOTSpec (c n).evaluatorLen (List Bool)).Answer ()))
     (setup : ℕ → PMF Desc) (I : Finset (Fin 2))
     (S_OT : SimulatorFamily (batchOTFamily c OT) I)
-    (Z : Environment (composedFamily G c OT) I) (n : ℕ) :
+    (Z : Environment (composedFamily G c OT) setup I) (n : ℕ) :
     (batchOTFamily c OT).idealGame
         (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT
         (transferEnv G c OT I Z) n =
-      (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-        (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
-          let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
-          let out := evaluatorOutput G msg
-            fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j)
-          let q := transferQueries n (c n) ch.inputs (coinTuple gCoins)
-          (ProbComp.eval (S_OT n d (I.restrict q) (I.restrict (batchOTAnswer q)))).bind fun otV =>
-            ProbComp.eval (Z.guess n d ch.state
-              (fun i : I =>
-                ⟨ch.inputs i.val, (coinTuple gCoins i.val,
-                  (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
-                    (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).coins) i, ())),
-                  (Round.deliverMessage (spec := batchOTSpec (c n).evaluatorLen (List Bool))
-                      (sender := 0) (receiver := 1) msg i.val,
-                    (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ n d)
-                      (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).received)
-                      i).append
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+            (BitString.uniformList (G.coins n (c n).fn)).bind fun gCoins =>
+              let msg := garblerMessage G n (c n) (ch.inputs 0) gCoins
+              let out := evaluatorOutput G msg
+                fun j => garblerOffer G n (c n) gCoins j (ch.inputs 1 j)
+              let q := transferQueries n (c n) ch.inputs (coinTuple gCoins)
+              (ProbComp.eval (S_OT n d (I.restrict q) (I.restrict (batchOTAnswer q)))).bind
+                fun otV =>
+                ProbComp.eval (Z.guess n d ch.state
+                  (fun i : I =>
+                    ⟨ch.inputs i.val, (coinTuple gCoins i.val,
+                      (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
+                        (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).coins) i, ())),
                       (Round.deliverMessage (spec := batchOTSpec (c n).evaluatorLen (List Bool))
-                        (sender := 1) (receiver := 0) out i.val, ()))⟩,
-                fun _ => out)) := by
+                          (sender := 0) (receiver := 1) msg i.val,
+                        (pushScheduleReceivedRestrict (Function.Embedding.refl (Fin 2)) I (sc₂ n d)
+                          (fun s => (otV ⟨s.val, mem_subCoalition.mp s.property⟩).received)
+                          i).append
+                          (Round.deliverMessage (spec := batchOTSpec (c n).evaluatorLen (List Bool))
+                            (sender := 1) (receiver := 0) out i.val, ()))⟩,
+                    fun _ => out))
+        else PMF.pure false := by
   have h := eval_batchOTIdealGame_transferEnv_core c OT setup I S_OT n
-    (fun d => (fun ch => (ch.inputs, ch.state)) <$> Z.choose n d)
-    (transferEnv G c OT I Z) (fun _ => by simp [transferEnv])
+    (fun d hd => (fun ch => (ch.inputs, ch.state)) <$> Z.choose n d hd)
+    (transferEnv G c OT I Z) (fun _ _ => by simp [transferEnv])
     (fun d x gCoins st otV => Z.guess n d st
       (fun i : I =>
         ⟨x i.val, (coinTuple gCoins i.val, (pushTupleRestrict (Function.Embedding.refl (Fin 2)) I
@@ -1929,8 +1979,8 @@ theorem eval_composedYao_realGame {c : ℕ → Params G}
     {sc₁ : (n : ℕ) → Schedule 2 (batchOTSpec (c n).evaluatorLen (List Bool))}
     (π : (n : ℕ) → Protocol 2 (batchOTSpec (c n).evaluatorLen (List Bool)) (sc₁ n) (Input (c n))
       Coins (fun _ => List Bool))
-    (Z : Environment (composedYaoFamily c OT π) I)
-    (Z_ot : Environment (batchOTFamily c OT) I) (n : ℕ)
+    (Z : Environment (composedYaoFamily c OT π) setup I)
+    (Z_ot : Environment (batchOTFamily c OT) setup I) (n : ℕ)
     (dist : (d : Desc) → ((i : Fin 2) → Input (c n) i) → ((i : Fin 2) → Coins i) → List Bool →
       ((s : subCoalition (Function.Embedding.refl (Fin 2)) I) →
           PartyView ((batchOTSpec (c n).evaluatorLen (List Bool)).Query ()) (Coins₂ n d)
@@ -1944,17 +1994,22 @@ theorem eval_composedYao_realGame {c : ℕ → Params G}
           (transferQueries n (c n) x r)).bind fun otRes =>
             ProbComp.eval (dist d x r st otRes))
     (hgame : (batchOTFamily c OT).realGame W₂ setup I Z_ot n =
-      (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-        (ProbComp.eval (OracleComp.pi (π n).sampleCoins)).bind fun r =>
-          ((OT n d).realJoint (W₂ n d) (subCoalition (Function.Embedding.refl (Fin 2)) I)
-            (transferQueries n (c n) ch.inputs r)).bind fun otRes =>
-              ProbComp.eval (dist d ch.inputs r ch.state otRes)) :
+      (setup n).bind fun d => open scoped Classical in
+        if hd : d ∈ (setup n).support then
+          (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+            (ProbComp.eval (OracleComp.pi (π n).sampleCoins)).bind fun r =>
+              ((OT n d).realJoint (W₂ n d) (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                (transferQueries n (c n) ch.inputs r)).bind fun otRes =>
+                  ProbComp.eval (dist d ch.inputs r ch.state otRes)
+        else PMF.pure false) :
     (composedYaoFamily c OT π).realGame W₂ setup I Z n =
       (batchOTFamily c OT).realGame W₂ setup I Z_ot n := by
   rw [hgame]
-  simp only [ProtocolFamily.realGame, Protocol.realJoint_compose_eq_kernelRun, pmf_norm]
-  exact congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch =>
-    congrArg (PMF.bind _) (funext fun r => hbind d ch.inputs r ch.state)))
+  simp only [ProtocolFamily.realGame]
+  refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+  simp only [hd, ↓reduceDIte, Protocol.realJoint_compose_eq_kernelRun, pmf_norm]
+  exact congrArg (PMF.bind _) (funext fun ch =>
+    congrArg (PMF.bind _) (funext fun r => hbind d ch.inputs r ch.state))
 
 /-- Shared asymptotic hybrid-OT composition theorem reducing a composed Yao family to
 `batchOTFamily` at any static coalition `I`, given an exact `batchOTWorld`-hybrid simulator `S₁`
@@ -1979,10 +2034,11 @@ theorem composedFamily_semiHonestSecure_of_hybrid {c : ℕ → Params G}
       S_OT.IsPPT (batchOTEncoding c encDesc coinsOT recvOT) → (S_of S_OT).IsPPT E_c)
     (hS_c : ∀ {S_OT n d x}, ProbComp.eval (idealJoint (f n) I (S_of S_OT n d) x) =
       ProbComp.eval (idealJoint (f n) I (composeSim (π n) (S₁ n) (liftOTSim c W₂ S_OT n d)) x))
-    (envOf : Environment (composedYaoFamily c OT π) I → Environment (batchOTFamily c OT) I)
+    (envOf : Environment (composedYaoFamily c OT π) setup I →
+      Environment (batchOTFamily c OT) setup I)
     (hEnv_ppt : ∀ Z, Z.IsPPT E_c → (envOf Z).IsPPT (batchOTEncoding c encDesc coinsOT recvOT))
     (dist : (S_OT : SimulatorFamily (batchOTFamily c OT) I) →
-      (Z : Environment (composedYaoFamily c OT π) I) →
+      (Z : Environment (composedYaoFamily c OT π) setup I) →
       (n : ℕ) → (d : Desc) → ((i : Fin 2) → Input (c n) i) → ((i : Fin 2) → Coins i) →
       List Bool →
       ((s : subCoalition (Function.Embedding.refl (Fin 2)) I) →
@@ -2006,16 +2062,20 @@ theorem composedFamily_semiHonestSecure_of_hybrid {c : ℕ → Params G}
        else (batchOTFamily c OT).idealGame
          (fun m _ => batchOTFunctionality (c m).evaluatorLen (List Bool)) setup I S_OT
          (envOf Z) n) =
-        (setup n).bind fun d => (ProbComp.eval (Z.choose n d)).bind fun ch =>
-          (ProbComp.eval (OracleComp.pi (π n).sampleCoins)).bind fun r =>
-            (if b then (OT n d).realJoint (W₂ n d)
-                (subCoalition (Function.Embedding.refl (Fin 2)) I)
-                (transferQueries n (c n) ch.inputs r)
-             else ProbComp.eval (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
-                (subCoalition (Function.Embedding.refl (Fin 2)) I)
-                ((subCoalition_refl I).symm ▸ S_OT n d)
-                (transferQueries n (c n) ch.inputs r))).bind
-              fun otRes => ProbComp.eval (dist S_OT Z n d ch.inputs r ch.state otRes))
+        (setup n).bind fun d => open scoped Classical in
+          if hd : d ∈ (setup n).support then
+            (ProbComp.eval (Z.choose n d hd)).bind fun ch =>
+              (ProbComp.eval (OracleComp.pi (π n).sampleCoins)).bind fun r =>
+                (if b then (OT n d).realJoint (W₂ n d)
+                    (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                    (transferQueries n (c n) ch.inputs r)
+                 else ProbComp.eval
+                    (idealJoint (batchOTFunctionality (c n).evaluatorLen (List Bool))
+                    (subCoalition (Function.Embedding.refl (Fin 2)) I)
+                    ((subCoalition_refl I).symm ▸ S_OT n d)
+                    (transferQueries n (c n) ch.inputs r))).bind
+                  fun otRes => ProbComp.eval (dist S_OT Z n d ch.inputs r ch.state otRes)
+          else PMF.pure false)
     (hOT : (batchOTFamily c OT).SemiHonestSecure W₂
       (fun n _ => batchOTFunctionality (c n).evaluatorLen (List Bool)) setup I
       (batchOTEncoding c encDesc coinsOT recvOT)) :
@@ -2034,8 +2094,10 @@ theorem composedFamily_semiHonestSecure_of_hybrid {c : ℕ → Params G}
     have h := hgame S_OT Z n false
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [h]
-    simp only [ProtocolFamily.idealGame, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun ch => ?_))
+    simp only [ProtocolFamily.idealGame]
+    refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_
+    simp only [hd, ↓reduceDIte, pmf_norm]
+    refine congrArg (PMF.bind _) (funext fun ch => ?_)
     rw [hS_c, ← ProbComp.eval_bind, eval_idealJoint_composeSim_bind, ProbComp.eval_bind,
       hS₁ hn ch.inputs, Protocol.bind_realJoint_composeDistinguisher_eq_kernelRun]
     refine congrArg (PMF.bind _) (funext fun r => ?_)

@@ -135,15 +135,15 @@ private def unitPartyEncoding : PartyEncoding Unit 2 fun _ _ _ => Unit where
 
 private def andComposedOneSidedEnv :
     Environment (Yao.composedOneSidedFamily (PointPermute.scheme constPRF) (fun _ => andParamsConst)
-      trivialBatchOT) {0} where
-  choose _ _ := pure ⟨inputsConst true false, [true]⟩
+      trivialBatchOT) (fun _ => PMF.pure ()) {0} where
+  choose _ _ _ := pure ⟨inputsConst true false, [true]⟩
   guess _ _ st r :=
     pure (st == List.ofFn (r.1 ⟨0, Finset.mem_singleton_self 0⟩).input)
 
 private def andComposedEnv :
     Environment (Yao.composedFamily (PointPermute.scheme constPRF) (fun _ => andParamsConst)
-      trivialBatchOT) {0} where
-  choose _ _ := pure ⟨inputsConst true false, [true]⟩
+      trivialBatchOT) (fun _ => PMF.pure ()) {0} where
+  choose _ _ _ := pure ⟨inputsConst true false, [true]⟩
   guess _ _ st r :=
     pure (st == List.ofFn (r.1 ⟨0, Finset.mem_singleton_self 0⟩).input)
 
@@ -158,10 +158,11 @@ example :
     (OT := trivialBatchOT) encUnit unitPartyEncoding unitPartyEncoding
   have hZ : andComposedOneSidedEnv.IsPPT E_c := by
     refine ⟨?_, ?_⟩
-    · refine (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
-        (encOut := encProd (encDPi E_c.input.enc) encBits)
-        (fun i => E_c.input.rep 0 () i (inputsConst true false i), [true])).isPPTOn.congr
-        fun (n, d) => ?_
+    · refine (isPPTOn_encSupportedDesc_of_total
+        (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
+          (encOut := encProd (encDPi E_c.input.enc) encBits)
+          (fun i => E_c.input.rep 0 () i (inputsConst true false i), [true])).isPPTOn).congr
+        fun ⟨⟨n, d⟩, _⟩ => ?_
       simp only [andComposedOneSidedEnv, E_c, Yao.composedOneSidedEncoding, ProbComp.eval_map,
         ProbComp.eval_pure, PMF.pure_map]
       rfl
@@ -184,10 +185,11 @@ example :
     (OT := trivialBatchOT) encUnit unitPartyEncoding unitPartyEncoding
   have hZ : andComposedEnv.IsPPT E_c := by
     refine ⟨?_, ?_⟩
-    · refine (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
-        (encOut := encProd (encDPi E_c.input.enc) encBits)
-        (fun i => E_c.input.rep 0 () i (inputsConst true false i), [true])).isPPTOn.congr
-        fun (n, d) => ?_
+    · refine (isPPTOn_encSupportedDesc_of_total
+        (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
+          (encOut := encProd (encDPi E_c.input.enc) encBits)
+          (fun i => E_c.input.rep 0 () i (inputsConst true false i), [true])).isPPTOn).congr
+        fun ⟨⟨n, d⟩, _⟩ => ?_
       simp only [andComposedEnv, E_c, Yao.composedEncoding, ProbComp.eval_map,
         ProbComp.eval_pure, PMF.pure_map]
       rfl
@@ -342,8 +344,8 @@ private def echoEvalOTSim :
 -- the `none` fallback, and one-sided vs two-output party-0 output.
 example :
     let Z₁ : Environment (Yao.composedOneSidedFamily (PointPermute.scheme constPRF)
-        (fun _ => andParamsConst) echoEvalOT) {1} :=
-      { choose := fun _ _ => pure ⟨inputsConst true true, [false]⟩
+        (fun _ => andParamsConst) echoEvalOT) (fun _ => ProbComp.eval (pure ())) {1} :=
+      { choose := fun _ _ _ => pure ⟨inputsConst true true, [false]⟩
         guess := fun _ _ st r =>
           let v := r.fst ⟨1, Finset.mem_singleton_self 1⟩
           pure (st == [false] && List.ofFn v.input == [true] &&
@@ -356,7 +358,8 @@ example :
       ProbComp.eval (B₁.guess st (some ⟨[true], [false, true], [true, false]⟩)) = PMF.pure true ∧
       ProbComp.eval (B₁.guess st none) = PMF.pure false := by
   refine ⟨?_, ?_, ?_⟩
-  · simp only [Yao.composedOneSidedEvaluatorToPrvSim, pure_bind, ProbComp.eval_pure]
+  · simp only [Yao.composedOneSidedEvaluatorToPrvSim, pure_bind, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte]
     refine congrArg PMF.pure (Prod.ext (by decide) ?_)
     change Yao.ComposedReductionState.mk () [false] (List.ofFn (inputsConst true true 1))
       ((PointPermute.scheme constPRF).ev andGate (Yao.circuitInput (inputsConst true true))) =
@@ -371,8 +374,8 @@ example :
 
 example :
     let Z₂ : Environment (Yao.composedFamily (PointPermute.scheme constPRF)
-        (fun _ => andParamsConst) echoEvalOT) {1} :=
-      { choose := fun _ _ => pure ⟨inputsConst true false, [true]⟩
+        (fun _ => andParamsConst) echoEvalOT) (fun _ => ProbComp.eval (pure ())) {1} :=
+      { choose := fun _ _ _ => pure ⟨inputsConst true false, [true]⟩
         guess := fun _ _ st r =>
           let v := r.fst ⟨1, Finset.mem_singleton_self 1⟩
           pure (st == [true] && List.ofFn v.input == [false] &&
@@ -386,7 +389,8 @@ example :
       ProbComp.eval (B₂.guess st (some ⟨[true], [false, true], []⟩)) = PMF.pure true ∧
       ProbComp.eval (B₂.guess st none) = PMF.pure false := by
   refine ⟨?_, ?_, ?_⟩
-  · simp only [Yao.composedEvaluatorToPrvSim, pure_bind, ProbComp.eval_pure]
+  · simp only [Yao.composedEvaluatorToPrvSim, pure_bind, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte]
     refine congrArg PMF.pure (Prod.ext (by decide) ?_)
     exact congrArg₂ (Yao.ComposedReductionState.mk () [true]) (by decide) (by decide)
   · simp only [Yao.composedEvaluatorToPrvSim, echoEvalOTSim, pure_bind, ProbComp.eval_pure,
@@ -597,28 +601,31 @@ private def constEvalInputs : (i : Fin 2) → Yao.Input constEvalParams i :=
 
 private def constOneSidedEvalEnv :
     Environment (Yao.composedOneSidedFamily constScheme (fun _ => constEvalParams)
-      (idealForwardBatchOT constEvalParams.evaluatorLen)) {1} where
-  choose _ _ := pure ⟨constEvalInputs, []⟩
+      (idealForwardBatchOT constEvalParams.evaluatorLen))
+      (fun m => ProbComp.eval (unitSamp m)) {1} where
+  choose _ _ _ := pure ⟨constEvalInputs, []⟩
   guess _ _ _ r := pure (r.snd 0 == [true])
 
 private def constEvalEnv :
     Environment (Yao.composedFamily constScheme (fun _ => constEvalParams)
-      (idealForwardBatchOT constEvalParams.evaluatorLen)) {1} where
-  choose _ _ := pure ⟨constEvalInputs, []⟩
+      (idealForwardBatchOT constEvalParams.evaluatorLen))
+      (fun m => ProbComp.eval (unitSamp m)) {1} where
+  choose _ _ _ := pure ⟨constEvalInputs, []⟩
   guess _ _ _ r := pure (r.snd 0 == [true])
 
-private theorem mkConstEvalEnv_isPPT {P : ProtocolFamily 2} (Z : Environment P {1})
+private theorem mkConstEvalEnv_isPPT {P : ProtocolFamily 2} {setup : ℕ → PMF P.Desc}
+    (Z : Environment P setup {1})
     (E : P.Encoding) (w : (i : Fin 2) → E.input.Rep i)
-    (hchoose : ∀ n d, (Z.choose n d).map (fun ch => (fun i => E.input.rep n d i (ch.inputs i),
+    (hchoose : ∀ n d hd, (Z.choose n d hd).map (fun ch => (fun i => E.input.rep n d i (ch.inputs i),
       ch.state)) = pure (w, []))
     (out0 : E.output.Rep 0 → List Bool)
     (hout0 : ComputableInPolyTime out0 (E.output.enc 0) encBits)
     (hguess : ∀ x : GuessInput P {1}, Z.guess x.secParam x.desc x.state (fun i => x.views i,
       x.outputs) = pure (out0 (E.output.rep x.secParam x.desc 0 (x.outputs 0)) == [true])) :
     Z.IsPPT E :=
-  ⟨(ComputableInPolyTime.const (encIn := encProd encUnary E.desc)
-      (encOut := encProd (encDPi E.input.enc) encBits) (w, [])).isPPTOn.congr fun (n, d) =>
-        (congrArg ProbComp.eval (hchoose n d)).symm,
+  ⟨(isPPTOn_encSupportedDesc_of_total (ComputableInPolyTime.const (encIn := encProd encUnary E.desc)
+      (encOut := encProd (encDPi E.input.enc) encBits) (w, [])).isPPTOn).congr fun ⟨⟨n, d⟩, hd⟩ =>
+        (congrArg ProbComp.eval (hchoose n d hd)).symm,
     ((hout0.comp (E.output.encAll_apply_polyTime
       (encGuessInput_outputs_polyTime (I := {1}) E .id') 0)).beq (.const [true])).isPPTOn.congr
       fun x => (congrArg ProbComp.eval (hguess x)).symm⟩
@@ -628,14 +635,14 @@ private theorem constOneSidedEvalEnv_isPPT :
       (OT := idealForwardBatchOT constEvalParams.evaluatorLen) encUnit unitPartyEncoding
       (idealForwardRecvEncoding constEvalParams.evaluatorLen)) :=
   mkConstEvalEnv_isPPT _ _ (fun i => (Yao.inputEncoding constScheme).rep 0 constEvalParams i
-    (constEvalInputs i)) (fun _ _ => rfl) id .id' fun _ => rfl
+    (constEvalInputs i)) (fun _ _ _ => rfl) id .id' fun _ => rfl
 
 private theorem constEvalEnv_isPPT :
     constEvalEnv.IsPPT (Yao.composedEncoding constScheme (fun _ => constEvalParams)
       (OT := idealForwardBatchOT constEvalParams.evaluatorLen) encUnit unitPartyEncoding
       (idealForwardRecvEncoding constEvalParams.evaluatorLen)) :=
   mkConstEvalEnv_isPPT _ _ (fun i => (Yao.inputEncoding constScheme).rep 0 constEvalParams i
-    (constEvalInputs i)) (fun _ _ => rfl) id .id' fun _ => rfl
+    (constEvalInputs i)) (fun _ _ _ => rfl) id .id' fun _ => rfl
 
 -- Concrete one-sided vs. two-output game-value separation at `n = 1` (`evaluatorLen = 1`) via exact
 -- two-world `eval_prvSimExperiment_*` equalities (party 0 receives `[]` one-sided, giving `false`,
@@ -679,18 +686,22 @@ example :
   simp only [Bool.false_eq_true, ↓reduceIte] at h1f h1t h2f h2t
   refine ⟨h1f.symm.trans ?_, h1t.symm.trans ?_, h2f.symm.trans ?_, h2t.symm.trans ?_⟩
   · simp only [prvSimExperiment, Yao.composedOneSidedEvaluatorToPrvSim, constOneSidedEvalEnv,
-      constPrvSim, idealForwardBatchOTSim, ↓reduceIte, Bool.false_eq_true, pure_bind, constScheme,
+      constPrvSim, idealForwardBatchOTSim, ↓reduceIte, Bool.false_eq_true, pure_bind,
+      ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, constScheme,
       Yao.oneSidedOutputs]
     rfl
   · simp only [prvSimExperiment, Yao.composedOneSidedEvaluatorToPrvSim, constOneSidedEvalEnv,
-      Scheme.prvView, Scheme.garble, idealForwardBatchOTSim, ↓reduceIte, pure_bind, constScheme,
+      Scheme.prvView, Scheme.garble, idealForwardBatchOTSim, ↓reduceIte, pure_bind,
+      ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, constScheme,
       Yao.oneSidedOutputs]
     rfl
   · simp only [prvSimExperiment, Yao.composedEvaluatorToPrvSim, constEvalEnv, constPrvSim,
-      idealForwardBatchOTSim, ↓reduceIte, Bool.false_eq_true, pure_bind, constScheme]
+      idealForwardBatchOTSim, ↓reduceIte, Bool.false_eq_true, pure_bind, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, constScheme]
     rfl
   · simp only [prvSimExperiment, Yao.composedEvaluatorToPrvSim, constEvalEnv, Scheme.prvView,
-      Scheme.garble, idealForwardBatchOTSim, ↓reduceIte, pure_bind, constScheme]
+      Scheme.garble, idealForwardBatchOTSim, ↓reduceIte, pure_bind, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, constScheme]
     rfl
 
 -- Zero-hypothesis non-degenerate (`evaluatorLen = 1`) witnesses for both universal and both
@@ -787,16 +798,18 @@ example
     (S₂ : (n : ℕ) → (d : Unit) → (_ : Unit) → (J : Finset (Fin 2)) →
       CoalitionSimulator [] ((batchOTSpec andParamsConst.evaluatorLen (List Bool)).Query ())
         (fun _ => Unit) ((batchOTSpec andParamsConst.evaluatorLen (List Bool)).Answer ()) J)
-    (Zboth : Environment (Yao.family (PointPermute.scheme constPRF)) {1})
+    (setupYao : ℕ → PMF (Yao.Params (PointPermute.scheme constPRF)))
+    (setupUnit : ℕ → PMF Unit)
+    (Zboth : Environment (Yao.family (PointPermute.scheme constPRF)) setupYao {1})
     (hZboth : Zboth.IsPPT (Yao.encoding (PointPermute.scheme constPRF) encValidCircuit))
-    (Zone : Environment (Yao.oneSidedFamily (PointPermute.scheme constPRF)) {1})
+    (Zone : Environment (Yao.oneSidedFamily (PointPermute.scheme constPRF)) setupYao {1})
     (hZone : Zone.IsPPT (Yao.oneSidedEncoding (PointPermute.scheme constPRF) encValidCircuit))
     (ZcompOne : Environment (Yao.composedOneSidedFamily (PointPermute.scheme constPRF)
-      (fun _ => andParamsConst) trivialBatchOT) {0})
+      (fun _ => andParamsConst) trivialBatchOT) setupUnit {0})
     (hZcompOne : ZcompOne.IsPPT (Yao.composedOneSidedEncoding (PointPermute.scheme constPRF)
       (fun _ => andParamsConst) (OT := trivialBatchOT) encUnit unitPartyEncoding unitPartyEncoding))
     (Zcomp : Environment (Yao.composedFamily (PointPermute.scheme constPRF)
-      (fun _ => andParamsConst) trivialBatchOT) {0})
+      (fun _ => andParamsConst) trivialBatchOT) setupUnit {0})
     (hZcomp : Zcomp.IsPPT (Yao.composedEncoding (PointPermute.scheme constPRF)
       (fun _ => andParamsConst) (OT := trivialBatchOT) encUnit unitPartyEncoding
       unitPartyEncoding)) :

@@ -9,8 +9,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Basic
 
@@ -94,8 +92,8 @@ def sendInputs (b : Bool) : (i : Fin 2) → Bool := fun i => if i = 0 then b els
 
 /-- The environment that gives party 0 a uniform bit and accepts when the bit that party 1 received
 equals party 0's output. -/
-noncomputable def compareEnvironment : Environment (sendFamily false) {1} where
-  choose _ _ := do
+noncomputable def compareEnvironment : Environment (sendFamily false) noSetup {1} where
+  choose _ _ _ := do
     let b ← ProbComp.uniform Bool
     return ⟨sendInputs b, []⟩
   guess _ _ _ := fun (v, y) =>
@@ -138,8 +136,9 @@ theorem isPPT_compareEnvironment : compareEnvironment.IsPPT (sendEncoding false)
 theorem realGame_compareEnvironment (n : ℕ) :
     (sendFamily false).realGame (fun _ _ => noOracleWorld) noSetup {1} compareEnvironment n =
       PMF.pure true := by
-  simp only [ProtocolFamily.realGame, noSetup, compareEnvironment, PMF.monad_bind_eq_bind,
-    PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+  simp only [ProtocolFamily.realGame, noSetup, compareEnvironment, PMF.pure_bind,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_uniform]
   refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_const _ _)
   simp [Protocol.realJoint, sendProtocol, Protocol.evalWith_eq, OracleComp.pi_succ,
     OracleComp.pi_zero, Steps.evalWith_message, Steps.evalWith_done, Round.deliverMessage,
@@ -158,9 +157,10 @@ theorem idealGame_compareEnvironment (S : SimulatorFamily (sendFamily false) {1}
     (sendFamily false).idealGame (fun _ _ => sendFunctionality false) noSetup {1} S
         compareEnvironment n =
       PMF.uniformOfFintype Bool := by
-  simp only [ProtocolFamily.idealGame, noSetup, compareEnvironment, PMF.monad_bind_eq_bind,
-    PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
-    eval_idealJoint, sendFunctionality, Functionality.ofDeterministic, PMF.bind_map]
+  simp only [ProtocolFamily.idealGame, noSetup, compareEnvironment, PMF.pure_bind,
+    PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_uniform, PMF.bind_bind, eval_idealJoint, sendFunctionality,
+    Functionality.ofDeterministic, PMF.bind_map]
   have hx (a : Bool) : ({1} : Finset (Fin 2)).restrict (sendInputs a) = fun _ => false := by
     funext ⟨i, hi⟩
     obtain rfl := Finset.mem_singleton.mp hi
@@ -254,5 +254,159 @@ theorem semiHonestSecure_send_true :
     (sendFamily true).SemiHonestSecure (fun _ _ => noOracleWorld)
       (fun _ _ => sendFunctionality true) noSetup {1} (sendEncoding true) :=
   ProtocolFamily.SemiHonestSecure.of_perfect isPPT_sendSimulator idealJoint_sendSimulator
+
+/-! ### Regression witness: off-support empty input fiber -/
+
+/-- A protocol family indexed by `Bool` that runs the leaky `sendProtocol false` on the supported
+descriptor `true`, and has an empty input fiber on the unreachable off-support descriptor
+`false`. -/
+abbrev offSupportEmptyFamily : ProtocolFamily 2 where
+  Desc := Bool
+  spec _ _ := noOracleSpec
+  sc _
+    | true => sendSchedule
+    | false => []
+  In _
+    | true => fun _ => Bool
+    | false => fun _ => Empty
+  Coins _ _ _ := Unit
+  Out _ _ _ := Bool
+  protocol _
+    | true => sendProtocol false
+    | false =>
+        { sampleCoins _ := pure ()
+          steps := .done fun _ st => st.1.elim }
+
+/-- Ideal functionality matching `offSupportEmptyFamily`: `sendFunctionality false` on `true`, and
+vacuous on the empty-input descriptor `false`. -/
+def offSupportEmptyFunc : FunctionalityFamily offSupportEmptyFamily := fun _ d =>
+  match d with
+  | true => sendFunctionality false
+  | false => Functionality.ofDeterministic fun x _ => (x 0).elim
+
+/-- Encoding for `offSupportEmptyFamily`. -/
+def offSupportEmptyEncoding : offSupportEmptyFamily.Encoding where
+  desc := encBool
+  input :=
+    { Rep := fun _ => Bool
+      enc := fun _ => encBool
+      rep := fun _ d _ =>
+        match d with
+        | true => .refl Bool
+        | false => ⟨Empty.elim, fun a => a.elim⟩ }
+  output := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
+  view :=
+    { Rep := fun _ => Bool × Bool
+      enc := fun _ => encProd encBool encBool
+      rep := fun _ d i =>
+        match d with
+        | true => ⟨viewBits i, viewBits_injective i⟩
+        | false => ⟨fun v => v.input.elim, fun v => v.input.elim⟩ }
+
+/-- The off-support descriptor `false` has no valid `ProbComp (InputChoice ...)` at all: under a
+total-over-`Desc` `Environment.choose`, no environment could exist. -/
+theorem isEmpty_probComp_offSupportEmpty (n : ℕ) :
+    IsEmpty (ProbComp (InputChoice offSupportEmptyFamily n false)) :=
+  ⟨fun p => by
+    obtain ⟨x, -⟩ := (ProbComp.eval p).support_nonempty
+    exact (x.inputs 0).elim⟩
+
+/-- Because `Environment.choose` only ranges over `d ∈ (PMF.pure true).support`, a PPT
+environment still exists and distinguishes `offSupportEmptyFamily` on the supported descriptor
+`true`. -/
+noncomputable def offSupportCompareEnv :
+    Environment offSupportEmptyFamily (fun _ => PMF.pure true) {1} where
+  choose _ d hd :=
+    match d, hd with
+    | true, _ => do
+        let b ← ProbComp.uniform Bool
+        return ⟨sendInputs b, []⟩
+    | false, hd => False.elim (by simp at hd)
+  guess _ d _ r :=
+    match d, r with
+    | true, (v, y) => pure (decide ((v ⟨1, Finset.mem_singleton_self 1⟩).received.1 rfl = y 0))
+    | false, _ => pure false
+
+/-- `offSupportCompareEnv` is PPT on `offSupportEmptyEncoding`. -/
+theorem isPPT_offSupportCompareEnv : offSupportCompareEnv.IsPPT offSupportEmptyEncoding where
+  choose := by
+    refine ((isPPTOn_uniform_bool _).map (f := fun b =>
+      ((fun i => offSupportEmptyEncoding.input.rep 0 true i (sendInputs b i)),
+        ([] : List Bool)))
+      (ComputableInPolyTime.of_finite _)).congr fun ⟨⟨_, d⟩, hd⟩ => ?_
+    obtain rfl : d = true := by simpa using hd
+    simp only [offSupportCompareEnv, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map]
+    rfl
+  guess := by
+    have hviews : ComputableInPolyTime (fun y : GuessInput offSupportEmptyFamily {1} =>
+        fun i : ({1} : Finset (Fin 2)) =>
+          offSupportEmptyEncoding.view.rep y.secParam y.desc i (y.views i))
+        (encGuessInput offSupportEmptyEncoding)
+        (encDPi fun i : ({1} : Finset (Fin 2)) => offSupportEmptyEncoding.view.enc i) :=
+      (encGuessInput_views_polyTime offSupportEmptyEncoding .id').of_enc_eq fun _ => rfl
+    have houtputs : ComputableInPolyTime (fun y : GuessInput offSupportEmptyFamily {1} =>
+        fun i => offSupportEmptyEncoding.output.rep y.secParam y.desc i (y.outputs i))
+        (encGuessInput offSupportEmptyEncoding) (encDPi offSupportEmptyEncoding.output.enc) :=
+      (encGuessInput_outputs_polyTime offSupportEmptyEncoding .id').of_enc_eq fun _ => rfl
+    have hreceived : ComputableInPolyTime (fun y : GuessInput offSupportEmptyFamily {1} =>
+        (offSupportEmptyEncoding.view.rep y.secParam y.desc 1 (y.views receiver)).2)
+        (encGuessInput offSupportEmptyEncoding) encBool :=
+      ((ComputableInPolyTime.dpi_apply _ receiver).comp hviews).snd'
+    have houtput : ComputableInPolyTime (fun y : GuessInput offSupportEmptyFamily {1} =>
+        y.outputs 0) (encGuessInput offSupportEmptyEncoding) encBool :=
+      (ComputableInPolyTime.dpi_apply _ 0).comp houtputs
+    refine ((ComputableInPolyTime.of_finite (encIn := encProd encBool encBool)
+      (fun p : Bool × Bool => decide (p.1 = p.2))).comp (hreceived.prod houtput)).isPPTOn.congr
+      fun y => ?_
+    rcases y with ⟨n, d, st, v, out⟩
+    cases d with
+    | false => exact (v receiver).input.elim
+    | true => rfl
+
+/-- An unreachable off-support descriptor with an empty input fiber no longer vacates
+`Environment`: the leaky protocol on the supported descriptor `true` is refuted as insecure. -/
+theorem not_semiHonestSecure_offSupportEmpty :
+    ¬ offSupportEmptyFamily.SemiHonestSecure (fun _ _ => noOracleWorld)
+        offSupportEmptyFunc (fun _ => PMF.pure true) {1} offSupportEmptyEncoding := by
+  rintro ⟨S, -, hind⟩
+  have h := hind offSupportCompareEnv isPPT_offSupportCompareEnv
+  have hreal (n : ℕ) :
+      offSupportEmptyFamily.realGame (fun _ _ => noOracleWorld) (fun _ => PMF.pure true) {1}
+        offSupportCompareEnv n = PMF.pure true := by
+    simp only [ProtocolFamily.realGame, offSupportCompareEnv, PMF.pure_bind,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform]
+    refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_const _ _)
+    simp [Protocol.realJoint, sendProtocol, Protocol.evalWith_eq, OracleComp.pi_succ,
+      OracleComp.pi_zero, Steps.evalWith_message, Steps.evalWith_done, Round.deliverMessage,
+      Protocol.outputOfView, Steps.outputAt]
+  have hideal (n : ℕ) :
+      offSupportEmptyFamily.idealGame offSupportEmptyFunc (fun _ => PMF.pure true) {1} S
+        offSupportCompareEnv n = PMF.uniformOfFintype Bool := by
+    simp only [ProtocolFamily.idealGame, offSupportCompareEnv, PMF.pure_bind,
+      PMF.support_pure, Set.mem_singleton_iff, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.bind_bind, eval_idealJoint, offSupportEmptyFunc,
+      sendFunctionality, Functionality.ofDeterministic, PMF.bind_map]
+    have hx (a : Bool) : ({1} : Finset (Fin 2)).restrict (sendInputs a) = fun _ => false := by
+      funext ⟨i, hi⟩
+      obtain rfl := Finset.mem_singleton.mp hi
+      rfl
+    have hy (a : Bool) : ({1} : Finset (Fin 2)).restrict
+        (fun i => if i = 1 then false && sendInputs a 0 else sendInputs a 0) = fun _ => false := by
+      funext ⟨i, hi⟩
+      obtain rfl := Finset.mem_singleton.mp hi
+      rfl
+    have h0 (a : Bool) :
+        (if (0 : Fin 2) = 1 then false && sendInputs a 0 else sendInputs a 0) = a := rfl
+    simp only [hx, hy, Function.comp_def, h0]
+    rw [PMF.bind_comm]
+    simp only [uniform_bind_decide_eq, PMF.bind_const]
+  simp only [hreal, hideal] at h
+  refine not_negligible_const ?_ h
+  rw [Ne, nnDist_eq_zero]
+  intro heq
+  have h2 := congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
+  norm_num [Game.succProbability, PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat] at h2
 
 end CslibFrontierTests.Crypto.MPCAsymptotic

@@ -130,8 +130,8 @@ variable (F : PrimeOrderGroupFamily) {M : Type}
 inputs `x` with the distinguisher `D`: given a DDH triple `(u, v, w)`, draw the receiver's raw coin
 bit string `bBits` and two chosen-branch bit strings `rBits`, `sBits` with `sampleExpBits n d`, and
 run `ddhOTReductionWithCoinsOf`, which records `bBits` unreduced in the receiver's view and embeds
-the triple into the unchosen branch. `ddhOTReceiverToDDHDistinguisher Z` runs it on the inputs and
-with the guessing stage of the environment `Z`. -/
+the triple into the unchosen branch. `ddhOTReceiverToDDHDistinguisher setup Z` runs it on the inputs
+and with the guessing stage of the environment `Z`. -/
 @[expose] noncomputable def ddhOTProbReduction (n : ℕ) (d : F.Desc)
     (x : (i : Fin 2) → OTIn (F.Carrier d) i)
     (D : ((i : ({1} : Finset (Fin 2))) →
