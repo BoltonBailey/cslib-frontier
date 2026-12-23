@@ -253,7 +253,8 @@ theorem not_exists_dsic_budgetBalanced_welfareMaximizing_singleLink
       linarith
     · exact (hvp.1 bHigh m hm_in_high).trans_le (by linarith)
   have hbb_ge : C ≤ ∑ k ∈ M.serviced bHigh, M.payment bHigh k := by
-    simpa only [singleLinkMulticast_cost, hserv_ne, ↓reduceIte, one_mul] using (hbb bHigh).1
+    simpa only [singleLinkMulticast_cost, hserv_ne, ↓reduceIte, one_mul,
+      hvp.sum_payment_eq_sum_serviced bHigh] using (hbb bHigh).1
   have hsum_le : ∑ k ∈ M.serviced bHigh, M.payment bHigh k ≤
       M.payment bHigh i₀ + M.payment bHigh i₁ :=
     (sum_le_of_eq_zero_outside (T := pair) (fun k _ hk =>

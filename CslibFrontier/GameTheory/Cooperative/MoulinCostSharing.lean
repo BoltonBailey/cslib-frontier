@@ -253,19 +253,26 @@ theorem VoluntaryParticipation.utility_truthful_nonneg [DecidableEq A]
     exact hvp.2 u i hi
   · simp only [hi, ↓reduceIte, hvp.1 u i hi, sub_self, le_rfl]
 
+/-- Under Voluntary Participation, unserviced agents pay `0`, so the total payment across all
+agents equals the sum of payments over `M.serviced b`. -/
+theorem VoluntaryParticipation.sum_payment_eq_sum_serviced [Fintype A]
+    {M : CostSharingMechanism A} (hvp : M.VoluntaryParticipation) (b : A → ℝ) :
+    ∑ i : A, M.payment b i = ∑ i ∈ M.serviced b, M.payment b i :=
+  (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => hvp.1 b i hi).symm
+
 /-- **Consumer Sovereignty (CS)** ([JainMahdian2007], p. 392): every agent `i` has a bid `bStar`
 guaranteeing service regardless of the other agents' bids. -/
 @[expose] def ConsumerSovereignty [DecidableEq A] (M : CostSharingMechanism A) : Prop :=
   ∀ i : A, ∃ bStar : ℝ, ∀ b : A → ℝ, i ∈ M.serviced (Function.update b i bStar)
 
 /-- **`γ`-Budget Balance** of a cost-sharing mechanism ([JainMahdian2007], p. 392): the total
-payment collected from `serviced b` lies between `γ * G.cost (serviced b)` and
+payment collected across all agents lies between `γ * G.cost (serviced b)` and
 `G.cost (serviced b)`. -/
-@[expose] def IsBudgetBalanced (M : CostSharingMechanism A) (G : CostSharingGame A) (γ : ℝ) :
-    Prop :=
+@[expose] def IsBudgetBalanced [Fintype A] (M : CostSharingMechanism A) (G : CostSharingGame A)
+    (γ : ℝ) : Prop :=
   ∀ b : A → ℝ,
-    γ * G.cost (M.serviced b) ≤ ∑ i ∈ M.serviced b, M.payment b i ∧
-      ∑ i ∈ M.serviced b, M.payment b i ≤ G.cost (M.serviced b)
+    γ * G.cost (M.serviced b) ≤ ∑ i : A, M.payment b i ∧
+      ∑ i : A, M.payment b i ≤ G.cost (M.serviced b)
 
 /-- **Group-Strategyproofness (GSP)** ([JainMahdian2007], Section 15.3, p. 392): for every
 coalition `C`, true valuation profile `u`, and joint misreport `C.piecewise z u`, if every member
@@ -497,8 +504,9 @@ theorem moulinMechanism_consumerSovereignty [Fintype A] [DecidableEq A]
 `γ`-budget-balanced for `G`, then `ξ.moulinMechanism` is `γ`-budget-balanced for `G`. -/
 theorem moulinMechanism_isBudgetBalanced [Fintype A] {ξ : CostSharingScheme A}
     {G : CostSharingGame A} {γ : ℝ} (hbb : ξ.IsBudgetBalanced G γ) :
-    ξ.moulinMechanism.IsBudgetBalanced G γ :=
-  fun b => hbb (ξ.moulinServiced b)
+    ξ.moulinMechanism.IsBudgetBalanced G γ := fun b => by
+  rw [ξ.moulinMechanism_voluntaryParticipation.sum_payment_eq_sum_serviced b]
+  exact hbb (ξ.moulinServiced b)
 
 /-- **Theorem 15.16 (Moulin 1999 — group-strategyproofness)** ([JainMahdian2007], p. 394): if `ξ`
 is cross-monotone, then `ξ.moulinMechanism` is group-strategyproof. -/

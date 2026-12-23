@@ -31,7 +31,9 @@ Checked examples exercising the cooperative game theory and cost-sharing modules
   economy with `v({0}) = 1`, `v({1}) = 2`, `v({0, 1}) = 7`, and competitive core payoff `(3, 4)`.
 * **Moulin iterative pruning and `SubmodularCostShare`** (`MoulinCostSharing.lean`): 2-agent
   strictly submodular shared-setup game (`c({false}) = 4`, `c({true}) = 6`, `c({false, true}) = 8`),
-  cascading 2-round Moulin dropout trace, and `submodularCostShareScheme` group-strategyproofness.
+  cascading 2-round Moulin dropout trace, `submodularCostShareScheme` group-strategyproofness, and
+  negative budget-balance witnesses showing unserviced subsidies and charges fail full-sum
+  `CostSharingMechanism.IsBudgetBalanced`.
 * **Shapley value** (`ShapleyValue.lean`): Example 15.24 (`(23 / 6, 11 / 6, 7 / 3)` outside a
   nonempty core), unanimity game, and the 3-player glove game (`(2 / 3, 1 / 6, 1 / 6)`).
 * **Nash bargaining** (`ShapleyValue.lean`): asymmetric linear frontier `{x ≥ 0 | x₁ + 2 x₂ ≤ 4}`
@@ -273,13 +275,17 @@ theorem twoAgentSharedGame_isNonneg : twoAgentSharedGame.IsNonneg := by
 
 /-- Both `submodularCostShareScheme` (Theorem 15.20) and `shapleyScheme` (Exercise 15.2) yield
 `1`-budget-balanced, group-strategyproof (and hence single-parameter DSIC) Moulin mechanisms on
-`twoAgentSharedGame`. -/
+`twoAgentSharedGame`, together with Voluntary Participation, Consumer Sovereignty, and No Positive
+Transfers. -/
 example :
     twoAgentSharedGame.submodularCostShareScheme.IsCrossMonotone ∧
     twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.IsGroupStrategyproof ∧
     twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.toSingleParameterMechanism.IsDSIC ∧
     twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.IsBudgetBalanced
       twoAgentSharedGame 1 ∧
+    twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.VoluntaryParticipation ∧
+    twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.ConsumerSovereignty ∧
+    twoAgentSharedGame.submodularCostShareScheme.moulinMechanism.NoPositiveTransfers ∧
     twoAgentSharedGame.shapleyScheme.moulinMechanism.IsGroupStrategyproof ∧
     twoAgentSharedGame.shapleyScheme.moulinMechanism.toSingleParameterMechanism.IsDSIC ∧
     twoAgentSharedGame.shapleyScheme.moulinMechanism.IsBudgetBalanced twoAgentSharedGame 1 :=
@@ -293,9 +299,82 @@ example :
    twoAgentSharedGame.submodularCostShareScheme.moulinMechanism_isBudgetBalanced
       (twoAgentSharedGame.submodularCostShareScheme_isBudgetBalanced
         twoAgentSharedGame_isSubmodular twoAgentSharedGame_isNonneg),
+   twoAgentSharedGame.submodularCostShareScheme.moulinMechanism_voluntaryParticipation,
+   twoAgentSharedGame.submodularCostShareScheme.moulinMechanism_consumerSovereignty,
+   twoAgentSharedGame.submodularCostShareScheme.moulinMechanism_noPositiveTransfers
+      (twoAgentSharedGame.submodularCostShareScheme_isNonneg
+        twoAgentSharedGame_isSubmodular twoAgentSharedGame_isNonneg),
    hgspShap, hgspShap.isDSIC,
    twoAgentSharedGame.shapleyScheme.moulinMechanism_isBudgetBalanced
       twoAgentSharedGame.shapleyScheme_isBudgetBalanced⟩
+
+open Classical in
+/-- Negative/boundary witnesses for `CostSharingMechanism.IsBudgetBalanced`: summing payments over
+all agents (not only `serviced b`) rejects both unserviced-agent subsidies (deficit `-200 < 0`
+despite `IsGroupStrategyproof`, `ConsumerSovereignty`, and `IsIR`) and unserviced-agent charges
+(surplus `10 > 0` despite `NoPositiveTransfers`, `IsIR`, `IsGroupStrategyproof`, and
+`ConsumerSovereignty`). -/
+example :
+    let G : CostSharingGame Bool := ⟨fun _ => 0, rfl⟩
+    let Mdeficit : CostSharingMechanism Bool :=
+      { serviced := fun b => Finset.univ.filter fun i => 100 ≤ b i
+        payment := fun b i => if 100 ≤ b i then 0 else -100 }
+    let Msurplus : CostSharingMechanism Bool :=
+      { serviced := fun b => Finset.univ.filter fun i => -5 ≤ b i
+        payment := fun b i => if -5 ≤ b i then 0 else 5 }
+    (∀ b, ∑ i ∈ Mdeficit.serviced b, Mdeficit.payment b i = G.cost (Mdeficit.serviced b)) ∧
+    Mdeficit.IsGroupStrategyproof ∧
+    Mdeficit.ConsumerSovereignty ∧
+    Mdeficit.toSingleParameterMechanism.IsIR ∧
+    ¬ Mdeficit.IsBudgetBalanced G 1 ∧
+    (∀ b, ∑ i ∈ Msurplus.serviced b, Msurplus.payment b i = G.cost (Msurplus.serviced b)) ∧
+    Msurplus.NoPositiveTransfers ∧
+    Msurplus.toSingleParameterMechanism.IsIR ∧
+    Msurplus.ConsumerSovereignty ∧
+    Msurplus.IsGroupStrategyproof ∧
+    ¬ Msurplus.IsBudgetBalanced G 1 := by
+  intro G Mdeficit Msurplus
+  have hutil_def (u b : Bool → ℝ) (i : Bool) :
+      Mdeficit.utility u b i = if 100 ≤ b i then u i else 100 := by
+    simp only [CostSharingMechanism.utility_eq, Mdeficit, Finset.mem_filter, Finset.mem_univ,
+      true_and]
+    split_ifs <;> ring
+  have hutil_sur (u b : Bool → ℝ) (i : Bool) :
+      Msurplus.utility u b i = if -5 ≤ b i then u i else -5 := by
+    simp only [CostSharingMechanism.utility_eq, Msurplus, Finset.mem_filter, Finset.mem_univ,
+      true_and]
+    split_ifs <;> ring
+  refine ⟨fun b => ?_, fun u z C hle i hi => ?_, fun i => ⟨100, fun b => ?_⟩,
+    fun i b _ => ?_, fun hbb => ?_,
+    fun b => ?_, fun b i => ?_, fun i b hb => ?_, fun i => ⟨0, fun b => ?_⟩,
+    fun u z C hle i hi => ?_, fun hbb => ?_⟩
+  · exact Finset.sum_eq_zero fun i hi => by
+      simp [Mdeficit, (Finset.mem_filter.1 hi).2]
+  · refine le_antisymm ?_ (hle i hi)
+    rw [hutil_def, hutil_def]
+    split_ifs <;> linarith
+  · simp [Mdeficit]
+  · rw [CostSharingMechanism.toSingleParameterMechanism_utility, hutil_def]
+    split_ifs <;> linarith
+  · have h := (hbb 0).1
+    simp only [G, Mdeficit, Fintype.sum_bool, Pi.zero_apply] at h
+    norm_num at h
+  · exact Finset.sum_eq_zero fun i hi => by
+      simp [Msurplus, (Finset.mem_filter.1 hi).2]
+  · simp only [Msurplus]
+    split_ifs <;> norm_num
+  · rw [CostSharingMechanism.toSingleParameterMechanism_utility, hutil_sur]
+    have hbi : -5 ≤ b i := le_trans (by norm_num) (hb i)
+    simp only [hbi, ↓reduceIte]
+    exact hb i
+  · simp only [Msurplus, Finset.mem_filter, Finset.mem_univ, true_and, Function.update_self]
+    norm_num
+  · refine le_antisymm ?_ (hle i hi)
+    rw [hutil_sur, hutil_sur]
+    split_ifs <;> linarith
+  · have h := (hbb (fun _ => -10)).2
+    simp only [G, Msurplus, Fintype.sum_bool] at h
+    norm_num at h
 
 /-- Explicit 2-round cascading dropout trace of `moulinMechanism` on `twoAgentSharedGame`'s Shapley
 scheme (`ξ({false, true}) = (3, 5)`, `ξ({false}) = (4, 0)`): under bids `(7 / 2, 4)`, agent `true`

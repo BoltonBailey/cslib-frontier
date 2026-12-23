@@ -127,7 +127,10 @@ register_result "moulin-group-strategyproof-mechanism" where
   ]
   theorems := [
     Cslib.GameTheory.CostSharingScheme.moulinMechanism_isGroupStrategyproof,
-    Cslib.GameTheory.CostSharingScheme.moulinMechanism_isBudgetBalanced
+    Cslib.GameTheory.CostSharingScheme.moulinMechanism_isBudgetBalanced,
+    Cslib.GameTheory.CostSharingScheme.moulinMechanism_voluntaryParticipation,
+    Cslib.GameTheory.CostSharingScheme.moulinMechanism_consumerSovereignty,
+    Cslib.GameTheory.CostSharingScheme.moulinMechanism_noPositiveTransfers
   ]
   scope := "Finite agent type [Fintype A] with sealed-bid quasilinear utilities u_i q_i - p_i \
     and binary service q_i ∈ {0, 1} (bridged to SingleParameter.Mechanism). For any \
