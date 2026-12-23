@@ -109,9 +109,9 @@ And these about [TsamardinosMuscettolaMorris1998]:
 * It joins a component in a doubly-linked chain and does not state the order. Here it is the order
   of the times. With another order the network need not be dispatchable.
 * It assumes that no two time-points are simultaneous for its Theorem 8 only, and collapses such
-  time-points to one before. Here this is a hypothesis of all theorems on `minimalForm`, and
-  collapsing is not covered. The last two examples show that the schedules can change without it,
-  and that the result can have more entries than needed.
+  time-points to one before. Here this is a hypothesis of all theorems on `minimalForm`.
+  `SimultaneousTimePoints` covers the collapsing. The last two examples show that the schedules can
+  change without it, and that the result can have more entries than needed.
 * It says that its result has the minimum number of edges, and refers to
   [MuscettolaMorrisTsamardinos1998]. It has no separate proof for networks with fixed distances.
   The counting argument here is our own.

@@ -11,6 +11,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.SimultaneousTimePoints
 
 /-! # Simple temporal networks: consistency, the minimal network and dispatchability -/
 
@@ -194,7 +195,7 @@ register_result "tsamardinos-muscettola-morris-minimal-form" where
   scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
     finitely many time-points (the source names no number type). No two time-points may \
     be forced to be simultaneous (both distances 0). The source assumes this for Theorem \
-    8 and collapses such time-points before; collapsing is not covered, and examples \
+    8 and collapses such time-points before; that is a separate result, and examples \
     show that without the hypothesis the schedules can change and the result can have \
     too many entries. The source joins time-points at fixed distances in a doubly-linked \
     chain without stating the order; here it is the order of the times. That no \
@@ -207,3 +208,39 @@ register_result "tsamardinos-muscettola-morris-minimal-form" where
     the triangle rule of Theorem 1; that this agrees with the source's notion of \
     subsumed propagations is not proved. Dispatchability is that of Morris (2016), not \
     the controller of the source, and the proof uses vee-paths."
+
+register_result "stn-minimum-dispatchable-merged" where
+  title := "After merging simultaneous time-points, every consistent simple temporal network has a \
+    smallest dispatchable form"
+  topic := "graph algorithms"
+  original := true
+  sources := [
+    { paper := TsamardinosMuscettolaMorris1998,
+      theorem := "Collapsing of zero-related nodes (background); Theorem 7 with distance 0 \
+        (background); Theorem 8 (background)",
+      locator := "Rigid Component Edge Rearrangement and Rigid Component Edge Elimination, p. 259" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.exists_minimum_dispatchable
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.ncard_minimalForm_merge_le,
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_merge,
+    Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_merge_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 8ef1efa3b188aebbe451823bb9088c5316a49e6f, \
+    recorded on #21540 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21540#issuecomment-8009733999). \
+    It read all of the source and compared its collapsing of zero-related nodes, Theorem \
+    7 and Theorem 8 with the statements. It did not review the proofs line by line."
+  scope := "Consistent networks with finitely many time-points and times in a linearly ordered \
+    commutative group. Time-points with the same time in every schedule are merged; the \
+    source collapses those at distance 0 in both directions, with the reason that they are \
+    executed simultaneously. The merged network has the schedules of the original one, is \
+    dispatchable, and has at most as many entries as any dispatchable network with these \
+    schedules, on the merged or on the original time-points. Dispatchability is that of Morris \
+    (2016), not the controller of the source. The comparison with networks that keep simultaneous \
+    time-points apart, and its proof, are not in the source. No algorithm is given for finding \
+    the time-points to merge, and there is no claim about running time."
