@@ -15,8 +15,9 @@ Checked nonvacuous witnesses and boundary cases for
 * stars-and-bars dimension and exact compact-LP equivalence on the symmetric traffic-light game;
 * positive, negative, and out-of-range (`m > n`) boundary witnesses for `indepSetToCongestionCE`
   on the 3-vertex path `P₃` (`α(P₃) = 2`);
-* positive, negative, width-guard boundary, and full-table (`deg ≤ 4`, length `2 ^ (1 + deg)`)
-  witnesses for `threeSATThreeToGraphicalCE`.
+* positive, negative, width-guard boundary, well-formedness (`deg ≤ 4`, `{0, 1}` payoffs, full
+  explicit `2 ^ (1 + deg)` tables), truncated-table rejection, and asymmetric-star rejection
+  witnesses for `BinaryGraphicalGameCode` and `threeSATThreeToGraphicalCE`.
 -/
 
 namespace CslibFrontierTests.GameTheory.OptimalCorrelated
@@ -124,15 +125,19 @@ private def sat3Formula : Cslib.Logic.PL.CNF ℕ := [[(0, true), (1, false)], [(
 private def unsat3Formula : Cslib.Logic.PL.CNF ℕ := [[(0, true)], [(0, false)]]
 private def wideFormula : Cslib.Logic.PL.CNF ℕ := [[(0, true), (1, true), (2, true), (3, true)]]
 
-example : threeSATThreeToGraphicalCE sat3Formula ∈ BinaryGraphicalHasCorrelatedWelfareGe := by
-  rw [threeSATThreeToGraphicalCE_mem_iff]
+private theorem sat3Formula_mem_threeSATThree : sat3Formula ∈ ThreeSATThree := by
   refine ⟨by decide, fun v => ?_, ⟨fun _ => true, by decide⟩⟩
   by_cases h0 : v = 0
-  · subst h0; decide
+  · subst h0
+    decide
   · by_cases h1 : v = 1
-    · subst h1; decide
+    · subst h1
+      decide
     · have : v ∉ sat3Formula.vars := by simp [sat3Formula, Cslib.Logic.PL.CNF.vars, h0, h1]
       simp [List.count_eq_zero.2 this]
+
+example : threeSATThreeToGraphicalCE sat3Formula ∈ BinaryGraphicalHasCorrelatedWelfareGe :=
+  (threeSATThreeToGraphicalCE_mem_iff sat3Formula).2 sat3Formula_mem_threeSATThree
 
 example : threeSATThreeToGraphicalCE unsat3Formula ∉ BinaryGraphicalHasCorrelatedWelfareGe := by
   rw [threeSATThreeToGraphicalCE_mem_iff]
@@ -147,11 +152,44 @@ example : threeSATThreeToGraphicalCE wideFormula ∉ BinaryGraphicalHasCorrelate
   have := hw [(0, true), (1, true), (2, true), (3, true)] (by simp [wideFormula])
   simp at this
 
-/-- Full explicit `2 ^ (1 + deg(i))` payoff tables with degree `≤ 4` on `sat3Formula`. -/
-example (i : Fin (threeSATThreeToGraphicalCE sat3Formula).game.numPlayers) :
-    ((threeSATThreeToGraphicalCE sat3Formula).game.neighbors.getD i.val []).length ≤ 4 ∧
-    ((threeSATThreeToGraphicalCE sat3Formula).game.payoffTables.getD i.val []).length =
-      2 ^ (1 + ((threeSATThreeToGraphicalCE sat3Formula).game.neighbors.getD i.val []).length) :=
-  threeSATThreeToGraphicalCE_full_tables sat3Formula i
+/-- Full explicit `2 ^ (1 + deg(i))` payoff tables with well-formedness, `interactionGraph.degree
+≤ 4`, and `{0, 1}` payoffs on `sat3Formula`. -/
+example :
+    (threeSATThreeToGraphicalCE sat3Formula).game.WellFormed ∧
+    (∀ i : Fin (threeSATThreeToGraphicalCE sat3Formula).game.numPlayers,
+      (threeSATThreeToGraphicalCE sat3Formula).game.interactionGraph.degree i ≤ 4) ∧
+    (∀ i : Fin (threeSATThreeToGraphicalCE sat3Formula).game.numPlayers,
+      ∀ v ∈ (threeSATThreeToGraphicalCE sat3Formula).game.payoffTables.getD i.val [], v ≤ 1) ∧
+    threeSATThreeToGraphicalCE sat3Formula ∈
+      BinaryGraphicalDegFourZeroOneHasCorrelatedWelfareGe :=
+  ⟨threeSATThreeToGraphicalCE_wellFormed sat3Formula,
+    threeSATThreeToGraphicalCE_degree_le_four sat3Formula,
+    fun i _ hv => threeSATThreeToGraphicalCE_payoffs_le_one sat3Formula i hv,
+    (threeSATThreeToGraphicalCE_mem_degFourZeroOne_iff sat3Formula).2
+      sat3Formula_mem_threeSATThree⟩
+
+/-- Negative witness: the truncated `K₂` code `⟨⟨[[1], [0]], [[0, 1], [0, 1]]⟩, 1⟩` has payoff
+table length `2 ≠ 2 ^ (1 + 1) = 4`, so `WellFormed` rejects it from
+`BinaryGraphicalHasCorrelatedWelfareGe` even though zero-padding would give welfare `1`. -/
+example :
+    (⟨⟨[[1], [0]], [[0, 1], [0, 1]]⟩, 1⟩ : BinaryGraphicalCorrelatedWelfareInstance) ∉
+      BinaryGraphicalHasCorrelatedWelfareGe := by
+  rintro ⟨hwf, -⟩
+  have hlen := hwf.payoffTable_length ⟨0, by decide⟩
+  simp at hlen
+
+/-- Negative witness: the asymmetric 6-player star `neighbors = [[], [0], [0], [0], [0], [0]]`
+fails `WellFormed` (violating neighborhood symmetry between players `0` and `1`) and has
+undirected `interactionGraph.degree 0 = 5 > 4`. -/
+example :
+    let c : BinaryGraphicalGameCode :=
+      ⟨[[], [0], [0], [0], [0], [0]],
+        [[0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]⟩
+    ¬ c.WellFormed ∧ c.interactionGraph.degree ⟨0, by decide⟩ = 5 := by
+  intro c
+  refine ⟨fun hwf => ?_, ?_⟩
+  · have hsym := (hwf.neighbors_symm ⟨0, by decide⟩ ⟨1, by decide⟩).2
+    simp [c] at hsym
+  · decide
 
 end CslibFrontierTests.GameTheory.OptimalCorrelated
