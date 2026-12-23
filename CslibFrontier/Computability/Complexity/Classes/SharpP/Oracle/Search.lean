@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
 # Recovering relativized counts by majority queries
@@ -66,11 +64,11 @@ theorem SharpPWithOracle.mem_CountingFunction {a : ℕ} (D : Decoder enc)
       {x : α × ℕ | x.2 ≤ f x.1} from
         ⟨E.decode, E.computableInPolyTime, fun _ => Iff.rfl⟩).mem_PPWithOracle
           (setOf_le_mem_PPWithOracle hf)
-  refine ⟨B, ⟨A, hA, hB⟩,
-    fun x => BinarySearch.search (enc x) (p.eval (enc x).length + 1),
+  refine ⟨B, ⟨A, hA, hB⟩, .of_program
+    (program := fun x => BinarySearch.search (enc x) (p.eval (enc x).length + 1))
     (BinarySearch.isOraclePPTOn_search
       (ComputableInPolyTime.encoding_comp ComputableInPolyTime.id')
-      (by fun_prop)).isOraclePolyTimeOn,
+      (by fun_prop)).isOraclePolyTimeOn
     fun x => BinarySearch.interpret_id_search
       (fun k => by
         change (E.decode (encProd enc encNat (x, k))).2 ≤

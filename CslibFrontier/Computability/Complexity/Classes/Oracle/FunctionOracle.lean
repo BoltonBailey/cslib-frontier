@@ -79,18 +79,18 @@ theorem ComputableInPolyTimeWithOracle.of_functionOracle {α β : Type} {A : Set
     ComputableInPolyTimeWithOracle A
       (fun a => OracleComp.interpret (m := Id) (fun q => V q.2) (program a)) input output := by
   obtain ⟨inner, hinner, hinner_eq⟩ := hV
-  refine ⟨fun a => OracleComp.interpret (fun q => inner q.2) (program a), ?_, fun a => ?_⟩
-  · have hhandler : IsOraclePPTOn (encStatelessHandlerCall input encUnit) encBits
-        fun p : α × (Unit × List Bool) =>
-          OracleComp.interpret ProbOracleComp.query (inner p.2.2) :=
-      hinner.isOraclePPTOn.preprocess
-        ((ComputableInPolyTime.snd encUnit encBits).comp (.snd input _))
-    refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-    simpa only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
-      hprogram.interpret_preprocess_open (operationEncoding := encUnit)
-        (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (inner q.2))
-        (prepare := id) .id' hhandler
-  · simp only [OracleComp.interpret_interpret, hinner_eq]
+  refine .of_program (program := fun a => OracleComp.interpret (fun q => inner q.2) (program a))
+    ?_ fun a => by simp only [OracleComp.interpret_interpret, hinner_eq, encBits_apply]
+  have hhandler : IsOraclePPTOn (encStatelessHandlerCall input encUnit) encBits
+      fun p : α × (Unit × List Bool) =>
+        OracleComp.interpret ProbOracleComp.query (inner p.2.2) :=
+    hinner.isOraclePPTOn.preprocess
+      ((ComputableInPolyTime.snd encUnit encBits).comp (.snd input _))
+  refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+  simpa only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query] using
+    hprogram.interpret_preprocess_open (operationEncoding := encUnit)
+      (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (inner q.2))
+      (prepare := id) .id' hhandler
 
 /-- The problems decidable in polynomial time when each request is answered by the word that the
 function `V` assigns to the requested word: `Cslib.Complexity.PWithOracle` with replies that are
@@ -209,7 +209,7 @@ theorem PWithOracle_subset_PWithFunctionOracle {α : Type} {O : Set (List Bool)}
     PWithOracle O enc ⊆ PWithFunctionOracle V enc := by
   classical
   rintro L ⟨f, hf, hL⟩
-  obtain ⟨inner, hinner, hinner_eq⟩ := hf
+  obtain ⟨inner, hinner, hinner_eq⟩ := hf.exists_bool_program
   obtain ⟨prog, hprog, hO_eq⟩ := hO
   refine ⟨fun a => OracleComp.interpret (fun q => encBool <$> prog q.2) (inner a), ?_, fun a => ?_⟩
   · have hprog_enc : IsOraclePPTOn encBits encBits

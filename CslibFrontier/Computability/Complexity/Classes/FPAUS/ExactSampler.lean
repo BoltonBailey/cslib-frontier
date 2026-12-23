@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.Option
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -995,7 +994,8 @@ theorem exists_oraclePPTSampler_of_oracle_count (R : SelfReducible enc W) (A : S
           (sampler x q))
         (uniformWitness (W x))
         (ENNReal.ofReal ((1 / 2 : ℝ) ^ q)) := by
-  obtain ⟨countProg, hcert, heq⟩ := hcount_oracle
+  obtain ⟨countProg, hcert, heq⟩ := hcount_oracle.exists_program_of_leftInverse
+    Decoder.nat.computableInPolyTime Decoder.nat.decode_enc
   exact ⟨R.boundedConditionalOracleSample countProg,
     R.isOraclePPTOn_boundedConditionalOracleSample hcert.isOraclePPTOn,
     fun x q => R.closeTo_boundedConditionalOracleSample A countProg

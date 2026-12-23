@@ -118,8 +118,9 @@ theorem ComputableInPolyTimeWithOracle.exists_computableInO {A : Set (List Bool)
   obtain ⟨T, S, hS, h⟩ := machine.exists_computableInO_run (input := enc) hg
     (by simpa [encBits_apply] using hSA) c d
   refine ⟨T, S, hS, h.of_enc_eq fun a => ?_⟩
-  rw [← hprogram a, ← hrun a (languageOracle A)]
-  rfl
+  have hr := hrun a (languageOracle A)
+  rw [encBits_apply, hprogram a] at hr
+  exact hr.symm
 
 /-- **`P` relative to an oracle in `PSPACE` is within `PSPACE`.** -/
 theorem PWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :

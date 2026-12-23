@@ -147,13 +147,9 @@ theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
 /-- **`P^PP` is closed under complement**: negate the deterministic oracle decider's output bit. -/
 theorem compl_mem_PWithPPOracle {A : Set α} (hA : A ∈ PWithPPOracle enc) :
     Aᶜ ∈ PWithPPOracle enc := by
-  obtain ⟨β, encβ, B, hB, program, hcert, hprog⟩ := hA
-  refine ⟨β, encβ, B, hB, fun a => Bool.not <$> program a, hcert.map .bool_not, fun O hO a => ?_⟩
-  have ha := hprog O hO a
-  dsimp only at ha ⊢
-  rw [OracleComp.interpret_map]
-  change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true
-  rw [ha, Bool.not_eq_true', Bool.eq_false_iff]
+  obtain ⟨β, encβ, B, hB, hprog⟩ := hA
+  exact ⟨β, encβ, B, hB, hprog.map .bool_not fun g hg a => by
+    simp only [Set.mem_compl_iff, hg a, Bool.not_eq_true', Bool.eq_false_iff]⟩
 
 /-! ### Comparing with a `#P` value -/
 
@@ -216,7 +212,7 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
   rintro L ⟨β, encβ, f, hf, program, hcert, hL⟩
   obtain ⟨r, hr⟩ := SharpP.exists_le_two_pow hf
   refine ⟨β × ℕ, encProd encβ encNat, {x | x.2 ≤ f x.1}, setOf_le_mem_PP hf,
-    fun a => OracleComp.interpret (bitQuery r) (program a), ?_, fun A hA a => ?_⟩
+    fun a => OracleComp.interpret (bitQuery r) (program a), ?_, fun A hA => ?_⟩
   · -- substitute the binary search for every bit request
     have hlast : ComputableInPolyTime (fun pair : List Bool × ℕ =>
         [pair.2.testBit (min (ofBits (dropDelimited pair.1)) (r.eval pair.1.length + 1))])
@@ -254,8 +250,8 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
       · cases bit
         · rw [decide_eq_false hq]
         · exact absurd (hbit.trans rfl) hq
-    dsimp only
-    rw [hL A' hA' a, OracleComp.interpret_interpret, hhandler]
+    obtain ⟨g, hg, hgL⟩ := hL A' hA'
+    exact ⟨g, fun a => by rw [OracleComp.interpret_interpret, hhandler, hg a], hgL⟩
 
 /-! ### Modular counting -/
 
@@ -269,8 +265,9 @@ theorem ModP_subset_PWithSharpPOracle (k : ℕ) : ModP k enc ⊆ PWithSharpPOrac
     ⟨id, fun q => decide (0 < q.2 % k), by realize_ppt, by realize_ppt, fun _ => rfl⟩
   obtain ⟨program, hcert, hprogram⟩ := hred.polyTimeOracleProgram (p := r + 1) fun a =>
     (hr a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
-  exact ⟨α, enc, f, hf, program, hcert, fun A hA a => by
-    rw [hprogram A hA, hL a, decide_eq_true_iff, Nat.pos_iff_ne_zero]⟩
+  exact ⟨α, enc, f, hf, program, hcert, fun A hA =>
+    let ⟨g, hg, hgf⟩ := hprogram A hA
+    ⟨g, hg, fun a => by rw [hgf, hL a, decide_eq_true_iff, Nat.pos_iff_ne_zero]⟩⟩
 
 /-- **`ModP k ⊆ P^PP`**, for every modulus `k`: the count is read in `P^#P`, and
 `P^#P ⊆ P^PP`. -/

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PP
-public import CslibFrontier.Computability.Complexity.Classes.PP.Bit
+import CslibFrontier.Computability.Complexity.Classes.PP.Bit
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Tactic.PolyTime
@@ -73,7 +73,7 @@ theorem PWithPPOracle_subset_PWithSharpPOracle :
   let handler : Unit × List Bool → WordQueryComp Unit (List Bool) :=
     fun q => List.take 1 <$> OracleComp.query ((), request q.2)
   refine ⟨β, encβ, f, hf, fun a => OracleComp.interpret handler (program a),
-    (hprogram.isOraclePPTOn.interpret_bitQueries hrequest).isOraclePolyTimeOn, fun A hA a => ?_⟩
+    (hprogram.isOraclePPTOn.interpret_bitQueries hrequest).isOraclePolyTimeOn, fun A hA => ?_⟩
   let B' : Set (List Bool) := request ⁻¹' A
   have hB' : ∀ b, encβ b ∈ B' ↔ b ∈ B := fun b =>
     (hA b (p.eval (encβ b).length)).trans (hp b).symm
@@ -83,8 +83,8 @@ theorem PWithPPOracle_subset_PWithSharpPOracle :
     simp only [handler, OracleComp.interpret_map, OracleComp.interpret_query,
       languageOracle_apply, B', Set.mem_preimage]
     rfl
-  dsimp only
-  rw [hL B' hB' a, OracleComp.interpret_interpret, hhandler]
+  obtain ⟨g, hg, hgL⟩ := hL B' hB'
+  exact ⟨g, fun a => by rw [OracleComp.interpret_interpret, hhandler, hg a], hgL⟩
 
 /-- **`P^PP = P^#P`** under the encoded, bit-by-bit counting oracle convention. -/
 theorem PWithPPOracle_eq_PWithSharpPOracle (enc : α ↪ List Bool) :

@@ -16,28 +16,19 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.ParityP
 public import CslibFrontier.Computability.Languages.Slice
-import CslibFrontier.Computability.Circuit.Boolean.BoundedError
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 import CslibFrontier.Computability.Complexity.Classes.ParityP.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Toda.Hierarchy
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Derandomization
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import Mathlib.Tactic.Linarith
 
 /-!
 # Derandomization-to-`⊕P` circuit lower bounds and Adleman for `BP·(P/poly)`
@@ -201,7 +192,7 @@ private theorem mem_PWithOracle_of_queryList_majority {α : Type} {enc : α ↪ 
     change BitString.listStrictMajority
       (List.mapM (m := Id) (fun w => decide (w ∈ O)) (queryList x)) = decider x
     rw [hmapM_id, hdec x]
-  exact ⟨decider, ⟨prog, hprog_ppt.isOraclePolyTimeOn, hprog_eq⟩, hA⟩
+  exact ⟨decider, .of_program hprog_ppt.isOraclePolyTimeOn hprog_eq, hA⟩
 
 open Classical in
 /-- Pointwise discrepancy bound for the greedy Nisan–Wigderson generator against a `P/poly`

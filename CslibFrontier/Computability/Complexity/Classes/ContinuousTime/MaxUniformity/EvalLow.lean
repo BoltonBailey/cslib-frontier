@@ -212,6 +212,18 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
   decide (2 * b + 1 < N) && pFirstFalse x (2 * b) &&
     decide (b < 2 * (N - (2 * b + 1)) + 3 * ∑ j ∈ Finset.range N, (pIsTerm x j).toNat)
 
+/-- Cell predicate for simplex barycenter initialization bit queries at query index `k` and
+entry count `m`. -/
+@[expose] def pInitBitCell {N : ℕ} (x : BitString N) (k m : ℕ) : Bool :=
+  decide (2 * k + 1 < N ∧ 0 < m ∧ m < N ∧ k < m * (2 * m.size + 11) ∧
+    invRatBit m (k % (2 * m.size + 11)) = true) && pFirstFalse x (2 * k) && pCountEq x N m
+
+/-- Cell predicate for simplex barycenter initialization length queries at query index `k` and
+entry count `m`. -/
+@[expose] def pInitLenCell {N : ℕ} (x : BitString N) (k m : ℕ) : Bool :=
+  decide (2 * k + 1 < N ∧ 0 < m ∧ m < N ∧ k < m * (2 * m.size + 11)) &&
+    pFirstFalse x (2 * k) && pCountEq x N m
+
 /-- Semantic value of gate `(l, a, b, c, d)` in `maxTC q` on input `x`. -/
 @[expose] def evalL (q : MaxTCQuery) (l N : ℕ) (x : BitString N) (a b c d : ℕ) : Bool :=
   match l with
@@ -311,18 +323,24 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
     if a = 0 ∧ b < N then
       decide (∃ s < N, decide (∃ p < N,
         decide (∃ t < N, pBoundedBitCell x b s p t = true) = true) = true)
+    else if a = 1 then pInitBitCell x b c
+    else if a = 2 then pInitLenCell x b c
     else false
   | 19 =>
     if a = 0 ∧ 2 * b + 1 < N then
       pFirstFalse x (2 * b) &&
         decide (∃ s < N, decide (∃ p < N,
           decide (∃ t < N, pBoundedBitCell x b s p t = true) = true) = true)
+    else if a = 1 ∧ b < N then decide (∃ m < N, pInitBitCell x b m = true)
+    else if a = 2 ∧ b < N then decide (∃ m < N, pInitLenCell x b m = true)
     else false
   | 20 =>
     if a = 0 then
       decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
         decide (∃ s < N, decide (∃ p < N,
           decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true)
+    else if a = 1 then decide (∃ k < N, decide (∃ m < N, pInitBitCell x k m = true) = true)
+    else if a = 2 then decide (∃ k < N, decide (∃ m < N, pInitLenCell x k m = true) = true)
     else false
   | _ =>
     if a = 0 then
@@ -340,6 +358,10 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
           decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
             decide (∃ s < N, decide (∃ p < N,
               decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true)
+        | .initBit | .boundedInitBit _ =>
+          decide (∃ k < N, decide (∃ m < N, pInitBitCell x k m = true) = true)
+        | .initLen | .boundedInitLen _ =>
+          decide (∃ k < N, decide (∃ m < N, pInitLenCell x k m = true) = true)
       validOk && payOk
     else false
 

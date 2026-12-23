@@ -10,17 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Foundations.Data.Nat.Bits
 
 /-!
 # Polynomial-time Turing reductions between general encoded functions
@@ -275,16 +268,17 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
     (fun _ _ _ _ hinv _ hnext => spaceBound_substCfgStep machine inner hinv hnext)
     hbound
     (fun _ _ _ _ hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
-  refine ⟨fun a => (fun cfg => decY.decode (cfg.tapes).output) <$>
+  refine .of_program (program := fun a => (fun cfg => decY.decode (cfg.tapes).output) <$>
     OracleComp.iterate (c * ((encA a).length + 1) ^ d) (substCfgStep machine inner)
-      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a)), ?_,
-      fun O hO => ?_⟩
+      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a))) ?_
+    fun O hO => ?_
   · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (decY.computableInPolyTime.comp (by fun_prop))
   · let B : Set (List Bool) :=
       {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true}
-    convert hspecA B (hinner_adm hO) using 1
+    obtain ⟨g, hg, hSg⟩ := hspecA B (hinner_adm hO)
+    convert hSg using 1
     funext a
     rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
     have hstep : ∀ cfg,
@@ -293,11 +287,11 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
       interpret_id_substCfgStep machine
     simp only [hstep]
     have hrun_val := hrun a (languageOracle B)
-    rw [machine.interpret_run_pure_false] at hrun_val
+    rw [machine.interpret_run_pure_false, hg a] at hrun_val
     change decY.decode
       (((machine.answerStep (languageOracle B))^[c * ((encA a).length + 1) ^ d]
         (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a))).tapes.output) = _
-    rw [hrun_val, decY.decode_enc]
+    rw [hrun_val, encBits_apply, decY.decode_enc]
 
 /-- **Uniform substitution of a bit-graph oracle**: an outer `PolyTimeOracleProgram` querying
 `AnswersBits encB g` composes with any polynomial-time oracle program computing `g : β → ℕ`,
@@ -310,7 +304,8 @@ theorem PolyTimeOracleProgram.substAnswersBits {α β Y : Type}
     (hinner : PolyTimeOracleProgram encB encNat Admissible (· = g)) :
     PolyTimeOracleProgram encA encY Admissible Spec := by
   classical
-  obtain ⟨progB, hcertB, hspecB⟩ := hinner
+  obtain ⟨progB, hcertB, hspecB⟩ := hinner.exists_program_of_leftInverse
+    Decoder.nat.computableInPolyTime Decoder.nat.decode_enc
   let decPair := decB.pair Decoder.nat
   let inner : List Bool → WordQueryComp Unit Bool := fun w =>
     let p := decPair.decode w
@@ -414,8 +409,9 @@ theorem EncTuringReducible.preprocess
     (hh : ComputableInPolyTime h encA' encA) :
     EncTuringReducible encA' encB encY encZ (fun a' => f (h a')) g := by
   obtain ⟨prog, hprog, hspec⟩ := hfg
-  exact ⟨fun a' => prog (h a'), hprog.preprocess hh,
-    fun A hA => funext fun a' => congrFun (hspec A hA) (h a')⟩
+  exact ⟨fun a' => prog (h a'), hprog.preprocess hh, fun A hA =>
+    let ⟨f', hf', hfeq⟩ := hspec A hA
+    ⟨fun a' => f' (h a'), fun a' => hf' (h a'), hfeq ▸ rfl⟩⟩
 
 /-- Postcomposition of `EncTuringReducible` with a polynomial-time output map. -/
 theorem EncTuringReducible.postprocess
@@ -424,12 +420,8 @@ theorem EncTuringReducible.postprocess
     {f : α → Y} {g : β → Z} {k : Y → Y'}
     (hfg : EncTuringReducible encA encB encY encZ f g)
     (hk : ComputableInPolyTime k encY encY') :
-    EncTuringReducible encA encB encY' encZ (fun a => k (f a)) g := by
-  obtain ⟨prog, hprog, hspec⟩ := hfg
-  refine ⟨fun a => k <$> prog a, ?_, fun A hA => funext fun a => ?_⟩
-  · simpa only [OracleComp.interpret_map] using hprog.map hk
-  · rw [OracleComp.interpret_map]
-    exact congrArg k (congrFun (hspec A hA) a)
+    EncTuringReducible encA encB encY' encZ (fun a => k (f a)) g :=
+  hfg.map hk fun _ hf => hf ▸ rfl
 
 /-- **Batch constructor for `EncTuringReducible`**: querying `delimCode encZ (g b)` for each
 `b ∈ queries a` up to `bound a + 1` bits, decoding via `decZ`, and combining with a polynomial-time

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -18,8 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.List.Basic
 
 /-!
 # Same-level unary modular collection, sums and products
@@ -84,7 +81,9 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
   let callEncoding := encProd enc stateEncoding
   have hf' : (fun q : α × (ℕ × List ℕ) => f (q.1, q.2.1)) ∈
       CountingFunction a callEncoding encNat := CountingFunction.preprocess hf (by fun_prop)
-  obtain ⟨A, hA, program, hprogram, heq⟩ := hf'
+  obtain ⟨A, hA, hf_ora⟩ := hf'
+  obtain ⟨program, hprogram, heq⟩ := hf_ora.exists_program_of_leftInverse
+    Decoder.nat.computableInPolyTime Decoder.nat.decode_enc
   let body (w : α) (s : ℕ × List ℕ) : WordQueryComp Unit (ℕ × List ℕ) :=
     (fun v => (s.1 + 1, s.2 ++ [v % modulus w])) <$> program (w, s)
   have hpost : ComputableInPolyTime
@@ -128,7 +127,8 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     hcount (ComputableInPolyTime.const ((0 : ℕ), ([] : List ℕ))) hstep
     (fun w i s => s.1 = i ∧ s.2.length = i ∧ ∀ v ∈ s.2, v < modulus w)
     (fun _ => ⟨rfl, rfl, by simp⟩) hpreserve hcanonical.polyBounded_length hbound).1
-  refine ⟨A, hA, (fun w => Prod.snd <$> OracleComp.iterate (count w) (body w) (0, [])), ?_, ?_⟩
+  refine ⟨A, hA, .of_program (program := fun w => Prod.snd <$>
+      OracleComp.iterate (count w) (body w) (0, [])) ?_ ?_⟩
   · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hloop.map (ComputableInPolyTime.snd encNat (encList encNat))

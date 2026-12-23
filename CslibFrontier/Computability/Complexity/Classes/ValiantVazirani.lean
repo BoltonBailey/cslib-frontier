@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!
 # The Valiant–Vazirani theorem
@@ -164,7 +163,7 @@ open Classical in
 theorem computableInPolyTimeWithOracle_any_mem (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (fun words : List (List Bool) =>
       words.any fun word => decide (word ∈ A)) (encList encBits) encBool :=
-  ⟨queryAny, isOraclePPTOn_queryAny.isOraclePolyTimeOn, interpret_queryAny A⟩
+  .of_program isOraclePPTOn_queryAny.isOraclePolyTimeOn (interpret_queryAny A)
 
 /-! ### NP is in RP relative to PromiseUSAT -/
 
@@ -189,11 +188,11 @@ theorem NP_subset_RPWithPromiseOracle_PromiseUSAT (enc : α ↪ List Bool) :
   have hreduce := computableInPolyTime_reduce
   refine ⟨Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
       (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2,
-    fun x => queryAny (queries x),
-    (isOraclePPTOn_queryAny.preprocess
-      (show ComputableInPolyTime queries (encProd enc encBits) (encList encBits)
-        by fun_prop)).isOraclePolyTimeOn,
-    fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
+    .of_program (program := fun x => queryAny (queries x))
+      (isOraclePPTOn_queryAny.preprocess
+        (show ComputableInPolyTime queries (encProd enc encBits) (encList encBits)
+          by fun_prop)).isOraclePolyTimeOn
+      fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
   · set N := c * ((enc a).length + 1) ^ d with hN
     have heval : ((Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
         (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2 : Polynomial ℕ)).eval (enc a).length =

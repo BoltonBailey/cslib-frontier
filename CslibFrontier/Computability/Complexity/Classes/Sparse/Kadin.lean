@@ -13,21 +13,10 @@ public import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ListOracle
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
@@ -452,8 +441,8 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
     (fun x => encCNF (red (x.1, x.2, true))) N count
   refine mem_PNPLog_of_mem_PWithOracleQueries (c := K + 1) image_SAT_mem_NP
     ⟨fun a => OracleComp.interpret (m := Id) (languageOracle (encCNF '' SAT)) (prog a),
-      ⟨prog, KadinCensus.isOraclePPTOn_program (hreqb false) (hreqb true) hN hcount,
-        fun a => ⟨rfl, ?_⟩⟩, fun a => ?_⟩
+      .of_program (KadinCensus.isOraclePPTOn_program (hreqb false) (hreqb true) hN hcount)
+        fun a => ⟨rfl, ?_⟩, fun a => ?_⟩
   · refine (KadinCensus.length_queriesWith_program_le _ _ _ _ _ a).trans ?_
     dsimp only [N, count]
     nlinarith [hK (enc a).length, Nat.zero_le (Nat.log 2 (enc a).length)]

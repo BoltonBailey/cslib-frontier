@@ -332,21 +332,24 @@ theorem isOraclePolyTimeOn_iff_isOraclePPTOn {program : α → WordQueryComp Ope
 /-- `ComputableInPolyTimeWithOracle` is equivalent to the `IsOraclePPTOn` characterization. -/
 theorem computableInPolyTimeWithOracle_iff_isOraclePPTOn {A : Set (List Bool)} {f : α → β} :
     ComputableInPolyTimeWithOracle A f input output ↔
-      ∃ program : α → WordQueryComp Unit β,
-        IsOraclePPTOn input output
+      ∃ program : α → WordQueryComp Unit (List Bool),
+        IsOraclePPTOn input encBits
           (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
-        ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a :=
-  exists_congr fun _ => and_congr_left fun _ => isOraclePolyTimeOn_iff_isOraclePPTOn
+        ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = output (f a) :=
+  ⟨fun ⟨p, hc, he⟩ => ⟨p, hc.isOraclePPTOn, he⟩,
+   fun ⟨p, hc, he⟩ => ⟨p, hc.isOraclePolyTimeOn, he⟩⟩
 
 /-- `PolyTimeOracleProgram` is equivalent to the `IsOraclePPTOn` characterization. -/
 theorem polyTimeOracleProgram_iff_isOraclePPTOn {Admissible : Set (List Bool) → Prop}
     {Spec : (α → β) → Prop} :
     PolyTimeOracleProgram input output Admissible Spec ↔
-      ∃ program : α → WordQueryComp Unit β,
-        IsOraclePPTOn input output
+      ∃ program : α → WordQueryComp Unit (List Bool),
+        IsOraclePPTOn input encBits
           (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
         ∀ A : Set (List Bool), Admissible A →
-          Spec (fun a => OracleComp.interpret (m := Id) (languageOracle A) (program a)) :=
+          ∃ g : α → β,
+            (∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = output (g a)) ∧
+            Spec g :=
   exists_congr fun _ => and_congr_left fun _ => isOraclePolyTimeOn_iff_isOraclePPTOn
 
 /-- A deterministic polynomial-time oracle computation has polynomially bounded encoded output
@@ -357,6 +360,7 @@ theorem ComputableInPolyTimeWithOracle.polyBounded_length {α β : Type}
     PolyBounded (fun a => (input a).length) (fun a => (output (f a)).length) := by
   obtain ⟨program, hcert, hprogram⟩ := hf
   obtain ⟨c, d, hbound⟩ := hcert.length_le
-  exact PolyBounded.of_forall_le c d fun a => hprogram a ▸ hbound a (languageOracle A)
+  exact PolyBounded.of_forall_le c d fun a => by
+    simpa only [coe_encBits, id_eq, hprogram a] using hbound a (languageOracle A)
 
 end Cslib.Complexity

@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -89,7 +87,7 @@ theorem PolyTimeTuringAutoreducible.polyTimeTuringReducible
     (h : PolyTimeTuringAutoreducible encA A) : PolyTimeTuringReducible encA encA A A := by
   obtain ⟨program, hPPT, _, hdec⟩ := h
   exact ⟨fun a => OracleComp.interpret (m := Id) (languageOracle (encA '' A)) (program a),
-    ⟨program, hPPT.isOraclePolyTimeOn, fun _ => rfl⟩, hdec⟩
+    .of_program hPPT.isOraclePolyTimeOn fun _ => rfl, hdec⟩
 
 /-- On bitstring languages with the default encoding `encBits`, the no-self-query condition
 simply requires `q.2 ≠ a`. -/

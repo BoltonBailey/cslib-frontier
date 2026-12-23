@@ -17,32 +17,20 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Classes.RP.Amplification
-import CslibFrontier.Computability.Complexity.Classes.RepeatedTrials
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Combinatorics.Lautemann
 import CslibFrontier.Foundations.Combinatorics.MajorityVote
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Relativized `ZPP`, the Zachos–Heller theorem, and `ZPP` oracle lowness
@@ -517,7 +505,8 @@ private theorem isOraclePolyTimeOn_simZPPOracle {A : Set (List Bool)} (Tpoly pO 
       IsOraclePolyTimeOn encZPPOracleQuery (encOption encBool) progSim ∧
       ∀ z, OracleComp.interpret (m := Id) (languageOracle A) (progSim z) =
         simZPPOracle Tpoly pO VO (z.param.inputLen, z.param.coins) z.query := by
-  obtain ⟨progV, hprogV, hVO_eq⟩ := hVO
+  obtain ⟨progV, hprogV, hVO_eq⟩ := hVO.exists_program_of_leftInverse
+    (Decoder.option Decoder.bool).computableInPolyTime (Decoder.option Decoder.bool).decode_enc
   have hit := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := encProd (encOption encBool) encUnary)
     (step := fun z st => OracleComp.interpret ProbOracleComp.query
@@ -739,13 +728,13 @@ private theorem computableInPolyTimeWithOracle_zppSimVerifier {A : Set (List Boo
       have hcfg_le := (hcf _ _ _ _ hinv).trans
         (Nat.mul_le_mul_left cf (length_simInputWord_add_step_le p Tpoly x hi))
       enc_len at hcfg_le ⊢)).1
-  refine ⟨fun x => (fun st : FiniteConfig k Bool (Fin m) Unit × Bool =>
+  refine .of_program (program := fun x => (fun st : FiniteConfig k Bool (Fin m) Unit × Bool =>
       st.2 && st.1.tapes.output.headD false) <$> OracleComp.iterate (Tpoly.eval (enc x.1).length)
         (zppSimStepProg machine progSim (parOf x))
-        (FiniteConfig.init machine.initial (inputWord x), true),
-    IsOraclePPTOn.isOraclePolyTimeOn (by
+        (FiniteConfig.init machine.initial (inputWord x), true))
+    (IsOraclePPTOn.isOraclePolyTimeOn (by
       simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
-      exact hit.map (by fun_prop)), fun x => ?_⟩
+      exact hit.map (by fun_prop))) fun x => ?_
   rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
   exact congrArg (fun f =>
     let final := f^[Tpoly.eval (enc x.1).length]
@@ -861,7 +850,7 @@ theorem RPWithOracle_subset_RPWithOracle_of_mem_ZPPWithOracle {A O : Set (List B
         V (a, List.ofFn r) := by
     have hr := congrArg (fun w => w.headD false) (hrun (a, List.ofFn r) (languageOracle O))
     rw [hprogram] at hr
-    simpa only [machine.interpret_run_pure_false, encBool_apply, List.headD_cons,
+    simpa only [machine.interpret_run_pure_false, encBits_apply, encBool_apply, List.headD_cons,
       show languageOracle O = (fun q : Unit × List Bool => [decide (q.2 ∈ O)]) from
         funext fun _ => rfl,
       show c * ((encProd enc encBits (a, List.ofFn r)).length + 1) ^ d =

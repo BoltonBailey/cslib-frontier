@@ -471,7 +471,7 @@ private theorem mem_LogspaceUniformAC_zero_findIdx_query (P : ℕ → ℕ → Bo
     (by logspace)
 
 /-- Logspace test-bit query `(k, n) ↦ n.testBit k` on unary inputs. -/
-theorem computableInLogSpace_unaryTestBit :
+private theorem computableInLogSpace_unaryTestBit :
     ComputableInLogSpace (fun p : ℕ × ℕ => p.2.testBit p.1)
       (encProd encUnary encUnary) encBool := by
   have hbin : ComputableInLogSpace (fun p : ℕ × ℕ => (p.2).bits)
@@ -1043,5 +1043,12 @@ theorem rat_inv_natCast_num_den {m : ℕ} (hm : 0 < m) :
   have hEq : (m : ℚ)⁻¹ = r := (eq_inv_of_mul_eq_one_left hmul).symm
   exact ⟨congrArg Rat.num hEq, congrArg Rat.den hEq⟩
 
+/-- Bit `r` of `delimit (encRat ((m : ℚ)⁻¹))`. -/
+@[expose] def invRatBit (m r : ℕ) : Bool :=
+  if decide (r = 2 * m.size + 10) then false
+  else if decide (r % 2 = 0) then true
+  else if decide (r / 2 = 0) || decide (r / 2 = 2) || decide (r / 2 = 3) then true
+  else if decide (r / 2 < 5) then false
+  else m.testBit (r / 2 - 5)
 
 end Cslib.Complexity.ContinuousTime

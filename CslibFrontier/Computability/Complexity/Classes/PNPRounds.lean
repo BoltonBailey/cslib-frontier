@@ -276,9 +276,9 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
         B, Set.mem_ofPred_eq, npOracleAtLen]
   exact ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a
       (r (enc a).length)),
-    ⟨program, hprog_ppt.isOraclePolyTimeOn, fun a => by
+    .of_program hprog_ppt.isOraclePolyTimeOn fun a => by
       change OracleComp.evalPure (languageOracle A) (program a) = _
-      rw [OracleComp.evalPure_map, hiter_eval a (r (enc a).length) le_rfl]⟩,
+      rw [OracleComp.evalPure_map, hiter_eval a (r (enc a).length) le_rfl],
     hL_spec⟩
 
 /-- **Multi-round Buss–Hay census uniqueness**: in `r` adaptive rounds of parallel `NP` queries,

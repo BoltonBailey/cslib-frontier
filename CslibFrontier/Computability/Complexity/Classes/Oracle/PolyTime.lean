@@ -62,8 +62,9 @@ theorem ComputableInPolyTimeWithOracle.computableInPolyTime {f : α → β}
   obtain ⟨program, hcert, hprogram⟩ := hf
   obtain ⟨k, m, machine, c, d, hrun⟩ := hcert.exists_fin_run_pure_false
   refine (machine.computableInPolyTime_run (input := enc) hg c d).of_enc_eq fun a => ?_
-  rw [← hprogram a, ← hrun a (languageOracle A)]
-  rfl
+  have hr := hrun a (languageOracle A)
+  rw [encBits_apply, hprogram a] at hr
+  exact hr.symm
 
 /-- **`P` relative to an oracle in `P` is `P`.** -/
 theorem PWithOracle_eq_P (hA : A ∈ P encBits) (enc : α ↪ List Bool) :

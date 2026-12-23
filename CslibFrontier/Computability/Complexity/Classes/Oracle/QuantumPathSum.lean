@@ -238,21 +238,20 @@ private theorem computableInPolyTimeWithOracle_instPathRun
           let res := (gs c).foldl (instPathStep asGate (qAction c)) (x c, π c, false)
           (⟨[], res.1, res.2.1, res.2.2⟩ : InstPathLoopState Inst))
         encIn (encInstPathLoopState Inst encInst) :=
-      ⟨fun c => OracleComp.iterate (gs c).length (instPathLoopPopStep asGate qProg c)
-          ⟨gs c, x c, π c, false⟩,
-       by
-         refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-         simpa only [OracleComp.interpret_iterate] using
-           IsOraclePPTOn.iterateWith_of_bounded_growth
-             (by realize_ppt : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary)
-             (by realize_ppt : ComputableInPolyTime
-               (fun c => (⟨gs c, x c, π c, false⟩ : InstPathLoopState Inst))
-               encIn (encInstPathLoopState Inst encInst))
-             hstep_ppt (.const 0)
-             fun c st next hnext =>
-               length_encInstPathLoopState_step_le asGate qProg hqProg_len c st next hnext,
-       fun c => iterate_interpret_instPathLoopPopStep A asGate qAction qProg hqProg_interp
-         c (gs c) (x c) (π c) false⟩
+      .of_program
+        (by
+          refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+          simpa only [OracleComp.interpret_iterate] using
+            IsOraclePPTOn.iterateWith_of_bounded_growth
+              (by realize_ppt : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary)
+              (by realize_ppt : ComputableInPolyTime
+                (fun c => (⟨gs c, x c, π c, false⟩ : InstPathLoopState Inst))
+                encIn (encInstPathLoopState Inst encInst))
+              hstep_ppt (.const 0)
+              fun c st next hnext =>
+                length_encInstPathLoopState_step_le asGate qProg hqProg_len c st next hnext)
+        fun c => iterate_interpret_instPathLoopPopStep A asGate qAction qProg hqProg_interp
+          c (gs c) (x c) (π c) false
     convert hraw.map (g := fun st : InstPathLoopState Inst => (st.state, st.sign))
       (output := encProd encBits encBool) (by realize_ppt) using 1
     funext c

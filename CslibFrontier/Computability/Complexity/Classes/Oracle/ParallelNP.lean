@@ -433,15 +433,15 @@ open Classical in
 list of answers replace the oracle: the run receives at most `r` answers from `A`, and replaying
 the replies of `A` gives the output `f a`. -/
 private theorem run_facts {α : Type} {enc : α ↪ List Bool} {A : Set (List Bool)} {r : ℕ → ℕ}
-    {program : α → WordQueryComp Unit Bool} {f : α → Bool}
+    {program : α → WordQueryComp Unit (List Bool)} {f : α → Bool}
     (machine : MultiTapePTM k Bool Control Unit) {cm dm : ℕ}
     (hrun : ∀ a (σ : Type) (step : Unit × List Bool → σ → List Bool × σ) (s : σ),
       (OracleComp.interpret (m := StateM σ) (fun q => (step q : StateM σ _))
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           (cm * ((enc a).length + 1) ^ dm) (enc a))).run s =
-        Prod.map encBool id ((OracleComp.interpret (m := StateM σ)
+        Prod.map encBits id ((OracleComp.interpret (m := StateM σ)
           (fun q => (step q : StateM σ _)) (program a)).run s))
-    (hprog : ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a ∧
+    (hprog : ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = encBool (f a) ∧
       (OracleComp.queriesWith (languageOracle A) (program a)).length ≤ r (enc a).length) (a : α) :
     (queryAnswersFrom machine (fun q => decide (q ∈ A)) (.init machine.initial (enc a))
         (cm * ((enc a).length + 1) ^ dm)).length ≤ r (enc a).length ∧
@@ -457,7 +457,7 @@ private theorem run_facts {α : Type} {enc : α ↪ List Bool} {A : Set (List Bo
   · rw [machine.replayOutput_oracleReplies]
     erw [← fst_run_interpret_unit (languageOracle A)]
     rw [congrArg Prod.fst (hrun a Unit (fun q _ => (languageOracle A q, ())) ()),
-      Prod.map_fst, fst_run_interpret_unit, (hprog a).1]
+      Prod.map_fst, encBits_apply, fst_run_interpret_unit, (hprog a).1]
 
 private theorem mem_yesList_iff {qs : List (List Bool)} {p : List Bool → Bool} {w : List Bool}
     (hw : w ∈ qs) :
@@ -478,7 +478,7 @@ private theorem PNPLog_subset_PNPParallel {α : Type} (enc : α ↪ List Bool) :
   intro L hL
   obtain ⟨A, hA, c, f, ⟨program, hcert, hprog⟩, hfL⟩ := mem_PNPLog.mp hL
   obtain ⟨k, Control, hfin, machine, cm, dm, hrun⟩ :=
-    IsOraclePPTOn.exists_run_pure_false_stateM hcert
+    IsOraclePPTOn.exists_run_pure_false_stateM hcert.isOraclePPTOn
   let P : Polynomial ℕ := Polynomial.C (2 ^ (c + 1)) * (Polynomial.X + 1) ^ c
   let T (a : α) : ℕ := cm * ((enc a).length + 1) ^ dm
   let traceQ (x : α × ℕ) :=
@@ -576,7 +576,7 @@ theorem exists_request_of_mem_PWithOracleQueries_one {α : Type} {enc : α ↪ L
   classical
   obtain ⟨f, ⟨program, hcert, hprog⟩, hfL⟩ := hL
   obtain ⟨k, Control, hfin, machine, cm, dm, hrun⟩ :=
-    IsOraclePPTOn.exists_run_pure_false_stateM hcert
+    IsOraclePPTOn.exists_run_pure_false_stateM hcert.isOraclePPTOn
   let T (a : α) : ℕ := cm * ((enc a).length + 1) ^ dm
   let traceQ (x : α × ℕ) :=
     ((popTraceStep machine)^[T x.1] ⟨.init machine.initial (enc x.1), x.2.bits, []⟩).queries

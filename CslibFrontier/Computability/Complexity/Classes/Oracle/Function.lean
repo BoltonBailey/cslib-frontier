@@ -41,11 +41,14 @@ theorem comp {f : β → γ} {g : α → β}
     ComputableInPolyTimeWithOracle A (fun a => f (g a)) input output := by
   obtain ⟨first, hfirst, hfirst_eq⟩ := hg
   obtain ⟨second, hsecond, hsecond_eq⟩ := hf
-  refine ⟨fun a => first a >>= second, ?_, fun a => ?_⟩
+  obtain ⟨second', hsecond', hsecond'_eq⟩ := hsecond.exists_reencoded encBits
+  refine ⟨fun a => first a >>= second', ?_, fun a => ?_⟩
   · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
-    simpa only [OracleComp.interpret_bind] using hfirst.isOraclePPTOn.bind hsecond.isOraclePPTOn
-  · simp only [OracleComp.interpret_bind, hfirst_eq, hsecond_eq]
-    rfl
+    simpa only [OracleComp.interpret_bind] using hfirst.isOraclePPTOn.bind hsecond'.isOraclePPTOn
+  · rw [OracleComp.interpret_bind]
+    change OracleComp.interpret (m := Id) (languageOracle A)
+      (second' (OracleComp.interpret (m := Id) (languageOracle A) (first a))) = output (f (g a))
+    rw [hfirst_eq, hsecond'_eq (g a) (middle (g a)) rfl, hsecond_eq]
 
 /-- Retain the input for an adaptive second computation, charging its encoded copy. -/
 theorem comp_with {f : α × β → γ} {g : α → β}

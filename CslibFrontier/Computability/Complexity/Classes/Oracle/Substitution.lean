@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -136,7 +133,7 @@ theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
       ((machine.answerStep (fun q => [g q.2]))^[fuelFn a]
         (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a))).tapes.output.headD
           false) encA encBool := by
-  obtain ⟨prog, hprog, hg⟩ := hg
+  obtain ⟨prog, hprog, hg⟩ := hg.exists_bool_program
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Fin m) (Oracle := Unit)
   have hinit : ComputableInPolyTime
       (fun a => Turing.MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit)
@@ -157,9 +154,9 @@ theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
       spaceBound_of_mem_support_oracleAnswerStep machine prog hinv hnext)
     hbound
     (fun _ _ _ hi hinv => (hcf _ _ _ _ hinv).trans (Nat.mul_le_mul_left cf (by omega)))).1
-  refine ⟨fun a => (fun cfg => cfg.tapes.output.headD false) <$>
+  refine .of_program (program := fun a => (fun cfg => cfg.tapes.output.headD false) <$>
     OracleComp.iterate (fuelFn a) (oracleAnswerStep machine prog)
-      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a)), ?_, fun a => ?_⟩
+      (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a))) ?_ fun a => ?_
   · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (by fun_prop)
@@ -200,13 +197,12 @@ theorem ComputableInPolyTimeWithOracle.of_mem_PWithOracle {O₁ O₂ : Set (List
     (hO₁ : O₁ ∈ PWithOracle O₂ encBits)
     (hf : ComputableInPolyTimeWithOracle O₁ f encA encBool) :
     ComputableInPolyTimeWithOracle O₂ f encA encBool := by
-  obtain ⟨g, ⟨prog, hprog, hg⟩, hgO₁⟩ := hO₁
+  obtain ⟨g, hg, hgO₁⟩ := hO₁
   obtain rfl : g = fun w => decide (w ∈ O₁) := funext fun w =>
     Bool.eq_iff_iff.mpr ⟨fun h => decide_eq_true ((hgO₁ w).mpr h),
       fun h => (hgO₁ w).mp (of_decide_eq_true h)⟩
   obtain ⟨k, m, machine, c, d, hrun⟩ := exists_clocked_bool_run hf
-  exact funext hrun ▸
-    computableInPolyTimeWithOracle_run (encA := encA) ⟨prog, hprog, hg⟩ machine c d
+  exact funext hrun ▸ computableInPolyTimeWithOracle_run (encA := encA) hg machine c d
 
 open Classical in
 /-- A polynomial-time Boolean oracle computation extends to all raw inputs by running its

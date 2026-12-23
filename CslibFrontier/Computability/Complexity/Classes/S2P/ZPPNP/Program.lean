@@ -723,7 +723,7 @@ theorem computableInPolyTimeWithOracle_caiFn (enc : α ↪ List Bool) (p q : Pol
     (V_raw : List Bool × List Bool → Bool) :
     ComputableInPolyTimeWithOracle (caiOracle V_raw) (caiFn enc p q V_raw)
       (encProd enc encBits) (encOption encBool) :=
-  ⟨caiProgram enc p q, (isOraclePPTOn_caiProgram enc p q).isOraclePolyTimeOn, fun _ => rfl⟩
+  .of_program (isOraclePPTOn_caiProgram enc p q).isOraclePolyTimeOn fun _ => rfl
 
 /-! ### Round state trace and abstract transition specifications -/
 

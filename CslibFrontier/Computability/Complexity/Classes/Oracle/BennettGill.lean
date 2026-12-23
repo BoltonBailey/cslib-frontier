@@ -210,8 +210,7 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
       bennettGillVerifierReq, seedOf]
     rfl
   refine mem_NPWithOracle.2 ⟨Polynomial.X, V,
-    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg.isOraclePolyTimeOn,
-      fun _ => rfl⟩,
+    .of_program isOraclePPTOn_bennettGillVerifierProg.isOraclePolyTimeOn fun _ => rfl,
     mem_iff_exists_certificate_of_padding (fun z w hwl hVz => ?_) fun z hz => ?_⟩
   · simp only [Polynomial.eval_X, encBits_apply] at hwl
     rw [hV_eq, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hVz

@@ -11,13 +11,10 @@ public import CslibFrontier.Computability.Complexity.Classes.AWPP
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle
 import CslibFrontier.Computability.Complexity.Classes.AWPP.OracleWeights
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 import CslibFrontier.Computability.Complexity.Classes.SharpP.WeightedReplay
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import Mathlib.Tactic.Linarith
 
 /-!
 # AWPP is low for PP
@@ -168,7 +165,8 @@ theorem PPWithOracle_eq_PP_of_mem_AWPP (hA : A ∈ AWPP encBits) (enc : α ↪ L
       simp only [T, length_encProd, encBits_apply, List.length_ofFn]
     have hout := hrun (a, List.ofFn w) (languageOracle A)
     rw [hV] at hout
-    simpa only [input, F, E, e, hclock, hout, encBool_apply, List.headD_cons] using hw
+    simpa only [input, F, E, e, hclock, hout, encBits_apply, encBool_apply,
+      List.headD_cons] using hw
   have hbatch := sum_error (show 0 ≤ E a by dsimp [E]; positivity)
     (fun w : Fin (r a) → Bool => F (a, List.ofFn w)) (fun w => V (a, List.ofFn w)) herror
   have hcount : (∑ w : Fin (r a) → Bool, if V (a, List.ofFn w) then (1 : ℤ) else 0) =

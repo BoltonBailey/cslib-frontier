@@ -18,6 +18,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -708,12 +709,16 @@ theorem bind_with {α β γ : Type} {A : Set (List Bool)} {r₁ r₂ midLen : �
       (fun a => g a (f a)) input output := by
   obtain ⟨p₁, hc₁, hp₁⟩ := hf
   obtain ⟨p₂, hc₂, hp₂⟩ := hg
-  refine ⟨fun a => p₁ a >>= fun b => p₂ (a, b),
-    by simpa only [OracleComp.interpret_bind] using hc₁.bind_with hc₂, fun a =>
+  obtain ⟨p₂', hc₂', hp₂'⟩ := hc₂.exists_reencoded (encProd input encBits)
+  refine ⟨fun a => p₁ a >>= fun w => p₂' (a, w), hc₁.bind_with hc₂', fun a =>
       ⟨by
-        erw [OracleComp.interpret_bind, (hp₁ a).1]
+        rw [OracleComp.interpret_bind]
+        change OracleComp.interpret (m := Id) (languageOracle A)
+          (p₂' (a, OracleComp.interpret (m := Id) (languageOracle A) (p₁ a))) = _
+        rw [(hp₁ a).1, hp₂' (a, f a) (a, middle (f a)) rfl]
         exact (hp₂ (a, f a)).1, by
-        rw [OracleComp.queriesWith_bind, List.length_append, (hp₁ a).1]
+        rw [OracleComp.queriesWith_bind, List.length_append, (hp₁ a).1,
+          hp₂' (a, f a) (a, middle (f a)) rfl]
         exact Nat.add_le_add (hp₁ a).2 ((hp₂ (a, f a)).2.trans (hr₂ (hmid a)))⟩⟩
 
 /-- Preprocess the input of a query-bounded oracle computation when the preprocessing map stretches
@@ -885,9 +890,9 @@ theorem computableInPolyTimeWithOracleQueries_bisect {α : Type} {encA : α ↪ 
       (fun a => ((bisectStep (fun m => decide (req a m ∈ A)))^[(hi a - lo a).size]
         ⟨lo a, hi a⟩).lo)
       encA encNat :=
-  ⟨bisectProgram req lo hi, isOraclePPTOn_bisectProgram hreq hlo hhi, fun a =>
+  .of_program (isOraclePPTOn_bisectProgram hreq hlo hhi) fun a =>
     ⟨interpret_bisectProgram A req lo hi a,
-      (length_queriesWith_bisectProgram_le (languageOracle A) req lo hi a).trans (hr a)⟩⟩
+      (length_queriesWith_bisectProgram_le (languageOracle A) req lo hi a).trans (hr a)⟩
 
 /-! ### Max-SAT threshold optimization and optimal assignment recovery -/
 
@@ -1373,20 +1378,20 @@ theorem computableInPolyTimeWithOracleQueries_solveMaxSAT (A : Set (List Bool)) 
   have _ := isOraclePPTOn_bisectProgram (req := fun ψ m => encMaxSATQuery ⟨ψ, m⟩)
     (hi := fun ψ => ψ.length + 1) (by realize_ppt) (.const 1) (by realize_ppt)
   have _ := isOraclePPTOn_recoverProgram
-  refine ⟨solveMaxSATProgram, (show IsOraclePPTOn encCNF encMaxSATSolution (fun ψ => do
+  refine .of_program (program := solveMaxSATProgram)
+    ((show IsOraclePPTOn encCNF encMaxSATSolution (fun ψ => do
       let k ← OracleComp.interpret ProbOracleComp.query
         (bisectProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) 1 (ψ.length + 1) ψ)
       let bits ← OracleComp.interpret ProbOracleComp.query (recoverProgram ⟨ψ, k - 1⟩)
       pure (MaxSATSolution.mk (k - 1) bits)) by realize_ppt).congr fun _ _ _ _ => by
-      simp only [solveMaxSATProgram, OracleComp.interpret_bind, OracleComp.interpret_pure]; rfl,
-    fun φ => ⟨rfl, ?_⟩⟩
+      simp only [solveMaxSATProgram, OracleComp.interpret_bind, OracleComp.interpret_pure]; rfl)
+    fun φ => ⟨rfl, ?_⟩
   have := (solveMaxSATProgram_query_bounds (languageOracle A) φ).1
   have : φ.length.size ≤ (encCNF φ).length :=
     (Nat.size_le_size (SizedListEncoding.length_le (encA := encList (encProd encNat encBool))
       (encL := encList (encList (encProd encNat encBool))) φ)).trans
       (Nat.size_le.mpr Nat.lt_two_pow_self)
   have := (CNF.numVars_le_length_vars φ).trans (SAT.length_vars_le φ)
-  dsimp only
   omega
 
 /-- If `encMaxSATQuery '' MaxSATThreshold ∈ P encBits`, then `solveMaxSAT` computes both the exact

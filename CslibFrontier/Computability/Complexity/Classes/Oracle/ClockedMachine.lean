@@ -182,7 +182,7 @@ theorem exists_interpret_run_eq {α β : Type} {input : α ↪ List Bool} {enc :
       OracleComp.interpret (m := Id) (languageOracle B) (M.run (input a)) = enc (f a) := by
   obtain ⟨program, hcertificate, hprogram⟩ := hf
   obtain ⟨M, hM⟩ := exists_run_eq hcertificate.isOraclePPTOn
-  exact ⟨M, fun a => (hM a _).trans (congrArg enc (hprogram a))⟩
+  exact ⟨M, fun a => (hM a _).trans (hprogram a)⟩
 
 /-- **A decider relative to `B` is a clocked machine**: some clocked machine, run against `B` on
 the input word of any argument, accepts exactly when the function is `true` there. -/

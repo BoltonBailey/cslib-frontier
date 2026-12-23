@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.RealizePPT
 
@@ -172,7 +171,7 @@ its requests: the decision procedure asks whether the encoding of the query is i
 theorem computableInPolyTimeWithOracle_selfReduce (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (selfReduce fun ψ => decide (encCNF ψ ∈ A)) encCNF
       (encList (encProd encNat encBool)) := by
-  obtain ⟨prog, hprogCert, hprog⟩ := computableInPolyTimeWithOracle_mem A
+  obtain ⟨prog, hprogCert, hprog⟩ := (computableInPolyTimeWithOracle_mem A).exists_bool_program
   have hcount : ComputableInPolyTime (fun φ : CNF ℕ => φ.vars.length) encCNF encUnary :=
     (ComputableInPolyTime.length_list _).comp computableInPolyTime_vars
   have hsize : PolyBounded (fun φ => (encCNF φ).length)
@@ -201,7 +200,7 @@ theorem computableInPolyTimeWithOracle_selfReduce (A : Set (List Bool)) :
         rw [← List.length_map (f := Prod.fst), hinv, List.length_take]; omega
       simp only [encUnary_apply, List.length_replicate]
       exact (length_encList_le_of_mem_vars hmem).trans (Nat.mul_le_mul_right _ hlen))
-  refine ⟨searchProgram prog, ?_, fun φ => interpret_searchProgram hprog φ⟩
+  refine .of_program ?_ fun φ => interpret_searchProgram hprog φ
   refine IsOraclePPTOn.isOraclePolyTimeOn ?_
   simpa only [searchProgram, OracleComp.interpret_iterate] using hit.1
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -66,9 +65,9 @@ theorem computableInPolyTimeWithOracle_threshold
       ((encProd enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}) f enc encNat := by
   classical
   let A := (encProd enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}
-  refine ⟨fun a => BinarySearch.search (enc a) (p.eval (enc a).length + 1),
-    (BinarySearch.isOraclePPTOn_search (by polytime) (by polytime)).isOraclePolyTimeOn,
-    fun a => ?_⟩
+  refine .of_program (program := fun a => BinarySearch.search (enc a) (p.eval (enc a).length + 1))
+    (BinarySearch.isOraclePPTOn_search (by polytime) (by polytime)).isOraclePolyTimeOn
+    fun a => ?_
   apply BinarySearch.interpret_id_search
   · intro k
     change encProd enc encNat (a, k) ∈ A ↔ k ≤ f a

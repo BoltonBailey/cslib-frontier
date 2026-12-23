@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.UniformTC
 public import CslibFrontier.Computability.Complexity.Classes.ContinuousTime.MaxUniformity.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -203,10 +204,18 @@ inductive MaxTCQuery where
   | boundedLen (B : ℕ)
   /-- Parameter bit query for `BoundedMaxInstance B`. -/
   | boundedBit (B : ℕ)
+  /-- Initialization length query for unbounded `MaxInstance`. -/
+  | initLen
+  /-- Initialization bit query for unbounded `MaxInstance`. -/
+  | initBit
+  /-- Initialization length query for `BoundedMaxInstance B`. -/
+  | boundedInitLen (B : ℕ)
+  /-- Initialization bit query for `BoundedMaxInstance B`. -/
+  | boundedInitBit (B : ℕ)
 
 /-- Optional entry bound carried by bounded-entry `MaxTCQuery` variants. -/
 @[expose] def MaxTCQuery.bound? : MaxTCQuery → Option ℕ
-  | .shapeB B | .boundedLen B | .boundedBit B => some B
+  | .shapeB B | .boundedLen B | .boundedBit B | .boundedInitLen B | .boundedInitBit B => some B
   | _ => none
 
 @[local fun_prop]
@@ -664,18 +673,39 @@ local macro "gate_hwires" h:ident : tactic => `(tactic| (
 
 /-- Gate-layer specification for layer `18` of `maxTC`. -/
 @[expose] def layer18 : GateLayer 18 where
-  opCode N a b _ _ :=
-    if decide (a = 0) && decide (b < N) then opOr N else opOr 0
-  wire N _ b _ _ j := wire4 N 17 1 b j 0
+  opCode N a b c _ :=
+    if decide (a = 0) then (if decide (b < N) then opOr N else opOr 0)
+    else if decide (a = 1) then
+      if decide (2 * b + 1 < N) && decide (0 < c) && decide (c < N) &&
+          decide (b < c * (2 * c.size + 11)) && invRatBit c (b % (2 * c.size + 11)) then
+        opAnd 2
+      else opOr 0
+    else if decide (a = 2) then
+      if decide (2 * b + 1 < N) && decide (0 < c) && decide (c < N) &&
+          decide (b < c * (2 * c.size + 11)) then
+        opAnd 2
+      else opOr 0
+    else opOr 0
+  wire N a b c _ j :=
+    if decide (a = 0) then wire4 N 17 1 b j 0
+    else if decide (j = 0) then wire4 N 1 0 (2 * b) 0 0
+    else wire4 N 7 3 N c 0
   hop_bound _ _ _ _ _ := by gate_hop_bound
   hwires _ _ _ _ _ _ _ _ _ _ hj := by gate_hwires hj
-  hop := by space
+  hop := by space [invRatBit]
   hwire := by space
 
 /-- Gate-layer specification for layer `19` of `maxTC`. -/
 @[expose] def layer19 : GateLayer 19 where
-  opCode N a b _ _ := if decide (a = 0) && decide (2 * b + 1 < N) then opAnd 2 else opOr 0
-  wire N _ b _ _ j := if decide (j = 0) then wire4 N 1 0 (2 * b) 0 0 else wire4 N 18 0 b 0 0
+  opCode N a b _ _ :=
+    if decide (a = 0) then (if decide (2 * b + 1 < N) then opAnd 2 else opOr 0)
+    else if decide (a = 1) || decide (a = 2) then (if decide (b < N) then opOr N else opOr 0)
+    else opOr 0
+  wire N a b _ _ j :=
+    if decide (a = 0) then
+      if decide (j = 0) then wire4 N 1 0 (2 * b) 0 0 else wire4 N 18 0 b 0 0
+    else if decide (a = 1) then wire4 N 18 1 b j 0
+    else wire4 N 18 2 b j 0
   hop_bound _ _ _ _ _ := by gate_hop_bound
   hwires _ _ _ _ _ _ _ _ _ _ hj := by gate_hwires hj
   hop := by space
@@ -683,8 +713,12 @@ local macro "gate_hwires" h:ident : tactic => `(tactic| (
 
 /-- Gate-layer specification for layer `20` of `maxTC`. -/
 @[expose] def layer20 : GateLayer 20 where
-  opCode N a _ _ _ := if decide (a = 0) then opOr N else opOr 0
-  wire N _ _ _ _ j := if decide (2 * j + 1 < N) then wire4 N 19 0 j 0 0 else constFalseW N
+  opCode N a _ _ _ := if decide (a < 3) then opOr N else opOr 0
+  wire N a _ _ _ j :=
+    if decide (a = 0) then
+      if decide (2 * j + 1 < N) then wire4 N 19 0 j 0 0 else constFalseW N
+    else if decide (a = 1) then wire4 N 19 1 j 0 0
+    else wire4 N 19 2 j 0 0
   hop_bound _ _ _ _ _ := by gate_hop_bound
   hwires _ _ _ _ _ _ _ _ _ _ hj := by gate_hwires hj
   hop := by space
@@ -704,6 +738,8 @@ local macro "gate_hwires" h:ident : tactic => `(tactic| (
       | .indicatorBit => wire4 N 15 3 0 0 0
       | .boundedLen _ => wire4 N 17 2 0 0 0
       | .boundedBit _ => wire4 N 20 0 0 0 0
+      | .initBit | .boundedInitBit _ => wire4 N 20 1 0 0 0
+      | .initLen | .boundedInitLen _ => wire4 N 20 2 0 0 0
   hop_bound _ _ _ _ _ := by gate_hop_bound
   hwires _ _ _ _ _ _ _ _ _ _ hj := by cases q <;> dsimp only [MaxTCQuery.bound?] <;> gate_hwires hj
   hop := by space

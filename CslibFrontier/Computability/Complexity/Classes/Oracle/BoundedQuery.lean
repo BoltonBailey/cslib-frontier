@@ -12,22 +12,24 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
 
 /-!
 # Bounded-query oracle classes and `P^{NP[O(log n)]}`
 
 `f` is computable in polynomial time relative to `A` with `r` requests
-(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when it has an `IsOraclePPTOn`
-certificate (equivalent to `Cslib.Complexity.IsOraclePolyTimeOn` via
-`Cslib.Complexity.isOraclePolyTimeOn_iff_isOraclePPTOn`) and the program, run against the oracle
-language `A`, makes at most `r n` requests on instances of encoded length `n`
-(`Cslib.OracleComp.queriesWith`). The requests are counted against `A` itself, as in the usual
-definition of a machine with oracle `A` making a bounded number of queries; the certificate's
-clock bounds the requests against every oracle in any case
-(`Cslib.Probability.IsOraclePPTOn.query_bounds`).
+(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when one deterministic bit-string-output
+program (`WordQueryComp Unit (List Bool)`) has an `IsOraclePolyTimeOn input encBits` certificate
+(equivalent to `Cslib.Probability.IsOraclePPTOn input encBits` via
+`Cslib.Complexity.isOraclePolyTimeOn_iff_isOraclePPTOn`) and, run against the oracle language `A`,
+outputs `output (f a)` while making at most `r n` requests on instances of encoded length `n`
+(`Cslib.OracleComp.queriesWith`). Outputs under counterfactual oracles need not lie in
+`Set.range output`. The requests are counted against `A` itself, as in the usual definition of a
+machine with oracle `A` making a bounded number of queries; the certificate's clock bounds the
+requests against every oracle in any case (`Cslib.Complexity.IsOraclePolyTimeOn.query_bounds`).
 
 `P^{NP[O(log n)]}` (`Cslib.Complexity.PNPLog`) is the class of problems decided in polynomial time
 with at most `c log₂ n + c` requests to some oracle language in `NP`, for a constant `c`
@@ -100,14 +102,14 @@ open Probability Turing.MultiTapeTM Cslib.Logic.PL
 variable {α β γ : Type}
 
 /-- `f` is computable in polynomial time relative to the oracle language `A` with at most `r n`
-requests on instances of encoded length `n`: one deterministic word-query program has the
-certificate of `ComputableInPolyTimeWithOracle`, computes `f` against `A`, and makes at most
-`r (input a).length` requests on `a` against `A`. -/
+requests on instances of encoded length `n`: one deterministic bit-string-output word-query program
+has the certificate of `ComputableInPolyTimeWithOracle`, outputs `output (f a)` against `A`, and
+makes at most `r (input a).length` requests on `a` against `A`. -/
 def ComputableInPolyTimeWithOracleQueries (A : Set (List Bool)) (r : ℕ → ℕ) (f : α → β)
     (input : α ↪ List Bool) (output : β ↪ List Bool) : Prop :=
-  ∃ program : α → WordQueryComp Unit β,
-    IsOraclePPTOn input output (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
-      ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a ∧
+  ∃ program : α → WordQueryComp Unit (List Bool),
+    IsOraclePolyTimeOn input encBits program ∧
+      ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = output (f a) ∧
         (OracleComp.queriesWith (languageOracle A) (program a)).length ≤ r (input a).length
 
 namespace ComputableInPolyTimeWithOracleQueries
@@ -115,12 +117,32 @@ namespace ComputableInPolyTimeWithOracleQueries
 variable {A : Set (List Bool)} {r r' : ℕ → ℕ} {input : α ↪ List Bool} {middle : β ↪ List Bool}
   {output : γ ↪ List Bool}
 
+/-- Any `β`-valued `IsOraclePPTOn`-certified deterministic program with bounded queries witnesses
+`ComputableInPolyTimeWithOracleQueries`. -/
+theorem of_program {f : α → β} {program : α → WordQueryComp Unit β}
+    (hcert : IsOraclePPTOn input middle
+      (fun a => OracleComp.interpret ProbOracleComp.query (program a)))
+    (hspec : ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a ∧
+      (OracleComp.queriesWith (languageOracle A) (program a)).length ≤ r (input a).length) :
+    ComputableInPolyTimeWithOracleQueries A r f input middle :=
+  ⟨fun a => middle <$> program a, IsOraclePolyTimeOn.iff_encoded.mp hcert.isOraclePolyTimeOn,
+    fun a => ⟨by rw [OracleComp.interpret_map, (hspec a).1]; rfl,
+      by rw [OracleComp.queriesWith_map]; exact (hspec a).2⟩⟩
+
+/-- Reuse the same bounded-query oracle program for any function with identical encoded outputs. -/
+theorem of_enc_eq {f : α → β} {g : α → γ}
+    (hf : ComputableInPolyTimeWithOracleQueries A r f input middle)
+    (h : ∀ a, output (g a) = middle (f a)) :
+    ComputableInPolyTimeWithOracleQueries A r g input output :=
+  let ⟨program, hcert, hspec⟩ := hf
+  ⟨program, hcert, fun a => ⟨(hspec a).1.trans (h a).symm, (hspec a).2⟩⟩
+
 /-- A bounded number of requests is in particular polynomial time relative to the oracle. -/
 theorem computableInPolyTimeWithOracle {f : α → β}
     (h : ComputableInPolyTimeWithOracleQueries A r f input middle) :
     ComputableInPolyTimeWithOracle A f input middle :=
   let ⟨program, hprogram, heq⟩ := h
-  ⟨program, hprogram.isOraclePolyTimeOn, fun a => (heq a).1⟩
+  ⟨program, hprogram, fun a => (heq a).1⟩
 
 /-- Weakening the bound on the requests. -/
 theorem mono {f : α → β} (h : ComputableInPolyTimeWithOracleQueries A r f input middle)
@@ -133,10 +155,11 @@ theorem map {f : α → β} {g : β → γ} (h : ComputableInPolyTimeWithOracleQ
     (hg : ComputableInPolyTime g middle output) :
     ComputableInPolyTimeWithOracleQueries A r (fun a => g (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := h
-  refine ⟨fun a => g <$> program a, ?_, fun a => ⟨?_, ?_⟩⟩
-  · simpa only [OracleComp.interpret_map] using hprogram.map hg
-  · rw [OracleComp.interpret_map, (heq a).1]
-    rfl
+  obtain ⟨ext, hext, hext_eq⟩ := hg.exists_bits_extension
+  refine ⟨fun a => ext <$> program a, hprogram.map hext, fun a => ⟨?_, ?_⟩⟩
+  · rw [OracleComp.interpret_map]
+    change ext (OracleComp.interpret (m := Id) (languageOracle A) (program a)) = output (g (f a))
+    rw [(heq a).1, hext_eq]
   · rw [OracleComp.queriesWith_map]
     exact (heq a).2
 
@@ -149,15 +172,16 @@ theorem prod {f : α → β} {g : α → γ} (hf : ComputableInPolyTimeWithOracl
   obtain ⟨first, hfirst, hfirst_eq⟩ := hf
   obtain ⟨second, hsecond, hsecond_eq⟩ := hg
   refine ⟨fun a => do
-    let b ← first a
-    (fun c => (b, c)) <$> second a, ?_, fun a => ⟨?_, ?_⟩⟩
-  · simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
-    exact hfirst.bind_with ((hsecond.preprocess (.fst input middle)).pair' (.snd input middle))
-  · simp only [OracleComp.interpret_bind, OracleComp.interpret_map, (hfirst_eq a).1,
-      (hsecond_eq a).1]
-    rfl
-  · rw [OracleComp.queriesWith_bind, List.length_append, OracleComp.queriesWith_map]
-    exact Nat.add_le_add (hfirst_eq a).2 (hsecond_eq a).2
+    let bw ← first a
+    (fun cw => encProd encBits encBits (bw, cw)) <$> second a,
+    hfirst.prod_encBits hsecond, fun a =>
+      ⟨by
+        simp only [OracleComp.interpret_bind, OracleComp.interpret_map, (hfirst_eq a).1,
+          (hsecond_eq a).1]
+        rfl,
+       by
+        rw [OracleComp.queriesWith_bind, List.length_append, OracleComp.queriesWith_map]
+        exact Nat.add_le_add (hfirst_eq a).2 (hsecond_eq a).2⟩⟩
 
 end ComputableInPolyTimeWithOracleQueries
 
@@ -166,7 +190,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithO
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (h : ComputableInPolyTime f input output) (A : Set (List Bool)) (r : ℕ → ℕ) :
     ComputableInPolyTimeWithOracleQueries A r f input output :=
-  ⟨fun a => pure (f a), h.isOraclePPTOn, fun _ => ⟨rfl, by simp⟩⟩
+  .of_program (program := fun a => pure (f a)) h.isOraclePPTOn fun _ => ⟨rfl, by simp⟩
 
 open Classical in
 /-- **One request** to `A` for the polynomial-time word `req a` decides whether `req a ∈ A`. -/
@@ -175,8 +199,7 @@ theorem computableInPolyTimeWithOracleQueries_query {req : α → List Bool}
     (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracleQueries A (fun _ => 1) (fun a => decide (req a ∈ A)) input
       encBool :=
-  ⟨fun a => queryBit (req a), isOraclePPTOn_queryBit hreq,
-    fun a => ⟨interpret_queryBit A (req a), by simp⟩⟩
+  .of_program (isOraclePPTOn_queryBit hreq) fun a => ⟨interpret_queryBit A (req a), by simp⟩
 
 /-- The problems decided in polynomial time relative to the oracle language `A` with at most
 `r n` requests on instances of encoded length `n`. -/
@@ -314,6 +337,39 @@ theorem PNPLog_subset_PWithOracle (enc : α ↪ List Bool) :
   intro L hL
   obtain ⟨A, hA, c, hL⟩ := mem_PNPLog.mp hL
   exact Set.mem_biUnion hA (PWithOracleQueries_subset_PWithOracle hL)
+
+open Classical in
+/-- **Positive witness (no counterfactual range restriction):** for any oracle language `A` with a
+default element `w₀ ∈ A`, projecting `List Bool` onto `{u // u ∈ A}` is computable in polynomial
+time with `1` oracle query under `Function.Embedding.subtype (· ∈ A)`, even when `A` is
+undecidable. -/
+private example (A : Set (List Bool)) (w₀ : List Bool) (hw₀ : w₀ ∈ A) :
+    ComputableInPolyTimeWithOracleQueries A (fun _ => 1)
+      (fun w : List Bool => if h : w ∈ A then (⟨w, h⟩ : {u // u ∈ A}) else ⟨w₀, hw₀⟩)
+      encBits (Function.Embedding.subtype (· ∈ A)) := by
+  have hq : ComputableInPolyTimeWithOracleQueries A (fun _ => 1)
+      (fun w : List Bool => (decide (w ∈ A), w)) encBits (encProd encBool encBits) := by
+    simpa only [Nat.add_zero, id_eq] using
+      (computableInPolyTimeWithOracleQueries_query (A := A) (req := id)
+        ComputableInPolyTime.id').prod
+        (ComputableInPolyTime.id'.computableInPolyTimeWithOracleQueries A (fun _ => 0))
+  have hcond : ComputableInPolyTime (fun p : Bool × List Bool => if p.1 then p.2 else w₀)
+      (encProd encBool encBits) encBits :=
+    ComputableInPolyTime.ite' (.fst encBool encBits) (.snd encBool encBits) (.const w₀)
+  exact (hq.map hcond).of_enc_eq fun w => by
+    by_cases h : w ∈ A <;> simp [h]
+
+/-- **Boundary witness:** a zero-query computation relative to `A` makes no queries against `A`,
+so its program evaluates identically against `∅`. -/
+private example {A : Set (List Bool)} {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (hf : ComputableInPolyTimeWithOracleQueries A (fun _ => 0) f input output) :
+    ComputableInPolyTimeWithOracle ∅ f input output := by
+  obtain ⟨program, hcert, hprog⟩ := hf
+  refine ⟨program, hcert, fun a => ?_⟩
+  have hnil : OracleComp.queriesWith (languageOracle A) (program a) = [] :=
+    List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (hprog a).2)
+  exact (interpret_languageOracle_congr (program a) (A := A) (B := ∅) fun q hq => by
+    simp [hnil] at hq).1.trans (hprog a).1
 
 end
 

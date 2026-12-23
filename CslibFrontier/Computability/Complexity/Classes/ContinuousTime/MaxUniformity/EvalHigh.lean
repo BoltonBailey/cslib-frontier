@@ -667,32 +667,65 @@ private theorem evalL_17 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     (fun h0 h1 h2 => by simp only [evalL, h0, h1, h2, false_and, ↓reduceIte])
     (fun h0 h1 h2 => by simp [layer17, h0, h1, h2])
 
-private theorem evalL_18 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
-    evalL q 18 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N a b c d)
-      (fun j => maxVal q N x ((getLayer q 18).2.wire N a b c d j.val)) :=
-  evalGate_ite layer18 x q (getLayer_18 q) (a = 0 ∧ b < N)
+private theorem evalL_18_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
+    evalL q 18 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N 0 b c d)
+      (fun j => maxVal q N x ((getLayer q 18).2.wire N 0 b c d j.val)) :=
+  evalGate_ite layer18 x q (getLayer_18 q) (b < N)
     (decide (∃ s < N, decide (∃ p < N,
       decide (∃ t < N, pBoundedBitCell x b s p t = true) = true) = true))
     (opOr N)
-    (by simp only [evalL])
-    (by simp only [layer18, Bool.and_eq_true, decide_eq_true_eq]) fun ⟨_, hbN⟩ hop => by
+    (by simp only [evalL, Nat.reduceEqDiff, true_and, ↓reduceIte])
+    (by simp only [layer18, decide_eq_true_eq, ↓reduceIte]) fun hbN hop => by
       rw [← evalGate_or_exists layer18 x q N hop
           (fun s => decide (∃ p < N, decide (∃ t < N, pBoundedBitCell x b s p t = true) = true))
           fun s hs => by
             dsimp only [layer18]
-            rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+            rw [ite_eq_left (by decide),
+              maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
             simp only [evalL, Nat.reduceEqDiff, hbN, hs, and_self, ↓reduceIte]]
 
-private theorem evalL_19 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
-    evalL q 19 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 19).2.op N a b c d)
-      (fun j => maxVal q N x ((getLayer q 19).2.wire N a b c d j.val)) :=
-  evalGate_ite layer19 x q (getLayer_19 q) (a = 0 ∧ 2 * b + 1 < N)
+private theorem evalL_18_init (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
+    (ha : a = 1 ∨ a = 2) :
+    evalL q 18 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N a b c d)
+      (fun j => maxVal q N x ((getLayer q 18).2.wire N a b c d j.val)) :=
+  evalGate_ite layer18 x q (getLayer_18 q)
+    (2 * b + 1 < N ∧ 0 < c ∧ c < N ∧ b < c * (2 * c.size + 11) ∧
+      (a = 1 → invRatBit c (b % (2 * c.size + 11)) = true))
+    (if a = 1 then pInitBitCell x b c else pInitLenCell x b c) (opAnd 2)
+    (by rcases ha with rfl | rfl <;>
+      (simp only [evalL, Nat.reduceEqDiff, false_and, ↓reduceIte, pInitBitCell, pInitLenCell];
+       split_ifs <;> simp_all))
+    (by rcases ha with rfl | rfl <;>
+      simp only [layer18, Nat.reduceEqDiff, Bool.and_eq_true, decide_eq_true_eq,
+        and_assoc, true_implies, false_implies, and_true, ↓reduceIte])
+    fun ⟨hb2, hc0, hcN, hlt, hinv⟩ hop => by
+      rw [← evalGate_and2 layer18 x q hop]
+      rcases ha with rfl | rfl <;> (
+        simp only [layer18, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
+        rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega),
+          maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+        simp only [evalL, Nat.reduceEqDiff, false_and, le_refl, show 2 * b < N by omega,
+          hcN, ↓reduceIte, pInitBitCell, pInitLenCell, hb2, hc0, hlt, hinv,
+          and_self, decide_true, Bool.true_and])
+
+private theorem evalL_18 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
+    evalL q 18 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 18).2.op N a b c d)
+      (fun j => maxVal q N x ((getLayer q 18).2.wire N a b c d j.val)) :=
+  evalL_cases3 layer18 q x (getLayer_18 q) (evalL_18_a0 q x)
+    (evalL_18_init q x (.inl rfl)) (evalL_18_init q x (.inr rfl))
+    (fun h0 h1 h2 => by simp only [evalL, h0, h1, h2, false_and, ↓reduceIte])
+    (fun h0 h1 h2 => by simp [layer18, h0, h1, h2])
+
+private theorem evalL_19_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
+    evalL q 19 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 19).2.op N 0 b c d)
+      (fun j => maxVal q N x ((getLayer q 19).2.wire N 0 b c d j.val)) :=
+  evalGate_ite layer19 x q (getLayer_19 q) (2 * b + 1 < N)
     (pFirstFalse x (2 * b) &&
       decide (∃ s < N, decide (∃ p < N,
         decide (∃ t < N, pBoundedBitCell x b s p t = true) = true) = true))
     (opAnd 2)
-    (by simp only [evalL])
-    (by simp only [layer19, Bool.and_eq_true, decide_eq_true_eq]) fun ⟨_, hb2⟩ hop => by
+    (by simp only [evalL, Nat.reduceEqDiff, false_and, true_and, ↓reduceIte])
+    (by simp only [layer19, decide_eq_true_eq, ↓reduceIte]) fun hb2 hop => by
       rw [← evalGate_and2 layer19 x q hop]
       simp only [layer19, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
       rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega),
@@ -700,28 +733,74 @@ private theorem evalL_19 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
       simp only [evalL, true_and, show 2 * b < N by omega, show b < N by omega, ↓reduceIte,
         decide_eq_true_eq]
 
+private theorem evalL_19_init (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
+    (ha : a = 1 ∨ a = 2) :
+    evalL q 19 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 19).2.op N a b c d)
+      (fun j => maxVal q N x ((getLayer q 19).2.wire N a b c d j.val)) := by
+  let cell : ℕ → Bool := if a = 1 then pInitBitCell x b else pInitLenCell x b
+  refine evalGate_ite layer19 x q (getLayer_19 q) (b < N)
+    (decide (∃ m < N, cell m = true)) (opOr N)
+    (by rcases ha with rfl | rfl <;> simp only [evalL, cell, Nat.reduceEqDiff, false_and,
+      true_and, ↓reduceIte])
+    (by rcases ha with rfl | rfl <;> simp only [layer19, Nat.reduceEqDiff, Bool.or_eq_true,
+      decide_eq_true_eq, true_or, or_true, ↓reduceIte])
+    fun hbN hop => by
+      rw [← evalGate_or_exists layer19 x q N hop cell fun m hm => by
+        rcases ha with rfl | rfl <;> (
+          simp only [layer19, cell, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
+          rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+          simp only [evalL, Nat.reduceEqDiff, false_and, ↓reduceIte])]
+
+private theorem evalL_19 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
+    evalL q 19 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 19).2.op N a b c d)
+      (fun j => maxVal q N x ((getLayer q 19).2.wire N a b c d j.val)) :=
+  evalL_cases3 layer19 q x (getLayer_19 q) (evalL_19_a0 q x)
+    (evalL_19_init q x (.inl rfl)) (evalL_19_init q x (.inr rfl))
+    (fun h0 h1 h2 => by simp only [evalL, h0, h1, h2, false_and, ↓reduceIte])
+    (fun h0 h1 h2 => by simp [layer19, h0, h1, h2])
+
+private theorem evalL_20_a0 (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
+    evalL q 20 N x 0 b c d = Unbounded.extInterpretation majority ((getLayer q 20).2.op N 0 b c d)
+      (fun j => maxVal q N x ((getLayer q 20).2.wire N 0 b c d j.val)) := by
+  rw [getLayer_20, ← evalGate_or_exists layer20 x q N (by simp [layer20])
+      (fun k => evalL q 19 N x 0 k 0 0) fun k hk => by
+        dsimp only [layer20]
+        by_cases hk2 : 2 * k + 1 < N
+        · simp only [decide_eq_true_eq, hk2, ↓reduceIte]
+          exact maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)
+        · simp only [evalL, Nat.reduceEqDiff, false_and, true_and, decide_eq_true_eq, hk2,
+            ↓reduceIte, maxVal_constFalse]]
+  rw [show evalL q 20 N x 0 b c d = decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
+      decide (∃ s < N, decide (∃ p < N,
+        decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true) from rfl,
+    Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq]
+  refine exists_congr fun k => and_congr_right fun _ => ?_
+  by_cases hk2 : 2 * k + 1 < N
+  · simp [evalL, hk2, Bool.and_eq_true]
+  · simp [evalL, hk2]
+
+private theorem evalL_20_init (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N)
+    (ha : a = 1 ∨ a = 2) :
+    evalL q 20 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 20).2.op N a b c d)
+      (fun j => maxVal q N x ((getLayer q 20).2.wire N a b c d j.val)) := by
+  let cell : ℕ → ℕ → Bool := if a = 1 then pInitBitCell x else pInitLenCell x
+  rw [getLayer_20, ← evalGate_or_exists layer20 x q N
+      (by rcases ha with rfl | rfl <;> simp [layer20])
+      (fun k => decide (∃ m < N, cell k m = true)) fun k hk => by
+        rcases ha with rfl | rfl <;> (
+          simp only [layer20, cell, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
+          rw [maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)]
+          simp only [evalL, Nat.reduceEqDiff, false_and, true_and, hk, ↓reduceIte])]
+  rcases ha with rfl | rfl <;> simp only [evalL, cell, Nat.reduceEqDiff, ↓reduceIte]
+
 private theorem evalL_20 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 20 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 20).2.op N a b c d)
       (fun j => maxVal q N x ((getLayer q 20).2.wire N a b c d j.val)) :=
-  evalGate_ite layer20 x q (getLayer_20 q) (a = 0)
-    (decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
-      decide (∃ s < N, decide (∃ p < N,
-        decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true))
-    (opOr N)
-    (by simp only [evalL])
-    (by simp only [layer20, decide_eq_true_eq]) fun _ hop => by
-      rw [← evalGate_or_exists layer20 x q N hop (fun k => evalL q 19 N x 0 k 0 0) fun k hk => by
-            dsimp only [layer20]
-            by_cases hk2 : 2 * k + 1 < N
-            · simp only [decide_eq_true_eq, hk2, ↓reduceIte]
-              exact maxVal_wire4 q x (by omega) (by omega) (by omega) (by omega)
-            · simp only [evalL, decide_eq_true_eq, true_and, hk2, ↓reduceIte, maxVal_constFalse],
-        Bool.eq_iff_iff]
-      simp only [decide_eq_true_eq]
-      refine exists_congr fun k => and_congr_right fun _ => ?_
-      by_cases hk2 : 2 * k + 1 < N
-      · simp [evalL, hk2, Bool.and_eq_true]
-      · simp [evalL, hk2]
+  evalL_cases3 layer20 q x (getLayer_20 q) (evalL_20_a0 q x)
+    (evalL_20_init q x (.inl rfl)) (evalL_20_init q x (.inr rfl))
+    (fun h0 h1 h2 => by simp only [evalL, h0, h1, h2, ↓reduceIte])
+    (fun h0 h1 h2 => by simp [layer20, show ¬ a < 3 by omega])
 
 private theorem evalL_21_pay (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) :
     maxVal q N x ((layer21 q).wire N 0 b c d 1) = match q with
@@ -731,7 +810,11 @@ private theorem evalL_21_pay (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) 
       | .boundedLen _ => decide (∃ k < N, pBoundedLenQ x k = true)
       | .boundedBit _ => decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
           decide (∃ s < N, decide (∃ p < N,
-            decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true) := by
+            decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true)
+      | .initBit | .boundedInitBit _ =>
+          decide (∃ k < N, decide (∃ m < N, pInitBitCell x k m = true) = true)
+      | .initLen | .boundedInitLen _ =>
+          decide (∃ k < N, decide (∃ m < N, pInitLenCell x k m = true) = true) := by
   cases q <;>
     (simp only [layer21, Nat.reduceEqDiff, decide_eq_true_eq, ↓reduceIte]
      rw [maxVal_wire4 _ x (by omega) (by omega) (by omega) (by omega)]
@@ -740,27 +823,15 @@ private theorem evalL_21_pay (q : MaxTCQuery) {N b c d : ℕ} (x : BitString N) 
 private theorem evalL_21 (q : MaxTCQuery) {N a b c d : ℕ} (x : BitString N) :
     evalL q 21 N x a b c d = Unbounded.extInterpretation majority ((getLayer q 21).2.op N a b c d)
       (fun j => maxVal q N x ((getLayer q 21).2.wire N a b c d j.val)) :=
-  evalGate_ite (layer21 q) x q (getLayer_21 q) (a = 0)
-    ((match q.bound? with | some B => pValidCore x && !pAnyBadB B x | none => pValidCore x) &&
-      match q with
-      | .shape | .shapeB _ => decide (∃ k < N, pShapeQ x k = true)
-      | .indicatorLen => decide (∃ k < N, pIndicatorLenQ x k = true)
-      | .indicatorBit => decide (∃ k < N, pIndicatorBitQ x k = true)
-      | .boundedLen _ => decide (∃ k < N, pBoundedLenQ x k = true)
-      | .boundedBit _ => decide (∃ k < N, 2 * k + 1 < N ∧ pFirstFalse x (2 * k) = true ∧
-          decide (∃ s < N, decide (∃ p < N,
-            decide (∃ t < N, pBoundedBitCell x k s p t = true) = true) = true) = true))
-    (opAnd 2)
-    (by
-      simp only [evalL]
-      rfl)
+  evalGate_ite (layer21 q) x q (getLayer_21 q) (a = 0) (evalL q 21 N x 0 b c d) (opAnd 2)
+    (by by_cases h : a = 0 <;> simp only [evalL, h, ↓reduceIte])
     (by simp only [layer21, decide_eq_true_eq]) fun ha0 hop => by
       subst ha0
       rw [← evalGate_and2 (layer21 q) x q hop, evalL_21_pay q x]
       cases q <;>
         (simp only [layer21, MaxTCQuery.bound?, decide_eq_true_eq, ↓reduceIte]
          rw [maxVal_wire4 _ x (by omega) (by omega) (by omega) (by omega)]
-         simp only [evalL, MaxTCQuery.bound?, ↓reduceIte])
+         simp only [evalL, MaxTCQuery.bound?, decide_eq_true_eq, ↓reduceIte])
 
 /-- Every gate `g` in `maxTC q l` satisfies the semantic layer invariant `maxVal q N x`. -/
 theorem maxTC_hval_gate (q : MaxTCQuery) (l N : ℕ) (x : BitString N)

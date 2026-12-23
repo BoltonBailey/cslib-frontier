@@ -32,23 +32,29 @@ A `ContinuousTimeSystem encIn encOut D` solves a function `f : α → β` (or de
    polynomially many binary-encoded rational input parameters `params a : Fin (paramDim k) → ℚ`.
    The vector field `field k` satisfies `IsElementaryFamily` and obeys the uniformity discipline
    `D`.
-2. **Uniform amplitude and rate bounds.** Together with
+2. **Uniform amplitude, rate, Jacobian `ℓ₁`, and precision bounds.** Together with
    `IsElementaryFamily`, a system satisfies uniform bounds on parameter magnitude
    (`exists_paramBound`), trajectory state amplitude (`exists_stateBound`), trajectory speed
-   (`exists_speedBound`), and Jacobian spectral radius at every attractor (`exists_spectralBound`).
-   These exclude unbounded absolute speeds, state magnitudes and attractor spectral radii.
+   (`exists_speedBound`), trajectory Jacobian `ℓ₁` operator norm (`exists_jacobianL1Bound`),
+   Jacobian spectral radius at every attractor (`exists_spectralBound`), and a uniform positive
+   lower bound on the precision radius (`exists_precisionLowerBound`).
+   These exclude unbounded absolute speeds, state magnitudes, attractor spectral radii, gated
+   state-sum fast clocks `(w + δ) * G(K(x) z)`, high-gain feedforward readouts
+   `r' = (∑ x_j) * z - r`, and exponentially small `2^{-poly(L)}` threshold margins around `1 / 2`.
    A family with a vanishing rate can still accelerate up to a constant rate. Global positive
    scalar rescaling preserves normalized time (`normalizedHaltingTime_rescale_invariant`).
-3. **NC initialization.** The rational initial state `init a : Fin (dim k) → ℚ` is bit-computable
-   in `D.initClass` (`LogspaceUniformNCAll` for the source's `NC` condition).
+3. **Uniform initialization.** The rational initial state `init a : Fin (dim k) → ℚ` is
+   bit-computable in `D.initClass` (`LogspaceUniformAC 0` for `ac0Discipline`,
+   `LogspaceUniformNC 1` for `nc1Discipline`, and `LogspaceUniformNCAll` for `cpDiscipline`,
+   tightening Def. 4.3's `NC` initialization per §7 for the logarithmic-time classes).
 4. **ODE flow, full-dimensional attracting basin, and quantized uniform readout.** The trajectory
    `trajectory a` is a forward integral curve (`IsIntegralCurveOn ... (Set.Ici 0)`) starting from
    `init a` inside a forward-invariant exponentially attracting basin `region a` containing an open
    neighborhood of `attractor a`, whose Jacobian is `Cslib.ForMathlib.Matrix.IsHurwitz` on every
-   instance. Precision
-   radii satisfy `0 < precision a < 1 / 2`. Output extraction thresholds coordinates at `1 / 2`
-   (`thresholdBits`) and applies a `D.paramClass`-uniform discrete decoder `decode`, ruling out
-   uncomputable readout collapse (`countable_CP`, `CP_ne_univ`).
+   instance. Precision radii satisfy `ε₀ ≤ precision a < 1 / 2` for a uniform constant `ε₀ > 0`.
+   Output extraction thresholds coordinates at `1 / 2` (`thresholdBits`) and applies a
+   `D.paramClass`-uniform discrete decoder `decode`, ruling out uncomputable readout collapse
+   (`countable_CP`, `CP_ne_univ`).
 5. **Characteristic-time normalization.** A fixed reference instance `ref : α` fixes the strictly
    positive characteristic time `refCharacteristicTime = τ_ref > 0`. The normalized halting time of
    `a` is `haltingTime / τ_ref`.
@@ -60,11 +66,12 @@ example of the stronger uniformity required for logarithmic continuous time, whi
 [Complexity Zoo](https://complexityzoo.net/Complexity_Zoo:C#clog) summarizes the requirement as an
 `NC¹` formula. Both are formalized explicitly:
 
-* `CLOGAC0` / `FCLOGAC0` use `ac0Discipline` (`LogspaceUniformAC 0` + constant unbounded-sum
-  algebraic depth, with `NC` initialization);
-* `CLOG` / `FCLOG` use `nc1Discipline` (`LogspaceUniformNC 1` + `O(log k)` fan-in-two algebraic
-  depth, with `NC` initialization);
-* `CP` / `FCP` use `cpDiscipline` and polynomial normalized halting time.
+* `CLOGAC0` / `FCLOGAC0` use `ac0Discipline` (`LogspaceUniformAC 0` field, parameter,
+  initialization, and readout uniformity + constant unbounded-sum algebraic depth);
+* `CLOG` / `FCLOG` use `nc1Discipline` (`LogspaceUniformNC 1` field, parameter, initialization,
+  and readout uniformity + `O(log k)` fan-in-two algebraic depth);
+* `CP` / `FCP` use `cpDiscipline` (`LogspaceUniformNCAll` uniformity) and polynomial normalized
+  halting time.
 
 Logarithmic time is measured against `Real.log (L + 2)` in the encoded input bit-length
 `L = (encIn a).length`, keeping the logarithm strictly positive (`≥ log 2 > 0`) for all `L : ℕ`.
@@ -73,8 +80,9 @@ Logarithmic time is measured against `Real.log (L + 2)` in the encoded input bit
 
 * `Cslib.Complexity.ContinuousTime.thresholdBits`: per-coordinate `1 / 2`-threshold bit extraction.
 * `Cslib.Complexity.ContinuousTime.ContinuousTimeSystem`: continuous-time dynamical computation
-  with uniform elementary vector field, rate bounds, `NC` initialization, full-dimensional
-  attracting basins, quantized uniform readout, and fixed Hurwitz reference instance.
+  with uniform elementary vector field, uniform rate, Jacobian `ℓ₁`, and precision bounds,
+  discipline-matched initialization, full-dimensional attracting basins, quantized uniform readout,
+  and fixed Hurwitz reference instance.
 * `Cslib.Complexity.ContinuousTime.ContinuousTimeSystem.readout`, `refCharacteristicTime`,
   `normalizedHaltingTime`, `worstCaseNormalizedTime`, `ComputesFun`.
 * `Cslib.Complexity.FCTIME`, `Cslib.Complexity.CTIME`: parametric continuous-time classes.
@@ -125,8 +133,9 @@ theorem normalizedHaltingTime_rescale_invariant {d dRef : ℕ}
   rw [haltingTime_rescale hne hc, jacobianMatrix_smul hDiff c,
     characteristicTime_smul hdRef hc, div_div_div_cancel_right₀ hc.ne']
 
-/-- Per-coordinate `1 / 2`-threshold observation of a real state vector, restricting readout to
-`1` bit per coordinate rather than arbitrary real precision. -/
+/-- Per-coordinate `1 / 2`-threshold observation of a real state vector, extracting `1` bit per
+coordinate. Paired with `ContinuousTimeSystem.exists_precisionLowerBound`, this prevents resolving
+arbitrarily small margins around `1 / 2` in constant time. -/
 @[expose] noncomputable def thresholdBits {d : ℕ} (x : Fin d → ℝ) : List Bool :=
   List.ofFn fun i => decide (1 / 2 ≤ x i)
 
@@ -167,7 +176,8 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   formula_depth : D.HasFormulaDepth field
   /-- Rational initial state `x₀(a)`. -/
   init : ∀ a, Fin (dim (shape a)) → ℚ
-  /-- Initialization condition (the source's `NC` condition when `D.initClass` is `NC`). -/
+  /-- Initialization uniformity in `D.initClass` (`AC⁰` for `ac0Discipline`, `NC¹` for
+  `nc1Discipline`, and `NC` for `cpDiscipline`). -/
   init_uniform : BitComputableIn D.initClass encIn encRatList (fun a => List.ofFn (init a))
   /-- Input-dependent attracting fixed point `x*(a)`. -/
   attractor : ∀ a, Fin (dim (shape a)) → ℝ
@@ -179,16 +189,19 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   `attractor a`. -/
   attracts : ∀ a, AttractsExponentiallyOn (evalField (field (shape a)) (params a))
     (region a) (attractor a)
-  /-- Certificate radius defining the halting neighborhood around `attractor a`. No uniform
-  procedure is required to produce it or signal entry. For example, for `x' = -x` from `1`,
-  the choice `exp (-T a)` with `T a ≥ 1` yields entry time `T a`, even for a noncomputable
-  profile. The cost belongs to the chosen certificate. -/
+  /-- Certificate radius defining the halting neighborhood around `attractor a`. Carries no
+  uniformity requirement, and is uniformly bounded between a positive constant `ε₀`
+  (`exists_precisionLowerBound`) and `1 / 2` (`precision_lt_half`), preventing both coarse error
+  radii `≥ 1 / 2` and `2^{-poly(L)}`-resolution threshold readouts near `1 / 2` in constant
+  time. -/
   precision : α → ℝ
-  /-- Precision radius is strictly positive. -/
-  precision_pos : ∀ a, 0 < precision a
-  /-- Precision radius stays below the `1 / 2` threshold margin (preventing `O(2^{-L})` halting
-  via exponentially growing `precision a`). -/
+  /-- Precision radius stays below the `1 / 2` threshold margin (excluding coarse error radii
+  `≥ 1 / 2`). -/
   precision_lt_half : ∀ a, precision a < 1 / 2
+  /-- Uniform positive lower bound on the precision radius across all instances (preventing
+  `2^{-poly(L)}`-precision threshold readouts near `1 / 2` in `O(1)` time without paying
+  `log (1 / precision a)`). -/
+  exists_precisionLowerBound : ∃ ε₀ : ℝ, 0 < ε₀ ∧ ∀ a, ε₀ ≤ precision a
   /-- Designated forward ODE trajectory starting at `init a`. -/
   trajectory : ∀ a, ℝ → (Fin (dim (shape a)) → ℝ)
   /-- Initial condition `trajectory a 0 = init a`. -/
@@ -200,9 +213,14 @@ structure ContinuousTimeSystem {α β : Type} (encIn : α ↪ List Bool) (encOut
   /-- Uniform state-amplitude bound along trajectories (preventing auxiliary-state clocks
   `z(t) = 2^{L^c}`). -/
   exists_stateBound : ∃ R : ℝ, ∀ a, ∀ t : ℝ, 0 ≤ t → ‖trajectory a t‖ ≤ R
-  /-- Uniform velocity bound along trajectories (preventing state-sum clocks `(∑ z_j) * G`). -/
+  /-- Uniform velocity bound along trajectories. -/
   exists_speedBound : ∃ M : ℝ, ∀ a, ∀ t : ℝ, 0 ≤ t →
     ‖evalField (field (shape a)) (params a) (trajectory a t)‖ ≤ M
+  /-- Uniform bound on the `ℓ₁` operator norm (maximum column `ℓ₁` sum `max_j ∑_i |∂F_i/∂x_j|`)
+  of the Jacobian along every trajectory, blocking gated state-sum fast clocks
+  `(w + δ) * G(K(x) z)` and high-gain feedforward readouts `r' = K(x) z - r`. -/
+  exists_jacobianL1Bound : ∃ M : ℝ, ∀ a, ∀ t : ℝ, 0 ≤ t → ∀ j,
+    ∑ i, |jacobianMatrix (evalField (field (shape a)) (params a)) (trajectory a t) i j| ≤ M
   /-- Hurwitz stability of the Jacobian at every instance's attractor (ruling out unstable
   saddles on non-reference instances and fixing a positive reference characteristic time). -/
   attractor_hurwitz : ∀ a,
@@ -239,6 +257,13 @@ phase space via `1 / 2`-thresholded coordinate bits and the uniform decoder `S.d
 /-- Raw halting time of `S` on instance `a`. -/
 @[expose] noncomputable def haltingTimeAt (S : ContinuousTimeSystem encIn encOut D) (a : α) : ℝ :=
   haltingTime (S.trajectory a) (S.haltingRegion a)
+
+/-- Every instance has a strictly positive precision radius, derived from
+`exists_precisionLowerBound`. -/
+theorem precision_pos (S : ContinuousTimeSystem encIn encOut D) (a : α) :
+    0 < S.precision a :=
+  let ⟨_, hε₀, hle⟩ := S.exists_precisionLowerBound
+  lt_of_lt_of_le hε₀ (hle a)
 
 /-- The entry-and-stay set for `S.trajectory a` in `S.haltingRegion a` is nonempty on every
 instance `a`. -/
@@ -357,19 +382,20 @@ private def toNC1 (S : ContinuousTimeSystem encIn encOut ac0Discipline) :
     obtain ⟨p, hp, hlen⟩ := S.field_uniform.polyOutLen
     exact ⟨p, hp, fun k => by simpa using hlen k⟩
   init := S.init
-  init_uniform := S.init_uniform
+  init_uniform := S.init_uniform.of_ac0_to_nc1
   attractor := S.attractor
   region := S.region
   init_mem_region := S.init_mem_region
   attracts := S.attracts
   precision := S.precision
-  precision_pos := S.precision_pos
   precision_lt_half := S.precision_lt_half
+  exists_precisionLowerBound := S.exists_precisionLowerBound
   trajectory := S.trajectory
   trajectory_init := S.trajectory_init
   trajectory_isIntegralCurveOn := S.trajectory_isIntegralCurveOn
   exists_stateBound := S.exists_stateBound
   exists_speedBound := S.exists_speedBound
+  exists_jacobianL1Bound := S.exists_jacobianL1Bound
   attractor_hurwitz := S.attractor_hurwitz
   exists_spectralBound := S.exists_spectralBound
   decode := S.decode
@@ -393,19 +419,20 @@ private def toCP (S : ContinuousTimeSystem encIn encOut nc1Discipline) :
   field_uniform := S.field_uniform.of_nc1_to_nc
   formula_depth := hasFormulaDepth_cp_of_nc1 S.formula_depth
   init := S.init
-  init_uniform := S.init_uniform
+  init_uniform := S.init_uniform.of_nc1_to_nc
   attractor := S.attractor
   region := S.region
   init_mem_region := S.init_mem_region
   attracts := S.attracts
   precision := S.precision
-  precision_pos := S.precision_pos
   precision_lt_half := S.precision_lt_half
+  exists_precisionLowerBound := S.exists_precisionLowerBound
   trajectory := S.trajectory
   trajectory_init := S.trajectory_init
   trajectory_isIntegralCurveOn := S.trajectory_isIntegralCurveOn
   exists_stateBound := S.exists_stateBound
   exists_speedBound := S.exists_speedBound
+  exists_jacobianL1Bound := S.exists_jacobianL1Bound
   attractor_hurwitz := S.attractor_hurwitz
   exists_spectralBound := S.exists_spectralBound
   decode := S.decode
@@ -439,10 +466,10 @@ private theorem eq_of_uniformData_eq {S₁ S₂ : ContinuousTimeSystem encIn enc
     (hdecode : S₁.decode = S₂.decode) : f₁ = f₂ := by
   cases S₁ with
   | mk sh₁ d₁ dp₁ dpo₁ p₁ ppo₁ par₁ pb₁ F₁ el₁ shu₁ paru₁ fu₁ fd₁ in₁ inu₁ att₁ reg₁ inr₁
-      hatt₁ pr₁ prp₁ prh₁ tr₁ tri₁ tric₁ sb₁ spb₁ ah₁ specb₁ dec₁ decu₁ ref₁ =>
+      hatt₁ pr₁ prh₁ prl₁ tr₁ tri₁ tric₁ sb₁ spb₁ jb₁ ah₁ specb₁ dec₁ decu₁ ref₁ =>
   cases S₂ with
   | mk sh₂ d₂ dp₂ dpo₂ p₂ ppo₂ par₂ pb₂ F₂ el₂ shu₂ paru₂ fu₂ fd₂ in₂ inu₂ att₂ reg₂ inr₂
-      hatt₂ pr₂ prp₂ prh₂ tr₂ tri₂ tric₂ sb₂ spb₂ ah₂ specb₂ dec₂ decu₂ ref₂ =>
+      hatt₂ pr₂ prh₂ prl₂ tr₂ tri₂ tric₂ sb₂ spb₂ jb₂ ah₂ specb₂ dec₂ decu₂ ref₂ =>
   dsimp only at hshape hspec hparams hinit hdecode
   subst hshape hdecode
   have hd : d₁ = d₂ := funext fun k => congrArg Sigma.fst (congrFun hspec k)
@@ -519,26 +546,31 @@ theorem CTIME_mono_of_le_mul_add {enc : α ↪ List Bool} {D : UniformityDiscipl
   fun _ hA => FCTIME_mono_of_le_mul_add hC h hA
 
 /-- **Function `CLOG` under §7 `AC⁰` uniformity** ([BenHurSiegelmannFishman2002], §7):
-functions computed by `ac0Discipline` continuous-time systems with normalized halting time
-`O(log (L + 2))` in the input bit-length `L`. -/
+functions computed by `ac0Discipline` continuous-time systems (`LogspaceUniformAC 0` field,
+parameter, initialization, and readout uniformity with constant unbounded-sum depth) with
+normalized halting time `O(log (L + 2))` in the input bit-length `L`. -/
 @[expose] noncomputable def FCLOGAC0 (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) :
     Set (α → β) :=
   FCTIME encIn encOut ac0Discipline fun L => Real.log ((L : ℝ) + 2)
 
-/-- **Decision `CLOG` under §7 `AC⁰` uniformity** ([BenHurSiegelmannFishman2002], §7). -/
+/-- **Decision `CLOG` under §7 `AC⁰` uniformity** ([BenHurSiegelmannFishman2002], §7),
+using `LogspaceUniformAC 0` uniformity for vector fields, parameters, initialization,
+and readout. -/
 @[expose] noncomputable def CLOGAC0 (enc : α ↪ List Bool) : Set (Set α) :=
   CTIME enc ac0Discipline fun L => Real.log ((L : ℝ) + 2)
 
 /-- **Function `CLOG`** ([BenHurSiegelmannFishman2002], §§4 and 7;
 [Complexity Zoo](https://complexityzoo.net/Complexity_Zoo:C#clog)):
-functions computed by `nc1Discipline` continuous-time systems (`NC¹`-formula vector fields with
-`NC` initialization) with normalized halting time `O(log (L + 2))` in the input bit-length `L`. -/
+functions computed by `nc1Discipline` continuous-time systems (`LogspaceUniformNC 1` vector field,
+parameter, initialization, and readout uniformity with `O(log k)` fan-in-two formula depth) with
+normalized halting time `O(log (L + 2))` in the input bit-length `L`. -/
 @[expose] noncomputable def FCLOG (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) :
     Set (α → β) :=
   FCTIME encIn encOut nc1Discipline fun L => Real.log ((L : ℝ) + 2)
 
 /-- **Continuous logarithmic time `CLOG`** ([BenHurSiegelmannFishman2002], §§4 and 7;
-[Complexity Zoo](https://complexityzoo.net/Complexity_Zoo:C#clog)). -/
+[Complexity Zoo](https://complexityzoo.net/Complexity_Zoo:C#clog)), using `LogspaceUniformNC 1`
+uniformity for vector fields, parameters, initialization, and readout. -/
 @[expose] noncomputable def CLOG (enc : α ↪ List Bool) : Set (Set α) :=
   CTIME enc nc1Discipline fun L => Real.log ((L : ℝ) + 2)
 

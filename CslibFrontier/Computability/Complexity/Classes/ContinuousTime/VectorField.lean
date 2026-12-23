@@ -61,9 +61,11 @@ family automatically has `O(log k)` binary depth (`hasFormulaDepth_nc1_of_ac0`).
    `toMvPolynomial (F k i)` in `ℚ[x, u]` (ruling out direct parameter multipliers `q(u) * G(x; u)`).
 
 Syntactic conditions on `F` alone do not rule out fast clocks smuggled through unbounded
-parameters, auxiliary state amplitudes, zero-trajectory perturbations `u₀ * G + y`, or state-sum
-multipliers `(∑ z_j) * G`; those dynamical fast-clock attacks are excluded by the uniform
-parameter, state, speed, and spectral bounds in `ContinuousTimeSystem`.
+parameters, auxiliary state amplitudes, zero-trajectory perturbations `u₀ * G + y`, gated
+state-sum multipliers `(w + δ) * G(K(x) z)`, or high-gain feedforward readouts
+`r' = (∑ x_j) * z - r`; those dynamical fast-clock attacks are excluded by the uniform parameter,
+state, speed, trajectory Jacobian `ℓ₁` operator-norm, spectral, and precision lower bounds in
+`ContinuousTimeSystem`.
 
 ## Circuit uniformity
 
@@ -71,8 +73,10 @@ parameter, state, speed, and spectral bounds in `ContinuousTimeSystem`.
 polynomially length-bounded functions via their output-bit and output-length languages over
 `encProd encUnary encIn`. This reuses `Cslib.Circuits.Boolean.LogspaceUniformAC 0`,
 `LogspaceUniformNC 1`, and `LogspaceUniformNCAll` directly: `ac0Discipline` captures §7's `AC⁰`
-operations with `NC` initialization, `nc1Discipline` captures the Complexity Zoo's `NC¹` formula
-discipline with `NC` initialization, and `cpDiscipline` captures the §4 `CP` uniformity.
+operations and `AC⁰` initialization, `nc1Discipline` captures the Complexity Zoo's `NC¹` formula
+discipline with `NC¹` initialization (tightening Def. 4.3's `NC` initialization per §7 so `init`
+cannot precompute `NC` problems at `t = 0`), and `cpDiscipline` captures the §4 `CP` uniformity
+with `NC` initialization.
 
 ## Main definitions
 
@@ -446,8 +450,8 @@ theorem noParamMultiplier_of_two_distinct_params {d p : ℕ} {P : MvPolynomial (
 3. all monomial coefficients have uniformly bounded magnitude `≤ coeffBound`;
 4. every coordinate polynomial satisfies `NoParamMultiplier`.
 
-The additional amplitude, speed and spectral bounds on `ContinuousTimeSystem` control
-absolute rates. They allow relative speedups. With `p = 1 / k` and `k` states satisfying
+The additional amplitude, speed, Jacobian `ℓ₁`, and spectral bounds on `ContinuousTimeSystem`
+control absolute rates. They allow relative speedups. With `p = 1 / k` and `k` states satisfying
 `yᵢ' = 1 - yᵢ` from `1`, replacing `-p x + (1 - y₁)` by `-p x (∑ yᵢ) + (1 - y₁)` changes
 the decay rate of `x` from `1 / k` to `1` while both rates stay bounded. -/
 structure IsElementaryFamily {dim paramDim : ℕ → ℕ}
@@ -772,8 +776,9 @@ theorem BitComputableIn.of_nc1_to_nc {α β : Type}
 
 /-- Uniformity and permitted-operation discipline for a continuous-time ODE model:
 * `fieldClass`: circuit class generating the serialized vector field description `1^k ↦ ⟨d, p, F⟩`;
-* `initClass`: circuit class computing the rational initial state `x₀(a)` (the source's `NC`
-  initialization condition is `LogspaceUniformNCAll`);
+* `initClass`: circuit class computing the rational initial state `x₀(a)` (`LogspaceUniformAC 0`
+  for `ac0Discipline`, `LogspaceUniformNC 1` for `nc1Discipline`, and `LogspaceUniformNCAll` for
+  `cpDiscipline`);
 * `paramClass`: circuit class computing `shape a`, rational parameters `params a`, and the
   discrete threshold readout decoder `decode`;
 * `usesBinaryDepth`: if `false`, bounds unbounded-sum algebraic depth `depth` (`AC⁰` operations);
@@ -800,22 +805,23 @@ structure UniformityDiscipline where
 
 /-- **§7 `AC⁰`-operations discipline** for `CLOG` ([BenHurSiegelmannFishman2002], §7):
 constant-depth unbounded-sum algebraic vector field formulas generated in `LogspaceUniformAC 0`,
-`LogspaceUniformAC 0` parameter extraction and readout decoding, and `NC` (`LogspaceUniformNCAll`)
-initialization. -/
+together with `LogspaceUniformAC 0` parameter extraction, initialization, and readout decoding
+(tightening Def. 4.3's `NC` initialization per §7 so initialization cannot bypass `AC⁰`
+uniformity at `t = 0`). -/
 @[expose] def ac0Discipline : UniformityDiscipline where
   fieldClass := LogspaceUniformAC 0
-  initClass := LogspaceUniformNCAll
+  initClass := LogspaceUniformAC 0
   paramClass := LogspaceUniformAC 0
   usesBinaryDepth := false
   depthBound := fun _ => 1
 
 /-- **Complexity Zoo `NC¹`-formula discipline** for `CLOG`:
 logarithmic fan-in-two algebraic formula depth `O(log k)` generated in `LogspaceUniformNC 1`,
-`LogspaceUniformNC 1` parameter extraction and readout decoding, and `NC` (`LogspaceUniformNCAll`)
-initialization. -/
+together with `LogspaceUniformNC 1` parameter extraction, initialization, and readout decoding
+(tightening Def. 4.3's `NC` initialization per §7 so `CLOG` remains an `NC¹` counterpart). -/
 @[expose] def nc1Discipline : UniformityDiscipline where
   fieldClass := LogspaceUniformNC 1
-  initClass := LogspaceUniformNCAll
+  initClass := LogspaceUniformNC 1
   paramClass := LogspaceUniformNC 1
   usesBinaryDepth := true
   depthBound := fun k => Nat.log 2 k + 1

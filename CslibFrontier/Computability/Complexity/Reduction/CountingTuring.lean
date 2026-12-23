@@ -11,11 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.Counting
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -94,7 +90,8 @@ theorem ParsimoniousReducible.comp_countingTuringReducible
   obtain ⟨r, hr, hfr⟩ := hfh
   obtain ⟨prog, hprog, hspec⟩ := hhg
   exact ⟨fun a => prog (r a), hprog.preprocess hr, fun A hA =>
-    funext fun a => (congrFun (hspec A hA) (r a)).trans (hfr a).symm⟩
+    let ⟨g', hg', hg'eq⟩ := hspec A hA
+    ⟨f, fun a => (hg' (r a)).trans (by rw [hg'eq, hfr a]), rfl⟩⟩
 
 /-- Every parsimoniously `#P`-hard function remains `#P`-hard under counting Turing reductions once
 composed with a counting Turing reduction. -/
@@ -211,7 +208,8 @@ theorem PolyTimeOracleProgram.of_batchNatBits
     (hsize : ∀ a, ∀ b ∈ queries a, (g b).size ≤ bound a)
     (hspec : ∀ a, combine (a, (queries a).map g) = f a) :
     CountingTuringReducible encA encB f g := by
-  refine ⟨batchNatOracleProgram encB queries bound combine, ?_, fun A hA => funext fun a => ?_⟩
+  refine .of_program (program := batchNatOracleProgram encB queries bound combine)
+    ?_ fun A hA => funext fun a => ?_
   · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
     simp only [batchNatOracleProgram, OracleComp.interpret_map]
     have _ := computableInPolyTime_decodeNatBatch

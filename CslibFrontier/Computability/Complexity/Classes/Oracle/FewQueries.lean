@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.EncLen
@@ -270,14 +270,14 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
   obtain ⟨-, V, hV, hRV⟩ := mem_FNP.mp hR
   obtain ⟨program, hcert, hprog⟩ := hf
   obtain ⟨k, Control, _, machine, c, d, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_run_pure_false_stateM hcert
+    Probability.IsOraclePPTOn.exists_run_pure_false_stateM hcert.isOraclePPTOn
   -- the program run with the requests answered from a list
   let sim : α × List Bool → List Bool := fun x =>
     (machine.popStep^[c * ((enc x.1).length + 1) ^ d]
       (MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), x.2)).1.tapes.output
   have hsim : ComputableInPolyTime sim (encProd enc encBits) encBits :=
     machine.computableInPolyTime_popRun c d
-  have hsim_eq (a : α) (s : List Bool) : sim (a, s) = encSilentOption encBits
+  have hsim_eq (a : α) (s : List Bool) : sim (a, s) =
       ((OracleComp.interpret (m := StateM (List Bool)) OracleComp.popAnswer (program a)).run s).1 :=
     congrArg Prod.fst ((machine.run_interpret_popAnswer_run _ _ _).symm.trans
       (hrun a (List Bool) (fun q s => OracleComp.popAnswer q s) s))
@@ -287,10 +287,10 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
   have hcand : ComputableInPolyTime cand (encProd enc encUnary) (encSilentOption encBits) :=
     D.computableInPolyTime.comp (hsim.comp ((ComputableInPolyTime.fst _ _).prod
       (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)).encoding_comp))
-  have hcand_eq (a : α) (j : ℕ) : cand (a, j) =
+  have hcand_eq (a : α) (j : ℕ) : cand (a, j) = D.decode
       ((OracleComp.interpret (m := StateM (List Bool)) OracleComp.popAnswer (program a)).run
         (Nat.bits j)).1 := by
-    simp only [cand, hsim_eq, D.decode_enc]
+    simp only [cand, hsim_eq]
   let ok : α × ℕ → Bool := fun x => (cand x).elim false fun w => V (x.1, w)
   have hok : ComputableInPolyTime ok (encProd enc encUnary) encBool := by polytime [ok]
   let N : α → ℕ := fun a => P.eval (enc a).length
@@ -312,7 +312,7 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
     have hcand_true : cand (a, answers.foldr Nat.bit 0) = some w₀ := by
       rw [hcand_eq, OracleComp.run_interpret_popAnswer_congr (program a) (s' := answers ++ [])
         (fun i => by rw [getD_bits_foldr_bit, List.append_nil]),
-        OracleComp.run_interpret_popAnswer, (hprog a).1, hw₀]
+        OracleComp.run_interpret_popAnswer, (hprog a).1, D.decode_enc, hw₀]
     rcases hj : (List.range (N a)).find? (fun j => ok (a, j)) with _ | j
     · exact List.find?_eq_none.mp hj _ (List.mem_range.mpr hlt)
         (by simpa only [ok, hcand_true, Option.elim_some] using (hRV a w₀).1 ((hsolve a).1 w₀ hw₀))

@@ -52,6 +52,6 @@ theorem ComputableInPolyTimeWithOracle.exists_replayOutput {f : α → β}
   simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_add,
     Polynomial.eval_X, Polynomial.eval_one]
   rw [machine.replayOutput_oracleReplies]
-  exact (hrun a (languageOracle A)).trans (congrArg output (hprogram a))
+  exact (hrun a (languageOracle A)).trans (hprogram a)
 
 end Cslib.Complexity
