@@ -28,8 +28,6 @@ The gap reduction remains under #8457.
 
 ## Main results
 
-* `Cslib.PCP.exists_wrappedDeBruijnCNF_of_SAT`: every CNF has an equisatisfiable clause list
-  at the width given by the ceiling logarithm of the port-assignment budget.
 * `Cslib.PCP.satisfiable_wrappedDeBruijnSATClauses_iff`: satisfiability of the concrete
   compiled clause list is equivalent to satisfiability of the input CNF.
 * `Cslib.PCP.length_wrappedDeBruijnSATClauses_le`: the clause count is linear in the
@@ -47,47 +45,6 @@ public section
 namespace Cslib.PCP
 
 open Cslib.Complexity Cslib.Logic.PL
-
-/-- Place the circuit of a formula on the verifier's selected wrapped de Bruijn clock.
-The labels use `⌈log₂ labels⌉` bits, and the request allows the full square routing segment
-and the final gate layer. The resulting clauses are equisatisfiable with the original CNF.
-This existential placement provides a clause bound in the circuit label budget and the
-layer request. -/
-theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
-    let labels := 5 * (φ.vars.length + (3 * (φ.vars.length + φ.length) + 3))
-    let w := Nat.clog 2 labels
-    let layers := (w + 2) ^ 2 + 2
-    ∃ clauses : List (WrappedDeBruijnClause (w + 1) (wrappedDeBruijnClockOrder layers)),
-      clauses.length ≤ 128 * labels * layers + 8 ∧
-        ((wrappedDeBruijnCNFOfClauses clauses).Satisfiable ↔ φ ∈ SAT) := by
-  intro labels w layers
-  have hrequest : 2 ≤ layers := Nat.le_add_left 2 _
-  obtain ⟨_, _, g, _, _, horder, hlo, hhi, _⟩ := wrappedDeBruijnClockTail_spec layers
-  rw [horder, max_eq_left hrequest] at hlo hhi
-  have hroute : (w + 2) ^ 2 + 1 ≤ wrappedDeBruijnClockOrder layers := Nat.le_of_succ_le_succ hlo
-  obtain ⟨gate, supply, output, hports⟩ := Cslib.Complexity.SAT.exists_wordGatePorts φ
-  obtain ⟨clauses, hlength, hcolor⟩ := exists_wrappedDeBruijnCNF_gatePorts gate supply output hroute
-  have hlabels : 1 ≤ labels := by
-    dsimp only [labels]
-    omega
-  have hcard := (wrappedDeBruijnGatePlacement_size labels (wrappedDeBruijnClockOrder layers)).2
-  rw [max_eq_left hlabels] at hcard
-  have hbound : clauses.length ≤ 128 * labels * layers + 8 := calc
-    clauses.length ≤ _ := hlength
-    _ ≤ (8 * labels * (2 * layers) + 1) * 8 :=
-      Nat.mul_le_mul_right 8 (Nat.add_le_add_right
-        (hcard.trans (Nat.mul_le_mul_left (8 * labels) hhi.le)) 1)
-    _ = 128 * labels * layers + 8 := by ring
-  refine ⟨clauses, hbound, ?_⟩
-  rw [← hports]
-  constructor
-  · rintro ⟨color, htrue⟩
-    let val g := color ⟨wrappedDeBruijnGateWord w g, Fin.last _⟩
-    obtain ⟨heqs, hout⟩ := (hcolor val).mp ⟨color, fun _ => rfl, htrue⟩
-    exact ⟨val, hout, heqs⟩
-  · rintro ⟨val, hout, heqs⟩
-    obtain ⟨color, _, htrue⟩ := (hcolor val).mpr ⟨heqs, hout⟩
-    exact ⟨color, htrue⟩
 
 /-- The copy-chain label width for the circuit of a SAT formula. -/
 @[expose] def wrappedDeBruijnSATLabelWidth (φ : CNF ℕ) : ℕ :=

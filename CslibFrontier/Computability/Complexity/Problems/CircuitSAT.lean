@@ -56,8 +56,9 @@ clause and the conjunction of the finished clauses at fixed offsets from the end
   exactly when the formula is.
 * `Cslib.Complexity.SAT.size_toCircuit`: the circuit uses three gates per literal occurrence,
   three per clause, and three constant gates.
-* `Cslib.Complexity.SAT.exists_wordGatePorts`: the same circuit has an injective word-indexed
-  port assignment on which satisfying valuations characterize satisfiability of the formula.
+* `Cslib.Complexity.SAT.exists_wordGatePorts`: `SAT.toCircuit` yields an injective word-indexed
+  system of binary gate equations whose solutions extending each input assignment characterize
+  evaluation of the formula.
 * `Cslib.Complexity.SAT.computableInPolyTime_toCircuit`,
   `Cslib.Complexity.SAT.polyTimeReducible_CircuitSAT`: `SAT` reduces to `CircuitSAT` in
   polynomial time.
@@ -336,30 +337,49 @@ theorem size_toCircuit (φ : CNF ℕ) :
   rw [← Circuit.length_code_fst, code_toCircuit]
   exact (length_circuitGates φ).trans (by rw [hsteps])
 
-/-- A CNF formula has a port-assigned Boolean circuit using logarithmically many label bits.
-Its gate equations admit a valuation that sets the designated output to true exactly when the
-formula is satisfiable. The width is chosen from the wire count of `SAT.toCircuit`. -/
+/-- Every CNF formula has an injective word-indexed system of binary gate equations using
+logarithmically many label bits (chosen from the wire count of `SAT.toCircuit`). For every input
+assignment `x`, a valuation extending `x` on the input words satisfies the gate equations and sets
+the designated output word to `true` exactly when the formula evaluates to `true` under
+`SAT.assignment`. (The supply embedding is not claimed acyclic; unused pins of unary or constant
+gates may loop back to the gate itself.) -/
 theorem exists_wordGatePorts (φ : CNF ℕ) :
     let w := Nat.clog 2 (5 * (φ.vars.length + (3 * (φ.vars.length + φ.length) + 3)))
-    ∃ (gate : (Fin w → ZMod 2) → Option (Bool → Bool → Bool))
-      (supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin w → ZMod 2) × ZMod 2))
-      (output : Fin w → ZMod 2),
-      (∃ val : (Fin w → ZMod 2) → Bool, val output = true ∧
-        ∀ g f (hf : gate g = some f), val g =
-          f (val (supply (⟨g, by simp [hf]⟩, 0)).1) (val (supply (⟨g, by simp [hf]⟩, 1)).1)) ↔
-      φ ∈ SAT := by
+    ∃ (input : Fin φ.vars.length ↪ (Fin w → ZMod 2))
+      (output : Fin w → ZMod 2)
+      (gate : (Fin w → ZMod 2) → Option (Bool → Bool → Bool))
+      (supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin w → ZMod 2) × ZMod 2)),
+      ∀ x : BitString φ.vars.length,
+        (∃ val : (Fin w → ZMod 2) → Bool, (∀ i, val (input i) = x i) ∧ val output = true ∧
+          ∀ g f (hf : gate g = some f), val g =
+            f (val (supply (⟨g, by simp [hf]⟩, 0)).1) (val (supply (⟨g, by simp [hf]⟩, 1)).1)) ↔
+        φ.eval (assignment φ (List.ofFn x)) = true := by
   dsimp only
   have hn : (toCircuit φ).1 = φ.vars.length := rfl
   have hroom := Nat.le_pow_clog Nat.one_lt_two
     (5 * (φ.vars.length + (3 * (φ.vars.length + φ.length) + 3)))
   obtain ⟨input, output, gate, supply, h⟩ := (toCircuit φ).2.exists_wordGatePorts interpretation
     (toCircuit φ).2.fanInAtMost_two (by simpa only [hn, size_toCircuit] using hroom)
-  refine ⟨gate, supply, output, ?_⟩
-  rw [← toCircuit_mem_CircuitSAT_iff, mem_CircuitSAT]
-  exact ⟨fun ⟨val, hv⟩ => ⟨val ∘ input, (h _).mp ⟨val, fun _ => rfl, hv⟩⟩,
-    fun ⟨x, hx⟩ =>
-      let ⟨val, _, hv⟩ := (h x).mpr hx
-      ⟨val, hv⟩⟩
+  exact ⟨input, output, gate, supply, fun x => (h x).trans (eval_toCircuit φ x ▸ Iff.rfl)⟩
+
+/-- On the 1-literal CNF `[[(0, true)]]`, the same returned word-indexed system of gate equations
+simultaneously admits the all-`true` input and rejects the all-`false` input. -/
+private example :
+    let φ : CNF ℕ := [[(0, true)]]
+    let w := Nat.clog 2 (5 * (φ.vars.length + (3 * (φ.vars.length + φ.length) + 3)))
+    ∃ (input : Fin φ.vars.length ↪ (Fin w → ZMod 2))
+      (output : Fin w → ZMod 2)
+      (gate : (Fin w → ZMod 2) → Option (Bool → Bool → Bool))
+      (supply : ({g // (gate g).isSome} × ZMod 2) ↪ ((Fin w → ZMod 2) × ZMod 2)),
+      let admits (x : BitString φ.vars.length) :=
+        ∃ val : (Fin w → ZMod 2) → Bool, (∀ i, val (input i) = x i) ∧ val output = true ∧
+          ∀ g f (hf : gate g = some f), val g =
+            f (val (supply (⟨g, by simp [hf]⟩, 0)).1) (val (supply (⟨g, by simp [hf]⟩, 1)).1)
+      admits (fun _ => true) ∧ ¬ admits (fun _ => false) := by
+  let φ : CNF ℕ := [[(0, true)]]
+  obtain ⟨input, output, gate, supply, h⟩ := exists_wordGatePorts φ
+  exact ⟨input, output, gate, supply, (h (fun _ => true)).mpr (by decide),
+    fun hx => absurd ((h (fun _ => false)).mp hx) (by decide)⟩
 
 /-! ### The reduction is polynomial-time -/
 
