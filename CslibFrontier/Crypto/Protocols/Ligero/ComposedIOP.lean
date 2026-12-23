@@ -57,8 +57,10 @@ Merkle padding-leaf rejection, and discharges `bcsVerifyROM` Merkle query cost d
   Systems*][LundFortnowKarloffNisan1992], J. ACM, 1992 (locator not verified).
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  Version 1.2 (2026-03-25), Chapter 23, Section 23.1 (IOP definition and Definitions 23.1.1-23.1.3,
+  printed pp. 257-258 / PDF pp. 273-274) and Chapter 25, Section 25.1 (Construction 25.1.1,
+  printed pp. 274-275 / PDF pp. 290-291).
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
   Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017, Sections 4.1–4.2
   (step toward #643).

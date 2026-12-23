@@ -68,8 +68,12 @@ this module and tracked in `#18079`.
 
 ## References
 
-* RFC 9591, *The Flexible Round-Optimized Schnorr Threshold (FROST) Protocol for Two-Round Schnorr
-  Signatures*, Sections 4–6 (locator not verified; <https://www.rfc-editor.org/rfc/rfc9591.html>).
+* D. Connolly, C. Komlo, I. Goldberg, and C. A. Wood, *The Flexible Round-Optimized Schnorr
+  Threshold (FROST) Protocol for Two-Round Schnorr Signatures*, IRTF RFC 9591, June 2024,
+  Sections 4.1-4.6, Section 5 (Sections 5.1-5.4: `commit`, `sign`, `aggregate`,
+  `verify_signature_share`, Identifiable Abort), and Section 6.2 (`FROST(ristretto255, SHA-512)`
+  fixed-prefix `H1`-`H5` concatenation; Sections 6.1 and 6.3-6.5 use ciphersuite-specific
+  `H1`-`H3`; <https://www.rfc-editor.org/rfc/rfc9591.html>).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,

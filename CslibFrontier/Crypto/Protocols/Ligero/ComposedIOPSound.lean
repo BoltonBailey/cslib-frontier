@@ -49,8 +49,10 @@ left-invertible symbol codecs and discharged verifier Merkle query cost
   Systems*][LundFortnowKarloffNisan1992], J. ACM, 1992 (locator not verified).
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  Version 1.2 (2026-03-25), Chapter 26, Section 26.1 (Theorem 26.1.1 and Lemma 26.1.2,
+  printed pp. 288-297 / PDF pp. 304-313) and Chapter 31, Sections 31.1-31.3 (Definitions 31.1.1,
+  31.1.2, and 31.1.6, Theorem 31.2.1, and Theorem 31.3.1, printed pp. 382-394 / PDF pp. 398-410).
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
   Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not verified;
   step toward #643).

@@ -58,8 +58,9 @@ An inline private example over `ZMod 11` (`n = 2`, `d = 1`, `t = 1`, `nonceBits 
   masks `m0`; inter-column separation comes solely from uniform nonces and fixed-width length
   separation (`UnindexedLeafCodec.encProdNode_ne`, `UnindexedLeafCodec.pub_len_ne`).
 * **Source correspondence:** original explicit-constant supporting bounds motivated by
-  [BenSassonChiesaSpooner2016], [ChiesaYogev2024], and [AmesHazayIshaiVenkitasubramaniam2017];
-  no internal theorem, lemma, or chapter locators are attributed (locators not verified).
+  [ChiesaYogev2024] (Version 1.2, Sections 18.6 and 26.2, printed pp. 211-217, 297-301 /
+  PDF pp. 227-233, 313-317), [BenSassonChiesaSpooner2016], and
+  [AmesHazayIshaiVenkitasubramaniam2017] (locators not verified for the latter two).
 
 ## Main definitions
 
@@ -90,8 +91,10 @@ An inline private example over `ZMod 11` (`n = 2`, `d = 1`, `t = 1`, `nonceBits 
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  Version 1.2 (2026-03-25), Chapter 18, Section 18.6 (Lemmas 18.6.1 and 18.6.3, Constructions
+  18.6.4-18.6.5, printed pp. 211-217 / PDF pp. 227-233) and Chapter 26, Section 26.2
+  (Theorem 26.2.1 and Construction 26.2.2, printed pp. 297-301 / PDF pp. 313-317).
 * [S. Ames, C. Hazay, Y. Ishai, M. Venkitasubramaniam, *Ligero: Lightweight Sublinear Arguments
   Without a Trusted Setup*][AmesHazayIshaiVenkitasubramaniam2017], CCS 2017 (locator not verified).
 -/
@@ -589,8 +592,9 @@ theorem unindexed_overlay_step_closeTo_of_card [Field F] [DecidableEq F] [Fintyp
       (fun u => List.ofFn (y u.val)) (hMT pc.1) _
 
 /-- Original explicit-constant reduction from `unindexedProveGame` to the witness-free opened-view
-continuation `unindexedRunFromView` (motivated by [BenSassonChiesaSpooner2016] and
-[ChiesaYogev2024], locators not verified): for every fixed `(V, m0)` (including constant/equal
+continuation `unindexedRunFromView` (motivated by [ChiesaYogev2024], Version 1.2, Sections 18.6
+and 26.2, and [BenSassonChiesaSpooner2016], locator not verified): for every fixed `(V, m0)`
+(including constant/equal
 columns), single-proof length-separated un-indexed `H(nonce || col)` execution from an empty cache
 is within `n.choose 2 / 2 ^ nonceBits + q_MT * n / 2 ^ nonceBits` of `unindexedRunFromView` against
 any `q_MT`-query post-proof-adaptive distinguisher. -/
@@ -631,8 +635,9 @@ theorem unindexed_bcsProve_closeTo_view [Field F] [DecidableEq F] [Fintype F] [N
   exact h1.trans h2
 
 /-- Generic classical-ROM HVZK lift for un-indexed `H(nonce || col)` BCS proofs (original
-explicit-constant bound, motivated by [BenSassonChiesaSpooner2016] and [ChiesaYogev2024], locators
-not verified; does not construct `simView`, see #643): any `ε_hvzk`-HVZK simulator `simView` for
+explicit-constant bound, motivated by [ChiesaYogev2024], Version 1.2, Sections 18.6 and 26.2, and
+[BenSassonChiesaSpooner2016], locator not verified; does not construct `simView`, see #643): any
+`ε_hvzk`-HVZK simulator `simView` for
 the opened transcript `mkUnindexedView` lifts to a single-proof post-proof-adaptive ROM simulator
 within `n.choose 2 / 2 ^ nonceBits + q_MT * n / 2 ^ nonceBits + ε_hvzk`. -/
 theorem unindexed_bcs_rom_hvzk_lift [Field F] [DecidableEq F] [Fintype F] [NeZero n]

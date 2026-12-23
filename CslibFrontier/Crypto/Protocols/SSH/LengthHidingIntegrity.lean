@@ -30,7 +30,8 @@ import CslibFrontier.Tactic.RealizePPT
 # OpenSSH Dual-Key Length-Hiding AEAD: Construction, Integrity, and Counterexample
 
 This module defines the word-level dual-key length-hiding `NonceCipher` construction modeling
-OpenSSH `chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`, locator not verified), proves
+OpenSSH `chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`,
+Sections `Detailed Construction` and `Packet Handling`), proves
 its correctness, tidiness, and 1-to-1 single-forgery (`CiphertextIntegrity`) and
 multi-verification-query (`INTCTXT`) integrity reductions with **zero** cryptographic assumption on
 the header key `K_1`, and proves a minimal defensive counterexample showing that omitting the
@@ -68,7 +69,8 @@ The companion confidentiality (`INDCPAAD`) and full `AEAD` reductions live in
 
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 9.5, Attack Game 9.3 and Definition 9.8 (printed p. 379).
-* OpenSSH `PROTOCOL.chacha20poly1305` (locator not verified).
+* OpenSSH `PROTOCOL.chacha20poly1305`, rev. 1.5 (`2020/02/21`, `openssh-portable` tag `V_9_9_P1`),
+  Sections `Detailed Construction` and `Packet Handling` (lines 31-82).
 -/
 
 public section

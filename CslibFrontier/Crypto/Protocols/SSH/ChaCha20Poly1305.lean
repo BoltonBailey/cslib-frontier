@@ -16,8 +16,9 @@ public import CslibFrontier.Crypto.Protocols.SSH.Wire
 # OpenSSH Length-Hiding `chacha20-poly1305@openssh.com`
 
 This module formalizes the OpenSSH dual-key length-hiding authenticated encryption construction
-`chacha20-poly1305@openssh.com` (`PROTOCOL.chacha20poly1305`; primary spec text locator not
-verified), reusing `CslibFrontier.Crypto.Primitives.AEAD.ChaCha20Poly1305`
+`chacha20-poly1305@openssh.com` (OpenSSH `PROTOCOL.chacha20poly1305`, rev. 1.5, tag `V_9_9_P1`,
+Sections `Detailed Construction` and `Packet Handling`), reusing
+`CslibFrontier.Crypto.Primitives.AEAD.ChaCha20Poly1305`
 (`ChaCha20`, `Poly1305`, `poly1305KeyGen`) and instantiating `Cslib.Crypto.NonceCipher` from
 `CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic`.
 
@@ -65,8 +66,9 @@ is computed directly over `encLength ‖ encPayload` with no zero-padding or len
 
 ## References
 
-* OpenSSH, *PROTOCOL.chacha20poly1305: ChaCha20-Poly1305 Authenticated Encryption for SSH*
-  (locator not verified).
+* OpenSSH, *PROTOCOL.chacha20poly1305: ChaCha20-Poly1305 Authenticated Encryption for SSH*,
+  rev. 1.5 (`2020/02/21`, `openssh-portable` tag `V_9_9_P1`), Sections `Detailed Construction`
+  and `Packet Handling` (lines 31-82).
 * [Y. Nir and A. Langley, *ChaCha20 and Poly1305 for IETF Protocols*, RFC 8439,
   June 2018][RFC8439], Sections 2.3–2.6.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,

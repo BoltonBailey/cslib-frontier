@@ -76,8 +76,11 @@ evaluate directly in the Lean kernel (`decide`/`rfl`).
 
 ## References
 
-* E. Kret and R. Ehren, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3,
-  January 2024 (locator not verified).
+* E. Kret and R. Schmidt, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3
+  (2023-05-24, last updated 2024-01-23), Section 2.1 (`EncodeEC`/`EncodeKEM`, pp. 3-4),
+  Section 2.2 (`KDF` with `F = 32` `0xFF` bytes for `curve25519`, zero-filled HKDF salt, and
+  concatenated `info`, pp. 4-5), and Sections 3.1-3.4 (`SK`, `AD`, initial message, pp. 8-11;
+  printed/PDF pagination coincides).
 * [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
   January 2016][LangleyHamburgTurner2016], Sections 5 and 6.1.
 * [H. Krawczyk and P. Eronen, *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*,

@@ -33,7 +33,8 @@ import CslibFrontier.Tactic.SuppCases
 
 This module formalizes the SSH transport binary-packet prefix-truncation integrity game, a minimal
 defensive counterexample for the Terrapin attack (CVE-2023-48795; Bäumer, Brinkmann, and Schwenk,
-USENIX Security 2024, locator not verified) when Strict KEX is omitted, and a concrete + uniform
+USENIX Security 2024 / `arXiv:2312.12422v2`, Sections 4.1-4.4 and 8, printed/PDF pp. 6-11, 15-16)
+when Strict KEX is omitted, and a concrete + uniform
 strict oracle-PPT reduction proving that Strict KEX (`kex-strict-*-v00@openssh.com`) eliminates
 prefix-truncation attacks under standard nonce-based ciphertext integrity
 (`Cslib.Crypto.NonceCipher.CiphertextIntegrity`, [BonehShoup2023], Section 9.5, Attack Game 9.3,
@@ -99,7 +100,9 @@ printed p. 379).
 ## References
 
 * F. Bäumer, M. Brinkmann, and J. Schwenk, *Terrapin Attack: Breaking SSH Channel Integrity By
-  Sequence Number Manipulation*, USENIX Security 2024, CVE-2023-48795 (locator not verified).
+  Sequence Number Manipulation*, USENIX Security 2024, CVE-2023-48795; locators verified in
+  `arXiv:2312.12422v2` (2024-05-07), Sections 4.1-4.4 (Table 1, printed/PDF pp. 6-11) and
+  Section 8 (Suggested Countermeasures: Sequence Number Reset / strict kex, printed/PDF pp. 15-16).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 9.5, Attack Game 9.3 and Definition 9.8, printed p. 379.
 -/

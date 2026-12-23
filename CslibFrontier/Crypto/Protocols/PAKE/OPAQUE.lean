@@ -44,8 +44,9 @@ the pull-based UC `fapake` bridge (`CslibFrontier.Crypto.Protocols.UC.Functional
   Password-Authenticated Key Exchange (aPAKE) Protocol*, IRTF RFC 9807, July 2025]
   [BourdrezKrawczykLewiWood2025].
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Section 3.1 (`modeOPRF = 0x00`), Section 3.2.1
+  (`DeriveKeyPair`), and Section 3.3.1 (`Blind`, `BlindEvaluate`, `Finalize`, `Evaluate`).
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
   Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
   (locator not verified).

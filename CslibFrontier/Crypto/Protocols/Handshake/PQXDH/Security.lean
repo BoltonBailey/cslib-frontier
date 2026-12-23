@@ -79,8 +79,9 @@ initial key agreement (not multi-session Double Ratchet continuation or key-serv
 
 ## References
 
-* E. Kret and R. Ehren, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3,
-  January 2024 (locator not verified).
+* E. Kret and R. Schmidt, *The PQXDH Key Agreement Protocol*, Signal Specification, Revision 3
+  (2023-05-24, last updated 2024-01-23), Sections 2.1-2.5 (pp. 3-7), Sections 3.1-3.4 (pp. 8-11),
+  and Sections 4.1-4.13 (pp. 11-17; printed/PDF pagination coincides).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], Sections 4.4,
   10.4, 13.1.
 * [R. Cramer, V. Shoup, *Design and Analysis of Practical Public-Key Encryption Schemes Secure

@@ -19,11 +19,11 @@ public import CslibFrontier.Crypto.Protocols.SSH.Wire
 This module formalizes the byte-level specification of SSH post-quantum/traditional hybrid key
 exchange methods:
 
-* `mlkem768x25519-sha256` (RFC 10042, combining NIST FIPS 203 [NISTFIPS203] ML-KEM-768 and
-  RFC 7748 [LangleyHamburgTurner2016] X25519 with FIPS 180-4 [NISTFIPS1804] SHA-256; RFC 10042
-  section text locator not verified directly).
-* `sntrup761x25519-sha512` (RFC 9941, combining Streamlined NTRU Prime `sntrup761` and X25519 with
-  SHA-512; RFC 9941 section text locator not verified directly).
+* `mlkem768x25519-sha256` (IETF RFC 10042, Sections 2.1-2.2, 2.3.3, 2.4, and 2.5, combining NIST
+  FIPS 203 [NISTFIPS203] ML-KEM-768 and RFC 7748 [LangleyHamburgTurner2016] X25519 with
+  FIPS 180-4 [NISTFIPS1804] SHA-256).
+* `sntrup761x25519-sha512` (IETF RFC 9941, Section 3, combining Streamlined NTRU Prime
+  `sntrup761` and X25519 with SHA-512).
 
 In both methods:
 1. The client sends `SSH_MSG_KEX_HYBRID_INIT` (code `30`) carrying `C_INIT = C_PK2 ‖ C_PK1`
@@ -68,10 +68,12 @@ In both methods:
 
 ## References
 
-* RFC 10042, *Post-Quantum/Traditional Hybrid Key Exchange with the Module-Lattice-Based
-  Key-Encapsulation Mechanism for Use in SSH* (`mlkem768x25519-sha256`, locator not verified).
-* RFC 9941, *Secure Shell (SSH) Key Exchange Method Using Hybrid Streamlined NTRU Prime
-  sntrup761 and X25519 with SHA-512* (`sntrup761x25519-sha512`, locator not verified).
+* P. Kampanakis, D. Stebila, and T. Hansen, *Post-Quantum/Traditional Hybrid Key Exchange with
+  the Module-Lattice-Based Key-Encapsulation Mechanism for Use in SSH*, IETF RFC 10042,
+  August 2026, Sections 2.1-2.2, 2.3.3 (`mlkem768x25519-sha256`), 2.4, and 2.5.
+* M. Friedl, J. Mojzis, and S. Josefsson, *Secure Shell (SSH) Key Exchange Method Using Hybrid
+  Streamlined NTRU Prime sntrup761 and X25519 with SHA-512: sntrup761x25519-sha512*, IETF
+  RFC 9941, April 2026, Section 3.
 * [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
   January 2016][LangleyHamburgTurner2016], Section 6.1.
 * [National Institute of Standards and Technology, *Secure Hash Standard*, FIPS PUB 180-4,

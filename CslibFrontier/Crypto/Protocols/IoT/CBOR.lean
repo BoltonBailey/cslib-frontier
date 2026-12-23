@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 /-!
 # Deterministic CBOR Encoding Subset for IoT Protocol Framing
 
-This module implements the deterministic (canonical) CBOR encoding subset (RFC 8949, Section 4.2,
-locator not verified) needed by RFC 9528 EDHOC (`EDHOC_KDF` CBOR sequences and transcript framing)
+This module implements the deterministic (canonical) CBOR encoding subset (IETF RFC 8949,
+Sections 3 and 4.2.1) needed by RFC 9528 EDHOC (`EDHOC_KDF` CBOR sequences and transcript framing)
 and RFC 8613 / RFC 10021 Group OSCORE (`info` CBOR arrays) over `List Cslib.Crypto.Byte`, reusing
 `Cslib.Crypto.i2osp` ([RFC8017], Section 4.1):
 
@@ -52,8 +52,9 @@ reduce directly in the Lean kernel (`decide +kernel`).
 
 ## References
 
-* C. Bormann and P. Hoffman, *Concise Binary Object Representation (CBOR)*, IETF RFC 8949,
-  December 2020, Sections 3 and 4.2 (locator not verified).
+* C. Bormann and P. Hoffman, *Concise Binary Object Representation (CBOR)*, IETF RFC 8949
+  (STD 94), December 2020, Section 3 (Sections 3.1 Major Types and 3.3 Table 4 simple value 22,
+  `null = 0xf6`) and Section 4.2.1 (Core Deterministic Encoding Requirements).
 * [K. Moriarty, B. Kaliski, J. Jonsson and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Section 4.1 (`I2OSP`).
 -/
@@ -64,8 +65,8 @@ namespace Cslib.Crypto.Protocols.IoT
 
 open Cslib.Crypto
 
-/-- Canonical deterministic CBOR initial byte + argument encoding (RFC 8949 §4.2, locator not
-verified) for major type `major : Fin 8` and unsigned argument `n < 256 ^ 4`:
+/-- Canonical deterministic CBOR initial byte + argument encoding (IETF RFC 8949, Sections 3 and
+4.2.1) for major type `major : Fin 8` and unsigned argument `n < 256 ^ 4`:
 * `n < 24` → `[major * 32 + n]`
 * `24 ≤ n < 256` → `(major * 32 + 24) :: I2OSP(n, 1)`
 * `256 ≤ n < 65536` → `(major * 32 + 25) :: I2OSP(n, 2)`

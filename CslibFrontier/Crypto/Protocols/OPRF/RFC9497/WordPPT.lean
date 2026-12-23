@@ -22,9 +22,9 @@ import Mathlib.Tactic.Module
 
 This module provides uniform deterministic polynomial-time (`ComputableInPolyTime`) and strict
 fair-coin probabilistic polynomial-time (`IsPPTOn`) word-level implementations of the prime-order
-group and batched Chaum–Pedersen DLEQ operations of RFC 9497 (*Oblivious Pseudorandom Functions
-(OPRFs) Using Prime-Order Groups*, Davidson, Faz-Hernandez, Sullivan, and Wood, December 2023;
-locator not verified) over a `DecodablePrimeOrderGroupFamily`:
+group and batched Chaum–Pedersen DLEQ operations of IRTF RFC 9497 (*Oblivious Pseudorandom Functions
+(OPRFs) Using Prime-Order Groups*, Davidson, Faz-Hernandez, Sullivan, and Wood, December 2023,
+Sections 2.1, 2.2.1-2.2.2, 3.1, and 3.3.1-3.3.3) over a `DecodablePrimeOrderGroupFamily`:
 
 * **Nonzero canonical element validation (`wordCheckNonzero`):** checks both canonical group
   membership (`F.isElem (d, w)`) and identity-element rejection (`w ≠ F.encode d 0`), realizing
@@ -134,7 +134,9 @@ are tracked separately under `#17987`.
 ## References
 
 * A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023 (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023, Section 2.1 (Prime-Order Group),
+  Sections 2.2.1-2.2.2 (Proof Generation and Verification), Section 3.1 (Configuration), and
+  Sections 3.3.1-3.3.3 (OPRF, VOPRF, and POPRF Protocols).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 11.6.3 (pp. 454–456) and Section 19.5.2 (pp. 777–778):
   background for Diffie–Hellman OPRF and Chaum–Pedersen DLEQ (formalized in
@@ -153,8 +155,7 @@ open scoped ENNReal
 
 /-- Check whether `w` is the canonical encoding of a nonzero group element in `F.Carrier d`
 (`F.isElem (d, w)` and `w ≠ F.encode d 0`), realizing RFC 9497's `DeserializeElement`
-identity-element rejection at the word level
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+identity-element rejection at the word level (IRTF RFC 9497, Section 2.1). -/
 @[expose] def wordCheckNonzero (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (w : List Bool) : Bool :=
   F.isElem (d, w) && decide (w ≠ F.encode d 0)
@@ -193,8 +194,8 @@ theorem computableInPolyTime_wordCheckNonzero {F : DecodablePrimeOrderGroupFamil
 
 /-! ### OPRF / VOPRF blinding, blind evaluation, and unblinding -/
 
-/-- Fair-coin word-level RFC 9497 `Blind` (shared across `OPRF`, `VOPRF`, and `POPRF`; Davidson,
-Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified): reject invalid or identity element
+/-- Fair-coin word-level RFC 9497 `Blind` (shared across `OPRF`, `VOPRF`, and `POPRF`; IRTF
+RFC 9497, Sections 3.3.1-3.3.3): reject invalid or identity element
 words via `wordCheckNonzero`, and otherwise draw a nonzero blinding scalar via
 `PrimeOrderGroupFamily.sampleNonzeroExp` and return `some ⟨r, r • hWord⟩` via
 `Cslib.Crypto.Protocols.OPRF.oprfBlind1Word`. -/
@@ -224,7 +225,7 @@ theorem isPPTOn_wordBlind {F : DecodablePrimeOrderGroupFamily} {γ : Type} {encI
   ppt [wordBlind]
 
 /-- Word-level RFC 9497 `OPRF.BlindEvaluate` (`mode = 0x00`, and the evaluation step of `VOPRF`
-`mode = 0x01`; Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified): reject
+`mode = 0x01`; IRTF RFC 9497, Sections 3.1 and 3.3.1-3.3.2): reject
 invalid or identity words via `wordCheckNonzero`, and otherwise return
 `some (F.smul (d, sk, blindedWord))`. -/
 @[expose] def wordBlindEvaluate (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (sk : ℕ)
@@ -264,8 +265,8 @@ theorem computableInPolyTime_wordBlindEvaluate {F : DecodablePrimeOrderGroupFami
       encIn (encOption encBits) := by
   polytime [wordBlindEvaluate]
 
-/-- Word-level RFC 9497 unblinding (`blind⁻¹ • evaluatedWord`; Davidson, Faz-Hernandez, Sullivan,
-and Wood, 2023; locator not verified): reject malformed element words
+/-- Word-level RFC 9497 unblinding (`blind⁻¹ • evaluatedWord`; IRTF RFC 9497, Sections
+3.3.1-3.3.3): reject malformed element words
 (`¬ F.isElem (d, evaluatedWord)`) or zero blinding scalars (`blind % F.order d = 0`) with `none`,
 and otherwise return `some (oprfUnblind1Word F.toPrimeOrderGroupFamily d blind evaluatedWord)`.
 
@@ -357,7 +358,7 @@ theorem wordUnblind_wordBlindEvaluate_wordBlind (F : DecodablePrimeOrderGroupFam
 /-! ### POPRF tweaked key, tweaked public key, and blind evaluation -/
 
 /-- Word-level RFC 9497 `POPRF` (`mode = 0x02`) tweaked secret key `(sk + h3) % F.order d`
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+(IRTF RFC 9497, Sections 3.1 and 3.3.3). -/
 @[expose] def wordPoprfTweakedKey (F : PrimeOrderGroupFamily) (d : F.Desc) (sk h3 : ℕ) : ℕ :=
   (sk + h3) % F.order d
 
@@ -384,7 +385,7 @@ theorem computableInPolyTime_wordPoprfTweakedKey {F : PrimeOrderGroupFamily}
   polytime [wordPoprfTweakedKey]
 
 /-- Word-level RFC 9497 `POPRF` (`mode = 0x02`) tweaked public key `pkWord + h3 • g`
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+(IRTF RFC 9497, Sections 3.1 and 3.3.3). -/
 @[expose] def wordPoprfTweakedPK (F : PrimeOrderGroupFamily) (d : F.Desc)
     (pkWord : List Bool) (h3 : ℕ) : List Bool :=
   F.add (d, pkWord, F.smul (d, h3, F.encode d (F.generator d)))
@@ -434,8 +435,8 @@ theorem computableInPolyTime_wordPoprfTweakedPK {F : PrimeOrderGroupFamily}
     ComputableInPolyTime (fun a => wordPoprfTweakedPK F (d a) (pkWord a) (h3 a)) encIn encBits := by
   polytime [wordPoprfTweakedPK]
 
-/-- Word-level RFC 9497 `POPRF.BlindEvaluate` (`mode = 0x02`; Davidson, Faz-Hernandez, Sullivan,
-and Wood, 2023; locator not verified): compute `tk = (sk + h3) % F.order d`, return `none` on zero
+/-- Word-level RFC 9497 `POPRF.BlindEvaluate` (`mode = 0x02`; IRTF RFC 9497, Sections 3.1 and
+3.3.3): compute `tk = (sk + h3) % F.order d`, return `none` on zero
 tweak (`tk = 0`) or invalid/identity `blindedWord`, and otherwise return
 `some (tk⁻¹ • blindedWord)`. -/
 @[expose] def wordPoprfBlindEvaluate (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -580,7 +581,7 @@ enc_structure encWordDleqSimTranscript : WordDleqSimTranscript where
 `cs`, and evaluated element words `ds`, verify that all three lists have equal length and that
 every word in `cs` and `ds` passes `F.isElem`, returning `some ⟨∑ d_i • C_i, ∑ d_i • D_i⟩` via
 `PrimeOrderGroupFamily.groupMsmWord`, or `none` on length mismatch or invalid group words
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+(IRTF RFC 9497, Sections 2.2.1-2.2.2). -/
 @[expose] def wordComputeComposites (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (coeffs : List ℕ) (cs ds : List (List Bool)) : Option WordCompositePair :=
   if decide (coeffs.length = cs.length ∧ cs.length = ds.length) &&
@@ -725,7 +726,7 @@ theorem computableInPolyTime_wordComputeComposites {F : DecodablePrimeOrderGroup
       simp [h1, h2, hc, hds', sanitizeGroupWords_eq_of_all]
 
 /-- Fair-coin word-level commitment step for RFC 9497's batched Chaum–Pedersen DLEQ prover
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified): validate
+(IRTF RFC 9497, Section 2.2.1): validate
 `F.isElem (d, compositeBase)` (returning `pure none` on invalid words), draw a fair-coin nonce
 `r ← F.sampleExp n d` (within statistical distance `1 / 2 ^ n` of uniform on `ZMod (F.order d)`),
 and return `some ⟨r, ⟨r • g, r • compositeBase⟩⟩`.
@@ -733,7 +734,7 @@ and return `some ⟨r, ⟨r • g, r • compositeBase⟩⟩`.
 Note: `sampleExp n d` allows the residue `0` (matching
 `PrimeOrderGroupFamily.chaumPedersenCommit` and yielding exact pushforward compatibility for the
 `2 / 2 ^ n` statistical special-HVZK bound), whereas RFC 9497's `RandomScalar` is described as
-nonzero (Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+nonzero (IRTF RFC 9497, Section 2.1). -/
 @[expose] noncomputable def wordDleqCommit (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (compositeBase : List Bool) : ProbComp (Option WordDleqCommitState) :=
   if F.isElem (d, compositeBase) then
@@ -778,7 +779,7 @@ theorem isPPTOn_wordDleqCommit {F : DecodablePrimeOrderGroupFamily} {γ : Type}
   ppt [wordDleqCommit]
 
 /-- Word-level RFC 9497 DLEQ response `s = (r - c * sk) mod F.order d` in RFC 9497's subtraction
-sign convention (Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified),
+sign convention (IRTF RFC 9497, Section 2.2.1),
 computed via `PrimeOrderGroupFamily.subModNat`. -/
 @[expose] def wordDleqRespond (F : PrimeOrderGroupFamily) (d : F.Desc) (sk r c : ℕ) : ℕ :=
   PrimeOrderGroupFamily.subModNat (F.order d) r (c * sk)
@@ -838,7 +839,7 @@ theorem computableInPolyTime_wordDleqRespond {F : PrimeOrderGroupFamily}
 
 /-- Reconstruct the RFC 9497 DLEQ commitment pair `(s • g + c • pk, s • M + c • Z)` on valid
 canonical group words, returning `none` if `pkWord`, `comp.compositeBase`, or `comp.compositeEval`
-fails `F.isElem` (Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+fails `F.isElem` (IRTF RFC 9497, Section 2.2.2). -/
 @[expose] def wordDleqReconstruct (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (pkWord : List Bool) (comp : WordCompositePair) (c s : ℕ) : Option WordDleqCommitment :=
   if F.isElem (d, pkWord) && F.isElem (d, comp.compositeBase) &&
@@ -887,15 +888,15 @@ theorem computableInPolyTime_wordDleqReconstruct {F : DecodablePrimeOrderGroupFa
   polytime [wordDleqReconstruct]
 
 /-- Word-level verification of an RFC 9497 batched Chaum–Pedersen DLEQ transcript `(comm, c, s)`
-against public key `pkWord` and composite pair `comp = ⟨M, Z⟩` (Davidson, Faz-Hernandez, Sullivan,
-and Wood, 2023; locator not verified): checks that `pkWord`, `M`, `Z` pass `F.isElem` and that the
+against public key `pkWord` and composite pair `comp = ⟨M, Z⟩` (IRTF RFC 9497, Section 2.2.2):
+checks that `pkWord`, `M`, `Z` pass `F.isElem` and that the
 reconstructed commitment `(s • g + c • pk, s • M + c • Z)` equals `comm` (which automatically
 forces `comm.t2` and `comm.t3` to be canonical group encodings).
 
 Note: `wordDleqVerify` compares the reconstructed commitment directly against a supplied commitment
 pair `comm` (interactive Sigma-protocol verification), whereas RFC 9497's non-interactive
 Fiat–Shamir verifier recomputes the challenge scalar `c` by hashing the reconstructed commitment
-pair (Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified). -/
+pair (IRTF RFC 9497, Section 2.2.2). -/
 @[expose] def wordDleqVerify (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (pkWord : List Bool) (comp : WordCompositePair) (comm : WordDleqCommitment)
     (c s : ℕ) : Bool :=
@@ -1057,7 +1058,7 @@ theorem wordDleqVerify_wordDleqRespond_wordDleqCommit (F : DecodablePrimeOrderGr
   constructor <;> module
 
 /-- Fair-coin word-level special-HVZK simulator for RFC 9497's batched Chaum–Pedersen DLEQ proof
-(Davidson, Faz-Hernandez, Sullivan, and Wood, 2023; locator not verified): on valid group words
+(IRTF RFC 9497, Sections 2.2.1-2.2.2): on valid group words
 `(pkWord, comp)` and challenge `c`, sample `s ← F.sampleExp n d` and output
 `some ⟨⟨s • g + c • pk, s • M + c • Z⟩, s⟩`; return `pure none` if any word fails `F.isElem`.
 See `wordDleqVerify_wordDleqSimulate` (zero acceptance error) and

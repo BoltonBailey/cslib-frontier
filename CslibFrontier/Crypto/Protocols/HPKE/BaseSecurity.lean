@@ -32,8 +32,9 @@ import CslibFrontier.Tactic.SuppCases
 # Intermediate Concrete Single-Shot Base-Mode HPKE `IND-CCA2` Reduction and PPT Certificates
 
 This module provides an **intermediate concrete single-shot reduction layer** for Base-mode Hybrid
-Public Key Encryption (RFC 9180, Section 6.1, and Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel,
-EUROCRYPT 2021, Sections 5–6; locators not verified): a fixed-instance `NNReal` game-hop advantage
+Public Key Encryption (IRTF RFC 9180, Sections 4, 5.1.1, and 6.1; Alwen, Blanchet, Hauck, Kiltz,
+Lipp, and Riepel, EUROCRYPT 2021, Sections 5–6, locator not verified): a fixed-instance `NNReal`
+game-hop advantage
 inequality (`hpkeBase_indCca2_adv_le`) paired with direct strict-PPT / strict oracle-PPT efficiency
 certificates for its three explicit reductions (`hpkeBaseKemRed`, `hpkeBaseKdfRed`,
 `hpkeBaseAeadRed`). Auth-mode concrete single-shot reductions and direct RFC 9180
@@ -76,8 +77,9 @@ primary-source verification against RFC 9180 / Alwen et al. (EUROCRYPT 2021) wit
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Section 6.1 (locator not verified).
+* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Section 4 (KEM `Encap`/`Decap`), Section 5.1.1 (`SetupBaseS`/`SetupBaseR`), and
+  Section 6.1 (single-shot `Seal<MODE>`/`Open<MODE>` templates for `Base` mode).
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 5–6 (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -770,8 +772,9 @@ private theorem eval_kdfPrfExp_true
 
 /-- **Intermediate concrete single-shot Base-mode HPKE `IND-CCA2` reduction bound** (fixed-instance
 advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314` for
-multi-message/asymptotic extensions and primary-source verification against RFC 9180, Section 6.1,
-and Alwen et al., EUROCRYPT 2021, Sections 5–6, locators not verified): for any correct KEM `E`,
+multi-message/asymptotic extensions; IRTF RFC 9180, Sections 4, 5.1.1, and 6.1, and
+primary-source verification against Alwen et al., EUROCRYPT 2021, Sections 5–6,
+locator not verified): for any correct KEM `E`,
 KDF key schedule `ks`, nonce-based AEAD `aead`, and two-stage adaptive adversary `A` making at most
 `q₁` Phase-1 queries, the Base-mode HPKE `IND-CCA2` distinguishing advantage is bounded by twice the
 KEM-CCA advantage of `hpkeBaseKemRed`, plus the Phase-1 ciphertext-guessing loss `2 * q₁ * γ`, plus

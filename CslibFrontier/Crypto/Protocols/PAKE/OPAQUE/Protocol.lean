@@ -124,8 +124,9 @@ This module models the RFC 9807 Sections 5–6 protocol over an abstract prime-o
   [BourdrezKrawczykLewiWood2025], Sections 5 ("Registration"), 6 ("Online Authenticated Key
   Exchange"), and 10.7 ("Input Validation").
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Section 2.1 (`HashToGroup`), Section 3.1
+  (`modeOPRF = 0x00`), and Section 3.3.1 (`OPRF Protocol`: `Blind` and `Finalize`).
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
   Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
   (locator not verified).
@@ -336,10 +337,10 @@ structure OPAQUEParams (q : ℕ) (G PW CredId Nonce Mask Key Tag Id : Type)
   /-- Envelope key-derivation, generator, and MAC parameters (RFC 9807, Section 4). -/
   envelope : EnvelopeParams q G Nonce Key Tag Id
   /-- RFC 9497 OPRF hash-to-group map `H1 : PW → G` ([DavidsonFazHernandezSullivanWood2023],
-  locator not verified). -/
+  Sections 2.1 and 3.3.1). -/
   oprfH1 : PW → G
   /-- RFC 9497 OPRF finalization hash `H2 : PW → G → Key` ([DavidsonFazHernandezSullivanWood2023],
-  locator not verified). -/
+  Section 3.3.1). -/
   oprfH2 : PW → G → Key
   /-- Per-user OPRF key derivation from `(oprfSeed, credentialIdentifier)` (RFC 9807, Sections
   5.2.2 and 6.3.2.2; returns `0` on `DeriveKeyPairError`). -/

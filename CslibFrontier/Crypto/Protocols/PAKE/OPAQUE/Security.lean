@@ -88,8 +88,9 @@ finite-dictionary envelope-tag collision-freeness (`Set.InjOn` of `expectedEnvel
   Password-Authenticated Key Exchange (aPAKE) Protocol*, IRTF RFC 9807, July 2025]
   [BourdrezKrawczykLewiWood2025], Sections 1, 5.2.1, 6.2.1, and 10.11.
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023], Section 2.1 (`RandomScalar`), Section 3.3.1 (`OPRF`
+  `Blind`), and Section 7.1 (`Unconditional input secrecy`).
 * [S. Jarecki, H. Krawczyk, and J. Xu, *OPAQUE: An Asymmetric PAKE Protocol Secure Against
   Pre-Computation Attacks*, Cryptology ePrint Archive, Paper 2018/163][JareckiKrawczykXu2018]
   (locator not verified).
