@@ -10,19 +10,18 @@ module
 public import CslibFrontier.Init
 public import Cslib.Computability.Languages.Slice
 public import Cslib.Foundations.Data.BitString
-public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
+public import Mathlib.LinearAlgebra.Matrix.Defs
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Algebra.Module.Submodule.Lattice
 import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.Tactic.Ring
 
 /-!
 # Extremal Matrix Invariants: Biclique Covers, Star Covers, and Projective Dimension
 
 This module defines pure extremal-graph and linear-algebraic complexity measures on finite Boolean
-matrices together with their core Zarankiewicz rectangle/co-biclique bounds, general counting
+matrices together with their core rectangle and complement biclique-cover bounds, general counting
 upper bounds, and the bipartite truth-table bridge to Boolean functions and languages.
 
 ## Main definitions
@@ -37,18 +36,19 @@ upper bounds, and the bipartite truth-table bridge to Boolean functions and lang
 * `Cslib.IsBipartiteProjRep`, `Cslib.bipartiteProjDim`: Pudlák–Rödl subspace-intersection
   representations and bipartite projective dimension `pd_K(A)` over a division ring `K`
   [PudlakRodl1992].
-* `Cslib.Circuits.Boolean.splitMatrix`, `Cslib.Circuits.Boolean.languageOfBipartiteFamily`:
-  bipartite truth-table matrix of a Boolean function and all-length language of a bipartite matrix
-  family.
+* `Cslib.Circuits.Boolean.splitMatrix`, `Cslib.Circuits.Boolean.ofSplitMatrix`,
+  `Cslib.Circuits.Boolean.languageOfBipartiteFamily`: bipartite truth-table matrix of a Boolean
+  function, its inverse `ofSplitMatrix`, and all-length language of a bipartite matrix family.
 
 ## Main results
 
 * `Cslib.card_mul_le_max_deg_of_allTrue`: elementary `K_{s+1,t+1}`-free degree bound for a single
   monochromatic rectangle.
-* `Cslib.boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree` and
-  `Cslib.boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree`: the `3 ^ d` degree-aware and
-  `2 ^ d` global-cardinality co-biclique atom-partition bounds [PudlakRodlSavicky1988],
-  [Jukna2012].
+* `Cslib.bicliqueCoverNumber_le_two_pow_compl`: every biclique cover of `H.map (!·)` of size `k`
+  induces a monochromatic biclique cover of `H` of size at most `2 ^ k` (the `2 ^ r` complement
+  bound of [Jukna2006], Section 4, Lemma 4.2, p. 11; cf. [PudlakRodlSavicky1988], [Jukna2012];
+  proved here via a row-membership-pattern variant rather than Jukna's proof distributing the two
+  rectangles of each complement).
 * `Cslib.two_pow_sq_le_of_forall_bipartiteStarCoverCost_le`: general counting inequality for
   two-level star covers [PudlakRodlSavicky1988].
 * `Cslib.two_pow_sq_le_of_forall_bipartiteProjDim_zmodTwo_le`: general counting inequality for
@@ -80,7 +80,7 @@ namespace Cslib
 
 open Finset
 
-/-! ### Section 1: Monochromatic biclique covers and co-biclique atom bounds -/
+/-! ### Section 1: Monochromatic biclique covers and complement bounds -/
 
 section BicliqueCovers
 
@@ -172,113 +172,32 @@ theorem card_mul_le_max_deg_of_allTrue [Fintype U] [Fintype V]
       (card_le_card fun u hu => mem_filter.mpr ⟨mem_univ u, hrect u hu v₀ hv₀⟩).trans
         (le_sup (f := fun v : V => #(univ.filter fun u : U => A u v = true)) (mem_univ v₀))
 
-private lemma card_biUnion_filter_card_le {W : Type*} [DecidableEq W] {d : ℕ}
-    (part : (Fin d → Bool) → Finset W) (r : ℕ) :
-    #((univ.filter fun a : Fin d → Bool => #(part a) ≤ r).biUnion part) ≤ 2 ^ d * r :=
-  (card_biUnion_le.trans <| sum_le_sum fun _ ha => (mem_filter.mp ha).2).trans <| by
-    simpa [smul_eq_mul] using Nat.mul_le_mul_right r
-      (card_le_univ (univ.filter fun a : Fin d → Bool => #(part a) ≤ r))
-
-/-- Boolean-atom signatures from a co-biclique cover of `H ≤ A`: every `true` entry of `H` maps to
-a coordinatewise-disjoint pair of `d`-bit vectors, and every disjoint pair yields an all-`true`
-rectangle in `A`. -/
-private theorem exists_cobiclique_atom_signatures [Finite U]
-    (A H : Matrix U V Bool) {d : ℕ}
-    (hHA : ∀ u v, H u v = true → A u v = true)
-    (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d) :
-    ∃ (atomU : U → Fin d → Bool) (atomV : V → Fin d → Bool),
-      (∀ u v, H u v = true → ∀ i : Fin d, ¬ (atomU u i = true ∧ atomV v i = true)) ∧
-      (∀ a b : Fin d → Bool, (∀ i : Fin d, ¬ (a i = true ∧ b i = true)) →
-        ∀ u v, atomU u = a → atomV v = b → A u v = true) := by
+/-- Every biclique cover of the complement `H.map (!·)` of size `k` induces a monochromatic
+biclique cover of `H` of size at most `2 ^ k` (the `2 ^ r` complement bound of [Jukna2006],
+Section 4, Lemma 4.2, p. 11; cf. [PudlakRodlSavicky1988], [Jukna2012]). Whereas [Jukna2006]
+Lemma 4.2 obtains the `2 ^ r` factor by distributing the two rectangles of each complement, this
+Lean proof uses a row-membership-pattern indexing (`Fin k → Bool`) variant. -/
+theorem bicliqueCoverNumber_le_two_pow_compl [Finite U] (H : Matrix U V Bool) :
+    bicliqueCoverNumber H ≤ 2 ^ bicliqueCoverNumber (H.map (!·)) := by
   classical
+  set k := bicliqueCoverNumber (H.map (!·))
   obtain ⟨X₀, Y₀, hcov₀⟩ := exists_isBicliqueCover_bicliqueCoverNumber (H.map (!·))
-  refine ⟨fun u i => if h : i.val < _ then decide (u ∈ X₀ ⟨i.val, h⟩) else false,
-    fun v i => if h : i.val < _ then decide (v ∈ Y₀ ⟨i.val, h⟩) else false, ?_, ?_⟩
-  · rintro u v hH i ⟨hu, hv⟩
-    dsimp only at hu hv
-    split_ifs at hu hv with hi
-    have := hcov₀.monochromatic ⟨i.val, hi⟩ u v (of_decide_eq_true hu) (of_decide_eq_true hv)
-    simp [hH] at this
-  · rintro a b hdisj u v rfl rfl
-    apply hHA
-    cases hH : H u v
-    · obtain ⟨i, hu, hv⟩ := hcov₀.covers u v (by simp [hH])
-      exact absurd ⟨by simp [i.isLt, hu], by simp [i.isLt, hv]⟩ (hdisj ⟨i.val, i.isLt.trans_le hbc⟩)
+  let e : (Fin k → Bool) ≃ Fin (2 ^ k) :=
+    (Fintype.equivFin (Fin k → Bool)).trans
+      (finCongr (by rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]))
+  refine bicliqueCoverNumber_le_of_isBicliqueCover
+    (X := fun idx => {u | ∀ i : Fin k, u ∈ X₀ i → e.symm idx i = true})
+    (Y := fun idx => {v | ∀ i : Fin k, e.symm idx i = true → v ∉ Y₀ i})
+    ⟨fun idx u v hu hv => ?_, fun u v huv => ?_⟩
+  · cases hH : H u v
+    · obtain ⟨i, hiu, hiv⟩ := hcov₀.covers u v (by simp [hH])
+      exact absurd hiv (hv i (hu i hiu))
     · rfl
-
-/-- Degree-aware `3 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
-[PudlakRodlSavicky1988], [Jukna2012]. -/
-theorem boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree
-    [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
-    (hHA : ∀ u v, H u v = true → A u v = true)
-    (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d)
-    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
-      ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
-    boolMatrixWeight H ≤
-      3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
-  classical
-  obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
-  let partU a := univ.filter fun u => atomU u = a
-  let partV b := univ.filter fun v => atomV v = b
-  let validPairs : Finset ((Fin d → Bool) × (Fin d → Bool)) :=
-    univ.filter fun p => ∀ i : Fin d, ¬ (p.1 i = true ∧ p.2 i = true)
-  have hcard : #validPairs = 3 ^ d := by
-    rw [← Fintype.card_subtype, Fintype.card_congr
-      (⟨fun p i => ⟨(p.val.1 i, p.val.2 i), p.property i⟩,
-        fun f => ⟨(fun i => (f i).val.1, fun i => (f i).val.2), fun i => (f i).property⟩,
-        fun _ => rfl, fun _ => rfl⟩ :
-        _ ≃ (Fin d → {q : Bool × Bool // ¬ (q.1 = true ∧ q.2 = true)})),
-      Fintype.card_fun, Fintype.card_fin]
-    exact congrArg (· ^ d) (by decide)
-  calc boolMatrixWeight H
-      ≤ ∑ p ∈ validPairs, #(partU p.1) * #(partV p.2) :=
-        ((card_le_card fun ⟨u, v⟩ hp => mem_biUnion.mpr
-          ⟨(atomU u, atomV v), mem_filter.mpr ⟨mem_univ _, hdisj_of_H u v (mem_filter.mp hp).2⟩,
-            by simp [partU, partV]⟩).trans card_biUnion_le).trans_eq
-          (sum_congr rfl fun _ _ => card_product _ _)
-    _ ≤ ∑ _p ∈ validPairs, max (s * maxRowWeight A) (t * maxColWeight A) :=
-        sum_le_sum fun p hp => card_mul_le_max_deg_of_allTrue A hfree _ _ fun u hu v hv =>
-          hA_of_disj _ _ (mem_filter.mp hp).2 u v (mem_filter.mp hu).2 (mem_filter.mp hv).2
-    _ = 3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) := by
-        rw [sum_const, hcard, smul_eq_mul]
-
-/-- Global-cardinality `2 ^ d` co-biclique atom-partition bound for `K_{s+1,t+1}`-free matrices
-[PudlakRodlSavicky1988], [Jukna2012]. -/
-theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
-    [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
-    (hHA : ∀ u v, H u v = true → A u v = true)
-    (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d)
-    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
-      ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
-    boolMatrixWeight H ≤
-      2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by
-  classical
-  obtain ⟨atomU, atomV, hdisj_of_H, hA_of_disj⟩ := exists_cobiclique_atom_signatures A H hHA hbc
-  let partU a := univ.filter fun u => atomU u = a
-  let partV b := univ.filter fun v => atomV v = b
-  let smallU := (univ.filter fun a => #(partU a) ≤ s).biUnion partU
-  let smallV := (univ.filter fun b => #(partV b) ≤ t).biUnion partV
-  have hcover : (univ.filter fun p : U × V => H p.1 p.2 = true) ⊆
-      (smallU ×ˢ univ) ∪ (univ ×ˢ smallV) := by
-    rintro ⟨u, v⟩ hp
-    by_cases hUs : #(partU (atomU u)) ≤ s
-    · exact mem_union_left _ (by simp [smallU, partU, hUs])
-    · have hVt : #(partV (atomV v)) ≤ t := by
-        by_contra! hVge
-        obtain ⟨I, hIU, hIs⟩ := exists_subset_card_eq (Nat.lt_of_not_ge hUs)
-        obtain ⟨J, hJV, hJt⟩ := exists_subset_card_eq hVge
-        exact hfree I J hIs hJt fun u' hu' v' hv' =>
-          hA_of_disj _ _ (hdisj_of_H u v (mem_filter.mp hp).2) u' v'
-            (mem_filter.mp (hIU hu')).2 (mem_filter.mp (hJV hv')).2
-      exact mem_union_right _ (by simp [smallV, partV, hVt])
-  calc boolMatrixWeight H
-      ≤ #(smallU ×ˢ (univ : Finset V)) + #((univ : Finset U) ×ˢ smallV) :=
-        (card_le_card hcover).trans (card_union_le _ _)
-    _ ≤ (2 ^ d * s) * Fintype.card V + Fintype.card U * (2 ^ d * t) := by
-        simp only [card_product, card_univ]
-        exact Nat.add_le_add (Nat.mul_le_mul_right _ (card_biUnion_filter_card_le partU s))
-          (Nat.mul_le_mul_left _ (card_biUnion_filter_card_le partV t))
-    _ = 2 ^ d * (s * Fintype.card V + t * Fintype.card U) := by ring
+  · refine ⟨e (fun i => decide (u ∈ X₀ i)), fun i hiu => ?_, fun i hi hiv => ?_⟩
+    · simp only [Equiv.symm_apply_apply, decide_eq_true_eq]
+      exact hiu
+    · simp only [Equiv.symm_apply_apply, decide_eq_true_eq] at hi
+      simpa [huv] using hcov₀.monochromatic i u v hi hiv
 
 end BicliqueCovers
 
@@ -520,6 +439,19 @@ canonical split `Fin.append u v`. -/
 @[expose] def splitMatrix {m₁ m₂ : ℕ} (f : BooleanFunction (m₁ + m₂)) :
     Matrix (BitString m₁) (BitString m₂) Bool :=
   Matrix.of fun u v => f (Fin.append u v)
+
+/-- Explicit Boolean function on `m₁ + m₂` bits whose bipartite truth-table matrix under
+`splitMatrix` is `M`. -/
+@[expose] def ofSplitMatrix {m₁ m₂ : ℕ} (M : Matrix (BitString m₁) (BitString m₂) Bool) :
+    BooleanFunction (m₁ + m₂) :=
+  fun x => M (fun i => x (Fin.castAdd m₂ i)) (fun j => x (Fin.natAdd m₁ j))
+
+/-- Evaluating `splitMatrix` on `ofSplitMatrix M` recovers `M`. -/
+@[simp] theorem splitMatrix_ofSplitMatrix {m₁ m₂ : ℕ}
+    (M : Matrix (BitString m₁) (BitString m₂) Bool) :
+    splitMatrix (ofSplitMatrix M) = M := by
+  ext u v
+  simp only [splitMatrix, Matrix.of_apply, ofSplitMatrix, Fin.append_left, Fin.append_right]
 
 /-- All-length language `L_G : Language Bool` associated to a family of `2^m × 2^m` Boolean
 matrices `G m`, evaluating `G (n / 2)` on the first `n / 2` bits and next `n / 2` bits of an `n`-bit

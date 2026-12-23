@@ -13,19 +13,18 @@ public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.AltFormula
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
+public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.DepthThreeConjecture
 public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 import CslibFrontier.Computability.Circuit.Boolean.ACC0
-import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds
 import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.ProjectiveDimension
 import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.ValiantDepthReduction
 import CslibFrontier.Computability.Circuit.Formula.Composition
 import CslibFrontier.Computability.Circuit.Unfolding
-import Mathlib.NumberTheory.Bertrand
 
 /-!
 # Extremal Graph Biclique Covers and Pudlák–Rödl Projective-Dimension Reductions
@@ -34,12 +33,16 @@ This module assembles the headline extremal-graph and projective-dimension circu
 theorems built on top of four modular submodules:
 
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants`:
-  monochromatic biclique cover number `bicliqueCoverNumber`, two-level co-biclique / star cover
-  cost `bipartiteStarCoverCost`, Pudlák–Rödl projective dimension `bipartiteProjDim`, Zarankiewicz
-  rectangle and co-biclique atom bounds, general counting inequalities, and the truth-table bridge
-  (`splitMatrix`, `languageOfBipartiteFamily`).
+  monochromatic biclique cover number `bicliqueCoverNumber`, complement biclique-cover bound
+  `bicliqueCoverNumber_le_two_pow_compl`, two-level co-biclique / star cover cost
+  `bipartiteStarCoverCost`, Pudlák–Rödl projective dimension `bipartiteProjDim`, general counting
+  inequalities, and the truth-table bridge (`splitMatrix`, `ofSplitMatrix`,
+  `languageOfBipartiteFamily`).
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds`:
-  zero-padding (`zeroPadMatrix`) and degree bounds for Kollár–Rónyai–Szabó projective norm graphs.
+  zero-padding (`zeroPadMatrix`) and degree bounds for the bipartite projective norm-equation
+  matrix `projectiveNormMatrix p s` (a prime-field bipartite variant of Alon–Rónyai–Szabó's simple
+  projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4, Theorem 5, allowing same-label
+  entries and including the extra `s = 1` / `t = 2` boundary case).
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions`:
   depth-3 unbounded DAG conversion to two-level star covers and selector-bit self-dualization.
 * `CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.ProjectiveDimension`:
@@ -57,20 +60,27 @@ Re-exported from
   co-biclique / star covers and `sc₂(A)`.
 * `Cslib.IsBipartiteProjRep`, `Cslib.bipartiteProjDim`: Pudlák–Rödl subspace-intersection
   representations and projective dimension `pd_K(A)`.
-* `Cslib.Circuits.Boolean.splitMatrix`, `Cslib.Circuits.Boolean.languageOfBipartiteFamily`:
-  bipartite truth-table matrix of a Boolean function and all-length language of a bipartite matrix
-  family.
+* `Cslib.Circuits.Boolean.splitMatrix`, `Cslib.Circuits.Boolean.ofSplitMatrix`,
+  `Cslib.Circuits.Boolean.languageOfBipartiteFamily`: bipartite truth-table matrix of a Boolean
+  function, its inverse, and all-length language of a bipartite matrix family.
+
+Re-exported from
+`CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds`:
+
+* `Cslib.Circuits.Boolean.zeroPadMatrix`: zero-padding a square Boolean matrix along index
+  equivalences `eV : U₀ ≃ Fin N` and `eB : U ≃ Fin M`.
 
 ## Main results
 
 * `Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg`
-* `Cslib.boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree`
+* `Cslib.boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree`
+* `Cslib.boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree`
 * `Cslib.exists_bipartiteGraph_starCoverCost_ge`
 * `Cslib.exists_bipartiteGraph_projDim_zmodTwo_ge`
 * `Cslib.Circuits.Boolean.bicliqueCoverNumber_le_altFormula_two_length`
-* `Cslib.Circuits.Boolean.boolMatrixWeight_le_altFormula_three_of_bipartiteFree`
 * `Cslib.Circuits.Boolean.bicliqueCoverNumber_projectiveNormMatrix_ge`
-* `Cslib.Circuits.Boolean.exists_normGraph_altFormula_two_and_three_lb`
+* `Cslib.Circuits.Boolean.bipartiteStarCover_length_projectiveNormMatrix_ge`
+* `Cslib.Circuits.Boolean.projectiveNormMatrix_dnf_lb`
 * `Cslib.Circuits.Boolean.bipartiteStarCoverCost_add_one_le_altFormula_three_size`
 * `Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_starCoverCost_lb`
 * `Cslib.Circuits.Boolean.depthThreeStronglyExpForP_of_starCoverCost_exp_lb`
@@ -79,15 +89,16 @@ Re-exported from
 
 ## Implementation notes
 
-* Only `Invariants` is `public import`ed here so downstream clients receive the core invariant
-  definitions and all thirteen headline theorems without pulling in internal DAG-conversion,
-  zero-padding, or branching-program-compilation helpers (`NormGraphBounds`, `StarCoverReductions`,
-  and `ProjectiveDimension` are proof-only `import`s).
-* All thirteen headline theorems remain defined in this module so the result-registry entries in
+* `Invariants` and `NormGraphBounds` are `public import`ed so downstream clients receive the core
+  invariant definitions, `zeroPadMatrix`, and all fourteen headline theorems without pulling in
+  internal DAG-conversion or branching-program-compilation helpers (`StarCoverReductions` and
+  `ProjectiveDimension` remain proof-only `import`s).
+* All fourteen headline theorems remain defined in this module so the result-registry entries in
   `CslibFrontierResults.Entries.CircuitLowerBoundsAndPIT` keep a single defining module per entry.
 
 ## References
 
+* [N. Alon, L. Rónyai, T. Szabó, *Norm-Graphs: Variations and Applications*][AlonRonyaiSzabo1999]
 * [S. Jukna, *On graph complexity*][Jukna2006]
 * [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012]
 * [J. Kollár, L. Rónyai, T. Szabó, *Norm-Graphs and Bipartite Turán Numbers*][KollarRonyaiSzabo1996]
@@ -110,6 +121,36 @@ section MatrixBounds
 
 variable {U V : Type*}
 
+private theorem boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg_of_le
+    [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t : ℕ}
+    (hHA : ∀ u v, H u v = true → A u v = true)
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
+      ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
+    boolMatrixWeight H ≤ bicliqueCoverNumber H *
+      max (s * maxRowWeight A) (t * maxColWeight A) := by
+  classical
+  obtain ⟨X, Y, hcov⟩ := exists_isBicliqueCover_bicliqueCoverNumber H
+  let Xf : Fin (bicliqueCoverNumber H) → Finset U := fun i => univ.filter (· ∈ X i)
+  let Yf : Fin (bicliqueCoverNumber H) → Finset V := fun i => univ.filter (· ∈ Y i)
+  have hsub : (univ.filter fun p : U × V => H p.1 p.2 = true) ⊆
+      univ.biUnion fun i => Xf i ×ˢ Yf i := by
+    rintro ⟨u, v⟩ hp
+    obtain ⟨i, hu, hv⟩ := hcov.covers u v (mem_filter.mp hp).2
+    exact mem_biUnion.mpr ⟨i, mem_univ i,
+      mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ u, hu⟩, mem_filter.mpr ⟨mem_univ v, hv⟩⟩⟩
+  calc boolMatrixWeight H
+      ≤ #(univ.biUnion fun i => Xf i ×ˢ Yf i) := card_le_card hsub
+    _ ≤ ∑ i, #(Xf i ×ˢ Yf i) := card_biUnion_le
+    _ = ∑ i, #(Xf i) * #(Yf i) := sum_congr rfl fun i _ => card_product _ _
+    _ ≤ ∑ _i : Fin (bicliqueCoverNumber H),
+          max (s * maxRowWeight A) (t * maxColWeight A) := by
+        refine sum_le_sum fun i _ => card_mul_le_max_deg_of_allTrue A hfree (Xf i) (Yf i) ?_
+        intro u hu v hv
+        exact hHA u v (hcov.monochromatic i u v (mem_filter.mp hu).2 (mem_filter.mp hv).2)
+    _ = bicliqueCoverNumber H *
+          max (s * maxRowWeight A) (t * maxColWeight A) := by
+        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+
 /-- Elementary degree-aware Zarankiewicz (`K_{s+1,t+1}`-free) biclique-cover bound:
 if `A : Matrix U V Bool` contains no `(s + 1) × (t + 1)` all-`true` submatrix, then
 `boolMatrixWeight A ≤ bicliqueCoverNumber A * max (s * maxRowWeight A) (t * maxColWeight A)`. -/
@@ -118,45 +159,83 @@ theorem boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg
     (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
       ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
     boolMatrixWeight A ≤ bicliqueCoverNumber A *
-      max (s * maxRowWeight A) (t * maxColWeight A) := by
-  classical
-  obtain ⟨X, Y, hcov⟩ := exists_isBicliqueCover_bicliqueCoverNumber A
-  let Xf : Fin (bicliqueCoverNumber A) → Finset U := fun i => univ.filter (· ∈ X i)
-  let Yf : Fin (bicliqueCoverNumber A) → Finset V := fun i => univ.filter (· ∈ Y i)
-  have hsub : (univ.filter fun p : U × V => A p.1 p.2 = true) ⊆
-      univ.biUnion fun i => Xf i ×ˢ Yf i := by
-    rintro ⟨u, v⟩ hp
-    obtain ⟨i, hu, hv⟩ := hcov.covers u v (mem_filter.mp hp).2
-    exact mem_biUnion.mpr ⟨i, mem_univ i,
-      mem_product.mpr ⟨mem_filter.mpr ⟨mem_univ u, hu⟩, mem_filter.mpr ⟨mem_univ v, hv⟩⟩⟩
-  calc boolMatrixWeight A
-      ≤ #(univ.biUnion fun i => Xf i ×ˢ Yf i) := card_le_card hsub
-    _ ≤ ∑ i, #(Xf i ×ˢ Yf i) := card_biUnion_le
-    _ = ∑ i, #(Xf i) * #(Yf i) := sum_congr rfl fun i _ => card_product _ _
-    _ ≤ ∑ _i : Fin (bicliqueCoverNumber A),
-          max (s * maxRowWeight A) (t * maxColWeight A) := by
-        refine sum_le_sum fun i _ => card_mul_le_max_deg_of_allTrue A hfree (Xf i) (Yf i) ?_
-        intro u hu v hv
-        exact hcov.monochromatic i u v (mem_filter.mp hu).2 (mem_filter.mp hv).2
-    _ = bicliqueCoverNumber A *
-          max (s * maxRowWeight A) (t * maxColWeight A) := by
-        rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      max (s * maxRowWeight A) (t * maxColWeight A) :=
+  boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg_of_le A A (fun _ _ h => h) hfree
 
-/-- Co-biclique boolean-atom partition bound [PudlakRodlSavicky1988], [Jukna2012]: if `A` avoids
-`(s + 1) × (t + 1)` all-`true` submatrices, `H ≤ A`, and `bicliqueCoverNumber (H.map (!·)) ≤ d`,
-then `boolMatrixWeight H` satisfies both the `3 ^ d` degree-aware bound and the `2 ^ d`
-global-cardinality bound. -/
-theorem boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree
+/-- Degree-aware `2 ^ d` co-biclique Zarankiewicz bound ([Jukna2006], Section 4, Lemma 4.2, p. 11;
+[PudlakRodlSavicky1988], [Jukna2012]): if `A` avoids `(s + 1) × (t + 1)` all-`true` submatrices,
+`H ≤ A`, and `bicliqueCoverNumber (H.map (!·)) ≤ d`, then
+`boolMatrixWeight H ≤ 2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A)`.
+The `2 ^ d` factor follows from `bicliqueCoverNumber_le_two_pow_compl` via Lean's
+row-membership-pattern proof variant (whereas [Jukna2006] Lemma 4.2 obtains the `2 ^ r` factor by
+distributing the two rectangles of each complement). -/
+theorem boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
     [Fintype U] [Fintype V] (A H : Matrix U V Bool) {s t d : ℕ}
     (hHA : ∀ u v, H u v = true → A u v = true)
     (hbc : bicliqueCoverNumber (H.map (!·)) ≤ d)
     (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
       ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
-    boolMatrixWeight H ≤ min
-      (3 ^ d * max (s * maxRowWeight A) (t * maxColWeight A))
-      (2 ^ d * (s * Fintype.card V + t * Fintype.card U)) :=
-  le_min (boolMatrixWeight_le_three_pow_cobiclique_of_bipartiteFree A H hHA hbc hfree)
-    (boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree A H hHA hbc hfree)
+    boolMatrixWeight H ≤
+      2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A) :=
+  (boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg_of_le A H hHA hfree).trans <|
+    Nat.mul_le_mul_right _ <|
+      (bicliqueCoverNumber_le_two_pow_compl H).trans (Nat.pow_le_pow_right (by decide) hbc)
+
+/-- Degree-aware two-level co-biclique cover Zarankiewicz bound ([PudlakRodlSavicky1988],
+[Jukna2006], Section 4, Lemma 4.2, p. 11; [Jukna2012]): if `A` avoids `(s + 1) × (t + 1)`
+all-`true` submatrices and `terms` is a two-level co-biclique cover
+(`IsBipartiteStarCover A terms`) whose terms each have at most `d` clauses, then
+`boolMatrixWeight A ≤ terms.length * (2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A))`.
+The per-term `2 ^ d` bound matches [Jukna2006] Lemma 4.2 (where it is obtained by distributing the
+two rectangles of each complement), proved here via `bicliqueCoverNumber_le_two_pow_compl`'s
+row-membership-pattern variant. Non-vacuous for every `d ≥ 2`, since every finite Boolean matrix
+admits a row-star cover with clause fan-in `2`. -/
+theorem boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree
+    [Fintype U] [Fintype V] (A : Matrix U V Bool) {s t d : ℕ}
+    (terms : List (List (CoBicliqueClause U V)))
+    (hcov : IsBipartiteStarCover A terms)
+    (hmid : ∀ term ∈ terms, term.length ≤ d)
+    (hfree : ∀ (I : Finset U) (J : Finset V), #I = s + 1 → #J = t + 1 →
+      ¬ (∀ u ∈ I, ∀ v ∈ J, A u v = true)) :
+    boolMatrixWeight A ≤
+      terms.length * (2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A)) := by
+  classical
+  let B := 2 ^ d * max (s * maxRowWeight A) (t * maxColWeight A)
+  let H : Fin terms.length → Matrix U V Bool := fun idx =>
+    Matrix.of fun u v => decide (∀ c ∈ terms[idx.val], u ∈ c.rowSet ∨ v ∈ c.colSet)
+  have hH_le_B : ∀ idx : Fin terms.length, boolMatrixWeight (H idx) ≤ B := by
+    intro idx
+    have hHA : ∀ u v, H idx u v = true → A u v = true := fun u v huv =>
+      (hcov u v).mpr ⟨terms[idx.val], List.getElem_mem idx.isLt, by simpa [H] using huv⟩
+    have hcov_compl : IsBicliqueCover ((H idx).map (!·))
+        (fun i : Fin terms[idx.val].length => (terms[idx.val][i.val].rowSet)ᶜ)
+        (fun i : Fin terms[idx.val].length => (terms[idx.val][i.val].colSet)ᶜ) := by
+      refine ⟨fun i u v hu hv => ?_, fun u v huv => ?_⟩
+      · simp only [H, Matrix.map_apply, Matrix.of_apply, Bool.not_eq_true',
+          decide_eq_false_iff_not, not_forall, not_or]
+        exact ⟨terms[idx.val][i.val], List.getElem_mem i.isLt, hu, hv⟩
+      · simp only [H, Matrix.map_apply, Matrix.of_apply, Bool.not_eq_true',
+          decide_eq_false_iff_not, not_forall, not_or] at huv
+        obtain ⟨c, hc, hu, hv⟩ := huv
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hc
+        exact ⟨⟨i, hi⟩, hu, hv⟩
+    have hbc : bicliqueCoverNumber ((H idx).map (!·)) ≤ d :=
+      (bicliqueCoverNumber_le_of_isBicliqueCover hcov_compl).trans
+        (hmid terms[idx.val] (List.getElem_mem idx.isLt))
+    exact boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree A (H idx) hHA hbc hfree
+  have hcover : (univ.filter fun p : U × V => A p.1 p.2 = true) ⊆
+      univ.biUnion fun idx : Fin terms.length => univ.filter fun p => H idx p.1 p.2 = true := by
+    rintro ⟨u, v⟩ hp
+    obtain ⟨term, hterm, hall⟩ := (hcov u v).mp (mem_filter.mp hp).2
+    obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp hterm
+    exact mem_biUnion.mpr ⟨⟨idx, hidx⟩, mem_univ _,
+      mem_filter.mpr ⟨mem_univ _, by simpa [H] using hall⟩⟩
+  calc boolMatrixWeight A
+      ≤ #(univ.biUnion fun idx : Fin terms.length =>
+          univ.filter fun p : U × V => H idx p.1 p.2 = true) := card_le_card hcover
+    _ ≤ ∑ idx : Fin terms.length, boolMatrixWeight (H idx) := card_biUnion_le
+    _ ≤ ∑ _idx : Fin terms.length, B := sum_le_sum fun idx _ => hH_le_B idx
+    _ = terms.length * B := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
 
 /-- Counting non-vacuity for `bipartiteStarCoverCost` [PudlakRodlSavicky1988]: for every `N ≥ 4`,
 there exists an `N × N` Boolean matrix `A` with `(N - 1) / 2 < bipartiteStarCoverCost A`. -/
@@ -195,7 +274,7 @@ namespace Cslib.Circuits.Boolean
 
 open Finset Filter Cslib.Circuits Cslib.BranchingPrograms Cslib.Complexity Turing.MultiTapeTM
 
-/-! ### Section 2: Unconditional depth-2/3 `AltFormula` and norm-graph lower bounds -/
+/-! ### Section 2: Unconditional DNF and projective norm-graph lower bounds -/
 
 section NormGraphLowerBounds
 
@@ -241,70 +320,20 @@ theorem bicliqueCoverNumber_le_altFormula_two_length (F : AltFormula (m₁ + m�
     obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp htF
     exact ⟨⟨idx, hidx⟩, (hterm ⟨idx, hidx⟩ u v).mp hteval⟩
 
-/-- Non-monotone bounded-middle-fan-in depth-3 `AltFormula` Zarankiewicz bound: if every middle
-`AND`-branch `g ∈ F` has fan-in `≤ d` and `splitMatrix (AltFormula.eval .or F)` avoids
-`(s + 1) × (t + 1)` all-`true` submatrices, then its weight is bounded via co-biclique atom
-partitioning. -/
-theorem boolMatrixWeight_le_altFormula_three_of_bipartiteFree {s t d : ℕ}
-    (F : AltFormula (m₁ + m₂) 3)
-    (hmid : ∀ g ∈ F, g.length ≤ d)
-    (hfree : ∀ (I : Finset (BitString m₁)) (J : Finset (BitString m₂)), #I = s + 1 → #J = t + 1 →
-      ¬ (∀ u ∈ I, ∀ v ∈ J, splitMatrix (AltFormula.eval .or F) u v = true)) :
-    Cslib.boolMatrixWeight (splitMatrix (AltFormula.eval .or F)) ≤ F.length * min
-      (3 ^ d * max (s * Cslib.maxRowWeight (splitMatrix (AltFormula.eval .or F)))
-                   (t * Cslib.maxColWeight (splitMatrix (AltFormula.eval .or F))))
-      (2 ^ d * (s * 2 ^ m₂ + t * 2 ^ m₁)) := by
-  classical
-  let A := splitMatrix (AltFormula.eval .or F)
-  let B := min
-    (3 ^ d * max (s * Cslib.maxRowWeight A) (t * Cslib.maxColWeight A))
-    (2 ^ d * (s * 2 ^ m₂ + t * 2 ^ m₁))
-  let H : Fin F.length → Matrix (BitString m₁) (BitString m₂) Bool :=
-    fun idx => splitMatrix (AltFormula.eval .and F[idx.val])
-  have hH_le_B : ∀ idx : Fin F.length, Cslib.boolMatrixWeight (H idx) ≤ B := by
-    intro idx
-    have hHA : ∀ u v, H idx u v = true → A u v = true := by
-      intro u v huv
-      change (F.any fun g => AltFormula.eval .and g (Fin.append u v)) = true
-      rw [List.any_eq_true]
-      exact ⟨F[idx.val], List.getElem_mem idx.isLt, huv⟩
-    have hcompl :
-        (H idx).map (!·) = splitMatrix (AltFormula.eval .or (AltFormula.neg F[idx.val])) := by
-      ext u v
-      simp only [H, splitMatrix, Matrix.map_apply, Matrix.of_apply]
-      exact (AltFormula.eval_neg F[idx.val] .and (Fin.append u v)).symm
-    have hbc : Cslib.bicliqueCoverNumber ((H idx).map (!·)) ≤ d := by
-      rw [hcompl]
-      have hlen : (AltFormula.neg F[idx.val]).length = F[idx.val].length := List.length_map _
-      exact (bicliqueCoverNumber_le_altFormula_two_length _).trans
-        (hlen.le.trans (hmid F[idx.val] (List.getElem_mem idx.isLt)))
-    simpa only [B, BitString.card] using
-      Cslib.boolMatrixWeight_le_min_pow_cobiclique_of_bipartiteFree A (H idx) hHA hbc hfree
-  have hcover : (univ.filter fun p : BitString m₁ × BitString m₂ => A p.1 p.2 = true) ⊆
-      univ.biUnion fun idx : Fin F.length => univ.filter fun p => H idx p.1 p.2 = true := by
-    rintro ⟨u, v⟩ hp
-    have ht : (F.any fun g => AltFormula.eval .and g (Fin.append u v)) = true :=
-      (mem_filter.mp hp).2
-    rw [List.any_eq_true] at ht
-    obtain ⟨g, hgF, hgev⟩ := ht
-    obtain ⟨idx, hidx, rfl⟩ := List.mem_iff_getElem.mp hgF
-    exact mem_biUnion.mpr ⟨⟨idx, hidx⟩, mem_univ _, mem_filter.mpr ⟨mem_univ _, hgev⟩⟩
-  calc Cslib.boolMatrixWeight A
-      ≤ #(univ.biUnion fun idx : Fin F.length =>
-          univ.filter fun p : BitString m₁ × BitString m₂ => H idx p.1 p.2 = true) :=
-        card_le_card hcover
-    _ ≤ ∑ idx : Fin F.length, Cslib.boolMatrixWeight (H idx) := card_biUnion_le
-    _ ≤ ∑ _idx : Fin F.length, B := sum_le_sum fun idx _ => hH_le_B idx
-    _ = F.length * B := by rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
-
 private theorem max_deg_bound_of_weights_le {U V : Type*} [Fintype U] [Fintype V]
     (M : Matrix U V Bool) (s : ℕ) {w : ℕ}
     (hrow : Cslib.maxRowWeight M ≤ w) (hcol : Cslib.maxColWeight M ≤ w) :
     max (s * Cslib.maxRowWeight M) (s.factorial * Cslib.maxColWeight M) ≤ s.factorial * w :=
   max_le (Nat.mul_le_mul (Nat.self_le_factorial s) hrow) (Nat.mul_le_mul_left _ hcol)
 
-/-- Unconditional Zarankiewicz biclique-cover lower bound on Kollár–Rónyai–Szabó projective norm
-graphs ([KollarRonyaiSzabo1996]): for every prime `p` and `s ≠ 0`,
+/-- Unconditional Zarankiewicz biclique-cover lower bound on the bipartite projective norm-equation
+matrix `projectiveNormMatrix p s` (a prime-field `q = p` bipartite variant of Alon–Rónyai–Szabó's
+simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4, Theorem 5, building on
+[KollarRonyaiSzabo1996]): unlike [AlonRonyaiSzabo1999] §4, which defines a simple graph on distinct
+vertices for `t > 2`, `projectiveNormMatrix p s` places the norm equation on two copies of
+`NormVertex p s`, allows same-label entries (for instance at `p = 3, s = 2`, the label with
+base-field coordinate `1/2` and unit coordinate `1` satisfies the norm criterion against itself),
+and includes the extra boundary case `s = 1` (`t = 2`). For every prime `p` and `s ≠ 0`,
 `p ^ s * (p - 1) ≤ s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s)`. -/
 theorem bicliqueCoverNumber_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s : ℕ} (hs : s ≠ 0) :
     p ^ s * (p - 1) ≤ s.factorial * Cslib.bicliqueCoverNumber (projectiveNormMatrix p s) := by
@@ -323,56 +352,64 @@ theorem bicliqueCoverNumber_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s 
   exact Nat.le_of_mul_le_mul_right hmul
     (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
 
-/-- Unconditional `2 ^ Ω(n / 2)` non-monotone DNF and bounded-middle-fan-in depth-3 `AltFormula`
-lower bounds obtained by zero-padding `projectiveNormMatrix p s` ([KollarRonyaiSzabo1996]) into
-`BitString m × BitString m` (`m = (s + 1) * q`) at a Bertrand prime `2 ^ (q - 1) < p ≤ 2 ^ q`. -/
-theorem exists_normGraph_altFormula_two_and_three_lb {s q : ℕ} (hs : s ≠ 0) (hq : 2 ≤ q) :
-    ∃ f : BooleanFunction (((s + 1) * q) + ((s + 1) * q)),
-      (∀ F₂ : AltFormula (((s + 1) * q) + ((s + 1) * q)) 2,
-        (∀ x, AltFormula.eval .or F₂ x = f x) →
-        2 ^ ((s + 1) * (q - 1)) ≤ s.factorial * F₂.length) ∧
-      (∀ (d : ℕ) (F₃ : AltFormula (((s + 1) * q) + ((s + 1) * q)) 3),
-        (∀ g ∈ F₃, g.length ≤ d) →
-        (∀ x, AltFormula.eval .or F₃ x = f x) →
-        2 ^ ((s + 1) * (q - 1)) ≤ F₃.length * (3 ^ d * s.factorial)) := by
-  classical
-  -- Step 1: Pick a Bertrand prime `2 ^ (q - 1) < p ≤ 2 ^ q` and bound `N = |NormVertex p s|`.
-  have hpow_ne : 2 ^ (q - 1) ≠ 0 := Nat.pos_iff_ne_zero.mp (Nat.pow_pos (by decide))
-  obtain ⟨p, hp_prime, hp_gt, hp_le0⟩ := Nat.exists_prime_lt_and_le_two_mul (2 ^ (q - 1)) hpow_ne
-  have hp_le : p ≤ 2 ^ q := by
-    have hq1 : (q - 1) + 1 = q := by omega
-    calc p ≤ 2 * 2 ^ (q - 1) := hp_le0
-      _ = 2 ^ ((q - 1) + 1) := (pow_succ' 2 (q - 1)).symm
-      _ = 2 ^ q := by rw [hq1]
-  have : Fact p.Prime := ⟨hp_prime⟩
-  set m := (s + 1) * q
-  set N := Fintype.card (NormVertex p s)
-  have hN_eq : N = p ^ s * (p - 1) := card_normVertex p hs
-  have hN_le : N ≤ 2 ^ m := by
-    rw [hN_eq]
-    calc p ^ s * (p - 1) ≤ p ^ s * p := Nat.mul_le_mul_left _ (Nat.sub_le p 1)
-      _ = p ^ (s + 1) := (pow_succ p s).symm
-      _ ≤ (2 ^ q) ^ (s + 1) := Nat.pow_le_pow_left hp_le (s + 1)
-      _ = 2 ^ m := by rw [← pow_mul, mul_comm]
-  have hN_ge : 2 ^ ((s + 1) * (q - 1)) ≤ N := by
-    rw [hN_eq]
-    calc 2 ^ ((s + 1) * (q - 1))
-        = 2 ^ (s * (q - 1) + (q - 1)) := by rw [add_mul, one_mul]
-      _ = (2 ^ (q - 1)) ^ s * 2 ^ (q - 1) := by rw [pow_add, mul_comm s (q - 1), pow_mul]
-      _ ≤ p ^ s * (p - 1) := Nat.mul_le_mul (Nat.pow_le_pow_left hp_gt.le s) (by omega)
-  -- Step 2: Zero-pad `projectiveNormMatrix p s` into `BitString m × BitString m`.
-  let eV : NormVertex p s ≃ Fin N := Fintype.equivFin (NormVertex p s)
-  let eB : BitString m ≃ Fin (2 ^ m) :=
-    (Fintype.equivFin (BitString m)).trans (finCongr BitString.card)
-  let Mpad := zeroPadMatrix eV eB (projectiveNormMatrix p s)
-  let f : BooleanFunction (m + m) := fun x =>
-    Mpad (fun i => x (Fin.castAdd m i)) (fun j => x (Fin.natAdd m j))
-  have hsplit : splitMatrix f = Mpad := by
-    ext u v
-    simp only [splitMatrix, Matrix.of_apply, f, Fin.append_left, Fin.append_right]
-  have hwt : Cslib.boolMatrixWeight (splitMatrix f) = N * (p ^ s - 1) := by
+/-- Unconditional bounded-clause-fan-in two-level co-biclique cover lower bound on the bipartite
+projective norm-equation matrix `projectiveNormMatrix p s` (a prime-field `q = p` bipartite variant
+of Alon–Rónyai–Szabó's simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999], Section 4,
+Theorem 5, building on [KollarRonyaiSzabo1996], combined with [PudlakRodlSavicky1988] and
+[Jukna2006], Section 4, Lemma 4.2, p. 11): unlike [AlonRonyaiSzabo1999] §4's simple graph on
+distinct vertices for `t > 2`, `projectiveNormMatrix p s` puts the norm equation on two copies of
+`NormVertex p s`, allows same-label entries, and includes the extra `s = 1` (`t = 2`) boundary
+case. For every prime `p`, `s ≠ 0`, and two-level co-biclique cover `terms` of
+`projectiveNormMatrix p s` whose terms each have at most `d` clauses,
+`p ^ s * (p - 1) ≤ terms.length * (2 ^ d * s.factorial)`. -/
+theorem bipartiteStarCover_length_projectiveNormMatrix_ge (p : ℕ) [Fact p.Prime] {s d : ℕ}
+    (hs : s ≠ 0)
+    (terms : List (List (Cslib.CoBicliqueClause (NormVertex p s) (NormVertex p s))))
+    (hcov : Cslib.IsBipartiteStarCover (projectiveNormMatrix p s) terms)
+    (hmid : ∀ term ∈ terms, term.length ≤ d) :
+    p ^ s * (p - 1) ≤ terms.length * (2 ^ d * s.factorial) := by
+  have hlb := Cslib.boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree
+    (projectiveNormMatrix p s) terms hcov hmid
+    (not_exists_allTrue_submatrix_projectiveNormMatrix p hs)
+  rw [boolMatrixWeight_projectiveNormMatrix p hs] at hlb
+  have hmax := max_deg_bound_of_weights_le (projectiveNormMatrix p s) s
+    (maxRowWeight_projectiveNormMatrix_le p hs) (maxColWeight_projectiveNormMatrix_le p hs)
+  have hmul : (p ^ s * (p - 1)) * (p ^ s - 1) ≤
+      (terms.length * (2 ^ d * s.factorial)) * (p ^ s - 1) := by
+    calc p ^ s * (p - 1) * (p ^ s - 1)
+        ≤ terms.length * (2 ^ d * (s.factorial * (p ^ s - 1))) :=
+          hlb.trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hmax))
+      _ = (terms.length * (2 ^ d * s.factorial)) * (p ^ s - 1) := by ring
+  exact Nat.le_of_mul_le_mul_right hmul
+    (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
+
+/-- Unconditional non-monotone DNF (`AltFormula _ 2`) lower bound directly on the explicit
+zero-padded bipartite projective norm-equation function
+`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` (a prime-field `q = p` bipartite
+variant of Alon–Rónyai–Szabó's simple projective norm graph `H(q, t)` [AlonRonyaiSzabo1999],
+Section 4, Theorem 5, building on [KollarRonyaiSzabo1996]): unlike [AlonRonyaiSzabo1999] §4, which
+studies a simple graph on distinct vertices for `t > 2`, `projectiveNormMatrix p s` puts the norm
+equation on two copies of `NormVertex p s`, allows same-label entries (e.g., at `p = 3, s = 2`,
+base-field coordinate `1/2` with unit coordinate `1` satisfies the norm criterion against itself),
+and includes the extra `s = 1` (`t = 2`) boundary case. For every prime `p`, `s ≠ 0`, bit-width `m`
+with `p ^ s * (p - 1) ≤ 2 ^ m`, and vertex/bitstring bijections `eV`, `eB`, every DNF `F₂`
+computing `ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))` satisfies
+`p ^ s * (p - 1) ≤ s.factorial * F₂.length`. -/
+theorem projectiveNormMatrix_dnf_lb (p : ℕ) [Fact p.Prime] {s m : ℕ}
+    (hs : s ≠ 0) (hm : p ^ s * (p - 1) ≤ 2 ^ m)
+    (eV : NormVertex p s ≃ Fin (Fintype.card (NormVertex p s)))
+    (eB : BitString m ≃ Fin (2 ^ m)) :
+    let f := ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix p s))
+    ∀ F₂ : AltFormula (m + m) 2,
+      (∀ x, AltFormula.eval .or F₂ x = f x) →
+      p ^ s * (p - 1) ≤ s.factorial * F₂.length := by
+  intro f F₂ hF₂
+  have hN_le : Fintype.card (NormVertex p s) ≤ 2 ^ m := (card_normVertex p hs).symm ▸ hm
+  have hsplit : splitMatrix f = zeroPadMatrix eV eB (projectiveNormMatrix p s) :=
+    splitMatrix_ofSplitMatrix _
+  have hwt : Cslib.boolMatrixWeight (splitMatrix f) = p ^ s * (p - 1) * (p ^ s - 1) := by
     rw [hsplit, zeroPadMatrix_boolMatrixWeight eV eB hN_le,
-      boolMatrixWeight_projectiveNormMatrix p hs, hN_eq]
+      boolMatrixWeight_projectiveNormMatrix p hs]
   have hrow_le : Cslib.maxRowWeight (splitMatrix f) ≤ p ^ s - 1 :=
     hsplit ▸ (zeroPadMatrix_maxRowWeight_le eV eB _).trans
       (maxRowWeight_projectiveNormMatrix_le p hs)
@@ -383,44 +420,24 @@ theorem exists_normGraph_altFormula_two_and_three_lb {s q : ℕ} (hs : s ≠ 0) 
       ¬ (∀ u ∈ I, ∀ v ∈ J, splitMatrix f u v = true) :=
     hsplit ▸ zeroPadMatrix_bipartiteFree eV eB (projectiveNormMatrix p s) (Nat.succ_pos s)
       (Nat.succ_pos s.factorial) (not_exists_allTrue_submatrix_projectiveNormMatrix p hs)
-  have hps_pos : 0 < p ^ s - 1 := Nat.sub_pos_of_lt (Nat.one_lt_pow hs hp_prime.one_lt)
   have hmax_deg : max (s * Cslib.maxRowWeight (splitMatrix f))
       (s.factorial * Cslib.maxColWeight (splitMatrix f)) ≤
       s.factorial * (p ^ s - 1) :=
     max_deg_bound_of_weights_le (splitMatrix f) s hrow_le hcol_le
-  -- Step 3: Deduce the DNF and bounded-middle-fan-in depth-3 lower bounds.
-  refine ⟨f, ?_, ?_⟩
-  · intro F₂ hF₂
-    have heq : splitMatrix (AltFormula.eval .or F₂) = splitMatrix f :=
-      Matrix.ext fun u v => hF₂ (Fin.append u v)
-    have hbc : Cslib.bicliqueCoverNumber (splitMatrix f) ≤ F₂.length :=
-      heq ▸ bicliqueCoverNumber_le_altFormula_two_length F₂
-    have hlb := Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg (splitMatrix f) hfree
-    rw [hwt] at hlb
-    have hmul : N * (p ^ s - 1) ≤ (s.factorial * F₂.length) * (p ^ s - 1) := by
-      calc N * (p ^ s - 1)
-          ≤ Cslib.bicliqueCoverNumber (splitMatrix f) * (s.factorial * (p ^ s - 1)) :=
-            hlb.trans (Nat.mul_le_mul_left _ hmax_deg)
-        _ ≤ F₂.length * (s.factorial * (p ^ s - 1)) := Nat.mul_le_mul_right _ hbc
-        _ = (s.factorial * F₂.length) * (p ^ s - 1) := by ring
-    exact hN_ge.trans (Nat.le_of_mul_le_mul_right hmul hps_pos)
-  · intro d F₃ hmid hF₃
-    have heq : splitMatrix (AltFormula.eval .or F₃) = splitMatrix f :=
-      Matrix.ext fun u v => hF₃ (Fin.append u v)
-    have hlb := boolMatrixWeight_le_altFormula_three_of_bipartiteFree F₃ hmid (heq ▸ hfree)
-    rw [heq, hwt] at hlb
-    have hmin_le : min
-        (3 ^ d * max (s * Cslib.maxRowWeight (splitMatrix f))
-                     (s.factorial * Cslib.maxColWeight (splitMatrix f)))
-        (2 ^ d * (s * 2 ^ m + s.factorial * 2 ^ m)) ≤
-        3 ^ d * (s.factorial * (p ^ s - 1)) :=
-      (min_le_left _ _).trans (Nat.mul_le_mul_left _ hmax_deg)
-    have hmul : N * (p ^ s - 1) ≤ (F₃.length * (3 ^ d * s.factorial)) * (p ^ s - 1) := by
-      calc N * (p ^ s - 1)
-          ≤ F₃.length * (3 ^ d * (s.factorial * (p ^ s - 1))) :=
-            hlb.trans (Nat.mul_le_mul_left _ hmin_le)
-        _ = (F₃.length * (3 ^ d * s.factorial)) * (p ^ s - 1) := by ring
-    exact hN_ge.trans (Nat.le_of_mul_le_mul_right hmul hps_pos)
+  have heq : splitMatrix (AltFormula.eval .or F₂) = splitMatrix f :=
+    Matrix.ext fun u v => hF₂ (Fin.append u v)
+  have hbc : Cslib.bicliqueCoverNumber (splitMatrix f) ≤ F₂.length :=
+    heq ▸ bicliqueCoverNumber_le_altFormula_two_length F₂
+  have hlb := Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg (splitMatrix f) hfree
+  rw [hwt] at hlb
+  have hmul : p ^ s * (p - 1) * (p ^ s - 1) ≤ (s.factorial * F₂.length) * (p ^ s - 1) := by
+    calc p ^ s * (p - 1) * (p ^ s - 1)
+        ≤ Cslib.bicliqueCoverNumber (splitMatrix f) * (s.factorial * (p ^ s - 1)) :=
+          hlb.trans (Nat.mul_le_mul_left _ hmax_deg)
+      _ ≤ F₂.length * (s.factorial * (p ^ s - 1)) := Nat.mul_le_mul_right _ hbc
+      _ = (s.factorial * F₂.length) * (p ^ s - 1) := by ring
+  exact Nat.le_of_mul_le_mul_right hmul
+    (Nat.sub_pos_of_lt (Nat.one_lt_pow hs (Fact.out : p.Prime).one_lt))
 
 end NormGraphLowerBounds
 

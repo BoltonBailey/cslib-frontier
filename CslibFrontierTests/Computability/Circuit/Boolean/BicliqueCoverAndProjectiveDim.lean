@@ -18,10 +18,20 @@ Concrete finite non-vacuity witnesses for
 1. `7 × 7` Fano plane cyclic difference-set incidence matrix (`fanoMatrix`): verified
    `IsRectangleFreeMatrix fanoMatrix 2`, `boolMatrixWeight = 21`, `maxRowWeight = maxColWeight = 3`,
    exact sharpness `bicliqueCoverNumber fanoMatrix = 7` in
-   `Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg`, and `8 ≤ AltFormula.size F` for
-   every non-monotone DNF `F : AltFormula (3 + 3) 2` computing the `8 × 8` zero-padded Fano
-   function.
-2. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
+   `Cslib.boolMatrixWeight_le_bicliqueCoverNumber_mul_max_deg`, direct `2 ^ d` co-biclique bound
+   `3 ≤ bicliqueCoverNumber (fanoMatrix.map (!·))` paired with a non-zero row-star submatrix
+   `fanoRowStar0 ≤ fanoMatrix` having `bicliqueCoverNumber (fanoRowStar0.map (!·)) ≤ 2`, a
+   non-vacuous `d = 2` two-level co-biclique cover (`IsBipartiteStarCover`) with lower bound
+   `2 ≤ terms.length`, and an explicit DNF witness alongside `7 ≤ F.length` and
+   `8 ≤ AltFormula.size F` for every non-monotone DNF computing the `8 × 8` zero-padded Fano
+   function `paddedFanoFn`.
+2. Explicit `projectiveNormMatrix 3 1` witnesses on `3 + 3` bits (`6 ≤ 8`): non-vacuous DNF lower
+   bound `6 ≤ F₂.length` on `ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))`,
+   non-vacuous `d = 2` two-level co-biclique cover lower bound `2 ≤ terms.length` on
+   `projectiveNormMatrix 3 1`, and end-to-end downstream `module`-system entry evaluation to
+   concrete `true` and `false` values via `zeroPadMatrix_apply` and `projectiveNormMatrix_apply`
+   without `import all`.
+3. Explicit `8`-node deterministic branching program `ip2BP` computing `IP₂` on `2 + 2` bits:
    verified `Cslib.Circuits.Boolean.bipartiteProjDim_le_branchingProgram_size_add_one` over
    `ZMod 2`.
 -/
@@ -183,9 +193,13 @@ private theorem length_add_one_le_altFormula_two_size {n : ℕ} (F : AltFormula 
   change F.length + 1 ≤ 1 + (F.map AltFormula.size).sum
   omega
 
-/-- Every non-monotone DNF computing `paddedFanoFn` has `≥ 7` terms and `AltFormula.size ≥ 8`. -/
-example (F : AltFormula (3 + 3) 2) (hF : ∀ x, AltFormula.eval .or F x = paddedFanoFn x) :
-    7 ≤ F.length ∧ 8 ≤ AltFormula.size F := by
+/-- Every non-monotone DNF computing `paddedFanoFn` has `≥ 7` terms and `AltFormula.size ≥ 8`,
+and such a DNF exists via `AltFormula.exists_depth_two`. -/
+example :
+    (∃ F : AltFormula (3 + 3) 2, ∀ x, AltFormula.eval .or F x = paddedFanoFn x) ∧
+    (∀ F : AltFormula (3 + 3) 2, (∀ x, AltFormula.eval .or F x = paddedFanoFn x) →
+      7 ≤ F.length ∧ 8 ≤ AltFormula.size F) := by
+  refine ⟨let ⟨F, _, hF⟩ := AltFormula.exists_depth_two paddedFanoFn .or; ⟨F, hF⟩, fun F hF => ?_⟩
   have heq : splitMatrix (AltFormula.eval .or F) = splitMatrix paddedFanoFn :=
     Matrix.ext fun u v => hF (Fin.append u v)
   have hbc : bicliqueCoverNumber (splitMatrix paddedFanoFn) ≤ F.length :=
@@ -200,7 +214,167 @@ example (F : AltFormula (3 + 3) 2) (hF : ∀ x, AltFormula.eval .or F x = padded
   have hsz := length_add_one_le_altFormula_two_size F
   exact ⟨by omega, by omega⟩
 
-/-! ### 2. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
+/-- Single row star `{0} × N(0)` inside `fanoMatrix`. -/
+private def fanoRowStar0 : Matrix (Fin 7) (Fin 7) Bool :=
+  Matrix.of fun u v => decide (u = 0) && fanoMatrix 0 v
+
+/-- Direct `2 ^ d` co-biclique bound on `fanoMatrix`:
+`boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree` forces
+`3 ≤ bicliqueCoverNumber (fanoMatrix.map (!·))` (ruling out `d = 2` since `2 ^ 2 * 3 = 12 < 21`),
+paired with the explicit non-zero submatrix `fanoRowStar0 ≤ fanoMatrix` witnessing
+`bicliqueCoverNumber (fanoRowStar0.map (!·)) ≤ 2`. -/
+example :
+    3 ≤ bicliqueCoverNumber (fanoMatrix.map (!·)) ∧
+    boolMatrixWeight fanoRowStar0 = 3 ∧
+    (∀ u v, fanoRowStar0 u v = true → fanoMatrix u v = true) ∧
+    bicliqueCoverNumber (fanoRowStar0.map (!·)) ≤ 2 := by
+  refine ⟨?_, by decide, ?_, ?_⟩
+  · by_contra hlt
+    have hbc : bicliqueCoverNumber (fanoMatrix.map (!·)) ≤ 2 := by omega
+    have hlb := boolMatrixWeight_le_two_pow_cobiclique_of_bipartiteFree
+      fanoMatrix fanoMatrix (fun _ _ h => h) hbc isRectangleFreeMatrix_fanoMatrix
+    have hw : boolMatrixWeight fanoMatrix = 21 := by decide
+    have hr : maxRowWeight fanoMatrix = 3 := by decide
+    have hc : maxColWeight fanoMatrix = 3 := by decide
+    rw [hw, hr, hc] at hlb
+    norm_num at hlb
+  · intro u v huv
+    simp only [fanoRowStar0, Matrix.of_apply, Bool.and_eq_true, decide_eq_true_eq] at huv
+    exact huv.1 ▸ huv.2
+  · let X : Fin 2 → Set (Fin 7) := ![{u | u ≠ 0}, Set.univ]
+    let Y : Fin 2 → Set (Fin 7) := ![Set.univ, {v | fanoMatrix 0 v = false}]
+    refine bicliqueCoverNumber_le_of_isBicliqueCover (X := X) (Y := Y) ⟨fun i u v hu hv => ?_, ?_⟩
+    · fin_cases i
+      · simp only [Matrix.map_apply, fanoRowStar0, Matrix.of_apply, Bool.not_eq_true',
+          Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        exact Or.inl hu
+      · simp only [Matrix.map_apply, fanoRowStar0, Matrix.of_apply, Bool.not_eq_true',
+          Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        exact Or.inr hv
+    · intro u v huv
+      simp only [Matrix.map_apply, fanoRowStar0, Matrix.of_apply, Bool.not_eq_true',
+        Bool.and_eq_false_iff, decide_eq_false_iff_not] at huv
+      rcases huv with hu | hv
+      · exact ⟨0, hu, trivial⟩
+      · exact ⟨1, trivial, hv⟩
+
+/-- Non-vacuous `d = 2` two-level co-biclique cover witness on `fanoMatrix`: an explicit `7`-term
+row-star cover satisfies `IsBipartiteStarCover fanoMatrix terms` with clause fan-in `≤ 2`, while
+`boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree` forces `2 ≤ terms.length` for every
+`d = 2` two-level co-biclique cover of `fanoMatrix`. -/
+example :
+    (∃ terms : List (List (CoBicliqueClause (Fin 7) (Fin 7))),
+      IsBipartiteStarCover fanoMatrix terms ∧
+      (∀ term ∈ terms, term.length ≤ 2) ∧ terms.length = 7) ∧
+    (∀ terms : List (List (CoBicliqueClause (Fin 7) (Fin 7))),
+      IsBipartiteStarCover fanoMatrix terms →
+      (∀ term ∈ terms, term.length ≤ 2) → 2 ≤ terms.length) := by
+  refine ⟨⟨(List.finRange 7).map fun u => [⟨{u}, ∅⟩, ⟨∅, {v | fanoMatrix u v = true}⟩],
+    fun u v => by simp, ?_, by simp⟩, fun terms hcov hmid => ?_⟩
+  · intro term hterm
+    obtain ⟨u, _, rfl⟩ := List.mem_map.mp hterm
+    simp
+  · have hlb := boolMatrixWeight_le_bipartiteStarCover_of_bipartiteFree fanoMatrix terms hcov hmid
+      isRectangleFreeMatrix_fanoMatrix
+    have hw : boolMatrixWeight fanoMatrix = 21 := by decide
+    have hr : maxRowWeight fanoMatrix = 3 := by decide
+    have hc : maxColWeight fanoMatrix = 3 := by decide
+    rw [hw, hr, hc] at hlb
+    norm_num at hlb
+    omega
+
+/-! ### 2. Explicit `projectiveNormMatrix 3 1` witnesses on `3 + 3` bits -/
+
+/-- Explicit `projectiveNormMatrix 3 1` DNF witness on `3 + 3` bits (`3 ^ 1 * (3 - 1) = 6 ≤ 2 ^ 3`):
+instantiates `projectiveNormMatrix_dnf_lb` directly on
+`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))`, proving both existence of a DNF
+and the lower bound `6 ≤ F₂.length` for every DNF computing it. -/
+example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
+    (eB : BitString 3 ≃ Fin (2 ^ 3)) :
+    let f := ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))
+    (∃ F₂ : AltFormula (3 + 3) 2, ∀ x, AltFormula.eval .or F₂ x = f x) ∧
+    (∀ F₂ : AltFormula (3 + 3) 2, (∀ x, AltFormula.eval .or F₂ x = f x) → 6 ≤ F₂.length) := by
+  have : Fact (Nat.Prime 3) := ⟨by decide⟩
+  intro f
+  refine ⟨let ⟨F₂, _, hF₂⟩ := AltFormula.exists_depth_two f .or; ⟨F₂, hF₂⟩, fun F₂ hF₂ => ?_⟩
+  simpa using projectiveNormMatrix_dnf_lb 3 (s := 1) (m := 3) (by decide) (by decide) eV eB F₂ hF₂
+
+/-- Non-vacuous `d = 2` two-level co-biclique cover witness on `projectiveNormMatrix 3 1`:
+a `6`-term row-star cover exists with clause fan-in `≤ 2`, while
+`bipartiteStarCover_length_projectiveNormMatrix_ge` forces `2 ≤ terms.length` for every `d = 2`
+two-level co-biclique cover of `projectiveNormMatrix 3 1`. -/
+example :
+    (∃ terms : List (List (CoBicliqueClause (NormVertex 3 1) (NormVertex 3 1))),
+      IsBipartiteStarCover (projectiveNormMatrix 3 1) terms ∧
+      (∀ term ∈ terms, term.length ≤ 2) ∧ terms.length = 6) ∧
+    (∀ terms : List (List (CoBicliqueClause (NormVertex 3 1) (NormVertex 3 1))),
+      IsBipartiteStarCover (projectiveNormMatrix 3 1) terms →
+      (∀ term ∈ terms, term.length ≤ 2) → 2 ≤ terms.length) := by
+  refine ⟨⟨(univ : Finset (NormVertex 3 1)).toList.map fun u =>
+      [⟨{u}, ∅⟩, ⟨∅, {v | projectiveNormMatrix 3 1 u v = true}⟩],
+    fun u v => by simp, ?_, ?_⟩, fun terms hcov hmid => ?_⟩
+  · intro term hterm
+    obtain ⟨u, _, rfl⟩ := List.mem_map.mp hterm
+    simp
+  · simpa [Finset.length_toList] using card_normVertex 3 (s := 1) (by decide)
+  · have h := bipartiteStarCover_length_projectiveNormMatrix_ge 3 (s := 1) (d := 2)
+      (by decide) terms hcov hmid
+    norm_num at h
+    omega
+
+/-- Downstream `module`-system entry evaluation of `zeroPadMatrix` via `@[simp] zeroPadMatrix_apply`
+(without `import all`): in-range entries recover the source matrix and out-of-range entries evaluate
+to `false`. -/
+example :
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 0 1 = true ∧
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 7 0 = false ∧
+    zeroPadMatrix (Equiv.refl (Fin 7)) (Equiv.refl (Fin 8)) fanoMatrix 0 7 = false := by
+  simp [fanoMatrix]
+
+/-- End-to-end downstream `module`-system evaluation of
+`ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))` (without `import all`): concrete
+in-range vertex pairs evaluate to `true` (`(⟨0, 1⟩, ⟨1, 1⟩)`) and `false` (`(⟨0, 1⟩, ⟨0, 1⟩)`),
+and out-of-range padded indices evaluate to `false`. -/
+example (eV : NormVertex 3 1 ≃ Fin (Fintype.card (NormVertex 3 1)))
+    (eB : BitString 3 ≃ Fin (2 ^ 3)) :
+    let f := ofSplitMatrix (zeroPadMatrix eV eB (projectiveNormMatrix 3 1))
+    let u0 : BitString 3 :=
+      eB.symm ⟨(eV ⟨0, 1⟩).val, (eV ⟨0, 1⟩).isLt.trans_le (by
+        have h : Fintype.card (NormVertex 3 1) = 6 := by
+          simpa using card_normVertex 3 (s := 1) (by decide)
+        omega)⟩
+    let u1 : BitString 3 :=
+      eB.symm ⟨(eV ⟨1, 1⟩).val, (eV ⟨1, 1⟩).isLt.trans_le (by
+        have h : Fintype.card (NormVertex 3 1) = 6 := by
+          simpa using card_normVertex 3 (s := 1) (by decide)
+        omega)⟩
+    let w : BitString 3 := eB.symm ⟨6, by decide⟩
+    f (Fin.append u0 u1) = true ∧ f (Fin.append u0 u0) = false ∧ f (Fin.append w u1) = false := by
+  intro f u0 u1 w
+  have hcard : Fintype.card (NormVertex 3 1) = 6 := by
+    simpa using card_normVertex 3 (s := 1) (by decide)
+  have hu0 : (eB u0).val < Fintype.card (NormVertex 3 1) := by
+    simp [u0]
+  have hu1 : (eB u1).val < Fintype.card (NormVertex 3 1) := by
+    simp [u1]
+  have hw : ¬ (eB w).val < Fintype.card (NormVertex 3 1) := by
+    simp [w, hcard]
+  have hfalse : projectiveNormMatrix 3 1 ⟨0, 1⟩ ⟨0, 1⟩ = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    rw [projectiveNormMatrix_apply] at h
+    simp at h
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [f, ofSplitMatrix, Fin.append_left, Fin.append_right, zeroPadMatrix_apply,
+      hu0, hu1, ↓reduceDIte]
+    simp [u0, u1]
+  · simp only [f, ofSplitMatrix, Fin.append_left, Fin.append_right, zeroPadMatrix_apply,
+      hu0, ↓reduceDIte]
+    simpa [u0] using hfalse
+  · simp only [f, ofSplitMatrix, Fin.append_left, Fin.append_right, zeroPadMatrix_apply,
+      hw, ↓reduceDIte]
+
+/-! ### 3. Explicit branching program witness for `IP₂` on `2 + 2` bits -/
 
 /-- Explicit `8`-node deterministic branching program for `IP₂(u, v) = (u₀ ∧ v₀) ⊕ (u₁ ∧ v₁)`. -/
 private def ip2BP : BranchingProgram (Fin (2 + 2)) Bool where
