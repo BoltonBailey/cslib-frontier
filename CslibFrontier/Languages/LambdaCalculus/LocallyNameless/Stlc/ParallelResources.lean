@@ -26,7 +26,7 @@ and their own local words. All costs refer to the actual closed-array program.
 * `workspace_linear` bounds the shared layout by `51 * (n + 1)` words.
   `InferenceLayout.limit_estimate` separates the kernel costs from those of the
   compiler, round controller and peeling loop.
-* `inferenceLimits_time` bounds the run in terms of descriptor sorting and
+* `inferenceLimits_time` bounds the run in terms of constructor proposal sorting and
   proposal scattering with Liu–Tarjan labeling.
 * `ClosedSolver.spec` decides typability of a resolved array of *n* rows within
   `ClosedSolver.limit (3 * n + 1)`, including rejection.
@@ -81,7 +81,7 @@ the supplied memory is larger than its fixed workspace size. -/
       max_le (by omega) (by dsimp [s, v] at *; omega),
       ⟨flags + q, by omega⟩, ⟨flags + q + 1, by omega⟩, le_rfl,
       by change flags + q < flags + q + 1; omega⟩
-  -- The compiler uses the prefix that will later hold the publication buffer.
+  -- The compiler's source and temporary rows occupy the prefix before the graph.
   have prefixFits : 7 * n ≤ M := by
     unfold workspaceWords tableBase at capacity
     omega
@@ -164,47 +164,47 @@ theorem InferenceLayout.limit_estimate (layout : InferenceLayout n M)
     inferenceLimits, exp, max_le_iff]
   refine ⟨scale_cost (Nat.succ_pos d) ?_, scale_cost (Nat.succ_pos d) ?_, ?_⟩ <;> omega
 
-/-- An array with at most eight slots per row has a logarithmic height bound. -/
-private theorem input_log_bound {slots n : ℕ} (h : slots ≤ 8 * n) :
-    Nat.clog 2 slots ≤ 4 * Nat.clog 2 (n + 2) := by
-  have pos : 0 < Nat.clog 2 (n + 2) := Nat.clog_pos (b := 2) (by decide) (by omega)
-  refine le_trans (b := Nat.clog 2 (n + 2) + 3) (Nat.clog_le_of_le_pow ?_) (by omega)
-  have high := Nat.le_pow_clog (b := 2) (by decide) (n + 2)
-  rw [Nat.pow_add]
-  change slots ≤ 2 ^ Nat.clog 2 (n + 2) * 8
-  omega
+/-- At most eight slots per row fit under the square of the shifted row count. -/
+theorem input_log_bound {slots n : ℕ} (h : slots ≤ 8 * n) :
+    Nat.clog 2 slots ≤ 2 * Nat.clog 2 (n + 2) := by
+  have square : 8 * n ≤ (n + 2) ^ 2 := by
+    rw [show 8 * n = 4 * n * 2 by omega]
+    exact four_mul_le_sq_add n 2
+  apply Nat.clog_le_of_le_pow
+  rw [Nat.mul_comm 2, pow_mul]
+  exact h.trans (square.trans (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two _) _))
 
-/-- Logarithmic descriptor and scatter costs give quadratic logarithmic span
+/-- Logarithmic sorting and scatter costs give quadratic logarithmic span
 per unit of depth. One scatter precedes the shortcuts of each labeling
-round. Descriptor sorting runs once per publication. -/
+round. Each publication sorts the constructor proposals once. -/
 theorem inferenceLimits_time (n M depth : ℕ) (sort scatter : Usage) {b s : ℕ}
     (descTime : sort.time ≤ b * Nat.clog 2 (n + 2))
     (scatterTime : scatter.time ≤ s * Nat.clog 2 (n + 2)) :
     (inferenceLimits n M depth sort (labelingLimit (3 * n) (2 * n) M scatter)).time ≤
-      (depth + 1) * ((3032 + 2 * b + 16 * s) * (Nat.clog 2 (n + 2)) ^ 2) := by
+      (depth + 1) * ((1552 + 2 * b + 8 * s) * (Nat.clog 2 (n + 2)) ^ 2) := by
   let L := Nat.clog 2 (n + 2)
   let ℓ := Nat.clog 2 (3 * n)
   let t := (3 * n + 2 * n).log2
   have pos : 1 ≤ L := Nat.clog_pos (b := 2) (by decide) (by omega)
   have square : L ≤ L ^ 2 := by simpa [sq] using Nat.mul_le_mul_left L pos
   change scatter.time ≤ s * L at scatterTime
-  have small : ℓ ≤ 4 * L := input_log_bound (by omega)
-  have test : t ≤ 4 * L := by
+  have small : ℓ ≤ 2 * L := input_log_bound (by omega)
+  have test : t ≤ 2 * L := by
     rw [show t = Nat.log 2 (3 * n + 2 * n) from Nat.log2_eq_log_two]
     exact (Nat.log_le_clog _ _).trans (input_log_bound (by omega))
-  have body : 85 + scatter.time + ℓ * 8 + 8 * t ≤ (149 + s) * L := by
+  have body : 85 + scatter.time + ℓ * 8 + 8 * t ≤ (117 + s) * L := by
     rw [Nat.add_mul]
     omega
   have component : (labelingLimit (3 * n) (2 * n) M scatter).time ≤
-      (1272 + 8 * s) * L ^ 2 := by
+      (532 + 4 * s) * L ^ 2 := by
     rw [labelingLimit, labelingLimitWithin_time]
     calc
-      _ ≤ 80 * L ^ 2 + 8 * L * ((149 + s) * L) :=
+      _ ≤ 64 * L ^ 2 + 4 * L * ((117 + s) * L) :=
         Nat.add_le_add (by omega) (Nat.mul_le_mul (by omega) body)
       _ = _ := by ring
   apply Nat.mul_le_mul_left
   calc
-    _ ≤ 488 * L ^ 2 + 2 * (b * L ^ 2) + 2 * ((1272 + 8 * s) * L ^ 2) :=
+    _ ≤ 488 * L ^ 2 + 2 * (b * L ^ 2) + 2 * ((532 + 4 * s) * L ^ 2) :=
       Nat.add_le_add (Nat.add_le_add (by omega)
         (Nat.mul_le_mul_left _ (descTime.trans (Nat.mul_le_mul_left _ square))))
         (Nat.mul_le_mul_left _ component)

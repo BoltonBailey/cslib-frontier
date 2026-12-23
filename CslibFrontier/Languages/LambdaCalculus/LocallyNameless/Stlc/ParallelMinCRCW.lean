@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelResources
-public import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
 
 /-!
 # Parallel STLC with certified component labeling
@@ -26,10 +25,9 @@ validation, program generation and storage, and expansion of the shared output.
 
 * `minCrcwSolver` supplies `ClosedSolver.spec` and `ClosedSolver.of_principalDepth`
   with a min-CRCW program on `16 * (n + 1)` processors. At principal depth *D*,
-  its time is at most `3240 * (D + 1) * clog₂(n + 2)²`, hence `O(D log² n)`.
-* `crcwWorkspaceWords_le` and `crcwWidth` give linear capacity and logarithmic
-  word width. With `85 * (n + 1)` shared words, the
-  peak bound is `145 * (n + 1)` live words including registers.
+  its time is at most `1656 * (D + 1) * clog₂(n + 2)²`, hence `O(D log² n)`.
+* `crcwWidth` gives a logarithmic word width. With `85 * (n + 1)` shared
+  words, the peak bound is `145 * (n + 1)` live words including registers.
 -/
 
 public section
@@ -75,7 +73,7 @@ on validated, scope-resolved rows and exclude parsing, validation and resolution
   width := width
   capacity := le_rfl
   kernels := crcwKernels fit
-  spanFactor := 3240
+  spanFactor := 1656
   spaceFactor := 60
   bounds d := by
     obtain ⟨pub, label⟩ := crcwKernels_limits (w := w) fit

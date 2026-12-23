@@ -8,8 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
+import CslibFrontier.Algorithms.PRAM.Unification.ExclusivePublication
+import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ColeProposals
 import CslibFrontier.Foundations.TermRewriting.TermGraph
 meta import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
+meta import CslibFrontier.Algorithms.PRAM.Unification.ExclusivePublication
+meta import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ColeProposals
 
 /-! Executable checks of Huet saturation and the finite binary quotient. -/
 
@@ -346,3 +350,45 @@ private example :
     (fun out => ((out.memory l.flagRoot).val, out.usage)) = some (0, ⟨11, 11, 4⟩)
 
 end CslibFrontierTests.PRAM.Finite
+
+namespace CslibFrontierTests.PRAM.Exclusive
+
+open Cslib.PRAM.ComponentLabeling.MinimumScatter
+open Cslib.TermRewriting.RankedTermGraph.Parallel
+
+private def graph : ChildRequests.Layout 3 0 128 := ⟨108, by decide⟩
+private def columns : Columns 3 128 := ⟨⟨96, by decide⟩, ⟨99, by decide⟩⟩
+private def pool : Block (Cole.permutationWords 3) 128 := ⟨0, by decide⟩
+
+private def sorter : Sorter columns (Set.range pool.cell) 3 56 7 :=
+  coleProposalSorter columns pool (Block.cells_disjoint_of_before (by decide))
+    (Disjoint.union_left (Block.cells_disjoint_of_before (by decide)).symm
+      (Block.cells_disjoint_of_before (by decide)).symm) (by decide) (by decide)
+
+private def memory : Memory 128 7 := fun i =>
+  let words := #[1, 3, 1, 2, 127, 0, 0, 0, 0, 0, 0, 0, 9, 8, 7, 2, 1, 2, 4, 0, 5]
+  ⟨(if i.val < 96 then 113 else words[i.val - 96]?.getD 113) % 128, Nat.mod_lt _ (by decide)⟩
+
+private def observe (p : Program 56) (rule : WriteRule) : Option (List ℕ) :=
+  (p.run rule memory).map fun out => List.ofFn fun i => (out.memory (graph.anchors.cell i)).val
+
+-- The live proposals collide at cell 109. Only the minimum-write rule accepts
+-- them directly. The disabled row carries 127 and comes first after sorting.
+#guard observe (crcw columns graph.anchors) .minCrcw = some [9, 0, 7]
+#guard observe (crcw columns graph.anchors) .crew = none
+#guard observe (sorter.scatter graph.anchors) .crew = some [9, 0, 7]
+
+-- The same sorter publishes constructors 0 and 2 at label 2. An unused label and
+-- a class containing only a variable both receive the sentinel. Scratch precedes the graph.
+#guard
+  let publish : Publisher graph Set.univ .crew 56 7 :=
+    Publisher.crew (by decide) sorter (Block.cells_disjoint_of_before (by decide))
+      (Set.subset_univ _) (Disjoint.union_left
+        (Disjoint.union_left (Block.cells_disjoint_of_before (by decide))
+          (Block.cells_disjoint_of_before (by decide)))
+        (Block.cells_disjoint_of_before (by decide)))
+  (publish.code.run .crew memory).map (fun out =>
+    (List.ofFn fun i => (out.memory (graph.anchors.cell i)).val,
+     (out.memory (graph.tag 2)).val, (out.memory 127).val)) = some ([3, 3, 0], 5, 113)
+
+end CslibFrontierTests.PRAM.Exclusive

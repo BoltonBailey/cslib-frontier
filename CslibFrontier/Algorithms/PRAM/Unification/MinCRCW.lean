@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PRAM.Unification.Saturation
-public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.LiuTarjanProgram
+public import CslibFrontier.Algorithms.PRAM.Unification.LabelWorkspace
 
 /-!
 # Huet saturation with minimum-combining writes
@@ -48,16 +48,9 @@ columns start at `base`, after the controller words. -/
     (fresh : layout.clash.val < base) (room : base + workspaceSize n s ≤ M)
     (lanes : n + (n + s) ≤ P) :
     layout.Kernels .minCrcw P w :=
-  have graphEnd := layout.flagsAfter.trans
-    ((Nat.le_add_right _ _).trans (layout.runningAfter.trans
-      (layout.clashAfter.le.trans fresh.le)))
-  let work : Workspace layout.graph.components 0 := by
-    refine ⟨base, room, ?_, ?_, ?_, ?_⟩ <;> dsimp only [ChildRequests.Layout.components] <;> omega
-  have separate : ParentSeparate layout.graph.components := by
-    apply ParentSeparate.ofBefore <;> dsimp only [ChildRequests.Layout.components] <;> omega
-  have safe : Disjoint work.scratch layout.live :=
-    Set.disjoint_left.mpr fun _ h l => ((live_bounds l).2.trans_lt fresh).not_ge h.1
-  ⟨work.scratch, safe, .minCrcw (by omega), work.crcwBackend lanes separate⟩
+  let work := layout.labelWorkspace (extra := 0) base fresh room
+  ⟨work.scratch, layout.labelWorkspace_safe (extra := 0) base fresh room,
+    .minCrcw (by omega), work.crcwBackend lanes layout.parentSeparate⟩
 
 /-- Bound for the concrete loop, including the final status read.
 The parameter `d` bounds the number of strict decomposition rounds. -/

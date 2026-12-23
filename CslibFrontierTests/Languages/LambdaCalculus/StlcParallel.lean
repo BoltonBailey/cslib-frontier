@@ -7,13 +7,14 @@ Authors: Win Wang
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelCREW
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelMinCRCW
 import Mathlib.Tactic.FinCases
 
 /-!
 # Closed STLC inference with shuffled rows
 
-Both examples use only the public statements about executions. They include
+The same two inputs exercise the public specifications of both machines. They include
 a nonzero root, a variable before its binder, and nonzero initial scratch.
 -/
 
@@ -158,6 +159,14 @@ example : Success (minCrcwSolver (crcwWorkspaceWords_le 5) (crcwWidth 5)) :=
 
 example : Rejection (minCrcwSolver (M := 512) (w := 9)
     ((crcwWorkspaceWords_le 4).trans (by decide)) (by decide)) :=
+  shuffled_rejection _ (by decide)
+
+example : Success (crewSolver (crewWorkspaceWords_le 5) (crewWidth 5)) :=
+  shuffled_success _ (by decide)
+
+-- The four-row rejection example uses exactly the workspace and the least
+-- width allowed by the bound on the 32 packed proposal keys.
+example : Rejection (crewSolver (n := 4) (M := 738) (w := 13) (by decide) (by decide)) :=
   shuffled_rejection _ (by decide)
 
 end CslibFrontierTests.StlcParallel
