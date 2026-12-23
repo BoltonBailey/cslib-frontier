@@ -17,28 +17,32 @@ Kernel-verified (`decide` / `decide +kernel`, zero `native_decide`, zero `sorry`
 shadowing) conformance suite exercising the canonical definitions in
 `Cslib.Crypto.Protocols.PrivacyPass` and `Cslib.Crypto.SHA2`:
 
-1. **Official RFC 9578 Appendix A.1 (`VOPRF(P-384, SHA-384)`, `token_type = 0x0001`; locators not
-   verified) wire vectors** (Test Vectors 1–4, with `Ne = 49`, `Ns = 48`, `2 * Ns = 96`, `Nk = 48`):
-   * `TokenChallenge` (RFC 9577 Section 2.1; RFC 9578 Appendix A.1; locators not verified) with
-     32-byte and 0-byte `redemptionContext`, single origin (`"origin.example"`), comma-separated
-     multi-entry origin list (`"foo.example,bar.example"`), and empty origin (`""`).
+1. **Official RFC 9578 Appendix A.1 (`VOPRF(P-384, SHA-384)`, `token_type = 0x0001`) wire vectors**
+   (Test Vectors 1–4, with `Ne = 49`, `Ns = 48`, `2 * Ns = 96`, `Nk = 48` per RFC 9497 Section 4.4
+   and RFC 9578 Sections 5 and 8.2.1):
+   * `TokenChallenge` (RFC 9577 Section 2.1.1; RFC 9578 Appendix A.1) with 32-byte and 0-byte
+     `redemptionContext`, single origin (`"origin.example"`), comma-separated multi-entry origin
+     list (`"foo.example,bar.example"`), and empty origin (`""`).
    * `challenge_digest = SHA256(TokenChallenge)` and `token_key_id = SHA256(pkI)` (RFC 9578
-     Sections 5.1 & 5.5, locators not verified) together with `truncatedKeyId = token_key_id[31]`.
+     Sections 5.1 and 5.5) together with `truncatedKeyId = token_key_id[31]`.
    * Canonical 98-byte `tokenInput` / `parseTokenInput` round-trips matching the 98-byte prefix of
-     each official Appendix A.1 `Token` (RFC 9578 Sections 5.1 & 5.3, locators not verified).
+     each official Appendix A.1 `Token` (RFC 9578 Sections 5.1, 5.3, and 5.4).
    * `serializeTokenRequest` / `parseTokenRequest`, `serializeTokenResponse` /
      `parseTokenResponse`, and `serializeToken` / `parseToken` (positive `parse*` equalities on
      serialized records derive from the kernel-checked `serialize*` / `tokenInput` equalities via
      the library round-trip theorems).
 2. **Spec-derived P-256 Privacy Pass wire frames** (RFC 9578 Sections 5.1–5.5 paired with RFC 9497
-   Section 4.3 `VOPRF(P-256, SHA-256)` [DavidsonFazHernandezSullivanWood2023], locators not
-   verified; `Ne = 33`, `Ns = 32`, `2 * Ns = 64`, `Nk = 32`, using RFC 9497 Appendix A.3.2's
-   compressed P-256 public key `pkSm` — explicitly distinguished from the official RFC 9578
-   Appendix A.1 P-384 vectors above).
+   Section 4.3 `OPRF(P-256, SHA-256)` in VOPRF mode [DavidsonFazHernandezSullivanWood2023];
+   `Ne = 33`, `Ns = 32`, `2 * Ns = 64`, `Nk = 32`, using RFC 9497 Appendix A.3.2's compressed
+   P-256 public key `pkSm`, explicitly distinguished from the official RFC 9578 Appendix A.1 P-384
+   vectors above).
 3. **Spec-derived malformed, boundary, and wrong-`tokenType` rejection checks** covering truncated
    inputs (97-byte `tokenInput`, truncated `TokenChallenge`/`TokenRequest`/`TokenResponse`/`Token`),
-   trailing garbage (99-byte `tokenInput`, extra bytes), cross-ciphersuite field-length mismatches
-   (`P-384` vs `P-256`), `tokenType ≥ 2^16` overflow, and wrong `tokenType = 0x0002`.
+   trailing garbage (99-byte `tokenInput`, extra bytes), RFC 9577 Section 2.1.1 `TokenChallenge`
+   wire length bounds (accepting 1-byte `issuerName` and `redemptionContext` lengths `0` and `32`,
+   rejecting empty `issuerName` and `redemptionContext` lengths `1`, `31`, `33`, and `256` on both
+   serialization and parsing), cross-ciphersuite field-length mismatches (`P-384` vs `P-256`),
+   `tokenType ≥ 2^16` overflow, and wrong `tokenType = 0x0002`.
 4. **Spec-derived small-group (`ZMod 11`) protocol execution and tamper/abort checks** exercising
    `createTokenRequest`, `issueToken`, `finalizeToken`, `verifyToken`, and `redeemToken` on
    Appendix A.1 TV 1's fixed fields (`tv1Nonce`, `tv1ChallengeDigest`, `tv1TokenKeyId`), including
@@ -75,7 +79,7 @@ private theorem option_token_eq_some {o : Option Token} {t : Token}
     rcases h with ⟨rfl, rfl, rfl, rfl, rfl⟩
     rfl
 
-/-! ### Official RFC 9578 Appendix A.1 (locator not verified) wire vectors (`P-384, SHA-384`) -/
+/-! ### Official RFC 9578 Appendix A.1 wire vectors (`P-384, SHA-384`) -/
 
 private def tv1PkI : List Byte := [
     0x02, 0xd4, 0x5b, 0xf5, 0x22, 0x42, 0x5c, 0xdd, 0x22, 0x27, 0xd3, 0xf2,
@@ -213,30 +217,29 @@ private def tv1TokenBytes : List Byte := [
     0xed, 0xeb
   ]
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `serializeTokenChallenge` matches
-official hex bytes and round-trips through `parseTokenChallenge`. -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `serializeTokenChallenge` matches official hex bytes and
+round-trips through `parseTokenChallenge`. -/
 theorem rfc9578_a1_tv1_challenge :
     serializeTokenChallenge tv1Challenge = some tv1ChallengeBytes ∧
     parseTokenChallenge tv1ChallengeBytes = some tv1Challenge := by
   have hser : serializeTokenChallenge tv1Challenge = some tv1ChallengeBytes := by decide +kernel
   exact ⟨hser, parseTokenChallenge_serialize hser⟩
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `SHA2.sha256Bytes` of
-`token_challenge` equals `challengeDigest`. -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `SHA2.sha256Bytes` of `token_challenge` equals
+`challengeDigest`. -/
 theorem rfc9578_a1_tv1_challengeDigest :
     SHA2.sha256Bytes tv1ChallengeBytes = tv1ChallengeDigest := by
   decide +kernel
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `SHA2.sha256Bytes pkI` equals
-`tokenKeyId` and its last byte matches `truncatedKeyId = 0xf4` (Sections 5.1 & 5.5, locators not
-verified). -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `SHA2.sha256Bytes pkI` equals `tokenKeyId` and its last
+byte matches `truncatedKeyId = 0xf4` (RFC 9578 Sections 5.1 and 5.5). -/
 theorem rfc9578_a1_tv1_tokenKeyId_and_truncated :
     SHA2.sha256Bytes tv1PkI = tv1TokenKeyId ∧
     truncatedKeyId (SHA2.sha256Bytes tv1PkI) = (0xf4 : Byte) := by
   decide +kernel
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `tokenInput` encodes the exact
-98-byte prefix of `token` and round-trips through `parseTokenInput`. -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `tokenInput` encodes the exact 98-byte prefix of `token`
+and round-trips through `parseTokenInput`. -/
 theorem rfc9578_a1_tv1_tokenInput_roundtrip :
     tokenInput tv1TokenInput = some tv1TokenInputBytes ∧
     tv1TokenInputBytes.length = 98 ∧
@@ -245,8 +248,7 @@ theorem rfc9578_a1_tv1_tokenInput_roundtrip :
   have hser : tokenInput tv1TokenInput = some tv1TokenInputBytes := by decide +kernel
   exact ⟨hser, by decide +kernel, by decide +kernel, parseTokenInput_tokenInput hser⟩
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `TokenRequest` serialization and
-parsing (`Ne = 49`). -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `TokenRequest` serialization and parsing (`Ne = 49`). -/
 theorem rfc9578_a1_tv1_tokenRequest :
     serializeTokenRequest 49 tv1TokenRequest = some tv1TokenRequestBytes ∧
     parseTokenRequest 49 tv1TokenRequestBytes = some tv1TokenRequest := by
@@ -254,8 +256,8 @@ theorem rfc9578_a1_tv1_tokenRequest :
     decide +kernel
   exact ⟨hser, parseTokenRequest_serialize hser⟩
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `TokenResponse` serialization and
-parsing (`Ne = 49`, `2 * Ns = 96`). -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `TokenResponse` serialization and parsing (`Ne = 49`,
+`2 * Ns = 96`). -/
 theorem rfc9578_a1_tv1_tokenResponse :
     serializeTokenResponse 49 96 tv1TokenResponse = some tv1TokenResponseBytes ∧
     parseTokenResponse 49 96 tv1TokenResponseBytes = some tv1TokenResponse := by
@@ -263,8 +265,7 @@ theorem rfc9578_a1_tv1_tokenResponse :
     decide +kernel
   exact ⟨hser, parseTokenResponse_serialize hser⟩
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 1: `Token` serialization and parsing
-(`Nk = 48`). -/
+/-- Official RFC 9578 Appendix A.1 TV 1: `Token` serialization and parsing (`Nk = 48`). -/
 theorem rfc9578_a1_tv1_token :
     serializeToken 48 tv1Token = some tv1TokenBytes ∧
     parseToken 48 tv1TokenBytes = some tv1Token := by
@@ -312,9 +313,8 @@ private def tv2TokenBytes : List Byte := [
     0xf5, 0x62
   ]
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 2: empty `redemptionContext`
-challenge framing, SHA-256 digests, `truncatedKeyId = 0x33`, `TokenRequest`, and 98-byte
-`tokenInput` prefix of `token`. -/
+/-- Official RFC 9578 Appendix A.1 TV 2: empty `redemptionContext` challenge framing, SHA-256
+digests, `truncatedKeyId = 0x33`, `TokenRequest`, and 98-byte `tokenInput` prefix of `token`. -/
 theorem rfc9578_a1_tv2_wire_and_digests :
     serializeTokenChallenge tv2Challenge = some tv2ChallengeBytes ∧
     parseTokenChallenge tv2ChallengeBytes = some tv2Challenge ∧
@@ -357,8 +357,8 @@ private def tv4ChallengeBytes : List Byte := [
     0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x00, 0x00, 0x00
   ]
 
-/-- Official RFC 9578 Appendix A.1 (locator not verified) TV 3 & TV 4: comma-separated multi-origin
-and empty-origin `TokenChallenge` wire encodings and TV 3 `truncatedKeyId = 0xc8`. -/
+/-- Official RFC 9578 Appendix A.1 TV 3 & TV 4: comma-separated multi-origin and empty-origin
+`TokenChallenge` wire encodings and TV 3 `truncatedKeyId = 0xc8`. -/
 theorem rfc9578_a1_tv3_tv4_challenges :
     serializeTokenChallenge tv3Challenge = some tv3ChallengeBytes ∧
     parseTokenChallenge tv3ChallengeBytes = some tv3Challenge ∧
@@ -373,8 +373,8 @@ theorem rfc9578_a1_tv3_tv4_challenges :
 /-! ### Spec-derived P-256 Privacy Pass wire frames (`Ne = 33`, `Ns = 32`, `Nk = 32`)
 
 These wire frames are derived directly from RFC 9578 Sections 5.1–5.5 paired with RFC 9497
-Section 4.3 `VOPRF(P-256, SHA-256)` [DavidsonFazHernandezSullivanWood2023] (locators not verified;
-`Ne = 33`, `2 * Ns = 64`, `Nk = 32`) and RFC 9497 Appendix A.3.2's compressed P-256 public key
+Section 4.3 `OPRF(P-256, SHA-256)` in VOPRF mode [DavidsonFazHernandezSullivanWood2023]
+(`Ne = 33`, `2 * Ns = 64`, `Nk = 32`) and RFC 9497 Appendix A.3.2's compressed P-256 public key
 `pkSm`; they are spec-derived boundary vectors rather than official RFC 9578 Appendix A.1 (`P-384`)
 vectors. -/
 
@@ -462,9 +462,9 @@ private def p256TokenBytes : List Byte := [
     0xe0, 0x1a, 0x1f, 0xf6, 0x59, 0x50, 0x9b, 0x0d, 0x93, 0x79
   ]
 
-/-- Spec-derived P-256 Privacy Pass wire framing (RFC 9578 Sections 5.1–5.5, locators not
-verified): `token_key_id`, `truncatedKeyId = 0x14`, `TokenRequest` (36 B), `TokenResponse` (97 B),
-and `Token` (130 B). -/
+/-- Spec-derived P-256 Privacy Pass wire framing (RFC 9578 Sections 5.1–5.5; RFC 9497 Section 4.3):
+`token_key_id`, `truncatedKeyId = 0x14`, `TokenRequest` (36 B), `TokenResponse` (97 B), and `Token`
+(130 B). -/
 theorem rfc9578_spec_derived_p256_wire_frames :
     SHA2.sha256Bytes p256PkS = p256TokenKeyId ∧
     truncatedKeyId (SHA2.sha256Bytes p256PkS) = (0x14 : Byte) ∧
@@ -522,6 +522,52 @@ theorem rfc9578_tokenChallenge_boundary_rejections :
     eq_none_of_isNone (by decide +kernel),
     eq_none_of_isNone (by decide +kernel),
     by decide +kernel, by decide +kernel⟩
+
+/-- RFC 9577 Section 2.1.1 `TokenChallenge` wire length bounds (incorporated by RFC 9578
+Section 8.2.1): positive round-trips for minimal 1-byte `issuerName` with 0-byte and 32-byte
+`redemptionContext`, and negative/boundary rejections for empty `issuerName` and
+`redemptionContext` lengths `1`, `31`, and `33` on both `serializeTokenChallenge` and
+`parseTokenChallenge`. -/
+theorem rfc9578_tokenChallenge_rfc9577_length_bounds :
+    let minCh0 : TokenChallenge := ⟨tokenTypeVOPRF, [0x61], [], []⟩
+    let minCh0Bytes : List Byte := [0x00, 0x01, 0x00, 0x01, 0x61, 0x00, 0x00, 0x00]
+    let minCh32 : TokenChallenge := ⟨tokenTypeVOPRF, [0x61], tv1RedemptionContext, []⟩
+    let minCh32Bytes : List Byte :=
+      [0x00, 0x01, 0x00, 0x01, 0x61, 0x20] ++ tv1RedemptionContext ++ [0x00, 0x00]
+    serializeTokenChallenge minCh0 = some minCh0Bytes ∧
+    parseTokenChallenge minCh0Bytes = some minCh0 ∧
+    serializeTokenChallenge minCh32 = some minCh32Bytes ∧
+    parseTokenChallenge minCh32Bytes = some minCh32 ∧
+    serializeTokenChallenge { tv1Challenge with issuerName := [] } = none ∧
+    serializeTokenChallenge { tv2Challenge with issuerName := [] } = none ∧
+    serializeTokenChallenge { tv1Challenge with redemptionContext := [0xaa] } = none ∧
+    serializeTokenChallenge
+      { tv1Challenge with redemptionContext := List.replicate 31 (0xaa : Byte) } = none ∧
+    serializeTokenChallenge
+      { tv1Challenge with redemptionContext := List.replicate 33 (0xaa : Byte) } = none ∧
+    parseTokenChallenge [0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00] = none ∧
+    parseTokenChallenge
+      ([0x00, 0x01, 0x00, 0x00, 0x20] ++ tv1RedemptionContext ++ [0x00, 0x00]) = none ∧
+    parseTokenChallenge [0x00, 0x01, 0x00, 0x01, 0x61, 0x01, 0xaa, 0x00, 0x00] = none ∧
+    parseTokenChallenge
+      ([0x00, 0x01, 0x00, 0x01, 0x61, 0x1f] ++ List.replicate 31 (0xaa : Byte) ++
+        [0x00, 0x00]) = none ∧
+    parseTokenChallenge
+      ([0x00, 0x01, 0x00, 0x01, 0x61, 0x21] ++ List.replicate 33 (0xaa : Byte) ++
+        [0x00, 0x00]) = none := by
+  have h0 : serializeTokenChallenge ⟨tokenTypeVOPRF, [0x61], [], []⟩ =
+      some [0x00, 0x01, 0x00, 0x01, 0x61, 0x00, 0x00, 0x00] := by
+    decide +kernel
+  have h32 : serializeTokenChallenge ⟨tokenTypeVOPRF, [0x61], tv1RedemptionContext, []⟩ =
+      some ([0x00, 0x01, 0x00, 0x01, 0x61, 0x20] ++ tv1RedemptionContext ++ [0x00, 0x00]) := by
+    decide +kernel
+  exact ⟨h0, parseTokenChallenge_serialize h0, h32, parseTokenChallenge_serialize h32,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel),
+    eq_none_of_isNone (by decide +kernel)⟩
 
 /-- Spec-derived `TokenRequest`, `TokenResponse`, and `Token` boundary rejections: truncated inputs,
 trailing garbage, mismatched ciphersuite lengths (`P-384` vs `P-256`), and `tokenType` overflow. -/

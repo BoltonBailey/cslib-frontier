@@ -15,15 +15,19 @@ public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec
 
 This module formalizes the wire structures, exact byte-level serialization and parsing, and
 group-level protocol operations for IETF RFC 9578 (*Privacy Pass Issuance Protocols*, S. Celi,
-A. Davidson, S. Valdez, and C. A. Wood, June 2024; locator not verified) in the privately
-verifiable VOPRF mode (`token_type = 0x0001`, Section 5, locator not verified), built directly on
-the merged RFC 9497 VOPRF specification (`CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec`,
+A. Davidson, S. Valdez, and C. A. Wood, June 2024) in the privately verifiable VOPRF mode
+(`token_type = 0x0001`, RFC 9578 Sections 5 and 8.2.1), together with the default `TokenChallenge`
+and `Token` wire structures from IETF RFC 9577 (*The Privacy Pass HTTP Authentication Scheme*,
+T. Pauly, S. Valdez, and C. A. Wood, June 2024; Sections 2.1.1, 2.2.1, and 2.2.3), built directly
+on the merged RFC 9497 VOPRF specification (`CslibFrontier.Crypto.Protocols.OPRF.RFC9497.Spec`,
 `CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat`, and
 `CslibFrontier.Crypto.Primitives.ByteString.BigEndian`):
 
-1. **RFC 9578 constants and wire structures (`TokenChallenge`, `TokenRequest`, `TokenResponse`,
-   `Token`, `TokenInput`):** exact byte-level representations over `List Cslib.Crypto.Byte`,
-   together with RFC 9578's 98-byte canonical `tokenInput` encoding
+1. **RFC 9577 / RFC 9578 constants and wire structures (`TokenChallenge`, `TokenRequest`,
+   `TokenResponse`, `Token`, `TokenInput`):** exact byte-level representations over
+   `List Cslib.Crypto.Byte`, including RFC 9577 Section 2.1.1's `TokenChallenge` length
+   constraints (`1 ≤ issuerName.length < 65536` and `redemptionContext.length ∈ {0, 32}`) and
+   RFC 9578 Sections 5.1 and 5.4's 98-byte canonical `tokenInput` encoding
    `I2OSP(token_type, 2) || nonce || challenge_digest || token_key_id`.
 2. **Exact round-trip parsing and injectivity:** complete serialization definedness
    characterizations (`*_isSome_iff`), exact serialized byte lengths (`*_length`), round-trip
@@ -105,11 +109,13 @@ malicious-issuer issuance-to-redemption unlinkability are tracked in `#18278`.
 
 ## References
 
+* T. Pauly, S. Valdez, and C. A. Wood, *The Privacy Pass HTTP Authentication Scheme*, IETF RFC
+  9577, June 2024 (Sections 2.1.1, 2.2.1, and 2.2.3).
 * S. Celi, A. Davidson, S. Valdez, and C. A. Wood, *Privacy Pass Issuance Protocols*, IETF RFC
-  9578, June 2024 (locator not verified).
+  9578, June 2024 (Sections 5.1–5.5 and 8.2.1).
 * [A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023]
-  [DavidsonFazHernandezSullivanWood2023] (locator not verified).
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023]
+  [DavidsonFazHernandezSullivanWood2023] (Sections 2.1, 2.2, 3.2, 3.3.1, 3.3.2, and 4.4).
 -/
 
 public section
@@ -123,26 +129,26 @@ open Cslib.Crypto.Protocols.OPRF.RFC9497
 /-! ### RFC 9578 VOPRF wire constants and parameter sizes -/
 
 /-- RFC 9578 token type `0x0001` for privately verifiable VOPRF tokens
-(Section 5, locator not verified). -/
+(RFC 9578 Sections 5.1, 5.3, and 8.2.1). -/
 @[expose] def tokenTypeVOPRF : ℕ := 0x0001
 
-/-- Fixed byte length of a Privacy Pass token `nonce` (`32` bytes; RFC 9578,
-locator not verified). -/
+/-- Fixed byte length of a Privacy Pass token `nonce` (`32` bytes; RFC 9577 Section 2.2.1;
+RFC 9578 Sections 5.1 and 5.3). -/
 @[expose] def nonceLength : ℕ := 32
 
-/-- Fixed byte length of a Privacy Pass `challenge_digest` (`32` bytes, SHA-256; RFC 9578,
-locator not verified). -/
+/-- Fixed byte length of a Privacy Pass `challenge_digest` (`32` bytes, SHA-256; RFC 9577
+Section 2.2.1; RFC 9578 Sections 5.1 and 5.3). -/
 @[expose] def challengeDigestLength : ℕ := 32
 
-/-- Fixed byte length of a Privacy Pass `token_key_id` (`32` bytes, SHA-256; RFC 9578 Section 5,
-locator not verified). -/
+/-- Fixed byte length of a Privacy Pass `token_key_id` (`32` bytes, SHA-256; RFC 9578
+Sections 5.3, 5.5, and 8.2.1; `Nid = 32` in RFC 9577 Section 2.2.1). -/
 @[expose] def tokenKeyIdLength : ℕ := 32
 
 /-- Exact byte length of canonical `tokenInput`: `2 + 32 + 32 + 32 = 98` bytes. -/
 @[expose] def tokenInputLength : ℕ := 2 + nonceLength + challengeDigestLength + tokenKeyIdLength
 
 /-- Compute the 1-byte `truncated_token_key_id` as the last byte of `tokenKeyId` (defaulting to
-`0x00` if empty; RFC 9578 Section 5.1, locator not verified). -/
+`0x00` if empty; RFC 9578 Section 5.1). -/
 @[expose] def truncatedKeyId (tokenKeyId : List Byte) : Byte :=
   tokenKeyId.getLastD 0x00
 
@@ -206,25 +212,27 @@ private theorem parseLenPrefixed1_eq_some_iff {stream payload rest : List Byte} 
   · rintro ⟨_, hframed, rfl⟩
     exact parseLenPrefixed1_append hframed rest
 
-/-! ### RFC 9578 wire structures -/
+/-! ### RFC 9577 / RFC 9578 wire structures -/
 
-/-- RFC 9578 `TokenChallenge` wire structure (Section 2.1, locator not verified): carries the 2-byte
-`tokenType`, 2-byte length-prefixed `issuerName`, 1-byte length-prefixed `redemptionContext`, and
-2-byte length-prefixed `originInfo`. -/
+/-- RFC 9577 `TokenChallenge` wire structure (RFC 9577 Section 2.1.1, incorporated by RFC 9578
+Section 8.2.1): carries the 2-byte `tokenType`, 2-byte length-prefixed `issuerName`, 1-byte
+length-prefixed `redemptionContext`, and 2-byte length-prefixed `originInfo`. -/
 @[ext] structure TokenChallenge where
   /-- Two-byte token type identifier (`0x0001` for privately verifiable VOPRF). -/
   tokenType : ℕ
-  /-- Issuer name bytes (`<1..2^16-1>` in RFC 9578). -/
+  /-- Issuer name bytes (`<1..2^16-1>` in RFC 9577 Section 2.1.1). -/
   issuerName : List Byte
-  /-- Optional redemption context bytes (`<0..32>` in RFC 9578). -/
+  /-- Optional redemption context bytes (`<0..32>`, length `0` or `32` in RFC 9577
+  Section 2.1.1). -/
   redemptionContext : List Byte
-  /-- Optional comma-separated origin information bytes (`<0..2^16-1>` in RFC 9578). -/
+  /-- Optional comma-separated origin information bytes (`<0..2^16-1>` in RFC 9577
+  Section 2.1.1). -/
   originInfo : List Byte
   deriving DecidableEq, Repr
 
-/-- RFC 9578 `TokenRequest` wire structure for VOPRF mode `0x0001` (Section 5.1,
-locator not verified): carries the 2-byte `tokenType`, 1-byte `truncatedTokenKeyId`, and
-fixed-length (`Ne`-byte) serialized `blindedMsg`. -/
+/-- RFC 9578 `TokenRequest` wire structure for VOPRF mode `0x0001` (RFC 9578 Section 5.1):
+carries the 2-byte `tokenType`, 1-byte `truncatedTokenKeyId`, and fixed-length (`Ne`-byte)
+serialized `blindedMsg`. -/
 @[ext] structure TokenRequest where
   /-- Two-byte token type identifier. -/
   tokenType : ℕ
@@ -234,9 +242,9 @@ fixed-length (`Ne`-byte) serialized `blindedMsg`. -/
   blindedMsg : List Byte
   deriving DecidableEq, Repr
 
-/-- RFC 9578 `TokenResponse` wire structure for VOPRF mode `0x0001` (Section 5.1,
-locator not verified): carries the fixed-length (`Ne`-byte) serialized `evaluatedMsg` and the
-fixed-length (`2 * Ns`-byte) serialized batched DLEQ `evaluatedProof`. -/
+/-- RFC 9578 `TokenResponse` wire structure for VOPRF mode `0x0001` (RFC 9578 Section 5.2):
+carries the fixed-length (`Ne`-byte) serialized `evaluatedMsg` and the fixed-length (`2 * Ns`-byte)
+serialized batched DLEQ `evaluatedProof`. -/
 @[ext] structure TokenResponse where
   /-- Serialized evaluated group element (`Ne` bytes on the wire). -/
   evaluatedMsg : List Byte
@@ -244,9 +252,9 @@ fixed-length (`2 * Ns`-byte) serialized batched DLEQ `evaluatedProof`. -/
   evaluatedProof : List Byte
   deriving DecidableEq, Repr
 
-/-- RFC 9578 `Token` wire structure (Section 2.2, locator not verified): carries the 2-byte
-`tokenType`, 32-byte `nonce`, 32-byte `challengeDigest`, 32-byte `tokenKeyId`, and `Nk`-byte
-`authenticator`. -/
+/-- Privacy Pass `Token` wire structure (RFC 9577 Section 2.2.1; RFC 9578 Sections 5.3 and 8.2.1):
+carries the 2-byte `tokenType`, 32-byte `nonce`, 32-byte `challengeDigest`, 32-byte `tokenKeyId`,
+and `Nk`-byte `authenticator`. -/
 @[ext] structure Token where
   /-- Two-byte token type identifier (`0x0001` for VOPRF mode). -/
   tokenType : ℕ
@@ -256,15 +264,16 @@ fixed-length (`2 * Ns`-byte) serialized batched DLEQ `evaluatedProof`. -/
   challengeDigest : List Byte
   /-- 32-byte SHA-256 identifier of the issuer's token public key. -/
   tokenKeyId : List Byte
-  /-- VOPRF authenticator output (`Nh` bytes in RFC 9578 VOPRF mode). -/
+  /-- VOPRF authenticator output (`Nk = Nh` bytes in RFC 9578 Sections 5 and 8.2.1). -/
   authenticator : List Byte
   deriving DecidableEq, Repr
 
 /-! ### Canonical `TokenInput` record, byte encoding, and parsing -/
 
-/-- Canonical parsed fields of an RFC 9578 `token_input` (Section 2.2, locator not verified):
-pairs `tokenType` with the three fixed-length 32-byte fields `nonce`, `challengeDigest`, and
-`tokenKeyId` so callers cannot confuse the three `List Byte` components. -/
+/-- Canonical parsed fields of an RFC 9578 `token_input` / `token_authenticator_input`
+(RFC 9578 Sections 5.1 and 5.4; `AuthenticatorInput` in RFC 9577 Section 2.2.3): pairs `tokenType`
+with the three fixed-length 32-byte fields `nonce`, `challengeDigest`, and `tokenKeyId` so callers
+cannot confuse the three `List Byte` components. -/
 @[ext] structure TokenInput where
   /-- Two-byte token type identifier (`0x0001` for privately verifiable VOPRF). -/
   tokenType : ℕ
@@ -276,7 +285,8 @@ pairs `tokenType` with the three fixed-length 32-byte fields `nonce`, `challenge
   tokenKeyId : List Byte
   deriving DecidableEq, Repr
 
-/-- Canonical RFC 9578 `token_input` byte encoding (Section 2.2, locator not verified):
+/-- Canonical RFC 9578 `token_input` byte encoding (RFC 9578 Sections 5.1 and 5.4;
+`AuthenticatorInput` in RFC 9577 Section 2.2.3):
 `I2OSP(tokenType, 2) || nonce || challengeDigest || tokenKeyId`, validating `tokenType < 65536`
 and fixed 32-byte lengths for `nonce`, `challengeDigest`, and `tokenKeyId`. -/
 @[expose] def tokenInput (inp : TokenInput) : Option (List Byte) :=
@@ -412,94 +422,133 @@ theorem Token.input_eq (tok : Token) :
 /-! ### Wire serialization and parsing for `TokenChallenge`, `TokenRequest`, `TokenResponse`,
 and `Token` -/
 
-/-- Serialize a `TokenChallenge` into RFC 9578 wire bytes (Section 2.1, locator not verified):
+/-- Serialize a `TokenChallenge` into wire bytes (RFC 9577 Section 2.1.1, incorporated by
+RFC 9578 Section 8.2.1):
 `I2OSP(tokenType, 2) || lenPrefixed(issuerName) || I2OSP(|redemptionContext|, 1) ||
-redemptionContext || lenPrefixed(originInfo)`. Enforces the TLS presentation framing length bounds
-(`tokenType < 65536`, `issuerName.length < 65536`, `redemptionContext.length < 256`,
-`originInfo.length < 65536`) rather than RFC 9578 Section 2.1 semantic constraints
-(`1 ≤ issuerName.length` and `redemptionContext.length ∈ {0, 32}`). -/
-@[expose] def serializeTokenChallenge (c : TokenChallenge) : Option (List Byte) := do
-  let tt ← i2osp 2 c.tokenType
-  let issuer ← Wire.lenPrefixed c.issuerName
-  let ctx ← (i2osp 1 c.redemptionContext.length).map (· ++ c.redemptionContext)
-  let orig ← Wire.lenPrefixed c.originInfo
-  pure (tt ++ issuer ++ ctx ++ orig)
+redemptionContext || lenPrefixed(originInfo)`. Enforces the RFC 9577 Section 2.1.1 wire length
+constraints: `tokenType < 65536`, `1 ≤ issuerName.length < 65536` (`issuer_name<1..2^16-1>`),
+`redemptionContext.length = 0 ∨ redemptionContext.length = 32` (`redemption_context<0..32>`),
+and `originInfo.length < 65536` (`origin_info<0..2^16-1>`). -/
+@[expose] def serializeTokenChallenge (c : TokenChallenge) : Option (List Byte) :=
+  if 1 ≤ c.issuerName.length ∧
+      (c.redemptionContext.length = 0 ∨ c.redemptionContext.length = 32) then do
+    let tt ← i2osp 2 c.tokenType
+    let issuer ← Wire.lenPrefixed c.issuerName
+    let ctx ← (i2osp 1 c.redemptionContext.length).map (· ++ c.redemptionContext)
+    let orig ← Wire.lenPrefixed c.originInfo
+    pure (tt ++ issuer ++ ctx ++ orig)
+  else
+    none
 
-/-- Parse a complete RFC 9578 `TokenChallenge` byte encoding, rejecting truncated or trailing
-bytes. -/
+/-- Parse a complete `TokenChallenge` byte encoding (RFC 9577 Section 2.1.1, incorporated by
+RFC 9578 Section 8.2.1), enforcing non-empty `issuerName`, `redemptionContext` length `0` or `32`,
+and rejecting truncated or trailing bytes. -/
 @[expose] def parseTokenChallenge : List Byte → Option TokenChallenge
   | b₀ :: b₁ :: tail => do
       let (issuer, r₁) ← Wire.parseLenPrefixed tail
-      let (ctx, r₂) ← match r₁ with
-        | b :: rest =>
-            let len := os2ip [b]
-            if len ≤ rest.length then some (rest.take len, rest.drop len) else none
-        | [] => none
-      let (orig, r₃) ← Wire.parseLenPrefixed r₂
-      if r₃.isEmpty then
-        pure ⟨os2ip [b₀, b₁], issuer, ctx, orig⟩
-      else
+      if issuer.isEmpty then
         none
+      else
+        let (ctx, r₂) ← match r₁ with
+          | b :: rest =>
+              let len := os2ip [b]
+              if (len = 0 ∨ len = 32) ∧ len ≤ rest.length then
+                some (rest.take len, rest.drop len)
+              else
+                none
+          | [] => none
+        let (orig, r₃) ← Wire.parseLenPrefixed r₂
+        if r₃.isEmpty then
+          pure ⟨os2ip [b₀, b₁], issuer, ctx, orig⟩
+        else
+          none
   | _ => none
 
 private theorem serializeTokenChallenge_eq (c : TokenChallenge) :
-    serializeTokenChallenge c = (do
-      let tt ← i2osp 2 c.tokenType
-      let issuer ← Wire.lenPrefixed c.issuerName
-      let ctx ← lenPrefixed1 c.redemptionContext
-      let orig ← Wire.lenPrefixed c.originInfo
-      pure (tt ++ issuer ++ ctx ++ orig)) := rfl
+    serializeTokenChallenge c =
+      if 1 ≤ c.issuerName.length ∧
+          (c.redemptionContext.length = 0 ∨ c.redemptionContext.length = 32) then (do
+        let tt ← i2osp 2 c.tokenType
+        let issuer ← Wire.lenPrefixed c.issuerName
+        let ctx ← lenPrefixed1 c.redemptionContext
+        let orig ← Wire.lenPrefixed c.originInfo
+        pure (tt ++ issuer ++ ctx ++ orig))
+      else
+        none := rfl
 
 private theorem parseTokenChallenge_cons_cons (b₀ b₁ : Byte) (tail : List Byte) :
     parseTokenChallenge (b₀ :: b₁ :: tail) = (do
       let (issuer, r₁) ← Wire.parseLenPrefixed tail
-      let (ctx, r₂) ← parseLenPrefixed1 r₁
-      let (orig, r₃) ← Wire.parseLenPrefixed r₂
-      if r₃.isEmpty then
-        pure ⟨os2ip [b₀, b₁], issuer, ctx, orig⟩
+      if issuer.isEmpty then
+        none
       else
-        none) := by
+        let (ctx, r₂) ← parseLenPrefixed1 r₁
+        if ctx.length = 0 ∨ ctx.length = 32 then
+          let (orig, r₃) ← Wire.parseLenPrefixed r₂
+          if r₃.isEmpty then
+            pure ⟨os2ip [b₀, b₁], issuer, ctx, orig⟩
+          else
+            none
+        else
+          none) := by
   simp only [parseTokenChallenge, Option.bind_eq_bind]
   congr 1
   funext ⟨issuer, r₁⟩
-  cases r₁ with
-  | nil => rfl
-  | cons b rest =>
-    dsimp only [parseLenPrefixed1]
-    split_ifs <;> rfl
+  split_ifs
+  · rfl
+  · cases r₁ with
+    | nil => rfl
+    | cons b rest =>
+      dsimp only [parseLenPrefixed1]
+      by_cases hle : os2ip [b] ≤ rest.length
+      · have htake : (rest.take (os2ip [b])).length = os2ip [b] := List.length_take_of_le hle
+        by_cases hctx : os2ip [b] = 0 ∨ os2ip [b] = 32
+        · simp only [hctx, hle, and_self, ↓reduceIte, Option.bind_some, htake]
+        · simp only [hctx, false_and, ↓reduceIte, hle, Option.bind_none, Option.bind_some, htake]
+      · simp only [hle, and_false, ↓reduceIte, Option.bind_none]
 
 /-- `serializeTokenChallenge c` succeeds if and only if `tokenType < 65536`,
-`issuerName.length < 65536`, `redemptionContext.length < 256`, and `originInfo.length < 65536`. -/
+`1 ≤ issuerName.length`, `issuerName.length < 65536`,
+`redemptionContext.length = 0 ∨ redemptionContext.length = 32`, and `originInfo.length < 65536`. -/
 @[simp, scoped grind =]
 theorem serializeTokenChallenge_isSome_iff {c : TokenChallenge} :
     (serializeTokenChallenge c).isSome ↔
-      c.tokenType < 65536 ∧ c.issuerName.length < 65536 ∧
-      c.redemptionContext.length < 256 ∧ c.originInfo.length < 65536 := by
+      c.tokenType < 65536 ∧ 1 ≤ c.issuerName.length ∧ c.issuerName.length < 65536 ∧
+      (c.redemptionContext.length = 0 ∨ c.redemptionContext.length = 32) ∧
+      c.originInfo.length < 65536 := by
   constructor
   · intro h
     obtain ⟨bs, hbs⟩ := Option.isSome_iff_exists.mp h
-    simp only [serializeTokenChallenge_eq, Option.bind_eq_bind, Option.bind_eq_some_iff,
+    rw [serializeTokenChallenge_eq] at hbs
+    split_ifs at hbs with hbounds
+    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.pure_def, Option.some.injEq] at hbs
     obtain ⟨tt, htt, iss, hiss, ctx, hctx, orig, horig, _⟩ := hbs
     exact ⟨by simpa using i2osp_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨tt, htt⟩),
+      hbounds.1,
       Wire.lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨iss, hiss⟩),
-      lenPrefixed1_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨ctx, hctx⟩),
+      hbounds.2,
       Wire.lenPrefixed_isSome_iff.mp (Option.isSome_iff_exists.mpr ⟨orig, horig⟩)⟩
-  · rintro ⟨htt, hiss, hctx, horig⟩
+  · rintro ⟨htt, hiss1, hiss, hctx, horig⟩
+    have hctx256 : c.redemptionContext.length < 256 := by omega
     obtain ⟨tt, htt'⟩ := Option.isSome_iff_exists.mp
       ((i2osp_isSome_iff (len := 2) (n := c.tokenType)).mpr (by simpa using htt))
     obtain ⟨iss, hiss'⟩ := Option.isSome_iff_exists.mp (Wire.lenPrefixed_isSome_iff.mpr hiss)
-    obtain ⟨ctx, hctx'⟩ := Option.isSome_iff_exists.mp (lenPrefixed1_isSome_iff.mpr hctx)
+    obtain ⟨ctx, hctx'⟩ := Option.isSome_iff_exists.mp (lenPrefixed1_isSome_iff.mpr hctx256)
     obtain ⟨orig, horig'⟩ := Option.isSome_iff_exists.mp (Wire.lenPrefixed_isSome_iff.mpr horig)
     exact Option.isSome_iff_exists.mpr ⟨tt ++ iss ++ ctx ++ orig, by
-      simp [serializeTokenChallenge_eq, htt', hiss', hctx', horig']⟩
+      rw [serializeTokenChallenge_eq]
+      simp only [hiss1, hctx, and_self, ↓reduceIte, Option.bind_eq_bind, htt', hiss', hctx', horig',
+        Option.bind_some, Option.pure_def]⟩
 
 /-- Every successful `serializeTokenChallenge c` has exact length
 `7 + c.issuerName.length + c.redemptionContext.length + c.originInfo.length`. -/
 theorem serializeTokenChallenge_length {c : TokenChallenge} {bs : List Byte}
     (h : serializeTokenChallenge c = some bs) :
     bs.length = 7 + c.issuerName.length + c.redemptionContext.length + c.originInfo.length := by
-  simp only [serializeTokenChallenge_eq, Option.bind_eq_bind, Option.bind_eq_some_iff,
+  rw [serializeTokenChallenge_eq] at h
+  split_ifs at h with hbounds
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.pure_def, Option.some.injEq] at h
   obtain ⟨tt, htt, iss, hiss, ctx, hctx, orig, horig, rfl⟩ := h
   obtain ⟨hdr, hhdr, rfl⟩ := Option.map_eq_some_iff.mp hctx
@@ -512,10 +561,16 @@ theorem serializeTokenChallenge_length {c : TokenChallenge} {bs : List Byte}
 theorem parseTokenChallenge_serialize {c : TokenChallenge} {bs : List Byte}
     (h : serializeTokenChallenge c = some bs) :
     parseTokenChallenge bs = some c := by
-  simp only [serializeTokenChallenge_eq, Option.bind_eq_bind, Option.bind_eq_some_iff,
+  rw [serializeTokenChallenge_eq] at h
+  split_ifs at h with hbounds
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.pure_def, Option.some.injEq] at h
   obtain ⟨tt, htt, iss, hiss, ctx, hctx, orig, horig, rfl⟩ := h
   have httLen : tt.length = 2 := i2osp_length htt
+  have hissne : c.issuerName.isEmpty = false := by
+    cases his : c.issuerName with
+    | nil => simp only [his, List.length_nil] at hbounds; omega
+    | cons _ _ => rfl
   match tt, httLen, htt with
   | [b₀, b₁], _, htt =>
     have hos : os2ip [b₀, b₁] = c.tokenType := os2ip_i2osp htt
@@ -529,7 +584,8 @@ theorem parseTokenChallenge_serialize {c : TokenChallenge} {bs : List Byte}
     simp only [List.append_assoc, List.cons_append, List.nil_append, parseTokenChallenge_cons_cons,
       Option.bind_eq_bind]
     rw [← List.append_assoc iss ctx orig, hp1]
-    simp only [Option.bind_some, hp2, hp3, List.isEmpty_nil, ↓reduceIte, Option.pure_def, hos]
+    simp only [Option.bind_some, hissne, Bool.false_eq_true, ↓reduceIte, hp2, hbounds.2, hp3,
+      List.isEmpty_nil, Option.pure_def, hos]
 
 /-- Exact characterization of `parseTokenChallenge`. -/
 theorem parseTokenChallenge_eq_some_iff {bs : List Byte} {c : TokenChallenge} :
@@ -543,21 +599,31 @@ theorem parseTokenChallenge_eq_some_iff {bs : List Byte} {c : TokenChallenge} :
       | nil => cases h
       | cons b₁ tail =>
         simp only [parseTokenChallenge_cons_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-        obtain ⟨⟨iss, r₁⟩, hp1, ⟨ctx, r₂⟩, hp2, ⟨orig, r₃⟩, hp3, hfin⟩ := h
+        obtain ⟨⟨iss, r₁⟩, hp1, h1⟩ := h
+        split_ifs at h1 with hissempty
+        simp only [Option.bind_eq_some_iff] at h1
+        obtain ⟨⟨ctx, r₂⟩, hp2, h2⟩ := h1
+        split_ifs at h2 with hctx
+        simp only [Option.bind_eq_some_iff] at h2
+        obtain ⟨⟨orig, r₃⟩, hp3, hfin⟩ := h2
         split_ifs at hfin with hempty
         have hr3 : r₃ = [] := List.isEmpty_iff.mp hempty
         subst hr3
         simp only [Option.pure_def, Option.some.injEq] at hfin
         subst hfin
+        have hiss1 : 1 ≤ iss.length := by
+          cases iss with
+          | nil => simp only [List.isEmpty_nil, not_true_eq_false] at hissempty
+          | cons _ _ => simp only [List.length_cons]; omega
         obtain ⟨f1, hf1, htail⟩ := Wire.parseLenPrefixed_eq_some_iff.mp hp1
         obtain ⟨f2, hf2, hr1⟩ := parseLenPrefixed1_eq_some_iff.mp hp2
         obtain ⟨f3, hf3, hr2⟩ := Wire.parseLenPrefixed_eq_some_iff.mp hp3
         subst htail; subst hr1; subst hr2
         have htt : i2osp 2 (os2ip [b₀, b₁]) = some [b₀, b₁] := by
           simpa only [List.length_cons, List.length_nil] using i2osp_os2ip [b₀, b₁]
-        simp only [serializeTokenChallenge_eq, Option.bind_eq_bind, htt, hf1, hf2, hf3,
-          Option.bind_some, Option.pure_def, List.append_nil,
-          List.cons_append, List.nil_append, List.append_assoc]
+        simp only [serializeTokenChallenge_eq, hiss1, hctx, and_self, ↓reduceIte,
+          Option.bind_eq_bind, htt, hf1, hf2, hf3, Option.bind_some, Option.pure_def,
+          List.append_nil, List.cons_append, List.nil_append, List.append_assoc]
   · exact parseTokenChallenge_serialize
 
 /-- `serializeTokenChallenge` is injective on successful serializations. -/
@@ -566,8 +632,8 @@ theorem serializeTokenChallenge_injective {c₁ c₂ : TokenChallenge} {bs : Lis
     c₁ = c₂ :=
   Option.some.inj ((parseTokenChallenge_serialize h₁).symm.trans (parseTokenChallenge_serialize h₂))
 
-/-- Serialize an RFC 9578 VOPRF `TokenRequest` with fixed element length `Ne` (Section 5.1,
-locator not verified): `I2OSP(tokenType, 2) || truncatedTokenKeyId || blindedMsg`, validating
+/-- Serialize an RFC 9578 VOPRF `TokenRequest` with fixed element length `Ne` (RFC 9578
+Section 5.1): `I2OSP(tokenType, 2) || truncatedTokenKeyId || blindedMsg`, validating
 `tokenType < 65536` and `blindedMsg.length = Ne`. -/
 @[expose] def serializeTokenRequest (Ne : ℕ) (req : TokenRequest) : Option (List Byte) :=
   if req.blindedMsg.length = Ne then
@@ -646,7 +712,7 @@ theorem serializeTokenRequest_injective {Ne : ℕ} {r₁ r₂ : TokenRequest} {b
   Option.some.inj ((parseTokenRequest_serialize h₁).symm.trans (parseTokenRequest_serialize h₂))
 
 /-- Serialize an RFC 9578 VOPRF `TokenResponse` with fixed element length `Ne` and proof length
-`proofLen` (`2 * Ns` for RFC 9497 batched DLEQ; Section 5.1, locator not verified):
+`proofLen` (`Ns + Ns = 2 * Ns` for RFC 9497 Section 2.2 batched DLEQ; RFC 9578 Section 5.2):
 `evaluatedMsg || evaluatedProof`. -/
 @[expose] def serializeTokenResponse (Ne proofLen : ℕ) (resp : TokenResponse) :
     Option (List Byte) :=
@@ -717,15 +783,16 @@ theorem serializeTokenResponse_injective {Ne proofLen : ℕ} {r₁ r₂ : TokenR
     r₁ = r₂ :=
   Option.some.inj ((parseTokenResponse_serialize h₁).symm.trans (parseTokenResponse_serialize h₂))
 
-/-- Serialize an RFC 9578 `Token` with fixed authenticator length `Nk` (`Nh` for VOPRF mode;
-Section 2.2, locator not verified): `tokenInput || authenticator`. -/
+/-- Serialize a Privacy Pass `Token` with fixed authenticator length `Nk` (`Nh` for VOPRF mode;
+RFC 9577 Section 2.2.1; RFC 9578 Sections 5, 5.3, and 8.2.1): `tokenInput || authenticator`. -/
 @[expose] def serializeToken (Nk : ℕ) (tok : Token) : Option (List Byte) :=
   if tok.authenticator.length = Nk then
     tok.input.map (· ++ tok.authenticator)
   else
     none
 
-/-- Parse an RFC 9578 `Token` of fixed authenticator length `Nk`. -/
+/-- Parse a Privacy Pass `Token` of fixed authenticator length `Nk` (RFC 9577 Section 2.2.1;
+RFC 9578 Section 5.3). -/
 @[expose] def parseToken (Nk : ℕ) (bs : List Byte) : Option Token :=
   if bs.length = tokenInputLength + Nk then
     (parseTokenInput (bs.take tokenInputLength)).map fun inp =>
@@ -807,26 +874,26 @@ section Protocol
 
 variable {q : ℕ} {G : Type} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
 
-/-- Client-side VOPRF blinding of a Privacy Pass token input (RFC 9578 Section 5.1,
-locator not verified): encodes `tokenInput` for `tokenTypeVOPRF` and delegates to
-`RFC9497.blind`. -/
+/-- Client-side VOPRF blinding of a Privacy Pass token input (RFC 9578 Section 5.1): encodes
+`tokenInput` for `tokenTypeVOPRF` and delegates to `RFC9497.blind` (RFC 9497 Sections 3.3.1 and
+3.3.2). -/
 @[expose] def blindTokenInput (H1 : List Byte → G)
     (nonce challengeDigest tokenKeyId : List Byte) (r : (ZMod q)ˣ) : Option G := do
   let ti ← tokenInput ⟨tokenTypeVOPRF, nonce, challengeDigest, tokenKeyId⟩
   RFC9497.blind H1 ti r
 
-/-- Client-side Privacy Pass VOPRF `TokenRequest` construction (RFC 9578 Section 5.1,
-locator not verified): blinds the canonical `tokenInput` and packages `(tokenTypeVOPRF,
-truncatedKeyId tokenKeyId, blindedElement)`. -/
+/-- Client-side Privacy Pass VOPRF `TokenRequest` construction (RFC 9578 Section 5.1): blinds the
+canonical `tokenInput` and packages
+`(tokenTypeVOPRF, truncatedKeyId tokenKeyId, blindedElement)`. -/
 @[expose] def createTokenRequest (H1 : List Byte → G)
     (nonce challengeDigest tokenKeyId : List Byte) (r : (ZMod q)ˣ) :
     Option (BlindTokenRequest G) := do
   let blinded ← blindTokenInput H1 nonce challengeDigest tokenKeyId r
   some ⟨tokenTypeVOPRF, truncatedKeyId tokenKeyId, blinded⟩
 
-/-- Issuer-side Privacy Pass VOPRF token issuance (RFC 9578 Section 5.1, locator not verified):
-checks `req.tokenType = tokenTypeVOPRF` and delegates directly to
-`RFC9497.voprfBlindEvaluate`, returning the evaluated group element and batched DLEQ proof. -/
+/-- Issuer-side Privacy Pass VOPRF token issuance (RFC 9578 Section 5.2): checks
+`req.tokenType = tokenTypeVOPRF` and delegates directly to `RFC9497.voprfBlindEvaluate` (RFC 9497
+Section 3.3.2), returning the evaluated group element and batched DLEQ proof. -/
 @[expose] def issueToken (g : G) (hashes : DLEQHashes q G) (sk : ZMod q)
     (req : BlindTokenRequest G) (proofNonce : ZMod q) : Option (VerifiableEvaluation q G) :=
   if req.tokenType = tokenTypeVOPRF then
@@ -834,10 +901,10 @@ checks `req.tokenType = tokenTypeVOPRF` and delegates directly to
   else
     none
 
-/-- Client-side Privacy Pass VOPRF token finalization (RFC 9578 Section 5.1,
-locator not verified): checks `req.tokenType = tokenTypeVOPRF`, reconstructs `tokenInput`,
-verifies the batched DLEQ proof and unblinds via `RFC9497.voprfFinalize`, and assembles the
-resulting `Token`. -/
+/-- Client-side Privacy Pass VOPRF token finalization (RFC 9578 Section 5.3): checks
+`req.tokenType = tokenTypeVOPRF`, reconstructs `tokenInput`, verifies the batched DLEQ proof and
+unblinds via `RFC9497.voprfFinalize` (RFC 9497 Section 3.3.2), and assembles the resulting
+`Token`. -/
 @[expose] def finalizeToken (g : G) (hashes : DLEQHashes q G)
     (H2 : List Byte → G → List Byte) (pk : G)
     (nonce challengeDigest tokenKeyId : List Byte)
@@ -850,9 +917,9 @@ resulting `Token`. -/
   else
     none
 
-/-- Origin/issuer-side Privacy Pass VOPRF token verification (RFC 9578 Section 5.1,
-locator not verified): checks `tok.tokenType = tokenTypeVOPRF`, validates fixed field lengths via
-`Token.input`, and checks `RFC9497.evaluate H1 H2 sk ti = some tok.authenticator`. -/
+/-- Origin/issuer-side Privacy Pass VOPRF token verification (RFC 9578 Section 5.4): checks
+`tok.tokenType = tokenTypeVOPRF`, validates fixed field lengths via `Token.input`, and checks
+`RFC9497.evaluate H1 H2 sk ti = some tok.authenticator`. -/
 @[expose] def verifyToken (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     (sk : ZMod q) (tok : Token) : Bool :=
   if tok.tokenType = tokenTypeVOPRF then
@@ -863,7 +930,7 @@ locator not verified): checks `tok.tokenType = tokenTypeVOPRF`, validates fixed 
     false
 
 /-- Privacy Pass VOPRF token redemption against an expected challenge digest and token key ID
-(RFC 9578 Section 5.1, locator not verified): checks that `tok` matches the expected
+(RFC 9577 Sections 2.2.1 and 2.2.3; RFC 9578 Section 5.4): checks that `tok` matches the expected
 `challengeDigest` and `tokenKeyId` and passes `verifyToken`. -/
 @[expose] def redeemToken (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     (sk : ZMod q) (expectedChallengeDigest expectedTokenKeyId : List Byte)
@@ -953,11 +1020,11 @@ theorem verifyToken_eq_true_iff (H1 : List Byte → G) (H2 : List Byte → G →
 
 /-! ### Exact honest token completeness -/
 
-/-- **Exact honest completeness of RFC 9578 VOPRF Privacy Pass** (Section 5.1,
-locator not verified): for prime `q`, nonzero generator `g ≠ 0`, nonzero issuer secret key
-`sk ≠ 0`, valid `tokenInput` `ti` with `H1 ti ≠ 0`, any unit blinding scalar `r : (ZMod q)ˣ`,
-and any DLEQ proof nonce `proofNonce`, honestly blinding, issuing, and finalizing yields a
-`Token` that passes both `verifyToken` and `redeemToken`. -/
+/-- **Exact honest completeness of RFC 9578 VOPRF Privacy Pass** (RFC 9578 Sections 5.1–5.4):
+for prime `q`, nonzero generator `g ≠ 0`, nonzero issuer secret key `sk ≠ 0`, valid `tokenInput`
+`ti` with `H1 ti ≠ 0`, any unit blinding scalar `r : (ZMod q)ˣ`, and any DLEQ proof nonce
+`proofNonce`, honestly blinding, issuing, and finalizing yields a `Token` that passes both
+`verifyToken` and `redeemToken`. -/
 theorem verifyToken_finalize [Fact q.Prime] {g : G} (hg : g ≠ 0)
     (hashes : DLEQHashes q G) (H1 : List Byte → G) (H2 : List Byte → G → List Byte)
     {sk : ZMod q} (hsk : sk ≠ 0)
@@ -1003,12 +1070,17 @@ private example :
     let nonce := List.replicate 32 (0x11 : Byte)
     let cd := List.replicate 32 (0x22 : Byte)
     let kid := List.replicate 32 (0x33 : Byte)
-    let ch : TokenChallenge := ⟨tokenTypeVOPRF, [0x65, 0x78], [0xaa], [0x6f, 0x72]⟩
+    let ch0 : TokenChallenge := ⟨tokenTypeVOPRF, [0x65, 0x78], [], [0x6f, 0x72]⟩
+    let ch32 : TokenChallenge :=
+      ⟨tokenTypeVOPRF, [0x65, 0x78], List.replicate 32 (0xaa : Byte), [0x6f, 0x72]⟩
     let req : TokenRequest := ⟨tokenTypeVOPRF, 0x33, [0x04, 0x05, 0x06]⟩
     let resp : TokenResponse := ⟨[0x07, 0x08, 0x09], [0x0a, 0x0b, 0x0c, 0x0d]⟩
     let tok : Token := ⟨tokenTypeVOPRF, nonce, cd, kid, [0xee, 0xff]⟩
-    ((serializeTokenChallenge ch).bind parseTokenChallenge = some ch) ∧
-    ((serializeTokenChallenge ch).bind (fun bs => parseTokenChallenge (bs ++ [0x00])) = none) ∧
+    ((serializeTokenChallenge ch0).bind parseTokenChallenge = some ch0) ∧
+    ((serializeTokenChallenge ch32).bind parseTokenChallenge = some ch32) ∧
+    ((serializeTokenChallenge ch0).bind (fun bs => parseTokenChallenge (bs ++ [0x00])) = none) ∧
+    (serializeTokenChallenge ⟨tokenTypeVOPRF, [], [], [0x6f, 0x72]⟩ = none) ∧
+    (serializeTokenChallenge ⟨tokenTypeVOPRF, [0x65, 0x78], [0xaa], [0x6f, 0x72]⟩ = none) ∧
     ((serializeTokenRequest 3 req).bind (parseTokenRequest 3) = some req) ∧
     (serializeTokenRequest 4 req = none) ∧
     ((serializeTokenResponse 3 4 resp).bind (parseTokenResponse 3 4) = some resp) ∧
