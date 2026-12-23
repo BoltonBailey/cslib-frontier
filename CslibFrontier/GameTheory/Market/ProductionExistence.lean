@@ -10,9 +10,6 @@ module
 public import CslibFrontier.GameTheory.Market.GaleNikaidoDebreu
 public import CslibFrontier.GameTheory.Market.Production
 import CslibFrontier.GameTheory.Market.Existence
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Arrow–Debreu equilibrium existence for private-ownership production economies
@@ -84,12 +81,11 @@ open Finset Set Filter Topology
 namespace ProductionEconomy
 
 private lemma exists_abs_le_of_isBounded {G : Type*} [Finite G] {s : Set (G → ℝ)}
-    (hs : Bornology.IsBounded s) : ∃ M : ℝ, 0 ≤ M ∧ ∀ b ∈ s, ∀ g, |b g| ≤ M := by
-  let _ : Fintype G := Fintype.ofFinite G
+    (hs : Bornology.IsBounded s) : ∃ B : ℝ, 0 < B ∧ ∀ b ∈ s, ∀ g, |b g| < B := by
+  let _ := Fintype.ofFinite G
   obtain ⟨M, hM⟩ := hs.subset_closedBall (0 : G → ℝ)
-  exact ⟨max 0 M, le_max_left _ _, fun b hb g =>
-    (Real.norm_eq_abs (b g) ▸ (norm_le_pi_norm b g).trans
-      (by simpa [Metric.mem_closedBall, dist_zero_right] using hM hb)).trans (le_max_right _ _)⟩
+  exact ⟨max 0 M + 1, by positivity, fun b hb g => ((Real.norm_eq_abs (b g) ▸
+    norm_le_pi_norm b g).trans (by simpa using hM hb)).trans_lt (by linarith [le_max_right 0 M])⟩
 
 section Attainability
 
@@ -138,27 +134,27 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
   classical
   let _ : Fintype G := Fintype.ofFinite G
   by_contra h_unbdd
-  rw [Metric.isBounded_iff_subset_closedBall (0 : G → ℝ)] at h_unbdd
-  push Not at h_unbdd
-  have hseq : ∀ n : ℕ, ∃ (x : I → G → ℝ) (y : J → G → ℝ),
-      E.IsFeasibleAllocation x y ∧ (n : ℝ) + 1 < ‖y j₀‖ := fun n => by
-    obtain ⟨_, ⟨x, y, hfeas, rfl⟩, hr_far⟩ := Set.not_subset.mp (h_unbdd ((n : ℝ) + 1))
-    exact ⟨x, y, hfeas, by simpa only [Metric.mem_closedBall, dist_zero_right, not_le] using hr_far⟩
-  choose x y hfeas hnorm using hseq
+  simp only [Metric.isBounded_iff_subset_closedBall (0 : G → ℝ), not_exists, Set.not_subset,
+    mem_attainableProduction, Metric.mem_closedBall, dist_zero_right, not_le] at h_unbdd
+  have hseq (n : ℕ) : ∃ (x : I → G → ℝ) (y : J → G → ℝ),
+      (∀ i, x i ∈ E.consumptionSet i) ∧ (∀ j, y j ∈ E.productionSet j) ∧
+      (∀ g, ∑ i, x i g ≤ E.totalSupply y g) ∧ (n : ℝ) + 1 < ‖y j₀‖ := by
+    obtain ⟨_, ⟨x, y, ⟨hx, hy, hcl⟩, rfl⟩, hfar⟩ := h_unbdd ((n : ℝ) + 1)
+    exact ⟨x, y, hx, hy, hcl, hfar⟩
+  choose x y hx_mem hy_mem hclear hnorm using hseq
   choose lb hlb using hX_bddBelow
-  let μ : ℕ → ℝ := fun n => ‖y n‖
+  let μ (n : ℕ) : ℝ := ‖y n‖
   have hμ_gt (n : ℕ) : (n : ℝ) + 1 < μ n := (hnorm n).trans_le (norm_le_pi_norm (y n) j₀)
   have hμ_pos (n : ℕ) : 0 < μ n := lt_trans (by positivity) (hμ_gt n)
-  let w : ℕ → (J → G → ℝ) := fun n => (μ n)⁻¹ • y n
-  have hw_sphere (n : ℕ) : w n ∈ Metric.sphere (0 : J → G → ℝ) 1 := by
-    simp [w, μ, norm_smul, inv_mul_cancel₀ (hμ_pos n).ne']
+  let w (n : ℕ) : J → G → ℝ := (μ n)⁻¹ • y n
   obtain ⟨w₀, hw₀_sphere, φ, hφ, hw₀_lim⟩ :=
-    (isCompact_sphere (0 : J → G → ℝ) 1).isSeqCompact hw_sphere
+    (isCompact_sphere (0 : J → G → ℝ) 1).isSeqCompact (x := w) fun n => by
+      simp [w, μ, norm_smul, inv_mul_cancel₀ (hμ_pos n).ne']
   have hw₀_memY (j : J) : w₀ j ∈ E.productionSet j :=
     (hY_closed j).mem_of_tendsto ((continuous_apply j).continuousAt.tendsto.comp hw₀_lim) <|
       Eventually.of_forall fun k => by
         have h1 : 1 ≤ μ (φ k) := by linarith [hμ_gt (φ k), Nat.cast_nonneg (α := ℝ) (φ k)]
-        simpa [w] using hY_conv j ((hfeas (φ k)).2.1 j) (hY_zero j)
+        simpa [w] using hY_conv j (hy_mem (φ k) j) (hY_zero j)
           (inv_pos.mpr (hμ_pos _)).le (sub_nonneg.mpr (inv_le_one_of_one_le₀ h1)) (by ring)
   have h_totProd_zero : totalProduction w₀ = 0 :=
     hY_noFree _ ⟨w₀, hw₀_memY, rfl⟩ fun g => by
@@ -168,30 +164,27 @@ theorem isBounded_attainableProduction [Finite G] (E : ProductionEconomy I J G)
       rw [totalProduction_eq_sum]
       refine le_of_tendsto_of_tendsto
         ((tendsto_const_nhds (x := (∑ i : I, lb i g) - E.totalEndowment g)).div_atTop hμ_tend)
-        ((continuous_finsetSum univ fun j _ =>
+        ((continuous_finsetSum Finset.univ fun j _ =>
           (continuous_apply g).comp (continuous_apply j)).continuousAt.tendsto.comp hw₀_lim)
         (Eventually.of_forall fun k => ?_)
-      have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hlb i _ ((hfeas (φ k)).1 i) g
+      have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hlb i _ (hx_mem (φ k) i) g
       have hclear_g : ∑ i, x (φ k) i g ≤ E.totalEndowment g + ∑ j, y (φ k) j g :=
-        totalProduction_eq_sum (y (φ k)) g ▸ E.totalSupply_eq (y (φ k)) g ▸ (hfeas (φ k)).2.2 g
-      have hw_sum : ∑ j, w (φ k) j g = (∑ j, y (φ k) j g) / μ (φ k) := by
-        simp only [w, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum, div_eq_inv_mul]
-      exact (div_le_div_of_nonneg_right (by linarith) (hμ_pos _).le).trans_eq hw_sum.symm
+        totalProduction_eq_sum (y (φ k)) g ▸ E.totalSupply_eq (y (φ k)) g ▸ hclear (φ k) g
+      exact (div_le_div_of_nonneg_right (by linarith) (hμ_pos _).le).trans_eq
+        (by simp only [Function.comp_apply, w, Pi.smul_apply, smul_eq_mul, ← Finset.mul_sum,
+          div_eq_inv_mul])
   have hw₀_zero : w₀ = 0 := funext fun j' => hY_irrev (w₀ j')
     ⟨Pi.single j' (w₀ j'), fun j => (eq_or_ne j j').elim
-        (fun h => h ▸ by simpa only [Pi.single_eq_same] using hw₀_memY j)
-        (fun h => by simpa only [Pi.single_eq_of_ne h] using hY_zero j),
-      funext fun k => by
-        simp [totalProduction_eq_sum, Pi.single_apply, apply_ite (fun f : G → ℝ => f k)]⟩
+        (fun h => by simpa [h] using hw₀_memY j') (fun h => by simpa [h] using hY_zero j),
+      funext fun k => by simp [totalProduction_eq_sum, Pi.single_apply, ite_apply]⟩
     ⟨Function.update w₀ j' 0, fun j => (eq_or_ne j j').elim
-        (fun h => h ▸ by simpa only [Function.update_self] using hY_zero j)
-        (fun h => by simpa only [Function.update_of_ne h] using hw₀_memY j),
+        (fun h => by simpa [h] using hY_zero j') (fun h => by simpa [h] using hw₀_memY j),
       funext fun k => by
-        have h0 : ∑ j : J, w₀ j k = 0 := totalProduction_eq_sum w₀ k ▸ congr_fun h_totProd_zero k
-        rw [totalProduction_eq_sum]
-        rw [← add_sum_erase univ _ (mem_univ j')] at h0 ⊢
-        rw [Function.update_self, Pi.zero_apply, zero_add,
-          Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (mem_erase.1 hj).1]]
+        have h0 := congr_fun h_totProd_zero k
+        rw [totalProduction_eq_sum, ← Finset.add_sum_erase _ _ (Finset.mem_univ j')] at h0 ⊢
+        simp only [Function.update_self, Pi.zero_apply, zero_add] at h0 ⊢
+        rw [Finset.sum_congr rfl fun j hj =>
+          by rw [Function.update_of_ne (Finset.mem_erase.1 hj).1]]
         linarith [Pi.neg_apply (w₀ j') k]⟩
   simp [hw₀_zero] at hw₀_sphere
 
@@ -210,20 +203,17 @@ theorem isBounded_attainableConsumption [Finite G] (E : ProductionEconomy I J G)
   choose M _ hM using fun j => exists_abs_le_of_isBounded
     (E.isBounded_attainableProduction hY_closed hY_conv hY_zero hY_noFree hY_irrev hX_bddBelow j)
   choose lb hlb using hX_bddBelow
-  rw [← Bornology.forall_isBounded_image_eval_iff]
-  intro g
-  refine (isCompact_Icc (a := lb i₀ g)
-    (b := E.totalEndowment g + (∑ j : J, M j) - ∑ i ∈ univ.erase i₀, lb i g)).isBounded.subset ?_
+  refine Bornology.forall_isBounded_image_eval_iff.mp fun g => (isCompact_Icc (a := lb i₀ g)
+    (b := E.totalEndowment g + (∑ j : J, M j) -
+      ∑ i ∈ Finset.univ.erase i₀, lb i g)).isBounded.subset ?_
   rintro _ ⟨_, ⟨x, y, hfeas, rfl⟩, rfl⟩
-  refine ⟨hlb i₀ _ (hfeas.1 i₀) g, ?_⟩
-  have hsplit := Finset.add_sum_erase univ (fun i => x i g) (mem_univ i₀)
-  have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ univ.erase i₀) => hlb i _ (hfeas.1 i) g
-  have hprod_le : totalProduction y g ≤ ∑ j : J, M j :=
-    totalProduction_eq_sum y g ▸
-      Finset.sum_le_sum fun j _ => (le_abs_self _).trans (hM j _ ⟨x, y, hfeas, rfl⟩ g)
-  have hclear_g : ∑ i : I, x i g ≤ E.totalEndowment g + totalProduction y g :=
-    E.totalSupply_eq y g ▸ hfeas.2.2 g
-  linarith
+  have ⟨hx_mem, _, hclear⟩ := hfeas
+  refine ⟨hlb i₀ _ (hx_mem i₀) g, ?_⟩
+  have hsum_lb := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ.erase i₀) => hlb i _ (hx_mem i) g
+  have hprod_le : totalProduction y g ≤ ∑ j : J, M j := totalProduction_eq_sum y g ▸
+    Finset.sum_le_sum fun j _ => (le_abs_self _).trans (hM j _ ⟨x, y, hfeas, rfl⟩ g).le
+  linarith [Finset.add_sum_erase Finset.univ (fun i => x i g) (Finset.mem_univ i₀),
+    E.totalSupply_eq y g ▸ hclear g]
 
 end Attainability
 
@@ -244,11 +234,9 @@ private lemma quasiconcaveOn_of_continuousOn_of_convexPref {E : Type*} [Topologi
       this hy hx hb ha (add_comm a b ▸ hab) (le_of_not_ge hxy)
   refine ⟨hX_conv hx.1 hy.1 ha hb hab, ?_⟩
   rcases eq_or_lt_of_le ha with rfl | ha_pos
-  · obtain rfl : b = 1 := by linarith
-    simpa using hy.2
+  · simpa [show b = 1 by linarith] using hy.2
   rcases eq_or_lt_of_le hb with rfl | hb_pos
-  · obtain rfl : a = 1 := by linarith
-    simpa using hx.2
+  · simpa [show a = 1 by linarith] using hx.2
   obtain rfl : b = 1 - a := by linarith
   rcases lt_or_eq_of_le hxy with hgt | heq
   · exact le_trans hy.2 (hu_conv hx.1 hy.1 hgt ha_pos (sub_pos.mp hb_pos)).le
@@ -267,20 +255,16 @@ private lemma quasiconcaveOn_of_continuousOn_of_convexPref {E : Type*} [Topologi
     set p : ℝ := s + (1 - s) * a
     have hp_gt : a < p := by nlinarith
     have hp_pos : 0 < p := lt_trans ha_pos hp_gt
-    set t : ℝ := a / p
-    have hγs_eq : γ s = p • x + (1 - p) • y := by
-      dsimp [γ, z, p]
-      rw [smul_add, smul_smul, smul_smul, ← add_assoc, ← add_smul,
-        show (1 - s) * (1 - a) = 1 - (s + (1 - s) * a) by ring]
-    have hz_comb : (1 - t) • y + (1 - (1 - t)) • γ s = z := by
-      have htx : t * p = a := div_mul_cancel₀ a hp_pos.ne'
-      rw [sub_sub_cancel, hγs_eq, smul_add, smul_smul, smul_smul, ← add_assoc,
-        add_comm ((1 - t) • y), add_assoc, ← add_smul, htx,
-        show (1 - t) + t * (1 - p) = 1 - a by nlinarith]
-    have hlt_z : u (γ s) < u z := hz_comb ▸ hu_conv hy.1 (hγ_mem ⟨hs_pos.le, hs_lt.le⟩)
+    have hz_comb : (1 - a / p) • y + (1 - (1 - a / p)) • γ s = z := by
+      have hγs : γ s = p • x + (1 - p) • y := by
+        simp only [γ, z, p, smul_add, smul_smul, ← add_assoc, ← add_smul]
+        rw [show (1 - s) * (1 - a) = 1 - (s + (1 - s) * a) by ring]
+      rw [sub_sub_cancel, hγs, smul_add, smul_smul, smul_smul, ← add_assoc,
+        add_comm ((1 - a / p) • y), add_assoc, ← add_smul, div_mul_cancel₀ a hp_pos.ne',
+        show 1 - a / p + a / p * (1 - p) = 1 - a by nlinarith [div_mul_cancel₀ a hp_pos.ne']]
+    exact lt_irrefl _ ((hz_comb ▸ hu_conv hy.1 (hγ_mem ⟨hs_pos.le, hs_lt.le⟩)
       (heq ▸ huγs_lt) (sub_pos.mpr ((div_lt_one hp_pos).mpr hp_gt))
-      (sub_lt_self 1 (div_pos ha_pos hp_pos))
-    exact lt_irrefl _ (hlt_z.trans (hu_conv hx.1 hzX hzx hs_pos hs_lt))
+      (sub_lt_self 1 (div_pos ha_pos hp_pos))).trans (hu_conv hx.1 hzX hzx hs_pos hs_lt))
 
 /-- Under convexity of `X`, nonsaturation and strict improvement convex preferences imply
 `IsLocallyNonsatiatedOn X u` ([ArrowDebreu1954]; primary PDF unverified). -/
@@ -311,13 +295,12 @@ private lemma exists_convex_comb_mem_Icc_of_abs_lt {G : Type*} [Finite G]
     {B : ℝ} {v w : G → ℝ} (hv : ∀ g, |v g| < B) :
     ∃ t : ℝ, 0 < t ∧ t < 1 ∧ t • w + (1 - t) • v ∈ Icc (fun _ : G => -B) (fun _ : G => B) := by
   have hcont : Continuous fun t : ℝ => t • w + (1 - t) • v := by fun_prop
-  have h_ev : ∀ᶠ t in 𝓝[>] (0 : ℝ),
-      t ∈ Ioo (0 : ℝ) 1 ∧ ∀ g, |(t • w + (1 - t) • v) g| < B :=
-    Eventually.and (Ioo_mem_nhdsGT zero_lt_one) <| Filter.eventually_all.mpr fun g =>
-      nhdsWithin_le_nhds <| ((continuous_apply g).comp hcont).abs.continuousAt.tendsto
-        (isOpen_Iio.mem_nhds (by simpa using hv g))
-  obtain ⟨t, ⟨ht_pos, ht_lt⟩, hcomb⟩ := h_ev.exists
-  exact ⟨t, ht_pos, ht_lt, fun g => (abs_lt.mp (hcomb g)).1.le, fun g => (abs_lt.mp (hcomb g)).2.le⟩
+  obtain ⟨t, ⟨ht_pos, ht_lt⟩, hcomb⟩ := (Eventually.and (Ioo_mem_nhdsGT zero_lt_one) <|
+    Filter.eventually_all.mpr fun g => nhdsWithin_le_nhds <|
+      ((continuous_apply g).comp hcont).abs.continuousAt.tendsto
+        (isOpen_Iio.mem_nhds (by simpa using hv g))).exists
+  exact ⟨t, ht_pos, ht_lt, fun g => (neg_lt_of_abs_lt (hcomb g)).le,
+    fun g => (lt_of_abs_lt (hcomb g)).le⟩
 
 end PreferenceAndTruncationHelpers
 
@@ -348,11 +331,11 @@ private lemma mem_supplySet_of_mem_truncatedSupply {I J G : Type*} [Fintype I] [
     (hy_sup : yj ∈ argmaxSet
       (fun _ => E.productionSet j ∩ Icc (fun _ : G => -B) (fun _ : G => B)) expenditure p)
     (hy_lt : ∀ g, |yj g| < B) : yj ∈ E.supplySet p j := by
-  refine E.mem_supplySet.mpr ⟨hy_sup.1.1, fun y' hy' => ?_⟩
+  obtain ⟨⟨hy_Y, _⟩, hy_max⟩ := hy_sup
+  refine E.mem_supplySet.mpr ⟨hy_Y, fun y' hy' => ?_⟩
   by_contra! hlt
   obtain ⟨t, ht_pos, ht_lt, hcomb_C⟩ := exists_convex_comb_mem_Icc_of_abs_lt (w := y') hy_lt
-  have hle := hy_sup.2 _ ⟨hY_conv hy' hy_sup.1.1 ht_pos.le (sub_nonneg.mpr ht_lt.le) (by ring),
-    hcomb_C⟩
+  have hle := hy_max _ ⟨hY_conv hy' hy_Y ht_pos.le (sub_nonneg.mpr ht_lt.le) (by ring), hcomb_C⟩
   rw [expenditure_add, expenditure_smul_right, expenditure_smul_right] at hle
   nlinarith
 
@@ -370,12 +353,13 @@ private lemma mem_demandSet_of_mem_truncatedDemand {I J G : Type*} [Fintype I] [
       (E.consumptionSet i ∩ Icc (fun _ : G => -B) (fun _ : G => B)) m (E.utility i) p)
     (hm_eq : m p = E.income p y i) (hx_lt : ∀ g, |x g| < B) :
     x ∈ E.demandSet p y i := by
-  have hx_bud : E.IsBudgetFeasible p y i x := ⟨hx_dem.1.1.1, hm_eq ▸ hx_dem.1.2⟩
+  obtain ⟨⟨⟨hx_X, _⟩, hx_exp⟩, hx_max⟩ := hx_dem
+  have hx_bud : E.IsBudgetFeasible p y i x := ⟨hx_X, hm_eq ▸ hx_exp⟩
   refine E.mem_demandSet.mpr (Market.mem_demandSetOn.mpr ⟨hx_bud, fun x' hx' => ?_⟩)
   by_contra! hlt
   obtain ⟨t, ht_pos, ht_lt, hcomb_C⟩ := exists_convex_comb_mem_Icc_of_abs_lt (w := x') hx_lt
-  exact lt_irrefl _ ((hu_conv hx'.1 hx_bud.1 hlt ht_pos ht_lt).trans_le
-    (hx_dem.2 _ ⟨⟨hX_conv hx'.1 hx_bud.1 ht_pos.le (sub_nonneg.mpr ht_lt.le) (by ring), hcomb_C⟩,
+  exact lt_irrefl _ ((hu_conv hx'.1 hx_X hlt ht_pos ht_lt).trans_le
+    (hx_max _ ⟨⟨hX_conv hx'.1 hx_X ht_pos.le (sub_nonneg.mpr ht_lt.le) (by ring), hcomb_C⟩,
       hm_eq ▸ expenditure_convex_comb_le hx'.2 hx_bud.2 ht_pos.le
         (sub_nonneg.mpr ht_lt.le) (by ring)⟩))
 
@@ -392,7 +376,7 @@ private lemma expenditure_lt_of_forall_lt {G : Type*} [Fintype G] {x ω p : G �
   obtain ⟨g₀, hpg₀⟩ := exists_pos_of_mem_priceSimplex hp
   rw [← sub_pos, ← expenditure_sub, expenditure_eq_sum]
   exact Finset.sum_pos' (fun g _ => mul_nonneg (hp.1 g) (sub_nonneg.mpr (hlt g).le))
-    ⟨g₀, mem_univ g₀, mul_pos hpg₀ (sub_pos.mpr (hlt g₀))⟩
+    ⟨g₀, Finset.mem_univ g₀, mul_pos hpg₀ (sub_pos.mpr (hlt g₀))⟩
 
 private lemma truncatedExcessDemand_convex {I J G : Type*} [Fintype I] [Fintype J]
     (E : ProductionEconomy I J G) {DT : I → (G → ℝ) → Set (G → ℝ)}
@@ -448,88 +432,76 @@ theorem exists_isCompetitiveEquilibrium {I J G : Type*} [Fintype I] [Fintype J] 
     ∃ (x : I → G → ℝ) (y : J → G → ℝ) (p : G → ℝ),
       p ∈ priceSimplex G ∧ E.IsCompetitiveEquilibrium x y p := by
   choose x₀ hx₀_mem hx₀_lt using h_interior
-  have hfeas₀ : E.IsFeasibleAllocation x₀ (fun _ _ => 0) :=
-    ⟨hx₀_mem, hY_zero, fun g => by
-      simpa only [E.totalSupply_eq, E.totalEndowment_eq_sum, totalProduction_eq_sum,
-        sum_const_zero, add_zero] using sum_le_sum fun i _ => (hx₀_lt i g).le⟩
-  choose MX hMX_nn hMX using fun i => exists_abs_le_of_isBounded
-    (E.isBounded_attainableConsumption hY_closed hY_conv hY_zero hY_noFree hY_irrev hX_bddBelow i)
-  choose MY hMY_nn hMY using fun j => exists_abs_le_of_isBounded
-    (E.isBounded_attainableProduction hY_closed hY_conv hY_zero hY_noFree hY_irrev hX_bddBelow j)
-  let B : ℝ := 1 + (∑ i : I, MX i) + ∑ j : J, MY j
-  have hMX_sum : 0 ≤ ∑ i : I, MX i := sum_nonneg fun i _ => hMX_nn i
-  have hMY_sum : 0 ≤ ∑ j : J, MY j := sum_nonneg fun j _ => hMY_nn j
-  have hB_gtX i b (hb : b ∈ E.attainableConsumption i) g : |b g| < B := by
-    linarith [hMX i b hb g, single_le_sum (fun k _ => hMX_nn k) (mem_univ i)]
-  have hB_gtY j b (hb : b ∈ E.attainableProduction j) g : |b g| < B := by
-    linarith [hMY j b hb g, single_le_sum (fun k _ => hMY_nn k) (mem_univ j)]
-  let C : Set (G → ℝ) := Icc (fun _ : G => -B) (fun _ : G => B)
+  have hfeas₀ : E.IsFeasibleAllocation x₀ 0 := ⟨hx₀_mem, hY_zero, fun g => by
+    simpa [E.totalSupply_eq, E.totalEndowment_eq_sum, totalProduction_eq_sum] using
+      Finset.sum_le_sum fun i _ => (hx₀_lt i g).le⟩
+  obtain ⟨B, hB_pos, hB⟩ := exists_abs_le_of_isBounded
+    ((Bornology.isBounded_iUnion.mpr <| E.isBounded_attainableConsumption hY_closed hY_conv
+        hY_zero hY_noFree hY_irrev hX_bddBelow).union
+      (Bornology.isBounded_iUnion.mpr <| E.isBounded_attainableProduction hY_closed hY_conv
+        hY_zero hY_noFree hY_irrev hX_bddBelow))
+  let C : Set (G → ℝ) := Icc (fun _ => -B) (fun _ => B)
+  have hmemC {b : G → ℝ} (hb : ∀ g, |b g| < B) : b ∈ C :=
+    ⟨fun g => (neg_lt_of_abs_lt (hb g)).le, fun g => (lt_of_abs_lt (hb g)).le⟩
+  have hB_X i {b} (hb : b ∈ E.attainableConsumption i) := hB b (.inl (mem_iUnion.mpr ⟨i, hb⟩))
+  have hB_Y j {b} (hb : b ∈ E.attainableProduction j) := hB b (.inr (mem_iUnion.mpr ⟨j, hb⟩))
   let XT i := E.consumptionSet i ∩ C
   let YT j := E.productionSet j ∩ C
-  have hx₀_XT i : x₀ i ∈ XT i := ⟨hx₀_mem i,
-    fun g => (abs_lt.mp (hB_gtX i _ ⟨x₀, _, hfeas₀, rfl⟩ g)).1.le,
-    fun g => (abs_lt.mp (hB_gtX i _ ⟨x₀, _, hfeas₀, rfl⟩ g)).2.le⟩
+  have hx₀_XT i : x₀ i ∈ XT i := ⟨hx₀_mem i, hmemC (hB_X i ⟨x₀, 0, hfeas₀, rfl⟩)⟩
   have hXT_comp i : IsCompact (XT i) := isCompact_Icc.inter_left (hX_closed i)
   have hXT_conv i : Convex ℝ (XT i) := (hX_conv i).inter (convex_Icc _ _)
   have hYT_comp j : IsCompact (YT j) := isCompact_Icc.inter_left (hY_closed j)
-  have hYT_zero j : (0 : G → ℝ) ∈ YT j :=
-    ⟨hY_zero j, fun _ => show -B ≤ 0 by linarith, fun _ => show (0 : ℝ) ≤ B by linarith⟩
-  let ST j := argmaxSet (fun _ => YT j) expenditure
-  let piT j := maxValue (fun _ => YT j) expenditure
-  let mT i p := expenditure p (E.endowment i) + ∑ j : J, E.share i j * piT j p
+  have hYT_zero j : (0 : G → ℝ) ∈ YT j := ⟨hY_zero j, hmemC fun _ => by simpa⟩
+  let ST j := argmaxSet (fun _ : G → ℝ => YT j) expenditure
+  let mT i p := expenditure p (E.endowment i) +
+    ∑ j : J, E.share i j * maxValue (fun _ => YT j) expenditure p
   have hmT_cont i : ContinuousOn (mT i) (priceSimplex G) :=
-    (continuous_expenditure_left _).continuousOn.add (continuousOn_finsetSum univ fun j _ =>
-      continuousOn_const.mul (continuousOn_maxValue (fun _ _ => ⟨0, hYT_zero j⟩)
-        (fun _ _ => hYT_comp j) UpperHemicontinuousOn.const LowerHemicontinuousOn.const
-        continuous_expenditure.continuousOn))
+    (continuous_expenditure_left _).continuousOn.add <| continuousOn_finsetSum _ fun j _ =>
+      continuousOn_const.mul <| continuousOn_maxValue (fun _ _ => ⟨0, hYT_zero j⟩)
+        (fun _ _ => hYT_comp j) .const .const continuous_expenditure.continuousOn
+  have hexp j p : ContinuousOn (expenditure p) (YT j) :=
+    (continuous_expenditure_right p).continuousOn
   have hx₀_strict i p (hp : p ∈ priceSimplex G) : expenditure p (x₀ i) < mT i p :=
-    (expenditure_lt_of_forall_lt hp (hx₀_lt i)).trans_le (le_add_of_nonneg_right
-      (sum_nonneg fun j _ => mul_nonneg (E.share_nonneg i j) <| by
-        simpa [expenditure_zero_right] using le_maxValue_of_mem (Γ := fun _ => YT j)
-          (u := expenditure) (hYT_comp j)
-          (continuous_expenditure_right p).continuousOn (hYT_zero j)))
+    (expenditure_lt_of_forall_lt hp (hx₀_lt i)).trans_le <| le_add_of_nonneg_right <|
+      Finset.sum_nonneg fun j _ => mul_nonneg (E.share_nonneg i j) <| expenditure_zero_right p ▸
+        le_maxValue_of_mem (Γ := fun _ => YT j) (hYT_comp j) (hexp j p) (hYT_zero j)
   let DT i := truncatedDemand (XT i) (mT i) (E.utility i)
-  have hDT_comp i p : IsCompact (DT i p) :=
-    truncatedDemand_isCompact Set.inter_subset_left (hXT_comp i) (hu_cont i) (mT i) p
-  have hST_comp j p : IsCompact (ST j p) :=
-    argmaxSet_isCompact (hYT_comp j) (continuous_expenditure_right p).continuousOn
-  have hpi_eq {p} {y : J → G → ℝ} (hy : ∀ j, y j ∈ ST j p) (j : J) :
-      piT j p = expenditure p (y j) := (maxValue_eq_of_mem_argmaxSet (hy j)).symm
+  have hDT_comp i :=
+    truncatedDemand_isCompact Set.inter_subset_left (hXT_comp i) (hu_cont i) (mT i)
+  have hST_comp j p : IsCompact (ST j p) := argmaxSet_isCompact (hYT_comp j) (hexp j p)
+  have hmT_eq {p} {y : J → G → ℝ} (hy : ∀ j, y j ∈ ST j p) (i : I) : mT i p = E.income p y i := by
+    simp [mT, E.income_eq, fun j => (maxValue_eq_of_mem_argmaxSet (hy j)).symm]
   obtain ⟨p, hp_simplex, _, ⟨⟨x, y⟩, ⟨hx_dem, hy_sup⟩, rfl⟩, hclear⟩ :=
     exists_excessDemand_le_zero_of_upperHemicontinuousOn (Z := E.truncatedExcessDemand DT ST)
-      (fun p hp => by
-        choose x hx using fun i => truncatedDemand_nonempty Set.inter_subset_left (hXT_comp i)
-          (hu_cont i) ⟨x₀ i, hx₀_XT i, (hx₀_strict i p hp).le⟩
-        choose y hy using fun j => argmaxSet_nonempty (Γ := fun _ => YT j) (u := expenditure)
-          ⟨0, hYT_zero j⟩ (hYT_comp j) (continuous_expenditure_right p).continuousOn
-        exact ⟨_, ⟨x, y⟩, ⟨fun i _ => hx i, fun j _ => hy j⟩, rfl⟩)
-      (fun p _ => ((isCompact_univ_pi fun i => hDT_comp i p).prod
-        (isCompact_univ_pi fun j => hST_comp j p)).image E.continuous_productionExcessDemand)
-      (fun p _ => E.truncatedExcessDemand_convex (DT := DT) (ST := ST)
-        (fun i p => truncatedDemand_convex Set.inter_subset_left (hXT_conv i)
-          (quasiconcaveOn_of_continuousOn_of_convexPref (hX_conv i) (hu_cont i) (hu_conv i))
-          (mT i) p)
-        (fun j p => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _)) p) p)
-      (E.truncatedExcessDemand_uhc (DT := DT) (ST := ST) hDT_comp hST_comp
+      (fun p hp => ((univ_pi_nonempty_iff.mpr fun i =>
+          truncatedDemand_nonempty Set.inter_subset_left (hXT_comp i) (hu_cont i)
+            ⟨x₀ i, hx₀_XT i, (hx₀_strict i p hp).le⟩).prod
+        (univ_pi_nonempty_iff.mpr fun j => argmaxSet_nonempty (Γ := fun _ => YT j)
+          ⟨0, hYT_zero j⟩ (hYT_comp j) (hexp j p))).image _)
+      (fun p _ => ((isCompact_univ_pi (hDT_comp · p)).prod
+        (isCompact_univ_pi (hST_comp · p))).image E.continuous_productionExcessDemand)
+      (fun p _ => E.truncatedExcessDemand_convex
+        (fun i => truncatedDemand_convex Set.inter_subset_left (hXT_conv i)
+          (quasiconcaveOn_of_continuousOn_of_convexPref (hX_conv i) (hu_cont i) (hu_conv i)) (mT i))
+        (fun j => convex_argmaxSet_expenditure ((hY_conv j).inter (convex_Icc _ _))) p)
+      (E.truncatedExcessDemand_uhc hDT_comp hST_comp
         (fun i => truncatedDemand_upperHemicontinuousOn Set.inter_subset_left (hXT_comp i)
           (hXT_conv i) (hu_cont i) (hmT_cont i) (hx₀_XT i) (hx₀_strict i))
         (fun j => upperHemicontinuousOn_argmaxSet (fun _ _ => ⟨0, hYT_zero j⟩)
-          (fun _ _ => hYT_comp j) UpperHemicontinuousOn.const LowerHemicontinuousOn.const
-          continuous_expenditure.continuousOn))
+          (fun _ _ => hYT_comp j) .const .const continuous_expenditure.continuousOn))
       (fun p _ _ ⟨⟨x, y⟩, ⟨hx, hy⟩, hEq⟩ => hEq ▸ E.expenditure_excessDemand_le_zero fun i =>
-        ⟨(hx i trivial).1.1.1, by
-          simpa [mT, E.income_eq, hpi_eq fun j => hy j trivial] using (hx i trivial).1.2⟩)
+        (fun ⟨⟨⟨hX, _⟩, hexp⟩, _⟩ => ⟨hX, hmT_eq (hy · trivial) i ▸ hexp⟩) (hx i trivial))
   have hfeas : E.IsFeasibleAllocation x y :=
-    ⟨fun i => (hx_dem i trivial).1.1.1, fun j => (hy_sup j trivial).1.1,
-      fun g => sub_nonpos.mp (E.excessDemand_eq x y g ▸ hclear g)⟩
-  exact ⟨x, y, p, hp_simplex, IsCompetitiveEquilibrium.of_locallyNonsatiated
+    ⟨fun i => (fun ⟨⟨⟨h, _⟩, _⟩, _⟩ => h) (hx_dem i trivial),
+     fun j => (fun ⟨⟨h, _⟩, _⟩ => h) (hy_sup j trivial),
+     fun g => sub_nonpos.mp (E.excessDemand_eq x y g ▸ hclear g)⟩
+  exact ⟨x, y, p, hp_simplex, .of_locallyNonsatiated
     (fun i => isLocallyNonsatiatedOn_of_nonsatiated_of_convexPref (hX_conv i) (hu_nonsat i)
       (hu_conv i)) hp_simplex.1
-    (fun j => mem_supplySet_of_mem_truncatedSupply E (hY_conv j) (hy_sup j trivial)
-      (hB_gtY j _ ⟨x, y, hfeas, rfl⟩))
-    (fun i => mem_demandSet_of_mem_truncatedDemand E (hX_conv i) (hu_conv i) (hx_dem i trivial)
-      (by simp [mT, E.income_eq, hpi_eq fun j => hy_sup j trivial])
-      (hB_gtX i _ ⟨x, y, hfeas, rfl⟩)) hclear⟩
+    (fun j => E.mem_supplySet_of_mem_truncatedSupply (hY_conv j) (hy_sup j trivial)
+      (hB_Y j ⟨x, y, hfeas, rfl⟩))
+    (fun i => E.mem_demandSet_of_mem_truncatedDemand (hX_conv i) (hu_conv i) (hx_dem i trivial)
+      (hmT_eq (hy_sup · trivial) i) (hB_X i ⟨x, y, hfeas, rfl⟩)) hclear⟩
 
 end Existence
 
