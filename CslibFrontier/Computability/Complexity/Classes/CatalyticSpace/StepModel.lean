@@ -22,8 +22,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Catalytic logspace upper bounds (`CL ⊆ ZPP` and corollaries)
@@ -86,9 +84,7 @@ private theorem cleanTape_eq_none_of_gt {k : ℕ} {State : Type*}
       rw [step_workTapes_of_state hq]
       cases ((tm.tr q _ _).workTapes i.castSucc).1 with
       | none => exact ih
-      | some _ =>
-        have hpos := hwin t i
-        exact (Function.update_of_ne (by omega) ..).trans ih
+      | some _ => exact (Function.update_of_ne (by have := hwin t i; omega) ..).trans ih
 
 /-- Steps depend only on `(state, inputPos, workTapes, workTapePos)`, never on write-only
 `output`. -/
@@ -116,9 +112,9 @@ private theorem step_iterate_eq_of_halted {k : ℕ} {State : Type*} {w : List Bo
     tm.step^[t₂] cfg = tm.step^[t₁] cfg := by
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
   induction d with
-  | zero => simp
+  | zero => rfl
   | succ d ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply', ih (by omega), step_of_halt hh]
+    rw [← Nat.add_assoc, Function.iterate_succ_apply', ih (Nat.le_add_right _ _), step_of_halt hh]
 
 private abbrev CleanCode (k : ℕ) (State : Type) (n s c : ℕ) : Type :=
   Option State × Fin (n + 2) × (Fin k → Fin (2 * s + 1)) ×
@@ -151,114 +147,98 @@ private theorem catalytic_markov_fast_count {k : ℕ} {State : Type} [Fintype St
     2 ^ c ≤ 2 * (Finset.univ.filter fun τ : Fin c → Bool =>
       ∃ T < B, (tm.step^[T] (catalyticInit tm w (List.ofFn τ))).Halted).card := by
   classical
-  have hex (τ : Fin c → Bool) : ∃ T, (tm.step^[T] (catalyticInit tm w (List.ofFn τ))).Halted :=
-    let ⟨T, hT, _⟩ := hhalt τ; ⟨T, hT⟩
+  let run (τ : Fin c → Bool) (t : ℕ) := tm.step^[t] (catalyticInit tm w (List.ofFn τ))
+  have hex (τ : Fin c → Bool) : ∃ T, (run τ T).Halted := (hhalt τ).imp fun _ h => h.1
   let firstHalt (τ : Fin c → Bool) : ℕ := Nat.find (hex τ)
   have hfirst_spec (τ) := Nat.find_spec (hex τ)
-  have hfirst_rest (τ : Fin c → Bool) : (tm.step^[firstHalt τ]
-      (catalyticInit tm w (List.ofFn τ))).workTapes (Fin.last k) = catalyticTape (List.ofFn τ) := by
+  have hfirst_rest (τ : Fin c → Bool) :
+      (run τ (firstHalt τ)).workTapes (Fin.last k) = catalyticTape (List.ofFn τ) := by
     obtain ⟨T, hT, hrest⟩ := hhalt τ
-    rwa [← step_iterate_eq_of_halted tm (Nat.find_min' (hex τ) hT) (hfirst_spec τ)]
+    exact (congrArg (fun c => c.workTapes (Fin.last k))
+      (step_iterate_eq_of_halted tm (Nat.find_min' (hex τ) hT) (hfirst_spec τ))).symm.trans hrest
+  have hwinB {a : ℤ} {b : ℕ} (h : a.natAbs ≤ b) : -(b : ℤ) ≤ a ∧ (a + b).toNat < 2 * b + 1 := by
+    omega
+  have hcatB {a : ℤ} {b : ℕ} (h : a ≤ b) : (a + 1).toNat < b + 2 := by omega
   let encode : (Σ τ : Fin c → Bool, Fin (firstHalt τ + 1)) →
       CleanCode k State w.length s c × (Fin c → Bool) := fun ⟨τ, t⟩ =>
-    let cfg := tm.step^[t.val] (catalyticInit tm w (List.ofFn τ))
-    ((cfg.state, cfg.inputPos,
-      fun i : Fin k => ⟨(cfg.workTapePos i.castSucc + s).toNat, by
-        have : (cfg.workTapePos i.castSucc).natAbs ≤ s := hwin τ t.val i
-        omega⟩,
-      fun i j => cfg.workTapes i.castSucc ((j.val : ℤ) - s),
-      ⟨(cfg.workTapePos (Fin.last k) + 1).toNat, by
-        have : -1 ≤ cfg.workTapePos (Fin.last k) := (hcat τ t.val).1
-        have : cfg.workTapePos (Fin.last k) ≤ c := (hcat τ t.val).2.1
-        omega⟩),
-     fun j : Fin c => (cfg.workTapes (Fin.last k) (j.val : ℤ)).getD false)
+    (((run τ t).state, (run τ t).inputPos,
+      fun i : Fin k => ⟨((run τ t).workTapePos i.castSucc + s).toNat, (hwinB (hwin τ t i)).2⟩,
+      fun i j => (run τ t).workTapes i.castSucc ((j.val : ℤ) - s),
+      ⟨((run τ t).workTapePos (Fin.last k) + 1).toNat, hcatB (hcat τ t).2.1⟩),
+     fun j : Fin c => ((run τ t).workTapes (Fin.last k) (j.val : ℤ)).getD false)
   have hinj : Function.Injective encode := by
     rintro ⟨τ₁, t₁⟩ ⟨τ₂, t₂⟩ heq
     simp only [encode, Prod.mk.injEq] at heq
     obtain ⟨⟨hstate, hinPos, hcleanPos, hcleanTape, hcatPos⟩, hcatBits⟩ := heq
-    set c₁ := tm.step^[t₁.val] (catalyticInit tm w (List.ofFn τ₁))
-    set c₂ := tm.step^[t₂.val] (catalyticInit tm w (List.ofFn τ₂))
-    have hwp : c₁.workTapePos = c₂.workTapePos := funext fun idx => idx.lastCases (by
-      have h1 : -1 ≤ c₁.workTapePos (Fin.last k) := (hcat τ₁ t₁.val).1
-      have h2 : -1 ≤ c₂.workTapePos (Fin.last k) := (hcat τ₂ t₂.val).1
-      have hv : (c₁.workTapePos (Fin.last k) + 1).toNat = (c₂.workTapePos (Fin.last k) + 1).toNat :=
-        congrArg Fin.val hcatPos
-      omega) fun i => by
-      have h1 : (c₁.workTapePos i.castSucc).natAbs ≤ s := hwin τ₁ t₁.val i
-      have h2 : (c₂.workTapePos i.castSucc).natAbs ≤ s := hwin τ₂ t₂.val i
-      have hv : (c₁.workTapePos i.castSucc + s).toNat = (c₂.workTapePos i.castSucc + s).toNat :=
-        congrArg (fun f => (f i).val) hcleanPos
-      omega
-    have hwt : c₁.workTapes = c₂.workTapes := funext fun idx => funext fun z => idx.lastCases (by
-      have h1 := (hcat τ₁ t₁.val).2.2 z
-      have h2 := (hcat τ₂ t₂.val).2.2 z
-      by_cases hz : 0 ≤ z ∧ z < c
-      · simp only [hz, and_self, ↓reduceIte, Option.isSome_iff_exists] at h1 h2
-        obtain ⟨⟨b1, hb1⟩, ⟨b2, hb2⟩⟩ := And.intro h1 h2
-        have hb := congrFun hcatBits ⟨z.toNat, by omega⟩
-        simp only [c₁, c₂, Int.toNat_of_nonneg hz.1, hb1, hb2, Option.getD_some] at hb
-        rw [hb1, hb2, hb]
-      · simp only [hz, ↓reduceIte] at h1 h2
-        exact h1.trans h2.symm) fun i => by
-      by_cases hz : z.natAbs ≤ s
-      · simpa only [show (((z + s).toNat : ℕ) : ℤ) - s = z by omega] using
-          congrFun (congrFun hcleanTape i) ⟨(z + s).toNat, by omega⟩
-      · rw [cleanTape_eq_none_of_gt tm w _ s (hwin τ₁) t₁.val i z (by omega),
-          cleanTape_eq_none_of_gt tm w _ s (hwin τ₂) t₂.val i z (by omega)]
+    have htoNat {a b : ℤ} (ha : 0 ≤ a) (hb : 0 ≤ b) (h : a.toNat = b.toNat) : a = b := by omega
+    have hwp : (run τ₁ t₁).workTapePos = (run τ₂ t₂).workTapePos := funext fun idx =>
+      idx.lastCases
+        (add_right_cancel (htoNat (by linarith [(hcat τ₁ t₁).1])
+          (by linarith [(hcat τ₂ t₂).1]) (congrArg Fin.val hcatPos)))
+        fun i => add_right_cancel (htoNat (by linarith [(hwinB (hwin τ₁ t₁ i)).1])
+          (by linarith [(hwinB (hwin τ₂ t₂ i)).1]) (congrArg (fun f => (f i).val) hcleanPos))
+    have hwt : (run τ₁ t₁).workTapes = (run τ₂ t₂).workTapes := funext fun idx => funext fun z =>
+      idx.lastCases (by
+        have h1 := (hcat τ₁ t₁).2.2 z
+        have h2 := (hcat τ₂ t₂).2.2 z
+        by_cases hz : 0 ≤ z ∧ z < c
+        · simp only [hz, and_self, ↓reduceIte, Option.isSome_iff_exists] at h1 h2
+          obtain ⟨⟨b1, hb1⟩, ⟨b2, hb2⟩⟩ := And.intro h1 h2
+          have hb := congrFun hcatBits ⟨z.toNat, by omega⟩
+          simp only [run, Int.toNat_of_nonneg hz.1, hb1, hb2, Option.getD_some] at hb
+          rw [hb1, hb2, hb]
+        · simp only [hz, ↓reduceIte] at h1 h2
+          exact h1.trans h2.symm) fun i => by
+        by_cases hz : z.natAbs ≤ s
+        · simpa only [show (((z + s).toNat : ℕ) : ℤ) - s = z by omega] using
+            congrFun (congrFun hcleanTape i) ⟨(z + s).toNat, by omega⟩
+        · rw [cleanTape_eq_none_of_gt tm w _ s (hwin τ₁) t₁ i z (by omega),
+            cleanTape_eq_none_of_gt tm w _ s (hwin τ₂) t₂ i z (by omega)]
     have hle_rem {σ₁ σ₂ : Fin c → Bool} {u₁ : Fin (firstHalt σ₁ + 1)} {u₂ : Fin (firstHalt σ₂ + 1)}
-        (hcore : (tm.step^[firstHalt σ₁ - u₁.val]
-            (tm.step^[u₁.val] (catalyticInit tm w (List.ofFn σ₁)))).state =
-          (tm.step^[firstHalt σ₁ - u₁.val]
-            (tm.step^[u₂.val] (catalyticInit tm w (List.ofFn σ₂)))).state) :
-        firstHalt σ₂ ≤ u₂.val + (firstHalt σ₁ - u₁.val) :=
+        (hs : (tm.step^[firstHalt σ₁ - u₁] (run σ₁ u₁)).state =
+          (tm.step^[firstHalt σ₁ - u₁] (run σ₂ u₂)).state) :
+        firstHalt σ₂ ≤ u₂ + (firstHalt σ₁ - u₁) :=
       Nat.find_min' _ <| by
-        change (tm.step^[u₂.val + (firstHalt σ₁ - u₁.val)] _).state = none
-        rw [Nat.add_comm u₂.val _, Function.iterate_add_apply, ← hcore,
-          ← Function.iterate_add_apply, Nat.sub_add_cancel (Nat.lt_succ_iff.mp u₁.isLt)]
+        change (tm.step^[u₂ + (firstHalt σ₁ - u₁)] _).state = none
+        rw [Nat.add_comm u₂.val, Function.iterate_add_apply, ← hs, ← Function.iterate_add_apply,
+          Nat.sub_add_cancel (Nat.lt_succ_iff.mp u₁.isLt)]
         exact hfirst_spec σ₁
-    have hd1 := hle_rem (step_iterate_core_eq tm _ hstate hinPos hwt hwp).1
-    have hd2 := hle_rem (step_iterate_core_eq tm _ hstate.symm hinPos.symm hwt.symm hwp.symm).1
-    have ht1 := t₁.isLt
-    have ht2 := t₂.isLt
-    have hrem : firstHalt τ₁ - t₁.val = firstHalt τ₂ - t₂.val := by omega
+    have hrem : firstHalt τ₁ - t₁ = firstHalt τ₂ - t₂ := by
+      have := hle_rem (step_iterate_core_eq tm _ hstate hinPos hwt hwp).1
+      have := hle_rem (step_iterate_core_eq tm _ hstate.symm hinPos.symm hwt.symm hwp.symm).1
+      omega
     have hwt_end := congrFun
-      (step_iterate_core_eq tm (firstHalt τ₁ - t₁.val) hstate hinPos hwt hwp).2.2.1 (Fin.last k)
-    dsimp only [c₁, c₂] at hwt_end
+      (step_iterate_core_eq tm (firstHalt τ₁ - t₁) hstate hinPos hwt hwp).2.2.1 (Fin.last k)
+    dsimp only [run] at hwt_end
     rw [← Function.iterate_add_apply, ← Function.iterate_add_apply,
-      Nat.sub_add_cancel (Nat.lt_succ_iff.mp ht1), hrem,
-      Nat.sub_add_cancel (Nat.lt_succ_iff.mp ht2), hfirst_rest τ₁, hfirst_rest τ₂] at hwt_end
-    obtain rfl : τ₁ = τ₂ := List.ofFn_injective (catalyticTape_injective hwt_end)
+      Nat.sub_add_cancel (Nat.lt_succ_iff.mp t₁.isLt), hrem,
+      Nat.sub_add_cancel (Nat.lt_succ_iff.mp t₂.isLt), hfirst_rest τ₁, hfirst_rest τ₂] at hwt_end
+    obtain rfl := List.ofFn_injective (catalyticTape_injective hwt_end)
     exact Sigma.ext rfl (heq_of_eq (Fin.ext (by
-      dsimp only at *
-      omega)))
-  have hsum_le : ∑ τ : Fin c → Bool, (firstHalt τ + 1) ≤
-      cleanCard k (Fintype.card State) w.length s c * 2 ^ c := by
-    have hcard := Fintype.card_le_of_injective encode hinj
-    rw [Fintype.card_prod, card_cleanCode] at hcard
-    simpa only [Fintype.card_sigma, Fintype.card_fin, Fintype.card_fun,
-      Fintype.card_bool] using hcard
+      linarith [Nat.sub_add_cancel (Nat.lt_succ_iff.mp t₁.isLt),
+        Nat.sub_add_cancel (Nat.lt_succ_iff.mp t₂.isLt)])))
+  dsimp only
   set C := cleanCard k (Fintype.card State) w.length s c
-  set B := 2 * C
-  let slow := Finset.univ.filter fun τ : Fin c → Bool => B ≤ firstHalt τ
-  let fast := Finset.univ.filter fun τ : Fin c → Bool => firstHalt τ < B
-  have hslow_sum : slow.card * (B + 1) ≤ C * 2 ^ c :=
+  have hsum_le : ∑ τ : Fin c → Bool, (firstHalt τ + 1) ≤ C * 2 ^ c := by
+    simpa only [Fintype.card_sigma, Fintype.card_fin, card_cleanCode, Fintype.card_fun,
+      Fintype.card_bool] using (Fintype.card_le_of_injective encode hinj).trans_eq
+        (Fintype.card_prod _ _)
+  let slow := Finset.univ.filter fun τ : Fin c → Bool => 2 * C ≤ firstHalt τ
+  have hslow_sum : slow.card * (2 * C + 1) ≤ C * 2 ^ c :=
     ((Finset.card_nsmul_le_sum slow _ _ fun _ hτ =>
       Nat.succ_le_succ (mem_filter.mp hτ).2).trans
       (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)).trans hsum_le
-  have hC : 0 < C := by
-    dsimp only [C, cleanCard]
-    positivity
-  have hslow_le : 2 * slow.card ≤ 2 ^ c := by
-    dsimp only [B] at hslow_sum
-    exact Nat.le_of_mul_le_mul_left (by nlinarith) hC
-  have hpart : fast.card + slow.card = 2 ^ c := by
-    simpa [fast, slow, not_lt] using
-      Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin c → Bool)))
-        (fun τ => firstHalt τ < B)
-  have hle_card : fast.card ≤ (Finset.univ.filter fun τ : Fin c → Bool =>
-      ∃ T < B, (tm.step^[T] (catalyticInit tm w (List.ofFn τ))).Halted).card :=
+  have hslow_le : 2 * slow.card ≤ 2 ^ c :=
+    Nat.le_of_mul_le_mul_left (show C * (2 * slow.card) ≤ C * 2 ^ c by nlinarith)
+      (by dsimp only [C, cleanCard]; positivity)
+  have hpart : (univ.filter (firstHalt · < 2 * C)).card + slow.card = 2 ^ c := by
+    simpa [slow, not_lt] using
+      card_filter_add_card_filter_not (s := (univ : Finset (Fin c → Bool))) (firstHalt · < 2 * C)
+  have hle_card : (univ.filter (firstHalt · < 2 * C)).card ≤
+      (univ.filter fun τ : Fin c → Bool => ∃ T < 2 * C, (run τ T).Halted).card :=
     card_le_card fun τ hτ =>
       mem_filter.mpr ⟨mem_univ τ, firstHalt τ, (mem_filter.mp hτ).2, hfirst_spec τ⟩
+  dsimp only [run] at hle_card
   omega
 
 /-- Polynomial upper bound on `cleanCard` for log clean space and polynomial catalytic space. -/
@@ -442,36 +422,51 @@ private def preloadCfg {k : ℕ} {State : Type} (w τ : List Bool)
   workTapePos idx := if idx = Fin.last k then catP else 0
   output := []
 
-private theorem apply_catAction_preloadCfg {k : ℕ} {State : Type} {w τ : List Bool}
+private abbrev dirInt : SignType → ℤ
+  | .zero => 0
+  | .pos => 1
+  | .neg => -1
+
+private theorem moveInputPos_pos_val {n : ℕ} {p : Fin (n + 2)} (hp : p.val < n + 1) :
+    (moveInputPos p 1).val = p.val + 1 :=
+  congrArg Fin.val (moveInputPos_pos_of_ne_right p (Nat.ne_of_lt hp))
+
+private theorem preload_catStep {k : ℕ} {State : Type}
+    (tm : MultiTapeTM (k + 1) Bool State) {w τ : List Bool}
     {s s' : PreloadState State} {p p' : ℕ}
     {hp : p < (delimit w ++ τ).length + 2} {hp' : p' < (delimit w ++ τ).length + 2}
     {catT catT' : ℤ → Option Bool} {catP catP' : ℤ}
     {inDir catDir : SignType} {wr : Option (Option Bool)}
-    (hp_eq : (p' : ℤ) = (p : ℤ) + (inDir : ℤ))
+    (htr : (preloadSimTM tm).tr s
+      (preloadCfg (k := k) w τ s p hp catT catP).inputSymbol
+      (preloadCfg (k := k) w τ s p hp catT catP).workTapeSymbols =
+      catAction inDir wr catDir (some s'))
+    (hp_eq : (p' : ℤ) = (p : ℤ) + dirInt inDir)
     (hcatT : (match wr with | none => catT | some v => Function.update catT catP v) = catT')
-    (hcatP : catP + (catDir : ℤ) = catP') :
-    (catAction inDir wr catDir (some s')).apply (preloadCfg (k := k) w τ s p hp catT catP) =
+    (hcatP : catP + dirInt catDir = catP') :
+    (preloadSimTM tm).step (preloadCfg (k := k) w τ s p hp catT catP) =
       preloadCfg w τ s' p' hp' catT' catP' := by
+  rw [step_of_state rfl, htr]
   refine Cfg.ext rfl (Fin.ext ?_)
     (funext fun idx => idx.lastCases
       (by cases wr <;> simpa [Action.apply, catAction, preloadCfg] using hcatT)
       fun _ => by simp [Action.apply, catAction, preloadCfg, Fin.castSucc_ne_last])
     (funext fun idx => idx.lastCases
-      (by simpa [Action.apply, catAction, preloadCfg] using hcatP)
+      (by cases catDir <;> simpa [Action.apply, catAction, preloadCfg, dirInt] using hcatP)
       fun _ => by simp [Action.apply, catAction, preloadCfg, Fin.castSucc_ne_last])
     (by simp [Action.apply, catAction, preloadCfg])
   simp only [Action.apply, catAction, preloadCfg]
   cases inDir with
   | zero =>
     change (p' : ℤ) = p + 0 at hp_eq
-    simpa [moveInputPos_zero] using (show p = p' by omega)
+    simpa [moveInputPos_zero] using show p = p' by omega
   | one =>
     change (p' : ℤ) = p + 1 at hp_eq
-    simpa [show p + 1 = p' by omega] using
-      congrArg Fin.val (moveInputPos_pos_of_ne_right ⟨p, hp⟩ (by dsimp only; omega))
+    simpa [moveInputPos_pos_val (p := ⟨p, hp⟩) (by dsimp only; omega)] using
+      show p + 1 = p' by omega
   | neg_one =>
     change (p' : ℤ) = p + -1 at hp_eq
-    simp [show p - 1 = p' by omega]
+    simpa only [val_moveInputPos_neg] using show p - 1 = p' by omega
 
 private theorem simRel_stayAction {k : ℕ} {State : Type} {w τ : List Bool}
     {cfg : Cfg (k + 1) Bool State w}
@@ -499,20 +494,18 @@ private theorem simRel_stepRightCheck {k : ℕ} {State : Type} {w τ : List Bool
     (i : ℕ) (hi : i ≤ w.length) (hcp : cfg.inputPos.val = i + 1)
     (hsp : scfg.inputPos.val = 2 * i + 1) :
     SimRel cfg ((preloadSimTM tm).step scfg) := by
-  have hylen : (delimit w ++ τ).length = 2 * w.length + 1 + τ.length := by
-    rw [List.length_append, length_delimit]
   have hin : scfg.inputSymbol = (delimit w)[2 * i]? := by
-    rw [inputSymbolInner (2 * i) (by omega) (by omega), ← List.getElem?_eq_getElem (by omega),
+    rw [inputSymbolInner (2 * i) (by omega) (by enc_len), ← List.getElem?_eq_getElem (by enc_len),
       List.getElem?_append_left (by enc_len)]
   rw [step_of_state hsst, preloadSimTM, tr_ofTr, hin]
   rcases Nat.lt_or_eq_of_le hi with hlt | rfl
   · rw [getElem?_delimit_two_mul hlt]
-    refine simRel_stayAction hwt hwp hout hst
-      (by simp [simStateAt, hcp, Nat.succ_le_of_lt hlt]) ?_
-    have : (moveInputPos scfg.inputPos 1).val = scfg.inputPos.val + 1 :=
-      congrArg Fin.val (moveInputPos_pos_of_ne_right scfg.inputPos (by omega))
-    simp only [simPosAt, hcp, Nat.succ_le_of_lt hlt, ↓reduceIte]
-    omega
+    exact simRel_stayAction hwt hwp hout hst
+      (by simp [simStateAt, hcp, Nat.succ_le_of_lt hlt])
+      (by
+        rw [moveInputPos_pos_val (by enc_len)]
+        simp only [simPosAt, hcp, Nat.succ_le_of_lt hlt, ↓reduceIte]
+        omega)
   · rw [getElem?_delimit_two_mul_length]
     exact simRel_stayAction hwt hwp hout hst (by simp [simStateAt, hcp])
       (by simp [moveInputPos_zero, simPosAt, hcp, hsp])
@@ -526,20 +519,17 @@ private theorem preload_skipFrame {k : ℕ} {State : Type}
     Cfg.ext rfl rfl (funext fun _ => by simp [MultiTapeNTM.initCfg, Cfg.init, preloadCfg])
       (funext fun _ => by simp [MultiTapeNTM.initCfg, Cfg.init, preloadCfg]) rfl
   | i + 1, hi => by
-    have hylen : (delimit w ++ τ).length = 2 * w.length + 1 + τ.length := by
-      rw [List.length_append, length_delimit]
     conv_lhs => rw [show 2 * (i + 1) = (2 * i + 1) + 1 by omega]
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
       preload_skipFrame tm w τ i (by omega),
-      step_of_state (cfg := preloadCfg w τ .skipFrameEven (2 * i + 1) (by omega)
-        (fun _ => none) 0) rfl,
-      preloadSimTM, tr_ofTr, inputSymbolInner (2 * i) (Nat.add_comm _ 1) (by omega),
-      ← List.getElem?_eq_getElem (by omega), List.getElem?_append_left (by enc_len),
-      getElem?_delimit_two_mul (by omega),
-      apply_catAction_preloadCfg (p' := 2 * i + 2) (hp' := by omega)
-        (SignType.coe_one.symm ▸ by omega) rfl (add_zero _),
-      step_of_state rfl, tr_ofTr]
-    exact apply_catAction_preloadCfg (SignType.coe_one.symm ▸ by omega) rfl (add_zero _)
+      preload_catStep tm (s' := .skipFrameOdd) (p' := 2 * i + 2) (hp' := by enc_len) (by
+        rw [preloadSimTM, tr_ofTr, inputSymbolInner (2 * i) (Nat.add_comm _ 1) (by enc_len),
+          ← List.getElem?_eq_getElem (by enc_len), List.getElem?_append_left (by enc_len),
+          getElem?_delimit_two_mul (by omega)])
+        (by dsimp only [dirInt]; omega) rfl (add_zero _)]
+    exact preload_catStep tm (inDir := 1) (wr := none) (catDir := 0)
+      (by simp only [preloadSimTM, tr_ofTr, stayAction]) (by dsimp only [dirInt]; omega) rfl
+      (add_zero _)
 
 private theorem preload_copyCat {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
@@ -549,20 +539,17 @@ private theorem preload_copyCat {k : ℕ} {State : Type}
         preloadCfg w τ .copyCat (2 * w.length + 2 + j) (by enc_len) (catalyticTape (τ.take j)) j
   | 0, _ => by simp [catalyticTape_nil]
   | j + 1, hj => by
-    have hylen : (delimit w ++ τ).length = 2 * w.length + 1 + τ.length := by
-      rw [List.length_append, length_delimit]
-    rw [Function.iterate_succ_apply', preload_copyCat tm w τ j (by omega),
-      step_of_state rfl, preloadSimTM, tr_ofTr]
-    have hin : (preloadCfg (k := k) (State := State) w τ .copyCat (2 * w.length + 2 + j)
-        (by omega) (catalyticTape (τ.take j)) j).inputSymbol = some τ[j] := by
-      rw [inputSymbolInner (2 * w.length + 1 + j) (by
-        dsimp only [preloadCfg]
-        omega) (by omega), ← List.getElem?_eq_getElem (by omega),
-        List.getElem?_append_right (by enc_len), length_delimit, Nat.add_sub_cancel_left,
-        List.getElem?_eq_getElem (by omega)]
-    rw [hin]
-    exact apply_catAction_preloadCfg (SignType.coe_one.symm ▸ by omega)
-      (update_catalyticTape_take τ (by omega)) (by simp [Nat.cast_add])
+    rw [Function.iterate_succ_apply', preload_copyCat tm w τ j (by omega)]
+    exact preload_catStep tm (inDir := 1) (wr := some (some τ[j])) (catDir := 1) (by
+      have hin : (preloadCfg (k := k) (State := State) w τ .copyCat (2 * w.length + 2 + j)
+          (by enc_len) (catalyticTape (τ.take j)) j).inputSymbol = some τ[j] := by
+        rw [inputSymbolInner (2 * w.length + 1 + j) (by dsimp only [preloadCfg]; omega)
+          (by enc_len), ← List.getElem?_eq_getElem (by enc_len),
+          List.getElem?_append_right (by enc_len), length_delimit, Nat.add_sub_cancel_left,
+          List.getElem?_eq_getElem (by omega)]
+      rw [preloadSimTM, tr_ofTr, hin])
+      (by dsimp only [dirInt]; omega) (update_catalyticTape_take τ (by omega))
+      (by dsimp only [dirInt]; omega)
 
 private theorem preload_rewindCat {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
@@ -574,18 +561,17 @@ private theorem preload_rewindCat {k : ℕ} {State : Type}
           (catalyticTape τ) ((τ.length : ℤ) - 1 - d)
   | 0, _ => by simp
   | d + 1, hd => by
-    rw [Function.iterate_succ_apply', preload_rewindCat tm w τ d (by omega),
-      step_of_state rfl, preloadSimTM, tr_ofTr,
-      show (preloadCfg (k := k) (State := State) w τ .rewindCat ((delimit w ++ τ).length + 1)
+    rw [Function.iterate_succ_apply', preload_rewindCat tm w τ d (by omega)]
+    exact preload_catStep tm (inDir := 0) (wr := none) (catDir := -1) (by
+      have hws : (preloadCfg (k := k) (State := State) w τ .rewindCat ((delimit w ++ τ).length + 1)
           (Nat.lt_succ_self _) (catalyticTape τ) ((τ.length : ℤ) - 1 - d)).workTapeSymbols
-          (Fin.last k) = some τ[τ.length - 1 - d] by
+          (Fin.last k) = some τ[τ.length - 1 - d] := by
         simp only [Cfg.workTapeSymbols, preloadCfg, ↓reduceIte, catalyticTape,
           show 0 ≤ (τ.length : ℤ) - 1 - d by omega,
           show ((τ.length : ℤ) - 1 - d).toNat = τ.length - 1 - d by omega,
-          List.getElem?_eq_getElem (show τ.length - 1 - d < τ.length by omega)]]
-    refine apply_catAction_preloadCfg (by simp) rfl ?_
-    simp only [SignType.coe_neg, SignType.coe_one, Nat.cast_add, Nat.cast_one]
-    omega
+          List.getElem?_eq_getElem (show τ.length - 1 - d < τ.length by omega)]
+      rw [preloadSimTM, tr_ofTr, hws]) (by dsimp only [dirInt]; omega) rfl
+      (by dsimp only [dirInt]; omega)
 
 private theorem preload_rewindInput {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
@@ -595,61 +581,48 @@ private theorem preload_rewindInput {k : ℕ} {State : Type}
         preloadCfg w τ .rewindInput ((delimit w ++ τ).length - d) (by omega) (catalyticTape τ) 0
   | 0, _ => by simp
   | d + 1, hd => by
-    rw [Function.iterate_succ_apply', preload_rewindInput tm w τ d (by omega),
-      step_of_state rfl, preloadSimTM, tr_ofTr,
-      inputSymbolInner ((delimit w ++ τ).length - d - 1) (by
-        dsimp only [preloadCfg]
-        omega) (by omega)]
-    refine apply_catAction_preloadCfg ?_ rfl (add_zero _)
-    simp only [SignType.coe_neg, SignType.coe_one]
-    omega
+    rw [Function.iterate_succ_apply', preload_rewindInput tm w τ d (by omega)]
+    exact preload_catStep tm (inDir := -1) (wr := none) (catDir := 0) (by
+      rw [preloadSimTM, tr_ofTr, inputSymbolInner ((delimit w ++ τ).length - d - 1)
+        (by dsimp only [preloadCfg]; omega) (by omega)])
+      (by dsimp only [dirInt]; omega) rfl (add_zero _)
 
 private theorem preload_reaches_init {k : ℕ} {State : Type}
     (tm : MultiTapeTM (k + 1) Bool State) (w τ : List Bool) :
     SimRel (catalyticInit tm w τ)
       ((preloadSimTM tm).step^[4 * w.length + 3 * τ.length + 6]
         ((preloadSimTM tm).initCfg (delimit w ++ τ))) := by
-  have hylen : (delimit w ++ τ).length = 2 * w.length + 1 + τ.length := by
-    rw [List.length_append, length_delimit]
-  let pc := preloadCfg (k := k) (State := State) w τ
-  have hs1 : (preloadSimTM tm).step
-      (pc .skipFrameEven (2 * w.length + 1) (by omega) (fun _ => none) 0) =
-      pc .copyCat (2 * w.length + 2) (by omega) (fun _ => none) 0 := by
-    rw [step_of_state rfl, preloadSimTM, tr_ofTr,
-      inputSymbolInner (2 * w.length) (Nat.add_comm _ 1) (by omega),
-      ← List.getElem?_eq_getElem (by omega), List.getElem?_append_left (by enc_len),
-      getElem?_delimit_two_mul_length]
-    exact apply_catAction_preloadCfg (SignType.coe_one.symm ▸ by omega) rfl (add_zero _)
-  have hs2 : (preloadSimTM tm).step (pc .copyCat (2 * w.length + 2 + τ.length) (by omega)
-      (catalyticTape (τ.take τ.length)) τ.length) =
-      pc .rewindCat ((delimit w ++ τ).length + 1) (by omega)
-        (catalyticTape τ) ((τ.length : ℤ) - 1) := by
-    rw [step_of_state rfl, preloadSimTM, tr_ofTr, inputSymbol_eq_none_of_boundary (Or.inr (by
-      dsimp only [pc, preloadCfg]
-      omega))]
-    exact apply_catAction_preloadCfg (SignType.coe_zero.symm ▸ by omega) (by simp)
-      (by simp [sub_eq_add_neg])
-  have hs3 : (preloadSimTM tm).step (pc .rewindCat ((delimit w ++ τ).length + 1) (by omega)
-      (catalyticTape τ) ((τ.length : ℤ) - 1 - τ.length)) =
-      pc .rewindInput (delimit w ++ τ).length (by omega) (catalyticTape τ) 0 := by
-    rw [step_of_state rfl, preloadSimTM, tr_ofTr,
-      show (pc .rewindCat _ _ _ _).workTapeSymbols (Fin.last k) = none by
-        simp [pc, Cfg.workTapeSymbols, preloadCfg, catalyticTape]]
-    exact apply_catAction_preloadCfg (by simp [SignType.coe_neg]) rfl (by simp)
-  have hs4 : (preloadSimTM tm).step (pc .rewindInput
-      ((delimit w ++ τ).length - (delimit w ++ τ).length) (by omega) (catalyticTape τ) 0) =
-      pc (.stepRightCheck tm.q₀) 1 (by omega) (catalyticTape τ) 0 := by
-    rw [step_of_state rfl, preloadSimTM, tr_ofTr,
-      inputSymbol_eq_none_of_boundary (Or.inl (Nat.sub_self _))]
-    exact apply_catAction_preloadCfg (SignType.coe_one.symm ▸ by omega) rfl (add_zero _)
-  dsimp only [pc] at hs1 hs2 hs3 hs4
   rw [show 4 * w.length + 3 * τ.length + 6 =
       1 + (1 + ((delimit w ++ τ).length + (1 + (τ.length + (1 + (τ.length + (1 + 2 * w.length)))))))
-      by omega]
-  simp only [Function.iterate_add_apply, Function.iterate_one,
-    preload_skipFrame tm w τ w.length le_rfl, hs1, preload_copyCat tm w τ τ.length le_rfl, hs2,
-    preload_rewindCat tm w τ τ.length le_rfl, hs3,
-    preload_rewindInput tm w τ (delimit w ++ τ).length le_rfl, hs4]
+      by enc_len]
+  simp only [Function.iterate_add_apply, Function.iterate_one]
+  rw [preload_skipFrame tm w τ w.length le_rfl,
+    preload_catStep tm (s' := .copyCat) (p' := 2 * w.length + 2) (hp' := by enc_len)
+      (catT' := fun _ => none) (catP' := 0) (by
+        rw [preloadSimTM, tr_ofTr, inputSymbolInner (2 * w.length) (Nat.add_comm _ 1) (by enc_len),
+          ← List.getElem?_eq_getElem (by enc_len), List.getElem?_append_left (by enc_len),
+          getElem?_delimit_two_mul_length]) (by dsimp only [dirInt]; omega) rfl (add_zero _),
+    preload_copyCat tm w τ τ.length le_rfl,
+    preload_catStep tm (s' := .rewindCat) (p' := (delimit w ++ τ).length + 1)
+      (hp' := Nat.lt_succ_self _) (catT' := catalyticTape τ) (catP' := (τ.length : ℤ) - 1) (by
+        rw [preloadSimTM, tr_ofTr, inputSymbol_eq_none_of_boundary
+          (Or.inr (by dsimp only [preloadCfg]; enc_len))]) (by enc_len [dirInt])
+      (by simp only [List.take_length]) (by dsimp only [dirInt]; omega),
+    preload_rewindCat tm w τ τ.length le_rfl,
+    preload_catStep tm (s' := .rewindInput) (p' := (delimit w ++ τ).length) (hp' := by omega)
+      (catT' := catalyticTape τ) (catP' := 0) (inDir := -1) (wr := none) (catDir := 1) (by
+        have hws : (preloadCfg (k := k) (State := State) w τ .rewindCat
+            ((delimit w ++ τ).length + 1) (Nat.lt_succ_self _) (catalyticTape τ)
+            ((τ.length : ℤ) - 1 - τ.length)).workTapeSymbols (Fin.last k) = none := by
+          simp only [Cfg.workTapeSymbols, preloadCfg, ↓reduceIte, catalyticTape,
+            show ¬ (0 ≤ (τ.length : ℤ) - 1 - τ.length) by omega]
+        rw [preloadSimTM, tr_ofTr, hws])
+      (by dsimp only [dirInt]; omega) rfl (by dsimp only [dirInt]; omega),
+    preload_rewindInput tm w τ (delimit w ++ τ).length le_rfl,
+    preload_catStep tm (s' := .stepRightCheck tm.q₀) (p' := 1) (hp' := by enc_len)
+      (catT' := catalyticTape τ) (catP' := 0) (by
+        rw [preloadSimTM, tr_ofTr, inputSymbol_eq_none_of_boundary (Or.inl (Nat.sub_self _))])
+      (by dsimp only [dirInt]; omega) rfl (add_zero _)]
   exact simRel_stepRightCheck tm tm.q₀ (catalyticInit tm w τ) _ rfl
     (funext fun _ => by simp [preloadCfg, catalyticInit]) rfl rfl rfl 0 (Nat.zero_le _) rfl rfl
 
@@ -659,133 +632,100 @@ private theorem simRel_step {k : ℕ} {State : Type} {w τ : List Bool}
     {scfg : Cfg (k + 1) Bool (PreloadState State) (delimit w ++ τ)}
     (hrel : SimRel cfg scfg) :
     ∃ d ≤ 2, SimRel (tm.step cfg) ((preloadSimTM tm).step^[d] scfg) := by
-  have hylen : (delimit w ++ τ).length = 2 * w.length + 1 + τ.length := by
-    rw [List.length_append, length_delimit]
-  obtain ⟨hwt, hwp, hout, hst_rel, hin_rel⟩ := hrel
   cases hq : cfg.state with
-  | none =>
-    exact ⟨0, by decide, (step_of_halt hq).symm ▸
-      ⟨hwt, hwp, hout, by simpa [hq] using hst_rel, fun _ h => by simp [hq] at h⟩⟩
+  | none => exact ⟨0, Nat.zero_le _, (step_of_halt hq).symm ▸ hrel⟩
   | some q =>
-    have hsp : scfg.inputPos.val = simPosAt w.length cfg.inputPos := hin_rel q hq
-    have hsst : scfg.state = some (simStateAt w.length cfg.inputPos q) := by
-      simpa only [hq, Option.map_some] using hst_rel
+    obtain ⟨hwt, hwp, hout, hst_rel, hin_rel⟩ := hrel
     have hws : scfg.workTapeSymbols = cfg.workTapeSymbols :=
-      funext fun i => by simp [Cfg.workTapeSymbols, hwt, hwp]
+      funext fun _ => by simp [Cfg.workTapeSymbols, hwt, hwp]
     set act := tm.tr q cfg.inputSymbol cfg.workTapeSymbols with hact_def
     have hcfg_step : tm.step cfg = act.apply cfg := step_of_state hq
+    have hcfg_st : (tm.step cfg).state = act.state := congrArg Cfg.state hcfg_step
+    have hcfg_ip : (tm.step cfg).inputPos = moveInputPos cfg.inputPos act.inputTape :=
+      congrArg Cfg.inputPos hcfg_step
     let lift (d : SignType) (s' : Option (PreloadState State)) :=
       ({ act with inputTape := d, state := s' } : Action _ _ _).apply scfg
-    have hwt' (d s') : (lift d s').workTapes = (tm.step cfg).workTapes := by
-      simp [lift, hcfg_step, Action.apply_workTapes, hwt, hwp]
-    have hwp' (d s') : (lift d s').workTapePos = (tm.step cfg).workTapePos := by
-      simp [lift, hcfg_step, Action.apply_workTapePos, hwp]
-    have hout' (d s') : (lift d s').output = (tm.step cfg).output := by
-      simp [lift, hcfg_step, Action.apply_output, hout]
-    have hmv_neg {n : ℕ} (p : Fin (n + 2)) : (moveInputPos p (-1)).val = p.val - 1 :=
-      (eq_or_ne p.val 0).elim
-        (fun h0 => by simp [show p = 0 from Fin.ext h0, moveInputPos_leftBoundary])
-        fun hne => congrArg Fin.val
-          (moveInputPos_neg_of_ne_left p (mt (congrArg Fin.val) (by simpa using hne)))
-    have h1step {d : SignType} {s' : Option (PreloadState State)}
-        (hst : (preloadSimTM tm).step scfg = lift d s')
+    have hlift (d s') : (lift d s').workTapes = (tm.step cfg).workTapes ∧
+        (lift d s').workTapePos = (tm.step cfg).workTapePos ∧
+        (lift d s').output = (tm.step cfg).output := by
+      simp only [lift, hcfg_step, Action.apply_workTapes, Action.apply_workTapePos,
+        Action.apply_output, hwt, hwp, hout, and_self]
+    have h1 {d s'} (hst : (preloadSimTM tm).step scfg = lift d s')
         (hs' : s' = (tm.step cfg).state.map (simStateAt w.length (tm.step cfg).inputPos))
         (hp' : ∀ q', (tm.step cfg).state = some q' →
           (moveInputPos scfg.inputPos d).val = simPosAt w.length (tm.step cfg).inputPos) :
         ∃ n ≤ 2, SimRel (tm.step cfg) ((preloadSimTM tm).step^[n] scfg) :=
-      ⟨1, by decide, by
-        rw [Function.iterate_one, hst]
-        exact ⟨hwt' .., hwp' .., hout' .., by simp [lift, Action.apply, hs'],
-          fun q' hq' => by simpa [lift, Action.apply] using hp' q' hq'⟩⟩
+      ⟨1, by decide, (congrFun (Function.iterate_one _) scfg).trans hst ▸
+        ⟨(hlift _ _).1, (hlift _ _).2.1, (hlift _ _).2.2, hs', hp'⟩⟩
+    have hstay {q'} (hn : act.state = some q')
+        (hst : (preloadSimTM tm).step scfg = lift 0 (some (simStateAt w.length cfg.inputPos q')))
+        (hmv : moveInputPos cfg.inputPos act.inputTape = cfg.inputPos) :=
+      h1 hst (by simp only [hcfg_st, hn, Option.map_some, hcfg_ip, hmv])
+        fun _ _ => by rw [hcfg_ip, hmv, moveInputPos_zero, hin_rel q hq]
+    have hnone (hn : act.state = none) (hst : (preloadSimTM tm).step scfg = lift 0 none) :=
+      h1 hst (by simp only [hcfg_st, hn, Option.map_none])
+        fun _ h => by simp only [hcfg_st, hn, reduceCtorEq] at h
     by_cases hle : cfg.inputPos.val ≤ w.length
-    · have hsp_eq : scfg.inputPos.val = 2 * cfg.inputPos.val := by simpa [simPosAt, hle] using hsp
+    · have hsp_eq : scfg.inputPos.val = 2 * cfg.inputPos.val := by
+        simpa only [simPosAt, hle, ↓reduceIte] using hin_rel q hq
       have hin : scfg.inputSymbol = cfg.inputSymbol := by
         rcases eq_or_ne cfg.inputPos.val 0 with h0 | hne
         · rw [inputSymbol_eq_none_of_boundary (Or.inl (by omega)),
             inputSymbol_eq_none_of_boundary (Or.inl h0)]
         · rw [inputSymbolInner (cfg := cfg) (cfg.inputPos.val - 1) (by omega) (by omega),
-            inputSymbolInner (cfg := scfg) (2 * (cfg.inputPos.val - 1) + 1) (by omega) (by omega),
-            ← List.getElem?_eq_getElem (by omega), List.getElem?_append_left (by enc_len),
+            inputSymbolInner (cfg := scfg) (2 * (cfg.inputPos.val - 1) + 1) (by omega) (by enc_len),
+            ← List.getElem?_eq_getElem (by enc_len), List.getElem?_append_left (by enc_len),
             getElem?_delimit_two_mul_add_one (by omega), List.getElem?_eq_getElem (by omega)]
-      have hst_eq := step_of_state (tm := preloadSimTM tm) (by simpa [simStateAt, hle] using hsst)
-      conv at hst_eq =>
-        rhs
-        simp only [preloadSimTM, tr_ofTr, hin, hws, ← hact_def]
-      cases hnext : act.state with
-      | none =>
-        exact h1step (by simpa [lift, hnext] using hst_eq)
-          (by simp [hcfg_step, Action.apply, hnext])
-          fun _ h => by simp [hcfg_step, Action.apply, hnext] at h
+      have htr := step_of_state (tm := preloadSimTM tm)
+        (by simpa only [hq, Option.map_some, simStateAt, hle, ↓reduceIte] using hst_rel)
+      conv_rhs at htr => simp only [preloadSimTM, tr_ofTr, hin, hws, ← hact_def]
+      cases hn : act.state with
+      | none => exact hnone hn (by simpa only [lift, hn] using htr)
       | some q' =>
         cases hdir : act.inputTape with
         | zero =>
-          exact h1step (by simpa [lift, hnext, hdir] using hst_eq)
-            (by simp [hcfg_step, Action.apply, hnext, hdir, moveInputPos_zero, simStateAt, hle])
-            fun _ _ => by
-              simp [hcfg_step, Action.apply, hdir, moveInputPos_zero, simPosAt, hle, hsp_eq]
+          exact hstay hn (by simpa only [lift, hn, hdir, simStateAt, hle, ↓reduceIte] using htr)
+            (hdir ▸ moveInputPos_zero _)
         | one =>
           refine ⟨2, le_rfl, ?_⟩
-          rw [Function.iterate_succ_apply', Function.iterate_one, hst_eq]
-          simp only [hnext, hdir]
-          refine simRel_stepRightCheck tm q' (tm.step cfg) _ (hwt' ..) (hwp' ..) (hout' ..)
-            (hcfg_step.symm ▸ hnext) rfl cfg.inputPos.val hle ?_ ?_
-          · rw [hcfg_step, Action.apply_inputPos, hdir]
-            exact congrArg Fin.val (moveInputPos_pos_of_ne_right cfg.inputPos (by omega))
-          · have : (moveInputPos scfg.inputPos 1).val = scfg.inputPos.val + 1 :=
-              congrArg Fin.val (moveInputPos_pos_of_ne_right scfg.inputPos (by omega))
-            simp only [Action.apply_inputPos]
-            omega
+          rw [Function.iterate_succ_apply', Function.iterate_one,
+            show (preloadSimTM tm).step scfg = lift 1 _ by simpa only [lift, hn, hdir] using htr]
+          exact simRel_stepRightCheck tm q' (tm.step cfg) (lift 1 (some (.stepRightCheck q')))
+            (hlift _ _).1 (hlift _ _).2.1 (hlift _ _).2.2 (hcfg_st.trans hn) rfl cfg.inputPos.val
+            hle (by rw [hcfg_ip, hdir, moveInputPos_pos_val (by omega)])
+            (by rw [Action.apply_inputPos, moveInputPos_pos_val (by enc_len), hsp_eq])
         | neg_one =>
           refine ⟨2, le_rfl, ?_⟩
-          rw [Function.iterate_succ_apply', Function.iterate_one, hst_eq]
-          simp only [hnext, hdir]
-          rw [step_of_state (tm := preloadSimTM tm) rfl]
-          simp only [preloadSimTM, tr_ofTr]
-          have hcp : (tm.step cfg).inputPos.val = cfg.inputPos.val - 1 := by
-            rw [hcfg_step, Action.apply_inputPos, hdir]
-            exact hmv_neg cfg.inputPos
-          refine simRel_stayAction (hwt' ..) (hwp' ..) (hout' ..)
-            ((congrArg Cfg.state hcfg_step).trans hnext)
-            (by simp [simStateAt, hcp, show cfg.inputPos.val - 1 ≤ w.length by omega]) ?_
-          have h1 := hmv_neg scfg.inputPos
-          have h2 := hmv_neg (moveInputPos scfg.inputPos (-1))
-          simp only [Action.apply_inputPos, simPosAt, hcp,
-            show cfg.inputPos.val - 1 ≤ w.length by omega, ↓reduceIte]
-          omega
-    · have hpr : cfg.inputPos.val = w.length + 1 :=
-        Nat.le_antisymm (Nat.le_of_lt_succ cfg.inputPos.isLt) (Nat.not_le.mp hle)
-      have hsp_eq : scfg.inputPos.val = 2 * w.length + 1 := by simpa [simPosAt, hle] using hsp
-      have hst_eq := step_of_state (tm := preloadSimTM tm) (by simpa [simStateAt, hle] using hsst)
-      conv at hst_eq =>
-        rhs
-        simp only [preloadSimTM, tr_ofTr, ← inputSymbol_eq_none_of_boundary (Or.inr hpr), hws,
-          ← hact_def]
-      cases hnext : act.state with
-      | none =>
-        exact h1step (by simpa [lift, hnext] using hst_eq)
-          (by simp [hcfg_step, Action.apply, hnext])
-          fun _ h => by simp [hcfg_step, Action.apply, hnext] at h
+          rw [Function.iterate_succ_apply', Function.iterate_one,
+            show (preloadSimTM tm).step scfg = lift (-1) _ by simpa only [lift, hn, hdir] using htr,
+            step_of_state (tm := preloadSimTM tm) rfl, preloadSimTM, tr_ofTr]
+          exact simRel_stayAction (hlift (-1) (some (.stepLeft2 q'))).1 (hlift _ _).2.1
+            (hlift _ _).2.2 (hcfg_st.trans hn)
+            (by simp only [simStateAt, hcfg_ip, hdir, val_moveInputPos_neg,
+              show cfg.inputPos.val - 1 ≤ w.length by omega, ↓reduceIte])
+            (by simp only [lift, Action.apply_inputPos, val_moveInputPos_neg, simPosAt, hcfg_ip,
+              hdir, show cfg.inputPos.val - 1 ≤ w.length by omega, ↓reduceIte]; omega)
+    · have hpr : cfg.inputPos.val = w.length + 1 := by omega
+      have htr := step_of_state (tm := preloadSimTM tm)
+        (by simpa only [hq, Option.map_some, simStateAt, hle, ↓reduceIte] using hst_rel)
+      conv_rhs at htr => simp only [preloadSimTM, tr_ofTr,
+        ← inputSymbol_eq_none_of_boundary (Or.inr hpr), hws, ← hact_def]
+      cases hn : act.state with
+      | none => exact hnone hn (by simpa only [lift, hn] using htr)
       | some q' =>
         cases hdir : act.inputTape with
         | neg_one =>
-          have hcp : (tm.step cfg).inputPos.val = w.length := by
-            rw [hcfg_step, Action.apply_inputPos, hdir]
-            exact (hmv_neg cfg.inputPos).trans (by omega)
-          exact h1step (by simpa [lift, hnext, hdir] using hst_eq)
-            (by simp [show (tm.step cfg).state = some q' from hcfg_step.symm ▸ hnext,
-              simStateAt, hcp])
-            fun _ _ => by simp [hmv_neg scfg.inputPos, hsp_eq, simPosAt, hcp]
-        | zero | one =>
-          have hpr' : cfg.inputPos = ⟨w.length + 1, Nat.lt_succ_self _⟩ := Fin.ext hpr
-          have hmv : moveInputPos cfg.inputPos act.inputTape = cfg.inputPos := by
-            rw [hdir]
-            first
-            | exact moveInputPos_zero _
-            | exact hpr'.symm ▸ moveInputPos_rightBoundary
-          exact h1step (by simpa [lift, hnext, hdir] using hst_eq)
-            (by simp [hcfg_step, Action.apply, hnext, hmv, simStateAt, hle])
-            fun _ _ => by
-              simp [hcfg_step, Action.apply, hmv, moveInputPos_zero, simPosAt, hle, hsp_eq]
+          exact h1 (by simpa only [lift, hn, hdir] using htr)
+            (by simp only [hcfg_st, hn, Option.map_some, simStateAt, hcfg_ip, hdir,
+              val_moveInputPos_neg, hpr, Nat.add_sub_cancel, le_rfl, ↓reduceIte])
+            fun _ _ => by simp only [val_moveInputPos_neg, hin_rel q hq, simPosAt, hcfg_ip, hdir,
+              hpr, Nat.not_succ_le_self, Nat.add_sub_cancel, le_rfl, ↓reduceIte]
+        | zero =>
+          exact hstay hn (by simpa only [lift, hn, hdir, simStateAt, hle, ↓reduceIte] using htr)
+            (hdir ▸ moveInputPos_zero _)
+        | one =>
+          exact hstay hn (by simpa only [lift, hn, hdir, simStateAt, hle, ↓reduceIte] using htr)
+            (hdir ▸ (Fin.ext hpr : cfg.inputPos = Fin.last _).symm ▸ moveInputPos_rightBoundary)
 
 private theorem simRel_iterate {k : ℕ} {State : Type} {w τ : List Bool}
     (tm : MultiTapeTM (k + 1) Bool State) :
@@ -797,11 +737,12 @@ private theorem simRel_iterate {k : ℕ} {State : Type} {w τ : List Bool}
   | T + 1 => by
     obtain ⟨D, hD, hrel⟩ := simRel_iterate tm T
     obtain ⟨d, hd, hstep⟩ := simRel_step tm hrel
-    refine ⟨D + d, by omega, ?_⟩
-    rw [show 4 * w.length + 3 * τ.length + 6 + (D + d) =
-        d + (4 * w.length + 3 * τ.length + 6 + D) by omega,
-      Function.iterate_add_apply (preloadSimTM tm).step d _, Function.iterate_succ_apply' tm.step T]
-    exact hstep
+    exact ⟨D + d, by omega, by
+      rw [show 4 * w.length + 3 * τ.length + 6 + (D + d) =
+          d + (4 * w.length + 3 * τ.length + 6 + D) by omega,
+        Function.iterate_add_apply (preloadSimTM tm).step d _,
+        Function.iterate_succ_apply' tm.step T]
+      exact hstep⟩
 
 end Cslib.Complexity.CatalyticStep
 
@@ -832,6 +773,12 @@ theorem CL_subset_ZPP {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ ZPP enc 
     computableInPolyTime_runBool (ComputableInPolyTime.const descSim) henc_poly
       ((ComputableInPolyTime.unary_eval Q).comp
         (ComputableInLogSpace.bitsLength.computableInPolyTime.comp henc_poly))
+  have hhalt_eq {State' : Type} {w : List Bool} (M : MultiTapeTM (k + 1) Bool State')
+      {cfg : Cfg (k + 1) Bool State' w} {t₁ t₂ : ℕ}
+      (h₁ : (M.step^[t₁] cfg).state = none) (h₂ : (M.step^[t₂] cfg).state = none) :
+      M.step^[t₁] cfg = M.step^[t₂] cfg :=
+    (le_total t₁ t₂).elim (fun h => (step_iterate_eq_of_halted M h h₁).symm)
+      fun h => step_iterate_eq_of_halted M h h₂
   have hsim_halted (a : α) (τ : List Bool) (hτ : τ.length = p.eval (enc a).length)
       {T : ℕ} (hThalt : (tm.step^[T] (catalyticInit tm (enc a) τ)).state = none) :
       ∃ D ≤ 2 * T,
@@ -840,53 +787,41 @@ theorem CL_subset_ZPP {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ ZPP enc 
         (sim.step^[tEnd] (sim.initCfg (delimit (enc a) ++ τ))).output = [decide (a ∈ A)] := by
     obtain ⟨_, _, T₀, hT₀halt, _, hT₀out⟩ := hdec a τ hτ
     obtain ⟨D, hDle, hrel⟩ := simRel_iterate tm T (w := enc a) (τ := τ)
-    exact ⟨D, hDle, hrel.state.trans (congrArg _ hThalt), hrel.output.trans
-      (((le_total T T₀).elim (fun h => (step_iterate_eq_of_halted tm h hThalt).symm)
-        (fun h => step_iterate_eq_of_halted tm h hT₀halt)) ▸ hT₀out)⟩
+    exact ⟨D, hDle, hrel.state.trans (congrArg _ hThalt),
+      hrel.output.trans ((hhalt_eq tm hThalt hT₀halt) ▸ hT₀out)⟩
   refine ⟨p, V, hV_poly, fun a => ⟨?_, ?_⟩⟩
   · intro r b hb
     set τ := List.ofFn r
     obtain ⟨_, _, T, hThalt, _, _⟩ := hdec a τ List.length_ofFn
     obtain ⟨D, -, hsim_halt, hsim_out⟩ := hsim_halted a τ List.length_ofFn hThalt
     rw [runBool_eq_some_iff, universal_desc, Prod.mk.injEq, Option.isNone_iff_eq_none] at hb
-    have hb_out : (sim.step^[4 * (enc a).length + 3 * τ.length + 6 + D]
-        (sim.initCfg (delimit (enc a) ++ τ))).output.map eBit = [eBit b] :=
-      ((le_total (Q.eval (encProd enc encBits (a, τ)).length) _).elim
-        (fun h => (step_iterate_eq_of_halted sim h hb.2).symm)
-        (fun h => step_iterate_eq_of_halted sim h hsim_halt)) ▸ hb.1
-    rw [hsim_out, List.map_singleton, List.singleton_inj] at hb_out
-    rw [← eBit.injective hb_out, decide_eq_true_iff]
-  · set n := (enc a).length
+    have hb_out : [eBit (decide (a ∈ A))] = [eBit b] :=
+      (congrArg (List.map eBit) hsim_out).symm.trans
+        ((congrArg (fun c => c.output.map eBit) (hhalt_eq sim hb.2 hsim_halt)).symm.trans hb.1)
+    rw [← eBit.injective (List.singleton_inj.mp hb_out), decide_eq_true_iff]
+  · set n := (enc a).length with hn
     set c := p.eval n
     set s := d * (Nat.log2 n + 1)
     refine (catalytic_markov_fast_count tm (enc a) s c
       (fun r => (hdec a (List.ofFn r) List.length_ofFn).1)
       (fun r => (hdec a (List.ofFn r) List.length_ofFn).2.1)
-      (fun r =>
-        let ⟨T, hT, hrest, _⟩ := (hdec a (List.ofFn r) List.length_ofFn).2.2
-        ⟨T, hT, hrest⟩)
+      (fun r => (hdec a (List.ofFn r) List.length_ofFn).2.2.imp fun _ h => ⟨h.1, h.2.1⟩)
       ).trans (Nat.mul_le_mul_left 2 (card_le_card fun r hr => ?_))
     obtain ⟨_, T, hTlt, hThalt⟩ := mem_filter.mp hr
+    rw [← hn] at hTlt
     set τ := List.ofFn r
     obtain ⟨D, hDle, hsim_halt, hsim_out⟩ := hsim_halted a τ List.length_ofFn hThalt
     have hQmono : Q.eval n ≤ Q.eval (encProd enc encBits (a, τ)).length := by
       rw [Polynomial.eval_eq_sum_range, Polynomial.eval_eq_sum_range]
       exact Finset.sum_le_sum fun _ _ => Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) _)
-    have hbudget : 4 * n + 3 * τ.length + 6 + D ≤ Q.eval (encProd enc encBits (a, τ)).length := by
-      have : τ.length = c := List.length_ofFn
-      have : T < 2 * cleanCard k (Fintype.card State) n s c := hTlt
-      exact ((show 4 * n + 3 * τ.length + 6 + D ≤
-        4 * n + 3 * c + 6 + 2 * (2 * cleanCard k (Fintype.card State) n s c) by omega).trans
-        (hQ n)).trans hQmono
+    have hbudget : 4 * (enc a).length + 3 * τ.length + 6 + D ≤
+        Q.eval (encProd enc encBits (a, τ)).length :=
+      le_trans (le_trans (by simp only [τ, c, s, List.length_ofFn] at hTlt ⊢; omega) (hQ n)) hQmono
     refine mem_filter.mpr ⟨Finset.mem_univ r, Option.isSome_iff_exists.mpr ⟨decide (a ∈ A), ?_⟩⟩
-    dsimp only [V]
     rw [runBool_eq_some_iff, universal_desc, Prod.mk.injEq, Option.isNone_iff_eq_none]
-    set tRun := Q.eval (encProd enc encBits (a, τ)).length
-    change (sim.step^[tRun] (sim.initCfg (delimit (enc a) ++ τ))).output.map eBit =
-        [eBit (decide (a ∈ A))] ∧
-      (sim.step^[tRun] (sim.initCfg (delimit (enc a) ++ τ))).state = none
-    rw [step_iterate_eq_of_halted sim hbudget hsim_halt, hsim_out, hsim_halt]
-    exact ⟨rfl, rfl⟩
+    have heq := step_iterate_eq_of_halted sim hbudget hsim_halt
+    exact ⟨(congrArg (fun c => c.output.map eBit) heq).trans (congrArg (List.map eBit) hsim_out),
+      (congrArg Cfg.state heq).trans hsim_halt⟩
 
 /-- **`CL ⊆ RP`**. -/
 theorem CL_subset_RP {α : Type} {enc : α ↪ List Bool} : CL enc ⊆ RP enc :=
