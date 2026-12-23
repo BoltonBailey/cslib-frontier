@@ -54,6 +54,8 @@ Consolidated concrete boundary checks, counterexamples, and axiom guards for
   sharpness (`IsLeast ... 2`), Fourier regularity vs. non-constant character, derandomized BLR
   non-small-bias counterexample, strict open-interval noise stability for `par₂`, uncertainty
   principle equality attainment (`χ_{0}`), and unequal degree-one dictator coefficients;
+* Infinite-coordinate `lowDegree` boundary witness (`allTrue` on `ℕ → Bool` lies in no
+  `lowDegree ℝ ℕ D`, justifying the `[Finite ι]` guard on `ℕ`-valued `BitString.totalDegree`);
 * Minimal-axiom guard for `DecisionTree.leafCount_le_two_pow_depth`.
 -/
 
@@ -437,6 +439,43 @@ example :
   simp only [Bool.false_xor, signVal_false] at h
   rw [h, h]
   simp
+
+-- Infinite-coordinate boundary witness: on `ℕ → Bool`, `allTrue` is non-constant yet lies in no
+-- `lowDegree ℝ ℕ D`, so `{D | allTrue ∈ lowDegree ℝ ℕ D} = ∅` (requiring `[Finite ι]` on
+-- `ℕ`-valued `BitString.totalDegree` to prevent `sInf ∅ = 0` from colliding with constants).
+open scoped Classical in
+example :
+    let allTrue : (ℕ → Bool) → ℝ := fun x => if ∀ n, x n = true then 1 else 0
+    allTrue (fun _ => true) ≠ allTrue (fun _ => false) ∧
+      ∀ D : ℕ, allTrue ∉ lowDegree ℝ ℕ D := by
+  intro allTrue
+  refine ⟨by simp [allTrue], fun D hD => ?_⟩
+  have hfin : ∀ g ∈ lowDegree ℝ ℕ D, ∃ U : Finset ℕ,
+      ∀ x y : ℕ → Bool, (∀ i ∈ U, x i = y i) → g x = g y := by
+    intro g hg
+    refine Submodule.span_induction (p := fun g _ => ∃ U : Finset ℕ,
+      ∀ x y : ℕ → Bool, (∀ i ∈ U, x i = y i) → g x = g y) ?_ ?_ ?_ ?_ hg
+    · rintro _ ⟨S, _, rfl⟩
+      refine ⟨S, fun x y hxy => ?_⟩
+      simp only [monomial_apply]
+      congr 1
+      exact propext (forall₂_congr fun i hi => by rw [hxy i hi])
+    · exact ⟨∅, fun _ _ _ => rfl⟩
+    · rintro g₁ g₂ _ _ ⟨U₁, h₁⟩ ⟨U₂, h₂⟩
+      refine ⟨U₁ ∪ U₂, fun x y hxy => ?_⟩
+      simp only [Pi.add_apply, h₁ x y fun i hi => hxy i (mem_union_left _ hi),
+        h₂ x y fun i hi => hxy i (mem_union_right _ hi)]
+    · rintro r g _ ⟨U, hU⟩
+      refine ⟨U, fun x y hxy => ?_⟩
+      simp only [Pi.smul_apply, hU x y hxy]
+  obtain ⟨U, hU⟩ := hfin allTrue hD
+  have heq := hU (fun _ => true) (fun n => decide (n ∈ U)) fun i hi => by simp [hi]
+  have h1 : allTrue (fun _ => true) = 1 := by simp [allTrue]
+  have h0 : allTrue (fun n => decide (n ∈ U)) = 0 := by
+    obtain ⟨m, hm⟩ := Infinite.exists_notMem_finset U
+    simp only [allTrue, ite_eq_right_iff, one_ne_zero, imp_false, not_forall]
+    exact ⟨m, by simp [hm]⟩
+  linarith
 
 end BiasedParityAndSharpness
 

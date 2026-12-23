@@ -86,9 +86,9 @@ theorem comp_eval_mem_lowDegree (g : β → R) (t : DecisionTree ι β) :
       (mul_mem_lowDegree (one_sub_mem_lowDegree (bitVal_mem_lowDegree i)) ih₀))
       (lowDegree_mono ?_ (mul_mem_lowDegree (bitVal_mem_lowDegree i) ih₁)) <;> omega
 
-/-- A function of the output of a decision tree has total degree at most the depth of the
-tree. -/
-theorem totalDegree_comp_eval_le (g : β → R) (t : DecisionTree ι β) :
+/-- A function of the output of a decision tree on finitely many coordinates has total degree at
+most the depth of the tree. -/
+theorem totalDegree_comp_eval_le [Finite ι] (g : β → R) (t : DecisionTree ι β) :
     BitString.totalDegree (fun x => g (t.eval x)) ≤ t.depth :=
   totalDegree_le_of_mem_lowDegree (comp_eval_mem_lowDegree g t)
 
@@ -124,15 +124,12 @@ theorem degree_le_card (f : BooleanFunction n) : degree f ≤ n :=
 /-- Negating a Boolean function preserves its degree: `bitVal (!b) = 1 - bitVal b`. -/
 theorem degree_not (f : BooleanFunction n) : degree (fun x => !f x) = degree f := by
   have h (g : BooleanFunction n) :
-      (fun x => bitVal ℝ (!g x)) = 1 - fun x => bitVal ℝ (g x) := by
-    funext x
+      (fun x => bitVal ℝ (!g x)) = 1 - fun x => bitVal ℝ (g x) := funext fun x => by
     simp [bitVal_not]
-  refine congrArg sInf (Set.ext fun D => ⟨fun hD => ?_, fun hD => ?_⟩)
-  · change (fun x => bitVal ℝ (f x)) ∈ lowDegree ℝ (Fin n) D
-    simpa only [h, Bool.not_not, sub_sub_cancel] using one_sub_mem_lowDegree hD
-  · change (fun x => bitVal ℝ (!f x)) ∈ lowDegree ℝ (Fin n) D
-    rw [h]
-    exact one_sub_mem_lowDegree hD
+  have hle (g : BooleanFunction n) : degree (fun x => !g x) ≤ degree g := by
+    rw [degree_le_iff_mem_lowDegree, h]
+    exact one_sub_mem_lowDegree (degree_le_iff_mem_lowDegree.1 le_rfl)
+  exact le_antisymm (hle f) (by simpa only [Bool.not_not] using hle fun x => !f x)
 
 /-- Negating every input bit of a Boolean function preserves its degree. -/
 theorem degree_comp_not (f : BooleanFunction n) : degree (fun x => f fun i => !x i) = degree f :=

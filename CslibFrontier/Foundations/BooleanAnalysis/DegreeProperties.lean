@@ -178,19 +178,22 @@ end MonomialRep
 /-! ### Degree invariance and junta-span characterization (Exercise 1.10) -/
 
 /-- **Affine rescaling preserves Fourier/multilinear degree**
-[O'Donnell, Exercise 1.10(a)][ODonnell2014]: for any field `F`, `a : F`, and `b ≠ 0`,
-`totalDegree (a + b * f) = totalDegree f`. -/
-theorem totalDegree_const_add_const_mul {ι F : Type*} [Field F] (f : (ι → Bool) → F)
+[O'Donnell, Exercise 1.10(a)][ODonnell2014]: for any finite coordinate type `ι`, field `F`, `a : F`,
+and `b ≠ 0`, `totalDegree (a + b * f) = totalDegree f`. -/
+theorem totalDegree_const_add_const_mul {ι F : Type*} [Finite ι] [Field F] (f : (ι → Bool) → F)
     (a : F) {b : F} (hb : b ≠ 0) :
     totalDegree (fun x => a + b * f x) = totalDegree f := by
-  refine congrArg sInf (Set.ext fun D => ⟨fun h => ?_, fun h => ?_⟩)
-  · have hf : f = b⁻¹ • ((fun x => a + b * f x) - fun _ => a) :=
-      funext fun x => by simp only [Pi.smul_apply, Pi.sub_apply, smul_eq_mul]; field_simp; ring
-    rw [hf]
-    exact Submodule.smul_mem _ _ (Submodule.sub_mem _ h (const_mem_lowDegree D a))
-  · have haff : (fun x => a + b * f x) = (fun _ => a) + b • f := rfl
-    rw [haff]
-    exact Submodule.add_mem _ (const_mem_lowDegree D a) (Submodule.smul_mem _ _ h)
+  set g : (ι → Bool) → F := fun x => a + b * f x
+  refine le_antisymm ?_ ?_
+  · exact totalDegree_le_of_mem_lowDegree (Submodule.add_mem _ (const_mem_lowDegree _ a)
+      (Submodule.smul_mem _ _ (mem_lowDegree_totalDegree f)))
+  · have hmem : f ∈ lowDegree F ι (totalDegree g) := by
+      have hf : f = b⁻¹ • (g - fun _ => a) :=
+        funext fun x => by simp only [g, Pi.smul_apply, Pi.sub_apply, smul_eq_mul]; field_simp; ring
+      rw [hf]
+      exact Submodule.smul_mem _ _ (Submodule.sub_mem _ (mem_lowDegree_totalDegree g)
+        (const_mem_lowDegree _ a))
+    exact totalDegree_le_of_mem_lowDegree hmem
 
 /-- **Low-degree functions are linear combinations of `k`-juntas**
 [O'Donnell, Exercise 1.10(b)][ODonnell2014]: over any commutative ring `R`, a function on a finite

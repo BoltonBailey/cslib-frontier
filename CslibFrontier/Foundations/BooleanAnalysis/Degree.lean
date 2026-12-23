@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Total degree and Fourier degree on the Boolean cube
@@ -120,41 +119,51 @@ section CommRing
 
 variable {R : Type*} [CommRing R] {ι : Type*} {f : (ι → Bool) → R} {D : ℕ}
 
-/-- The total degree of a function on the cube: the least `D` such that `f` is an `R`-linear
-combination of monomials of at most `D` coordinates, the degree of its multilinear representation.
-It is `0` when there is no such `D`, which can only happen over infinitely many coordinates.
-Use `lowDegree` directly for bounds without a witness that a finite degree exists. -/
-noncomputable def totalDegree (f : (ι → Bool) → R) : ℕ :=
-  sInf {D | f ∈ lowDegree R ι D}
-
-/-- Membership in `lowDegree R ι D` bounds `totalDegree f` above by `D`. -/
-theorem totalDegree_le_of_mem_lowDegree (h : f ∈ lowDegree R ι D) : totalDegree f ≤ D :=
-  Nat.sInf_le h
+section Finite
 
 variable [Finite ι]
 
+open Classical in
+/-- The total degree of a function on the finite Boolean cube: the least `D` such that `f` is an
+`R`-linear combination of monomials of at most `D` coordinates, i.e., the degree of its
+multilinear representation. Defined via `Nat.find` using `[Finite ι]` so existence is witnessed
+(`mem_lowDegree_self`) and no infinite-coordinate `sInf ∅ = 0` junk value can arise; use
+`lowDegree R ι D` directly on possibly infinite coordinate types. -/
+noncomputable def totalDegree (f : (ι → Bool) → R) : ℕ :=
+  letI := Fintype.ofFinite ι
+  Nat.find (⟨Fintype.card ι, mem_lowDegree_self f⟩ : ∃ D, f ∈ lowDegree R ι D)
+
+/-- Membership in `lowDegree R ι D` bounds `totalDegree f` above by `D`. -/
+theorem totalDegree_le_of_mem_lowDegree (h : f ∈ lowDegree R ι D) : totalDegree f ≤ D := by
+  classical
+  exact Nat.find_min' _ h
+
 /-- A function on finitely many coordinates is a combination of monomials of at most its total
 degree coordinates. -/
-theorem mem_lowDegree_totalDegree (f : (ι → Bool) → R) : f ∈ lowDegree R ι (totalDegree f) :=
+theorem mem_lowDegree_totalDegree (f : (ι → Bool) → R) : f ∈ lowDegree R ι (totalDegree f) := by
+  classical
   have := Fintype.ofFinite ι
-  Nat.sInf_mem (s := {D | f ∈ lowDegree R ι D}) ⟨_, mem_lowDegree_self f⟩
+  exact Nat.find_spec (⟨Fintype.card ι, mem_lowDegree_self f⟩ : ∃ D, f ∈ lowDegree R ι D)
 
 /-- **Total degree as low degree**: the total degree is at most `D` exactly when `f` is a
 combination of monomials of at most `D` coordinates. -/
 theorem totalDegree_le_iff_mem_lowDegree : totalDegree f ≤ D ↔ f ∈ lowDegree R ι D :=
   ⟨fun h => lowDegree_mono h (mem_lowDegree_totalDegree f), totalDegree_le_of_mem_lowDegree⟩
 
-omit [Finite ι] in
+/-- Negating every input bit preserves the total degree. -/
+theorem totalDegree_comp_not (f : (ι → Bool) → R) :
+    totalDegree (fun x => f fun i => !x i) = totalDegree f :=
+  le_antisymm
+    (totalDegree_le_of_mem_lowDegree (comp_not_mem_lowDegree (mem_lowDegree_totalDegree f)))
+    (totalDegree_le_of_mem_lowDegree <| by
+      simpa only [Bool.not_not] using
+        comp_not_mem_lowDegree (mem_lowDegree_totalDegree fun x => f fun i => !x i))
+
+end Finite
+
 /-- The total degree is at most the number of coordinates. -/
 theorem totalDegree_le_card [Fintype ι] (f : (ι → Bool) → R) : totalDegree f ≤ Fintype.card ι :=
   totalDegree_le_of_mem_lowDegree (mem_lowDegree_self f)
-
-omit [Finite ι] in
-/-- Negating every input bit preserves the total degree. -/
-theorem totalDegree_comp_not (f : (ι → Bool) → R) :
-    totalDegree (fun x => f fun i => !x i) = totalDegree f := by
-  refine congrArg sInf (Set.ext fun D => ⟨fun h => ?_, comp_not_mem_lowDegree⟩)
-  simpa only [Set.mem_ofPred_eq, Bool.not_not] using comp_not_mem_lowDegree h
 
 end CommRing
 
@@ -225,8 +234,12 @@ theorem signVal_comp_mem_lowDegree_iff {g : (ι → Bool) → Bool} :
 omit [Fintype ι] [DecidableEq ι] in
 /-- Reading the values of a Boolean function as `0` and `1` or as the signs `±1` gives the same
 total degree: `signVal b = 1 - 2 bitVal ℝ b`. -/
-theorem totalDegree_signVal_comp (g : (ι → Bool) → Bool) :
+theorem totalDegree_signVal_comp [Finite ι] (g : (ι → Bool) → Bool) :
     totalDegree (fun x => signVal (g x)) = totalDegree (fun x => bitVal ℝ (g x)) :=
-  congrArg sInf (Set.ext fun _ => signVal_comp_mem_lowDegree_iff)
+  le_antisymm
+    (totalDegree_le_of_mem_lowDegree
+      (signVal_comp_mem_lowDegree_iff.2 (mem_lowDegree_totalDegree _)))
+    (totalDegree_le_of_mem_lowDegree
+      (signVal_comp_mem_lowDegree_iff.1 (mem_lowDegree_totalDegree _)))
 
 end Cslib.BitString

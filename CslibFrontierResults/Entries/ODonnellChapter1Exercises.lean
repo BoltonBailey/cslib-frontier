@@ -144,8 +144,8 @@ register_result "odonnell-fourier-degree-invariance" where
   reviewNote := "Outside-authoring-fleet six-point agent source check by src-comm-18180 \
     (under SamuelSchlesinger) against O'Donnell (arXiv:2105.10386v1, §1.7, p. 36): \
     https://github.com/cslib-community/cslib-frontier/pull/18180#issuecomment-7877753003"
-  scope := "Over any coordinate type ι: (a) for any function f : (ι → Bool) → F over a field \
-    and scalars a, b with b ≠ 0, totalDegree (a + b · f) = totalDegree f unconditionally \
+  scope := "Over any finite coordinate type ι: (a) for any function f : (ι → Bool) → F over a \
+    field and scalars a, b with b ≠ 0, totalDegree (a + b · f) = totalDegree f unconditionally \
     (using totalDegree 0 = 0, so the book's hypotheses f ≠ 0 and a + b · f ≠ 0 are not needed); \
     (b) for finite ι over any commutative ring R, totalDegree f ≤ k if and only if f lies in \
     the R-linear span of functions depending on at most k coordinates (k-juntas). Part (c) asks \
