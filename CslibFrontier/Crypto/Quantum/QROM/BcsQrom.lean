@@ -16,10 +16,10 @@ import CslibFrontier.Foundations.Data.BitString.List
 Lifts round-by-round soundness (`IOPRoundByRoundSoundness`) and deterministic-extraction
 round-by-round knowledge soundness (`IOPDeterministicRoundByRoundKnowledgeSoundness`) of a
 public-coin Interactive Oracle Proof (`PublicCoinIOP`) to adaptive QROM soundness and
-straight-line (zero-rewinding) online knowledge soundness of its Merkle-tree plus Fiat–Shamir BCS
-compilation (`Cslib.Crypto.Protocols.BCS.bcsVerify`), combining the readout-level bounds of
-`CslibFrontier.Crypto.Quantum.QROM.BcsReadout` with the coherent verifier augmentation of
-`CslibFrontier.Crypto.Quantum.QROM.BcsAugmentReadout`.
+single-shot, post-verifier straight-line (zero-rewinding) knowledge soundness of its Merkle-tree
+plus Fiat-Shamir BCS compilation (`Cslib.Crypto.Protocols.BCS.bcsVerify`), combining the
+readout-level bounds of `CslibFrontier.Crypto.Quantum.QROM.BcsReadout` with the coherent verifier
+augmentation of `CslibFrontier.Crypto.Quantum.QROM.BcsAugmentReadout`.
 
 Every bound is proved from Zhandry's compressed-oracle purification with explicit constants and
 sub-normalized initial states (`‖A.init‖ ≤ 1`). Inline private examples at the end of the file
@@ -42,14 +42,27 @@ prefix chaining, both oracle channels, and a non-empty relation).
   `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger deterministic-extraction
   special case than general probabilistic or state-restoration knowledge soundness (which remains
   open in #6042 and #5293; compare `CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness`).
+* **Query-model state-level extraction (no efficiency or continuation guarantee):**
+  `bcsQromExtractorState` is a noncomputable pure state in `TwoJointState` over the full-table
+  database space `OracleDB ι_MT (BitString σ) × OracleDB ι_FS Chal` (every nonzero basis component
+  still has bounded active support `(dbSupport D_MT).card ≤ Q_MT + K * (d + 1)` and
+  `(dbSupport D_FS).card ≤ Q_FS + r`; see `bcsQromExtractorState_support_card_le`). Neither
+  `bcs_qrom_deterministic_rbr_knowledge_soundness` nor
+  `bcs_qrom_deterministic_rbr_knowledge_soundness_expanded` proves a sparse-database simulation,
+  circuit-size, or running-time bound for preparing `ψ_ext` or evaluating `dbToTrace`,
+  `bcsExtractOracles`, or the caller-supplied `iopExtract`. Moreover, extraction is single-shot and
+  post-verifier (measuring `D_MT` once after `A` and `bcsVerifyAugment` terminate), with no
+  post-extraction continuation of `A` against the same oracle and no post-extraction
+  oracle-disturbance guarantee.
 * **Constants and source relation:** these are explicit-constant compressed-oracle bounds in the
   style of [CMS2019] (tracked under #4987 and #643); exact theorem-number and constant
   correspondence with [CMS2019] is not verified.
 
 ## Main definitions
 
-* `Cslib.Crypto.QROM.bcsQromExtractorState`: straight-line compressed-oracle extractor state
-  `compTwoRun (bcsVerifyAugment ...)` executing zero rewinding.
+* `Cslib.Crypto.QROM.bcsQromExtractorState`: single-shot, post-verifier straight-line
+  (zero-rewinding) compressed-oracle extractor state `compTwoRun (bcsVerifyAugment ...)` over the
+  full-table `OracleDB` query model.
 
 ## Main results
 
@@ -64,11 +77,16 @@ prefix chaining, both oracle channels, and a non-empty relation).
    2 * r / |Chal| + 2 * q_V / 2^σ`.
 * `Cslib.Crypto.QROM.bcsQromExtractorState_joint_accept_marginal`: exact joint marginal
   `Pr[P a ∧ accept] = Pr_real[P a ∧ bcsVerify]` for `bcsQromExtractorState` and any decidable `P`.
+* `Cslib.Crypto.QROM.bcsQromExtractorState_support_card_le`: active database-support cardinality
+  bounds `(dbSupport D_MT).card ≤ Q_MT + K * (d + 1)` and `(dbSupport D_FS).card ≤ Q_FS + r` on
+  every nonzero basis component of `bcsQromExtractorState`.
 * `Cslib.Crypto.QROM.bcs_qrom_deterministic_rbr_knowledge_soundness` and
   `Cslib.Crypto.QROM.bcs_qrom_deterministic_rbr_knowledge_soundness_expanded`:
-  deterministic-extraction round-by-round specialization of adaptive straight-line online QROM
-  knowledge soundness (assuming `IOPDeterministicRoundByRoundKnowledgeSoundness`; general
-  probabilistic and state-restoration knowledge soundness remain open in #6042 and #5293), with
+  deterministic-extraction round-by-round specialization of adaptive single-shot, post-verifier
+  straight-line (zero-rewinding) QROM knowledge soundness in the state-level, full-table `OracleDB`
+  query model (assuming `IOPDeterministicRoundByRoundKnowledgeSoundness`; general probabilistic and
+  state-restoration knowledge soundness remain open in #6042 and #5293; no sparse-database
+  simulation, circuit-size, running-time, or post-extraction continuation/disturbance bound), with
   exact adversary output marginal, exact acceptance probability marginal, and explicit extraction
   failure bound.
 
@@ -150,8 +168,12 @@ variable {ι_MT ι_FS W : Type*}
 variable [Fintype ι_MT] [DecidableEq ι_MT] [Fintype ι_FS] [DecidableEq ι_FS]
 variable [Fintype Chal] [AddCommGroup Chal] [Fintype W]
 
-/-- Straight-line compressed-oracle extractor joint state for the BCS transform (zero rewinding):
-runs `bcsVerifyAugment` against the two-channel compressed oracle `compTwoRun`. -/
+/-- Single-shot, post-verifier straight-line (zero-rewinding) compressed-oracle extractor joint
+state for the BCS transform: runs `bcsVerifyAugment` against the two-channel compressed oracle
+`compTwoRun`. This is a noncomputable state-level, full-table `OracleDB` query-model object with
+no sparse-database simulation, circuit-size, running-time, or post-extraction
+continuation/disturbance guarantee (see `bcsQromExtractorState_support_card_le` for the active
+database-support cardinality bound). -/
 @[expose] noncomputable def bcsQromExtractorState [DecidableEq Chal]
     (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
     (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
@@ -305,18 +327,48 @@ theorem bcsQromExtractorState_joint_accept_marginal [DecidableEq Chal]
   exact (measureProb_compTwoRun_adv_eq_expect _ _ _).trans (Finset.expect_congr rfl fun H _ =>
     bcs_aug_accept_prob_eq x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc hK A P H.1 H.2)
 
+/-- Active database-support cardinality bound on the support of `bcsQromExtractorState`: every
+nonzero basis component `(e, (D_MT, D_FS))` satisfies
+`(dbSupport D_MT).card ≤ schedCountChan1 A.sched A.sched.length + K * (d + 1)` and
+`(dbSupport D_FS).card ≤ schedCountChan2 A.sched A.sched.length + r` (purely a support bound on
+the full-table `OracleDB` state, not a sparse-database simulation or runtime bound). -/
+theorem bcsQromExtractorState_support_card_le [DecidableEq Chal]
+    (x₁₀ : ι_MT) (x₂₀ : ι_FS) (w₀ : W)
+    (iop : PublicCoinIOP r d Stmt Wit Sym Chal) (encSym : Sym → List Bool)
+    (stmt : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → Stmt)
+    (prf : TwoAdvReg ι_MT (BitString σ) ι_FS Chal W → BCSProof r Sym)
+    (mtEnc : List Bool → ι_MT) (fsEnc : BCSFSQuery Stmt Chal → ι_FS)
+    (A : TwoChannelQromAlg ι_MT (BitString σ) ι_FS Chal W)
+    (e : TwoAdvReg ι_MT (BitString σ) ι_FS Chal (BcsAugWork r d σ K ι_MT ι_FS Chal W))
+    (D_MT : OracleDB ι_MT (BitString σ)) (D_FS : OracleDB ι_FS Chal)
+    (hnz : (bcsQromExtractorState (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A).ofLp
+      (e, (D_MT, D_FS)) ≠ 0) :
+    (dbSupport D_MT).card ≤ schedCountChan1 A.sched A.sched.length + K * (d + 1) ∧
+      (dbSupport D_FS).card ≤ schedCountChan2 A.sched A.sched.length + r := by
+  let A_aug := bcsVerifyAugment (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc fsEnc A
+  have hcounts := bcsVerifyAugment_schedCounts (K := K) x₁₀ x₂₀ w₀ iop encSym stmt prf mtEnc
+    fsEnc A
+  by_contra h
+  rw [not_and_or, not_le, not_le, ← hcounts.1, ← hcounts.2] at h
+  exact hnz (compTwoRun_support_card_le A_aug A_aug.sched.length e D_MT D_FS h)
+
 open Classical in
-/-- Deterministic-extraction round-by-round specialization of adaptive straight-line online QROM
-knowledge soundness for the BCS transform (tight form), after [CMS2019] (locator not verified).
+/-- Deterministic-extraction round-by-round specialization of adaptive single-shot, post-verifier
+straight-line (zero-rewinding) QROM knowledge soundness for the BCS transform (tight form), after
+[CMS2019] (locator not verified). This is a state-level, full-table `OracleDB` query-model result
+with no sparse-database simulation, circuit-size, or running-time bound on `ψ_ext`, `dbToTrace`,
+`bcsExtractOracles`, or the caller-supplied `iopExtract`, and no post-extraction continuation or
+oracle-disturbance guarantee for `A` (see `bcsQromExtractorState_support_card_le` for the active
+database-support cardinality bound `|dbSupport D_MT| ≤ Q_MT'` and `|dbSupport D_FS| ≤ Q_FS'`).
 Assumes `IOPDeterministicRoundByRoundKnowledgeSoundness`, a strictly stronger
 deterministic-extraction special case than general probabilistic or state-restoration knowledge
 soundness (which remains open in #6042 and #5293). For any two-channel QROM adversary `A`
-(`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched`, measuring
-`bcsQromExtractorState` (zero rewinding) simultaneously yields:
+(`‖A.init‖ ≤ 1`) with fixed deterministic channel schedule `A.sched`, a single post-verifier
+measurement of `bcsQromExtractorState` (zero rewinding) simultaneously yields:
 1. the exact marginal distribution of `A`'s output register `a` (`bcsAugOrig p.1`),
 2. the exact marginal probability that `bcsVerify` accepts (see
    `bcsQromExtractorState_joint_accept_marginal` for the joint `(P a ∧ accept)` marginal), and
-3. a straight-line witness extractor
+3. a single-shot, post-verifier straight-line witness extractor
    `iopExtract (stmt a) (bcsExtractOracles ... D_MT (prf a).roots)`
    whose joint acceptance-without-valid-witness probability is at most the tight explicit-constant
    bound. -/
@@ -399,8 +451,13 @@ theorem bcs_qrom_deterministic_rbr_knowledge_soundness [DecidableEq Chal]
 open Classical in
 /-- Expanded polynomial form of `bcs_qrom_deterministic_rbr_knowledge_soundness` (via
 `(u + v)² ≤ 2 u² + 2 v²`): deterministic-extraction round-by-round specialization of adaptive
-straight-line online QROM knowledge soundness for the BCS transform, after [CMS2019] (locator not
-verified). Assumes `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger
+single-shot, post-verifier straight-line (zero-rewinding) QROM knowledge soundness for the BCS
+transform, after [CMS2019] (locator not verified). Like the tight form, this is a state-level,
+full-table `OracleDB` query-model result with no sparse-database simulation, circuit-size, or
+running-time bound on `ψ_ext`, `dbToTrace`, `bcsExtractOracles`, or the caller-supplied
+`iopExtract`, and no post-extraction continuation or oracle-disturbance guarantee for `A` (see
+`bcsQromExtractorState_support_card_le` for the active database-support cardinality bound).
+Assumes `IOPDeterministicRoundByRoundKnowledgeSoundness` (a strictly stronger
 deterministic-extraction special case than general probabilistic or state-restoration knowledge
 soundness, which remains open in #6042 and #5293) and a fixed deterministic channel schedule. -/
 theorem bcs_qrom_deterministic_rbr_knowledge_soundness_expanded [DecidableEq Chal]
@@ -639,8 +696,11 @@ private noncomputable def bcsD1ExtFintype :
 
 attribute [local instance] bcsD1ExtFintype
 
--- Depth-1 two-round non-vacuity witness for `bcs_qrom_deterministic_rbr_knowledge_soundness` on the
--- relation `bcsD1Rel`: `∃ x w, bcsD1Rel x w`, `0 < pAcc`, and `0 < pFail ≤ rhs < 1`.
+-- Depth-1 two-round non-vacuity witness for `bcs_qrom_deterministic_rbr_knowledge_soundness` and
+-- `bcsQromExtractorState_support_card_le` on the relation `bcsD1Rel`:
+-- `∃ x w, bcsD1Rel x w`, `0 < pAcc`, `0 < pFail ≤ rhs < 1`, every nonzero component of `ψ_ext` has
+-- `(dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3`, and at least one such nonzero component
+-- exists.
 open Classical in
 private example :
     let ψ_ext := bcsQromExtractorState (K := 1) (Sum.inl false : BcsD1MtDom)
@@ -663,7 +723,11 @@ private example :
         ((1 + 2 : ℕ) : ℝ) * Real.sqrt (6 * ((1 : ℝ) / 4096))) ^ 2 +
         2 * (2 : ℝ) / (Fintype.card (BitString 12) : ℝ) +
         2 * ((1 * (1 + 1) : ℕ) : ℝ) / (2 : ℝ) ^ (12 : ℕ)
-    (∃ x w, bcsD1Rel x w) ∧ 0 < pAcc ∧ 0 < pFail ∧ pFail ≤ rhs ∧ rhs < 1 := by
+    (∃ x w, bcsD1Rel x w) ∧ 0 < pAcc ∧ 0 < pFail ∧ pFail ≤ rhs ∧ rhs < 1 ∧
+      (∀ e D_MT D_FS, ψ_ext.ofLp (e, (D_MT, D_FS)) ≠ 0 →
+        (dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3) ∧
+      (∃ e D_MT D_FS, ψ_ext.ofLp (e, (D_MT, D_FS)) ≠ 0 ∧
+        (dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3) := by
   obtain ⟨_, hacc_eq, hfail_le⟩ :=
     bcs_qrom_deterministic_rbr_knowledge_soundness (K := 1) (bitStringQromRange 12)
     (Sum.inl false) (Sum.inl (false, 0)) () bcsD1_rbr_ks (ε := (1 : ℝ) / 4096)
@@ -695,14 +759,95 @@ private example :
     ext ⟨e, D_MT, D_FS⟩
     simp only [mem_filter, mem_univ, true_and, bcsD1Rel, Bool.false_eq_true, false_and,
       not_false_eq_true, and_true])
+  have hsupp : ∀ e D_MT D_FS, ψ_ext.ofLp (e, (D_MT, D_FS)) ≠ 0 →
+      (dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3 := fun e D_MT D_FS hnz => by
+    have h := bcsQromExtractorState_support_card_le (K := 1) (Sum.inl false : BcsD1MtDom)
+      (Sum.inl (false, 0) : BcsD1FsDom) () bcsD1Iop (fun b => [b]) (fun _ => false) bcsD1Prf
+      bcsD1MtEnc bcsD1FsEnc bcsD1Alg e D_MT D_FS hnz
+    simpa only [show schedCountChan1 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl,
+      show schedCountChan2 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl] using h
+  have hex_nz : ∃ e D_MT D_FS, ψ_ext.ofLp (e, (D_MT, D_FS)) ≠ 0 ∧
+      (dbSupport D_MT).card ≤ 3 ∧ (dbSupport D_FS).card ≤ 3 := by
+    by_contra hall
+    push Not at hall
+    have hzero : pAcc = 0 := sum_eq_zero fun ⟨e, D_MT, D_FS⟩ _ => by
+      have h0 : ψ_ext.ofLp (e, (D_MT, D_FS)) = 0 := by_contra fun hnz => by
+        have hb := hsupp e D_MT D_FS hnz
+        exact absurd hb.2 (not_le.mpr (hall e D_MT D_FS hnz hb.1))
+      simp only [h0, norm_zero, zero_pow two_ne_zero]
+    exact hacc_pos.ne' hzero
   refine ⟨⟨true, true, rfl, rfl⟩, hacc_pos, hfail_eq ▸ hacc_pos, ?_,
-    by dsimp only [rhs]; rw [card_bitString12]; exact bcsD1_rhs_lt_one⟩
+    by dsimp only [rhs]; rw [card_bitString12]; exact bcsD1_rhs_lt_one, hsupp, hex_nz⟩
   dsimp only [pFail, rhs] at hfail_le ⊢
   simp only [show schedCountChan1 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl,
     show schedCountChan2 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl,
     Nat.cast_ofNat] at hfail_le
   exact (le_of_eq (congrArg (measureProb _) (Finset.ext fun ⟨_, _, _⟩ => by
     simp only [mem_filter, mem_univ, true_and]))).trans hfail_le
+
+-- Boundary witness (full-table ambient space vs. sparse active support):
+-- (1) For any `d ≠ 0`, `hmt_node` forces `2 ^ (2 * σ) ≤ Fintype.card ι_MT` and
+--     `(2 ^ σ + 1) ^ (2 ^ (2 * σ)) ≤ Fintype.card (OracleDB ι_MT (BitString σ))`, showing that
+--     `bcsQromExtractorState` lives in a doubly-exponential full-table `OracleDB` Hilbert space;
+-- (2) In the depth-1 witness `ψ_ext`, any full-table database with `(dbSupport D_MT).card > 3`
+--     (witnessed by 4 active entries) has amplitude 0 in `ψ_ext`.
+private example {d σ : ℕ} {ι_MT : Type*} [Fintype ι_MT] [DecidableEq ι_MT] (hd : d ≠ 0)
+    (toBits : ι_MT → List Bool) (mtEnc : List Bool → ι_MT)
+    (hmt_node : d ≠ 0 → ∀ l₁ l₂ : List Bool, l₁.length = σ → l₂.length = σ →
+      toBits (mtEnc (encProd encBits encBits (l₁, l₂))) = encProd encBits encBits (l₁, l₂)) :
+    2 ^ (2 * σ) ≤ Fintype.card ι_MT ∧
+      (2 ^ σ + 1) ^ (2 ^ (2 * σ)) ≤ Fintype.card (OracleDB ι_MT (BitString σ)) := by
+  have hinj : Function.Injective (fun p : BitString σ × BitString σ =>
+      mtEnc (encProd encBits encBits (List.ofFn p.1, List.ofFn p.2))) := by
+    intro ⟨x₁, y₁⟩ ⟨x₂, y₂⟩ h
+    have hbits := congrArg toBits h
+    rw [hmt_node hd _ _ (List.length_ofFn) (List.length_ofFn),
+      hmt_node hd _ _ (List.length_ofFn) (List.length_ofFn)] at hbits
+    obtain ⟨hx, hy⟩ := Prod.mk.inj ((encProd encBits encBits).injective hbits)
+    exact Prod.ext (by rw [← BitString.ofList_ofFn x₁, hx, BitString.ofList_ofFn])
+      (by rw [← BitString.ofList_ofFn y₁, hy, BitString.ofList_ofFn])
+  have hcard : 2 ^ (2 * σ) ≤ Fintype.card ι_MT := by
+    have hle := Fintype.card_le_of_injective _ hinj
+    simpa only [Fintype.card_prod, BitString.card, ← pow_add, two_mul] using hle
+  refine ⟨hcard, ?_⟩
+  have hdb : Fintype.card (OracleDB ι_MT (BitString σ)) =
+      (2 ^ σ + 1) ^ Fintype.card ι_MT := by
+    simp only [OracleDB, Fintype.card_fun, Fintype.card_option, Fintype.card_bool, Fintype.card_fin]
+  rw [hdb]
+  exact Nat.pow_le_pow_right (Nat.succ_pos _) hcard
+
+open Classical in
+private example
+    (e : TwoAdvReg BcsD1MtDom (BitString 12) BcsD1FsDom (BitString 12)
+      (BcsAugWork 2 1 12 1 BcsD1MtDom BcsD1FsDom (BitString 12) Unit))
+    (D_FS : OracleDB BcsD1FsDom (BitString 12)) :
+    let ψ_ext := bcsQromExtractorState (K := 1) (Sum.inl false : BcsD1MtDom)
+      (Sum.inl (false, 0) : BcsD1FsDom) () bcsD1Iop (fun b => [b]) (fun _ => false) bcsD1Prf
+      bcsD1MtEnc bcsD1FsEnc bcsD1Alg
+    let s4 : Finset BcsD1MtDom :=
+      {.inl false, .inl true, .inr (0, 0), .inr (0, 1)}
+    let D_MT : OracleDB BcsD1MtDom (BitString 12) := fun x => if x ∈ s4 then some 0 else none
+    (dbSupport D_MT).card = 4 ∧ ψ_ext.ofLp (e, (D_MT, D_FS)) = 0 := by
+  intro ψ_ext s4 D_MT
+  have hcard : (dbSupport D_MT).card = 4 := by
+    have hsupp : dbSupport D_MT = s4 := Finset.ext fun x => by
+      simp only [dbSupport, D_MT, mem_filter, mem_univ, true_and]
+      split_ifs with hx <;> simp only [hx, Option.some_ne_none, not_true_eq_false, ne_eq,
+        not_false_eq_true]
+    rw [hsupp]
+    have h01 : (0 : BitString 12) ≠ 1 := by
+      intro h
+      have h0 := congrFun h 0
+      exact Bool.false_ne_true h0
+    simp only [s4, card_insert_of_notMem, card_singleton, mem_insert, mem_singleton,
+      Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, Prod.mk.injEq, Bool.false_eq_true, h01,
+      and_false, or_self, not_false_eq_true]
+  refine ⟨hcard, by_contra fun hnz => ?_⟩
+  have hle := (bcsQromExtractorState_support_card_le (K := 1) (Sum.inl false : BcsD1MtDom)
+    (Sum.inl (false, 0) : BcsD1FsDom) () bcsD1Iop (fun b => [b]) (fun _ => false) bcsD1Prf
+    bcsD1MtEnc bcsD1FsEnc bcsD1Alg e D_MT D_FS hnz).1
+  simp only [show schedCountChan1 bcsD1Alg.sched bcsD1Alg.sched.length = 1 from rfl, hcard] at hle
+  omega
 
 end NonVacuity
 

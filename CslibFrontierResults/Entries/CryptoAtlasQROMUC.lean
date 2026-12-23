@@ -251,7 +251,8 @@ register_result "qrom-bcs-transform-soundness" where
   review := .recorded
 
 register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
-  title := "q₂-independent two-stage and multi-proof QROM adaptive reprogramming bounds"
+  title := "q₂-independent online, reply-only-adaptive two-stage and multi-proof QROM \
+    reprogramming bounds"
   topic := "cryptography"
   original := true
   sources := []
@@ -261,18 +262,21 @@ register_result "qrom-adaptive-two-stage-and-multi-proof-reprogramming" where
     qrom_twoStage_salted_reprog_le,
     qrom_multiProof_fs_reprog_le
   ]
-  scope := "Library-original `q₂`-independent two-stage and multi-proof QROM reprogramming bounds \
-    (background motivation: Grilo–Hövelmanns–Hülsing–Majenz ASIACRYPT 2021, Ambainis–Hamburg–\
-    Unruh 2019, and Don–Fehr–Majenz–Schaffner 2019). Proves `2 * q₁ * √δ` two-stage reprogramming \
-    (linear in `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh bound), \
-    `2 * q₁ / √|Salt|` salted two-stage reprogramming, and the sequential `Qp`-proof adaptive \
-    Fiat–Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|` (independent \
-    of `m`, for total superposition query budget `Qro`). Inherits the sequential unitary \
-    single-query `QuantumOracleAlg` model (`runStage`, no parallel queries, intermediate \
-    measurements, or quantum advice): neither `(ν, S, H')` in `qrom_twoStage_reprog_le` nor the \
-    prover request `req` in `MultiStageQromAdv` may depend on intermediate quantum measurements of \
-    preceding stages (`req` adapts only to classical proof replies from earlier stages), and \
-    `QromTwoPhaseSpec` requires a salt-independent abort predicate."
+  scope := "Library-original `q₂`-independent online, non-query-adaptive two-stage and \
+    reply-only-adaptive multi-proof QROM reprogramming bounds (background motivation: \
+    Grilo-Hövelmanns-Hülsing-Majenz ASIACRYPT 2021, Ambainis-Hamburg-Unruh 2019, and \
+    Don-Fehr-Majenz-Schaffner 2019). Proves `2 * q₁ * √δ` online, non-query-adaptive two-stage \
+    reprogramming (linear in `q₁` via standard O2H rather than Grilo et al.'s `√q₁` uniform-fresh \
+    bound), `2 * q₁ / √|Salt|` salted two-stage reprogramming, and the sequential `Qp`-proof \
+    online, reply-only-adaptive Fiat-Shamir reprogramming bound `Qp * (Qp - 1) / |Salt| + \
+    2 * Qp * Qro / √|Salt|` (independent of `m`, for total superposition query budget `Qro`). \
+    Inherits the sequential unitary single-query `QuantumOracleAlg` model (`runStage`, which \
+    ignores `A.init` and starts from the incoming coherent state; no parallel queries, \
+    intermediate measurements, or quantum advice): neither `(ν, π, S, H')` in \
+    `qrom_twoStage_reprog_le` / `(π, H')` in `qrom_twoStage_salted_reprog_le` nor the prover \
+    request `req` in `MultiStageQromAdv` may depend on mid-circuit measurements of prior QROM \
+    queries (`req` adapts only to classical `Option Prf` replies from earlier stages, and is \
+    constant at `Qp = 1`), and `QromTwoPhaseSpec` requires a salt-independent abort predicate."
   review := .recorded
 
 end

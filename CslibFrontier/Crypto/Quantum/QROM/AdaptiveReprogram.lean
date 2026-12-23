@@ -12,55 +12,64 @@ import CslibFrontier.Foundations.Quantum.Measurement.Overlap
 import Mathlib.Tactic.Positivity
 
 /-!
-# Adaptive Two-Stage and Multi-Proof QROM Reprogramming
+# Online, Reply-Only-Adaptive Two-Stage and Multi-Proof QROM Reprogramming
 
-This module formalizes `q₂`-independent two-stage and multi-proof Quantum Random Oracle Model
-(QROM) reprogramming bounds building on `CslibFrontier.Crypto.Quantum.QROM.O2H` (motivated by
-Grilo, Hövelmanns, Hülsing, and Majenz, *Tight Adaptive Reprogramming in the QROM*,
-ASIACRYPT 2021, together with the O2H and Fiat–Shamir reprogramming techniques of [AHU2019] and
-[DFMS2019], locators not verified):
+This module formalizes `q₂`-independent online, non-query-adaptive two-stage and reply-only-adaptive
+multi-proof Quantum Random Oracle Model (QROM) reprogramming bounds building on
+`CslibFrontier.Crypto.Quantum.QROM.O2H` (motivated by Grilo, Hövelmanns, Hülsing, and Majenz,
+*Tight Adaptive Reprogramming in the QROM*, ASIACRYPT 2021, together with the O2H and Fiat-Shamir
+reprogramming techniques of [AHU2019] and [DFMS2019], locators not verified):
 
 1. **Coherent stage execution (`runStage`) and association-list reprogramming (`reprogList`)**:
-   runs a `QuantumOracleAlg` from an arbitrary incoming coherent state `ψ` and composes
-   key-value oracle updates with disjoint-key commutativity.
-2. **`q₂`-independent two-stage QROM reprogramming (`qrom_twoStage_reprog_pointwise`,
-   `qrom_twoStage_reprog_le`, `qrom_twoStage_salted_reprog_le`)**: switching a first-stage
-   `q₁`-query quantum algorithm from `H` to an arbitrary reprogrammed oracle `H' ω` (agreeing
-   outside a target set `S ω` of marginal hit probability `≤ δ`) before an arbitrary second-stage
-   quantum algorithm `A₂^{H' ω}` shifts acceptance probability by at most `2 * q₁ * √δ`,
-   independent of `A₂`'s query count. Note that this is the standard-O2H bound linear in `q₁`
-   (valid for arbitrary fixed-`H` reprogramming `H' ω`), as distinct from Grilo et al.'s `√q₁`
-   bound for uniform fresh reprogrammed outputs with a classically measured adaptive query prefix.
+   runs a `QuantumOracleAlg` from an arbitrary incoming coherent state `ψ` (ignoring `A.init`) and
+   composes key-value oracle updates with disjoint-key commutativity.
+2. **`q₂`-independent online, non-query-adaptive two-stage QROM reprogramming
+   (`qrom_twoStage_reprog_pointwise`, `qrom_twoStage_reprog_le`,
+   `qrom_twoStage_salted_reprog_le`)**: switching a first-stage `q₁`-query quantum algorithm from
+   `H` to an arbitrary reprogrammed oracle `H' ω` (fixed independently of any mid-circuit
+   measurement of `A₁`'s queries to `H`, and agreeing outside a target set `S ω` of marginal hit
+   probability `≤ δ`) before an arbitrary second-stage quantum algorithm `A₂^{H' ω}` shifts
+   acceptance probability by at most `2 * q₁ * √δ`, independent of `A₂`'s query count. Note that
+   this is the standard-O2H bound linear in `q₁` (valid for arbitrary fixed-`H` reprogramming
+   `H' ω`), as distinct from Grilo et al.'s `√q₁` bound for uniform fresh reprogrammed outputs with
+   a classically measured adaptive query prefix.
 3. **Exact multi-point coordinate resampling (`expect_reprog_fin_swap`,
    `twoPhase_expect_resample`)**: resamples `m` distinct oracle inputs and two-phase `(1 + m)`-query
    salted round-tagged inputs (`FinMRQuery`) uniformly over `H : ι → α`.
-4. **Sequential `Qp`-proof adaptive QROM Fiat–Shamir reprogramming (`evalMultiReal_salt_hiding_le`,
-   `evalMultiErase_eq_sim`, `qrom_multiProof_fs_reprog_le`)**: for any `Qp`-proof coherent quantum
-   adversary (`MultiStageQromAdv`) with total query budget `Qro`, switching from the real
-   `Qp`-proof QROM game to the online-reprogrammed, abort-erasing hybrid shifts acceptance by at
-   most `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|` (independent of `m`), and exact HVZK
+4. **Sequential `Qp`-proof online, reply-only-adaptive QROM Fiat-Shamir reprogramming
+   (`evalMultiReal_salt_hiding_le`, `evalMultiErase_eq_sim`, `qrom_multiProof_fs_reprog_le`)**:
+   for any `Qp`-proof reply-only-adaptive coherent quantum adversary (`MultiStageQromAdv`, where
+   each prover request `req` adapts only to prior classical `Option Prf` replies and never to
+   mid-circuit measurements of prior QROM queries; in particular `req` is constant at `Qp = 1`)
+   with total query budget `Qro`, switching from the real `Qp`-proof QROM game to the
+   online-reprogrammed, abort-erasing hybrid shifts acceptance by at most
+   `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|` (independent of `m`), and exact HVZK
    substitutes any matching continuation-form simulator (`evalMultiErase_eq_sim`).
 
 **Model scope:** Inherits the sequential unitary single-query `QuantumOracleAlg` model from
 `CslibFrontier/Crypto/Quantum/QROM/QuantumOracle.lean` (no parallel query rounds, intermediate
-measurements, or quantum advice), passing coherent quantum states between stages via `runStage`.
-Neither `(ν, S, H')` in `qrom_twoStage_reprog_le` nor the prover request `req` in
-`MultiStageQromAdv` depends on an intermediate quantum measurement of the preceding stage (`req`
-adapts only to classical proof replies from earlier stages). Multi-proof reprogramming covers
-salted two-phase `(1 + m)`-query specifications (`QromTwoPhaseSpec`) whose abort predicate is
-independent of the fresh salt.
+measurements, or quantum advice), passing coherent quantum states between stages via `runStage`
+(which ignores `A.init` and starts from the incoming coherent state `ψ`). Neither `(ν, π, S, H')`
+in `qrom_twoStage_reprog_le` / `(π, H')` in `qrom_twoStage_salted_reprog_le` nor the prover request
+`req` in `MultiStageQromAdv` depends on an intermediate quantum measurement of prior QROM queries
+(`req` adapts only to classical proof replies from earlier stages, and is constant at `Qp = 1`).
+Multi-proof reprogramming covers salted two-phase `(1 + m)`-query specifications
+(`QromTwoPhaseSpec`) whose abort predicate is independent of the fresh salt.
 
 ## Main definitions
 
-* `Cslib.Crypto.QROM.runStage`: coherent execution of a `QuantumOracleAlg` from an incoming state.
+* `Cslib.Crypto.QROM.runStage`: coherent execution of a `QuantumOracleAlg` from an incoming state
+  `ψ`, ignoring `A.init`.
 * `Cslib.Crypto.QROM.reprogList`: oracle reprogramming along a list of `(input, output)` entries.
 * `Cslib.Crypto.QROM.FinMRQuery`, `Cslib.Crypto.QROM.embSaltOf`: finite salt- and round-tagged
   query domain and partial salt projection on an embedded image.
 * `Cslib.Crypto.QROM.twoPhaseRealEval`, `Cslib.Crypto.QROM.twoPhaseEntries`: evaluation and
-  oracle-entry list of a salted two-phase `(1 + m)`-query Fiat–Shamir attempt.
+  oracle-entry list of a salted two-phase `(1 + m)`-query Fiat-Shamir attempt.
 * `Cslib.Crypto.QROM.QromTwoPhaseSpec`, `Cslib.Crypto.QROM.MultiStageQromAdv`,
-  `Cslib.Crypto.QROM.MultiStageQueryBounded`: prover specification, sequential `k`-proof coherent
-  adversary, and total superposition query budget.
+  `Cslib.Crypto.QROM.MultiStageQueryBounded`: prover specification, sequential `k`-proof
+  reply-only-adaptive coherent adversary (requests depend only on prior classical replies, not
+  mid-circuit measurements of prior QROM queries; constant `req` at `k = 1`), and total
+  superposition query budget.
 * `Cslib.Crypto.QROM.evalMultiReal`, `Cslib.Crypto.QROM.evalMultiErase`,
   `Cslib.Crypto.QROM.evalMultiSim`: real, abort-erasing online-reprogrammed, and simulated
   `k`-proof QROM games.
@@ -71,15 +80,16 @@ independent of the fresh salt.
   disturbance for reprogramming confined to a random salt fiber.
 * `Cslib.Crypto.QROM.qrom_twoStage_reprog_pointwise`,
   `Cslib.Crypto.QROM.qrom_twoStage_reprog_le`,
-  `Cslib.Crypto.QROM.qrom_twoStage_salted_reprog_le`: `q₂`-independent two-stage QROM
-  reprogramming bounds.
+  `Cslib.Crypto.QROM.qrom_twoStage_salted_reprog_le`: `q₂`-independent online, non-query-adaptive
+  two-stage QROM reprogramming bounds.
 * `Cslib.Crypto.QROM.expect_reprog_fin_swap`, `Cslib.Crypto.QROM.twoPhase_expect_resample`:
   exact multi-point and salted two-phase coordinate-resampling identities.
 * `Cslib.Crypto.QROM.evalMultiReal_salt_hiding_le`: multi-stage QROM salt-hiding bound on
-  `evalMultiReal`.
+  `evalMultiReal` for reply-only-adaptive adversaries.
 * `Cslib.Crypto.QROM.evalMultiErase_eq_sim`: exact continuation-form HVZK substitution.
-* `Cslib.Crypto.QROM.qrom_multiProof_fs_reprog_le`: sequential `Qp`-proof adaptive QROM
-  reprogramming bound `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|`.
+* `Cslib.Crypto.QROM.qrom_multiProof_fs_reprog_le`: sequential `Qp`-proof online,
+  reply-only-adaptive QROM reprogramming bound `Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|`
+  (non-query-adaptive; constant `req` at `Qp = 1`).
 
 ## References
 
@@ -106,7 +116,8 @@ section Stage
 
 variable {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
 
-/-- Execute `A` on an incoming coherent quantum state `ψ` against oracle `H`. -/
+/-- Execute `A` on an incoming coherent quantum state `ψ` against oracle `H`, ignoring `A.init`
+(using only `A.queries` and `A.unitary`). -/
 @[expose] noncomputable def runStage
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (H : ι → α) (ψ : ValueState ι V W) : ValueState ι V W :=
@@ -195,7 +206,7 @@ theorem reprogList_comm_of_disjoint (H : ι → α) (es₁ es₂ : List (ι × �
 
 end ReprogList
 
-/-! ### Two-Stage Adaptive QROM Reprogramming -/
+/-! ### Two-Stage Online (Non-Query-Adaptive) QROM Reprogramming -/
 
 private theorem abs_expect_sub_le_expect_abs {β : Type*} [Fintype β] (f g : β → ℝ) :
     |(𝔼 b : β, f b) - (𝔼 b : β, g b)| ≤ 𝔼 b : β, |f b - g b| := by
@@ -246,8 +257,10 @@ theorem expect_norm_runStage_sub_le_of_salt
             (saltFiber_marginal_le saltOf))) (by positivity)).trans_eq <|
     by rw [Real.sqrt_inv, div_eq_mul_inv]
 
-/-- **Pointwise two-stage coherent-state QROM reprogramming bound**: switching `A₁` from `H` to
-`H'` (agreeing outside `S`) before `A₂^{H'}` shifts acceptance by `≤ 2 * q₁ * √extractProb`. -/
+/-- **Pointwise online, non-query-adaptive two-stage coherent-state QROM reprogramming bound**:
+for fixed `(H, H', S)` (independent of any mid-circuit measurement of `A₁`'s queries to `H`) with
+`H'` agreeing with `H` outside `S`, switching `A₁` from `H` to `H'` before `A₂^{H'}` shifts
+acceptance by `≤ 2 * q₁ * √extractProb`. -/
 theorem qrom_twoStage_reprog_pointwise
     {ι V W α : Type*} [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -261,9 +274,11 @@ theorem qrom_twoStage_reprog_pointwise
     (norm_runStage_sub ..).trans_le <|
       (norm_sub_rev ..).trans_le (o2h_deterministic_norm step A₁ hagree)
 
-/-- **General two-stage `q₂`-independent QROM reprogramming (`2 * q₁ * √δ`, independent of `q₂`)**:
-`|Pr[A₂^{H'}(A₁^H, π) ∈ acc] - Pr[A₂^{H'}(A₁^{H'}, π) ∈ acc]| ≤ 2 * q₁ * √δ` for arbitrary
-reprogramming `H' ω` agreeing with `H` outside `S ω` (linear in `q₁`, via standard O2H). -/
+/-- **Online, non-query-adaptive two-stage `q₂`-independent QROM reprogramming bound
+(`2 * q₁ * √δ`, independent of `q₂`)**: the reprogramming distribution `(ν, π, H', S)` is fixed
+before `A₁` runs and cannot depend on mid-circuit measurements of `A₁`'s QROM queries to `H`.
+Gives `|Pr[A₂^{H'}(A₁^H, π) ∈ acc] - Pr[A₂^{H'}(A₁^{H'}, π) ∈ acc]| ≤ 2 * q₁ * √δ` for arbitrary
+`H' ω` agreeing with `H` outside `S ω` (linear in `q₁`, via standard O2H). -/
 theorem qrom_twoStage_reprog_le
     {Ω Prf ι V W α : Type*} [Fintype Ω] [Fintype ι] [DecidableEq ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -283,9 +298,10 @@ theorem qrom_twoStage_reprog_le
     mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt
       (expected_extractProb_le_of_marginal step A₁ hinit H ν S hmarg)) (by positivity)
 
-/-- **Salted two-stage `q₂`-independent QROM reprogramming bound**:
-`≤ 2 * q₁ / √|Salt|` over any nonempty finite salt domain `Salt` for any reprogramming confined
-to salt fiber `s`. -/
+/-- **Online, non-query-adaptive salted two-stage `q₂`-independent QROM reprogramming bound**:
+the reprogramming `(π, H')` depends only on the fresh salt `s` and cannot depend on mid-circuit
+measurements of `A₁`'s QROM queries to `H`. Gives `≤ 2 * q₁ / √|Salt|` over any nonempty finite
+salt domain `Salt` for any reprogramming confined to salt fiber `s`. -/
 theorem qrom_twoStage_salted_reprog_le
     {Salt Prf ι V W α : Type*} [Fintype Salt] [Nonempty Salt] [Fintype ι] [Fintype V] [Fintype W]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
@@ -432,7 +448,7 @@ theorem twoPhase_expect_resample {Salt Payload ι α Prf M : Type*} {m : ℕ}
           let ⟨k, hk⟩ := List.mem_ofFn.mp he₁
           hk ▸ List.mem_singleton.mp he₂ ▸ hne k
 
-/-! ### Sequential `Qp`-Proof Adaptive QROM Fiat–Shamir Reprogramming -/
+/-! ### Sequential `Qp`-Proof Online, Reply-Only-Adaptive QROM Fiat-Shamir Reprogramming -/
 
 /-- Salted two-phase `(1 + m)`-query FS prover specification whose abort decision depends on
 `(r, c1, cs)` (independent of the fresh salt `s`), attaching `s` on non-abort. -/
@@ -445,14 +461,18 @@ structure QromTwoPhaseSpec (Salt Payload α Prf : Type*) (m : ℕ) (Rand : Type*
   out : Rand → α → (Fin m → α) → Option (Salt → Prf)
 
 universe u₁ u₂ u₃ u₄ u₅ in
-/-- Sequential `k`-proof coherent quantum oracle adversary issuing proof requests of type `Req`. -/
+/-- Sequential `k`-proof online, reply-only-adaptive coherent quantum oracle adversary issuing proof
+requests of type `Req`. Prover requests `req` and subsequent stages depend only on prior classical
+`Option Prf` replies and never on mid-circuit measurements of prior QROM queries (in particular,
+`req` is constant at `k = 1`, and each stage runs via `runStage` ignoring `stageAlg.init`). -/
 inductive MultiStageQromAdv (ι : Type u₁) (V : Type u₂) (W : Type u₃)
     (Req : Type u₄) (Prf : Type u₅) [Fintype ι] [Fintype V] [Fintype W] :
     ℕ → Type (max u₁ u₂ u₃ u₄ u₅) where
   /-- Final post-proof quantum stage and acceptance event. -/
   | done (finalAlg : QuantumOracleAlg ι V W) (acc : Finset (ι × V × W)) :
       MultiStageQromAdv ι V W Req Prf 0
-  /-- Run `stageAlg`, request a proof for `req`, and continue adaptively with `next op`. -/
+  /-- Run `stageAlg` via `runStage` (ignoring `stageAlg.init`), issue the static (non-`H`-adaptive)
+  proof request `req`, and continue reply-adaptively with `next op`. -/
   | step {k : ℕ} (stageAlg : QuantumOracleAlg ι V W) (req : Req)
       (next : Option Prf → MultiStageQromAdv ι V W Req Prf k) :
       MultiStageQromAdv ι V W Req Prf (k + 1)
@@ -584,8 +604,8 @@ private theorem abs_sub_le_three {a b c d B₁ B₂ B₃ B : ℝ}
   linarith [abs_sub_le a b d, abs_sub_le b c d]
 
 /-- **Multi-stage QROM salt-hiding bound**: reprogramming oracle `H` to `G s` inside a random
-salt fiber `s` changes `evalMultiReal` for any `k`-proof, `Q`-query adversary by at most
-`k / |Salt| + 2 * Q / √|Salt|`. -/
+salt fiber `s` changes `evalMultiReal` for any reply-only-adaptive `k`-proof, `Q`-query adversary
+(`MultiStageQromAdv`) by at most `k / |Salt| + 2 * Q / √|Salt|`. -/
 theorem evalMultiReal_salt_hiding_le
     [Fintype Salt] [Nonempty Salt] [Fintype Rand]
     (H : ι → α) (G : Salt → ι → α) (hagree : ∀ s i, embSaltOf emb i ≠ some s → G s i = H i) :
@@ -775,9 +795,12 @@ private theorem qrom_multiProof_aux
       rw [add_div (used.length : ℝ) (k : ℝ)]
       ring
 
-/-- **Sequential `Qp`-proof adaptive QROM Fiat–Shamir reprogramming theorem** (with abort erasure
-and zero `m`-blowup): for any `Qp`-proof coherent quantum adversary making at most `Qro` total
-superposition queries across all `Qp + 1` stages,
+/-- **Sequential `Qp`-proof online, reply-only-adaptive QROM Fiat-Shamir reprogramming theorem**
+(with abort erasure and zero `m`-blowup): for any reply-only-adaptive `Qp`-proof coherent quantum
+adversary `A : MultiStageQromAdv` making at most `Qro` total superposition queries across all
+`Qp + 1` stages, where each prover request `req` depends only on prior classical `Option Prf`
+replies and cannot depend on mid-circuit measurements of prior QROM queries (constant `req` at
+`Qp = 1`),
 `|Pr[evalMultiReal] - Pr[evalMultiErase]| ≤ Qp * (Qp - 1) / |Salt| + 2 * Qp * Qro / √|Salt|`. -/
 theorem qrom_multiProof_fs_reprog_le
     [Fintype Salt] [Nonempty Salt] [Fintype Rand] [Fintype α]
@@ -907,7 +930,7 @@ private theorem expect_bool_pair_eq {ι : Type*} [Fintype ι] [DecidableEq ι] (
       (fun a b => if a = true ∧ b = true then (1 : ℝ) else 0) hxy, Fintype.expect_bool]
     norm_num
 
--- Multi-proof adaptive QROM FS witness (`Qp = 2`, `Qro = 1`, `|Salt| = 64`):
+-- Multi-proof online, reply-only-adaptive QROM FS witness (`Qp = 2`, `Qro = 1`, `|Salt| = 64`):
 -- `0 < 1/256 = LHS ≤ RHS = 17/32 < 1`.
 private example :
     let ι := FinMRQuery (Fin 64) Unit 1
@@ -977,6 +1000,76 @@ private example :
   · rw [hreal, herase]; norm_num
   · simpa only [Nat.cast_ofNat, Nat.cast_one] using
       qrom_multiProof_fs_reprog_le boolXorStep emb prove A hQ ψ₀ (norm_ket _)
+
+-- Boundary witness: `runStage` ignores `A.init` (distinct initial states yield the same `runStage`
+-- output from a shared incoming state `ψ`, while `A.run` differs).
+private example :
+    ∃ (A₁ A₂ : QuantumOracleAlg Bool Bool Unit) (H : Bool → Bool) (ψ : ValueState Bool Bool Unit),
+      runStage boolXorStep A₁ H ψ = runStage boolXorStep A₂ H ψ ∧
+        A₁.run boolXorStep H ≠ A₂.run boolXorStep H := by
+  let A₁ : QuantumOracleAlg Bool Bool Unit :=
+    ⟨0, ket (false, false, ()), fun _ => LinearIsometry.id⟩
+  let A₂ : QuantumOracleAlg Bool Bool Unit :=
+    ⟨0, ket (true, false, ()), fun _ => LinearIsometry.id⟩
+  refine ⟨A₁, A₂, fun _ => false, ket (false, false, ()), rfl, fun h => ?_⟩
+  have h0 := congrArg (fun v : ValueState Bool Bool Unit => v.ofLp (false, false, ())) h
+  simp only [QuantumOracleAlg.run, QuantumOracleAlg.runAt, runValue, A₁, A₂,
+    LinearIsometry.id_apply, ket_apply, ↓reduceIte, Prod.mk.injEq, Bool.false_eq_true, false_and,
+    one_ne_zero] at h0
+
+-- Negative/positive boundary witness for reply-only adaptivity of `MultiStageQromAdv`:
+-- Under a prover `prove req` that echoes `H ⟨0, 0, req⟩`,
+-- (1) at `Qp = 1`, every adversary accepting iff the prover replies `some true` fails with
+--     probability 1 (`evalMultiReal = 0`) on either `H_f` or `H_t`, regardless of `sA`'s QROM
+--     queries, because `req : Bool` is fixed independently of `H`;
+-- (2) at `Qp = 2`, a reply-adaptive adversary submitting `req₁ = false` and choosing `req₂` from
+--     `op₁` achieves probability 1 on both `H_f` and `H_t`.
+private example :
+    let ι := FinMRQuery (Fin 1) Bool 1
+    let emb : ι ↪ ι := Function.Embedding.refl ι
+    let prove : Bool → QromTwoPhaseSpec (Fin 1) Bool Bool Bool 0 Unit := fun req =>
+      { q1 := fun _ => req, mkQ2 := fun _ _ k => k.elim0, out := fun _ c1 _ => some (fun _ => c1) }
+    let H_f : ι → Bool := fun q => !q.payload
+    let H_t : ι → Bool := fun q => q.payload
+    (∀ (sA fA : QuantumOracleAlg ι Bool Unit) (req : Bool) (ψ₀ : ValueState ι Bool Unit),
+      let A : MultiStageQromAdv ι Bool Unit Bool Bool 1 :=
+        .step sA req fun op => .done fA (if op = some true then univ else ∅)
+      evalMultiReal boolXorStep emb prove A H_f ψ₀ = 0 ∨
+        evalMultiReal boolXorStep emb prove A H_t ψ₀ = 0) ∧
+    (∃ (A : MultiStageQromAdv ι Bool Unit Bool Bool 2) (ψ₀ : ValueState ι Bool Unit),
+      ‖ψ₀‖ = 1 ∧
+        evalMultiReal boolXorStep emb prove A H_f ψ₀ = 1 ∧
+        evalMultiReal boolXorStep emb prove A H_t ψ₀ = 1) := by
+  let ι := FinMRQuery (Fin 1) Bool 1
+  let emb : ι ↪ ι := Function.Embedding.refl ι
+  let prove : Bool → QromTwoPhaseSpec (Fin 1) Bool Bool Bool 0 Unit := fun req =>
+    { q1 := fun _ => req, mkQ2 := fun _ _ k => k.elim0, out := fun _ c1 _ => some (fun _ => c1) }
+  let H_f : ι → Bool := fun q => !q.payload
+  let H_t : ι → Bool := fun q => q.payload
+  refine ⟨fun sA fA req ψ₀ => ?_, ?_⟩
+  · cases req
+    · right
+      simp only [evalMultiReal, twoPhaseRealEval, Function.Embedding.refl_apply,
+        Option.map_some, Option.some.injEq, Bool.false_eq_true, ↓reduceIte, measureProb, sum_empty,
+        Fintype.expect_const]
+    · left
+      simp only [evalMultiReal, twoPhaseRealEval, Function.Embedding.refl_apply,
+        Bool.not_true, Option.map_some, Option.some.injEq, Bool.false_eq_true, ↓reduceIte,
+        measureProb, sum_empty, Fintype.expect_const]
+  · let ψ₀ : ValueState ι Bool Unit := ket (⟨0, 0, false⟩, false, ())
+    let idAlg : QuantumOracleAlg ι Bool Unit := ⟨0, ψ₀, fun _ => LinearIsometry.id⟩
+    let A : MultiStageQromAdv ι Bool Unit Bool Bool 2 :=
+      .step idAlg false fun op₁ =>
+        .step idAlg (if op₁ = some true then false else true) fun op₂ =>
+          .done idAlg (if op₂ = some true then univ else ∅)
+    refine ⟨A, ψ₀, norm_ket _, ?_, ?_⟩
+    · simp only [evalMultiReal, A, twoPhaseRealEval, Function.Embedding.refl_apply,
+        Bool.not_false, Option.map_some, ↓reduceIte, Fintype.expect_unique, runStage, idAlg,
+        runValue, LinearIsometry.id_apply, measureProb_univ, ψ₀, norm_ket, one_pow]
+    · simp only [evalMultiReal, A, twoPhaseRealEval, Function.Embedding.refl_apply,
+        Option.map_some, Option.some.injEq, Bool.false_eq_true, ↓reduceIte, Fintype.expect_unique,
+        runStage, idAlg, runValue, LinearIsometry.id_apply, measureProb_univ, ψ₀, norm_ket,
+        one_pow]
 
 end NonVacuity
 
