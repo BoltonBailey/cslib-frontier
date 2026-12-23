@@ -1086,10 +1086,10 @@ example :
     refine ⟨hv.1, fun z hz => ?_⟩
     rw [hinterim_eq i z hz, hinterim_eq i v hv.1]
     exact (hv_bne i v hv).2 z hz
-  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) := by
-    intro i v hv
-    rw [hinterim_eq i v hv.1]
-    exact hv_iir i v hv
+  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    ⟨fun i v hv => hint_valloc i v hv.1,
+     fun i v hv => (hint_vpay i v hv.1).add (hint_side i v),
+     fun i v hv => (hinterim_eq i v hv.1).symm ▸ hv_iir.utility_nonneg i v hv⟩
   have hs_pay_int : ∀ i : Fin 2, Integrable (fun v => sidePaymentVickrey.payment v i)
       (Measure.pi fun _ => unif) := by
     intro i
@@ -1166,10 +1166,10 @@ example :
   have hbn : halfLottery.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
     fun _ _ hv => ⟨hv.1, fun _ _ => le_rfl⟩
   have hiir : halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
-    fun _ _ hv => by
+    ⟨fun _ _ _ => integrable_const _, fun _ _ _ => integrable_zero _ _ _, fun _ _ hv => by
       simp only [Mechanism.interimAllocation, Mechanism.interimPayment, halfLottery,
         integral_zero, sub_zero]
-      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)
+      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)⟩
   have hpay_int : ∀ i : Fin 1, Integrable (fun v : Fin 1 → ℝ => halfLottery.payment v i)
       (Measure.pi fun _ => unif) := fun _ => integrable_zero _ _ _
   have hm : ∀ i : Fin 1, Measurable fun v : Fin 1 → ℝ => halfLottery.allocation v i :=

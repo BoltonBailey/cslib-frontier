@@ -157,41 +157,59 @@ theorem vcgTrade_isBIC_isInterimIR_boundary :
     vcgTrade.IsInterimIR unif unif 0 1 0 1 ∧
     vcgTrade.interimBuyerUtility unif 0 = 0 ∧
     vcgTrade.interimSellerUtility unif 1 = 0 := by
-  have hQb : ∀ v ∈ Icc (0 : ℝ) 1, vcgTrade.interimBuyerTrade unif v = v := fun v hv => by
-    have hfun : (fun s => vcgTrade.trade v s) = (Iic v).indicator 1 := by
-      ext s; by_cases h : s ≤ v
-      · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show s ∈ Iic v from h), Pi.one_apply]
-      · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show s ∉ Iic v from h)]
-    have hset : Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v := by
-      ext x; simp only [mem_inter_iff, mem_Iic, mem_Icc]
-      exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
-    rw [BilateralTrade.Mechanism.interimBuyerTrade, hfun, integral_indicator_one measurableSet_Iic,
-      measureReal_def, Measure.restrict_apply measurableSet_Iic, hset, Real.volume_Icc, sub_zero,
-      ENNReal.toReal_ofReal hv.1]
-  have hPb : ∀ v ∈ Icc (0 : ℝ) 1, vcgTrade.interimBuyerPayment unif v = v ^ 2 / 2 := fun v hv => by
-    have hfun : (fun s => vcgTrade.buyerPayment v s) = (Iic v).indicator (fun x => x) := by
-      ext s; by_cases h : s ≤ v
-      · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show s ∈ Iic v from h)]
-      · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show s ∉ Iic v from h)]
-    have hset : Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v := by
-      ext x; simp only [mem_inter_iff, mem_Iic, mem_Icc]
-      exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
-    rw [BilateralTrade.Mechanism.interimBuyerPayment, hfun, integral_indicator measurableSet_Iic,
-      Measure.restrict_restrict measurableSet_Iic, hset, integral_Icc_eq_integral_Ioc,
-      ← intervalIntegral.integral_of_le hv.1, integral_id]
-    ring
-  have hQs : ∀ s ∈ Icc (0 : ℝ) 1, vcgTrade.interimSellerTrade unif s = 1 - s := fun s hs => by
-    have hfun : (fun v => vcgTrade.trade v s) = (Ici s).indicator 1 := by
-      ext v; by_cases h : s ≤ v
-      · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show v ∈ Ici s from h), Pi.one_apply]
-      · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show v ∉ Ici s from h)]
-    have hset : Ici s ∩ Icc (0 : ℝ) 1 = Icc s 1 := by
-      ext x; simp only [mem_inter_iff, mem_Ici, mem_Icc]
-      exact ⟨fun ⟨h1, _, h3⟩ => ⟨h1, h3⟩, fun ⟨h1, h2⟩ => ⟨h1, hs.1.trans h1, h2⟩⟩
-    rw [BilateralTrade.Mechanism.interimSellerTrade, hfun, integral_indicator_one measurableSet_Ici,
-      measureReal_def, Measure.restrict_apply measurableSet_Ici, hset, Real.volume_Icc,
-      ENNReal.toReal_ofReal (sub_nonneg.2 hs.2)]
-  have hPs : ∀ s ∈ Icc (0 : ℝ) 1, vcgTrade.interimSellerPayment unif s = (1 - s ^ 2) / 2 :=
+  have hQb : ∀ v ∈ Icc (0 : ℝ) 1,
+      Integrable (fun s => vcgTrade.trade v s) unif ∧ vcgTrade.interimBuyerTrade unif v = v :=
+    fun v hv => by
+      have hfun : (fun s => vcgTrade.trade v s) = (Iic v).indicator 1 := by
+        ext s; by_cases h : s ≤ v
+        · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show s ∈ Iic v from h),
+            Pi.one_apply]
+        · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show s ∉ Iic v from h)]
+      have hset : Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v := by
+        ext x; simp only [mem_inter_iff, mem_Iic, mem_Icc]
+        exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
+      refine ⟨hfun ▸ (integrable_const (1 : ℝ)).indicator measurableSet_Iic, ?_⟩
+      rw [BilateralTrade.Mechanism.interimBuyerTrade, hfun,
+        integral_indicator_one measurableSet_Iic, measureReal_def,
+        Measure.restrict_apply measurableSet_Iic, hset, Real.volume_Icc, sub_zero,
+        ENNReal.toReal_ofReal hv.1]
+  have hPb : ∀ v ∈ Icc (0 : ℝ) 1,
+      Integrable (fun s => vcgTrade.buyerPayment v s) unif ∧
+        vcgTrade.interimBuyerPayment unif v = v ^ 2 / 2 :=
+    fun v hv => by
+      have hfun : (fun s => vcgTrade.buyerPayment v s) = (Iic v).indicator (fun x => x) := by
+        ext s; by_cases h : s ≤ v
+        · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show s ∈ Iic v from h)]
+        · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show s ∉ Iic v from h)]
+      have hset : Iic v ∩ Icc (0 : ℝ) 1 = Icc 0 v := by
+        ext x; simp only [mem_inter_iff, mem_Iic, mem_Icc]
+        exact ⟨fun ⟨h1, h2, _⟩ => ⟨h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, h1, h2.trans hv.2⟩⟩
+      refine ⟨hfun ▸ (continuous_id.integrableOn_Icc (a := (0 : ℝ)) (b := 1)).indicator
+        measurableSet_Iic, ?_⟩
+      rw [BilateralTrade.Mechanism.interimBuyerPayment, hfun, integral_indicator measurableSet_Iic,
+        Measure.restrict_restrict measurableSet_Iic, hset, integral_Icc_eq_integral_Ioc,
+        ← intervalIntegral.integral_of_le hv.1, integral_id]
+      ring
+  have hQs : ∀ s ∈ Icc (0 : ℝ) 1,
+      Integrable (fun v => vcgTrade.trade v s) unif ∧
+        vcgTrade.interimSellerTrade unif s = 1 - s :=
+    fun s hs => by
+      have hfun : (fun v => vcgTrade.trade v s) = (Ici s).indicator 1 := by
+        ext v; by_cases h : s ≤ v
+        · simp only [vcgTrade, ite_eq_left h, indicator_of_mem (show v ∈ Ici s from h),
+            Pi.one_apply]
+        · simp only [vcgTrade, ite_eq_right h, indicator_of_notMem (show v ∉ Ici s from h)]
+      have hset : Ici s ∩ Icc (0 : ℝ) 1 = Icc s 1 := by
+        ext x; simp only [mem_inter_iff, mem_Ici, mem_Icc]
+        exact ⟨fun ⟨h1, _, h3⟩ => ⟨h1, h3⟩, fun ⟨h1, h2⟩ => ⟨h1, hs.1.trans h1, h2⟩⟩
+      refine ⟨hfun ▸ (integrable_const (1 : ℝ)).indicator measurableSet_Ici, ?_⟩
+      rw [BilateralTrade.Mechanism.interimSellerTrade, hfun,
+        integral_indicator_one measurableSet_Ici, measureReal_def,
+        Measure.restrict_apply measurableSet_Ici, hset, Real.volume_Icc,
+        ENNReal.toReal_ofReal (sub_nonneg.2 hs.2)]
+  have hPs : ∀ s ∈ Icc (0 : ℝ) 1,
+      Integrable (fun v => vcgTrade.sellerPayment v s) unif ∧
+        vcgTrade.interimSellerPayment unif s = (1 - s ^ 2) / 2 :=
     fun s hs => by
       have hfun : (fun v => vcgTrade.sellerPayment v s) = (Ici s).indicator (fun x => x) := by
         ext v; by_cases h : s ≤ v
@@ -200,21 +218,27 @@ theorem vcgTrade_isBIC_isInterimIR_boundary :
       have hset : Ici s ∩ Icc (0 : ℝ) 1 = Icc s 1 := by
         ext x; simp only [mem_inter_iff, mem_Ici, mem_Icc]
         exact ⟨fun ⟨h1, _, h3⟩ => ⟨h1, h3⟩, fun ⟨h1, h2⟩ => ⟨h1, hs.1.trans h1, h2⟩⟩
+      refine ⟨hfun ▸ (continuous_id.integrableOn_Icc (a := (0 : ℝ)) (b := 1)).indicator
+        measurableSet_Ici, ?_⟩
       rw [BilateralTrade.Mechanism.interimSellerPayment, hfun, integral_indicator measurableSet_Ici,
         Measure.restrict_restrict measurableSet_Ici, hset, integral_Icc_eq_integral_Ioc,
         ← intervalIntegral.integral_of_le hs.2, integral_id]
       ring
-  refine ⟨⟨fun v hv w hw => ?_, fun s hs t ht => ?_⟩, ⟨fun v hv => ?_, fun s hs => ?_⟩, ?_, ?_⟩
-  · rw [hQb v hv, hQb w hw, hPb v hv, hPb w hw]; nlinarith [sq_nonneg (v - w)]
-  · rw [hQs s hs, hQs t ht, hPs s hs, hPs t ht]; nlinarith [sq_nonneg (s - t)]
-  · rw [BilateralTrade.Mechanism.interimBuyerUtility, hQb v hv, hPb v hv]; nlinarith [sq_nonneg v]
-  · rw [BilateralTrade.Mechanism.interimSellerUtility, hQs s hs, hPs s hs]
+  refine ⟨⟨fun v hv => (hQb v hv).1, fun v hv => (hPb v hv).1, fun s hs => (hQs s hs).1,
+      fun s hs => (hPs s hs).1, fun v hv w hw => ?_, fun s hs t ht => ?_⟩,
+    ⟨fun v hv => (hQb v hv).1, fun v hv => (hPb v hv).1, fun s hs => (hQs s hs).1,
+      fun s hs => (hPs s hs).1, fun v hv => ?_, fun s hs => ?_⟩, ?_, ?_⟩
+  · rw [(hQb v hv).2, (hQb w hw).2, (hPb v hv).2, (hPb w hw).2]; nlinarith [sq_nonneg (v - w)]
+  · rw [(hQs s hs).2, (hQs t ht).2, (hPs s hs).2, (hPs t ht).2]; nlinarith [sq_nonneg (s - t)]
+  · rw [BilateralTrade.Mechanism.interimBuyerUtility, (hQb v hv).2, (hPb v hv).2]
+    nlinarith [sq_nonneg v]
+  · rw [BilateralTrade.Mechanism.interimSellerUtility, (hQs s hs).2, (hPs s hs).2]
     nlinarith [sq_nonneg (1 - s)]
-  · rw [BilateralTrade.Mechanism.interimBuyerUtility, hQb 0 ⟨le_rfl, zero_le_one⟩,
-      hPb 0 ⟨le_rfl, zero_le_one⟩]
+  · rw [BilateralTrade.Mechanism.interimBuyerUtility, (hQb 0 ⟨le_rfl, zero_le_one⟩).2,
+      (hPb 0 ⟨le_rfl, zero_le_one⟩).2]
     norm_num
-  · rw [BilateralTrade.Mechanism.interimSellerUtility, hQs 1 ⟨zero_le_one, le_rfl⟩,
-      hPs 1 ⟨zero_le_one, le_rfl⟩]
+  · rw [BilateralTrade.Mechanism.interimSellerUtility, (hQs 1 ⟨zero_le_one, le_rfl⟩).2,
+      (hPs 1 ⟨zero_le_one, le_rfl⟩).2]
     norm_num
 
 /-- **Checked `Uniform[0, 1]` Myerson–Satterthwaite witness**: `vcgTrade` attains the exact
@@ -229,7 +253,7 @@ example :
     hpb hps
   rw [hU0, hU1, add_zero, add_zero] at heq
   exact ⟨heq, BilateralTrade.Mechanism.not_isExAnteBudgetBalanced_uniform hBIC hIR
-    vcgTrade_isExPostEfficient hpb hps⟩
+    vcgTrade_isExPostEfficient⟩
 
 /-- **Boundary witness (price-separated supports)**: when the seller's cost lies in `[0, 1]` and
 the buyer's value lies in `[2, 3]` (`v_s ≤ 3/2 ≤ v_b`), the posted-price mechanism

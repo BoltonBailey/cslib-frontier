@@ -37,8 +37,9 @@ The Myerson–Satterthwaite impossibility result is
 In that result the buyer and seller share a single transfer, so the expected surplus is zero.
 This module uses the paper's broker model (§5, pp. 278–279), where the buyer payment is `x₂`, the
 seller payment is `x₁`, and their expected difference is the broker's expected profit `U₀`.
-Lean assumes product-integrable payments, which give integrable slices almost everywhere, and
-uses the totalized integral for each interim payment. The paper works with per-type expected
+Lean requires integrable per-type trade and payment slices in `IsBIC` and `IsInterimIR`, and
+product-integrable buyer and seller payments in `IsExAnteBudgetBalanced` and the budget-surplus
+identities. The paper works with per-type expected
 payments and allocation probabilities in `[0, 1]`. Lean states efficiency on all unequal real
 reports. Extending the paper's allocation outside the type intervals by the same efficiency rule
 leaves interim utilities on those intervals unchanged. The Lean definition leaves allocation on
@@ -212,29 +213,66 @@ namespace Mechanism
   M.interimSellerPayment μ_b v_s - v_s * M.interimSellerTrade μ_b v_s
 
 /-- **Bayesian incentive compatibility (BIC)** on buyer types `[a_b, b_b]` and seller types
-`[a_s, b_s]`: truthful reporting maximizes both agents' interim expected utilities. -/
-@[expose] def IsBIC (M : Mechanism) (μ_b μ_s : Measure ℝ) (a_b b_b a_s b_s : ℝ) : Prop :=
-  SingleParameter.IsTruthfulOn (M.interimBuyerTrade μ_s) (M.interimBuyerPayment μ_s)
-      (Icc a_b b_b) ∧
+`[a_s, b_s]`: every type's interim trade and payment integrands are integrable against the
+opponent's distribution, and truthful reporting maximizes both agents' interim expected
+utilities. -/
+structure IsBIC (M : Mechanism) (μ_b μ_s : Measure ℝ) (a_b b_b a_s b_s : ℝ) : Prop where
+  /-- The buyer's trade integrand is integrable at every type in `[a_b, b_b]`. -/
+  buyerTrade_integrable : ∀ v_b ∈ Icc a_b b_b, Integrable (fun v_s => M.trade v_b v_s) μ_s
+  /-- The buyer's payment integrand is integrable at every type in `[a_b, b_b]`. -/
+  buyerPayment_integrable :
+    ∀ v_b ∈ Icc a_b b_b, Integrable (fun v_s => M.buyerPayment v_b v_s) μ_s
+  /-- The seller's trade integrand is integrable at every type in `[a_s, b_s]`. -/
+  sellerTrade_integrable : ∀ v_s ∈ Icc a_s b_s, Integrable (fun v_b => M.trade v_b v_s) μ_b
+  /-- The seller's payment integrand is integrable at every type in `[a_s, b_s]`. -/
+  sellerPayment_integrable :
+    ∀ v_s ∈ Icc a_s b_s, Integrable (fun v_b => M.sellerPayment v_b v_s) μ_b
+  /-- Truthful reporting maximizes the buyer's interim expected utility on `[a_b, b_b]`. -/
+  buyer_truthful :
+    SingleParameter.IsTruthfulOn (M.interimBuyerTrade μ_s) (M.interimBuyerPayment μ_s)
+      (Icc a_b b_b)
+  /-- Truthful reporting maximizes the seller's interim expected utility on `[a_s, b_s]`. -/
+  seller_truthful :
     ∀ v ∈ Icc a_s b_s, ∀ w ∈ Icc a_s b_s,
       M.interimSellerPayment μ_b w - v * M.interimSellerTrade μ_b w ≤
         M.interimSellerPayment μ_b v - v * M.interimSellerTrade μ_b v
 
-/-- **Interim individual rationality (IR)**: every buyer type in `[a_b, b_b]` and every seller type
-in `[a_s, b_s]` obtains nonnegative interim expected utility from truthful participation. -/
-@[expose] def IsInterimIR (M : Mechanism) (μ_b μ_s : Measure ℝ) (a_b b_b a_s b_s : ℝ) : Prop :=
-  (∀ v_b ∈ Icc a_b b_b, 0 ≤ M.interimBuyerUtility μ_s v_b) ∧
-    (∀ v_s ∈ Icc a_s b_s, 0 ≤ M.interimSellerUtility μ_b v_s)
+/-- **Interim individual rationality (IR)**: every type's interim trade and payment integrands are
+integrable against the opponent's distribution, and every buyer type in `[a_b, b_b]` and seller
+type in `[a_s, b_s]` obtains nonnegative interim expected utility from truthful participation. -/
+structure IsInterimIR (M : Mechanism) (μ_b μ_s : Measure ℝ) (a_b b_b a_s b_s : ℝ) : Prop where
+  /-- The buyer's trade integrand is integrable at every type in `[a_b, b_b]`. -/
+  buyerTrade_integrable : ∀ v_b ∈ Icc a_b b_b, Integrable (fun v_s => M.trade v_b v_s) μ_s
+  /-- The buyer's payment integrand is integrable at every type in `[a_b, b_b]`. -/
+  buyerPayment_integrable :
+    ∀ v_b ∈ Icc a_b b_b, Integrable (fun v_s => M.buyerPayment v_b v_s) μ_s
+  /-- The seller's trade integrand is integrable at every type in `[a_s, b_s]`. -/
+  sellerTrade_integrable : ∀ v_s ∈ Icc a_s b_s, Integrable (fun v_b => M.trade v_b v_s) μ_b
+  /-- The seller's payment integrand is integrable at every type in `[a_s, b_s]`. -/
+  sellerPayment_integrable :
+    ∀ v_s ∈ Icc a_s b_s, Integrable (fun v_b => M.sellerPayment v_b v_s) μ_b
+  /-- Every buyer type in `[a_b, b_b]` obtains nonnegative interim expected utility. -/
+  buyer_nonneg : ∀ v_b ∈ Icc a_b b_b, 0 ≤ M.interimBuyerUtility μ_s v_b
+  /-- Every seller type in `[a_s, b_s]` obtains nonnegative interim expected utility. -/
+  seller_nonneg : ∀ v_s ∈ Icc a_s b_s, 0 ≤ M.interimSellerUtility μ_b v_s
 
 /-- **Ex-post efficiency**: trade takes place with probability `1` whenever `v_s < v_b` and with
 probability `0` whenever `v_b < v_s`. Tie-breaking on the diagonal `v_b = v_s` is unrestricted. -/
 @[expose] def IsExPostEfficient (M : Mechanism) : Prop :=
   ∀ v_b v_s, (v_s < v_b → M.trade v_b v_s = 1) ∧ (v_b < v_s → M.trade v_b v_s = 0)
 
-/-- **Ex-ante weak budget balance**: the expected budget surplus `E[p_b − p_s]` is nonnegative
-(the mechanism does not require an outside subsidy in expectation). -/
-@[expose] def IsExAnteBudgetBalanced (M : Mechanism) (μ_b μ_s : Measure ℝ) : Prop :=
-  0 ≤ ∫ p, (M.buyerPayment p.1 p.2 - M.sellerPayment p.1 p.2) ∂(μ_b.prod μ_s)
+/-- **Ex-ante weak budget balance**: the buyer and seller payment rules are jointly integrable
+under `μ_b × μ_s` (so expected buyer revenue and seller payout are well-defined finite
+expectations) and the expected budget surplus `E[p_b − p_s]` is nonnegative (the mechanism does
+not require an outside subsidy in expectation). -/
+structure IsExAnteBudgetBalanced (M : Mechanism) (μ_b μ_s : Measure ℝ) : Prop where
+  /-- The buyer's payment is jointly integrable under `μ_b × μ_s`. -/
+  buyerPayment_integrable : Integrable (Function.uncurry M.buyerPayment) (μ_b.prod μ_s)
+  /-- The seller's payment is jointly integrable under `μ_b × μ_s`. -/
+  sellerPayment_integrable : Integrable (Function.uncurry M.sellerPayment) (μ_b.prod μ_s)
+  /-- The expected budget surplus `E[p_b − p_s]` is nonnegative. -/
+  surplus_nonneg :
+    0 ≤ ∫ p, (M.buyerPayment p.1 p.2 - M.sellerPayment p.1 p.2) ∂(μ_b.prod μ_s)
 
 /-! ### Shifted interval payment identities -/
 
@@ -246,7 +284,7 @@ private theorem IsBIC.interimSellerUtility_eq {M : Mechanism} {μ_b μ_s : Measu
       M.interimSellerUtility μ_b b_s + ∫ t in v..b_s, M.interimSellerTrade μ_b t := by
   have hT : SingleParameter.IsTruthfulOn (fun t => -M.interimSellerTrade μ_b t)
       (fun t => -M.interimSellerPayment μ_b t) (Icc a_s b_s) := fun x hx y hy => by
-    linarith [hBIC.2 x hx y hy]
+    linarith [hBIC.seller_truthful x hx y hy]
   have hU := hT.utility_sub_utility_eq_integral hv.2 (Icc_subset_Icc_left hv.1)
   simp only [intervalIntegral.integral_neg, interimSellerUtility] at hU ⊢
   linarith
@@ -257,7 +295,7 @@ private theorem IsBIC.interimBuyerUtility_eq {M : Mechanism} {μ_b μ_s : Measur
     {a_b b_b a_s b_s v : ℝ} (hBIC : M.IsBIC μ_b μ_s a_b b_b a_s b_s) (hv : v ∈ Icc a_b b_b) :
     M.interimBuyerUtility μ_s v =
       M.interimBuyerUtility μ_s a_b + ∫ t in a_b..v, M.interimBuyerTrade μ_s t := by
-  have hU := hBIC.1.utility_sub_utility_eq_integral hv.1 (Icc_subset_Icc_right hv.2)
+  have hU := hBIC.buyer_truthful.utility_sub_utility_eq_integral hv.1 (Icc_subset_Icc_right hv.2)
   simp only [interimBuyerUtility]
   linarith
 
@@ -477,24 +515,24 @@ theorem budget_surplus_neg_of_hasValueDensityOn {M : Mechanism}
     have h2 := hμ_s.measureReal_Iic_pos
       ⟨(le_max_right a_b a_s).trans_lt ht.1, ht.2.trans_le (min_le_right b_b b_s)⟩
     exact ⟨(by positivity : 0 < μ_b.real (Ici t) * μ_s.real (Iic t)).ne', ht.1, ht.2.le⟩
-  linarith [hIR.1 a_b ⟨le_rfl, (le_max_left _ _).trans (hover.le.trans (min_le_left _ _))⟩,
-    hIR.2 b_s ⟨(le_max_right _ _).trans (hover.le.trans (min_le_right _ _)), le_rfl⟩]
+  linarith [hIR.buyer_nonneg a_b
+      ⟨le_rfl, (le_max_left _ _).trans (hover.le.trans (min_le_left _ _))⟩,
+    hIR.seller_nonneg b_s
+      ⟨(le_max_right _ _).trans (hover.le.trans (min_le_right _ _)), le_rfl⟩]
 
 /-- As a consequence of the strict expected deficit, no BIC, interim IR, ex-post efficient
-bilateral trade mechanism with integrable payments is ex-ante weakly budget-balanced when the
-independent buyer and seller laws have positive densities on intervals with overlapping
-interiors. -/
+bilateral trade mechanism is ex-ante weakly budget-balanced when the independent buyer and seller
+laws have positive densities on intervals with overlapping interiors. -/
 theorem not_isExAnteBudgetBalanced_of_hasValueDensityOn {M : Mechanism}
     {μ_b μ_s : Measure ℝ} [IsProbabilityMeasure μ_b] [IsProbabilityMeasure μ_s]
     {f_b f_s : ℝ → NNReal} {a_b b_b a_s b_s : ℝ}
     (hμ_b : HasValueDensityOn μ_b f_b a_b b_b) (hμ_s : HasValueDensityOn μ_s f_s a_s b_s)
     (hover : max a_b a_s < min b_b b_s)
     (hBIC : M.IsBIC μ_b μ_s a_b b_b a_s b_s) (hIR : M.IsInterimIR μ_b μ_s a_b b_b a_s b_s)
-    (heff : M.IsExPostEfficient)
-    (hpb : Integrable (Function.uncurry M.buyerPayment) (μ_b.prod μ_s))
-    (hps : Integrable (Function.uncurry M.sellerPayment) (μ_b.prod μ_s)) :
+    (heff : M.IsExPostEfficient) :
     ¬ M.IsExAnteBudgetBalanced μ_b μ_s :=
-  not_le.2 (budget_surplus_neg_of_hasValueDensityOn hμ_b hμ_s hover hBIC hIR heff hpb hps)
+  fun hBB => not_le.2 (budget_surplus_neg_of_hasValueDensityOn hμ_b hμ_s hover hBIC hIR heff
+    hBB.buyerPayment_integrable hBB.sellerPayment_integrable) hBB.surplus_nonneg
 
 /-! ### Explicit `Uniform[0, 1]` calculation (`−1/6` deficit) -/
 
@@ -545,20 +583,18 @@ theorem budget_surplus_uniform_le_neg_one_sixth {M : Mechanism}
     ∫ p, (M.buyerPayment p.1 p.2 - M.sellerPayment p.1 p.2)
         ∂((volume.restrict (Icc (0 : ℝ) 1)).prod (volume.restrict (Icc 0 1))) ≤ -(1 / 6) := by
   linarith [budget_surplus_uniform_eq hBIC heff hpb hps,
-    hIR.1 0 ⟨le_rfl, zero_le_one⟩, hIR.2 1 ⟨zero_le_one, le_rfl⟩]
+    hIR.buyer_nonneg 0 ⟨le_rfl, zero_le_one⟩, hIR.seller_nonneg 1 ⟨zero_le_one, le_rfl⟩]
 
 /-- On `Uniform[0, 1] × Uniform[0, 1]`, no BIC, interim IR, ex-post efficient bilateral trade
-mechanism with integrable payments is ex-ante weakly budget-balanced. -/
+mechanism is ex-ante weakly budget-balanced. -/
 theorem not_isExAnteBudgetBalanced_uniform {M : Mechanism}
     (hBIC : M.IsBIC (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) 0 1 0 1)
     (hIR : M.IsInterimIR (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) 0 1 0 1)
-    (heff : M.IsExPostEfficient)
-    (hpb : Integrable (Function.uncurry M.buyerPayment)
-      ((volume.restrict (Icc (0 : ℝ) 1)).prod (volume.restrict (Icc 0 1))))
-    (hps : Integrable (Function.uncurry M.sellerPayment)
-      ((volume.restrict (Icc (0 : ℝ) 1)).prod (volume.restrict (Icc 0 1)))) :
+    (heff : M.IsExPostEfficient) :
     ¬ M.IsExAnteBudgetBalanced (volume.restrict (Icc 0 1)) (volume.restrict (Icc 0 1)) :=
-  fun hBB => absurd (hBB.trans (budget_surplus_uniform_le_neg_one_sixth hBIC hIR heff hpb hps))
+  fun hBB => absurd
+    (hBB.surplus_nonneg.trans (budget_surplus_uniform_le_neg_one_sixth hBIC hIR heff
+      hBB.buyerPayment_integrable hBB.sellerPayment_integrable))
     (by norm_num)
 
 end Mechanism
@@ -576,9 +612,15 @@ trading whenever both agents accept price `c`. -/
 theorem fixedPrice_isExPostEfficient (c : ℝ) : (fixedPrice c).IsExPostEfficient :=
   fun _ _ => ⟨fun h => ite_eq_left h.le, fun h => ite_eq_right (not_le.2 h)⟩
 
-theorem fixedPrice_isExAnteBudgetBalanced (c : ℝ) (μ_b μ_s : Measure ℝ) :
+theorem fixedPrice_isExAnteBudgetBalanced (c : ℝ) (μ_b μ_s : Measure ℝ)
+    [IsFiniteMeasure μ_b] [IsFiniteMeasure μ_s] :
     (fixedPrice c).IsExAnteBudgetBalanced μ_b μ_s := by
-  simp only [Mechanism.IsExAnteBudgetBalanced, fixedPrice, sub_self, integral_zero, le_refl]
+  have hint : Integrable (fun p : ℝ × ℝ => if p.2 ≤ p.1 then c else 0) (μ_b.prod μ_s) :=
+    Integrable.of_bound
+      (Measurable.ite (measurableSet_le measurable_snd measurable_fst) measurable_const
+        measurable_const).aestronglyMeasurable
+      ‖c‖ (.of_forall fun p => by split_ifs <;> simp)
+  exact ⟨hint, hint, by simp [fixedPrice]⟩
 
 /-- When supports are separated by `c` (`b_s ≤ c ≤ a_b`), `fixedPrice c` always trades on the
 support and is BIC and interim IR (as well as ex-post efficient and strictly budget-balanced). -/
@@ -589,20 +631,154 @@ theorem fixedPrice_isBIC_and_isInterimIR {μ_b μ_s : Measure ℝ}
     (fixedPrice c).IsBIC μ_b μ_s a_b b_b a_s b_s ∧
       (fixedPrice c).IsInterimIR μ_b μ_s a_b b_b a_s b_s := by
   have hI {ν : Measure ℝ} [IsProbabilityMeasure ν] {c₀ : ℝ} {p : ℝ → Prop} [DecidablePred p]
-      (hp : ∀ᵐ x ∂ν, p x) : ∫ x, (if p x then c₀ else 0) ∂ν = c₀ := by
-    rw [integral_congr_ae (hp.mono fun _ h => ite_eq_left h), integral_const, probReal_univ,
-      one_smul]
-  have hb {v : ℝ} (hv : v ∈ Icc a_b b_b) :
-      (fixedPrice c).interimBuyerTrade μ_s v = 1 ∧ (fixedPrice c).interimBuyerPayment μ_s v = c :=
-    have h := hs_supp.mono fun _ h => h.2.trans (hbc.trans (hca.trans hv.1))
-    ⟨hI h, hI h⟩
-  have hs {v : ℝ} (hv : v ∈ Icc a_s b_s) :
-      (fixedPrice c).interimSellerTrade μ_b v = 1 ∧ (fixedPrice c).interimSellerPayment μ_b v = c :=
-    have h := hb_supp.mono fun _ h => hv.2.trans (hbc.trans (hca.trans h.1))
-    ⟨hI h, hI h⟩
-  exact ⟨⟨fun v hv w hw => by rw [(hb hv).1, (hb hw).1, (hb hv).2, (hb hw).2],
-      fun v hv w hw => by rw [(hs hv).1, (hs hw).1, (hs hv).2, (hs hw).2]⟩,
-    ⟨fun v hv => by rw [Mechanism.interimBuyerUtility, (hb hv).1, (hb hv).2]; linarith [hv.1],
-      fun v hv => by rw [Mechanism.interimSellerUtility, (hs hv).1, (hs hv).2]; linarith [hv.2]⟩⟩
+      (hp : ∀ᵐ x ∂ν, p x) :
+      Integrable (fun x => if p x then c₀ else 0) ν ∧ ∫ x, (if p x then c₀ else 0) ∂ν = c₀ :=
+    ⟨(integrable_const c₀).congr (hp.mono fun _ h => (ite_eq_left h).symm), by
+      rw [integral_congr_ae (hp.mono fun _ h => ite_eq_left h), integral_const, probReal_univ,
+        one_smul]⟩
+  have hb {v : ℝ} (hv : v ∈ Icc a_b b_b) : ∀ᵐ s ∂μ_s, s ≤ v :=
+    hs_supp.mono fun _ h => h.2.trans (hbc.trans (hca.trans hv.1))
+  have hs {v : ℝ} (hv : v ∈ Icc a_s b_s) : ∀ᵐ b ∂μ_b, v ≤ b :=
+    hb_supp.mono fun _ h => hv.2.trans (hbc.trans (hca.trans h.1))
+  exact ⟨⟨fun _ hv => (hI (hb hv)).1, fun _ hv => (hI (hb hv)).1,
+      fun _ hv => (hI (hs hv)).1, fun _ hv => (hI (hs hv)).1,
+      fun v hv w hw => by
+        simp only [Mechanism.interimBuyerTrade, Mechanism.interimBuyerPayment, fixedPrice,
+          (hI (hb hv)).2, (hI (hb hw)).2, le_refl],
+      fun v hv w hw => by
+        simp only [Mechanism.interimSellerTrade, Mechanism.interimSellerPayment, fixedPrice,
+          (hI (hs hv)).2, (hI (hs hw)).2, le_refl]⟩,
+    ⟨fun _ hv => (hI (hb hv)).1, fun _ hv => (hI (hb hv)).1,
+      fun _ hv => (hI (hs hv)).1, fun _ hv => (hI (hs hv)).1,
+      fun v hv => by
+        simp only [Mechanism.interimBuyerUtility, Mechanism.interimBuyerTrade,
+          Mechanism.interimBuyerPayment, fixedPrice, (hI (hb hv)).2]
+        linarith [hv.1],
+      fun v hv => by
+        simp only [Mechanism.interimSellerUtility, Mechanism.interimSellerTrade,
+          Mechanism.interimSellerPayment, fixedPrice, (hI (hs hv)).2]
+        linarith [hv.2]⟩⟩
+
+/-! ### Regression witnesses for integrability guards -/
+
+private theorem not_integrable_inv_Icc :
+    ¬ Integrable (fun x : ℝ => if x = 0 then (0 : ℝ) else x⁻¹) (volume.restrict (Icc 0 1)) := by
+  intro hint
+  have hIoc : IntegrableOn (fun x : ℝ => x⁻¹) (Ioc (0 : ℝ) 1) volume :=
+    (hint.mono_measure (Measure.restrict_mono Ioc_subset_Icc_self le_rfl)).congr <|
+      (ae_restrict_mem measurableSet_Ioc).mono fun x hx => by simp [ne_of_gt hx.1]
+  have hnot : ¬ IntervalIntegrable (fun x : ℝ => x⁻¹) volume 0 1 := by
+    simp [intervalIntegrable_inv_iff]
+  exact hnot ((intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one).2 hIoc)
+
+/-- Positive regression witness: on price-separated uniform supports, `fixedPrice (3 / 2)` satisfies
+all four bilateral-trade predicates simultaneously. -/
+private example :
+    let μ_b : Measure ℝ := volume.restrict (Icc 2 3)
+    let μ_s : Measure ℝ := volume.restrict (Icc 0 1)
+    (fixedPrice (3 / 2)).IsBIC μ_b μ_s 2 3 0 1 ∧
+      (fixedPrice (3 / 2)).IsInterimIR μ_b μ_s 2 3 0 1 ∧
+      (fixedPrice (3 / 2)).IsExPostEfficient ∧
+      (fixedPrice (3 / 2)).IsExAnteBudgetBalanced μ_b μ_s := by
+  let μ_b : Measure ℝ := volume.restrict (Icc 2 3)
+  let μ_s : Measure ℝ := volume.restrict (Icc 0 1)
+  have : IsProbabilityMeasure μ_b := ⟨by
+    rw [Measure.restrict_apply_univ, Real.volume_Icc]
+    norm_num⟩
+  have : IsProbabilityMeasure μ_s := ⟨by simp [μ_s]⟩
+  have ⟨hBIC, hIR⟩ := fixedPrice_isBIC_and_isInterimIR (μ_b := μ_b) (μ_s := μ_s) (c := 3 / 2)
+    (by norm_num) (by norm_num) (ae_restrict_mem measurableSet_Icc)
+    (ae_restrict_mem measurableSet_Icc)
+  exact ⟨hBIC, hIR, fixedPrice_isExPostEfficient _, fixedPrice_isExAnteBudgetBalanced _ _ _⟩
+
+/-- Negative regression witness: an oscillatory non-integrable seller payment with integrable
+per-type slices is rejected by `IsExAnteBudgetBalanced`. -/
+private example :
+    let μU : Measure ℝ := volume.restrict (Icc 0 1)
+    let M₁ : Mechanism :=
+      { trade := fun v_b v_s => if v_s ≤ v_b then 1 else 0
+        buyerPayment := fun v_b _ => v_b ^ 2 / 2
+        sellerPayment := fun v_b v_s =>
+          (1 - v_s ^ 2) / 2 + if v_s = 0 then 0 else if v_b < 1 / 2 then v_s⁻¹ else -(v_s⁻¹) }
+    ¬ M₁.IsExAnteBudgetBalanced μU μU := by
+  intro μU M₁ hBB
+  have : IsProbabilityMeasure μU := ⟨by simp [μU]⟩
+  have hsmooth : Integrable (fun p : ℝ × ℝ => (1 - p.2 ^ 2) / 2) (μU.prod μU) :=
+    Integrable.of_bound (by fun_prop) 1 <|
+      ((Measure.quasiMeasurePreserving_snd (μ := μU) (ν := μU)).ae
+        (ae_restrict_mem measurableSet_Icc)).mono fun p hp => by
+        rw [Real.norm_eq_abs, abs_le]
+        constructor <;> nlinarith [hp.1, hp.2]
+  have hnorm : Integrable (fun p : ℝ × ℝ => if p.2 = 0 then (0 : ℝ) else p.2⁻¹) (μU.prod μU) := by
+    refine (hBB.sellerPayment_integrable.sub hsmooth).norm.congr ?_
+    filter_upwards [(Measure.quasiMeasurePreserving_snd (μ := μU) (ν := μU)).ae
+      (ae_restrict_mem measurableSet_Icc)] with p hp
+    have hsub : M₁.sellerPayment p.1 p.2 - (1 - p.2 ^ 2) / 2 =
+        if p.2 = 0 then 0 else if p.1 < 1 / 2 then p.2⁻¹ else -(p.2⁻¹) := by
+      dsimp [M₁]
+      ring
+    rw [Pi.sub_apply, Function.uncurry_apply_pair, hsub, Real.norm_eq_abs]
+    split_ifs with h0 _
+    · simp
+    · exact abs_of_pos (inv_pos.2 (lt_of_le_of_ne hp.1 (Ne.symm h0)))
+    · rw [abs_neg]
+      exact abs_of_pos (inv_pos.2 (lt_of_le_of_ne hp.1 (Ne.symm h0)))
+  exact not_integrable_inv_Icc <| hnorm.integral_prod_right.congr
+    (.of_forall fun _ => by simp [integral_const, probReal_univ])
+
+/-- Negative regression witness: an always-negative-utility, strictly-dominated mechanism with
+non-integrable payment slices is rejected by both `IsBIC` and `IsInterimIR`. -/
+private example :
+    let μU : Measure ℝ := volume.restrict (Icc 0 1)
+    let M₂ : Mechanism :=
+      { trade := fun _ _ => 0
+        buyerPayment := fun v_b v_s =>
+          (if v_b = 0 then 0 else 100) + if v_s ≤ 0 then 1 else 1 + v_s⁻¹
+        sellerPayment := fun v_b _ => -(if v_b ≤ 0 then 1 else 1 + v_b⁻¹) }
+    (∀ v_b v_s, 0 ≤ v_s → v_b * M₂.trade v_b v_s - M₂.buyerPayment v_b v_s ≤ -1) ∧
+      ¬ M₂.IsBIC μU μU 0 1 0 1 ∧ ¬ M₂.IsInterimIR μU μU 0 1 0 1 := by
+  intro μU M₂
+  have : IsProbabilityMeasure μU := ⟨by simp [μU]⟩
+  have hnot : ¬ Integrable (fun v_s => M₂.buyerPayment 0 v_s) μU := fun hint =>
+    not_integrable_inv_Icc <| (hint.sub (integrable_const (1 : ℝ))).congr <|
+      (ae_restrict_mem measurableSet_Icc).mono fun x hx => by
+        by_cases h0 : x = 0
+        · simp [M₂, h0]
+        · simp [M₂, h0, not_le.2 (lt_of_le_of_ne hx.1 (Ne.symm h0))]
+  refine ⟨fun v_b v_s _ => ?_, fun h => hnot (h.buyerPayment_integrable 0 ⟨le_rfl, zero_le_one⟩),
+    fun h => hnot (h.buyerPayment_integrable 0 ⟨le_rfl, zero_le_one⟩)⟩
+  dsimp [M₂]
+  have h1 : (0 : ℝ) ≤ if v_b = 0 then 0 else 100 := by split_ifs <;> norm_num
+  have h2 : (1 : ℝ) ≤ if v_s ≤ 0 then 1 else 1 + v_s⁻¹ := by
+    split_ifs with h
+    · exact le_rfl
+    · linarith [inv_pos.2 (lt_of_not_ge h)]
+  linarith
+
+/-- Negative regression witness: an always-deficit mechanism (`p_b − p_s ≤ −1` everywhere) with
+non-integrable seller payment is rejected by `IsExAnteBudgetBalanced`. -/
+private example :
+    let μU : Measure ℝ := volume.restrict (Icc 0 1)
+    let M₃ : Mechanism :=
+      { trade := fun _ _ => 0
+        buyerPayment := fun _ _ => 0
+        sellerPayment := fun v_b _ => if v_b ≤ 0 then 1 else 1 + v_b⁻¹ }
+    (∀ v_b v_s, M₃.buyerPayment v_b v_s - M₃.sellerPayment v_b v_s ≤ -1) ∧
+      ¬ M₃.IsExAnteBudgetBalanced μU μU := by
+  intro μU M₃
+  have : IsProbabilityMeasure μU := ⟨by simp [μU]⟩
+  refine ⟨fun v_b _ => ?_, fun hBB => ?_⟩
+  · dsimp [M₃]
+    split_ifs with h
+    · norm_num
+    · linarith [inv_pos.2 (lt_of_not_ge h)]
+  · have h1 : Integrable (fun v_b : ℝ => if v_b ≤ 0 then (1 : ℝ) else 1 + v_b⁻¹) μU :=
+      hBB.sellerPayment_integrable.integral_prod_left.congr
+        (.of_forall fun _ => by simp [M₃, integral_const, probReal_univ])
+    exact not_integrable_inv_Icc <| (h1.sub (integrable_const (1 : ℝ))).congr <|
+      (ae_restrict_mem measurableSet_Icc).mono fun x hx => by
+        by_cases h0 : x = 0
+        · simp [h0]
+        · simp [h0, not_le.2 (lt_of_le_of_ne hx.1 (Ne.symm h0))]
 
 end Cslib.GameTheory.BilateralTrade

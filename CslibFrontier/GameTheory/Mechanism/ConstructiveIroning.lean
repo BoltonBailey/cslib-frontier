@@ -14,9 +14,8 @@ import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Integral.Pi
-import Mathlib.Topology.LocallyConstant.Basic
 
 /-!
 # Constructive Myerson ironing and unconditional irregular and BIC optimal auctions
@@ -940,18 +939,33 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {μ : ι → Measure ℝ}
   [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal} {h : ι → ℝ}
 
 /-- **Interim individual rationality** of a mechanism `M` under strategy profile `β` and independent
-priors `μ` on `[0, hᵢ]` ([Myerson1981]; [Hartline2021], §2.4): every bidder `i` and every type
-`v ∈ [0, hᵢ]` obtains nonnegative expected utility `v · x̃ᵢ(βᵢ(v)) − p̃ᵢ(βᵢ(v)) ≥ 0`. -/
-@[expose] def Mechanism.IsInterimIR (M : Mechanism ι) (μ : ι → Measure ℝ) (h : ι → ℝ)
-    (β : ι → ℝ → ℝ) : Prop :=
-  ∀ i, ∀ v ∈ Icc 0 (h i),
+priors `μ` on `[0, hᵢ]` ([Myerson1981]; [Hartline2021], §2.4): for every bidder `i` and every type
+`v ∈ [0, hᵢ]`, the interim allocation and payment integrands at bid `βᵢ(v)` are integrable under
+`Measure.pi μ` and bidder `i` obtains nonnegative expected utility
+`v · x̃ᵢ(βᵢ(v)) − p̃ᵢ(βᵢ(v)) ≥ 0`. -/
+structure Mechanism.IsInterimIR (M : Mechanism ι) (μ : ι → Measure ℝ) (h : ι → ℝ)
+    (β : ι → ℝ → ℝ) : Prop where
+  /-- The interim allocation integrand is integrable for every bidder `i` and type
+  `v ∈ [0, h i]`. -/
+  allocation_integrable : ∀ i, ∀ v ∈ Icc 0 (h i),
+    Integrable (fun w => M.allocation (Function.update (fun j => β j (w j)) i (β i v)) i)
+      (Measure.pi μ)
+  /-- The interim payment integrand is integrable for every bidder `i` and type
+  `v ∈ [0, h i]`. -/
+  payment_integrable : ∀ i, ∀ v ∈ Icc 0 (h i),
+    Integrable (fun w => M.payment (Function.update (fun j => β j (w j)) i (β i v)) i)
+      (Measure.pi μ)
+  /-- Every bidder `i` and type `v ∈ [0, h i]` obtains nonnegative interim expected utility. -/
+  utility_nonneg : ∀ i, ∀ v ∈ Icc 0 (h i),
     0 ≤ v * M.interimAllocation μ β i (β i v) - M.interimPayment μ β i (β i v)
 
 omit [∀ i, IsProbabilityMeasure (μ i)] in
+/-- Under interim individual rationality, bidder `i`'s zero type makes a nonpositive interim
+payment. -/
 theorem Mechanism.IsInterimIR.interimPayment_zero_nonpos {M : Mechanism ι} {β : ι → ℝ → ℝ}
     (hIR : M.IsInterimIR μ h β) {i : ι} (hh : 0 ≤ h i) :
     M.interimPayment μ β i (β i 0) ≤ 0 := by
-  linarith [hIR i 0 ⟨le_rfl, hh⟩]
+  linarith [hIR.utility_nonneg i 0 ⟨le_rfl, hh⟩]
 
 /-- Ex-post individual rationality implies interim individual rationality under truthful bidding
 (`β = fun _ v => v`) whenever the interim allocation and payment integrands are integrable. -/
@@ -961,14 +975,17 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
       Integrable (fun w => M.allocation (Function.update w i v) i) (Measure.pi μ))
     (hp : ∀ i, ∀ v ∈ Icc 0 (h i),
       Integrable (fun w => M.payment (Function.update w i v) i) (Measure.pi μ)) :
-    M.IsInterimIR μ h (fun _ v => v) := fun i v hv => by
-  simp only [Mechanism.interimAllocation, Mechanism.interimPayment]
-  rw [← integral_const_mul, ← integral_sub ((hx i v hv).const_mul v) (hp i v hv)]
-  refine integral_nonneg_of_ae <|
-    (ae_all_iff.mpr fun j =>
-      (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)).mono fun w hw => ?_
-  simpa only [Pi.zero_apply, Mechanism.utility, Function.update_self] using
-    hIR i (Function.update w i v) (update_nonneg hw i hv.1)
+    M.IsInterimIR μ h (fun _ v => v) where
+  allocation_integrable := hx
+  payment_integrable := hp
+  utility_nonneg i v hv := by
+    simp only [Mechanism.interimAllocation, Mechanism.interimPayment]
+    rw [← integral_const_mul, ← integral_sub ((hx i v hv).const_mul v) (hp i v hv)]
+    refine integral_nonneg_of_ae <|
+      (ae_all_iff.mpr fun j =>
+        (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)).mono fun w hw => ?_
+    simpa only [Pi.zero_apply, Mechanism.utility, Function.update_self] using
+      hIR i (Function.update w i v) (update_nonneg hw i hv.1)
 
 private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
@@ -1394,6 +1411,48 @@ theorem integral_sum_payment_le_ironed [Fintype ι] (hμ : ∀ i, HasValueDensit
 end UnconditionalSingleItem
 
 end Vickrey
+
+/-! ### Regression witnesses for `Mechanism.IsInterimIR` integrability guards -/
+
+/-- Positive regression witness: the constructed Myerson ironed optimal auction on two i.i.d.
+`Uniform[0, 1]` bidders satisfies `Mechanism.IsInterimIR`. -/
+private example :
+    let μU : Measure ℝ := volume.restrict (Icc 0 1)
+    (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => μU) (fun _ => 1))).IsInterimIR
+      (fun _ => μU) (fun _ => 1) (fun _ v => v) := by
+  have : IsProbabilityMeasure (volume.restrict (Icc (0 : ℝ) 1)) := ⟨by simp⟩
+  exact Vickrey.myerson_ironedSellerReserve_isInterimIR_id (fun _ => hasValueDensity_uniform) 0
+
+/-- Negative regression witness: an always-negative-utility (`≤ −1` everywhere) 2-bidder mechanism
+with non-integrable payment slices is rejected by `Mechanism.IsInterimIR`. -/
+private example :
+    let μU : Measure ℝ := volume.restrict (Icc 0 1)
+    let M : Mechanism (Fin 2) :=
+      { allocation := fun _ _ => 0
+        payment := fun b i => if b (1 - i) ≤ 0 then 1 else 1 + (b (1 - i))⁻¹ }
+    (∀ (i : Fin 2) (v : ℝ) (b : Fin 2 → ℝ), M.utility i v b ≤ -1) ∧
+      ¬ M.IsInterimIR (fun _ => μU) (fun _ => 1) (fun _ v => v) := by
+  intro μU M
+  have : IsProbabilityMeasure μU := ⟨by simp [μU]⟩
+  refine ⟨fun i v b => ?_, fun hIR => ?_⟩
+  · dsimp [Mechanism.utility, M]
+    split_ifs with hle
+    · norm_num
+    · linarith [inv_pos.2 (lt_of_not_ge hle)]
+  · have hint := hIR.payment_integrable 0 0 ⟨le_rfl, zero_le_one⟩
+    have hmp := MeasureTheory.measurePreserving_eval (fun _ : Fin 2 => μU) (1 : Fin 2)
+    have hmeas : Measurable (fun x : ℝ => if x ≤ 0 then (1 : ℝ) else 1 + x⁻¹) :=
+      Measurable.ite measurableSet_Iic measurable_const (measurable_const.add measurable_inv)
+    have h1 : Integrable (fun x : ℝ => if x ≤ 0 then (1 : ℝ) else 1 + x⁻¹) μU :=
+      (hmp.integrable_comp hmeas.aestronglyMeasurable).1 <|
+        hint.congr (.of_forall fun _ => by simp [M])
+    have hIoc : IntegrableOn (fun x : ℝ => x⁻¹) (Ioc (0 : ℝ) 1) volume :=
+      ((h1.sub (integrable_const (1 : ℝ))).mono_measure
+        (Measure.restrict_mono Ioc_subset_Icc_self le_rfl)).congr <|
+          (ae_restrict_mem measurableSet_Ioc).mono fun x hx => by simp [not_le.2 hx.1]
+    have hnot : ¬ IntervalIntegrable (fun x : ℝ => x⁻¹) volume 0 1 := by
+      simp [intervalIntegrable_inv_iff]
+    exact hnot ((intervalIntegrable_iff_integrableOn_Ioc_of_le zero_le_one).2 hIoc)
 
 end Cslib.GameTheory.SingleParameter
 
