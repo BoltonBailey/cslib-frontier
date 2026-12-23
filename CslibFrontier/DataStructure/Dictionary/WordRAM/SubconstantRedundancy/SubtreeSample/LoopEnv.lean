@@ -37,6 +37,8 @@ certificates and `Memory.FramedTriple` specifications against `LevelDescTableRep
 
 * `realizes_checkItemNodeEq`, `checkItemNodeEq_framedTriple`: `Realizes .exact` certificate and
   `Memory.FramedTriple` specification (`cost ≤ 2`, read-only `∅`) for `checkItemNodeEqProg`.
+* `levelDesc_access_of_le`: monotonicity of descriptor-table bounds and `LevelDescAccessPre` to any
+  level `level ≤ depth`.
 * `realizes_readSubtreeLevelSpan`, `readSubtreeLevelSpan_spec`: `Realizes .exact` certificate and
   canonical `LevelDescTableRep` specification (`cost ≤ 96`) for `readSubtreeLevelSpanProg`.
 * `realizes_resolveSeedBase`, `resolveSeedBase_spec`: `Realizes .exact` certificate and canonical
@@ -319,7 +321,9 @@ theorem realizes_readSubtreeLevelSpan :
           ((one_mul _).trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two hlt_w))
       | omega
 
-private theorem levelDesc_access_of_le
+/-- Monotonicity of descriptor-table bounds and `LevelDescAccessPre` from `depth` down to any
+level `level ≤ depth`. -/
+theorem levelDesc_access_of_le
     {w wordBits streamBase descBaseOff fb depth level totalBits : ℕ} {s : Memory.State}
     (hw_eq : wordBits = w) (hfb_pos : 0 < fb) (hfb_w : fb ≤ w)
     (hbd : descBaseOff + (depth + 1) * (24 * fb) ≤ totalBits)
