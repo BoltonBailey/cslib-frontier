@@ -13,8 +13,6 @@ public import CslibFrontier.Computability.Machines.AuxPDA.CountingStackMachine
 import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.OuterLoop
 import CslibFrontier.Computability.Complexity.Classes.LogCFL.UniformScan.StateBound
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Polynomial Clock, `O(log n)` State Bound, and Native `CountingAuxPDA` Compilation
@@ -93,80 +91,56 @@ private theorem polynomiallyBounded_circuit_params (cSpace At Dt : ℕ) :
   have hpolyS : PolynomiallyBounded (surfN k StackSym State cSpace) :=
     polynomiallyBounded_surfBound k (Fintype.card (Option State)) (Fintype.card StackSym) cSpace
   have hpolyR : PolynomiallyBounded R :=
-    ((PolynomiallyBounded.const KR).mul (PolynomiallyBounded.id.add (.const 1))).mono_of_le fun n =>
-      (hKR n).trans (Nat.mul_le_mul_left KR (Nat.add_le_add_right (Nat.log_le_self 2 n) 1))
+    (by fun_prop : PolynomiallyBounded fun n => KR * (Nat.log 2 n + 1)).mono_of_le hKR
   have hpolyN : PolynomiallyBounded N :=
-    (((PolynomiallyBounded.const 6).mul (hpolyR.add (.const 1))).mul
-      ((hpolyS.add (.const 1)).pow 6)).mono_of_le fun n => balancedGateCount_le _ _
-  have hpoly2R : PolynomiallyBounded (fun n => 2 ^ (2 * R n + 5)) := by
-    refine ((PolynomiallyBounded.const 32).mul
-      (polynomiallyBounded_two_pow_mul_log (2 * KR))).mono_of_le fun n => ?_
-    have h1 := hKR n
-    calc 2 ^ (2 * R n + 5) = 32 * 2 ^ (2 * R n) := by
-          rw [pow_add, Nat.mul_comm]
-          rfl
-      _ ≤ 32 * 2 ^ (2 * KR * (Nat.log 2 n + 1)) :=
-          Nat.mul_le_mul_left 32 (Nat.pow_le_pow_right Nat.zero_lt_two (by nlinarith))
-  obtain ⟨KN, hKN⟩ := size_poly_le_mul_log hpolyN
-  have hlogN : ∀ n, Nat.log 2 (N n) + 1 ≤ (KN + 1) * (Nat.log 2 n + 1) := fun n => by
-    have h1 := hKN n
-    have h2 : Nat.log 2 (N n) ≤ Nat.size (N n) := by
-      by_cases h0 : N n = 0
-      · simp [h0]
-      · have hp := (Nat.pow_log_le_self 2 h0).trans_lt (Nat.lt_size_self (N n))
-        exact ((Nat.pow_lt_pow_iff_right Nat.one_lt_two).mp hp).le
-    have hL : 1 ≤ Nat.log 2 n + 1 := Nat.succ_pos _
-    nlinarith
-  have hpolySeed : PolynomiallyBounded (fun n => 2 ^ codeLength (N n) 0) := by
-    refine (polynomiallyBounded_two_pow_mul_log (268435456 * (KN + 1))).mono_of_le fun n => ?_
-    have hcl : codeLength (N n) 0 ≤ 268435456 * (Nat.log 2 (N n) + 1) := by
-      simpa using (codeLength_bounds (N n) 0).2
-    exact Nat.pow_le_pow_right Nat.zero_lt_two
-      (hcl.trans ((Nat.mul_le_mul_left _ (hlogN n)).trans (by rw [Nat.mul_assoc])))
-  have hpolyW : PolynomiallyBounded (fun n => generatedGateWeightBound (N n) (R n + 2)) := by
-    obtain ⟨Dw, hDw⟩ := generatedGateWeightBound_le_poly (KR + 2)
-    have hpolyBase : PolynomiallyBounded fun n => (2 * (N n + 1)) ^ Dw :=
-      ((PolynomiallyBounded.const 2).mul (hpolyN.add (.const 1))).pow Dw
-    refine hpolyBase.mono_of_le fun n => ?_
-    have hdepth : R n + 2 ≤ (KR + 2) * (Nat.log 2 (N n) + 1) := by
-      have h1 := hKR n
-      have hge : n + 2 ≤ surfN k StackSym State cSpace n :=
-        input_add_two_le_surfBound k (Fintype.card (Option State)) (Fintype.card StackSym) n _
-      have hgeN : surfN k StackSym State cSpace n + 3 ≤ N n := le_balancedGateCount _ _
-      have hlogLe : Nat.log 2 n ≤ Nat.log 2 (N n) := Nat.log_mono_right (by omega)
-      have hL : 1 ≤ Nat.log 2 (N n) + 1 := Nat.succ_pos _
-      nlinarith
-    exact hDw (N n) (R n + 2) hdepth
+    (by fun_prop : PolynomiallyBounded fun n =>
+      6 * (R n + 1) * (surfN k StackSym State cSpace n + 1) ^ 6).mono_of_le
+      fun n => balancedGateCount_le _ _
+  have hpoly2R : PolynomiallyBounded (fun n => 2 ^ (2 * R n + 5)) :=
+    ((PolynomiallyBounded.const 32).mul
+      (polynomiallyBounded_two_pow_mul_log (2 * KR))).mono_of_le fun n => by
+      rw [pow_add, Nat.mul_comm]
+      exact Nat.mul_le_mul_left 32 (Nat.pow_le_pow_right Nat.zero_lt_two (by nlinarith [hKR n]))
+  obtain ⟨KN, hKN⟩ := hpolyN.exists_clog_le_mul_log
+  have hpolySeed : PolynomiallyBounded (fun n => 2 ^ codeLength (N n) 0) :=
+    (polynomiallyBounded_two_pow_mul_log (268435456 * (KN + 1))).mono_of_le fun n =>
+      Nat.pow_le_pow_right Nat.zero_lt_two <| (codeLength_bounds (N n) 0).2.trans <| by
+        simp only [zero_add, mul_one]
+        nlinarith [Nat.log_le_clog 2 (N n), hKN n, Nat.succ_pos (Nat.log 2 n)]
+  obtain ⟨Dw, hDw⟩ := generatedGateWeightBound_le_poly (KR + 2)
+  have hpolyW : PolynomiallyBounded (fun n => generatedGateWeightBound (N n) (R n + 2)) :=
+    (by fun_prop : PolynomiallyBounded fun n => (2 * (N n + 1)) ^ Dw).mono_of_le fun n =>
+      hDw (N n) (R n + 2) <| by
+        have hle : n ≤ N n := (Nat.le_add_right n 2).trans <|
+          (input_add_two_le_surfBound k (Fintype.card (Option State))
+            (Fintype.card StackSym) n (cSpace * (Nat.log2 n + 1))).trans <|
+            (Nat.le_add_right _ 3).trans (le_balancedGateCount _ _)
+        nlinarith [hKR n, Nat.log_mono_right (b := 2) hle, Nat.succ_pos (Nat.log 2 (N n))]
   exact ⟨hpolyR, hpolyN, hpoly2R, hpolyW, hpolySeed⟩
 
 private theorem polyBounded_totalAbsTime (enc : α ↪ List Bool) (M : AuxPDA k Bool StackSym State)
     (cSpace At Dt : ℕ) :
     PolyBounded (fun a => (enc a).length)
       (fun a => totalAbsTime M cSpace At Dt (enc a)) := by
-  have hp := polynomiallyBounded_circuit_params (k := k) (StackSym := StackSym) (State := State)
-    cSpace At Dt
+  have ⟨hR, hN, h2R, _, hSeed⟩ := polynomiallyBounded_circuit_params (k := k)
+    (StackSym := StackSym) (State := State) cSpace At Dt
   let R := roundsN At Dt
   let N := gatesN k StackSym State cSpace At Dt
-  have hpolyBits : PolynomiallyBounded fun n => Nat.size (N n) :=
-    hp.polyN.mono_of_le fun n => Nat.size_le.mpr Nat.lt_two_pow_self
-  let tDom (n : ℕ) : ℕ :=
-    (2 ^ codeLength (N n) 0) * ((R n + 2) * (2 * (N n * (2 * (N n *
-      (2 ^ (2 * R n + 5) * (2 * Nat.size (N n) + 10) + 6) + 2) + 6) + 4)) + 4) + 4
-  have hpolyDom : PolynomiallyBounded tDom := by
-    dsimp only [tDom]
-    exact (hp.polySeedCount.mul (((hp.polyR.add (.const 2)).mul ((PolynomiallyBounded.const 2).mul
-      ((hp.polyN.mul (((PolynomiallyBounded.const 2).mul ((hp.polyN.mul ((hp.polyTwoPowR.mul
-        (((PolynomiallyBounded.const 2).mul hpolyBits).add (.const 10))).add (.const 6))).add
+  have hBits : PolynomiallyBounded fun n => Nat.size (N n) :=
+    hN.mono_of_le fun n => Nat.size_le.mpr Nat.lt_two_pow_self
+  have hpolyDom : PolynomiallyBounded fun n =>
+      (2 ^ codeLength (N n) 0) * ((R n + 2) * (2 * (N n * (2 * (N n *
+        (2 ^ (2 * R n + 5) * (2 * Nat.size (N n) + 10) + 6) + 2) + 6) + 4)) + 4) + 4 :=
+    (hSeed.mul (((hR.add (.const 2)).mul ((PolynomiallyBounded.const 2).mul
+      ((hN.mul (((PolynomiallyBounded.const 2).mul ((hN.mul ((h2R.mul
+        (((PolynomiallyBounded.const 2).mul hBits).add (.const 10))).add (.const 6))).add
         (.const 2))).add (.const 6))).add (.const 4)))).add (.const 4))).add (.const 4)
   refine (PolyBounded.of_polynomiallyBounded (fun a => (enc a).length) hpolyDom).mono fun a => ?_
-  have h1 := dfsTime_le (Nat.size (N (enc a).length)) (2 * R (enc a).length + 3)
-  have h2 : 2 ^ (2 * R (enc a).length + 3 + 1) ≤ 2 ^ (2 * R (enc a).length + 5) :=
-    Nat.pow_le_pow_right Nat.zero_lt_two (by omega)
   have h3 : dfsTime (Nat.size (N (enc a).length)) (2 * R (enc a).length + 3) ≤
       2 ^ (2 * R (enc a).length + 5) * (2 * Nat.size (N (enc a).length) + 10) :=
-    h1.trans (Nat.mul_le_mul_right _ h2)
+    (dfsTime_le ..).trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right Nat.zero_lt_two (by omega)))
   dsimp only [totalAbsTime, oneSeedTime, oneLayerTime, sweepStepTime, scanTotalTime,
-    scanOneCandTime, cfgW, scanStartConfig, tDom, N, R, gatesN, roundsN, surfN]
+    scanOneCandTime, cfgW, scanStartConfig, N, R, gatesN, roundsN, surfN]
   gcongr
 
 private theorem reachable_encLength_le (enc : α ↪ List Bool) (M : AuxPDA k Bool StackSym State)
@@ -175,118 +149,65 @@ private theorem reachable_encLength_le (enc : α ↪ List Bool) (M : AuxPDA k Bo
       (scanMachine M cSpace targetAccept).Reachable (enc a)
         (scanStart enc M cSpace At Dt a) st stk →
       (encScanState st).length ≤ C * (Nat.log2 (enc a).length + 1) := by
-  -- Build a single polynomial upper envelope `polyMax n` covering every register value.
   obtain ⟨_, C0, _, hStartLen⟩ := scanStart_inSpace enc M cSpace At Dt
-  have hp := polynomiallyBounded_circuit_params (k := k) (StackSym := StackSym) (State := State)
-    cSpace At Dt
+  have ⟨hR, hN, h2R, hW, hSeed⟩ := polynomiallyBounded_circuit_params (k := k)
+    (StackSym := StackSym) (State := State) cSpace At Dt
   let R := roundsN At Dt
   let N := gatesN k StackSym State cSpace At Dt
   let polyMax (n : ℕ) : ℕ :=
     3 * N n * (2 ^ (2 * R n + 5) * generatedGateWeightBound (N n) (R n + 2)) +
       2 ^ codeLength (N n) 0 + 2 * (N n + 1) + R n + 10
-  have hpolyMax : PolynomiallyBounded polyMax := by
-    dsimp only [polyMax]
-    exact (((((PolynomiallyBounded.const 3).mul hp.polyN).mul
-      (hp.polyTwoPowR.mul hp.polyGateWeight)).add hp.polySeedCount).add
-      ((PolynomiallyBounded.const 2).mul (hp.polyN.add (.const 1)))).add
-      (hp.polyR.add (.const 10))
+  have hpolyMax : PolynomiallyBounded polyMax :=
+    (((((PolynomiallyBounded.const 3).mul hN).mul (h2R.mul hW)).add hSeed).add
+      ((PolynomiallyBounded.const 2).mul (hN.add (.const 1)))).add (hR.add (.const 10))
   obtain ⟨KV, hKV⟩ := size_poly_le_mul_log hpolyMax
-  refine ⟨4 * C0 + 200 * KV + 100, fun a st stk hreach => ?_⟩
+  refine ⟨4 * C0 + 150 * KV + 150, fun a st stk hreach => ?_⟩
   have hb := reachable_stateBound M cSpace At Dt targetAccept (enc a) hreach
   set n := (enc a).length
   set L := Nat.log2 n + 1
-  have hL1 : 1 ≤ L := Nat.succ_pos _
-  -- Bound the encoded configuration, control phase, and each register via `hb : StateBound`.
-  have hcfgLen : (encScanConfig st.cfg).length ≤ 2 * C0 * L := by
-    have h1 := encScanState_cfg_length_le (scanStart enc M cSpace At Dt a)
-    have h2 := hStartLen a
-    have hcfgEq : st.cfg = (scanStart enc M cSpace At Dt a).cfg := hb.cfg_eq
-    rw [hcfgEq]
-    dsimp only [L] at hL1 ⊢
+  let M0 := 3 * gatesW M cSpace At Dt (enc a) * maxDfsW M cSpace At Dt (enc a) +
+    2 ^ seedLenW M cSpace At Dt (enc a) + 2 * (gatesW M cSpace At Dt (enc a) + 1) +
+    roundsW At Dt (enc a) + 10
+  have hLpos : 1 ≤ L := Nat.succ_pos _
+  have hcfgLen : (encScanConfig st.cfg).length ≤ 2 * (C0 * L) := by
+    have := (show st.cfg = (scanStart enc M cSpace At Dt a).cfg from hb.cfg_eq) ▸
+      encScanState_cfg_length_le (scanStart enc M cSpace At Dt a)
+    have : (encScanState (scanStart enc M cSpace At Dt a)).length ≤ C0 * (L + 1) := hStartLen a
     nlinarith
-  have hP (x : ℕ) (hx : x ≤ 3 * gatesW M cSpace At Dt (enc a) * maxDfsW M cSpace At Dt (enc a) +
-      2 ^ seedLenW M cSpace At Dt (enc a) + 2 * (gatesW M cSpace At Dt (enc a) + 1) +
-      roundsW At Dt (enc a) + 10) : (encNat x).length ≤ KV * L := by
-    have h1 : (encNat x).length ≤ Nat.size (polyMax n) := by
-      rw [length_encNat_eq_size]
-      exact Nat.size_le_size hx
-    have h2 := hKV n
-    rw [← Nat.log2_eq_log_two] at h2
-    exact h1.trans h2
-  have hphLen : (encScanPhase st.phase).length ≤ 5 := by
-    change (encNat (phaseCode st.phase)).length ≤ 5
-    rw [length_encNat_eq_size]
-    exact (Nat.size_le_size (by cases st.phase <;> decide : phaseCode st.phase ≤ 16)).trans
-      (by decide)
-  have hNpos : 0 < gatesW M cSpace At Dt (enc a) := by
-    dsimp only [gatesW]
-    have := le_balancedGateCount (surfW M cSpace (enc a)) (roundsW At Dt (enc a))
-    omega
+  have hP (x : ℕ) (hx : x ≤ M0) : (encNat x).length ≤ KV * L := by
+    rw [length_encNat_eq_size, show L = Nat.log 2 n + 1 from congrArg (· + 1) Nat.log2_eq_log_two]
+    exact (Nat.size_le_size hx).trans (hKV n)
+  have hphLen : (encScanPhase st.phase).length ≤ 5 :=
+    (length_encNat_eq_size (phaseCode st.phase) ▸ Nat.size_le_size
+      (by cases st.phase <;> decide : phaseCode st.phase ≤ 16)).trans (by decide)
+  have hNpos : 0 < gatesW M cSpace At Dt (enc a) :=
+    Nat.lt_of_lt_of_le (by omega) (le_balancedGateCount _ _)
   have h2BitsLe : 2 ^ (cfgW M cSpace At Dt (enc a)).gateBits ≤
       2 * (gatesW M cSpace At Dt (enc a) + 1) := by
-    change 2 ^ Nat.size (N n) ≤ 2 * (N n + 1)
-    have h1 : Nat.size (N n) ≤ Nat.log 2 (N n) + 1 :=
-      Nat.size_le.mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two (N n))
-    calc 2 ^ Nat.size (N n) ≤ 2 ^ (Nat.log 2 (N n) + 1) := Nat.pow_le_pow_right Nat.zero_lt_two h1
-      _ = 2 * 2 ^ Nat.log 2 (N n) := pow_succ' 2 _
-      _ ≤ 2 * (N n + 1) := Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 (N n))
+    refine (Nat.pow_le_pow_right Nat.zero_lt_two
+      (Nat.size_le.mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two _))).trans ?_
+    rw [pow_succ']
+    exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 _)
   have hqPos : 1 ≤ 2 ^ seedLenW M cSpace At Dt (enc a) := Nat.one_le_two_pow
-  have hD_le : maxDfsW M cSpace At Dt (enc a) ≤
-      3 * gatesW M cSpace At Dt (enc a) * maxDfsW M cSpace At Dt (enc a) :=
-    Nat.le_mul_of_pos_left _ (by omega)
-  have hPN (x : ℕ) (hx : x ≤ gatesW M cSpace At Dt (enc a)) : (encNat x).length ≤ KV * L :=
-    hP x (by omega)
-  have hPD (x : ℕ) (hx : x ≤ maxDfsW M cSpace At Dt (enc a)) : (encNat x).length ≤ KV * L :=
-    hP x (by linarith [hx.trans hD_le])
-  -- Collect per-field `encNat` length bounds across `outer`, `scan`, and `dfs`.
-  have h1 := hP st.outer.seed (by
-    have := hb.seed_lt
-    omega)
-  have h2 := hP st.outer.layerM (by
-    have := hb.layerM_le
-    omega)
-  have h3 := hPN _ hb.curCount_le
-  have h4 := hP st.outer.curSum (by linarith [hb.curSum_le])
-  have h5 := hP st.outer.outerMode (by
-    have := hb.outerMode_le
-    omega)
-  have h6 := hPN _ hb.outerGate_le
-  have h7 := hPN _ (hb.nextCount_le.trans hb.outerGate_le)
-  have h8 := hP st.outer.nextSum (by
-    have hns := hb.nextSum_le.trans (Nat.mul_le_mul_right _ hb.outerGate_le)
-    linarith)
-  have h9 := hPD _ hb.andLeftW_le
-  have h10 := hPN _ hb.targetOr_le
-  have h11 := hP st.scan.scanSlot (by
-    have := hb.scanSlot_le
-    omega)
-  have h12 := hPN _ hb.candU_le
-  have h13 := hPN _ hb.seenCount_le
-  have h14 := hP st.scan.seenSum (by
-    have := Nat.mul_le_mul_right (maxDfsW M cSpace At Dt (enc a))
-      (show gatesW M cSpace At Dt (enc a) ≤ 3 * gatesW M cSpace At Dt (enc a) by omega)
-    linarith [hb.seenSum_le])
-  have h15 := hPD _ hb.gMinW_le
-  have h16 := hPN _ hb.dfsCur_le
-  have h17 := hPD _ hb.dfsW_le
-  have h18 := hPN _ hb.pushVal_le
-  have h19 := hPN _ hb.popAcc_le
-  have h20 := hP st.dfs.guessRem (by
-    have hle := hb.guessRem_le.trans (Nat.lt_two_pow_self.le.trans h2BitsLe)
-    omega)
-  have h21 := hP st.dfs.guessVal (by
-    have hle := hb.guessVal_lt.le.trans ((Nat.pow_le_pow_right Nat.zero_lt_two
-      (Nat.sub_le _ _)).trans h2BitsLe)
-    omega)
-  -- Sum all field encoding lengths to conclude `(encScanState st).length ≤ C * L`.
+  have hPN (x : ℕ) (hx : x ≤ gatesW M cSpace At Dt (enc a)) := hP x (by omega)
+  have hPD (x : ℕ) (hx : x ≤ maxDfsW M cSpace At Dt (enc a)) :=
+    hP x (hx.trans ((Nat.le_mul_of_pos_left _
+      (by omega : 0 < 3 * gatesW M cSpace At Dt (enc a))).trans (by omega)))
   simp only [encScanState_apply, encScanStateFields, encOuterState_apply, encOuterStateFields,
-    encScanAcc_apply, encScanAccFields, encDfsState_apply, encDfsStateFields,
-    length_encProd, encBool_apply, List.length_singleton]
-  have hcfgLen' : (encScanConfig st.cfg).length ≤ 2 * (C0 * L) := by
-    simpa only [Nat.mul_assoc] using hcfgLen
-  have hRhs : (4 * C0 + 200 * KV + 100) * L = 4 * (C0 * L) + 200 * (KV * L) + 100 * L := by ring
-  rw [hRhs]
-  omega
+    encScanAcc_apply, encScanAccFields, encDfsState_apply, encDfsStateFields, length_encProd,
+    encBool_apply, List.length_singleton]
+  linarith [hP _ (hb.seed_lt.le.trans (by omega)), hP _ (hb.layerM_le.trans (by omega)),
+    hPN _ hb.curCount_le, hP _ (hb.curSum_le.trans (by omega)),
+    hP _ (hb.outerMode_le.trans (by omega)), hPN _ hb.outerGate_le,
+    hPN _ (hb.nextCount_le.trans hb.outerGate_le),
+    hP _ ((hb.nextSum_le.trans (Nat.mul_le_mul_right _ hb.outerGate_le)).trans (by grind)),
+    hPD _ hb.andLeftW_le, hPN _ hb.targetOr_le, hP _ (hb.scanSlot_le.trans (by omega)),
+    hPN _ hb.candU_le, hPN _ hb.seenCount_le, hP _ (hb.seenSum_le.trans (by grind)),
+    hPD _ hb.gMinW_le, hPN _ hb.dfsCur_le, hPD _ hb.dfsW_le, hPN _ hb.pushVal_le,
+    hPN _ hb.popAcc_le,
+    hP _ ((hb.guessRem_le.trans (Nat.lt_two_pow_self.le.trans h2BitsLe)).trans (by omega)),
+    hP _ ((hb.guessVal_lt.le.trans
+      ((Nat.pow_le_pow_right Nat.zero_lt_two (Nat.sub_le _ _)).trans h2BitsLe)).trans (by omega))]
 
 open scoped Classical in
 /-- **Uniform min-isolation double-counting compilation to a native `CountingAuxPDA`**
@@ -310,35 +231,21 @@ theorem exists_unambiguous_countingAuxPDA {α : Type} {k : ℕ} {StackSym State 
         (fun a => c' * (Nat.log2 (enc a).length + 1)) tNat := by
   let _ : Fintype StackSym := Fintype.ofFinite StackSym
   let _ : Fintype State := Fintype.ofFinite State
+  have hspec (a : α) := scanMachine_haltsIn_and_countAccept M cSpace At Dt targetAccept (enc a)
+    (hdec a).1 (hdec a).2.1
   obtain ⟨k', State', hfin', A_cnt, c', tNat, hpoly, hcnt⟩ :=
     CountingStackMachine.exists_countingAuxPDA_logSpace (enc := enc) (encS := encScanState)
       (scanMachine M cSpace targetAccept)
       (scanQuery_inSpace (k := k) (StackSym := StackSym) (State := State) cSpace)
       scanHalted_inSpace scanAccept_inSpace scanBranches_inSpace scanStackOp_inSpace
-      (scanNext_inSpace M cSpace targetAccept)
-      (scanStart enc M cSpace At Dt)
+      (scanNext_inSpace M cSpace targetAccept) (scanStart enc M cSpace At Dt)
       (scanStart_inSpace enc M cSpace At Dt)
       (reachable_encLength_le enc M cSpace At Dt targetAccept)
       (fun a => totalAbsTime M cSpace At Dt (enc a))
-      (polyBounded_totalAbsTime enc M cSpace At Dt)
-      (fun a =>
-        let ⟨hspA, htmA, _⟩ := hdec a
-        (scanMachine_haltsIn_and_countAccept M cSpace At Dt targetAccept (enc a) hspA htmA).haltsIn)
-  refine ⟨k', State', hfin', A_cnt, c', tNat, hpoly, fun a => ?_⟩
-  obtain ⟨hsp, hht, haccEq⟩ := hcnt a
-  obtain ⟨hspA, htmA, hmemIff⟩ := hdec a
-  have hcntExact :=
-    (scanMachine_haltsIn_and_countAccept M cSpace At Dt targetAccept (enc a) hspA
-      htmA).countAccept_eq
-  refine ⟨hsp, hht, ?_⟩
-  dsimp only at haccEq ⊢
-  rw [← haccEq]
-  dsimp only [scanStart]
-  change (if (a ∈ A ↔ targetAccept = true) then 1 else 0) =
-    (scanMachine M cSpace targetAccept).countAccept (enc a) (totalAbsTime M cSpace At Dt (enc a))
-      (initScanState M cSpace At Dt (enc a)) []
-  rw [hcntExact]
-  simp only [hmemIff]
+      (polyBounded_totalAbsTime enc M cSpace At Dt) (fun a => (hspec a).haltsIn)
+  refine ⟨k', State', hfin', A_cnt, c', tNat, hpoly, fun a =>
+    ⟨(hcnt a).1, (hcnt a).2.1,
+      (hcnt a).2.2 ▸ ((hspec a).countAccept_eq.trans (by simp [(hdec a).2.2])).symm⟩⟩
 
 end Compile
 

@@ -108,13 +108,9 @@ theorem RunsTo.det {t K : ℕ} {s s' : σ} {stk stk' : List BitStackSym}
     (hstk : applySafeStackOp (M.stackOp s') stk = stk')
     (hnext : RunsTo M w t s' stk' K) :
     RunsTo M w (t + 1) s stk K where
-  haltsIn := .det hlive hdet (by
-    rw [hstep, hstk]
-    exact hnext.haltsIn)
+  haltsIn := .det hlive hdet (hstep ▸ hstk ▸ hnext.haltsIn)
   countAccept_eq := by
-    simp only [CountingStackMachine.countAccept, hlive, Bool.false_eq_true, ↓reduceIte, hdet]
-    rw [hstep, hstk]
-    exact hnext.countAccept_eq
+    simp [CountingStackMachine.countAccept, hlive, hdet, hstep, hstk, hnext.countAccept_eq]
 
 theorem RunsTo.branch {t K0 K1 : ℕ} {s s0 s1 : σ} {stk stk0 stk1 : List BitStackSym}
     (hlive : M.halted s = false) (hbr : M.branches s = true)
@@ -125,20 +121,42 @@ theorem RunsTo.branch {t K0 K1 : ℕ} {s s0 s1 : σ} {stk stk0 stk1 : List BitSt
     (hstk1 : applySafeStackOp (M.stackOp s1) stk = stk1)
     (h1 : RunsTo M w t s1 stk1 K1) :
     RunsTo M w (t + 1) s stk (K0 + K1) where
-  haltsIn := .branch hlive hbr fun b => by
-    cases b
-    · rw [hstep0, hstk0]
-      exact h0.haltsIn
-    · rw [hstep1, hstk1]
-      exact h1.haltsIn
+  haltsIn := .branch hlive hbr fun
+    | false => hstep0 ▸ hstk0 ▸ h0.haltsIn
+    | true => hstep1 ▸ hstk1 ▸ h1.haltsIn
   countAccept_eq := by
-    simp only [CountingStackMachine.countAccept, hlive, Bool.false_eq_true, ↓reduceIte, hbr]
-    rw [hstep0, hstk0, hstep1, hstk1, h0.countAccept_eq, h1.countAccept_eq]
+    simp [CountingStackMachine.countAccept, hlive, hbr, hstep0, hstk0, hstep1, hstk1,
+      h0.countAccept_eq, h1.countAccept_eq]
 
 /-- Next stack produced by applying the stack operation of the successor state of `(st, stk)`. -/
 abbrev stepNextStack (M : CountingStackMachine σ) (w : List Bool)
     (st : σ) (stk : List BitStackSym) (b : Bool) : List BitStackSym :=
   applySafeStackOp (M.stackOp (M.stepState w st stk b)) stk
+
+/-- Bounded upward loop induction from `0` to `N`, stepping by `stepT` per iteration from
+terminal cost `baseT`. -/
+theorem RunsTo.countdown {α : Type*} {N stepT baseT : ℕ} {state : α → σ}
+    {P : ℕ → α → Prop} {K : ℕ → α → ℕ} {stk : List BitStackSym} {x : α} (hx : P 0 x)
+    (hbase : ∀ y, P N y → RunsTo M w baseT (state y) stk (K N y))
+    (hstep : ∀ j, j < N → ∀ y, P j y →
+      (∀ y', P (j + 1) y' →
+        RunsTo M w ((N - (j + 1)) * stepT + baseT) (state y') stk (K (j + 1) y')) →
+      RunsTo M w (stepT + ((N - (j + 1)) * stepT + baseT)) (state y) stk (K j y)) :
+    RunsTo M w (N * stepT + baseT) (state x) stk (K 0 x) := by
+  suffices ∀ d j, j + d = N → ∀ y, P j y → RunsTo M w (d * stepT + baseT) (state y) stk (K j y)
+    from this N 0 (Nat.zero_add N) x hx
+  intro d
+  induction d with
+  | zero =>
+    intro j hj y hy
+    obtain rfl : j = N := by omega
+    simpa using hbase y hy
+  | succ d ih =>
+    intro j hj y hy
+    have hdj : N - (j + 1) = d := by omega
+    exact (hstep j (by omega) y hy fun y' hy' => hdj ▸ ih (j + 1) (by omega) y' hy').mono (by
+      rw [hdj, Nat.succ_mul]
+      omega)
 
 end StackHelpers
 
@@ -153,17 +171,11 @@ theorem bitsOfNat_succ (m : ℕ) :
     bitsOfNat (m + 1) = bitsOfNat ((m + 1) / 2) ++ [decide ((m + 1) % 2 = 1)] := by
   have hbit : Nat.bit (decide ((m + 1) % 2 = 1)) ((m + 1) / 2) = m + 1 := by
     rw [Nat.bit_val]
-    by_cases h : (m + 1) % 2 = 1
-    · simp only [h, decide_true, Bool.toNat_true]
-      omega
-    · simp only [h, decide_false, Bool.toNat_false]
-      omega
-  have hcons : (m + 1).bits = decide ((m + 1) % 2 = 1) :: ((m + 1) / 2).bits := by
-    conv_lhs => rw [← hbit]
-    exact Nat.bits_append_bit ((m + 1) / 2) (decide ((m + 1) % 2 = 1)) fun _ =>
-      decide_eq_true (by omega)
-  simp only [bitsOfNat, hcons, List.reverse_cons]
+    by_cases h : (m + 1) % 2 = 1 <;> simp [h] <;> omega
+  conv_lhs => rw [bitsOfNat, ← hbit]
+  rw [Nat.bits_append_bit ((m + 1) / 2) _ fun _ => decide_eq_true (by omega), List.reverse_cons]
 
+@[scoped grind =]
 theorem bitsOfNat_length (n : ℕ) : (bitsOfNat n).length = Nat.size n := by
   rw [bitsOfNat, List.length_reverse, ← Nat.size_eq_bits_len]
 
@@ -173,13 +185,39 @@ theorem le_foldl_bitsOfNat (bs : List Bool) (acc : ℕ) :
   | nil => exact le_rfl
   | cons b bs ih => exact (by omega : acc ≤ 2 * acc + b.toNat).trans (ih _)
 
+scoped grind_pattern le_foldl_bitsOfNat => bs.foldl (fun a b => 2 * a + b.toNat) acc
+
+@[scoped grind =]
 theorem foldl_bitsOfNat (n : ℕ) :
     (bitsOfNat n).foldl (fun a b => 2 * a + b.toNat) 0 = n :=
   Cslib.BitString.binaryValue_reverse_bits n
 
+/-- If the MSB-first bit list `bitsOfNat n` is empty, then `n = 0`. -/
+theorem eq_zero_of_bitsOfNat_eq_nil {n : ℕ} (h : bitsOfNat n = []) : n = 0 := by
+  simpa [h] using (foldl_bitsOfNat n).symm
+
+/-- Decoding the tail of `bitsOfNat n = b :: bs` from initial accumulator `b.toNat` recovers
+`n`. -/
+theorem foldl_of_bitsOfNat_eq_cons {n : ℕ} {b : Bool} {bs : List Bool}
+    (h : bitsOfNat n = b :: bs) :
+    bs.foldl (fun a x => 2 * a + x.toNat) b.toNat = n := by
+  simpa [h, List.foldl_cons] using foldl_bitsOfNat n
+
 /-- Push `r` onto `stk` as `bitsOfNat r` (MSB on top) terminated by frame delimiter `none`. -/
 @[expose] def pushEncodedNat (r : ℕ) (stk : List BitStackSym) : List BitStackSym :=
   (bitsOfNat r).map some ++ (none :: stk)
+
+/-- Encoding `0` on the bit stack pushes only the frame delimiter `none`. -/
+@[simp, scoped grind =]
+theorem pushEncodedNat_zero (stk : List BitStackSym) : pushEncodedNat 0 stk = none :: stk := rfl
+
+/-- Pushing the LSB of a nonzero `n` onto `stk` preserves `(bitsOfNat n).map some ++ stk`. -/
+theorem bitsOfNat_map_some_div_two {n : ℕ} (hn : n ≠ 0) (stk : List BitStackSym) :
+    (bitsOfNat (n / 2)).map some ++ (some (decide (n % 2 = 1)) :: stk) =
+      (bitsOfNat n).map some ++ stk := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+  rw [bitsOfNat_succ, List.map_append, List.map_singleton, List.append_assoc,
+    List.singleton_append]
 
 end BitStack
 
@@ -306,23 +344,14 @@ theorem gateKind_circuitW (g : Fin (gatesW M cSpace At Dt w)) :
           (startSurfID M.withEmptyStackHalt w.length (sN cSpace w)) g.val = l.val ∧
         gateChild2 (surfW M cSpace w) (roundsW At Dt w) g.val = r.val
     | .or => gateKindTag (surfW M cSpace w) (roundsW At Dt w) g.val = 3 := by
-  have h := gateKind_eq (S := surfW M cSpace w) (R := roundsW At Dt w)
-    (start := ⟨startSurfID M.withEmptyStackHalt w.length (sN cSpace w),
-      startSurfID_lt M.withEmptyStackHalt w.length (sN cSpace w)⟩)
-    (accept := fun v => acceptSurfBool (k := k) (StackSym := StackSym) (State' := Option State)
-      w.length (sN cSpace w) v.val = true)
-    (stay := fun a b => staySurfBool M.withEmptyStackHalt w.length (sN cSpace w) a.val b.val
-      (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
-        w.length (sN cSpace w) a.val) false) = true)
-    (pushPop := fun a a' b' b => pushPopSurfBool M.withEmptyStackHalt w.length (sN cSpace w)
-      a.val a'.val b'.val b.val
-      (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
-        w.length (sN cSpace w) a.val) false)
-      (w.getD (surfQueryIdx (k := k) (StackSym := StackSym) (State' := Option State)
-        w.length (sN cSpace w) b'.val) false) = true) g
-  generalize hk : (circuitW M cSpace At Dt w).kind g = knd
-  dsimp only [circuitW] at hk
-  rw [hk] at h
+  let s0 : Fin (surfW M cSpace w) := ⟨startSurfID M.withEmptyStackHalt w.length (sN cSpace w),
+    startSurfID_lt M.withEmptyStackHalt w.length (sN cSpace w)⟩
+  have h := gateKind_eq (R := roundsW At Dt w) (start := s0)
+    (accept := fun _ => False) (stay := fun _ _ => False) (pushPop := fun _ _ _ _ => False) g
+  have hkeq : (balancedCircuitFin s0 (fun _ => False) (fun _ _ => False) (fun _ _ _ _ => False)
+      (roundsW At Dt w)).kind g = (circuitW M cSpace At Dt w).kind g := rfl
+  rw [hkeq] at h
+  generalize (circuitW M cSpace At Dt w).kind g = knd at h ⊢
   rcases knd with (_ | _) | (_ | _) | _ <;> exact h
 
 theorem gateChild1_circuitW_le (g : Fin (gatesW M cSpace At Dt w))
@@ -332,37 +361,71 @@ theorem gateChild1_circuitW_le (g : Fin (gatesW M cSpace At Dt w))
       (startSurfID M.withEmptyStackHalt w.length (sN cSpace w)) g.val ≤
       gatesW M cSpace At Dt w := by
   have hgk := gateKind_circuitW M cSpace At Dt w g
-  cases hk : (circuitW M cSpace At Dt w).kind g with
-  | leaf b =>
-    cases b
-    · rw [hk] at hgk
-      exact hgk.elim
-    · rw [hk] at hgk
-      rcases htag with h | h <;> rw [hgk] at h <;> cases h
-  | or =>
+  rcases hk : (circuitW M cSpace At Dt w).kind g with (_ | _) | (c | ⟨l, _⟩) | _ <;>
     rw [hk] at hgk
-    rcases htag with h | h <;> rw [hgk] at h <;> cases h
-  | and inp =>
-    cases inp with
-    | unary c =>
-      rw [hk] at hgk
-      rw [hgk.2]
-      exact c.isLt.le
-    | binary l _ =>
-      rw [hk] at hgk
-      obtain ⟨_, hl, _⟩ := hgk
-      rw [hl]
-      exact l.isLt.le
+  · exact hgk.elim
+  · omega
+  · exact hgk.2 ▸ c.isLt.le
+  · exact hgk.2.1 ▸ l.isLt.le
+  · omega
+
+/-- Halting predicate of `scanMachine` reduces to `scanHalted`. -/
+@[simp, scoped grind =]
+theorem scanMachine_halted : (scanMachine M cSpace targetAccept).halted = scanHalted := rfl
+
+/-- Acceptance predicate of `scanMachine` reduces to `scanAccept`. -/
+@[simp, scoped grind =]
+theorem scanMachine_accept : (scanMachine M cSpace targetAccept).accept = scanAccept := rfl
+
+/-- Branching predicate of `scanMachine` reduces to `scanBranches`. -/
+@[simp, scoped grind =]
+theorem scanMachine_branches : (scanMachine M cSpace targetAccept).branches = scanBranches := rfl
+
+/-- Stack-operation callback of `scanMachine` reduces to `scanStackOp`. -/
+@[simp, scoped grind =]
+theorem scanMachine_stackOp : (scanMachine M cSpace targetAccept).stackOp = scanStackOp := rfl
+
+/-- `scanQuery` in `.dfsOrQ1` issues the first OR-child input query for `dfsCur`. -/
+@[simp, scoped grind =]
+theorem scanQuery_dfsOrQ1 {st : ScanState} (hph : st.phase = .dfsOrQ1) :
+    scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace st =
+      orChildQuery1 (k := k) (StackSym := StackSym) (State' := Option State)
+        st.cfg.surfCount st.cfg.rounds st.cfg.inputLen
+        (cSpace * (Nat.log2 st.cfg.inputLen + 1)) st.dfs.dfsCur := by
+  simp [scanQuery, hph]
+
+/-- `scanQuery` in `.dfsOrQ2` issues the second OR-child input query for `dfsCur`. -/
+@[simp, scoped grind =]
+theorem scanQuery_dfsOrQ2 {st : ScanState} (hph : st.phase = .dfsOrQ2) :
+    scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace st =
+      orChildQuery2 (k := k) (StackSym := StackSym) (State' := Option State)
+        st.cfg.surfCount st.cfg.rounds st.cfg.inputLen
+        (cSpace * (Nat.log2 st.cfg.inputLen + 1)) st.dfs.dfsCur := by
+  simp [scanQuery, hph]
+
+/-- `scanQuery` in `.orCheck1` issues the first OR-child input query for `targetOr`. -/
+@[simp, scoped grind =]
+theorem scanQuery_orCheck1 {st : ScanState} (hph : st.phase = .orCheck1) :
+    scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace st =
+      orChildQuery1 (k := k) (StackSym := StackSym) (State' := Option State)
+        st.cfg.surfCount st.cfg.rounds st.cfg.inputLen
+        (cSpace * (Nat.log2 st.cfg.inputLen + 1)) st.scan.targetOr := by
+  simp [scanQuery, hph]
+
+/-- `scanQuery` in `.orCheck2` issues the second OR-child input query for `targetOr`. -/
+@[simp, scoped grind =]
+theorem scanQuery_orCheck2 {st : ScanState} (hph : st.phase = .orCheck2) :
+    scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace st =
+      orChildQuery2 (k := k) (StackSym := StackSym) (State' := Option State)
+        st.cfg.surfCount st.cfg.rounds st.cfg.inputLen
+        (cSpace * (Nat.log2 st.cfg.inputLen + 1)) st.scan.targetOr := by
+  simp [scanQuery, hph]
 
 theorem haltReject_run (t : ℕ) (st : ScanState) (stk : List BitStackSym)
     (hph : st.phase = .haltReject) :
-    RunsTo (scanMachine M cSpace targetAccept) w t st stk 0 := by
-  have h := RunsTo.halt (M := scanMachine M cSpace targetAccept) (w := w) (t := t)
-    (s := st) (stk := stk)
-    (by simp only [scanMachine, scanHalted, hph, decide_true, Bool.true_or])
-  exact h.mono_eq le_rfl (by
-    simp only [scanMachine, scanAccept, hph, reduceCtorEq, decide_false, Bool.false_and,
-      Bool.false_eq_true, ↓reduceIte])
+    RunsTo (scanMachine M cSpace targetAccept) w t st stk 0 :=
+  (RunsTo.halt (M := scanMachine M cSpace targetAccept) (w := w) (t := t) (s := st) (stk := stk)
+    (by simp [scanHalted, hph])).mono_eq le_rfl (by simp [scanAccept, hph])
 
 theorem scan_det_le {t t' K : ℕ} {st st' : ScanState} {stk stk' : List BitStackSym}
     (hdet : st.phase.isDet = true)
@@ -376,6 +439,39 @@ theorem scan_det_le {t t' K : ℕ} {st st' : ScanState} {stk stk' : List BitStac
     (scanBranches_eq_false_of_isDet hdet)
     hstep hstk hnext).mono hle
 
+/-- Unfold `stepState` of `scanMachine` to `scanNextPhase` without unfolding `scanMachine`
+itself. -/
+@[simp, scoped grind =]
+theorem scanMachine_stepState {M : AuxPDA k Bool StackSym State} {cSpace : ℕ}
+    {targetAccept : Bool} {w : List Bool} (st : ScanState) (stk : List BitStackSym) (b : Bool) :
+    (scanMachine M cSpace targetAccept).stepState w st stk b =
+      scanNextPhase M cSpace targetAccept st.phase
+        (st, ⟨w[scanQuery (k := k) (StackSym := StackSym) (State := State) cSpace st]?,
+          stk.head?, b⟩) := rfl
+
+/-- Deterministic single-step lifting with implicit machine parameters and default `isDet`, `rfl`
+stack-op, and linear arithmetic time-bound obligations. -/
+theorem RunsTo.scanStep {M : AuxPDA k Bool StackSym State} {cSpace : ℕ}
+    {targetAccept : Bool} {w : List Bool} {t t' K : ℕ}
+    {st st' : ScanState} {stk stk' : List BitStackSym}
+    (hstep : (scanMachine M cSpace targetAccept).stepState w st stk false = st')
+    (hnext : RunsTo (scanMachine M cSpace targetAccept) w t st' stk' K)
+    (hdet : st.phase.isDet = true := by
+      first
+      | rfl
+      | grind [ScanPhase.isDet])
+    (hstk : applySafeStackOp (scanStackOp st') stk = stk' := by rfl)
+    (hle : t + 1 ≤ t' := by
+      first
+      | exact le_rfl
+      | omega
+      | simp only [Nat.succ_mul]
+        omega) :
+    RunsTo (scanMachine M cSpace targetAccept) w t' st stk K :=
+  scan_det_le M cSpace targetAccept w hdet hstep hstk hnext hle
+
+/-- Field projections of `cfgW` matching the fixed-input circuit shorthands. -/
+@[simp]
 lemma cfgW_fields :
     (cfgW M cSpace At Dt w).inputLen = w.length ∧
     (cfgW M cSpace At Dt w).surfCount = surfW M cSpace w ∧
@@ -385,6 +481,18 @@ lemma cfgW_fields :
     (cfgW M cSpace At Dt w).seedLen = seedLenW M cSpace At Dt w :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- `gateBits` field of `cfgW` equals `Nat.size (gatesW ...)`. -/
+@[simp, scoped grind =]
+theorem cfgW_gateBits :
+    (cfgW M cSpace At Dt w).gateBits = Nat.size (gatesW M cSpace At Dt w) := rfl
+
+/-- `gateLayer` on `Fin (gatesW ...)` agrees with `(circuitW ...).layer`. -/
+@[simp, scoped grind =]
+theorem gateLayer_circuitW (g : Fin (gatesW M cSpace At Dt w)) :
+    gateLayer (surfW M cSpace w) (roundsW At Dt w) g.val =
+      (circuitW M cSpace At Dt w).layer g :=
+  gateLayer_eq g
+
 theorem orChildBool_query_eq (g c : Fin (gatesW M cSpace At Dt w)) :
     orChildBool M.withEmptyStackHalt (surfW M cSpace w) (roundsW At Dt w) w.length (sN cSpace w)
       g.val c.val
@@ -393,11 +501,10 @@ theorem orChildBool_query_eq (g c : Fin (gatesW M cSpace At Dt w)) :
       ((w[orChildQuery2 (k := k) (StackSym := StackSym) (State' := Option State)
         (surfW M cSpace w) (roundsW At Dt w) w.length (sN cSpace w) g.val]?).getD false) =
       decide ((circuitW M cSpace At Dt w).orChild g c) := by
-  have hiff := orChildBool_eq M.withEmptyStackHalt w (sN cSpace w) (roundsW At Dt w) g c
-  simp only [List.getD_eq_getElem?_getD] at hiff
-  by_cases h : (circuitW M cSpace At Dt w).orChild g c
-  · simp [h, hiff.mpr h]
-  · simp [h, Bool.eq_false_iff.mpr (mt hiff.mp h)]
+  rw [Bool.eq_iff_iff, decide_eq_true_eq]
+  dsimp only [circuitW]
+  simpa only [List.getD_eq_getElem?_getD] using
+    orChildBool_eq M.withEmptyStackHalt w (sN cSpace w) (roundsW At Dt w) g c
 
 /-- Shared layer-`m` outer-context invariant carried through OR-gate scans and outer sweeps. -/
 structure LayerCtx {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w) (m : ℕ)
@@ -435,41 +542,22 @@ theorem evalGateWeight_eq_wt {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace 
     evalGateWeight (cfgW M cSpace At Dt w) seed g.val =
       weightW M cSpace At Dt w seed hseed g := by
   unfold evalGateWeight cfgW scanStartConfig
-  dsimp only
-  have hlay : gateLayer (surfW M cSpace w) (roundsW At Dt w) g.val =
-      (circuitW M cSpace At Dt w).layer g :=
-    gateLayer_eq g
-  have hsz : Nat.size (2 ^ (seedLenW M cSpace At Dt w + roundsW At Dt w + 2)) =
-      seedLenW M cSpace At Dt w + roundsW At Dt w + 3 := Nat.size_pow
-  have hminW : min (seedLenW M cSpace At Dt w) (Nat.size (2 ^
-    (seedLenW M cSpace At Dt w + roundsW At Dt w + 2))) =
-      seedLenW M cSpace At Dt w := by
-    rw [hsz]
-    omega
   have handLe : (circuitW M cSpace At Dt w).andLevel g ≤ roundsW At Dt w + 2 :=
     balancedCircuitFin_andLevel_le _ _ _ _ _ g
-  have hminL : min (gateLayer (surfW M cSpace w) (roundsW At Dt w) g.val / 2)
-      (Nat.size (2 ^ (seedLenW M cSpace At Dt w + roundsW At Dt w + 2))) =
-      (circuitW M cSpace At Dt w).andLevel g := by
-    rw [hlay, hsz]
-    change min ((circuitW M cSpace At Dt w).andLevel g) _ = _
-    omega
-  have hisAnd : decide (gateLayer (surfW M cSpace w) (roundsW At Dt w) g.val % 2 = 1) =
+  have hnorm := circuitW_inNormalForm M cSpace At Dt w
+  have hisAnd : decide ((circuitW M cSpace At Dt w).layer g % 2 = 1) =
       (circuitW M cSpace At Dt w).isAndGate g := by
-    rw [hlay]
-    have hnorm := circuitW_inNormalForm M cSpace At Dt w
-    unfold LayeredSemiUnboundedCircuit.isAndGate
     cases hk : (circuitW M cSpace At Dt w).kind g with
-    | leaf b =>
-      have h0 := hnorm.layer_zero_of_leaf hk
-      simp [h0]
-    | and inp =>
-      obtain ⟨m, hm⟩ := hnorm.odd_of_and hk
-      simp [hm]
-    | or =>
-      obtain ⟨_, m, hm⟩ := hnorm.pos_even_of_or hk
-      simp [hm, show (m + m) % 2 ≠ 1 by omega]
-  rw [hminW, hminL, hisAnd]
+    | leaf _ => simp [isAndGate, hk, hnorm.layer_zero_of_leaf hk]
+    | and _ => simp [isAndGate, hk, Nat.odd_iff.mp (hnorm.odd_of_and hk)]
+    | or => simp [isAndGate, hk, Nat.even_iff.mp (hnorm.pos_even_of_or hk).2]
+  simp only [gateLayer_circuitW, Nat.size_pow, hisAnd,
+    Nat.min_eq_left (by omega :
+      seedLenW M cSpace At Dt w ≤ seedLenW M cSpace At Dt w + roundsW At Dt w + 3),
+    Nat.min_eq_left (show (circuitW M cSpace At Dt w).layer g / 2 ≤
+      seedLenW M cSpace At Dt w + roundsW At Dt w + 3 by
+      change (circuitW M cSpace At Dt w).andLevel g ≤ _
+      omega)]
   exact WeightGenerator.gateWeightRank_justesen_eq (circuitW M cSpace At Dt w) ⟨seed, hseed⟩ g
 
 private theorem wt_lt_maxGateW {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)

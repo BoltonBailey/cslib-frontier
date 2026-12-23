@@ -21,8 +21,9 @@ Proves correctness and halting-time bounds for the outer control loops of `scanM
    the Justesen seed on any tie and halting with the final verdict once `m = R + 1` succeeds.
 2. `outerMode = 1` (`buildNextSweep_lift`): computes the exact `(count, sum)` summary for layer
    `2 * (m + 1) + 1` using OR-gate scans on each unary or binary AND gate's children.
-3. Layer loop (`layerLoop_lift`) and seed loop (`initSeed_layerLoop`, `seedLoop_lift`): iterates
-   through all `R + 2` layers and searches up to the guaranteed min-isolating Justesen seed.
+3. Layer loop (`layerLoop_lift`) and top-level seed search (`scanMachine_haltsIn_and_countAccept`):
+   iterates through all `R + 2` layers per seed and searches up to the guaranteed min-isolating
+   Justesen seed via `RunsTo.countdown_zero`.
 
 ## Main definitions
 
@@ -85,6 +86,10 @@ noncomputable abbrev totalAbsTime : ℕ :=
 
 /-! ### Tie-check sweep (`outerMode = 0`) -/
 
+section PrivateOuter
+
+variable {M : AuxPDA k Bool StackSym State} {cSpace At Dt : ℕ} {targetAccept : Bool} {w : List Bool}
+
 /-- Existence of a tied OR gate at layer `2 * m + 2` with gate index `≥ g0`. -/
 private abbrev HasLayerTieFrom {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
     (m g0 : ℕ) : Prop :=
@@ -96,257 +101,174 @@ private lemma hasLayerTieFrom_succ_iff {seed m g0 : ℕ}
     (hseed : seed < 2 ^ seedLenW M cSpace At Dt w) (hgLt : g0 < gatesW M cSpace At Dt w)
     (hno : ¬((circuitW M cSpace At Dt w).layer ⟨g0, hgLt⟩ = 2 * m + 2 ∧
       (circuitW M cSpace At Dt w).HasOrTie (weightW M cSpace At Dt w seed hseed) ⟨g0, hgLt⟩)) :
-    HasLayerTieFrom M cSpace At Dt w hseed m (g0 + 1) ↔
-      HasLayerTieFrom M cSpace At Dt w hseed m g0 := by
+    HasLayerTieFrom hseed m (g0 + 1) ↔ HasLayerTieFrom hseed m g0 := by
   refine ⟨fun ⟨g, hge, h1, h2⟩ => ⟨g, by omega, h1, h2⟩, fun ⟨g, hge, h1, h2⟩ => ?_⟩
   by_cases heq : g.val = g0
-  · have hg : g = ⟨g0, hgLt⟩ := Fin.ext heq
-    exact absurd ⟨hg ▸ h1, hg ▸ h2⟩ hno
+  · exact absurd ⟨(Fin.ext heq : g = ⟨g0, hgLt⟩) ▸ h1, (Fin.ext heq : g = ⟨g0, hgLt⟩) ▸ h2⟩ hno
   · exact ⟨g, by omega, h1, h2⟩
 
-/-- `outerMode = 0` tie-check sweep across `outerGate = g0 .. N`. -/
+private lemma not_isMinIsolating_of_hasLayerTieFrom {seed m g0 : ℕ}
+    {hseed : seed < 2 ^ seedLenW M cSpace At Dt w} (htie : HasLayerTieFrom hseed m g0) :
+    ¬(circuitW M cSpace At Dt w).IsMinIsolating (weightW M cSpace At Dt w seed hseed) := by
+  intro hIso
+  obtain ⟨g, _, hlay, ht⟩ := htie
+  exact (circuitW M cSpace At Dt w).not_hasOrTie_of_isMinIsolating _ hIso
+    ((circuitW_inNormalForm M cSpace At Dt w).or_of_pos_even (by omega) ⟨m + 1, by omega⟩) ht
+
+/-- `outerMode = 0` tie-check sweep across `outerGate = 0 .. N`. -/
 private theorem tieSweep_lift {seed m : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
     (hm : m ≤ roundsW At Dt w + 1)
     (hiso : (circuitW M cSpace At Dt w).IsMinIsolatingUpTo (weightW M cSpace At Dt w seed hseed)
       (2 * m + 1))
-    {T_tie T_next K_tie K_next : ℕ} :
-    ∀ (d g0 : ℕ), g0 + d = gatesW M cSpace At Dt w →
-      ∀ (st : ScanState),
-        LayerCtx M cSpace At Dt w hseed m st →
-        st.outer.outerMode = 0 →
-        st.outer.outerGate = g0 →
-        st.phase = .outerLoop →
-        -- Continuation if a tie occurs at some gate `g ≥ g0` at layer `2 * m + 2`:
-        (HasLayerTieFrom M cSpace At Dt w hseed m g0 →
-          seed + 1 < 2 ^ seedLenW M cSpace At Dt w →
-          ∀ stSeed : ScanState,
-            stSeed.cfg = cfgW M cSpace At Dt w →
-            stSeed.phase = .initSeed →
-            stSeed.outer.seed = seed + 1 →
-            RunsTo (scanMachine M cSpace targetAccept) w T_tie stSeed [] K_tie) →
-        -- Continuation if no tie occurs and `m < R + 1` (switches to `outerMode = 1`):
-        (¬HasLayerTieFrom M cSpace At Dt w hseed m g0 →
-          m < roundsW At Dt w + 1 →
-          ∀ stBuild : ScanState,
-            stBuild.cfg = cfgW M cSpace At Dt w →
-            stBuild.phase = .outerLoop →
-            stBuild.outer = { st.outer with
-              outerMode := 1, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } →
-            RunsTo (scanMachine M cSpace targetAccept) w T_next stBuild [] K_next) →
-        -- When `m = R + 1` and `g0 ≤ bOffOutput`:
-        (m = roundsW At Dt w + 1 → g0 ≤ bOffOutput (surfW M cSpace w) (roundsW At Dt w)) →
-        (HasLayerTieFrom M cSpace At Dt w hseed m g0 → seed + 1 < 2 ^ seedLenW M cSpace At Dt w) →
-        RunsTo (scanMachine M cSpace targetAccept) w
-          (d * sweepStepTime M cSpace At Dt w + 4 + max T_tie T_next) st []
-          (if HasLayerTieFrom M cSpace At Dt w hseed m g0 then K_tie
-           else if m = roundsW At Dt w + 1 then
-             if ((circuitW M cSpace At Dt w).Eval
-                 (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-                 targetAccept = true) then 1 else 0
-           else K_next) := by
+    {T_tie T_next K_tie K_next : ℕ} (st0 : ScanState)
+    (hctx0 : LayerCtx M cSpace At Dt w hseed m st0) (hmode0 : st0.outer.outerMode = 0)
+    (hOG0 : st0.outer.outerGate = 0) (hph0 : st0.phase = .outerLoop)
+    (hTieCont : HasLayerTieFrom hseed m 0 → seed + 1 < 2 ^ seedLenW M cSpace At Dt w →
+      ∀ stSeed : ScanState, stSeed.cfg = cfgW M cSpace At Dt w → stSeed.phase = .initSeed →
+        stSeed.outer.seed = seed + 1 →
+        RunsTo (scanMachine M cSpace targetAccept) w T_tie stSeed [] K_tie)
+    (hBuildCont : ¬HasLayerTieFrom hseed m 0 → m < roundsW At Dt w + 1 →
+      ∀ stBuild : ScanState, LayerCtx M cSpace At Dt w hseed m stBuild →
+        stBuild.phase = .outerLoop → stBuild.outer.outerMode = 1 → stBuild.outer.outerGate = 0 →
+        stBuild.outer.nextCount = 0 → stBuild.outer.nextSum = 0 →
+        RunsTo (scanMachine M cSpace targetAccept) w T_next stBuild [] K_next)
+    (hSeedLt : HasLayerTieFrom hseed m 0 → seed + 1 < 2 ^ seedLenW M cSpace At Dt w) :
+    RunsTo (scanMachine M cSpace targetAccept) w
+      (gatesW M cSpace At Dt w * sweepStepTime M cSpace At Dt w + (4 + max T_tie T_next)) st0 []
+      (if HasLayerTieFrom hseed m 0 then K_tie
+       else if m = roundsW At Dt w + 1 then
+         if ((circuitW M cSpace At Dt w).Eval
+             (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
+             targetAccept = true) then 1 else 0
+       else K_next) := by
   classical
   let C := circuitW M cSpace At Dt w
   let wt := weightW M cSpace At Dt w seed hseed
-  intro d
-  induction d with
-  -- Base case: `g0 = gatesW`, no ties remain, so switch to `outerMode = 1` for `m < R + 1`.
-  | zero =>
-    intro g0 hgd st hctx hmode hOG hph _ hBuildCont hTopLe _
-    have hgN : g0 = gatesW M cSpace At Dt w := by omega
-    have hnotTop : m ≠ roundsW At Dt w + 1 := by
-      intro hEq
-      have hle := hTopLe hEq
-      have hN' := balancedGateCount_eq_bOffOutput_succ (surfW M cSpace w) (roundsW At Dt w)
-      dsimp only [gatesW] at hgN
-      omega
-    have hmLt : m < roundsW At Dt w + 1 := by omega
-    have hnoTie : ¬HasLayerTieFrom M cSpace At Dt w hseed m g0 := by
-      rintro ⟨g, hge, _, _⟩
-      have := g.isLt
-      omega
-    have hdet : st.phase.isDet = true := hph ▸ rfl
-    let stB : ScanState := { st with outer := { st.outer with
-      outerMode := 1, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } }
-    refine (scan_det_le M cSpace targetAccept w hdet (st' := stB)
-      (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph, hctx.cfg_eq,
-        hctx.layerM_eq, cfgW_fields, hmode, hOG, hgN, Nat.lt_succ_iff.mp hmLt, stB])
-      (by simp [stB, scanMachine, scanStackOp, hph, applySafeStackOp])
-      (hBuildCont hnoTie hmLt stB hctx.cfg_eq hph rfl)
-      (by
-        have := le_max_right T_tie T_next
-        omega)).mono_eq le_rfl (by simp [hnoTie, hnotTop])
-  -- Inductive step: `g0 < gatesW`, test gate `gFin = ⟨g0, hgLt⟩`.
-  | succ d ih =>
-    intro g0 hgd st hctx hmode hOG hph hTieCont hBuildCont hTopLe hSeedLt
-    have hgLt : g0 < gatesW M cSpace At Dt w := by omega
-    let gFin : Fin (gatesW M cSpace At Dt w) := ⟨g0, hgLt⟩
-    have hdet : st.phase.isDet = true := hph ▸ rfl
-    have hlayEq : gateLayer (surfW M cSpace w) (roundsW At Dt w) g0 = C.layer gFin :=
-      gateLayer_eq gFin
-    let T_rest := d * sweepStepTime M cSpace At Dt w + 4 + max T_tie T_next
-    let K_goal := if HasLayerTieFrom M cSpace At Dt w hseed m g0 then K_tie
-      else if m = roundsW At Dt w + 1 then
-        if (C.Eval (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-            targetAccept = true) then 1 else 0
-      else K_next
-    have hAdvStep (st' : ScanState) (hc : st'.cfg = st.cfg)
-        (ho : st'.outer = { st.outer with outerGate := g0 + 1 }) (hph' : st'.phase = .outerLoop)
-        (hno : ¬(C.layer gFin = 2 * m + 2 ∧ C.HasOrTie wt gFin))
-        (hTop' : m = roundsW At Dt w + 1 →
-          g0 + 1 ≤ bOffOutput (surfW M cSpace w) (roundsW At Dt w)) :
-        RunsTo (scanMachine M cSpace targetAccept) w T_rest st' [] K_goal := by
-      have hiff := hasLayerTieFrom_succ_iff M cSpace At Dt w hseed hgLt hno
-      refine (ih (g0 + 1) (by omega) st'
-        ⟨hc.trans hctx.cfg_eq,
-          ho ▸ hctx.seed_eq, ho ▸ hctx.layerM_eq, ho ▸ hctx.curCount_eq, ho ▸ hctx.curSum_eq⟩
-        (ho ▸ hmode) (ho ▸ rfl) hph'
-        (fun h => hTieCont (hiff.mp h))
-        (fun hno' hmLt stB h1 h2 h3 =>
-          hBuildCont (fun h => hno' (hiff.mpr h)) hmLt stB h1 h2 (by simpa [ho] using h3))
-        hTop' (fun h => hSeedLt (hiff.mp h))).mono_eq le_rfl (if_congr hiff rfl rfl)
-    by_cases hlay : C.layer gFin = 2 * m + 2
-    -- Gate `gFin` is an OR gate at layer `2 * m + 2`: run `scanOr_then_det`.
-    · let stScan : ScanState := { st with
-        phase := .scanGate, scan := ⟨g0, 0, 0, 0, 0, false, 0, false⟩ }
-      have hstep0 : (scanMachine M cSpace targetAccept).stepState w st [] false = stScan := by
-        simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph, hctx.cfg_eq,
-          hctx.layerM_eq, cfgW_fields, hmode, hOG, hgLt, hlayEq, hlay, stScan]
-      by_cases htieG : C.HasOrTie wt gFin
-      -- Subcase 1: tie at `gFin` — `.scanReturn` advances to `.initSeed` with `seed + 1`.
-      · have hhasTie : HasLayerTieFrom M cSpace At Dt w hseed m g0 := ⟨gFin, le_rfl, hlay, htieG⟩
-        have hsdLt := hSeedLt hhasTie
-        have hscanRun := scanOr_then_det M cSpace At Dt targetAccept w hseed hiso gFin hlay
-          stScan 0 T_tie K_tie hctx.of_eq rfl rfl fun res _ _ hT dFin => by
-            have hresT : res.tie = true := hT.mpr htieG
-            have hszOk : Nat.size (seed + 1) ≤ seedLenW M cSpace At Dt w := Nat.size_le.mpr hsdLt
-            set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
-            have hstR : (scanMachine M cSpace targetAccept).stepState w stRet [] false =
-                { stRet with phase := .initSeed, outer := { stRet.outer with seed := seed + 1 } } :=
-              by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet,
-                mkScanRet, stScan, hctx.cfg_eq, hctx.seed_eq, cfgW_fields, hresT, hszOk]
-            rw [hstR]
-            exact hTieCont hhasTie hsdLt _ hctx.cfg_eq rfl rfl
-        exact (scan_det_le M cSpace targetAccept w hdet hstep0 rfl hscanRun (by
-          rw [Nat.add_mul, one_mul]
-          have := le_max_left T_tie T_next
-          dsimp only [sweepStepTime]
-          omega)).mono_eq le_rfl (by simp [hhasTie])
-      -- Subcase 2: no tie at `gFin`.
-      · by_cases htop : m = roundsW At Dt w + 1
-        -- Top layer `m = R + 1`: `gFin` must be `balancedOutputGate`; halt with verdict.
-        · have htopL : (circuitW M cSpace At Dt w).layer gFin = 2 * roundsW At Dt w + 4 := by
-            dsimp only [C] at hlay
-            omega
-          have hgOut : gFin = balancedOutputGate (surfW M cSpace w) (roundsW At Dt w) :=
-            (layer_eq_top_iff gFin).mp htopL
-          have hgVal : g0 = bOffOutput (surfW M cSpace w) (roundsW At Dt w) := by
-            simpa [gFin, balancedOutputGate_val] using congrArg Fin.val hgOut
-          have hnoTie : ¬HasLayerTieFrom M cSpace At Dt w hseed m g0 := by
-            rintro ⟨g, _, hlg, htg⟩
-            have hglTop : (circuitW M cSpace At Dt w).layer g = 2 * roundsW At Dt w + 4 := by omega
-            have hgEq : g = gFin := ((layer_eq_top_iff g).mp hglTop).trans hgOut.symm
-            exact htieG (hgEq ▸ htg)
-          let K_ans := if (C.Eval (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-              targetAccept = true) then 1 else 0
-          have hscanRun := scanOr_then_det M cSpace At Dt targetAccept w hseed hiso gFin hlay
-            stScan 0 0 K_ans hctx.of_eq rfl rfl fun res hF _ hT dFin => by
-              have hresF : res.tie = false := Bool.eq_false_iff.mpr (mt hT.mp htieG)
-              set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
-              let stDone : ScanState :=
-                { stRet with phase := .haltDone, resultAccept := (res.found == targetAccept) }
-              have hstR :
-                  (scanMachine M cSpace targetAccept).stepState w stRet [] false = stDone := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet,
-                  mkScanRet, stScan, stDone, hctx.cfg_eq, hctx.layerM_eq, cfgW_fields,
-                  hOG, htop, hgVal, hresF]
-              rw [hstR]
-              refine (RunsTo.halt (M := scanMachine M cSpace targetAccept) (w := w) (t := 0)
-                (s := stDone)
-                (stk := []) (by simp [scanMachine, scanHalted, stDone])).mono_eq le_rfl ?_
-              simp only [scanMachine, scanAccept, stDone, decide_true, Bool.true_and, K_ans,
-                ← hgOut]
-              cases hta : targetAccept <;> cases hrf : res.found <;> simp [hrf] at hF ⊢ <;>
-                simp [C, hF]
-          exact (scan_det_le M cSpace targetAccept w hdet hstep0 rfl hscanRun (by
-            rw [Nat.add_mul, one_mul]
-            dsimp only [sweepStepTime]
-            omega)).mono_eq le_rfl (by
-              rw [ite_eq_right hnoTie, ite_eq_left htop])
-        -- Intermediate layer `m < R + 1`, no tie at `gFin`: advance to `g0 + 1`.
-        · have hscanRun := scanOr_then_det M cSpace At Dt targetAccept w hseed hiso gFin hlay
-            stScan 0 T_rest K_goal hctx.of_eq rfl rfl fun res _ _ hT dFin => by
-              have hresF : res.tie = false := Bool.eq_false_iff.mpr (mt hT.mp htieG)
-              set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
-              let stAdv : ScanState :=
-                { stRet with
-                  phase := .outerLoop, outer := { stRet.outer with outerGate := g0 + 1 } }
-              have hstR :
-                  (scanMachine M cSpace targetAccept).stepState w stRet [] false = stAdv := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet,
-                  mkScanRet, stScan, stAdv, hctx.cfg_eq, hctx.layerM_eq, cfgW_fields,
-                  hOG, htop, hresF]
-              rw [hstR]
-              exact hAdvStep stAdv rfl rfl rfl (fun h => htieG h.2) (fun h => absurd h htop)
-          exact scan_det_le M cSpace targetAccept w hdet hstep0 rfl hscanRun (by
-            rw [Nat.add_mul, one_mul]
-            dsimp only [T_rest, sweepStepTime]
-            omega)
-    -- Gate `gFin` is not at layer `2 * m + 2`: skip in 1 step.
-    · let stNext : ScanState := { st with outer := { st.outer with outerGate := g0 + 1 } }
-      have hTopLe' : m = roundsW At Dt w + 1 →
-          g0 + 1 ≤ bOffOutput (surfW M cSpace w) (roundsW At Dt w) := by
-        intro htop
-        have hle := hTopLe htop
-        have hne : g0 ≠ bOffOutput (surfW M cSpace w) (roundsW At Dt w) := by
-          intro heq
-          have h2 : (circuitW M cSpace At Dt w).layer gFin = 2 * roundsW At Dt w + 4 :=
-            (layer_eq_top_iff gFin).mpr (Fin.ext (heq.trans (balancedOutputGate_val _ _).symm))
-          dsimp only [C] at hlay
-          omega
+  let K_goal := if HasLayerTieFrom hseed m 0 then K_tie
+    else if m = roundsW At Dt w + 1 then
+      if (C.Eval (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔ targetAccept = true)
+      then 1 else 0
+    else K_next
+  let P (g0 : ℕ) (st : ScanState) : Prop :=
+    LayerCtx M cSpace At Dt w hseed m st ∧ st.outer.outerMode = 0 ∧ st.outer.outerGate = g0 ∧
+    st.phase = .outerLoop ∧
+    (m = roundsW At Dt w + 1 → g0 ≤ bOffOutput (surfW M cSpace w) (roundsW At Dt w)) ∧
+    (HasLayerTieFrom hseed m g0 ↔ HasLayerTieFrom hseed m 0)
+  exact RunsTo.countdown (state := id) (P := P) (K := fun _ _ => K_goal)
+    (stepT := sweepStepTime M cSpace At Dt w) (baseT := 4 + max T_tie T_next) (x := st0)
+    ⟨hctx0, hmode0, hOG0, hph0, fun _ => Nat.zero_le _, Iff.rfl⟩
+    (fun st ⟨hctx, hmode, hOG, hph, hTopLe, hiff⟩ => by
+      have hmLt : m < roundsW At Dt w + 1 := Nat.lt_of_le_of_ne hm fun h => by
+        have : balancedGateCount (surfW M cSpace w) (roundsW At Dt w) ≤
+            bOffOutput (surfW M cSpace w) (roundsW At Dt w) := hTopLe h
+        have := balancedGateCount_eq_bOffOutput_succ (surfW M cSpace w) (roundsW At Dt w)
         omega
-      exact scan_det_le M cSpace targetAccept w hdet (st' := stNext)
-        (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph,
-          hctx.cfg_eq, hctx.layerM_eq, cfgW_fields, hmode, hOG, hgLt, hlayEq, hlay, stNext])
-        (by simp [stNext, scanMachine, scanStackOp, hph, applySafeStackOp])
-        (hAdvStep stNext rfl rfl hph (fun h => hlay h.1) hTopLe')
-        (by
-          rw [Nat.add_mul, one_mul]
-          dsimp only [T_rest, sweepStepTime]
-          omega)
+      have hnoTie : ¬HasLayerTieFrom hseed m 0 :=
+        mt hiff.mpr fun ⟨g, hge, _, _⟩ => absurd (hge.trans_lt g.isLt) (Nat.lt_irrefl _)
+      simp only [K_goal, hnoTie, hmLt.ne, ↓reduceIte]
+      exact RunsTo.scanStep (st' := { st with
+          phase := .outerLoop
+          outer := { st.outer with
+            outerMode := 1, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } })
+        (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG,
+          Nat.lt_succ_iff.mp hmLt])
+        (hBuildCont hnoTie hmLt _ hctx.of_eq rfl rfl rfl rfl rfl))
+    fun g0 hgLt st ⟨hctx, hmode, hOG, hph, hTopLe, hiff⟩ ih => by
+      let gFin : Fin (gatesW M cSpace At Dt w) := ⟨g0, hgLt⟩
+      have hlayEq : gateLayer (surfW M cSpace w) (roundsW At Dt w) g0 = C.layer gFin :=
+        gateLayer_circuitW M cSpace At Dt w gFin
+      let T_rest := (gatesW M cSpace At Dt w - (g0 + 1)) * sweepStepTime M cSpace At Dt w +
+        (4 + max T_tie T_next)
+      have hstepDef :
+          sweepStepTime M cSpace At Dt w = 2 * scanTotalTime M cSpace At Dt w + 6 := rfl
+      let mkAdv (sc' : ScanAcc) (d' : DfsState) : ScanState := { st with
+        phase := .outerLoop, outer := { st.outer with outerGate := g0 + 1 },
+        scan := sc', dfs := d' }
+      have hAdvStep sc' d' hno hTop' :
+          RunsTo (scanMachine M cSpace targetAccept) w T_rest (mkAdv sc' d') [] K_goal :=
+        ih (mkAdv sc' d')
+          ⟨hctx.of_eq, hmode, rfl, rfl, hTop', (hasLayerTieFrom_succ_iff hseed hgLt hno).trans hiff⟩
+      by_cases hlay : C.layer gFin = 2 * m + 2
+      · let stScan : ScanState := { st with
+          phase := .scanGate, scan := ⟨g0, 0, 0, 0, 0, false, 0, false⟩ }
+        refine RunsTo.scanStep (st' := stScan)
+          (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, hgLt, hlayEq,
+            hlay, stScan])
+          (scanOr_then_det M cSpace At Dt targetAccept w hseed hiso gFin hlay stScan 0 T_rest
+            K_goal hctx.of_eq rfl rfl fun res hF _ hT dFin => ?_)
+        set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
+        by_cases htieG : C.HasOrTie wt gFin
+        · have hhasTie : HasLayerTieFrom hseed m 0 := hiff.mp ⟨gFin, le_rfl, hlay, htieG⟩
+          simpa [scanNextPhase, stRet, mkScanRet, stScan, hctx.cfg_eq, hctx.seed_eq, hT.mpr htieG,
+            Nat.size_le.mpr (hSeedLt hhasTie), K_goal, hhasTie] using
+            (hTieCont hhasTie (hSeedLt hhasTie)
+              { stRet with phase := .initSeed, outer := { stRet.outer with seed := seed + 1 } }
+              hctx.cfg_eq rfl rfl).mono ((le_max_left T_tie T_next).trans (by omega))
+        · have hresF : res.tie = false := Bool.eq_false_iff.mpr (mt hT.mp htieG)
+          by_cases htop : m = roundsW At Dt w + 1
+          · subst htop
+            have hgOut : gFin = balancedOutputGate (surfW M cSpace w) (roundsW At Dt w) :=
+              (layer_eq_top_iff gFin).mp (show (circuitW M cSpace At Dt w).layer gFin =
+                2 * roundsW At Dt w + 4 by
+                dsimp only [C] at hlay
+                omega)
+            have hnoTie : ¬HasLayerTieFrom hseed (roundsW At Dt w + 1) 0 :=
+              mt hiff.mpr fun ⟨g, _, hlg, htg⟩ => htieG ((((layer_eq_top_iff g).mp
+                (show (circuitW M cSpace At Dt w).layer g = 2 * roundsW At Dt w + 4 by omega)).trans
+                hgOut.symm) ▸ htg)
+            have hg0Out : g0 = bOffOutput (surfW M cSpace w) (roundsW At Dt w) := by
+              simpa [gFin, balancedOutputGate_val] using congrArg Fin.val hgOut
+            simpa [scanNextPhase, stRet, mkScanRet, stScan, hctx.cfg_eq, hctx.layerM_eq, hOG,
+              hresF, hg0Out] using
+              (RunsTo.halt (M := scanMachine M cSpace targetAccept) (w := w) (t := 0) (stk := [])
+                (s := { stRet with
+                  phase := .haltDone, resultAccept := (res.found == targetAccept) })
+                (by simp [scanHalted])).mono_eq (Nat.zero_le _) (by
+                simp only [scanMachine_accept, scanAccept, decide_true, Bool.true_and, K_goal,
+                  hnoTie, ↓reduceIte, ← hgOut]
+                cases targetAccept <;> cases hrf : res.found <;> simp [hrf] at hF ⊢ <;>
+                  simp [C, hF])
+          · simpa [scanNextPhase, stRet, mkScanRet, stScan, hctx.cfg_eq, hctx.layerM_eq, hOG, htop,
+              hresF, mkAdv] using
+              hAdvStep stRet.scan stRet.dfs (fun h => htieG h.2) (fun h => absurd h htop)
+      · exact RunsTo.scanStep (st' := mkAdv st.scan st.dfs)
+          (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, hgLt, hlayEq,
+            hlay, mkAdv])
+          (hAdvStep st.scan st.dfs (fun h => hlay h.1) fun htop =>
+            Nat.lt_of_le_of_ne (hTopLe htop) fun heq => hlay <| by
+              have : (circuitW M cSpace At Dt w).layer gFin = 2 * roundsW At Dt w + 4 :=
+                (layer_eq_top_iff gFin).mpr (Fin.ext (heq.trans (balancedOutputGate_val _ _).symm))
+              dsimp only [C]
+              omega)
 
 /-! ### Next-layer summary sweep (`outerMode = 1`) -/
 
 /-- Prefix accumulator invariant for `(nextCount, nextSum)` during `outerMode = 1`. -/
 private structure NextLayerAccInv {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
-    (m g0 : ℕ) (st : ScanState) : Prop where
-  nextCount_eq : st.outer.nextCount =
+    (m g0 nextCount nextSum : ℕ) : Prop where
+  nextCount_eq : nextCount =
     (((List.finRange (gatesW M cSpace At Dt w)).take g0).map fun u =>
       if (circuitW M cSpace At Dt w).layer u = 2 * m + 3 ∧
         (circuitW M cSpace At Dt w).Eval u then 1 else 0).sum
-  nextSum_eq : st.outer.nextSum =
+  nextSum_eq : nextSum =
     (((List.finRange (gatesW M cSpace At Dt w)).take g0).map fun u =>
       if h : (circuitW M cSpace At Dt w).layer u = 2 * m + 3 ∧
         (circuitW M cSpace At Dt w).Eval u then
         (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed) h.2
       else 0).sum
 
-section NextLayerAccInvMethods
-
-variable {M : AuxPDA k Bool StackSym State} {cSpace At Dt : ℕ} {w : List Bool}
-
-private lemma NextLayerAccInv.step {seed m g0 : ℕ}
+private lemma NextLayerAccInv.step {seed m g0 nc ns nc' ns' : ℕ}
     {hseed : seed < 2 ^ seedLenW M cSpace At Dt w}
-    {st stNext : ScanState} (hacc : NextLayerAccInv M cSpace At Dt w hseed m g0 st)
-    (hgLt : g0 < gatesW M cSpace At Dt w)
-    (hnc : stNext.outer.nextCount = st.outer.nextCount +
+    (hacc : NextLayerAccInv hseed m g0 nc ns) (hgLt : g0 < gatesW M cSpace At Dt w)
+    (hnc : nc' = nc +
       if (circuitW M cSpace At Dt w).layer ⟨g0, hgLt⟩ = 2 * m + 3 ∧
         (circuitW M cSpace At Dt w).Eval ⟨g0, hgLt⟩ then 1 else 0)
-    (hns : stNext.outer.nextSum = st.outer.nextSum +
+    (hns : ns' = ns +
       if h : (circuitW M cSpace At Dt w).layer ⟨g0, hgLt⟩ = 2 * m + 3 ∧
         (circuitW M cSpace At Dt w).Eval ⟨g0, hgLt⟩ then
         (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed) h.2
       else 0) :
-    NextLayerAccInv M cSpace At Dt w hseed m (g0 + 1) stNext where
+    NextLayerAccInv hseed m (g0 + 1) nc' ns' where
   nextCount_eq := by
     rw [List.take_succ_finRange hgLt, List.map_append, List.sum_append, List.map_singleton,
       List.sum_singleton, ← hacc.nextCount_eq]
@@ -356,442 +278,260 @@ private lemma NextLayerAccInv.step {seed m g0 : ℕ}
       List.sum_singleton, ← hacc.nextSum_eq]
     exact hns
 
-end NextLayerAccInvMethods
+private lemma NextLayerAccInv.skip {seed m g0 nc ns : ℕ}
+    {hseed : seed < 2 ^ seedLenW M cSpace At Dt w}
+    (hacc : NextLayerAccInv hseed m g0 nc ns) (hgLt : g0 < gatesW M cSpace At Dt w)
+    (hno : ¬((circuitW M cSpace At Dt w).layer ⟨g0, hgLt⟩ = 2 * m + 3 ∧
+      (circuitW M cSpace At Dt w).Eval ⟨g0, hgLt⟩)) :
+    NextLayerAccInv hseed m (g0 + 1) nc ns :=
+  hacc.step hgLt (by simp [hno]) (by simp [hno])
 
-/-- `outerMode = 1` next-layer summary sweep across `outerGate = g0 .. N`. -/
+/-- Loop invariant for `outerMode = 1` next-layer summary sweep at gate cursor `g0`. -/
+private abbrev BuildInv {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w) (m g0 : ℕ)
+    (st : ScanState) : Prop :=
+  LayerCtx M cSpace At Dt w hseed m st ∧ st.outer.outerMode = 1 ∧ st.outer.outerGate = g0 ∧
+  st.phase = .outerLoop ∧ NextLayerAccInv hseed m g0 st.outer.nextCount st.outer.nextSum
+
+/-- Shared OR-child scan-and-accumulate step for final AND-gate children (`scanSlot = 1` unary
+and `scanSlot = 3` binary right child). -/
+private theorem scanOr_andChild_step {seed m g0 slot T_rest K_next : ℕ}
+    (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
+    (hiso : (circuitW M cSpace At Dt w).IsMinIsolatingUpTo (weightW M cSpace At Dt w seed hseed)
+      (2 * m + 1))
+    (hgLt : g0 < gatesW M cSpace At Dt w) {u : Fin (gatesW M cSpace At Dt w)}
+    (hgL : (circuitW M cSpace At Dt w).layer ⟨g0, hgLt⟩ = 2 * m + 3)
+    (huL : (circuitW M cSpace At Dt w).layer u = 2 * m + 2)
+    (hslot : slot = 1 ∨ slot = 3) (stScan : ScanState)
+    (hctx : LayerCtx M cSpace At Dt w hseed m stScan) (hph : stScan.phase = .scanGate)
+    (hOG : stScan.outer.outerGate = g0) (hmode : stScan.outer.outerMode = 1)
+    (hscan : stScan.scan = ⟨u.val, slot, 0, 0, 0, false, 0, false⟩)
+    (hacc : NextLayerAccInv hseed m g0 stScan.outer.nextCount stScan.outer.nextSum)
+    (hEvalIff : (circuitW M cSpace At Dt w).Eval ⟨g0, hgLt⟩ ↔ (circuitW M cSpace At Dt w).Eval u)
+    (hMinEq : ∀ hu : (circuitW M cSpace At Dt w).Eval u,
+      (if slot = 1 then
+          weightW M cSpace At Dt w seed hseed ⟨g0, hgLt⟩ +
+            (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed) hu
+        else
+          weightW M cSpace At Dt w seed hseed ⟨g0, hgLt⟩ + stScan.outer.andLeftW +
+            (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed) hu) =
+        (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed)
+          (hEvalIff.mpr hu))
+    (hNext : ∀ stNext, BuildInv hseed m (g0 + 1) stNext →
+      RunsTo (scanMachine M cSpace targetAccept) w T_rest stNext [] K_next) :
+    RunsTo (scanMachine M cSpace targetAccept) w
+      (scanTotalTime M cSpace At Dt w + (T_rest + 1)) stScan [] K_next := by
+  refine scanOr_then_det M cSpace At Dt targetAccept w hseed hiso u huL stScan slot T_rest K_next
+    hctx hph hscan fun res hF hMW _ dFin => ?_
+  set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
+  have hwtEq : evalGateWeight stScan.cfg stScan.outer.seed g0 =
+      weightW M cSpace At Dt w seed hseed ⟨g0, hgLt⟩ :=
+    hctx.cfg_eq ▸ hctx.seed_eq ▸ evalGateWeight_eq_wt M cSpace At Dt w hseed ⟨g0, hgLt⟩
+  by_cases huEval : (circuitW M cSpace At Dt w).Eval u
+  · have hgEval := hEvalIff.mpr huEval
+    rcases hslot with rfl | rfl <;>
+      simpa [scanNextPhase, stRet, mkScanRet, hscan, hOG, hF.mpr huEval, hwtEq, hMW huEval,
+        ← hMinEq huEval] using
+        hNext { stRet with
+          phase := .outerLoop
+          outer := { stRet.outer with
+            outerGate := g0 + 1, nextCount := stScan.outer.nextCount + 1
+            nextSum := stScan.outer.nextSum +
+              (circuitW M cSpace At Dt w).minWeight (weightW M cSpace At Dt w seed hseed) hgEval } }
+          ⟨hctx.of_eq, hmode, rfl, rfl, hacc.step hgLt
+            (by simp only [hgL, hgEval, and_self, ↓reduceIte])
+            (by simp only [hgL, hgEval, and_self, ↓reduceDIte])⟩
+  · rcases hslot with rfl | rfl <;>
+      simpa [scanNextPhase, stRet, mkScanRet, hscan, hOG,
+        Bool.eq_false_iff.mpr (mt hF.mp huEval)] using
+        hNext { stRet with phase := .outerLoop, outer := { stRet.outer with outerGate := g0 + 1 } }
+          ⟨hctx.of_eq, hmode, rfl, rfl, hacc.skip hgLt fun h => huEval (hEvalIff.mp h.2)⟩
+
+/-- `outerMode = 1` next-layer summary sweep across `outerGate = 0 .. N`. -/
 private theorem buildNextSweep_lift {seed m : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
     (hiso : (circuitW M cSpace At Dt w).IsMinIsolatingUpTo (weightW M cSpace At Dt w seed hseed)
       (2 * m + 1))
-    {T_next K_next : ℕ} :
-    ∀ (d g0 : ℕ), g0 + d = gatesW M cSpace At Dt w →
-      ∀ (st : ScanState),
-        LayerCtx M cSpace At Dt w hseed m st →
-        st.outer.outerMode = 1 →
-        st.outer.outerGate = g0 →
-        st.phase = .outerLoop →
-        NextLayerAccInv M cSpace At Dt w hseed m g0 st →
-        (∀ stAdv : ScanState,
-          LayerCtx M cSpace At Dt w hseed (m + 1) stAdv →
-          stAdv.phase = .outerLoop →
-          stAdv.outer.outerMode = 0 →
-          stAdv.outer.outerGate = 0 →
-          RunsTo (scanMachine M cSpace targetAccept) w T_next stAdv [] K_next) →
-        RunsTo (scanMachine M cSpace targetAccept) w
-          (d * sweepStepTime M cSpace At Dt w + 4 + T_next) st [] K_next := by
+    {T_next K_next : ℕ} (st0 : ScanState)
+    (hctx0 : LayerCtx M cSpace At Dt w hseed m st0) (hph0 : st0.phase = .outerLoop)
+    (hmode0 : st0.outer.outerMode = 1) (hOG0 : st0.outer.outerGate = 0)
+    (hnc0 : st0.outer.nextCount = 0) (hns0 : st0.outer.nextSum = 0)
+    (hAdv : ∀ stAdv : ScanState, LayerCtx M cSpace At Dt w hseed (m + 1) stAdv →
+      stAdv.phase = .outerLoop → stAdv.outer.outerMode = 0 → stAdv.outer.outerGate = 0 →
+      RunsTo (scanMachine M cSpace targetAccept) w T_next stAdv [] K_next) :
+    RunsTo (scanMachine M cSpace targetAccept) w
+      (gatesW M cSpace At Dt w * sweepStepTime M cSpace At Dt w + (4 + T_next)) st0 [] K_next := by
   classical
   let C := circuitW M cSpace At Dt w
   let wt := weightW M cSpace At Dt w seed hseed
-  intro d
-  induction d with
-  -- Base case: `g0 = gatesW`, promote `(nextCount, nextSum)` to `layerSummary (m + 1)`.
-  | zero =>
-    intro g0 hgd st hctx hmode hOG hph hacc hAdv
-    have hgN : g0 = gatesW M cSpace At Dt w := by omega
-    subst hgN
-    have htake : (List.finRange (gatesW M cSpace At Dt w)).take (gatesW M cSpace At Dt w) =
-        List.finRange (gatesW M cSpace At Dt w) := List.take_of_length_le (by simp)
-    have h2m : 2 * (m + 1) + 1 = 2 * m + 3 := by omega
-    have hNC_eq : st.outer.nextCount = (C.layerSummary wt (m + 1)).count := by
-      rw [hacc.nextCount_eq, htake, ← Fin.sum_univ_def]
-      unfold LayeredSemiUnboundedCircuit.layerSummary LayeredSemiUnboundedCircuit.trueAndGatesAt
-      simp only [Finset.card_filter, h2m, C]
-    have hNS_eq : st.outer.nextSum = (C.layerSummary wt (m + 1)).sum := by
-      rw [hacc.nextSum_eq, htake, ← Fin.sum_univ_def]
-      unfold LayeredSemiUnboundedCircuit.layerSummary
-      simp only [h2m, C, wt]
-    have hdet : st.phase.isDet = true := hph ▸ rfl
-    let stAdv : ScanState := { st with outer := { st.outer with
-      layerM := m + 1, curCount := st.outer.nextCount, curSum := st.outer.nextSum,
-      outerMode := 0, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } }
-    exact scan_det_le M cSpace targetAccept w hdet (st' := stAdv)
-      (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph, hctx.cfg_eq,
-        hctx.layerM_eq, cfgW_fields, hmode, hOG, stAdv])
-      (by simp [stAdv, scanMachine, scanStackOp, hph, applySafeStackOp])
-      (hAdv stAdv ⟨hctx.cfg_eq, hctx.seed_eq, rfl, hNC_eq, hNS_eq⟩ hph rfl rfl) (by omega)
-  -- Inductive step: `g0 < gatesW`, evaluate AND gate `gFin` if it lies at layer `2 * m + 3`.
-  | succ d ih =>
-    intro g0 hgd st hctx hmode hOG hph hacc hAdv
-    have hgLt : g0 < gatesW M cSpace At Dt w := by omega
-    let gFin : Fin (gatesW M cSpace At Dt w) := ⟨g0, hgLt⟩
-    have hdet : st.phase.isDet = true := hph ▸ rfl
-    have hlayEq : gateLayer (surfW M cSpace w) (roundsW At Dt w) g0 = C.layer gFin :=
-      gateLayer_eq gFin
-    let T_rest := d * sweepStepTime M cSpace At Dt w + 4 + T_next
-    have hAdvEval (stNext : ScanState) (hctxN : LayerCtx M cSpace At Dt w hseed m stNext)
-        (hmd1 : stNext.outer.outerMode = 1) (hog1 : stNext.outer.outerGate = g0 + 1)
-        (hph1 : stNext.phase = .outerLoop)
-        (hnc1 : stNext.outer.nextCount = st.outer.nextCount +
-          if C.layer gFin = 2 * m + 3 ∧ C.Eval gFin then 1 else 0)
-        (hns1 : stNext.outer.nextSum = st.outer.nextSum +
-          if h : C.layer gFin = 2 * m + 3 ∧ C.Eval gFin then C.minWeight wt h.2 else 0) :
-        RunsTo (scanMachine M cSpace targetAccept) w T_rest stNext [] K_next :=
-      ih (g0 + 1) (by omega) stNext hctxN hmd1 hog1 hph1 (hacc.step hgLt hnc1 hns1) hAdv
-    by_cases hlay : C.layer gFin = 2 * m + 3
-    · obtain ⟨inp, hk⟩ := (circuitW_inNormalForm M cSpace At Dt w).and_of_odd ⟨m + 1, by omega⟩
-      have hgk := gateKind_circuitW M cSpace At Dt w gFin
-      change match C.kind gFin with | _ => _ at hgk
-      rw [hk] at hgk
-      dsimp only [gFin] at hgk
-      have hwtEq : evalGateWeight st.cfg st.outer.seed g0 = wt gFin := by
-        rw [hctx.cfg_eq, hctx.seed_eq]
-        exact evalGateWeight_eq_wt M cSpace At Dt w hseed gFin
-      have hAdvSkip (stR : ScanState) (hctxR : LayerCtx M cSpace At Dt w hseed m stR)
-          (hmdR : stR.outer.outerMode = 1) (hncR : stR.outer.nextCount = st.outer.nextCount)
-          (hnsR : stR.outer.nextSum = st.outer.nextSum) (hng : ¬C.Eval gFin) :
-          RunsTo (scanMachine M cSpace targetAccept) w T_rest
-            { stR with phase := .outerLoop, outer := { stR.outer with outerGate := g0 + 1 } } []
-            K_next :=
-        hAdvEval _ hctxR.of_eq hmdR rfl rfl
-          (by simp only [hncR, hng, and_false, ↓reduceIte, add_zero])
-          (by simp only [hnsR, hng, and_false, ↓reduceDIte, add_zero])
-      have hAdvAdd (stR : ScanState) (hctxR : LayerCtx M cSpace At Dt w hseed m stR)
-          (hmdR : stR.outer.outerMode = 1) (hgEval : C.Eval gFin) (delta : ℕ)
-          (hminEq : delta = C.minWeight wt hgEval) :
-          RunsTo (scanMachine M cSpace targetAccept) w T_rest
-            { stR with
-              phase := .outerLoop,
-              outer := { stR.outer with
-                nextCount := st.outer.nextCount + 1, nextSum := st.outer.nextSum + delta,
-                outerGate := g0 + 1 } } [] K_next :=
-        hAdvEval _ hctxR.of_eq hmdR rfl rfl
-          (by simp only [hlay, hgEval, and_self, ↓reduceIte])
-          (by simp only [hlay, hgEval, and_self, ↓reduceDIte, hminEq])
-      cases inp with
-      -- Subcase 1: unary AND gate — scan its single OR child `c` in slot 1.
-      | unary c =>
-        obtain ⟨htag1, hc1⟩ := hgk
-        have hcL : C.layer c = 2 * m + 2 := by
-          have := C.layer_andUnary hk
-          omega
-        let stScan : ScanState := { st with
-          phase := .scanGate, scan := ⟨c.val, 1, 0, 0, 0, false, 0, false⟩ }
-        have hscanRun := scanOr_then_det M cSpace At Dt targetAccept w hseed hiso
-          c hcL stScan 1 T_rest K_next hctx.of_eq rfl rfl fun res hF hMW _ dFin => by
-            set stRet := mkScanRet (gatesW M cSpace At Dt w) stScan res dFin
-            by_cases hcEval : C.Eval c
-            · have hrf : res.found = true := hF.mpr hcEval
-              have hgEval : C.Eval gFin := (C.eval_andUnary hk).mpr hcEval
-              have hstR : (scanMachine M cSpace targetAccept).stepState w stRet [] false =
-                  { stRet with
-                    phase := .outerLoop,
-                    outer := { stRet.outer with
-                      nextCount := st.outer.nextCount + 1,
-                      nextSum := st.outer.nextSum + (wt gFin + res.minW),
-                      outerGate := g0 + 1 } } := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet,
-                  mkScanRet, stScan, hOG, hrf, hwtEq]
-              rw [hstR]
-              exact hAdvAdd stRet hctx.of_eq hmode hgEval _
-                (by rw [hMW hcEval, C.minWeight_andUnary wt hk hgEval hcEval])
-            · have hrf : res.found = false := Bool.eq_false_iff.mpr (mt hF.mp hcEval)
-              have hstR : (scanMachine M cSpace targetAccept).stepState w stRet [] false =
-                  { stRet with
-                    phase := .outerLoop, outer := { stRet.outer with outerGate := g0 + 1 } } := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet,
-                  mkScanRet, stScan, hOG, hrf]
-              rw [hstR]
-              exact hAdvSkip stRet hctx.of_eq hmode rfl rfl
-                (fun h => hcEval ((C.eval_andUnary hk).mp h))
-        exact scan_det_le M cSpace targetAccept w hdet (st' := stScan)
-          (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph,
-            hctx.cfg_eq, hctx.layerM_eq, cfgW_fields, hmode, hOG, hgLt, hlayEq, hlay,
-            htag1, hc1, stScan])
-          rfl hscanRun (by
-            rw [Nat.add_mul, one_mul]
-            dsimp only [T_rest, sweepStepTime]
-            omega)
-      -- Subcase 2: binary AND gate — scan left child `l` (slot 2), then right child `r` (slot 3).
-      | binary l r =>
-        obtain ⟨htag2, hc1, hc2⟩ := hgk
-        have hlr := C.layer_andBinary hk
-        have hlL : C.layer l = 2 * m + 2 := by
-          have := hlr.1
-          omega
-        have hrL : C.layer r = 2 * m + 2 := by
-          have := hlr.2
-          omega
-        let stScan1 : ScanState := { st with
-          phase := .scanGate, scan := ⟨l.val, 2, 0, 0, 0, false, 0, false⟩ }
-        let T_afterL := scanTotalTime M cSpace At Dt w + (T_rest + 1)
-        have hscan1 := scanOr_then_det M cSpace At Dt targetAccept w hseed hiso
-          l hlL stScan1 2 T_afterL K_next hctx.of_eq rfl rfl fun resL hFL hMWL _ dFinL => by
-            set stRet1 := mkScanRet (gatesW M cSpace At Dt w) stScan1 resL dFinL
-            by_cases hlEval : C.Eval l
-            · have hrfL : resL.found = true := hFL.mpr hlEval
-              let stScan2 : ScanState := { stRet1 with
-                phase := .scanGate,
-                outer := { stRet1.outer with andLeftW := resL.minW },
-                scan := ⟨r.val, 3, 0, 0, 0, false, 0, false⟩ }
-              have hstR1 :
-                  (scanMachine M cSpace targetAccept).stepState w stRet1 [] false = stScan2 := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet1,
-                  mkScanRet, stScan1, stScan2, hctx.cfg_eq, cfgW_fields, hOG, hrfL, hc2]
-              rw [hstR1]
-              exact scanOr_then_det M cSpace At Dt targetAccept w hseed hiso
-                r hrL stScan2 3 T_rest K_next hctx.of_eq rfl rfl fun resR hFR hMWR _ dFinR => by
-                  set stRet2 := mkScanRet (gatesW M cSpace At Dt w) stScan2 resR dFinR
-                  by_cases hrEval : C.Eval r
-                  · have hrfR : resR.found = true := hFR.mpr hrEval
-                    have hgEval : C.Eval gFin := (C.eval_andBinary hk).mpr ⟨hlEval, hrEval⟩
-                    have hstR2 : (scanMachine M cSpace targetAccept).stepState w stRet2 [] false =
-                        { stRet2 with
-                          phase := .outerLoop,
-                          outer := { stRet2.outer with
-                            nextCount := st.outer.nextCount + 1,
-                            nextSum := st.outer.nextSum + (wt gFin + resL.minW + resR.minW),
-                            outerGate := g0 + 1 } } := by
-                      simp [CountingStackMachine.stepState, scanMachine, scanNextPhase,
-                        stRet2, stScan2, stRet1, mkScanRet, stScan1, hOG, hrfR, hwtEq]
-                    rw [hstR2]
-                    exact hAdvAdd stRet2 hctx.of_eq hmode hgEval _
-                      (by rw [hMWL hlEval, hMWR hrEval,
-                        C.minWeight_andBinary wt hk hgEval hlEval hrEval])
-                  · have hrfR : resR.found = false := Bool.eq_false_iff.mpr (mt hFR.mp hrEval)
-                    have hstR2 : (scanMachine M cSpace targetAccept).stepState w stRet2 [] false =
-                        { stRet2 with
-                          phase := .outerLoop,
-                          outer := { stRet2.outer with outerGate := g0 + 1 } } := by
-                      simp [CountingStackMachine.stepState, scanMachine, scanNextPhase,
-                        stRet2, stScan2, stRet1, mkScanRet, stScan1, hOG, hrfR]
-                    rw [hstR2]
-                    exact hAdvSkip stRet2 hctx.of_eq hmode rfl rfl
-                      (fun h => hrEval ((C.eval_andBinary hk).mp h).2)
-            · have hrfL : resL.found = false := Bool.eq_false_iff.mpr (mt hFL.mp hlEval)
-              have hstR1 : (scanMachine M cSpace targetAccept).stepState w stRet1 [] false =
-                  { stRet1 with
-                    phase := .outerLoop, outer := { stRet1.outer with outerGate := g0 + 1 } } := by
-                simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, stRet1,
-                  mkScanRet, stScan1, hOG, hrfL]
-              rw [hstR1]
-              exact (hAdvSkip stRet1 hctx.of_eq hmode rfl rfl
-                (fun h => hlEval ((C.eval_andBinary hk).mp h).1)).mono
-                ((Nat.le_add_right _ 1).trans (Nat.le_add_left _ _))
-        exact scan_det_le M cSpace targetAccept w hdet (st' := stScan1)
-          (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph,
-            hctx.cfg_eq, hctx.layerM_eq, cfgW_fields, hmode, hOG, hgLt, hlayEq, hlay,
-            htag2, hc1, stScan1])
-          rfl hscan1 (by
-            rw [Nat.add_mul, one_mul]
-            dsimp only [T_afterL, T_rest, sweepStepTime]
-            omega)
-    -- Gate `gFin` is not at layer `2 * m + 3`: skip in 1 step.
-    · let stNext : ScanState := { st with outer := { st.outer with outerGate := g0 + 1 } }
-      exact scan_det_le M cSpace targetAccept w hdet (st' := stNext)
-        (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph,
-          hctx.cfg_eq, hctx.layerM_eq, cfgW_fields, hmode, hOG, hgLt, hlayEq, hlay, stNext])
-        (by simp [stNext, scanMachine, scanStackOp, hph, applySafeStackOp])
-        (hAdvEval stNext hctx.of_eq hmode rfl hph
-          (by simp only [stNext, hlay, false_and, ↓reduceIte, add_zero])
-          (by simp only [stNext, hlay, false_and, ↓reduceDIte, add_zero]))
-        (by
-          rw [Nat.add_mul, one_mul]
-          dsimp only [T_rest, sweepStepTime]
-          omega)
+  exact RunsTo.countdown (state := id) (P := BuildInv hseed m) (K := fun _ _ => K_next)
+    (stepT := sweepStepTime M cSpace At Dt w) (baseT := 4 + T_next) (x := st0)
+    ⟨hctx0, hmode0, hOG0, hph0, ⟨hnc0, hns0⟩⟩
+    (fun st ⟨hctx, hmode, hOG, hph, hacc⟩ => by
+      have h2m : 2 * (m + 1) + 1 = 2 * m + 3 := by omega
+      let stAdv : ScanState := { st with
+        phase := .outerLoop, outer := { st.outer with
+          layerM := m + 1, curCount := st.outer.nextCount, curSum := st.outer.nextSum,
+          outerMode := 0, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } }
+      exact RunsTo.scanStep (st' := stAdv)
+        (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, stAdv])
+        (hAdv stAdv ⟨hctx.cfg_eq, hctx.seed_eq, rfl, by
+          dsimp only [stAdv]
+          rw [hacc.nextCount_eq, List.take_of_length_le (by simp), ← Fin.sum_univ_def]
+          simp only [layerSummary, trueAndGatesAt, Finset.card_filter, h2m], by
+          dsimp only [stAdv]
+          rw [hacc.nextSum_eq, List.take_of_length_le (by simp), ← Fin.sum_univ_def]
+          simp only [layerSummary, h2m]⟩ rfl rfl rfl))
+    fun g0 hgLt st ⟨hctx, hmode, hOG, hph, hacc⟩ ih => by
+      let gFin : Fin (gatesW M cSpace At Dt w) := ⟨g0, hgLt⟩
+      have hlayEq : gateLayer (surfW M cSpace w) (roundsW At Dt w) g0 = C.layer gFin :=
+        gateLayer_circuitW M cSpace At Dt w gFin
+      let T_rest := (gatesW M cSpace At Dt w - (g0 + 1)) * sweepStepTime M cSpace At Dt w +
+        (4 + T_next)
+      have hstepDef :
+          sweepStepTime M cSpace At Dt w = 2 * scanTotalTime M cSpace At Dt w + 6 := rfl
+      by_cases hlay : C.layer gFin = 2 * m + 3
+      · obtain ⟨inp, hk⟩ := (circuitW_inNormalForm M cSpace At Dt w).and_of_odd ⟨m + 1, by omega⟩
+        have hgk := gateKind_circuitW M cSpace At Dt w gFin
+        change match C.kind gFin with | _ => _ at hgk
+        rw [hk] at hgk
+        dsimp only [gFin] at hgk
+        cases inp with
+        | unary c =>
+          let stScan : ScanState := { st with
+            phase := .scanGate, scan := ⟨c.val, 1, 0, 0, 0, false, 0, false⟩ }
+          exact RunsTo.scanStep (st' := stScan)
+            (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, hgLt, hlayEq,
+              hlay, hgk.1, hgk.2, stScan])
+            (scanOr_andChild_step hseed hiso hgLt hlay
+              (by
+                have := C.layer_andUnary hk
+                dsimp only [C] at this hlay
+                omega) (Or.inl rfl)
+              stScan hctx.of_eq rfl hOG hmode rfl hacc (C.eval_andUnary hk)
+              (fun hcEval => by simpa using (C.minWeight_andUnary wt hk _ hcEval).symm) ih)
+        | binary l r =>
+          have hlr := C.layer_andBinary hk
+          dsimp only [C] at hlayEq hlr hlay
+          let stScan1 : ScanState := { st with
+            phase := .scanGate, scan := ⟨l.val, 2, 0, 0, 0, false, 0, false⟩ }
+          refine RunsTo.scanStep (st' := stScan1)
+            (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, hgLt, hlayEq,
+              hlay, hgk.1, hgk.2.1, stScan1])
+            (scanOr_then_det M cSpace At Dt targetAccept w hseed hiso l (by omega) stScan1 2
+              (scanTotalTime M cSpace At Dt w + (T_rest + 1)) K_next hctx.of_eq rfl rfl
+              fun resL hFL hMWL _ dFinL => ?_)
+          set stRet1 := mkScanRet (gatesW M cSpace At Dt w) stScan1 resL dFinL
+          by_cases hlEval : C.Eval l
+          · let stScan2 : ScanState := { stRet1 with
+              phase := .scanGate, outer := { stRet1.outer with andLeftW := resL.minW },
+              scan := ⟨r.val, 3, 0, 0, 0, false, 0, false⟩ }
+            simpa [scanNextPhase, stRet1, mkScanRet, stScan1, stScan2, hctx.cfg_eq, hOG,
+              hFL.mpr hlEval, hgk.2.2] using
+              scanOr_andChild_step hseed hiso hgLt hlay (by omega) (Or.inr rfl) stScan2
+                hctx.of_eq rfl hOG hmode rfl hacc
+                ((C.eval_andBinary hk).trans (and_iff_right hlEval))
+                (fun hrEval => by simpa [stScan2, hMWL hlEval] using
+                  (C.minWeight_andBinary wt hk _ hlEval hrEval).symm) ih
+          · simpa [scanNextPhase, stRet1, mkScanRet, stScan1, hOG,
+              Bool.eq_false_iff.mpr (mt hFL.mp hlEval)] using
+              (ih { stRet1 with
+                  phase := .outerLoop, outer := { stRet1.outer with outerGate := g0 + 1 } }
+                ⟨hctx.of_eq, hmode, rfl, rfl,
+                  hacc.skip hgLt fun h => hlEval ((C.eval_andBinary hk).mp h.2).1⟩).mono (by omega)
+      · exact RunsTo.scanStep (st' := { st with
+            phase := .outerLoop, outer := { st.outer with outerGate := g0 + 1 } })
+          (by simp [scanNextPhase, hph, hctx.cfg_eq, hctx.layerM_eq, hmode, hOG, hgLt, hlayEq,
+            hlay])
+          (ih _ ⟨hctx.of_eq, hmode, rfl, rfl, hacc.skip hgLt fun h => hlay h.1⟩)
 
-/-! ### Layer loop, seed loop, and end-to-end exact count -/
+/-! ### Layer loop and end-to-end exact count -/
 
-/-- Complete layer loop for a single seed starting from AND-layer `m ≤ R + 1`. -/
-private theorem layerLoop_lift {seed : ℕ} (hseed : seed < 2 ^ seedLenW M cSpace At Dt w)
-    {T_tie K_tie : ℕ} :
-    ∀ (rem m : ℕ), m + rem = roundsW At Dt w + 1 →
-      (circuitW M cSpace At Dt w).IsMinIsolatingUpTo (weightW M cSpace At Dt w seed hseed)
-        (2 * m + 1) →
-      ∀ (st : ScanState),
-        LayerCtx M cSpace At Dt w hseed m st →
-        st.phase = .outerLoop →
-        st.outer.outerMode = 0 →
-        st.outer.outerGate = 0 →
-        (¬(circuitW M cSpace At Dt w).IsMinIsolating (weightW M cSpace At Dt w seed hseed) →
-          seed + 1 < 2 ^ seedLenW M cSpace At Dt w) →
-        (¬(circuitW M cSpace At Dt w).IsMinIsolating (weightW M cSpace At Dt w seed hseed) →
-          seed + 1 < 2 ^ seedLenW M cSpace At Dt w →
-          ∀ stSeed : ScanState,
-            stSeed.cfg = cfgW M cSpace At Dt w →
-            stSeed.phase = .initSeed →
-            stSeed.outer.seed = seed + 1 →
-            RunsTo (scanMachine M cSpace targetAccept) w T_tie stSeed [] K_tie) →
-        RunsTo (scanMachine M cSpace targetAccept) w
-          ((rem + 1) * oneLayerTime M cSpace At Dt w + T_tie) st []
-          (if (circuitW M cSpace At Dt w).IsMinIsolating (weightW M cSpace At Dt w seed hseed) then
-             if ((circuitW M cSpace At Dt w).Eval
-                 (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-                 targetAccept = true) then 1 else 0
-           else K_tie) := by
-  classical
-  let C := circuitW M cSpace At Dt w
-  let wt := weightW M cSpace At Dt w seed hseed
-  intro rem
-  induction rem with
-  -- Base case: top AND layer `m = R + 1`, a tie-free scan certifies `IsMinIsolating`.
-  | zero =>
-    intro m hmEq hiso st hctx hph hmode hOG hNotIsoLt hTieCont
-    have hmTop : m = roundsW At Dt w + 1 := by omega
-    have hisoIff : C.IsMinIsolating wt ↔ ¬HasLayerTieFrom M cSpace At Dt w hseed m 0 := by
-      refine ⟨fun hIso ⟨g, _, hlay, ht⟩ => C.not_hasOrTie_of_isMinIsolating wt hIso
-        ((circuitW_inNormalForm M cSpace At Dt w).or_of_pos_even (by omega)
-          ⟨m + 1, by omega⟩) ht,
-        fun hno g hg => C.isMinIsolatingUpTo_succ_of_not_hasOrTie wt
-          (circuitW_inNormalForm M cSpace At Dt w) hiso
-          (fun x hx ht => hno ⟨x, Nat.zero_le _, hx, ht⟩) g
-          (by
-            have hgl : C.layer g ≤ 2 * roundsW At Dt w + 4 := balancedCircuitFin_layer_le g
-            omega) hg⟩
-    have hrun := tieSweep_lift M cSpace At Dt targetAccept w hseed (by omega) hiso
-      (T_tie := T_tie) (T_next := 0) (K_tie := K_tie) (K_next := 0)
-      (gatesW M cSpace At Dt w) 0 (zero_add _) st hctx hmode hOG hph
-      (fun htie => hTieCont (mt hisoIff.mp (not_not.mpr htie)))
-      (fun _ h => by omega) (fun _ => Nat.zero_le _)
-      (fun h => hNotIsoLt (mt hisoIff.mp (not_not.mpr h)))
-    refine hrun.mono_eq (by
-      dsimp only [oneLayerTime]
-      omega) ?_
-    by_cases hisoFull : C.IsMinIsolating wt
-    · have hno : ¬HasLayerTieFrom M cSpace At Dt w hseed m 0 := hisoIff.mp hisoFull
-      dsimp only [C, wt] at hisoFull hno ⊢
-      simp only [hisoFull, hno, ↓reduceIte]
-      simp only [hmTop, ↓reduceIte]
-    · have hyes : HasLayerTieFrom M cSpace At Dt w hseed m 0 := by
-        by_contra hno
-        exact hisoFull (hisoIff.mpr hno)
-      dsimp only [C, wt] at hisoFull hyes ⊢
-      simp only [hisoFull, hyes, ↓reduceIte]
-  -- Inductive step: `m < R + 1`, either abort on a tie or build layer `m + 1` and recurse.
-  | succ rem ih =>
-    intro m hmEq hiso st hctx hph hmode hOG hNotIsoLt hTieCont
-    have hmLt : m < roundsW At Dt w + 1 := by omega
-    let K_ans := if C.IsMinIsolating wt then
-      if (C.Eval (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔ targetAccept = true)
-      then 1 else 0 else K_tie
-    by_cases htieM : HasLayerTieFrom M cSpace At Dt w hseed m 0
-    · have hnotIso : ¬C.IsMinIsolating wt := fun hIso =>
-        let ⟨g, _, hlay, ht⟩ := htieM
-        C.not_hasOrTie_of_isMinIsolating wt hIso
-          ((circuitW_inNormalForm M cSpace At Dt w).or_of_pos_even (by omega)
-            ⟨m + 1, by omega⟩) ht
-      have hrun := tieSweep_lift M cSpace At Dt targetAccept w hseed (by omega) hiso
-        (T_tie := T_tie) (T_next := 0) (K_tie := K_tie) (K_next := K_ans)
-        (gatesW M cSpace At Dt w) 0 (zero_add _) st hctx hmode hOG hph
-        (fun _ => hTieCont hnotIso)
-        (fun hno => absurd htieM hno) (fun h => by omega) (fun _ => hNotIsoLt hnotIso)
-      refine hrun.mono_eq (by
-        have : 1 * oneLayerTime M cSpace At Dt w ≤ (rem + 1 + 1) * oneLayerTime M cSpace At Dt w :=
-          Nat.mul_le_mul_right _ (by omega)
-        dsimp only [oneLayerTime] at this ⊢
-        omega) (by simp only [C, wt, htieM, hnotIso, ↓reduceIte])
-    · have hisoNext : C.IsMinIsolatingUpTo wt (2 * (m + 1) + 1) :=
-        C.isMinIsolatingUpTo_succ_of_not_hasOrTie wt (circuitW_inNormalForm M cSpace At Dt w) hiso
-          fun g hgl ht => htieM ⟨g, Nat.zero_le _, hgl, ht⟩
-      let T_nextLayer := (rem + 1) * oneLayerTime M cSpace At Dt w + T_tie
-      let T_build := gatesW M cSpace At Dt w * sweepStepTime M cSpace At Dt w + 4 + T_nextLayer
-      have hrun := tieSweep_lift M cSpace At Dt targetAccept w hseed (by omega) hiso
-        (T_tie := T_tie) (T_next := T_build) (K_tie := K_tie) (K_next := K_ans)
-        (gatesW M cSpace At Dt w) 0 (zero_add _) st hctx hmode hOG hph
-        (fun h => absurd h htieM)
-        (fun _ _ stBuild h1 h2 h3 =>
-          buildNextSweep_lift M cSpace At Dt targetAccept w hseed hiso
-            (T_next := T_nextLayer) (K_next := K_ans) (gatesW M cSpace At Dt w) 0 (zero_add _)
-            stBuild
-            ⟨h1, h3 ▸ hctx.seed_eq, h3 ▸ hctx.layerM_eq, h3 ▸ hctx.curCount_eq,
-              h3 ▸ hctx.curSum_eq⟩
-            (h3 ▸ rfl) (h3 ▸ rfl) h2 ⟨h3 ▸ rfl, h3 ▸ rfl⟩
-            fun stAdv hctxAdv ha2 ha7 ha8 =>
-              ih (m + 1) (by omega) hisoNext stAdv hctxAdv ha2 ha7 ha8 hNotIsoLt hTieCont)
-        (fun h => by omega) (fun h => absurd h htieM)
-      refine hrun.mono_eq (by
-        have hmax : max T_tie T_build = T_build :=
-          max_eq_right ((Nat.le_add_left T_tie _).trans (Nat.le_add_left _ _))
-        rw [hmax, Nat.add_mul, one_mul]
-        dsimp only [T_build, T_nextLayer, oneLayerTime]
-        omega)
-        (by
-          dsimp only [K_ans, C, wt] at htieM ⊢
-          simp only [htieM, show m ≠ roundsW At Dt w + 1 by omega, ↓reduceIte])
-
-/-- Single seed iteration starting from `.initSeed` into `layerLoop_lift`. -/
-private theorem initSeed_layerLoop {seed T_tie K_tie : ℕ}
-    (hseed : seed < 2 ^ seedLenW M cSpace At Dt w) (st : ScanState)
-    (hcfg : st.cfg = cfgW M cSpace At Dt w) (hph : st.phase = .initSeed)
-    (hsd : st.outer.seed = seed)
+/-- Complete single-seed execution from `.initSeed` across all `R + 2` AND layers. -/
+private theorem layerLoop_lift {seed T_tie K_tie : ℕ}
+    (hseed : seed < 2 ^ seedLenW M cSpace At Dt w) (st0 : ScanState)
+    (hcfg0 : st0.cfg = cfgW M cSpace At Dt w) (hph0 : st0.phase = .initSeed)
+    (hsd0 : st0.outer.seed = seed)
     (hNotIsoLt : ¬(circuitW M cSpace At Dt w).IsMinIsolating
       (weightW M cSpace At Dt w seed hseed) → seed + 1 < 2 ^ seedLenW M cSpace At Dt w)
     (hTieCont : ¬(circuitW M cSpace At Dt w).IsMinIsolating
-      (weightW M cSpace At Dt w seed hseed) →
-      seed + 1 < 2 ^ seedLenW M cSpace At Dt w →
-      ∀ stNext : ScanState,
-        stNext.cfg = cfgW M cSpace At Dt w → stNext.phase = .initSeed →
-        stNext.outer.seed = seed + 1 →
-        RunsTo (scanMachine M cSpace targetAccept) w T_tie stNext [] K_tie) :
-    RunsTo (scanMachine M cSpace targetAccept) w (oneSeedTime M cSpace At Dt w + T_tie) st []
+      (weightW M cSpace At Dt w seed hseed) → seed + 1 < 2 ^ seedLenW M cSpace At Dt w →
+      ∀ stSeed : ScanState, stSeed.cfg = cfgW M cSpace At Dt w → stSeed.phase = .initSeed →
+        stSeed.outer.seed = seed + 1 →
+        RunsTo (scanMachine M cSpace targetAccept) w T_tie stSeed [] K_tie) :
+    RunsTo (scanMachine M cSpace targetAccept) w (oneSeedTime M cSpace At Dt w + T_tie) st0 []
       (if (circuitW M cSpace At Dt w).IsMinIsolating (weightW M cSpace At Dt w seed hseed) then
          if ((circuitW M cSpace At Dt w).Eval
              (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
              targetAccept = true) then 1 else 0
        else K_tie) := by
+  classical
   let C := circuitW M cSpace At Dt w
+  let wt := weightW M cSpace At Dt w seed hseed
+  let K_ans := if C.IsMinIsolating wt then
+    if (C.Eval (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔ targetAccept = true)
+    then 1 else 0 else K_tie
   let g1 : Fin (gatesW M cSpace At Dt w) :=
     balancedGateEquivFin (surfW M cSpace w) (roundsW At Dt w) .andTrue
-  have hwt1 : evalGateWeight st.cfg st.outer.seed 1 = weightW M cSpace At Dt w seed hseed g1 := by
-    rw [hcfg, hsd, ← balancedGateEquivFin_andTrue (surfW M cSpace w) (roundsW At Dt w)]
-    exact evalGateWeight_eq_wt M cSpace At Dt w hseed g1
-  have hsum0 : C.layerSummary (weightW M cSpace At Dt w seed hseed) 0 =
-      ⟨1, weightW M cSpace At Dt w seed hseed g1⟩ :=
+  have hsum0 : C.layerSummary wt 0 = ⟨1, wt g1⟩ :=
     balancedCircuitFin_layerSummary_zero _ (wt_leaf_zero M cSpace At Dt w hseed)
-  let stOut : ScanState := { st with
-    phase := .outerLoop
-    outer := { st.outer with
-      layerM := 0, curCount := 1, curSum := weightW M cSpace At Dt w seed hseed g1,
-      outerMode := 0, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } }
-  exact scan_det_le M cSpace targetAccept w (hph ▸ rfl) (st' := stOut)
-    (by simp [CountingStackMachine.stepState, scanMachine, scanNextPhase, hph, hwt1, stOut])
-    rfl
-    (layerLoop_lift M cSpace At Dt targetAccept w hseed (T_tie := T_tie) (K_tie := K_tie)
-      (roundsW At Dt w + 1) 0 (zero_add _)
-      (C.isMinIsolatingUpTo_one (weightW M cSpace At Dt w seed hseed)
-        (circuitW_inNormalForm M cSpace At Dt w))
-      stOut ⟨hcfg, hsd, rfl, congrArg LayerSummary.count hsum0.symm,
-        congrArg LayerSummary.sum hsum0.symm⟩
-      rfl rfl rfl hNotIsoLt hTieCont)
-    (by
-      have hR2 : roundsW At Dt w + 1 + 1 = roundsW At Dt w + 2 := by omega
-      rw [hR2]
-      dsimp only [oneSeedTime]
+  let P (m : ℕ) (st : ScanState) : Prop :=
+    C.IsMinIsolatingUpTo wt (2 * m + 1) ∧ LayerCtx M cSpace At Dt w hseed m st ∧
+    st.phase = .outerLoop ∧ st.outer.outerMode = 0 ∧ st.outer.outerGate = 0
+  refine RunsTo.scanStep (st' := { st0 with
+      phase := .outerLoop
+      outer := { st0.outer with
+        layerM := 0, curCount := 1, curSum := evalGateWeight st0.cfg st0.outer.seed 1,
+        outerMode := 0, outerGate := 0, nextCount := 0, nextSum := 0, andLeftW := 0 } })
+    (by simp [scanNextPhase, hph0])
+    (RunsTo.countdown (state := id) (P := P) (K := fun _ _ => K_ans)
+      (N := roundsW At Dt w + 1) (stepT := oneLayerTime M cSpace At Dt w)
+      (baseT := oneLayerTime M cSpace At Dt w + T_tie)
+      ⟨C.isMinIsolatingUpTo_one wt (circuitW_inNormalForm M cSpace At Dt w),
+        ⟨hcfg0, hsd0, rfl, congrArg LayerSummary.count hsum0.symm, by
+          simpa [g1, hcfg0, hsd0,
+            ← balancedGateEquivFin_andTrue (surfW M cSpace w) (roundsW At Dt w),
+            evalGateWeight_eq_wt M cSpace At Dt w hseed g1] using
+            congrArg LayerSummary.sum hsum0.symm⟩,
+        rfl, rfl, rfl⟩
+      (fun st ⟨hiso, hctx, hph, hmode, hOG⟩ => by
+        have hisoIff : C.IsMinIsolating wt ↔ ¬HasLayerTieFrom hseed (roundsW At Dt w + 1) 0 :=
+          ⟨fun hIso htie => not_isMinIsolating_of_hasLayerTieFrom htie hIso,
+            fun hno g hg => C.isMinIsolatingUpTo_succ_of_not_hasOrTie wt
+              (circuitW_inNormalForm M cSpace At Dt w) hiso
+              (fun x hx ht => hno ⟨x, Nat.zero_le _, hx, ht⟩) g
+              ((balancedCircuitFin_layer_le g).trans (by omega)) hg⟩
+        refine (tieSweep_lift hseed le_rfl hiso (T_tie := T_tie) (T_next := 0) (K_tie := K_tie)
+          (K_next := 0) st hctx hmode hOG hph
+          (fun h => hTieCont (mt hisoIff.mp (not_not.mpr h))) (fun _ h => by omega)
+          (fun h => hNotIsoLt (mt hisoIff.mp (not_not.mpr h)))).mono_eq
+          (by dsimp only [oneLayerTime]
+              omega) ?_
+        dsimp only [K_ans, C, wt] at hisoIff ⊢
+        simp only [hisoIff, ↓reduceIte]
+        split_ifs <;> simp_all)
+      fun m hmLt st ⟨hiso, hctx, hph, hmode, hOG⟩ ih => by
+        refine (tieSweep_lift hseed hmLt.le hiso (T_tie := T_tie)
+          (T_next := gatesW M cSpace At Dt w * sweepStepTime M cSpace At Dt w +
+            (4 + ((roundsW At Dt w + 1 - (m + 1)) * oneLayerTime M cSpace At Dt w +
+              (oneLayerTime M cSpace At Dt w + T_tie))))
+          (K_tie := K_tie) (K_next := K_ans) st hctx hmode hOG hph
+          (fun h => hTieCont (not_isMinIsolating_of_hasLayerTieFrom h))
+          (fun hno _ stBuild h1 h2 h3 h4 h5 h6 =>
+            buildNextSweep_lift hseed hiso stBuild h1 h2 h3 h4 h5 h6 fun stAdv ha1 ha2 ha3 ha4 =>
+              ih stAdv ⟨C.isMinIsolatingUpTo_succ_of_not_hasOrTie wt
+                (circuitW_inNormalForm M cSpace At Dt w) hiso
+                fun g hgl ht => hno ⟨g, Nat.zero_le _, hgl, ht⟩, ha1, ha2, ha3, ha4⟩)
+          (fun h => hNotIsoLt (not_isMinIsolating_of_hasLayerTieFrom h))).mono_eq
+          (by dsimp only [oneLayerTime]
+              omega) (by
+            by_cases htieM : HasLayerTieFrom hseed m 0
+            · dsimp only [K_ans, C, wt]
+              simp only [htieM, not_isMinIsolating_of_hasLayerTieFrom htieM, ↓reduceIte]
+            · simp only [htieM, hmLt.ne, ↓reduceIte, K_ans]))
+    (hle := by
+      simp only [oneSeedTime, Nat.succ_mul]
       omega)
 
-/-- Seed loop starting from `.initSeed` at `seed ≤ sStar < 2 ^ seedLenW`, where `sStar` is
-min-isolating. -/
-private theorem seedLoop_lift {sStar : ℕ} (hsStarLt : sStar < 2 ^ seedLenW M cSpace At Dt w)
-    (hsStarIso : (circuitW M cSpace At Dt w).IsMinIsolating
-      (weightW M cSpace At Dt w sStar hsStarLt)) :
-    ∀ (d seed : ℕ), seed + d = sStar →
-      ∀ (st : ScanState),
-        st.cfg = cfgW M cSpace At Dt w →
-        st.phase = .initSeed →
-        st.outer.seed = seed →
-        RunsTo (scanMachine M cSpace targetAccept) w ((d + 1) * oneSeedTime M cSpace At Dt w) st []
-          (if ((circuitW M cSpace At Dt w).Eval
-              (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-              targetAccept = true) then 1 else 0) := by
-  intro d
-  induction d with
-  | zero =>
-    intro seed hsdEq st hcfg hph hsd
-    have hEq : seed = sStar := by omega
-    subst hEq
-    exact (initSeed_layerLoop M cSpace At Dt targetAccept w hsStarLt st hcfg hph hsd
-      (T_tie := 0) (K_tie := 0) (fun h => absurd hsStarIso h) (fun h => absurd hsStarIso h)).mono_eq
-      (by simp) (by simp only [hsStarIso, ↓reduceIte])
-  | succ d ih =>
-    intro seed hsdEq st hcfg hph hsd
-    have hseedLt : seed < 2 ^ seedLenW M cSpace At Dt w := by omega
-    exact (initSeed_layerLoop M cSpace At Dt targetAccept w hseedLt st hcfg hph hsd
-      (T_tie := (d + 1) * oneSeedTime M cSpace At Dt w)
-      (K_tie := if ((circuitW M cSpace At Dt w).Eval
-        (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔
-        targetAccept = true) then 1 else 0)
-      (fun _ => by omega)
-      (fun _ _ stNext hn1 hn2 hn3 => ih (seed + 1) (by omega) stNext hn1 hn2 hn3)).mono_eq
-      (by rw [Nat.add_mul (d + 1) 1, one_mul, Nat.add_comm])
-      (by split_ifs <;> rfl)
+end PrivateOuter
 
 /-- End-to-end halting and exact accepting-branch count on any input `w` for which `M` runs in
 space `sN cSpace w` and time `At * (w.length + 1) ^ Dt`. -/
@@ -805,18 +545,35 @@ theorem scanMachine_haltsIn_and_countAccept
     (circuitW M cSpace At Dt w).exists_generatedGateWeight_isMinIsolating
       (circuitW_inNormalForm M cSpace At Dt w)
   let sFin := BitString.equivFin (seedLenW M cSpace At Dt w) seedFn
-  have hiso : (circuitW M cSpace At Dt w).IsMinIsolating
+  have hsStarIso : (circuitW M cSpace At Dt w).IsMinIsolating
       (weightW M cSpace At Dt w sFin.val sFin.isLt) := by
-    have hη : (⟨sFin.val, sFin.isLt⟩ : Fin (2 ^ seedLenW M cSpace At Dt w)) = sFin := rfl
-    simpa only [weightW, hη, sFin, Equiv.symm_apply_apply] using hisoFn
-  exact (seedLoop_lift M cSpace At Dt targetAccept w sFin.isLt hiso sFin.val 0 (zero_add _)
-    (initScanState M cSpace At Dt w) rfl rfl rfl).mono_eq
+    simpa only [weightW, Fin.eta, sFin, Equiv.symm_apply_apply] using hisoFn
+  let K_fin := if ((circuitW M cSpace At Dt w).Eval
+      (balancedOutputGate (surfW M cSpace w) (roundsW At Dt w)) ↔ targetAccept = true)
+    then 1 else 0
+  let P (seed : ℕ) (st : ScanState) : Prop :=
+    st.cfg = cfgW M cSpace At Dt w ∧ st.phase = .initSeed ∧ st.outer.seed = seed
+  exact (RunsTo.countdown (state := id) (P := P) (K := fun _ _ => K_fin)
+    (N := sFin.val) (stepT := oneSeedTime M cSpace At Dt w)
+    (baseT := oneSeedTime M cSpace At Dt w) (x := initScanState M cSpace At Dt w)
+    ⟨rfl, rfl, rfl⟩
+    (fun st ⟨hcfg, hph, hsd⟩ =>
+      (layerLoop_lift (targetAccept := targetAccept) sFin.isLt st hcfg hph hsd (T_tie := 0)
+        (K_tie := 0) (fun h => absurd hsStarIso h) (fun h => absurd hsStarIso h)).mono_eq
+        (by omega) (by simp only [hsStarIso, ↓reduceIte, K_fin]))
+    fun seed hlt st ⟨hcfg, hph, hsd⟩ ih =>
+      (layerLoop_lift (targetAccept := targetAccept) (hlt.trans sFin.isLt) st hcfg hph hsd
+        (K_tie := K_fin) (fun _ => by omega)
+        (fun _ _ stNext h1 h2 h3 => ih stNext ⟨h1, h2, h3⟩)).mono_eq
+        (by omega)
+        (by
+          dsimp only [K_fin]
+          split_ifs <;> rfl)).mono_eq
     (by
-      have h1 : sFin.val + 1 ≤ 2 ^ seedLenW M cSpace At Dt w := sFin.isLt
-      have h2 := Nat.mul_le_mul_right (oneSeedTime M cSpace At Dt w) h1
-      dsimp only [totalAbsTime]
+      have := Nat.mul_le_mul_right (oneSeedTime M cSpace At Dt w) sFin.isLt
+      simp only [totalAbsTime, Nat.succ_mul] at this ⊢
       omega)
-    (by simp only [auxPDA_balancedCircuitFin_iff M w hs ht])
+    (by simp only [K_fin, auxPDA_balancedCircuitFin_iff M w hs ht])
 
 end OuterLoopProofs
 
