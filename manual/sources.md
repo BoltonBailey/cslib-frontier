@@ -8435,6 +8435,18 @@ MIT Press, 1983.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [SzemerediTrotter.lean](../CslibFrontier/Foundations/Combinatorics/Incidence/SzemerediTrotter.lean) for the crossing number inequality.
 
+<a id="leitmeir2026"></a>
+## leitmeir2026
+
+Ludwig Leitmeir.
+*Functional NP Query Compression Is Equivalent to P = NP*.
+Zenodo preprint, version 2, 21 December 2026 (version 1, 26 November 2026), https://doi.org/10.5281/zenodo.25503603 (bibliography key `Leitmeir2026`).
+Creative Commons Attribution 4.0 International.
+The preprint has not been peer reviewed, and by its own account generative AI systems assisted substantially with the argument, the Lean 4 formalization and the manuscript.
+Checked firsthand on 2026-12-23 UTC against `functional-np-query-compression.pdf` of version 2 (6 pp., 90575 bytes, MD5 `3d5a9be22f4c388322746baff78a06c7` as on the record page, SHA-256 `53fa5fbe5ef1ef6942ac94b7af318a84a29c5dbe16d811992fa7563c5567e422`): Section 1 Theorem 1 (if `FP^{NP||} ⊆ FP^{NP[O(log n)]}` then P = NP, and the two classes are equal exactly when P = NP) and its proof in Section 3, Section 2 Lemma 2 (a polynomial-time list of candidate affine hulls of the satisfying assignments gives a deterministic witness search; the first claim chooses a mask nonconstant on every candidate of dimension above `D` by the method of conditional expectations), Section 3 Lemma 3 (the span matrix of the lifted satisfying assignments, in reduced row echelon form, is in `FP^{NP||}`), and Section 4 Corollary 4.
+Corollary 5 and the related-work and register-machine paragraphs were read and are not formalized.
+Cited in [PivotRelations.lean](../CslibFrontier/Foundations/Data/BitString/PivotRelations.lean), [Tuples.lean](../CslibFrontier/Foundations/Data/BitString/PivotRelations/Tuples.lean), [Queries.lean](../CslibFrontier/Foundations/Data/BitString/PivotRelations/Queries.lean) and [MaskSelection.lean](../CslibFrontier/Foundations/Data/BitString/PivotRelations/MaskSelection.lean), which formalize the pivot relations of a set of points (the columns of the reduced row echelon form of the span of the lifted points, read column by column), their computation from existential statements about tuples of points (Lemma 3), and the deterministic choice of a mask (Lemma 2).
+
 <a id="lemke1965"></a>
 ## lemke1965
 
