@@ -208,6 +208,15 @@ theorem OShuffle.mono {m n : ℕ} (hmn : m ≤ n) {u v : List α} (h : OShuffle 
   | base => exact h
   | succ n _ ih => exact ih.succ
 
+/-- Two-sided context preserves the `oₙ`-insertion relation: if `v = u₀ v₁ u₁ ⋯ vₙ uₙ` for
+`u = u₀ u₁ ⋯ uₙ`, then `a v b` arises in the same way from `a u b`. -/
+theorem OShuffle.append_append {n : ℕ} {u v : List α} (h : OShuffle n u v) (a b : List α) :
+    OShuffle n (a ++ u ++ b) (a ++ v ++ b) := by
+  obtain ⟨u₀, ps, rfl, rfl, rfl⟩ := h
+  rcases List.eq_nil_or_concat ps with rfl | ⟨qs, p, rfl⟩
+  · exact ⟨a ++ u₀ ++ b, [], rfl, by simp, by simp⟩
+  · exact ⟨a ++ u₀, qs ++ [(p.1, p.2 ++ b)], by simp, by simp, by simp⟩
+
 /-! ### Comparing the four relations -/
 
 /-- Regrouping `u₁ v₁ u₂ v₂ ⋯ uₙ vₙ` as `u₁ (v₁ u₂) (v₂ u₃) ⋯ (vₙ ε)`. -/

@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.SyntacticMonoid
 import CslibFrontier.Computability.Languages.Code.ImplicationalConditions
+import CslibFrontier.Computability.Languages.Code.SyntacticClass
 
 /-!
 # Collected results: syntactic monoids of codes
@@ -67,7 +68,8 @@ register_result "syntactic-monoids-of-infix-code-classes" where
     the alphabet ranges over finite types and `|X| > 1` is dropped. The general Proposition 8.2 \
     (I_pn, I_sn, I_in, I_on and the other predicates printed on p. 571) is in \
     `invariant-implicational-conditions-of-code-classes`. \
-    Proposition 8.1(2) (decidability) and Theorem 8.2 are not formalized."
+    Proposition 8.1(2) (decidability) is not formalized; Theorem 8.2 is in \
+    `syntactic-classes-of-codes`."
 
 register_result "invariant-implicational-conditions-of-code-classes" where
   title := "Invariance of the implicational conditions of shuffle, p-/s-infix, solid and \
@@ -136,9 +138,9 @@ register_result "invariant-implicational-conditions-of-code-classes" where
     `1 ∈ Λ → Λ ⊆ {1}` (false for `{[], [a]}` in the free monoid); each of the four shuffle `_iff` \
     theorems covers \
     n = 0 as well. Example 8.2 and Corollary 8.1 are in \
-    `syntactic-monoids-of-finite-outfix-infix-codes`. Not formalized: Theorem 8.2, the \
-    conditions I_ac, I_d and I_inter_n of Table 8.1 (not claimed invariant), and Theorem \
-    8.1 instantiated for the shuffle classes."
+    `syntactic-monoids-of-finite-outfix-infix-codes`; Theorem 8.2 is in \
+    `syntactic-classes-of-codes`. Not formalized: the conditions I_ac, I_d and I_inter_n of \
+    Table 8.1 (not claimed invariant), and Theorem 8.1 instantiated for the shuffle classes."
 
 register_result "syntactic-monoids-of-finite-outfix-infix-codes" where
   title := "Syntactic monoids of finite codes in invariant classes of infix outfix codes"
@@ -185,3 +187,45 @@ register_result "syntactic-monoids-of-finite-outfix-infix-codes" where
     over `{a}` and of `b*ab*` over `{a, b}` are isomorphic, `{a}` is an infix code, `b*ab*` is \
     not, and the syntactic morphism of `b*ab*` erases `b`; the description of the common \
     monoid as `{1, c, 0}` with `c² = 0` is not formalized."
+
+register_result "syntactic-classes-of-codes" where
+  title := "Syntactic classes of outfix-type codes and hypercodes stay in the class"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Theorem 8.2 (1)–(3)",
+      locator := "Section 8, p. 574 (definitions pp. 552–553 and 567–568)" }
+  ]
+  theorems := [
+    Cslib.Language.isAntichain_oShuffle_preimage_homSyntacticMonoid,
+    Cslib.Language.isAntichain_oShuffle_preimage_homSyntacticMonoid_of_succ,
+    Cslib.Language.isHypercode_preimage_homSyntacticMonoid
+  ]
+  corollaries := [
+    Cslib.Language.isZeroElem_homSyntacticMonoid_of_forall_not_mem,
+    Cslib.Language.exists_append_append_mem_of_forall_ne_zero,
+    Cslib.Language.nil_notMem_preimage_homSyntacticMonoid,
+    Cslib.Language.OShuffle.append_append,
+    Cslib.Language.preimage_homSyntacticMonoid_zero_counterexample
+  ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21040 at commit \
+    200cc04770 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516, 522, 552–553, 567–568, 570 and 574 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it accepted the dropped `L ⊆ X⁺`, finite-alphabet and `|X| > 1` \
+    premises, the index n = 0 and the reading of `m ≠ 0`, and suggested the definition \
+    locator pp. 552–553 adopted here: \
+    https://github.com/cslib-community/cslib-frontier/pull/21040#issuecomment-7972312645; \
+    agent review, not human review."
+  scope := "Proves Theorem 8.2: for a language `L` and an element `m` of its syntactic monoid \
+    that is neither the identity nor a zero, the syntactic class `σ_L⁻¹(m)` (the preimage of \
+    `{m}` under `L.homSyntacticMonoid ∘ ofList`) contains no empty word and (1) is an \
+    on-code if `L` is, (2) is an on-code if `L` is a p(n+1)- or an s(n+1)-code, and (3) is a \
+    hypercode if `L` is. The source gives no proof (it cites refs. [47], [50], [132], [101], \
+    none consulted); the proof here is original: a non-zero class has a context in `L`, and \
+    the insertion relations are preserved by two-sided context. Deviations, all weakening \
+    hypotheses: `L ⊆ X⁺`, the finite alphabet and `|X| > 1` (p. 522) are dropped, `m ≠ 1` is \
+    used only to exclude the empty word, and `m ≠ 0` reads `m` is not a zero (vacuous when \
+    the syntactic monoid has none); the index n = 0 is admitted (p. 516 starts ℕ at 1), where \
+    the on-condition is trivial. A counterexample shows `m ≠ 0` cannot be dropped: for the \
+    hypercode `{a}` the zero class contains `b` and `ab`."
