@@ -41,9 +41,10 @@ Word-RAM realization layer ([BenderFarachColtonKuszmaulKuszmaul2024], Sections 4
   `FastEpochInvGen` preservation bridge for committing a completed shadow B+-tree slice.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.shadow_tiers_preserve`,
   `shadow_owned_mem_bounds`, `shadow_owned_mem_tryBound`, `extractFastMeta_congr_bt`,
-  `shadow_frame_preserves`, `shadow_cur_old_preserves`, `shadow_bt_complete_preserves`,
-  `writeBktLane_step`: cross-region frame, metadata-congruence, and bucket-lane step bridges
-  shared with deamortized shadow compaction and candidate salt-search transitions.
+  `shadow_trie_congr`, `shadow_frame_preserves`, `shadow_cur_old_preserves`,
+  `shadow_bt_complete_preserves`, `writeBktLane_step`: cross-region frame, metadata-congruence,
+  and bucket-lane step bridges shared with deamortized shadow compaction and candidate
+  salt-search transitions.
 
 ## Implementation notes
 
@@ -374,7 +375,9 @@ private theorem shadow_bp_congr {fl : FastEpochLayout} {w : ℕ} {bp : BlockPool
       tailOwnerBkt := fun t h => hto_rd (hrep.tailOwnerBkt t h) (hto h).1,
       tailOwnerRing := fun t h => hto_rd (hrep.tailOwnerRing t h) (hto h).2 }
 
-private theorem shadow_trie_congr {fl : FastEpochLayout} {w : ℕ}
+/-- Shared cross-region bridge preserving both `BufTrie` memory representations across any
+modification `Memory.Modifies S s t` bounded by `TrySaltMemBound fl`. -/
+theorem shadow_trie_congr {fl : FastEpochLayout} {w : ℕ}
     {S : Set ℕ} {s t : Memory.State} (hv : fl.Valid w s.frontier)
     (hS : ∀ a ∈ S, TrySaltMemBound fl a) (hmod : Memory.Modifies S s t) :
     ∀ (r : ℕ) (tr : BufTrie), (fl.trieL.toBufRt r).MemRep tr s.mem →

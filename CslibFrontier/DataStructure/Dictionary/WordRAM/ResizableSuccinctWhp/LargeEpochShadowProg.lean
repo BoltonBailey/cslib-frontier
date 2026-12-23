@@ -24,9 +24,8 @@ specs preserving `FastEpochInvGen` on **100%** of hash seeds and parameter-free
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastShadowStepPre`,
-  `FastShadowPost`: parameter-free safety precondition and batch preservation postcondition
-  for per-bucket shadow compaction.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastShadowPost`: batch preservation
+  postcondition for per-bucket shadow compaction.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastShadowStepCost`,
   `fastShadowSteps8Prog`: worst-case `memoryCost` bound (`cost ≤ fastShadowStepCost c` per step,
   so native Word-RAM instructions are `O(memoryCost + 1)`) and `8`-step batched deamortized
@@ -630,16 +629,6 @@ private def fastShadowStepProg : ℕ × ℕ → Memory.Prog Unit
     else
       pure ()
 
-/-- Parameter-free Word-RAM safety precondition for `fastShadowSteps8Prog`: a valid
-`FastEpochLayout` at `pBase` satisfying `FastEpochInvGen`. -/
-@[expose] def FastShadowStepPre (w : ℕ) : ℕ × ℕ → Memory.State → Prop
-  | (pBase, _), s =>
-    ∃ (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
-      (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
-      (s_abs : Fin fl.U → Option (Fin fl.V)),
-      fl.pBase = pBase ∧ fl.Valid w s.frontier ∧
-      FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s.mem s_abs
-
 /-- Postcondition preserved across `fastShadowSteps8Prog`, recording `FastEpochInvGen`, unchanged
 frontier, preserved lower-`6` bucket slots (`BktSlotsPres fl 6`), `ShadowScalarsPres`, and active
 shadow slack (`k'`). -/
@@ -912,11 +901,10 @@ private theorem fastShadowStepProg_framedTriple {slackCur : ℕ} {fl : FastEpoch
       omega
     · exact fun _ _ h => h
 
-private theorem fastShadowStepProg_pre {w : ℕ} {x : ℕ × ℕ} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (h : FastShadowStepPre w x s) :
-    Memory.WellFormed w ((Memory.spec 0).clientState s (fastShadowStepProg x)) ∧
-    FastShadowStepPre w x ((Memory.spec 0).clientState s (fastShadowStepProg x)) := by
-  rcases x with ⟨pBase, b⟩
+private theorem fastShadowStepProg_pre {w pBase b : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : FastEpochInvPre w pBase s) :
+    Memory.WellFormed w ((Memory.spec 0).clientState s (fastShadowStepProg (pBase, b))) ∧
+    FastEpochInvPre w pBase ((Memory.spec 0).clientState s (fastShadowStepProg (pBase, b))) := by
   obtain ⟨slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩ := h
   by_cases hb : b < numBucketsWhp fl.N
   · obtain ⟨_, _, _, _, _, htiers⟩ := hinv.tiers
@@ -934,7 +922,7 @@ private theorem fastShadowStepProg_pre {w : ℕ} {x : ℕ × ℕ} {s : Memory.St
 private theorem realizesBounded_fastShadowStep :
     RealizesBounded .exact fastShadowStepProg
       (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := Unit))
-      FastShadowStepPre (fun _ _ => 0) := by
+      (fun w (pBase, _) s => FastEpochInvPre w pBase s) (fun _ _ => 0) := by
   have hrl := realizesBounded_fastReadBktLane
   have hbc := realizesBounded_fastReadBktCnt
   have hra := realizesBounded_fastBpReadAt
@@ -1058,7 +1046,7 @@ theorem fastShadowSteps8Prog_eq_of_shadowZero {fl : FastEpochLayout} {w b : ℕ}
 theorem realizesBounded_fastShadowSteps8 :
     RealizesBounded .exact fastShadowSteps8Prog
       (WordEncoding.encode (α := ℕ × ℕ)) (WordEncoding.encode (α := Unit))
-      FastShadowStepPre (fun _ _ => 0) := by
+      (fun w (pBase, _) s => FastEpochInvPre w pBase s) (fun _ _ => 0) := by
   have hs := realizesBounded_fastShadowStep
   realize
   all_goals
@@ -1067,15 +1055,14 @@ theorem realizesBounded_fastShadowSteps8 :
     first
     | exact lt_of_lt_of_le (by decide : 8 < 2 ^ 11)
         (Nat.pow_le_pow_right (by decide) hv.w_ge_eleven)
-    | exact iterationSafe_of_stepInv (fun (y, _) => fastShadowStepProg y)
-        (fun w (y, _) s => FastShadowStepPre w y s) w (fl.pBase, b)
-        (fun _ _ t => Memory.WellFormed w t ∧ FastShadowStepPre w (fl.pBase, b) t)
+    | exact iterationSafe_of_stepInv (fun (y, _) => fastShadowStepProg y) _ w (fl.pBase, b)
+        (fun _ _ t => Memory.WellFormed w t ∧ FastEpochInvPre w fl.pBase t)
         (fun _ _ t ⟨hwf', hp'⟩ => ⟨hp', fastShadowStepProg_pre hwf' hp'⟩)
         ⟨hmem, slackCur, fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩
 
 private example :
     ∃ (w : ℕ) (fl : FastEpochLayout) (s₀ : Memory.State),
-      FastShadowStepPre w (fl.pBase, 0) s₀ ∧
+      FastEpochInvPre w fl.pBase s₀ ∧
       (Memory.spec 0).clientState s₀ (fastShadowSteps8Prog (fl.pBase, 0)) = s₀ := by
   obtain ⟨w, fl, θ_bkt, θ_fp, s₀, -, hv, -, -, hinv, -, -, hm⟩ := FastEpochInv.exists_zero_witness
   have hb0 : 0 < numBucketsWhp fl.N := Nat.two_pow_pos _

@@ -32,7 +32,7 @@ probe `fastProbeProg` and `fastQueryProg` follow in `LargeEpochProbeProg`.
   `fastKeyAt`: per-bucket B+-tree role rotation and Feistel key reconstruction helpers.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastBucketMetaBounds`,
   `FastBufTrieTierInv`, `FastBTreeSliceInv`, `FastShadowCompInv`, `FastTrySaltInv`,
-  `FastEpochTiers`, `FastEpochTiersInv`, `FastEpochInvGen`, `FastEpochInv`,
+  `FastEpochTiers`, `FastEpochTiersInv`, `FastEpochInvGen`, `FastEpochInv`, `FastEpochInvPre`,
   `FastEpochQueryPre`, `FastCheckTrieArgs`, `FastCheckTrieResult`, `FastCheckTriePre`,
   `FastCheckBTreeArgs`, `FastCheckBTreeResult`:
   structured 3-tier invariant, word-encoded checker argument/result records (`WordEncoding`),
@@ -416,6 +416,15 @@ abbrev FastEpochInv (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
     (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N) (mem : ℕ → ℕ)
     (s_abs : Fin fl.U → Option (Fin fl.V)) : Prop :=
   FastEpochInvGen 0 fl bp slack θ_bkt θ_fp mem s_abs
+
+/-- Parameter-free Word-RAM safety precondition: a valid `FastEpochLayout` at `pBase`
+satisfying `FastEpochInvGen`. -/
+@[expose] def FastEpochInvPre (w pBase : ℕ) (s : Memory.State) : Prop :=
+  ∃ (slackCur : ℕ) (fl : FastEpochLayout) (bp : BlockPoolState) (slack : ℕ)
+    (θ_bkt : BktSeed fl.c fl.U fl.N) (θ_fp : FpSeed fl.c fl.U fl.N)
+    (s_abs : Fin fl.U → Option (Fin fl.V)),
+    fl.pBase = pBase ∧ fl.Valid w s.frontier ∧
+    FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s.mem s_abs
 
 /-- Project `FastLayoutReady` from `fl.Valid` and `FastEpochInvGen`. -/
 theorem FastEpochInvGen.ready {slackCur : ℕ} {fl : FastEpochLayout} {bp : BlockPoolState}
