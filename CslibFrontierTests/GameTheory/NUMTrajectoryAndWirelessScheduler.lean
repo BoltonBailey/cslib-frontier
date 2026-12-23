@@ -7,17 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence
 import CslibFrontier.GameTheory.ResourceAllocation.WirelessScheduler
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests for NUM trajectory existence and wireless Max-Weight / approximate scheduling
@@ -28,10 +20,12 @@ Exercises `CslibFrontier.GameTheory.ResourceAllocation.NUMTrajectoryExistence` a
 1. **Unconditional wireline fixed-bid & myopic trajectory existence, uniqueness, and convergence**
    on a non-diagonal 2-link, 2-route network (`route 0 = {0, 1}`, `route 1 = {1}`, `c = ![2, 4]`),
    including a myopic start `p₀ = ![4, 3]` on the `x₀ = 0` boundary (`q₀(0) > U'₀(0)`).
-2. **Unconditional wireless Max-Weight trajectory existence (with single-schedule Euler limit),
+2. **Unconditional wireless Max-Weight trajectory existence, myopic rate-control retention,
    uniqueness, convergence, and Cesàro schedule-fraction optimality** on an interfering 2-link
    wireless network (`M₀ = {0}`, `M₁ = {1}`, `c = ![2, 4]`, equilibrium `f* = ![1 / 2, 1 / 2]`,
-   `x* = ![1, 2]`, `p* = ![2, 1]`).
+   `x* = ![1, 2]`, `p* = ![2, 1]`), plus a negative witness showing an open-loop non-myopic
+   trajectory satisfies `IsWirelessDualTrajectory` and converges yet violates myopic rate control
+   at `t = 7 / 2`.
 3. **Discrete-time single-schedule wireless dual control (`wirelessDualIter`)**: drift-plus-penalty
    welfare bound, empirical capacity-violation bound, and Lyapunov bound.
 4. **Concrete computable `1 / 2`-approximate greedy matching scheduler (`greedySchedule`)** on a
@@ -228,15 +222,26 @@ private theorem wirelessLogNet_scheduledCapacity (f : Fin 2 → ℝ) (l : Fin 2)
     ext s; simp [wirelessLogNet, eq_comm]
   rw [WirelessNetworkModel.scheduledCapacity, hflt, Finset.sum_singleton]
 
-/-- Unconditional wireless Max-Weight trajectory existence (with single-schedule Euler limit),
-global convergence, and discrete-time single-schedule drift-plus-penalty & Lyapunov bounds on
-`wirelessLogNet`. -/
+/-- Unconditional wireless Max-Weight trajectory existence, schedule optimality, myopic rate
+control, global convergence, and discrete-time single-schedule drift-plus-penalty & Lyapunov
+bounds on `wirelessLogNet`. -/
 example :
     let xStar : Fin 2 → ℝ := ![1, 2]
     let fStar : Fin 2 → ℝ := ![1 / 2, 1 / 2]
     let pStar : Fin 2 → ℝ := ![2, 1]
     wirelessLogNet.IsWirelessKKT xStar fStar pStar ∧
     (∃ x f p, p 0 = ![5, 2] ∧ wirelessLogNet.IsWirelessDualTrajectory x f p ∧
+      (∀ t ∈ Ici (0 : ℝ), IsScheduleDist (f t)) ∧
+      (∀ t ∈ Ici (0 : ℝ), ∀ f', IsScheduleDist f' →
+        ∑ l, p t l * wirelessLogNet.scheduledCapacity f' l ≤
+          ∑ l, p t l * wirelessLogNet.scheduledCapacity (f t) l) ∧
+      (∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r) ∧
+      (∀ t ∈ Ici (0 : ℝ), ∀ r,
+        derivWithin (wirelessLogNet.utility r) (Ici 0) (x t r) ≤
+          wirelessLogNet.routePrice (p t) r) ∧
+      (∀ t ∈ Ici (0 : ℝ), ∀ r,
+        0 < x t r → derivWithin (wirelessLogNet.utility r) (Ici 0) (x t r) =
+          wirelessLogNet.routePrice (p t) r) ∧
       Tendsto x atTop (𝓝 xStar) ∧ Tendsto p atTop (𝓝 pStar)) ∧
     (let rate : (Fin 2 → ℝ) → Fin 2 → ℝ := fun p r =>
        clampedMyopicRate (wirelessLogNet.utility r) 5 (wirelessLogNet.routePrice p r)
@@ -252,71 +257,155 @@ example :
          ((∑ _r : Fin 2, (5 : ℝ)) + ∑ l : Fin 2, wirelessLogNet.capacity l) ^ 2) / 2)) := by
   intro xStar fStar pStar
   have hcap : ∀ l : Fin 2, 0 ≤ wirelessLogNet.capacity l := fun l => by
-    rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [wirelessLogNet]
+    fin_cases l <;> norm_num [wirelessLogNet]
   have hU0 := scaledLog_admissible_and_strictConcave (a := 4) (by norm_num)
   have hU1 := scaledLog_admissible_and_strictConcave (a := 3) (by norm_num)
   have hU : ∀ r : Fin 2, IsAdmissibleUtility (wirelessLogNet.utility r) := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [wirelessLogNet, hU0.1, hU1.1]
+    fin_cases r <;> simp [wirelessLogNet, hU0.1, hU1.1]
   have hstrict : ∀ r : Fin 2, StrictConcaveOn ℝ (Ici 0) (wirelessLogNet.utility r) := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [wirelessLogNet, hU0.2, hU1.2]
+    fin_cases r <;> simp [wirelessLogNet, hU0.2, hU1.2]
   have hderiv_star : ∀ r : Fin 2, derivWithin (wirelessLogNet.utility r) (Ici 0) (xStar r) =
       wirelessLogNet.routePrice pStar r := fun r => by
     rw [wirelessLogNet_routePrice]
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
+    fin_cases r
     · change derivWithin (scaledLog 4) (Ici 0) 1 = 2
-      rw [derivWithin_scaledLog (by norm_num)]; norm_num
+      rw [derivWithin_scaledLog (by norm_num)]
+      norm_num
     · change derivWithin (scaledLog 3) (Ici 0) 2 = 1
-      rw [derivWithin_scaledLog (by norm_num)]; norm_num
+      rw [derivWithin_scaledLog (by norm_num)]
+      norm_num
   have hkkt : wirelessLogNet.IsWirelessKKT xStar fStar pStar := by
-    refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
-        ⟨fun s => by rcases Fin.exists_fin_two.mp ⟨s, rfl⟩ with rfl | rfl <;>
-            simp only [fStar, Matrix.cons_val_zero, Matrix.cons_val_one] <;> norm_num,
-          by simp only [Fin.sum_univ_two, fStar, Matrix.cons_val_zero, Matrix.cons_val_one]
-             norm_num⟩, fun l => ?_⟩,
-      fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> simp [pStar],
+    refine ⟨⟨fun r => by fin_cases r <;> norm_num [xStar],
+        ⟨fun s => by fin_cases s <;> norm_num [fStar],
+          by
+            simp only [Fin.sum_univ_two, fStar]
+            norm_num⟩, fun l => ?_⟩,
+      fun l => by fin_cases l <;> norm_num [pStar],
       fun l => ?_, fun r => (hderiv_star r).le, fun r _ => hderiv_star r, fun f' hf' => ?_⟩
     · rw [wirelessLogNet_linkLoad, wirelessLogNet_scheduledCapacity]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;>
-        norm_num [xStar, fStar, wirelessLogNet]
+      fin_cases l <;> norm_num [xStar, fStar, wirelessLogNet]
     · rw [wirelessLogNet_linkLoad, wirelessLogNet_scheduledCapacity]
-      rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;>
-        norm_num [xStar, fStar, pStar, wirelessLogNet]
-    · simp only [Fin.sum_univ_two, wirelessLogNet_scheduledCapacity]
-      simp only [pStar, fStar, wirelessLogNet, Matrix.cons_val_zero, Matrix.cons_val_one]
-      have hsum' : f' 0 + f' 1 ≤ 1 := by simpa only [Fin.sum_univ_two] using hf'.2
-      linarith
+      fin_cases l <;> norm_num [xStar, fStar, pStar, wirelessLogNet]
+    · simp_rw [wirelessLogNet_scheduledCapacity]
+      simp only [Fin.sum_univ_two, pStar, fStar, wirelessLogNet, Matrix.cons_val_zero,
+        Matrix.cons_val_one]
+      linarith [show f' 0 + f' 1 ≤ 1 by simpa only [Fin.sum_univ_two] using hf'.2]
   have hinj : Function.Injective wirelessLogNet.routePrice := fun p₁ p₂ h =>
     funext fun l => by simpa only [wirelessLogNet_routePrice] using congrFun h l
-  have hconv := wirelessLogNet.exists_isWirelessDualTrajectory_tendsto_of_myopic hcap hU hstrict
-    hkkt (p₀ := ![5, 2])
-    (fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> norm_num)
-    (x₀ := ![0, 1])
-    (fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num)
-    (fun r => by
-      rw [wirelessLogNet_routePrice]
-      rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-      · change derivWithin (scaledLog 4) (Ici 0) 0 ≤ 5
-        rw [derivWithin_scaledLog le_rfl]; norm_num
-      · change derivWithin (scaledLog 3) (Ici 0) 1 ≤ 2
-        rw [derivWithin_scaledLog (by norm_num)]; norm_num)
-  obtain ⟨x, f, p, hp0, htraj, _, _, hxlim, _, hplim⟩ := hconv
-  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]
-  have hwelf := wirelessLogNet.wirelessDualIter_welfare_sub_le hcap hU
-    (α := 1 / 10) (by norm_num) wirelessLogNet.maxWeightSchedule_isGammaApprox
-    (X := fun _ => 5) (fun _ => by norm_num) (p₀ := ![5, 2])
-    (fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> norm_num)
-    (xStar := xStar) (fStar := fStar)
-    (fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num [xStar])
-    hkkt.feasible.2.1 (fun l => by simpa only [one_mul] using hkkt.feasible.2.2 l)
+  have hp0_nn : ∀ l : Fin 2, 0 ≤ (![5, 2] : Fin 2 → ℝ) l := fun l => by
+    fin_cases l <;> norm_num
+  have hxStar_mem : ∀ r : Fin 2, xStar r ∈ Icc (0 : ℝ) 5 := fun r => by
+    fin_cases r <;> norm_num [xStar]
+  obtain ⟨x, f, p, hp0, htraj, hf_dist, hf_max, hx0, hctrl_le, hctrl_eq, hxlim, _, hplim⟩ :=
+    wirelessLogNet.exists_isWirelessDualTrajectory_tendsto_of_myopic hcap hU hstrict
+      hkkt hp0_nn (x₀ := ![0, 1]) (fun r => by fin_cases r <;> norm_num) fun r => by
+        rw [wirelessLogNet_routePrice]
+        fin_cases r
+        · change derivWithin (scaledLog 4) (Ici 0) 0 ≤ 5
+          rw [derivWithin_scaledLog le_rfl]
+          norm_num
+        · change derivWithin (scaledLog 3) (Ici 0) 1 ≤ 2
+          rw [derivWithin_scaledLog (by norm_num)]
+          norm_num
+  have hxStar_pos : ∀ r : Fin 2, 0 < xStar r := fun r => by fin_cases r <;> norm_num [xStar]
+  have hwelf := wirelessLogNet.wirelessDualIter_welfare_sub_le hcap hU (α := 1 / 10) (by norm_num)
+    wirelessLogNet.maxWeightSchedule_isGammaApprox (X := fun _ => 5) (fun _ => by norm_num) hp0_nn
+    hxStar_mem hkkt.feasible.2.1 (fun l => by simpa only [one_mul] using hkkt.feasible.2.2 l)
     (K := 100) (by norm_num)
   have hlyap := wirelessLogNet.wirelessDualIter_lyapunov_le hcap hU (α := 1 / 10) (by norm_num)
-    wirelessLogNet.maxWeightSchedule_isGammaApprox (X := fun _ => 5) (fun _ => by norm_num)
-    (p₀ := ![5, 2])
-    (fun l => by rcases Fin.exists_fin_two.mp ⟨l, rfl⟩ with rfl | rfl <;> norm_num)
-    hkkt (fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num [xStar])
-    100
-  exact ⟨hkkt, ⟨x, f, p, hp0, htraj, hxlim, hplim hxStar_pos hinj⟩, hwelf, hlyap⟩
+    wirelessLogNet.maxWeightSchedule_isGammaApprox (X := fun _ => 5) (fun _ => by norm_num) hp0_nn
+    hkkt (fun r => (hxStar_mem r).2) 100
+  exact ⟨hkkt, ⟨x, f, p, hp0, htraj, hf_dist, hf_max, hx0, hctrl_le, hctrl_eq, hxlim,
+    hplim hxStar_pos hinj⟩, hwelf, hlyap⟩
+
+private noncomputable def singleWirelessLogNet : WirelessNetworkModel (Fin 1) (Fin 1) (Fin 1) where
+  route := fun _ => {0}
+  capacity := fun _ => 1
+  utility := fun _ => scaledLog 2
+  schedule := fun _ => {0}
+
+/-- Negative witness separating myopic wireless trajectories from open-loop price/rate
+trajectories: on `singleWirelessLogNet` (`U(x) = 2 * log(1 + x)`), the nonnegative open-loop
+trajectory `x t 0 = if t ≤ 4 then 0 else 1`, `f t 0 = 1`, `p t 0 = if t ≤ 4 then 5 - t else 1`
+satisfies `IsWirelessDualTrajectory`, Max-Weight scheduling, `0 ≤ x t r`, and convergence to
+`(![1], ![1])`, yet violates `derivWithin (W.utility r) (Ici 0) (x t r) ≤ W.routePrice (p t) r`
+at `t = 7 / 2` (`2 > 3 / 2`). -/
+example :
+    let W := singleWirelessLogNet
+    let x : ℝ → Fin 1 → ℝ := fun t _ => if t ≤ 4 then 0 else 1
+    let f : ℝ → Fin 1 → ℝ := fun _ _ => 1
+    let p : ℝ → Fin 1 → ℝ := fun t _ => if t ≤ 4 then 5 - t else 1
+    p 0 = ![5] ∧
+    W.IsWirelessDualTrajectory x f p ∧
+    (∀ t ∈ Ici (0 : ℝ), IsScheduleDist (f t)) ∧
+    (∀ t ∈ Ici (0 : ℝ), ∀ f', IsScheduleDist f' →
+      ∑ l, p t l * W.scheduledCapacity f' l ≤ ∑ l, p t l * W.scheduledCapacity (f t) l) ∧
+    (∀ t ∈ Ici (0 : ℝ), ∀ r, 0 ≤ x t r) ∧
+    Tendsto x atTop (𝓝 (![1] : Fin 1 → ℝ)) ∧
+    Tendsto p atTop (𝓝 (![1] : Fin 1 → ℝ)) ∧
+    ¬ (∀ t ∈ Ici (0 : ℝ), ∀ r,
+      derivWithin (W.utility r) (Ici 0) (x t r) ≤ W.routePrice (p t) r) := by
+  intro W x f p
+  have hp_pos : ∀ s : ℝ, 0 < p s 0 := fun s => by
+    dsimp only [p]
+    split_ifs <;> linarith
+  have hflt_r : Finset.univ.filter (fun r : Fin 1 => (0 : Fin 1) ∈ W.route r) = {0} := by decide
+  have hflt_s : Finset.univ.filter (fun i : Fin 1 => (0 : Fin 1) ∈ W.schedule i) = {0} := by decide
+  have hsvc_fn : ∀ g : Fin 1 → ℝ, W.scheduledCapacity g 0 = g 0 := fun g => by
+    rw [WirelessNetworkModel.scheduledCapacity, hflt_s, Finset.sum_singleton]
+    simp only [W, singleWirelessLogNet, mul_one]
+  have hdrift_eq : ∀ s : ℝ,
+      projDrift (W.linkLoad (x s) 0 - W.scheduledCapacity (f s) 0) (p s 0) =
+        if s ≤ 4 then (-1 : ℝ) else 0 := fun s => by
+    rw [projDrift, ite_eq_right (not_le.mpr (hp_pos s)), NetworkUtilityModel.linkLoad, hflt_r,
+      Finset.sum_singleton, hsvc_fn]
+    dsimp only [x, f]
+    split_ifs <;> norm_num
+  have hconst_int : ∀ {a b c : ℝ} (hab : a ≤ b),
+      EqOn (fun s => if s ≤ 4 then (-1 : ℝ) else 0) (fun _ => c) (Ioc a b) →
+      IntervalIntegrable (fun s => if s ≤ 4 then (-1 : ℝ) else 0) MeasureTheory.volume a b ∧
+        (∫ s in a..b, (if s ≤ 4 then (-1 : ℝ) else 0)) = (b - a) * c := fun hab hEq =>
+    ⟨intervalIntegrable_const.congr ((uIoc_of_le hab).symm ▸ hEq.symm), by
+      rw [intervalIntegral.integral_of_le hab,
+        MeasureTheory.setIntegral_congr_fun measurableSet_Ioc hEq,
+        ← intervalIntegral.integral_of_le hab, intervalIntegral.integral_const, smul_eq_mul]⟩
+  have htraj : W.IsWirelessDualTrajectory x f p := by
+    refine ⟨fun t _ l => Subsingleton.elim l 0 ▸ (hp_pos t).le, fun l t ht => ?_⟩
+    rw [Subsingleton.elim l 0]
+    simp_rw [hdrift_eq]
+    by_cases ht4 : t ≤ 4
+    · obtain ⟨hint, hval⟩ := hconst_int (c := -1) ht fun s hs => by
+        simp only [hs.2.trans ht4, ↓reduceIte]
+      refine ⟨hint, ?_⟩
+      simp only [p, ht4, show (0 : ℝ) ≤ 4 by norm_num, ↓reduceIte, hval]
+      ring
+    · obtain ⟨hint1, hval1⟩ := hconst_int (a := 0) (b := 4) (c := -1) (by norm_num) fun s hs => by
+        simp only [hs.2, ↓reduceIte]
+      obtain ⟨hint2, hval2⟩ := hconst_int (a := 4) (b := t) (c := 0) (not_le.mp ht4).le
+        fun s hs => by simp only [not_le.mpr hs.1, ↓reduceIte]
+      refine ⟨hint1.trans hint2, ?_⟩
+      rw [← intervalIntegral.integral_add_adjacent_intervals hint1 hint2, hval1, hval2]
+      simp only [p, ht4, show (0 : ℝ) ≤ 4 by norm_num, ↓reduceIte]
+      ring
+  have hf_max : ∀ t ∈ Ici (0 : ℝ), ∀ f', IsScheduleDist f' →
+      ∑ l, p t l * W.scheduledCapacity f' l ≤ ∑ l, p t l * W.scheduledCapacity (f t) l := by
+    intro t _ f' hf'
+    simp only [Fin.sum_univ_one, hsvc_fn, f]
+    exact mul_le_mul_of_nonneg_left (by simpa only [Fin.sum_univ_one] using hf'.2) (hp_pos t).le
+  refine ⟨funext fun l => Subsingleton.elim l 0 ▸ by norm_num [p], htraj,
+    fun _ _ => ⟨fun _ => by norm_num [f], by simp [f]⟩, hf_max,
+    fun _ _ _ => by
+      dsimp only [x]
+      split_ifs <;> norm_num,
+    tendsto_const_nhds.congr' <| (eventually_gt_atTop (4 : ℝ)).mono fun t ht =>
+      funext fun r => Subsingleton.elim r 0 ▸ by simp [x, not_le.mpr ht],
+    tendsto_const_nhds.congr' <| (eventually_gt_atTop (4 : ℝ)).mono fun t ht =>
+      funext fun l => Subsingleton.elim l 0 ▸ by simp [p, not_le.mpr ht], fun hctrl => ?_⟩
+  have hbad := hctrl (7 / 2) (by norm_num : (7 / 2 : ℝ) ∈ Ici 0) 0
+  simp only [NetworkUtilityModel.routePrice, W, singleWirelessLogNet, Finset.sum_singleton, x, p,
+    show (7 / 2 : ℝ) ≤ 4 by norm_num, ↓reduceIte] at hbad
+  rw [derivWithin_scaledLog le_rfl] at hbad
+  norm_num at hbad
 
 /-! ### 3. Concrete `1 / 2`-approximate greedy matching scheduler on a 3-edge path -/
 
