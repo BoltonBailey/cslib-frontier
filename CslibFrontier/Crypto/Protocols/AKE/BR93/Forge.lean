@@ -175,35 +175,26 @@ private theorem isOraclePPTOn_forgeSimHandler (F : PrimeOrderGroupFamily) (S : W
       (fun ⟨ctx, req, fs⟩ => forgeSimHandler F S sigBound forBob ideal ctx req fs) := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _⟩ := br93_step_ppt_facts F S
   have _ := computableInPolyTime_br93_matchesPartner
-  have _ : ComputableInPolyTime (fun p : BR93State × Role × BR93Slot =>
-      p.1.isAuthenticated p.2.1 p.2.2) (encProd encBR93State (encProd encRole encBR93Slot))
-      encBool := by realize_ppt [BR93State.isAuthenticated]
-  cases forBob <;> cases ideal <;> realize_ppt [forgeSimHandler, encHandlerCall]
+  realize_ppt [forgeSimHandler, encHandlerCall, BR93State.isAuthenticated]
 
 private theorem forge_sig_branch_le {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     (C : BR93LenCaps F S) {sigBound : ℕ → ℕ → ℕ} {cB dB n pkLen wLen : ℕ} {d : F.Desc}
     (hSB : ∀ p : ℕ × ℕ, ∀ y ∈ (ProbComp.eval (pure (sigBound p.1 p.2))).support,
       (encUnary y).length ≤ cB * ((encProd encUnary encUnary p).length + 1) ^ dB)
-    {useOracle : Bool} {skO payload sig : List Bool}
+    {skO payload sig : List Bool}
     (hskO : skO.length ≤ pkLen) (hp : payload.length ≤ C.payCap n d pkLen 0 wLen)
-    (hsig : sig ∈ OracleComp.supportWith (fun _ => Set.univ)
-      (if useOracle then (List.take (sigBound n payload.length)) <$>
-          (ProbOracleComp.query ((), payload) : FunctionOracleComp Unit (List Bool))
-        else ProbOracleComp.sample (S.sign skO payload))) :
+    (hsig : (∃ w, List.take (sigBound n payload.length) w = sig) ∨
+      sig ∈ OracleComp.supportWith (fun _ => Set.univ)
+        (ProbOracleComp.sample (S.sign skO payload) : FunctionOracleComp Unit (List Bool))) :
     sig.length ≤
       C.sigCap n d pkLen 0 (cB * (2 * n + C.payCap n d pkLen 0 wLen + 4) ^ dB) wLen := by
-  cases useOracle with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hsig
-    exact (C.sign_le hskO hp ((ProbOracleComp.support_sample _).subset hsig)).trans
-      (Nat.le_add_right _ _)
-  | true =>
-    simp only [↓reduceIte, OracleComp.mem_supportWith_map_iff] at hsig
-    rcases hsig with ⟨w, _, rfl⟩
-    have h1 := hSB (n, payload.length) (sigBound n payload.length) (by simp)
+  rcases hsig with ⟨w, rfl⟩ | hsig
+  · have h1 := hSB (n, payload.length) (sigBound n payload.length) (by simp)
     simp only [encUnary_apply, List.length_replicate, length_encProd] at h1
     exact ((List.length_take_le _ _).trans (h1.trans (Nat.mul_le_mul_left cB
       (Nat.pow_le_pow_left (by omega) dB)))).trans (Nat.le_add_left _ _)
+  · exact (C.sign_le hskO hp ((ProbOracleComp.support_sample _).subset hsig)).trans
+      (Nat.le_add_right _ _)
 
 private theorem forge_init_sign_branch (S : WordSignatureScheme) (sigBound : ℕ → ℕ → ℕ)
     (n : ℕ) (skO payload : List Bool) (forBob : Bool) :
@@ -226,7 +217,8 @@ private theorem mem_supportWith_ite {α : Type*} {p : Prop} [Decidable p]
 
 private theorem forgeSim_wrap_step {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
     (C : BR93LenCaps F S) (n pkLen sigExtra wLen : ℕ) (d : F.Desc)
-    {st st' : BR93State} {fg fg' : Bool} {fm0 fgs0 fm fgS ans a' : List Bool} {fs' : ForgeSimState}
+    {st st' : BR93State} {fg fg' : Bool} {fm0 fgs0 fm fgS ans a' : List Bool}
+    {fs' : ForgeSimState}
     (hp : (ans, fs') ∈ (pure (a', ⟨st', fg', fm, fgS⟩) : FunctionOracleComp Unit _).supportWith
       (fun _ => Set.univ))
     (h : BR93LenInv (C.expCap n d) (C.shareCap n d 0) st' ∧
@@ -235,8 +227,9 @@ private theorem forgeSim_wrap_step {F : PrimeOrderGroupFamily} {S : WordSignatur
     (hfm : fm.length ≤ fm0.length + C.payCap n d pkLen 0 wLen)
     (hfs : fgS.length ≤ fgs0.length + C.wireCap (C.finCap wLen + wLen)) :
     BR93LenInv (C.expCap n d) (C.shareCap n d 0) fs'.st ∧
-      (encForgeSimState fs').length ≤ (encForgeSimState ⟨st, fg, fm0, fgs0⟩).length +
-        2 * C.stepGrowth n d pkLen 0 sigExtra wLen := by
+      (encForgeSimState fs').length ≤
+        (encForgeSimState ⟨st, fg, fm0, fgs0⟩).length +
+          2 * C.stepGrowth n d pkLen 0 sigExtra wLen := by
   rw [(Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hp)).2]
   refine ⟨h.1, ?_⟩
   have hlen := h.2
@@ -245,16 +238,6 @@ private theorem forgeSim_wrap_step {F : PrimeOrderGroupFamily} {S : WordSignatur
     dsimp only [BR93LenCaps.stepGrowth]
     omega
   enc_len [encForgeSimState_apply, encForgeSimStateFields]
-
-private theorem forgeSim_bind_sample_support {α β γ : Type} {p : ProbComp α}
-    {f : α → FunctionOracleComp Unit β} {g : α → β → FunctionOracleComp Unit γ} {x : γ}
-    (h : x ∈ ((ProbOracleComp.sample p : FunctionOracleComp Unit α) >>=
-      fun a => f a >>= g a).supportWith (fun _ => Set.univ)) :
-    ∃ a ∈ (ProbComp.eval p).support, ∃ b ∈ (f a).supportWith (fun _ => Set.univ),
-      x ∈ (g a b).supportWith (fun _ => Set.univ) := by
-  simp only [OracleComp.mem_supportWith_bind_iff] at h
-  rcases h with ⟨a, ha, b, hb, h3⟩
-  exact ⟨a, (ProbOracleComp.support_sample _).subset ha, b, hb, h3⟩
 
 /-- `signedDHToEUFCMA` is uniform strict oracle-PPT whenever `setupComp`, `sigBound`, and
 `adversary` are PPT. -/
@@ -285,19 +268,19 @@ theorem isOraclePPT_signedDHToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignat
         enc_len [sz, encForgeSimCtx_apply]
       have hpk := hle (fun p => pkL p.1) fun p => by enc_len [sz, pkL, encForgeSimCtx_apply]
       have hw := hle (fun p => p.2.length) fun p => by enc_len [sz]
-      have hpay : PolyBounded sz fun p => C.payCap p.1.n p.1.d (pkL p.1) 0 p.2.length := by
-        dsimp only [BR93LenCaps.payCap, BR93LenCaps.shareCap, BR93LenCaps.wireCap,
+      have hse : PolyBounded sz fun p => sEx p.1 p.2.length := by
+        dsimp only [sEx, BR93LenCaps.payCap, BR93LenCaps.shareCap, BR93LenCaps.wireCap,
           BR93LenCaps.finCap, BR93LenCaps.smulCap, BR93LenCaps.genCap, BR93LenCaps.expCap]
         growth_poly [hn, hd, hpk, hw]
-      have hse : PolyBounded sz fun p => sEx p.1 p.2.length := by
-        dsimp only [sEx]
-        growth_poly [hn, hpay]
       growth_poly [C.polyBounded_stepGrowth hn hd hpk
         (hle (fun _ => 0) fun _ => Nat.zero_le _) hse hw])
     fun c ⟨op, req⟩ ⟨st, fg, fm0, fgs0⟩ hinv ⟨ans, fs'⟩ hout => by
+      have hP {α : Type} {x : α} :
+          x ∈ (pure x : FunctionOracleComp Unit α).supportWith (fun _ => Set.univ) := by
+        simp [OracleComp.supportWith_pure]
       have hW {a' st'} hp h := forgeSim_wrap_step C c.n (pkL c) (sEx c req.length) req.length c.d
-        (st := st) (st' := st') (fg := fg) (fg' := fg) (fm0 := fm0) (fgs0 := fgs0) (ans := ans)
-        (a' := a') (fs' := fs') hp h (Nat.le_add_right _ _) (Nat.le_add_right _ _)
+        (st := st) (st' := st') (fg := fg) (fg' := fg) (fm0 := fm0) (fgs0 := fgs0)
+        (ans := ans) (a' := a') (fs' := fs') hp h (Nat.le_add_right _ _) (Nat.le_add_right _ _)
       have hId {a'} hp := hW (a' := a') hp ⟨hinv, Nat.le_add_right _ _⟩
       have ⟨hpkA, hpkB, hskO⟩ : (if forBob then c.pkOther else c.pkSelf).length ≤ pkL c ∧
           (if forBob then c.pkSelf else c.pkOther).length ≤ pkL c ∧ c.skOther.length ≤ pkL c := by
@@ -308,10 +291,11 @@ theorem isOraclePPT_signedDHToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignat
         simp only [forgeSimHandler, Bool.false_eq_true, ↓reduceIte] at hout
         cases op <;> simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte] at hout
         · exact hId hout
-        · rcases forgeSim_bind_sample_support hout with ⟨a, ha, sigA, hsigA, h3⟩
-          rw [forge_init_sign_branch] at hsigA
-          exact hW h3 (C.sample_alice_step hinv ha (forge_sig_branch_le C hSB hskO
-            (C.init_payload_le hpkA hpkB ((C.smul_gen_le ha).trans (Nat.le_add_right _ _))) hsigA))
+        · supp_cases hout with ⟨a, ha, sigA, hsigA, rfl, rfl⟩
+          have ha' := (ProbOracleComp.support_sample _).subset ha
+          exact hW hP (C.sample_alice_step hinv ha' (forge_sig_branch_le C hSB hskO
+            (C.init_payload_le hpkA hpkB ((C.smul_gen_le ha').trans (Nat.le_add_right _ _)))
+            (hsigA.elim (fun h => .inr h.2) fun ⟨_, u, _, hu⟩ => .inl ⟨u, hu⟩)))
         · rcases mem_supportWith_ite hout with ⟨_, hout⟩ | ⟨_, hout⟩
           · rcases mem_supportWith_ite hout with ⟨_, hout⟩ | ⟨_, hout⟩
             · rcases mem_supportWith_ite hout with ⟨_, hout⟩ | ⟨_, hout⟩
@@ -321,10 +305,12 @@ theorem isOraclePPT_signedDHToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignat
                     ((C.decWire_share_le_req req).trans (Nat.le_add_left _ _))).trans
                     (Nat.le_add_left _ _)) (((C.decWire_le req).2.trans (C.wireCap_mono
                     (Nat.le_add_left _ _))).trans (Nat.le_add_left _ _))
-            · rcases forgeSim_bind_sample_support hout with ⟨b, hb, sigB, hsigB, h3⟩
-              exact hW h3 (C.sample_bob_step hinv hb (Nat.zero_le _) (forge_sig_branch_le C hSB hskO
-                (C.respond_payload_le hpkA hpkB ((Nat.add_comm _ _).le.trans
-                  (Nat.add_le_add (C.smul_gen_le hb) (C.decWire_share_le_req req)))) hsigB))
+            · supp_cases hout with ⟨b, hb, sigB, hsigB, rfl, rfl⟩
+              have hb' := (ProbOracleComp.support_sample _).subset hb
+              exact hW hP (C.sample_bob_step hinv hb' (Nat.zero_le _) (forge_sig_branch_le C
+                hSB hskO (C.respond_payload_le hpkA hpkB ((Nat.add_comm _ _).le.trans
+                  (Nat.add_le_add (C.smul_gen_le hb') (C.decWire_share_le_req req))))
+                (hsigB.elim (fun ⟨_, u, _, hu⟩ => .inl ⟨u, hu⟩) fun h => .inr h.2)))
           · exact hId hout
         · cases hget : st.alice[(decBR93FinishReq.decode req).sessionIdx]? with
           | none => exact hId (by simpa [hget] using hout)
@@ -350,11 +336,7 @@ theorem isOraclePPT_signedDHToEUFCMA (F : PrimeOrderGroupFamily) (S : WordSignat
           | some _ =>
             have hT := C.testCheck_step (pkLen := pkL c) (sigExtra := sEx c req.length) hinv req htc
             simp only [htc] at hout
-            rcases mem_supportWith_ite hout with ⟨_, hout⟩ | ⟨_, hout⟩
-            · exact hW hout hT
-            · rcases mem_supportWith_ite hout with ⟨_, hout⟩ | ⟨_, hout⟩
-              · exact hW (OracleComp.mem_supportWith_bind_iff.mp hout).choose_spec.2 hT
-              · exact hW hout hT
+            split_ifs at hout <;> supp_cases hout <;> exact hW hP hT
   have _ := S.keyGen_ppt
   realize_ppt [signedDHToEUFCMA]
 
@@ -420,19 +402,17 @@ private theorem runWith_signingOracle_branch (S : WordSignatureScheme)
     (log : List (List Bool))
     (hBnd : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign skS msg)).support →
       sig.length ≤ sigBound n msg.length)
-    (hsk : useOracle = true → sk = skS) (hskO : useOracle = false → sk = skO) :
+    (hsk : sk = if useOracle then skS else skO) :
     ProbOracleComp.runWith (fun q l => ProbComp.eval (S.signingOracle skS q l))
       (if useOracle then (List.take (sigBound n payload.length)) <$>
           ProbOracleComp.query ((), payload)
         else ProbOracleComp.sample (S.sign skO payload)) log =
       (ProbComp.eval (S.sign sk payload)).map fun sig =>
         (sig, if useOracle then payload :: log else log) := by
+  subst hsk
   cases useOracle with
-  | false =>
-    rw [hskO rfl]
-    simp [ProbOracleComp.runWith_sample, PMF.map]
+  | false => simp [ProbOracleComp.runWith_sample, PMF.map]
   | true =>
-    rw [hsk rfl]
     simp only [↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
       WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
       SignatureScheme.signingOracleOn, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -461,96 +441,53 @@ private theorem forgeCombStep_map (F : PrimeOrderGroupFamily) (S : WordSignature
   cases hfg : fs.forged with
   | true => simp [forgeSimHandler, hfg, ProbOracleComp.runWith_pure, forgeStopStep]
   | false =>
-    cases op with
-    | getParams | reveal | corrupt =>
-      simp [forgeSimHandler, hfg, hpkA, hpkB, ProbOracleComp.runWith_pure, forgeStopStep,
-        forgeFlagStep, simBR93Challenger, BR93State.corruptStep]
-    | sendInit =>
-      simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB, beq_iff_eq,
-        reduceCtorEq, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-        ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, forgeStopStep,
-        forgeFlagStep, simBR93Challenger, signedDH, ProbComp.eval_bind, ProbComp.eval_pure,
-        Function.comp_def]
+    simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB, forgeStopStep,
+      forgeFlagStep, simBR93Challenger]
+    cases op <;> simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte]
+    · simp [hfg, ProbOracleComp.runWith_pure]
+    · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+        ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, signedDH,
+        ProbComp.eval_bind, ProbComp.eval_pure, Function.comp_def]
       refine congrArg (PMF.bind _) (funext fun a => ?_)
       rw [forge_init_sign_branch, runWith_signingOracle_branch S sigBound n _ _ skA _ (!forBob) log
-        hBnd (by cases forBob <;> simp) (by cases forBob <;> simp), PMF.bind_map]
+        hBnd (by cases forBob <;> rfl), PMF.bind_map]
       simp only [Function.comp_def, decSignedShareMsg.decode_enc]
-    | sendRespond =>
-      set w := decSignedShareMsg.decode req
+    · set w := decSignedShareMsg.decode req
       by_cases h1 : (encSignedShareMsg w == req &&
           S.verify pkA (encSignedDHAuthPayload (.init pkA pkB w.share)) w.sig) = true
       · by_cases h2 : (!(fs.st.alice.any fun a => a.share1 == w.share)) = true
         · rcases Bool.and_eq_true _ _ |>.mp h1 with ⟨hc, hv⟩
-          cases forBob <;> simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte,
-            beq_iff_eq, reduceCtorEq, w, hc, hv, h2, Bool.not_false, Bool.not_true, Bool.true_and,
-            Bool.false_and, Bool.or_true, ProbOracleComp.runWith_pure, PMF.pure_map, forgeStopStep,
-            forgeFlagStep, simBR93Challenger]
-        · simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB,
-            beq_iff_eq, reduceCtorEq, w, h1, ProbOracleComp.runWith_bind,
-            ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map,
-            PMF.pure_map, forgeStopStep, forgeFlagStep, simBR93Challenger,
-            Bool.eq_false_iff.mpr h2, Bool.and_false, Function.comp_def]
+          cases forBob <;> simp only [w, hc, hv, h2, hfg, Bool.not_false, Bool.not_true,
+            Bool.true_and, Bool.false_and, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
+            ProbOracleComp.runWith_pure, PMF.pure_map]
+        · simp only [w, h1, Bool.eq_false_iff.mpr h2, Bool.and_false, Bool.false_eq_true,
+            ↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
+            ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map,
+            Function.comp_def]
           refine congrArg (PMF.bind _) (funext fun b => ?_)
           rw [runWith_signingOracle_branch S sigBound n _ _ skB _ forBob log hBnd
-            (by cases forBob <;> simp) (by cases forBob <;> simp), PMF.bind_map]
+            (by cases forBob <;> rfl), PMF.bind_map]
           simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-      · simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB, beq_iff_eq,
-          reduceCtorEq, w, ite_eq_right h1, ProbOracleComp.runWith_pure, PMF.pure_map,
-          forgeStopStep, forgeFlagStep, simBR93Challenger]
+      · simp only [w, ite_eq_right h1, hfg, ProbOracleComp.runWith_pure, PMF.pure_map]
         congr 3
         grind
-    | sendFinish =>
-      set f := decBR93FinishReq.decode req
-      cases hget : fs.st.alice[f.sessionIdx]? with
-      | none =>
-        simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, reduceCtorEq,
-          f, hget, ProbOracleComp.runWith_pure, PMF.pure_map, forgeStopStep, forgeFlagStep,
-          simBR93Challenger]
+    · cases fs.st.alice[(decBR93FinishReq.decode req).sessionIdx]? with
+      | none => simp [hfg, ProbOracleComp.runWith_pure]
       | some slot =>
-        set w1 := decSignedShareMsg.decode slot.msg1
-        set w2 := decSignedShareMsg.decode f.message
-        by_cases h1 : (slot.phase == .running) = true
-        · by_cases h2 : (encSignedShareMsg w2 == f.message &&
-              S.verify pkB (encSignedDHAuthPayload (.respond pkA pkB w1.share w2.share)) w2.sig) =
-              true
-          · by_cases h3 : (forBob &&
-                !(fs.st.bob.any fun b => b.share1 == w1.share && b.share2 == w2.share)) = true
-            · simp only [Bool.and_eq_true] at h2 h3
-              simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, beq_iff_eq,
-                reduceCtorEq, f, hget, h1, w1, w2, h2.1, h2.2, h3.1, h3.2, Bool.true_and,
-                ProbOracleComp.runWith_pure, PMF.pure_map, forgeStopStep, forgeFlagStep,
-                simBR93Challenger]
-            · simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB,
-                beq_iff_eq, reduceCtorEq, f, hget, h1, w1, w2, h2, Bool.and_true,
-                Bool.eq_false_iff.mpr h3, ProbOracleComp.runWith_pure, PMF.pure_map,
-                forgeStopStep, forgeFlagStep, simBR93Challenger]
-              congr 3
-              grind
-          · simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, hpkA, hpkB,
-              beq_iff_eq, reduceCtorEq, f, hget, h1, w1, w2, ite_eq_right h2,
-              ProbOracleComp.runWith_pure, PMF.pure_map, forgeStopStep, forgeFlagStep,
-              simBR93Challenger]
-            congr 3
-            simp only [f, w1, w2] at h2
-            rcases Bool.and_eq_false_iff.mp (Bool.eq_false_iff.mpr h2) with h | h <;>
-              simp only [h, Bool.and_false, Bool.false_and]
-        · simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, beq_iff_eq,
-            reduceCtorEq, f, hget, Bool.eq_false_iff.mpr h1, Bool.and_false,
-            Bool.false_and, ProbOracleComp.runWith_pure, PMF.pure_map, forgeStopStep, forgeFlagStep,
-            simBR93Challenger]
-    | test =>
-      simp only [forgeSimHandler, hfg, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, reduceCtorEq,
-        forgeStopStep, forgeFlagStep, simBR93Challenger, sampleExpKeyLaw]
+        simp only [Bool.and_true]
+        split_ifs <;> simp only [hfg, ProbOracleComp.runWith_pure, PMF.pure_map] <;> congr 3 <;>
+          grind
+    · simp [ProbOracleComp.runWith_pure]
+    · simp [ProbOracleComp.runWith_pure, BR93State.corruptStep]
+    · simp only [sampleExpKeyLaw]
       cases fs.st.testCheck req with
       | none => simp [ProbOracleComp.runWith_pure, hfg]
       | some p =>
         cases ideal
-        · simp [ProbOracleComp.runWith_pure]
+        · simp [Bool.not_false, ProbOracleComp.runWith_pure]
         · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          by_cases hau : fs.st.isAuthenticated p.2.testRole p.1 = true
-          · simp [hau, ProbOracleComp.runWith_sample, PMF.map, PMF.bind_bind, PMF.pure_bind,
-              Function.comp_def]
-          · simp [hau, ProbOracleComp.runWith_pure]
+          split_ifs <;> simp [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
+            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
 private theorem forge_log_extend {α : Type*} {xs : List α} {x : α} {log : List (List Bool)}
     {p : List Bool → α → Prop} {payload : List Bool} {b : Bool}
@@ -563,13 +500,25 @@ private theorem forge_log_extend {α : Type*} {xs : List α} {x : α} {log : Lis
     · exact ⟨x, List.mem_append_right _ (List.mem_singleton_self _), hNew⟩
     · exact hOld m hm
 
-private theorem forge_not_contains_of_no_any {α : Type*} {xs : List α} {log : List (List Bool)}
-    {f : α → List Bool} {target : List Bool}
-    (hlog : ∀ m ∈ log, ∃ x ∈ xs, m = f x) (hno : ∀ x ∈ xs, f x ≠ target) :
-    log.contains target = false :=
-  Bool.eq_false_iff.mpr fun hc => by
-    obtain ⟨x, hx, heq⟩ := hlog target (List.contains_iff_mem.mp hc)
-    exact hno x hx heq.symm
+private theorem forge_inv_forged (S : WordSignatureScheme) (pkA pkB : List Bool)
+    {skA skB : List Bool} {forBob fb : Bool} {fs fs' : ForgeSimState}
+    {log log' : List (List Bool)} {a reply msg sig : List Bool} {xs : List BR93Slot}
+    (f : BR93Slot → List Bool)
+    (hOld : ∀ m ∈ log, if forBob then
+        ∃ b ∈ fs'.st.bob, m = encSignedDHAuthPayload (.respond pkA pkB b.share1 b.share2)
+      else ∃ a ∈ fs'.st.alice, m = encSignedDHAuthPayload (.init pkA pkB a.share1))
+    (hfb : forBob = fb)
+    (hp : (a, fs', log') ∈ ((ProbOracleComp.runWith (fun q' l' => ProbComp.eval
+      (S.signingOracle (if forBob then skB else skA) q' l')) (pure (reply,
+        { fs with forged := true, forgedMsg := msg, forgedSig := sig })) log).map
+      fun x => (x.1.1, x.1.2, x.2)).support)
+    (hlog : ∀ m ∈ log, ∃ x ∈ xs, m = f x) (hno : ∀ x ∈ xs, f x ≠ msg)
+    (hver : S.verify (if fb then pkB else pkA) msg sig = true) :
+    forgeSimInv S pkA pkB forBob (fs', log') := by
+  supp_cases hp [ProbOracleComp.runWith_pure, PMF.pure_map]
+  refine ⟨hOld, fun _ => ⟨Bool.eq_false_iff.mpr fun hc => ?_, hfb ▸ hver⟩⟩
+  obtain ⟨x, hx, heq⟩ := hlog msg (List.contains_iff_mem.mp hc)
+  exact hno x hx heq.symm
 
 private theorem mem_support_map_runWith_ite {α β : Type*} {p : Prop} [Decidable p]
     {h : FunctionOracleComp Unit α → List (List Bool) → PMF β} {t e : FunctionOracleComp Unit α}
@@ -583,7 +532,7 @@ private theorem forge_sign_comb_support (S : WordSignatureScheme) (sigBound : �
     (n : ℕ) (skS skO sk : List Bool) (useOracle : Bool) (log : List (List Bool))
     (hBnd : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign skS msg)).support →
       sig.length ≤ sigBound n msg.length)
-    (hsk : useOracle = true → sk = skS) (hskO : useOracle = false → sk = skO)
+    (hsk : sk = if useOracle then skS else skO)
     {α : Type} {p : ProbComp α} {payload : α → List Bool}
     {mk : α → List Bool → List Bool × ForgeSimState} {a : List Bool}
     {fs' : ForgeSimState} {log' : List (List Bool)}
@@ -595,11 +544,10 @@ private theorem forge_sign_comb_support (S : WordSignatureScheme) (sigBound : �
           else ProbOracleComp.sample (S.sign skO (payload e))) >>= fun sig =>
         (pure (mk e sig) : FunctionOracleComp Unit (List Bool × ForgeSimState))) log).map
       fun x => (x.1.1, x.1.2, x.2)).support) :
-    ∃ e sig, (a, fs') = mk e sig ∧
-      log' = (if useOracle then payload e :: log else log) := by
+    ∃ e sig, fs' = (mk e sig).2 ∧ log' = (if useOracle then payload e :: log else log) := by
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
     ProbOracleComp.runWith_pure, PMF.map_bind, PMF.bind_map, PMF.pure_map, Function.comp_def] at hm
-  simp_rw [runWith_signingOracle_branch S sigBound n skS skO sk _ useOracle log hBnd hsk hskO] at hm
+  simp_rw [runWith_signingOracle_branch S sigBound n skS skO sk _ useOracle log hBnd hsk] at hm
   simp only [PMF.bind_map, Function.comp_def] at hm
   supp_cases hm with ⟨e, _, sig, _, hEq⟩
   rcases hEq with ⟨rfl, rfl, rfl⟩
@@ -653,9 +601,8 @@ private theorem forgeCombStep_inv (F : PrimeOrderGroupFamily) (S : WordSignature
     cases op <;> simp only [beq_iff_eq, reduceCtorEq, ↓reduceIte] at hm
     · exact hNoFg hm hfg
     · simp_rw [forge_init_sign_branch] at hm
-      obtain ⟨_, _, hEq, rfl⟩ := forge_sign_comb_support S sigBound n _ _ skA (!forBob) log hBnd
-        (by cases forBob <;> simp) (by cases forBob <;> simp) hm
-      rcases Prod.mk.inj hEq with ⟨_, rfl⟩
+      obtain ⟨_, _, rfl, rfl⟩ := forge_sign_comb_support S sigBound n _ _ skA (!forBob) log hBnd
+        (by cases forBob <;> rfl) hm
       refine ⟨?_, by simp⟩
       cases forBob
       · exact forge_log_extend (b := true) hOld rfl
@@ -665,18 +612,15 @@ private theorem forgeCombStep_inv (F : PrimeOrderGroupFamily) (S : WordSignature
         · rcases mem_support_map_runWith_ite (h := step) hm with ⟨_, hm⟩ | ⟨hfb, hm⟩
           · exact hNoFg hm hfg
           · have hfbF := Bool.eq_false_iff.mpr hfb
-            supp_cases hm [step, ProbOracleComp.runWith_pure, PMF.pure_map]
             simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
               beq_iff_eq] at h1 h2
-            refine ⟨hOld, fun _ => ⟨forge_not_contains_of_no_any
+            exact forge_inv_forged S pkA pkB
+              (fun a => encSignedDHAuthPayload (.init pkA pkB a.share1)) hOld hfbF hm
               (by simpa only [hfbF, Bool.false_eq_true, ↓reduceIte] using hlog)
-              fun a'' ha'' heq => ?_,
-              by simpa only [hfbF, Bool.false_eq_true, ↓reduceIte] using h1.2⟩⟩
-            injection encSignedDHAuthPayload.injective heq with _ _ hsh
-            exact h2 a'' ha'' hsh
-        · obtain ⟨_, _, hEq, rfl⟩ := forge_sign_comb_support S sigBound n _ _ skB forBob log hBnd
-            (by cases forBob <;> simp) (by cases forBob <;> simp) hm
-          rcases Prod.mk.inj hEq with ⟨_, rfl⟩
+              (fun a'' ha'' heq => h2 a'' ha'' (by injection encSignedDHAuthPayload.injective heq))
+              h1.2
+        · obtain ⟨_, _, rfl, rfl⟩ := forge_sign_comb_support S sigBound n _ _ skB forBob log hBnd
+            (by cases forBob <;> rfl) hm
           refine ⟨?_, by simp⟩
           cases forBob
           · exact hOld
@@ -689,14 +633,13 @@ private theorem forgeCombStep_inv (F : PrimeOrderGroupFamily) (S : WordSignature
         rcases mem_support_map_runWith_ite (h := step) hm with ⟨_, hm⟩ | ⟨_, hm⟩
         · rcases mem_support_map_runWith_ite (h := step) hm with ⟨hver, hm⟩ | ⟨_, hm⟩
           · rcases mem_support_map_runWith_ite (h := step) hm with ⟨hfgB, hm⟩ | ⟨_, hm⟩
-            · supp_cases hm [step, ProbOracleComp.runWith_pure, PMF.pure_map]
-              simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+            · simp only [Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
                 beq_iff_eq] at hfgB hver
-              refine ⟨hOld, fun _ => ⟨forge_not_contains_of_no_any
-                (by simpa only [hfgB.1, ↓reduceIte] using hlog) fun b hb heq => ?_,
-                by simpa only [hfgB.1, ↓reduceIte] using hver.2⟩⟩
-              injection encSignedDHAuthPayload.injective heq with _ _ hs1 hs2
-              exact hfgB.2 b hb ⟨hs1, hs2⟩
+              exact forge_inv_forged S pkA pkB
+                (fun b => encSignedDHAuthPayload (.respond pkA pkB b.share1 b.share2))
+                hOld hfgB.1 hm (by simpa only [hfgB.1, ↓reduceIte] using hlog) (fun b hb heq => by
+                  injection encSignedDHAuthPayload.injective heq with _ _ hs1 hs2
+                  exact hfgB.2 b hb ⟨hs1, hs2⟩) hver.2
             · exact hNoFg hm rfl
           · exact hNoFg hm hfg
         · exact hNoFg hm hfg
@@ -772,30 +715,18 @@ theorem advantage_simBR93Game_forge_le (F : PrimeOrderGroupFamily) (S : WordSign
       OracleComp.FlagBad := by
     refine ProbOracleComp.identicalUntilBad_withBadFlag (step false) (step true)
       fun ⟨op, req⟩ s a s' => ?_
-    cases op with
-    | getParams | sendInit | reveal | corrupt | test => rfl
-    | sendRespond =>
-      cases forBob with
-      | true => rfl
-      | false =>
-        simp only [step, forgeFlagStep, simBR93Challenger, Bool.false_or, Bool.false_and,
-          Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
+    cases op <;> cases forBob <;>
+      simp only [step, forgeFlagStep, simBR93Challenger, Bool.false_or, Bool.false_and,
+        Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte] <;>
+      try rfl
+    · refine pmf_map_flag_false_eq ?_
+      split_ifs <;> first | exact Or.inr rfl | exact Or.inl (by grind)
+    · cases s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
+      | none => rfl
+      | some _ =>
+        dsimp only
         refine pmf_map_flag_false_eq ?_
-        split_ifs <;> try exact Or.inr rfl
-        exact Or.inl (by grind)
-    | sendFinish =>
-      cases forBob with
-      | false => rfl
-      | true =>
-        simp only [step, forgeFlagStep, simBR93Challenger, Bool.true_and, Bool.false_and,
-          Bool.false_eq_true, ↓reduceIte]
-        cases s.alice[(decBR93FinishReq.decode req).sessionIdx]? with
-        | none => rfl
-        | some _ =>
-          dsimp only
-          refine pmf_map_flag_false_eq ?_
-          split_ifs <;> try exact Or.inr rfl
-          exact Or.inl (by grind)
+        split_ifs <;> first | exact Or.inr rfl | exact Or.inl (by grind)
   have hiub1S : ProbOracleComp.IdenticalUntilBad
       (OracleComp.withBadFlag (step true)) hStop OracleComp.FlagBad :=
     ProbOracleComp.IdenticalUntilBad.of_flag (OracleComp.isFlagMonotone_withBadFlag (step true))
@@ -829,10 +760,9 @@ theorem advantage_simBR93Game_forge_le (F : PrimeOrderGroupFamily) (S : WordSign
   rw [Game.coe_succProbability]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   rw [← hSim, ProbOracleComp.runWith_run_interpret, PMF.map_comp, PMF.map_comp]
-  refine Probability.PMF.map_true_mono _ fun x hx hfg => ?_
-  obtain ⟨hnot, hver⟩ := (ProbOracleComp.runWith_invariant hComb inv
-    (forgeCombStep_inv F S sigBound n d keysA.1 keysA.2 keysB.1 keysB.2 forBob ideal hBnd)
-    (adversary n []) ({}, []) hInv0 x.1 x.2 hx).2 hfg
-  simp only [Function.comp_def, hnot, hver, Bool.not_false, Bool.and_self]
+  refine Probability.PMF.map_true_mono _ fun x hx hfg => by
+    simpa [Function.comp_def] using (ProbOracleComp.runWith_invariant hComb inv
+      (forgeCombStep_inv F S sigBound n d keysA.1 keysA.2 keysB.1 keysB.2 forBob ideal hBnd)
+      (adversary n []) ({}, []) hInv0 x.1 x.2 hx).2 hfg
 
 end Cslib.Crypto.Protocols.AKE
