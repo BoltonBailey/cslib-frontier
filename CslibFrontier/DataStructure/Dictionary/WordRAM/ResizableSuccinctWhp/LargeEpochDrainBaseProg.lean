@@ -49,9 +49,10 @@ Provides:
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FastEpochInvGen.fixed_pool_core`,
   `fastKeyAt_eq_of_fixed_pool`: shared non-tier `FastEpochInvGen` fields and `fastKeyAt`
   invariance across transitions preserving `fl.mp` and `fl.io.ownedSet`.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_drainOldShadowMaint`,
-  `drainOldShadowMaintProg_framedTriple`: `Memory.FramedTriple` (`cost ≤ 2473`) and
-  `RealizesBounded .exact` certificates for `drainOldShadowMaintProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.readBktLane_ft`,
+  `realizesBounded_drainOldShadowMaint`, `drainOldShadowMaintProg_framedTriple`: read-only bucket
+  lane wrapper and `Memory.FramedTriple` (`cost ≤ 2473`) / `RealizesBounded .exact` certificates for
+  `drainOldShadowMaintProg`.
 
 ## Implementation notes
 
@@ -382,7 +383,8 @@ private theorem drainShadow_start_ft {fl : FastEpochLayout} {w : ℕ} {args : Dr
       fun _ _ h => h
     rw [ite_eq_right hthr]
 
-private theorem readBktLane_ft {fl : FastEpochLayout} {w pBase b lane v : ℕ}
+/-- Read bucket lane `(b, lane)` when its packed value equals `v` (`S = ∅`, `cost ≤ 7`). -/
+theorem readBktLane_ft {fl : FastEpochLayout} {w pBase b lane v : ℕ}
     {s : Memory.State} (hr : FastLayoutReady w fl s) (hp : pBase = fl.pBase)
     (hb : b < numBucketsWhp fl.N) (hl : lane < 16)
     (hv : readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
