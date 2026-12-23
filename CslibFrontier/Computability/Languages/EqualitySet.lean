@@ -7,9 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.Morphism
-public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Computability.MyhillNerode
 
 import Cslib.Computability.Languages.RegularLanguage
@@ -196,7 +194,8 @@ theorem ofPair_append [DecidableEq β] (x₀ x₁ y₀ y₁ : List β) :
     | nil => simp only [ofPair, step, List.nil_append, List.cons_append, Option.bind_some]
     | cons b y₀ =>
       by_cases hab : a = b
-      · subst hab; simp only [ofPair, List.cons_append, ↓reduceIte, ih]
+      · subst hab
+        simp only [ofPair, List.cons_append, ↓reduceIte, ih]
       · simp only [ofPair, List.cons_append, hab, ↓reduceIte, Option.bind_none]
 
 @[simp] theorem step_nil [DecidableEq β] (s : Overflow β) : step s [] [] = some s := by
@@ -234,13 +233,13 @@ theorem eq_of_step_eq_some_zero [DecidableEq β] {s₁ s₂ : Overflow β} {x y 
   · exact (hne (h₂.trans h₁.symm)).elim
   · exact (hne (h₂.symm.trans h₁)).elim
   · exact (hne (h₁.trans h₂.symm)).elim
-  · cases List.append_cancel_right (h₁.trans h₂.symm); rfl
+  · simpa using List.append_cancel_right (h₁.trans h₂.symm)
   · rw [h₂, ← List.append_assoc, List.cons_append] at h₁
     exact (hne h₁).elim
   · exact (hne (h₁.symm.trans h₂)).elim
   · rw [h₁, ← List.append_assoc, List.cons_append] at h₂
     exact (hne h₂).elim
-  · cases List.append_cancel_right (h₁.symm.trans h₂); rfl
+  · simpa using List.append_cancel_right (h₁.symm.trans h₂)
 
 end Overflow
 
@@ -267,8 +266,8 @@ theorem mtr_overflowDA_from [DecidableEq β] (h g : Hom α β) (u₁ u₂ v₁ v
     change (overflowDA h g u₁ u₂ v₁ v₂).mtr
         (os.bind fun s => Overflow.step s (h [a]) (g [a])) w = _
     rw [ih, Option.bind_assoc]
-    congr 1; funext s
-    rw [Hom.map_cons h a w, Hom.map_cons g a w, Overflow.step_append]
+    exact congrArg (Option.bind os) (funext fun s => by
+      rw [Hom.map_cons h a w, Hom.map_cons g a w, Overflow.step_append])
 
 theorem mtr_overflowDA [DecidableEq β] (h g : Hom α β) (u₁ u₂ v₁ v₂ : List β) (w : List α) :
     (overflowDA h g u₁ u₂ v₁ v₂).mtr (overflowDA h g u₁ u₂ v₁ v₂).start w =
@@ -399,6 +398,13 @@ private theorem coaccessibleOverflow_of_step [DecidableEq β] {h g : Hom α β}
     Overflow.step_append, hstep, Option.bind_some]
   exact hw
 
+private theorem ofPair_hom_append [DecidableEq β] (h g : Hom α β) (u₁ v₁ : List β)
+    (u v : List α) :
+    Overflow.ofPair (u₁ ++ h (u ++ v)) (v₁ ++ g (u ++ v)) =
+      (Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u)).bind fun s => Overflow.step s (h v) (g v) := by
+  rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
+    Overflow.ofPair_append]
+
 /-- Every prefix of a word reaching a co-accessible overflow state passes through an active
 overflow state. -/
 theorem activeOverflow_of_prefix [DecidableEq β] {h g : Hom α β} {u₁ u₂ v₁ v₂ : List β}
@@ -407,8 +413,7 @@ theorem activeOverflow_of_prefix [DecidableEq β] {h g : Hom α β} {u₁ u₂ v
     (hco : CoaccessibleOverflow h g u₂ v₂ s) :
     ∃ t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂, Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t := by
   obtain ⟨v, rfl⟩ := hu
-  rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
-    Overflow.ofPair_append] at hw
+  rw [ofPair_hom_append] at hw
   rcases hu' : Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | t
   · simp [hu'] at hw
   · rw [hu', Option.bind_some] at hw
@@ -471,39 +476,32 @@ private theorem trimmedOverflowDA_mtr_eq_some_iff [DecidableEq β] (h g : Hom α
         Subtype.val = some s ↔
       Overflow.ofPair (u₁ ++ h w) (v₁ ++ g w) = some s ∧
         ∀ u, u <+: w → ∃ t ∈ Q, Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t := by
+  let M := trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q
+  change (M.mtr M.start w).map Subtype.val = some s ↔ _
   induction w using List.reverseRecOn generalizing s with
   | nil =>
-    simp only [trimmedOverflowDA, Cslib.FLTS.mtr, List.foldl_nil, Hom.map_nil, List.append_nil]
+    simp only [M, trimmedOverflowDA, Cslib.FLTS.mtr, List.foldl_nil, Hom.map_nil, List.append_nil]
     rcases h0 : Overflow.ofPair u₁ v₁ with _ | s₀
     · simp
     · by_cases hs₀ : s₀ ∈ Q
       · simp only [hs₀, ↓reduceDIte, Option.map_some, Option.some.injEq]
         refine ⟨fun heq => ⟨heq, fun u hu => ?_⟩, fun ⟨heq, _⟩ => heq⟩
-        rw [List.prefix_nil.mp hu]
-        exact ⟨s₀, hs₀, by simpa using h0⟩
+        exact ⟨s₀, hs₀, by simpa [List.prefix_nil.mp hu] using h0⟩
       · simp only [hs₀, ↓reduceDIte, Option.map_none, reduceCtorEq, false_iff, not_and]
         intro _ hall
         obtain ⟨t, htQ, ht⟩ := hall [] List.nil_prefix
         simp only [Hom.map_nil, List.append_nil, h0, Option.some.injEq] at ht
         exact hs₀ (ht ▸ htQ)
   | append_singleton w a ih =>
-    have hstep_mtr :
-        (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).mtr
-          (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).start (w ++ [a]) =
-        (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).tr
-          ((trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).mtr
-            (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).start w) a := by
-      simp [Cslib.FLTS.mtr]
-    rw [hstep_mtr]
+    rw [show M.mtr M.start (w ++ [a]) = M.tr (M.mtr M.start w) a by simp [Cslib.FLTS.mtr]]
     constructor
     · intro hmap
-      rcases hmtr : (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).mtr
-          (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).start w with _ | ⟨s₀, hs₀Q⟩
+      rcases hmtr : M.mtr M.start w with _ | ⟨s₀, hs₀Q⟩
       · rw [hmtr] at hmap
-        simp [trimmedOverflowDA] at hmap
-      · have ih0 := (ih s₀).mp (by simp [hmtr])
+        simp [M, trimmedOverflowDA] at hmap
+      · have ⟨hs₀, hall₀⟩ := (ih s₀).mp (by simp [hmtr])
         rw [hmtr] at hmap
-        simp only [trimmedOverflowDA, Option.bind_some] at hmap
+        simp only [M, trimmedOverflowDA, Option.bind_some] at hmap
         rcases hst : Overflow.step s₀ (h [a]) (g [a]) with _ | s₁
         · simp [hst] at hmap
         · rw [hst] at hmap
@@ -511,39 +509,28 @@ private theorem trimmedOverflowDA_mtr_eq_some_iff [DecidableEq β] (h g : Hom α
           · simp only [hs₁Q, ↓reduceDIte, Option.map_some, Option.some.injEq] at hmap
             subst hmap
             have hwa : Overflow.ofPair (u₁ ++ h (w ++ [a])) (v₁ ++ g (w ++ [a])) = some s₁ := by
-              rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
-                Overflow.ofPair_append, ih0.1, Option.bind_some]
+              rw [ofPair_hom_append, hs₀, Option.bind_some]
               exact hst
             refine ⟨hwa, fun u hu => ?_⟩
             obtain ⟨r, hr⟩ := hu
             cases r using List.reverseRecOn with
-            | nil =>
-              rw [List.append_nil] at hr
-              subst hr
-              exact ⟨s₁, hs₁Q, hwa⟩
+            | nil => exact ⟨s₁, hs₁Q, (List.append_nil u ▸ hr) ▸ hwa⟩
             | append_singleton r b =>
               rw [← List.append_assoc] at hr
-              have hup : u <+: w := ⟨r, (List.append_inj_left' hr rfl).symm ▸ rfl⟩
-              exact ih0.2 u hup
+              exact hall₀ u ⟨r, List.append_inj_left' hr rfl⟩
           · simp [hs₁Q] at hmap
     · rintro ⟨hwa, hall⟩
-      obtain ⟨s₀, hs₀Q, hs₀⟩ := hall w (List.prefix_append _ _)
-      have hmtr_some : ((trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).mtr
-          (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).start w).map Subtype.val = some s₀ :=
-        (ih s₀).mpr ⟨hs₀, fun u hu => hall u (hu.trans (List.prefix_append _ _))⟩
-      rcases hmtr : (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).mtr
-          (trimmedOverflowDA h g u₁ u₂ v₁ v₂ Q).start w with _ | ⟨s', hs'Q⟩
+      obtain ⟨s₀, -, hs₀⟩ := hall w (List.prefix_append _ _)
+      have hmtr_some := (ih s₀).mpr ⟨hs₀, fun u hu => hall u (hu.trans (List.prefix_append _ _))⟩
+      rcases hmtr : M.mtr M.start w with _ | ⟨s', hs'Q⟩
       · simp [hmtr] at hmtr_some
       · simp only [hmtr, Option.map_some, Option.some.injEq] at hmtr_some
         subst hmtr_some
         have hst : Overflow.step s' (h [a]) (g [a]) = some s := by
-          rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
-            Overflow.ofPair_append, hs₀, Option.bind_some] at hwa
-          exact hwa
+          rwa [ofPair_hom_append, hs₀, Option.bind_some] at hwa
         obtain ⟨t, htQ, ht⟩ := hall (w ++ [a]) List.prefix_rfl
-        rw [hwa, Option.some.injEq] at ht
-        have hsQ : s ∈ Q := ht ▸ htQ
-        simp [trimmedOverflowDA, hst, hsQ]
+        have hsQ : s ∈ Q := Option.some.inj (hwa.symm.trans ht) ▸ htQ
+        simp [M, trimmedOverflowDA, hst, hsQ]
 
 theorem language_trimmedOverflowDA_of_subset [DecidableEq β] (h g : Hom α β)
     (u₁ u₂ v₁ v₂ : List β) (Q : Set (Overflow β)) [DecidablePred (· ∈ Q)] :
@@ -665,7 +652,7 @@ theorem encard_range_leftQuotient_genEqualitySet [DecidableEq β]
   · have h0 : (0 : _root_.Language α) ∈
         Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient :=
       zero_mem_range_leftQuotient_iff.mpr hdead
-    rw [← Set.encard_insert_of_notMem (a := 0) (by intro h; exact h.2 rfl),
+    rw [← Set.encard_insert_of_notMem (a := 0) (Set.notMem_sdiff_of_mem rfl),
       Set.insert_sdiff_singleton, Set.insert_eq_of_mem h0]
   · have h0 : (0 : _root_.Language α) ∉
         Set.range (genEqualitySet h g u₁ u₂ v₁ v₂).leftQuotient :=
@@ -719,20 +706,20 @@ private theorem finite_overflows_on_finite_alphabet {S : Set β} (hS : S.Finite)
     match l with
     | [] => .zero
     | a :: t => if side then .left a.val (t.map Subtype.val) else .right a.val (t.map Subtype.val)
+  let mk (a : β) (t : List β) (hm : ∀ b ∈ a :: t, b ∈ S) : List S :=
+    ⟨a, hm a List.mem_cons_self⟩ :: t.pmap Subtype.mk fun b hb => hm b (List.mem_cons_of_mem a hb)
+  have hmk_len (a : β) (t : List β) (hm) : (mk a t hm).length = t.length + 1 := by
+    simp [mk]
   refine (((Set.finite_univ (α := Bool)).prod (List.finite_length_le S k)).image f).subset ?_
   rintro s ⟨hlen, hmem⟩
   cases s with
   | zero => exact ⟨(false, []), ⟨trivial, Nat.zero_le k⟩, rfl⟩
   | left a t =>
-    refine ⟨(true, ⟨a, hmem a List.mem_cons_self⟩ ::
-        t.pmap Subtype.mk fun b hb => hmem b (List.mem_cons_of_mem a hb)),
-      ⟨trivial, by rw [Set.mem_ofPred_eq, List.length_cons, List.length_pmap]; exact hlen⟩, ?_⟩
-    simp only [f, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
+    refine ⟨(true, mk a t hmem), ⟨trivial, (hmk_len a t hmem).trans_le hlen⟩, ?_⟩
+    simp only [f, mk, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
   | right a t =>
-    refine ⟨(false, ⟨a, hmem a List.mem_cons_self⟩ ::
-        t.pmap Subtype.mk fun b hb => hmem b (List.mem_cons_of_mem a hb)),
-      ⟨trivial, by rw [Set.mem_ofPred_eq, List.length_cons, List.length_pmap]; exact hlen⟩, ?_⟩
-    simp only [f, Bool.false_eq_true, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
+    refine ⟨(false, mk a t hmem), ⟨trivial, (hmk_len a t hmem).trans_le hlen⟩, ?_⟩
+    simp only [f, mk, Bool.false_eq_true, ↓reduceIte, List.map_pmap, List.pmap_eq_map, List.map_id']
 
 private theorem mem_usedLetters_of_ofPair {h g : Hom α β} [DecidableEq β] {u : List α}
     {s : Overflow β} (hs : Overflow.ofPair (h u) (g u) = some s) :
@@ -856,7 +843,7 @@ private example :
                 (g ((n, false) :: (n, true) :: u₂)) = Overflow.ofPair (h u₂) (g u₂) := by
               simp [hh, hg, Overflow.ofPair]
             rw [hdrop]
-            exact ih w (by simp at hlen; omega) hw' u₂ hu₂
+            exact ih w (Nat.le_of_succ_le (Nat.le_of_succ_le_succ hlen)) hw' u₂ hu₂
       · simp [hh, hg] at hw
   refine ⟨h, g, ?_, hnotreg⟩
   ext w
@@ -879,51 +866,39 @@ private theorem critical_left_length_lt {h g : Hom α β} {p M : ℕ}
   classical
   by_contra hge
   push Not at hge
-  have hMpos : 0 < M := by
-    by_contra hM0
-    have hMzero : M = 0 := by omega
-    have hg0 : (g (a :: w₁)).length = 0 :=
-      Nat.eq_zero_of_le_zero (by simpa [hMzero] using Hom.length_apply_le_mul hM (a :: w₁))
-    have hlen1 := congrArg List.length h₁
-    rw [List.length_append, hg0] at hlen1
-    have := List.length_pos_iff.mpr hz_ne
-    omega
+  have hMpos : 0 < M := Nat.pos_of_ne_zero fun hM0 => by
+    have hg0 : g (a :: w₁) = [] := by simpa [hM0] using Hom.length_apply_le_mul hM (a :: w₁)
+    rw [hg0] at h₁
+    exact hz_ne (List.append_eq_nil_iff.mp h₁).1
   have extractPrefix : ∀ (c : α) (w : List α), z ++ h (c :: w) = g (c :: w) →
       ∃ u : List α, g (c :: u) <+: z ∧ p ≤ u.length := by
     intro c w hcw
     have hpref_all : ∀ k ≤ w.length, g (c :: w.take k) <+: g (c :: w) := fun k _ =>
       ⟨g (w.drop k), by rw [← Hom.map_append, List.cons_append, List.take_append_drop]⟩
     have hz_pref : z <+: g (c :: w) := ⟨h (c :: w), hcw⟩
-    have h0 : g (c :: w.take 0) <+: z := by
-      rcases List.prefix_or_prefix_of_prefix (hpref_all 0 (Nat.zero_le _)) hz_pref with hok | hbig
-      · exact hok
-      · have hle := hbig.length_le
-        have hcM := hM c
-        simp only [List.take_zero] at hle
-        nlinarith
+    have h0 : g (c :: w.take 0) <+: z :=
+      (List.prefix_or_prefix_of_prefix (hpref_all 0 (Nat.zero_le _)) hz_pref).resolve_right
+        fun hbig => by
+          have hle := hbig.length_le
+          simp only [List.take_zero] at hle
+          nlinarith [hM c]
     let S : Finset ℕ := (Finset.range (w.length + 1)).filter fun k => g (c :: w.take k) <+: z
     have hSne : S.Nonempty := ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.succ_pos _), h0⟩⟩
     let k := S.max' hSne
-    have hk_mem : k ∈ S := Finset.max'_mem S hSne
-    have hk_le : k ≤ w.length :=
-      Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hk_mem).1)
-    have hk_pref : g (c :: w.take k) <+: z := (Finset.mem_filter.mp hk_mem).2
+    obtain ⟨hk_r, hk_pref⟩ := Finset.mem_filter.mp (Finset.max'_mem S hSne)
+    have hk_le : k ≤ w.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk_r)
     have hglen : (p + 1) * M ≤ (g (c :: w.take k)).length := by
       by_cases hkend : k = w.length
-      · rw [hkend, List.take_length] at hk_pref ⊢
-        have hlen_ge : z.length ≤ (g (c :: w)).length := hz_pref.length_le
-        nlinarith
+      · rw [hkend, List.take_length]
+        nlinarith [hz_pref.length_le]
       · have hk1_not : ¬(g (c :: w.take (k + 1)) <+: z) := fun hbad => by
           have := Finset.le_max' S (k + 1)
             (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), hbad⟩)
           omega
-        have hz_lt : z.length < (g (c :: w.take (k + 1))).length := by
-          rcases List.prefix_or_prefix_of_prefix (hpref_all (k + 1) (by omega)) hz_pref with h1 | h2
-          · exact absurd h1 hk1_not
-          · by_contra hle
-            exact hk1_not (by
-              rw [List.prefix_iff_eq_take.mp h2, le_antisymm h2.length_le (by omega),
-                List.take_length])
+        have hz_lt : z.length < (g (c :: w.take (k + 1))).length :=
+          (List.prefix_or_prefix_of_prefix (hpref_all (k + 1) (by omega)) hz_pref).elim
+            (fun h1 => absurd h1 hk1_not) fun h2 => lt_of_le_of_ne h2.length_le fun heq =>
+              hk1_not (by rw [List.prefix_iff_eq_take.mp h2, heq, List.take_length])
         have hstep : (g (c :: w.take (k + 1))).length ≤ (g (c :: w.take k)).length + M := by
           rw [List.take_succ_eq_append_getElem (by omega), ← List.cons_append, Hom.map_append,
             List.length_append]
@@ -931,9 +906,8 @@ private theorem critical_left_length_lt {h g : Hom α β} {p M : ℕ}
         nlinarith
     have hbound : (g (c :: w.take k)).length ≤ ((w.take k).length + 1) * M := by
       simpa [List.length_cons] using Hom.length_apply_le_mul hM (c :: w.take k)
-    refine ⟨w.take k, hk_pref, ?_⟩
-    have : p + 1 ≤ (w.take k).length + 1 := Nat.le_of_mul_le_mul_right (le_trans hglen hbound) hMpos
-    omega
+    exact ⟨w.take k, hk_pref,
+      Nat.le_of_succ_le_succ (Nat.le_of_mul_le_mul_right (hglen.trans hbound) hMpos)⟩
   obtain ⟨u₁, hu₁_pref, hu₁_len⟩ := extractPrefix a w₁ h₁
   obtain ⟨u₂, hu₂_pref, hu₂_len⟩ := extractPrefix b w₂ h₂
   rcases List.prefix_or_prefix_of_prefix hu₁_pref hu₂_pref with h12 | h21
@@ -1029,40 +1003,35 @@ theorem isRegular_equalitySet_of_hasBoundedDelay [Finite α] {h g : Hom α β} {
   let trace (p : Crit × α) : Set (Overflow β) :=
     match Overflow.step p.fst.val (h [p.snd]) (g [p.snd]) with
     | none => ∅
-    | some s₁ =>
-      if hco : CoaccessibleOverflow h g [] [] s₁ then
-        {t | ∃ k ≤ (Classical.choose hco).length,
-          Overflow.step s₁ (h ((Classical.choose hco).take k))
-            (g ((Classical.choose hco).take k)) = some t}
+    | some s₁ => if hco : CoaccessibleOverflow h g [] [] s₁ then
+        {t | ∃ k ≤ (Classical.choose hco).length, Overflow.step s₁
+          (h ((Classical.choose hco).take k)) (g ((Classical.choose hco).take k)) = some t}
       else ∅
   have htrace_fin : ∀ p : Crit × α, (trace p).Finite := fun ⟨u, a⟩ => by
     dsimp only [trace]
-    cases Overflow.step u.val (h [a]) (g [a]) with
-    | none => exact Set.finite_empty
-    | some s₁ =>
-      dsimp only
-      split_ifs with hco
-      · exact ((Set.finite_Iic (Classical.choose hco).length).image
-          (fun k => Overflow.step s₁ (h ((Classical.choose hco).take k))
-            (g ((Classical.choose hco).take k)))).preimage (Option.some_injective _).injOn
+    split
+    · exact Set.finite_empty
+    · split_ifs
+      · exact ((Set.finite_Iic _).image _).preimage (Option.some_injective _).injOn
       · exact Set.finite_empty
   have : Finite Crit := hCrit_fin.to_subtype
   refine (hCrit_fin.union (Set.finite_iUnion htrace_fin)).subset fun s ⟨⟨x, hx⟩, hsco⟩ => ?_
-  have hpref : ∀ i ≤ x.length, ∃ t ∈ ActiveOverflow h g [] [] [] [],
-      Overflow.ofPair (h (x.take i)) (g (x.take i)) = some t := fun i _ => by
+  have hpref (i : ℕ) (_ : i ≤ x.length) : ∃ t ∈ ActiveOverflow h g [] [] [] [],
+      Overflow.ofPair (h (x.take i)) (g (x.take i)) = some t := by
     simpa using activeOverflow_of_prefix (List.take_prefix i x) hx hsco
+  have ofStep {u v : List α} {a b : Overflow β} (ha : Overflow.ofPair (h u) (g u) = some a)
+      (hab : Overflow.ofPair (h (u ++ v)) (g (u ++ v)) = some b) :
+      Overflow.step a (h v) (g v) = some b := by
+    simpa [ha] using (ofPair_hom_append h g [] [] u v).symm.trans (by simpa using hab)
   let I : Finset ℕ := (Finset.range (x.length + 1)).filter fun i =>
     ∃ t, Overflow.ofPair (h (x.take i)) (g (x.take i)) = some t ∧ IsCritical h g t
   have hIne : I.Nonempty := ⟨0, Finset.mem_filter.mpr
     ⟨Finset.mem_range.mpr (Nat.succ_pos _), .zero, by simp, Or.inl rfl⟩⟩
   set i := I.max' hIne
-  have hi_mem := Finset.max'_mem I hIne
-  have hi_le : i ≤ x.length :=
-    Nat.lt_succ_iff.mp (Finset.mem_range.mp (Finset.mem_filter.mp hi_mem).1)
+  obtain ⟨hi_r, u', hu', hcr⟩ := Finset.mem_filter.mp (Finset.max'_mem I hIne)
+  have hi_le : i ≤ x.length := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi_r)
   obtain ⟨u, hu_act, hu_ofPair⟩ := hpref i hi_le
-  have hu_crit : IsCritical h g u := by
-    obtain ⟨u', hu', hcr⟩ := (Finset.mem_filter.mp hi_mem).2
-    exact Option.some.inj (hu'.symm.trans hu_ofPair) ▸ hcr
+  have hu_crit : IsCritical h g u := Option.some.inj (hu'.symm.trans hu_ofPair) ▸ hcr
   by_cases hi_end : i = x.length
   · rw [hi_end, List.take_length] at hu_ofPair
     exact Or.inl (Option.some.inj (hu_ofPair.symm.trans (by simpa using hx)) ▸ ⟨hu_act, hu_crit⟩)
@@ -1070,30 +1039,20 @@ theorem isRegular_equalitySet_of_hasBoundedDelay [Finite α] {h g : Hom α β} {
     have hi_lt : i < x.length := by omega
     let y : List α := x.drop (i + 1)
     obtain ⟨s₁, hs₁_act, hs₁_ofPair⟩ := hpref (i + 1) (by omega)
-    have hs₁_step : Overflow.step u (h [x[i]'hi_lt]) (g [x[i]'hi_lt]) = some s₁ := by
-      rwa [List.take_succ_eq_append_getElem hi_lt, Hom.map_append, Hom.map_append,
-        Overflow.ofPair_append, hu_ofPair, Option.bind_some] at hs₁_ofPair
-    have hs₁_y : Overflow.step s₁ (h y) (g y) = some s := by
-      have hx' : Overflow.ofPair (h (x.take (i + 1)) ++ h y) (g (x.take (i + 1)) ++ g y) =
-          some s := by
-        rw [← Hom.map_append, ← Hom.map_append, List.take_append_drop]; simpa using hx
-      rwa [Overflow.ofPair_append, hs₁_ofPair, Option.bind_some] at hx'
+    have hs₁_step := ofStep hu_ofPair (List.take_succ_eq_append_getElem hi_lt ▸ hs₁_ofPair)
+    have hs₁_y := ofStep (v := y) (b := s) hs₁_ofPair (by simpa [y, List.take_append_drop] using hx)
     refine Set.mem_iUnion.mpr ⟨(⟨u, hu_act, hu_crit⟩, x[i]'hi_lt), ?_⟩
     simp only [trace, hs₁_step, hs₁_act.2, ↓reduceDIte]
-    have hw₀ : Overflow.step s₁ (h (Classical.choose hs₁_act.2))
-        (g (Classical.choose hs₁_act.2)) = some .zero := by
-      simpa using Classical.choose_spec hs₁_act.2
+    have hw₀ : Overflow.step s₁ (h (Classical.choose hs₁_act.2)) (g (Classical.choose hs₁_act.2)) =
+        some .zero := by simpa using Classical.choose_spec hs₁_act.2
     obtain ⟨hy_lt, hy_take⟩ := prefix_of_noncritical_path (y := y) hw₀ fun v hv => by
-      have hlen : i + 1 + v.length ≤ x.length := by
-        have := hv.length_le; simp only [y, List.length_drop] at this; omega
+      have hlen : i + 1 + v.length ≤ x.length := Nat.add_comm .. ▸
+        Nat.add_le_of_le_sub (by omega) (hv.length_le.trans_eq (List.length_drop ..))
       obtain ⟨t, ht_act, ht_ofPair⟩ := hpref (i + 1 + v.length) hlen
-      have ht_step : Overflow.step s₁ (h v) (g v) = some t := by
-        rwa [List.take_add, ← List.prefix_iff_eq_take.mp hv, Hom.map_append, Hom.map_append,
-          Overflow.ofPair_append, hs₁_ofPair, Option.bind_some] at ht_ofPair
-      refine ⟨t, ht_step, ht_act.2, fun hcr => ?_⟩
-      have := Finset.le_max' I (i + 1 + v.length)
-        (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), t, ht_ofPair, hcr⟩)
-      omega
+      have ht_step := ofStep (v := v) (b := t) hs₁_ofPair
+        (by rwa [List.prefix_iff_eq_take.mp hv, ← List.take_add])
+      exact ⟨t, ht_step, ht_act.2, fun hcr => absurd (Finset.le_max' I (i + 1 + v.length)
+        (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), t, ht_ofPair, hcr⟩)) (by omega)⟩
     exact ⟨y.length, Nat.le_of_lt hy_lt, hy_take ▸ hs₁_y⟩
 
 /-! ### Effective construction of regular equality sets (§5.4) -/
@@ -1131,25 +1090,20 @@ structure StrongSolvabilityCondition (h g : Hom α β) where
   decideLeft u := decide (∃ a : α, ssc.decideGPCP (u ++ h [a]) [] (g [a]) [] = true)
   decideLeft_iff u := by
     simp only [decide_eq_true_eq, ssc.decideGPCP_iff, mem_genEqualitySet, List.append_nil]
-    constructor
-    · rintro ⟨a, w, hw⟩
-      exact ⟨a :: w, List.cons_ne_nil _ _, by
-        rw [Hom.map_cons h a w, Hom.map_cons g a w, ← List.append_assoc]; exact hw⟩
-    · rintro ⟨w, hne, hw⟩
-      rcases List.exists_cons_of_ne_nil hne with ⟨a, w', rfl⟩
-      exact ⟨a, w', by
-        rw [Hom.map_cons h a w', Hom.map_cons g a w', ← List.append_assoc] at hw; exact hw⟩
+    refine ⟨fun ⟨a, w, hw⟩ => ⟨a :: w, List.cons_ne_nil _ _, ?_⟩, fun ⟨w, hne, hw⟩ => ?_⟩
+    · rwa [Hom.map_cons h, Hom.map_cons g, ← List.append_assoc]
+    · rcases List.exists_cons_of_ne_nil hne with ⟨a, w', rfl⟩
+      rw [Hom.map_cons h, Hom.map_cons g, ← List.append_assoc] at hw
+      exact ⟨a, w', hw⟩
   decideRight u := decide (∃ a : α, ssc.decideGPCP (h [a]) [] (u ++ g [a]) [] = true)
   decideRight_iff u := by
     simp only [decide_eq_true_eq, ssc.decideGPCP_iff, mem_genEqualitySet, List.append_nil]
-    constructor
-    · rintro ⟨a, w, hw⟩
-      exact ⟨a :: w, List.cons_ne_nil _ _, by
-        rw [Hom.map_cons g a w, Hom.map_cons h a w, ← List.append_assoc]; exact hw.symm⟩
-    · rintro ⟨w, hne, hw⟩
-      rcases List.exists_cons_of_ne_nil hne with ⟨a, w', rfl⟩
-      exact ⟨a, w', by
-        rw [Hom.map_cons g a w', Hom.map_cons h a w', ← List.append_assoc] at hw; exact hw.symm⟩
+    refine ⟨fun ⟨a, w, hw⟩ => ⟨a :: w, List.cons_ne_nil _ _, ?_⟩, fun ⟨w, hne, hw⟩ => ?_⟩
+    · rw [Hom.map_cons g, Hom.map_cons h, ← List.append_assoc]
+      exact hw.symm
+    · rcases List.exists_cons_of_ne_nil hne with ⟨a, w', rfl⟩
+      rw [Hom.map_cons g, Hom.map_cons h, ← List.append_assoc] at hw
+      exact ⟨a, w', hw.symm⟩
 
 /-- One breadth-first expansion step of active overflow states [HarjuKarhumaki1997, Theorem 5.8,
 Step (2), p. 476]. -/
@@ -1170,13 +1124,10 @@ private theorem bfsStep_subset_active [Fintype α] [DecidableEq β] (h g : Hom �
     {Q : Finset (Overflow β)} (hQ : ∀ s ∈ Q, s ∈ ActiveOverflow h g u₁ u₂ v₁ v₂) :
     ∀ s ∈ bfsStep h g coacc Q, s ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := by
   intro s hs
-  rw [bfsStep, Finset.mem_union] at hs
-  rcases hs with hs | hs
+  rcases Finset.mem_union.mp hs with hs | hs
   · exact hQ s hs
-  · rw [Finset.mem_biUnion] at hs
-    obtain ⟨t, htQ, hs⟩ := hs
-    rw [Finset.mem_biUnion] at hs
-    obtain ⟨a, -, hs⟩ := hs
+  · obtain ⟨t, htQ, hs⟩ := Finset.mem_biUnion.mp hs
+    obtain ⟨a, -, hs⟩ := Finset.mem_biUnion.mp hs
     rcases hst : Overflow.step t (h [a]) (g [a]) with _ | s'
     · simp [hst] at hs
     · rw [hst] at hs
@@ -1185,8 +1136,7 @@ private theorem bfsStep_subset_active [Fintype α] [DecidableEq β] (h g : Hom �
         subst hs
         obtain ⟨⟨u, hu⟩, -⟩ := hQ t htQ
         refine ⟨⟨u ++ [a], ?_⟩, (hcoacc s).mp hc⟩
-        rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
-          Overflow.ofPair_append, hu, Option.bind_some]
+        rw [ofPair_hom_append, hu, Option.bind_some]
         exact hst
       · simp [hc] at hs
 
@@ -1198,26 +1148,20 @@ private theorem exists_bfs_fixpoint [Fintype α] [DecidableEq β] (h g : Hom α 
     ∃ n : ℕ, ((bfsStep h g coacc)^[n + 1] Q₀).card = ((bfsStep h g coacc)^[n] Q₀).card := by
   have hfin : (ActiveOverflow h g u₁ u₂ v₁ v₂).Finite :=
     (isRegular_genEqualitySet_iff_finite_activeOverflow h g u₁ u₂ v₁ v₂).mp hreg
-  have hsub : ∀ n : ℕ, (bfsStep h g coacc)^[n] Q₀ ⊆ hfin.toFinset := by
-    intro n
-    induction n with
-    | zero => intro s hs; exact hfin.mem_toFinset.mpr (hQ₀ s hs)
-    | succ n ih =>
-      rw [Function.iterate_succ_apply']
-      intro s hs
-      exact hfin.mem_toFinset.mpr
+  have hsub : ∀ n : ℕ, (bfsStep h g coacc)^[n] Q₀ ⊆ hfin.toFinset :=
+    Nat.rec (fun s hs => hfin.mem_toFinset.mpr (hQ₀ s hs)) fun _ ih =>
+      (Function.iterate_succ_apply' ..).symm ▸ fun s hs => hfin.mem_toFinset.mpr
         (bfsStep_subset_active h g u₁ u₂ v₁ v₂ coacc hcoacc
           (fun t ht => hfin.mem_toFinset.mp (ih ht)) s hs)
   have hmono : ∀ n : ℕ, ((bfsStep h g coacc)^[n] Q₀).card ≤
-      ((bfsStep h g coacc)^[n + 1] Q₀).card := fun n => by
-    rw [Function.iterate_succ_apply']
-    exact Finset.card_le_card (subset_bfsStep h g coacc _)
+      ((bfsStep h g coacc)^[n + 1] Q₀).card := fun n =>
+    (Function.iterate_succ_apply' ..).symm ▸ Finset.card_le_card (subset_bfsStep h g coacc _)
   have hstrict : ∀ n : ℕ, (∀ m < n, ((bfsStep h g coacc)^[m + 1] Q₀).card ≠
       ((bfsStep h g coacc)^[m] Q₀).card) →
       n ≤ ((bfsStep h g coacc)^[n] Q₀).card := by
     intro n
     induction n with
-    | zero => intro _; exact Nat.zero_le _
+    | zero => exact fun _ => Nat.zero_le _
     | succ n ih =>
       intro hne
       have h1 := ih fun m hm => hne m (Nat.lt_succ_of_lt hm)
@@ -1256,7 +1200,7 @@ private theorem mem_activeStatesBFS_iff [Fintype α] [DecidableEq β] (h g : Hom
     (hreg : (genEqualitySet h g u₁ u₂ v₁ v₂).IsRegular) (s : Overflow β) :
     s ∈ activeStatesBFS h g u₁ u₂ v₁ v₂ coacc hcoacc hreg ↔
       s ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := by
-  unfold activeStatesBFS
+  dsimp only [activeStatesBFS]
   split
   · rename_i h0
     simp only [Finset.notMem_empty, false_iff]
@@ -1266,39 +1210,29 @@ private theorem mem_activeStatesBFS_iff [Fintype α] [DecidableEq β] (h g : Hom
   · rename_i s₀ h0
     split_ifs with hc
     · set Q₀ : Finset (Overflow β) := {s₀}
-      have hQ₀ : ∀ t ∈ Q₀, t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := fun t ht => by
-        rw [Finset.mem_singleton] at ht; subst ht
-        exact ⟨⟨[], by simpa using h0⟩, (hcoacc t).mp hc⟩
+      have hQ₀ : ∀ t ∈ Q₀, t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := fun t ht =>
+        Finset.mem_singleton.mp ht ▸ ⟨⟨[], by simpa using h0⟩, (hcoacc s₀).mp hc⟩
       set n := Nat.find (exists_bfs_fixpoint h g u₁ u₂ v₁ v₂ coacc hcoacc Q₀ hQ₀ hreg)
       set Q := (bfsStep h g coacc)^[n] Q₀
-      have hQ_sub : ∀ t ∈ Q, t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := by
-        have hiter : ∀ k, ∀ t ∈ (bfsStep h g coacc)^[k] Q₀, t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ := by
-          intro k
-          induction k with
-          | zero => exact hQ₀
-          | succ k ih =>
-            rw [Function.iterate_succ_apply']
-            exact bfsStep_subset_active h g u₁ u₂ v₁ v₂ coacc hcoacc ih
-        exact hiter n
+      have hiter : ∀ k, ∀ t ∈ (bfsStep h g coacc)^[k] Q₀,
+          t ∈ ActiveOverflow h g u₁ u₂ v₁ v₂ :=
+        Nat.rec hQ₀ fun _ ih => (Function.iterate_succ_apply' ..).symm ▸
+          bfsStep_subset_active h g u₁ u₂ v₁ v₂ coacc hcoacc ih
       have hfix_card : (bfsStep h g coacc Q).card = Q.card := by
         simpa [Q, n, Function.iterate_succ_apply'] using
           Nat.find_spec (exists_bfs_fixpoint h g u₁ u₂ v₁ v₂ coacc hcoacc Q₀ hQ₀ hreg)
       have hfix : bfsStep h g coacc Q = Q :=
-        (Finset.eq_of_subset_of_card_le (subset_bfsStep h g coacc Q) (le_of_eq hfix_card)).symm
-      have hs₀Q : s₀ ∈ Q := by
-        have hinc : ∀ k, Q₀ ⊆ (bfsStep h g coacc)^[k] Q₀ := fun k => by
-          induction k with
-          | zero => exact Finset.Subset.rfl
-          | succ k ih => rw [Function.iterate_succ_apply']; exact ih.trans (subset_bfsStep _ _ _ _)
-        exact hinc n (Finset.mem_singleton_self s₀)
+        (Finset.eq_of_subset_of_card_le (subset_bfsStep h g coacc Q) hfix_card.le).symm
+      have hinc : ∀ k, Q₀ ⊆ (bfsStep h g coacc)^[k] Q₀ :=
+        Nat.rec Finset.Subset.rfl fun _ ih =>
+          (Function.iterate_succ_apply' ..).symm ▸ ih.trans (subset_bfsStep _ _ _ _)
       have hclosed : ∀ t ∈ Q, ∀ a : α, ∀ t', Overflow.step t (h [a]) (g [a]) = some t' →
-          CoaccessibleOverflow h g u₂ v₂ t' → t' ∈ Q := by
-        intro t htQ a t' hstep hco
+          CoaccessibleOverflow h g u₂ v₂ t' → t' ∈ Q := fun t htQ a t' hstep hco => by
         rw [← hfix, bfsStep, Finset.mem_union]
         right
         refine Finset.mem_biUnion.mpr ⟨t, htQ, Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, ?_⟩⟩
         simp [hstep, (hcoacc t').mpr hco]
-      refine ⟨hQ_sub s, fun ⟨⟨u, hu⟩, hco⟩ => ?_⟩
+      refine ⟨hiter n s, fun ⟨⟨u, hu⟩, hco⟩ => ?_⟩
       suffices ∀ (u : List α) (t : Overflow β),
           Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) = some t →
           CoaccessibleOverflow h g u₂ v₂ t → t ∈ Q from this u s hu hco
@@ -1307,18 +1241,17 @@ private theorem mem_activeStatesBFS_iff [Fintype α] [DecidableEq β] (h g : Hom
       | nil =>
         intro t ht _
         simp only [Hom.map_nil, List.append_nil, h0, Option.some.injEq] at ht
-        exact ht ▸ hs₀Q
+        exact ht ▸ hinc n (Finset.mem_singleton_self s₀)
       | append_singleton u a ih =>
         intro t ht htco
-        rw [Hom.map_append, Hom.map_append, ← List.append_assoc, ← List.append_assoc,
-          Overflow.ofPair_append] at ht
+        rw [ofPair_hom_append] at ht
         rcases hu' : Overflow.ofPair (u₁ ++ h u) (v₁ ++ g u) with _ | t₀
         · simp [hu'] at ht
         · rw [hu', Option.bind_some] at ht
           exact hclosed t₀ (ih t₀ hu' (coaccessibleOverflow_of_step ht htco)) a t ht htco
     · simp only [Finset.notMem_empty, false_iff]
       rintro ⟨⟨u, hu⟩, hco⟩
-      obtain ⟨t, ⟨-, ht_co⟩, ht⟩ := activeOverflow_of_prefix (u := []) (List.nil_prefix) hu hco
+      obtain ⟨t, ⟨-, ht_co⟩, ht⟩ := activeOverflow_of_prefix (u := []) List.nil_prefix hu hco
       simp only [Hom.map_nil, List.append_nil, h0, Option.some.injEq] at ht
       exact hc ((hcoacc s₀).mpr (ht ▸ ht_co))
 
@@ -1405,7 +1338,7 @@ relative to a `SolvabilityCondition` Boolean oracle [HarjuKarhumaki1997, Theorem
 def effectiveEqualityStates [Fintype α] [DecidableEq β] (h g : Hom α β)
     (sc : SolvabilityCondition h g) (hreg : (equalitySet h g).IsRegular) : Finset (Overflow β) :=
   activeStatesBFS h g [] [] [] [] (coaccOfSolvability sc) (coaccOfSolvability_iff sc)
-    (by rw [genEqualitySet_nil]; exact (isRegular_equalitySet_iff_equalitySetZero h g).mp hreg)
+    (genEqualitySet_nil h g ▸ (isRegular_equalitySet_iff_equalitySetZero h g).mp hreg)
 
 theorem mem_effectiveEqualityStates_iff [Fintype α] [DecidableEq β] (h g : Hom α β)
     (sc : SolvabilityCondition h g) (hreg : (equalitySet h g).IsRegular) (s : Overflow β) :
@@ -1507,15 +1440,15 @@ private example :
     let ssc : StrongSolvabilityCondition h h :=
       { decideGPCP := fun u₁ u₂ v₁ v₂ => decide (u₁ ++ u₂ = v₁ ++ v₂)
         decideGPCP_iff := fun u₁ u₂ v₁ v₂ => by
-          have hh : ∀ w : List Bool, h w = [] := fun w => by
-            rw [Hom.apply_eq_flatMap]; simp [h]
+          have hh : ∀ w : List Bool, h w = [] := fun w =>
+            (Hom.apply_eq_flatMap h w).trans (by simp [h])
           simp [hh] }
     ∃ hreg : (equalitySet h h).IsRegular,
       Cslib.Automata.Acceptor.language (effectiveEqualityDAOfStrong h h ssc hreg) =
         equalitySet h h := by
   intro h ssc
-  have hh : ∀ w : List Bool, h w = [] := fun w => by
-    rw [Hom.apply_eq_flatMap]; simp [h]
+  have hh : ∀ w : List Bool, h w = [] := fun w =>
+    (Hom.apply_eq_flatMap h w).trans (by simp [h])
   have hreg : (equalitySet h h).IsRegular := by
     rw [isRegular_equalitySet_iff_finite_activeOverflow]
     refine (Set.finite_singleton Overflow.zero).subset ?_
