@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorSetup
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorPlan
+public import CslibFrontier.Computability.WordRAM.RegisterBanks
+import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorSetup
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyFreeInput
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorRead
 import CslibFrontier.Computability.WordRAM.CountingLoop
@@ -41,7 +43,7 @@ private abbrev plan : Fin 39 → Fin 70 := Fin.castAdd 31
 private abbrev checks : Fin 31 → Fin 70 := Fin.natAdd 39
 
 /-- Accumulated verdict for the completed comparator rows. -/
-abbrev verdict : Fin 70 := 18
+abbrev verdict : Fin 70 := Fin.castAdd 31 ComparatorPlan.verdict
 
 private def advance : Code .exact 70 :=
   .seq (.op (.exactBin .mul verdict verdict (checks Check.rowVerdict)))
