@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Cslib.Crypto.Protocols.PerfectSecrecy.OneTimePad
@@ -33,6 +34,9 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
   module; the Caesar shifts of `ZMod 3` are a pure system with distinct maps and
   cryptograms of positive probability, so Theorems 4 and 5 apply; and with a map written twice, a
   pure system fails Theorem 5's condition, so distinct maps cannot be dropped.
+* the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
+  than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
+  `vigenereScheme_perfectlySecret_iff`.
 -/
 
 set_option linter.privateModule false
@@ -354,5 +358,18 @@ example : ∃ T : Fin 3 → Equiv.Perm Bool, IsPureSystem (uniformOfFintype (Fin
   have h3 : (3 : ENNReal) ≠ 0 := by norm_num
   rw [ENNReal.div_eq_div_iff h3 (by norm_num) h3 (by norm_num)] at h1
   norm_cast at h1
+
+/-! ### The Vigenère cipher -/
+
+/-- The keyword `1 2` over `ZMod 3` on the all-zero message of three letters gives `1 2 1`: the
+keyword repeats from position `2`. -/
+example : vigenereWord (ZMod 3) 3 2 ![1, 2] 0 = ![1, 2, 1] := by decide
+
+/-- Over `Unit` there is only one message, so the Vigenère cipher with a keyword of one letter on
+two-letter messages is perfectly secret although `2 > 1`: `Nontrivial G` cannot be dropped. -/
+example : (vigenereScheme Unit 2 1).PerfectlySecret := by
+  rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
+  intro m₀ m₁
+  rw [Subsingleton.elim m₀ m₁]
 
 end CslibFrontierTests.Crypto.PerfectSecrecy

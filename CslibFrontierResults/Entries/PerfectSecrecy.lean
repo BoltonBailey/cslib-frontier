@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
 
 /-!
 # Perfect secrecy, equivocation of encryption schemes, their products and weighted sums, and pure
@@ -206,3 +207,30 @@ register_result "shannon-pure-alternative-definition" where
     random map T (the image of the key PMF) with TᵢTⱼ⁻¹ leaves its PMF unchanged; T is Shannon's \
     weighted sum of the maps. The second theorem states the condition for the maps alone, without \
     probabilities. No adversary or computational bound."
+
+register_result "vigenere-perfect-secrecy" where
+  title := "The Vigenère cipher is perfectly secret exactly when its keyword is as long as the \
+    message"
+  topic := "cryptography"
+  sources := [
+    { paper := StinsonPaterson2019,
+      theorem := "Remark that the Vigenère Cipher is unconditionally secure on one block",
+      locator := "4th edition, §3.1, p. 62" }
+  ]
+  theorems := [
+    Cslib.Crypto.Protocols.PerfectSecrecy.vigenereScheme_ciphertextIndist,
+    Cslib.Crypto.Protocols.PerfectSecrecy.vigenereScheme_perfectlySecret_iff]
+  review := .agentReviewed
+  reviewNote := "Agent source check (0 human reviews) by a separate-context Claude Opus 5.5 agent \
+    started from the author's session, on 2026-12-23 UTC, PASS with notes, against the 4th \
+    edition, §2.1.4 (p. 26), §3.1 (p. 62) and §3.3 (pp. 66–70) (agent review, not human review). \
+    Its wording corrections to the scope and the module docstring were applied."
+  scope := "For a finite additive commutative group G, messages Fin L → G and a uniformly random \
+    keyword Fin p → G with p > 0, enciphering cᵢ = mᵢ + k (i mod p): every message has the same \
+    ciphertext law when L ≤ p, and for nontrivial G the scheme is perfectly secret exactly when \
+    L ≤ p. The book's remark is the case L = p over ℤ₂₆, with m for the keyword length. It gives \
+    no proof, though the remark follows from Theorem 3.4 (pp. 68–69) with |K| = |P| = |C| = 26^m. \
+    The converse, that perfect secrecy fails for p < L, is not stated in the book; it says in §3.1 \
+    that the Vigenère, like the Shift and Substitution Ciphers, is not computationally secure \
+    against a ciphertext-only attack given enough ciphertext. No adversary or computational \
+    bound."
