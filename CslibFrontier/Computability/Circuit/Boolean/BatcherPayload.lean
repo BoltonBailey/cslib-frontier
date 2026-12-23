@@ -19,9 +19,33 @@ Selecting the record outputs leaves the gates unchanged (`payload_code`). For po
 record width, `merge_code_succ` and `sort_code_succ` describe the exact serialized
 programs of the ordinary circuits, including the order of their output wires.
 The width-zero constructors use identity wiring instead.
+`bitonicSortTraceCircuit.code_append_halves_eq_parallel` shows that the two halves of an array,
+joined by `append`, have the code of a parallel composition, which `payload_halves` uses.
 -/
 
 public section
+
+namespace Cslib.Circuits.Boolean.bitonicSortTraceCircuit
+
+/-- Two circuits on the halves of an array of `n + n` records, joined by `append`, have the code
+of their parallel composition: the half selections `bitonicMergeCircuit.firstHalf` and
+`bitonicMergeCircuit.secondHalf` read the same wires as the input split of `Circuit.parallel`. -/
+theorem code_append_halves_eq_parallel {m p n r : ℕ}
+    (left : Circuit signature (n * r) m) (right : Circuit signature (n * r) p) :
+    ((left.comp (Circuit.wiring signature (bitonicMergeCircuit.firstHalf n r))).append
+      (right.comp (Circuit.wiring signature (bitonicMergeCircuit.secondHalf n r)))).code =
+      (left.parallel right).code := by
+  have hL : (Circuit.wiring signature (bitonicMergeCircuit.firstHalf n r)).code =
+      ([], List.range (n * r)) := by
+    rw [Circuit.code_wiring_eq_map (g := id) (bitonicMergeCircuit.firstHalf_val n r), List.map_id]
+  have hR : (Circuit.wiring signature (bitonicMergeCircuit.secondHalf n r)).code =
+      ([], (List.range (n * r)).map (n * r + ·)) :=
+    Circuit.code_wiring_eq_map (g := (n * r + ·)) (bitonicMergeCircuit.secondHalf_val n r)
+  rw [Circuit.code_append, Circuit.code_comp, Circuit.code_comp, hL, hR, ← parallelCode_code]
+  simp only [Circuit.appendCode, Circuit.compCode, parallelCode, List.nil_append,
+    List.map_map, Function.comp_def, Nat.add_mul]
+
+end Cslib.Circuits.Boolean.bitonicSortTraceCircuit
 
 namespace Cslib.Circuits.Boolean.BatcherSchedule
 
@@ -266,18 +290,9 @@ private theorem payload_comp {n m a t r : ℕ} (before : Circuit signature n m)
 theorem payload_halves {a b t r : ℕ} (left : Circuit signature (t * r) (a * 2 + t * r))
     (right : Circuit signature (t * r) (b * 2 + t * r)) :
     (payload (halves left right)).code = ((payload left).parallel (payload right)).code := by
-  unfold halves Circuit.parallel
-  rw [payload_collect, Circuit.code_append, Circuit.code_append, payload_comp, payload_comp]
-  have hlo := Circuit.code_wiring_eq_map (σ := signature) (g := id)
-    (bitonicMergeCircuit.firstHalf_val t r)
-  have hhi := Circuit.code_wiring_eq_map (σ := signature) (g := (t * r + ·))
-    (bitonicMergeCircuit.secondHalf_val t r)
-  have hright : (Circuit.wiring signature (Fin.natAdd (t * r) :
-      Fin (t * r) → Fin (t * r + t * r))).code =
-        ([], (List.range (t * r)).map (t * r + ·)) :=
-    Circuit.code_wiring_eq_map (σ := signature) fun _ => rfl
-  simp only [Circuit.code_comp, hlo, hhi, Circuit.code_wiring_castAdd, hright,
-    Nat.add_mul, List.map_id]
+  unfold halves
+  rw [payload_collect, Circuit.code_append, payload_comp, payload_comp, ← Circuit.code_append]
+  exact code_append_halves_eq_parallel (payload left) (payload right)
 
 private theorem merge_payload_code {k r : ℕ} (key : Fin k → Fin r) (d : ℕ)
     (up : Bool) (hr : r ≠ 0) :
