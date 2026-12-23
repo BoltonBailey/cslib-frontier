@@ -909,15 +909,45 @@ multiple corrupted recipients). -/
 @[expose] def authGMWProtocolBudget (n : ℕ) : ℕ :=
   (authGMWHybridBudget n + 1) * (pairCount n + 2) + (pairCount n + 1)
 
+attribute [local grind .] OracleComp.IsCostBounded.pure
+
+private theorem qb_mono {ι α : Type} {spec : OracleSpec ι}
+    {m : OracleComp spec α} {k b : ℕ}
+    (hm : OracleComp.IsQueryBounded m k) (h : k ≤ b) :
+    OracleComp.IsQueryBounded m b :=
+  hm.mono h
+
+private theorem qb_bind_sub {n : ℕ} {α β : Type}
+    {m : ProbOracleComp (AuthGMWSubSpec n) α}
+    {f : α → ProbOracleComp (AuthGMWSubSpec n) β} {k b : ℕ}
+    (hm : OracleComp.IsQueryBounded m k) (hk : k ≤ b)
+    (hf : ∀ x, OracleComp.IsQueryBounded (f x) (b - k)) :
+    OracleComp.IsQueryBounded (m >>= f) b :=
+  (hm.bind hf).mono (by omega)
+
+local grind_pattern qb_bind_sub =>
+  OracleComp.IsQueryBounded (m >>= f) b, OracleComp.IsQueryBounded m k
+
+private theorem qb_sample_unifBool {n : ℕ} :
+    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := AuthGMWSubSpec n) unifBool) 1 :=
+  Machine.isQueryBounded_sample unifBool_isQueryBounded
+
+local grind_pattern qb_sample_unifBool =>
+  ProbOracleComp.sample (spec := AuthGMWSubSpec n) unifBool
+
 private theorem qb_qMH {n : ℕ} (i : Fin n) (x : MultiHComInput n) :
     OracleComp.IsQueryBounded (authGMWQueryMH i x) 1 :=
   OracleComp.IsCostBounded.query (spec := probOracleSpec (AuthGMWSubSpec n)) (cost := fun _ => 1)
     (Sum.inr ⟨0, i, x⟩)
 
+local grind_pattern qb_qMH => authGMWQueryMH i x
+
 private theorem qb_qPair {n : ℕ} (i j : Fin n) (hne : i ≠ j) (x : HComMulInput) :
     OracleComp.IsQueryBounded (authGMWQueryPair i j hne x) 1 :=
   OracleComp.IsCostBounded.query (spec := probOracleSpec (AuthGMWSubSpec n)) (cost := fun _ => 1)
     (Sum.inr ⟨(findPair i j hne).succ, i, x⟩)
+
+local grind_pattern qb_qPair => authGMWQueryPair i j hne x
 
 private theorem qb_foldlM_fin {n k : ℕ} {β : Type}
     (f : β → Fin n → ProbOracleComp (AuthGMWSubSpec n) β)
@@ -929,51 +959,41 @@ private theorem qb_forPeers {n k : ℕ} (i : Fin n)
     (f : (j : Fin n) → i ≠ j → ProbOracleComp (AuthGMWSubSpec n) Unit)
     (hf : ∀ j (h : i ≠ j), OracleComp.IsQueryBounded (f j h) k) :
     OracleComp.IsQueryBounded (authGMWForPeers i f) (n * k) :=
-  qb_foldlM_fin _ (fun _ j => by split_ifs with h <;> [exact hf j h; exact .pure _ k]) ()
+  qb_foldlM_fin _ (fun _ j => by grind) ()
 
 private theorem qb_qPairAllPeers {n : ℕ} (i : Fin n) (x : HComMulInput) :
     OracleComp.IsQueryBounded (authGMWQueryPairAllPeers i x) n := by
   simpa only [authGMWQueryPairAllPeers, Nat.mul_one] using
-    qb_forPeers i _ fun j h => (qb_qPair i j h x).bind_pure
+    qb_forPeers (k := 1) i _ fun _ _ => by grind
+
+local grind_pattern qb_qPairAllPeers => authGMWQueryPairAllPeers i x
 
 private theorem qb_collectPeerMultiOpen {n : ℕ} (i : Fin n) (ids : List ℕ) :
     OracleComp.IsQueryBounded (authGMWCollectPeerMultiOpen i ids) n := by
   simpa only [authGMWCollectPeerMultiOpen, Nat.mul_one] using
-    qb_foldlM_fin (k := 1) _ (fun _ j => by
-      split_ifs <;> [exact (qb_qMH i _).bind_pure; exact .pure _ 1]) (some false)
+    qb_foldlM_fin (k := 1) _ (fun _ _ => by grind) (some false)
+
+local grind_pattern qb_collectPeerMultiOpen => authGMWCollectPeerMultiOpen i ids
 
 private theorem qb_handleStartWire {n : ℕ} (κ c : ℕ) (i : Fin n) (w : ℕ) (op : AuthGMWWireOp n)
     (st : AuthGMWHybridState n) :
     OracleComp.IsQueryBounded (authGMWHandleStartWire κ c i w op st) (4 * n + 2) := by
-  unfold authGMWHandleStartWire
-  by_cases hg : (decide (w < c) && !(st.party i).aborted && !(st.party i).started w &&
-      op.deps.all (st.party i).ready && decide ((st.party i).wireCmd w = some op)) = true
-  · rw [ite_eq_left hg]
-    cases op with
-    | input owner =>
-      dsimp only
-      by_cases hz : (st.party i).zeroCommitted = true
-      · rw [ite_eq_left hz]
-        by_cases hio : i = owner
-        · rw [dite_eq_left hio]
-          exact (qb_qPairAllPeers i _).bind_pure.mono (by omega)
-        · rw [dite_eq_right hio]
-          exact (qb_qPair i owner hio _).bind_pure.mono (by omega)
-      · rw [ite_eq_right hz]
-        exact .pure _ (4 * n + 2)
+  dsimp only [authGMWHandleStartWire]
+  split
+  · cases op with
+    | input _ => grind
     | gate g =>
       cases g with
-      | and w₁ w₂ =>
-        refine ((qb_qMH i _).bind (m := 4 * n) fun _ => ?_).mono (by omega)
-        exact ((qb_forPeers (k := 4) i _ fun j h =>
-          ((qb_qPair i j h _).bind (m := 3) fun _ => (qb_qPair i j h _).bind (m := 2) fun _ =>
-            (qb_qPair i j h _).bind (m := 1) fun _ =>
-              (qb_qPair i j h _).bind_pure).mono (by omega)).bind_pure).mono (by omega)
+      | and _ _ =>
+        exact ((qb_qMH i _).bind (m := 4 * n) fun _ =>
+          ((qb_forPeers (k := 4) i _ fun _ _ => by grind (gen := 14)).bind_pure).mono
+            (by omega)).mono (by omega)
       | const _ | not _ | xor _ _ =>
-        exact ((qb_qMH i _).bind fun _ =>
-          (qb_qPairAllPeers i _).bind fun _ => (qb_qMH i _).bind_pure).mono (by omega)
-  · rw [ite_eq_right hg]
-    exact .pure _ (4 * n + 2)
+        exact ((qb_qMH i _).bind (m := n + 1) fun _ =>
+          (qb_qPairAllPeers i _).bind (m := 1) fun _ => by grind).mono (by omega)
+  · exact .pure _ _
+
+local grind_pattern qb_handleStartWire => authGMWHandleStartWire κ c i w op st
 
 private theorem qb_handleFinishInput {n : ℕ} (κ c : ℕ) (i : Fin n) (w : ℕ)
     (st : AuthGMWHybridState n) :
@@ -981,25 +1001,16 @@ private theorem qb_handleFinishInput {n : ℕ} (κ c : ℕ) (i : Fin n) (w : ℕ
   dsimp only [authGMWHandleFinishInput]
   split_ifs
   · rcases (st.party i).wireCmd w with _ | (_ | _)
-    · exact .pure _ (2 * n + 2)
-    · rename_i owner
-      dsimp only
-      split_ifs with hio
-      · refine ((qb_foldlM_fin (k := 1) _ (fun _ j => by
-            split_ifs with h <;> [exact (qb_qPair i j h _).bind_pure; exact .pure _ 1])
-            (some false)).bind (m := n + 1) fun acc => ?_).mono (by omega)
-        cases acc with
-        | none => exact .pure _ (n + 1)
-        | some _ =>
-          exact ((qb_qMH i _).bind fun _ => (qb_qPairAllPeers i _).bind_pure).mono (by omega)
-      · refine ((qb_qPair i owner hio _).bind (m := n + 2) fun rm => ?_).mono (by omega)
-        cases authGMWExtractMulShare rm with
-        | none => exact .pure _ (n + 2)
-        | some _ =>
-          exact ((qb_qMH i _).bind fun _ => (qb_qPairAllPeers i _).bind fun _ =>
-            (qb_qPair i owner hio _).bind_pure).mono (by omega)
-    · exact .pure _ (2 * n + 2)
-  · exact .pure _ (2 * n + 2)
+    · exact .pure _ _
+    · dsimp only
+      split_ifs
+      · exact ((qb_foldlM_fin (k := 1) _ (fun _ _ => by grind) _).bind (m := n + 1)
+          fun acc => by cases acc <;> grind).mono (by omega)
+      · grind (gen := 12)
+    · exact .pure _ _
+  · exact .pure _ _
+
+local grind_pattern qb_handleFinishInput => authGMWHandleFinishInput κ c i w st
 
 private theorem qb_handleFinishAnd {n : ℕ} (κ c : ℕ) (i : Fin n) (w : ℕ)
     (st : AuthGMWHybridState n) :
@@ -1007,22 +1018,16 @@ private theorem qb_handleFinishAnd {n : ℕ} (κ c : ℕ) (i : Fin n) (w : ℕ)
   dsimp only [authGMWHandleFinishAnd]
   split_ifs
   · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-    all_goals try exact .pure _ (6 * n + 2)
-    refine ((qb_foldlM_fin (k := 2) _ (fun _ j => by
-        split_ifs with h
-        · exact ((qb_qPair i j h _).bind (m := 1) fun _ =>
-            (qb_qPair i j h _).bind_pure).mono (by omega)
-        · exact .pure _ 2) (true, fun _ => false)).bind (m := 4 * n + 2) fun collected =>
-        ?_).mono (by omega)
+    all_goals try grind
+    refine ((qb_foldlM_fin (k := 2) _ (fun _ _ => by grind (gen := 12)) _).bind (m := 4 * n + 2)
+      fun _ => ?_).mono (by omega)
     split_ifs
-    · refine ((qb_forPeers (k := 3) i _ fun j h =>
-          ((qb_qMH i _).bind (m := 2) fun _ => (qb_qPair i j h _).bind (m := 1) fun _ =>
-            (qb_qPair i j h _).bind_pure).mono (by omega)).bind (m := n + 2) fun _ => ?_).mono
-          (by omega)
-      exact ((qb_qMH i _).bind fun _ => (qb_qPairAllPeers i _).bind fun _ =>
-        (qb_qMH i _).bind_pure).mono (by omega)
-    · exact .pure _ (4 * n + 2)
-  · exact .pure _ (6 * n + 2)
+    · exact ((qb_forPeers (k := 3) i _ fun _ _ => by grind (gen := 12)).bind (m := n + 2)
+        fun _ => by grind (gen := 12)).mono (by omega)
+    · exact .pure _ _
+  · exact .pure _ _
+
+local grind_pattern qb_handleFinishAnd => authGMWHandleFinishAnd κ c i w st
 
 private theorem qb_handleSacStartProd {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
     (st : AuthGMWHybridState n) :
@@ -1032,28 +1037,23 @@ private theorem qb_handleSacStartProd {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
     dsimp only [authGMWHandleSacStartProd]
     split_ifs
     · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ (3 * n + 2)
-      refine ((Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := 3 * n + 1)
-        fun _ => ((qb_qMH i _).bind (m := 3 * n) fun _ => ?_).mono (by omega)).mono (by omega)
-      exact (qb_forPeers (k := 3) i _ fun j h =>
-        ((qb_qPair i j h _).bind (m := 2) fun _ => (qb_qPair i j h _).bind (m := 1) fun _ =>
-          (qb_qPair i j h _).bind_pure).mono (by omega)).bind_pure.mono (by omega)
-    · exact .pure _ (3 * n + 2)
+      all_goals try grind
+      exact (qb_sample_unifBool.bind (m := 3 * n + 1) fun _ =>
+        ((qb_qMH i _).bind (m := 3 * n) fun _ =>
+          ((qb_forPeers (k := 3) i _ fun _ _ => by grind (gen := 12)).bind_pure).mono
+            (by omega)).mono (by omega)).mono (by omega)
+    · exact .pure _ _
   | sacFinishProd i w t =>
     dsimp only [authGMWHandleSacStartProd]
     split_ifs
     · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ (3 * n + 2)
-      refine ((qb_foldlM_fin (k := 2) _ (fun _ j => by
-        split_ifs with h
-        · exact ((qb_qPair i j h _).bind (m := 1) fun _ =>
-            (qb_qPair i j h _).bind_pure).mono (by omega)
-        · exact .pure _ 2) (some false)).bind (m := 1) fun acc => ?_).mono (by omega)
-      cases acc with
-      | none => exact .pure _ 1
-      | some _ => exact (qb_qMH i _).bind_pure
-    · exact .pure _ (3 * n + 2)
-  | _ => exact .pure _ (3 * n + 2)
+      all_goals try grind
+      exact ((qb_foldlM_fin (k := 2) _ (fun _ _ => by grind (gen := 12)) _).bind (m := 1)
+        fun _ => by grind).mono (by omega)
+    · exact .pure _ _
+  | _ => exact .pure _ _
+
+local grind_pattern qb_handleSacStartProd => authGMWHandleSacStartProd κ c q st
 
 private theorem qb_handleSacCoin {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
     (st : AuthGMWHybridState n) :
@@ -1063,251 +1063,75 @@ private theorem qb_handleSacCoin {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
     dsimp only [authGMWHandleSacCoin]
     split_ifs
     · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ (3 * n + 2)
-      refine ((qb_foldlM_fin (k := 3) _ (fun _ j => by
-        split_ifs
-        · exact ((qb_qMH i _).bind (m := 2) fun _ => (qb_qMH i _).bind (m := 1) fun _ =>
-            (qb_qMH i _).bind_pure).mono (by omega)
-        · exact .pure _ 3) true).bind (m := 2) fun ok => ?_).mono (by omega)
-      split_ifs
-      · exact ((Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := 1) fun _ =>
-          (qb_qMH i _).bind_pure).mono (by omega)
-      · exact .pure _ 2
-    · exact .pure _ (3 * n + 2)
+      all_goals try grind
+      exact ((qb_foldlM_fin (k := 3) _ (fun _ _ => by grind (gen := 12)) _).bind (m := 2)
+        fun _ => by grind (gen := 12)).mono (by omega)
+    · exact .pure _ _
   | sacOpenCoin i w t =>
     dsimp only [authGMWHandleSacCoin]
     split_ifs
-    · refine ((qb_foldlM_fin (k := 1) _ (fun _ j => by
-        split_ifs <;> [exact (qb_qMH i _).bind_pure; exact .pure _ 1]) true).bind (m := 1)
-        fun ok => ?_).mono (by omega)
-      split_ifs <;> [exact (qb_qMH i _).bind_pure; exact .pure _ 1]
-    · exact .pure _ (3 * n + 2)
-  | _ => exact .pure _ (3 * n + 2)
+    · exact ((qb_foldlM_fin (k := 1) _ (fun _ _ => by grind) _).bind (m := 1)
+        fun _ => by grind).mono (by omega)
+    · exact .pure _ _
+  | _ => exact .pure _ _
+
+local grind_pattern qb_handleSacCoin => authGMWHandleSacCoin κ c q st
 
 private theorem qb_handleSacOpenVerify {n : ℕ} (κ c : ℕ) (q : AuthGMWNetQ n)
     (st : AuthGMWHybridState n) :
     OracleComp.IsQueryBounded (authGMWHandleSacOpenVerify κ c q st) (n + 1) := by
-  cases q with
-  | sacOpenD i w t | sacOpenV i w t =>
-    dsimp only [authGMWHandleSacOpenVerify]
-    split_ifs
-    · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ (n + 1)
-      refine ((qb_collectPeerMultiOpen i _).bind (m := 1) fun acc => ?_).mono (by omega)
-      cases acc with
-      | none => exact .pure _ 1
-      | some _ => exact (qb_qMH i _).bind_pure
-    · exact .pure _ (n + 1)
-  | sacVerify i w t =>
-    dsimp only [authGMWHandleSacOpenVerify]
-    split_ifs
-    · rcases (st.party i).wireCmd w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
-      all_goals try exact .pure _ (n + 1)
-      refine ((qb_collectPeerMultiOpen i _).bind (m := 0) fun acc => ?_).mono (by omega)
-      cases acc with
-      | none => exact .pure _ 0
-      | some _ => dsimp only; split_ifs <;> exact .pure _ 0
-    · exact .pure _ (n + 1)
-  | _ => exact .pure _ (n + 1)
+  cases q <;> dsimp only [authGMWHandleSacOpenVerify] <;> grind (gen := 12)
+
+local grind_pattern qb_handleSacOpenVerify => authGMWHandleSacOpenVerify κ c q st
 
 private theorem qb_checkPeerWire {n : ℕ} (κ : ℕ) (i j : Fin n) (hne : i ≠ j)
     (p : AuthGMWPartyState n) (w : ℕ) (op : AuthGMWWireOp n) :
     OracleComp.IsQueryBounded (authGMWCheckPeerWire κ i j hne p w op) 3 := by
   unfold authGMWCheckPeerWire
-  by_cases hs : (!authGMWAllSyncVerified κ p j i .share w) = true
-  · rw [ite_eq_left hs]
-    exact .pure _ 3
-  · rw [ite_eq_right hs]
-    cases op with
-    | input owner =>
-      refine ((qb_qMH i _).bind (m := 1) fun _ => ?_).mono (by omega)
-      split_ifs <;> [exact (qb_qPair i j hne _).bind_pure; exact .pure _ 1]
-    | gate g =>
-      cases g with
-      | and _ _ =>
-        dsimp only
-        split_ifs
-        · exact ((qb_qPair i j hne _).bind (m := 2) fun _ =>
-            (qb_qPair i j hne _).bind (m := 1) fun _ => (qb_qMH i _).bind_pure).mono (by omega)
-        · exact .pure _ 3
-      | const _ | not _ | xor _ _ => exact (qb_qMH i _).bind_pure.mono (by omega)
+  cases op with
+  | input _ => grind
+  | gate g => cases g <;> grind (gen := 12)
+
+local grind_pattern qb_checkPeerWire => authGMWCheckPeerWire κ i j hne p w op
 
 private theorem qb_handleSync {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : AuthGMWNetQ n)
     (st : AuthGMWHybridState n) :
     OracleComp.IsQueryBounded (authGMWHandleSync κ c C q st) 5 := by
-  cases q with
-  | syncCommitMask sk =>
-    dsimp only [authGMWHandleSync]
-    split_ifs with hne
-    · exact ((Machine.isQueryBounded_sample unifBool_isQueryBounded).bind (m := 2) fun _ =>
-        (qb_qMH sk.sender _).bind (m := 1) fun _ =>
-          (qb_qPair sk.sender sk.verifier hne _).bind_pure).mono (by omega)
-    all_goals exact .pure _ 5
-  | syncChallenge sk _ =>
-    dsimp only [authGMWHandleSync]
-    split_ifs with hne
-    all_goals try exact .pure _ 5
-    refine ((qb_qMH sk.verifier _).bind (m := 4) fun _ =>
-      (qb_qMH sk.verifier _).bind (m := 3) fun _ =>
-        (qb_qPair sk.verifier sk.sender hne _).bind (m := 2) fun _ =>
-          (qb_qPair sk.verifier sk.sender hne _).bind (m := 1) fun _ => ?_).mono (by omega)
-    split_ifs
-    · exact (Machine.isQueryBounded_sample unifBool_isQueryBounded).bind_pure
-    · exact .pure _ 1
-  | syncRespond sk _ =>
-    dsimp only [authGMWHandleSync]
-    by_cases hne : sk.sender ≠ sk.verifier
-    · rw [dite_eq_left hne]
-      by_cases hv : (sk.valid κ c && (st.pub.syncResponse sk).isNone) = true
-      · rw [ite_eq_left hv]
-        cases st.pub.syncChallenge sk with
-        | none => exact .pure _ 5
-        | some _ =>
-          dsimp only
-          by_cases hs : sk.sender ∈ C
-          · rw [ite_eq_left hs]
-            exact .pure _ 5
-          · rw [ite_eq_right hs]
-            split_ifs
-            · exact ((qb_qMH sk.sender _).bind (m := 1) fun _ =>
-                (qb_qPair sk.sender sk.verifier hne _).bind_pure).mono (by omega)
-            · exact .pure _ 5
-      · rw [ite_eq_right hv]
-        exact .pure _ 5
-    · rw [dite_eq_right hne]
-      exact .pure _ 5
-  | syncVerify sk =>
-    dsimp only [authGMWHandleSync]
-    split_ifs with hne
-    all_goals try exact .pure _ 5
-    cases st.pub.syncChallenge sk <;> cases st.pub.syncResponse sk
-    all_goals dsimp only
-    all_goals try exact .pure _ 5
-    refine ((qb_qMH sk.verifier _).bind (m := 1) fun _ =>
-      (qb_qPair sk.verifier sk.sender hne _).bind (m := 0) fun _ => ?_).mono (by omega)
-    split_ifs <;> exact .pure _ 0
-  | _ => exact .pure _ 5
+  cases q <;> dsimp only [authGMWHandleSync] <;> grind (gen := 14)
 
-private theorem qb_finalizeWire {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (w : ℕ)
-    (op : AuthGMWWireOp n) (st : AuthGMWHybridState n) :
-    OracleComp.IsQueryBounded (authGMWNetHandle κ c C (.finalizeWire w op) st)
-      (authGMWHybridBudget n) := by
-  dsimp only [authGMWNetHandle]
-  have hp : ∀ i : Fin n, OracleComp.IsQueryBounded
-      (authGMWPartyCanFinalize κ c C i (st.party i) w op) (3 * n) := fun i => by
-    dsimp only [authGMWPartyCanFinalize]
-    split_ifs
-    · exact .pure _ (3 * n)
-    · exact (qb_foldlM_fin (k := 3) _ (fun _ j => by
-        split_ifs with h <;> [exact (qb_checkPeerWire κ i j h ..).bind_pure; exact .pure _ 3])
-        true).mono (Nat.le_of_eq (Nat.mul_comm n 3))
-    · exact .pure _ (3 * n)
-  have hle : n * (3 * n) ≤ authGMWHybridBudget n := by
-    have hmul : n * (3 * n) = 3 * n * n := by
-      rw [Nat.mul_left_comm, Nat.mul_assoc]
-    unfold authGMWHybridBudget
-    omega
-  exact (qb_foldlM_fin (k := 3 * n) _ (fun _ i => (hp i).bind_pure) true).bind_pure.mono hle
-
-private theorem qb_finalizeOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (w : ℕ) (r : Fin n)
-    (st : AuthGMWHybridState n) :
-    OracleComp.IsQueryBounded (authGMWNetHandle κ c C (.finalizeOpen w r) st)
-      (authGMWHybridBudget n) := by
-  dsimp only [authGMWNetHandle]
-  split_ifs
-  all_goals try exact .pure _ _
-  have hle : n * 2 + 0 ≤ authGMWHybridBudget n := by
-    unfold authGMWHybridBudget
-    omega
-  refine ((qb_foldlM_fin (k := 2) _ (fun _ j => by
-      split_ifs with h
-      · exact ((qb_qPair r j h _).bind (m := 1) fun _ =>
-          (qb_qPair r j h _).bind_pure).mono (by omega)
-      · exact .pure _ 2) (some false)).bind (m := 0) fun acc => ?_).mono hle
-  cases acc <;> exact .pure _ 0
+local grind_pattern qb_handleSync => authGMWHandleSync κ c C q st
 
 private theorem qb_authGMWNetHandle {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (q : AuthGMWNetQ n)
     (st : AuthGMWHybridState n) :
     OracleComp.IsQueryBounded (authGMWNetHandle κ c C q st) (authGMWHybridBudget n) := by
-  have hb : ∀ k, k ≤ 3 * n * n + 6 * n + 5 → k ≤ authGMWHybridBudget n := fun _ h => h
+  unfold authGMWHybridBudget
   cases q with
-  | abort => exact .pure _ _
-  | initZero i =>
+  | finalizeWire w op =>
     dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_qPairAllPeers i _).bind_pure.mono (hb _ (by omega))
-    · exact .pure _ _
-  | startWire i w op =>
-    dsimp only [authGMWNetHandle]
-    split_ifs <;> [exact .pure _ _; exact (qb_handleStartWire κ c i w op st).mono (hb _ (by omega))]
-  | finishInputShare i w =>
-    dsimp only [authGMWNetHandle]
-    split_ifs <;> [exact .pure _ _; exact (qb_handleFinishInput κ c i w st).mono (hb _ (by omega))]
-  | finishAndShare i w =>
-    dsimp only [authGMWNetHandle]
-    split_ifs <;> [exact .pure _ _; exact (qb_handleFinishAnd κ c i w st).mono (hb _ (by omega))]
-  | sacStart i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacStartProd κ c (.sacStart i w t) st).mono (hb _ (by omega))
-  | sacFinishProd i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacStartProd κ c (.sacFinishProd i w t) st).mono (hb _ (by omega))
-  | sacCommitCoin i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacCoin κ c (.sacCommitCoin i w t) st).mono (hb _ (by omega))
-  | sacOpenCoin i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacCoin κ c (.sacOpenCoin i w t) st).mono (hb _ (by omega))
-  | sacOpenD i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacOpenVerify κ c (.sacOpenD i w t) st).mono (hb _ (by omega))
-  | sacOpenV i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacOpenVerify κ c (.sacOpenV i w t) st).mono (hb _ (by omega))
-  | sacVerify i w t =>
-    dsimp only [authGMWNetHandle]
-    split_ifs
-    · exact .pure _ _
-    · exact (qb_handleSacOpenVerify κ c (.sacVerify i w t) st).mono (hb _ (by omega))
-  | syncCommitMask sk => exact (qb_handleSync κ c C (.syncCommitMask sk) st).mono (hb _ (by omega))
-  | syncChallenge sk cb =>
-    exact (qb_handleSync κ c C (.syncChallenge sk cb) st).mono (hb _ (by omega))
-  | syncRespond sk cb => exact (qb_handleSync κ c C (.syncRespond sk cb) st).mono (hb _ (by omega))
-  | syncVerify sk => exact (qb_handleSync κ c C (.syncVerify sk) st).mono (hb _ (by omega))
-  | finalizeWire w op => exact qb_finalizeWire κ c C w op st
+    have hp (i : Fin n) : OracleComp.IsQueryBounded
+        (authGMWPartyCanFinalize κ c C i (st.party i) w op) (3 * n) := by
+      dsimp only [authGMWPartyCanFinalize]
+      split_ifs
+      · exact .pure _ _
+      · exact (qb_foldlM_fin (k := 3) _ (fun _ _ => by grind) _).mono (by omega)
+      · exact .pure _ _
+    have hmul : n * (3 * n) = 3 * n * n := by rw [Nat.mul_left_comm, Nat.mul_assoc]
+    exact (qb_foldlM_fin (k := 3 * n) _ (fun _ i => (hp i).bind_pure) true).bind_pure.mono
+      (by omega)
   | startOpen i w r =>
     dsimp only [authGMWNetHandle]
-    by_cases hi : i ∈ C
-    · rw [ite_eq_left hi]
-      exact .pure _ _
-    · rw [ite_eq_right hi]
-      split_ifs with _ hir
-      · exact (qb_forPeers (k := 1) i _ fun j h => (qb_qPair i j h _).bind_pure).bind_pure.mono
-          (hb _ (by omega))
-      · exact (qb_qPair i r hir _).bind_pure.mono (hb _ (by omega))
-      · exact .pure _ _
-  | sendOpen sender w r =>
+    split_ifs
+    all_goals try grind
+    exact (qb_forPeers (k := 1) i _ fun _ _ => by grind).bind_pure.mono (by omega)
+  | finalizeOpen w r =>
     dsimp only [authGMWNetHandle]
-    split_ifs with hne
-    all_goals try exact .pure _ _
-    refine ((qb_qPair sender r hne _).bind (m := 1) fun rm => ?_).mono (hb _ (by omega))
-    cases authGMWExtractMulShare rm with
-    | none => exact .pure _ 1
-    | some _ => exact (qb_qPair sender r hne _).bind_pure
-  | finalizeOpen w r => exact qb_finalizeOpen κ c C w r st
+    split_ifs
+    all_goals try grind
+    exact ((qb_foldlM_fin (k := 2) _ (fun _ _ => by grind (gen := 12)) _).bind (m := 0)
+      fun _ => by grind).mono (by omega)
+  | _ =>
+    dsimp only [authGMWNetHandle]
+    grind [qb_mono]
 
 /-- `authGMWHybrid n cap` makes at most `authGMWHybridBudget n` calls per activation (constant in
 `κ` and independent of `cap`). -/
@@ -1452,6 +1276,29 @@ theorem closeEval_authGMWReal_subNet_multiHCom (n : ℕ) (cap : ℕ → ℕ) (κ
   exact (closeEval_authGMWReal_subNet_gen cap κ C 0 subQ st sub).trans
     ((congrArg (PMF.map _) h0).trans (PMF.pure_map _ _))
 
+private theorem with_authGMWSubFamily_pair {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
+    (e : Fin (pairCount n))
+    (M : (P : Protocol n HComMulInput HComMulOutput HComMulBackdoor HComMulBackR) →
+      (P κ C).State → Prop)
+    (s : HComMulState)
+    (h : M ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+      (pair0_ne_pair1 e)).toProtocol s) :
+    M (authGMWSubFamily n cap e.succ) s := by
+  have hpe : authGMWSubFamily n cap e.succ =
+      ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+        (pair0_ne_pair1 e)).toProtocol :=
+    (IdealFunctionality.toProtocol_embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
+      (fHComMul (authGMWPairCap cap))).symm
+  have aux (P : Protocol n HComMulInput HComMulOutput HComMulBackdoor HComMulBackR)
+      (hP : P = ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+        (pair0_ne_pair1 e)).toProtocol)
+      (hS : (P κ C).State = HComMulState) :
+      M P (cast hS.symm s) := by
+    subst hP
+    cases hS
+    exact h
+  exact aux _ hpe rfl
+
 /-- Closed single-step evaluation of `corruptRouter C (authGMWProtocol n cap κ C)` on a direct
 pairwise `fHComMul` subroutine query (session `e.succ`). -/
 theorem closeEval_authGMWReal_subNet_pairMul (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -1466,27 +1313,20 @@ theorem closeEval_authGMWReal_subNet_pairMul (n : ℕ) (cap : ℕ → ℕ) (κ :
       (((corruptRouter C (authGMWSubFamily n cap e.succ κ C)).handle (.inr subQ)).run
         (sub e.succ)) =
       (((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)).routedStep
-        C subQ |>.run (sub e.succ)).eval := by
-    have hpe : authGMWSubFamily n cap e.succ =
-        ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-          (pair0_ne_pair1 e)).toProtocol :=
-      (IdealFunctionality.toProtocol_embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-        (fHComMul (authGMWPairCap cap))).symm
-    have hswap (P : Protocol n HComMulInput HComMulOutput HComMulBackdoor HComMulBackR)
-        (hP : P = ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-          (pair0_ne_pair1 e)).toProtocol) :
-        ∀ (s : (P κ C).State) (hS : (P κ C).State = HComMulState),
-          Machine.closeEval (((corruptRouter C (P κ C)).handle (.inr subQ)).run s) =
-            ((((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-              (pair0_ne_pair1 e)).routedStep C subQ).run (cast hS s)).eval.map
-                fun (r, hm') => (r, cast hS.symm hm') := by
-      subst hP
-      intro s _
-      have hre := ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-        (pair0_ne_pair1 e)).routedStep_eq_corruptRouter κ C subQ s
-      exact ((congrArg Machine.closeEval hre).trans (Machine.closeEval_sample _)).trans
-        (PMF.map_id _).symm
-    exact (hswap _ hpe (sub e.succ) rfl).trans (PMF.map_id _)
+        C subQ |>.run (sub e.succ)).eval :=
+    with_authGMWSubFamily_pair cap κ C e
+      (fun P s => (hS : (P κ C).State = HComMulState) →
+        Machine.closeEval (((corruptRouter C (P κ C)).handle (.inr subQ)).run s) =
+          ((((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+            (pair0_ne_pair1 e)).routedStep C subQ).run (cast hS s)).eval.map
+              fun (r, hm') => (r, cast hS.symm hm'))
+      (sub e.succ)
+      (fun _ =>
+        ((congrArg Machine.closeEval
+          (((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+            (pair0_ne_pair1 e)).routedStep_eq_corruptRouter κ C subQ (sub e.succ))).trans
+          (Machine.closeEval_sample _)).trans (PMF.map_id _).symm)
+      rfl |>.trans (PMF.map_id _)
   exact (closeEval_authGMWReal_subNet_gen cap κ C e.succ subQ st sub).trans
     (congrArg (PMF.map _) he)
 
@@ -1538,6 +1378,21 @@ theorem closeEval_authGMWReal_net_abort (n : ℕ) (cap : ℕ → ℕ) (κ : ℕ)
   rw [liftHetMultiParty_pure', Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
   rfl
 
+private theorem runFrom_authGMWSub_query {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
+    (m : Fin (pairCount n + 1)) (i : Fin n) (x : AuthGMWSubIn n m)
+    (sub : AuthGMWSubState n cap κ C) :
+    (hetSessionRouter C fun j => authGMWSubFamily n cap j κ C).runFrom
+      (liftHetMultiParty (OracleComp.query (spec := probOracleSpec (AuthGMWSubSpec n))
+        (Sum.inr ⟨m, i, x⟩))) sub =
+      (fun p => (p.1, Function.update sub m p.2)) <$>
+        ((corruptRouter C (authGMWSubFamily n cap m κ C)).handle (.inl (i, x))).run (sub m) := by
+  let R := hetSessionRouter C fun j => authGMWSubFamily n cap j κ C
+  let subR : R.State := sub
+  rw [liftHetMultiParty_query_inr]
+  exact (Machine.runFrom_query R ⟨m, Sum.inl (i, x)⟩ subR).trans
+    (SSP.parFinDep_handle (fun j => corruptRouter C (authGMWSubFamily n cap j κ C))
+      m (Sum.inl (i, x)) subR)
+
 /-- Single-call evaluation of `hetSessionRouter` on an honest `fMultiHCom` party query (session
 `0`). -/
 theorem runFrom_authGMWSub_qMH {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n))
@@ -1546,26 +1401,13 @@ theorem runFrom_authGMWSub_qMH {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Fin
       (liftHetMultiParty (authGMWQueryMH i x)) sub =
       let res := (sub 0).stepInput i x
       pure (res.1, Function.update sub 0 res.2) := by
-  let R := hetSessionRouter C fun j => authGMWSubFamily n cap j κ C
-  let subR : R.State := sub
-  let c : HetSubSessionCall (pairCount n + 1) n (AuthGMWSubIn n) := ⟨0, i, x⟩
-  change R.runFrom (liftHetMultiParty (OracleComp.query (Sum.inr c))) subR = _
-  rw [liftHetMultiParty_query_inr]
-  refine (Machine.runFrom_query R ⟨0, Sum.inl (i, x)⟩ subR).trans ?_
-  change ((SSP.parFinDep (fun m => corruptRouter C (authGMWSubFamily n cap m κ C))).handle
-    ⟨0, Sum.inl (i, x)⟩).run subR = _
-  refine (SSP.parFinDep_handle (fun m => corruptRouter C (authGMWSubFamily n cap m κ C))
-    0 (Sum.inl (i, x)) subR).trans ?_
   have h0 : ((corruptRouter C (authGMWSubFamily n cap 0 κ C)).handle (.inl (i, x))).run (sub 0) =
       pure ((sub 0).stepInput i x) := by
     have h := (fMultiHCom n (authGMWMultiCap n cap)).corruptRouter_handle_inl_run_pure
       κ C (fun _ _ _ => rfl) i x (sub 0)
     simp only [hi, ↓reduceIte] at h
     exact h
-  change (fun p => (p.1, Function.update subR 0 p.2)) <$>
-    ((corruptRouter C (authGMWSubFamily n cap 0 κ C)).handle (.inl (i, x))).run (sub 0) = _
-  rw [h0]
-  rfl
+  exact (runFrom_authGMWSub_query cap κ C 0 i x sub).trans (h0 ▸ rfl)
 
 /-- Single-call evaluation of `hetSessionRouter` on an honest pairwise `fHComMul` party query
 (session `(findPair i j hne).succ`). -/
@@ -1578,53 +1420,29 @@ theorem runFrom_authGMWSub_qPair {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : F
       let res := (sub e.succ).stepInput (pairRoleOf i j) x
       pure (res.1, Function.update sub e.succ res.2) := by
   intro e
-  let R := hetSessionRouter C fun m => authGMWSubFamily n cap m κ C
-  let subR : R.State := sub
-  let c : HetSubSessionCall (pairCount n + 1) n (AuthGMWSubIn n) := ⟨e.succ, i, x⟩
-  change R.runFrom (liftHetMultiParty (OracleComp.query (Sum.inr c))) subR = _
-  rw [liftHetMultiParty_query_inr]
-  refine (Machine.runFrom_query R ⟨e.succ, Sum.inl (i, x)⟩ subR).trans ?_
-  change ((SSP.parFinDep (fun m => corruptRouter C (authGMWSubFamily n cap m κ C))).handle
-    ⟨e.succ, Sum.inl (i, x)⟩).run subR = _
-  refine (SSP.parFinDep_handle (fun m => corruptRouter C (authGMWSubFamily n cap m κ C))
-    e.succ (Sum.inl (i, x)) subR).trans ?_
   have he : ((corruptRouter C (authGMWSubFamily n cap e.succ κ C)).handle
-      (.inl (i, x))).run (sub e.succ) = pure ((sub e.succ).stepInput (pairRoleOf i j) x) := by
-    have hpe : authGMWSubFamily n cap e.succ =
-        ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-          (pair0_ne_pair1 e)).toProtocol :=
-      (IdealFunctionality.toProtocol_embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-        (fHComMul (authGMWPairCap cap))).symm
-    have hswap (P : Protocol n HComMulInput HComMulOutput HComMulBackdoor HComMulBackR)
-        (hP : P = ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-          (pair0_ne_pair1 e)).toProtocol) :
-        ∀ (s : (P κ C).State) (hS : (P κ C).State = HComMulState),
-          ((corruptRouter C (P κ C)).handle (.inl (i, x))).run s =
-            pure (let res := (cast hS s).stepInput (pairRoleOf i j) x;
-              (res.1, cast hS.symm res.2)) := by
-      subst hP
-      intro s hS
-      cases hS
-      have h1 := ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
-        (pair0_ne_pair1 e)).corruptRouter_handle_inl_run_pure κ C
-        (onIn := fun p y st =>
-          match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) p with
-          | some role => st.stepInput role y
-          | none => (none, st))
-        (fun p y st => by
-          dsimp only [IdealFunctionality.embedPair, StateT.run]
-          cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) p <;> rfl)
-        i x s
-      have hidx : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i = some (pairRoleOf i j) :=
-        pairIndex_findPair_self hne
-      rw [ite_eq_right hi, hidx] at h1
-      exact h1
-    exact hswap _ hpe (sub e.succ) rfl
-  change (fun p => (p.1, Function.update subR e.succ p.2)) <$>
-    ((corruptRouter C (authGMWSubFamily n cap e.succ κ C)).handle (.inl (i, x))).run (sub e.succ) =
-    _
-  rw [he]
-  rfl
+      (.inl (i, x))).run (sub e.succ) = pure ((sub e.succ).stepInput (pairRoleOf i j) x) :=
+    with_authGMWSubFamily_pair cap κ C e
+      (fun P s => (hS : (P κ C).State = HComMulState) →
+        ((corruptRouter C (P κ C)).handle (.inl (i, x))).run s =
+          pure (let res := (cast hS s).stepInput (pairRoleOf i j) x; (res.1, cast hS.symm res.2)))
+      (sub e.succ)
+      (fun hS => by
+        cases hS
+        have h1 := ((fHComMul (authGMWPairCap cap)).embedPair (pair0 e) (pair1 e)
+          (pair0_ne_pair1 e)).corruptRouter_handle_inl_run_pure κ C
+          (onIn := fun p y st =>
+            match pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) p with
+            | some role => st.stepInput role y
+            | none => (none, st))
+          (fun p y st => by
+            dsimp only [IdealFunctionality.embedPair, StateT.run]
+            cases pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) p <;> rfl)
+          i x (sub e.succ)
+        rw [ite_eq_right hi, pairIndex_findPair_self hne] at h1
+        exact h1)
+      rfl
+  exact (runFrom_authGMWSub_query cap κ C e.succ i x sub).trans (he ▸ rfl)
 
 end Cslib.Crypto.Protocols.UC
 

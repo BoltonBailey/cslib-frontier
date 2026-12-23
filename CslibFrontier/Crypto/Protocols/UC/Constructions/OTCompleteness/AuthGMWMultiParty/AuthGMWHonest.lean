@@ -47,6 +47,8 @@ section Open
 
 variable {cap : ℕ → ℕ} {κ : ℕ}
 
+attribute [local simp] AuthGMWHybridState.updParty
+
 /-- Accumulating invariant for `openTo 2 0` across parties `0, 1, 2`. -/
 private structure OpenVoteAcc (z : Fin 3 → Bool) (S : Finset (Fin 3))
     (st : AuthGMWHybridState 3) : Prop where
@@ -65,31 +67,23 @@ private theorem step_openTo {z : Fin 3 → Bool} (hw2 : 2 < cap κ) {S : Finset 
     {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
     (hk : ∀ st', OpenVoteAcc z (insert i S) st' → AuthGMWRunsUnit cap κ ∅ st' sub k P) :
     AuthGMWRunsUnit cap κ ∅ st sub (authGMWEnvP i (.openTo 2 0) >>= fun _ => k) P := by
-  let p' := { st.party i with openVote := Function.update (st.party i).openVote (2, 0) true }
-  have hstep : Machine.closeEval (((AuthGMWR3 cap κ ∅).handle (.inl (i, .openTo 2 0))).run
-      (authGMWMkSt st sub)) = PMF.pure (none, authGMWMkSt (st.updParty i p') sub) := by
-    refine (closeEval_authGMWEnvP_honest (Finset.notMem_empty i) _ st sub).trans ?_
-    simp [AuthGMWPartyState.onInput, hw2, p']
-  refine AuthGMWRunsUnit.step_pure hstep (hk _ ?_)
-  refine ⟨fun j => by by_cases hj : j = i <;> simp [AuthGMWHybridState.updParty, hj, p', h.ab],
-    fun j => by by_cases hj : j = i <;> simp [AuthGMWHybridState.updParty, hj, p', h.zc],
-    fun j => by by_cases hj : j = i <;> simp [AuthGMWHybridState.updParty, hj, p', h.rdy],
-    by
-      by_cases hj : i = 0
-      · subst hj
-        simp [AuthGMWHybridState.updParty, p', h.sh0]
-      · simp [AuthGMWHybridState.updParty, Ne.symm hj, h.sh0],
-    fun j hj => ?_,
-    fun j => by by_cases hj : j = i <;> simp [AuthGMWHybridState.updParty, hj, p', h.notSt],
-    fun j => by by_cases hj : j = i <;> simp [AuthGMWHybridState.updParty, hj, p', h.notSent],
-    by
-      by_cases hj : i = 0
-      · subst hj
-        simp [AuthGMWHybridState.updParty, p', h.notOp]
-      · simp [AuthGMWHybridState.updParty, Ne.symm hj, h.notOp]⟩
-  rcases Finset.mem_insert.mp hj with rfl | hm
-  · simp [AuthGMWHybridState.updParty, p']
-  · by_cases hji : j = i <;> simp [AuthGMWHybridState.updParty, hji, p', h.vote j hm]
+  let st' := st.updParty i
+    { st.party i with openVote := Function.update (st.party i).openVote (2, 0) true }
+  refine AuthGMWRunsUnit.step_pure (r := none) (st' := st')
+    ((closeEval_authGMWEnvP_honest (Finset.notMem_empty i) _ st sub).trans
+      (by simp [AuthGMWPartyState.onInput, hw2, h.ab i, st']))
+    (hk st'
+    ⟨fun j => by by_cases hj : j = i <;> simp [st', hj, h.ab],
+     fun j => by by_cases hj : j = i <;> simp [st', hj, h.zc],
+     fun j => by by_cases hj : j = i <;> simp [st', hj, h.rdy],
+     by fin_cases i <;> simp [st', h.sh0],
+     fun j hj => by
+       rcases Finset.mem_insert.mp hj with rfl | hm
+       · simp [st']
+       · by_cases hji : j = i <;> simp [st', hji, h.vote j hm],
+     fun j => by by_cases hj : j = i <;> simp [st', hj, h.notSt],
+     fun j => by by_cases hj : j = i <;> simp [st', hj, h.notSent],
+     by fin_cases i <;> simp [st', h.notOp]⟩)
 
 /-- State after `startOpen` and both `0 × 0` pad multiplications on `{0, 1}` and `{0, 2}`. -/
 private structure OpenPadPost (z : Fin 3 → Bool) (u1 u2 : Bool)
@@ -172,11 +166,8 @@ private theorem runs_openStart3_bind {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
   have h1_02 : pairSt sub1 authGMWE02 = hmOpenReq κ 2 (pairSt sub authGMWE02) 0 := by
     simpa [sub1] using pairSt_updPeers_self sub (by decide : (0 : Fin 3) ≠ 2) (hmOpenReq κ)
   refine AuthGMWRunsUnit.step_pure (closeEval_startOpen_peer 1 0 (by decide) 2 hwf1
-    (Finset.notMem_empty 1) hw2 (by simp [AuthGMWHybridState.updParty, hv.ab 1])
-    (by simp [AuthGMWHybridState.updParty, hv.rdy 1])
-    (by simp [AuthGMWHybridState.updParty, hv.zc 1])
-    (by simp [AuthGMWHybridState.updParty, hv.vote 1 (by decide)])
-    (by simp [AuthGMWHybridState.updParty, hv.notSt 1])
+    (Finset.notMem_empty 1) hw2 (by simp [hv.ab]) (by simp [hv.rdy]) (by simp [hv.zc])
+    (by simp [hv.vote 1 (by decide)]) (by simp [hv.notSt])
     (by simp [h1_01, hmOpenReq, HComMulState.setMul, hpMul authGMWE01])) ?_
   let e10 := findPair (1 : Fin 3) 0 (by decide)
   let sl1 := openPeerSlot κ (pairSt sub1 e10) (pairRoleOf (1 : Fin 3) 0)
@@ -185,11 +176,8 @@ private theorem runs_openStart3_bind {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
   have hwf2 : AuthGMWSubWF cap κ ∅ sub2 := hwf1.setMul e10 mId sl1
   have h2_02 : pairSt sub2 authGMWE02 = pairSt sub1 authGMWE02 := by simp [sub2, e10]
   refine AuthGMWRunsUnit.step_pure (closeEval_startOpen_peer 2 0 (by decide) 2 hwf2
-    (Finset.notMem_empty 2) hw2 (by simp [AuthGMWHybridState.updParty, hv.ab 2])
-    (by simp [AuthGMWHybridState.updParty, hv.rdy 2])
-    (by simp [AuthGMWHybridState.updParty, hv.zc 2])
-    (by simp [AuthGMWHybridState.updParty, hv.vote 2 (by decide)])
-    (by simp [AuthGMWHybridState.updParty, hv.notSt 2])
+    (Finset.notMem_empty 2) hw2 (by simp [hv.ab]) (by simp [hv.rdy]) (by simp [hv.zc])
+    (by simp [hv.vote 2 (by decide)]) (by simp [hv.notSt])
     (by simp [h2_02, h1_02, hmOpenReq, HComMulState.setMul, hpMul authGMWE02])) ?_
   let e20 := findPair (2 : Fin 3) 0 (by decide)
   let sl2 := openPeerSlot κ (pairSt sub2 e20) (pairRoleOf (2 : Fin 3) 0)
@@ -202,21 +190,17 @@ private theorem runs_openStart3_bind {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
     simp [h3_01, h1_01, hmOpenReq, HComMulState.setMul]
   have hbk2 : (pairSt sub3 authGMWE02).hcomAnd = (pairSt sub authGMWE02).hcomAnd := by
     simp [h3_02, h1_02, hmOpenReq, HComMulState.setMul]
-  refine hk _ sub3 ⟨hwf2.setMul e20 mId sl2,
-    fun i => by fin_cases i <;> simp [AuthGMWHybridState.updParty, hv.ab],
-    by simp [AuthGMWHybridState.updParty, hv.sh0],
-    fun i => by fin_cases i <;> simp [AuthGMWHybridState.updParty],
-    fun i => by fin_cases i <;> simp [AuthGMWHybridState.updParty, hv.notSent],
-    by simp [AuthGMWHybridState.updParty, hv.notOp],
-    fun r => hbk1 ▸ hzero authGMWE01 r, fun r => hbk2 ▸ hzero authGMWE02 r,
-    hbk1 ▸ hp1, hbk2 ▸ hp2,
-    fun r => hbk1 ▸ hpBits authGMWE01 r, fun r => hbk2 ▸ hpBits authGMWE02 r, ?_, ?_⟩
-  · apply mulSlot_eq_req_both <;>
+  exact hk _ sub3 ⟨hwf2.setMul e20 mId sl2,
+    fun i => by fin_cases i <;> simp [hv.ab], by simp [hv.sh0], fun i => by fin_cases i <;> simp,
+    fun i => by fin_cases i <;> simp [hv.notSent], by simp [hv.notOp],
+    fun r => hbk1 ▸ hzero authGMWE01 r, fun r => hbk2 ▸ hzero authGMWE02 r, hbk1 ▸ hp1, hbk2 ▸ hp2,
+    fun r => hbk1 ▸ hpBits authGMWE01 r, fun r => hbk2 ▸ hpBits authGMWE02 r,
+    by apply mulSlot_eq_req_both <;>
       simp [h3_01, sl1, openPeerSlot, e10, h1_01, hmOpenReq, HComMulState.setMul, mId,
-        hpMul authGMWE01]
-  · apply mulSlot_eq_req_both <;>
+        hpMul authGMWE01],
+    by apply mulSlot_eq_req_both <;>
       simp [h3_02, sl2, openPeerSlot, e20, h2_02, h1_02, hmOpenReq, HComMulState.setMul, mId,
-        hpMul authGMWE02]
+        hpMul authGMWE02]⟩
 
 private theorem runs_openPad2_bind {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
@@ -229,29 +213,41 @@ private theorem runs_openPad2_bind {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
        authGMWEnvRunMul authGMWE02 (mpGMWMulId κ 2 (.pad 0)) >>= fun _ => k) P := by
   let mId := mpGMWMulId κ 2 (.pad 0)
   let sp := mpGMWSpecPad κ 2 0
-  have hmLt : mId < authGMWPairCap cap κ := mpGMWMulId_lt (mid := .pad 0) hw2 trivial
-  refine AuthGMWRunsUnit.bind (runs_authGMWRunMul_honest authGMWE01 mId sp false false h.wf hmLt
-    (by simp [mId, sp, h.req01]) (by simp [mId, sp, h.req01])
-    (by simp [mId, h.req01]) (by simp [mId, h.req01]) (by simp [mId, h.req01])
-    (by simp [mId, h.req01]) (by simp [mId, h.req01])
-    (h.z01 0) (h.z01 1) (h.pad01 0) (h.pad01 1)) ?_
-  rintro st' _ ⟨hst, u1, rfl⟩
-  subst st'
+  have runPad (e : Fin (pairCount 3)) {s : AuthGMWSubState 3 cap κ ∅}
+      (hwf : AuthGMWSubWF cap κ ∅ s)
+      (hreq : (pairSt s e).mulSlots mId = { req := fun _ => some sp })
+      (hz : ∀ r, ((pairSt s e).hcomAnd.hcom.bank r).bits mpGMWPairZero = some false)
+      (hp : ∀ r, ((pairSt s e).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ 2 (.pad 0)) = none) :=
+    runs_authGMWRunMul_honest (st := st) e mId sp false false hwf
+      (mpGMWMulId_lt (mid := .pad 0) hw2 trivial)
+      (by simp [hreq]) (by simp [hreq]) (by simp [hreq]) (by simp [hreq]) (by simp [hreq])
+      (by simp [hreq]) (by simp [hreq]) (hz 0) (hz 1) (hp 0) (hp 1)
+  refine AuthGMWRunsUnit.bind (runPad authGMWE01 h.wf h.req01 h.z01 h.pad01) ?_
+  rintro _ _ ⟨rfl, u1, rfl⟩
   simp only [Bool.and_self, Bool.xor_false]
   have hwf1 := h.wf.mulDone authGMWE01 mId sp u1 u1
-  refine AuthGMWRunsUnit.bind (runs_authGMWRunMul_honest authGMWE02 mId sp false false hwf1 hmLt
-    (by simp [mId, sp, h.req02]) (by simp [mId, sp, h.req02])
-    (by simp [mId, h.req02]) (by simp [mId, h.req02]) (by simp [mId, h.req02])
-    (by simp [mId, h.req02]) (by simp [mId, h.req02])
-    (by simpa [sp, mpGMWSpecPad] using h.z02 0) (by simpa [sp, mpGMWSpecPad] using h.z02 1)
-    (by simpa [sp, mpGMWSpecPad] using h.pad02 0) (by simpa [sp, mpGMWSpecPad] using h.pad02 1)) ?_
-  rintro st' _ ⟨hst, u2, rfl⟩
-  subst st'
+  refine AuthGMWRunsUnit.bind (runPad authGMWE02 hwf1 (by simp [mId, sp, h.req02])
+    (fun r => by simpa [sp, mpGMWSpecPad] using h.z02 r)
+    (fun r => by simpa [sp, mpGMWSpecPad] using h.pad02 r)) ?_
+  rintro _ _ ⟨rfl, u2, rfl⟩
   simp only [Bool.and_self, Bool.xor_false]
-  refine hk _ u1 u2 ⟨hwf1.mulDone authGMWE02 mId sp u2 u2,
-    h.ab, h.sh0, h.os, h.notSent, h.notOp, ?_, ?_⟩
-  · simp [HComMulState.setBankBit, HComMulState.setMul, sp, mpGMWSpecPad, mId, h.p1]
-  · simp [HComMulState.setBankBit, HComMulState.setMul, sp, mpGMWSpecPad, mId, h.p2]
+  exact hk _ u1 u2 ⟨hwf1.mulDone authGMWE02 mId sp u2 u2, h.ab, h.sh0, h.os, h.notSent, h.notOp,
+    by simp [HComMulState.setBankBit, HComMulState.setMul, sp, mpGMWSpecPad, mId, h.p1],
+    by simp [HComMulState.setBankBit, HComMulState.setMul, sp, mpGMWSpecPad, mId, h.p2]⟩
+
+private theorem runs_delivPairOpen1_wf (e : Fin (pairCount 3)) (ids : List ℕ)
+    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
+    (hwf : AuthGMWSubWF cap κ ∅ sub)
+    (hsome : (((sub e.succ).hcomAnd.hcom.bank 1).opened ids).isSome = true)
+    {k : Unit → ProbOracleComp AuthGMWExecSpec3 Unit}
+    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
+    (hk : AuthGMWSubWF cap κ ∅ (Function.update sub e.succ (hmUpdBank (sub e.succ) 1 fun bk =>
+        { bk with openDelivered := Function.update bk.openDelivered ids true })) →
+      AuthGMWRunsUnit cap κ ∅ st (Function.update sub e.succ (hmUpdBank (sub e.succ) 1 fun bk =>
+        { bk with openDelivered := Function.update bk.openDelivered ids true })) (k ()) P) :
+    AuthGMWRunsUnit cap κ ∅ st sub (authGMWEnvDelivPairOpen e 1 ids >>= k) P :=
+  AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen e 1 ids (hwf.pairNab e 1) hsome)
+    fun _ _ ⟨hst, hsub⟩ => hst ▸ hsub ▸ hk (hwf.hmUpd e 1 _ (fun _ => rfl) (fun _ => rfl))
 
 private theorem runs_openFinish {z : Fin 3 → Bool} {u1 u2 : Bool} (hw2 : 2 < cap κ)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
@@ -266,46 +262,29 @@ private theorem runs_openFinish {z : Fin 3 → Bool} {u1 u2 : Bool} (hw2 : 2 < c
   refine AuthGMWRunsUnit.step_pure (closeEval_sendOpen 1 0 (by decide) 2 u1 u1 (z 1) h.wf
     (Finset.notMem_empty 1) hw2 (h.ab 1) (fun k _ => h.os k) (h.notSent 1)
     (by simp [h.e01.1]) (by simp [h.e01.2.1]) (by simp [h.e01.2.2.1]) (by simp [h.e01.2.2.2])) ?_
-  have hwf1 := h.wf.hmUpd (findPair (1 : Fin 3) 0 (by decide)) (pairRoleOf (1 : Fin 3) 0)
-    (fun bk => { bk with
-      opened := Function.update bk.opened (mpGMWPairLinOpen κ 2 (pairRoleOf (0 : Fin 3) 1))
-        (some (z 1 ^^ if pairRoleOf (1 : Fin 3) 0 = 0 then u1 else u1)) })
-    (fun _ => rfl) (fun _ => rfl)
-  refine AuthGMWRunsUnit.step_pure (closeEval_sendOpen 2 0 (by decide) 2 u2 u2 (z 2) hwf1
-    (Finset.notMem_empty 2) hw2 (by simp [AuthGMWHybridState.updParty, h.ab 2])
-    (fun k _ => by by_cases hk : k = 1 <;> simp [AuthGMWHybridState.updParty, hk, h.os])
-    (by simp [AuthGMWHybridState.updParty, h.notSent 2])
+  refine AuthGMWRunsUnit.step_pure (closeEval_sendOpen 2 0 (by decide) 2 u2 u2 (z 2)
+    (h.wf.hmUpd (findPair (1 : Fin 3) 0 (by decide)) (pairRoleOf (1 : Fin 3) 0) _
+      (fun _ => by rfl) (fun _ => by rfl))
+    (Finset.notMem_empty 2) hw2 (by simp [h.ab])
+    (fun k _ => by by_cases hk : k = 1 <;> simp [hk, h.os]) (by simp [h.notSent])
     (by simp [h.e02.1]) (by simp [h.e02.2.1]) (by simp [h.e02.2.2.1]) (by simp [h.e02.2.2.2])) ?_
-  have hwf2 := hwf1.hmUpd (findPair (2 : Fin 3) 0 (by decide)) (pairRoleOf (2 : Fin 3) 0)
-    (fun bk => { bk with
-      opened := Function.update bk.opened (mpGMWPairLinOpen κ 2 (pairRoleOf (0 : Fin 3) 2))
-        (some (z 2 ^^ if pairRoleOf (2 : Fin 3) 0 = 0 then u2 else u2)) })
-    (fun _ => rfl) (fun _ => rfl)
-  refine AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen authGMWE01 1 (mpGMWPairLinOpen κ 2 0)
-    (hwf2.pairNab authGMWE01 1) (by simp [hmUpdBank, Function.update_apply])) ?_
-  rintro _ _ ⟨rfl, rfl⟩
-  have hwf3 := hwf2.hmUpd authGMWE01 1
-    (fun bk => { bk with
-      openDelivered := Function.update bk.openDelivered (mpGMWPairLinOpen κ 2 0) true })
-    (fun _ => rfl) (fun _ => rfl)
-  refine AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen authGMWE02 1 (mpGMWPairLinOpen κ 2 0)
-    (hwf3.pairNab authGMWE02 1) (by simp [hmUpdBank, Function.update_apply])) ?_
-  rintro _ _ ⟨rfl, rfl⟩
-  have hwf4 := hwf3.hmUpd authGMWE02 1
-    (fun bk => { bk with
-      openDelivered := Function.update bk.openDelivered (mpGMWPairLinOpen κ 2 0) true })
-    (fun _ => rfl) (fun _ => rfl)
-  refine AuthGMWRunsUnit.step_pure (closeEval_finalizeOpen 0 2 u1 u1 (z 1 ^^ u1) u2 u2 (z 2 ^^ u2)
-    hwf4 (Finset.notMem_empty 0) hw2 (by simp [AuthGMWHybridState.updParty, h.ab 0])
-    (by simp [AuthGMWHybridState.updParty, h.os 0])
-    (by simp [AuthGMWHybridState.updParty, h.notOp])
-    (by simp [hmUpdBank, Function.update_apply, h.e01.1, h.e01.2.1])
-    (by simp [hmUpdBank, Function.update_apply, h.e02.1, h.e02.2.1])) ?_
-  refine AuthGMWRunsUnit.pure ?_
-  simp only [AuthGMWHybridState.updParty, Function.update_self, Function.update_of_ne
-    (by decide : (0 : Fin 3) ≠ 2), Function.update_of_ne (by decide : (0 : Fin 3) ≠ 1),
-    h.sh0, ite_self, Option.some.injEq, xor3]
-  cases z 0 <;> cases z 1 <;> cases z 2 <;> cases u1 <;> cases u2 <;> rfl
+  refine runs_delivPairOpen1_wf authGMWE01 (mpGMWPairLinOpen κ 2 0)
+    ((h.wf.hmUpd (findPair (1 : Fin 3) 0 (by decide)) (pairRoleOf (1 : Fin 3) 0) _
+      (fun _ => by rfl) (fun _ => by rfl)).hmUpd
+      (findPair (2 : Fin 3) 0 (by decide)) (pairRoleOf (2 : Fin 3) 0) _
+      (fun _ => by rfl) (fun _ => by rfl))
+    (by simp [hmUpdBank, Function.update_apply]) fun hwf3 =>
+    runs_delivPairOpen1_wf authGMWE02 (mpGMWPairLinOpen κ 2 0) hwf3
+      (by simp [hmUpdBank, Function.update_apply]) fun hwf4 =>
+      AuthGMWRunsUnit.step_pure (closeEval_finalizeOpen 0 2 u1 u1 (z 1 ^^ u1) u2 u2 (z 2 ^^ u2)
+        hwf4 (Finset.notMem_empty 0) hw2 (by simp [h.ab]) (by simp [h.os]) (by simp [h.notOp])
+        (by simp [hmUpdBank, Function.update_apply, h.e01.1, h.e01.2.1])
+        (by simp [hmUpdBank, Function.update_apply, h.e02.1, h.e02.2.1]))
+        (AuthGMWRunsUnit.pure (by
+          simp only [AuthGMWHybridState.updParty, Function.update_self,
+            Function.update_of_ne (by decide : (0 : Fin 3) ≠ 2),
+            Function.update_of_ne (by decide : (0 : Fin 3) ≠ 1), h.sh0, xor3]
+          cases z 0 <;> cases z 1 <;> cases z 2 <;> cases u1 <;> cases u2 <;> rfl))
 
 private theorem runs_envHonestOpen {z : Fin 3 → Bool} (hw2 : 2 < cap κ)
     {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
@@ -336,48 +315,36 @@ theorem eval_exec_authGMW3HonestEnv (cap : ℕ → ℕ) (κ : ℕ) (hcap : 3 ≤
     (z : List Bool) :
     (exec (authGMWProtocol 3 cap) (dummyAdversary 3 _ _) ∅ (authGMW3HonestEnv a b) κ z).eval true =
       1 := by
-  have hw0 : 0 < cap κ := by omega
-  have hw1 : 1 < cap κ := by omega
-  have hw2 : 2 < cap κ := by omega
   refine eval_exec_of_authGMWRunsProb cap κ ∅ (authGMW3HonestEnv a b) z 1 ?_
   unfold authGMW3HonestEnv
-  refine runs_envHonestInit _ 1 fun st0 sub0 ⟨hb0, hf0⟩ => ?_
-  refine runs_envHonestInput 0 0 a hw0 hb0 (hf0 0) _ 1
-    fun st1 sub1 ⟨x, hx, hwx1, hr01, hfr1⟩ => ?_
-  have hb1 := hfr1.base hb0
-  refine runs_envHonestInput 1 1 b hw1 hb1 (hfr1.fresh 1 (by decide) (hf0 1)) _ 1
-    fun st2 sub2 ⟨y, hy, hwy2, hr12, hfr2⟩ => ?_
-  have hb2 := hfr2.base hb1
-  have hwx2 := hfr2.shared 0 (.input 0) x (by decide) hwx1
-  have hr02 : ∀ i, (st2.party i).ready 0 = true :=
-    fun i => (hfr2.ready i 0 (by decide)).trans (hr01 i)
-  have hf2 := hfr2.fresh 2 (by decide) (hfr1.fresh 2 (by decide) (hf0 2))
-  refine runs_envHonestAnd hcap hb2 hwx2 hwy2 hr02 hr12 hf2 _ 1
-    fun st3 sub3 ⟨zs, hzs, hinv0⟩ => ?_
-  refine runs_envHonestSacAll hcap hzs hinv0 _ 1 fun st4 sub4 hinv => ?_
-  refine AuthGMWRunsProb.step_pure (closeEval_finalizeWire_and_honest 2 0 1 hinv.base.wf
-    hw2 hw0 hw1 hinv.base.aborted hinv.notReady2 hinv.w2.shareCommitted hinv.w2.wireCmd
-    hinv.sacDone hinv.checks.sync (fun _ _ _ => hinv.checks.andVer _ _)
-    (fun _ _ _ => hinv.checks.crossDel _ _) (fun _ _ _ => hinv.checks.crossOp _ _)
-    hinv.checks.linDel hinv.checks.linOp) ?_
-  have hb5 : HonestBase (stR 2 st4) sub4 :=
-    ⟨hinv.base.wf, hinv.base.aborted, hinv.base.zeroCommitted, hinv.base.zeroSlot⟩
-  have hw5 : WireShared 2 (.gate (.and 0 1)) zs (stR 2 st4) sub4 :=
-    ⟨hinv.w2.wireCmd, hinv.w2.started, hinv.w2.shareCommitted, hinv.w2.share,
-      hinv.w2.mhShare, hinv.w2.pShare⟩
-  have ho5 : OpenFresh (stR 2 st4) sub4 :=
-    ⟨hinv.openFresh.openVote, hinv.openFresh.openStarted, hinv.openFresh.openSent,
-      hinv.openFresh.opened, hinv.openFresh.pBits, hinv.openFresh.pMul⟩
-  refine runs_envHonestOpen hw2 hb5 hw5 (fun i => by simp [stR]) ho5 _ 1
-    fun st6 sub6 hop => ?_
-  have hq : Machine.closeEval (((AuthGMWR3 cap κ ∅).handle (.inl (0, .queryOpen 2))).run
-      (authGMWMkSt st6 sub6)) =
-      PMF.pure (some (.opened (a && b)), authGMWMkSt st6 sub6) := by
-    refine (closeEval_authGMWEnvP_honest (Finset.notMem_empty 0) (.queryOpen 2) st6 sub6).trans ?_
-    have hval : xor3 zs = (a && b) := by rw [hzs, hx, hy]
-    simp [AuthGMWPartyState.onInput, hw2, hop, hval, AuthGMWHybridState.updParty]
-  refine AuthGMWRunsProb.step_pure hq ?_
-  simpa using AuthGMWRunsProb.pure_eq (cap := cap) (κ := κ) (C := ∅) (st := st6) (sub := sub6) true
+  refine runs_envHonestInit _ 1 fun _ _ ⟨hb0, hf0⟩ =>
+    runs_envHonestInput 0 0 a (by omega) hb0 (hf0 0) _ 1 fun _ _ ⟨x, hx, hwx1, hr01, hfr1⟩ =>
+    runs_envHonestInput 1 1 b (by omega) (hfr1.base hb0) (hfr1.fresh 1 (by decide) (hf0 1)) _ 1
+      fun _ _ ⟨y, hy, hwy2, hr12, hfr2⟩ =>
+    runs_envHonestAnd hcap (hfr2.base (hfr1.base hb0)) (hfr2.shared 0 (.input 0) x (by decide) hwx1)
+      hwy2 (fun i => (hfr2.ready i 0 (by decide)).trans (hr01 i)) hr12
+      (hfr2.fresh 2 (by decide) (hfr1.fresh 2 (by decide) (hf0 2))) _ 1
+        fun _ _ ⟨zs, hzs, hinv0⟩ =>
+    runs_envHonestSacAll hcap hzs hinv0 _ 1 fun st4 sub4 hinv =>
+    AuthGMWRunsProb.step_pure (closeEval_finalizeWire_and_honest 2 0 1 hinv.base.wf (by omega)
+      (by omega) (by omega) hinv.base.aborted hinv.notReady2 hinv.w2.shareCommitted
+      hinv.w2.wireCmd hinv.sacDone hinv.checks.sync (fun _ _ _ => hinv.checks.andVer _ _)
+      (fun _ _ _ => hinv.checks.crossDel _ _) (fun _ _ _ => hinv.checks.crossOp _ _)
+      hinv.checks.linDel hinv.checks.linOp)
+      (runs_envHonestOpen (st := stR 2 st4) (by omega)
+        ⟨hinv.base.wf, hinv.base.aborted, hinv.base.zeroCommitted, hinv.base.zeroSlot⟩
+        ⟨hinv.w2.wireCmd, hinv.w2.started, hinv.w2.shareCommitted, hinv.w2.share, hinv.w2.mhShare,
+          hinv.w2.pShare⟩
+        (fun i => by simp [stR])
+        ⟨hinv.openFresh.openVote, hinv.openFresh.openStarted, hinv.openFresh.openSent,
+          hinv.openFresh.opened, hinv.openFresh.pBits, hinv.openFresh.pMul⟩ _ 1 fun st6 sub6 hop =>
+      AuthGMWRunsProb.step_pure (st' := st6) (sub' := sub6) (r := some (.opened (a && b)))
+        ((closeEval_authGMWEnvP_honest (Finset.notMem_empty 0) (.queryOpen 2) st6 sub6).trans
+          (by simp [AuthGMWPartyState.onInput, show 2 < cap κ by omega, hop, hzs, hx, hy,
+            AuthGMWHybridState.updParty]))
+        (by
+          simpa using AuthGMWRunsProb.pure_eq (cap := cap) (κ := κ) (C := ∅) (st := st6)
+            (sub := sub6) true))
 
 end Cslib.Crypto.Protocols.UC
 

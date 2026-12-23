@@ -71,42 +71,38 @@ variable {cap : ℕ → ℕ} {κ : ℕ}
     hcomAnd := { hm.hcomAnd with
       andSlots := fun r => Function.update (hm.hcomAnd.andSlots r) idD (.verified idA idB) } }
 
-private theorem runs_mhDelivComStep {st : AuthGMWHybridState 3}
-    {sub : AuthGMWSubState 3 cap κ ∅} {mh : MultiHComState 3}
-    (hnab : ∀ s, (mh.bank s).aborted = false) (s r : Fin 3) (slot : ℕ) (hne : r ≠ s)
-    (hsome : ((mh.bank s).bits slot).isSome = true)
-    {k : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
-    (hk : ∀ res, AuthGMWRunsUnit cap κ ∅ st
-      (Function.update sub 0 (mhUpdBank mh s fun bk =>
-        { bk with comDelivered := Function.update bk.comDelivered (slot, r) true })) (k res) P) :
-    AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 mh)
-      (authGMWEnvMHBack (.deliverCommit s slot r) >>= k) P := by
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st (Function.update sub 0 mh)) ?_
-  rw [authGMWUpdSub0_zero, mh_stepBackdoor_deliverCommit mh s r slot hne (hnab s) hsome]
-  dsimp only
-  rw [authGMWUpdSub0_idem]
-  exact hk _
-
-private theorem mhDelivComAll_eq_steps (slot : ℕ) (mh : MultiHComState 3) :
-    mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank mh
-      0 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 1) true }))
-      0 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 2) true }))
-      1 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 0) true }))
-      1 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 2) true }))
-      2 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 0) true }))
-      2 (fun bk => { bk with comDelivered := Function.update bk.comDelivered (slot, 1) true }) =
-      mhDelivComAll slot mh := by
-  ext s
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
-  · rename_i x
-    rcases x with ⟨a, b⟩
-    fin_cases s <;> fin_cases b <;> by_cases ha : a = slot <;>
-      simp [mhUpdBank, mhDelivComAll, ha]
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
+private theorem runs_mhBack6 {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
+    (q : Fin 3 → Fin 3 → MultiHComBackdoor 3)
+    (g : Fin 3 → Fin 3 → MultiHComBank 3 → MultiHComBank 3)
+    (I : MultiHComState 3 → Prop) (hI0 : I (mhSt sub))
+    (hstep : ∀ mh s r, r ≠ s → I mh →
+      (mh.stepBackdoor (q s r)).2 = mhUpdBank mh s (g s r) ∧ I (mhUpdBank mh s (g s r)))
+    (mhOut : MultiHComState 3)
+    (hEq : mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhSt sub)
+      0 (g 0 1)) 0 (g 0 2)) 1 (g 1 0)) 1 (g 1 2)) 2 (g 2 0)) 2 (g 2 1) = mhOut) :
+    AuthGMWRunsUnit cap κ ∅ st sub (do
+      let _ ← authGMWEnvMHBack (q 0 1)
+      let _ ← authGMWEnvMHBack (q 0 2)
+      let _ ← authGMWEnvMHBack (q 1 0)
+      let _ ← authGMWEnvMHBack (q 1 2)
+      let _ ← authGMWEnvMHBack (q 2 0)
+      let _ ← authGMWEnvMHBack (q 2 1)
+      pure ()) fun st' sub' => st' = st ∧ sub' = Function.update sub 0 mhOut := by
+  have step1 {mh : MultiHComState 3} (hI : I mh) (s r : Fin 3) (hne : r ≠ s)
+      {k : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
+      {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
+      (hk : ∀ res, I (mhUpdBank mh s (g s r)) →
+        AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 (mhUpdBank mh s (g s r))) (k res) P) :
+      AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 mh) (authGMWEnvMHBack (q s r) >>= k) P := by
+    refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st (Function.update sub 0 mh)) ?_
+    obtain ⟨hs, hI'⟩ := hstep mh s r hne hI
+    rw [authGMWUpdSub0_zero, hs, authGMWUpdSub0_idem]
+    exact hk _ hI'
+  rw [← Function.update_eq_self (0 : Fin (pairCount 3 + 1)) sub]
+  exact step1 hI0 0 1 (by decide) fun _ h1 => step1 h1 0 2 (by decide) fun _ h2 =>
+    step1 h2 1 0 (by decide) fun _ h3 => step1 h3 1 2 (by decide) fun _ h4 =>
+    step1 h4 2 0 (by decide) fun _ h5 => step1 h5 2 1 (by decide) fun _ _ =>
+      AuthGMWRunsUnit.pure ⟨rfl, by simpa using congrArg (Function.update sub 0) hEq⟩
 
 /-- Deliver all six `fMultiHCom` commitment receipts for `slot`. -/
 theorem runs_envHonestDelivCom6 (slot : ℕ) {st : AuthGMWHybridState 3}
@@ -114,64 +110,17 @@ theorem runs_envHonestDelivCom6 (slot : ℕ) {st : AuthGMWHybridState 3}
     (hsome : ∀ s, (((mhSt sub).bank s).bits slot).isSome = true) :
     AuthGMWRunsUnit cap κ ∅ st sub (envHonestDelivCom6 slot) fun st' sub' =>
       st' = st ∧ sub' = Function.update sub 0 (mhDelivComAll slot (mhSt sub)) := by
-  have hnab0 : ∀ s, ((mhSt sub).bank s).aborted = false := hwf.mhNab
-  have hrun : AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 (mhSt sub))
-      (envHonestDelivCom6 slot) fun st' sub' =>
-      st' = st ∧ sub' = Function.update sub 0 (mhDelivComAll slot (mhSt sub)) := by
-    unfold envHonestDelivCom6
-    refine runs_mhDelivComStep hnab0 0 1 slot (by decide) (hsome 0) fun _ => ?_
-    refine runs_mhDelivComStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      0 2 slot (by decide) (by simpa [mhUpdBank] using hsome 0) fun _ => ?_
-    refine runs_mhDelivComStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      1 0 slot (by decide) (by simpa [mhUpdBank] using hsome 1) fun _ => ?_
-    refine runs_mhDelivComStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      1 2 slot (by decide) (by simpa [mhUpdBank] using hsome 1) fun _ => ?_
-    refine runs_mhDelivComStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      2 0 slot (by decide) (by simpa [mhUpdBank] using hsome 2) fun _ => ?_
-    refine runs_mhDelivComStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      2 1 slot (by decide) (by simpa [mhUpdBank] using hsome 2) fun _ => ?_
-    exact AuthGMWRunsUnit.pure
-      ⟨rfl, congrArg (Function.update sub 0) (mhDelivComAll_eq_steps slot _)⟩
-  rwa [show mhSt sub = sub 0 from rfl, Function.update_eq_self] at hrun
-
-private theorem runs_mhDelivOpenStep {st : AuthGMWHybridState 3}
-    {sub : AuthGMWSubState 3 cap κ ∅} {mh : MultiHComState 3}
-    (hnab : ∀ s, (mh.bank s).aborted = false) (s r : Fin 3) (ids : List ℕ) (hne : r ≠ s)
-    (hsome : ((mh.bank s).opened ids).isSome = true)
-    {k : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
-    (hk : ∀ res, AuthGMWRunsUnit cap κ ∅ st
-      (Function.update sub 0 (mhUpdBank mh s fun bk =>
-        { bk with openDelivered := Function.update bk.openDelivered (ids, r) true })) (k res) P) :
-    AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 mh)
-      (authGMWEnvMHBack (.deliverOpen s ids r) >>= k) P := by
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st (Function.update sub 0 mh)) ?_
-  rw [authGMWUpdSub0_zero, mh_stepBackdoor_deliverOpen mh s r ids hne (hnab s) hsome]
-  dsimp only
-  rw [authGMWUpdSub0_idem]
-  exact hk _
-
-private theorem mhDelivOpenAll_eq_steps (ids : Fin 3 → List ℕ) (mh : MultiHComState 3) :
-    mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank (mhUpdBank mh
-      0 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 0, 1) true }))
-      0 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 0, 2) true }))
-      1 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 1, 0) true }))
-      1 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 1, 2) true }))
-      2 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 2, 0) true }))
-      2 (fun bk => { bk with openDelivered := Function.update bk.openDelivered (ids 2, 1) true }) =
-      mhDelivOpenAll ids mh := by
-  ext s
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
-  · fin_cases s <;> rfl
-  · rename_i x
-    rcases x with ⟨l, b⟩
-    fin_cases s
-    · fin_cases b <;> by_cases hl : l = ids 0 <;> simp [mhUpdBank, mhDelivOpenAll, hl]
-    · fin_cases b <;> by_cases hl : l = ids 1 <;> simp [mhUpdBank, mhDelivOpenAll, hl]
-    · fin_cases b <;> by_cases hl : l = ids 2 <;> simp [mhUpdBank, mhDelivOpenAll, hl]
-  · fin_cases s <;> rfl
+  refine runs_mhBack6 (fun s r => .deliverCommit s slot r)
+    (fun _ r bk => { bk with comDelivered := Function.update bk.comDelivered (slot, r) true })
+    (fun mh => ∀ s, (mh.bank s).aborted = false ∧ ((mh.bank s).bits slot).isSome = true)
+    (fun s => ⟨hwf.mhNab s, hsome s⟩)
+    (fun mh s r hne hI => ⟨by rw [mh_stepBackdoor_deliverCommit mh s r slot hne (hI s).1 (hI s).2],
+      fun j => by by_cases hj : j = s <;> simp [mhUpdBank, hj, hI]⟩)
+    (mhDelivComAll slot (mhSt sub)) ?_
+  ext s <;> try (fin_cases s <;> rfl)
+  rename_i x
+  rcases x with ⟨a, b⟩
+  fin_cases s <;> fin_cases b <;> by_cases ha : a = slot <;> simp [mhUpdBank, mhDelivComAll, ha]
 
 /-- Deliver all six `fMultiHCom` linear openings for `ids`. -/
 theorem runs_envHonestDelivOpen6 (ids : Fin 3 → List ℕ) {st : AuthGMWHybridState 3}
@@ -179,89 +128,47 @@ theorem runs_envHonestDelivOpen6 (ids : Fin 3 → List ℕ) {st : AuthGMWHybridS
     (hsome : ∀ s, (((mhSt sub).bank s).opened (ids s)).isSome = true) :
     AuthGMWRunsUnit cap κ ∅ st sub (envHonestDelivOpen6 ids) fun st' sub' =>
       st' = st ∧ sub' = Function.update sub 0 (mhDelivOpenAll ids (mhSt sub)) := by
-  have hnab0 : ∀ s, ((mhSt sub).bank s).aborted = false := hwf.mhNab
-  have hrun : AuthGMWRunsUnit cap κ ∅ st (Function.update sub 0 (mhSt sub))
-      (envHonestDelivOpen6 ids) fun st' sub' =>
-      st' = st ∧ sub' = Function.update sub 0 (mhDelivOpenAll ids (mhSt sub)) := by
-    unfold envHonestDelivOpen6
-    refine runs_mhDelivOpenStep hnab0 0 1 (ids 0) (by decide) (hsome 0) fun _ => ?_
-    refine runs_mhDelivOpenStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      0 2 (ids 0) (by decide) (by simpa [mhUpdBank] using hsome 0) fun _ => ?_
-    refine runs_mhDelivOpenStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      1 0 (ids 1) (by decide) (by simpa [mhUpdBank] using hsome 1) fun _ => ?_
-    refine runs_mhDelivOpenStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      1 2 (ids 1) (by decide) (by simpa [mhUpdBank] using hsome 1) fun _ => ?_
-    refine runs_mhDelivOpenStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      2 0 (ids 2) (by decide) (by simpa [mhUpdBank] using hsome 2) fun _ => ?_
-    refine runs_mhDelivOpenStep (fun s => by fin_cases s <;> simp [mhUpdBank, hnab0])
-      2 1 (ids 2) (by decide) (by simpa [mhUpdBank] using hsome 2) fun _ => ?_
-    exact AuthGMWRunsUnit.pure
-      ⟨rfl, congrArg (Function.update sub 0) (mhDelivOpenAll_eq_steps ids _)⟩
-  rwa [show mhSt sub = sub 0 from rfl, Function.update_eq_self] at hrun
+  refine runs_mhBack6 (fun s r => .deliverOpen s (ids s) r)
+    (fun s r bk => { bk with openDelivered := Function.update bk.openDelivered (ids s, r) true })
+    (fun mh => ∀ s, (mh.bank s).aborted = false ∧ ((mh.bank s).opened (ids s)).isSome = true)
+    (fun s => ⟨hwf.mhNab s, hsome s⟩)
+    (fun mh s r hne hI =>
+      ⟨by rw [mh_stepBackdoor_deliverOpen mh s r (ids s) hne (hI s).1 (hI s).2],
+      fun j => by by_cases hj : j = s <;> simp [mhUpdBank, hj, hI]⟩)
+    (mhDelivOpenAll ids (mhSt sub)) ?_
+  ext s <;> try (fin_cases s <;> rfl)
+  rename_i x
+  rcases x with ⟨l, b⟩
+  by_cases hl : l = ids s <;> fin_cases s <;> fin_cases b <;> simp_all [mhUpdBank, mhDelivOpenAll]
 
-private theorem hmDelivOpenBoth_eq_steps (ids : List ℕ) (hm : HComMulState) :
-    hmUpdBank (hmUpdBank hm 0 (fun bk =>
-        { bk with openDelivered := Function.update bk.openDelivered ids true }))
-      1 (fun bk => { bk with openDelivered := Function.update bk.openDelivered ids true }) =
-      hmDelivOpenBoth ids hm := by
-  simp only [hmUpdBank, hmDelivOpenBoth]
-  congr 3
-  funext r
-  fin_cases r <;> simp
-
-private theorem runs_delivPairOpenBoth (e : Fin (pairCount 3)) (ids : List ℕ)
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
-    (hwf : AuthGMWSubWF cap κ ∅ sub)
-    (hsome : ∀ r, (((pairSt sub e).hcomAnd.hcom.bank r).opened ids).isSome = true) :
+private theorem runs_pairEdge3 {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
+    (hwf : AuthGMWSubWF cap κ ∅ sub) (g : HComMulState → HComMulState)
+    (hcap : ∀ hm r, ((g hm).hcomAnd.hcom.bank r).cap = (hm.hcomAnd.hcom.bank r).cap)
+    (hnab : ∀ hm r, ((g hm).hcomAnd.hcom.bank r).aborted = (hm.hcomAnd.hcom.bank r).aborted)
+    (hcor : ∀ hm, (g hm).corrupt = hm.corrupt)
+    (step : Fin (pairCount 3) → ProbOracleComp AuthGMWExecSpec3 Unit)
+    (hstep : ∀ e (s : AuthGMWSubState 3 cap κ ∅), AuthGMWSubWF cap κ ∅ s →
+      pairSt s e = pairSt sub e →
+      AuthGMWRunsUnit cap κ ∅ st s (step e) fun st' sub' =>
+        st' = st ∧ sub' = Function.update s e.succ (g (pairSt s e))) :
     AuthGMWRunsUnit cap κ ∅ st sub
-      (do
-        let _ ← authGMWEnvDelivPairOpen e 0 ids
-        authGMWEnvDelivPairOpen e 1 ids)
-      fun st' sub' =>
-        st' = st ∧ sub' = Function.update sub e.succ (hmDelivOpenBoth ids (pairSt sub e)) := by
-  have hnab1 : ((pairSt sub e).hcomAnd.hcom.bank 1).aborted = false := hwf.pairNab e 1
-  refine AuthGMWRunsUnit.bind
-    (runs_authGMWDelivPairOpen e 0 ids (hwf.pairNab e 0) (hsome 0))
-    fun st1 sub1 ⟨hst1, hsub1⟩ => ?_
-  subst hst1
-  subst hsub1
-  refine (runs_authGMWDelivPairOpen e 1 ids
-    (by
-      rw [authGMWUpdSubPair_self]
-      simp [hmUpdBank, hnab1])
-    (by
-      rw [authGMWUpdSubPair_self]
-      simpa [hmUpdBank] using hsome 1)).mono
-    fun st2 sub2 ⟨hst2, hsub2⟩ => ⟨hst2, ?_⟩
-  rw [hsub2, authGMWUpdSubPair_self, authGMWUpdSubPair_idem]
-  exact congrArg (Function.update sub e.succ) (hmDelivOpenBoth_eq_steps ids (pairSt sub e))
-
-private theorem runs_delivPairOpenEdge_bind (e : Fin (pairCount 3)) (ids : List ℕ)
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
-    (hwf : AuthGMWSubWF cap κ ∅ sub)
-    (hsome : ∀ r, (((pairSt sub e).hcomAnd.hcom.bank r).opened ids).isSome = true)
-    {k : Unit → ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
-    (hk : AuthGMWRunsUnit cap κ ∅ st
-      (Function.update sub e.succ (hmDelivOpenBoth ids (pairSt sub e))) (k ()) P) :
-    AuthGMWRunsUnit cap κ ∅ st sub
-      (authGMWEnvDelivPairOpen e 0 ids >>= fun _ =>
-        authGMWEnvDelivPairOpen e 1 ids >>= k) P := by
-  have hassoc : (authGMWEnvDelivPairOpen e 0 ids >>= fun _ =>
-      authGMWEnvDelivPairOpen e 1 ids >>= k) =
-      ((authGMWEnvDelivPairOpen e 0 ids >>= fun _ => authGMWEnvDelivPairOpen e 1 ids) >>= k) := by
-    simp only [bind_assoc]
-  rw [hassoc]
-  refine AuthGMWRunsUnit.bind (runs_delivPairOpenBoth e ids hwf hsome)
-    fun st' sub' ⟨hst', hsub'⟩ => ?_
-  subst hst'
-  subst hsub'
-  exact hk
-
-private theorem wf_hmDelivOpenBoth (e : Fin (pairCount 3)) (ids : List ℕ)
-    {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGMWSubWF cap κ ∅ sub) :
-    AuthGMWSubWF cap κ ∅ (Function.update sub e.succ (hmDelivOpenBoth ids (pairSt sub e))) :=
-  AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl
+      (step authGMWE01 >>= fun _ => step authGMWE02 >>= fun _ => step authGMWE12)
+      fun st' sub' => st' = st ∧ sub' = Function.update (Function.update
+        (Function.update sub authGMWE01.succ (g (pairSt sub authGMWE01)))
+        authGMWE02.succ (g (pairSt sub authGMWE02)))
+        authGMWE12.succ (g (pairSt sub authGMWE12)) := by
+  refine AuthGMWRunsUnit.bind (hstep authGMWE01 sub hwf rfl) ?_
+  rintro _ _ ⟨rfl, rfl⟩
+  have hwf1 := hwf.pairUpd authGMWE01 (g (pairSt sub authGMWE01)) (hcap _) (hnab _) (hcor _)
+  refine AuthGMWRunsUnit.bind (hstep authGMWE02 _ hwf1 (by simp)) ?_
+  rintro _ _ ⟨rfl, rfl⟩
+  have hwf2 := hwf1.pairUpd authGMWE02 (g (pairSt sub authGMWE02))
+    (by simpa using hcap (pairSt sub authGMWE02))
+    (by simpa using hnab (pairSt sub authGMWE02))
+    (by simpa using hcor (pairSt sub authGMWE02))
+  refine (hstep authGMWE12 _ hwf2 (by simp)).mono ?_
+  rintro _ _ ⟨rfl, rfl⟩
+  exact ⟨rfl, by simp⟩
 
 /-- Deliver all six pairwise linear openings for `ids` across all three edges. -/
 theorem runs_envHonestDelivPairOpen6 (ids : List ℕ) {st : AuthGMWHybridState 3}
@@ -272,55 +179,32 @@ theorem runs_envHonestDelivPairOpen6 (ids : List ℕ) {st : AuthGMWHybridState 3
         (Function.update sub authGMWE01.succ (hmDelivOpenBoth ids (pairSt sub authGMWE01)))
         authGMWE02.succ (hmDelivOpenBoth ids (pairSt sub authGMWE02)))
         authGMWE12.succ (hmDelivOpenBoth ids (pairSt sub authGMWE12)) := by
-  unfold envHonestDelivPairOpen6
-  refine runs_delivPairOpenEdge_bind authGMWE01 ids hwf (hsome authGMWE01) ?_
-  have hwf1 := wf_hmDelivOpenBoth authGMWE01 ids hwf
-  refine runs_delivPairOpenEdge_bind authGMWE02 ids hwf1 (fun r => by
-    simp [hsome authGMWE02 r]) ?_
-  have hwf2 := wf_hmDelivOpenBoth authGMWE02 ids hwf1
-  refine (runs_delivPairOpenBoth authGMWE12 ids hwf2 (fun r => by
-    simp [hsome authGMWE12 r])).mono fun st' sub' ⟨hst', hsub'⟩ => ⟨hst', ?_⟩
-  simpa using hsub'
-
-private theorem hmDelivAndBoth_eq_steps (idD idA idB : ℕ) (hm : HComMulState) :
-    let hm1 : HComMulState := { hm with hcomAnd := hm.hcomAnd.setAnd 0 idD (.verified idA idB) }
-    { hm1 with hcomAnd := hm1.hcomAnd.setAnd 1 idD (.verified idA idB) } =
-      hmDelivAndBoth idD idA idB hm := by
-  simp only [hmDelivAndBoth, HComAndState.setAnd]
-  congr 2
+  have hprog : envHonestDelivPairOpen6 ids =
+      ((authGMWEnvDelivPairOpen authGMWE01 0 ids >>= fun _ =>
+          authGMWEnvDelivPairOpen authGMWE01 1 ids) >>= fun _ =>
+       (authGMWEnvDelivPairOpen authGMWE02 0 ids >>= fun _ =>
+          authGMWEnvDelivPairOpen authGMWE02 1 ids) >>= fun _ =>
+       (authGMWEnvDelivPairOpen authGMWE12 0 ids >>= fun _ =>
+          authGMWEnvDelivPairOpen authGMWE12 1 ids)) := by
+    simp only [envHonestDelivPairOpen6, bind_assoc]
+  rw [hprog]
+  refine runs_pairEdge3 hwf (hmDelivOpenBoth ids) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => rfl)
+    (fun e => authGMWEnvDelivPairOpen e 0 ids >>= fun _ => authGMWEnvDelivPairOpen e 1 ids)
+    fun e s hwfs hse => ?_
+  refine AuthGMWRunsUnit.bind (runs_authGMWDelivPairOpen e 0 ids (hwfs.pairNab e 0)
+    (by simpa only [sub_succ_hcomAnd, hse] using hsome e 0)) ?_
+  rintro _ _ ⟨rfl, rfl⟩
+  refine (runs_authGMWDelivPairOpen e 1 ids
+    (by simpa [authGMWUpdSubPair_self, hmUpdBank] using hwfs.pairNab e 1)
+    (by simpa [authGMWUpdSubPair_self, hmUpdBank, hse] using hsome e 1)).mono ?_
+  rintro _ _ ⟨rfl, hsub2⟩
+  refine ⟨rfl, ?_⟩
+  rw [hsub2, authGMWUpdSubPair_self, authGMWUpdSubPair_idem]
+  refine congrArg (Function.update s e.succ) ?_
+  simp only [hmUpdBank, hmDelivOpenBoth]
+  congr 3
   funext r
   fin_cases r <;> simp
-
-private theorem runs_delivAndEdge_bind (e : Fin (pairCount 3)) (idD idA idB : ℕ)
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
-    (hwf : AuthGMWSubWF cap κ ∅ sub)
-    (hpend : ∀ r, (pairSt sub e).hcomAnd.andSlots r idD = .pending idA idB)
-    {k : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
-    {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
-    (hk : ∀ res, AuthGMWRunsUnit cap κ ∅ st
-      (Function.update sub e.succ (hmDelivAndBoth idD idA idB (pairSt sub e))) (k res) P) :
-    AuthGMWRunsUnit cap κ ∅ st sub
-      (authGMWEnvPairBack e (.hcomAnd (.deliverAnd 0 idD)) >>= fun _ =>
-        authGMWEnvPairBack e (.hcomAnd (.deliverAnd 1 idD)) >>= k) P := by
-  refine AuthGMWRunsUnit.step_pure
-    (closeEval_authGMWEnvPairBack_pure e _ st sub
-      (hm_stepBackdoor_deliverAnd (pairSt sub e) 0 idA idB idD (hwf.pairNab e 0) (hpend 0))) ?_
-  refine AuthGMWRunsUnit.step_pure
-    (closeEval_authGMWEnvPairBack_pure e _ st _
-      (hm_stepBackdoor_deliverAnd _ 1 idA idB idD
-        (by
-          rw [authGMWUpdSubPair_self]
-          exact hwf.pairNab e 1)
-        (by
-          rw [authGMWUpdSubPair_self]
-          simp [HComAndState.setAnd, hpend 1]))) ?_
-  rw [authGMWUpdSubPair_self, authGMWUpdSubPair_idem, hmDelivAndBoth_eq_steps]
-  exact hk _
-
-private theorem wf_hmDelivAndBoth (e : Fin (pairCount 3)) (idD idA idB : ℕ)
-    {sub : AuthGMWSubState 3 cap κ ∅} (hwf : AuthGMWSubWF cap κ ∅ sub) :
-    AuthGMWSubWF cap κ ∅ (Function.update sub e.succ (hmDelivAndBoth idD idA idB (pairSt sub e))) :=
-  AuthGMWSubWF.pairUpd hwf e _ (fun _ => rfl) (fun _ => rfl) rfl
 
 /-- Deliver all six pending pairwise local-AND proofs at slot `idD` across all three edges. -/
 theorem runs_envHonestDelivAnd6 (idD idA idB : ℕ) {st : AuthGMWHybridState 3}
@@ -331,15 +215,35 @@ theorem runs_envHonestDelivAnd6 (idD idA idB : ℕ) {st : AuthGMWHybridState 3}
         (Function.update sub authGMWE01.succ (hmDelivAndBoth idD idA idB (pairSt sub authGMWE01)))
         authGMWE02.succ (hmDelivAndBoth idD idA idB (pairSt sub authGMWE02)))
         authGMWE12.succ (hmDelivAndBoth idD idA idB (pairSt sub authGMWE12)) := by
-  unfold envHonestDelivAnd6
-  refine runs_delivAndEdge_bind authGMWE01 idD idA idB hwf (hpend authGMWE01) fun _ => ?_
-  have hwf1 := wf_hmDelivAndBoth authGMWE01 idD idA idB hwf
-  refine runs_delivAndEdge_bind authGMWE02 idD idA idB hwf1 (fun r => by
-    simp [hpend authGMWE02 r]) fun _ => ?_
-  have hwf2 := wf_hmDelivAndBoth authGMWE02 idD idA idB hwf1
-  refine runs_delivAndEdge_bind authGMWE12 idD idA idB hwf2 (fun r => by
-    simp [hpend authGMWE12 r]) fun _ => ?_
-  exact AuthGMWRunsUnit.pure ⟨rfl, by simp⟩
+  have hprog : envHonestDelivAnd6 idD =
+      ((authGMWEnvPairBack authGMWE01 (.hcomAnd (.deliverAnd 0 idD)) >>= fun _ =>
+          authGMWEnvPairBack authGMWE01 (.hcomAnd (.deliverAnd 1 idD)) >>= fun _ => pure ()) >>=
+       fun _ =>
+       (authGMWEnvPairBack authGMWE02 (.hcomAnd (.deliverAnd 0 idD)) >>= fun _ =>
+          authGMWEnvPairBack authGMWE02 (.hcomAnd (.deliverAnd 1 idD)) >>= fun _ => pure ()) >>=
+       fun _ =>
+       (authGMWEnvPairBack authGMWE12 (.hcomAnd (.deliverAnd 0 idD)) >>= fun _ =>
+          authGMWEnvPairBack authGMWE12 (.hcomAnd (.deliverAnd 1 idD)) >>= fun _ => pure ())) := by
+    simp only [envHonestDelivAnd6, bind_assoc, pure_bind]
+  rw [hprog]
+  refine runs_pairEdge3 hwf (hmDelivAndBoth idD idA idB) (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun _ => rfl)
+    (fun e => authGMWEnvPairBack e (.hcomAnd (.deliverAnd 0 idD)) >>= fun _ =>
+      authGMWEnvPairBack e (.hcomAnd (.deliverAnd 1 idD)) >>= fun _ => pure ())
+    fun e s hwfs hse => ?_
+  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairBack_pure e _ st s
+    (hm_stepBackdoor_deliverAnd (pairSt s e) 0 idA idB idD
+      (hwfs.pairNab e 0) (hse ▸ hpend e 0))) ?_
+  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvPairBack_pure e _ st _
+    (hm_stepBackdoor_deliverAnd _ 1 idA idB idD
+      (by simpa [authGMWUpdSubPair_self, HComAndState.setAnd] using hwfs.pairNab e 1)
+      (by simp [authGMWUpdSubPair_self, HComAndState.setAnd, hse, hpend e 1]))) ?_
+  rw [authGMWUpdSubPair_self, authGMWUpdSubPair_idem]
+  refine AuthGMWRunsUnit.pure ⟨rfl, congrArg (Function.update s e.succ) ?_⟩
+  simp only [hmDelivAndBoth, HComAndState.setAnd]
+  congr 2
+  funext r
+  fin_cases r <;> simp
 
 /-! ### `finalizeWire` step laws at `C = ∅` -/
 
@@ -364,11 +268,8 @@ private theorem runSub_finalizeWire_of_canFinalize (w : ℕ) (op : AuthGMWWireOp
   refine closeEval_authGMWNet_pure ?_
   dsimp only [authGMWNetHandle]
   rw [authGMWRunSub_bind, finRange_three]
-  simp only [List.foldlM_cons, List.foldlM_nil, bind_assoc, pure_bind]
-  rw [authGMWRunSub_bind, hcan 0, pure_bind]
-  rw [authGMWRunSub_bind, hcan 1, pure_bind]
-  rw [authGMWRunSub_bind, hcan 2, pure_bind]
-  simp only [Bool.true_and, ↓reduceIte, Finset.notMem_empty]
+  simp only [List.foldlM_cons, List.foldlM_nil, bind_assoc, pure_bind, authGMWRunSub_bind, hcan,
+    Bool.true_and, ↓reduceIte, Finset.notMem_empty]
   exact authGMWRunSub_pure _ sub
 
 private theorem runSub_partyCanFinalize (w : ℕ) (op : AuthGMWWireOp 3) (i : Fin 3)
@@ -384,65 +285,16 @@ private theorem runSub_partyCanFinalize (w : ℕ) (op : AuthGMWWireOp 3) (i : Fi
       (liftHetMultiParty (authGMWPartyCanFinalize κ (cap κ) ∅ i (st.party i) w op))
       (authGMWMkSub sub) = pure (true, authGMWMkSub sub) := by
   dsimp only [authGMWPartyCanFinalize]
-  rw [ite_eq_right (Finset.notMem_empty i)]
-  rw [ite_eq_left (by
+  rw [ite_eq_right (Finset.notMem_empty i), ite_eq_left (by
     cases op with
-    | input _ => simp [hw, hab, hrdy, hsc, hcmd]
     | gate g => cases g with
-      | const _ | not _ | xor _ _ => simp [hw, hab, hrdy, hsc, hcmd]
-      | and w₁ w₂ => simp [hw, hab, hrdy, hsc, hcmd, hsac w₁ w₂ rfl])]
-  rw [foldlM_finRange3_peers i]
-  rw [authGMWRunSub_bind, authGMWRunSub_bind, hpeer (peerA3 i) (ne_peerA3 i), pure_bind,
-    authGMWRunSub_pure, pure_bind]
-  rw [authGMWRunSub_bind, hpeer (peerB3 i) (ne_peerB3 i), pure_bind]
+      | and w₁ w₂ => simp [hw, hab, hrdy, hsc, hcmd, hsac w₁ w₂ rfl]
+      | _ => simp [hw, hab, hrdy, hsc, hcmd]
+    | _ => simp [hw, hab, hrdy, hsc, hcmd]),
+    foldlM_finRange3_peers i, authGMWRunSub_bind, authGMWRunSub_bind,
+    hpeer (peerA3 i) (ne_peerA3 i), pure_bind, authGMWRunSub_pure, pure_bind, authGMWRunSub_bind,
+    hpeer (peerB3 i) (ne_peerB3 i), pure_bind]
   exact authGMWRunSub_pure _ sub
-
-private theorem runSub_checkPeerWire_input (w : ℕ) (o i j : Fin 3) (hij : i ≠ j)
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
-    (hwf : AuthGMWSubWF cap κ ∅ sub) (hw : w < cap κ)
-    (hsync : ∀ r < κ + 1, (st.party i).syncVerified ⟨j, i, .share, w, r⟩ = true)
-    (hcom : ((mhSt sub).bank j).comDelivered (mpGMWMultiSlot 3 κ w .share, i) = true)
-    (hlinDel : i = o →
-      ((pairSt sub (edge3 o j)).hcomAnd.hcom.bank (pairRoleOf j o)).openDelivered
-        (mpGMWPairLinIn κ w) = true)
-    (hlinOp : i = o →
-      ((pairSt sub (edge3 o j)).hcomAnd.hcom.bank (pairRoleOf j o)).opened
-        (mpGMWPairLinIn κ w) = some false) :
-    (AuthGMWRSub3 cap κ ∅).runFrom
-      (liftHetMultiParty (authGMWCheckPeerWire κ i j hij (st.party i) w (.input o)))
-      (authGMWMkSub sub) = pure (true, authGMWMkSub sub) := by
-  have hs : authGMWAllSyncVerified κ (st.party i) j i .share w = true := by
-    rw [authGMWAllSyncVerified, List.all_eq_true]
-    exact fun r hr => hsync r (List.mem_range.mp hr)
-  dsimp only [authGMWCheckPeerWire]
-  rw [hs, Bool.not_true, ite_eq_right Bool.false_ne_true]
-  rw [authGMWRunSub_qMH_bind (Finset.notMem_empty i), mh_queryCommit (sub 0) i j _ hij hcom]
-  dsimp only
-  rw [Function.update_eq_self]
-  simp only [decide_true, Bool.true_and]
-  by_cases hio : i = o
-  · subst hio
-    rw [ite_eq_left rfl]
-    have hids : (mpGMWPairLinIn κ w).all (· < authGMWPairCap cap κ) = true := by
-      simp only [mpGMWPairLinIn, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
-        decide_eq_true_eq]
-      exact ⟨mpGMWPairSlot_lt (sl := .share) hw trivial,
-        mpGMWPairSlot_lt (sl := .inShare) hw trivial⟩
-    rw [authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
-      hm_queryOpen (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ false
-        (one_sub_pairRoleOf_three hij) ((hwf.pairStateCap _).symm ▸ hids)
-        (by
-          rw [findPair_eq_edge3 i j hij]
-          exact hlinDel rfl)
-        (by
-          rw [findPair_eq_edge3 i j hij]
-          exact hlinOp rfl)]
-    dsimp only
-    rw [Function.update_eq_self]
-    simp only [decide_true]
-    exact authGMWRunSub_pure true sub
-  · rw [ite_eq_right hio]
-    exact authGMWRunSub_pure true sub
 
 /-- All-honest (`C = ∅`) `finalizeWire` step law for an input wire `w` owned by `o`. -/
 theorem closeEval_finalizeWire_input_honest (w : ℕ) (o : Fin 3) {st : AuthGMWHybridState 3}
@@ -460,67 +312,32 @@ theorem closeEval_finalizeWire_input_honest (w : ℕ) (o : Fin 3) {st : AuthGMWH
         (mpGMWPairLinIn κ w) = some false) :
     Machine.closeEval (((AuthGMWR3 cap κ ∅).handle
       (.inr (.inr (.outer (.finalizeWire w (.input o)))))).run (authGMWMkSt st sub)) =
-      PMF.pure (.inr (.inl .ack), authGMWMkSt (stR w st) sub) :=
-  runSub_finalizeWire_of_canFinalize w (.input o) fun i =>
+      PMF.pure (.inr (.inl .ack), authGMWMkSt (stR w st) sub) := by
+  refine runSub_finalizeWire_of_canFinalize w (.input o) fun i =>
     runSub_partyCanFinalize w (.input o) i hw (hab i) (hrdy i) (hsc i) (hcmd i)
-      (fun _ _ h => by cases h) fun j hij =>
-        runSub_checkPeerWire_input w o i j hij hwf hw (hsync i j · hij) (hcom i j hij)
-          (fun hio => hlinDel j (hio ▸ hij).symm) (fun hio => hlinOp j (hio ▸ hij).symm)
-
-private theorem runSub_checkPeerWire_and (w w₁ w₂ : ℕ) (i j : Fin 3) (hij : i ≠ j)
-    {st : AuthGMWHybridState 3} {sub : AuthGMWSubState 3 cap κ ∅}
-    (hwf : AuthGMWSubWF cap κ ∅ sub) (hw : w < cap κ) (hw₁ : w₁ < cap κ) (hw₂ : w₂ < cap κ)
-    (hsync : ∀ r < κ + 1, (st.party i).syncVerified ⟨j, i, .share, w, r⟩ = true ∧
-      (st.party i).syncVerified ⟨j, i, .locAnd, w, r⟩ = true ∧
-      (st.party i).syncVerified ⟨j, i, .cross, w, r⟩ = true)
-    (hand : (pairSt sub (edge3 i j)).hcomAnd.andSlots (pairRoleOf j i) (mpGMWPairSlot κ w .locAnd) =
-      .verified (mpGMWPairSlot κ w₁ .share) (mpGMWPairSlot κ w₂ .share))
-    (hcrossDel : ((pairSt sub (edge3 i j)).hcomAnd.hcom.bank (pairRoleOf j i)).openDelivered
-      (mpGMWPairLinCross κ w) = true)
-    (hcrossOp : ((pairSt sub (edge3 i j)).hcomAnd.hcom.bank (pairRoleOf j i)).opened
-      (mpGMWPairLinCross κ w) = some false)
-    (hlinDel : ((mhSt sub).bank j).openDelivered (mpGMWLinAnd κ w j, i) = true)
-    (hlinOp : ((mhSt sub).bank j).opened (mpGMWLinAnd κ w j) = some false) :
-    (AuthGMWRSub3 cap κ ∅).runFrom
-      (liftHetMultiParty (authGMWCheckPeerWire κ i j hij (st.party i) w (.gate (.and w₁ w₂))))
-      (authGMWMkSub sub) = pure (true, authGMWMkSub sub) := by
-  have hs1 : authGMWAllSyncVerified κ (st.party i) j i .share w = true := by
-    rw [authGMWAllSyncVerified, List.all_eq_true]
-    exact fun r hr => (hsync r (List.mem_range.mp hr)).1
-  have hs2 : authGMWAllSyncVerified κ (st.party i) j i .locAnd w = true := by
-    rw [authGMWAllSyncVerified, List.all_eq_true]
-    exact fun r hr => (hsync r (List.mem_range.mp hr)).2.1
-  have hs3 : authGMWAllSyncVerified κ (st.party i) j i .cross w = true := by
-    rw [authGMWAllSyncVerified, List.all_eq_true]
-    exact fun r hr => (hsync r (List.mem_range.mp hr)).2.2
-  have hidsCross : (mpGMWPairLinCross κ w).all (· < authGMWPairCap cap κ) = true := by
-    simp only [mpGMWPairLinCross, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
-      decide_eq_true_eq]
-    exact ⟨mpGMWPairSlot_lt (sl := .cross) hw trivial,
-      mpGMWPairSlot_lt (sl := .mulAB) hw trivial, mpGMWPairSlot_lt (sl := .mulBA) hw trivial⟩
+      (fun _ _ h => by cases h) fun j hij => ?_
   dsimp only [authGMWCheckPeerWire]
-  rw [hs1, hs2, hs3]
-  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_self]
-  rw [authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
-    hm_stepInput_queryAnd (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ _ _
-      (one_sub_pairRoleOf_three hij)
-      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw₁ trivial)
-      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw₂ trivial)
-      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .locAnd) hw trivial)
-      (by simpa [findPair_eq_edge3 i j hij] using hand)]
-  dsimp only
-  rw [Function.update_eq_self, authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
-    hm_queryOpen (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ false
-      (one_sub_pairRoleOf_three hij) ((hwf.pairStateCap _).symm ▸ hidsCross)
-      (by simpa [findPair_eq_edge3 i j hij] using hcrossDel)
-      (by simpa [findPair_eq_edge3 i j hij] using hcrossOp)]
-  dsimp only
-  rw [Function.update_eq_self, authGMWRunSub_qMH_bind (Finset.notMem_empty i),
-    mh_queryOpen (sub 0) i j _ false hij hlinDel hlinOp]
-  dsimp only
-  rw [Function.update_eq_self]
-  simp only [decide_true, Bool.and_self]
-  exact authGMWRunSub_pure true sub
+  rw [show authGMWAllSyncVerified κ (st.party i) j i .share w = true from
+      List.all_eq_true.mpr fun r hr => hsync i j r hij (List.mem_range.mp hr),
+    Bool.not_true, ite_eq_right Bool.false_ne_true, authGMWRunSub_qMH_bind (Finset.notMem_empty i),
+    mh_queryCommit (sub 0) i j _ hij (hcom i j hij)]
+  simp only [Function.update_eq_self, decide_true, Bool.true_and]
+  by_cases hio : i = o
+  · subst hio
+    have hids : (mpGMWPairLinIn κ w).all (· < authGMWPairCap cap κ) = true := by
+      simp only [mpGMWPairLinIn, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+        decide_eq_true_eq]
+      exact ⟨mpGMWPairSlot_lt (sl := .share) hw trivial,
+        mpGMWPairSlot_lt (sl := .inShare) hw trivial⟩
+    rw [ite_eq_left rfl, authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
+      hm_queryOpen (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ false
+        (one_sub_pairRoleOf_three hij) ((hwf.pairStateCap _).symm ▸ hids)
+        (by simpa [findPair_eq_edge3 i j hij] using hlinDel j hij.symm)
+        (by simpa [findPair_eq_edge3 i j hij] using hlinOp j hij.symm)]
+    simp only [Function.update_eq_self, decide_true]
+    exact authGMWRunSub_pure true sub
+  · rw [ite_eq_right hio]
+    exact authGMWRunSub_pure true sub
 
 /-- All-honest (`C = ∅`) `finalizeWire` step law for an AND gate `w = and w₁ w₂`. -/
 theorem closeEval_finalizeWire_and_honest (w w₁ w₂ : ℕ) {st : AuthGMWHybridState 3}
@@ -546,15 +363,42 @@ theorem closeEval_finalizeWire_and_honest (w w₁ w₂ : ℕ) {st : AuthGMWHybri
     (hlinOp : ∀ j, ((mhSt sub).bank j).opened (mpGMWLinAnd κ w j) = some false) :
     Machine.closeEval (((AuthGMWR3 cap κ ∅).handle
       (.inr (.inr (.outer (.finalizeWire w (.gate (.and w₁ w₂))))))).run (authGMWMkSt st sub)) =
-      PMF.pure (.inr (.inl .ack), authGMWMkSt (stR w st) sub) :=
-  runSub_finalizeWire_of_canFinalize w (.gate (.and w₁ w₂)) fun i =>
+      PMF.pure (.inr (.inl .ack), authGMWMkSt (stR w st) sub) := by
+  refine runSub_finalizeWire_of_canFinalize w (.gate (.and w₁ w₂)) fun i =>
     runSub_partyCanFinalize w (.gate (.and w₁ w₂)) i hw (hab i) (hrdy i) (hsc i) (hcmd i)
-      (fun _ _ _ => by
-        rw [authGMWAllSacVerified, List.all_eq_true]
-        exact fun t ht => hsac i t (List.mem_range.mp ht))
-      fun j hij => runSub_checkPeerWire_and w w₁ w₂ i j hij hwf hw hw₁ hw₂
-        (hsync i j · hij) (hand i j hij) (hcrossDel i j hij) (hcrossOp i j hij)
-        (hlinDel i j hij) (hlinOp j)
+      (fun _ _ _ => List.all_eq_true.mpr fun t ht => hsac i t (List.mem_range.mp ht))
+      fun j hij => ?_
+  have hidsCross : (mpGMWPairLinCross κ w).all (· < authGMWPairCap cap κ) = true := by
+    simp only [mpGMWPairLinCross, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true,
+      decide_eq_true_eq]
+    exact ⟨mpGMWPairSlot_lt (sl := .cross) hw trivial,
+      mpGMWPairSlot_lt (sl := .mulAB) hw trivial, mpGMWPairSlot_lt (sl := .mulBA) hw trivial⟩
+  dsimp only [authGMWCheckPeerWire]
+  rw [show authGMWAllSyncVerified κ (st.party i) j i .share w = true from
+      List.all_eq_true.mpr fun r hr => (hsync i j r hij (List.mem_range.mp hr)).1,
+    show authGMWAllSyncVerified κ (st.party i) j i .locAnd w = true from
+      List.all_eq_true.mpr fun r hr => (hsync i j r hij (List.mem_range.mp hr)).2.1,
+    show authGMWAllSyncVerified κ (st.party i) j i .cross w = true from
+      List.all_eq_true.mpr fun r hr => (hsync i j r hij (List.mem_range.mp hr)).2.2]
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bool.and_self]
+  rw [authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
+    hm_stepInput_queryAnd (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ _ _
+      (one_sub_pairRoleOf_three hij)
+      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw₁ trivial)
+      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .share) hw₂ trivial)
+      ((hwf.pairStateCap _).symm ▸ mpGMWPairSlot_lt (sl := .locAnd) hw trivial)
+      (by simpa [findPair_eq_edge3 i j hij] using hand i j hij)]
+  simp only [Function.update_eq_self]
+  rw [authGMWRunSub_qPair_bind hij (Finset.notMem_empty i),
+    hm_queryOpen (sub (findPair i j hij).succ) (pairRoleOf i j) (pairRoleOf j i) _ false
+      (one_sub_pairRoleOf_three hij) ((hwf.pairStateCap _).symm ▸ hidsCross)
+      (by simpa [findPair_eq_edge3 i j hij] using hcrossDel i j hij)
+      (by simpa [findPair_eq_edge3 i j hij] using hcrossOp i j hij)]
+  simp only [Function.update_eq_self]
+  rw [authGMWRunSub_qMH_bind (Finset.notMem_empty i),
+    mh_queryOpen (sub 0) i j _ false hij (hlinDel i j hij) (hlinOp j)]
+  simp only [Function.update_eq_self, decide_true, Bool.and_self]
+  exact authGMWRunSub_pure true sub
 
 /-! ### Public-XOR runner -/
 
@@ -566,25 +410,14 @@ theorem runs_envHonestPublicXor_bind (ids : List ℕ) (v : Fin 3 → Bool)
     {P : AuthGMWHybridState 3 → AuthGMWSubState 3 cap κ ∅ → Prop}
     (hf : AuthGMWRunsUnit cap κ ∅ st sub (f (v 0 ^^ v 1 ^^ v 2)) P) :
     AuthGMWRunsUnit cap κ ∅ st sub (envHonestPublicXor ids >>= f) P := by
-  have hex : ∀ s : Fin 3,
-      authGMWExtractBackMHOpen s ids (.inr (.inr ⟨0, .inr (some (.openedLin s ids (v s)))⟩)) =
-        v s := fun s => by
-    simp [authGMWExtractBackMHOpen]
-  unfold envHonestPublicXor
-  simp only [bind_assoc, pure_bind]
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub) ?_
-  rw [mh_backdoor_queryOpen (sub 0) 0 ids (v 0) (hop 0)]
-  dsimp only
-  rw [Function.update_eq_self]
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub) ?_
-  rw [mh_backdoor_queryOpen (sub 0) 1 ids (v 1) (hop 1)]
-  dsimp only
-  rw [Function.update_eq_self]
-  refine AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub) ?_
-  rw [mh_backdoor_queryOpen (sub 0) 2 ids (v 2) (hop 2)]
-  dsimp only
-  rw [Function.update_eq_self, hex 0, hex 1, hex 2]
-  exact hf
+  have stepQ (s : Fin 3) {k : AuthGMWRealR 3 → ProbOracleComp AuthGMWExecSpec3 Unit}
+      (hk : AuthGMWRunsUnit cap κ ∅ st sub
+        (k (.inr (.inr ⟨0, .inr (some (.openedLin s ids (v s)))⟩))) P) :
+      AuthGMWRunsUnit cap κ ∅ st sub (authGMWEnvMHBack (.queryOpen s ids) >>= k) P :=
+    AuthGMWRunsUnit.step_pure (closeEval_authGMWEnvMHBack _ st sub)
+      (by simpa [mh_backdoor_queryOpen (sub 0) s ids (v s) (hop s)] using hk)
+  simp only [envHonestPublicXor, bind_assoc, pure_bind]
+  exact stepQ 0 (stepQ 1 (stepQ 2 (by simpa [authGMWExtractBackMHOpen] using hf)))
 
 end Cslib.Crypto.Protocols.UC
 

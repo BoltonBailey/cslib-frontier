@@ -53,46 +53,36 @@ private theorem realMaskBit_setChallenge {n : ℕ} {κ c : ℕ} {C : Finset (Fin
   by_cases hck : ck' = ck
   · subst hck
     have hresp : s.pub.response ck' = none := by
-      cases hr : s.pub.response ck' with
-      | none => rfl
-      | some z =>
-        have hc := (hInv.respHon ck' z hs hr).2.1
-        rw [hnone] at hc
-        cases hc
-    dsimp only [realMaskBit, MultiHComPubState.setChallenge]
-    simp only [hresp, hnone, Function.update_self]
-  · dsimp only [realMaskBit, MultiHComPubState.setChallenge]
-    simp only [Function.update_of_ne hck]
+      cases hr : s.pub.response ck'
+      · rfl
+      · exact absurd (hInv.respHon ck' _ hs hr).2.1 (by simp [hnone])
+    simp [realMaskBit, MultiHComPubState.setChallenge, hresp, hnone]
+  · simp [realMaskBit, MultiHComPubState.setChallenge, hck]
 
 private theorem setChallenge_slotBudget_of_ne {n : ℕ} {κ : ℕ} {C : Finset (Fin n)}
     {s : MultiHComSimState n} (ck : CheckKey n) (ch : Bool) {sender : Fin n} {id : ℕ}
     (hne : ∀ hH : (Finset.univ \ C).Nonempty,
       (sender, id) ≠ (ck.sender, ck.id) ∨ ck.challenger ≠ firstHonest C hH) :
-    let s' := { s with pub := s.pub.setChallenge ck ch }
+    let s' : MultiHComSimState n := { s with pub := s.pub.setChallenge ck ch }
     (alive κ C s' sender id ↔ alive κ C s sender id) ∧
     kRem κ C s' sender id = kRem κ C s sender id ∧
     slotBudget κ C s' sender id = slotBudget κ C s sender id := by
   intro s'
   have hchal : ∀ hH : (Finset.univ \ C).Nonempty, ∀ t,
-      s'.pub.challenge ⟨sender, id, firstHonest C hH, t⟩ =
-      s.pub.challenge ⟨sender, id, firstHonest C hH, t⟩ := fun hH t => by
-    have hkey : (⟨sender, id, firstHonest C hH, t⟩ : CheckKey n) ≠ ck := by
-      intro h
-      cases h
-      exact (hne hH).elim (fun hp => hp rfl) (fun hc => hc rfl)
-    exact Function.update_of_ne hkey (some ch) s.pub.challenge
-  have hal : alive κ C s' sender id ↔ alive κ C s sender id :=
-    ⟨fun ha hH t ht => by simpa only [hchal hH t] using ha hH t ht,
-     fun ha hH t ht => by simpa only [hchal hH t] using ha hH t ht⟩
+      (s.pub.setChallenge ck ch).challenge ⟨sender, id, firstHonest C hH, t⟩ =
+      s.pub.challenge ⟨sender, id, firstHonest C hH, t⟩ := fun hH t =>
+    Function.update_of_ne (fun h => match h with | rfl => (hne hH).elim (· rfl) (· rfl)) _ _
+  have hal : alive κ C s' sender id ↔ alive κ C s sender id := by simp only [alive, s', hchal]
   have hkr : kRem κ C s' sender id = kRem κ C s sender id := by
-    dsimp only [kRem]
+    dsimp only [kRem, s']
     split_ifs with hH
     · exact congrArg Finset.card (Finset.filter_congr fun t _ => by rw [hchal hH t])
     · rfl
   refine ⟨hal, hkr, ?_⟩
   dsimp only [slotBudget]
-  rw [hkr]
-  by_cases ha : alive κ C s sender id <;> simp [s', ha, hal]
+  by_cases ha : alive κ C s sender id
+  · simp [ha, hal.mpr ha, hkr, s']
+  · simp [ha, mt hal.mp ha]
 
 private theorem inv_setChallenge_with_noBad {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     {s : MultiHComSimState n} {sF : MultiHComState n} (hInv : MultiHComInv κ c C s sF)
@@ -102,51 +92,36 @@ private theorem inv_setChallenge_with_noBad {n : ℕ} {κ c : ℕ} {C : Finset (
       alive κ C { s with pub := s.pub.setChallenge ck ch } ck.sender ck.id →
       0 < kRem κ C { s with pub := s.pub.setChallenge ck ch } ck.sender ck.id) :
     MultiHComInv κ c C { s with pub := s.pub.setChallenge ck ch } sF :=
-  let s' := { s with pub := s.pub.setChallenge ck ch }
+  let s' : MultiHComSimState n := { s with pub := s.pub.setChallenge ck ch }
+  have hchPres : ∀ {ck' c'}, s.pub.challenge ck' = some c' → s'.pub.challenge ck' = some c' :=
+    fun {ck' _} hc' => by
+      simpa [s', MultiHComPubState.setChallenge,
+        show ck' ≠ ck from fun h => by simp [h, hnone] at hc'] using hc'
   { hInv with
-    respHon := fun ck' z hck' hz => by
-      obtain ⟨hv, hchs, hdc, hmc⟩ := hInv.respHon ck' z hck' hz
-      refine ⟨hv, ?_, hdc, hmc⟩
-      by_cases hck : ck' = ck
-      · subst hck
-        simp [MultiHComPubState.setChallenge]
-      · simpa [MultiHComPubState.setChallenge, Function.update_of_ne hck] using hchs
+    respHon := fun ck' z hck' hz =>
+      let ⟨h1, h2, h3, h4⟩ := hInv.respHon ck' z hck' hz
+      ⟨h1, Option.isSome_iff_exists.mpr
+        ⟨_, hchPres (Option.isSome_iff_exists.mp h2).choose_spec⟩, h3, h4⟩
     honBits := fun e role hrole slot => by
       rw [realBits_congr (s₁ := s') (s₂ := s) (fun _ => rfl) (fun _ _ _ => rfl) rfl
         (fun _ _ _ => realMaskBit_setChallenge hInv ck ch hnone _ hrole) slot]
       exact hInv.honBits e role hrole slot
-    honOpened := fun e role hrole slots v hv => by
-      rcases hInv.honOpened e role hrole slots v hv with
-          ⟨ck', ch', hse, hval', hch', hre', hsl⟩ | h2
-      · have hne : ck' ≠ ck := fun h => by
-          rw [h, hnone] at hch'
-          cases hch'
-        exact Or.inl ⟨ck', ch', hse, hval',
-          by simpa [s', MultiHComPubState.setChallenge, Function.update_of_ne hne] using hch',
-          hre', hsl⟩
-      · exact Or.inr h2
-    verCheckInv := fun vk hvk hne hver => by
-      obtain ⟨hv, ch', z, hch', hz, hne', hop⟩ := hInv.verCheckInv vk hvk hne hver
-      have hne_ck : vk.check ≠ ck := fun h => by
-        rw [h, hnone] at hch'
-        cases hch'
-      exact ⟨hv, ch', z,
-        by simpa [s', MultiHComPubState.setChallenge, Function.update_of_ne hne_ck] using hch',
-        hz, hne', hop⟩
-    chalAck := fun ck' hchs => by
-      by_cases hck : ck' = ck
-      · subst hck
-        exact ⟨hval, hack⟩
-      · exact hInv.chalAck ck' (by
-          simpa [s', MultiHComPubState.setChallenge, Function.update_of_ne hck] using hchs)
+    honOpened := fun e role hrole slots v hv =>
+      (hInv.honOpened e role hrole slots v hv).imp_left
+        fun ⟨ck', ch', h1, h2, h3, h4, h5⟩ => ⟨ck', ch', h1, h2, hchPres h3, h4, h5⟩
+    verCheckInv := fun vk hvk hne hver =>
+      let ⟨hv, ch', z, hch', hz, hne', hop⟩ := hInv.verCheckInv vk hvk hne hver
+      ⟨hv, ch', z, hchPres hch', hz, hne', hop⟩
+    chalAck := fun ck' hchs =>
+      if hck : ck' = ck then ⟨hck ▸ hval, hck ▸ hack⟩
+      else hInv.chalAck ck' (by simpa [s', MultiHComPubState.setChallenge, hck] using hchs)
     noBadEquiv := fun sender hs id hid heq ha => by
       by_cases hp : (sender, id) = (ck.sender, ck.id)
       · cases hp
         exact hnoSelf hs hid heq ha
       · have hsb := setChallenge_slotBudget_of_ne (κ := κ) (C := C) (s := s) ck ch
           (sender := sender) (id := id) fun _ => Or.inl hp
-        rw [hsb.2.1]
-        exact hInv.noBadEquiv sender hs id hid heq (hsb.1.mp ha) }
+        exact hsb.2.1 ▸ hInv.noBadEquiv sender hs id hid heq (hsb.1.mp ha) }
 
 private theorem sampleChallenge_nonhalving_noBad {n : ℕ} {κ c : ℕ} {C : Finset (Fin n)}
     {s : MultiHComSimState n} {sF : MultiHComState n} (hInv : MultiHComInv κ c C s sF)
@@ -154,27 +129,23 @@ private theorem sampleChallenge_nonhalving_noBad {n : ℕ} {κ c : ℕ} {C : Fin
     (hnoHalve : ¬ ∃ hH : (Finset.univ \ C).Nonempty, ¬ (Finset.univ \ C).card ≤ 1 ∧
       ck.sender ∈ C ∧ ck.challenger = firstHonest C hH ∧
       equivocating κ C s.hm ck.sender ck.id ∧ alive κ C s ck.sender ck.id) :
-    let s' := { s with pub := s.pub.setChallenge ck ch }
+    let s' : MultiHComSimState n := { s with pub := s.pub.setChallenge ck ch }
     (ck.sender ∈ C → ck.id < c → equivocating κ C s.hm ck.sender ck.id →
       alive κ C s' ck.sender ck.id → 0 < kRem κ C s' ck.sender ck.id) ∧
     multiHComTotalBudget κ c C (s', sF) ≤ multiHComTotalBudget κ c C (s, sF) := by
   intro s'
   by_cases hcard : (Finset.univ \ C).card ≤ 1
-  · refine ⟨fun _ _ ⟨j₁, j₂, hj₁, hj₂, _, _, b₁, b₂, hb₁, hb₂, hbne⟩ _ => ?_, ?_⟩
-    · have hjeq : j₁ = j₂ := Finset.card_le_one.mp hcard
-        j₁ (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hj₁⟩)
-        j₂ (Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hj₂⟩)
-      subst hjeq
-      exact absurd (Option.some.inj (hb₁.symm.trans hb₂)) hbne
-    · simp [multiHComTotalBudget, hcard]
+  · refine ⟨fun _ _ ⟨j₁, j₂, hj₁, hj₂, _, _, _, _, hb₁, hb₂, hbne⟩ _ => ?_,
+      by simp [multiHComTotalBudget, hcard]⟩
+    have hjeq : j₁ = j₂ := Finset.card_le_one.mp hcard j₁ (by simp [hj₁]) j₂ (by simp [hj₂])
+    subst hjeq
+    exact absurd (Option.some.inj (hb₁.symm.trans hb₂)) hbne
   · have hH : (Finset.univ \ C).Nonempty := Finset.card_pos.mp (by omega)
     have halRev : ∀ sender id, alive κ C s' sender id → alive κ C s sender id :=
-      fun sender id ha' hH' t ht ⟨ch₀, hch₀, rest⟩ => by
-        have hne : (⟨sender, id, firstHonest C hH', t⟩ : CheckKey n) ≠ ck := fun h => by
-          rw [h, hnone] at hch₀
-          cases hch₀
-        exact ha' hH' t ht ⟨ch₀,
-          by simpa [s', MultiHComPubState.setChallenge, Function.update_of_ne hne] using hch₀, rest⟩
+      fun sender id ha' hH' t ht ⟨ch₀, hch₀, rest⟩ => ha' hH' t ht ⟨ch₀, by
+        simpa [s', MultiHComPubState.setChallenge,
+          show (⟨sender, id, firstHonest C hH', t⟩ : CheckKey n) ≠ ck from
+            fun h => by simp [h, hnone] at hch₀] using hch₀, rest⟩
     have hslot_le : ∀ sender ∈ C, ∀ id < c,
         (equivocating κ C s'.hm sender id → alive κ C s' sender id →
           0 < kRem κ C s' sender id) ∧
@@ -185,22 +156,14 @@ private theorem sampleChallenge_nonhalving_noBad {n : ℕ} {κ c : ℕ} {C : Fin
         by_cases heq : equivocating κ C s.hm ck.sender ck.id
         · have hna : ¬ alive κ C s ck.sender ck.id :=
             fun ha => hnoHalve ⟨hH, hcard, hs, hch0, heq, ha⟩
-          have hna' : ¬ alive κ C s' ck.sender ck.id := fun ha => hna (halRev ck.sender ck.id ha)
+          have hna' : ¬ alive κ C s' ck.sender ck.id := fun ha => hna (halRev _ _ ha)
           exact ⟨fun _ ha' => absurd ha' hna', by simp [slotBudget, hna, hna']⟩
-        · refine ⟨fun h => absurd h heq, ?_⟩
-          by_cases ha' : alive κ C s' ck.sender ck.id
-          · simp [slotBudget, show ¬ equivocating κ C s'.hm ck.sender ck.id from heq,
-              show ¬ equivocating κ C s.hm ck.sender ck.id from heq, ha',
-              halRev ck.sender ck.id ha']
-          · simp [slotBudget, ha']
-      · have hne : ∀ hH' : (Finset.univ \ C).Nonempty,
-            (sender, id) ≠ (ck.sender, ck.id) ∨ ck.challenger ≠ firstHonest C hH' := fun hH' => by
-          by_contra h
-          rw [not_or, not_ne_iff, not_ne_iff] at h
-          exact hmatch h
-        have hsb := setChallenge_slotBudget_of_ne (κ := κ) (s := s) ck ch hne
-        rw [hsb.2.1, hsb.2.2]
-        exact ⟨fun heq' ha' => hInv.noBadEquiv sender hs id hid heq' (hsb.1.mp ha'), le_rfl⟩
+        · exact ⟨fun h => absurd h heq, by
+            by_cases ha' : alive κ C s' ck.sender ck.id <;> simp [slotBudget, s', heq, ha', halRev]⟩
+      · have hsb := setChallenge_slotBudget_of_ne (κ := κ) (s := s) ck ch
+          (sender := sender) (id := id) fun _ => not_and_or.mp hmatch
+        exact ⟨fun heq' ha' => hsb.2.1 ▸ hInv.noBadEquiv sender hs id hid heq' (hsb.1.mp ha'),
+          hsb.2.2.le⟩
     refine ⟨fun hs hid => (hslot_le ck.sender hs ck.id hid).1, ?_⟩
     simp only [multiHComTotalBudget, hcard, ↓reduceIte]
     exact Finset.sum_le_sum fun sender hs => Finset.sum_le_sum fun id hid =>
@@ -212,17 +175,12 @@ private theorem kRem_setChallenge_of_eq {n : ℕ} {κ : ℕ} {C : Finset (Fin n)
     (ht : ck.round < κ + 1) (hnone : s.pub.challenge ck = none) :
     kRem κ C s ck.sender ck.id =
       kRem κ C { s with pub := s.pub.setChallenge ck ch } ck.sender ck.id + 1 := by
-  cases ck with
-  | mk cks cki ckc ckr =>
-    dsimp only at hch0
-    subst hch0
-    simp only [kRem, dite_eq_left hH]
-    rw [← Finset.card_insert_of_notMem (a := ckr) (by simp [MultiHComPubState.setChallenge])]
-    refine congrArg Finset.card (Finset.ext fun t => ?_)
-    by_cases htr : t = ckr
-    · subst htr
-      simp [ht, hnone]
-    · simp [MultiHComPubState.setChallenge, htr]
+  rcases ck with ⟨cks, cki, ckc, ckr⟩
+  subst hch0
+  simp only [kRem, dite_eq_left hH]
+  rw [← Finset.card_insert_of_notMem (a := ckr) (by simp [MultiHComPubState.setChallenge])]
+  exact congrArg Finset.card (Finset.ext fun t => by
+    by_cases htr : t = ckr <;> simp [MultiHComPubState.setChallenge, htr, ht, hnone])
 
 /-! ### Top-level step dispatch (with adaptive Markov challenge sampling) -/
 
@@ -269,11 +227,9 @@ theorem closeTo_step_multiHCom {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ : �
     | sampleChallenge ck cCorrupt =>
       by_cases hcond : (ck.valid κ (cap κ) && (s.pub.challenge ck).isNone &&
           allAckMask s.pub ck) = true
-      · have ⟨⟨hval, hnoneB⟩, hack⟩ :
-            (ck.valid κ (cap κ) = true ∧ (s.pub.challenge ck).isNone = true) ∧
-              allAckMask s.pub ck = true := by
-          simpa only [Bool.and_eq_true] using hcond
-        have hnone : s.pub.challenge ck = none := Option.isNone_iff_eq_none.mp hnoneB
+      · rcases (by simpa only [Bool.and_eq_true, Option.isNone_iff_eq_none] using hcond :
+            (ck.valid κ (cap κ) = true ∧ s.pub.challenge ck = none) ∧
+              allAckMask s.pub ck = true) with ⟨⟨hval, hnone⟩, hack⟩
         let sSet : Bool → MultiHComSimState n :=
           fun ch => { s with pub := s.pub.setChallenge ck ch }
         have hmkSet : ∀ ch ω,
@@ -287,48 +243,46 @@ theorem closeTo_step_multiHCom {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ : �
             fun ⟨hH, _, _, hch0, _, _⟩ =>
               (show firstHonest C hH ∉ C from
                 (Finset.mem_sdiff.mp (Finset.min'_mem _ hH)).2) (hch0 ▸ hc)
-          refine closeTo_step_outer_of_det cap κ C (.sampleChallenge ck cCorrupt)
-            (r := .pubBit (some cCorrupt)) (s' := sSet cCorrupt) (sF' := sF) (fun ω => by
+          exact closeTo_step_outer_of_det cap κ C (.sampleChallenge ck cCorrupt)
+            (r := .pubBit (some cCorrupt)) (s' := sSet cCorrupt) (sF' := sF)
+            (fun ω => by
               dsimp only [multiHComRealNetStep, mkRealMultiHCom]
               rw [ite_eq_left hcond, ite_eq_left hc]
               exact congrArg PMF.pure (Prod.ext rfl (hmkSet cCorrupt ω)))
-            (by
-              dsimp only [multiHComIdealNetStep]
-              rw [ite_eq_left hcond, ite_eq_left hc])
+            (by simp [multiHComIdealNetStep, hcond, hc, sSet])
             (inv_setChallenge_with_noBad hInv ck cCorrupt hval hnone hack hno) hbud hk
-        · have hlhs : (multiHComKernel κ (cap κ) C (s, sF)).bind (fun t =>
+        · have h1 : ∀ ω, (Machine.closeEval (((corruptRouter C
+                (multiHComProtocol n cap κ C)).handle
+                (.inr (.inr (.outer (.sampleChallenge ck cCorrupt))))).run
+                (mkRealMultiHCom κ (cap κ) C ω (s, sF)))).bind k₁ =
+              unifBool.eval.bind fun ch =>
+                k₁ (.inr (.inl (.pubBit (some ch))),
+                  mkRealMultiHCom κ (cap κ) C ω (sSet ch, sF)) := fun ω => by
+            refine (congrArg (·.bind k₁) (closeEval_multiHComReal_net cap κ C
+              (.sampleChallenge ck cCorrupt) _ _)).trans ?_
+            dsimp only [multiHComRealNetStep, mkRealMultiHCom]
+            rw [ite_eq_left hcond, ite_eq_right hc, PMF.map_comp]
+            exact (PMF.bind_map _ _ _).trans (congrArg unifBool.eval.bind (funext fun ch =>
+              congrArg (fun x => k₁ (.inr (.inl (.pubBit (some ch))), x)) (hmkSet ch ω)))
+          have hrhs : (Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol
+                (multiHComSim n cap) κ C).handle
+                (.inr (.inr (.outer (.sampleChallenge ck cCorrupt))))).run (s, sF))).bind k₂ =
+              unifBool.eval.bind fun ch =>
+                k₂ (.inr (.inl (.pubBit (some ch))), (sSet ch, sF)) := by
+            refine (congrArg (·.bind k₂) (closeEval_multiHComIdeal_net cap κ C
+              (.sampleChallenge ck cCorrupt) s sF)).trans ?_
+            dsimp only [multiHComIdealNetStep]
+            rw [ite_eq_left hcond, ite_eq_right hc, PMF.map_comp]
+            exact PMF.bind_map _ _ _
+          have hlhs : (multiHComKernel κ (cap κ) C (s, sF)).bind (fun t =>
                 (Machine.closeEval (((corruptRouter C (multiHComProtocol n cap κ C)).handle
                   (.inr (.inr (.outer (.sampleChallenge ck cCorrupt))))).run t)).bind k₁) =
               unifBool.eval.bind fun ch =>
                 (multiHComKernel κ (cap κ) C (sSet ch, sF)).bind fun t =>
                   k₁ (.inr (.inl (.pubBit (some ch))), t) := by
-            have h1 : ∀ ω,
-                (Machine.closeEval (((corruptRouter C (multiHComProtocol n cap κ C)).handle
-                  (.inr (.inr (.outer (.sampleChallenge ck cCorrupt))))).run
-                  (mkRealMultiHCom κ (cap κ) C ω (s, sF)))).bind k₁ =
-                unifBool.eval.bind fun ch =>
-                  k₁ (.inr (.inl (.pubBit (some ch))),
-                    mkRealMultiHCom κ (cap κ) C ω (sSet ch, sF)) := fun ω => by
-              erw [closeEval_multiHComReal_net]
-              dsimp only [multiHComRealNetStep, mkRealMultiHCom]
-              rw [ite_eq_left hcond, ite_eq_right hc]
-              erw [PMF.map_comp, PMF.bind_map]
-              exact congrArg unifBool.eval.bind (funext fun ch =>
-                congrArg (fun x => k₁ (.inr (.inl (.pubBit (some ch))), x)) (hmkSet ch ω))
-            dsimp only [multiHComKernel]
-            simp_rw [PMF.bind_map, Function.comp_def, h1]
+            simp only [multiHComKernel, PMF.bind_map, Function.comp_def, h1]
             pmf_swap
-          have hrhs : (Machine.closeEval (((execMachine (fMultiHCom n cap).toProtocol
-                  (multiHComSim n cap) κ C).handle
-                  (.inr (.inr (.outer (.sampleChallenge ck cCorrupt))))).run (s, sF))).bind k₂ =
-              unifBool.eval.bind fun ch =>
-                k₂ (.inr (.inl (.pubBit (some ch))), (sSet ch, sF)) := by
-            erw [closeEval_multiHComIdeal_net]
-            dsimp only [multiHComIdealNetStep]
-            rw [ite_eq_left hcond, ite_eq_right hc]
-            erw [PMF.map_comp, PMF.bind_map]
-            rfl
-          erw [hlhs, hrhs]
+          refine hlhs.symm ▸ hrhs.symm ▸ ?_
           by_cases hHalve : ∃ hH : (Finset.univ \ C).Nonempty, ¬ (Finset.univ \ C).card ≤ 1 ∧
               ck.sender ∈ C ∧ ck.challenger = firstHonest C hH ∧
               equivocating κ C s.hm ck.sender ck.id ∧ alive κ C s ck.sender ck.id
@@ -341,22 +295,19 @@ theorem closeTo_step_multiHCom {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ : �
                 slotBudget κ C (sSet badCh) ck.sender ck.id = 0 := by
               rcases heq with ⟨j₁, j₂, hj₁, hj₂, h₁, h₂, b₁, b₂, hb₁, hb₂, hbne⟩
               have hall := (allAckMask_eq_true_iff s.pub ck).mp hack
-              obtain ⟨_, _, _, hr₁s⟩ := hInv.ackMaskInv ⟨j₁, ck⟩ hj₁ h₁.symm (hall j₁ h₁.symm)
-              obtain ⟨_, _, _, hr₂s⟩ := hInv.ackMaskInv ⟨j₂, ck⟩ hj₂ h₂.symm (hall j₂ h₂.symm)
-              obtain ⟨r₁, hr₁⟩ := Option.isSome_iff_exists.mp hr₁s
-              obtain ⟨r₂, hr₂⟩ := Option.isSome_iff_exists.mp hr₂s
-              let badCh : Bool := (r₁ == r₂)
-              have hdiff : (r₁ ^^ (badCh && b₁)) ≠ (r₂ ^^ (badCh && b₂)) := by
-                cases b₁ <;> cases b₂ <;> cases r₁ <;> cases r₂ <;>
-                  first | exact absurd rfl hbne | simp [badCh]
+              obtain ⟨r₁, hr₁⟩ := Option.isSome_iff_exists.mp
+                (hInv.ackMaskInv ⟨j₁, ck⟩ hj₁ h₁.symm (hall j₁ h₁.symm)).2.2.2
+              obtain ⟨r₂, hr₂⟩ := Option.isSome_iff_exists.mp
+                (hInv.ackMaskInv ⟨j₂, ck⟩ hj₂ h₂.symm (hall j₂ h₂.symm)).2.2.2
               have hkey : (⟨ck.sender, ck.id, firstHonest C hH, ck.round⟩ : CheckKey n) = ck := by
                 cases ck
                 exact congrArg (CheckKey.mk _ _ · _) hch0.symm
-              rw [hch0] at hr₁ hr₂
-              have hna : ¬ alive κ C (sSet badCh) ck.sender ck.id := fun ha =>
-                ha hH ck.round ht ⟨badCh, by simp [sSet, hkey, MultiHComPubState.setChallenge],
-                  j₁, j₂, hj₁, hj₂, h₁, h₂, b₁, b₂, r₁, r₂, hb₁, hb₂, hr₁, hr₂, hdiff⟩
-              exact ⟨badCh, hna, by simp [slotBudget, hna]⟩
+              have hna : ¬ alive κ C (sSet (r₁ == r₂)) ck.sender ck.id := fun ha =>
+                ha hH ck.round ht ⟨r₁ == r₂, by simp [sSet, hkey, MultiHComPubState.setChallenge],
+                  j₁, j₂, hj₁, hj₂, h₁, h₂, b₁, b₂, r₁, r₂, hb₁, hb₂,
+                  by simpa [hch0] using hr₁, by simpa [hch0] using hr₂,
+                  by cases r₁ <;> cases r₂ <;> cases b₁ <;> cases b₂ <;> simp_all⟩
+              exact ⟨r₁ == r₂, hna, by simp [slotBudget, hna]⟩
             let other :=
               ∑ id' ∈ (Finset.range (cap κ)).erase ck.id, slotBudget κ C s ck.sender id' +
                 ∑ s₀ ∈ C.erase ck.sender, ∑ id' ∈ Finset.range (cap κ), slotBudget κ C s s₀ id'
@@ -369,58 +320,51 @@ theorem closeTo_step_multiHCom {n : ℕ} {β : Type} (cap : ℕ → ℕ) (κ : �
                 add_assoc]
               rcases hst with rfl | ⟨ch, rfl⟩
               · rfl
-              · congr 1
-                exact congrArg₂ (· + ·)
+              · exact congrArg (slotBudget κ C (sSet ch) ck.sender ck.id + ·) (congrArg₂ (· + ·)
                   (Finset.sum_congr rfl fun id' hid' => (setChallenge_slotBudget_of_ne ck ch
                     fun _ => Or.inl fun h => (Finset.mem_erase.mp hid').1 (Prod.mk.inj h).2).2.2)
-                  (Finset.sum_congr rfl fun s₀ hs₀ => Finset.sum_congr rfl fun id' _ =>
+                  (Finset.sum_congr rfl fun s₀ hs₀ => Finset.sum_congr rfl fun _ _ =>
                     (setChallenge_slotBudget_of_ne ck ch fun _ =>
-                      Or.inl fun h => (Finset.mem_erase.mp hs₀).1 (Prod.mk.inj h).1).2.2)
+                      Or.inl fun h => (Finset.mem_erase.mp hs₀).1 (Prod.mk.inj h).1).2.2))
             let m := kRem κ C (sSet (!badCh)) ck.sender ck.id
             let ε : Bool → ℝ≥0∞ := fun ch =>
               if ch = badCh then other else ((2 : ℝ≥0∞)⁻¹) ^ m + other
-            have htotal : multiHComTotalBudget κ (cap κ) C (s, sF) =
-                ((2 : ℝ≥0∞)⁻¹) ^ (m + 1) + other := by
-              rw [hother s (Or.inl rfl), ← kRem_setChallenge_of_eq ck (!badCh) hH hch0 ht hnone]
-              exact congrArg (· + other) (by simp [slotBudget, ha, heq])
-            rw [htotal]
+            rw [hother s (Or.inl rfl),
+              show slotBudget κ C s ck.sender ck.id = ((2 : ℝ≥0∞)⁻¹) ^ (m + 1) by
+                simp [slotBudget, ha, heq,
+                  kRem_setChallenge_of_eq ck (!badCh) hH hch0 ht hnone, m, sSet]]
             refine (CloseTo.bind_right_tsum (err := ε) unifBool.eval fun ch _ => ?_).mono ?_
-            · dsimp only [ε]
-              split_ifs with hch
-              · rw [hch]
-                have hbudBad : multiHComTotalBudget κ (cap κ) C (sSet badCh, sF) = other := by
-                  rw [hother _ (Or.inr ⟨badCh, rfl⟩), hzeroBad, zero_add]
-                exact hbudBad ▸ hk (.inr (.inl (.pubBit (some badCh)))) (sSet badCh, sF)
-                  (inv_setChallenge_with_noBad hInv ck badCh hval hnone hack
-                    fun _ _ _ ha' => absurd ha' hnaBad)
+            · by_cases hch : ch = badCh
+              · subst hch
+                simpa [ε, hother _ (Or.inr ⟨_, rfl⟩), hzeroBad] using
+                  hk (.inr (.inl (.pubBit (some ch)))) (sSet ch, sF)
+                    (inv_setChallenge_with_noBad hInv ck ch hval hnone hack
+                      fun _ _ _ ha' => absurd ha' hnaBad)
               · by_cases hm0 : m = 0
-                · refine (CloseTo.of_one_sub_mul_le (ε := 1) fun _ => by simp).mono ?_
-                  rw [hm0, pow_zero]
-                  exact le_self_add
+                · exact (CloseTo.of_one_sub_mul_le (ε := 1) fun _ => by simp).mono
+                    (by simp [ε, hch, hm0])
                 · have hch' : ch = !badCh := by cases ch <;> cases badCh <;> simp_all
                   subst hch'
                   refine (hk (.inr (.inl (.pubBit (some (!badCh))))) (sSet (!badCh), sF)
                     (inv_setChallenge_with_noBad hInv ck (!badCh) hval hnone hack
                       fun _ _ _ _ => Nat.pos_of_ne_zero hm0)).mono ?_
                   rw [hother _ (Or.inr ⟨!badCh, rfl⟩)]
+                  simp only [ε, hch, ↓reduceIte]
                   refine add_le_add ?_ le_rfl
                   by_cases hna : alive κ C (sSet (!badCh)) ck.sender ck.id
-                  · simp only [slotBudget, hna, show equivocating κ C (sSet (!badCh)).hm ck.sender
-                      ck.id from heq, not_true_eq_false, ↓reduceIte]
+                  · simp only [slotBudget, hna, show (sSet (!badCh)).hm = s.hm from rfl, heq,
+                      ↓reduceIte]
                     exact le_rfl
-                  · simp only [slotBudget, hna, not_false_eq_true, ↓reduceIte]
-                    exact bot_le
+                  · simp [slotBudget, hna]
             · rw [tsum_bool, eval_unifBool_apply, eval_unifBool_apply]
-              dsimp only [ε]
-              have hcalc : ∀ x : ℝ≥0∞,
-                  (2 : ℝ≥0∞)⁻¹ * x + (2 : ℝ≥0∞)⁻¹ * (((2 : ℝ≥0∞)⁻¹) ^ m + x) =
-                  ((2 : ℝ≥0∞)⁻¹) ^ (m + 1) + x := fun x => by
+              have hcalc (x : ℝ≥0∞) : (2 : ℝ≥0∞)⁻¹ * x + (2 : ℝ≥0∞)⁻¹ * (((2 : ℝ≥0∞)⁻¹) ^ m + x) =
+                  ((2 : ℝ≥0∞)⁻¹) ^ (m + 1) + x := by
                 rw [mul_add, add_left_comm, ← pow_succ', ← add_mul,
                   ENNReal.inv_two_add_inv_two, one_mul]
-              cases badCh <;> simp only [↓reduceIte, Bool.true_eq_false, Bool.false_eq_true]
-              · exact le_of_eq (hcalc other)
+              cases badCh
+              · simpa only [ε, ↓reduceIte, Bool.true_eq_false] using (hcalc other).le
               · rw [add_comm]
-                exact le_of_eq (hcalc other)
+                simpa only [ε, ↓reduceIte, Bool.false_eq_true] using (hcalc other).le
           · refine CloseTo.bind_right unifBool.eval fun ch _ => ?_
             obtain ⟨hno, hbud⟩ := sampleChallenge_nonhalving_noBad hInv ck ch hnone hHalve
             exact (hk (.inr (.inl (.pubBit (some ch)))) (sSet ch, sF)
