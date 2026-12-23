@@ -5092,6 +5092,18 @@ Preprint [arXiv:2512.02808v1](https://arxiv.org/abs/2512.02808), December 2025 (
 Inspected the arXiv source and PDF on 2026-12-19: Section 2.1 (Definition 1 of `S₂P`, p. 1; Definition 2 of `S₂P`-Search and Definition 3 of `TFNP^NP`, p. 2), Section 3 (Theorem 4 equivalence of `S₂P`-Search and `TFNP^NP`, Sections 3.1–3.2, pp. 2–3), and Section 4 (Corollary 5: if search reduces to decision for `S₂P`, then `Σ₂P ∩ Π₂P ⊆ ZPP^NP`, p. 3).
 Formalized in [SearchToDecision.lean](../CslibFrontier/Computability/Complexity/Classes/S2P/SearchToDecision.lean).
 
+<a id="fortnow2026"></a>
+## fortnow2026
+
+Lance Fortnow.
+*If Two Queries Equal One, the Polynomial Hierarchy Collapses to One Query*.
+Preprint, December 2026, https://github.com/fortnow/ai-papers/blob/main/two-queries-collapse.pdf (bibliography key `Fortnow2026`).
+The file states no licence.
+The preprint has not been peer reviewed, and by its own AI disclosure (p. 12) the proofs are due to OpenAI Astra 6.3, Claude checked each round of drafts, and Claude Opus wrote most of the paper.
+Checked firsthand on 2026-12-23 UTC against `two-queries-collapse.pdf` as served from `raw.githubusercontent.com/fortnow/ai-papers/main/` (14 pp., 294871 bytes, MD5 `2c5db44e6d7ef6ff31ff8db2f4c39cb2`, SHA-256 `bc78b0631e265b66a3b3a6606b839521ae0d770de1757b94beb805fe12248727`): Section 3 (pp. 3–5), namely the self-reduction tree of a circuit and the function `M` computed with two adaptive queries, the decomposition `M = p ⊕ s(q)` under `P^NP[1] = P^NP[2]` (equation (2)), Claim 4 (agreements and disagreements), Definition 5 (the proof system `R`, cases (i)–(iv)), Lemma 6 (gap decoding: a polynomial-time `V` with `V(u, z) = 1` implies `z` satisfiable, and `V(u, z) = s(z)` for every gap `u` of `R` and `|z| ≤ |u|`) and Remark 7.
+Sections 1–2 and 4–9 (sampling gaps, the win-win lemma, Theorem 19 and the consequences) were read and are not formalized in this development step.
+Cited in [Tree.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/TwoQueries/Tree.lean) and [Instance.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/TwoQueries/Instance.lean), which formalize the self-reduction tree of a satisfiability problem, the certificates of Definition 5 (without the length bound `|z| ≤ t(|u|)`, which enters with the polynomial-time modules) and the walk and search of Lemma 6 (`Decomp.D_eq_of_gap` and `Decomp.V_eq_of_gap`) as pure logic, and a polynomial-time tree system for CNF satisfiability from the Cook–Levin reduction (the paper works with circuit satisfiability).
+
 <a id="fortnowrogers1999"></a>
 ## fortnowrogers1999
 
