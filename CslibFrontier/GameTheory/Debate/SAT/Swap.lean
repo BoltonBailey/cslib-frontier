@@ -123,6 +123,23 @@ theorem ConsistentSwap.exists_extend {r L : ℕ}
   · have := (h2 D hD hcardD).trans (card_le_card hsubD)
     omega
 
+/-- A consistent swap satisfies all homogeneous clauses supported on its variables. -/
+theorem ConsistentSwap.not_falsifies [Fintype κ] {r : ℕ} {σ : V → Bool}
+    {d : Finset V} (h : ConsistentSwap G r σ d) (hr : 1 ≤ r) :
+    ∀ cl ∈ parityCNF G false, ¬ CNF.Falsifies σ d cl := by
+  intro cl hcl hfal
+  obtain ⟨c, -, hcl⟩ := List.mem_flatMap.1 hcl
+  simp only [CNF.parityOnEq, List.mem_map, mem_toList, mem_filter, mem_powerset] at hcl
+  obtain ⟨A, ⟨-, hA⟩, rfl⟩ := hcl
+  set B : Finset V := {v | G c v}
+  have hB (i : V) (hi : i ∈ B) : i ∈ d ∧ σ i = decide (i ∈ A) := by
+    have := hfal (i, !decide (i ∈ A)) (Clause.mem_exclude.2 ⟨hi, rfl⟩)
+    exact ⟨this.1, by simpa using this.2⟩
+  have hpar := h {c} (by simpa using hr) (by
+    rw [parityBoundary_singleton]; exact fun i hi => (hB i hi).1)
+  rw [parityBoundary_singleton, parityOn_congr fun i hi => (hB i hi).2] at hpar
+  exact hA hpar
+
 /-- **The consistent swaps form a Duplicator strategy** with `L` pebbles for the homogeneous parity
 formula of `G`, when `1 ≤ r` and every set of more than `r` and at most `2 r` constraints has an
 odd boundary of at least `L` variables. After [HeckettCostaWaldchen2026, Section 3.5 and
@@ -139,19 +156,7 @@ noncomputable def consistentSwapStrategy [Fintype κ] (r L : ℕ) (hr : 1 ≤ r)
   extend h hd v := by
     obtain ⟨τ, hτ, hc⟩ := ConsistentSwap.exists_extend h2 h.2 hd v
     exact ⟨τ, hτ, (card_insert_le v _).trans (by omega), hc⟩
-  not_falsifies := by
-    intro σ d h cl hcl hfal
-    obtain ⟨c, -, hcl⟩ := List.mem_flatMap.1 hcl
-    simp only [CNF.parityOnEq, List.mem_map, mem_toList, mem_filter, mem_powerset] at hcl
-    obtain ⟨A, ⟨-, hA⟩, rfl⟩ := hcl
-    set B : Finset V := {v | G c v}
-    have hB (i : V) (hi : i ∈ B) : i ∈ d ∧ σ i = decide (i ∈ A) := by
-      have := hfal (i, !decide (i ∈ A)) (Clause.mem_exclude.2 ⟨hi, rfl⟩)
-      exact ⟨this.1, by simpa using this.2⟩
-    have hpar := h.2 {c} (by simpa using hr) (by
-      rw [parityBoundary_singleton]; exact fun i hi => (hB i hi).1)
-    rw [parityBoundary_singleton, parityOn_congr fun i hi => (hB i hi).2] at hpar
-    exact hA hpar
+  not_falsifies := fun h => h.2.not_falsifies hr
 
 /-- Both choices on a single variable are consistent if no set of at most `r` constraints
 has exactly one odd neighbor [HeckettCostaWaldchen2026, Section 4.1, Lemma 1]. -/

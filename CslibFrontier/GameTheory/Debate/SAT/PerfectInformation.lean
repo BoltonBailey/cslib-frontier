@@ -185,6 +185,14 @@ private theorem prefix_of_step {F : CNF (Fin N)} {o : Op ι Msg Str} {s s' : Tra
   | sample k prob h => obtain ⟨c, rfl⟩ := hst; exact List.prefix_refl _
   | stop r rep => exact hst.elim
 
+/-- A terminal path extends both starting transcripts. -/
+theorem Protocol.prefix_finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
+    (n : ℕ) (s : Transcripts N Msg) (z : Terminal (P.treeFrom F n s)) :
+    s.prog <+: (P.finalFrom F n s z).prog ∧ s.args <+: (P.finalFrom F n s z).args :=
+  P.finalFrom_of_step F (fun t => s.prog <+: t.prog ∧ s.args <+: t.args)
+    (fun _ _ h hs => ⟨h.1.trans (prefix_fst_of_step hs), h.2.trans (prefix_of_step hs)⟩)
+    n s z ⟨List.prefix_refl _, List.prefix_refl _⟩
+
 section PerfectInformation
 
 variable {P : Protocol ι Msg Str} {enc : ProgTranscript Msg → Str}
