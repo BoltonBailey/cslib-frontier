@@ -27,6 +27,9 @@ arguments.
   `#{x ∈ s | r x} ≤ #{x ∈ s | p x} + #{x ∈ s | q x}`.
 * `Finset.card_filter_eq_add`: if `r x ↔ p x ∨ q x` and `p`, `q` are disjoint on `s`, then
   `#{x ∈ s | r x} = #{x ∈ s | p x} + #{x ∈ s | q x}`.
+* `Cslib.ForMathlib.Finset.card_filter_insert_of_off`: flipping one element `a ∈ s` from `¬p a` to
+  `q a` while preserving the predicate elsewhere on `s` gives
+  `(s.filter q).card = (s.filter p).card + 1`.
 -/
 
 public section
@@ -66,3 +69,26 @@ theorem card_filter_eq_add (s : Finset α) {r p q : α → Prop}
   rw [filter_congr hr, filter_or, card_union_of_disjoint (disjoint_filter.mpr hdisj)]
 
 end Finset
+
+namespace Cslib.ForMathlib.Finset
+
+variable {α : Type*}
+
+/-- Flipping a single element `a ∈ s` from `¬ p a` to `q a` while preserving the filter
+predicate at all other elements of `s` increases `(s.filter _).card` by `1`. -/
+theorem card_filter_insert_of_off (s : Finset α) {p q : α → Prop}
+    [DecidablePred p] [DecidablePred q] {a : α} (ha : a ∈ s)
+    (hpa : ¬ p a) (hqa : q a) (hother : ∀ i ∈ s, i ≠ a → (q i ↔ p i)) :
+    (s.filter q).card = (s.filter p).card + 1 := by
+  classical
+  have hset : s.filter q = insert a (s.filter p) := _root_.Finset.ext fun i => by
+    simp only [_root_.Finset.mem_filter, _root_.Finset.mem_insert]
+    by_cases hi : i = a
+    · subst hi
+      exact ⟨fun _ => Or.inl rfl, fun _ => ⟨ha, hqa⟩⟩
+    · exact ⟨fun ⟨his, hqi⟩ => Or.inr ⟨his, (hother i his hi).mp hqi⟩,
+        fun h => h.elim (fun h' => absurd h' hi) fun ⟨his, hpi⟩ =>
+          ⟨his, (hother i his hi).mpr hpi⟩⟩
+  rw [hset, _root_.Finset.card_insert_of_notMem fun h => hpa (_root_.Finset.mem_filter.mp h).2]
+
+end Cslib.ForMathlib.Finset

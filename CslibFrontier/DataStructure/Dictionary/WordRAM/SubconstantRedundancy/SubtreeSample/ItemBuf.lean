@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
@@ -1040,27 +1041,6 @@ private theorem done_insert_iff {e : CyclePermEnv} {mem mem' : ℕ → ℕ} {cur
   · rw [hdone_ne x hne]
     exact ⟨fun h => Or.inr h, fun h => h.elim (fun h => absurd h hne) id⟩
 
-private theorem card_filter_insert_done {e : CyclePermEnv} {mem mem' : ℕ → ℕ}
-    {cur : Fin e.len}
-    (h0 : readItemDone e.buf mem (e.lo + cur.val) = 0)
-    (h1 : readItemDone e.buf mem' (e.lo + cur.val) = 1)
-    (hne : ∀ j : Fin e.len, j ≠ cur →
-      readItemDone e.buf mem' (e.lo + j.val) = readItemDone e.buf mem (e.lo + j.val)) :
-    doneCard e mem' = doneCard e mem + 1 := by
-  have heq : (Finset.univ.filter fun j : Fin e.len =>
-        readItemDone e.buf mem' (e.lo + j.val) = 1) =
-      insert cur (Finset.univ.filter fun j : Fin e.len =>
-        readItemDone e.buf mem (e.lo + j.val) = 1) := by
-    ext j
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    exact done_insert_iff h1 hne j
-  have hnot : cur ∉ Finset.univ.filter fun j : Fin e.len =>
-      readItemDone e.buf mem (e.lo + j.val) = 1 := by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    omega
-  dsimp only [doneCard]
-  rw [heq, Finset.card_insert_of_notMem hnot]
-
 private theorem cyclePermInv_done_step {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {mem mem' : ℕ → ℕ} {cur : Fin e.len}
     (hd1 : ∀ j : Fin e.len, readItemDone e.buf mem (e.lo + j.val) = 1 →
@@ -1213,7 +1193,8 @@ private theorem mode1_doneCard_step {e : CyclePermEnv} {s s₂ : Memory.State} {
       readItemTuple e.buf s₂.mem idx = readItemTuple e.buf s.mem idx ∧
       readItemDone e.buf s₂.mem idx = readItemDone e.buf s.mem idx) :
     doneCard e s₂.mem = doneCard e s.mem + 1 :=
-  card_filter_insert_done hd_cur hdone_cur (mode1_done_ne hne_cur)
+  Cslib.ForMathlib.Finset.card_filter_insert_of_off Finset.univ (Finset.mem_univ cur)
+    (hd_cur ▸ Nat.zero_ne_one) hdone_cur fun j _ hj => by rw [mode1_done_ne hne_cur j hj]
 
 private theorem mode1_close_inv {e : CyclePermEnv} {orig : Fin e.len → ItemTuple}
     {π : Equiv.Perm (Fin e.len)} {st : CyclePermState} {s s₂ : Memory.State}

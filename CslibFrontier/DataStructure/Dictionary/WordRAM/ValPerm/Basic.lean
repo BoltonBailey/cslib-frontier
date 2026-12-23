@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ValPerm.Common
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 
@@ -20,10 +21,11 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 # Core Data Layouts, Specifications, and Programs for Two-Pass Value Permutation
 
 Defines the Word-RAM array layout (`ValPermArrays`), bit-packed optional pointer encoding
-(`EncPtrs`), partial-bijection graph predicate (`ValPermGraph`), layout validity
-(`ValPermArraysValid`), higher-order slot relocation contract (`SlotRelocSpec`), the generic
-two-pass in-place value permutation program (`twoPassValPermProg`), and its `Prop`-valued
-exact-basis realization precondition structure (`TwoPassValPermPre`).
+(`EncPtrs`), layout validity (`ValPermArraysValid`), higher-order slot relocation contract
+(`SlotRelocSpec`), the generic two-pass in-place value permutation program (`twoPassValPermProg`),
+and its `Prop`-valued exact-basis realization precondition structure (`TwoPassValPermPre`),
+building on the storage-independent `ValPermGraph`, `ValPerm.OpenPathState`, and
+`ValPerm.CycleState` declarations from `ValPerm.Common`.
 
 ## Main definitions
 
@@ -32,10 +34,10 @@ exact-basis realization precondition structure (`TwoPassValPermPre`).
   `next`/`prev` partial-bijection arrays and 1-bit `done` bitmap.
 * `Cslib.DataStructure.Dictionary.WordRAM.EncPtrs`: bit-packed optional pointer encoding
   (`0` = `none`, `j + 1` = `some j`).
-* `Cslib.DataStructure.Dictionary.WordRAM.ValPermGraph`,
-  `Cslib.DataStructure.Dictionary.WordRAM.ValPermArraysValid`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SlotRelocSpec`: partial-bijection, memory-layout, and
-  higher-order slot-relocation specifications.
+* `Cslib.DataStructure.Dictionary.WordRAM.ValPermArraysValid`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SlotRelocSpec`: memory-layout and higher-order
+  slot-relocation specifications (re-exporting `ValPermGraph`, `ValPerm.OpenPathState`, and
+  `ValPerm.CycleState` from `ValPerm.Common`).
 * `Cslib.DataStructure.Dictionary.WordRAM.twoPassValPermProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.TwoPassValPermPre`: two-pass permutation `Memory.Prog`
   and its `Prop`-valued realization precondition structure.
@@ -117,19 +119,6 @@ namespace ValPermArrays
   a.nextReg ∪ a.prevReg ∪ a.doneReg
 
 end ValPermArrays
-
-/-- Partial bijection graph predicate relating `nF` and `pF`. -/
-structure ValPermGraph (len : ℕ) (nF pF : Fin len → Option (Fin len)) : Prop where
-  /-- `nF i = some j` iff `pF j = some i`. -/
-  next_iff_prev : ∀ i j, nF i = some j ↔ pF j = some i
-
-/-- Forward edges in a `ValPermGraph` are injective on their defined domain. -/
-theorem ValPermGraph.next_inj {len : ℕ} {nF pF : Fin len → Option (Fin len)}
-    (hg : ValPermGraph len nF pF) {i₁ i₂ j : Fin len} (h₁ : nF i₁ = some j)
-    (h₂ : nF i₂ = some j) : i₁ = i₂ := by
-  have hp1 := (hg.next_iff_prev i₁ j).mp h₁
-  have hp2 := (hg.next_iff_prev i₂ j).mp h₂
-  exact Option.some.inj (hp1.symm.trans hp2)
 
 /-- Validity of the `ValPermArrays` memory layout and `EncPtrs` encodings. -/
 structure ValPermArraysValid (w : ℕ) (a : ValPermArrays)
@@ -240,52 +229,6 @@ structure SlotRelocSpec {Env : Type} (rO : Env × ℕ → Memory.Prog ℕ)
 /-! ## Loop States, Step Programs, and Preconditions -/
 
 namespace ValPerm
-
-/-- Loop state for Pass 1 (open-path resolution backward from sinks along `prev`). -/
-structure OpenPathState where
-  /-- `0` = scanning outer index `k` for an undone sink; `1` = walking backward along `prev`. -/
-  mode : ℕ
-  /-- Current outer scan cursor (`0 ≤ k ≤ a.len`). -/
-  k : ℕ
-  /-- Active backward-walk slot when `mode = 1`. -/
-  cur : ℕ
-  deriving DecidableEq
-
-/-- Faithful 3-word encoding of `OpenPathState`. -/
-word_enc_structure encOpenPathState : OpenPathState where
-  mode : wordWords,
-  k : wordWords,
-  cur : wordWords
-
-instance : WordEncoding OpenPathState := ⟨3, encOpenPathState⟩
-
-/-- Loop state for Pass 2 (cycle resolution forward along `next`). -/
-structure CycleState where
-  /-- `0` = scanning outer index `k` for an undone cycle entry;
-  `1` = walking forward along `next`. -/
-  mode : ℕ
-  /-- Current outer scan cursor (`0 ≤ k ≤ a.len`). -/
-  k : ℕ
-  /-- Starting slot of the active cycle (`start = k` when `mode = 1`). -/
-  start : ℕ
-  /-- Slot whose relocated value is held in `saved` and awaits writing. -/
-  pending : ℕ
-  /-- Next slot along `next` from `pending`. -/
-  cur : ℕ
-  /-- Buffered original value of `pending`. -/
-  saved : ℕ
-  deriving DecidableEq
-
-/-- Faithful 6-word encoding of `CycleState`. -/
-word_enc_structure encCycleState : CycleState where
-  mode : wordWords,
-  k : wordWords,
-  start : wordWords,
-  pending : wordWords,
-  cur : wordWords,
-  saved : wordWords
-
-instance : WordEncoding CycleState := ⟨6, encCycleState⟩
 
 /-- One step of Pass 1: locate an undone sink (`next[k] = 0`) and walk its `prev`-chain backward. -/
 @[expose] def openPathStepProg {Env : Type} (rO : Env × ℕ → Memory.Prog ℕ)

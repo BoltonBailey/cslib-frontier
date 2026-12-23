@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.SocialChoice.Condorcet
+import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Foundations.GroupTheory.Perm.Counting
 
 /-!
@@ -113,14 +114,6 @@ private theorem card_filter_comp_perm [Fintype V] (σ : Equiv.Perm V) (p : V →
   exact ⟨fun ⟨i, hi, h⟩ => h ▸ hi, fun hj => ⟨σ.symm j, by simpa using hj, σ.apply_symm_apply j⟩⟩
 
 open Classical in
-private theorem card_filter_insert_of_off [Fintype V] {p q : V → Prop} {i : V}
-    (hoff : ∀ j, j ≠ i → (p j ↔ q j)) (hnp : ¬ p i) (hq : q i) :
-    (Finset.univ.filter q).card = (Finset.univ.filter p).card + 1 := by
-  have hset : Finset.univ.filter q = insert i (Finset.univ.filter p) := Finset.ext fun j => by
-    by_cases hj : j = i <;> simp [hj, hq, hoff j]
-  rw [hset, Finset.card_insert_of_notMem (by simp [hnp])]
-
-open Classical in
 private theorem card_filter_le_of_off [Fintype V] {p q : V → Prop} {i : V}
     (hoff : ∀ j, j ≠ i → (p j ↔ q j)) (hnp : ¬ p i) :
     (Finset.univ.filter p).card ≤ (Finset.univ.filter q).card :=
@@ -139,10 +132,12 @@ private theorem not_or_le_of_single_improve [Fintype V] {a b : A} (hab : a ≠ b
   rintro (rfl | hge)
   · exact hab rfl
   · rcases himp with ⟨hnp₁, hp₂, hnq₂⟩ | ⟨hq₁, hnq₂, hnp₁⟩
-    · have h1 := card_filter_insert_of_off hoff₁ hnp₁ hp₂
+    · have h1 := Cslib.ForMathlib.Finset.card_filter_insert_of_off Finset.univ (Finset.mem_univ i)
+        hnp₁ hp₂ fun j _ hj => (hoff₁ j hj).symm
       have h2 := card_filter_le_of_off (fun j hj => (hoff₂ j hj).symm) hnq₂
       omega
-    · have h1 := card_filter_insert_of_off (fun j hj => (hoff₂ j hj).symm) hnq₂ hq₁
+    · have h1 := Cslib.ForMathlib.Finset.card_filter_insert_of_off Finset.univ (Finset.mem_univ i)
+        hnq₂ hq₁ fun j _ hj => hoff₂ j hj
       have h2 := card_filter_le_of_off hoff₁ hnp₁
       omega
 
