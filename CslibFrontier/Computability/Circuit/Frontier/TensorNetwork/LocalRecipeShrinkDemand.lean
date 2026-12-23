@@ -84,15 +84,12 @@ include halves
 private theorem read_abSlice (outgoing : Bool) (hp : m.party = abParty outgoing) :
     Src.readAll env ((step.abSlice N term v order m outgoing hp).resolve fields) =
       List.ofFn word := by
-  rw [abSlice, Piece.readAll_slice, List.flatMap_def, List.map_ofFn]
-  let words := term.order.abWords wide (extendArgs z.1) m.motif outgoing
-  have reads : (List.ofFn fun i => Src.readAll env (baseField fields
-      (order (step.abHalfKey v m outgoing term.order hp i)).val)) =
-      List.ofFn fun i => List.ofFn (words i) := by
-    refine congrArg List.ofFn (funext fun i => (halves _ _).trans ?_)
-    exact congrArg (fun a : PreparedWord => List.ofFn a.2)
-      (step.sourceWord_abHalf v m outgoing N term S grid z bits hp i)
-  erw [reads]
+  rw [abSlice, Piece.readAll_slice, List.flatMap_def, List.map_ofFn,
+    show ((fun k => Src.readAll env (baseField fields k)) ∘
+        fun i => (order (step.abHalfKey v m outgoing term.order hp i)).val) =
+      fun i => List.ofFn (term.order.abWords wide (extendArgs z.1) m.motif outgoing i)
+      from funext fun i => (halves _ _).trans (congrArg (fun a : PreparedWord => List.ofFn a.2)
+        (step.sourceWord_abHalf v m outgoing N term S grid z bits hp i))]
   change _ = List.ofFn (term.order.fieldsAt wide (srcField (extendArgs z.1))
     (dstField (extendArgs z.1)) m.motif m.party)
   rw [hp]
@@ -120,18 +117,19 @@ theorem read_demandPieces :
   rw [BitString.ofFn_zeroExtend,
     List.take_of_length_le (by simpa only [List.length_ofFn] using fit),
     readAll_fieldSrc]
+  have hab := step.read_abSlice N term v order m S grid env z bits fields halves
+  have hcd := step.read_cdSlice N term v order m S grid env z bits fields halves
   dsimp only [demandPieces]
   split <;> simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil,
     show ∀ w, (Piece.zero w).resolve fields = (Piece.zero w).direct from fun _ => rfl,
     Piece.readAll_zero]
-  · erw [step.read_abSlice N term v order m S grid env z bits fields halves]
-  · erw [step.read_abSlice N term v order m S grid env z bits fields halves]
-  · erw [step.read_cdSlice N term v order m S grid env z bits fields halves]
-  · erw [step.read_cdSlice N term v order m S grid env z bits fields halves]
+  · exact congrArg (· ++ _) (hab true _)
+  · exact congrArg (· ++ _) (hab false _)
+  · exact congrArg (· ++ _) (hcd true _)
+  · exact congrArg (· ++ _) (hcd false _)
   all_goals
     rename_i hp
-    have empty : List.ofFn word = [] :=
-      List.eq_nil_of_length_eq_zero (by rw [List.length_ofFn, hp]; rfl)
-    rw [empty, List.nil_append]
+    rw [List.eq_nil_of_length_eq_zero (l := List.ofFn word)
+      (by rw [List.length_ofFn, hp]; rfl), List.nil_append]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
