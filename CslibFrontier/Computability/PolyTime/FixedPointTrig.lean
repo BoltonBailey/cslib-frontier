@@ -581,16 +581,6 @@ private theorem cosDyadicHalfPi_le (qBits gridBits m : ℕ) :
     cosDyadicHalfPi qBits gridBits m ≤ 2 ^ qBits :=
   Nat.min_le_left _ _
 
-private theorem piApprox_le_four_mul (k : ℕ) (hk : 2 ≤ k) : piApprox k ≤ 4 * 2 ^ k := by
-  have hpi := abs_piApprox_div_sub_pi_le k
-  have hpow : (2 : ℝ) ^ (-(k : ℤ)) ≤ 1 / 4 := by
-    rw [zpow_neg, zpow_natCast, ← one_div]
-    exact one_div_le_one_div_of_le (by norm_num)
-      (by exact_mod_cast (Nat.pow_le_pow_right (by omega) hk : 2 ^ 2 ≤ 2 ^ k))
-  have hreal : (piApprox k : ℝ) / (2 : ℝ) ^ k ≤ 4 := by
-    linarith [(abs_le.mp hpi).2, Real.pi_lt_d2]
-  exact_mod_cast (div_le_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)).mp hreal
-
 private theorem abs_cosDyadicHalfPi_sq_sub_le (qBits gridBits m : ℕ) (hm : m ≤ 2 ^ gridBits) :
     |((cosDyadicHalfPi qBits gridBits m : ℝ) / (2 : ℝ) ^ qBits) ^ 2 -
         (Real.cos (dyadicHalfPiAngle gridBits m)) ^ 2| ≤ 6 / (2 : ℝ) ^ qBits := by
@@ -599,7 +589,7 @@ private theorem abs_cosDyadicHalfPi_sq_sub_le (qBits gridBits m : ℕ) (hm : m �
   have h2q : (0 : ℝ) < (2 : ℝ) ^ qBits := by positivity
   have hxNum_le : xNum ≤ 8 * 2 ^ qBits := Nat.div_le_of_le_mul <| calc
     m * piApprox (qBits + 2) ≤ 2 ^ gridBits * (4 * 2 ^ (qBits + 2)) :=
-      Nat.mul_le_mul hm (piApprox_le_four_mul _ (by omega))
+      Nat.mul_le_mul hm (piApprox_le_four_mul _)
     _ = 2 ^ (gridBits + 3) * (2 * 2 ^ qBits) := by
       rw [pow_add 2 qBits 2, pow_add 2 gridBits 3]
       ring

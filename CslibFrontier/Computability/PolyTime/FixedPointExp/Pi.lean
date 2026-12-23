@@ -44,6 +44,7 @@ and scaling error lemmas reused by `CslibFrontier.Computability.PolyTime.FixedPo
   scaling error bounds.
 * `Cslib.FixedPointExp.abs_piApprox_div_sub_pi_le`:
   `|piApprox qBits / 2 ^ qBits - π| ≤ 2 ^ (-qBits)`.
+* `Cslib.FixedPointExp.piApprox_le_four_mul`: `piApprox qBits ≤ 4 * 2 ^ qBits`.
 -/
 
 public section
@@ -421,5 +422,15 @@ theorem abs_piApprox_div_sub_pi_le (qBits : ℕ) :
         (1 / 2 : ℝ) * (2 : ℝ) ^ (-(qBits : ℤ)) :=
     abs_div_two_pow_sub_div_add_le qBits g (abs_div_two_pow_round_sub_le raw g (by omega))
   exact ((abs_sub_le _ _ _).trans (add_le_add hshift_scaled hraw_real)).trans_eq (by ring)
+
+/-- The fixed-point `π` approximation is at most `4 * 2 ^ qBits` for every `qBits`. -/
+theorem piApprox_le_four_mul (qBits : ℕ) : piApprox qBits ≤ 4 * 2 ^ qBits := by
+  have h2 : (0 : ℝ) < (2 : ℝ) ^ qBits := by positivity
+  have h := abs_piApprox_div_sub_pi_le qBits
+  rw [zpow_neg, zpow_natCast, ← one_div] at h
+  have hdiv : (piApprox qBits : ℝ) / (2 : ℝ) ^ qBits < 4 + 1 / (2 : ℝ) ^ qBits := by
+    linarith [(abs_le.mp h).2, Real.pi_lt_d2]
+  rw [div_lt_iff₀ h2, add_mul, one_div_mul_cancel h2.ne'] at hdiv
+  exact Nat.lt_succ_iff.mp (by exact_mod_cast hdiv)
 
 end Cslib.FixedPointExp
