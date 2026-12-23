@@ -40,6 +40,11 @@ the lattice, including lattices that do not span the ambient space.
   `Cslib.ForMathlib.ProbabilityTheory.gaussianWeight_le_one`, and
   `Cslib.ForMathlib.ProbabilityTheory.gaussianWeight_neg`: elementary scaling, unit-bound, and
   reflection identities for `ProbabilityTheory.gaussianWeight`.
+* `Cslib.ForMathlib.ZLattice.gaussianMass_smul_eq`,
+  `Cslib.ForMathlib.ZLattice.discreteGaussian_map_smul_eq`, and
+  `Cslib.ForMathlib.ZLattice.discreteGaussian_map_symm_smul_eq`: scaling invariance of
+  `ZLattice.gaussianMass` and pushforward/pullback of `ZLattice.discreteGaussian` along a
+  nonzero-scalar equivalence between `ℤ`-submodules.
 
 ## References
 
@@ -215,3 +220,58 @@ theorem gaussianWeight_neg {E : Type*} [NormedAddCommGroup E] (r : ℝ) (x : E) 
   simp only [gaussianWeight, norm_neg]
 
 end Cslib.ForMathlib.ProbabilityTheory
+
+namespace Cslib.ForMathlib.ZLattice
+
+open _root_.ProbabilityTheory _root_.ZLattice
+
+/-- Scaling a `ℤ`-submodule, its width (by `|a|`), and its center (by `a`) along an equivalence
+with `a ≠ 0` preserves `ZLattice.gaussianMass`. -/
+theorem gaussianMass_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L M : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (e : L ≃ M)
+    (he : ∀ v : L, (e v : E) = a • (v : E)) (r : ℝ) (c : E) :
+    gaussianMass M (|a| * r) (a • c) = gaussianMass L r c := by
+  unfold gaussianMass
+  rw [← e.tsum_eq]
+  refine tsum_congr fun v ↦ ?_
+  have habs : gaussianWeight (|a| * r) (a • ((v : E) - c)) =
+      gaussianWeight (a * r) (a • ((v : E) - c)) := by
+    simp only [gaussianWeight, mul_pow, sq_abs]
+  rw [he v, ← smul_sub, habs]
+  exact Cslib.ForMathlib.ProbabilityTheory.gaussianWeight_smul_eq r ha ((v : E) - c)
+
+/-- Pushing `ZLattice.discreteGaussian` forward along an equivalence that scales vectors by a
+nonzero real scalar `a` scales the width by `|a|` and the center by `a`. -/
+theorem discreteGaussian_map_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [FiniteDimensional ℝ E] (L M : Submodule ℤ E)
+    [DiscreteTopology L] [DiscreteTopology M] {a : ℝ} (ha : a ≠ 0) (e : L ≃ M)
+    (he : ∀ v : L, (e v : E) = a • (v : E)) {r : ℝ} (hr : 0 < r) (c : E) :
+    (discreteGaussian L r hr c).map e =
+      discreteGaussian M (|a| * r) (mul_pos (abs_pos.mpr ha) hr) (a • c) := by
+  classical
+  ext w
+  rw [PMF.map_apply, tsum_eq_single (e.symm w)]
+  · simp only [Equiv.apply_symm_apply, ↓reduceIte, discreteGaussian_apply,
+      gaussianMass_smul_eq L M ha e he r c]
+    have hw : (w : E) = a • ((e.symm w : L) : E) := by
+      simpa only [Equiv.apply_symm_apply] using he (e.symm w)
+    have habs : gaussianWeight (|a| * r) (a • (((e.symm w : L) : E) - c)) =
+        gaussianWeight (a * r) (a • (((e.symm w : L) : E) - c)) := by
+      simp only [gaussianWeight, mul_pow, sq_abs]
+    rw [hw, ← smul_sub, habs, Cslib.ForMathlib.ProbabilityTheory.gaussianWeight_smul_eq r ha]
+  · intro v hv
+    exact ite_eq_right fun h ↦ hv ((e.symm_apply_apply v).symm.trans (congrArg e.symm h.symm))
+
+/-- Pulling a scaled `ZLattice.discreteGaussian` back along the inverse of a nonzero-scalar
+equivalence recovers the original discrete Gaussian. -/
+theorem discreteGaussian_map_symm_smul_eq {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [FiniteDimensional ℝ E] (L M : Submodule ℤ E)
+    [DiscreteTopology L] [DiscreteTopology M] {a : ℝ} (ha : a ≠ 0) (e : L ≃ M)
+    (he : ∀ v : L, (e v : E) = a • (v : E)) {r : ℝ} (hr : 0 < r) (c : E) :
+    (discreteGaussian M (|a| * r) (mul_pos (abs_pos.mpr ha) hr) (a • c)).map e.symm =
+      discreteGaussian L r hr c := by
+  rw [← discreteGaussian_map_smul_eq L M ha e he hr c, PMF.map_comp]
+  have hcomp : ((e.symm : M → L) ∘ (e : L → M)) = id := funext e.symm_apply_apply
+  rw [hcomp, PMF.map_id]
+
+end Cslib.ForMathlib.ZLattice

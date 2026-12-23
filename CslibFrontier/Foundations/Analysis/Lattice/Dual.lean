@@ -24,6 +24,11 @@ This module develops basic topological and algebraic properties of the inner-pro
 `L* = LinearMap.BilinForm.dualSubmodule (innerₗ E) L` together with scaling laws for discreteness,
 full-rank `ℤ`-lattice structure, covolumes, and explicit matrix dual bases.
 
+## Main definitions
+
+* `Cslib.ForMathlib.ZLattice.smulSubmoduleEquiv`: additive isomorphism `L ≃+ M` scaling a
+  `ℤ`-submodule `L` by a nonzero real scalar `a` when `M = a • L`.
+
 ## Main results
 
 * `ZLattice.innerₗ_nondegenerate`: the real inner product bilinear form is nondegenerate.
@@ -220,6 +225,20 @@ end Scaling
 end ZLattice
 
 namespace Cslib.ForMathlib.ZLattice
+
+/-- Additive isomorphism `L ≃+ M` scaling a `ℤ`-submodule `L` by a nonzero real scalar `a` when
+`M = a • L`. -/
+@[expose] def smulSubmoduleEquiv {E : Type*} [AddCommGroup E] [Module ℝ E]
+    (L M : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (hLM : M = a • L) : L ≃+ M where
+  toFun v := ⟨a • (v : E), hLM ▸ Submodule.smul_mem_pointwise_smul (v : E) a L v.property⟩
+  invFun w := ⟨a⁻¹ • (w : E), by
+    have hw : (w : E) ∈ a • L := hLM ▸ w.property
+    rw [Submodule.mem_smul_pointwise_iff_exists] at hw
+    obtain ⟨u, hu, huw⟩ := hw
+    rwa [← huw, inv_smul_smul₀ ha]⟩
+  left_inv v := Subtype.ext (inv_smul_smul₀ ha (v : E))
+  right_inv w := Subtype.ext (smul_inv_smul₀ ha (w : E))
+  map_add' _ _ := Subtype.ext (smul_add a _ _)
 
 open _root_.ZLattice in
 /-- Scaling a full-rank discrete lattice by a nonzero real scalar `c` scales its covolume under

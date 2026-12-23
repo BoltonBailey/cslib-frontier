@@ -131,29 +131,6 @@ theorem smoothingParameter_eq_zero_of_subsingleton [Subsingleton E] {ε : ℝ} (
     simp only [Set.mem_ofPred_eq, Set.mem_Ioi, dualMass_eq_zero_of_subsingleton L s, hε, and_true]
   rw [smoothingParameter, hset, csInf_Ioi]
 
-private theorem gaussianMass_smul_zero (M : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) (s : ℝ) :
-    gaussianMass (c • M) s 0 = gaussianMass M (s / |c|) 0 := by
-  let e : M ≃ ↥(c • M) :=
-    { toFun := fun v ↦ ⟨c • (v : E),
-        (Submodule.mem_smul_pointwise_iff_exists _ _ _).mpr ⟨(v : E), v.property, rfl⟩⟩
-      invFun := fun w ↦ ⟨c⁻¹ • (w : E), by
-        obtain ⟨y, hy, hwy⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp w.property
-        have h : c⁻¹ • (w : E) = y := by rw [← hwy, inv_smul_smul₀ hc]
-        rwa [h]⟩
-      left_inv := fun v ↦ Subtype.ext (inv_smul_smul₀ hc (v : E))
-      right_inv := fun w ↦ Subtype.ext (smul_inv_smul₀ hc (w : E)) }
-  unfold gaussianMass
-  rw [← e.tsum_eq]
-  apply tsum_congr
-  intro v
-  simp only [e, Equiv.coe_fn_mk, sub_zero, gaussianWeight, norm_smul, Real.norm_eq_abs]
-  congr 1
-  by_cases hs : s = 0
-  · simp [hs]
-  · have habs : |c| ≠ 0 := abs_ne_zero.mpr hc
-    rw [mul_pow, div_pow]
-    field_simp
-
 end Basic
 
 section FullRank
@@ -417,10 +394,14 @@ theorem smoothingParameter_smul {c : ℝ} (hc : c ≠ 0) {ε : ℝ} (hε : 0 < �
     ext s
     rw [dualSubmodule_smul L hc]
     change (0 < s ∧ gaussianMass (c⁻¹ • D) (1 / s) 0 - 1 ≤ ε) ↔ s ∈ |c| • S
-    rw [gaussianMass_smul_zero D (inv_ne_zero hc) (1 / s), abs_inv, Set.mem_smul_set]
-    have hdiv : (1 / s) / |c|⁻¹ = 1 / (s / |c|) := by
-      rw [div_inv_eq_mul, one_div_div, one_div_mul_eq_div]
-    rw [hdiv]
+    have hmass : gaussianMass (c⁻¹ • D) (1 / s) 0 = gaussianMass D (1 / (s / |c|)) 0 := by
+      have hw : |c⁻¹| * (1 / (s / |c|)) = 1 / s := by
+        rw [abs_inv, one_div_div, ← mul_div_assoc, inv_mul_cancel₀ habs_pos.ne']
+      simpa only [hw, smul_zero] using
+        Cslib.ForMathlib.ZLattice.gaussianMass_smul_eq D (c⁻¹ • D) (inv_ne_zero hc)
+          (Cslib.ForMathlib.ZLattice.smulSubmoduleEquiv D (c⁻¹ • D) (inv_ne_zero hc) rfl).toEquiv
+          (fun _ ↦ rfl) (1 / (s / |c|)) 0
+    rw [hmass, Set.mem_smul_set]
     constructor
     · rintro ⟨hs, hle⟩
       refine ⟨s / |c|, ⟨div_pos hs habs_pos, hle⟩, ?_⟩

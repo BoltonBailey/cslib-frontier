@@ -41,6 +41,8 @@ encoding of lattices or targets and no running-time bound; the structured Turing
   any two `BDD` solutions for `(L, d, t)` coincide.
 * `Cslib.Crypto.BDD.IsSolution.cvp_of_le_half_minimum`: up to half the first minimum
   (`2 * d ≤ λ₁(L)`), every `BDD` solution is an exact `CVP` solution.
+* `Cslib.Crypto.BDD.isSolution_smul_iff`, `Cslib.Crypto.BDD.isValidInstance_smul_iff`: scaling
+  invariance of `BDD` solutions and valid instances under nonzero real scalars.
 
 ## References
 
@@ -114,6 +116,38 @@ theorem BDD.IsSolution.cvp_of_le_half_minimum {L : Submodule ℤ E} {d : ℝ} {t
     linarith [hx.dist_le]
 
 end Predicates
+
+section Scaling
+
+open scoped Pointwise
+
+/-- Scaling a lattice, target, and candidate vector by a nonzero real scalar `a` and the radius by
+`|a|` preserves `BDD.IsSolution`. -/
+theorem BDD.isSolution_smul_iff {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (d : ℝ) (t w : E) :
+    BDD.IsSolution (a • L) (|a| * d) (a • t) (a • w) ↔ BDD.IsSolution L d t w := by
+  have hmem : a • w ∈ a • L ↔ w ∈ L := by
+    rw [Submodule.mem_smul_pointwise_iff_exists]
+    exact ⟨fun ⟨u, hu, huw⟩ => smul_right_injective E ha huw ▸ hu, fun hw => ⟨w, hw, rfl⟩⟩
+  have hdist : ‖a • t - a • w‖ ≤ |a| * d ↔ ‖t - w‖ ≤ d := by
+    rw [← smul_sub, norm_smul, Real.norm_eq_abs, mul_le_mul_iff_right₀ (abs_pos.mpr ha)]
+  exact ⟨fun h => ⟨hmem.mp h.mem, hdist.mp h.dist_le⟩,
+    fun h => ⟨hmem.mpr h.mem, hdist.mpr h.dist_le⟩⟩
+
+/-- Scaling a lattice and target by a nonzero real scalar `a` and the radius by `|a|` preserves
+`BDD.IsValidInstance`. -/
+theorem BDD.isValidInstance_smul_iff {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (L : Submodule ℤ E) {a : ℝ} (ha : a ≠ 0) (d : ℝ) (t : E) :
+    BDD.IsValidInstance (a • L) (|a| * d) (a • t) ↔ BDD.IsValidInstance L d t := by
+  constructor
+  · rintro ⟨x, hx, hdist⟩
+    obtain ⟨w, hw, rfl⟩ := (Submodule.mem_smul_pointwise_iff_exists _ _ _).mp hx
+    exact ⟨w, hw, ((BDD.isSolution_smul_iff L ha d t w).mp ⟨hx, hdist⟩).dist_le⟩
+  · rintro ⟨w, hw, hdist⟩
+    have h := (BDD.isSolution_smul_iff L ha d t w).mpr ⟨hw, hdist⟩
+    exact ⟨a • w, h.mem, h.dist_le⟩
+
+end Scaling
 
 /-! ### Checked boundary and non-vacuity examples -/
 
