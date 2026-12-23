@@ -331,33 +331,6 @@ private def ValidLayerState (rem : ℕ) (st : LayerState) : Prop :=
   st.remaining = rem ∧ st.point.length = (circuit inst.index).width st.remaining ∧
     (∀ v ∈ st.point, v < inst.modulus) ∧ st.value < inst.modulus
 
-private theorem roundStep_queryBounds {p cw lim n cap : ℕ} {α : Type}
-    (hp : 0 < p) (hm : (encNat p).length ≤ cap)
-    {cont : List Bool → ℕ → FunctionOracleComp Unit α}
-    (hcnt : ∀ raw r, (cont raw r).IsQueryBounded n)
-    (hmsg : ∀ raw, ∀ r < p,
-      (cont raw r).QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap) :
-    let step : FunctionOracleComp Unit α := do
-      let raw ← List.take lim <$> ProbOracleComp.query ((), [])
-      let r ← ProbOracleComp.sample (sampleModNat cw p)
-      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat r)
-      cont raw r
-    step.IsQueryBounded (2 + n) ∧
-      step.QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap := by
-  refine ⟨by
-      rw [show 2 + n = n + 1 + 1 by omega]
-      exact ProbOracleComp.isCostBounded_query_map_bind (n := n + 1) fun raw =>
-        ProbOracleComp.isCostBounded_sample_bind fun r =>
-          ProbOracleComp.isCostBounded_query_map_bind (n := n) fun _ => hcnt raw r,
-    OracleComp.QueriesSatisfy.bind
-      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (by simp)))
-      fun raw => OracleComp.IsCostBounded.bind_on_support (m := 0)
-        (ProbOracleComp.QueriesSatisfy.sample _) fun r hr =>
-        OracleComp.QueriesSatisfy.bind ((OracleComp.queriesSatisfy_map_iff _ _).mpr
-          (ProbOracleComp.QueriesSatisfy.query
-            ((length_encNat_mono (mem_support_sampleModNat_lt hp hr).le).trans hm)))
-          fun _ => hmsg raw r (mem_support_sampleModNat_lt hp hr)⟩
-
 private theorem layerExecWith_step_support_and_queryBounds
     (hp : 0 < inst.modulus) (cw qCap mCap : ℕ)
     (hc : LineCheckBudgets circuit check inst qCap mCap) {st : LayerState}
@@ -375,7 +348,7 @@ private theorem layerExecWith_step_support_and_queryBounds
   have hscStep (sc : WordState) : (sumcheckStep inst.modulus cw sc).IsQueryBounded 2 ∧
       (sumcheckStep inst.modulus cw sc).QueriesSatisfy fun req =>
         req.2.length ≤ max mCap (encNat inst.modulus).length :=
-    roundStep_queryBounds hp (le_max_right _ _) (fun _ _ => .pure _ 0) fun _ _ _ => .pure _
+    sumcheckStep_queryBounds hp (le_max_right _ _) sc
   have hsc_sup : ∀ sc ∈ OracleComp.support (OracleComp.iterate (2 * kIn)
       (sumcheckStep inst.modulus cw) ⟨[], st.value, st.ok⟩),
       (∀ v ∈ sc.challenges, v < inst.modulus) ∧ sc.claim < inst.modulus :=
@@ -399,7 +372,7 @@ private theorem layerExecWith_step_support_and_queryBounds
       (fun v hv' => hsc_lt v (List.mem_of_mem_take hv'))
       (fun v hv' => hsc_lt v (List.mem_of_mem_drop (List.mem_of_mem_take hv')))
       hsc_cl (by grind) (by grind)
-    exact roundStep_queryBounds hp (le_max_right _ _)
+    exact polyChallengeRound_queryBounds hp (le_max_right _ _)
       (fun raw _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hq_b raw).1)
       fun raw _ _ => (OracleComp.queriesSatisfy_map_iff _ _).mpr
         ((hq_b raw).2.mono fun _ h => h.trans (le_max_left _ _))

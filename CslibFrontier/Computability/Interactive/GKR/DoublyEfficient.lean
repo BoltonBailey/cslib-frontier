@@ -1450,7 +1450,7 @@ private theorem nonempty_delegatedLineProver_of_lineSpace {C : ℕ → LayeredCi
     ComputableInPolyTime.unary_add' (.const 5)
       (ComputableInPolyTime.binary_size.comp
         (hd.comp (encLineEquation_index_polyTime ℕ encNat ComputableInPolyTime.id')))
-  obtain ⟨V, answer, limit, hV, hlim_pt, hlim_le, ⟨dA, hans⟩, hcomp, hsound⟩ :=
+  obtain ⟨V, answer, limit, hV, hlim_pt, hlim_le, _, ⟨dA, hans⟩, hcomp, hsound⟩ :=
     exists_stateless_doublyEfficient_of_computableInSpace_polyTime
       (A := {q : LineEquation ℕ | q.Correct C})
       ⟨dec, hdec_sp, fun q => (hdec_iff q).symm⟩ hs_pt hr_pt

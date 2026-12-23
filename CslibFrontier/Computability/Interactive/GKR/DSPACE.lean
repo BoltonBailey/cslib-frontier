@@ -18,33 +18,38 @@ import CslibFrontier.Computability.Interactive.GKR.ConfigEval
 import CslibFrontier.Computability.Interactive.GKR.MatrixPowerProver
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 
 /-!
 # Doubly-efficient interactive proof step for `DSPACE(s)` (`poly(n, s)` verifier time)
 
 A `poly(|enc a|, s)`-verifier-time doubly-efficient interactive-proof step for bounded
-deterministic space after [Goldwasser, Kalai and Rothblum][GoldwasserKalaiRothblum2015], §4.1–§4.2
-(Theorem 4.4 is the target objective; paywalled J. ACM 2015 pagination not verified firsthand; cf.
-ECCC TR17-108 rev. 1, §4.2). This module is an intermediate step rather than the full cited
-Theorem 4.4 endpoint:
-* verifier runtime is `poly(|enc a|, s |enc a|)` (`ComputesOracleInTimeOn` / `IsOraclePPTOn`,
-  rather than `n · poly(s)`), with no verifier work-space, round-count, or public-coin
-  certificate;
-* the space bound `s` is assumed unary-computable in `poly(n, s n)` time (`ComputableInO` or
-  `ComputableInPolyTime`) rather than general space-constructibility;
-* total honest-prover work across `≤ tV a` queries is bounded against `tV a` times the
-  per-message `ComputableInOWithOutput` bound function (up to the existential constant factor of
-  `ComputableInOWithOutput`).
-
-Tightening verifier time/workspace and formal `CslibFrontierResults` inventory registration remain
-tracked under #16476 and #892.
+deterministic space after [Goldwasser, Kalai and Rothblum][GoldwasserKalaiRothblum2015]. This
+module is an intermediate step rather than the full `n · poly(s)` verifier-time and `O(s)`
+verifier-workspace endpoint:
+* verifier runtime is `poly(|enc a|, s |enc a|)` (`ComputesOracleInTimeOn` / `IsOraclePPTOn`),
+  with no verifier work-space or public-coin certificate here (native public-coin `AMPolyRounds`
+  certificates live in `CslibFrontier/Computability/Interactive/GKR/PublicCoin.lean`);
+* against every unbounded stateful `Complexity.Prover Unit`, the verifier certifies
+  `O(r a * (s a + log₂(|enc a| + 2) + 1) ^ 2)` rounds (`ProbOracleComp.IsQueryBounded`, no linear
+  `|enc a|` factor) and `O((s + log n) ^ 3 * log(s + log n))` query bit-length
+  (`ProbOracleComp.QueriesSatisfy`, from the history-carrying wrapper forwarding
+  `≤ O((s + log n) ^ 2)` entries capped at `limit a = O((s + log n) log(s + log n))`), plus
+  `O(r a * (s + log n) ^ 5 * log(s + log n))` honest-prover two-way transcript communication
+  (`OracleComp.withTranscript`);
+* `s` is assumed unary-computable in `poly(n, s n)` time rather than general space-constructibility;
+* total honest-prover work across `≤ tV a` queries is bounded against `tV a` times the per-message
+  `ComputableInOWithOutput` bound (up to its existential constant factor).
 
 Instantiating the doubly-efficient repeated-squaring matrix-power protocol
 (`Cslib.Interactive.GKR.MatrixPower.exists_doublyEfficient_wordVerifier`) on the bit-local
@@ -73,17 +78,19 @@ configuration transition matrix of a deterministic work-space-`s` multi-tape Tur
 
 * `Cslib.Interactive.GKR.exists_stateless_doublyEfficient_of_computableInSpace`: general
   input-indexed `poly(|enc a|, s a, r a)`-verifier-time bounded-space step with sequential
-  amplification, explicit `ComputesOracleInTimeOn` verifier clock, and
-  `ComputableInOWithOutput` stateless honest prover.
+  amplification, explicit `ComputesOracleInTimeOn` verifier clock, `O(r · (s + log n) ^ 2)`
+  round-count (`IsQueryBounded`) and `poly(s + log n)` message-length / two-way communication
+  bounds, and `ComputableInOWithOutput` stateless honest prover.
 * `Cslib.Interactive.GKR.exists_stateless_doublyEfficient_of_computableInSpace_polyTime`:
-  `IsOraclePPTOn` specialization when the space and repetition bounds are computable in unary
-  polynomial time.
+  `IsOraclePPTOn` specialization with the same round-count and communication bounds when the space
+  and repetition bounds are computable in unary polynomial time.
 * `Cslib.Interactive.GKR.exists_doublyEfficient_of_mem_DSPACE`: `poly(|enc a|, s |enc a|)`-verifier
-  step for `A ∈ DSPACE enc s` after GKR §4.1–§4.2 with soundness `≤ 1 / 3`, completeness `1`, and
+  step for `A ∈ DSPACE enc s` with `O((s + log n) ^ 2)` rounds, `poly(s + log n)` message-length
+  and two-way communication bounds, soundness `≤ 1 / 3`, completeness `1`, and
   `2 ^ O(s |enc a| + log₂(|enc a| + 2))` honest prover time.
 * `Cslib.Interactive.GKR.exists_doublyEfficient_of_mem_DSPACE_polyTime`: `IsOraclePPTOn` and
-  sequentially amplified `(1 / 3) ^ r a` specialization for `A ∈ DSPACE enc s` with unary
-  polynomial-time `s` and `r`.
+  sequentially amplified `(1 / 3) ^ r a` specialization with round-count and communication bounds
+  for `A ∈ DSPACE enc s` with unary polynomial-time `s` and `r`.
 
 ## References
 
@@ -269,6 +276,95 @@ private theorem acceptProb_withHistory_stateless (V : FunctionOracleComp Unit Bo
     rfl
   rw [hmain, hfst]
   rfl
+
+private theorem withHistory_isQueryBounded {V : FunctionOracleComp Unit Bool} {cap q : ℕ}
+    (hV : V.IsQueryBounded q) : (withHistory V cap).IsQueryBounded q :=
+  ProbOracleComp.IsCostBounded.run_interpret_map_fst (handler := historyStep cap) (fun _ _ => by
+    simpa only [historyStep, StateT.run] using
+      ProbOracleComp.isCostBounded_query_map_bind (n := 0) fun _ => .pure _ 0) hV []
+
+private theorem withHistory_run_queriesSatisfy {cap qMax B : ℕ} :
+    ∀ {V : FunctionOracleComp Unit Bool} {q : ℕ},
+      V.IsQueryBounded q → (V.QueriesSatisfy fun req => req.2.length ≤ B) →
+      ∀ revHist : History, revHist.length + q ≤ qMax →
+        (∀ e ∈ revHist, e.1.length ≤ B ∧ e.2.length ≤ cap) →
+        ((OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))
+            (historyStep cap)) V).run revHist).QueriesSatisfy
+          fun req => req.2.length ≤ 2 * (qMax * (2 * (2 * B + 1 + cap) + 1)) + 1 + B := by
+  intro V q hq
+  induction hq with
+  | pure a n =>
+    intro _ _ _ _
+    exact OracleComp.QueriesSatisfy.pure _
+  | liftBind op cont n _ ih =>
+    intro hmsg revHist hlen hrev
+    rcases op with k | req
+    · have hmsg' := (OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg).2
+      simp only [interp_norm, bind_assoc, pure_bind]
+      exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.sample _) fun x =>
+        ih x (hmsg' x) revHist hlen hrev
+    · obtain ⟨hreq, hmsg'⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hmsg
+      dsimp only [Sum.elim] at hreq hlen
+      have hqlen : (encHistQuery (revHist, req.2)).length ≤
+          2 * (qMax * (2 * (2 * B + 1 + cap) + 1)) + 1 + B := by
+        have hl := length_encList_le_mul (encProd encBits encBits)
+          (show revHist.length ≤ qMax by omega) (b := 2 * B + 1 + cap) fun e he => by
+            have ⟨h1, h2⟩ := hrev e he
+            exact (length_encProd encBits encBits e).trans_le
+              (Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 h1) 1) h2)
+        exact (length_encProd (encList (encProd encBits encBits)) encBits (revHist, req.2)).trans_le
+          (Nat.add_le_add (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hl) 1) hreq)
+      simp only [interp_norm]
+      dsimp only [historyStep, StateT.run]
+      simp only [bind_assoc, pure_bind, bind_map_left]
+      exact OracleComp.QueriesSatisfy.bind
+        (ProbOracleComp.QueriesSatisfy.query (q := ((), encHistQuery (revHist, req.2))) hqlen)
+        fun raw =>
+        ih (List.take cap raw) (hmsg' _) ((req.2, List.take cap raw) :: revHist)
+          (by rw [List.length_cons]
+              omega) fun e he => by
+            rcases List.mem_cons.mp he with rfl | he
+            · exact ⟨hreq, List.length_take_le cap raw⟩
+            · exact hrev e he
+
+private theorem withHistory_queriesSatisfy {V : FunctionOracleComp Unit Bool} {cap q B : ℕ}
+    (hq : V.IsQueryBounded q) (hmsg : V.QueriesSatisfy fun req => req.2.length ≤ B) :
+    (withHistory V cap).QueriesSatisfy
+      fun req => req.2.length ≤ 2 * (q * (2 * (2 * B + 1 + cap) + 1)) + 1 + B :=
+  (OracleComp.queriesSatisfy_map_iff Prod.fst _).mpr
+    (withHistory_run_queriesSatisfy hq hmsg [] (by simp) (by simp))
+
+private theorem mem_support_withTranscript_stateless {α : Type}
+    (ans : Unit × List Bool → List Bool) (program : FunctionOracleComp Unit α)
+    {res : α} {u : Unit} {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)}
+    (hmem : (res, u, tr) ∈ (ProbOracleComp.runWith
+      (OracleComp.withTranscript fun q (s : Unit) => PMF.pure (ans q, s))
+      program ((), [])).support) :
+    ∀ e ∈ tr, e.2 = ans e.1 := by
+  induction program using ProbOracleComp.induction generalizing res u tr with
+  | pure a =>
+    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq, Prod.mk.injEq] at hmem
+    rcases hmem with ⟨-, -, rfl⟩
+    simp
+  | sample_bind k cont ih =>
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map,
+      PMF.mem_support_bind_iff] at hmem
+    rcases hmem with ⟨x, _, hx⟩
+    exact ih x hx
+  | query_bind q cont ih =>
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at hmem
+    simp only [OracleComp.withTranscript, PMF.pure_map, PMF.pure_bind] at hmem
+    rw [ProbOracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hmem
+    rcases hmem with ⟨⟨_, _, fresh⟩, hfresh, heq⟩
+    simp only [Prod.mk.injEq] at heq
+    rcases heq with ⟨-, -, rfl⟩
+    intro e he
+    rcases List.mem_append.mp he with he | he
+    · exact ih (ans q) hfresh e he
+    · obtain rfl := List.mem_singleton.mp he
+      rfl
 
 end HistoryWrapper
 
@@ -662,6 +758,138 @@ private theorem two_pow_configBits_le (k : ℕ) (State : Type) [Fintype State] (
     _ = 2 ^ (stateBits State + (30 * k + 15) + 1) * 2 ^ ((48 * k + 16) * S) * (n + 1) := by
         rw [pow_succ]; ring
 
+private theorem configComm_arith_step {K0 Kw m M L : ℕ} (hK0 : 1 ≤ K0) (hM1 : 1 ≤ M) (hL1 : 1 ≤ L)
+    (hm : m + 1 ≤ K0 * M) (hKw : Nat.log2 (32 * K0 ^ 2) + 3 ≤ Kw) (hMlt : M < 2 ^ L) :
+    let p := bertrandPrime (16 * m * m + 4)
+    let cap := (2 * m + 3) * elemWidth p
+    let Cq := 2 * K0 ^ 2
+    let Cr := 3 * K0 * Kw
+    let Cm := 2 * Cq * (4 * Kw + 3 + 2 * Cr) + 1 + Kw
+    2 * m * (m + 1) ≤ Cq * M ^ 2 ∧ cap ≤ Cr * M * L ∧
+    2 * (2 * m * (m + 1) * (2 * (2 * (encNat p).length + 1 + cap) + 1)) + 1 +
+      (encNat p).length ≤ Cm * M ^ 3 * L := by
+  intro p cap Cq Cr Cm
+  have hpspec := bertrandPrime_spec (B := 16 * m * m + 4) (by omega)
+  have hKpos : 0 < 32 * K0 ^ 2 := Nat.mul_pos (by decide) (Nat.pow_pos hK0)
+  have hple : p ≤ 32 * K0 ^ 2 * M ^ 2 :=
+    ((show p ≤ 32 * (m + 1) ^ 2 by nlinarith [hpspec.2.2]).trans
+      (Nat.mul_le_mul_left 32 ((Nat.pow_le_pow_left hm 2).trans_eq (Nat.mul_pow ..)))).trans_eq
+      (Nat.mul_assoc 32 _ _).symm
+  have hplt : p < 2 ^ (Nat.log2 (32 * K0 ^ 2) + 1 + 2 * L) := by
+    rw [pow_add, Nat.mul_comm 2 L, pow_mul]
+    exact hple.trans_lt (Nat.mul_lt_mul_of_lt_of_le'
+      ((Nat.log2_lt hKpos.ne').mp (Nat.lt_succ_self _)) (Nat.pow_le_pow_left hMlt.le 2)
+      (Nat.pow_pos hM1))
+  have hew : elemWidth p ≤ Kw * L := by
+    have hlog := Nat.log_lt_of_lt_pow hpspec.1.ne_zero hplt
+    dsimp only [elemWidth]
+    nlinarith
+  have hB : (encNat p).length ≤ Kw * L :=
+    (show (encNat p).length ≤ elemWidth p by
+      simpa only [encNat_apply, Nat.size_eq_bits_len] using
+        (Nat.size_le.mpr (Nat.lt_pow_succ_log_self (by decide) p) : p.size ≤ elemWidth p)).trans hew
+  have hq : 2 * m * (m + 1) ≤ Cq * M ^ 2 := by
+    dsimp only [Cq]
+    nlinarith
+  have hcap : cap ≤ Cr * M * L :=
+    (Nat.mul_le_mul (by omega : 2 * m + 3 ≤ 3 * (K0 * M)) hew).trans_eq (by
+      dsimp only [Cr]
+      ring)
+  have hinner : 2 * (2 * (encNat p).length + 1 + cap) + 1 ≤ (4 * Kw + 3 + 2 * Cr) * (M * L) := by
+    have hML : 1 ≤ M * L := Nat.mul_pos hM1 hL1
+    have hBm : (encNat p).length ≤ Kw * (M * L) := hB.trans
+      (Nat.mul_assoc Kw M L ▸ Nat.mul_le_mul_right L (Nat.le_mul_of_pos_right Kw hM1))
+    have hcm : cap ≤ Cr * (M * L) := by simpa only [Nat.mul_assoc] using hcap
+    nlinarith
+  have hprod : 2 * m * (m + 1) * (2 * (2 * (encNat p).length + 1 + cap) + 1) ≤
+      Cq * (4 * Kw + 3 + 2 * Cr) * (M ^ 3 * L) :=
+    (Nat.mul_le_mul hq hinner).trans_eq (by ring)
+  have hM3 : 1 ≤ M ^ 3 := Nat.one_le_pow 3 M hM1
+  have hM3L : 1 ≤ M ^ 3 * L := Nat.mul_pos hM3 hL1
+  have hBm3 : (encNat p).length ≤ Kw * (M ^ 3 * L) := hB.trans
+    (Nat.mul_assoc Kw (M ^ 3) L ▸ Nat.mul_le_mul_right L (Nat.le_mul_of_pos_right Kw hM3))
+  refine ⟨hq, hcap, ?_⟩
+  dsimp only [Cm]
+  nlinarith
+
+private theorem configVerifier_repeat_comm_bounds {k : ℕ} {State : Type} [Fintype State]
+    (tm : MultiTapeTM k Bool State) (c : ℕ) :
+    ∃ C_comm : ℕ, ∀ (w : List Bool) (sn r : ℕ),
+      let ι : ConfigIndex := (w, c * (sn + 1))
+      let V := sequentialRepeat r (configVerifier tm ι)
+      let M := sn + Nat.log2 (w.length + 2) + 1
+      let L := Nat.log2 (sn + Nat.log2 (w.length + 2) + 2) + 1
+      V.IsQueryBounded (C_comm * r * M ^ 2) ∧
+      (V.QueriesSatisfy fun req => req.2.length ≤ C_comm * M ^ 3 * L) ∧
+      configReplyLimit tm ι ≤ C_comm * M * L ∧
+      ∀ res u tr,
+        (res, u, tr) ∈ (ProbOracleComp.runWith
+          (OracleComp.withTranscript
+            (Complexity.Prover.stateless fun q => configAnswer tm ι q.2).respond)
+          V ((), [])).support →
+        tr.length ≤ C_comm * r * M ^ 2 ∧
+        (∀ msg rep, ⟨((), msg), rep⟩ ∈ tr →
+          msg.length ≤ C_comm * M ^ 3 * L ∧ rep.length ≤ configReplyLimit tm ι) ∧
+        (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length).sum ≤ C_comm * r * M ^ 5 * L := by
+  obtain ⟨K0, Kw, Cq, Cr, Cm, hK0eq, hKweq, hCqeq, hCreq, hCmeq⟩ : ∃ K0 Kw Cq Cr Cm,
+      K0 = (48 * k + 16) * c + stateBits State + (30 * k + 15) + 2 ∧
+      Kw = Nat.log2 (32 * K0 ^ 2) + 3 ∧ Cq = 2 * K0 ^ 2 ∧ Cr = 3 * K0 * Kw ∧
+      Cm = 2 * Cq * (4 * Kw + 3 + 2 * Cr) + 1 + Kw :=
+    ⟨_, _, _, _, _, rfl, rfl, rfl, rfl, rfl⟩
+  have hK0 : 1 ≤ K0 := by omega
+  have hCq1 : 1 ≤ Cq := by nlinarith
+  have hCq : Cq ≤ Cq * (Cm + Cr) := Nat.le_mul_of_pos_right Cq (by omega)
+  have hCr : Cr ≤ Cq * (Cm + Cr) := (Nat.le_add_left Cr Cm).trans (Nat.le_mul_of_pos_left _ hCq1)
+  have hCm : Cm ≤ Cq * (Cm + Cr) := (Nat.le_add_right Cm Cr).trans (Nat.le_mul_of_pos_left _ hCq1)
+  refine ⟨Cq * (Cm + Cr), fun w sn r => ?_⟩
+  intro ι V M L
+  have hm : configBits k State w.length (c * (sn + 1)) + 1 ≤ K0 * M := by
+    have hcb := configBits_le k State w.length (c * (sn + 1))
+    rw [← Nat.mul_assoc] at hcb
+    dsimp only [M]
+    generalize (48 * k + 16) * c = A at hcb hK0eq
+    nlinarith
+  have hA := configComm_arith_step hK0 (Nat.succ_pos _) (Nat.succ_pos _) hm hKweq.ge
+    ((Nat.lt_succ_self M).trans ((Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)))
+  dsimp only at hA
+  rw [← hCqeq, ← hCreq, ← hCmeq] at hA
+  obtain ⟨hqA, hcapA, hmsgA⟩ := hA
+  obtain ⟨hwq, hwm⟩ := MatrixPower.queryBounds_wordVerifier (configFamily tm) (configInstance tm ι)
+  have hVq : (sequentialRepeat r (configVerifier tm ι)).IsQueryBounded (Cq * r * M ^ 2) :=
+    sequentialRepeat_eq_iterate r _ ▸ (OracleComp.IsCostBounded.iterate (c := Cq * M ^ 2)
+      (fun | false => .pure false _
+           | true => (withHistory_isQueryBounded hwq).mono (by
+               simpa only [configInstance_index, configFamily_dim, configFamily_steps] using hqA))
+      r true).mono (le_of_eq (by ring))
+  have hVm : (sequentialRepeat r (configVerifier tm ι)).QueriesSatisfy
+      fun req => req.2.length ≤ Cm * M ^ 3 * L :=
+    sequentialRepeat_eq_iterate r _ ▸ (OracleComp.IsCostBounded.iterate (c := 0)
+      (fun | false => .pure false 0
+           | true => (withHistory_queriesSatisfy hwq hwm).mono fun _ h => h.trans (by
+               simpa only [configInstance_index, configFamily_dim, configFamily_steps,
+                 MatrixPower.modulus, configReplyLimit] using hmsgA))
+      r true).mono (Nat.mul_zero r).le
+  refine ⟨hVq.mono (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right r hCq)),
+    hVm.mono fun _ h => h.trans (Nat.mul_le_mul_right L (Nat.mul_le_mul_right (M ^ 3) hCm)),
+    hcapA.trans (Nat.mul_le_mul_right L (Nat.mul_le_mul_right M hCr)), fun res u tr htr => ?_⟩
+  have hlen := hVq.length_transcript_le _ htr
+  have hqmem := hVm.forall_mem_transcript _ htr
+  have hrep {msg rep} (he : ⟨((), msg), rep⟩ ∈ tr) : rep = configAnswer tm ι msg :=
+    mem_support_withTranscript_stateless (fun q => configAnswer tm ι q.2) _ htr _ he
+  refine ⟨hlen.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right r hCq)),
+    fun msg rep he => ⟨(hqmem _ he).trans
+        (Nat.mul_le_mul_right L (Nat.mul_le_mul_right (M ^ 3) hCm)),
+      (hrep he) ▸ length_configAnswer_le tm ι msg⟩,
+    ((List.sum_le_length_nsmul (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length)
+        (Cm * M ^ 3 * L + Cr * M * L) fun x hx => by
+          obtain ⟨⟨⟨_, msg⟩, rep⟩, he, rfl⟩ := List.mem_map.mp hx
+          exact Nat.add_le_add (hqmem _ he)
+            (((hrep he) ▸ length_configAnswer_le tm ι msg).trans hcapA)).trans
+      (by simpa only [List.length_map, smul_eq_mul] using Nat.mul_le_mul_right _ hlen)).trans
+      ((Nat.mul_le_mul_left _ (Nat.add_le_add_left
+        (Nat.mul_le_mul_right L (Nat.mul_le_mul_left Cr
+          (Nat.le_self_pow (by decide : 3 ≠ 0) M))) _)).trans_eq (by ring))⟩
+
 end ConfigProtocol
 
 /-! ### `ComputableInOWithOutput` composition and total prover time bounds -/
@@ -1044,25 +1272,16 @@ private theorem exists_computesOracleInTimeOn_configVerifier_comp {α : Type} {e
 
 end RuntimeComposition
 
-/-! ### `poly(n, s)`-verifier-time interactive proof step for `DSPACE(s)` (after GKR §4.1–§4.2) -/
+/-! ### `poly(n, s)`-verifier-time interactive proof step for `DSPACE(s)` -/
 
 /-- **Doubly-efficient interactive proof step for bounded deterministic space with sequential
-amplification and stateless honest prover (after GKR §4.1–§4.2, input-indexed form)**:
-an intermediate `poly(|enc a|, s a, r a)`-verifier-time step (not the full GKR Theorem 4.4
-`n · poly(s)` verifier-time or `O(s)`-workspace statement; see module docstring for resource scope).
-Every problem `A` decided by a deterministic multi-tape machine in work space `O(s a)` (where `s`
-is unary-computable in `poly(|enc a|, s a)` time and `r` in `poly(|enc a|, s a, r a)` time) has a
-perfectly complete interactive proof with:
-* verifier time `poly(|enc a|, s a, r a)` (`ComputesOracleInTimeOn`),
-* reply-length bound `limit` computable in `poly(|enc a|, s a)` time,
-* deterministic stateless honest prover (`Prover.stateless fun q => answer a q.2`) with per-message
-  runtime `C * 2 ^ (D * s a) * (|encProd enc encBits (a, msg)| + 1) ^ D`
-  (`ComputableInOWithOutput`) and
-  total prover work across all `≤ tV a` queries bounded by
-  `C_tot * 2 ^ (D_tot * (s a + log₂(|enc a| + 2))) * (r a + 1) ^ D_tot`,
-* exact completeness `1` on `a ∈ A`, and
-* soundness error at most `(1 / 3) ^ r a` on `a ∉ A` against every unbounded stateful
-  `Prover Unit`. -/
+amplification, round/communication bounds, and stateless honest prover (input-indexed form)**:
+intermediate `poly(|enc a|, s a, r a)`-verifier-time step (see module docstring for scope).
+Certifies `ComputesOracleInTimeOn` verifier time, `O(r · (s + log n) ^ 2)` rounds
+(`IsQueryBounded`), `O((s + log n) ^ 3 * log(s + log n))` verifier query length
+(`QueriesSatisfy`), `O((s + log n) log(s + log n))` reply bound `limit`, logged honest-prover
+two-way communication `O(r · (s + log n) ^ 5 * log(s + log n))`, `2 ^ O(s + log n)` stateless
+prover runtime, completeness `1`, and soundness `≤ (1 / 3) ^ r a`. -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s r : α → ℕ}
     (hA : ∃ dec : α → Bool,
@@ -1075,13 +1294,31 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
     ∃ (V : α → FunctionOracleComp Unit Bool)
         (answer : α → List Bool → List Bool)
         (limit : α → ℕ)
-        (tV : α → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
+        (tV : α → ℕ) (CV DV DL C_comm C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn enc encBool tV V ∧
       (∀ a, tV a ≤ CV * ((enc a).length + s a + r a + 1) ^ DV) ∧
+      (∀ a, (V a).IsQueryBounded (C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 2)) ∧
+      (∀ a, (V a).QueriesSatisfy fun req => req.2.length ≤
+        C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+          (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       ComputableInOWithOutput limit enc encUnary
         (fun a => ((enc a).length + s a + 1) ^ DL)
         (fun a => ((enc a).length + s a + 1) ^ DL) ∧
+      (∀ a, limit a ≤ C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) *
+        (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∀ a res u tr,
+        (res, u, tr) ∈ (ProbOracleComp.runWith
+          (OracleComp.withTranscript
+            (Complexity.Prover.stateless fun q => answer a q.2).respond)
+          (V a) ((), [])).support →
+        tr.length ≤ C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 2 ∧
+        (∀ msg rep, ⟨((), msg), rep⟩ ∈ tr →
+          msg.length ≤ C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+            (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1) ∧ rep.length ≤ limit a) ∧
+        (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length).sum ≤
+          C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 5 *
+            (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => C * 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
@@ -1102,14 +1339,18 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
   obtain ⟨tV, CV, DV, htV_comp, htV_le⟩ :=
     exists_computesOracleInTimeOn_configVerifier_comp tm hSO hRO
   obtain ⟨DL, hlimO⟩ := exists_computableInO_configReplyLimit tm hSO
+  obtain ⟨C_comm, hcomm⟩ := configVerifier_repeat_comm_bounds tm c
   obtain ⟨C, D, hansO⟩ := computableInO_configAnswer_comp tm hSO
   obtain ⟨C_tot, D_tot, htot⟩ := totalProverTime_bound (enc := enc) (s := s) (r := r) (C := C)
     (D := D) htV_le
   refine ⟨fun a => sequentialRepeat (r a) (configVerifier tm (enc a, c * (s a + 1))),
     fun a => configAnswer tm (enc a, c * (s a + 1)),
     fun a => configReplyLimit tm (enc a, c * (s a + 1)),
-    tV, CV, DV, DL, C, D, C_tot, D_tot,
-    htV_comp, htV_le, hlimO, fun a w => length_configAnswer_le tm _ w, hansO, htot,
+    tV, CV, DV, DL, C_comm, C, D, C_tot, D_tot,
+    htV_comp, htV_le, fun a => (hcomm (enc a) (s a) (r a)).1,
+    fun a => (hcomm (enc a) (s a) (r a)).2.1, hlimO,
+    fun a => (hcomm (enc a) (s a) (r a)).2.2.1, fun a w => length_configAnswer_le tm _ w,
+    fun a => (hcomm (enc a) (s a) (r a)).2.2.2, hansO, htot,
     fun a ha => acceptProb_configVerifier_repeat_eq_one tm (hdecS.1 a).1 ((hdecS.1 a).2.mp ha)
       (r a),
     fun a ha P => acceptProb_configVerifier_repeat_le tm (hdecS.1 a).1
@@ -1117,9 +1358,10 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace {α : Type} {enc :
 
 /-- **`IsOraclePPTOn` specialization for polynomial-time unary space and repetition bounds**:
 a `poly(|enc a|, s, r)`-verifier-time step matching the stateless-prover interface of
-`Cslib.Interactive.GKR.exists_statelessLineVerifier` while additionally certifying `2 ^ O(s a)`
-per-message honest prover runtime via `ComputableInOWithOutput` (see module docstring for
-resource scope). -/
+`Cslib.Interactive.GKR.exists_statelessLineVerifier` while additionally certifying
+`O(r a * (s a + log₂(|enc a| + 2) + 1) ^ 2)` round-count, `poly(s + log n)` message-length and
+two-way communication bounds, and `2 ^ O(s a)` per-message honest prover runtime via
+`ComputableInOWithOutput` (see module docstring for resource scope). -/
 theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Type}
     {enc : α ↪ List Bool} {A : Set α} {s r : α → ℕ}
     (hA : ∃ dec : α → Bool,
@@ -1132,6 +1374,26 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
       IsOraclePPTOn enc encBool V ∧
       ComputableInPolyTime limit enc encUnary ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∃ C_comm : ℕ,
+        (∀ a, (V a).IsQueryBounded
+          (C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 2)) ∧
+        (∀ a, (V a).QueriesSatisfy fun req => req.2.length ≤
+          C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+            (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
+        (∀ a, limit a ≤ C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) *
+          (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
+        ∀ a res u tr,
+          (res, u, tr) ∈ (ProbOracleComp.runWith
+            (OracleComp.withTranscript
+              (Complexity.Prover.stateless fun q => answer a q.2).respond)
+            (V a) ((), [])).support →
+          tr.length ≤ C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 2 ∧
+          (∀ msg rep, ⟨((), msg), rep⟩ ∈ tr →
+            msg.length ≤ C_comm * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+              (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1) ∧ rep.length ≤ limit a) ∧
+          (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length).sum ≤
+            C_comm * r a * (s a + Nat.log2 ((enc a).length + 2) + 1) ^ 5 *
+              (Nat.log2 (s a + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       (∃ D : ℕ, ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => 2 ^ (D * s p.1) * ((encProd enc encBits p).length + 1) ^ D)
@@ -1141,8 +1403,8 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
   obtain ⟨dS, hsB⟩ := computableInO_of_polyTime_bound hs (fun a => Nat.le_add_right _ _)
   obtain ⟨dR, hrB⟩ := computableInO_of_polyTime_bound hr
     (B := fun a => (enc a).length + s a + r a) (fun a => by omega)
-  obtain ⟨V, answer, limit, tV, CV, DV, DL, C, D, _, _, htV, htV_le, hlimO, hlim, hans, _,
-      hcomp, hsound⟩ :=
+  obtain ⟨V, answer, limit, tV, CV, DV, DL, C_comm, C, D, _, _, htV, htV_le, hqb, hqs, hlimO,
+      hlimB, hlim, htr, hans, _, hcomp, hsound⟩ :=
     exists_stateless_doublyEfficient_of_computableInSpace hA ⟨dS, hsB⟩ ⟨dR, hrB⟩
   have hs_len : PolyBounded (fun a => (enc a).length) s := by
     simpa only [encUnary_apply, List.length_replicate] using hs.polyBounded_length
@@ -1158,7 +1420,8 @@ theorem exists_stateless_doublyEfficient_of_computableInSpace_polyTime {α : Typ
     (fun _ => (mul_assoc C _ _).le.trans (Nat.mul_le_mul_left C (Nat.le_succ _)))
   exact ⟨V, answer, limit,
     isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn.mpr ⟨tV, hPB_tV, htV⟩,
-    hlimO.computableInPolyTime hPB_lim hPB_lim, hlim, ⟨D, hans'⟩, hcomp, hsound⟩
+    hlimO.computableInPolyTime hPB_lim hPB_lim, hlim, ⟨C_comm, hqb, hqs, hlimB, htr⟩,
+    ⟨D, hans'⟩, hcomp, hsound⟩
 
 /- Domain-general `DSPACE`/`BigO` helpers kept here to avoid hub rebuild churn; candidate for
 future extraction to `Computability.Complexity.Classes.Space`. -/
@@ -1211,17 +1474,13 @@ theorem computableInO_comp_length {α : Type} {enc : α ↪ List Bool}
     omega
   exact ⟨D, ((hsO.comp hlenO).mono 2 hstep hstep).computableInO⟩
 
-/-- **`poly(|enc a|, s)`-verifier-time `DSPACE(s)` interactive proof step (after GKR §4.1–§4.2)**:
-an intermediate step rather than full GKR Theorem 4.4 (see module docstring for resource scope).
-Every decision problem `A ∈ DSPACE enc s` whose space bound `s : ℕ → ℕ` is unary-computable in
-`poly(n, s n)` time has a perfectly complete interactive proof with:
-* verifier time `poly(|enc a|, s |enc a|)` (`ComputesOracleInTimeOn`),
-* deterministic stateless honest prover with per-message runtime
-  `C * 2 ^ (D * s |enc a|) * (|encProd enc encBits (a, msg)| + 1) ^ D` (`ComputableInOWithOutput`)
-  and total prover work across all `≤ tV a` queries bounded by
-  `C_tot * 2 ^ (D_tot * (s |enc a| + log₂(|enc a| + 2)))`,
-* exact completeness `1` on `a ∈ A`, and
-* soundness error at most `1 / 3` on `a ∉ A` against every unbounded stateful `Prover Unit`. -/
+/-- **`poly(|enc a|, s)`-verifier-time `DSPACE(s)` interactive proof step**: intermediate step
+(see module docstring for resource scope). Every `A ∈ DSPACE enc s` with `s` unary-computable in
+`poly(n, s n)` time has a perfectly complete interactive proof with `poly(|enc a|, s |enc a|)`
+verifier time, `O((s + log n) ^ 2)` rounds (`IsQueryBounded`), `O((s + log n) ^ 3 * log(s + log n))`
+verifier query length (`QueriesSatisfy`), `O((s + log n) log(s + log n))` reply bound `limit`,
+`O((s + log n) ^ 5 * log(s + log n))` logged honest-prover two-way communication, `2 ^ O(s + log n)`
+stateless honest prover runtime, completeness `1`, and soundness `≤ 1 / 3`. -/
 theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} (hA : A ∈ DSPACE enc s)
     (hs : ∃ d, ComputableInO s encUnary encUnary
@@ -1229,13 +1488,33 @@ theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool
     ∃ (V : α → FunctionOracleComp Unit Bool)
         (answer : α → List Bool → List Bool)
         (limit : α → ℕ)
-        (tV : α → ℕ) (CV DV DL C D C_tot D_tot : ℕ),
+        (tV : α → ℕ) (CV DV DL C_comm C D C_tot D_tot : ℕ),
       ComputesOracleInTimeOn enc encBool tV V ∧
       (∀ a, tV a ≤ CV * ((enc a).length + s (enc a).length + 1) ^ DV) ∧
+      (∀ a, (V a).IsQueryBounded
+        (C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2)) ∧
+      (∀ a, (V a).QueriesSatisfy fun req => req.2.length ≤
+        C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+          (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       ComputableInOWithOutput limit enc encUnary
         (fun a => ((enc a).length + s (enc a).length + 1) ^ DL)
         (fun a => ((enc a).length + s (enc a).length + 1) ^ DL) ∧
+      (∀ a, limit a ≤ C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) *
+        (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∀ a res u tr,
+        (res, u, tr) ∈ (ProbOracleComp.runWith
+          (OracleComp.withTranscript
+            (Complexity.Prover.stateless fun q => answer a q.2).respond)
+          (V a) ((), [])).support →
+        tr.length ≤ C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2 ∧
+        (∀ msg rep, ⟨((), msg), rep⟩ ∈ tr →
+          msg.length ≤ C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+            (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1) ∧
+          rep.length ≤ limit a) ∧
+        (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length).sum ≤
+          C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 5 *
+            (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => C * 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)
@@ -1251,20 +1530,23 @@ theorem exists_doublyEfficient_of_mem_DSPACE {α : Type} {enc : α ↪ List Bool
       (fun a => ((enc a).length + s (enc a).length + 1 + 1) ^ d) :=
     computableInO_of_polyTime_bound (ComputableInPolyTime.const 1)
       (B := fun a => (enc a).length + s (enc a).length + 1) (fun a => by omega)
-  obtain ⟨V, answer, limit, tV, CV, DV, DL, C, D, C_tot, D_tot,
-      htV, htV_le, hlimO, hlim, hans, htot, hcomp, hsound⟩ :=
+  obtain ⟨V, answer, limit, tV, CV, DV, DL, C_comm, C, D, C_tot, D_tot,
+      htV, htV_le, hqb, hqs, hlimO, hlimB, hlim, htr, hans, htot, hcomp, hsound⟩ :=
     exists_stateless_doublyEfficient_of_computableInSpace
       (exists_computableInSpace_of_mem_DSPACE hA) (computableInO_comp_length hs0) hr
-  refine ⟨V, answer, limit, tV, CV * 2 ^ DV, DV, DL, C, D, C_tot * 2 ^ D_tot, D_tot,
+  refine ⟨V, answer, limit, tV, CV * 2 ^ DV, DV, DL, C_comm, C, D, C_tot * 2 ^ D_tot, D_tot,
     htV, fun a => (htV_le a).trans (mul_pow_comp_le (by omega) (by decide) le_rfl),
-    hlimO, hlim, hans, fun a msg hmsg => (htot a msg hmsg).trans_eq (by ring),
+    fun a => by simpa only [mul_one] using hqb a, hqs, hlimO, hlimB, hlim,
+    fun a res u tr hmem => by simpa only [mul_one] using htr a res u tr hmem,
+    hans, fun a msg hmsg => (htot a msg hmsg).trans_eq (by ring),
     hcomp, fun a ha P => by simpa using hsound a ha P⟩
 
-/-- **`IsOraclePPTOn` and amplified `DSPACE(s)` step (after GKR §4.1–§4.2)**:
-when `s` and the repetition count `r` are unary polynomial-time, the verifier is strict oracle
-polynomial time (`IsOraclePPTOn`), the honest prover is stateless with per-message runtime
+/-- **`IsOraclePPTOn` and amplified `DSPACE(s)` step**: when `s` and the repetition count `r` are
+unary polynomial-time, the verifier is strict oracle polynomial time (`IsOraclePPTOn`) with
+`O(r a * (s |enc a| + log₂(|enc a| + 2) + 1) ^ 2)` rounds and `poly(s + log n)` message-length and
+two-way communication bounds, the honest prover is stateless with per-message runtime
 `2 ^ O(s |enc a|) * poly(|enc a|, |msg|)`, completeness is `1`, and soundness is at most
-`(1 / 3) ^ r a` (not full GKR Theorem 4.4; see module docstring for resource scope). -/
+`(1 / 3) ^ r a` (see module docstring for resource scope). -/
 theorem exists_doublyEfficient_of_mem_DSPACE_polyTime {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {s : ℕ → ℕ} {r : α → ℕ} (hA : A ∈ DSPACE enc s)
     (hs : ComputableInPolyTime s encUnary encUnary)
@@ -1275,6 +1557,27 @@ theorem exists_doublyEfficient_of_mem_DSPACE_polyTime {α : Type} {enc : α ↪ 
       IsOraclePPTOn enc encBool V ∧
       ComputableInPolyTime limit enc encUnary ∧
       (∀ a msg, (answer a msg).length ≤ limit a) ∧
+      (∃ C_comm : ℕ,
+        (∀ a, (V a).IsQueryBounded
+          (C_comm * r a * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2)) ∧
+        (∀ a, (V a).QueriesSatisfy fun req => req.2.length ≤
+          C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+            (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
+        (∀ a, limit a ≤ C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) *
+          (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
+        ∀ a res u tr,
+          (res, u, tr) ∈ (ProbOracleComp.runWith
+            (OracleComp.withTranscript
+              (Complexity.Prover.stateless fun q => answer a q.2).respond)
+            (V a) ((), [])).support →
+          tr.length ≤ C_comm * r a * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 2 ∧
+          (∀ msg rep, ⟨((), msg), rep⟩ ∈ tr →
+            msg.length ≤ C_comm * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 3 *
+              (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1) ∧
+            rep.length ≤ limit a) ∧
+          (tr.map fun ⟨⟨_, msg⟩, rep⟩ => msg.length + rep.length).sum ≤
+            C_comm * r a * (s (enc a).length + Nat.log2 ((enc a).length + 2) + 1) ^ 5 *
+              (Nat.log2 (s (enc a).length + Nat.log2 ((enc a).length + 2) + 2) + 1)) ∧
       (∃ D : ℕ, ComputableInOWithOutput (fun p : α × List Bool => answer p.1 p.2)
         (encProd enc encBits) encBits
         (fun p => 2 ^ (D * s (enc p.1).length) * ((encProd enc encBits p).length + 1) ^ D)

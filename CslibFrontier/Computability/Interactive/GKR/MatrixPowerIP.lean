@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 
@@ -76,8 +77,12 @@ interactive prover of `MatrixPower.protocol`.
 * `Cslib.Interactive.GKR.MatrixPower.exists_acceptProb_wordVerifier_eq_one`,
   `Cslib.Interactive.GKR.MatrixPower.acceptProb_wordVerifier_of_honestHistory`: perfect
   completeness (unbounded and for any honest history-based prover).
-* `Cslib.Interactive.GKR.MatrixPower.support_run_wordVerifier_ofHistoryFun_bounds`: transcript and
-  message-length bounds against any bounded history-based prover.
+* `Cslib.Interactive.GKR.MatrixPower.queryBounds_wordVerifier`: prover-independent round-count
+  (`2 * F.steps a.index * (F.dim a.index + 1)`) and verifier query-length
+  (`(encNat (modulus F a.index)).length`) budgets against every stateful prover.
+* `Cslib.Interactive.GKR.MatrixPower.support_run_wordVerifier_ofHistoryFun_bounds`,
+  `Cslib.Interactive.GKR.MatrixPower.twoWayComm_wordVerifier_ofHistoryFun_le`: transcript,
+  per-message, and total two-way communication bounds against any bounded history-based prover.
 * `Cslib.Interactive.GKR.MatrixPower.isOraclePPTOn_wordVerifier`: the verifier clock.
 * `Cslib.Interactive.GKR.MatrixPower.isInteractiveProof_wordVerifier`,
   `Cslib.Interactive.GKR.MatrixPower.mem_IP`: interactive proof and `IP` membership.
@@ -85,7 +90,7 @@ interactive prover of `MatrixPower.protocol`.
 ## References
 
 * [S. Goldwasser, Y. T. Kalai, G. N. Rothblum, *Delegating computation: interactive proofs for
-  muggles*][GoldwasserKalaiRothblum2015], Section 4 (locator not re-verified against primary PDF)
+  muggles*][GoldwasserKalaiRothblum2015]
 -/
 
 public section
@@ -228,6 +233,40 @@ private theorem levelExec_bounds {p cw m : ℕ} (hp : 0 < p) (st next : PointSta
   simpa only [encNat_apply, Nat.size_eq_bits_len] using
     Nat.size_le_size (mem_lineMod_lt hp _ _ _ v hv).le
 
+/-- **Prover-independent round-count and verifier-query-length budgets** for `wordVerifier F a`:
+against every stateful `Complexity.Prover Unit`, the verifier makes at most
+`2 * F.steps a.index * (F.dim a.index + 1)` external queries, each of bit-length at most
+`(encNat (modulus F a.index)).length`. -/
+theorem queryBounds_wordVerifier (F : Family I) (a : Instance I) :
+    (wordVerifier F a).IsQueryBounded (2 * F.steps a.index * (F.dim a.index + 1)) ∧
+      (wordVerifier F a).QueriesSatisfy fun req =>
+        req.2.length ≤ (encNat (modulus F a.index)).length := by
+  set p := modulus F a.index
+  have hp : 0 < p := (modulus_spec F a.index).1.pos
+  have hlev (cw : ℕ) (st : PointState) :
+      (levelExec p cw (F.dim a.index) st).IsQueryBounded (2 * (F.dim a.index + 1)) ∧
+        (levelExec p cw (F.dim a.index) st).QueriesSatisfy fun req =>
+          req.2.length ≤ (encNat p).length := by
+    have hsc := fun sc => sumcheckStep_queryBounds (cw := cw) hp le_rfl sc
+    have hline (sc : WordState) :
+        (lineExec p cw (F.dim a.index) st sc).IsQueryBounded 2 ∧
+          (lineExec p cw (F.dim a.index) st sc).QueriesSatisfy fun req =>
+            req.2.length ≤ (encNat p).length :=
+      polyChallengeRound_queryBounds hp le_rfl (fun _ _ => .pure _ 0) fun _ _ _ => .pure _
+    refine ⟨((OracleComp.IsCostBounded.iterate (fun sc => (hsc sc).1) (F.dim a.index)
+        ⟨[], st.value, st.ok⟩).bind fun sc => (hline sc).1).mono (le_of_eq (by ring)),
+      ((OracleComp.IsCostBounded.iterate (fun sc => (hsc sc).2) (F.dim a.index)
+        ⟨[], st.value, st.ok⟩).mono (by simp)).bind fun sc => (hline sc).2⟩
+  unfold wordVerifier
+  dsimp only
+  split_ifs
+  · refine ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.iterate (fun st => (hlev _ st).1)
+          (F.steps a.index) (startState a)).mono (le_of_eq (by ring))),
+      (OracleComp.queriesSatisfy_map_iff _ _).mpr
+        ((OracleComp.IsCostBounded.iterate (fun st => (hlev _ st).2)
+          (F.steps a.index) (startState a)).mono (by simp))⟩
+  · exact ⟨.pure false _, OracleComp.QueriesSatisfy.pure false⟩
 
 /-! ### Exact simulation -/
 
@@ -1057,6 +1096,22 @@ theorem support_run_wordVerifier_ofHistoryFun_bounds (F : Family I) (a : Instanc
       PMF.mem_support_pure_iff] at hout
     subst hout
     exact ⟨Nat.zero_le _, by simp⟩
+
+/-- Total two-way transcript communication bound for `wordVerifier F a` against any history-based
+prover with replies of bit-length at most `B`. -/
+theorem twoWayComm_wordVerifier_ofHistoryFun_le (F : Family I) (a : Instance I)
+    (reply : History → List Bool → List Bool) {B : ℕ}
+    (hB : ∀ h msg, (reply h msg).length ≤ B)
+    {out : Bool × History}
+    (hout : out ∈ ((Prover.ofHistoryFun reply).run (wordVerifier F a) []).support) :
+    (out.2.map fun e => e.1.length + e.2.length).sum ≤
+      2 * F.steps a.index * (F.dim a.index + 1) * ((encNat (modulus F a.index)).length + B) := by
+  obtain ⟨hlen, he⟩ := support_run_wordVerifier_ofHistoryFun_bounds F a reply hB hout
+  refine (List.sum_le_length_nsmul (out.2.map fun e => e.1.length + e.2.length)
+      ((encNat (modulus F a.index)).length + B) fun x hx => ?_).trans ?_
+  · obtain ⟨e, hem, rfl⟩ := List.mem_map.mp hx
+    exact Nat.add_le_add (he e hem).1 (he e hem).2
+  · simpa only [List.length_map, smul_eq_mul] using Nat.mul_le_mul_right _ hlen
 
 private def LevelInv (F : Family I) (a : Instance I) (p : ℕ) [Fact p.Prime]
     (ℓ : ℕ) (st : PointState) (h : History) : Prop :=

@@ -19,6 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.Bind
@@ -40,7 +43,9 @@ over `ZMod p` with a binary modulus `p`, used by the GKR word verifier
   `coinBits p M` fair coins (`sampleModNat`), and `lineMod` computes points on a line modulo `p`.
 * **Native round programs.** `sumcheckStep` reads one degree-`2` round polynomial, sends a sampled
   challenge and advances a `Sumcheck.WordState`; `polyChallengeRound_ppt` and
-  `iterate_sumcheckStep_ppt` give strict oracle-polynomial-time bounds.
+  `iterate_sumcheckStep_ppt` give strict oracle-polynomial-time bounds, and
+  `polyChallengeRound_queryBounds` / `sumcheckStep_queryBounds` give prover-independent query-count
+  and verifier-message-length budgets.
 * **Exact simulation.** `runWith_sumcheckStage_eq` shows that iterated `sumcheckStep` simulates the
   library's bundled sumcheck rounds through `runWordState`, up to sampler closeness
   (`closeTo_sumcheckSamplers`, `mul_div_coinBits_le`).
@@ -296,6 +301,47 @@ lemma polyChallengeRound_ppt {α β : Type} {encIn : α ↪ List Bool} {encOut :
   have hmod : IsPPTOn (encProd encUnary encNat) encNat (fun q => sampleModNat q.1 q.2) :=
     isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
   realize_ppt
+
+/-- Shared prover-independent query-count and verifier-message-length budget for a GKR
+polynomial-challenge round: querying for a prover polynomial and announcing a sampled challenge
+modulo `p > 0` adds `2` queries of bit-length at most `cap` (given `(encNat p).length ≤ cap`). -/
+theorem polyChallengeRound_queryBounds {p cw lim n cap : ℕ} {α : Type}
+    (hp : 0 < p) (hm : (encNat p).length ≤ cap)
+    {cont : List Bool → ℕ → FunctionOracleComp Unit α}
+    (hcnt : ∀ raw r, (cont raw r).IsQueryBounded n)
+    (hmsg : ∀ raw, ∀ r < p,
+      (cont raw r).QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap) :
+    let step : FunctionOracleComp Unit α := do
+      let raw ← List.take lim <$> ProbOracleComp.query ((), [])
+      let r ← ProbOracleComp.sample (sampleModNat cw p)
+      let _ ← List.take 0 <$> ProbOracleComp.query ((), encNat r)
+      cont raw r
+    step.IsQueryBounded (2 + n) ∧
+      step.QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap := by
+  have hlt {r : ℕ} (hr : r ∈ OracleComp.support
+      (ProbOracleComp.sample (sampleModNat cw p) : FunctionOracleComp Unit ℕ)) : r < p :=
+    lt_of_mem_support_sampleModNat hp (by rwa [ProbOracleComp.support_sample] at hr)
+  refine ⟨by
+      rw [show 2 + n = n + 1 + 1 by omega]
+      exact ProbOracleComp.isCostBounded_query_map_bind (n := n + 1) fun raw =>
+        ProbOracleComp.isCostBounded_sample_bind fun r =>
+          ProbOracleComp.isCostBounded_query_map_bind (n := n) fun _ => hcnt raw r,
+    OracleComp.QueriesSatisfy.bind
+      ((OracleComp.queriesSatisfy_map_iff _ _).mpr (ProbOracleComp.QueriesSatisfy.query (by simp)))
+      fun raw => OracleComp.IsCostBounded.bind_on_support (m := 0)
+        (ProbOracleComp.QueriesSatisfy.sample _) fun r hr =>
+        OracleComp.QueriesSatisfy.bind ((OracleComp.queriesSatisfy_map_iff _ _).mpr
+          (ProbOracleComp.QueriesSatisfy.query
+            ((length_encNat_mono (hlt hr).le).trans hm)))
+          fun _ => hmsg raw r (hlt hr)⟩
+
+/-- One native sumcheck step makes at most `2` external queries, each of bit-length at most `cap`
+whenever `(encNat p).length ≤ cap`. -/
+theorem sumcheckStep_queryBounds {p cw cap : ℕ} (hp : 0 < p) (hm : (encNat p).length ≤ cap)
+    (sc : WordState) :
+    (sumcheckStep p cw sc).IsQueryBounded 2 ∧
+      (sumcheckStep p cw sc).QueriesSatisfy fun req : Unit × List Bool => req.2.length ≤ cap :=
+  polyChallengeRound_queryBounds hp hm (fun _ _ => .pure _ 0) fun _ _ _ => .pure _
 
 private lemma sumcheckStep_ppt :
     IsOraclePPTOn (encProd (encProd encNat encUnary) encWordState) encWordState
