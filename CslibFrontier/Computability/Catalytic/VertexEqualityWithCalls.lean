@@ -120,10 +120,6 @@ private theorem bounded_write {K : ℕ} {g : List ℕ} (hg : Bounded K g) {j v :
 private theorem two_le_two_pow_of_lt {a K : ℕ} (h : a < K) : 2 ≤ 2 ^ K :=
   Nat.le_self_pow (by omega) 2
 
-private theorem length_write_of_lt {g : List ℕ} {j : ℕ} (hj : j < g.length) (v : ℕ) :
-    (write g j v).length = g.length := by
-  rw [length_write]; omega
-
 /-! ### A pass over a packed register -/
 
 /-- The global registers of a stage: its packed register and its accumulator, the parameters of

@@ -82,6 +82,17 @@ theorem length_write (r : List ℕ) (i v : ℕ) :
   | zero => cases r <;> simp [write]
   | succ i ih => cases r <;> simp [write, ih]
 
+/-- A write below the length keeps the length. -/
+theorem length_write_of_lt {r : List ℕ} {i : ℕ} (h : i < r.length) (v : ℕ) :
+    (write r i v).length = r.length := by
+  rw [length_write]
+  omega
+
+/-- A write leaves the other registers unchanged. -/
+theorem getD_write_ne {r : List ℕ} {i j v : ℕ} (h : j ≠ i) :
+    (write r i v).getD j 0 = r.getD j 0 := by
+  rw [getD_write, ite_eq_right_iff.mpr fun e => absurd e h]
+
 /-- A property of all registers survives a write of a value with the property, if `0` has it. -/
 theorem forall_mem_write {p : ℕ → Prop} {r : List ℕ} {i v : ℕ} (hr : ∀ u ∈ r, p u)
     (h0 : p 0) (hv : p v) : ∀ u ∈ write r i v, p u := by

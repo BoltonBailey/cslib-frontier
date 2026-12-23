@@ -136,10 +136,6 @@ register `t` holds the global register while it is changed. -/
 
 end Stmt
 
-private theorem getD_write_of_ne {r : List ℕ} {i j : ℕ} (v : ℕ) (h : j ≠ i) :
-    (write r i v).getD j 0 = r.getD j 0 := by
-  rw [getD_write]; simp [h]
-
 namespace Triple
 
 variable {P : WithCalls} {w : List Bool} {W G n : ℕ} {pre : List ℕ × List ℕ → Prop} {s : Stmt}
@@ -198,7 +194,7 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
   · obtain ⟨g, r, h, -, he⟩ := h
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
     obtain ⟨-, -, h₁, h₃⟩ := hpre g r h
-    exact ⟨h₁, h₃, by rw [getD_write_of_ne _ haz, getD_write_self]⟩
+    exact ⟨h₁, h₃, by rw [getD_write_ne haz, getD_write_self]⟩
   · rintro ⟨g, r⟩ ⟨⟨hk', ha⟩, hz⟩
     obtain ⟨⟨g₁, r₁⟩, hr₁, hz₁, he, hfit₁, hI₁⟩ := hs k hk _ ⟨hk', hz, ha⟩
     have hr₂ : P.Runs w W G (.assign a e) (g₁, r₁) n (g₁, write r₁ a (acc (k + 1))) := by
@@ -206,8 +202,8 @@ private theorem accumulate {a z : ℕ} {init b e : Expr} {m : ℕ} {acc : ℕ �
         (by rw [he]; exact hfit₁)
       rwa [he] at this
     refine ⟨_, .seq hr₁ hr₂, ?_, hI₁, ?_⟩
-    · rw [getD_write_of_ne _ (Ne.symm haz)]; exact hz₁
-    · rw [getD_write_of_ne _ haz, getD_write_self]
+    · rw [getD_write_ne (Ne.symm haz)]; exact hz₁
+    · rw [getD_write_ne haz, getD_write_self]
 
 /-- **The rule of the saturated count.** If the test `s` keeps the loop register and the count,
 and leaves in register `t` a value that is positive exactly if `T k` holds, the count ends with

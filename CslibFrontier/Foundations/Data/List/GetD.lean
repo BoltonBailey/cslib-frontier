@@ -32,6 +32,8 @@ that receive `v` in binary cap it this way to bound it by the list.
 * `List.getD_append_singleton`: a lookup in `l ++ [a]`, by cases on the index.
 * `List.getD_ofFn_append`: a lookup in `List.ofFn u ++ List.ofFn x`, by cases on the index.
 * `List.getD_inj_of_nodup`: defaulted lookup on a `Nodup` list is injective on valid indices.
+* `Cslib.ForMathlib.List.ext_getD`: lists of the same length with the same defaulted lookups
+  are equal.
 -/
 
 public section
@@ -105,3 +107,13 @@ theorem getD_inj_of_nodup {α : Type*} {l : List α} (hl : l.Nodup) (d : α) {i 
   exact (hl.getElem_inj_iff (hi := hi) (hj := hj)).mp h
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Lists of the same length that agree at every defaulted lookup below the length are equal. -/
+theorem ext_getD {α : Type*} {l l' : List α} (d : α) (hl : l.length = l'.length)
+    (h : ∀ j < l.length, l.getD j d = l'.getD j d) : l = l' :=
+  _root_.List.ext_getElem hl fun j h₁ h₂ => by
+    simpa [_root_.List.getD_eq_getElem?_getD, h₁, h₂] using h j h₁
+
+end Cslib.ForMathlib.List
