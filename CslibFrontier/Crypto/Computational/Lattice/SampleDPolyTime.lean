@@ -1288,16 +1288,8 @@ theorem closeTo_eval_sampleDComp_intLattice (inp : SampleDInput) {n : ℕ}
         (Real.sqrt (inp.sSq : ℝ)) (Real.sqrt_pos.mpr (by exact_mod_cast hsSq)) cVec)
       (ENNReal.ofReal ((n : ℝ) * sampleDOneDimErr inp.tail inp.prec inp.maxTrials ε +
         (1 - ((1 - ε) / (1 + ε)) ^ n))) := by
-  have hli : LinearIndependent ℝ (intCol B) := by
-    rw [Fintype.linearIndependent_iff]
-    intro g hg
-    have hmul : matR B *ᵥ g = 0 := by
-      funext r
-      have hr := congrArg (fun x : EuclideanSpace ℝ (Fin n) => x r) hg
-      simpa [matR, Matrix.mulVec, dotProduct, intCol, mul_comm] using hr
-    have h0 := congrArg ((matR B)⁻¹ *ᵥ ·) hmul
-    rw [Matrix.mulVec_mulVec, matR_inv_mul hB, Matrix.one_mulVec, Matrix.mulVec_zero] at h0
-    exact congrFun h0
+  have hli : LinearIndependent ℝ (intCol B) :=
+    (linearIndependent_intCol_iff_det_ne_zero B).mpr hB
   have : DiscreteTopology (Submodule.span ℤ (Set.range
       fun j : Fin n => WithLp.toLp 2 fun r : Fin n => (B r j : ℝ))) :=
     inferInstanceAs (DiscreteTopology (intLattice B))

@@ -38,8 +38,9 @@ Micciancio–Regev `IncGDD` to `ℓ₂`-SIS reduction ([MicciancioRegev2007], §
 
 ## Main results
 
-* `Cslib.Crypto.SIS.MR07.isZLattice_intLattice`, `finrank_intLattice`, `isZLattice_gridLattice`:
-  full-rank `ℤ`-lattice instances and ambient rank equality.
+* `Cslib.Crypto.SIS.MR07.linearIndependent_intCol_iff_det_ne_zero`, `isZLattice_intLattice`,
+  `finrank_intLattice`, `isZLattice_gridLattice`: column linear-independence characterization,
+  full-rank `ℤ`-lattice instances, and ambient rank equality.
 * `Cslib.Crypto.SIS.MR07.mem_intLattice_iff`, `mem_dual_intLattice_iff`, `mem_gridLattice_iff`:
   primal, dual, and fine-grid basis membership characterizations.
 * `Cslib.Crypto.SIS.MR07.gaussianMass_dual_gridLattice_le`: dual-mass monotonicity from
@@ -172,12 +173,27 @@ private noncomputable def intColBasis (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.d
         change (matR B)⁻¹ *ᵥ (matR B *ᵥ v) = v
         rw [Matrix.mulVec_mulVec, matR_inv_mul hB, Matrix.one_mulVec] }
 
+private theorem coe_intColBasis (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
+    ⇑(intColBasis B hB) = intCol B := by
+  ext j i
+  simp [intColBasis, intCol, matR]
+
 private theorem intLattice_eq_span_basis (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) :
     intLattice B = Submodule.span ℤ (Set.range (intColBasis B hB)) := by
-  have hcoe : ⇑(intColBasis B hB) = intCol B := by
-    ext j i
-    simp [intColBasis, intCol, matR]
-  rw [intLattice, hcoe]
+  rw [intLattice, coe_intColBasis]
+
+/-- Real linear independence of the columns `intCol M` is equivalent to `M.det ≠ 0`. -/
+theorem linearIndependent_intCol_iff_det_ne_zero (M : Matrix (Fin n) (Fin n) ℤ) :
+    LinearIndependent ℝ (intCol M) ↔ M.det ≠ 0 := by
+  refine ⟨fun hli hdet0 => ?_, fun hdet =>
+    coe_intColBasis M hdet ▸ (intColBasis M hdet).linearIndependent⟩
+  have hcast : (matR M).det = (M.det : ℝ) := by
+    simpa [matR] using ((Int.castRingHom ℝ).map_det M).symm
+  obtain ⟨c, hc_ne, hmul⟩ :=
+    Matrix.exists_mulVec_eq_zero_iff.mpr (by rw [hcast, hdet0, Int.cast_zero])
+  refine hc_ne (funext (Fintype.linearIndependent_iff.mp hli c ?_))
+  ext i
+  simpa [matR, Matrix.mulVec, dotProduct, intCol, mul_comm] using congrFun hmul i
 
 private theorem intLattice_le_span_basisFun (B : Matrix (Fin n) (Fin n) ℤ) :
     (intLattice B : Set (EuclideanSpace ℝ (Fin n))) ⊆

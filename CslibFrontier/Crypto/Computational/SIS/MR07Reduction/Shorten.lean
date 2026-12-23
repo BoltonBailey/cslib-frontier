@@ -649,38 +649,6 @@ theorem guardedUpdateIntTable_invariants (n : ℕ) (T : IntTable) (iStar : ℕ) 
     · exact ⟨hwf.1, hwf.2.1, hwf.2.2, fun j hj => intTableColSqNorm_le_max T (hwf.2.1.symm ▸ hj)⟩
     · exact ⟨hwf.1, hwf.2.1, hwf.2.2, fun j hj => intTableColSqNorm_le_max T (hwf.2.1.symm ▸ hj)⟩
 
-/-- Real linear independence of the columns `intCol M` is equivalent to `M.det ≠ 0`. -/
-theorem linearIndependent_intCol_iff_det_ne_zero {n : ℕ} (M : Matrix (Fin n) (Fin n) ℤ) :
-    LinearIndependent ℝ (intCol M) ↔ M.det ≠ 0 := by
-  let MR : Matrix (Fin n) (Fin n) ℝ := M.map Int.cast
-  have hdetR : MR.det = (M.det : ℝ) := by simpa [MR] using ((Int.castRingHom ℝ).map_det M).symm
-  have hsum_eq (c : Fin n → ℝ) : (∑ j : Fin n, c j • intCol M j = 0) ↔ MR *ᵥ c = 0 := by
-    have hcoord (i : Fin n) : (∑ j : Fin n, c j • intCol M j).ofLp i = (MR *ᵥ c) i := by
-      have hlin : (WithLp.linearEquiv 2 ℝ (Fin n → ℝ) (∑ j : Fin n, c j • intCol M j)) i =
-          ∑ j : Fin n, c j * (M i j : ℝ) := by
-        rw [map_sum, Finset.sum_apply]
-        exact Finset.sum_congr rfl fun j _ => by
-          rw [map_smul, Pi.smul_apply, smul_eq_mul]
-          rfl
-      simpa [MR, Matrix.mulVec, dotProduct, mul_comm] using hlin
-    refine ⟨fun h => funext fun i => ?_, fun h => PiLp.ext fun i => ?_⟩
-    · rw [← hcoord i, h]
-      rfl
-    · change (∑ j, c j • intCol M j).ofLp i = 0
-      rw [hcoord i, h]
-      rfl
-  rw [Fintype.linearIndependent_iff]
-  refine ⟨fun hli hdet0 => ?_, fun hdet c hc => ?_⟩
-  · obtain ⟨c, hc_ne, hmul⟩ :=
-      Matrix.exists_mulVec_eq_zero_iff.mpr (by rw [hdetR, hdet0, Int.cast_zero])
-    exact hc_ne (funext (hli c ((hsum_eq c).mpr hmul)))
-  · have hunit : IsUnit MR.det := isUnit_iff_ne_zero.mpr (hdetR.symm ▸ Int.cast_ne_zero.mpr hdet)
-    exact congrFun (by
-      calc c = (1 : Matrix (Fin n) (Fin n) ℝ) *ᵥ c := (Matrix.one_mulVec c).symm
-        _ = (MR⁻¹ * MR) *ᵥ c := by rw [Matrix.nonsing_inv_mul MR hunit]
-        _ = MR⁻¹ *ᵥ (MR *ᵥ c) := (Matrix.mulVec_mulVec _ _ _).symm
-        _ = 0 := by rw [(hsum_eq c).mp hc, Matrix.mulVec_zero])
-
 private theorem vecSqNormNat_cast_eq_norm_sq (n : ℕ) (u : List ℤ) :
     ((vecSqNormNat n u : ℕ) : ℝ) =
       ‖(WithLp.toLp 2 fun i : Fin n => (u.getD i.val 0 : ℝ) : EuclideanSpace ℝ (Fin n))‖ ^ 2 := by
