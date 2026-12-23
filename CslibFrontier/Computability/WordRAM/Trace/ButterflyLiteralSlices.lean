@@ -47,6 +47,11 @@ theorem mem_slice_iff {pad length base size i : ℕ} :
   simp only [cut, count]
   omega
 
+/-- A bucket never receives more words than it has physical rows. -/
+theorem count_le (pad length base size : ℕ) : count pad length base size ≤ size := by
+  simp only [count, cut]
+  omega
+
 /-- Source offsets and lengths always remain within the description. -/
 private theorem end_le (pad length base size : ℕ) :
     cut pad length base + count pad length base size ≤ length := by
