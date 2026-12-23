@@ -57,12 +57,16 @@ For the classes `𝓛_{m,𝔻}` of `Cslib.Language.IsMIndependent` (pp. 565–56
   `𝓛_{m,{D}}` has a proper inclusion beyond `m`; so beyond every `m` when `D` is not an
   `n`-dependence system for any natural `n` (`exists_lt_isMIndependent_not_isMIndependent`).
 
-The bound `n` is a natural number throughout; the chapter also allows `n = ℵ₀`. Where the
-chapter assumes `𝓛` to be `Sub_ℵ₀`-determined, that is, of finite character, parts (c) and (e)
-of Theorem 7.2 only use that `𝓛` is closed under subsets (`IsLowerSet`); part (d) uses finite
-character. The chapter calls `2^S_{≠∅}` the maximum in Lemma 7.1 for every `n`; for `n ≤ 1` the
-only `n`-dependence system is `∅`. In Theorem 7.2(b) the maximum exists only when `ψₙ(𝓛)` is
-nonempty; `ψₙ(∅)` is empty, since the empty set is independent for every dependence system.
+The bound `n` ranges over `ℕ∞`, as the chapter's `n` ranges over `ℕ ∪ {ℵ₀}`: the case
+`n = ℵ₀` is `n = ⊤`, whose `n`-dependence systems are the dependence systems
+(`isNDependenceSystem_top_iff`). So Lemmas 7.1 and 7.2 and Theorems 7.2 and 7.3 cover `n = ℵ₀`
+(pp. 562–563), with the deviations listed next; Lemma 7.2 gives `D_𝓛^(n) ⊆ D_𝓛^(ℵ₀)` for every
+finite `n`. The classes `𝓛_{m,𝔻}` keep natural bounds `m`. Where the chapter assumes `𝓛` to be
+`Sub_ℵ₀`-determined, that is, of finite character, parts (c) and (e) of Theorem 7.2 only use
+that `𝓛` is closed under subsets (`IsLowerSet`); part (d) uses finite character. The chapter
+calls `2^S_{≠∅}` the maximum in Lemma 7.1 for every `n`; for `n ≤ 1` the only `n`-dependence
+system is `∅`. In Theorem 7.2(b) the maximum exists only when `ψₙ(𝓛)` is nonempty; `ψₙ(∅)` is
+empty, since the empty set is independent for every dependence system.
 
 ## Main definitions
 
@@ -94,13 +98,13 @@ public section
 
 namespace Cslib.Language
 
-variable {S : Type*} {n m : ℕ} {D E 𝓛 : Set (Set S)}
+variable {S : Type*} {n m : ℕ∞} {D E 𝓛 : Set (Set S)}
 
 /-- An `n`-dependence system is an `m`-dependence system for every `m ≥ n`. -/
 theorem IsNDependenceSystem.mono (hnm : n ≤ m) (hD : IsNDependenceSystem n D) :
     IsNDependenceSystem m D := fun L =>
   ⟨fun h => let ⟨L', hL', hc, hne, h'⟩ := (hD L).mp h
-    ⟨L', hL', hc.trans_le (by exact_mod_cast hnm), hne, h'⟩,
+    ⟨L', hL', hc.trans_le hnm, hne, h'⟩,
    fun ⟨_, hL', _, _, h'⟩ => hD.isDependenceSystem.mem_of_subset h' hL'⟩
 
 /-- **[JurgensenKonstantinidis1997, Lemma 7.1, joins]** A union of `n`-dependence systems is an
@@ -120,12 +124,12 @@ theorem IsNDependenceSystem.sUnion {𝒟 : Set (Set (Set S))}
 p. 562]: the union of all `n`-dependence systems `D ⊆ E`. The chapter's meet `⋀ₙ 𝒟` of a family
 `𝒟` of `n`-dependence systems is `nDependenceCore n (⋂₀ 𝒟)`, and its maximal `n`-dependence
 system `D_𝓛^(n)` with all members of `𝓛` independent is `nDependenceCore n 𝓛ᶜ`. -/
-def nDependenceCore (n : ℕ) (E : Set (Set S)) : Set (Set S) :=
+def nDependenceCore (n : ℕ∞) (E : Set (Set S)) : Set (Set S) :=
   ⋃₀ {D | IsNDependenceSystem n D ∧ D ⊆ E}
 
 /-- **[JurgensenKonstantinidis1997, Lemma 7.1, meets]** `nDependenceCore n E` is the largest
 `n`-dependence system contained in `E`. -/
-theorem isGreatest_nDependenceCore (n : ℕ) (E : Set (Set S)) :
+theorem isGreatest_nDependenceCore (n : ℕ∞) (E : Set (Set S)) :
     IsGreatest {D | IsNDependenceSystem n D ∧ D ⊆ E} (nDependenceCore n E) :=
   ⟨⟨.sUnion fun _ h => h.1, Set.sUnion_subset fun _ h => h.2⟩,
     fun _ h => Set.subset_sUnion_of_mem h⟩
@@ -138,7 +142,7 @@ theorem isGreatest_setOf_nonempty (hn : 2 ≤ n) :
     Set.singleton_nonempty x, Set.singleton_nonempty x⟩,
     fun ⟨_, hL', _, ⟨x, hx⟩, _⟩ => ⟨x, hL' hx⟩⟩, fun D hD L hL => ?_⟩
   · rw [Set.encard_singleton]
-    exact_mod_cast (hn : 1 < n)
+    exact (by norm_num : (1 : ℕ∞) < 2).trans_le hn
   · exact Set.ne_empty_iff_nonempty.mp fun h => hD.isDependenceSystem.empty_notMem (h ▸ hL)
 
 /-- `nDependenceCore n E = E` exactly when `E` is an `n`-dependence system. In particular, if
@@ -330,7 +334,7 @@ inclusion. So if `D` is not an `n`-dependence system for any natural `n`, the se
 `𝓛_{2,{D}} ⊇ 𝓛_{3,{D}} ⊇ ⋯` has infinitely many proper inclusions. Since `𝓛_D = 𝓛_{D'}`
 iff `D = D'`, that hypothesis says that `𝓛_D ≠ 𝓛_{D'}` for every `n`-dependence system `D'`
 with `n < ℵ₀`. -/
-theorem exists_lt_isMIndependent_not_isMIndependent (hD : IsDependenceSystem D)
+theorem exists_lt_isMIndependent_not_isMIndependent {m : ℕ} (hD : IsDependenceSystem D)
     (hnot : ¬ IsNDependenceSystem m D) :
     ∃ m' > m, ∃ L, IsMIndependent m (fun _ : Unit => D) L ∧
       ¬ IsMIndependent m' (fun _ : Unit => D) L := by

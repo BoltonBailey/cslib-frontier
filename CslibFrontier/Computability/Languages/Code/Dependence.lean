@@ -21,7 +21,9 @@ Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §6, pp. 545–549] 
 codes as the independent sets of *dependence systems*. A family `D` of subsets of `S` is a
 dependence system if a set belongs to `D` exactly when some finite nonempty subset of it does
 (Definition 6.1); it is an `n`-dependence system if such a subset can be chosen with fewer than
-`n` elements (Definition 6.2). Sets in `D` are *dependent*, all other sets *independent*.
+`n` elements (Definition 6.2). Sets in `D` are *dependent*, all other sets *independent*. The
+bound `n` ranges over `ℕ∞`; the chapter's `n = ℵ₀` is `n = ⊤`, and the `⊤`-dependence systems
+are the dependence systems (`isNDependenceSystem_top_iff`, p. 546).
 
 This module develops the part of this theory used for codes:
 
@@ -79,17 +81,24 @@ def IsDependenceSystem (D : Set (Set S)) : Prop :=
   ∀ L, L ∈ D ↔ ∃ L' ⊆ L, L'.Finite ∧ L'.Nonempty ∧ L' ∈ D
 
 /-- Definition 6.2: `D` is an `n`-*dependence system* if a set is in `D` iff some nonempty subset
-of it with fewer than `n` elements is. -/
-def IsNDependenceSystem (n : ℕ) (D : Set (Set S)) : Prop :=
+of it with fewer than `n` elements is. The bound `n` ranges over `ℕ∞`, as the chapter's `n` ranges
+over `ℕ ∪ {ℵ₀}`; the `⊤`-dependence systems are the dependence systems
+(`isNDependenceSystem_top_iff`). -/
+def IsNDependenceSystem (n : ℕ∞) (D : Set (Set S)) : Prop :=
   ∀ L, L ∈ D ↔ ∃ L' ⊆ L, L'.encard < n ∧ L'.Nonempty ∧ L' ∈ D
 
-theorem IsNDependenceSystem.isDependenceSystem {n : ℕ} (hD : IsNDependenceSystem n D) :
+/-- [JurgensenKonstantinidis1997, §6, p. 546] The `ℵ₀`-dependence systems, with `ℵ₀` read as
+`⊤ : ℕ∞`, are the dependence systems of Definition 6.1. -/
+theorem isNDependenceSystem_top_iff : IsNDependenceSystem ⊤ D ↔ IsDependenceSystem D := by
+  simp only [IsNDependenceSystem, IsDependenceSystem, Set.encard_lt_top_iff]
+
+theorem IsNDependenceSystem.isDependenceSystem {n : ℕ∞} (hD : IsNDependenceSystem n D) :
     IsDependenceSystem D := by
   intro L
   rw [hD L]
   constructor
   · rintro ⟨L', hL', hn, hne, hD'⟩
-    exact ⟨L', hL', Set.finite_of_encard_le_coe hn.le, hne, hD'⟩
+    exact ⟨L', hL', Set.encard_lt_top_iff.mp (hn.trans_le le_top), hne, hD'⟩
   · rintro ⟨L', hL', -, -, hD'⟩
     obtain ⟨L'', hL'', hn, hne, hD''⟩ := (hD L').mp hD'
     exact ⟨L'', hL''.trans hL', hn, hne, hD''⟩
@@ -108,15 +117,15 @@ theorem IsDependenceSystem.empty_notMem (hD : IsDependenceSystem D) : ∅ ∉ D 
 
 /-- Remark 6.1: the union of an `n`-dependence system and an `n'`-dependence system is a
 `max n n'`-dependence system. -/
-theorem IsNDependenceSystem.union {n n' : ℕ} (hD : IsNDependenceSystem n D)
+theorem IsNDependenceSystem.union {n n' : ℕ∞} (hD : IsNDependenceSystem n D)
     (hD' : IsNDependenceSystem n' D') : IsNDependenceSystem (max n n') (D ∪ D') := by
   intro L
   simp only [Set.mem_union]
   rw [hD L, hD' L]
   constructor
   · rintro (⟨L', hL', hn, hne, h⟩ | ⟨L', hL', hn, hne, h⟩)
-    · exact ⟨L', hL', hn.trans_le (by exact_mod_cast le_max_left n n'), hne, Or.inl h⟩
-    · exact ⟨L', hL', hn.trans_le (by exact_mod_cast le_max_right n n'), hne, Or.inr h⟩
+    · exact ⟨L', hL', hn.trans_le (le_max_left n n'), hne, Or.inl h⟩
+    · exact ⟨L', hL', hn.trans_le (le_max_right n n'), hne, Or.inr h⟩
   · rintro ⟨L', hL', -, -, h | h⟩
     · obtain ⟨M, hM, hrest⟩ := (hD L').mp h
       exact Or.inl ⟨M, hM.trans hL', hrest⟩

@@ -49,10 +49,11 @@ register_result "dependence-system-lattice-gap-theorem" where
     pp. 516, 522, 546–549 and 561–567; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
     agent review, not human review."
-  scope := "n-dependence systems on an arbitrary type with natural bounds n only; the source \
-    also allows n = ℵ₀. A dependence system is its family of dependent sets, so the class 𝓛_D \
-    is the complement of D. nDependenceCore n E is the largest n-dependence system inside E; \
-    the source's meet ⋀ₙ 𝒟 is nDependenceCore n (⋂₀ 𝒟) and D_𝓛^(n) is nDependenceCore n 𝓛ᶜ. \
+  scope := "n-dependence systems on an arbitrary type, with bounds n ∈ ℕ∞; the source's \
+    n = ℵ₀ is n = ⊤, collected in the entry dependence-system-lattice-aleph-zero. A dependence \
+    system is its family of dependent sets, so the class 𝓛_D is the complement of D. \
+    nDependenceCore n E is the largest n-dependence system inside E; the source's meet ⋀ₙ 𝒟 \
+    is nDependenceCore n (⋂₀ 𝒟) and D_𝓛^(n) is nDependenceCore n 𝓛ᶜ. \
     Theorem 7.2(b) assumes that ψₙ(𝓛) is nonempty, as it is \
     empty when ∅ ∉ 𝓛. Theorem 7.2(c) and (e) assume only that 𝓛 is closed under subsets instead of \
     Sub_ℵ₀-determined; (d) uses finite character. Lemma 7.1's maximum, the nonempty sets, is \

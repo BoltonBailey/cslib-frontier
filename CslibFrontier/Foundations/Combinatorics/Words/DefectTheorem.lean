@@ -332,7 +332,7 @@ theorem isRightUnitary_sInter {𝒮 : Set (Set (List α))} (h𝒮 : ∀ M ∈ �
 
 /-- If a prefix-free set `B` contains no empty word and `L₁.flatten` is a prefix of `L₂.flatten`
 for `B`-lists `L₁, L₂`, then `L₁` is a prefix of `L₂`. -/
-private theorem prefix_of_flatten_prefix_of_isPrefixFree {B : Set (List α)}
+theorem prefix_of_flatten_prefix_of_isPrefixFree {B : Set (List α)}
     (hB : IsPrefixFree B) (hε : [] ∉ B) {L₁ L₂ : List (List α)}
     (hL₁ : ∀ y ∈ L₁, y ∈ B) (hL₂ : ∀ y ∈ L₂, y ∈ B)
     (hpre : L₁.flatten <+: L₂.flatten) : L₁ <+: L₂ := by

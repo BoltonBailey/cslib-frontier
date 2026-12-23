@@ -66,25 +66,24 @@ register_result "code-dependence-systems-maximal-extension" where
     read from rendered images): \
     https://github.com/cslib-community/cslib-frontier/pull/20832#issuecomment-7957781277; \
     agent review, not human review."
-  scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, finite \
-    n only) on an arbitrary type, with dependent sets as members of D. Covered: the union of an \
-    n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the span \
-    depSpan of Definition 6.3; Lemma 6.1(a) and (b); the closure-system part of Lemma 6.1(c), \
+  scope := "Dependence systems (Definition 6.1) and n-dependence systems (Definition 6.2, n ∈ ℕ∞ \
+    with ℵ₀ read as ⊤) on an arbitrary type, with dependent sets as members of D. Covered: the \
+    union of an n- and an n'-dependence system is a max n n'-dependence system (Remark 6.1); the \
+    span depSpan of Definition 6.3; Lemma 6.1(a) and (b); the closure-system part of Lemma 6.1(c), \
     i.e. intersections of closed sets are closed (algebraicity is in the entry \
-    code-dependence-transitivity); and the example after \
-    Lemma 6.1 on {0, 1, 2} whose span is not idempotent. Example 6.1: the non-codes form a \
-    dependence system on List α (the empty word is allowed in the ambient set). Theorem 10.4 \
-    is proved via Mathlib's Teichmüller–Tukey lemma, with the consequences that every code \
-    lies in a maximal code (IsMaximalCode) and every prefix code of nonempty words in a \
-    maximal prefix code (IsMaximalPrefixCode), prefix dependence being a 3-dependence system. \
-    The n-codes (IsNCode) are the independent sets of the (n + 1)-dependence system \
-    nCodeDependent n, and for n ≠ 0 over two distinct letters no n'-dependence system with \
-    n' < n + 1 has the n-codes as its independent sets (p. 549; ℕ is the positive integers in \
-    the chapter, and every language is a 0-code). Likewise no n-dependence system with \
-    natural n has the codes as its independent sets (p. 546). The two letters match the \
-    chapter-wide convention of a finite alphabet with |X| > 1 (p. 522); finiteness is \
-    dropped. Over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α \
-    rather than X⁺, so the empty word counts; on X⁺ the case n = 1 would fail, since every \
-    language there is a 1-code. Theorem 6.1 is in the entry code-dependence-transitivity. \
-    ℵ₀-dependence beyond Definition 6.1 is not formalized. Dependence systems of further \
-    code classes of §6 are in the entry code-class-dependence-systems."
+    code-dependence-transitivity); and the example after Lemma 6.1 on {0, 1, 2} whose span is not \
+    idempotent. Example 6.1: the non-codes form a dependence system on List α (the empty word is \
+    allowed in the ambient set). Theorem 10.4 is proved via Mathlib's Teichmüller–Tukey lemma, \
+    with the consequences that every code lies in a maximal code (IsMaximalCode) and every prefix \
+    code of nonempty words in a maximal prefix code (IsMaximalPrefixCode), prefix dependence being \
+    a 3-dependence system. The n-codes (IsNCode) are the independent sets of the (n + \
+    1)-dependence system nCodeDependent n, and for n ≠ 0 over two distinct letters no \
+    n'-dependence system with n' < n + 1 has the n-codes as its independent sets (p. 549; ℕ is the \
+    positive integers in the chapter, and every language is a 0-code). Likewise no n-dependence \
+    system with natural n has the codes as its independent sets (p. 546). The two letters match \
+    the chapter-wide convention of a finite alphabet with |X| > 1 (p. 522); finiteness is dropped. \
+    Over one letter all n-codes with n ≥ 2 are 2-codes. The ambient set is List α rather than X⁺, \
+    so the empty word counts; on X⁺ the case n = 1 would fail, since every language there is a \
+    1-code. Theorem 6.1 is in the entry code-dependence-transitivity. The bound n of Definition \
+    6.2 ranges over ℕ∞; n = ℵ₀ is n = ⊤ (entry dependence-system-lattice-aleph-zero). Dependence \
+    systems of further code classes of §6 are in the entry code-class-dependence-systems."
