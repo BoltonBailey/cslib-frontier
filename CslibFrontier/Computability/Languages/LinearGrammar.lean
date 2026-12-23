@@ -7,8 +7,10 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Languages.LanguageHom
 public import CslibFrontier.Foundations.Computability.SymbolPrimcodable
 public import Mathlib.Computability.Primrec.List
+import CslibFrontier.Computability.Languages.ContextFreeLanguage
 
 /-!
 # Linear context-free grammars and grammars presented by lists of rules
@@ -33,12 +35,17 @@ left-hand side and its right-hand side, with symbols encoded as `T ⊕ ℕ`
   most one nonterminal.
 * `Cslib.Language.ListGrammar`, `Cslib.Language.ListGrammar.toGrammar`: context-free grammars
   over the nonterminals `ℕ` presented by a list of rules, with a `Primcodable` instance.
+* `Cslib.Language.ListGrammar.mapHom`: the image of a grammar under a homomorphism.
 
 ## Main results
 
 * `Cslib.ForMathlib.ContextFreeGrammar.derives_terminal_nonterminal_terminal_iff`: a sentential
   form `u B v` with terminal words `u`, `v` derives a terminal word `w` iff `w = u x v` with `B`
   deriving `x`.
+* `Cslib.Language.ListGrammar.language_mapHom`, `Cslib.Language.ListGrammar.isLinear_mapHom`,
+  `Cslib.Language.ListGrammar.primrec_mapHom`: the image grammar `G.mapHom φ` generates the image
+  under `φ` of the language of `G`, is linear when `G` is, and is computed primitive recursively
+  from `G` when `φ` is primitive recursive on letters.
 -/
 
 public section
@@ -160,6 +167,8 @@ instance [Primcodable T] {N : Type*} [Primcodable N] : Primcodable (ContextFreeR
 /-- Grammars are encoded as pairs of the initial nonterminal and the list of rules. -/
 instance [Primcodable T] : Primcodable (ListGrammar T) := Primcodable.ofEquiv _ equivProd
 
+section Primrec
+
 variable [Primcodable T]
 
 /-- Building a rule from its sides is primitive recursive. -/
@@ -170,6 +179,60 @@ theorem _root_.Cslib.ForMathlib.ContextFreeRule.primrec₂_mk {N : Type*} [Primc
 /-- Building a grammar from its initial nonterminal and rules is primitive recursive. -/
 theorem primrec₂_mk : Primrec₂ (ListGrammar.mk : ℕ → List (ContextFreeRule T ℕ) → _) :=
   Primrec.of_equiv_symm
+
+end Primrec
+
+/-! ### Homomorphic images -/
+
+variable {U : Type*}
+
+/-- The image of `G` under the homomorphism `φ`: every terminal `a` in a rule right-hand side is
+replaced by the terminals of `φ [a]` (`substSym`). -/
+def mapHom (φ : _root_.Language.Hom T U) (G : ListGrammar T) : ListGrammar U :=
+  ⟨G.initial, G.rules.map fun r => ⟨r.input, r.output.flatMap (substSym φ)⟩⟩
+
+/-- The image grammar `G.mapHom φ` generates the image under `φ` of the language of `G`. -/
+theorem language_mapHom (φ : _root_.Language.Hom T U) (G : ListGrammar T) :
+    (G.mapHom φ).toGrammar.language = G.toGrammar.language.image φ := by
+  classical
+  rw [← language_mapHomGrammar]
+  simp only [mapHomGrammar, toGrammar, mapHom, List.toFinset_map]
+  congr!
+
+/-- The image of a linear grammar under a homomorphism is linear. -/
+theorem isLinear_mapHom (φ : _root_.Language.Hom T U) {G : ListGrammar T}
+    (hG : G.toGrammar.IsLinear) : (G.mapHom φ).toGrammar.IsLinear := by
+  classical
+  have hcount : ∀ u : List (Symbol T ℕ), nonterminalCount (u.flatMap (substSym φ)) =
+      nonterminalCount u := by
+    intro u
+    induction u with
+    | nil => rfl
+    | cons s u ih => cases s <;> simp [substSym, ih]
+  intro r hr
+  obtain ⟨r', hr', rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hr)
+  exact (hcount _).trans_le (hG r' (List.mem_toFinset.mpr hr'))
+
+variable [Primcodable T] [Primcodable U]
+
+/-- The image grammar under a homomorphism that is primitive recursive on letters is computed
+primitive recursively. -/
+theorem primrec_mapHom {φ : _root_.Language.Hom T U} (hφ : Primrec fun a => φ [a]) :
+    Primrec (mapHom φ) := by
+  have hs : Primrec (substSym (N := ℕ) φ) := by
+    refine (Primrec.sumCasesOn Primrec.of_equiv
+      (Primrec.list_map (hφ.comp Primrec.snd)
+        ((Cslib.ForMathlib.Symbol.primrec_terminal).comp Primrec.snd).to₂).to₂
+      (Primrec.list_cons.comp (Primrec.of_equiv_symm.comp (Primrec.sumInr.comp Primrec.snd))
+        (Primrec.const [])).to₂).of_eq fun s => ?_
+    cases s <;> rfl
+  have hG : Primrec (equivProd : ListGrammar T ≃ _) := Primrec.of_equiv
+  have hr : Primrec (Cslib.ForMathlib.ContextFreeRule.equivProd : ContextFreeRule T ℕ ≃ _) :=
+    Primrec.of_equiv
+  exact primrec₂_mk.comp (Primrec.fst.comp hG) (Primrec.list_map (Primrec.snd.comp hG)
+    (Cslib.ForMathlib.ContextFreeRule.primrec₂_mk.comp (Primrec.fst.comp (hr.comp Primrec.snd))
+      (Primrec.list_flatMap (Primrec.snd.comp (hr.comp Primrec.snd))
+        (hs.comp Primrec.snd).to₂)).to₂)
 
 end ListGrammar
 

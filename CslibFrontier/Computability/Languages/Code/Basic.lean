@@ -69,8 +69,9 @@ For the Sardinas–Patterson characterization and computable `Decidable` instanc
   injectivity of the free-monoid concatenation map.
 * `Cslib.Language.injective_freeMonoidLift_iff`, `Cslib.Language.injective_languageHom_iff`:
   characterization of injective word morphisms via codes.
-* `Cslib.Language.isUniquelyDecodable_image_languageHom`: code composition along injective
-  language homomorphisms.
+* `Cslib.Language.isUniquelyDecodable_image_languageHom`,
+  `Cslib.Language.isUniquelyDecodable_image_languageHom_iff`: code composition along injective
+  language homomorphisms, which also reflect unique decodability.
 * `Cslib.Language.isUniquelyDecodable_iff_forall_finset`: finite character (compactness) of
   unique decodability.
 * `Cslib.Language.submonoidOfLanguage_wordBase`,
@@ -289,6 +290,14 @@ theorem injective_freeMonoidLift_iff {f : β → List α} :
     change Language.Hom.lift f x.toList = Language.Hom.lift f y.toList
     rw [← hcomp x, ← hcomp y, heq]
 
+/-- A language homomorphism maps a concatenation of words to the concatenation of their
+images. -/
+private theorem flatten_map_languageHom (h : Language.Hom α β) (M : List (List α)) :
+    (M.map h).flatten = h M.flatten := by
+  induction M with
+  | nil => simp
+  | cons c cs ih => simp [ih]
+
 /-- Code composition: the image of a uniquely decodable code under an injective language
 homomorphism is uniquely decodable. -/
 theorem isUniquelyDecodable_image_languageHom {C : Set (List α)} (hC : IsUniquelyDecodable C)
@@ -304,15 +313,19 @@ theorem isUniquelyDecodable_image_languageHom {C : Set (List α)} (hC : IsUnique
       rcases hL w List.mem_cons_self with ⟨c, hc, rfl⟩
       obtain ⟨M, hMC, hmap⟩ := ih fun x hx => hL x (List.mem_cons_of_mem _ hx)
       exact ⟨c :: M, fun x hx => (List.mem_cons.mp hx).elim (· ▸ hc) (hMC x), by simp [hmap]⟩
-  have hmap_flatten : ∀ M : List (List α), (M.map h).flatten = h M.flatten := by
-    intro M
-    induction M with
-    | nil => simp
-    | cons c cs ih => simp [ih]
   obtain ⟨M₁, hM₁, rfl⟩ := hex h₁
   obtain ⟨M₂, hM₂, rfl⟩ := hex h₂
-  rw [hmap_flatten, hmap_flatten] at hflat
+  rw [flatten_map_languageHom, flatten_map_languageHom] at hflat
   rw [hC M₁ M₂ hM₁ hM₂ (hh hflat)]
+
+/-- An injective language homomorphism preserves and reflects unique decodability. -/
+theorem isUniquelyDecodable_image_languageHom_iff {C : Set (List α)} {h : Language.Hom α β}
+    (hh : Function.Injective h) : IsUniquelyDecodable (h '' C) ↔ IsUniquelyDecodable C := by
+  refine ⟨fun hC L₁ L₂ h₁ h₂ heq => List.map_injective_iff.mpr hh (hC _ _ ?_ ?_ ?_),
+    fun hC => isUniquelyDecodable_image_languageHom hC hh⟩
+  · exact fun w hw => by obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw; exact ⟨u, h₁ u hu, rfl⟩
+  · exact fun w hw => by obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw; exact ⟨u, h₂ u hu, rfl⟩
+  · rw [flatten_map_languageHom, flatten_map_languageHom, heq]
 
 /-- Finite character (compactness) of variable-length codes: a language `C` is uniquely decodable
 if and only if every finite subset of `C` is uniquely decodable. -/

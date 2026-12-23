@@ -62,6 +62,11 @@ def IsOverlapFree (K : Set (List α)) : Prop :=
 def IsSolid (K : Set (List α)) : Prop :=
   [] ∉ K ∧ IsInfixFree K ∧ IsOverlapFree K
 
+/-- Every subset of a solid code is a solid code. -/
+theorem IsSolid.anti {K' : Set (List α)} (hK : IsSolid K) (h : K' ⊆ K) : IsSolid K' :=
+  ⟨fun hn => hK.1 (h hn), fun x hx y hy => hK.2.1 x (h hx) y (h hy),
+    fun u₁ u₂ u₃ h₁ h₂ h₃ hx hy => hK.2.2 u₁ u₂ u₃ h₁ h₂ h₃ (h hx) (h hy)⟩
+
 /-- [JurgensenKonstantinidis1997, p. 555]: overlap-freeness does not imply being a code;
 `{0, 01, 001}` is overlap-free but not a code, as `(0)(01) = (001)`. -/
 theorem isOverlapFree_and_not_isUniquelyDecodable_example :

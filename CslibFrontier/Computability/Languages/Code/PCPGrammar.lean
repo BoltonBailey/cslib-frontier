@@ -43,7 +43,8 @@ prefix codes use `K_U ∪ K_V` instead of the prefix-code words on p. 581.
 **Alphabet.** As in the source, the grammars are over the alphabet `Y = X ∪ {markers}` of the
 PCP instance's alphabet `X` and fresh marker letters: here `α ⊕ Mark`, where `α` has two distinct
 letters (the chapter assumes `|X| > 1`, p. 522). Undecidability is shown for grammars over each
-such alphabet.
+such alphabet; `CslibFrontier.Computability.Languages.Code.PCPGrammarAlphabet` removes the marker
+letters and shows it over every alphabet with two distinct letters.
 
 **Statement form.** Grammars are input as `Cslib.Language.ListGrammar (α ⊕ Mark)` (nonterminals
 `ℕ`, a list of rules) through its `Primcodable` instance. Linearity is a hypothesis on general
