@@ -173,7 +173,7 @@ private theorem indexBlock_append_inj {is js : List ℕ} {b c : List α}
       exact ⟨rfl, rfl⟩
 
 /-- The only markers in a body are the `0`s and `¢`s of its index block. -/
-private theorem inr_notMem_body {m : Mark} (h₀ : m ≠ .zero) (h₁ : m ≠ .cent) (P : List (Domino α))
+theorem inr_notMem_body {m : Mark} (h₀ : m ≠ .zero) (h₁ : m ≠ .cent) (P : List (Domino α))
     (side : List (Domino α) → List α) (is : List (Fin P.length)) :
     (.inr m : α ⊕ Mark) ∉ body P side is := by
   simp [body, indexBlock, idx, List.mem_replicate, h₀, h₁]
@@ -187,7 +187,9 @@ private theorem exists_cons_body (P : List (Domino α)) (side : List (Domino α)
   · exact ⟨.cent, _, by simp, by simp [body, hj, indexBlock, idx]; rfl⟩
   · exact ⟨.zero, _, by simp, by simp [body, hj, indexBlock, idx, List.replicate_succ]; rfl⟩
 
-private theorem body_top_eq_body_bottom {P : List (Domino α)} {is js : List (Fin P.length)}
+/-- A top body equal to a bottom body (of a nonempty index sequence) yields a solution: the index
+blocks parse uniquely, so both bodies use the same indices. -/
+theorem solvable_of_body_top_eq_body_bottom {P : List (Domino α)} {is js : List (Fin P.length)}
     (h : body P tops is = body P bottoms js) (hne : is ≠ []) : Solvable P := by
   obtain ⟨hidx, hside⟩ := indexBlock_append_inj h
   have hij : is = js := List.reverse_injective
@@ -226,12 +228,12 @@ private theorem eq_of_append_eq_append {P : List (Domino α)} (hP : ¬Solvable P
   · simp only [topWord, List.append_assoc, List.singleton_append] at h
     rw [topWord, topWord, ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1]
   · simp only [topWord, bottomWord, List.append_assoc, List.cons_append] at h
-    exact absurd (body_top_eq_body_bottom
+    exact absurd (solvable_of_body_top_eq_body_bottom
       ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1 his) hP
   · exact (hash_append_ne_body (side := bottoms) (t := .inr .dollar :: .inr .hash :: s) his
       (by rw [← h]; simp [bottomWord])).elim
   · simp only [topWord, bottomWord, List.append_assoc, List.cons_append] at h
-    exact absurd (body_top_eq_body_bottom
+    exact absurd (solvable_of_body_top_eq_body_bottom
       ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1.symm hjs) hP
   · simp only [bottomWord, List.append_assoc, List.cons_append] at h
     rw [bottomWord, bottomWord, ((List.append_cons_inj_of_notMem_prefix (hd _ _) (hd _ _)).mp h).1]
@@ -471,7 +473,7 @@ private theorem isInfixFree_pcpSolidLanguage {P : List (Domino α)} (hP : ¬Solv
     exact (hm (Sum.inr_injective (List.cons.inj h).1)).elim
   all_goals first
     | rw [(hinj h).1]
-    | exact absurd (body_top_eq_body_bottom (hinj h.2).1 his) hP
+    | exact absurd (solvable_of_body_top_eq_body_bottom (hinj h.2).1 his) hP
     | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h) (by simp [hh])
     | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2) (by simp [hh])
     | exact absurd (congrArg (Sum.inr Mark.hash ∈ ·) h.2.2) (by simp [hh])

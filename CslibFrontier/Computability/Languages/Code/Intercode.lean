@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.CommaFree
 public import CslibFrontier.Computability.Languages.Code.DependenceHierarchy
 public import CslibFrontier.Computability.Languages.Code.Synchronization
 
+import CslibFrontier.Foundations.Data.List.AppendCons
 import Mathlib.Tactic.IntervalCases
 
 /-!
@@ -78,6 +79,7 @@ namespace Cslib.Language
 
 open Cslib.Combinatorics.Words (IsPrimitive isPrimitive_of_count_eq_one)
 open InformationTheory
+open Cslib.ForMathlib.List (flatten_replicate_succ_append)
 
 variable {α : Type*} {K L : Set (List α)} {n : ℕ}
 
@@ -236,15 +238,6 @@ theorem IsIntercode.isSuffixFree (hK : IsIntercode n K) : IsSuffixFree K := by
   congr 1
   rw [← List.flatten_cons, ← List.replicate_succ, List.replicate_succ', List.flatten_append,
     List.flatten_singleton]
-
-/-- `(ab)ⁿ⁺¹ = a (ba)ⁿ b`. -/
-private theorem flatten_replicate_succ_append (a b : List α) (n : ℕ) :
-    (List.replicate (n + 1) (a ++ b)).flatten = a ++ (List.replicate n (b ++ a)).flatten ++ b := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.replicate_succ, List.flatten_cons, ih, List.replicate_succ, List.flatten_cons]
-    simp
 
 /-- [JurgensenKonstantinidis1997, §6, p. 555]: every word of an intercode is primitive. -/
 theorem IsIntercode.isPrimitive (hK : IsIntercode n K) {w : List α} (hw : w ∈ K) :
