@@ -6,11 +6,11 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
 public import CslibFrontier.Computability.Circuit.Boolean.MonotoneTest
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
-import CslibFrontier.Computability.Circuit.Boolean.Inversion.LowerBound
 import CslibFrontier.Computability.Circuit.Erase
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import Mathlib.Tactic.Linarith
@@ -159,6 +159,17 @@ theorem frozen_exact (p : Prog n g) (x : BitString n) (w : Wire n g) :
   unfold constantLine Line.mapWires
   congr 1 with a
   exact a.elim0
+
+/-- Freezing every NOT to its value for transcript `t` preserves size and agrees with
+the circuit on every input with this transcript. -/
+public theorem exists_test_on_rank (c : Circuit signature n 1) (t : ℕ) :
+    ∃ f : BooleanFunction n, IsTest c.size f ∧
+      ∀ x, transcriptRank c.program x = t → f x = c.eval interpretation x 0 := by
+  let d : Circuit signature n 1 := ⟨frozen c.program t, c.outputs⟩
+  refine ⟨fun x => d.eval interpretation x 0, ⟨d, le_rfl, frozen_cost _ _, fun _ => rfl⟩, ?_⟩
+  intro x ht
+  change val (frozen c.program t) x (c.outputs 0) = val c.program x (c.outputs 0)
+  rw [← ht, frozen_exact]
 
 def cutAt (r t : ℕ) (b : Bool) : Bool := decide (t < r + b.toNat)
 
