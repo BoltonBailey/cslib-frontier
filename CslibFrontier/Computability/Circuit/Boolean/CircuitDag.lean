@@ -36,6 +36,7 @@ hypotheses on the nodes and their wire maps.
 ## Main results
 
 * `Dag.table_eq_map`, `Dag.getD_table`: the table tabulates precisely the recursive fold.
+* `Dag.table_eq_foldl`: the table is a left fold over the node list.
 * `Dag.code_of_getElem?`: the code of a node is its construction applied to its children's codes.
 * `Dag.size_eq_length`, `Dag.outputs_eq_length`: the arithmetic bookkeeping agrees with the code.
 -/
@@ -320,6 +321,17 @@ theorem getD_table (i : ℕ) : (D.table step junk).getD i junk = D.fold step jun
   · rw [fold, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
     simp [Nat.le_of_not_lt hi]
 
+/-- The table is a left fold over the node steps. Each step reads the values listed so far,
+and `junk` past their end. -/
+theorem table_eq_foldl :
+    D.table step junk = (D.nodes.map step).foldl
+      (fun acc run => acc ++ [run fun j => acc.getD j junk]) [] := by
+  rw [table, List.foldl_map]
+  symm
+  apply List.foldl_hom Array.toList (g₁ := tableStep step junk) (init := #[])
+  intro acc x
+  simp [tableStep, List.getD_eq_getElem?_getD]
+
 end Table
 
 variable [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
@@ -382,6 +394,23 @@ theorem ChildrenEarlier.code_eq {D : Dag W S F} (hD : D.ChildrenEarlier) {i : �
 theorem code_of_getElem?_eq_none (D : Dag W S F) {i : ℕ} (h : D.nodes[i]? = none) :
     D.code i = ([], []) :=
   D.fold_of_getElem?_eq_none _ _ h
+
+/-- The code of a node depends only on the nodes up to it, so appending nodes does not change
+it. -/
+theorem code_eq_of_isPrefix {D D' : Dag W S F} (h : D.nodes <+: D'.nodes) {i : ℕ}
+    (hi : i < D.nodes.length) : D'.code i = D.code i := by
+  induction i using Nat.strong_induction_on with
+  | _ i ih =>
+    have hx : D'.nodes[i]? = D.nodes[i]? :=
+      (List.prefix_iff_getElem?.1 h i hi).trans (List.getElem?_eq_getElem hi).symm
+    rw [code, code, fold, fold, hx]
+    split
+    · rfl
+    · congr 1
+      funext j
+      split_ifs with hj
+      · exact ih j hj (hj.trans hi)
+      · rfl
 
 /-! #### Arithmetic bookkeeping -/
 
