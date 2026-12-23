@@ -16,16 +16,10 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Fin
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
+import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Order.CompleteLattice.Defs
-import CslibFrontier.Foundations.Data.Finset.Update
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Combinatorial agency, contracts, and the Price of Unaccountability
@@ -39,13 +33,17 @@ and 23.6, pp. 610–611):
   p. 611): `marginalContrib` (discrete marginal contribution `Δ_i(a_{-i})`), `IsStrictlyMonotone`
   (characterized pointwise via `isStrictlyMonotone_iff_marginalContrib_pos`), `contractCostGame`
   (embedding the agents' effort game into `Cslib.GameTheory.CostGame`), best-response thresholds
-  (`bestResponse_true_iff`, `bestResponse_false_iff`, `isPureNash_iff_marginalContrib`), minimal
-  expected-payment Nash-inducing contracts (`optContract`, `optPayment`, `isPureNash_optContract`,
-  `optContract_le_of_isPureNash`), and coalition stability (`isStrongNash_optContract` and
-  `isStrongEquilibrium_optContract` reusing `Cslib.GameTheory.CostGame.IsStrongNash` and
-  `CostGame.IsStrongEquilibrium`).
+  (`bestResponse_true_iff`, `bestResponse_false_iff`, `isPureNash_iff_marginalContrib`),
+  limited-liability Nash implementability (`IsNashImplementable`,
+  `isNashImplementable_iff_exists_isPureNash`, `not_isPureNash_of_marginalContrib_eq_zero`),
+  partial minimal expected-payment Nash-inducing contracts (`optContract`, `optPayment`,
+  `isPureNash_optContract`, `optContract_le_of_isPureNash`, returning `none` instead of `x / 0 = 0`
+  or negative/non-minimal payments whenever an active nonzero-cost agent has nonpositive marginal
+  contribution), and coalition stability (`isStrongEquilibrium_optContract`,
+  `isStrongNash_optContract`).
 * **First-best welfare, hidden-action utility, Monotonicity Lemma, and POU**
-  (Definition 23.6, pp. 605–606; Lemma 23.7, p. 606): `firstBestWelfare`, `agencyPrincipalUtility`,
+  (Definition 23.6, pp. 605–606; Lemma 23.7, p. 606): `firstBestWelfare`, `implementableProfiles`,
+  `agencyPrincipalUtility` (maximizing over Nash-implementable profiles),
   `monotonicity_firstBest`, `monotonicity_agency`, and `priceOfUnaccountability`
   (`POU(t, c) = ⨆ v > 0, SW_ns(v) / U_ag(v)` valued in `ℝ≥0∞`).
 * **Anonymous technologies and transition characterization**:
@@ -256,120 +254,252 @@ theorem isPureNash_iff_marginalContrib (t : (ι → Bool) → ℝ) (c p : ι →
       | false =>
         rw [Function.update_eq_self_iff.mpr hai.symm]
 
-/-- Minimal limited-liability success-payment contract inducing profile `a`: pays
-`c_i / Δ_i(a_{-i})` to agents with `a_i = true` and `0` otherwise. -/
-noncomputable def optContract (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
-    (i : ι) : ℝ :=
-  if a i then c i / marginalContrib t i a else 0
+/-- Profile `a` is pure-Nash implementable under nonnegative limited-liability success payments
+when every active agent (`a i = true`) either incurs zero effort cost (`c i = 0`) or has strictly
+positive marginal contribution (`0 < marginalContrib t i a`). Under nonnegative effort costs
+`∀ i, 0 ≤ c i`, this holds if and only if `a` is a pure Nash equilibrium of
+`contractCostGame t c p` for some nonnegative contract `p`
+(`isNashImplementable_iff_exists_isPureNash`). -/
+@[expose] def IsNashImplementable (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool) : Prop :=
+  ∀ i, a i = true → c i = 0 ∨ 0 < marginalContrib t i a
 
-theorem optContract_eq (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool) (i : ι) :
-    optContract t c a i = if a i then c i / marginalContrib t i a else 0 := by
+theorem isNashImplementable_false (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
+    IsNashImplementable t c (fun _ => false) :=
+  fun _ h => nomatch h
+
+theorem IsNashImplementable.of_marginalContrib_pos {t : (ι → Bool) → ℝ} (c : ι → ℝ)
+    {a : ι → Bool} (hΔ : ∀ i, 0 < marginalContrib t i a) : IsNashImplementable t c a :=
+  fun i _ => Or.inr (hΔ i)
+
+/-- Minimal limited-liability success-payment contract inducing profile `a` (under nonnegative
+costs `∀ i, 0 ≤ c i`, `isPureNash_optContract`): returns `some p` paying `c_i / Δ_i(a_{-i})` to
+active agents (`a_i = true`) with nonzero cost and `0` otherwise whenever
+`IsNashImplementable t c a` (`∀ i, a i = true → c i = 0 ∨ 0 < marginalContrib t i a`), and `none`
+when some active agent with nonzero cost has `marginalContrib t i a ≤ 0` (avoiding silent `Real`
+`x / 0 = 0` collapse and negative/non-minimal payments on negative marginal contributions). -/
+noncomputable def optContract (t : (ι → Bool) → ℝ) (c : ι → ℝ)
+    (a : ι → Bool) : Option (ι → ℝ) :=
+  open scoped Classical in
+  if IsNashImplementable t c a then
+    some fun i => if a i then if c i = 0 then 0 else c i / marginalContrib t i a else 0
+  else
+    none
+
+theorem optContract_eq_none_iff (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool) :
+    optContract t c a = none ↔
+      ∃ i, a i = true ∧ c i ≠ 0 ∧ marginalContrib t i a ≤ 0 := by
+  classical
+  simp only [optContract, ite_eq_right_iff, reduceCtorEq, imp_false]
+  rw [IsNashImplementable]
+  push Not
   rfl
 
-@[simp]
-theorem optContract_of_true (t : (ι → Bool) → ℝ) (c : ι → ℝ) {a : ι → Bool} {i : ι}
-    (h : a i = true) : optContract t c a i = c i / marginalContrib t i a := by
-  simp [optContract, h]
+theorem optContract_eq_some {t : (ι → Bool) → ℝ} {c : ι → ℝ} {a : ι → Bool}
+    (ha : IsNashImplementable t c a) :
+    optContract t c a = some fun i => if a i then c i / marginalContrib t i a else 0 := by
+  classical
+  rw [optContract, ite_eq_left ha]
+  congr 1
+  funext i
+  split_ifs with hai hc
+  · simp only [hc, zero_div]
+  · rfl
+  · rfl
 
 @[simp]
-theorem optContract_of_false (t : (ι → Bool) → ℝ) (c : ι → ℝ) {a : ι → Bool} {i : ι}
-    (h : a i = false) : optContract t c a i = 0 := by
-  simp [optContract, h]
+theorem optContract_false (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
+    optContract t c (fun _ => false) = some fun _ => 0 := by
+  rw [optContract_eq_some (isNashImplementable_false t c)]
+  simp only [Bool.false_eq_true, ↓reduceIte]
 
-/-- Expected total payment made by the principal under the optimal inducing contract
-`optContract t c a`: `t(a) * ∑ i, optContract t c a i`. -/
+/-- Zero-marginal-contribution impossibility boundary: if an active agent (`a i = true`) has zero
+marginal contribution (`marginalContrib t i a = 0`) and strictly positive effort cost (`0 < c i`),
+then no contract `p : ι → ℝ` (even without limited liability) implements `a` as a pure Nash
+equilibrium of `contractCostGame t c p`. -/
+theorem not_isPureNash_of_marginalContrib_eq_zero {t : (ι → Bool) → ℝ} {c : ι → ℝ}
+    (p : ι → ℝ) {a : ι → Bool} {i : ι} (hai : a i = true)
+    (hΔ : marginalContrib t i a = 0) (hc : 0 < c i) :
+    ¬ (contractCostGame t c p).IsPureNash a := by
+  intro hnash
+  have hdev := hnash i false
+  have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+  have ht_eq : t (Function.update a i false) = t a := by
+    rw [marginalContrib, hself] at hΔ
+    linarith
+  simp only [contractCostGame, hai, Function.update_self, Bool.false_eq_true, ↓reduceIte,
+    ht_eq] at hdev
+  linarith
+
+/-- Expected total payment made by the principal under `optContract t c a`, or `none` when
+`optContract t c a = none`. -/
 noncomputable def optPayment [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (a : ι → Bool) : ℝ :=
-  t a * ∑ i, optContract t c a i
+    (a : ι → Bool) : Option ℝ :=
+  (optContract t c a).map fun p => t a * ∑ i, p i
 
 theorem optPayment_eq [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool) :
-    optPayment t c a = t a * ∑ i, optContract t c a i := by
+    optPayment t c a = (optContract t c a).map fun p => t a * ∑ i, p i := by
   rfl
 
+theorem optPayment_eq_some [Fintype ι] {t : (ι → Bool) → ℝ} {c : ι → ℝ} {a : ι → Bool}
+    (ha : IsNashImplementable t c a) :
+    optPayment t c a =
+      some (t a * ∑ i, if a i then c i / marginalContrib t i a else 0) := by
+  simp only [optPayment, optContract_eq_some ha, Option.map_some]
+
+@[simp]
 theorem optPayment_false [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
-    optPayment t c (fun _ => false) = 0 := by
-  simp [optPayment, optContract]
+    optPayment t c (fun _ => false) = some 0 := by
+  simp [optPayment]
 
-/-- The minimal contract `optContract t c a` implements `a` as a pure Nash equilibrium. -/
+/-- For any Nash-implementable profile `a` under nonnegative costs `c`, `optContract t c a`
+returns `some p` with `0 ≤ p i` implementing `a` as a pure Nash equilibrium. -/
 theorem isPureNash_optContract (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
-    (hΔ : ∀ i, 0 < marginalContrib t i a) (hc : ∀ i, 0 ≤ c i) :
-    (contractCostGame t c (optContract t c a)).IsPureNash a := by
-  rw [isPureNash_iff_marginalContrib t c (optContract t c a) a hΔ]
-  intro i
-  constructor
-  · intro hai
-    simp [optContract, hai]
-  · intro hai
-    simp only [optContract, hai, Bool.false_eq_true, ↓reduceIte]
-    exact div_nonneg (hc i) (hΔ i).le
+    (ha : IsNashImplementable t c a) (hc : ∀ i, 0 ≤ c i) :
+    ∃ p, optContract t c a = some p ∧ (∀ i, 0 ≤ p i) ∧
+      (contractCostGame t c p).IsPureNash a := by
+  let p : ι → ℝ := fun i => if a i then c i / marginalContrib t i a else 0
+  have hp_nn : ∀ i, 0 ≤ p i := fun i => by
+    dsimp only [p]
+    cases hai : a i with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte, le_rfl]
+    | true =>
+      simp only [↓reduceIte]
+      rcases ha i hai with hc0 | hpos
+      · simp only [hc0, zero_div, le_rfl]
+      · exact div_nonneg (hc i) hpos.le
+  refine ⟨p, optContract_eq_some ha, hp_nn, fun i b => ?_⟩
+  cases hb : b with
+  | true =>
+    cases hai : a i with
+    | true => rw [Function.update_eq_self_iff.mpr hai.symm]
+    | false =>
+      have hpi : p i = 0 := by simp only [p, hai, Bool.false_eq_true, ↓reduceIte]
+      simp only [contractCostGame, hai, hpi, Function.update_self, Bool.false_eq_true, ↓reduceIte,
+        zero_mul, sub_zero]
+      exact hc i
+  | false =>
+    cases hai : a i with
+    | false => rw [Function.update_eq_self_iff.mpr hai.symm]
+    | true =>
+      have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+      simp only [contractCostGame, hai, Function.update_self, Bool.false_eq_true, ↓reduceIte,
+        zero_sub]
+      rcases ha i hai with hc0 | hpos
+      · have hpi : p i = 0 := by simp only [p, hai, hc0, ↓reduceIte, zero_div]
+        simp only [hc0, hpi, zero_mul, sub_self, neg_zero, le_rfl]
+      · have hbr := (bestResponse_true_iff t c p hpos).mpr (by
+          simp only [p, hai, ↓reduceIte, le_rfl])
+        rw [hself] at hbr
+        simpa only [contractCostGame, hai, Function.update_self, Bool.false_eq_true, ↓reduceIte,
+          zero_sub] using hbr
 
-/-- Optimality of `optContract t c a`: any nonnegative success-payment contract `p` under which
-`a` is a pure Nash equilibrium of `contractCostGame t c p` pays at least `optContract t c a i`
-to every agent. -/
-theorem optContract_le_of_isPureNash (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
-    (hΔ : ∀ i, 0 < marginalContrib t i a) {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
-    (hnash : (contractCostGame t c p).IsPureNash a) (i : ι) :
-    optContract t c a i ≤ p i := by
+/-- Optimality of `optContract t c a`: under nonnegative costs `∀ i, 0 ≤ c i`, any nonnegative
+success-payment contract `p` implementing `a` as a pure Nash equilibrium entails
+`IsNashImplementable t c a` and pays at least the unique minimal contract returned by
+`optContract t c a` to every agent. -/
+theorem optContract_le_of_isPureNash (t : (ι → Bool) → ℝ) {c : ι → ℝ} (hc : ∀ i, 0 ≤ c i)
+    (a : ι → Bool) {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
+    (hnash : (contractCostGame t c p).IsPureNash a) :
+    IsNashImplementable t c a ∧
+      ∃ p₀, optContract t c a = some p₀ ∧ ∀ i, p₀ i ≤ p i := by
+  have himpl : IsNashImplementable t c a := fun i hai => by
+    rcases (hc i).eq_or_lt with hc0 | hc_pos
+    · exact Or.inl hc0.symm
+    · refine Or.inr ?_
+      have hdev := hnash i false
+      have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+      have hm : marginalContrib t i a = t a - t (Function.update a i false) := by
+        rw [marginalContrib, hself]
+      simp only [contractCostGame, hai, Function.update_self, Bool.false_eq_true,
+        ↓reduceIte] at hdev
+      have hmul : 0 < p i * marginalContrib t i a := hm ▸ by linarith
+      exact pos_of_mul_pos_right hmul (hp i)
+  let p₀ : ι → ℝ := fun i => if a i then c i / marginalContrib t i a else 0
+  refine ⟨himpl, p₀, optContract_eq_some himpl, fun i => ?_⟩
+  dsimp only [p₀]
   cases hai : a i with
   | false =>
-    simp only [optContract, hai, Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     exact hp i
   | true =>
-    have hbr := (isPureNash_iff_marginalContrib t c p a hΔ).mp hnash i
-    simp only [optContract, hai, ↓reduceIte]
-    exact hbr.1 hai
+    simp only [↓reduceIte]
+    rcases himpl i hai with hc0 | hpos
+    · simp only [hc0, zero_div]
+      exact hp i
+    · have hdev := hnash i false
+      have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+      rw [← hself] at hdev
+      simp only [Function.update_idem] at hdev
+      exact (bestResponse_true_iff t c p hpos).mp hdev
 
-/-- Any nonnegative success-payment contract `p` implementing `a` as a pure Nash equilibrium
-has expected payment at least `optPayment t c a`. -/
-theorem optPayment_le_of_isPureNash [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
-    (hΔ : ∀ i, 0 < marginalContrib t i a) (ht0 : 0 ≤ t a) {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
+/-- Exact characterization of nonnegative limited-liability Nash implementability under
+nonnegative effort costs `∀ i, 0 ≤ c i`. -/
+theorem isNashImplementable_iff_exists_isPureNash (t : (ι → Bool) → ℝ) {c : ι → ℝ}
+    (hc : ∀ i, 0 ≤ c i) (a : ι → Bool) :
+    IsNashImplementable t c a ↔
+      ∃ p : ι → ℝ, (∀ i, 0 ≤ p i) ∧ (contractCostGame t c p).IsPureNash a :=
+  ⟨fun ha => let ⟨p, _, hp, hn⟩ := isPureNash_optContract t c a ha hc; ⟨p, hp, hn⟩,
+   fun ⟨_, hp, hn⟩ => (optContract_le_of_isPureNash t hc a hp hn).1⟩
+
+/-- Under nonnegative costs `∀ i, 0 ≤ c i`, any nonnegative success-payment contract `p`
+implementing `a` as a pure Nash equilibrium has expected payment at least `optPayment t c a`. -/
+theorem optPayment_le_of_isPureNash [Fintype ι] (t : (ι → Bool) → ℝ) {c : ι → ℝ}
+    (hc : ∀ i, 0 ≤ c i) (a : ι → Bool) (ht0 : 0 ≤ t a) {p : ι → ℝ} (hp : ∀ i, 0 ≤ p i)
     (hnash : (contractCostGame t c p).IsPureNash a) :
-    optPayment t c a ≤ t a * ∑ i, p i := by
-  unfold optPayment
-  exact mul_le_mul_of_nonneg_left
-    (Finset.sum_le_sum fun i _ => optContract_le_of_isPureNash t c a hΔ hp hnash i) ht0
+    ∃ pay, optPayment t c a = some pay ∧ pay ≤ t a * ∑ i, p i := by
+  obtain ⟨_, p₀, hp₀_eq, hp₀_le⟩ := optContract_le_of_isPureNash t hc a hp hnash
+  exact ⟨t a * ∑ i, p₀ i, by simp only [optPayment, hp₀_eq, Option.map_some],
+    mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hp₀_le i) ht0⟩
 
 /-- **Optimality under two-outcome limited liability** ([BabaioffChuangFeldman2007], Claim 23.5,
 p. 605): any limited-liability contract `(p, q)` (`0 ≤ p`, `0 ≤ q` on success and failure) under
 which `a` is a pure Nash equilibrium incurs expected total payment at least `optPayment t c a`. -/
 theorem optPayment_le_of_limitedLiability [Fintype ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (a : ι → Bool) (hΔ : ∀ i, 0 < marginalContrib t i a) (ht0 : 0 ≤ t a) (ht1 : t a ≤ 1)
+    (a : ι → Bool) (ha : IsNashImplementable t c a) (ht0 : 0 ≤ t a) (ht1 : t a ≤ 1)
     {p q : ι → ℝ} (hp : ∀ i, 0 ≤ p i) (hq : ∀ i, 0 ≤ q i)
     (hnash : ∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
       (if b then c i else 0) -
         (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) :
-    optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i := by
-  have hterm : ∀ i, optContract t c a i * t a ≤ p i * t a + q i * (1 - t a) := by
+    ∃ pay, optPayment t c a = some pay ∧
+      pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i := by
+  refine ⟨t a * ∑ i, if a i then c i / marginalContrib t i a else 0,
+    optPayment_eq_some ha, ?_⟩
+  have hterm : ∀ i, (if a i then c i / marginalContrib t i a else 0) * t a ≤
+      p i * t a + q i * (1 - t a) := by
     intro i
     cases hai : a i with
     | false =>
-      simp only [optContract, hai, Bool.false_eq_true, ↓reduceIte, zero_mul]
+      simp only [Bool.false_eq_true, ↓reduceIte, zero_mul]
       exact add_nonneg (mul_nonneg (hp i) ht0) (mul_nonneg (hq i) (sub_nonneg.mpr ht1))
     | true =>
-      have hdev := hnash i false
-      have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
-      have hm : marginalContrib t i a = t a - t (Function.update a i false) := by
-        rw [marginalContrib, hself]
-      simp only [hai, ↓reduceIte, Bool.false_eq_true] at hdev
-      have hci : c i ≤ (p i - q i) * marginalContrib t i a := by
-        rw [hm]
+      rcases ha i hai with hc0 | hpos
+      · simp only [hc0, ↓reduceIte, zero_div, zero_mul]
+        exact add_nonneg (mul_nonneg (hp i) ht0) (mul_nonneg (hq i) (sub_nonneg.mpr ht1))
+      · have hdev := hnash i false
+        have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+        have hm : marginalContrib t i a = t a - t (Function.update a i false) := by
+          rw [marginalContrib, hself]
+        simp only [hai, ↓reduceIte, Bool.false_eq_true] at hdev
+        have hci : c i ≤ (p i - q i) * marginalContrib t i a := by
+          rw [hm]
+          linarith
+        have hdiv : c i / marginalContrib t i a ≤ p i - q i := (div_le_iff₀ hpos).mpr hci
+        simp only [↓reduceIte]
+        have hmul : (c i / marginalContrib t i a) * t a ≤ (p i - q i) * t a :=
+          mul_le_mul_of_nonneg_right hdiv ht0
+        have hqnonneg := hq i
         linarith
-      have hdiv : c i / marginalContrib t i a ≤ p i - q i := (div_le_iff₀ (hΔ i)).mpr hci
-      simp only [optContract, hai, ↓reduceIte]
-      have hmul : (c i / marginalContrib t i a) * t a ≤ (p i - q i) * t a :=
-        mul_le_mul_of_nonneg_right hdiv ht0
-      have hqnonneg := hq i
-      linarith
   have hsum := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => hterm i
   simp only [Finset.sum_add_distrib, ← Finset.sum_mul] at hsum
-  simp only [optPayment]
   linarith
 
 private theorem cost_le_piecewise_of_subset [Finite ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (a : ι → Bool) (ht : IsStrictlyMonotone t) (hc : ∀ i, 0 ≤ c i) (A : Finset ι)
     (b : ι → Bool) (hsub : ∀ j, A.piecewise b a j = true → a j = true) (i : ι) :
-    (contractCostGame t c (optContract t c a)).cost i a ≤
-      (contractCostGame t c (optContract t c a)).cost i (A.piecewise b a) := by
+    let p : ι → ℝ := fun k => if a k then c k / marginalContrib t k a else 0
+    (contractCostGame t c p).cost i a ≤
+      (contractCostGame t c p).cost i (A.piecewise b a) := by
+  intro p
   let : Fintype ι := Fintype.ofFinite ι
   have hΔ : ∀ k s, 0 < marginalContrib t k s := (isStrictlyMonotone_iff_marginalContrib_pos t).mp ht
   set a' := A.piecewise b a
@@ -379,10 +509,10 @@ private theorem cost_le_piecewise_of_subset [Finite ι] (t : (ι → Bool) → �
       cases h : a' i with
       | false => rfl
       | true => exact absurd (hsub i h) (by simp [hai])
-    simp [contractCostGame, optContract, hai, ha'i]
+    simp [contractCostGame, p, hai, ha'i]
   | true =>
-    have hc_opt : 0 ≤ optContract t c a i := by
-      simp only [optContract, hai, ↓reduceIte]
+    have hc_opt : 0 ≤ p i := by
+      simp only [p, hai, ↓reduceIte]
       exact div_nonneg (hc i) (hΔ i a).le
     cases ha'i : a' i with
     | true =>
@@ -399,8 +529,8 @@ private theorem cost_le_piecewise_of_subset [Finite ι] (t : (ι → Bool) → �
         · rw [Function.update_of_ne hij]
           exact hsub j hj
       have htle : t a' ≤ t (Function.update a i false) := ht.le_of_le hle_upd
-      have hmul : optContract t c a i * marginalContrib t i a = c i := by
-        simp only [optContract, hai, ↓reduceIte]
+      have hmul : p i * marginalContrib t i a = c i := by
+        simp only [p, hai, ↓reduceIte]
         exact div_mul_cancel₀ _ (hΔ i a).ne'
       have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
       have hm : marginalContrib t i a = t a - t (Function.update a i false) := by
@@ -408,13 +538,18 @@ private theorem cost_le_piecewise_of_subset [Finite ι] (t : (ι → Bool) → �
       simp only [contractCostGame, hai, ha'i, Bool.false_eq_true, ↓reduceIte]
       nlinarith
 
-/-- Under any strictly monotone technology `t` and nonnegative costs `c`, the optimal contract
-`optContract t c a` implements `a` as a **strong equilibrium** (no nonempty coalition can strictly
+/-- Under any strictly monotone technology `t` and nonnegative costs `c`, `optContract t c a`
+returns `some p` implementing `a` as a **strong equilibrium** (no nonempty coalition can strictly
 improve every member; [BabaioffChuangFeldman2007], Exercise 23.6, p. 611). -/
 theorem isStrongEquilibrium_optContract [Finite ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (a : ι → Bool) (ht : IsStrictlyMonotone t) (hc : ∀ i, 0 ≤ c i) :
-    (contractCostGame t c (optContract t c a)).IsStrongEquilibrium a := by
-  intro A b hdev
+    ∃ p, optContract t c a = some p ∧
+      (contractCostGame t c p).IsStrongEquilibrium a := by
+  let : Fintype ι := Fintype.ofFinite ι
+  have hΔ : ∀ k s, 0 < marginalContrib t k s := (isStrictlyMonotone_iff_marginalContrib_pos t).mp ht
+  let p : ι → ℝ := fun k => if a k then c k / marginalContrib t k a else 0
+  refine ⟨p, optContract_eq_some
+    (IsNashImplementable.of_marginalContrib_pos c (fun i => hΔ i a)), fun A b hdev => ?_⟩
   have hsub : ∀ j, A.piecewise b a j = true → a j = true := by
     intro j hj
     by_cases hjA : j ∈ A
@@ -422,11 +557,11 @@ theorem isStrongEquilibrium_optContract [Finite ι] (t : (ι → Bool) → ℝ) 
       | true => rfl
       | false =>
         have hlt := hdev.2 j hjA
-        have hcost : (contractCostGame t c (optContract t c a)).cost j a = 0 := by
-          simp [contractCostGame, optContract, haj]
+        have hcost : (contractCostGame t c p).cost j a = 0 := by
+          simp [contractCostGame, p, haj]
         have hcost' :
-            0 ≤ (contractCostGame t c (optContract t c a)).cost j (A.piecewise b a) := by
-          simp only [contractCostGame, optContract, haj, Bool.false_eq_true, ↓reduceIte, zero_mul,
+            0 ≤ (contractCostGame t c p).cost j (A.piecewise b a) := by
+          simp only [contractCostGame, p, haj, Bool.false_eq_true, ↓reduceIte, zero_mul,
             sub_zero, hj]
           exact hc j
         linarith
@@ -436,16 +571,21 @@ theorem isStrongEquilibrium_optContract [Finite ι] (t : (ι → Bool) → ℝ) 
   have hlt := hdev.2 i hiA
   linarith
 
-/-- Under strictly positive effort costs `0 < c i`, `optContract t c a` implements `a` as a
-**strong Nash equilibrium** (no coalition can weakly improve all members and strictly improve one,
-strengthening [BabaioffChuangFeldman2007], Exercise 23.6, p. 611). Notice strict positivity is
-necessary: with `c j = 0`, an agent with `a j = false` can weakly profitably raise `a_j` to help a
-coalitional partner. -/
+/-- Under strictly positive effort costs `0 < c i`, `optContract t c a` returns `some p`
+implementing `a` as a **strong Nash equilibrium** (no coalition can weakly improve all members and
+strictly improve one, strengthening [BabaioffChuangFeldman2007], Exercise 23.6, p. 611). Notice
+strict positivity is necessary: with `c j = 0`, an agent with `a j = false` can weakly profitably
+raise `a_j` to help a coalitional partner. -/
 theorem isStrongNash_optContract [Finite ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
     (ht : IsStrictlyMonotone t) (hc : ∀ i, 0 < c i) :
-    (contractCostGame t c (optContract t c a)).IsStrongNash a := by
+    ∃ p, optContract t c a = some p ∧
+      (contractCostGame t c p).IsStrongNash a := by
+  let : Fintype ι := Fintype.ofFinite ι
+  have hΔ : ∀ k s, 0 < marginalContrib t k s := (isStrictlyMonotone_iff_marginalContrib_pos t).mp ht
   have hcn : ∀ i, 0 ≤ c i := fun i => (hc i).le
-  intro A b hdev
+  let p : ι → ℝ := fun k => if a k then c k / marginalContrib t k a else 0
+  refine ⟨p, optContract_eq_some
+    (IsNashImplementable.of_marginalContrib_pos c (fun i => hΔ i a)), fun A b hdev => ?_⟩
   have hsub : ∀ j, A.piecewise b a j = true → a j = true := by
     intro j hj
     by_cases hjA : j ∈ A
@@ -453,11 +593,11 @@ theorem isStrongNash_optContract [Finite ι] (t : (ι → Bool) → ℝ) (c : ι
       | true => rfl
       | false =>
         have hle := hdev.1 j hjA
-        have hcost : (contractCostGame t c (optContract t c a)).cost j a = 0 := by
-          simp [contractCostGame, optContract, haj]
+        have hcost : (contractCostGame t c p).cost j a = 0 := by
+          simp [contractCostGame, p, haj]
         have hcost' :
-            (contractCostGame t c (optContract t c a)).cost j (A.piecewise b a) = c j := by
-          simp only [contractCostGame, optContract, haj, Bool.false_eq_true, ↓reduceIte, zero_mul,
+            (contractCostGame t c p).cost j (A.piecewise b a) = c j := by
+          simp only [contractCostGame, p, haj, Bool.false_eq_true, ↓reduceIte, zero_mul,
             sub_zero, hj]
         have := hc j
         linarith
@@ -492,84 +632,129 @@ theorem firstBestWelfare_eq (t : (ι → Bool) → ℝ) (c : ι → ℝ) (v : �
       Finset.univ.sup' Finset.univ_nonempty fun a => profileWelfare t c a v := by
   rfl
 
-/-- Expected utility of the principal when inducing profile `a` via `optContract t c a`:
-`t(a) * v - optPayment t c a`. -/
+/-- Expected utility of the principal when inducing profile `a` via `optContract t c a`, or `none`
+when `optPayment t c a = none`. -/
 noncomputable def principalUtility (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (a : ι → Bool) (v : ℝ) : ℝ :=
-  t a * v - optPayment t c a
+    (a : ι → Bool) (v : ℝ) : Option ℝ :=
+  (optPayment t c a).map fun pay => t a * v - pay
 
 theorem principalUtility_eq (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool) (v : ℝ) :
-    principalUtility t c a v = t a * v - optPayment t c a := by
+    principalUtility t c a v = (optPayment t c a).map fun pay => t a * v - pay := by
   rfl
 
-/-- **Hidden-action optimal principal utility** (`U_ag(v)`): maximum of
-`principalUtility t c a v = t(a) * v - optPayment t c a` over action profiles `a`.
-Under the §23.6.1 assumptions `IsStrictlyMonotone t` (`∀ i a, 0 < marginalContrib t i a`),
-`0 ≤ t a ≤ 1`, and `∀ i, 0 ≤ c i`, every profile `a` is pure-Nash implementable via
-`optContract t c a` (`isPureNash_optContract`) and no limited-liability contract implementing `a`
-achieves smaller expected payment (`optPayment_le_of_limitedLiability`), so this equals the
-maximum expected principal utility over all Nash-implementable limited-liability contracts. -/
+theorem principalUtility_eq_some {t : (ι → Bool) → ℝ} {c : ι → ℝ} {a : ι → Bool}
+    (ha : IsNashImplementable t c a) (v : ℝ) :
+    principalUtility t c a v =
+      some (t a * v - t a * ∑ i, if a i then c i / marginalContrib t i a else 0) := by
+  simp only [principalUtility, optPayment_eq_some ha, Option.map_some]
+
+/-- Finite set of action profiles satisfying `IsNashImplementable t c`. Always contains
+`(fun _ => false)`. -/
+noncomputable def implementableProfiles (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
+    Finset (ι → Bool) :=
+  open scoped Classical in
+  Finset.univ.filter (IsNashImplementable t c)
+
+theorem mem_implementableProfiles {t : (ι → Bool) → ℝ} {c : ι → ℝ} {a : ι → Bool} :
+    a ∈ implementableProfiles t c ↔ IsNashImplementable t c a := by
+  classical
+  simp only [implementableProfiles, Finset.mem_filter, Finset.mem_univ, true_and]
+
+theorem implementableProfiles_nonempty (t : (ι → Bool) → ℝ) (c : ι → ℝ) :
+    (implementableProfiles t c).Nonempty :=
+  ⟨fun _ => false, mem_implementableProfiles.mpr (isNashImplementable_false t c)⟩
+
+theorem isSome_principalUtility_of_isNashImplementable {t : (ι → Bool) → ℝ} {c : ι → ℝ}
+    {a : ι → Bool} (ha : IsNashImplementable t c a) (v : ℝ) :
+    (principalUtility t c a v).isSome = true := by
+  rw [principalUtility_eq_some ha v]
+  rfl
+
+/-- **Hidden-action optimal principal utility** (`U_ag(v)`): maximum of the principal's expected
+utility over all Nash-implementable action profiles `implementableProfiles t c` (excluding
+unimplementable zero- or negative-marginal-contribution active profiles). -/
 noncomputable def agencyPrincipalUtility (t : (ι → Bool) → ℝ)
     (c : ι → ℝ) (v : ℝ) : ℝ :=
-  Finset.univ.sup' Finset.univ_nonempty fun a => principalUtility t c a v
-
-theorem agencyPrincipalUtility_eq (t : (ι → Bool) → ℝ) (c : ι → ℝ) (v : ℝ) :
-    agencyPrincipalUtility t c v =
-      Finset.univ.sup' Finset.univ_nonempty fun a => principalUtility t c a v := by
-  rfl
+  (implementableProfiles t c).attach.sup'
+    (Finset.attach_nonempty_iff.mpr (implementableProfiles_nonempty t c))
+    fun x =>
+      have hx := mem_implementableProfiles.mp x.property
+      (principalUtility t c x.val v).get
+        (isSome_principalUtility_of_isNashImplementable hx v)
 
 theorem profileWelfare_le_firstBestWelfare (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
     (v : ℝ) : profileWelfare t c a v ≤ firstBestWelfare t c v :=
   Finset.le_sup' (fun a => profileWelfare t c a v) (mem_univ a)
 
 theorem principalUtility_le_agencyPrincipalUtility (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (a : ι → Bool) (v : ℝ) : principalUtility t c a v ≤ agencyPrincipalUtility t c v :=
-  Finset.le_sup' (fun a => principalUtility t c a v) (mem_univ a)
+    {a : ι → Bool} (ha : IsNashImplementable t c a) (v : ℝ) :
+    ∃ u, principalUtility t c a v = some u ∧ u ≤ agencyPrincipalUtility t c v := by
+  have hmem : a ∈ implementableProfiles t c := mem_implementableProfiles.mpr ha
+  have his := isSome_principalUtility_of_isNashImplementable ha v
+  refine ⟨(principalUtility t c a v).get his, (Option.some_get his).symm, ?_⟩
+  exact Finset.le_sup'
+    (fun x : {x // x ∈ implementableProfiles t c} =>
+      have hx := mem_implementableProfiles.mp x.property
+      (principalUtility t c x.val v).get
+        (isSome_principalUtility_of_isNashImplementable hx v))
+    (Finset.mem_attach _ ⟨a, hmem⟩)
 
-theorem sum_costs_le_optPayment (t : (ι → Bool) → ℝ) (c : ι → ℝ) (a : ι → Bool)
-    (ht0 : ∀ s, 0 ≤ t s) (hΔ : ∀ i, 0 < marginalContrib t i a) (hc : ∀ i, 0 ≤ c i) :
-    (∑ i, if a i then c i else 0) ≤ optPayment t c a := by
-  have hterm : ∀ i, (if a i then c i else 0) ≤ optContract t c a i * t a := by
+theorem sum_costs_le_optPayment (t : (ι → Bool) → ℝ) (c : ι → ℝ) {a : ι → Bool}
+    (ht0 : ∀ s, 0 ≤ t s) (ha : IsNashImplementable t c a) (hc : ∀ i, 0 ≤ c i) :
+    ∃ pay, optPayment t c a = some pay ∧ (∑ i, if a i then c i else 0) ≤ pay := by
+  refine ⟨t a * ∑ i, if a i then c i / marginalContrib t i a else 0,
+    optPayment_eq_some ha, ?_⟩
+  have hterm : ∀ i, (if a i then c i else 0) ≤
+      (if a i then c i / marginalContrib t i a else 0) * t a := by
     intro i
     cases hai : a i with
-    | false => simp [optContract, hai]
+    | false => simp only [Bool.false_eq_true, ↓reduceIte, zero_mul, le_rfl]
     | true =>
-      have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
-      have hm_le : marginalContrib t i a ≤ t a := by
-        rw [marginalContrib, hself]
-        linarith [ht0 (Function.update a i false)]
-      simp only [optContract, hai, ↓reduceIte]
-      have hopt_nn : 0 ≤ c i / marginalContrib t i a := div_nonneg (hc i) (hΔ i).le
-      calc
-        c i = (c i / marginalContrib t i a) * marginalContrib t i a :=
-          (div_mul_cancel₀ (c i) (hΔ i).ne').symm
-        _ ≤ (c i / marginalContrib t i a) * t a := mul_le_mul_of_nonneg_left hm_le hopt_nn
+      simp only [↓reduceIte]
+      rcases ha i hai with hc0 | hpos
+      · simp only [hc0, zero_div, zero_mul, le_rfl]
+      · have hself : Function.update a i true = a := Function.update_eq_self_iff.mpr hai.symm
+        have hm_le : marginalContrib t i a ≤ t a := by
+          rw [marginalContrib, hself]
+          linarith [ht0 (Function.update a i false)]
+        have hopt_nn : 0 ≤ c i / marginalContrib t i a := div_nonneg (hc i) hpos.le
+        calc
+          c i = (c i / marginalContrib t i a) * marginalContrib t i a :=
+            (div_mul_cancel₀ (c i) hpos.ne').symm
+          _ ≤ (c i / marginalContrib t i a) * t a := mul_le_mul_of_nonneg_left hm_le hopt_nn
   calc
-    (∑ i, if a i then c i else 0) ≤ ∑ i, optContract t c a i * t a :=
+    (∑ i, if a i then c i else 0) ≤
+        ∑ i, (if a i then c i / marginalContrib t i a else 0) * t a :=
       Finset.sum_le_sum fun i _ => hterm i
-    _ = optPayment t c a := by
-      simp [optPayment, Finset.mul_sum, mul_comm]
+    _ = t a * ∑ i, if a i then c i / marginalContrib t i a else 0 := by
+      rw [← Finset.sum_mul, mul_comm]
 
 theorem agencyPrincipalUtility_le_firstBestWelfare (t : (ι → Bool) → ℝ)
-    (c : ι → ℝ) (ht0 : ∀ s, 0 ≤ t s) (hΔ : ∀ i s, 0 < marginalContrib t i s)
-    (hc : ∀ i, 0 ≤ c i) (v : ℝ) :
+    (c : ι → ℝ) (ht0 : ∀ s, 0 ≤ t s) (hc : ∀ i, 0 ≤ c i) (v : ℝ) :
     agencyPrincipalUtility t c v ≤ firstBestWelfare t c v := by
-  refine Finset.sup'_le Finset.univ_nonempty _ fun a _ => ?_
+  refine Finset.sup'_le _ _ fun x _ => ?_
+  have himpl := mem_implementableProfiles.mp x.property
+  obtain ⟨pay, hpay, hcost_le⟩ := sum_costs_le_optPayment t c ht0 himpl hc
+  have hpu : (principalUtility t c x.val v).get
+      (isSome_principalUtility_of_isNashImplementable himpl v) = t x.val * v - pay := by
+    simp only [principalUtility, hpay, Option.map_some, Option.get_some]
   calc
-    principalUtility t c a v ≤ profileWelfare t c a v := by
-      simp only [principalUtility, profileWelfare]
-      linarith [sum_costs_le_optPayment t c a ht0 (fun i => hΔ i a) hc]
-    _ ≤ firstBestWelfare t c v := profileWelfare_le_firstBestWelfare t c a v
+    _ = t x.val * v - pay := hpu
+    _ ≤ profileWelfare t c x.val v := by simp only [profileWelfare]; linarith
+    _ ≤ firstBestWelfare t c v := profileWelfare_le_firstBestWelfare t c x.val v
+
+private theorem mul_false_le_agencyPrincipalUtility (t : (ι → Bool) → ℝ) (c : ι → ℝ) (v : ℝ) :
+    t (fun _ => false) * v ≤ agencyPrincipalUtility t c v := by
+  obtain ⟨u, hu_eq, hu_le⟩ := principalUtility_le_agencyPrincipalUtility t c
+    (isNashImplementable_false t c) v
+  have h0 : u = t (fun _ => false) * v := Option.some.inj (hu_eq.symm.trans (by
+    simp only [principalUtility, optPayment_false, Option.map_some, sub_zero]))
+  exact h0 ▸ hu_le
 
 theorem agencyPrincipalUtility_pos (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (htpos : ∀ s, 0 < t s) {v : ℝ} (hv : 0 < v) :
-    0 < agencyPrincipalUtility t c v := by
-  have h0 : principalUtility t c (fun _ => false) v = t (fun _ => false) * v := by
-    simp [principalUtility, optPayment_false]
-  calc
-    0 < t (fun _ => false) * v := mul_pos (htpos _) hv
-    _ = principalUtility t c (fun _ => false) v := h0.symm
-    _ ≤ agencyPrincipalUtility t c v := principalUtility_le_agencyPrincipalUtility t c _ v
+    0 < agencyPrincipalUtility t c v :=
+  (mul_pos (htpos (fun _ => false)) hv).trans_le (mul_false_le_agencyPrincipalUtility t c v)
 
 private theorem affineSup_mono {α : Type*} [Fintype α] [Nonempty α] (prob cost : α → ℝ)
     (hprob : ∀ a, 0 ≤ prob a) {v₁ v₂ : ℝ} (hv : v₁ ≤ v₂) :
@@ -608,8 +793,21 @@ theorem firstBestWelfare_mono (t : (ι → Bool) → ℝ) (c : ι → ℝ) (ht0 
 
 theorem agencyPrincipalUtility_mono (t : (ι → Bool) → ℝ) (c : ι → ℝ)
     (ht0 : ∀ s, 0 ≤ t s) {v₁ v₂ : ℝ} (hv : v₁ ≤ v₂) :
-    agencyPrincipalUtility t c v₁ ≤ agencyPrincipalUtility t c v₂ :=
-  affineSup_mono t (optPayment t c) ht0 hv
+    agencyPrincipalUtility t c v₁ ≤ agencyPrincipalUtility t c v₂ := by
+  refine Finset.sup'_le _ _ fun x hmem => ?_
+  have himpl := mem_implementableProfiles.mp x.property
+  have h1 : (principalUtility t c x.val v₁).get
+      (isSome_principalUtility_of_isNashImplementable himpl v₁) ≤
+      (principalUtility t c x.val v₂).get
+        (isSome_principalUtility_of_isNashImplementable himpl v₂) := by
+    simp only [principalUtility_eq_some himpl, Option.get_some]
+    nlinarith [ht0 x.val]
+  exact h1.trans (Finset.le_sup'
+    (fun y : {y // y ∈ implementableProfiles t c} =>
+      have hy := mem_implementableProfiles.mp y.property
+      (principalUtility t c y.val v₂).get
+        (isSome_principalUtility_of_isNashImplementable hy v₂))
+    hmem)
 
 /-- **Monotonicity Lemma** for first-best welfare ([BabaioffChuangFeldman2007], Lemma 23.7,
 p. 606): as the principal's value `v` strictly increases (`0 ≤ v₁ < v₂`), any sequence of optimal
@@ -630,22 +828,40 @@ theorem monotonicity_firstBest (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v�
     affineSup_maximizer_cost_mono (prob := t) (cost := costFn) hm₁ hm₂ hv₀ hv⟩
 
 /-- **Monotonicity Lemma** for hidden-action principal utility ([BabaioffChuangFeldman2007],
-Lemma 23.7, p. 606): as the principal's value `v` strictly increases (`0 ≤ v₁ < v₂`), optimal
-contracts achieve nondecreasing success probability `t(a₁) ≤ t(a₂)` and incur nondecreasing
-expected payment `optPayment`. -/
+Lemma 23.7, p. 606): as the principal's value `v` strictly increases (`0 ≤ v₁ < v₂`),
+optimal contracts (automatically Nash-implementable whenever `principalUtility = some _`) achieve
+nondecreasing success probability `t(a₁) ≤ t(a₂)` and incur nondecreasing expected payment
+`optPayment`. -/
 theorem monotonicity_agency (t : (ι → Bool) → ℝ) (c : ι → ℝ) {v₁ v₂ : ℝ}
     {a₁ a₂ : ι → Bool}
-    (h₁ : principalUtility t c a₁ v₁ = agencyPrincipalUtility t c v₁)
-    (h₂ : principalUtility t c a₂ v₂ = agencyPrincipalUtility t c v₂)
+    (h₁ : principalUtility t c a₁ v₁ = some (agencyPrincipalUtility t c v₁))
+    (h₂ : principalUtility t c a₂ v₂ = some (agencyPrincipalUtility t c v₂))
     (hv₀ : 0 ≤ v₁) (hv : v₁ < v₂) :
-    t a₁ ≤ t a₂ ∧ optPayment t c a₁ ≤ optPayment t c a₂ := by
-  have hm₁ : principalUtility t c a₂ v₁ ≤ principalUtility t c a₁ v₁ := by
-    rw [h₁]; exact principalUtility_le_agencyPrincipalUtility t c a₂ v₁
-  have hm₂ : principalUtility t c a₁ v₂ ≤ principalUtility t c a₂ v₂ := by
-    rw [h₂]; exact principalUtility_le_agencyPrincipalUtility t c a₁ v₂
-  simp only [principalUtility] at hm₁ hm₂
-  exact ⟨affineSup_maximizer_mono (cost := optPayment t c) hm₁ hm₂ hv,
-    affineSup_maximizer_cost_mono (cost := optPayment t c) hm₁ hm₂ hv₀ hv⟩
+    t a₁ ≤ t a₂ ∧
+      ∃ p₁ p₂, optPayment t c a₁ = some p₁ ∧ optPayment t c a₂ = some p₂ ∧ p₁ ≤ p₂ := by
+  have himpl : ∀ {a v u}, principalUtility t c a v = some u → IsNashImplementable t c a := by
+    intro a v u h
+    by_contra hna
+    classical
+    simp only [principalUtility, optPayment, optContract, hna, ↓reduceIte, Option.map_none,
+      reduceCtorEq] at h
+  have ha₁ : IsNashImplementable t c a₁ := himpl h₁
+  have ha₂ : IsNashImplementable t c a₂ := himpl h₂
+  let costFn : (ι → Bool) → ℝ :=
+    fun a => t a * ∑ i, if a i then c i / marginalContrib t i a else 0
+  obtain ⟨u₂₁, hu₂₁, hle₁⟩ := principalUtility_le_agencyPrincipalUtility t c ha₂ v₁
+  obtain ⟨u₁₂, hu₁₂, hle₂⟩ := principalUtility_le_agencyPrincipalUtility t c ha₁ v₂
+  simp only [principalUtility_eq_some ha₁, principalUtility_eq_some ha₂,
+    Option.some.injEq] at h₁ h₂ hu₂₁ hu₁₂
+  have hm₁ : t a₂ * v₁ - costFn a₂ ≤ t a₁ * v₁ - costFn a₁ := by
+    dsimp only [costFn]
+    linarith
+  have hm₂ : t a₁ * v₂ - costFn a₁ ≤ t a₂ * v₂ - costFn a₂ := by
+    dsimp only [costFn]
+    linarith
+  exact ⟨affineSup_maximizer_mono (prob := t) (cost := costFn) hm₁ hm₂ hv,
+    costFn a₁, costFn a₂, optPayment_eq_some ha₁, optPayment_eq_some ha₂,
+    affineSup_maximizer_cost_mono (prob := t) (cost := costFn) hm₁ hm₂ hv₀ hv⟩
 
 /-- **Price of Unaccountability** (`POU(t, c)`, [BabaioffChuangFeldman2007], Definition 23.6,
 pp. 605–606): worst-case ratio `sup_{v > 0} SW_ns(v) / U_ag(v)` in `ℝ≥0∞` measuring welfare loss
@@ -677,37 +893,26 @@ theorem priceOfUnaccountability_le_iff (t : (ι → Bool) → ℝ) (c : ι → �
       ∀ v : ℝ, 0 < v → firstBestWelfare t c v ≤ B * agencyPrincipalUtility t c v := by
   rw [priceOfUnaccountability, iSup_le_iff, Subtype.forall]
   refine forall₂_congr fun v hv => ?_
-  have hU : 0 ≤ agencyPrincipalUtility t c v := by
-    have h0 : principalUtility t c (fun _ => false) v = t (fun _ => false) * v := by
-      simp [principalUtility, optPayment_false]
-    calc
-      0 ≤ t (fun _ => false) * v := mul_nonneg ht0 hv.le
-      _ = principalUtility t c (fun _ => false) v := h0.symm
-      _ ≤ agencyPrincipalUtility t c v := principalUtility_le_agencyPrincipalUtility t c _ v
+  have hU : 0 ≤ agencyPrincipalUtility t c v :=
+    (mul_nonneg ht0 hv.le).trans (mul_false_le_agencyPrincipalUtility t c v)
   rw [ENNReal.div_le_iff_le_mul (Or.inr ENNReal.ofReal_ne_top) (Or.inl ENNReal.ofReal_ne_top),
     ← ENNReal.ofReal_mul hB, ENNReal.ofReal_le_ofReal_iff (mul_nonneg hB hU)]
 
-theorem one_le_priceOfUnaccountability [Nonempty ι] (t : (ι → Bool) → ℝ) (c : ι → ℝ)
-    (ht0 : ∀ s, 0 ≤ t s) (hΔ : ∀ i s, 0 < marginalContrib t i s) (hc : ∀ i, 0 ≤ c i) :
+theorem one_le_priceOfUnaccountability (t : (ι → Bool) → ℝ) (c : ι → ℝ)
+    (ht0 : ∀ s, 0 ≤ t s) (ht_pos : ∃ s, 0 < t s) (hc : ∀ i, 0 ≤ c i) :
     1 ≤ priceOfUnaccountability t c := by
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
-  let allTrue : ι → Bool := fun _ => true
-  have ht_pos : 0 < t allTrue := by
-    have hself : Function.update allTrue i₀ true = allTrue :=
-      Function.update_eq_self_iff.mpr rfl
-    have hm := hΔ i₀ allTrue
-    rw [marginalContrib, hself] at hm
-    linarith [ht0 (Function.update allTrue i₀ false)]
-  have hcost_nn : 0 ≤ ∑ i : ι, c i := Finset.sum_nonneg fun i _ => hc i
-  let v : ℝ := ((∑ i : ι, c i) + 1) / t allTrue
-  have hv : 0 < v := div_pos (by linarith) ht_pos
+  obtain ⟨s, hs⟩ := ht_pos
+  have hcost_nn : 0 ≤ ∑ i : ι, if s i then c i else 0 :=
+    Finset.sum_nonneg fun i _ => by split_ifs <;> [exact hc i; exact le_rfl]
+  let v : ℝ := ((∑ i : ι, if s i then c i else 0) + 1) / t s
+  have hv : 0 < v := div_pos (by linarith) hs
   have hSW_pos : 0 < firstBestWelfare t c v := by
-    have hprof : profileWelfare t c allTrue v = 1 := by
-      simp only [profileWelfare, allTrue, ↓reduceIte, v]
-      rw [mul_div_cancel₀ _ ht_pos.ne']
+    have hprof : profileWelfare t c s v = 1 := by
+      simp only [profileWelfare, v]
+      rw [mul_div_cancel₀ _ hs.ne']
       ring
-    linarith [profileWelfare_le_firstBestWelfare t c allTrue v]
-  have hle := agencyPrincipalUtility_le_firstBestWelfare t c ht0 hΔ hc v
+    linarith [profileWelfare_le_firstBestWelfare t c s v]
+  have hle := agencyPrincipalUtility_le_firstBestWelfare t c ht0 hc v
   have h1 : 1 ≤ ENNReal.ofReal (firstBestWelfare t c v) /
       ENNReal.ofReal (agencyPrincipalUtility t c v) := by
     by_cases hU : ENNReal.ofReal (agencyPrincipalUtility t c v) = 0
@@ -766,23 +971,31 @@ theorem countTrue_pos_of_true {n : ℕ} {a : Fin n → Bool} {i : Fin n} (hai : 
   Finset.card_pos.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hai⟩⟩
 
 /-- Minimal expected payment under an anonymous technology `t(a) = f (countTrue a)` and
-uniform effort cost `c` as a function of team size `k`. -/
-noncomputable def anonOptPayment (f : ℕ → ℝ) (c : ℝ) (k : ℕ) : ℝ :=
-  if k = 0 then 0 else (k : ℝ) * c * f k / (f k - f (k - 1))
+uniform effort cost `c` as a function of team size `k`, returning `none` when `k ≥ 1`, `c ≠ 0`, and
+`f k - f (k - 1) ≤ 0` (nonpositive marginal contribution). -/
+noncomputable def anonOptPayment (f : ℕ → ℝ) (c : ℝ) (k : ℕ) : Option ℝ :=
+  if k = 0 ∨ c = 0 then some 0
+  else if 0 < f k - f (k - 1) then some ((k : ℝ) * c * f k / (f k - f (k - 1)))
+  else none
 
 theorem anonOptPayment_eq (f : ℕ → ℝ) (c : ℝ) (k : ℕ) :
-    anonOptPayment f c k = if k = 0 then 0 else (k : ℝ) * c * f k / (f k - f (k - 1)) := by
+    anonOptPayment f c k =
+      if k = 0 ∨ c = 0 then some 0
+      else if 0 < f k - f (k - 1) then some ((k : ℝ) * c * f k / (f k - f (k - 1)))
+      else none := by
   rfl
 
 @[simp]
-theorem anonOptPayment_zero (f : ℕ → ℝ) (c : ℝ) : anonOptPayment f c 0 = 0 := by
+theorem anonOptPayment_zero (f : ℕ → ℝ) (c : ℝ) : anonOptPayment f c 0 = some 0 := by
   simp [anonOptPayment]
 
 @[simp]
-theorem anonOptPayment_succ (f : ℕ → ℝ) (c : ℝ) (k : ℕ) :
+theorem anonOptPayment_succ (f : ℕ → ℝ) (c : ℝ) (k : ℕ) (hf : 0 < f (k + 1) - f k) :
     anonOptPayment f c (k + 1) =
-      ((k + 1 : ℕ) : ℝ) * c * f (k + 1) / (f (k + 1) - f k) := by
-  simp [anonOptPayment]
+      some (((k + 1 : ℕ) : ℝ) * c * f (k + 1) / (f (k + 1) - f k)) := by
+  by_cases hc : c = 0
+  · simp [anonOptPayment, hc]
+  · simp [anonOptPayment, hc, hf]
 
 theorem anon_marginalContrib {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
     (ht : ∀ a, t a = f (countTrue a)) {a : Fin n → Bool} {i : Fin n} (hai : a i = true) :
@@ -798,26 +1011,35 @@ theorem anon_optPayment {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → �
     (ht : ∀ a, t a = f (countTrue a)) (c : ℝ) (a : Fin n → Bool) :
     optPayment t (fun _ => c) a = anonOptPayment f c (countTrue a) := by
   by_cases hk : countTrue a = 0
-  · have hnone : ∀ i, a i = false := by
-      intro i
+  · have hnone : ∀ i, a i = false := fun i => by
       cases hai : a i with
       | false => rfl
       | true => exact False.elim ((countTrue_pos_of_true hai).ne' hk)
     have ha0 : a = fun _ => false := funext hnone
-    rw [ha0, optPayment_false, anonOptPayment, countTrue_false]
-    simp
-  · simp only [optPayment, anonOptPayment, hk, ↓reduceIte, ht a]
-    have hsum : (∑ i : Fin n, optContract t (fun _ => c) a i) =
-        (countTrue a : ℝ) * (c / (f (countTrue a) - f (countTrue a - 1))) := by
-      have hterm : ∀ i : Fin n, optContract t (fun _ => c) a i =
-          if a i = true then c / (f (countTrue a) - f (countTrue a - 1)) else 0 := by
-        intro i
-        cases hai : a i with
-        | false => simp [optContract, hai]
-        | true => simp [optContract, hai, anon_marginalContrib ht hai]
-      rw [Finset.sum_congr rfl fun i _ => hterm i, anon_sum_costs]
-    rw [hsum]
-    ring
+    simp [ha0, countTrue_false]
+  · by_cases hc : c = 0
+    · rw [optPayment_eq_some (fun _ _ => Or.inl hc)]
+      simp [anonOptPayment, hk, hc]
+    · by_cases hdf : 0 < f (countTrue a) - f (countTrue a - 1)
+      · rw [optPayment_eq_some (fun i hai => Or.inr ((anon_marginalContrib ht hai).symm ▸ hdf))]
+        simp only [anonOptPayment, hk, hc, or_self, hdf, ↓reduceIte, ht a, Option.some.injEq]
+        have hsum : (∑ i : Fin n, if a i then c / marginalContrib t i a else 0) =
+            (countTrue a : ℝ) * (c / (f (countTrue a) - f (countTrue a - 1))) := by
+          have hterm : ∀ i : Fin n, (if a i then c / marginalContrib t i a else 0) =
+              if a i then c / (f (countTrue a) - f (countTrue a - 1)) else 0 := fun i => by
+            cases hai : a i with
+            | false => simp only [Bool.false_eq_true, ↓reduceIte]
+            | true => simp only [↓reduceIte, anon_marginalContrib ht hai]
+          rw [Finset.sum_congr rfl fun i _ => hterm i, anon_sum_costs]
+        rw [hsum]
+        ring
+      · obtain ⟨i₀, hi₀⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero hk)
+        have hai₀ : a i₀ = true := (Finset.mem_filter.mp hi₀).2
+        have hnone : optContract t (fun _ => c) a = none :=
+          (optContract_eq_none_iff t (fun _ => c) a).mpr
+            ⟨i₀, hai₀, hc, (anon_marginalContrib ht hai₀).trans_le (not_lt.mp hdf)⟩
+        simp only [optPayment, hnone, Option.map_none, anonOptPayment, hk, hc, or_self, hdf,
+          ↓reduceIte]
 
 private theorem affineSup_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
     (ht : ∀ a, t a = f (countTrue a)) (cost : ℕ → ℝ) (v : ℝ) :
@@ -847,18 +1069,6 @@ theorem firstBestWelfare_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ 
   rw [h]
   exact affineSup_anon ht (fun k => (k : ℝ) * c) v
 
-theorem agencyPrincipalUtility_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
-    (ht : ∀ a, t a = f (countTrue a)) (c v : ℝ) :
-    agencyPrincipalUtility t (fun _ => c) v =
-      (Finset.range (n + 1)).sup' ⟨0, Finset.mem_range.mpr (Nat.zero_lt_succ n)⟩
-        fun k => f k * v - anonOptPayment f c k := by
-  simp only [agencyPrincipalUtility, principalUtility]
-  have h : (fun a : Fin n → Bool => t a * v - optPayment t (fun _ => c) a) =
-      fun a => t a * v - anonOptPayment f c (countTrue a) := by
-    ext a; rw [anon_optPayment ht]
-  rw [h]
-  exact affineSup_anon ht (anonOptPayment f c) v
-
 private theorem isStrictlyMonotone_of_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
     (ht : ∀ a, t a = f (countTrue a)) (hf : ∀ k, k < n → f k < f (k + 1)) :
     IsStrictlyMonotone t := by
@@ -877,6 +1087,50 @@ private theorem isStrictlyMonotone_of_anon {n : ℕ} {t : (Fin n → Bool) → �
       (by have := countTrue_le (Function.update a i true); omega)
     rw [Nat.sub_add_cancel hpos] at hlt
     exact sub_pos.mpr hlt
+
+theorem agencyPrincipalUtility_anon {n : ℕ} {t : (Fin n → Bool) → ℝ} {f : ℕ → ℝ}
+    (ht : ∀ a, t a = f (countTrue a)) (hf : ∀ k, k < n → f k < f (k + 1)) (c v : ℝ) :
+    agencyPrincipalUtility t (fun _ => c) v =
+      (Finset.range (n + 1)).sup' ⟨0, Finset.mem_range.mpr (Nat.zero_lt_succ n)⟩
+        fun k => f k * v -
+          if k = 0 then 0 else (k : ℝ) * c * f k / (f k - f (k - 1)) := by
+  have hmono : IsStrictlyMonotone t := isStrictlyMonotone_of_anon ht hf
+  have hΔ : ∀ i a, 0 < marginalContrib t i a :=
+    (isStrictlyMonotone_iff_marginalContrib_pos t).mp hmono
+  have himpl : ∀ a, IsNashImplementable t (fun _ => c) a :=
+    fun a => IsNashImplementable.of_marginalContrib_pos _ fun i => hΔ i a
+  let costK : ℕ → ℝ := fun k => if k = 0 then 0 else (k : ℝ) * c * f k / (f k - f (k - 1))
+  have hpu : ∀ a : Fin n → Bool,
+      (principalUtility t (fun _ => c) a v).get
+        (isSome_principalUtility_of_isNashImplementable (himpl a) v) =
+      t a * v - costK (countTrue a) := fun a => by
+    have hap : anonOptPayment f c (countTrue a) = some (costK (countTrue a)) := by
+      rcases Nat.eq_zero_or_pos (countTrue a) with hk0 | hkpos
+      · simp [costK, hk0]
+      · have hkn : countTrue a - 1 < n := by have := countTrue_le a; omega
+        have hlt := hf (countTrue a - 1) hkn
+        conv_lhs => rw [← Nat.sub_add_cancel hkpos]
+        rw [anonOptPayment_succ f c (countTrue a - 1) (sub_pos.mpr hlt)]
+        simp only [Nat.sub_add_cancel hkpos, costK, Nat.ne_of_gt hkpos, ↓reduceIte]
+    simp only [principalUtility, anon_optPayment ht c a, hap, Option.map_some, Option.get_some]
+  have hsup : agencyPrincipalUtility t (fun _ => c) v =
+      Finset.univ.sup' Finset.univ_nonempty (fun a => t a * v - costK (countTrue a)) := by
+    refine le_antisymm ?_ ?_
+    · refine Finset.sup'_le _ _ fun x _ => ?_
+      rw [hpu x.val]
+      exact Finset.le_sup' (fun b => t b * v - costK (countTrue b)) (Finset.mem_univ x.val)
+    · refine Finset.sup'_le Finset.univ_nonempty _ fun a _ => ?_
+      have hmem : a ∈ implementableProfiles t (fun _ => c) :=
+        mem_implementableProfiles.mpr (himpl a)
+      rw [← hpu a]
+      exact Finset.le_sup'
+        (fun x : {x // x ∈ implementableProfiles t (fun _ => c)} =>
+          (principalUtility t (fun _ => c) x.val v).get
+            (isSome_principalUtility_of_isNashImplementable
+              (mem_implementableProfiles.mp x.property) v))
+        (Finset.mem_attach _ ⟨a, hmem⟩)
+  rw [hsup]
+  exact affineSup_anon ht costK v
 
 /-- General slope-monotonicity criterion (skipping case, used for the AND single-transition proof
 of [BabaioffChuangFeldman2007], Theorem 23.8, p. 606 and Exercise 23.3, p. 610): if `f` is
@@ -1035,9 +1289,9 @@ theorem isStrictlyMonotone_andTech (n : ℕ) {γ : ℝ} (hγ₀ : 0 < γ) (hγh 
 
 theorem and_anonOptPayment {n : ℕ} {γ : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2) (c : ℝ)
     {k : ℕ} (hk : k ≤ n) :
-    anonOptPayment (andProb n γ) c k = (k : ℝ) * (c * (1 - γ) / (1 - 2 * γ)) := by
+    anonOptPayment (andProb n γ) c k = some ((k : ℝ) * (c * (1 - γ) / (1 - 2 * γ))) := by
   by_cases hk0 : k = 0
-  · subst hk0; simp [anonOptPayment]
+  · subst hk0; simp
   · have hpos : 0 < k := Nat.pos_of_ne_zero hk0
     have hkn : k - 1 < n := by omega
     have hdiff := andProb_diff γ hkn
@@ -1045,11 +1299,13 @@ theorem and_anonOptPayment {n : ℕ} {γ : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1
     have hnk : n - k = n - (k - 1) - 1 := by omega
     have hk_pow : (1 - γ) ^ k = (1 - γ) * (1 - γ) ^ (k - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel hpos, pow_succ']
-    have hdiff_ne : andProb n γ k - andProb n γ (k - 1) ≠ 0 := by
+    have hdiff_pos : 0 < andProb n γ k - andProb n γ (k - 1) := by
       rw [hdiff]
-      exact (mul_pos (mul_pos (by linarith) (pow_pos (by linarith) _)) (pow_pos hγ₀ _)).ne'
+      exact mul_pos (mul_pos (by linarith) (pow_pos (by linarith) _)) (pow_pos hγ₀ _)
     have h12γ : 1 - 2 * γ ≠ 0 := by linarith
-    simp only [anonOptPayment, hk0, ↓reduceIte]
+    conv_lhs => rw [← Nat.sub_add_cancel hpos]
+    rw [anonOptPayment_succ _ c (k - 1) (by rwa [Nat.sub_add_cancel hpos])]
+    simp only [Nat.sub_add_cancel hpos, Option.some.injEq]
     rw [hdiff, andProb, hnk, hk_pow]
     have hq_ne : (1 - γ) ^ (k - 1) ≠ 0 := (pow_pos (by linarith) _).ne'
     have hg_ne : γ ^ (n - (k - 1) - 1) ≠ 0 := (pow_pos hγ₀ _).ne'
@@ -1124,13 +1380,21 @@ theorem agencyPrincipalUtility_andTech {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (h�
     (hγh : γ < 1 / 2) (hc : 0 < c) (v : ℝ) :
     agencyPrincipalUtility (andTech n γ) (fun _ => c) v =
       max (γ ^ n * v) ((1 - γ) ^ n * v - (n : ℝ) * (c * (1 - γ) / (1 - 2 * γ))) := by
-  rw [agencyPrincipalUtility_anon (t := andTech n γ) (f := andProb n γ) (fun _ => rfl)]
+  rw [agencyPrincipalUtility_anon (t := andTech n γ) (f := andProb n γ) (fun _ => rfl)
+    (fun _ hk => andProb_strictMono hγ₀ hγh hk)]
   have heq : (Finset.range (n + 1)).sup' Finset.nonempty_range_add_one
-      (fun k => andProb n γ k * v - anonOptPayment (andProb n γ) c k) =
+      (fun k => andProb n γ k * v -
+        if k = 0 then 0 else (k : ℝ) * c * andProb n γ k / (andProb n γ k - andProb n γ (k - 1))) =
       (Finset.range (n + 1)).sup' Finset.nonempty_range_add_one
         (fun k => andProb n γ k * v - (k : ℝ) * (c * (1 - γ) / (1 - 2 * γ))) := by
     refine Finset.sup'_congr Finset.nonempty_range_add_one rfl fun k hk => ?_
-    rw [and_anonOptPayment hγ₀ hγh c (Nat.lt_succ_iff.mp (Finset.mem_range.mp hk))]
+    have hkle : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+    rcases k with _ | m
+    · simp
+    · have hap := and_anonOptPayment hγ₀ hγh c hkle
+      rw [anonOptPayment_succ _ c m (sub_pos.mpr (andProb_strictMono hγ₀ hγh (by omega))),
+        Option.some.injEq] at hap
+      simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, hap]
   rw [heq]
   have ha : 0 < c * (1 - γ) / (1 - 2 * γ) := div_pos (mul_pos hc (by linarith)) (by linarith)
   exact and_linear_cost_skips hn hγ₀ hγh ha v
@@ -1143,9 +1407,12 @@ theorem andTech_skips_interior {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0
     andProb n γ k * v - (k : ℝ) * c <
         max (andProb n γ (k - 1) * v - ((k - 1 : ℕ) : ℝ) * c)
           (andProb n γ (k + 1) * v - ((k + 1 : ℕ) : ℝ) * c) ∧
-      andProb n γ k * v - anonOptPayment (andProb n γ) c k <
-        max (andProb n γ (k - 1) * v - anonOptPayment (andProb n γ) c (k - 1))
-          (andProb n γ (k + 1) * v - anonOptPayment (andProb n γ) c (k + 1)) := by
+      ∃ p₀ p₁ p₂,
+        anonOptPayment (andProb n γ) c (k - 1) = some p₀ ∧
+        anonOptPayment (andProb n γ) c k = some p₁ ∧
+        anonOptPayment (andProb n γ) c (k + 1) = some p₂ ∧
+        andProb n γ k * v - p₁ <
+          max (andProb n γ (k - 1) * v - p₀) (andProb n γ (k + 1) * v - p₂) := by
   have ha : 0 < c * (1 - γ) / (1 - 2 * γ) := div_pos (mul_pos hc (by linarith)) (by linarith)
   have hskip : ∀ d : ℝ, 0 < d →
       andProb n γ k * v - (k : ℝ) * d <
@@ -1164,10 +1431,11 @@ theorem andTech_skips_interior {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0
         rw [hnum₁, hnum₂]
         exact div_lt_div_of_pos_left hd hdf₁ (andProb_diff_strictMono hγ₀ hγh hj0 hjn)) v).2
       k hk0 hkn
-  refine ⟨hskip c hc, ?_⟩
-  simpa only [and_anonOptPayment hγ₀ hγh c hkn.le,
+  exact ⟨hskip c hc, _, _, _,
     and_anonOptPayment hγ₀ hγh c (by omega : k - 1 ≤ n),
-    and_anonOptPayment hγ₀ hγh c (by omega : k + 1 ≤ n)] using hskip _ ha
+    and_anonOptPayment hγ₀ hγh c hkn.le,
+    and_anonOptPayment hγ₀ hγh c (by omega : k + 1 ≤ n),
+    hskip _ ha⟩
 
 /-- **Price of Unaccountability for the noisy AND technology** ([BabaioffChuangFeldman2007],
 Theorem 23.8, p. 606; Exercise 23.3, p. 610):
@@ -1420,20 +1688,25 @@ every cardinality `0, 1, …, n` at `n` strictly increasing value thresholds
 ([BabaioffChuangFeldman2007], Theorem 23.9, p. 607; Exercise 23.4, p. 610). -/
 theorem orTech_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ) (hγh : γ < 1 / 2)
     (hc : 0 < c) :
-    ∀ k, k ≤ n → ∃ v : ℝ, 0 < v ∧
-      ∀ j, j ≤ n → j ≠ k →
-        orProb n γ j * v - anonOptPayment (orProb n γ) c j <
-          orProb n γ k * v - anonOptPayment (orProb n γ) c k := by
-  let P := anonOptPayment (orProb n γ) c
+    ∀ k, k ≤ n → ∃ v : ℝ, 0 < v ∧ ∃ pk, anonOptPayment (orProb n γ) c k = some pk ∧
+      ∀ j, j ≤ n → j ≠ k → ∃ pj, anonOptPayment (orProb n γ) c j = some pj ∧
+        orProb n γ j * v - pj < orProb n γ k * v - pk := by
+  let P : ℕ → ℝ := fun m =>
+    if m = 0 then 0 else (m : ℝ) * c * orProb n γ m / (orProb n γ m - orProb n γ (m - 1))
   let h : ℕ → ℝ := fun m => c * orProb n γ m / (orProb n γ m - orProb n γ (m - 1))
   let r : ℝ := (1 - γ) / γ
   have hr_gt : 1 < r := (one_lt_div hγ₀).mpr (by linarith)
   have hdf : ∀ m, m < n → 0 < orProb n γ (m + 1) - orProb n γ m := fun m hm =>
     sub_pos.mpr (orProb_strictMono hγ₀ hγh hm)
+  have hP_some : ∀ m ≤ n, anonOptPayment (orProb n γ) c m = some (P m) := by
+    rintro (_ | m) hm
+    · simp [P]
+    · rw [anonOptPayment_succ _ c m (hdf m (by omega))]
+      simp only [P, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
   have hP0 : P 0 = 0 := by simp [P]
   have hP_eq : ∀ m, 1 ≤ m → P m = (m : ℝ) * h m := by
     intro m hm
-    simp only [P, anonOptPayment, Nat.one_le_iff_ne_zero.mp hm, ↓reduceIte, h]
+    simp only [P, Nat.one_le_iff_ne_zero.mp hm, ↓reduceIte, h]
     ring
   have hh_pos : ∀ m, 1 ≤ m → m ≤ n → 0 < h m := by
     intro m hm hmn
@@ -1466,14 +1739,16 @@ theorem orTech_transitions {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < �
   have hP_inc : ∀ k, k < n → 0 < P (k + 1) - P k := by
     intro k hk
     induction k with
-    | zero => rw [hP0, hP_eq 1 le_rfl]; simpa using hh_pos 1 le_rfl hn
+    | zero => simpa [hP0, hP_eq 1 le_rfl] using hh_pos 1 le_rfl hn
     | succ k ih => exact (ih (by omega)).trans (hP_diff_lt k hk)
-  refine strictly_increasing_slope_attains_all hn (orProb n γ) P
+  have hall := strictly_increasing_slope_attains_all hn (orProb n γ) P
     (fun k hk => orProb_strictMono hγ₀ hγh hk) (div_pos (hP_inc 0 (by omega)) (hdf 0 (by omega)))
-    fun k hk => ?_
-  exact (div_lt_div_of_pos_right (hP_diff_lt k hk) (hdf k (by omega))).trans
-    (div_lt_div_of_pos_left (hP_inc (k + 1) hk) (hdf (k + 1) hk)
-      (orProb_diff_strictAnti hγ₀ hγh hk))
+    fun k hk => (div_lt_div_of_pos_right (hP_diff_lt k hk) (hdf k (by omega))).trans
+      (div_lt_div_of_pos_left (hP_inc (k + 1) hk) (hdf (k + 1) hk)
+        (orProb_diff_strictAnti hγ₀ hγh hk))
+  intro k hk
+  obtain ⟨v, hv, hj_lt⟩ := hall k hk
+  exact ⟨v, hv, P k, hP_some k hk, fun j hj hne => ⟨P j, hP_some j hj, hj_lt j hj hne⟩⟩
 
 /-- Under the noisy OR technology, first-best optimal team size also steps strictly through
 every cardinality `0, 1, …, n` ([BabaioffChuangFeldman2007], Theorem 23.9, p. 607; Exercise 23.4,
@@ -1545,19 +1820,22 @@ theorem orTech_pou_le_two {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ
       (orTech_pos hn hγ₀ hγh _).le zero_le_two]
   intro v hv
   rw [firstBestWelfare_anon (t := orTech n γ) (f := orProb n γ) (fun _ => rfl),
-    agencyPrincipalUtility_anon (t := orTech n γ) (f := orProb n γ) (fun _ => rfl)]
+    agencyPrincipalUtility_anon (t := orTech n γ) (f := orProb n γ) (fun _ => rfl)
+      (fun _ hk => orProb_strictMono hγ₀ hγh hk)]
   refine Finset.sup'_le Finset.nonempty_range_add_one _ fun k hk => ?_
-  change orProb n γ k * v - (k : ℝ) * c ≤ _
   have hk_le : k ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hk)
+  obtain ⟨Δ₁, hΔ₁⟩ : ∃ d, orProb n γ 1 - orProb n γ 0 = d := ⟨_, rfl⟩
+  have hΔ₁_pos : 0 < Δ₁ := hΔ₁ ▸ sub_pos.mpr (orProb_strictMono hγ₀ hγh hn)
   -- The hidden-action optimum is at least the utility of inducing `0` or `1` agents.
-  have hU : ∀ j ≤ n, orProb n γ j * v - anonOptPayment (orProb n γ) c j ≤
-      (Finset.range (n + 1)).sup' Finset.nonempty_range_add_one
-        (fun j => orProb n γ j * v - anonOptPayment (orProb n γ) c j) := fun j hj =>
-    Finset.le_sup' (fun j => orProb n γ j * v - anonOptPayment (orProb n γ) c j)
-      (Finset.mem_range.mpr (by omega))
-  have hU0 := hU 0 (Nat.zero_le n)
-  have hU1 := hU 1 hn
-  rw [anonOptPayment_zero, sub_zero] at hU0
+  let g : ℕ → ℝ := fun j => orProb n γ j * v -
+    if j = 0 then 0 else (j : ℝ) * c * orProb n γ j / (orProb n γ j - orProb n γ (j - 1))
+  have hU0 : orProb n γ 0 * v ≤ (Finset.range (n + 1)).sup' Finset.nonempty_range_add_one g := by
+    simpa only [g, ↓reduceIte, sub_zero] using
+      Finset.le_sup' g (Finset.mem_range.mpr (Nat.zero_lt_succ n))
+  have hU1 : orProb n γ 1 * v - c * orProb n γ 1 / Δ₁ ≤
+      (Finset.range (n + 1)).sup' Finset.nonempty_range_add_one g := by
+    simpa only [g, one_ne_zero, ↓reduceIte, Nat.cast_one, one_mul, Nat.sub_self, hΔ₁] using
+      Finset.le_sup' g (Finset.mem_range.mpr (Nat.lt_succ_of_le hn))
   have h1γ : 0 < 1 - γ := by linarith
   have hp0 : 0 < orProb n γ 0 := orProb_pos hn hγ₀ hγh (Nat.zero_le n)
   have hp1 : 1 / 2 < orProb n γ 1 := by
@@ -1566,14 +1844,10 @@ theorem orTech_pou_le_two {n : ℕ} (hn : 1 ≤ n) {γ c : ℝ} (hγ₀ : 0 < γ
     linarith
   have hpk : orProb n γ k < 1 := orProb_lt_one hγ₀ (by linarith) k
   -- At `v01`, inducing `0` or `1` agents gives the principal the same utility.
-  obtain ⟨Δ₁, hΔ₁⟩ : ∃ d, orProb n γ 1 - orProb n γ 0 = d := ⟨_, rfl⟩
-  have hΔ₁_pos : 0 < Δ₁ := hΔ₁ ▸ sub_pos.mpr (orProb_strictMono hγ₀ hγh hn)
-  have hP₁ : anonOptPayment (orProb n γ) c 1 = c * orProb n γ 1 / Δ₁ := by
-    simp [anonOptPayment, hΔ₁]
   obtain ⟨v01, hv01⟩ : ∃ w, c * orProb n γ 1 / Δ₁ ^ 2 = w := ⟨_, rfl⟩
   have hv01_pos : 0 < v01 := hv01 ▸ div_pos (mul_pos hc (by linarith)) (pow_pos hΔ₁_pos 2)
-  have hbal : orProb n γ 1 * v01 - anonOptPayment (orProb n γ) c 1 = orProb n γ 0 * v01 := by
-    rw [hP₁, ← hv01]
+  have hbal : orProb n γ 1 * v01 - c * orProb n γ 1 / Δ₁ = orProb n γ 0 * v01 := by
+    rw [← hv01]
     field_simp
     rw [← hΔ₁]
     ring

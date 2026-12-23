@@ -56,7 +56,7 @@ strictly breaks the conclusion while keeping every remaining hypothesis intact.
     (1 agent, `c = -1`).
   * Note: dropping `hc : ∀ i, 0 < c i` in `isStrongNash_optContract` is already tested in
     `CslibFrontierTests/GameTheory/CombinatorialAgency.lean` and is omitted here.
-  * Drop each of `hΔ`, `ht0`, `ht1`, `hp`, `hq`, `hnash` in `optPayment_le_of_limitedLiability`:
+  * Drop each of `ha`, `ht0`, `ht1`, `hp`, `hq`, `hnash` in `optPayment_le_of_limitedLiability`:
     `optPayment_limitedLiability_drop_marginalContrib_pos`,
     `optPayment_limitedLiability_drop_prob_nonneg`,
     `optPayment_limitedLiability_drop_prob_le_one`,
@@ -379,9 +379,10 @@ theorem kelly_drop_isFeasibleAllocation :
 `t(F,F) = 1`, marginal contributions at `a` are strictly positive (`1/4`), yet the grand coalition
 strictly lowers every agent's cost from `-1` to `-4` by jointly shirking. -/
 theorem optContract_strongEquilibrium_drop_isStrictlyMonotone :
-    ∃ (t : (Fin 2 → Bool) → ℝ) (c : Fin 2 → ℝ) (a : Fin 2 → Bool),
+    ∃ (t : (Fin 2 → Bool) → ℝ) (c : Fin 2 → ℝ) (a : Fin 2 → Bool) (p : Fin 2 → ℝ),
       (∀ i, 0 ≤ c i) ∧ (∀ i, 0 < marginalContrib t i a) ∧ ¬ IsStrictlyMonotone t ∧
-      ¬ (contractCostGame t c (optContract t c a)).IsStrongEquilibrium a := by
+      optContract t c a = some p ∧
+      ¬ (contractCostGame t c p).IsStrongEquilibrium a := by
   let t : (Fin 2 → Bool) → ℝ := fun s =>
     if s 0 && s 1 then 1 / 2 else if s 0 || s 1 then 1 / 4 else 1
   let c : Fin 2 → ℝ := fun _ => 1
@@ -393,9 +394,10 @@ theorem optContract_strongEquilibrium_drop_isStrictlyMonotone :
         Bool.and_true, Bool.and_false, Bool.or_true, Bool.or_false, ↓reduceIte,
         Bool.false_eq_true] <;>
       norm_num
-  refine ⟨t, c, a, fun _ => zero_le_one, fun i => by
+  let p : Fin 2 → ℝ := fun i => if a i then c i / marginalContrib t i a else 0
+  refine ⟨t, c, a, p, fun _ => zero_le_one, fun i => by
     rw [hΔ i]
-    norm_num, ?_, ?_⟩
+    norm_num, ?_, optContract_eq_some (fun i _ => Or.inr (by rw [hΔ i]; norm_num)), ?_⟩
   · intro hst
     have hlt := hst (a := fun _ => false) (b := a) (fun _ h => nomatch h)
       (fun h => by
@@ -405,13 +407,13 @@ theorem optContract_strongEquilibrium_drop_isStrictlyMonotone :
       Bool.false_eq_true] at hlt
     norm_num at hlt
   · intro hse
-    have hdev : (contractCostGame t c (optContract t c a)).IsStrictlyBeneficialDeviation a
+    have hdev : (contractCostGame t c p).IsStrictlyBeneficialDeviation a
         Finset.univ (fun _ => false) := by
       refine ⟨Finset.univ_nonempty, fun i _ => ?_⟩
       have hpw : (Finset.univ : Finset (Fin 2)).piecewise (fun _ => false) a = fun _ => false :=
         funext fun j => by simp only [Finset.piecewise, Finset.mem_univ, ↓reduceIte]
-      rw [hpw, contractCostGame_cost, contractCostGame_cost, optContract_of_true _ _ rfl, hΔ i]
-      simp only [a, c, t, ↓reduceIte, Bool.false_eq_true, Bool.false_and, Bool.false_or,
+      rw [hpw, contractCostGame_cost, contractCostGame_cost]
+      simp only [p, a, c, t, hΔ i, ↓reduceIte, Bool.false_eq_true, Bool.false_and, Bool.false_or,
         Bool.true_and]
       norm_num
     exact hse Finset.univ (fun _ => false) hdev
@@ -420,9 +422,10 @@ theorem optContract_strongEquilibrium_drop_isStrictlyMonotone :
 monotone `t`, negative effort cost `c () = -1`, and `a () = false`, exerting effort strictly lowers
 the agent's cost from `0` to `-1`. -/
 theorem optContract_strongEquilibrium_drop_cost_nonneg :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p : Unit → ℝ),
       IsStrictlyMonotone t ∧ ¬ (∀ i, 0 ≤ c i) ∧
-      ¬ (contractCostGame t c (optContract t c a)).IsStrongEquilibrium a := by
+      optContract t c a = some p ∧
+      ¬ (contractCostGame t c p).IsStrongEquilibrium a := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 else 0
   let c : Unit → ℝ := fun _ => -1
   let a : Unit → Bool := fun _ => false
@@ -436,184 +439,206 @@ theorem optContract_strongEquilibrium_drop_cost_nonneg :
         rw [h2]
         decide)
     · exact absurd (funext fun () => h1.trans h2.symm) hne
-  refine ⟨t, c, a, ht, fun hc => by linarith [hc ()], fun hse => hse Finset.univ (fun _ => true) ?_⟩
+  refine ⟨t, c, a, fun _ => 0, ht, fun hc => by linarith [hc ()], optContract_false t c,
+    fun hse => hse Finset.univ (fun _ => true) ?_⟩
   refine ⟨Finset.univ_nonempty, fun i _ => ?_⟩
   cases i
   have hpw : (Finset.univ : Finset Unit).piecewise (fun _ => true) a = fun _ => true :=
     funext fun () => rfl
-  rw [hpw, contractCostGame_cost, contractCostGame_cost, optContract_of_false _ _ rfl]
+  rw [hpw, contractCostGame_cost, contractCostGame_cost]
   simp only [a, c, t, ↓reduceIte, Bool.false_eq_true]
   norm_num
 
-/-- Necessity of `hΔ : ∀ i, 0 < marginalContrib t i a` in `optPayment_le_of_limitedLiability`:
-with decreasing `t` (`t T = 1/2`, `t F = 1`, `Δ = -1/2`), `a = T`, `c = -1`, and `(p, q) = (0, 0)`,
-all other hypotheses hold while `optPayment = 1 > 0`. -/
+/-- Necessity of `ha : IsNashImplementable t c a` in `optPayment_le_of_limitedLiability`:
+with decreasing `t` (`t T = 1/2`, `t F = 1`, `Δ = -1/2 ≤ 0`), `a = T`, `c = 1`, and
+`(p, q) = (0, 2)`, all other hypotheses hold while `¬ IsNashImplementable t c a` and
+`optPayment t c a = none`, refuting
+`∃ pay, optPayment t c a = some pay ∧ pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i`. -/
 theorem optPayment_limitedLiability_drop_marginalContrib_pos :
     ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
       0 ≤ t a ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ p i) ∧ (∀ i, 0 ≤ q i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
-      ¬ (∀ i, 0 < marginalContrib t i a) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      ¬ IsNashImplementable t c a ∧
+      ¬ ∃ pay, optPayment t c a = some pay ∧
+        pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 / 2 else 1
-  let c : Unit → ℝ := fun _ => -1
+  let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => true
   have hΔ : marginalContrib t () a = -1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 0, by norm_num [t, a], by norm_num [t, a],
-    fun _ => le_rfl, fun _ => le_rfl,
-    fun () b => by cases b <;> simp only [a, c, zero_mul, add_zero, sub_zero, ↓reduceIte,
-      Bool.false_eq_true] <;> norm_num,
-    fun h => by linarith [h (), hΔ], ?_⟩
-  rw [optPayment_eq, Fintype.sum_unique, optContract_of_true _ _ rfl, hΔ]
-  simp only [t, a, c, Fintype.sum_unique, ↓reduceIte]
-  norm_num
+  have hnone : optContract t c a = none :=
+    (optContract_eq_none_iff t c a).mpr ⟨(), rfl, one_ne_zero, by linarith⟩
+  have hpay_none : optPayment t c a = none := by
+    simp only [optPayment_eq, hnone, Option.map_none]
+  refine ⟨t, c, a, fun _ => 0, fun _ => 2, by norm_num [t, a], by norm_num [t, a],
+    fun _ => le_rfl, fun _ => by norm_num,
+    fun () b => by
+      cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
+        Bool.false_eq_true] <;> norm_num,
+    fun h => by
+      rcases h () rfl with hc0 | hpos
+      · norm_num [c] at hc0
+      · linarith,
+    fun ⟨_, hpay, _⟩ => by simp only [hpay_none, reduceCtorEq] at hpay⟩
 
 /-- Necessity of `ht0 : 0 ≤ t a` in `optPayment_le_of_limitedLiability`: with `t T = -1`, `t F = -2`
 (`Δ = 1 > 0`, `t a ≤ 1`), `a = T`, `c = 1`, `p = 2`, `q = 0`, all other hypotheses hold while
-`optPayment = -1 > -2`. -/
+`optPayment = some (-1)` with `-1 > -2`. -/
 theorem optPayment_limitedLiability_drop_prob_nonneg :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
       (∀ i, 0 < marginalContrib t i a) ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ p i) ∧ (∀ i, 0 ≤ q i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
       ¬ (0 ≤ t a) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      optPayment t c a = some pay ∧
+      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then -1 else -2
   let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => true
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 2, fun _ => 0, fun () => by
+  have hpay : optPayment t c a = some (-1) := by
+    rw [optPayment_eq_some (fun () _ => Or.inr (by rw [hΔ]; norm_num))]
+    simp only [Fintype.sum_unique, a, c, t, hΔ, ↓reduceIte]
+    norm_num
+  refine ⟨t, c, a, fun _ => 2, fun _ => 0, -1, fun () => by
       rw [hΔ]
       norm_num,
     by norm_num [t, a],
     fun _ => by norm_num, fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
-    by norm_num [t, a], ?_⟩
-  rw [optPayment_eq, Fintype.sum_unique, optContract_of_true _ _ rfl, hΔ]
-  simp only [t, a, c, Fintype.sum_unique, ↓reduceIte]
+    by norm_num [t, a], hpay, ?_⟩
+  simp only [t, a, Fintype.sum_unique, ↓reduceIte]
   norm_num
 
 /-- Necessity of `ht1 : t a ≤ 1` in `optPayment_le_of_limitedLiability`: with `t F = 2`, `t T = 3`
 (`Δ = 1 > 0`, `0 ≤ t a`), `a = F`, `c = 1`, `p = 0`, `q = 1`, all other hypotheses hold while
-`optPayment = 0 > -1`. -/
+`optPayment = some 0` with `0 > -1`. -/
 theorem optPayment_limitedLiability_drop_prob_le_one :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
       (∀ i, 0 < marginalContrib t i a) ∧ 0 ≤ t a ∧ (∀ i, 0 ≤ p i) ∧ (∀ i, 0 ≤ q i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
       ¬ (t a ≤ 1) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      optPayment t c a = some pay ∧
+      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 3 else 2
   let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => false
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 1, fun () => by
+  refine ⟨t, c, a, fun _ => 0, fun _ => 1, 0, fun () => by
       rw [hΔ]
       norm_num,
     by norm_num [t, a],
     fun _ => le_rfl, fun _ => zero_le_one,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
-    by norm_num [t, a], ?_⟩
-  rw [optPayment_eq, Fintype.sum_unique, optContract_of_false _ _ rfl]
+    by norm_num [t, a], optPayment_false t c, ?_⟩
   simp only [t, a, Fintype.sum_unique, Bool.false_eq_true, ↓reduceIte]
   norm_num
 
 /-- Necessity of `hp : ∀ i, 0 ≤ p i` in `optPayment_le_of_limitedLiability`: with `t F = 1/2`,
 `t T = 1`, `a = F`, `c = 1`, and negative success payment `p = -1`, `q = 0`, all other hypotheses
-hold while `optPayment = 0 > -1/2`. -/
+hold while `optPayment = some 0` with `0 > -1/2`. -/
 theorem optPayment_limitedLiability_drop_p_nonneg :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
       (∀ i, 0 < marginalContrib t i a) ∧ 0 ≤ t a ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ q i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
       ¬ (∀ i, 0 ≤ p i) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      optPayment t c a = some pay ∧
+      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 else 1 / 2
   let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => false
   have hΔ : marginalContrib t () a = 1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => -1, fun _ => 0, fun () => by
+  refine ⟨t, c, a, fun _ => -1, fun _ => 0, 0, fun () => by
       rw [hΔ]
       norm_num,
     by norm_num [t, a],
     by norm_num [t, a], fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
-    fun hp => by linarith [hp ()], ?_⟩
-  rw [optPayment_eq, Fintype.sum_unique, optContract_of_false _ _ rfl]
+    fun hp => by linarith [hp ()], optPayment_false t c, ?_⟩
   simp only [t, a, Fintype.sum_unique, Bool.false_eq_true, ↓reduceIte]
   norm_num
 
 /-- Necessity of `hq : ∀ i, 0 ≤ q i` in `optPayment_le_of_limitedLiability`: fining the agent on
 failure (`q = -2`, `p = 0`) implements `a = T` under `t T = 1/2, t F = 0, c = 1` with expected
-payment `-1 < 1 = optPayment`. -/
+payment `-1 < 1` (`optPayment = some 1`). -/
 theorem optPayment_limitedLiability_drop_q_nonneg :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
       (∀ i, 0 < marginalContrib t i a) ∧ 0 ≤ t a ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ p i) ∧
       (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
       ¬ (∀ i, 0 ≤ q i) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      optPayment t c a = some pay ∧
+      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 / 2 else 0
   let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => true
   have hΔ : marginalContrib t () a = 1 / 2 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => -2, fun () => by
+  have hpay : optPayment t c a = some 1 := by
+    rw [optPayment_eq_some (fun () _ => Or.inr (by rw [hΔ]; norm_num))]
+    simp only [Fintype.sum_unique, a, c, t, hΔ, ↓reduceIte]
+    norm_num
+  refine ⟨t, c, a, fun _ => 0, fun _ => -2, 1, fun () => by
       rw [hΔ]
       norm_num,
     by norm_num [t, a],
     by norm_num [t, a], fun _ => le_rfl,
     fun () b => by cases b <;> simp only [t, a, c, Function.update_self, ↓reduceIte,
       Bool.false_eq_true] <;> norm_num,
-    fun hq => by linarith [hq ()], ?_⟩
-  rw [optPayment_eq, Fintype.sum_unique, optContract_of_true _ _ rfl, hΔ]
-  simp only [t, a, c, Fintype.sum_unique, ↓reduceIte]
+    fun hq => by linarith [hq ()], hpay, ?_⟩
+  simp only [t, a, Fintype.sum_unique, ↓reduceIte]
   norm_num
 
 /-- Necessity of the Nash-implementation constraint `hnash` in `optPayment_le_of_limitedLiability`:
 with `t T = 1, t F = 0, a = T, c = 1`, the zero contract `(0, 0)` violates Nash implementation and
-has expected payment `0 < 1 = optPayment`. -/
+has expected payment `0 < 1` (`optPayment = some 1`). -/
 theorem optPayment_limitedLiability_drop_nash :
-    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ),
+    ∃ (t : (Unit → Bool) → ℝ) (c : Unit → ℝ) (a : Unit → Bool) (p q : Unit → ℝ) (pay : ℝ),
       (∀ i, 0 < marginalContrib t i a) ∧ 0 ≤ t a ∧ t a ≤ 1 ∧ (∀ i, 0 ≤ p i) ∧ (∀ i, 0 ≤ q i) ∧
       ¬ (∀ i b, (if a i then c i else 0) - (p i * t a + q i * (1 - t a)) ≤
         (if b then c i else 0) -
           (p i * t (Function.update a i b) + q i * (1 - t (Function.update a i b)))) ∧
-      ¬ (optPayment t c a ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
+      optPayment t c a = some pay ∧
+      ¬ (pay ≤ t a * ∑ i, p i + (1 - t a) * ∑ i, q i) := by
   let t : (Unit → Bool) → ℝ := fun s => if s () then 1 else 0
   let c : Unit → ℝ := fun _ => 1
   let a : Unit → Bool := fun _ => true
   have hΔ : marginalContrib t () a = 1 := by
     simp only [marginalContrib_eq, t, Function.update_self, ↓reduceIte, Bool.false_eq_true]
     norm_num
-  refine ⟨t, c, a, fun _ => 0, fun _ => 0, fun () => by
+  have hpay : optPayment t c a = some 1 := by
+    rw [optPayment_eq_some (fun () _ => Or.inr (by rw [hΔ]; norm_num))]
+    simp only [Fintype.sum_unique, a, c, t, hΔ, ↓reduceIte]
+    norm_num
+  refine ⟨t, c, a, fun _ => 0, fun _ => 0, 1, fun () => by
       rw [hΔ]
       norm_num,
     by norm_num [t, a],
-    by norm_num [t, a], fun _ => le_rfl, fun _ => le_rfl, ?_, ?_⟩
+    by norm_num [t, a], fun _ => le_rfl, fun _ => le_rfl, ?_, hpay, ?_⟩
   · intro hnash
     have hdev := hnash () false
     simp only [a, c, zero_mul, add_zero, sub_zero, ↓reduceIte, Bool.false_eq_true] at hdev
     norm_num at hdev
-  · rw [optPayment_eq, Fintype.sum_unique, optContract_of_true _ _ rfl, hΔ]
-    simp only [t, a, c, Fintype.sum_unique, ↓reduceIte]
+  · simp only [t, a, Fintype.sum_unique, ↓reduceIte]
     norm_num
 
 end CslibFrontierTests.HypothesisTightness
