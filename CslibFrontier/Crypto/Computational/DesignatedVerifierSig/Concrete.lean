@@ -135,21 +135,16 @@ theorem dvsConcreteError_lt_one {budget n w order : ℕ} {εDL : ℝ}
     (h3 : (budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + (1 / (order : ℝ) + 1 / 2 ^ w)) ≤ 1 / 4)
     (h4 : (2 * budget * budget : ℝ) / order ≤ 1 / 8) :
     dvsConcreteError budget n w order εDL < 1 := by
-  have hb1 : (1 : ℝ) ≤ budget + 1 := by exact_mod_cast Nat.succ_pos budget
   have hord_pos : (0 : ℝ) < order := by exact_mod_cast hord
-  have hpos : (0 : ℝ) < 2 * (εDL + 1 / 2 ^ n) + 1 / (order : ℝ) := by positivity
+  have hpos : (0 : ℝ) < (budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + 1 / order) := by positivity
   have h2 : (budget + 1 : ℝ) / 2 ^ w < 1 / 4 := by
-    have hmul : (budget + 1 : ℝ) / 2 ^ w <
-        (budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + (1 / (order : ℝ) + 1 / 2 ^ w)) := by
-      have : (budget + 1 : ℝ) / 2 ^ w = (budget + 1 : ℝ) * (1 / 2 ^ w) := by ring
-      rw [this]
-      exact mul_lt_mul_of_pos_left (by linarith) (by linarith)
+    have : (budget + 1 : ℝ) / 2 ^ w =
+        (budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + (1 / (order : ℝ) + 1 / 2 ^ w)) -
+          (budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + 1 / order) := by ring
     linarith
   have hsqrt :
       √((budget + 1 : ℝ) * (2 * (εDL + 1 / 2 ^ n) + (1 / (order : ℝ) + 1 / 2 ^ w))) ≤ 1 / 2 :=
-    Real.sqrt_le_iff.mpr ⟨by norm_num, by
-      norm_num at *
-      linarith⟩
+    Real.sqrt_le_iff.mpr ⟨by norm_num, by nlinarith⟩
   unfold dvsConcreteError
   linarith
 
@@ -186,11 +181,8 @@ theorem exists_wordEufCmaGame_dvsNative_le_of_controlWithin
   obtain ⟨-, hword⟩ := hgame n (BitString (width n)) (encBitString (width n))
     (F.dvsNativeROMScheme n (description n) (width n)) rfl
   rw [hword]
-  have hpt := F.eufCma_dvsNative_pointwise_le description machine c e keyC keyD width n
-  have hdl : (Game.succProbability (F.discreteLogGame (fun m => PMF.pure (description m))
-      (F.dvsForkingAdversary machine c e keyC keyD width) n) : ℝ) ≤ εDL n B :=
-    NNReal.coe_le_coe.mpr (hDL n B _ (hBwithin n))
-  refine hpt.trans ?_
+  refine (F.eufCma_dvsNative_pointwise_le description machine c e keyC keyD width n).trans ?_
+  have hdl := NNReal.coe_le_coe.mpr (hDL n B _ (hBwithin n))
   unfold dvsConcreteError
   gcongr
 
@@ -234,16 +226,8 @@ private theorem wordEufCmaGame_dvsEncoded_zeroQuery_eq (d : F.Desc) (w : ℕ)
   rw [run_interpret_routeWordProgram,
     ProbOracleComp.runWith_of_isQueryBounded_zero _ dummyRaw (hzero pk) ([], [])]
   refine PMF.bind_congr_on_support _ _ _ fun x hx => ?_
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hx
-  have hst : x.2 = ([], []) := (hzero pk).run_interpret_invariant dummyRaw
-    (fun _ st => st = ([], [])) (fun _ _ h => h)
-    (fun _ _ s hs _ s' hsupp => by
-      simp only [dummyRaw, PMF.mem_support_pure_iff, Prod.mk.injEq] at hsupp
-      exact hsupp.2 ▸ hs)
-    rfl x.1 x.2 hx
-  rcases x with ⟨out, ⟨cache, signed⟩⟩
-  rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
-  simp only [dvsEncodedROMScheme, OracleComp.interpret_map, OracleComp.interpret_query,
+  have hst := ProbOracleComp.snd_eq_of_mem_support_runWith_zero dummyRaw (hzero pk) ([], []) hx
+  simp only [dvsEncodedROMScheme, hst, OracleComp.interpret_map, OracleComp.interpret_query,
     StateT.run_map, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.monad_map_eq_map]
   rw [ROMSignature.run_oracle_of_lookup_eq_none (cache := []) rfl]
   simp only [pmf_norm, List.contains_nil, Bool.not_false, Bool.and_true]
@@ -266,12 +250,6 @@ theorem succProbability_wordEufCmaGame_dvsNative_zeroQuery_le
       Probability.PMF.bind_apply_le_on_support _ fun x _ => ?_
     let sw := dvsSigWordDecoder.decode x.1.2
     let r : ZMod (F.order d) := ofBits sw.c1Word + ofBits sw.c2Word
-    have hfun :
-        (fun c : BitString w => F.dvsVerifyBits d x.1.2 (List.ofFn c)) =
-          fun c => decide (r = (ofBits (List.ofFn c) : ZMod (F.order d))) := by
-      funext c
-      rw [Bool.eq_iff_iff, decide_eq_true_iff, dvsVerifyBits, beq_iff_eq,
-        ← ZMod.natCast_eq_natCast_iff', Nat.cast_add]
     rw [show ((PMF.uniformOfFintype (BitString w)).bind fun c =>
           PMF.pure (F.dvsVerifyBits d x.1.2 (List.ofFn c))) =
         PMF.map (fun c => decide (r = (ofBits (List.ofFn c) : ZMod (F.order d))))
@@ -279,10 +257,11 @@ theorem succProbability_wordEufCmaGame_dvsNative_zeroQuery_le
       rw [← PMF.bind_pure_comp]
       congr 1
       funext c
-      exact congrArg PMF.pure (congrFun hfun c)]
-    exact (bad_dvsChallenge_le (F.order d) w r).trans_eq
-      (by simp [one_div, ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (F.order d))),
-        ENNReal.coe_inv (pow_ne_zero w two_ne_zero)])
+      exact congrArg PMF.pure (by
+        rw [Bool.eq_iff_iff, decide_eq_true_iff, dvsVerifyBits, beq_iff_eq,
+          ← ZMod.natCast_eq_natCast_iff', Nat.cast_add])]
+    simpa [one_div, ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne (F.order d))),
+      ENNReal.coe_inv (pow_ne_zero w two_ne_zero)] using bad_dvsChallenge_le (F.order d) w r
   ennreal_to_nnreal at hle
   simpa [Game.succProbability] using hle
 
@@ -307,10 +286,8 @@ theorem succProbability_wordEufCmaGame_dvsNative_zeroQuery_le_of_le
         ← ZMod.natCast_eq_natCast_iff'] at hc₁ hc₂
       exact (F.challengeEmbedding d hw).injective (hc₁.symm.trans hc₂)
     exact Probability.PMF.uniformOfFintype_bind_pure_apply_true_le hsub
-  rw [Game.succProbability, show (2 ^ w : ℝ≥0)⁻¹ =
-    ((Fintype.card (BitString w) : ℝ≥0∞)⁻¹).toNNReal by
-      simp [BitString, ENNReal.toNNReal_ofNat]]
-  exact ENNReal.toNNReal_mono (by simp) hle
+  ennreal_to_nnreal at hle
+  simpa [Game.succProbability, BitString] using hle
 
 /-- Explicit `0`-query uniform strict oracle-PPT word forger outputting an empty message and the
 all-zero signature `encDVSSigWord ⟨[], [], [], []⟩`. -/
@@ -344,19 +321,11 @@ theorem inv_two_pow_le_succProbability_wordEufCmaGame_dvsZeroQueryForger
       (isQueryBounded_dvsZeroQueryForger n)]
     refine Probability.PMF.le_bind_apply_on_support _ fun _ _ => ?_
     simp only [dvsZeroQueryForger, ProbOracleComp.runWith_pure, PMF.pure_bind]
-    have hzero : F.dvsVerifyBits d (encDVSSigWord ⟨[], [], [], []⟩)
-        (List.ofFn (fun _ : Fin w => false)) = true := by
-      rw [dvsVerifyBits, dvsSigWordDecoder.decode_enc, List.ofFn_const, ofBits_replicate_false]
-      simp [show ofBits [] = 0 from ofBits_replicate_false 0]
-    let c0 : BitString w := fun _ => false
-    have hterm : (((2 ^ w : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
-        (PMF.uniformOfFintype (BitString w)) c0 *
-          (PMF.pure (F.dvsVerifyBits d (encDVSSigWord ⟨[], [], [], []⟩) (List.ofFn c0))) true := by
-      rw [PMF.uniformOfFintype_apply, PMF.pure_apply, hzero, ite_eq_left rfl, mul_one]
-      simp [BitString, ENNReal.coe_inv (pow_ne_zero w two_ne_zero)]
-    rw [hterm, PMF.bind_apply]
-    exact le_tsum (fun c => (PMF.uniformOfFintype (BitString w)) c *
-      (PMF.pure (F.dvsVerifyBits d (encDVSSigWord ⟨[], [], [], []⟩) (List.ofFn c))) true) c0
+    rw [PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (fun _ : Fin w => false))
+    rw [dvsVerifyBits, dvsSigWordDecoder.decode_enc, List.ofFn_const, ofBits_replicate_false]
+    simp [show ofBits [] = 0 from ofBits_replicate_false 0, BitString,
+      ENNReal.coe_inv (pow_ne_zero w two_ne_zero)]
   ennreal_to_nnreal at hle
   simpa [Game.succProbability] using hle
 
@@ -462,32 +431,23 @@ private theorem eufCma_oneHash_world_eq_one (d : F.Desc) (w : ℕ)
   intro pkWord zeroPk pt prog
   have htake (c : BitString w) : List.take w (List.ofFn c) = List.ofFn c :=
     List.take_of_length_le (by simp)
-  rw [show prog = (do
-      let c ← List.take w <$> ProbOracleComp.query (true, pt)
-      return ([], mkSig c)) from rfl, run_interpret_routeWordProgram,
-    ProbOracleComp.runWith_eq_run_interpret]
+  have hor0 : ROMSignature.oracle (BitString w) pt [] =
+      (PMF.uniformOfFintype (BitString w)).bind fun c => PMF.pure (c, [(pt, c)]) :=
+    ROMSignature.run_oracle_of_lookup_eq_none (cache := []) rfl
+  dsimp only [prog]
+  rw [run_interpret_routeWordProgram, ProbOracleComp.runWith_eq_run_interpret]
   simp only [wordQuery, interp_norm, ROMSignature.handler]
-  simp only [StateT.run, Functor.map, PMF.monad_bind_eq_bind, Function.comp_def]
-  rw [show ROMSignature.oracle (BitString w) pt [] =
-      (ROMSignature.oracle (BitString w) pt).run [] from rfl,
-    ROMSignature.run_oracle_of_lookup_eq_none (cache := []) rfl]
-  simp only [PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, encBitString_apply, htake]
+  simp only [StateT.run, Functor.map, PMF.monad_bind_eq_bind, Function.comp_def, hor0,
+    PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, encBitString_apply, htake]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c _ => ?_
-  simp only [dvsEncodedROMScheme, pkWord, dvsPKDecoder.decode_enc]
+  simp only [dvsEncodedROMScheme, pkWord, dvsPKDecoder.decode_enc, hcom]
+  rw [OracleComp.interpret_map, OracleComp.interpret_query]
   let : BEq (List Bool) := instBEqOfDecidableEq
-  rw [hcom, show (OracleComp.interpret (ROMSignature.oracle (BitString w))
-      ((fun c_1 => F.dvsVerifyBits d (mkSig (List.ofFn c)) (List.ofFn c_1)) <$>
-        OracleComp.query (encDVSHashQuery ⟨pkS, pkV, zeroPk, zeroPk, []⟩))) [(pt, c)] =
-      ((OracleComp.interpret (ROMSignature.oracle (BitString w))
-        ((fun c_1 => F.dvsVerifyBits d (mkSig (List.ofFn c)) (List.ofFn c_1)) <$>
-          OracleComp.query pt)).run [(pt, c)]) from rfl,
-    OracleComp.run_interpret_map, OracleComp.run_interpret_query,
-    show (ROMSignature.oracle (BitString w) pt [(pt, c)] : PMF _) =
-      (ROMSignature.oracle (BitString w) pt).run [(pt, c)] from rfl,
-    ROMSignature.run_oracle_of_lookup_eq_some
-      (by rw [List.lookup_cons_self] : List.lookup pt [(pt, c)] = some c)]
-  simp only [pmf_norm, PMF.pure_map, PMF.pure_bind, Prod.map_apply, List.contains_nil,
-    Bool.not_false, Bool.and_true, hver c]
+  have hor1 : ROMSignature.oracle (BitString w) pt [(pt, c)] = PMF.pure (c, [(pt, c)]) :=
+    ROMSignature.run_oracle_of_lookup_eq_some List.lookup_cons_self
+  dsimp only [pt, zeroPk] at hor1 ⊢
+  simp only [Functor.map, StateT.map, hor1, pmf_norm, PMF.pure_bind,
+    List.contains_nil, Bool.not_false, Bool.and_true, hver c]
 
 /-- **`1`-query weak-key attack lower bound (ideal keys):** under `dvsIdealKeyGen`,
 `dvsZeroKeyForger` wins `wordEufCmaGame` with probability at least `(2 * q - 1) / q ^ 2` across
@@ -502,85 +462,60 @@ theorem succProbability_wordEufCmaGame_dvsIdeal_dvsZeroKeyForger_ge
   let d := description n
   let q := F.order d
   let w := width n
-  have hqpos : 0 < q := (F.prime_order d).pos
-  have : NeZero q := ⟨hqpos.ne'⟩
-  let gZero : Game :=
-    (PMF.uniformOfFintype (ZMod q)).bind fun skS =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun skV => PMF.pure (decide (skS = 0 ∨ skV = 0))
+  have : NeZero q := ⟨(F.prime_order d).ne_zero⟩
   have hzeroPk := F.schnorrCommitBits_nil_eq_zero d
   have h0enc : F.encode d (0 : F.Carrier d) = F.schnorrCommitBits (d, []) := by
     rw [hzeroPk, zero_smul]
   have h0bits : ofBits [] = 0 := ofBits_replicate_false 0
-  have hgame :
-      gZero true ≤
-        (wordEufCmaGame (encBitString w)
-          (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (F.dvsSampledRand n d))
-          (F.dvsZeroKeyForger description width n)) true := by
-    rw [wordEufCmaGame_eq_handler_bind,
-      show (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (F.dvsSampledRand n d)).keyGen =
-        F.dvsIdealKeyGen d from rfl]
-    simp only [dvsIdealKeyGen, gZero, pmf_norm, Function.comp_def]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun skS _ =>
-      Probability.PMF.bind_apply_mono_on_support _ _ fun skV _ => ?_
-    by_cases h0 : skS = 0 ∨ skV = 0
-    · simp only [h0, decide_true, PMF.pure_apply, ↓reduceIte]
-      let sigB (b : Bool) (c : List Bool) : List Bool :=
-        if b then encDVSSigWord ⟨(ofBits c % q).bits, [], [], []⟩
-        else encDVSSigWord ⟨[], [], (ofBits c % q).bits, []⟩
-      obtain ⟨b, hb⟩ : ∃ b : Bool, if b then skS = 0 else skS ≠ 0 ∧ skV = 0 := by
-        by_cases hs : skS = 0
-        · exact ⟨true, hs⟩
-        · exact ⟨false, hs, h0.resolve_left hs⟩
-      have hver (c : BitString w) :
-          F.dvsVerifyBits d (sigB b (List.ofFn c)) (List.ofFn c) = true := by
-        cases b <;> simp only [sigB, Bool.false_eq_true, ↓reduceIte, dvsVerifyBits,
-          dvsSigWordDecoder.decode_enc, ofBits_bits, h0bits, zero_add, add_zero, Nat.mod_mod,
-          beq_self_eq_true, q]
-      have hcom (c : List Bool) :
-          F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d (skV • F.generator d))
-            (dvsSigWordDecoder.decode (sigB b c)) =
-            (F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, [])) := by
-        rw [F.dvsCommitWords_encode]
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hb
-          simp only [sigB, Bool.false_eq_true, ↓reduceIte, DesignatedVerifierSig.commitOfSig,
-            dvsSigOfWords, dvsSigWordDecoder.decode_enc, h0bits, Nat.cast_zero, zero_smul,
-            smul_zero, sub_zero, hb.2, h0enc]
-        · simp only [↓reduceIte] at hb
-          simp only [sigB, ↓reduceIte, DesignatedVerifierSig.commitOfSig, dvsSigOfWords,
-            dvsSigWordDecoder.decode_enc, h0bits, Nat.cast_zero, zero_smul, smul_zero, sub_zero, hb,
-            h0enc]
-      have hforger :
-          (F.dvsZeroKeyForger description width n
-            (encDVSPublicKey ⟨F.encode d (skS • F.generator d),
-              F.encode d (skV • F.generator d)⟩)) =
-            (do
-              let c ← List.take w <$> ProbOracleComp.query (true, encDVSHashQuery
-                ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d),
-                  F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, []), []⟩)
-              return ([], sigB b c)) := by
-        cases b
-        · simp only [Bool.false_eq_true, ↓reduceIte] at hb
-          have hne : F.encode d (skS • F.generator d) ≠ F.schnorrCommitBits (d, []) := by
-            rw [hzeroPk, (F.encode_injective d).ne_iff, (F.smul_generator_injective d).ne_iff]
-            exact hb.1
-          simp only [dvsZeroKeyForger, dvsPKDecoder.decode_enc, beq_false_of_ne hne,
-            Bool.false_eq_true, ↓reduceIte, sigB, d, q, w]
-        · simp only [↓reduceIte] at hb
-          simp only [dvsZeroKeyForger, dvsPKDecoder.decode_enc, hb, hzeroPk, beq_self_eq_true,
-            ↓reduceIte, sigB, d, q, w]
-      rw [hforger]
-      have hw := congrArg (fun g : Game => g true) (F.eufCma_oneHash_world_eq_one d w
-        (F.dvsIdealKeyGen d) (F.dvsSampledRand n d) (F.encode d (skS • F.generator d))
-        (F.encode d (skV • F.generator d)) (encDVSSecretKey ⟨F.encScalar d skS,
-          F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩)
-        (sigB b) hcom hver)
-      simp only [PMF.pure_apply, ↓reduceIte] at hw
-      exact le_of_eq hw.symm
-    · simp [h0]
   rw [show F.order (description n) = Fintype.card (ZMod q) from (ZMod.card q).symm,
     ← Probability.PMF.uniformOfFintype_bind_decide_or_eq_apply_true_toNNReal (0 : ZMod q) 0]
-  exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hgame
+  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+  rw [wordEufCmaGame_eq_handler_bind,
+    show (F.dvsEncodedROMScheme d w (F.dvsIdealKeyGen d) (F.dvsSampledRand n d)).keyGen =
+      F.dvsIdealKeyGen d from rfl]
+  simp only [dvsIdealKeyGen, pmf_norm, Function.comp_def]
+  refine Probability.PMF.bind_apply_mono_on_support _ _ fun skS _ =>
+    Probability.PMF.bind_apply_mono_on_support _ _ fun skV _ => ?_
+  by_cases h0 : skS = 0 ∨ skV = 0
+  · simp only [h0, decide_true, PMF.pure_apply, ↓reduceIte]
+    let sigB (c : List Bool) : List Bool :=
+      if skS = 0 then encDVSSigWord ⟨(ofBits c % q).bits, [], [], []⟩
+      else encDVSSigWord ⟨[], [], (ofBits c % q).bits, []⟩
+    have hver (c : BitString w) :
+        F.dvsVerifyBits d (sigB (List.ofFn c)) (List.ofFn c) = true := by
+      by_cases hs : skS = 0 <;>
+        simp only [sigB, hs, ↓reduceIte, dvsVerifyBits, dvsSigWordDecoder.decode_enc,
+          ofBits_bits, h0bits, zero_add, add_zero, Nat.mod_mod, beq_self_eq_true, q]
+    have hcom (c : List Bool) :
+        F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d (skV • F.generator d))
+          (dvsSigWordDecoder.decode (sigB c)) =
+          (F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, [])) := by
+      rw [F.dvsCommitWords_encode]
+      by_cases hs : skS = 0
+      · simp only [sigB, hs, ↓reduceIte, DesignatedVerifierSig.commitOfSig, dvsSigOfWords,
+          dvsSigWordDecoder.decode_enc, h0bits, Nat.cast_zero, zero_smul, smul_zero, sub_zero,
+          h0enc]
+      · simp only [sigB, hs, ↓reduceIte, DesignatedVerifierSig.commitOfSig, dvsSigOfWords,
+          dvsSigWordDecoder.decode_enc, h0bits, Nat.cast_zero, zero_smul, smul_zero, sub_zero,
+          h0.resolve_left hs, h0enc]
+    have hpk :
+        (F.encode d (skS • F.generator d) == F.schnorrCommitBits (d, [])) = decide (skS = 0) := by
+      rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, hzeroPk,
+        (F.encode_injective d).eq_iff, (F.smul_generator_injective d).eq_iff]
+    have hbranch (c : List Bool) :
+        (if decide (skS = 0) = true then
+          (pure ([], encDVSSigWord ⟨(ofBits c % q).bits, [], [], []⟩) :
+            FunctionOracleComp Bool (List Bool × List Bool))
+        else pure ([], encDVSSigWord ⟨[], [], (ofBits c % q).bits, []⟩)) = pure ([], sigB c) := by
+      by_cases hs : skS = 0 <;> simp [hs, sigB]
+    dsimp only [dvsZeroKeyForger]
+    dsimp only [d, q] at hbranch
+    rw [dvsPKDecoder.decode_enc, hpk]
+    simp_rw [hbranch]
+    rw [F.eufCma_oneHash_world_eq_one d w _ (F.dvsSampledRand n d)
+      (F.encode d (skS • F.generator d)) (F.encode d (skV • F.generator d)) _ sigB hcom hver]
+    simp
+  · simp [h0]
 
 /-- **`1`-query weak-key attack lower bound (`dvsNativeROMScheme`):** via
 `closeTo_dvsNativeKeyGen`, `dvsZeroKeyForger` wins `wordEufCmaGame` against `dvsNativeROMScheme`
@@ -651,39 +586,29 @@ theorem wordEufCmaGame_dvsIdeal_dvsBruteForger_eq_pure_true (M : ℕ) (descripti
   simp only [dvsIdealKeyGen, pmf_norm, Function.comp_def]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun skS _ =>
     Probability.PMF.bind_eq_pure_of_forall_mem_support fun skV _ => ?_
+  let skWords := F.findExpAux d (F.encode d (skS • F.generator d)) M
+  let mkSig (c : List Bool) := encDVSSigWord ⟨(ofBits c % q).bits,
+    F.schnorrRespondBits (d, skWords, [], (ofBits c % q).bits), [], []⟩
   have hzeroPk := F.schnorrCommitBits_nil_eq_zero d
-  have hsk : (ofBits (F.findExpAux d (F.encode d (skS • F.generator d)) M) : ZMod q) = skS :=
+  have hsk : (ofBits skWords : ZMod q) = skS :=
     F.ofBits_findExpAux_eq d skS M (skS.val_lt.le.trans hM)
   have hcom (c : List Bool) :
       F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d (skV • F.generator d))
-        (dvsSigWordDecoder.decode (encDVSSigWord ⟨(ofBits c % q).bits,
-          F.schnorrRespondBits (d, F.findExpAux d (F.encode d (skS • F.generator d)) M, [],
-            (ofBits c % q).bits),
-          [], []⟩)) = (F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, [])) := by
+        (dvsSigWordDecoder.decode (mkSig c)) =
+        (F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, [])) := by
     rw [F.dvsCommitWords_encode]
-    simp only [dvsSigWordDecoder.decode_enc, DesignatedVerifierSig.commitOfSig, dvsSigOfWords,
-      schnorrRespondBits, ofBits_bits, ZMod.natCast_mod, Nat.cast_mul, hsk,
+    simp only [mkSig, dvsSigWordDecoder.decode_enc, DesignatedVerifierSig.commitOfSig,
+      dvsSigOfWords, schnorrRespondBits, ofBits_bits, ZMod.natCast_mod, Nat.cast_mul, hsk,
       hzeroPk, show ofBits [] = 0 from ofBits_replicate_false 0, Nat.cast_zero, zero_add,
       zero_smul, sub_self, mul_smul]
   have hver (c : BitString w) :
-      F.dvsVerifyBits d (encDVSSigWord ⟨(ofBits (List.ofFn c) % q).bits,
-        F.schnorrRespondBits (d, F.findExpAux d (F.encode d (skS • F.generator d)) M, [],
-          (ofBits (List.ofFn c) % q).bits), [], []⟩) (List.ofFn c) = true := by
+      F.dvsVerifyBits d (mkSig (List.ofFn c)) (List.ofFn c) = true := by
     rw [dvsVerifyBits, dvsSigWordDecoder.decode_enc]
     simp only [ofBits_bits, show ofBits [] = 0 from ofBits_replicate_false 0, add_zero,
       Nat.mod_mod, beq_self_eq_true, q]
-  rw [show F.dvsBruteForger M description width n
-      (encDVSPublicKey ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d)⟩) =
-      (do
-        let c ← List.take w <$> ProbOracleComp.query (true, encDVSHashQuery
-          ⟨F.encode d (skS • F.generator d), F.encode d (skV • F.generator d),
-            F.schnorrCommitBits (d, []), F.schnorrCommitBits (d, []), []⟩)
-        return ([], encDVSSigWord ⟨(ofBits c % q).bits,
-          F.schnorrRespondBits (d, F.findExpAux d (F.encode d (skS • F.generator d)) M, [],
-            (ofBits c % q).bits), [], []⟩)) from by
-    simp only [dvsBruteForger, dvsPKDecoder.decode_enc, d, q, w]]
+  simp only [dvsBruteForger, dvsPKDecoder.decode_enc]
   exact F.eufCma_oneHash_world_eq_one d w (F.dvsIdealKeyGen d) (F.dvsSampledRand n d)
-    _ _ _ _ hcom hver
+    _ _ _ mkSig hcom hver
 
 /-- **Bounded-order EUF-CMA break (`dvsNativeROMScheme`):** whenever `F.order (description n) ≤ M`,
 `dvsBruteForger` wins `wordEufCmaGame` against `dvsNativeROMScheme` with probability at least
@@ -780,10 +705,8 @@ private theorem dvsNonTransfer_oneSignZeroS1_sim (n : ℕ) (d : F.Desc) (w : ℕ
   simp only [pmf_norm, PMF.pure_map, PMF.map_bind, PMF.bind_bind, PMF.pure_bind,
     dvsSampledRand, dvsSimSignIdeal, OracleComp.runWith_map, OracleComp.runWith_query,
     Prod.map_apply, id_eq, dvsSimSignWords, dvsSigWordDecoder.decode_enc, hnil, PMF.bind_const]
-  rw [show ((F.sampleExp n d).eval.bind fun a => PMF.pure (decide ((a : ZMod q) = 0))) =
-      μ.bind fun sSim => PMF.pure (decide (sSim = 0)) from by
-    simp only [μ, PMF.bind_map, Function.comp_def]]
-  exact Probability.PMF.bind_pure_decide_eq_apply_true' μ 0
+  simpa [μ, PMF.bind_map, Function.comp_def] using
+    Probability.PMF.bind_pure_decide_eq_apply_true' μ 0
 
 private theorem dvsNonTransfer_oneSignZeroS1_real (n : ℕ) (d : F.Desc) (w : ℕ) :
     let q := F.order d
@@ -792,8 +715,6 @@ private theorem dvsNonTransfer_oneSignZeroS1_real (n : ℕ) (d : F.Desc) (w : �
       (dvsOneSignZeroS1Distinguisher w)) true = ∑ x : ZMod q, μ x * μ x := by
   intro q μ
   have : NeZero q := ⟨(F.prime_order d).ne_zero⟩
-  have hof0 : ofBits (List.ofFn (fun _ : Fin w => false)) = 0 := by
-    rw [List.ofFn_const, ofBits_replicate_false]
   have hnil (x : ZMod q) : (F.encScalar d x == []) = decide (x = 0) := by
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff]
     simp [PrimeOrderGroupFamily.encScalar, encNat_apply, Nat.bits_eq_nil, ZMod.val_eq_zero]
@@ -810,17 +731,16 @@ private theorem dvsNonTransfer_oneSignZeroS1_real (n : ℕ) (d : F.Desc) (w : �
   simp_rw [ProbOracleComp.runWith_pure]
   simp only [pmf_norm, dvsEncodedROMScheme, dvsSKDecoder.decode_enc, OracleComp.runWith_map,
     OracleComp.runWith_query, Prod.map_apply, id_eq, PMF.pure_map, PMF.map_bind, PMF.bind_bind,
-    PMF.pure_bind, dvsSampledRand, hof0, dvsSignWords, dvsSigWordDecoder.decode_enc, hsub,
-    schnorrRespondBits_encScalar, hof, mul_one, hnil, PMF.bind_const, ← sub_eq_add_neg,
-    sub_eq_zero]
+    PMF.pure_bind, dvsSampledRand, List.ofFn_const, ofBits_replicate_false, dvsSignWords,
+    dvsSigWordDecoder.decode_enc, hsub, schnorrRespondBits_encScalar, hof, mul_one, hnil,
+    PMF.bind_const, ← sub_eq_add_neg, sub_eq_zero]
   rw [show ((F.sampleExp n d).eval.bind fun r =>
       (F.sampleExp n d).eval.bind fun cSim =>
         PMF.pure (decide ((r : ZMod q) = (cSim : ZMod q)))) =
       μ.bind fun r => μ.bind fun cSim => PMF.pure (decide (r = cSim)) from by
     simp only [μ, PMF.bind_map, Function.comp_def]]
-  simp only [PMF.bind_apply, tsum_fintype]
-  refine Finset.sum_congr rfl fun r _ => congrArg (μ r * ·) ?_
-  simp [PMF.pure_apply]
+  rw [PMF.bind_apply, tsum_fintype]
+  simp only [Probability.PMF.bind_pure_decide_eq_apply_true]
 
 private theorem sampleExp_zero_sub_sum_sq_eq (n : ℕ) (d : F.Desc) (hq3 : 3 ≤ F.order d) :
     let q := F.order d
@@ -829,27 +749,21 @@ private theorem sampleExp_zero_sub_sum_sq_eq (n : ℕ) (d : F.Desc) (hq3 : 3 ≤
     (μ 0).toReal - ∑ x : ZMod q, (μ x).toReal * (μ x).toReal =
       (((q - M % q) * (M / q) : ℕ) : ℝ) / (M : ℝ) ^ 2 := by
   intro q M μ
-  have hqpos : 0 < q := (F.prime_order d).pos
-  have : NeZero q := ⟨hqpos.ne'⟩
+  have : NeZero q := ⟨(F.prime_order d).ne_zero⟩
   have : NeZero M := ⟨pow_ne_zero _ two_ne_zero⟩
   have hmod_pos : 0 < M % q := Nat.pos_of_ne_zero fun h => by
     have hle : q ≤ 2 := Nat.le_of_dvd (by norm_num)
       ((F.prime_order d).dvd_of_dvd_pow (Nat.dvd_of_mod_eq_zero h))
     omega
-  have hμeq : μ = (PMF.uniformOfFintype (Fin M)).map fun x => (x.val : ZMod q) := by
-    simp only [μ, PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.map_comp,
-      Function.comp_def, ZMod.natCast_mod, M, q]
   have hμx (x : ZMod q) : (μ x).toReal =
       ((M / q + if x.val < M % q then 1 else 0 : ℕ) : ℝ) / M := by
-    simpa [hμeq] using Probability.PMF.toReal_map_natCast_apply M q x
+    simpa [μ, PrimeOrderGroupFamily.sampleExp, ProbComp.eval_sampleModNat, PMF.map_comp,
+      Function.comp_def, ZMod.natCast_mod, M, q] using
+      Probability.PMF.toReal_map_natCast_apply M q x
   have hμ0 : (μ 0).toReal = ((M / q + 1 : ℕ) : ℝ) / M := by simp [hμx, hmod_pos]
   have hcomb : (μ 0).toReal - ∑ x : ZMod q, (μ x).toReal * (μ x).toReal =
       ∑ x : ZMod q, (μ x).toReal * ((μ 0).toReal - (μ x).toReal) := by
-    conv_lhs =>
-      lhs
-      rw [← one_mul (μ 0).toReal, ← Probability.PMF.sum_toReal μ, Finset.sum_mul]
-    rw [← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun _ _ => (mul_sub _ _ _).symm
+    simp_rw [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
   have hterm (x : ZMod q) : (μ x).toReal * ((μ 0).toReal - (μ x).toReal) =
       if M % q ≤ x.val then ((M / q : ℕ) : ℝ) / (M : ℝ) ^ 2 else 0 := by
     rw [hμx x, hμ0]
@@ -857,8 +771,7 @@ private theorem sampleExp_zero_sub_sum_sq_eq (n : ℕ) (d : F.Desc) (hq3 : 3 ≤
     · simp only [hx, Nat.not_lt.mpr hx, ↓reduceIte, Nat.add_zero]
       push_cast
       ring
-    · have hlt : x.val < M % q := Nat.lt_of_not_ge hx
-      simp [hx, hlt]
+    · simp [hx, Nat.lt_of_not_ge hx]
   have hcard : (Finset.univ.filter (fun x : ZMod q => M % q ≤ x.val)).card = q - M % q := by
     refine (Finset.card_bij (fun (x : ZMod q) _ => (⟨x.val, ZMod.val_lt x⟩ : Fin q))
       (fun x hx => by simpa [Finset.mem_filter] using hx)
@@ -866,10 +779,8 @@ private theorem sampleExp_zero_sub_sum_sq_eq (n : ℕ) (d : F.Desc) (hq3 : 3 ≤
       fun y hy => ⟨(y.val : ZMod q), ?_, Fin.ext (ZMod.val_cast_of_lt y.isLt)⟩).trans
       (Cslib.ForMathlib.Fin.card_filter_le_val (n := q) (M % q))
     simpa [Finset.mem_filter, ZMod.val_cast_of_lt y.isLt] using hy
-  rw [hcomb]
-  simp_rw [hterm]
-  rw [← Finset.sum_filter (p := fun x : ZMod q => M % q ≤ x.val), Finset.sum_const, hcard,
-    nsmul_eq_mul, mul_div_assoc', ← Nat.cast_mul, mul_comm (q - M % q)]
+  simp only [hcomb, hterm, ← Finset.sum_filter (p := fun x : ZMod q => M % q ≤ x.val),
+    Finset.sum_const, hcard, nsmul_eq_mul, mul_div_assoc', ← Nat.cast_mul, mul_comm (q - M % q)]
 
 /-- **Exact `1`-signing-query non-transferability bias witness:** at fixed `skS = 1, skV = 1` and
 deterministic all-zero RO replies `fun _ s => PMF.pure (fun _ => false, s)`,
@@ -910,14 +821,11 @@ theorem advantage_dvsNonTransfer_oneSignZeroS1_pos (n : ℕ) (d : F.Desc) (w : �
   set q := F.order d
   set M := 2 ^ (n + (encNat q).length)
   have hprime := F.prime_order d
-  have hmod_lt : M % q < q := Nat.mod_lt M hprime.pos
-  have hq_lt_M : q < M := by
-    have hsz : q < 2 ^ (encNat q).length := by
-      simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.lt_size_self q
-    exact hsz.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))
-  have hdiv_pos : 0 < M / q := Nat.div_pos hq_lt_M.le hprime.pos
-  have hnum_pos : 0 < (q - M % q) * (M / q) := Nat.mul_pos (Nat.sub_pos_of_lt hmod_lt) hdiv_pos
-  have hM_pos : (0 : ℝ≥0) < M := by positivity
-  exact div_pos (by exact_mod_cast hnum_pos) (pow_pos hM_pos 2)
+  have hsub_pos : 0 < q - M % q := Nat.sub_pos_of_lt (Nat.mod_lt M hprime.pos)
+  have hsz : q < 2 ^ (encNat q).length := by
+    simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.lt_size_self q
+  have hdiv_pos : 0 < M / q :=
+    Nat.div_pos (hsz.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left _ _))).le hprime.pos
+  positivity
 
 end Cslib.Crypto.PrimeOrderGroupFamily
