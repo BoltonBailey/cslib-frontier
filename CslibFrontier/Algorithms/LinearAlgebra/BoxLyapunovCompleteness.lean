@@ -16,11 +16,11 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 
 `Cslib.LinearAlgebra.BoxLyapunovCert` certifies stability for a box of constant gains, and may not
 exist for a box in which every gain vector gives a stable system. Here it is shown that subdivision
-suffices: for a rational system with `m` gains and a rational box, some tree of sub-boxes carries
-accepted certificates **exactly when** at every real gain vector of the box the algebraic loop is
-solvable and the closed loop is Hurwitz
-(`Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`). The solvability is a hypothesis of
-its own: stability is a statement about the closed loop, which exists only where the loop is
+suffices: for a rational system with `m` gains and a nonempty rational box, some tree of sub-boxes
+carries accepted certificates **exactly when** at every real gain vector of the box the algebraic
+loop is solvable and the closed loop is Hurwitz
+(`Cslib.LinearAlgebra.BoxLyapunovCert.exists_boxTree_check_iff`). The solvability is a hypothesis
+of its own: stability is a statement about the closed loop, which exists only where the loop is
 solvable.
 
 ## The argument
@@ -198,7 +198,7 @@ private theorem exists_rat_isLyapunov (hu : IsUnit (1 - diagonal h * L.signal.D)
     simpa only [energyForm, storageBound, Pi.zero_apply, zero_mul, min_self, Finset.sum_const_zero,
       add_zero, σ, Prod.map] using this
   · exact neg_of_forall_sphere (E := (n → ℝ) × (m → ℝ)) (u := (x, w))
-      (fun c u => IsLyapunov.decayForm_smul c u.1 u.2) hq
+      (fun c u => L.decayForm_smul c u.1 u.2) hq
       (by rw [Ne, Prod.mk_eq_zero]; tauto)
 
 /-- **One radius for a compact set of stable gains.** If the loop is solvable and Hurwitz at every

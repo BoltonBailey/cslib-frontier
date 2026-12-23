@@ -139,6 +139,16 @@ variable (c : Netlist)
 
 variable {c}
 
+private theorem length_mapBranches (f : ℕ → Branch → List (ℕ × ℚ)) (b : ℕ) (bs : List Branch) :
+    (mapBranches f b bs).length = bs.length := by
+  induction bs generalizing b with
+  | nil => rfl
+  | cons br bs ih => simp [mapBranches, ih]
+
+theorem length_eSparse : c.eSparse.length = c.size := by simp [eSparse, length_mapBranches]
+
+theorem length_fSparse : c.fSparse.length = c.size := by simp [fSparse, length_mapBranches]
+
 private theorem realOfSparse_eq_rowsOf {R : List (List (ℕ × ℚ))} {g : ℕ → ℕ → ℚ}
     (h : ∀ r j, r < c.size → j < c.size → sparseGet (R.getD r []) j = g r j) :
     realOfSparse c.size c.size R = realOfRows c.size c.size (rowsOf c.size c.size g) := by

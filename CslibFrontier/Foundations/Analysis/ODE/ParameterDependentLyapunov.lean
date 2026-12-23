@@ -77,7 +77,7 @@ subdivision then helps is proved in
   `α > 0` bounds every solution, at every gain vector of the box.
 * `Cslib.ForMathlib.ParametricLoop.isSolutionOn_iff`: the solutions are those of the closed loop.
 * `Cslib.ForMathlib.ParametricLoop.exists_isSolutionOn_exp`: a loop that is singular but consistent
-  at every state has a nonzero solution that does not decay.
+  at every state has a nonzero solution that grows exponentially.
 
 ## References
 
@@ -186,6 +186,16 @@ products `(w - a z) (w - b z)`, which are nonpositive for gains in `[a, b]`. -/
     (2 * l k * w k * (if L.rate k then (L.C *ᵥ x) k else (L.C *ᵥ (L.A *ᵥ x + L.B *ᵥ w)) k) -
       τ k * ((w k - a k * (L.signal.C *ᵥ x + L.signal.D *ᵥ w) k) *
         (w k - b k * (L.signal.C *ᵥ x + L.signal.D *ᵥ w) k)))
+
+/-- The decay form is homogeneous of degree two. -/
+theorem decayForm_smul {a b : m → ℝ} {P : Matrix n n ℝ} {l τ : m → ℝ} (c : ℝ) (x : n → ℝ)
+    (w : m → ℝ) :
+    L.decayForm a b P l τ (c • x) (c • w) = c ^ 2 * L.decayForm a b P l τ x w := by
+  simp only [decayForm, mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul,
+    Pi.smul_apply, mul_add, Finset.mul_sum, ← smul_add]
+  congr 1
+  · ring
+  · exact Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
 
 /-- A lower bound of the energy over the box: `xᵀ P x + Σ μ (C x)²`, with the bounds `μ` of
 `storageBound`. -/
@@ -318,16 +328,6 @@ private theorem energyForm_smul (P : Matrix n n ℝ) (l : m → ℝ) (c : ℝ) (
   congr 1
   · ring
   · exact Finset.sum_congr rfl fun k _ => by ring
-
-omit [DecidableEq m] in
-/-- The decay form is homogeneous of degree two. -/
-theorem decayForm_smul (c : ℝ) (x : n → ℝ) (w : m → ℝ) :
-    L.decayForm a b P l τ (c • x) (c • w) = c ^ 2 * L.decayForm a b P l τ x w := by
-  simp only [decayForm, mulVec_smul, smul_dotProduct, dotProduct_smul, smul_eq_mul,
-    Pi.smul_apply, mul_add, Finset.mul_sum, ← smul_add]
-  congr 1
-  · ring
-  · exact Finset.sum_congr rfl fun k _ => by split_ifs <;> ring
 
 omit [DecidableEq m] in
 private theorem continuous_energyForm : Continuous (L.energyForm a b P l) := by
@@ -506,11 +506,11 @@ theorem isSolutionOn_iff (hu : IsUnit (1 - diagonal h * L.signal.D)) {w : ℝ �
       fun t ht => (key _ _).2 (h2 t ht)⟩
 
 /-- **An unsolvable loop has growing solutions.** If the algebraic loop is singular at the gains `h`
-but its equations have a solution `w` for every state `x`, the loop has a nonzero solution that is
-constant or grows exponentially. -/
+but its equations have a solution `w` for every state `x`, the loop has a nonzero solution that
+grows exponentially. -/
 theorem exists_isSolutionOn_exp (hu : ¬IsUnit (1 - diagonal h * L.signal.D))
     (hC : ∀ x, ∃ w, w = diagonal h *ᵥ (L.signal.C *ᵥ x + L.signal.D *ᵥ w)) :
-    ∃ l ≥ (0 : ℝ), ∃ x w, (x ≠ 0 ∨ w ≠ 0) ∧ ∀ s,
+    ∃ l > (0 : ℝ), ∃ x w, (x ≠ 0 ∨ w ≠ 0) ∧ ∀ s,
       L.IsSolutionOn h (fun t => Real.exp (l * t) • w) (fun t => Real.exp (l * t) • x) s := by
   classical
   set N := 1 - diagonal h * L.signal.D with hN
@@ -527,7 +527,7 @@ theorem exists_isSolutionOn_exp (hu : ¬IsUnit (1 - diagonal h * L.signal.D))
     (not_not.1 fun h => hu ((Matrix.isUnit_iff_isUnit_det _).2 (isUnit_iff_ne_zero.2 h)))
   set A := L.A + L.B * (of K)ᵀ with hA
   obtain ⟨l, hl, hl0⟩ := ((Polynomial.eventually_atTop_not_isRoot
-    A.charpoly_monic.ne_zero).and (Filter.eventually_ge_atTop 0)).exists
+    A.charpoly_monic.ne_zero).and (Filter.eventually_gt_atTop 0)).exists
   rw [Polynomial.IsRoot, Matrix.eval_charpoly] at hl
   set x := (scalar n l - A)⁻¹ *ᵥ (L.B *ᵥ w₀) with hx
   have hlx : L.A *ᵥ x + L.B *ᵥ ((of K)ᵀ *ᵥ x + w₀) = l • x := by

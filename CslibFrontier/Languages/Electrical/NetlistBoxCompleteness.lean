@@ -54,7 +54,9 @@ certificate may use another centre.
 
 ## Limits
 
-* That every netlist with these properties has an accepted reduction is not proved here.
+* The reduction is fixed. That one exists for every centre of index at most one, and the resulting
+  criterion without a reduction, is proved in
+  `CslibFrontier.Languages.Electrical.NetlistBoxCriterion`.
 * There is no bound on the number of sub-boxes, and the proof computes none.
 * The values of a `ToleranceDecl` are treated as independent. If a parameter sets several elements,
   the box also contains circuits that the declaration does not admit, and one of these may be the
@@ -63,7 +65,7 @@ certificate may use another centre.
 
 public section
 
-open Set Matrix Cslib.LinearAlgebra
+open Cslib.LinearAlgebra
 open Cslib.ForMathlib.DescriptorSystem (IsStableWith)
 
 namespace Cslib.Electrical.ValueRangeCert
