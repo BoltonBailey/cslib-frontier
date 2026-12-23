@@ -41,8 +41,9 @@ by pairs of natural numbers for BLS12-381 `E₂`).
 * `Cslib.Crypto.ShortWeierstrassRaw.primeFieldOps`, `primeFieldSpec`, `primeFieldPPT`: canonical
   prime-field instantiation for `ZMod p` in `ℕ`.
 * `Cslib.Crypto.ShortWeierstrassRaw.toRaw`, `rawNorm`, `rawAdd`, `rawSmul`, `rawSmulAux`,
-  `wordAdd`, `wordSmul`: generic coordinate extraction, short-Weierstrass point addition, MSB-first
-  and fuel-bounded LSB-first scalar multiplication, and word-level group operations.
+  `wordAdd`, `wordSmul`, `isOnShortWeierstrassRaw`: generic coordinate extraction, short-Weierstrass
+  point addition, MSB-first and fuel-bounded LSB-first scalar multiplication, word-level group
+  operations, and canonical on-curve membership check.
 
 ## Main results
 
@@ -53,9 +54,9 @@ by pairs of natural numbers for BLS12-381 `E₂`).
   `rawSmulAux_toRaw`: exact agreement between executable short-Weierstrass arithmetic and Mathlib's
   `WeierstrassCurve.Affine.Point` group law.
 * `Cslib.Crypto.ShortWeierstrassRaw.length_encRawPoint_of_bounded`, `computableInPolyTime_rawNorm`,
-  `computableInPolyTime_rawAdd`, `computableInPolyTime_wordAdd`, `computableInPolyTime_wordSmul`:
-  encoded-length bounds and polynomial-time certificates for curve addition and scalar
-  multiplication.
+  `computableInPolyTime_rawAdd`, `computableInPolyTime_wordAdd`, `computableInPolyTime_wordSmul`,
+  `computableInPolyTime_isOnShortWeierstrassRaw`: encoded-length bounds and polynomial-time
+  certificates for curve addition, scalar multiplication, and canonical on-curve membership.
 -/
 
 public section
@@ -786,5 +787,45 @@ theorem computableInPolyTime_wordSmul_prime {p : ℕ} [Fact p.Prime] (aRaw : ℕ
     ((2 * (encNat p).length + 1) + (encNat p).length + 1)
     fun _ h => length_encRawPoint_of_bounded
       (fun _ hr => length_encNat_mono (Nat.le_of_lt hr)) h
+
+/-- Canonical membership check for `encRawPoint`-encoded points on the short-Weierstrass curve
+`y² ≡ x³ + a x + b (mod p)` over `ZMod p`: verifies canonical encoding, reduced coordinates
+`< p`, and the short-Weierstrass curve equation (with `none` representing infinity). -/
+@[expose] def isOnShortWeierstrassRaw (p a b : ℕ) (q : Unit × List Bool) : Bool :=
+  let w := q.2
+  let raw := (decRawPoint Decoder.nat).decode w
+  (encRawPoint ℕ encNat raw == w) &&
+    match raw with
+    | none => true
+    | some P =>
+      decide (P.x < p ∧ P.y < p ∧
+        P.y * P.y % p = (P.x * P.x * P.x + a * P.x + b) % p)
+
+/-- Polynomial-time certificate for `isOnShortWeierstrassRaw p a b`. -/
+theorem computableInPolyTime_isOnShortWeierstrassRaw (p a b : ℕ) :
+    ComputableInPolyTime (isOnShortWeierstrassRaw p a b) (encProd encUnit encBits) encBool := by
+  have hdec :
+      ComputableInPolyTime (fun q : Unit × List Bool => (decRawPoint Decoder.nat).decode q.2)
+        (encProd encUnit encBits) (encRawPoint ℕ encNat) :=
+    (decRawPoint Decoder.nat).computableInPolyTime.comp (by realize_ppt)
+  have henc : ComputableInPolyTime
+      (fun q : Unit × List Bool => encRawPoint ℕ encNat ((decRawPoint Decoder.nat).decode q.2))
+      (encProd encUnit encBits) encBits :=
+    hdec.of_enc_eq fun _ => rfl
+  have hcheck : ComputableInPolyTime
+      (fun P : RawAffine ℕ =>
+        decide (P.x < p ∧ P.y < p ∧ P.y * P.y % p = (P.x * P.x * P.x + a * P.x + b) % p))
+      (encRawAffine ℕ encNat) encBool := by
+    have _ : ComputableInPolyTime (fun _ : RawAffine ℕ => p) (encRawAffine ℕ encNat) encNat :=
+      .const p
+    have _ : ComputableInPolyTime (fun _ : RawAffine ℕ => a) (encRawAffine ℕ encNat) encNat :=
+      .const a
+    have _ : ComputableInPolyTime (fun _ : RawAffine ℕ => b) (encRawAffine ℕ encNat) encNat :=
+      .const b
+    realize_ppt
+  have _ := hdec
+  have _ := henc
+  have _ := hcheck
+  realize_ppt [isOnShortWeierstrassRaw]
 
 end Cslib.Crypto.ShortWeierstrassRaw

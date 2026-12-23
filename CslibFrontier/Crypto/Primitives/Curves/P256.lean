@@ -7,13 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.ByteString.BigEndian
 public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassRaw
-public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
+public import CslibFrontier.Crypto.Primitives.Curves.ShortWeierstrassSEC1
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Module.ZMod
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # NIST P-256 (`secp256r1`) Elliptic Curve
@@ -391,23 +389,16 @@ theorem p256N_smul_G : p256N • G = 0 := by
   (Nat.powMod a.val sqrtExp p256P : Fp256)
 
 /-- `sqrtFp256 a` equals `a ^ sqrtExp` in `Fp256`. -/
-theorem sqrtFp256_eq_pow (a : Fp256) : sqrtFp256 a = a ^ sqrtExp := by
-  simp only [sqrtFp256, Nat.powMod_def, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val]
+theorem sqrtFp256_eq_pow (a : Fp256) : sqrtFp256 a = a ^ sqrtExp :=
+  ShortWeierstrassSEC1.sqrt3Mod4_eq_pow p256P a
 
 /-- Whenever `a : Fp256` is a square, `(sqrtFp256 a) ^ 2 = a`. -/
-theorem sqrtFp256_sq_of_isSquare {a : Fp256} (ha : IsSquare a) : (sqrtFp256 a) ^ 2 = a := by
-  rcases ha with ⟨r, rfl⟩
-  rw [sqrtFp256_eq_pow, ← pow_two, ← pow_mul, ← pow_mul]
-  by_cases hr : r = 0
-  · subst hr
-    have hpos : 2 * (sqrtExp * 2) ≠ 0 := by decide
-    simp [zero_pow hpos]
-  · have hexp : 2 * (sqrtExp * 2) = (p256P - 1) + 2 := by decide
-    rw [hexp, pow_add, ZMod.pow_card_sub_one_eq_one hr, one_mul]
+theorem sqrtFp256_sq_of_isSquare {a : Fp256} (ha : IsSquare a) : (sqrtFp256 a) ^ 2 = a :=
+  ShortWeierstrassSEC1.sqrt3Mod4_sq_of_isSquare p256P_mod_four ha
 
 /-- An element `a : Fp256` is a square if and only if `(sqrtFp256 a) ^ 2 = a`. -/
 theorem isSquare_iff_sqrtFp256_sq (a : Fp256) : IsSquare a ↔ (sqrtFp256 a) ^ 2 = a :=
-  ⟨sqrtFp256_sq_of_isSquare, fun h => ⟨sqrtFp256 a, by rw [← pow_two, h]⟩⟩
+  ShortWeierstrassSEC1.isSquare_iff_sqrt3Mod4_sq p256P_mod_four a
 
 /-- Canonical SEC 1 uncompressed point encoding: `[0x00]` for infinity, `0x04 || x || y` (65 bytes)
 for finite affine points. -/
@@ -423,6 +414,14 @@ for finite affine points. -/
   | .some x y _ =>
     (if y.val % 2 == 0 then 0x02 else 0x03) :: (natToFixedBytesBE 32 x.val).toList
 
+private theorem encodeUncompressed_eq (P : P256Point) :
+    encodeUncompressed P = ShortWeierstrassSEC1.encodeUncompressed 32 P := by
+  cases P <;> rfl
+
+private theorem encodeCompressed_eq (P : P256Point) :
+    encodeCompressed P = ShortWeierstrassSEC1.encodeCompressed 32 P := by
+  cases P <;> rfl
+
 /-- `encodeUncompressed 0 = [0x00]`. -/
 @[simp, scoped grind =] theorem encodeUncompressed_zero : encodeUncompressed 0 = [0x00] := rfl
 
@@ -432,55 +431,20 @@ for finite affine points. -/
 /-- Byte length of `encodeUncompressed`: `1` for infinity and `65` for finite points. -/
 theorem encodeUncompressed_length (P : P256Point) :
     (encodeUncompressed P).length = if P = 0 then 1 else 65 := by
-  cases P with
-  | zero => rfl
-  | some _ _ _ => simp [encodeUncompressed]
+  rw [encodeUncompressed_eq]
+  exact ShortWeierstrassSEC1.encodeUncompressed_length 32 P
 
 /-- Byte length of `encodeCompressed`: `1` for infinity and `33` for finite points. -/
 theorem encodeCompressed_length (P : P256Point) :
     (encodeCompressed P).length = if P = 0 then 1 else 33 := by
-  cases P with
-  | zero => rfl
-  | some _ _ _ => simp [encodeCompressed]
+  rw [encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.encodeCompressed_length 32 P
 
 /-- Canonical SEC 1 point decoder accepting `[0x00]`, 33-byte compressed encodings (`0x02`/`0x03`),
 and 65-byte uncompressed encodings (`0x04`), rejecting non-canonical coordinates (`≥ p256P`),
 off-curve coordinates, and malformed prefixes or lengths. -/
-@[expose] def decodeSEC1 : List Byte → Option P256Point
-  | [0x00] => some 0
-  | 0x04 :: rest =>
-    if rest.length == 64 then
-      let xNat := os2ip (rest.take 32)
-      let yNat := os2ip (rest.drop 32)
-      if xNat < p256P ∧ yNat < p256P then
-        let x : Fp256 := (xNat : Fp256)
-        let y : Fp256 := (yNat : Fp256)
-        if hEq : P256Affine.Equation x y then
-          some (.some x y ((P256Affine_nonsingular_iff x y).mpr hEq))
-        else none
-      else none
-    else none
-  | tag :: rest =>
-    if (tag == 0x02 || tag == 0x03) && rest.length == 32 then
-      let xNat := os2ip rest
-      if xNat < p256P then
-        let x : Fp256 := (xNat : Fp256)
-        let rhs : Fp256 := p256Cubic x
-        let y0 : Fp256 := sqrtFp256 rhs
-        if hsq : y0 ^ 2 = rhs then
-          let wantOdd : Bool := tag == 0x03
-          let y : Fp256 := if (y0.val % 2 == 1) == wantOdd then y0 else -y0
-          if (y.val % 2 == 1) == wantOdd then
-            have hEq : P256Affine.Equation x y := by
-              rw [P256Affine_equation_iff]
-              dsimp only [y]
-              split_ifs <;> simpa [neg_sq] using hsq
-            some (.some x y ((P256Affine_nonsingular_iff x y).mpr hEq))
-          else none
-        else none
-      else none
-    else none
-  | [] => none
+@[expose] def decodeSEC1 (bs : List Byte) : Option P256Point :=
+  ShortWeierstrassSEC1.decodeSEC1 32 bs
 
 /-- The empty byte list is rejected by `decodeSEC1`. -/
 @[simp, scoped grind =] theorem decodeSEC1_nil : decodeSEC1 [] = none := rfl
@@ -488,178 +452,22 @@ off-curve coordinates, and malformed prefixes or lengths. -/
 /-- Decoding an uncompressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeUncompressed (P : P256Point) :
     decodeSEC1 (encodeUncompressed P) = some P := by
-  cases P with
-  | zero => rfl
-  | some x y h =>
-    have hxlt : x.val < 256 ^ 32 := lt_trans (ZMod.val_lt x) p256P_lt_two_pow_256
-    have hylt : y.val < 256 ^ 32 := lt_trans (ZMod.val_lt y) p256P_lt_two_pow_256
-    have htake : ((natToFixedBytesBE 32 x.val).toList ++
-        (natToFixedBytesBE 32 y.val).toList).take 32 = (natToFixedBytesBE 32 x.val).toList := by
-      simp
-    have hdrop : ((natToFixedBytesBE 32 x.val).toList ++
-        (natToFixedBytesBE 32 y.val).toList).drop 32 = (natToFixedBytesBE 32 y.val).toList := by
-      simp
-    have hxos : os2ip (natToFixedBytesBE 32 x.val).toList = x.val := by
-      rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hxlt]
-    have hyos : os2ip (natToFixedBytesBE 32 y.val).toList = y.val := by
-      rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hylt]
-    have heq : P256Affine.Equation x y := (P256Affine_nonsingular_iff x y).mp h
-    simp only [encodeUncompressed, decodeSEC1, List.length_append, FixedBytes.length_toList,
-      beq_self_eq_true, ↓reduceIte, htake, hdrop, hxos, hyos, ZMod.val_lt, and_self,
-      ZMod.natCast_zmod_val, heq, ↓reduceDIte]
-
-private theorem neg_val_parity_ne {y : Fp256} (hy : y ≠ 0) :
-    (-y).val % 2 ≠ y.val % 2 := by
-  have hypos : 0 < y.val := Nat.pos_of_ne_zero fun h0 =>
-    hy (ZMod.val_injective p256P (by simpa using h0))
-  have hylt : y.val < p256P := ZMod.val_lt y
-  have hneg : (-y).val = p256P - y.val := by
-    rw [ZMod.neg_val' y, Nat.mod_eq_of_lt (by omega)]
-  have hpodd : p256P % 2 = 1 := by decide
-  omega
-
-private theorem decodeSEC1_cons_of_ne (tag : Byte) (rest : List Byte)
-    (h00 : ¬(tag = 0x00 ∧ rest = [])) (h04 : tag ≠ 0x04) :
-    decodeSEC1 (tag :: rest) =
-      if (tag == 0x02 || tag == 0x03) && rest.length == 32 then
-        let xNat := os2ip rest
-        if xNat < p256P then
-          let x : Fp256 := (xNat : Fp256)
-          let rhs : Fp256 := p256Cubic x
-          let y0 : Fp256 := sqrtFp256 rhs
-          if hsq : y0 ^ 2 = rhs then
-            let wantOdd : Bool := tag == 0x03
-            let y : Fp256 := if (y0.val % 2 == 1) == wantOdd then y0 else -y0
-            if (y.val % 2 == 1) == wantOdd then
-              have hEq : P256Affine.Equation x y := by
-                rw [P256Affine_equation_iff]
-                dsimp only [y]
-                split_ifs <;> simpa [neg_sq] using hsq
-              some (.some x y ((P256Affine_nonsingular_iff x y).mpr hEq))
-            else none
-          else none
-        else none
-      else none := by
-  cases rest with
-  | nil =>
-    have ht0 : tag ≠ 0x00 := fun ht => h00 ⟨ht, rfl⟩
-    unfold decodeSEC1
-    split <;> simp_all
-  | cons _ _ =>
-    unfold decodeSEC1
-    split <;> simp_all
+  rw [encodeUncompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeUncompressed 32 p256P_lt_two_pow_256.le P
 
 /-- Decoding a compressed SEC 1 encoding always recovers the exact point. -/
 @[simp, scoped grind =] theorem decodeSEC1_encodeCompressed (P : P256Point) :
     decodeSEC1 (encodeCompressed P) = some P := by
-  cases P with
-  | zero => rfl
-  | some x y h =>
-    have hxlt : x.val < 256 ^ 32 := lt_trans (ZMod.val_lt x) p256P_lt_two_pow_256
-    have hxos : os2ip (natToFixedBytesBE 32 x.val).toList = x.val := by
-      rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt hxlt]
-    have heq : y ^ 2 = p256Cubic x :=
-      (P256Affine_equation_iff x y).mp ((P256Affine_nonsingular_iff x y).mp h)
-    have hsq : (sqrtFp256 (p256Cubic x)) ^ 2 = p256Cubic x :=
-      sqrtFp256_sq_of_isSquare ⟨y, by rw [← pow_two, heq]⟩
-    set y0 := sqrtFp256 (p256Cubic x)
-    have hy0_cases : y0 = y ∨ y0 = -y := sq_eq_sq_iff_eq_or_eq_neg.mp (hsq.trans heq.symm)
-    have hlen : (natToFixedBytesBE 32 x.val).toList.length = 32 := FixedBytes.length_toList _
-    set tag : Byte := if y.val % 2 == 0 then 0x02 else 0x03
-    have htag0 : tag ≠ 0x00 := by dsimp [tag]; split_ifs <;> decide
-    have htag4 : tag ≠ 0x04 := by dsimp [tag]; split_ifs <;> decide
-    have hcond : ((tag == 0x02 || tag == 0x03) &&
-        ((natToFixedBytesBE 32 x.val).toList.length == 32)) = true := by
-      dsimp [tag]; split_ifs <;> simp [hlen]
-    have hwant : (tag == 0x03) = (y.val % 2 == 1) := by
-      dsimp [tag]
-      split_ifs with hev
-      · have h0 : y.val % 2 = 0 := beq_iff_eq.mp hev
-        simp [h0]
-      · have h1 : y.val % 2 = 1 := by
-          have := beq_eq_false_iff_ne.mp (Bool.eq_false_iff.mpr hev)
-          omega
-        simp [h1]
-    have hpick : (if ((y0.val % 2 == 1) == (y.val % 2 == 1)) = true then y0 else -y0) = y := by
-      rcases hy0_cases with hy0 | hy0
-      · rw [hy0]
-        simp
-      · rw [hy0]
-        by_cases hyz : y = 0
-        · rw [hyz]
-          simp
-        · have hpar := neg_val_parity_ne hyz
-          have hne : (((-y).val % 2 == 1) == (y.val % 2 == 1)) = false := by
-            cases h1 : (-y).val % 2 <;> cases h2 : y.val % 2 <;> simp_all <;> omega
-          simp [hne]
-    change decodeSEC1 (tag :: (natToFixedBytesBE 32 x.val).toList) = some (.some x y h)
-    rw [decodeSEC1_cons_of_ne tag _ (fun hc => htag0 hc.1) htag4, ite_eq_left hcond]
-    dsimp only
-    rw [hxos, ite_eq_left (ZMod.val_lt x), ZMod.natCast_zmod_val, dite_eq_left hsq]
-    dsimp only [y0] at hpick
-    simp only [hwant, hpick, beq_self_eq_true, ↓reduceIte]
-
-private theorem natToFixedBytesBE_os2ip_of_lt {bs : List Byte} (hlen : bs.length = 32)
-    (hlt : os2ip bs < p256P) :
-    (natToFixedBytesBE 32 ((os2ip bs : Fp256).val)).toList = bs := by
-  rw [ZMod.val_natCast_of_lt hlt]
-  apply os2ip_injective_of_length_eq (by simp [hlen])
-  rw [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_trans hlt p256P_lt_two_pow_256)]
-
-private theorem sec1Tag_eq_of_parity {t : Byte} {y : Fp256} (ht : t = 0x02 ∨ t = 0x03)
-    (hp : ((y.val % 2 == 1) == (t == 0x03)) = true) :
-    t = if (y.val % 2 == 0) = true then 0x02 else 0x03 := by
-  rcases ht with rfl | rfl
-  · have hne1 : y.val % 2 ≠ 1 := by
-      simpa [show ((0x02 : Byte) == 0x03) = false by decide] using hp
-    have hev : y.val % 2 = 0 := by omega
-    simp [hev]
-  · have h1 : y.val % 2 = 1 := by
-      simpa [show ((0x03 : Byte) == 0x03) = true by decide] using hp
-    have hne0 : ¬(y.val % 2 = 0) := by omega
-    simp [hne0]
+  rw [encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_encodeCompressed 32 p256P_mod_four p256P_lt_two_pow_256.le P
 
 /-- Complete characterization of `decodeSEC1`: a byte string decodes to `P` if and only if it is
 the canonical uncompressed or canonical compressed SEC 1 encoding of `P`. Every malformed,
 non-canonical (`≥ p256P`), wrong-length, or off-curve byte string is rejected (`none`). -/
 theorem decodeSEC1_eq_some_iff (bs : List Byte) (P : P256Point) :
     decodeSEC1 bs = some P ↔ bs = encodeUncompressed P ∨ bs = encodeCompressed P := by
-  constructor
-  · intro h
-    cases bs with
-    | nil => simp [decodeSEC1] at h
-    | cons tag rest =>
-      by_cases h00 : tag = 0x00 ∧ rest = []
-      · rcases h00 with ⟨rfl, rfl⟩
-        simp only [decodeSEC1, Option.some.injEq] at h
-        subst h
-        exact Or.inl rfl
-      · by_cases h04 : tag = 0x04
-        · subst h04
-          simp only [decodeSEC1] at h
-          split_ifs at h with hlen hlt hEq
-          simp only [Option.some.injEq] at h
-          subst h
-          left
-          have hlen64 : rest.length = 64 := beq_iff_eq.mp hlen
-          have hxt := natToFixedBytesBE_os2ip_of_lt (by simp [hlen64]) hlt.1
-          have hyt := natToFixedBytesBE_os2ip_of_lt (by simp [hlen64]) hlt.2
-          simp only [encodeUncompressed, hxt, hyt, List.take_append_drop]
-        · rw [decodeSEC1_cons_of_ne tag rest h00 h04] at h
-          split_ifs at h with hcond
-          dsimp only at h
-          split_ifs at h with hlt
-          all_goals
-            simp only [Option.some.injEq] at h
-            subst h
-            right
-            simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hcond
-            simp only [encodeCompressed, natToFixedBytesBE_os2ip_of_lt hcond.2 hlt,
-              List.cons.injEq, and_true]
-            exact sec1Tag_eq_of_parity hcond.1 ‹_›
-  · rintro (rfl | rfl)
-    · exact decodeSEC1_encodeUncompressed P
-    · exact decodeSEC1_encodeCompressed P
+  rw [encodeUncompressed_eq, encodeCompressed_eq]
+  exact ShortWeierstrassSEC1.decodeSEC1_eq_some_iff 32 p256P_mod_four p256P_lt_two_pow_256.le bs P
 
 /-! ### Prime-order subgroup and `PrimeOrderGroupFamily` instance -/
 

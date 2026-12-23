@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.ToChunks
 
 /-!
-# Keccak-p[1600, 24], SHA3-512 and byte-aligned SHAKE
+# Keccak-p[1600, 24], SHA3-256, SHA3-512 and byte-aligned SHAKE
 
 This module implements the concrete permutation and byte-aligned extendable-output function from
 [NIST FIPS 202][NISTFIPS202]. The state is a `5 × 5` array of 64-bit lanes. Lane bit `z` is the
@@ -28,8 +28,9 @@ Section 4.
 Keccak-p[1600] rate/capacity split and explicit domain-separation suffix. Bytes are expanded least
 significant bit first, matching NIST's official example state dumps; the suffix and `pad10*1` are
 appended; rate blocks are processed by the existing `Cslib.Crypto.Sponge.hashBlocks`; and output
-bytes are assembled in the same convention. `sha3512` uses the 576-bit rate, suffix `01`, and a
-64-byte output. `shake256` uses the 1088-bit rate and suffix `1111`; SHAKE128 specializes the same
+bytes are assembled in the same convention. `sha3256` uses the 1088-bit rate (`shake256Layout`),
+suffix `01`, and a 32-byte output; `sha3512` uses the 576-bit rate, suffix `01`, and a 64-byte
+output. `shake256` uses the 1088-bit rate and suffix `1111`; SHAKE128 specializes the same
 machinery in `CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128`.
 
 This is a checked executable specification, not a constant-time or efficient implementation, a
@@ -47,6 +48,7 @@ August 2015 standard and does not claim agreement with a future revision or with
   least-significant-bit-first byte boundary.
 * `Cslib.Crypto.Keccak.rateBytesFor`, `squeezeBytesFor`, `byteSponge`: shared byte-aligned sponge
   machinery parameterized by the layout and domain-separation suffix.
+* `Cslib.Crypto.Keccak.sha3256`: byte-aligned SHA3-256.
 * `Cslib.Crypto.Keccak.sha3512`: byte-aligned SHA3-512.
 * `Cslib.Crypto.Keccak.shake256`: byte-aligned SHAKE256 with an output length in bytes.
 
@@ -58,6 +60,7 @@ August 2015 standard and does not claim agreement with a future revision or with
   views are inverse.
 * `Cslib.Crypto.Keccak.length_byteSponge`, `take_byteSponge`: the shared sponge has the requested
   length and preserves prefixes for a fixed suffix.
+* `Cslib.Crypto.Keccak.length_sha3256`: SHA3-256 returns exactly 32 bytes.
 * `Cslib.Crypto.Keccak.length_sha3512`: SHA3-512 returns exactly 64 bytes.
 * `Cslib.Crypto.Keccak.length_shake256`, `take_shake256`: SHAKE256 returns exactly the requested
   byte count, and longer requests preserve the preceding XOF bytes.
@@ -68,8 +71,8 @@ August 2015 standard and does not claim agreement with a future revision or with
   materializing all 25 lanes once per round so 24-round evaluation avoids exponential thunk
   duplication.
 * **Parameterized lane-aligned adapter**: `SpongeLayout` and `SpongeView` expose any rate/capacity
-  split along 64-bit lane boundaries (`ofSpongeView`, `toSpongeView`), allowing SHA3-512, SHAKE256,
-  and SHAKE128 to share a single byte-sponge core (`bitSponge`, `byteSponge`, `byteXof`).
+  split along 64-bit lane boundaries (`ofSpongeView`, `toSpongeView`), allowing SHA3-256, SHA3-512,
+  SHAKE256, and SHAKE128 to share a single byte-sponge core (`bitSponge`, `byteSponge`, `byteXof`).
 * **Explicit LSB-first byte boundary**: `byteBitsLE`, `bitsToByteLE`, and `fixedBytesEquivBitsLE`
   convert bytes least-significant bit first, matching FIPS 202 and NIST reference state dumps.
 
@@ -77,7 +80,7 @@ August 2015 standard and does not claim agreement with a future revision or with
 
 * [National Institute of Standards and Technology, *SHA-3 Standard: Permutation-Based Hash and
   Extendable-Output Functions*, FIPS PUB 202, August 2015][NISTFIPS202], Sections 3.1.2--3.3,
-  Algorithms 1--9, Tables 1--2 and Section 6.2.
+  Algorithms 1--9, Tables 1--2 and Sections 6.1--6.2.
 * NIST, [official SHAKE256 examples for the 0-bit and 1600-bit
   messages](https://csrc.nist.gov/projects/cryptographic-standards-and-guidelines/example-values).
 -/
@@ -521,6 +524,21 @@ FIPS 202's `pad10*1`; `layout` changes only the rate/capacity split. -/
 theorem take_byteXof (layout : SpongeLayout) (input : List (Fin 256)) {m n : ℕ} (h : m ≤ n) :
     (byteXof layout input n).take m = byteXof layout input m := by
   simpa [byteXof] using take_byteSponge layout [true, true, true, true] input h
+
+/-! ### SHA3-256 specialization -/
+
+/-- Byte-aligned SHA3-256 from FIPS 202 Section 6.1.
+
+The input bytes use the explicit little-endian bit convention of `bytesToBitsLE`. The sponge uses
+the 1088-bit rate and 512-bit capacity of `shake256Layout`, the SHA-3 domain separator `01`
+(`[false, true]`) in FIPS bit-string order, and a 32-byte digest. -/
+@[expose] def sha3256 (input : List (Fin 256)) : List (Fin 256) :=
+  byteSponge shake256Layout [false, true] input 32
+
+/-- SHA3-256 returns exactly 32 bytes. -/
+@[simp, scoped grind =] theorem length_sha3256 (input : List (Fin 256)) :
+    (sha3256 input).length = 32 := by
+  simp [sha3256]
 
 /-! ### SHA3-512 specialization -/
 

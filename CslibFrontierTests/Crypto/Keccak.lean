@@ -13,7 +13,7 @@ meta import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
 meta import CslibFrontier.Crypto.Primitives.Hash.Keccak
 
 /-!
-# Tests for Keccak-p[1600, 24], SHA3-512 and SHAKE256
+# Tests for Keccak-p[1600, 24], SHA3-256, SHA3-512 and SHAKE256
 
 The SHA3-512 digests and SHAKE outputs below are from NIST's official 0-bit and 1600-bit-message
 examples. The latter message is 200 repetitions of byte `A3`, so absorption crosses both the
@@ -65,6 +65,21 @@ private def sha3EmptyPaddedState : State :=
 
 #guard (getLane sha3EmptyPaddedState 0 0).toNat == 0x06
 #guard (getLane sha3EmptyPaddedState 3 1).toNat == 0x8000000000000000
+
+/-! ### Official NIST SHA3-256 examples -/
+
+private def sha3256EmptyDigest : List (Fin 256) :=
+  [0xA7, 0xFF, 0xC6, 0xF8, 0xBF, 0x1E, 0xD7, 0x66, 0x51, 0xC1, 0x47, 0x56, 0xA0, 0x61,
+    0xD6, 0x62, 0xF5, 0x80, 0xFF, 0x4D, 0xE4, 0x3B, 0x49, 0xFA, 0x82, 0xD8, 0x0A, 0x4B,
+    0x80, 0xF8, 0x43, 0x4A]
+
+private def sha3256ABCDigest : List (Fin 256) :=
+  [0x3A, 0x98, 0x5D, 0xA7, 0x4F, 0xE2, 0x25, 0xB2, 0x04, 0x5C, 0x17, 0x2D, 0x6B, 0xD3,
+    0x90, 0xBD, 0x85, 0x5F, 0x08, 0x6E, 0x3E, 0x9D, 0x52, 0x5B, 0x46, 0xBF, 0xE2, 0x45,
+    0x11, 0x43, 0x15, 0x32]
+
+#guard sha3256 [] == sha3256EmptyDigest
+#guard sha3256 [0x61, 0x62, 0x63] == sha3256ABCDigest
 
 /-! ### Official NIST SHA3-512 examples -/
 
@@ -122,8 +137,15 @@ example (state : SpongeState) : toSpongeState (ofSpongeState state) = state :=
 example (A : State) : ofSpongeState (toSpongeState A) = A :=
   ofSpongeState_toSpongeState A
 
+example (input : List (Fin 256)) : (sha3256 input).length = 32 := by
+  grind
+
 example (input : List (Fin 256)) : (sha3512 input).length = 64 :=
   length_sha3512 input
+
+example : Turing.MultiTapeTM.ComputableInPolyTime sha3256
+    encByteStringLE encByteStringLE :=
+  computableInPolyTime_sha3256
 
 example : Turing.MultiTapeTM.ComputableInPolyTime sha3512
     encByteStringLE encByteStringLE :=

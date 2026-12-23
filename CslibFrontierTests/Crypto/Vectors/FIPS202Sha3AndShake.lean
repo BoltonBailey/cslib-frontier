@@ -14,7 +14,8 @@ import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 
 Kernel-verified conformance tests (`decide` / `decide +kernel`, zero `native_decide`, zero
 `sorry`, default `maxHeartbeats`) directly invoking canonical `Keccak.byteSponge`,
-`Keccak.shake128`, and `Keccak.shake256` from `CslibFrontier.Crypto.Primitives.Hash.Keccak` and
+`Keccak.sha3256`, `Keccak.shake128`, and `Keccak.shake256` from
+`CslibFrontier.Crypto.Primitives.Hash.Keccak` and
 `CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128` ([NISTFIPS202], Sections 3.1–3.3, 6.1–6.2,
 Algorithms 1–9).
 
@@ -60,8 +61,6 @@ open Cslib Cslib.Crypto Cslib.Crypto.Keccak
 /-! ### Official FIPS 202 `SpongeLayout` values -/
 
 private def sha3224Layout : SpongeLayout := ⟨18, 7, by decide, by decide⟩
-
-private def sha3256Layout : SpongeLayout := ⟨17, 8, by decide, by decide⟩
 
 private def sha3384Layout : SpongeLayout := ⟨13, 12, by decide, by decide⟩
 
@@ -721,13 +720,16 @@ private def sha3256Len136Expected : List (Fin 256) :=
    0x70, 0xa4, 0xef, 0xdc, 0xc2, 0x69, 0x5e, 0xe1]
 
 /-- Official NIST FIPS 202 / CSRC `SHA3-256` vectors (`r = 1088`, `c = 512`, suffix `01`,
-32-byte digest) on `""` and `"abc"`, verified directly on `Keccak.byteSponge` in Lean's kernel. -/
+32-byte digest) on `""` and `"abc"`, verified directly on canonical `Keccak.sha3256` in Lean's
+kernel. -/
 theorem fips202_sha3_256_empty_and_abc :
-    Keccak.byteSponge sha3256Layout [false, true] [] 32 = sha3256EmptyExpected ∧
-    Keccak.byteSponge sha3256Layout [false, true] msgABC 32 = sha3256ABCExpected := by
-  rw [byteSponge_eq_evalByteSpongeFast sha3256Layout [false, true] 0x06 [] 32
+    Keccak.sha3256 [] = sha3256EmptyExpected ∧
+    Keccak.sha3256 msgABC = sha3256ABCExpected := by
+  change Keccak.byteSponge shake256Layout [false, true] [] 32 = _ ∧
+    Keccak.byteSponge shake256Layout [false, true] msgABC 32 = _
+  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 [] 32
       (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast sha3256Layout [false, true] 0x06 msgABC 32
+    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABC 32
       (by decide) (by decide) (by decide)]
   decide +kernel
 
@@ -737,13 +739,13 @@ theorem fips202_sha3_256_empty_and_abc :
 * 136 bytes (`136 * 0x61`) fills the first rate block exactly and spills `pad10*1` into a full 2nd
   padded block (`[0x06, 0x00, ..., 0x80]`), exercising 2 absorbing permutations. -/
 theorem fips202_sha3_256_rate_boundary_135_and_136 :
-    Keccak.byteSponge sha3256Layout [false, true] (List.replicate 135 0x61) 32 =
-      sha3256Len135Expected ∧
-    Keccak.byteSponge sha3256Layout [false, true] (List.replicate 136 0x61) 32 =
-      sha3256Len136Expected := by
-  rw [byteSponge_eq_evalByteSpongeFast sha3256Layout [false, true] 0x06
+    Keccak.sha3256 (List.replicate 135 0x61) = sha3256Len135Expected ∧
+    Keccak.sha3256 (List.replicate 136 0x61) = sha3256Len136Expected := by
+  change Keccak.byteSponge shake256Layout [false, true] (List.replicate 135 0x61) 32 = _ ∧
+    Keccak.byteSponge shake256Layout [false, true] (List.replicate 136 0x61) 32 = _
+  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
       (List.replicate 135 0x61) 32 (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast sha3256Layout [false, true] 0x06
+    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
       (List.replicate 136 0x61) 32 (by decide) (by decide) (by decide)]
   decide +kernel
 
@@ -850,23 +852,21 @@ private def sha3256ABCFlippedExpected : List (Fin 256) :=
 
 /-- FIPS 202 domain separation and 1-bit input tamper avalanche:
 * `SHA3-256("abc")` and `SHAKE256("abc", 32)` share the exact same `r = 1088, c = 512` sponge
-  layout (`sha3256Layout = shake256Layout`) yet diverge completely due solely to the `[false, true]`
-  vs. `[true, true, true, true]` FIPS 202 domain-separation suffix.
+  layout (`shake256Layout`) yet diverge completely due solely to the `[false, true]` vs.
+  `[true, true, true, true]` FIPS 202 domain-separation suffix.
 * Flipping 1 bit in `"abc"` (`0x61 → 0x60`) produces a distinct `SHA3-256` digest. -/
 theorem fips202_domain_separation_and_tamper :
-    sha3256Layout = shake256Layout ∧
-    Keccak.byteSponge sha3256Layout [false, true] msgABC 32 ≠ Keccak.shake256 msgABC 32 ∧
-    Keccak.byteSponge sha3256Layout [false, true] msgABCFlipped 32 = sha3256ABCFlippedExpected ∧
-    Keccak.byteSponge sha3256Layout [false, true] msgABC 32 ≠
-      Keccak.byteSponge sha3256Layout [false, true] msgABCFlipped 32 := by
+    Keccak.sha3256 msgABC ≠ Keccak.shake256 msgABC 32 ∧
+    Keccak.sha3256 msgABCFlipped = sha3256ABCFlippedExpected ∧
+    Keccak.sha3256 msgABC ≠ Keccak.sha3256 msgABCFlipped := by
   have hshake32 : Keccak.shake256 msgABC 32 = shake256ABC144Expected.take 32 := by
     rw [← take_shake256 msgABC (by decide : 32 ≤ 144), fips202_shake256_abc_multiblock_144]
-  have hflip : Keccak.byteSponge sha3256Layout [false, true] msgABCFlipped 32 =
-      sha3256ABCFlippedExpected := by
-    rw [byteSponge_eq_evalByteSpongeFast sha3256Layout [false, true] 0x06 msgABCFlipped 32
+  have hflip : Keccak.sha3256 msgABCFlipped = sha3256ABCFlippedExpected := by
+    change Keccak.byteSponge shake256Layout [false, true] msgABCFlipped 32 = _
+    rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABCFlipped 32
       (by decide) (by decide) (by decide)]
     decide +kernel
-  refine ⟨rfl, ?_, hflip, ?_⟩
+  refine ⟨?_, hflip, ?_⟩
   · rw [fips202_sha3_256_empty_and_abc.2, hshake32]
     decide
   · rw [fips202_sha3_256_empty_and_abc.2, hflip]

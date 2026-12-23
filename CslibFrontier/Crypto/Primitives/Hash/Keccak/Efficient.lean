@@ -20,7 +20,7 @@ import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Uniform polynomial-time certificates for SHA3-512 and SHAKE256
+# Uniform polynomial-time certificates for SHA3-256, SHA3-512 and SHAKE256
 
 This module gives uniform multitape-Turing-machine certificates for the byte-oriented FIPS 202
 functions in `CslibFrontier.Crypto.Primitives.Hash.Keccak`. A byte is represented by exactly eight
@@ -50,6 +50,7 @@ concrete bound for the whole sponge.
   `Cslib.Crypto.Keccak.computableInPolyTime_bitsToBytesLE`: polynomial-time LE byte/bit conversion.
 * `Cslib.Crypto.Keccak.computableInPolyTime_byteSponge`: every fixed lane-aligned layout and
   suffix has a uniform polynomial-time byte-sponge implementation.
+* `Cslib.Crypto.Keccak.computableInPolyTime_sha3256`: uniform polynomial time for SHA3-256.
 * `Cslib.Crypto.Keccak.computableInPolyTime_sha3512`: uniform polynomial time for SHA3-512.
 * `Cslib.Crypto.Keccak.computableInPolyTime_shake256`: uniform polynomial time for SHAKE256,
   including its requested output length.
@@ -263,6 +264,11 @@ polynomial-time in the framed input bytes and the unary requested output length.
         (fun p : List (Fin 256) × ℕ => (p.2 + 8 * layout.rateLanes - 1) / (8 * layout.rateLanes))
         encByteXofInput encUnary).of_enc_eq fun _ => rfl
   realize_ppt [byteSponge, bitSponge, pad10star1]
+
+/-- SHA3-256 is uniformly polynomial-time in its framed little-endian input bytes. -/
+@[fun_prop] theorem computableInPolyTime_sha3256 :
+    ComputableInPolyTime sha3256 encByteStringLE encByteStringLE := by
+  realize_ppt [sha3256]
 
 /-- SHA3-512 is uniformly polynomial-time in its framed little-endian input bytes. -/
 @[fun_prop] theorem computableInPolyTime_sha3512 :
