@@ -34,6 +34,8 @@ place where the termination of calls is argued.
 * `Turing.CounterProgram.WithCalls.Spec`: specifications of the procedures of a program.
 * `Turing.CounterProgram.WithCalls.Spec.HoldsAt`: a procedure meets its specification on given
   global registers and arguments.
+* `Turing.CounterProgram.WithCalls.Spec.Call`: a call meets the specification of a procedure,
+  within a budget.
 
 ## Main results
 
@@ -182,6 +184,12 @@ arguments `args`. -/
 @[expose] def HoldsAt (p : ℕ) (g args : List ℕ) : Prop :=
   S.pre p g args → P.Triple w W G (S.need p g args) (· = (g, args)) (P.body p)
     fun y => S.post p g args y.1 (y.2.getD 0 0)
+
+/-- A call of procedure `p` on the arguments `args` meets the specification `S` within the
+budget `n`, and its postcondition gives `Q`. -/
+@[expose] def Call (p : ℕ) (g args : List ℕ) (n : ℕ) (Q : List ℕ → ℕ → Prop) : Prop :=
+  S.HoldsAt P w W G p g args ∧ S.pre p g args ∧ S.need p g args ≤ n ∧
+    ∀ g' v, S.post p g args g' v → Q g' v
 
 /-- All procedures meet their specifications at the values of the measure `μ` below `m`. -/
 @[expose] def Below {β : Type*} (rel : β → β → Prop) (μ : ℕ → List ℕ → List ℕ → β) (m : β) :

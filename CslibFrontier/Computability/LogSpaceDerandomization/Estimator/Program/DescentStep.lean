@@ -275,13 +275,6 @@ def Moved (Rb' : List ℕ → σ → Prop) (node : ℕ) (g g' : List ℕ) (v : �
   | none => g' = g ∧ v = 0
   | some (u, y) => Rb' g' y ∧ g'.getD node 0 = g.getD node 0 ∧ v = u + 1
 
-/-- A call of procedure `p` on the arguments `args` meets the specification `S` within the
-budget `n`, and its postcondition gives `Q`. -/
-def Call (S : Spec) (P : WithCalls) (w : List Bool) (W G p : ℕ) (g args : List ℕ) (n : ℕ)
-    (Q : List ℕ → ℕ → Prop) : Prop :=
-  S.HoldsAt P w W G p g args ∧ S.pre p g args ∧ S.need p g args ≤ n ∧
-    ∀ g' v, S.post p g args g' v → Q g' v
-
 /-- The numbers of the procedures and primitives that the step and predecessor procedures use. -/
 structure DescentIdx extends EdgeIdx where
   /-- The start test, on `[i]`. -/
@@ -314,23 +307,23 @@ at a port of the root, with global registers that fit. -/
 structure RowHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (Lb : σ → Prop)
     (Rb' : List ℕ → σ → Prop) (a : DescentIdx) (B : ℕ) (nRow : List Record → ℕ → ℕ) : Prop where
   admits {g : List ℕ} {x : σ} {i : ℕ} : Rb' g x → Lb x → i < D.ports → width g ≤ G →
-    Call S P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
+    S.Call P w W G a.admits g [i] (nRow [] 0) fun g' v => g' = g ∧ v = (D.admits x i).toNat
   route {g : List ℕ} {x : σ} {rs : List Record} {ℓ o : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .walk rs ℓ o) → D.Legal root Lb (x, .walk rs ℓ o) →
-    Call S P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.route g [ℓ, o] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = routeCode ((D.row root rs).bind fun c => D.route c x ℓ o)
   child {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.child g [ℓ, e] (nRow rs ℓ) fun g' v =>
       g' = g ∧ v = D.childCode (D.lineAt root rs ℓ e)
   up {g : List ℕ} {x : σ} {rs : List Record} {ℓ e : ℕ} :
     EdgeR Rb' a.node (D.pk root B) g (x, .chosen rs ℓ e) → D.Legal root Lb (x, .chosen rs ℓ e) →
-    Call S P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
+    S.Call P w W G a.up g [ℓ, e] (nRow rs ℓ) fun g' v =>
       Moved Rb' a.node g g' v ((D.lineAt root rs ℓ e).bind fun l => l.move.up l.port x)
   close {g : List ℕ} {x : σ} {rs : List Record} {r : Record} {k : Node} :
     k = .arrived rs r ∨ k = .done (r :: rs) → EdgeR Rb' a.node (D.pk root B) g (x, k) →
     D.Legal root Lb (x, k) →
-    Call S P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
+    S.Call P w W G a.close g [r.code, r.term] (nRow rs r.code) fun g' v =>
       Moved Rb' a.node g g' v (((D.lineAt root rs r.code r.term).bind fun l =>
         (l.post x).filter l.fits).map ((0, ·)))
 
@@ -624,7 +617,7 @@ theorem tPair {a : DescentIdx} (hW : 16 * (2 * s + 1) ≤ W) (hpair : PrimComput
 the larger `s'`. -/
 theorem tCallC {S : Spec} {s' : ℕ} (hW : 16 * (2 * s' + 1) ≤ W) (hs : s ≤ s') {i p : ℕ}
     {args : List Expr} {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 s r) (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
     (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s' ∧
       (Small 16 s' (write r i v) → P.Triple w W G n (· = (g', write r i v)) st Q)) :
@@ -685,7 +678,7 @@ register. -/
 theorem tRowCall {a : DescentIdx} {B : ℕ} {S : Spec} {s sB : ℕ} (hW : 16 * (2 * sB + 1) ≤ W)
     (hs : s ≤ sB) (hdrop : PrimComputes P a.drop Nums.drop) {i p : ℕ} {args : List Expr}
     {vals : List ℕ} (hargs : args.map (·.eval (cleared r)) = vals) {m : ℕ}
-    {R : List ℕ → ℕ → Prop} (hC : Call S P w W G p g vals m R) (hg : width g ≤ G)
+    {R : List ℕ → ℕ → Prop} (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G)
     (hr : Small 16 sB r) (hN : NodeRegs B (g.getD a.node 0) s r)
     (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16) (hi1 : i ≠ 1) (hi2 : i ≠ 2) (hi4 : i ≠ 4)
     (k : ∀ g' v, R g' v → g'.getD a.node 0 = g.getD a.node 0 ∧ width g' ≤ G ∧ v < 2 ^ sB ∧
