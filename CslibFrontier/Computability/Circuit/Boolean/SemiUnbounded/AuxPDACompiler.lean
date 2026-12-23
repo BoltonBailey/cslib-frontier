@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuit
-public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.WeightGenerator
+public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.MinIsolation
 public import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurface
-public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 
 /-!
 # Normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -38,9 +37,8 @@ The compiled circuit:
 * has polynomial gate count `N = poly(n)` and logarithmic AND-depth `O(log N)` whenever
   `s(n) = O(log n)` and `t(n) = poly(n)` (`compileAuxPDA_gateCount_polynomiallyBounded`,
   `compileAuxPDA_andLevel_le_log_gateCount`);
-* feeds directly into Work Package 1's `exists_generatedGateWeight_isMinIsolating` and Work
-  Package 2's `WeightGenerator.generatedGateWeight_certified` with zero stand-in hypotheses
-  (`compileAuxPDA_exists_minIsolating_seed`, `LogCFL.exists_normalForm_circuit_family_certified`);
+* feeds directly into Work Package 1's `exists_generatedGateWeight_isMinIsolating`
+  (`compileAuxPDA_exists_minIsolating_seed`);
 * provides a computable `DecidableRel` instance (`instDecidableOrChildCompileAuxPDA`) on the
   compiled circuit's `orChild` relation whenever `M.Tr` is decidable.
 
@@ -67,9 +65,6 @@ result). The uniform `LogCFL = UAuxPDA = coUAuxPDA` endpoint built on this compi
   AND-depth and polynomial circuit size.
 * `Cslib.Circuits.Boolean.AuxPDACompiler.compileAuxPDA_exists_minIsolating_seed`: direct
   instantiation of Work Package 1's min-isolation theorem.
-* `Cslib.Circuits.Boolean.AuxPDACompiler.LogCFL.exists_normalForm_circuit_family_certified`:
-  end-to-end Work Package 1 + 2 + 3 + 4 normal-form compilation and weight-generator certification
-  for every language in `Cslib.Complexity.LogCFL`.
 
 ## References
 
@@ -79,9 +74,7 @@ result). The uniform `LogCFL = UAuxPDA = coUAuxPDA` endpoint built on this compi
 
 public section
 
-open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM Cslib.Complexity
-open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
-open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
+open _root_.Turing _root_.Turing.AuxPDA
 
 namespace Cslib.Circuits.Boolean.AuxPDACompiler
 
@@ -454,7 +447,7 @@ theorem compileAuxPDA_gateCount_polynomiallyBounded (mStack mState k c A D : ℕ
   exact (((C 6).mul (hR.add (C 1))).mul ((hS.add (C 1)).pow 6)).mono_of_le
     fun n => balancedGateCount_le _ _
 
-/-! ### Direct bridge to Work Packages 1 & 2 (`MinIsolation` and `WeightGenerator`) -/
+/-! ### Direct bridge to Work Package 1 (`MinIsolation`) -/
 
 /-- **Direct Work Package 1 bridge**: every compiled `AuxPDA` circuit admits a min-isolating
 Justesen seed of length `O(log N)`. -/
@@ -466,63 +459,6 @@ theorem compileAuxPDA_exists_minIsolating_seed (M : AuxPDA k Bool StackSym State
         ((compileAuxPDA M eStack eState input s t).generatedGateWeight seed) :=
   (compileAuxPDA M eStack eState input s t).exists_generatedGateWeight_isMinIsolating
     (compileAuxPDA_inNormalForm M eStack eState input s t)
-
-/-- **End-to-end Work Package 1 + 2 + 3 + 4 certification for `LogCFL`**: every language
-`A ∈ LogCFL enc` compiles to a family of strictly normal-form layered semi-unbounded circuits
-`C a : LayeredSemiUnboundedCircuit (Fin (N a))` with polynomially bounded size `N a`, logarithmic
-AND-depth `O(log (N a))`, exact acceptance `a ∈ A ↔ (C a).Eval (out a)`, a min-isolating Justesen
-seed of length `O(log (N a))` on every instance, polynomial gate weights, and one fixed native
-deterministic multi-tape Turing machine evaluating every generated gate weight in logarithmic
-workspace `O(log (N a))`. -/
-theorem LogCFL.exists_normalForm_circuit_family_certified {α : Type} {enc : α ↪ List Bool}
-    {A : Set α} (hA : A ∈ LogCFL enc) :
-    ∃ (N : α → ℕ)
-      (C : ∀ a, LayeredSemiUnboundedCircuit (Fin (N a)))
-      (out : ∀ a, Fin (N a))
-      (depthFactor seedFactor spaceFactor weightDegree : ℕ)
-      (time : WeightGenerator.Input → ℕ) (kw : ℕ) (StateW : Type) (_ : Finite StateW)
-      (tm : MultiTapeTM kw Bool StateW),
-      PolyBounded (fun a => (enc a).length) N ∧
-      (∀ a, (C a).InNormalForm) ∧
-      (∀ a, a ∈ A ↔ (C a).Eval (out a)) ∧
-      (∀ a, codeLength (N a) 0 ≤ seedFactor * (Nat.log2 (N a) + 1)) ∧
-      (∀ a, ∃ seed, (C a).IsMinIsolating ((C a).generatedGateWeight seed)) ∧
-      (∀ a (g : Fin (N a)), (C a).andLevel g ≤ depthFactor * (Nat.log2 (N a) + 1)) ∧
-      (∀ a (seed : Fin (codeLength (N a) 0) → Bool) (g : Fin (N a)),
-        let input := WeightGenerator.canonicalInput (C a) seed g
-        (C a).generatedGateWeight seed g < 6 ^ ((C a).andLevel g + codeLength (N a) 0) ∧
-        (C a).generatedGateWeight seed g < (2 * (N a + 1)) ^ weightDegree ∧
-        tm.ComputesInTimeAndSpace (WeightGenerator.encInput input)
-          (encNat ((C a).generatedGateWeight seed g))
-          (time input) (spaceFactor * (depthFactor + 1) * (Nat.log2 (N a) + 1))) := by
-  classical
-  rcases hA with ⟨k, StackSym, State, hfinStack, hfinState, M, cs, t, hpolyT, hdec⟩
-  cases nonempty_fintype StackSym
-  cases nonempty_fintype State
-  let eStack := Fintype.equivFin StackSym
-  let eState := Fintype.equivFin State
-  obtain ⟨At, Dt, htLe⟩ := hpolyT.exists_le
-  let sFn (n : ℕ) := cs * (Nat.log2 n + 1)
-  let tFn (n : ℕ) := At * (n + 1) ^ Dt
-  let N (a : α) := compiledGateCount (Fintype.card StackSym) (Fintype.card State) k
-    (enc a).length (sFn (enc a).length) (tFn (enc a).length)
-  let C (a : α) := compileAuxPDA M eStack eState (enc a) (sFn (enc a).length) (tFn (enc a).length)
-  let out (a : α) := compiledOutputGate (Fintype.card StackSym) (Fintype.card State) k
-    (enc a).length (sFn (enc a).length) (tFn (enc a).length)
-  let df := depthConstant At Dt
-  obtain ⟨sf, spf, wdFn, time, kw, StateW, hfinW, tm, hcert⟩ :=
-    WeightGenerator.generatedGateWeight_certified
-  have hdepth (a : α) (g : Fin (N a)) : (C a).andLevel g ≤ df * (Nat.log2 (N a) + 1) :=
-    compileAuxPDA_andLevel_le_log_gateCount M eStack eState (enc a) _ _ At Dt le_rfl g
-  refine ⟨N, C, out, df, sf, spf, wdFn df, time, kw, StateW, hfinW, tm,
-    PolyBounded.of_polynomiallyBounded _
-      (compileAuxPDA_gateCount_polynomiallyBounded _ _ k cs At Dt),
-    fun a => compileAuxPDA_inNormalForm M eStack eState (enc a) _ _,
-    fun a => let ⟨hs, ht, hacc⟩ := hdec a
-      hacc.trans (compileAuxPDA_eval_iff M eStack eState (enc a) hs (ht.mono (htLe a))).symm,
-    fun a => (hcert (N a)).1,
-    fun a => (hcert (N a)).2.1 (C a) (compileAuxPDA_inNormalForm M eStack eState (enc a) _ _),
-    hdepth, fun a seed g => (hcert (N a)).2.2 df (C a) seed g (hdepth a g)⟩
 
 /-! ### Computable `orChild` decidability on `compileAuxPDA` -/
 

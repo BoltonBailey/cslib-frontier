@@ -15,10 +15,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Tape
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.Space
-import Mathlib.Data.Nat.Size
 
 /-!
 # Compact radix encoding and logspace predicates for bounded `AuxPDA` surfaces
@@ -39,7 +37,7 @@ public section
 
 namespace Turing.AuxPDA.SurfaceRadix
 
-open Cslib Cslib.Circuits.Boolean Cslib.Complexity
+open Cslib Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
   _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph

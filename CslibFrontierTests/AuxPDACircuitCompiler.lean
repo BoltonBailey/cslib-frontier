@@ -7,12 +7,10 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.AuxPDACompiler
-import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.CompilerParametersSpace
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.BalancedCircuitSpace
 import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
 import CslibFrontier.Computability.Machines.AuxPDA.BoundedSurfaceSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.AuxPDA.Counting
 
 /-!
 # Tests for the normal-form `AuxPDA → LayeredSemiUnboundedCircuit` compiler
@@ -28,20 +26,20 @@ Checked witnesses exercising:
      (`InNormalForm`),
    * `Eval outputGate ↔ Accepts` verified on accepting words (`[]`, `[false, true]`,
      `[false, false, true, true]`) and rejecting words (`[true]`, `[false]`, `[true, false]`),
-   * `compileAuxPDA_exists_minIsolating_seed` (Work Package 1) and
-     `WeightGenerator.generatedGateWeight_certified` (Work Package 2) instantiated directly on
-     the compiled circuit,
+   * `compileAuxPDA_exists_minIsolating_seed` (Work Package 1) instantiated directly on the
+     compiled circuit,
    * computable `DecidableRel (compileAuxPDA …).orChild` exercised directly on `dyck1Circuit`.
-3. End-to-end `LogCFL.exists_normalForm_circuit_family_certified` instantiated on `dyck1`.
+3. Direct `compileAuxPDA` size, depth, min-isolation, positive/negative evaluation, and
+   `WeightGenerator.generatedGateWeight_certified` witnesses on `dyck1Circuit`.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.AuxPDACircuitCompiler
 
-open Turing Turing.AuxPDA Turing.MultiTapeTM Cslib.Complexity
+open Turing Turing.AuxPDA Turing.MultiTapeTM
 open Cslib.Circuits.Boolean Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
-open Cslib.BitString
+open Cslib.BitString Cslib.Code.JustesenFamily
 open Cslib.Circuits.Boolean.AuxPDACompiler
 
 /-! ## 1. Window boundary witness for `BoundedSurfaceCfg` and `applyBoundedTapes?` -/
@@ -402,23 +400,41 @@ example (w : List Bool)
     decide ((dyck1Circuit w).orChild g c) = true ↔ (dyck1Circuit w).orChild g c :=
   decide_eq_true_iff
 
-/-! ## 3. End-to-end `LogCFL` certification witness on `dyck1` -/
+/-! ## 3. Direct `compileAuxPDA` and `WeightGenerator` certification witness on `dyck1` -/
 
 example :
-    ∃ (N : List Bool → ℕ)
-      (C : ∀ w, LayeredSemiUnboundedCircuit (Fin (N w)))
-      (out : ∀ w, Fin (N w)),
-      PolyBounded (fun w => (encBits w).length) N ∧
-      (∀ w, (C w).InNormalForm) ∧
-      (∀ w, dyck1Balance 0 w = true ↔ (C w).Eval (out w)) ∧
-      (∀ w, ∃ seed, (C w).IsMinIsolating ((C w).generatedGateWeight seed)) := by
-  have hmem : {w | dyck1Balance 0 w = true} ∈ LogCFL encBits :=
-    ⟨0, Unit, Unit, inferInstance, inferInstance, dyck1AuxPDA, 0, fun w => w.length + 1,
-      PolyBounded.of_forall_le 1 1 fun w => by simp [encBits_apply],
-      dyck1_decides.mono (fun _ => by simp) (fun _ => le_rfl)⟩
-  obtain ⟨N, C, out, -, -, -, -, -, -, -, -, -, hpoly, hnorm, heval, -, hiso, -, -⟩ :=
-    LogCFL.exists_normalForm_circuit_family_certified hmem
-  exact ⟨N, C, out, hpoly, hnorm, heval, hiso⟩
+    Cslib.PolynomiallyBounded (fun n => compiledGateCount 1 1 0 n 0 (n + 1)) ∧
+    (dyck1Circuit [false, true]).Eval (dyck1Out [false, true]) ∧
+    ¬(dyck1Circuit [true, false]).Eval (dyck1Out [true, false]) ∧
+    (∀ w, ∃ seed, (dyck1Circuit w).IsMinIsolating ((dyck1Circuit w).generatedGateWeight seed)) ∧
+    ∃ (spaceFactor weightDegree : ℕ) (time : WeightGenerator.Input → ℕ) (kw : ℕ)
+      (StateW : Type) (_ : Finite StateW) (tm : MultiTapeTM kw Bool StateW),
+      ∀ w (seed : Fin (codeLength (compiledGateCount 1 1 0 w.length 0 (w.length + 1)) 0) → Bool)
+        (g : Fin (compiledGateCount 1 1 0 w.length 0 (w.length + 1))),
+        let C := dyck1Circuit w
+        let N := compiledGateCount 1 1 0 w.length 0 (w.length + 1)
+        let input := WeightGenerator.canonicalInput C seed g
+        C.generatedGateWeight seed g < (2 * (N + 1)) ^ weightDegree ∧
+        tm.ComputesInTimeAndSpace (WeightGenerator.encInput input)
+          (encNat (C.generatedGateWeight seed g))
+          (time input) (spaceFactor * (depthConstant 1 1 + 1) * (Nat.log2 N + 1)) := by
+  obtain ⟨_, spf, wdFn, time, kw, StateW, hfinW, tm, hcert⟩ :=
+    WeightGenerator.generatedGateWeight_certified
+  refine ⟨by simpa only [Nat.zero_mul, one_mul, pow_one] using
+      compileAuxPDA_gateCount_polynomiallyBounded 1 1 0 0 1 1,
+    (dyck1Circuit_spec [false, true]).2.2.1.mpr (by decide),
+    fun h => absurd ((dyck1Circuit_spec [true, false]).2.2.1.mp h) (by decide),
+    fun w => compileAuxPDA_exists_minIsolating_seed dyck1AuxPDA unitEquivFin1 unitEquivFin1 w 0
+      (w.length + 1),
+    spf, wdFn (depthConstant 1 1), time, kw, StateW, hfinW, tm, fun w seed g => ?_⟩
+  have hdepth : (dyck1Circuit w).andLevel g ≤
+      depthConstant 1 1 * (Nat.log2 (compiledGateCount 1 1 0 w.length 0 (w.length + 1)) + 1) :=
+    compileAuxPDA_andLevel_le_log_gateCount dyck1AuxPDA unitEquivFin1 unitEquivFin1 w 0
+      (w.length + 1) 1 1 (by simp) g
+  obtain ⟨-, hpoly, htm⟩ :=
+    (hcert (compiledGateCount 1 1 0 w.length 0 (w.length + 1))).2.2
+      (depthConstant 1 1) (dyck1Circuit w) seed g hdepth
+  exact ⟨hpoly, htm⟩
 
 -- Even with no surfaces or rounds, the two constants and the output occupy three IDs.
 example : (balancedOutputGate 0 0).val = 2 := by

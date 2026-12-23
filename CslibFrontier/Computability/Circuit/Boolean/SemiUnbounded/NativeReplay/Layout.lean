@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ProofTreeReplay
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.ReplayQuery
+public import CslibFrontier.Computability.Machines.AuxPDA.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import Mathlib.Tactic.FinCases
 
 /-!
 # Native replay tape layouts, readiness invariants, and workspace indices
