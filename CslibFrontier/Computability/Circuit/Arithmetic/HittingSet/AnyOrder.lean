@@ -7,9 +7,11 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
 public import CslibFrontier.Computability.Circuit.Arithmetic.ROABP.SplitRank
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
+public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
 
 /-!
@@ -24,7 +26,8 @@ variable order, both in the multilinear setting and for any bounded individual d
    at most `w` across every variable split (`isHittingSet_anyOrderHittingSet`) and in particular
    every multilinear any-order ROABP of width `w` (`isHittingSet_anyOrderHittingSet_roabp`,
    [Shpilka2026, Theorem 1.1] in characteristic zero). It combines `concentratingShifts` with
-   `setPartitionedHittingSet` (every variable its own block).
+   `setPartitionedHittingSetEquiv` along `Equiv.refl (Fin n)` (every variable its own block), with
+   exact membership given by `mem_anyOrderHittingSet`.
 2. **Bounded individual degree (`boundedDegreeHittingSet`):** for individual degree at most `δ`,
    combining `boundedDegreeShifts`, `Cslib.perfectHashFamily`, `colorHittingSet`, and
    `exists_eval_ne_zero_of_eval_colorComponent_ne_zero` gives a hitting set of size polynomial in
@@ -70,14 +73,27 @@ open Finset MvPolynomial
 variable (F : Type*) [Field F] [CharZero F] (n w : ℕ)
 
 /-- The hitting set for multilinear polynomials in `n` variables of split rank at most `w`
-across every split: the points of `setPartitionedHittingSet`, with every variable a block of
-its own, built from the concentrating shifts for the perfect hash family with `⌊lg w⌋ + 1`
-colours. -/
+across every split: the points of `setPartitionedHittingSetEquiv` along `Equiv.refl (Fin n)`, with
+every variable a block of its own, built from the concentrating shifts for the perfect hash family
+with `⌊lg w⌋ + 1` colours. -/
 noncomputable def anyOrderHittingSet : Finset (Fin n → F) :=
-  setPartitionedHittingSet F id
+  setPartitionedHittingSetEquiv F (Equiv.refl (Fin n)) id
     (concentratingShifts F (perfectHashFamily n (Nat.log 2 w + 1))) (Nat.log 2 w) w
 
 variable {F n w}
+
+/-- Exact membership characterization of `anyOrderHittingSet F n w`. -/
+theorem mem_anyOrderHittingSet {x : Fin n → F} :
+    x ∈ anyOrderHittingSet F n w ↔
+      x ∈ concentratingShifts F (perfectHashFamily n (Nat.log 2 w + 1)) ∨
+        ∃ r ≤ Nat.log 2 w,
+          ∃ a ∈ concentratingShifts F (perfectHashFamily n (Nat.log 2 w + 1)),
+          ∃ h ∈ perfectHashFamily n r,
+          ∃ J : Finset (Fin r),
+          ∃ b ∈ logHittingSet F n (2 ^ r * w) n,
+          ∃ t ≤ n,
+          x = fun v => a v + if h v ∈ J then 0 else (t : F) * b v :=
+  mem_setPartitionedHittingSetEquiv (e := Equiv.refl (Fin n)) (blk := id)
 
 /-- **Hitting set for multilinear polynomials of small split rank.** Over a field of
 characteristic zero, `anyOrderHittingSet F n w` hits every multilinear polynomial in `n`
@@ -89,8 +105,8 @@ theorem isHittingSet_anyOrderHittingSet :
   rintro f ⟨hmul, hsplit⟩ hf0
   obtain ⟨a, ha, m, hm, hmL⟩ :=
     exists_mem_concentratingShifts_perfectHashFamily hf0 hmul fun Y _ => hsplit Y
-  exact exists_mem_setPartitionedHittingSet_eval_ne_zero (isSetPartitioned_id_iff.2 hmul)
-    hsplit ha hm hmL
+  exact exists_mem_setPartitionedHittingSetEquiv_eval_ne_zero (Equiv.refl (Fin n))
+    (isSetPartitioned_id_iff.2 hmul) hsplit ha hm hmL
 
 variable (F n w) in
 /-- The hitting set has size polynomial in `n` and `w`: with `L = ⌊lg w⌋`, at most
@@ -100,10 +116,9 @@ theorem card_anyOrderHittingSet_le :
     (anyOrderHittingSet F n w).card ≤
       (n * (n * 2 ^ (25 * (Nat.log 2 w + 1))) + 1) * (n * 2 ^ (Nat.log 2 w + 1) + 1) *
         (1 + ∑ r ∈ range (Nat.log 2 w + 1), n * 2 ^ (25 * r) *
-          (2 ^ r * ((n * (n * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (n + 1)))) := by
-  refine (card_setPartitionedHittingSet_le _ _ _ _).trans ?_
-  rw [Fintype.card_fin]
-  exact Nat.mul_le_mul_right _ (card_concentratingShifts_perfectHashFamily_le n w)
+          (2 ^ r * ((n * (n * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (n + 1)))) :=
+  (card_setPartitionedHittingSetEquiv_le _ _ _ _ _).trans
+    (Nat.mul_le_mul_right _ (card_concentratingShifts_perfectHashFamily_le n w))
 
 /-! ### Read-once oblivious branching programs -/
 
@@ -119,6 +134,55 @@ theorem isHittingSet_anyOrderHittingSet_roabp [CharZero F] :
     IsHittingSet (anyOrderHittingSet F n w)
       {f | (∀ i, f.degreeOf i ≤ 1) ∧ IsAnyOrderROABP w f} :=
   fun f hf => isHittingSet_anyOrderHittingSet f ⟨hf.1, hf.2.splitRankLE⟩
+
+private example :
+    anyOrderHittingSet ℚ 2 1 = (range 5).image (fun (τ : ℕ) (_ : Fin 2) => (τ : ℚ)) ∧
+      (fun i : Fin 2 => (logCurve ℚ 2 36 i).eval 1) ∈ anyOrderHittingSet ℚ 2 2 := by
+  constructor
+  · have hlog : Nat.log 2 1 = 0 := by decide
+    have hP : perfectHashFamily 2 1 = {fun _ => 0} := perfectHashFamily_one (by decide)
+    have hseed (s τ : ℕ) (j : Fin 2) :
+        ((seedPoint ℚ 1 ({fun _ => 0} : Finset (Fin 2 → Fin 1)) j).eval
+          (Polynomial.C (s : ℚ))).eval (τ : ℚ) = (τ : ℚ) := by
+      rw [eval_eval_C_seedPoint]
+      have hc : ({fun _ => 0} : Finset (Fin 2 → Fin 1)).card = 1 := card_singleton _
+      let e₀ : Fin ({fun _ => 0} : Finset (Fin 2 → Fin 1)).card := ⟨0, by omega⟩
+      rw [Fintype.sum_eq_single e₀ fun e he => absurd (Fin.ext (by omega)) he]
+      have her : univ.erase e₀ = ∅ := eq_empty_iff_forall_notMem.2 fun e he =>
+        (mem_erase.1 he).1 (Fin.ext (by omega))
+      have hz (z : Fin 1) : (z : ℕ) = 0 := by omega
+      rw [her, prod_empty, one_mul, hz, pow_zero, pow_one]
+    ext x
+    rw [mem_anyOrderHittingSet, hlog, zero_add, hP, concentratingShifts_eq,
+      mem_boundedDegreeShifts, mem_image]
+    constructor
+    · rintro (⟨s, -, τ, hτ, rfl⟩ | ⟨r, hr, -, -, h, hh, -⟩)
+      · exact ⟨τ, mem_range.2 (by omega), funext fun j => (hseed s τ j).symm⟩
+      · rw [perfectHashFamily_eq_empty (.inr (Nat.le_zero.1 hr))] at hh
+        exact absurd hh (notMem_empty _)
+    · rintro ⟨τ, hτ, rfl⟩
+      refine .inl ⟨0, Nat.zero_le _, τ, ?_, funext fun j => (hseed 0 τ j).symm⟩
+      have := mem_range.1 hτ
+      omega
+  · have hlog : Nat.log 2 2 = 1 := by decide
+    have h0 : (fun _ : Fin 2 => (0 : ℚ)) ∈
+        concentratingShifts ℚ (perfectHashFamily 2 2) := by
+      rw [concentratingShifts_eq, mem_boundedDegreeShifts]
+      refine ⟨0, Nat.zero_le _, 0, Nat.zero_le _, funext fun j => ?_⟩
+      rw [eval_eval_C_seedPoint, Nat.cast_zero]
+      symm
+      exact Finset.sum_eq_zero fun e _ => by
+        rw [zero_pow (pow_ne_zero _ (by decide)), mul_zero]
+    have hb : (fun i : Fin 2 => (logCurve ℚ 2 36 i).eval 1) ∈ logHittingSet ℚ 2 (2 ^ 1 * 2) 2 := by
+      rw [logHittingSet]
+      simp only [mem_image]
+      refine ⟨1, mem_range.2 (by decide), funext fun i => ?_⟩
+      rw [Nat.cast_one]
+      rfl
+    refine mem_anyOrderHittingSet.2 (.inr ⟨1, hlog.ge, fun _ => 0, by rwa [hlog],
+      fun _ => 0, (perfectHashFamily_one (n := 2) (by decide)).symm ▸ mem_singleton_self _,
+      ∅, _, hb, 1, by decide, funext fun v => ?_⟩)
+    rw [ite_eq_right (notMem_empty _), Nat.cast_one, one_mul, zero_add]
 
 end ROABP
 

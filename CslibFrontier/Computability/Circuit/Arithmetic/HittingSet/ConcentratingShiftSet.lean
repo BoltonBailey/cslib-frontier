@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
+public import Mathlib.Data.Finset.Sort
+public import Mathlib.Order.PiLex
 import CslibFrontier.Foundations.Data.MvPolynomial.InitialMonomial
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
@@ -44,7 +46,9 @@ specialization:
    via Lagrange basis polynomials produces a concentrating point over `F[τ][s]`
    (`isConcentrating_seedPoint`), and evaluating on a grid gives `boundedDegreeShifts F δ P` of at
    most `(n δ |P| + 1) (n δ (δ + 1) ^ k + 1)` points (`exists_mem_boundedDegreeShifts`,
-   `card_boundedDegreeShifts_le`).
+   `card_boundedDegreeShifts_le`). The colourings of `P` are indexed in lexicographic order
+   (`Lex (Fin n → Fin k)`), with explicit evaluation and membership interface lemmas
+   `eval_eval_C_seedPoint`, `mem_boundedDegreeShifts`, and `concentratingShifts_eq`.
 4. **Multilinear specialization (`concentratingShifts`):** setting `δ = 1` gives
    `concentratingShifts F P` (`exists_mem_concentratingShifts`, `card_concentratingShifts_le`) and,
    with `Cslib.perfectHashFamily`, a set of size polynomial in `n` and `w`
@@ -466,13 +470,14 @@ end Specialization
 variable (F : Type*) [Field F] [CharZero F] {n k : ℕ}
 
 /-- The point built from a family `P` of colourings `Fin n → Fin k` and a degree bound `δ`: its
-`j`-th coordinate is `∑ₑ Lₑ(s) τ ^ (δ + 1) ^ hₑ(j)` in `F[τ][s]`, where `hₑ` runs over `P` and
-`Lₑ` is the Lagrange basis on the nodes `0, 1, …`. Setting the seed `s` to the `e`-th node leaves
-`τ ^ (δ + 1) ^ hₑ(j)`. -/
+`j`-th coordinate is `∑ₑ Lₑ(s) τ ^ (δ + 1) ^ hₑ(j)` in `F[τ][s]`, where `hₑ` runs over `P` in
+lexicographic order (`Lex (Fin n → Fin k)`) and `Lₑ` is the Lagrange basis on the nodes `0, 1, …`.
+Setting the seed `s` to the `e`-th node leaves `τ ^ (δ + 1) ^ hₑ(j)`. -/
 noncomputable def seedPoint (δ : ℕ) (P : Finset (Fin n → Fin k)) (j : Fin n) : F[X][X] :=
   ∑ e : Fin P.card,
     (Lagrange.basis univ (fun e : Fin P.card => ((e : ℕ) : F)) e).map Polynomial.C *
-      Polynomial.C (Polynomial.X ^ (δ + 1) ^ ((P.equivFin.symm e : Fin n → Fin k) j : ℕ))
+      Polynomial.C (Polynomial.X ^ (δ + 1) ^
+        (ofLex ((P.map toLex.toEmbedding).orderEmbOfFin (card_map _) e) j : ℕ))
 
 variable {F}
 
@@ -480,13 +485,29 @@ omit [CharZero F] in
 private theorem eval_C_seedPoint (δ : ℕ) (P : Finset (Fin n → Fin k)) (c : F) (j : Fin n) :
     (seedPoint F δ P j).eval (Polynomial.C c) = ∑ e : Fin P.card,
       Polynomial.C ((Lagrange.basis univ (fun e : Fin P.card => ((e : ℕ) : F)) e).eval c) *
-        Polynomial.X ^ (δ + 1) ^ ((P.equivFin.symm e : Fin n → Fin k) j : ℕ) := by
+        Polynomial.X ^ (δ + 1) ^
+          (ofLex ((P.map toLex.toEmbedding).orderEmbOfFin (card_map _) e) j : ℕ) := by
   simp only [seedPoint, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_map,
     Polynomial.eval₂_at_apply, Polynomial.eval_C]
 
+omit [CharZero F] in
+/-- Explicit evaluation of `seedPoint F δ P j` at `(s, τ)` using the lexicographically increasing
+enumeration of `P`. -/
+theorem eval_eval_C_seedPoint (δ : ℕ) (P : Finset (Fin n → Fin k)) (s τ : F) (j : Fin n) :
+    ((seedPoint F δ P j).eval (Polynomial.C s)).eval τ =
+      ∑ e : Fin P.card,
+        (∏ e' ∈ univ.erase e, (s - ((e' : ℕ) : F)) / (((e : ℕ) : F) - ((e' : ℕ) : F))) *
+          τ ^ (δ + 1) ^
+            (ofLex ((P.map toLex.toEmbedding).orderEmbOfFin (card_map _) e) j : ℕ) := by
+  rw [eval_C_seedPoint]
+  simp only [Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
+    Polynomial.eval_X_pow, Lagrange.basis, Lagrange.basisDivisor, Polynomial.eval_prod,
+    Polynomial.eval_sub, Polynomial.eval_X, inv_mul_eq_div]
+
 private theorem eval_node_seedPoint (δ : ℕ) (P : Finset (Fin n → Fin k)) (e₀ : Fin P.card)
     (j : Fin n) : (seedPoint F δ P j).eval (Polynomial.C ((e₀ : ℕ) : F)) =
-      Polynomial.X ^ (δ + 1) ^ ((P.equivFin.symm e₀ : Fin n → Fin k) j : ℕ) := by
+      Polynomial.X ^ (δ + 1) ^
+        (ofLex ((P.map toLex.toEmbedding).orderEmbOfFin (card_map _) e₀) j : ℕ) := by
   classical
   rw [eval_C_seedPoint, Finset.sum_eq_single e₀ (fun e _ he => by
       rw [Lagrange.eval_basis_of_ne (v := fun e : Fin P.card => ((e : ℕ) : F)) he (mem_univ _),
@@ -518,7 +539,10 @@ theorem isConcentrating_seedPoint {P : Finset (Fin n → Fin k)} (hP : IsPerfect
   intro Y hY p hp ρ hS hdeg
   by_contra! hcon
   obtain ⟨h, hhP, hinj⟩ := hP Y hY
-  set e₀ := P.equivFin ⟨h, hhP⟩
+  obtain ⟨e₀, he₀⟩ : toLex h ∈
+      Set.range ((P.map toLex.toEmbedding).orderEmbOfFin (card_map _)) := by
+    rw [range_orderEmbOfFin, mem_coe]
+    exact mem_map_of_mem _ hhP
   set γ := seedPoint F δ P
   set H : MvPolynomial (Fin n) F[X][X] := ∑ i, C (ρ i) * map (algebraMap F F[X][X]) (p i)
   rw [show ∑ i, C (ρ i) * shift γ (p i) = shift γ H by
@@ -554,8 +578,8 @@ theorem isConcentrating_seedPoint {P : Finset (Fin n → Fin k)} (hP : IsPerfect
     · exact congrArg aeval (funext fun v => by
         by_cases hv : v = j <;> simp [hv, Function.update_of_ne])
     · exact congrArg (fun f => aeval f _) (funext fun v => by
-        simp only [map_mul, map_C, map_X, Polynomial.coe_evalRingHom, γ, eval_node_seedPoint, e₀,
-          Equiv.symm_apply_apply])
+        simp only [map_mul, map_C, map_X, Polynomial.coe_evalRingHom, γ, eval_node_seedPoint, he₀,
+          ofLex_toLex])
 
 private theorem exists_eval_natCast_ne_zero {A : Type*} [CommRing A] [IsDomain A] [CharZero A]
     {q : A[X]} (hq : q ≠ 0) {N : ℕ} (hN : q.natDegree ≤ N) :
@@ -574,6 +598,22 @@ open scoped Classical in
 noncomputable def boundedDegreeShifts (δ : ℕ) (P : Finset (Fin n → Fin k)) : Finset (Fin n → F) :=
   (range (n * δ * P.card + 1) ×ˢ range (n * δ * (δ + 1) ^ k + 1)).image fun x j =>
     ((seedPoint F δ P j).eval (Polynomial.C (x.1 : F))).eval (x.2 : F)
+
+omit [CharZero F] in
+/-- Exact membership characterization of `boundedDegreeShifts F δ P`. -/
+theorem mem_boundedDegreeShifts {δ : ℕ} {P : Finset (Fin n → Fin k)} {a : Fin n → F} :
+    a ∈ boundedDegreeShifts F δ P ↔
+      ∃ s ≤ n * δ * P.card, ∃ τ ≤ n * δ * (δ + 1) ^ k,
+        a = fun j => ((seedPoint F δ P j).eval (Polynomial.C (s : F))).eval (τ : F) := by
+  classical
+  constructor
+  · intro ha
+    obtain ⟨⟨s, τ⟩, hst, rfl⟩ := mem_image.1 ha
+    obtain ⟨hs, hτ⟩ := mem_product.1 hst
+    exact ⟨s, Nat.lt_succ_iff.1 (mem_range.1 hs), τ, Nat.lt_succ_iff.1 (mem_range.1 hτ), rfl⟩
+  · rintro ⟨s, hs, τ, hτ, rfl⟩
+    exact mem_image.2 ⟨(s, τ), mem_product.2
+      ⟨mem_range.2 (Nat.lt_succ_of_le hs), mem_range.2 (Nat.lt_succ_of_le hτ)⟩, rfl⟩
 
 /-- **Support-concentrating shifts for any individual degree.** Let `P` be a perfect family of
 colourings of `n` variables with `k` colours and `w < 2 ^ k`. Every nonzero polynomial in `n`
@@ -634,6 +674,11 @@ noncomputable def concentratingShifts (P : Finset (Fin n → Fin k)) : Finset (F
 variable {F}
 
 omit [CharZero F] in
+/-- `concentratingShifts F P` is the degree-one case `boundedDegreeShifts F 1 P`. -/
+theorem concentratingShifts_eq (P : Finset (Fin n → Fin k)) :
+    concentratingShifts F P = boundedDegreeShifts F 1 P := by rfl
+
+omit [CharZero F] in
 /-- The set of shifts has at most `(n * P.card + 1) * (n * 2 ^ k + 1)` points. -/
 theorem card_concentratingShifts_le (P : Finset (Fin n → Fin k)) :
     (concentratingShifts F P).card ≤ (n * P.card + 1) * (n * 2 ^ k + 1) := by
@@ -673,6 +718,39 @@ theorem card_concentratingShifts_perfectHashFamily_le (n w : ℕ) :
       (n * (n * 2 ^ (25 * (Nat.log 2 w + 1))) + 1) * (n * 2 ^ (Nat.log 2 w + 1) + 1) :=
   (card_concentratingShifts_le _).trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right
     (Nat.mul_le_mul_left _ (card_perfectHashFamily_le _ _)) _))
+
+private example :
+    let h₀ : Fin 2 → Fin 2 := ![0, 1]
+    let h₁ : Fin 2 → Fin 2 := ![1, 0]
+    let P : Finset (Fin 2 → Fin 2) := {h₀, h₁}
+    ((seedPoint ℚ 1 P 0).eval (Polynomial.C 2)).eval 3 = 15 ∧
+      ((seedPoint ℚ 1 P 1).eval (Polynomial.C 2)).eval 3 = -3 := by
+  intro h₀ h₁ P
+  have hcard : P.card = 2 := by decide
+  let f : Fin P.card → Lex (Fin 2 → Fin 2) := fun e => if e.val = 0 then toLex h₀ else toLex h₁
+  have hf : f = (P.map toLex.toEmbedding).orderEmbOfFin (card_map _) := by
+    refine orderEmbOfFin_unique (card_map _) (fun e => ?_) (fun a b hab => ?_)
+    · dsimp only [f]
+      split_ifs
+      · exact mem_map_of_mem _ (by simp [P])
+      · exact mem_map_of_mem _ (by simp [P])
+    · have ha : a.val = 0 := by omega
+      have hb : b.val ≠ 0 := by omega
+      dsimp only [f]
+      rw [ite_eq_left ha, ite_eq_right hb]
+      exact ⟨0, fun j hj => absurd hj (Nat.not_lt_zero _), by decide⟩
+  have hsum (j : Fin 2) :
+      ((seedPoint ℚ 1 P j).eval (Polynomial.C 2)).eval 3 =
+        ∑ e : Fin 2,
+          (∏ e' ∈ univ.erase e, ((2 : ℚ) - (e' : ℕ)) / ((e : ℕ) - (e' : ℕ))) *
+            (3 : ℚ) ^ 2 ^ ((if e.val = 0 then h₀ else h₁) j : ℕ) := by
+    rw [eval_eval_C_seedPoint, ← hf]
+    refine Fintype.sum_equiv (finCongr hcard) _ _ fun e => ?_
+    congr 1
+  have he0 : (univ : Finset (Fin 2)).erase 0 = {1} := by decide
+  have he1 : (univ : Finset (Fin 2)).erase 1 = {0} := by decide
+  rw [hsum 0, hsum 1, Fin.sum_univ_two, Fin.sum_univ_two, he0, he1]
+  norm_num [h₀, h₁]
 
 end Cslib.Circuits.Arithmetic
 

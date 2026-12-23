@@ -8,14 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Prod
+public import Mathlib.Data.Fintype.Basic
+public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Data.Finset.CardCover
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Matrix.Mul
-import Mathlib.Data.Nat.Log
 
 /-!
 # Linear hashing on base-`p` digits
@@ -28,7 +30,8 @@ fewer than `p` such pairs leave a seed whose map is injective on `S`.
 
 This reduces a universe of size `q` to one of size `p` with at most `p * q` maps, and is the
 first step of the perfect hash family of
-`CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic`.
+`CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic`. Membership in `Cslib.linearHash`
+is given directly in natural-number arithmetic by `Cslib.mem_linearHash`.
 
 ## Main definitions
 
@@ -61,6 +64,28 @@ noncomputable def linearHash : Finset (ℕ → ℕ) :=
   (univ : Finset (Fin (Nat.log p q + 1) → ZMod p)).image fun a x => (a ⬝ᵥ digitVec p q x).val
 
 variable {p q}
+
+/-- Membership in `linearHash p q` as a modular inner product with the base-`p` digits of `x`. -/
+theorem mem_linearHash {u : ℕ → ℕ} :
+    u ∈ linearHash p q ↔
+      ∃ a : Fin (Nat.log p q + 1) → Fin p,
+        u = fun x =>
+          (∑ i : Fin (Nat.log p q + 1), (a i : ℕ) * (x / p ^ (i : ℕ) % p)) % p := by
+  classical
+  have hval (a : Fin (Nat.log p q + 1) → Fin p) (x : ℕ) :
+      ((fun i => ((a i : ℕ) : ZMod p)) ⬝ᵥ digitVec p q x).val =
+        (∑ i : Fin (Nat.log p q + 1), (a i : ℕ) * (x / p ^ (i : ℕ) % p)) % p := by
+    rw [← ZMod.val_natCast, Nat.cast_sum, dotProduct]
+    congr 1
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Nat.cast_mul, ZMod.natCast_mod, digitVec]
+  constructor
+  · intro hu
+    obtain ⟨a, -, rfl⟩ := mem_image.1 hu
+    refine ⟨fun i => ⟨(a i).val, ZMod.val_lt (a i)⟩, funext fun x => ?_⟩
+    simpa only [ZMod.natCast_zmod_val] using hval (fun i => ⟨(a i).val, ZMod.val_lt (a i)⟩) x
+  · rintro ⟨a, rfl⟩
+    exact mem_image.2 ⟨fun i => ((a i : ℕ) : ZMod p), mem_univ _, funext (hval a)⟩
 
 /-- The linear hash maps take values below `p`. -/
 theorem linearHash_lt {u : ℕ → ℕ} (hu : u ∈ linearHash p q) (x : ℕ) : u x < p := by

@@ -7,9 +7,10 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LinearHash
+public import Mathlib.Data.Nat.Prime.Defs
 import Mathlib.Data.Finset.Sort
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Order.Interval.Finset.Fin
@@ -28,18 +29,24 @@ bound of the form `poly(n) * 2 ^ O(r)` is what the applications to hitting sets 
 two-level scheme of Fredman, Komlós and Szemerédi gives only `r ^ O(r)`.
 
 The family `splitHash q s`, of maps `ℕ → ℕ` that is perfect for `s`-element sets of numbers
-below `q` with values below `s`, is defined by recursion on `s`. For `s ≥ 2` choose a prime
-`p` with `s ^ 2 + 1 < p ≤ 2 * (s ^ 2 + 1)`. A member consists of a linear hash map `u` from
+below `q` with values below `s`, is defined by recursion on `s`. For `s ≥ 2` take the least prime
+`p = Cslib.hashPrime s` strictly above `s ^ 2 + 1` (so `p ≤ 2 * (s ^ 2 + 1)` by Bertrand's
+postulate). A member consists of a linear hash map `u` from
 numbers below `q` to numbers below `p` (see `Cslib.linearHash`), a threshold `θ < p`, and
 members `h₁`, `h₂` of the families for `(p, s / 2)` and `(p, s - s / 2)`; it sends `x` to
 `h₁ (u x)` if `u x < θ` and to `s / 2 + h₂ (u x)` otherwise. Given an `s`-element set `S`,
 take `u` injective on `S` and `θ` with exactly `s / 2` elements of `u(S)` below it. Splitting
 into halves is essential for the size: `#(splitHash q s) * s ^ 8 ≤ q * (2 ^ 25) ^ (s - 1)` by
-induction, using `2 * s ^ 2 ≤ 9 * ((s / 2) * (s - s / 2))`.
+induction, using `2 * s ^ 2 ≤ 9 * ((s / 2) * (s - s / 2))`. The resulting family
+`Cslib.perfectHashFamily` is uniquely characterized without unfolding `splitHash` by
+`Cslib.perfectHashFamily_eq_empty`, `Cslib.perfectHashFamily_one`, and
+`Cslib.mem_perfectHashFamily_of_two_le`, together with `Cslib.hashPrime_spec` and
+`Cslib.hashPrime_le_of_prime`.
 
 ## Main definitions
 
 * `Cslib.IsPerfectHashFamily`: the perfect hash family predicate.
+* `Cslib.hashPrime`: the least prime strictly above `s ^ 2 + 1`.
 * `Cslib.perfectHashFamily`: the family of maps `Fin n → Fin r`.
 
 ## Main results
@@ -67,15 +74,25 @@ theorem IsPerfectHashFamily.mono {α β : Type*} {P Q : Finset (α → β)} {s :
   let ⟨h, hh, hinj⟩ := hP S hS
   ⟨h, hPQ hh, hinj⟩
 
-/-- A prime `p` with `s ^ 2 + 1 < p ≤ 2 * (s ^ 2 + 1)`, by Bertrand's postulate. -/
-private noncomputable def hashPrime (s : ℕ) : ℕ :=
-  (Nat.exists_prime_lt_and_le_two_mul (s ^ 2 + 1) (Nat.succ_ne_zero _)).choose
+/-- The least prime strictly greater than `s ^ 2 + 1`; by Bertrand's postulate it is at most
+`2 * (s ^ 2 + 1)`. -/
+def hashPrime (s : ℕ) : ℕ :=
+  Nat.find (Nat.exists_prime_lt_and_le_two_mul (s ^ 2 + 1) (Nat.succ_ne_zero _))
 
-private lemma hashPrime_spec (s : ℕ) :
+/-- `hashPrime s` is prime and lies in `(s ^ 2 + 1, 2 * (s ^ 2 + 1)]`. -/
+theorem hashPrime_spec (s : ℕ) :
     (hashPrime s).Prime ∧ s ^ 2 + 1 < hashPrime s ∧ hashPrime s ≤ 2 * (s ^ 2 + 1) :=
-  (Nat.exists_prime_lt_and_le_two_mul (s ^ 2 + 1) (Nat.succ_ne_zero _)).choose_spec
+  Nat.find_spec (Nat.exists_prime_lt_and_le_two_mul (s ^ 2 + 1) (Nat.succ_ne_zero _))
 
-private instance (s : ℕ) : Fact (hashPrime s).Prime := ⟨(hashPrime_spec s).1⟩
+/-- `hashPrime s` is the least prime strictly greater than `s ^ 2 + 1`. -/
+theorem hashPrime_le_of_prime {s p : ℕ} (hp : p.Prime) (hlt : s ^ 2 + 1 < p) :
+    hashPrime s ≤ p := by
+  by_cases hle : p ≤ 2 * (s ^ 2 + 1)
+  · exact Nat.find_min' (Nat.exists_prime_lt_and_le_two_mul (s ^ 2 + 1) (Nat.succ_ne_zero _))
+      ⟨hp, hlt, hle⟩
+  · exact (hashPrime_spec s).2.2.trans (le_of_not_ge hle)
+
+instance (s : ℕ) : Fact (hashPrime s).Prime := ⟨(hashPrime_spec s).1⟩
 
 open scoped Classical in
 /-- Maps `ℕ → ℕ` with values below `s` such that every `s`-element set of numbers below `q` is
@@ -88,6 +105,24 @@ private noncomputable def splitHash (q s : ℕ) : Finset (ℕ → ℕ) :=
       splitHash (hashPrime s) (s / 2) ×ˢ splitHash (hashPrime s) (s - s / 2)).image
       fun ((u, θ), h₁, h₂) x => if u x < θ then h₁ (u x) else s / 2 + h₂ (u x)
 termination_by s
+
+/-- Every member of `splitHash q s` takes values strictly below `s` when `0 < s`. -/
+private lemma splitHash_lt {q s : ℕ} (hs : 0 < s) {h : ℕ → ℕ} (hh : h ∈ splitHash q s)
+    (x : ℕ) : h x < s := by
+  classical
+  fun_induction splitHash q s generalizing h x with
+  | case1 _ _ _ =>
+    rw [mem_singleton.1 hh]
+    exact hs
+  | case2 _ s _ ih₁ ih₂ =>
+    obtain ⟨⟨⟨u, θ⟩, h₁, h₂⟩, hmem, rfl⟩ := mem_image.1 hh
+    obtain ⟨-, h12⟩ := mem_product.1 hmem
+    obtain ⟨hh₁, hh₂⟩ := mem_product.1 h12
+    dsimp only at hh₁ hh₂ ⊢
+    split_ifs
+    · exact (ih₁ (by omega) hh₁ (u x)).trans_le (Nat.div_le_self s 2)
+    · have := ih₂ (by omega) hh₂ (u x)
+      omega
 
 /-- Every `k` below the size of a set of numbers is the number of its elements below one of
 its elements. -/
@@ -215,6 +250,73 @@ noncomputable def perfectHashFamily (n r : ℕ) : Finset (Fin n → Fin r) :=
     haveI : NeZero r := ⟨fun hr => h (.inr hr)⟩
     (splitHash n r).image fun h i => Fin.ofNat r (h i)
 
+/-- `perfectHashFamily n r` is empty when `n = 0` or `r = 0`. -/
+theorem perfectHashFamily_eq_empty {n r : ℕ} (h : n = 0 ∨ r = 0) :
+    perfectHashFamily n r = ∅ := by
+  rw [perfectHashFamily, dite_eq_left h]
+
+/-- For `n ≠ 0`, `perfectHashFamily n 1` consists solely of the constant-zero map. -/
+theorem perfectHashFamily_one {n : ℕ} (hn : n ≠ 0) :
+    perfectHashFamily n 1 = {fun _ => 0} := by
+  classical
+  rw [perfectHashFamily, dite_eq_right (by omega), splitHash, dite_eq_left (by omega),
+    image_singleton]
+  exact congrArg singleton (Subsingleton.elim _ _)
+
+/-- Recursive membership characterization of `perfectHashFamily n r` for `n ≠ 0` and `2 ≤ r`. -/
+theorem mem_perfectHashFamily_of_two_le {n r : ℕ} (hn : n ≠ 0) (hr : 2 ≤ r)
+    {f : Fin n → Fin r} :
+    f ∈ perfectHashFamily n r ↔
+      ∃ (u : ℕ → ℕ) (hu : u ∈ linearHash (hashPrime r) n),
+        ∃ θ < hashPrime r,
+        ∃ g₁ ∈ perfectHashFamily (hashPrime r) (r / 2),
+        ∃ g₂ ∈ perfectHashFamily (hashPrime r) (r - r / 2),
+        ∀ i : Fin n, (f i : ℕ) =
+          if u i < θ then (g₁ ⟨u i, linearHash_lt hu i⟩ : ℕ)
+          else r / 2 + (g₂ ⟨u i, linearHash_lt hu i⟩ : ℕ) := by
+  classical
+  have hp : hashPrime r ≠ 0 := (hashPrime_spec r).1.ne_zero
+  have : NeZero r := ⟨by omega⟩
+  have : NeZero (r / 2) := ⟨by omega⟩
+  have : NeZero (r - r / 2) := ⟨by omega⟩
+  have hmem (q s : ℕ) (hq : q ≠ 0) (hs : s ≠ 0) [NeZero s] :
+      perfectHashFamily q s = (splitHash q s).image fun h (i : Fin q) => Fin.ofNat s (h i) := by
+    rw [perfectHashFamily, dite_eq_right (not_or.2 ⟨hq, hs⟩)]
+  rw [hmem n r hn (by omega), hmem (hashPrime r) (r / 2) hp (by omega),
+    hmem (hashPrime r) (r - r / 2) hp (by omega), splitHash, dite_eq_right (by omega)]
+  constructor
+  · intro hf
+    obtain ⟨h, hh, rfl⟩ := mem_image.1 hf
+    obtain ⟨⟨⟨u, θ⟩, h₁, h₂⟩, hprod, rfl⟩ := mem_image.1 hh
+    obtain ⟨huθ, h12⟩ := mem_product.1 hprod
+    obtain ⟨hu, hθ⟩ := mem_product.1 huθ
+    obtain ⟨hh₁, hh₂⟩ := mem_product.1 h12
+    refine ⟨u, hu, θ, mem_range.1 hθ, _, mem_image_of_mem _ hh₁, _, mem_image_of_mem _ hh₂,
+      fun i => ?_⟩
+    have hlt₁ := splitHash_lt (by omega) hh₁ (u i)
+    have hlt₂ := splitHash_lt (by omega) hh₂ (u i)
+    dsimp only at hlt₁ hlt₂ ⊢
+    rw [Fin.val_ofNat, Fin.val_ofNat, Fin.val_ofNat, Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt hlt₂]
+    split_ifs
+    · exact Nat.mod_eq_of_lt (by omega)
+    · exact Nat.mod_eq_of_lt (by omega)
+  · rintro ⟨u, hu, θ, hθ, g₁, hg₁, g₂, hg₂, hf⟩
+    obtain ⟨h₁, hh₁, rfl⟩ := mem_image.1 hg₁
+    obtain ⟨h₂, hh₂, rfl⟩ := mem_image.1 hg₂
+    refine mem_image.2 ⟨fun x => if u x < θ then h₁ (u x) else r / 2 + h₂ (u x),
+      mem_image.2 ⟨((u, θ), h₁, h₂),
+        mem_product.2 ⟨mem_product.2 ⟨hu, mem_range.2 hθ⟩, mem_product.2 ⟨hh₁, hh₂⟩⟩, rfl⟩,
+      funext fun i => Fin.ext ?_⟩
+    have hlt₁ := splitHash_lt (by omega) hh₁ (u i)
+    have hlt₂ := splitHash_lt (by omega) hh₂ (u i)
+    have hfi := hf i
+    dsimp only at hfi ⊢
+    rw [Fin.val_ofNat, Fin.val_ofNat, Nat.mod_eq_of_lt hlt₁, Nat.mod_eq_of_lt hlt₂] at hfi
+    rw [Fin.val_ofNat, hfi]
+    split_ifs
+    · exact Nat.mod_eq_of_lt (by omega)
+    · exact Nat.mod_eq_of_lt (by omega)
+
 /-- Every `r`-element subset of `Fin n` is mapped injectively by a member of
 `perfectHashFamily n r`, for `0 < r`. (For `r = 0 < n` there is no map `Fin n → Fin r`.) -/
 theorem isPerfectHashFamily_perfectHashFamily (n r : ℕ) (hr : 0 < r) :
@@ -252,5 +354,15 @@ theorem card_perfectHashFamily_le (n r : ℕ) : #(perfectHashFamily n r) ≤ n *
     _ ≤ n * 2 ^ (25 * r) := by
       rw [← pow_mul]
       gcongr; omega
+
+private example : hashPrime 3 = 11 ∧ hashPrime 4 = 19 := by
+  refine ⟨le_antisymm (hashPrime_le_of_prime (by decide) (by decide)) ?_,
+    le_antisymm (hashPrime_le_of_prime (by decide) (by decide)) ?_⟩
+  · have := (hashPrime_spec 3).2.1
+    omega
+  · obtain ⟨hp, hlt, -⟩ := hashPrime_spec 4
+    have h18 : ¬ Nat.Prime 18 := by decide
+    by_contra h
+    exact h18 (by rwa [show hashPrime 4 = 18 by omega] at hp)
 
 end Cslib

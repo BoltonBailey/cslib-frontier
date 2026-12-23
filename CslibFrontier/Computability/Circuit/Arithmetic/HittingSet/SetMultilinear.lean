@@ -7,11 +7,12 @@ Authors: Aviv Bar Natan
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.HittingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinear
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Basic
+public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ConcentratingShiftSet
 import CslibFrontier.Foundations.Data.MvPolynomial.WeightedHomogeneous
 import CslibFrontier.Tactic.NatDegree
@@ -44,10 +45,15 @@ pipeline of [Shpilka2026, §3] and its bounded-colour-degree recursion:
 3. **Bounded colour degree (`colorHittingSet`):** recursing on the colour-degree bound `δ` via
    one derivative per colour hits colour-homogeneous polynomials of degree at most `δ` per colour
    (`exists_mem_colorHittingSet_eval_ne_zero`, `card_colorHittingSet_le`).
-4. **Set-partitioned polynomials (`logHittingSetOn`, `setPartitionedHittingSet`):** combining a
-   set of concentrating shifts with `Cslib.perfectHashFamily` and `logHittingSetOn` yields a
-   hitting set for set-partitioned polynomials (`exists_mem_setPartitionedHittingSet_eval_ne_zero`,
-   `card_setPartitionedHittingSet_le`, [Shpilka2026, Lemma 3.4]).
+4. **Set-partitioned polynomials (`logHittingSetOn`, `setPartitionedHittingSetEquiv`,
+   `setPartitionedHittingSet`):** combining a set of concentrating shifts with
+   `Cslib.perfectHashFamily` and `logHittingSet` along an explicit variable numbering
+   `e : σ ≃ Fin N` yields a hitting set for set-partitioned polynomials
+   (`exists_mem_setPartitionedHittingSetEquiv_eval_ne_zero`,
+   `card_setPartitionedHittingSetEquiv_le`, with membership lemma
+   `mem_setPartitionedHittingSetEquiv`, [Shpilka2026, Lemma 3.4]). Instantiating `e` with
+   `Fintype.equivFin σ` gives `setPartitionedHittingSet`
+   (`exists_mem_setPartitionedHittingSet_eval_ne_zero`, `card_setPartitionedHittingSet_le`).
 5. **Set-multilinear depth-three circuits (`blockPower`, `setMultilinearHittingSet`):** over `n`
    blocks of `d` variables, `blockPower` maps `x (j, i) ↦ x j ^ (i + 1)` and feeds into
    `boundedDegreeShifts` (from `ConcentratingShiftSet`) and `setPartitionedHittingSet`, giving a
@@ -60,7 +66,8 @@ pipeline of [Shpilka2026, §3] and its bounded-colour-degree recursion:
 
 * `colorWeight`, `colorComponent`, `colorPart`: colour degree, component, and `(1, …, 1)` part.
 * `colorHittingSet`: recursive hitting set for colour-homogeneous polynomials of bounded degree.
-* `logHittingSetOn`, `setPartitionedHittingSet`: derivative-closed and shift-based hitting sets.
+* `logHittingSetOn`, `setPartitionedHittingSetEquiv`, `setPartitionedHittingSet`:
+  derivative-closed and shift-based hitting sets.
 * `blockPower`, `blockPowerPoint`, `setMultilinearHittingSet`: block-power substitution and
   set-multilinear hitting set.
 
@@ -76,6 +83,7 @@ pipeline of [Shpilka2026, §3] and its bounded-colour-degree recursion:
 * `exists_mem_colorHittingSet_eval_ne_zero`, `card_colorHittingSet_le`: hitting set for bounded
   colour degree.
 * `isHittingSet_logHittingSetOn`, `card_logHittingSetOn_le`,
+  `exists_mem_setPartitionedHittingSetEquiv_eval_ne_zero`, `card_setPartitionedHittingSetEquiv_le`,
   `exists_mem_setPartitionedHittingSet_eval_ne_zero`, `card_setPartitionedHittingSet_le`:
   [Shpilka2026, Lemma 3.4].
 * `isHittingSet_setMultilinearHittingSet`, `isHittingSet_setMultilinearHittingSet_sum_prod`,
@@ -669,8 +677,7 @@ theorem exists_mem_colorHittingSet_eval_ne_zero (c : Fin n → Fin r) {ε : Fin 
     have hqhom : IsWeightedHomogeneous (colorWeight c) (iteratedPDeriv α g) (ε - κ) :=
       IsWeightedHomogeneous.iteratedPDeriv (by
         rwa [hones, tsub_add_cancel_of_le (show κ ≤ ε from fun i => by grind)])
-    obtain ⟨b, hb, hbq⟩ := ih
-      (fun i => by grind [Finsupp.tsub_apply])
+    obtain ⟨b, hb, hbq⟩ := ih (fun i => by grind [Finsupp.tsub_apply])
       (fun h => (coeff_iteratedPDeriv_ne_zero_iff α g (d - μ)).2
         (by rwa [tsub_add_cancel_of_le hμd]) (congrArg (·.coeff (d - μ)) h))
       hqhom (fun I => (hsplit I).iteratedPDeriv α) <|
@@ -697,7 +704,8 @@ theorem exists_mem_colorHittingSet_eval_ne_zero (c : Fin n → Fin r) {ε : Fin 
     obtain ⟨m, hm, rfl⟩ := Finset.mem_image.1 hz
     exact ⟨_, Finset.mem_image.2
       ⟨(b, a, m, fun i => ⟨y i, Nat.lt_succ_of_le ((hy i).trans (hκ1 i))⟩),
-        by simp [hb, ha, hm], rfl⟩, eval_shift b _ g ▸ hzy⟩
+        Finset.mk_mem_product hb (Finset.mk_mem_product ha
+          (Finset.mk_mem_product hm (Finset.mem_univ _))), rfl⟩, eval_shift b _ g ▸ hzy⟩
 
 /-- The size of the hitting set `colorHittingSet F c w D δ`: polynomial in the number of
 variables, the split rank and the total degree, for fixed `r` and `δ`. -/
@@ -706,11 +714,11 @@ theorem card_colorHittingSet_le (c : Fin n → Fin r) (w D δ : ℕ) :
       ((r * (n * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (D + 1) * 2 ^ r) ^ δ := by
   classical
   induction δ with
-  | zero => simp [colorHittingSet]
+  | zero => exact (Finset.card_singleton _).trans_le (pow_zero _).ge
   | succ δ ih =>
     refine Finset.card_image_le.trans ?_
-    simp only [Finset.card_product, Finset.card_range, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_fin, pow_succ]
+    rw [Finset.card_product, Finset.card_product, Finset.card_product, Finset.card_range,
+      Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, pow_succ]
     exact Nat.mul_le_mul ih <|
       (Nat.mul_le_mul_right _ (card_logHittingSet_le (F := F) _ _)).trans_eq (mul_assoc _ _ _).symm
 
@@ -741,16 +749,13 @@ theorem card_logHittingSetOn_le (r d : ℕ) :
     (logHittingSetOn F σ r d).card ≤ d * (Fintype.card σ * r ^ 2 + r) + 1 :=
   (card_map _).trans_le (card_logHittingSet_le r d)
 
-/-- `logHittingSetOn F σ r d` hits every polynomial of degree at most `d` in the variables `σ`
-that lies in a space of dimension at most `r` closed under all partial derivatives. -/
-theorem isHittingSet_logHittingSetOn (r d : ℕ) :
-    IsHittingSet (logHittingSetOn F σ r d)
-      {f | f.totalDegree ≤ d ∧ ∃ V : Submodule F (MvPolynomial σ F),
-        (∀ i, ∀ p ∈ V, pderiv i p ∈ V) ∧ Module.Finite F V ∧
-          Module.finrank F V ≤ r ∧ f ∈ V} := by
+omit [Fintype σ] in
+private theorem exists_mem_logHittingSet_comp_eval_ne_zero {N : ℕ} (e : σ ≃ Fin N) (r d : ℕ)
+    {f : MvPolynomial σ F} (hd : f.totalDegree ≤ d) {V : Submodule F (MvPolynomial σ F)}
+    (hV : ∀ i, ∀ p ∈ V, pderiv i p ∈ V) (hfin : Module.Finite F V) (hr : Module.finrank F V ≤ r)
+    (hf : f ∈ V) (hf0 : f ≠ 0) :
+    ∃ b ∈ logHittingSet F N r d, eval (b ∘ e) f ≠ 0 := by
   classical
-  rintro f ⟨hd, V, hV, hfin, hr, hf⟩ hf0
-  set e := Fintype.equivFin σ
   obtain ⟨b, hb, hbf⟩ := isHittingSet_logHittingSet r d (rename e f)
     ⟨(totalDegree_rename_le e f).trans hd, V.map (rename e).toLinearMap,
       fun i _ ⟨p, hp, hpe⟩ => by
@@ -759,24 +764,67 @@ theorem isHittingSet_logHittingSetOn (r d : ℕ) :
       Module.Finite.map V _, (Submodule.finrank_map_le _ V).trans hr,
       Submodule.mem_map_of_mem hf⟩
     fun h => hf0 (rename_injective e e.injective (h.trans (map_zero _).symm))
-  exact ⟨b ∘ e, mem_map_of_mem _ hb, by rwa [eval_rename] at hbf⟩
+  exact ⟨b, hb, by rwa [eval_rename] at hbf⟩
+
+/-- `logHittingSetOn F σ r d` hits every polynomial of degree at most `d` in the variables `σ`
+that lies in a space of dimension at most `r` closed under all partial derivatives. -/
+theorem isHittingSet_logHittingSetOn (r d : ℕ) :
+    IsHittingSet (logHittingSetOn F σ r d)
+      {f | f.totalDegree ≤ d ∧ ∃ V : Submodule F (MvPolynomial σ F),
+        (∀ i, ∀ p ∈ V, pderiv i p ∈ V) ∧ Module.Finite F V ∧
+          Module.finrank F V ≤ r ∧ f ∈ V} := by
+  rintro f ⟨hd, V, hV, hfin, hr, hf⟩ hf0
+  obtain ⟨b, hb, hbf⟩ := exists_mem_logHittingSet_comp_eval_ne_zero (Fintype.equivFin σ) r d
+    hd hV hfin hr hf hf0
+  exact ⟨b ∘ Fintype.equivFin σ, mem_map_of_mem _ hb, hbf⟩
 
 variable (F) {n : ℕ}
 
-open scoped Classical in
-/-- The points of [Shpilka2026, eq. (7)] built from a set `A` of shifts: the shifts `a`, together
-with the points `a + t • b` restricted to the variables whose block has a colour outside `J`,
-for a colouring `h` of the `n` blocks with `r ≤ L` colours from the perfect hash family, a set
-`J` of colours, a point `b` of the hitting set for derivative-closed spaces of dimension
-`2 ^ r * w` and `t = 0, …, n`. -/
-noncomputable def setPartitionedHittingSet (blk : σ → Fin n) (A : Finset (σ → F)) (L w : ℕ) :
-    Finset (σ → F) :=
+/-- The points of [Shpilka2026, eq. (7)] built from a set `A` of shifts along an explicit variable
+numbering `e : σ ≃ Fin N`: the shifts `a`, together with the points `a + t • (b ∘ e)` restricted to
+the variables whose block has a colour outside `J`, for a colouring `h` of the `n` blocks with
+`r ≤ L` colours from the perfect hash family, a set `J` of colours, a point `b` of
+`logHittingSet F N (2 ^ r * w) n`, and `t = 0, …, n`. -/
+noncomputable def setPartitionedHittingSetEquiv {N : ℕ} (e : σ ≃ Fin N) (blk : σ → Fin n)
+    (A : Finset (σ → F)) (L w : ℕ) : Finset (σ → F) :=
+  letI : DecidableEq (σ → F) := Classical.decEq _
   A ∪ (range (L + 1)).biUnion fun r =>
     (A ×ˢ perfectHashFamily n r ×ˢ (univ : Finset (Finset (Fin r))) ×ˢ
-      logHittingSetOn F σ (2 ^ r * w) n ×ˢ range (n + 1)).image
-      fun ⟨a, h, J, b, t⟩ v => a v + if h (blk v) ∈ J then 0 else (t : F) * b v
+      logHittingSet F N (2 ^ r * w) n ×ˢ range (n + 1)).image
+      fun ⟨a, h, J, b, t⟩ v => a v + if h (blk v) ∈ J then 0 else (t : F) * b (e v)
+
+/-- The points of [Shpilka2026, eq. (7)] built from a set `A` of shifts, numbering the finite
+variable type `σ` via `Fintype.equivFin σ`. For a canonical numbering (such as
+`Equiv.refl (Fin n)`), use `setPartitionedHittingSetEquiv`. -/
+noncomputable def setPartitionedHittingSet (blk : σ → Fin n) (A : Finset (σ → F)) (L w : ℕ) :
+    Finset (σ → F) :=
+  setPartitionedHittingSetEquiv F (Fintype.equivFin σ) blk A L w
 
 variable {F}
+
+omit [Fintype σ] in
+/-- Exact membership characterization of `setPartitionedHittingSetEquiv`. -/
+theorem mem_setPartitionedHittingSetEquiv {N : ℕ} {e : σ ≃ Fin N} {blk : σ → Fin n}
+    {A : Finset (σ → F)} {L w : ℕ} {x : σ → F} :
+    x ∈ setPartitionedHittingSetEquiv F e blk A L w ↔
+      x ∈ A ∨ ∃ r ≤ L, ∃ a ∈ A, ∃ h ∈ perfectHashFamily n r, ∃ J : Finset (Fin r),
+        ∃ b ∈ logHittingSet F N (2 ^ r * w) n, ∃ t ≤ n,
+        x = fun v => a v + if h (blk v) ∈ J then 0 else (t : F) * b (e v) := by
+  let : DecidableEq (σ → F) := Classical.decEq _
+  rw [setPartitionedHittingSetEquiv, mem_union, mem_biUnion]
+  refine or_congr_right ⟨?_, ?_⟩
+  · rintro ⟨r, hr, hx⟩
+    obtain ⟨⟨a, h, J, b, t⟩, hmem, rfl⟩ := mem_image.1 hx
+    obtain ⟨ha, hmem⟩ := mem_product.1 hmem
+    obtain ⟨hh, hmem⟩ := mem_product.1 hmem
+    obtain ⟨-, hmem⟩ := mem_product.1 hmem
+    obtain ⟨hb, ht⟩ := mem_product.1 hmem
+    exact ⟨r, Nat.lt_succ_iff.1 (mem_range.1 hr), a, ha, h, hh, J, b, hb,
+      t, Nat.lt_succ_iff.1 (mem_range.1 ht), rfl⟩
+  · rintro ⟨r, hr, a, ha, h, hh, J, b, hb, t, ht, rfl⟩
+    exact ⟨r, mem_range.2 (Nat.lt_succ_of_le hr), mem_image.2 ⟨(a, h, J, b, t),
+      mem_product.2 ⟨ha, mem_product.2 ⟨hh, mem_product.2 ⟨mem_univ J,
+        mem_product.2 ⟨hb, mem_range.2 (Nat.lt_succ_of_le ht)⟩⟩⟩⟩, rfl⟩⟩
 
 omit [CharZero F] [Fintype σ] in
 private theorem support_colorPart_subset {r : ℕ} (c : σ → Fin r) (G : MvPolynomial σ F) :
@@ -784,6 +832,45 @@ private theorem support_colorPart_subset {r : ℕ} (c : σ → Fin r) (G : MvPol
   classical
   rw [colorPart, support_weightedHomogeneousComponent] at hd
   exact Finset.mem_of_mem_filter d hd
+
+omit [Fintype σ] in
+/-- **From a shift to a point, with an explicit variable numbering** ([Shpilka2026, Lemma 3.4], in
+characteristic zero). Let `f` be set-partitioned for the blocks `blk`, of split rank at most `w`
+across every union of blocks. If `f (X + a)` has a monomial with at most `L` variables for a shift
+`a` of `A`, then `f` is nonzero at a point of `setPartitionedHittingSetEquiv F e blk A L w`. -/
+theorem exists_mem_setPartitionedHittingSetEquiv_eval_ne_zero {N : ℕ} (e : σ ≃ Fin N)
+    {blk : σ → Fin n} {A : Finset (σ → F)} {L w : ℕ} {f : MvPolynomial σ F}
+    (hpart : IsSetPartitioned blk f)
+    (hsplit : ∀ I : Finset (Fin n), SplitRankLE (blk ⁻¹' (I : Set (Fin n))) w f)
+    {a : σ → F} (ha : a ∈ A) {m : σ →₀ ℕ} (hm : m ∈ (shift a f).support)
+    (hmL : m.support.card ≤ L) :
+    ∃ x ∈ setPartitionedHittingSetEquiv F e blk A L w, eval x f ≠ 0 := by
+  let : DecidableEq F := Classical.decEq _
+  let : Fintype σ := Fintype.ofEquiv (Fin N) e.symm
+  set G := shift a f
+  have hGpart : IsSetPartitioned blk G := hpart.shift a
+  have hGdeg : G.totalDegree ≤ n := hGpart.totalDegree_le.trans_eq (Fintype.card_fin n)
+  rcases Nat.eq_zero_or_pos m.support.card with h0 | hpos
+  · exact ⟨a, mem_setPartitionedHittingSetEquiv.2 (.inl ha),
+      coeff_zero_shift a f ▸ Finsupp.support_eq_empty.1 (card_eq_zero.1 h0) ▸ mem_support_iff.1 hm⟩
+  · obtain ⟨h, hh, hinj⟩ := isPerfectHashFamily_perfectHashFamily n _ hpos
+      (m.support.image blk) (card_image_of_injOn (hGpart m hm).2)
+    obtain ⟨V, hV, hfin, hrank, hgV⟩ := exists_pderiv_closed_colorPart (h ∘ blk) (w := w)
+      (G := G) fun I => by
+        simpa [Set.preimage] using (hsplit (univ.filter fun j => h j ∈ I)).shift a
+    obtain ⟨b, hb, hbg⟩ := exists_mem_logHittingSet_comp_eval_ne_zero e (2 ^ m.support.card * w) n
+      ((totalDegree_le_of_support_subset (support_colorPart_subset _ G)).trans hGdeg)
+      hV hfin hrank hgV
+      (colorPart_ne_zero (h ∘ blk) hm (hGpart m hm).1
+        (Set.InjOn.comp (by rwa [coe_image] at hinj) (hGpart m hm).2 (Set.mapsTo_image _ _)) rfl)
+    obtain ⟨t, ht, J, hJ⟩ := exists_eval_ne_zero_of_eval_colorPart_ne_zero (h ∘ blk)
+      (Λ := (range (n + 1)).image Nat.cast)
+      (by simpa only [card_image_of_injective _ Nat.cast_injective, card_range] using
+        Nat.lt_succ_of_le hGdeg) hbg
+    obtain ⟨t', ht', rfl⟩ := mem_image.1 ht
+    exact ⟨_, mem_setPartitionedHittingSetEquiv.2 (.inr ⟨m.support.card, hmL, a, ha, h, hh, J, b,
+      hb, t', Nat.lt_succ_iff.1 (mem_range.1 ht'), rfl⟩),
+      by simpa only [G, eval_shift, Function.comp_apply, add_comm (a _)] using hJ⟩
 
 /-- **From a shift to a point** ([Shpilka2026, Lemma 3.4], in characteristic zero). Let `f` be
 set-partitioned for the blocks `blk`, of split rank at most `w` across every union of blocks.
@@ -794,48 +881,33 @@ theorem exists_mem_setPartitionedHittingSet_eval_ne_zero {blk : σ → Fin n}
     (hsplit : ∀ I : Finset (Fin n), SplitRankLE (blk ⁻¹' (I : Set (Fin n))) w f)
     {a : σ → F} (ha : a ∈ A) {m : σ →₀ ℕ} (hm : m ∈ (shift a f).support)
     (hmL : m.support.card ≤ L) :
-    ∃ x ∈ setPartitionedHittingSet F blk A L w, eval x f ≠ 0 := by
-  classical
-  set G := shift a f
-  have hGpart : IsSetPartitioned blk G := hpart.shift a
-  have hGdeg : G.totalDegree ≤ n := hGpart.totalDegree_le.trans_eq (Fintype.card_fin n)
-  rcases Nat.eq_zero_or_pos m.support.card with h0 | hpos
-  · exact ⟨a, mem_union_left _ ha,
-      coeff_zero_shift a f ▸ Finsupp.support_eq_empty.1 (card_eq_zero.1 h0) ▸ mem_support_iff.1 hm⟩
-  · obtain ⟨h, hh, hinj⟩ := isPerfectHashFamily_perfectHashFamily n _ hpos
-      (m.support.image blk) (card_image_of_injOn (hGpart m hm).2)
-    obtain ⟨V, hV, hfin, hrank, hgV⟩ := exists_pderiv_closed_colorPart (h ∘ blk) (w := w)
-      (G := G) fun I => by
-        simpa [Set.preimage] using (hsplit (univ.filter fun j => h j ∈ I)).shift a
-    obtain ⟨b, hb, hbg⟩ := isHittingSet_logHittingSetOn (2 ^ m.support.card * w) n
-      (colorPart (h ∘ blk) G)
-      ⟨(totalDegree_le_of_support_subset (support_colorPart_subset _ G)).trans hGdeg,
-        V, hV, hfin, hrank, hgV⟩
-      (colorPart_ne_zero (h ∘ blk) hm (hGpart m hm).1
-        (Set.InjOn.comp (by rwa [coe_image] at hinj) (hGpart m hm).2 (Set.mapsTo_image _ _)) rfl)
-    obtain ⟨t, ht, J, hJ⟩ := exists_eval_ne_zero_of_eval_colorPart_ne_zero (h ∘ blk)
-      (Λ := (range (n + 1)).image Nat.cast)
-      (by simpa only [card_image_of_injective _ Nat.cast_injective, card_range] using
-        Nat.lt_succ_of_le hGdeg) hbg
-    obtain ⟨t', ht', rfl⟩ := mem_image.1 ht
-    exact ⟨_, mem_union_right _ (mem_biUnion.2 ⟨m.support.card, mem_range.2 (Nat.lt_succ_of_le hmL),
-      mem_image.2 ⟨(a, h, J, b, t'), by simp [ha, hh, hb, ht'], rfl⟩⟩),
-      by simpa only [G, eval_shift, Function.comp_apply, add_comm (a _)] using hJ⟩
+    ∃ x ∈ setPartitionedHittingSet F blk A L w, eval x f ≠ 0 :=
+  exists_mem_setPartitionedHittingSetEquiv_eval_ne_zero (Fintype.equivFin σ) hpart hsplit ha hm hmL
+
+omit [Fintype σ] in
+/-- `setPartitionedHittingSetEquiv F e blk A L w` has at most
+`|A| (1 + ∑ r ≤ L, n 2 ^ (25 r) 2 ^ r (n (N (2 ^ r w)² + 2 ^ r w) + 1) (n + 1))` points. -/
+theorem card_setPartitionedHittingSetEquiv_le {N : ℕ} (e : σ ≃ Fin N) (blk : σ → Fin n)
+    (A : Finset (σ → F)) (L w : ℕ) :
+    (setPartitionedHittingSetEquiv F e blk A L w).card ≤
+      A.card * (1 + ∑ r ∈ range (L + 1), n * 2 ^ (25 * r) *
+        (2 ^ r * ((n * (N * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (n + 1)))) := by
+  let : DecidableEq (σ → F) := Classical.decEq _
+  rw [setPartitionedHittingSetEquiv, mul_add, mul_one, mul_sum]
+  refine (card_union_le _ _).trans (add_le_add_right (card_biUnion_le.trans
+    (sum_le_sum fun r _ => card_image_le.trans ?_)) _)
+  rw [card_product, card_product, card_product, card_product, card_univ, Fintype.card_finset,
+    Fintype.card_fin, card_range]
+  exact Nat.mul_le_mul_left _ (Nat.mul_le_mul (card_perfectHashFamily_le n r)
+    (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (card_logHittingSet_le _ _))))
 
 /-- The set has at most `|A| (1 + ∑ r ≤ L, n 2 ^ (25 r) 2 ^ r (n (N (2 ^ r w)² + 2 ^ r w) + 1)
 (n + 1))` points, where `N` is the number of variables. -/
 theorem card_setPartitionedHittingSet_le (blk : σ → Fin n) (A : Finset (σ → F)) (L w : ℕ) :
     (setPartitionedHittingSet F blk A L w).card ≤
       A.card * (1 + ∑ r ∈ range (L + 1), n * 2 ^ (25 * r) *
-        (2 ^ r * ((n * (Fintype.card σ * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (n + 1)))) := by
-  classical
-  unfold setPartitionedHittingSet
-  rw [mul_add, mul_one, mul_sum]
-  refine (card_union_le _ _).trans (add_le_add_right (card_biUnion_le.trans
-    (sum_le_sum fun r _ => card_image_le.trans ?_)) _)
-  simp only [card_product, card_univ, Fintype.card_finset, Fintype.card_fin, card_range]
-  exact Nat.mul_le_mul_left _ (Nat.mul_le_mul (card_perfectHashFamily_le n r)
-    (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (card_logHittingSetOn_le _ _))))
+        (2 ^ r * ((n * (Fintype.card σ * (2 ^ r * w) ^ 2 + 2 ^ r * w) + 1) * (n + 1)))) :=
+  card_setPartitionedHittingSetEquiv_le (Fintype.equivFin σ) blk A L w
 
 end Cslib.Circuits.Arithmetic
 
