@@ -10,11 +10,6 @@ module
 import CslibFrontier.GameTheory.Reputation.RankingSystems
 import CslibFrontier.GameTheory.Reputation.SequentialPeerPrediction
 import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Boundary and counterexample tests for reputation, whitewashing, and sequential peer prediction
@@ -301,7 +296,7 @@ example :
   · exact asymmetricBinaryModel_quadratic_misreport_strict_gain (r := r) (i := 1) (j := 0)
       (by decide) (by decide) (by decide) h hj
   · exact asymmetricBinaryModel.truthful_isStrictBestResponse_sequentialScoringTransfer
-      isStrictlyProperOn_logScore (by simp [obs]) (by decide) (by simp [obs])
+      isStrictlyProperOn_openProbSimplex_logScore (by simp [obs]) (by decide) (by simp [obs])
       h hrel_upd 1 0 (by decide)
   · exact asymmetricBinaryModel.truthful_isStrictBestResponse_sequentialScoringTransfer
       (isStrictlyProper_quadraticScore.mono hsub) (by simp [obs]) (by decide) (by simp [obs])

@@ -5570,8 +5570,8 @@ The formalized identity is a radix-`p` variant with a strict bound, in the form 
 
 Tilmann Gneiting and Adrian E. Raftery.
 "Strictly Proper Scoring Rules, Prediction, and Estimation."
-*Journal of the American Statistical Association* 102(477), 359–378, 2007 (bibliography key `GneitingRaftery2007`). https://doi.org/10.1198/016214506000001437 . Bibliographic metadata checked via DOI and catalogue records; the journal full text was not directly inspected, so internal theorem, section and page locators are marked `unverified` in the results registry.
-Cited at paper level in [ScoringRules.lean](../CslibFrontier/GameTheory/PredictionMarket/ScoringRules.lean) for the convex-potential / Bregman-divergence characterization of proper and strictly proper scoring rules on convex subsets of the simplex (where real-valued finiteness on `P` discharges regularity) and for the spherical scoring rule (`sphericalScore`).
+*Journal of the American Statistical Association* 102(477), 359–378, 2007 (bibliography key `GneitingRaftery2007`). https://doi.org/10.1198/016214506000001437 . Section 2.1 (p. 360, extended-real scoring rules and quasi-integrability) and §3.1 Definition 2 and Example 3 (pp. 362–363, finite-simplex logarithmic scoring rule with `-∞` penalty on zero-probability reports and introductory strict-propriety assertion) were verified directly against the published *JASA* text in the independent source check on [PR #21114](https://github.com/cslib-community/cslib-frontier/pull/21114) and are formalized in [ScoringRules.lean](../CslibFrontier/GameTheory/PredictionMarket/ScoringRules.lean) (`ExtendedScoringRule`, `elogScore`, `isStrictlyProper_elogScore`).
+Other sections of the article (including the convex-potential / Bregman-divergence characterization and the spherical scoring rule `sphericalScore`) were not directly inspected, so those entries remain cited at paper level and marked `unverified` in the results registry.
 
 <a id="gochtmccreeshmyreennordstromoerteltan2024"></a>
 ## gochtmccreeshmyreennordstromoerteltan2024

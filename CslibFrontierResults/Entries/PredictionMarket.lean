@@ -57,21 +57,37 @@ register_result "nrtv-quadratic-scoring-rule" where
     ScoringRule.IsStrictlyProperOn.affine)."
 
 register_result "nrtv-logarithmic-scoring-rule" where
-  title := "Strict propriety of the logarithmic scoring rule"
+  title := "Strict propriety of the logarithmic scoring rule (full simplex via EReal, \
+    open simplex over ℝ)"
   topic := "game theory"
   sources := [
+    { paper := GneitingRaftery2007,
+      theorem := "Section 3.1, Definition 2 and Example 3 (strict propriety of the logarithmic \
+        scoring rule on the finite simplex)",
+      locator := "JASA 102(477), 2007, §3.1, Definition 2 and Example 3, pp. 362–363 \
+        (quasi-integrability convention §2.1, p. 360)" },
     { paper := FriedmanResnickSami2007,
-      theorem := "Section 27.4.2 (strict propriety of the logarithmic scoring rule)",
-      locator := "Chapter 27, §27.4.2, pp. 686–687" },
-    { paper := GneitingRaftery2007, theorem := unverified, locator := unverified }
+      theorem := "Definition 27.1 and Section 27.4.2 (strictly proper scoring rules and \
+        worked two-outcome logarithmic example)",
+      locator := "Chapter 27, §27.4.2, pp. 686–687" }
   ]
   theorems := [
+    Cslib.GameTheory.PredictionMarket.isStrictlyProper_elogScore,
     Cslib.GameTheory.PredictionMarket.logScore_expectedScore_lt,
-    Cslib.GameTheory.PredictionMarket.isStrictlyProperOn_logScore
+    Cslib.GameTheory.PredictionMarket.isStrictlyProperOn_openProbSimplex_logScore
   ]
-  scope := "Any finite outcome type Ω. Because Lean's real logarithm maps 0 ↦ 0, the real-valued \
-    logarithmic score is proved strictly proper on openProbSimplex Ω (and whenever \
-    supp(q) ⊆ supp(p) on probSimplex Ω)."
+  scope := "Any finite outcome type Ω. The extended-real logarithmic scoring rule elogScore \
+    (mapping p ω ≤ 0 to ⊥ = -∞ in EReal, matching GneitingRaftery2007 §3.1 Definition 2 and \
+    Example 3, pp. 362–363, where the finite-simplex categorical logarithmic rule assigns -∞ to \
+    zero-probability reports) is proved strictly proper on the full closed probability simplex \
+    probSimplex Ω (isStrictlyProper_elogScore); elogScore never takes ⊤, so its EReal expected \
+    scores satisfy Gneiting–Raftery's §2.1 (p. 360) quasi-integrability convention unconditionally \
+    (avoiding EReal.bot_add's ⊤ + ⊥ = ⊥ totalization). Its real-valued specialization logScore \
+    (where Lean's Real.log 0 = 0 is anti-proper at zero-probability reports) is proved strictly \
+    proper on openProbSimplex Ω (isStrictlyProperOn_openProbSimplex_logScore) and whenever \
+    supp(q) ⊆ supp(p) on probSimplex Ω (logScore_expectedScore_lt); FriedmanResnickSami2007 \
+    (§27.4.2, pp. 686–687) supplies Definition 27.1 and a worked two-outcome first-order argument \
+    on strictly positive posteriors."
 
 register_result "gneiting-raftery-spherical-scoring-rule" where
   title := "Strict propriety of the spherical scoring rule"

@@ -318,7 +318,7 @@ theorem lmsrCost_bregmanDivergence_eq [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q₁
 instantaneous price valuation `(q₂ - q₁) ⬝ᵥ lmsrPrice b q₁`. -/
 theorem lmsrCost_subgradient_le [Nonempty Ω] {b : ℝ} (hb : 0 < b) (q₁ q₂ : Ω → ℝ) :
     lmsrCost b q₁ + (q₂ - q₁) ⬝ᵥ lmsrPrice b q₁ ≤ lmsrCost b q₂ := by
-  have hproper := isStrictlyProperOn_logScore.isProperOn.expectedScore_le
+  have hproper := isStrictlyProperOn_openProbSimplex_logScore.isProperOn.expectedScore_le
     (lmsrPrice_mem_openProbSimplex b q₁) (lmsrPrice_mem_openProbSimplex b q₂)
   have hbreg := lmsrCost_bregmanDivergence_eq hb q₁ q₂
   rw [bregmanDivergence_apply] at hbreg

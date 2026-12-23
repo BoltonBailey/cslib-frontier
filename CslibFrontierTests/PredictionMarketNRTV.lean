@@ -8,13 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.PredictionMarket.LMSR
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.FDeriv.Add
-import Mathlib.Analysis.Calculus.FDeriv.Comp
-import Mathlib.Analysis.Calculus.FDeriv.Prod
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Checked witnesses for proper scoring rules and Hanson's LMSR
@@ -118,9 +111,9 @@ example (i : Fin 2) :
   simp only [ScoringRule.affine_score]
   constructor <;> linarith
 
-/-- Strict propriety of the logarithmic score on `q2` vs. `u2`. -/
+/-- Strict propriety of the real-valued logarithmic score on `openProbSimplex`: `q2` vs. `u2`. -/
 example : (logScore (Fin 2)).expectedScore q2 u2 < (logScore (Fin 2)).expectedScore q2 q2 :=
-  isStrictlyProperOn_logScore.expectedScore_lt q2_mem_open u2_mem_open u2_ne_q2
+  isStrictlyProperOn_openProbSimplex_logScore.expectedScore_lt q2_mem_open u2_mem_open u2_ne_q2
 
 /-- Strict propriety of the spherical score on `q2` vs. `u2`. -/
 example :
@@ -153,6 +146,33 @@ example : ¬ (logScore (Fin 2)).IsProper := by
     add_zero] at hle
   have hlog_neg : Real.log (1 / 2 : ℝ) < 0 := Real.log_neg (by norm_num) (by norm_num)
   linarith
+
+/-- Boundary witness for `elogScore`: on the same closed-simplex boundary pairs where real-valued
+`logScore` fails propriety, `elogScore` penalizes zero-probability outcomes with `-∞` (`⊥`) and
+remains strictly proper across both interior and boundary beliefs. -/
+example :
+    (elogScore (Fin 2)).expectedScore u2 e1 = ⊥ ∧
+      (elogScore (Fin 2)).expectedScore u2 e1 < (elogScore (Fin 2)).expectedScore u2 u2 ∧
+      (elogScore (Fin 2)).expectedScore e0 e1 = ⊥ ∧
+      (elogScore (Fin 2)).expectedScore e0 e1 < (elogScore (Fin 2)).expectedScore e0 e0 ∧
+      (elogScore (Fin 2)).expectedScore e0 u2 < (elogScore (Fin 2)).expectedScore e0 e0 ∧
+      (elogScore (Fin 2)).expectedScore q2 u2 =
+        (((logScore (Fin 2)).expectedScore q2 u2 : ℝ) : EReal) := by
+  have he1_ne_u2 : e1 ≠ u2 := fun h => by
+    have := congrFun h 0; norm_num [e1, u2] at this
+  have he1_ne_e0 : e1 ≠ e0 := fun h => by
+    have := congrFun h 0; norm_num [e1, e0] at this
+  have hu2_ne_e0 : u2 ≠ e0 := fun h => by
+    have := congrFun h 0; norm_num [u2, e0] at this
+  refine ⟨elogScore_expectedScore_eq_bot ⟨0, by norm_num [u2], by norm_num [e1]⟩,
+    ExtendedScoringRule.IsStrictlyProperOn.expectedScore_lt isStrictlyProper_elogScore
+      u2_mem_open.1 e1_mem_simplex he1_ne_u2,
+    elogScore_expectedScore_eq_bot ⟨0, by norm_num [e0], by norm_num [e1]⟩,
+    ExtendedScoringRule.IsStrictlyProperOn.expectedScore_lt isStrictlyProper_elogScore
+      e0_mem_simplex e1_mem_simplex he1_ne_e0,
+    ExtendedScoringRule.IsStrictlyProperOn.expectedScore_lt isStrictlyProper_elogScore
+      e0_mem_simplex u2_mem_open.1 hu2_ne_e0,
+    elogScore_expectedScore_eq_coe q2_mem_open.1.nonneg fun ω _ => u2_mem_open.2 ω⟩
 
 /-! ### Negative witnesses: constant rule and non-proper linear rule -/
 
