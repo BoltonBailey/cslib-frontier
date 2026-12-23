@@ -36,6 +36,8 @@ time relative to an oracle is the output of some machine's run against that orac
 * `Cslib.Complexity.ClockedOracleMachine.clock`, `Cslib.Complexity.ClockedOracleMachine.run`,
   `Cslib.Complexity.ClockedOracleMachine.accept`: its clock, its run on a word with all coins
   `false`, and whether that run outputs the single symbol `true`.
+* `Cslib.Complexity.ClockedOracleMachine.acceptsWith`: whether it accepts a word when run against
+  the oracle language `A`.
 
 ## Main results
 
@@ -114,6 +116,12 @@ instructions; its result is the output word. -/
 /-- Whether the run of a machine on the word `x` outputs the single symbol `true`. -/
 @[expose] def accept (M : ClockedOracleMachine) (x : List Bool) : WordQueryComp Unit Bool :=
   (fun out => decide (out = [true])) <$> M.run x
+
+/-- Whether the clocked oracle machine accepts the word `u`, run against the oracle language
+`A`. -/
+@[expose] noncomputable def acceptsWith (N : ClockedOracleMachine) (A : Set (List Bool))
+    (u : List Bool) : Bool :=
+  OracleComp.interpret (m := Id) (languageOracle A) (N.accept u)
 
 /-- Testing the output makes no request: an accepting run asks what the run asks. -/
 @[simp] theorem queriesWith_accept (M : ClockedOracleMachine) (x : List Bool)
