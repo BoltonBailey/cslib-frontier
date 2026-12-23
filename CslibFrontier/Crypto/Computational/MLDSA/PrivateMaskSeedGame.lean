@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.MLDSA.SigningMaskSeeds
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
@@ -305,16 +303,23 @@ private theorem score_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Leve
       (List.ofFn t) SignedMatrixTrial.newDigestWin =
     scoreTranscript p.background s SignedMatrixTrial.newDigestWin (p.background.keyGen s seed)
       (fun keys => C.rowTranscript p.background s keys (List.ofFn fun i μ => rows (i, μ))) := by
+  have hdig : 8 * digestBytes s ≠ 1024 := by
+    clear *- s
+    cases s <;> decide
+  rw [scoreWithSetup, scoreTranscript, scoreTranscript]
   cases hg : p.background.keyGen s seed with
-  | none => rfl
+  | none =>
+    rw [withTrialSetup, withTrialSetup]
   | some keys =>
+    rw [withTrialSetup, withTrialSetup]
+    dsimp only
     have rep (m) : p.shared.messageRepresentative keys.publicKey m =
         p.background.messageRepresentative keys.publicKey m :=
       by_contra fun ne => good ⟨keys, hg, m, ne⟩
-    simp only [scoreWithSetup, scoreTranscript, withTrialSetup,
-      Xofs.expandA_congr (agree_off_sampleSigningMaskSeeds hp).1,
+    rw [Xofs.expandA_congr (agree_off_sampleSigningMaskSeeds hp).1,
       transcript_eq_rows C hp hg rep hn]
-    cases p.background.expandA s (keys.publicKey.take 32) with
+    generalize p.background.expandA s (keys.publicKey.take 32) = mat
+    cases mat with
     | none => rfl
     | some A =>
       refine congrArg (PMF.map · _) (funext fun ⟨f, log⟩ => congrArg
@@ -322,7 +327,7 @@ private theorem score_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Leve
           !log.any fun g => g.signature.take (digestBytes s) == f.signature.take (digestBytes s))
         (Xofs.verify_congr_of_agreeOffLength s keys.publicKey
           (agree_off_sampleSigningMaskSeeds hp).1
-          (read_ne_maskSeed_length hp) (by cases s <;> decide)
+          (read_ne_maskSeed_length hp) hdig
           (commitmentInput_length_ne_maskSeed s) rep f))
 
 private theorem avg_score_rows (C : QuantumSigningForger) (H : Xofs) (s : Level)
