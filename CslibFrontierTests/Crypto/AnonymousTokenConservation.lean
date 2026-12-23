@@ -454,11 +454,16 @@ private def constSig : Signature.Scheme Unit Unit (Unit × ℕ) (Unit × ℕ) wh
 /-- Keyless `Cslib.Crypto.Commitment.Scheme` induced by a deterministic `com` function. -/
 private def comScheme
     {Nullifier Context Opening Commitment : Type} [DecidableEq Commitment] [Inhabited Opening]
+    [Nonempty Nullifier] [Nonempty Context]
     (com : Nullifier → Context → ℕ → Opening → Commitment) :
     Crypto.Commitment.Scheme Unit (Nullifier × Context × ℕ) Commitment Opening where
   keyGen := pure ()
   commit _ := fun ⟨nf, ctx, t⟩ => pure (com nf ctx t default, default)
   verify _ := fun ⟨nf, ctx, t⟩ c o => decide (com nf ctx t o = c)
+  nontrivial_msg :=
+    let ⟨nf⟩ := ‹Nonempty Nullifier›
+    let ⟨ctx⟩ := ‹Nonempty Context›
+    ⟨(nf, ctx, 0), (nf, ctx, 1), by simp⟩
 
 /-- A 2-query adversary breaking credit conservation by colliding a `T = 0` issue with a
 `t = 5` spend under the constant non-binding commitment `constCom`. -/

@@ -128,6 +128,7 @@ security parameter `n` by decoding each query word `w` as `⟨undelimit w, dropD
   keyGen := keyGen n
   commit k m := commit n (S.encodeKey k) m
   verify := S.verify
+  nontrivial_msg := ⟨[], [true], by decide⟩
 
 /-- Word-level adaptive left-or-right multi-commitment experiment at security parameter `n`. -/
 @[expose] def multiCommitWordGame {Key : Type} (S : CommitmentScheme Key)

@@ -533,7 +533,7 @@ locator not verified against primary PDF; [BonehShoup2023], Section 8.12, Defini
 public CRS samples a lossy key `pk ← F.sampleLossy` and independent seed `s ← seed`; `commit`
 draws uniform `x ← $ᵗ X` and outputs `((F.eval pub.pk x, hash pub.seed x + m), x)`; `verify`
 recomputes the commitment. -/
-@[expose] noncomputable def ltdfCommitment [Nonempty X] [DecidableEq M] [Add M]
+@[expose] noncomputable def ltdfCommitment [Nonempty X] [DecidableEq M] [Add M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M) :
     Commitment.Scheme (LtdfPublicKey PK Seed) M (LtdfCiphertext Y M) X where
   keyGen := do
@@ -544,9 +544,10 @@ recomputes the commitment. -/
     let x ← $ᵗ X
     return (⟨F.eval pub.pk x, hash pub.seed x + m⟩, x)
   verify pub m c x := decide (c = ⟨F.eval pub.pk x, hash pub.seed x + m⟩)
+  nontrivial_msg := exists_pair_ne M
 
 /-- **Perfect commitment correctness** (`Commitment.Scheme.Correct`) for `ltdfCommitment`. -/
-theorem ltdfCommitment_correct [Nonempty X] [DecidableEq M] [Add M]
+theorem ltdfCommitment_correct [Nonempty X] [DecidableEq M] [Add M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M) :
     (ltdfCommitment F seed hash).Correct := by
   intro pub _ m c x hcx
@@ -559,7 +560,7 @@ theorem ltdfCommitment_correct [Nonempty X] [DecidableEq M] [Add M]
 (even computationally unbounded) two-stage adversary `A`, the adaptive left-or-right hiding
 advantage on lossy public parameters is at most `√(|M| · F.lossyImageBound / |X|)`. -/
 theorem ltdfCommitment_hidingExperiment_advantage_le {σ : Type}
-    [Nonempty X] [Add M] [IsRightCancelAdd M] [Fintype M] [DecidableEq M]
+    [Nonempty X] [Add M] [IsRightCancelAdd M] [Fintype M] [DecidableEq M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (hhash : IsTwoUniversal (ProbComp.eval seed) hash)
     (A : TwoStage (LtdfPublicKey PK Seed) (MessagePair M) (LtdfCiphertext Y M) Bool σ) :
@@ -578,7 +579,7 @@ theorem ltdfCommitment_hidingExperiment_advantage_le {σ : Type}
 /-- No valid binding collision exists under `ltdfCommitment` for any key whose evaluation function
 is injective. -/
 private theorem isBindingCollision_ltdfCommitment_eq_false_of_injective
-    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M]
+    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     {pub : LtdfPublicKey PK Seed} (hinj : Function.Injective (F.eval pub.pk))
     (out : Commitment.BindingCollision M (LtdfCiphertext Y M) X) :
@@ -599,7 +600,7 @@ private theorem isBindingCollision_ltdfCommitment_eq_false_of_injective
 
 /-- Explicit 1-to-1 key-distinguishing `ProbComp` reduction from a `Commitment.Scheme` binding
 adversary `B` against `ltdfCommitment` to injective-vs-lossy key indistinguishability of `F`. -/
-@[expose] noncomputable def ltdfBindingReduction [Nonempty X] [DecidableEq M] [Add M]
+@[expose] noncomputable def ltdfBindingReduction [Nonempty X] [DecidableEq M] [Add M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (B : LtdfPublicKey PK Seed →
       ProbComp (Commitment.BindingCollision M (LtdfCiphertext Y M) X))
@@ -610,7 +611,7 @@ adversary `B` against `ltdfCommitment` to injective-vs-lossy key indistinguishab
 
 /-- `ltdfBindingReduction` is uniform strict PPT (`IsPPTOn`) whenever seed sampling, `F.eval`,
 `hash`, group addition on `M`, and the binding adversary `B` are efficient. -/
-theorem isPPTOn_ltdfBindingReduction [Nonempty X] [DecidableEq M] [Add M]
+theorem isPPTOn_ltdfBindingReduction [Nonempty X] [DecidableEq M] [Add M] [Nontrivial M]
     {encPK : PK ↪ List Bool} {encSeed : Seed ↪ List Bool} {encX : X ↪ List Bool}
     {encY : Y ↪ List Bool} {encM : M ↪ List Bool}
     {F : LossyTrapdoorFunction PK SK X Y} {seed : ProbComp Seed} {hash : Seed → X → M}
@@ -628,7 +629,7 @@ theorem isPPTOn_ltdfBindingReduction [Nonempty X] [DecidableEq M] [Add M]
 /-- On the injective branch, `ltdfBindingReduction` always outputs `false` (perfect binding on
 injective keys). -/
 theorem eval_keyIndExperimentInj_ltdfBindingReduction_eq_pure_false
-    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M]
+    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (B : LtdfPublicKey PK Seed →
       ProbComp (Commitment.BindingCollision M (LtdfCiphertext Y M) X)) :
@@ -648,7 +649,7 @@ binding success probability of any `B` equals the key-indistinguishability advan
 explicit `ProbComp` reduction `ltdfBindingReduction F seed hash B` (certified `IsPPTOn` via
 `isPPTOn_ltdfBindingReduction`). Concrete DDH/LWE instantiations are tracked in #18292. -/
 theorem ltdfCommitment_bindingExperiment_succProbability_eq
-    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M]
+    [Nonempty X] [DecidableEq M] [Add M] [IsLeftCancelAdd M] [Nontrivial M]
     (F : LossyTrapdoorFunction PK SK X Y) (seed : ProbComp Seed) (hash : Seed → X → M)
     (B : LtdfPublicKey PK Seed →
       ProbComp (Commitment.BindingCollision M (LtdfCiphertext Y M) X)) :

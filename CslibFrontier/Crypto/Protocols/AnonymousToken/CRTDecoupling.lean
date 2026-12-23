@@ -525,6 +525,7 @@ private lemma eval_g85FullRun [Fintype IV]
 /-- A bad query recovers the opening of some token, which the hiding reduction guesses with
 probability `1 / qTok`. -/
 private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
+    [Nonempty Nullifier] [Nonempty Context]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) [NeZero qTok] :
     ((ProbComp.eval (g85FullRun setup)).map fun (_, bad, _) => bad) true ≤ (qTok : ℝ≥0∞) *
       ProbComp.eval
@@ -592,7 +593,8 @@ private lemma g85Bad_le_hiding [DecidableEq C] [Fintype IV]
 
 /-- A hit against a commitment to `bumpBal` is a binding collision. -/
 private lemma hiding_true_le_binding [DecidableEq C] [Fintype IV] [DecidableEq Nullifier]
-    [DecidableEq Context] (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
+    [DecidableEq Context] [Nonempty Nullifier] [Nonempty Context]
+    (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)
     [NeZero qTok] :
     ProbComp.eval (setup.Com.toScheme.hidingExperiment (badH5HidingReduction setup) true) true ≤
       ProbComp.eval
@@ -629,7 +631,7 @@ instead of a fixed `2 ^ (-λ)` term; the certified word-level lazy-`H5` PPT redu
 asymptotic batch decoupling theorem live in `CRTDecouplingPolyTime`, while end-to-end composition
 from `G1–G8` remains open under `#7068`). -/
 theorem crtDecouple_advantage_le [DecidableEq C] [Fintype IV]
-    [DecidableEq Nullifier] [DecidableEq Context]
+    [DecidableEq Nullifier] [DecidableEq Context] [Nonempty Nullifier] [Nonempty Context]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok) [NeZero qTok] :
     (Game.advantage (g8Game setup) (g85Game setup) : ℝ) ≤
       (qTok : ℝ) *

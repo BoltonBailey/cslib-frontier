@@ -284,6 +284,7 @@ private def draftProdComScheme :
   keyGen := pure ()
   commit _ := fun ⟨nf, ctx, t⟩ => pure (draftProdCom nf ctx t false, false)
   verify _ := fun ⟨nf, ctx, t⟩ c o => decide (draftProdCom nf ctx t o = c)
+  nontrivial_msg := ⟨(false, false, 0), (false, false, 1), by decide⟩
 
 private def draftProdSig :
     Signature.Scheme Unit Unit ((Bool × Bool × ℕ) × ℕ) Bool where

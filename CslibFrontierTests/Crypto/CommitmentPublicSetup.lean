@@ -57,6 +57,7 @@ noncomputable def xorScheme : CommitmentScheme Bool where
     rw [PMF.support_pure, Set.mem_singleton_iff] at hco
     subst co
     simp [xorVerify, hm]
+  nontrivial_validMessage _ := ⟨[false], [true], by decide, rfl, rfl⟩
 
 theorem xorScheme_encodeKey (k : Bool) : xorScheme.encodeKey k = [k] := rfl
 

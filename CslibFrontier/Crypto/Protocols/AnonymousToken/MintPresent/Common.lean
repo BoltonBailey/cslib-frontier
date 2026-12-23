@@ -400,12 +400,14 @@ theorem blindCom_inversion_le_hiding_add_binding {Msg Com Opening : Type}
     [DecidableEq Msg] [DecidableEq Com]
     (C : BlindCom Msg Com Opening) {m₀ m₁ : Msg} (hne : m₀ ≠ m₁)
     (I : Com → ProbComp Opening) :
+    have : Nontrivial Msg := ⟨⟨m₀, m₁, hne⟩⟩
     Experiment.succProbability (inversionExperiment C.openSample (C.eval m₀) I) ≤
       Experiment.advantage
         (C.toCommitmentScheme.hidingExperiment (blindComInvHidingAdv C m₀ m₁ I) false)
         (C.toCommitmentScheme.hidingExperiment (blindComInvHidingAdv C m₀ m₁ I) true) +
       Experiment.succProbability
         (C.toCommitmentScheme.bindingExperiment (blindComInvBindingAdv C m₀ m₁ I)) := by
+  have : Nontrivial Msg := ⟨⟨m₀, m₁, hne⟩⟩
   have hfalse :
       (C.toCommitmentScheme.hidingExperiment (blindComInvHidingAdv C m₀ m₁ I) false).eval =
         (inversionExperiment C.openSample (C.eval m₀) I).eval := by

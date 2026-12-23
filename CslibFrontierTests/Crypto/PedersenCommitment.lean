@@ -7,9 +7,7 @@ Authors: Samuel Schlesinger, Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-import CslibFrontier.Crypto.Computational.PedersenCommitment
 import CslibFrontier.Crypto.Computational.PedersenCommitment.ProbComp
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen.Asymptotic
@@ -24,7 +22,7 @@ set_option linter.privateModule false
 Consolidates concrete witnesses for `PedersenCommitment`, `PedersenCommitment.ProbComp`, and
 `Shamir.Pedersen.Asymptotic` over the order-11 Schnorr subgroup modulo 23 (`g = 2`):
 1. `encPedersenKey` encoding-layout guards, concrete commitment collision & DL extraction, and
-   non-vacuity witnesses (`openScheme`, `singletonScheme`).
+   non-vacuity/non-degeneracy witnesses (`openScheme`, rejection of empty/singleton `ValidMessage`).
 2. Fair-coin sampling support, exact nonuniform opening probability (`1 / 16` at accuracy `0`),
    and concrete/asymptotic native Pedersen hiding under `pedersenKeyDistProb`.
 3. Asymptotic Pedersen VSS binding: positive `1 / 11` DL extraction witness, duplicate-node mod `q`
@@ -79,6 +77,7 @@ private noncomputable def openScheme : CommitmentScheme Unit where
     rw [PMF.support_pure, Set.mem_singleton_iff] at hco
     subst hco
     simp
+  nontrivial_validMessage _ := ⟨[], [true], by decide, trivial, trivial⟩
 
 example (adversary : Encryption.WordAdversary) (n : ℕ) :
     Game.advantage (openScheme.hidingForKey () adversary false n)
@@ -102,33 +101,18 @@ example : ¬ openScheme.Binding (fun _ => PMF.pure ()) := by
       openScheme, cheat]
   exact not_negligible_const (c := 1) one_ne_zero (by simpa [hs] using h cheat hA)
 
-/-- Regression witness (`singletonScheme`): singleton message space `{[]}` is trivially
-`StatisticalHiding` even when the commitment reveals the message. -/
-private noncomputable def singletonScheme : CommitmentScheme Unit where
-  encodeKey := ⟨fun _ => [], fun _ _ _ => Subsingleton.elim _ _⟩
-  ValidMessage _ m := m = []
-  commitDist _ _ m := PMF.pure (m, [])
-  verify _ m c _ := decide (m = [] ∧ c = [])
-  validMessage_of_verify _ _ _ _ h := (of_decide_eq_true h).1
-  verify_of_mem_support _ _ m co hm hco := by
-    rw [PMF.support_pure, Set.mem_singleton_iff] at hco
-    subst hco
-    simp [hm]
-
-example : singletonScheme.StatisticalHiding (fun _ => PMF.pure ()) := by
-  intro adversary _
-  have heq : ∀ n,
-      singletonScheme.hidingGame (fun _ => PMF.pure ()) adversary false n =
-        singletonScheme.hidingGame (fun _ => PMF.pure ()) adversary true n := by
-    intro n
-    simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey, singletonScheme,
-      PMF.monad_bind_eq_bind, PMF.pure_bind]
-    congr 1 with choice : 1
-    by_cases hvalid : choice.msg₀ = [] ∧ choice.msg₁ = []
-    · rcases hvalid with ⟨h1, h2⟩
-      simp [h1, h2]
-    · simp [hvalid]
-  simp [heq, negligible_zero]
+/-- Regression witness: empty and singleton `ValidMessage` spaces are rejected by
+`CommitmentScheme.nontrivial_validMessage`, blocking vacuous hiding and binding. -/
+example :
+    (¬ ∃ S : CommitmentScheme Unit, ∀ m, ¬ S.ValidMessage () m) ∧
+    (¬ ∃ S : CommitmentScheme Unit, ∀ m, S.ValidMessage () m ↔ m = []) := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨S, h⟩
+    obtain ⟨m₀, _, _, hm₀, _⟩ := S.nontrivial_validMessage ()
+    exact h m₀ hm₀
+  · rintro ⟨S, h⟩
+    obtain ⟨m₀, m₁, hne, hm₀, hm₁⟩ := S.nontrivial_validMessage ()
+    exact hne (((h m₀).mp hm₀).trans ((h m₁).mp hm₁).symm)
 
 /-! ### 2. Fair-coin Pedersen sampling support and nonuniform opening law -/
 

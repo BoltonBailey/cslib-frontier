@@ -64,14 +64,17 @@ structure BlindCom (Msg Com Opening : Type) where
   eval : Msg → Opening → Com
 
 /-- View a `BlindCom` as a keyless `Cslib.Crypto.Commitment.Scheme`. -/
-@[expose] def BlindCom.toCommitmentScheme [DecidableEq Com] (C : BlindCom Msg Com Opening) :
+@[expose] def BlindCom.toCommitmentScheme [DecidableEq Com] [Nontrivial Msg]
+    (C : BlindCom Msg Com Opening) :
     Commitment.Scheme Unit Msg Com Opening where
   keyGen := pure ()
   commit _ m := (fun r => (C.eval m r, r)) <$> C.openSample
   verify _ m c r := decide (C.eval m r = c)
+  nontrivial_msg := exists_pair_ne Msg
 
 /-- Every honest commitment-opening pair produced by `C.toCommitmentScheme` verifies. -/
-theorem BlindCom.toCommitmentScheme_correct [DecidableEq Com] (C : BlindCom Msg Com Opening) :
+theorem BlindCom.toCommitmentScheme_correct [DecidableEq Com] [Nontrivial Msg]
+    (C : BlindCom Msg Com Opening) :
     C.toCommitmentScheme.Correct := by
   intro _ _ m c r hmem
   dsimp only [BlindCom.toCommitmentScheme] at hmem ⊢

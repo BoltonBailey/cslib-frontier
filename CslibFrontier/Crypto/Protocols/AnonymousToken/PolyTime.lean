@@ -1875,6 +1875,7 @@ private noncomputable def wordNoteCommitmentScheme
   verify _ msg c r :=
     let (nf, ctx, cr) := msg
     decide (wordNoteCom H n ck nf ctx cr r = c)
+  nontrivial_msg := ⟨([], [], 0), ([], [], 1), by decide⟩
 
 /-- Word-level extracted VOLE-ACT credit-conservation game: sample `ck ← BitString.sampleList n`
 and run `Conservation.extractedConservationExperiment` with `wordNoteCom H n ck`,

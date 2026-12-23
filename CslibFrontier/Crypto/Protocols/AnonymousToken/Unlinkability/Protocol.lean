@@ -97,6 +97,12 @@ theorem CommitMsg.bumpBal_ne {Nullifier Context : Type} (m : CommitMsg Nullifier
     m.bumpBal ≠ m :=
   fun h => Nat.succ_ne_self m.bal (congrArg CommitMsg.bal h)
 
+instance {Nullifier Context : Type} [Nonempty Nullifier] [Nonempty Context] :
+    Nontrivial (CommitMsg Nullifier Context) :=
+  let ⟨nf⟩ := ‹Nonempty Nullifier›
+  let ⟨ctx⟩ := ‹Nonempty Context›
+  ⟨⟨⟨nf, ctx, 0⟩, ⟨nf, ctx, 1⟩, (CommitMsg.bumpBal_ne ⟨nf, ctx, 0⟩).symm⟩⟩
+
 /-- Public statement for a VOLE-ACT initial issuance proof ([VOLEACT2026], `#issuance`). -/
 structure IssueStmt (C Context : Type) where
   /-- Issuance context `ctx`. -/

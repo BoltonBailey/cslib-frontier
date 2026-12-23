@@ -105,7 +105,7 @@ section OpeningCommitmentScheme
 variable {CommitKey Message C Opening : Type} [DecidableEq C]
 
 /-- Package an `OpeningCommitment` as a `Commitment.Scheme`. -/
-@[expose] def OpeningCommitment.toScheme
+@[expose] def OpeningCommitment.toScheme [Nontrivial Message]
     (Com : OpeningCommitment CommitKey Message C Opening) :
     Commitment.Scheme CommitKey Message C Opening where
   keyGen := Com.keyGen
@@ -113,9 +113,10 @@ variable {CommitKey Message C Opening : Type} [DecidableEq C]
     let r ← Com.openSample
     return (Com.eval ck m r, r)
   verify ck m c r := decide (Com.eval ck m r = c)
+  nontrivial_msg := exists_pair_ne Message
 
 /-- Every honest opening emitted by `Com.toScheme.commit` passes `Com.toScheme.verify`. -/
-theorem OpeningCommitment.toScheme_correct
+theorem OpeningCommitment.toScheme_correct [Nontrivial Message]
     (Com : OpeningCommitment CommitKey Message C Opening) :
     Com.toScheme.Correct := by
   intro ck _ m c r hmem
@@ -613,7 +614,8 @@ bit-guessing bias via `Game.advantage_le_two_mul_uniform_bool_xor`, and replacin
 `2 + preRounds + challengeSpends` emitted commitments sequentially via
 `Game.advantage_hybrid_average` avoids guessing which pre-challenge spend terminates each client's
 branch under adaptive `choosePre` (certified in `UnlinkabilityPolyTime`). -/
-theorem unlinkabilityExperiment_advantage_le [DecidableEq C] {preRounds challengeSpends : ℕ}
+theorem unlinkabilityExperiment_advantage_le [DecidableEq C]
+    [Nonempty Nullifier] [Nonempty Context] {preRounds challengeSpends : ℕ}
     (Com : OpeningCommitment CommitKey (CommitMsg Nullifier Context) C O)
     (nfGen : ProbComp Nullifier)
     (tag : C → ℕ → Target) (S : Signature.Scheme PK SK Target Sig) (bound : ℕ)

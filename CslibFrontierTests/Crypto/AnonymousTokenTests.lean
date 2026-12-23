@@ -1076,6 +1076,7 @@ private def consTestComScheme :
   keyGen := pure ()
   commit _ := fun ⟨nf, ctx, t⟩ => pure (consTestComNat nf ctx t false, false)
   verify _ := fun ⟨nf, ctx, t⟩ c o => decide (consTestComNat nf ctx t o = c)
+  nontrivial_msg := ⟨(false, false, 0), (false, false, 1), by decide⟩
 
 private def consTestSig :
     Signature.Scheme Unit Unit ((Bool × Bool × ℕ) × ℕ) ((Bool × Bool × ℕ) × ℕ) where
@@ -1245,6 +1246,7 @@ private def consCollidingComScheme :
   keyGen := pure ()
   commit _ := fun ⟨nf, ctx, t⟩ => pure (consCollidingCom nf ctx t false, false)
   verify _ := fun ⟨nf, ctx, t⟩ c o => decide (consCollidingCom nf ctx t o = c)
+  nontrivial_msg := ⟨(false, false, 0), (false, false, 1), by decide⟩
 
 private def consCollidingIssueQ : ROMConservationQuery Bool Bool (Bool × Bool × ℕ) :=
   .issue ⟨false, 1, (false, false, 0)⟩

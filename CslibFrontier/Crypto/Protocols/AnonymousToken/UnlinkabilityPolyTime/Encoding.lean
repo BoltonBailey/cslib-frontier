@@ -536,6 +536,7 @@ noncomputable def toCommitmentScheme (Com : WordOpeningCommitment) :
     rcases hmem with ⟨r, _, hco⟩
     subst hco
     simp
+  nontrivial_validMessage _ := ⟨[], [true], by decide, trivial, trivial⟩
 
 /-- Setup key distribution for `Com.toCommitmentScheme`, pairing `n` with `ck ← Com.keyGen n`. -/
 noncomputable def keyDist (Com : WordOpeningCommitment) (n : ℕ) :

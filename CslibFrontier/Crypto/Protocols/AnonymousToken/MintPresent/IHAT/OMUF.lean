@@ -639,7 +639,8 @@ private lemma eval_tagCollider_eq_map_transcript [DecidableEq C.Context]
 /-- Evaluates the commitment-binding experiment on `ihatOmufComBinder` by mapping `omufEvBind`
 over `runIhatOmufTranscript`. -/
 theorem eval_comBinder_eq_map_transcript [DecidableEq C.Context] [DecidableEq C.NfKey]
-    [DecidableEq C.Com] (cfg : IhatConfig C) (N : ℕ)
+    [DecidableEq C.Com] [Nontrivial (IhatComMsg C.NfKey C.Context)]
+    (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))
     (redExtract : IhatRedeemStmt C.PK C.Context C.Challenge C.Nullifier →
@@ -976,6 +977,7 @@ and handling `N = 0` and duplicate Anchor public keys without extra hypotheses. 
 theorem commitProveIHAT_omufExperiment_succProbability_le
     [DecidableEq C.Context] [DecidableEq C.NfKey] [DecidableEq C.Nullifier]
     [DecidableEq C.Com] [DecidableEq C.Target] [Inhabited C.Target] [Inhabited C.Sig]
+    [Nontrivial (IhatComMsg C.NfKey C.Context)]
     (cfg : IhatConfig C) (N : ℕ)
     (issExtract : IhatIssueStmt C.Context C.Com → C.IssueProof →
       Option (IhatIssueWit C.NfKey C.Opening))

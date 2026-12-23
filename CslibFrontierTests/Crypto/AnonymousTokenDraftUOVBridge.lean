@@ -442,6 +442,7 @@ private def testComScheme : Crypto.Commitment.Scheme Unit (ℕ × ℕ × ℕ) (�
   keyGen := pure ()
   commit _ m := pure (testCom m.1 m.2.1 m.2.2 0, 0)
   verify _ m c o := decide (testCom m.1 m.2.1 m.2.2 o = c)
+  nontrivial_msg := ⟨(0, 0, 0), (0, 0, 1), by decide⟩
 
 private def bijectiveDraftSaltedForger (Salt : Type) [Inhabited Salt] :
     ROMDraftExtractedAdversary ℕ ℕ ℕ (ℕ × ℕ × ℕ) Unit (Salt × Option (ZMod 5))
@@ -553,6 +554,7 @@ private def com257Scheme :
   keyGen := pure ()
   commit _ m := pure (com257 m.1 m.2.1 m.2.2 0, 0)
   verify _ m c o := decide (com257 m.1 m.2.1 m.2.2 o = c)
+  nontrivial_msg := ⟨(0, 0, 0), (0, 0, 1), by decide⟩
 
 /-- `detPolicy257` inside `romDraftExtractedHandler` (paired with `UOV.idealUOVSystem (ZMod 257)
 1 1`) accepts `hint = 255` (appending one pending ticket and advancing policy state to `1`) and

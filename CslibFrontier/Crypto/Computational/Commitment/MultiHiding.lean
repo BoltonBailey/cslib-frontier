@@ -229,14 +229,14 @@ theorem adaptiveMultiCommit_hiding_eq (defaultMsg : Msg) {Q : ℕ}
 private example :
     let SKeyed : Scheme (Fin 2) (Fin 2) (Fin 2) Unit :=
       ⟨ProbComp.unifFin 1, fun k m => pure (if k = 0 then m else 0, ()),
-        fun k m c _ => decide ((if k = 0 then m else 0) = c)⟩
+        fun k m c _ => decide ((if k = 0 then m else 0) = c), ⟨0, 1, by decide⟩⟩
     let P2 : Fin 2 → ProbOracleComp (fun _ : MessagePair (Fin 2) => Fin 2) Bool := fun _ => do
       let c₁ ← ProbOracleComp.query ⟨0, 1⟩
       let c₂ ← ProbOracleComp.query ⟨0, c₁⟩
       return decide (c₁ = 1 ∧ c₂ = 1)
     let SPerf : Scheme Unit (Fin 2) (Fin 2) (Fin 2) :=
       ⟨pure (), fun _ m => (fun r => (m + r, r)) <$> ProbComp.unifFin 1,
-        fun _ m c r => decide (m + r = c)⟩
+        fun _ m c r => decide (m + r = c), ⟨0, 1, by decide⟩⟩
     let P1 : Unit → ProbOracleComp (fun _ : MessagePair (Fin 2) => Fin 2) Bool := fun _ => do
       let c ← ProbOracleComp.query ⟨0, 1⟩
       return decide (c = 1)

@@ -310,6 +310,7 @@ noncomputable def pedersen (d : F.Desc) :
     let r ← ProbComp.uniform (ZMod (F.order d))
     return (F.pedersenCommit d h m r, r)
   verify h m c r := decide (F.pedersenCommit d h m r = c)
+  nontrivial_msg := ⟨0, 1, zero_ne_one⟩
 
 @[simp]
 theorem pedersen_keyGen (d : F.Desc) :
@@ -620,6 +621,9 @@ noncomputable def pedersenScheme : CommitmentScheme F.PedersenKey where
   validMessage_of_verify _ _ _ _ hv := F.validPedersenMessage_of_pedersenVerify hv
   verify_of_mem_support n k _ _ hm hco :=
     F.pedersenVerify_of_mem_support_pedersenCommitProb n k hm hco
+  nontrivial_validMessage k :=
+    ⟨[], [true], by decide, ⟨(F.prime_order k.desc).pos, rfl⟩,
+      ⟨(F.prime_order k.desc).one_lt, rfl⟩⟩
 
 @[simp]
 theorem pedersenScheme_encodeKey (k : F.PedersenKey) :

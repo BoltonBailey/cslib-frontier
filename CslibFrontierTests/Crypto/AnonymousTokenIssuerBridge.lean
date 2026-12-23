@@ -43,11 +43,16 @@ private def testSig : Signature.Scheme Unit Unit ((ℕ × ℕ × ℕ) × ℕ) ((
 /-- Keyless `Cslib.Crypto.Commitment.Scheme` induced by a deterministic `com` function. -/
 private def comScheme
     {Nullifier Context Opening Commitment : Type} [DecidableEq Commitment] [Inhabited Opening]
+    [Nonempty Nullifier] [Nonempty Context]
     (com : Nullifier → Context → ℕ → Opening → Commitment) :
     Crypto.Commitment.Scheme Unit (Nullifier × Context × ℕ) Commitment Opening where
   keyGen := pure ()
   commit _ := fun ⟨nf, ctx, t⟩ => pure (com nf ctx t default, default)
   verify _ := fun ⟨nf, ctx, t⟩ c o => decide (com nf ctx t o = c)
+  nontrivial_msg :=
+    let ⟨nf⟩ := ‹Nonempty Nullifier›
+    let ⟨ctx⟩ := ‹Nonempty Context›
+    ⟨(nf, ctx, 0), (nf, ctx, 1), by simp⟩
 
 /-- Deterministic stateful policy:
 * `hint = 0` declines issuance (`none`);

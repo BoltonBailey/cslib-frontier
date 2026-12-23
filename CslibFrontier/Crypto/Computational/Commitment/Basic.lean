@@ -74,9 +74,11 @@ and Definition 8.8):
   layer; concrete instantiations certify their encoded evaluation and reduction algorithms
   separately (e.g., `computableInPolyTime_encodePedersenCommit` and
   `isPPTOn_pedersenToDLAdversary`).
-* `validMessage_of_verify` and `verify_of_mem_support`: `verify` accepts only valid message words
-  and accepts every `(c, o)` in the support of `commitDist n k m` for any security parameter `n`
-  and valid message word `m`.
+* `validMessage_of_verify`, `verify_of_mem_support`, and `nontrivial_validMessage`: `verify`
+  accepts only valid message words, accepts every `(c, o)` in the support of `commitDist n k m`
+  for any security parameter `n` and valid message word `m`, and every key `k` admits at least
+  two distinct valid message words (ruling out empty and singleton message spaces that satisfy
+  hiding and binding vacuously).
 
 Chosen-message hiding reuses `Encryption.WordAdversary` (`Encryption.AdversaryOf (List Bool)` from
 `CslibFrontier/Crypto/Computational/Encryption/Basic.lean`), matching Boneh–Shoup's
@@ -98,6 +100,9 @@ structure CommitmentScheme (Key : Type) where
   is accepted by `verify k m co.1 co.2`. -/
   verify_of_mem_support : ∀ n k m co, ValidMessage k m → co ∈ (commitDist n k m).support →
     verify k m co.1 co.2 = true
+  /-- Non-degeneracy: every public parameter admits at least two distinct valid message words,
+  ruling out empty and singleton message spaces that satisfy hiding and binding vacuously. -/
+  nontrivial_validMessage : ∀ k, ∃ m₀ m₁, m₀ ≠ m₁ ∧ ValidMessage k m₀ ∧ ValidMessage k m₁
 
 /-- The chosen-message hiding experiment ([BonehShoup2023], Section 8.12, p. 344, and
 Definition 8.8) at a fixed commitment key `k : Key` for hidden bit `bit : Bool` and security
@@ -216,5 +221,18 @@ def CommitmentScheme.Binding {Key : Type}
       (encProd encBits (encProd (encProd encBits encBits) (encProd encBits encBits)))
       (fun input => adversary input.1 input.2) →
     Negligible fun n => Game.succProbability (S.bindingGame keyDist adversary n)
+
+-- Boundary witness: empty and singleton `ValidMessage` spaces are rejected by
+-- `CommitmentScheme.nontrivial_validMessage`.
+private example :
+    (¬ ∃ S : CommitmentScheme Unit, ∀ m, ¬ S.ValidMessage () m) ∧
+    (¬ ∃ S : CommitmentScheme Unit, ∀ m, S.ValidMessage () m ↔ m = []) := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨S, h⟩
+    obtain ⟨m₀, _, _, hm₀, _⟩ := S.nontrivial_validMessage ()
+    exact h m₀ hm₀
+  · rintro ⟨S, h⟩
+    obtain ⟨m₀, m₁, hne, hm₀, hm₁⟩ := S.nontrivial_validMessage ()
+    exact hne (((h m₀).mp hm₀).trans ((h m₁).mp hm₁).symm)
 
 end Cslib.Crypto

@@ -772,6 +772,7 @@ noncomputable def plaintextCommitment : CommitmentScheme Unit where
   verify_of_mem_support _ _ m co _ hco := by
     simp only [PMF.support_pure, Set.mem_singleton_iff] at hco
     simp [hco]
+  nontrivial_validMessage _ := ⟨[false], [true], by decide, trivial, trivial⟩
 
 /-- Challenge `plaintextCommitment` with `([false], [true])` and output the first commitment bit.
 -/

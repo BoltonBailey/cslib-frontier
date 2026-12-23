@@ -130,6 +130,12 @@ structure IhatComMsg (NfKey Context : Type) where
   ctxIss : Context
   deriving DecidableEq
 
+instance {NfKey Context : Type} [Nontrivial NfKey] [Nonempty Context] :
+    Nontrivial (IhatComMsg NfKey Context) :=
+  let ⟨k₀, k₁, hne⟩ := exists_pair_ne NfKey
+  let ⟨ctx⟩ := ‹Nonempty Context›
+  ⟨⟨⟨k₀, ctx⟩, ⟨k₁, ctx⟩, fun h => hne (congrArg IhatComMsg.nfKey h)⟩⟩
+
 /-- Public statement for the IHAT issuance proof system. -/
 structure IhatIssueStmt (Context Com : Type) where
   /-- Issuance context `ctx_iss`. -/

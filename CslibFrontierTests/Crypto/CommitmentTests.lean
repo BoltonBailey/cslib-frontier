@@ -72,6 +72,7 @@ def openScheme : Scheme Unit Bool Unit Bool where
   keyGen := pure ()
   commit _ m := pure ((), m)
   verify _ m _ o := m == o
+  nontrivial_msg := ⟨false, true, by decide⟩
 
 example : openScheme.Correct := by
   intro _ _ m c o hco
@@ -97,6 +98,17 @@ example :
       (openScheme.bindingExperiment fun _ => pure ⟨(), false, false, true, true⟩) = 1 := by
   simp [Scheme.bindingExperiment, Scheme.isBindingCollision, openScheme,
     Experiment.succProbability, Game.succProbability]
+
+/-- Boundary witness: empty and singleton message types cannot instantiate `Commitment.Scheme`. -/
+example :
+    ¬ Nonempty (Scheme Unit Empty Unit Unit) ∧ ¬ Nonempty (Scheme Unit Unit Unit Unit) := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨S⟩
+    obtain ⟨m₀, _, _⟩ := S.nontrivial_msg
+    exact m₀.elim
+  · rintro ⟨S⟩
+    obtain ⟨m₀, m₁, hne⟩ := S.nontrivial_msg
+    exact hne (Subsingleton.elim m₀ m₁)
 
 end CslibFrontierTests.Crypto.CommitmentScheme
 

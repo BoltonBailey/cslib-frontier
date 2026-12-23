@@ -210,6 +210,7 @@ private def testComScheme :
   keyGen := pure ()
   commit _ m := pure (m, 0)
   verify _ m c _ := decide (m = c)
+  nontrivial_msg := ⟨(0, 0, 0), (0, 0, 1), by decide⟩
 
 /-- Conservation adversary against `detScheme bijectiveSys`: queries `H ((1, 1, 10), 0)` directly
 without issuing, then submits a forged spend of debit `5`, winning conservation (`0 + 0 < 5`). -/

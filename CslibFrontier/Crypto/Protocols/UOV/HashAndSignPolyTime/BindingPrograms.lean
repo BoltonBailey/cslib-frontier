@@ -117,6 +117,7 @@ theorem computableInPolyTime_saltedVerifyCheck (sys : WordTrapdoorPreimageSystem
   verify _ m c o :=
     let (nf, ctx, cr) := m
     decide (AnonymousToken.Conservation.wordNoteCom H n ck nf ctx cr o = c)
+  nontrivial_msg := ⟨([], [], 0), ([], [], 1), by decide⟩
 
 /-- Checked parser for `AnonymousToken.Conservation.wordTag` words (`encProd encBits encNat`). -/
 @[expose] def parseWordTag? (w : List Bool) : Option (List Bool × ℕ) :=

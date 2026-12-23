@@ -67,7 +67,9 @@ namespace Cslib.Crypto.Commitment
 open Probability
 
 /-- A commitment scheme ([BonehShoup2023], Section 8.12, p. 344) with public keys `K`, messages
-`M`, commitments `C` and openings `O`. -/
+`M`, commitments `C` and openings `O`. The message space `M` is required to be non-degenerate
+(`nontrivial_msg`), ruling out empty and singleton message types that satisfy hiding and binding
+vacuously. -/
 structure Scheme (K M C O : Type) where
   /-- Key generation: draw the public parameter. -/
   keyGen : ProbComp K
@@ -75,6 +77,9 @@ structure Scheme (K M C O : Type) where
   commit : K → M → ProbComp (C × O)
   /-- Verify that an opening opens a commitment to a message under a key. -/
   verify : K → M → C → O → Bool
+  /-- Non-degeneracy: the message space `M` contains at least two distinct messages, ruling out
+  empty and singleton message types that satisfy hiding and binding vacuously. -/
+  nontrivial_msg : ∃ m₀ m₁ : M, m₀ ≠ m₁
 
 /-- An attempted double opening: one commitment together with two messages and their openings. -/
 structure BindingCollision (M C O : Type) where
@@ -180,5 +185,16 @@ def bindingExperiment [DecidableEq M] (S : Scheme K M C O)
   return S.isBindingCollision k out
 
 end Scheme
+
+-- Boundary witness: empty and singleton message types cannot instantiate `Commitment.Scheme`.
+private example :
+    ¬ Nonempty (Scheme Unit Empty Unit Unit) ∧ ¬ Nonempty (Scheme Unit Unit Unit Unit) := by
+  refine ⟨?_, ?_⟩
+  · rintro ⟨S⟩
+    obtain ⟨m₀, _, _⟩ := S.nontrivial_msg
+    exact m₀.elim
+  · rintro ⟨S⟩
+    obtain ⟨m₀, m₁, hne⟩ := S.nontrivial_msg
+    exact hne (Subsingleton.elim m₀ m₁)
 
 end Cslib.Crypto.Commitment
