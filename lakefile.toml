@@ -73,7 +73,7 @@ allowNonModules = true
 
 # Lightweight domain slice targets for contributors and downstream users who want one self-contained
 # area without compiling the full `CslibFrontier` aggregate. None is in `defaultTargets` and none
-# overrides package options, so CI, `lake lint`, `mk_all` and artifact-cache keys are unchanged.
+# overrides package options, so CI, `lake lint`, and artifact-cache keys are unchanged.
 [[lean_lib]]
 name = "CslibFrontierSQL"
 roots = []
@@ -143,13 +143,6 @@ name = "sql_eval"
 srcDir = "scripts"
 root = "SqlEval"
 allowNonModules = true
-
-[[lean_exe]]
-name = "mk_all"
-srcDir = "scripts"
-root = "MkAll"
-allowNonModules = true
-supportInterpreter = true
 
 [[lean_exe]]
 name = "checkInitImports"

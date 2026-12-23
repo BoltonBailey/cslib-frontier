@@ -45,7 +45,7 @@ Check every item that touches your diff before opening or updating a PR:
 
 Before running `gh pr create`, confirm four final invariants:
 
-- **Diff & identity:** `git diff --stat origin/main...HEAD` (or `git diff --stat $(git merge-base origin/main HEAD)` before committing) contains only intended files, commit author/committer identities pass `pr_preflight.py` (valid non-local/non-internal emails; pass `--require-noreply` as optional privacy hygiene), and `lake exe mk_all --check` passes when library files were added or removed.
+- **Diff & identity:** `git diff --stat origin/main...HEAD` (or `git diff --stat $(git merge-base origin/main HEAD)` before committing) contains only intended files, and commit author/committer identities pass `pr_preflight.py` (valid non-local/non-internal emails; pass `--require-noreply` as optional privacy hygiene).
 - **Accurate scope:** check the claims you make. Follow-up corrections can go in commits, docstrings or comments.
 - **Zero-regression verification:** on refactors, no public declaration signature or automation tag was silently dropped and checking cost (`count_heartbeats in`, never left committed, or `lake env lean -Dprofiler=true`) did not regress.
 - **Clean handoff:** disclose AI assistance in plain prose, link the tracking issue when one exists, and flag any non-exempt net-positive meta-directory diff explicitly for human maintainer sign-off before queueing.

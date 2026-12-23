@@ -150,10 +150,10 @@ class BumpNextPullRequestTests(unittest.TestCase):
 
     def test_everything_else_is_refused(self) -> None:
         problems = check_pin.check_bump_next_pr(
-            [".github/workflows/lean_action_ci.yml", "scripts/MkAll.lean",
+            [".github/workflows/lean_action_ci.yml", "scripts/CheckAxioms.lean",
              "CslibFrontierX/A.lean"])
         self.assertEqual(len(problems), 1)
-        for path in (".github/workflows/lean_action_ci.yml", "scripts/MkAll.lean",
+        for path in (".github/workflows/lean_action_ci.yml", "scripts/CheckAxioms.lean",
                      "CslibFrontierX/A.lean"):
             self.assertIn(path, problems[0])
 

@@ -56,7 +56,7 @@ bypassed shipped automation, an unstable or bloated proof, a misleading or poorl
 missing attribution. Do not file subjective style preferences.
 
 Do not infer faithfulness or reuse from green CI, and do not re-report mechanical checks that CI
-already enforces (`lake build`, `Axioms.lean`, `check_hygiene.py`, `mk_all --check`, Mathlib style
+already enforces (`lake build`, `Axioms.lean`, `check_hygiene.py`, Mathlib style
 linters). If the runner's trusted CI block confirms `ci-checks` passed at HEAD, do not claim that a
 proof fails to compile or elaborate — if it looks wrong, re-read it carefully.
 

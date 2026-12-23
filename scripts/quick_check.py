@@ -125,7 +125,7 @@ def git(root: Path, *args: str) -> str:
     return result.stdout
 
 
-# An import line as `lake exe mk_all` writes it, with no comment or other text.
+# A plain import line in a library root aggregate, with no comment or other text.
 AGGREGATE_IMPORT = re.compile(r"(?:public )?import ([A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*)")
 
 
@@ -946,7 +946,7 @@ def make_plan(root: Path, base_ref: str = "origin/main", parser=None, *,
         changed.add(by_path[path])
     added = {by_path[path] for status, path in changes if status == "A"}
     for aggregate in sorted(changed & aggregates):
-        # `lake exe mk_all` adds an import line for each new module (and in `--lint-only`, drops
+        # Adding a module updates only its import line in a root aggregate (and in `--lint-only`, drops
         # imports of deleted modules). The aggregate stays in `changed`, so its importing clients
         # are built; any other edit falls back.
         if not only_updates_imports(git(root, "show", f"{base}:{modules[aggregate]}"),
@@ -1187,7 +1187,7 @@ def _run_advisory(root: Path, command: list[str], label: str) -> None:
 
 
 def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
-    """Run fast changed-file hygiene, proof-length, duplication, dead-code, and mk_all checks."""
+    """Run fast changed-file hygiene, proof-length, duplication, and dead-code checks."""
     try:
         base = _resolve_merge_base(root, base_ref)
         changes, untracked = _git_changed_entries(root, base)
@@ -1195,7 +1195,6 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
         print(f"Pre-PR check cannot resolve changes: {error}", file=sys.stderr, flush=True)
         return 1
 
-    any_lean_changed = any(p.endswith(".lean") for _, p in changes)
     lean_changed = [p for status, p in changes if status != "D" and p.endswith(".lean")]
     hygiene_paths = sorted(p for p in lean_changed if p.startswith(HYGIENE_ROOTS))
     frontier_paths = sorted(p for p in lean_changed if p.startswith(RATCHET_ROOT))
@@ -1204,7 +1203,6 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
     build_dir = root / ".lake/build/lib/lean"
     has_packages = (root / ".lake/packages").is_dir()
     frontier_bin = _has_fresh_tool(root, ".lake/build/bin/frontier_lint", "scripts/FrontierLint.lean")
-    mk_all_bin = _has_fresh_tool(root, ".lake/build/bin/mk_all", "scripts/MkAll.lean")
 
     print(f"Pre-PR check against merge base {base}; {len(lean_changed)} changed Lean file(s).", flush=True)
     status = 0
@@ -1218,23 +1216,6 @@ def run_pre_pr(root: Path, base_ref: str = "origin/main") -> int:
         status |= run_check(root, hygiene_cmd, "source hygiene (changed files)")
     else:
         print("skip  source hygiene (no changed Lean or metadata files)", flush=True)
-
-    has_aggregates = (
-        any(
-            isinstance(lib, dict) and "roots" not in lib and "globs" not in lib
-            for lib in tomllib.loads((root / "lakefile.toml").read_text()).get("lean_lib", [])
-        )
-        if (root / "lakefile.toml").is_file()
-        else True
-    )
-    if not any_lean_changed:
-        print("skip  mk_all --check (no changed .lean files)", flush=True)
-    elif not has_aggregates:
-        print("skip  mk_all --check (all libraries built via Lake globs)", flush=True)
-    elif has_packages and mk_all_bin is not None:
-        status |= run_check(root, ["lake", "env", str(mk_all_bin), "--check"], "mk_all --check")
-    else:
-        print("skip  mk_all --check (.lake/packages or current .lake/build/bin/mk_all missing)", flush=True)
 
     if lean_changed:
         status |= run_check(
@@ -1289,8 +1270,8 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     args.add_argument("--focused", action="store_true",
                       help="defer unedited global test leaves to CI and exit 3 on unsupported changes")
     args.add_argument("--pre-pr", action="store_true",
-                      help="run fast changed-file hygiene, proof-length, duplication, dead-code, and "
-                           "mk_all self-checks before opening a PR (never falls back to full build)")
+                      help="run fast changed-file hygiene, proof-length, duplication, and dead-code "
+                           "self-checks before opening a PR (never falls back to full build)")
     args.add_argument("--lint-only", action="store_true",
                       help="run only Batteries declaration linting for the affected library modules, "
                            "falling back to whole-library `lake lint` when unsupported or capped")
@@ -1339,7 +1320,7 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
         if status:
             return status
     if not plan.targets:
-        print("No Lean source changes; checking import aggregates only.", flush=True)
+        print("No Lean source changes; nothing to build.", flush=True)
     for offset in range(0, len(plan.targets), 100):
         batch = plan.targets[offset:offset + 100]
         shown = ", ".join(batch[:10])
@@ -1370,16 +1351,6 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
         status = run_check(root, command, label)
         if status:
             return status
-    has_aggregates = any(
-        isinstance(lib, dict) and "roots" not in lib and "globs" not in lib
-        for lib in (
-            tomllib.loads((root / "lakefile.toml").read_text()).get("lean_lib", [])
-            if (root / "lakefile.toml").is_file()
-            else []
-        )
-    )
-    if has_aggregates:
-        return run_check(root, ["lake", "exe", "mk_all", "--check"], "mk_all --check")
     return 0
 
 

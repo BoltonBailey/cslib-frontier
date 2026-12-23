@@ -96,7 +96,7 @@ CONDITIONS = {
     **dict.fromkeys((
         "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
         "Test real Lake cache publication staging", "Test post-build Python tooling",
-        "Test command-line tools", "Test import generation with custom source directories",
+        "Test command-line tools",
     ), "needs.select-checks.outputs.tooling == 'true'"),
 }
 MIRRORED_KEYS = frozenset({"name", "run", "working-directory", "env", "if", "id"})
@@ -1592,7 +1592,7 @@ def _lean_test_requirement(path: Path) -> LeanTestRequirement | None:
     for node in tree.body:
         if isinstance(node, ast.Assign):
             rhs = ast.get_source_segment(src, node.value) or ""
-            if ".lake/" in rhs or "mk_all" in rhs:
+            if ".lake/" in rhs:
                 for target in node.targets:
                     if isinstance(target, ast.Name):
                         lean_path_vars.add(target.id)

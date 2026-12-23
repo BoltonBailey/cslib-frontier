@@ -137,11 +137,10 @@ class CacheBootstrapTests(unittest.TestCase):
     def test_quick_check_restores_before_lean_header_inspection_and_build(self):
         self.write("Demo/Base.lean", "def value := 2\n")
         self.assert_success(self.run_script("check.sh", "--quick"))
-        fetch, headers, build, aggregate = self.events()
+        fetch, headers, build = self.events()
         self.assertEqual(fetch["kind"], "fetch")
         self.assertEqual(headers["args"][:3], ["env", "lean", "--run"])
         self.assertTrue({"Demo.Base", "Demo.Client"} <= set(build["args"]))
-        self.assertEqual(aggregate["args"], ["exe", "mk_all", "--check"])
 
     def test_quick_fallback_restores_once_and_preserves_failed_gate(self):
         self.write("README.md", "forces full validation\n")

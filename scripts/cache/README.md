@@ -816,7 +816,7 @@ Lake reuses an output only for a module whose input hash (its source, the output
 imports, its options and the toolchain) matches the one uploaded. Every module that differs from
 what `main` CI built, which includes every module a pull request changes and every module that
 imports one, is still compiled and kernel-checked in the run. `lake test` rebuilds every such
-test module, and `lake lint`, `mk_all --check`, `lint-style` and `checkInitImports` run as
+test module, and `lake lint`, `lint-style` and `checkInitImports` run as
 before. Lake replays no build log for a restored module, so `--wfail` cannot see its warnings;
 this loses nothing, because `main` uploads only outputs whose build and tests passed `--wfail`.
 When nothing is cached, CI compiles everything, as before.

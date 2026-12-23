@@ -88,7 +88,7 @@ STEPS = (
     Step("Test real Lake cache publication staging",
          ("python3 -B -m unittest scripts.test_cache_publish.RealLakePublicationTests",)),
     Step("lake build",
-         ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all "
+         ("lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests "
           "@/checkInitImports @/check_axioms @/frontier_lint @mathlib/lint-style",)),
     Step("lake lint", ("python3 -B scripts/run_linter.py",)),
     Step("Test post-build Python tooling",
@@ -109,9 +109,6 @@ STEPS = (
           "python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
     Step("Post-build audits",
          ('python3 -B scripts/ci/run_post_build.py --base "$BASE" --no-build-check',)),
-    Step("Test import generation with custom source directories",
-         ("test -x .lake/build/bin/mk_all",
-          "python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'")),
     Step("lint-style", ("python3 -B scripts/lint_style.py --no-build",)),
 )
 

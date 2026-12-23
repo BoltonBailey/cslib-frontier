@@ -87,7 +87,7 @@ import lean_source  # noqa: E402
 import quick_check  # noqa: E402
 
 MAX_FASTLANE_MODULES = 64
-HELPER_EXES = ("mk_all", "checkInitImports", "check_axioms", "frontier_lint")
+HELPER_EXES = ("checkInitImports", "check_axioms", "frontier_lint")
 HELPER_MATHLIB_TARGET = "@mathlib/lint-style"
 # Aligned with `scripts/frontier_lint.py`'s `IMPORT_ALL_SCAN_ROOTS` so CLI scripts/tools are
 # covered alongside library, results, and test trees.
