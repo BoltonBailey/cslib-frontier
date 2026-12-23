@@ -7,12 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Complexity.FineGrained.CountingExponents
-import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
-import CslibFrontier.Computability.Complexity.FineGrained.Randomized
-import CslibFrontier.Computability.Complexity.FineGrained.GapETH
 import CslibFrontier.Computability.Complexity.FineGrained.RatesNativeEndpoint
-import CslibFrontier.Foundations.Analysis.RateExponent
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Probability.MajorityVote
 
 /-!
@@ -305,35 +302,164 @@ example (k : ℕ) (P : GapKSATSpec) :
     SharpSETH_iff_iSup_ge_three_eq_one, rSETH_iff_iSup_ge_three_eq_one,
     iSup_satExponent_le_unrestrictedSatExponent⟩
 
--- Effectively uniform rate-family converse (`DecidableInSingleSubexpTime.of_uniformFamily`):
--- a uniform family deciding `Set.univ : Set ℕ` (unary input `n`, parameter `μ n = n`) converts to
--- `DecidableInSingleSubexpTime` via the identity precision schedule `sched = id`.
+-- Effectively uniform rate-family converse (`DecidableInSingleSubexpTime.of_uniformFamily`) with
+-- genuinely super-polynomial precision overhead `g m = 2 ^ m` and subexponential schedule
+-- `sched = Nat.sqrt` (`s₀ n = √n =o[atTop] id`), plus a doubly-exponential overhead witness
+-- `g m = 2 ^ (2 ^ m)` under `sched a = Nat.log 2 (Nat.log 2 a)`.
 example : DecidableInSingleSubexpTime (Set.univ : Set ℕ) encUnary id := by
   have hdec : ComputableInOWithOutput (fun _ : PrecisionInput ℕ => true)
       (PrecisionInput.encoding encUnary) encBool
       (fun x => (PrecisionInput.encoding encUnary x).length)
       (fun x => (PrecisionInput.encoding encUnary x).length) := .const true
+  have hsqrt_o : (fun n : ℕ => Real.sqrt (n : ℝ)) =o[atTop] fun n : ℕ => (n : ℝ) := by
+    rw [Asymptotics.isLittleO_iff]
+    intro ε hε
+    refine Filter.eventually_atTop.2 ⟨⌈1 / ε ^ 2⌉₊, fun n hn => ?_⟩
+    rw [Real.norm_of_nonneg (Real.sqrt_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _),
+      Real.sqrt_le_left (by positivity), mul_pow]
+    have h1 : 1 / ε ^ 2 ≤ (n : ℝ) := (Nat.le_ceil _).trans (Nat.cast_le.2 hn)
+    have h2 : 1 ≤ ε ^ 2 * (n : ℝ) := by
+      have := mul_le_mul_of_nonneg_left h1 (sq_nonneg ε)
+      rwa [mul_div_cancel₀ _ (sq_pos_of_pos hε).ne'] at this
+    nlinarith [Nat.cast_nonneg (α := ℝ) n]
   refine DecidableInSingleSubexpTime.of_uniformFamily hdec (fun _ _ => by simp)
-    (c := 2) (d := 1) (e := 1) (fun m a => ?_) ComputableInPolyTime.id'
-    fun M => ⟨M, fun _ ha => ha⟩
-  have hlen : (PrecisionInput.encoding encUnary { precision := m, input := a }).length =
-      2 * m + a + 1 := by
-    change (encProd encUnary encUnary (m, a)).length = 2 * m + a + 1
-    simp only [length_encProd, encUnary_apply, List.length_replicate]
-    omega
-  have hL : (encUnary a).length = a := by simp
-  rw [hlen, hL]
-  dsimp only [id]
-  rw [pow_one, pow_one]
-  have hX1 : (1 : ℝ) ≤ 2 ^ ((a : ℝ) / (m + 1)) := Real.one_le_rpow (by norm_num) (by positivity)
-  have hprod : ((m : ℝ) + 1) * ((a : ℝ) + 1) ≤
-      ((m : ℝ) + 1) * (2 ^ ((a : ℝ) / (m + 1)) * ((a : ℝ) + 1)) :=
-    mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity) hX1) (by positivity)
-  have hprod2 := mul_le_mul_of_nonneg_left hprod (by norm_num : (0 : ℝ) ≤ 2)
-  have hlin : ((2 * m + a + 1 : ℕ) : ℝ) ≤ 2 * (((m : ℝ) + 1) * ((a : ℝ) + 1)) + 2 := by
+    (g := fun m => (2 : ℝ) ^ m) (e := 1) (fun m a => ?_) ComputableInPolyTime.unary_sqrt
+    (fun M => ⟨M ^ 2, fun a ha => Nat.le_sqrt.2 (by simpa [sq] using ha)⟩)
+    (s₀ := fun n => Real.sqrt n) (c := 1) (d := 0) hsqrt_o (fun a => ?_)
+  · have hlen : (PrecisionInput.encoding encUnary { precision := m, input := a }).length =
+        2 * m + a + 1 := by
+      change (encProd encUnary encUnary (m, a)).length = 2 * m + a + 1
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
+      omega
+    have hL : (encUnary a).length = a := by simp
+    rw [hlen, hL, pow_one]
+    dsimp only [id]
+    have h2m : (m : ℝ) + 1 ≤ (2 : ℝ) ^ m := by
+      exact_mod_cast (Nat.lt_two_pow_self (n := m))
+    have hX1 : (1 : ℝ) ≤ 2 ^ ((a : ℝ) / (m + 1)) := Real.one_le_rpow (by norm_num) (by positivity)
+    have h1 : (2 : ℝ) ^ m * ((a : ℝ) + 1) ≤ (2 : ℝ) ^ m * (2 ^ ((a : ℝ) / (m + 1)) * (a + 1)) :=
+      mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity) hX1) (by positivity)
+    have h2 : ((2 * m + a + 1 : ℕ) : ℝ) ≤ (2 : ℝ) ^ m * ((a : ℝ) + 1) + (2 : ℝ) ^ m := by
+      push_cast
+      nlinarith [h2m, (Nat.cast_nonneg m : (0 : ℝ) ≤ m), (Nat.cast_nonneg a : (0 : ℝ) ≤ a)]
+    linarith
+  · have hsq_le : (Nat.sqrt a : ℝ) ≤ Real.sqrt (a : ℝ) := by
+      rw [Real.le_sqrt (Nat.cast_nonneg _) (Nat.cast_nonneg _), ← Nat.cast_pow, sq]
+      exact_mod_cast Nat.sqrt_le a
+    have hpow_le : (2 : ℝ) ^ (Nat.sqrt a) ≤ (2 : ℝ) ^ Real.sqrt (a : ℝ) := by
+      rw [← Real.rpow_natCast]
+      exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hsq_le
+    simp only [id, pow_zero, mul_one, Nat.cast_one, one_mul]
+    linarith
+
+-- Doubly-exponential precision overhead witness (`g m = 2 ^ (2 ^ m)`) via `sched = log₂ ∘ log₂`.
+example : DecidableInSingleSubexpTime (Set.univ : Set ℕ) encUnary id := by
+  have hdec : ComputableInOWithOutput (fun _ : PrecisionInput ℕ => true)
+      (PrecisionInput.encoding encUnary) encBool
+      (fun x => (PrecisionInput.encoding encUnary x).length)
+      (fun x => (PrecisionInput.encoding encUnary x).length) := .const true
+  have hsched : ComputableInPolyTime (fun a => Nat.log 2 (Nat.log 2 a)) encUnary encUnary :=
+    ComputableInPolyTime.unary_log_two.comp ComputableInPolyTime.unary_log_two
+  refine DecidableInSingleSubexpTime.of_uniformFamily hdec (fun _ _ => by simp)
+    (g := fun m => (2 : ℝ) ^ (2 ^ m)) (e := 1) (fun m a => ?_) hsched
+    (fun M => ⟨2 ^ (2 ^ M), fun a ha =>
+      Nat.le_log_of_pow_le one_lt_two (Nat.le_log_of_pow_le one_lt_two ha)⟩)
+    (s₀ := 0) (c := 2) (d := 1) (Asymptotics.isLittleO_zero _ _) (fun a => ?_)
+  · have hlen : (PrecisionInput.encoding encUnary { precision := m, input := a }).length =
+        2 * m + a + 1 := by
+      change (encProd encUnary encUnary (m, a)).length = 2 * m + a + 1
+      simp only [length_encProd, encUnary_apply, List.length_replicate]
+      omega
+    have hL : (encUnary a).length = a := by simp
+    rw [hlen, hL, pow_one]
+    dsimp only [id]
+    have h22m : (m : ℝ) + 1 ≤ (2 : ℝ) ^ (2 ^ m) := by
+      exact_mod_cast (Nat.lt_two_pow_self.trans Nat.lt_two_pow_self)
+    have hX1 : (1 : ℝ) ≤ 2 ^ ((a : ℝ) / (m + 1)) := Real.one_le_rpow (by norm_num) (by positivity)
+    have h1 : (2 : ℝ) ^ (2 ^ m) * ((a : ℝ) + 1) ≤
+        (2 : ℝ) ^ (2 ^ m) * (2 ^ ((a : ℝ) / (m + 1)) * (a + 1)) :=
+      mul_le_mul_of_nonneg_left (le_mul_of_one_le_left (by positivity) hX1) (by positivity)
+    have h2 : ((2 * m + a + 1 : ℕ) : ℝ) ≤
+        (2 : ℝ) ^ (2 ^ m) * ((a : ℝ) + 1) + (2 : ℝ) ^ (2 ^ m) := by
+      push_cast
+      nlinarith [h22m, (Nat.cast_nonneg m : (0 : ℝ) ≤ m), (Nat.cast_nonneg a : (0 : ℝ) ≤ a)]
+    linarith
+  · have h1 : 2 ^ Nat.log 2 (Nat.log 2 a) ≤ Nat.log 2 a + 1 := by
+      rcases eq_or_ne (Nat.log 2 a) 0 with h0 | hne
+      · simp [h0]
+      · exact (Nat.pow_log_le_self 2 hne).trans (Nat.le_succ _)
+    have h2 : 2 ^ (2 ^ Nat.log 2 (Nat.log 2 a)) ≤ 2 * (a + 1) := by
+      have hle := Nat.pow_le_pow_right (by decide : 0 < 2) h1
+      rw [pow_succ'] at hle
+      rcases eq_or_ne a 0 with rfl | hne
+      · simp at hle ⊢
+      · exact hle.trans (Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hne).trans (Nat.le_succ _)))
+    have hL : (encUnary a).length = a := by simp
+    simp only [Pi.zero_apply, Real.rpow_zero, one_mul, hL, pow_one, Nat.cast_ofNat]
+    have h2R : ((2 : ℝ) ^ (2 ^ Nat.log 2 (Nat.log 2 a))) ≤ 2 * ((a : ℝ) + 1) := by
+      exact_mod_cast h2
+    linarith
+
+-- Boundary check: an all-`m` uniform polynomial precision overhead `(m + 1) ^ d` on `encBits` with
+-- `μ = List.length` collapses every such language directly into `P encBits` (at `m = a.length`).
+example {A : Set (List Bool)} {decideAt : PrecisionInput (List Bool) → Bool}
+    {T S : PrecisionInput (List Bool) → ℕ}
+    (hdec : ComputableInOWithOutput decideAt (PrecisionInput.encoding encBits) encBool T S)
+    (hcorrect : ∀ m a, a ∈ A ↔ decideAt { precision := m, input := a } = true)
+    {c d e : ℕ}
+    (htime : ∀ m a,
+      (T { precision := m, input := a } : ℝ) ≤
+        c * ((m + 1 : ℝ) ^ d * (2 ^ ((a.length : ℝ) / (m + 1)) * ((encBits a).length + 1) ^ e)) +
+          c) :
+    A ∈ P encBits := by
+  have hmk : ComputableInPolyTime (fun a : List Bool => PrecisionInput.mk a.length a) encBits
+      (PrecisionInput.encoding encBits) :=
+    .of_enc_eq (ComputableInPolyTime.length_bits.prod .id') fun _ => rfl
+  obtain ⟨dp, _, hmk_deg⟩ := hmk.exists_degree
+  have hcomp := hdec.comp hmk_deg.inO
+  obtain ⟨c0, hts, _⟩ := hcomp
+  refine mem_P_of_decidableInTimeAndSpace
+    (t := fun n => c0 * (1 + 2 * c + c + 1) * (n + 1) ^ (dp + d + e))
+    (.of_forall_le _ _ fun _ => le_rfl)
+    (decidableInTimeAndSpace_iff.mpr ⟨_, hts.mono (fun a => ?_) (fun _ => le_rfl),
+      fun a => hcorrect a.length a⟩)
+  have hT := htime a.length a
+  have hdiv : (a.length : ℝ) / ((a.length : ℝ) + 1) ≤ 1 :=
+    (div_le_one (by positivity)).2 (by linarith)
+  have h2le : (2 : ℝ) ^ ((a.length : ℝ) / ((a.length : ℝ) + 1)) ≤ 2 := by
+    calc (2 : ℝ) ^ ((a.length : ℝ) / ((a.length : ℝ) + 1)) ≤ (2 : ℝ) ^ (1 : ℝ) :=
+          Real.rpow_le_rpow_of_exponent_le (by norm_num) hdiv
+      _ = 2 := Real.rpow_one 2
+  have hL : (encBits a).length = a.length := by simp
+  set L1 : ℝ := (a.length : ℝ) + 1
+  have hL1 : 1 ≤ L1 := le_add_of_nonneg_left (Nat.cast_nonneg _)
+  have hprod : L1 ^ d * (2 ^ ((a.length : ℝ) / L1) * L1 ^ e) ≤ 2 * L1 ^ (dp + d + e) := by
+    have hpow : L1 ^ d * L1 ^ e ≤ L1 ^ (dp + d + e) :=
+      (pow_add L1 d e).symm.trans_le (pow_le_pow_right₀ hL1 (by omega))
+    calc L1 ^ d * (2 ^ ((a.length : ℝ) / L1) * L1 ^ e)
+        = 2 ^ ((a.length : ℝ) / L1) * (L1 ^ d * L1 ^ e) := by ring
+      _ ≤ 2 * L1 ^ (dp + d + e) := by gcongr
+  have hT_bound : (T { precision := a.length, input := a } : ℝ) ≤
+      (2 * c + c : ℝ) * L1 ^ (dp + d + e) := by
+    have hc_prod := mul_le_mul_of_nonneg_left hprod (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
+    have hc1 : (c : ℝ) ≤ (c : ℝ) * L1 ^ (dp + d + e) :=
+      le_mul_of_one_le_right (Nat.cast_nonneg c) (one_le_pow₀ hL1)
+    rw [hL] at hT
+    dsimp only [L1] at hT hc_prod hc1 ⊢
+    linarith
+  have hdp_le : L1 ^ dp ≤ L1 ^ (dp + d + e) := pow_le_pow_right₀ hL1 (by omega)
+  have h1_le : (1 : ℝ) ≤ L1 ^ (dp + d + e) := one_le_pow₀ hL1
+  have hfinal : ((c0 * ((a.length + 1) ^ dp + T { precision := a.length, input := a } + 1) :
+      ℕ) : ℝ) ≤ ((c0 * (1 + 2 * c + c + 1) * (a.length + 1) ^ (dp + d + e) : ℕ) : ℝ) := by
+    have hsum : L1 ^ dp + (T { precision := a.length, input := a } : ℝ) + 1 ≤
+        (1 + 2 * c + c + 1 : ℝ) * L1 ^ (dp + d + e) := by linarith
+    have hmul := mul_le_mul_of_nonneg_left hsum (Nat.cast_nonneg c0 : (0 : ℝ) ≤ c0)
+    dsimp only [L1] at hmul
     push_cast
-    nlinarith [(Nat.cast_nonneg m : (0 : ℝ) ≤ m), (Nat.cast_nonneg a : (0 : ℝ) ≤ a)]
-  linarith
+    linarith
+  dsimp only
+  rw [hL]
+  exact Nat.cast_le (α := ℝ).1 hfinal
 
 -- Clause-vs-variable counting sparsification equivalence for `SharpETH` and `SETH`-style limits.
 example :

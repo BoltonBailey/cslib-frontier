@@ -50,9 +50,10 @@ their exact relationship to the family notions:
   linear-parameter polynomial-time and parsimonious reductions.
 * **Effective-uniformity converse** (`PrecisionInput`,
   `DecidableInSingleSubexpTime.of_uniformFamily`, `ComputableInSingleSubexpTime.of_uniformFamily`):
-  an effectively uniform rate family solving `(m, a)` at rate `1 / (m + 1)` with polynomial overhead
-  in `m` yields a single machine running in time `2 ^ o(μ a) · poly(L)` by diagonally scheduling `m`
-  in polynomial time.
+  an effectively uniform rate family solving `(m, a)` at rate `1 / (m + 1)` with arbitrary
+  per-precision overhead `g m` yields a single machine running in time `2 ^ o(μ a) · poly(L)` via
+  a polynomial-time unary schedule `sched` tending to `∞` with `μ a` whose scheduled overhead
+  `g (sched a)` stays `2 ^ o(μ a) · poly(L)`.
 
 ## Main definitions
 
@@ -72,7 +73,8 @@ their exact relationship to the family notions:
   `∃ (M, e)` and `∀ δ > 0`.
 * `Cslib.Complexity.DecidableInSingleSubexpTime.of_uniformFamily`,
   `Cslib.Complexity.ComputableInSingleSubexpTime.of_uniformFamily`: conversion from effectively
-  uniform rate families back to a single `2 ^ o(μ)` machine.
+  uniform rate families with arbitrary per-precision overhead `g` and a compatible polynomial-time
+  schedule back to a single `2 ^ o(μ)` machine.
 * `Cslib.Complexity.DecidableInSingleSubexpTime.of_reduction`,
   `Cslib.Complexity.ComputableInSingleSubexpTime.of_reduction`,
   `Cslib.Complexity.DecidableInSingleSubexpTime.of_computableInSingleSubexpTime_polyBounded`:
@@ -363,95 +365,110 @@ variable {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
 /-- **Converse from an effectively uniform rate family (`ComputableInSingleSubexpTime`).**
 While an arbitrary non-uniform `∀ δ > 0, ∃ M_δ` family need not collapse to one machine, a single
 uniform machine `evalAt : PrecisionInput α → β` running in time
-`≤ c * ((m + 1) ^ d * 2 ^ (μ a / (m + 1)) * (|enc a| + 1) ^ e) + c` together with a
-polynomial-time precision schedule `sched : α → ℕ` tending to `∞` with `μ a` yields a single
-`2 ^ o(μ a) · poly(L)` machine. -/
+`≤ g m * (2 ^ (μ a / (m + 1)) * (|enc a| + 1) ^ e) + g m` for an arbitrary per-precision overhead
+`g : ℕ → ℝ` (which may grow super-polynomially in `m`, e.g. `2 ^ m` or `2 ^ (2 ^ m)`, avoiding the
+collapse to `FP` caused by a uniform polynomial `(m + 1) ^ d` overhead over all `m`), together with
+a polynomial-time unary precision schedule `sched : α → ℕ` tending to `∞` with `μ a` whose
+scheduled overhead satisfies `g (sched a) ≤ c * (2 ^ s₀ (μ a) * (|enc a| + 1) ^ d) + c` for some
+`s₀ =o[atTop] id`, yields a single `2 ^ o(μ a) · poly(L)` machine. -/
 theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α → ℕ}
     {evalAt : PrecisionInput α → β} {T S : PrecisionInput α → ℕ}
     (heval : ComputableInOWithOutput evalAt (PrecisionInput.encoding encIn) encOut T S)
     (hcorrect : ∀ m a, evalAt { precision := m, input := a } = f a)
-    {c d e : ℕ}
+    {g : ℕ → ℝ} {e : ℕ}
     (htime : ∀ m a,
       (T { precision := m, input := a } : ℝ) ≤
-        c * ((m + 1 : ℝ) ^ d * (2 ^ ((μ a : ℝ) / (m + 1)) * ((encIn a).length + 1) ^ e)) + c)
+        g m * (2 ^ ((μ a : ℝ) / (m + 1)) * ((encIn a).length + 1) ^ e) + g m)
     {sched : α → ℕ} (hsched : ComputableInPolyTime sched encIn encUnary)
-    (htend : ∀ M : ℕ, ∃ N : ℕ, ∀ a, N ≤ μ a → M ≤ sched a) :
+    (htend : ∀ M : ℕ, ∃ N : ℕ, ∀ a, N ≤ μ a → M ≤ sched a)
+    {s₀ : ℕ → ℝ} {c d : ℕ}
+    (hs₀_o : s₀ =o[atTop] fun n : ℕ => (n : ℝ))
+    (hg_sched : ∀ a, g (sched a) ≤ c * (2 ^ s₀ (μ a) * ((encIn a).length + 1) ^ d) + c) :
     ComputableInSingleSubexpTime f encIn encOut μ := by
-  have hmk : ComputableInPolyTime (fun a : α => PrecisionInput.mk (sched a) a) encIn
-      (PrecisionInput.encoding encIn) :=
-    .of_enc_eq (hsched.prod .id') fun _ => rfl
-  obtain ⟨dp, _, hmk_deg⟩ := hmk.exists_degree
-  obtain ⟨cs, ds, hs_len⟩ := hsched.polyBounded_length.exists_le
+  obtain ⟨dp, _, hmk_deg⟩ :=
+    (ComputableInPolyTime.of_enc_eq (hsched.prod .id') (fun _ => rfl) :
+      ComputableInPolyTime (fun a : α => PrecisionInput.mk (sched a) a) encIn
+        (PrecisionInput.encoding encIn)).exists_degree
   have hfO := (funext fun a => hcorrect (sched a) a :
     (evalAt ∘ fun a : α => PrecisionInput.mk (sched a) a) = f) ▸ heval.comp hmk_deg.inO
   have hforall : ∀ δ : ℝ, 0 < δ → ∃ C : ℕ, ∀ a : α,
       ((((encIn a).length + 1) ^ dp + T { precision := sched a, input := a } : ℕ) : ℝ) ≤
-        C * (2 ^ (δ * μ a) * ((encIn a).length + 1) ^ (dp + ds * d + e)) + C := fun δ hδ => by
-    obtain ⟨M, hM⟩ := exists_nat_one_div_lt hδ
+        C * (2 ^ (δ * μ a) * ((encIn a).length + 1) ^ (dp + d + e)) + C := fun δ hδ => by
+    obtain ⟨K₀, _, hK₀⟩ := exists_two_pow_le_of_isLittleO hs₀_o (half_pos hδ)
+    obtain ⟨M, hM⟩ := exists_nat_one_div_lt (half_pos hδ)
     obtain ⟨N, hN⟩ := htend M
-    let C_sched : ℕ := (cs + 1) ^ d
-    refine ⟨1 + c * C_sched * 2 ^ N + c, fun a => ?_⟩
+    let K : ℕ := c * ⌈K₀⌉₊ + c
+    refine ⟨1 + K * 2 ^ N + K, fun a => ?_⟩
     set L1 : ℝ := ((encIn a).length : ℝ) + 1
     have hL1 : 1 ≤ L1 := le_add_of_nonneg_left (Nat.cast_nonneg _)
-    have hsched_bound : ((sched a : ℝ) + 1) ^ d ≤ (C_sched : ℝ) * L1 ^ (ds * d) := by
-      have hcast : (sched a : ℝ) ≤ cs * L1 ^ ds := by
-        simpa [L1] using Nat.cast_le (α := ℝ).mpr (hs_len a)
-      have h1 : (sched a : ℝ) + 1 ≤ (cs + 1 : ℝ) * L1 ^ ds := by
-        linarith [one_le_pow₀ (n := ds) hL1]
-      exact (pow_le_pow_left₀ (by positivity) h1 d).trans_eq <| by
-        simp only [C_sched, mul_pow, ← pow_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one]
-    have hexp_bound : (2 : ℝ) ^ ((μ a : ℝ) / (sched a + 1)) ≤ (2 ^ N : ℝ) * 2 ^ (δ * μ a) := by
+    have hg_bound : g (sched a) ≤ (K : ℝ) * (2 ^ ((δ / 2) * μ a) * L1 ^ d) := by
+      have h1 : (1 : ℝ) ≤ 2 ^ ((δ / 2) * μ a) * L1 ^ d := one_le_two_rpow_mul_pow (by positivity)
+      have h2 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+        ((hK₀ (μ a)).trans (mul_le_mul_of_nonneg_right (Nat.le_ceil K₀) (by positivity)))
+        (by positivity : (0 : ℝ) ≤ L1 ^ d)) (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
+      dsimp only [K, L1] at h1 h2 ⊢
+      cast_nlinarith [hg_sched a]
+    have hexp_bound :
+        (2 : ℝ) ^ ((μ a : ℝ) / (sched a + 1)) ≤ (2 ^ N : ℝ) * 2 ^ ((δ / 2) * μ a) := by
       rw [← Real.rpow_natCast, ← Real.rpow_add two_pos]
       refine Real.rpow_le_rpow_of_exponent_le one_le_two ?_
       by_cases hμN : N ≤ μ a
       · have hMs : M ≤ sched a := hN a hμN
-        calc (μ a : ℝ) / (sched a + 1) ≤ (μ a : ℝ) / (M + 1) := by gcongr
-          _ = 1 / ((M : ℝ) + 1) * μ a := by ring
-          _ ≤ N + δ * μ a := by
-              linarith [mul_le_mul_of_nonneg_right hM.le (Nat.cast_nonneg (μ a)),
-                (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
+        have hdiv : (μ a : ℝ) / (sched a + 1) ≤ 1 / ((M : ℝ) + 1) * μ a := by
+          rw [one_div, inv_mul_eq_div]
+          gcongr
+        linarith [mul_le_mul_of_nonneg_right hM.le (Nat.cast_nonneg (μ a)),
+          (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
       · cast_linarith [(not_le.1 hμN).le, div_le_self (Nat.cast_nonneg (μ a))
           (le_add_of_nonneg_left (Nat.cast_nonneg _) : (1 : ℝ) ≤ sched a + 1),
-          mul_nonneg hδ.le (Nat.cast_nonneg (μ a))]
-    have hprod : ((sched a : ℝ) + 1) ^ d * (2 ^ ((μ a : ℝ) / (sched a + 1)) * L1 ^ e) ≤
-        (C_sched * 2 ^ N : ℝ) * (2 ^ (δ * μ a) * L1 ^ (dp + ds * d + e)) := by
-      have hL_grow : L1 ^ (ds * d) * L1 ^ e ≤ L1 ^ (dp + ds * d + e) :=
-        (pow_add L1 (ds * d) e).symm.trans_le (pow_le_pow_right₀ hL1 (by omega))
-      calc ((sched a : ℝ) + 1) ^ d * (2 ^ ((μ a : ℝ) / (sched a + 1)) * L1 ^ e)
-          ≤ ((C_sched : ℝ) * L1 ^ (ds * d)) * (((2 ^ N : ℝ) * 2 ^ (δ * μ a)) * L1 ^ e) := by gcongr
-        _ = (C_sched * 2 ^ N : ℝ) * (2 ^ (δ * μ a) * (L1 ^ (ds * d) * L1 ^ e)) := by ring
-        _ ≤ _ := by gcongr
-    set X : ℝ := 2 ^ (δ * μ a) * L1 ^ (dp + ds * d + e)
-    have hc_prod := mul_le_mul_of_nonneg_left hprod (Nat.cast_nonneg c : (0 : ℝ) ≤ c)
-    have hdp_le : L1 ^ dp ≤ X :=
-      (pow_le_pow_right₀ hL1 (by omega)).trans
-        (le_mul_of_one_le_left (by positivity) (Real.one_le_rpow one_le_two (by positivity)))
-    have hT_le := htime (sched a) a
-    have hnn_rem : (0 : ℝ) ≤ (c : ℝ) * X + (1 + c * C_sched * 2 ^ N) := by positivity
-    have hring : (1 + (c : ℝ) * C_sched * 2 ^ N + c) * X =
-        X + (c : ℝ) * ((C_sched * 2 ^ N : ℝ) * X) + (c : ℝ) * X := by ring
-    dsimp only [L1, X] at hT_le hc_prod hdp_le hring hnn_rem ⊢
-    cast_linarith
+          mul_nonneg (half_pos hδ).le (Nat.cast_nonneg (μ a))]
+    set X : ℝ := 2 ^ (δ * μ a) * L1 ^ (dp + d + e)
+    have hprod : g (sched a) * (2 ^ ((μ a : ℝ) / (sched a + 1)) * L1 ^ e) ≤
+        (K : ℝ) * (2 ^ N : ℝ) * X := by
+      have hmul := (mul_le_mul_of_nonneg_right hg_bound (by positivity)).trans
+        (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hexp_bound
+          (by positivity : (0 : ℝ) ≤ L1 ^ e)) (by positivity))
+      have h2add : (2 : ℝ) ^ ((δ / 2) * μ a) * 2 ^ ((δ / 2) * μ a) = 2 ^ (δ * μ a) := by
+        rw [← Real.rpow_add two_pos, ← add_mul, add_halves]
+      have htop : (K : ℝ) * (2 ^ N : ℝ) * (2 ^ (δ * μ a) * (L1 ^ d * L1 ^ e)) ≤
+          (K : ℝ) * (2 ^ N : ℝ) * X := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+        ((pow_add L1 d e).symm.trans_le (pow_le_pow_right₀ hL1 (by omega))) (by positivity))
+        (by positivity)
+      rw [← h2add] at htop
+      exact hmul.trans ((by ring : _ = _).trans_le htop)
+    have hg_le_X : g (sched a) ≤ (K : ℝ) * X := hg_bound.trans <| mul_le_mul_of_nonneg_left
+      (two_rpow_mul_pow_le_two_rpow_mul_pow (by nlinarith [Nat.cast_nonneg (α := ℝ) (μ a)])
+        (by omega)) (Nat.cast_nonneg K)
+    have hdp_le : L1 ^ dp ≤ X := pow_le_two_rpow_mul_pow (by positivity) (by omega)
+    dsimp only [L1] at hprod hg_le_X hdp_le ⊢
+    cast_linarith [htime (sched a) a, (Nat.cast_nonneg (1 + K * 2 ^ N + K) : (0 : ℝ) ≤ _)]
   obtain ⟨s, hnn, hs_o, hbound⟩ := exists_isLittleO_of_forall_exp_bound hforall
-  exact ⟨s, dp + ds * d + e, hnn, hs_o, ComputableInTimeO.of_computableInO hfO hbound⟩
+  exact ⟨s, dp + d + e, hnn, hs_o, ComputableInTimeO.of_computableInO hfO hbound⟩
 
-/-- **Converse from an effectively uniform rate family (`DecidableInSingleSubexpTime`).** -/
+/-- **Converse from an effectively uniform rate family (`DecidableInSingleSubexpTime`).**
+Converts a uniform decision machine `decideAt : PrecisionInput α → Bool` with arbitrary
+per-precision overhead `g : ℕ → ℝ` and a compatible polynomial-time unary schedule `sched : α → ℕ`
+whose scheduled overhead stays `2 ^ o(μ a) · poly(L)` into a single `2 ^ o(μ a) · poly(L)`
+decider. -/
 theorem DecidableInSingleSubexpTime.of_uniformFamily {A : Set α} {μ : α → ℕ}
     {decideAt : PrecisionInput α → Bool} {T S : PrecisionInput α → ℕ}
     (hdec : ComputableInOWithOutput decideAt (PrecisionInput.encoding encIn) encBool T S)
     (hcorrect : ∀ m a, a ∈ A ↔ decideAt { precision := m, input := a } = true)
-    {c d e : ℕ}
+    {g : ℕ → ℝ} {e : ℕ}
     (htime : ∀ m a,
       (T { precision := m, input := a } : ℝ) ≤
-        c * ((m + 1 : ℝ) ^ d * (2 ^ ((μ a : ℝ) / (m + 1)) * ((encIn a).length + 1) ^ e)) + c)
+        g m * (2 ^ ((μ a : ℝ) / (m + 1)) * ((encIn a).length + 1) ^ e) + g m)
     {sched : α → ℕ} (hsched : ComputableInPolyTime sched encIn encUnary)
-    (htend : ∀ M : ℕ, ∃ N : ℕ, ∀ a, N ≤ μ a → M ≤ sched a) :
+    (htend : ∀ M : ℕ, ∃ N : ℕ, ∀ a, N ≤ μ a → M ≤ sched a)
+    {s₀ : ℕ → ℝ} {c d : ℕ}
+    (hs₀_o : s₀ =o[atTop] fun n : ℕ => (n : ℝ))
+    (hg_sched : ∀ a, g (sched a) ≤ c * (2 ^ s₀ (μ a) * ((encIn a).length + 1) ^ d) + c) :
     DecidableInSingleSubexpTime A encIn μ := by
-  let g (a : α) : Bool := decideAt { precision := 0, input := a }
-  exact decidableInSingleSubexpTime_iff_exists_computableInSingleSubexpTime.mpr ⟨g,
+  let gA (a : α) : Bool := decideAt { precision := 0, input := a }
+  exact decidableInSingleSubexpTime_iff_exists_computableInSingleSubexpTime.mpr ⟨gA,
     fun a => hcorrect 0 a, .of_uniformFamily hdec
       (fun m a => Bool.eq_iff_iff.mpr ((hcorrect m a).symm.trans (hcorrect 0 a)))
-      htime hsched htend⟩
+      htime hsched htend hs₀_o hg_sched⟩
 
 end UniformFamily
 
