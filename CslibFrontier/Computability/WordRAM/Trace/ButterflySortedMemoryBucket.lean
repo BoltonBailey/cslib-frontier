@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryCaller
 import CslibFrontier.Computability.WordRAM.Trace.ButterflySortedMemoryLocate
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalOffsetSweep
@@ -46,15 +47,6 @@ private def stepInitial (L : Chronological.Layout) (h low r k w o : ℕ) (mem : 
   (SortedMemoryLocate.initial L o (skip h low r k w) (w + 1) w mem).banks
     (SortedMemoryRead.initial 0 0 (w + 1) w false mem).regs
 
-private theorem set_left {r s : ℕ} (x : Data r) (b : Fin s → ℕ) (i : Fin r) (o : ℕ) :
-    (x.banks b).set (Fin.castAdd s i) o = (x.set i o).banks b := by
-  refine Data.ext (funext <| Fin.addCases (fun j => ?_) (fun j => ?_)) rfl
-  · by_cases he : j = i
-    · subst j
-      simp [Data.banks]
-    · simp [Data.banks, he, (Fin.castAdd_injective r s).ne he]
-  · simp [Data.banks, (Fin.castAdd_ne_natAdd i j).symm]
-
 private theorem stepInitial_set_offset (L : Chronological.Layout) (h low r k w old o : ℕ)
     (mem : ℕ → ℕ) :
     (stepInitial L h low r k w old mem).set 0 o = stepInitial L h low r k w o mem := by
@@ -62,7 +54,7 @@ private theorem stepInitial_set_offset (L : Chronological.Layout) (h low r k w o
     Data.ext (funext fun i => by fin_cases i <;> rfl) rfl
   change (stepInitial L h low r k w old mem).set
     (Fin.castAdd 58 (Fin.castAdd 8 (0 : Fin 13))) o = _
-  simp only [stepInitial, SortedMemoryLocate.initial, set_left, hh]
+  simp only [stepInitial, SortedMemoryLocate.initial, Data.banks_set_left, hh]
 
 private theorem step_exec {h low r k w base m : ℕ} (v : Position h) (o : Offset low) (mem : ℕ → ℕ)
     (out inc : Bool → Port h low r k w → Bool) :
