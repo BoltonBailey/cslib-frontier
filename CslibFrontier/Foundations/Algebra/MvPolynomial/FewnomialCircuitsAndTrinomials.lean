@@ -80,10 +80,11 @@ definition and theorem in the `Cslib.ForMathlib.MvPolynomial` namespace.
 ## References
 
 * A. G. Khovanskii, *Dokl. Akad. Nauk SSSR* 1980 [exact locator not verified offline].
-* F. Bihan, *J. London Math. Soc.* 2007 [exact locator not verified offline].
+* F. Bihan, *J. London Math. Soc.* 75(1):116-132, 2007 (arXiv:math/0509219, Theorem A p. 2,
+  Proposition 2.1 p. 7, Theorem 3.7 p. 17).
 * B. Haas, *Beiträge Algebra Geom.* 2002 [exact locator not verified offline].
-* T.-Y. Li, J. M. Rojas, and X. Wang, *Discrete Comput. Geom.* 2003
-  [exact locator not verified offline].
-* A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 2007
-  [exact locator not verified offline].
+* T.-Y. Li, J. M. Rojas, and X. Wang, *Discrete Comput. Geom.* 30 (2003), 379-414
+  (arXiv:math/0212178, Theorem 1 p. 2, Lemma 2 p. 11, pp. 13-16).
+* A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 7(3):425-452, 2007
+  (arXiv:math/0609485, Theorem 1.1, p. 4).
 -/

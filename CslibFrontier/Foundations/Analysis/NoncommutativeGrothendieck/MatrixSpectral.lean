@@ -63,8 +63,9 @@ noncommutative Grothendieck modules (`StateExtraction.lean` and `CompletelyBound
   Grothendieck's Constants*][Pisier1978] (locator not verified against primary text).
 * [G. Pisier, *Probabilistic Methods in the Geometry of Banach Spaces*][Pisier1986] (locator not
   verified against primary text).
-* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012] (locator not verified
-  against primary text).
+* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012], arXiv:1101.4195v3, §7
+  Theorem 7.1 & Lemma 7.3 (printed p. 24 / PDF p. 26) and §9 Theorem 9.1 & Lemma 9.2 eq. (9.8)
+  (printed pp. 28-30 / PDF pp. 30-32).
 -/
 
 public section

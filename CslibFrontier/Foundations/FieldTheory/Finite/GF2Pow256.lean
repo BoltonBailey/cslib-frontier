@@ -47,10 +47,12 @@ FAEST-256s quotient `𝔽₂[X] / (X^256 + X^10 + X^5 + X^2 + 1)` (`0x425`):
 
 ## References
 
-* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b] (locator not verified).
+* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b], MIT/LCS/TR-213
+  (Jan. 1979 preprint), §1, Lemma 1, eqs. (2)-(3), printed p. 7 / PDF p. 11.
 * [R. Lidl and H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed. (locator not
   verified).
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], §3.2, pp. 14-15
+  (`P_256(alpha) = alpha^256 + alpha^10 + alpha^5 + alpha^2 + 1`).
 * `CslibFrontier.Foundations.FieldTheory.Finite.BinaryField`
 * `CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate`
 -/

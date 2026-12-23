@@ -60,8 +60,8 @@ Higher-dimensional counterexamples are built by strong induction on `n` using de
 ## References
 
 * B. Haas, *Beiträge Algebra Geom.* 2002 [exact locator not verified offline].
-* A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 2007
-  [exact locator not verified offline].
+* A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 7(3):425-452, 2007
+  (arXiv:math/0609485, Theorem 1.1, p. 4).
 -/
 
 public section
@@ -73,8 +73,8 @@ namespace Cslib.ForMathlib.MvPolynomial
 open Finset
 open scoped BigOperators
 
-/-- The Dickenstein–Rojas–Rusek–Shih (*Moscow Math. J.* 2007 [exact locator not verified offline])
-degree-`6` bivariate trinomial system `X₀^6 + (44/31) X₁^3 - X₁`,
+/-- The Dickenstein–Rojas–Rusek–Shih (*Moscow Math. J.* 2007, arXiv:math/0609485, Theorem 1.1,
+p. 4) degree-`6` bivariate trinomial system `X₀^6 + (44/31) X₁^3 - X₁`,
 `X₁^6 + (44/31) X₀^3 - X₀`. -/
 @[expose] noncomputable def drrsTrinomialSys : Fin 2 → MvPolynomial (Fin 2) ℝ
   | 0 => X 0 ^ 6 + C (44 / 31 : ℝ) * X 1 ^ 3 - X 1
@@ -438,9 +438,9 @@ private lemma exists_nondeg_drrs_zero_in_box_nat (d xln xrn aln bln arn brn : �
 
 /-- Each polynomial in `drrsTrinomialSys` has monomial support cardinality at most `3`, and the
 system has **exactly `5`** strictly positive Jacobian-nondegenerate common zeros in `ℝ_{>0}^2`
-(exceeding `(3 - 1) ^ 2 = 4`; after B. Haas, *Beiträge Algebra Geom.* 2002, and A. Dickenstein,
-J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 2007 [exact locators not verified
-offline]). -/
+(exceeding `(3 - 1) ^ 2 = 4`; after B. Haas, *Beiträge Algebra Geom.* 2002 (locator not verified),
+and A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih, *Moscow Math. J.* 2007,
+arXiv:math/0609485, Theorem 1.1, p. 4). -/
 theorem drrsTrinomialSys_nondegPosZeros_eq_five :
     (∀ i : Fin 2, (drrsTrinomialSys i).support.card ≤ 3) ∧
       (mvPolyNondegPosZeros drrsTrinomialSys).Finite ∧
@@ -673,8 +673,8 @@ private lemma mvPolyBlockSum_spec {m k cP cQ : ℕ}
 /-- For every `n ≥ 2`, there exist `n` trinomials in `MvPolynomial (Fin n) ℝ` with **exactly
 `5 ^ (n / 2) * 2 ^ (n % 2) > 2 ^ n`** strictly positive Jacobian-nondegenerate common zeros in
 `ℝ_{>0}^n`, refuting Kushnirenko's conjecture in every dimension `n ≥ 2` (after B. Haas,
-*Beiträge Algebra Geom.* 2002, and A. Dickenstein, J. M. Rojas, K. Rusek, and J. Shih,
-*Moscow Math. J.* 2007 [exact locators not verified offline]). -/
+*Beiträge Algebra Geom.* 2002 (locator not verified), and A. Dickenstein, J. M. Rojas, K. Rusek,
+and J. Shih, *Moscow Math. J.* 2007, arXiv:math/0609485, Theorem 1.1, p. 4). -/
 theorem exists_mvPolyTrinomialSys_nondegPosZeros_eq (n : ℕ) (hn : 2 ≤ n) :
     ∃ P : Fin n → MvPolynomial (Fin n) ℝ,
       (∀ i, (P i).support.card ≤ 3) ∧

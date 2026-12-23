@@ -61,7 +61,9 @@ importing `Field`, `ZMod`, or `Matrix`.
 ## References
 
 * R. Meshulam, *An uncertainty inequality for finite abelian groups*, European J. Combin.
-  27(1):63–67, 2006 (exact locator not verified offline).
+  27(1):63-67, 2006 (arXiv:math/0312407v1, Theorem 1.2 p. 2, Proposition 1.4 p. 3; proves the
+  consecutive-divisor lower bound `u(n, k)`, which `meshulamBound` refines via divisor chains
+  `d₁ ∣ d₂ ∣ n`).
 -/
 
 assert_not_exists Real
@@ -74,8 +76,9 @@ open scoped BigOperators
 
 section BoundAndBasic
 
-/-- **Meshulam's finite-abelian-group uncertainty bound** (Meshulam, 2006; exact locator not
-verified offline):
+/-- **Divisor-chain finite-abelian-group uncertainty bound** (refining the consecutive-divisor
+lower bound `u(n, k)` of Meshulam, 2006, arXiv:math/0312407v1, Theorem 1.2 p. 2,
+Proposition 1.4 p. 3, via divisor chains `d₁ ∣ d₂ ∣ n`):
 `min { (n / d₂) * (d₂ / d₁ + 1 - k / d₁) | 1 ≤ d₁ ≤ k ≤ d₂ ≤ n, d₁ ∣ d₂, d₂ ∣ n }`. -/
 @[expose] def meshulamBound (n k : ℕ) : ℕ :=
   if n = 0 ∨ k = 0 then 0

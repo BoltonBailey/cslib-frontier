@@ -58,8 +58,8 @@ active monomial of the first equation to index `0`:
 
 ## References
 
-* T.-Y. Li, J. M. Rojas, and X. Wang, *Discrete Comput. Geom.* 2003
-  [exact locator not verified offline].
+* T.-Y. Li, J. M. Rojas, and X. Wang, *Discrete Comput. Geom.* 30 (2003), 379-414
+  (arXiv:math/0212178, Theorem 1 p. 2, Lemma 2 p. 11, pp. 13-16).
 -/
 
 public section
@@ -915,8 +915,8 @@ private lemma ncard_logZeros_case2_le
 
 /-- Sharp `≤ 5` bivariate real-exponent trinomial theorem in `ℝ_{>0}^2`: any two real-exponent
 trinomials in two positive variables have at most `5` Jacobian-nondegenerate common zeros in
-`ℝ_{>0}^2`, independent of all exponents (after Li–Rojas–Wang, *Discrete Comput. Geom.* 2003
-[exact locator not verified offline]). -/
+`ℝ_{>0}^2`, independent of all exponents (after Li–Rojas–Wang, *Discrete Comput. Geom.* 30 (2003),
+379-414; arXiv:math/0212178, Theorem 1 p. 2, Lemma 2 p. 11, pp. 13-16). -/
 theorem ncard_nondegPosZeros_bivariateTrinomials_le :
     (bivariateTrinomialNondegPosZeros c₀ a₀ b₀ c₁ a₁ b₁).Finite ∧
       (bivariateTrinomialNondegPosZeros c₀ a₀ b₀ c₁ a₁ b₁).ncard ≤ 5 := by

@@ -44,7 +44,8 @@ zero in `sc.zeroSet` transfers directly to Jacobian nondegeneracy (`circuitLift_
 
 ## References
 
-* F. Bihan, *J. London Math. Soc.* 2007 [exact locator not verified offline].
+* F. Bihan, *J. London Math. Soc.* 75(1):116-132, 2007 (arXiv:math/0509219, Theorem A p. 2 and
+  Theorem 3.7 p. 17).
 -/
 
 open MvPolynomial

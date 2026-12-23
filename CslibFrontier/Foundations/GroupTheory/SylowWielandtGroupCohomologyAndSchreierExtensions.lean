@@ -42,8 +42,8 @@ group cohomology, and Schreier extensions:
    `h1Vanishes_of_coprime_card`, `h2Vanishes_of_coprime_card`,
    `exists_section_schreierExt_of_coprime_card`).
 4. `CyclicAndSchurH2`: explicit cyclic `H^2(ZMod n, A) ≃ A^G / N(A)` (`cyclicStdCocycle`,
-   `exists_isCohomologous2_cyclicStdCocycle`, `isCoboundary2_cyclicStdCocycle_iff`) and I.
-   Schur's (1904) `D_8`/`Q_8` central `2`-cocycles (`schurCocycleD8`, `schurCocycleQ8`,
+   `exists_isCohomologous2_cyclicStdCocycle`, `isCoboundary2_cyclicStdCocycle_iff`) and explicit
+   `D_8`/`Q_8` central `2`-cocycles over `V_4` (`schurCocycleD8`, `schurCocycleQ8`,
    `not_isCoboundary2_schurCocycleD8`, `not_isCoboundary2_schurCocycleQ8`,
    `not_isCohomologous2_schurCocycleD8_schurCocycleQ8`, `schurExtD8MulEquiv`,
    `schurExtQ8MulEquiv`, `not_nonempty_mulEquiv_schurExtD8_schurExtQ8`).
@@ -53,7 +53,9 @@ group cohomology, and Schreier extensions:
 * H. Wielandt, *Ein Beweis für die Existenz der Sylowgruppen*, Arch. Math. 10 (1959), 401–402
   (locator not verified offline).
 * I. Schur, *Über die Darstellung der endlichen Gruppen durch gebrochene lineare Substitutionen*,
-  J. Reine Angew. Math. 127 (1904), 20–50 (locator not verified offline).
+  J. Reine Angew. Math. 127 (1904), 20-50 (§§1-3 Multiplikator and Darstellungsgruppen pp. 24-38;
+  §5 Satz XI p. 50 cyclic groups closed; applications to special classes of groups and counting
+  non-isomorphic representation groups deferred to a later paper, pp. 23 and 38, third footnote).
 * O. Schreier, *Über die Erweiterung von Gruppen I*, Monatsh. Math. Phys. 34 (1926), 165–180
   (locator not verified offline).
 * E. Noether, *Der Hauptgeschlechtssatz für relativ-galoissche Zahlkörper*, Math. Ann. 108 (1933),

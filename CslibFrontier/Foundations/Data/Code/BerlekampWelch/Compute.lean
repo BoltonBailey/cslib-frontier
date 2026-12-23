@@ -57,7 +57,9 @@ No running time is formalized here; every operation is structurally recursive an
   *Error correction for algebraic block codes*][WelchBerlekamp1986],
   US Patent 4,633,470, 1986 (locator not verified).
 * [V. Guruswami, A. Rudra, and M. Sudan, *Essential Coding Theory*][GuruswamiRudraSudan2019]
-  (locator not verified).
+  (Aug. 26, 2025 draft), Chapter 12, §12.1.2-12.1.3 (printed pp. 240-243 / PDF pp. 255-258):
+  Algorithm 12.1.1 and Theorem 12.1.3 (printed pp. 241-242 / PDF pp. 256-257) and Step 1
+  linear-system implementation (printed p. 243 / PDF p. 258).
 -/
 
 public section

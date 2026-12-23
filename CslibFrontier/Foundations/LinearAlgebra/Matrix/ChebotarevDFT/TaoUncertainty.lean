@@ -69,7 +69,7 @@ both Chebotarev's theorem and Tao's uncertainty bound at `p = 7` in characterist
 ## References
 
 * T. Tao, *An uncertainty principle for cyclic groups of prime order*, Math. Res. Lett.
-  12(1):121–127, 2005 (exact locator not verified offline).
+  12(1):121-127, 2005 (arXiv:math/0308286v6, Theorem 1.1 p. 2, Corollary 1.4 p. 4).
 -/
 
 assert_not_exists Real
@@ -115,8 +115,9 @@ structure HasExactZModDFTSupport {p : ℕ} [NeZero p] {K : Type*} [Field K]
 
 variable {K : Type*} [Field K] [CharZero K]
 
-/-- **Tao's uncertainty principle for cyclic groups of prime order** (Tao, 2005; exact locator not
-verified offline): for every prime `p`, `[Field K] [CharZero K]`, `IsPrimitiveRoot ζ p`, and
+/-- **Tao's uncertainty principle for cyclic groups of prime order** (Tao, 2005,
+arXiv:math/0308286v6, Theorem 1.1 p. 2, Corollary 1.4 p. 4): for every prime `p`,
+`[Field K] [CharZero K]`, `IsPrimitiveRoot ζ p`, and
 nonzero `f : ZMod p → K`, `p + 1 ≤ |supp(f)| + |supp(zmodDFT ζ f)|`. -/
 theorem tao_prime_uncertainty {p : ℕ} [Fact p.Prime]
     {ζ : K} (hζ : IsPrimitiveRoot ζ p) {f : ZMod p → K} (hf : f ≠ 0) :
@@ -158,8 +159,8 @@ theorem tao_prime_uncertainty {p : ℕ} [Fact p.Prime]
   exact hf (funext fun x => by
     simpa only [v, e, RingEquiv.apply_symm_apply, Pi.zero_apply] using congrFun hv0 (e.symm x))
 
-/-- **Tao's converse bijective attainment and scalar uniqueness** (Tao, 2005; exact locator not
-verified offline): for every pair of nonempty `A, B : Finset (ZMod p)` with
+/-- **Tao's converse bijective attainment and scalar uniqueness** (Tao, 2005, arXiv:math/0308286v6,
+Theorem 1.1 p. 2, Corollary 1.4 p. 4): for every pair of nonempty `A, B : Finset (ZMod p)` with
 `A.card + B.card = p + 1`, there exists `f : ZMod p → K` satisfying
 `HasExactZModDFTSupport ζ A B f`. -/
 theorem tao_exists_exact_support_and_unique {p : ℕ} [Fact p.Prime]

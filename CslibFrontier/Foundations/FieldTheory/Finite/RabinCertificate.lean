@@ -21,8 +21,9 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
 
 1. **Rabin irreducibility at power-of-two degrees (`irreducible_polyOfCode_of_rabin_pow2`)**:
    proves `Irreducible (polyOfCode m)` over `ZMod 2` from kernel-checked `powModCode` Frobenius
-   evaluations at `2 ^ (n / 2)` and a `mulCode` Bézout witness (`[Rabin1980b]`,
-   `[LidlNiederreiter1997]`, locators not verified).
+   evaluations at `2 ^ (n / 2)` and a `mulCode` Bézout witness ([Rabin1980b], MIT/LCS/TR-213
+   (Jan. 1979 preprint), §1, Lemma 1, eqs. (2)-(3), printed p. 7 / PDF p. 11;
+   [LidlNiederreiter1997], locator not verified).
 2. **Lexicographic minimality (`checkOddFactors`, `leastIrreducible_eq_of_oddFactors`)**:
    certifies `Cslib.leastIrreducible n = polyOfCode (2 ^ n + low)` by ruling out even codes
    (divisible by `X`) and verifying a small-degree factor list for all odd codes `< low`.
@@ -52,7 +53,8 @@ power-of-two degrees `n = 2 ^ e` with pentanomial moduli `X^n + X^c + X^b + X^a 
 
 ## References
 
-* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b] (locator not verified).
+* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b], MIT/LCS/TR-213
+  (Jan. 1979 preprint), §1, Lemma 1, eqs. (2)-(3), printed p. 7 / PDF p. 11.
 * [R. Lidl and H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed. (locator not
   verified).
 -/

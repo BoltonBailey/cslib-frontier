@@ -47,8 +47,10 @@ and `∑ k, (B k)^2 ≤ 1`, then there exist density matrices `ρ` and `σ` such
   Grothendieck's Constants*][Pisier1978] (locator not verified against primary text).
 * [U. Haagerup, *The Grothendieck Inequality for Bilinear Forms on C*-Algebras*][Haagerup1985]
   (locator not verified against primary text).
-* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012] (locator not verified
-  against primary text).
+* [G. Pisier, *Grothendieck's Theorem, Past and Present*][Pisier2012], arXiv:1101.4195v3, §7
+  Theorem 7.1 & Lemma 7.3 (printed p. 24 / PDF p. 26) and §23 Appendix Lemma 23.1 &
+  Proposition 23.2 (printed pp. 73-74 / PDF pp. 75-76, proof continuing onto printed p. 75 /
+  PDF p. 77).
 -/
 
 public section

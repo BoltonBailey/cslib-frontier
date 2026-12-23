@@ -63,9 +63,10 @@ order `n = ∏ t, ns t` over characteristic-zero fields `K`:
 ## References
 
 * R. Meshulam, *An uncertainty inequality for finite abelian groups*, European J. Combin.
-  27(1):63–67, 2006 (exact locator not verified offline).
+  27(1):63-67, 2006 (arXiv:math/0312407v1, Theorem 1.2 p. 2, Propositions 1.3-1.4 p. 3; proves
+  the consecutive-divisor lower bound `u(n, k)`, refined here via divisor chains `d₁ ∣ d₂ ∣ n`).
 * T. Tao, *An uncertainty principle for cyclic groups of prime order*, Math. Res. Lett.
-  12(1):121–127, 2005 (exact locator not verified offline).
+  12(1):121-127, 2005 (arXiv:math/0308286v6, Theorem 1.1 p. 2).
 -/
 
 assert_not_exists Real
@@ -394,10 +395,12 @@ private theorem abelianDFT_support_ge_meshulamBound_aux (n : ℕ) :
   exact (hprod_ns' ▸ meshulamBound_step_le (d := d) hm1 hmp hmk).trans
     ((Nat.mul_le_mul_right _ hΨ_card).trans htot_dft)
 
-/-- **Meshulam's uncertainty theorem — lower bound** (Meshulam, 2006; exact locator not verified
-offline): for every finite abelian product `G = ∀ t : Fin r, ZMod (ns t)` of order `n = ∏ t, ns t`,
-every `[Field K] [CharZero K]` with primitive `ns t`-th roots `ζ t`, and every nonzero `f : G → K`
-with `|supp(f)| ≤ k`, `meshulamBound n k ≤ |supp(abelianDFT ζ f)|`. -/
+/-- **Finite-abelian-group uncertainty theorem (lower bound)** (refining the consecutive-divisor
+lower bound `u(n, k)` of Meshulam, 2006, arXiv:math/0312407v1, Theorem 1.2 p. 2,
+Propositions 1.3-1.4 p. 3, via divisor chains `d₁ ∣ d₂ ∣ n`): for every finite abelian product
+`G = ∀ t : Fin r, ZMod (ns t)` of order `n = ∏ t, ns t`, every `[Field K] [CharZero K]` with
+primitive `ns t`-th roots `ζ t`, and every nonzero `f : G → K` with `|supp(f)| ≤ k`,
+`meshulamBound n k ≤ |supp(abelianDFT ζ f)|`. -/
 theorem abelianDFT_support_ge_meshulamBound
     {r : ℕ} {ns : Fin r → ℕ} [∀ t, NeZero (ns t)] {ζ : Fin r → K}
     (hζ : ∀ t : Fin r, IsPrimitiveRoot (ζ t) (ns t))
@@ -595,10 +598,13 @@ private theorem zmodDFT_indicator_dvd_ne_zero_iff {N s d : ℕ} [NeZero N] {ζ :
   rw [h1, mul_one]
   split_ifs with hdvd <;> simp [hdvd, Nat.cast_ne_zero.mpr hd.ne']
 
-/-- **Meshulam's uncertainty theorem — exact attainment** (Meshulam, 2006; exact locator not
-verified offline): for every finite abelian product `G = ∀ t : Fin r, ZMod (ns t)` of order
-`n = ∏ t, ns t` and every `1 ≤ k ≤ n`, there exists a nonzero `f : G → K` with `|supp(f)| ≤ k` and
-exact equality `|supp(abelianDFT ζ f)| = meshulamBound n k`. -/
+/-- **Finite-abelian-group uncertainty theorem (exact attainment)** (building on Tao's
+prime-order converse, arXiv:math/0308286v6, Theorem 1.1 p. 2, lifted along a prime-step
+minimizer; Meshulam, 2006, arXiv:math/0312407v1, Theorem 1.2 p. 2 and Propositions 1.3-1.4 p. 3
+prove only the consecutive-divisor lower bound `u(n, k)`): for every finite abelian product
+`G = ∀ t : Fin r, ZMod (ns t)` of order `n = ∏ t, ns t` and every `1 ≤ k ≤ n`, there exists a
+nonzero `f : G → K` with `|supp(f)| ≤ k` and exact equality
+`|supp(abelianDFT ζ f)| = meshulamBound n k`. -/
 theorem exists_abelianDFT_support_eq_meshulamBound
     {r : ℕ} {ns : Fin r → ℕ} [∀ t, NeZero (ns t)] {ζ : Fin r → K}
     (hζ : ∀ t : Fin r, IsPrimitiveRoot (ζ t) (ns t)) {k : ℕ}

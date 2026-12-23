@@ -75,7 +75,8 @@ set injectively to the zero set of a 1D non-stationary Gale logarithmic master f
 ## References
 
 * A. G. Khovanskii, *Dokl. Akad. Nauk SSSR* 1980 [exact locator not verified offline].
-* F. Bihan, *J. London Math. Soc.* 2007 [exact locator not verified offline].
+* F. Bihan, *J. London Math. Soc.* 75(1):116-132, 2007 (arXiv:math/0509219, Theorem A p. 2 and
+  Proposition 2.1 p. 7).
 -/
 
 public section
@@ -258,8 +259,8 @@ private lemma exists_galeLogMaster_crit_seq {m : ℕ} (c : ℝ)
     rw [galeDerivPoly_eval a b w _ hpos, hzero, mul_zero]
 
 /-- On the open positivity chamber of `n + 1` affine forms, any non-stationary logarithmic master
-function has at most `n + 1` zeros (after Bihan, *J. London Math. Soc.* 2007 [exact locator not
-verified offline]). -/
+function has at most `n + 1` zeros (after F. Bihan, *J. London Math. Soc.* 2007,
+arXiv:math/0509219, §2, Proposition 2.1, p. 7). -/
 theorem ncard_zeros_galeLogMaster_le (c : ℝ)
     (hstat : ∃ t₀ : ℝ, (∀ j, 0 < b j + a j * t₀) ∧
       ∑ j : Fin (n + 1), w j * a j / (b j + a j * t₀) ≠ 0) :
@@ -630,8 +631,8 @@ private lemma exists_galeDuality_witness {m : ℕ}
 /-- **Zero-Sard Bihan `n + 1` real-exponent fewnomial circuit theorem in `ℝ_{>0}^n`:** `n` real
 fewnomials in `n` positive variables supported on `n + 2` real exponent vectors have at most
 `n + 1` Jacobian-nondegenerate common zeros in `ℝ_{>0}^n`, completely independent of the exponents
-(after Khovanskii 1980 and Bihan, *J. London Math. Soc.* 2007 [exact locators not verified
-offline]). -/
+(after Khovanskii 1980 (locator not verified) and Bihan, *J. London Math. Soc.* 2007,
+arXiv:math/0509219, Theorem A p. 2 & Proposition 2.1 p. 7). -/
 theorem ncard_nondegPosZeros_fewnomialCircuit_le {n : ℕ} (hn : 1 ≤ n)
     (Cmat : Fin n → Fin (n + 2) → ℝ) (α : Fin (n + 2) → Fin n → ℝ) :
     (fewnomialNondegPosZeros Cmat α).Finite ∧

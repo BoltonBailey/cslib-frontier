@@ -66,12 +66,13 @@ descent, and the finite-abelian-group Fourier uncertainty principles of Tao and 
 ## References
 
 * N. G. Chebotarev, 1926 (exact locator not verified offline).
-* P. E. Frenkel, *Simple proof of Chebotarev's theorem on roots of unity*, Proc. Amer. Math. Soc.
-  132(1):33–35, 2004 (exact locator not verified offline).
+* P. E. Frenkel, *Simple proof of Chebotarev's theorem on roots of unity*, 2004
+  (arXiv:math/0312398v3, Theorem & Lemma 1 p. 1, Lemma 2 p. 2).
 * T. Tao, *An uncertainty principle for cyclic groups of prime order*, Math. Res. Lett.
-  12(1):121–127, 2005 (exact locator not verified offline).
+  12(1):121-127, 2005 (arXiv:math/0308286v6, Theorem 1.1 p. 2, Lemma 1.3 pp. 3-4).
 * R. Meshulam, *An uncertainty inequality for finite abelian groups*, European J. Combin.
-  27(1):63–67, 2006 (exact locator not verified offline).
+  27(1):63-67, 2006 (arXiv:math/0312407v1, Theorem 1.2 p. 2, Propositions 1.3-1.4 p. 3;
+  consecutive-divisor lower bound `u(n, k)`).
 * M. A. Shokrollahi, D. A. Spielman, and V. Stemann, *A remark on matrix rigidity*, Inform.
   Process. Lett. 64(6):283–285, 1997 (exact locator not verified offline).
 -/

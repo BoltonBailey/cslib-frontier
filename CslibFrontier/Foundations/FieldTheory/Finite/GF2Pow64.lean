@@ -45,7 +45,8 @@ quotient `𝔽₂[X] / (X^64 + X^4 + X^3 + X + 1)` (`0x1b`):
 
 ## References
 
-* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b] (locator not verified).
+* [M. O. Rabin, *Probabilistic Algorithms in Finite Fields*][Rabin1980b], MIT/LCS/TR-213
+  (Jan. 1979 preprint), §1, Lemma 1, eqs. (2)-(3), printed p. 7 / PDF p. 11.
 * [R. Lidl and H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed. (locator not
   verified).
 * `CslibFrontier.Foundations.FieldTheory.Finite.BinaryField`

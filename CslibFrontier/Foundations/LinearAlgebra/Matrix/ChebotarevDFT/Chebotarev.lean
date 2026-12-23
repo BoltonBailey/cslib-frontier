@@ -68,11 +68,10 @@ total-regularity dichotomy.
 
 ## Implementation notes
 
-* The proof of `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_of_prime` follows Frenkel's
-  shifted-Taylor
-  method in `ℤ[X]`: expanding `det ((1 + X) ^ (u a * v b))` via falling-factorial polynomials
-  shows vanishing below degree `k.choose 2` and identifies the leading coefficient (up to
-  `∏ t < k, t!`) with the product of the `u`- and `v`-Vandermonde determinants. Evaluating at
+* The proof of `Cslib.ForMathlib.Matrix.isTotallyRegular_rootDFTMatrix_of_prime` uses a
+  shifted-Taylor method in `ℤ[X]`: expanding `det ((1 + X) ^ (u a * v b))` via falling-factorial
+  polynomials shows vanishing below degree `k.choose 2` and identifies the leading coefficient (up
+  to `∏ t < k, t!`) with the product of the `u`- and `v`-Vandermonde determinants. Evaluating at
   `τ = ζ - 1` and dividing by the Eisenstein-irreducible shifted cyclotomic polynomial forces `p`
   to divide that Vandermonde product, contradicting injectivity of `f` and `g` modulo `p`.
 * Shared root-of-unity, orthogonality, and cyclotomic irreducibility lemmas used by sibling modules
@@ -81,10 +80,10 @@ total-regularity dichotomy.
 ## References
 
 * N. G. Chebotarev, 1926 (exact locator not verified offline).
-* P. E. Frenkel, *Simple proof of Chebotarev's theorem on roots of unity*, Proc. Amer. Math. Soc.
-  132(1):33–35, 2004 (exact locator not verified offline).
+* P. E. Frenkel, *Simple proof of Chebotarev's theorem on roots of unity*, 2004
+  (arXiv:math/0312398v3, Theorem & Lemma 1 p. 1, Lemma 2 p. 2).
 * T. Tao, *An uncertainty principle for cyclic groups of prime order*, Math. Res. Lett.
-  12(1):121–127, 2005 (exact locator not verified offline).
+  12(1):121-127, 2005 (arXiv:math/0308286v6, Lemma 1.2 & Lemma 1.3 pp. 3-4).
 -/
 
 assert_not_exists Real
@@ -351,8 +350,8 @@ private theorem det_choose_eq_zero_of_not_perm {k : ℕ} (u v r : Fin k → ℕ)
 noncomputable abbrev shiftedDFTDetPoly {k : ℕ} (u v : Fin k → ℕ) : Polynomial ℤ :=
   (Matrix.of fun a b : Fin k => (1 + Polynomial.X : Polynomial ℤ) ^ (u a * v b)).det
 
-/-- Shifted-Taylor generalized Vandermonde valuation of `det ((1 + X) ^ (u a * v b))` in `ℤ[X]`
-(after Frenkel, 2004; exact locator not verified offline). -/
+/-- Shifted-Taylor generalized Vandermonde valuation of `det ((1 + X) ^ (u a * v b))`
+in `ℤ[X]`. -/
 theorem chebotarev_shifted_det_valuation {k : ℕ} (u v : Fin k → ℕ) :
     (∀ m < k.choose 2, (shiftedDFTDetPoly u v).coeff m = 0) ∧
       (∏ t : Fin k, (t.val.factorial : ℤ)) * (shiftedDFTDetPoly u v).coeff (k.choose 2) =
@@ -576,9 +575,10 @@ private theorem intCast_vandermonde_ne_zero_zmod {p k : ℕ} [Fact p.Prime]
   rw [ZMod.val_natCast_of_lt (f b).isLt, ZMod.val_natCast_of_lt (f a).isLt] at hval
   exact (Finset.mem_Ioi.mp hb).ne' (hf (Fin.ext hval))
 
-/-- **Chebotarev's theorem** (Chebotarev, 1926; Frenkel, 2004; Tao, 2005; exact locators not
-verified offline): over every characteristic-zero field `K`, `rootDFTMatrix K p ζ` is totally
-regular for every prime `p` and primitive `p`-th root of unity `ζ`. -/
+/-- **Chebotarev's theorem** (Chebotarev, 1926 (locator not verified); Frenkel, 2004,
+arXiv:math/0312398v3, Theorem p. 1; Tao, 2005, arXiv:math/0308286v6, Lemma 1.3 pp. 3-4): over every
+characteristic-zero field `K`, `rootDFTMatrix K p ζ` is totally regular for every prime `p` and
+primitive `p`-th root of unity `ζ`. -/
 theorem isTotallyRegular_rootDFTMatrix_of_prime
     {p : ℕ} (hp : p.Prime) {ζ : K} (hζ : IsPrimitiveRoot ζ p) :
     (rootDFTMatrix K p ζ).IsTotallyRegular := by
