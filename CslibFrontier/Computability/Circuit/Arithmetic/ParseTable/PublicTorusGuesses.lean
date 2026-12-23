@@ -66,6 +66,15 @@ variable {k ι : Type*} [Field k] [Finite k] [Fintype ι] [DecidableEq ι] {p a 
       publicTorusAxisOfBits row coordWidth monomialWidth
         (List.ofFn fun r : Fin b => List.ofFn (words (e.symm l) r)) }
 
+/-- Length bound for a public torus entry with `c` axes, `a` basis vectors of index width `A`,
+prime width `P`, field word width `W`, `b` digits per torus point, coordinate queries of
+length at most `Q`, index and exponent widths `I` and `M`, and a circuit code of length
+`code`. -/
+@[expose] def publicTorusEntryBound (c a A P W b Q I M code : ℕ) : ℕ :=
+  let C := b * (2 * P + 1)
+  let Ax := c * (2 * (Q + 4 * I + 2 * M + C + 1) + 1)
+  11 + 3 * P + 2 * W + 2 * Ax + 2 * C + 4 * (a * (2 * C + 1)) + 4 * A + 2 * code
+
 /-- The public frame charges fixed-width index and exponent words, the auxiliary coordinate
 vectors, both rectangular basis tables, and the serialized arithmetic circuit. -/
 theorem length_publicTorusEntryOfGuesses_le {c : ℕ} (e : Option ι ≃ Fin c)
@@ -76,14 +85,15 @@ theorem length_publicTorusEntryOfGuesses_le {c : ℕ} (e : Option ι ≃ Fin c)
     (code : List (ArithOp ℕ × List ℕ) × List ℕ) (guess : BitString (Nat.clog 2 p))
     (hQ : ∀ l, (encEntryCoordinateQuery (entryCoordinateOfIndices (p ^ u) S
       (Nat.card (EvaluationField k p ((p ^ u - 1) * S))ˣ) H i j μ l)).length ≤ Q) :
-    let P := Nat.clog 2 p
-    let C := b * (2 * P + 1)
-    let A := c * (2 * (Q + 4 * I + 2 * M + C + 1) + 1)
     (encPublicTorusEntry
       (publicTorusEntryOfGuesses e B u S H W I M V i j μ words code guess)).length ≤
-      11 + 3 * P + 2 * W + 2 * A + 2 * C + 4 * (a * (2 * C + 1)) + 4 * Nat.clog 2 a +
-        2 * (Circuit.encCode (ArithOp.encoding encNat) code).length := by
-  intro P C A
+      publicTorusEntryBound c a (Nat.clog 2 a) (Nat.clog 2 p) W b Q I M
+        (Circuit.encCode (ArithOp.encoding encNat) code).length := by
+  let P := Nat.clog 2 p
+  let C := b * (2 * P + 1)
+  let A := c * (2 * (Q + 4 * I + 2 * M + C + 1) + 1)
+  change _ ≤ 11 + 3 * P + 2 * W + 2 * A + 2 * C + 4 * (a * (2 * C + 1)) + 4 * Nat.clog 2 a +
+    2 * (Circuit.encCode (ArithOp.encoding encNat) code).length
   let input := publicTorusEntryOfGuesses e B u S H W I M V i j μ words code guess
   have hp : (encNat input.modulus).length ≤ P + 1 :=
     length_encNat_le_of_le_two_pow (Nat.le_pow_clog Nat.one_lt_two p)

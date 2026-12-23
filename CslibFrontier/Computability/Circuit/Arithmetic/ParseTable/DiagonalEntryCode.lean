@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawGraphEntry
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EffectiveColumn
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.ColumnResources
+import CslibFrontier.Foundations.FieldTheory.Finite.BasisCard
 
 /-!
 # An entry circuit for a diagonal seed
@@ -26,19 +27,25 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 open Cslib.ForMathlib.FiniteField.Laurent
 open CartierRow
 
+/-- Encoded size of the projected torus circuit as a function of its numeric parameters: the
+input order `n`, the circuit size `s`, the parameter count `h`, the basis size `b`, the field
+word width `W`, the size `pow` of the power circuit and the prime width `P`. The function
+`width` gives the word width of the constant table. -/
+@[expose] def torusCodeLayout (n s h b W pow P : ℕ) (width : ℕ → ℕ) : ℕ :=
+  let m := n * 2
+  let A := 2 + m + n * ((s + 1) * (2 * m + 3 * n * (s + 1) ^ 2)) + (3 * h + 12)
+  let T := 6 + h * (A + 1) + pow + (h + 1) * (4 * W + 4)
+  let G := T * (b * (1 + 4 * b ^ 2))
+  let X := width (((h + 1) * (W + 1) + 1) * b + G + 1)
+  2 * (G * (2 * (2 * (P + 2) + 1 + 2 * (2 * X + 1)) + 1)) + 1 + b * (2 * X + 1)
+
 /-- Encoded size bound for the projected torus circuit, including its outputs. -/
 @[expose] noncomputable def graphTorusCodeBound (k : Type*) [Field k]
     (p : ℕ) [Fact p.Prime] [CharP k p]
     (u S n s h b : ℕ) : ℕ :=
   let E := EvaluationField k p ((p ^ u - 1) * S)
-  let W := Nat.clog 2 (Nat.card E)
-  let m := n * 2
-  let A := 2 + m + n * ((s + 1) * (2 * m + 3 * n * (s + 1) ^ 2)) + (3 * h + 12)
-  let T := 6 + h * (A + 1) + (binaryPowerCircuit (1 : E) (p ^ u - 1)).size + (h + 1) * (4 * W + 4)
-  let G := T * (b * (1 + 4 * b ^ 2))
-  let X := Nat.clog 2 (((h + 1) * (W + 1) + 1) * b + G + 1)
-  let P := Nat.clog 2 p + 2
-  2 * (G * (2 * (2 * P + 1 + 2 * (2 * X + 1)) + 1)) + 1 + b * (2 * X + 1)
+  torusCodeLayout n s h b (Nat.clog 2 (Nat.card E)) (binaryPowerCircuit (1 : E) (p ^ u - 1)).size
+    (Nat.clog 2 p) (Nat.clog 2)
 
 namespace NativeBoundary
 
@@ -73,11 +80,7 @@ theorem exists_diagonal_entry_code {F : Type} [Field F] [Finite F]
   let : Module.Finite (ZMod p) E := Module.Finite.of_finite
   let b := Module.finrank (ZMod p) E
   let V' := Module.finBasis (ZMod p) E
-  have he : Nat.card E = p ^ b := by
-    rw [Module.natCard_eq_pow_finrank (K := ZMod p),
-      Nat.card_eq_fintype_card (α := ZMod p), ZMod.card]
-  have hb : b ≤ K + V + Nat.clog 2 (S + 1) := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp <|
-    (Nat.pow_le_pow_left (Fact.out : p.Prime).two_le b).trans (he ▸ hC)
+  have hW_le : W ≤ K + V + Nat.clog 2 (S + 1) := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hC
   have hW : Nat.card Eˣ < 2 ^ W := by
     rw [Nat.card_units]
     exact (Nat.sub_lt (Finite.card_pos (α := E)) (by decide)).trans_le
@@ -87,9 +90,9 @@ theorem exists_diagonal_entry_code {F : Type} [Field F] [Finite F]
     exists_raw_graph_torus_entry_code axes B u S H W e.rows e.chart e.displacement V' hW
   have hcard := (Fintype.card_congr param).trans (Fintype.card_fin h)
   simp only [hcard] at hM
-  refine ⟨axes, b, V', code, hV, hb, (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hC,
-    hcode.trans ?_, hc⟩
-  dsimp [graphTorusCodeBound]
+  refine ⟨axes, b, V', code, hV,
+    (Cslib.ForMathlib.Module.Basis.le_clog_two_natCard V').trans hW_le, hW_le, hcode.trans ?_, hc⟩
+  dsimp [graphTorusCodeBound, torusCodeLayout]
   gcongr
 
 end NativeBoundary

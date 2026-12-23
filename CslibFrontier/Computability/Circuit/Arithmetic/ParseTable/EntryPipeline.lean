@@ -44,6 +44,11 @@ abbrev entryEvalBase (start n decodeSpan rawBudget : ℕ) : ℕ :=
 abbrev entryReservation (n decodeSpan rawBudget evalSpan : ℕ) : ℕ :=
   n + 1 + decodeSpan + rawBudget + 1 + evalSpan
 
+/-- Clock of the packed Cartier entry: `17 * len + 14` steps load a bit frame of `len` words,
+and `14 * n + 17` steps load `n` native guesses before a test with clock `T` runs. -/
+abbrev cartierEntryClock (T : ℕ → ℕ) (len n : ℕ) : ℕ :=
+  17 * len + 14 + (14 * n + 17 + T n)
+
 /-- The three register banks have a common memory contract. Installation and
 decoding each establish the next bank's precondition and preserve the caller's
 memory outside the reservation, including any configuration table. -/

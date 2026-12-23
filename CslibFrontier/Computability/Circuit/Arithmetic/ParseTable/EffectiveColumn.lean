@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAdv
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PlaceColumn
 public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceColumn
+import CslibFrontier.Foundations.FieldTheory.Finite.BasisCard
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
@@ -128,16 +129,11 @@ theorem graphAdviceField_width {p P : ℕ} [Fact p.Prime] (m s n : ℕ) (hp : p 
     let K := P + graphAdviceGridBits m s n
     Nat.clog 2 (Nat.card F) ≤ K ∧ Module.finrank (ZMod p) F ≤ K := by
   intro F K
-  have hc : Nat.card F ≤ 2 ^ K := by
-    unfold K
-    rw [pow_add]
+  have hc : Nat.clog 2 (Nat.card F) ≤ K := by
+    rw [Nat.clog_le_iff_le_pow Nat.one_lt_two, pow_add]
     exact (graphAdviceField_card p m s n).2.trans (Nat.mul_le_mul hp
       ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (clog_graphDisplacementFieldBudget_le m s n)))
-  refine ⟨(Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hc, ?_⟩
-  apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
-  rw [Module.natCard_eq_pow_finrank (K := ZMod p), Nat.card_eq_fintype_card (α := ZMod p),
-    ZMod.card] at hc
-  exact (Nat.pow_le_pow_left (Fact.out : p.Prime).two_le _).trans hc
+  exact ⟨hc, (ForMathlib.Module.Basis.le_clog_two_natCard (Module.finBasis (ZMod p) F)).trans hc⟩
 
 /-- Some graph evaluator advice over `graphAdviceField p (n * 2) s n` has cleared equations with
 a signed binary column of degree bound `2 * n`, for the basis `Module.finBasis` of the field over

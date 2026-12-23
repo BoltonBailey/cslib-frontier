@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphJac
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+import CslibFrontier.Foundations.FieldTheory.Finite.BasisCard
 
 /-!
 # Binary resources for the graph cut evaluator
@@ -128,11 +129,6 @@ theorem length_encGraphEvaluatorAdvice_le (e : E ↪ List Bool) (a : GraphEvalua
 
 variable {p b : ℕ} [Fact p.Prime] [Field E] [Algebra (ZMod p) E]
 
-private theorem natCard_eq_basisDim_pow (B : Module.Basis (Fin b) (ZMod p) E) :
-    Nat.card E = p ^ b := by
-  rw [Nat.card_congr B.equivFun.toEquiv, Nat.card_fun, Nat.card_fin,
-    Nat.card_eq_fintype_card (α := ZMod p), ZMod.card]
-
 /-- The framed basis representation uses at most five times the ceiling of the
 binary logarithm of the field cardinality. -/
 theorem length_encBasisField_le_card_width (B : Module.Basis (Fin b) (ZMod p) E) (a : E) :
@@ -144,7 +140,7 @@ theorem length_encBasisField_le_card_width (B : Module.Basis (Fin b) (ZMod p) E)
   have hw : Nat.clog 2 p ≤ r + 1 := (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
     (Nat.lt_pow_succ_log_self Nat.one_lt_two p).le
   have hpow : 2 ^ (r * b) ≤ Nat.card E := by
-    rw [natCard_eq_basisDim_pow B, pow_mul]
+    rw [Cslib.ForMathlib.Module.Basis.natCard_eq_pow B, pow_mul]
     exact Nat.pow_le_pow_left (Nat.pow_log_le_self 2 hp₀) b
   have hrb : r * b ≤ Nat.clog 2 (Nat.card E) := by
     simpa only [Nat.clog_pow _ _ Nat.one_lt_two] using Nat.clog_mono_right 2 hpow

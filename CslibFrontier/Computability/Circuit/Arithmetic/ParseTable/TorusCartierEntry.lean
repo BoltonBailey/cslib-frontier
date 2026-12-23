@@ -121,7 +121,7 @@ theorem exists_fixed_cartier_entry :
         ∃ law : PMF Bool,
           ExecRandLaw w code x
             (fun y => ∀ z, z < dst ∨ base + res ≤ z → y.mem z = x.mem z)
-            (17 * len + 14 + (14 * n + 17 + T n)) R
+            (cartierEntryClock T len n) R
             (fun y => decide (y.regs out = 1)) law ∧
           AtDepth R (codeComp w code x) ∧
           law true = (Nat.card (BinaryPolynomialEntryChoices B u S H V g
