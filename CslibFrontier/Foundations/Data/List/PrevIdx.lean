@@ -25,6 +25,8 @@ searches for multiple keys.
 * `listPrevIdx?_flatMap_range` searches selected blocks and translates their indices.
 * `listPrevIdx?_append_beq` and `listPrevIdx?_map_beq` search for a key in a concatenation and
   through a renaming.
+* `listPrevIdx?_beq_eq_foldr_max` searches for a key whose positions are listed, and
+  `listPrevIdx?_flatMap_range_map_beq` for a key read by a single block of renamed lists.
 -/
 
 @[expose] public section
@@ -260,6 +262,41 @@ theorem listPrevIdx?_map_beq {β : Type*} [BEq β] [LawfulBEq β] {f : α → β
     listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
   rw [listPrevIdx?_map]
   exact listPrevIdx?_congr fun x hx => by rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
+
+/-- If `os` lists the positions of the key `w` in `l`, the last occurrence of `w` before the
+cutoff is the largest listed position below it. -/
+theorem listPrevIdx?_beq_eq_foldr_max {l : List α} {w : α} {os : List ℕ} (k : ℕ)
+    (hos : ∀ o, o ∈ os ↔ o < l.length ∧ l[o]? = some w) :
+    listPrevIdx? l (· == w) k = ((os.filter (· < k)).map some).foldr max none := by
+  refine ForMathlib.Option.eq_of_exists_mem_ge_iff fun a => ?_
+  rw [exists_mem_listPrevIdx?_iff, exists_mem_foldr_max_map_iff]
+  simp only [List.mem_filter, hos, decide_eq_true_eq, Option.mem_def, Option.some.injEq,
+    exists_eq_left', beq_iff_eq, exists_eq_right]
+  exact exists_congr fun j =>
+    ⟨fun ⟨h₁, h₂, h₃⟩ => ⟨⟨⟨(List.getElem?_eq_some_iff.mp h₃).1, h₃⟩, h₂⟩, h₁⟩,
+      fun ⟨⟨⟨_, h₃⟩, h₂⟩, h₁⟩ => ⟨h₁, h₂, h₃⟩⟩
+
+/-- If, among the blocks `t < m` of `L t` renamed by `f t`, only block `q` reads the key `w`, and
+it reads `w` only as `u`, the search for `w` is the search of `L q` for `u`, translated past the
+earlier blocks. -/
+theorem listPrevIdx?_flatMap_range_map_beq {β : Type*} [BEq β] [LawfulBEq β] {L : ℕ → List β}
+    {f : ℕ → β → α} {m q : ℕ} {w : α} {u : β} (k : ℕ)
+    (h : ∀ t < m, ∀ x ∈ L t, f t x = w ↔ t = q ∧ x = u) :
+    listPrevIdx? ((List.range m).flatMap fun t => (L t).map (f t)) (· == w) k =
+      if q < m then
+        let off := ((List.range q).flatMap fun t => (L t).map (f t)).length
+        (listPrevIdx? (L q) (· == u) (k - off)).map (off + ·)
+      else none := by
+  have other (t : ℕ) (ht : t < m) (hne : t ≠ q) : ∀ x ∈ (L t).map (f t), (x == w) = false := by
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    exact beq_eq_false_iff_ne.mpr fun e => hne ((h t ht y hy).mp e).1
+  split
+  · rw [listPrevIdx?_flatMap_range_single ‹q < m› _ k other,
+      listPrevIdx?_map_beq fun x hx => by simpa using h q ‹q < m› x hx]
+  · refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+    obtain ⟨t, ht, hx⟩ := List.mem_flatMap.mp hx
+    exact other t (List.mem_range.mp ht) (by grind) x hx
 
 end BEq
 

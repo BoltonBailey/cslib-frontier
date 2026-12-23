@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Data.List.PrevIdxSearch
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 
 /-!
-# Previous argument slot search in a balanced range
+# Previous argument slot search at balanced and other combining codes
 
 A `balanced` node of a `Dag` combines the members `[0, m)` of a code family by a binary operator
 `op`, halving the range: a range of at least two members is the composition of `op` with the
@@ -29,10 +29,20 @@ The search of `op` itself is a callback, and the outputs of a half are found by 
 Every call costs one unit of a step budget, which the callback may also spend. When the budget or
 the halving fuel runs out, the search answers `unknown`.
 
+The search of a whole `Dag` takes one step at every other combining node too. At two codes side by
+side and at copies of a code, the wire determines the code, or the copy, that can read it. At a
+composition, a wire of the earlier code is read in the later code through the outputs that carry
+it, which are either listed or searched for by a predicate. These steps also take the searches of
+the parts as callbacks. At an appended code family the search never recurses: a gate wire is read
+only by the member that contains it, and an input wire only by the listed members.
+
 ## Main definitions
 
 * `dagBalArgPrev`: the budgeted search for the largest argument slot before a cutoff that reads
   a wire, in the balanced code of a range of members.
+* `dagParallelPrev`, `dagReplicatePrev`, `dagCompPrev`: one step of the search at two codes side
+  by side, at copies of a code, and at a composition.
+* `dagPiPrev`: the argument slot of an appended code family that reads a wire.
 
 ## Main results
 
@@ -44,6 +54,9 @@ the halving fuel runs out, the search answers `unknown`.
   gates and `2 * o` inputs, every member has `o` outputs and reads only the `n` inputs and its
   gates, `ts` lists every member that reads or outputs an input wire, and the halving fuel
   suffices.
+* `dagParallelPrev_sound`, `dagReplicatePrev_sound`, `dagCompPrev_sound`: each step is sound when
+  the searches it calls are.
+* `listPrevIdx?_argWires_appendCodes`: `dagPiPrev` is exact.
 -/
 
 @[expose] public section
@@ -346,6 +359,339 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
       exact listPrevIdx?_beq_eq_none hnot
 
 end Balanced
+
+/-! ### Search steps at replicated, parallel and composed codes -/
+
+/-- One step of the search for the largest argument slot `< k` that reads wire `w`, at `m` copies
+of a code with `Ac` argument slots and `sc` gates, each copy reading its own block of `n` inputs.
+At most one copy can read `w`; `search rem u j` searches the copied code for wire `u` before `j`,
+with step budget `rem`. -/
+def dagReplicatePrev (n m Ac sc : ℕ) (search : ℕ → ℕ → ℕ → PrevResult × ℕ) (rem w k : ℕ) :
+    PrevResult × ℕ :=
+  if Ac = 0 ∨ m = 0 then (.miss, rem)
+  else if w < m * n then
+    if n = 0 then (.miss, rem)
+    else
+      let q := w / n
+      let u := w % n
+      if k ≤ q * Ac then (.miss, rem)
+      else
+        let res := search rem u (min Ac (k - q * Ac))
+        (res.1.shift (q * Ac), res.2)
+  else
+    if sc = 0 then (.miss, rem)
+    else
+      let q := (w - m * n) / sc
+      let u := n + (w - m * n) % sc
+      if m ≤ q ∨ k ≤ q * Ac then (.miss, rem)
+      else
+        let res := search rem u (min Ac (k - q * Ac))
+        (res.1.shift (q * Ac), res.2)
+
+/-- `dagReplicatePrev` is sound for the replicated code when the search of the copied code is
+sound and every argument wire of the copied code is one of its `n` inputs or its gates. -/
+theorem dagReplicatePrev_sound {n m : ℕ} {c : List (Op × List ℕ) × List ℕ}
+    (hc : ∀ x ∈ argWires c, x < n + c.1.length)
+    {search : ℕ → ℕ → ℕ → PrevResult × ℕ}
+    (hs : ∀ r u j, (search r u j).1.Sound (listPrevIdx? (argWires c) (· == u) j))
+    (rem w k : ℕ) :
+    (dagReplicatePrev n m (argWires c).length c.1.length search rem w k).1.Sound
+      (listPrevIdx? (argWires (Circuit.replicateCode n m c)) (· == w) k) := by
+  rw [argWires_replicateCode]
+  unfold dagReplicatePrev
+  set l := argWires c
+  set sc := c.1.length
+  -- Copy `q` reads `w` as `u`, and no other copy reads `w`.
+  have copy (q u : ℕ) (h : ∀ t < m, ∀ x ∈ l, replicateWire n sc m t x = w ↔ t = q ∧ x = u) :
+      (if m ≤ q ∨ k ≤ q * l.length then (PrevResult.miss, rem) else
+        let res := search rem u (min l.length (k - q * l.length))
+        (res.1.shift (q * l.length), res.2)).1.Sound
+      (listPrevIdx? ((List.range m).flatMap fun t => l.map (replicateWire n sc m t)) (· == w)
+        k) := by
+    rw [listPrevIdx?_flatMap_range_map_beq (L := fun _ => l) k h]
+    by_cases hq : q < m
+    · simp only [hq, not_le.mpr hq, false_or, ↓reduceIte, List.length_flatMap, List.length_map,
+        List.map_const', List.length_range, List.sum_replicate, smul_eq_mul]
+      split
+      · simp [Nat.sub_eq_zero_of_le ‹_›, PrevResult.Sound]
+      · rw [← listPrevIdx?_min_length]
+        exact PrevResult.sound_shift _ (hs rem _ _)
+    · simp only [hq, le_of_not_gt hq, true_or, ↓reduceIte]
+      rfl
+  by_cases hdeg : l.length = 0 ∨ m = 0
+  · rw [ite_eq_left hdeg]
+    refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+    obtain ⟨t, ht, hx⟩ := List.mem_flatMap.mp hx
+    rcases hdeg with h | rfl
+    · simp [List.length_eq_zero_iff.mp h] at hx
+    · simp at ht
+  rw [ite_eq_right hdeg]
+  by_cases hw : w < m * n
+  · have hn : n ≠ 0 := by
+      rintro rfl
+      simp at hw
+    have hq := (Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero hn)).mpr hw
+    rw [ite_eq_left hw, ite_eq_right hn]
+    have := copy (w / n) (w % n) fun t ht x hx => by
+      rw [replicateWire_eq_iff (sc := sc) ht (hc x hx)]
+      simp [hw, not_le.mpr hw, Nat.pos_of_ne_zero hn]
+    simpa only [not_le.mpr hq, false_or] using this
+  rw [ite_eq_right hw]
+  by_cases hs : sc = 0
+  · rw [ite_eq_left hs]
+    refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+    obtain ⟨t, ht, hx⟩ := List.mem_flatMap.mp hx
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
+    rw [beq_eq_false_iff_ne, ne_eq,
+      replicateWire_eq_iff (sc := sc) (List.mem_range.mp ht) (hc u hu)]
+    simp [hw, hs]
+  rw [ite_eq_right hs]
+  exact copy _ _ fun t ht x hx => by
+    rw [replicateWire_eq_iff (sc := sc) ht (hc x hx)]
+    simp [hw, le_of_not_gt hw, Nat.pos_of_ne_zero hs]
+
+/-- One step of the search for the largest argument slot `< k` that reads wire `w`, at two codes
+side by side: the first reads the `n` inputs and has `Aa` argument slots and `sa` gates, the
+second reads the next `p` inputs. The wire determines the code that can read it; `searchA` and
+`searchB` search the two codes. -/
+def dagParallelPrev (n p Aa sa : ℕ) (searchA searchB : ℕ → ℕ → ℕ → PrevResult × ℕ)
+    (rem w k : ℕ) : PrevResult × ℕ :=
+  if w < n then searchA rem w (min k Aa)
+  else if w < n + p then
+    if k ≤ Aa then (.miss, rem)
+    else
+      let res := searchB rem (w - n) (k - Aa)
+      (res.1.shift Aa, res.2)
+  else if w < n + p + sa then
+    searchA rem (w - p) (min k Aa)
+  else
+    if k ≤ Aa then (.miss, rem)
+    else
+      let res := searchB rem (w - n - sa) (k - Aa)
+      (res.1.shift Aa, res.2)
+
+/-- `dagParallelPrev` is sound for the parallel code when the searches of both codes are sound
+and every argument wire of the first code is one of its `n` inputs or its gates. -/
+theorem dagParallelPrev_sound {n p : ℕ} {a b : List (Op × List ℕ) × List ℕ}
+    (ha : ∀ x ∈ argWires a, x < n + a.1.length) {searchA searchB : ℕ → ℕ → ℕ → PrevResult × ℕ}
+    (hsa : ∀ r u j, (searchA r u j).1.Sound (listPrevIdx? (argWires a) (· == u) j))
+    (hsb : ∀ r u j, (searchB r u j).1.Sound (listPrevIdx? (argWires b) (· == u) j))
+    (rem w k : ℕ) :
+    (dagParallelPrev n p (argWires a).length a.1.length searchA searchB rem w k).1.Sound
+      (listPrevIdx? (argWires (parallelCode n p a b)) (· == w) k) := by
+  rw [argWires_parallelCode]
+  unfold dagParallelPrev
+  let right := shiftCodeWire (n + p) a.1.length ∘ shiftCodeWire 0 n
+  have leftSearch (u : ℕ) (hw : (w < n ∧ u = w) ∨
+      (n + p ≤ w ∧ w < n + p + a.1.length ∧ u = w - p)) :
+      (searchA rem u (min k (argWires a).length)).1.Sound
+      (listPrevIdx? ((argWires a).map (shiftCodeWire n p) ++
+        (argWires b).map right) (· == w) k) := by
+    rw [listPrevIdx?_append_beq, List.length_map, listPrevIdx?_map_beq (u := u)]
+    · exact hsa rem u _
+    · exact fun _ _ => by rw [shiftCodeWire_eq_iff]; omega
+    · intro hm
+      obtain ⟨x, _, he⟩ := List.mem_map.mp hm
+      simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff] at he
+      omega
+  have rightSearch (v : ℕ) (hw : (n ≤ w ∧ w < n + p ∧ v = w - n) ∨
+      (n + p + a.1.length ≤ w ∧ v = w - n - a.1.length)) :=
+    PrevResult.sound_append_right (w := w) (f := right) (k := k) (b := rem)
+      (List.length_map (as := argWires a) (shiftCodeWire n p))
+      (fun hm => by
+        obtain ⟨x, hmem, he⟩ := List.mem_map.mp hm
+        have := ha x hmem
+        rw [shiftCodeWire_eq_iff] at he
+        omega)
+      (fun _ _ => by
+        simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff]
+        omega)
+      (hsb rem v _)
+  by_cases hw : w < n
+  · rw [ite_eq_left hw]
+    exact leftSearch w (.inl ⟨hw, rfl⟩)
+  rw [ite_eq_right hw]
+  by_cases hp : w < n + p
+  · rw [ite_eq_left hp]
+    exact rightSearch (w - n) (.inl ⟨le_of_not_gt hw, hp, rfl⟩)
+  rw [ite_eq_right hp]
+  split
+  · exact leftSearch (w - p) (.inr ⟨le_of_not_gt hp, by assumption, rfl⟩)
+  · exact rightSearch (w - n - a.1.length) (.inr ⟨le_of_not_gt ‹_›, rfl⟩)
+
+/-- One step of the search for the largest argument slot `< k` that reads wire `w`, at the
+composition of a later code `d` after an earlier code `c` that reads `n` inputs and has `Ac`
+argument slots, `sc` gates and `oc` outputs. A gate wire of `d` is read only in `d`. A wire of `c`
+is read in `d` through the outputs of `c` that carry it, which `outPre` lists when it is
+`some`; otherwise `pred j` searches the slots `< j` of `d` for them. On a miss the search falls
+back to `c`.
+`searchC` and `searchD` search the two codes. -/
+def dagCompPrev (n Ac sc oc : ℕ) (searchC searchD : ℕ → ℕ → ℕ → PrevResult × ℕ)
+    (outPre : Option (List ℕ)) (pred : ℕ → PrevResult) (rem w k : ℕ) : PrevResult × ℕ :=
+  if n + sc ≤ w then
+    if k ≤ Ac then (.miss, rem)
+    else
+      let res := searchD rem (oc + (w - (n + sc))) (k - Ac)
+      (res.1.shift Ac, res.2)
+  else if k ≤ Ac then
+    searchC rem w k
+  else
+    match outPre with
+    | some [] => searchC rem w Ac
+    | some os =>
+      match PrevResult.maxList (fun r o => searchD r o (k - Ac)) rem os with
+      | (.hit j, rem1) => (.hit (Ac + j), rem1)
+      | (.unknown, rem1) => (.unknown, rem1)
+      | (.miss, rem1) => searchC rem1 w Ac
+    | none =>
+      match pred (k - Ac) with
+      | .hit j => (.hit (Ac + j), rem)
+      | .unknown => (.unknown, rem)
+      | .miss => searchC rem w Ac
+
+/-- `dagCompPrev` is sound for the composed code when the searches of both codes are sound, `c`
+reads only its `n` inputs and its gates, `outPre` lists exactly the outputs of `c` that carry
+`w` when it is `some`, and `pred` is sound at the cutoff for the renamed argument wires of `d`
+when the search calls it: `outPre` is `none`, the cutoff reaches `d` and `w` is a wire of `c`. -/
+theorem dagCompPrev_sound {n : ℕ} {c d : List (Op × List ℕ) × List ℕ} (hc : CodeBounded n c)
+    {searchC searchD : ℕ → ℕ → ℕ → PrevResult × ℕ} {outPre : Option (List ℕ)}
+    {pred : ℕ → PrevResult}
+    {rem w k : ℕ}
+    (hsc : ∀ r u j, (searchC r u j).1.Sound (listPrevIdx? (argWires c) (· == u) j))
+    (hsd : ∀ r u j, (searchD r u j).1.Sound (listPrevIdx? (argWires d) (· == u) j))
+    (hpre : ∀ os, outPre = some os → ∀ o, o ∈ os ↔ o < c.2.length ∧ c.2[o]? = some w)
+    (hpred : outPre = none → (argWires c).length < k → w < n + c.1.length →
+      (pred (k - (argWires c).length)).Sound
+        (listPrevIdx? ((argWires d).map (compCodeWire n c)) (· == w) (k - (argWires c).length))) :
+    (dagCompPrev n (argWires c).length c.1.length c.2.length searchC searchD outPre pred rem w
+      k).1.Sound (listPrevIdx? (argWires (Circuit.compCode n d c)) (· == w) k) := by
+  rw [argWires_compCode]
+  unfold dagCompPrev
+  by_cases hge : n + c.1.length ≤ w
+  · rw [ite_eq_left hge]
+    exact PrevResult.sound_append_right rfl (fun hw => (Nat.not_lt.mpr hge) (hc.1 w hw))
+      (fun _ _ => compCodeWire_eq_iff_of_le hc.2 hge) (hsd rem _ _)
+  rw [ite_eq_right hge]
+  by_cases hkc : k ≤ (argWires c).length
+  · rw [ite_eq_left hkc, listPrevIdx?_append, ite_eq_left hkc]
+    exact hsc rem w k
+  rw [ite_eq_right hkc]
+  have hfall (b : ℕ) :
+      (searchC b w (argWires c).length).1.Sound (listPrevIdx? (argWires c) (· == w) k) := by
+    rw [listPrevIdx?_of_length_le (by omega)]
+    exact hsc b w _
+  cases outPre with
+  | some os =>
+    have h := sound_op_fallback (off := (argWires c).length) (rem := rem) rfl
+      (lt_of_not_ge hge) (fun b u j => hsd b u j) (hpre os rfl) hfall
+    rw [ite_eq_right hkc] at h
+    cases os with
+    | nil => simpa [PrevResult.maxList] using h
+    | cons o os => exact h
+  | none =>
+    rw [listPrevIdx?_append, ite_eq_right hkc]
+    have h := PrevResult.sound_fallback (off := (argWires c).length)
+      (r := (pred (k - (argWires c).length), rem)) (hpred rfl (lt_of_not_ge hkc) (lt_of_not_ge hge))
+      (fun b => hsc b w (argWires c).length)
+    generalize pred (k - (argWires c).length) = r at h ⊢
+    cases r <;> exact h
+
+/-! ### Search at a family of codes -/
+
+section Pi
+
+variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev F]
+
+open Cslib.Algorithms.Lean
+
+/-- The largest argument slot `< k` that reads wire `w` in the members `t < m` of a code family,
+appended over `n` shared inputs. A gate wire belongs to a single member, found by
+`locateBlock`; an input wire is read only by the members that `DagCodeFamilyPrev.inputMembers`
+lists. -/
+def dagPiPrev (n m : ℕ) (fam : F) (w k : ℕ) : Option ℕ :=
+  if n ≤ w then
+    let g := w - n
+    if g < memberSizeSum fam m then
+      let t := locateBlock (memberSizeSum fam) m g
+      let aOff := memberAritySum fam t
+      let sOff := memberSizeSum fam t
+      if k ≤ aOff then none
+      else
+        let mem := DagCodeFamily.member fam t
+        let lim := min (dagArity mem.1) (k - aOff)
+        (listPrevIdx? (argWires mem) (· == w - sOff) lim).map (aOff + ·)
+    else none
+  else
+    let ts := (DagCodeFamilyPrev.inputMembers fam n m w).filter (· < m)
+    (ts.map fun t =>
+      let aOff := memberAritySum fam t
+      if k ≤ aOff then none
+      else
+        let mem := DagCodeFamily.member fam t
+        (listPrevIdx? (argWires mem) (· == w) (min (dagArity mem.1) (k - aOff))).map
+          (aOff + ·)).foldr max none
+
+/-- `dagPiPrev` is the last argument slot of the appended family that reads the wire before the
+cutoff, when every argument wire of every member is one of the `n` inputs or a gate of the
+member. -/
+theorem listPrevIdx?_argWires_appendCodes {n m : ℕ} {fam : F}
+    (hfam : ∀ t < m, ∀ x ∈ argWires (DagCodeFamily.member fam t),
+      x < n + (DagCodeFamily.member fam t).1.length) (w k : ℕ) :
+    listPrevIdx? (argWires (Circuit.appendCodes n ((List.range m).map (DagCodeFamily.member fam))))
+      (· == w) k = dagPiPrev n m fam w k := by
+  unfold dagPiPrev
+  simp only [argWires_appendCodes, funext (DagCodeFamilySums.memberSizeSum_eq fam),
+    funext (DagCodeFamilySums.memberAritySum_eq fam)]
+  set P := dagPrefix (·.1.length) (DagCodeFamily.member fam)
+  set B : ℕ → List ℕ := fun t => (argWires (DagCodeFamily.member fam t)).map (shiftCodeWire n (P t))
+  have hprefLen (t) : ((List.range t).flatMap B).length =
+      dagPrefix (fun c => dagArity c.1) (DagCodeFamily.member fam) t := by
+    rw [List.length_flatMap]
+    simp only [B, dagPrefix, List.length_map, length_argWires]
+  by_cases hwn : n ≤ w
+  · rw [ite_eq_left hwn]
+    have locate (s : ℕ) (hs : s < m) (x : ℕ) (hx : x ∈ argWires (DagCodeFamily.member fam s))
+        (hit : shiftCodeWire n (P s) x = w) :
+        w - n < P m ∧ locateBlock P m (w - n) = s :=
+      locateBlock_of_shiftCodeWire hs hwn (hfam s hs x hx) hit
+    by_cases hg : w - n < P m
+    · rw [ite_eq_left hg]
+      obtain ⟨ht, hlo, -⟩ := locateBlock_spec hg (Nat.zero_le _)
+      set t := locateBlock P m (w - n)
+      rw [listPrevIdx?_flatMap_range_map_beq (q := t) (u := w - P t) k fun s hs x hx => ⟨
+        fun hit => by
+          obtain ⟨-, rfl⟩ := locate s hs x hx hit
+          exact ⟨rfl, (shiftCodeWire_eq_iff_of_le (by omega)).mp hit⟩,
+        by
+          rintro ⟨rfl, rfl⟩
+          exact (shiftCodeWire_eq_iff_of_le (by omega)).mpr rfl⟩]
+      simp only [ht, ↓reduceIte]
+      rw [hprefLen]
+      split
+      · simp [Nat.sub_eq_zero_of_le ‹_›]
+      · rw [← length_argWires, listPrevIdx?_min_length]
+    · rw [ite_eq_right hg]
+      refine listPrevIdx?_eq_none_of_forall fun x hx => ?_
+      obtain ⟨s, hs, hx⟩ := List.mem_flatMap.mp hx
+      obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
+      exact beq_eq_false_iff_ne.mpr fun hit => hg (locate s (List.mem_range.mp hs) u hu hit).1
+  · rw [ite_eq_right hwn, listPrevIdx?_flatMap_range B m (· == w) k
+      ((DagCodeFamilyPrev.inputMembers fam n m w).filter (· < m)) fun s hs hnot x hx => by
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
+        rw [beq_eq_false_iff_ne, ne_eq, shiftCodeWire_eq_iff_of_lt (lt_of_not_ge hwn)]
+        rintro rfl
+        exact hnot (List.mem_filter.mpr ⟨DagCodeFamilyPrev.mem_inputMembers fam n m u s
+          (lt_of_not_ge hwn) hs (Or.inr hu), decide_eq_true hs⟩)]
+    congr 2
+    · funext t
+      simp only [hprefLen, B, listPrevIdx?_map_beq fun _ _ => shiftCodeWire_eq_iff_of_lt
+        (lt_of_not_ge hwn)]
+      split
+      · simp [Nat.sub_eq_zero_of_le ‹_›]
+      · rw [← listPrevIdx?_min_length, length_argWires]
+    · simp
+
+end Pi
 
 -- Two copies of a NOT gate on the input, joined by an AND of their outputs: the argument wires of
 -- the balanced code are `[0, 0, 1, 2]`. The input is last read before slot `4` at slot `1`. The
