@@ -32,9 +32,11 @@ inequality: if the generic `N × N` permanent is the determinant of a `κ × κ`
 polynomials, then `N ^ 2 ≤ 2 · card κ`.
 
 Mignon and Ressayre state the result over fields of characteristic zero. The proof here only
-uses `(N - 1)! ≠ 0`, that is, characteristic `0` or a characteristic at least `N`. Cai, Chen and
-Li extend the bound to every characteristic other than `2` by a different point; that extension
-is not formalized here.
+uses `(N - 1)! ≠ 0`, that is, characteristic `0` or a characteristic at least `N`. For every `n`
+and every field with `(2 : K) ≠ 0`, a library-original proof of `n² ≤ 2 · dc(perm_n)` is
+formalized in `CslibFrontier/Computability/Circuit/Arithmetic/Determinant/CaiChenLi.lean`
+(`sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero`; see also [CaiChenLi2010] for
+prior quadratic permanent-versus-determinant lower bounds in characteristic `≠ 2`).
 
 ## Main definitions
 
@@ -51,6 +53,8 @@ is not formalized here.
 
 ## References
 
+* [J.-Y. Cai, X. Chen, D. Li, *Quadratic lower bound for permanent vs. determinant in any
+  characteristic*][CaiChenLi2010]
 * [T. Mignon, N. Ressayre, *A quadratic bound for the determinant and permanent
   problem*][MignonRessayre2004]
 * [R. Saptharishi, *A survey of lower bounds in arithmetic circuit

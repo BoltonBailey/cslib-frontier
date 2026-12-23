@@ -2968,6 +2968,14 @@ Jin-Yi Cai.
 *Journal of Computer and System Sciences* 38(1), 68–85, February 1989 (preliminary version in STOC 1986). https://doi.org/10.1016/0022-0000(89)90033-0 . Bibliographic metadata was verified against Crossref on 2026-11-30; Section 2 (pp. 69–72, defining alternating-formula size by counting literal occurrences at the bottom and summing through the formula) and Theorem 2.1 (average-case parity error bound quantifying over input width `n` with an exponential size threshold) follow the published JCSS 1989 version checked during independent review of PR #9314 (the full journal PDF was not downloaded locally in the takeover pass).
 [ParityCorrelation.lean](../CslibFrontier/Computability/Circuit/Boolean/Hastad/ParityCorrelation.lean) formalizes Theorem 2.1 in the alternating-formula literal-occurrence model (`Cslib.Circuits.Boolean.Hastad.cai_parity_altFormula_error_lower_bound`, registered as `cai-parity-correlation`) over `AltFormula n d` (`d ≤ k`) measured by `(AltFormula.toFormula op f).leafSize`, bridged via zero-leaf constant-subtree pruning and `AltFormula.exists_circuit` to the library's Håstad switching-lemma correlation estimate (`abs_parity_agree_sub_half_le`), together with the DAG-circuit derivation `Cslib.Circuits.Boolean.Hastad.cai_parity_circuit_error_lower_bound` for `Circuit Unbounded.signature n 1` and total gate count `C.size`.
 
+<a id="caichenli2010"></a>
+## caichenli2010
+
+Jin-Yi Cai, Xi Chen, and Dong Li.
+"Quadratic lower bound for permanent vs. determinant in any characteristic."
+*Computational Complexity* 19(1), 37–56, 2010 (bibliography key `CaiChenLi2010`). https://doi.org/10.1007/s00037-009-0284-2 . Published journal PDF: https://pages.cs.wisc.edu/~jyc/papers/per-det.pdf#page=7 . In the published journal version, §2.2, Corollary 2.4 (printed p. 43, PDF p. 7) establishes the `(n - 2)(n - 3) / 2` determinantal complexity lower bound for infinitely many positive `n` in each odd prime characteristic.
+Cited as prior work on characteristic-`≠ 2` quadratic permanent-versus-determinant lower bounds by [CaiChenLi.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/CaiChenLi.lean) and [HessianPermanent.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/HessianPermanent.lean) (the library-original strengthening `sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero`, proving `n ^ 2 ≤ 2 * dc(perm_n)` for every `n : ℕ` and every field with `(2 : K) ≠ 0`, is registered as `cai-chen-li-permanent` with `original := true` and `sources := []`).
+
 <a id="caifurerimmerman1992"></a>
 ## caifurerimmerman1992
 

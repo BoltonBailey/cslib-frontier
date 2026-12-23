@@ -28,6 +28,7 @@ affine polynomials has rank at most `2 · m` at every zero of the determinant
 
 ## Main results
 
+* `Cslib.ForMathlib.Matrix.gradient_sum_smul_prod_X`: the gradient of a permutation sum.
 * `Cslib.ForMathlib.Matrix.exists_mul_zero_col`: any singular square matrix over a field admits an
   invertible right multiplier producing a zero column.
 * `Matrix.hessian_sum_smul_prod_X`: the Hessian of a permutation sum.
@@ -50,6 +51,20 @@ public section
 open _root_.MvPolynomial Equiv Finset
 
 namespace Cslib.ForMathlib.Matrix
+
+/-- The gradient of a weighted permutation sum over any commutative semiring. -/
+theorem gradient_sum_smul_prod_X {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommSemiring R]
+    (w : Perm ι → R) (x : ι × ι → R) (a : ι × ι) :
+    gradient x (∑ σ : Perm ι, w σ • ∏ i, X (σ i, i) : MvPolynomial (ι × ι) R) a =
+      ∑ σ : Perm ι, if σ a.2 = a.1 then w σ * ∏ i ∈ univ.erase a.2, x (σ i, i) else 0 := by
+  obtain ⟨r, c⟩ := a
+  simp only [gradient, map_sum, Derivation.map_smul, _root_.Matrix.pderiv_prod_X,
+    mem_univ, true_and]
+  refine Finset.sum_congr rfl fun σ _ => ?_
+  split_ifs
+  · rw [MvPolynomial.smul_eq_C_mul, map_mul, eval_C, map_prod]
+    exact congrArg (w σ * ·) (Finset.prod_congr rfl fun _ _ => eval_X _)
+  · rw [smul_zero, map_zero]
 
 /-- Any singular square matrix over a field can be multiplied on the right by an invertible matrix
 so that some column vanishes. -/

@@ -19,7 +19,8 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Bézout's inequality** beyond the smooth-fibre case. The division-free power map and
   power sum lower bounds are in [BaurStrassenDegreeBound](../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound.lean).
 - **Matrix inversion from the determinant**: inversion through the adjugate circuits of [`Arithmetic/Adjugate`](../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), in a circuit model with division.
-- **Determinantal complexity**: Cai–Chen–Li's extension of the Mignon–Ressayre bound `n² ≤ 2 · dc(perm_n)` to every characteristic other than two, and Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
+- **Determinantal complexity**: Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
+  (The characteristic-`≠ 2` bound `n² ≤ 2 · dc(perm_n)` for all `n` is proved as `sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero` in [CaiChenLi.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/CaiChenLi.lean).)
   Also border determinantal complexity in geometric complexity theory (Landsberg–Manivel–Ressayre).
 - **The matrix multiplication exponent**: the matching lower bound `9/4 ≤ ω` and the finite-size rank bound over every field ([#9127](https://github.com/cslib-community/cslib-frontier/issues/9127)).
   Also the rectangular and dual exponents, and explicit sizes and constants.

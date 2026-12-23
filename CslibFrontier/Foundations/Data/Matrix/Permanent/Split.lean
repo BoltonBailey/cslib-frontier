@@ -43,11 +43,16 @@ the cycle-cover analysis of gadget constructions, such as those of Valiant's the
   columns.
 * `Cslib.ForMathlib.Matrix.permOn_split`: generalized Laplace expansion along a set of rows.
 * `Cslib.ForMathlib.Matrix.permOn_add`: the permanent sum of a sum of two matrices.
+* `Cslib.ForMathlib.Matrix.permOn_smul`: scaling a matrix pulls out a power of the scalar.
+* `Cslib.ForMathlib.Matrix.permOn_diagonal`: the permanent sum of a diagonal matrix.
+* `Cslib.ForMathlib.Matrix.permOn_transpose`: transposing swaps the row and column sets.
 * `Cslib.ForMathlib.Matrix.permOn_laplace`: expansion along one row.
 * `Cslib.ForMathlib.Matrix.permOn_map_map`: reindexing the rows and the columns along embeddings.
 * `Cslib.ForMathlib.Matrix.map_permOn`: a ring homomorphism commutes with `permOn`.
 * `Cslib.ForMathlib.Matrix.sum_perm_filter_eq_mul_permOn`: the permutations with prescribed images
   of a set of rows contribute the prescribed entries times a permanent sum of the other rows.
+* `Cslib.ForMathlib.Matrix.sum_perm_filter_prod_sdiff_eq_permOn`: the same sum omitting the
+  prescribed rows.
 * `Cslib.ForMathlib.Matrix.permOn_eq_permOnList`: `permOn` evaluated by `permOnList`.
 * `Cslib.ForMathlib.Matrix.permOn_eq_card`: for a 0/1 matrix, `permOn` counts the bijections along
   `1`-entries.
@@ -329,6 +334,83 @@ theorem sum_perm_filter_eq_mul_permOn (M : Matrix V V R) (Z : Finset V) (c : V �
   congr 1
   · exact prod_congr rfl fun z hz => by simp [N, hz]
   · exact permOn_congr fun i hi j _ => by simp [N, (mem_sdiff.1 hi).2]
+
+/-- Scaling a matrix multiplies the permanent sum by the corresponding power of the scalar. -/
+theorem permOn_smul (a : R) (M : Matrix V V R) (S T : Finset V) :
+    permOn (a • M) S T = a ^ S.card * permOn M S T := by
+  simp only [permOn, Matrix.smul_apply, smul_eq_mul, prod_mul_distrib, prod_const, ← mul_sum]
+
+/-- Transposing a matrix swaps the row and column sets of its permanent sum. -/
+theorem permOn_transpose (M : Matrix V V R) (S T : Finset V) :
+    permOn Mᵀ S T = permOn M T S := by
+  classical
+  let inv (A B : Finset V) (f : V → V) : V → V :=
+    if h : Set.BijOn f A B then
+      fun t => if ht : t ∈ B then ((h.equiv f).symm ⟨t, ht⟩ : V) else t
+    else f
+  have hbij {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) : Set.BijOn f A B := by
+    obtain ⟨hm, hinj, hsurj, -⟩ := mem_bijOn.1 hf
+    exact ⟨hm, hinj, hsurj⟩
+  have hinv_apply {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {t : V} (ht : t ∈ B) :
+      inv A B f t = ((hbij hf).equiv f).symm ⟨t, ht⟩ := by
+    simp only [inv, hbij hf, ht, ↓reduceDIte]
+  have hinv_left {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {i : V} (hi : i ∈ A) :
+      inv A B f (f i) = i := by
+    have hfi : f i ∈ B := (mem_bijOn.1 hf).1 i hi
+    rw [hinv_apply hf hfi]
+    exact congrArg Subtype.val (((hbij hf).equiv f).symm_apply_apply ⟨i, hi⟩)
+  have hinv_right {A B : Finset V} {f : V → V} (hf : f ∈ bijOn A B) {t : V} (ht : t ∈ B) :
+      f (inv A B f t) = t := by
+    rw [hinv_apply hf ht]
+    exact congrArg Subtype.val (((hbij hf).equiv f).apply_symm_apply ⟨t, ht⟩)
+  have hmem (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
+      inv A B f ∈ bijOn B A := by
+    refine mem_bijOn.2 ⟨fun t ht => ?_, fun t₁ ht₁ t₂ ht₂ he => ?_, fun i hi => ?_, fun t ht => ?_⟩
+    · rw [hinv_apply hf ht]; exact (((hbij hf).equiv f).symm ⟨t, ht⟩).property
+    · rw [← hinv_right hf ht₁, ← hinv_right hf ht₂, he]
+    · exact ⟨f i, (mem_bijOn.1 hf).1 i hi, hinv_left hf hi⟩
+    · simp only [inv, hbij hf, ht, ↓reduceDIte]
+  have hinv (A B : Finset V) (f : V → V) (hf : f ∈ bijOn A B) :
+      inv B A (inv A B f) = f := by
+    funext x
+    by_cases hx : x ∈ A
+    · have hfx : f x ∈ B := (mem_bijOn.1 hf).1 x hx
+      have h1 := hinv_left (hmem A B f hf) hfx
+      rwa [hinv_left hf hx] at h1
+    · have h2 : inv B A (inv A B f) x = x := by
+        simp only [inv, hbij (hmem A B f hf), hx, ↓reduceDIte]
+      exact h2.trans ((mem_bijOn.1 hf).2.2.2 x hx).symm
+  refine sum_nbij' (inv S T) (inv T S) (hmem S T) (hmem T S) (hinv S T) (hinv T S) fun f hf => ?_
+  refine prod_nbij' f (inv S T f) (fun i hi => (mem_bijOn.1 hf).1 i hi)
+    (fun t ht => (mem_bijOn.1 (hmem S T f hf)).1 t ht)
+    (fun i hi => hinv_left hf hi) (fun t ht => hinv_right hf ht) fun i hi => ?_
+  rw [transpose_apply, hinv_left hf hi]
+
+/-- The permanent sum of a diagonal matrix vanishes unless row and column sets coincide. -/
+theorem permOn_diagonal (d : V → R) (S T : Finset V) :
+    permOn (diagonal d) S T = if S = T then ∏ i ∈ S, d i else 0 := by
+  have h := permOn_of_rows_single (diagonal d) id S Function.injective_id.injOn
+    (fun z _ j hj => diagonal_apply_ne d hj.symm) T
+  simp only [image_id, id_eq, diagonal_apply_eq, eq_comm (a := T)] at h
+  exact h
+
+/-- **Prescribing the images of a set of rows (omitting those rows from the product).** -/
+theorem sum_perm_filter_prod_sdiff_eq_permOn (M : Matrix V V R) (Z : Finset V) (c : V → V)
+    (hc : Set.InjOn c Z) :
+    ∑ σ : Equiv.Perm V with ∀ z ∈ Z, σ z = c z, ∏ i ∈ univ \ Z, M i (σ i) =
+      permOn M (univ \ Z) (univ \ Z.image c) := by
+  let N : Matrix V V R := of fun i j => if i ∈ Z then 1 else M i j
+  have h := sum_perm_filter_eq_mul_permOn N Z c hc
+  have h1 : ∏ z ∈ Z, N z (c z) = 1 := prod_eq_one fun z hz => by simp [N, hz]
+  have h2 : permOn N (univ \ Z) (univ \ Z.image c) = permOn M (univ \ Z) (univ \ Z.image c) :=
+    permOn_congr fun i hi j _ => by simp [N, (mem_sdiff.1 hi).2]
+  rw [h1, one_mul, h2] at h
+  rw [← h]
+  refine sum_congr rfl fun σ _ => ?_
+  rw [← prod_sdiff (subset_univ Z)]
+  have hZ : ∏ i ∈ Z, N i (σ i) = 1 := prod_eq_one fun i hi => by simp [N, hi]
+  rw [hZ, mul_one]
+  exact prod_congr rfl fun i hi => by simp [N, (mem_sdiff.1 hi).2]
 
 /-- Laplace expansion along explicit lists of rows and columns: the rows are expanded in list
 order, each matched to a remaining column. -/

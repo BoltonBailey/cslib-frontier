@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.CaiChenLi
 import CslibFrontier.Computability.Circuit.Arithmetic.DeterminantalComplexity
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
@@ -76,6 +77,23 @@ example : (3 : ℕ∞) ^ 2 ≤ 2 * determinantalComplexity (genericMatrix (ZMod 
 /-- Over `ZMod 2` the bound holds at `n = 2`, where `1! ≠ 0`. -/
 example : (2 : ℕ∞) ^ 2 ≤ 2 * determinantalComplexity (genericMatrix (ZMod 2) 2).permanent :=
   sq_le_two_mul_determinantalComplexity_permanent (by decide)
+
+instance : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+
+/-- Over `ZMod 3` at `n = 4`, both `(4 - 1)! = 0` and `(4 : ZMod 3) - 1 = 0` hold (outside the
+Mignon–Ressayre factorial regime and inside Case 2 of `CaiChenLi.lean`), while `(2 : ZMod 3) ≠ 0`
+gives `8 ≤ dc(perm₄)`. -/
+example : (2 : ZMod 3) ≠ 0 ∧ (((4 - 1).factorial : ℕ) : ZMod 3) = 0 ∧
+    ((4 : ZMod 3) - 1) = 0 ∧
+    8 ≤ determinantalComplexity (genericMatrix (ZMod 3) 4).permanent := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  have h := sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero (K := ZMod 3)
+    (by decide) 4
+  refine le_determinantalComplexity_iff.2 fun m hm => ?_
+  have hm' : (4 : ℕ∞) ^ 2 ≤ 2 * (m : ℕ∞) :=
+    h.trans (mul_le_mul_right (determinantalComplexity_le hm) 2)
+  have hm_nat : 4 ^ 2 ≤ 2 * m := by exact_mod_cast hm'
+  exact_mod_cast (show 8 ≤ m by omega)
 
 /-! ### The Mignon–Ressayre point at `n = 3` -/
 
