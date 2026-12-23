@@ -180,28 +180,63 @@ def emit (h : IO.FS.Handle) (m : ℕ) (r : Elab.Result) : IO Unit := do
     | some (g, b) => s!"output {guaranteeStr g} {if b then "FILE" else "IMPLICIT"};\n")
   h.putStr s!"conclusion {conclStr N r.proof.conclusion};\nend pseudo-Boolean proof;\n"
 
+/-- Variable names for printing a kernel-checked conclusion (`--kernel`), matching the names
+`Cslib.Logic.PL.VeriPB.Text.checkDIMACS` or `Cslib.Logic.PL.VeriPB.Text.checkOPB` used to parse the
+proof. Built only when the conclusion carries an assignment. -/
+def kernelNameTable (cnf : Bool) (fmlText pbpText : String) : Conclusion → NameTable
+  | .sat (some _) | .bounds _ _ _ (some _) =>
+    if cnf then
+      match Text.parseDIMACS fmlText with
+      | some φ =>
+        .ofNames ((Text.stdNames ⟨φ.map Clause.toPB, none, none⟩).extend (Text.tokens pbpText))
+      | none => default
+    else .ofNames (Text.proofNames fmlText pbpText)
+  | _ => default
+
+structure Config where
+  cnf : Bool := false
+  noCheck : Bool := false
+  kernel : Bool := false
+  out : Option String := none
+  files : List String := []
+
+def usage : String :=
+  "usage: veripb_elab [--cnf] [--emit OUT] [--no-check] [--kernel] FML PBP"
+
+def parseArgs : List String → Config → Except String Config
+  | [], cfg => .ok { cfg with files := cfg.files.reverse }
+  | "--" :: rest, cfg => .ok { cfg with files := cfg.files.reverse ++ rest }
+  | "--cnf" :: rest, cfg => parseArgs rest { cfg with cnf := true }
+  | "--no-check" :: rest, cfg => parseArgs rest { cfg with noCheck := true }
+  | "--kernel" :: rest, cfg => parseArgs rest { cfg with kernel := true }
+  | ["--emit"], _ => .error "veripb_elab: missing argument for --emit"
+  | "--emit" :: p :: rest, cfg =>
+    if p.startsWith "--" then .error "veripb_elab: missing argument for --emit"
+    else if cfg.out.isSome then .error "veripb_elab: duplicate --emit"
+    else parseArgs rest { cfg with out := some p }
+  | a :: rest, cfg =>
+    if a.startsWith "--" then .error s!"veripb_elab: unknown flag '{a}'"
+    else parseArgs rest { cfg with files := a :: cfg.files }
+
 end VeriPBElab
 
 open VeriPBElab in
 def main (args : List String) : IO UInt32 := do
-  let cnf := args.contains "--cnf"
-  let noCheck := args.contains "--no-check"
-  let rec emitOf : List String → Option String
-    | "--emit" :: p :: _ => some p
-    | _ :: rest => emitOf rest
-    | [] => none
-  let out := emitOf args
-  let files := (args.filter fun a => !a.startsWith "--" && some a != out)
-  let [fml, pbp] := files | IO.eprintln "usage: veripb_elab [--cnf] [--emit OUT] FML PBP"; return 2
+  let { cnf, noCheck, kernel, out, files } ← match parseArgs args {} with
+    | .ok cfg => pure cfg
+    | .error e => IO.eprintln s!"{e}\n{usage}"; return 2
+  let [fml, pbp] := files | IO.eprintln usage; return 2
   let t₀ ← IO.monoMsNow
   let fmlText ← IO.FS.readFile fml
   let pbpText ← IO.FS.readFile pbp
-  if args.contains "--kernel" then
+  if kernel then
     let r := if cnf then Text.checkDIMACS fmlText pbpText else Text.checkOPB fmlText pbpText
     let t₁ ← IO.monoMsNow
     IO.println s!"c kernel text check {t₁ - t₀} ms"
     match r with
-    | some c => IO.println s!"s VERIFIED {conclStr default c}"; return 0
+    | some c =>
+      IO.println s!"s VERIFIED {conclStr (kernelNameTable cnf fmlText pbpText c) c}"
+      return 0
     | none => IO.println "s REJECTED kernel text check"; return 1
   -- The names of an OPB text are scanned once, for parsing and elaboration alike.
   let names : Option Text.Names := if cnf then none else some (Text.opbNames fmlText)
