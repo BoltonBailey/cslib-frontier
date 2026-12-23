@@ -6,16 +6,11 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Crypto.Computational.Encryption.Bitwise
 import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Computational.Paillier.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -23,9 +18,12 @@ import CslibFrontier.Tactic.PPT
 
 Smoke tests and boundary witnesses for `Cslib.Crypto.Encryption.LoRCPA` and
 `Cslib.Crypto.Encryption.LoRCPA.FromSingle`: hybrid endpoint identities, concrete
-`dyadicSize (Q n)` and uniform `Q n` advantage equalities, strict-PPT certificates, boundary
-witness refuting `LoRAdversaryOf.IsPPT` for an adaptive transcript-doubling adversary, positive
-asymptotic `INDCPAOn`/`INDCPAOf`/`LoRINDCPA`/`WordLoRINDCPA` clients on genuinely correct schemes
+`dyadicSize (Q n)` and uniform `Q n` advantage equalities, strict-PPT certificates, positive
+witness showing an adaptive adversary whose second query length and state update depend directly on
+the first oracle ciphertext `c₁` satisfies `LoRAdversaryOf.IsPPT` (and refutes any
+transcript-independent length bound), negative boundary witness refuting `LoRAdversaryOf.IsPPT` for
+an unbounded-depth transcript-doubling adversary, positive asymptotic
+`INDCPAOn`/`INDCPAOf`/`LoRINDCPA`/`WordLoRINDCPA` clients on genuinely correct schemes
 (Regev, bitwise Regev under `DecisionLWE`, Goldwasser–Micali `encrypt` and `encryptWord` under
 `QuadraticResiduosityHard`, and Paillier under `DCR`), and nonvacuity via a plaintext-leaking
 scheme.
@@ -69,10 +67,10 @@ private lemma isPPT_constWordAdv : LoRAdversaryOf.IsPPT encBits constWordAdv whe
   guess := by
     apply ComputableInPolyTime.isPPTOn
     polytime
-  state_growth := ⟨fun n => n, by fun_prop, fun _ _ _ r hr => by
+  state_growth := ⟨0, 0, 0, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr; simp⟩
-  msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
+  msg_length_le := ⟨0, 4, 0, fun _ _ _ r hr => by
     simp only [constWordAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
     subst hr
     simp [encMessagePair_apply, encProd_apply, encBits_apply]⟩
@@ -215,10 +213,10 @@ theorem leak_not_wordLoRINDCPA :
       guess := by
         apply ComputableInPolyTime.isPPTOn
         polytime
-      state_growth := ⟨fun n => n, by fun_prop, fun _ _ _ r hr => by
+      state_growth := ⟨0, 0, 0, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
         subst hr; simp⟩
-      msg_length_le := ⟨4, 0, fun _ _ _ r hr => by
+      msg_length_le := ⟨0, 4, 0, fun _ _ _ r hr => by
         simp only [adv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hr
         subst hr
         simp [encMessagePair_apply, encProd_apply, encBits_apply]⟩ }
@@ -237,10 +235,125 @@ theorem leak_not_wordLoRINDCPA :
     exact h
   exact one_ne_zero (tendsto_const_nhds_iff.mp hzero)
 
+/-- Positive adaptive-length witness: a black-box adaptive adversary whose round-2 challenge pair
+`(c₁, List.replicate c₁.length false)` and saved-state update `c₁ ++ st` depend directly on the
+length of the first oracle ciphertext `c₁` without any hardcoded truncation cap. -/
+private def adaptiveSecondQueryAdv : WordLoRAdversary where
+  start _ _ := pure []
+  query _ st tr := pure <|
+    if tr.length == 1 then
+      let c₁ := tr.headD []
+      { msg₀ := c₁, msg₁ := List.replicate c₁.length false, state := c₁ ++ st }
+    else
+      { msg₀ := [false], msg₁ := [true], state := st }
+  guess _ st tr := pure ((tr.headD []).headD false ^^ st.headD false)
+
+/-- `adaptiveSecondQueryAdv` satisfies `LoRAdversaryOf.IsPPT encBits` at prefix depth `k = 1`,
+violates every transcript-independent polynomial challenge-length bound, and produces a certified
+strict-PPT single-challenge reduction `lorToSingle` for `Q n = n + 2`. -/
+theorem adaptiveSecondQueryAdv_isPPT_and_transcript_dependent :
+    LoRAdversaryOf.IsPPT encBits adaptiveSecondQueryAdv ∧
+    (¬ ∃ cm dm : ℕ, ∀ n state transcript choice,
+      choice ∈ (ProbComp.eval (adaptiveSecondQueryAdv.query n state transcript)).support →
+      (encMessagePair encBits choice.toMessagePair).length ≤ cm * (n + state.length + 2) ^ dm) ∧
+    (lorToSingle (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      constWordEncrypt (fun n => n + 2) adaptiveSecondQueryAdv).IsPPT encBits := by
+  have hadv : LoRAdversaryOf.IsPPT encBits adaptiveSecondQueryAdv := by
+    refine ⟨(ComputableInPolyTime.const ([] : List Bool)).isPPTOn, ?_, ?_, ?_, ?_⟩
+    · apply ComputableInPolyTime.isPPTOn
+      have hcond : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) => x.2.2.length == 1)
+          encLoRStageInput encBool := by polytime
+      have hc1 : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) => x.2.2.headD [])
+          encLoRStageInput encBits :=
+        (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp
+          (by fun_prop)
+      have hzeros : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) =>
+            List.replicate (x.2.2.headD []).length false)
+          encLoRStageInput encBits :=
+        (ComputableInPolyTime.bitsReplicate false).comp
+          ((ComputableInPolyTime.length encBool (encL := encBits)).comp hc1)
+      have hyes : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) =>
+            ({ msg₀ := x.2.2.headD [], msg₁ := List.replicate (x.2.2.headD []).length false,
+               state := x.2.2.headD [] ++ x.2.1 } : ChoiceOut (List Bool)))
+          encLoRStageInput (encChoiceOut encBits) :=
+        encChoiceOut_mk_polyTime encBits (encMessagePair_mk_polyTime hc1 hzeros)
+          (ComputableInPolyTime.bitsAppend hc1 (by fun_prop))
+      have hno : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) =>
+            ({ msg₀ := [false], msg₁ := [true], state := x.2.1 } : ChoiceOut (List Bool)))
+          encLoRStageInput (encChoiceOut encBits) :=
+        encChoiceOut_mk_polyTime encBits
+          (encMessagePair_mk_polyTime (ComputableInPolyTime.const [false])
+            (ComputableInPolyTime.const [true]))
+          (by fun_prop)
+      exact ComputableInPolyTime.ite hcond hyes hno
+    · apply ComputableInPolyTime.isPPTOn
+      have htr : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) => x.2.2.headD [])
+          encLoRStageInput encBits :=
+        (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp
+          (by fun_prop)
+      have hbit1 : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) => (x.2.2.headD []).headD false)
+          encLoRStageInput encBool :=
+        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp htr
+      have hbit2 : ComputableInPolyTime
+          (fun x : ℕ × List Bool × List (List Bool) => x.2.1.headD false)
+          encLoRStageInput encBool :=
+        (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp (by fun_prop)
+      exact (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
+        fun p => p.1 ^^ p.2).comp (hbit1.prod hbit2)
+    · refine ⟨1, 1, 1, fun n st tr choice hchoice => ?_⟩
+      simp only [adaptiveSecondQueryAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
+      subst hchoice
+      split_ifs with hlen
+      · obtain ⟨c₁, rfl⟩ := List.length_eq_one_iff.mp (by simpa using hlen)
+        rw [transcriptPrefix_of_length_le (by simp)]
+        simp only [List.headD_cons, List.length_append, encList_cons, encList_nil, encBits_apply,
+          length_delimit, List.length_nil, Nat.pow_one, Nat.one_mul]
+        omega
+      · simp
+    · refine ⟨1, 4, 1, fun n st tr choice hchoice => ?_⟩
+      simp only [adaptiveSecondQueryAdv, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
+      subst hchoice
+      split_ifs with hlen
+      · obtain ⟨c₁, rfl⟩ := List.length_eq_one_iff.mp (by simpa using hlen)
+        rw [transcriptPrefix_of_length_le (by simp)]
+        simp only [List.headD_cons, encMessagePair_apply, encProd_apply, encBits_apply,
+          encList_cons, encList_nil, List.length_append, length_delimit, List.length_replicate,
+          List.length_nil, Nat.pow_one]
+        omega
+      · simp only [encMessagePair_apply, encProd_apply, encBits_apply, List.length_append,
+          length_delimit, List.length_singleton, Nat.pow_one]
+        omega
+  have hnotIndep : ¬ ∃ cm dm : ℕ, ∀ n state transcript choice,
+      choice ∈ (ProbComp.eval (adaptiveSecondQueryAdv.query n state transcript)).support →
+      (encMessagePair encBits choice.toMessagePair).length ≤ cm * (n + state.length + 2) ^ dm := by
+    rintro ⟨cm, dm, hmsg⟩
+    let c₁ : List Bool := List.replicate (cm * 2 ^ dm + 1) false
+    have hmem : ({ msg₀ := c₁, msg₁ := List.replicate c₁.length false, state := c₁ } :
+          ChoiceOut (List Bool)) ∈
+        (ProbComp.eval (adaptiveSecondQueryAdv.query 0 [] [c₁])).support := by
+      simp [adaptiveSecondQueryAdv]
+    have hle := hmsg 0 [] [c₁] _ hmem
+    simp only [encMessagePair_apply, encProd_apply, encBits_apply, List.length_append,
+      length_delimit, List.length_nil, List.length_replicate, zero_add, c₁] at hle
+    omega
+  have hvalid : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool × List Bool =>
+      p.2.2.1.length == p.2.2.2.length) (encChallengePairInput encBits) encBool := by polytime
+  have henc : IsPPTOn (encKeyedInput encBits) encBits (fun _ => pure [false]) :=
+    (ComputableInPolyTime.const ([false] : List Bool)).isPPTOn
+  have hQ : ComputableInPolyTime (fun n : ℕ => n + 2) encUnary encUnary := by fun_prop
+  exact ⟨hadv, hnotIndep, isPPT_lorToSingle hvalid henc hQ hadv⟩
+
 /-- Boundary witness: an adaptive adversary that doubles the latest transcript ciphertext
-`c ++ c` as its next challenge pair satisfies uniform strict-PPT `start`, `query`, `guess` and
-zero `state_growth`, yet is rejected by `LoRAdversaryOf.IsPPT.msg_length_le`, blocking adaptive
-exponential transcript blowup. -/
+`c ++ c` on every round satisfies uniform strict-PPT `start`, `query`, `guess` and zero
+`state_growth`, yet is still rejected by `LoRAdversaryOf.IsPPT.msg_length_le` at every finite
+prefix depth `k`, blocking unbounded-depth exponential transcript blowup. -/
 private def doublingWordAdv : WordLoRAdversary where
   start _ _ := pure []
   query _ st tr :=
@@ -254,13 +367,14 @@ theorem doublingWordAdv_stages_and_not_isPPT :
       (fun ⟨n, state, transcript⟩ => doublingWordAdv.query n state transcript) ∧
     IsPPTOn encLoRStageInput encBool
       (fun ⟨n, state, transcript⟩ => doublingWordAdv.guess n state transcript) ∧
-    (∃ bound : ℕ → ℕ, Cslib.PolynomiallyBounded bound ∧
-      ∀ n state transcript choice,
-        choice ∈ (ProbComp.eval (doublingWordAdv.query n state transcript)).support →
-        choice.state.length ≤ state.length + bound n) ∧
+    (∃ k cs ds : ℕ, ∀ n state transcript choice,
+      choice ∈ (ProbComp.eval (doublingWordAdv.query n state transcript)).support →
+      choice.state.length ≤
+        state.length +
+          cs * (n + (encList encBits (transcriptPrefix k transcript)).length + 2) ^ ds) ∧
     ¬ LoRAdversaryOf.IsPPT encBits doublingWordAdv := by
   refine ⟨(ComputableInPolyTime.const ([] : List Bool)).isPPTOn, ?_,
-    (ComputableInPolyTime.const false).isPPTOn, ⟨fun _ => 0, by fun_prop, ?_⟩, ?_⟩
+    (ComputableInPolyTime.const false).isPPTOn, ⟨0, 0, 0, ?_⟩, ?_⟩
   · apply ComputableInPolyTime.isPPTOn
     have htr : ComputableInPolyTime
         (fun x : ℕ × List Bool × List (List Bool) => x.2.2.headD [false])
@@ -278,15 +392,22 @@ theorem doublingWordAdv_stages_and_not_isPPT :
     subst hchoice
     simp
   · intro hadv
-    obtain ⟨cm, dm, hmsg⟩ := hadv.msg_length_le
-    let c : List Bool := List.replicate (cm * 2 ^ dm + 1) false
+    obtain ⟨k, cm, dm, hmsg⟩ := hadv.msg_length_le
+    let tr₀ : List (List Bool) := List.replicate k []
+    let L : ℕ := (encList encBits tr₀).length
+    let c : List Bool := List.replicate (cm * (L + 2) ^ dm + 1) false
     have hmem : ({ msg₀ := c ++ c, msg₁ := c ++ c, state := ([] : List Bool) } :
           ChoiceOut (List Bool)) ∈
-        (ProbComp.eval (doublingWordAdv.query 0 [] [c])).support := by
+        (ProbComp.eval (doublingWordAdv.query 0 [] (c :: tr₀))).support := by
       simp [doublingWordAdv]
-    have hle := hmsg 0 [] [c] { msg₀ := c ++ c, msg₁ := c ++ c, state := [] } hmem
+    have hle := hmsg 0 [] (c :: tr₀) { msg₀ := c ++ c, msg₁ := c ++ c, state := [] } hmem
+    have hpref : transcriptPrefix k (c :: tr₀) = tr₀ := by
+      rw [transcriptPrefix_cons_of_le (by simp [tr₀]),
+        transcriptPrefix_of_length_le (by simp [tr₀])]
+    rw [hpref] at hle
     simp only [encMessagePair_apply, encProd_apply, encBits_apply, List.length_append,
       length_delimit, List.length_nil, List.length_replicate, zero_add, c] at hle
+    change _ ≤ cm * (L + 2) ^ dm at hle
     omega
 
 open Turing.MultiTapeTM.ComputableInPolyTime in

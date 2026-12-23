@@ -296,7 +296,7 @@ private theorem wordAdaptiveAdversary_isPPT : wordAdaptiveAdversary.IsPPT := by
       Encryption.encLoRStageInput encBits :=
     (ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []).comp
       (by fun_prop)
-  refine ⟨?_, ?_, ?_, ⟨fun _ => 1, by fun_prop, ?_⟩, ⟨4, 0, ?_⟩⟩
+  refine ⟨?_, ?_, ?_, ⟨0, 1, 0, ?_⟩, ⟨0, 4, 0, ?_⟩⟩
   · simp only [wordAdaptiveAdversary]; ppt
   · simp only [wordAdaptiveAdversary]; ppt
   · simp only [wordAdaptiveAdversary]; ppt

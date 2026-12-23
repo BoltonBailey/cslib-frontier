@@ -41,8 +41,9 @@ register_result "boneh-shoup-pke-lor-cpa-from-single" where
     two-stage AdversaryOf programs, then it satisfies Q-query adaptive left-or-right security \
     LoRINDCPAOn valid encMsg ... Q against uniform strict-PPT stateful LoRAdversaryOf programs \
     (LoRAdversaryOf.IsPPT encMsg: uniform strict-PPT start, query, and guess stages with \
-    polynomially bounded per-step state_growth in n and transcript-independent polynomial \
-    msg_length_le in (n, state.length)). Key-generation efficiency and decryption correctness \
+    bounded-prefix polynomial per-step state_growth in (n, transcriptPrefix k transcript) and \
+    bounded-prefix polynomial msg_length_le in (n, state.length, transcriptPrefix k transcript)). \
+    Key-generation efficiency and decryption correctness \
     remain separate properties, and no global ciphertext-length cap is assumed. In both games, \
     the challenger draws its randomness from keyGen and encrypt themselves while the adversary \
     uses its program's own coins (choose and guess in gameOn; start, query, and guess in \

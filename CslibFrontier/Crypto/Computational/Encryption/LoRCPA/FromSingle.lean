@@ -455,8 +455,9 @@ security under admissibility predicate `valid` implies `Q`-query left-or-right C
   filter simulated prefix and suffix queries.
 - `hencrypt`: `encrypt` must be uniformly strict PPT because `lorToSingle` directly encrypts
   simulated prefix and suffix queries under `pk` (and `hencrypt.length_le` together with the
-  adversary's `state_growth` and `msg_length_le` bounds keeps the transcript polynomially bounded
-  across all `Q n` adaptive rounds without any external ciphertext-length cap).
+  adversary's bounded-prefix `state_growth` and `msg_length_le` bounds keeps the transcript
+  polynomially bounded across all `Q n` adaptive rounds without any external ciphertext-length
+  cap).
 - `hQ`: `Q` must be computable in unary polynomial time so `lorToSingle` can sample the hybrid cut,
   iterate `Q n` steps in strict PPT, and bound `dyadicSize (Q n)` polynomially. -/
 theorem INDCPAOn.lorINDCPAOn {Msg : Type}

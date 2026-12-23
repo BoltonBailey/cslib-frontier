@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Languages.Probabilistic.Iteration
-import CslibFrontier.Computability.Probabilistic.Adaptive
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
@@ -44,12 +42,13 @@ and the loss-two public-key replacement bound `advantage_lorDistinguisher_le`.
 * `Cslib.Crypto.Encryption.LoRAdversaryOf`, `Cslib.Crypto.Encryption.LoRAdversary`,
   `Cslib.Crypto.Encryption.WordLoRAdversary`: stateful adaptive left-or-right adversaries for
   typed, bit, and bit-word messages.
-* `Cslib.Crypto.Encryption.encLoRStageInput`, `Cslib.Crypto.Encryption.encLoRLoopState`: encodings
-  of the adaptive query/guess stage inputs and the `(state, transcript)` loop state.
+* `Cslib.Crypto.Encryption.encLoRStageInput`, `Cslib.Crypto.Encryption.encLoRLoopState`,
+  `Cslib.Crypto.Encryption.transcriptPrefix`: encodings of the adaptive query/guess stage inputs
+  and the `(state, transcript)` loop state, plus the chronological prefix of the first `k`
+  ciphertext replies.
 * `Cslib.Crypto.Encryption.LoRAdversaryOf.IsPPT`, `Cslib.Crypto.Encryption.LoRAdversary.IsPPT`,
   `Cslib.Crypto.Encryption.WordLoRAdversary.IsPPT`: uniform strict PPT admissibility of all three
-  stages with polynomially bounded per-step state growth and transcript-independent polynomial
-  challenge-message length.
+  stages with bounded-prefix polynomial per-step state growth and challenge-message length bounds.
 * `Cslib.Crypto.Encryption.lorStepOn`, `Cslib.Crypto.Encryption.lorStep`,
   `Cslib.Crypto.Encryption.lorRunOn`, `Cslib.Crypto.Encryption.lorRun`: one adaptive query step and
   the `q`-step adaptive query loop, with and without a challenge-pair admissibility predicate.
@@ -123,13 +122,78 @@ reverse list of challenge ciphertext words received so far. -/
 abbrev encLoRLoopState : List Bool × List (List Bool) ↪ List Bool :=
   encProd encBits (encList encBits)
 
+/-- Chronological prefix of the first `k` ciphertext replies in a reverse ciphertext transcript
+`transcript : List (List Bool)`. Because `lorStepOn` prepends each fresh ciphertext to the front of
+`transcript`, `transcriptPrefix k transcript` retains at most the earliest `k` replies and stays
+unchanged once `k ≤ transcript.length`. -/
+def transcriptPrefix (k : ℕ) (transcript : List (List Bool)) : List (List Bool) :=
+  transcript.drop (transcript.length - k)
+
+@[simp]
+theorem transcriptPrefix_zero (transcript : List (List Bool)) :
+    transcriptPrefix 0 transcript = [] := by
+  simp [transcriptPrefix]
+
+@[simp]
+theorem transcriptPrefix_nil (k : ℕ) : transcriptPrefix k [] = [] := by
+  simp [transcriptPrefix]
+
+/-- When a reverse transcript has length at most `k`, `transcriptPrefix k` returns it unchanged. -/
+theorem transcriptPrefix_of_length_le {k : ℕ} {transcript : List (List Bool)}
+    (h : transcript.length ≤ k) : transcriptPrefix k transcript = transcript := by
+  simp [transcriptPrefix, Nat.sub_eq_zero_of_le h]
+
+/-- Once a reverse transcript already holds at least `k` replies, prepending another ciphertext
+leaves `transcriptPrefix k` unchanged. -/
+theorem transcriptPrefix_cons_of_le {k : ℕ} {c : List Bool} {transcript : List (List Bool)}
+    (h : k ≤ transcript.length) :
+    transcriptPrefix k (c :: transcript) = transcriptPrefix k transcript := by
+  simp only [transcriptPrefix, List.length_cons, Nat.sub_add_comm h, List.drop_succ_cons]
+
+/-- While a reverse transcript has fewer than `k` replies, prepending `c` prepends `c` to
+`transcriptPrefix k`. -/
+theorem transcriptPrefix_cons_of_lt {k : ℕ} {c : List Bool} {transcript : List (List Bool)}
+    (h : transcript.length < k) :
+    transcriptPrefix k (c :: transcript) = c :: transcriptPrefix k transcript := by
+  simp [transcriptPrefix, Nat.sub_eq_zero_of_le h.le, Nat.sub_eq_zero_of_le h]
+
+/-- The encoded length of `transcriptPrefix k transcript` is monotone in the prefix bound `k`. -/
+theorem length_encList_transcriptPrefix_mono {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂)
+    (transcript : List (List Bool)) :
+    (encList encBits (transcriptPrefix k₁ transcript)).length ≤
+      (encList encBits (transcriptPrefix k₂ transcript)).length := by
+  set p := transcriptPrefix k₂ transcript
+  set m := (transcript.length - k₁) - (transcript.length - k₂)
+  have hdrop : transcriptPrefix k₁ transcript = p.drop m := by
+    simp only [transcriptPrefix, p, m, List.drop_drop]
+    congr 1
+    omega
+  have happ : (encList encBits (p.take m ++ p.drop m)).length =
+      (encList encBits (p.take m)).length + (encList encBits (p.drop m)).length := by
+    rw [encList_append, List.length_append]
+  rw [List.take_append_drop] at happ
+  rw [hdrop]
+  omega
+
+/-- The encoded length of `transcriptPrefix k transcript` is at most that of the full
+transcript. -/
+theorem length_encList_transcriptPrefix_le (k : ℕ) (transcript : List (List Bool)) :
+    (encList encBits (transcriptPrefix k transcript)).length ≤
+      (encList encBits transcript).length := by
+  by_cases hk : k ≤ transcript.length
+  · simpa only [transcriptPrefix_of_length_le le_rfl] using
+      length_encList_transcriptPrefix_mono hk transcript
+  · rw [transcriptPrefix_of_length_le (Nat.le_of_not_ge hk)]
+
 /-- Uniform strict PPT certificate for a stateful `LoRAdversaryOf Msg` over message encoding
 `encMsg`: all three stages (`start`, `query`, `guess`) are uniform strict PPT on their complete
 inputs, each adaptive `query` increases the bit length of the saved state word by at most a
-polynomially bounded function of the security parameter, and each queried challenge pair has
-encoded length polynomially bounded in the security parameter and current saved state length
-(independently of the ciphertext transcript, preventing adaptive exponential message/ciphertext
-blowup across rounds). -/
+polynomial in the security parameter and a fixed chronological prefix
+`transcriptPrefix k transcript` of ciphertext replies, and each queried challenge pair has encoded
+length polynomially bounded in the security parameter, current saved state length, and a fixed
+chronological prefix `transcriptPrefix k transcript` of ciphertext replies (admitting adaptive
+query-length dependence on earlier oracle replies such as `c₁`, while blocking unbounded-depth
+exponential message/ciphertext blowup across `Q n` rounds). -/
 structure LoRAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (adversary : LoRAdversaryOf Msg) : Prop where
   /-- The initialization stage is uniform strict PPT on the parameter and public key. -/
@@ -143,16 +207,21 @@ structure LoRAdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
   guess : IsPPTOn encLoRStageInput encBool
     (fun ⟨n, state, transcript⟩ => adversary.guess n state transcript)
   /-- Per-step additive growth of the saved state word is polynomially bounded in the security
-  parameter. -/
-  state_growth : ∃ bound : ℕ → ℕ, Cslib.PolynomiallyBounded bound ∧
-    ∀ n state transcript choice,
-      choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
-      choice.state.length ≤ state.length + bound n
-  /-- Uniform transcript-independent polynomial bound on the encoded challenge message pair in
-  terms of the security parameter and current saved state length. -/
-  msg_length_le : ∃ cm dm : ℕ, ∀ n state transcript choice,
+  parameter and a fixed chronological prefix `transcriptPrefix k transcript` of ciphertext
+  replies. -/
+  state_growth : ∃ k cs ds : ℕ, ∀ n state transcript choice,
     choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
-    (encMessagePair encMsg choice.toMessagePair).length ≤ cm * (n + state.length + 2) ^ dm
+    choice.state.length ≤
+      state.length +
+        cs * (n + (encList encBits (transcriptPrefix k transcript)).length + 2) ^ ds
+  /-- Uniform polynomial bound on the encoded challenge message pair in terms of the security
+  parameter, current saved state length, and a fixed chronological prefix
+  `transcriptPrefix k transcript` of ciphertext replies. -/
+  msg_length_le : ∃ k cm dm : ℕ, ∀ n state transcript choice,
+    choice ∈ (ProbComp.eval (adversary.query n state transcript)).support →
+    (encMessagePair encMsg choice.toMessagePair).length ≤
+      cm * (n + state.length +
+        (encList encBits (transcriptPrefix k transcript)).length + 2) ^ dm
 
 /-- A stateful adaptive left-or-right adversary for single-bit messages (`Bool`). -/
 abbrev LoRAdversary : Type := LoRAdversaryOf Bool
@@ -420,69 +489,104 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
     IsPPTOn input encLoRLoopState
       (fun a => lorRunOn valid encrypt adversary (security a) (pk a) (bit a)
         (count a) (initial a)) := by
+  have := hadversary.query
   have hstep : IsPPTOn (encProd input encLoRLoopState) encLoRLoopState
       (fun p => lorStepOn valid encrypt adversary (security p.1) (pk p.1) (bit p.1) p.2) := by
-    have := hadversary.query
     realize_ppt [lorStepOn, encLoRLoopState]
-  obtain ⟨stBound, hstBound, hstLen⟩ := hadversary.state_growth
-  obtain ⟨cm, dm, hmsgLen⟩ := hadversary.msg_length_le
+  obtain ⟨ks, cs, ds, hstLen⟩ := hadversary.state_growth
+  obtain ⟨km, cm, dm, hmsgLen⟩ := hadversary.msg_length_le
   obtain ⟨ce, de, hencLen⟩ := hencrypt.length_le
-  let stMax (a : α) : ℕ := (initial a).1.length + count a * stBound (security a)
-  let msgMax (a : α) : ℕ := cm * (security a + stMax a + 2) ^ dm
-  let ctMax (a : α) : ℕ :=
-    ce * (2 * security a + 2 * (pk a).length + msgMax a + 3) ^ de
-  let invariant (a : α) (i : ℕ) (loopState : List Bool × List (List Bool)) : Prop :=
-    loopState.1.length ≤ (initial a).1.length + i * stBound (security a) ∧
-      (encList encBits loopState.2).length ≤
-        (encList encBits (initial a).2).length + i * (2 * ctMax a + 1)
+  let K : ℕ := max ks km
+  let ctBound (n pkLen stB prefB : ℕ) : ℕ :=
+    ce * (2 * n + 2 * pkLen + cm * (n + stB + prefB + 2) ^ dm + 3) ^ de
+  let stepStage (a : α) (p : ℕ × ℕ) : ℕ × ℕ :=
+    (p.1 + cs * (security a + p.2 + 2) ^ ds,
+     p.2 + (2 * ctBound (security a) (pk a).length p.1 p.2 + 1))
+  let recStage (r : ℕ) (a : α) : ℕ × ℕ :=
+    (stepStage a)^[r] ((initial a).1.length, (encList encBits (initial a).2).length)
+  have hrecSucc (r : ℕ) (a : α) : recStage (r + 1) a = stepStage a (recStage r a) :=
+    Function.iterate_succ_apply' _ _ _
+  have hrecMono {r₁ r₂} (hle : r₁ ≤ r₂) (a : α) : (recStage r₁ a).2 ≤ (recStage r₂ a).2 :=
+    Nat.le_induction le_rfl
+      (fun _ _ ih => (hrecSucc _ _).symm ▸ ih.trans (Nat.le_add_right _ _)) r₂ hle
+  have hrecPoly (r : ℕ) : PolyBounded (fun a => (input a).length) (fun a => (recStage r a).1) ∧
+      PolyBounded (fun a => (input a).length) (fun a => (recStage r a).2) := by
+    induction r with
+    | zero =>
+      dsimp only [recStage, Function.iterate_zero_apply]
+      exact ⟨by growth_poly, by growth_poly⟩
+    | succ r ih =>
+      obtain ⟨_, _⟩ := ih
+      simp only [hrecSucc, stepStage, ctBound]
+      exact ⟨by growth_poly, by growth_poly⟩
+  let stStep (a : α) : ℕ := cs * (security a + (recStage K a).2 + 2) ^ ds
+  let stMax (a : α) : ℕ := (initial a).1.length + count a * stStep a
+  let ctMax (a : α) : ℕ := ctBound (security a) (pk a).length (stMax a) (recStage K a).2
+  let invariant (a : α) (i : ℕ) (s : List Bool × List (List Bool)) : Prop :=
+    i ≤ s.2.length ∧
+    (encList encBits (transcriptPrefix K s.2)).length ≤ (recStage (min i K) a).2 ∧
+    (i ≤ K → s.1.length ≤ (recStage i a).1) ∧
+    s.1.length ≤ (initial a).1.length + i * stStep a ∧
+    (encList encBits s.2).length ≤ (encList encBits (initial a).2).length + i * (2 * ctMax a + 1)
   let size (a : α) : ℕ :=
-    2 * stMax a + 1 + ((encList encBits (initial a).2).length + count a * (2 * ctMax a + 1))
+    2 * stMax a + 1 + (encList encBits (initial a).2).length + count a * (2 * ctMax a + 1)
   have hsize : PolyBounded (fun a => (input a).length) size := by
-    dsimp only [size, ctMax, msgMax, stMax]
+    have _ := (hrecPoly K).2
+    dsimp only [size, ctMax, ctBound, stMax, stStep]
     growth_poly
   refine (IsPPTOn.iterateWith_spec hcount hinitial hstep invariant ?_ ?_ hsize ?_).1
-  · intro a
-    simp [invariant]
-  · intro a i loopState hi hinv next hnext
+  · exact fun a => ⟨Nat.zero_le _, by
+      simpa only [Nat.zero_min, recStage, Function.iterate_zero_apply] using
+        length_encList_transcriptPrefix_le K (initial a).2,
+      fun _ => le_rfl, by simp, by simp⟩
+  · intro a i s hi ⟨hlen, hpref, hstK, hstBnd, htrBnd⟩ next hnext
     supp_cases hnext [lorStepOn, apply_ite ProbComp.eval] with
       ⟨choice, hchoice_supp, c, hc_supp, rfl⟩
-    have hst := hstLen (security a) loopState.1 loopState.2 choice hchoice_supp
-    have hst_le : loopState.1.length ≤ stMax a :=
-      hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)
-    have hmsg_pair : (encMessagePair encMsg choice.toMessagePair).length ≤ msgMax a :=
-      (hmsgLen (security a) loopState.1 loopState.2 choice hchoice_supp).trans
-        (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
-    have hct : c.length ≤ ctMax a := by
+    have hprefK_le : (encList encBits (transcriptPrefix K s.2)).length ≤ (recStage K a).2 :=
+      hpref.trans (hrecMono (Nat.min_le_right i K) a)
+    have hstGrow {p} (hp : (encList encBits (transcriptPrefix K s.2)).length ≤ p) :
+        choice.state.length ≤ s.1.length + cs * (security a + p + 2) ^ ds := by
+      have := (length_encList_transcriptPrefix_mono (le_max_left ks km) _).trans hp
+      exact (hstLen _ _ _ _ hchoice_supp).trans
+        (Nat.add_le_add_left (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)) _)
+    have hctOf {stB p} (hs : s.1.length ≤ stB)
+        (hp : (encList encBits (transcriptPrefix K s.2)).length ≤ p) :
+        c.length ≤ ctBound (security a) (pk a).length stB p := by
       rcases hc_supp with ⟨_, hc_supp⟩ | ⟨_, rfl⟩
-      · have hm_le :
-            (encMsg (if bit a then choice.msg₁ else choice.msg₀)).length ≤ msgMax a := by
-          have hm_pair :
-              (encMsg (if bit a then choice.msg₁ else choice.msg₀)).length ≤
-                (encMessagePair encMsg choice.toMessagePair).length := by
-            cases bit a <;>
-              enc_len [encMessagePair_apply, Bool.false_eq_true, ↓reduceIte]
-          exact hm_pair.trans hmsg_pair
-        have hkeyed : (encKeyedInput encMsg
-            (security a, pk a,
-              if bit a then choice.msg₁ else choice.msg₀)).length + 1 ≤
-            2 * security a + 2 * (pk a).length + msgMax a + 3 := by
-          enc_len [encKeyedInput]
+      · have := (length_encList_transcriptPrefix_mono (le_max_right ks km) _).trans hp
+        have hmsg : (encMessagePair encMsg choice.toMessagePair).length ≤
+            cm * (security a + stB + p + 2) ^ dm :=
+          (hmsgLen _ _ _ _ hchoice_supp).trans
+            (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
+        have hm : (encMsg (if bit a then choice.msg₁ else choice.msg₀)).length ≤
+            (encMessagePair encMsg choice.toMessagePair).length := by
+          cases bit a <;> enc_len [encMessagePair_apply, Bool.false_eq_true, ↓reduceIte]
         exact (hencLen (security a, pk a, _) c hc_supp).trans
-          (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hkeyed de))
+          (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len [encKeyedInput]) de))
       · exact Nat.zero_le _
-    refine ⟨?_, ?_⟩
-    · dsimp only
-      have hmul : (i + 1) * stBound (security a) =
-          i * stBound (security a) + stBound (security a) :=
-        Nat.succ_mul i (stBound (security a))
-      omega
-    · dsimp only
-      have hmul : (i + 1) * (2 * ctMax a + 1) = i * (2 * ctMax a + 1) + (2 * ctMax a + 1) :=
-        Nat.succ_mul i (2 * ctMax a + 1)
+    have hct : c.length ≤ ctMax a :=
+      hctOf (hstBnd.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)) hprefK_le
+    refine ⟨by simpa only [List.length_cons] using Nat.succ_le_succ hlen, ?_, ?_, ?_, ?_⟩
+    · by_cases htrK : K ≤ s.2.length
+      · rw [transcriptPrefix_cons_of_le htrK]
+        exact hpref.trans (hrecMono (min_le_min_right K (Nat.le_succ i)) a)
+      · have hiK := lt_of_le_of_lt hlen (Nat.lt_of_not_ge htrK)
+        rw [Nat.min_eq_left hiK.le] at hpref
+        have hct_i := hctOf (hstK hiK.le) hpref
+        rw [transcriptPrefix_cons_of_lt (Nat.lt_of_not_ge htrK), Nat.min_eq_left hiK, hrecSucc]
+        enc_len [stepStage]
+    · intro hiK
+      have := hstK (Nat.le_of_succ_le hiK)
+      have := hstGrow (Nat.min_eq_left (Nat.le_of_succ_le hiK) ▸ hpref)
+      enc_len [hrecSucc, stepStage]
+    · have : choice.state.length ≤ s.1.length + stStep a := hstGrow hprefK_le
+      have := Nat.add_one_mul i (stStep a)
       enc_len
-  · intro a i loopState hi hinv
-    have h1 := Nat.mul_le_mul_right (stBound (security a)) hi
-    have h2 := Nat.mul_le_mul_right (2 * ctMax a + 1) hi
+    · have := Nat.add_one_mul i (2 * ctMax a + 1)
+      enc_len
+  · intro a i s hi ⟨_, _, _, hst, htr⟩
+    have := Nat.mul_le_mul_right (stStep a) hi
+    have := Nat.mul_le_mul_right (2 * ctMax a + 1) hi
     enc_len [encLoRLoopState, size, stMax]
 
 /-- Parameterized uniform strict PPT certificate for `lorDistinguisherOn` when `valid` is

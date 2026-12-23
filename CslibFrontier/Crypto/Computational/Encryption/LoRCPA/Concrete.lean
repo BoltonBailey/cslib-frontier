@@ -304,10 +304,10 @@ theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdver
   start := by realize_ppt [lorAnyLeakAdversary]
   query := by realize_ppt [lorAnyLeakAdversary]
   guess := by realize_ppt [lorAnyLeakAdversary]
-  state_growth := ⟨fun _ => 0, .const 0, fun _ _ _ _ h => by
+  state_growth := ⟨0, 0, 0, fun _ _ _ _ h => by
     supp_cases h [lorAnyLeakAdversary]
     simp⟩
-  msg_length_le := ⟨(encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => by
+  msg_length_le := ⟨0, (encProd encBool encBool (false, true)).length, 0, fun _ _ _ _ h => by
     supp_cases h [lorAnyLeakAdversary]
     simp [encMessagePair_apply]⟩
 
