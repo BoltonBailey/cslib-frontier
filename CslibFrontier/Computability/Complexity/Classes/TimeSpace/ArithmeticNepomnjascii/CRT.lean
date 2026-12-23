@@ -21,7 +21,9 @@ import Mathlib.Tactic.Ring
 # Fair-coin `PrTISP_RAM` and elementary CRT doubling sign-recovery engine
 
 Defines fair-coin unbounded-error probabilistic random-access time–space (`FairPrTISP_RAM`,
-`FairPrTIME_RAM`), proves the exact dyadic path-count identity `2 ^ T * randAcceptProb =
+with a single branch-independent write-footprint set covering all supported coin branches) and
+time-only (`FairPrTIME_RAM`, with no branch-independent union write-footprint bound), proves the
+exact dyadic path-count identity `2 ^ T * randAcceptProb =
 ∑ fairPathCount`, and establishes the elementary Chinese Remainder Theorem and dyadic doubling
 sign-recovery engine (Chebyshev prime-product lower bound, CRT circle identity, primitive-root
 discrete-log product formula, and dyadic band sign recovery) used by `ArithmeticNepomnjascii`
@@ -339,8 +341,11 @@ open Cslib.WordRAM
 
 variable {B : Basis} {r : ℕ} {α : Type} {enc : α ↪ List Bool}
 
-/-- Fair-coin variant of `PrRAMDecidesInTimeAndSpace`: every `Instr.rand dst src` executed along
-any supported path draws a fair coin (`regs src = 1`). -/
+/-- Fair-coin variant of `PrRAMDecidesInTimeAndSpace`: every supported coin branch halts cleanly
+within `time` instructions, all branches together write only inside a single branch-independent
+set `W` of cardinality `≤ space` (`RandRunsInWriteSet`), every executed `Instr.rand dst src`
+draws a fair coin (`regs src = 1`), and the program accepts with probability strictly exceeding
+`1 / 2` iff `a ∈ A` (ties reject). -/
 @[expose] def FairPrRAMDecidesInTimeAndSpace (p : Program B r) (encode : ℕ → α → List ℕ)
     (A : Set α) (time space : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
   ∀ a w, allowed a w → InputFits w (encode w a) →
@@ -352,9 +357,11 @@ any supported path draws a fair coin (`regs src = 1`). -/
       (a ∈ A ↔ (1 / 2 : ℝ) < randAcceptProb w p (time a w) (encode w a))
 
 /-- **Fair-coin unbounded-error probabilistic random-access time–space (`FairPrTISP_RAM`).**
-Problems decided by strict majority by a fixed word-RAM program over basis `B` using only fair
-coins (`regs src = 1` on every executed `.rand dst src`), within `c * t n + c` instructions and
-at most `c * s n + c` written words at every word width `w ≥ logWidth k n`. -/
+Problems decided by strict majority by one fixed word-RAM program over basis `B` using only fair
+coins (`regs src = 1` on every executed `.rand dst src`), within `c * t n + c` instructions, with
+a single write-footprint set `W` of cardinality at most `c * s n + c` covering all memory words
+written across all supported random coin branches (`RandRunsInWriteSet`), at every word width
+`w ≥ logWidth k n`. -/
 @[expose, nolint defsWithUnderscore] def FairPrTISP_RAM (B : Basis) (enc : α ↪ List Bool)
     (t s : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ c k, 0 < k ∧ ∃ (r : ℕ) (p : Program B r),
@@ -365,10 +372,38 @@ at most `c * s n + c` written words at every word width `w ≥ logWidth k n`. -/
     InputAdmissible (fun _ a => (enc a).map Bool.toNat)
       (fun a w => logWidth k (enc a).length ≤ w)}
 
-/-- **Fair-coin unbounded-error probabilistic random-access time (`FairPrTIME_RAM`).** -/
+/-- Fair-coin time-only variant of `FairPrRAMDecidesInTimeAndSpace`: every supported coin branch
+halts cleanly within `time` instructions, every executed `Instr.rand dst src` draws a fair coin
+(`regs src = 1`), and the program accepts with probability strictly exceeding `1 / 2` iff
+`a ∈ A` (ties reject), with no branch-independent union write-footprint bound. -/
+@[expose] def FairPrRAMDecidesInTime (p : Program B r) (encode : ℕ → α → List ℕ)
+    (A : Set α) (time : α → ℕ → ℕ) (allowed : α → ℕ → Prop) : Prop :=
+  ∀ a w, allowed a w → InputFits w (encode w a) →
+    RandHaltsWithin w p (.init (encode w a)) (time a w) ∧
+    RandFairCoins w p (time a w) (.running (.init (encode w a))) ∧
+    (a ∈ A ↔ (1 / 2 : ℝ) < randAcceptProb w p (time a w) (encode w a))
+
+/-- **Fair-coin unbounded-error probabilistic random-access time (`FairPrTIME_RAM`).** Problems
+decided by strict majority by one fixed word-RAM program over basis `B` using only fair coins
+(`regs src = 1` on every executed `.rand dst src`), within `c * t n + c` instructions at every
+word width `w ≥ logWidth k n`, with no branch-independent union write-footprint bound. -/
 @[expose, nolint defsWithUnderscore] def FairPrTIME_RAM (B : Basis) (enc : α ↪ List Bool)
     (t : ℕ → ℕ) : Set (Set α) :=
-  FairPrTISP_RAM B enc t t
+  {A | ∃ c k, 0 < k ∧ ∃ (r : ℕ) (p : Program B r),
+    FairPrRAMDecidesInTime p (fun _ a => (enc a).map Bool.toNat) A
+      (fun a _ => c * t (enc a).length + c)
+      (fun a w => logWidth k (enc a).length ≤ w) ∧
+    InputAdmissible (fun _ a => (enc a).map Bool.toNat)
+      (fun a w => logWidth k (enc a).length ≤ w)}
+
+/-- Every fair-coin probabilistic random-access time–space language belongs to
+`FairPrTIME_RAM`. -/
+theorem FairPrTISP_RAM_subset_FairPrTIME_RAM {t s : ℕ → ℕ} :
+    FairPrTISP_RAM B enc t s ⊆ FairPrTIME_RAM B enc t := by
+  rintro A ⟨c, k, hk, r, p, hp, hadm⟩
+  refine ⟨c, k, hk, r, p, fun a w hw hfit => ?_, hadm⟩
+  obtain ⟨_, hhalt, _, hfair, _, hiff⟩ := hp a w hw hfit
+  exact ⟨hhalt, hfair, hiff⟩
 
 /-- Every fair-coin probabilistic random-access time–space language belongs to `PrTISP_RAM`. -/
 theorem FairPrTISP_RAM_subset_PrTISP_RAM {t s : ℕ → ℕ} :

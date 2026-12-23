@@ -7,18 +7,24 @@ Authors: Johannes Bausch, Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.AltTradingMacroBarrier
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSegregator
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SublinearPrefix
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Time-Space Macro Barrier, Arithmetic CRT, and PPST Segregator Witnesses
 
 Consolidated concrete witnesses for alternating trading barriers, CRT arithmetic checks,
-non-crossing segregator graphs, and `SigmaKTIMEGUESS` / `BPTIMERAND` non-vacuity.
+`FairPrTIME_RAM` / `SigmaKTIME` model boundaries, non-crossing segregator graphs, and
+`SigmaKTIMEGUESS` / `BPTIMERAND` non-vacuity.
 -/
 
 set_option linter.privateModule false
@@ -79,6 +85,111 @@ example : RandFairCoins 4 ([.halt ⟨0, by decide⟩] : Program .additive 1) 2 .
 
 example : palindromeLang ∈ FairPrTISP_RAM .additive encBits id (fun _ => 1) :=
   RAMTISP_subset_FairPrTISP_RAM palindrome_mem_RAMTISP_additive_linear_const
+
+/-- Positive witness (`FairPrTIME_RAM`): the non-trivial input-reading language `palindromeLang`
+belongs to `FairPrTIME_RAM .additive encBits id`. -/
+example : palindromeLang ∈ FairPrTIME_RAM .additive encBits id :=
+  FairPrTISP_RAM_subset_FairPrTIME_RAM
+    (RAMTISP_subset_FairPrTISP_RAM palindrome_mem_RAMTISP_additive_linear_const)
+
+/-- One-store fair-coin program: flips a fair coin into register `0`, writes `1` to the
+coin-dependent address `0` or `1`, and halts with `1` in 4 steps. -/
+private def coinStoreProg : Program .additive 2 :=
+  [.op (.const 1 1), .rand 0 1, .op (.store 0 1), .halt 1]
+
+/-- Boundary witness separating `FairPrRAMDecidesInTime` from `RandRunsInWriteSet`:
+`coinStoreProg` executes only 1 store per branch and passes `FairPrRAMDecidesInTime` in 4 steps at
+every word width `w ≥ 1`, yet fails `RandRunsInWriteSet` at `W.card ≤ 1` (and hence fails
+`FairPrRAMDecidesInTimeAndSpace` at `space = 1`) because its two fair coin branches write to
+distinct addresses `{0}` and `{1}`. -/
+example :
+    FairPrRAMDecidesInTime coinStoreProg (fun _ a => (encBits a).map Bool.toNat) Set.univ
+      (fun _ _ => 4) (fun _ w => 1 ≤ w) ∧
+    (¬∃ W : Finset ℕ,
+      RandRunsInWriteSet 2 coinStoreProg W 4 (.running (.init [])) ∧ W.card ≤ 1) ∧
+    ¬FairPrRAMDecidesInTimeAndSpace coinStoreProg (fun _ a => (encBits a).map Bool.toNat) Set.univ
+      (fun _ _ => 4) (fun _ _ => 1) (fun _ w => 1 ≤ w) := by
+  have hstep0 (w : ℕ) (hw : 1 ≤ w) (input : List ℕ) :
+      stepRand w coinStoreProg (.running (.init input)) =
+        pure (.running ⟨1, (Data.init input).set 1 1⟩) :=
+    stepRand_op (show coinStoreProg[0]? = some (.op (.const 1 1)) from rfl)
+      (Data.put_of_fits (fits_one (by omega)))
+  have hstep2 (w : ℕ) (d : Data 2) :
+      stepRand w coinStoreProg (.running ⟨2, d⟩) =
+        pure (.running ⟨3, d.write (d.regs 0) (d.regs 1)⟩) :=
+    stepRand_op (show coinStoreProg[2]? = some (.op (.store 0 1)) from rfl) rfl
+  have hstep3 (w : ℕ) (d : Data 2) :
+      stepRand w coinStoreProg (.running ⟨3, d⟩) = pure (.halted (d.regs 1) d) :=
+    stepRand_halt (show coinStoreProg[3]? = some (.halt 1) from rfl)
+  have hdecTime : FairPrRAMDecidesInTime coinStoreProg (fun _ a => (encBits a).map Bool.toNat)
+      Set.univ (fun _ _ => 4) (fun _ w => 1 ≤ w) := by
+    intro a w hw _
+    set input := (encBits a).map Bool.toNat
+    set d1 : Data 2 := (Data.init input).set 1 1
+    have hd1_reg1 : d1.regs 1 = 1 := by simp [d1, Data.set]
+    have hstep1 := stepRand_rand_of_fits (w := w) (p := coinStoreProg) (s := ⟨1, d1⟩)
+      (show coinStoreProg[1]? = some (.rand 0 1) from rfl) (hd1_reg1.symm ▸ fits_one (by omega))
+    rw [hd1_reg1] at hstep1
+    have hrun4 : runRand w coinStoreProg 4 (.running (.init input)) =
+        (Cslib.ProbComp.unifFin 1 >>= fun k =>
+          pure (.halted 1 ((d1.set 0 k.val).write
+            ((d1.set 0 k.val).regs 0) ((d1.set 0 k.val).regs 1)))) := by
+      rw [runRand_succ, hstep0 w hw input, pure_bind, runRand_succ, hstep1, bind_assoc]
+      refine congrArg (Cslib.ProbComp.unifFin 1 >>= ·) (funext fun k => ?_)
+      have hreg1 : ((d1.set 0 k.val).write
+          ((d1.set 0 k.val).regs 0) ((d1.set 0 k.val).regs 1)).regs 1 = 1 := by
+        simp [Data.write, Data.set, d1]
+      rw [pure_bind, runRand_succ, hstep2 w _, pure_bind, runRand_succ, hstep3 w _,
+        pure_bind, runRand_zero, hreg1]
+    have hhalt : RandHaltsWithin w coinStoreProg (.init input) 4 := by
+      intro cfg hcfg
+      rw [hrun4, Cslib.OracleComp.mem_supportWith_bind_iff] at hcfg
+      obtain ⟨k, -, hcfg⟩ := hcfg
+      exact ⟨1, _, Cslib.OracleComp.eq_of_mem_supportWith_pure hcfg⟩
+    have hfair : RandFairCoins w coinStoreProg 4 (.running (.init input)) := by
+      refine ⟨trivial, fun cfg1 hcfg1 => ?_⟩
+      cases Cslib.OracleComp.eq_of_mem_supportWith_pure (hstep0 w hw input ▸ hcfg1)
+      refine ⟨hd1_reg1, fun cfg2 hcfg2 => ?_⟩
+      rw [hstep1, Cslib.OracleComp.mem_supportWith_bind_iff] at hcfg2
+      obtain ⟨k, -, hcfg2⟩ := hcfg2
+      cases Cslib.OracleComp.eq_of_mem_supportWith_pure hcfg2
+      refine ⟨trivial, fun cfg3 hcfg3 => ?_⟩
+      cases Cslib.OracleComp.eq_of_mem_supportWith_pure (hstep2 w _ ▸ hcfg3)
+      refine ⟨trivial, fun cfg4 hcfg4 => ?_⟩
+      cases Cslib.OracleComp.eq_of_mem_supportWith_pure (hstep3 w _ ▸ hcfg4)
+      trivial
+    refine ⟨hhalt, hfair, iff_of_true trivial ?_⟩
+    have hprob : randAcceptProb w coinStoreProg 4 input = 1 := by
+      simp only [randAcceptProb, evalRand, hrun4, Cslib.ProbComp.eval_bind,
+        Cslib.ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, RandCfg.isAccept,
+        PMF.bind_const, PMF.pure_apply_self, ENNReal.toReal_one]
+    rw [hprob]
+    norm_num
+  have hnoW : ¬∃ W : Finset ℕ,
+      RandRunsInWriteSet 2 coinStoreProg W 4 (.running (.init [])) ∧ W.card ≤ 1 := by
+    rintro ⟨W, hW, hcard⟩
+    set d1 : Data 2 := (Data.init []).set 1 1
+    have hd1_reg1 : d1.regs 1 = 1 := by simp [d1, Data.set]
+    have hW1 : RandRunsInWriteSet 2 coinStoreProg W 3 (.running ⟨1, d1⟩) :=
+      hW.2 (.running ⟨1, d1⟩) (by rw [hstep0 2 (by decide) []]; rfl)
+    have hmem (b : Bool) :
+        .running ⟨2, d1.set 0 b.toNat⟩ ∈ (stepRand 2 coinStoreProg (.running ⟨1, d1⟩)).support := by
+      have hfb := fairBranch_mem_support (w := 2) (p := coinStoreProg) (u := .running ⟨1, d1⟩)
+        hd1_reg1 b
+      simpa [fairBranch, coinStoreProg, Fits] using hfb
+    have h0W : 0 ∈ W := by
+      have hsub := (hW1.2 _ (hmem false)).1
+      exact hsub (by simp [probes, coinStoreProg, Op.probes, Probe.writes, Data.set])
+    have h1W : 1 ∈ W := by
+      have hsub := (hW1.2 _ (hmem true)).1
+      exact hsub (by simp [probes, coinStoreProg, Op.probes, Probe.writes, Data.set])
+    have h2le : 2 ≤ W.card :=
+      (Finset.card_le_card (Finset.insert_subset h0W
+        (Finset.singleton_subset_iff.mpr h1W))).trans_eq' (by decide)
+    omega
+  refine ⟨hdecTime, hnoW, fun hsp => ?_⟩
+  obtain ⟨W, -, hW, -, hcard, -⟩ := hsp [] 2 (by decide) (by decide)
+  exact hnoW ⟨W, hW, hcard⟩
 
 example : palindromeLang ∈ PrTISP_RAM .additive encBits id (fun _ => 1) :=
   FairPrTISP_RAM_subset_PrTISP_RAM
@@ -391,3 +502,125 @@ example :
     omega
 
 end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.BoundedGuessSeparation
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.SigmaKTIMEBoundary
+
+open Cslib.Complexity Turing.MultiTapeTM Turing.MultiTapeTM.Universal
+
+/-- Positive witness: composing `PPST.DTIME_mul_logStar_subset_SigmaFourTIME_id` with
+`SigmaKTIME_id_subset_ATIME` embeds `DTIME(n · (Nat.logStar n + 1))` into native `ATIME(n)`. -/
+example : DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ ATIME encBits id :=
+  PPST.DTIME_mul_logStar_subset_SigmaFourTIME_id.trans SigmaKTIME_id_subset_ATIME
+
+/-- Two-state transducer emitting the leading run of `true` bits of a word (unary prefix count). -/
+private def leadingTrueT : Transducer Bool Bool where
+  q₀ := true
+  step
+    | true, true => (true, [true])
+    | true, false => (false, [])
+    | false, _ => (false, [])
+  final _ := []
+  length_step_le q b := by cases q <;> cases b <;> simp
+  length_final_le _ := by simp
+
+private lemma leadingTrueT_run_false (w : List Bool) : leadingTrueT.run false w = [] := by
+  induction w with
+  | nil => rfl
+  | cons b w ih =>
+    rw [Transducer.run_cons]
+    exact ih
+
+private lemma leadingTrueT_run_true (w : List Bool) :
+    leadingTrueT.run true w = encUnary (w.takeWhile id).length := by
+  induction w with
+  | nil => rfl
+  | cons b w ih =>
+    cases b
+    · rw [Transducer.run_cons]
+      simpa [leadingTrueT, List.takeWhile, encUnary_apply] using leadingTrueT_run_false w
+    · rw [Transducer.run_cons]
+      simpa [leadingTrueT, List.takeWhile, encUnary_apply, List.replicate_succ] using
+        congrArg (true :: ·) ih
+
+/-- Boundary witness for non-time-constructible bounds in `SigmaKTIME`: for every `k ≥ 1`
+(including `k = 4` as in `PPST.DTIME_subset_SigmaFourTIME_div_logStar`), there exists a bound
+`t : ℕ → ℕ` with `∀ n, n ≤ t n` such that the undecidable `selfHaltingProblem` lies in
+`SigmaKTIME k encBits t` (via the free unary clock supplied by `L ≥ c * t n + c`) while lying
+outside native `ATIME encBits t`. -/
+example (k : ℕ) (hk : 0 < k) :
+    ∃ t : ℕ → ℕ, (∀ n, n ≤ t n) ∧
+      selfHaltingProblem ∈ SigmaKTIME k encBits t ∧
+      selfHaltingProblem ∉ ATIME encBits t := by
+  classical
+  let P : List Bool × ℕ → Bool :=
+    fun q => (universal (decodeDesc q.1, q.1.map eBit, q.2)).2
+  have hP_poly : ComputableInPolyTime P (encProd encBits encUnary) encBool := by polytime [P]
+  obtain ⟨d, e, hP_deg⟩ := hP_poly.exists_degree
+  have hP_inO : ComputableInOWithOutput P (encProd encBits encUnary) encBool
+      (fun q => ((encProd encBits encUnary q).length + 1) ^ d)
+      (fun q => ((encProd encBits encUnary q).length + 1) ^ d) := hP_deg.inO
+  have hpref : ComputableInOWithOutput (fun w : List Bool => (w.takeWhile id).length)
+      encBits encUnary (fun w => w.length) (fun w => w.length) :=
+    (ComputableInDegree.of_transducer leadingTrueT fun w =>
+      (leadingTrueT_run_true w).symm).inO_one
+  let g : List Bool × List Bool → List Bool × ℕ := fun p => (p.1, (p.2.takeWhile id).length)
+  have hg : ComputableInOWithOutput g (encProd encBits encBits) (encProd encBits encUnary)
+      (fun p => (encProd encBits encBits p).length)
+      (fun p => (encProd encBits encBits p).length) :=
+    ((ComputableInOWithOutput.fst encBits encBits).prod
+      (hpref.comp_linear (ComputableInOWithOutput.snd encBits encBits))).mono 8
+      (fun _ => by omega) (fun _ => by omega)
+  have hV := hP_inO.comp hg
+  let uOf (x : List Bool) : ℕ :=
+    if hx : x ∈ selfHaltingProblem then Classical.choose hx else 0
+  let need (x : List Bool) : ℕ :=
+    ((encProd encBits encUnary (x, uOf x)).length + 1) ^ d + uOf x + 1
+  let t : ℕ → ℕ := fun n =>
+    max n ((Finset.univ : Finset (Fin n → Bool)).sup fun f => need (List.ofFn f))
+  refine ⟨t, fun n => le_max_left _ _, ?_, fun hATIME => ?_⟩
+  · obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
+    refine mem_SigmaKTIME_of_honest_time_le hk (c := 1) (K := 2) hV
+      (fun x hx L hL => ?_) (fun x L _ hAlt => ?_)
+    · have hfx : List.ofFn (fun i : Fin x.length => x[i]) = x := List.ofFn_getElem
+      have hneed_le : need x ≤ t x.length := by
+        refine le_trans ?_ (le_max_right _ _)
+        simpa only [hfx] using Finset.le_sup (f := fun f : Fin x.length → Bool =>
+          need (List.ofFn f)) (Finset.mem_univ (fun i : Fin x.length => x[i]))
+      have hu_lt : uOf x + 1 ≤ L := by
+        simp only [encBits_apply, one_mul] at hL
+        have : uOf x + 1 ≤ need x := by dsimp only [need]; omega
+        omega
+      let w1 : List Bool :=
+        List.replicate (uOf x) true ++ false :: List.replicate (L - uOf x - 1) false
+      have hw1_len : w1.length = L := by
+        simp only [w1, List.length_append, List.length_replicate, List.length_cons]
+        omega
+      have htake (r : List Bool) : ((w1 ++ r).takeWhile id).length = uOf x := by
+        have htw : (w1 ++ r).takeWhile id = List.replicate (uOf x) true := by
+          simp only [w1, List.append_assoc, List.cons_append]
+          rw [List.takeWhile_append_of_pos (by simp),
+            List.takeWhile_cons_of_neg (by decide), List.append_nil]
+        rw [htw, List.length_replicate]
+      rw [List.replicate_succ, alternation_true_cons]
+      refine ⟨w1, hw1_len, (alternation_const.mpr trivial).mono fun r _ => ?_⟩
+      refine ⟨?_, ?_⟩
+      · have hspec : (simulate (decodeDesc x) (x.map eBit) (uOf x)).2 = true := by
+          simpa only [uOf, hx, ↓reduceDIte] using Classical.choose_spec hx
+        simpa only [Function.comp_apply, g, P, htake r, universal] using hspec
+      · have hL_le : L ≤ (encProd encBits encBits (x, w1 ++ r)).length := by
+          simp only [encProd_apply, encBits_apply, List.length_append, length_delimit, hw1_len]
+          omega
+        have hpow_le : ((encProd encBits encUnary (x, uOf x)).length + 1) ^ d ≤ L := by
+          simp only [encBits_apply, one_mul] at hL
+          have : ((encProd encBits encUnary (x, uOf x)).length + 1) ^ d ≤ need x := by
+            dsimp only [need]
+            omega
+          omega
+        simp only [g, htake r]
+        omega
+    · exact alternation_const.mp (hAlt.mono fun w hw =>
+        ⟨(w.takeWhile id).length, by simpa only [Function.comp_apply, g, P, universal] using hw⟩)
+  · obtain ⟨_, _, _, hdec⟩ := ATIME_subset_DSPACE hATIME
+    exact not_isDecidable_selfHaltingProblem ⟨_, _, hdec⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.TimeSpace.SigmaKTIMEBoundary

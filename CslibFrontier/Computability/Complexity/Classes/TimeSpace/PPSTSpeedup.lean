@@ -21,12 +21,14 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.PPSTSpeedup.Inte
 Formalizes the `Σ₄TIME` deterministic speedup theorem of
 [Paul, Pippenger, Szemerédi, and Trotter, FOCS 1983][PaulPippengerSzemerediTrotter1983]:
 every deterministic multitape Turing machine running in time `t(n)` can be simulated in
-four-quantifier alternating time `O(n + t(n) / (Nat.logStar (t n) + 1))`:
+four-quantifier (three-alternation) verifier-form time
+`SigmaKTIME 4 encBits (fun n => n + t n / (Nat.logStar (t n) + 1))`:
 
 * `Cslib.Complexity.PPST.DTIME_subset_SigmaFourTIME_div_logStar`:
   `DTIME encBits t ⊆ SigmaKTIME 4 encBits (fun n => n + t n / (Nat.logStar (t n) + 1))`.
 * `Cslib.Complexity.PPST.DTIME_mul_logStar_subset_SigmaFourTIME_id`:
-  `DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id`.
+  `DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id`
+  (embedding into native `ATIME encBits id` via `Cslib.Complexity.SigmaKTIME_id_subset_ATIME`).
 
 ## Architecture
 
@@ -60,16 +62,23 @@ open _root_.Turing _root_.Turing.MultiTapeTM
 open Cslib.Complexity
 
 /-- **PPST (1983) `Σ₄TIME` speedup:** every language decided by a deterministic multitape Turing
-machine in time `t(n)` belongs to `SigmaKTIME 4` in time
-`O(n + t(n) / (Nat.logStar (t n) + 1))`
+machine in time `t(n)` belongs to the four-quantifier (three-alternation) verifier-form class
+`SigmaKTIME 4 encBits` at bound `s(n) = n + t(n) / (Nat.logStar (t n) + 1)`
 [Paul, Pippenger, Szemerédi, and Trotter, FOCS 1983][PaulPippengerSzemerediTrotter1983].
 
 Compared with the paper's `DTIME(t(n) log* t(n)) ⊆ Σ₄TIME(t(n))` (equivalently
-`DTIME(t(n)) ⊆ Σ₄TIME(t(n) / log* t(n))`) for time-constructible `t(n) ≥ n`, this statement
-requires no time-constructibility hypothesis on `t` (the existential witness supplies the block
-parameters `b` and `q` directly and the verifier is clocked linearly on the encoded input via
-`mem_SigmaKTIME_of_honest_time_le`), and includes the explicit `n +` term so the bound holds without
-assuming `t(n) ≥ n` (absorbing linear input-reading time). -/
+`DTIME(t(n)) ⊆ Σ₄TIME(t(n) / log* t(n))`) for time-constructible `t(n) ≥ n`, this theorem
+requires no time-constructibility hypothesis on `t` because the existential witness supplies the
+block parameters `b` and `q` directly and the verifier is clocked linearly in the encoded pair
+length `|encProd encBits encBits (x, w)| = Θ(n + L)` via `mem_SigmaFourTIME_of_honest_time_le`
+(which wraps `Cslib.Complexity.mem_SigmaKTIME_of_honest_time_le`), and it includes the explicit
+`n +` term to absorb linear input reading without assuming `t(n) ≥ n`. Note the target model
+caveat: `SigmaKTIME 4 encBits s` is a threshold-monotone 4-quantifier (3-alternation) verifier
+class with externally quantified block length `L ≥ c * s(n) + c`, matching native
+all-branches-halting `Σ₄`-ATM time `O(s(n))` only when `s(n) = n + t(n) / (Nat.logStar (t n) + 1)`
+is time-constructible (for non-constructible `s`, `L` acts as a free unary clock); in Lean, only
+the `s = id` bridge `Cslib.Complexity.SigmaKTIME_id_subset_ATIME` is currently formalized (see
+`DTIME_mul_logStar_subset_SigmaFourTIME_id`). -/
 theorem DTIME_subset_SigmaFourTIME_div_logStar {t : ℕ → ℕ} :
     DTIME encBits t ⊆ SigmaKTIME 4 encBits (fun n => n + t n / (Nat.logStar (t n) + 1)) := by
   intro A hA
@@ -82,7 +91,9 @@ theorem DTIME_subset_SigmaFourTIME_div_logStar {t : ℕ → ℕ} :
   exact mem_SigmaFourTIME_of_honest_time_le (K := K) (hCore.comp unpackPPST_inO) hcomplete
     (fun x L u₁ _ hu₁ hall => ppstVerifier_sound M hM x L u₁ hu₁ hall)
 
-/-- **PPST (1983) linear-log-star corollary:** `DTIME(n · (Nat.logStar n + 1)) ⊆ Σ₄TIME(n)`. -/
+/-- **PPST (1983) linear-log-star corollary:** `DTIME(n · (Nat.logStar n + 1)) ⊆ Σ₄TIME(n)`
+(composing with `Cslib.Complexity.SigmaKTIME_id_subset_ATIME` lands in native
+`ATIME encBits id`). -/
 theorem DTIME_mul_logStar_subset_SigmaFourTIME_id :
     DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id := by
   refine (DTIME_subset_SigmaFourTIME_div_logStar).trans ?_

@@ -67,11 +67,17 @@ register_result "ppst-dtime-sigma-four-speedup" where
     pp. 434–435 / PDF pp. 6–7). Verified DTIME, SigmaKTIME, \
     DTIME_subset_SigmaFourTIME_div_logStar, and DTIME_mul_logStar_subset_SigmaFourTIME_id."
   scope := "Native deterministic multi-tape Turing machines (DTIME encBits t, arbitrary fixed \
-    number of work tapes, constant factors absorbed) simulated in 4-alternation time \
-    (SigmaKTIME 4 encBits). DTIME_subset_SigmaFourTIME_div_logStar proves \
+    number of work tapes, constant factors absorbed) simulated in 4-quantifier (3-alternation) \
+    verifier time (SigmaKTIME 4 encBits, a threshold-monotone verifier class with externally \
+    quantified block length L ≥ c * s(n) + c and verifier clocked linearly in \
+    |encProd encBits encBits (x, w)| = Θ(n + L)). DTIME_subset_SigmaFourTIME_div_logStar proves \
     DTIME encBits t ⊆ SigmaKTIME 4 encBits (fun n => n + t n / (Nat.logStar (t n) + 1)) for \
     every t : ℕ → ℕ with no time-constructibility hypothesis and without assuming t n ≥ n \
-    (the explicit n + term absorbs linear input reading). \
-    DTIME_mul_logStar_subset_SigmaFourTIME_id derives the linear-time corollary \
-    DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 encBits id. Theorem 4.3's \
-    strict linear-time separation Δ_0(n) ⊊ Σ_{1,2}(n) is not formalized here."
+    (the explicit n + term absorbs linear input reading); however, SigmaKTIME 4 encBits s matches \
+    native all-branches-halting Σ₄-ATM time O(s(n)) only when \
+    s(n) = n + t(n) / (Nat.logStar (t n) + 1) is time-constructible (for non-constructible s, L \
+    acts as a free unary clock), and only the s = id bridge SigmaKTIME_id_subset_ATIME is \
+    currently formalized in Lean. DTIME_mul_logStar_subset_SigmaFourTIME_id derives the \
+    linear-time corollary DTIME encBits (fun n => n * (Nat.logStar n + 1)) ⊆ SigmaKTIME 4 \
+    encBits id (which embeds into native ATIME encBits id via SigmaKTIME_id_subset_ATIME). \
+    Theorem 4.3's strict linear-time separation Δ_0(n) ⊊ Σ_{1,2}(n) is not formalized here."

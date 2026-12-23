@@ -33,11 +33,16 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # `Σ_k TIME` and Nepomnjascii's theorem (`TISP(n ^ k, n ^ (1 - ε)) ⊆ Σ_c TIME(n)`)
 
-Defines the constant-alternation time classes `SigmaKTIME k enc t` and `PiKTIME k enc t` using
-`Cslib.Complexity.Alternation` (extending `Cslib.Complexity.SigmaTwoTIME` to arbitrary `k : ℕ`),
-bridges `SigmaKTIME k enc id` to native alternating multitape Turing machines
-(`Cslib.Complexity.ATIME enc id`), and proves Nepomnjascii's theorem ([Nepomnjascii1970];
-[FortnowVanMelkebeek2000]):
+Defines the `k`-quantifier (`k - 1`-alternation for `k ≥ 1`) verifier-form time classes
+`SigmaKTIME k enc t` and `PiKTIME k enc t` using `Cslib.Complexity.Alternation` (extending
+`Cslib.Complexity.SigmaTwoTIME` to arbitrary `k : ℕ`), bridges `SigmaKTIME k enc id` to native
+all-branches-halting alternating multitape Turing machines (`Cslib.Complexity.ATIME enc id`), and
+proves Nepomnjascii's theorem ([Nepomnjascii1970]; [FortnowVanMelkebeek2000]). Informally, for
+`k ≥ 1`, `SigmaKTIME k enc t` and `PiKTIME k enc t` match native `k`-quantifier alternating time
+`O(t n)` only for time-constructible `t` with `t n ≥ n`; for non-time-constructible `t ≥ n`, the
+externally quantified block length `L ≥ c * t n + c` acts as a free unary clock (admitting strictly
+larger classes, including undecidable sets for uncomputable `t`), and only the one-way `t = id`
+bridge `Cslib.Complexity.SigmaKTIME_id_subset_ATIME` is currently proved in Lean:
 
 * For any deterministic time–space bound `t n ≤ C * (n + 1) ^ k` and `s n ^ q ≤ C * (n + 1) ^ r`
   with `r < q`, recursive `m`-ary block splitting with branching factor
@@ -87,16 +92,20 @@ open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (bitsEq linPair linAppend
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- **`k`-quantifier alternating time** `Σ_k TIME(t)` (starting existentially):
-at `k = 0`, this is deterministic time `DTIME enc t`; for `k ≥ 1`, the problems `A` with a verifier
-`V : α × List Bool → Bool` computable in linear time and space on encoded pairs `(a, w)` and a
-threshold `c` such that for every block length `L ≥ c * t (enc a).length + c`, `a ∈ A` iff
+/-- **`k`-quantifier (`k - 1`-alternation for `k ≥ 1`) verifier-form alternating time**
+`Σ_k TIME(t)` (starting existentially): at `k = 0`, this is deterministic time `DTIME enc t`; for
+`k ≥ 1`, the problems `A` with a threshold-monotone verifier `V : α × List Bool → Bool` computable
+in linear time and space in `|encProd enc encBits (a, w)| = Θ(|enc a| + L)` and a threshold `c`
+such that for every externally quantified block length `L ≥ c * t (enc a).length + c`, `a ∈ A` iff
 `Alternation true (List.replicate k L)` holds on `fun w => V (a, w) = true`.
 
-As in `Cslib.Complexity.SigmaTwoTIME`, for `k ≥ 1` the verifier always reads the encoded instance
-in linear time, so this matches native alternating time `O(t n)` in the standard regime `t n ≥ n`;
-below linear time (`t = o(n)`), `Σ_k TIME(t)` at `k ≥ 1` still allows linear-time verification on
-the instance. -/
+As in `Cslib.Complexity.SigmaTwoTIME`, informally for `k ≥ 1` this matches native
+all-branches-halting `k`-quantifier (`k - 1`-alternation) alternating time `O(t n)` only for
+time-constructible `t` with `t n ≥ n`. Below linear time (`t = o(n)`), the verifier still reads the
+instance in linear time; for non-time-constructible `t` with `t n ≥ n`, the externally quantified
+block length `L` acts as a free unary clock (admitting strictly larger classes, including
+undecidable sets for uncomputable `t`). Only the one-way `t = id` bridge
+`Cslib.Complexity.SigmaKTIME_id_subset_ATIME` is currently proved in Lean. -/
 def SigmaKTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   match k with
   | 0 => DTIME enc t
@@ -108,10 +117,11 @@ def SigmaKTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set �
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ A ↔ Alternation true (List.replicate (k + 1) L) fun w => V (a, w) = true)}
 
-/-- **`k`-quantifier alternating time** `Π_k TIME(t)` (starting universally):
-at `k = 0`, this is deterministic time `DTIME enc t`; for `k ≥ 1`, dual to `SigmaKTIME k enc t`
-with the first quantifier universal (with the same `t n ≥ n` linear-input-scan convention as
-`SigmaKTIME` and `SigmaTwoTIME`). -/
+/-- **`k`-quantifier (`k - 1`-alternation for `k ≥ 1`) verifier-form alternating time**
+`Π_k TIME(t)` (starting universally): at `k = 0`, this is deterministic time `DTIME enc t`; for
+`k ≥ 1`, dual to `SigmaKTIME k enc t` with the first quantifier universal, sharing the same
+threshold-monotone verifier-form model and time-constructible `t n ≥ n` caveat as `SigmaKTIME` and
+`SigmaTwoTIME` (including the free-unary-clock behavior for non-time-constructible `t`). -/
 def PiKTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   match k with
   | 0 => DTIME enc t
