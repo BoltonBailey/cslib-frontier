@@ -7,17 +7,12 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.FourierFolding
 public import CslibFrontier.Computability.Communication.ParityDecisionTree
 public import CslibFrontier.Computability.Communication.Rank
 public import CslibFrontier.Computability.Communication.SubspaceSampling
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tsang–Wong–Xie–Zhang XOR Log-Rank and Parity Decision Tree Upper Bound
@@ -323,21 +318,12 @@ private theorem pdt_folding_step {ι : Type*} [Fintype ι] [DecidableEq ι] (f :
   obtain ⟨Ss, a_mono, hlen, ha_mono⟩ := exists_const_affineSubspace_of_fourierSparsity f
   let V : Submodule Bool (ι → Bool) :=
     { carrier := {v | ∀ S ∈ Ss, parityOn S v = false}
-      add_mem' := fun {u v} hu hv S hS => by
-        rw [parityOn_add, hu S hS, hv S hS]
-        rfl
-      zero_mem' := fun S _ => by
-        change parityOn S (0 : ι → Bool) = false
-        simp only [parityOn_eq_sum, Pi.zero_apply, Finset.sum_const_zero]
-        rfl
+      add_mem' := fun hu hv S hS => by simp [parityOn_add, hu S hS, hv S hS]
+      zero_mem' := fun S _ => (parityOnAddMonoidHom S).map_zero
       smul_mem' := fun b v hv S hS => by
         cases b
-        · change parityOn S (false • v) = false
-          rw [show (false : Bool) = 0 from rfl, zero_smul]
-          simp only [parityOn_eq_sum, Pi.zero_apply, Finset.sum_const_zero]
-        · change parityOn S (true • v) = false
-          rw [show (true : Bool) = 1 from rfl, one_smul]
-          exact hv S hS }
+        · simpa [show false = (0 : Bool) from rfl] using (parityOnAddMonoidHom S).map_zero
+        · simpa [show true = (1 : Bool) from rfl] using hv S hS }
   obtain ⟨k, L, πB, hLπ, hLV⟩ := exists_submodule_retract V
   let normPt (a' : ι → Bool) : ι → Bool := a' + L (πB a')
   have hLw_eq (a' : ι → Bool) (w : Fin k → Bool) :
@@ -352,46 +338,34 @@ private theorem pdt_folding_step {ι : Type*} [Fintype ι] [DecidableEq ι] (f :
       10 * √(((s + 1) / 2 : ℕ) : ℝ) * (Nat.clog 2 ((s + 1) / 2 + 1) : ℝ) := by
     rcases folding_collapse_of_const_coset f (normPt a_mono) (normPt a') L hmono_norm with
       hconst | hsp
-    · have h0 : (subTree a').depth = 0 := Nat.eq_zero_of_le_zero <|
-        (hsub_depth_le a').trans <| (ParityDecisionTree.complexity_le_of_computes
-          (t := .leaf (f (normPt a'))) (fun u => (hconst u).symm)).trans
-            (by simp [ParityDecisionTree.depth])
-      rw [h0, Nat.cast_zero]
+    · rw [Nat.eq_zero_of_le_zero <| (hsub_depth_le a').trans <| by
+        simpa [ParityDecisionTree.depth] using
+          ParityDecisionTree.complexity_le_of_computes (t := .leaf _) fun u => (hconst u).symm,
+        Nat.cast_zero]
       positivity
     · refine (Nat.cast_le.mpr (hsub_depth_le a')).trans ((hrec k _ hsp).trans ?_)
-      have hsqrt : √(fourierSparsitySign (fun u => f (normPt a' + L u)) : ℝ) ≤
-          √(((s + 1) / 2 : ℕ) : ℝ) := Real.sqrt_le_sqrt (by exact_mod_cast hsp)
-      have hclog : (Nat.clog 2 (fourierSparsitySign (fun u => f (normPt a' + L u)) + 1) : ℝ) ≤
-          (Nat.clog 2 ((s + 1) / 2 + 1) : ℝ) := by
-        exact_mod_cast Nat.clog_mono_right 2 (Nat.add_le_add_right hsp 1)
-      gcongr
+      exact mul_le_mul
+        (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Nat.cast_le.mpr hsp)) (by norm_num))
+        (Nat.cast_le.mpr (Nat.clog_mono_right 2 (Nat.add_le_add_right hsp 1)))
+        (Nat.cast_nonneg _) (by positivity)
   let B : ℕ := Nat.floor (10 * √(((s + 1) / 2 : ℕ) : ℝ) * (Nat.clog 2 ((s + 1) / 2 + 1) : ℝ))
   let leafTree (a' : ι → Bool) : ParityDecisionTree ι Bool :=
     (subTree a').mapQueries (linearAdj πB)
-  let t : ParityDecisionTree ι Bool := ParityDecisionTree.queryList (f 0) leafTree Ss []
-  have ht_computes : t.Computes f := fun x => by
+  have ht_computes : (ParityDecisionTree.queryList (f 0) leafTree Ss []).Computes f := fun x => by
     obtain ⟨a', -, ha'_Ss, heval⟩ :=
       ParityDecisionTree.eval_queryList (f 0) leafTree Ss [] x (by simp)
-    rw [heval]
-    dsimp only [leafTree]
-    rw [ParityDecisionTree.eval_mapQueries (linearAdj πB) πB
+    rw [heval, ParityDecisionTree.eval_mapQueries (linearAdj πB) πB
       (fun T z => (parityOn_linearMap πB T z).symm), hsub_computes a' (πB x)]
-    have hdiff : x + a' ∈ V := fun S hS => by
-      rw [parityOn_add, ha'_Ss S hS]
-      cases parityOn S x <;> rfl
-    have hx_eq : normPt a' + L (πB x) = x := by
-      rw [show normPt a' = a' + L (πB a') from rfl, add_assoc, ← map_add, ← map_add, add_comm a' x,
-        hLπ (x + a') hdiff, add_comm x a', ← add_assoc]
-      funext j
+    exact congrArg f <| by
+      rw [show normPt a' + L (πB x) = a' + L (πB (a' + x)) by simp [normPt, map_add, add_assoc],
+        hLπ (a' + x) fun S hS => by simp [parityOn_add, ha'_Ss S hS]]
+      ext j
       simp only [Pi.add_apply]
       cases a' j <;> cases x j <;> rfl
-    exact congrArg f hx_eq
-  have ht_depth : t.depth ≤ Ss.length + B :=
+  refine (Nat.cast_le.mpr <| (ParityDecisionTree.complexity_le_of_computes ht_computes).trans <|
     ParityDecisionTree.depth_queryList_le (f 0) leafTree B
-      (fun a' => by simpa [leafTree] using Nat.le_floor (hsub_bound a')) Ss []
-  have hpdt_le : (ParityDecisionTree.complexity f : ℝ) ≤ (Ss.length : ℝ) + (B : ℝ) := by
-    exact_mod_cast (ParityDecisionTree.complexity_le_of_computes ht_computes).trans ht_depth
-  exact hpdt_le.trans (pdt_folding_arith_le hs2 hlen (Nat.floor_le (by positivity)))
+      (fun a' => by simpa [leafTree] using Nat.le_floor (hsub_bound a')) Ss []).trans ?_
+  simpa using pdt_folding_arith_le hs2 hlen (Nat.floor_le (by positivity))
 
 /-- Strong-induction real-valued PDT upper bound for types in `Type`. -/
 private theorem parityDecisionTree_complexity_real_le_type0 (N : ℕ) :
@@ -475,31 +449,16 @@ theorem ecomplexityFun_xor_le_sqrt_rank_log {ι : Type*} [Finite ι]
             rw [Real.sqrt_mul (by positivity), Real.sqrt_sq (by norm_num)]
     have hsqrt_r : √(r : ℝ) ≤ 2 * (Nat.sqrt r : ℝ) := sqrt_le_two_mul_natSqrt hr1
     have hclog_le : Nat.clog 2 (s + 1) ≤ Nat.clog 2 (r + 1) + 1 := by nat_log
-    have hclog_r : (Nat.clog 2 (s + 1) : ℝ) ≤ (Nat.clog 2 (r + 1) + 1 : ℕ) := by
-      exact_mod_cast hclog_le
-    have hclog_nn : 0 ≤ (Nat.clog 2 (s + 1) : ℝ) := Nat.cast_nonneg _
-    have hsqrt_nn : 0 ≤ √(s : ℝ) := Real.sqrt_nonneg _
-    have hns_nn : 0 ≤ (Nat.sqrt r : ℝ) := Nat.cast_nonneg _
-    have hr_nn : 0 ≤ √(r : ℝ) := Real.sqrt_nonneg _
-    have hpdt_real : (ParityDecisionTree.complexity f : ℝ) ≤
-        ((30 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1) : ℕ) : ℝ) := by
-      have h1 : 10 * √(s : ℝ) * (Nat.clog 2 (s + 1) : ℝ) ≤
-          15 * √(r : ℝ) * (Nat.clog 2 (s + 1) : ℝ) := by nlinarith
-      have h2 : 15 * √(r : ℝ) * (Nat.clog 2 (s + 1) : ℝ) ≤
-          30 * (Nat.sqrt r : ℝ) * (Nat.clog 2 (s + 1) : ℝ) := by nlinarith
-      have h3 : 30 * (Nat.sqrt r : ℝ) * (Nat.clog 2 (s + 1) : ℝ) ≤
-          30 * (Nat.sqrt r : ℝ) * ((Nat.clog 2 (r + 1) + 1 : ℕ) : ℝ) := by nlinarith
-      rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat]
-      linarith
     have hpdt_nat : ParityDecisionTree.complexity f ≤
         30 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1) := by
-      exact_mod_cast hpdt_real
-    refine (ParityDecisionTree.ecomplexityFun_xor_le_two_mul_pdt f).trans ?_
-    have hmul2 : 2 * ParityDecisionTree.complexity f ≤
-        60 * Nat.sqrt r * (Nat.clog 2 (r + 1) + 1) := by
-      have h2 := Nat.mul_le_mul_left 2 hpdt_nat
-      linarith
-    exact_mod_cast hmul2
+      rw [← Nat.cast_le (α := ℝ)]
+      refine hreal.trans ((mul_le_mul
+        (show 10 * √(s : ℝ) ≤ 30 * (Nat.sqrt r : ℝ) by linarith)
+        (Nat.cast_le.mpr hclog_le) (Nat.cast_nonneg _) (by positivity)).trans_eq ?_)
+      push_cast
+      ring
+    exact (ParityDecisionTree.ecomplexityFun_xor_le_two_mul_pdt f).trans <|
+      Nat.cast_le.mpr <| by linarith [Nat.mul_le_mul_left 2 hpdt_nat]
 
 /-- `2 ≤ r` form of the TWXZ13 XOR Log-Rank upper bound in terms of `Nat.clog 2 r`:
 `D^{cc}(f ∘ XOR) ≤ 180 * Nat.sqrt r * Nat.clog 2 r` whenever `2 ≤ rank(M_{f ∘ XOR})`. -/
