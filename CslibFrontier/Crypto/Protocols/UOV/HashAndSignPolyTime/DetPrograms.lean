@@ -149,6 +149,15 @@ private theorem runWith_wordDetTypedReplayForger_map_state
   rw [← hrun, PMF.map_comp, PMF.map_comp]
   rfl
 
+private theorem lookup_dec_eq {β : Type} (k : List Bool) (l : List (List Bool × β)) :
+    @List.lookup (List Bool) β (@instBEqOfDecidableEq (List Bool) inferInstance) k l = l.lookup k :=
+  List.lookup_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance k l
+
+private theorem contains_dec_eq (l : List (List Bool)) (k : List Bool) :
+    @List.contains (List Bool) (@instBEqOfDecidableEq (List Bool) inferInstance) l k =
+      l.contains k :=
+  List.contains_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance l k
+
 /-- State handler for the word-level deterministic `PS` distinguisher
 `detPSDistinguisherWord`. -/
 @[expose] noncomputable def wordDetPSHandler (targetLen psBound : ℕ → ℕ)
@@ -199,11 +208,10 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   let entryEnc : DetPSCacheEntry ↪ List Bool := encProd encBits (encSilentOption encBits)
   let stateEnc : List (List Bool × DetPSCacheEntry) × List (List Bool) ↪ List Bool :=
     encProd (encList (encProd encBits entryEnc)) (encList encBits)
-  let callerEnc : (ℕ × List Bool) × List Bool ↪ List Bool :=
-    encProd (encProd encUnary encBits) encBits
   have hRun := (ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
       ).run_interpret_preprocess_open_of_bounded_growth
-    (input := callerEnc) (operationEncoding := encBool) (stateEncoding := stateEnc)
+    (input := encProd (encProd encUnary encBits) encBits) (operationEncoding := encBool)
+    (stateEncoding := stateEnc)
     (handler := fun a req st => wordDetPSHandler sys.targetLen psBound a.1 req st)
     (prepare := fun a => (a.1.1, a.1.2, a.2)) (initial := fun _ => ([], []))
     (growth := fun a w => 16 * w.length + 12 * sys.targetLen a.1.1 + 8 * psBound a.1.1 + 64)
@@ -217,11 +225,10 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       supp_cases hres [wordDetPSHandler, OracleComp.support,
         ProbOracleComp.supportWith_query]
       · exact Nat.le_add_right _ _
-      · have := hdec (dropDelimited (List.take (psBound n) ‹_›))
-        have hdrop := length_dropDelimited_le (List.take (psBound n) ‹_›)
-        enc_len [stateEnc, entryEnc, BitString.length_listRow, List.length_take] at hdrop ⊢
-      · enc_len [stateEnc, entryEnc]
-      · have := hdec (dropDelimited (List.take (psBound n) ‹_›))
+      all_goals
+        try enc_len [stateEnc, entryEnc]
+      all_goals
+        have := hdec (dropDelimited (List.take (psBound n) ‹_›))
         have hdrop := length_dropDelimited_le (List.take (psBound n) ‹_›)
         enc_len [stateEnc, entryEnc, BitString.length_listRow, List.length_take] at hdrop ⊢
   have hImpl : IsOraclePPTOn (encProd encUnary encBits) encBool
@@ -242,11 +249,6 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
           !(DetPSReplayOut.signed res).contains (DetPSReplayOut.msg res))) := by
     realize_ppt
   refine hImpl.congr fun ⟨n, pk⟩ State oracle s => ?_
-  have hbeqL := List.lookup_beq_congr
-    (β := BitString (sys.targetLen n) × Option (List Bool))
-    (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance
-  have hbeqMem :=
-    List.contains_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance
   dsimp only [detPSDistinguisherWord, detPSDistinguisher]
   rw [ProbOracleComp.runWith_simulate]
   simp only [runWith_norm, ProbOracleComp.runWith_run_interpret,
@@ -256,7 +258,7 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   let repPS : (List (List Bool × (BitString (sys.targetLen n) × Option (List Bool))) ×
       List (List Bool)) × State →
       (List (List Bool × DetPSCacheEntry) × List (List Bool)) × State :=
-    fun ((cacheT, signed), st) => ((cacheT.map fun (m, v) => (m, repEntry v), signed), st)
+    fun ((cacheT, signed), st) => ((cacheT.map fun e => (e.1, repEntry e.2), signed), st)
   let psOracle : Unit → StateT State PMF (BitString (sys.targetLen n) × Option (List Bool)) :=
     fun _ s₁ => ProbOracleComp.runWith oracle ((fun w =>
       decodeWordPSReply (sys.targetLen n) (List.take (psBound n) w)) <$>
@@ -273,49 +275,32 @@ theorem isOraclePPT_detPSDistinguisherWord (sys : WordTrapdoorPreimageSystem)
       (detRoutedStep (sys.targetLen n) midL q st).map (fun (a, st') => (a, repPS st')) =
         stepR q (repPS st) := by
     rintro ⟨b, w⟩ ⟨⟨cacheT, signed⟩, st⟩
-    have hluW := List.lookup_map_snd cacheT repEntry w
-    dsimp only [detRoutedStep, midL, stepR, psOracle, repPS]
-    cases hlook : cacheT.lookup w with
-    | some entry =>
-      cases b <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte, detPSHandler, wordDetPSHandler,
-          StateT.run, hbeqL, hluW, hlook, Option.map_some, Option.isSome_some, Option.getD_some,
-          runWith_norm, pmf_norm]
-        rfl
-    | none =>
-      cases b <;>
-      · simp only [Bool.false_eq_true, ↓reduceIte, detPSHandler, wordDetPSHandler,
-          StateT.run, hbeqL, hluW, hlook]
-        simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-          runWith_norm, pmf_norm, Function.comp_def, decodeWordPSReply, repEntry,
-          encBitString_apply, BitString.listRow_zero]
-        rfl
-  have hrun := congrArg (·.bind fun ((m, xOpt), (cacheW, signedW), ext) =>
-      ProbOracleComp.runWith oracle
-        (if (cacheW.lookup m).isSome then do
-          let yStarBits ← pure ((cacheW.lookup m).getD ([], none)).1
-          return (sys.wordCheck n pk yStarBits xOpt && !signedW.contains m)
-        else do
-          let yStarBits ← ProbOracleComp.sample (BitString.sampleList (sys.targetLen n))
-          return (sys.wordCheck n pk yStarBits xOpt && !signedW.contains m)) ext)
-    (runWith_wordDetTypedReplayForger_map_state sys keyC keyD c d k Control machine n pk
-      midL stepR repPS hstep (([], []), s))
-  simp only [repPS, List.map_nil, pmf_norm] at hrun
-  dsimp only [DetPSReplayOut.msg, DetPSReplayOut.sig, DetPSReplayOut.cache, DetPSReplayOut.signed]
-  refine hrun.trans ?_
+    cases hlook : cacheT.lookup w <;> cases b <;>
+    · simp only [detRoutedStep, midL, stepR, psOracle, repPS, Bool.false_eq_true, ↓reduceIte,
+        detPSHandler, wordDetPSHandler, StateT.run, lookup_dec_eq, List.lookup_map_snd, hlook,
+        Option.map_some, Option.map_none, Option.isSome_some, Option.isSome_none,
+        Option.getD_some, runWith_norm, pmf_norm, Function.comp_def, decodeWordPSReply,
+        encBitString_apply, BitString.listRow_zero]
+      rfl
+  rw [runWith_wordDetTypedReplayForger, PMF.bind_bind]
+  refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+  have hrun := OracleComp.run_interpret_map_state (detRoutedStep (sys.targetLen n) midL) stepR
+    repPS hstep (ROMSignature.savedWordReplay machine
+      (fun op w => OracleComp.query (spec := ROMSignature.RawWordSpec) (op, w))
+      c d keyC keyD (n, pk, coins)) (([], []), s)
+  simp only [← OracleComp.runWith_eq_run_interpret, repPS, List.map_nil] at hrun
+  dsimp only [midL, stepR, psOracle, StateT.run] at hrun
+  dsimp only [StateT.run]
+  rw [← hrun, PMF.bind_map, PMF.bind_map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨m, xOpt⟩, ⟨cacheT, signed⟩, st⟩ _ => ?_
-  have hluW := List.lookup_map_snd cacheT repEntry m
-  dsimp only [Function.comp_def, repPS] at hluW ⊢
-  cases hlook : cacheT.lookup m with
-  | some entry =>
-    simp only [hbeqL, hluW, hlook, hbeqMem, Option.map_some, Option.isSome_some, Option.getD_some,
-      ↓reduceIte, runWith_norm, pmf_norm, sys.toTyped_check_eq, repEntry]
-  | none =>
-    simp only [hbeqL, hluW, hlook, hbeqMem, Option.map_none, Option.isSome_none, Bool.false_eq_true,
-      ↓reduceIte, runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
-      BitString.uniformList]
-    refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-    simp only [sys.toTyped_check_eq, encBitString_apply]
+  dsimp only [DetPSReplayOut.msg, DetPSReplayOut.sig, DetPSReplayOut.cache,
+    DetPSReplayOut.signed, Function.comp_def]
+  rw [List.lookup_map_snd]
+  cases hlook : cacheT.lookup m <;>
+    simp only [lookup_dec_eq, contains_dec_eq, hlook, Option.map_some, Option.map_none,
+      Option.isSome_some, Option.isSome_none, Option.getD_some, Bool.false_eq_true, ↓reduceIte,
+      runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
+      BitString.uniformList, sys.toTyped_check_eq, encBitString_apply, repEntry]
 
 /-- Caller context for target-embedding deterministic handlers. -/
 structure DetTargetCaller where
@@ -481,15 +466,12 @@ private theorem detPSOneSimHandler_hCount_le {PK SK Target Preimage M : Type} [D
   rcases q with m | m <;> dsimp only [detPSOneSimHandler, Sum.elim_inl, Sum.elim_inr] at ha ⊢
   · rcases h : (@List.lookup M _ (@instBEqOfDecidableEq M _) m cache) with _ | ⟨_, _ | _, _⟩ <;>
       simp only [h] at ha <;> supp_cases ha <;> dsimp only <;> omega
-  · cases h : (@List.lookup M _ (@instBEqOfDecidableEq M _) m cache) with
-    | some _ =>
-      simp only [h] at ha
+  · cases h : (@List.lookup M _ (@instBEqOfDecidableEq M _) m cache) <;> simp only [h] at ha
+    all_goals try split_ifs at ha
+    all_goals
       supp_cases ha
       dsimp only
       omega
-    | none =>
-      simp only [h] at ha
-      split_ifs at ha <;> supp_cases ha <;> dsimp only <;> omega
 
 theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     (psBound : ℕ → ℕ)
@@ -506,14 +488,11 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     fun B hB ⟨n, pk, yStarWord, jVal⟩ req ⟨cache, signed, hCount⟩ res hres => by
       supp_cases hres [wordDetPSOneSimHandler, apply_ite ProbComp.eval]
       · exact Nat.le_add_right _ _
-      · enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
+      all_goals
+        try enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
           encDetPSOneEntryFields]
-      · have := hB (n, pk) _ ‹_›
-        enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
-          encDetPSOneEntryFields, encWordOptPair] at this ⊢
-      · enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
-          encDetPSOneEntryFields]
-      · have := hB (n, pk) _ ‹_›
+      all_goals
+        have := hB (n, pk) _ ‹_›
         enc_len [encDetPSOneState_apply, encDetPSOneStateFields, encDetPSOneEntry_apply,
           encDetPSOneEntryFields, encWordOptPair] at this ⊢
   have hImpl : IsOraclePPTOn (encProd encUnary encBits) encBool
@@ -551,11 +530,8 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   simp only [runWith_norm, pmf_norm, Function.comp_def, decodeWordPSReply]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨yxStarWord, s₁⟩ _ => ?_
   let yStar := BitString.ofList (sys.targetLen n) (undelimit (List.take (psBound n) yxStarWord))
-  have hyStarBits : BitString.listRow (sys.targetLen n) 0
-      (undelimit (List.take (psBound n) yxStarWord)) = encBitString (sys.targetLen n) yStar := by
-    simp only [yStar, encBitString_apply, BitString.listRow_zero]
-  rw [hyStarBits]
-  simp only [ProbComp.eval_uniform, eval_sampleDyadicIndex_eq_map_val, pmf_norm]
+  simp only [BitString.listRow_zero, ← encBitString_apply, ProbComp.eval_uniform,
+    eval_sampleDyadicIndex_eq_map_val, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun jStar _ => ?_
   simp only [Function.comp_def, ProbOracleComp.eval_runState, runWith_wordDetTypedReplayForger,
     pmf_norm]
@@ -572,10 +548,6 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
   let TypedCacheEntry :=
     BitString (sys.targetLen n) × Option (Option (List Bool)) × Option ℕ
   let TypedState := List (List Bool × TypedCacheEntry) × List (List Bool) × ℕ
-  have hbeqL := List.lookup_beq_congr (α := List Bool) (β := TypedCacheEntry)
-    (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance
-  have hbeqMem := List.contains_beq_congr (@instBEqOfDecidableEq (List Bool) inferInstance)
-    inferInstance
   let stepL := detRoutedStep (sys.targetLen n) fun q st =>
     ProbComp.eval (detPSOneSimHandler (sys.toTyped n) pk jStar.val yStar q st)
   let stepR : (q : Bool × List Bool) → StateT DetPSOneState PMF (List Bool) :=
@@ -588,7 +560,7 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
         idxOpt.map fun idx => decide (Fin.ofNat (q_H + 1) idx = jStar)⟩
   let repR : TypedState → DetPSOneState :=
     fun (cacheT, signedT, hCount) =>
-      ⟨cacheT.map fun (m, v) => (m, repEntry v), signedT, hCount⟩
+      ⟨cacheT.map fun e => (e.1, repEntry e.2), signedT, hCount⟩
   let InvR : ℕ → TypedState → Prop := fun rem (_, _, hCount) => hCount + rem ≤ budget
   have hsmp := eval_toTyped_sampleSimPair sys n pk
   have hstep :
@@ -596,45 +568,40 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
         (stepL q st).map (fun (a, st') => (a, repR st')) = stepR q (repR st) ∧
         ∀ a st', (a, st') ∈ (stepL q st).support → InvR (rem - (if q.1 then 1 else 0)) st' := by
     intro rem ⟨b, w⟩ ⟨cacheT, signedT, hCount⟩ hinv hle
-    have hluW : (repR (cacheT, signedT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry :=
-      by simpa [repR] using List.lookup_map_snd cacheT repEntry w
-    have hpreserve : ∀ a st',
-        (a, st') ∈ (stepL (b, w) (cacheT, signedT, hCount)).support →
-          InvR (rem - (if b then 1 else 0)) st' := by
-      rintro a st' ha
+    refine ⟨?_, ?_⟩
+    · dsimp only [stepL, detRoutedStep, stepR, InvR] at hinv ⊢
+      cases hlook : cacheT.lookup w with
+      | some entry =>
+        rcases entry with ⟨y, optX, idxOpt⟩
+        cases b <;> cases optX <;>
+        · simp only [detPSOneSimHandler, wordDetPSOneSimHandler, lookup_dec_eq,
+            List.lookup_map_snd, hlook, Option.map_some, Option.isSome_some, Option.getD_some,
+            repR, pmf_norm]
+          rfl
+      | none =>
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte, detPSOneSimHandler, wordDetPSOneSimHandler,
+            lookup_dec_eq, List.lookup_map_snd, hlook, Option.map_none, Option.isSome_none,
+            repR, pmf_norm, ← hsmp]
+          rfl
+        · simp only [↓reduceIte] at hle ⊢
+          by_cases hj : hCount = jStar.val <;>
+            simp only [detPSOneSimHandler, wordDetPSOneSimHandler, lookup_dec_eq,
+              List.lookup_map_snd, hlook, Option.map_none, Option.isSome_none,
+              Bool.false_eq_true, ↓reduceIte, hj, repR, pmf_norm, ← hsmp]
+          · simp [repEntry, q_H, budget]
+          · refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
+            simp [repEntry, Fin.ext_iff,
+              Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt ((Nat.le_add_right hCount rem).trans hinv)
+                hbudget_lt), hj]
+    · rintro a ⟨_, _, hc₁⟩ ha
       cases b <;>
-      · supp_cases ha [stepL, detRoutedStep] with ⟨⟨_, st₁⟩, hst₁, _, rfl⟩
+      · supp_cases ha [stepL, detRoutedStep] with ⟨⟨_, st₁⟩, hst₁, _, hst⟩
         have hC := detPSOneSimHandler_hCount_le (sys.toTyped n) pk jStar.val yStar _ _ hst₁
-        rcases st₁ with ⟨_, _, hc₁⟩
+        cases hst
         simp only [InvR, Sum.elim_inl, Sum.elim_inr, Bool.false_eq_true, ↓reduceIte]
           at hinv hle hC ⊢
         omega
-    refine ⟨?_, hpreserve⟩
-    dsimp only [stepL, detRoutedStep, stepR, InvR] at hinv ⊢
-    cases hlook : cacheT.lookup w with
-    | some entry =>
-      rcases entry with ⟨y, optX, idxOpt⟩
-      rw [hlook, Option.map_some] at hluW
-      cases b <;> cases optX <;>
-      · simp only [detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook, hluW]
-        simp [repR, repEntry, pmf_norm]
-    | none =>
-      rw [hlook, Option.map_none] at hluW
-      cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, detPSOneSimHandler,
-          wordDetPSOneSimHandler, hbeqL, hlook, hluW]
-        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repR, pmf_norm, ← hsmp]
-        rfl
-      · simp only [↓reduceIte] at hle ⊢
-        have hCount_lt : hCount < q_H + 1 :=
-          Nat.lt_of_le_of_lt ((Nat.le_add_right hCount rem).trans hinv) hbudget_lt
-        by_cases hj : hCount = jStar.val
-        · simp only [detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook, hluW]
-          simp [hj, repR, repEntry, pmf_norm]
-        · simp only [detPSOneSimHandler, wordDetPSOneSimHandler, hbeqL, hlook, hluW, hj,
-            Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repR, pmf_norm, ← hsmp]
-          refine PMF.bind_congr_on_support _ _ _ fun yx _ => ?_
-          simp [repEntry, Fin.ext_iff, Nat.mod_eq_of_lt hCount_lt, hj]
   obtain ⟨hrun, hinv0⟩ := OracleComp.runWith_map_state_and_invariant_of_costBounded
     (fun q : Bool × List Bool => if q.1 then 1 else 0) stepL stepR repR
     InvR (fun _ _ ⟨_, _, _⟩ hr hi => Nat.le_trans (Nat.add_le_add_left hr _) hi) hstep
@@ -646,25 +613,23 @@ theorem isOraclePPT_detPSOneDistinguisherWord (sys : WordTrapdoorPreimageSystem)
     Nat.lt_of_le_of_lt (hinv0 res (cacheT, signedT, hCount) hsup) hbudget_lt
   have hbeq : (hCount == jStar.val) = decide (Fin.ofNat (q_H + 1) hCount = jStar) := by
     by_cases h : hCount = jStar.val <;> simp [h, Fin.ext_iff, Nat.mod_eq_of_lt hCount_lt]
-  have hlu : (repR (cacheT, signedT, hCount)).cache.lookup res.1 =
-      (cacheT.lookup res.1).map repEntry := by
-    simpa [repR] using List.lookup_map_snd cacheT repEntry res.1
+  dsimp only [q_H, budget] at hbeq
   dsimp only [Function.comp_def, repR, DetPSOneReplayOut.msg, DetPSOneReplayOut.sig,
-    DetPSOneReplayOut.state] at hlu ⊢
+    DetPSOneReplayOut.state]
+  rw [List.lookup_map_snd]
   cases hlook : cacheT.lookup res.1 with
   | some entry =>
     rcases entry with ⟨y, optX, idxOpt⟩
-    rw [hlook, Option.map_some] at hlu
-    simp only [hbeqL, hlook, hlu, hbeqMem]
+    simp only [lookup_dec_eq, contains_dec_eq, hlook, Option.map_some, Option.isSome_some,
+      Option.getD_some, ↓reduceIte, runWith_norm, pmf_norm]
     cases optX <;> cases idxOpt <;>
-      simp [sys.toTyped_check_eq, repEntry, hbeq, runWith_norm, pmf_norm]
+      simp only [sys.toTyped_check_eq, repEntry, hbeq, q_H, budget, Option.map_none,
+        Option.map_some, Option.getD_none, Option.getD_some]
   | none =>
-    rw [hlook, Option.map_none] at hlu
-    simp only [hbeqL, hlook, hlu, hbeqMem, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      runWith_norm, pmf_norm, ProbComp.eval_uniform, BitString.eval_sampleList,
-      BitString.uniformList]
-    refine PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-    simp [sys.toTyped_check_eq, hbeq, encBitString_apply]
+    simp only [lookup_dec_eq, contains_dec_eq, hlook, Option.map_none, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte, runWith_norm, pmf_norm, ProbComp.eval_uniform,
+      BitString.eval_sampleList, BitString.uniformList, sys.toTyped_check_eq, hbeq,
+      encBitString_apply]
 
 /-- Cache entry stored by `wordDetInvHandler`. -/
 structure DetInvEntry where
@@ -740,15 +705,12 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
   have hRun := isPPTOn_run_savedWordReplay_detTarget sys keyC keyD c d k Control machine
     encDetInvState ⟨[], 0⟩ (wordDetInvHandler sys) (by realize_ppt [wordDetInvHandler])
     fun B hB ⟨n, pk, yStarWord, jVal⟩ req ⟨cache, hCount⟩ res hres => by
-      supp_cases hres [wordDetInvHandler, apply_ite ProbComp.eval]
-      · exact Nat.le_add_right _ _
+      supp_cases hres [wordDetInvHandler, apply_ite ProbComp.eval] <;>
+        try (with_reducible exact Nat.le_add_right _ _)
       · enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
           encDetInvEntryFields]
-      · have := hB (n, pk) _ ‹_›
-        enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
-          encDetInvEntryFields, encWordOptPair] at this ⊢
-      · exact Nat.le_add_right _ _
-      · have := hB (n, pk) _ ‹_›
+      all_goals
+        have := hB (n, pk) _ ‹_›
         enc_len [encDetInvState_apply, encDetInvStateFields, encDetInvEntry_apply,
           encDetInvEntryFields, encWordOptPair] at this ⊢
   have hImpl : IsPPTOn encTrapdoorInput (encSilentOption encBits)
@@ -772,8 +734,6 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
   refine PMF.bind_congr_on_support _ _ _ fun jStar _ => ?_
   let yStar := BitString.ofList (sys.targetLen n) yStarWord
   let TypedCacheEntry := BitString (sys.targetLen n) × Option (Option (List Bool))
-  have hbeqL := List.lookup_beq_congr (α := List Bool) (β := TypedCacheEntry)
-    (@instBEqOfDecidableEq (List Bool) inferInstance) inferInstance
   let midL := fun q st =>
     ProbComp.eval (detInvHandler (M := List Bool) (sys.toTyped n) pk jStar.val yStar q st)
   let stepR : (q : Bool × List Bool) → StateT DetInvState PMF (List Bool) :=
@@ -785,38 +745,32 @@ theorem isPPT_detInverterWord (sys : WordTrapdoorPreimageSystem)
     | (y, none) => ⟨encBitString (sys.targetLen n) y, false, none⟩
     | (y, some x) => ⟨encBitString (sys.targetLen n) y, true, x⟩
   let repInv : List (List Bool × TypedCacheEntry) × ℕ → DetInvState :=
-    fun (cacheT, hCount) => ⟨cacheT.map fun (m, v) => (m, repEntry v), hCount⟩
+    fun (cacheT, hCount) => ⟨cacheT.map fun e => (e.1, repEntry e.2), hCount⟩
   have hsmp := eval_toTyped_sampleSimPair sys n pk
-  have hyStarBits : BitString.listRow (sys.targetLen n) 0 yStarWord =
-      encBitString (sys.targetLen n) yStar := by
-    simp only [yStar, encBitString_apply, BitString.listRow_zero]
   have hstep : ∀ q st,
       (detRoutedStep (sys.targetLen n) midL q st).map (fun (a, st') => (a, repInv st')) =
         stepR q (repInv st) := by
     intro ⟨b, w⟩ ⟨cacheT, hCount⟩
-    have hluW : (repInv (cacheT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry := by
-      simpa [repInv] using List.lookup_map_snd cacheT repEntry w
     dsimp only [midL, stepR]
-    rw [hyStarBits]
+    simp only [yStar, BitString.listRow_zero, ← encBitString_apply]
     cases hlook : cacheT.lookup w with
     | some entry =>
       rcases entry with ⟨y, optX⟩
-      rw [hlook, Option.map_some] at hluW
       cases b <;> cases optX <;>
-      · simp only [detRoutedStep, detInvHandler, wordDetInvHandler, hbeqL, hlook, hluW]
-        simp [repInv, repEntry, pmf_norm]
+      · simp only [detRoutedStep, detInvHandler, wordDetInvHandler, lookup_dec_eq,
+          List.lookup_map_snd, hlook, Option.map_some, Option.isSome_some, Option.getD_some,
+          repInv, pmf_norm]
+        rfl
     | none =>
-      rw [hlook, Option.map_none] at hluW
       cases b
       · simp only [detRoutedStep, Bool.false_eq_true, ↓reduceIte, detInvHandler, wordDetInvHandler,
-          hbeqL, hlook, hluW]
-        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, repInv, pmf_norm, ← hsmp]
+          lookup_dec_eq, List.lookup_map_snd, hlook, Option.map_none, Option.isSome_none, repInv,
+          pmf_norm, ← hsmp]
         rfl
-      · by_cases hj : hCount = jStar.val
-        · simp only [detRoutedStep, detInvHandler, wordDetInvHandler, hbeqL, hlook, hluW]
-          simp [hj, repInv, repEntry, pmf_norm]
-        · simp only [detRoutedStep, ↓reduceIte, detInvHandler, wordDetInvHandler, hbeqL, hlook,
-            hluW, hj, Option.isSome_none, Bool.false_eq_true, repInv, pmf_norm, ← hsmp]
+      · by_cases hj : hCount = jStar.val <;>
+          simp only [detRoutedStep, ↓reduceIte, detInvHandler, wordDetInvHandler, lookup_dec_eq,
+            List.lookup_map_snd, hlook, Option.map_none, Option.isSome_none, Bool.false_eq_true,
+            hj, repInv, pmf_norm, ← hsmp] <;>
           rfl
   have hrun := congrArg (·.bind fun ((_, xOpt), _) => PMF.pure xOpt)
     (runWith_wordDetTypedReplayForger_map_state sys keyC keyD c d k Control machine n pk
