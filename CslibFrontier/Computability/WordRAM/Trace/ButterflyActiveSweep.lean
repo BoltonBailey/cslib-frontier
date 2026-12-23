@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalOffsetSweep
-public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalSelector
 
 /-!
 # Check the active offsets of a chronological bucket
@@ -36,7 +35,6 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.ActiveSweep
 
-
 variable {s : ℕ} (select check : Code .exact s) (zero active result : Fin s)
 
 private def step : Code .exact s :=
@@ -48,30 +46,30 @@ def code (offset : Fin s) : Code .exact (4 + s + s) :=
 
 /-- The selector provides the inputs for the reader only inside the clock window.
 The time bound includes the selector, the branch and the reset at every offset. -/
-theorem exec {N m T U : ℕ} (offset : Fin s) (L : Layout) (template scratch : Data s)
+theorem exec {N m T U : ℕ} (offset : Fin s) (inWindow : Fin N → Prop)
+    (template scratch : Data s)
     (accept : Fin N → Prop) (room : Fits m N)
     (run : ∀ o : Fin N, ∃ y,
       ExecWithin m select (template.set offset o.val) y T ∧ y.mem = template.mem ∧
       y.regs zero = 0 ∧ y.regs active ≤ 1 ∧
-      (y.regs active = 1 ↔ L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop) ∧
+      (y.regs active = 1 ↔ inWindow o) ∧
       (y.regs active = 1 → ∃ z, ExecWithin m check y z U ∧ z.mem = y.mem ∧
         z.regs result ≤ 1 ∧ (z.regs result = 1 ↔ accept o))) :
     ∃ y, ExecWithin m (code select check zero active result offset)
         (OffsetSweep.initial N template scratch) y
         (N * (T + (U + 2) + s + 6) + 2) ∧ y.mem = template.mem ∧
       y.regs (OffsetSweep.verdict s) ≤ 1 ∧ (y.regs (OffsetSweep.verdict s) = 1 ↔
-        ∀ o : Fin N, L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop → accept o) := by
+        ∀ o : Fin N, inWindow o → accept o) := by
   let good (i : ℕ) := ∀ hi : i < N,
-    L.first ≤ L.origin + i ∧ L.origin + i < L.stop → accept ⟨i, hi⟩
+    inWindow ⟨i, hi⟩ → accept ⟨i, hi⟩
   have all : (∀ i < N, good i) ↔
-      ∀ o : Fin N, L.first ≤ L.origin + o.val ∧ L.origin + o.val < L.stop → accept o :=
+      ∀ o : Fin N, inWindow o → accept o :=
     ⟨fun h o => h o o.isLt o.isLt, fun h i _ hi => h ⟨i, hi⟩⟩
   rw [← all]
   apply OffsetSweep.exec (step select check zero active result) offset result good
     template scratch room
   intro i hi
   obtain ⟨y, hy, hm, hz, hb, ha, next⟩ := run ⟨i, hi⟩
-  change (y.regs active = 1 ↔ L.first ≤ L.origin + i ∧ L.origin + i < L.stop) at ha
   by_cases h : y.regs active = 1
   · obtain ⟨z, hrun, hmem, hbit, hv⟩ := next h
     have branch : ¬(Cond.eq active zero).Holds y := by simp [Cond.Holds, hz, h]
