@@ -15,7 +15,6 @@ public import Mathlib.Data.Nat.Prime.Defs
 import CslibFrontier.Foundations.Algebra.Group.ZPowCoprime
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Nat.GCD.BigOperators
-import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.RingTheory.Coprime.Lemmas
 
 /-!
@@ -30,34 +29,39 @@ from `RSAOneWay`, `RSAUnitOneWay`, and `StrongRSA` live in
 The scheme commits to a vector `m : Fin q → ℤ` with a base `a : G` and public exponents
 `e : Fin q → ℕ` (distinct primes in the scheme). With `S i = a ^ ∏_{j ≠ i} e j` (`gen`), the
 commitment is `C = ∏_j S j ^ m j` (`commit`), the opening at position `i` is
-`Λ = ∏_{j ≠ i} (a ^ ∏_{k ≠ i, j} e k) ^ m j` (`openAt`), and the verifier checks
-`Λ ^ e i * S i ^ m i = C` (`Verify`, with computable `Decidable` instance). In a fixed group:
+`Λ = ∏_{j ≠ i} (a ^ ∏_{k ≠ i, j} e k) ^ m j` (`openAt`), the raw algebraic equation is
+`Λ ^ e i * S i ^ m i = C` (`VerifyEq`), and the verifier predicate (`Verify`, with computable
+`Decidable` instance) enforces the message range `0 ≤ m i < e i` together with `VerifyEq`. In a
+fixed group:
 
-* `verify_openAt`: honest openings verify.
-* `updateCommit_commit`, `updateOpen_openAt`, `Verify.update`: changing position `j` by `δ`
-  updates the commitment by the factor `S j ^ δ` and every opening at `i ≠ j` by the factor
-  `(a ^ ∏_{k ≠ i, j} e k) ^ δ`; the openings at `j` are unchanged. The update preserves
-  verification without knowledge of the rest of the vector.
-* `extractRoot_pow`: two openings of the same commitment at the same position `i` to messages
-  `m₁` and `m₂` yield an explicit `e i`-th root of `a` (`extractRoot`), by Bézout's identity, when
-  `e i` is coprime to `∏_{j ≠ i} e j` and to `m₁ - m₂`. This is the algebraic step behind position
-  binding; turning it into a security statement needs a hardness assumption on roots, which is
-  not part of this module. For pairwise coprime exponents, a prime `e i` and distinct messages in
-  `[0, e i)` the conditions hold (`extractRoot_pow_of_prime`).
+* `verify_openAt`: honest openings verify whenever `m i ∈ [0, e i)`.
+* `updateCommit_commit`, `updateOpen_openAt`, `VerifyEq.update`, `Verify.update`: changing position
+  `j` by `δ` updates the commitment by the factor `S j ^ δ` and every opening at `i ≠ j` by the
+  factor `(a ^ ∏_{k ≠ i, j} e k) ^ δ`; the openings at `j` are unchanged. The update preserves
+  `VerifyEq` unconditionally and preserves `Verify` whenever an updated coordinate stays in
+  `[0, e i)`, without knowledge of the rest of the vector.
+* `extractRoot_pow`: two solutions of `VerifyEq` for the same commitment at the same position `i`
+  and messages `m₁`, `m₂` yield an explicit `e i`-th root of `a` (`extractRoot`), by Bézout's
+  identity, when `e i` is coprime to `∏_{j ≠ i} e j` and to `m₁ - m₂`. This is the algebraic step
+  behind position binding; turning it into a security statement needs a hardness assumption on
+  roots, which is not part of this module. For pairwise coprime exponents, a prime `e i`, and two
+  `Verify`-accepting openings to distinct messages, the range check built into `Verify` directly
+  supplies `0 ≤ m₁, m₂ < e i` (`extractRoot_pow_of_prime`).
 * `commit_add`, `openAt_add`: commitments and openings are additively homomorphic in the vector.
 
 ## Scope
 
 The statements are exact identities in an arbitrary commutative group. No hardness assumption is
 stated, and no security reduction or efficiency claim is made. No theorem or page numbers of the
-paper are cited. Messages are integers: the binding argument needs them to differ by an amount
-coprime to `e i`, which the message range `[0, e i)` guarantees for a prime `e i`.
+paper are cited. Messages are integers: the raw equation `VerifyEq` admits shifts by multiples of
+`e i`, so `Verify` enforces `0 ≤ mi < e i`, guaranteeing that distinct accepted messages differ by
+an amount coprime to any prime `e i`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.prodExcept`, `prodExceptTwo`, `gen`: the products of
   exponents and the generators `S i`.
-* `Cslib.Crypto.Protocols.CatalanoFioreVC.commit`, `openAt`, `Verify`.
+* `Cslib.Crypto.Protocols.CatalanoFioreVC.commit`, `openAt`, `VerifyEq`, `Verify`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.updateCommit`, `updateOpen`: incremental updates.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.extractRoot`: the root from an equivocation.
 
@@ -67,7 +71,7 @@ All are exact identities in a fixed commutative group, without hardness or effic
 
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.verify_openAt`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.updateCommit_commit`, `updateOpen_openAt`,
-  `Verify.update`.
+  `VerifyEq.update`, `Verify.update`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.extractRoot_pow`, `extractRoot_pow_of_prime`.
 * `Cslib.Crypto.Protocols.CatalanoFioreVC.commit_add`, `openAt_add`.
 
@@ -101,15 +105,25 @@ variable {G : Type*} [CommGroup G] {q : ℕ}
 @[expose] def openAt (a : G) (e : Fin q → ℕ) (m : Fin q → ℤ) (i : Fin q) : G :=
   ∏ j ∈ Finset.univ.erase i, (a ^ prodExceptTwo e i j) ^ m j
 
-/-- The verification equation `Λ ^ e i * S i ^ mi = C` for the opening `Λ` of `C` at
-position `i` to the message `mi`. -/
-@[expose] def Verify (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q) (mi : ℤ) : Prop :=
+/-- The raw algebraic verification equation `Λ ^ e i * S i ^ mi = C` for the opening `Λ` of `C` at
+position `i` to the message `mi`, without the message range check `0 ≤ mi < e i`. -/
+@[expose] def VerifyEq (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q) (mi : ℤ) : Prop :=
   Λ ^ e i * gen a e i ^ mi = C
+
+/-- Computable `Decidable` instance for `VerifyEq`. -/
+instance instDecidableVerifyEq [DecidableEq G] (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q)
+    (mi : ℤ) : Decidable (VerifyEq a e C Λ i mi) :=
+  inferInstanceAs (Decidable (Λ ^ e i * gen a e i ^ mi = C))
+
+/-- The verifier predicate for the opening `Λ` of `C` at position `i` to the message `mi`:
+enforces `0 ≤ mi < e i` together with `Λ ^ e i * S i ^ mi = C`. -/
+@[expose] def Verify (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q) (mi : ℤ) : Prop :=
+  0 ≤ mi ∧ mi < (e i : ℤ) ∧ VerifyEq a e C Λ i mi
 
 /-- Computable `Decidable` instance for `Verify`. -/
 instance instDecidableVerify [DecidableEq G] (a : G) (e : Fin q → ℕ) (C Λ : G) (i : Fin q)
     (mi : ℤ) : Decidable (Verify a e C Λ i mi) :=
-  inferInstanceAs (Decidable (Λ ^ e i * gen a e i ^ mi = C))
+  inferInstanceAs (Decidable (0 ≤ mi ∧ mi < (e i : ℤ) ∧ VerifyEq a e C Λ i mi))
 
 /-- The commitment after position `j` changes by `δ`. -/
 @[expose] def updateCommit (a : G) (e : Fin q → ℕ) (C : G) (j : Fin q) (δ : ℤ) : G :=
@@ -150,10 +164,11 @@ private theorem openAt_pow (m : Fin q → ℤ) (i : Fin q) :
   refine Finset.prod_congr rfl fun j hj => ?_
   rw [pow_zpow_pow, prodExceptTwo_mul e (Finset.ne_of_mem_erase hj), gen]
 
-/-- **Completeness**: the honest opening at every position verifies. -/
-theorem verify_openAt (m : Fin q → ℤ) (i : Fin q) :
+/-- **Completeness**: the honest opening at position `i` verifies whenever `m i ∈ [0, e i)`. -/
+theorem verify_openAt (m : Fin q → ℤ) (i : Fin q) (hm₀ : 0 ≤ m i) (hm₁ : m i < e i) :
     Verify a e (commit a e m) (openAt a e m i) i (m i) := by
-  rw [Verify, openAt_pow, commit, mul_comm,
+  refine ⟨hm₀, hm₁, ?_⟩
+  rw [VerifyEq, openAt_pow, commit, mul_comm,
     Finset.mul_prod_erase _ (fun j => gen a e j ^ m j) (Finset.mem_univ i)]
 
 /-! ### Incremental updates -/
@@ -185,31 +200,46 @@ theorem updateOpen_openAt (m : Fin q → ℤ) (i j : Fin q) (m' : ℤ) :
   · exact prod_zpow_mul_zpow_sub (Finset.mem_erase.mpr ⟨Ne.symm hij, Finset.mem_univ j⟩)
       (fun k => a ^ prodExceptTwo e i k) m m'
 
-/-- **Updates preserve verification**: if `Λ` opens `C` at `i` to `mi`, then after position `j`
-changes by `δ` the updated opening opens the updated commitment at `i` to `mi + δ` (if `i = j`)
-or `mi` (if `i ≠ j`), without knowledge of the rest of the vector. -/
-theorem Verify.update {C Λ : G} {i : Fin q} {mi : ℤ} (h : Verify a e C Λ i mi) (j : Fin q)
+/-- **Algebraic updates preserve `VerifyEq`**: if `Λ` satisfies `VerifyEq` for `C` at `i` to `mi`,
+then after position `j` changes by `δ` the updated opening satisfies `VerifyEq` for the updated
+commitment at `i` to `mi + δ` (if `i = j`) or `mi` (if `i ≠ j`). -/
+theorem VerifyEq.update {C Λ : G} {i : Fin q} {mi : ℤ} (h : VerifyEq a e C Λ i mi) (j : Fin q)
     (δ : ℤ) :
-    Verify a e (updateCommit a e C j δ) (updateOpen a e Λ i j δ) i
+    VerifyEq a e (updateCommit a e C j δ) (updateOpen a e Λ i j δ) i
       (if i = j then mi + δ else mi) := by
-  rw [Verify] at h ⊢
+  rw [VerifyEq] at h ⊢
   rw [updateOpen, updateCommit, ← h]
   split_ifs with hij
   · subst hij
     rw [zpow_add, mul_assoc]
   · rw [mul_pow, pow_zpow_pow, prodExceptTwo_mul e (Ne.symm hij), ← gen, mul_right_comm]
 
+/-- **Updates preserve `Verify`**: if `Λ` verifies for `C` at `i` to `mi` and the updated message
+stays in `[0, e i)` when `i = j`, then after position `j` changes by `δ` the updated opening
+verifies for the updated commitment without knowledge of the rest of the vector. -/
+theorem Verify.update {C Λ : G} {i : Fin q} {mi : ℤ} (h : Verify a e C Λ i mi) (j : Fin q)
+    (δ : ℤ) (h₀ : i = j → 0 ≤ mi + δ) (h₁ : i = j → mi + δ < e i) :
+    Verify a e (updateCommit a e C j δ) (updateOpen a e Λ i j δ) i
+      (if i = j then mi + δ else mi) := by
+  refine ⟨?_, ?_, h.2.2.update a e j δ⟩
+  · split_ifs with hij
+    · exact h₀ hij
+    · exact h.1
+  · split_ifs with hij
+    · exact h₁ hij
+    · exact h.2.1
+
 /-! ### Root extraction from an equivocation -/
 
-/-- **Root extraction from an equivocation**: if `Λ₁` and `Λ₂` open the same commitment at
-position `i` to `m₁` and `m₂`, `e i` is coprime to `∏_{j ≠ i} e j`, and `gcd(e i, m₁ - m₂) = 1`,
-then `extractRoot` is an `e i`-th root of `a`. The root identity is
+/-- **Root extraction from an equivocation**: if `Λ₁` and `Λ₂` satisfy `VerifyEq` for the same
+commitment at position `i` to `m₁` and `m₂`, `e i` is coprime to `∏_{j ≠ i} e j`, and
+`gcd(e i, m₁ - m₂) = 1`, then `extractRoot` is an `e i`-th root of `a`. The root identity is
 `Commute.zpow_mul_zpow_zpow_eq_right`. -/
-theorem extractRoot_pow {C Λ₁ Λ₂ : G} {i : Fin q} {m₁ m₂ : ℤ} (h₁ : Verify a e C Λ₁ i m₁)
-    (h₂ : Verify a e C Λ₂ i m₂) (hP : (e i).Coprime (prodExcept e i))
+theorem extractRoot_pow {C Λ₁ Λ₂ : G} {i : Fin q} {m₁ m₂ : ℤ} (h₁ : VerifyEq a e C Λ₁ i m₁)
+    (h₂ : VerifyEq a e C Λ₂ i m₂) (hP : (e i).Coprime (prodExcept e i))
     (hm : Int.gcd (e i) (m₁ - m₂) = 1) :
     extractRoot a e i m₁ m₂ Λ₁ Λ₂ ^ e i = a := by
-  rw [Verify, gen] at h₁ h₂
+  rw [VerifyEq, gen] at h₁ h₂
   have hX : a ^ ((prodExcept e i : ℤ) * (m₂ - m₁)) * (a ^ prodExcept e i) ^ m₁ =
       (a ^ prodExcept e i) ^ m₂ := by
     rw [← zpow_natCast a, ← zpow_mul, ← zpow_mul, ← zpow_add]
@@ -229,17 +259,20 @@ theorem extractRoot_pow {C Λ₁ Λ₂ : G} {i : Fin q} {m₁ m₂ : ℤ} (h₁ 
   exact (Commute.all _ _).zpow_mul_zpow_zpow_eq_right hbez.symm hq
 
 /-- **Root extraction for prime exponents**: deterministic algebraic extraction step (not
-computational position binding): for pairwise coprime exponents with `e i` prime, two openings of
-the same commitment at position `i` to distinct messages in `[0, e i)` yield an
-`e i`-th root of `a`. -/
+computational position binding): for pairwise coprime exponents with `e i` prime, two
+`Verify`-accepting openings of the same commitment at position `i` to distinct messages yield an
+`e i`-th root of `a` (since `Verify` enforces `0 ≤ m₁, m₂ < e i`). -/
 theorem extractRoot_pow_of_prime (he : Pairwise fun j k => (e j).Coprime (e k)) {C Λ₁ Λ₂ : G}
     {i : Fin q} (hp : (e i).Prime) {m₁ m₂ : ℤ} (h₁ : Verify a e C Λ₁ i m₁)
-    (h₂ : Verify a e C Λ₂ i m₂) (hne : m₁ ≠ m₂) (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < e i) (hm₂ : 0 ≤ m₂)
-    (hm₂' : m₂ < e i) :
+    (h₂ : Verify a e C Λ₂ i m₂) (hne : m₁ ≠ m₂) :
     extractRoot a e i m₁ m₂ Λ₁ Λ₂ ^ e i = a := by
-  refine extractRoot_pow a e h₁ h₂ ?_ ?_
+  refine extractRoot_pow a e h₁.2.2 h₂.2.2 ?_ ?_
   · exact Nat.coprime_prod_right_iff.mpr fun j hj => he (Finset.ne_of_mem_erase hj).symm
-  · have hlt : (m₁ - m₂).natAbs < e i := by omega
+  · have hm₁ : 0 ≤ m₁ := h₁.1
+    have hm₁' : m₁ < e i := h₁.2.1
+    have hm₂ : 0 ≤ m₂ := h₂.1
+    have hm₂' : m₂ < e i := h₂.2.1
+    have hlt : (m₁ - m₂).natAbs < e i := by omega
     have hpos : (m₁ - m₂).natAbs ≠ 0 := by omega
     change (e i).gcd (m₁ - m₂).natAbs = 1
     exact (hp.coprime_iff_not_dvd).mpr (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hpos) hlt)

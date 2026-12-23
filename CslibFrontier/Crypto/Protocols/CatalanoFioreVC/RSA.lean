@@ -71,9 +71,10 @@ reductions carry uniform strict PPT certificates (`isPPT_positionBindingToRSA` a
 ## Position binding
 
 In `positionBindingGame`, an adversary receives `(1ⁿ, pp)` drawn from `setup n` and outputs an
-`Equivocation` `(C, i, m₁, m₂, Λ₁, Λ₂)`; it wins (`Equivocation.isValid`) when `i < q`, `m₁ ≠ m₂`,
-`0 ≤ m₁, m₂ < e_i`, and both openings pass `verifyMod` (which requires `C` and `Λ₁, Λ₂` to be units
-modulo `N`, preventing trivial zero-factor collisions).
+`Equivocation` `(C, i, m₁, m₂, Λ₁, Λ₂)`; it wins (`Equivocation.isValid`) when `m₁ ≠ m₂` and both
+openings pass `verifyMod` (which itself enforces `0 < N`, `i < q`, `0 ≤ m₁, m₂ < e_i`, and unit
+membership of `C` and `Λ₁, Λ₂` modulo `N`, preventing trivial range-shift and zero-factor
+collisions).
 
 * **Standard RSA (`RSAOneWay` / `RSAUnitOneWay`)**: for a key generator `gen : RSAGen` and a
   polynomial-time schedule `primes : ℕ → List ℕ` of distinct primes coprime to `φ(N)`,
@@ -242,12 +243,13 @@ theorem natCast_genMod {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ) (i : F
         (powMod pp.modulus pp.base (prodExceptTwoList pp.exponents i j)) m) %
       pp.modulus) (1 % pp.modulus)
 
-/-- Executable verifier for RSA-group Catalano–Fiore commitments: checks `0 < N`, `i` in bounds for
-both `exponents` and `generators`, unit membership of `C` and `Λ` modulo `N`, and
-`Λ ^ e_i * S_i ^ mi ≡ C [MOD N]`. -/
+/-- Executable verifier for RSA-group Catalano-Fiore commitments: checks `0 < N`, `i` in bounds
+for both `exponents` and `generators`, message range `0 ≤ mi < e_i`, unit membership of `C` and
+`Λ` modulo `N`, and `Λ ^ e_i * S_i ^ mi ≡ C [MOD N]`. -/
 @[expose] def verifyMod (pp : PublicParams) (C Λ i : ℕ) (mi : ℤ) : Bool :=
   decide (0 < pp.modulus) && decide (i < pp.exponents.length) &&
     decide (i < pp.generators.length) &&
+    decide (0 ≤ mi) && decide (mi < (pp.exponents.getD i 0 : ℤ)) &&
     decide (Nat.Coprime C pp.modulus) && decide (Nat.Coprime Λ pp.modulus) &&
     (powMod pp.modulus Λ (pp.exponents.getD i 0) *
       zpowMod pp.modulus (pp.generators.getD i 0) mi % pp.modulus == C % pp.modulus)
@@ -294,7 +296,7 @@ private theorem unitOfCoprime_powMod_prodExceptTwoList {N a : ℕ}
 private theorem pos_modulus_of_verifyMod {pp : PublicParams} {C Λ i : ℕ} {mi : ℤ}
     (h : verifyMod pp C Λ i mi = true) : 0 < pp.modulus := by
   simp only [verifyMod, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact h.1.1.1.1.1
+  exact h.1.1.1.1.1.1.1
 
 /-- For `0 < N`, `commitMod pp ms < N`. -/
 theorem commitMod_lt {pp : PublicParams} (hN : 0 < pp.modulus) (ms : List ℤ) :
@@ -398,8 +400,8 @@ theorem natCast_openAtMod {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ)
       natCast_zpowMod (coprime_powMod ha _), unitOfCoprime_powMod_prodExceptTwoList ha es i j]
 
 /-- On derived public parameters with `0 < N` and unit base `a`, `verifyMod` holds if and only if
-`i < es.length`, `C` and `Λ` are units modulo `N`, and `CatalanoFioreVC.Verify` holds in
-`(ZMod N)ˣ`. -/
+`i < es.length`, `C` and `Λ` are units modulo `N`, and `CatalanoFioreVC.Verify` (including
+`0 ≤ mi < es[i]`) holds in `(ZMod N)ˣ`. -/
 theorem verifyMod_eq_true_iff_verify {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime a N) (es : List ℕ)
     (C Λ i : ℕ) (mi : ℤ) :
     verifyMod (derivePublicParams N a es) C Λ i mi = true ↔
@@ -411,26 +413,33 @@ theorem verifyMod_eq_true_iff_verify {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime 
   have hcast (hi : i < es.length) (hC : Nat.Coprime C N) (hΛ : Nat.Coprime Λ N) :
       (powMod N Λ (es.getD i 0) *
           zpowMod N (((List.range es.length).map (genMod N a es)).getD i 0) mi % N = C % N) ↔
-        Verify (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
+        VerifyEq (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
           (ZMod.unitOfCoprime C hC) (ZMod.unitOfCoprime Λ hΛ) ⟨i, hi⟩ mi := by
     rw [List.getD_eq_getElem es 0 hi, List.getD_eq_getElem _ 0 (by simp [hi]), List.getElem_map,
       List.getElem_range, ← Nat.ModEq, ← ZMod.natCast_eq_natCast_iff, Nat.cast_mul,
       natCast_powMod hN.ne', natCast_zpowMod (x := genMod N a es i) (coprime_powMod ha _),
-      unitOfCoprime_genMod ha es ⟨i, hi⟩, Verify, Units.ext_iff]
+      unitOfCoprime_genMod ha es ⟨i, hi⟩, VerifyEq, Units.ext_iff]
     simp only [Units.val_mul, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime]
-  exact ⟨fun ⟨⟨⟨hi, hC⟩, hΛ⟩, heq⟩ => ⟨hi, hC, hΛ, (hcast hi hC hΛ).mp heq⟩,
-    fun ⟨hi, hC, hΛ, hv⟩ => ⟨⟨⟨hi, hC⟩, hΛ⟩, (hcast hi hC hΛ).mpr hv⟩⟩
+  constructor
+  · rintro ⟨⟨⟨⟨⟨hi, hm₀⟩, hm₁⟩, hC⟩, hΛ⟩, heq⟩
+    rw [List.getD_eq_getElem es 0 hi] at hm₁
+    exact ⟨hi, hC, hΛ, hm₀, hm₁, (hcast hi hC hΛ).mp heq⟩
+  · rintro ⟨hi, hC, hΛ, hm₀, hm₁, heq⟩
+    refine ⟨⟨⟨⟨⟨hi, hm₀⟩, ?_⟩, hC⟩, hΛ⟩, (hcast hi hC hΛ).mpr heq⟩
+    rwa [List.getD_eq_getElem es 0 hi]
 
 /-- **Completeness in `(ZMod N)ˣ`**: honest modular openings verify against honest modular
-commitments. -/
+commitments whenever `ms[i] ∈ [0, es[i])`. -/
 theorem verifyMod_openAtMod {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime a N) (es : List ℕ)
-    {ms : List ℤ} (hms : ms.length = es.length) {i : ℕ} (hi : i < es.length) :
+    {ms : List ℤ} (hms : ms.length = es.length) {i : ℕ} (hi : i < es.length)
+    (hm₀ : 0 ≤ ms[i]'(hms.symm ▸ hi)) (hm₁ : ms[i]'(hms.symm ▸ hi) < (es[i]'hi : ℤ)) :
     verifyMod (derivePublicParams N a es) (commitMod (derivePublicParams N a es) ms)
       (openAtMod (derivePublicParams N a es) ms i) i (ms[i]'(hms.symm ▸ hi)) = true := by
   rw [verifyMod_eq_true_iff_verify hN ha]
   refine ⟨hi, coprime_commitMod ha es ms, coprime_openAtMod ha es ms i, ?_⟩
-  convert verify_openAt (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
-    (fun k : Fin es.length => ms[k.val]'(hms.symm ▸ k.isLt)) ⟨i, hi⟩ using 1
+  have hv := verify_openAt (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
+    (fun k : Fin es.length => ms[k.val]'(hms.symm ▸ k.isLt)) ⟨i, hi⟩ hm₀ hm₁
+  convert hv using 1
   · exact Units.ext (by simpa only [ZMod.coe_unitOfCoprime] using natCast_commitMod ha es hms)
   · exact Units.ext
       (by simpa only [ZMod.coe_unitOfCoprime] using natCast_openAtMod ha es hms ⟨i, hi⟩)
@@ -526,10 +535,12 @@ theorem updateOpenMod_openAtMod {N a : ℕ} (ha : Nat.Coprime a N) (es : List �
         ite_eq_right (by omega : i ≠ j), List.getD_eq_getElem _ _ (by simp [hj])]
       simp [hpe, genMod]
 
-/-- **Modular updates preserve verification** without knowledge of the rest of the vector. -/
+/-- **Modular updates preserve verification** without knowledge of the rest of the vector, whenever
+an update at position `i = j` keeps the message in `[0, es[j])`. -/
 theorem verifyMod_update {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ)
     {C Λ i j : ℕ} {mi : ℤ} (h : verifyMod (derivePublicParams N a es) C Λ i mi = true)
-    (hj : j < es.length) (δ : ℤ) :
+    (hj : j < es.length) (δ : ℤ)
+    (h₀ : i = j → 0 ≤ mi + δ) (h₁ : i = j → mi + δ < (es[j]'hj : ℤ)) :
     verifyMod (derivePublicParams N a es) (updateCommitMod (derivePublicParams N a es) C j δ)
       (updateOpenMod (derivePublicParams N a es) Λ i j δ) i (if i = j then mi + δ else mi) =
       true := by
@@ -545,7 +556,10 @@ theorem verifyMod_update {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ)
       · exact Units.isUnit _
       · rw [← Units.val_mul]
         exact Units.isUnit _), ?_⟩
-  convert Verify.update _ _ hv ⟨j, hj⟩ δ using 1
+  convert Verify.update _ _ hv ⟨j, hj⟩ δ (fun hij => h₀ (congrArg Fin.val hij))
+    (fun hij => by
+      cases congrArg Fin.val hij
+      exact h₁ rfl) using 1
   · exact Units.ext (by simpa only [ZMod.coe_unitOfCoprime, updateCommit, Units.val_mul] using
       natCast_updateCommitMod hN ha es C hj δ)
   · exact Units.ext (by
@@ -553,16 +567,16 @@ theorem verifyMod_update {N a : ℕ} (ha : Nat.Coprime a N) (es : List ℕ)
       by_cases hij : i = j <;> simp [hij, updateOpen, Fin.ext_iff])
   · by_cases hij : i = j <;> simp [hij, Fin.ext_iff]
 
-/-- One ordered branch of `extractRootMod`: from `Verify` equations in `(ZMod N)ˣ` with `m₁ < m₂`,
-Shamir's trick (`commonRoot`) yields a unit whose `e_i`-th power is `a` and whose
+/-- One ordered branch of `extractRootMod`: from `VerifyEq` equations in `(ZMod N)ˣ` with
+`m₁ < m₂`, Shamir's trick (`commonRoot`) yields a unit whose `e_i`-th power is `a` and whose
 `(∏_{j ≠ i} e_j) * (m₂ - m₁)`-th power is `Λ₁ / Λ₂`. -/
 private theorem commonRoot_zmod_powers_of_verify {N a : ℕ} (hN : 0 < N) (ha : Nat.Coprime a N)
     {es : List ℕ} {i : Fin es.length} (hP : (es[i.val]).Coprime (prodExceptList es i.val))
     {C Λ₁ Λ₂ : ℕ} {hC : Nat.Coprime C N} {hΛ₁ : Nat.Coprime Λ₁ N} {hΛ₂ : Nat.Coprime Λ₂ N}
     {m₁ m₂ : ℤ}
-    (h₁ : Verify (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
+    (h₁ : VerifyEq (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
       (ZMod.unitOfCoprime C hC) (ZMod.unitOfCoprime Λ₁ hΛ₁) i m₁)
-    (h₂ : Verify (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
+    (h₂ : VerifyEq (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
       (ZMod.unitOfCoprime C hC) (ZMod.unitOfCoprime Λ₂ hΛ₂) i m₂)
     (hlt : m₁ < m₂) (hm : (es[i.val]).Coprime (m₂ - m₁).natAbs) :
     ∃ hr : Nat.Coprime (commonRoot N (es[i.val]) (prodExceptList es i.val * (m₂ - m₁).natAbs)
@@ -585,7 +599,7 @@ private theorem commonRoot_zmod_powers_of_verify {N a : ℕ} (hN : 0 < N) (ha : 
     rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, Nat.cast_pow, hw_cast,
       ← Units.val_pow_eq_pow_val, ← ZMod.coe_unitOfCoprime a ha, ← Units.val_pow_eq_pow_val]
     refine congrArg Units.val ?_
-    rw [Verify, gen] at h₁ h₂
+    rw [VerifyEq, gen] at h₁ h₂
     rw [div_pow, div_eq_iff_eq_mul, prodExceptList_eq, pow_mul, ← zpow_natCast (_ ^ _), hd]
     apply mul_right_cancel
       (b := (ZMod.unitOfCoprime a ha ^ prodExcept (fun k : Fin es.length => es[k.val]) i) ^ m₁)
@@ -607,15 +621,15 @@ theorem extractRootMod_eq_extractRoot_zmod {N a : ℕ} (ha : Nat.Coprime a N)
     {C Λ₁ Λ₂ i : ℕ} (hi : i < es.length) {m₁ m₂ : ℤ}
     (h₁ : verifyMod (derivePublicParams N a es) C Λ₁ i m₁ = true)
     (h₂ : verifyMod (derivePublicParams N a es) C Λ₂ i m₂ = true)
-    (hne : m₁ ≠ m₂) (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < es[i]'hi) (hm₂ : 0 ≤ m₂)
-    (hm₂' : m₂ < es[i]'hi) :
+    (hne : m₁ ≠ m₂) :
     ∃ (hΛ₁ : Nat.Coprime Λ₁ N) (hΛ₂ : Nat.Coprime Λ₂ N),
       ((extractRootMod N a es i m₁ m₂ Λ₁ Λ₂ : ℕ) : ZMod N) =
         ((extractRoot (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val]) ⟨i, hi⟩ m₁ m₂
           (ZMod.unitOfCoprime Λ₁ hΛ₁) (ZMod.unitOfCoprime Λ₂ hΛ₂) : (ZMod N)ˣ) : ZMod N) := by
   have hN : 0 < N := pos_modulus_of_verifyMod h₁
-  obtain ⟨_, _, hΛ₁, hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
-  obtain ⟨_, _, hΛ₂, hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
+  obtain ⟨_, _, hΛ₁, hm₁, hm₁', hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
+  obtain ⟨_, _, hΛ₂, hm₂, hm₂', hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
+  dsimp only at hm₁' hm₂'
   refine ⟨hΛ₁, hΛ₂, ?_⟩
   have hp : (es[i]'hi).Prime := hprimes _ (List.getElem_mem hi)
   have hP : (es[i]'hi).Coprime (prodExceptList es i) := by
@@ -648,17 +662,23 @@ theorem extractRootMod_eq_extractRoot_zmod {N a : ℕ} (ha : Nat.Coprime a N)
     congrArg Units.val (eq_zpow_mul_zpow_of_zpow_eq hbez.symm hre hrd)
 
 /-- **Modular root extraction for prime exponents**: from two valid modular openings of the same
-commitment at a prime position `i` to distinct messages in `[0, e_i)` under distinct prime
-exponents, `extractRootMod` yields an `e_i`-th root of `a` modulo `N`. -/
+commitment at a prime position `i` to distinct messages under distinct prime exponents (with
+`0 ≤ m₁, m₂ < e_i` enforced by `verifyMod`), `extractRootMod` yields an `e_i`-th root of `a`
+modulo `N`. -/
 theorem extractRootMod_pow_modEq_of_prime {N a : ℕ}
     {es : List ℕ} (hnd : es.Nodup) (hprimes : ∀ e ∈ es, e.Prime)
     {C Λ₁ Λ₂ i : ℕ} (hi : i < es.length) {m₁ m₂ : ℤ}
     (h₁ : verifyMod (derivePublicParams N a es) C Λ₁ i m₁ = true)
     (h₂ : verifyMod (derivePublicParams N a es) C Λ₂ i m₂ = true)
-    (hne : m₁ ≠ m₂) (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < es[i]'hi) (hm₂ : 0 ≤ m₂)
-    (hm₂' : m₂ < es[i]'hi) :
+    (hne : m₁ ≠ m₂) :
     extractRootMod N a es i m₁ m₂ Λ₁ Λ₂ ^ (es[i]'hi) ≡ a [MOD N] := by
   have hN : 0 < N := pos_modulus_of_verifyMod h₁
+  have hm_nonneg {Λ : ℕ} {m : ℤ} (hv : verifyMod (derivePublicParams N a es) C Λ i m = true) :
+      0 ≤ m := by
+    simp only [verifyMod, Bool.and_eq_true, decide_eq_true_eq] at hv
+    exact hv.1.1.1.1.2
+  have hm₁ : 0 ≤ m₁ := hm_nonneg h₁
+  have hm₂ : 0 ≤ m₂ := hm_nonneg h₂
   have ha_of_pos {Λ : ℕ} {m : ℤ} (hm : 0 < m)
       (hv : verifyMod (derivePublicParams N a es) C Λ i m = true) : Nat.Coprime a N := by
     simp only [verifyMod, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hv
@@ -676,14 +696,13 @@ theorem extractRootMod_pow_modEq_of_prime {N a : ℕ}
     (lt_or_gt_of_ne hne).elim (fun _ => ha_of_pos (by omega) h₂) (fun _ => ha_of_pos (by omega) h₁)
   obtain ⟨_, _, _, hv₁⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₁ i m₁).mp h₁
   obtain ⟨_, _, _, hv₂⟩ := (verifyMod_eq_true_iff_verify hN ha es C Λ₂ i m₂).mp h₂
-  obtain ⟨_, _, heq⟩ :=
-    extractRootMod_eq_extractRoot_zmod ha hnd hprimes hi h₁ h₂ hne hm₁ hm₁' hm₂ hm₂'
+  obtain ⟨_, _, heq⟩ := extractRootMod_eq_extractRoot_zmod ha hnd hprimes hi h₁ h₂ hne
   rw [← ZMod.natCast_eq_natCast_iff, Nat.cast_pow, heq, ← Units.val_pow_eq_pow_val,
     extractRoot_pow_of_prime (ZMod.unitOfCoprime a ha) (fun k : Fin es.length => es[k.val])
       (fun j k hjk => (Nat.coprime_primes (hprimes _ (List.getElem_mem j.isLt))
         (hprimes _ (List.getElem_mem k.isLt))).mpr fun h =>
           hjk (Fin.ext (hnd.getElem_inj_iff.mp h)))
-      (i := ⟨i, hi⟩) (hprimes _ (List.getElem_mem hi)) hv₁ hv₂ hne hm₁ hm₁' hm₂ hm₂',
+      (i := ⟨i, hi⟩) (hprimes _ (List.getElem_mem hi)) hv₁ hv₂ hne,
     ZMod.coe_unitOfCoprime]
 
 /-! ### Uniform polynomial-time certificates for scheme operations -/
@@ -873,13 +892,11 @@ enc_structure encEquivocation : Equivocation where
   commitment : encNat, pos : encNat, msg₁ : encIntBin, msg₂ : encIntBin,
   open₁ : encNat, open₂ : encNat
 
-/-- An equivocation is valid for `pp` when `pos < pp.exponents.length`, `msg₁ ≠ msg₂`, both messages
-lie in `[0, e_pos)`, and both openings pass `verifyMod` against `commitment`. -/
+/-- An equivocation is valid for `pp` when `msg₁ ≠ msg₂` and both openings pass `verifyMod`
+against `commitment` (which enforces `pos < pp.exponents.length`, `0 ≤ msg₁, msg₂ < e_pos`, and
+unit membership modulo `pp.modulus`). -/
 @[expose] def Equivocation.isValid (pp : PublicParams) (eqv : Equivocation) : Bool :=
-  decide (eqv.pos < pp.exponents.length) &&
-    decide (eqv.msg₁ ≠ eqv.msg₂) &&
-    decide (0 ≤ eqv.msg₁) && decide (eqv.msg₁ < pp.exponents.getD eqv.pos 0) &&
-    decide (0 ≤ eqv.msg₂) && decide (eqv.msg₂ < pp.exponents.getD eqv.pos 0) &&
+  decide (eqv.msg₁ ≠ eqv.msg₂) &&
     verifyMod pp eqv.commitment eqv.open₁ eqv.pos eqv.msg₁ &&
     verifyMod pp eqv.commitment eqv.open₂ eqv.pos eqv.msg₂
 
@@ -989,11 +1006,13 @@ private theorem extractRootMod_pow_modEq_of_isValid {N a : ℕ}
       extractRootMod N a es eqv.pos eqv.msg₁ eqv.msg₂ eqv.open₁ eqv.open₂ ^ (es[eqv.pos]'hi) ≡
         a [MOD N] := by
   simp only [Equivocation.isValid, Bool.and_eq_true, decide_eq_true_eq] at hvalid
-  obtain ⟨⟨⟨⟨⟨⟨⟨hi, hne⟩, hm₁⟩, hm₁'⟩, hm₂⟩, hm₂'⟩, h₁⟩, h₂⟩ := hvalid
-  dsimp only [derivePublicParams] at hi hm₁' hm₂'
-  rw [List.getD_eq_getElem es 0 hi] at hm₁' hm₂'
+  obtain ⟨⟨hne, h₁⟩, h₂⟩ := hvalid
+  have hi : eqv.pos < es.length := by
+    have h₁' := h₁
+    simp only [verifyMod, derivePublicParams, Bool.and_eq_true] at h₁'
+    exact decide_eq_true_eq.mp h₁'.1.1.1.1.1.1.2
   exact ⟨hi, pos_modulus_of_verifyMod h₁,
-    extractRootMod_pow_modEq_of_prime hnd hprimes hi h₁ h₂ hne hm₁ hm₁' hm₂ hm₂'⟩
+    extractRootMod_pow_modEq_of_prime hnd hprimes hi h₁ h₂ hne⟩
 
 /-- **Per-parameter reduction bound to unit-preimage RSA**: at every security parameter `n` where
 `primes n` consists of distinct primes coprime to `φ(N)` on the support of `gen n`, the
@@ -1052,7 +1071,7 @@ theorem succProbability_positionBindingGame_le_rsaUnitInversionGame (gen : RSAGe
           (Finset.mem_univ (⟨eqv.pos, hi⟩ : Fin (primes n).length))))
     · simp [Bool.eq_false_iff.mpr hvalid]
   · simp [Game.succProbability, positionBindingGame, rsaVCSetup, guoVCSetup, Game.withSetup,
-      pmf_norm, Equivocation.isValid, derivePublicParams, Nat.eq_zero_of_not_pos hlen]
+      pmf_norm, Equivocation.isValid, verifyMod, derivePublicParams, Nat.eq_zero_of_not_pos hlen]
 
 /-- **Per-parameter reduction bound to standard RSA (`rsaInversionGame`)**: combining
 `succProbability_positionBindingGame_le_rsaUnitInversionGame` with Theorem 10.5
@@ -1214,7 +1233,10 @@ theorem isValid_knownOrderEquivocator {N a u : ℕ} {es : List ℕ}
       0 1 = true := by
     rw [verifyMod_eq_true_iff_verify hN ha]
     refine ⟨hpos, h1_cop, coprime_powMod (Nat.coprime_of_mul_modEq_one _
-        (mul_comm (knownOrderRoot N u (es[0]'hpos) a) _ ▸ hinv_mod)) _, Units.ext ?_⟩
+        (mul_comm (knownOrderRoot N u (es[0]'hpos) a) _ ▸ hinv_mod)) _, by omega,
+      by
+        dsimp only
+        omega, Units.ext ?_⟩
     simp only [gen, zpow_one, Units.val_mul, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime,
       natCast_powMod hN.ne', prodExceptList_eq es ⟨0, hpos⟩, ZMod.natCast_mod, Nat.cast_one]
     rw [← pow_mul, mul_comm (prodExcept _ _), pow_mul, ← mul_pow,
@@ -1222,11 +1244,12 @@ theorem isValid_knownOrderEquivocator {N a u : ℕ} {es : List ℕ}
       ← Nat.cast_mul, mul_comm, (ZMod.natCast_eq_natCast_iff _ _ _).mpr hinv_mod,
       Nat.cast_one, one_pow, one_pow]
   simp only [Equivocation.isValid, Bool.and_eq_true, decide_eq_true_eq]
-  dsimp only [derivePublicParams]
   rw [List.getD_eq_getElem es 0 hpos]
-  exact ⟨⟨⟨⟨⟨⟨⟨hpos, by omega⟩, le_rfl⟩, by omega⟩, by omega⟩, by omega⟩,
+  exact ⟨⟨by omega,
     (verifyMod_eq_true_iff_verify hN ha es _ _ 0 0).mpr
-      ⟨hpos, h1_cop, h1_cop, Units.ext (by simp)⟩⟩,
+      ⟨hpos, h1_cop, h1_cop, le_rfl, by
+        dsimp only
+        omega, Units.ext (by simp)⟩⟩,
     hv₂⟩
 
 /-- **Non-vacuity / known-order refutation of `PositionBinding`**: if a polynomial-time function

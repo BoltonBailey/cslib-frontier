@@ -21,11 +21,13 @@ import Mathlib.Tactic.Module
 /-!
 # BBS04 Short Group Signatures (Algebraic & Exact-`PMF` Core)
 
-Formalizes the core group signature construction, zero-knowledge SDH proof of knowledge
-(Protocol 1), deterministic signing/verification/opening algorithms, correctness, opening
-consistency under rewinding, and member revocation update of Boneh, Boyen, and Shacham
-[BonehBoyenShacham2004] (CRYPTO 2004, LNCS 3152, pp. 41–55; section, equation, lemma, and page
-locators below follow the authors' full version `groupsigs.pdf`, 19 pp.).
+Formalizes the fixed-group algebraic and exact-`PMF` core of the group signature construction,
+Protocol 1 Sigma-protocol algebra and fixed-ciphertext special HVZK/extraction steps, deterministic
+signing/verification/opening algorithms, correctness, opening consistency under rewinding, and
+member revocation update after Boneh, Boyen, and Shacham [BonehBoyenShacham2004] (CRYPTO 2004,
+LNCS 3152, pp. 41–55; section, equation, lemma, and page locators below follow the authors' full
+version `groupsigs.pdf`, 19 pp., as background correspondence; unregistered in
+`CslibFrontierResults/`).
 
 Groups `G₁`, `G₂`, `GT` are written additively as `ZMod q`-modules equipped with a `ZMod q`-bilinear
 pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` (matching `Cslib.Crypto.PairingGroupFamily` and
@@ -51,18 +53,22 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` (matching `Cslib.Cry
    distinct `xᵢ ≠ xⱼ` (`injective_memberKey_A`).
 2. **Linear encryption and exact opening recovery (§3.2.1, §5, pp. 4, 8):** `LinearCiphertext`,
    `linEncrypt`, `linDecrypt`, exact decryption (`linDecrypt_linEncrypt`), decryption from
-   arbitrary `(α, β)` witnesses (`linDecrypt_eq_of_eq_smul`), and exact uniform-message hiding
-   (`map_linEncrypt_uniform`).
-3. **Protocol 1 Sigma-protocol for SDH pairs (§4, Equations (1)–(8), Lemmas 4.2–4.4, pp. 4–6):**
+   arbitrary `(α, β)` witnesses (`linDecrypt_eq_of_eq_smul`), and uniformity of `T₃` for a
+   uniformly sampled plaintext `A` (`map_linEncrypt_uniform`).
+3. **Protocol 1 Sigma-protocol core for SDH pairs (after §4, Equations (1)–(8), Lemmas 4.2–4.4,
+   pp. 4–6; unregistered):**
    `SDHCommit`, `Protocol1Transcript`, `ExtractedSDH`, `sdhLinearMap`, `sdhTarget`,
    `proverWitness`, `protocol1Sigma` (via `SigmaProtocol.linear`), `protocol1Simulate`,
-   `protocol1FullSimDist`, `protocol1ExtractSDH`, completeness (`protocol1Sigma_complete`),
-   exact pre-specified-`(T₁, T₂, T₃)` special HVZK (`protocol1Sigma_specialHVZK`), full simulator
-   random-triple equivalence (`protocol1FullSimDist_eq_randomTriple`), and special-soundness SDH
-   witness extraction with exact opening consistency (`protocol1Sigma_specialSoundness`).
-4. **Compact group signatures, verification, opening, and correctness (§5, Equations (9)–(11),
-   Theorem 5.1, pp. 7–9):** `GroupSignature`, `rederiveCommit`, `signWithCoins`, `verify`,
-   `verifyBool`, `openSig`, `openMemberIdx`, `signDist`, verification completeness
+   `protocol1FullSimDist`, `protocol1ExtractSDH`, fixed-group completeness
+   (`protocol1Sigma_complete`), pre-specified-`(T₁, T₂, T₃)` special HVZK
+   (`protocol1Sigma_specialHVZK`), full simulator support acceptance and random-triple translation
+   equivalence (`accepts_of_mem_support_protocol1FullSimDist`,
+   `protocol1FullSimDist_eq_randomTriple`; computational DLIN hop of Lemma 4.3 / Theorem 4.1 not
+   proved), and special-soundness SDH witness extraction with exact opening consistency
+   (`protocol1Sigma_specialSoundness`).
+4. **Compact group signatures, verification, opening, and correctness (after §5, Equations (9)–(11),
+   Theorem 5.1, pp. 7–9; unregistered):** `GroupSignature`, `rederiveCommit`, `signWithCoins`,
+   `verify`, `verifyBool`, `openSig`, `openMemberIdx`, `signDist`, verification completeness
    (`verify_signWithCoins`), opening correctness (`openSig_signWithCoins`,
    `openMemberIdx_signWithCoins`), support validity (`verify_of_mem_support_signDist`,
    `openSig_of_mem_support_signDist`), and rewinding-based opening consistency
@@ -74,10 +80,21 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` (matching `Cslib.Cry
 ## Scope
 
 * This module is Layer 1 (algebraic and exact-`PMF` core in fixed additive `ZMod q`-modules)
-  toward [BonehBoyenShacham2004]. Random-oracle CPA-full-anonymity reduction to DLIN/Linear
-  Encryption (Theorem 5.2, p. 9), random-oracle full-traceability reduction to `q`-SDH via
-  forking (Theorem 5.3, pp. 10–12), generic bilinear group lower bounds (§8, pp. 14–16), and
-  asymptotic PPT uniformity are outside the scope of this module and deferred to Layer 2.
+  toward [BonehBoyenShacham2004] and is **unregistered in `CslibFrontierResults/`** (section,
+  equation, lemma, and theorem numbers from `groupsigs.pdf` are background correspondence only; no
+  cited BBS04 endpoint is registered here).
+* **Protocol 1 zero knowledge (Theorem 4.1 and Lemma 4.3's DLIN hop) is not proved here:** no real
+  full-transcript `PMF` or computational Decision Linear (DLIN) indistinguishability hop relating
+  `protocol1FullSimDist` to a real Protocol 1 transcript for a fixed member certificate `sk.A` is
+  formalized in this module. Only the pre-specified-ciphertext Sigma-protocol special HVZK step
+  (`protocol1Sigma_specialHVZK`), simulator support acceptance
+  (`accepts_of_mem_support_protocol1FullSimDist`), and the uniform-plaintext translation identity
+  (`protocol1FullSimDist_eq_randomTriple`) are proved here (see `Cslib.Crypto.LinearEncryption` for
+  the separate DLIN IND-CPA formalization of Linear encryption).
+* Random-oracle CPA-full-anonymity reduction to DLIN/Linear Encryption (Theorem 5.2, p. 9),
+  random-oracle full-traceability reduction to `q`-SDH via forking (Theorem 5.3, pp. 10–12),
+  generic bilinear group lower bounds (§8, pp. 14–16), and asymptotic PPT uniformity are outside
+  the scope of this module and deferred to Layer 2.
 * `verify` and `signWithCoins` are parameterized by an explicit hash function
   `H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q` (matching Equations (9)–(11), p. 7)
   rather than an interactive `OracleComp` random oracle.
@@ -137,7 +154,7 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` (matching `Cslib.Cry
 * `Cslib.Crypto.Protocols.BBS04GroupSig.linDecrypt_linEncrypt`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.linDecrypt_eq_of_eq_smul`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.map_linEncrypt_uniform`: Linear encryption recovery and
-  uniform-message hiding.
+  uniformity of `T₃` for a uniformly sampled plaintext `A`.
 * `Cslib.Crypto.Protocols.BBS04GroupSig.sdhLinearMap_proverWitness`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.isSDHPair_sdhKeyOfLinearPreimage`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.protocol1Sigma_accepts_iff`,
@@ -145,17 +162,19 @@ pairing `pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT` (matching `Cslib.Cry
   `Cslib.Crypto.Protocols.BBS04GroupSig.protocol1Sigma_specialHVZK`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.protocol1FullSimDist_eq_randomTriple`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.accepts_of_mem_support_protocol1FullSimDist`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.protocol1Sigma_specialSoundness`: Protocol 1
-  completeness (Lemma 4.2), special HVZK / full simulation (Lemma 4.3), and SDH extraction with
-  opening consistency (Lemma 4.4).
+  `Cslib.Crypto.Protocols.BBS04GroupSig.protocol1Sigma_specialSoundness`: fixed-group Protocol 1
+  completeness (after Lemma 4.2), pre-specified-ciphertext special HVZK and simulator translation
+  steps toward Lemma 4.3 (DLIN indistinguishability hop from fixed `sk.A` and Theorem 4.1 not
+  proved), and fixed-group SDH extraction with opening consistency (after Lemma 4.4); unregistered.
 * `Cslib.Crypto.Protocols.BBS04GroupSig.rederiveCommit_eq_iff`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.verify_signWithCoins`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.openSig_signWithCoins`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.openMemberIdx_signWithCoins`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.verify_of_mem_support_signDist`,
   `Cslib.Crypto.Protocols.BBS04GroupSig.openSig_of_mem_support_signDist`,
-  `Cslib.Crypto.Protocols.BBS04GroupSig.openSig_eq_extracted_of_fork`: group signature
-  verification/opening correctness (Theorem 5.1) and rewinding opening soundness.
+  `Cslib.Crypto.Protocols.BBS04GroupSig.openSig_eq_extracted_of_fork`: fixed-group signature
+  verification/opening correctness (after Theorem 5.1; unregistered) and rewinding opening
+  soundness.
 * `Cslib.Crypto.Protocols.BBS04GroupSig.revoke_isSDHPair`: Section 6 revocation preserves SDH
   validity for every unrevoked member.
 
@@ -603,8 +622,9 @@ theorem protocol1Sigma_accepts_iff [NeZero q] [DecidableEq G₁] [DecidableEq GT
       · simpa [sdhLinearMap, sdhTarget, mkSDHCommit] using h5
     · simpa [sdhLinearMap, sdhTarget, mkSDHCommit] using h3
 
-/-- Completeness of Protocol 1 ([BonehBoyenShacham2004], Lemma 4.2, p. 5): an honest prover with
-an SDH pair `sk` and `ct = linEncrypt gpk sk.A α β` is always accepted. -/
+/-- Fixed-group algebraic completeness step for Protocol 1 (unregistered, after
+[BonehBoyenShacham2004], Lemma 4.2, p. 5): an honest prover with an SDH pair `sk` and
+`ct = linEncrypt gpk sk.A α β` is always accepted. -/
 theorem protocol1Sigma_complete [NeZero q] [DecidableEq G₁] [DecidableEq GT]
     (gpk : GroupPublicKey G₁ G₂ GT q) (ι : C ↪ ZMod q) :
     (protocol1Sigma gpk ι).Complete
@@ -614,9 +634,11 @@ theorem protocol1Sigma_complete [NeZero q] [DecidableEq G₁] [DecidableEq GT]
     subst hct hv
     exact sdhLinearMap_proverWitness gpk sk hsdh α β
 
-/-- Pre-specified-`(T₁, T₂, T₃)` special honest-verifier zero knowledge of Protocol 1
-([BonehBoyenShacham2004], Lemma 4.3, p. 6): for every valid `(ct, proverWitness)` and every fixed
-challenge `c`, `protocol1Simulate` reproduces the exact honest transcript distribution and always
+/-- Step of [BonehBoyenShacham2004], Lemma 4.3 (p. 6; unregistered): falls short of Lemma 4.3 and
+Theorem 4.1 because it conditions on a pre-specified ciphertext `ct = (T₁, T₂, T₃)` and does not
+prove the computational DLIN indistinguishability hop from a real full transcript for a fixed
+member certificate `sk.A`. For every valid `(ct, proverWitness)` and fixed challenge `c`,
+`protocol1Simulate` reproduces the exact honest Sigma-protocol transcript distribution and always
 outputs accepting transcripts. -/
 theorem protocol1Sigma_specialHVZK [NeZero q] [DecidableEq G₁] [DecidableEq GT]
     (gpk : GroupPublicKey G₁ G₂ GT q) (ι : C ↪ ZMod q) :
@@ -628,9 +650,10 @@ theorem protocol1Sigma_specialHVZK [NeZero q] [DecidableEq G₁] [DecidableEq GT
     subst hct hv
     exact sdhLinearMap_proverWitness gpk sk hsdh α β
 
-/-- Full Protocol 1 transcript simulator ([BonehBoyenShacham2004], Lemma 4.3, pp. 5–6): samples
-uniform `A ← G₁`, `α, β ← ZMod q`, `c ← C`, forms `ct = linEncrypt gpk A α β`, and runs
-`protocol1Simulate` on `(ct, c)`. -/
+/-- Full Protocol 1 transcript simulator distribution (step of [BonehBoyenShacham2004], Lemma 4.3,
+pp. 5–6; unregistered, DLIN indistinguishability from real transcripts for fixed `sk.A` not
+proved): samples uniform `A ← G₁`, `α, β ← ZMod q`, `c ← C`, forms `ct = linEncrypt gpk A α β`,
+and runs `protocol1Simulate` on `(ct, c)`. -/
 @[expose] noncomputable def protocol1FullSimDist [NeZero q] [Fintype G₁] [Nonempty G₁]
     [Fintype C] [Nonempty C] (gpk : GroupPublicKey G₁ G₂ GT q) (ι : C ↪ ZMod q) :
     PMF (Protocol1Transcript G₁ GT C q) := do
@@ -642,8 +665,10 @@ uniform `A ← G₁`, `α, β ← ZMod q`, `c ← C`, forms `ct = linEncrypt gpk
   let Rs ← protocol1Simulate gpk ι ct c
   return ⟨ct, Rs.1, c, Rs.2⟩
 
-/-- Every transcript in the support of `protocol1FullSimDist` is accepting
-([BonehBoyenShacham2004], Lemma 4.3, p. 6). -/
+/-- Step of [BonehBoyenShacham2004], Lemma 4.3 (p. 6; unregistered): falls short of Lemma 4.3 and
+Theorem 4.1 because the computational DLIN indistinguishability hop from real transcripts for a
+fixed `sk.A` is not proved. Every transcript in the support of `protocol1FullSimDist` is
+accepting. -/
 theorem accepts_of_mem_support_protocol1FullSimDist [NeZero q] [DecidableEq G₁] [DecidableEq GT]
     [Fintype G₁] [Nonempty G₁] [Fintype C] [Nonempty C]
     (gpk : GroupPublicKey G₁ G₂ GT q) (ι : C ↪ ZMod q)
@@ -654,8 +679,10 @@ theorem accepts_of_mem_support_protocol1FullSimDist [NeZero q] [DecidableEq G₁
   exact (SigmaProtocol.linear_specialHVZK (sdhLinearMap gpk) (sdhTarget gpk) ι).accepts
     (linEncrypt gpk A α β) c Rs hRs
 
-/-- Replacing `A + (α + β) • h` by an independent uniform `T₃ ← G₁` leaves `protocol1FullSimDist`
-identically distributed, isolating the single DLIN ciphertext hop of Lemma 4.3 (p. 5). -/
+/-- Step of [BonehBoyenShacham2004], Lemma 4.3 (p. 5; unregistered): falls short of Lemma 4.3 and
+Theorem 4.1 because no real full-transcript `PMF` or computational DLIN indistinguishability hop
+from a fixed member certificate `sk.A` is proved. Replacing `A + (α + β) • h` by an independent
+uniform `T₃ ← G₁` leaves `protocol1FullSimDist` identically distributed. -/
 theorem protocol1FullSimDist_eq_randomTriple [NeZero q] [Fintype G₁] [Nonempty G₁]
     [Fintype C] [Nonempty C] (gpk : GroupPublicKey G₁ G₂ GT q) (ι : C ↪ ZMod q) :
     protocol1FullSimDist gpk ι = do
@@ -678,10 +705,11 @@ theorem protocol1FullSimDist_eq_randomTriple [NeZero q] [Fintype G₁] [Nonempty
     (map_linEncrypt_uniform gpk α β)
   simpa only [PMF.bind_map, Function.comp_def] using h
 
-/-- Special soundness and opening consistency of Protocol 1 ([BonehBoyenShacham2004], Lemma 4.4,
-p. 6): for prime `q` and nonzero `u, v`, two accepting conversations `(ct, R, c, s)` and
-`(ct, R, c', s')` with `c ≠ c'` extract an SDH pair `e.sk` and `(e.α, e.β)` such that `ct` is a
-Linear encryption of `e.sk.A` and every valid manager key decrypts `ct` to `e.sk.A`. -/
+/-- Fixed-group special soundness and opening consistency step for Protocol 1 (unregistered, after
+[BonehBoyenShacham2004], Lemma 4.4, p. 6): for prime `q` and nonzero `u, v`, two accepting
+conversations `(ct, R, c, s)` and `(ct, R, c', s')` with `c ≠ c'` extract an SDH pair `e.sk` and
+`(e.α, e.β)` such that `ct` is a Linear encryption of `e.sk.A` and every valid manager key decrypts
+`ct` to `e.sk.A`. -/
 theorem protocol1Sigma_specialSoundness [Fact q.Prime] [DecidableEq G₁] [DecidableEq GT]
     (gpk : GroupPublicKey G₁ G₂ GT q) (hu : gpk.u ≠ 0) (hv : gpk.v ≠ 0) (ι : C ↪ ZMod q) :
     (protocol1Sigma gpk ι).SpecialSoundness
@@ -771,8 +799,8 @@ recovered certificate `A` ([BonehBoyenShacham2004], §5 `Open`, p. 8). -/
   (openSig gpk gmsk H m σ).bind fun A =>
     (List.finRange n).find? fun i => decide (certs i = A)
 
-/-- Verification correctness ([BonehBoyenShacham2004], Theorem 5.1, p. 9): every signature
-produced by `signWithCoins` from an SDH pair verifies. -/
+/-- Fixed-group verification correctness (unregistered, after [BonehBoyenShacham2004], Theorem 5.1,
+p. 9): every signature produced by `signWithCoins` from an SDH pair verifies. -/
 theorem verify_signWithCoins (gpk : GroupPublicKey G₁ G₂ GT q)
     (H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q)
     (sk : MemberSecretKey G₁ q) (hsdh : IsSDHPair gpk sk)
@@ -781,8 +809,8 @@ theorem verify_signWithCoins (gpk : GroupPublicKey G₁ G₂ GT q)
   simp only [verify, signWithCoins, rederiveCommit, map_add, map_smul,
     sdhLinearMap_proverWitness gpk sk hsdh α β, add_sub_cancel_right]
 
-/-- Opening certificate correctness ([BonehBoyenShacham2004], Theorem 5.1, p. 9): opening any
-honest signature under a valid manager key recovers `some sk.A`. -/
+/-- Fixed-group opening certificate correctness (unregistered, after [BonehBoyenShacham2004],
+Theorem 5.1, p. 9): opening any honest signature under a valid manager key recovers `some sk.A`. -/
 theorem openSig_signWithCoins (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : ManagerSecretKey q)
     (hvalid : ValidManagerKey gpk gmsk)
     (H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q)
@@ -794,9 +822,10 @@ theorem openSig_signWithCoins (gpk : GroupPublicKey G₁ G₂ GT q) (gmsk : Mana
   rw [openSig, verifyBool, decide_eq_true hver, ite_eq_left rfl]
   exact congrArg some (linDecrypt_linEncrypt gpk gmsk hvalid sk.A α β)
 
-/-- Full index-opening correctness for `keyGenVal` ([BonehBoyenShacham2004], Theorem 5.1, p. 9):
-for prime `q`, nonzero `g₁, ξ₁, ξ₂`, pairwise distinct member exponents `xs`, and `γ + xs i ≠ 0`,
-opening a signature created by member `i` recovers `some i`. -/
+/-- Fixed-group index-opening correctness for `keyGenVal` (unregistered, after
+[BonehBoyenShacham2004], Theorem 5.1, p. 9): for prime `q`, nonzero `g₁, ξ₁, ξ₂`, pairwise distinct
+member exponents `xs`, and `γ + xs i ≠ 0`, opening a signature created by member `i` recovers
+`some i`. -/
 theorem openMemberIdx_signWithCoins [Fact q.Prime] [DecidableEq G₁] {n : ℕ}
     (g₁ : G₁) (g₂ : G₂) (pair : G₁ →ₗ[ZMod q] G₂ →ₗ[ZMod q] GT)
     (hg₁ : g₁ ≠ 0) (h : G₁) (gmsk : ManagerSecretKey q)
@@ -849,11 +878,12 @@ theorem openSig_of_mem_support_signDist [NeZero q] (gpk : GroupPublicKey G₁ G�
   supp_cases hσ [signDist] with ⟨⟨α, β, r⟩, rfl⟩
   exact openSig_signWithCoins gpk gmsk hvalid H sk hsdh m α β r
 
-/-- Rewinding opening soundness ([BonehBoyenShacham2004], Lemma 4.4 & §5.1, pp. 6–12): given a
-valid signature `σ` and a rewound transcript `σ'` sharing the same ciphertext `ct` and re-derived
-commitment `R` with distinct challenges `σ.c ≠ σ'.c`, extracting via `protocol1ExtractSDH` yields a
-valid SDH pair `e.sk` whose certificate `e.sk.A` equals the manager's opening `openSig` of `σ`,
-requiring only `ValidManagerKey gpk gmsk` (no separate `u ≠ 0` or `v ≠ 0` hypothesis). -/
+/-- Fixed-group rewinding opening soundness step (unregistered, after [BonehBoyenShacham2004],
+Lemma 4.4 & §5.1, pp. 6–12): given a valid signature `σ` and a rewound transcript `σ'` sharing the
+same ciphertext `ct` and re-derived commitment `R` with distinct challenges `σ.c ≠ σ'.c`,
+extracting via `protocol1ExtractSDH` yields a valid SDH pair `e.sk` whose certificate `e.sk.A`
+equals the manager's opening `openSig` of `σ`, requiring only `ValidManagerKey gpk gmsk` (no
+separate `u ≠ 0` or `v ≠ 0` hypothesis). -/
 theorem openSig_eq_extracted_of_fork [Fact q.Prime] (gpk : GroupPublicKey G₁ G₂ GT q)
     (gmsk : ManagerSecretKey q) (hvalid : ValidManagerKey gpk gmsk)
     (H : Msg → LinearCiphertext G₁ → SDHCommit G₁ GT → ZMod q) (m : Msg)
@@ -1015,5 +1045,40 @@ private example :
   rw [hcerts, hσ₀, hσ₁, hext, hrev, hA1, hgpk, hgsk0, hgsk1, hgmsk]
   dsimp only [ValidManagerKey, IsSDHPair, revokeGroupPublicKey, pair7, H, r]
   decide
+
+/-- Negative statistical witness (`q = 7`): every real Protocol 1 ciphertext for member `0` decrypts
+to `(kb.gsk 0).A` under `gmsk`, whereas `protocol1FullSimDist` supports transcripts whose
+ciphertext decrypts away from `(kb.gsk 0).A`, illustrating that Lemma 4.3 requires the unproved
+computational DLIN hop rather than statistical equivalence. -/
+private example :
+    let pair7 : ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 := LinearMap.mul (ZMod 7) (ZMod 7)
+    let gmsk : ManagerSecretKey 7 := ⟨2, 5⟩
+    let xs : Fin 2 → ZMod 7 := ![1, 2]
+    let kb := keyGenVal (1 : ZMod 7) (1 : ZMod 7) pair7 3 gmsk 4 xs
+    (∀ α β : ZMod 7, linDecrypt gmsk (linEncrypt kb.gpk (kb.gsk 0).A α β) = (kb.gsk 0).A) ∧
+      ∃ tr ∈ (protocol1FullSimDist kb.gpk (.refl (ZMod 7))).support,
+        linDecrypt gmsk tr.ct ≠ (kb.gsk 0).A := by
+  have h2ne : (2 : ZMod 7) ≠ 0 := by decide
+  have h5ne : (5 : ZMod 7) ≠ 0 := by decide
+  have h53 : (4 + 1 : ZMod 7) * 3 = 1 := by decide
+  have h03 : (0 : ZMod 7) ≠ 3 := by decide
+  intro pair7 gmsk xs kb
+  have : Fact (Nat.Prime 7) := ⟨by decide⟩
+  have hvalid : ValidManagerKey kb.gpk gmsk :=
+    validManagerKey_mkGroupPublicKey (1 : ZMod 7) (1 : ZMod 7) pair7 3 gmsk 4 h2ne h5ne
+  refine ⟨fun α β => linDecrypt_linEncrypt kb.gpk gmsk hvalid _ α β, ?_⟩
+  obtain ⟨Rs, hRs⟩ :=
+    (protocol1Simulate kb.gpk (.refl (ZMod 7)) (linEncrypt kb.gpk 0 0 0) 0).support_nonempty
+  refine ⟨⟨linEncrypt kb.gpk 0 0 0, Rs.1, 0, Rs.2⟩, ?_, ?_⟩
+  · simp only [protocol1FullSimDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, PMF.mem_support_pure_iff,
+      true_and]
+    exact ⟨0, 0, 0, 0, Rs, hRs, rfl⟩
+  · rw [linDecrypt_linEncrypt kb.gpk gmsk hvalid 0 0 0]
+    have hA : (kb.gsk 0).A = (3 : ZMod 7) := by
+      simp only [kb, keyGenVal, mkMemberKey, xs, Matrix.cons_val_zero, smul_eq_mul, mul_one]
+      exact inv_eq_of_mul_eq_one_right h53
+    rw [hA]
+    exact h03
 
 end Cslib.Crypto.Protocols.BBS04GroupSig

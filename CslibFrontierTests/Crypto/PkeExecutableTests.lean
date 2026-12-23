@@ -15,15 +15,8 @@ import CslibFrontier.Crypto.Computational.Benaloh
 import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
-import CslibFrontier.Crypto.Protocols.CatalanoFioreVC
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.Concrete
-import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
-import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import Mathlib.Algebra.Algebra.Bilinear
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.ZMod.Units
-import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -815,25 +808,28 @@ example :
 
 /-! ### The message range matters -/
 
--- Shifting the message by `e 0 = 3` is a collision that the verifier accepts.
+-- Shifting the message by `e 0 = 3` satisfies the raw equation `VerifyEq` without coprime
+-- message difference, whereas `Verify` rejects it (and negative messages) via the range check.
 example :
-    Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
+    VerifyEq (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
         (openAt (u 23 8) e₀ m₀ 0 * (gen (u 23 8) e₀ 0)⁻¹) 0 (1 + 3) ∧
+      ¬ Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
+        (openAt (u 23 8) e₀ m₀ 0 * (gen (u 23 8) e₀ 0)⁻¹) 0 (1 + 3) ∧
+      ¬ Verify (u 23 8) e₀ (commit (u 23 8) e₀ m₀)
+        (openAt (u 23 8) e₀ m₀ 0 * gen (u 23 8) e₀ 0) 0 (1 - 3) ∧
       Int.gcd 3 (1 - (1 + 3)) ≠ 1 := by
   decide +kernel
 
 /-! ### Binding when the base has no root -/
 
-/-- In `(ZMod 7)ˣ` the base `3` has no cube root, so no commitment has two openings at position `0`
-to distinct messages in `[0, 3)`. -/
-theorem no_equivocation_zmod7 (C Λ₁ Λ₂ : (ZMod 7)ˣ) {m₁ m₂ : ℤ} (hne : m₁ ≠ m₂)
-    (hm₁ : 0 ≤ m₁) (hm₁' : m₁ < 3) (hm₂ : 0 ≤ m₂) (hm₂' : m₂ < 3) :
+/-- In `(ZMod 7)ˣ` the base `3` has no cube root, so no commitment has two `Verify`-accepting
+openings at position `0` to distinct messages. -/
+theorem no_equivocation_zmod7 (C Λ₁ Λ₂ : (ZMod 7)ˣ) {m₁ m₂ : ℤ} (hne : m₁ ≠ m₂) :
     ¬ (Verify (u 7 3) e₀ C Λ₁ 0 m₁ ∧ Verify (u 7 3) e₀ C Λ₂ 0 m₂) := by
   rintro ⟨h₁, h₂⟩
   have hroot : ∀ x : (ZMod 7)ˣ, x ^ 3 ≠ u 7 3 := by decide
   have hcop : ∀ j k : Fin 3, j ≠ k → (e₀ j).Coprime (e₀ k) := by decide
-  exact hroot _ (extractRoot_pow_of_prime (u 7 3) e₀ (fun j k => hcop j k) (by decide) h₁ h₂ hne
-    hm₁ (hm₁'.trans_eq rfl) hm₂ (hm₂'.trans_eq rfl))
+  exact hroot _ (extractRoot_pow_of_prime (u 7 3) e₀ (fun j k => hcop j k) (by decide) h₁ h₂ hne)
 
 /-! ### RSA-group instantiation in `(ZMod 35)ˣ` -/
 
@@ -870,9 +866,14 @@ example :
         (updateOpenMod pp35 (openAtMod pp35 ms35 0) 0 1 3) 0 1 = true := by
   decide
 
--- Non-unit commitments/openings, out-of-bounds indices, and modulus `0` are rejected.
+-- Non-unit commitments/openings, out-of-bounds indices, modulus `0`, and out-of-range messages
+-- (even when satisfying the raw modular equation: `23^5 * 32^5 ≡ 1 [MOD 35]` and
+-- `32^5 * 32^(-5) ≡ 1 [MOD 35]`) are rejected, while in-range `(1, 1, 0, 0)` passes.
 example :
-    verifyMod pp35 0 0 0 0 = false ∧
+    verifyMod pp35 1 1 0 0 = true ∧
+      verifyMod pp35 1 23 0 5 = false ∧
+      verifyMod pp35 1 32 0 (-5) = false ∧
+      verifyMod pp35 0 0 0 0 = false ∧
       verifyMod pp35 1 0 0 0 = false ∧
       verifyMod pp35 (commitMod pp35 ms35) (openAtMod pp35 ms35 0) 3 1 = false ∧
       verifyMod (derivePublicParams 0 1 es35) 1 1 0 0 = false := by
@@ -895,7 +896,7 @@ example :
 -- Root extraction from `eqv35` recovers a 5th root of `2` modulo `35`.
 example : extractRootMod 35 2 es35 0 0 1 eqv35.open₁ eqv35.open₂ ^ 5 ≡ 2 [MOD 35] :=
   extractRootMod_pow_modEq_of_prime (C := 1) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide)
 
 /-- Non-vacuity witness: `PositionBinding` fails on the fixed small RSA key `desc35`. -/
 theorem not_positionBinding_desc35 :

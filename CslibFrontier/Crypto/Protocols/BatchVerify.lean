@@ -16,10 +16,6 @@ import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Group.TypeTags.Basic
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.GroupTheory.OrderOfElement
 
 /-!
 # Small-Exponent and Random-Linear-Combination Batch Verification
@@ -54,8 +50,9 @@ batch Schnorr verification and batch bilinear-pairing (BLS-style) verification.
    `s : Fin m → Fin L`.
    - Under `NoSmallOrder L (lhs i * (rhs i)⁻¹)` (meaning `e ^ d ≠ 1` for all `0 < d < L`,
      equivalently `orderOf e = 0 ∨ L ≤ orderOf e`, which holds for prime group order `q ≥ L` with
-     `e ≠ 1` and when all prime divisors of `orderOf e` are `≥ L`), at most `L ^ (m - 1)` exponent
-     tuples pass, giving false-accept probability `≤ (L : ℝ≥0∞)⁻¹`.
+     `e ≠ 1`, for infinite-order `e` with `orderOf e = 0`, and for finite-order `e ≠ 1` with
+     `orderOf e ≠ 0` when all prime divisors of `orderOf e` are `≥ L`), at most `L ^ (m - 1)`
+     exponent tuples pass, giving false-accept probability `≤ (L : ℝ≥0∞)⁻¹`.
    - For `m = 1`, `s = 0` is the unique passing exponent, establishing exact tightness
      (`card = 1`, `Pr = L⁻¹`).
    - The shifted positive-exponent variant `batchCheckMulPos` (`1 + (s i).val ∈ {1, ..., L}`) keeps
@@ -400,10 +397,11 @@ theorem noSmallOrder_of_prime_card [Fintype G] {q L : ℕ} [Fact q.Prime]
   have heq : orderOf e = q := ((Fact.out : q.Prime).eq_one_or_self_of_dvd _ hdvd).resolve_left hne1
   exact noSmallOrder_iff.mpr (Or.inr (heq ▸ hL))
 
-/-- If every prime divisor of `orderOf e` (for any non-identity element `e`, including
-infinite-order `orderOf e = 0`) is at least `L`, then `NoSmallOrder L e`. -/
+/-- If `e ≠ 1` and, whenever `e` has finite order (`orderOf e ≠ 0`), every prime divisor of
+`orderOf e` is at least `L`, then `NoSmallOrder L e` (handling infinite-order `orderOf e = 0`
+without vacuity). -/
 theorem noSmallOrder_of_minFac {L : ℕ} {e : G} (he : e ≠ 1)
-    (hprime : ∀ p : ℕ, p.Prime → p ∣ orderOf e → L ≤ p) :
+    (hprime : orderOf e ≠ 0 → ∀ p : ℕ, p.Prime → p ∣ orderOf e → L ≤ p) :
     NoSmallOrder L e := by
   by_cases h0 : orderOf e = 0
   · exact noSmallOrder_iff.mpr (Or.inl h0)
@@ -411,7 +409,7 @@ theorem noSmallOrder_of_minFac {L : ℕ} {e : G} (he : e ≠ 1)
     have hmp : (orderOf e).minFac.Prime := Nat.minFac_prime hne1
     have hmdvd : (orderOf e).minFac ∣ orderOf e := Nat.minFac_dvd (orderOf e)
     have hleOrd : (orderOf e).minFac ≤ orderOf e := Nat.le_of_dvd (Nat.pos_of_ne_zero h0) hmdvd
-    exact noSmallOrder_iff.mpr (Or.inr ((hprime _ hmp hmdvd).trans hleOrd))
+    exact noSmallOrder_iff.mpr (Or.inr ((hprime h0 _ hmp hmdvd).trans hleOrd))
 
 /-- Small-exponent multiplicative batch check: for exponents `s : Fin m → Fin L` in
 `{0, ..., L - 1}`, checks `∏ i, lhs i ^ (s i).val = ∏ i, rhs i ^ (s i).val`. -/

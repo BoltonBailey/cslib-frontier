@@ -33,11 +33,12 @@ Both protocols authenticate future tokens or disclosed keys backward along a one
   `Cslib.Crypto.inversionExperiment`.
 * **TESLA delayed key disclosure (`Packet M T`, `teslaAuthenticate`):** buffers packets arriving
   strictly before `discloseTime pkt.interval` (`teslaBufferOk`) and verifies disclosed keys
-  backward against `(anchorInterval, anchorVal)` (`teslaVerifyKey`), yielding a sharp dichotomy
-  (`tesla_forgery_dichotomy`): any accepted pre-disclosure packet yields either a valid MAC tag
-  under the undisclosed honest interval key `otp f seed n pkt.interval` or a strict second-preimage
-  collision against an honest link of the chain (so injective chains force key binding,
-  `tesla_of_injective`).
+  backward against `(anchorInterval, anchorVal)` within the chain-length bound `limit`
+  (`anchorInterval < interval ≤ limit`, `teslaVerifyKey`), yielding a sharp dichotomy
+  (`tesla_forgery_dichotomy`): any accepted pre-disclosure packet (for chain length `limit = n`)
+  yields either a valid MAC tag under the undisclosed honest interval key
+  `otp f seed n pkt.interval` or a strict second-preimage collision against an honest link of the
+  chain (so injective chains force key binding, `tesla_of_injective`).
 
 ## Main definitions
 
@@ -89,7 +90,9 @@ Both protocols authenticate future tokens or disclosed keys backward along a one
   bijective/injective maps with a short cycle permit replay once `n - i' + skip` wraps around the
   cycle, while non-injective maps can enter a cycle strictly past the seed after `n` steps and
   immediately permit replay. Late TESLA packets with `discloseTime pkt.interval ≤ arrivalTime`
-  fail `teslaBufferOk`, whereas dropping that timing check allows post-disclosure forgery.
+  fail `teslaBufferOk`, whereas dropping that timing check allows post-disclosure forgery;
+  similarly, `teslaVerifyKey` enforces `interval ≤ limit` so past-seed preimages and cyclic anchor
+  replays beyond the chain length `limit` are rejected.
 -/
 
 public section
@@ -299,18 +302,21 @@ interval. -/
   decide (arrivalTime < discloseTime pkt.interval)
 
 /-- Disclosed-key verification against a trusted earlier hash-chain anchor `(anchorInterval,
-anchorVal)`. -/
+anchorVal)` with chain-length bound `limit`: checks `anchorInterval < interval ≤ limit` and
+`f^[interval - anchorInterval] disclosedKey = anchorVal`. -/
 @[expose] def teslaVerifyKey [DecidableEq H] (f : H → H) (anchorInterval : ℕ) (anchorVal : H)
-    (interval : ℕ) (disclosedKey : H) : Bool :=
-  decide (anchorInterval < interval ∧ f^[interval - anchorInterval] disclosedKey = anchorVal)
+    (limit interval : ℕ) (disclosedKey : H) : Bool :=
+  decide (anchorInterval < interval ∧ interval ≤ limit ∧
+    f^[interval - anchorInterval] disclosedKey = anchorVal)
 
-/-- Full TESLA authentication: packet arrived before key disclosure, disclosed key hashes back to
-the trusted anchor, and MAC verifies under the disclosed key. -/
+/-- Full TESLA authentication against chain-length bound `limit`: packet arrived before key
+disclosure, disclosed key hashes back to the trusted anchor within `anchorInterval < pkt.interval ≤
+limit`, and MAC verifies under the disclosed key. -/
 @[expose] def teslaAuthenticate [DecidableEq H] [DecidableEq T] (f : H → H) (mac : H → M → T)
-    (discloseTime : ℕ → ℕ) (anchorInterval : ℕ) (anchorVal : H) (arrivalTime : ℕ)
+    (discloseTime : ℕ → ℕ) (anchorInterval : ℕ) (anchorVal : H) (limit arrivalTime : ℕ)
     (pkt : Packet M T) (disclosedKey : H) : Bool :=
   teslaBufferOk discloseTime arrivalTime pkt &&
-    teslaVerifyKey f anchorInterval anchorVal pkt.interval disclosedKey &&
+    teslaVerifyKey f anchorInterval anchorVal limit pkt.interval disclosedKey &&
     decide (mac disclosedKey pkt.msg = pkt.tag)
 
 private theorem iterate_collision_of_ne (f : H → H) :
@@ -327,30 +333,31 @@ private theorem iterate_collision_of_ne (f : H → H) :
       · simpa only [Function.iterate_succ_apply] using hcol
 
 /-- Honest TESLA completeness: any packet created under `otp f seed n interval` (`j < interval ≤ n`)
-that arrives before `discloseTime interval` authenticates against anchor `otp f seed n j`. -/
+that arrives before `discloseTime interval` authenticates against anchor `otp f seed n j` with
+chain-length bound `n`. -/
 theorem teslaAuthenticate_makePacket [DecidableEq H] [DecidableEq T] (f : H → H)
     (mac : H → M → T) (discloseTime : ℕ → ℕ) (seed : H) {n j interval arrivalTime : ℕ}
     (hj : j < interval) (hle : interval ≤ n) (htime : arrivalTime < discloseTime interval)
     (msg : M) :
-    teslaAuthenticate f mac discloseTime j (otp f seed n j) arrivalTime
+    teslaAuthenticate f mac discloseTime j (otp f seed n j) n arrivalTime
         (teslaMakePacket mac interval (otp f seed n interval) msg) (otp f seed n interval) =
       true := by
   have heq : interval - j + (n - interval) = n - j := by omega
   simp only [teslaAuthenticate, teslaBufferOk, teslaVerifyKey, teslaMakePacket, Bool.and_eq_true]
-  refine ⟨⟨decide_eq_true htime, decide_eq_true ⟨hj, ?_⟩⟩, decide_eq_true trivial⟩
+  refine ⟨⟨decide_eq_true htime, decide_eq_true ⟨hj, hle, ?_⟩⟩, decide_eq_true trivial⟩
   simp only [otp]
   rw [← Function.iterate_add_apply f, heq]
 
 /-- Exact TESLA security dichotomy: any packet authenticated before its key-disclosure time against
-trusted anchor `(j, otp f seed n j)` yields either a valid MAC tag under the honest undisclosed key
-`otp f seed n pkt.interval`, or a distinct key `k ≠ otp f seed n pkt.interval` giving a preimage of
-the trusted anchor `otp f seed n j` and a strict second-preimage collision against an honest
-hash-chain node `otp f seed n (pkt.interval - m - 1)`. -/
+trusted anchor `(j, otp f seed n j)` and chain-length bound `n` satisfies `pkt.interval ≤ n` and
+yields either a valid MAC tag under the honest undisclosed key `otp f seed n pkt.interval`, or a
+distinct key `k ≠ otp f seed n pkt.interval` giving a preimage of the trusted anchor
+`otp f seed n j` and a strict second-preimage collision against an honest hash-chain node
+`otp f seed n (pkt.interval - m - 1)`. -/
 theorem tesla_forgery_dichotomy [DecidableEq H] [DecidableEq T] (f : H → H) (mac : H → M → T)
     (discloseTime : ℕ → ℕ) (seed : H) {n j arrivalTime : ℕ} (pkt : Packet M T) (k : H)
-    (hle : pkt.interval ≤ n)
-    (hauth : teslaAuthenticate f mac discloseTime j (otp f seed n j) arrivalTime pkt k = true) :
-    (arrivalTime < discloseTime pkt.interval ∧ j < pkt.interval) ∧
+    (hauth : teslaAuthenticate f mac discloseTime j (otp f seed n j) n arrivalTime pkt k = true) :
+    (arrivalTime < discloseTime pkt.interval ∧ j < pkt.interval ∧ pkt.interval ≤ n) ∧
       (mac (otp f seed n pkt.interval) pkt.msg = pkt.tag ∨
         (k ≠ otp f seed n pkt.interval ∧
           f (f^[pkt.interval - j - 1] k) = otp f seed n j ∧
@@ -359,8 +366,8 @@ theorem tesla_forgery_dichotomy [DecidableEq H] [DecidableEq T] (f : H → H) (m
               f (f^[m] k) = otp f seed n (pkt.interval - m - 1))) := by
   simp only [teslaAuthenticate, teslaBufferOk, teslaVerifyKey, Bool.and_eq_true,
     decide_eq_true_eq] at hauth
-  obtain ⟨⟨htime, hj, hchain⟩, hmac⟩ := hauth
-  refine ⟨⟨htime, hj⟩, ?_⟩
+  obtain ⟨⟨htime, hj, hle, hchain⟩, hmac⟩ := hauth
+  refine ⟨⟨htime, hj, hle⟩, ?_⟩
   by_cases hk : k = otp f seed n pkt.interval
   · subst hk
     exact Or.inl hmac
@@ -382,29 +389,31 @@ theorem tesla_forgery_dichotomy [DecidableEq H] [DecidableEq T] (f : H → H) (m
           ← Function.iterate_succ_apply' f, hstep2]
 
 /-- Key binding for injective chains: when `f` is injective, any accepted pre-disclosure TESLA
-packet forces the disclosed key `k` to equal `otp f seed n pkt.interval`, so `pkt.tag` verifies
-under that honest undisclosed key. -/
+packet authenticated against chain-length bound `n` forces `pkt.interval ≤ n` and forces the
+disclosed key `k` to equal `otp f seed n pkt.interval`, so `pkt.tag` verifies under that honest
+undisclosed key. -/
 theorem tesla_of_injective [DecidableEq H] [DecidableEq T] (f : H → H) (hinj : Function.Injective f)
     (mac : H → M → T) (discloseTime : ℕ → ℕ) (seed : H) {n j arrivalTime : ℕ}
-    (pkt : Packet M T) (k : H) (hle : pkt.interval ≤ n)
-    (hauth : teslaAuthenticate f mac discloseTime j (otp f seed n j) arrivalTime pkt k = true) :
-    arrivalTime < discloseTime pkt.interval ∧ j < pkt.interval ∧
+    (pkt : Packet M T) (k : H)
+    (hauth : teslaAuthenticate f mac discloseTime j (otp f seed n j) n arrivalTime pkt k = true) :
+    arrivalTime < discloseTime pkt.interval ∧ j < pkt.interval ∧ pkt.interval ≤ n ∧
       k = otp f seed n pkt.interval ∧ mac (otp f seed n pkt.interval) pkt.msg = pkt.tag := by
   simp only [teslaAuthenticate, teslaBufferOk, teslaVerifyKey, Bool.and_eq_true,
     decide_eq_true_eq] at hauth
-  obtain ⟨⟨htime, hj, hchain⟩, hmac⟩ := hauth
+  obtain ⟨⟨htime, hj, hle, hchain⟩, hmac⟩ := hauth
   have hexp : pkt.interval - j + (n - pkt.interval) = n - j := by omega
   have hk : k = otp f seed n pkt.interval := (hinj.iterate (pkt.interval - j)) (by
     rw [otp, ← Function.iterate_add_apply f, hexp]
     exact hchain)
-  exact ⟨htime, hj, hk, hk ▸ hmac⟩
+  exact ⟨htime, hj, hle, hk, hk ▸ hmac⟩
 
 /-- Late-packet rejection: any TESLA packet arriving at or after key disclosure fails
-authentication regardless of key or tag validity. -/
+authentication regardless of key, chain-length bound, or tag validity. -/
 theorem tesla_late_packet_rejected [DecidableEq H] [DecidableEq T] (f : H → H) (mac : H → M → T)
-    (discloseTime : ℕ → ℕ) (anchorInterval : ℕ) (anchorVal : H) {arrivalTime : ℕ}
+    (discloseTime : ℕ → ℕ) (anchorInterval : ℕ) (anchorVal : H) (limit : ℕ) {arrivalTime : ℕ}
     (pkt : Packet M T) (k : H) (hlate : discloseTime pkt.interval ≤ arrivalTime) :
-    teslaAuthenticate f mac discloseTime anchorInterval anchorVal arrivalTime pkt k = false := by
+    teslaAuthenticate f mac discloseTime anchorInterval anchorVal limit arrivalTime pkt k =
+      false := by
   refine Bool.eq_false_iff.mpr fun hauth => ?_
   simp only [teslaAuthenticate, teslaBufferOk, Bool.and_eq_true, decide_eq_true_eq] at hauth
   obtain ⟨⟨htime, -⟩, -⟩ := hauth

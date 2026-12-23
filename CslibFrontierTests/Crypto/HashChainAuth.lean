@@ -7,10 +7,6 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.HashChainAuth
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Tactic.NormNum
-import CslibFrontier.Crypto.Computational.HashChainAuth
 import CslibFrontier.Crypto.Computational.HashChainAuth.Concrete
 import CslibFrontier.Tactic.RealizePPT
 
@@ -153,24 +149,34 @@ theorem inversion_reduction_zmod11 :
     norm_num
   exact ⟨hlhs, hred⟩
 
-/-- TESLA concrete verification, non-MAC second-preimage collision branch (`hCycle7`),
-injective-chain key binding (`hStep11`), and late-packet rejection vs post-disclosure bypass. -/
+/-- TESLA concrete verification (including the at-limit boundary `interval = 5`), past-limit
+rejection for past-seed preimages (`interval = 6, k = 5`) and cyclic anchor replays
+(`interval = 11, k = 4`), non-MAC second-preimage collision branch (`hCycle7`), injective-chain key
+binding (`hStep11`), and late-packet rejection vs post-disclosure bypass. -/
 theorem tesla_concrete_boundaries :
-    teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 35
+    teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 35
         (teslaMakePacket mac11 4 (otp hStep11 0 5 4) 6) (otp hStep11 0 5 4) = true ∧
-      (∀ (pkt : Packet (ZMod 11) (ZMod 11)) (k : ZMod 11), pkt.interval ≤ 5 →
-        teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 35 pkt k = true →
+      teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 35
+          (teslaMakePacket mac11 5 (otp hStep11 0 5 5) 6) (otp hStep11 0 5 5) = true ∧
+      (hStep11^[6 - 1] (5 : ZMod 11) = otp hStep11 0 5 1 ∧
+        teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 35
+          (teslaMakePacket mac11 6 5 1) 5 = false) ∧
+      (hStep11^[11 - 1] (4 : ZMod 11) = otp hStep11 0 5 1 ∧
+        teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 35
+          (teslaMakePacket mac11 11 4 1) 4 = false) ∧
+      (∀ (pkt : Packet (ZMod 11) (ZMod 11)) (k : ZMod 11),
+        teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 35 pkt k = true →
         k = otp hStep11 0 5 pkt.interval ∧ mac11 (otp hStep11 0 5 pkt.interval) pkt.msg = pkt.tag) ∧
       ((3 : ZMod 7) ≠ otp hCycle7 0 2 2 ∧
         hCycle7 3 = otp hCycle7 0 2 1 ∧
-        teslaAuthenticate hCycle7 mac7 discloseSch 0 (otp hCycle7 0 2 0) 15
+        teslaAuthenticate hCycle7 mac7 discloseSch 0 (otp hCycle7 0 2 0) 2 15
           (teslaMakePacket mac7 2 3 5) 3 = true ∧
         mac7 3 5 ≠ mac7 (otp hCycle7 0 2 2) 5 ∧
         ∃ m < 2, hCycle7^[m] (3 : ZMod 7) ≠ otp hCycle7 0 2 (2 - m) ∧
           hCycle7 (hCycle7^[m] 3) = otp hCycle7 0 2 (2 - m - 1)) ∧
-      teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 40
+      teslaAuthenticate hStep11 mac11 discloseSch 1 (otp hStep11 0 5 1) 5 40
           (teslaMakePacket mac11 4 (otp hStep11 0 5 4) 9) (otp hStep11 0 5 4) = false ∧
-      (teslaVerifyKey hStep11 1 (otp hStep11 0 5 1) 4 (otp hStep11 0 5 4) &&
+      (teslaVerifyKey hStep11 1 (otp hStep11 0 5 1) 5 4 (otp hStep11 0 5 4) &&
         decide (mac11 (otp hStep11 0 5 4) (teslaMakePacket mac11 4 (otp hStep11 0 5 4) 9).msg =
           (teslaMakePacket mac11 4 (otp hStep11 0 5 4) 9).tag)) = true := by
   have hinj11 : Function.Injective hStep11 := by
@@ -180,14 +186,14 @@ theorem tesla_concrete_boundaries :
   have hcol : ∃ m < 2, hCycle7^[m] (3 : ZMod 7) ≠ otp hCycle7 0 2 (2 - m) ∧
       hCycle7 (hCycle7^[m] 3) = otp hCycle7 0 2 (2 - m - 1) := by
     have hdiv := tesla_forgery_dichotomy hCycle7 mac7 discloseSch 0 (n := 2) (j := 0)
-      (arrivalTime := 15) (teslaMakePacket mac7 2 3 5) 3 (by decide) (by decide)
+      (arrivalTime := 15) (teslaMakePacket mac7 2 3 5) 3 (by decide)
     rcases hdiv.right with hmac | ⟨_, _, hcol⟩
     · exact absurd hmac (by decide)
     · exact hcol
-  refine ⟨by decide,
-    fun pkt k hle hauth =>
-      match tesla_of_injective hStep11 hinj11 mac11 discloseSch 0 pkt k hle hauth with
-      | ⟨_, _, hk, hmac⟩ => ⟨hk, hmac⟩,
+  refine ⟨by decide, by decide, ⟨by decide, by decide⟩, ⟨by decide, by decide⟩,
+    fun pkt k hauth =>
+      match tesla_of_injective hStep11 hinj11 mac11 discloseSch 0 pkt k hauth with
+      | ⟨_, _, _, hk, hmac⟩ => ⟨hk, hmac⟩,
     ⟨by decide, by decide, by decide, by decide, hcol⟩,
     by decide, by decide⟩
 

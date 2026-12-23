@@ -687,7 +687,7 @@ order, and by the prime divisors of its order) and not `NoSmallOrder 12`; in the
 theorem noSmallOrder_criteria :
     NoSmallOrder 11 (mkUnit23 2 12) ∧ ¬ NoSmallOrder 12 (mkUnit23 2 12) ∧
     NoSmallOrder 7 (Multiplicative.ofAdd (3 : ZMod 7)) := by
-  refine ⟨noSmallOrder_of_minFac (by decide) fun p hp hdvd => ?_, fun h => ?_,
+  refine ⟨noSmallOrder_of_minFac (by decide) fun _ p hp hdvd => ?_, fun h => ?_,
     noSmallOrder_of_prime_card (by rw [Fintype.card_multiplicative, ZMod.card]) le_rfl
       (by decide)⟩
   · rw [orderOf_two_zmod23] at hdvd
@@ -695,6 +695,21 @@ theorem noSmallOrder_criteria :
   · have h' := noSmallOrder_iff.mp h
     rw [orderOf_two_zmod23] at h'
     omega
+
+/-- Infinite-order positive witness and identity negative witness for `NoSmallOrder`:
+`noSmallOrder_of_minFac` applies non-vacuously to `Multiplicative.ofAdd (1 : ℤ)` at `L = 3`,
+while `1 : Multiplicative ℤ` fails `NoSmallOrder 2`. -/
+private example :
+    NoSmallOrder 3 (Multiplicative.ofAdd (1 : ℤ)) ∧
+      ¬ NoSmallOrder 2 (1 : Multiplicative ℤ) := by
+  have hord0 : orderOf (Multiplicative.ofAdd (1 : ℤ)) = 0 := by
+    by_contra h0
+    have hpow := pow_orderOf_eq_one (Multiplicative.ofAdd (1 : ℤ))
+    have hzero : (orderOf (Multiplicative.ofAdd (1 : ℤ)) : ℤ) = 0 := by
+      simpa using congrArg Multiplicative.toAdd hpow
+    exact h0 (Int.natCast_eq_zero.mp hzero)
+  refine ⟨noSmallOrder_of_minFac (by decide) fun h0 => absurd hord0 h0, fun h => ?_⟩
+  exact h 1 (by decide) (by decide) (pow_one _)
 
 /-- Multiplicative small-exponent tests in `(ZMod 23)ˣ` (`L = 4 = 2 ^ 2`, `m = 2`, `16` pairs):
 order-`11` discrepancy passes `4`, `1`, and tight `4` pairs; positive exponents pass `0 / 4` at

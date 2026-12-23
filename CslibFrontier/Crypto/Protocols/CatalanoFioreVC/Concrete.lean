@@ -437,16 +437,19 @@ private theorem isValid_trivialOneEquivocator {N : ℕ} (hN : 0 < N) {es : List 
   have hmod1 : Nat.Coprime (1 % N) N := (ZMod.coprime_mod_iff_coprime 1 N).mpr h1c
   have hv₀ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 0 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    exact ⟨hpos, hmod1, hmod1, Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
+    refine ⟨hpos, hmod1, hmod1, le_rfl, ?_, Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
+    dsimp only
+    omega
   have hv₁ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 1 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    refine ⟨hpos, hmod1, hmod1, Units.ext ?_⟩
-    have hu1 : ZMod.unitOfCoprime 1 h1c = (1 : (ZMod N)ˣ) :=
-      Units.ext (by simp [ZMod.coe_unitOfCoprime])
-    simp [gen, hu1, ZMod.coe_unitOfCoprime]
-  simp only [Equivocation.isValid, derivePublicParams, List.getD_eq_getElem _ 0 hpos,
-    Bool.and_eq_true, decide_eq_true_eq]
-  exact ⟨⟨⟨⟨⟨⟨⟨decide_eq_true hpos, by omega⟩, le_rfl⟩, by omega⟩, by omega⟩, by omega⟩, hv₀⟩, hv₁⟩
+    refine ⟨hpos, hmod1, hmod1, by omega, ?_, Units.ext ?_⟩
+    · dsimp only
+      omega
+    · have hu1 : ZMod.unitOfCoprime 1 h1c = (1 : (ZMod N)ˣ) :=
+        Units.ext (by simp [ZMod.coe_unitOfCoprime])
+      simp [gen, hu1, ZMod.coe_unitOfCoprime]
+  simp only [Equivocation.isValid, Bool.and_eq_true, decide_eq_true_eq]
+  exact ⟨⟨by omega, hv₀⟩, hv₁⟩
 
 /-- Blind constant-guess `φ(N)⁻¹` floor for `rsaVCSetup`: whenever `1 < (primes n)[0]`,
 `trivialOneEquivocator` succeeds with probability at least
@@ -550,10 +553,10 @@ theorem succProbability_positionBindingGame_eq_zero_of_exponents_le_one (setup :
     by_cases hpos : eqv.pos < (primes n).length
     · have h1 := hle _ (List.getElem_mem hpos)
       refine congrArg PMF.pure (Bool.eq_false_iff.mpr fun hv => ?_)
-      simp only [Equivocation.isValid, derivePublicParams, List.getD_eq_getElem _ 0 hpos,
-        Bool.and_eq_true, decide_eq_true_eq] at hv
+      simp only [Equivocation.isValid, verifyMod, derivePublicParams,
+        List.getD_eq_getElem _ 0 hpos, Bool.and_eq_true, decide_eq_true_eq] at hv
       omega
-    · simp [Equivocation.isValid, derivePublicParams, hpos]
+    · simp [Equivocation.isValid, verifyMod, derivePublicParams, hpos]
   simp [Game.succProbability, hzero]
 
 end Cslib.Crypto.Protocols.CatalanoFioreVC

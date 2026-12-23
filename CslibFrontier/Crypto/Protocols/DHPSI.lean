@@ -16,9 +16,6 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Logic.Equiv.Fintype
 
 /-!
 # Diffie–Hellman Private Set Intersection (`DH-PSI`)
@@ -52,21 +49,26 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   (`clientOutput_eq_inter`, `serverOutput_eq_inter`), while single-element nonzero uniformity
   (`map_units_smul_eq_uniformOfFinset`, `map_clientRound1_singleton`) uses `[Fact q.Prime]` and
   `Fintype.card G = q`.
-* **Computational vs. idealized privacy:** Against a polynomial-time adversary with fixed public
-  `H`, hiding the unmatched sets or keys `α, β` relies on DDH / One-More-Gap-DH assumptions not
-  formalized here (tracked under #5293). Instead, we prove exact `PMF` distribution laws in the
-  random-oracle model
-  (`H` uniform on `X → G` or `X ↪ G`) showing that: (i) for any fixed key `α` (including `α = 1`),
-  the Round 1 message alone (without oracle access to `H`) has distribution depending only on
-  `A.card`; and (ii) for any fixed keys `α, β` (including `α = β = 1`), the semi-honest client
-  transcript `clientView` (oracle restricted to `A`, honest Round 1, `Finset` abstracting wire
-  order) factors through `simClientView` (which also takes `α, β`) and is unchanged when `B` is
+* **Computational vs. secret random-function invariance:** Against a polynomial-time adversary,
+  privacy of `DH-PSI` requires computational assumptions (DDH / One-More-Gap-DH) both for fixed
+  public `H` and in the public random-oracle model (ROM), where the adversary may query `H` on
+  arbitrary points. Full adaptive-ROM semi-honest `DH-PSI` security under `DDH` is proved in
+  `CslibFrontier.Crypto.Protocols.DHPSI.Security` (`dhpsiClient2Secure`, `dhpsiClient3Secure`,
+  `dhpsiServer2Secure`, `dhpsiServer3Secure`). The `PMF` laws in this module are instead exact
+  distribution-invariance identities for a secret (unqueried or `A`-restricted) uniform random
+  function `H : X → G` or uniform random injection `H : X ↪ G` (not ROM privacy): (i) for any fixed
+  key `α` (including `α = 1`), the Round 1 message alone (without oracle access to `H`) has
+  distribution depending only on `A.card`; and (ii) for any fixed keys `α, β` (including
+  `α = β = 1`), the `A`-restricted transcript `clientView` (with no oracle access to `H` outside
+  `A`, honest Round 1, and `Finset` abstracting wire order) factors through the fixed-`(α, β)`
+  helper `simClientView` (which also takes the server's key `β`) and is unchanged when `B` is
   replaced by any `B₂` sharing `A ∩ B` and `B.card`.
 * **Literature and project scope:** The primary papers by Meadows (1986) and
   Huberman–Franklin–Hogg (1999) were not consulted at source and are mentioned only as background
-  context. This is a standalone formalization of the finite-set algebraic core and idealized
-  `PMF` invariance identities (no asymptotic adversary complexity, computational reductions, or
-  `CslibFrontierResults/` registration; computational security reductions are tracked under #5293).
+  context. This is a standalone formalization of the finite-set algebraic core and secret
+  random-function `PMF` invariance identities (no asymptotic adversary complexity, computational
+  reductions, or `CslibFrontierResults/` registration; adaptive-ROM `DDH` security lives in
+  `CslibFrontier.Crypto.Protocols.DHPSI.Security`).
 
 ## Main definitions
 
@@ -78,7 +80,8 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   `Cslib.Crypto.Protocols.DHPSI.finalizeIntersection`, `Cslib.Crypto.Protocols.DHPSI.clientOutput`,
   `Cslib.Crypto.Protocols.DHPSI.serverOutput`: 2-message and 3-message `DH-PSI` execution.
 * `Cslib.Crypto.Protocols.DHPSI.clientView`, `Cslib.Crypto.Protocols.DHPSI.simClientView`:
-  semi-honest client transcript and fixed-key simulator record in the random-oracle model.
+  `A`-restricted client transcript record and fixed-`(α, β)` factorization helper under a secret
+  uniform random function (not a ROM simulator).
 
 ## Main results
 
@@ -92,14 +95,15 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
   `Cslib.Crypto.Protocols.DHPSI.map_clientRound1_singleton`: exact uniformity over `G \ {0}` for
   single nonzero inputs under uniform `α : (ZMod q)ˣ`.
 * `Cslib.Crypto.Protocols.DHPSI.map_clientRound1_uniform`,
-  `Cslib.Crypto.Protocols.DHPSI.map_clientRound1_embedding`: under a uniform random oracle `H`,
-  the Round 1 message alone depends only on `A.card` (and is uniform on `powersetCard A.card` when
-  `H` is a uniform embedding `X ↪ G`).
+  `Cslib.Crypto.Protocols.DHPSI.map_clientRound1_embedding`: under a secret (unqueried) uniform
+  random function `H : X → G` or uniform random injection `H : X ↪ G` (no oracle access to `H`;
+  not ROM privacy), the Round 1 message alone depends only on `A.card` (and is uniform on
+  `powersetCard A.card` for `X ↪ G`).
 * `Cslib.Crypto.Protocols.DHPSI.map_clientView_uniform`,
-  `Cslib.Crypto.Protocols.DHPSI.map_clientView_embedding_eq_of_inter_eq_card_eq`: semi-honest
-  client transcript (fixed `α`, `β`; oracle restricted to `A`; honest Round 1) factorization and
-  exact distribution invariance under replacing unmatched items `B \ A` preserving `A ∩ B` and
-  `B.card`.
+  `Cslib.Crypto.Protocols.DHPSI.map_clientView_embedding_eq_of_inter_eq_card_eq`: under a secret
+  `A`-restricted uniform random function / uniform random injection (fixed `α`, `β`; no oracle
+  access to `H` outside `A`; not ROM privacy), `clientView` factors through `simClientView` and is
+  invariant under replacing unmatched items `B \ A` preserving `A ∩ B` and `B.card`.
 -/
 
 public section
@@ -137,8 +141,9 @@ instance {G : Type} [DecidableEq G] : DecidableEq (ServerResponse G) :=
   fun r₁ r₂ => decidable_of_iff (r₁.echoed = r₂.echoed ∧ r₁.serverBlinded = r₂.serverBlinded)
     ⟨fun ⟨h₁, h₂⟩ => ServerResponse.ext h₁ h₂, fun h => h ▸ ⟨rfl, rfl⟩⟩
 
-/-- Semi-honest client transcript given its input set `A` (oracle restricted to `A`, fixed `α`,
-`β`, honest Round 1): `H x` on `x ∈ A` together with the server's Round 2 response. -/
+/-- `A`-restricted client transcript given input set `A` (secret function `H` restricted to `A`,
+no oracle access outside `A`, fixed `α`, `β`, honest Round 1): `H x` on `x ∈ A` together with the
+server's Round 2 response. -/
 @[ext]
 structure ClientTranscript {X : Type*} (A : Finset X) (G : Type) where
   /-- Hash values of the client's elements `A`. -/
@@ -188,16 +193,16 @@ variable {G : Type} [AddCommGroup G] [DecidableEq G] {q : ℕ} [Module (ZMod q) 
   finalizeIntersection H β B (clientRound1 H α A)
     (doubleBlind α (serverRound2 H β (clientRound1 H α A) B).serverBlinded)
 
-/-- Semi-honest client transcript (fixed `α`, `β`; oracle restricted to `A`; honest Round 1) in
-the random-oracle model for `H : X → G`. -/
+/-- `A`-restricted client transcript record (fixed `α`, `β`; `H` restricted to `A` with no oracle
+access outside `A`; honest Round 1) for a secret function `H : X → G`. -/
 @[expose] def clientView {X : Type*} (H : X → G) (α β : (ZMod q)ˣ)
     (A B : Finset X) : ClientTranscript A G :=
   { hashOnClient := A.restrict H
     response := serverRound2 H β (clientRound1 H α A) B }
 
-/-- Simulator record for the semi-honest client transcript constructed from fixed keys `α` and `β`,
-oracle restriction `hA : A → G`, intersection `I`, and `k` fresh group elements `r : Fin k → G`
-for unmatched server items. -/
+/-- Fixed-`(α, β)` factorization helper for `clientView` (not a client-side ROM simulator, as it
+takes the server's secret key `β` alongside `α`, the restriction `hA : A → G`, intersection `I`,
+and `k` fresh group elements `r : Fin k → G` for unmatched server items). -/
 @[expose] def simClientView {X : Type*} [DecidableEq X] (A I : Finset X) (k : ℕ) (α β : (ZMod q)ˣ)
     (hA : A → G) (r : Fin k → G) : ClientTranscript A G :=
   { hashOnClient := hA
@@ -307,9 +312,9 @@ end Sets
 
 end Algebra
 
-/-! ### Random-oracle distribution-invariance laws -/
+/-! ### Secret random-function distribution-invariance laws -/
 
-section Privacy
+section DistributionInvariance
 
 private theorem exists_perm_fixing_image_eq {α : Type*} [DecidableEq α]
     {A B₁ B₂ : Finset α} (hinter : A ∩ B₁ = A ∩ B₂) (hcard : B₁.card = B₂.card) :
@@ -384,14 +389,15 @@ theorem map_clientRound1_singleton {X : Type*} (hq : Fintype.card G = q)
 
 end PrimeOrderUnit
 
-section RandomOracle
+section SecretRandomFunction
 
 variable {G : Type} [AddCommGroup G] [DecidableEq G] [Fintype G]
   {q : ℕ} [Module (ZMod q) G] {X : Type*} [Fintype X] [DecidableEq X]
 
-/-- Under a uniform random oracle `H : X → G` with fixed key `α`, the Round 1 message
-`clientRound1 H α A` has the same distribution as the image of `A.card` independent uniform group
-elements, depending only on `A.card` (including for `α = 1`, by scaling invariance of `H`). -/
+/-- Does not grant oracle access to `H` and is not ROM privacy. Under a secret (unqueried) uniform
+random function `H : X → G` with fixed key `α`, the Round 1 message `clientRound1 H α A` has the
+same distribution as the image of `A.card` independent uniform group elements, depending only on
+`A.card` (including for `α = 1`, by scaling invariance of `H`). -/
 theorem map_clientRound1_uniform (α : (ZMod q)ˣ) (A : Finset X) :
     ((PMF.uniformOfFintype (X → G)).map fun H => clientRound1 H α A) =
       (PMF.uniformOfFintype (Fin A.card → G)).map fun h => Finset.univ.image h := by
@@ -417,8 +423,9 @@ theorem map_clientRound1_uniform (α : (ZMod q)ˣ) (A : Finset X) :
   rw [hdrop, himg, ← PMF.map_comp, PMF.uniformOfFintype_pi_map_comp_embedding e]
 
 omit [DecidableEq X] in
-/-- Under a uniform injective random oracle `H : X ↪ G` with fixed key `α`, the Round 1 message
-`clientRound1 H α A` is uniformly distributed over `A.card`-element subsets of `G`. -/
+/-- Does not grant oracle access to `H` and is not ROM privacy. Under a secret (unqueried) uniform
+random injection `H : X ↪ G` with fixed key `α`, the Round 1 message `clientRound1 H α A` is
+uniformly distributed over `A.card`-element subsets of `G`. -/
 theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : Finset X) :
     ((PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => clientRound1 H α A) =
       PMF.uniformOfFinset ((Finset.univ : Finset G).powersetCard A.card)
@@ -467,10 +474,11 @@ theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : F
       Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _,
         heq ▸ Finset.card_image_of_injective A H.injective⟩
 
-/-- Under a uniform random oracle `H : X → G`, the semi-honest client transcript
-`clientView H α β A B` (fixed `α`, `β`; oracle restricted to `A`; honest Round 1) has the exact
-same distribution as `simClientView` (which also takes `α`, `β`), depending on `B` only via
-`A ∩ B` and `(B \ A).card`. -/
+/-- Does not grant oracle access to `H` outside `A` and is not ROM privacy (the factorization
+helper `simClientView` also takes the server's secret key `β`). Under a secret uniform random
+function `H : X → G`, the `A`-restricted transcript `clientView H α β A B` (fixed `α`, `β`; honest
+Round 1) has the same distribution as `simClientView`, depending on `B` only via `A ∩ B` and
+`(B \ A).card`. -/
 theorem map_clientView_uniform (α β : (ZMod q)ˣ) (A B : Finset X) :
     ((PMF.uniformOfFintype (X → G)).map fun H => clientView H α β A B) =
       (PMF.uniformOfFintype (A → G)).bind fun hA =>
@@ -531,9 +539,10 @@ theorem map_clientView_uniform (α β : (ZMod q)ˣ) (A B : Finset X) :
   relabel_uniform eScale with hC
   exact hinner hC
 
-/-- Under a uniform injective random oracle `H : X ↪ G` with fixed keys `α, β`, replacing `B₁`
-with any `B₂` sharing `A ∩ B₁ = A ∩ B₂` and `B₁.card = B₂.card` leaves the semi-honest client
-transcript distribution (oracle restricted to `A`; honest Round 1) unchanged. -/
+/-- Does not grant oracle access to `H` outside `A` and is not ROM privacy. Under a secret uniform
+random injection `H : X ↪ G` with fixed keys `α, β`, replacing `B₁` with any `B₂` sharing
+`A ∩ B₁ = A ∩ B₂` and `B₁.card = B₂.card` leaves the `A`-restricted transcript distribution
+(honest Round 1) unchanged. -/
 theorem map_clientView_embedding_eq_of_inter_eq_card_eq [Nonempty (X ↪ G)] (α β : (ZMod q)ˣ)
     {A B₁ B₂ : Finset X} (hinter : A ∩ B₁ = A ∩ B₂) (hcard : B₁.card = B₂.card) :
     ((PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => clientView H α β A B₁) =
@@ -558,8 +567,8 @@ theorem map_clientView_embedding_eq_of_inter_eq_card_eq [Nonempty (X ↪ G)] (α
   rw [hcoe]
   simp only [clientView, serverRound2, hrest, himgA, himgB]
 
-end RandomOracle
+end SecretRandomFunction
 
-end Privacy
+end DistributionInvariance
 
 end Cslib.Crypto.Protocols.DHPSI

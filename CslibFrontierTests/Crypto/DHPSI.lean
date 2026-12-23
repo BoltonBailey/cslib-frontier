@@ -19,11 +19,13 @@ Exercises `Cslib.Crypto.Protocols.DHPSI` over `ZMod 11` with `(ZMod 11)ˣ` blind
    overlapping, disjoint, empty, and identical finite sets, alongside `blindSet_comm` and
    `blindSet_inv`.
 2. Concrete single-element uniformity over `(ZMod 11) \ {0}` (`map_units_smul_eq_uniformOfFinset`,
-   `map_clientRound1_singleton`) and semi-honest client transcript invariance under unmatched-item
-   replacement (`map_clientView_embedding_eq_of_inter_eq_card_eq` on `Fin 4 ↪ ZMod 11`).
+   `map_clientRound1_singleton`) and `A`-restricted client transcript invariance under a secret
+   uniform random injection (`map_clientView_embedding_eq_of_inter_eq_card_eq` on
+   `Fin 4 ↪ ZMod 11`).
 3. Negative boundary witnesses via `decide` and `PMF.support`: cross-set hash collisions producing
-   false positives in `clientOutput` and `serverOutput`, and zero hashed input (`H x = 0`) breaking
-   Round 1 uniformity (`clientRound1`).
+   false positives in `clientOutput` and `serverOutput`, zero hashed input (`H x = 0`) breaking
+   Round 1 uniformity (`clientRound1`), and a 1-query ROM distinguisher separating `B₁ = {1}` from
+   `B₂ = {2}` via `H 1 ∈ (clientView H 1 1 {0} B).response.serverBlinded` when `H 1 ≠ H 2`.
 -/
 
 public section
@@ -101,8 +103,9 @@ theorem singleton_uniformity_zmod11 :
     erw [PMF.uniformOfFinset_apply]
     simp only [hnmem, ↓reduceIte]
 
-/-- Concrete instantiation of the injective random-oracle semi-honest client transcript invariance
-on `Fin 4 ↪ ZMod 11`, replacing an unmatched item `{2}` by disjoint `{3}`. -/
+/-- Concrete instantiation of `A`-restricted client transcript invariance under a secret uniform
+random injection on `Fin 4 ↪ ZMod 11` (not ROM privacy), replacing an unmatched item `{2}` by
+disjoint `{3}`. -/
 theorem idealized_privacy_fin4_zmod11 :
     let A : Finset (Fin 4) := {0, 1}
     let B₁ : Finset (Fin 4) := {1, 2}
@@ -116,6 +119,21 @@ theorem idealized_privacy_fin4_zmod11 :
   have hcard : B₁.card = B₂.card := by decide
   exact map_clientView_embedding_eq_of_inter_eq_card_eq (G := ZMod 11)
     clientKey11 serverKey11 hinter hcard
+
+/-- Negative witness showing `map_clientView_uniform` and
+`map_clientView_embedding_eq_of_inter_eq_card_eq` are not public-ROM privacy: for `A = {0}`,
+`B₁ = {1}`, `B₂ = {2}` (sharing `A ∩ B = ∅` and `B.card = 1`) and `α = β = 1 : (ZMod 7)ˣ`,
+querying `H 1` distinguishes `B₁` from `B₂` whenever `H 1 ≠ H 2`, since
+`H 1 ∈ (clientView H 1 1 {0} {1}).response.serverBlinded` while
+`H 1 ∉ (clientView H 1 1 {0} {2}).response.serverBlinded`. -/
+private example (H : Fin 3 → ZMod 7) (hne : H 1 ≠ H 2) :
+    (({0} : Finset (Fin 3)) ∩ {1} = {0} ∩ {2}) ∧
+      (({1} : Finset (Fin 3)).card = ({2} : Finset (Fin 3)).card) ∧
+      H 1 ∈ (clientView H (1 : (ZMod 7)ˣ) (1 : (ZMod 7)ˣ) {0} {1}).response.serverBlinded ∧
+      H 1 ∉ (clientView H (1 : (ZMod 7)ˣ) (1 : (ZMod 7)ˣ) {0} {2}).response.serverBlinded := by
+  refine ⟨by decide, by decide, ?_, ?_⟩
+  · simp [clientView, serverRound2, clientRound1, blindSet]
+  · simp [clientView, serverRound2, clientRound1, blindSet, hne]
 
 /-- Negative boundary witness (`decide`): cross-set hash collision
 `collHash11 0 = collHash11 3` induces false positives in both `clientOutput` and `serverOutput`. -/
