@@ -7,13 +7,14 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.GPVIBE.KeyGenReconciliation
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Tactic.FinCases
 
 /-!
 # Checked witnesses for Micciancio–Peikert `SamplePre`
@@ -30,9 +31,10 @@ Exercises:
   `η = 1`, `s = 220`, `bound = 1760`) certifying `gpvMPTrapdoorIdeal_correct` at nonzero noise
   alongside `< 1` bounds on `lhlBound`, `gpvMPPreimageError`, `gpvMPSyndromeError`, and
   `50 * gpvSampleZCoordError`, plus `gpvMPTrapdoorIdeal_advantage_le_concreteError`;
-* Jointly valid growing-`(n κ, w κ)` asymptotic witnesses (`n κ = 1 + κ`, `w κ = 16 * (5 + κ)`,
-  `η κ = κ + 1`) certifying `gpvMPTrapdoorIdeal_correct` at every `κ` alongside both
-  `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
+* Jointly valid growing-`(n κ, w κ)` polynomial-modulus asymptotic witnesses (`n κ = 1 + κ`,
+  `w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, so `q κ = 2 ^ w κ = Θ((1 + κ) ^ 7)` and
+  `q κ / η κ = Θ((1 + κ) ^ 6)` with `η κ = κ + 1`) certifying `gpvMPTrapdoorIdeal_correct` at every
+  `κ` alongside both `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin` and
   `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`;
 * Concrete `KeyGenReconciliation` positive equivalence, deterministic-`samplePre`,
   `gpvDedupExtractAdv` lossless compilation + stateless IND-ID-CPA corollary, and fully closed
@@ -465,17 +467,35 @@ example {q₁ q₂ : ℕ} (adv : GPVIBEAdversary 1 (30 + 1 * 20) 20 Unit)
       (by norm_num) (by norm_num) (by simpa using hsη) hη2 adv hq⟩
 
 private def mpSchedN (κ : ℕ) : ℕ := 1 + κ
-private def mpSchedW (κ : ℕ) : ℕ := 16 * (5 + κ)
+/-- Polynomial-modulus bit-width schedule `w κ = 21 + 7 * ⌈log₂ (κ + 1)⌉`: yields modulus
+`q κ = 2 ^ w κ = Θ((κ + 1) ^ 7)` and noise ratio `q κ / η κ = Θ((κ + 1) ^ 6)` for `η κ = κ + 1`
+(polynomial in `n κ = κ + 1`, avoiding LLL-broken exponential-modulus regimes). -/
+private def mpSchedW (κ : ℕ) : ℕ := 21 + 7 * Nat.clog 2 (κ + 1)
 private def mpSchedMbar (κ : ℕ) : ℕ := mpSchedN κ * mpSchedW κ + 2 * κ
 private def mpSchedM (κ : ℕ) : ℕ := mpSchedMbar κ + mpSchedN κ * mpSchedW κ
 private def mpSchedSSqNat (κ : ℕ) : ℕ :=
   5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12)
-private def mpSchedBound (κ : ℕ) : ℕ := (mpSchedM κ + 1) * mpSchedSSqNat κ
+private def mpSchedBound (κ : ℕ) : ℕ := 11 * (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2
 private def mpSchedNQuant (κ : ℕ) : ℕ :=
   2 ^ κ * (2 * mpSchedBound κ + 1) ^ mpSchedM κ
 private def mpSchedInp (κ : ℕ) : SampleZInput :=
   { sSq := (mpSchedSSqNat κ : ℚ), center := 0, tail := κ + 1, prec := 2 * κ + 8,
     maxTrials := 16 * (2 * (κ + 1) + 6) * κ }
+
+private theorem mpSchedModulus_ge (κ : ℕ) : 2 ^ 21 * (κ + 1) ^ 7 ≤ 2 ^ mpSchedW κ := by
+  calc 2 ^ 21 * (κ + 1) ^ 7
+      ≤ 2 ^ 21 * (2 ^ Nat.clog 2 (κ + 1)) ^ 7 :=
+        Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_left (Nat.le_pow_clog Nat.one_lt_two (κ + 1)) 7)
+    _ = 2 ^ mpSchedW κ := by simp [mpSchedW, pow_add, pow_mul, Nat.mul_comm]
+
+private theorem mpSchedModulus_le (κ : ℕ) : 2 ^ mpSchedW κ ≤ 2 ^ 28 * (κ + 1) ^ 7 := by
+  calc 2 ^ mpSchedW κ = 2 ^ 21 * (2 ^ Nat.clog 2 (κ + 1)) ^ 7 := by
+        simp [mpSchedW, pow_add, pow_mul, Nat.mul_comm]
+    _ ≤ 2 ^ 21 * (2 * (κ + 1)) ^ 7 :=
+        Nat.mul_le_mul_left _
+          (Nat.pow_le_pow_left (Nat.pow_clog_le_mul Nat.one_lt_two (Nat.succ_ne_zero _)) 7)
+    _ = 2 ^ 28 * (κ + 1) ^ 7 := by ring
 
 private theorem mpSchedNQuant_pos (κ : ℕ) : 0 < mpSchedNQuant κ :=
   mul_pos (pow_pos (by norm_num) _) (pow_pos (Nat.succ_pos _) _)
@@ -490,14 +510,16 @@ private theorem mpSchedSSq_real_pos (κ : ℕ) : 0 < ((mpSchedInp κ).sSq : ℝ)
 
 private theorem mpSched_bound_ge (κ : ℕ) :
     max 1 (mpSchedN κ * mpSchedW κ * 1) ≤ mpSchedBound κ := by
-  have h1 : 1 ≤ mpSchedSSqNat κ :=
-    Nat.succ_le_of_lt (by dsimp only [mpSchedSSqNat]; positivity)
-  have h2 : mpSchedN κ * mpSchedW κ ≤ mpSchedM κ + 1 := by dsimp only [mpSchedM]; omega
-  have hle : mpSchedN κ * mpSchedW κ ≤ mpSchedBound κ := by
-    dsimp only [mpSchedBound]
-    calc mpSchedN κ * mpSchedW κ = mpSchedN κ * mpSchedW κ * 1 := by ring
-      _ ≤ (mpSchedM κ + 1) * mpSchedSSqNat κ := Nat.mul_le_mul h2 h1
-  exact max_le (by dsimp only [mpSchedBound]; nlinarith) (by omega)
+  have h1 : 1 ≤ mpSchedBound κ := Nat.succ_le_of_lt (by dsimp only [mpSchedBound]; positivity)
+  have h2 : mpSchedN κ * mpSchedW κ * 1 ≤ mpSchedBound κ := by
+    dsimp only [mpSchedN, mpSchedBound]
+    calc (1 + κ) * mpSchedW κ * 1 = (κ + 1) * mpSchedW κ := by ring
+      _ ≤ (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2 :=
+          Nat.mul_le_mul (Nat.le_self_pow (by norm_num) _)
+            (le_trans (Nat.le_add_right _ 2) (Nat.le_self_pow (by norm_num) _))
+      _ ≤ 11 * ((κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2) := Nat.le_mul_of_pos_left _ (by norm_num)
+      _ = 11 * (κ + 1) ^ 2 * (mpSchedW κ + 2) ^ 2 := by ring
+  exact max_le h1 h2
 
 private theorem mpSched_hwidth_gen (κ : ℕ) :
     Real.sqrt 5 * Real.sqrt (1 + (mpSchedMbar κ : ℝ) * (mpSchedN κ : ℝ) * (mpSchedW κ : ℝ) *
@@ -511,13 +533,40 @@ private theorem mpSched_hwidth_gen (κ : ℕ) :
 
 private theorem mpSched_htail_sq (κ : ℕ) :
     ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) ^ 2 := by
-  have h1 : (1 : ℝ) ≤ (mpSchedBound κ : ℝ) := by
-    exact_mod_cast (le_max_left 1 _).trans (mpSched_bound_ge κ)
-  have hle : ((mpSchedM κ : ℕ) : ℝ) * ((mpSchedInp κ).sSq : ℝ) ≤ (mpSchedBound κ : ℝ) := by
-    dsimp only [mpSchedBound, mpSchedInp]
-    push_cast
-    nlinarith [Nat.cast_nonneg (α := ℝ) (mpSchedSSqNat κ)]
-  nlinarith
+  have hnat : mpSchedM κ * mpSchedSSqNat κ ≤ mpSchedBound κ ^ 2 := by
+    set k := κ + 1
+    set w := mpSchedW κ
+    have hn : mpSchedN κ = k := by dsimp only [mpSchedN, k]; omega
+    have hmbar : mpSchedMbar κ ≤ k * (w + 2) := by
+      dsimp only [mpSchedMbar, w, k]; rw [hn]; dsimp only [k]; nlinarith
+    have hm : mpSchedM κ ≤ 2 * k * (w + 2) := by
+      dsimp only [mpSchedM]; rw [hn]
+      change mpSchedMbar κ + k * w ≤ 2 * k * (w + 2)
+      nlinarith
+    have hinner : 1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ k ^ 2 * (w + 2) ^ 2 := by
+      rw [hn]
+      have h1 : mpSchedMbar κ * k * w ≤ k * (w + 2) * k * w :=
+        Nat.mul_le_mul_right w (Nat.mul_le_mul_right k hmbar)
+      have hk1 : 1 ≤ k ^ 2 := Nat.one_le_pow 2 k (by omega)
+      nlinarith
+    have h5 : 5 * (2 * κ + 12) ≤ 60 * k := by dsimp only [k]; omega
+    have hsSq : mpSchedSSqNat κ ≤ 60 * k ^ 3 * (w + 2) ^ 2 := by
+      dsimp only [mpSchedSSqNat]
+      calc 5 * (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (2 * κ + 12)
+          = (1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ) * (5 * (2 * κ + 12)) := by ring
+        _ ≤ (k ^ 2 * (w + 2) ^ 2) * (60 * k) := Nat.mul_le_mul hinner h5
+        _ = 60 * k ^ 3 * (w + 2) ^ 2 := by ring
+    calc mpSchedM κ * mpSchedSSqNat κ
+        ≤ (2 * k * (w + 2)) * (60 * k ^ 3 * (w + 2) ^ 2) := Nat.mul_le_mul hm hsSq
+      _ = 120 * k ^ 4 * (w + 2) ^ 3 := by ring
+      _ ≤ 121 * k ^ 4 * (w + 2) ^ 4 := by
+          have hpow : (w + 2) ^ 3 ≤ (w + 2) ^ 4 := Nat.pow_le_pow_right (by omega) (by norm_num)
+          calc 120 * k ^ 4 * (w + 2) ^ 3
+              ≤ 121 * k ^ 4 * (w + 2) ^ 3 := by gcongr; norm_num
+            _ ≤ 121 * k ^ 4 * (w + 2) ^ 4 := Nat.mul_le_mul_left _ hpow
+      _ = mpSchedBound κ ^ 2 := by dsimp only [mpSchedBound, k, w]; ring
+  dsimp only [mpSchedInp]
+  exact_mod_cast hnat
 
 private theorem mpSched_htail (κ : ℕ) :
     Real.sqrt ((mpSchedInp κ).sSq : ℝ) * Real.sqrt (mpSchedM κ : ℕ) ≤ (mpSchedBound κ : ℝ) := by
@@ -530,18 +579,16 @@ private theorem mpSched_hε2 (κ : ℕ) :
     have h1 : 1 + κ ≤ 2 ^ κ := by
       have := Nat.lt_two_pow_self (n := κ)
       omega
-    have h5 : 5 + κ ≤ 5 * 2 ^ κ := by
-      have := Nat.lt_two_pow_self (n := κ)
-      have hpos : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
-      omega
-    have hprod : (1 + κ) * (5 + κ) ≤ 5 * 2 ^ (2 * κ) := by
-      calc (1 + κ) * (5 + κ) ≤ 2 ^ κ * (5 * 2 ^ κ) := Nat.mul_le_mul h1 h5
-        _ = 5 * (2 ^ κ * 2 ^ κ) := by ring
-        _ = 5 * 2 ^ (2 * κ) := by rw [← pow_add, two_mul]
+    have hclog : Nat.clog 2 (κ + 1) ≤ κ := Nat.clog_le_of_le_pow (Nat.lt_two_pow_self (n := κ))
+    have hw : mpSchedW κ ≤ 21 * 2 ^ κ := by dsimp only [mpSchedW]; omega
+    have hprod : (1 + κ) * mpSchedW κ ≤ 21 * 2 ^ (2 * κ) := by
+      calc (1 + κ) * mpSchedW κ ≤ 2 ^ κ * (21 * 2 ^ κ) := Nat.mul_le_mul h1 hw
+        _ = 21 * (2 ^ κ * 2 ^ κ) := by ring
+        _ = 21 * 2 ^ (2 * κ) := by rw [← pow_add, two_mul]
     have h2k : 2 * κ ≤ 2 * 2 ^ (2 * κ) := by
       have := Nat.lt_two_pow_self (n := 2 * κ)
       omega
-    dsimp only [mpSchedM, mpSchedMbar, mpSchedN, mpSchedW]
+    dsimp only [mpSchedM, mpSchedMbar, mpSchedN]
     rw [pow_add]
     norm_num
     nlinarith
@@ -588,62 +635,56 @@ private theorem mpSched_correct (κ : ℕ)
       (Real.sqrt_pos.mpr (mpSchedSSq_real_pos κ))) (κ + 1) H).Correct := by
   refine gpvMPTrapdoorIdeal_correct (mpSchedNQuant_pos κ) _ _ Unit H
     (by dsimp only [mpSchedW]; omega) (mpSched_bound_ge κ) ?_
-  set k := κ + 5
-  have hk : k < 2 ^ k := Nat.lt_two_pow_self
-  have h2k2 : 2 * κ + 12 ≤ 2 ^ k := by
-    have h4 : ∀ n, 4 * (n + 3) ≤ 2 ^ (n + 5) := fun n => by
-      induction n with
-      | zero => norm_num
-      | succ j ih =>
-          rw [show j + 1 + 5 = (j + 5) + 1 by omega, pow_succ]
-          omega
-    have := h4 κ
-    dsimp only [k]
-    omega
-  have hn : mpSchedN κ ≤ 2 ^ k := by dsimp only [mpSchedN]; omega
-  have hw : mpSchedW κ ≤ 2 ^ (k + 4) := by
-    dsimp only [mpSchedW]; rw [pow_add]; norm_num; omega
-  have hnw : mpSchedN κ * mpSchedW κ ≤ 2 ^ (2 * k + 4) :=
-    (Nat.mul_le_mul hn hw).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hmbar : mpSchedMbar κ ≤ 2 ^ (2 * k + 5) := by
-    dsimp only [mpSchedMbar]
-    have h2k : 2 * κ ≤ mpSchedN κ * mpSchedW κ := by dsimp only [mpSchedN, mpSchedW]; nlinarith
-    rw [show 2 * k + 5 = (2 * k + 4) + 1 by omega, pow_succ]; omega
-  have hm : mpSchedM κ ≤ 2 ^ (2 * k + 6) := by
-    dsimp only [mpSchedM]
-    rw [show 2 * k + 6 = (2 * k + 5) + 1 by omega, pow_succ]
-    have hle : 2 ^ (2 * k + 4) ≤ 2 ^ (2 * k + 5) := Nat.pow_le_pow_right (by norm_num) (by omega)
-    omega
-  have hm1 : mpSchedM κ + 1 ≤ 2 ^ (2 * k + 7) := by
-    rw [show 2 * k + 7 = (2 * k + 6) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (2 * k + 6) := Nat.one_le_two_pow; omega
-  have hinner : 1 + mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 10) := by
-    have hmul : mpSchedMbar κ * mpSchedN κ * mpSchedW κ ≤ 2 ^ (4 * k + 9) := by
-      rw [Nat.mul_assoc]
-      exact (Nat.mul_le_mul hmbar hnw).trans_eq (by rw [← pow_add]; congr 1; omega)
-    rw [show 4 * k + 10 = (4 * k + 9) + 1 by omega, pow_succ]
-    have hpos : 1 ≤ 2 ^ (4 * k + 9) := Nat.one_le_two_pow; omega
-  have hsSq : mpSchedSSqNat κ ≤ 2 ^ (5 * k + 13) := by
-    dsimp only [mpSchedSSqNat]
-    exact (Nat.mul_le_mul (Nat.mul_le_mul (by norm_num : 5 ≤ 2 ^ 3) hinner) h2k2).trans_eq
-      (by simp only [← pow_add]; congr 1; omega)
-  have hbd : mpSchedBound κ ≤ 2 ^ (7 * k + 20) :=
-    (Nat.mul_le_mul hm1 hsSq).trans_eq (by rw [← pow_add]; congr 1; omega)
-  have hprod : mpSchedM κ * (mpSchedBound κ * (κ + 1)) ≤ 2 ^ (10 * k + 26) :=
-    (Nat.mul_le_mul hm (Nat.mul_le_mul hbd (by omega : κ + 1 ≤ 2 ^ k))).trans_eq
-      (by simp only [← pow_add]; congr 1; omega)
-  have hsum : 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1)) ≤ 2 ^ (10 * k + 29) := by
-    have hle : κ + 1 ≤ 2 ^ (10 * k + 26) :=
-      (by omega : κ + 1 ≤ 2 ^ k).trans (Nat.pow_le_pow_right (by norm_num) (by omega))
-    calc 4 * (mpSchedM κ * (mpSchedBound κ * (κ + 1)) + (κ + 1))
-        ≤ 4 * (2 ^ (10 * k + 26) + 2 ^ (10 * k + 26)) := by omega
-      _ = 2 ^ (10 * k + 29) := by
-          rw [show 10 * k + 29 = (10 * k + 26) + 3 by omega, pow_add]; ring
-  exact lt_of_le_of_lt hsum (Nat.pow_lt_pow_right (by norm_num) (by dsimp only [mpSchedW]; omega))
+  set k := κ + 1
+  set w := mpSchedW κ
+  have hclog : Nat.clog 2 k ≤ κ := Nat.clog_le_of_le_pow (Nat.lt_two_pow_self (n := κ))
+  have hw_le : w + 2 ≤ 23 * k := by dsimp only [w, mpSchedW, k] at *; omega
+  have hm_le : mpSchedM κ ≤ 2 * k * (w + 2) := by
+    dsimp only [mpSchedM, mpSchedMbar, mpSchedN, k, w]; nlinarith
+  have hterm : 4 * (mpSchedM κ * (mpSchedBound κ * k) + k) ≤ 4 * 23 ^ 4 * k ^ 7 := by
+    have h1 : mpSchedM κ * (mpSchedBound κ * k) ≤ 22 * k ^ 4 * (w + 2) ^ 3 := by
+      calc mpSchedM κ * (mpSchedBound κ * k)
+          ≤ (2 * k * (w + 2)) * (11 * k ^ 2 * (w + 2) ^ 2 * k) :=
+            Nat.mul_le_mul_right _ hm_le
+        _ = 22 * k ^ 4 * (w + 2) ^ 3 := by ring
+    have hk_le : k ≤ k ^ 4 * (w + 2) ^ 3 := by
+      have hk1 : 1 ≤ k ^ 3 := Nat.one_le_pow 3 k (by omega)
+      have hw1 : 1 ≤ (w + 2) ^ 3 := Nat.one_le_pow 3 (w + 2) (by omega)
+      calc k = k * 1 * 1 := by ring
+        _ ≤ k * k ^ 3 * (w + 2) ^ 3 := Nat.mul_le_mul (Nat.mul_le_mul_left k hk1) hw1
+        _ = k ^ 4 * (w + 2) ^ 3 := by ring
+    have hw3 : (w + 2) ^ 3 ≤ (23 * k) ^ 3 := Nat.pow_le_pow_left hw_le 3
+    calc 4 * (mpSchedM κ * (mpSchedBound κ * k) + k)
+        ≤ 4 * (22 * k ^ 4 * (w + 2) ^ 3 + k ^ 4 * (w + 2) ^ 3) := by omega
+      _ = 4 * 23 * k ^ 4 * (w + 2) ^ 3 := by ring
+      _ ≤ 4 * 23 * k ^ 4 * (23 * k) ^ 3 := Nat.mul_le_mul_left _ hw3
+      _ = 4 * 23 ^ 4 * k ^ 7 := by ring
+  have hpos : 0 < k ^ 7 := by positivity
+  exact (hterm.trans_lt (by nlinarith : 4 * 23 ^ 4 * k ^ 7 < 2 ^ 21 * k ^ 7)).trans_le
+    (mpSchedModulus_ge κ)
 
-/-- Growing-`(n κ, w κ)` finite-control IND-ID-CPA witness on `mpSched*` with nonzero noise
-`η κ = κ + 1 ≥ 1`: simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ`
-alongside `gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin`. -/
+/-- Polynomial-modulus witness for `mpSched*`: certifies `2 ^ 21 * (κ + 1) ^ 7 ≤ q κ ≤ 2 ^ 28 *
+(κ + 1) ^ 7` and `q κ / η κ ≤ 2 ^ 28 * (κ + 1) ^ 6` (with `η κ = κ + 1 = n κ`), so `q = poly(κ)`
+and `q / η = poly(n)`. -/
+example :
+    (∀ κ, 2 ^ 21 * (κ + 1) ^ 7 ≤ 2 ^ mpSchedW κ ∧ 2 ^ mpSchedW κ ≤ 2 ^ 28 * (κ + 1) ^ 7) ∧
+      (∀ κ, 2 ^ mpSchedW κ / (κ + 1) ≤ 2 ^ 28 * (κ + 1) ^ 6) ∧
+      PolynomiallyBounded fun κ => 2 ^ mpSchedW κ :=
+  ⟨fun κ => ⟨mpSchedModulus_ge κ, mpSchedModulus_le κ⟩,
+    fun κ => Nat.div_le_of_le_mul ((mpSchedModulus_le κ).trans_eq (by ring)),
+    (by
+      have hmod : (fun κ => 2 ^ mpSchedW κ) = fun κ => 2 ^ 21 * 128 ^ Nat.clog 2 (κ + 1) :=
+        funext fun _ => by norm_num [mpSchedW, pow_add, pow_mul]
+      have := ComputableInPolyTime.unary_pow_clog_const (input := encUnary)
+        (size := fun κ => κ + 1) (by fun_prop) 128 2
+      rw [hmod]
+      fun_prop :
+        ComputableInPolyTime (fun κ => 2 ^ mpSchedW κ) encUnary encUnary).polynomiallyBounded⟩
+
+/-- Growing-`(n κ, w κ)` polynomial-modulus finite-control IND-ID-CPA witness on `mpSched*`
+(`w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, `q = Θ(n ^ 7)`, `q / η = Θ(n ^ 6)` with `η κ = κ + 1 ≥ 1`):
+simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ` alongside
+`gpvMPTrapdoorIdeal_advantage_le_of_lweControlWithin`. -/
 example {q₁ q₂ : ℕ → ℕ}
     (hq₁ : ComputableInPolyTime q₁ encUnary encUnary)
     (adv : GPVWordAdversaryFamily) (hadv : adv.IsPPT)
@@ -715,9 +756,10 @@ example {q₁ q₂ : ℕ → ℕ}
           (one_mul _))).trans (mpSched_hwidth_gen κ)))
     adv hadv hqb hLWE⟩
 
-/-- Growing-`(n κ, w κ)` asymptotic `DecisionLWE` IND-ID-CPA witness on `mpSched*` with nonzero
-noise `η κ = κ + 1 ≥ 1`: simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every
-`κ` alongside `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`. -/
+/-- Growing-`(n κ, w κ)` polynomial-modulus asymptotic `DecisionLWE` IND-ID-CPA witness on
+`mpSched*` (`w κ = 21 + 7 * Nat.clog 2 (κ + 1)`, `q = Θ(n ^ 7)`, `q / η = Θ(n ^ 6)` with
+`η κ = κ + 1 ≥ 1`): simultaneously certifies zero-error `gpvMPTrapdoorIdeal_correct` at every `κ`
+alongside `gpvMPTrapdoorIdeal_negligible_of_decisionLWE`. -/
 example (hLWE : DecisionLWE mpSchedN (fun κ => mpSchedM κ + 1) mpSchedW
       (fun κ => LWE.noiseLaw (mpSchedW κ) (κ + 1))) :
     (∀ κ (H : Unit → Fin (mpSchedN κ) → ZMod (2 ^ mpSchedW κ)),
