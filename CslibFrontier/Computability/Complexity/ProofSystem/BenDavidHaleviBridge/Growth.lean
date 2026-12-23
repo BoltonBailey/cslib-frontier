@@ -313,8 +313,8 @@ theorem isComputable_clockedBlock_check (d_H : Universal.Desc) (htot : IsTotalGr
 /-- **Massive-interval infinitely-often class `BlockInfinitelyOften enc H C`**:
 `A` agrees with some `B ∈ C` on infinitely many slice-inhabited intervals `[H k, H (H k)]` with
 `M ≤ H k` and at least one encoded instance of length in `[H k, H (H k)]` (after Ben-David and
-Halevi 1992, unrefereed Technion TR 714, and Aaronson 2003, Section 5, unrefereed survey column;
-locators not verified). Including `M ≤ H k` and interval inhabitation matches upstream
+Halevi 1992, unrefereed Technion TR 714, locator not verified, and Aaronson 2003, unrefereed survey
+column, §5, p. 15 of author PDF). Including `M ≤ H k` and interval inhabitation matches upstream
 `Cslib.Complexity.InfinitelyOften` and prevents vacuous collapse on bounded or non-divergent `H`. -/
 @[expose] def BlockInfinitelyOften {α : Type*} (enc : α ↪ List Bool) (H : ℕ → ℕ)
     (C : Set (Set α)) : Set (Set α) :=

@@ -62,8 +62,9 @@ and the unit-capacity partition matroid `unitPartitionMatroid Prod.snd` on `ι �
 * [A. Schrijver, *Combinatorial Optimization: Polyhedra and Efficiency*][Schrijver2003] (matroid
   union, partitioning, and base packing; exact chapter and page locator not verified against a
   primary PDF).
-* [A. Schrijver, *A Course in Combinatorial Optimization*][Schrijver2017] (exact section, theorem
-  number, and page locator not verified against a primary PDF).
+* [A. Schrijver, *A Course in Combinatorial Optimization*][Schrijver2017], Chapter 10, §10.5,
+  Exercises 10.27 (pp. 188-189, matroid union), 10.28 (p. 189, partitioning), and 10.31 (p. 190,
+  base packing).
 -/
 
 public section

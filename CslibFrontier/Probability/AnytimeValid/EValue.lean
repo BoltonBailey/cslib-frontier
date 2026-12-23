@@ -45,8 +45,9 @@ merging [VovkWang2021], [RamdasGrunwaldVovkShafer2023]:
    - The **Vovk–Wang power calibrators** `vovkWangCalibrator κ p = κ * p ^ (κ - 1)` for
      `κ ∈ (0, 1)` are valid calibrators (`isCalibrator_vovkWang`) and are **admissible**
      (`isAdmissibleCalibrator_vovkWang`), proved via the general characterization of admissible
-     calibrators ([VovkWang2021], locator not verified: left-continuous on `(0, 1]`, `f 0 = ⊤`,
-     and `∫⁻ u in Set.Ioc 0 1, f u = 1`, `IsCalibrator.admissible_of_leftContinuous`).
+     calibrators ([VovkWang2021], arXiv:1912.06116v4, §2, Proposition 2.1, p. 3: left-continuous on
+     `(0, 1]`, `f 0 = ⊤`, and `∫⁻ u in Set.Ioc 0 1, f u = 1`,
+     `IsCalibrator.admissible_of_leftContinuous`).
    - Calibrators are closed under finite and countable convex mixtures (`IsCalibrator.finset_sum`,
      `IsCalibrator.tsum`).
 3. **E-value merging:**
@@ -314,9 +315,9 @@ theorem eToP_of_one_le {E : Ω → ℝ≥0∞} {ω : Ω} (h : 1 ≤ E ω) : eToP
     exact ENNReal.inv_le_inv.mpr h
   simp [eToP, min_eq_right h1]
 
-/-- **e-to-p validity** ([VovkWang2021], locator not verified): for any family `H₀` of
-sub-probability measures and any e-variable `E` for `H₀`, `eToP E = min(1, 1 / E)` is a valid
-p-variable for `H₀`. -/
+/-- **e-to-p validity** ([VovkWang2021], arXiv:1912.06116v4, §2, Proposition 2.2, p. 4): for any
+family `H₀` of sub-probability measures and any e-variable `E` for `H₀`, `eToP E = min(1, 1 / E)`
+is a valid p-variable for `H₀`. -/
 theorem IsEVariable.eToP_isPVariable {H₀ : Set (Measure Ω)} {E : Ω → ℝ≥0∞}
     (hH : ∀ P ∈ H₀, P univ ≤ 1) (hE : IsEVariable H₀ E) : IsPVariable H₀ (eToP E) where
   aemeasurable P hP := (aemeasurable_const.min (hE.aemeasurable P hP).inv).ennreal_toReal
@@ -367,9 +368,10 @@ end EVariables
 
 section Calibrators
 
-/-- A **p-to-e calibrator** ([VovkWang2021], locator not verified) is an antitone function
-`f : ℝ → ℝ≥0∞` vanishing on `(1, ∞)` with `∫⁻ u in Set.Ioc 0 1, f u ∂volume ≤ 1`.
-Measurability follows automatically from antitonicity (`IsCalibrator.measurable`). -/
+/-- A **p-to-e calibrator** ([VovkWang2021], arXiv:1912.06116v4, §2, p. 3 & Proposition 2.1, p. 3)
+is an antitone function `f : ℝ → ℝ≥0∞` vanishing on `(1, ∞)` with
+`∫⁻ u in Set.Ioc 0 1, f u ∂volume ≤ 1`. Measurability follows automatically from antitonicity
+(`IsCalibrator.measurable`). -/
 structure IsCalibrator (f : ℝ → ℝ≥0∞) : Prop where
   antitone : Antitone f
   eq_zero_of_one_lt : ∀ u : ℝ, 1 < u → f u = 0
@@ -379,8 +381,8 @@ structure IsCalibrator (f : ℝ → ℝ≥0∞) : Prop where
 theorem IsCalibrator.measurable {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f) : Measurable f :=
   hf.antitone.measurable
 
-/-- A calibrator `f` is **admissible** ([VovkWang2021], locator not verified) if no calibrator `g`
-strictly dominates `f` on `[0, 1]`. -/
+/-- A calibrator `f` is **admissible** ([VovkWang2021], arXiv:1912.06116v4, §2, p. 3) if no
+calibrator `g` strictly dominates `f` on `[0, 1]`. -/
 @[expose]
 def IsAdmissibleCalibrator (f : ℝ → ℝ≥0∞) : Prop :=
   IsCalibrator f ∧ ∀ g : ℝ → ℝ≥0∞, IsCalibrator g → (∀ u ∈ Icc (0 : ℝ) 1, f u ≤ g u) →
@@ -411,8 +413,9 @@ private theorem exists_superlevel_bound {f : ℝ → ℝ≥0∞} (hf : IsCalibra
     by_contra! hx0
     exact hne ⟨x, ⟨hx0, hle1 hx⟩, hx⟩
 
-/-- **General p-to-e calibration theorem** ([VovkWang2021], locator not verified): every calibrator
-`f` maps every valid p-variable `p` for `H₀` to a valid e-variable `f ∘ p` for `H₀`. -/
+/-- **General p-to-e calibration theorem** ([VovkWang2021], arXiv:1912.06116v4, §2,
+Proposition 2.1, p. 3): every calibrator `f` maps every valid p-variable `p` for `H₀` to a valid
+e-variable `f ∘ p` for `H₀`. -/
 theorem IsCalibrator.comp_isPVariable {Ω : Type*} [MeasurableSpace Ω] {H₀ : Set (Measure Ω)}
     {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f) {p : Ω → ℝ} (hp : IsPVariable H₀ p) :
     IsEVariable H₀ (f ∘ p) where
@@ -441,9 +444,9 @@ theorem IsCalibrator.comp_isPVariable {Ω : Type*} [MeasurableSpace Ω] {H₀ : 
             hf.measurable.aemeasurable).symm
       _ ≤ 1 := hf.lintegral_Ioc_le_one
 
-/-- **Sufficient condition for Vovk–Wang admissibility** ([VovkWang2021], locator not verified):
-a calibrator `f` that satisfies `f 0 = ⊤`, `∫⁻ u in Ioc 0 1, f u = 1`, and left-continuity on
-`(0, 1]` is admissible. -/
+/-- **Sufficient condition for Vovk–Wang admissibility** ([VovkWang2021], arXiv:1912.06116v4, §2,
+Proposition 2.1, p. 3): a calibrator `f` that satisfies `f 0 = ⊤`, `∫⁻ u in Ioc 0 1, f u = 1`,
+and left-continuity on `(0, 1]` is admissible. -/
 theorem IsCalibrator.admissible_of_leftContinuous {f : ℝ → ℝ≥0∞} (hf : IsCalibrator f)
     (hf0 : f 0 = ⊤) (hint : ∫⁻ u in Ioc (0 : ℝ) 1, f u ∂volume = 1)
     (hlc : ∀ x ∈ Ioc (0 : ℝ) 1, ContinuousWithinAt f (Iio x) x) :
@@ -596,14 +599,14 @@ theorem isCalibrator_vovkWang {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
   lintegral_Ioc_le_one := (lintegral_vovkWangCalibrator_Ioc hκ0).le
 
 /-- **Vovk–Wang power calibrators map every valid p-variable to a valid e-variable**
-([VovkWang2021], locator not verified). -/
+([VovkWang2021], arXiv:1912.06116v4, §2, Eq. (1) & Proposition 2.1, pp. 3-4). -/
 theorem isEVariable_vovkWang_comp {Ω : Type*} [MeasurableSpace Ω] {H₀ : Set (Measure Ω)}
     {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) {p : Ω → ℝ} (hp : IsPVariable H₀ p) :
     IsEVariable H₀ (vovkWangCalibrator κ ∘ p) :=
   (isCalibrator_vovkWang hκ0 hκ1).comp_isPVariable hp
 
 /-- **Vovk–Wang admissibility:** every power calibrator `vovkWangCalibrator κ` (`κ ∈ (0, 1)`) is
-admissible ([VovkWang2021], locator not verified). -/
+admissible ([VovkWang2021], arXiv:1912.06116v4, §2, Eq. (1) & Proposition 2.1, pp. 3-4). -/
 theorem isAdmissibleCalibrator_vovkWang {κ : ℝ} (hκ0 : 0 < κ) (hκ1 : κ < 1) :
     IsAdmissibleCalibrator (vovkWangCalibrator κ) := by
   refine (isCalibrator_vovkWang hκ0 hκ1).admissible_of_leftContinuous

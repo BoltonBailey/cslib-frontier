@@ -59,7 +59,7 @@ theorem pi1TrueDetaches_iff_holds {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form �
 
 /-- Minimal-hypothesis equivalence between `SAT ∉ P encCNF` and unprovability of `levinSatForm`
 under `Pi1TrueDetaches ProvesPi1ImpSigma2` (after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey
-column; locator not verified). -/
+column, §5, pp. 14-15 of author PDF). -/
 theorem SAT_notMem_P_iff_not_pi1TrueDetaches {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form → Prop}
     (hSound : ∀ φ s, ProvesPi1ImpSigma2 φ s → Pi1True φ → s.Holds)
     (hExists : ∀ (s : Sigma2Form) (c : ℕ), ProvesPi1ImpSigma2 (s.fiber c) s) :
@@ -69,7 +69,7 @@ theorem SAT_notMem_P_iff_not_pi1TrueDetaches {ProvesPi1ImpSigma2 : Pi1Form → S
 
 /-- Minimal-hypothesis equivalence between `L ∉ PPoly` and unprovability of `circuitEasyForm L hDec`
 under `Pi1TrueDetaches ProvesPi1ImpSigma2` (after Aaronson 2003, unrefereed *Bull. EATCS* 81 survey
-column; locator not verified). -/
+column, §5, pp. 14-15 of author PDF). -/
 theorem notMem_PPoly_iff_not_pi1TrueDetaches {ProvesPi1ImpSigma2 : Pi1Form → Sigma2Form → Prop}
     (hSound : ∀ φ s, ProvesPi1ImpSigma2 φ s → Pi1True φ → s.Holds)
     (hExists : ∀ (s : Sigma2Form) (c : ℕ), ProvesPi1ImpSigma2 (s.fiber c) s)
@@ -96,12 +96,13 @@ instantiation). -/
     (circuitEasyForm L hDec)
 
 /-- Minimal-hypothesis predicate-level conditional deduction step for `SAT` (after Ben-David and
-Halevi 1992, unrefereed Technion TR 714, and Aaronson 2003, Section 5, unrefereed survey column,
-locators not verified; single-relation contrapositive over `Pi1TrueDetaches`, not the full
-first-order `PA`/`ZFC` theorem; see `SAT_mem_blockIO_DTIME` for the unconditional algorithmic
-core): if `ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H` holds and `Pi1TrueDetaches ProvesPi1ImpPi2`
-fails to derive `levinSatForm`, then every `satBlockHardPi1 H.desc H.total M` is false and `SAT`
-admits a zero-false-positive (`B ⊆ SAT`) native Levin-search decider in
+Halevi 1992, unrefereed Technion TR 714, locator not verified, and Aaronson 2003, unrefereed survey
+column, §5, pp. 14-15, Lemma 3, p. 15 of author PDF; single-relation contrapositive over
+`Pi1TrueDetaches`, not the full first-order `PA`/`ZFC` theorem; see `SAT_mem_blockIO_DTIME` for the
+unconditional algorithmic core): if `ProvesSatBlockImpliesHard ProvesPi1ImpPi2 H` holds and
+`Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `levinSatForm`, then every
+`satBlockHardPi1 H.desc H.total M` is false and `SAT` admits a zero-false-positive (`B ⊆ SAT`)
+native Levin-search decider in
 `DTIME encCNF (fun n => (n + 1) ^ (C * (slowInverse H.desc n + 1)))` agreeing with `SAT` on
 infinitely many inhabited intervals `[H̃ k, H̃ (H̃ k)]`. Applies directly to `T.ProvesPi1ImpPi2` for
 any `T : ArithDeductiveSystem` since `(pi1TrueExtension T).ProvesPi2 = Pi1TrueDetaches
@@ -127,9 +128,9 @@ theorem SAT_mem_blockIO_DTIME_of_provesSatBlockImpliesHard
     fun M hTrue => hUnprov ⟨satBlockHardPi1 H.desc H.total M, hTrue, hBridge M⟩
 
 /-- Minimal-hypothesis predicate-level conditional deduction step for non-uniform Boolean circuits
-(after Ben-David and Halevi 1992, unrefereed Technion TR 714, and Aaronson 2003, Section 5,
-unrefereed survey column, locators not verified; single-relation contrapositive over
-`Pi1TrueDetaches`, without first-order `PA`/`ZFC` instantiation; see
+(after Ben-David and Halevi 1992, unrefereed Technion TR 714, locator not verified, and Aaronson
+2003, unrefereed survey column, §5, pp. 14-15, Lemma 3, p. 15 of author PDF; single-relation
+contrapositive over `Pi1TrueDetaches`, without first-order `PA`/`ZFC` instantiation; see
 `circuit_blockIO_SIZE_of_forall_not_pi1True_circuitBlockHard` for the unconditional formula-level
 core): if `ProvesCircuitBlockImpliesHard ProvesPi1ImpPi2 H L hDec` holds and
 `Pi1TrueDetaches ProvesPi1ImpPi2` fails to derive `circuitEasyForm L hDec`, then on infinitely many

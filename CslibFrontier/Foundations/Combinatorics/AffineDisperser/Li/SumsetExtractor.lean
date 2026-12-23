@@ -86,7 +86,8 @@ logarithmic min-entropy `c(ε) log n`); that explicit low-entropy construction r
   Communication Complexity*][ChorGoldreich1988]
 * [X. Li, *Two Source Extractors for Asymptotically Optimal Entropy, and (Many) More*][Li2023],
   ECCC TR23-023 revision 1, Definition 1.1 (p. 1) and Theorem 7.13 (p. 36)
-* [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6 (locator not verified against primary PDF)
+* [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6, §6.1 Definition 6.9 (p. 173) and
+  Definition 6.13 (p. 176)
 -/
 
 public section

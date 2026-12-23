@@ -40,9 +40,10 @@ open _root_.Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Gödelian padded deciders -/
 
-/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News* article,
-and Aaronson 2003, unrefereed survey column; locators not verified): runs `f x`, flipping the
-answer whenever `d_con` outputs `[false]` within `|x|` steps on some input `m < |x|`. -/
+/-- Gödelian padded decider (after Hartmanis and Hopcroft 1976, unrefereed *SIGACT News*
+8(4):13-24, locator not verified, and Aaronson 2003, unrefereed survey column, §3.1, Theorem 2,
+pp. 7-8 of author PDF): runs `f x`, flipping the answer whenever `d_con` outputs `[false]` within
+`|x|` steps on some input `m < |x|`. -/
 @[expose] def godelPaddedFun (d_con : Pi1Form) (f : List Bool → Bool) (x : List Bool) : Bool :=
   if hasBoundedRefutation d_con x.length then !f x else f x
 
@@ -330,10 +331,10 @@ theorem jekyllSpike_notMem_interval {H : ℕ → ℕ} (hInc : StrictMono H) (i j
   · have := lt_trans (Nat.lt_succ_self (H (H (jekyllAnchor H j)))) (strictMono_jekyllSpike hInc hgt)
     omega
 
-/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H` (after Aaronson 2003, Section 5,
-unrefereed survey column; locator not verified): coincides with `timeDiagonal (2 ^ ·)` on the
-isolated diagonal spikes `jekyllSpike H j` and is empty on all other lengths (in particular on
-every massive interval `[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
+/-- Sparse-spike ("Jekyll-and-Hyde") separation language for `H`: coincides with
+`timeDiagonal (2 ^ ·)` on the isolated diagonal spikes `jekyllSpike H j` and is empty on all other
+lengths (in particular on every massive interval
+`[H (jekyllAnchor H j), H (H (jekyllAnchor H j))]`). -/
 @[expose] def jekyllHydeLanguage (H : ℕ → ℕ) : Set (List Bool) :=
   {x | (∃ j, x.length = jekyllSpike H j) ∧ timeDiagonal (fun n => 2 ^ n) x = true}
 
@@ -388,9 +389,8 @@ theorem jekyllHydeLanguage_notMem_DTIME {H : ℕ → ℕ} (hInc : StrictMono H) 
     clockedDiagonal_desc eS tm pad (fun m => 2 ^ m) hhalt hout] at hgx
   cases h : g x <;> simp [h] at hgx
 
-/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`
-(after Aaronson 2003, Section 5, unrefereed survey column; locator not verified): for every
-strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
+/-- Unconditional separation `BlockInfinitelyOften encBits H (P encBits) \ DTIME(2 ^ (n / 4))`:
+for every strictly increasing `H : ℕ → ℕ`, `jekyllHydeLanguage H` belongs to
 `BlockInfinitelyOften encBits H (P encBits)` yet lies outside
 `DTIME encBits (fun n => 2 ^ (n / 4))`. Note that `jekyllHydeLanguage H` is a synthetic diagonal
 language (not `NP`-complete and not `SAT`), and membership in `EXP encBits` is proved below only

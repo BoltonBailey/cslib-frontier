@@ -37,8 +37,9 @@ Extends `CslibFrontier.DataStructure.ListUpdate.Bit` with three classical list-u
 3. **Sleator–Tarjan (1985) `Transpose`:** fails `(c, b)`-competitiveness whenever `3 c < 2 n`
    (`transposeStrategy_not_isCompetitive_of_lt`).
 
-Primary texts were not inspected firsthand during this formalization; no internal chapter or
-theorem numbers are claimed as verified.
+Only [SleatorTarjan1985] (§2, pp. 203 & 205) has been verified against a primary PDF; the
+remaining primary texts were not inspected firsthand and no internal chapter or theorem numbers
+are claimed as verified for them.
 
 ## Main definitions
 
@@ -61,7 +62,8 @@ theorem numbers are claimed as verified.
 * [A. Borodin and R. El-Yaniv, *Online Computation and Competitive Analysis*][BorodinElYaniv1998]
   (locator not verified against primary text).
 * [D. D. Sleator and R. E. Tarjan, *Amortized Efficiency of List Update and Paging
-  Rules*][SleatorTarjan1985] (locator not verified against primary text).
+  Rules*][SleatorTarjan1985], Comm. ACM 28(2):202-208, §2, pp. 203 & 205 (Transpose
+  counterexample).
 * [B. Teia, *A lower bound for randomized list update algorithms*][Teia1993] (locator not
   verified against primary text).
 * [A. C.-C. Yao, *Probabilistic computations: toward a unified measure of complexity*][Yao1977]

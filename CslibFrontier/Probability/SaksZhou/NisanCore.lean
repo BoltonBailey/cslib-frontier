@@ -47,8 +47,8 @@ the cryptographic read-once-branching-program PRG wrapper
 ## References
 
 * [N. Nisan, *Pseudorandom generators for space-bounded computation*][Nisan1992]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07], Section 16.7
-  (locator not verified)
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
+  §16.7.4, Lemma 16.49 (p. 314), Definition 16.51 (p. 315), and Theorem 16.52 (pp. 315-317)
 * [P. Hatami, W. Hoza, *Paradigms for Unconditional Pseudorandom Generators*][HatamiHoza2024]
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Section 8.2.1
 -/

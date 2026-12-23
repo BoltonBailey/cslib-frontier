@@ -38,8 +38,8 @@ Barrel re-exporting the five submodules under `BenDavidHaleviBridge/`:
 * S. Ben-David and S. Halevi, *On the Independence of P Versus NP*, Technion Computer Science
   Technical Report 714 (1992) (unpublished, unrefereed technical report; locator not verified
   against primary PDF).
-* S. Aaronson, *Is P Versus NP Formally Independent?*, Bulletin of the EATCS 81 (2003), 109–136
-  (unrefereed survey column; Section 5 locator not verified against primary PDF).
+* S. Aaronson, *Is P Versus NP Formally Independent?*, Bulletin of the EATCS 81 (2003), 109-136
+  (unrefereed survey column; §3.1 Theorem 2 pp. 7-8 and §5 pp. 14-15, Lemma 3 p. 15 of author PDF).
 * J. Hartmanis and J. E. Hopcroft, *Independence Results in Computer Science*, ACM SIGACT News
   8(4) (1976), 13–24 (unrefereed newsletter article; locator not verified against primary PDF).
 * [L. A. Levin, *Universal Sequential Search Problems*][Levin1973].

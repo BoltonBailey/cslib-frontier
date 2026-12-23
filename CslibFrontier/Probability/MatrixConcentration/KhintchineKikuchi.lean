@@ -78,10 +78,11 @@ them to level-`ℓ` Kikuchi graphs over `𝔽₂^m`.
 
 * [G. Pisier, *Probabilistic methods in the geometry of Banach spaces*][Pisier1986]
   (locator not verified against primary text).
-* [J. A. Tropp, *User-Friendly Tail Bounds for Sums of Random Matrices*][Tropp2012]
-  (locator not verified against primary text).
+* [J. A. Tropp, *User-Friendly Tail Bounds for Sums of Random Matrices*][Tropp2012],
+  arXiv:1004.4389v7, Theorem 1.2 (p. 4), Theorem 3.2 (p. 10), and Theorem 4.1 (p. 14).
 * [A. S. Wein, A. El Alaoui, and C. Moore, *The Kikuchi Hierarchy and Tensor
-  PCA*][WeinElAlaouiMoore2019] (locator not verified against primary text).
+  PCA*][WeinElAlaouiMoore2019], arXiv:1904.03858v3, Theorem 3.3 (p. 9), Theorem 5.4 (p. 16), and
+  §6.1 (pp. 22-25).
 -/
 
 public section

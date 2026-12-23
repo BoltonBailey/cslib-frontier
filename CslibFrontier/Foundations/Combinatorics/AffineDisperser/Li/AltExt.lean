@@ -97,8 +97,8 @@ sumset instantiation into `SumsetBridge` remain open in #7793.
 * [B. Chor and O. Goldreich, *Unbiased Bits from Sources of Weak Randomness and Probabilistic
   Communication Complexity*][ChorGoldreich1988]
 * [Y. Dodis, R. Ostrovsky, L. Reyzin, A. Smith, *Fuzzy Extractors: How to Generate Strong Keys from
-  Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008] (locator not verified against
-  primary PDF)
+  Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], arXiv:cs/0602007v4, §2.4,
+  Lemma 2.2 (pp. 9-10 / PDF pp. 10-11; proof in Appendix A, pp. 38-39 / PDF pp. 39-40)
 * [X. Li, *Two Source Extractors for Asymptotically Optimal Entropy, and (Many) More*][Li2023],
   ECCC TR23-023 revision 1 (alternating extraction and sumset correlation breakers; locator not
   verified against primary PDF beyond Definition 1.1 and Theorem 7.13)
