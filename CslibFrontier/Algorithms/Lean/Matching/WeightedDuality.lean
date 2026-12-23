@@ -16,17 +16,12 @@ public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Foundations.Data.List.SumBounds
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.List.FinRange
 
 /-!
 # Weighted Perfect-Matching Duality and Odd-Cut Certificates
 
 This module formalizes Edmonds' odd-cut linear-programming dual for minimum-weight perfect matching
-on complete graphs ([Edmonds1965]; [KorteVygen2018], Section 11.2; [Schrijver2003], Chapter 25),
+on complete graphs ([Edmonds1965]; [KorteVygen2018], Chapter 11; [Schrijver2003], Chapter 25),
 together with the effective-potential parity decomposition used by integer-scaled primal-dual
 blossom algorithms and the induced-sublist bridge to `Cslib.Algorithms.Lean.TSP`.
 
@@ -83,7 +78,7 @@ costs keeps all vertex and odd-cut duals integral throughout Edmonds' primal-dua
 
 * [J. Edmonds, *Maximum matching and a polyhedron with 0,1-vertices*][Edmonds1965]
 * [B. Korte, J. Vygen, *Combinatorial Optimization: Theory and Algorithms*][KorteVygen2018],
-  Section 11.2.
+  Chapter 11.
 * [A. Schrijver, *Combinatorial Optimization: Polyhedra and Efficiency*][Schrijver2003],
   Chapter 25.
 -/
@@ -321,13 +316,8 @@ private theorem sum_edgeDual_eq (d : OddSetDual n) {M : List (Fin n × Fin n)}
       (M.map fun e => d.vertexPot e.1 + d.vertexPot e.2).sum +
         (M.map fun e =>
           ((d.oddSets.filter fun B => SimpleGraph.crossesCut B.verts s(e.1, e.2)).map
-            fun B => (B.weight : ℤ)).sum).sum := by
-    clear hM
-    induction M with
-    | nil => rfl
-    | cons e M ih =>
-      simp only [List.map_cons, List.sum_cons, edgeDual, ih]
-      omega
+            fun B => (B.weight : ℤ)).sum).sum :=
+    List.sum_map_add
   have hfin : ((List.finRange n).map d.vertexPot).sum = ∑ v : Fin n, d.vertexPot v :=
     (List.nodup_finRange n).sum_map_eq_sum_of_mem_iff fun v => by simp
   rw [hsplit, sum_map_vertexPot_eq, (hM.map d.vertexPot).sum_eq, hfin, sum_filter_map_cut_swap]
@@ -367,7 +357,7 @@ private theorem sum_oddSets_eq_cut_sum_iff (Bs : List (OddSet n)) {M : List (Fin
     · rw [h hw]; simp
     · simp [Nat.eq_zero_of_not_pos hw]
 
-/-- **Weak duality** for Edmonds' odd-cut matching dual ([KorteVygen2018], Section 11.2):
+/-- **Weak duality** for Edmonds' odd-cut matching dual ([KorteVygen2018], Chapter 11):
 any feasible odd-cut dual has objective value at most the cost of any perfect matching. -/
 theorem value_le_matchingCostInt {d : OddSetDual n} {c : Fin n → Fin n → ℤ}
     (hfeas : d.IsFeasible c) {M : List (Fin n × Fin n)}

@@ -84,17 +84,7 @@ theorem sum_map_eq_sum_map_iff_of_le {α M : Type*} [AddCommMonoid M] [PartialOr
   | nil => simp
   | cons x l ih =>
     simp only [List.map_cons, List.sum_cons, List.mem_cons, forall_eq_or_imp]
-    have hx := h x List.mem_cons_self
-    have hl_all : ∀ y ∈ l, f y ≤ g y := fun y hy => h y (List.mem_cons_of_mem _ hy)
-    have hl : (l.map f).sum ≤ (l.map g).sum := List.sum_le_sum hl_all
-    constructor
-    · intro heq
-      have hge_x : g x ≤ f x :=
-        le_of_add_le_add_right <| (add_le_add le_rfl hl).trans_eq heq.symm
-      have hge_l : (l.map g).sum ≤ (l.map f).sum :=
-        le_of_add_le_add_left <| (add_le_add hx le_rfl).trans_eq heq.symm
-      exact ⟨le_antisymm hx hge_x, (ih hl_all).mp (le_antisymm hl hge_l)⟩
-    · rintro ⟨hxe, hle⟩
-      rw [hxe, (ih hl_all).mpr hle]
+    have hl : ∀ y ∈ l, f y ≤ g y := fun y hy => h y (List.mem_cons_of_mem _ hy)
+    rw [add_eq_add_iff_eq_and_eq (h x List.mem_cons_self) (List.sum_le_sum hl), ih hl]
 
 end Cslib.ForMathlib.List
