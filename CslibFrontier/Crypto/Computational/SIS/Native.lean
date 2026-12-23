@@ -26,18 +26,23 @@ representation algebra; it supplies neither a new encryption algorithm nor a sec
 
 ## Main definitions
 
-* `Cslib.Crypto.polyResidues`, `Cslib.Crypto.polyVecResidues`: residue lists of a polynomial and of
-  a vector of polynomials, and `Cslib.Crypto.encPolyVecResidues`, the words of the latter.
-* `Cslib.Crypto.addResidues`, `Cslib.Crypto.subResidues`, `Cslib.Crypto.negacyclicInnerResidues`,
-  `Cslib.Crypto.valMinAbsResidue`: coefficientwise addition, subtraction, inner product
-  `∑ⱼ aⱼ · rⱼ`, and centered representative on residue lists.
+* `Cslib.Crypto.polyResidues`, `Cslib.Crypto.decodePolyResidues`, `Cslib.Crypto.polyVecResidues`:
+  residue lists of a polynomial, total decoding back to `Negacyclic (ZMod q) d`, residue lists of a
+  vector of polynomials, and `Cslib.Crypto.encPolyVecResidues`, the words of the latter.
+* `Cslib.Crypto.addResidues`, `Cslib.Crypto.subResidues`, `Cslib.Crypto.scaleResidues`,
+  `Cslib.Crypto.padResidues`, `Cslib.Crypto.negacyclicInnerResidues`,
+  `Cslib.Crypto.valMinAbsResidue`: coefficientwise addition, subtraction, scaling, padding to `d`
+  canonical residues, inner product `∑ⱼ aⱼ · rⱼ`, and centered representative on residue lists.
 
 ## Main results
 
 * `negacyclicMulResidues_ofFn`: exact canonical coefficients for positive moduli.
-* `addResidues_polyResidues`, `negacyclicInnerResidues_polyVecResidues`, `valMinAbsResidue_eq`,
-  `valMinAbsResidue_val`: the list and centered-residue operations match algebraic operations.
+* `addResidues_polyResidues`, `scaleResidues_polyResidues`, `padResidues_eq_polyResidues`,
+  `negacyclicInnerResidues_polyVecResidues`, `valMinAbsResidue_eq`, `valMinAbsResidue_val`: the
+  list and centered-residue operations match algebraic operations.
 * `Turing.MultiTapeTM.ComputableInPolyTime.addResidues`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.scaleResidues`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.padResidues`,
   `Turing.MultiTapeTM.ComputableInPolyTime.negacyclicInnerResidues`,
   `Turing.MultiTapeTM.ComputableInPolyTime.valMinAbsResidue`: their certificates.
 -/
@@ -87,6 +92,17 @@ theorem polyResidues_injective {n m : ℕ} [NeZero m] :
   funext i
   exact ZMod.val_injective m (congrFun (List.ofFn_inj.mp h) i)
 
+/-- Total reading of a residue list as a polynomial in `Negacyclic (ZMod q) d`, reducing each entry
+modulo `q` and padding missing entries with `0`. -/
+@[expose] def decodePolyResidues (d q : ℕ) (l : List ℕ) : Negacyclic (ZMod q) d :=
+  Negacyclic.ofCoeffs fun i => (l.getD i.val 0 : ZMod q)
+
+/-- Reading back the canonical residues of `v` recovers `Negacyclic.ofCoeffs v` when `q ≠ 0`. -/
+theorem decodePolyResidues_polyResidues {d q : ℕ} [NeZero q] (v : Fin d → ZMod q) :
+    decodePolyResidues d q (polyResidues v) = Negacyclic.ofCoeffs v := by
+  ext i
+  simp [decodePolyResidues, polyResidues, List.getD_eq_getElem?_getD]
+
 /-- The residue lists of the polynomials of a vector, in order. -/
 @[expose] def polyVecResidues {k n m : ℕ} (v : Fin k → Fin n → ZMod m) : List (List ℕ) :=
   List.ofFn fun j => polyResidues (v j)
@@ -103,6 +119,15 @@ abbrev encPolyVecResidues : List (List ℕ) ↪ List Bool :=
 /-- Coefficientwise subtraction modulo `q` of two residue lists, truncated to the shorter one. -/
 @[expose] def subResidues (q : ℕ) (a b : List ℕ) : List ℕ :=
   (a.zip b).map fun x => (((x.1 : ℤ) - x.2) % (q : ℤ)).toNat
+
+/-- Coefficientwise multiplication by `c` modulo `q` of a residue list. -/
+@[expose] def scaleResidues (q c : ℕ) (a : List ℕ) : List ℕ :=
+  a.map fun x => c * x % q
+
+/-- The first `d` entries of a residue list reduced modulo `q`, missing entries read as `0`: the
+canonical residues of `decodePolyResidues d q l` (`padResidues_eq_polyResidues`). -/
+@[expose] def padResidues (d q : ℕ) (l : List ℕ) : List ℕ :=
+  (List.range d).map fun i => l.getD i 0 % q
 
 /-- Centered representative of a natural number `r` modulo `m`, returning `r` when `m = 0` and the
 unique value in `(-m/2, m/2]` congruent to `r` modulo `m` when `m > 0`. Matches `ZMod.valMinAbs`
@@ -152,6 +177,18 @@ theorem subResidues_polyResidues {n q : ℕ} [NeZero q] (f g : Fin n → ZMod q)
   push_cast
   simp
 
+/-- Native scaling by `c` computes multiplication by `(c : ZMod q)`. -/
+theorem scaleResidues_polyResidues {n q : ℕ} (c : ℕ) (f : Fin n → ZMod q) :
+    scaleResidues q c (polyResidues f) = polyResidues ((c : ZMod q) • f) :=
+  List.ext_getElem (by simp [scaleResidues, polyResidues]) fun i _ _ => by
+    simp [scaleResidues, polyResidues, ZMod.val_mul, ZMod.val_natCast, Nat.mul_mod]
+
+/-- Padding a residue list gives the canonical residues of its total decoding. -/
+theorem padResidues_eq_polyResidues {d q : ℕ} (l : List ℕ) :
+    padResidues d q l = polyResidues (decodePolyResidues d q l).coeffs :=
+  List.ext_getElem (by simp [padResidues, polyResidues]) fun i _ _ => by
+    simp [padResidues, polyResidues, decodePolyResidues, ZMod.val_natCast]
+
 /-- The native inner product computes `innerPoly`. -/
 theorem negacyclicInnerResidues_polyVecResidues {k n q : ℕ} [NeZero q]
     (a r : Fin k → Fin n → ZMod q) :
@@ -194,6 +231,25 @@ theorem subResidues {q : α → ℕ} {a b : α → List ℕ} (hq : ComputableInP
     ComputableInPolyTime (fun x => Cslib.Crypto.subResidues (q x) (a x) (b x)) input
       (encList encNat) := by
   fun_prop [Cslib.Crypto.subResidues]
+
+/-- Coefficientwise scaling of a computed residue list by a computed factor modulo a computed binary
+modulus. -/
+@[fun_prop]
+theorem scaleResidues {q c : α → ℕ} {a : α → List ℕ} (hq : ComputableInPolyTime q input encNat)
+    (hc : ComputableInPolyTime c input encNat)
+    (ha : ComputableInPolyTime a input (encList encNat)) :
+    ComputableInPolyTime (fun x => Cslib.Crypto.scaleResidues (q x) (c x) (a x)) input
+      (encList encNat) := by
+  realize_ppt [Cslib.Crypto.scaleResidues]
+
+/-- Padding a computed residue list to a computed unary length modulo a computed binary modulus. -/
+@[fun_prop]
+theorem padResidues {d q : α → ℕ} {l : α → List ℕ} (hd : ComputableInPolyTime d input encUnary)
+    (hq : ComputableInPolyTime q input encNat)
+    (hl : ComputableInPolyTime l input (encList encNat)) :
+    ComputableInPolyTime (fun x => Cslib.Crypto.padResidues (d x) (q x) (l x)) input
+      (encList encNat) := by
+  realize_ppt [Cslib.Crypto.padResidues]
 
 /-- The native inner product with a computed unary degree and binary modulus. -/
 @[fun_prop]

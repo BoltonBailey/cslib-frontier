@@ -329,11 +329,8 @@ private def useHintNat (q γ₂ : ℕ) (h : Bool) (r : ℕ) : ℤ :=
 private def hintResidualCentered (q γ₂ : ℕ) (h : Bool) (r : ℕ) : ℤ :=
   valMinAbsResidue q (((useHintNat q γ₂ h r * (2 * γ₂ : ℕ) - ((r % q : ℕ) : ℤ)) % (q : ℤ)).toNat)
 
-private def padPoly (n q : ℕ) (p : List ℕ) : List ℕ :=
-  (List.range n).map fun j => p.getD j 0 % q
-
 private def padPolyVec (k n q : ℕ) (v : List (List ℕ)) : List (List ℕ) :=
-  (List.range k).map fun i => padPoly n q (v.getD i [])
+  (List.range k).map fun i => padResidues n q (v.getD i [])
 
 private def padBoolVec (k n : ℕ) (v : HintWord) : HintWord :=
   (List.range k).map fun i => (List.range n).map fun j => (v.getD i []).getD j false
@@ -341,14 +338,14 @@ private def padBoolVec (k n : ℕ) (v : HintWord) : HintWord :=
 private def normalizePairWord (n q k ℓ : ℕ) (w : List Bool) : List Bool :=
   let (t, (z₁, h₁, c₁), (z₂, h₂, c₂)) := ResponsePair.wordDecoder.decode w
   ResponsePair.encWord (padPolyVec k n q t,
-    (padPolyVec ℓ n q z₁, padBoolVec k n h₁, padPoly n q c₁),
-    (padPolyVec ℓ n q z₂, padBoolVec k n h₂, padPoly n q c₂))
+    (padPolyVec ℓ n q z₁, padBoolVec k n h₁, padResidues n q c₁),
+    (padPolyVec ℓ n q z₂, padBoolVec k n h₂, padResidues n q c₂))
 
 private def sigResiduals (n q k ℓ γ₂ : ℕ) (aRows : List (List (List ℕ)))
     (tHigh : List (List ℕ)) (s : SigWord) : List (List ℤ) :=
   let (z, h, c) := s
   let z' := padPolyVec ℓ n q z
-  let c' := padPoly n q c
+  let c' := padResidues n q c
   (List.range k).map fun i =>
     let r := subResidues q (negacyclicInnerResidues n q (aRows.getD i []) z')
       (negacyclicMulResidues n q c' (tHigh.getD i []))
@@ -456,14 +453,14 @@ private theorem hintResidualCentered_eq {q γ₂ : ℕ} [NeZero q] (hγ : 0 < γ
     rw [← ZMod.val_intCast, Int.toNat_natCast, ZMod.natCast_zmod_val]
   rw [hcast, hintResidual, Int.cast_sub, Int.cast_natCast, ZMod.natCast_mod]
 
-private theorem padPoly_eq_polyResidues {n q : ℕ} (p : List ℕ) :
-    padPoly n q p = polyResidues (decodePoly n q p) := by
-  simp only [padPoly, polyResidues, decodePoly, List.map_range_eq_ofFn, ZMod.val_natCast]
+private theorem padResidues_eq_polyResidues_decodePoly {n q : ℕ} (p : List ℕ) :
+    padResidues n q p = polyResidues (decodePoly n q p) :=
+  padResidues_eq_polyResidues p
 
 private theorem padPolyVec_eq_polyVecResidues {k n q : ℕ} (v : List (List ℕ)) :
     padPolyVec k n q v = polyVecResidues (decodePolyVec k n q v) := by
   simp only [padPolyVec, polyVecResidues, decodePolyVec, List.map_range_eq_ofFn,
-    padPoly_eq_polyResidues]
+    padResidues_eq_polyResidues_decodePoly]
 
 private theorem padBoolVec_eq_ofFn (k n : ℕ) (v : HintWord) :
     padBoolVec k n v = List.ofFn fun i : Fin k => List.ofFn fun j : Fin n =>
@@ -474,7 +471,7 @@ private theorem normalizePairWord_eq {P : Params} (w : List Bool) :
     normalizePairWord P.n P.q P.k P.ℓ w = ResponsePair.encode (ResponsePair.decode P w) := by
   rcases hdec : ResponsePair.wordDecoder.decode w with ⟨t, ⟨z₁, h₁, c₁⟩, ⟨z₂, h₂, c₂⟩⟩
   simp only [normalizePairWord, ResponsePair.encode, ResponsePair.decode, hdec,
-    padPolyVec_eq_polyVecResidues, padBoolVec_eq_ofFn, padPoly_eq_polyResidues]
+    padPolyVec_eq_polyVecResidues, padBoolVec_eq_ofFn, padResidues_eq_polyResidues_decodePoly]
   rfl
 
 private theorem list_ofFn_flattenPolyVec {m n : ℕ} (z : Fin m → Fin n → ℤ) :
@@ -505,12 +502,12 @@ private theorem sigResiduals_eq {P : Params} (hP : P.Valid) (hγq : 4 * P.γ₂ 
   have hr : subResidues P.q
       (negacyclicInnerResidues P.n P.q ((List.ofFn fun i' => polyVecResidues (A i')).getD i.val [])
         (padPolyVec P.ℓ P.n P.q z))
-      (negacyclicMulResidues P.n P.q (padPoly P.n P.q c)
+      (negacyclicMulResidues P.n P.q (padResidues P.n P.q c)
         ((List.ofFn fun i' : Fin P.k => List.ofFn fun j : Fin P.n =>
           power2RoundHighRes P.q d ((t.getD i'.val []).getD j.val 0)).getD i.val [])) =
       polyResidues (compressedVerifierCommitment P d pk (decodePolyVec P.ℓ P.n P.q z)
         (decodePoly P.n P.q c) i) := by
-    simp only [padPolyVec_eq_polyVecResidues, padPoly_eq_polyResidues,
+    simp only [padPolyVec_eq_polyVecResidues, padResidues_eq_polyResidues_decodePoly,
       List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, dite_true, Option.getD_some,
       Fin.eta, power2RoundHighRes_eq, negacyclicInnerResidues_polyVecResidues]
     exact (congrArg (subResidues P.q _)
@@ -628,21 +625,14 @@ private theorem cpt_hintResidualCentered {α : Type} {input : α ↪ List Bool} 
     (intBin_mul' huse (intBin_natCast.comp hα))
     (intBin_natCast.comp (binary_mod' hr hq))) hq)
 
-private theorem cpt_padPoly {α : Type} {input : α ↪ List Bool} {n q : α → ℕ} {p : α → List ℕ}
-    (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
-    (hp : ComputableInPolyTime p input (encList encNat)) :
-    ComputableInPolyTime (fun x => padPoly (n x) (q x) (p x)) input (encList encNat) :=
-  listTabulate hn <| binary_mod'
-    (listGetDWithInput (hp.comp (fst input encUnary)) (snd input encUnary) 0)
-    (hq.comp (fst input encUnary))
-
 private theorem cpt_padPolyVec {α : Type} {input : α ↪ List Bool} {k n q : α → ℕ}
     {v : α → List (List ℕ)} (hk : ComputableInPolyTime k input encUnary)
     (hn : ComputableInPolyTime n input encUnary) (hq : ComputableInPolyTime q input encNat)
     (hv : ComputableInPolyTime v input encPolyVecResidues) :
     ComputableInPolyTime (fun x => padPolyVec (k x) (n x) (q x) (v x)) input
       encPolyVecResidues :=
-  listTabulate hk <| cpt_padPoly (hn.comp (fst input encUnary)) (hq.comp (fst input encUnary))
+  listTabulate hk <| ComputableInPolyTime.padResidues (hn.comp (fst input encUnary))
+    (hq.comp (fst input encUnary))
     (listGetDWithInput (hv.comp (fst input encUnary)) (snd input encUnary) [])
 
 private theorem cpt_padBoolVec {α : Type} {input : α ↪ List Bool} {k n : α → ℕ}
@@ -674,7 +664,7 @@ private theorem cpt_sigResiduals {α : Type} {input : α ↪ List Bool} {n q k �
       (listGetDWithInput (ha.comp hf1) hs1 []) ((cpt_padPolyVec hℓ hn hq hs.fst').comp hf1))
     (Cslib.computableInPolyTime_negacyclicMulResidues.comp
       (((hn.comp hf1).prod (hq.comp hf1)).prod
-        (((cpt_padPoly hn hq hs.snd'.snd').comp hf1).prod
+        (((ComputableInPolyTime.padResidues hn hq hs.snd'.snd').comp hf1).prod
           (listGetDWithInput (ht.comp hf1) hs1 []))))
   exact cpt_tab2 hk hn <| cpt_hintResidualCentered
     (hq.comp (hf1.comp hf2)) (hγ₂.comp (hf1.comp hf2))
@@ -804,7 +794,7 @@ theorem Finder.isPPT_ofWord {F : ResponseBindingFamily} (hF : F.IsPolyTime)
       (hs : ComputableInPolyTime f (encProd F.msisParams.encInput encBits) ResponsePair.encSig) :=
     (cpt_padPolyVec (hF.ℓ.comp hκ) (hF.n.comp hκ) (hF.q.comp hκ) hs.fst').prod
       ((cpt_padBoolVec (hF.k.comp hκ) (hF.n.comp hκ) hs.snd'.fst').prod
-        (cpt_padPoly (hF.n.comp hκ) (hF.q.comp hκ) hs.snd'.snd'))
+        (ComputableInPolyTime.padResidues (hF.n.comp hκ) (hF.q.comp hκ) hs.snd'.snd'))
   refine ((hfind.preprocess (cpt_inputWords (F := F))).map_with
     (f := fun (x : F.msisParams.Input) w => normalizePairWord (F.params x.secParam).n
       (F.params x.secParam).q (F.params x.secParam).k (F.params x.secParam).ℓ w)

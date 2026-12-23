@@ -121,14 +121,6 @@ theorem computableInPolyTime_decodeRLWEBatchResidues {α : Type} {enc : α ↪ L
       enc (encProd encPolyVecResidues encPolyVecResidues) := by
   realize_ppt [decodeRLWEBatchResidues]
 
-private def scalarMulResidues (q c : ℕ) (a : List ℕ) : List ℕ :=
-  a.map fun x => c * x % q
-
-private theorem scalarMulResidues_polyResidues {d q : ℕ} (c : ZMod q) (a : Fin d → ZMod q) :
-    scalarMulResidues q c.val (polyResidues a) = polyResidues (c • a) := by
-  apply List.ext_getElem (by simp [scalarMulResidues, polyResidues]) fun i hi _ => ?_
-  simp [scalarMulResidues, polyResidues, ZMod.val_mul]
-
 /-- CRT slot evaluation of a degree-`< d` polynomial `a` at root `ζ` and slot `j` modulo `q`. -/
 def crtEvalSlot (d q ζ j : ℕ) (a : List ℕ) : ℕ :=
   ((List.range d).map fun i => a.getD i 0 * powMod q ζ ((2 * j + 1) * i)).sum % q
@@ -306,7 +298,7 @@ def rlweSlotShiftDetResidues (d q ζ i₀ g r : ℕ) (u a b : List ℕ) : List �
   let rPoly := negacyclicInvEvalResidues d q ζ rVec
   let uPoly := negacyclicInvEvalResidues d q ζ uVec
   (addResidues q a rPoly,
-    addResidues q (addResidues q b (scalarMulResidues q (g % q) rPoly)) uPoly)
+    addResidues q (addResidues q b (scaleResidues q (g % q) rPoly)) uPoly)
 
 /-- `rlweSlotShiftDetResidues` matches `rlweSlotShiftDet` under `polyResidues`. -/
 theorem rlweSlotShiftDetResidues_eq {m q : ℕ} [Fact q.Prime] (ζ : ZMod q)
@@ -335,7 +327,7 @@ theorem rlweSlotShiftDetResidues_eq {m q : ℕ} [Fact q.Prime] (ζ : ZMod q)
     by_cases h : j.val < i₀.val <;> simp [h, polyResidues, Nat.mod_eq_of_lt (ZMod.val_lt _)]
   simp only [rlweSlotShiftDetResidues, rlweSlotShiftDet, hrVec, huVec,
     negacyclicInvEvalResidues_eq hq2, ← negacyclicCRTEquiv_symm_apply ζ hprim,
-    Nat.mod_eq_of_lt (ZMod.val_lt g), scalarMulResidues_polyResidues,
+    Nat.mod_eq_of_lt (ZMod.val_lt g), scaleResidues_polyResidues, ZMod.natCast_zmod_val,
     ← Negacyclic.coeffs_smul, addResidues_polyResidues, ← Negacyclic.coeffs_add]
 
 /-- `rlweSlotShiftDetResidues` is computable in polynomial time. -/
@@ -354,7 +346,7 @@ theorem computableInPolyTime_rlweSlotShiftDetResidues {α : Type} {enc : α ↪ 
     ComputableInPolyTime
       (fun x => rlweSlotShiftDetResidues (d x) (q x) (ζ x) (i₀ x) (g x) (r x) (u x) (a x) (b x))
       enc (encProd (encList encNat) (encList encNat)) := by
-  realize_ppt [rlweSlotShiftDetResidues, scalarMulResidues]
+  realize_ppt [rlweSlotShiftDetResidues]
 
 /-- Deterministic batch transformation of an `n_samp`-sample residue batch `(aRes, bRes)` in
 `rlweS2DTrial`, given sampled `s' : List ℕ` (len `d`), `r : List ℕ` (len `n_samp`), and

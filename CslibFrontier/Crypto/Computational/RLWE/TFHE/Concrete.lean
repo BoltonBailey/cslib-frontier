@@ -619,16 +619,6 @@ private theorem rlweTestPolyEnsemble_eq_map_shiftWord {d q : ℕ → ℕ} [∀ �
     simp [encodeCiphertext, shiftCt, shiftSample, pairToCtEquiv]
   rw [heq, ← shiftWord_encodeSample]
 
-private theorem moduleLWE_uniformEnsemble_map_shiftWord_rlwe {d q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (f : (κ : ℕ) → ZMod (2 * d κ) → ZMod (q κ)) (κ : ℕ) :
-    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ).map
-        (shiftWord (q κ) (coeffResidues (testPoly (f κ)))) =
-      ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ := by
-  unfold ModuleLWE.uniformEnsemble
-  conv_rhs => rw [← RLWE.uniform_map_shiftSample (testPoly (f κ)), PMF.map_comp]
-  rw [PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun p => shiftWord_encodeSample (testPoly (f κ)) p)
-
 private theorem controlWithin_of_shiftWord {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {sLaw : (κ : ℕ) → PMF (Fin (d κ) → Fin (n κ) → ZMod (q κ))}
     {eLaw : (κ : ℕ) → PMF (Fin (m κ) → Fin (n κ) → ZMod (q κ))}
@@ -781,8 +771,8 @@ theorem rlweTestPoly_controlWithin_of_moduleLWE {d q : ℕ → ℕ} [∀ κ, NeZ
   controlWithin_of_shiftWord hq hf₀ hf₁
     (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₀ κ)
     (fun κ => rlweTestPolyEnsemble_eq_map_shiftWord sLaw eLaw f₁ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_rlwe f₀ κ)
-    (fun κ => moduleLWE_uniformEnsemble_map_shiftWord_rlwe f₁ κ) hLWE
+    (fun κ => RLWE.uniformEnsemble_map_shiftWord d q κ (testPoly (f₀ κ)))
+    (fun κ => RLWE.uniformEnsemble_map_shiftWord d q κ (testPoly (f₁ κ))) hLWE
 
 private theorem fourHop_approx_swap {d n q ℓ ℓ_ks prec : ℕ} (mCoeffs : List ℕ)
     (src : PMF (List Bool)) (w : List Bool → ProbComp Bool) :
@@ -1140,7 +1130,8 @@ theorem tfheRlweWithKey_controlWithin_of_circularControlWithin
             ((1 / 2 : ℝ≥0) ^ prec κ) :=
   fourHop_controlWithin_of_circularControlWithin hq hprec hd hn hℓ hℓks hf
     (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw rlweErrLaw f)
-    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f) hKey hLWE
+    (fun _ => rfl) (fun _ => rfl)
+    (fun κ => RLWE.uniformEnsemble_map_shiftWord d q κ (testPoly (f κ))) hKey hLWE
 
 /-- Asymptotic recovery for joint TFHE evaluation key paired with scalar LWE encryption from
 negligible finite-control circular-security (`hKey`, the finite-control form of the novel 2-cycle
@@ -1338,7 +1329,8 @@ theorem tfheRlweWithKey_indistinguishable_of_rlweCircularSecure {d q ℓ ℓ_ks 
       (tfheRlweUniformViewEnsemble d q ℓ ℓ_ks n) :=
   fourHop_indistinguishable_of_circularSecure hq hd hn hℓ hℓks hf
     (tfheRlweWithKeyEnsemble_eq_map_shiftSecondWord sInLaw sRLWELaw bkErrLaw kskErrLaw rlweErrLaw f)
-    (fun _ => rfl) (fun _ => rfl) (moduleLWE_uniformEnsemble_map_shiftWord_rlwe f) hcirc hLWE
+    (fun _ => rfl) (fun _ => rfl)
+    (fun κ => RLWE.uniformEnsemble_map_shiftWord d q κ (testPoly (f κ))) hcirc hLWE
 
 /-! ### Concrete PPT Security Break Witnesses -/
 

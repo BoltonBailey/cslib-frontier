@@ -198,15 +198,6 @@ private theorem realEnsemble_map_shiftWord {d q t : ℕ → ℕ} [∀ κ, NeZero
   exact congrArg (PMF.bind _) (funext fun p =>
     congrArg PMF.pure (shiftWord_encodeSample (scalePlain (q := q κ) (m κ)) p))
 
-private theorem uniformEnsemble_map_shiftWord {d q t : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    (m : (κ : ℕ) → Negacyclic (ZMod (t κ)) (d κ)) (κ : ℕ) :
-    (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ).map
-        (shiftWord (q κ) (coeffResidues (scalePlain (q := q κ) (m κ)))) =
-      ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) d q κ := by
-  rw [ModuleLWE.uniformEnsemble, PMF.map_comp]
-  conv_rhs => rw [← uniform_map_shiftSample (scalePlain (q := q κ) (m κ)), PMF.map_comp]
-  exact congrArg (PMF.map · _) (funext fun p => shiftWord_encodeSample _ p)
-
 /-- **Finite-control concrete BFV single-ciphertext transfer from word-level Module-LWE.**
 Lifts concrete rank-1 `DecisionModuleLWEWith` bounds against `WithinDistinguisherControl` to
 concrete BFV single-ciphertext indistinguishability without constructed-reduction premises. -/
@@ -239,8 +230,9 @@ theorem oneTime_controlWithin_of_moduleLWEWord (d q t : ℕ → ℕ) [∀ κ, Ne
     exists_withinDistinguisherControl_bfvOneTime d q t m₀ m₁ hq hm₀ hm₁
   refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun κ B W hW =>
     bfvTwoHop_advantage_le (W κ) (realEnsemble_map_shiftWord secret error m₀ κ)
-      (realEnsemble_map_shiftWord secret error m₁ κ) (uniformEnsemble_map_shiftWord m₀ κ)
-      (uniformEnsemble_map_shiftWord m₁ κ)
+      (realEnsemble_map_shiftWord secret error m₁ κ)
+      (uniformEnsemble_map_shiftWord d q κ (scalePlain (m₀ κ)))
+      (uniformEnsemble_map_shiftWord d q κ (scalePlain (m₁ κ)))
       (hLWE κ _ (bfvOneTimeWordDistinguisher d q t m₀ W) (hprof κ B W false hW))
       (hLWE κ _ (bfvOneTimeWordDistinguisher d q t m₁ W) (hprof κ B W true hW))⟩
 

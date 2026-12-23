@@ -934,24 +934,12 @@ private theorem cpt_extractKeyResidues {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime.unary_to_binary.comp hn
   realize_ppt [extractKeyResidues]
 
-private def padTakeMod (n q : ℕ) (xs : List ℕ) : List ℕ :=
-  ((xs ++ List.replicate n 0).take n).map fun r => r % q
-
 @[local fun_prop]
 private theorem cpt_zipSubInts {α : Type} {input : α ↪ List Bool}
     {a b : α → List ℤ} (ha : ComputableInPolyTime a input (encList encIntBin))
     (hb : ComputableInPolyTime b input (encList encIntBin)) :
     ComputableInPolyTime (fun x => zipSubInts (a x) (b x)) input (encList encIntBin) := by
   realize_ppt [zipSubInts]
-
-@[local fun_prop]
-private theorem cpt_padTakeMod {α : Type} {input : α ↪ List Bool}
-    {n q : α → ℕ} {xs : α → List ℕ} (hn : ComputableInPolyTime n input encUnary)
-    (hq : ComputableInPolyTime q input encNat)
-    (hxs : ComputableInPolyTime xs input (encList encNat)) :
-    ComputableInPolyTime (fun x => padTakeMod (n x) (q x) (xs x)) input (encList encNat) := by
-  have _ : ComputableInPolyTime n input encNat := ComputableInPolyTime.unary_to_binary.comp hn
-  realize_ppt [padTakeMod]
 
 @[local fun_prop]
 private theorem cpt_liftReconstructList {α : Type} {input : α ↪ List Bool}
@@ -1122,7 +1110,7 @@ private theorem cpt_falconCollisionPrep (F : FalconFamily) :
   have hraw : ComputableInPolyTime
       (fun p : F.toSISParams.Input × List ℕ =>
         (p.1.secParam, (polyResidues (extractFalconKey p.1.matrix).coeffs,
-          padTakeMod (F.params p.1.secParam).n (F.params p.1.secParam).q p.2)))
+          padResidues (F.params p.1.secParam).n (F.params p.1.secParam).q p.2)))
       (encProd F.toSISParams.encInput (encList encNat))
       (encProd encUnary (encProd (encList encNat) (encList encNat))) := by
     realize_ppt
@@ -1131,12 +1119,7 @@ private theorem cpt_falconCollisionPrep (F : FalconFamily) :
     ChallengeInput.words]
   congr 2
   congr 1
-  refine List.ext_getElem (by simp [padTakeMod, polyResidues]) fun i hi _ => ?_
-  simp only [padTakeMod, polyResidues, List.length_ofFn] at hi ⊢
-  rw [List.getElem_ofFn, ZMod.val_natCast, List.getElem_map, List.getElem_take]
-  by_cases hlt : i < p.2.length
-  · simp [List.getElem_append_left hlt, List.getD_eq_getElem?_getD, hlt]
-  · simp [List.getElem_append_right (Nat.le_of_not_lt hlt), List.getD_eq_getElem?_getD, hlt]
+  exact (padResidues_eq_polyResidues p.2).symm
 
 private theorem cpt_falconCollisionPost (F : FalconFamily) :
     ComputableInPolyTime
