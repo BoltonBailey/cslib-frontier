@@ -503,8 +503,7 @@ private theorem exists_uniformPhaseCircuitFamily_factor :
     have := hwRle n
     simp only [id] at this
     omega
-  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := fun g hg =>
-    ⟨(hRcl n g hg).1, (hRcl n g hg).2.mono (Nat.le_succ _)⟩
+  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := (hRcl n).mono (Nat.le_succ _)
   let P : UniformPhaseCircuitFamily :=
     { width := fun n => wR n + 1
       gates := fun n => shorGates C (w (n, shorExps n)) (R n) n

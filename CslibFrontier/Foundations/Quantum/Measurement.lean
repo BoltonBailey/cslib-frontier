@@ -35,6 +35,9 @@ query index (`CslibFrontier/Computability/QueryComplexity/Quantum/Search.lean`).
 
 * `Cslib.Quantum.measureProb_univ`: the outcome probabilities sum to `‖ψ‖²`.
 * `Cslib.Quantum.measureProb_compl`: the outcomes outside a set have the remaining probability.
+* `Cslib.Quantum.measureProb_compl_le`: for a unit state, an event of probability at least `1 - δ`
+  leaves at most `δ` outside it.
+* `Cslib.Quantum.measureProb_union_le`: the union bound for outcome probabilities.
 * `Cslib.Quantum.measureProb_ket`: a basis state is measured with certainty.
 * `Cslib.Quantum.measureProb_filter_comp`: splitting an event by the value of a readout.
 * `Cslib.Quantum.measureProb_map_sum_orthonormal`: measuring an isometric image of a
@@ -88,6 +91,12 @@ theorem measureProb_mono (ψ : EuclideanSpace ℂ ι) {S T : Finset ι} (h : S �
     measureProb ψ S ≤ measureProb ψ T :=
   sum_le_sum_of_subset_of_nonneg h fun _ _ _ => by positivity
 
+/-- **Union bound** for the outcome probabilities. -/
+theorem measureProb_union_le [DecidableEq ι] (ψ : EuclideanSpace ℂ ι) (S S' : Finset ι) :
+    measureProb ψ (S ∪ S') ≤ measureProb ψ S + measureProb ψ S' := by
+  rw [measureProb, measureProb, measureProb, ← sum_union_inter]
+  exact le_add_of_nonneg_right (sum_nonneg fun _ _ => by positivity)
+
 /-- **Splitting by a readout.** The probability of an event that depends only on a readout `f`
 of the outcome is the sum, over the readout values `c` in the event, of the probability that the
 readout is `c`. -/
@@ -109,6 +118,12 @@ theorem measureProb_compl [Fintype ι] [DecidableEq ι] (ψ : EuclideanSpace ℂ
   have h := sum_add_sum_compl S fun y => ‖ψ.ofLp y‖ ^ 2
   rw [← measureProb_univ]
   simp only [measureProb] at h ⊢
+  linarith
+
+/-- For a unit state, an event of probability at least `1 - δ` leaves at most `δ` outside it. -/
+theorem measureProb_compl_le [Fintype ι] [DecidableEq ι] {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1)
+    {S : Finset ι} {δ : ℝ} (h : 1 - δ ≤ measureProb ψ S) : measureProb ψ Sᶜ ≤ δ := by
+  rw [measureProb_compl, hψ, one_pow]
   linarith
 
 /-- Outcome probabilities scale with the squared modulus of a scalar. -/

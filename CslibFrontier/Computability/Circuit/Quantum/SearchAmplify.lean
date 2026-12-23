@@ -122,15 +122,6 @@ private theorem stagesCodes_succ (n W j : ℕ) (gs : List GateCode) :
     stagesCodes n W (j + 1) gs = stagesCodes n W j gs ++ stageCodes n W gs j := by
   simp [stagesCodes, List.range_succ, List.flatMap_append]
 
-/-- The run of the codes `A ++ B` followed by `C` on a block. -/
-private theorem run_append_shift {V W o : ℕ} (h : o + W ≤ V) (A B : List GateCode)
-    {C : List GateCode} (hC : ∀ g ∈ C, g.WellFormed W) (X : Fin V → Bool) :
-    Circuit.run (Circuit.ofCodes V (A ++ (B ++ C.map (GateCode.shift o)))) X =
-      Circuit.eval (Circuit.mapWires (blockEmb o h) (Circuit.ofCodes W C))
-        (Circuit.eval (Circuit.ofCodes V B) (Circuit.run (Circuit.ofCodes V A) X)) := by
-  simp only [Circuit.run, Circuit.ofCodes_append, Circuit.eval_append,
-    Circuit.ofCodes_map_shift h hC]
-
 private theorem isClassical_copyCodes {n o V : ℕ} (hno : n ≤ o) (h : o + n ≤ V) :
     IsClassical V (copyCodes n o) :=
   isClassical_cnotCopy _ _ (fun i hi => by omega) (fun i hi => by omega) fun i hi => by omega
@@ -143,7 +134,7 @@ private theorem run_stagesCodes_succ {n W j V : ℕ} {gs : List GateCode}
         (Circuit.eval (Circuit.ofCodes V (copyCodes n (n + j * W)))
           (Circuit.run (Circuit.ofCodes V (stagesCodes n W j gs)) x)) := by
   rw [stagesCodes_succ, stageCodes]
-  exact run_append_shift h _ _ hgs _
+  exact Circuit.run_append_shift h _ _ hgs _
 
 /-- After `j` runs, the state is supported on strings that hold the input and are zero after the
 blocks. -/
@@ -334,8 +325,7 @@ theorem UniformCircuitFamily.exists_searchAmplify (F : UniformCircuitFamily)
     exists_reversibleXorFamily_param (enc := encUnary) (n := fun n => n + c n * F.width n)
       (m := id) (by polytime) id' hpost
   have hV (n : ℕ) : n + c n * F.width n + n ≤ wR n + 1 := (hwRle n).trans (Nat.le_succ _)
-  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := fun g hg =>
-    ⟨(hRcl n g hg).1, (hRcl n g hg).2.mono (Nat.le_succ _)⟩
+  have hRcl' (n : ℕ) : IsClassical (wR n + 1) (R n) := (hRcl n).mono (Nat.le_succ _)
   have hG := F.computableInPolyTime_gates
   refine ⟨{ width := fun n => wR n + 1
             gates := fun n => SearchAmplify.codes n (F.width n) (c n) (F.gates n) (R n)

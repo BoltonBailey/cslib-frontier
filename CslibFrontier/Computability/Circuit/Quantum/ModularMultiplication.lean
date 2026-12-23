@@ -256,8 +256,8 @@ theorem exists_inPlaceFamily_param {α : Type} {enc : α ↪ List Bool}
       have := hlenG a
       omega,
     fun a => IsClassical.append.mpr ⟨IsClassical.append.mpr
-      ⟨fun g hg => ⟨(hclsF a g hg).1, (hclsF a g hg).2.mono (Nat.le_add_right _ _)⟩,
-        fun g hg => ⟨(hclsG a g hg).1, (hclsG a g hg).2.mono (Nat.le_add_left _ _)⟩⟩,
+      ⟨(hclsF a).mono (Nat.le_add_right _ _),
+        (hclsG a).mono (Nat.le_add_left _ _)⟩,
       isClassical_blockSwapCodes (by have := hleF a; dsimp only; omega)⟩,
     fun a W hW x => ?_⟩
   dsimp only at hW ⊢

@@ -46,6 +46,8 @@ Bits of a basis string are read by their number (`Cslib.Quantum.readBit`), as in
 * `Cslib.Quantum.GateCode.readBit_classicalRun_fredkinCodes`,
   `Cslib.Quantum.GateCode.classicalRun_fredkinCodes`: Fredkin swaps two wires under a control bit.
 * `Cslib.Quantum.GateCode.readBit_classicalRun_flipCodes`: distinct NOTs flip the selected wires.
+* `Cslib.Quantum.acceptProb_of_le_measureProb_readBit`: a bound on reading qubit `0` bounds the
+  acceptance probability.
 * `Cslib.Quantum.Circuit.eval_ofCodes_ket`, `Cslib.Quantum.Circuit.eval_ofCodes_apply`: classical
   circuits permute basis states.
 * `Cslib.Quantum.Circuit.measureProb_eval_ofCodes`: measuring after a classical circuit.
@@ -207,6 +209,10 @@ theorem IsClassical.flatMap {β : Type*} {l : List β} {f : β → List GateCode
   intro g hg
   obtain ⟨b, hb, hg⟩ := List.mem_flatMap.mp hg
   exact h b hb g hg
+
+theorem IsClassical.mono {m' : ℕ} {gs : List GateCode} (h : IsClassical m gs) (hm : m ≤ m') :
+    IsClassical m' gs :=
+  fun g hg => ⟨(h g hg).1, (h g hg).2.mono hm⟩
 
 /-- The target of a well-formed classical code is not one of its controls. -/
 theorem target_notMem_of_wellFormed {g : GateCode} (h₁ : g.isHadamard = false)
@@ -609,5 +615,23 @@ theorem measureProb_eval_ofCodes {gs : List GateCode} (h : IsClassical m gs) (ψ
   · simpa using (mem_filter.mp hx).2
 
 end Circuit
+
+/-- **Acceptance from a readout bound.** If qubit `0` reads `b` with probability at least `1 - ε`,
+then the circuit accepts with probability at least `1 - ε` when `b` is true and at most `ε` when
+`b` is false. -/
+theorem acceptProb_of_le_measureProb_readBit (hm : 0 < m) (gs : List GateCode) (x : List Bool)
+    {b : Bool} {ε : ℝ} (h : 1 - ε ≤ measureProb (Circuit.run (Circuit.ofCodes m gs)
+      (inputState m x)) (univ.filter fun Y => readBit Y 0 = b)) :
+    (b = true → 1 - ε ≤ acceptProb m gs x) ∧ (b = false → acceptProb m gs x ≤ ε) := by
+  have hacc (c : Bool) : univ.filter (fun Y : Fin m → Bool => readBit Y 0 = c) =
+      if c then accepting m else (accepting m)ᶜ := by
+    ext Y
+    cases c <;> simp [mem_accepting hm, readBit_of_lt _ hm]
+  rw [hacc] at h
+  refine ⟨fun hb => ?_, fun hb => ?_⟩ <;> subst hb <;> rw [acceptProb]
+  · simpa only [↓reduceIte] using h
+  · simp only [Bool.false_eq_true, ↓reduceIte, measureProb_compl, Circuit.norm_run,
+      one_pow] at h
+    linarith
 
 end Cslib.Quantum
