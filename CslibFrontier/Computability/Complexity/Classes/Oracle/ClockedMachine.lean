@@ -42,6 +42,12 @@ time relative to an oracle is the output of some machine's run against that orac
 * `Cslib.Complexity.ClockedOracleMachine.length_queriesWith_run_le`,
   `Cslib.Complexity.ClockedOracleMachine.length_le_of_mem_queriesWith_run`: a run makes at most
   as many requests as its clock, each of at most that many symbols.
+* `Cslib.Complexity.ClockedOracleMachine.monotone_clock`: the clock is monotone in the length of
+  the input.
+* `Cslib.Complexity.ClockedOracleMachine.interpret_run_congr_of_agree`,
+  `Cslib.Complexity.ClockedOracleMachine.interpret_accept_congr_of_agree`: locality of a run, and of
+  an accepting run: languages that agree on the words of length at most the clock give the same
+  result.
 * `Cslib.Complexity.ClockedOracleMachine.exists_run_eq`: every certified deterministic oracle
   program is the run of a clocked machine, against every answer function.
 * `Cslib.Complexity.ClockedOracleMachine.exists_interpret_run_eq`,
@@ -132,6 +138,27 @@ theorem length_le_of_mem_queriesWith_run (M : ClockedOracleMachine) (x : List Bo
   simp only [run, MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map] at hq
   simpa using MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom M.machine
     (fun choices => choices false) _ _ _ 0 (by simp [MultiTapeMachine.initialConfig]) q hq
+
+/-- The clock of a machine is monotone in the length of the input. -/
+theorem monotone_clock (M : ClockedOracleMachine) : Monotone M.clock := fun _ _ h =>
+  Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+
+/-- **Locality of a run.** Languages that agree on the words of length at most the clock of a
+machine give the same run of the machine on a word. -/
+theorem interpret_run_congr_of_agree (M : ClockedOracleMachine) (x : List Bool)
+    {A B : Set (List Bool)} (h : ∀ w : List Bool, w.length ≤ M.clock x.length → (w ∈ B ↔ w ∈ A)) :
+    OracleComp.interpret (m := Id) (languageOracle B) (M.run x) =
+      OracleComp.interpret (m := Id) (languageOracle A) (M.run x) :=
+  (interpret_languageOracle_congr (M.run x) fun q hq =>
+    h q.2 (M.length_le_of_mem_queriesWith_run x _ q hq)).1
+
+/-- **Locality of an accepting run**: see `ClockedOracleMachine.interpret_run_congr_of_agree`. -/
+theorem interpret_accept_congr_of_agree (M : ClockedOracleMachine) (x : List Bool)
+    {A B : Set (List Bool)} (h : ∀ w : List Bool, w.length ≤ M.clock x.length → (w ∈ B ↔ w ∈ A)) :
+    OracleComp.interpret (m := Id) (languageOracle B) (M.accept x) =
+      OracleComp.interpret (m := Id) (languageOracle A) (M.accept x) := by
+  rw [accept, OracleComp.interpret_map, OracleComp.interpret_map,
+    interpret_run_congr_of_agree M x h]
 
 /-- **Every certified deterministic oracle program is a clocked machine.** For a program whose
 fair-coin interpretation has a strict polynomial-time certificate, some clocked machine, run on
