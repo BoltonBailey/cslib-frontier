@@ -78,6 +78,101 @@ example :
       (forallSepDist_le_maxForallSepDist (x := [false]) (y := [true]) rfl (by decide)))
   exact ⟨hunit, le_antisymm hbool_le hbool_ge⟩
 
+-- Concrete positive witnesses for the explicit constant in `hornerSepDist_lower_bound`:
+-- at `n = 2`, the bound evaluates to `√(8 / 27) > 0`; at `n = 256 = 2^8`, `ln 2` cancels to give
+-- `2 < √(128 / 27) ≤ hornerSepDist 256`, yielding `3 ≤ hornerSepDist 256` directly.
+example :
+    (0 < Real.sqrt (8 / 27) ∧ Real.sqrt (8 / 27) ≤ (hornerSepDist 2 : ℝ)) ∧
+      (2 < Real.sqrt (128 / 27) ∧ Real.sqrt (128 / 27) ≤ (hornerSepDist 256 : ℝ) ∧
+        3 ≤ hornerSepDist 256) := by
+  have hlog2 : 0 < Real.log (2 : ℝ) := Real.log_pos one_lt_two
+  have h2_eq :
+      Real.sqrt (4 * Real.log 2 / 27) * Real.sqrt (((2 : ℕ) : ℝ) / Real.log ((2 : ℕ) : ℝ)) =
+        Real.sqrt (8 / 27) := by
+    rw [← Real.sqrt_mul (by positivity)]
+    congr 1
+    push_cast
+    field_simp [hlog2.ne']
+    ring
+  have h2_le : Real.sqrt (8 / 27) ≤ (hornerSepDist 2 : ℝ) :=
+    h2_eq ▸ hornerSepDist_lower_bound (n := 2) (by decide)
+  have hlog256 : Real.log ((256 : ℕ) : ℝ) = 8 * Real.log 2 := by
+    rw [show ((256 : ℕ) : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num, Real.log_pow]
+    norm_num
+  have h256_eq :
+      Real.sqrt (4 * Real.log 2 / 27) *
+          Real.sqrt (((256 : ℕ) : ℝ) / Real.log ((256 : ℕ) : ℝ)) =
+        Real.sqrt (128 / 27) := by
+    rw [← Real.sqrt_mul (by positivity), hlog256]
+    congr 1
+    push_cast
+    field_simp [hlog2.ne']
+    ring
+  have h256_le : Real.sqrt (128 / 27) ≤ (hornerSepDist 256 : ℝ) :=
+    h256_eq ▸ hornerSepDist_lower_bound (n := 256) (by decide)
+  have h2_lt : (2 : ℝ) < Real.sqrt (128 / 27) := by
+    rw [show (2 : ℝ) = Real.sqrt ((2 : ℝ) ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
+    exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
+  have h3_le : 3 ≤ hornerSepDist 256 := by
+    have hlt : (2 : ℕ) < hornerSepDist 256 := by exact_mod_cast h2_lt.trans_le h256_le
+    omega
+  exact ⟨⟨Real.sqrt_pos.mpr (by norm_num), h2_le⟩, ⟨h2_lt, h256_le, h3_le⟩⟩
+
+-- Domain-boundary witness at `n = 1` (`Real.log 1 = 0`) and negative witness separating the
+-- explicit constant `√(4 ln 2 / 27)` from a purely existential `∃ c > 0` bound: at `n = 1` the
+-- expression collapses to `0` while `hornerSepDist 1 = 2`, and `f n = max 2 ⌈√(ln 2 / 27) *
+-- √(n / ln n)⌉₊` satisfies the existential bound yet violates the explicit bound at `n = 256`.
+example :
+    (Real.sqrt (4 * Real.log 2 / 27) *
+        Real.sqrt (((1 : ℕ) : ℝ) / Real.log ((1 : ℕ) : ℝ)) = 0 ∧ hornerSepDist 1 = 2) ∧
+      ∃ f : ℕ → ℕ,
+        (∀ n : ℕ, 1 ≤ n → 2 ≤ f n) ∧
+        (∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 2 ≤ n →
+          c * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) ≤ (f n : ℝ)) ∧
+        ¬ (∀ n : ℕ, 2 ≤ n →
+          Real.sqrt (4 * Real.log 2 / 27) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) ≤
+            (f n : ℝ)) := by
+  have hlog2 : 0 < Real.log (2 : ℝ) := Real.log_pos one_lt_two
+  have h1_zero :
+      Real.sqrt (4 * Real.log 2 / 27) *
+        Real.sqrt (((1 : ℕ) : ℝ) / Real.log ((1 : ℕ) : ℝ)) = 0 := by
+    simp
+  have h1_eq : hornerSepDist 1 = 2 :=
+    le_antisymm (hornerSepDist_le_two_mul 1) (two_le_hornerSepDist (by decide))
+  refine ⟨⟨h1_zero, h1_eq⟩,
+    fun n ↦ max 2 ⌈Real.sqrt (Real.log 2 / 27) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ))⌉₊,
+    fun _ _ ↦ le_max_left _ _,
+    ⟨Real.sqrt (Real.log 2 / 27), Real.sqrt_pos.mpr (by positivity), fun n _ ↦ ?_⟩, ?_⟩
+  · exact (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 2 _)
+  · intro hexp
+    have hlog256 : Real.log ((256 : ℕ) : ℝ) = 8 * Real.log 2 := by
+      rw [show ((256 : ℕ) : ℝ) = (2 : ℝ) ^ (8 : ℕ) by norm_num, Real.log_pow]
+      norm_num
+    have hsmall :
+        Real.sqrt (Real.log 2 / 27) *
+            Real.sqrt (((256 : ℕ) : ℝ) / Real.log ((256 : ℕ) : ℝ)) ≤ 2 := by
+      rw [← Real.sqrt_mul (by positivity), hlog256,
+        show (Real.log 2 / 27) * (((256 : ℕ) : ℝ) / (8 * Real.log 2)) = 32 / 27 by
+          push_cast; field_simp [hlog2.ne']; ring]
+      calc Real.sqrt (32 / 27) ≤ Real.sqrt ((2 : ℝ) ^ 2) := Real.sqrt_le_sqrt (by norm_num)
+        _ = 2 := Real.sqrt_sq (by norm_num)
+    have hf256 :
+        max 2 ⌈Real.sqrt (Real.log 2 / 27) *
+          Real.sqrt (((256 : ℕ) : ℝ) / Real.log ((256 : ℕ) : ℝ))⌉₊ = 2 :=
+      max_eq_left (Nat.ceil_le.mpr (by exact_mod_cast hsmall))
+    have hbig :
+        (2 : ℝ) < Real.sqrt (4 * Real.log 2 / 27) *
+          Real.sqrt (((256 : ℕ) : ℝ) / Real.log ((256 : ℕ) : ℝ)) := by
+      rw [← Real.sqrt_mul (by positivity), hlog256,
+        show (4 * Real.log 2 / 27) * (((256 : ℕ) : ℝ) / (8 * Real.log 2)) = 128 / 27 by
+          push_cast; field_simp [hlog2.ne']; ring,
+        show (2 : ℝ) = Real.sqrt ((2 : ℝ) ^ 2) by rw [Real.sqrt_sq (by norm_num)]]
+      exact Real.sqrt_lt_sqrt (by norm_num) (by norm_num)
+    have hbound := hexp 256 (by decide)
+    dsimp only at hbound
+    rw [hf256, Nat.cast_ofNat] at hbound
+    exact not_le_of_gt hbig hbound
+
 end CslibFrontierTests.Computability.Automata.SeparatingWords.Horner
 
 namespace CslibFrontierTests.Computability.Automata.SeparatingWords.HornerUpperBound

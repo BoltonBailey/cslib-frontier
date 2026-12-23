@@ -576,13 +576,11 @@ private theorem two_pow_le_hornerSepDist_succ_pow (n : ℕ) :
   simpa [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.pow_mul] using
     Fintype.card_le_of_injective sig hsig_inj
 
-/-- Quantitative lower bound `hornerSepDist n ≥ c * √(n / ln n)` for `2 ≤ n` (with explicit constant
-`c = √(4 ln 2 / 27)`; [Tran2023], §3.2, Theorem 1, p. 249). -/
-theorem hornerSepDist_lower_bound :
-    ∃ c : ℝ, 0 < c ∧ ∀ n : ℕ, 2 ≤ n →
-      c * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) ≤ (hornerSepDist n : ℝ) := by
-  refine ⟨Real.sqrt (4 * Real.log 2 / 27),
-    Real.sqrt_pos.mpr (by positivity [Real.log_pos one_lt_two]), fun n hn ↦ ?_⟩
+/-- Quantitative lower bound `√(4 ln 2 / 27) * √(n / ln n) ≤ hornerSepDist n` for all `2 ≤ n`
+([Tran2023], §3.2, Theorem 1, p. 249). -/
+theorem hornerSepDist_lower_bound {n : ℕ} (hn : 2 ≤ n) :
+    Real.sqrt (4 * Real.log 2 / 27) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) ≤
+      (hornerSepDist n : ℝ) := by
   set M := hornerSepDist n
   have hM2 : 2 ≤ M := two_le_hornerSepDist (by omega)
   have hM2n : M ≤ 2 * n := hornerSepDist_le_two_mul n
@@ -607,18 +605,17 @@ theorem hornerSepDist_lower_bound :
 theorem hornerSepDist_isBigOmega :
     (fun n : ℕ ↦ Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ))) =O[atTop]
       (fun n : ℕ ↦ (hornerSepDist n : ℝ)) := by
-  obtain ⟨c, hc, hbound⟩ := hornerSepDist_lower_bound
-  refine IsBigO.of_bound (Real.sqrt (Real.log 2) / c) ?_
+  refine IsBigO.of_bound (Real.sqrt (27 / 4)) ?_
   filter_upwards [eventually_ge_atTop 2] with n hn
   have hlogn_pos : 0 < Real.log (n : ℝ) := Real.log_pos (by exact_mod_cast hn)
   have hsqrt_eq : Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ)) =
-      (Real.sqrt (Real.log 2) / c) * (c * Real.sqrt ((n : ℝ) / Real.log (n : ℝ))) := by
-    rw [show Real.sqrt ((n : ℝ) / Real.logb 2 (n : ℝ)) =
-      Real.sqrt (Real.log 2) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ)) by
-      real_log [Real.logb, Real.log_pos one_lt_two]]
-    field_simp [hc.ne']
+      Real.sqrt (27 / 4) *
+        (Real.sqrt (4 * Real.log 2 / 27) * Real.sqrt ((n : ℝ) / Real.log (n : ℝ))) := by
+    rw [← mul_assoc, ← Real.sqrt_mul (by positivity),
+      show (27 / 4 : ℝ) * (4 * Real.log 2 / 27) = Real.log 2 by ring]
+    real_log [Real.logb, Real.log_pos one_lt_two]
   rw [Real.norm_of_nonneg (Real.sqrt_nonneg _), Real.norm_of_nonneg (Nat.cast_nonneg _), hsqrt_eq]
-  exact mul_le_mul_of_nonneg_left (hbound n hn) (by positivity [Real.log_pos one_lt_two])
+  exact mul_le_mul_of_nonneg_left (hornerSepDist_lower_bound hn) (Real.sqrt_nonneg _)
 
 end LowerBound
 
