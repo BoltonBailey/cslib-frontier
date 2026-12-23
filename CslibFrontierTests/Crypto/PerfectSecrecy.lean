@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Affine
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Combination
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Hill
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Pure
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Vigenere
@@ -38,6 +40,11 @@ Checks for the perfect secrecy characterizations, Shannon ciphers and key equivo
 * the Vigenère cipher: an evaluation of `vigenereWord`; and over `Unit`, with a keyword shorter
   than the message, it is still perfectly secret, so `Nontrivial G` cannot be dropped from
   `vigenereScheme_perfectlySecret_iff`.
+* the affine cipher: an evaluation of `affine` over `ZMod 26`, and the key `(3, 5)` recovered from
+  two letters by `affineSolve`.
+* the Hill cipher: Stinson–Paterson's Example 2.5, `july` enciphered as `DELW`; and with blocks of
+  no letters it is perfectly secret, so `0 < m` cannot be dropped from
+  `hillScheme_not_perfectlySecret`.
 -/
 
 set_option linter.privateModule false
@@ -409,6 +416,39 @@ example : vigenereWord (ZMod 3) 3 2 ![1, 2] 0 = ![1, 2, 1] := by decide
 /-- Over `Unit` there is only one message, so the Vigenère cipher with a keyword of one letter on
 two-letter messages is perfectly secret although `2 > 1`: `Nontrivial G` cannot be dropped. -/
 example : (vigenereScheme Unit 2 1).PerfectlySecret := by
+  rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
+  intro m₀ m₁
+  rw [Subsingleton.elim m₀ m₁]
+
+/-! ### The affine cipher -/
+
+/-- The key `(3, 5)` over `ZMod 26` takes `7` to `3 · 7 + 5 = 26 = 0`. -/
+example : affine (ZMod.unitOfCoprime 3 (by decide) : (ZMod 26)ˣ) 5 7 = 0 := by decide
+
+/-- The key `(3, 5)` takes `3` to `14` and `0` to `5`; the difference `3 − 0 = 3` is a unit
+(`3 · 9 = 27 = 1`), so the attack gives the key back. -/
+example : affineSolve (3 : ZMod 26) 14 5 (ZMod.unitOfCoprime 3 (by decide)) = (3, 5) := by
+  decide +kernel
+
+/-! ### The Hill cipher -/
+
+/-- The key of [StinsonPaterson2019], Example 2.5 (p. 29): `K = [[11, 8], [3, 7]]` over `ℤ₂₆`, with
+inverse `[[7, 18], [23, 11]]`. -/
+private def exampleKey : GL (Fin 2) (ZMod 26) where
+  val := !![11, 8; 3, 7]
+  inv := !![7, 18; 23, 11]
+  val_inv := by decide
+  inv_val := by decide
+
+/-- `ju = (9, 20)` is enciphered as `DE = (3, 4)` ([StinsonPaterson2019], Example 2.5). -/
+example : hillPerm exampleKey ![9, 20] = ![3, 4] := by decide
+
+/-- `ly = (11, 24)` is enciphered as `LW = (11, 22)` ([StinsonPaterson2019], Example 2.5). -/
+example : hillPerm exampleKey ![11, 24] = ![11, 22] := by decide
+
+/-- With blocks of no letters there is only one message, so the Hill cipher is perfectly secret:
+`0 < m` cannot be dropped from `hillScheme_not_perfectlySecret`. -/
+example : (hillScheme (ZMod 2) 0).PerfectlySecret := by
   rw [EncScheme.perfectlySecret_iff_ciphertextIndist]
   intro m₀ m₁
   rw [Subsingleton.elim m₀ m₁]
