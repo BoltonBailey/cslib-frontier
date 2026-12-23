@@ -47,14 +47,14 @@ This module formalizes the competitive frugality framework and main bounds of
   (`exists_isPayYourBidNash`), with `cheapestNash` as the infimum benchmark `N(c)` and
   `HasFrugalityRatioLe` as the multiplicative form of Definition 13.52 (avoiding `0 / 0`).
 * **Theorem 13.53 (§13.5.1.1, p. 353):** on any nonempty, monopoly-free antichain `(E, F)`, VCG
-  has frugality ratio `1` (`HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1`) **if and only if**
-  `F` is the family of bases of a matroid (`IsMatroidBaseFamily`, bridged to Mathlib's `Matroid`
-  in `isMatroidBaseFamily_iff_exists_matroid`). The forward direction uses Brualdi's basis-exchange
-  bijection (via Hall's marriage theorem) to show that every restricted pay-your-bid Nash
-  equilibrium pays exactly `(vcgMechanism F hF hmono).totalPay c`; the converse constructs explicit
-  nonnegative cost profiles when equicardinality or basis exchange fails. Note that the antichain
-  assumption (minimal feasible sets, as in the source literature) is necessary for the converse:
-  adding a strict superset `{0, 2}` to `{{0}, {1}}` leaves VCG at frugality ratio `1` on
+  has frugality ratio `1` (`HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1`) **if and only
+  if** `F` is the family of bases of a matroid (`IsMatroidBaseFamily`, bridged to Mathlib's
+  `Matroid` in `isMatroidBaseFamily_iff_exists_matroid`). The forward direction uses Brualdi's
+  basis-exchange bijection (via Hall's marriage theorem) to show that every restricted pay-your-bid
+  Nash equilibrium pays exactly `(vcgMechanism F hF hmono).totalPay c`; the converse constructs
+  explicit nonnegative cost profiles when equicardinality or basis exchange fails. Note that the
+  antichain assumption (minimal feasible sets, as in the source literature) is necessary for the
+  converse: adding a strict superset `{0, 2}` to `{{0}, {1}}` leaves VCG at frugality ratio `1` on
   nonnegative costs without being a matroid base family.
 * **Exercise 13.12 (p. 361; Example 13.51, p. 351):** for any finite connected bridgeless simple
   graph `G`, the spanning-tree family `spanningTreeFamily G` is a monopoly-free matroid base
@@ -170,6 +170,10 @@ structure ProcurementMechanism (E : Type*) (F : Finset (Finset E)) where
   pay : (E → ℝ) → E → ℝ
 
 namespace ProcurementMechanism
+
+/-- Any procurement mechanism on `F` witnesses that `F` is nonempty. -/
+theorem nonempty (M : ProcurementMechanism E F) : F.Nonempty :=
+  ⟨M.alloc 0, M.alloc_mem 0⟩
 
 /-- Quasilinear utility of agent `e` with true cost `cₑ` on bid profile `b`:
 `pay b e - cₑ` if `e ∈ alloc b`, and `pay b e` otherwise (corresponding to valuation `-cₑ` and
@@ -685,10 +689,28 @@ theorem exists_isPayYourBidNash {F : Finset (Finset E)} (hF : F.Nonempty)
   obtain ⟨b, hb⟩ := exists_isPayYourBidNash_of_isMinCostSet hmono hS
   exact ⟨b, S, hb⟩
 
-/-- The *cheapest Nash benchmark* `N(c)` ([HartlineKarlin2007], §13.5.1, p. 352): the infimum of
-total pay-your-bid payments `∑ e ∈ S, b e` over all restricted pure Nash equilibria `(b, S)` for
-true cost profile `c`. -/
-@[expose] noncomputable def cheapestNash (F : Finset (Finset E)) (c : E → ℝ) : ℝ :=
+/-- Every restricted pay-your-bid Nash equilibrium witnesses that `F` is nonempty. -/
+theorem IsPayYourBidNash.nonempty {F : Finset (Finset E)} {c b : E → ℝ} {S : Finset E}
+    (h : IsPayYourBidNash F c b S) : F.Nonempty :=
+  ⟨S, h.mem⟩
+
+/-- Every restricted pay-your-bid Nash equilibrium witnesses that `F` is monopoly-free (since every
+winner `e ∈ S` has a tied feasible set avoiding `e`, and `S` avoids every non-winner). -/
+theorem IsPayYourBidNash.isMonopolyFree {F : Finset (Finset E)} {c b : E → ℝ} {S : Finset E}
+    (h : IsPayYourBidNash F c b S) : IsMonopolyFree F := fun e => by
+  by_cases he : e ∈ S
+  · obtain ⟨T, hTF, heT, _⟩ := h.winner_tight e he
+    exact ⟨T, hTF, heT⟩
+  · exact ⟨S, h.mem, he⟩
+
+/-- The *cheapest Nash benchmark* `N(c)` ([HartlineKarlin2007], §13.5.1, p. 352) on a nonempty,
+monopoly-free family `F`: the infimum of total pay-your-bid payments `∑ e ∈ S, b e` over all
+restricted pure Nash equilibria `(b, S)` for true cost profile `c`. Requiring `hF` and `hmono`
+guarantees that the Nash set is nonempty and bounded below (`exists_isPayYourBidNash`), avoiding
+the junk value `Real.sInf ∅ = 0` on monopoly families. -/
+@[expose] noncomputable def cheapestNash (F : Finset (Finset E)) (hF : F.Nonempty)
+    (hmono : IsMonopolyFree F) (c : E → ℝ) : ℝ :=
+  have _ : F.Nonempty ∧ IsMonopolyFree F := ⟨hF, hmono⟩
   sInf {r : ℝ | ∃ b S, IsPayYourBidNash F c b S ∧ r = ∑ e ∈ S, b e}
 
 private theorem bddBelow_payYourBidNash_set {F : Finset (Finset E)} (hF : F.Nonempty)
@@ -699,21 +721,25 @@ private theorem bddBelow_payYourBidNash_set {F : Finset (Finset E)} (hF : F.None
   exact (Finset.inf'_le (fun T => ∑ e ∈ T, c e) h.mem).trans
     (Finset.sum_le_sum fun e he => h.winner_ge e he)
 
-theorem cheapestNash_le_of_isPayYourBidNash {F : Finset (Finset E)} (hF : F.Nonempty)
+/-- Any restricted pay-your-bid Nash equilibrium bounds `cheapestNash` from above. -/
+theorem cheapestNash_le_of_isPayYourBidNash {F : Finset (Finset E)}
     {c b : E → ℝ} {S : Finset E} (h : IsPayYourBidNash F c b S) :
-    cheapestNash F c ≤ ∑ e ∈ S, b e :=
-  csInf_le (bddBelow_payYourBidNash_set hF c) ⟨b, S, h, rfl⟩
+    cheapestNash F h.nonempty h.isMonopolyFree c ≤ ∑ e ∈ S, b e :=
+  csInf_le (bddBelow_payYourBidNash_set h.nonempty c) ⟨b, S, h, rfl⟩
 
+/-- A lower bound valid for every restricted pay-your-bid Nash equilibrium bounds `cheapestNash`
+from below. -/
 theorem le_cheapestNash {F : Finset (Finset E)} (hF : F.Nonempty)
     (hmono : IsMonopolyFree F) {c : E → ℝ} {r : ℝ}
     (h : ∀ b S, IsPayYourBidNash F c b S → r ≤ ∑ e ∈ S, b e) :
-    r ≤ cheapestNash F c := by
+    r ≤ cheapestNash F hF hmono c := by
   obtain ⟨b₀, S₀, h₀⟩ := exists_isPayYourBidNash hF hmono c
   exact le_csInf ⟨∑ e ∈ S₀, b₀ e, b₀, S₀, h₀, rfl⟩ fun _ ⟨b, S, hne, hr⟩ => hr ▸ h b S hne
 
+/-- On nonnegative cost profiles, `cheapestNash` is nonnegative. -/
 theorem cheapestNash_nonneg {F : Finset (Finset E)} (hF : F.Nonempty)
     (hmono : IsMonopolyFree F) {c : E → ℝ} (hc : 0 ≤ c) :
-    0 ≤ cheapestNash F c :=
+    0 ≤ cheapestNash F hF hmono c :=
   le_cheapestNash hF hmono fun _ _ h =>
     Finset.sum_nonneg fun e he => (hc e).trans (h.winner_ge e he)
 
@@ -721,7 +747,7 @@ theorem cheapestNash_nonneg {F : Finset (Finset E)} (hF : F.Nonempty)
 the VCG total payment (for any cost profile `c`). -/
 theorem cheapestNash_le_vcgTotalPay [Fintype E] [DecidableEq E] {F : Finset (Finset E)}
     (hF : F.Nonempty) (hmono : IsMonopolyFree F) (c : E → ℝ) :
-    cheapestNash F c ≤ (vcgMechanism F hF hmono).totalPay c := by
+    cheapestNash F hF hmono c ≤ (vcgMechanism F hF hmono).totalPay c := by
   set S := vcgAlloc F hF c
   have hS : IsMinCostSet F c S := vcgAlloc_isMinCostSet F hF c
   obtain ⟨b, hb⟩ := exists_isPayYourBidNash_of_isMinCostSet hmono hS
@@ -732,34 +758,39 @@ theorem cheapestNash_le_vcgTotalPay [Fintype E] [DecidableEq E] {F : Finset (Fin
     symm
     exact Finset.sum_subset (Finset.subset_univ _) fun e _ he => vcgPayOfSet_of_notMem hmono hS he
   rw [htot]
-  exact (cheapestNash_le_of_isPayYourBidNash hF hb).trans hle
+  exact (cheapestNash_le_of_isPayYourBidNash hb).trans hle
 
 /-- **Frugality ratio upper bound ([HartlineKarlin2007], Definition 13.52, p. 352):**
-`HasFrugalityRatioLe F M ρ` states that `0 ≤ ρ` and for every nonnegative cost profile `c`,
-`M.totalPay c ≤ ρ * cheapestNash F c` (multiplicative form avoiding `0 / 0`). -/
+for a monopoly-free family `F`, `HasFrugalityRatioLe F hmono M ρ` states that `0 ≤ ρ` and for every
+nonnegative cost profile `c`, `M.totalPay c ≤ ρ * cheapestNash F M.nonempty hmono c`
+(multiplicative form avoiding `0 / 0`). -/
 @[expose] def HasFrugalityRatioLe [Fintype E] (F : Finset (Finset E))
-    (M : ProcurementMechanism E F) (ρ : ℝ) : Prop :=
-  0 ≤ ρ ∧ ∀ c : E → ℝ, 0 ≤ c → M.totalPay c ≤ ρ * cheapestNash F c
+    (hmono : IsMonopolyFree F) (M : ProcurementMechanism E F) (ρ : ℝ) : Prop :=
+  0 ≤ ρ ∧ ∀ c : E → ℝ, 0 ≤ c → M.totalPay c ≤ ρ * cheapestNash F M.nonempty hmono c
+
+/-- Any family of at least two pairwise-disjoint feasible sets is monopoly-free. -/
+theorem isMonopolyFree_of_pairwiseDisjoint {F : Finset (Finset E)}
+    (hdisj : (F : Set (Finset E)).PairwiseDisjoint id) (hcard : 2 ≤ F.card) :
+    IsMonopolyFree F := by
+  intro e
+  obtain ⟨S, hSF, T, hTF, hne⟩ := Finset.one_lt_card.1 (show 1 < F.card by omega)
+  by_cases heS : e ∈ S
+  · exact ⟨T, hTF, Finset.disjoint_left.1 (hdisj hSF hTF hne) heS⟩
+  · exact ⟨S, hSF, heS⟩
 
 /-- On a family `F` of at least two pairwise-disjoint nonempty feasible sets (such as `k ≥ 2`
-parallel vertex-disjoint `s`-`t` paths), `cheapestNash F c` equals the cost of the second-cheapest
+parallel vertex-disjoint `s`-`t` paths), `cheapestNash` equals the cost of the second-cheapest
 feasible set ([HartlineKarlin2007], §13.5.1, p. 352). -/
 theorem cheapestNash_of_pairwiseDisjoint [DecidableEq E] {F : Finset (Finset E)}
     (hdisj : (F : Set (Finset E)).PairwiseDisjoint id) (hne_sets : ∀ S ∈ F, S.Nonempty)
     (hcard : 2 ≤ F.card) (c : E → ℝ) {S : Finset E} (hS : IsMinCostSet F c S) :
-    cheapestNash F c =
+    cheapestNash F ⟨S, hS.1⟩ (isMonopolyFree_of_pairwiseDisjoint hdisj hcard) c =
       (F.erase S).inf' (Finset.card_pos.1 (by rw [Finset.card_erase_of_mem hS.1]; omega))
         (fun T => ∑ e ∈ T, c e) := by
   have hF : F.Nonempty := ⟨S, hS.1⟩
   have her_ne : (F.erase S).Nonempty :=
     Finset.card_pos.1 (by rw [Finset.card_erase_of_mem hS.1]; omega)
-  have hmono : IsMonopolyFree F := by
-    intro e
-    by_cases heS : e ∈ S
-    · obtain ⟨T, hT⟩ := her_ne
-      obtain ⟨hTS, hTF⟩ := Finset.mem_erase.1 hT
-      exact ⟨T, hTF, Finset.disjoint_left.1 (hdisj hS.1 hTF hTS.symm) heS⟩
-    · exact ⟨S, hS.1, heS⟩
+  have hmono : IsMonopolyFree F := isMonopolyFree_of_pairwiseDisjoint hdisj hcard
   have hsecond_eq : ∀ b S', IsPayYourBidNash F c b S' →
       ∑ e ∈ S', b e = (F.erase S).inf' her_ne (fun T => ∑ e ∈ T, c e) := by
     intro b S' h
@@ -794,7 +825,7 @@ theorem cheapestNash_of_pairwiseDisjoint [DecidableEq E] {F : Finset (Finset E)}
       · exact Finset.inf'_le (fun T => ∑ e ∈ T, c e) (Finset.mem_erase.2 ⟨hT₀S, hT₀F⟩)
   refine le_antisymm ?_ (le_cheapestNash hF hmono fun b S' h => (hsecond_eq b S' h).ge)
   obtain ⟨b, S', h⟩ := exists_isPayYourBidNash hF hmono c
-  exact (cheapestNash_le_of_isPayYourBidNash hF h).trans_eq (hsecond_eq b S' h)
+  exact (cheapestNash_le_of_isPayYourBidNash h).trans_eq (hsecond_eq b S' h)
 
 end NashBenchmark
 
@@ -1138,7 +1169,7 @@ family, VCG's total payment equals the cheapest Nash benchmark `N(c)` for every 
 theorem vcgTotalPay_eq_cheapestNash_of_isMatroidBaseFamily [Fintype E] [DecidableEq E]
     {F : Finset (Finset E)} (hmat : IsMatroidBaseFamily F) (hmono : IsMonopolyFree F)
     (c : E → ℝ) :
-    (vcgMechanism F hmat.nonempty hmono).totalPay c = cheapestNash F c :=
+    (vcgMechanism F hmat.nonempty hmono).totalPay c = cheapestNash F hmat.nonempty hmono c :=
   le_antisymm
     (le_cheapestNash hmat.nonempty hmono fun _ _ h =>
       (sum_eq_vcgTotalPay_of_isPayYourBidNash hmat hmono h).ge)
@@ -1148,7 +1179,7 @@ theorem vcgTotalPay_eq_cheapestNash_of_isMatroidBaseFamily [Fintype E] [Decidabl
 frugality ratio `1`, by `cheapestNash_le_vcgTotalPay`). -/
 theorem vcg_hasFrugalityRatioLe_one_of_isMatroidBaseFamily [Fintype E] [DecidableEq E]
     {F : Finset (Finset E)} (hmat : IsMatroidBaseFamily F) (hmono : IsMonopolyFree F) :
-    HasFrugalityRatioLe F (vcgMechanism F hmat.nonempty hmono) 1 :=
+    HasFrugalityRatioLe F hmono (vcgMechanism F hmat.nonempty hmono) 1 :=
   ⟨zero_le_one, fun c _ => by
     rw [one_mul, vcgTotalPay_eq_cheapestNash_of_isMatroidBaseFamily hmat hmono c]⟩
 
@@ -1159,7 +1190,7 @@ frugality ratio `1`, assigning cost `0` on `S`, `1` on `T \ S`, and `2` outside 
 private theorem converse_cost_profile_bounds [Fintype E] [DecidableEq E] {F : Finset (Finset E)}
     (hF : F.Nonempty) (hmono : IsMonopolyFree F)
     (hanti : IsAntichain (· ⊆ ·) (F : Set (Finset E)))
-    (h1 : HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1) {S T : Finset E} (hSF : S ∈ F)
+    (h1 : HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1) {S T : Finset E} (hSF : S ∈ F)
     (hTF : T ∈ F) :
     let c : E → ℝ := fun x => if x ∈ S then 0 else if x ∈ T then 1 else 2
     0 ≤ c ∧
@@ -1170,38 +1201,30 @@ private theorem converse_cost_profile_bounds [Fintype E] [DecidableEq E] {F : Fi
     dsimp only [c]
     split_ifs <;> norm_num
   have hcS : ∑ x ∈ S, c x = 0 := Finset.sum_eq_zero fun x hx => by simp only [c, hx, ↓reduceIte]
-  have hSmin : IsMinCostSet F c S := ⟨hSF, fun R _ => by
-    rw [hcS]
-    exact Finset.sum_nonneg fun x _ => hc0 x⟩
+  have hSmin : IsMinCostSet F c S :=
+    ⟨hSF, fun R _ => hcS.symm ▸ Finset.sum_nonneg fun x _ => hc0 x⟩
   have huniq : vcgAlloc F hF c = S := by
     set A := vcgAlloc F hF c
     have hA := vcgAlloc_isMinCostSet F hF c
-    have hA0 : ∑ x ∈ A, c x = 0 := le_antisymm (hcS ▸ hA.2 S hSF)
-      (Finset.sum_nonneg fun x _ => hc0 x)
-    have hAS : A ⊆ S := by
-      intro x hxA
-      by_contra hxS
-      have hxpos : 0 < c x := by
-        dsimp only [c]
-        simp only [hxS, ↓reduceIte]
-        split_ifs <;> norm_num
-      have hle := Finset.single_le_sum (f := c) (fun y _ => hc0 y) hxA
-      linarith
-    exact hanti.eq hA.1 hSF hAS
-  have hvcg_ge_one : ∀ x ∈ S \ T, 1 ≤ vcgPayOfSet F hmono c S x := by
-    intro x hx
-    have hxS : x ∈ S := (Finset.mem_sdiff.1 hx).1
+    have hA0 : ∑ x ∈ A, c x = 0 :=
+      le_antisymm (hcS ▸ hA.2 S hSF) (Finset.sum_nonneg fun x _ => hc0 x)
+    refine hanti.eq hA.1 hSF fun x hxA => by_contra fun hxS => ?_
+    have hxpos : 0 < c x := by
+      dsimp only [c]
+      simp only [hxS, ↓reduceIte]
+      split_ifs <;> norm_num
+    linarith [Finset.single_le_sum (f := c) (fun y _ => hc0 y) hxA]
+  have hvcg_ge_one : ∀ x ∈ S \ T, 1 ≤ vcgPayOfSet F hmono c S x := fun x hx => by
     refine le_vcgPayOfSet hmono c S fun R hRF hxR => ?_
-    have hnot_sub : ¬ R ⊆ S := fun hRS => hxR (hanti.eq hRF hSF hRS ▸ hxS)
-    obtain ⟨y, hyR, hyS⟩ := Finset.not_subset.1 hnot_sub
+    obtain ⟨y, hyR, hyS⟩ := Finset.not_subset.1 fun hRS =>
+      hxR (hanti.eq hRF hSF hRS ▸ (Finset.mem_sdiff.1 hx).1)
     have hy_ge : 1 ≤ c y := by
       dsimp only [c]
       simp only [hyS, ↓reduceIte]
       split_ifs <;> norm_num
-    have hR_ge : 1 ≤ ∑ z ∈ R, c z := hy_ge.trans (Finset.single_le_sum (fun z _ => hc0 z) hyR)
     have hSer : ∑ z ∈ S.erase x, c z = 0 :=
       Finset.sum_eq_zero fun z hz => by simp only [c, Finset.mem_of_mem_erase hz, ↓reduceIte]
-    linarith
+    linarith [hy_ge.trans (Finset.single_le_sum (fun z _ => hc0 z) hyR)]
   obtain ⟨b, hb⟩ := exists_isPayYourBidNash_of_isMinCostSet hmono hSmin
   refine ⟨hc0, hvcg_ge_one, ?_⟩
   have hdiff_le : ∑ x ∈ S \ T, b x ≤ ∑ x ∈ T \ S, b x := by
@@ -1209,10 +1232,9 @@ private theorem converse_cost_profile_bounds [Fintype E] [DecidableEq E] {F : Fi
   have hTS_eq : ∑ x ∈ T \ S, b x = ((T \ S).card : ℝ) := by
     calc ∑ x ∈ T \ S, b x = ∑ x ∈ T \ S, c x :=
           Finset.sum_congr rfl fun x hx => hb.loser_truthful x (Finset.mem_sdiff.1 hx).2
-      _ = ∑ _x ∈ T \ S, (1 : ℝ) :=
-          Finset.sum_congr rfl fun x hx => by
-            obtain ⟨hxT, hxS⟩ := Finset.mem_sdiff.1 hx
-            simp only [c, hxS, hxT, ↓reduceIte]
+      _ = ∑ _x ∈ T \ S, (1 : ℝ) := Finset.sum_congr rfl fun x hx => by
+          obtain ⟨hxT, hxS⟩ := Finset.mem_sdiff.1 hx
+          simp only [c, hxS, hxT, ↓reduceIte]
       _ = ((T \ S).card : ℝ) := by simp
   have hinter_le : ∑ x ∈ S ∩ T, b x ≤ ∑ x ∈ S ∩ T, vcgPayOfSet F hmono c S x :=
     Finset.sum_le_sum fun x hx => hb.bid_le_vcgPayOfSet hmono (Finset.mem_inter.1 hx).1
@@ -1226,8 +1248,7 @@ private theorem converse_cost_profile_bounds [Fintype E] [DecidableEq E] {F : Fi
     exact (sum_inter_add_sum_sdiff S T _).symm
   have hratio := h1.2 c hc0
   rw [one_mul] at hratio
-  have hcn := cheapestNash_le_of_isPayYourBidNash hF hb
-  linarith
+  linarith [cheapestNash_le_of_isPayYourBidNash hb]
 
 /-- **Theorem 13.53 (converse direction):** on any nonempty, monopoly-free antichain `(E, F)`, if
 VCG has frugality ratio `1`, then `F` is a matroid base family ([HartlineKarlin2007], §13.5.1.1,
@@ -1235,7 +1256,7 @@ p. 353). -/
 private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [DecidableEq E]
     {F : Finset (Finset E)} (hF : F.Nonempty) (hmono : IsMonopolyFree F)
     (hanti : IsAntichain (· ⊆ ·) (F : Set (Finset E)))
-    (h1 : HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1) :
+    (h1 : HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1) :
     IsMatroidBaseFamily F := by
   have hequicard : ∀ S ∈ F, ∀ T ∈ F, S.card = T.card := by
     suffices hle : ∀ A ∈ F, ∀ B ∈ F, A.card ≤ B.card from
@@ -1249,8 +1270,7 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
           _ ≤ ((B \ A).card : ℝ) := hvcg_le
       exact_mod_cast hR
     finset_card
-  refine ⟨hF, fun S hSF T hTF e he => ?_⟩
-  by_contra hno
+  refine ⟨hF, fun S hSF T hTF e he => by_contra fun hno => ?_⟩
   push Not at hno
   obtain ⟨hc0, hvcg_ge, hvcg_le⟩ := converse_cost_profile_bounds hF hmono hanti h1 hSF hTF
   set c : E → ℝ := fun x => if x ∈ S then 0 else if x ∈ T then 1 else 2
@@ -1261,57 +1281,48 @@ private theorem isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one [Fintype E] [
       Finset.sum_eq_zero fun z hz => by simp only [c, Finset.mem_of_mem_erase hz, ↓reduceIte]
     rw [hSer, sub_zero]
     by_cases hRsub : R ⊆ S ∪ T
-    · have hRS_ne : (R \ S).Nonempty := by
-        by_contra hempty
-        rw [Finset.not_nonempty_iff_eq_empty, Finset.sdiff_eq_empty_iff_subset] at hempty
-        exact heR (hanti.eq hRF hSF hempty ▸ heS)
+    · have hRS_ne : (R \ S).Nonempty := Finset.ne_empty_iff_nonempty.1 fun h =>
+        heR (hanti.eq hRF hSF (Finset.sdiff_eq_empty_iff_subset.1 h) ▸ heS)
       have hRS_ge2 : 2 ≤ (R \ S).card := by
         by_contra hlt2
-        have hcard1 : (R \ S).card = 1 := by
-          have hpos := Finset.card_pos.2 hRS_ne
-          omega
-        obtain ⟨f, hf_eq⟩ := Finset.card_eq_one.1 hcard1
+        have hpos := Finset.card_pos.2 hRS_ne
+        obtain ⟨f, hf_eq⟩ := Finset.card_eq_one.1 (show (R \ S).card = 1 by omega)
         have hfRS : f ∈ R \ S := hf_eq ▸ Finset.mem_singleton_self f
-        have hfT : f ∈ T := by
-          rcases Finset.mem_union.1 (hRsub (Finset.mem_sdiff.1 hfRS).1) with hfS | hfT
-          · exact absurd hfS (Finset.mem_sdiff.1 hfRS).2
-          · exact hfT
         have hfS : f ∉ S := (Finset.mem_sdiff.1 hfRS).2
-        have hRsub' : R ⊆ insert f (S.erase e) := by
-          intro x hxR
+        have hfT : f ∈ T :=
+          (Finset.mem_union.1 (hRsub (Finset.mem_sdiff.1 hfRS).1)).resolve_left hfS
+        have hRsub' : R ⊆ insert f (S.erase e) := fun x hxR => by
           by_cases hxS : x ∈ S
           · exact Finset.mem_insert_of_mem (Finset.mem_erase.2 ⟨fun h => heR (h ▸ hxR), hxS⟩)
-          · have hx_in : x ∈ ({f} : Finset E) := hf_eq ▸ Finset.mem_sdiff.2 ⟨hxR, hxS⟩
-            rw [Finset.mem_singleton.1 hx_in]
+          · have hxf : x = f := Finset.mem_singleton.1 (hf_eq ▸ Finset.mem_sdiff.2 ⟨hxR, hxS⟩)
+            rw [hxf]
             exact Finset.mem_insert_self f _
         have hReq : R = insert f (S.erase e) := Finset.eq_of_subset_of_card_le hRsub' (by
           rw [Finset.card_insert_of_notMem (fun h => hfS (Finset.mem_of_mem_erase h)),
             Finset.card_erase_add_one heS, hequicard R hRF S hSF])
         exact hno f (Finset.mem_sdiff.2 ⟨hfT, hfS⟩) (hReq ▸ hRF)
       calc (2 : ℝ) ≤ ((R \ S).card : ℝ) := by exact_mod_cast hRS_ge2
-        _ = ∑ _x ∈ R \ S, (1 : ℝ) := by simp
-        _ = ∑ x ∈ R \ S, c x := Finset.sum_congr rfl fun x hx => by
-            obtain ⟨hxR, hxS⟩ := Finset.mem_sdiff.1 hx
-            have hxT : x ∈ T := (Finset.mem_union.1 (hRsub hxR)).resolve_left hxS
-            simp only [c, hxS, hxT, ↓reduceIte]
-        _ ≤ ∑ x ∈ R, c x := Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset
-            fun x _ _ => hc0 x
+        _ = ∑ x ∈ R \ S, c x := by
+            rw [Finset.sum_congr rfl fun x hx => show c x = 1 by
+              have h := Finset.mem_sdiff.1 hx
+              simp only [c, h.2, (Finset.mem_union.1 (hRsub h.1)).resolve_left h.2, ↓reduceIte]]
+            simp
+        _ ≤ ∑ x ∈ R, c x :=
+            Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset fun x _ _ => hc0 x
     · obtain ⟨z, hzR, hzST⟩ := Finset.not_subset.1 hRsub
       have hzS : z ∉ S := fun h => hzST (Finset.mem_union_left T h)
       have hzT : z ∉ T := fun h => hzST (Finset.mem_union_right S h)
-      have hcz : c z = 2 := by simp only [c, hzS, hzT, ↓reduceIte]
-      exact hcz ▸ Finset.single_le_sum (fun x _ => hc0 x) hzR
+      exact (show c z = 2 by simp only [c, hzS, hzT, ↓reduceIte]) ▸
+        Finset.single_le_sum (fun x _ => hc0 x) hzR
   have hdiff_ge : ((S \ T).card : ℝ) + 1 ≤ ∑ x ∈ S \ T, vcgPayOfSet F hmono c S x := by
     rw [← Finset.add_sum_erase (S \ T) _ he]
     have her_ge : (((S \ T).erase e).card : ℝ) ≤
-        ∑ x ∈ (S \ T).erase e, vcgPayOfSet F hmono c S x := by
-      calc (((S \ T).erase e).card : ℝ) = ∑ _x ∈ (S \ T).erase e, (1 : ℝ) := by simp
-        _ ≤ ∑ x ∈ (S \ T).erase e, vcgPayOfSet F hmono c S x :=
-          Finset.sum_le_sum fun x hx => hvcg_ge x (Finset.mem_of_mem_erase hx)
+        ∑ x ∈ (S \ T).erase e, vcgPayOfSet F hmono c S x :=
+      (by simp : (((S \ T).erase e).card : ℝ) = ∑ _x ∈ (S \ T).erase e, (1 : ℝ)).trans_le <|
+        Finset.sum_le_sum fun x hx => hvcg_ge x (Finset.mem_of_mem_erase hx)
     have hcard_er : (((S \ T).erase e).card : ℝ) + 1 = ((S \ T).card : ℝ) := by
       rw [Finset.card_erase_of_mem he]
-      have hpos : 1 ≤ (S \ T).card := Finset.card_pos.2 ⟨e, he⟩
-      exact_mod_cast Nat.sub_add_cancel hpos
+      exact_mod_cast Nat.sub_add_cancel (Finset.card_pos.2 ⟨e, he⟩)
     linarith
   have hcard_eq_sdiff : ((T \ S).card : ℝ) = ((S \ T).card : ℝ) := by
     have hST := hequicard S hSF T hTF
@@ -1324,7 +1335,7 @@ has frugality ratio `1` if and only if `F` is the set of bases of a matroid. -/
 theorem vcg_hasFrugalityRatioLe_one_iff_isMatroidBaseFamily [Fintype E] [DecidableEq E]
     {F : Finset (Finset E)} (hF : F.Nonempty) (hmono : IsMonopolyFree F)
     (hanti : IsAntichain (· ⊆ ·) (F : Set (Finset E))) :
-    HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1 ↔ IsMatroidBaseFamily F :=
+    HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1 ↔ IsMatroidBaseFamily F :=
   ⟨isMatroidBaseFamily_of_vcg_hasFrugalityRatioLe_one hF hmono hanti,
     fun hmat => vcg_hasFrugalityRatioLe_one_of_isMatroidBaseFamily hmat hmono⟩
 
@@ -1417,7 +1428,8 @@ theorem vcg_spanningTree_totalPay_eq_cheapestNash [Finite V] {G : SimpleGraph V}
     (hnobridge : ∀ e, ¬ G.IsBridge e) (c : G.edgeSet → ℝ) :
     (vcgMechanism (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
       ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hnobridge)).totalPay c =
-      cheapestNash (spanningTreeFamily G) c :=
+      cheapestNash (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
+        ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hnobridge) c :=
   vcgTotalPay_eq_cheapestNash_of_isMatroidBaseFamily
     (spanningTreeFamily_isMatroidBaseFamily hconn)
     ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hnobridge) c
@@ -1429,6 +1441,7 @@ theorem vcg_spanningTree_hasFrugalityRatioLe_one [Finite V] {G : SimpleGraph V}
     [Fintype G.edgeSet] [DecidableEq G.edgeSet] (hconn : G.Connected)
     (hnobridge : ∀ e, ¬ G.IsBridge e) :
     HasFrugalityRatioLe (spanningTreeFamily G)
+      ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hnobridge)
       (vcgMechanism (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
         ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hnobridge)) 1 :=
   vcg_hasFrugalityRatioLe_one_of_isMatroidBaseFamily
@@ -1505,7 +1518,8 @@ theorem twoDisjointPaths_isAntichain {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
 the two path costs (the second-cheapest path cost, [HartlineKarlin2007], §13.5.1, p. 352). -/
 theorem cheapestNash_twoDisjointPaths {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
     (c : Fin n ⊕ Fin n' → ℝ) :
-    cheapestNash (twoDisjointPaths n n') c =
+    cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+        (twoDisjointPaths_isMonopolyFree n n') c =
       max (∑ i : Fin n, c (Sum.inl i)) (∑ j : Fin n', c (Sum.inr j)) := by
   have hne_lr : leftPath n n' ≠ rightPath n n' := leftPath_ne_rightPath hn
   have hdisj_lr : Disjoint (leftPath n n') (rightPath n n') :=
@@ -1532,7 +1546,8 @@ theorem cheapestNash_twoDisjointPaths {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
   have hpair : ∀ {A B : Finset (Fin n ⊕ Fin n')},
       twoDisjointPaths n n' = {A, B} → A ≠ B →
       ∑ e ∈ A, c e ≤ ∑ e ∈ B, c e →
-      cheapestNash (twoDisjointPaths n n') c = ∑ e ∈ B, c e := by
+      cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+        (twoDisjointPaths_isMonopolyFree n n') c = ∑ e ∈ B, c e := by
     intro A B hAB hne hle
     have hmin : IsMinCostSet (twoDisjointPaths n n') c A := by
       refine ⟨hAB ▸ Finset.mem_insert_self A {B}, fun T hT => ?_⟩
@@ -1559,7 +1574,8 @@ theorem vcgTotalPay_twoDisjointPaths_zero_one {n n' : ℕ} (hn : 0 < n) (hn' : 0
     let c : Fin n ⊕ Fin n' → ℝ := Sum.elim (fun _ => 0) (fun _ => 1)
     (vcgMechanism (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
         (twoDisjointPaths_isMonopolyFree n n')).totalPay c = (n : ℝ) * (n' : ℝ) ∧
-      cheapestNash (twoDisjointPaths n n') c = (n' : ℝ) := by
+      cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+        (twoDisjointPaths_isMonopolyFree n n') c = (n' : ℝ) := by
   intro c
   have hc0 : 0 ≤ c := fun x => by cases x <;> norm_num [c]
   have hcL : ∑ e ∈ leftPath n n', c e = 0 := by simp [sum_leftPath, c]
@@ -1608,17 +1624,82 @@ theorem vcgTotalPay_twoDisjointPaths_zero_one {n n' : ℕ} (hn : 0 < n) (hn' : 0
       Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
     exact max_eq_right (Nat.cast_nonneg n')
 
+/-- Averaging step for Theorem 13.54: given `a` single-edge perturbation probes whose winning sets
+`W k` on the opposite path have total cardinality at least `(n * n') / 2`, some probe yields a
+nonnegative cost profile on which `M` pays at least `(1 / 2) * √(n * n') * cheapestNash`. -/
+private theorem twoDisjointPaths_frugality_lower_bound_of_sum {n n' a b : ℕ}
+    (hn : 0 < n) (hn' : 0 < n') (ha : 0 < a) (hb : 0 < b)
+    (hab : (a : ℝ) * (b : ℝ) = (n : ℝ) * (n' : ℝ))
+    {M : ProcurementMechanism (Fin n ⊕ Fin n') (twoDisjointPaths n n')}
+    (hDSIC : M.IsDSIC) (hIR : M.IsIR) (hZ : M.LosersPaidZero)
+    (e₀ : Fin a → Fin n ⊕ Fin n') (W : Fin a → Finset (Fin n ⊕ Fin n'))
+    (he₀W : ∀ k, e₀ k ∉ W k) (hWsum : (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ k : Fin a, ((W k).card : ℝ))
+    (hWwin : ∀ k, ∀ e ∈ W k,
+      e ∈ M.alloc (Function.update (Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ)))
+        e (1 / Real.sqrt (b : ℝ)))) :
+    ∃ c : Fin n ⊕ Fin n' → ℝ, 0 ≤ c ∧
+      0 < cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+        (twoDisjointPaths_isMonopolyFree n n') c ∧
+      (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) *
+          cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+            (twoDisjointPaths_isMonopolyFree n n') c ≤
+        M.totalPay c := by
+  have haR : (0 : ℝ) < (a : ℝ) := Nat.cast_pos.2 ha
+  have hbR : (0 : ℝ) < (b : ℝ) := Nat.cast_pos.2 hb
+  have hsa : (0 : ℝ) < Real.sqrt (a : ℝ) := Real.sqrt_pos.2 haR
+  have hsb : (0 : ℝ) < Real.sqrt (b : ℝ) := Real.sqrt_pos.2 hbR
+  obtain ⟨k, _, hWdeg⟩ := Finset.exists_le_of_sum_le (s := (Finset.univ : Finset (Fin a)))
+    ⟨⟨0, ha⟩, Finset.mem_univ _⟩ (f := fun _ => (b : ℝ) / 2)
+    (g := fun k => ((W k).card : ℝ)) (by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_div_assoc, hab]
+      exact hWsum)
+  let c : Fin n ⊕ Fin n' → ℝ := Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ))
+  have hc0 : 0 ≤ c := le_update_iff.2 ⟨by positivity, fun _ _ => le_rfl⟩
+  have hcn : cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+      (twoDisjointPaths_isMonopolyFree n n') c = 1 / Real.sqrt (a : ℝ) := by
+    rw [cheapestNash_twoDisjointPaths hn hn' c]
+    cases hk : e₀ k <;> simp [c, hk, Function.update_apply]
+  refine ⟨c, hc0, hcn ▸ by positivity, ?_⟩
+  have hpay_ge : ∀ e ∈ W k, 1 / Real.sqrt (b : ℝ) ≤ M.pay c e := fun e he => by
+    have hwin_e : e ∈ M.alloc (Function.update c e (1 / Real.sqrt (b : ℝ))) := hWwin k e he
+    have hwin_0 : e ∈ M.alloc (Function.update c e 0) :=
+      hDSIC.antitone_alloc hc0 le_rfl (by positivity) hwin_e
+    have hle := hDSIC.le_pay_of_mem_alloc_update hIR hc0 le_rfl (by positivity) hwin_0 hwin_e
+    have hceq : Function.update c e 0 = c := by
+      have hce : c e = 0 := Function.update_of_ne (ne_of_mem_of_not_mem he (he₀W k)) _ _
+      simpa only [hce] using Function.update_eq_self e c
+    rwa [hceq] at hle
+  have htot_ge : ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ)) ≤ M.totalPay c := by
+    unfold ProcurementMechanism.totalPay
+    calc ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ))
+        = ∑ _e ∈ W k, (1 / Real.sqrt (b : ℝ)) := by simp
+      _ ≤ ∑ e ∈ W k, M.pay c e := Finset.sum_le_sum hpay_ge
+      _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun e _ _ =>
+            M.pay_nonneg hIR hZ hc0 e
+  have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (a : ℝ)) =
+      ((b : ℝ) / 2) * (1 / Real.sqrt (b : ℝ)) := by
+    rw [← hab, Real.sqrt_mul haR.le]
+    have hsq : Real.sqrt (b : ℝ) * Real.sqrt (b : ℝ) = (b : ℝ) := Real.mul_self_sqrt hbR.le
+    field_simp [hsa.ne', hsb.ne']
+    linarith
+  rw [hcn, hmul]
+  exact (mul_le_mul_of_nonneg_right hWdeg (by positivity)).trans htot_ge
+
 /-- **Theorem 13.54 ([HartlineKarlin2007], §13.5.1.1, p. 353):**
 for two vertex-disjoint paths of lengths `n ≥ 1` and `n' ≥ 1`, every deterministic DSIC,
 individually rational, losers-paid-zero procurement mechanism `M` admits a nonnegative cost profile
-`c` with `0 < cheapestNash (twoDisjointPaths n n') c` on which
-`M.totalPay c ≥ (1 / 2) * √(n * n') * cheapestNash (twoDisjointPaths n n') c`. -/
+`c` with `0 < cheapestNash` on which
+`M.totalPay c ≥ (1 / 2) * √(n * n') * cheapestNash`. -/
 theorem twoDisjointPaths_frugality_lower_bound {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
     (M : ProcurementMechanism (Fin n ⊕ Fin n') (twoDisjointPaths n n'))
     (hDSIC : M.IsDSIC) (hIR : M.IsIR) (hZ : M.LosersPaidZero) :
     ∃ c : Fin n ⊕ Fin n' → ℝ, 0 ≤ c ∧
-      0 < cheapestNash (twoDisjointPaths n n') c ∧
-      (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * cheapestNash (twoDisjointPaths n n') c ≤
+      0 < cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+        (twoDisjointPaths_isMonopolyFree n n') c ∧
+      (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) *
+          cheapestNash (twoDisjointPaths n n') (twoDisjointPaths_nonempty n n')
+            (twoDisjointPaths_isMonopolyFree n n') c ≤
         M.totalPay c := by
   let prof : Fin n → Fin n' → (Fin n ⊕ Fin n' → ℝ) := fun i j =>
     Function.update (Function.update 0 (Sum.inl i) (1 / Real.sqrt (n : ℝ)))
@@ -1646,69 +1727,17 @@ theorem twoDisjointPaths_frugality_lower_bound {n n' : ℕ} (hn : 0 < n) (hn' : 
           simp only [twoDisjointPaths, Finset.mem_insert, Finset.mem_singleton] at hmem
           rcases hmem with h | h <;> simp [h]
     exact_mod_cast hcard
-  have hfrom : ∀ {a b : ℕ} (ha : 0 < a) (hb : 0 < b)
-      (hab : (a : ℝ) * (b : ℝ) = (n : ℝ) * (n' : ℝ))
-      (e₀ : Fin a → Fin n ⊕ Fin n') (W : Fin a → Finset (Fin n ⊕ Fin n')),
-      (∀ k, e₀ k ∉ W k) → (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ k : Fin a, ((W k).card : ℝ) →
-      (∀ k, ∀ e ∈ W k,
-        e ∈ M.alloc (Function.update (Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ)))
-          e (1 / Real.sqrt (b : ℝ)))) →
-      ∃ c : Fin n ⊕ Fin n' → ℝ, 0 ≤ c ∧
-        0 < cheapestNash (twoDisjointPaths n n') c ∧
-        (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * cheapestNash (twoDisjointPaths n n') c ≤
-          M.totalPay c := by
-    intro a b ha hb hab e₀ W he₀W hWsum hWwin
-    have haR : (0 : ℝ) < (a : ℝ) := Nat.cast_pos.2 ha
-    have hbR : (0 : ℝ) < (b : ℝ) := Nat.cast_pos.2 hb
-    have hsa : (0 : ℝ) < Real.sqrt (a : ℝ) := Real.sqrt_pos.2 haR
-    have hsb : (0 : ℝ) < Real.sqrt (b : ℝ) := Real.sqrt_pos.2 hbR
-    obtain ⟨k, _, hWdeg⟩ := Finset.exists_le_of_sum_le (s := (Finset.univ : Finset (Fin a)))
-      ⟨⟨0, ha⟩, Finset.mem_univ _⟩ (f := fun _ => (b : ℝ) / 2)
-      (g := fun k => ((W k).card : ℝ)) (by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_div_assoc,
-          hab]
-        exact hWsum)
-    let c : Fin n ⊕ Fin n' → ℝ := Function.update 0 (e₀ k) (1 / Real.sqrt (a : ℝ))
-    have hc0 : 0 ≤ c := le_update_iff.2 ⟨by positivity, fun _ _ => le_rfl⟩
-    have hcn : cheapestNash (twoDisjointPaths n n') c = 1 / Real.sqrt (a : ℝ) := by
-      rw [cheapestNash_twoDisjointPaths hn hn' c]
-      cases hk : e₀ k <;> simp [c, hk, Function.update_apply]
-    refine ⟨c, hc0, hcn ▸ by positivity, ?_⟩
-    have hpay_ge : ∀ e ∈ W k, 1 / Real.sqrt (b : ℝ) ≤ M.pay c e := by
-      intro e he
-      have hwin_e : e ∈ M.alloc (Function.update c e (1 / Real.sqrt (b : ℝ))) := hWwin k e he
-      have hwin_0 : e ∈ M.alloc (Function.update c e 0) :=
-        hDSIC.antitone_alloc hc0 le_rfl (by positivity) hwin_e
-      have hle := hDSIC.le_pay_of_mem_alloc_update hIR hc0 le_rfl (by positivity) hwin_0 hwin_e
-      have hceq : Function.update c e 0 = c := by
-        have hce : c e = 0 := Function.update_of_ne (ne_of_mem_of_not_mem he (he₀W k)) _ _
-        simpa only [hce] using Function.update_eq_self e c
-      rwa [hceq] at hle
-    have htot_ge : ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ)) ≤ M.totalPay c := by
-      unfold ProcurementMechanism.totalPay
-      calc ((W k).card : ℝ) * (1 / Real.sqrt (b : ℝ))
-          = ∑ _e ∈ W k, (1 / Real.sqrt (b : ℝ)) := by simp
-        _ ≤ ∑ e ∈ W k, M.pay c e := Finset.sum_le_sum hpay_ge
-        _ ≤ ∑ e : Fin n ⊕ Fin n', M.pay c e :=
-            Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun e _ _ =>
-              M.pay_nonneg hIR hZ hc0 e
-    have hmul : (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) * (1 / Real.sqrt (a : ℝ)) =
-        ((b : ℝ) / 2) * (1 / Real.sqrt (b : ℝ)) := by
-      rw [← hab, Real.sqrt_mul haR.le]
-      have hsq : Real.sqrt (b : ℝ) * Real.sqrt (b : ℝ) = (b : ℝ) := Real.mul_self_sqrt hbR.le
-      field_simp [hsa.ne', hsb.ne']
-      linarith
-    rw [hcn, hmul]
-    exact (mul_le_mul_of_nonneg_right hWdeg (by positivity)).trans htot_ge
   rcases le_or_gt ((n : ℝ) * (n' : ℝ) / 2) (∑ i : Fin n, ((outL i).card : ℝ)) with hLcase | hRlt
-  · refine hfrom hn hn' rfl Sum.inl (fun i => (outL i).map Function.Embedding.inr)
+  · refine twoDisjointPaths_frugality_lower_bound_of_sum hn hn' hn hn' rfl hDSIC hIR hZ
+      Sum.inl (fun i => (outL i).map Function.Embedding.inr)
       (fun _ => by simp) (by simpa using hLcase) fun i e he => ?_
     obtain ⟨j, hj, rfl⟩ := Finset.mem_map.1 he
     change Sum.inr j ∈ M.alloc (prof i j)
     rw [(Finset.mem_filter.1 hj).2]
     exact mem_rightPath_inr n n' j
   · have hRcase : (n : ℝ) * (n' : ℝ) / 2 ≤ ∑ j : Fin n', ((outR j).card : ℝ) := by linarith
-    refine hfrom hn' hn (mul_comm _ _) Sum.inr (fun j => (outR j).map Function.Embedding.inl)
+    refine twoDisjointPaths_frugality_lower_bound_of_sum hn hn' hn' hn (mul_comm _ _) hDSIC hIR hZ
+      Sum.inr (fun j => (outR j).map Function.Embedding.inl)
       (fun _ => by simp) (by simpa using hRcase) fun j e he => ?_
     obtain ⟨i, hi, rfl⟩ := Finset.mem_map.1 he
     simp only [Function.Embedding.inl_apply]
@@ -1723,7 +1752,7 @@ losers-paid-zero procurement mechanism on `twoDisjointPaths n n'` satisfies
 theorem le_of_hasFrugalityRatioLe_twoDisjointPaths {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n')
     {M : ProcurementMechanism (Fin n ⊕ Fin n') (twoDisjointPaths n n')}
     (hDSIC : M.IsDSIC) (hIR : M.IsIR) (hZ : M.LosersPaidZero) {ρ : ℝ}
-    (hρ : HasFrugalityRatioLe (twoDisjointPaths n n') M ρ) :
+    (hρ : HasFrugalityRatioLe (twoDisjointPaths n n') (twoDisjointPaths_isMonopolyFree n n') M ρ) :
     (1 / 2 : ℝ) * Real.sqrt ((n : ℝ) * (n' : ℝ)) ≤ ρ := by
   obtain ⟨c, hc0, hpos, hge⟩ := twoDisjointPaths_frugality_lower_bound hn hn' M hDSIC hIR hZ
   have hle := hρ.2 c hc0
@@ -1841,8 +1870,8 @@ theorem sqrtWeightedPathMechanism_isDSIC {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n'
 `sqrtWeightedPathMechanism n n'` achieves frugality ratio at most `√(n * n')`, matching Theorem
 13.54 within a factor of `2`. -/
 theorem sqrtWeightedPathMechanism_hasFrugalityRatioLe {n n' : ℕ} (hn : 0 < n) (hn' : 0 < n') :
-    HasFrugalityRatioLe (twoDisjointPaths n n') (sqrtWeightedPathMechanism n n')
-      (Real.sqrt ((n : ℝ) * (n' : ℝ))) := by
+    HasFrugalityRatioLe (twoDisjointPaths n n') (twoDisjointPaths_isMonopolyFree n n')
+      (sqrtWeightedPathMechanism n n') (Real.sqrt ((n : ℝ) * (n' : ℝ))) := by
   have hbranch : ∀ {a b : ℕ} (ha : 0 < a) (f : Fin a → ℝ) (s : ℝ), (∀ i, 0 ≤ f i) →
       ∑ i : Fin a, ((Real.sqrt (b : ℝ) / Real.sqrt (a : ℝ)) * s -
           ∑ i' ∈ Finset.univ.erase i, f i') ≤

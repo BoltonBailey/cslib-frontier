@@ -279,9 +279,10 @@ register_result "wardrop-no-regret-convergence" where
     NonatomicCongestionGame.HasAffineLatencies.isApproxWardrop_timeAverageFlow_unit
   ]
   scope := "Multicommodity and single-commodity unit-rate nonatomic congestion games with \
-    nonnegative affine latencies over T > 0 days: whenever daily feasible flows have average \
-    external regret at most ε, their time-averaged flow timeAverageFlow f T is feasible and \
-    ε-Wardrop with no degradation in ε. Original nonlinear time-average extensions and the \
+    nonnegative affine latencies over positive horizons T > 0 (enforced in HasAvgRegretLe): \
+    whenever daily feasible flows have average external regret at most ε, their time-averaged \
+    flow timeAverageFlow f T is feasible and ε-Wardrop with no degradation in ε. Original \
+    nonlinear time-average extensions and the \
     quadratic counterexample in WardropNoRegret.lean are intentionally omitted from this entry, \
     as is the per-day fraction convergence of Section 4.7, pp. 97–98, which WardropNoRegret.lean \
     proves for Lipschitz latencies (card_isApproxWardrop_ge_of_lipschitz, \

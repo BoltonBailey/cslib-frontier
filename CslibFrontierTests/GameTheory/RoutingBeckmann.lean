@@ -7,21 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.GameTheory.Congestion.BeckmannPotential
-import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
 import CslibFrontier.GameTheory.Congestion.CapacityAugmentation
 import CslibFrontier.GameTheory.Congestion.WardropNoRegret
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Pow
-import Mathlib.Analysis.Calculus.TangentCone.Real
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Nonatomic routing: Beckmann potential, Pigouvian taxes, capacity augmentation, and no-regret flow
@@ -495,7 +484,7 @@ example :
   intro f
   have hreg : linearPigou.HasAvgRegretLe f 2 (1 / 8) := by
     rw [hasAvgRegretLe_unit_iff rfl]
-    refine ⟨fun t ht => ?_, fun p => ?_⟩
+    refine ⟨by omega, fun t ht => ?_, fun p => ?_⟩
     · have ht2 : t = 0 ∨ t = 1 := by omega
       rcases ht2 with rfl | rfl
       · change linearPigou.IsFeasible ![1, 0]
@@ -513,7 +502,7 @@ example :
       ↓reduceIte]
     fin_cases i <;> norm_num
   have happ : linearPigou.IsApproxWardrop (1 / 8) (timeAverageFlow f 2) :=
-    linearPigou_hasAffineLatencies.isApproxWardrop_timeAverageFlow (by decide) hreg
+    linearPigou_hasAffineLatencies.isApproxWardrop_timeAverageFlow hreg
   have hgap : linearPigou.cost (timeAverageFlow f 2) -
       linearPigou.pathLatency (timeAverageFlow f 2) 0 = 1 / 16 := by
     rw [havg, linearPigou, pigouNetwork_cost]
@@ -588,25 +577,53 @@ example :
       exact pigouNetwork_isFeasible (fun x => x) zero_le_one le_rfl
     have hreg0 : linearPigou.HasAvgRegretLe (fun _ => ![1, 0]) 4 0 := by
       rw [hasAvgRegretLe_unit_iff rfl]
-      refine ⟨fun _ _ => hfeas10, fun p => ?_⟩
+      refine ⟨by omega, fun _ _ => hfeas10, fun p => ?_⟩
       simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, add_zero, linearPigou,
         pigouNetwork_cost, pathLatency]
-      fin_cases p
-      · change ((4 : ℕ) : ℝ) * ((1 : ℝ) * 1 + 0 * 1) / (4 : ℕ) ≤
-          ((4 : ℕ) : ℝ) * (∑ e ∈ ({0} : Finset (Fin 2)),
-            linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
-        rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
-        norm_num [linearPigou, pigouNetwork]
-      · change ((4 : ℕ) : ℝ) * ((1 : ℝ) * 1 + 0 * 1) / (4 : ℕ) ≤
-          ((4 : ℕ) : ℝ) * (∑ e ∈ ({1} : Finset (Fin 2)),
-            linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
-        rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
-        norm_num [linearPigou, pigouNetwork]
-    refine ⟨hreg0, fun t ht => isWardrop_of_hasAvgRegretLe_zero zero_le_one hm hlip (by decide)
-      hreg0 ht, ?_⟩
+      fin_cases p <;>
+        · change ((4 : ℕ) : ℝ) * ((1 : ℝ) * 1 + 0 * 1) / (4 : ℕ) ≤
+            ((4 : ℕ) : ℝ) * (∑ e ∈ ({_} : Finset (Fin 2)),
+              linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)) / (4 : ℕ)
+          rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+          norm_num [linearPigou, pigouNetwork]
+    refine ⟨hreg0, fun t ht => isWardrop_of_hasAvgRegretLe_zero zero_le_one hm hlip hreg0 ht, ?_⟩
     have hdaily := card_daily_user_approx_wardrop_ge_of_lipschitz (G := linearPigou) rfl
-      zero_le_one hm hlip (by decide : 0 < 4) (δ := 1 / 2) (by norm_num) (by norm_num) hreg0
+      zero_le_one hm hlip (δ := 1 / 2) (by norm_num) (by norm_num) hreg0
     have h12 : (1 : ℝ) - 1 / 2 = 1 / 2 := by norm_num
     simpa only [h12] using hdaily
+
+/-- Horizon-guard regression witnesses for `HasAvgRegretLe`:
+(a) negative witness: at `T = 0`, `HasAvgRegretLe` rejects arbitrary (including strictly negative,
+    infeasible) flow sequences rather than succeeding vacuously via `0 / 0 = 0`;
+(b) positive witness: at `T = 1`, the feasible Wardrop flow `![1, 0]` satisfies `HasAvgRegretLe`
+    at `ε = 0` and yields a `0`-Wardrop time average. -/
+example :
+    ¬ linearPigou.HasAvgRegretLe (fun _ _ => -100) 0 0 ∧
+      ¬ linearPigou.IsFeasible (fun _ => -100) ∧
+      linearPigou.HasAvgRegretLe (fun _ => ![1, 0]) 1 0 ∧
+      linearPigou.IsApproxWardrop 0 (timeAverageFlow (fun _ => ![1, 0]) 1) := by
+  have hnot_feas : ¬ linearPigou.IsFeasible (fun _ => -100) := fun hf => by
+    have h0 := hf.1 0
+    norm_num at h0
+  have hfeas10 : linearPigou.IsFeasible ![1, 0] := by
+    have h10 : (![1, (1 : ℝ) - 1] : Fin 2 → ℝ) = ![1, 0] := by ext i; fin_cases i <;> norm_num
+    rw [← h10]
+    exact pigouNetwork_isFeasible (fun x => x) zero_le_one le_rfl
+  have hreg1 : linearPigou.HasAvgRegretLe (fun _ => ![1, 0]) 1 0 := by
+    rw [hasAvgRegretLe_unit_iff rfl]
+    refine ⟨Nat.zero_lt_one, fun _ _ => hfeas10, fun p => ?_⟩
+    simp only [Finset.sum_range_one, Nat.cast_one, div_one, add_zero, linearPigou,
+      pigouNetwork_cost, pathLatency]
+    fin_cases p
+    · change (1 : ℝ) * 1 + 0 * 1 ≤ ∑ e ∈ ({0} : Finset (Fin 2)),
+        linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)
+      rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+      norm_num [linearPigou, pigouNetwork]
+    · change (1 : ℝ) * 1 + 0 * 1 ≤ ∑ e ∈ ({1} : Finset (Fin 2)),
+        linearPigou.latency e (linearPigou.edgeFlow ![1, 0] e)
+      rw [Finset.sum_singleton, pigouNetwork_edgeFlow]
+      norm_num [linearPigou, pigouNetwork]
+  exact ⟨not_hasAvgRegretLe_zero _ _ _, hnot_feas, hreg1,
+    linearPigou_hasAffineLatencies.isApproxWardrop_timeAverageFlow hreg1⟩
 
 end CslibFrontierTests.GameTheory.RoutingBeckmann

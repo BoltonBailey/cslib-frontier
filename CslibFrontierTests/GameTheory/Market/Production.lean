@@ -8,14 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.GameTheory.Market.CRSProduction
-import CslibFrontier.GameTheory.Market.Production
 import CslibFrontier.GameTheory.Market.ProductionExistence
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 set_option linter.privateModule false
@@ -324,24 +317,26 @@ open Finset
 /-! ### 1. Closed-form unit costs for linear, Cobb–Douglas, and CES (`0 < ρ < 1`) -/
 
 theorem linear_unitCost_boundary :
-    (2 : ℝ) ≤ unitCost (linearUtility (![2, 1] : Fin 2 → ℝ)) ![4, 3] ∧
-    ¬ ((3 : ℝ) ≤ unitCost (linearUtility (![2, 1] : Fin 2 → ℝ)) ![4, 3]) := by
-  have hpos : ∃ g : Fin 2, 0 < (![2, 1] : Fin 2 → ℝ) g := ⟨0, by norm_num⟩
+    (2 : EReal) ≤ unitCost (linearUtility (![2, 1] : Fin 2 → ℝ)) ![4, 3] ∧
+    ¬ ((3 : EReal) ≤ unitCost (linearUtility (![2, 1] : Fin 2 → ℝ)) ![4, 3]) := by
   have hπ : ∀ g : Fin 2, 0 ≤ (![4, 3] : Fin 2 → ℝ) g := fun g => by fin_cases g <;> norm_num
   constructor
-  · rw [le_unitCost_linearUtility_iff hpos hπ (by norm_num)]
+  · change ((2 : ℝ) : EReal) ≤ _
+    rw [le_unitCost_linearUtility_iff hπ (by norm_num)]
     intro g; fin_cases g <;> norm_num
-  · rw [le_unitCost_linearUtility_iff hpos hπ (by norm_num)]
+  · change ¬ (((3 : ℝ) : EReal) ≤ _)
+    rw [le_unitCost_linearUtility_iff hπ (by norm_num)]
     intro h
     have h0 := h 0
     norm_num at h0
 
 theorem cobbDouglas_unitCost_witness :
-    unitCost (cobbDouglasUtility (![1 / 2, 1 / 2] : Fin 2 → ℝ)) ![1, 4] = 4 := by
+    unitCost (cobbDouglasUtility (![1 / 2, 1 / 2] : Fin 2 → ℝ)) ![1, 4] = ((4 : ℝ) : EReal) := by
   rw [unitCost_cobbDouglasUtility
     (fun g => by fin_cases g <;> norm_num)
     (by simp [Fin.sum_univ_two]; norm_num)
     (fun g => by fin_cases g <;> norm_num)]
+  congr 1
   simp only [Fin.prod_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
   have h1 : ((1 : ℝ) / (1 / 2)) ^ (1 / 2 : ℝ) * ((4 : ℝ) / (1 / 2)) ^ (1 / 2 : ℝ) =
       ((1 / (1 / 2 : ℝ)) * (4 / (1 / 2 : ℝ))) ^ (1 / 2 : ℝ) :=
@@ -352,11 +347,12 @@ theorem cobbDouglas_unitCost_witness :
   norm_num
 
 theorem ces_unitCost_witness :
-    unitCost (cesUtility (![1, 1] : Fin 2 → ℝ) (1 / 2)) ![1, 3] = 3 / 4 := by
+    unitCost (cesUtility (![1, 1] : Fin 2 → ℝ) (1 / 2)) ![1, 3] = ((3 / 4 : ℝ) : EReal) := by
   rw [unitCost_cesUtility
     (fun g => by fin_cases g <;> norm_num)
     (by norm_num) (by norm_num)
     (fun g => by fin_cases g <;> norm_num)]
+  congr 1
   simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Fin.isValue]
   have hσ : (1 : ℝ) / (1 - 1 / 2) = 2 := by norm_num
   rw [hσ]
@@ -397,16 +393,8 @@ theorem linearCRSProdEcon_systemG_and_equilibria :
   intro π' x' z' q'
   have hprod_hom : ∀ k : Unit, IsHomogeneousDegOne (linearCRSProdEcon.prodFn k) := fun _ =>
     isHomogeneousDegOne_linearUtility _
-  have hprod_pos : ∀ k : Unit, ∃ z : Fin 2 → ℝ,
-      (∀ g, 0 ≤ z g) ∧ 0 < linearCRSProdEcon.prodFn k z :=
-    fun _ => ⟨![1, 0], fun g => by fin_cases g <;> norm_num, by
-      simp [linearCRSProdEcon, linearUtility_eq_sum, Fin.sum_univ_two]⟩
   have hutil_hom : ∀ i : Unit, IsHomogeneousDegOne (linearCRSProdEcon.utility i) := fun _ =>
     isHomogeneousDegOne_linearUtility _
-  have hutil_pos : ∀ i : Unit, ∃ b : Fin 2 → ℝ,
-      (∀ g, 0 ≤ b g) ∧ 0 < linearCRSProdEcon.utility i b :=
-    fun _ => ⟨![0, 1], fun g => by fin_cases g <;> norm_num, by
-      simp [linearCRSProdEcon, linearUtility_eq_sum, Fin.sum_univ_two]⟩
   have hG : linearCRSProdEcon.IsSystemGFeasible π' x' z' q' := by
     refine ⟨fun g => by fin_cases g <;> norm_num [π'],
       fun _ => by norm_num [π'],
@@ -425,16 +413,14 @@ theorem linearCRSProdEcon_systemG_and_equilibria :
       fun _ => by
         have hcomp : π' ∘ Sum.inl = (![2, 1] : Fin 2 → ℝ) := funext fun _ => rfl
         rw [hcomp]
-        change (1 : ℝ) ≤ unitCost (linearUtility ![2, 0]) ![2, 1]
-        rw [le_unitCost_linearUtility_iff ⟨0, by norm_num⟩
-          (fun g => by fin_cases g <;> norm_num) (by norm_num)]
+        change ((1 : ℝ) : EReal) ≤ unitCost (linearUtility ![2, 0]) ![2, 1]
+        rw [le_unitCost_linearUtility_iff (fun g => by fin_cases g <;> norm_num) (by norm_num)]
         intro g; fin_cases g <;> norm_num,
       fun _ => by
         have hcomp : π' ∘ Sum.inl = (![2, 1] : Fin 2 → ℝ) := funext fun _ => rfl
         rw [hcomp]
-        change (1 / 3 : ℝ) ≤ unitCost (linearUtility ![1, 3]) ![2, 1]
-        rw [le_unitCost_linearUtility_iff ⟨1, by norm_num⟩
-          (fun g => by fin_cases g <;> norm_num) (by norm_num)]
+        change ((1 / 3 : ℝ) : EReal) ≤ unitCost (linearUtility ![1, 3]) ![2, 1]
+        rw [le_unitCost_linearUtility_iff (fun g => by fin_cases g <;> norm_num) (by norm_num)]
         intro g; fin_cases g <;> norm_num,
       fun g => by
         fin_cases g <;>
@@ -443,7 +429,7 @@ theorem linearCRSProdEcon_systemG_and_equilibria :
       fun _ => by norm_num [x', q']⟩
   have heq : linearCRSProdEcon.IsEquilibrium (fun _ => ![0, 4]) (fun _ => ![2, 0])
       (fun _ => 4) ![2, 1] :=
-    linearCRSProdEcon.isEquilibrium_of_isSystemGFeasible hprod_hom hprod_pos hutil_hom hutil_pos hG
+    linearCRSProdEcon.isEquilibrium_of_isSystemGFeasible hprod_hom hutil_hom hG
   have hprod_eq :
       (linearCRSProdEcon.toProductionEconomy (fun _ _ => 1) (fun _ _ => zero_le_one)
         (fun _ => by simp)).IsCompetitiveEquilibrium
@@ -491,8 +477,58 @@ theorem mixedCESCRSProdEcon_convex_logPriceFeasible :
     (fun _ => concaveOn_linearUtility _)
     (fun _ => convex_logPriceUnitCost_ces (fun g => by fin_cases g <;> norm_num)
       (by norm_num) (by norm_num) _)
-    (fun _ => convex_logPriceUnitCost_linear (fun g => by fin_cases g <;> norm_num)
-      ⟨0, by norm_num⟩ _)
+    (fun _ => convex_logPriceUnitCost_linear (fun g => by fin_cases g <;> norm_num) _)
+
+/-! ### 4. Regression witnesses for dormant CRS technologies (`unitCost = ⊤`) -/
+
+/-- One-consumer, one-firm, one-good CRS economy with a linear utility consumer (`b ()`) and a
+dormant CRS producer (`prodFn () _ = 0`). -/
+def dormantCRSProdEcon : CRSProductionEconomy Unit Unit Unit where
+  endowment _ _ := 1
+  utility _ b := b ()
+  endowment_nonneg _ _ := zero_le_one
+  outputGood _ := ()
+  prodFn _ _ := 0
+
+/-- Positive and negative regression witnesses for dormant CRS technologies:
+1. `unitCost` of the dormant producer equals `⊤` (not `0`),
+2. `dormantCRSProdEcon` admits a strictly positive competitive equilibrium that is feasible for
+   both `IsSystemGFeasible` and `IsLogPriceFeasible`,
+3. no System `G` solution can assign positive output to the dormant firm. -/
+theorem dormantCRSProdEcon_unitCost_top_and_feasible :
+    unitCost (dormantCRSProdEcon.prodFn ()) (fun _ => 1) = ⊤ ∧
+    dormantCRSProdEcon.IsSystemGFeasible (fun _ => 1) (fun _ => 1)
+      (Sum.elim (fun _ _ => 0) (fun _ _ => 1)) (Sum.elim (fun _ => 0) (fun _ => 1)) ∧
+    dormantCRSProdEcon.IsLogPriceFeasible (fun _ => 0) (fun _ => 1)
+      (Sum.elim (fun _ _ => 0) (fun _ _ => 1)) (Sum.elim (fun _ => 0) (fun _ => 1)) ∧
+    dormantCRSProdEcon.IsEquilibrium (fun _ _ => 1) (fun _ _ => 0) (fun _ => 0) (fun _ => 1) ∧
+    ∀ π x z q, dormantCRSProdEcon.IsSystemGFeasible π x z q → q (Sum.inl ()) = 0 := by
+  have htop : unitCost (dormantCRSProdEcon.prodFn ()) (fun _ => 1) = ⊤ :=
+    (unitCost_eq_top_iff _ _).2 fun _ _ => zero_lt_one
+  have hutil_uc : ((1 : ℝ) : EReal) ≤ unitCost (dormantCRSProdEcon.utility ()) (fun _ => 1) := by
+    refine (le_unitCost_iff_forall_mul_le (fun _ _ _ _ => by simp [dormantCRSProdEcon])
+      (fun _ => zero_le_one) zero_le_one).2 fun z _ => ?_
+    simp [dormantCRSProdEcon, expenditure_eq_sum]
+  have hG : dormantCRSProdEcon.IsSystemGFeasible (fun _ => 1) (fun _ => 1)
+      (Sum.elim (fun _ _ => 0) (fun _ _ => 1)) (Sum.elim (fun _ => 0) (fun _ => 1)) :=
+    ⟨fun _ => zero_le_one, fun _ => zero_lt_one, fun _ => zero_le_one,
+      fun k _ => by cases k <;> norm_num, fun k => by cases k <;> norm_num,
+      fun _ => by simp [dormantCRSProdEcon, expenditure_eq_sum],
+      fun _ => by simp [dormantCRSProdEcon], fun _ => by simp [dormantCRSProdEcon],
+      fun _ => htop.symm ▸ le_top, fun _ => hutil_uc,
+      fun _ => by simp [dormantCRSProdEcon, CRSProductionEconomy.totalEndowment_eq_sum,
+        CRSProductionEconomy.totalOutput_eq_sum],
+      fun _ => le_rfl⟩
+  have hL : dormantCRSProdEcon.IsLogPriceFeasible (fun _ => 0) (fun _ => 1)
+      (Sum.elim (fun _ _ => 0) (fun _ _ => 1)) (Sum.elim (fun _ => 0) (fun _ => 1)) := by
+    rw [dormantCRSProdEcon.isLogPriceFeasible_iff_isSystemGFeasible_exp]
+    simpa only [Real.exp_zero] using hG
+  have heq := dormantCRSProdEcon.isEquilibrium_of_isSystemGFeasible
+    (fun _ _ _ _ _ => by simp [dormantCRSProdEcon])
+    (fun _ _ _ _ _ => by simp [dormantCRSProdEcon]) hG
+  refine ⟨htop, hG, hL, heq, fun π x z q h => ?_⟩
+  exact le_antisymm (by simpa [dormantCRSProdEcon] using h.2.2.2.2.2.2.1 ())
+    (h.2.2.2.2.1 (Sum.inl ()))
 
 end CslibFrontierTests.GameTheory.Market.CRSProduction
 

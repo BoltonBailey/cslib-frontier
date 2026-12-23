@@ -29,9 +29,12 @@ register_result "hartline-karlin-2007-vcg-frugality-matroid" where
     profiles (0 ≤ c : E → ℝ). The pay-your-bid Nash benchmark N(c) (`cheapestNash`) is the infimum \
     of total payments over restricted pure Nash equilibria where non-winners bid truthfully and \
     ties break in favor of efficiency (Footnote 3, p. 352; exact unilateral-deviation equivalence \
-    proved in `isPayYourBidNash_iff_pureNash`). Frugality ratio `HasFrugalityRatioLe` is stated in \
-    multiplicative form (0 ≤ ρ ∧ ∀ c, 0 ≤ c → M.totalPay c ≤ ρ * cheapestNash F c) to avoid 0 / 0; \
-    since `cheapestNash F c ≤ (vcgMechanism F hF hmono).totalPay c` always holds \
+    proved in `isPayYourBidNash_iff_pureNash`). Both `cheapestNash F hF hmono c` and frugality \
+    ratio `HasFrugalityRatioLe F hmono M ρ` explicitly require `IsMonopolyFree F` (and \
+    `F.Nonempty` for `cheapestNash`), guarding the infimum against empty Nash sets. \
+    `HasFrugalityRatioLe` is stated in multiplicative form \
+    (0 ≤ ρ ∧ ∀ c, 0 ≤ c → M.totalPay c ≤ ρ * cheapestNash F M.nonempty hmono c) to avoid 0 / 0; \
+    since `cheapestNash F hF hmono c ≤ (vcgMechanism F hF hmono).totalPay c` always holds \
     (`cheapestNash_le_vcgTotalPay`), frugality \
     ratio ≤ 1 is equivalent to exact equality for every nonnegative cost profile. The converse of \
     Theorem 13.53 explicitly requires `IsAntichain (· ⊆ ·) F` (minimal feasible sets, matching the \

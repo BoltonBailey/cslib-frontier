@@ -162,12 +162,18 @@ rerouting `g` by at most `ε`. -/
   G.IsFeasible f ∧ ∀ g, G.IsFeasible g → G.cost f ≤ ∑ p, g p * G.pathLatency f p + ε
 
 /-- A sequence of flows `f 0, …, f (T - 1)` has **average external regret at most `ε`**
-([BlumMansour2007AGT], Section 4.7, p. 97) if each `f t` (`t < T`) is feasible and the average
-flow cost exceeds that of any fixed feasible benchmark flow `g` by at most `ε`. -/
+([BlumMansour2007AGT], Section 4.7, p. 97) over a positive horizon `T > 0` if each `f t` (`t < T`)
+is feasible and the average flow cost exceeds that of any fixed feasible benchmark flow `g` by at
+most `ε`. Requiring `0 < T` avoids vacuous acceptance via `0 / 0 = 0` at `T = 0`. -/
 @[expose] def HasAvgRegretLe [DecidableEq K] (f : ℕ → P → ℝ) (T : ℕ) (ε : ℝ) : Prop :=
-  (∀ t < T, G.IsFeasible (f t)) ∧ ∀ g, G.IsFeasible g →
+  0 < T ∧ (∀ t < T, G.IsFeasible (f t)) ∧ ∀ g, G.IsFeasible g →
     (∑ t ∈ range T, G.cost (f t)) / T ≤
       (∑ t ∈ range T, ∑ p, g p * G.pathLatency (f t) p) / T + ε
+
+/-- No flow sequence satisfies `HasAvgRegretLe` over horizon `T = 0`. -/
+@[simp] theorem not_hasAvgRegretLe_zero [DecidableEq K] (f : ℕ → P → ℝ) (ε : ℝ) :
+    ¬ G.HasAvgRegretLe f 0 ε :=
+  fun h => Nat.not_lt_zero 0 h.1
 
 /-- At `ε = 0`, `IsApproxWardrop 0 f` is equivalent to `IsWardrop f`. -/
 theorem isApproxWardrop_zero_iff [DecidableEq K] {f : P → ℝ} :
@@ -219,16 +225,17 @@ theorem isApproxWardrop_unit_iff {G : NonatomicCongestionGame Unit P E}
     linarith [hmin p₀]
 
 /-- In a single-commodity unit-rate network (`K = Unit`, `G.rate () = 1`), `G.HasAvgRegretLe f T ε`
-is equivalent to feasibility of each `f t` together with
+is equivalent to `0 < T` and feasibility of each `f t` together with
 `∀ p, (∑ t < T, G.cost (f t)) / T ≤ (∑ t < T, G.pathLatency (f t) p) / T + ε`, i.e.,
 `R(T) ≤ ε * T` in [BlumMansour2007AGT], Section 4.7, p. 97. -/
 theorem hasAvgRegretLe_unit_iff {G : NonatomicCongestionGame Unit P E}
     (hr : G.rate () = 1) {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ} :
     G.HasAvgRegretLe f T ε ↔
-      (∀ t < T, G.IsFeasible (f t)) ∧
+      0 < T ∧ (∀ t < T, G.IsFeasible (f t)) ∧
         ∀ p, (∑ t ∈ range T, G.cost (f t)) / T ≤
           (∑ t ∈ range T, G.pathLatency (f t) p) / T + ε := by
-  refine ⟨fun ⟨hf, hreg⟩ => ⟨hf, fun p => ?_⟩, fun ⟨hf, hmin⟩ => ⟨hf, fun g hg => ?_⟩⟩
+  refine ⟨fun ⟨hT, hf, hreg⟩ => ⟨hT, hf, fun p => ?_⟩,
+    fun ⟨hT, hf, hmin⟩ => ⟨hT, hf, fun g hg => ?_⟩⟩
   · classical
     have h := hreg (fun q => if q = p then 1 else 0) (isFeasible_unitSinglePath hr p)
     simpa only [ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte] using h
@@ -310,17 +317,18 @@ theorem cost_timeAverageFlow_le [Finite E]
 /-- **Original concave-latency generalization of [BlumMansour2007AGT], Theorem 4.18**: if
 `latency e` is concave on `[0, ∞)` and `x ↦ x * latency e x` is convex on `[0, ∞)` (for instance,
 `c(x) = a x + b` or `c(x) = x ^ α` with `0 ≤ α ≤ 1`), then any flow sequence with average external
-regret at most `ε` over `T > 0` steps has time-average flow that is feasible and `ε`-Wardrop. -/
+regret at most `ε` over `T` steps has time-average flow that is feasible and `ε`-Wardrop. -/
 theorem isApproxWardrop_timeAverageFlow_of_concaveOn [DecidableEq K] [Finite E]
     (hconc : ∀ e, ConcaveOn ℝ (Set.Ici 0) (G.latency e))
     (hconv : ∀ e, ConvexOn ℝ (Set.Ici 0) (fun x => x * G.latency e x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     G.IsApproxWardrop ε (timeAverageFlow f T) := by
   have := Fintype.ofFinite E
-  refine ⟨G.isFeasible_timeAverageFlow hT hreg.1, fun g hg => ?_⟩
-  have hcost_le := cost_timeAverageFlow_le hconv hT fun t ht => (hreg.1 t ht).1
-  have hreg_g := hreg.2 g hg
+  have hT := hreg.1
+  refine ⟨G.isFeasible_timeAverageFlow hT hreg.2.1, fun g hg => ?_⟩
+  have hcost_le := cost_timeAverageFlow_le hconv hT fun t ht => (hreg.2.1 t ht).1
+  have hreg_g := hreg.2.2 g hg
   have hlat_le : (∑ t ∈ range T, ∑ p, g p * G.pathLatency (f t) p) / T ≤
       ∑ p, g p * G.pathLatency (timeAverageFlow f T) p := by
     rw [avgPathLatency_eq_sum_edgeFlow]
@@ -330,7 +338,7 @@ theorem isApproxWardrop_timeAverageFlow_of_concaveOn [DecidableEq K] [Finite E]
     · exact G.edgeFlow_nonneg hg.1 e
     · have hj := (hconc e).le_map_sum
         (fun _ _ => by positivity : ∀ _ ∈ range T, (0 : ℝ) ≤ (T : ℝ)⁻¹)
-        (by simp [hT.ne']) (fun t ht => G.edgeFlow_nonneg (hreg.1 t (mem_range.1 ht)).1 e)
+        (by simp [hT.ne']) (fun t ht => G.edgeFlow_nonneg (hreg.2.1 t (mem_range.1 ht)).1 e)
       simp only [smul_eq_mul, ← div_eq_inv_mul, ← sum_div] at hj
       rwa [G.edgeFlow_timeAverageFlow]
   linarith
@@ -340,7 +348,7 @@ theorem isApproxWardrop_timeAverageFlow_of_concaveOn [DecidableEq K] [Finite E]
 `f 0, …, f (T - 1)` has average external regret at most `ε`, then `timeAverageFlow f T` is feasible
 and `ε`-Wardrop. -/
 theorem HasAffineLatencies.isApproxWardrop_timeAverageFlow [DecidableEq K] [Finite E]
-    (hG : G.HasAffineLatencies) {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    (hG : G.HasAffineLatencies) {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     G.IsApproxWardrop ε (timeAverageFlow f T) := by
   obtain ⟨a, b, ha, -, hl⟩ := hG
@@ -353,7 +361,7 @@ theorem HasAffineLatencies.isApproxWardrop_timeAverageFlow [DecidableEq K] [Fini
       ⟨convex_Ici 0, fun x _ y _ u v _ _ huv => by
         simp only [smul_eq_mul, hl]
         linear_combination -(b e) * huv⟩)
-    hT hreg
+    hreg
 
 /-- Single-commodity unit-rate form of Theorem 4.18 ([BlumMansour2007AGT], Section 4.7, p. 97,
 verbatim): if `G` has nonnegative affine latencies, `G.rate () = 1`, each `f t` (`t < T`) is
@@ -366,7 +374,7 @@ theorem HasAffineLatencies.isApproxWardrop_timeAverageFlow_unit [Finite E]
     (hR : ∀ p, ∑ t ∈ range T, G.cost (f t) - ∑ t ∈ range T, G.pathLatency (f t) p ≤ ε * T) :
     G.IsApproxWardrop ε (timeAverageFlow f T) := by
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
-  refine hG.isApproxWardrop_timeAverageFlow hT ((hasAvgRegretLe_unit_iff hr).2 ⟨hf, fun p => ?_⟩)
+  refine hG.isApproxWardrop_timeAverageFlow ((hasAvgRegretLe_unit_iff hr).2 ⟨hT, hf, fun p => ?_⟩)
   rw [div_le_iff₀ hT_pos, add_mul, div_mul_cancel₀ _ hT_pos.ne']
   linarith [hR p]
 
@@ -382,7 +390,7 @@ theorem exists_not_isApproxWardrop_timeAverageFlow_sq :
           (timeAverageFlow f 2) := by
   let G := pigouNetwork (fun x : ℝ => x ^ 2) 1
   let f : ℕ → Fin 2 → ℝ := fun t => if t = 0 then ![0, 1] else ![1 / 2, 1 / 2]
-  refine ⟨f, (hasAvgRegretLe_unit_iff rfl).2 ⟨fun t ht => ?_, fun p => ?_⟩, fun h => ?_⟩
+  refine ⟨f, (hasAvgRegretLe_unit_iff rfl).2 ⟨by omega, fun t ht => ?_, fun p => ?_⟩, fun h => ?_⟩
   · rcases (by omega : t = 0 ∨ t = 1) with rfl | rfl <;>
       exact ⟨fun p => by fin_cases p <;> norm_num [f],
         fun _ => by norm_num [pigouNetwork, Fin.sum_univ_two, f]⟩
@@ -415,20 +423,21 @@ nondecreasing and `L`-Lipschitz on `[0, ∞)` (`L ≥ 0`) and `f` has average re
 private theorem avg_sum_sq_latency_sub_le [DecidableEq K] [Fintype E] {L : ℝ} (hL : 0 ≤ L)
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     (∑ t ∈ range T, ∑ e,
         (G.latency e (G.edgeFlow (f t) e) -
           G.latency e (G.edgeFlow (timeAverageFlow f T) e)) ^ 2) / T ≤ L * ε := by
+  have hT := hreg.1
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
   set fbar := timeAverageFlow f T
-  have hfbar : G.IsFeasible fbar := G.isFeasible_timeAverageFlow hT hreg.1
+  have hfbar : G.IsFeasible fbar := G.isFeasible_timeAverageFlow hT hreg.2.1
   have hpt (e : E) (t : ℕ) (ht : t ∈ range T) :
       (G.latency e (G.edgeFlow (f t) e) - G.latency e (G.edgeFlow fbar e)) ^ 2 ≤
       L * ((G.edgeFlow (f t) e - G.edgeFlow fbar e) *
         (G.latency e (G.edgeFlow (f t) e) - G.latency e (G.edgeFlow fbar e))) := by
     have hxhat0 := G.edgeFlow_nonneg hfbar.1 e
-    have hxt0 := G.edgeFlow_nonneg (hreg.1 t (mem_range.1 ht)).1 e
+    have hxt0 := G.edgeFlow_nonneg (hreg.2.1 t (mem_range.1 ht)).1 e
     rcases le_total (G.edgeFlow fbar e) (G.edgeFlow (f t) e) with hle | hle
     · nlinarith [hm e hxhat0 hxt0 hle, hlip e _ _ hxhat0 hle]
     · nlinarith [hm e hxt0 hxhat0 hle, hlip e _ _ hxt0 hle]
@@ -453,14 +462,14 @@ private theorem avg_sum_sq_latency_sub_le [DecidableEq K] [Fintype E] {L : ℝ} 
     exact hpt e t ht
   refine h1.trans (mul_le_mul_of_nonneg_left ?_ hL)
   rw [sum_sub_distrib, ← avgCost_eq_sum_edgeFlow, ← avgPathLatency_eq_sum_edgeFlow]
-  linarith [hreg.2 fbar hfbar]
+  linarith [hreg.2.2 fbar hfbar]
 
 /-- Average daily `L¹` latency deviation from the time-averaged flow:
 `(∑ t < T, ∑ e, |c_e(x_e(f t)) - c_e(x_e(fbar))|) / T ≤ √(|E| * L * ε)`. -/
 private theorem avg_sum_abs_latency_sub_le [DecidableEq K] [Fintype E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     (∑ t ∈ range T, ∑ e, |G.latency e (G.edgeFlow (f t) e) -
         G.latency e (G.edgeFlow (timeAverageFlow f T) e)|) / T ≤
@@ -469,14 +478,14 @@ private theorem avg_sum_abs_latency_sub_le [DecidableEq K] [Fintype E] {L : ℝ}
   · simp
   have hL : 0 ≤ L := by
     linarith [hm e₀ le_rfl zero_le_one zero_le_one, hlip e₀ 0 1 le_rfl zero_le_one]
-  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
+  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hreg.1
   have hcs := _root_.sq_sum_le_card_mul_sum_sq (s := range T ×ˢ (univ : Finset E))
     (f := fun p : ℕ × E => |G.latency p.2 (G.edgeFlow (f p.1) p.2) -
       G.latency p.2 (G.edgeFlow (timeAverageFlow f T) p.2)|)
   simp only [sum_product, card_product, card_range, card_univ, Nat.cast_mul, sq_abs] at hcs
   refine Real.le_sqrt_of_sq_le ?_
   rw [div_pow, div_le_iff₀ (by positivity)]
-  have hsq := (div_le_iff₀ hT_pos).1 (avg_sum_sq_latency_sub_le hL hm hlip hT hreg)
+  have hsq := (div_le_iff₀ hT_pos).1 (avg_sum_sq_latency_sub_le hL hm hlip hreg)
   have hmul := mul_le_mul_of_nonneg_left hsq (by positivity : (0 : ℝ) ≤ T * Fintype.card E)
   nlinarith
 
@@ -513,13 +522,14 @@ flow, bounded in absolute value by `totalFlow * √(|E| * L * ε)`. -/
 private theorem abs_avgPathLatency_sub_pathLatency_le [DecidableEq K] [Fintype E]
     {L : ℝ} (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ} (hreg : G.HasAvgRegretLe f T ε)
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ} (hreg : G.HasAvgRegretLe f T ε)
     {g : P → ℝ} (hg : G.IsFeasible g) :
     |(∑ t ∈ range T, ∑ p, g p * G.pathLatency (f t) p) / T -
         ∑ p, g p * G.pathLatency (timeAverageFlow f T) p| ≤
       (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε) := by
+  have hT := hreg.1
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
-  have hf0 : 0 ≤ ∑ p, f 0 p := sum_nonneg fun p _ => (hreg.1 0 hT).1 p
+  have hf0 : 0 ≤ ∑ p, f 0 p := sum_nonneg fun p _ => (hreg.2.1 0 hT).1 p
   rw [show (∑ t ∈ range T, ∑ p, g p * G.pathLatency (f t) p) / T -
         ∑ p, g p * G.pathLatency (timeAverageFlow f T) p =
       (∑ t ∈ range T, ((∑ p, g p * G.pathLatency (f t) p) -
@@ -533,26 +543,27 @@ private theorem abs_avgPathLatency_sub_pathLatency_le [DecidableEq K] [Fintype E
           G.latency e (G.edgeFlow (timeAverageFlow f T) e)|) / T := by
         gcongr
         exact (abs_sum_le_sum_abs _ _).trans
-          (sum_le_sum fun t _ => abs_sum_mul_pathLatency_sub_le hT hreg.1 hg t)
+          (sum_le_sum fun t _ => abs_sum_mul_pathLatency_sub_le hT hreg.2.1 hg t)
     _ ≤ (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε) := by
         rw [← mul_sum, mul_div_assoc]
         gcongr
-        exact avg_sum_abs_latency_sub_le hm hlip hT hreg
+        exact avg_sum_abs_latency_sub_le hm hlip hreg
 
 /-- **Bounded-slope time-average convergence to approximate Wardrop equilibrium**
 ([BlumMansour2007AGT], Section 4.7, pp. 97–98): if every resource latency is nondecreasing and
 `L`-Lipschitz on `[0, ∞)`, then any flow sequence `f` with average external regret at
-most `ε` over `T > 0` steps has time-average flow `timeAverageFlow f T` that is
+most `ε` over `T` steps has time-average flow `timeAverageFlow f T` that is
 `(ε + 2 * (∑ p, f 0 p) * √(|E| * L * ε))`-Wardrop. -/
 theorem isApproxWardrop_timeAverageFlow_of_lipschitz [DecidableEq K] [Fintype E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     G.IsApproxWardrop (ε + 2 * (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε))
       (timeAverageFlow f T) := by
+  have hT := hreg.1
   set fbar := timeAverageFlow f T
-  have hfbar : G.IsFeasible fbar := G.isFeasible_timeAverageFlow hT hreg.1
+  have hfbar : G.IsFeasible fbar := G.isFeasible_timeAverageFlow hT hreg.2.1
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
   have hcov_nonneg : (∑ t ∈ range T, ∑ p, fbar p * G.pathLatency (f t) p) / T ≤
       (∑ t ∈ range T, G.cost (f t)) / T := by
@@ -561,18 +572,18 @@ theorem isApproxWardrop_timeAverageFlow_of_lipschitz [DecidableEq K] [Fintype E]
     have hmv : MonovaryOn (fun t => G.edgeFlow (f t) e)
         (fun t => G.latency e (G.edgeFlow (f t) e)) (range T) := fun t ht s hs hlt =>
       le_of_not_gt fun hgt =>
-        hlt.not_ge (hm e (G.edgeFlow_nonneg (hreg.1 s (mem_range.1 hs)).1 e)
-          (G.edgeFlow_nonneg (hreg.1 t (mem_range.1 ht)).1 e) hgt.le)
+        hlt.not_ge (hm e (G.edgeFlow_nonneg (hreg.2.1 s (mem_range.1 hs)).1 e)
+          (G.edgeFlow_nonneg (hreg.2.1 t (mem_range.1 ht)).1 e) hgt.le)
     have hcheb := hmv.sum_mul_sum_le_card_mul_sum
     rw [card_range] at hcheb
     rw [G.edgeFlow_timeAverageFlow, div_mul_div_comm,
       div_le_div_iff₀ (by positivity) hT_pos]
     nlinarith
-  have hfbar_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hT hreg hfbar)).1
+  have hfbar_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hreg hfbar)).1
   refine ⟨hfbar, fun g hg => ?_⟩
-  have hg_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hT hreg hg)).2
+  have hg_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hreg hg)).2
   have hcost_fbar : ∑ p, fbar p * G.pathLatency fbar p = G.cost fbar := rfl
-  linarith [hreg.2 g hg]
+  linarith [hreg.2.2 g hg]
 
 /-- **Original sharpened bounded-slope time-average bound for convex latencies** (inspired by
 [BlumMansour2007AGT], Section 4.7, pp. 97–98): when resource latencies are convex, nondecreasing
@@ -583,16 +594,16 @@ theorem isApproxWardrop_timeAverageFlow_of_convexOn_of_lipschitz [DecidableEq K]
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hconv : ∀ e, ConvexOn ℝ (Set.Ici 0) (G.latency e))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     G.IsApproxWardrop (ε + (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε))
       (timeAverageFlow f T) := by
   have hcost_le := cost_timeAverageFlow_le
-    (fun e => convexOn_mul_of_monotoneOn_convexOn (hm e) (hconv e)) hT
-    fun t ht => (hreg.1 t ht).1
-  refine ⟨G.isFeasible_timeAverageFlow hT hreg.1, fun g hg => ?_⟩
-  have hg_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hT hreg hg)).2
-  linarith [hreg.2 g hg]
+    (fun e => convexOn_mul_of_monotoneOn_convexOn (hm e) (hconv e)) hreg.1
+    fun t ht => (hreg.2.1 t ht).1
+  refine ⟨G.isFeasible_timeAverageFlow hreg.1 hreg.2.1, fun g hg => ?_⟩
+  have hg_diff := (abs_le.1 (abs_avgPathLatency_sub_pathLatency_le hm hlip hreg hg)).2
+  linarith [hreg.2.2 g hg]
 
 /-- **Zero-regret time-average convergence for bounded-slope latencies** (corollary of
 `isApproxWardrop_timeAverageFlow_of_lipschitz`): at zero external regret (`ε = 0`), for any
@@ -601,11 +612,11 @@ equilibrium. -/
 theorem isWardrop_timeAverageFlow_of_hasAvgRegretLe_zero [DecidableEq K] [Finite E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T)
+    {f : ℕ → P → ℝ} {T : ℕ}
     (hreg : G.HasAvgRegretLe f T 0) :
     G.IsWardrop (timeAverageFlow f T) := by
   have := Fintype.ofFinite E
-  have h := isApproxWardrop_timeAverageFlow_of_lipschitz hm hlip hT hreg
+  have h := isApproxWardrop_timeAverageFlow_of_lipschitz hm hlip hreg
   simp only [mul_zero, Real.sqrt_zero, add_zero] at h
   exact G.isApproxWardrop_zero_iff.1 h
 
@@ -617,32 +628,33 @@ theorem isWardrop_timeAverageFlow_of_hasAvgRegretLe_zero [DecidableEq K] [Finite
 private theorem exists_daily_wardrop_slack [DecidableEq K] [Fintype E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε : ℝ}
+    {f : ℕ → P → ℝ} {T : ℕ} {ε : ℝ}
     (hreg : G.HasAvgRegretLe f T ε) :
     ∃ Z : ℕ → ℝ,
       (∀ t < T, 0 ≤ Z t) ∧
       (∀ t < T, G.IsApproxWardrop (Z t) (f t)) ∧
       (∑ t ∈ range T, Z t) / T ≤
         ε + 4 * (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε) := by
+  have hT := hreg.1
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
   set fbar := timeAverageFlow f T
   set M := ∑ p, f 0 p
-  have hM0 : 0 ≤ M := sum_nonneg fun p _ => (hreg.1 0 hT).1 p
+  have hM0 : 0 ≤ M := sum_nonneg fun p _ => (hreg.2.1 0 hT).1 p
   set εbar := ε + 2 * M * √((Fintype.card E : ℝ) * L * ε)
   have hfbar_w : G.IsApproxWardrop εbar fbar :=
-    isApproxWardrop_timeAverageFlow_of_lipschitz hm hlip hT hreg
+    isApproxWardrop_timeAverageFlow_of_lipschitz hm hlip hreg
   let Δ : ℕ → ℝ := fun t => ∑ e, |G.latency e (G.edgeFlow (f t) e) -
       G.latency e (G.edgeFlow fbar e)|
   let Z : ℕ → ℝ := fun t =>
     2 * M * Δ t + ((∑ p, f t p * G.pathLatency fbar p) - G.cost fbar + εbar)
-  refine ⟨Z, fun t ht => ?_, fun t ht => ⟨hreg.1 t ht, fun g hg => ?_⟩, ?_⟩
+  refine ⟨Z, fun t ht => ?_, fun t ht => ⟨hreg.2.1 t ht, fun g hg => ?_⟩, ?_⟩
   · have hΔ0 : 0 ≤ Δ t := sum_nonneg fun _ _ => abs_nonneg _
     have hy0 : 0 ≤ (∑ p, f t p * G.pathLatency fbar p) - G.cost fbar + εbar := by
-      linarith [hfbar_w.2 (f t) (hreg.1 t ht)]
+      linarith [hfbar_w.2 (f t) (hreg.2.1 t ht)]
     dsimp only [Z]
     positivity
-  · have hft_diff := (abs_le.1 (abs_sum_mul_pathLatency_sub_le hT hreg.1 (hreg.1 t ht) t)).2
-    have hg_diff := (abs_le.1 (abs_sum_mul_pathLatency_sub_le hT hreg.1 hg t)).1
+  · have hft_diff := (abs_le.1 (abs_sum_mul_pathLatency_sub_le hT hreg.2.1 (hreg.2.1 t ht) t)).2
+    have hg_diff := (abs_le.1 (abs_sum_mul_pathLatency_sub_le hT hreg.2.1 hg t)).1
     have hcost_ft : ∑ p, f t p * G.pathLatency (f t) p = G.cost (f t) := rfl
     have hfbar_g := hfbar_w.2 g hg
     dsimp only [Z, Δ]
@@ -653,7 +665,7 @@ private theorem exists_daily_wardrop_slack [DecidableEq K] [Fintype E] {L : ℝ}
     have hmul : 2 * M * ((∑ t ∈ range T, Δ t) / T) ≤
         2 * M * √((Fintype.card E : ℝ) * L * ε) := by
       gcongr
-      exact avg_sum_abs_latency_sub_le hm hlip hT hreg
+      exact avg_sum_abs_latency_sub_le hm hlip hreg
     dsimp only [Z]
     simp only [sum_add_distrib, sum_sub_distrib, sum_const, card_range, nsmul_eq_mul, add_div,
       sub_div, mul_div_cancel_left₀ _ hT_pos.ne', havg_f, ← mul_sum, mul_div_assoc]
@@ -666,13 +678,13 @@ private theorem exists_daily_wardrop_slack [DecidableEq K] [Fintype E] {L : ℝ}
 theorem isWardrop_of_hasAvgRegretLe_zero [DecidableEq K] [Finite E] {L : ℝ} (_hL : 0 ≤ L)
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) (hreg : G.HasAvgRegretLe f T 0)
+    {f : ℕ → P → ℝ} {T : ℕ} (hreg : G.HasAvgRegretLe f T 0)
     {t : ℕ} (ht : t < T) :
     G.IsWardrop (f t) := by
   have := Fintype.ofFinite E
-  obtain ⟨Z, hZ0, hZw, hZavg⟩ := exists_daily_wardrop_slack hm hlip hT hreg
+  obtain ⟨Z, hZ0, hZw, hZavg⟩ := exists_daily_wardrop_slack hm hlip hreg
   simp only [mul_zero, Real.sqrt_zero, zero_add] at hZavg
-  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
+  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hreg.1
   have hZsum0 : ∑ s ∈ range T, Z s = 0 :=
     le_antisymm (by nlinarith [(div_le_iff₀ hT_pos).1 hZavg])
       (sum_nonneg fun s hs => hZ0 s (mem_range.1 hs))
@@ -683,18 +695,18 @@ theorem isWardrop_of_hasAvgRegretLe_zero [DecidableEq K] [Finite E] {L : ℝ} (_
 open Classical in
 /-- **Per-day approximate Wardrop fraction bound** ([BlumMansour2007AGT], Section 4.7, pp. 97–98):
 for nondecreasing `L`-Lipschitz latencies on `[0, ∞)`, average external regret at most
-`ε` over `T > 0` days, and any threshold `η > 0`, at least a
+`ε` over `T` days, and any threshold `η > 0`, at least a
 `1 - (ε + 4 * (∑ p, f 0 p) * √(|E| * L * ε)) / η` fraction of days `t < T` have `f t` `η`-Wardrop.
 -/
 theorem card_isApproxWardrop_ge_of_lipschitz [DecidableEq K] [Fintype E] {L : ℝ}
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε η : ℝ} (hη : 0 < η)
+    {f : ℕ → P → ℝ} {T : ℕ} {ε η : ℝ} (hη : 0 < η)
     (hreg : G.HasAvgRegretLe f T ε) :
     1 - (ε + 4 * (∑ p, f 0 p) * √((Fintype.card E : ℝ) * L * ε)) / η ≤
       (((range T).filter fun t => G.IsApproxWardrop η (f t)).card : ℝ) / T := by
-  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
-  obtain ⟨Z, hZ0, hZw, hZavg⟩ := exists_daily_wardrop_slack hm hlip hT hreg
+  have hT_pos : (0 : ℝ) < T := by exact_mod_cast hreg.1
+  obtain ⟨Z, hZ0, hZw, hZavg⟩ := exists_daily_wardrop_slack hm hlip hreg
   set bad := (range T).filter fun t => ¬ G.IsApproxWardrop η (f t)
   have hmarkov : η * (bad.card : ℝ) ≤ ∑ t ∈ range T, Z t := by
     calc η * (bad.card : ℝ) = ∑ _t ∈ bad, η := by rw [sum_const, nsmul_eq_mul, mul_comm]
@@ -773,16 +785,17 @@ theorem card_daily_user_approx_wardrop_ge_of_lipschitz [Fintype E]
     {G : NonatomicCongestionGame Unit P E} (hr : G.rate () = 1) {L : ℝ} (_hL : 0 ≤ L)
     (hm : ∀ e, MonotoneOn (G.latency e) (Set.Ici 0))
     (hlip : ∀ e x y, 0 ≤ x → x ≤ y → G.latency e y - G.latency e x ≤ L * (y - x))
-    {f : ℕ → P → ℝ} {T : ℕ} (hT : 0 < T) {ε δ : ℝ} (hδ : 0 < δ)
+    {f : ℕ → P → ℝ} {T : ℕ} {ε δ : ℝ} (hδ : 0 < δ)
     (hδ3 : ε + 4 * √((Fintype.card E : ℝ) * L * ε) ≤ δ ^ 3)
     (hreg : G.HasAvgRegretLe f T ε) :
     1 - δ ≤
       (((range T).filter fun t =>
           1 - δ ≤ ∑ p ∈ G.approxBestPaths δ (f t), f t p).card : ℝ) / T := by
+  have hT := hreg.1
   have hT_pos : (0 : ℝ) < T := by exact_mod_cast hT
   have hf0_sum : ∑ p, f 0 p = 1 := by
-    simpa only [eq_iff_true_of_subsingleton, filter_true, hr] using (hreg.1 0 hT).2 ()
-  have hdays := card_isApproxWardrop_ge_of_lipschitz hm hlip hT (pow_pos hδ 2) hreg
+    simpa only [eq_iff_true_of_subsingleton, filter_true, hr] using (hreg.2.1 0 hT).2 ()
+  have hdays := card_isApproxWardrop_ge_of_lipschitz hm hlip (pow_pos hδ 2) hreg
   rw [hf0_sum, mul_one] at hdays
   have hfrac_le : (ε + 4 * √((Fintype.card E : ℝ) * L * ε)) / δ ^ 2 ≤ δ := by
     rw [div_le_iff₀ (by positivity)]

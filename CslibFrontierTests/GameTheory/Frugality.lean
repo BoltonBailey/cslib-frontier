@@ -52,8 +52,11 @@ private theorem twoDisjointPaths_three_three :
     let c : Fin 3 ⊕ Fin 3 → ℝ := Sum.elim (fun _ => 0) (fun _ => 1)
     (vcgMechanism (twoDisjointPaths 3 3) (twoDisjointPaths_nonempty 3 3)
         (twoDisjointPaths_isMonopolyFree 3 3)).totalPay c = 9 ∧
-      cheapestNash (twoDisjointPaths 3 3) c = 3 ∧
-      (sqrtWeightedPathMechanism 3 3).totalPay c ≤ 3 * cheapestNash (twoDisjointPaths 3 3) c := by
+      cheapestNash (twoDisjointPaths 3 3) (twoDisjointPaths_nonempty 3 3)
+        (twoDisjointPaths_isMonopolyFree 3 3) c = 3 ∧
+      (sqrtWeightedPathMechanism 3 3).totalPay c ≤
+        3 * cheapestNash (twoDisjointPaths 3 3) (twoDisjointPaths_nonempty 3 3)
+          (twoDisjointPaths_isMonopolyFree 3 3) c := by
   intro c
   obtain ⟨hvcg, hcn⟩ :=
     vcgTotalPay_twoDisjointPaths_zero_one (n := 3) (n' := 3) (by omega) (by omega)
@@ -76,14 +79,16 @@ private theorem twoDisjointPaths_four_one :
     let c : Fin 4 ⊕ Fin 1 → ℝ := Sum.elim (fun _ => 0) (fun _ => 1)
     (vcgMechanism (twoDisjointPaths 4 1) (twoDisjointPaths_nonempty 4 1)
         (twoDisjointPaths_isMonopolyFree 4 1)).totalPay c = 4 ∧
-      ¬ HasFrugalityRatioLe (twoDisjointPaths 4 1)
+      ¬ HasFrugalityRatioLe (twoDisjointPaths 4 1) (twoDisjointPaths_isMonopolyFree 4 1)
           (vcgMechanism (twoDisjointPaths 4 1) (twoDisjointPaths_nonempty 4 1)
             (twoDisjointPaths_isMonopolyFree 4 1)) 3 ∧
-      HasFrugalityRatioLe (twoDisjointPaths 4 1) (sqrtWeightedPathMechanism 4 1) 2 ∧
+      HasFrugalityRatioLe (twoDisjointPaths 4 1) (twoDisjointPaths_isMonopolyFree 4 1)
+        (sqrtWeightedPathMechanism 4 1) 2 ∧
       (sqrtWeightedPathMechanism 4 1).totalPay c = 2 ∧
       ∀ (M : ProcurementMechanism (Fin 4 ⊕ Fin 1) (twoDisjointPaths 4 1)) (ρ : ℝ),
         M.IsDSIC → M.IsIR → M.LosersPaidZero →
-        HasFrugalityRatioLe (twoDisjointPaths 4 1) M ρ → 1 ≤ ρ := by
+        HasFrugalityRatioLe (twoDisjointPaths 4 1) (twoDisjointPaths_isMonopolyFree 4 1) M ρ →
+        1 ≤ ρ := by
   intro c
   obtain ⟨hvcg, hcn⟩ :=
     vcgTotalPay_twoDisjointPaths_zero_one (n := 4) (n' := 1) (by omega) (by omega)
@@ -96,16 +101,18 @@ private theorem twoDisjointPaths_four_one :
   have hvcg4 : (vcgMechanism (twoDisjointPaths 4 1) (twoDisjointPaths_nonempty 4 1)
       (twoDisjointPaths_isMonopolyFree 4 1)).totalPay c = 4 := by
     norm_num at hvcg; exact hvcg
-  have hcn1 : cheapestNash (twoDisjointPaths 4 1) c = 1 := by
+  have hcn1 : cheapestNash (twoDisjointPaths 4 1) (twoDisjointPaths_nonempty 4 1)
+      (twoDisjointPaths_isMonopolyFree 4 1) c = 1 := by
     norm_num at hcn; exact hcn
-  have hnot3 : ¬ HasFrugalityRatioLe (twoDisjointPaths 4 1)
+  have hnot3 : ¬ HasFrugalityRatioLe (twoDisjointPaths 4 1) (twoDisjointPaths_isMonopolyFree 4 1)
       (vcgMechanism (twoDisjointPaths 4 1) (twoDisjointPaths_nonempty 4 1)
         (twoDisjointPaths_isMonopolyFree 4 1)) 3 := by
     intro h3
     have hle := h3.2 c hc0
     rw [hvcg4, hcn1] at hle
     linarith
-  have hsw2 : HasFrugalityRatioLe (twoDisjointPaths 4 1) (sqrtWeightedPathMechanism 4 1) 2 := by
+  have hsw2 : HasFrugalityRatioLe (twoDisjointPaths 4 1) (twoDisjointPaths_isMonopolyFree 4 1)
+      (sqrtWeightedPathMechanism 4 1) 2 := by
     have h := sqrtWeightedPathMechanism_hasFrugalityRatioLe (n := 4) (n' := 1) (by omega) (by omega)
     simpa only [Nat.cast_ofNat, Nat.cast_one, h41] using h
   have hsw_val : (sqrtWeightedPathMechanism 4 1).totalPay c = 2 := by
@@ -175,11 +182,13 @@ private theorem triangle_spanningTree_vcg_eq_two :
     let c : G.edgeSet → ℝ := fun e => if e.val = s((0 : Fin 3), 2) then 1 else 0
     IsMatroidBaseFamily (spanningTreeFamily G) ∧
       HasFrugalityRatioLe (spanningTreeFamily G)
+        ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hbr)
         (vcgMechanism (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
           ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hbr)) 1 ∧
       (vcgMechanism (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
         ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hbr)).totalPay c = 2 ∧
-      cheapestNash (spanningTreeFamily G) c = 2 := by
+      cheapestNash (spanningTreeFamily G) (spanningTreeFamily_nonempty hconn)
+        ((isMonopolyFree_spanningTreeFamily_iff hconn).2 hbr) c = 2 := by
   intro G hconn hbr c
   have hmat := spanningTreeFamily_isMatroidBaseFamily hconn
   have hmono := (isMonopolyFree_spanningTreeFamily_iff hconn).2 hbr
@@ -324,7 +333,7 @@ private theorem disjoint_pairs_fin4_not_matroid :
       · exact ⟨{2, 3}, by simp [F], by decide⟩
       · exact ⟨{0, 1}, by simp [F], by decide⟩
       · exact ⟨{0, 1}, by simp [F], by decide⟩
-    ¬ IsMatroidBaseFamily F ∧ ¬ HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1 := by
+    ¬ IsMatroidBaseFamily F ∧ ¬ HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1 := by
   intro F hF hmono
   have hanti : IsAntichain (· ⊆ ·) (F : Set (Finset (Fin 4))) := by
     intro S hS T hT hne hsub
@@ -356,7 +365,7 @@ private theorem nonAntichain_vcg_frugality_one :
       · exact ⟨{1}, by simp [F], by decide⟩
       · exact ⟨{0}, by simp [F], by decide⟩
       · exact ⟨{0}, by simp [F], by decide⟩
-    ¬ IsMatroidBaseFamily F ∧ HasFrugalityRatioLe F (vcgMechanism F hF hmono) 1 := by
+    ¬ IsMatroidBaseFamily F ∧ HasFrugalityRatioLe F hmono (vcgMechanism F hF hmono) 1 := by
   intro F hF hmono
   have hnot_mat : ¬ IsMatroidBaseFamily F := fun hmat =>
     hmat.isAntichain (by simp [F] : ({0} : Finset (Fin 3)) ∈ F)
@@ -366,7 +375,7 @@ private theorem nonAntichain_vcg_frugality_one :
   have hc0' : 0 ≤ c 0 := hc0 0
   have hc1' : 0 ≤ c 1 := hc0 1
   have hc2' : 0 ≤ c 2 := hc0 2
-  have hcn_ge : max (c 0) (c 1) ≤ cheapestNash F c := by
+  have hcn_ge : max (c 0) (c 1) ≤ cheapestNash F hF hmono c := by
     refine le_cheapestNash hF hmono fun b S h => ?_
     have hmem := h.mem
     simp only [F, Finset.mem_insert, Finset.mem_singleton] at hmem
@@ -444,5 +453,48 @@ private theorem nonAntichain_vcg_frugality_one :
     rw [her2, Finset.sum_singleton] at hp2
     have hmax := le_max_right (c 0) (c 1)
     linarith
+
+/-! ### Monopoly bridge regression witness (`IsMonopolyFree` guard) -/
+
+/-- Negative regression witness: on the bridge network `bridgeF = {{0, 1}, {0, 2}}` (where edge `0`
+is a monopoly), `IsMonopolyFree bridgeF` fails and no pay-your-bid Nash equilibrium exists for any
+cost profile, so `cheapestNash` and `HasFrugalityRatioLe` are guarded against empty-infimum
+collapse. -/
+theorem bridge_network_not_monopolyFree_and_no_nash :
+    let bridgeF : Finset (Finset (Fin 3)) := {{0, 1}, {0, 2}}
+    bridgeF.Nonempty ∧ ¬ IsMonopolyFree bridgeF ∧
+      ∀ (c b : Fin 3 → ℝ) (S : Finset (Fin 3)), ¬ IsPayYourBidNash bridgeF c b S := by
+  intro bridgeF
+  have hnot : ¬ IsMonopolyFree bridgeF := by
+    intro hmono
+    obtain ⟨T, hTF, h0T⟩ := hmono 0
+    simp only [bridgeF, Finset.mem_insert, Finset.mem_singleton] at hTF
+    rcases hTF with rfl | rfl <;> exact h0T (by decide)
+  exact ⟨⟨{0, 1}, by simp [bridgeF]⟩, hnot, fun _ _ _ h => hnot h.isMonopolyFree⟩
+
+/-- Positive contrast witness: on the monopoly-free two-disjoint-paths family
+`twoDisjointPaths 1 1`, the ideal exact-cost procurement mechanism (paying winners their true cost
+and losers `0`) is IR, pays losers zero, and achieves frugality ratio `1`. -/
+theorem exactCost_twoDisjointPaths_one_one_frugality_one :
+    ∃ M : ProcurementMechanism (Fin 1 ⊕ Fin 1) (twoDisjointPaths 1 1),
+      M.IsIR ∧ M.LosersPaidZero ∧
+        HasFrugalityRatioLe (twoDisjointPaths 1 1) (twoDisjointPaths_isMonopolyFree 1 1) M 1 := by
+  let M : ProcurementMechanism (Fin 1 ⊕ Fin 1) (twoDisjointPaths 1 1) :=
+    { alloc := fun c => if c (Sum.inl 0) ≤ c (Sum.inr 0) then leftPath 1 1 else rightPath 1 1
+      alloc_mem := fun c => by split_ifs <;> simp [twoDisjointPaths]
+      pay := fun c e =>
+        if e ∈ (if c (Sum.inl 0) ≤ c (Sum.inr 0) then leftPath 1 1 else rightPath 1 1) then c e
+        else 0 }
+  have hZ : M.LosersPaidZero := fun b _ e he => by simp only [M] at he ⊢; simp [he]
+  refine ⟨M, fun e b _ => by simp only [ProcurementMechanism.utility, M]; exact sub_nonneg.2 le_rfl,
+    hZ, zero_le_one, fun c hc0 => ?_⟩
+  rw [one_mul, M.totalPay_eq_sum_alloc hZ hc0,
+    cheapestNash_twoDisjointPaths (n := 1) (n' := 1) (by omega) (by omega) c]
+  simp only [M]
+  split_ifs with hle
+  · rw [sum_leftPath]
+    exact le_max_left _ _
+  · rw [sum_rightPath]
+    exact le_max_right _ _
 
 end CslibFrontierTests.GameTheory.Frugality

@@ -28,13 +28,15 @@ characterization via inequality system `G` `(6.10)`–`(6.14)`, and the `π_j = 
 feasibility program for linear, Cobb–Douglas, and substitutes CES (`0 < ρ < 1`) technologies:
 
 1. **Unit cost functions (`unitCost`, p. 153):**
-   for a positively homogeneous degree-`1` technology `f : (G → ℝ) → ℝ`,
-   `unitCost f π = sInf {expenditure π z | z ≥ 0 ∧ 1 ≤ f z}` characterizes bounded (zero) maximum
-   profit: `p₀ ≤ unitCost f π ↔ ∀ z ≥ 0, p₀ * f z ≤ expenditure π z`
+   for a positively homogeneous degree-`1` technology `f : (G → ℝ) → ℝ`, the extended-real unit cost
+   `unitCost f π = sInf {(expenditure π z : EReal) | z ≥ 0 ∧ 1 ≤ f z} : EReal` (returning `⊤` for
+   dormant technologies with no nonnegative unit-output bundle) characterizes bounded (zero)
+   maximum profit without requiring productivity:
+   `(p₀ : EReal) ≤ unitCost f π ↔ ∀ z ≥ 0, p₀ * f z ≤ expenditure π z`
    (`le_unitCost_iff_forall_mul_le`). Exact closed-form formulas are derived for linear,
    Cobb–Douglas, and CES (`0 < ρ < 1`) functions (`le_unitCost_linearUtility_iff`,
    `unitCost_cobbDouglasUtility`, `unitCost_cesUtility`), together with convexity of the log-price
-   zero-profit constraints `exp (ψ o) ≤ unitCost f (exp ∘ ψ)` (`§6.6.2`, p. 155).
+   zero-profit constraints `(exp (ψ o) : EReal) ≤ unitCost f (exp ∘ ψ)` (`§6.6.2`, p. 155).
 2. **CRS production economies and `ProductionEconomy` bridge (`CRSProductionEconomy`,
    pp. 152–153):**
    each consumer `i : I` has a nonnegative endowment `endowment i` and homogeneous-of-degree-`1`
@@ -62,7 +64,7 @@ feasibility program for linear, Cobb–Douglas, and substitutes CES (`0 < ρ < 1
 
 ## Main definitions
 
-* `Cslib.GameTheory.Market.unitCost`: minimum unit production cost `c_k(π)`
+* `Cslib.GameTheory.Market.unitCost`: minimum unit production cost `c_k(π) : EReal`
   ([CodenottiVaradarajan2007], Section 6.6, p. 153).
 * `Cslib.GameTheory.Market.CRSProductionEconomy`: constant-returns-to-scale production economy,
   with `IsProfitMaxPlan`, `IsEquilibrium`, `toProductionEconomy`, `elimConsumerUtilities`,
@@ -110,66 +112,83 @@ section UnitCost
 
 variable {G : Type*} [Fintype G]
 
-/-- **Unit cost function** `c_f(π) = inf {expenditure π z | z ≥ 0 ∧ 1 ≤ f z}` for a CRS technology
-`f : (G → ℝ) → ℝ` at price vector `π` ([CodenottiVaradarajan2007], Section 6.6, p. 153). -/
-noncomputable def unitCost (f : (G → ℝ) → ℝ) (π : G → ℝ) : ℝ :=
-  sInf {c : ℝ | ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 1 ≤ f z ∧ c = expenditure π z}
+/-- **Unit cost function** `c_f(π) = inf {(expenditure π z : EReal) | z ≥ 0 ∧ 1 ≤ f z} : EReal`
+for a CRS technology `f : (G → ℝ) → ℝ` at price vector `π` ([CodenottiVaradarajan2007],
+Section 6.6, p. 153). Taking the infimum in `EReal` sends dormant/infeasible technologies
+(`∀ z ≥ 0, f z < 1`) to `⊤` (`+∞`) rather than collapsing `Real.sInf ∅` to `0`. -/
+noncomputable def unitCost (f : (G → ℝ) → ℝ) (π : G → ℝ) : EReal :=
+  sInf {c : EReal | ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 1 ≤ f z ∧ c = (expenditure π z : EReal)}
 
-private theorem unitCost_set_nonempty {f : (G → ℝ) → ℝ} (hhom : IsHomogeneousDegOne f)
-    (hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < f z) (π : G → ℝ) :
-    {c : ℝ | ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 1 ≤ f z ∧ c = expenditure π z}.Nonempty := by
-  obtain ⟨z₀, hz₀_nn, hz₀_pos⟩ := hprod
-  refine ⟨expenditure π ((f z₀)⁻¹ • z₀), (f z₀)⁻¹ • z₀,
-    fun g => mul_nonneg (inv_pos.2 hz₀_pos).le (hz₀_nn g), ?_, rfl⟩
-  rw [hhom hz₀_nn (inv_pos.2 hz₀_pos), inv_mul_cancel₀ hz₀_pos.ne']
+/-- Every nonnegative unit-output input bundle bounds `unitCost f π` from above. -/
+theorem unitCost_le_expenditure {f : (G → ℝ) → ℝ} {π z : G → ℝ}
+    (hz : ∀ g, 0 ≤ z g) (hf : 1 ≤ f z) :
+    unitCost f π ≤ (expenditure π z : EReal) :=
+  sInf_le ⟨z, hz, hf, rfl⟩
 
-private theorem unitCost_set_bddBelow (f : (G → ℝ) → ℝ) {π : G → ℝ} (hπ : ∀ g, 0 ≤ π g) :
-    BddBelow {c : ℝ | ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 1 ≤ f z ∧ c = expenditure π z} :=
-  ⟨0, fun _ ⟨_, hz_nn, _, hEq⟩ => hEq ▸ expenditure_nonneg hπ hz_nn⟩
-
-theorem unitCost_nonneg {f : (G → ℝ) → ℝ} (hhom : IsHomogeneousDegOne f)
-    (hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < f z) {π : G → ℝ} (hπ : ∀ g, 0 ≤ π g) :
+/-- Under nonnegative prices `π ≥ 0`, `unitCost f π` is nonnegative in `EReal` (including `⊤` when
+no nonnegative bundle achieves output `≥ 1`). -/
+theorem unitCost_nonneg (f : (G → ℝ) → ℝ) {π : G → ℝ} (hπ : ∀ g, 0 ≤ π g) :
     0 ≤ unitCost f π :=
-  le_csInf (unitCost_set_nonempty hhom hprod π) fun _ ⟨_, hz_nn, _, hEq⟩ =>
-    hEq ▸ expenditure_nonneg hπ hz_nn
+  le_sInf fun _ ⟨_, hz_nn, _, hEq⟩ => hEq ▸ EReal.coe_nonneg.2 (expenditure_nonneg hπ hz_nn)
+
+/-- `unitCost f π = ⊤` if and only if no nonnegative input bundle achieves output at least `1`
+(in particular, for every dormant technology `f ≡ 0`). -/
+theorem unitCost_eq_top_iff (f : (G → ℝ) → ℝ) (π : G → ℝ) :
+    unitCost f π = ⊤ ↔ ∀ z : G → ℝ, (∀ g, 0 ≤ z g) → f z < 1 := by
+  constructor
+  · intro htop z hz
+    by_contra h1
+    have hle : unitCost f π ≤ (expenditure π z : EReal) :=
+      unitCost_le_expenditure hz (not_lt.1 h1)
+    rw [htop] at hle
+    exact EReal.coe_ne_top _ (top_unique hle)
+  · intro hlt
+    exact top_unique <| le_sInf fun _ ⟨z, hz, hf1, _⟩ => absurd hf1 (not_le.2 (hlt z hz))
+
+/-- A productive positively homogeneous degree-`1` technology has finite `unitCost f π ≠ ⊤`. -/
+theorem unitCost_ne_top {f : (G → ℝ) → ℝ} (hhom : IsHomogeneousDegOne f)
+    (hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < f z) (π : G → ℝ) :
+    unitCost f π ≠ ⊤ := by
+  obtain ⟨z₀, hz₀_nn, hz₀_pos⟩ := hprod
+  intro htop
+  have h1 : f ((f z₀)⁻¹ • z₀) < 1 :=
+    (unitCost_eq_top_iff f π).1 htop _ fun g => mul_nonneg (inv_pos.2 hz₀_pos).le (hz₀_nn g)
+  rw [hhom hz₀_nn (inv_pos.2 hz₀_pos), inv_mul_cancel₀ hz₀_pos.ne'] at h1
+  exact lt_irrefl 1 h1
 
 /-- **Zero-profit characterization via `unitCost`** ([CodenottiVaradarajan2007], Section 6.6,
-p. 153): for a productive positively homogeneous degree-`1` technology `f`, nonnegative input prices
-`π ≥ 0`, and output price `p₀ ≥ 0`, `p₀ ≤ unitCost f π` holds if and only if no nonnegative input
-plan makes strictly positive profit (`∀ z ≥ 0, p₀ * f z ≤ expenditure π z`). -/
+p. 153): for any positively homogeneous degree-`1` technology `f` (including dormant technologies
+`f ≡ 0`), nonnegative input prices `π ≥ 0`, and output price `p₀ ≥ 0`, `(p₀ : EReal) ≤ unitCost f π`
+holds if and only if no nonnegative input plan makes strictly positive profit
+(`∀ z ≥ 0, p₀ * f z ≤ expenditure π z`). -/
 theorem le_unitCost_iff_forall_mul_le {f : (G → ℝ) → ℝ} (hhom : IsHomogeneousDegOne f)
-    (hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < f z) {π : G → ℝ} (hπ : ∀ g, 0 ≤ π g)
-    {p₀ : ℝ} (hp₀ : 0 ≤ p₀) :
-    p₀ ≤ unitCost f π ↔ ∀ z : G → ℝ, (∀ g, 0 ≤ z g) → p₀ * f z ≤ expenditure π z := by
+    {π : G → ℝ} (hπ : ∀ g, 0 ≤ π g) {p₀ : ℝ} (hp₀ : 0 ≤ p₀) :
+    (p₀ : EReal) ≤ unitCost f π ↔ ∀ z : G → ℝ, (∀ g, 0 ≤ z g) → p₀ * f z ≤ expenditure π z := by
   constructor
   · intro hle z hz
     rcases le_or_gt (f z) 0 with hf0 | hf_pos
     · exact (mul_nonpos_of_nonneg_of_nonpos hp₀ hf0).trans (expenditure_nonneg hπ hz)
-    · have hinf := hle.trans <| csInf_le (unitCost_set_bddBelow f hπ)
-        ⟨(f z)⁻¹ • z, fun g => mul_nonneg (inv_pos.2 hf_pos).le (hz g),
-          by rw [hhom hz (inv_pos.2 hf_pos), inv_mul_cancel₀ hf_pos.ne'], rfl⟩
-      rw [expenditure_smul_right, le_inv_mul_iff₀ hf_pos] at hinf
+    · have hinf : (p₀ : EReal) ≤ (expenditure π ((f z)⁻¹ • z) : EReal) :=
+        hle.trans <| unitCost_le_expenditure
+          (fun g => mul_nonneg (inv_pos.2 hf_pos).le (hz g))
+          (by rw [hhom hz (inv_pos.2 hf_pos), inv_mul_cancel₀ hf_pos.ne'])
+      have hle' := EReal.coe_le_coe_iff.1 hinf
+      rw [expenditure_smul_right, le_inv_mul_iff₀ hf_pos] at hle'
       linarith
-  · exact fun hall => le_csInf (unitCost_set_nonempty hhom hprod π) fun _ ⟨z, hz, hf1, hEq⟩ =>
-      hEq ▸ ((mul_one p₀).symm.le.trans (mul_le_mul_of_nonneg_left hf1 hp₀)).trans (hall z hz)
-
-theorem unitCost_le_expenditure {f : (G → ℝ) → ℝ} {π z : G → ℝ}
-    (hπ : ∀ g, 0 ≤ π g) (hz : ∀ g, 0 ≤ z g) (hf : 1 ≤ f z) :
-    unitCost f π ≤ expenditure π z :=
-  csInf_le (unitCost_set_bddBelow f hπ) ⟨z, hz, hf, rfl⟩
+  · exact fun hall => le_sInf fun _ ⟨z, hz, hf1, hEq⟩ =>
+      hEq ▸ EReal.coe_le_coe_iff.2
+        (((mul_one p₀).symm.le.trans (mul_le_mul_of_nonneg_left hf1 hp₀)).trans (hall z hz))
 
 /-- **Linear technology unit-cost characterization** ([CodenottiVaradarajan2007], Section 6.6.2,
-p. 155): for `a` with `∃ g, 0 < a g` and `π ≥ 0`, `p₀ ≤ unitCost (linearUtility a) π`
-(`p₀ ≥ 0`) holds iff `a g * p₀ ≤ π g` for every good `g`. -/
+p. 155): for any linear technology `linearUtility a` (including dormant `a = 0`), `π ≥ 0`, and
+`p₀ ≥ 0`, `(p₀ : EReal) ≤ unitCost (linearUtility a) π` holds iff `a g * p₀ ≤ π g` for every
+good `g`. -/
 theorem le_unitCost_linearUtility_iff {a π : G → ℝ}
-    (hpos : ∃ g, 0 < a g) (hπ : ∀ g, 0 ≤ π g) {p₀ : ℝ} (hp₀ : 0 ≤ p₀) :
-    p₀ ≤ unitCost (linearUtility a) π ↔ ∀ g : G, a g * p₀ ≤ π g := by
+    (hπ : ∀ g, 0 ≤ π g) {p₀ : ℝ} (hp₀ : 0 ≤ p₀) :
+    (p₀ : EReal) ≤ unitCost (linearUtility a) π ↔ ∀ g : G, a g * p₀ ≤ π g := by
   classical
   have hnn (g k : G) : 0 ≤ (Pi.single g (1 : ℝ) : G → ℝ) k := by by_cases h : k = g <;> simp [h]
-  have hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < linearUtility a z :=
-    let ⟨g₀, hg₀⟩ := hpos
-    ⟨Pi.single g₀ 1, hnn g₀, by simpa [linearUtility_eq_sum, Pi.single_apply] using hg₀⟩
-  rw [le_unitCost_iff_forall_mul_le (isHomogeneousDegOne_linearUtility a) hprod hπ hp₀]
+  rw [le_unitCost_iff_forall_mul_le (isHomogeneousDegOne_linearUtility a) hπ hp₀]
   refine ⟨fun hall g => ?_, fun hle z hz => ?_⟩
   · have h1 := hall (Pi.single g 1) (hnn g)
     simp only [linearUtility_eq_sum, expenditure_eq_sum, Pi.single_apply, mul_ite, mul_one,
@@ -180,14 +199,12 @@ theorem le_unitCost_linearUtility_iff {a π : G → ℝ}
 
 /-- **Closed-form Cobb–Douglas unit cost** ([CodenottiVaradarajan2007], Section 6.6.2, p. 155):
 for positive exponents `a > 0` summing to `1` and positive prices `π > 0`,
-`unitCost (cobbDouglasUtility a) π = ∏ g, (π g / a g) ^ (a g)`. -/
+`unitCost (cobbDouglasUtility a) π = ((∏ g, (π g / a g) ^ (a g) : ℝ) : EReal)`. -/
 theorem unitCost_cobbDouglasUtility {a π : G → ℝ} (ha : ∀ g, 0 < a g) (ha_sum : ∑ g : G, a g = 1)
     (hπ : ∀ g, 0 < π g) :
-    unitCost (cobbDouglasUtility a) π = ∏ g : G, (π g / a g) ^ (a g) := by
+    unitCost (cobbDouglasUtility a) π = ((∏ g : G, (π g / a g) ^ (a g) : ℝ) : EReal) := by
   have hhom : IsHomogeneousDegOne (cobbDouglasUtility a) :=
     fun _ hb _ hc => cobbDouglasUtility_smul ha_sum hb hc
-  have hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < cobbDouglasUtility a z :=
-    ⟨fun _ => 1, fun _ => zero_le_one, by simp [cobbDouglasUtility_eq_prod]⟩
   set C : ℝ := ∏ g : G, (π g / a g) ^ (a g)
   have hC_pos : 0 < C := prod_pos fun g _ => Real.rpow_pos_of_pos (div_pos (hπ g) (ha g)) _
   refine le_antisymm ?_ ?_
@@ -203,9 +220,9 @@ theorem unitCost_cobbDouglasUtility {a π : G → ℝ} (ha : ∀ g, 0 < a g) (ha
       rw [expenditure_eq_sum, sum_congr rfl fun g _ =>
         show π g * z g = a g * C by rw [← mul_assoc, mul_div_cancel₀ _ (hπ g).ne'],
         ← sum_mul, ha_sum, one_mul]
-    exact hexp ▸ unitCost_le_expenditure (fun g => (hπ g).le)
+    exact hexp ▸ unitCost_le_expenditure
       (fun g => mul_nonneg (div_nonneg (ha g).le (hπ g).le) hC_pos.le) hfz.ge
-  · rw [le_unitCost_iff_forall_mul_le hhom hprod (fun g => (hπ g).le) hC_pos.le]
+  · rw [le_unitCost_iff_forall_mul_le hhom (fun g => (hπ g).le) hC_pos.le]
     intro z hz
     have hgm := Real.geom_mean_le_arith_mean_weighted univ a (fun g => π g * z g / a g)
       (fun g _ => (ha g).le) ha_sum fun g _ => div_nonneg (mul_nonneg (hπ g).le (hz g)) (ha g).le
@@ -219,11 +236,12 @@ theorem unitCost_cobbDouglasUtility {a π : G → ℝ} (ha : ∀ g, 0 < a g) (ha
 
 /-- **Closed-form CES unit cost** ([CodenottiVaradarajan2007], Section 6.6.2, p. 155): for
 `a > 0`, `0 < ρ < 1`, `σ = 1 / (1 - ρ)`, and positive prices `π > 0`,
-`unitCost (cesUtility a ρ) π = (∑ g, (a g) ^ σ * (π g) ^ (1 - σ)) ^ (1 / (1 - σ))`. -/
+`unitCost (cesUtility a ρ) π = ((∑ g, (a g) ^ σ * (π g) ^ (1 - σ)) ^ (1 / (1 - σ)) : EReal)`. -/
 theorem unitCost_cesUtility [Nonempty G] {a π : G → ℝ} {ρ : ℝ}
     (ha : ∀ g, 0 < a g) (hρ0 : 0 < ρ) (hρ1 : ρ < 1) (hπ : ∀ g, 0 < π g) :
     let σ : ℝ := 1 / (1 - ρ)
-    unitCost (cesUtility a ρ) π = (∑ g : G, (a g) ^ σ * (π g) ^ (1 - σ)) ^ (1 / (1 - σ)) := by
+    unitCost (cesUtility a ρ) π =
+      (((∑ g : G, (a g) ^ σ * (π g) ^ (1 - σ)) ^ (1 / (1 - σ)) : ℝ) : EReal) := by
   intro σ
   have h1ρ_pos : 0 < 1 - ρ := by linarith
   have h1σ_eq : 1 - σ = -ρ / (1 - ρ) := by
@@ -237,10 +255,6 @@ theorem unitCost_cesUtility [Nonempty G] {a π : G → ℝ} {ρ : ℝ}
   have hC_pos : 0 < C := Real.rpow_pos_of_pos hD_pos _
   have hhom : IsHomogeneousDegOne (cesUtility a ρ) :=
     isHomogeneousDegOne_cesUtility (fun g => (ha g).le) hρ0.ne'
-  have hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < cesUtility a ρ z := by
-    refine ⟨fun _ => 1, fun _ => zero_le_one, ?_⟩
-    rw [cesUtility_of_pos_exp hρ0]
-    exact Real.rpow_pos_of_pos (sum_pos (fun g _ => by simpa using ha g) univ_nonempty) _
   have hD_eq_ces : D = ∑ g : G, (a g) ^ (1 / (1 - ρ)) * (π g) ^ (-ρ / (1 - ρ)) :=
     sum_congr rfl fun g _ => by rw [h1σ_eq]
   have hdem_pos (m : ℝ) (hm : 0 < m) (g : G) : 0 < cesDemand a ρ π m g := by
@@ -265,9 +279,9 @@ theorem unitCost_cesUtility [Nonempty G] {a π : G → ℝ} {ρ : ℝ}
     real_log
   refine le_antisymm ?_ ?_
   · exact expenditure_cesDemand ha hρ1 hπ C ▸
-      unitCost_le_expenditure (fun g => (hπ g).le) (fun g => (hdem_pos C hC_pos g).le)
+      unitCost_le_expenditure (fun g => (hdem_pos C hC_pos g).le)
         ((hces_at_dem C hC_pos).trans hC_mul_inv).ge
-  · rw [le_unitCost_iff_forall_mul_le hhom hprod (fun g => (hπ g).le) hC_pos.le]
+  · rw [le_unitCost_iff_forall_mul_le hhom (fun g => (hπ g).le) hC_pos.le]
     intro z hz
     rcases (expenditure_nonneg (fun g => (hπ g).le) hz).eq_or_lt with h0 | hm_pos
     · rw [IsBudgetFeasible.eq_zero_of_zero hπ ⟨hz, h0.symm.le⟩, expenditure_zero_right]
@@ -294,18 +308,21 @@ private theorem mul_exp_affine_convex_le {α : Type*} {w c s t : ℝ} (hw : 0 �
   simp only [smul_eq_mul] at hexp ⊢
   nlinarith [mul_le_mul_of_nonneg_left hexp hw]
 
-/-- Convexity of the log-price zero-profit constraint `exp (ψ o) ≤ unitCost (linearUtility a)
-(exp ∘ ψ ∘ inl)` ([CodenottiVaradarajan2007], Section 6.6.2, p. 155). -/
+/-- Convexity of the log-price zero-profit constraint `(exp (ψ o) : EReal) ≤
+unitCost (linearUtility a) (exp ∘ ψ ∘ inl)` ([CodenottiVaradarajan2007], Section 6.6.2, p. 155),
+including dormant `a = 0`. -/
 theorem convex_logPriceUnitCost_linear {I : Type*} {a : G → ℝ} (ha : ∀ g, 0 ≤ a g)
-    (hpos : ∃ g, 0 < a g) (o : G ⊕ I) :
+    (o : G ⊕ I) :
     Convex ℝ {ψ : G ⊕ I → ℝ |
-      Real.exp (ψ o) ≤ unitCost (linearUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} := by
+      (Real.exp (ψ o) : EReal) ≤
+        unitCost (linearUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} := by
   have heq : {ψ : G ⊕ I → ℝ |
-        Real.exp (ψ o) ≤ unitCost (linearUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} =
+        (Real.exp (ψ o) : EReal) ≤
+          unitCost (linearUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} =
       {ψ : G ⊕ I → ℝ | ∀ g : G, a g * Real.exp (ψ o - ψ (Sum.inl g)) ≤ 1} := by
     ext ψ
     rw [mem_ofPred_eq, mem_ofPred_eq,
-      le_unitCost_linearUtility_iff hpos (fun g => (Real.exp_pos _).le) (Real.exp_pos _).le]
+      le_unitCost_linearUtility_iff (fun g => (Real.exp_pos _).le) (Real.exp_pos _).le]
     exact forall_congr' fun g => by
       rw [Real.exp_sub, ← mul_div_assoc, div_le_one (Real.exp_pos _)]
   rw [heq]
@@ -314,18 +331,21 @@ theorem convex_logPriceUnitCost_linear {I : Type*} {a : G → ℝ} (ha : ∀ g, 
   simp only [one_mul, mem_ofPred_eq] at hle h₁ h₂ ⊢
   nlinarith [h₁ g, h₂ g]
 
-/-- Convexity of the log-price zero-profit constraint `exp (ψ o) ≤ unitCost (cobbDouglasUtility a)
-(exp ∘ ψ ∘ inl)` ([CodenottiVaradarajan2007], Section 6.6.2, p. 155). -/
+/-- Convexity of the log-price zero-profit constraint `(exp (ψ o) : EReal) ≤
+unitCost (cobbDouglasUtility a) (exp ∘ ψ ∘ inl)` ([CodenottiVaradarajan2007], Section 6.6.2,
+p. 155). -/
 theorem convex_logPriceUnitCost_cobbDouglas {I : Type*} {a : G → ℝ}
     (ha : ∀ g, 0 < a g) (ha_sum : ∑ g : G, a g = 1) (o : G ⊕ I) :
     Convex ℝ {ψ : G ⊕ I → ℝ |
-      Real.exp (ψ o) ≤ unitCost (cobbDouglasUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} := by
+      (Real.exp (ψ o) : EReal) ≤
+        unitCost (cobbDouglasUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} := by
   have heq : {ψ : G ⊕ I → ℝ |
-        Real.exp (ψ o) ≤ unitCost (cobbDouglasUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} =
+        (Real.exp (ψ o) : EReal) ≤
+          unitCost (cobbDouglasUtility a) (fun g => Real.exp (ψ (Sum.inl g)))} =
       {ψ : G ⊕ I → ℝ | ψ o ≤ ∑ g : G, a g * (ψ (Sum.inl g) - Real.log (a g))} := by
     ext ψ
     rw [mem_ofPred_eq, mem_ofPred_eq,
-      unitCost_cobbDouglasUtility ha ha_sum (fun g => Real.exp_pos _)]
+      unitCost_cobbDouglasUtility ha ha_sum (fun g => Real.exp_pos _), EReal.coe_le_coe_iff]
     have hprod_pos : 0 < ∏ g : G, (Real.exp (ψ (Sum.inl g)) / a g) ^ (a g) :=
       prod_pos fun g _ => Real.rpow_pos_of_pos (div_pos (Real.exp_pos _) (ha g)) _
     rw [← Real.log_le_log_iff (Real.exp_pos _) hprod_pos, Real.log_exp,
@@ -343,21 +363,24 @@ theorem convex_logPriceUnitCost_cobbDouglas {I : Type*} {a : G → ℝ}
   rw [hst, sub_self, zero_mul] at hexp
   nlinarith
 
-/-- Convexity of the log-price zero-profit constraint `exp (ψ o) ≤ unitCost (cesUtility a ρ)
-(exp ∘ ψ ∘ inl)` for `0 < ρ < 1` ([CodenottiVaradarajan2007], Section 6.6.2, p. 155). -/
+/-- Convexity of the log-price zero-profit constraint `(exp (ψ o) : EReal) ≤
+unitCost (cesUtility a ρ) (exp ∘ ψ ∘ inl)` for `0 < ρ < 1` ([CodenottiVaradarajan2007],
+Section 6.6.2, p. 155). -/
 theorem convex_logPriceUnitCost_ces [Nonempty G] {I : Type*} {a : G → ℝ} {ρ : ℝ}
     (ha : ∀ g, 0 < a g) (hρ0 : 0 < ρ) (hρ1 : ρ < 1) (o : G ⊕ I) :
     Convex ℝ {ψ : G ⊕ I → ℝ |
-      Real.exp (ψ o) ≤ unitCost (cesUtility a ρ) (fun g => Real.exp (ψ (Sum.inl g)))} := by
+      (Real.exp (ψ o) : EReal) ≤
+        unitCost (cesUtility a ρ) (fun g => Real.exp (ψ (Sum.inl g)))} := by
   set σ : ℝ := 1 / (1 - ρ)
   have h1σ_neg : 1 - σ < 0 := sub_neg.mpr (one_lt_one_div (by linarith) (by linarith))
   have heq : {ψ : G ⊕ I → ℝ |
-        Real.exp (ψ o) ≤ unitCost (cesUtility a ρ) (fun g => Real.exp (ψ (Sum.inl g)))} =
+        (Real.exp (ψ o) : EReal) ≤
+          unitCost (cesUtility a ρ) (fun g => Real.exp (ψ (Sum.inl g)))} =
       {ψ : G ⊕ I → ℝ |
         ∑ g : G, (a g) ^ σ * Real.exp ((1 - σ) * (ψ (Sum.inl g) - ψ o)) ≤ 1} := by
     ext ψ
     rw [mem_ofPred_eq, mem_ofPred_eq,
-      unitCost_cesUtility ha hρ0 hρ1 (fun g => Real.exp_pos _)]
+      unitCost_cesUtility ha hρ0 hρ1 (fun g => Real.exp_pos _), EReal.coe_le_coe_iff]
     set D : ℝ := ∑ g : G, (a g) ^ σ * (Real.exp (ψ (Sum.inl g))) ^ (1 - σ)
     have hD_pos : 0 < D := sum_pos
       (fun g _ => mul_pos (Real.rpow_pos_of_pos (ha g) _)
@@ -589,9 +612,9 @@ p. 154) characterizing equilibria of the CRS production economy `M` (equivalentl
   -- `(6.11)`: technological feasibility `q_{k, o_k} ≤ f_k(z_k)` for original & utility firms.
   (∀ k : K, q (Sum.inl k) ≤ M.prodFn k (z (Sum.inl k))) ∧
   (∀ i : I, q (Sum.inr i) ≤ M.utility i (z (Sum.inr i))) ∧
-  -- `(6.12)`: zero-profit unit-cost inequality `π_{o_k} ≤ c_k(π_1, …, π_n)`.
-  (∀ k : K, π (Sum.inl (M.outputGood k)) ≤ unitCost (M.prodFn k) (π ∘ Sum.inl)) ∧
-  (∀ i : I, π (Sum.inr i) ≤ unitCost (M.utility i) (π ∘ Sum.inl)) ∧
+  -- `(6.12)`: zero-profit unit-cost inequality `(π_{o_k} : EReal) ≤ c_k(π_1, …, π_n)`.
+  (∀ k : K, (π (Sum.inl (M.outputGood k)) : EReal) ≤ unitCost (M.prodFn k) (π ∘ Sum.inl)) ∧
+  (∀ i : I, (π (Sum.inr i) : EReal) ≤ unitCost (M.utility i) (π ∘ Sum.inl)) ∧
   -- `(6.13)`: market clearing for original goods `1, …, n`.
   (∀ g : G, (∑ k : K, z (Sum.inl k) g) + (∑ i : I, z (Sum.inr i) g) ≤
     M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g) ∧
@@ -601,12 +624,10 @@ p. 154) characterizing equilibria of the CRS production economy `M` (equivalentl
 /-- **Every feasible solution of System `G` yields a competitive equilibrium of `M`**
 ([CodenottiVaradarajan2007], Section 6.6.1, pp. 154–155): the dual sum-of-inequalities argument
 forces exact zero-profit production, exact budget exhaustion, Marshallian demand optimality for
-every consumer, and complementary slackness. -/
+every consumer, and complementary slackness (including for dormant CRS producers). -/
 theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
     (hprod_hom : ∀ k : K, IsHomogeneousDegOne (M.prodFn k))
-    (hprod_pos : ∀ k : K, ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < M.prodFn k z)
     (hutil_hom : ∀ i : I, IsHomogeneousDegOne (M.utility i))
-    (hutil_pos : ∀ i : I, ∃ b : G → ℝ, (∀ g, 0 ≤ b g) ∧ 0 < M.utility i b)
     {π : G ⊕ I → ℝ} {x : I → ℝ} {z : K ⊕ I → G → ℝ} {q : K ⊕ I → ℝ}
     (hG : M.IsSystemGFeasible π x z q) :
     M.IsEquilibrium (fun i => z (Sum.inr i)) (fun k => z (Sum.inl k))
@@ -621,10 +642,10 @@ theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
     exact h613 g
   have hno_posK (k : K) : ∀ z', (∀ g, 0 ≤ z' g) →
       p (M.outputGood k) * M.prodFn k z' ≤ expenditure p z' :=
-    (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k) hπG (hπG _)).1 (h612K k)
+    (le_unitCost_iff_forall_mul_le (hprod_hom k) hπG (hπG _)).1 (h612K k)
   have hno_posI (i : I) : ∀ b, (∀ g, 0 ≤ b g) →
       π (Sum.inr i) * M.utility i b ≤ expenditure p b :=
-    (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) hπG (hπI i).le).1 (h612I i)
+    (le_unitCost_iff_forall_mul_le (hutil_hom i) hπG (hπI i).le).1 (h612I i)
   have hK_nn (k : K) : 0 ≤ expenditure p (z (Sum.inl k)) - p (M.outputGood k) * q (Sum.inl k) :=
     sub_nonneg.2 <| (mul_le_mul_of_nonneg_left (h611K k) (hπG _)).trans (hno_posK k _ (hz_nn _))
   have hI_nn (i : I) : 0 ≤ expenditure p (z (Sum.inr i)) - expenditure p (M.endowment i) :=
@@ -667,14 +688,25 @@ theorem isEquilibrium_of_isSystemGFeasible [DecidableEq G]
   exact ((hno_posI i b hb.1).trans hb.2).trans <| (h610 i).trans <|
     mul_le_mul_of_nonneg_left ((h614 i).trans (h611I i)) (hπI i).le
 
+/-- Shared helper: a productive homogeneous technology with `0 < unitCost f π` has finite positive
+real value `(unitCost f π).toReal`. -/
+private theorem coe_toReal_unitCost {f : (G → ℝ) → ℝ} (hhom : IsHomogeneousDegOne f)
+    (hprod : ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < f z) {π : G → ℝ}
+    (hc_pos : 0 < unitCost f π) :
+    ((unitCost f π).toReal : EReal) = unitCost f π ∧ 0 < (unitCost f π).toReal := by
+  have hcoe : ((unitCost f π).toReal : EReal) = unitCost f π :=
+    EReal.coe_toReal (unitCost_ne_top hhom hprod π) (ne_of_gt (lt_trans (EReal.bot_lt_zero) hc_pos))
+  exact ⟨hcoe, EReal.coe_pos.1 (hcoe.symm ▸ hc_pos)⟩
+
 /-- Shared helper: for any homogeneous-of-degree-`1` productive utility `u` with positive unit cost
 `0 < unitCost u π`, every optimal demand bundle `b ∈ demandSet u π m` attains utility at least
-`m / unitCost u π`. -/
+`m / (unitCost u π).toReal`. -/
 private theorem div_unitCost_le_utility_of_mem_demandSet {u : (G → ℝ) → ℝ} {π b : G → ℝ} {m : ℝ}
     (hhom : IsHomogeneousDegOne u) (hprod : ∃ y : G → ℝ, (∀ g, 0 ≤ y g) ∧ 0 < u y)
-    (hπ : ∀ g, 0 ≤ π g) (hm : 0 ≤ m) (hc_pos : 0 < unitCost u π)
+    (hm : 0 ≤ m) (hc_pos : 0 < unitCost u π)
     (hb : b ∈ demandSet u π m) :
-    m / unitCost u π ≤ u b := by
+    m / (unitCost u π).toReal ≤ u b := by
+  obtain ⟨hcoe, hc_rpos⟩ := coe_toReal_unitCost hhom hprod hc_pos
   have hdem := Market.mem_demandSet.1 hb
   rcases hm.eq_or_lt with rfl | hm_pos
   · have hu0 : u 0 = 0 := by
@@ -685,20 +717,30 @@ private theorem div_unitCost_le_utility_of_mem_demandSet {u : (G → ℝ) → �
     exact hu0 ▸ hdem.2 0 ⟨fun _ => le_rfl, by rw [expenditure_zero_right]⟩
   · have hbound (y : G → ℝ) (hy_nn : ∀ g, 0 ≤ y g) (hy_u1 : 1 ≤ u y) :
         m / expenditure π y ≤ u b := by
-      have hpy_pos : 0 < expenditure π y := hc_pos.trans_le (unitCost_le_expenditure hπ hy_nn hy_u1)
+      have hpy_pos : 0 < expenditure π y :=
+        hc_rpos.trans_le <|
+          EReal.coe_le_coe_iff.1 (hcoe.trans_le (unitCost_le_expenditure hy_nn hy_u1))
       have hscale := hdem.2 ((m / expenditure π y) • y)
         ⟨fun g => mul_nonneg (div_pos hm_pos hpy_pos).le (hy_nn g),
           by rw [expenditure_smul_right, div_mul_cancel₀ m hpy_pos.ne']⟩
       rw [hhom hy_nn (div_pos hm_pos hpy_pos)] at hscale
       nlinarith [div_pos hm_pos hpy_pos]
-    have hset_ne := unitCost_set_nonempty hhom hprod π
-    have ⟨_, y₀, hy₀_nn, hy₀_u1, _⟩ := hset_ne
-    have hub_pos : 0 < u b :=
-      (div_pos hm_pos (hc_pos.trans_le (unitCost_le_expenditure hπ hy₀_nn hy₀_u1))).trans_le
-        (hbound y₀ hy₀_nn hy₀_u1)
-    refine (div_le_comm₀ hc_pos hub_pos).2 <| le_csInf hset_ne fun _ ⟨y, hy_nn, hy_u1, hEq⟩ => ?_
-    exact hEq ▸ (div_le_comm₀ hub_pos (hc_pos.trans_le (unitCost_le_expenditure hπ hy_nn hy_u1))).2
-      (hbound y hy_nn hy_u1)
+    obtain ⟨y₀, hy₀_nn, hy₀_pos⟩ := hprod
+    let y₁ : G → ℝ := (u y₀)⁻¹ • y₀
+    have hy₁_nn : ∀ g, 0 ≤ y₁ g := fun g => mul_nonneg (inv_pos.2 hy₀_pos).le (hy₀_nn g)
+    have hy₁_u1 : 1 ≤ u y₁ := by
+      rw [hhom hy₀_nn (inv_pos.2 hy₀_pos), inv_mul_cancel₀ hy₀_pos.ne']
+    have hpy₁_pos : 0 < expenditure π y₁ :=
+      hc_rpos.trans_le <|
+        EReal.coe_le_coe_iff.1 (hcoe.trans_le (unitCost_le_expenditure hy₁_nn hy₁_u1))
+    have hub_pos : 0 < u b := (div_pos hm_pos hpy₁_pos).trans_le (hbound y₁ hy₁_nn hy₁_u1)
+    refine (div_le_comm₀ hc_rpos hub_pos).2 (EReal.coe_le_coe_iff.1 ?_)
+    rw [hcoe]
+    refine le_sInf fun _ ⟨y, hy_nn, hy_u1, hEq⟩ => hEq ▸ EReal.coe_le_coe_iff.2 ?_
+    have hpy_pos : 0 < expenditure π y :=
+      hc_rpos.trans_le <|
+        EReal.coe_le_coe_iff.1 (hcoe.trans_le (unitCost_le_expenditure hy_nn hy_u1))
+    exact (div_le_comm₀ hub_pos hpy_pos).2 (hbound y hy_nn hy_u1)
 
 /-- Splitting a filtered finite sum over a sum type `α ⊕ β`. -/
 private theorem sum_filter_sum_type {α β : Type*} [Fintype α] [Fintype β]
@@ -709,12 +751,12 @@ private theorem sum_filter_sum_type {α β : Type*} [Fintype α] [Fintype β]
   simp only [sum_filter, Fintype.sum_sum_type]
 
 /-- **Converse of System `G` characterization** ([CodenottiVaradarajan2007], Section 6.6.1,
-p. 154): any equilibrium `(x, z, q, π)` of `M` for which each consumer's utility unit cost
-`c_i(π) = unitCost (M.utility i) π` is strictly positive yields a feasible solution of System `G`
-with `π'_{inl g} = π g` and `π'_{inr i} = unitCost (M.utility i) π`. -/
+p. 154): any equilibrium `(x, z, q, π)` of `M` (including economies with dormant CRS producers) for
+which each consumer's utility unit cost `c_i(π) = unitCost (M.utility i) π` is strictly positive
+yields a feasible solution of System `G` with `π'_{inl g} = π g` and
+`π'_{inr i} = (unitCost (M.utility i) π).toReal`. -/
 theorem exists_isSystemGFeasible_of_isEquilibrium [DecidableEq G]
     (hprod_hom : ∀ k : K, IsHomogeneousDegOne (M.prodFn k))
-    (hprod_pos : ∀ k : K, ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < M.prodFn k z)
     (hutil_hom : ∀ i : I, IsHomogeneousDegOne (M.utility i))
     (hutil_pos : ∀ i : I, ∃ b : G → ℝ, (∀ g, 0 ≤ b g) ∧ 0 < M.utility i b)
     {x : I → G → ℝ} {z : K → G → ℝ} {q : K → ℝ} {π : G → ℝ}
@@ -726,25 +768,26 @@ theorem exists_isSystemGFeasible_of_isEquilibrium [DecidableEq G]
       (∀ k, z' (Sum.inl k) = z k) ∧
       (∀ k, q' (Sum.inl k) = q k) ∧
       M.IsSystemGFeasible π' x' z' q' := by
-  let π' : G ⊕ I → ℝ := Sum.elim π fun i => unitCost (M.utility i) π
-  let x' : I → ℝ := fun i => expenditure π (M.endowment i) / unitCost (M.utility i) π
+  have hspec (i : I) := coe_toReal_unitCost (hutil_hom i) (hutil_pos i) (hc_pos i)
+  let π' : G ⊕ I → ℝ := Sum.elim π fun i => (unitCost (M.utility i) π).toReal
+  let x' : I → ℝ := fun i => expenditure π (M.endowment i) / (unitCost (M.utility i) π).toReal
   let z' : K ⊕ I → G → ℝ := Sum.elim z x
   let q' : K ⊕ I → ℝ := Sum.elim q x'
   have hx'_nn (i : I) : 0 ≤ x' i :=
-    div_nonneg (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hc_pos i).le
+    div_nonneg (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hspec i).2.le
   refine ⟨π', x', z', q', fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    heq.1, hc_pos, hx'_nn,
+    heq.1, fun i => (hspec i).2, hx'_nn,
     Sum.rec (fun k => (heq.2.1 k).1) fun i => (Market.mem_demandSet.1 (heq.2.2.1 i)).1.1,
     Sum.rec (fun k => (heq.2.1 k).2.1) hx'_nn,
     fun i => by
-      simp only [π', x', Sum.elim_inr, mul_div_cancel₀ _ (hc_pos i).ne']
+      simp only [π', x', Sum.elim_inr, mul_div_cancel₀ _ (hspec i).2.ne']
       exact le_rfl,
     fun k => (heq.2.1 k).2.2.1,
-    fun i => div_unitCost_le_utility_of_mem_demandSet (hutil_hom i) (hutil_pos i) heq.1
+    fun i => div_unitCost_le_utility_of_mem_demandSet (hutil_hom i) (hutil_pos i)
       (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hc_pos i) (heq.2.2.1 i),
-    fun k => (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k) heq.1 (heq.1 _)).2
+    fun k => (le_unitCost_iff_forall_mul_le (hprod_hom k) heq.1 (heq.1 _)).2
       (heq.2.1 k).2.2.2.1,
-    fun _ => le_rfl,
+    fun i => (hspec i).1.le,
     fun g => by
       have hclr := heq.2.2.2.1 g
       rw [excessDemand, sub_nonpos, add_comm] at hclr
@@ -774,30 +817,33 @@ theorem isEquilibrium_elimConsumerUtilities_of_isEquilibrium [DecidableEq I] [De
     {x : I → G → ℝ} {z : K → G → ℝ} {q : K → ℝ} {π : G → ℝ}
     (heq : M.IsEquilibrium x z q π)
     (hc_pos : ∀ i : I, 0 < unitCost (M.utility i) π) :
-    let π' : G ⊕ I → ℝ := Sum.elim π fun i => unitCost (M.utility i) π
+    let π' : G ⊕ I → ℝ := Sum.elim π fun i => (unitCost (M.utility i) π).toReal
     let x' : I → G ⊕ I → ℝ := fun i =>
-      (expenditure π (M.endowment i) / unitCost (M.utility i) π) • Pi.single (Sum.inr i) 1
+      (expenditure π (M.endowment i) / (unitCost (M.utility i) π).toReal) •
+        Pi.single (Sum.inr i) 1
     let z' : K ⊕ I → G ⊕ I → ℝ :=
       Sum.elim (fun k => Sum.elim (z k) 0) (fun i => Sum.elim (x i) 0)
     let q' : K ⊕ I → ℝ :=
-      Sum.elim q (fun i => expenditure π (M.endowment i) / unitCost (M.utility i) π)
+      Sum.elim q (fun i => expenditure π (M.endowment i) / (unitCost (M.utility i) π).toReal)
     M.elimConsumerUtilities.IsEquilibrium x' z' q' π' := by
   intro π' x' z' q'
-  have hπ'_nn : ∀ g : G ⊕ I, 0 ≤ π' g := Sum.rec heq.1 fun i => (hc_pos i).le
+  have hspec (i : I) := coe_toReal_unitCost (hutil_hom i) (hutil_pos i) (hc_pos i)
+  have hπ'_nn : ∀ g : G ⊕ I, 0 ≤ π' g := Sum.rec heq.1 fun i => (hspec i).2.le
   have hexp_elim (b : G → ℝ) : expenditure π' (Sum.elim b 0) = expenditure π b := by
     simp [expenditure_eq_sum, Fintype.sum_sum_type, π']
   have hexp_ge_inl (v : G ⊕ I → ℝ) (hv : ∀ j, 0 ≤ v j) :
       expenditure π (v ∘ Sum.inl) ≤ expenditure π' v := by
     rw [expenditure_eq_sum, expenditure_eq_sum, Fintype.sum_sum_type]
-    exact le_add_of_nonneg_right (sum_nonneg fun i _ => mul_nonneg (hc_pos i).le (hv (Sum.inr i)))
+    exact le_add_of_nonneg_right
+      (sum_nonneg fun i _ => mul_nonneg (hspec i).2.le (hv (Sum.inr i)))
   have hqI_le_u (i : I) : q' (Sum.inr i) ≤ M.utility i (x i) :=
-    div_unitCost_le_utility_of_mem_demandSet (hutil_hom i) (hutil_pos i) heq.1
+    div_unitCost_le_utility_of_mem_demandSet (hutil_hom i) (hutil_pos i)
       (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hc_pos i) (heq.2.2.1 i)
   have hexp_x_eq (i : I) : expenditure π (x i) = expenditure π (M.endowment i) := by
     have hdem := Market.mem_demandSet.1 (heq.2.2.1 i)
-    have hle1 := (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) heq.1
-      (hc_pos i).le).1 le_rfl (x i) hdem.1.1
-    exact le_antisymm hdem.1.2 (((div_le_iff₀' (hc_pos i)).1 (hqI_le_u i)).trans hle1)
+    have hle1 := (le_unitCost_iff_forall_mul_le (hutil_hom i) heq.1
+      (hspec i).2.le).1 (hspec i).1.le (x i) hdem.1.1
+    exact le_antisymm hdem.1.2 (((div_le_iff₀' (hspec i).2).1 (hqI_le_u i)).trans hle1)
   have hex_inl (g : G) : M.elimConsumerUtilities.excessDemand x' z' q' (Sum.inl g) =
       M.excessDemand x z q g := by
     rw [excessDemand, excessDemand, totalEndowment, totalEndowment, totalOutput, totalOutput,
@@ -823,32 +869,29 @@ theorem isEquilibrium_elimConsumerUtilities_of_isEquilibrium [DecidableEq I] [De
       rw [hexp_elim, (heq.2.1 k).2.2.2.2]
     · have hdem := Market.mem_demandSet.1 (heq.2.2.1 i)
       refine ⟨Sum.rec hdem.1.1 fun _ => le_rfl,
-        div_nonneg (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hc_pos i).le,
-        hqI_le_u i,
-        fun v hv => ((le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i) heq.1
-          (hc_pos i).le).1 le_rfl _ fun g => hv (Sum.inl g)).trans (hexp_ge_inl v hv), ?_⟩
+        div_nonneg (expenditure_nonneg heq.1 (M.endowment_nonneg i)) (hspec i).2.le, hqI_le_u i,
+        fun v hv => ((le_unitCost_iff_forall_mul_le (hutil_hom i) heq.1
+          (hspec i).2.le).1 (hspec i).1.le _ fun g => hv (Sum.inl g)).trans (hexp_ge_inl v hv), ?_⟩
       simp only [z', q', π', elimConsumerUtilities, Sum.elim_inr]
-      rw [hexp_elim, mul_div_cancel₀ _ (hc_pos i).ne', hexp_x_eq i]
+      rw [hexp_elim, mul_div_cancel₀ _ (hspec i).2.ne', hexp_x_eq i]
   · have hinc : expenditure π' (M.elimConsumerUtilities.endowment i) =
         expenditure π (M.endowment i) := by
       simp [expenditure_eq_sum, Fintype.sum_sum_type, elimConsumerUtilities, π']
     rw [Market.mem_demandSet, hinc]
-    refine ⟨isBudgetFeasible_smul_single (hc_pos i)
+    refine ⟨isBudgetFeasible_smul_single (hspec i).2
         (expenditure_nonneg heq.1 (M.endowment_nonneg i)), fun b hb => ?_⟩
     have h1 : π' (Sum.inr i) * b (Sum.inr i) ≤ expenditure π' b :=
       (expenditure_eq_sum π' b).symm ▸
         single_le_sum (fun g _ => mul_nonneg (hπ'_nn g) (hb.1 g)) (mem_univ (Sum.inr i))
     simpa only [elimConsumerUtilities, x', Pi.smul_apply, Pi.single_eq_same, smul_eq_mul,
-      mul_one] using (le_div_iff₀' (hc_pos i)).2 (h1.trans hb.2)
+      mul_one] using (le_div_iff₀' (hspec i).2).2 (h1.trans hb.2)
 
 /-- **Consumer-utility elimination `M → M'` (converse direction)** ([CodenottiVaradarajan2007],
 Section 6.6, pp. 153–154): any equilibrium `(x', z', q', π')` of `M.elimConsumerUtilities` with
 positive consumer-good prices `∀ i, 0 < π' (Sum.inr i)` projects to an equilibrium of `M`. -/
 theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
     (hprod_hom : ∀ k : K, IsHomogeneousDegOne (M.prodFn k))
-    (hprod_pos : ∀ k : K, ∃ z : G → ℝ, (∀ g, 0 ≤ z g) ∧ 0 < M.prodFn k z)
     (hutil_hom : ∀ i : I, IsHomogeneousDegOne (M.utility i))
-    (hutil_pos : ∀ i : I, ∃ b : G → ℝ, (∀ g, 0 ≤ b g) ∧ 0 < M.utility i b)
     {x' : I → G ⊕ I → ℝ} {z' : K ⊕ I → G ⊕ I → ℝ} {q' : K ⊕ I → ℝ} {π' : G ⊕ I → ℝ}
     (heq' : M.elimConsumerUtilities.IsEquilibrium x' z' q' π')
     (hπI : ∀ i : I, 0 < π' (Sum.inr i)) :
@@ -868,10 +911,10 @@ theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
       fun i => ?_,
       fun k => (heq'.2.1 (Sum.inl k)).2.2.1,
       fun i => (heq'.2.1 (Sum.inr i)).2.2.1,
-      fun k => (le_unitCost_iff_forall_mul_le (hprod_hom k) (hprod_pos k)
+      fun k => (le_unitCost_iff_forall_mul_le (hprod_hom k)
         (π := π' ∘ Sum.inl) (fun g => heq'.1 (Sum.inl g)) (heq'.1 (Sum.inl _))).2
         (huc (Sum.inl k)),
-      fun i => (le_unitCost_iff_forall_mul_le (hutil_hom i) (hutil_pos i)
+      fun i => (le_unitCost_iff_forall_mul_le (hutil_hom i)
         (π := π' ∘ Sum.inl) (fun g => heq'.1 (Sum.inl g)) (hπI i).le).2
         (huc (Sum.inr i)),
       fun g => ?_, fun i => ?_⟩
@@ -904,7 +947,7 @@ theorem isEquilibrium_of_elimConsumerUtilities [DecidableEq I] [DecidableEq G]
       have hz_nn : 0 ≤ ∑ k : K ⊕ I, z' k (Sum.inr i) :=
         sum_nonneg fun k _ => (heq'.2.1 k).1 (Sum.inr i)
       linarith
-  exact M.isEquilibrium_of_isSystemGFeasible hprod_hom hprod_pos hutil_hom hutil_pos hSys
+  exact M.isEquilibrium_of_isSystemGFeasible hprod_hom hutil_hom hSys
 
 /-! ### Log-price substitution `π_j = e^{ψ_j}` and convex feasibility (`§6.6.2`, p. 155) -/
 
@@ -919,9 +962,9 @@ Section 6.6.2, p. 155): obtained from System `G` `(6.10)`–`(6.14)` by substitu
   (∀ i : I, ∑ g : G, M.endowment i g * Real.exp (ψ (Sum.inl g) - ψ (Sum.inr i)) ≤ x i) ∧
   (∀ k : K, q (Sum.inl k) ≤ M.prodFn k (z (Sum.inl k))) ∧
   (∀ i : I, q (Sum.inr i) ≤ M.utility i (z (Sum.inr i))) ∧
-  (∀ k : K, Real.exp (ψ (Sum.inl (M.outputGood k))) ≤
+  (∀ k : K, (Real.exp (ψ (Sum.inl (M.outputGood k))) : EReal) ≤
     unitCost (M.prodFn k) (fun g => Real.exp (ψ (Sum.inl g)))) ∧
-  (∀ i : I, Real.exp (ψ (Sum.inr i)) ≤
+  (∀ i : I, (Real.exp (ψ (Sum.inr i)) : EReal) ≤
     unitCost (M.utility i) (fun g => Real.exp (ψ (Sum.inl g)))) ∧
   (∀ g : G, (∑ k : K, z (Sum.inl k) g) + (∑ i : I, z (Sum.inr i) g) ≤
     M.totalEndowment g + M.totalOutput (fun k => q (Sum.inl k)) g) ∧
@@ -957,10 +1000,10 @@ theorem convex_setOf_isLogPriceFeasible [DecidableEq G]
     (hprod_conc : ∀ k : K, ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (M.prodFn k))
     (hutil_conc : ∀ i : I, ConcaveOn ℝ {b : G → ℝ | ∀ g, 0 ≤ b g} (M.utility i))
     (hprod_uc : ∀ k : K, Convex ℝ {ψ : G ⊕ I → ℝ |
-      Real.exp (ψ (Sum.inl (M.outputGood k))) ≤
+      (Real.exp (ψ (Sum.inl (M.outputGood k))) : EReal) ≤
         unitCost (M.prodFn k) (fun g => Real.exp (ψ (Sum.inl g)))})
     (hutil_uc : ∀ i : I, Convex ℝ {ψ : G ⊕ I → ℝ |
-      Real.exp (ψ (Sum.inr i)) ≤
+      (Real.exp (ψ (Sum.inr i)) : EReal) ≤
         unitCost (M.utility i) (fun g => Real.exp (ψ (Sum.inl g)))}) :
     Convex ℝ {v : (G ⊕ I → ℝ) × (I → ℝ) × (K ⊕ I → G → ℝ) × (K ⊕ I → ℝ) |
       let (ψ, x, z, q) := v; M.IsLogPriceFeasible ψ x z q} := by
