@@ -13685,8 +13685,8 @@ register_result "btree-rank-comparison-lower-bound" where
     general (BTree α β × α) inputs (IsRank.lowerBound_infinite), and over well-formed B-trees \
     WFInput α β t of minimum degree t ≥ 2 (IsRank.lowerBound_wfInput_infinite). Bounds \
     comparison queries in FreeM (LEQuery α) rather than machine instructions. The companion \
-    lookup bound is in the LookupLowerBound module, proved for trees with distinct values \
-    (IsLookup.lowerBound_wfInput_infinite assumes an infinite value type)."
+    lookup bound, ⌈log₂(2n + 1)⌉ for every value type, is in the LookupLowerBound module \
+    (IsLookup.lowerBound_wfInput_infinite)."
 
 register_result "nexp-bounded-acceptance-complete" where
   title := "Bounded nondeterministic acceptance is NEXP-complete, and its EXP membership \

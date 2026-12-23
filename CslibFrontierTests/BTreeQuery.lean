@@ -621,35 +621,59 @@ example : (lookupQ 0 outOfOrderTree).eval orderOracle = none ∧
   simp [outOfOrderTree, lookupQ_def, lookupM.eq_def, orderOracle]
 
 -- Empty tree: the per-tree bound is `0` ...
-example : Nat.clog 2 ((.leaf : BTree ℕ String).size + 1) = 0 := by decide
+example : Nat.clog 2 (2 * (.leaf : BTree ℕ String).size + 1) = 0 := by decide
 
 -- ... and it is attained: `lookupQ` asks nothing on the empty tree, under every oracle.
 example (oracle : {ι : Type} → LEQuery ℕ ι → ι) (k : ℕ) :
     (lookupQ k (.leaf : BTree ℕ String)).countQueries oracle = 0 := by
   simp [lookupQ_def, lookupM.eq_def]
 
--- Per-tree bound on `sampleTree`: size 5, so 3 comparisons.
+-- Five entries: eleven positions for the query key, so some lookup makes four comparisons.
 example : ∃ (k : ℕ) (oracle : {ι : Type} → LEQuery ℕ ι → ι),
-    3 ≤ (lookupBinQ k sampleTree).countQueries oracle := by
+    4 ≤ (lookupBinQ k sampleTree).countQueries oracle := by
   have hkeys : (sampleTree.toList.map Prod.fst).Nodup := by decide
-  have hvals : (sampleTree.toList.map Prod.snd).Nodup := by decide
-  obtain ⟨k, oracle, h⟩ := lookup_lowerBound_infinite lookupBinQ_isLookup sampleTree hkeys hvals
-  exact ⟨k, oracle, (by decide : 3 ≤ Nat.clog 2 (sampleTree.size + 1)).trans h⟩
+  obtain ⟨k, oracle, h⟩ := lookup_lowerBound_infinite lookupBinQ_isLookup sampleTree hkeys
+  exact ⟨k, oracle, (by decide : 4 ≤ Nat.clog 2 (2 * sampleTree.size + 1)).trans h⟩
+
+/-- A set of three keys: every value is `()`. -/
+def sampleSet : BTree ℕ Unit :=
+  .node .leaf [(1, (), .leaf), (2, (), .leaf), (4, (), .leaf)]
+
+-- Sets are covered: lookup has two results here, yet some lookup makes three comparisons.
+example : ∃ (k : ℕ) (oracle : {ι : Type} → LEQuery ℕ ι → ι),
+    3 ≤ (lookupQ k sampleSet).countQueries oracle := by
+  obtain ⟨k, oracle, h⟩ := lookup_lowerBound_infinite lookupQ_isLookup sampleSet (by decide)
+  exact ⟨k, oracle, (by decide : 3 ≤ Nat.clog 2 (2 * sampleSet.size + 1)).trans h⟩
+
+/-- A map whose three values are all `"a"`. -/
+def repeatedTree : BTree ℕ String :=
+  .node .leaf [(1, "a", .leaf), (2, "a", .leaf), (4, "a", .leaf)]
+
+-- Repeated values are covered too.
+example : ∃ (k : ℕ) (oracle : {ι : Type} → LEQuery ℕ ι → ι),
+    3 ≤ (lookupBinQ k repeatedTree).countQueries oracle := by
+  obtain ⟨k, oracle, h⟩ := lookup_lowerBound_infinite lookupBinQ_isLookup repeatedTree (by decide)
+  exact ⟨k, oracle, (by decide : 3 ≤ Nat.clog 2 (2 * repeatedTree.size + 1)).trans h⟩
 
 -- Uncurried `LowerBound` for `lookupQ` without fixing a tree degree.
 example : LowerBound (fun p : BTree ℕ ℕ × ℕ => lookupQ p.2 p.1) (fun p => p.1.size)
-    (fun n => Nat.clog 2 (n + 1)) :=
+    (fun n => Nat.clog 2 (2 * n + 1)) :=
+  lookupQ_isLookup.lowerBound_infinite
+
+-- The same for sets.
+example : LowerBound (fun p : BTree ℕ Unit × ℕ => lookupQ p.2 p.1) (fun p => p.1.size)
+    (fun n => Nat.clog 2 (2 * n + 1)) :=
   lookupQ_isLookup.lowerBound_infinite
 
 -- The lower bound composes with the upper bound.
 example {t : ℕ} (ht : 2 ≤ t) (n : ℕ) :
-    Nat.clog 2 (n + 1) ≤ (Nat.clog 2 (2 * t) + 1) * (Nat.log t ((n + 1) / 2) + 1) :=
+    Nat.clog 2 (2 * n + 1) ≤ (Nat.clog 2 (2 * t) + 1) * (Nat.log t ((n + 1) / 2) + 1) :=
   ((lookupBinQ_isLookup (α := ℕ) (β := ℕ)).lowerBound_wfInput_infinite ht).le_upperBound
     lookupBinQ_upperBound_size n
 
 -- The same for linear in-node search.
 example {t : ℕ} (ht : 2 ≤ t) (n : ℕ) :
-    Nat.clog 2 (n + 1) ≤ 2 * t * (Nat.log t ((n + 1) / 2) + 1) :=
+    Nat.clog 2 (2 * n + 1) ≤ 2 * t * (Nat.log t ((n + 1) / 2) + 1) :=
   ((lookupQ_isLookup (α := ℕ) (β := ℕ)).lowerBound_wfInput_infinite ht).le_upperBound
     lookupQ_upperBound_size n
 
