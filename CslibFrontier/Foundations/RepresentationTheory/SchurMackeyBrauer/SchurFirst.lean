@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.RepresentationTheory.Character
 
-import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Ring
+import Mathlib.RepresentationTheory.Maschke
 
 /-!
 # Schur's First Orthogonality, Maschke Splitting, and Complete Irrep Systems
@@ -378,59 +377,11 @@ complement whenever `(|G| : K) ≠ 0`. -/
 theorem maschke_exists_invariant_compl [Fintype G] (hcard : (Fintype.card G : K) ≠ 0)
     (ρ : Representation K G V) (U : Submodule K V) (hU : ∀ g : G, ∀ u ∈ U, ρ g u ∈ U) :
     ∃ U' : Submodule K V, (∀ g : G, ∀ u ∈ U', ρ g u ∈ U') ∧ IsCompl U U' := by
-  -- Start from an arbitrary linear projection `π` onto `U` and average its `G`-conjugates.
-  obtain ⟨C, hC⟩ := Submodule.exists_isCompl U
-  let π : V →ₗ[K] V := U.subtype.comp (Submodule.projectionOnto U C hC)
-  have hπ_mem : ∀ v : V, π v ∈ U := fun v => (Submodule.projectionOnto U C hC v).property
-  have hπ_fix : ∀ u ∈ U, π u = u := fun u hu => by
-    change (Submodule.projectionOnto U C hC u).val = u
-    exact congrArg Subtype.val (Submodule.projectionOnto_apply_left hC ⟨u, hu⟩)
-  let P : V →ₗ[K] V :=
-    (Fintype.card G : K)⁻¹ • ∑ g : G, (ρ g).comp (π.comp (ρ g⁻¹))
-  have hP_act : ∀ (h : G) (v : V), P (ρ h v) = ρ h (P v) := by
-    intro h v
-    dsimp only [P]
-    simp only [LinearMap.smul_apply, LinearMap.sum_apply, LinearMap.comp_apply, map_smul, map_sum]
-    congr 1
-    refine Fintype.sum_equiv (Equiv.mulLeft h⁻¹) _ _ fun g => ?_
-    change ρ g (π (ρ g⁻¹ (ρ h v))) = ρ h (ρ (h⁻¹ * g) (π (ρ (h⁻¹ * g)⁻¹ v)))
-    rw [← mul_apply_eq_comp (ρ h), ← map_mul, mul_inv_cancel_left,
-      mul_inv_rev, inv_inv, map_mul, mul_apply_eq_comp]
-  have hP_mem : ∀ v : V, P v ∈ U := by
-    intro v
-    dsimp only [P]
-    rw [LinearMap.smul_apply, LinearMap.sum_apply]
-    exact U.smul_mem _ (U.sum_mem fun g _ => hU g _ (hπ_mem _))
-  have hP_fix : ∀ u ∈ U, P u = u := by
-    intro u hu
-    dsimp only [P]
-    rw [LinearMap.smul_apply, LinearMap.sum_apply]
-    have hterm : ∀ g : G, ((ρ g).comp (π.comp (ρ g⁻¹))) u = u := by
-      intro g
-      rw [LinearMap.comp_apply, LinearMap.comp_apply, hπ_fix _ (hU g⁻¹ u hu),
-        ← mul_apply_eq_comp, ← map_mul, mul_inv_cancel, map_one]
-      rfl
-    simp_rw [hterm]
-    rw [Finset.sum_const, Finset.card_univ, ← Nat.cast_smul_eq_nsmul K, smul_smul,
-      inv_mul_cancel₀ hcard, one_smul]
-  -- `ker P` is `G`-invariant and complements `U`.
-  refine ⟨LinearMap.ker P, fun g v hv => ?_, ?_⟩
-  · rw [LinearMap.mem_ker] at hv ⊢
-    rw [hP_act, hv, map_zero]
-  · rw [isCompl_iff]
-    constructor
-    · rw [disjoint_iff, Submodule.eq_bot_iff]
-      intro v hv
-      have hvU : v ∈ U := hv.left
-      have hvK : v ∈ LinearMap.ker P := hv.right
-      rw [LinearMap.mem_ker, hP_fix v hvU] at hvK
-      exact hvK
-    · rw [codisjoint_iff, Submodule.eq_top_iff']
-      intro v
-      have hdecomp : v = P v + (v - P v) := by abel
-      rw [hdecomp]
-      refine Submodule.add_mem_sup (hP_mem v) ?_
-      rw [LinearMap.mem_ker, map_sub, hP_fix _ (hP_mem v), sub_self]
+  have : NeZero (Nat.card G : K) := ⟨by rwa [Nat.card_eq_fintype_card]⟩
+  obtain ⟨U', hU'⟩ := exists_isCompl (⟨U, fun g _ hv => hU g _ hv⟩ : Subrepresentation ρ)
+  refine ⟨U'.toSubmodule, fun g _ hv => U'.apply_mem_toSubmodule g hv, ?_⟩
+  exact ⟨disjoint_iff.mpr (congrArg Subrepresentation.toSubmodule hU'.disjoint.eq_bot),
+    codisjoint_iff.mpr (congrArg Subrepresentation.toSubmodule hU'.codisjoint.eq_top)⟩
 
 /-- Linear equivalence transporting `Fin n → K` to `Fin m → K` along `h : n = m`. -/
 @[expose] def finCastLinearEquiv (K : Type u) [Field K] {n m : ℕ} (h : n = m) :

@@ -18,7 +18,6 @@ import Mathlib.RingTheory.Artinian.Ring
 import Mathlib.RingTheory.Filtration
 import Mathlib.RingTheory.Finiteness.Nakayama
 import Mathlib.RingTheory.Nakayama
-import Mathlib.Tactic.Lemma
 
 /-!
 # Vasconcelos Inverses, Local Minimal Generators, Krull Intersection, & Artinian Structure
@@ -134,21 +133,9 @@ theorem vasconcelos_surjective_endomorphism_bijective {R : Type u} {M : Type v} 
         exact Subsingleton.elim _ _
   · let : Module (Polynomial R) M := Module.compHom M (Polynomial.aeval f).toRingHom
     have hsmul : ∀ (p : Polynomial R) (m : M), p • m = Polynomial.aeval f p m := fun _ _ => rfl
-    have : Module.Finite (Polynomial R) M := by
-      obtain ⟨n, g, hg⟩ := Module.Finite.exists_fin (R := R) (M := M)
-      refine Module.Finite.of_fg_top ?_
-      have htop : Submodule.span (Polynomial R) (Set.range g) = ⊤ := by
-        rw [eq_top_iff]
-        intro m _
-        have hm : m ∈ Submodule.span R (Set.range g) := by rw [hg]; trivial
-        obtain ⟨c, rfl⟩ := (Submodule.mem_span_range_iff_exists_fun R).mp hm
-        refine Submodule.sum_mem _ fun i _ => ?_
-        have hc : c i • g i = Polynomial.C (c i) • g i := by
-          rw [hsmul, Polynomial.aeval_C, Module.algebraMap_end_apply]
-        rw [hc]
-        exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)
-      rw [← htop]
-      exact Submodule.fg_span (Set.finite_range g)
+    have : IsScalarTower R (Polynomial R) M := IsScalarTower.of_algebraMap_smul fun r m => by
+      rw [hsmul, Polynomial.algebraMap_eq, Polynomial.aeval_C, Module.algebraMap_end_apply]
+    have : Module.Finite (Polynomial R) M := Module.Finite.of_restrictScalars_finite R _ M
     let J : Ideal (Polynomial R) := Ideal.span ({Polynomial.X} : Set (Polynomial R))
     have hrange : LinearMap.range (LinearMap.id : Module.End (Polynomial R) M) ≤
         J • (⊤ : Submodule (Polynomial R) M) := by
@@ -299,34 +286,24 @@ theorem krull_module_intersection_eq {R : Type u} {M : Type v} [CommRing R] [IsN
       ∃ a : R, a ∈ I ∧ ∀ m : M,
         m ∈ (⨅ n : ℕ, I ^ n • (⊤ : Submodule R M)) ↔ (1 - a) • m = 0 := by
   let E : Submodule R M := ⨅ n : ℕ, I ^ n • (⊤ : Submodule R M)
-  have hmem_of_ann : ∀ (b : R), b ∈ I → ∀ m : M, (1 - b) • m = 0 → m ∈ E := by
-    intro b hb m hm
-    have hbm : b • m = m := by
-      rw [sub_smul, one_smul, sub_eq_zero] at hm
-      exact hm.symm
-    rw [Submodule.mem_iInf]
-    intro n
-    have hpow : b ^ n • m = m := by
-      induction n with
-      | zero => simp only [pow_zero, one_smul]
-      | succ n ih => rw [pow_succ', mul_smul, ih, hbm]
-    rw [← hpow]
-    exact Submodule.smul_mem_smul (Ideal.pow_mem_pow hb n) trivial
+  have hpt : ∀ m : M, m ∈ E ↔ ∃ b : R, b ∈ I ∧ (1 - b) • m = 0 := fun m => by
+    rw [I.mem_iInf_smul_pow_eq_bot_iff m]
+    exact ⟨fun ⟨⟨b, hb⟩, hbm⟩ => ⟨b, hb, by rw [sub_smul, one_smul, hbm, sub_self]⟩,
+      fun ⟨b, hb, hbm⟩ => ⟨⟨b, hb⟩, by
+        rw [sub_smul, one_smul, sub_eq_zero] at hbm
+        exact hbm.symm⟩⟩
   obtain ⟨k, hk⟩ := Ideal.exists_pow_inf_eq_pow_smul I E
-  have hEk1 : (I ^ (k + 1) • (⊤ : Submodule R M)) ⊓ E = E :=
-    inf_eq_right.mpr (iInf_le (fun n => I ^ n • (⊤ : Submodule R M)) (k + 1))
-  have hEk0 : (I ^ k • (⊤ : Submodule R M)) ⊓ E = E :=
-    inf_eq_right.mpr (iInf_le (fun n => I ^ n • (⊤ : Submodule R M)) k)
   have hE_le : E ≤ I • E := by
     have h := hk (k + 1) (Nat.le_succ k)
-    rw [hEk1, hEk0, Nat.add_sub_cancel_left, pow_one] at h
+    rw [inf_eq_right.mpr (iInf_le (fun n => I ^ n • (⊤ : Submodule R M)) (k + 1)),
+      inf_eq_right.mpr (iInf_le (fun n => I ^ n • (⊤ : Submodule R M)) k),
+      Nat.add_sub_cancel_left, pow_one] at h
     exact le_of_eq h
   obtain ⟨a, ha, ha_fix⟩ := Submodule.exists_mem_and_smul_eq_self_of_fg_of_le_smul I E
     (IsNoetherian.noetherian E) hE_le
-  have hunif : ∀ m : M, m ∈ E ↔ (1 - a) • m = 0 := fun m =>
-    ⟨fun hm => by rw [sub_smul, one_smul, ha_fix m hm, sub_self], hmem_of_ann a ha m⟩
-  refine ⟨Set.ext fun m => ?_, a, ha, hunif⟩
-  exact ⟨fun hm => ⟨a, ha, (hunif m).mp hm⟩, fun ⟨b, hb, hbm⟩ => hmem_of_ann b hb m hbm⟩
+  exact ⟨Set.ext hpt, a, ha, fun m =>
+    ⟨fun hm => by rw [sub_smul, one_smul, ha_fix m hm, sub_self],
+      fun hm => (hpt m).mpr ⟨a, ha, hm⟩⟩⟩
 
 /-! ### 3. Commutative Artinian local-CRT structure and all-characteristic decompositions -/
 
@@ -374,16 +351,11 @@ theorem artinian_structure_crt_local_decomp (R : Type u) [CommRing R] [IsArtinia
       exact hempty.false ⟨M, hM⟩
     · intro hsub
       exact ⟨fun M => M.isMaximal.ne_top (Subsingleton.elim M.asIdeal ⊤)⟩
-  have hcop : Pairwise (Function.onFun IsCoprime fun i : Fin s => 𝔪 i ^ k) :=
-    fun i j hij => ((σ i).isCoprime_of_ne (σ.injective.ne hij)).pow
-  have hinf_bot : (⨅ i : Fin s, 𝔪 i ^ k) = ⊥ := by
-    have hcomp : (⨅ i : Fin s, 𝔪 i ^ k) = ⨅ I : MaximalSpectrum R, I.asIdeal ^ k :=
-      σ.iInf_comp (g := fun I : MaximalSpectrum R => I.asIdeal ^ k)
-    rw [hcomp, ← IsArtinianRing.nilradical_pow_eq_iInf R k, hNk]
   let e : R ≃+* (∀ i : Fin s, R ⧸ (𝔪 i ^ k)) :=
     (RingEquiv.quotientBot R).symm.trans <|
-      (Ideal.quotEquivOfEq hinf_bot.symm).trans <|
-        Ideal.quotientInfRingEquivPiQuotient (fun i : Fin s => 𝔪 i ^ k) hcop
+      (Ideal.quotEquivOfEq hNk.symm).trans <|
+        (IsArtinianRing.quotNilradicalPowEquivPi R k).toRingEquiv.trans
+          (RingEquiv.piCongrLeft' (fun I : MaximalSpectrum R => R ⧸ I.asIdeal ^ k) σ.symm)
   refine ⟨s, k, 𝔪, e, hk1, h𝔪_inj, hrange, hs0, hJk, hNk, ?_, fun _ _ => rfl⟩
   intro i
   refine ⟨Ideal.Quotient.mk_surjective.isArtinianRing, ?_⟩

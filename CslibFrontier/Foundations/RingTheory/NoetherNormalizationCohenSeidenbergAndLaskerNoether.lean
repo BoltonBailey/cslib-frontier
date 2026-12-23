@@ -26,31 +26,12 @@ public import Mathlib.RingTheory.IntegralClosure.Algebra.Basic
 public import Mathlib.RingTheory.Lasker
 public import Mathlib.RingTheory.Noetherian.Defs
 
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Algebra.MvPolynomial.Eval
-import Mathlib.Algebra.Polynomial.AlgebraMap
-import Mathlib.Algebra.Polynomial.Basic
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Monic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.RingTheory.Filtration
-import Mathlib.RingTheory.Finiteness.Basic
-import Mathlib.RingTheory.Finiteness.Ideal
 import Mathlib.RingTheory.Finiteness.Nakayama
-import Mathlib.RingTheory.Ideal.GoingUp
-import Mathlib.RingTheory.Ideal.IsPrimary
-import Mathlib.RingTheory.Ideal.Quotient.Basic
 import Mathlib.RingTheory.IntegralClosure.GoingDown
-import Mathlib.RingTheory.IntegralClosure.IsIntegral.Basic
 import Mathlib.RingTheory.NoetherNormalization
 import Mathlib.RingTheory.Polynomial.RationalRoot
-import Mathlib.RingTheory.Polynomial.UniqueFactorization
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Ring
 
 /-!
 # Noether Normalization Rank, Polynomial Prime Chains, Lasker–Noether Uniqueness, & Krull Sharpness
@@ -1237,65 +1218,54 @@ theorem noether_second_uniqueness {R : Type u} [CommRing R] {I P : Ideal R} [P.I
     (∃ Q ∈ t, Q.radical = P ∧ Q = isolatedPrimaryComp I P) ∧
       ∀ Q ∈ t, Q.radical = P → Q = isolatedPrimaryComp I P := by
   classical
-  have huniq : ∀ Q ∈ t, Q.radical = P → Q = isolatedPrimaryComp I P := by
-    intro Q hQt hQrad
-    apply le_antisymm
-    · intro r hr
-      rw [mem_isolatedPrimaryComp_iff]
-      have hex_t : ∀ J ∈ t.erase Q, ∃ s : R, s ∉ P ∧ s ∈ J := fun J hJ => by
-        have hJ_ne : J ≠ Q := (Finset.mem_erase.mp hJ).left
-        have hJt : J ∈ t := (Finset.mem_erase.mp hJ).right
-        have hnot_le : ¬ J.radical ≤ P := fun hle => by
-          have hJ_prime : J.radical.IsPrime := Ideal.isPrime_radical (ht.primary hJt)
-          have hI_le_J : I ≤ J.radical :=
-            ht.inf_eq.symm.trans_le ((Finset.inf_le hJt).trans Ideal.le_radical)
-          have hrad_ne : J.radical ≠ Q.radical := by
-            simpa only [Function.onFun, Submodule.colon_univ] using ht.distinct hJt hQt hJ_ne
-          exact hrad_ne ((hMin _ hJ_prime hI_le_J hle).trans hQrad.symm)
-        obtain ⟨x, hx_rad, hx_not⟩ := not_le_iff_exists_mem_notMem.mp hnot_le
-        obtain ⟨m, hm⟩ := hx_rad
-        exact ⟨x ^ m, fun hpow => hx_not ((‹P.IsPrime›).mem_of_pow_mem m hpow), hm⟩
-      let s_fn : Ideal R → R := fun J =>
-        if hJ : J ∈ t.erase Q then Classical.choose (hex_t J hJ) else 1
-      have hs_not : ∀ J ∈ t.erase Q, s_fn J ∉ P := fun J hJ => by
-        dsimp only [s_fn]
-        rw [dite_eq_left hJ]
-        exact (Classical.choose_spec (hex_t J hJ)).left
-      have hs_mem : ∀ J ∈ t.erase Q, s_fn J ∈ J := fun J hJ => by
-        dsimp only [s_fn]
-        rw [dite_eq_left hJ]
-        exact (Classical.choose_spec (hex_t J hJ)).right
-      let s : R := ∏ J ∈ t.erase Q, s_fn J
-      refine ⟨s, ?_, ?_⟩
-      · intro hsP
-        obtain ⟨J, hJ, hJs⟩ := (‹P.IsPrime›).prod_mem_iff.mp hsP
-        exact hs_not J hJ hJs
-      · rw [← ht.inf_eq, Submodule.mem_finsetInf]
-        intro J hJt
-        by_cases hJQ : J = Q
-        · rw [hJQ]
-          exact Ideal.mul_mem_left Q s hr
-        · have hJ_er : J ∈ t.erase Q := Finset.mem_erase.mpr ⟨hJQ, hJt⟩
-          obtain ⟨u, hu⟩ := Finset.dvd_prod_of_mem s_fn hJ_er
-          change s * r ∈ J
-          dsimp only [s]
-          rw [hu, mul_assoc]
-          exact Ideal.mul_mem_right _ J (hs_mem J hJ_er)
-    · intro r hr
-      rw [mem_isolatedPrimaryComp_iff] at hr
-      obtain ⟨s, hs_not, hsr⟩ := hr
-      have hsr_Q : r * s ∈ Q := by
-        rw [mul_comm]
-        rw [← ht.inf_eq, Submodule.mem_finsetInf] at hsr
-        exact hsr Q hQt
-      rcases (Ideal.isPrimary_iff.mp (ht.primary hQt)).right hsr_Q with hr_Q | hs_rad
-      · exact hr_Q
-      · exact absurd (hQrad ▸ hs_rad) hs_not
   have hP_min : P ∈ I.minimalPrimes := ⟨⟨‹P.IsPrime›, hIP⟩, fun P' ⟨hP'p, hIP'⟩ hle =>
     (hMin P' hP'p hIP' hle).ge⟩
-  obtain ⟨Q, hQt, hQrad⟩ := Ideal.IsMinimalPrimaryDecomposition.minimalPrimes_subset_image_radical
-    ht hP_min
-  exact ⟨⟨Q, hQt, hQrad, huniq Q hQt hQrad⟩, huniq⟩
+  obtain ⟨Q₀, hQ₀t, hQ₀rad⟩ :=
+    Ideal.IsMinimalPrimaryDecomposition.minimalPrimes_subset_image_radical ht hP_min
+  have hP_ass : P ∈ I.associatedPrimes := by
+    rw [← hQ₀rad]
+    simpa only [Submodule.colon_univ] using ht.mem_associatedPrimes hQ₀t
+  have huniq : ∀ Q ∈ t, Q.radical = P → Q = isolatedPrimaryComp I P := by
+    intro Q hQt hQrad
+    let s₀ : Finset I.associatedPrimes := {⟨P, hP_ass⟩}
+    have hs₀ : IsLowerSet (s₀ : Set I.associatedPrimes) := by
+      intro p₁ p₂ hle hp₁
+      have hp₁P : p₁.val = P := congrArg Subtype.val (Finset.mem_singleton.mp hp₁)
+      have himg : Ideal.radical '' (t : Set (Ideal R)) = I.associatedPrimes := by
+        simpa only [Submodule.colon_univ] using ht.image_radical_eq_associated_primes
+      have hp₂_img : p₂.val ∈ Ideal.radical '' (t : Set (Ideal R)) := by
+        rw [himg]
+        exact p₂.property
+      obtain ⟨J, hJt, hJrad⟩ := hp₂_img
+      have hI_le : I ≤ p₂.val :=
+        ht.inf_eq.symm.trans_le ((Finset.inf_le hJt).trans (hJrad ▸ Ideal.le_radical))
+      exact Finset.mem_singleton.mpr (Subtype.ext
+        (hMin p₂.val (hJrad ▸ Ideal.isPrime_radical (ht.primary hJt)) hI_le (hp₁P ▸ hle)))
+    have hs' : (({Q} : Finset (Ideal R)).image fun q => (q.colon Set.univ).radical) =
+        s₀.image (↑) := by
+      simp only [Finset.image_singleton, Submodule.colon_univ, hQrad, s₀]
+    have hloc := ht.comap_localized₀_eq_iInf s₀ hs₀ {Q} (Finset.singleton_subset_iff.mpr hQt) hs'
+    simp only [Finset.mem_singleton, iInf_iInf_eq_left] at hloc
+    set S : Submonoid R := ⨅ q ∈ s₀, q.val.primeCompl
+    have hSP : S = P.primeCompl := by
+      simp only [S, s₀, Finset.mem_singleton, iInf_iInf_eq_left]
+    rw [← hloc]
+    ext r
+    rw [Submodule.mem_comap, Submodule.mem_localized₀, mem_isolatedPrimaryComp_iff]
+    constructor
+    · rintro ⟨m, hm, s, hs⟩
+      rw [IsLocalizedModule.mk'_eq_iff, ← LinearMap.map_smul_of_tower] at hs
+      obtain ⟨c, hc⟩ := (IsLocalizedModule.eq_iff_exists S
+        (LocalizedModule.mkLinearMap S R)).mp hs
+      refine ⟨c.val * s.val, P.primeCompl.mul_mem (hSP ▸ c.property) (hSP ▸ s.property), ?_⟩
+      change c.val * m = c.val * (s.val * r) at hc
+      rw [mul_assoc, ← hc]
+      exact Ideal.mul_mem_left I c.val hm
+    · rintro ⟨s, hs, hsr⟩
+      refine ⟨s * r, hsr, ⟨s, hSP.symm ▸ hs⟩, IsLocalizedModule.mk'_eq_iff.mpr ?_⟩
+      rw [← LinearMap.map_smul_of_tower]
+      rfl
+  exact ⟨⟨Q₀, hQ₀t, hQ₀rad, huniq Q₀ hQ₀t hQ₀rad⟩, huniq⟩
 
 /-- **Embedded-component non-uniqueness over every field `K`:** in `MvPolynomial (Fin 2) K`
 (including `char K = 2`), `I = (X_0 ^ 2, X_0 * X_1)` has two distinct minimal primary
@@ -1600,34 +1570,26 @@ theorem krull_intersection_mem_iInf_pow_iff {R : Type u} [CommRing R] [IsNoether
     (∃ a ∈ I, ∀ x : R, x ∈ (⨅ m : ℕ, I ^ m) ↔ (1 - a) * x = 0) ∧
       ∀ x : R, x ∈ (⨅ m : ℕ, I ^ m) ↔ ∃ a ∈ I, (1 - a) * x = 0 := by
   let J : Ideal R := ⨅ m : ℕ, I ^ m
+  have hJ_eq : J = (⨅ m : ℕ, I ^ m • (⊤ : Submodule R R)) := by
+    simp only [J, smul_eq_mul, Ideal.mul_top]
   have hJ_le_IJ : J ≤ I • J := by
     obtain ⟨c, hc⟩ := Ideal.exists_pow_inf_eq_pow_smul I (M := R) J
     have hc1 := hc (c + 1) (Nat.le_succ c)
     simp only [smul_eq_mul, Ideal.mul_top, Nat.add_sub_cancel_left, pow_one] at hc1
-    have hinf1 : I ^ (c + 1) ⊓ J = J := inf_eq_right.mpr (iInf_le (fun m => I ^ m) (c + 1))
-    have hinf0 : I ^ c ⊓ J = J := inf_eq_right.mpr (iInf_le (fun m => I ^ m) c)
-    rw [hinf1, hinf0] at hc1
+    rw [inf_eq_right.mpr (iInf_le (fun m => I ^ m) (c + 1)),
+      inf_eq_right.mpr (iInf_le (fun m => I ^ m) c)] at hc1
     exact le_of_eq hc1
   obtain ⟨a, haI, ha_fix⟩ := Submodule.exists_mem_and_smul_eq_self_of_fg_of_le_smul I J
     (IsNoetherian.noetherian J) hJ_le_IJ
-  have hrev : ∀ (b : R) (hb : b ∈ I) (x : R), (1 - b) * x = 0 → x ∈ J := fun b hb x hbx => by
-    have hbx' : b * x = x := by
-      have : x - b * x = 0 := by simpa [sub_mul] using hbx
-      exact (sub_eq_zero.mp this).symm
-    rw [Submodule.mem_iInf]
-    intro m
-    induction m with
-    | zero => rw [pow_zero, Ideal.one_eq_top]; exact Submodule.mem_top
-    | succ k ih =>
-      rw [pow_succ', ← hbx']
-      exact Ideal.mul_mem_mul hb ih
-  have hunif : ∀ x : R, x ∈ J ↔ (1 - a) * x = 0 := fun x =>
-    ⟨fun hx => by
-      have hax : a * x = x := ha_fix x hx
-      rw [sub_mul, one_mul, hax, sub_self],
-     hrev a haI x⟩
-  exact ⟨⟨a, haI, hunif⟩, fun x => ⟨fun hx => ⟨a, haI, (hunif x).mp hx⟩,
-    fun ⟨b, hb, hbx⟩ => hrev b hb x hbx⟩⟩
+  have hpt : ∀ x : R, x ∈ J ↔ ∃ b ∈ I, (1 - b) * x = 0 := fun x => by
+    rw [hJ_eq, I.mem_iInf_smul_pow_eq_bot_iff x]
+    exact ⟨fun ⟨⟨b, hb⟩, hbx⟩ =>
+        ⟨b, hb, by rw [sub_mul, one_mul, show b * x = x from hbx, sub_self]⟩,
+      fun ⟨b, hb, hbx⟩ => ⟨⟨b, hb⟩, by
+        rw [sub_mul, one_mul, sub_eq_zero] at hbx
+        exact hbx.symm⟩⟩
+  refine ⟨⟨a, haI, fun x => ⟨fun hx => ?_, fun hax => (hpt x).mpr ⟨a, haI, hax⟩⟩⟩, hpt⟩
+  rw [sub_mul, one_mul, show a * x = x from ha_fix x hx, sub_self]
 
 /-- **Non-domain sharpness counterexample for Krull's intersection theorem:** in the finite
 (hence Noetherian) commutative ring `ZMod 6`, `I := Ideal.span {2}` is a proper nonzero ideal with
