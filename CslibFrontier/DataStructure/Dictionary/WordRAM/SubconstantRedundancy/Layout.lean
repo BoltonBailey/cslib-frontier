@@ -67,6 +67,8 @@ region containment/disjointness, `TreeMemRep` congruence/inhabitation, and downs
 * `realizes_leafSubBitOffGen`, `realizes_stageLeafHdrGen`, `realizes_commitLeafHdrGen`:
   uniform parameter-free `Realizes .exact` certificates for split-leaf header addressing, staging,
   and commit.
+* `canonical_streamBase_add_eq`: identity relating `(canonicalTreeLayout h w base).mm.streamBase`
+  plus `packedWords (layoutTotalBits h) 1 w` to `base + totalSpaceWords h w`.
 
 ## Implementation notes
 
@@ -1175,6 +1177,15 @@ private example :
     rw [ite_eq_left h3, Nat.zero_shiftRight, Nat.zero_and, zero_mul, zero_mul, add_zero, add_zero]
     rw [hnb_eq] at hle3
     omega
+
+/-- The canonical bitstream block end `streamBase + packedWords (layoutTotalBits h) 1 w` equals
+`base + totalSpaceWords h w`. -/
+theorem canonical_streamBase_add_eq {U V n R p_min q_min p_max q_max w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    (canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w =
+      base + totalSpaceWords h w := by
+  dsimp only [canonicalTreeLayout, canonicalMinimapEnv, totalSpaceWords]
+  omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 

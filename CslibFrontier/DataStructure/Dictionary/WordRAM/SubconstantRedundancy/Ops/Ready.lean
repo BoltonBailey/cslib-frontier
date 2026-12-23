@@ -320,13 +320,6 @@ private theorem canonical_region_bounds (P : TreeSchedule) {ℓ : ℕ} (hℓ : �
   dsimp only [leafSub2BaseOffOf, sub3BaseOffOf, metaRegionOffOf, waitRegionOffOf] at hleaf2 ⊢
   exact ⟨hsl, hseed, hwait, hmeta, by omega, by omega, by omega⟩
 
-private theorem canonical_streamBase_add_eq {U V n R p_min q_min p_max q_max w base : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    (canonicalTreeLayout h w base).mm.streamBase + packedWords (layoutTotalBits h) 1 w =
-      base + totalSpaceWords h w := by
-  dsimp only [canonicalTreeLayout, canonicalMinimapEnv, totalSpaceWords, scratchWords, clmulWords]
-  ring
-
 private theorem cumPayloadSlotsOf_le_cap {P : TreeSchedule} {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) :
     cumPayloadSlotsOf P ℓ ≤ P.cap := by
   have hle_d : cumPayloadSlotsOf P ℓ ≤ cumPayloadSlotsOf P P.depth :=
