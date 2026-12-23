@@ -10,15 +10,9 @@ module
 public import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowerBound
 import CslibFrontier.Probability.BitString.Rademacher.Tail
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
 import CslibFrontier.Probability.Extractor.LeftoverHash
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for Second-Moment Extractor and Parity-Learning Lower Bounds
@@ -89,8 +83,7 @@ theorem witness_one_bit_learner :
       guess (P.finalState fun i => (p.2 i, (p.2 i) ⬝ᵥ p.1)) = p.1} = 3 := by decide
   have hden : Fintype.card (BitString 1 × (Fin 1 → BitString 1)) = 4 := by decide
   refine ⟨by decide, by decide, ?_, learningSuccProb_le_two_pow_div_card _ _ _⟩
-  unfold learningSuccProb
-  rw [hnum, hden]
+  rw [learningSuccProb_eq, hnum, hden]
   norm_num
 
 /-- Concrete `n = 2`, `m = 0` trivial `ReadOnceProgram 0 Unit (BitString 2 × Bool)` attaining the
@@ -109,8 +102,7 @@ theorem witness_zero_sample_tight :
   have hden : Fintype.card (BitString 2 × (Fin 0 → BitString 2)) = 4 := by decide
   have hcard : Fintype.card (BitString 2) = 4 := by decide
   have heq : learningSuccProb P guess (fun a x => a ⬝ᵥ x) = 1 / 4 := by
-    unfold learningSuccProb
-    rw [hnum, hden]
+    rw [learningSuccProb_eq, hnum, hden]
     norm_num
   refine ⟨heq, ?_⟩
   rw [heq, hcard]
@@ -136,8 +128,8 @@ theorem witness_dotProduct_secondMoment_and_l2 :
       (2 : ℝ) ^ ((1 / 2 : ℝ) * (2 : ℕ)) / Fintype.card (BitString 2) := by
     simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard]
     norm_num
-  refine ⟨hExt (fun _ => 1 / 4) hq0 hq1 hq2, ?_⟩
-  refine hExt.toL2Extractor (1 / 4) (fun _ => 1 / 4) hq0 hq1 ?_
+  refine ⟨isSecondMomentExtractor_iff.mp hExt (fun _ => 1 / 4) hq0 hq1 hq2, ?_⟩
+  refine isL2Extractor_iff.mp (hExt.toL2Extractor (1 / 4)) (fun _ => 1 / 4) hq0 hq1 ?_
   simpa only [show 2 * ((1 / 2 : ℝ) * (2 : ℕ) / 2) = (1 / 2 : ℝ) * (2 : ℕ) by ring] using hq2
 
 /-- Negative witness on `BitString 2`: the constant all-`false` matrix fails both
@@ -160,12 +152,12 @@ theorem witness_constant_matrix_not_extractor :
     norm_num
   constructor
   · intro h
-    have hbd := h (fun _ => 1 / 4) hq0 hq1 hq2_sm
+    have hbd := isSecondMomentExtractor_iff.mp h (fun _ => 1 / 4) hq0 hq1 hq2_sm
     simp only [signVal_false, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       hcard] at hbd
     norm_num at hbd
   · intro h
-    have hbd := h (fun _ => 1 / 4) hq0 hq1 hq2_l2
+    have hbd := isL2Extractor_iff.mp h (fun _ => 1 / 4) hq0 hq1 hq2_l2
     have hall : ∀ _a : BitString 2,
         (2 : ℝ) ^ (-(1 : ℝ)) ≤ |∑ _x : BitString 2, (1 / 4 : ℝ) * signVal false| := by
       intro _
@@ -239,8 +231,7 @@ theorem witness_parityLearning_small_n :
   · have hnum : #{p : BitString 0 × (Fin 1 → BitString 0) |
         g0 (P0.finalState fun i => (p.2 i, (p.2 i) ⬝ᵥ p.1)) = p.1} = 1 := by decide
     have hden : Fintype.card (BitString 0 × (Fin 1 → BitString 0)) = 1 := by decide
-    unfold learningSuccProb
-    rw [hnum, hden]
+    rw [learningSuccProb_eq, hnum, hden]
     norm_num
   · by_contra hlt
     push Not at hlt
@@ -305,6 +296,7 @@ private theorem isL2Extractor_eval {X : Type*} [Fintype X] [DecidableEq X] [None
     IsL2Extractor (fun (a : X → Bool) (x : X) => a x)
       ((Fintype.card X : ℝ) / (2 * (2 : ℝ) ^ (2 * ℓ' + 2 * r')) - 1) ℓ' r' := by
   classical
+  rw [isL2Extractor_iff]
   intro q _ _ hq2
   have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
   have htail := Cslib.BitString.dens_abs_sum_mul_signVal_ge_le q

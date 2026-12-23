@@ -14,9 +14,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Three-Parameter `L₂`-Extractor Memory-Sample Lower Bound
@@ -47,22 +44,19 @@ private theorem runPrefix_self {m : ℕ} {S A X : Type*} (cfg : WalkConfig m S A
     (x : X) (samples : Fin m → A) :
     cfg.runPrefix x samples m =
       cfg.prog.finalState (fun i => (samples i, cfg.matrix (samples i) x)) := by
-  have hgen : ∀ (k : ℕ) (hk : k ≤ m),
-      cfg.runPrefix x samples k =
-        Fin.foldl k (fun s i => cfg.prog.step ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩ s
-          (samples ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩,
-            cfg.matrix (samples ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩) x)) cfg.prog.start := by
-    intro k
-    induction k with
-    | zero =>
-      intro _
-      rfl
-    | succ k ih =>
-      intro hk
-      have hlt : k < m := Nat.lt_of_succ_le hk
-      rw [WalkConfig.runPrefix, dite_eq_left hlt, Fin.foldl_succ_last, ih (Nat.le_of_succ_le hk)]
-      rfl
-  exact hgen m le_rfl
+  suffices ∀ k (hk : k ≤ m), cfg.runPrefix x samples k =
+      Fin.foldl k (fun s i => cfg.prog.step ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩ s
+        (samples ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩,
+          cfg.matrix (samples ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩) x)) cfg.prog.start from
+    this m le_rfl
+  intro k
+  induction k with
+  | zero => exact fun _ => rfl
+  | succ k ih =>
+    intro hk
+    rw [WalkConfig.runPrefix, dite_eq_left (Nat.lt_of_succ_le hk), Fin.foldl_succ_last,
+      ih (Nat.le_of_succ_le hk)]
+    rfl
 
 section WalkPartition
 
@@ -154,18 +148,9 @@ private theorem mem_sigVertWalks_of_isSigVert (hℓ₀ : 0 ≤ cfg.ℓ₀)
 private theorem exists_first_not_survives {x : X} {samples : Fin m → A}
     (h : ¬ cfg.survives m x samples) :
     ∃ t < m, cfg.survives t x samples ∧ ¬ cfg.survives (t + 1) x samples := by
-  by_contra hnone
-  push Not at hnone
-  have hall : ∀ t ≤ m, cfg.survives t x samples := by
-    intro t
-    induction t with
-    | zero =>
-      intro _
-      trivial
-    | succ t ih =>
-      intro ht
-      exact hnone t (Nat.lt_of_succ_le ht) (ih (Nat.le_of_succ_le ht))
-  exact h (hall m le_rfl)
+  by_contra! hnone
+  exact h (Nat.rec (motive := fun t => t ≤ m → cfg.survives t x samples) (fun _ => trivial)
+    (fun t ih ht => hnone t (Nat.lt_of_succ_le ht) (ih (Nat.le_of_succ_le ht))) m le_rfl)
 
 open Classical in
 private theorem winWalks_subset_union [DecidableEq X] (guess : S → X)
@@ -378,7 +363,7 @@ private theorem card_badEdge_div_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       hbad.le.trans (mul_le_of_le_one_left (abs_nonneg _) hα_le)⟩
   exact (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Finset.card_le_card hsub))
-    (Nat.cast_nonneg _)).trans (hExt q hq0 hq1 hq2)
+    (Nat.cast_nonneg _)).trans (isL2Extractor_iff.mp hExt q hq0 hq1 hq2)
 
 open Classical in
 private theorem prob_badEdgeWalks_le [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
@@ -476,8 +461,7 @@ private theorem succProb_le_master [Nonempty A] [Nonempty X] [DecidableEq X]
         winWalks cfg guess := by
       ext p
       simp only [winWalks, Finset.mem_filter, Finset.mem_univ, true_and, runPrefix_self]
-    unfold learningSuccProb walkProb
-    rw [hset, Fintype.card_prod, Nat.cast_mul]
+    rw [learningSuccProb_eq, walkProb, hset, Fintype.card_prod, Nat.cast_mul]
   rw [hwin]
   have h1 := walkProb_mono (winWalks_subset_union cfg guess hℓ₀)
   have h2 := walkProb_union_le (sigVertWalks cfg ∪ sigValWalks cfg ∪ badEdgeWalks cfg)
@@ -496,9 +480,7 @@ private theorem learningSuccProb_le_one {m : ℕ} {S A X : Type*}
     [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
     learningSuccProb P guess M ≤ 1 := by
-  have hden : (0 : ℝ) < Fintype.card (X × (Fin m → A)) := by positivity
-  unfold learningSuccProb
-  rw [div_le_one hden]
+  rw [learningSuccProb_eq, div_le_one (by positivity)]
   exact_mod_cast Finset.card_le_univ _
 
 private theorem inv_one_sub_pow_le_exp {δ c : ℝ} (hδ0 : 0 ≤ δ) (hc : 1 ≤ c)

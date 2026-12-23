@@ -15,9 +15,6 @@ import CslibFrontier.Computability.BranchingProgram.ExtractorLearningLowerBound.
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Parity-Learning Memory-Sample Lower Bounds on Read-Once Branching Programs
@@ -71,8 +68,10 @@ theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype
     (hExt : IsSecondMomentExtractor M ℓ_def r_exp) (r' : ℝ) :
     IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r' := by
   classical
+  rw [isL2Extractor_iff]
   intro q hq0 hq1 hq2
-  have hExt_q := hExt q hq0 hq1 (by rwa [show 2 * (ℓ_def / 2) = ℓ_def by ring] at hq2)
+  have hExt_q := isSecondMomentExtractor_iff.mp hExt q hq0 hq1
+    (by rwa [show 2 * (ℓ_def / 2) = ℓ_def by ring] at hq2)
   have hmarkov :
       ((2 : ℝ) ^ (-r')) ^ 2 *
         (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) ≤
@@ -80,17 +79,12 @@ theorem IsSecondMomentExtractor.toL2Extractor {A X : Type*} [Fintype A] [Fintype
     rw [Finset.card_filter, Nat.cast_sum, Finset.mul_sum]
     refine Finset.sum_le_sum fun a _ => ?_
     split_ifs with ha
-    · rw [Nat.cast_one, mul_one]
-      conv_rhs => rw [← sq_abs]
-      exact pow_le_pow_left₀ (by positivity) ha 2
-    · rw [Nat.cast_zero, mul_zero]
-      exact sq_nonneg _
-  have hdiv :
-      (#{a : A | (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
-      (2 : ℝ) ^ (-(2 * r_exp)) / ((2 : ℝ) ^ (-r')) ^ 2 := by
-    rw [le_div_iff₀' (by positivity), ← mul_div_assoc]
-    exact (div_le_div_of_nonneg_right hmarkov (Nat.cast_nonneg _)).trans hExt_q
-  exact hdiv.trans_eq (by real_log)
+    · simpa only [Nat.cast_one, mul_one, ← sq_abs (∑ x : X, _)] using
+        pow_le_pow_left₀ (by positivity) ha 2
+    · simpa only [Nat.cast_zero, mul_zero] using sq_nonneg _
+  exact ((le_div_iff₀' (by positivity)).mpr ((mul_div_assoc _ _ _).symm.trans_le
+    ((div_le_div_of_nonneg_right hmarkov (Nat.cast_nonneg _)).trans hExt_q))).trans_eq
+    (by real_log)
 
 /-- **Hadamard second-moment extractor**: for every `n : ℕ` and `c : ℝ`, inner product modulo two
 `fun a x : BitString n => a ⬝ᵥ x` satisfies `IsSecondMomentExtractor` with collision-entropy
@@ -98,18 +92,16 @@ deficit `c * n` and second-moment exponent `(1 - c) * n / 2`, via Parseval's ide
 (`BitString.sum_sq_sum_mul_signVal_dotProduct`). -/
 theorem isSecondMomentExtractor_dotProduct (n : ℕ) (c : ℝ) :
     IsSecondMomentExtractor (fun a x : BitString n => a ⬝ᵥ x) (c * n) ((1 - c) * n / 2) := by
+  rw [isSecondMomentExtractor_iff]
   intro q _ _ hq2
   have hcard : (Fintype.card (BitString n) : ℝ) = (2 : ℝ) ^ n := by
     rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]
   have hparseval :
       ∑ a : BitString n, (∑ x : BitString n, q x * signVal (a ⬝ᵥ x)) ^ 2 =
-        (2 : ℝ) ^ n * ∑ x : BitString n, q x ^ 2 := by
-    have hcomm (a : BitString n) :
-        (∑ x : BitString n, q x * signVal (a ⬝ᵥ x)) ^ 2 =
-          (∑ x : BitString n, q x * signVal (x ⬝ᵥ a)) ^ 2 := by
-      simp_rw [dotProduct_comm a]
-    simp_rw [hcomm]
-    simpa only [Fintype.card_fin] using sum_sq_sum_mul_signVal_dotProduct q
+        (2 : ℝ) ^ n * ∑ x : BitString n, q x ^ 2 :=
+    (Finset.sum_congr rfl (g := fun a => (∑ x, q x * signVal (x ⬝ᵥ a)) ^ 2)
+      fun a _ => by simp_rw [dotProduct_comm a]).trans
+      (by simpa only [Fintype.card_fin] using sum_sq_sum_mul_signVal_dotProduct q)
   rw [hparseval, hcard, mul_div_cancel_left₀ _ (by positivity : (2 : ℝ) ^ n ≠ 0)]
   rw [hcard] at hq2
   exact hq2.trans_eq (by real_log)
@@ -123,8 +115,8 @@ private theorem learningSuccProb_le_of_card_le {m : ℕ} {S A X : Type*}
     learningSuccProb P guess M ≤ (c : ℝ) / Fintype.card X := by
   have hA_pos : (0 : ℝ) < Fintype.card (Fin m → A) := Nat.cast_pos.mpr Fintype.card_pos
   have hX_pos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
-  unfold learningSuccProb
-  rw [Fintype.card_prod, Nat.cast_mul, div_le_div_iff₀ (mul_pos hX_pos hA_pos) hX_pos]
+  rw [learningSuccProb_eq, Fintype.card_prod, Nat.cast_mul,
+    div_le_div_iff₀ (mul_pos hX_pos hA_pos) hX_pos]
   cast_nlinarith [hcard_le]
 
 /-- **Query-bit upper bound**: after `m` single-bit answers `M (samples i) x`, any
@@ -181,14 +173,10 @@ private theorem parityLearning_lt_twenty_le {n m : ℕ} {S : Type*} [Fintype S]
     (hS_lt : (Fintype.card S : ℝ) < (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400)) :
     learningSuccProb P guess (fun a x => a ⬝ᵥ x) ≤ (2 : ℝ) ^ (-(n : ℝ) / 40) := by
   have hsq_lt : (n : ℝ) ^ 2 / 400 < 1 := by
-    have hn_lt : (n : ℝ) < 20 := by cast_linarith
-    have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-    nlinarith
-  have h2_lt : (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 := by real_log
-  have hS_le1 : Fintype.card S ≤ 1 := by
-    have hlt2 : Fintype.card S < 2 := by exact_mod_cast (hS_lt.trans h2_lt)
-    omega
-  have : Subsingleton S := Fintype.card_le_one_iff_subsingleton.mp hS_le1
+    nlinarith [show (n : ℝ) < 20 by cast_linarith, Nat.cast_nonneg (α := ℝ) n]
+  have hlt2 : Fintype.card S < 2 := by
+    exact_mod_cast hS_lt.trans (show (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) < 2 by real_log)
+  have : Subsingleton S := Fintype.card_le_one_iff_subsingleton.mp (by omega)
   have hle := learningSuccProb_le_inv_card_of_subsingleton P guess (fun a x => a ⬝ᵥ x)
   rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hle
   exact hle.trans (by real_log)
@@ -202,15 +190,12 @@ private theorem parityLearning_small_n_le {n m : ℕ} {S : Type*}
   have hsq : ((2 : ℝ) ^ (5 / 2 : ℝ)) ^ 2 < (6 : ℝ) ^ 2 := by
     rw [← Real.rpow_natCast _ 2, ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
     norm_num
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (5 / 2 : ℝ) := by positivity
-  have hm6 : (m : ℝ) < 6 := hm_lt.trans (h25.trans (by nlinarith))
-  have hm_le5 : m ≤ 5 := by
-    have : m < 6 := by exact_mod_cast hm6
-    omega
+  have h6 : (m : ℝ) < 6 :=
+    hm_lt.trans (h25.trans (lt_of_pow_lt_pow_left₀ 2 (by norm_num) hsq))
+  have hm5 : (m : ℝ) ≤ 5 := by exact_mod_cast Nat.le_of_lt_succ (by exact_mod_cast h6 : m < 6)
+  have hn20 : (20 : ℝ) ≤ n := by cast_linarith
   have hqb := learningSuccProb_le_two_pow_div_card P guess (fun a x => a ⬝ᵥ x)
   rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at hqb
-  have hm5 : (m : ℝ) ≤ 5 := by cast_linarith
-  have hn20 : (20 : ℝ) ≤ n := by cast_linarith
   exact hqb.trans (by real_log)
 
 /-- **Parity learning `Ω(n²)`-memory vs. `2 ^ Ω(n)`-sample lower bound** (fixed-constant
@@ -291,17 +276,7 @@ theorem readOnceProgram_parityLearning_lower_bound {n m : ℕ} {S : Type*} [Fint
         guess (P.finalState (encodeSampleStream (fun a x => a ⬝ᵥ x) p.1 p.2)) = p.1} : ℝ) /
       (Fintype.card (BitString n × (Fin m → BitString n)) : ℝ)) :
     (2 : ℝ) ^ ((n : ℝ) ^ 2 / 400) ≤ Fintype.card S ∨ (2 : ℝ) ^ ((n : ℝ) / 40) ≤ m := by
-  have hset :
-      Finset.univ.filter (fun p : BitString n × (Fin m → BitString n) =>
-        guess ((ofBitStream P).finalState fun i => (p.2 i, p.2 i ⬝ᵥ p.1)) = p.1) =
-      Finset.univ.filter (fun p : BitString n × (Fin m → BitString n) =>
-        guess (P.finalState (encodeSampleStream (fun a x => a ⬝ᵥ x) p.1 p.2)) = p.1) := by
-    ext p
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, finalState_ofBitStream]
-  have hsucc' : (2 : ℝ) ^ (-(n : ℝ) / 40) <
-      learningSuccProb (ofBitStream P) guess (fun a x => a ⬝ᵥ x) := by
-    unfold learningSuccProb
-    rwa [hset]
-  exact parityLearning_memory_sample_lower_bound (ofBitStream P) guess hsucc'
+  refine parityLearning_memory_sample_lower_bound (ofBitStream P) guess ?_
+  simpa only [learningSuccProb_eq, finalState_ofBitStream] using hsucc
 
 end Cslib.BranchingPrograms.Learning

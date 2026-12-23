@@ -660,15 +660,12 @@ theorem four_pow_mul_toOuterMeasure_live_nonempty_localUidPriorityRun_le (uid : 
 omit [DecidableEq V] in
 /-- Step towards `#7505` and `#3270` (independent-coin `LOCAL` random-priority Luby, after
 [Luby][Luby1986] and Corollary 7.18 of [Wattenhofer][Wattenhofer2016], §7.3, p. 79): since
-`2 · 3 ^ 3 ≤ 4 ^ 3`, every `3` phases at least halve the expected live edges; on a nonempty graph
-(`[Nonempty V]`), after `3 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases
-(`2 * (3 * (c + 2) * ⌈log₂ |V|⌉ + 1)` synchronous `LOCAL` rounds) with independent per-vertex
-uniform priorities in `Fin (4 |V| ^ 2 + 1)` via `ProbComp.sampleEach`, `localUidPriorityMIS` fails
-to output a maximal independent set with probability at most `|V| ^ (-c)`. -/
--- Nonemptiness excludes the vacuous `V = Empty` (`0⁻¹ = ⊤`) case; the `ℝ≥0∞` bound holds
--- algebraically without it.
-@[nolint unusedArguments]
-theorem toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow [Nonempty V] (uid : V → ℕ)
+`2 · 3 ^ 3 ≤ 4 ^ 3`, every `3` phases at least halve the expected live edges; after
+`3 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases (`2 * (3 * (c + 2) * ⌈log₂ |V|⌉ + 1)` synchronous `LOCAL`
+rounds) with independent per-vertex uniform priorities in `Fin (4 |V| ^ 2 + 1)` via
+`ProbComp.sampleEach`, `localUidPriorityMIS` fails to output a maximal independent set with
+probability at most `|V| ^ (-c)`. -/
+theorem toOuterMeasure_not_maximal_localUidPriorityMIS_le_inv_pow (uid : V → ℕ)
     (c : ℕ) :
     (ProbComp.eval
         (localUidPriorityMIS G uid (3 * (c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
@@ -1448,13 +1445,10 @@ theorem seventyTwo_pow_mul_toOuterMeasure_live_nonempty_coinRun_le {uid : V → 
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
 [Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): since
-`2 · 71 ^ 50 ≤ 72 ^ 50`, every `50` phases at least halve the expected live edges; on a nonempty
-graph with injective `uid`, after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to
-output a maximal independent set with probability at most `|V| ^ (-c)`. -/
--- Nonemptiness excludes the vacuous `V = Empty` (`0⁻¹ = ⊤`) case; the `ℝ≥0∞` bound holds
--- algebraically without it.
-@[nolint unusedArguments]
-theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow [Nonempty V] {uid : V → ℕ}
+`2 · 71 ^ 50 ≤ 72 ^ 50`, every `50` phases at least halve the expected live edges; for injective
+`uid`, after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` phases, `coinLubyMIS` fails to output a maximal
+independent set with probability at most `|V| ^ (-c)`. -/
+theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow {uid : V → ℕ}
     (huid : Function.Injective uid) (c : ℕ) :
     (ProbComp.eval
         (coinLubyMIS G uid (50 * (c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure
@@ -1464,11 +1458,11 @@ theorem toOuterMeasure_not_maximal_coinLubyMIS_le_inv_pow [Nonempty V] {uid : V 
     (seventyTwo_pow_mul_toOuterMeasure_live_nonempty_coinRun_le G huid) c
 
 /-- Step towards `#7505` and `#3270` (not the cited endpoint, after Theorem 7.11 of
-[Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): on a nonempty graph
-with injective `uid`, after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
+[Wattenhofer][Wattenhofer2016], §7.2, pp. 75–76, presenting [Luby][Luby1986]): for injective `uid`,
+after `50 * (c + 2) * ⌈log₂ |V|⌉ + 1` synchronous `3`-round `LOCAL` phases
 (`3 * (50 * (c + 2) * ⌈log₂ |V|⌉ + 1)` communication rounds), `localCoinLubyMIS` fails to output a
 maximal independent set with probability at most `|V| ^ (-c)`. -/
-theorem toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow [Nonempty V] {uid : V → ℕ}
+theorem toOuterMeasure_not_maximal_localCoinLubyMIS_le_inv_pow {uid : V → ℕ}
     (huid : Function.Injective uid) (c : ℕ) :
     (ProbComp.eval
         (localCoinLubyMIS G uid (50 * (c + 2) * Nat.clog 2 (Fintype.card V) + 1))).toOuterMeasure

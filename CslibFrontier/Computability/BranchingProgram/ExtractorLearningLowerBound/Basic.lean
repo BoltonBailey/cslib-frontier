@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.ReadOnce
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Tactic.NormNum
 
 /-!
 # Read-Once Learner Model, `L₂`-Extractors, and Second-Moment Extractors
@@ -46,19 +46,33 @@ public section
 
 namespace Cslib.BranchingPrograms.Learning
 
-open Finset Cslib.BitString
+open Finset Cslib.BitString Cslib.Probability
+
+private theorem sum_uniformOfFintype_toReal_sq (α : Type*) [Fintype α] [Nonempty α] :
+    ∑ x : α, ((PMF.uniformOfFintype α) x).toReal ^ 2 = (Fintype.card α : ℝ)⁻¹ := by
+  simp [sq]
 
 /-- Success probability of a read-once branching program `P : ReadOnceProgram m S (A × Bool)`
 equipped with a final-state decoder `guess : S → X` learning a uniformly random secret `x : X`
 from `m` independent uniformly random labeled samples `(a_i, M a_i x)` over nonempty finite spaces
 `A` and `X`. -/
--- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
-@[expose, nolint unusedArguments] noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
+noncomputable def learningSuccProb {m : ℕ} {S A X : Type*}
     [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
     (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) : ℝ :=
-  (#{p : X × (Fin m → A) |
-    guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} : ℝ) /
-    (Fintype.card (X × (Fin m → A)) : ℝ)
+  ∑ p : X × (Fin m → A),
+    ((PMF.uniformOfFintype (X × (Fin m → A))) p).toReal *
+      if guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1 then 1 else 0
+
+/-- `learningSuccProb` as the fraction of `(x, samples)` pairs on which `guess` recovers `x`. -/
+theorem learningSuccProb_eq {m : ℕ} {S A X : Type*}
+    [Fintype A] [Fintype X] [Nonempty A] [Nonempty X] [DecidableEq X]
+    (P : ReadOnceProgram m S (A × Bool)) (guess : S → X) (M : A → X → Bool) :
+    learningSuccProb P guess M =
+      (#{p : X × (Fin m → A) |
+        guess (P.finalState fun i => (p.2 i, M (p.2 i) p.1)) = p.1} : ℝ) /
+        (Fintype.card (X × (Fin m → A)) : ℝ) := by
+  rw [learningSuccProb, Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
+  simp only [Finset.sum_boole]
 
 open Classical in
 /-- Three-parameter `(k, ℓ)`-`L₂`-extractor with error `2 ^ (-r)` ([GargRazTal2018, Definition
@@ -70,14 +84,27 @@ norms `‖f‖_p = (𝔼_x |f x| ^ p) ^ (1 / p)`), at most `2 ^ (-k) * |A|` rows
 
 The full three-parameter `Ω(k * ℓ)`-memory / `2 ^ Ω(r)`-sample lower bound of
 [GargRazTal2018, Theorem 1] is proved in `learningSuccProb_le_of_isL2Extractor`. -/
--- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
-@[expose, nolint unusedArguments] def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
+def IsL2Extractor {A X : Type*} [Fintype A] [Fintype X]
     [Nonempty A] [Nonempty X] (M : A → X → Bool) (k ℓ r : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
-    (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ) / Fintype.card X) →
-    (#{a : A | (2 : ℝ) ^ (-r) ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
+    (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ) * ∑ x : X, ((PMF.uniformOfFintype X) x).toReal ^ 2) →
+    ∑ a : A, ((PMF.uniformOfFintype A) a).toReal *
+      (if (2 : ℝ) ^ (-r) ≤ |∑ x : X, q x * signVal (M a x)| then 1 else 0) ≤
       (2 : ℝ) ^ (-k)
+
+open Classical in
+/-- Sum-over-cardinality characterization of `IsL2Extractor`. -/
+theorem isL2Extractor_iff {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] {M : A → X → Bool} {k ℓ r : ℝ} :
+    IsL2Extractor M k ℓ r ↔
+      ∀ q : X → ℝ,
+        (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
+        (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ) / Fintype.card X) →
+        (#{a : A | (2 : ℝ) ^ (-r) ≤ |∑ x : X, q x * signVal (M a x)|} : ℝ) / Fintype.card A ≤
+          (2 : ℝ) ^ (-k) := by
+  simp only [IsL2Extractor, sum_uniformOfFintype_toReal_sq, ← div_eq_mul_inv,
+    Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_boole]
 
 /-- **Domain-size lower bound for `L₂`-extractors**: every `(k', ℓ')`-`L₂`-extractor with error
 `2 ^ (-r')` and parameters `0 < k'`, `0 ≤ r'` satisfies `2 ^ (2 * ℓ') < |X|` (in particular
@@ -87,22 +114,15 @@ theorem IsL2Extractor.two_pow_two_mul_lt_card {A X : Type*} [Fintype A] [Fintype
     (hExt : IsL2Extractor M k' ℓ' r') (hk' : 0 < k') (hr' : 0 ≤ r') :
     (2 : ℝ) ^ (2 * ℓ') < Fintype.card X := by
   classical
-  by_contra hle
-  push Not at hle
+  by_contra! hle
   obtain ⟨x₀⟩ := ‹Nonempty X›
-  let q : X → ℝ := fun x => if x = x₀ then 1 else 0
-  have hq0 : ∀ x, 0 ≤ q x := fun x => by
-    dsimp only [q]
-    split_ifs <;> norm_num
-  have hq2 : ∑ x : X, q x ^ 2 ≤ (2 : ℝ) ^ (2 * ℓ') / Fintype.card X := by
-    rw [show ∑ x : X, q x ^ 2 = 1 by simp [q, apply_ite (· ^ 2)],
-      le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos), one_mul]
-    exact hle
-  have hbd := hExt q hq0 (by simp [q]) hq2
-  have hall : ∀ a : A, (2 : ℝ) ^ (-r') ≤ |∑ x : X, q x * signVal (M a x)| := fun a => by
-    simp only [q, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-      abs_signVal]
-    real_log
+  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.mpr Fintype.card_pos
+  have hbd := isL2Extractor_iff.mp hExt (fun x => if x = x₀ then 1 else 0)
+    (fun x => by split_ifs <;> norm_num) (by simp)
+    (by simpa [apply_ite (· ^ 2), le_div_iff₀ hXpos])
+  have hall (a : A) : (2 : ℝ) ^ (-r') ≤
+      |∑ x : X, (if x = x₀ then (1 : ℝ) else 0) * signVal (M a x)| := by
+    simpa [ite_mul, abs_signVal] using (by real_log : (2 : ℝ) ^ (-r') ≤ 1)
   rw [Finset.filter_true_of_mem fun a _ => hall a, Finset.card_univ,
     div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hbd
   linarith [show (2 : ℝ) ^ (-k') < 1 by real_log]
@@ -118,13 +138,24 @@ By Markov's inequality (`IsSecondMomentExtractor.toL2Extractor`), `IsSecondMomen
 ℓ_def r_exp` implies `IsL2Extractor M (2 * (r_exp - r')) (ℓ_def / 2) r'` for every `r' : ℝ`;
 conversely, `IsL2Extractor M k (ℓ_def / 2) r` only bounds the second moment with exponent
 roughly `min k (2 * r) / 2`. -/
--- Nonemptiness restricts the public domain so division by `Fintype.card` is never `0 / 0`.
-@[expose, nolint unusedArguments] def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
+def IsSecondMomentExtractor {A X : Type*} [Fintype A] [Fintype X]
     [Nonempty A] [Nonempty X] (M : A → X → Bool) (ℓ_def r_exp : ℝ) : Prop :=
   ∀ q : X → ℝ,
     (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
-    (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X) →
-    (∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2) / Fintype.card A ≤
+    (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def * ∑ x : X, ((PMF.uniformOfFintype X) x).toReal ^ 2) →
+    ∑ a : A, ((PMF.uniformOfFintype A) a).toReal * (∑ x : X, q x * signVal (M a x)) ^ 2 ≤
       (2 : ℝ) ^ (-(2 * r_exp))
+
+/-- Sum-over-cardinality characterization of `IsSecondMomentExtractor`. -/
+theorem isSecondMomentExtractor_iff {A X : Type*} [Fintype A] [Fintype X]
+    [Nonempty A] [Nonempty X] {M : A → X → Bool} {ℓ_def r_exp : ℝ} :
+    IsSecondMomentExtractor M ℓ_def r_exp ↔
+      ∀ q : X → ℝ,
+        (∀ x, 0 ≤ q x) → (∑ x, q x = 1) →
+        (∑ x, q x ^ 2 ≤ (2 : ℝ) ^ ℓ_def / Fintype.card X) →
+        (∑ a : A, (∑ x : X, q x * signVal (M a x)) ^ 2) / Fintype.card A ≤
+          (2 : ℝ) ^ (-(2 * r_exp)) := by
+  simp only [IsSecondMomentExtractor, sum_uniformOfFintype_toReal_sq, ← div_eq_mul_inv,
+    Cslib.Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
 
 end Cslib.BranchingPrograms.Learning

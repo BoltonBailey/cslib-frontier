@@ -438,9 +438,9 @@ private theorem avg_pow_one_add_bias_le_of_isL2Extractor [Nonempty A] [Nonempty 
       exact div_le_div_of_nonneg_right hB_sum hApos.le
     · rw [div_le_iff₀ hApos, mul_comm]
       exact hG_sum
-  have hpow : (2 : ℝ) ^ (-k') * (2 : ℝ) ^ k = (2 : ℝ) ^ ((k : ℝ) - k') := by real_log
-  exact (hdiv.trans (add_le_add (mul_le_mul_of_nonneg_right (hExt q hq0 hq1 hq2)
-    (pow_nonneg zero_le_two k)) le_rfl)).trans_eq (by rw [hpow, add_comm])
+  exact (hdiv.trans (add_le_add (mul_le_mul_of_nonneg_right
+    (isL2Extractor_iff.mp hExt q hq0 hq1 hq2) (pow_nonneg zero_le_two k)) le_rfl)).trans_eq
+    (by rw [show (2 : ℝ) ^ (-k') * (2 : ℝ) ^ k = (2 : ℝ) ^ ((k : ℝ) - k') by real_log, add_comm])
 
 private theorem avg_half_add_sub_pow_le_of_isL2Extractor [Nonempty A] [Nonempty X] {k' ℓ' : ℝ}
     (hExt : IsL2Extractor cfg.matrix k' ℓ' cfg.r') (hℓ1_def : 2 * cfg.ℓ₁ + 3 ≤ 2 * ℓ')

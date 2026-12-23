@@ -75,16 +75,6 @@ theorem relRandComplexity_graph [Finite ι] [Nonempty β] (ε : ℝ≥0) (f : (�
   simp only [relRandComplexity, randomizedComplexity, show totalizeRel (fun x y => y = f x) =
     fun x y => y = f x from funext fun x => funext fun y => propext ⟨(· ⟨f x, rfl⟩), fun h _ => h⟩]
 
-/-- For a promise function `(P, f)`, `relRandComplexity` of `fun x y => x ∈ P ∧ y = f x` agrees
-with `randomizedComplexityOn`. -/
-theorem relRandComplexity_promise [Finite ι] [Nonempty β] (ε : ℝ≥0) (P : Set (ι → Bool))
-    (f : (ι → Bool) → β) :
-    relRandComplexity ε (fun x y => x ∈ P ∧ y = f x) = randomizedComplexityOn ε P f := by
-  simp only [relRandComplexity, randomizedComplexityOn,
-    show totalizeRel (fun x y => x ∈ P ∧ y = f x) = fun x y => x ∈ P → y = f x from
-      funext fun x => funext fun y => propext
-        ⟨fun h hx => (h ⟨f x, hx, rfl⟩).2, fun h ⟨_, hx, _⟩ => ⟨hx, h hx⟩⟩]
-
 private theorem coe_relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
     (R : (ι → Bool) → β → Prop) :
     (relRandComplexity ε R : ℕ∞) =
@@ -99,6 +89,17 @@ private theorem coe_relRandComplexity [Finite ι] [Nonempty β] (ε : ℝ≥0)
       (StdSimplex.errorProb_single_of_pos
         (Acc := fun t : DecisionTree ι β => totalizeRel R x (t.eval x))
         fun hx => by simpa only [ht x, hx, ↓reduceDIte] using hx.choose_spec).trans_le ε.coe_nonneg
+
+/-- For a promise function `(P, f)`, `relRandComplexity` of `fun x y => x ∈ P ∧ y = f x` agrees
+with `randomizedComplexityOn`. -/
+theorem relRandComplexity_promise [Finite ι] [Nonempty β] (ε : ℝ≥0) (P : Set (ι → Bool))
+    (f : (ι → Bool) → β) :
+    relRandComplexity ε (fun x y => x ∈ P ∧ y = f x) = randomizedComplexityOn ε P f := by
+  apply ENat.natCast_inj.mp
+  rw [coe_relRandComplexity, coe_randomizedComplexityOn,
+    show totalizeRel (fun x y => x ∈ P ∧ y = f x) = fun x y => x ∈ P → y = f x from
+      funext fun x => funext fun y => propext
+        ⟨fun h hx => (h ⟨f x, hx, rfl⟩).2, fun h ⟨_, hx, _⟩ => ⟨hx, h hx⟩⟩]
 
 end RandomizedDefinitions
 
