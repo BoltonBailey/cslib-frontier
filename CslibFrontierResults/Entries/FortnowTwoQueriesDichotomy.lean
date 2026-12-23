@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.Dichotomy
+import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.DichotomyDoubleExp
 
 /-! # Collected results: consequences of a search algorithm and a proof system -/
 
@@ -20,7 +21,8 @@ register_result "fortnow-two-queries-dichotomy" where
     { paper := Fortnow2026,
       theorem := "Corollary 16 (every A in coNP is B ∪ C with B in NP and C in P/1, agreeing \
         with A at every length), Theorem 17 (NP = coNP iff the tally set F of scales where \
-        the algorithm misses is in coNP; the part for F, not for F2), Theorem 18 (if NP ≠ \
+        the algorithm misses is in coNP, and the same for its subset F2 on the scales \
+        2^(2^j)), Theorem 18 (if NP ≠ \
         coNP, then for every k there are infinitely many n such that every m in [n, n^k] is \
         in F, and infinitely many such that no m in [n, n^k] is in F; in particular the \
         search algorithm is correct on all inputs of lengths in [n, n^k] for infinitely many \
@@ -37,6 +39,11 @@ register_result "fortnow-two-queries-dichotomy" where
     Cslib.Complexity.TwoQueries.Dichotomy.robustly_often
   ]
   corollaries := [
+    Cslib.Complexity.TwoQueries.Dichotomy.NP_eq_coNP_iff_missScalesDblExp_mem_coNP,
+    Cslib.Complexity.TwoQueries.Dichotomy.missScalesDblExp_mem_NP,
+    Cslib.Complexity.TwoQueries.Dichotomy.compl_image_SAT_mem_NP_of_dblExp,
+    Cslib.Complexity.TwoQueries.dblExp_mem_P,
+    Cslib.Complexity.TwoQueries.exists_dblExp_between,
     Cslib.Complexity.TwoQueries.Dichotomy.missScales_mem_NP,
     Cslib.Complexity.TwoQueries.Dichotomy.compl_image_SAT_mem_NP,
     Cslib.Complexity.TwoQueries.Dichotomy.proofs_mem_NP,
@@ -61,11 +68,13 @@ register_result "fortnow-two-queries-dichotomy" where
     NP_eq_coNP_iff_missScales_mem_coNP is Theorem 17 for the set F of unary scales where the \
     algorithm misses, which is in NP (missScales_mem_NP): NP = coNP exactly when F is in coNP; \
     the paper's printed statement assumes P^{NP[1]} = P^{NP[2]}, which is only used through the \
-    pair. The paper's second tally set F2, the intersection of F with the double-exponential \
-    scales 2^(2^j), is not in this entry. frequently_missScales and frequently_not_missScales \
-    are the two halves of Theorem 18 and robustly_often is its last sentence (for every k, for \
-    infinitely many n the search algorithm at scale |z| is correct on every z with |z| in [n, \
-    n^k]). The paper assumes P^{NP[1]} = P^{NP[2]} and NP ≠ coNP in Theorem 18; the first is \
-    only used through the pair. frequently_not_missScales and robustly_often assume NP ≠ coNP, \
-    as the paper does, and frequently_missScales assumes only P ≠ NP, which NP ≠ coNP implies: \
-    its proof decides satisfiability in polynomial time if the claim fails."
+    pair. NP_eq_coNP_iff_missScalesDblExp_mem_coNP is the same for the paper's second tally set \
+    F2, the intersection of F with the scales 2^(2^j), which are recognized in polynomial time \
+    in unary (dblExp_mem_P) and have one in [n, max 2 n^2] (exists_dblExp_between). \
+    frequently_missScales and frequently_not_missScales are the two halves of Theorem 18 and \
+    robustly_often is its last sentence (for every k, for infinitely many n the search algorithm \
+    at scale |z| is correct on every z with |z| in [n, n^k]). The paper assumes P^{NP[1]} = \
+    P^{NP[2]} and NP ≠ coNP in Theorem 18; the first is only used through the pair. \
+    frequently_not_missScales and robustly_often assume NP ≠ coNP, as the paper does, and \
+    frequently_missScales assumes only P ≠ NP, which NP ≠ coNP implies: its proof decides \
+    satisfiability in polynomial time if the claim fails."
