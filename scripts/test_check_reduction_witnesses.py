@@ -1304,6 +1304,193 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(self.verdicts["scoped"].definitions,
                          ((PREFIX + "wrappedStep", CONSUMERS_PATH),))
 
+    def _run_match_congr_fixture(self, consumer_src: str) -> tuple[
+        list[bytes], c.ViaVerdict, dict[str, c.csp.Hit], dict, dict
+    ]:
+        base_mod = "CslibFrontier.Crypto.MatchBase"
+        consumer_mod = "CslibFrontier.Crypto.MatchConsumer"
+        prefix = "Cslib.Crypto.MatchFixture."
+        base_src = """module
+public import Init
+public section
+
+structure PFunctor.FreeM (α : Type) where
+  run : Nat → α
+
+namespace Cslib.Crypto.MatchFixture
+
+abbrev ProbComp := PFunctor.FreeM
+abbrev Adversary := Nat → ProbComp Bool
+
+def IsPPT (_A : Adversary) : Prop := True
+def Negligible (_f : Nat → Nat) : Prop := True
+def advantage (_A : Adversary) (n : Nat) : Nat := n
+def schemeAdvantage (_A : Adversary) (n : Nat) : Nat := n
+
+@[expose] def matchStep (opt : Option Adversary) (A : Adversary) : Adversary :=
+  match opt with
+  | some B => B
+  | none => A
+
+theorem matchStep_le (A : Adversary) (n : Nat) :
+    schemeAdvantage A n ≤ advantage (matchStep none A) n := Nat.le_refl _
+
+@[expose] def stepProgram (A : Adversary) : Adversary := fun k => A k
+theorem isPPT_stepProgram {A : Adversary} (_h : IsPPT A) : IsPPT (stepProgram A) := trivial
+theorem eval_matchStep (A : Adversary) : stepProgram A = matchStep none A := rfl
+theorem stepHeadline {A : Adversary} (h : IsPPT A) :
+    Negligible fun n => advantage (stepProgram A) n :=
+  (fun _ => trivial) (isPPT_stepProgram h)
+
+end Cslib.Crypto.MatchFixture
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            build = root / "build"
+            lean = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
+                    str(build)]
+            for mod, text in ((base_mod, base_src), (consumer_mod, consumer_src)):
+                src = root / "src" / c.csp.module_path(mod)
+                olean = (build / c.csp.module_path(mod)).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text, encoding="utf-8")
+                subprocess.run([*lean, f"--root={root / 'src'}", "-o", str(olean), str(src)],
+                               cwd=c.ROOT, check=True, capture_output=True)
+            consumer_bytes = [
+                path.read_bytes()
+                for path in (build / "CslibFrontier/Crypto").glob("MatchConsumer.olean*")
+            ]
+            via = "\t".join([
+                "via", prefix + "matchStep", base_mod,
+                prefix + "stepProgram", prefix + "isPPT_stepProgram",
+                prefix + "eval_matchStep", base_mod, prefix + "stepHeadline",
+                "instance",
+                "concrete:" + prefix + "consumerNone",
+                "concrete:" + prefix + "consumerSome",
+            ])
+            cmd = ["lake", "env", "lean", "--run", c.csp.TOOL, str(build)]
+            red_out = subprocess.run(
+                [*cmd, "--reductions"], cwd=c.ROOT,
+                input="\n".join([base_mod, consumer_mod, via]) + "\n",
+                capture_output=True, text=True, check=True,
+            ).stdout
+            verdict = c.parse_checks(red_out)[prefix + "matchStep"]
+            prem_out = subprocess.run(
+                cmd, cwd=c.ROOT, input=f"{base_mod}\n{consumer_mod}\n",
+                capture_output=True, text=True, check=True,
+            ).stdout
+            hits, summary = c.csp.parse(prem_out)
+            partial_out = subprocess.run(
+                cmd, cwd=c.ROOT, input=f"{consumer_mod}\n",
+                capture_output=True, text=True, check=True,
+            ).stdout
+            _, partial_summary = c.csp.parse(partial_out)
+            return consumer_bytes, verdict, hits, summary, partial_summary
+
+    def test_instance_scoped_ignores_materialized_match_congr_eq_theorems(self) -> None:
+        # An importing module simplifying a match-using reduction materializes public
+        # `*.match_N.congr_eq_M` theorems in its own `.olean`. `isGeneratedMatchCongrEq` and
+        # `ownerOf` must strip `.congr_eq_M` -> `.match_N` back to the owning reduction so those
+        # generated lemmas are neither reported as unpinned outside referrers nor scanned as
+        # user theorems.
+        prefix = "Cslib.Crypto.MatchFixture."
+        consumer_src = """module
+public import CslibFrontier.Crypto.MatchBase
+public section
+
+namespace Cslib.Crypto.MatchFixture
+
+theorem consumerSome (B A : Adversary) : matchStep (some B) A = B := by
+  simp [matchStep]
+
+theorem consumerNone (A : Adversary) : matchStep none A = A := by
+  simp [matchStep]
+
+end Cslib.Crypto.MatchFixture
+"""
+        consumer_bytes, verdict, hits, summary, partial_summary = (
+            self._run_match_congr_fixture(consumer_src)
+        )
+        self.assertTrue(
+            any(b"congr_eq_1" in blob for blob in consumer_bytes),
+            "expected Lean to materialize `matchStep.match_1.congr_eq_1` in MatchConsumer",
+        )
+        self.assertEqual(verdict.problems, ())
+        self.assertEqual(set(verdict.referrers),
+                         {prefix + "consumerNone", prefix + "consumerSome"})
+        self.assertEqual(hits, {})
+        self.assertEqual(summary["theorems"], 6)
+        self.assertEqual(partial_summary["theorems"], 2)
+
+    def test_source_congr_eq_declarations_still_enter_both_audits(self) -> None:
+        # Ordinary source declarations named `congr_eq_*` (including under `matchStep.*` and even
+        # under a non-matcher `matchStep.match_99.*` prefix; Lean itself forbids declaring under
+        # the real matcher `matchStep.match_1.congr_eq_*` as a reserved name) have source ranges
+        # in `Lean.declRangeExt` and must still enter both `--reductions` and security-premises
+        # audits even when the same module materializes `matchStep.match_1.congr_eq_{1,2}`.
+        prefix = "Cslib.Crypto.MatchFixture."
+        consumer_path = "CslibFrontier/Crypto/MatchConsumer.lean"
+        consumer_src = """module
+public import CslibFrontier.Crypto.MatchBase
+public section
+
+namespace Cslib.Crypto.MatchFixture
+
+theorem consumerSome (B A : Adversary) : matchStep (some B) A = B := by
+  simp [matchStep]
+
+theorem consumerNone (A : Adversary) : matchStep none A = A := by
+  simp [matchStep]
+
+def congr_eq_3 (A : Adversary) : Adversary := matchStep none A
+
+theorem congr_eq_1 (A : Adversary) (_h : IsPPT (matchStep none A))
+    (_hd : IsPPT (congr_eq_3 A)) : matchStep none A = A := by
+  simp [matchStep]
+
+theorem matchStep.congr_eq_1 (A : Adversary) (_h : IsPPT (matchStep none A)) :
+    matchStep none A = A := by
+  simp [matchStep]
+
+theorem matchStep.match_99.congr_eq_99 (A : Adversary) (_h : IsPPT (matchStep none A)) :
+    matchStep none A = A := by
+  simp [matchStep]
+
+end Cslib.Crypto.MatchFixture
+"""
+        consumer_bytes, verdict, hits, summary, partial_summary = (
+            self._run_match_congr_fixture(consumer_src)
+        )
+        self.assertTrue(
+            any(b"congr_eq_2" in blob for blob in consumer_bytes),
+            "expected Lean to materialize `matchStep.match_1.congr_eq_2` in MatchConsumer",
+        )
+        source_thms = (
+            prefix + "congr_eq_1",
+            prefix + "matchStep.congr_eq_1",
+            prefix + "matchStep.match_99.congr_eq_99",
+        )
+        source_def = prefix + "congr_eq_3"
+        expected_refs = {prefix + "consumerNone", prefix + "consumerSome", source_def, *source_thms}
+        self.assertEqual(set(verdict.referrers), expected_refs)
+        self.assertEqual(verdict.definitions, ((source_def, consumer_path),))
+        self.assertEqual(len(verdict.problems), 4, verdict.problems)
+        for decl in (*source_thms, source_def):
+            self.assertTrue(
+                any(f"`{decl}` refers to `{prefix}matchStep` outside its module" in p
+                    for p in verdict.problems),
+                (decl, verdict.problems),
+            )
+        self.assertEqual(summary["theorems"], 9)
+        self.assertEqual(partial_summary["theorems"], 5)
+        self.assertEqual(set(hits), set(source_thms))
+        for thm in source_thms:
+            self.assertGreater(hits[thm].line, 0, thm)
+            self.assertEqual(hits[thm].premises["_h"], (("efficiency",), (prefix + "matchStep",)))
+        self.assertEqual(hits[prefix + "congr_eq_1"].premises["_hd"],
+                         (("efficiency",), (source_def,)))
+
 
 class GapRatchetTests(unittest.TestCase):
     """Pure-Python/git tests for `--check-gap-ratchet` (no Lean build outputs needed)."""

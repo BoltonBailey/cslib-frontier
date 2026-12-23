@@ -258,6 +258,12 @@ def isGenerated (n : Name) : Bool :=
     ["eq_def", "eq_unfold", "injEq", "inj", "induct", "induct_unfolding", "mutual_induct",
       "fun_cases", "fun_cases_unfolding", "congr_simp", "sizeOf_spec"].contains s
 
+/-- Whether `s` is a Lean matcher name component (`match_<n>` or nested `match_<n>_<k>`). -/
+def isMatcherSegment (s : String) : Bool :=
+  s.startsWith "match_" && s.length > "match_".length &&
+    ((s.drop "match_".length).toString.splitOn "_").all fun part =>
+      !part.isEmpty && part.all Char.isDigit
+
 /-- Whether a constant of a module is in scope: under `CslibFrontier.Crypto`, or named in the
 namespace `Cslib.Crypto`. -/
 def inScope (module : Name) (n : Name) : Bool :=
@@ -324,6 +330,39 @@ structure Env where
   moduleDocs : Std.HashMap Name String := {}
   lines : Std.HashMap Name Nat := {}
   reducible : NameSet := {}
+  matchers : Std.HashMap Name Nat := {}
+
+/-- Whether `c` is a compiler-generated match congruence theorem
+(`Lean.Meta.Match.realizeMatchCongrEqn`, named `<matcher>.congr_eq_<idx>`). Unlike pure-name
+`isGenerated`, this checks loaded `.olean` metadata so ordinary source declarations named
+`congr_eq_<n>` (even under a `.match_<n>` namespace) still enter every audit:
+* `c` is a theorem (`.thmInfo`) with no source declaration range in `Lean.declRangeExt`;
+* its user name is `<p>.congr_eq_<idx>` (`idx ≥ 1`) with a matcher-shaped `<p>`;
+* its stripped conclusion is `HEq (<p> …) _`;
+* when `<p>` is loaded in `env.consts`, `<p>` is registered in `Lean.Meta.Match.Extension` with
+  `idx ≤ numAlts`. -/
+def isGeneratedMatchCongrEq (env : Env) (c : Name) : Bool := Id.run do
+  let some (.thmInfo v) := env.consts[c]? | return false
+  if env.lines.contains c then return false
+  let u := privateToUserName c
+  let s := last u
+  unless numbered "congr_eq_" s do return false
+  let some idx := (s.drop "congr_eq_".length).toString.toNat? | return false
+  if idx == 0 then return false
+  let p := c.getPrefix
+  if p.isAnonymous then return false
+  unless isMatcherSegment (last (privateToUserName p)) do return false
+  match env.matchers[p]? with
+  | some numAlts => if idx > numAlts then return false
+  | none => if env.consts.contains p then return false
+  let concl := (stripForall v.type).consumeMData
+  return concl.isAppOfArity ``HEq 4 &&
+    concl.appFn!.appFn!.appArg!.consumeMData.getAppFn.isConstOf p
+
+/-- Whether `c` is compiler-generated, either by Lean's pure-name rules (`isGenerated`) or as a
+materialized match congruence theorem (`isGeneratedMatchCongrEq`). -/
+def isGeneratedInEnv (env : Env) (c : Name) : Bool :=
+  isGenerated c || isGeneratedMatchCongrEq env c
 
 /-- `type` with type synonyms of the environment at its head unfolded (`fuel` times at most). -/
 partial def unfoldSynonyms (env : Env) (fuel : Nat) (type : Expr) : Expr :=
@@ -405,7 +444,7 @@ def constructedAt (env : Env) (c : Name) (k : Nat) : Bool := Id.run do
   let some info := env.consts[c]? | return false
   let some m := env.moduleOf[c]? | return false
   unless inScope m c do return false
-  if env.skip.contains c || isGenerated c then return false
+  if env.skip.contains c || isGeneratedInEnv env c then return false
   match info with
   | .defnInfo _ | .opaqueInfo _ => pure ()
   | _ => return false
@@ -664,7 +703,7 @@ as `Game.Indistinguishable` or a library-specific `KeysIndistinguishable`, is re
 definition is security-shaped, and the assumptions inventory records which ones are generic
 vocabulary. -/
 def namedAssumption (env : Env) (c : Name) : Bool :=
-  !isGenerated c && !env.skip.contains c && securityShaped env 5 c
+  !isGeneratedInEnv env c && !env.skip.contains c && securityShaped env 5 c
 
 /-- The named assumptions that head the claim atoms of a hypothesis type. -/
 def assumptionHeads (env : Env) (ty : Expr) : Array Name :=
@@ -724,6 +763,17 @@ unsafe def reducibles (entries : Array (Name × Array EnvExtensionEntry)) : Arra
       for e in es do
         let (n, status) := (unsafeCast e : Name × ReducibilityStatus)
         if status matches .reducible then out := out.push n
+  return out
+
+/-- The matchers registered by Lean's match compiler in a module, with their alternative count. -/
+unsafe def matcherEntries (entries : Array (Name × Array EnvExtensionEntry)) :
+    Array (Name × Nat) := Id.run do
+  let mut out := #[]
+  for (ext, es) in entries do
+    if ext == `Lean.Meta.Match.Extension.extension then
+      for e in es do
+        let entry := (unsafeCast e : Meta.Match.Extension.Entry)
+        out := out.push (entry.name, entry.info.numAlts)
   return out
 
 /-- One module requested on standard input, with its original input position, build directory,
@@ -792,6 +842,9 @@ unsafe def loadSpecs (specs : Array ModuleSpec) :
     for (part, _) in parts do
       env := { env with reducible := (reducibles part.entries).foldl (·.insert ·) env.reducible }
     for (part, _) in parts do
+      for (n, numAlts) in matcherEntries part.entries do
+        env := { env with matchers := env.matchers.insert n numAlts }
+    for (part, _) in parts do
       for (n, doc) in docEntries part.entries do
         env := { env with docs := env.docs.insert n doc }
     if !spec.scan then
@@ -800,8 +853,9 @@ unsafe def loadSpecs (specs : Array ModuleSpec) :
         mdocs := mdocs ++ moduleDocEntries part.entries
       unless mdocs.isEmpty do
         env := { env with moduleDocs := env.moduleDocs.insert m ("\n\n".intercalate mdocs.toList) }
-    for (n, r) in declRanges data.entries do
-      env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
+    for (part, _) in parts do
+      for (n, r) in declRanges part.entries do
+        env := { env with lines := env.lines.insert n r.selectionRange.pos.line }
   return (env, mods, regions, missing)
 
 /-- Merge `back` (context modules) into `front` (scanned library modules) without overwriting any
@@ -809,7 +863,7 @@ key already present in `front`. Assumes context (`<dir>\t<module>`) lines preced
 modules on standard input (as passed by `check_hardness_assumptions.py`,
 `check_reduction_witnesses.py`, and `run_post_build.py`), so scanned modules take precedence. -/
 def mergeEnvBehind (front back : Env) : Env := Id.run do
-  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible } := front
+  let { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers } := front
   let mut consts := consts
   let mut moduleOf := moduleOf
   let mut skip := skip
@@ -817,6 +871,7 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
   let mut moduleDocs := moduleDocs
   let mut lines := lines
   let mut reducible := reducible
+  let mut matchers := matchers
   for (k, v) in back.consts do
     unless consts.contains k do
       consts := consts.insert k v
@@ -836,7 +891,10 @@ def mergeEnvBehind (front back : Env) : Env := Id.run do
       lines := lines.insert k v
   for k in back.reducible do
     reducible := reducible.insert k
-  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible }
+  for (k, v) in back.matchers do
+    unless matchers.contains k do
+      matchers := matchers.insert k v
+  return { consts, moduleOf, skip, docs, moduleDocs, lines, reducible, matchers }
 
 /-- Read the modules listed on standard input, one per line. A line `<dir>\t<module>` reads a
 *context* module from another build directory, such as CSLib's: its constants are in the
@@ -856,10 +914,10 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name ×
     (missing : Array String) : IO Unit := do
   let mut scanned := 0
   for (m, data) in mods do
-    let ranges := declRanges data.entries
     for c in data.constants do
       let .thmInfo v := c | continue
-      if isPrivateName c.name || isGenerated c.name || env.skip.contains c.name then continue
+      if isPrivateName c.name || isGeneratedInEnv env c.name || env.skip.contains c.name then
+        continue
       unless inScope m c.name do continue
       scanned := scanned + 1
       let mut hyps : Array Json := #[]
@@ -898,7 +956,7 @@ unsafe def writePremises (out : IO.FS.Stream) (env : Env) (mods : Array (Name ×
           ("k", toJson ["exists advantage"]),
           ("c", toJson (cs.map (privateToUserName · |>.toString)))]
       unless hyps.isEmpty do
-        let line := ((ranges.find? c.name).map (·.selectionRange.pos.line)).getD 0
+        let line := (env.lines.get? c.name).getD 0
         out.putStrLn <| Json.compress <| Json.mkObj [("n", toJson c.name.toString),
           ("m", toJson m.toString), ("l", toJson line), ("h", Json.arr hyps)]
   out.putStrLn <| Json.compress <| Json.mkObj [("theorems", toJson scanned),
@@ -937,7 +995,8 @@ unsafe def writeAssumptions (out : IO.FS.Stream) (env : Env) (mods : Array (Name
   for (m, data) in mods do
     for c in data.constants do
       let .thmInfo v := c | continue
-      if isPrivateName c.name || isGenerated c.name || env.skip.contains c.name then continue
+      if isPrivateName c.name || isGeneratedInEnv env c.name || env.skip.contains c.name then
+        continue
       unless inScope m c.name do continue
       scanned := scanned + 1
       let mut heads : Array Name := #[]
@@ -1089,7 +1148,7 @@ partial def proofConstants (env : Env) (fuel : Nat) (h : Name) : Array Name :=
   | some v =>
     let cs := v.getUsedConstants
     cs.foldl (init := cs) fun acc c =>
-      if fuel > 0 && c != h && h.isPrefixOf c && isGenerated c then
+      if fuel > 0 && c != h && h.isPrefixOf c && isGeneratedInEnv env c then
         acc ++ proofConstants env (fuel - 1) c
       else acc
 
@@ -1104,10 +1163,10 @@ partial def securityConclusion (env : Env) (kinds : List String) (fuel : Nat) (e
       | _, _ => false
 
 /-- The declaration that owns `c`: `c` itself, or, for a declaration that Lean generates under
-another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`), the nearest prefix of its name that Lean
-does not generate. -/
-partial def ownerOf (c : Name) : Name :=
-  if isGenerated c && !c.getPrefix.isAnonymous then ownerOf c.getPrefix else c
+another's name (`foo.proof_1`, `foo.eq_1`, `foo.match_1`, `foo.match_1.congr_eq_1`), the nearest
+prefix of its name that Lean does not generate. -/
+partial def ownerOf (env : Env) (c : Name) : Name :=
+  if isGeneratedInEnv env c && !c.getPrefix.isAnonymous then ownerOf env c.getPrefix else c
 
 /-- Precomputed reverse-import and reverse-use indices for `importersOf` and `referrersOf`, built
 once across the modules reachable from the requested reductions so each constant's
@@ -1156,7 +1215,7 @@ def importersOf (directImporters : Std.HashMap Name (Array Name)) (m : Name) :
 /-- Build reverse-use and generated-owner indices once across `relevantModules`. Only uses of
 constants in `roots`, generated constants owned by a root, or private declarations of
 `relevantModules` are indexed, because `referrersOf` never follows any other constant. -/
-def buildRefIndex (mods : Array (Name × ModuleData))
+def buildRefIndex (env : Env) (mods : Array (Name × ModuleData))
     (directImporters : Std.HashMap Name (Array Name))
     (relevantModules roots : Std.HashSet Name) : RefIndex := Id.run do
   let mut tracked : Std.HashSet Name := roots
@@ -1164,7 +1223,7 @@ def buildRefIndex (mods : Array (Name × ModuleData))
   for (m, data) in mods do
     unless relevantModules.contains m do continue
     for c in data.constants do
-      let o := ownerOf c.name
+      let o := ownerOf env c.name
       if o != c.name && roots.contains o then
         ownedInMod := pushBucket ownedInMod o (m, c.name)
         tracked := tracked.insert c.name
@@ -1191,7 +1250,7 @@ is one of `r`), or through private declarations, which are followed to the decla
 mention them. A mention through another public declaration does not count: that declaration is a
 referrer itself. Only `rm` and the modules that import it, directly or through other modules, are
 read. -/
-def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
+def referrersOf (env : Env) (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
   let scope := importersOf idx.directImporters rm
   -- The declarations a mention of which is a mention of `r`: `r`, the declarations it owns, and
   -- private declarations that mention one of these.
@@ -1208,7 +1267,7 @@ def referrersOf (idx : RefIndex) (r : Name) (rm : Name) : NameSet := Id.run do
       unless scope.contains m do continue
       if seen.contains cName then continue
       seen := seen.insert cName
-      let owner := ownerOf cName
+      let owner := ownerOf env cName
       if owner == r || isPrivateName owner then
         stack := stack.push cName
       else
@@ -1411,7 +1470,7 @@ def checkVia (env : Env) (privateNames scanned : NameSet) (refIndex : RefIndex)
   -- referring theorem other than the headline must be concrete; and the Python checker requires
   -- every uncertified referring definition to have a baseline entry.
   let rm := (env.moduleOf[r]?).getD rmod.toName
-  let refs := (referrersOf refIndex r rm).toArray.qsort Name.lt
+  let refs := (referrersOf env refIndex r rm).toArray.qsort Name.lt
   let outside := refs.filter fun c => (env.moduleOf[c]?).all (· != rm)
   let path := proofPath env scanned h
   let addModule (modules : Array String) (n : Name) : Array String :=
@@ -1480,7 +1539,7 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
   for (m, data) in mods do
     for c in data.constants do
       let .thmInfo v := c | continue
-      if isGenerated c.name || env.skip.contains c.name then continue
+      if isGeneratedInEnv env c.name || env.skip.contains c.name then continue
       unless inScope m c.name do continue
       scanned := scanned + 1
       let mut t := v.type
@@ -1560,7 +1619,7 @@ unsafe def writeReductions (out : IO.FS.Stream) (env : Env) (mods : Array (Name 
       roots := roots.insert r
       for m in importersOf directImporters rm do
         relevantModules := relevantModules.insert m
-    return buildRefIndex mods directImporters relevantModules roots
+    return buildRefIndex env mods directImporters relevantModules roots
   for fields in requests do
     out.putStrLn <| Json.compress <|
       checkVia env privateNames scannedModules refIndex witnessed fields
