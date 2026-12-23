@@ -35,7 +35,8 @@ open Layers SlotDirection
 
 variable {h low width base : ℕ}
 
-private theorem row_end_le (k : Fin h) {start i : ℕ}
+/-- A row within a single port ends inside the packet if the entire port does. -/
+theorem row_end_le (k : Fin h) {start i : ℕ}
     (hi : i < cells h low + h)
     (hs : start + (physical k low width base).slots ≤
       base + 4 * (physical k low width base).slots) :
