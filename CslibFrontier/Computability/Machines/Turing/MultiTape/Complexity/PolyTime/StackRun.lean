@@ -1,0 +1,303 @@
+/-
+Copyright (c) 2026 Vincent Liew. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Vincent Liew
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+
+/-!
+# Polynomial-time stack machines
+
+A stack machine state is a command stack paired with a value stack, and one step rewrites the
+state. `StackBounds` bounds both stack depths and every entry. A step bound reduces to the
+command on top (`StackBounds.step`); `StackBounds.pushCmds`, `StackBounds.applyTop` and
+`StackBounds.binVal` handle the usual kinds of step.
+
+If every step raises the depth bounds by a constant and the entry bounds by polynomial amounts,
+then a run of a unary number of steps, read off at the top of the value stack, is polynomial-time
+(`boundedStackRun_polyTime`). `stackRun_polyTime` specializes this to runs of three steps per
+token over a token list, starting from one command.
+
+Main's explicit-stack evaluator `Cslib.Algorithms.StackRecursion.Scheme` bounds a run through a
+derivation of its root (`Cslib.Algorithms.StackRecursion.Scheme.certificate_le`). The runs here must
+be polynomial-time on every input, including token lists that encode no tree, so
+`boundedStackRun_polyTime` instead bounds the clocked run by a one-step invariant.
+
+## Main definitions
+
+* `Turing.MultiTapeTM.encStackPair`: the encoding of a `(commands, values)` state.
+* `Turing.MultiTapeTM.StackBounds`: depth and entry bounds of a state.
+
+## Main results
+
+* `Turing.MultiTapeTM.StackBounds.step`: a one-step bound from the command on top.
+* `Turing.MultiTapeTM.StackBounds.headD_size_le`: the bit size of the top value after `k` steps.
+* `Turing.MultiTapeTM.headD_iterate_of_run`: a run that halts with one value keeps it.
+* `Turing.MultiTapeTM.ComputableInPolyTime.boundedStackRun_polyTime`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.stackRun_polyTime`: bounded runs are polynomial-time.
+-/
+
+public section
+
+namespace Turing.MultiTapeTM
+
+/-- Encoding of a `(commands, values)` stack-machine state. -/
+abbrev encStackPair {Cmd Val : Type*} (encCmd : Cmd ↪ List Bool) (encVal : Val ↪ List Bool) :
+    List Cmd × List Val ↪ List Bool :=
+  encProd (encList encCmd) (encList encVal)
+
+/-- A state has at most `C` commands and `V` values, every command satisfies `cmd` and every
+value satisfies `val`. -/
+abbrev StackBounds {Cmd Val : Type*} (C V : ℕ) (cmd : Cmd → Prop) (val : Val → Prop)
+    (st : List Cmd × List Val) : Prop :=
+  st.1.length ≤ C ∧ st.2.length ≤ V ∧ (∀ c ∈ st.1, cmd c) ∧ (∀ v ∈ st.2, val v)
+
+namespace StackBounds
+
+/-- To bound one step it suffices to handle the command on top. The remaining commands and values
+already satisfy the enlarged bounds, including after a pop or a push of one admissible value. The
+empty command stack is stationary. -/
+theorem step {Cmd Val : Type*} {C V C' : ℕ} {cmd cmd' : Cmd → Prop} {val val' : Val → Prop}
+    {st : List Cmd × List Val} {step : List Cmd × List Val → List Cmd × List Val}
+    (h : StackBounds C V cmd val st) (room : C ≤ C')
+    (hc : ∀ c, cmd c → cmd' c) (hv : ∀ v, val v → val' v)
+    (idle : ∀ vs, step ([], vs) = ([], vs))
+    (run : ∀ c (rest : List Cmd) (vs : List Val), cmd c → rest.length + 1 ≤ C → vs.length ≤ V →
+      (∀ d ∈ rest, cmd' d) → (∀ v ∈ vs, val v) → (∀ v ∈ vs, val' v) →
+      StackBounds C' (V + 1) cmd' val' (rest, vs) →
+      (∀ v, val' v → StackBounds C' (V + 1) cmd' val' (rest, v :: vs)) →
+      StackBounds C' (V + 1) cmd' val' (step (c :: rest, vs))) :
+    StackBounds C' (V + 1) cmd' val' (step st) := by
+  rcases st with ⟨cs, vs⟩
+  obtain ⟨hC, hV, hcs, hvs⟩ := h
+  have hvs' : ∀ v ∈ vs, val' v := fun v h => hv v (hvs v h)
+  cases cs with
+  | nil =>
+    rw [idle]
+    exact ⟨Nat.zero_le _, hV.trans (Nat.le_succ _), by simp, hvs'⟩
+  | cons c rest =>
+    obtain ⟨hcmd, htail⟩ := List.forall_mem_cons.mp hcs
+    have hrest : ∀ d ∈ rest, cmd' d := fun d h => hc d (htail d h)
+    have hlen := (Nat.le_succ rest.length).trans (hC.trans room)
+    refine run c rest vs hcmd hC hV hrest hvs hvs' ?_ ?_
+    · exact ⟨hlen, hV.trans (Nat.le_succ _), hrest, hvs'⟩
+    · exact fun v h => ⟨hlen, Nat.succ_le_succ hV, hrest, List.forall_mem_cons.mpr ⟨h, hvs'⟩⟩
+
+/-- Pushing admissible commands onto `rest` keeps the value stack. -/
+theorem pushCmds {Cmd Val : Type*} {C C' V : ℕ} {cmd' : Cmd → Prop} {val' : Val → Prop}
+    {cmds rest : List Cmd} {vs : List Val}
+    (hC : rest.length + 1 ≤ C) (hroom : C + cmds.length ≤ C' + 1) (hV : vs.length ≤ V)
+    (hcmds : ∀ c ∈ cmds, cmd' c) (hrest : ∀ d ∈ rest, cmd' d) (hvs' : ∀ v ∈ vs, val' v) :
+    StackBounds C' (V + 1) cmd' val' (cmds ++ rest, vs) :=
+  ⟨by rw [List.length_append]; omega, hV.trans (Nat.le_succ _),
+    List.forall_mem_append.mpr ⟨hcmds, hrest⟩, hvs'⟩
+
+/-- Popping the top value `v`, if any, and pushing the command `mk v` onto `rest`. -/
+theorem applyTop {Cmd Val : Type*} {C C' V : ℕ} {cmd' : Cmd → Prop}
+    {val val' : Val → Prop} {rest : List Cmd} {vs : List Val} (mk : Val → Cmd)
+    (step : List Val → List Cmd × List Val)
+    (hC : rest.length + 1 ≤ C) (hroom : C ≤ C') (hV : vs.length ≤ V)
+    (hrest : ∀ d ∈ rest, cmd' d) (hvs : ∀ v ∈ vs, val v) (hvs' : ∀ v ∈ vs, val' v)
+    (hmk : ∀ v, val v → cmd' (mk v))
+    (hstep : ∀ l, step l = List.casesOn l (rest, []) fun v l' => (mk v :: rest, l') :=
+      by rintro (_ | _) <;> rfl) :
+    StackBounds C' (V + 1) cmd' val' (step vs) := by
+  rw [hstep]
+  cases vs with
+  | nil => exact ⟨by dsimp only; omega, by dsimp only; omega, hrest, hvs'⟩
+  | cons v vs' =>
+    rw [List.length_cons] at hV
+    exact ⟨by dsimp only; simp only [List.length_cons]; omega, by dsimp only; omega,
+      List.forall_mem_cons.mpr ⟨hmk v (hvs v List.mem_cons_self), hrest⟩,
+      (List.forall_mem_cons.mp hvs').2⟩
+
+/-- Combining the top two values by `f`. With fewer than two values the step only pops the
+command. -/
+theorem binVal {Cmd Val : Type*} {C C' V : ℕ} {cmd' : Cmd → Prop}
+    {val val' : Val → Prop} {rest : List Cmd} {vs : List Val} (f : Val → Val → Val)
+    (step : List Val → List Cmd × List Val)
+    (hC : rest.length + 1 ≤ C) (hroom : C ≤ C') (hV : vs.length ≤ V)
+    (hrest : ∀ d ∈ rest, cmd' d) (hvs : ∀ v ∈ vs, val v) (hvs' : ∀ v ∈ vs, val' v)
+    (hf : ∀ a b, val a → val b → val' (f a b))
+    (hstep : ∀ l, step l = List.casesOn l (rest, []) (fun b l1 =>
+      List.casesOn l1 (rest, [b]) fun a l' => (rest, f a b :: l')) :=
+      by rintro (_ | ⟨_, _ | _⟩) <;> rfl) :
+    StackBounds C' (V + 1) cmd' val' (step vs) := by
+  rw [hstep]
+  rcases vs with _ | ⟨b, _ | ⟨a, vs'⟩⟩
+  · exact ⟨by dsimp only; omega, by dsimp only; omega, hrest, hvs'⟩
+  · exact ⟨by dsimp only; omega, by dsimp only; omega, hrest, hvs'⟩
+  · simp only [List.length_cons] at hV
+    simp only [List.forall_mem_cons] at hvs hvs'
+    exact ⟨by dsimp only; omega, by dsimp only; simp only [List.length_cons]; omega, hrest,
+      List.forall_mem_cons.mpr ⟨hf a b hvs.2.1 hvs.1, hvs'.2.2⟩⟩
+
+/-- Start from the single command `start` with bounds `p` and `b`. If each step raises the
+bit-size bound of the values by `M`, the top value after `k` steps has bit size at most
+`b + k * M`. -/
+theorem headD_size_le {Cmd : Type*} (cmd : ℕ → ℕ → Cmd → Prop)
+    (step : List Cmd × List ℕ → List Cmd × List ℕ) (growth L M : ℕ)
+    {start : Cmd} {p b : ℕ} (init : cmd p b start)
+    (preserve : ∀ {C V P B st}, StackBounds C V (cmd P B) (fun v => v.size ≤ B) st →
+      StackBounds (C + growth) (V + 1) (cmd (P + L) (B + M)) (fun v => v.size ≤ B + M) (step st))
+    (k : ℕ) : ((step^[k] ([start], [])).2.headD 0).size ≤ b + k * M := by
+  have hiter : StackBounds (1 + growth * k) k (cmd (p + k * L) (b + k * M))
+      (fun v => v.size ≤ b + k * M) (step^[k] ([start], [])) := by
+    induction k with
+    | zero => simp [StackBounds, init]
+    | succ k ih =>
+      rw [Function.iterate_succ_apply']
+      simpa only [Nat.mul_succ, Nat.succ_mul, Nat.add_assoc] using preserve ih
+  cases hv : (step^[k] ([start], [])).2 with
+  | nil => simp
+  | cons v vs => exact hiter.2.2.2 v (by simp [hv])
+
+end StackBounds
+
+/-- A stack run that halts within `b` steps with one value leaves that value on top after any
+`bound ≥ b` steps. -/
+theorem headD_iterate_of_run {Cmd Val : Type*} (step : List Cmd × List Val → List Cmd × List Val)
+    {start : Cmd} {res d : Val} {b bound : ℕ}
+    (hrun : ∃ s ≤ b, step^[s] ([start], []) = ([], [res])) (hb : b ≤ bound)
+    (hfix : step ([], [res]) = ([], [res])) :
+    ((step^[bound] ([start], [])).2).headD d = res := by
+  obtain ⟨s, hs, h⟩ := hrun
+  rw [← Nat.sub_add_cancel (hs.trans hb), Function.iterate_add_apply, h,
+    Function.iterate_fixed hfix]
+  rfl
+
+/-- Bound the encoding of a state by the stack depths and the encoded widths of the entries. -/
+theorem length_encStacks_le {Cmd Val : Type} (encCmd : Cmd ↪ List Bool)
+    (encVal : Val ↪ List Bool) (st : List Cmd × List Val) {C V P B : ℕ}
+    (hC : st.1.length ≤ C) (hV : st.2.length ≤ V)
+    (hc : ∀ c ∈ st.1, (encCmd c).length ≤ P) (hv : ∀ v ∈ st.2, (encVal v).length ≤ B) :
+    (encStackPair encCmd encVal st).length ≤
+      2 * (C * (2 * P + 1)) + V * (2 * B + 1) + 1 := by
+  have hcs := length_encList_le encCmd st.1 hc
+  have hvs := length_encList_le encVal st.2 hv
+  rw [length_encProd, Nat.add_right_comm _ 1]
+  exact Nat.add_le_add_right
+    (Nat.add_le_add (Nat.mul_le_mul_left 2 (hcs.trans (Nat.mul_le_mul_right _ hC)))
+      (hvs.trans (Nat.mul_le_mul_right _ hV))) 1
+
+/-- The bound in `length_encStacks_le` is polynomial when the depths and widths are. -/
+theorem polyBounded_encStacks {α : Type*} {size C V P B : α → ℕ}
+    (hC : PolyBounded size C) (hV : PolyBounded size V)
+    (hP : PolyBounded size P) (hB : PolyBounded size B) :
+    PolyBounded size fun x => 2 * (C x * (2 * P x + 1)) + V x * (2 * B x + 1) + 1 := by
+  growth_poly
+
+namespace ComputableInPolyTime
+
+/-- Run `steps q` steps from the single command `start q` and read the top value, or `fallback`.
+This is polynomial-time if the step count is unary and each step raises the command depth bound
+by `growth` and the position and value bounds by `L q` and `M q`, all polynomial in the input.
+Commands are encoded in length linear in both bounds, and values linear in the value bound. -/
+theorem boundedStackRun_polyTime {α Par Cmd Val : Type} {encIn : α ↪ List Bool}
+    {encPar : Par ↪ List Bool} {encCmd : Cmd ↪ List Bool} {encVal : Val ↪ List Bool}
+    {par : α → Par} {steps : α → ℕ} {start : α → Cmd}
+    (step : Par → List Cmd × List Val → List Cmd × List Val)
+    (hpar : ComputableInPolyTime par encIn encPar)
+    (hsteps : ComputableInPolyTime steps encIn encUnary)
+    (hstart : ComputableInPolyTime start encIn encCmd)
+    (advance : ComputableInPolyTime (fun q : Par × List Cmd × List Val => step q.1 q.2)
+      (encProd encPar (encStackPair encCmd encVal)) (encStackPair encCmd encVal))
+    (cmd : α → ℕ → ℕ → Cmd → Prop) (val : ℕ → Val → Prop)
+    (fallback : Val) (growth cmdWidth : ℕ) {valWidth valOverhead : ℕ}
+    {p b L M extra : α → ℕ}
+    (hp : PolyBounded (fun q => (encIn q).length) p)
+    (hb : PolyBounded (fun q => (encIn q).length) b)
+    (hL : PolyBounded (fun q => (encIn q).length) L)
+    (hM : PolyBounded (fun q => (encIn q).length) M)
+    (he : PolyBounded (fun q => (encIn q).length) extra)
+    (init : ∀ q, cmd q (p q) (b q) (start q))
+    (length : ∀ q {P B c}, cmd q P B c → (encCmd c).length ≤ 2 * P + cmdWidth * B + extra q)
+    (valLength : ∀ {B v}, val B v → (encVal v).length ≤ valWidth * B + valOverhead)
+    (preserve : ∀ q {C V P B st},
+      StackBounds C V (cmd q P B) (val B) st →
+      StackBounds (C + growth) (V + 1) (cmd q (P + L q) (B + M q))
+        (val (B + M q)) (step (par q) st)) :
+    ComputableInPolyTime
+      (fun q => (((step (par q))^[steps q] ([start q], [])).2).headD fallback)
+      encIn encVal := by
+  have hinit := (cons' hstart (const [])).prod (const (encOut := encList encVal) [])
+  have hT := hsteps.polyBounded
+  have hP := hp.add (hT.mul hL)
+  have hB := hb.add (hT.mul hM)
+  have hiter := (iterateWith_spec (step := step) hpar hsteps hinit advance
+    (fun q s st =>
+      let B := b q + s * M q
+      StackBounds (1 + growth * s) s (cmd q (p q + s * L q) B) (val B) st)
+    (fun q => by simp [StackBounds, init])
+    (fun q s st _ hok => by
+      simpa only [Nat.mul_succ, Nat.succ_mul, Nat.add_assoc] using preserve q hok)
+    (polyBounded_encStacks (.add (.const 1) (.mul (.const growth) hT)) hT
+      (.add (.add (.mul (.const 2) hP) (.mul (.const cmdWidth) hB)) he)
+      (.add (.mul (.const valWidth) hB) (.const valOverhead)))
+    (fun q s st hs hok => by
+      have hpos := Nat.add_le_add_left (Nat.mul_le_mul_right (L q) hs) (p q)
+      have hval := Nat.add_le_add_left (Nat.mul_le_mul_right (M q) hs) (b q)
+      have hC := hok.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_left growth hs) 1)
+      refine length_encStacks_le encCmd encVal st hC (hok.2.1.trans hs) ?_ ?_
+      · intro c hc
+        exact (length q (hok.2.2.1 c hc)).trans (Nat.add_le_add_right
+          (Nat.add_le_add (Nat.mul_le_mul_left _ hpos) (Nat.mul_le_mul_left _ hval)) _)
+      · intro v hv
+        exact (valLength (hok.2.2.2 v hv)).trans
+          (Nat.add_le_add_right (Nat.mul_le_mul_left _ hval) _))).1
+  exact (headD (encA := encVal) (encL := encList encVal) fallback).comp (snd' hiter)
+
+/-- Runs of three steps per token over a token list, started from the command `eval pos j`, are
+polynomial-time in the tokens, the unary start position `pos` and the binary input `j`. A step
+raises the command depth bound by `growth`, the position bound by the padded token length `L`,
+and the value bound by `cost L`. -/
+theorem stackRun_polyTime {Tok Cmd Val : Type} (encTok : Tok ↪ List Bool)
+    (encCmd : Cmd ↪ List Bool) (encVal : Val ↪ List Bool) (fallback : Val)
+    (eval : ℕ → ℕ → Cmd) (step : List Tok → List Cmd × List Val → List Cmd × List Val)
+    (cmd : ℕ → ℕ → Cmd → Prop) (val : ℕ → Val → Prop) (growth padding overhead : ℕ)
+    (cost : ℕ → ℕ) (hcost : PolyBounded id cost)
+    (init : ∀ p j : ℕ, cmd p j.size (eval p j))
+    (cmdLength : ∀ {P B c}, cmd P B c → (encCmd c).length ≤ 2 * P + B + overhead)
+    (valLength : ∀ {B v}, val B v → (encVal v).length ≤ B + 2)
+    (preserve : ∀ toks {C V P B st}, StackBounds C V (cmd P B) (val B) st →
+      let L := (encList encTok toks).length + padding
+      let M := cost L
+      StackBounds (C + growth) (V + 1) (cmd (P + L) (B + M)) (val (B + M)) (step toks st))
+    (mk : ComputableInPolyTime (fun q : ℕ × ℕ => eval q.1 q.2) (encProd encUnary encNat) encCmd)
+    (advance : ComputableInPolyTime (fun q : List Tok × List Cmd × List Val => step q.1 q.2)
+      (encProd (encList encTok) (encStackPair encCmd encVal)) (encStackPair encCmd encVal)) :
+    ComputableInPolyTime (fun q : (List Tok × ℕ) × ℕ =>
+      (((step q.1.1)^[3 * q.1.1.length] ([eval q.1.2 q.2], [])).2).headD fallback)
+      (encProd (encProd (encList encTok) encUnary) encNat) encVal := by
+  have htoks : ComputableInPolyTime (fun q : (List Tok × ℕ) × ℕ => q.1.1)
+      (encProd (encProd (encList encTok) encUnary) encNat) (encList encTok) :=
+    (fst _ _).comp (fst _ _)
+  have hpos : ComputableInPolyTime (fun q : (List Tok × ℕ) × ℕ => q.1.2)
+      (encProd (encProd (encList encTok) encUnary) encNat) encUnary :=
+    (snd _ _).comp (fst _ _)
+  have hj := snd (encProd (encList encTok) encUnary) encNat
+  have hsteps := unary_mul.comp ((const 3).prod ((length_list encTok).comp htoks))
+  have hL := htoks.polyBounded_length.add (.const padding)
+  have hjsize : PolyBounded (fun q => (encProd (encProd (encList encTok) encUnary) encNat
+      q).length) (fun q => q.2.size) := by
+    simpa only [length_encNat_eq_size] using hj.polyBounded_length
+  refine boundedStackRun_polyTime step htoks hsteps (mk.comp (hpos.prod hj)) advance
+    (fun _ => cmd) val fallback growth 1 (valWidth := 1) (valOverhead := 2)
+    hpos.polyBounded hjsize hL (hcost.comp hL) (.const overhead) (fun q => init q.1.2 q.2) ?_ ?_
+    (fun q => preserve q.1.1)
+  · intro _ P B c hc
+    simpa only [one_mul] using cmdLength hc
+  · intro B v hv
+    simpa only [one_mul] using valLength hv
+
+end ComputableInPolyTime
+
+end Turing.MultiTapeTM
