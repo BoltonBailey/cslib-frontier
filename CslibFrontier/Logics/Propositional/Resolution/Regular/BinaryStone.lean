@@ -7,9 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.Sum
@@ -104,13 +102,23 @@ theorem card_xorDagVertex (r : ℕ) :
       have hi' : i < 2 ^ d := hi
       if hd1 : d + 1 < r then
         have hlt : 2 ^ (d + 1) = 2 * 2 ^ d := by rw [pow_succ, mul_comm]
-        some (.tree ⟨d + 1, hd1⟩ ⟨2 * i, by dsimp only; rw [hlt]; omega⟩,
-              .tree ⟨d + 1, hd1⟩ ⟨2 * i + 1, by dsimp only; rw [hlt]; omega⟩)
+        some (.tree ⟨d + 1, hd1⟩ ⟨2 * i, by
+                dsimp only
+                rw [hlt]
+                omega⟩,
+              .tree ⟨d + 1, hd1⟩ ⟨2 * i + 1, by
+                dsimp only
+                rw [hlt]
+                omega⟩)
       else
         have hpow : 2 ^ r = 2 * 2 ^ d := by
           rw [show r = d + 1 by omega, pow_succ, mul_comm]
-        some (.grid ⟨2 ^ (r - 2) * r, Nat.lt_succ_self _⟩ ⟨2 * i, by rw [hpow]; omega⟩,
-              .grid ⟨2 ^ (r - 2) * r, Nat.lt_succ_self _⟩ ⟨2 * i + 1, by rw [hpow]; omega⟩)
+        some (.grid ⟨2 ^ (r - 2) * r, Nat.lt_succ_self _⟩ ⟨2 * i, by
+                rw [hpow]
+                omega⟩,
+              .grid ⟨2 ^ (r - 2) * r, Nat.lt_succ_self _⟩ ⟨2 * i + 1, by
+                rw [hpow]
+                omega⟩)
 
 private def xorHeight {r : ℕ} : XorDagVertex r → ℕ
   | .grid l _ => l.val
@@ -176,8 +184,8 @@ theorem stoneSourceClause_length {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q))
 /-- Length of an internal propagation clause equals `3 * q + 3`. -/
 @[simp, scoped grind =]
 theorem stoneInternalClause_length {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
-    (stoneInternalClause q v u₁ u₂ s₃ s₁ s₂).length = 3 * q + 3 := by
-  simp [stoneInternalClause]; omega
+    (stoneInternalClause q v u₁ u₂ s₃ s₁ s₂).length = 3 * q + 3 :=
+  (show _ = q + (q + (q + 3)) by simp [stoneInternalClause]).trans (by ring)
 
 /-- Length of a sink clause equals `q + 1`. -/
 @[simp, scoped grind =]
@@ -215,11 +223,9 @@ theorem mem_binaryStoneCNF_iff {V : Type*} [Fintype V] {preds : V → Option (V 
   simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
     Finset.mem_toList, Finset.mem_univ, List.mem_finRange, true_and, Option.isNone_iff_eq_none,
     or_assoc, eq_comm (a := c)]
-  refine or_congr_right (or_congr_left
-    ⟨fun ⟨v, hv⟩ => ?_, fun ⟨v, _, _, hp, h⟩ => ⟨v, by simpa [hp]⟩⟩)
-  rcases hp : preds v with _ | ⟨u₁, u₂⟩
-  · simp [hp] at hv
-  · exact ⟨v, u₁, u₂, hp, by simpa [hp] using hv⟩
+  refine or_congr_right (or_congr_left ⟨?_, fun ⟨v, _, _, hp, h⟩ => ⟨v, by simpa [hp]⟩⟩)
+  rintro ⟨v, hv⟩
+  rcases hp : preds v with _ | ⟨u₁, u₂⟩ <;> grind
 
 /-- Every source vertex yields `stoneSourceClause q v s` in `binaryStoneCNF`. -/
 theorem stoneSourceClause_mem_binaryStoneCNF {V : Type*} [Fintype V]
@@ -254,13 +260,11 @@ theorem binaryStoneCNF_length_le {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) :
     (binaryStoneCNF preds sink q).length ≤
       Fintype.card V * 2 ^ q + Fintype.card V * (2 ^ q) ^ 3 + 2 ^ q := by
-  unfold binaryStoneCNF
-  simp only [List.length_append, List.length_map, List.length_finRange]
+  simp only [binaryStoneCNF, List.length_append, List.length_map, List.length_finRange]
   refine Nat.add_le_add (Nat.add_le_add ?_ ?_) le_rfl
   · exact (List.length_flatMap_le fun _ _ => by simp).trans
       (Nat.mul_le_mul_right _ ((List.length_filter_le _ _).trans_eq (Finset.length_toList _)))
-  · refine (List.length_flatMap_le (k := (2 ^ q) ^ 3) fun v _ => ?_).trans_eq
-      (by rw [Finset.length_toList, Finset.card_univ])
+  · refine (List.length_flatMap_le (k := (2 ^ q) ^ 3) fun v _ => ?_).trans_eq (by simp)
     cases preds v <;> simp [List.length_flatMap, pow_succ, mul_assoc]
 
 /-- The stone-assignment negation clause `stoneNeq q v s` is falsified iff `v` carries stone `s`
@@ -336,18 +340,14 @@ private theorem isProof_resolve_both {W : Type*} [DecidableEq W] {φ : CNF W}
     (h₁ : HasClause ls fun l => P l ∨ l = (v, true))
     (h₂ : HasClause ls fun l => P l ∨ l = (v, false)) :
     Extends φ ls 1 (HasClause · P) := by
-  obtain ⟨c₁, hc₁, hp₁⟩ := h₁
-  obtain ⟨c₂, hc₂, hp₂⟩ := h₂
+  obtain ⟨⟨c₁, hc₁, hp₁⟩, ⟨c₂, hc₂, hp₂⟩⟩ := And.intro h₁ h₂
   by_cases h1 : (v, true) ∈ c₁
   · by_cases h2 : (v, false) ∈ c₂
-    · exact ⟨[c₁.resolvent c₂ v], hls.resolvent v hc₁ hc₂ h1 h2, le_rfl, c₁.resolvent c₂ v,
-        List.mem_cons_self, fun l hl => (Clause.mem_resolvent.1 hl).elim
-          (fun ⟨h, hne⟩ => (hp₁ l h).resolve_right hne)
-          (fun ⟨h, hne⟩ => (hp₂ l h).resolve_right hne)⟩
-    · exact ⟨[], hls, Nat.zero_le 1, c₂, hc₂,
-        fun l hl => (hp₂ l hl).resolve_right (fun h => h2 (h ▸ hl))⟩
-  · exact ⟨[], hls, Nat.zero_le 1, c₁, hc₁,
-      fun l hl => (hp₁ l hl).resolve_right (fun h => h1 (h ▸ hl))⟩
+    · exact ⟨[c₁.resolvent c₂ v], hls.resolvent v hc₁ hc₂ h1 h2, le_rfl, _, List.mem_cons_self,
+        fun l hl => (Clause.mem_resolvent.1 hl).elim
+          (fun ⟨h, hne⟩ => (hp₁ l h).resolve_right hne) fun ⟨h, hne⟩ => (hp₂ l h).resolve_right hne⟩
+    · exact ⟨[], hls, Nat.zero_le 1, c₂, hc₂, fun l hl => (hp₂ l hl).resolve_right (h2 <| · ▸ hl)⟩
+  · exact ⟨[], hls, Nat.zero_le 1, c₁, hc₁, fun l hl => (hp₁ l hl).resolve_right (h1 <| · ▸ hl)⟩
 
 private theorem Extends.resolve {W : Type*} [DecidableEq W] {φ : CNF W} {ls : List (Clause W)}
     {k : ℕ} {v : W} {P : Literal W → Prop}
@@ -369,11 +369,10 @@ private theorem hypercube_collapse_step {W : Type*} {k : ℕ} {base : Clause W} 
     else ⟨s.val, s.isLt.trans hkpow⟩
   refine (hcov s').mono (List.Subset.refl _) fun l hl =>
     hl.elim (Or.inl ∘ List.mem_cons_of_mem _) fun ⟨⟨j, hj⟩, h⟩ => ?_
-  by_cases hjk : j = k
-  · subst hjk
-    exact Or.inl (List.mem_cons.2 (Or.inl
-      (by cases b <;> simp [h, s', Nat.testBit_eq_false_of_lt s.isLt])))
-  · exact Or.inr ⟨⟨j, by omega⟩, by cases b <;> simp [h, s', Ne.symm hjk]⟩
+  rcases eq_or_lt_of_le (Nat.le_of_lt_succ hj) with rfl | hlt
+  · exact Or.inl <| List.mem_cons.2 <| Or.inl <| by
+      cases b <;> simp [h, s', Nat.testBit_eq_false_of_lt s.isLt]
+  · exact Or.inr ⟨⟨j, hlt⟩, by cases b <;> simp [h, s', hlt.ne']⟩
 
 private theorem hypercube_collapse_isProof {W : Type*} [DecidableEq W] {φ : CNF W}
     (base : Clause W) (var : ℕ → W) (k : ℕ) :
@@ -391,11 +390,8 @@ private theorem hypercube_collapse_isProof {W : Type*} [DecidableEq W] {φ : CNF
       ((ih _ ls₁ hls₁ fun s => (hypercube_collapse_step hcov true s).mono hs₁ fun _ => id).mono
         le_rfl fun _ _ hc₁ => hc₁.mono (List.Subset.refl _)
           fun _ h => (List.mem_cons.1 h).elim Or.inr Or.inl).resolve
-        (hc₀.mono (List.Subset.refl _) fun _ h => (List.mem_cons.1 h).elim Or.inr Or.inl)).mono ?_
-      fun _ _ => id
-    have : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    rw [pow_succ, mul_two]
-    omega
+        (hc₀.mono (List.Subset.refl _) fun _ h => (List.mem_cons.1 h).elim Or.inr Or.inl)).mono
+      (by grind [pow_succ, @Nat.one_le_two_pow k]) fun _ _ => id
 
 private theorem collapse_stoneNeq {V : Type*} [DecidableEq V] {q : ℕ} {φ : CNF (StoneVar V q)}
     {ls : List (Clause (StoneVar V q))} (hls : φ.IsProof ls) (base : Clause (StoneVar V q)) (u : V)
@@ -453,11 +449,10 @@ private theorem derive_internal_one_stone (preds : V → Option (V × V)) (sink 
         ((hu₂ s₂).mono (hs₁.trans hs₂) fun _ h =>
           h.elim (fun h => Or.inl (Or.inl (by simp [h]))) Or.inr)).resolve
         ((hu₁ s₁).mono (hs₁.trans hs₂) fun _ h =>
-          h.elim (fun h => Or.inl (by simp [base₁, h])) Or.inr)).mono ?_
+          h.elim (fun h => Or.inl (by simp [base₁, h])) Or.inr)).mono
+    (by nlinarith [Nat.le_self_pow (by decide : 2 ≠ 0) (2 ^ q)])
     fun _ _ h => h.mono (List.Subset.refl _) fun _ hl =>
       by simpa only [List.mem_append, List.mem_singleton] using hl
-  have : 2 ^ q ≤ (2 ^ q) ^ 2 := Nat.le_self_pow (by decide) _
-  nlinarith
 
 private theorem derive_vertex_all_stones (preds : V → Option (V × V)) (sink : V) (q : ℕ) (v : V)
     {ls : List (Clause (StoneVar V q))} (hls : (binaryStoneCNF preds sink q).IsProof ls)
@@ -496,7 +491,7 @@ private theorem derive_all_vertices_stone (preds : V → Option (V × V)) (heigh
       fun u₁ u₂ hv => ⟨hcov u₁ (hmemS u₁ (hheight hv).1), hcov u₂ (hmemS u₂ (hheight hv).2)⟩
     exact ⟨insert v S, ls_v ++ ls,
       by rw [Finset.card_insert_of_notMem (Finset.mem_sdiff.1 hv_mem).2, hcard], hls_v,
-      by simp only [List.length_append]; nlinarith,
+      List.length_append ▸ by nlinarith,
       fun w hw => (Finset.mem_insert.1 hw).elim (· ▸ hcov_v) fun h s =>
         (hcov w h s).mono (List.subset_append_right _ _) fun _ => id⟩
 
@@ -517,12 +512,10 @@ theorem refutableInSize_binaryStoneCNF_of_height {V : Type*} [Fintype V] [Decida
       simpa only [stoneSinkClause, List.mem_append, List.mem_singleton, List.not_mem_nil, false_or]
         using hl).resolve
       ((hcov sink (Finset.eq_univ_of_card S hcard ▸ Finset.mem_univ sink) s).mono hs_r fun _ => id)
-  refine ⟨ls' ++ ls, hls',
-    (List.eq_nil_iff_forall_not_mem.2 fun l hl => by simpa using hcb l hl) ▸ hc, ?_⟩
-  have : 1 ≤ Fintype.card V := Fintype.card_pos_iff.2 ⟨sink⟩
-  have : 2 ^ q ≤ (2 ^ q) ^ 3 := Nat.le_self_pow (by decide) _
-  simp only [List.length_append]
-  nlinarith
+  exact ⟨ls' ++ ls, hls',
+    (List.eq_nil_iff_forall_not_mem.2 fun l hl => by simpa using hcb l hl) ▸ hc,
+    List.length_append ▸ by
+      nlinarith [Fintype.card_pos_iff.2 ⟨sink⟩, Nat.le_self_pow (by decide : 3 ≠ 0) (2 ^ q)]⟩
 
 /-- The XOR-DAG binary Stone formula has a General Resolution refutation of polynomial size
 (bounded by `8 * N * m ^ 3 ≤ 8 * (numVars) ^ 4`). -/
