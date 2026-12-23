@@ -42,6 +42,8 @@ left-hand side and its right-hand side, with symbols encoded as `T ⊕ ℕ`
 * `Cslib.ForMathlib.ContextFreeGrammar.derives_terminal_nonterminal_terminal_iff`: a sentential
   form `u B v` with terminal words `u`, `v` derives a terminal word `w` iff `w = u x v` with `B`
   deriving `x`.
+* `Cslib.Language.ListGrammar.derives_nonterminal_map_terminal_iff`: a nonterminal derives a
+  terminal word iff the right-hand side of one of its rules does.
 * `Cslib.Language.ListGrammar.language_mapHom`, `Cslib.Language.ListGrammar.isLinear_mapHom`,
   `Cslib.Language.ListGrammar.primrec_mapHom`: the image grammar `G.mapHom φ` generates the image
   under `φ` of the language of `G`, is linear when `G` is, and is computed primitive recursively
@@ -148,6 +150,18 @@ noncomputable abbrev toGrammar (G : ListGrammar T) : ContextFreeGrammar T where
   NT := ℕ
   initial := G.initial
   rules := by classical exact G.rules.toFinset
+
+/-- A nonterminal `A` of `G` derives a terminal word `w` iff the right-hand side of some rule of
+`G` with left-hand side `A` derives `w`. -/
+theorem derives_nonterminal_map_terminal_iff {G : ListGrammar T} {A : ℕ} {w : List T} :
+    G.toGrammar.Derives [.nonterminal A] (w.map .terminal) ↔
+      ∃ r ∈ G.rules, r.input = A ∧ G.toGrammar.Derives r.output (w.map .terminal) := by
+  rw [_root_.ContextFreeGrammar.derives_nonterminal_iff]
+  simp only [List.mem_toFinset]
+  refine or_iff_right fun h => ?_
+  cases w with
+  | nil => simp at h
+  | cons => simp at h
 
 /-- Context-free rules as pairs of a left-hand side and a right-hand side. -/
 @[expose] def _root_.Cslib.ForMathlib.ContextFreeRule.equivProd {N : Type*} :

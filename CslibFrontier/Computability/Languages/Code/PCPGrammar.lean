@@ -88,7 +88,7 @@ public section
 namespace Cslib.Language.PCPCode
 
 open Cslib.PostCorrespondence InformationTheory Cslib.ForMathlib
-open _root_.ContextFreeGrammar (derives_map_terminal_iff derives_nonterminal_iff mem_language_iff)
+open _root_.ContextFreeGrammar (derives_map_terminal_iff mem_language_iff)
 
 /-- The marker letters as `Fin 7`. -/
 def Mark.equivFin : Mark ≃ Fin 7 where
@@ -211,16 +211,6 @@ section Language
 
 variable {G : ListGrammar (α ⊕ Mark)} {w : List (α ⊕ Mark)}
 
-private theorem derives_iff {A : ℕ} :
-    G.toGrammar.Derives [.nonterminal A] (w.map .terminal) ↔
-      ∃ r ∈ G.rules, r.input = A ∧ G.toGrammar.Derives r.output (w.map .terminal) := by
-  rw [derives_nonterminal_iff]
-  simp only [List.mem_toFinset]
-  refine or_iff_right fun h => ?_
-  cases w with
-  | nil => simp at h
-  | cons => simp at h
-
 private theorem derives_linRule {A B : ℕ} {u v : List (α ⊕ Mark)} :
     G.toGrammar.Derives (linRule A u B v).output (w.map .terminal) ↔
       ∃ x, w = u ++ x ++ v ∧ G.toGrammar.Derives [.nonterminal B] (x.map .terminal) :=
@@ -287,7 +277,7 @@ private theorem derives_core_iff {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
   · intro h
     induction hn : w.length using Nat.strong_induction_on generalizing w with
     | _ n ih =>
-    obtain ⟨r, hr, rfl, hd⟩ := derives_iff.mp h
+    obtain ⟨r, hr, rfl, hd⟩ := ListGrammar.derives_nonterminal_map_terminal_iff.mp h
     rcases List.mem_append.mp hr with hr | hr
     · exact absurd (hst r hr) (by simp at hk; omega)
     obtain ⟨i, hi, hr⟩ := List.mem_flatMap.mp hr
@@ -310,7 +300,7 @@ private theorem derives_core_iff {st : List (ContextFreeRule (α ⊕ Mark) ℕ)}
         r ∈ (pcpGrammar st P).rules := fun r hr =>
       List.mem_append_right _ (List.mem_flatMap.mpr ⟨j, List.mem_range.mpr j.isLt,
         List.mem_flatMap.mpr ⟨k, hk, hr⟩⟩)
-    refine derives_iff.mpr ?_
+    refine ListGrammar.derives_nonterminal_map_terminal_iff.mpr ?_
     rcases eq_or_ne js [] with rfl | hne
     · exact ⟨_, hmem _ (List.mem_cons_of_mem _ List.mem_cons_self), rfl,
         derives_termRule.mpr (by simp [nest])⟩
@@ -358,7 +348,7 @@ private theorem mem_language_pcpGrammar_iff {st : List (ContextFreeRule (α ⊕ 
     w ∈ (pcpGrammar st P).toGrammar.language ↔
       ∃ r ∈ st, (pcpGrammar st P).toGrammar.Derives r.output (w.map .terminal) := by
   rw [mem_language_iff]
-  refine derives_iff.trans ⟨fun ⟨r, hr, h0, hd⟩ => ?_,
+  refine ListGrammar.derives_nonterminal_map_terminal_iff.trans ⟨fun ⟨r, hr, h0, hd⟩ => ?_,
     fun ⟨r, hr, hd⟩ => ⟨r, List.mem_append_left _ hr, hst r hr, hd⟩⟩
   rcases List.mem_append.mp hr with hr | hr
   · exact ⟨r, hr, hd⟩

@@ -36,10 +36,9 @@ instance word `u₀¢v₀$⋯` determines the instance, so the union of the syst
 instances is a single `4`-dependence system `pcpDependence` with the same dependent
 `L_{U,V}`; this gives one `D` for all inputs, as in the statement of Theorem 9.1.
 
-This module proves Theorem 9.1(a) and the PCP-indexed step of the proof of Theorem 9.1(b). It
-does not prove Theorem 9.1(b) as stated, which takes a regular language as input: that would need
-an effective presentation of regular languages and a computable map from a PCP instance to a
-description of `L_{U,V}`, which are not formalized.
+This module proves Theorem 9.1(a) and the PCP-indexed step of the proof of Theorem 9.1(b).
+Theorem 9.1(b) as stated, with a regular language given by a right-linear grammar as input, is
+`CslibFrontier.Computability.Languages.Code.PCPDependenceGrammar`.
 
 ## Main definitions
 
@@ -66,9 +65,8 @@ description of `L_{U,V}`, which are not formalized.
 
 **Scope.** The ambient set is `X*` (`List (α ⊕ Mark)`), as in the proof; the statement of
 Theorem 9.1 says `X⁺`, but the generating sets and `L_{U,V}` of the proof may contain the empty
-word. Regular languages are not given through an encoded presentation (no `Primcodable` type of
-automata or regular expressions is available); undecidability is stated for the computable family
-`P ↦ L_P` of regular languages, which any effective presentation of `L_P` would compute from `P`.
+word. Here undecidability is stated for the computable family `P ↦ L_P` of regular languages;
+`PCPDependenceGrammar` takes regular languages as input through right-linear grammars.
 
 ## References
 
@@ -383,7 +381,8 @@ private theorem primrec_decodeWord [Primcodable α] : Primrec (decodeWord (α :=
 private theorem primrec_dollarWord [Primcodable α] : Primrec (dollarWord (α := α)) :=
   (primrec_intercalate _).comp (Primrec.list_map Primrec.id (primrec_mapInl.comp Primrec.snd).to₂)
 
-private theorem primrec_instanceWord [Primcodable α] : Primrec (instanceWord (α := α)) :=
+/-- The instance word is primitive recursive in the instance. -/
+theorem primrec_instanceWord [Primcodable α] : Primrec (instanceWord (α := α)) :=
   (primrec_intercalate _).comp (Primrec.list_map Primrec.id
     ((Primrec.list_append.comp (primrec_mapInl.comp (Domino.primrec_top.comp Primrec.snd))
       (Primrec.list_cons.comp (Primrec.const _)
