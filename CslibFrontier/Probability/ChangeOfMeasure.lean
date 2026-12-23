@@ -28,6 +28,10 @@ For nonnegative `f`, finiteness of `∫ exp f ∂ν` already makes `f` integrabl
 inequality for the truncations `min f n` and monotone convergence; this applies the inequality to
 unbounded functions, such as the binary relative entropy in the PAC-Bayes-kl bound.
 
+For the indicator of an event times a constant, the inequality says that an event of small
+probability `q` under `ν` has `μ`-probability at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`. This is
+the form used for decoding: a decoder that ignores the message succeeds with small probability.
+
 The divergence of a point mass from a probability measure `ν` with an atom at `a` is
 `log (1 / ν {a})`. This evaluates the change-of-measure bound at a point mass, which turns a
 PAC-Bayes bound into an Occam bound.
@@ -38,6 +42,7 @@ PAC-Bayes bound into an Occam bound.
   inequality.
 * `Cslib.Probability.integrable_of_lintegral_exp_ne_top`: integrability of nonnegative `f` with
   `∫ exp f ∂ν < ∞`.
+* `Cslib.Probability.measureReal_mul_log_one_div_le`: events of small reference probability.
 * `Cslib.Probability.klDiv_dirac_ne_top`, `Cslib.Probability.toReal_klDiv_dirac`: the divergence
   of a point mass.
 
@@ -103,6 +108,30 @@ theorem integrable_of_lintegral_exp_ne_top {μ ν : Measure α} [IsProbabilityMe
     ((integral_le_toReal_klDiv_add_log_integral_exp hkl hgi hei).trans
       (add_le_add_right (Real.log_le_log (integral_exp_pos hei)
         (integral_mono hei hf_exp fun _ => Real.exp_le_exp.2 (min_le_left _ _))) _))
+
+/-- **An event of small reference probability.** If `A` has `ν`-probability at most `q`, then its
+`μ`-probability is at most `(KL(μ ‖ ν) + log 2) / log (1 / q)`; this is the change-of-measure
+inequality for the function `log (1 / q)` on `A` and `0` elsewhere. -/
+theorem measureReal_mul_log_one_div_le {μ ν : Measure α} [IsProbabilityMeasure μ]
+    [IsProbabilityMeasure ν] (hkl : klDiv μ ν ≠ ⊤) {A : Set α} (hA : MeasurableSet A) {q : ℝ}
+    (hq : 0 < q) (hν : ν.real A ≤ q) :
+    μ.real A * Real.log (1 / q) ≤ (klDiv μ ν).toReal + Real.log 2 := by
+  have hexp : (fun x => Real.exp (A.indicator (fun _ => Real.log (1 / q)) x)) =
+      fun x => 1 + A.indicator (fun _ => 1 / q - 1) x := by
+    funext x
+    by_cases hx : x ∈ A <;> simp [hx, Real.exp_log, Real.exp_neg, hq]
+  have hi : Integrable (A.indicator fun _ => 1 / q - 1) ν := (integrable_const _).indicator hA
+  have h := integral_le_toReal_klDiv_add_log_integral_exp hkl
+    (f := A.indicator fun _ => Real.log (1 / q)) ((integrable_const _).indicator hA)
+    (by rw [hexp]; exact (integrable_const _).add hi)
+  rw [hexp, integral_add (integrable_const _) hi, integral_indicator_const _ hA,
+    integral_indicator_const _ hA] at h
+  simp only [smul_eq_mul, integral_const, probReal_univ, mul_sub, mul_one_div, mul_one] at h
+  refine h.trans (add_le_add_right (Real.log_le_log ?_ ?_) _)
+  · rcases (measureReal_nonneg (μ := ν) (s := A)).eq_or_lt with h0 | h0
+    · simp [← h0]
+    · linarith [div_pos h0 hq, measureReal_le_one (μ := ν) (s := A)]
+  · linarith [(div_le_one hq).2 hν, measureReal_nonneg (μ := ν) (s := A)]
 
 section Dirac
 

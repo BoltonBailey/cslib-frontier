@@ -57,6 +57,7 @@ type is countable, or when the observation space is countably generated, such as
   most the average pairwise divergence.
 * `Cslib.Probability.klDiv_compProd_prod_comp_le`: mutual information is at most a bound on every
   pairwise divergence.
+* `Cslib.Probability.measureReal_prod_le_mul`: guessing with a list, without information.
 * `Cslib.Probability.measureReal_compProd_setOf_eq_le`: the guessing bound.
 
 ## References
@@ -105,6 +106,33 @@ theorem klDiv_compProd_prod_comp_le {K : ℝ≥0∞} (hK : ∀ s s', klDiv (κ s
     _ = K := by simp
 
 omit [MeasurableSpace.CountableOrCountablyGenerated α β] in
+/-- **Guessing from a short list, without information.** Let every `s` have mass at most `c` under
+`π`. An event of `α × β` that contains at most `K` values of the first coordinate for each value of
+the second one has probability at most `K c` under `π.prod ν`. -/
+theorem measureReal_prod_le_mul [MeasurableSingletonClass α] (ν : Measure β)
+    [IsProbabilityMeasure ν] {A : Set (α × β)} (hA : MeasurableSet A) {K : ℕ}
+    (hK : ∀ y, {s | (s, y) ∈ A}.encard ≤ K) {c : ℝ} (hc : ∀ s, π.real {s} ≤ c) :
+    (π.prod ν).real A ≤ K * c := by
+  obtain ⟨s₀⟩ := nonempty_of_isProbabilityMeasure π
+  have hc0 : 0 ≤ c := measureReal_nonneg.trans (hc s₀)
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) ?_
+  rw [Measure.prod_apply_symm hA]
+  refine (lintegral_mono (g := fun _ => ENNReal.ofReal (K * c)) fun y => ?_).trans_eq (by simp)
+  have hfin := Set.finite_of_encard_le_coe (hK y)
+  have hcard : hfin.toFinset.card ≤ K := by
+    have := hK y
+    rw [hfin.encard_eq_coe_toFinset_card] at this
+    exact_mod_cast this
+  change π {s | (s, y) ∈ A} ≤ _
+  rw [← ofReal_measureReal]
+  refine ENNReal.ofReal_le_ofReal ?_
+  calc π.real {s | (s, y) ∈ A} = ∑ s ∈ hfin.toFinset, π.real {s} := by
+        rw [sum_measureReal_singleton, hfin.coe_toFinset]
+    _ ≤ hfin.toFinset.card * c :=
+        (Finset.sum_le_card_nsmul _ _ c fun s _ => hc s).trans_eq (nsmul_eq_mul _ _)
+    _ ≤ K * c := by gcongr
+
+omit [MeasurableSpace.CountableOrCountablyGenerated α β] in
 /-- **Guessing the secret.** If every secret has prior mass at most `c` and the mutual information
 `I(S; Y)` is at most `K` nats, then every measurable guess `g` of the secret from the observation
 succeeds with probability at most `c + √(K / 2)`. -/
@@ -114,21 +142,9 @@ theorem measureReal_compProd_setOf_eq_le [MeasurableEq α] {g : β → α} (hg :
     (π ⊗ₘ κ).real {p | g p.2 = p.1} ≤ c + √(K / 2) := by
   have hA : MeasurableSet {p : α × β | g p.2 = p.1} :=
     measurableSet_eq_fun (hg.comp measurable_snd) measurable_fst
-  have hc0 : 0 ≤ c := by
-    obtain ⟨s⟩ := nonempty_of_isProbabilityMeasure π
-    exact measureReal_nonneg.trans (hc s)
-  have hprod : (π.prod (κ ∘ₘ π)).real {p | g p.2 = p.1} ≤ c := by
-    refine ENNReal.toReal_le_of_le_ofReal hc0 ?_
-    rw [Measure.prod_apply_symm hA]
-    calc ∫⁻ y, π ((fun x => (x, y)) ⁻¹' {p | g p.2 = p.1}) ∂(κ ∘ₘ π)
-        ≤ ∫⁻ _y, ENNReal.ofReal c ∂(κ ∘ₘ π) := by
-          refine lintegral_mono fun y => ?_
-          have hs : (fun x => (x, y)) ⁻¹' {p : α × β | g p.2 = p.1} = {g y} := by
-            ext x
-            simp [eq_comm]
-          rw [hs, ← ofReal_measureReal]
-          exact ENNReal.ofReal_le_ofReal (hc (g y))
-      _ = ENNReal.ofReal c := by simp
+  have hprod := measureReal_prod_le_mul π (κ ∘ₘ π) hA (K := 1)
+    (fun y => (Set.encard_singleton (g y)).le.trans' (Set.encard_le_encard fun _ h => h.symm)) hc
+  rw [Nat.cast_one, one_mul] at hprod
   have h := abs_measureReal_sub_le_sqrt_of_klDiv_le hA hK
   linarith [(abs_le.mp h).2]
 

@@ -34,7 +34,7 @@ open scoped NNReal
 
 /-- The divergence between `𝓝(1, 1)` and `𝓝(0, 1)` is `1/2` nat. -/
 example : klDiv (gaussianReal 1 1) (gaussianReal 0 1) = ENNReal.ofReal (1 / 2) := by
-  rw [klDiv_gaussianReal _ _ one_ne_zero]
+  rw [klDiv_gaussianReal _ _ one_ne_zero one_ne_zero]
   norm_num
 
 /-- Scalar traces (`d = 1`) with amplitude `a = ε · I = (1/1000) · (1/100)` and noise variance
