@@ -15,9 +15,14 @@ import CslibFrontier.Algorithms.Quantum.KitaevRepeat
 import CslibFrontier.Algorithms.Quantum.ShorSelect
 import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
+import CslibFrontier.Computability.Circuit.Quantum.SearchAmplify
+import CslibFrontier.Computability.Circuit.Quantum.Staged
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -68,6 +73,9 @@ first, and may end in `false` padding. The classical post-processing runs inside
 ## Main results
 
 * `Cslib.Quantum.exists_uniformCircuitFamily_factor`: Shor's theorem.
+* `Cslib.Quantum.exists_uniformCircuitFamily_factor_pow`: Shor's theorem with error
+  `(1 / 3) ^ c |x|` for a polynomial-time `c`, by repeating the search
+  (`Cslib.Quantum.UniformCircuitFamily.exists_searchAmplify`).
 
 ## References
 
@@ -271,73 +279,6 @@ private theorem readBit_blockInput {n t B N a : ℕ} (hn : 0 < n) (hB : t + 3 * 
   · simp [h2, List.getElem?_eq_none (show (lowBits n 1).length ≤ d by simp; omega)]
     omega
 
-/-! ### The classical post-processing -/
-
-/-- **The classical post-processing**: the reversible classical codes `R` add
-`x ⊕ F (bits)` to the `n` zero qubits after the first `ℓ`, for the first `ℓ` measured bits `bits`
-that begin with the input `x`. CNOT gates then add those qubits onto the input, which leaves
-`F (bits)` on it. -/
-private theorem ofFn_readBit_shorPost {V ℓ n : ℕ} (hnℓ : n ≤ ℓ) (hV : ℓ + n ≤ V)
-    {R : List GateCode} (hR : IsClassical V R) {F : List Bool → List Bool}
-    (hF : ∀ b, (F b).length = n)
-    (hRrun : ∀ (b : BitString ℓ) (y : BitString n),
-      (Circuit.ofCodes V R).eval (ket (inputState V (List.ofFn b ++ List.ofFn y))) =
-        ket (inputState V (List.ofFn b ++ List.ofFn (y + Cslib.BitString.ofList n
-          (List.zipWith xor ((List.ofFn b).take n) (F (List.ofFn b)))))))
-    (Y : Fin V → Bool) (hY : ∀ q, ℓ ≤ q → readBit Y q = false) :
-    List.ofFn (fun i : Fin n => readBit (classicalRun (R ++
-        (List.range n).map fun i => ⟨false, i, [ℓ + i]⟩) Y) i) =
-      F (List.ofFn fun i : Fin ℓ => readBit Y i) := by
-  set b : BitString ℓ := fun i => readBit Y i
-  have hYeq : Y = inputState V (List.ofFn b ++ List.ofFn (0 : BitString n)) :=
-    funext_readBit fun q => by
-      rw [readBit_inputState_append hV]
-      split_ifs with hq
-      · rfl
-      · exact hY q (by omega)
-      · exact hY q (by omega)
-  set Z := inputState V (List.ofFn b ++ List.ofFn (Cslib.BitString.ofList n
-    (List.zipWith xor ((List.ofFn b).take n) (F (List.ofFn b)))))
-  have hRY : classicalRun R Y = Z := by
-    have h := (Circuit.eval_ofCodes_ket hR Y).symm.trans (hYeq ▸ hRrun b 0)
-    have h1 := congrArg (fun ψ : Qubits V => ψ.ofLp (classicalRun R Y)) h
-    simpa [ket_apply, eq_comm, Z] using h1
-  have hcopy := (readBit_classicalRun_cnotCopy (m := V) (k := n) (fun i => i) (fun i => ℓ + i)
-    (fun i hi => by omega) (fun i _ j _ h => h) (fun i hi j _ => by omega) Z).1
-  have hZlen : (List.ofFn b ++ List.ofFn (Cslib.BitString.ofList n
-      (List.zipWith xor ((List.ofFn b).take n) (F (List.ofFn b))))).length ≤ V := by
-    simp only [List.length_append, List.length_ofFn]
-    omega
-  refine List.ext_getElem (by simp [hF]) fun i hi _ => ?_
-  have hin : i < n := by simpa using hi
-  simp only [List.getElem_ofFn, classicalRun_append, hRY]
-  rw [hcopy i hin, readBit_inputState hZlen, readBit_inputState hZlen,
-    List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-    List.getElem?_append_left (by simp; omega), List.getElem?_append_right (by simp)]
-  simp [Cslib.BitString.ofList, List.getD_eq_getElem?_getD, hin, hF, b,
-    show i < ℓ by omega]
-
-/-- A segment of the bits read from a register. -/
-private theorem take_drop_ofFn_readBit {V ℓ a c : ℕ} (h : a + c ≤ ℓ) (Y : Fin V → Bool) :
-    ((List.ofFn fun i : Fin ℓ => readBit Y i).drop a).take c =
-      List.ofFn fun i : Fin c => readBit Y (a + i) := by
-  refine List.ext_getElem (by simp; omega) fun i h₁ _ => ?_
-  simp
-
-/-! ### Probabilities -/
-
-/-- A classical circuit reaches `E` at least as often as the state is in `G` when it maps every
-outcome of `G` in the support into `E`. -/
-private theorem measureProb_le_eval_ofCodes {V : ℕ} {T : List GateCode} (hT : IsClassical V T)
-    (ψ : Qubits V) (G E : Finset (Fin V → Bool))
-    (h : ∀ Y, ψ.ofLp Y ≠ 0 → Y ∈ G → classicalRun T Y ∈ E) :
-    measureProb ψ G ≤ measureProb (Circuit.eval (Circuit.ofCodes V T) ψ) E := by
-  rw [Circuit.measureProb_eval_ofCodes hT, measureProb, ← sum_filter]
-  rw [← Finset.sum_filter_ne_zero]
-  refine sum_le_sum_of_subset_of_nonneg (fun Y hY => ?_) fun _ _ _ => by positivity
-  obtain ⟨hYG, hY0⟩ := mem_filter.mp hY
-  exact mem_filter.mpr ⟨mem_univ _, h Y (fun h0 => hY0 (by simp [h0])) hYG⟩
-
 /-! ### The run of Shor's circuit -/
 
 private theorem isClassical_shorPrepCodes {n B t k V : ℕ} (htB : t + 2 * n < B)
@@ -439,7 +380,7 @@ private theorem shorPost_mem {C : ℕ × List ℕ → List GateCode} {W : ℕ} {
       by_contra hne
       exact hY (run_repeatCodes_apply_eq_zero (by omega) hblk _ Y ⟨q, hqV⟩ hq hne)
     · rw [readBit_of_le _ (not_lt.mp hqV), readBit_of_le _ (not_lt.mp hqV)]
-  have hout := ofFn_readBit_shorPost (ℓ := n + 24 * n * (W + n))
+  have hout := ofFn_readBit_classicalRun_xorCopy (ℓ := n + 24 * n * (W + n))
     (F := shorOutput n (2 * n) (800 * (n + 3)) W (24 * n)) (Nat.le_add_right _ _) hV hRcl
     (fun _ => length_shorOutput ..) hRrun Y fun q hq =>
       (hagree q (.inr hq)).trans (readBit_inputState_of_le (by omega))
@@ -492,13 +433,13 @@ private theorem two_thirds_le_run_shorGates {C : ℕ × List ℕ → List GateCo
   set X₁ := classicalRun (shorPrepCodes n (W + n) (2 * n * 2 * (800 * (n + 3))) (24 * n))
     (inputState V x)
   by_cases hpp : IsPrimePow (lsbValue x)
-  · have h1 := measureProb_le_eval_ofCodes hT _ univ _
+  · have h1 := Circuit.measureProb_le_eval_ofCodes hT _ univ _
       fun Y hY _ => shorPost_mem hblk (by omega) hV hRcl hRrun hx Y hY (.inl ⟨hpp, hp⟩)
     rw [measureProb_univ, Circuit.norm_run, one_pow] at h1
     linarith
   refine (two_thirds_le_kitaevRepeat_bound hn).trans ((hrep hpp X₁ fun j hj i hi => ?_).trans
-    (measureProb_le_eval_ofCodes hT _ _ _ fun Y hY hG => shorPost_mem hblk (by omega) hV hRcl
-      hRrun hx Y hY (.inr (by simpa using hG))))
+    (Circuit.measureProb_le_eval_ofCodes hT _ _ _ fun Y hY hG => shorPost_mem hblk (by omega) hV
+      hRcl hRrun hx Y hY (.inr (by simpa using hG))))
   rw [(readBit_shorPrep (show _ < W + n by omega) (by omega) hx).2 j hj i hi,
     readBit_blockInput hn (by omega), ← hx, lowBits_lsbValue]
 
@@ -612,5 +553,55 @@ theorem exists_uniformCircuitFamily_factor :
   refine le_of_le_of_eq ?_ (congrArg (measureProb _) hS).symm
   rw [PhaseGateCode.measureProb_run_toRealCodes (P.wellFormed n) (P.le_width n)]
   exact hP x hN hp
+
+
+open Turing.MultiTapeTM in
+/-- **Shor's algorithm with small error.** For every polynomial-time `c`, a uniform family of
+quantum circuits finds, for every input `x` that is the binary numeral of a composite number `N`, a
+divisor of `N` other than `1` and `N` on its first `|x|` qubits with probability at least
+`1 - (1 / 3) ^ c |x|`. -/
+theorem exists_uniformCircuitFamily_factor_pow {c : ℕ → ℕ}
+    (hc : ComputableInPolyTime c encUnary encUnary) :
+    ∃ F : UniformCircuitFamily, ∀ x : List Bool, 1 < lsbValue x → ¬ (lsbValue x).Prime →
+      1 - (1 / 3) ^ c x.length ≤
+        measureProb (Circuit.run (Circuit.ofCodes (F.width x.length) (F.gates x.length))
+          (inputState (F.width x.length) x))
+        (univ.filter fun Y => lsbValue (List.ofFn fun i : Fin x.length => readBit Y i) ∈
+          (lsbValue x).properDivisors.erase 1) := by
+  obtain ⟨F, hF⟩ := exists_uniformCircuitFamily_factor
+  let ok (q : List Bool × List Bool) : Bool :=
+    decide (1 < lsbValue q.2 ∧ lsbValue q.2 < lsbValue q.1 ∧ lsbValue q.1 % lsbValue q.2 = 0)
+  have hok : ComputableInPolyTime ok (encProd encBits encBits) encBool := by
+    have hN := ComputableInPolyTime.bitsLsbValue (ComputableInPolyTime.fst encBits encBits)
+    have hd := ComputableInPolyTime.bitsLsbValue (ComputableInPolyTime.snd encBits encBits)
+    refine (ComputableInPolyTime.bool_and' (ComputableInPolyTime.binary_lt'
+      (ComputableInPolyTime.const 1) hd) (ComputableInPolyTime.bool_and'
+      (ComputableInPolyTime.binary_lt' hd hN) (ComputableInPolyTime.binary_le'
+      (ComputableInPolyTime.binary_mod' hN hd) (ComputableInPolyTime.const 0)))).of_enc_eq
+      fun q => congrArg encBool ?_
+    simp only [ok, Nat.le_zero, Bool.decide_and]
+  have hS (G : UniformCircuitFamily) (x : List Bool) : G.searchProb ok x =
+      measureProb (Circuit.run (Circuit.ofCodes (G.width x.length) (G.gates x.length))
+        (inputState (G.width x.length) x))
+      (univ.filter fun Y => lsbValue (List.ofFn fun i : Fin x.length => readBit Y i) ∈
+        (lsbValue x).properDivisors.erase 1) := by
+    refine congrArg (measureProb _) (filter_congr fun Y _ => ?_)
+    simp only [ok, decide_eq_true_eq, mem_erase, Nat.mem_properDivisors,
+      Nat.dvd_iff_mod_eq_zero]
+    constructor
+    · rintro ⟨h1, hlt, hd⟩
+      exact ⟨by omega, hd, hlt⟩
+    · rintro ⟨h1, hd, hlt⟩
+      refine ⟨?_, hlt, hd⟩
+      by_contra h0
+      obtain h0 | h0 : lsbValue (List.ofFn fun i : Fin x.length => readBit Y i) = 0 ∨
+          lsbValue (List.ofFn fun i : Fin x.length => readBit Y i) = 1 := by omega
+      · rw [h0, Nat.mod_zero] at hd
+        omega
+      · exact h1 h0
+  obtain ⟨G, hG⟩ := F.exists_searchAmplify hok hc
+  refine ⟨G, fun x hN hp => ?_⟩
+  have h := hG x (2 / 3) ((hF x hN hp).trans_eq (hS F x).symm)
+  rwa [hS, show (1 : ℝ) - 2 / 3 = 1 / 3 by norm_num] at h
 
 end Cslib.Quantum
