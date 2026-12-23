@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Computational.OneWay.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.BPP
 import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
 import CslibFrontier.Crypto.Computational.OneWay.MCSP
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -204,21 +205,90 @@ section IterateCounterexample
 
 open Cslib.Crypto.IterateCounterexample
 
--- The exponent `c = 1 / 2`: some one-way function has a non-one-way `⌈√|x|⌉`-fold iterate.
+-- The exponent `c = 1 / 2`: some length-preserving one-way function has a polynomial-time
+-- `⌈√|x|⌉`-fold iterate broken by a uniform strict-PPT inverter (hence not one-way).
 example (h : ∃ g : List Bool → List Bool, OneWay g) :
-    ∃ f : List Bool → List Bool, OneWay f ∧
+    ∃ f : List Bool → List Bool, OneWay f ∧ (∀ x, (f x).length = x.length) ∧
+      ComputableInPolyTime (fun x => f^[⌈(x.length : ℝ) ^ (1 / 2 : ℝ)⌉₊] x) encBits encBits ∧
+      (∃ adversary : Inverter, IsPPT encBits adversary ∧
+        ¬ Negligible fun n =>
+          Game.succProbability (ProbComp.eval
+            (inversionGame (fun x => f^[⌈(x.length : ℝ) ^ (1 / 2 : ℝ)⌉₊] x) adversary n))) ∧
       ¬ OneWay (fun x => f^[⌈(x.length : ℝ) ^ (1 / 2 : ℝ)⌉₊] x) := by
-  obtain ⟨f, hf, -, hiter⟩ := exists_oneWay_not_oneWay_iterate_ceil_rpow h
-  exact ⟨f, hf, hiter _ (by norm_num)⟩
+  obtain ⟨f, hf, hlen, hiter⟩ := exists_oneWay_not_oneWay_iterate_ceil_rpow h
+  exact ⟨f, hf, hlen, hiter _ (by norm_num)⟩
 
--- The natural power `n ^ 2`, through the general count theorem.
+-- The natural power `n ^ 2`, through the general count theorem, with length preservation,
+-- polynomial-time iterate, and explicit PPT inversion break.
 example (h : ∃ g : List Bool → List Bool, OneWay g) :
-    ∃ f : List Bool → List Bool, OneWay f ∧ ¬ OneWay (fun x => f^[x.length ^ 2] x) := by
-  obtain ⟨f, hf, -, hiter⟩ := exists_oneWay_not_oneWay_iterate h
-  refine ⟨f, hf, hiter (fun n => n ^ 2) (Filter.eventually_atTop.2 ⟨2, fun n hn => ?_⟩)⟩
+    ∃ f : List Bool → List Bool, OneWay f ∧ (∀ x, (f x).length = x.length) ∧
+      ComputableInPolyTime (fun x => f^[x.length ^ 2] x) encBits encBits ∧
+      (∃ adversary : Inverter, IsPPT encBits adversary ∧
+        ¬ Negligible fun n =>
+          Game.succProbability
+            (ProbComp.eval (inversionGame (fun x => f^[x.length ^ 2] x) adversary n))) ∧
+      ¬ OneWay (fun x => f^[x.length ^ 2] x) := by
+  obtain ⟨f, hf, hlen, hiter⟩ := exists_oneWay_not_oneWay_iterate h
+  refine ⟨f, hf, hlen, hiter (fun n => n ^ 2) (Filter.eventually_atTop.2 ⟨2, fun n hn => ?_⟩)⟩
   nlinarith
 
--- The explicit construction: one-way, while already its two-step iterate is not.
+-- Positive witness for `collapsePreserving`: concrete boundary evaluations at lengths 0, 1, 2,
+-- 3, 4 (short inputs, low-zero vs non-low-zero, and two-step collapse to `0^|x|`), plus
+-- length-preservation and polynomial-time computability of the `⌈√|x|⌉`-fold iterate.
+example :
+    collapsePreserving id [] = [] ∧
+      collapsePreserving id [true] = [false] ∧
+      collapsePreserving id [false, true] = [false, false] ∧
+      collapsePreserving id [true, false] = [false, true] ∧
+      collapsePreserving id [true, false, true] = [false, true, true] ∧
+      (collapsePreserving id)^[2] [true, false, true] = [false, false, false] ∧
+      collapsePreserving id [false, true, false, true] = [false, false, true, true] ∧
+      (collapsePreserving id)^[2] [false, true, false, true] =
+        [false, false, false, false] := by
+  decide
+
+example {g : List Bool → List Bool} (hg : OneWay g) (hlen : ∀ w, (g w).length = w.length) :
+    OneWay (collapsePreserving g) ∧
+      (∀ x, (collapsePreserving g x).length = x.length) ∧
+      ComputableInPolyTime
+        (fun x => (collapsePreserving g)^[⌈(x.length : ℝ) ^ (1 / 2 : ℝ)⌉₊] x) encBits encBits ∧
+      ¬ OneWay (fun x => (collapsePreserving g)^[2] x) :=
+  ⟨oneWay_collapsePreserving hg, length_collapsePreserving hlen,
+    computableInPolyTime_iterate_collapsePreserving hlen
+      (by
+        filter_upwards
+          [((tendsto_rpow_atTop (by norm_num : (0 : ℝ) < 1 / 2)).comp
+              tendsto_natCast_atTop_atTop).eventually_ge_atTop 2] with n hn
+        exact_mod_cast hn.trans (Nat.le_ceil _)),
+    not_oneWay_iterate_collapsePreserving (k := fun _ => 2) hlen
+      (Filter.Eventually.of_forall fun _ => le_rfl)⟩
+
+-- Negative boundary witness: any length-doubling map `f x = g x ++ g x` built from a
+-- length-preserving `g` is excluded both by the length-preservation requirement
+-- `∀ x, (f x).length = x.length` and by `ComputableInPolyTime (fun x => f^[|x|] x)`.
+example (g : List Bool → List Bool) (hlen : ∀ w, (g w).length = w.length) :
+    (¬ ∀ x : List Bool, (g x ++ g x).length = x.length) ∧
+      ¬ ComputableInPolyTime (fun x => (fun y => g y ++ g y)^[x.length] x) encBits encBits := by
+  refine ⟨fun h => by have h1 := h [false]; simp [hlen] at h1, fun hpoly => ?_⟩
+  have hlen_iter :
+      ∀ k (x : List Bool), ((fun y => g y ++ g y)^[k] x).length = 2 ^ k * x.length := by
+    intro k
+    induction k with
+    | zero => intro x; simp
+    | succ k ih =>
+      intro x
+      rw [Function.iterate_succ_apply', List.length_append, hlen, ih]
+      ring
+  obtain ⟨c, d, hbound⟩ := hpoly.polyBounded_length.exists_le
+  have hpb : PolynomiallyBounded fun n => c * (n + 1) ^ d := by fun_prop
+  obtain ⟨n, hn1, hlt⟩ :=
+    ((Filter.eventually_ge_atTop 1).and hpb.eventually_lt_two_pow).exists
+  have hle := hbound (List.replicate n false)
+  simp only [encBits_apply, hlen_iter, List.length_replicate] at hle
+  have hpow : 2 ^ n ≤ 2 ^ n * n := Nat.le_mul_of_pos_right _ (by omega)
+  omega
+
+-- The explicit length-expanding construction: one-way, while already its two-step iterate is not.
 example {g : List Bool → List Bool} {length : ℕ → ℕ} (hg : OneWay g)
     (hlen : ∀ input, (g input).length = length input.length) :
     OneWay (collapse g) ∧ ¬ OneWay (fun x => (collapse g)^[2] x) :=
