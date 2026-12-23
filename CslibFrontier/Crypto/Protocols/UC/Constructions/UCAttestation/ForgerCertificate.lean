@@ -19,12 +19,12 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Strict Oracle-PPT Cut Forger for Hardware Attestation (`attestCutForger`)
+# Strict Oracle-PPT Cut Forger for Platform Quote-Signing (`attestCutForger`)
 
 For a signature scheme `S` and keyed hash function `H`, `closeTo_exec_piAttest_of_notMem` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-host (`0 ∉ C`)
-executions of `piAttest S H` and `fatt` by running `attestForgeMachine` against the quote-signing
-oracle. Because `QuoteUnforgeable` quantifies over uniform strict oracle-PPT forgers
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-platform
+(`0 ∉ C`) executions of `piAttest S H` and `fplatQuote` by running `attestForgeMachine` against the
+quote-signing oracle. Because `QuoteUnforgeable` quantifies over uniform strict oracle-PPT forgers
 (`IsOraclePPT encQuoteForgery`), this module builds the word-level cut forger `attestCutForger`
 mirroring `sigCutForger` in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ForgerCertificate.lean`: it places
@@ -93,8 +93,8 @@ one machine serves every challenge public key. -/
   (attestHybrid.toMachine κ C).comp (attestForgeResource S H)
 
 private dec_structure encAttestForgeState decAttestForgeState : AttestForgeState where
-  quoted : (Decoder.list decQuoteStatement),
-  latch : (Decoder.option (decQuoteStatement.pair Decoder.bits))
+  quoted : (Decoder.list decQuoteClaim),
+  latch : (Decoder.option (decQuoteClaim.pair Decoder.bits))
 
 /-- Structured view of the full state `(slots, pub, forge)` of `attestForgeFamily`. -/
 private structure AttestForgeFull : Type where
@@ -130,8 +130,8 @@ theorem attestForgeCodec_enc (slots : AttestSlots) (pub : List Bool × List Bool
     attestForgeCodec.enc (slots, (pub, forge)) =
       encProd encAttestSlots
         (encProd encAttestPubKey
-          (encProd (encList encQuoteStatement)
-            (encSilentOption (encProd encQuoteStatement encBits))))
+          (encProd (encList encQuoteClaim)
+            (encSilentOption (encProd encQuoteClaim encBits))))
         (slots, (pub, (forge.quoted, forge.latch))) := by
   simp only [attestForgeCodec, WordCodec.ofDecoder, decAttestForgeFullTuple, encProd_apply,
     encAttestForgeState_apply, encAttestForgeStateFields]
@@ -183,7 +183,7 @@ private def attestForgeNetWord (S : WordSignatureScheme)
     if attestForgeNeedsSign s then do
       let stmt := s.slots.pendingAttest.getD { eid := [], prog := [], inp := [], out := [] }
       let sig ← List.take limit <$> ProbOracleComp.query
-        (spec := fun _ : Unit × List Bool => List Bool) ((), encQuoteStatement stmt)
+        (spec := fun _ : Unit × List Bool => List Bool) ((), encQuoteClaim stmt)
       pure (.ack, attestForgeAfterSign s sig)
     else pure (.ack, s)
   | .tickVerify => pure (.ack, attestForgeTickVerify S H s)
@@ -348,8 +348,8 @@ private theorem isOraclePPTOn_attestForgeNetWord (S : WordSignatureScheme)
             (decAttestForgeFull.decode z.1.state) z.2) := by
   have : Finite AttestNetQ := Finite.of_equiv _ attestNetQEquiv.symm
   have hcont : ComputableInPolyTime
-      (fun p : List QuoteStatement × QuoteStatement => p.1.contains p.2)
-      (encProd (encList encQuoteStatement) encQuoteStatement) encBool :=
+      (fun p : List QuoteClaim × QuoteClaim => p.1.contains p.2)
+      (encProd (encList encQuoteClaim) encQuoteClaim) encBool :=
     ComputableInPolyTime.contains (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
   have := computable_attestSlots_enclaveViews
   have := computableInPolyTime_quoteMsg hH
@@ -422,14 +422,14 @@ private theorem length_encList_upsertAssoc_le {α β : Type} [DecidableEq α]
 private theorem length_encAttestForgeFull (s : AttestForgeFull) :
     (encAttestForgeFull s).length =
       4 * (encList (encProd encBits encEnclaveRecord) s.slots.enclaves).length +
-      4 * (encSilentOption encQuoteStatement s.slots.pendingAttest).length +
+      4 * (encSilentOption encQuoteClaim s.slots.pendingAttest).length +
       4 * (encSilentOption encBits s.slots.quoteOut).length +
-      4 * (encSilentOption (encProd encQuoteStatement encBits) s.slots.pendingVerify).length +
+      4 * (encSilentOption (encProd encQuoteClaim encBits) s.slots.pendingVerify).length +
       4 * (encSilentOption encBool s.slots.verifyOut).length +
       2 * (encList encSealedBlob s.slots.sealedBlobs).length +
       4 * s.pub.1.length + 2 * s.pub.2.length +
-      2 * (encList encQuoteStatement s.forge.quoted).length +
-      (encSilentOption (encProd encQuoteStatement encBits) s.forge.latch).length + 15 := by
+      2 * (encList encQuoteClaim s.forge.quoted).length +
+      (encSilentOption (encProd encQuoteClaim encBits) s.forge.latch).length + 15 := by
   obtain ⟨⟨enc, pa, qo, pv, vo, sb⟩, ⟨pk, hk⟩, ⟨quoted, latch⟩⟩ := s
   enc_len [encAttestForgeFull_apply, encAttestForgeFullFields, encAttestSlots_apply,
     encAttestSlotsFields, encAttestForgeState_apply, encAttestForgeStateFields]
@@ -443,7 +443,7 @@ private structure AttestForgeInv (M k : ℕ) (s : AttestForgeFull) : Prop where
   pendingAttest : ∀ stmt, s.slots.pendingAttest = some stmt →
     stmt.eid.length ≤ M ∧ stmt.prog.length ≤ M ∧ stmt.inp.length ≤ M ∧ stmt.out.length ≤ M
   pendingVerify : ∀ stmt quote, s.slots.pendingVerify = some (stmt, quote) →
-    (encQuoteStatement stmt).length ≤ M ∧ quote.length ≤ M
+    (encQuoteClaim stmt).length ≤ M ∧ quote.length ≤ M
 
 private theorem attestForgeInv_mono {M k k' : ℕ} {s : AttestForgeFull}
     (h : AttestForgeInv M k s) (hk : k ≤ k') : AttestForgeInv M k' s :=
@@ -454,13 +454,13 @@ private theorem attestForgeInv_init (M : ℕ) (pub : List Bool × List Bool) :
     AttestForgeInv M 0 ⟨{}, pub, {}⟩ :=
   ⟨fun _ h => (List.not_mem_nil h).elim, (fun _ h => by cases h), (fun _ _ h => by cases h)⟩
 
-private theorem length_encQuoteStatement_le {M : ℕ} {stmt : QuoteStatement}
+private theorem length_encQuoteClaim_le {M : ℕ} {stmt : QuoteClaim}
     (h1 : stmt.eid.length ≤ M) (h2 : stmt.prog.length ≤ M)
     (h3 : stmt.inp.length ≤ M) (h4 : stmt.out.length ≤ M) :
-    (encQuoteStatement stmt).length ≤ 8 * M + 4 := by
+    (encQuoteClaim stmt).length ≤ 8 * M + 4 := by
   obtain ⟨eid, prog, inp, out⟩ := stmt
   simp only at h1 h2 h3 h4
-  enc_len [encQuoteStatement_apply, encQuoteStatementFields]
+  enc_len [encQuoteClaim_apply, encQuoteClaimFields]
 
 private theorem length_install_query_le {M : ℕ} {eid prog : List Bool}
     (hq : (attestIOPort.query (.install eid prog)).length ≤ M) :
@@ -532,7 +532,7 @@ private theorem attestForgeOnHost_attest_preserves {M k : ℕ} {eid inp out : Li
           hinv.pendingVerify⟩, ?_⟩
       · obtain rfl := Option.some.inj hst
         exact ⟨hql.1, hrp, hql.2.1, hql.2.2⟩
-      · have hstmt := length_encQuoteStatement_le (stmt := ⟨eid, r.prog, inp, out⟩)
+      · have hstmt := length_encQuoteClaim_le (stmt := ⟨eid, r.prog, inp, out⟩)
           hql.1 hrp hql.2.1 hql.2.2
         rw [length_encAttestForgeFull, length_encAttestForgeFull]
         enc_len
@@ -601,9 +601,9 @@ private theorem attestForgeOnInput_preserves {M k : ℕ} {i : Fin 2} {x : Attest
   · simp only [attestForgeOnInput, AttestSlots.onInput, hi, ↓reduceIte]
     cases x with
     | verify stmt quote =>
-      have hql : (encQuoteStatement stmt).length ≤ M ∧ quote.length ≤ M := by
+      have hql : (encQuoteClaim stmt).length ≤ M ∧ quote.length ≤ M := by
         have hq' : (attestIOPort.query (.verify stmt quote)).length =
-            2 * (encQuoteStatement stmt).length + quote.length + 7 := by
+            2 * (encQuoteClaim stmt).length + quote.length + 7 := by
           enc_len [attestIOPort, WordPort.ofDecoder, encAttestInput_apply, encAttestInput_toSum,
             encAttestInputPayload]
         omega
@@ -640,7 +640,7 @@ private theorem attestForgeNetWord_preserves (S : WordSignatureScheme)
       | none => simp [attestForgeNeedsSign, hpa] at hneed
       | some stmt =>
         obtain ⟨h1, h2, h3, h4⟩ := hinv.pendingAttest stmt hpa
-        have hst := length_encQuoteStatement_le h1 h2 h3 h4
+        have hst := length_encQuoteClaim_le h1 h2 h3 h4
         refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves,
             (fun _ h => by cases h), hinv.pendingVerify⟩, ?_⟩
         rw [length_encAttestForgeFull, length_encAttestForgeFull]

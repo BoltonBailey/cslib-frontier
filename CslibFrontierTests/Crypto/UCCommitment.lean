@@ -603,6 +603,35 @@ theorem not_realizes_oneTimePadScheme : ¬ Realizes oneTimePadScheme.toProtocol 
   not_realizes_fcom_of_perfectlyComplete oneTimePadScheme_isPolyBounded.verify
     oneTimePadScheme_perfectlyComplete
 
+/-- Plain-model commitment scheme whose `verify` rejects mismatched openings (`c ≠ o` returns
+`none`), witnessing sticky-receipt behavior on `PlainCommitmentScheme.toProtocol`. -/
+def rejectingPlainScheme : PlainCommitmentScheme Bool Bool where
+  commit _ b := pure (b, b)
+  verify _ c o := pure (if c = o then some c else none)
+
+/-- Positive and negative sticky-receipt witness for `rejectingPlainScheme.toProtocol` at `C = {0}`:
+a valid opening `(b, b)` yields `some (.opened b)`, while a rejected opening `(false, true)`
+transitions to `.finished none` and continues returning `some .receipt` rather than `none`. -/
+example (κ : ℕ) (b : Bool) :
+    let proto := rejectingPlainScheme.toProtocol κ {0}
+    (proto.handle (.inr (.deliverCommit b))).run (.idle, .waiting) =
+      pure (.ack, (.idle, .committed b)) ∧
+    (proto.handle (.inl (1, .query))).run (.idle, .committed b) =
+      pure (some .receipt, (.idle, .committed b)) ∧
+    (proto.handle (.inr (.deliverOpen b))).run (.idle, .committed b) =
+      pure (.ack, (.idle, .finished (some b))) ∧
+    (proto.handle (.inl (1, .query))).run (.idle, .finished (some b)) =
+      pure (some (.opened b), (.idle, .finished (some b))) ∧
+    (proto.handle (.inr (.deliverOpen true))).run (.idle, .committed false) =
+      pure (.ack, (.idle, .finished none)) ∧
+    (proto.handle (.inl (1, .query))).run (.idle, .finished none) =
+      pure (some .receipt, (.idle, .finished none)) := by
+  refine ⟨rfl, rfl, ?_, rfl, ?_, rfl⟩
+  · simp [PlainCommitmentScheme.toProtocol, rejectingPlainScheme, StateT.run,
+      ProbOracleComp.sample_pure]
+  · simp [PlainCommitmentScheme.toProtocol, rejectingPlainScheme, StateT.run,
+      ProbOracleComp.sample_pure]
+
 end CslibFrontierTests.Crypto.UCCommitment
 
 /-!

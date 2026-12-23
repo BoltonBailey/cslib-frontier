@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.EmulationConcrete
 import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete

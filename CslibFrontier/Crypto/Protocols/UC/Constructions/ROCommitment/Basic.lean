@@ -7,13 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 public import CslibFrontier.Crypto.Protocols.UC.Norm.Init
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -66,8 +66,9 @@ open scoped ENNReal NNReal
 abbrev ROCommitQuery : Type := Bool × ℕ
 
 /-- Local state of honest receiver `1` in `roCommitHybrid`.
-Unlike `PlainCommitmentScheme`'s `ReceiverState.finished none`, an invalid opening leaves the
-receiver in `.committed h` so it continues reporting `some .receipt`, matching `fcom`. -/
+Unlike `PlainCommitmentScheme`'s single-attempt `ReceiverState.finished none`, an invalid opening
+leaves the receiver in `.committed h` so it continues reporting `some .receipt` (matching `fcom`)
+and can still accept a later valid opening. -/
 inductive ROReceiverState : Type
   | waiting
   | committed (h : ℕ)

@@ -911,7 +911,7 @@ example (z : List Bool) :
       fun κ' _ P =>
         OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) FactPollSpendOnly) (P κ' z)
     have hind := fact_spendOrderSwap_indistinguishableWithin (fun _ => 16) (fun _ => 8)
-      ∅ twoClientState 1 2 0 1 toyCtx 2 z Within (fun _ _ _ hw => hw)
+      ∅ twoClientState 1 2 0 1 toyCtx 2 z Within (fun _ _ _ hw => hw) (fun _ h => nomatch h)
     have hwithin : Within 0 () twoClientPollProg := by
       refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query (by trivial))
         fun out => ?_

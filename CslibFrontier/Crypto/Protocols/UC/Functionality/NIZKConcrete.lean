@@ -182,23 +182,24 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
       have hi := hInv₁.1.onInput (stmtBound := stmtBound) (proofBound := proofBound)
         i₀ (.verify stmt pf)
       simp only [fnizkOnInput, hlen, ↓reduceIte] at hi
-      have hSound₃ : SoundTraceInv R witBound κ i₀ st₁.2.verifyEntries.length stmt st₃.2 :=
+      have hSound₃ :
+          SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length stmt st₃.2 :=
         execMachine_ideal_inv_of_pure F A κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
-          (SoundTraceInv R witBound κ i₀ st₁.2.verifyEntries.length stmt)
+          (SoundTraceInv R witBound κ i₀ (st₁.2.partyVerifyEntries i₀).length stmt)
           (fun j x s hs => ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1,
             hs.2.2.onInput j x⟩)
           (fun q s hs => ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
             hs.2.2.onBackdoor hs.1 hs.2.1 q⟩)
-          (adv.settle κ z st₁.2.verifyEntries.length)
+          (adv.settle κ z (st₁.2.partyVerifyEntries i₀).length)
           (hst₂ ▸ ⟨hi, hInv₁.2, { owner := i₀, phase := .pending stmt pf },
-            List.getElem?_concat_length, rfl, rfl⟩) hsettle
-      rcases hSound₃ with ⟨_, _, e, he, hown, hph⟩
+            NIZKState.partyVerifyEntries_append_self st₁.2 i₀ (.pending stmt pf), rfl⟩) hsettle
+      rcases hSound₃ with ⟨_, _, e, he, hph⟩
       obtain ⟨rfl, _⟩ := mem_support_execMachine_ideal_queryParty_of_pure hi₀
         (r := (fnizkOnInput R stmtBound witBound proofBound i₀
-          (.pollVerify st₁.2.verifyEntries.length) st₃.2).1)
+          (.pollVerify (st₁.2.partyVerifyEntries i₀).length) st₃.2).1)
         (s' := (fnizkOnInput R stmtBound witBound proofBound i₀
-          (.pollVerify st₁.2.verifyEntries.length) st₃.2).2) rfl hpollEq
-      simp only [fnizkOnInput, he, hown, beq_self_eq_true, ↓reduceIte] at hfin
+          (.pollVerify (st₁.2.partyVerifyEntries i₀).length) st₃.2).2) rfl hpollEq
+      simp only [fnizkOnInput, he] at hfin
       cases hpe : e.phase with
       | pending _ _ =>
         simp only [hpe] at hfin

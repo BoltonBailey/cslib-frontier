@@ -66,14 +66,13 @@ example (acc : Bool) (c : List Bool) (a : ℕ) :
     encACTIssueDecided ⟨acc, c, a⟩ =
       encProd encBool (encProd encBits encNat) (acc, c, a) := rfl
 
-example (nid : ℕ) (c : List Bool) (d : ℕ) :
-    encACTSpendPending ⟨nid, c, d⟩ =
-      encProd encNat (encProd encBits encNat) (nid, c, d) := rfl
+example (c : List Bool) (d : ℕ) (nid : ℕ) :
+    encACTSpendPending ⟨c, d, nid⟩ =
+      encProd encBits (encProd encNat encNat) (c, d, nid) := rfl
 
-example (r? : Option ℕ) (nid : ℕ) (c : List Bool) (d : ℕ) :
-    encACTSpendDecided ⟨r?, nid, c, d⟩ =
-      encProd (encSilentOption encNat) (encProd encNat (encProd encBits encNat))
-        (r?, nid, c, d) := rfl
+example (r? : Option ℕ) (c : List Bool) (d : ℕ) :
+    encACTSpendDecided ⟨r?, c, d⟩ =
+      encProd (encSilentOption encNat) (encProd encBits encNat) (r?, c, d) := rfl
 
 example (n : ℕ) (ps : ACTPartyState n) (rid : ℕ) (acc : Bool) :
     encACTIssueDecideIn n ⟨ps, rid, acc⟩ =

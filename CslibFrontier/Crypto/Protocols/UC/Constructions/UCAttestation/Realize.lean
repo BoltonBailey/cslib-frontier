@@ -16,17 +16,18 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Computational UC Closeness for Hardware Attestation (`piAttest` vs `fatt`)
+# Computational UC Closeness for Platform Quote-Signing (`piAttest` vs `fplatQuote`)
 
 The concrete security coupling `closeTo_exec_piAttest_of_notMem` in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-host (`0 ∉ C`)
-executions of `piAttest S H` and `fatt` by the probability that `attestForgeMachine` latches a
-fresh verifying quote under `attestQuoteOracle`. Its word-level counterpart `attestCutForger`
+`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean` bounds honest-platform
+(`0 ∉ C`) executions of `piAttest S H` and `fplatQuote` by the probability that
+`attestForgeMachine` latches a fresh verifying quote under `attestQuoteOracle`. Its word-level
+counterpart `attestCutForger`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`) reads
 external quote-oracle replies up to a cut and protocol replies to the environment up to a cap, and
 carries a uniform strict oracle-PPT certificate (`isOraclePPT_attestCutForger`).
 
-This module proves the concrete honest-host (`0 ∉ C`) UC distinguishing advantage bound
+This module proves the concrete honest-platform (`0 ∉ C`) UC distinguishing advantage bound
 `advantage_piAttest_le_quoteForge` directly in terms of the certified cut forger `attestCutForger`
 whenever the encoded replies of `corruptRouter C (piAttest S H)` fit the cap along the run
 (`RepliesFitOn`, as supplied by `Computational.ProtocolCap`), and combines it with
@@ -35,20 +36,22 @@ whenever the encoded replies of `corruptRouter C (piAttest S H)` fit the cap alo
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Attestation.advantage_piAttest_le_quoteForge`: honest-host (`0 ∉ C`)
-  concrete UC distinguishing advantage bound reducing `piAttest S H` vs `fatt` directly to the
-  certified cut forger `attestCutForger` under `RepliesFitOn`.
+* `Cslib.Crypto.Protocols.UC.Attestation.advantage_piAttest_le_quoteForge`: honest-platform
+  (`0 ∉ C`) concrete UC distinguishing advantage bound reducing `piAttest S H` vs `fplatQuote`
+  directly to the certified cut forger `attestCutForger` under `RepliesFitOn`.
 * `Cslib.Crypto.Protocols.UC.Attestation.attest_close`: for an `EUF-CMA` signature scheme `S`, a
   polynomial-time collision-resistant hash `H`, and any `(A, C, Z)` whose absorbed environment
   `absorbAdversary C A Z` is strict-PPT with `Computational.ProtocolCap`, the real execution
   `exec (piAttest S H) A C Z` and ideal execution
-  `exec fatt.toProtocol (compSim (attestSim S H) A) C Z` are computationally close
+  `exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z` are computationally close
   (`Computational.Close`).
 
 ## Scope
 
 This module is an original library construction in `cslib-frontier`'s pull-based, static-corruption
-word-port UC model. Profile-level `UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for
+word-port UC model for the local, non-executing platform quote-signing functionality `fplatQuote`
+(see `CslibFrontier/Crypto/Protocols/UC/Functionality/Attestation.lean` for deviations from PST17
+`G_att`). Profile-level `UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for
 `attestSim`) and Byzantine secret-key exposure remain tracked in #5293 and #8377.
 
 ## References
@@ -240,7 +243,7 @@ private theorem forgeRes_frozen (S : WordSignatureScheme) (H : List Bool → Lis
 private abbrev quoteCall (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (hk sk : List Bool) (q : Unit × List Bool) :
     ProbOracleComp OracleSpec.empty (List Bool) :=
-  ProbOracleComp.sample (attestSign S H hk sk (decQuoteStatement.decode q.2))
+  ProbOracleComp.sample (attestSign S H hk sk (decQuoteClaim.decode q.2))
 
 private theorem simulate_quote_forgeRes (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (κ : ℕ) (sk : List Bool) (rq : AttestResQ)
@@ -254,7 +257,7 @@ private theorem simulate_quote_forgeRes (S : WordSignatureScheme)
     simp only [forgeRes, realRes, attestForgeResource, attestForgeMachine, attestResource,
       quoteCall, StateT.run, Option.isSome_none, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
       ProbOracleComp.simulate_pure, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      decQuoteStatement.decode_enc, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+      decQuoteClaim.decode_enc, map_eq_bind_pure_comp, bind_assoc, pure_bind,
       Function.comp_def]
 
 /-! ### Activations of `attestRouted` over the forger and real resources -/
@@ -399,7 +402,7 @@ private theorem map_attestQuoteStep (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (hk sk : List Bool) {σ : Type} (u : σ)
     (m : Unit × List Bool) (l : List (List Bool)) :
     (attestQuoteStep S H hk sk m l).map (fun x => (x.1, u)) =
-      (attestSign S H hk sk (decQuoteStatement.decode m.2)).eval.map (·, u) := by
+      (attestSign S H hk sk (decQuoteClaim.decode m.2)).eval.map (·, u) := by
   uc_norm [attestQuoteStep, attestQuoteOracle]
 
 private noncomputable def forgeStep (S : WordSignatureScheme)
@@ -708,12 +711,13 @@ private theorem runWith_attestCutForger (S : WordSignatureScheme)
   rw [hr]
   uc_norm [attestForgeCodec.decode_enc]
 
-/-- **Honest-host (`0 ∉ C`) concrete UC advantage bound:** for every adversary `A`, environment `Z`,
-auxiliary-input sampler `draw`, corruption set `C` with `0 ∉ C`, and reply cap `cap` covering the
-encoded replies of `corruptRouter C (piAttest S H)` along `absorbAdversary C A Z` (`RepliesFitOn`,
-as supplied by `Computational.ProtocolCap`), the distinguishing advantage between `piAttest S H`
-and `fatt` with `compSim (attestSim S H) A` is at most the winning probability of the strict
-oracle-PPT cut forger `attestCutForger` in `quoteForgeGame S H`. -/
+/-- **Honest-platform (`0 ∉ C`) concrete UC advantage bound:** for every adversary `A`,
+environment `Z`, auxiliary-input sampler `draw`, corruption set `C` with `0 ∉ C`, and reply cap
+`cap` covering the encoded replies of `corruptRouter C (piAttest S H)` along
+`absorbAdversary C A Z` (`RepliesFitOn`, as supplied by `Computational.ProtocolCap`), the
+distinguishing advantage between `piAttest S H` and `fplatQuote` with `compSim (attestSim S H) A`
+is at most the winning probability of the strict oracle-PPT cut forger `attestCutForger` in
+`quoteForgeGame S H`. -/
 theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
@@ -729,7 +733,8 @@ theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
         (absorbAdversary C A Z e.secParam e.aux) s0 sO)
     (κ : ℕ) :
     Game.advantage (Computational.sampled (exec (piAttest S H) A C Z) draw κ)
-        (Computational.sampled (exec fatt.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
+        (Computational.sampled
+          (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z) draw κ) ≤
       Game.succProbability (quoteForgeGame S H
         (attestCutForger S H C (absorbAdversary C A Z) draw cap cap) κ).eval := by
   refine ENNReal.coe_le_coe.mp ?_
@@ -741,8 +746,8 @@ theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
   simp only [quoteForgeGame, runAttestQuoteOracle, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbOracleComp.eval_run_interpret_eq_runWith]
   refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (by pmf_swap with z; rfl)
-  let evalCand (a : (QuoteStatement × List Bool) × List (List Bool)) : Bool :=
-    !a.2.any (fun raw => decQuoteStatement.decode raw == a.1.1) &&
+  let evalCand (a : (QuoteClaim × List Bool) × List (List Bool)) : Bool :=
+    !a.2.any (fun raw => decQuoteClaim.decode raw == a.1.1) &&
       attestVerify S H keys.hk keys.pk a.1.1 a.1.2
   change (ProbOracleComp.runWith (attestQuoteStep S H keys.hk keys.sk) _ []).map evalCand = _
   rw [runWith_attestCutForger, PMF.map_bind]
@@ -751,21 +756,21 @@ theorem advantage_piAttest_le_quoteForge (S : WordSignatureScheme)
     (hfit ⟨κ, 0, z⟩ Unit (fun _ _ => PMF.pure ([], ())) () _
       (toReal_forgeInit_mem_support S H κ C hkeys))).trans
     (map_runWith_link_attestForgeMachine S H C κ keys.pk keys.hk keys.sk _).symm
-  let check (y : Option (QuoteStatement × List Bool) × List (List Bool)) :=
+  let check (y : Option (QuoteClaim × List Bool) × List (List Bool)) :=
     evalCand (y.1.getD ({ eid := [], prog := [], inp := [], out := [] }, []), y.2)
   exact (PMF.map_comp _ _ _).trans ((PMF.map_comp (fun x : Bool × ForgeRun =>
     (x.2.forge.latch, x.2.log)) _ check).symm.trans
     ((congrArg (PMF.map check) hcore).trans (PMF.map_comp _ _ _)))
 
-/-- **Computational UC closeness (`piAttest S H` vs `fatt`):** under signature `EUF-CMA` and
+/-- **Computational UC closeness (`piAttest S H` vs `fplatQuote`):** under signature `EUF-CMA` and
 polynomial-time collision resistance of `H`, the real execution `exec (piAttest S H) A C Z` and the
-ideal execution `exec fatt.toProtocol (compSim (attestSim S H) A) C Z` are computationally close
-whenever `absorbAdversary C A Z` is strict-PPT (`hZ`) and has capped protocol replies
+ideal execution `exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z` are computationally
+close whenever `absorbAdversary C A Z` is strict-PPT (`hZ`) and has capped protocol replies
 (`Computational.ProtocolCap`).
 
-When the host is corrupted (`0 ∈ C`), the two executions have identical output distributions
-(`eval_exec_piAttest_of_mem`); when the host is honest (`0 ∉ C`), the advantage is bounded directly
-by the strict oracle-PPT cut forger `attestCutForger` (`advantage_piAttest_le_quoteForge`,
+When the platform is corrupted (`0 ∈ C`), the two executions have identical output distributions
+(`eval_exec_piAttest_of_mem`); when the platform is honest (`0 ∉ C`), the advantage is bounded
+directly by the strict oracle-PPT cut forger `attestCutForger` (`advantage_piAttest_le_quoteForge`,
 `isOraclePPT_attestCutForger`), and is therefore negligible by
 `quoteUnforgeable_of_eufCma_collisionResistant`. -/
 theorem attest_close (S : WordSignatureScheme) (hS : S.EUFCMA)
@@ -779,7 +784,7 @@ theorem attest_close (S : WordSignatureScheme) (hS : S.EUFCMA)
     (hZ : (absorbAdversary C A Z).IsPPT attestPartyPort attestRealNetPort)
     (hfit : Computational.ProtocolCap attestPartyPort attestNetPort (piAttest S H) A C Z) :
     Computational.Close (exec (piAttest S H) A C Z)
-      (exec fatt.toProtocol (compSim (attestSim S H) A) C Z) := by
+      (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z) := by
   by_cases h0 : (0 : Fin 2) ∈ C
   · exact Computational.Close.of_eval_eq (eval_exec_piAttest_of_mem S H A h0 Z)
   · obtain ⟨cap, hcap, fit⟩ := hfit

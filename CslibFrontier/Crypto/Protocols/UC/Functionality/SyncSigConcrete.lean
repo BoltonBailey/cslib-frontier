@@ -311,9 +311,11 @@ private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
     simp only [SyncSigMonitorState.input, SyncSigState.onInput]
     split_ifs with hcond
     · obtain ⟨hiC, _, _, hready⟩ := hcond
-      have hsub : ∀ p m, m ∈ s.sig.signed p →
-          m ∈ Function.update s.sig.signed i (chains.map SyncSigChain.msg ++ s.sig.signed i) p :=
-        fun p m hm => by rcases eq_or_ne p i with rfl | hp <;> simp_all
+      set validChains := chains.filter (s.sig.canSendChain sender i)
+      set signed' := Function.update s.sig.signed i
+        (validChains.map SyncSigChain.msg ++ s.sig.signed i)
+      have hsub : ∀ p m, m ∈ s.sig.signed p → m ∈ signed' p :=
+        fun p m hm => by rcases eq_or_ne p i with rfl | hp <;> simp_all [signed']
       refine { hs with
         ready_false_outbox := fun p hp => by
           rcases eq_or_ne p i with rfl | hpi
@@ -323,11 +325,15 @@ private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
           SyncSigChain.isValid_mono hsub (hs.delivered_valid hr₀ hm)
         outbox_valid := fun p ch hp hm => by
           rcases eq_or_ne p i with rfl | hpi
-          · exact (List.mem_filter.mp (by simpa using hm)).2
+          · have hmem : ch ∈ validChains := by simpa [validChains] using hm
+            exact SyncSigState.isValid_of_canSendChain (s := s.sig) (List.mem_filter.mp hmem).2 hsub
+              (fun hne ch₀ hc₀ =>
+                hs.delivered_valid (Nat.sub_lt (Nat.pos_of_ne_zero hne) Nat.zero_lt_one) hc₀)
+              (by simp [signed', List.mem_map_of_mem (f := SyncSigChain.msg) hmem])
           · exact SyncSigChain.isValid_mono hsub (hs.outbox_valid hp (by simpa [hpi] using hm))
         injected_valid := fun _ _ hm => SyncSigChain.isValid_mono hsub (hs.injected_valid hm)
         honestSent_cur := fun ch hch => by
-          simp only [Function.update_self, List.mem_append, List.mem_filter] at hch
+          simp only [Function.update_self, List.mem_append] at hch
           rcases hch with hc | hc
           · exact ⟨i, hiC, by simp [hc]⟩
           · obtain ⟨p, hpC, hpout⟩ := hs.honestSent_cur hc

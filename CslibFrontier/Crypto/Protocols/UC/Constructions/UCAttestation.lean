@@ -22,63 +22,65 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Hardware Attestation UC Protocol (`piAttest`), Simulator, Concrete UC Security, and Rollback Game
+# Platform Quote-Signing Protocol (`piAttest`), Simulator, UC Security, and Rollback Game
 
-This module defines the real two-party UC hardware-attestation protocol `piAttest S H` and its
-black-box simulator `attestSim S H` against the ideal functionality `fatt` of
-`CslibFrontier/Crypto/Protocols/UC/Functionality/Attestation.lean`, proves concrete UC security
-steps for both corrupted-host (`0 ∈ C`) and honest-host (`0 ∉ C`) executions, establishes honest-
-run completeness, and ships a checked oracle-PPT state-rollback witness separating `fattNoCounter`
-from `fatt` in the standalone sealed-storage rollback game.
+This module defines the real two-party UC platform quote-signing and sealed-storage protocol
+`piAttest S H` and its black-box simulator `attestSim S H` against the local, non-executing ideal
+functionality `fplatQuote` of `CslibFrontier/Crypto/Protocols/UC/Functionality/Attestation.lean`,
+proves concrete UC security steps for both corrupted-platform (`0 ∈ C`) and honest-platform
+(`0 ∉ C`) executions, establishes honest-run completeness, and ships a checked oracle-PPT
+state-rollback witness separating `fplatQuoteNoCounter` from `fplatQuote` in the standalone
+sealed-storage rollback game.
 
 The protocol is factored as `piAttest S H := attestHybrid.close (fun κ _ => attestResource S H κ)`,
 mirroring `sigProtocol` in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature.lean`:
-`attestHybrid` maintains the enclave registry, sealed-blob store, and pull-exchange slots
-(`AttestSlots`), while `attestResource S H κ` holds the hardware keys `AttestKeys` and handles
-parameter reads, measured quote signing, and verification.
+`attestHybrid` maintains the write-once enclave-tag registry, sealed-blob store, and pull-exchange
+slots (`AttestSlots`), while `attestResource S H κ` holds the hardware keys `AttestKeys` and
+handles parameter reads, measured quote signing, and verification (with no enclave execution).
 
 ## Corruption scope and tracked follow-up
 
 Static corruption `0 ∈ C` in `piAttest` is routed through `corruptRouter C`: it grants the
 adversary control of party `0`'s inputs and outputs (via `.inl (0, x)` on the network port) without
-directly exposing `keys.sk` (matching `sigProtocol`), while `fatt` sets
-`hostCorrupt := decide (0 ∈ C)` and disables unforgeability rule 2 of `AttestState.verdict` when
-`hostCorrupt = true`. Word ports
+directly exposing `keys.sk` (matching `sigProtocol`), while `fplatQuote` sets
+`platformCorrupt := decide (0 ∈ C)` and disables unforgeability rule 2 of `AttestState.verdict`
+when `platformCorrupt = true` (modeling full hardware-platform compromise rather than an untrusted
+host OS over intact hardware). Word ports
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Ports.lean`), the strict
 oracle-PPT cut forger `attestCutForger`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/ForgerCertificate.lean`), the
 concrete certified-forger advantage bound `advantage_piAttest_le_quoteForge`, and computational UC
 closeness `attest_close` under `Computational.ProtocolCap`
-(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`) complete the
-computational UC realization; profile-restricted `UC.Computational.EmulatesOn` (requiring a
-`PPTCertificate` for `attestSim`) and Byzantine corruption exposing `keys.sk` remain tracked in
-#5293 and #8377.
+(`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`) establish
+computational UC closeness (`Computational.Close`); profile-restricted
+`UC.Computational.EmulatesOn` (requiring a `PPTCertificate` for `attestSim`) and Byzantine
+corruption exposing `keys.sk` remain tracked in #5293 and #8377.
 
 ## Main definitions
 
 * `AttestNetQ`, `AttestNetR`, `AttestResQ`, `attestResSpec`, `attestHybrid`, `attestResource`,
   `piAttest`: network/resource ports, scheduling machine, private hardware-key resource, and real
-  two-party UC hardware-attestation protocol.
-* `attestSim`: black-box UC simulator for the dummy adversary against `fatt`.
+  two-party UC platform quote-signing protocol.
+* `attestSim`: black-box UC simulator for the dummy adversary against `fplatQuote`.
 * `attestResDefault`, `AttestForgeState`, `attestForgeMachine`: quote-forger resource machine used
-  for honest-host (`0 ∉ C`) UC security.
+  for honest-platform (`0 ∉ C`) UC security.
 * `attestHonestEnv`: honest UC completeness environment.
 * `StorageOp`, `storageOracle`, `RollbackAdversary`, `encRollbackOutput`, `rollbackGame`,
   `rollbackAdversary`: sealed-storage rollback game and explicit 4-step oracle-PPT attacker.
 
 ## Main results
 
-* `eval_exec_piAttest_of_mem`: corrupted-host (`0 ∈ C`) exact `0`-error UC equivalence between
-  `piAttest S H` and `fatt` with `compSim (attestSim S H) A`, for every adversary `A` and
+* `eval_exec_piAttest_of_mem`: corrupted-platform (`0 ∈ C`) exact `0`-error UC equivalence between
+  `piAttest S H` and `fplatQuote` with `compSim (attestSim S H) A`, for every adversary `A` and
   environment `Z`.
-* `closeTo_exec_piAttest_of_notMem`: honest-host (`0 ∉ C`) per-input `CloseTo` coupling between
-  `piAttest S H` and `fatt` with `compSim (attestSim S H) A`, bounded by the probability that
+* `closeTo_exec_piAttest_of_notMem`: honest-platform (`0 ∉ C`) per-input `CloseTo` coupling between
+  `piAttest S H` and `fplatQuote` with `compSim (attestSim S H) A`, bounded by the probability that
   `attestForgeMachine` latches a fresh verifying quote under `attestQuoteOracle`.
-* `eval_exec_piAttest_honest_complete`, `eval_exec_fatt_honest_complete`: honest-execution
+* `eval_exec_piAttest_honest_complete`, `eval_exec_fplatQuote_honest_complete`: honest-execution
   completeness `1` in both real and ideal worlds.
 * `isOraclePPT_rollbackAdversary`, `eval_rollbackGame_noCounter`, `not_rollbackSecure_noCounter`,
-  `eval_rollbackGame_fatt`, `rollbackSecure_fatt`: exact oracle rollback advantage `1` on
-  `fattNoCounter` vs `0` for every adversary on `fatt`.
+  `eval_rollbackGame_fplatQuote`, `rollbackSecure_fplatQuote`: exact oracle rollback advantage `1`
+  on `fplatQuoteNoCounter` vs `0` for every adversary on `fplatQuote`.
 
 ## References
 
@@ -115,8 +117,8 @@ inductive AttestNetR : Type
 /-- Calls to the private hardware-key resource of `piAttest`. -/
 inductive AttestResQ : Type
   | getParams
-  | sign (stmt : QuoteStatement)
-  | verify (stmt : QuoteStatement) (quote : List Bool)
+  | sign (stmt : QuoteClaim)
+  | verify (stmt : QuoteClaim) (quote : List Bool)
   deriving DecidableEq, Repr
 
 /-- Replies of the private hardware-key resource. -/
@@ -166,12 +168,12 @@ noncomputable def attestResource (S : WordSignatureScheme)
     | .verify stmt quote => fun keys =>
       pure (attestVerify S H keys.hk keys.pk stmt quote, keys)
 
-/-- Real two-party UC hardware-attestation protocol `piAttest S H`. -/
+/-- Real two-party UC platform quote-signing and sealed-storage protocol `piAttest S H`. -/
 noncomputable def piAttest (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool) :
     Protocol 2 AttestInput AttestOutput AttestNetQ AttestNetR :=
   attestHybrid.close fun κ _ => attestResource S H κ
 
-/-- Black-box UC simulator `attestSim S H` for the dummy adversary against `fatt`. -/
+/-- Black-box UC simulator `attestSim S H` for the dummy adversary against `fplatQuote`. -/
 noncomputable def attestSim (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool) :
     ExecAdversary 2 AttestInput AttestOutput AttestBackQ AttestBackR
       (RoutedNetQ 2 AttestInput AttestNetQ) (RoutedNetR AttestOutput AttestNetR) := fun κ _ =>
@@ -213,9 +215,9 @@ def attestResDefault : (q : AttestResQ) → attestResSpec q
 /-- Bookkeeping state of `attestForgeMachine`: queried statements and first latched forgery. -/
 structure AttestForgeState : Type where
   /-- Statements forwarded to the quote-signing oracle, newest first. -/
-  quoted : List QuoteStatement := []
+  quoted : List QuoteClaim := []
   /-- First accepted `(stmt, quote)` whose `stmt` was never forwarded to the signing oracle. -/
-  latch : Option (QuoteStatement × List Bool) := none
+  latch : Option (QuoteClaim × List Bool) := none
   deriving DecidableEq, Repr
 
 /-- Forger resource machine answering `attestHybrid` using `(pk, hk)` and the external quote
@@ -229,7 +231,7 @@ def attestForgeMachine (S : WordSignatureScheme) (H : List Bool → List Bool �
     | .sign stmt => fun f =>
       if !f.latch.isSome then do
         let sig ← ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-          ((), encQuoteStatement stmt)
+          ((), encQuoteClaim stmt)
         return (some sig, { f with quoted := stmt :: f.quoted })
       else pure (none, f)
     | .verify stmt quote => fun f =>
@@ -239,12 +241,12 @@ def attestForgeMachine (S : WordSignatureScheme) (H : List Bool → List Bool �
         pure (ok, if ok && !f.quoted.contains stmt then { f with latch := some (stmt, quote) }
           else f)
 
-/-! ### Joint resource coupling for `piAttest` vs `fatt` -/
+/-! ### Joint resource coupling for `piAttest` vs `fplatQuote` -/
 
 private structure AttestJoint extends AttestForgeState where
   led : AttestState
 
-private def attestJointInit (c : Bool) : AttestJoint := { led := { hostCorrupt := c } }
+private def attestJointInit (c : Bool) : AttestJoint := { led := { platformCorrupt := c } }
 
 private def attestJoint (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (keys : AttestKeys) :
@@ -320,21 +322,22 @@ section
 
 attribute [local uc_norm] Machine.comp routeCorrupt corruptRouter routeNet liftAdversary liftNet
   Machine.liftRight execMachine HybridFunctionality.toMachine IdealFunctionality.toProtocol
-  attestHybrid attestSim attestLedger fatt fattWith attestJointInit attestJoint fattOnBackdoor
-  fattOnInputWith AttestSlots.enclaveViews StateT.lift Equiv.prodAssoc_apply
+  attestHybrid attestSim attestLedger fplatQuote fplatQuoteWith attestJointInit attestJoint
+  fplatQuoteOnBackdoor fplatQuoteOnInputWith AttestSlots.enclaveViews StateT.lift
+  Equiv.prodAssoc_apply
 
-private theorem eval_exec_fatt_attestSim (S : WordSignatureScheme)
+private theorem eval_exec_fplatQuote_attestSim (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (C : Finset (Fin 2))
     (Z : Environment 2 AttestInput AttestOutput (RoutedNetQ 2 AttestInput AttestNetQ)
       (RoutedNetR AttestOutput AttestNetR)) (κ : ℕ) (z : List Bool) :
-    (exec fatt.toProtocol (attestSim S H) C Z κ z).eval =
+    (exec fplatQuote.toProtocol (attestSim S H) C Z κ z).eval =
       ((attestLedger S H κ C).run
         ((routeCorrupt C (attestHybrid.toMachine κ C)).link (Z κ z))).eval := by
   rw [← Machine.run_comp]
   symm
   refine SSP.eval_run_eq_of_represent
     ((routeCorrupt C (attestHybrid.toMachine κ C)).comp (attestLedger S H κ C))
-    (execMachine fatt.toProtocol (attestSim S H) κ C)
+    (execMachine fplatQuote.toProtocol (attestSim S H) κ C)
     (fun st => (st.2.1, { st.2.2.led with toAttestSlots := st.1 })) ?_ ?_ (Z κ z)
   · simp only [uc_norm, pmf_norm]
   · rintro (⟨i, x⟩ | ⟨i, x⟩ | (_ | _ | _ | _)) ⟨p, keys, ω⟩
@@ -372,7 +375,7 @@ private structure AttestGood (S : WordSignatureScheme)
 
 private def AttestJInv (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (keys : AttestKeys) (c : Bool) (ω : AttestJoint) : Prop :=
-  ω.led.hostCorrupt = c ∧ (AttestGood S H keys ω ∨ (c = false ∧ ω.latch.isSome))
+  ω.led.platformCorrupt = c ∧ (AttestGood S H keys ω ∨ (c = false ∧ ω.latch.isSome))
 
 private theorem attestJInv_init (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (keys : AttestKeys) (c : Bool) : AttestJInv S H keys c (attestJointInit c) :=
@@ -382,7 +385,7 @@ private theorem attestJInv_init (S : WordSignatureScheme) (H : List Bool → Lis
 private theorem attestJoint_mono (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (keys : AttestKeys) (q : AttestResQ) (ω : AttestJoint) :
     ∀ x ∈ (attestJoint S H keys q ω).eval.support,
-      x.2.led.hostCorrupt = ω.led.hostCorrupt ∧ (ω.latch.isSome → x.2.latch.isSome) ∧
+      x.2.led.platformCorrupt = ω.led.platformCorrupt ∧ (ω.latch.isSome → x.2.latch.isSome) ∧
         (ω.latch = none → ∀ st sig, x.2.latch = some (st, sig) →
           attestVerify S H keys.hk keys.pk st sig = true ∧ x.2.quoted.contains st = false) := by
   intro x hx
@@ -465,18 +468,19 @@ private theorem attestJoint_inv (S : WordSignatureScheme) (H : List Bool → Lis
         Or.inl (hgood.table b stmt quote (mem_of_lookupAttestVerify hl)).symm⟩
     · exact ⟨⟨hc, Or.inl ⟨hgood.pairs, hgood.logged, tcons _ rfl⟩⟩, Or.inl rfl⟩
 
-/-! ### Corrupted-host (`0 ∈ C`) exact UC equivalence -/
+/-! ### Corrupted-platform (`0 ∈ C`) exact UC equivalence -/
 
-/-- **Corrupted-host exact UC equivalence (`0 ∈ C`):** `piAttest S H` with any adversary `A` and
-`fatt` with `compSim (attestSim S H) A` induce identical output distributions for every `Z`. -/
+/-- **Corrupted-platform exact UC equivalence (`0 ∈ C`):** `piAttest S H` with any adversary `A`
+and `fplatQuote` with `compSim (attestSim S H) A` induce identical output distributions for every
+`Z`. -/
 theorem eval_exec_piAttest_of_mem (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∈ C)
     (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     (exec (piAttest S H) A C Z κ z).eval =
-      (exec fatt.toProtocol (compSim (attestSim S H) A) C Z κ z).eval := by
-  rw [exec_compSim, eval_exec_fatt_attestSim, piAttest, HybridFunctionality.exec_close,
+      (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z κ z).eval := by
+  rw [exec_compSim, eval_exec_fplatQuote_attestSim, piAttest, HybridFunctionality.exec_close,
     eval_run_attestResource S H κ true, eval_run_attestLedger, decide_eq_true h0]
   refine PMF.bind_congr_on_support _ _ _ fun keys hk => ?_
   have preserve : ∀ q ω, AttestJInv S H keys true ω → ∀ a ω',
@@ -496,7 +500,7 @@ theorem eval_exec_piAttest_of_mem (S : WordSignatureScheme)
   exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (AttestJInv S H keys true)
     preserve step _ (attestJointInit true) (attestJInv_init S H keys true)
 
-/-! ### Honest-host (`0 ∉ C`) concrete UC advantage bounds -/
+/-! ### Honest-platform (`0 ∉ C`) concrete UC advantage bounds -/
 
 private noncomputable def attestFrozenStep (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (keys : AttestKeys) (q : AttestResQ)
@@ -514,18 +518,18 @@ private theorem runWith_runFrom_attestForgeMachine (S : WordSignatureScheme)
     ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
         ((attestForgeMachine S H keys.pk keys.hk).runFrom P ({} : AttestForgeState)) [] =
       (ProbOracleComp.runWith (attestFrozenStep S H keys) P (attestJointInit false)).map
-        (fun y => ((y.1, y.2.toAttestForgeState), y.2.quoted.map encQuoteStatement) :
+        (fun y => ((y.1, y.2.toAttestForgeState), y.2.quoted.map encQuoteClaim) :
           α × AttestJoint →
             (α × (attestForgeMachine S H keys.pk keys.hk).State) × List (List Bool)) := by
   have step : ∀ (q : AttestResQ) (ω : AttestJoint),
       (attestFrozenStep S H keys q ω).map
-          (fun (a, ω') => (a, (ω'.toAttestForgeState, ω'.quoted.map encQuoteStatement))) =
+          (fun (a, ω') => (a, (ω'.toAttestForgeState, ω'.quoted.map encQuoteClaim))) =
         (ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
           (((attestForgeMachine S H keys.pk keys.hk).handle q).run ω.toAttestForgeState)
-          (ω.quoted.map encQuoteStatement)).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
+          (ω.quoted.map encQuoteClaim)).map (fun ⟨⟨a, b⟩, c⟩ => (a, b, c)) := by
     rintro (_ | stmt | ⟨stmt, quote⟩) ⟨⟨quoted, _ | l⟩, led⟩ <;>
       simp only [attestFrozenStep, attestRealStep, attestJoint, attestForgeMachine,
-        attestResDefault, attestQuoteOracle, decQuoteStatement.decode_enc, StateT.run,
+        attestResDefault, attestQuoteOracle, decQuoteClaim.decode_enc, StateT.run,
         Option.isSome_none, Option.isSome_some, Option.isNone_none, Bool.not_false, Bool.not_true,
         Bool.true_and, Bool.false_eq_true, ↓reduceIte, pmf_norm,
         ProbOracleComp.runWith_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
@@ -534,7 +538,7 @@ private theorem runWith_runFrom_attestForgeMachine (S : WordSignatureScheme)
   exact (ProbOracleComp.runWith_run_interpret (Hidden := AttestForgeState)
     (attestForgeMachine S H keys.pk keys.hk).handle _ P {} []).trans
       ((congrArg (PMF.map _) (ProbOracleComp.runWith_map_state (attestFrozenStep S H keys) _
-        (fun ω : AttestJoint => (ω.toAttestForgeState, ω.quoted.map encQuoteStatement)) step P
+        (fun ω : AttestJoint => (ω.toAttestForgeState, ω.quoted.map encQuoteClaim)) step P
         (attestJointInit false)).symm).trans (PMF.map_comp _ _ _))
 
 private theorem attestLatch_le_forgeWins (S : WordSignatureScheme)
@@ -601,26 +605,26 @@ private theorem closeTo_runWith_real_ideal (S : WordSignatureScheme)
     P (attestJInv_init S H keys false) (by decide)
   exact (hclose.map Prod.fst).mono (attestLatch_le_forgeWins S H keys P)
 
-/-- **Honest-host (`0 ∉ C`) concrete UC closeness coupling:** for every adversary `A`,
+/-- **Honest-platform (`0 ∉ C`) concrete UC closeness coupling:** for every adversary `A`,
 environment `Z`, corruption set `C` with `0 ∉ C`, security parameter `κ`, and auxiliary input `z`,
 the real and ideal executions `exec (piAttest S H) A C Z κ z` and
-`exec fatt.toProtocol (compSim (attestSim S H) A) C Z κ z` are `CloseTo`-bounded by the probability
-that running `attestForgeMachine` against `absorbAdversary C A Z κ z` under `attestQuoteOracle`
-latches a fresh verifying quote. -/
+`exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z κ z` are `CloseTo`-bounded by the
+probability that running `attestForgeMachine` against `absorbAdversary C A Z κ z` under
+`attestQuoteOracle` latches a fresh verifying quote. -/
 theorem closeTo_exec_piAttest_of_notMem (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR AdvQ AdvR)
     {C : Finset (Fin 2)} (h0 : (0 : Fin 2) ∉ C)
     (Z : Environment 2 AttestInput AttestOutput AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     CloseTo (exec (piAttest S H) A C Z κ z).eval
-      (exec fatt.toProtocol (compSim (attestSim S H) A) C Z κ z).eval
+      (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z κ z).eval
       (((attestKeyGen S κ).eval.bind fun keys =>
         (ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
           ((attestForgeMachine S H keys.pk keys.hk).runFrom
             ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
             ({} : AttestForgeState)) []).map fun ((_, forge), log) =>
           let cand := forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])
-          !log.any (fun raw => decQuoteStatement.decode raw == cand.1) &&
+          !log.any (fun raw => decQuoteClaim.decode raw == cand.1) &&
             attestVerify S H keys.hk keys.pk cand.1 cand.2) true) := by
   have hforge (keys : AttestKeys) :
       ((ProbOracleComp.runWith (fun q l => (attestQuoteOracle S H keys.hk keys.sk q l).eval)
@@ -628,7 +632,7 @@ theorem closeTo_exec_piAttest_of_notMem (S : WordSignatureScheme)
             ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
             ({} : AttestForgeState)) []).map fun ((_, forge), log) =>
           let cand := forge.latch.getD ({ eid := [], prog := [], inp := [], out := [] }, [])
-          !log.any (fun raw => decQuoteStatement.decode raw == cand.1) &&
+          !log.any (fun raw => decQuoteClaim.decode raw == cand.1) &&
             attestVerify S H keys.hk keys.pk cand.1 cand.2) =
         (ProbOracleComp.runWith (attestFrozenStep S H keys)
           ((routeCorrupt C (attestHybrid.toMachine κ C)).link (absorbAdversary C A Z κ z))
@@ -636,18 +640,18 @@ theorem closeTo_exec_piAttest_of_notMem (S : WordSignatureScheme)
             attestForgeWins S H keys y.2.toAttestForgeState := by
     rw [runWith_runFrom_attestForgeMachine, PMF.map_comp]
     refine congrArg (PMF.map · _) (funext fun y => ?_)
-    simp only [Function.comp_def, attestForgeWins, List.any_map, decQuoteStatement.decode_enc,
+    simp only [Function.comp_def, attestForgeWins, List.any_map, decQuoteClaim.decode_enc,
       List.contains_eq_any_beq]
     congr 4
     funext _
     exact Bool.eq_iff_iff.mpr (beq_iff_eq.trans (eq_comm.trans beq_iff_eq.symm))
-  simp only [piAttest, HybridFunctionality.exec_close, exec_compSim, eval_exec_fatt_attestSim,
+  simp only [piAttest, HybridFunctionality.exec_close, exec_compSim, eval_exec_fplatQuote_attestSim,
     eval_run_attestLedger, eval_run_attestResource S H κ false, decide_eq_false h0,
     PMF.bind_apply]
   exact CloseTo.bind_right_tsum _ fun keys hk =>
     (hforge keys).symm ▸ closeTo_runWith_real_ideal S H hk _
 
-/-! ### Honest-execution completeness (`piAttest` and `fatt`) -/
+/-! ### Honest-execution completeness (`piAttest` and `fplatQuote`) -/
 
 /-- Honest UC environment exercising `install → attest → tickAttest → pollQuote → verify →
 tickVerify → pollVerify → sealState → unsealState`. -/
@@ -660,7 +664,7 @@ def attestHonestEnv :
   let rQuote ← queryParty (0 : Fin 2) .pollQuote
   match rQuote with
   | some (.quote sig) =>
-    let stmt : QuoteStatement :=
+    let stmt : QuoteClaim :=
       { eid := [true], prog := [false], inp := [true, false], out := [false, true] }
     let _ ← queryParty (1 : Fin 2) (.verify stmt sig)
     let _ ← queryAdv (.inr .tickVerify)
@@ -694,11 +698,11 @@ theorem eval_exec_piAttest_honest_complete (S : WordSignatureScheme)
     { eid := [true], prog := [false], inp := [true, false], out := [false, true] } hsig
   simp only [hver, BEq.rfl]
 
-/-- Ideal-world honest-execution completeness of `(fatt, attestSim S H)`. -/
-theorem eval_exec_fatt_honest_complete (S : WordSignatureScheme)
+/-- Ideal-world honest-execution completeness of `(fplatQuote, attestSim S H)`. -/
+theorem eval_exec_fplatQuote_honest_complete (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) (κ : ℕ) (z : List Bool) :
-    (exec fatt.toProtocol (attestSim S H) ∅ attestHonestEnv κ z).eval = PMF.pure true := by
-  rw [eval_exec_fatt_attestSim, eval_run_attestLedger]
+    (exec fplatQuote.toProtocol (attestSim S H) ∅ attestHonestEnv κ z).eval = PMF.pure true := by
+  rw [eval_exec_fplatQuote_attestSim, eval_run_attestLedger]
   refine (PMF.bind_congr_on_support _ _ _ fun keys _ => ?_).trans (PMF.bind_const _ _)
   have hne : ((none : Option Bool) != some false) = true := rfl
   uc_norm [Machine.link, attestHonestEnv, routeCorrupt, routeNet, HybridFunctionality.toMachine,
@@ -725,7 +729,7 @@ instance : FinEnum StorageOp :=
   FinEnum.ofList [.install, .sealState, .unsealState] (by rintro (_ | _ | _) <;> decide)
 
 /-- Stateful sealed-storage oracle exposing party `0`'s `install`, `sealState`, and `unsealState`
-transitions of `fattOnInputWith checkEpoch`. -/
+transitions of `fplatQuoteOnInputWith checkEpoch`. -/
 def storageOracle (checkEpoch : Bool) (req : StorageOp × List Bool) :
     StateT AttestState ProbComp (List Bool) := fun s =>
   let inp : AttestInput := match req.1 with
@@ -738,7 +742,7 @@ def storageOracle (checkEpoch : Bool) (req : StorageOp × List Bool) :
     | .unsealState =>
       let (eid, blob) := (Decoder.bits.pair decSealedBlob).decode req.2
       .unsealState eid blob
-  let (out, s') := fattOnInputWith checkEpoch 0 inp s
+  let (out, s') := fplatQuoteOnInputWith checkEpoch 0 inp s
   let reply := match out with
     | some (.installed ok) => encBool ok
     | some (.sealed blob?) => encSilentOption encSealedBlob blob?
@@ -753,23 +757,23 @@ abbrev RollbackAdversary :=
 /-- Encoding of the rollback adversary output `(eid, blob)`. -/
 abbrev encRollbackOutput : (List Bool × SealedBlob) ↪ List Bool := encProd encBits encSealedBlob
 
-/-- Sealed-storage state-rollback experiment (`checkEpoch = true` for `fatt`, `false` for
-`fattNoCounter`): wins iff `unsealState eid blob` accepts a payload strictly different from the
-enclave's current sealed payload. -/
+/-- Sealed-storage state-rollback experiment (`checkEpoch = true` for `fplatQuote`, `false` for
+`fplatQuoteNoCounter`): wins iff `unsealState eid blob` accepts a payload strictly different from
+the enclave's current sealed payload. -/
 def rollbackGame (checkEpoch : Bool) (adversary : RollbackAdversary) (n : ℕ) :
     ProbComp Bool := do
   let ((eid, blob), finalState) ←
     (OracleComp.interpret
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
         (storageOracle checkEpoch))
-      (adversary n [])).run { hostCorrupt := false }
+      (adversary n [])).run { platformCorrupt := false }
   return match finalState.getEnclave eid with
     | none => false
     | some rec =>
       match rec.sealed with
       | none => false
       | some currentPayload =>
-        match (fattOnInputWith checkEpoch 0 (.unsealState eid blob) finalState).1 with
+        match (fplatQuoteOnInputWith checkEpoch 0 (.unsealState eid blob) finalState).1 with
         | some (.unsealed (some rolledBack)) => rolledBack != currentPayload
         | _ => false
 
@@ -793,8 +797,8 @@ def rollbackAdversary : RollbackAdversary := fun _ _ => do
 theorem isOraclePPT_rollbackAdversary : IsOraclePPT encRollbackOutput rollbackAdversary := by
   realize_ppt [rollbackAdversary]
 
-/-- On `fattNoCounter` (`checkEpoch = false`), `rollbackGame false rollbackAdversary n` evaluates
-to `PMF.pure true`. -/
+/-- On `fplatQuoteNoCounter` (`checkEpoch = false`), `rollbackGame false rollbackAdversary n`
+evaluates to `PMF.pure true`. -/
 theorem eval_rollbackGame_noCounter (n : ℕ) :
     ProbComp.eval (rollbackGame false rollbackAdversary n) = PMF.pure true := by
   simp only [rollbackGame, ProbComp.eval_bind, ProbComp.eval_pure,
@@ -803,8 +807,9 @@ theorem eval_rollbackGame_noCounter (n : ℕ) :
     ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind, StateT.run_map,
     StateT.run_pure]
   simp only [StateT.run, storageOracle, (Decoder.bits.pair Decoder.bits).decode_enc]
-  simp only [fattOnInputWith, AttestSlots.onInput_zero, AttestSlots.onHost, AttestSlots.getEnclave,
-    AttestSlots.setEnclave, upsertAssoc, List.lookup, BEq.rfl, ↓reduceIte, pmf_norm]
+  simp only [fplatQuoteOnInputWith, AttestSlots.onInput_zero, AttestSlots.onHost,
+    AttestSlots.getEnclave, AttestSlots.setEnclave, upsertAssoc, List.lookup, BEq.rfl, ↓reduceIte,
+    pmf_norm]
   have htake : List.take 32 (encSilentOption encSealedBlob
       (some { eid := [], prog := [], epoch := 1, payload := [false] })) =
       encSilentOption encSealedBlob
@@ -816,7 +821,7 @@ theorem eval_rollbackGame_noCounter (n : ℕ) :
     Bool.or_true, Bool.and_self, ↓reduceIte]
   rfl
 
-/-- Non-monotonic sealed storage (`fattNoCounter`) is NOT rollback-secure against oracle-PPT
+/-- Non-monotonic sealed storage (`fplatQuoteNoCounter`) is NOT rollback-secure against oracle-PPT
 adversaries (achieving advantage `1`). -/
 theorem not_rollbackSecure_noCounter :
     ¬ Game.Indistinguishable
@@ -835,9 +840,9 @@ private theorem storageOracle_preserves_inv (checkEpoch : Bool) (req : StorageOp
   rw [hmem]
   exact hinv.onInputWith checkEpoch 0 _
 
-/-- **Unconditional rollback failure on `fatt` (`checkEpoch = true`):** every adversary (even
+/-- **Unconditional rollback failure on `fplatQuote` (`checkEpoch = true`):** every adversary (even
 unbounded) has `rollbackGame true adversary n` identically `PMF.pure false`. -/
-theorem eval_rollbackGame_fatt (adversary : RollbackAdversary) (n : ℕ) :
+theorem eval_rollbackGame_fplatQuote (adversary : RollbackAdversary) (n : ℕ) :
     ProbComp.eval (rollbackGame true adversary n) = PMF.pure false := by
   simp only [rollbackGame, ProbComp.eval_bind, ProbComp.eval_pure,
     ProbOracleComp.eval_run_interpret]
@@ -847,7 +852,7 @@ theorem eval_rollbackGame_fatt (adversary : RollbackAdversary) (n : ℕ) :
   have hinv : finalState.Inv := ProbOracleComp.run_interpret_invariant
     (fun req s => ProbComp.eval (storageOracle true req s)) AttestState.Inv
     (fun req s hs a s' hm => storageOracle_preserves_inv true req s hs (a, s') hm)
-    (adversary n []) { hostCorrupt := false } (AttestState.inv_init false)
+    (adversary n []) { platformCorrupt := false } (AttestState.inv_init false)
     (eid, blob) finalState hsupp
   split
   · rfl
@@ -857,22 +862,22 @@ theorem eval_rollbackGame_fatt (adversary : RollbackAdversary) (n : ℕ) :
     · rename_i cur hseal
       split
       · rename_i p hun
-        obtain ⟨r', hr', hcur⟩ := unseal_fatt_eq_current hinv hun
+        obtain ⟨r', hr', hcur⟩ := unseal_fplatQuote_eq_current hinv hun
         obtain rfl := Option.some.inj (hget.symm.trans hr')
         obtain rfl := Option.some.inj (hseal.symm.trans hcur)
         simp
       · rfl
 
-/-- Unconditional rollback resistance of monotonic-counter-bound `fatt` (advantage `0` for every
-adversary). -/
-theorem rollbackSecure_fatt :
+/-- Unconditional rollback resistance of monotonic-counter-bound `fplatQuote` (advantage `0` for
+every adversary). -/
+theorem rollbackSecure_fplatQuote :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (rollbackGame true A n))
       (fun _ _ => PMF.pure false) (fun _ => True) := by
   intro adversary _
   have h0 : (fun n => Game.advantage (ProbComp.eval (rollbackGame true adversary n))
       (PMF.pure false)) = fun _ => 0 := funext fun n => by
-    simp [eval_rollbackGame_fatt]
+    simp [eval_rollbackGame_fplatQuote]
   rw [h0]
   exact negligible_zero
 

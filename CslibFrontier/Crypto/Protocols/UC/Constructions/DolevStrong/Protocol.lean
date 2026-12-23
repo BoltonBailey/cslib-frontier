@@ -559,10 +559,7 @@ private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finse
     (hr : stS.currentRound < t + 1) (hnr : stH.nextRound i = stS.currentRound)
     (ext' : List M) (chains : List (SyncSigChain n M))
     (hext_nodup : ext'.Nodup) (hext_sub : ∀ m ∈ stH.extracted i, m ∈ ext')
-    (hchains_valid : ∀ ch ∈ chains,
-      ch.isValid sender C
-        (Function.update stS.signed i (chains.map SyncSigChain.msg ++ stS.signed i))
-        stS.currentRound = true)
+    (hchains_canSend : ∀ ch ∈ chains, stS.canSendChain sender i ch = true)
     (hchains_ext : ∀ ch ∈ chains, ch.msg ∈ ext')
     (hext_new : ∀ m ∈ ext', m ∈ stH.extracted i ∨ ∃ ch ∈ chains, ch.msg = m)
     (hdeliv : ∀ ch ∈ stS.delivered (stS.currentRound - 1) i, stS.currentRound ≠ 0 → ch.msg ∈ ext')
@@ -582,10 +579,15 @@ private theorem DSInv.of_activeRoundStep {sender i : Fin n} {t : ℕ} {C : Finse
   have hsub : ∀ p m, m ∈ stS.signed p → m ∈ signed' p := fun _ _ => mem_update_signed_of_mem
   have hmemS : ∀ m, m ∈ signed' i ↔ (∃ ch ∈ chains, ch.msg = m) ∨ m ∈ stS.signed i := fun m => by
     simp [signed']
-  have hfilt : chains.filter (SyncSigChain.isValid sender stS.corrupt signed' stS.currentRound) =
-      chains := h.corrupt_eq ▸ List.filter_eq_self.mpr hchains_valid
+  have hfilt : chains.filter (stS.canSendChain sender i) = chains :=
+    List.filter_eq_self.mpr hchains_canSend
+  have hchains_valid : ∀ ch ∈ chains, ch.isValid sender C signed' stS.currentRound = true :=
+    fun ch hch => h.corrupt_eq ▸ SyncSigState.isValid_of_canSendChain (hchains_canSend ch hch) hsub
+      (fun hne ch₀ hc₀ => h.corrupt_eq ▸ h.delivered_valid (stS.currentRound - 1)
+        (Nat.sub_lt (Nat.pos_of_ne_zero hne) Nat.zero_lt_one) i ch₀ hc₀)
+      ((hmemS ch.msg).mpr (Or.inl ⟨ch, hch, rfl⟩))
   simp only [SyncSigState.onInput, h.corrupt_eq ▸ hi, hr, hnotReady, and_self]
-  rw [show chains.filter _ = chains from hfilt]
+  rw [hfilt]
   refine {
     corrupt_eq := h.corrupt_eq, round_le := h.round_le
     party := fun p hp => by
@@ -645,8 +647,8 @@ private theorem DSInv.stepHonestParty_round0 {sender i : Fin n} {t : ℕ} {C : F
         [{ msg := m₀, signers := [i] }] (List.Nodup.insert (a := m₀) (h.party i hi).extracted_nodup)
         (fun _ => List.mem_insert_of_mem)
         (fun ch hch => by
-          rw [List.mem_singleton.mp hch, hr0]
-          exact SyncSigChain.isValid_singleton (Or.inr (by simp)))
+          rw [List.mem_singleton.mp hch]
+          simp [SyncSigState.canSendChain, hr0])
         (by simp)
         (fun m hm => (List.mem_insert_iff.mp hm).elim
           (fun he => Or.inr ⟨⟨m₀, [i]⟩, List.mem_singleton_self .., he.symm⟩) Or.inl)
@@ -689,9 +691,9 @@ private theorem DSInv.stepHonestParty_relay {sender i : Fin n} {t : ℕ} {C : Fi
       have hnotIn : i ∉ ch.signers := fun hin =>
         ((SyncSigChain.isValid_iff.mp hvalid).2.2.2 i hin).elim hi fun hs =>
           hnotExt ((h.party i hi).signed_imp_extracted ch.msg hs)
-      exact (show stS.currentRound - 1 + 1 = stS.currentRound by omega) ▸
-        SyncSigChain.isValid_append (SyncSigChain.isValid_mono (fun _ _ => mem_update_signed_of_mem)
-          hvalid) hnotIn (Or.inr (by simp [List.mem_map_of_mem (f := SyncSigChain.msg) hch'])))
+      simp only [SyncSigState.canSendChain, hrpos, ↓reduceIte, decide_eq_true_eq,
+        List.getLast?_concat, List.dropLast_concat]
+      exact ⟨trivial, hnotIn, hch⟩)
     (by grind)
     (fun m hm => by
       by_cases hmem : m ∈ stH.extracted i

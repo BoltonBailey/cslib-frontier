@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Foundations.Data.List.FilterPos
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -26,21 +27,25 @@ together with ledger invariants, completed-but-unread persistence, party-identit
 total binary `WordPort` codecs, and a uniform strict-PPT certificate (`fnizk_isPPT`).
 
 Any party `i : Fin (n + 1)` may concurrently submit `prove stmt wit` (checking `R κ stmt wit = true`
-and polynomial length bounds while hiding `wit` from the adversary, receiving a fresh handle
-`proveHandle h`) and `verify stmt proof` (receiving a fresh handle `verifyHandle h`). Each request
-is stored in a handle-indexed queue tagged with its submitting `owner : Fin (n + 1)`, so concurrent
-submissions never block one another and unread completed results persist across arbitrary
-interleaved party inputs and backdoor queries (`NIZKState.delivered_prove_onInput`,
+and polynomial length bounds while hiding `wit` from the adversary, receiving a party-local
+sequential handle `proveHandle h`) and `verify stmt proof` (receiving a party-local sequential
+handle `verifyHandle h`). Each request is appended to a queue tagged with its submitting
+`owner : Fin (n + 1)`, while party `i`'s party-port handles index only `s.partyProveEntries i` /
+`s.partyVerifyEntries i` (never leaking other parties' request counts across honest parties).
+Concurrent submissions never block one another and unread completed results persist across
+arbitrary interleaved party inputs and backdoor queries (`NIZKState.delivered_prove_onInput`,
 `NIZKState.delivered_prove_onBackdoor`, `NIZKState.settled_verify_onInput`,
-`NIZKState.settled_verify_onBackdoor`).
+`NIZKState.settled_verify_onBackdoor`, plus the party-local handle counterparts
+`NIZKState.delivered_partyProve_onInput`, `NIZKState.delivered_partyProve_onBackdoor`,
+`NIZKState.settled_partyVerify_onInput`, `NIZKState.settled_partyVerify_onBackdoor`).
 
 Party indices are stripped from the backdoor interface (`NIZKBackR` does not even mention `n`):
-`NIZKBackQ.poll` exposes only anonymous `(h, stmt)` and `(h, stmt, proof)` entries, while
-`pollProof h` and `pollVerify h` remain strictly owner-gated. Consequently, backdoor observations
-are invariant under arbitrary party relabelings (`fnizkOnBackdoor_mapClients`) and all party ports
-are equivariant under party permutations (`fnizkOnInput_client_mapClients`). The NIZK backdoor adds
-no submitting-party index. A spend construction must separately account for its public statement,
-routing, and schedule.
+`NIZKBackQ.poll` exposes only anonymous global backdoor indices `(h, stmt)` and `(h, stmt, proof)`,
+while `pollProof h` and `pollVerify h` index strictly within caller `i`'s own entries. Consequently,
+backdoor observations are invariant under arbitrary party relabelings (`fnizkOnBackdoor_mapClients`)
+and all party ports are equivariant under party permutations (`fnizkOnInput_client_mapClients`). The
+NIZK backdoor adds no submitting-party index. A spend construction must separately account for its
+public statement, routing, and schedule.
 
 Verification verdicts follow the three-rule $\mathcal{F}_{\mathrm{NIZK}}$ law
 (`NIZKState.verdict`) over a shared `(stmt, proof)` verdict ledger (protocols requiring separate
@@ -74,19 +79,20 @@ execution-level `ReplyCap` from its activation-count and message-length bounds.
 +--------------------------------------------------------------------------------+
 | Party i -- NIZKInput.prove / pollProof / verify / pollVerify:                  |
 |   prove stmt wit:    if |stmt| <= stmtBound kappa && |wit| <= witBound kappa   |
-|     && R kappa stmt wit, append { owner := i, phase := .pending stmt } at h,   |
-|     return some (.proveHandle h) synchronously (wit not stored); else none.    |
-|   pollProof h:       if proveEntries[h]? = some e with e.owner == i and        |
+|     && R kappa stmt wit, append { owner := i, phase := .pending stmt } and     |
+|     return some (.proveHandle h_i) synchronously where h_i is i's local        |
+|     prove count (wit not stored); else none.                                   |
+|   pollProof h_i:     if (partyProveEntries i)[h_i]? = some e with              |
 |     e.phase = .delivered pi, return some (.proof pi); else none. (Non-consum.) |
 |   verify stmt proof: if |stmt| <= stmtBound kappa && |proof| <= proofBound k,  |
-|     append { owner := i, phase := .pending stmt proof } at h, return           |
-|     some (.verifyHandle h) synchronously; else none.                           |
-|   pollVerify h:      if verifyEntries[h]? = some e with e.owner == i and       |
+|     append { owner := i, phase := .pending stmt proof } and return             |
+|     some (.verifyHandle h_i) synchronously (i's local verify count); else none.|
+|   pollVerify h_i:    if (partyVerifyEntries i)[h_i]? = some e with             |
 |     e.phase = .settled ok, return some (.verified ok); else none.              |
 +--------------------------------------------------------------------------------+
 | Backdoor -- NIZKBackQ.poll / deliverProof h pf / deliverVerify h wit?:         |
 |   poll:               return .pending pendingProves pendingVerifies            |
-|     (no party IDs or witnesses; lists of (h, stmt) and (h, stmt, proof)).      |
+|     (global queue indices, no party IDs/witnesses: (h,stmt) & (h,stmt,proof)). |
 |   deliverProof h pf:  if proveEntries[h]? has .pending stmt and                |
 |     acceptsProof (|pf| <= proofBound k && lookupVerify != some false),         |
 |     set .delivered pf and prepend (pf, stmt) to accepted; return .ack.         |
@@ -101,10 +107,14 @@ execution-level `ReplyCap` from its activation-count and message-length bounds.
 
 ## Model-specific mechanics (pull vs. textbook push)
 
-* *Pull concurrency and handle ownership.* Valid `prove` and `verify` calls synchronously return
-  fresh sequential handles (`proveHandle h`, `verifyHandle h`) without blocking other parties or
-  calls, and `pollProof h` / `pollVerify h` are non-consuming, owner-gated reads whose completed
-  entries persist across concurrent inputs and backdoor queries.
+* *Pull concurrency and per-party handle isolation.* Valid `prove` and `verify` calls synchronously
+  return fresh party-local sequential handles (`proveHandle h`, `verifyHandle h`, counting only
+  entries owned by caller `i`) without blocking other parties or exposing other parties' activity,
+  so honest-party handle counters cannot act as a zero-round cross-party covert channel. Backdoor
+  queries (`poll`, `deliverProof`, `deliverVerify`) continue to address the global queue indices
+  without exposing party identities. `pollProof h` / `pollVerify h` are non-consuming reads on
+  caller `i`'s local slice whose completed entries persist across concurrent inputs and backdoor
+  queries.
 * *Prover anonymity & static corruption.* Backdoor replies strip all party indices `owner` (even
   `NIZKBackR` does not mention `n`), giving backdoor invariance (`fnizkOnBackdoor_mapClients`) and
   party equivariance (`fnizkOnInput_client_mapClients`). `fnizk` ignores `C` at `init`; corrupted
@@ -127,9 +137,10 @@ execution-level `ReplyCap` from its activation-count and message-length bounds.
 See `manual/workflows/uc-tcb-audit.md` for the full UC TCB checklist. The security meaning of any
 theorem mentioning `fnizk` depends on `NIZKInput`, `NIZKOutput`, `NIZKBackQ`, `NIZKBackR`,
 `NIZKProvePhase`, `NIZKProveEntry`, `NIZKVerifyPhase`, `NIZKVerifyEntry`, `NIZKState`,
-`NIZKState.acceptsProof`, `NIZKState.verdict`, `fnizkOnInput`, `fnizkOnBackdoor`, and `fnizk` below
-(plus `nizkInputPort`, `nizkPartyPort`, `nizkBackPort`, `fnizk_isPPT` for word-level PPT
-theorems), together with any realizing theorem's `Profile` and companion completeness guarantee.
+`NIZKState.partyProveEntries`, `NIZKState.partyVerifyEntries`, `NIZKState.acceptsProof`,
+`NIZKState.verdict`, `fnizkOnInput`, `fnizkOnBackdoor`, and `fnizk` below (plus `nizkInputPort`,
+`nizkPartyPort`, `nizkBackPort`, `fnizk_isPPT` for word-level PPT theorems), together with any
+realizing theorem's `Profile` and companion completeness guarantee.
 
 ## Encoding layout
 
@@ -154,6 +165,8 @@ theorems), together with any realizing theorem's `Profile` and companion complet
   `Cslib.Crypto.Protocols.UC.NIZKVerifyPhase`, `Cslib.Crypto.Protocols.UC.NIZKVerifyEntry`,
   `Cslib.Crypto.Protocols.UC.NIZKState`: handle-indexed queue records and state.
 * `Cslib.Crypto.Protocols.UC.NIZKState.mapClients`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.partyProveEntries`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.partyVerifyEntries`,
   `Cslib.Crypto.Protocols.UC.NIZKState.pendingProves`,
   `Cslib.Crypto.Protocols.UC.NIZKState.pendingVerifies`,
   `Cslib.Crypto.Protocols.UC.NIZKState.lookupVerify`,
@@ -187,8 +200,13 @@ theorems), together with any realizing theorem's `Profile` and companion complet
 * `Cslib.Crypto.Protocols.UC.NIZKState.delivered_prove_onInput`,
   `Cslib.Crypto.Protocols.UC.NIZKState.delivered_prove_onBackdoor`,
   `Cslib.Crypto.Protocols.UC.NIZKState.settled_verify_onInput`,
-  `Cslib.Crypto.Protocols.UC.NIZKState.settled_verify_onBackdoor`: completed-but-unread
-  persistence across concurrent inputs and backdoor queries.
+  `Cslib.Crypto.Protocols.UC.NIZKState.settled_verify_onBackdoor`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.delivered_partyProve_onInput`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.delivered_partyProve_onBackdoor`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.settled_partyVerify_onInput`,
+  `Cslib.Crypto.Protocols.UC.NIZKState.settled_partyVerify_onBackdoor`: completed-but-unread
+  persistence at global queue indices and party-local handles across concurrent inputs and backdoor
+  queries.
 * `Cslib.Crypto.Protocols.UC.fnizkOnBackdoor_mapClients`,
   `Cslib.Crypto.Protocols.UC.fnizkOnInput_client_mapClients`: backdoor party-identity independence
   and permutation equivariance.
@@ -232,8 +250,9 @@ inductive NIZKOutput : Type
   deriving DecidableEq, Repr
 
 /-- Backdoor queries to `fnizk`: poll all pending anonymous prove and verify requests (`poll`),
-deliver a proof for pending prove handle `h` (`deliverProof h proof`), or settle pending verify
-handle `h` with an optional extracted witness (`deliverVerify h wit?`). -/
+deliver a proof for pending global prove queue index `h` (`deliverProof h proof`), or settle
+pending global verify queue index `h` with an optional extracted witness
+(`deliverVerify h wit?`). -/
 inductive NIZKBackQ : Type
   | poll
   | deliverProof (h : ℕ) (proof : List Bool)
@@ -256,9 +275,10 @@ inductive NIZKProvePhase : Type
   | delivered (proof : List Bool)
   deriving DecidableEq, Repr
 
-/-- Proving request record stored at handle index `h` of `NIZKState.proveEntries`. -/
+/-- Proving request record stored at global backdoor queue index `h` of `NIZKState.proveEntries`
+(party `owner`'s local prove handle indexes `NIZKState.partyProveEntries`). -/
 structure NIZKProveEntry (n : ℕ) : Type where
-  /-- Submitting prover index (hidden from the backdoor, enforced on `pollProof`). -/
+  /-- Submitting prover index (hidden from the backdoor, used to form `partyProveEntries`). -/
   owner : Fin (n + 1)
   /-- Lifecycle phase (`pending stmt` until delivery, then `delivered proof`). -/
   phase : NIZKProvePhase
@@ -272,23 +292,29 @@ inductive NIZKVerifyPhase : Type
   | settled (ok : Bool)
   deriving DecidableEq, Repr
 
-/-- Verification request record stored at handle index `h` of `NIZKState.verifyEntries`. -/
+/-- Verification request record stored at global backdoor queue index `h` of
+`NIZKState.verifyEntries` (party `owner`'s local verify handle indexes
+`NIZKState.partyVerifyEntries`). -/
 structure NIZKVerifyEntry (n : ℕ) : Type where
-  /-- Submitting verifier index (hidden from the backdoor, enforced on `pollVerify`). -/
+  /-- Submitting verifier index (hidden from the backdoor, used to form `partyVerifyEntries`). -/
   owner : Fin (n + 1)
   /-- Lifecycle phase (`pending stmt proof` until settlement, then `settled ok`). -/
   phase : NIZKVerifyPhase
   deriving DecidableEq, Repr
 
-/-- Private state of `fnizk`. Prove and verify handles are stored oldest-first so handle `h` is
-index `h`. Field ordering aligns framing weights so settling entries into `accepted` or
-`verifyTable` adds no state-dependent length. -/
+/-- Private state of `fnizk`. Prove and verify entries are stored oldest-first in global queues
+indexed by backdoor queue index `h : ℕ`, while party-port handles for party `i` index the per-party
+filtered sublists `NIZKState.partyProveEntries` / `NIZKState.partyVerifyEntries`. Field ordering
+aligns framing weights so settling entries into `accepted` or `verifyTable` adds no state-dependent
+length. -/
 structure NIZKState (n : ℕ) : Type where
   /-- Security parameter captured at initialization. -/
   secParam : ℕ
-  /-- Proving request records indexed by prove handle `h : ℕ`. -/
+  /-- Global proving request queue indexed by backdoor queue index `h : ℕ` (party-local prove
+  handles index `NIZKState.partyProveEntries`). -/
   proveEntries : List (NIZKProveEntry n) := []
-  /-- Verification request records indexed by verify handle `h : ℕ`. -/
+  /-- Global verification request queue indexed by backdoor queue index `h : ℕ` (party-local
+  verify handles index `NIZKState.partyVerifyEntries`). -/
   verifyEntries : List (NIZKVerifyEntry n) := []
   /-- Delivered proofs stored as `(proof, stmt)`, newest first. -/
   accepted : List (List Bool × List Bool) := []
@@ -304,6 +330,18 @@ structure NIZKState (n : ℕ) : Type where
   { s with
     proveEntries := s.proveEntries.map fun e => { e with owner := f e.owner }
     verifyEntries := s.verifyEntries.map fun e => { e with owner := f e.owner } }
+
+/-- Proving request entries owned by party `i`, in submission order. Party `i`'s local prove
+handle `h` indexes this sublist (`(s.partyProveEntries i)[h]?`). -/
+@[expose] def NIZKState.partyProveEntries {n : ℕ} (s : NIZKState n) (i : Fin (n + 1)) :
+    List (NIZKProveEntry n) :=
+  s.proveEntries.filter fun e => e.owner == i
+
+/-- Verification request entries owned by party `i`, in submission order. Party `i`'s local verify
+handle `h` indexes this sublist (`(s.partyVerifyEntries i)[h]?`). -/
+@[expose] def NIZKState.partyVerifyEntries {n : ℕ} (s : NIZKState n) (i : Fin (n + 1)) :
+    List (NIZKVerifyEntry n) :=
+  s.verifyEntries.filter fun e => e.owner == i
 
 /-- Pending anonymous proving requests `(h, stmt)` visible on the backdoor (no prover IDs). -/
 @[expose] def NIZKState.pendingProves {n : ℕ} (s : NIZKState n) : List (ℕ × List Bool) :=
@@ -353,8 +391,8 @@ witness `wit?`: completeness (`accepted`), consistency (`verifyTable`), then ext
 /-! ### Transitions and functionality -/
 
 /-- Deterministic party-port step of `fnizk`. Any party `i` may submit `prove stmt wit`
-(receiving `proveHandle h`) or `verify stmt proof` (receiving `verifyHandle h`), and read its own
-settled results via `pollProof h` or `pollVerify h`. -/
+(receiving its party-local `proveHandle h`) or `verify stmt proof` (receiving its party-local
+`verifyHandle h`), and read its own settled results via `pollProof h` or `pollVerify h`. -/
 @[expose] def fnizkOnInput {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) (i : Fin (n + 1)) (x : NIZKInput) (s : NIZKState n) :
     Option NIZKOutput × NIZKState n :=
@@ -362,39 +400,35 @@ settled results via `pollProof h` or `pollVerify h`. -/
   | .prove stmt wit =>
     if decide (stmt.length ≤ stmtBound s.secParam) &&
         decide (wit.length ≤ witBound s.secParam) && R s.secParam stmt wit then
-      (some (.proveHandle s.proveEntries.length),
+      (some (.proveHandle (s.partyProveEntries i).length),
         { s with proveEntries := s.proveEntries ++ [{ owner := i, phase := .pending stmt }] })
     else (none, s)
   | .pollProof h =>
-    match s.proveEntries[h]? with
+    match (s.partyProveEntries i)[h]? with
     | some e =>
-      if e.owner == i then
-        match e.phase with
-        | .delivered π => (some (.proof π), s)
-        | .pending _ => (none, s)
-      else (none, s)
+      match e.phase with
+      | .delivered π => (some (.proof π), s)
+      | .pending _ => (none, s)
     | none => (none, s)
   | .verify stmt proof =>
     if decide (stmt.length ≤ stmtBound s.secParam) &&
         decide (proof.length ≤ proofBound s.secParam) then
-      (some (.verifyHandle s.verifyEntries.length),
+      (some (.verifyHandle (s.partyVerifyEntries i).length),
         { s with verifyEntries :=
             s.verifyEntries ++ [{ owner := i, phase := .pending stmt proof }] })
     else (none, s)
   | .pollVerify h =>
-    match s.verifyEntries[h]? with
+    match (s.partyVerifyEntries i)[h]? with
     | some e =>
-      if e.owner == i then
-        match e.phase with
-        | .settled ok => (some (.verified ok), s)
-        | .pending _ _ => (none, s)
-      else (none, s)
+      match e.phase with
+      | .settled ok => (some (.verified ok), s)
+      | .pending _ _ => (none, s)
     | none => (none, s)
 
-/-- Deterministic backdoor step of `fnizk`. `poll` exposes only anonymous pending handles and
+/-- Deterministic backdoor step of `fnizk`. `poll` exposes only anonymous global queue indices and
 public statements/proofs (never witnesses or party indices). `deliverProof h pf` settles pending
-prove handle `h` if `s.acceptsProof proofBound stmt pf`, and `deliverVerify h wit?` settles
-pending verify handle `h` via `NIZKState.verdict`. -/
+global prove queue index `h` if `s.acceptsProof proofBound stmt pf`, and `deliverVerify h wit?`
+settles pending global verify queue index `h` via `NIZKState.verdict`. -/
 @[expose] def fnizkOnBackdoor {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
     NIZKBackR × NIZKState n :=
@@ -505,8 +539,7 @@ private theorem fnizkOnInput_snd_cases {n : ℕ} (R : ℕ → List Bool → List
     · exact Or.inl rfl
   | pollProof h =>
     dsimp only [fnizkOnInput]
-    rcases s.proveEntries[h]? with _ | ⟨_, _ | _⟩ <;> dsimp only <;>
-      (try split_ifs) <;> exact Or.inl rfl
+    rcases (s.partyProveEntries i)[h]? with _ | ⟨_, _ | _⟩ <;> exact Or.inl rfl
   | verify _ _ =>
     dsimp only [fnizkOnInput]
     split_ifs with hc
@@ -515,8 +548,7 @@ private theorem fnizkOnInput_snd_cases {n : ℕ} (R : ℕ → List Bool → List
     · exact Or.inl rfl
   | pollVerify h =>
     dsimp only [fnizkOnInput]
-    rcases s.verifyEntries[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> dsimp only <;>
-      (try split_ifs) <;> exact Or.inl rfl
+    rcases (s.partyVerifyEntries i)[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> exact Or.inl rfl
 
 private theorem fnizkOnBackdoor_snd_cases {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound proofBound : ℕ → ℕ) (q : NIZKBackQ) (s : NIZKState n) :
@@ -690,9 +722,10 @@ theorem NIZKState.Inv.extractable_of_verdict_true {n : ℕ} {R : ℕ → List Bo
 
 /-! ### Completed-but-unread persistence -/
 
-/-- Completed-but-unread proof persistence across party inputs: once proving handle `h` is
-delivered to `owner`, no subsequent party input (including concurrent submissions by any party)
-alters entry `h`. -/
+/-- Completed-but-unread proof persistence across party inputs: once the entry at global backdoor
+queue index `h` of `proveEntries` is delivered to `owner`, no subsequent party input (including
+concurrent submissions by any party) alters global queue entry `h`. (See
+`NIZKState.delivered_partyProve_onInput` for party-local handles.) -/
 theorem NIZKState.delivered_prove_onInput {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
     {π : List Bool} (he : s.proveEntries[h]? = some { owner := owner, phase := .delivered π })
@@ -703,8 +736,10 @@ theorem NIZKState.delivered_prove_onInput {n : ℕ} (R : ℕ → List Bool → L
     hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;>
     simp [hEq, he, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1]
 
-/-- Completed-but-unread proof persistence across backdoor queries: once proving handle `h` is
-delivered to `owner`, no subsequent backdoor query alters entry `h`. -/
+/-- Completed-but-unread proof persistence across backdoor queries: once the entry at global
+backdoor queue index `h` of `proveEntries` is delivered to `owner`, no subsequent backdoor query
+alters global queue entry `h`. (See `NIZKState.delivered_partyProve_onBackdoor` for party-local
+handles.) -/
 theorem NIZKState.delivered_prove_onBackdoor {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
     {π : List Bool} (he : s.proveEntries[h]? = some { owner := owner, phase := .delivered π })
@@ -719,8 +754,10 @@ theorem NIZKState.delivered_prove_onBackdoor {n : ℕ} (R : ℕ → List Bool �
     · rw [List.getElem?_set_ne hne, he]
   · exact he
 
-/-- Completed-but-unread verification persistence across party inputs: once verify handle `h` is
-settled for `owner`, no subsequent party input alters entry `h`. -/
+/-- Completed-but-unread verification persistence across party inputs: once the entry at global
+backdoor queue index `h` of `verifyEntries` is settled for `owner`, no subsequent party input
+alters global queue entry `h`. (See `NIZKState.settled_partyVerify_onInput` for party-local
+handles.) -/
 theorem NIZKState.settled_verify_onInput {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
     {ok : Bool} (he : s.verifyEntries[h]? = some { owner := owner, phase := .settled ok })
@@ -731,8 +768,10 @@ theorem NIZKState.settled_verify_onInput {n : ℕ} (R : ℕ → List Bool → Li
     hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;>
     simp [hEq, he, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1]
 
-/-- Completed-but-unread verification persistence across backdoor queries: once verify handle `h`
-is settled for `owner`, no subsequent backdoor query alters entry `h`. -/
+/-- Completed-but-unread verification persistence across backdoor queries: once the entry at global
+backdoor queue index `h` of `verifyEntries` is settled for `owner`, no subsequent backdoor query
+alters global queue entry `h`. (See `NIZKState.settled_partyVerify_onBackdoor` for party-local
+handles.) -/
 theorem NIZKState.settled_verify_onBackdoor {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
     {ok : Bool} (he : s.verifyEntries[h]? = some { owner := owner, phase := .settled ok })
@@ -746,6 +785,114 @@ theorem NIZKState.settled_verify_onBackdoor {n : ℕ} (R : ℕ → List Bool →
   · rcases eq_or_ne h' h with rfl | hne
     · cases (Option.some.inj (he.symm.trans he')) ▸ hph
     · rw [List.getElem?_set_ne hne, he]
+
+private theorem filter_set_eq {α : Type*} (l : List α) (p : α → Bool) {k : ℕ} {a a' : α}
+    (hk : l[k]? = some a) (hp : p a' = p a) :
+    (l.set k a').filter p =
+      if p a then (l.filter p).set ((l.take k).filter p).length a' else l.filter p := by
+  induction l generalizing k with
+  | nil => simp at hk
+  | cons x xs ih =>
+    cases k with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
+      subst hk
+      cases hpx : p x <;> simp [List.set, hp, hpx]
+    | succ k' =>
+      simp only [List.getElem?_cons_succ] at hk
+      specialize ih hk
+      simp only [List.set, List.filter_cons, List.take_succ_cons]
+      cases hpx : p x <;> cases hpa : p a <;> simp_all
+
+/-- Appending a verify entry owned by `i` places it at party `i`'s fresh local verify handle
+`(s.partyVerifyEntries i).length`. -/
+theorem NIZKState.partyVerifyEntries_append_self {n : ℕ} (s : NIZKState n) (i : Fin (n + 1))
+    (ph : NIZKVerifyPhase) :
+    (({ s with verifyEntries := s.verifyEntries ++ [{ owner := i, phase := ph }] } :
+      NIZKState n).partyVerifyEntries i)[(s.partyVerifyEntries i).length]? =
+      some { owner := i, phase := ph } := by
+  simp [NIZKState.partyVerifyEntries, List.filter_append]
+
+/-- Completed-but-unread proof persistence at party `owner`'s local prove handle `h` across
+arbitrary party inputs. -/
+theorem NIZKState.delivered_partyProve_onInput {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (stmtBound witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
+    {π : List Bool}
+    (he : (s.partyProveEntries owner)[h]? = some { owner := owner, phase := .delivered π })
+    (j : Fin (n + 1)) (x : NIZKInput) :
+    ((fnizkOnInput R stmtBound witBound proofBound j x s).2.partyProveEntries owner)[h]? =
+      some { owner := owner, phase := .delivered π } := by
+  rcases fnizkOnInput_snd_cases R stmtBound witBound proofBound j x s with
+    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact he
+  · dsimp only [NIZKState.partyProveEntries] at he ⊢
+    rw [List.filter_append, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1]
+    exact he
+  · exact he
+
+private theorem getElem?_filter_set_of_ne {α : Type*} (l : List α) (p : α → Bool)
+    {k h : ℕ} {e e' a : α} (he' : l[k]? = some e') (hp : p e' = p a)
+    (he : (l.filter p)[h]? = some e) (hne : e ≠ e') :
+    ((l.set k a).filter p)[h]? = some e := by
+  rw [filter_set_eq l p he' (a' := a) hp.symm]
+  split_ifs with ho
+  · obtain ⟨hk, heq⟩ := List.getElem?_eq_some_iff.1 he'
+    obtain ⟨hlt, hget⟩ :=
+      Cslib.ForMathlib.List.filter_getElem_count_take p l k hk (by rwa [heq])
+    rcases eq_or_ne ((l.take k).filter p).length h with heqk | hneIdx
+    · exact absurd (Option.some.inj (he.symm.trans (by
+        rw [← heqk, List.getElem?_eq_getElem hlt, hget, heq]))) hne
+    · rw [List.getElem?_set_ne hneIdx]; exact he
+  · exact he
+
+/-- Completed-but-unread proof persistence at party `owner`'s local prove handle `h` across
+arbitrary backdoor queries. -/
+theorem NIZKState.delivered_partyProve_onBackdoor {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
+    {π : List Bool}
+    (he : (s.partyProveEntries owner)[h]? = some { owner := owner, phase := .delivered π })
+    (q : NIZKBackQ) :
+    ((fnizkOnBackdoor R witBound proofBound q s).2.partyProveEntries owner)[h]? =
+      some { owner := owner, phase := .delivered π } := by
+  rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
+    hEq | ⟨_, pf, e', _, _, he', hph, _, _, hEq⟩ | ⟨_, _, _, _, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact he
+  · exact getElem?_filter_set_of_ne s.proveEntries (fun e => e.owner == owner) he' rfl he
+      fun heq => by cases heq ▸ hph
+  · exact he
+
+/-- Completed-but-unread verification persistence at party `owner`'s local verify handle `h` across
+arbitrary party inputs. -/
+theorem NIZKState.settled_partyVerify_onInput {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (stmtBound witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
+    {ok : Bool}
+    (he : (s.partyVerifyEntries owner)[h]? = some { owner := owner, phase := .settled ok })
+    (j : Fin (n + 1)) (x : NIZKInput) :
+    ((fnizkOnInput R stmtBound witBound proofBound j x s).2.partyVerifyEntries owner)[h]? =
+      some { owner := owner, phase := .settled ok } := by
+  rcases fnizkOnInput_snd_cases R stmtBound witBound proofBound j x s with
+    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact he
+  · exact he
+  · dsimp only [NIZKState.partyVerifyEntries] at he ⊢
+    rw [List.filter_append, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1]
+    exact he
+
+/-- Completed-but-unread verification persistence at party `owner`'s local verify handle `h` across
+arbitrary backdoor queries. -/
+theorem NIZKState.settled_partyVerify_onBackdoor {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
+    (witBound proofBound : ℕ → ℕ) {s : NIZKState n} {h : ℕ} {owner : Fin (n + 1)}
+    {ok : Bool}
+    (he : (s.partyVerifyEntries owner)[h]? = some { owner := owner, phase := .settled ok })
+    (q : NIZKBackQ) :
+    ((fnizkOnBackdoor R witBound proofBound q s).2.partyVerifyEntries owner)[h]? =
+      some { owner := owner, phase := .settled ok } := by
+  rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
+    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨_, _, e', _, _, _, he', hph, hEq⟩ <;> rw [hEq]
+  · exact he
+  · exact he
+  · exact getElem?_filter_set_of_ne s.verifyEntries (fun e => e.owner == owner) he' rfl he
+      fun heq => by cases heq ▸ hph
 
 /-! ### Security-parameter capture and verify-entry soundness tracking -/
 
@@ -764,13 +911,14 @@ theorem fnizkOnBackdoor_secParam {n : ℕ} (R : ℕ → List Bool → List Bool 
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
     hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, _, _, _, hEq⟩ <;> rw [hEq]
 
-/-- Soundness tracking for the verification entry at handle `h`: it is owned by `i₀` and is
-either still pending on statement `stmt`, settled as rejected, or settled as accepted together
-with a `witBound`-bounded `R`-witness for `stmt` at security parameter `κ`. -/
+/-- Soundness tracking for party `i₀`'s local verification handle `h`: the entry at
+`(s.partyVerifyEntries i₀)[h]?` is either still pending on statement `stmt`, settled as rejected,
+or settled as accepted together with a `witBound`-bounded `R`-witness for `stmt` at security
+parameter `κ`. -/
 @[expose] def NIZKState.VerifyEntryOK {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (witBound : ℕ → ℕ) (κ : ℕ) (i₀ : Fin (n + 1)) (h : ℕ) (stmt : List Bool)
     (s : NIZKState n) : Prop :=
-  ∃ e, s.verifyEntries[h]? = some e ∧ e.owner = i₀ ∧
+  ∃ e, (s.partyVerifyEntries i₀)[h]? = some e ∧
     match e.phase with
     | .pending stmt' _ => stmt' = stmt
     | .settled true => ∃ w, w.length ≤ witBound κ ∧ R κ stmt w = true
@@ -783,11 +931,15 @@ theorem NIZKState.VerifyEntryOK.onInput {n : ℕ} {R : ℕ → List Bool → Lis
     (j : Fin (n + 1)) (x : NIZKInput) :
     (fnizkOnInput R stmtBound witBound proofBound j x s).2.VerifyEntryOK
       R witBound κ i₀ h stmt := by
-  rcases hs with ⟨e, he, hown, hph⟩
+  rcases hs with ⟨e, he, hph⟩
   rcases fnizkOnInput_snd_cases R stmtBound witBound proofBound j x s with
-    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;>
-    exact ⟨e, by simp [hEq, he, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1],
-      hown, hph⟩
+    hEq | ⟨_, _, _, _, _, _, hEq⟩ | ⟨_, _, _, _, _, hEq⟩ <;> rw [hEq]
+  · exact ⟨e, he, hph⟩
+  · exact ⟨e, he, hph⟩
+  · refine ⟨e, ?_, hph⟩
+    dsimp only [NIZKState.partyVerifyEntries] at he ⊢
+    rw [List.filter_append, List.getElem?_append_left (List.getElem?_eq_some_iff.1 he).1]
+    exact he
 
 /-- `NIZKState.VerifyEntryOK` is preserved by every backdoor query from an invariant state at
 security parameter `κ`; settling the tracked entry as accepted extracts the witness. -/
@@ -796,21 +948,45 @@ theorem NIZKState.VerifyEntryOK.onBackdoor {n : ℕ} {R : ℕ → List Bool → 
     {s : NIZKState n} (hInv : s.Inv R witBound) (hsec : s.secParam = κ)
     (hs : s.VerifyEntryOK R witBound κ i₀ h stmt) (q : NIZKBackQ) :
     (fnizkOnBackdoor R witBound proofBound q s).2.VerifyEntryOK R witBound κ i₀ h stmt := by
-  rcases hs with ⟨e, he, hown, hph⟩
+  rcases hs with ⟨e, he, hph⟩
   rcases fnizkOnBackdoor_snd_cases R witBound proofBound q s with
-    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨h', wit?, e', stmt', pf', _, he', hph', hEq⟩ <;>
+    hEq | ⟨_, _, _, _, _, _, _, _, _, hEq⟩ | ⟨k, wit?, e', stmt', pf', _, he', hph', hEq⟩ <;>
     rw [hEq]
-  · exact ⟨e, he, hown, hph⟩
-  · exact ⟨e, he, hown, hph⟩
-  · rcases eq_or_ne h' h with rfl | hne
-    · obtain rfl := Option.some.inj (he.symm.trans he')
-      refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 },
-        by rw [List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1], hown, ?_⟩
-      cases hv : (s.verdict R witBound stmt' pf' wit?).1
-      · trivial
-      · rw [← (by simpa [hph'] using hph : stmt' = stmt), ← hsec]
-        exact hInv.extractable_of_verdict_true hv
-    · exact ⟨e, by rw [List.getElem?_set_ne hne, he], hown, hph⟩
+  · exact ⟨e, he, hph⟩
+  · exact ⟨e, he, hph⟩
+  · by_cases ho : (e'.owner == i₀) = true
+    · have hf := filter_set_eq s.verifyEntries (fun x => x.owner == i₀) he'
+        (a' := { e' with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 }) rfl
+      rw [ite_eq_left ho] at hf
+      obtain ⟨hk, heq⟩ := List.getElem?_eq_some_iff.1 he'
+      obtain ⟨hlt, hget⟩ := Cslib.ForMathlib.List.filter_getElem_count_take
+        (fun x => x.owner == i₀) s.verifyEntries k hk (by rwa [heq])
+      have hloc : (s.verifyEntries.filter fun x => x.owner == i₀)[
+          ((s.verifyEntries.take k).filter fun x => x.owner == i₀).length]? = some e' :=
+        List.getElem?_eq_some_iff.2 ⟨hlt, hget.trans heq⟩
+      rcases eq_or_ne ((s.verifyEntries.take k).filter fun x => x.owner == i₀).length h with
+        heqk | hne
+      · rw [heqk] at hloc
+        obtain rfl := Option.some.inj (he.symm.trans hloc)
+        refine ⟨{ e with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 }, ?_, ?_⟩
+        · dsimp only [NIZKState.partyVerifyEntries]
+          rw [hf, heqk]
+          exact List.getElem?_set_self (List.getElem?_eq_some_iff.1 he).1
+        · cases hv : (s.verdict R witBound stmt' pf' wit?).1
+          · trivial
+          · rw [← (by simpa [hph'] using hph : stmt' = stmt), ← hsec]
+            exact hInv.extractable_of_verdict_true hv
+      · refine ⟨e, ?_, hph⟩
+        dsimp only [NIZKState.partyVerifyEntries]
+        rw [hf, List.getElem?_set_ne hne]
+        exact he
+    · have hf := filter_set_eq s.verifyEntries (fun x => x.owner == i₀) he'
+        (a' := { e' with phase := .settled (s.verdict R witBound stmt' pf' wit?).1 }) rfl
+      rw [ite_eq_right ho] at hf
+      refine ⟨e, ?_, hph⟩
+      dsimp only [NIZKState.partyVerifyEntries]
+      rw [hf]
+      exact he
 
 /-! ### Prover-identity independence and equivariance -/
 
@@ -841,9 +1017,25 @@ theorem fnizkOnBackdoor_mapClients {n : ℕ} (R : ℕ → List Bool → List Boo
     rcases s.verifyEntries[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;>
       simp [NIZKState.verdict, List.map_set]
 
+private theorem partyProveEntries_mapClients {n : ℕ} (σ : Equiv.Perm (Fin (n + 1)))
+    (i : Fin (n + 1)) (s : NIZKState n) :
+    (s.mapClients σ).partyProveEntries (σ i) =
+      (s.partyProveEntries i).map fun e => { e with owner := σ e.owner } := by
+  simp only [NIZKState.partyProveEntries, NIZKState.mapClients, List.filter_map]
+  refine congrArg (List.map _) (congrArg (List.filter · s.proveEntries) (funext fun e => ?_))
+  by_cases h : e.owner = i <;> simp [h]
+
+private theorem partyVerifyEntries_mapClients {n : ℕ} (σ : Equiv.Perm (Fin (n + 1)))
+    (i : Fin (n + 1)) (s : NIZKState n) :
+    (s.mapClients σ).partyVerifyEntries (σ i) =
+      (s.partyVerifyEntries i).map fun e => { e with owner := σ e.owner } := by
+  simp only [NIZKState.partyVerifyEntries, NIZKState.mapClients, List.filter_map]
+  refine congrArg (List.map _) (congrArg (List.filter · s.verifyEntries) (funext fun e => ?_))
+  by_cases h : e.owner = i <;> simp [h]
+
 /-- Any permutation `σ` of parties is an exact equivariance of `fnizkOnInput`: every party receives
-the identical output (handles, proofs, and verification verdicts) and the next state is relabeled
-by `σ`. -/
+the identical output (party-local handles, proofs, and verification verdicts) and the next state is
+relabeled by `σ`. -/
 theorem fnizkOnInput_client_mapClients {n : ℕ} (R : ℕ → List Bool → List Bool → Bool)
     (stmtBound witBound proofBound : ℕ → ℕ) (σ : Equiv.Perm (Fin (n + 1)))
     (i : Fin (n + 1)) (x : NIZKInput) (s : NIZKState n) :
@@ -851,19 +1043,18 @@ theorem fnizkOnInput_client_mapClients {n : ℕ} (R : ℕ → List Bool → List
       ((fnizkOnInput R stmtBound witBound proofBound i x s).1,
         (fnizkOnInput R stmtBound witBound proofBound i x s).2.mapClients σ) := by
   cases x with
-  | prove _ _ | verify _ _ =>
-    simp only [fnizkOnInput, NIZKState.mapClients, List.length_map]
-    split_ifs <;> first | contradiction | simp
+  | prove _ _ =>
+    simp only [fnizkOnInput, partyProveEntries_mapClients, List.length_map]
+    split_ifs <;> first | contradiction | simp [NIZKState.mapClients]
   | pollProof h =>
-    simp only [fnizkOnInput, NIZKState.mapClients, List.getElem?_map]
-    rcases s.proveEntries[h]? with _ | ⟨o, ph⟩
-    · rfl
-    · by_cases hEq : o = i <;> cases ph <;> simp [hEq]
+    simp only [fnizkOnInput, partyProveEntries_mapClients, List.getElem?_map]
+    rcases (s.partyProveEntries i)[h]? with _ | ⟨_, _ | _⟩ <;> rfl
+  | verify _ _ =>
+    simp only [fnizkOnInput, partyVerifyEntries_mapClients, List.length_map]
+    split_ifs <;> first | contradiction | simp [NIZKState.mapClients]
   | pollVerify h =>
-    simp only [fnizkOnInput, NIZKState.mapClients, List.getElem?_map]
-    rcases s.verifyEntries[h]? with _ | ⟨o, ph⟩
-    · rfl
-    · by_cases hEq : o = i <;> cases ph <;> simp [hEq]
+    simp only [fnizkOnInput, partyVerifyEntries_mapClients, List.getElem?_map]
+    rcases (s.partyVerifyEntries i)[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> rfl
 
 /-! ### Total `WordPort` codecs -/
 
@@ -1198,6 +1389,18 @@ private theorem computable_onVerifyHandle {n : ℕ} {Ctx Out : Type}
     hnone hp hs).of_enc_eq fun c => congrArg encOut <| by
       rcases (st c).verifyEntries[h c]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> rfl
 
+private theorem computable_partyProveEntries (n : ℕ) :
+    ComputableInPolyTime (fun p : NIZKState n × Fin (n + 1) => p.1.partyProveEntries p.2)
+      (encProd (encNIZKState n) (encFinEnum (Fin (n + 1))))
+      (encList (encNIZKProveEntry n)) := by
+  realize_ppt [NIZKState.partyProveEntries]
+
+private theorem computable_partyVerifyEntries (n : ℕ) :
+    ComputableInPolyTime (fun p : NIZKState n × Fin (n + 1) => p.1.partyVerifyEntries p.2)
+      (encProd (encNIZKState n) (encFinEnum (Fin (n + 1))))
+      (encList (encNIZKVerifyEntry n)) := by
+  realize_ppt [NIZKState.partyVerifyEntries]
+
 private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → List Bool → Bool}
     {stmtBound witBound proofBound : ℕ → ℕ}
     (hR : ComputableInPolyTime (fun ⟨κ, stmt, wit⟩ => R κ stmt wit)
@@ -1210,6 +1413,8 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
         fnizkOnInput R stmtBound witBound proofBound p.1.1 p.1.2 p.2)
       (encProd (nizkPartyPort n).query (encNIZKState n))
       (encProd (nizkPartyPort n).reply (encNIZKState n)) := by
+  have _ := computable_partyProveEntries n
+  have _ := computable_partyVerifyEntries n
   have _ : ComputableInPolyTime nizkInputEquiv nizkInputPort.query
       (encSum (encProd encBits encBits)
         (encSum encNat (encSum (encProd encBits encBits) encNat))) := .of_eq fun _ => rfl
@@ -1219,23 +1424,25 @@ private theorem computable_fnizkOnInput (n : ℕ) {R : ℕ → List Bool → Lis
   let pollP (p : (Fin (n + 1) × NIZKState n) × ℕ) := fn p.1.1 (.pollProof p.2) p.1.2
   let pollV (p : (Fin (n + 1) × NIZKState n) × ℕ) := fn p.1.1 (.pollVerify p.2) p.1.2
   have _ : ComputableInPolyTime pollP encP encOut :=
-    (computable_onProveHandle (st := fun p => p.1.2) (h := Prod.snd)
-      (onNone := fun p => (none, p.1.2)) (onPending := fun p _ _ => (none, p.1.2))
-      (onDelivered := fun p e π => (if e.owner == p.1.1 then some (.proof π) else none, p.1.2))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ => congrArg _ <| by
-        dsimp only [pollP, fn, fnizkOnInput]
-        rcases s.proveEntries[h]? with _ | ⟨o, _ | _⟩ <;> simp
-        split_ifs <;> rfl
+    (computable_handleLookup (entries := fun p : (Fin (n + 1) × NIZKState n) × ℕ =>
+        p.1.2.partyProveEntries p.1.1) (handle := Prod.snd)
+      (toSum := fun e => provePhaseEquiv e.phase) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (onNone := fun p => (none, p.1.2))
+      (onLeft := fun p _ _ => (none, p.1.2)) (onRight := fun p _ π => (some (.proof π), p.1.2))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ =>
+        congrArg _ <| by
+          dsimp only [pollP, fn, fnizkOnInput]
+          rcases (s.partyProveEntries i)[h]? with _ | ⟨_, _ | _⟩ <;> rfl
   have _ : ComputableInPolyTime pollV encP encOut :=
-    (computable_onVerifyHandle (st := fun p => p.1.2) (h := Prod.snd)
-      (onNone := fun p => (none, p.1.2)) (onPending := fun p _ _ => (none, p.1.2))
-      (onSettled := fun p e ok => (if e.owner == p.1.1 then some (.verified ok) else none, p.1.2))
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ => congrArg _ <| by
-        dsimp only [pollV, fn, fnizkOnInput]
-        rcases s.verifyEntries[h]? with _ | ⟨o, ⟨_, _⟩ | _⟩ <;> simp
-        split_ifs <;> rfl
+    (computable_handleLookup (entries := fun p : (Fin (n + 1) × NIZKState n) × ℕ =>
+        p.1.2.partyVerifyEntries p.1.1) (handle := Prod.snd)
+      (toSum := fun e => verifyPhaseEquiv e.phase) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (onNone := fun p => (none, p.1.2))
+      (onLeft := fun p _ _ => (none, p.1.2)) (onRight := fun p _ ok => (some (.verified ok), p.1.2))
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)).of_enc_eq fun ⟨⟨i, s⟩, h⟩ =>
+        congrArg _ <| by
+          dsimp only [pollV, fn, fnizkOnInput]
+          rcases (s.partyVerifyEntries i)[h]? with _ | ⟨_, ⟨_, _⟩ | _⟩ <;> rfl
   refine (by realize_ppt [fn, fnizkOnInput] : ComputableInPolyTime
     (fun p : (Fin (n + 1) × NIZKInput) × NIZKState n => (nizkInputEquiv p.1.2).elim
       (fun sw => fn p.1.1 (.prove sw.1 sw.2) p.2) (Sum.elim (fun h => pollP ((p.1.1, p.2), h))

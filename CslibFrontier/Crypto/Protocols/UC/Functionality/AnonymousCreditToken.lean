@@ -27,7 +27,9 @@ uniform strict-PPT certificate (`PPT`).
 * `Cslib.Crypto.Protocols.UC.ACTIssuePhase`, `Cslib.Crypto.Protocols.UC.ACTIssueEntry`,
   `Cslib.Crypto.Protocols.UC.ACTSpendPhase`, `Cslib.Crypto.Protocols.UC.ACTSpendEntry`,
   `Cslib.Crypto.Protocols.UC.ACTNote`, `Cslib.Crypto.Protocols.UC.ACTState`,
+  `Cslib.Crypto.Protocols.UC.resolveConflictingSpends`,
   `Cslib.Crypto.Protocols.UC.ACTState.settleIssue`,
+  `Cslib.Crypto.Protocols.UC.ACTState.acceptSpend`,
   `Cslib.Crypto.Protocols.UC.ACTState.settleSpend`,
   `Cslib.Crypto.Protocols.UC.factOnInput`, `Cslib.Crypto.Protocols.UC.factOnBackdoor`,
   `Cslib.Crypto.Protocols.UC.fact`: note-faithful state machine and ideal functionality.
@@ -41,12 +43,12 @@ uniform strict-PPT certificate (`PPT`).
   `Cslib.Crypto.Protocols.UC.ACTState.Inv.onInput`,
   `Cslib.Crypto.Protocols.UC.ACTState.Inv.onBackdoor`,
   `Cslib.Crypto.Protocols.UC.ACTState.Inv.spent_le_granted`,
-  `Cslib.Crypto.Protocols.UC.ACTState.Inv.deliverSpend_consumes_note`: exact credit conservation,
-  separate `(V4)` credit/refund bounds on live notes, handle uniqueness, and single-use
-  consumption across all transitions and static corruption sets.
+  `Cslib.Crypto.Protocols.UC.ACTState.Inv.spendRefund_consumes_note`: exact credit conservation,
+  separate `(V4)` credit/refund bounds on live notes, handle uniqueness, and immediate single-use
+  consumption at issuer acceptance across all transitions and static corruption sets.
 * `Cslib.Crypto.Protocols.UC.factOnBackdoor_poll_mapSpendPrivate`,
   `Cslib.Crypto.Protocols.UC.factOnInput_zero_pollPendingSpend_mapSpendPrivate`,
-  `Cslib.Crypto.Protocols.UC.factOnInput_zero_spendRefund_mapSpendPrivate`,
+  `Cslib.Crypto.Protocols.UC.factOnInput_zero_spendRefund_none_mapSpendPrivate`,
   `Cslib.Crypto.Protocols.UC.factOnInput_spendReq_swap_views`: equality of immediate backdoor and
   issuer spend views under private client/note relabelings and matched admissible submissions.
 * `Cslib.Crypto.Protocols.UC.fact_isPPT`: uniform strict-PPT certificate (with binary `encNat` for

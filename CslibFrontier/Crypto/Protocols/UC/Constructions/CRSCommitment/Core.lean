@@ -131,8 +131,9 @@ structure CRSOpenMsg : Type where
   rand : ℕ
   deriving DecidableEq, Repr
 
-/-- Local state of honest receiver `1`. Unlike `PlainCommitmentScheme`'s `ReceiverState.finished
-none`, an invalid `deliverOpen` keeps `.committed c` so `some .receipt` is never retracted. -/
+/-- Local state of honest receiver `1`. Unlike `PlainCommitmentScheme`'s single-attempt
+`ReceiverState.finished none`, an invalid `deliverOpen` stays in `.committed c` so a subsequent
+valid opening can still succeed while `some .receipt` is never retracted. -/
 inductive CRSReceiverState : Type
   /-- Waiting for the commitment message. -/
   | waiting

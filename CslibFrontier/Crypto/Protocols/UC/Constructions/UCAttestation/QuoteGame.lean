@@ -35,16 +35,16 @@ attack witness (`fixedQuoteCollisionForger`, `not_quoteUnforgeable_of_collision`
 
 This is an original library construction adapting the hash-and-sign attestation paradigm (signing
 `(H hk (eid, prog), inp, out)` with an unrestricted `WordSignatureScheme` and a keyed hash `H`).
-The UC protocol `piAttest`, simulator `attestSim`, corrupted-host (`0 ∈ C`) exact UC equivalence,
-honest-host (`0 ∉ C`) `CloseTo` resource coupling, and oracle rollback game live in
-`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`; the certified cut-forger
+The UC protocol `piAttest`, simulator `attestSim`, corrupted-platform (`0 ∈ C`) exact UC
+equivalence, honest-platform (`0 ∉ C`) `CloseTo` resource coupling, and oracle rollback game live
+in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`; the certified cut-forger
 advantage bound `advantage_piAttest_le_quoteForge` and computational UC closeness `attest_close`
 live in `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation/Realize.lean`.
 
 ## Main definitions
 
 * `AttestKeys`: hardware attestation key bundle `(pk, hk, sk)`.
-* `encQuoteStatement`/`decQuoteStatement`, `encSealedBlob`/`decSealedBlob`,
+* `encQuoteClaim`/`decQuoteClaim`, `encSealedBlob`/`decSealedBlob`,
   `encAttestKeys`/`decAttestKeys`, `encEnclaveIdProg`, `encQuotePayload`,
   `encAttestPubKey`/`decAttestPubKey`, `encQuoteForgery`: canonical realization encodings and total
   decoders.
@@ -89,8 +89,8 @@ open scoped ENNReal NNReal
 
 /-! ### Hardware key bundle and canonical realization encodings -/
 
-/-- Encoding and total decoder for `QuoteStatement` (`eid`, `prog`, `inp` framed). -/
-dec_structure encQuoteStatement decQuoteStatement : QuoteStatement where
+/-- Encoding and total decoder for `QuoteClaim` (`eid`, `prog`, `inp` framed). -/
+dec_structure encQuoteClaim decQuoteClaim : QuoteClaim where
   eid : Decoder.bits,
   prog : Decoder.bits,
   inp : Decoder.bits,
@@ -133,10 +133,10 @@ abbrev encAttestPubKey : (List Bool × List Bool) ↪ List Bool := encProd encBi
 abbrev decAttestPubKey : Decoder encAttestPubKey := Decoder.bits.pair Decoder.bits
 
 /-- Encoding of a candidate quote forgery `(stmt, sig)`. -/
-abbrev encQuoteForgery : (QuoteStatement × List Bool) ↪ List Bool :=
-  encProd encQuoteStatement encBits
+abbrev encQuoteForgery : (QuoteClaim × List Bool) ↪ List Bool :=
+  encProd encQuoteClaim encBits
 
-private abbrev encQuoteRunLog : ((QuoteStatement × List Bool) × List (List Bool)) ↪ List Bool :=
+private abbrev encQuoteRunLog : ((QuoteClaim × List Bool) × List (List Bool)) ↪ List Bool :=
   encProd encQuoteForgery (encList encBits)
 
 private abbrev encAttestKeyInput : (ℕ × AttestKeys) ↪ List Bool := encProd encUnary encAttestKeys
@@ -150,7 +150,7 @@ private abbrev encAttestKeyInput : (ℕ × AttestKeys) ↪ List Bool := encProd 
 
 /-- Hardware-signed quote payload `(measure H hk eid prog, inp, out)`. -/
 @[expose] def quoteMsg (H : List Bool → List Bool → List Bool) (hk : List Bool)
-    (stmt : QuoteStatement) : List Bool :=
+    (stmt : QuoteClaim) : List Bool :=
   encQuotePayload (measure H hk stmt.eid stmt.prog, stmt.inp, stmt.out)
 
 /-- Measured-attestation key generation: sample `(pk, sk) ← S.keyGen n` and `hk ← {0, 1}^n`. -/
@@ -162,19 +162,19 @@ private abbrev encAttestKeyInput : (ℕ × AttestKeys) ↪ List Bool := encProd 
 
 /-- Hardware quote signing on `stmt`: signs `quoteMsg H hk stmt` under `sk`. -/
 @[expose] def attestSign (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
-    (hk sk : List Bool) (stmt : QuoteStatement) : ProbComp (List Bool) :=
+    (hk sk : List Bool) (stmt : QuoteClaim) : ProbComp (List Bool) :=
   S.sign sk (quoteMsg H hk stmt)
 
 /-- Deterministic quote verification on `stmt` and `sig` under `(pk, hk)`. -/
 @[expose] def attestVerify (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
-    (hk pk : List Bool) (stmt : QuoteStatement) (sig : List Bool) : Bool :=
+    (hk pk : List Bool) (stmt : QuoteClaim) (sig : List Bool) : Bool :=
   S.verify pk (quoteMsg H hk stmt) sig
 
 /-- **Completeness of measured attestation:** every honestly generated quote verifies. -/
 theorem attestVerify_attestSign (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     {n : ℕ} {keys : AttestKeys}
     (hkeys : keys ∈ (ProbComp.eval (attestKeyGen S n)).support)
-    (stmt : QuoteStatement) {sig : List Bool}
+    (stmt : QuoteClaim) {sig : List Bool}
     (hsig : sig ∈ (ProbComp.eval (attestSign S H keys.hk keys.sk stmt)).support) :
     attestVerify S H keys.hk keys.pk stmt sig = true := by
   supp_cases hkeys [attestKeyGen] with ⟨⟨pk₀, sk₀⟩, hkeys₀, hk₀, _, rfl⟩
@@ -185,20 +185,20 @@ theorem attestVerify_attestSign (S : WordSignatureScheme) (H : List Bool → Lis
 theorem computableInPolyTime_quoteMsg {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
-    ComputableInPolyTime (fun p : List Bool × QuoteStatement => quoteMsg H p.1 p.2)
-      (encProd encBits encQuoteStatement) encBits := by
+    ComputableInPolyTime (fun p : List Bool × QuoteClaim => quoteMsg H p.1 p.2)
+      (encProd encBits encQuoteClaim) encBits := by
   realize_ppt [quoteMsg, measure]
 
 /-- Adaptive quote forger receiving `(n, encAttestPubKey (pk, hk))` with oracle access to
 `attestQuoteOracle` and outputting a candidate forgery `(stmt*, sig*)`. -/
-abbrev QuoteForger := ℕ → List Bool → FunctionOracleComp Unit (QuoteStatement × List Bool)
+abbrev QuoteForger := ℕ → List Bool → FunctionOracleComp Unit (QuoteClaim × List Bool)
 
-/-- Stateful quote-issuance oracle: decodes each raw query to a `QuoteStatement`, signs its
+/-- Stateful quote-issuance oracle: decodes each raw query to a `QuoteClaim`, signs its
 measured `quoteMsg`, and logs the raw query. -/
 @[expose] def attestQuoteOracle (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     (hk sk : List Bool) (request : Unit × List Bool) :
     StateT (List (List Bool)) ProbComp (List Bool) := fun queried => do
-  let stmt := decQuoteStatement.decode request.2
+  let stmt := decQuoteClaim.decode request.2
   let sig ← attestSign S H hk sk stmt
   return (sig, request.2 :: queried)
 
@@ -217,7 +217,7 @@ measured `quoteMsg`, and logs the raw query. -/
   let keys ← attestKeyGen S n
   let ((stmtStar, sigStar), queried) ←
     runAttestQuoteOracle S H keys.hk keys.sk (adversary n (encAttestPubKey (keys.pk, keys.hk)))
-  return !queried.any (fun raw => decQuoteStatement.decode raw == stmtStar) &&
+  return !queried.any (fun raw => decQuoteClaim.decode raw == stmtStar) &&
     attestVerify S H keys.hk keys.pk stmtStar sigStar
 
 /-- Adaptive quote unforgeability against all uniform strict oracle-PPT quote forgers. -/
@@ -231,18 +231,18 @@ abbrev QuoteUnforgeable (S : WordSignatureScheme) (H : List Bool → List Bool �
 
 /-- Extract a colliding `(eid, prog)` encoding pair from a quote-forgery run log. -/
 @[expose] def quoteCollisionOf (H : List Bool → List Bool → List Bool) (hk : List Bool) :
-    ((QuoteStatement × List Bool) × List (List Bool)) → List Bool × List Bool
+    ((QuoteClaim × List Bool) × List (List Bool)) → List Bool × List Bool
   | ((stmtStar, _), queried) =>
     let rawHit := (queried.find? fun raw =>
-      quoteMsg H hk (decQuoteStatement.decode raw) == quoteMsg H hk stmtStar).getD []
-    let stmtHit := decQuoteStatement.decode rawHit
+      quoteMsg H hk (decQuoteClaim.decode raw) == quoteMsg H hk stmtStar).getD []
+    let stmtHit := decQuoteClaim.decode rawHit
     (encEnclaveIdProg (stmtStar.eid, stmtStar.prog), encEnclaveIdProg (stmtHit.eid, stmtHit.prog))
 
 private theorem computableInPolyTime_quoteCollisionOf {H : List Bool → List Bool → List Bool}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
-      (fun p : List Bool × ((QuoteStatement × List Bool) × List (List Bool)) =>
+      (fun p : List Bool × ((QuoteClaim × List Bool) × List (List Bool)) =>
         quoteCollisionOf H p.1 p.2)
       (encProd encBits encQuoteRunLog) (encProd encBits encBits) := by
   have := computableInPolyTime_quoteMsg hH
@@ -251,7 +251,7 @@ private theorem computableInPolyTime_quoteCollisionOf {H : List Bool → List Bo
 /-- Distinct statements with equal `quoteMsg` produce a collision for `H hk` on
 `encEnclaveIdProg`. -/
 theorem quoteMsg_collision_of_ne (H : List Bool → List Bool → List Bool) {hk : List Bool}
-    {st₁ st₂ : QuoteStatement} (hne : st₁ ≠ st₂) (heq : quoteMsg H hk st₁ = quoteMsg H hk st₂) :
+    {st₁ st₂ : QuoteClaim} (hne : st₁ ≠ st₂) (heq : quoteMsg H hk st₁ = quoteMsg H hk st₂) :
     encEnclaveIdProg (st₁.eid, st₁.prog) ≠ encEnclaveIdProg (st₂.eid, st₂.prog) ∧
       H hk (encEnclaveIdProg (st₁.eid, st₁.prog)) =
         H hk (encEnclaveIdProg (st₂.eid, st₂.prog)) := by
@@ -270,20 +270,20 @@ theorem quoteMsg_collision_of_ne (H : List Bool → List Bool → List Bool) {hk
 /-- Whenever `stmtStar` was never queried and some queried statement matches `quoteMsg`,
 `quoteCollisionOf` extracts a genuine collision for `H hk`. -/
 theorem isCollision_quoteCollisionOf_of_isSome (H : List Bool → List Bool → List Bool)
-    {n : ℕ} {hk sig : List Bool} {stmtStar : QuoteStatement} {queried : List (List Bool)}
-    (hfresh : !queried.any (fun raw => decQuoteStatement.decode raw == stmtStar) = true)
+    {n : ℕ} {hk sig : List Bool} {stmtStar : QuoteClaim} {queried : List (List Bool)}
+    (hfresh : !queried.any (fun raw => decQuoteClaim.decode raw == stmtStar) = true)
     (hfind : (queried.find? fun raw =>
-      quoteMsg H hk (decQuoteStatement.decode raw) == quoteMsg H hk stmtStar).isSome = true) :
+      quoteMsg H hk (decQuoteClaim.decode raw) == quoteMsg H hk stmtStar).isSome = true) :
     isCollision H (fun _ _ => true) n hk
       (quoteCollisionOf H hk ((stmtStar, sig), queried)).1
       (quoteCollisionOf H hk ((stmtStar, sig), queried)).2 = true := by
   obtain ⟨raw, hraw⟩ := Option.isSome_iff_exists.mp hfind
   have hmem : raw ∈ queried := List.mem_of_find?_eq_some hraw
-  have hqeq : quoteMsg H hk (decQuoteStatement.decode raw) = quoteMsg H hk stmtStar :=
+  have hqeq : quoteMsg H hk (decQuoteClaim.decode raw) = quoteMsg H hk stmtStar :=
     beq_iff_eq.mp (List.find?_some (p := fun r =>
-      quoteMsg H hk (decQuoteStatement.decode r) == quoteMsg H hk stmtStar) hraw)
-  have hneStmt : stmtStar ≠ decQuoteStatement.decode raw := fun heq => by
-    have hany : queried.any (fun r => decQuoteStatement.decode r == stmtStar) = true :=
+      quoteMsg H hk (decQuoteClaim.decode r) == quoteMsg H hk stmtStar) hraw)
+  have hneStmt : stmtStar ≠ decQuoteClaim.decode raw := fun heq => by
+    have hany : queried.any (fun r => decQuoteClaim.decode r == stmtStar) = true :=
       List.any_eq_true.mpr ⟨raw, hmem, beq_iff_eq.mpr heq.symm⟩
     simp [hany] at hfresh
   obtain ⟨hneEnc, hmeas⟩ := quoteMsg_collision_of_ne H hneStmt hqeq.symm
@@ -339,7 +339,7 @@ oracle and clamping signature replies to `bound n msg.length` bits. -/
 @[expose] def quoteSigHandler (H : List Bool → List Bool → List Bool) (hk : List Bool)
     (bound : ℕ → ℕ → ℕ) (n : ℕ) (request : Unit × List Bool) :
     StateT Unit (FunctionOracleComp Unit) (List Bool) := fun _ => do
-  let msg := quoteMsg H hk (decQuoteStatement.decode request.2)
+  let msg := quoteMsg H hk (decQuoteClaim.decode request.2)
   let sig ← List.take (bound n msg.length) <$> ProbOracleComp.query ((), msg)
   return (sig, ())
 
@@ -396,7 +396,7 @@ theorem isOraclePPT_quoteSigForger {H : List Bool → List Bool → List Bool}
   realize_ppt [quoteSigForger, runQuoteSigHandler]
 
 /-- Running `runQuoteSigHandler` against `S.signingOracle sk` matches `runAttestQuoteOracle`,
-mapping the logged raw quote queries through `quoteMsg H hk ∘ decQuoteStatement.decode`. -/
+mapping the logged raw quote queries through `quoteMsg H hk ∘ decQuoteClaim.decode`. -/
 theorem eval_run_quoteSigHandler (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {n : ℕ} {sk hk : List Bool} {bound : ℕ → ℕ → ℕ}
     (hbound : ∀ msg sig, sig ∈ (ProbComp.eval (S.sign sk msg)).support →
@@ -405,7 +405,7 @@ theorem eval_run_quoteSigHandler (S : WordSignatureScheme)
     ProbOracleComp.runWith (fun q state => ProbComp.eval (S.signingOracle sk q state))
       (runQuoteSigHandler H hk bound n program) [] =
       (ProbComp.eval (runAttestQuoteOracle S H hk sk program)).map (fun r =>
-        ((r.1, ()), r.2.map fun raw => quoteMsg H hk (decQuoteStatement.decode raw))) := by
+        ((r.1, ()), r.2.map fun raw => quoteMsg H hk (decQuoteClaim.decode raw))) := by
   rw [← ProbOracleComp.eval_run_interpret_eq_runWith, runQuoteSigHandler, runAttestQuoteOracle,
     ProbOracleComp.eval_run_interpret, ProbOracleComp.eval_run_interpret,
     ProbOracleComp.run_interpret_run_interpret]
@@ -419,12 +419,12 @@ theorem eval_run_quoteSigHandler (S : WordSignatureScheme)
         ((quoteSigHandler H hk bound n q).run state.1)).run state.2).map
           (fun ⟨⟨sig, u⟩, log⟩ => (sig, u, log)))
     (represent := fun queried =>
-      ((), queried.map fun raw => quoteMsg H hk (decQuoteStatement.decode raw)))
+      ((), queried.map fun raw => quoteMsg H hk (decQuoteClaim.decode raw)))
     (step := by
       rintro ⟨⟨⟩, raw⟩ queried
-      let msg := quoteMsg H hk (decQuoteStatement.decode raw)
+      let msg := quoteMsg H hk (decQuoteClaim.decode raw)
       change PMF.map
-          (fun x => (x.1, (), List.map (fun r => quoteMsg H hk (decQuoteStatement.decode r)) x.2))
+          (fun x => (x.1, (), List.map (fun r => quoteMsg H hk (decQuoteClaim.decode r)) x.2))
           (ProbComp.eval (attestQuoteOracle S H hk sk ((), raw) queried)) =
         PMF.map (fun ⟨⟨sig, u⟩, log⟩ => (sig, u, log))
           ((OracleComp.interpret
@@ -432,7 +432,7 @@ theorem eval_run_quoteSigHandler (S : WordSignatureScheme)
               (fun q state => ProbComp.eval (S.signingOracle sk q state)))
             (do let sig ← List.take (bound n msg.length) <$> ProbOracleComp.query ((), msg)
                 return (sig, ()))).run
-            (queried.map fun r => quoteMsg H hk (decQuoteStatement.decode r)))
+            (queried.map fun r => quoteMsg H hk (decQuoteClaim.decode r)))
       simp only [OracleComp.interpret_bind, OracleComp.interpret_map,
         ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind,
         StateT.run_map, StateT.run_pure]
@@ -443,7 +443,7 @@ theorem eval_run_quoteSigHandler (S : WordSignatureScheme)
       rw [List.take_of_length_le (hbound _ sig hsig)])
     program []
   rw [show ((), ([] : List (List Bool)).map fun raw =>
-    quoteMsg H hk (decQuoteStatement.decode raw)) = ((), []) from rfl] at hsim
+    quoteMsg H hk (decQuoteClaim.decode raw)) = ((), []) from rfl] at hsim
   rw [← hsim, PMF.map_comp]
   rfl
 
@@ -470,7 +470,7 @@ theorem succProbability_quoteForgeGame_le (S : WordSignatureScheme)
         (BitString.uniformList n).bind fun hk =>
           (runDist keys hk).bind fun ⟨⟨stmtStar, sigStar⟩, queried⟩ =>
             PMF.pure (!(queried.map fun raw =>
-                  quoteMsg H hk (decQuoteStatement.decode raw)).contains
+                  quoteMsg H hk (decQuoteClaim.decode raw)).contains
                 (quoteMsg H hk stmtStar) &&
               S.verify keys.1 (quoteMsg H hk stmtStar) sigStar) := by
     simp only [WordSignatureScheme.eufCmaGame, quoteSigForger,
@@ -494,7 +494,7 @@ theorem succProbability_quoteForgeGame_le (S : WordSignatureScheme)
       (ProbComp.eval (S.keyGen n)).bind fun keys =>
         (BitString.uniformList n).bind fun hk =>
           (runDist keys hk).bind fun ⟨⟨stmtStar, sigStar⟩, queried⟩ =>
-            PMF.pure (!queried.any (fun raw => decQuoteStatement.decode raw == stmtStar) &&
+            PMF.pure (!queried.any (fun raw => decQuoteClaim.decode raw == stmtStar) &&
               attestVerify S H hk keys.1 stmtStar sigStar) := by
     simp only [quoteForgeGame, attestKeyGen, BitString.eval_sampleList, pmf_norm]
     rfl
@@ -503,14 +503,14 @@ theorem succProbability_quoteForgeGame_le (S : WordSignatureScheme)
     Game.succProbability_bind_le_add_on_support _ fun hk _ =>
       Game.succProbability_bind_le_add_on_support _ fun ⟨⟨stmtStar, sigStar⟩, queried⟩ _ => ?_
   dsimp only
-  cases hwin : (!queried.any (fun raw => decQuoteStatement.decode raw == stmtStar) &&
+  cases hwin : (!queried.any (fun raw => decQuoteClaim.decode raw == stmtStar) &&
       attestVerify S H hk keys.1 stmtStar sigStar)
   · simp [Game.succProbability]
   · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
     cases hfind : (queried.find? fun raw =>
-        quoteMsg H hk (decQuoteStatement.decode raw) == quoteMsg H hk stmtStar).isSome
+        quoteMsg H hk (decQuoteClaim.decode raw) == quoteMsg H hk stmtStar).isSome
     · have hnotmem : (queried.map fun raw =>
-          quoteMsg H hk (decQuoteStatement.decode raw)).contains (quoteMsg H hk stmtStar) = false :=
+          quoteMsg H hk (decQuoteClaim.decode raw)).contains (quoteMsg H hk stmtStar) = false :=
         Bool.eq_false_iff.mpr fun hmem => by
           obtain ⟨raw, hraw, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
           exact Bool.false_ne_true
@@ -542,15 +542,15 @@ theorem quoteUnforgeable_of_eufCma_collisionResistant
 /-! ### CRHF necessity witness -/
 
 /-- Explicit 1-query oracle-PPT quote forger exploiting a key-independent measurement collision. -/
-@[expose] def fixedQuoteCollisionForger (bound : ℕ → ℕ) (stmt₀ stmt₁ : QuoteStatement) :
+@[expose] def fixedQuoteCollisionForger (bound : ℕ → ℕ) (stmt₀ stmt₁ : QuoteClaim) :
     QuoteForger := fun n _ => do
-  let sig ← List.take (bound n) <$> ProbOracleComp.query ((), encQuoteStatement stmt₀)
+  let sig ← List.take (bound n) <$> ProbOracleComp.query ((), encQuoteClaim stmt₀)
   return (stmt₁, sig)
 
 /-- `fixedQuoteCollisionForger` is uniformly strict oracle-PPT when `bound` is polynomial-time. -/
 theorem isOraclePPT_fixedQuoteCollisionForger {bound : ℕ → ℕ}
     (hbound : ComputableInPolyTime bound encUnary encUnary)
-    (stmt₀ stmt₁ : QuoteStatement) :
+    (stmt₀ stmt₁ : QuoteClaim) :
     IsOraclePPT encQuoteForgery (fixedQuoteCollisionForger bound stmt₀ stmt₁) := by
   realize_ppt [fixedQuoteCollisionForger]
 
@@ -558,7 +558,7 @@ theorem isOraclePPT_fixedQuoteCollisionForger {bound : ℕ → ℕ}
 `quoteForgeGame` with exact probability `1`. -/
 theorem succProbability_quoteForgeGame_fixedCollisionForger (S : WordSignatureScheme)
     (H : List Bool → List Bool → List Bool) {n : ℕ} {bound : ℕ → ℕ}
-    {stmt₀ stmt₁ : QuoteStatement} (hne : stmt₀ ≠ stmt₁)
+    {stmt₀ stmt₁ : QuoteClaim} (hne : stmt₀ ≠ stmt₁)
     (hcoll : ∀ hk : List Bool, hk.length = n → quoteMsg H hk stmt₀ = quoteMsg H hk stmt₁)
     (hbound : ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
       ∀ hk : List Bool, hk.length = n →
@@ -575,14 +575,14 @@ theorem succProbability_quoteForgeGame_fixedCollisionForger (S : WordSignatureSc
     refine (PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans (PMF.bind_const _ _)
     refine (PMF.bind_congr_on_support _ _ _ fun hk hhk => ?_).trans (PMF.bind_const _ _)
     have hlen : hk.length = n := BitString.length_of_mem_support_uniformList hhk
-    rw [decQuoteStatement.decode_enc]
+    rw [decQuoteClaim.decode_enc]
     refine (PMF.bind_congr_on_support _ _ _ fun sig hsig => ?_).trans (PMF.bind_const _ _)
     rw [List.take_of_length_le (hbound keys hkeys hk hlen sig hsig)]
     have hver : attestVerify S H hk keys.1 stmt₁ sig = true := by
       unfold attestVerify
       rw [← hcoll hk hlen]
       exact S.verify_sign n keys.1 keys.2 hkeys (quoteMsg H hk stmt₀) sig hsig
-    simp only [List.any_cons, List.any_nil, Bool.or_false, decQuoteStatement.decode_enc,
+    simp only [List.any_cons, List.any_nil, Bool.or_false, decQuoteClaim.decode_enc,
       beq_false_of_ne hne, hver, Bool.not_false, Bool.and_self]
   simp only [heval, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
@@ -596,10 +596,10 @@ theorem not_quoteUnforgeable_of_collision (S : WordSignatureScheme)
     (hcoll : ∀ hk, measure H hk eid₀ prog₀ = measure H hk eid₁ prog₁) :
     ¬ QuoteUnforgeable S H := by
   intro hsec
-  let stmt₀ : QuoteStatement := { eid := eid₀, prog := prog₀, inp := [], out := [] }
-  let stmt₁ : QuoteStatement := { eid := eid₁, prog := prog₁, inp := [], out := [] }
+  let stmt₀ : QuoteClaim := { eid := eid₀, prog := prog₀, inp := [], out := [] }
+  let stmt₁ : QuoteClaim := { eid := eid₁, prog := prog₁, inp := [], out := [] }
   have hneStmt : stmt₀ ≠ stmt₁ := fun h =>
-    hne (Prod.ext (congrArg QuoteStatement.eid h) (congrArg QuoteStatement.prog h))
+    hne (Prod.ext (congrArg QuoteClaim.eid h) (congrArg QuoteClaim.prog h))
   obtain ⟨ck, dk, hlenk⟩ := S.keyGen_ppt.length_le
   obtain ⟨cs, ds, hlens⟩ := S.sign_ppt.length_le
   obtain ⟨cH, dH, hHlen⟩ := hH.isPPTOn.length_le
@@ -643,9 +643,9 @@ theorem not_quoteUnforgeable_of_collision (S : WordSignatureScheme)
 quote log. -/
 private example :
     let constHash : List Bool → List Bool → List Bool := fun _ _ => []
-    let stmt0 : QuoteStatement := { eid := [false], prog := [], inp := [], out := [] }
-    let stmt1 : QuoteStatement := { eid := [true], prog := [], inp := [], out := [] }
-    let pair := quoteCollisionOf constHash [] ((stmt1, []), [encQuoteStatement stmt0])
+    let stmt0 : QuoteClaim := { eid := [false], prog := [], inp := [], out := [] }
+    let stmt1 : QuoteClaim := { eid := [true], prog := [], inp := [], out := [] }
+    let pair := quoteCollisionOf constHash [] ((stmt1, []), [encQuoteClaim stmt0])
     isCollision constHash (fun _ _ => true) 0 [] pair.1 pair.2 = true := by
   decide
 

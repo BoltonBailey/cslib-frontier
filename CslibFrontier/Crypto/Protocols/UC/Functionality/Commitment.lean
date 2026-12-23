@@ -568,7 +568,11 @@ def PerfectlyComplete (scheme : PlainCommitmentScheme CommitMsg OpenMsg) : Prop 
   `ReceiverState` with no shared secret state. Committer `0` produces no party-port output (`none`).
 - When `0 ∉ C` (honest committer), `deliverCommit c` and `deliverOpen o` deliver `c` and `o` to
   receiver `1` when they match the messages posted by `0`; when `0 ∈ C` (corrupted committer), the
-  adversary may inject any `c` and `o` to honest receiver `1`. -/
+  adversary may inject any `c` and `o` to honest receiver `1`.
+- Sticky receipt on rejected openings: once receiver `1` has received a commit message
+  (`.committed _`), `.query` returns `some .receipt`; if the single delivered opening fails
+  verification (`.finished none`), `.query` continues to return `some .receipt` rather than
+  retracting back to `none`, matching `fcom`'s monotone `receiverView`. -/
 def toProtocol (scheme : PlainCommitmentScheme CommitMsg OpenMsg) :
     Protocol 2 CommitmentInput CommitmentOutput
       (PlainNetQ CommitMsg OpenMsg) (PlainNetR CommitMsg OpenMsg) := fun κ C => {
@@ -596,7 +600,7 @@ def toProtocol (scheme : PlainCommitmentScheme CommitMsg OpenMsg) :
           | .query, .waiting => pure (none, s)
           | .query, .committed _ => pure (some .receipt, s)
           | .query, .finished (some b) => pure (some (.opened b), s)
-          | .query, .finished none => pure (none, s)
+          | .query, .finished none => pure (some .receipt, s)
           | _, _ => pure (none, s)
     | .inr netQ =>
       match netQ with

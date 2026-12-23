@@ -340,10 +340,12 @@ private theorem runWith_honestIssue_mid {α : Type} (h : HonestSetup) (nf r : Li
   simp only [fnizkOnBackdoor, hacc, ↓reduceIte, stN₁, List.getElem?_cons_zero, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, stP₁, List.getElem?_cons_zero, runWith_fnizk_query_bind,
-    fnizkOnInput, beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, List.set_cons_zero]
+    fnizkOnInput, NIZKState.partyProveEntries, List.filter_cons, List.filter_nil,
+    beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, HonestSetup.st₀, Finset.notMem_empty, not_false_eq_true,
-    ↓reduceIte, List.getElem?_cons_zero, runWith_fnizk_query_bind, fnizkOnInput, c, stmtW, hstmt,
+    ↓reduceIte, List.getElem?_cons_zero, runWith_fnizk_query_bind, fnizkOnInput,
+    NIZKState.partyVerifyEntries, List.filter_nil, c, stmtW, hstmt,
     List.length_nil, Nat.zero_le, decide_true, Bool.and_self, List.nil_append,
     ProbOracleComp.runWith_pure]
   rw [runWith_bind_fnizk]
@@ -351,7 +353,8 @@ private theorem runWith_honestIssue_mid {α : Type} (h : HonestSetup) (nf r : Li
     beq_self_eq_true, Bool.and_self, Bool.true_or, ↓reduceIte, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, runWith_fnizk_query_bind,
-    fnizkOnInput, beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, List.set_cons_zero]
+    fnizkOnInput, NIZKState.partyVerifyEntries, List.filter_cons, List.filter_nil,
+    beq_self_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure, List.set_cons_zero]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
   uc_norm [voleACTOnInput, StateT.run, ↓reduceIte, VOLEACTState.nextPendingIssue, List.zipIdx_cons,
     List.zipIdx_nil, List.findSome?_cons, ProbOracleComp.runWith_pure]
@@ -409,7 +412,8 @@ private theorem runWith_honestIssuePhase (h : HonestSetup) :
         .issue ⟨h.ctx, actCom h.cfg.toVOLEACTRelConfig h.κ h.ck nf h.ctx h.amt r, h.amt⟩))
       (encProofWitness (.issue ⟨nf, r⟩)) = true :=
     (actNIZKRel_issue_iff ..).mpr ⟨h.hadm.amt_pos, h.hadm.amt_lt, rfl⟩
-  uc_norm [runWith_fnizk_query_bind, fnizkOnInput, hsec, hck0, hbd.1, hbd.2, hrel, decide_true,
+  uc_norm [runWith_fnizk_query_bind, fnizkOnInput, NIZKState.partyProveEntries, List.filter_nil,
+    hsec, hck0, hbd.1, hbd.2, hrel, decide_true,
     Bool.and_self, ↓reduceIte, List.length_nil, List.nil_append, ProbOracleComp.runWith_pure] at ha
   supp_cases ha
   rw [runWith_honestIssue_mid h nf r hbd.1] at hp
@@ -466,7 +470,8 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
     List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, stP₂, HonestSetup.postIssueState, HonestSetup.st₀,
-    List.getElem?_cons_zero, runWith_fnizk_query_bind, fnizkOnInput, List.getElem?_cons_succ,
+    List.getElem?_cons_zero, runWith_fnizk_query_bind, fnizkOnInput, NIZKState.partyProveEntries,
+    List.filter_cons, List.filter_nil, List.getElem?_cons_succ,
     beq_self_eq_true, ↓reduceIte, fanonOnInput, h.hclient, c', actAnonReqDom, hreq, decide_true,
     List.length_nil, List.nil_append, ProbOracleComp.runWith_pure, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
@@ -477,7 +482,8 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
     fanonOnInput, AnonState.nextDeliveredReq, List.zipIdx_cons, List.zipIdx_nil, List.find?_cons,
     Option.isSome_none, Bool.not_false, Bool.and_self, Option.map_some, List.contains_nil,
     Bool.false_eq_true, spendReqWireDecoder.decode_enc, h.hadm.ctx_le, hdeb, and_self, decide_true,
-    VOLEACTState.findSpentRecord, List.find?_nil, runWith_fnizk_query_bind, fnizkOnInput, c',
+    VOLEACTState.findSpentRecord, List.find?_nil, runWith_fnizk_query_bind, fnizkOnInput,
+    NIZKState.partyVerifyEntries, List.filter_cons, List.filter_nil, beq_self_eq_true, c',
     stmtW, hstmt, List.length_singleton, List.length_nil, Nat.zero_le, List.nil_append,
     List.singleton_append, ProbOracleComp.runWith_pure]
   rw [runWith_bind_fnizk]
@@ -486,7 +492,8 @@ private theorem runWith_honestSpend_mid {α : Type} (h : HonestSetup) (nf r σ n
     List.set_cons_succ, List.set_cons_zero]
   rw [runWith_bind_net (κ := h.κ) rfl]
   uc_norm [voleACTOnNet, StateT.run, List.getElem?_cons_zero, runWith_fnizk_query_bind,
-    fnizkOnInput, List.getElem?_cons_succ, beq_self_eq_true, Bool.false_or, Bool.false_eq_true,
+    fnizkOnInput, NIZKState.partyVerifyEntries, List.filter_cons, List.filter_nil,
+    List.getElem?_cons_succ, beq_self_eq_true, Bool.false_or, Bool.false_eq_true,
     ↓reduceIte, VOLEACTState.findSpentRecord, List.find?_nil, VOLEACTState.hasPendingNullifier,
     List.any_cons, List.any_nil, List.set_cons_zero, ProbOracleComp.runWith_pure]
   rw [runWith_bind_queryParty (κ := h.κ) rfl]
@@ -584,7 +591,8 @@ private theorem runWith_honestSpendPhase (h : HonestSetup) (nf r σ : List Bool)
     simp only [HonestSetup.postIssueState, note₀, c, Function.update_self]
   have hcs : (h.postIssueState nf r σ).clientSpends = [] := rfl
   have hnsec : (h.issueNIZK nf r).secParam = h.κ := rfl
-  have hnpe : (h.issueNIZK nf r).proveEntries.length = 1 := rfl
+  have hnpe : ((h.issueNIZK nf r).partyProveEntries h.client).length = 1 := by
+    simp [HonestSetup.issueNIZK, NIZKState.partyProveEntries]
   have hcan : note₀.canSpend (h.cfg.maxCredit h.κ) h.debit = true := by
     grind [VOLEACTNote.canSpend, VOLEACTNote.balance, h.hadm.amt_pos, h.hadm.amt_lt,
       h.hadm.debit_le]

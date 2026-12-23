@@ -59,17 +59,20 @@ environment restriction) before any UC emulation claim can hold:
 2. **Handle indexing:** `fact` indexes pending issuer requests by client handle (`reqId` / `sid`),
    whereas here `issuerIssues` / `issuerSpends` are indexed in adversary delivery order (and
    `issuerIssues` also counts `corruptIssueReq` entries).
-3. **Nullifier burn time vs. reply delivery:** `fact` consumes a note on `deliverSpend`, whereas
-   here the honest issuer records `(ctx, nf)` in `spentLedger` at `spendRefund` (only when `fanon`
-   accepts the signed reply). If the adversary withholds the reply, replaying the exact same
+3. **Idempotent replay cache on withheld replies:** Both `fact` and `voleACTProtocol` burn the
+   spent credential at issuer `spendRefund`, but `fact` immediately rejects any subsequent spend on
+   the burned `noteId` (deferring only change-note delivery visibility to `deliverSpend`), whereas
+   here the honest issuer records `(ctx, nf)` in `spentLedger` at `spendRefund` (when `fanon`
+   accepts the signed reply): if the adversary withholds the reply, replaying the exact same
    `(ctx, nf, debit, changeCom)` returns the cached signed reply, whereas retrying with different
    `(debit, changeCom)` is rejected.
-4. **Concurrent or already-spent nullifiers:** `voleACTProtocol` keeps at most one `.pending`
-   spend per `(ctx, nf)` (holding verified concurrent spends for `(ctx, nf)` in `.queued`),
-   resolves all open entries for `(ctx, nf)` in the same activation when `spendRefund` writes a
-   `SpentRecord`, and resolves any already-recorded `.pending` spend from `spentLedger` at
-   decision time (replaying cached replies or rejecting conflicts), whereas `fact` records the
-   decision and rejects when the result is delivered.
+4. **Concurrent spend queueing vs. multi-pending rejection:** `voleACTProtocol` keeps at most one
+   `.pending` spend per `(ctx, nf)` (holding verified concurrent spends for `(ctx, nf)` in
+   `.queued`), resolves all open entries for `(ctx, nf)` in the same activation when `spendRefund`
+   writes a `SpentRecord`, and resolves any already-recorded `.pending` spend from `spentLedger` at
+   decision time (replaying cached replies or rejecting conflicts); `fact` instead admits multiple
+   concurrent `.pending` spends for the same `noteId` and resolves all conflicting `.pending`
+   entries to `.finalized none` immediately at `spendRefund` without an idempotent replay cache.
 5. **Word-length admission bounds:** `voleACTProtocol` requires statements, witnesses, proofs, and
    `fanon` payloads to satisfy `VOLEACTConfig`'s length bounds, which `fact` does not impose.
 

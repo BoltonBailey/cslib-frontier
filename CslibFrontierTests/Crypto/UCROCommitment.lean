@@ -11,8 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.CorruptCommitter
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
@@ -30,7 +28,7 @@ honest committer, the ideal execution with the simulator, and the realization th
   `b : Bool` and `κ : ℕ` (including `κ = 0`).
 * **Protocol edge cases**: early `openCom` and second `.commit` are ignored; forged
   `deliverCommit` is rejected under `C = ∅`; under `C = {0}`, an invalid `deliverOpen` preserves
-  `some .receipt` on receiver `1` (regression against `PlainCommitmentScheme`'s `.finished none`),
+  `some .receipt` on receiver `1` (matching `fcom` without retracting to `none`),
   and a subsequent valid `deliverOpen` still opens cleanly.
 * **Corrupted committer, concrete bound**: `C = {0}` (`6 / 2 ^ (2 * κ)`).
 * **Ideal execution, corrupted committer (`C = {0}`)**: against `fcom` and `roCommitSim`, a

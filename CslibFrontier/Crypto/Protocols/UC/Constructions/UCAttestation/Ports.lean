@@ -13,9 +13,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word Interfaces and Polytime Slot Transitions for Hardware Attestation (`piAttest`)
+# Word Interfaces and Polytime Slot Transitions for Platform Quote-Signing (`piAttest`)
 
-This module equips the two-party UC hardware-attestation protocol `piAttest`
+This module equips the two-party UC platform quote-signing and sealed-storage protocol `piAttest`
 (`CslibFrontier/Crypto/Protocols/UC/Constructions/UCAttestation.lean`) with canonical binary
 word ports (`WordPort`), framed slot encodings (`encAttestSlots`, `attestSlotsDecoder`), and
 polynomial-time computability certificates for `AttestSlots.onHost`, `AttestSlots.onVerifier`,
@@ -80,9 +80,9 @@ dec_structure encEnclaveView decEnclaveView : EnclaveView where
 /-- Framed tuple encoding and total decoder for `AttestSlots` in field declaration order. -/
 dec_structure encAttestSlots attestSlotsDecoder : AttestSlots where
   enclaves : (Decoder.list (Decoder.bits.pair decEnclaveRecord)),
-  pendingAttest : (Decoder.option decQuoteStatement),
+  pendingAttest : (Decoder.option decQuoteClaim),
   quoteOut : (Decoder.option Decoder.bits),
-  pendingVerify : (Decoder.option (decQuoteStatement.pair Decoder.bits)),
+  pendingVerify : (Decoder.option (decQuoteClaim.pair Decoder.bits)),
   verifyOut : (Decoder.option Decoder.bool),
   sealedBlobs : (Decoder.list decSealedBlob)
 
@@ -93,7 +93,7 @@ dec_inductive encAttestInput decAttestInput attestInputEquiv : AttestInput where
   | pollQuote
   | sealState : Decoder.bits, Decoder.bits
   | unsealState : Decoder.bits, decSealedBlob
-  | verify : decQuoteStatement, Decoder.bits
+  | verify : decQuoteClaim, Decoder.bits
   | pollVerify
 
 /-- Right-nested sum encoding and total decoder of `AttestOutput` in constructor order. -/
@@ -123,7 +123,7 @@ dec_inductive encAttestNetR decAttestNetR attestNetREquiv : AttestNetR where
 def attestIOPort : WordPort AttestInput AttestOutput :=
   .ofDecoder decAttestInput decAttestOutput
 
-/-- Two-party word port for `piAttest` (party `0` host, party `1` verifier). -/
+/-- Two-party word port for `piAttest` (party `0` platform, party `1` verifier). -/
 abbrev attestPartyPort : WordPort (Fin 2 × AttestInput) (Option AttestOutput) :=
   WordPort.party attestIOPort
 
@@ -227,7 +227,7 @@ theorem computable_attestSlots_onHost (checkEpoch : Bool) :
       p.1.onHost checkEpoch (.sealState p.2.1 p.2.2))
     (g4 := fun p : AttestSlots × (List Bool × SealedBlob) =>
       p.1.onHost checkEpoch (.unsealState p.2.1 p.2.2))
-    (g5 := fun p : AttestSlots × (QuoteStatement × List Bool) =>
+    (g5 := fun p : AttestSlots × (QuoteClaim × List Bool) =>
       p.1.onHost checkEpoch (.verify p.2.1 p.2.2))
     (g6 := fun p : AttestSlots × Unit => p.1.onHost checkEpoch .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
@@ -252,7 +252,7 @@ theorem computable_attestSlots_onVerifier :
       p.1.onVerifier (.sealState p.2.1 p.2.2))
     (g4 := fun p : AttestSlots × (List Bool × SealedBlob) =>
       p.1.onVerifier (.unsealState p.2.1 p.2.2))
-    (g5 := fun p : AttestSlots × (QuoteStatement × List Bool) =>
+    (g5 := fun p : AttestSlots × (QuoteClaim × List Bool) =>
       p.1.onVerifier (.verify p.2.1 p.2.2))
     (g6 := fun p : AttestSlots × Unit => p.1.onVerifier .pollVerify)
     ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
