@@ -101,4 +101,12 @@ theorem exec {w addr off dst table len : ℕ} (bank : Fin 3 ↪ Fin n) (x : Data
   wram_exec (disch := first | apply hf.of_le; omega | omega) [load, hptr]
   wram_simp [hptr, hc, ht, h02, h12, ← Nat.add_assoc, h0, h1, h2, hm]
 
+/-- The pair of loads occupies six instructions at every offset. -/
+theorem pair_size (off : ℕ) (bank : Fin 2 ↪ Fin n) : (pair off bank).size = 6 := by
+  simp only [pair, load, Code.size, Cslib.Program.Code.size]
+
+/-- The three-field header occupies nine instructions at every offset. -/
+theorem code_size (off : ℕ) (bank : Fin 3 ↪ Fin n) : (code off bank).size = 9 := by
+  simp only [code, pair, load, Code.size, Cslib.Program.Code.size]
+
 end Cslib.WordRAM.FrameHeader
