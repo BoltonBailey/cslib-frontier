@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.RegisterLoad
+import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Cslib.Foundations.Data.Fin.Tuple
 
@@ -16,8 +17,9 @@ import Cslib.Foundations.Data.Fin.Tuple
 # Loading a register bank through a configuration pointer
 
 A caller keeps the address of its header in register zero. One word of that
-header points to a consecutive array of arguments. The admission step uses
-thirteen arguments and needs a zero register to test its verdict.
+header points to a consecutive array of arguments. The callee can use any distinct
+registers for the arguments and change memory. The header address and a zero
+register remain available for the caller.
 
 ## Main definitions
 
@@ -26,6 +28,7 @@ thirteen arguments and needs a zero register to test its verdict.
 ## Main results
 
 * `indirect_exec` identifies all output registers and preserves memory.
+* `indirectCall_exec` transfers a callee guarantee to the combined program.
 -/
 
 public section
@@ -83,5 +86,40 @@ theorem indirect_exec {w off addr base : ℕ} (x : Data (3 + n))
   · rw [Data.set_regs, Function.update_of_ne ((Fin.castAdd_injective 3 n).ne (by decide))]
     exact next
   · rw [Data.set_regs, Function.update_of_ne (sep i 1), args, atBase, am]
+
+variable {s : ℕ}
+
+private def targets (arg : Fin n ↪ Fin s) : Fin (3 + n) ↪ Fin (3 + s) :=
+  ⟨Fin.append (Fin.castAdd s) (fun i => Fin.natAdd 3 (arg i)),
+    Fin.append_injective_iff.mpr ⟨Fin.castAdd_injective _ _,
+      (Fin.natAdd_injective _ _).comp arg.injective, fun i j => Fin.castAdd_ne_natAdd i (arg j)⟩⟩
+
+/-- Load arguments directly into a callee's registers. Three low registers are
+reserved for the header, a scratch word and the argument cursor. -/
+def indirectCall (off : ℕ) (arg : Fin n ↪ Fin s) (callee : Code .exact s) :
+    Code .exact (3 + s) :=
+  ((indirect n off).rename (targets arg)).seq (callee.rename (Fin.natAdd 3))
+
+/-- Run any callee specified by its memory and arguments. The caller recovers
+its header pointer and a zero for testing the result, even if memory changed. -/
+theorem indirectCall_exec {w off addr base T : ℕ} (arg : Fin n ↪ Fin s)
+    (callee : Code .exact s) (x : Data (3 + s)) (post : Data s → Prop)
+    (hp : x.regs (Fin.castAdd s 0) = addr) (ptr : x.mem (addr + off) = base)
+    (one : Fits w 1) (room : Fits w (addr + off)) (endFit : Fits w (base + n))
+    (call : ∀ a : Data s, a.mem = x.mem → (∀ i, a.regs (arg i) = x.mem (base + i.val)) →
+      ∃ b, ExecWithin w callee a b T ∧ post b) :
+    ∃ y, ExecWithin w (indirectCall off arg callee) x y (2 * n + 6 + T) ∧
+      y.regs (Fin.castAdd s 0) = addr ∧ y.regs (Fin.castAdd s 1) = 0 ∧
+      post (y.comap (Fin.natAdd 3)) := by
+  have head : (x.comap (targets arg)).regs (Fin.castAdd n 0) = addr := by
+    simpa only [Data.comap_regs, targets, Function.Embedding.coeFn_mk, Fin.append_left] using hp
+  obtain ⟨a, run, ⟨am, ap, zero, _, args⟩, _⟩ := ExecWithin.rename_post (targets arg).injective
+    (indirect_exec (x.comap (targets arg)) head ptr one room endFit)
+  simp only [Data.comap_regs, targets, Function.Embedding.coeFn_mk, Fin.append_left,
+    Fin.append_right, Data.comap_mem] at am ap zero args
+  obtain ⟨y, exec, ok, frame⟩ := ExecWithin.rename_post (Fin.natAdd_injective s 3)
+    (call (a.comap (Fin.natAdd 3)) am args)
+  have low (i : Fin 3) := frame (Fin.castAdd s i) fun j => (Fin.castAdd_ne_natAdd i j).symm
+  exact ⟨y, run.seq exec, (low 0).trans ap, (low 1).trans zero, ok⟩
 
 end Cslib.WordRAM.RegisterLoad
