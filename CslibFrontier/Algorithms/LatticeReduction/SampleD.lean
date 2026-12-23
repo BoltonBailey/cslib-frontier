@@ -43,6 +43,8 @@ Gram–Schmidt centers.
 
 ## Main results
 
+* `Cslib.Algorithms.LatticeReduction.sampleD_apply_sum`: exact pointwise product mass formula
+  against descending one-dimensional `ZLattice.discreteGaussianInt` conditionals.
 * `Cslib.Algorithms.LatticeReduction.sampleD_apply_toReal_proj`: exact pointwise product mass
   formula against `InnerProductSpace.gramSchmidtProj`.
 * `Cslib.Algorithms.LatticeReduction.sampleD_ge_ratio_mul_discreteGaussian`,
@@ -281,6 +283,32 @@ private theorem prod_gaussianWeight_eq (B : Fin n → E) (hB : LinearIndependent
   have hni : ‖gramSchmidt ℝ B i‖ ≠ 0 := (norm_gramSchmidt_pos hB i).ne'
   have hs0 : s ≠ 0 := hs.ne'
   field_simp [hni, hs0]
+
+/-- Pointwise product mass formula for `sampleD` at `∑ i, z i • B i` in terms of the descending
+one-dimensional `ZLattice.discreteGaussianInt` conditionals. -/
+theorem sampleD_apply_sum (B : Fin n → E) (hB : LinearIndependent ℝ B)
+    (s : ℝ) (hs : 0 < s) (c : E) (z : Fin n → ℤ) :
+    sampleD B hB s hs c
+        ⟨∑ i : Fin n, z i • B i,
+          Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)⟩ =
+      ∏ i : Fin n,
+        ZLattice.discreteGaussianInt (s / ‖gramSchmidt ℝ B i‖)
+          (div_pos hs (norm_pos_iff.mpr (gramSchmidt_ne_zero i hB)))
+          (⟪gramSchmidt ℝ B i, c - ∑ j : Fin n, if i < j then z j • B j else 0⟫ /
+            ‖gramSchmidt ℝ B i‖ ^ 2) (z i) := by
+  classical
+  have heval : sampleD B hB s hs c (intCombEquiv B hB z) =
+      sampleDCoords B hB s hs n le_rfl c z := by
+    rw [sampleD, PMF.map_apply, tsum_eq_single z]
+    · simp
+    · intro w hw
+      exact ite_eq_right fun h => hw ((intCombEquiv B hB).injective h.symm)
+  have hpt : (⟨∑ i : Fin n, z i • B i,
+      Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span ⟨i, rfl⟩)⟩ :
+      Submodule.span ℤ (Set.range B)) = intCombEquiv B hB z :=
+    Subtype.ext (intCombEquiv_apply hB z).symm
+  rw [hpt]
+  simpa only [sampleDCoords_apply, sampleDCoordsCenter, Fin.eta] using heval
 
 /-- Exact pointwise product probability formula for `sampleD` at arbitrary center `c : E`. -/
 theorem sampleD_apply_toReal_proj (B : Fin n → E) (hB : LinearIndependent ℝ B)

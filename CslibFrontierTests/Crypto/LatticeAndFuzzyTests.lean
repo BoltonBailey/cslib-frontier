@@ -11,19 +11,24 @@ import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
+import CslibFrontier.Crypto.Computational.Lattice.SampleDPolyTime
 import CslibFrontier.Crypto.Computational.MLDSA.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ajtai.Concrete
 import CslibFrontier.Crypto.Computational.SIS.Ell2.Concrete
 import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork.Concrete
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Analysis.Real.Pi.Bounds
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 /-!
-# LWE trapdoor, GIVP, SIS, and fuzzy extractor concrete tests
+# LWE trapdoor, GIVP, SIS, `SampleD`, and fuzzy extractor concrete tests
 
 Consolidated LWE trapdoor axiom-dependency guards and concrete boundary/non-vacuity checks
-for lattice GIVP, SIS, and fuzzy extractors.
+for lattice GIVP, SIS, `sampleDComp`, and fuzzy extractors.
 -/
 
 set_option linter.privateModule false
@@ -1251,3 +1256,347 @@ private theorem quantumSigningWithin_oneSignOneXof (n : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteMLDSA
 
 end ConcreteMLDSASection
+
+/-! ## Computational/Lattice/SampleDPolyTime -/
+
+section SampleDPolyTimeSection
+
+namespace CslibFrontierTests.Crypto.SampleDPolyTime
+
+open Cslib Cslib.Algorithms.LatticeReduction Cslib.Crypto Cslib.Crypto.SIS.MR07
+open Cslib.LinearAlgebra Cslib.Probability InnerProductSpace ZLattice
+open scoped ENNReal _root_.Matrix
+
+private def mat1 : Matrix (Fin 1) (Fin 1) ℤ := !![2]
+private def mat2 : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 0, 1]
+private def mat32 : Matrix (Fin 3) (Fin 2) ℤ := !![1, 1; 0, 2; 0, 0]
+private def matSing : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 0, 0]
+
+private theorem norm_gs_mat1 : ∀ j : Fin 1, ‖gramSchmidt ℝ (intCol mat1) j‖ = 2 := by
+  intro j
+  fin_cases j
+  have h0 : gramSchmidt ℝ (intCol mat1) 0 = intCol mat1 0 :=
+    (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal (by simp) (by simp)).symm
+  dsimp only
+  change ‖gramSchmidt ℝ (intCol mat1) 0‖ = 2
+  rw [h0, EuclideanSpace.norm_eq]
+  simp [intCol, mat1]
+
+private theorem li_mat1 : LinearIndependent ℝ (intCol mat1) := by
+  rw [Fintype.linearIndependent_iff]
+  intro g hg j
+  have h := congrArg (fun x : EuclideanSpace ℝ (Fin 1) => x 0) hg
+  simp only [Finset.univ_unique, Fin.default_eq_zero, Fin.isValue, Finset.sum_singleton,
+    PiLp.smul_apply, intCol, mat1, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_fin_one,
+    Int.cast_ofNat, smul_eq_mul, PiLp.zero_apply] at h
+  rw [Fin.eq_zero j]
+  linarith
+
+private theorem li_mat2 : LinearIndependent ℝ (intCol mat2) := by
+  rw [Fintype.linearIndependent_iff]
+  intro g hg
+  have h0 := congrArg (fun x : EuclideanSpace ℝ (Fin 2) => x 0) hg
+  have h1 := congrArg (fun x : EuclideanSpace ℝ (Fin 2) => x 1) hg
+  simp only [Fin.sum_univ_two, Fin.isValue, PiLp.add_apply, PiLp.smul_apply, PiLp.zero_apply,
+    intCol, mat2, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_fin_one, Int.cast_one, Int.cast_ofNat, Int.cast_zero, smul_eq_mul] at h0 h1
+  intro j
+  fin_cases j
+  · exact show g 0 = 0 by linarith
+  · exact show g 1 = 0 by linarith
+
+private theorem norm_gs_mat2 : ∀ j : Fin 2, ‖gramSchmidt ℝ (intCol mat2) j‖ = 1 := by
+  intro j
+  fin_cases j
+  · have h0 : gramSchmidt ℝ (intCol mat2) 0 = intCol mat2 0 :=
+      (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal (by simp) (by simp)).symm
+    change ‖gramSchmidt ℝ (intCol mat2) 0‖ = 1
+    rw [h0, EuclideanSpace.norm_eq]
+    simp [Fin.sum_univ_two, intCol, mat2]
+  · let e1 : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 ![0, 1]
+    have h1 : gramSchmidt ℝ (intCol mat2) 1 = e1 := by
+      refine (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal ?_ ?_).symm
+      · have heq : e1 - intCol mat2 1 = (-2 : ℝ) • intCol mat2 0 := by
+          ext r
+          fin_cases r <;> simp [e1, intCol, mat2]
+        rw [heq]
+        exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, by decide, rfl⟩)
+      · rw [Submodule.mem_orthogonal]
+        refine fun x hx => Submodule.span_induction (p := fun y _ => inner ℝ y e1 = 0) ?_ (by simp)
+          (fun _ _ _ _ ha hb => by rw [inner_add_left, ha, hb, add_zero])
+          (fun a _ _ hy => by rw [inner_smul_left, hy, mul_zero]) hx
+        rintro _ ⟨i, hi, rfl⟩
+        have hi0 : i = 0 := Fin.ext (Nat.lt_one_iff.mp hi)
+        subst hi0
+        simp [e1, intCol, mat2, PiLp.inner_apply, Fin.sum_univ_two]
+    change ‖gramSchmidt ℝ (intCol mat2) 1‖ = 1
+    rw [h1, EuclideanSpace.norm_eq]
+    simp [e1, Fin.sum_univ_two]
+
+private theorem mat2_err_lt_quarter :
+    (2 : ℝ) * sampleDOneDimErr 4 11 1344 ((1 / 2 : ℝ) ^ 5) +
+      (1 - ((1 - (1 / 2 : ℝ) ^ 5) / (1 + (1 / 2 : ℝ) ^ 5)) ^ 2) < 1 / 4 := by
+  have ht1 : (1 - 1 / (16 * (2 * (4 : ℕ) + 6 : ℝ))) ^ 1344 ≤ (1 / 2 : ℝ) ^ 6 := calc
+    _ ≤ Real.exp (-((6 : ℕ) : ℝ)) := Real.one_sub_pow_le_exp (by norm_num) (by norm_num)
+    _ ≤ (1 / 2 : ℝ) ^ 6 := Real.exp_le_half_pow 6 le_rfl
+  have ht3 : Real.exp (-Real.pi * ((4 : ℕ) : ℝ) ^ 2) ≤ (1 / 2 : ℝ) ^ 12 := by
+    refine Real.exp_le_half_pow 12 ?_
+    push_cast
+    linarith [Real.pi_gt_three]
+  unfold sampleDOneDimErr
+  norm_num at ht1 ht3 ⊢
+  have hle :
+      2 * ((223 / 224 : ℝ) ^ 1344 + 7 / 256 + 33 / 31 * (2 * Real.exp (-(Real.pi * 16)))) +
+        128 / 1089 ≤
+      2 * (1 / 64 + 7 / 256 + 33 / 31 * (2 * (1 / 4096))) + 128 / 1089 := by
+    gcongr
+  exact hle.trans_lt (by norm_num)
+
+/-- Non-vacuous 1-D scaled lattice test: `B = !![2]`, `c = [-3 / 5]`, `sSq = 36`, `κ = 3`,
+error `≤ 1 / 8 < 1 / 4`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let inp := SampleDInput.ofPrecision (RowTable.ofMatrix mat1) [-3 / 5] 36 3
+      let cVec : EuclideanSpace ℝ (Fin 1) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z =>
+          (⟨∑ j : Fin 1, z.getD j.val 0 • intCol mat1 j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ : intLattice mat1))
+        (ZLattice.discreteGaussian (intLattice mat1)
+          (Real.sqrt ((36 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  refine ⟨(1 / 2 : ℝ) ^ 3, by norm_num, ?_⟩
+  have : DiscreteTopology (Submodule.span ℤ (Set.range
+      fun j : Fin 1 => WithLp.toLp 2 fun r : Fin 1 => (mat1 r j : ℝ))) :=
+    inferInstanceAs (DiscreteTopology (intLattice mat1))
+  exact closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix mat1) [-3 / 5] 36 3 mat1
+    rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat1 r.isLt c.isLt) li_mat1 (by norm_num)
+    fun j => by
+      change Real.sqrt ((3 + Nat.clog 2 2 + 5 : ℕ) : ℝ) ≤
+        Real.sqrt ((36 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat1) j‖
+      rw [norm_gs_mat1 j, show Nat.clog 2 2 = 1 by decide]
+      rw [show (3 + 1 + 5 : ℕ) = 9 by decide, show ((9 : ℕ) : ℝ) = 3 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num), show ((36 : ℚ) : ℝ) = 6 ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+      norm_num
+
+/-- Non-vacuous 2-D skewed non-orthogonal lattice test: `B = !![1, 2; 0, 1]`,
+`c = [-1 / 3, 5 / 4]`, irrational width `√10`, `κ = 3`, error `≤ 1 / 8 < 1 / 4`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let inp := SampleDInput.ofPrecision (RowTable.ofMatrix mat2) [-1 / 3, 5 / 4] 10 3
+      let cVec : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z =>
+          (⟨∑ j : Fin 2, z.getD j.val 0 • intCol mat2 j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ : intLattice mat2))
+        (ZLattice.discreteGaussian (intLattice mat2)
+          (Real.sqrt ((10 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  refine ⟨(1 / 2 : ℝ) ^ 3, by norm_num, ?_⟩
+  have : DiscreteTopology (Submodule.span ℤ (Set.range
+      fun j : Fin 2 => WithLp.toLp 2 fun r : Fin 2 => (mat2 r j : ℝ))) :=
+    inferInstanceAs (DiscreteTopology (intLattice mat2))
+  exact closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix mat2) [-1 / 3, 5 / 4] 10 3 mat2
+    rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) li_mat2 (by norm_num)
+    fun j => by
+      change Real.sqrt ((3 + Nat.clog 2 3 + 5 : ℕ) : ℝ) ≤
+        Real.sqrt ((10 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖
+      rw [norm_gs_mat2 j, div_one, show Nat.clog 2 3 = 2 by decide]
+      norm_num
+
+private theorem mat2_smoothing_le :
+    ∀ j : Fin 2, ZLattice.smoothingParameter ZLattice.intLatticeReal ((1 / 2 : ℝ) ^ 5) ≤
+      Real.sqrt ((9 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖ := fun j =>
+  (Cslib.ForMathlib.ZLattice.smoothingParameter_intLatticeReal_halfPow_le 5).trans <| by
+    rw [norm_gs_mat2 j, div_one]
+    exact Real.sqrt_le_sqrt (by norm_num)
+
+/-- Direct `closeTo_eval_sampleDComp_sampleD` bridge check on `mat2` (no `DiscreteTopology`
+required) with total error `< 1 / 4` against `Cslib.Algorithms.LatticeReduction.sampleD`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let inp : SampleDInput := ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩
+      let cVec : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z =>
+          (⟨∑ j : Fin 2, z.getD j.val 0 • intCol mat2 j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :
+            Submodule.span ℤ (Set.range (intCol mat2))))
+        (sampleD (intCol mat2) li_mat2
+          (Real.sqrt ((9 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  refine ⟨(2 : ℝ) * sampleDOneDimErr 4 11 1344 ((1 / 2 : ℝ) ^ 5), ?_, ?_⟩
+  · have hpos : (0 : ℝ) ≤ 1 - ((1 - (1 / 2 : ℝ) ^ 5) / (1 + (1 / 2 : ℝ) ^ 5)) ^ 2 := by norm_num
+    linarith [mat2_err_lt_quarter]
+  · refine closeTo_eval_sampleDComp_sampleD
+      ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩ mat2 rfl rfl
+      (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) li_mat2 (by norm_num)
+      (fun j => by
+        change (1 : ℝ) ≤ Real.sqrt ((9 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖
+        rw [norm_gs_mat2 j, div_one]
+        exact Real.one_le_sqrt.mpr (by norm_num))
+      (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+
+/-- Direct `closeTo_eval_sampleDComp_intLattice` check on `mat2` with explicit `det ≠ 0`,
+`ε = (1 / 2) ^ 5`, `tail = 4`, `prec = 11`, `maxTrials = 1344`, total error `< 1 / 4`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let inp : SampleDInput := ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩
+      let cVec : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z =>
+          (⟨∑ j : Fin 2, z.getD j.val 0 • intCol mat2 j,
+            Submodule.sum_mem _ fun j _ =>
+              Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ : intLattice mat2))
+        (ZLattice.discreteGaussian (intLattice mat2)
+          (Real.sqrt ((9 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  refine ⟨_, mat2_err_lt_quarter, ?_⟩
+  refine closeTo_eval_sampleDComp_intLattice
+    ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩ mat2 rfl rfl
+    (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) (by decide) (by norm_num)
+    (fun j => by
+      rw [norm_gs_mat2 j, div_one]
+      exact Real.one_le_sqrt.mpr (by norm_num))
+    (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+
+/-- Direct `closeTo_eval_sampleDComp_basis` check on `intLattice mat2` via `Module.Basis.span`
+(without supplying `hli` or `ht`). -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let b : Module.Basis (Fin 2) ℤ (intLattice mat2) :=
+        Module.Basis.span (li_mat2.restrict_scalars' ℤ)
+      let inp : SampleDInput := ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩
+      let cVec : EuclideanSpace ℝ (Fin 2) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      CloseTo
+        ((ProbComp.eval (sampleDComp inp)).map fun z => ∑ j : Fin 2, z.getD j.val 0 • b j)
+        (ZLattice.discreteGaussian (intLattice mat2)
+          (Real.sqrt ((9 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+        (ENNReal.ofReal δ) := by
+  let b : Module.Basis (Fin 2) ℤ (intLattice mat2) :=
+    Module.Basis.span (li_mat2.restrict_scalars' ℤ)
+  refine ⟨_, mat2_err_lt_quarter, ?_⟩
+  refine closeTo_eval_sampleDComp_basis
+    ⟨RowTable.ofMatrix mat2, [-1 / 3, 5 / 4], 9, 4, 11, 1344⟩ mat2 (intLattice mat2) b
+    (fun j => congrArg Subtype.val (Module.Basis.span_apply (li_mat2.restrict_scalars' ℤ) j))
+    rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat2 r.isLt c.isLt) (by norm_num)
+    (fun j => by
+      change (1 : ℝ) ≤ Real.sqrt ((9 : ℚ) : ℝ) / ‖gramSchmidt ℝ (intCol mat2) j‖
+      rw [norm_gs_mat2 j, div_one]
+      exact Real.one_le_sqrt.mpr (by norm_num))
+    (by positivity) (by norm_num) mat2_smoothing_le (by decide)
+
+/-- Rectangular `3 × 2` full-column-rank lattice check via
+`closeTo_eval_sampleDComp_ofPrecision`. -/
+example :
+    ∃ δ : ℝ, δ < 1 / 4 ∧
+      let cols : Fin 2 → EuclideanSpace ℝ (Fin 3) := fun j => WithLp.toLp 2 fun r => (mat32 r j : ℝ)
+      let inp := SampleDInput.ofPrecision (RowTable.ofMatrix mat32) [1 / 2, -1 / 4, 7] 90 3
+      let cVec : EuclideanSpace ℝ (Fin 3) := WithLp.toLp 2 fun r => (inp.center.getD r.val 0 : ℝ)
+      ∃ (hli : LinearIndependent ℝ cols),
+        letI : DiscreteTopology (Submodule.span ℤ (Set.range cols)) :=
+          ZLattice.discreteTopology_span_int hli
+        CloseTo
+          ((ProbComp.eval (sampleDComp inp)).map fun z =>
+            (⟨∑ j : Fin 2, z.getD j.val 0 • cols j,
+              Submodule.sum_mem _ fun j _ =>
+                Submodule.smul_mem _ _ (Submodule.subset_span ⟨j, rfl⟩)⟩ :
+              Submodule.span ℤ (Set.range cols)))
+          (ZLattice.discreteGaussian (Submodule.span ℤ (Set.range cols))
+            (Real.sqrt ((90 : ℚ) : ℝ)) (Real.sqrt_pos.mpr (by norm_num)) cVec)
+          (ENNReal.ofReal δ) := by
+  let cols : Fin 2 → EuclideanSpace ℝ (Fin 3) := fun j => WithLp.toLp 2 fun r => (mat32 r j : ℝ)
+  have hli : LinearIndependent ℝ cols := by
+    rw [Fintype.linearIndependent_iff]
+    intro g hg
+    have h0 := congrArg (fun x : EuclideanSpace ℝ (Fin 3) => x 0) hg
+    have h1 := congrArg (fun x : EuclideanSpace ℝ (Fin 3) => x 1) hg
+    simp only [Fin.sum_univ_two, Fin.isValue, PiLp.add_apply, PiLp.smul_apply, PiLp.zero_apply,
+      cols, mat32, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val_fin_one, Int.cast_one, Int.cast_ofNat, Int.cast_zero, smul_eq_mul] at h0 h1
+    intro j
+    fin_cases j
+    · exact show g 0 = 0 by linarith
+    · exact show g 1 = 0 by linarith
+  refine ⟨(1 / 2 : ℝ) ^ 3, by norm_num, hli, ?_⟩
+  have : DiscreteTopology (Submodule.span ℤ (Set.range cols)) :=
+    ZLattice.discreteTopology_span_int hli
+  have hgs : ∀ j : Fin 2, ‖gramSchmidt ℝ cols j‖ ≤ 3 := by
+    intro j
+    refine (norm_gramSchmidt_le ℝ cols j).trans ?_
+    rw [EuclideanSpace.norm_eq]
+    fin_cases j
+    · simp [cols, mat32, Fin.sum_univ_three]
+    · simp only [cols, mat32, Fin.sum_univ_three, Matrix.of_apply, Matrix.cons_val',
+        Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one, Real.norm_eq_abs,
+        Fin.isValue]
+      exact Real.sqrt_le_iff.mpr ⟨by norm_num, by norm_num⟩
+  refine closeTo_eval_sampleDComp_ofPrecision (RowTable.ofMatrix mat32) [1 / 2, -1 / 4, 7] 90 3
+    mat32 rfl rfl (fun r c => RowTable.entry_ofMatrix_of_lt mat32 r.isLt c.isLt) hli (by norm_num)
+    fun j => ?_
+  have hpos : 0 < ‖gramSchmidt ℝ cols j‖ := norm_pos_iff.mpr (gramSchmidt_ne_zero j hli)
+  rw [show Nat.clog 2 3 = 2 by decide, show (3 + 2 + 5 : ℕ) = 10 by decide]
+  calc Real.sqrt ((10 : ℕ) : ℝ) = Real.sqrt ((90 : ℚ) : ℝ) / 3 := by
+          rw [eq_div_iff (by norm_num), ← Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 3),
+            ← Real.sqrt_mul (by norm_num)]
+          norm_num
+    _ ≤ Real.sqrt ((90 : ℚ) : ℝ) / ‖gramSchmidt ℝ cols j‖ :=
+          div_le_div_of_nonneg_left (Real.sqrt_nonneg _) hpos (hgs j)
+
+/-- Degenerate `n = 0` columns: `sampleDComp` deterministically returns `[]`. -/
+example (c : List ℚ) (sSq : ℚ) (t p mt : ℕ) :
+    ProbComp.eval (sampleDComp ⟨⟨2, 0, [[], []]⟩, c, sSq, t, p, mt⟩) = PMF.pure [] := by
+  ext z
+  by_cases hz : z = []
+  · subst hz
+    have hsum := PMF.tsum_coe (ProbComp.eval (sampleDComp ⟨⟨2, 0, [[], []]⟩, c, sSq, t, p, mt⟩))
+    rw [tsum_eq_single []] at hsum
+    · simpa using hsum
+    · intro w hw
+      by_contra hne
+      exact hw (List.eq_nil_of_length_eq_zero (length_eq_of_mem_support_sampleDComp _ hne))
+  · rw [PMF.pure_apply_of_ne _ _ hz]
+    by_contra hne
+    exact hz (List.eq_nil_of_length_eq_zero (length_eq_of_mem_support_sampleDComp _ hne))
+
+/-- Degenerate `sSq = 0` and `sSq = -3 / 2`: deterministic zero output of length `2`. -/
+example :
+    ProbComp.eval (sampleDComp ⟨RowTable.ofMatrix mat2, [1 / 2, -1], 0, 2, 10, 100⟩) =
+        PMF.pure [0, 0] ∧
+      ProbComp.eval (sampleDComp ⟨RowTable.ofMatrix mat2, [1 / 2, -1], -3 / 2, 2, 10, 100⟩) =
+        PMF.pure [0, 0] :=
+  ⟨eval_sampleDComp_of_sSq_le_zero _ le_rfl, eval_sampleDComp_of_sSq_le_zero _ (by norm_num)⟩
+
+/-- Degenerate rank-deficient basis `matSing = !![1, 2; 0, 0]`: every supported output has length
+`2` and coordinate `1` equal to `0`. -/
+example (z : List ℤ)
+    (hz : z ∈ (ProbComp.eval
+      (sampleDComp ⟨RowTable.ofMatrix matSing, [1 / 2, 3 / 4], 9, 2, 10, 100⟩)).support) :
+    z.length = 2 ∧ z.getD 1 0 = 0 := by
+  refine ⟨length_eq_of_mem_support_sampleDComp _ hz, ?_⟩
+  refine getD_eq_zero_of_mem_support_sampleDComp_of_mem_span _ matSing rfl rfl
+    (fun r c => RowTable.entry_ofMatrix_of_lt matSing r.isLt c.isLt) (j := 1) ?_ hz
+  have heq : (WithLp.toLp 2 fun r : Fin 2 => (matSing r 1 : ℝ)) =
+      (2 : ℝ) • WithLp.toLp 2 fun r : Fin 2 => (matSing r 0 : ℝ) := by
+    ext r
+    fin_cases r <;> simp [matSing]
+  rw [heq]
+  exact Submodule.smul_mem _ _ (Submodule.subset_span ⟨0, by decide, rfl⟩)
+
+/-- Concrete `IsPPTOn` composition: `sampleDComp` composed with `SampleDInput.ofPrecision` on
+`mat2` with varying unary precision parameter `κ` is strict PPT. -/
+example :
+    IsPPTOn Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encIntBin)
+      (fun κ => sampleDComp
+        (SampleDInput.ofPrecision (RowTable.ofMatrix mat2) [-1 / 3, 5 / 4] 10 κ)) :=
+  isPPTOn_sampleDComp.preprocess <|
+    SampleDInput.computableInPolyTime_ofPrecision
+      (.const _) (.const _) (.const _) .id'
+
+end CslibFrontierTests.Crypto.SampleDPolyTime
+
+end SampleDPolyTimeSection

@@ -230,7 +230,9 @@ theorem RatTable.length_enc_le {M : RatTable} (hwf : M.WellFormed) {b : ℕ}
   rw [length_ratTableEnc_eq]
   exact Nat.add_le_add_left (Nat.add_le_add_left (length_encList_rows_le hwf hb) _) _
 
-private theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
+/-- Numerator and denominator of `l.getD idx 0` are bounded by `2 ^ L` whenever
+`(encList encRat l).length ≤ L`. -/
+theorem list_getD_rat_bounds {l : List ℚ} {idx L : ℕ}
     (hlen : (encList encRat l).length ≤ L) :
     (l.getD idx 0).num.natAbs ≤ 2 ^ L ∧ (l.getD idx 0).den ≤ 2 ^ L := by
   by_cases hi : idx < l.length
