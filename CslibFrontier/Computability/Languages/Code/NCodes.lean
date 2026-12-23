@@ -64,7 +64,8 @@ and by no `n'`-dependence system with `n' < n + 1`, is in
 * `Cslib.Language.isNCode_insert_flatten` and `Cslib.Language.not_isNCode_insert_flatten`:
   strictness of the `n`-code hierarchy via `K ∪ {w₁ ⋯ wₙ}`.
 * `Cslib.Language.isNCode_two_iff_primitive`: characterization of `2`-codes via powers of
-  primitive words.
+  primitive words; `Cslib.Language.isNCode_two_iff_wordPow`: the same via positive powers of
+  nonempty words.
 * `Cslib.Language.IsNCode.infinite_setOf_forall_wordPow_notMem`: for `n ≥ 3`, infinitely many
   primitive words have no power in an `n`-code.
 
@@ -329,6 +330,30 @@ theorem isNCode_two_iff_primitive :
     rw [hpow, hpow] at huv
     rw [hpow] at hu hv
     exact huv (by rw [h z hz _ _ hu hv])
+
+/-- A language is a `2`-code iff it does not contain the empty word and, for every nonempty
+word `w`, contains at most one positive power of `w`. Unlike `isNCode_two_iff_primitive`, `w`
+ranges over all nonempty words; this is the form used to decide the property for regular
+languages (`Cslib.Language.isNCode_two_accepts_iff`). -/
+theorem isNCode_two_iff_wordPow :
+    IsNCode 2 K ↔ [] ∉ K ∧ ∀ w : List α, w ≠ [] → ∀ m n : ℕ, 0 < m → m < n →
+      wordPow w m ∈ K → wordPow w n ∉ K := by
+  rw [isNCode_two_iff]
+  refine and_congr_right fun hε => ⟨fun h w hw m n hm hmn hwm hwn => ?_,
+    fun h u hu v hv huv hcomm => ?_⟩
+  · refine h _ hwm _ hwn (fun heq => ?_) (by rw [← wordPow_add, ← wordPow_add, Nat.add_comm])
+    have := congrArg List.length heq
+    rw [wordPow_length, wordPow_length] at this
+    exact hmn.ne (Nat.eq_of_mul_eq_mul_right (List.length_pos_iff.mpr hw) this)
+  · obtain ⟨t, i, j, rfl, rfl⟩ := (append_eq_append_comm_iff_exists_common_root u v).mp hcomm
+    change wordPow t i ∈ K at hu
+    change wordPow t j ∈ K at hv
+    have hpos : ∀ k, wordPow t k ∈ K → 0 < k := fun k hk =>
+      Nat.pos_of_ne_zero fun h0 => hε (by rwa [h0, wordPow_zero] at hk)
+    have ht : t ≠ [] := fun h0 => hε (by rwa [h0, wordPow_nil] at hu)
+    rcases Nat.lt_or_gt_of_ne (fun hij : i = j => huv (by rw [hij])) with hij | hij
+    · exact h t ht i j (hpos i hu) hij hu hv
+    · exact h t ht j i (hpos j hv) hij hv hu
 
 /-- The primitive words form a `2`-code. It contains a power of every primitive word, so
 `IsNCode.infinite_setOf_forall_wordPow_notMem` fails for `n = 2`. -/

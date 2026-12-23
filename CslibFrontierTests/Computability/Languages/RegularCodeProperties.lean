@@ -22,6 +22,7 @@ meta import CslibFrontier.Computability.Languages.Code.RegularPSCodes
 meta import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 meta import CslibFrontier.Computability.Languages.Code.RegularSolid
 meta import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
+meta import CslibFrontier.Computability.Languages.Code.RegularTwoCode
 
 /-!
 # Executable checks for the regular-language code-property decision procedures
@@ -40,6 +41,11 @@ finite languages runs on `{0, 01, 10}`, a `2`-code that is not a `3`-code (`0·1
 The `2`- and `3`-ps-code procedures run on `0⁺` and `{0, 010}` (not `2`-ps-codes), on `0⁺1⁺` and
 `{0, 01, 10}` (`2`-ps-codes that are not `3`-ps-codes), on `{00, 001, 11, 011}` (a `3`-ps-code
 that is not a `4`-ps-code) and on the prefix code `0*1`.
+
+The `2`-code procedure (`RegularTwoCode`) accepts `0*1`, `{1}`, `{0, 01, 10}`, `{01, 10}` and
+`{01}`. It rejects `{ε, 1}` and `0*` (empty word), `0⁺` (`0`, `00`), `(01)⁺` (powers of a word
+that is not a letter) and `{01, 010101}` (the powers `(01)¹` and `(01)³`, found only after
+exploring the orbit past an intermediate rejecting state).
 
 The procedure of Proposition 8.1(2) (`PointedPredicate.IsInvariant.decidableAccepts`, in
 `RegularSyntacticMonoid`) runs with the implicational conditions `I_i` and `I_solid`: `I_i` holds
@@ -240,6 +246,48 @@ instance : DecidablePred (· ∈ zeroStar.accept) :=
 #guard decide (∀ w, single.accepts.homSyntacticMonoid w = 1 → w = 1)
 #guard decide (∀ w, zeroPlus.accepts.homSyntacticMonoid w = 1 → w = 1)
 #guard !decide (∀ w, zeroStar.accepts.homSyntacticMonoid w = 1 → w = 1)
+
+/-- A DFA for `{ε, 1}`. -/
+def emptyOrOne : DFA Bool (Fin 6) := upToTwo {0, 2}
+
+instance : DecidablePred (· ∈ emptyOrOne.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 0 ∨ q = 2))
+
+/-- A DFA for sets of powers `(01)ⁿ` with `n ≤ 3`: state `2k` has read `(01)ᵏ`, state `2k + 1`
+has read `(01)ᵏ0`, and `7` is a sink. -/
+def zeroOnePowers (acc : Set (Fin 8)) : DFA Bool (Fin 8) :=
+  ⟨fun q b => if q.val < 6 ∧ (q.val % 2 == 0) = !b then q + 1 else 7, 0, acc⟩
+
+/-- A DFA for `{01, 010101}`. -/
+def zeroOneOneThree : DFA Bool (Fin 8) := zeroOnePowers {2, 6}
+
+instance : DecidablePred (· ∈ zeroOneOneThree.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2 ∨ q = 6))
+
+/-- A DFA for `{01}`. -/
+def zeroOneOnly : DFA Bool (Fin 8) := zeroOnePowers {2}
+
+instance : DecidablePred (· ∈ zeroOneOnly.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2))
+
+/-- A DFA for `(01)⁺`: state `1` has read an odd-length prefix, `2` accepts, `3` is a sink. -/
+def zeroOnePlus : DFA Bool (Fin 4) :=
+  ⟨fun q b => match q.val, b with
+    | 0, false => 1 | 2, false => 1 | 1, true => 2 | _, _ => 3, 0, {2}⟩
+
+instance : DecidablePred (· ∈ zeroOnePlus.accept) :=
+  fun q => inferInstanceAs (Decidable (q = 2))
+
+#guard decide (IsNCode 2 (zeroStarOne.accepts : Set (List Bool)))
+#guard decide (IsNCode 2 (single.accepts : Set (List Bool)))
+#guard decide (IsNCode 2 (zeroOneTen.accepts : Set (List Bool)))
+#guard decide (IsNCode 2 (oneTen.accepts : Set (List Bool)))
+#guard decide (IsNCode 2 (zeroOneOnly.accepts : Set (List Bool)))
+#guard !decide (IsNCode 2 (emptyOrOne.accepts : Set (List Bool)))
+#guard !decide (IsNCode 2 (zeroStar.accepts : Set (List Bool)))
+#guard !decide (IsNCode 2 (zeroPlus.accepts : Set (List Bool)))
+#guard !decide (IsNCode 2 (zeroOnePlus.accepts : Set (List Bool)))
+#guard !decide (IsNCode 2 (zeroOneOneThree.accepts : Set (List Bool)))
 
 /-- The condition `I_i` is decidable on finite pointed monoids. -/
 def decInfix (N : Type) [Monoid N] [Fintype N] [DecidableEq N] (A : Set N)
