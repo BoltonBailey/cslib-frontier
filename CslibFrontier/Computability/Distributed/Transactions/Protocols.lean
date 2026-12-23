@@ -75,7 +75,7 @@ register-state Two-Phase Commit (`2PC`) step
 
 * `Cslib.Distributed.Transactions.SnapshotIsolationWitness.dangerousStructure_concurrent`: every
   `HasDangerousStructure` under a `SnapshotIsolationWitness` consists of two concurrent `rw` pairs.
-* `Cslib.Distributed.Transactions.si_cycle_has_consecutive_rw`: every `DSGEdge` cycle in a
+* `Cslib.Distributed.Transactions.si_cycle_has_consecutive_rw`: every `G2-item` cycle in a
   well-formed Snapshot Isolation history satisfies `HasDangerousStructure`.
 * `Cslib.Distributed.Transactions.ssi_implies_serializable`: Snapshot Isolation with no dangerous
   structure implies item-level `IsSerializable`.
@@ -174,15 +174,16 @@ private theorem exists_pred_of_cycle_chain {α : Type*} {r : α → α → Prop}
       rwa [hl1, hl2] at hrel
 
 /-- **Dangerous-Structure Theorem** (intermediate step toward [FeketeEtAl2005] and
-[CahillRohmFekete2009], locators not verified): any `DSGEdge` cycle in a well-formed
-`IsSnapshotIsolation` history satisfies `HasDangerousStructure H` — two consecutive direct
-anti-dependency edges `t₁ —rw→ t₂ —rw→ t₃` whose third transaction `t₃` commits strictly before
-`t₂` and no later than `t₁`. -/
+[CahillRohmFekete2009], locators not verified): any `G2-item` cycle (equivalently any `DSGEdge`
+cycle, since Snapshot Isolation forbids `G1c`) in a well-formed `IsSnapshotIsolation` history
+satisfies `HasDangerousStructure H` — two consecutive direct anti-dependency edges
+`t₁ —rw→ t₂ —rw→ t₃` whose third transaction `t₃` commits strictly before `t₂` and no later than
+`t₁`. -/
 theorem si_cycle_has_consecutive_rw [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H) (hcyc : HasG2Item H) :
     HasDangerousStructure H := by
   rcases hsi with ⟨snapPos, hsw⟩
-  rcases hcyc with ⟨t₀, ht₀⟩
+  obtain ⟨t₀, ht₀⟩ := hcyc.exists_dsgCycle
   obtain ⟨c, ht₀c, hch⟩ := exists_cycle_chain_of_transGen ht₀
   have hS_ne : c.toFinset.Nonempty := ⟨t₀, List.mem_toFinset.mpr ht₀c⟩
   obtain ⟨t₃, ht₃S, hmin⟩ := c.toFinset.exists_min_image H.commitRank hS_ne
@@ -225,8 +226,8 @@ Serializable. -/
 theorem ssi_implies_serializable [DecidableEq T] {H : TxnHistory T K V}
     (hwf : H.WellFormed) (hsi : IsSnapshotIsolation H)
     (hno : ¬ HasDangerousStructure H) : IsSerializable H := by
-  have ⟨hno1a, hnoUnc, hno1b, _⟩ := hsi.toReadCommitted hwf
-  exact ⟨hno1a, hnoUnc, hno1b, fun hcyc => hno (si_cycle_has_consecutive_rw hwf hsi hcyc)⟩
+  have ⟨hno1a, hnoUnc, hno1b, hno1c⟩ := hsi.toReadCommitted hwf
+  exact ⟨hno1a, hnoUnc, hno1b, hno1c, fun hcyc => hno (si_cycle_has_consecutive_rw hwf hsi hcyc)⟩
 
 /-! ### 2. Strong Strict / Rigorous Two-Phase Locking (`IsS2PL`) -/
 

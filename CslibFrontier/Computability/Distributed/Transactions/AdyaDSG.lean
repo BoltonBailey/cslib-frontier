@@ -29,9 +29,11 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
   writers of key `k`, matching direct DSG dependencies rather than transitive version jumps.
 * **Item-level scope (`G2-item`, not full predicate-level `PL-3`):** Predicate-level dependencies
   (phantom reads, predicate `G2`) are outside this item-level module. Accordingly, `IsSerializable`
-  formalizes item-level serializability (`¬ HasG1a ∧ ¬ HasUncommittedRead ∧ ¬ HasG1b ∧ ¬ HasG2Item`,
-  corresponding to Adya's item-only `PL-2.99` / `G1 + G2-item`-free level rather than full
-  predicate-level `PL-3`), and `IsStrictSerializable` additionally requires acyclicity of
+  formalizes item-level serializability
+  (`¬ HasG1a ∧ ¬ HasUncommittedRead ∧ ¬ HasG1b ∧ ¬ HasG1c ∧ ¬ HasG2Item`, corresponding to Adya's
+  item-only `PL-2.99` / `G1 + G2-item`-free level rather than full predicate-level `PL-3`), which
+  is equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles
+  (`isSerializable_iff_acyclic`). `IsStrictSerializable` additionally requires acyclicity of
   `DSGEdge ∪ RealTimeOrder`.
 * **Incomplete histories (`HasUncommittedRead`):** Because `TxnHistory.WellFormed` permits
   incomplete (in-flight) transactions that neither commit nor abort, `IsReadCommitted`,
@@ -66,6 +68,11 @@ verified) together with Berenson et al.'s operational Snapshot Isolation specifi
 
 ## Main results
 
+* `Cslib.Distributed.Transactions.hasG1c_or_hasG2Item_iff_exists_dsgCycle`,
+  `Cslib.Distributed.Transactions.not_hasG1c_and_not_hasG2Item_iff_acyclic`: exact equivalence
+  between forbidding both `G1c` and `G2-item` and acyclicity of `DSGEdge`.
+* `Cslib.Distributed.Transactions.isSerializable_iff_acyclic`: item-level Serializability
+  (`PL-2.99`) is equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles.
 * `Cslib.Distributed.Transactions.noDirtyOrIntermediateReads_of_read_from_committed`: shared
   elimination of `HasG1a`, `HasUncommittedRead`, and `HasG1b` from committed-read visibility.
 * `Cslib.Distributed.Transactions.IsStrictSerializable.toSerializable`: Strict Serializability
@@ -206,14 +213,12 @@ or more `WW`/`WR` edges. -/
 @[expose] def HasGSingle (H : TxnHistory T K V) : Prop :=
   ∃ t₁ t₂, RWEdge H t₁ t₂ ∧ TransGen (WW_WREdge H) t₂ t₁
 
-/-- **Item-level DSG Cycles (`G1c ∨ G2-item`)** (cf. [Adya1999], §3.2.4, Phenomenon G2-item,
-p. 52): a directed cycle in the item-level Direct Serialization Graph `DSGEdge`. Note that
-[Adya1999], §3.2.4, p. 52 defines `G2-item` specifically as a DSG cycle containing one or more
-item-anti-dependency (`rw`) edges (so pure `G1c` cycles do not exhibit `G2-item`), whereas
-`HasG2Item` captures any `DSGEdge` cycle; forbidding `HasG2Item` is equivalent to forbidding both
-`G1c` and `G2-item`. -/
+/-- **Phenomenon `G2-item` (Item Anti-dependency Cycles)** (intermediate step toward [Adya1999],
+§3.2.4, Phenomenon G2-item, p. 52): a directed cycle in the item-level Direct Serialization Graph
+`DSGEdge` containing one or more item-anti-dependency (`RWEdge`) edges. Pure `ww`/`wr` cycles
+(`HasG1c`) do not exhibit `HasG2Item`. -/
 @[expose] def HasG2Item (H : TxnHistory T K V) : Prop :=
-  ∃ t, TransGen (DSGEdge H) t t
+  ∃ t₁ t₂, RWEdge H t₁ t₂ ∧ TransGen (DSGEdge H) t₂ t₁
 
 /-- Absence of `G0` is equivalent to acyclicity of `WWEdge`. -/
 @[simp]
@@ -227,29 +232,62 @@ theorem not_hasG1c_iff_acyclic {H : TxnHistory T K V} :
     ¬ HasG1c H ↔ Acyclic (WW_WREdge H) :=
   ⟨fun h => ⟨fun t ht => h ⟨t, ht⟩⟩, fun h ⟨t, ht⟩ => h.irrefl t ht⟩
 
-/-- Absence of `G2-item` is equivalent to acyclicity of `DSGEdge`. -/
-@[simp]
-theorem not_hasG2Item_iff_acyclic {H : TxnHistory T K V} :
-    ¬ HasG2Item H ↔ Acyclic (DSGEdge H) :=
-  ⟨fun h => ⟨fun t ht => h ⟨t, ht⟩⟩, fun h ⟨t, ht⟩ => h.irrefl t ht⟩
+/-- Every `G2-item` anti-dependency cycle yields a directed cycle in `DSGEdge`. -/
+theorem HasG2Item.exists_dsgCycle {H : TxnHistory T K V} (h : HasG2Item H) :
+    ∃ t, TransGen (DSGEdge H) t t :=
+  let ⟨t₁, _, hrw, hpath⟩ := h
+  ⟨t₁, TransGen.head (Or.inr (Or.inr hrw)) hpath⟩
+
+/-- Every nonempty `DSGEdge` walk either consists solely of `WW_WREdge` steps or traverses at least
+one `RWEdge`. -/
+private theorem transGen_dsgEdge_ww_wr_or_rw {H : TxnHistory T K V} {a b : T}
+    (h : TransGen (DSGEdge H) a b) :
+    TransGen (WW_WREdge H) a b ∨
+      ∃ x y, ReflTransGen (DSGEdge H) a x ∧ RWEdge H x y ∧ ReflTransGen (DSGEdge H) y b := by
+  induction h with
+  | single hab =>
+    rcases dsgEdge_iff_ww_wr_or_rw.mp hab with hww_wr | hrw
+    · exact Or.inl (TransGen.single hww_wr)
+    · exact Or.inr ⟨a, _, ReflTransGen.refl, hrw, ReflTransGen.refl⟩
+  | @tail u v hab hbc ih =>
+    rcases ih with hww_wr | ⟨x, y, hax, hrw, hyu⟩
+    · rcases dsgEdge_iff_ww_wr_or_rw.mp hbc with hbc' | hrw
+      · exact Or.inl (hww_wr.tail hbc')
+      · exact Or.inr ⟨u, v, hab.to_reflTransGen, hrw, ReflTransGen.refl⟩
+    · exact Or.inr ⟨x, y, hax, hrw, hyu.tail hbc⟩
+
+/-- A directed cycle in `DSGEdge` exists iff the history exhibits either `G1c` (a pure `ww`/`wr`
+cycle) or `G2-item` (a cycle containing at least one `rw` anti-dependency edge) ([Adya1999],
+§3.2.2 p. 49 & §3.2.4 p. 52). -/
+theorem hasG1c_or_hasG2Item_iff_exists_dsgCycle {H : TxnHistory T K V} :
+    HasG1c H ∨ HasG2Item H ↔ ∃ t, TransGen (DSGEdge H) t t := by
+  constructor
+  · rintro (⟨t, ht⟩ | h2)
+    · exact ⟨t, TransGen.mono (fun _ _ => WW_WREdge.toDSGEdge) t t ht⟩
+    · exact h2.exists_dsgCycle
+  · rintro ⟨t, ht⟩
+    rcases transGen_dsgEdge_ww_wr_or_rw ht with hww_wr | ⟨x, y, htx, hrw, hyt⟩
+    · exact Or.inl ⟨t, hww_wr⟩
+    · rcases ReflTransGen.cases_head (hyt.trans htx) with heq | ⟨_, hyz, hzx⟩
+      · exact (hrw.2.2.1 heq.symm).elim
+      · exact Or.inr ⟨x, y, hrw, TransGen.head' hyz hzx⟩
+
+/-- Forbidding both `G1c` and `G2-item` is equivalent to acyclicity of `DSGEdge` ([Adya1999],
+§3.2.4, pp. 52-53). -/
+theorem not_hasG1c_and_not_hasG2Item_iff_acyclic {H : TxnHistory T K V} :
+    (¬ HasG1c H ∧ ¬ HasG2Item H) ↔ Acyclic (DSGEdge H) := by
+  rw [← not_or, hasG1c_or_hasG2Item_iff_exists_dsgCycle]
+  exact ⟨fun h => ⟨fun t ht => h ⟨t, ht⟩⟩, fun h ⟨t, ht⟩ => h.irrefl t ht⟩
 
 /-- Every `G0` cycle is a `G1c` cycle. -/
 theorem hasG0_imp_hasG1c {H : TxnHistory T K V} (h : HasG0 H) : HasG1c H :=
   let ⟨t, ht⟩ := h
   ⟨t, TransGen.mono (fun _ _ => Or.inl) t t ht⟩
 
-/-- Every `G1c` cycle is a `HasG2Item` (`DSGEdge`) cycle (note that Adya's `G2-item` in
-[Adya1999], §3.2.4, p. 52 requires at least one `rw` edge, whereas `HasG2Item` captures any
-`DSGEdge` cycle). -/
-theorem hasG1c_imp_hasG2Item {H : TxnHistory T K V} (h : HasG1c H) : HasG2Item H :=
-  let ⟨t, ht⟩ := h
-  ⟨t, TransGen.mono (fun _ _ => WW_WREdge.toDSGEdge) t t ht⟩
-
-/-- Every `G-single` cycle is a `G2-item` cycle. -/
+/-- Every `G-single` cycle is a `G2-item` cycle ([Adya1999], §3.2.4 p. 52 & §4.1 p. 69). -/
 theorem hasGSingle_imp_hasG2Item {H : TxnHistory T K V} (h : HasGSingle H) : HasG2Item H :=
   let ⟨t₁, t₂, hrw, hpath⟩ := h
-  ⟨t₁, TransGen.head (Or.inr (Or.inr hrw))
-    (TransGen.mono (fun _ _ => WW_WREdge.toDSGEdge) t₂ t₁ hpath)⟩
+  ⟨t₁, t₂, hrw, TransGen.mono (fun _ _ => WW_WREdge.toDSGEdge) t₂ t₁ hpath⟩
 
 /-- Shared dirty-read and intermediate-read elimination: if every non-self read by a committed
 transaction observes a writer committed strictly before the read with its final written value, then
@@ -335,11 +373,20 @@ exists a snapshot position assignment `snapPos` satisfying `SnapshotIsolationWit
 
 /-- **Item-level Serializability (`PL-2.99` / item-only `G1 + G2-item`-free)** (intermediate step
 toward [Adya1999], §3.2.4, PL-2.99, pp. 52-53; Figure 3-6, p. 53): forbids aborted reads (`G1a`),
-uncommitted reads, intermediate reads (`G1b`), and item-level DSG cycles (`HasG2Item`, equivalent
-to forbidding both `G1c` and `G2-item`). Predicate-level phantom cycles (`G2` of full `PL-3`) are
-out of scope of this item-level history model. -/
+uncommitted reads, intermediate reads (`G1b`), circular information flow (`G1c`), and item
+anti-dependency cycles (`G2-item`), which is equivalent to forbidding `G1a`, uncommitted reads,
+`G1b`, and all `DSGEdge` cycles (`isSerializable_iff_acyclic`). Predicate-level phantom cycles
+(`G2` of full `PL-3`) are out of scope of this item-level history model. -/
 @[expose] def IsSerializable (H : TxnHistory T K V) : Prop :=
-  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG2Item H
+  ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ ¬ HasG1c H ∧ ¬ HasG2Item H
+
+/-- Item-level Serializability (`PL-2.99`: `G1 + G2-item`-free plus no uncommitted reads) is
+equivalent to forbidding `G1a`, uncommitted reads, `G1b`, and all `DSGEdge` cycles
+([Adya1999], §3.2.4, pp. 52-53). -/
+theorem isSerializable_iff_acyclic {H : TxnHistory T K V} :
+    IsSerializable H ↔
+      ¬ HasG1a H ∧ ¬ HasUncommittedRead H ∧ ¬ HasG1b H ∧ Acyclic (DSGEdge H) := by
+  simp only [IsSerializable, not_hasG1c_and_not_hasG2Item_iff_acyclic]
 
 /-- **Item-level Strict Serializability** (item-level serializability respecting real-time order):
 forbids `G1a`, uncommitted reads, `G1b`, and any cycle in `DSGEdge ∪ RealTimeOrder`. -/
@@ -458,15 +505,15 @@ end SnapshotIsolationWitness
 theorem IsStrictSerializable.toSerializable [DecidableEq T] {H : TxnHistory T K V}
     (h : IsStrictSerializable H) : IsSerializable H := by
   rcases h with ⟨h1a, hunc, h1b, hacyc⟩
-  refine ⟨h1a, hunc, h1b, not_hasG2Item_iff_acyclic.mpr ⟨fun t ht => ?_⟩⟩
+  refine isSerializable_iff_acyclic.mpr ⟨h1a, hunc, h1b, ⟨fun t ht => ?_⟩⟩
   exact hacyc.irrefl t (TransGen.mono (fun _ _ => Or.inl) t t ht)
 
 /-- **Item-level Serializability implies Read Committed** (intermediate step toward [Adya1999],
 §3.2.4-§3.2.5, pp. 52-53). -/
 theorem IsSerializable.toReadCommitted {H : TxnHistory T K V} (h : IsSerializable H) :
     IsReadCommitted H :=
-  let ⟨h1a, hunc, h1b, h2item⟩ := h
-  ⟨h1a, hunc, h1b, fun hg1c => h2item (hasG1c_imp_hasG2Item hg1c)⟩
+  let ⟨h1a, hunc, h1b, hg1c, _⟩ := h
+  ⟨h1a, hunc, h1b, hg1c⟩
 
 /-- **Read Committed implies Read Uncommitted** (intermediate step toward [Adya1999],
 §3.2.1-§3.2.2, pp. 46-49). -/

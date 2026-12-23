@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Distributed.Transactions.Basic
 import CslibFrontier.Foundations.Semantics.LTS.PartialStep
-import Mathlib.Data.Fintype.Fin
 
 /-! Concrete kernel-checked witnesses for `Cslib.Distributed.Transactions`:
 1. Executable `decide` checks of `checkTraceWF`, `checkReadYourOwnWrites`, `startPos`, and
@@ -65,7 +64,7 @@ example : HasDangerousStructure writeSkewHistory := by
   obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
   exact si_cycle_has_consecutive_rw writeSkewHistory_wellFormed
     writeSkewHistory_snapshotIsolation
-    ⟨0, TransGen.head (Or.inr (Or.inr h01)) (TransGen.single (Or.inr (Or.inr h10)))⟩
+    ⟨0, 1, h01, TransGen.single (Or.inr (Or.inr h10))⟩
 
 example :
     RWEdge writeSkewHistory 0 1 ∧ RWEdge writeSkewHistory 1 0 ∧
@@ -86,81 +85,18 @@ example :
 
 /-! ### 2. Non-vacuity and boundary witnesses (`G0`, `G1a`, uncommitted reads, `G1b`, RYOW) -/
 
-private def dirtyWriteVerOrder : Fin 2 → Version (Fin 2) → Version (Fin 2) → Prop
-  | 0, u, v => finVerRank u < finVerRank v
-  | 1, .init, .written _ => True
-  | 1, .written 1, .written 0 => True
-  | 1, _, _ => False
-
-private def dirtyWriteHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
-  events :=
-    [ .write 0 0 1,
-      .write 1 0 2,
-      .write 1 1 2,
-      .write 0 1 1,
-      .commit 0,
-      .commit 1 ]
-  verOrder := dirtyWriteVerOrder
-
 example :
-    dirtyWriteHistory.WellFormed ∧ HasG0 dirtyWriteHistory ∧
-      ¬ IsReadUncommitted dirtyWriteHistory := by
-  have hwf_trace := WellFormed.of_checkTraceWF_fin (ev := dirtyWriteHistory.events) (by decide)
-  have hwf : dirtyWriteHistory.WellFormed :=
-    { no_event_after_commit := hwf_trace.no_event_after_commit
-      no_event_after_abort := hwf_trace.no_event_after_abort
-      read_written_valid := hwf_trace.read_written_valid
-      read_init_consistent := hwf_trace.read_init_consistent
-      verOrder_irrefl := fun k v => by
-        match k, v with
-        | 0, _ => exact Nat.lt_irrefl _
-        | 1, .init | 1, .written 0 | 1, .written 1 => simp [dirtyWriteHistory, dirtyWriteVerOrder]
-      verOrder_trans := fun k u v w huv hvw => by
-        match k with
-        | 0 => exact Nat.lt_trans huv hvw
-        | 1 =>
-          match u, v, w with
-          | .init, .written _, .written _ => trivial
-          | .init, .init, _ | .init, _, .init | .written 0, _, _ | .written 1, .init, _ |
-            .written 1, .written 1, _ | .written 1, .written 0, .init |
-            .written 1, .written 0, .written 0 | .written 1, .written 0, .written 1 =>
-            simp [dirtyWriteHistory, dirtyWriteVerOrder] at huv hvw
-      verOrder_init_lt := fun k t _ _ => by
-        match k with
-        | 0 => exact Nat.zero_lt_succ _
-        | 1 => trivial
-      verOrder_not_lt_init := fun k v => by
-        match k, v with
-        | 0, _ => exact Nat.not_lt_zero _
-        | 1, .init | 1, .written 0 | 1, .written 1 => simp [dirtyWriteHistory, dirtyWriteVerOrder]
-      verOrder_total := fun k t₁ t₂ _ _ _ _ hne => by
-        match k with
-        | 0 =>
-          match t₁, t₂ with
-          | 0, 1 => exact Or.inl (Nat.succ_lt_succ (by decide))
-          | 1, 0 => exact Or.inr (Nat.succ_lt_succ (by decide))
-          | 0, 0 | 1, 1 => exact (hne rfl).elim
-        | 1 =>
-          match t₁, t₂ with
-          | 0, 1 => exact Or.inr trivial
-          | 1, 0 => exact Or.inl trivial
-          | 0, 0 | 1, 1 => exact (hne rfl).elim }
-  have himm01 : ImmediateNextVersion dirtyWriteHistory 0 (.written 0) 1 := by
-    refine ⟨Nat.succ_lt_succ (by decide), fun m _ _ h₁ h₂ => ?_⟩
-    change 1 < m.val + 1 at h₁
-    change m.val + 1 < 2 at h₂
-    omega
-  have himm10 : ImmediateNextVersion dirtyWriteHistory 1 (.written 1) 0 := by
-    refine ⟨trivial, fun m _ _ h₁ h₂ => ?_⟩
-    match m with
-    | 0 => exact h₂
-    | 1 => exact h₁
-  have hww01 : WWEdge dirtyWriteHistory 0 1 :=
-    ⟨⟨4, rfl⟩, ⟨5, rfl⟩, by decide, 0, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, himm01⟩
-  have hww10 : WWEdge dirtyWriteHistory 1 0 :=
-    ⟨⟨5, rfl⟩, ⟨4, rfl⟩, by decide, 1, ⟨2, 2, rfl⟩, ⟨3, 1, rfl⟩, himm10⟩
-  have hg0 : HasG0 dirtyWriteHistory := ⟨0, TransGen.head hww01 (TransGen.single hww10)⟩
-  exact ⟨hwf, hg0, fun hru => hru hg0⟩
+    checkTraceWF dirtyWriteHistory.events = true ∧
+    dirtyWriteHistory.WellFormed ∧
+    HasG0 dirtyWriteHistory ∧
+    HasG1c dirtyWriteHistory ∧
+    ¬ HasG2Item dirtyWriteHistory ∧
+    ¬ IsReadUncommitted dirtyWriteHistory ∧
+    ¬ IsSerializable dirtyWriteHistory := by
+  have hg1c := hasG0_imp_hasG1c dirtyWriteHistory_hasG0
+  exact ⟨by decide, dirtyWriteHistory_wellFormed, dirtyWriteHistory_hasG0, hg1c,
+    dirtyWriteHistory_not_hasG2Item, fun hru => hru dirtyWriteHistory_hasG0,
+    fun hser => hser.2.2.2.1 hg1c⟩
 
 private def abortedReadHistory : TxnHistory (Fin 2) (Fin 1) ℕ where
   events :=

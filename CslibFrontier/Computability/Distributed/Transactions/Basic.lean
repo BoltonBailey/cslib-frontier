@@ -35,7 +35,8 @@ formalization under `Cslib.Distributed.Transactions` ([Adya1999], Ch. 3-4: §3.1
   `IsSnapshotIsolation.toReadCommitted`, `IsSnapshotIsolation.toNoGSingle`,
   `IsReadCommitted.toReadUncommitted`).
 * `Transactions.Anomalies`: finite well-formed separation counterexamples across the hierarchy —
-  Lost Update (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
+  Dirty Write (`exists_g1c_not_hasG2Item`), Lost Update
+  (`exists_readCommitted_not_snapshotIsolation`), Write-Skew with disjoint write sets
   (`exists_snapshotIsolation_not_serializable_writeSkew`), Fekete's Read-Only Anomaly
   (`exists_snapshotIsolation_readOnlyAnomaly`), and non-strict item-level serializability
   (`exists_serializable_not_strictSerializable`).

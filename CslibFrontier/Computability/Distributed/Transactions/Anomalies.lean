@@ -18,23 +18,28 @@ separations across the item-level transactional isolation hierarchy as an interm
 formalization step ([BerensonEtAl1995], §4.1-§4.2 pp. 6-9, Table 4 p. 10; [Adya1999],
 §3.2 pp. 46-53 & §4.1 p. 69; [FeketeEtAl2005], locator not verified):
 
-1. **Lost Update (`P4` / `G-single`):** `lostUpdateHistory` satisfies `IsReadCommitted` yet
+1. **Dirty Write (`G0` / `G1c` without `G2-item`):** `dirtyWriteHistory` exhibits a pure
+   write-write cycle (`0 —ww→ 1 —ww→ 0`, so `HasG0` and `HasG1c`) with no read events and hence
+   `¬ HasG2Item`, refuting `IsSerializable` via `G1c` (`exists_g1c_not_hasG2Item`).
+2. **Lost Update (`P4` / `G-single`):** `lostUpdateHistory` satisfies `IsReadCommitted` yet
    exhibits a direct `G-single` cycle (`0 —ww→ 1 —rw→ 0`), refuting `IsSnapshotIsolation`
    (`exists_readCommitted_not_snapshotIsolation`).
-2. **Write-Skew (`A5B` / `G2-item`):** `writeSkewHistory` is a 2-transaction, 2-key history with
+3. **Write-Skew (`A5B` / `G2-item`):** `writeSkewHistory` is a 2-transaction, 2-key history with
    explicitly disjoint write sets satisfying `IsSnapshotIsolation` while exhibiting the direct
    2-cycle `0 —rw→ 1 —rw→ 0`, refuting item-level `IsSerializable`
    (`exists_snapshotIsolation_not_serializable_writeSkew`).
-3. **Fekete Read-Only Anomaly:** `readOnlyAnomalyHistory` is a 3-transaction, 2-key history under
+4. **Fekete Read-Only Anomaly:** `readOnlyAnomalyHistory` is a 3-transaction, 2-key history under
    `IsSnapshotIsolation` whose transaction `2` is purely read-only (`∀ k, ¬ WritesKey 2 k`) yet
    participates in the direct 3-cycle `0 —wr→ 2 —rw→ 1 —rw→ 0`, refuting item-level
    `IsSerializable` (`exists_snapshotIsolation_readOnlyAnomaly`).
-4. **Stale Read After Real-Time Commit:** `nonStrictSerializableHistory` satisfies item-level
+5. **Stale Read After Real-Time Commit:** `nonStrictSerializableHistory` satisfies item-level
    `IsSerializable` (acyclic `DSGEdge`) yet has a 2-cycle `0 —RT→ 1 —rw→ 0` in `StrictDSGEdge`,
    refuting `IsStrictSerializable` (`exists_serializable_not_strictSerializable`).
 
 ## Main definitions
 
+* `Cslib.Distributed.Transactions.dirtyWriteHistory`: 2-transaction, 2-key pure write-write cycle
+  witness (`G0` / `G1c` without `G2-item`).
 * `Cslib.Distributed.Transactions.lostUpdateHistory`: 2-transaction, 1-key Lost Update witness.
 * `Cslib.Distributed.Transactions.writeSkewHistory`: 2-transaction, 2-key Write-Skew witness.
 * `Cslib.Distributed.Transactions.readOnlyAnomalyHistory`: 3-transaction, 2-key Read-Only
@@ -44,6 +49,8 @@ formalization step ([BerensonEtAl1995], §4.1-§4.2 pp. 6-9, Table 4 p. 10; [Ady
 
 ## Main results
 
+* `Cslib.Distributed.Transactions.exists_g1c_not_hasG2Item`: a pure write-write `G1c` cycle does
+  not exhibit `HasG2Item`, yet still violates `IsSerializable`.
 * `Cslib.Distributed.Transactions.exists_readCommitted_not_snapshotIsolation`: Read Committed
   does not imply Snapshot Isolation.
 * `Cslib.Distributed.Transactions.exists_snapshotIsolation_not_serializable_writeSkew`: Snapshot
@@ -202,6 +209,79 @@ private theorem snapshotIsolation_of_disjoint_check {n m : ℕ}
   · intro k t₁ t₂ _ _ hne hw₁ hw₂ _ _
     exact (disjoint_writes_of_all (H := TxnHistory.mk ev finVerOrder) hdisj hne hw₁ hw₂).elim
 
+/-! ### 0. Dirty Write (`G0` / `G1c`): pure write-write cycle without `G2-item` -/
+
+/-- Per-key version rank for `dirtyWriteHistory`: key `0` orders `.written 0 ≪ .written 1` while
+key `1` orders `.written 1 ≪ .written 0`. -/
+@[expose] def dirtyWriteVerRank : Fin 2 → Version (Fin 2) → ℕ
+  | _, .init => 0
+  | 0, .written t => t.val + 1
+  | 1, .written t => 2 - t.val
+
+/-- Dirty Write (`G0` / `G1c`) history (intermediate step toward [Adya1999], §3.2.1 p. 46, §3.2.2
+p. 49, §3.2.4 p. 52) on 2 transactions and 2 keys with no read events: `0` and `1` both write keys
+`0` and `1` with opposing version orders (`0 —ww→ 1` on key `0` and `1 —ww→ 0` on key `1`),
+exhibiting `HasG0` and `HasG1c` while exhibiting no `RWEdge` and hence `¬ HasG2Item`. -/
+@[expose] def dirtyWriteHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
+  events :=
+    [ .write 0 0 1,
+      .write 1 0 2,
+      .write 1 1 2,
+      .write 0 1 1,
+      .commit 0,
+      .commit 1 ]
+  verOrder k u v := dirtyWriteVerRank k u < dirtyWriteVerRank k v
+
+/-- `dirtyWriteHistory` is well-formed. -/
+theorem dirtyWriteHistory_wellFormed : dirtyWriteHistory.WellFormed := by
+  have htr := WellFormed.of_checkTraceWF_fin (ev := dirtyWriteHistory.events) (by decide)
+  refine ⟨htr.no_event_after_commit, htr.no_event_after_abort, htr.read_written_valid,
+    htr.read_init_consistent, fun _ _ => Nat.lt_irrefl _, fun _ _ _ _ => Nat.lt_trans,
+    fun k t _ _ => ?_, fun _ _ => Nat.not_lt_zero _, fun k t₁ t₂ _ _ _ _ hne => ?_⟩
+  · match k with
+    | 0 => exact Nat.zero_lt_succ _
+    | 1 => exact Nat.sub_pos_of_lt t.isLt
+  · exact Nat.lt_or_gt_of_ne (by
+      match k with
+      | 0 | 1 => dsimp [dirtyWriteVerRank]; omega)
+
+/-- `dirtyWriteHistory` exhibits a pure write-write cycle `0 —ww→ 1 —ww→ 0` (`HasG0`). -/
+theorem dirtyWriteHistory_hasG0 : HasG0 dirtyWriteHistory := by
+  have himm01 : ImmediateNextVersion dirtyWriteHistory 0 (.written 0) 1 := by
+    refine ⟨Nat.lt_succ_self 1, fun m _ _ h₁ h₂ => ?_⟩
+    change 1 < m.val + 1 at h₁
+    change m.val + 1 < 2 at h₂
+    omega
+  have himm10 : ImmediateNextVersion dirtyWriteHistory 1 (.written 1) 0 := by
+    refine ⟨Nat.lt_succ_self 1, fun m _ _ h₁ h₂ => ?_⟩
+    change 1 < 2 - m.val at h₁
+    change 2 - m.val < 2 at h₂
+    omega
+  have hww01 : WWEdge dirtyWriteHistory 0 1 :=
+    ⟨⟨4, rfl⟩, ⟨5, rfl⟩, by decide, 0, ⟨0, 1, rfl⟩, ⟨1, 2, rfl⟩, himm01⟩
+  have hww10 : WWEdge dirtyWriteHistory 1 0 :=
+    ⟨⟨5, rfl⟩, ⟨4, rfl⟩, by decide, 1, ⟨2, 2, rfl⟩, ⟨3, 1, rfl⟩, himm10⟩
+  exact ⟨0, TransGen.head hww01 (TransGen.single hww10)⟩
+
+/-- `dirtyWriteHistory` has no read events and therefore does not exhibit `HasG2Item`. -/
+theorem dirtyWriteHistory_not_hasG2Item : ¬ HasG2Item dirtyWriteHistory := by
+  rintro ⟨t₁, _, ⟨_, _, _, k, ver, ⟨_, v, hr⟩, _⟩, _⟩
+  have hno : dirtyWriteHistory.events.all
+      (fun e => match e with | .read _ _ _ _ => false | _ => true) = true := by decide
+  have hm := List.all_eq_true.mp hno (.read t₁ k ver v) (List.mem_of_getElem? hr)
+  cases hm
+
+/-- **Strict separation (`G1c ⊄ G2-item`):** there exists a finite well-formed history exhibiting a
+pure write-write cycle (`HasG0`, hence `HasG1c`) that has no `RWEdge` and therefore does not
+exhibit `HasG2Item`, yet still violates `IsSerializable` (intermediate step toward [Adya1999],
+§3.2.1 p. 46, §3.2.2 p. 49, §3.2.4 p. 52). -/
+theorem exists_g1c_not_hasG2Item :
+    ∃ H : TxnHistory (Fin 2) (Fin 2) ℕ,
+      H.WellFormed ∧ HasG0 H ∧ HasG1c H ∧ ¬ HasG2Item H ∧ ¬ IsSerializable H :=
+  have hg1c : HasG1c dirtyWriteHistory := hasG0_imp_hasG1c dirtyWriteHistory_hasG0
+  ⟨dirtyWriteHistory, dirtyWriteHistory_wellFormed, dirtyWriteHistory_hasG0, hg1c,
+    dirtyWriteHistory_not_hasG2Item, fun hser => hser.2.2.2.1 hg1c⟩
+
 /-! ### 1. Lost Update (`P4`): Read Committed but not Snapshot Isolation -/
 
 /-- Lost Update (`P4`) history on 2 transactions and 1 key: both transactions read `.init` (`0`),
@@ -320,8 +400,8 @@ theorem exists_snapshotIsolation_not_serializable_writeSkew :
   obtain ⟨h01, h10⟩ := writeSkewHistory_rw_cycle
   refine ⟨writeSkewHistory, writeSkewHistory_wellFormed, writeSkewHistory_snapshotIsolation,
     fun _ ⟨hw₀, hw₁⟩ => writeSkewHistory_disjoint_writes (by decide) hw₀ hw₁,
-    h01, h10, fun ⟨_, _, _, h2item⟩ => h2item ⟨0, TransGen.head (Or.inr (Or.inr h01))
-      (TransGen.single (Or.inr (Or.inr h10)))⟩⟩
+    h01, h10, fun ⟨_, _, _, _, h2item⟩ =>
+      h2item ⟨0, 1, h01, TransGen.single (Or.inr (Or.inr h10))⟩⟩
 
 /-! ### 3. Fekete Read-Only Anomaly under Snapshot Isolation -/
 
@@ -410,12 +490,13 @@ theorem exists_snapshotIsolation_readOnlyAnomaly :
   have hrw10 : RWEdge readOnlyAnomalyHistory 1 0 :=
     ⟨hcom1, hcom0, by decide, 1, .init, ⟨2, 0, rfl⟩, ⟨3, 20, rfl⟩,
       immediateNextVersion_fin_succ rfl⟩
+  have hpath12 : TransGen (DSGEdge readOnlyAnomalyHistory) 1 2 :=
+    TransGen.head (Or.inr (Or.inr hrw10)) (TransGen.single (Or.inr (Or.inl hwr02)))
   have hcyc : TransGen (DSGEdge readOnlyAnomalyHistory) 2 2 :=
-    TransGen.head (Or.inr (Or.inr hrw21))
-      (TransGen.head (Or.inr (Or.inr hrw10)) (TransGen.single (Or.inr (Or.inl hwr02))))
+    TransGen.head (Or.inr (Or.inr hrw21)) hpath12
   exact ⟨readOnlyAnomalyHistory, 2, readOnlyAnomalyHistory_wellFormed,
     readOnlyAnomalyHistory_snapshotIsolation, hcom2, readOnlyAnomalyHistory_readOnly,
-    hcyc, fun ⟨_, _, _, h2item⟩ => h2item ⟨2, hcyc⟩⟩
+    hcyc, fun ⟨_, _, _, _, h2item⟩ => h2item ⟨2, 1, hrw21, hpath12⟩⟩
 
 /-! ### 4. Serializable but not Strict Serializable -/
 
@@ -437,9 +518,8 @@ theorem nonStrictSerializableHistory_wellFormed : nonStrictSerializableHistory.W
 /-- `nonStrictSerializableHistory` is item-level Serializable (`DSGEdge` has only `1 → 0`). -/
 theorem nonStrictSerializableHistory_serializable :
     IsSerializable nonStrictSerializableHistory := by
-  refine ⟨not_hasG1a_of_all (by decide), not_hasUncommittedRead_of_all (by decide),
-    not_hasG1b_of_all (by decide), ?_⟩
-  rw [not_hasG2Item_iff_acyclic]
+  refine isSerializable_iff_acyclic.mpr ⟨not_hasG1a_of_all (by decide),
+    not_hasUncommittedRead_of_all (by decide), not_hasG1b_of_all (by decide), ?_⟩
   refine acyclic_of_rank (f := fun t : Fin 2 => 1 - t.val) fun t₁ t₂ he => ?_
   rcases he with ⟨_, _, hne, k, hw₁, hw₂, _⟩ | hwr | ⟨_, _, _, k, ver, hr, hw, _⟩
   · exact (disjoint_writes_of_all (by decide) hne hw₁ hw₂).elim
