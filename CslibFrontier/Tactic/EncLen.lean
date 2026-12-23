@@ -7,11 +7,8 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+public import CslibFrontier.Init
+meta import Cslib.Computability.Encoding.Basic
 public meta import Lean.Elab.Tactic.Omega.Frontend
 public meta import Lean.Elab.Tactic.Simp
 
@@ -42,15 +39,16 @@ public section
 
 namespace Cslib.Tactic.EncLen
 
-open Lean Parser.Tactic Elab Tactic Turing.MultiTapeTM
+open Lean Parser.Tactic Elab Tactic
 
 /-- Per-environment cache for the fixed `enc_len` `SimpTheorems` table, populated on first use and
-shared across invocations in the same file (including parallel proofs). All 17 constants in
-`encLenFixedTheorems` are closed imported `Prop` theorems whose LHS heads are semireducible or
-inductive constants imported by this module, so indexing them via `SimpTheorems.addConst` (at
-`.reducible` transparency) is invariant within a module (including under `withEncodingGuard`'s
-`.irreducible` marking). Parallel proofs computing the same table concurrently race idempotently,
-and the extension exports no entries. -/
+shared across invocations in the same file (including parallel proofs). Every theorem added to the
+table is a closed imported `Prop` theorem whose LHS head is a semireducible or inductive constant,
+so indexing via `SimpTheorems.addConst` (at `.reducible` transparency) is invariant within a module
+(including under `withEncodingGuard`'s `.irreducible` marking). Frontier-specific encoding lemmas
+are included whenever the caller's environment imports their defining module, keeping `enc_len`
+decoupled from machine-level encoding instances. Parallel proofs computing the same table
+concurrently race idempotently, and the extension exports no entries. -/
 private meta initialize encLenBaseThmsExt :
     PersistentEnvExtension Empty Empty (Option (IO.Ref (Option Meta.SimpTheorems))) ←
   registerPersistentEnvExtension {
@@ -59,33 +57,54 @@ private meta initialize encLenBaseThmsExt :
     addEntryFn := fun cache _ => cache
     exportEntriesFn := fun _ => #[] }
 
-/-- `simpOnlyBuiltins` (`eq_self`, `iff_self`) followed by the 15 fixed encoding-length lemmas. -/
-private meta def encLenFixedTheorems : Array Name := #[
+/-- Core and upstream `Cslib.Encoding` lemmas always recognized by `enc_len` when present in the
+caller's environment. -/
+private meta def encLenCoreTheorems : Array Name := #[
   ``eq_self, ``iff_self,
-  ``Turing.MultiTapeTM.length_encProd,
-  ``Turing.MultiTapeTM.length_delimit,
-  ``Turing.MultiTapeTM.encUnary_apply,
+  ``Cslib.Encoding.length_encProd,
+  ``Cslib.Encoding.length_delimit,
   ``List.length_replicate,
-  ``Turing.MultiTapeTM.encBits_apply,
-  ``Turing.MultiTapeTM.encBool_apply,
-  ``Turing.MultiTapeTM.encSilentOption_none,
-  ``Turing.MultiTapeTM.encSilentOption_some,
-  ``Turing.MultiTapeTM.encSum_inl,
-  ``Turing.MultiTapeTM.encSum_inr,
-  ``Turing.MultiTapeTM.encList_nil,
-  ``Turing.MultiTapeTM.encList_cons,
+  ``Cslib.Encoding.encSum_inl,
+  ``Cslib.Encoding.encSum_inr,
+  ``Cslib.Encoding.encList_nil,
+  ``Cslib.Encoding.encList_cons,
   ``List.length_nil,
   ``List.length_cons,
   ``List.length_append
 ]
 
+/-- Optional `Turing.MultiTapeTM` encoding unfolding lemmas resolved dynamically when the caller
+imports their defining module. -/
+private meta def encLenOptionalTheorems : Array Name := #[
+  `Turing.MultiTapeTM.encUnary_apply,
+  `Turing.MultiTapeTM.encSilentOption_none,
+  `Turing.MultiTapeTM.encSilentOption_some
+]
+
+private meta def addConstIfPresent (env : Environment) (s : Meta.SimpTheorems) (decl : Name) :
+    MetaM Meta.SimpTheorems :=
+  if env.contains decl then s.addConst decl else pure s
+
 private meta def getEncLenBaseTheorems : MetaM Meta.SimpTheorems := do
-  let cache? := encLenBaseThmsExt.getState (← getEnv)
+  let env ← getEnv
+  let cache? := encLenBaseThmsExt.getState env
   if let some ref := cache? then
     if let some thms ← ref.get then
       return thms
-  let thms ← encLenFixedTheorems.foldlM (init := ({} : Meta.SimpTheorems)) fun s decl =>
-    s.addConst decl
+  let mut thms ← encLenCoreTheorems.foldlM (init := ({} : Meta.SimpTheorems))
+    (addConstIfPresent env)
+  thms ← encLenOptionalTheorems.foldlM (init := thms) (addConstIfPresent env)
+  -- Prefer `Turing.MultiTapeTM.encBits_apply` (`encBits l = l`) when imported, falling back to
+  -- upstream `Cslib.Encoding.encBits_apply` (`encBits l = id l`) + `id_eq`.
+  if env.contains `Turing.MultiTapeTM.encBits_apply then
+    thms ← thms.addConst `Turing.MultiTapeTM.encBits_apply
+  else if env.contains ``Cslib.Encoding.encBits_apply then
+    thms ← thms.addConst ``Cslib.Encoding.encBits_apply
+    thms ← thms.addConst ``id_eq
+  if env.contains `Turing.MultiTapeTM.encBool_apply then
+    thms ← thms.addConst `Turing.MultiTapeTM.encBool_apply
+  else
+    thms ← addConstIfPresent env thms ``Cslib.Encoding.encBool_apply
   if let some ref := cache? then
     ref.set (some thms)
   return thms
