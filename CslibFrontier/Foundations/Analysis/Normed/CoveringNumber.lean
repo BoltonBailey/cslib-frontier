@@ -126,6 +126,14 @@ theorem exists_internalCover_of_lt_top {s : Set X} {ε : ℝ}
       (∀ y ∈ T, y ∈ s) ∧ ∀ x ∈ s, ∃ y ∈ T, dist x y ≤ ε :=
   enat_sInf_mem_of_lt_top h
 
+/-- Any finite packing number is attained by a strictly separated `Finset X` contained in `s`. -/
+theorem exists_packing_of_lt_top {s : Set X} {ε : ℝ} (h : packingNumber s ε < ⊤) :
+    ∃ P : Finset X, (P.card : ℕ∞) = packingNumber s ε ∧
+      (∀ x ∈ P, x ∈ s) ∧ ∀ x ∈ P, ∀ y ∈ P, x ≠ y → ε < dist x y :=
+  have _ : Nonempty {n : ℕ∞ | ∃ P : Finset X, (P.card : ℕ∞) = n ∧ (∀ x ∈ P, x ∈ s) ∧
+      ∀ x ∈ P, ∀ y ∈ P, x ≠ y → ε < dist x y} := ⟨⟨0, ∅, rfl, by simp, by simp⟩⟩
+  ENat.sSup_mem_of_nonempty_of_lt_top h
+
 @[simp]
 theorem coveringNumber_empty (ε : ℝ) : coveringNumber (∅ : Set X) ε = 0 :=
   le_antisymm (coveringNumber_le_card (T := ∅) fun _ hx => hx.elim) bot_le
@@ -198,10 +206,7 @@ theorem internalCoveringNumber_le_packingNumber (s : Set X) {ε : ℝ} (hε : 0 
   classical
   rcases eq_top_or_lt_top (packingNumber s ε) with htop | hlt
   · exact htop ▸ le_top
-  have _ : Nonempty {n : ℕ∞ | ∃ P : Finset X, (P.card : ℕ∞) = n ∧ (∀ x ∈ P, x ∈ s) ∧
-      ∀ x ∈ P, ∀ y ∈ P, x ≠ y → ε < dist x y} := ⟨⟨0, ∅, rfl, by simp, by simp⟩⟩
-  obtain ⟨P, hPcard : (P.card : ℕ∞) = packingNumber s ε, hPs, hsep⟩ :=
-    ENat.sSup_mem_of_nonempty_of_lt_top hlt
+  obtain ⟨P, hPcard, hPs, hsep⟩ := exists_packing_of_lt_top hlt
   rw [← hPcard]
   refine internalCoveringNumber_le_card hPs fun x hx => ?_
   by_contra! hfar

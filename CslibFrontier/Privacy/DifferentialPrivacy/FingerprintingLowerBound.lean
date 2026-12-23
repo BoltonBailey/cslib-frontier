@@ -252,43 +252,22 @@ private theorem fingerprinting_per_user_dp_upper {n : ℕ} {κ R : Type*} [Finty
     (fingerprintingCodePMF_replaced_abs_le_sqrt M proj hproj i) hsinh_nn
   linarith
 
-private def padDataset {ι κ : Type*} [Fintype ι] (e : ι ≃ Fin (Fintype.card ι)) (m : ℕ)
-    (y : Fin m → κ → Bool) : ι → κ → Bool :=
-  fun i => if h : (e i : ℕ) < m then y ⟨(e i : ℕ), h⟩ else fun _ => false
-
-private theorem hammingAdjacent_padDataset {ι κ : Type*} [Fintype ι]
-    (e : ι ≃ Fin (Fintype.card ι)) (m : ℕ) {y y' : Fin m → κ → Bool}
-    (hyy' : HammingAdjacent y y') :
-    HammingAdjacent (padDataset e m y) (padDataset e m y') := by
-  intro i₁ hi₁ i₂ hi₂
-  have h1 : (e i₁ : ℕ) < m := by by_contra h; exact hi₁ (by simp [padDataset, h])
-  have h2 : (e i₂ : ℕ) < m := by by_contra h; exact hi₂ (by simp [padDataset, h])
-  have hy₁ : y ⟨(e i₁ : ℕ), h1⟩ ≠ y' ⟨(e i₁ : ℕ), h1⟩ := by simpa [padDataset, h1] using hi₁
-  have hy₂ : y ⟨(e i₂ : ℕ), h2⟩ ≠ y' ⟨(e i₂ : ℕ), h2⟩ := by simpa [padDataset, h2] using hi₂
-  exact e.injective (Fin.ext (congrArg (Fin.val (n := m)) (hyy' hy₁ hy₂)))
-
-private theorem oneWayMarginals_padDataset {ι κ : Type*} [Fintype ι]
-    (e : ι ≃ Fin (Fintype.card ι)) {m : ℕ} (hmn : m ≤ Fintype.card ι)
-    (y : Fin m → κ → Bool) (j : κ) :
-    oneWayMarginals (padDataset e m y) j = oneWayMarginals y j := by
+private theorem oneWayMarginals_padDataset {ι κ : Type*} [Fintype ι] {m : ℕ}
+    (pos : Fin m ↪ ι) (y : Fin m → κ → Bool) (j : κ) :
+    oneWayMarginals (padDataset pos (fun _ => false) y) j = oneWayMarginals y j := by
+  classical
   rw [oneWayMarginals_apply, oneWayMarginals_apply]
   congr 1
-  refine Finset.card_bij (fun i _ => ⟨(e i : ℕ), by
-      by_contra h
-      have hi := (Finset.mem_filter.mp ‹_›).2
-      simp [padDataset, h] at hi⟩)
-    (fun i hi => by
-      have hlt : (e i : ℕ) < m := by
-        by_contra h
-        have hi' := (Finset.mem_filter.mp hi).2
-        simp [padDataset, h] at hi'
-      simpa [padDataset, hlt] using (Finset.mem_filter.mp hi).2)
-    (fun _ _ _ _ heq => e.injective (Fin.ext (congrArg (Fin.val (n := m)) heq)))
-    (fun r hr => ?_)
-  refine ⟨e.symm (Fin.castLE hmn r),
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, Fin.ext (by simp)⟩
-  have hlt : ((e (e.symm (Fin.castLE hmn r)) : Fin (Fintype.card ι)) : ℕ) < m := by simp [r.isLt]
-  simpa [padDataset, hlt] using (Finset.mem_filter.mp hr).2
+  have hset : (Finset.univ.filter fun i => padDataset pos (fun _ => false) y i j = true) =
+      (Finset.univ.filter fun k : Fin m => y k j = true).map pos := by
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map]
+    by_cases h : i ∈ Set.range pos
+    · obtain ⟨k, rfl⟩ := h
+      simp [pos.injective.eq_iff]
+    · have hnot : ∀ k : Fin m, pos k ≠ i := fun k hk => h ⟨k, hk⟩
+      simp [padDataset_apply_of_notMem_range _ _ _ h, hnot]
+  rw [hset, Finset.card_map]
 
 private theorem one_half_le_of_oneWayMarginals_dp {ι κ : Type*} [Fintype ι] [Nonempty ι]
     {M : (ι → κ → Bool) → PMF (κ → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
@@ -460,15 +439,16 @@ theorem sqrt_card_mul_le_of_oneWayMarginals_unnormalized
     Real.sqrt (Fintype.card κ : ℝ) *
         (1 / 6 - (E / (m : ℝ) + β) / 2 - (1 + Real.exp (-ε)) * (m : ℝ) * δ.toReal) ≤
       (m : ℝ) * ((Real.exp ε - Real.exp (-ε)) / 2) := by
-  let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
+  obtain ⟨pos⟩ : Nonempty (Fin m ↪ ι) :=
+    Function.Embedding.nonempty_of_card_le (by simpa using hmn)
   have : Nonempty (Fin m) := ⟨⟨0, hm1⟩⟩
-  have hM' : DifferentiallyPrivate HammingAdjacent (M ∘ padDataset e m) ε δ :=
-    hM.comp (padDataset e m) (fun _ _ h => hammingAdjacent_padDataset e m h)
+  have hM' : DifferentiallyPrivate HammingAdjacent (M ∘ padDataset pos (fun _ => false)) ε δ :=
+    hM.comp (padDataset pos (fun _ => false)) (fun _ _ h => hammingAdjacent_padDataset pos _ h)
   have hm_pos : (0 : ℝ) < (m : ℝ) := Nat.cast_pos.mpr hm1
   have hres := hM'.sqrt_card_mul_le_of_oneWayMarginals_prob hε hδ
     (α := E / (m : ℝ)) (div_nonneg hE hm_pos.le) fun y j => by
-      simpa only [Function.comp_apply, oneWayMarginals_padDataset e hmn, Fintype.card_fin,
-        div_mul_cancel₀ E hm_pos.ne'] using hp (padDataset e m y) j
+      simpa only [Function.comp_apply, oneWayMarginals_padDataset pos, Fintype.card_fin,
+        div_mul_cancel₀ E hm_pos.ne'] using hp (padDataset pos (fun _ => false) y) j
   simpa only [Fintype.card_fin] using hres
 
 /-- **Unnormalized error lower bound for `(ε, δ)`-DP one-way marginals** [BunUllmanVadhan2018]

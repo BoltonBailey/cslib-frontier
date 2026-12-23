@@ -40,9 +40,12 @@ sensitivity at most `1 / n`.
 ## Main definitions
 
 * `Cslib.Privacy.HammingAdjacent`: datasets differing in at most one row.
+* `Cslib.Privacy.padDataset`: embed a dataset `κ → X` into `ι → X` along `κ ↪ ι` with filler `w₀`.
 
 ## Main results
 
+* `Cslib.Privacy.hammingAdjacent_padDataset`, `Cslib.Privacy.hammingDist_padDataset_le`:
+  dataset padding preserves `HammingAdjacent` and stays within Hamming distance `|κ|` of the filler.
 * `Cslib.Privacy.DifferentiallyPrivate.hammingDist_le`,
   `Cslib.Privacy.DifferentiallyPrivate.hammingDist_le_of_pure`,
   `Cslib.Privacy.DifferentiallyPrivate.hammingDist_le'`: group privacy.
@@ -252,5 +255,54 @@ theorem DifferentiallyPrivate.pi {ι X Y : Type*} [Fintype ι] [Finite Y]
     ← Finset.mul_prod_erase _ _ (Finset.mem_univ i), Finset.prod_congr rfl hrest, ← mul_assoc]
   gcongr
   exact DifferentiallyPrivate.iff_apply_le.mp (h i) trivial (r i)
+
+section PadDataset
+
+variable {κ ι X : Type*}
+
+/-- Embed a dataset `y : κ → X` into `ι → X` along an injection `pos : κ ↪ ι`, filling all
+remaining coordinates with `w₀`. -/
+@[expose] noncomputable def padDataset (pos : κ ↪ ι) (w₀ : X) (y : κ → X) : ι → X :=
+  Function.extend pos y (fun _ => w₀)
+
+@[simp]
+theorem padDataset_apply (pos : κ ↪ ι) (w₀ : X) (y : κ → X) (k : κ) :
+    padDataset pos w₀ y (pos k) = y k :=
+  pos.injective.extend_apply y (fun _ => w₀) k
+
+theorem padDataset_apply_of_notMem_range (pos : κ ↪ ι) (w₀ : X) (y : κ → X)
+    {i : ι} (hi : i ∉ Set.range pos) : padDataset pos w₀ y i = w₀ :=
+  Function.extend_apply' y (fun _ => w₀) i hi
+
+/-- Padding along an embedding `pos : κ ↪ ι` preserves `HammingAdjacent`. -/
+theorem hammingAdjacent_padDataset (pos : κ ↪ ι) (w₀ : X) {y y' : κ → X}
+    (hyy' : HammingAdjacent y y') :
+    HammingAdjacent (padDataset pos w₀ y) (padDataset pos w₀ y') := by
+  intro i₁ hi₁ i₂ hi₂
+  have hmem (i : ι) (hi : padDataset pos w₀ y i ≠ padDataset pos w₀ y' i) :
+      ∃ k, pos k = i ∧ y k ≠ y' k := by
+    by_cases h : i ∈ Set.range pos
+    · obtain ⟨k, rfl⟩ := h
+      exact ⟨k, rfl, by simpa only [padDataset_apply] using hi⟩
+    · exact absurd (by simp [padDataset_apply_of_notMem_range, h]) hi
+  obtain ⟨k₁, rfl, hk₁⟩ := hmem i₁ hi₁
+  obtain ⟨k₂, rfl, hk₂⟩ := hmem i₂ hi₂
+  exact congrArg pos (hyy' hk₁ hk₂)
+
+/-- A dataset padded along `pos : κ ↪ ι` with filler `w₀` lies within Hamming distance `|κ|` of
+the constant `w₀` dataset. -/
+theorem hammingDist_padDataset_le [Fintype κ] [Fintype ι] [DecidableEq X]
+    (pos : κ ↪ ι) (w₀ : X) (y : κ → X) :
+    hammingDist (padDataset pos w₀ y) (fun _ => w₀) ≤ Fintype.card κ := by
+  classical
+  unfold hammingDist
+  calc (Finset.univ.filter fun i => padDataset pos w₀ y i ≠ w₀).card
+      ≤ (Finset.univ.map pos).card := Finset.card_le_card fun i hi => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map] at hi ⊢
+        by_contra hnot
+        exact hi (padDataset_apply_of_notMem_range pos w₀ y (by simpa [Set.mem_range] using hnot))
+    _ = Fintype.card κ := by simp
+
+end PadDataset
 
 end Cslib.Privacy
