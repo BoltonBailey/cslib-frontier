@@ -94,7 +94,7 @@ theorem diagramImage.zero (hk : 4 * links ≤ p * k * 6) (a : ℕ)
   exact inputMemory_of_cells_le _ _ _ _ ha
 
 /-- The workspace already bounds the offset coordinates and the Boolean literals. -/
-private theorem diagramImage.fits_of_space (hp : Fits w p) (hc : Fits w (space s n k p))
+theorem diagramImage.fits_of_space (hp : Fits w p) (hc : Fits w (space s n k p))
     (hq : ∀ a, Fits w (ν a)) : ∀ a, Fits w (diagramImage k endpoint literal ν a) :=
   diagramImage.fits w k endpoint literal ν (hp.of_le (Nat.sub_le ..))
     (hc.of_le (by rw [space_eq]; omega)) (hc.of_le (by rw [space_eq]; omega)) hq
