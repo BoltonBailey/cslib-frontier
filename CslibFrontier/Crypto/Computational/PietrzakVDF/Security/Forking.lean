@@ -19,10 +19,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1113,20 +1111,9 @@ theorem pietrzakFSGame_succProbability_le {kTM : ℕ} {Control : Type}
   rw [← NNReal.coe_le_coe]
   push_cast [Real.coe_sqrt]
   simp only [pietrzakFSGame, signedLowOrderGame, pmf_norm]
-  rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum]
-  refine le_trans ?_ (add_le_add le_rfl ((mul_le_mul_of_nonneg_left
-    (Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum (setup n) 1 (fun _ => ENNReal.toReal_nonneg)
-      fun _ => Probability.PMF.toReal_apply_le_one _ _)
-    (Real.sqrt_nonneg _)).trans_eq (Real.sqrt_mul (Nat.cast_nonneg _) _).symm))
-  exact Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n)
-    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
-      rw [abs_of_nonneg ENNReal.toReal_nonneg]
-      exact Probability.PMF.toReal_apply_le_one _ _)
-    (Probability.PMF.summable_toReal_mul_of_abs_le _ _ (C := 1) fun _ _ => by
-      rw [abs_of_nonneg (Real.sqrt_nonneg _)]
-      exact Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _))
-    fun N hN => by
-      simpa only [← PMF.bind_pure_comp, Function.comp_def, Real.sqrt_mul (Nat.cast_nonneg _)] using
+  exact Probability.PMF.bind_apply_toReal_le_add_sqrt (setup n) _ _ true true
+    (Nat.cast_nonneg _) fun N hN => by
+      simpa only [← PMF.bind_pure_comp, Function.comp_def] using
         pietrzakFSGame_perN_le machine rounds challengeBits n N A c d (hrep n N []) (hQ N hN)
 
 end Cslib.Crypto.PietrzakVDF

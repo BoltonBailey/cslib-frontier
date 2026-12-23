@@ -103,12 +103,7 @@ differ, the witness `extractNat` computed from the two challenges and responses;
 empty word. -/
 @[expose] def schnorrForkOutput (d : F.Desc) (answers answers' : List (List Bool))
     (first second : ℕ × List Bool × List Bool) : List Bool :=
-  let (index, challenge, response) := first
-  let (index', challenge', response') := second
-  if index ≠ 0 ∧ index' = index ∧ answers.getD (index - 1) [] ≠ answers'.getD (index - 1) [] then
-    (extractNat (F.order d) (ofBits challenge) (ofBits response) (ofBits challenge')
-      (ofBits response')).bits
-  else []
+  (F.schnorrForkOption d answers answers' first second).getD []
 
 /-- **The native forking discrete-logarithm adversary** built from a native forger's guarded
 saved-coin replay ([BonehShoup2023], Lemma 19.8; [BellareNeven2006], Lemma 1). On the group
@@ -142,7 +137,7 @@ theorem computableInPolyTime_schnorrForkOutput :
         (encProd (encProd encUnary (encProd encBits encBits))
           (encProd encUnary (encProd encBits encBits))))))
       encBits := by
-  have hofBits : ComputableInPolyTime ofBits encBits encNat := ComputableInPolyTime.bitsToNat
+  have hout := F.computableInPolyTime_schnorrForkOption
   unfold schnorrForkOutput
   realize_ppt
 
@@ -185,25 +180,14 @@ theorem ofBits_schnorrForkOutput_eq {m B : ℕ} (d : F.Desc)
         if idx₂ = some j ∧ answers j ≠ answers' j then
           extractNat (F.order d) (ofBits ch₁) (ofBits z₁) (ofBits ch₂) (ofBits z₂)
         else 0 := by
-  simp only [schnorrForkOutput]
-  rcases idx₁ with _ | j
-  · simp [forkIndexCode, ofBits]
-  · have hget (a : Fin (B + 1) → BitString m) :
-        ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
-      rw [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_ofFn]
-      simp [Nat.lt_succ_iff.mp j.isLt]
-    rcases idx₂ with _ | j'
-    · simp [forkIndexCode, ofBits]
-    · rw [hget, hget]
-      simp only [forkIndexCode, Nat.add_right_cancel_iff, Option.some.injEq,
-        List.ofFn_injective.ne_iff]
-      by_cases h : j' = j ∧ answers j ≠ answers' j
-      · rcases h with ⟨rfl, hne⟩
-        simp [hne, ofBits_bits]
-      · have hne' : ¬(j'.val = j.val ∧ answers j ≠ answers' j) :=
-          fun ⟨h1, h2⟩ => h ⟨Fin.ext h1, h2⟩
-        simp [h, hne', ofBits]
+  have hgetD (o : Option (List Bool)) :
+      (ofBits (o.getD []) : ZMod (F.order d)) =
+        (o.map fun guess => (ofBits guess : ZMod (F.order d))).getD 0 := by
+    cases o <;> simp [ofBits]
+  rw [schnorrForkOutput, hgetD, F.option_map_ofBits_schnorrForkOption_eq]
+  cases idx₁ with
+  | none => rfl
+  | some j => dsimp only; split_ifs <;> rfl
 
 /-- Two-pass native-to-typed equivalence at fixed `(s, answers, answers')`: for any deterministic
 forking algorithm `alg` and any native pass whose evaluation on `(List.ofFn ans).map List.ofFn` is
@@ -228,15 +212,14 @@ theorem eval_schnorrTwoPassFork_of_pass {m B : ℕ} {Coins M T Query : Type} (d 
         | some (_, ((_, outcome), _), ((_, outcome'), _)) =>
           extractNat (F.order d) (ofBits (List.ofFn outcome.challenge)) (ofBits outcome.response)
             (ofBits (List.ofFn outcome'.challenge)) (ofBits outcome'.response)) := by
-  rw [hpass answers, PMF.pure_bind, take_append_drop_forkRunWords, hpass _, PMF.pure_bind]
-  congr 1
-  rcases h1 : alg s answers with ⟨idx₁, ⟨pos₁, out₁⟩, q₁⟩
-  rcases idx₁ with _ | j
-  · simp only [Probability.Forking.onTapes, h1, forkRunWords, ofBits_schnorrForkOutput_eq]
-  · simp only [Option.getD_some]
-    rcases h2 : alg s (Probability.Forking.splice j answers answers') with ⟨idx₂, ⟨pos₂, out₂⟩, q₂⟩
-    simp only [Probability.Forking.onTapes, h1, h2, forkRunWords, ofBits_schnorrForkOutput_eq]
-    split_ifs <;> rfl
+  have h := congrArg (PMF.map fun o : Option (ZMod (F.order d)) => o.getD 0)
+    (F.eval_schnorrTwoPassForkOption_of_pass d alg s answers answers' pass hpass)
+  simp only [PMF.map_bind, PMF.pure_map] at h
+  refine (congrArg (PMF.bind _) (funext fun first =>
+    congrArg (PMF.bind _) (funext fun second => congrArg PMF.pure ?_))) |>.trans h |>.trans ?_
+  · dsimp only [schnorrForkOutput]
+    cases F.schnorrForkOption d _ _ first second <;> simp [ofBits]
+  · cases Probability.Forking.onTapes alg s answers answers' <;> rfl
 
 /-- Generic two-pass native forking law: sampling a `tapeLen`-bit tape, `B + B` simulated
 transcripts, and two `(B + 1)`-answer banks, then running any native pass agreeing with

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.EncodedROM
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
@@ -67,6 +68,8 @@ theorem are separate steps (#2568).
 * `forkResolve`, `schnorrForkResolve`: shared table lookup, verification, and tag-validity tail.
 * `schnorrForkFinish`: the final check.
 * `schnorrForkPass`: one native pass.
+* `schnorrForkOption`: shared `Option (List Bool)` two-pass extraction step distinguishing fork
+  failure (`none`) from witness `0` (`some []`).
 * `forkPositionTag`, `forkNativeEntry`, `forkNativeState`, `forkIndexCode`, `forkRunWords`: native
   table/state projections, named fork index code, and pass output words for typed runs.
 
@@ -95,6 +98,9 @@ theorem are separate steps (#2568).
 * `eval_schnorrForkPass`: the pass agrees exactly with the typed forking program.
 * `eval_schnorrForkPass_of_raw`: generic native-to-typed agreement for any raw query-bounded
   forger program.
+* `computableInPolyTime_schnorrForkOption`, `option_map_ofBits_schnorrForkOption_eq`,
+  `eval_schnorrTwoPassForkOption_of_pass`: polynomial-time computability and two-pass
+  native-to-typed equivalence for `schnorrForkOption`.
 
 ## References
 
@@ -1460,5 +1466,107 @@ theorem eval_schnorrForkPass {m k : ℕ} {Control : Type}
         (ForkingReduction.handler (FiatShamir.signer (Z := List Bool) (encProd encBits encBits)))
         (encProd encBits encBits) (Decoder.bits.pair Decoder.bits).decode machine c e keyC keyD n
         (F.encode d y) coins)
+
+/-! ### Shared two-pass `Option` fork extraction -/
+
+/-- Shared `Option (List Bool)` output step for two-pass Schnorr forking reductions: when the first
+pass names a positive query `j`, the second pass on answers spliced at `j` names `j` too, and the
+two answers at `j` differ, returns `some` of the binary `extractNat` witness; otherwise returns
+`none` (distinguishing fork failure from witness `0`, encoded as `some []`). -/
+@[expose] def schnorrForkOption (d : F.Desc) (answers answers' : List (List Bool))
+    (first second : ℕ × List Bool × List Bool) : Option (List Bool) :=
+  let (index, challenge, response) := first
+  let (index', challenge', response') := second
+  if index ≠ 0 ∧ index' = index ∧
+      answers.getD (index - 1) [] ≠ answers'.getD (index - 1) [] then
+    some (extractNat (F.order d) (ofBits challenge) (ofBits response) (ofBits challenge')
+      (ofBits response')).bits
+  else none
+
+/-- The `Option (List Bool)` output step `schnorrForkOption` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_schnorrForkOption :
+    ComputableInPolyTime
+      (fun (d, answers, answers', first, second) =>
+        F.schnorrForkOption d answers answers' first second)
+      (encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
+        (encProd encSchnorrForkPassOutput encSchnorrForkPassOutput))))
+      (encOption encBits) := by
+  have hofBits : ComputableInPolyTime ofBits encBits encNat := ComputableInPolyTime.bitsToNat
+  unfold schnorrForkOption
+  realize_ppt
+
+/-- Mapping `ofBits` into `ZMod (F.order d)` over `schnorrForkOption` on native pass indices
+`forkIndexCode idx₁` and `forkIndexCode idx₂` yields `some` of `extractNat` on a matching
+distinct-answer fork and `none` otherwise. -/
+theorem option_map_ofBits_schnorrForkOption_eq {m B : ℕ} (d : F.Desc)
+    (answers answers' : Fin (B + 1) → BitString m)
+    (idx₁ idx₂ : Option (Fin (B + 1))) (ch₁ z₁ ch₂ z₂ : List Bool) :
+    (F.schnorrForkOption d ((List.ofFn answers).map List.ofFn)
+        ((List.ofFn answers').map List.ofFn)
+        (forkIndexCode idx₁, ch₁, z₁)
+        (forkIndexCode idx₂, ch₂, z₂)).map (fun guess => (ofBits guess : ZMod (F.order d))) =
+      match idx₁ with
+      | none => none
+      | some j =>
+        if idx₂ = some j ∧ answers j ≠ answers' j then
+          some (extractNat (F.order d) (ofBits ch₁) (ofBits z₁) (ofBits ch₂) (ofBits z₂))
+        else none := by
+  simp only [schnorrForkOption]
+  rcases idx₁ with _ | j
+  · simp [forkIndexCode]
+  · have hget (a : Fin (B + 1) → BitString m) :
+        ((List.ofFn a).map List.ofFn).getD (forkIndexCode (some j) - 1) [] = List.ofFn (a j) := by
+      rw [forkIndexCode, Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_ofFn]
+      simp [Nat.lt_succ_iff.mp j.isLt]
+    rcases idx₂ with _ | j'
+    · simp [forkIndexCode]
+    · rw [hget, hget]
+      simp only [forkIndexCode, Nat.add_right_cancel_iff, Option.some.injEq,
+        List.ofFn_injective.ne_iff]
+      by_cases h : j' = j ∧ answers j ≠ answers' j
+      · rcases h with ⟨rfl, hne⟩
+        simp [hne, ofBits_bits]
+      · have hne' : ¬(j'.val = j.val ∧ answers j ≠ answers' j) :=
+          fun ⟨h1, h2⟩ => h ⟨Fin.ext h1, h2⟩
+        simp [h, hne']
+
+/-- Two-pass native-to-typed equivalence at fixed `(s, answers, answers')` returning
+`Option (ZMod (F.order d))`: for any deterministic forking algorithm `alg` and any native pass
+whose evaluation on `(List.ofFn ans).map List.ofFn` is `forkRunWords (alg s ans)`, splicing at the
+first pass's returned index and decoding `schnorrForkOption` agrees pointwise with
+`Probability.Forking.onTapes alg` followed by `extractNat`. -/
+theorem eval_schnorrTwoPassForkOption_of_pass {m B : ℕ} {Coins M T Query : Type} (d : F.Desc)
+    (alg : Coins → (Fin (B + 1) → BitString m) →
+      Option (Fin (B + 1)) ×
+        ((Option ℕ × ForkingReduction.Outcome M T (BitString m) (List Bool)) × List Query))
+    (s : Coins) (answers answers' : Fin (B + 1) → BitString m)
+    (pass : List (List Bool) → ProbComp (ℕ × List Bool × List Bool))
+    (hpass : ∀ ans : Fin (B + 1) → BitString m,
+      ProbComp.eval (pass ((List.ofFn ans).map List.ofFn)) = PMF.pure (forkRunWords (alg s ans))) :
+    ((ProbComp.eval (pass ((List.ofFn answers).map List.ofFn))).bind fun first =>
+      (ProbComp.eval (pass (((List.ofFn answers).map List.ofFn).take (first.1 - 1) ++
+        ((List.ofFn answers').map List.ofFn).drop (first.1 - 1)))).bind fun second =>
+      PMF.pure ((F.schnorrForkOption d ((List.ofFn answers).map List.ofFn)
+        ((List.ofFn answers').map List.ofFn) first second).map
+          fun guess => (ofBits guess : ZMod (F.order d)))) =
+      PMF.pure (match Probability.Forking.onTapes alg s answers answers' with
+        | none => none
+        | some (_, ((_, outcome), _), ((_, outcome'), _)) =>
+          some (extractNat (F.order d) (ofBits (List.ofFn outcome.challenge))
+            (ofBits outcome.response) (ofBits (List.ofFn outcome'.challenge))
+            (ofBits outcome'.response))) := by
+  rw [hpass answers, PMF.pure_bind, take_append_drop_forkRunWords, hpass _, PMF.pure_bind]
+  congr 1
+  rcases h1 : alg s answers with ⟨idx₁, ⟨pos₁, out₁⟩, q₁⟩
+  rcases idx₁ with _ | j
+  · simp only [Probability.Forking.onTapes, h1, forkRunWords,
+      F.option_map_ofBits_schnorrForkOption_eq]
+  · simp only [Option.getD_some]
+    rcases h2 : alg s (Probability.Forking.splice j answers answers') with ⟨idx₂, ⟨pos₂, out₂⟩, q₂⟩
+    simp only [Probability.Forking.onTapes, h1, h2, forkRunWords,
+      F.option_map_ofBits_schnorrForkOption_eq]
+    split_ifs <;> rfl
 
 end Cslib.Crypto.PrimeOrderGroupFamily

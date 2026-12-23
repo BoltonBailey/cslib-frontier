@@ -97,8 +97,11 @@ steps toward [BonehShoup2023], Theorems 20.2 and 20.3, not the cited results: th
 conclude that the proof system is sound (Definition 20.4) and niZK (Definition 20.5, which asks
 for an efficient simulator), while nothing here certifies the simulator `nizkSimProve` or the
 rewinding extractors as efficient. The generic asymptotic theorems are open (#5293); for Schnorr
-over a prime-order group family, a certified strict-PPT plain-ROM proof-of-knowledge extractor lives
-in `CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK`, and over a decodable prime-order group
+over a prime-order group family, certified strict-PPT plain-ROM per-statement proof-of-knowledge
+extraction (`wordNIZKPokGameOn`, `schnorrNIZKPokExtractor`, `exists_schnorrNIZKPokExtractor`) and
+random-key direct-attack unforgeability under discrete log (`wordNIZKPokGame`,
+`DiscreteLog.negligible_wordNIZKPokGame`) live in
+`CslibFrontier.Crypto.Computational.SchnorrNIZK.PoK`, and over a decodable prime-order group
 family, certified strict-PPT adaptive extractors (both witness-free simulation-extractability for
 `schnorrNativeNIZKSimExtGame{,On}` and witness-gated real-prove extraction for
 `schnorrNativeNIZKRealExtGame{,On}`) live in
@@ -172,7 +175,8 @@ family, certified strict-PPT adaptive extractors (both witness-free simulation-e
 * `Cslib.Crypto.Protocols.SigmaProtocol.abs_sub_fiatShamirNIZKRealGame_simGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.advantage_fiatShamirNIZKRealGame_simGame_le`: the concrete
   zero-knowledge bound (20.9), `Qp * (Qp + Qro) * δ`, for one Sigma protocol.
-* `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKPokGame_le`,
+* `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKPokGame_le_of_fork`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKPokGame_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKPokKeyGen_le`,
   `Cslib.Crypto.Protocols.SigmaProtocol.succProbability_fiatShamirNIZKPokGame_le_of_false`:
   concrete extraction bounds on one statement and against a key generator, and the soundness
@@ -787,6 +791,26 @@ private theorem fork_plain_le_extractGame [DecidableEq Y] [DecidableEq T] [Finty
     simp [hsound _ _ _ _ _ hne (by simpa only [SigmaProtocol.Accepts, hv.1] using hv.2)
       (by simpa only [SigmaProtocol.Accepts, hv'.1, ht] using hv'.2)]
 
+/-- Concrete forking extraction bound for one Sigma protocol and statement `y`, directly in terms
+of any target game `D` dominating `Forking.fork`'s `Option.isSome` probability. -/
+theorem succProbability_fiatShamirNIZKPokGame_le_of_fork [DecidableEq Y] [DecidableEq T]
+    [Fintype C] [Nonempty C] [DecidableEq C] {P : SigmaProtocol X Y T C Z}
+    (A : NIZKProver Y T C Z) {Qro : ℕ} (y : Y)
+    (hQro : ∀ s, IsQueryBounded (A.prove y s) Qro) {D : Game}
+    (hD : (Forking.fork A.coins
+        (forkingAlgorithm (Classical.arbitrary C) (Qro + 1) (plainForkingProg P A y))).map
+          Option.isSome true ≤ D true) :
+    (Game.succProbability (fiatShamirNIZKPokGame P A y) : ℝ) ≤
+      (Qro + 1) / Fintype.card C + √((Qro + 1) * Game.succProbability D) := by
+  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le (p := fiatShamirNIZKPokGame P A y true)
+    A.coins FiatShamirNIZK.plainSigner (fun _ => FiatShamirNIZK.check P fun y' => decide (y' = y))
+    (fun _ => FiatShamirNIZK.rejectsProgrammed _ _ _ _ _)
+    (fun s => liftPlainProve y (A.prove y s)) (fun _ => [])
+    (fun s => isCostBounded_liftPlainProve (hQro s)) ENNReal.zero_ne_top
+    (by rw [pokGame_eq_plainForkingProg, add_zero]; rfl) hD (PMF.apply_ne_top _ _)
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_zero,
+    add_zero, Nat.cast_add, Nat.cast_one] using h
+
 /-- Concrete extraction bound for one Sigma protocol and statement, a step toward
 [BonehShoup2023], Theorem 20.2, not the cited result (proved via the general forking inequality of
 [BellareNeven2006], Lemma 1): if `P` is special sound at `y` with extractor `extract` and `A` makes
@@ -806,16 +830,9 @@ theorem succProbability_fiatShamirNIZKPokGame_le [DecidableEq Y] [DecidableEq T]
     (Game.succProbability (fiatShamirNIZKPokGame P A y) : ℝ) ≤
       (Qro + 1) / Fintype.card C +
         √((Qro + 1) * Game.succProbability
-          (fiatShamirNIZKExtractGame R (fiatShamirNIZKExtract P extract A Qro y) y)) := by
-  have h := ForkingReduction.toReal_le_add_sqrt_fork_of_le (p := fiatShamirNIZKPokGame P A y true)
-    A.coins FiatShamirNIZK.plainSigner (fun _ => FiatShamirNIZK.check P fun y' => decide (y' = y))
-    (fun _ => FiatShamirNIZK.rejectsProgrammed _ _ _ _ _)
-    (fun s => liftPlainProve y (A.prove y s)) (fun _ => [])
-    (fun s => isCostBounded_liftPlainProve (hQro s)) ENNReal.zero_ne_top
-    (by rw [pokGame_eq_plainForkingProg, add_zero]; rfl)
-    (fork_plain_le_extractGame (hsound y) A Qro) (PMF.apply_ne_top _ _)
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_zero,
-    add_zero, Nat.cast_add, Nat.cast_one] using h
+          (fiatShamirNIZKExtractGame R (fiatShamirNIZKExtract P extract A Qro y) y)) :=
+  succProbability_fiatShamirNIZKPokGame_le_of_fork A y hQro
+    (fork_plain_le_extractGame (hsound y) A Qro)
 
 /-- Concrete extraction bound against a key generator (`oneWayGame` form) with an explicit
 fallback value on failed forks, a step like `succProbability_fiatShamirNIZKPokGame_le`, with no

@@ -198,32 +198,43 @@ section
 open Cslib.Crypto.PrimeOrderGroupFamily
 
 register_result "schnorr-nizk-rom-proof-of-knowledge-from-dl" where
-  title := "Uniform oracle-PPT Schnorr NIZK proof of knowledge in the ROM from discrete log"
+  title := "Uniform strict-PPT plain-ROM Schnorr NIZK proof-of-knowledge extraction and random-key \
+    unforgeability from discrete log"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
+    isPPTOn_schnorrNIZKPokExtractor,
+    succProbability_wordNIZKPokGameOn_bound,
+    exists_schnorrNIZKPokExtractor,
     isPPTOn_schnorrNIZKPokForkingAdversary,
     succProbability_wordNIZKPokGame_bound,
     DiscreteLog.negligible_wordNIZKPokGame
   ]
   scope := "Library-original instance-scoped word-level certification of plain random-oracle \
-    Schnorr NIZK proof-of-knowledge extraction (background motivation: Fiat–Shamir 1986, \
-    Bellare–Neven 2006 Lemma 1, and Boneh–Shoup 2023 Sections 19.6.1 and 20.3.3–20.3.4; generic \
-    non-Schnorr protocols, probabilistic group setups, and auxiliary-input extraction remain open \
-    under #5293, while adaptive simulation-extractability and real-prove extraction live in \
-    `SchnorrNIZK.Security`). Over any `PrimeOrderGroupFamily` `F`, certifies uniform strict-PPT \
-    `schnorrNIZKPokForkingAdversary` (`ComputableInPolyTime width encUnary encUnary`, \
-    `[Finite Control]`), concrete single-parameter bound \
-    `(B + 1) / 2 ^ width n + √((B + 1) * discreteLogGame) + 1 / 2 ^ n` (for \
-    `B = savedCoinBudget c e keyC keyD n`, `2 ^ width n ≤ F.order (description n)`, key-length \
-    bound `hpk`, and saved-coin realization `hsaved`), and asymptotic negligible success in \
-    `wordNIZKPokGame` for every single-channel uniform oracle-PPT prover \
-    (`IsOraclePPT (encProd encBits encBits) prover`, without proving queries or auxiliary input) \
-    under `F.DiscreteLog (fun n => PMF.pure (description n))`, \
-    `PolynomiallyBounded (fun n => (F.encDesc (description n)).length)`, \
-    `ComputableInPolyTime width encUnary encUnary`, `∀ n, 2 ^ width n ≤ F.order (description n)`, \
-    and `Negligible (1 / 2 ^ width n)`."
+    Schnorr NIZK proof-of-knowledge extraction and random-key direct-attack unforgeability \
+    (background motivation: Fiat-Shamir 1986, Bellare-Neven 2006 Lemma 1, and Boneh-Shoup 2023 \
+    Sections 19.6.1 and 20.3.3-20.3.4; non-Schnorr protocols, adaptive prover-chosen statements \
+    over non-decodable group families, and auxiliary-input extraction remain open under #5293, \
+    while adaptive simulation-extractability and witness-gated real-prove extraction over \
+    `DecodablePrimeOrderGroupFamily` live in `SchnorrNIZK.Security`). Over any \
+    `PrimeOrderGroupFamily` `F`, separates two results for `d`-aware single-channel uniform \
+    oracle-PPT word provers (`IsOraclePPTOn F.encDiscreteLogInput (encProd encBits encBits)`): \
+    (1) unconditional per-statement extraction (`wordNIZKPokGameOn`, `wordNIZKExtractGame`, \
+    `isPPTOn_schnorrNIZKPokExtractor`, `succProbability_wordNIZKPokGameOn_bound`, \
+    `exists_schnorrNIZKPokExtractor`), certifying a uniform strict-PPT `Option (List Bool)` \
+    extractor distinguishing fork failure (`none`) from witness `0` (`some []`) with \
+    `ε ≤ (Q n + 1) / 2 ^ width n + √((Q n + 1) * ε')` at every group description `d` within a \
+    polynomial description-length cap with `2 ^ width n ≤ F.order d` and every canonical statement \
+    `u : F.Carrier d` (malformed words outside `Set.range (F.encode d)` are not rejected by \
+    `encodeSchnorrVerify`), with no `DiscreteLog` assumption or key averaging; and (2) random-key \
+    direct-attack unforgeability (`wordNIZKPokGame`, `isPPTOn_schnorrNIZKPokForkingAdversary`, \
+    `succProbability_wordNIZKPokGame_bound`, `DiscreteLog.negligible_wordNIZKPokGame`), sampling \
+    `d ← setup n` and `(pk, _) ← schnorrSigKeyGen n d` and passing `(d, pk)` to the prover, \
+    yielding concrete bound `(B + 1) / 2 ^ width n + √((B + 1) * discreteLogGame) + 1 / 2 ^ n` \
+    and asymptotic negligible success under `F.DiscreteLog setup`, a polynomial bound on \
+    `(F.encDesc d).length` on `(setup n).support`, `ComputableInPolyTime width encUnary encUnary`, \
+    `∀ n, ∀ d ∈ (setup n).support, 2 ^ width n ≤ F.order d`, and `Negligible (1 / 2 ^ width n)`."
   review := .recorded
 
 end
