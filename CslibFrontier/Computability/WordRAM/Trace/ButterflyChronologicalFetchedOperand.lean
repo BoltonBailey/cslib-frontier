@@ -68,23 +68,25 @@ abbrev index : Fin 33 := Fin.natAdd 15 Operand.selector
 
 /-- Execute an operand lookup on the serialized program, including an absent instruction
 and an out-of-range register. Only a fetched record needs address space.
-The bound on the adjusted selector is needed only if the register exists. -/
+The modulo result must fit. Only a zero-width, in-range read needs room
+for the two additional header columns independently of the row extent. -/
 theorem exec_readback {m base r k w : ℕ} (L : Fetch.ProgramTape.Layout)
     (p : List (Jobs.Instruction .exact r)) (i : Fin 3)
     (before : BitString (tickWidth r k w)) (mem : ℕ → ℕ)
     (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
-    (cap : w ≤ m) (img : Fetch.ProgramTape.Image L p mem)
+    (img : Fetch.ProgramTape.Image L p mem)
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
     let s : Registers r := ⟨(row .value).val, fun j => (row (.reg j)).val % 2 ^ w⟩
     let f := fields p[s.pc]?
-    (field f i % 2 ^ w < r → Fits m (field f i % 2 ^ w + 2)) →
+    let n := field f i % 2 ^ w
+    Fits m (if k = 0 ∧ n < r then n + 2 else n) →
     (s.pc < L.count → Fits m (L.base + 4 * s.pc + 3)) →
     ∃ y, ExecWithin m (code i) (initial L base r k w mem) y (22 * k + 33) ∧
       y.mem = mem ∧ y.regs value = PublicControl.register s (field f i % 2 ^ w) ∧
         y.regs opcode = f.opcode ∧ y.regs index = field f i % 2 ^ w := by
-  intro row s f indexFit haddr
+  intro row s f n indexFit haddr
   have pc : (BitString.equivFin k (PackedFieldScan.bits mem (base + k) k)).val = s.pc := by
     rw [show PackedFieldScan.bits mem (base + k) k = _ from by
       simpa only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul] using
@@ -102,11 +104,10 @@ theorem exec_readback {m base r k w : ℕ} (L : Fetch.ProgramTape.Layout)
     unfold argReg
     rw [left, ← show Fetch.FromRow.output a = f from hout]
     fin_cases i <;> rfl
-  let n := field f i % 2 ^ w
   let c := b.set (read selector) n
   have mid : ExecWithin m (prepare i) b c 1 := by
     have pos := Nat.two_pow_pos w
-    have fit : Fits m n := (Nat.mod_lt _ pos).trans_le (Nat.pow_le_pow_right Nat.two_pos cap)
+    have fit : Fits m n := indexFit.of_le (by split <;> omega)
     apply WP.execWithin
     wram_exec [prepare, arg, show b.regs (read 4) = 2 ^ w from rfl, pos, fit]
     rfl
@@ -118,7 +119,9 @@ theorem exec_readback {m base r k w : ℕ} (L : Fetch.ProgramTape.Layout)
     rw [Data.comap_set (Fin.natAdd_injective 18 15), h, Operand.initial, Data.set_set]
     rfl
   obtain ⟨d, hd, hdm, hdv⟩ := Operand.exec_row_with_cap (i := n) (cap := w)
-    before (Operand.initial base n r k w mem) (fun _ _ => rfl) indexFit room wide image
+    before (Operand.initial base n r k w mem) (fun _ _ => rfl)
+      (fun hk hi => by simpa only [hk, hi, and_self, ↓reduceIte] using indexFit)
+      (fun _ => ⟨room, wide⟩) image
   let y := d.extend read c
   have right (j : Fin 18) : y.regs (read j) = d.regs j :=
     Data.extend_regs_of_eq (Fin.natAdd_injective 18 15) d _ j _ rfl

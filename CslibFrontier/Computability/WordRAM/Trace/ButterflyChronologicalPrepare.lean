@@ -109,11 +109,12 @@ theorem physical_exec {h low r k w base m : ℕ} (tape : Fetch.ProgramTape.Layou
         result.regs Datapath.destination = f.first := by
   intro L P prev atSlot before now row s pred f slot z hPrev hSlot hk wide image pcRoom ho hi hf
   have hw : w + 1 ≤ m := wide.lt_of_pow_le (k := w) (by unfold Arithmetic.budget; omega)
-  have indexFit (n : ℕ) (_ : n % 2 ^ w < r) : Fits m (n % 2 ^ w + 2) := by
+  have indexFit (n : ℕ) :
+      Fits m (if k = 0 ∧ n % 2 ^ w < r then n % 2 ^ w + 2 else n % 2 ^ w) := by
     have := Nat.mod_lt n (Nat.two_pow_pos w)
     apply wide.of_le
     unfold Arithmetic.budget
-    omega
+    split <;> omega
   have hHeader := hPrev.of_le (show prev + k + k ≤ prev + (r + 2) * k by
     rw [Nat.add_mul, Nat.two_mul]
     omega)
@@ -121,13 +122,13 @@ theorem physical_exec {h low r k w base m : ℕ} (tape : Fetch.ProgramTape.Layou
   obtain ⟨d, hd, hdm, hds, hdv⟩ := Header.exec_row prev mem before hHeader hk
     (fun j _ => congrFun hp j)
   obtain ⟨a, ha, ham, hav, hao, hai⟩ :=
-    Operand.Fetched.exec_readback tape p 0 before mem hPrev hk (by omega) image hp
+    Operand.Fetched.exec_readback tape p 0 before mem hPrev hk image hp
       (indexFit _) pcRoom
   obtain ⟨b, hb, hbm, hbv, _, hbi⟩ :=
-    Operand.Fetched.exec_readback tape p 1 before mem hPrev hk (by omega) image hp
+    Operand.Fetched.exec_readback tape p 1 before mem hPrev hk image hp
       (indexFit _) pcRoom
   obtain ⟨c, hc, hcm, hcv, _, hci⟩ :=
-    Operand.Fetched.exec_readback tape p 2 before mem hPrev hk (by omega) image hp
+    Operand.Fetched.exec_readback tape p 2 before mem hPrev hk image hp
       (indexFit _) pcRoom
   obtain ⟨s, hs, hsm, hsb, hsv⟩ := Operand.Slot.physical_exec (base := base) v o
     fixedAt pre ticks mem out hSlot hw ho

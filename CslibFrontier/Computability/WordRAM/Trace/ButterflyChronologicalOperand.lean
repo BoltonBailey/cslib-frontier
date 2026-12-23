@@ -96,9 +96,11 @@ private theorem args_exec {m base i r k w : ℕ} (x : Data 18)
   fin_cases j <;> wram_simp [Data.comap_regs, PackedFieldScan.initial, physical] <;> rfl
 
 /-- The physical word selection resolves every index, including out-of-range register numbers.
-All reads are from the predecessor and the entire memory is preserved. -/
+Only a zero-width read needs an independent bound on the register index.
+At positive width the final address already bounds the index. -/
 theorem exec_from {m base i r k w : ℕ} (x : Data 18) (H : Ready base i r k w x)
-    (bounds : i < r → Fits m (i + 2) ∧ Fits m (base + (i + 2) * k + k) ∧ k ≤ m) :
+    (bounds : i < r → (k = 0 → Fits m (i + 2)) ∧
+      Fits m (base + (i + 2) * k + k) ∧ k ≤ m) :
     ∃ y, ExecWithin m code x y (11 * k + 17) ∧ y.mem = x.mem ∧
       y.regs value = if i < r then
         (BitString.equivFin k (PackedFieldScan.bits x.mem (base + (i + 2) * k) k)).val % 2 ^ w
@@ -108,7 +110,13 @@ theorem exec_from {m base i r k w : ℕ} (x : Data 18) (H : Ready base i r k w x
   apply WP.exists_execWithin
   unfold code
   by_cases hi : i < r
-  · obtain ⟨indices, last, wide⟩ := bounds hi
+  · obtain ⟨empty, last, wide⟩ := bounds hi
+    have indices : Fits m (i + 2) := by
+      by_cases hk : k = 0
+      · exact empty hk
+      · apply last.of_le
+        have := Nat.le_mul_of_pos_right (i + 2) (Nat.pos_of_ne_zero hk)
+        omega
     wram_exec [ri, rr, hi]
     unfold loadOperand
     wram_call (args_exec x H indices last) with a ⟨ham, har⟩
@@ -151,11 +159,12 @@ private theorem read_eq {base i r k w cap : ℕ} (before : BitString (tickWidth 
   · simp only [hi, ↓reduceDIte, ↓reduceIte]
 
 /-- Read a predecessor field with an independently chosen value cap. The packed row
-layout continues to use the original public slot width. Only an in-range
-selector needs room for the two header fields in its index. -/
+layout continues to use the original public slot width. An out-of-range selector reads
+no word and needs no address or width bound. -/
 theorem exec_row_with_cap {m base i r k w cap : ℕ} (before : BitString (tickWidth r k w))
     (x : Data 18) (ready : Ready base i r k cap x)
-    (index : i < r → Fits m (i + 2)) (room : Fits m (base + (r + 2) * k)) (wide : k ≤ m)
+    (index : k = 0 → i < r → Fits m (i + 2))
+    (bounds : i < r → Fits m (base + (r + 2) * k) ∧ k ≤ m)
     (image : PackedFieldScan.bits x.mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
     let row := rowPart before
@@ -164,7 +173,8 @@ theorem exec_row_with_cap {m base i r k w cap : ℕ} (before : BitString (tickWi
       y.regs value = PublicControl.register s i := by
   intro row s
   obtain ⟨y, hy, hm, hv⟩ := exec_from x ready
-    (fun hi => ⟨index hi, fits_block room (i + 2) (by omega), wide⟩)
+    (fun hi => ⟨fun hk => index hk hi, fits_block (bounds hi).1 (i + 2) (by omega),
+      (bounds hi).2⟩)
   exact ⟨y, hy, hm, hv.trans (read_eq (cap := cap) before x.mem image)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Operand
