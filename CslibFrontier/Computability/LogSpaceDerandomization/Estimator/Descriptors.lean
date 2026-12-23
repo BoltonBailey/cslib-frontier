@@ -246,4 +246,10 @@ theorem descCount_le (m l N d : ℕ) :
         gcongr <;> exact hself _
     _ = _ := by ring
 
+/-- The number of descriptors grows with the slack. -/
+theorem descCount_mono {m l N d d' : ℕ} (h : d ≤ d') : descCount m l N d ≤ descCount m l N d' := by
+  unfold descCount
+  have : 1 ≤ letterCount 3 := by norm_num [letterCount]
+  gcongr
+
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
