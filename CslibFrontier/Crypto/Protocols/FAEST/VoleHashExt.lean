@@ -45,7 +45,10 @@ non-vacuity witnesses (`0 < collisionProb ≤ RHS < 1`) (intermediate step towar
 
 ## References
 
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], Version 2.0 (2025),
+  Section 3.2 (Finite field Arithmetic: irreducible polynomials `P_8`, `P_64`, `P_128`, `P_256`,
+  printed/PDF pp. 14-15) and Section 4.3 (Universal Hashing, Figure 4.4, Sections 4.3.1-4.3.4,
+  Propositions 4.6-4.9, `VOLEHash` Lemma 4.10, and `ZKHash` Lemma 4.11, printed/PDF pp. 22-25).
 * `CslibFrontier/Crypto/Protocols/FAEST/VoleHash.lean`,
   `CslibFrontier/Foundations/FieldTheory/Finite/BinaryField.lean`,
   `CslibFrontier/Foundations/FieldTheory/Finite/GF2Pow64.lean`,

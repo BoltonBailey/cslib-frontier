@@ -50,9 +50,17 @@ Core protocol and transcript framing layer for the unified multi-round Fiat–Sh
 
 ## References
 
-* [FiatShamir1986]; [AFK2022] (locator not verified);
-  [BertoniDaemenPeetersVanAssche2008] (locator not verified);
-  [BonehShoup2023], Section 19.4 (locator not verified).
+* [FiatShamir1986];
+* [AFK2022] (verified against the open-access *J. Cryptol.* 36:36 (2023) extended version of
+  TCC 2022: Section 2.1, Definitions 1 and 3, `(2μ + 1)`-move public-coin interactive proofs,
+  pp. 7-8; Section 2.2, Definitions 6 and 7, `(k_1, ..., k_μ)`-trees of transcripts and
+  special soundness, pp. 8-9);
+* [BertoniDaemenPeetersVanAssche2008] (verified against the 17-page author PDF: Section 3.1,
+  Definition 2 and Algorithm 1, sponge construction `S[F]`, pp. 5-6; Section 3.3, padded sponge
+  construction, p. 7);
+* [BonehShoup2023], v0.6, Section 19.4 (Sigma protocols: basic definitions, Section 19.4.1
+  Special soundness, and Section 19.4.2 Special honest verifier zero knowledge, printed
+  pp. 771-774 / PDF pp. 785-788).
 -/
 
 public section

@@ -20,7 +20,8 @@ import CslibFrontier.Foundations.Data.Hamming
 
 This module formalizes the combinatorial and algebraic core of the Daemen–Rijmen wide-trail design
 strategy ([DaemenRijmen2001], [DaemenRijmen2002], locator not verified) for Substitution–Permutation
-Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified):
+Network (SPN) block ciphers such as AES ([NIST2023FIPS197], Update 1, May 9, 2023, Sections
+5.1.2-5.1.3 and 5.3.3, printed pp. 14-15 and 24 / PDF pp. 22-23 and 32):
 
 1. **Branch number (`branchNumber`), Singleton bound, and MDS diffusion (`IsMDS`)**: using
    Mathlib's `hammingNorm` for bundle weight and `ℕ∞` for the infimum (`⊤` in degenerate cases
@@ -91,7 +92,10 @@ Network (SPN) block ciphers such as AES ([NIST2023FIPS197], locator not verified
   verified).
 * [J. Daemen and V. Rijmen, *The Design of Rijndael: AES -- The Advanced Encryption Standard*]
   [DaemenRijmen2002] (locator not verified).
-* [NIST, *Advanced Encryption Standard (AES)*, FIPS 197][NIST2023FIPS197] (locator not verified).
+* [NIST, *Advanced Encryption Standard (AES)*, FIPS 197][NIST2023FIPS197], Update 1 (May 9, 2023),
+  Section 5.1.2 (`SHIFTROWS()`, Eq. (5.5), printed p. 14 / PDF p. 22), Section 5.1.3
+  (`MIXCOLUMNS()`, Eqs. (5.6)-(5.8), printed p. 15 / PDF p. 23), and Section 5.3.3
+  (`INVMIXCOLUMNS()`, Eqs. (5.13)-(5.15), printed p. 24 / PDF p. 32).
 * [R. C. Singleton, *Maximum distance q-nary codes*][Singleton1964] (locator not verified).
 -/
 
@@ -430,8 +434,8 @@ theorem activeColCount_pos_iff {k : ℕ} {α : Type*} [Zero α] [DecidableEq α]
     refine ⟨c, Finset.mem_filter.mpr ⟨Finset.mem_univ c, fun h0 => hrc (congrFun h0 r)⟩⟩
 
 /-- **AES-style distinct-column `ShiftRows`**: row `r` is cyclically shifted left by `r` columns
-(`(shiftRows s) r c = s r (c + r)` in `Fin k`, matching FIPS 197, Section 5.1.2, locator not
-verified). -/
+(`(shiftRows s) r c = s r (c + r)` in `Fin k`, matching FIPS 197 Update 1, Section 5.1.2,
+Eq. (5.5), printed p. 14 / PDF p. 22). -/
 @[expose] def shiftRows {k : ℕ} {α : Type*} (s : State k α) : State k α :=
   fun r c => s r (c + r)
 
@@ -874,7 +878,8 @@ end WideTrailEngine
 section AESMixColumns
 
 /-- First row `[0x02, 0x03, 0x01, 0x01]` of the FIPS 197 circulant AES MixColumns matrix
-(FIPS 197, Section 5.1.3, Eq. (5.6), locator not verified). -/
+(FIPS 197 Update 1, Section 5.1.3, Eq. (5.7), printed p. 15 / PDF p. 23; Eq. (5.6) gives the
+column word `[{02}, {01}, {01}, {03}]`). -/
 @[expose] def aesMixColsCoeffs (j : Fin 4) : ℕ :=
   match j.val with
   | 0 => 0x02
@@ -919,7 +924,8 @@ private theorem byteToGF256_matMul (A B : Fin 4 → Fin 4 → ℕ) (r c : Fin 4)
     byteToGF256_xor, byteToGF256_mul]
 
 /-- The AES MixColumns matrix satisfies `M ^ 4 = 1` over `BinaryField 8` (and hence `M ^ 3` is
-the exact FIPS 197 `InvMixColumns` matrix, locator not verified). -/
+the exact FIPS 197 `InvMixColumns` matrix; FIPS 197 Update 1, Section 5.3.3, Eq. (5.14),
+printed p. 24 / PDF p. 32). -/
 theorem aesMixColumnsMatrix_pow_four : aesMixColumnsMatrix ^ 4 = 1 := by
   let M2 : Fin 4 → Fin 4 → ℕ := matMulGF256Byte aesMixColsByteMatrix aesMixColsByteMatrix
   let M4 : Fin 4 → Fin 4 → ℕ := matMulGF256Byte M2 M2
@@ -1012,8 +1018,9 @@ private theorem orderEmb_fin_self_eq_id {k : ℕ} (I : Fin k ↪o Fin k) (i : Fi
   exact congrArg (fun f : Fin k ↪o Fin k => f i) (h1.trans h2.symm)
 
 /-- **AES MixColumns is MDS**: every monotone `r × r` minor of `aesMixColumnsMatrix` is nonzero,
-so `IsMDS aesMixColumns` and `branchNumber aesMixColumns = 5`
-([DaemenRijmen2002], [NIST2023FIPS197], locator not verified). -/
+so `IsMDS aesMixColumns` and `branchNumber aesMixColumns = 5` ([NIST2023FIPS197], Update 1,
+Section 5.1.3, Eq. (5.7), printed p. 15 / PDF p. 23; [DaemenRijmen2002], locator not
+verified). -/
 theorem isMDS_aesMixColumns : IsMDS aesMixColumns := by
   change IsMDS aesMixColumnsMatrix.mulVec
   rw [isMDS_mulVec_iff_forall_orderEmb_submatrix_det_ne_zero (by decide)]
@@ -1100,7 +1107,8 @@ theorem aesMixColumns_zero : aesMixColumns 0 = 0 := by
 
 /-- **AES 4-round Wide-Trail Theorem (differential MixColumns)**: every nonzero 4-round trail
 through the actual AES `ShiftRows` and differential `MixColumns` layers over `GF(2⁸)` activates
-**at least `25` S-boxes** ([DaemenRijmen2001], [DaemenRijmen2002], [NIST2023FIPS197], locator not
+**at least `25` S-boxes** ([NIST2023FIPS197], Update 1, Sections 5.1.2-5.1.3, Eqs. (5.5) and
+(5.7), printed pp. 14-15 / PDF pp. 22-23; [DaemenRijmen2001], [DaemenRijmen2002], locators not
 verified). -/
 theorem wideTrail_aes_fourRound_activeSBoxes_ge_25
     (t : FourRoundTrail aesMixColumns) (hnonzero : t.inSB1 ≠ 0) :

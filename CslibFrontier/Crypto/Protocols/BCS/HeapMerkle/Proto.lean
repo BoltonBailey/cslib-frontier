@@ -50,8 +50,11 @@ straight-line trace extraction with consistency theorems.
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
   (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  v1.2 (2026-03-25), Chapter 25 (Section 25.1 Construction 25.1.1, printed pp. 274-275 / PDF
+  pp. 290-291; Section 25.2 Theorem 25.2.1, printed p. 278 / PDF p. 294) and Chapter 29,
+  Section 29.1 (Any message length, Definitions 29.1.1-29.1.4, printed pp. 322-326 / PDF
+  pp. 338-342).
 -/
 
 public section

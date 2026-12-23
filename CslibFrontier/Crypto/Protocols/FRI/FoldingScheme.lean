@@ -16,8 +16,8 @@ public import CslibFrontier.Crypto.Protocols.ZK.Folding
 
 Instantiates `Cslib.Crypto.Protocols.ZK.FoldingScheme` for two-to-one random linear combination
 folding of Reed–Solomon codewords `Cslib.Code.reedSolomon α k` ([ReedSolomon1960];
-[BenSassonBentovHoreshRiabzev2018], locator not verified; [BenSassonCarmonIshaiKoppartySaraf2020],
-locator not verified):
+[BenSassonBentovHoreshRiabzev2018], Section 2.1, Eq. (3), pp. 14:10-14:11 / PDF pp. 10-11;
+[BenSassonCarmonIshaiKoppartySaraf2020], locator not verified):
 
 * **Instances**: received words `U : ι → F` over evaluation points `α : ι → F`.
 * **Witnesses**: low-degree polynomials `p : F[X]` with `p.degree < k` evaluating to `U` on `α`
@@ -51,7 +51,10 @@ locator not verified):
 
 * [I. S. Reed, G. Solomon, *Polynomial codes over certain finite fields*][ReedSolomon1960].
 * [E. Ben-Sasson, I. Bentov, Y. Horesh, M. Riabzev, *Fast Reed–Solomon Interactive Oracle Proofs
-  of Proximity*][BenSassonBentovHoreshRiabzev2018] (locator not verified).
+  of Proximity*][BenSassonBentovHoreshRiabzev2018], ICALP 2018, LIPIcs vol. 107, Art. 14,
+  Section 2.1 (FRI overview and random linear folding
+  `Q^{(1)}(x^{(0)}, Y) = P_0^{(1)}(Y) + x^{(0)} P_1^{(1)}(Y)`, Eq. (3), printed pp. 14:10-14:11 /
+  PDF pp. 10-11).
 * [E. Ben-Sasson, D. Carmon, Y. Ishai, S. Kopparty, S. Saraf, *Proximity Gaps for Reed–Solomon
   Codes*][BenSassonCarmonIshaiKoppartySaraf2020] (locator not verified).
 -/

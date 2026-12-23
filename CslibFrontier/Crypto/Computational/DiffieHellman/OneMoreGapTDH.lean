@@ -56,9 +56,11 @@ The adversary outputs `out : Output` consisting of a target tweak `t* = (out.tar
 
 This game models the interactive one-more gap tweaked-inversion setting behind the `3HashSDHI`
 POPRF construction and one-more gap strong Diffie–Hellman inversion (OM-Gap-SDHI) assumption of
-Tyagi et al. (EUROCRYPT 2022 / ePrint 2021/864, locator not verified), adopted in IETF RFC 9497
-POPRF mode `0x02` under the name `3HashTDH` (locator not verified). Explicit modeling choices and
-potential deviations from the paper figure (whose exact specification was not verified here):
+Tyagi et al. (EUROCRYPT 2022 / ePrint 2021/864, locator not verified), adopted in IRTF RFC 9497
+(Section 3.1, `modePOPRF = 0x02`; Section 3.3.3, `BlindEvaluate` tweaked-key inversion
+`t = skS + m` and `G.ScalarInverse(t) * blindedElement`; Section 7.2.2, naming the construction
+`3HashSDHI`, not `3HashTDH`). Explicit modeling choices and potential deviations from the paper
+figure (whose exact specification was not verified here):
 
 * Challenges are sampled uniformly from nonzero (unit) multiples `(ZMod (F.order d))ˣ • g`
   rather than all of `F.Carrier d` (excluding the identity element `0`).
@@ -137,8 +139,10 @@ potential deviations from the paper figure (whose exact specification was not ve
   verified): introduces the `3HashSDHI` POPRF construction and the one-more gap strong
   Diffie–Hellman inversion (OM-Gap-SDHI) assumption.
 * A. Davidson, A. Faz-Hernandez, N. Sullivan, and C. A. Wood, *Oblivious Pseudorandom Functions
-  (OPRFs) Using Prime-Order Groups*, IETF RFC 9497, December 2023 (locator not verified):
-  adopts the POPRF mode `0x02` tweaked-key inversion `(sk + t)⁻¹` under the name `3HashTDH`.
+  (OPRFs) Using Prime-Order Groups*, IRTF RFC 9497, December 2023, Section 3.1
+  (`modePOPRF = 0x02`), Section 3.3.3 (`BlindEvaluate` tweaked-key inversion `t = skS + m` and
+  `G.ScalarInverse(t) * blindedElement`), and Section 7.2.2 (naming the underlying construction
+  `3HashSDHI`, not `3HashTDH`).
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*][KatzLindell2020], 3rd edition,
   §12.4.4, p. 434 (`GapCDH` and fixed-base DDH oracle `ddhFunctionOracle`).
 -/

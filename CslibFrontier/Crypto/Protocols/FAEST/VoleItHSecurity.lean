@@ -68,8 +68,9 @@ of `voleItHIdeal5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` a
   `delta`) into one record because `PublicCoinIOP` uses a single `Chal` type across rounds; each
   round ignores its unused fields, while `Fintype.card (VoleItHChal ...)` reflects all three
   fields in the `(t_FS + 2)² / |Chal|` BCS challenge-collision term.
-* **Source correspondence:** explicit-constant bounds in the style of [BaumBMRS2023] and
-  [BaumEtAl2025FAEST]; exact theorem-number and constant locators are not verified.
+* **Source correspondence:** explicit-constant bounds in the style of [BaumEtAl2025FAEST]
+  (Sections 2.1-2.3, 7.2-7.3, and 9.5.1-9.5.4) and [BaumBMRS2023] (locator not verified); exact
+  theorem-number and constant equivalence is not claimed.
 
 ## Main definitions
 
@@ -99,8 +100,10 @@ of `voleItHIdeal5MoveIOP_rbr_escape_le` at `τ = 2` with inconsistent `uTrees` a
 
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head*][BaumBMRS2023], CRYPTO 2023 (locator not verified).
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST]
-  (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], Version 2.0 (2025),
+  Sections 2.1-2.3 (VOLEitH and QuickSilver overview, printed/PDF pp. 6-12), Sections 7.2-7.3
+  (Signing and Verification, `w_grind` trailing-zero check on `chall_3`, printed/PDF pp. 56-59),
+  and Sections 9.5.1-9.5.4 (FAEST IP/IOP and RBR soundness, printed/PDF pp. 83-92).
 * [E. Ben-Sasson, A. Chiesa, and N. Spooner, *Interactive Oracle
   Proofs*][BenSassonChiesaSpooner2016], TCC 2016 (locator not verified).
 -/

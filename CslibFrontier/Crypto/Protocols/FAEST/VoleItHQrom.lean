@@ -65,9 +65,10 @@ concrete `TwoChannelQromAlg` witness over `BinaryField 16` (`λ = 16`, `τ = 1`,
   soundness remain open in #6042 and #5293.
 * **Norm hypotheses:** both `voleItHIdealLeaf_transcript_qrom_zk_hybrid` and the BCS QROM theorem
   allow sub-normalized initial states (`‖init‖ ≤ 1`).
-* **Source correspondence:** original explicit-constant compositions motivated by [BaumBMRS2023],
-  [BaumEtAl2025FAEST], [AHU2019], [CMS2019], and [Zhandry2019]; no internal theorem, lemma, or
-  section locators are attributed (locators not verified).
+* **Source correspondence:** original explicit-constant compositions motivated by
+  [BaumEtAl2025FAEST] (Sections 9.4.2, 9.5.4, and 9.7) and by [BaumBMRS2023], [AHU2019],
+  [CMS2019], and [Zhandry2019] (locators not verified); no internal theorem or lemma equivalence
+  is claimed.
 
 ## Main definitions
 
@@ -96,7 +97,10 @@ concrete `TwoChannelQromAlg` witness over `BinaryField 16` (`λ = 16`, `τ = 1`,
 
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head*][BaumBMRS2023], CRYPTO 2023 (locator not verified).
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], Version 2.0 (2025),
+  Section 9.4.2 (Hiding of `VOLECommit`, printed/PDF pp. 76-78), Section 9.5.4 (FAEST IOP is
+  RBR-sound, printed/PDF pp. 90-92), and Section 9.7 (QROM proof, Sections 9.7.1-9.7.6,
+  Corollary 9.43, printed/PDF pp. 95-105).
 * [A. Ambainis, M. Hamburg, D. Unruh, *Quantum Security Proofs Using Semi-classical
   Oracles*][AHU2019], CRYPTO 2019 (locator not verified).
 * [A. Chiesa, P. Manohar, N. Spooner, *Succinct Arguments in the Quantum Random Oracle

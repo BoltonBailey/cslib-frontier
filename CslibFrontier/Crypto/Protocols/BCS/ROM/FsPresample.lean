@@ -62,8 +62,10 @@ attributed).
 
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016],
   TCC 2016 (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  v1.2 (2026-03-25), background context: Chapter 25, Section 25.1 (Construction 25.1.1, printed
+  pp. 274-275 / PDF pp. 290-291) and Chapter 26, Section 26.2 (Zero knowledge of BCS, Theorem
+  26.2.1 and Construction 26.2.2, printed pp. 297-301 / PDF pp. 313-317).
 -/
 
 public section

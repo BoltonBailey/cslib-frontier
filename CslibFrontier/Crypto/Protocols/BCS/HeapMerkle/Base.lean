@@ -49,12 +49,16 @@ Leaf `idx < n` at node `n + idx` decomposes as `2 ^ (heapDepth n idx) + heapPos 
 
 ## References
 
-* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023] (locator not
-  verified).
+* [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6,
+  Section 8.9 (Merkle trees, printed pp. 320-322 / PDF pp. 336-338) and Section 8.9.1
+  (Authenticated data structures, Theorem 8.8, printed pp. 323-324 / PDF pp. 339-340).
 * [E. Ben-Sasson, A. Chiesa, N. Spooner, *Interactive Oracle Proofs*][BenSassonChiesaSpooner2016]
   (locator not verified).
-* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024]
-  (locator not verified).
+* [A. Chiesa, E. Yogev, *Building Cryptographic Proofs from Hash Functions*][ChiesaYogev2024],
+  v1.2 (2026-03-25), Chapter 18 (Section 18.1 Remark 18.1.7, printed pp. 188-189 / PDF
+  pp. 204-205; Section 18.4 Binding, Lemmas 18.4.1-18.4.2, printed pp. 194-197 / PDF pp. 210-213;
+  Section 18.5.1 Construction 18.5.3, printed p. 199 / PDF p. 215) and Chapter 29, Section 29.1
+  (Any message length, Definitions 29.1.1-29.1.4, printed pp. 322-326 / PDF pp. 338-342).
 -/
 
 public section

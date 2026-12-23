@@ -48,7 +48,8 @@ verified) cryptanalysis for block-cipher S-boxes:
    differential uniformity, and combine this with a concrete 4-solution witness at `(0x01, 0x1F)`
    to prove `differentialUniformity aesSBox = 4` and
    `bitVecDifferentialUniformity aesSBoxBitVec = 4` for the actual `Cslib.Crypto.AES.sbox`
-   ([NIST2023FIPS197], Section 5.1.1, locator not verified).
+   ([NIST2023FIPS197], Update 1, May 9, 2023, Section 5.1.1, Eqs. (5.2)-(5.4) and Table 4,
+   printed pp. 13-14 / PDF pp. 21-22).
 
 ## Main definitions
 
@@ -91,7 +92,8 @@ verified) cryptanalysis for block-cipher S-boxes:
 * [M. Matsui, *Linear Cryptanalysis Method for DES Cipher*][Matsui1993] (locator not verified).
 * [K. Nyberg, *Differentially Uniform Mappings for Cryptography*][Nyberg1993] (locator not
   verified).
-* [NIST, *Advanced Encryption Standard (AES)*, FIPS 197][NIST2023FIPS197] (locator not verified).
+* [NIST, *Advanced Encryption Standard (AES)*, FIPS 197][NIST2023FIPS197], Update 1 (May 9, 2023),
+  Section 5.1.1 (`SUBBYTES()`, Eqs. (5.2)-(5.4) and Table 4, printed pp. 13-14 / PDF pp. 21-22).
 -/
 
 public section
@@ -1061,7 +1063,8 @@ private theorem aesSBox_eq_affine_comp_inv (x : BitString 8) :
     Equiv.apply_symm_apply, AES.sbox, AES.affine, aesAffineLinear]
 
 /-- **Exact differential uniformity of the AES S-box**: `differentialUniformity aesSBox = 4`
-for the FIPS 197 S-box `Cslib.Crypto.AES.sbox` ([NIST2023FIPS197], [Nyberg1993], locator not
+for the FIPS 197 S-box `Cslib.Crypto.AES.sbox` ([NIST2023FIPS197], Update 1, Section 5.1.1,
+Eqs. (5.2)-(5.4) and Table 4, printed pp. 13-14 / PDF pp. 21-22; [Nyberg1993], locator not
 verified). -/
 theorem differentialUniformity_aesSBox : differentialUniformity aesSBox = 4 := by
   apply le_antisymm

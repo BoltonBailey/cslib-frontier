@@ -26,9 +26,10 @@ import CslibFrontier.Tactic.SuppCases
 
 This module builds on `CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity` to provide an
 **intermediate concrete single-shot reduction layer** for Auth-mode Hybrid Public Key Encryption
-(RFC 9180, Section 6.2, and Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel, EUROCRYPT 2021,
-Sections 3 and 6; locators not verified): fixed-instance `NNReal` concrete advantage / forgery
-bounds paired with direct strict-PPT / strict oracle-PPT reduction efficiency certificates:
+(IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1; Alwen, Blanchet, Hauck, Kiltz, Lipp, and Riepel,
+EUROCRYPT 2021, Sections 3 and 6, locator not verified): fixed-instance `NNReal` concrete
+advantage / forgery bounds paired with direct strict-PPT / strict oracle-PPT reduction efficiency
+certificates:
 
 1. **Auth-mode Insider-`IND-CCA2` (`hpkeAuth_indCca2_adv_le`):** defines `AuthKEM`, embeds it
    into `AuthKEM.toEffectiveKEM`, and reduces single-shot Insider-CCA2 (where the adversary
@@ -96,8 +97,10 @@ registration are tracked in `#18314`.
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Section 6.2 (locator not verified).
+* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Sections 4 and 4.1 (`AuthEncap` and `AuthDecap`), Section 5.1.3 (`SetupAuthS`
+  and `SetupAuthR`), and Section 6.1 (single-shot `Seal<MODE>` and `Open<MODE>` templates for
+  `Auth` mode; Section 6.2 is `Secret Export`).
 * J. Alwen, B. Blanchet, E. Hauck, E. Kiltz, B. Lipp, and D. Riepel, *Analysing the HPKE
   Standard*, EUROCRYPT 2021, Sections 3 and 6 (locator not verified).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -491,8 +494,8 @@ private theorem eval_authKemInsiderCcaExp_eq_base (K : AuthKEM) (sampleSS : Prob
 
 /-- **Intermediate concrete single-shot Auth-mode HPKE Insider-`IND-CCA2` reduction bound**
 (fixed-instance advantage inequality, not an asymptotic `Negligible` security theorem; see `#18314`
-for multi-message/asymptotic extensions and primary-source verification against RFC 9180, Section
-6.2, and Alwen et al., EUROCRYPT 2021, Section 6.2, locators not verified): even when the adversary
+for multi-message/asymptotic extensions; IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1; Alwen et
+al., EUROCRYPT 2021, Section 6.2, locator not verified): even when the adversary
 receives the sender's secret key `skS` (insider corruption) and queries `OpenAuth` under arbitrary
 `pkS'`, Auth-mode `IND-CCA2` advantage is bounded by twice the Auth-KEM Insider-CCA advantage of
 `hpkeAuthKemRed`, plus the Phase-1 encapsulation-guessing loss `2 * q₁ * γ`, plus twice the KDF-PRF
@@ -1128,9 +1131,9 @@ private theorem senderAuth_freshEnc_aeadBound
 
 /-- **Intermediate concrete single-shot, non-adaptive Auth-mode HPKE Sender Authentication
 (`INT-CTXT`) reduction bound** (fixed-instance forgery-probability inequality, not an asymptotic
-`Negligible` security theorem; see `#18314` for multi-message/adaptive/asymptotic extensions and
-primary-source verification against RFC 9180, Section 6.2, and Alwen et al., EUROCRYPT 2021,
-Section 6.3, locators not verified): for any `AuthKEM` `K`, key schedule `ks`, nonce-based AEAD
+`Negligible` security theorem; see `#18314` for multi-message/adaptive/asymptotic extensions;
+IRTF RFC 9180, Sections 4, 4.1, 5.1.3, and 6.1; Alwen et al., EUROCRYPT 2021, Section 6.3,
+locator not verified): for any `AuthKEM` `K`, key schedule `ks`, nonce-based AEAD
 `aead`, and single-shot non-adaptive outsider forging adversary `A`, the probability of producing
 any nontrivial valid Auth-mode ciphertext (whether `enc_f = enc*` or `enc_f ≠ enc*`) is bounded by
 the Auth-KEM Outsider-Auth advantage, two KDF-PRF advantages, one-time AEAD `INT-CTXT`, and

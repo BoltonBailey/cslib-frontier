@@ -62,7 +62,10 @@ In particular:
 
 ## References
 
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], Version 2.0 (2025),
+  Sections 5.1-5.3 (BAVC building blocks, `BAVC.Commit`, `BAVC.Open`, `BAVC.Reconstruct`,
+  Figures 5.2-5.5, Proposition 5.1, printed/PDF pp. 26-31) and Section 9.4.1 (Binding of
+  `VOLECommit`, Lemma 9.15, printed/PDF pp. 72-76).
 * `CslibFrontier.Crypto.Protocols.FAEST.BavcVole`.
 -/
 

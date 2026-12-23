@@ -29,8 +29,9 @@ self-delimiting domain-separation tags (`DomainTag`), together with concrete neg
 showing why intra-stage and export/chaining domain collisions break key-schedule pseudorandomness.
 
 The extract-and-expand pattern and multi-stage chaining design are motivated by HKDF and modern
-handshake key schedules (Krawczyk, CRYPTO 2010, locator not verified; RFC 5869, locator not
-verified), but this module does **not** formalize Krawczyk (CRYPTO 2010) or RFC 5869. Single-key
+handshake key schedules (Krawczyk, CRYPTO 2010, locator not verified; RFC 5869, Section 2.2,
+p. 3, and Section 2.3, pp. 3-4), but this module does **not** formalize Krawczyk (CRYPTO 2010)
+or RFC 5869. Single-key
 PRF advantage is taken from `Cslib.Crypto.PRF.advantage` ([BonehShoup2023], Section 4.4);
 Dual-PRF second-key advantage `dualPRFSecondAdv` is defined directly via `Function.swap` on that
 single-key game. Self-delimiting `DomainTag` encoding reuses the 2-byte big-endian framing codec
@@ -110,8 +111,8 @@ finite byte strings (`Cslib.Crypto.FixedBytes`).
   Version 2.2*, RFC 8017, November 2016][RFC8017], Sections 4.1–4.2 (source for `i2osp` / `os2ip`).
 * Background motivation only (not formalized here): H. Krawczyk, *Cryptographic Extraction and Key
   Derivation: The HKDF Scheme*, CRYPTO 2010 (locator not verified); H. Krawczyk and P. Eronen,
-  *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*, IETF RFC 5869, May 2010
-  (locator not verified).
+  *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*, IETF RFC 5869, May 2010,
+  Section 2.2 (`Step 1: Extract`, p. 3) and Section 2.3 (`Step 2: Expand`, pp. 3-4).
 -/
 
 public section

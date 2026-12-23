@@ -49,10 +49,10 @@ VOLE-in-the-Head soundness instantiations, building on
   verifier rejection on a uniform `(λ + wExtra)`-bit challenge (not a stateful XOF counter), and
   `extraGrindingDecode` takes `BitString wExtra` directly (not bridged here to `extraGrindingOk`
   on a `32`-bit word). Both `extraGrindingOk` and `extraGrindingMask` saturate at `32 ≤ wExtra`.
-* **Source correspondence:** explicit-constant parameterizations motivated by [BaumBMRS2023],
-  [BaumEtAl2026FAEST], and [VoleMole2026] (the extra `wExtra`-bit grinding beyond `λ` bits is an
-  extension beyond the pinned [VoleMole2026] revision `87af6871`; exact source theorem locators are
-  not verified, and these are not presented as cited theorem endpoints).
+* **Source correspondence:** explicit-constant parameterizations motivated by [BaumBMRS2023]
+  (locator not verified), [BaumEtAl2026FAEST], and [VoleMole2026] (the extra `wExtra`-bit grinding
+  beyond `λ` bits is an extension beyond the pinned [VoleMole2026] revision `87af6871`; these
+  constructions are not presented as cited theorem endpoints).
 
 ## Main definitions
 
@@ -78,9 +78,17 @@ VOLE-in-the-Head soundness instantiations, building on
 
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
   VOLE-in-the-Head*][BaumBMRS2023], CRYPTO 2023 (locator not verified).
-* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], version 3.0
-  (locator not verified).
-* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026] (locator not verified).
+* [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], Version 3.0
+  (September 1, 2026), Section 2.1 (Challenge Grinding, printed/PDF pp. 7-8), Section 3.1
+  (`w_grind` parameter, printed/PDF pp. 13-15), Section 5.5 (Challenge Decomposition
+  `chall[λ - w_grind .. λ) = 0^{w_grind}`, printed/PDF pp. 33-34), Sections 8.2-8.3 (Signing
+  32-bit counter grinding loop `ctr = 2^32 - 1` and Verification, printed/PDF pp. 64-67), and
+  Section 10.9.4 (Claim 2 ZKHash check, `chall_3` grinding suffix, and Corollary 10.41,
+  printed/PDF pp. 111-115).
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], GitHub repository
+  `cloudflareresearch/vole-mole`, commit `87af6871f49d29f9613ee893485c50566ca7d620` (2026-11-18),
+  `README.md` (PomFRIT, VOLE-IHAT, and VOLE-ACT post-quantum anonymous credentials over FAEST
+  VOLE-in-the-Head).
 -/
 
 public section

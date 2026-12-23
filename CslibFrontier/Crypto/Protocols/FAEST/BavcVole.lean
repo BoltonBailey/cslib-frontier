@@ -61,7 +61,11 @@ under #4987.
 
 ## References
 
-* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST] (locator not verified).
+* [C. Baum et al., *FAEST v2: Algorithm Specifications*][BaumEtAl2025FAEST], Version 2.0 (2025),
+  Section 3.1 (`param := (λ, τ, w_grind, T_open, ...)`, printed/PDF pp. 13-14) and Sections
+  5.1-5.5 (`BAVC.PosInTree`, Figure 5.2, `BAVC.Open` threshold `n_h - 2τ + 1 > T_open`,
+  Figure 5.4, Proposition 5.1, Seed Expansion and Conversion to VOLE, Challenge Decomposition,
+  printed/PDF pp. 26-36).
 * `CslibFrontier.Crypto.Protocols.FAEST.Challenge`,
   `CslibFrontier.Crypto.Protocols.FAEST.Conversion`,
   `CslibFrontier.Crypto.Protocols.VOLE.Basic`.

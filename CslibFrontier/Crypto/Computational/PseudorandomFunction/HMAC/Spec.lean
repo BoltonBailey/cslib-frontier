@@ -14,9 +14,9 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # RFC 2104 Single-Key HMAC over Iterated Compression Functions
 
-This module formalizes single-key HMAC (RFC 2104, Section 2; Bellare 2006 / 2015, *New Proofs for
-NMAC and HMAC: Security without Collision Resistance*, locator not verified) in two complementary,
-explicitly bridged layers:
+This module formalizes single-key HMAC (RFC 2104, Section 2, p. 3, and Section 3, p. 4; Bellare
+2006 / 2015, *New Proofs for NMAC and HMAC: Security without Collision Resistance*, locator not
+verified) in two complementary, explicitly bridged layers:
 
 1. **Word-level iterated-compression HMAC (`Cslib.Crypto.PRF.hmacWord`)** over an arbitrary
    compression function `F : List Bool → List Bool → List Bool`, public chaining-state IV schedule
@@ -59,7 +59,7 @@ explicitly bridged layers:
 ## References
 
 * H. Krawczyk, M. Bellare, R. Canetti, *HMAC: Keyed-Hashing for Message Authentication*, RFC 2104,
-  February 1997 (locator not verified).
+  February 1997, Section 2 (`Definition of HMAC`, p. 3) and Section 3 (`Keys`, p. 4).
 * M. Bellare, *New Proofs for NMAC and HMAC: Security without Collision Resistance*, CRYPTO 2006 /
   Journal of Cryptology 28(4), 2015 (locator not verified).
 * [National Institute of Standards and Technology, *The Keyed-Hash Message Authentication Code
