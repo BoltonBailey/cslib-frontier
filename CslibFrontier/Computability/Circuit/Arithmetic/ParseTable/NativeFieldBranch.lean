@@ -43,9 +43,9 @@ def branchCode {regs : ℕ} (bank : Fin 16 ↪ Fin regs) (draw : Fin regs) (pc e
 
 /-- The multiplicity loop has constant code size, independent of the field. -/
 theorem branchCode_length {regs : ℕ} (bank : Fin 16 ↪ Fin regs) (draw : Fin regs) (pc entry : ℕ) :
-    (branchCode bank draw pc entry).length = (code.rename bank).size + 7 := by
+    (branchCode bank draw pc entry).length = code.size + 7 := by
   simp only [branchCode, multiplicityGate, List.length_append, List.length_map,
-    Code.length_assemble, List.length_cons, List.length_nil]
+    Code.length_assemble, Code.size_rename, List.length_cons, List.length_nil]
 
 /-- The field tally multiplies the weight of any continuation on a disjoint
 register bank by the computed field coordinate. -/
