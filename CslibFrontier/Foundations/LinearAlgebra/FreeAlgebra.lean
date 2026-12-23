@@ -31,6 +31,8 @@ length `k` has this form (`FreeMonoid.exists_ofFn_eq`), and the product of the w
 
 * `FreeAlgebra.coeff`: the coefficient of a word, as a linear map.
 * `FreeAlgebra.IsHomogeneous`: homogeneity of a given degree.
+* `Cslib.ForMathlib.FreeAlgebra.wordFilter`, `Cslib.ForMathlib.FreeAlgebra.homComponent`: filtering
+  words and extracting homogeneous components.
 * `FreeMonoid.ofFn`: the word of a tuple.
 
 ## Main results
@@ -41,6 +43,17 @@ length `k` has this form (`FreeMonoid.exists_ofFn_eq`), and the product of the w
 * `FreeAlgebra.IsHomogeneous.mul`: degrees add under multiplication.
 * `FreeAlgebra.coeff_mul_mul_of_isHomogeneous`: coefficients multiply against a homogeneous left
   factor of matching degree.
+* `Cslib.ForMathlib.FreeMonoid.length_pow`: length of a power of a word.
+* `Cslib.ForMathlib.FreeAlgebra.coeff_wordFilter`,
+  `Cslib.ForMathlib.FreeAlgebra.coeff_homComponent`,
+  `Cslib.ForMathlib.FreeAlgebra.isHomogeneous_homComponent`: coefficients and homogeneity of word
+  filters and homogeneous components.
+* `Cslib.ForMathlib.FreeAlgebra.isHomogeneous_ι_pow`,
+  `Cslib.ForMathlib.FreeAlgebra.coeff_of_pow_ι_pow`,
+  `Cslib.ForMathlib.FreeAlgebra.length_le_of_coeff_mul_ne_zero`,
+  `Cslib.ForMathlib.FreeAlgebra.eq_one_of_coeff_algebraMap_ne_zero`,
+  `Cslib.ForMathlib.FreeAlgebra.eq_of_coeff_ι_ne_zero`: degree and support bounds on monomials
+  and products.
 -/
 
 public section
@@ -266,3 +279,103 @@ theorem isHomogeneous_lift_ι_equiv {Y : Type*} (e : X ≃ Y) {a : FreeAlgebra R
       simpa using hw⟩
 
 end FreeAlgebra
+
+namespace Cslib.ForMathlib.FreeMonoid
+
+variable {X : Type*}
+
+/-- The length of a power of a word is the exponent times the word's length. -/
+@[simp] theorem length_pow (w : FreeMonoid X) (m : ℕ) :
+    (w ^ m).toList.length = m * w.toList.length := by
+  induction m with
+  | zero => simp
+  | succ m ih => simp [pow_succ, ih, Nat.succ_mul]
+
+end Cslib.ForMathlib.FreeMonoid
+
+namespace Cslib.ForMathlib.FreeAlgebra
+
+open _root_.FreeAlgebra
+open Cslib.ForMathlib.FreeMonoid
+
+variable {R : Type*} [CommSemiring R] {X : Type*}
+
+/-- Only the one-letter word `of x` can have a nonzero coefficient in `ι R x`. -/
+theorem eq_of_coeff_ι_ne_zero {x : X} {w : FreeMonoid X}
+    (hw : coeff w (ι R x) ≠ 0) : w = FreeMonoid.of x := by
+  by_contra h
+  exact hw (by rw [coeff_ι, Finsupp.single_eq_of_ne h])
+
+/-- The coefficient of `x ^ m` in `ι R x ^ m` is `1`. -/
+theorem coeff_of_pow_ι_pow (x : X) (m : ℕ) :
+    coeff (FreeMonoid.of x ^ m) (ι R x ^ m) = 1 := by
+  rw [show ι R x ^ m = FreeMonoid.lift (ι R) (FreeMonoid.of x ^ m) by
+    rw [map_pow, FreeMonoid.lift_eval_of], coeff_lift_ι, Finsupp.single_eq_same]
+
+/-- Only the empty word can have a nonzero coefficient in a scalar. -/
+theorem eq_one_of_coeff_algebraMap_ne_zero {r : R} {w : FreeMonoid X}
+    (hw : coeff w (algebraMap R (FreeAlgebra R X) r) ≠ 0) : w = 1 := by
+  by_contra h
+  exact hw (by rw [coeff_algebraMap, Finsupp.single_eq_of_ne h])
+
+/-- The words of a product are no longer than the sum of the longest words of the factors. -/
+theorem length_le_of_coeff_mul_ne_zero {a b : FreeAlgebra R X} {p q : ℕ}
+    (ha : ∀ w, coeff w a ≠ 0 → w.toList.length ≤ p)
+    (hb : ∀ w, coeff w b ≠ 0 → w.toList.length ≤ q) {w : FreeMonoid X}
+    (hw : coeff w (a * b) ≠ 0) : w.toList.length ≤ p + q := by
+  obtain ⟨i, hi, hne⟩ := Finset.exists_ne_zero_of_sum_ne_zero (coeff_mul w a b ▸ hw)
+  have h1 := ha _ (left_ne_zero_of_mul hne)
+  have h2 := hb _ (right_ne_zero_of_mul hne)
+  simp only [Finset.mem_range, List.length_take, List.length_drop] at hi h1 h2
+  omega
+
+/-- A power of a variable is homogeneous of degree equal to the exponent. -/
+theorem isHomogeneous_ι_pow (x : X) (m : ℕ) : (ι R x ^ m : FreeAlgebra R X).IsHomogeneous m := by
+  simpa [map_pow] using isHomogeneous_lift_ι (R := R) (FreeMonoid.of x ^ m)
+
+/-- The linear endomorphism keeping only the words satisfying `p`. -/
+noncomputable def wordFilter (p : FreeMonoid X → Prop) [DecidablePred p] :
+    FreeAlgebra R X →ₗ[R] FreeAlgebra R X :=
+  (basisFreeMonoid R X).constr R fun w => if p w then basisFreeMonoid R X w else 0
+
+/-- `wordFilter p` fixes basis words satisfying `p` and annihilates the rest. -/
+theorem wordFilter_basisFreeMonoid (p : FreeMonoid X → Prop) [DecidablePred p]
+    (w : FreeMonoid X) :
+    wordFilter (R := R) p (basisFreeMonoid R X w) =
+      if p w then basisFreeMonoid R X w else 0 := by
+  rw [wordFilter, Module.Basis.constr_basis]
+
+/-- The coefficient of `w` in `wordFilter p a` is `coeff w a` when `p w`, and `0` otherwise. -/
+theorem coeff_wordFilter (p : FreeMonoid X → Prop) [DecidablePred p] (w : FreeMonoid X)
+    (a : FreeAlgebra R X) :
+    coeff w (wordFilter (R := R) p a) = if p w then coeff w a else 0 := by
+  have hb (v : FreeMonoid X) : coeff w (wordFilter (R := R) p (basisFreeMonoid R X v)) =
+      if p w then coeff w (basisFreeMonoid R X v) else 0 := by
+    rw [wordFilter_basisFreeMonoid, basisFreeMonoid_apply]
+    by_cases hv : p v <;> by_cases hw : p w
+    · simp [hv, hw]
+    · simp [hv, hw, coeff_lift_ι, Finsupp.single_eq_of_ne fun h : w = v => hw (h ▸ hv)]
+    · simp [hv, hw, coeff_lift_ι, Finsupp.single_eq_of_ne fun h : w = v => hv (h ▸ hw)]
+    · simp [hv, hw]
+  by_cases hw : p w
+  · simpa [hw] using DFunLike.congr_fun ((basisFreeMonoid R X).ext
+      (f₁ := coeff w ∘ₗ wordFilter (R := R) p) (f₂ := coeff w) fun v => by simpa [hw] using hb v) a
+  · simpa [hw] using DFunLike.congr_fun ((basisFreeMonoid R X).ext
+      (f₁ := coeff w ∘ₗ wordFilter (R := R) p) (f₂ := 0) fun v => by simpa [hw] using hb v) a
+
+/-- The homogeneous component of degree `k`: the words of length `k`, with their coefficients. -/
+noncomputable def homComponent (k : ℕ) : FreeAlgebra R X →ₗ[R] FreeAlgebra R X :=
+  wordFilter fun w => w.toList.length = k
+
+/-- The coefficient of `w` in `homComponent k a` is `coeff w a` when `|w| = k`, and `0`
+otherwise. -/
+theorem coeff_homComponent (k : ℕ) (w : FreeMonoid X) (a : FreeAlgebra R X) :
+    coeff w (homComponent (R := R) k a) = if w.toList.length = k then coeff w a else 0 :=
+  coeff_wordFilter _ w a
+
+/-- `homComponent k a` is homogeneous of degree `k`. -/
+theorem isHomogeneous_homComponent (k : ℕ) (a : FreeAlgebra R X) :
+    (homComponent (R := R) k a).IsHomogeneous k := fun w hw =>
+  by_contra fun h => hw (by rw [coeff_homComponent, ite_eq_right h])
+
+end Cslib.ForMathlib.FreeAlgebra

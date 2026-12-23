@@ -44,6 +44,9 @@ basis isolation after [AgrawalGurjarKorwarSaxena2015]. Its cardinality bound
 
 ## Main results
 
+* `lift_superdiagPoint_apply_self`: every diagonal entry of `lift F (superdiagPoint a) f` is
+  the constant term of `f`.
+* `noncommABPHittingSet_nonempty`: the hitting set is nonempty.
 * `exists_mem_noncommABPHittingSet_lift_ne_zero`: the set hits every nonzero polynomial computed
   by a non-commutative branching program of degree `d` and width at most `W`.
 * `card_noncommABPHittingSet_le`: the set is no larger than `roabpHittingSet F d W (n - 1)`.
@@ -174,6 +177,38 @@ theorem superdiagPoint_apply (a : Fin d → F) (x : Fin n) (i j : Fin (d + 1)) :
       if h : (j : ℕ) = i + 1 then a ⟨i, by omega⟩ ^ (x : ℕ) else 0 := by
   rfl
 
+/-- Every diagonal entry of `lift F (superdiagPoint a) f` is the constant term of `f`. -/
+theorem lift_superdiagPoint_apply_self (a : Fin d → F) (f : FreeAlgebra F (Fin n))
+    (i : Fin (d + 1)) : lift F (superdiagPoint a) f i i = coeff 1 f := by
+  suffices h : (∀ i j : Fin (d + 1), j < i → lift F (superdiagPoint a) f i j = 0) ∧
+      ∀ i : Fin (d + 1), lift F (superdiagPoint a) f i i = coeff 1 f from
+    h.2 i
+  induction f using FreeAlgebra.induction with
+  | grade0 r =>
+    simp only [AlgHom.commutes, Matrix.algebraMap_matrix_apply, coeff_algebraMap,
+      Finsupp.single_eq_same]
+    exact ⟨fun _ _ h => ite_eq_right (Fin.ne_of_gt h), fun _ => by simp⟩
+  | grade1 x =>
+    simp only [lift_ι_apply, superdiagPoint_apply, coeff_ι,
+      Finsupp.single_eq_of_ne (by simp : (1 : FreeMonoid (Fin n)) ≠ FreeMonoid.of x)]
+    exact ⟨fun i j h => dite_eq_right (by omega), fun i => dite_eq_right (by omega)⟩
+  | add a b iha ihb =>
+    simp only [map_add, Matrix.add_apply]
+    exact ⟨fun i j h => by rw [iha.1 i j h, ihb.1 i j h, add_zero],
+      fun i => by rw [iha.2 i, ihb.2 i]⟩
+  | mul a b iha ihb =>
+    simp only [map_mul, Matrix.mul_apply, coeff_mul, FreeMonoid.toList_one, List.length_nil,
+      Nat.zero_add, Finset.range_one, Finset.sum_singleton, List.take_nil, List.drop_nil,
+      FreeMonoid.ofList_nil]
+    refine ⟨fun i j hij => Finset.sum_eq_zero fun l _ => ?_, fun i => ?_⟩
+    · rcases lt_or_ge l i with hli | hil
+      · rw [iha.1 i l hli, zero_mul]
+      · rw [ihb.1 l j (hij.trans_le hil), mul_zero]
+    · rw [Finset.sum_eq_single i (fun l _ hl => ?_) (by simp), iha.2 i, ihb.2 i]
+      rcases lt_or_gt_of_ne hl with hli | hil
+      · rw [iha.1 i l hli, zero_mul]
+      · rw [ihb.1 l i hil, mul_zero]
+
 namespace NoncommABP
 
 variable (A : NoncommABP F (Fin n) d) (W : ℕ)
@@ -227,6 +262,13 @@ theorem mem_noncommABPHittingSet {W : ℕ} {P : Fin n → Matrix (Fin (d + 1)) (
   classical
   unfold noncommABPHittingSet
   exact Finset.mem_image
+
+/-- The tuples of `noncommABPHittingSet F n d W` form a nonempty set. -/
+theorem noncommABPHittingSet_nonempty (n d W : ℕ) :
+    (noncommABPHittingSet F n d W).Nonempty := by
+  obtain ⟨v, hv⟩ : (roabpHittingSet F d W (n - 1)).Nonempty :=
+    ⟨_, mem_roabpHittingSet.2 ⟨[], by simp, by simp, 0, Nat.succ_pos _, rfl⟩⟩
+  exact ⟨_, mem_noncommABPHittingSet.2 ⟨v, hv, rfl⟩⟩
 
 /-- The Forbes–Shpilka transfer to matrix hitting sets
 ([ForbesShpilka2013], Theorem 4.6), instantiated with `roabpHittingSet` for homogeneous layered

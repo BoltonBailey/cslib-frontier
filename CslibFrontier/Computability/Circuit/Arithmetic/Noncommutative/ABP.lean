@@ -52,6 +52,8 @@ The displayed statement of Theorem 11.2 in Saptharishi's survey leaves out the f
 
 ## Main results
 
+* `Cslib.Circuits.Arithmetic.rank_nisanMatrix_ι_pow_mul_le`: rank bound under left multiplication
+  by a variable power.
 * `Cslib.Circuits.Arithmetic.NoncommABP.nisanMatrix_eq_mul`: the factorization through a layer.
 * `Cslib.Circuits.Arithmetic.NoncommABP.rank_nisanMatrix_le_width`: the width lower bound.
 * `Cslib.Circuits.Arithmetic.NoncommABP.sum_rank_nisanMatrix_le_size`: the size lower bound.
@@ -70,7 +72,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic
 
-open FreeAlgebra
+open FreeAlgebra Cslib.ForMathlib.FreeAlgebra
 
 /-- A homogeneous layered non-commutative ABP of degree `d` over the variables `X`: layers
 `0, …, d`, one source, one sink, and homogeneous linear forms on the edges. -/
@@ -114,6 +116,51 @@ theorem rank_nisanMatrix_lift_ι_equiv {K : Type*} [Field K] {X Y : Type*}
     rfl
   rw [Matrix.submatrix_apply, nisanMatrix_apply, nisanMatrix_apply, h,
     FreeAlgebra.coeff_lift_ι_equiv]
+
+/-- Multiplying on the left by `ι K x ^ m` caps the Nisan rank at `1` for `i < m` and at
+`rank M_{i - m, j}(g)` for `i ≥ m`. -/
+theorem rank_nisanMatrix_ι_pow_mul_le {K : Type*} [CommSemiring K] [StrongRankCondition K]
+    {X : Type*} [Finite X] (x : X) (m i j : ℕ) (g : FreeAlgebra K X) :
+    (nisanMatrix i j (ι K x ^ m * g)).rank ≤
+      if i < m then 1 else (nisanMatrix (i - m) j g).rank := by
+  split_ifs with him
+  · have hM : nisanMatrix i j (ι K x ^ m * g) =
+        Matrix.vecMulVec (fun u : Fin i → X => coeff (FreeMonoid.ofFn u) (ι K x ^ i))
+          (fun v : Fin j → X => coeff (FreeMonoid.ofFn v) (ι K x ^ (m - i) * g)) := by
+      ext u v
+      rw [nisanMatrix_apply, Matrix.vecMulVec_apply,
+        show ι K x ^ m = ι K x ^ i * ι K x ^ (m - i) by
+          rw [← pow_add, Nat.add_sub_cancel' him.le],
+        mul_assoc, coeff_mul_mul_of_isHomogeneous _ _ _
+          (by simpa using isHomogeneous_ι_pow (R := K) x i)]
+    rw [hM]
+    exact Matrix.rank_vecMulVec_le _ _
+  · classical
+    have := Fintype.ofFinite (Fin (i - m) → X)
+    let L : Matrix (Fin i → X) (Fin (i - m) → X) K := Matrix.of fun u u₂ =>
+      if FreeMonoid.ofFn u₂ = FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.drop m) then
+        coeff (FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.take m)) (ι K x ^ m)
+      else 0
+    have hM : nisanMatrix i j (ι K x ^ m * g) = L * nisanMatrix (i - m) j g := by
+      ext u v
+      obtain ⟨u₂, hu₂⟩ := FreeMonoid.exists_ofFn_eq (k := i - m)
+        (FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.drop m)) (by simp)
+      have hu : FreeMonoid.ofFn u =
+          FreeMonoid.ofList ((FreeMonoid.ofFn u).toList.take m) * FreeMonoid.ofFn u₂ := by
+        rw [hu₂, ← FreeMonoid.ofList_append, List.take_append_drop, FreeMonoid.ofList_toList]
+      rw [nisanMatrix_apply, hu, mul_assoc,
+        coeff_mul_mul_of_isHomogeneous _ _ _
+          (by simpa [Nat.not_lt.1 him] using isHomogeneous_ι_pow (R := K) x m),
+        Matrix.mul_apply,
+        Finset.sum_eq_single u₂
+          (fun w _ hw => by
+            dsimp only [L]
+            rw [Matrix.of_apply, ← hu₂, FreeMonoid.ofFn_inj, ite_eq_right hw, zero_mul])
+          (by simp)]
+      dsimp only [L]
+      rw [Matrix.of_apply, ite_eq_left hu₂, nisanMatrix_apply]
+    rw [hM]
+    exact Matrix.rank_mul_le_right L _
 
 namespace NoncommABP
 
