@@ -11,21 +11,23 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO.Model
 import CslibFrontier.Crypto.Primitives.MemoryHard.ParallelRO
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Single-vertex guessing and lockstep multi-copy compression for `ROMix`
 
 This internal infrastructure module proves the two compression bounds needed for the `Ω(N² w)`
-parallel-ROM cumulative memory-hardness lower bound on RFC 7914 `ROMix`:
+domain-separated parallel-ROM cumulative memory-hardness lower bound on the `ROMixOracle` model
+(see `CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO.Model` and
+`CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO`):
 
 1. **Single-vertex guessing (`ChainNode`, `SingleGuess`, `BadSingleGuess`,
    `prob_badSingleGuess_le`, `exists_singleGuess_of_short_delay`):** at any round `r` with
-   `A.stateLen r < h`, predicting the next evaluation-spine query (or final output) without first
-   querying the preceding spine node succeeds with probability at most `(A.rounds + 1) / 2 ^ r_sec`.
+   `(A.stateAt H r).length < h`, predicting the next evaluation-spine query (or final output)
+   without first querying the preceding spine node succeeds with probability at most
+   `(A.rounds + 1) / 2 ^ r_sec`.
 2. **Lockstep multi-copy compression (`SolvableWithin`, `FastAt`, `IsSeparated`,
    `exists_separated_subset`, `BadCompressAt`, `prob_badCompressAt_le`):** given a `(Δ + 1)`-
    separated set `S` of `t` buckets each having at least a `1 / 4` fraction of `Δ`-solvable outputs
@@ -346,16 +348,41 @@ private theorem mixLabel_eq_of_agree_lt {N w : ℕ} (hN : 1 ≤ N)
     have hilt : i.castSucc.val < t.val := by simp at hi ⊢; omega
     simp only [romixMixLabel_succ, hfill, ih hilt]; exact hmix _ hi
 
-/-- Counting bound for fill-phase single-vertex guessing at `(r, k)`. -/
+private abbrev ShortBits (L : ℕ) : Type := { s : List Bool // s.length < L }
+
+private instance : IsEmpty (ShortBits 0) := ⟨fun s => Nat.not_lt_zero _ s.property⟩
+
+private noncomputable instance instFintypeShortBits : (L : ℕ) → Fintype (ShortBits L)
+  | 0 => Fintype.ofIsEmpty
+  | L + 1 => Fintype.ofEquiv { s // s ∈ Cslib.BitString.shortWords L }
+      (Equiv.subtypeEquivRight fun _ => Cslib.BitString.mem_shortWords.trans Nat.lt_succ_iff.symm)
+
+private theorem card_shortBits_le : (L : ℕ) → Fintype.card (ShortBits L) ≤ 2 ^ L
+  | 0 => by simp
+  | L + 1 => by
+    rw [Fintype.card_congr (Equiv.subtypeEquivRight fun _ =>
+      Nat.lt_succ_iff.trans Cslib.BitString.mem_shortWords.symm), Fintype.card_coe]
+    exact (Cslib.BitString.card_shortWords_lt L).le
+
+private theorem card_le_shortBits_mul {α β : Type*} [Fintype α] [Fintype β] {h w : ℕ}
+    (Φ : α × Cslib.BitString w → ShortBits h × β) (hinj : Function.Injective Φ) :
+    Fintype.card α * 2 ^ w ≤ 2 ^ h * Fintype.card β := by
+  have h1 := Fintype.card_le_of_injective Φ hinj
+  simp only [Fintype.card_prod, Cslib.BitString.card] at h1
+  exact h1.trans (Nat.mul_le_mul_right _ (card_shortBits_le h))
+
+/-- Counting bound for fill-phase single-vertex guessing at `(r, k)` with `< h` state bits. -/
 private theorem card_singleGuess_fill_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N)
-    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
+    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q) (h : ℕ)
     (r : Fin (A.rounds + 1)) (k : Fin N) :
     open Classical in
-    (Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r (.fill k) H).card *
+    (Finset.univ.filter fun H : ROMixOracle N w =>
+        (A.stateAt H r).length < h ∧ SingleGuess A hN idx r (.fill k) H).card *
         2 ^ w ≤
-      2 ^ A.stateLen r * (q + 1) * Fintype.card (ROMixOracle N w) := by
+      2 ^ h * (q + 1) * Fintype.card (ROMixOracle N w) := by
   classical
-  let E := Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r (.fill k) H
+  let E := Finset.univ.filter fun H : ROMixOracle N w =>
+    (A.stateAt H r).length < h ∧ SingleGuess A hN idx r (.fill k) H
   let nextQ (H : ROMixOracle N w) : ROMixQuery N w :=
     if hk : k.val + 1 < N then Sum.inl (correctQuery (fillChainDAG N) H.fill ⟨k.val + 1, hk⟩)
     else Sum.inr (romixMixQuery hN idx H 0)
@@ -364,27 +391,27 @@ private theorem card_singleGuess_fill_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib
     | some m => if hm : m < q then ⟨m, by omega⟩ else Fin.last q
     | none => Fin.last q
   let Φ : {H : ROMixOracle N w // H ∈ E} × Cslib.BitString w →
-      Cslib.BitString (A.stateLen r) × Fin (q + 1) × ROMixOracle N w :=
-    fun ⟨⟨H, _⟩, y⟩ =>
-      (A.stateAt H r, getIdx H,
+      ShortBits h × Fin (q + 1) × ROMixOracle N w :=
+    fun ⟨⟨H, hH⟩, y⟩ =>
+      (⟨A.stateAt H r, (Finset.mem_filter.mp hH).2.1⟩, getIdx H,
         ⟨Function.update H.fill (correctQuery (fillChainDAG N) H.fill k) y, H.mix⟩)
   have hΦ_inj : Function.Injective Φ := by
     rintro ⟨⟨H₁, hH₁⟩, y₁⟩ ⟨⟨H₂, hH₂⟩, y₂⟩ heq
-    obtain ⟨j₁, hj₁, hmem₁, hnoq₁⟩ := (Finset.mem_filter.mp hH₁).2
-    obtain ⟨j₂, hj₂, hmem₂, _⟩ := (Finset.mem_filter.mp hH₂).2
+    obtain ⟨_, j₁, hj₁, hmem₁, hnoq₁⟩ := (Finset.mem_filter.mp hH₁).2
+    obtain ⟨_, j₂, hj₂, hmem₂, _⟩ := (Finset.mem_filter.mp hH₂).2
     simp only [Φ, Prod.mk.injEq] at heq
-    obtain ⟨hst, hidx, hpatch⟩ := heq
+    obtain ⟨hst_sub, hidx, hpatch⟩ := heq
+    have hst : A.stateAt H₁ r = A.stateAt H₂ r := congrArg Subtype.val hst_sub
     have hfill_p := (ROMixOracle.mk.inj hpatch).1
     have hmix_eq : H₁.mix = H₂.mix := (ROMixOracle.mk.inj hpatch).2
     have hcq_eq : correctQuery (fillChainDAG N) H₁.fill k =
         correctQuery (fillChainDAG N) H₂.fill k := by
       have hlt : ∀ q0 : NodeQuery (fillChainDAG N) w, q0.vertex.val < k.val →
           H₁.fill q0 = H₂.fill q0 := fun q0 hqlt => by
-        have hne₁ : q0 ≠ correctQuery (fillChainDAG N) H₁.fill k :=
-          fun h => by have := congrArg (fun x => x.vertex.val) h; simp at this; omega
-        have hne₂ : q0 ≠ correctQuery (fillChainDAG N) H₂.fill k :=
-          fun h => by have := congrArg (fun x => x.vertex.val) h; simp at this; omega
-        simpa [Function.update_of_ne hne₁, Function.update_of_ne hne₂] using congrFun hfill_p q0
+        have hne : ∀ f : Oracle (fillChainDAG N) w, q0 ≠ correctQuery (fillChainDAG N) f k :=
+          fun _ h => by have := congrArg (fun x => x.vertex.val) h; simp at this; omega
+        simpa [Function.update_of_ne (hne H₁.fill), Function.update_of_ne (hne H₂.fill)] using
+          congrFun hfill_p q0
       rw [correctQuery, correctQuery]
       congr 1
       funext i
@@ -424,20 +451,21 @@ private theorem card_singleGuess_fill_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib
     have hy_eq : y₁ = y₂ := by
       simpa [hcq_eq] using congrFun hfill_p (correctQuery (fillChainDAG N) H₁.fill k)
     exact Prod.ext (Subtype.ext hH_eq) hy_eq
-  have hcard := Fintype.card_le_of_injective Φ hΦ_inj
-  simp only [Fintype.card_prod, Fintype.card_coe, Cslib.BitString.card, Fintype.card_fin] at hcard
-  linarith
+  simpa [Fintype.card_prod, Fintype.card_coe, Fintype.card_fin, mul_assoc] using
+    card_le_shortBits_mul Φ hΦ_inj
 
-/-- Counting bound for mix-phase single-vertex guessing at `(r, t)`. -/
+/-- Counting bound for mix-phase single-vertex guessing at `(r, t)` with `< h` state bits. -/
 private theorem card_singleGuess_mix_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N)
-    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
+    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q) (h : ℕ)
     (r : Fin (A.rounds + 1)) (t : Fin (N + 1)) :
     open Classical in
-    (Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r (.mix t) H).card *
+    (Finset.univ.filter fun H : ROMixOracle N w =>
+        (A.stateAt H r).length < h ∧ SingleGuess A hN idx r (.mix t) H).card *
         2 ^ w ≤
-      2 ^ A.stateLen r * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
+      2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
   classical
-  let E := Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r (.mix t) H
+  let E := Finset.univ.filter fun H : ROMixOracle N w =>
+    (A.stateAt H r).length < h ∧ SingleGuess A hN idx r (.mix t) H
   let getIdx (H : ROMixOracle N w) : Fin (q + 1) :=
     if ht : t.val < N then
       let nextQ : ROMixQuery N w := Sum.inr (romixMixQuery hN idx H ⟨t.val + 1, by omega⟩)
@@ -446,25 +474,25 @@ private theorem card_singleGuess_mix_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.
       | none => Fin.last q
     else Fin.last q
   let Φ : {H : ROMixOracle N w // H ∈ E} × Cslib.BitString w →
-      Cslib.BitString (A.stateLen r) × Fin (q + 1) × Fin N × ROMixOracle N w :=
-    fun ⟨⟨H, _⟩, y⟩ =>
-      (A.stateAt H r, getIdx H, idx (romixMixLabel hN idx H t),
+      ShortBits h × Fin (q + 1) × Fin N × ROMixOracle N w :=
+    fun ⟨⟨H, hH⟩, y⟩ =>
+      (⟨A.stateAt H r, (Finset.mem_filter.mp hH).2.1⟩, getIdx H, idx (romixMixLabel hN idx H t),
         ⟨H.fill, Function.update H.mix (romixMixQuery hN idx H t) y⟩)
   have hΦ_inj : Function.Injective Φ := by
     rintro ⟨⟨H₁, hH₁⟩, y₁⟩ ⟨⟨H₂, hH₂⟩, y₂⟩ heq
-    have hsg₁ := (Finset.mem_filter.mp hH₁).2
-    have hsg₂ := (Finset.mem_filter.mp hH₂).2
+    have hsg₁ := (Finset.mem_filter.mp hH₁).2.2
+    have hsg₂ := (Finset.mem_filter.mp hH₂).2.2
     simp only [Φ, Prod.mk.injEq] at heq
-    obtain ⟨hst, hidx, hextra, hpatch⟩ := heq
+    obtain ⟨hst_sub, hidx, hextra, hpatch⟩ := heq
+    have hst : A.stateAt H₁ r = A.stateAt H₂ r := congrArg Subtype.val hst_sub
     have hfill_eq : H₁.fill = H₂.fill := (ROMixOracle.mk.inj hpatch).1
     have hmix_p := (ROMixOracle.mk.inj hpatch).2
     have hmq_eq : romixMixQuery hN idx H₁ t = romixMixQuery hN idx H₂ t := by
       have hlt : ∀ q0 : MixQuery N w, q0.1.val < t.val → H₁.mix q0 = H₂.mix q0 := fun q0 hqlt => by
-        have hne₁ : q0 ≠ romixMixQuery hN idx H₁ t :=
-          fun h => by have := congrArg (fun x : MixQuery N w => x.1.val) h; simp at this; omega
-        have hne₂ : q0 ≠ romixMixQuery hN idx H₂ t :=
-          fun h => by have := congrArg (fun x : MixQuery N w => x.1.val) h; simp at this; omega
-        simpa [Function.update_of_ne hne₁, Function.update_of_ne hne₂] using congrFun hmix_p q0
+        have hne : ∀ H : ROMixOracle N w, q0 ≠ romixMixQuery hN idx H t :=
+          fun _ h => by have := congrArg (fun x : MixQuery N w => x.1.val) h; simp at this; omega
+        simpa [Function.update_of_ne (hne H₁), Function.update_of_ne (hne H₂)] using
+          congrFun hmix_p q0
       refine Fin.cases (fun _ => by simp [romixMixQuery, hfill_eq]) (fun i hlt' => ?_) t hlt
       have hilt : i.castSucc.val < i.succ.val := by simp
       simp [romixMixQuery, hfill_eq, mixLabel_eq_of_agree_lt hN idx hfill_eq hlt' _ hilt]
@@ -509,33 +537,35 @@ private theorem card_singleGuess_mix_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.
     have hy_eq : y₁ = y₂ := by
       simpa [hmq_eq] using congrFun hmix_p (romixMixQuery hN idx H₁ t)
     exact Prod.ext (Subtype.ext hH_eq) hy_eq
-  have hcard := Fintype.card_le_of_injective Φ hΦ_inj
-  simp only [Fintype.card_prod, Fintype.card_coe, Cslib.BitString.card, Fintype.card_fin] at hcard
-  linarith
+  simpa [Fintype.card_prod, Fintype.card_coe, Fintype.card_fin, mul_assoc] using
+    card_le_shortBits_mul Φ hΦ_inj
 
 private theorem card_singleGuess_le {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N)
-    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
+    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q) (h : ℕ)
     (r : Fin (A.rounds + 1)) (u : ChainNode N) :
     open Classical in
-    (Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r u H).card * 2 ^ w ≤
-      2 ^ A.stateLen r * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
+    (Finset.univ.filter fun H : ROMixOracle N w =>
+        (A.stateAt H r).length < h ∧ SingleGuess A hN idx r u H).card * 2 ^ w ≤
+      2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
   classical
   cases u with
   | fill k =>
-    calc (Finset.univ.filter fun H : ROMixOracle N w => SingleGuess A hN idx r (.fill k) H).card *
-            2 ^ w
-        ≤ 2 ^ A.stateLen r * (q + 1) * Fintype.card (ROMixOracle N w) :=
-            card_singleGuess_fill_le hN idx A hq r k
-      _ ≤ 2 ^ A.stateLen r * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
-            have hmul : 2 ^ A.stateLen r * (q + 1) ≤ 2 ^ A.stateLen r * (q + 1) * N :=
+    calc (Finset.univ.filter fun H : ROMixOracle N w =>
+            (A.stateAt H r).length < h ∧ SingleGuess A hN idx r (.fill k) H).card * 2 ^ w
+        ≤ 2 ^ h * (q + 1) * Fintype.card (ROMixOracle N w) :=
+            card_singleGuess_fill_le hN idx A hq h r k
+      _ ≤ 2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w) := by
+            have hmul : 2 ^ h * (q + 1) ≤ 2 ^ h * (q + 1) * N :=
               Nat.le_mul_of_pos_right _ (by omega)
             exact Nat.mul_le_mul_right _ hmul
-  | mix t => exact card_singleGuess_mix_le hN idx A hq r t
+  | mix t => exact card_singleGuess_mix_le hN idx A hq h r t
 
-/-- Bad single-guess event: at some round `r` with `A.stateLen r < h`, `A` guesses a spine node. -/
+/-- Bad single-guess event: at some round `r` where `(A.stateAt H r).length < h`, `A` guesses a
+spine node. -/
 @[expose] def BadSingleGuess {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (h : ℕ) (H : ROMixOracle N w) : Prop :=
-  ∃ r : Fin (A.rounds + 1), A.stateLen r < h ∧ ∃ u : ChainNode N, SingleGuess A hN idx r u H
+  ∃ r : Fin (A.rounds + 1), (A.stateAt H r).length < h ∧
+    ∃ u : ChainNode N, SingleGuess A hN idx r u H
 
 /-- Probability bound on `BadSingleGuess`: at most `(A.rounds + 1) / 2 ^ r_sec`. -/
 theorem prob_badSingleGuess_le {N w : ℕ} (hN : 1 ≤ N)
@@ -547,42 +577,39 @@ theorem prob_badSingleGuess_le {N w : ℕ} (hN : 1 ≤ N)
         (Fintype.card (ROMixOracle N w) : ℝ) ≤
       ((A.rounds + 1 : ℕ) : ℝ) / (2 : ℝ) ^ r_sec := by
   classical
-  let LowR := Finset.univ.filter fun r : Fin (A.rounds + 1) => A.stateLen r < h
+  let Ev (r : Fin (A.rounds + 1)) (u : ChainNode N) :=
+    Finset.univ.filter fun H : ROMixOracle N w =>
+      (A.stateAt H r).length < h ∧ SingleGuess A hN idx r u H
   have hsub : Finset.univ.filter (BadSingleGuess A hN idx h) ⊆
-      LowR.biUnion fun r => (Finset.univ : Finset (ChainNode N)).biUnion fun u =>
-        Finset.univ.filter (SingleGuess A hN idx r u) := by
+      (Finset.univ : Finset (Fin (A.rounds + 1))).biUnion fun r =>
+        (Finset.univ : Finset (ChainNode N)).biUnion fun u => Ev r u := by
     intro H hH
     obtain ⟨r, hr, u, hu⟩ := (Finset.mem_filter.mp hH).2
-    exact Finset.mem_biUnion.mpr ⟨r, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr⟩,
-      Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hu⟩⟩⟩
+    exact Finset.mem_biUnion.mpr ⟨r, Finset.mem_univ _,
+      Finset.mem_biUnion.mpr ⟨u, Finset.mem_univ _,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hr, hu⟩⟩⟩
   have hcard :
       (Finset.univ.filter (BadSingleGuess A hN idx h)).card * 2 ^ w ≤
         (A.rounds + 1) * (2 * N + 1) * (2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w)) := by
     have h1 : (Finset.univ.filter (BadSingleGuess A hN idx h)).card ≤
-        ∑ r ∈ LowR, ∑ u : ChainNode N, (Finset.univ.filter (SingleGuess A hN idx r u)).card :=
+        ∑ r : Fin (A.rounds + 1), ∑ u : ChainNode N, (Ev r u).card :=
       (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans
         (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le))
     calc (Finset.univ.filter (BadSingleGuess A hN idx h)).card * 2 ^ w
-        ≤ (∑ r ∈ LowR, ∑ u : ChainNode N,
-            (Finset.univ.filter (SingleGuess A hN idx r u)).card) * 2 ^ w :=
+        ≤ (∑ r : Fin (A.rounds + 1), ∑ u : ChainNode N, (Ev r u).card) * 2 ^ w :=
               Nat.mul_le_mul_right _ h1
-      _ = ∑ r ∈ LowR, ∑ u : ChainNode N,
-            (Finset.univ.filter (SingleGuess A hN idx r u)).card * 2 ^ w := by
+      _ = ∑ r : Fin (A.rounds + 1), ∑ u : ChainNode N, (Ev r u).card * 2 ^ w := by
               simp_rw [Finset.sum_mul]
-      _ ≤ ∑ _ ∈ LowR, ∑ _ : ChainNode N,
+      _ ≤ ∑ _ : Fin (A.rounds + 1), ∑ _ : ChainNode N,
             2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w) :=
-              Finset.sum_le_sum fun r hr => Finset.sum_le_sum fun u _ => by
-                have hst := (Finset.mem_filter.mp hr).2
-                have hpow : 2 ^ A.stateLen r ≤ 2 ^ h := Nat.pow_le_pow_right (by decide) hst.le
-                exact (card_singleGuess_le hN idx A hq r u).trans (by gcongr)
-      _ ≤ (A.rounds + 1) * (2 * N + 1) *
+              Finset.sum_le_sum fun r _ => Finset.sum_le_sum fun u _ =>
+                card_singleGuess_le hN idx A hq h r u
+      _ = (A.rounds + 1) * (2 * N + 1) *
             (2 ^ h * (q + 1) * N * Fintype.card (ROMixOracle N w)) := by
-              rw [Finset.sum_const, Finset.sum_const, Finset.card_univ,
-                Fintype.card_congr (ChainNode.equivFin N), Fintype.card_fin]
-              simp only [smul_eq_mul, ← mul_assoc]
-              have hlow_le : LowR.card ≤ A.rounds + 1 :=
-                (Finset.card_le_univ LowR).trans_eq (Fintype.card_fin _)
-              gcongr
+              rw [Finset.sum_const, Finset.sum_const, Finset.card_univ, Finset.card_univ,
+                Fintype.card_congr (ChainNode.equivFin N), Fintype.card_fin, Fintype.card_fin]
+              simp only [smul_eq_mul]
+              ring
   have h2b : (2 * N + 1) * ((q + 1) * N) ≤ 2 ^ b := by
     have h1 : (2 * N + 1) * N ≤ 4 * N ^ 2 := by nlinarith
     have h2 : 1 ≤ (N * q + 1) ^ 2 := Nat.one_le_pow _ _ (by omega)
@@ -671,32 +698,11 @@ private theorem zipLookup_map_of_mem {α : Type*} [DecidableEq α] {w : ℕ} (l 
     · rw [beq_false_of_ne hax]; exact ih ((List.mem_cons.mp ha).resolve_left hax)
 
 /-- State of one simulated copy of `A` after `k` rounds from `(r, s)`. -/
-private structure CopySim {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (r : Fin (A.rounds + 1)) (k : ℕ) (hk : r.val + k ≤ A.rounds) : Type where
-  st : Cslib.BitString (A.stateLen ⟨r.val + k, by omega⟩)
+private structure CopySim (N w q : ℕ) : Type where
+  st : List Bool
   count : Fin (q + 1)
   recorded : Option (MixQuery N w)
   extracted : Option (Cslib.BitString w)
-
-private def CopySim.equivProd {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (r : Fin (A.rounds + 1)) (k : ℕ) (hk : r.val + k ≤ A.rounds) :
-    CopySim A q r k hk ≃
-      Cslib.BitString (A.stateLen ⟨r.val + k, by omega⟩) × Fin (q + 1) ×
-        Option (MixQuery N w) × Option (Cslib.BitString w) where
-  toFun c := (c.st, c.count, c.recorded, c.extracted)
-  invFun := fun (st, count, recorded, extracted) => ⟨st, count, recorded, extracted⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-private noncomputable instance instFintypeCopySim {N w : ℕ} (A : ROMixParallelROAdversary N w)
-    (q : ℕ) (r : Fin (A.rounds + 1)) (k : ℕ) (hk : r.val + k ≤ A.rounds) :
-    Fintype (CopySim A q r k hk) :=
-  Fintype.ofEquiv _ (CopySim.equivProd A q r k hk).symm
-
-private instance instNonemptyCopySim {N w : ℕ} (A : ROMixParallelROAdversary N w)
-    (q : ℕ) (r : Fin (A.rounds + 1)) (k : ℕ) (hk : r.val + k ≤ A.rounds) :
-    Nonempty (CopySim A q r k hk) :=
-  ⟨⟨fun _ => false, 0, none, none⟩⟩
 
 /-- Single-batch update of a one-shot query-index latch: once `acc` is `some`, it stays fixed;
 otherwise, if `target` falls in `[count, count + batch.length)`, `extract` reads
@@ -737,8 +743,8 @@ mix queries via `H_mix` (intercepted at `m_inject` / `recorded` with `yVal`) and
 private def stepCopy {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
     (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (m_inject outIdx : Fin q)
     (yVal : Cslib.BitString w) (k : ℕ) (hk : r.val + (k + 1) ≤ A.rounds)
-    (c : CopySim A q r k (by omega)) (fillAns : NodeQuery (fillChainDAG N) w → Cslib.BitString w) :
-    CopySim A q r (k + 1) hk :=
+    (c : CopySim N w q) (fillAns : NodeQuery (fillChainDAG N) w → Cslib.BitString w) :
+    CopySim N w q :=
   let j : Fin A.rounds := ⟨r.val + k, by omega⟩
   let batch := (A.queries j c.st).take (q - c.count.val)
   let rec' := latchStep c.recorded c.count.val m_inject.val batch fun qry =>
@@ -756,33 +762,104 @@ private def stepCopy {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
   let st' := A.next j c.st ans
   ⟨st', ⟨min q (c.count.val + batch.length), by omega⟩, rec', ext'⟩
 
-private noncomputable def combBitLen {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (r : Fin (A.rounds + 1)) (S : Finset (Fin N)) (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds)
+private def stepCopyRow {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (m_inject outIdx : Fin q)
+    (yVal : Cslib.BitString w) (k : ℕ) (hk : r.val + (k + 1) ≤ A.rounds)
+    (c : CopySim N w q) (row : Fin q → Cslib.BitString w) : CopySim N w q :=
+  let j : Fin A.rounds := ⟨r.val + k, by omega⟩
+  let batch := (A.queries j c.st).take (q - c.count.val)
+  let rec' := latchStep c.recorded c.count.val m_inject.val batch fun qry =>
+    match qry with
+    | Sum.inr mq => some mq
+    | Sum.inl _ => none
+  let ext' := latchStep c.extracted c.count.val outIdx.val batch fun qry =>
+    match qry with
+    | Sum.inr (_, z) => some (z + yVal)
+    | Sum.inl _ => none
+  let ans := (List.finRange batch.length).map fun idx =>
+    match batch[idx.val]'idx.isLt with
+    | Sum.inl _ => if hlt : idx.val < q then row ⟨idx.val, hlt⟩ else fun _ => false
+    | Sum.inr mq => if rec' = some mq then yVal else H_mix mq
+  ⟨A.next j c.st ans, ⟨min q (c.count.val + batch.length), by omega⟩, rec', ext'⟩
+
+private def mkFillRow {N w q : ℕ} (batch : List (ROMixQuery N w))
+    (fillAns : NodeQuery (fillChainDAG N) w → Cslib.BitString w) : Fin q → Cslib.BitString w :=
+  fun m =>
+    if hm : m.val < batch.length then
+      match batch[m.val]'hm with
+      | Sum.inl fq => fillAns fq
+      | Sum.inr _ => fun _ => false
+    else fun _ => false
+
+private theorem stepCopyRow_mkFillRow {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (m_inject outIdx : Fin q)
+    (yVal : Cslib.BitString w) (k : ℕ) (hk : r.val + (k + 1) ≤ A.rounds) (c : CopySim N w q)
+    (fillAns : NodeQuery (fillChainDAG N) w → Cslib.BitString w) :
+    stepCopyRow A q H_mix r m_inject outIdx yVal k hk c
+      (mkFillRow ((A.queries ⟨r.val + k, by omega⟩ c.st).take (q - c.count.val)) fillAns) =
+    stepCopy A q H_mix r m_inject outIdx yVal k hk c fillAns := by
+  dsimp only [stepCopyRow, stepCopy]
+  congr 2
+  refine List.ext_getElem (by simp) fun i _ hi2 => ?_
+  rw [List.length_map] at hi2
+  have hiq : i < q :=
+    lt_of_lt_of_le hi2 ((List.length_take_le _ _).trans (Nat.sub_le q c.count.val))
+  simp only [List.getElem_map, List.getElem_finRange, Fin.val_cast]
+  cases hq : ((A.queries ⟨r.val + k, by omega⟩ c.st).take (q - c.count.val))[i]'hi2 with
+  | inl fq => simp only [mkFillRow, hiq, hi2, ↓reduceDIte, hq]
+  | inr mq => rfl
+
+private def replayCopy {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : List Bool)
+    (m_inject outIdx : Fin q) (yVal : Cslib.BitString w) :
+    (k : ℕ) → (hk : r.val + k ≤ A.rounds) → (Fin k → Fin q → Cslib.BitString w) →
+      CopySim N w q
+  | 0, _, _ => ⟨s, 0, none, none⟩
+  | k + 1, hk, tr =>
+    stepCopyRow A q H_mix r m_inject outIdx yVal k hk
+      (replayCopy A q H_mix r s m_inject outIdx yVal k (by omega) (Fin.init tr))
+      (tr (Fin.last k))
+
+private abbrev CopyTranscript {N : ℕ} (S : Finset (Fin N)) (q w k : ℕ) : Type :=
+  S → Fin k → Fin q → Cslib.BitString w
+
+private instance instNonemptyCopyTranscript {N : ℕ} (S : Finset (Fin N)) (q w k : ℕ) :
+    Nonempty (CopyTranscript S q w k) :=
+  ⟨fun _ _ _ _ => false⟩
+
+private noncomputable def combBitLen {N : ℕ} (q w : ℕ) (S : Finset (Fin N)) (Δ' : ℕ)
     (j : Fin Δ') : ℕ :=
-  Nat.clog 2 (Fintype.card (S → CopySim A q r (j.val + 1) (by omega)))
+  Nat.clog 2 (Fintype.card (CopyTranscript S q w (j.val + 1)))
+
+private noncomputable def combUnpackTr {N : ℕ} (q w : ℕ) (S : Finset (Fin N)) (Δ' : ℕ)
+    (t : Fin (Δ' + 1)) (st : Cslib.BitString (Fin.cases 0 (combBitLen q w S Δ') t)) :
+    CopyTranscript S q w t.val :=
+  Fin.cases (fun _ _ => Fin.elim0)
+    (fun j b => Function.invFun
+      (Cslib.BitString.fintypeEncoding (CopyTranscript S q w (j.val + 1))) b) t st
 
 private noncomputable def combUnpack {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (r : Fin (A.rounds + 1)) (s : Cslib.BitString (A.stateLen r)) (S : Finset (Fin N))
-    (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds) (t : Fin (Δ' + 1))
-    (st : Cslib.BitString (Fin.cases 0 (combBitLen A q r S Δ' hΔ') t)) :
-    S → CopySim A q r t.val (by omega) :=
-  Fin.cases (fun _ _ => ⟨s, 0, none, none⟩)
-    (fun j b => Function.invFun
-      (Cslib.BitString.fintypeEncoding (S → CopySim A q r (j.val + 1) (by omega))) b) t st
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : List Bool) (S : Finset (Fin N))
+    (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds) (m_inject : Fin q) (Y_table : S → Cslib.BitString w)
+    (outIdx : S → Fin q) (t : Fin (Δ' + 1))
+    (st : Cslib.BitString (Fin.cases 0 (combBitLen q w S Δ') t)) :
+    S → CopySim N w q :=
+  fun v => replayCopy A q H_mix r s m_inject (outIdx v) (Y_table v) t.val (by omega)
+    (combUnpackTr q w S Δ' t st v)
 
 /-- Lockstep multi-copy `pROM` adversary on `fillChainDAG N` with target set `S`: starting from `0`
 bits (with `s`, `H_mix`, `m_inject`, `Y_table`, `outIdx` fixed), simulates `|S|` copies of `A` for
 `Δ'` rounds, making at most `|S| * q` queries to `H_fill` (`combAdv_isQueryBounded`) and succeeding
 whenever every copy extracts its fill label (`combAdv_succeeds_of_allGood`). -/
 private noncomputable def combAdv {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : Cslib.BitString (A.stateLen r))
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : List Bool)
     (S : Finset (Fin N)) (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds)
     (m_inject : Fin q) (Y_table : S → Cslib.BitString w) (outIdx : S → Fin q) :
     ParallelROAdversary (fillChainDAG N) S w where
   rounds := Δ'
-  stateBits := combBitLen A q r S Δ' hΔ'
+  stateBits := combBitLen q w S Δ'
   queries := fun j st =>
-    let copies := combUnpack A q r s S Δ' hΔ' j.castSucc st
+    let copies := combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx j.castSucc st
     let jA : Fin A.rounds := ⟨r.val + j.val, by omega⟩
     S.attach.toList.flatMap fun v =>
       ((A.queries jA (copies v).st).take (q - (copies v).count.val)).filterMap fun qry =>
@@ -790,49 +867,60 @@ private noncomputable def combAdv {N w : ℕ} (A : ROMixParallelROAdversary N w)
         | Sum.inl fq => some fq
         | Sum.inr _ => none
   next := fun j st ans =>
-    let copies := combUnpack A q r s S Δ' hΔ' j.castSucc st
+    let trs := combUnpackTr q w S Δ' j.castSucc st
+    let copies := combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx j.castSucc st
     let jA : Fin A.rounds := ⟨r.val + j.val, by omega⟩
     let qs := S.attach.toList.flatMap fun v =>
       ((A.queries jA (copies v).st).take (q - (copies v).count.val)).filterMap fun qry =>
         match qry with
         | Sum.inl fq => some fq
         | Sum.inr _ => none
-    Cslib.BitString.fintypeEncoding (S → CopySim A q r (j.val + 1) (by omega)) fun v : S =>
-      stepCopy A q H_mix r m_inject (outIdx v) (Y_table v) j.val (by omega) (copies v)
-        (zipLookup qs ans)
+    Cslib.BitString.fintypeEncoding (CopyTranscript S q w (j.val + 1)) fun v : S =>
+      Fin.snoc (trs v)
+        (mkFillRow ((A.queries jA (copies v).st).take (q - (copies v).count.val))
+          (zipLookup qs ans))
   output := fun st v =>
-    let copies := combUnpack A q r s S Δ' hΔ' (Fin.last Δ') st
+    let copies := combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx (Fin.last Δ') st
     (copies v).extracted.getD (fun _ => false)
 
 private theorem combUnpack_stateAt_succ {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : Cslib.BitString (A.stateLen r))
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : List Bool)
     (S : Finset (Fin N)) (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds)
     (m_inject : Fin q) (Y_table : S → Cslib.BitString w) (outIdx : S → Fin q)
     (H_fill : Oracle (fillChainDAG N) w) (j : Fin Δ') (v : S) :
     let C := combAdv A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx
-    combUnpack A q r s S Δ' hΔ' j.succ (C.stateAt H_fill j.succ) v =
+    combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx j.succ (C.stateAt H_fill j.succ) v =
       stepCopy A q H_mix r m_inject (outIdx v) (Y_table v) j.val (by omega)
-        (combUnpack A q r s S Δ' hΔ' j.castSucc (C.stateAt H_fill j.castSucc) v)
+        (combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx j.castSucc
+          (C.stateAt H_fill j.castSucc) v)
         (zipLookup (C.queryBatch H_fill j) ((C.queryBatch H_fill j).map H_fill)) := by
   let C := combAdv A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx
-  have hst := ParallelROAdversary.stateAt_succ C H_fill j
-  exact (congrArg
-    (fun b : Cslib.BitString (combBitLen A q r S Δ' hΔ' j) =>
-      Function.invFun
-        (Cslib.BitString.fintypeEncoding (S → CopySim A q r (j.val + 1) (by omega))) b v) hst).trans
-    (congrFun (Function.leftInverse_invFun
-      (Cslib.BitString.fintypeEncoding (S → CopySim A q r (j.val + 1) (by omega))).injective _) v)
+  let cPrev := combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx j.castSucc
+    (C.stateAt H_fill j.castSucc) v
+  have htr : combUnpackTr q w S Δ' j.succ (C.stateAt H_fill j.succ) v =
+      Fin.snoc (combUnpackTr q w S Δ' j.castSucc (C.stateAt H_fill j.castSucc) v)
+        (mkFillRow ((A.queries ⟨r.val + j.val, by omega⟩ cPrev.st).take (q - cPrev.count.val))
+          (zipLookup (C.queryBatch H_fill j) ((C.queryBatch H_fill j).map H_fill))) :=
+    (congrArg (fun b => Function.invFun
+        (Cslib.BitString.fintypeEncoding (CopyTranscript S q w (j.val + 1))) b v)
+      (ParallelROAdversary.stateAt_succ C H_fill j)).trans
+      (congrFun (Function.leftInverse_invFun
+        (Cslib.BitString.fintypeEncoding (CopyTranscript S q w (j.val + 1))).injective _) v)
+  dsimp only [combUnpack, Fin.val_succ]
+  rw [replayCopy, htr, Fin.init_snoc, Fin.snoc_last]
+  exact stepCopyRow_mkFillRow A q H_mix r m_inject (outIdx v) (Y_table v) j.val (by omega) _ _
 
 /-- Query-budget specification for `combAdv`: `|S|` lockstep copies make at most `S.card * q`
 total fill-oracle queries. -/
 private theorem combAdv_isQueryBounded {N w : ℕ} (A : ROMixParallelROAdversary N w) (q : ℕ)
-    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : Cslib.BitString (A.stateLen r))
+    (H_mix : MixOracle N w) (r : Fin (A.rounds + 1)) (s : List Bool)
     (S : Finset (Fin N)) (Δ' : ℕ) (hΔ' : r.val + Δ' ≤ A.rounds)
     (m_inject : Fin q) (Y_table : S → Cslib.BitString w) (outIdx : S → Fin q) :
     (combAdv A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx).IsQueryBounded (S.card * q) := by
   intro H_fill
   let C := combAdv A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx
-  let copiesAt (t : Fin (Δ' + 1)) := combUnpack A q r s S Δ' hΔ' t (C.stateAt H_fill t)
+  let copiesAt (t : Fin (Δ' + 1)) :=
+    combUnpack A q H_mix r s S Δ' hΔ' m_inject Y_table outIdx t (C.stateAt H_fill t)
   have hcopy_step : ∀ (j : Fin Δ') (v : S),
       (copiesAt j.succ v).count.val =
         min q ((copiesAt j.castSucc v).count.val +
@@ -869,26 +957,21 @@ private theorem combAdv_isQueryBounded {N w : ℕ} (A : ROMixParallelROAdversary
       rfl
     rw [Finset.sum_range_sub] at hcast
     have h0 : f 0 = 0 := by
-      simp only [f, Nat.zero_le, ↓reduceDIte, Fin.mk_zero, copiesAt, combUnpack, Fin.cases_zero]
-      rfl
+      simp [f, copiesAt, combUnpack, combUnpackTr, replayCopy]
     have hlast : f Δ' = (copiesAt (Fin.last Δ') v).count.val := by simp [f]; rfl
     have hle : ((copiesAt (Fin.last Δ') v).count.val : ℤ) ≤ q := by
       exact_mod_cast Nat.le_of_lt_succ (copiesAt (Fin.last Δ') v).count.isLt
     exact_mod_cast (hcast.trans (by rw [h0, hlast, sub_zero])).le.trans hle
+  let fltLen (j : Fin Δ') (v : S) :=
+    (((A.queries ⟨r.val + j.val, by omega⟩ (copiesAt j.castSucc v).st).take
+      (q - (copiesAt j.castSucc v).count.val)).filterMap fun qry =>
+        match qry with | Sum.inl fq => some fq | Sum.inr _ => none).length
   rw [ParallelROAdversary.totalQueries]
   calc ∑ j : Fin Δ', (C.queryBatch H_fill j).length
-      = ∑ j : Fin Δ', ∑ v : S,
-          (((A.queries ⟨r.val + j.val, by omega⟩ (copiesAt j.castSucc v).st).take
-            (q - (copiesAt j.castSucc v).count.val)).filterMap fun qry =>
-              match qry with | Sum.inl fq => some fq | Sum.inr _ => none).length := by
-          refine Finset.sum_congr rfl fun j _ => ?_
+      = ∑ j : Fin Δ', ∑ v : S, fltLen j v := Finset.sum_congr rfl fun j _ => by
           change ((S.attach.toList.flatMap _).length) = _
-          rw [List.length_flatMap, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-          rfl
-    _ = ∑ v : S, ∑ j : Fin Δ',
-          (((A.queries ⟨r.val + j.val, by omega⟩ (copiesAt j.castSucc v).st).take
-            (q - (copiesAt j.castSucc v).count.val)).filterMap fun qry =>
-              match qry with | Sum.inl fq => some fq | Sum.inr _ => none).length := Finset.sum_comm
+          rw [List.length_flatMap, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]; rfl
+    _ = ∑ v : S, ∑ j : Fin Δ', fltLen j v := Finset.sum_comm
     _ ≤ ∑ v : S, ∑ j : Fin Δ',
           ((copiesAt j.succ v).count.val - (copiesAt j.castSucc v).count.val) :=
           Finset.sum_le_sum fun v _ => Finset.sum_le_sum fun j _ => hstep_le j v
@@ -1136,14 +1219,16 @@ private theorem patched_agree_before_inj {N w : ℕ} (hN : 1 ≤ N)
     have hr : (⟨(0 : Fin (A.rounds + 1)).val + r.val, by simp; omega⟩ : Fin (A.rounds + 1)) =
         ⟨r.val + 0, by omega⟩ := Fin.ext (by simp)
     rw [← hr]
-    exact (stateAt_eq_of_agree_window A (r := 0) (funext fun x => x.elim0) r.val (by simp; omega)
-      fun j _ hj qry hqry => by
-        cases qry with
-        | inl fq => rfl
-        | inr mq =>
-          have hne : mq ≠ q_i := fun heq => by
-            subst heq; exact hno_before j (by simpa using hj) hqry
-          exact (Function.update_of_ne hne y H_base.mix).symm).symm
+    symm
+    refine stateAt_eq_of_agree_window A (r := 0)
+      (show A.stateAt H_base 0 = A.stateAt H_pat 0 from rfl) r.val (by simp; omega)
+      fun j _ hj qry hqry => ?_
+    cases qry with
+    | inl fq => rfl
+    | inr mq =>
+      have hne : mq ≠ q_i := fun heq => by
+        subst heq; exact hno_before j (by simpa using hj) hqry
+      exact (Function.update_of_ne hne y H_base.mix).symm
   | succ m ih =>
     intro hk hlen_succ
     have hwin_b := romixWindowQueries_succ A H_base (r := r.val) (m := m) (by omega)
@@ -1311,7 +1396,8 @@ private theorem combAdv_succeeds_of_allGood {N w : ℕ} (hN : 1 ≤ N)
   let q_i := romixMixQuery hN idx H_base i.castSucc
   let C := combAdv A q H_base.mix r (A.stateAt H_base r) S Δ' hΔ' m_inject Y_table outIdx
   let copiesAt (t : Fin (Δ' + 1)) :=
-    combUnpack A q r (A.stateAt H_base r) S Δ' hΔ' t (C.stateAt H_base.fill t)
+    combUnpack A q H_base.mix r (A.stateAt H_base r) S Δ' hΔ' m_inject Y_table outIdx t
+      (C.stateAt H_base.fill t)
   let H_pat (v : S) := patchedOracle hN idx H_base i (Y_table v)
   let win (v : S) (k : ℕ) := romixWindowQueries A (H_pat v) r.val (r.val + k)
   have hinv : ∀ (k : ℕ) (hk : k ≤ Δ') (v : S),
@@ -1328,9 +1414,8 @@ private theorem combAdv_succeeds_of_allGood {N w : ℕ} (hN : 1 ≤ N)
       intro _ v
       have h0 := (patched_agree_before_inj hN idx A H_base i r Δ' m_inject.val hΔ' (Y_table v)
         hno_before hfirst_inj.2 0 (Nat.zero_le _) (by simp [romixWindowQueries])).1
-      simp only [copiesAt, combUnpack, Fin.cases_zero, win, romixWindowQueries, Nat.sub_self,
-        List.take_zero, List.flatMap_nil, List.length_nil, Nat.not_lt_zero, ↓reduceIte, add_zero]
-      exact ⟨h0.symm, rfl, rfl, rfl⟩
+      refine ⟨h0.symm, ?_, ?_, ?_⟩ <;>
+        simp [copiesAt, combUnpack, combUnpackTr, replayCopy, win, romixWindowQueries]
     | succ m ihm =>
       intro hk v
       obtain ⟨hst_m, hcnt_m, hrec_m, hext_m⟩ := ihm (by omega) v
@@ -1433,14 +1518,28 @@ private theorem card_filter_prod_snd {α β : Type*} [Fintype α] [Fintype β]
     Finset.sum_product_right]
   exact Finset.sum_congr rfl fun b _ => by rw [Finset.card_eq_sum_ones, Finset.sum_filter]
 
-/-- Bad multi-copy compression event at `(r, i, Δ)` with `t = A.stateLen r / h + 1`: `q_i` is not
-queried before `r`, is queried in `[r, r + Δ')`, and there is a `(Δ + 1)`-separated subset `S` of
-size `t` contained in `FastAt A hN idx H_base i r Δ'`. -/
+/-- Bad multi-copy compression event at `(r, i, Δ)` with `t = (A.stateAt H_base r).length / h + 1`:
+`q_i` is not queried before `r`, is queried in `[r, r + Δ')`, and there is a `(Δ + 1)`-separated
+subset `S` of size `t` contained in `FastAt A hN idx H_base i r Δ'`. -/
 @[expose] def BadCompressAt {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (h : ℕ) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ)
     (H_base : ROMixOracle N w) : Prop :=
   let Δ' := min Δ (A.rounds - r.val)
-  let t := A.stateLen r / h + 1
+  let t := (A.stateAt H_base r).length / h + 1
+  (∀ j : Fin A.rounds, j.val < r.val →
+    Sum.inr (romixMixQuery hN idx H_base i.castSucc) ∉ A.queryBatch H_base j) ∧
+  (∃ j : Fin A.rounds, r.val ≤ j.val ∧ j.val < r.val + Δ' ∧
+    Sum.inr (romixMixQuery hN idx H_base i.castSucc) ∈ A.queryBatch H_base j) ∧
+  ∃ S : Finset (Fin N), S.card = t ∧ IsSeparated S Δ ∧ S ⊆ FastAt A hN idx H_base i r Δ'
+
+/-- Parameterized `t`-instance multi-copy compression event at `(r, i, Δ)` with state-length
+threshold `L`: `(A.stateAt H_base r).length < L`, `q_i` is first queried in `[r, r + Δ')`, and
+there is a `(Δ + 1)`-separated subset `S` of size `t` inside `FastAt A hN idx H_base i r Δ'`. -/
+private def BadCompressAtSize {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L t : ℕ)
+    (H_base : ROMixOracle N w) : Prop :=
+  let Δ' := min Δ (A.rounds - r.val)
+  (A.stateAt H_base r).length < L ∧
   (∀ j : Fin A.rounds, j.val < r.val →
     Sum.inr (romixMixQuery hN idx H_base i.castSucc) ∉ A.queryBatch H_base j) ∧
   (∃ j : Fin A.rounds, r.val ≤ j.val ∧ j.val < r.val + Δ' ∧
@@ -1461,12 +1560,13 @@ private theorem card_powersetCard_fin_le {N t : ℕ} :
     exact congrArg Set.range (congrArg (fun g : Fin t → Fin N => (g : Fin t → Fin N)) h)
   simpa [Fintype.card_coe] using Fintype.card_le_of_injective f hinj
 
-/-- Predicate selecting fill oracles `H_fill` for which `(H_fill, H_mix)` first queries `q_i` in
-`[r, r + Δ')` and makes every bucket in `S` fast. -/
+/-- Predicate selecting fill oracles `H_fill` for which `(H_fill, H_mix)` has `< L` state bits at
+round `r`, first queries `q_i` in `[r, r + Δ')`, and makes every bucket in `S` fast. -/
 private def GoodFillForS {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ)
+    (idx : Cslib.BitString w → Fin N) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L : ℕ)
     (H_mix : MixOracle N w) (S : Finset (Fin N)) (H_fill : Oracle (fillChainDAG N) w) : Prop :=
   let Δ' := min Δ (A.rounds - r.val)
+  (A.stateAt ⟨H_fill, H_mix⟩ r).length < L ∧
   (∀ j : Fin A.rounds, j.val < r.val →
     Sum.inr (romixMixQuery hN idx ⟨H_fill, H_mix⟩ i.castSucc) ∉ A.queryBatch ⟨H_fill, H_mix⟩ j) ∧
   (∃ j : Fin A.rounds, r.val ≤ j.val ∧ j.val < r.val + Δ' ∧
@@ -1478,11 +1578,11 @@ private def GoodFillForS {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 
 fraction of `(GoodFillForS, ValidY)` pairs are simultaneously solvable across all `v ∈ S`. -/
 private theorem card_goodFillForS_pairs_ge {N w : ℕ} (hN : 1 ≤ N)
     {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (A : ROMixParallelROAdversary N w) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ)
+    (A : ROMixParallelROAdversary N w) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L : ℕ)
     (H_mix : MixOracle N w) (S : Finset (Fin N)) :
     open Classical in
     let Δ' := min Δ (A.rounds - r.val)
-    let GoodH := Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S)
+    let GoodH := Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S)
     let ValidY := ∀ v : S, {y : Cslib.BitString w // idx y = v.val}
     GoodH.card * (2 ^ w / N) ^ S.card ≤
       4 ^ S.card * (Finset.univ.filter fun p : Oracle (fillChainDAG N) w × ValidY =>
@@ -1494,7 +1594,7 @@ private theorem card_goodFillForS_pairs_ge {N w : ℕ} (hN : 1 ≤ N)
     ∀ v : S, SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' (Y v).val
   rw [card_filter_prod_fst GoodH SolvAll, Finset.mul_sum, ← smul_eq_mul, ← Finset.sum_const]
   refine Finset.sum_le_sum fun H_fill hHf => ?_
-  have hfast := (Finset.mem_filter.mp hHf).2.2.2
+  have hfast := (Finset.mem_filter.mp hHf).2.2.2.2
   let e : {Y : ValidY // SolvAll H_fill Y} ≃ ∀ v : S, {y : Cslib.BitString w //
       idx y = v.val ∧ SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' y} :=
     ⟨fun ⟨Y, hY⟩ v => ⟨(Y v).val, (Y v).property, hY v⟩,
@@ -1515,31 +1615,31 @@ bucket witness table `Y`, the number of fill oracles satisfying `GoodFillForS` a
 solvable for every `v ∈ S` on `Y v` is bounded via `combAdv` and `card_subset_exPostFacto_le`. -/
 private theorem card_badCompressAt_fixedS_fixedY_le {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {q : ℕ}
-    (hq : A.IsQueryBounded q) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ)
+    (hq : A.IsQueryBounded q) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L : ℕ)
     (H_mix : MixOracle N w) (S : Finset (Fin N)) (hS_sep : IsSeparated S Δ)
     (Y : ∀ v : S, {y : Cslib.BitString w // idx y = v.val}) :
     open Classical in
     let Δ' := min Δ (A.rounds - r.val)
     (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-        GoodFillForS A hN idx r i Δ H_mix S H_fill ∧
+        GoodFillForS A hN idx r i Δ L H_mix S H_fill ∧
         ∀ v : S, SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' (Y v).val).card *
         (2 ^ w) ^ S.card ≤
-      2 ^ A.stateLen r * q * q ^ S.card * N ^ S.card *
+      2 ^ L * q * q ^ S.card * N ^ S.card *
         ((S.card * q + 1) ^ 2) ^ S.card * Fintype.card (Oracle (fillChainDAG N) w) := by
   classical
   set Δ' := min Δ (A.rounds - r.val)
   set t := S.card
   have hΔ'_le : r.val + Δ' ≤ A.rounds := by omega
   let KSet := Finset.powersetCard t (Finset.univ : Finset (Fin N))
-  let Params := Cslib.BitString (A.stateLen r) × Fin q × (S → Fin q) × KSet
-  let adv (p : Params) := combAdv A q H_mix r p.1 S Δ' hΔ'_le p.2.1 (fun v => (Y v).val) p.2.2.1
+  let Params := ShortBits L × Fin q × (S → Fin q) × KSet
+  let adv (p : Params) := combAdv A q H_mix r p.1.val S Δ' hΔ'_le p.2.1 (fun v => (Y v).val) p.2.2.1
   let Hit (p : Params) := Finset.univ.filter fun H_fill =>
     (adv p).succeeds H_fill ∧ p.2.2.2.val ⊆ exPostFactoConfig (adv p) H_fill 0
-  have hcover : (Finset.univ.filter fun H_fill => GoodFillForS A hN idx r i Δ H_mix S H_fill ∧
+  have hcover : (Finset.univ.filter fun H_fill => GoodFillForS A hN idx r i Δ L H_mix S H_fill ∧
       ∀ v : S, SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' (Y v).val) ⊆
       (Finset.univ : Finset Params).biUnion Hit := by
     intro H_fill hHf
-    obtain ⟨⟨hno_b, ⟨j_inj, hj_1, hj_2, hj_mem⟩, _⟩, hsolv⟩ := (Finset.mem_filter.mp hHf).2
+    obtain ⟨⟨hlen_lt, hno_b, ⟨j_inj, hj_1, hj_2, hj_mem⟩, _⟩, hsolv⟩ := (Finset.mem_filter.mp hHf).2
     let q_i := romixMixQuery hN idx ⟨H_fill, H_mix⟩ i.castSucc
     obtain ⟨m0, hm0_len, _, hm0_get, hm0_prev⟩ := exists_first_findIdx
       (romixWindowQueries A ⟨H_fill, H_mix⟩ r.val (r.val + Δ')) (Sum.inr q_i)
@@ -1567,32 +1667,31 @@ private theorem card_badCompressAt_fixedS_fixedY_le {N w : ℕ} (hN : 1 ≤ N)
     obtain ⟨K, hKcard, hKsub⟩ := exists_initial_pebbles_of_separated hS_sep C
       (by dsimp only [C, combAdv, Δ']; exact Nat.min_le_left _ _) H_fill
     exact Finset.mem_biUnion.mpr
-      ⟨(A.stateAt ⟨H_fill, H_mix⟩ r, m_inj, outIdx,
+      ⟨(⟨A.stateAt ⟨H_fill, H_mix⟩ r, hlen_lt⟩, m_inj, outIdx,
         ⟨K, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hKcard⟩⟩),
         Finset.mem_univ _, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hsuc, hKsub⟩⟩
-  have hPcard : Fintype.card Params ≤ 2 ^ A.stateLen r * q * q ^ t * N ^ t := by
-    simp only [Params, Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_coe, t]
+  have hPcard : Fintype.card Params ≤ 2 ^ L * q * q ^ t * N ^ t := by
+    simp only [Params, Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_coe, t]
     have hKle : KSet.card ≤ N ^ S.card := card_powersetCard_fin_le
-    calc 2 ^ A.stateLen r * (q * (q ^ S.card * KSet.card))
-        ≤ 2 ^ A.stateLen r * (q * (q ^ S.card * N ^ S.card)) := by gcongr
-      _ = 2 ^ A.stateLen r * q * q ^ S.card * N ^ S.card := by ring
-  calc (Finset.univ.filter fun H_fill => GoodFillForS A hN idx r i Δ H_mix S H_fill ∧
+    have hsb : Fintype.card (ShortBits L) ≤ 2 ^ L := card_shortBits_le L
+    exact (Nat.mul_le_mul hsb (Nat.mul_le_mul_left q (Nat.mul_le_mul_left _ hKle))).trans_eq
+      (by ring)
+  calc (Finset.univ.filter fun H_fill => GoodFillForS A hN idx r i Δ L H_mix S H_fill ∧
         ∀ v : S, SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' (Y v).val).card * (2 ^ w) ^ t
       ≤ (∑ p : Params, (Hit p).card) * (2 ^ w) ^ t :=
         Nat.mul_le_mul_right _ ((Finset.card_le_card hcover).trans Finset.card_biUnion_le)
     _ = ∑ p : Params, (Hit p).card * (2 ^ w) ^ t := Finset.sum_mul _ _ _
     _ ≤ ∑ _ : Params, ((t * q + 1) ^ 2) ^ t * Fintype.card (Oracle (fillChainDAG N) w) := by
         refine Finset.sum_le_sum fun p _ => ?_
-        have hqb := combAdv_isQueryBounded A q H_mix r p.1 S Δ' hΔ'_le p.2.1 (fun v => (Y v).val)
-          p.2.2.1
+        have hqb := combAdv_isQueryBounded A q H_mix r p.1.val S Δ' hΔ'_le p.2.1
+          (fun v => (Y v).val) p.2.2.1
         have hcs := card_subset_exPostFacto_le (adv p) hqb (0 : Fin ((adv p).rounds + 1))
           p.2.2.2.val
         rw [(Finset.mem_powersetCard.mp p.2.2.2.property).2] at hcs
         have h0 : 2 ^ (adv p).stateLen 0 = 1 := rfl
         rw [h0, one_mul] at hcs
         exact hcs
-    _ ≤ 2 ^ A.stateLen r * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
+    _ ≤ 2 ^ L * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, ← mul_assoc]
         exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hPcard)
@@ -1601,16 +1700,16 @@ private theorem card_badCompressAt_fixedS_fixedY_le {N w : ℕ} (hN : 1 ≤ N)
 private theorem card_badCompressAt_fixedS_le {N w : ℕ} (hN : 1 ≤ N)
     {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
     (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
-    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ) (H_mix : MixOracle N w)
+    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L : ℕ) (H_mix : MixOracle N w)
     (S : Finset (Fin N)) (hS_sep : IsSeparated S Δ) :
     open Classical in
-    (Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S)).card * (2 ^ w) ^ S.card ≤
-      4 ^ S.card * (2 ^ A.stateLen r * q * q ^ S.card * N ^ S.card *
+    (Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S)).card * (2 ^ w) ^ S.card ≤
+      4 ^ S.card * (2 ^ L * q * q ^ S.card * N ^ S.card *
         ((S.card * q + 1) ^ 2) ^ S.card * Fintype.card (Oracle (fillChainDAG N) w)) := by
   classical
   set Δ' := min Δ (A.rounds - r.val)
   set t := S.card
-  let GoodH := Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S)
+  let GoodH := Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S)
   let ValidY := ∀ v : S, {y : Cslib.BitString w // idx y = v.val}
   let SolvAll (H_fill : Oracle (fillChainDAG N) w) (Y : ValidY) : Prop :=
     ∀ v : S, SolvableWithin A hN idx ⟨H_fill, H_mix⟩ i r.val Δ' (Y v).val
@@ -1624,9 +1723,9 @@ private theorem card_badCompressAt_fixedS_le {N w : ℕ} (hN : 1 ≤ N)
     rw [Fintype.card_pi]
     simp [Fintype.card_subtype, card_fiber_of_isUniformIndex hidx, t]
   have hlow : GoodH.card * (2 ^ w / N) ^ t ≤ 4 ^ t * Pairs.card :=
-    card_goodFillForS_pairs_ge hN hidx A r i Δ H_mix S
+    card_goodFillForS_pairs_ge hN hidx A r i Δ L H_mix S
   have hup : Pairs.card * (2 ^ w) ^ t ≤
-      (2 ^ w / N) ^ t * (2 ^ A.stateLen r * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
+      (2 ^ w / N) ^ t * (2 ^ L * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
         Fintype.card (Oracle (fillChainDAG N) w)) := by
     rw [show Pairs.card = ∑ Y : ValidY, (Finset.univ.filter fun H_fill =>
         H_fill ∈ GoodH ∧ SolvAll H_fill Y).card from
@@ -1634,104 +1733,175 @@ private theorem card_badCompressAt_fixedS_le {N w : ℕ} (hN : 1 ≤ N)
       Finset.sum_mul, ← hVY_card, ← Finset.card_univ, ← smul_eq_mul, ← Finset.sum_const]
     refine Finset.sum_le_sum fun Y _ => ?_
     simpa [GoodH, SolvAll] using
-      card_badCompressAt_fixedS_fixedY_le hN idx A hq r i Δ H_mix S hS_sep Y
+      card_badCompressAt_fixedS_fixedY_le hN idx A hq r i Δ L H_mix S hS_sep Y
   refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hM_pos t)
   calc GoodH.card * (2 ^ w) ^ t * (2 ^ w / N) ^ t
       = (GoodH.card * (2 ^ w / N) ^ t) * (2 ^ w) ^ t := by ring
     _ ≤ (4 ^ t * Pairs.card) * (2 ^ w) ^ t := Nat.mul_le_mul_right _ hlow
     _ = 4 ^ t * (Pairs.card * (2 ^ w) ^ t) := by ring
-    _ ≤ 4 ^ t * ((2 ^ w / N) ^ t * (2 ^ A.stateLen r * q * q ^ t * N ^ t *
+    _ ≤ 4 ^ t * ((2 ^ w / N) ^ t * (2 ^ L * q * q ^ t * N ^ t *
           ((t * q + 1) ^ 2) ^ t * Fintype.card (Oracle (fillChainDAG N) w))) :=
             Nat.mul_le_mul_left _ hup
-    _ = 4 ^ t * (2 ^ A.stateLen r * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
+    _ = 4 ^ t * (2 ^ L * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w)) * (2 ^ w / N) ^ t := by ring
 
 /-- Fixed-`H_mix` union bound over all `(Δ + 1)`-separated subsets `S` of size `t`. -/
 private theorem card_badCompressAt_fixedMix_le {N w : ℕ} (hN : 1 ≤ N)
     {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (A : ROMixParallelROAdversary N w) {q h : ℕ} (hq : A.IsQueryBounded q)
-    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ) (H_mix : MixOracle N w) :
+    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
+    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L t : ℕ) (H_mix : MixOracle N w) :
     open Classical in
-    let t := A.stateLen r / h + 1
     (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-        BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t ≤
-      2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+        BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t ≤
+      2 ^ L * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
         Fintype.card (Oracle (fillChainDAG N) w) := by
   classical
-  intro t
   let SepS := (Finset.powersetCard t (Finset.univ : Finset (Fin N))).filter (IsSeparated · Δ)
   have hsub_S : (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-      BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩) ⊆
-      SepS.biUnion fun S => Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S) := by
+      BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩) ⊆
+      SepS.biUnion fun S => Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S) := by
     intro H_fill hH
-    obtain ⟨h1, h2, S, hcard, hsep, hfast⟩ := (Finset.mem_filter.mp hH).2
+    obtain ⟨hlen, h1, h2, S, hcard, hsep, hfast⟩ := (Finset.mem_filter.mp hH).2
     exact Finset.mem_biUnion.mpr ⟨S, Finset.mem_filter.mpr
       ⟨Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hcard⟩, hsep⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1, h2, hfast⟩⟩
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlen, h1, h2, hfast⟩⟩
   have hSep_le : SepS.card ≤ N ^ t :=
     (Finset.card_filter_le _ _).trans card_powersetCard_fin_le
   calc (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-          BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t
-      ≤ (∑ S ∈ SepS, (Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S)).card) *
+          BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t
+      ≤ (∑ S ∈ SepS, (Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S)).card) *
             (2 ^ w) ^ t :=
           Nat.mul_le_mul_right _ ((Finset.card_le_card hsub_S).trans Finset.card_biUnion_le)
-    _ = ∑ S ∈ SepS, (Finset.univ.filter (GoodFillForS A hN idx r i Δ H_mix S)).card *
+    _ = ∑ S ∈ SepS, (Finset.univ.filter (GoodFillForS A hN idx r i Δ L H_mix S)).card *
           (2 ^ w) ^ t := Finset.sum_mul _ _ _
-    _ ≤ ∑ _ ∈ SepS, 4 ^ t * (2 ^ A.stateLen r * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
+    _ ≤ ∑ _ ∈ SepS, 4 ^ t * (2 ^ L * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w)) :=
           Finset.sum_le_sum fun S hS => by
             have hcard : S.card = t := (Finset.mem_powersetCard.mp (Finset.mem_filter.mp hS).1).2
-            simpa [hcard] using card_badCompressAt_fixedS_le hN hidx A hq r i Δ H_mix S
+            simpa [hcard] using card_badCompressAt_fixedS_le hN hidx A hq r i Δ L H_mix S
               (Finset.mem_filter.mp hS).2
-    _ ≤ N ^ t * (4 ^ t * (2 ^ A.stateLen r * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
+    _ ≤ N ^ t * (4 ^ t * (2 ^ L * q * q ^ t * N ^ t * ((t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w))) := by
           rw [Finset.sum_const, smul_eq_mul]; gcongr
-    _ = 2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+    _ = 2 ^ L * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w) := by
           have hpow : (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t =
               4 ^ t * (N ^ t * N ^ t) * q ^ t * ((t * q + 1) ^ 2) ^ t := by
             simp only [mul_pow, pow_two]
           rw [hpow]; ring
 
-/-- Total cardinality bound on `BadCompressAt A hN idx h r i Δ` obtained by averaging
+/-- Total cardinality bound on `BadCompressAtSize A hN idx r i Δ L t` obtained by averaging
 `card_badCompressAt_fixedMix_le` over all mixing oracles `H_mix`. -/
 private theorem card_badCompressAt_le {N w : ℕ} (hN : 1 ≤ N)
     {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
-    (A : ROMixParallelROAdversary N w) {q h : ℕ} (hq : A.IsQueryBounded q)
-    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ : ℕ) :
+    (A : ROMixParallelROAdversary N w) {q : ℕ} (hq : A.IsQueryBounded q)
+    (r : Fin (A.rounds + 1)) (i : Fin N) (Δ L t : ℕ) :
     open Classical in
-    let t := A.stateLen r / h + 1
-    (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card * (2 ^ w) ^ t ≤
-      2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+    (Finset.univ.filter (BadCompressAtSize A hN idx r i Δ L t)).card * (2 ^ w) ^ t ≤
+      2 ^ L * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
         Fintype.card (ROMixOracle N w) := by
   classical
-  intro t
   let e := ROMixOracle.equivProd N w
-  have hsum : (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card =
+  have hsum : (Finset.univ.filter (BadCompressAtSize A hN idx r i Δ L t)).card =
       ∑ H_mix : MixOracle N w, (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-        BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩).card := by
+        BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩).card := by
     rw [← Fintype.card_subtype,
-      Fintype.card_congr ((Equiv.subtypeEquiv e fun H => by rfl) :
-        {H : ROMixOracle N w // BadCompressAt A hN idx h r i Δ H} ≃
+      Fintype.card_congr ((Equiv.subtypeEquiv e fun _ => by rfl) :
+        {H : ROMixOracle N w // BadCompressAtSize A hN idx r i Δ L t H} ≃
         {p : Oracle (fillChainDAG N) w × MixOracle N w //
-          BadCompressAt A hN idx h r i Δ ⟨p.1, p.2⟩}),
+          BadCompressAtSize A hN idx r i Δ L t ⟨p.1, p.2⟩}),
       Fintype.card_subtype]
     exact card_filter_prod_snd
-      (fun H_fill H_mix => BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩)
+      (fun H_fill H_mix => BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩)
   have hOcard : Fintype.card (ROMixOracle N w) =
       Fintype.card (MixOracle N w) * Fintype.card (Oracle (fillChainDAG N) w) := by
     rw [Fintype.card_congr e, Fintype.card_prod, mul_comm]
   rw [hsum, Finset.sum_mul, hOcard]
   calc ∑ H_mix : MixOracle N w, (Finset.univ.filter fun H_fill : Oracle (fillChainDAG N) w =>
-          BadCompressAt A hN idx h r i Δ ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t
-      ≤ ∑ _ : MixOracle N w, 2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+          BadCompressAtSize A hN idx r i Δ L t ⟨H_fill, H_mix⟩).card * (2 ^ w) ^ t
+      ≤ ∑ _ : MixOracle N w, 2 ^ L * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
           Fintype.card (Oracle (fillChainDAG N) w) :=
         Finset.sum_le_sum fun H_mix _ =>
-          card_badCompressAt_fixedMix_le hN hidx A hq r i Δ H_mix
-    _ = 2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+          card_badCompressAt_fixedMix_le hN hidx A hq r i Δ L t H_mix
+    _ = 2 ^ L * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
           (Fintype.card (MixOracle N w) * Fintype.card (Oracle (fillChainDAG N) w)) := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul]
         ring
+
+private theorem sum_Icc_quarter_pow_le (N : ℕ) :
+    ∑ t ∈ Finset.Icc 2 N, ((1 / 4 : ℝ)) ^ (t - 1) ≤ 1 / 2 := by
+  have hrange : ∀ m : ℕ,
+      ∑ k ∈ Finset.range m, ((1 / 4 : ℝ)) ^ (k + 1) = (1 - ((1 / 4 : ℝ)) ^ m) / 3 := by
+    intro m
+    induction m with
+    | zero => norm_num
+    | succ m ih =>
+      rw [Finset.sum_range_succ, ih, pow_succ]
+      ring
+  rw [show Finset.Icc 2 N = Finset.Ico 2 (N + 1) from rfl, Finset.sum_Ico_eq_sum_range]
+  simp only [show ∀ x, 2 + x - 1 = x + 1 from fun _ => by omega, hrange]
+  have hnn : (0 : ℝ) ≤ ((1 / 4 : ℝ)) ^ (N + 1 - 2) := by positivity
+  linarith
+
+/-- Shared `ℝ` probability bound from `card_badCompressAt_le` for a fixed size `t` and positive
+slack factor `M`. -/
+private theorem prob_badCompressAtSize_le_of_mul_le {N w : ℕ} (hN : 1 ≤ N)
+    {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
+    (A : ROMixParallelROAdversary N w) {q b h r_sec : ℕ} (hq : A.IsQueryBounded q)
+    (hw : h + r_sec + b ≤ w) (r : Fin (A.rounds + 1)) (i : Fin N) (Δ t M : ℕ) (hM : 0 < M)
+    (hstep : M * 2 ^ r_sec * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t ≤ (2 ^ b * 2 ^ r_sec) ^ t) :
+    open Classical in
+    ((Finset.univ.filter (BadCompressAtSize A hN idx r i Δ (t * h) t)).card : ℝ) /
+        (Fintype.card (ROMixOracle N w) : ℝ) ≤
+      (q : ℝ) / ((M : ℝ) * (2 : ℝ) ^ r_sec) := by
+  classical
+  have hpoww : 2 ^ (t * h) * (2 ^ b * 2 ^ r_sec) ^ t ≤ (2 ^ w) ^ t := by
+    rw [← pow_add, ← pow_mul, ← pow_add,
+      show t * h + (b + r_sec) * t = (h + r_sec + b) * t by ring, pow_mul]
+    exact Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) hw) t
+  have hnat : (Finset.univ.filter (BadCompressAtSize A hN idx r i Δ (t * h) t)).card *
+      (M * 2 ^ r_sec) ≤ q * Fintype.card (ROMixOracle N w) := by
+    refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < (2 ^ w) ^ t)
+    calc (Finset.univ.filter (BadCompressAtSize A hN idx r i Δ (t * h) t)).card *
+            (M * 2 ^ r_sec) * (2 ^ w) ^ t
+        = (Finset.univ.filter (BadCompressAtSize A hN idx r i Δ (t * h) t)).card *
+            (2 ^ w) ^ t * (M * 2 ^ r_sec) := by ring
+      _ ≤ 2 ^ (t * h) * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
+            Fintype.card (ROMixOracle N w) * (M * 2 ^ r_sec) :=
+          Nat.mul_le_mul_right _ (card_badCompressAt_le hN hidx A hq r i Δ (t * h) t)
+      _ = q * Fintype.card (ROMixOracle N w) *
+            (2 ^ (t * h) * (M * 2 ^ r_sec * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t)) := by ring
+      _ ≤ q * Fintype.card (ROMixOracle N w) * (2 ^ w) ^ t :=
+          Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left _ hstep).trans hpoww)
+  rw [div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (by positivity)]
+  exact_mod_cast hnat
+
+/-- Arithmetic slack bound for the `2 ≤ t ≤ N` compression terms in `prob_badCompressAt_le`. -/
+private theorem badCompress_mul_le_ge_two {N q b r_sec t : ℕ}
+    (hq1 : 1 ≤ q) (hlt : q < 2 ^ r_sec) (ht1 : 2 ≤ t) (ht2 : t ≤ N)
+    (hb : 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 ≤ 2 ^ b) :
+    4 ^ (t - 1) * 2 ^ r_sec * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t ≤
+      (2 ^ b * 2 ^ r_sec) ^ t := by
+  have ht_add : t - 1 + 1 = t := by omega
+  have hsq : (t * q + 1) ^ 2 ≤ (N * q + 1) ^ 2 := Nat.pow_le_pow_left (by nlinarith) 2
+  by_cases hr2 : 2 ≤ r_sec
+  · have h4 : 2 ^ 2 ≤ 2 ^ r_sec := Nat.pow_le_pow_right (by decide) hr2
+    have h1 : 4 ^ (t - 1) * 2 ^ r_sec ≤ (2 ^ r_sec) ^ t := by
+      rw [← ht_add, pow_succ]
+      exact Nat.mul_le_mul_right _ (Nat.pow_le_pow_left h4 _)
+    have h2 : 4 * N ^ 2 * q * (t * q + 1) ^ 2 ≤ 2 ^ b :=
+      (Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.le_succ q)) hsq).trans hb
+    exact (Nat.mul_le_mul h1 (Nat.pow_le_pow_left h2 t)).trans_eq (by rw [mul_pow, mul_comm])
+  · obtain ⟨rfl, rfl⟩ : r_sec = 1 ∧ q = 1 := by
+      rcases (by omega : r_sec = 0 ∨ r_sec = 1) with rfl | rfl <;> omega
+    have hb2 : 2 * (4 * N ^ 2 * 1 * (t * 1 + 1) ^ 2) ≤ 2 ^ b := by nlinarith
+    have h4t : 4 ^ (t - 1) * 2 ^ 1 ≤ (2 * 2 ^ 1) ^ t := by
+      rw [← ht_add, pow_succ]
+      exact Nat.mul_le_mul_left _ (by decide)
+    have hmul : 4 ^ (t - 1) * 2 ^ 1 * (4 * N ^ 2 * 1 * (t * 1 + 1) ^ 2) ^ t ≤
+        (2 * (4 * N ^ 2 * 1 * (t * 1 + 1) ^ 2) * 2 ^ 1) ^ t :=
+      (Nat.mul_le_mul_right _ h4t).trans_eq (by rw [← mul_pow, mul_right_comm])
+    exact hmul.trans (by gcongr)
 
 /-- Probability bound on `BadCompressAt A hN idx h r i Δ`: at most `q / 2 ^ r_sec`. -/
 theorem prob_badCompressAt_le {N w : ℕ} (hN : 1 ≤ N)
@@ -1746,71 +1916,68 @@ theorem prob_badCompressAt_le {N w : ℕ} (hN : 1 ≤ N)
   classical
   by_cases hq0 : q = 0
   · subst hq0
-    have hempty : (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)) = ∅ := by
+    have hempty : Finset.univ.filter (BadCompressAt A hN idx h r i Δ) = ∅ := by
       rw [Finset.filter_eq_empty_iff]
-      intro H _ hbad
-      obtain ⟨-, ⟨j, -, -, hmem⟩, -⟩ := hbad
-      have htot := hq H
-      rw [ROMixParallelROAdversary.totalQueries] at htot
-      have hle := Finset.single_le_sum (f := fun j' : Fin A.rounds => (A.queryBatch H j').length)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
+      rintro H _ ⟨-, ⟨j, -, -, hmem⟩, -⟩
+      have hle := (Finset.single_le_sum (f := fun j' : Fin A.rounds => (A.queryBatch H j').length)
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans (hq H)
       have hpos : 0 < (A.queryBatch H j).length := List.length_pos_of_mem hmem
       omega
-    rw [hempty, Finset.card_empty]
-    simp
-  by_cases ht_gt : N < A.stateLen r / h + 1
-  · have hempty : (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)) = ∅ := by
-      rw [Finset.filter_eq_empty_iff]
-      intro H _ hbad
-      obtain ⟨-, -, S, hcard, -, -⟩ := hbad
-      have hSle : S.card ≤ N := (Finset.card_le_univ S).trans_eq (Fintype.card_fin N)
-      omega
-    rw [hempty, Finset.card_empty]
-    simp only [CharP.cast_eq_zero, zero_div]
-    positivity
-  set t := A.stateLen r / h + 1
-  have hcard_total := card_badCompressAt_le (h := h) hN hidx A hq r i Δ
-  have hbase_le : 4 * N ^ 2 * q * (t * q + 1) ^ 2 ≤ 2 ^ b := by
-    have h1 : t * q + 1 ≤ N * q + 1 := by
-      gcongr
-      omega
-    have h2 : 4 * N ^ 2 * q * (t * q + 1) ^ 2 ≤ 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 := by
-      gcongr
-      omega
-    exact h2.trans hb
-  have hst_le : A.stateLen r ≤ t * h := by
-    have := Nat.lt_div_mul_add (a := A.stateLen r) (show 0 < h by omega)
-    dsimp only [t]
-    rw [Nat.add_mul, one_mul]
-    omega
-  have hpow_le : 2 ^ A.stateLen r * (2 ^ b) ^ t * 2 ^ r_sec ≤ (2 ^ w) ^ t := by
-    have ht_pos : 0 < t := Nat.succ_pos _
-    have h1 : 2 ^ A.stateLen r ≤ 2 ^ (t * h) := Nat.pow_le_pow_right (by decide) hst_le
-    have h2 : 2 ^ r_sec ≤ 2 ^ (t * r_sec) :=
-      Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_left r_sec ht_pos)
-    calc 2 ^ A.stateLen r * (2 ^ b) ^ t * 2 ^ r_sec
-        ≤ 2 ^ (t * h) * (2 ^ b) ^ t * 2 ^ (t * r_sec) := by gcongr
-      _ = 2 ^ (t * h + b * t + t * r_sec) := by rw [← pow_mul, ← pow_add, ← pow_add]
-      _ = (2 ^ (h + r_sec + b)) ^ t := by
-          rw [← pow_mul]
-          congr 1
-          ring
-      _ ≤ (2 ^ w) ^ t := Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) hw) t
-  have hnat : (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card * 2 ^ r_sec ≤
-      q * Fintype.card (ROMixOracle N w) := by
-    refine Nat.le_of_mul_le_mul_right ?_ (by positivity : 0 < (2 ^ w) ^ t)
-    calc (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card * 2 ^ r_sec * (2 ^ w) ^ t
-        = (Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card * (2 ^ w) ^ t * 2 ^ r_sec := by
-            ring
-      _ ≤ 2 ^ A.stateLen r * q * (4 * N ^ 2 * q * (t * q + 1) ^ 2) ^ t *
-            Fintype.card (ROMixOracle N w) * 2 ^ r_sec := Nat.mul_le_mul_right _ hcard_total
-      _ ≤ 2 ^ A.stateLen r * q * (2 ^ b) ^ t * Fintype.card (ROMixOracle N w) * 2 ^ r_sec := by
-            gcongr
-      _ = q * Fintype.card (ROMixOracle N w) * (2 ^ A.stateLen r * (2 ^ b) ^ t * 2 ^ r_sec) := by
-            ring
-      _ ≤ q * Fintype.card (ROMixOracle N w) * (2 ^ w) ^ t := by gcongr
-  rw [div_le_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos) (by positivity)]
-  exact_mod_cast hnat
+    simp [hempty]
+  by_cases hbig : 2 ^ r_sec ≤ q
+  · exact ((div_le_one (Nat.cast_pos.mpr Fintype.card_pos)).mpr
+      (by exact_mod_cast Finset.card_le_univ _)).trans
+      ((one_le_div (by positivity)).mpr (by exact_mod_cast hbig))
+  let Ev (t : ℕ) := Finset.univ.filter (BadCompressAtSize A hN idx r i Δ (t * h) t)
+  have hsub : Finset.univ.filter (BadCompressAt A hN idx h r i Δ) ⊆
+      (Finset.Icc 1 N).biUnion Ev := fun H hH => by
+    obtain ⟨h1, h2, S, hcard, hsep, hfast⟩ := (Finset.mem_filter.mp hH).2
+    let t := (A.stateAt H r).length / h + 1
+    have ht_le : t ≤ N :=
+      hcard.symm.trans_le ((Finset.card_le_univ S).trans_eq (Fintype.card_fin N))
+    have hlt_th : (A.stateAt H r).length < t * h := by
+      simpa [t, add_mul] using Nat.lt_div_mul_add (a := (A.stateAt H r).length) (by omega)
+    exact Finset.mem_biUnion.mpr ⟨t, Finset.mem_Icc.mpr ⟨Nat.le_add_left 1 _, ht_le⟩,
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlt_th, h1, h2, S, hcard, hsep, hfast⟩⟩
+  have hdiv_sum : ((Finset.univ.filter (BadCompressAt A hN idx h r i Δ)).card : ℝ) /
+      (Fintype.card (ROMixOracle N w) : ℝ) ≤
+      ((Ev 1).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) +
+      ∑ t ∈ Finset.Icc 2 N, ((Ev t).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) := by
+    rw [← Finset.sum_div, ← add_div]
+    gcongr
+    have h1 := (Finset.card_le_card hsub).trans Finset.card_biUnion_le
+    rw [Finset.Icc_eq_cons_Ioc hN, Finset.sum_cons] at h1
+    exact_mod_cast h1
+  rcases eq_or_lt_of_le hN with rfl | hN2
+  · have h1 := prob_badCompressAtSize_le_of_mul_le (le_refl 1) hidx A hq hw r i Δ 1 1 (by decide)
+      (by
+        have h1b : 4 * 1 ^ 2 * q * (1 * q + 1) ^ 2 ≤ 2 ^ b := by nlinarith
+        simpa only [pow_one, one_mul, mul_comm (2 ^ r_sec)] using
+          Nat.mul_le_mul_right (2 ^ r_sec) h1b)
+    simp only [show Finset.Icc 2 1 = ∅ by decide, Finset.sum_empty, add_zero] at hdiv_sum
+    simpa [Ev] using hdiv_sum.trans h1
+  · have h2q : 2 * (4 * N ^ 2 * q * (1 * q + 1) ^ 2) ≤ 2 ^ b := by
+      have h2 : 2 * q * (q + 1) ≤ (N * q + 1) ^ 2 :=
+        (by nlinarith : 2 * q * (q + 1) ≤ (2 * q + 1) ^ 2).trans
+          (Nat.pow_le_pow_left (by nlinarith : 2 * q + 1 ≤ N * q + 1) 2)
+      exact ((show 2 * (4 * N ^ 2 * q * (1 * q + 1) ^ 2) =
+          4 * N ^ 2 * (q + 1) * (2 * q * (q + 1)) by ring).le.trans
+        (Nat.mul_le_mul_left _ h2)).trans hb
+    have hdiv1 : ((Ev 1).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) ≤
+        ((q : ℝ) / (2 : ℝ) ^ r_sec) * (1 / 2) := by
+      simpa [Ev, div_eq_mul_inv, one_div, mul_assoc, mul_comm, mul_left_comm] using
+        prob_badCompressAtSize_le_of_mul_le hN hidx A hq hw r i Δ 1 2 (by decide)
+          (by simpa [pow_one, mul_right_comm] using Nat.mul_le_mul_right (2 ^ r_sec) h2q)
+    have hdiv2 : ∑ t ∈ Finset.Icc 2 N,
+        ((Ev t).card : ℝ) / (Fintype.card (ROMixOracle N w) : ℝ) ≤
+        ((q : ℝ) / (2 : ℝ) ^ r_sec) * (1 / 2) := by
+      refine (Finset.sum_le_sum fun t ht => ?_).trans ((Finset.mul_sum _ _ _).symm.le.trans
+        (mul_le_mul_of_nonneg_left (sum_Icc_quarter_pow_le N) (by positivity)))
+      simpa [Ev, div_eq_mul_inv, one_div, inv_pow, mul_assoc, mul_comm, mul_left_comm] using
+        prob_badCompressAtSize_le_of_mul_le hN hidx A hq hw r i Δ t (4 ^ (t - 1))
+          (by positivity) (badCompress_mul_le_ge_two (by omega) (not_le.mp hbig)
+            (Finset.mem_Icc.mp ht).1 (Finset.mem_Icc.mp ht).2 hb)
+    linarith
 
 end LockstepCompression
 

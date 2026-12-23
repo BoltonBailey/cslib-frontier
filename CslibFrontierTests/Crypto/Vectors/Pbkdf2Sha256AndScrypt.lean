@@ -162,53 +162,50 @@ private def pbkdf2TamperSaltC2_32 : List Byte := [
 `password = "password"`, `salt = "salt"` across iteration counts `c = 1, 2, 5, 10` (`dkLen = 32`),
 independently cross-checked against OpenSSL 3.6.5 and Python hashlib.pbkdf2_hmac. -/
 theorem pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10 :
-    pbkdf2HMACSHA256 pwdPassword saltSalt 1 32 = pbkdf2C1_32 ∧
-    pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 = pbkdf2C2_32 ∧
-    pbkdf2HMACSHA256 pwdPassword saltSalt 5 32 = pbkdf2C5_32 ∧
-    pbkdf2HMACSHA256 pwdPassword saltSalt 10 32 = pbkdf2C10_32 := by
+    pbkdf2HMACSHA256 pwdPassword saltSalt 1 32 = some pbkdf2C1_32 ∧
+    pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 = some pbkdf2C2_32 ∧
+    pbkdf2HMACSHA256 pwdPassword saltSalt 5 32 = some pbkdf2C5_32 ∧
+    pbkdf2HMACSHA256 pwdPassword saltSalt 10 32 = some pbkdf2C10_32 := by
   decide +kernel
 
 /-- Multi-block `PBKDF2-HMAC-SHA256` transitions (`dkLen = 40` non-multiple of 32 and `dkLen = 64`
 two full SHA-256 blocks at `c = 2`), verifying exact outputs and prefix consistency across
 `dkLen = 32, 40, 64`. -/
 theorem pbkdf2_hmac_sha256_multiblock_and_prefix :
-    pbkdf2HMACSHA256 pwdPassword saltSalt 2 40 = pbkdf2C2_40 ∧
-    pbkdf2HMACSHA256 pwdPassword saltSalt 2 64 = pbkdf2C2_64 ∧
-    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 40).take 32 =
+    pbkdf2HMACSHA256 pwdPassword saltSalt 2 40 = some pbkdf2C2_40 ∧
+    pbkdf2HMACSHA256 pwdPassword saltSalt 2 64 = some pbkdf2C2_64 ∧
+    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 40).map (List.take 32) =
       pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 ∧
-    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 64).take 32 =
+    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 64).map (List.take 32) =
       pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 ∧
-    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 64).take 40 =
+    (pbkdf2HMACSHA256 pwdPassword saltSalt 2 64).map (List.take 40) =
       pbkdf2HMACSHA256 pwdPassword saltSalt 2 40 := by
   have h32 := pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10.2.1
-  have h40 : pbkdf2HMACSHA256 pwdPassword saltSalt 2 40 = pbkdf2C2_40 := by decide +kernel
-  have h64 : pbkdf2HMACSHA256 pwdPassword saltSalt 2 64 = pbkdf2C2_64 := by decide +kernel
+  have h40 : pbkdf2HMACSHA256 pwdPassword saltSalt 2 40 = some pbkdf2C2_40 := by decide +kernel
+  have h64 : pbkdf2HMACSHA256 pwdPassword saltSalt 2 64 = some pbkdf2C2_64 := by decide +kernel
   have hp1 : pbkdf2C2_40.take 32 = pbkdf2C2_32 := by decide
   have hp2 : pbkdf2C2_64.take 32 = pbkdf2C2_32 := by decide
   have hp3 : pbkdf2C2_64.take 40 = pbkdf2C2_40 := by decide
   refine ⟨h40, h64, ?_, ?_, ?_⟩
-  · rw [h40, h32]
-    exact hp1
-  · rw [h64, h32]
-    exact hp2
-  · rw [h64, h40]
-    exact hp3
+  · rw [h40, h32, Option.map_some, hp1]
+  · rw [h64, h32, Option.map_some, hp2]
+  · rw [h64, h40, Option.map_some, hp3]
 
 /-- Boundary-length `PBKDF2-HMAC-SHA256` vectors exercising the `> 64`-byte HMAC key-compression
 path (`80`-byte password `[0x00..0x4f]`) and empty password / empty salt inputs. -/
 theorem pbkdf2_hmac_sha256_long_key_and_empty_boundaries :
     longPwd80.length = 80 ∧
-    pbkdf2HMACSHA256 longPwd80 saltSalt 2 32 = pbkdf2Long80C2_32 ∧
-    pbkdf2HMACSHA256 [] saltSalt 2 32 = pbkdf2EmptyPwdC2_32 ∧
-    pbkdf2HMACSHA256 pwdPassword [] 2 32 = pbkdf2EmptySaltC2_32 ∧
-    pbkdf2HMACSHA256 [] [] 1 32 = pbkdf2EmptyBothC1_32 := by
+    pbkdf2HMACSHA256 longPwd80 saltSalt 2 32 = some pbkdf2Long80C2_32 ∧
+    pbkdf2HMACSHA256 [] saltSalt 2 32 = some pbkdf2EmptyPwdC2_32 ∧
+    pbkdf2HMACSHA256 pwdPassword [] 2 32 = some pbkdf2EmptySaltC2_32 ∧
+    pbkdf2HMACSHA256 [] [] 1 32 = some pbkdf2EmptyBothC1_32 := by
   decide +kernel
 
 /-- Concrete 1-bit tamper separation on `PBKDF2-HMAC-SHA256` password (`"password"` vs
 `"passwore"`), salt (`"salt"` vs `"salu"`), and iteration count (`c = 1, 2, 5, 10`). -/
 theorem pbkdf2_hmac_sha256_tamper_separation :
-    pbkdf2HMACSHA256 pwdPasswore saltSalt 2 32 = pbkdf2TamperPwdC2_32 ∧
-    pbkdf2HMACSHA256 pwdPassword saltSalu 2 32 = pbkdf2TamperSaltC2_32 ∧
+    pbkdf2HMACSHA256 pwdPasswore saltSalt 2 32 = some pbkdf2TamperPwdC2_32 ∧
+    pbkdf2HMACSHA256 pwdPassword saltSalu 2 32 = some pbkdf2TamperSaltC2_32 ∧
     pbkdf2HMACSHA256 pwdPasswore saltSalt 2 32 ≠ pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 ∧
     pbkdf2HMACSHA256 pwdPassword saltSalu 2 32 ≠ pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 ∧
     pbkdf2HMACSHA256 pwdPassword saltSalt 1 32 ≠ pbkdf2HMACSHA256 pwdPassword saltSalt 2 32 ∧
@@ -218,14 +215,16 @@ theorem pbkdf2_hmac_sha256_tamper_separation :
   have hc2 := pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10.2.1
   have hc5 := pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10.2.2.1
   have hc10 := pbkdf2_hmac_sha256_iterations_c1_c2_c5_c10.2.2.2
-  have hp : pbkdf2HMACSHA256 pwdPasswore saltSalt 2 32 = pbkdf2TamperPwdC2_32 := by decide +kernel
-  have hs : pbkdf2HMACSHA256 pwdPassword saltSalu 2 32 = pbkdf2TamperSaltC2_32 := by decide +kernel
+  have hp : pbkdf2HMACSHA256 pwdPasswore saltSalt 2 32 = some pbkdf2TamperPwdC2_32 := by
+    decide +kernel
+  have hs : pbkdf2HMACSHA256 pwdPassword saltSalu 2 32 = some pbkdf2TamperSaltC2_32 := by
+    decide +kernel
   have hne :
-      pbkdf2TamperPwdC2_32 ≠ pbkdf2C2_32 ∧
-      pbkdf2TamperSaltC2_32 ≠ pbkdf2C2_32 ∧
-      pbkdf2C1_32 ≠ pbkdf2C2_32 ∧
-      pbkdf2C2_32 ≠ pbkdf2C5_32 ∧
-      pbkdf2C5_32 ≠ pbkdf2C10_32 := by decide
+      some pbkdf2TamperPwdC2_32 ≠ some pbkdf2C2_32 ∧
+      some pbkdf2TamperSaltC2_32 ≠ some pbkdf2C2_32 ∧
+      some pbkdf2C1_32 ≠ some pbkdf2C2_32 ∧
+      some pbkdf2C2_32 ≠ some pbkdf2C5_32 ∧
+      some pbkdf2C5_32 ≠ some pbkdf2C10_32 := by decide
   refine ⟨hp, hs, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hp, hc2]
     exact hne.1
@@ -423,12 +422,12 @@ private theorem splitBlocks_two (n : ℕ) (bs : List Byte) :
     splitBlocks n 2 bs = [bs.take n, (bs.drop n).take n] := rfl
 
 private theorem pbkdf2_nacl_init256 :
-    pbkdf2HMACSHA256 pwdPassword saltNaCl 1 256 = initNaCl256 := by
+    pbkdf2HMACSHA256Raw pwdPassword saltNaCl 1 256 = initNaCl256 := by
   decide +kernel
 
 private theorem pbkdf2_nacl_init128 :
-    pbkdf2HMACSHA256 pwdPassword saltNaCl 1 128 = initNaCl256.take 128 := by
-  rw [← take_pbkdf2HMACSHA256 pwdPassword saltNaCl (by decide) (by decide : 128 ≤ 256),
+    pbkdf2HMACSHA256Raw pwdPassword saltNaCl 1 128 = initNaCl256.take 128 := by
+  rw [← take_pbkdf2HMACSHA256Raw pwdPassword saltNaCl (by decide) (by decide : 128 ≤ 256),
     pbkdf2_nacl_init256]
 
 private theorem romix_nacl_lane0 :
@@ -440,12 +439,14 @@ private theorem romix_nacl_lane0 :
 together with `ValidScryptParams 2 1 2 32`. -/
 theorem scrypt_multilane_p2_N2_r1 :
     ValidScryptParams 2 1 2 32 ∧
-    scrypt pwdPassword saltNaCl 2 1 2 32 = scryptP2N2R1 := by
-  refine ⟨⟨by decide, ⟨1, by decide⟩, by decide, by decide, by decide, by decide, by decide,
-    by decide⟩, ?_⟩
+    scrypt pwdPassword saltNaCl 2 1 2 32 = some scryptP2N2R1 := by
+  have hv : ValidScryptParams 2 1 2 32 := by decide
+  refine ⟨hv, ?_⟩
+  rw [scrypt_of_valid pwdPassword saltNaCl hv]
+  refine congrArg some ?_
   have hm1 : 128 * 1 = 128 := rfl
   have hm2 : 2 * 128 = 256 := rfl
-  dsimp only [scrypt]
+  dsimp only [scryptRaw]
   rw [hm1, hm2, pbkdf2_nacl_init256, splitBlocks_two, List.map_cons, List.map_cons, List.map_nil,
     romix_nacl_lane0, List.flatten_cons, List.flatten_cons, List.flatten_nil, List.append_nil]
   decide +kernel
@@ -455,17 +456,16 @@ theorem scrypt_multilane_p2_N2_r1 :
 Python hashlib.scrypt and OpenSSL 3.6.5, together with `ValidScryptParams 4 2 1 32`. -/
 theorem scrypt_blocksize_r2_N4_p1 :
     ValidScryptParams 4 2 1 32 ∧
-    scrypt pwdPleaseletmein saltSodiumChloride 4 2 1 32 = scryptR2N4P1 := by
-  refine ⟨⟨by decide, ⟨2, by decide⟩, by decide, by decide, by decide, by decide, by decide,
-    by decide⟩, by decide +kernel⟩
+    scrypt pwdPleaseletmein saltSodiumChloride 4 2 1 32 = some scryptR2N4P1 := by
+  exact ⟨by decide, by decide +kernel⟩
 
 /-- Parameter-sensitivity checks on `scrypt "password" "NaCl"` (`dkLen = 32`): mutating `p`
 (`1 → 2`), `N` (`2 → 4`), or `r` (`1 → 2`) from `(N = 2, r = 1, p = 1)` yields four pairwise
 distinct OpenSSL/hashlib-verified 32-byte derived keys. -/
 theorem scrypt_parameter_sensitivity_N_r_p :
-    scrypt pwdPassword saltNaCl 2 1 1 32 = scryptP1N2R1 ∧
-    scrypt pwdPassword saltNaCl 4 1 1 32 = scryptP1N4R1 ∧
-    scrypt pwdPassword saltNaCl 2 2 1 32 = scryptP1N2R2 ∧
+    scrypt pwdPassword saltNaCl 2 1 1 32 = some scryptP1N2R1 ∧
+    scrypt pwdPassword saltNaCl 4 1 1 32 = some scryptP1N4R1 ∧
+    scrypt pwdPassword saltNaCl 2 2 1 32 = some scryptP1N2R2 ∧
     scrypt pwdPassword saltNaCl 2 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 2 32 ∧
     scrypt pwdPassword saltNaCl 4 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 1 32 ∧
     scrypt pwdPassword saltNaCl 2 2 1 32 ≠ scrypt pwdPassword saltNaCl 2 1 1 32 ∧
@@ -473,29 +473,35 @@ theorem scrypt_parameter_sensitivity_N_r_p :
     scrypt pwdPassword saltNaCl 2 1 2 32 ≠ scrypt pwdPassword saltNaCl 2 2 1 32 ∧
     scrypt pwdPassword saltNaCl 4 1 1 32 ≠ scrypt pwdPassword saltNaCl 2 2 1 32 := by
   have hp2 := scrypt_multilane_p2_N2_r1.2
-  have hp1 : scrypt pwdPassword saltNaCl 2 1 1 32 = scryptP1N2R1 := by
-    dsimp only [scrypt]
+  have hp1 : scrypt pwdPassword saltNaCl 2 1 1 32 = some scryptP1N2R1 := by
+    rw [scrypt_of_valid pwdPassword saltNaCl (by decide)]
+    refine congrArg some ?_
+    dsimp only [scryptRaw]
     rw [pbkdf2_nacl_init128, splitBlocks_one, List.take_take, Nat.min_self,
       List.map_cons, List.map_nil, romix_nacl_lane0, List.flatten_cons, List.flatten_nil,
       List.append_nil]
     decide +kernel
-  have hN4 : scrypt pwdPassword saltNaCl 4 1 1 32 = scryptP1N4R1 := by
-    dsimp only [scrypt]
+  have hN4 : scrypt pwdPassword saltNaCl 4 1 1 32 = some scryptP1N4R1 := by
+    rw [scrypt_of_valid pwdPassword saltNaCl (by decide)]
+    refine congrArg some ?_
+    dsimp only [scryptRaw]
     rw [pbkdf2_nacl_init128, splitBlocks_one, List.take_take, Nat.min_self,
       List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil]
     decide +kernel
-  have hr2 : scrypt pwdPassword saltNaCl 2 2 1 32 = scryptP1N2R2 := by
-    dsimp only [scrypt]
+  have hr2 : scrypt pwdPassword saltNaCl 2 2 1 32 = some scryptP1N2R2 := by
+    rw [scrypt_of_valid pwdPassword saltNaCl (by decide)]
+    refine congrArg some ?_
+    dsimp only [scryptRaw]
     rw [pbkdf2_nacl_init256, splitBlocks_one, List.map_cons, List.map_nil,
       List.flatten_cons, List.flatten_nil, List.append_nil]
     decide +kernel
   have hne :
-      scryptP1N2R1 ≠ scryptP2N2R1 ∧
-      scryptP1N4R1 ≠ scryptP1N2R1 ∧
-      scryptP1N2R2 ≠ scryptP1N2R1 ∧
-      scryptP2N2R1 ≠ scryptP1N4R1 ∧
-      scryptP2N2R1 ≠ scryptP1N2R2 ∧
-      scryptP1N4R1 ≠ scryptP1N2R2 := by decide
+      some scryptP1N2R1 ≠ some scryptP2N2R1 ∧
+      some scryptP1N4R1 ≠ some scryptP1N2R1 ∧
+      some scryptP1N2R2 ≠ some scryptP1N2R1 ∧
+      some scryptP2N2R1 ≠ some scryptP1N4R1 ∧
+      some scryptP2N2R1 ≠ some scryptP1N2R2 ∧
+      some scryptP1N4R1 ≠ some scryptP1N2R2 := by decide
   refine ⟨hp1, hN4, hr2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hp1, hp2]
     exact hne.1

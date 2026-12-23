@@ -16,16 +16,24 @@ import Mathlib.Tactic.NormNum
 
 This test suite verifies:
 
-1. **Official RFC 7914 Sections 8–12 test vectors** reduced directly in the Lean kernel
+1. **Official RFC 7914 Sections 8-12 test vectors** reduced directly in the Lean kernel
    (`decide +kernel`): `salsa20Core8` (§8), `scryptBlockMix` (§9), `scryptROMix` (§10),
-   `pbkdf2HMACSHA256` (§11), and `scrypt` (§12).
-2. **Negative and algebraic checks:** parameter validation (`ValidScryptParams`), tamper sensitivity
-   under password, salt, and cost-factor mutations, PBKDF2 prefix consistency, and `Salsa20`
-   double-round invertibility on the Section 8 state.
-3. **Concrete `pROM` non-vacuity witnesses:** concrete RFC 7914 (`r = 1`, `N = 64`, `w = 1024`,
-   `q = 65536`, `h = 887`) instantiations of `rfc7914_romix_prom_evalGame_prob_le`,
-   `rfc7914_randomized_romix_prom_expected_cmc_ge`, and `rfc7914_romix_honest_upper_bound` whose
-   security bound evaluates strictly below `1 / 500`.
+   checked `pbkdf2HMACSHA256` (§11), checked `scrypt` (§12), and the `collapsedROMixOracle`
+   bridge from `romixEval` to Section 10 `scryptROMix`.
+2. **Negative and algebraic checks:** decidable parameter validation (`ValidScryptParams`,
+   `ValidPbkdf2Params`), `none` rejection on out-of-range KDF parameters (`c = 0`, `dkLen = 0`,
+   32-bit block-counter overflow `dkLen = 2 ^ 32 * 32` and `p = 2 ^ 30 + 1` at `r = 1`, `r = 0`,
+   `p = 0`, `N ∈ {0, 1, 15, 2 ^ 16}`), the `k > 512` `integerify` non-uniformity boundary
+   (`ValidScryptParams (2 ^ 513) 33 1 32 ∧ ¬ IsUniformIndex (rfc7914Index 33 513)`), tamper
+   sensitivity under password, salt, and cost-factor mutations, PBKDF2 prefix consistency, and
+   `Salsa20` double-round invertibility on the Section 8 state.
+3. **Concrete `pROM` non-vacuity and variable-length witnesses:** concrete (`r = 1`, `N = 64`,
+   `w = 1024`, `q = 65536`, `h = 887`) instantiations of
+   `rfc7914Index_domainSep_romix_prom_evalGame_prob_le`,
+   `rfc7914Index_domainSep_randomized_romix_prom_expected_cmc_ge`, and
+   `rfc7914Index_domainSep_romix_honest_upper_bound`, plus an unconditional variable-length witness
+   via `halfHonestROMixPROMAdversary` achieving success probability `≥ 1 / 2` and joint expected
+   cumulative state `≥ 1400` bits while incurring `0` state bits on half of the oracle space.
 -/
 
 -- This test module checks the exported Scrypt API and exports no test fixtures.
@@ -112,49 +120,103 @@ example : scryptBlockMix 1 blockMixIn = blockMixOut := by decide +kernel
 /-- RFC 7914 Section 10: `scryptROMix` (`r = 1`, `N = 16`) test vector. -/
 example : scryptROMix 1 16 blockMixIn = romixOut := by decide +kernel
 
+/-- RFC 7914 Section 10 via `collapsedROMixOracle`: `romixEval` on the collapsed single-function
+oracle with `scryptBlockMix 1` produces the exact Section 10 `romixOut` byte vector. -/
+example :
+    blockBitsToBytes 1 (romixEval Nat.one_le_two_pow (rfc7914Index 1 4)
+      (collapsedROMixOracle (2 ^ 4) 1 (scryptBlockMix 1) (bytesToBlockBits 1 blockMixIn))) =
+      romixOut := by
+  rw [blockBitsToBytes_romixEval_collapsedROMixOracle_scryptBlockMix,
+    blockBitsToBytes_bytesToBlockBits 1 (show blockMixIn.length = 128 * 1 from rfl)]
+  decide +kernel
+
 /-- RFC 7914 Section 11: `PBKDF2-HMAC-SHA-256` (`P="passwd"`, `S="salt"`, `c=1`, `dkLen=64`). -/
-example : pbkdf2HMACSHA256 passwdBytes saltBytes 1 64 = pbkdf2Out := by decide +kernel
+example : pbkdf2HMACSHA256 passwdBytes saltBytes 1 64 = some pbkdf2Out := by decide +kernel
 
 /-- RFC 7914 Section 12: `scrypt` (`P=""`, `S=""`, `N=16`, `r=1`, `p=1`, `dkLen=64`). -/
-example : scrypt [] [] 16 1 1 64 = scryptOut := by decide +kernel
+example : scrypt [] [] 16 1 1 64 = some scryptOut := by decide +kernel
 
 /-! ## Negative, tamper, and algebraic sanity checks -/
 
-/-- RFC 7914 parameter validity accepts `(N=16, r=1, p=1, dkLen=64)`. -/
-example : ValidScryptParams 16 1 1 64 :=
-  ⟨by decide, ⟨4, by decide⟩, by decide, by decide, by decide, by decide, by decide, by decide⟩
+/-- RFC 7914 parameter validity accepts `(N=16, r=1, p=1, dkLen=64)` via `Decidable`. -/
+example : ValidScryptParams 16 1 1 64 := by decide
 
-/-- RFC 7914 parameter validity rejects non-power-of-two cost factor `N = 15`. -/
-example : ¬ ValidScryptParams 15 1 1 64 := by
-  rintro ⟨-, ⟨k, hk⟩, -⟩
-  match k with
-  | 0 | 1 | 2 | 3 => simp at hk
-  | k + 4 =>
-    have : 2 ^ 4 ≤ 2 ^ (k + 4) := Nat.pow_le_pow_right (by decide) (by omega)
-    omega
+/-- RFC 7914 parameter validity rejects non-power-of-two cost factor `N = 15` via `Decidable`. -/
+example : ¬ ValidScryptParams 15 1 1 64 := by decide
+
+/-- Checked `pbkdf2HMACSHA256` and `scrypt` reject all RFC 2898 Section 5.2 and RFC 7914 Sections 2
+and 6 boundary violations with `none` (zero iteration count `c = 0`, zero output length `dkLen = 0`,
+32-bit block-counter wrap `dkLen = 2 ^ 32 * 32` and `p = 2 ^ 30 + 1` at `r = 1`, degenerate `r = 0`
+and `p = 0`, and invalid `N ∈ {0, 1, 15, 2 ^ 16}` at `r = 1`). -/
+example :
+    pbkdf2HMACSHA256 passwdBytes saltBytes 0 64 = none ∧
+    pbkdf2HMACSHA256 passwdBytes saltBytes 1 0 = none ∧
+    pbkdf2HMACSHA256 passwdBytes saltBytes 1 (2 ^ 32 * 32) = none ∧
+    scrypt [] [] 16 1 1 (2 ^ 32 * 32) = none ∧
+    scrypt [] [] 16 1 (2 ^ 30 + 1) 64 = none ∧
+    scrypt [] [] 16 0 1 64 = none ∧
+    scrypt [] [] 16 1 0 64 = none ∧
+    scrypt [] [] 0 1 1 64 = none ∧
+    scrypt [] [] 1 1 1 64 = none ∧
+    scrypt [] [] 15 1 1 64 = none ∧
+    scrypt [] [] (2 ^ 16) 1 1 64 = none ∧
+    scrypt [] [] 16 1 1 0 = none := by
+  decide +kernel
+
+/-- Model-boundary negative witness (`k = 513 > 512` at `r = 33`):
+`ValidScryptParams (2 ^ 513) 33 1 32` holds (`513 < 16 * 33 = 528`), yet `rfc7914Index 33 513`
+fails `IsUniformIndex` because RFC 7914 `integerify` reads only 64 bytes (`< 2 ^ 512`). -/
+example :
+    ValidScryptParams (2 ^ 513) 33 1 32 ∧ ¬ IsUniformIndex (rfc7914Index 33 513) := by
+  have hgen : ∀ r m k, 0 < r → 8 * 64 = m → m < k → k < 16 * r →
+      1 * (128 * r) ≤ (2 ^ 32 - 1) * 32 →
+      ValidScryptParams (2 ^ k) r 1 32 ∧ ¬ IsUniformIndex (rfc7914Index r k) := by
+    intro r m k hr hm hk1 hk2 hr_le
+    refine ⟨⟨Nat.one_lt_two_pow (by omega), ⟨k, rfl⟩,
+      Nat.pow_lt_pow_right (by omega) hk2, hr, by omega, hr_le, by omega, by omega⟩,
+      fun hunif => ?_⟩
+    let j : Fin (2 ^ k) := ⟨2 ^ m, Nat.pow_lt_pow_right (by omega) hk1⟩
+    have hempty : (Finset.univ.filter fun y : Cslib.BitString (1024 * r) =>
+        rfc7914Index r k y = j) = ∅ := by
+      refine Finset.filter_eq_empty_iff.mpr fun y _ hy => ?_
+      have hlt : (rfc7914Index r k y).val < 2 ^ m := by
+        dsimp only [rfc7914Index, integerify]
+        refine (Nat.mod_le _ _).trans_lt ?_
+        calc bytesToNatLE (((blockBitsToBytes r y).drop (64 * (2 * r - 1))).take 64)
+            < 256 ^ (((blockBitsToBytes r y).drop (64 * (2 * r - 1))).take 64).length :=
+              bytesToNatLE_lt_pow _
+          _ ≤ 256 ^ 64 := Nat.pow_le_pow_right (by omega) (List.length_take_le 64 _)
+          _ = 2 ^ m := by rw [show (256 : ℕ) = 2 ^ 8 from rfl, ← pow_mul, hm]
+      rw [hy] at hlt
+      exact Nat.lt_irrefl _ hlt
+    have hj := hunif j
+    rw [hempty, Finset.card_empty, Nat.mul_zero] at hj
+    exact absurd hj.symm (Nat.ne_of_gt (Nat.two_pow_pos (1024 * r)))
+  exact hgen 33 512 513 (by omega) rfl (by omega) (by omega) (by omega)
 
 /-- Mutating password, salt, or cost factor changes the derived `scrypt` key, and `PBKDF2`
 is prefix-consistent at `32 ≤ 64`. -/
 example :
     scrypt [0x61] [] 2 1 1 64 ≠ scrypt [] [] 2 1 1 64 ∧
     scrypt [] [0x61] 2 1 1 64 ≠ scrypt [] [] 2 1 1 64 ∧
-    scrypt [] [] 2 1 1 64 ≠ scryptOut ∧
-    pbkdf2HMACSHA256 passwdBytes saltBytes 1 32 = pbkdf2Out.take 32 ∧
+    scrypt [] [] 2 1 1 64 ≠ some scryptOut ∧
+    pbkdf2HMACSHA256 passwdBytes saltBytes 1 32 = some (pbkdf2Out.take 32) ∧
     salsaDoubleRoundInv (salsaDoubleRound (loadStateLE salsaIn)) = loadStateLE salsaIn := by
   decide +kernel
 
-/-! ## Concrete RFC 7914 `pROM` non-vacuity witnesses -/
+/-! ## Concrete `pROM` non-vacuity and variable-length witnesses -/
 
-/-- Non-vacuity of `rfc7914_romix_prom_evalGame_prob_le` on RFC 7914 parameters
+/-- Non-vacuity of `rfc7914Index_domainSep_romix_prom_evalGame_prob_le` on parameters
 `r = 1` (`w = 1024`), `N = 64` (`k = 6`), `q = 65536`, `R = 65536`, `b = 77`, `r_sec = 60`,
-`h = 887`: any deterministic `pROM` adversary with cumulative state `< 887 * 64² / 640` bits
-succeeds with probability strictly less than `1 / 500`. -/
+`h = 887`: any deterministic variable-length-state `pROM` adversary with cumulative state
+`< 887 * 64² / 640` bits on every oracle `H` succeeds with probability `< 1 / 500`. -/
 example (A : ROMixParallelROAdversary (2 ^ 6) (1024 * 1))
     (hrounds : A.rounds ≤ 65536) (hq : A.IsQueryBounded 65536)
-    (hcmc : 640 * A.cumulativeState < 887 * (2 ^ 6) ^ 2) :
+    (hcmc : ∀ H : ROMixOracle (2 ^ 6) (1024 * 1),
+      640 * A.cumulativeStateOn H < 887 * (2 ^ 6) ^ 2) :
     Pr[romixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) A] <
       1 / 500 := by
-  have hbound := rfc7914_romix_prom_evalGame_prob_le (r := 1) (k := 6) (by decide) A
+  have hbound := rfc7914Index_domainSep_romix_prom_evalGame_prob_le (r := 1) (k := 6) (by decide) A
     (q := 65536) (b := 77) (h := 887) (r_sec := 60) hq (by norm_num) (by decide) hcmc
   have hR : ((A.rounds + 1 : ℕ) : ℝ) ≤ (65537 : ℝ) := by
     exact_mod_cast Nat.add_le_add_right hrounds 1
@@ -168,11 +230,11 @@ example (A : ROMixParallelROAdversary (2 ^ 6) (1024 * 1))
     norm_num
   linarith
 
-/-- Non-vacuity of `rfc7914_randomized_romix_prom_expected_cmc_ge` on the same RFC 7914 regime
-(`r = 1`, `N = 64`, `w = 1024`, `q = 65536`, `R_max = 65536`, `h = 887`, `ε = 1 / 2`): any
-randomized `pROM` adversary succeeding with probability `≥ 1 / 2` incurs expected cumulative
-state at least `1400` bits, while the honest evaluator succeeds with probability `1` and
-cumulative state at most `8586240` bits. -/
+/-- Non-vacuity of `rfc7914Index_domainSep_randomized_romix_prom_expected_cmc_ge` on the same
+regime (`r = 1`, `N = 64`, `w = 1024`, `q = 65536`, `R_max = 65536`, `h = 887`, `ε = 1 / 2`): any
+randomized `pROM` adversary succeeding with probability `≥ 1 / 2` incurs joint expected cumulative
+state at least `1400` bits over `Ω × ROMixOracle`, while the honest evaluator succeeds with
+probability `1` and cumulative state at most `8586240` bits on every oracle `H`. -/
 example {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (R : RandomizedROMixParallelROAdversary (2 ^ 6) (1024 * 1) Ω)
     (hrounds : ∀ ω, (R.adv ω).rounds ≤ 65536)
@@ -180,15 +242,43 @@ example {Ω : Type} [Fintype Ω] [Nonempty Ω]
     (hwin : (1 / 2 : ℝ) ≤
       Pr[randomizedRomixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) R]) :
     (1400 : ℝ) ≤ R.expectedCumulativeState ∧
-      (honestROMixPROMAdversary Nat.one_le_two_pow
-        (rfc7914Index 1 6)).cumulativeState ≤ 8586240 := by
-  have hlow := rfc7914_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6) (by decide) R
-    (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60) hrounds hq (by norm_num)
-    (by decide) (ε := 1 / 2) (by norm_num) hwin
-  have hhon := (rfc7914_romix_honest_upper_bound (r := 1) (k := 6)).2.2
-  refine ⟨?_, ?_⟩
-  · have h1400 : (1400 : ℝ) ≤ (1 / 2 : ℝ) * (887 : ℝ) * ((2 ^ 6 : ℕ) : ℝ) ^ 2 / 1280 := by norm_num
-    exact h1400.trans hlow
-  · exact hhon.trans (by decide)
+      ∀ H : ROMixOracle (2 ^ 6) (1024 * 1),
+        (honestROMixPROMAdversary Nat.one_le_two_pow
+          (rfc7914Index 1 6)).cumulativeStateOn H ≤ 8586240 := by
+  have hlow := rfc7914Index_domainSep_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6)
+    (by decide) R (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60) hrounds hq
+    (by norm_num) (by decide) (ε := 1 / 2) (by norm_num) hwin
+  have hhon := (rfc7914Index_domainSep_romix_honest_upper_bound (r := 1) (k := 6)).2.2
+  refine ⟨?_, fun H => (hhon H).trans (by decide)⟩
+  have h1400 : (1400 : ℝ) ≤ (1 / 2 : ℝ) * (887 : ℝ) * ((2 ^ 6 : ℕ) : ℝ) ^ 2 / 1280 := by norm_num
+  exact h1400.trans hlow
+
+/-- Unconditional concrete variable-length witness: instantiating
+`rfc7914Index_domainSep_randomized_romix_prom_expected_cmc_ge` on the early-aborting variable-length
+evaluator `halfHonestROMixPROMAdversary` at `(r = 1, k = 6)` yields win probability `≥ 1 / 2`,
+joint expected cumulative state `≥ 1400` bits, and an explicit oracle `H` on which its cumulative
+state is `0` bits. -/
+example :
+    let R : RandomizedROMixParallelROAdversary (2 ^ 6) (1024 * 1) Unit :=
+      ⟨fun _ => halfHonestROMixPROMAdversary Nat.one_le_two_pow (by decide) (rfc7914Index 1 6)⟩
+    (1 / 2 : ℝ) ≤ Pr[randomizedRomixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) R] ∧
+    (1400 : ℝ) ≤ R.expectedCumulativeState ∧
+    ∃ H : ROMixOracle (2 ^ 6) (1024 * 1), (R.adv ()).cumulativeStateOn H = 0 := by
+  intro R
+  have hwin : (1 / 2 : ℝ) ≤
+      Pr[randomizedRomixEvalGame Nat.one_le_two_pow (rfc7914Index 1 6) R] := by
+    rw [randomizedRomixEvalGame_prob_eq]
+    simpa using halfHonestROMixPROMAdversary_evalGame_prob_ge Nat.one_le_two_pow (by decide)
+      (rfc7914Index 1 6)
+  have hlow := rfc7914Index_domainSep_randomized_romix_prom_expected_cmc_ge (r := 1) (k := 6)
+    (by decide) R (R_max := 65536) (q := 65536) (b := 77) (h := 887) (r_sec := 60)
+    (fun _ => by simp [R])
+    (fun _ H => (halfHonestROMixPROMAdversary_isQueryBounded Nat.one_le_two_pow (by decide)
+      (rfc7914Index 1 6) H).trans (by decide))
+    (by norm_num) (by decide) (ε := 1 / 2) (by norm_num) hwin
+  have h1400 : (1400 : ℝ) ≤ (1 / 2 : ℝ) * (887 : ℝ) * ((2 ^ 6 : ℕ) : ℝ) ^ 2 / 1280 := by norm_num
+  refine ⟨hwin, h1400.trans hlow, ⟨⟨fun _ _ => true, fun _ _ => false⟩, ?_⟩⟩
+  exact halfHonestROMixPROMAdversary_cumulativeStateOn_of_true Nat.one_le_two_pow (by decide)
+    (rfc7914Index 1 6) (by rw [romixFillLabel, graphLabel_eq])
 
 end Cslib.Crypto.Protocols.Scrypt.Tests

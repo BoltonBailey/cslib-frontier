@@ -14,25 +14,31 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Parallel random oracle model and honest evaluator for `ROMix`
+# Domain-separated parallel random oracle model and honest evaluator for `ROMix`
 
-This module defines the data-dependent parallel random oracle model (`pROM`) for RFC 7914 `ROMix`
-([RFC7914], Section 5; [AlwenChenPietrzakReyzinTessaro2017], background provenance; internal
+This module defines a domain-separated parallel random oracle model (`pROM`) step for `ROMix`
+([RFC7914], Section 5; after [AlwenChenPietrzakReyzinTessaro2017], background provenance; internal
 locators not verified), together with:
 
 1. **Uniform index extractors (`IsUniformIndex`, `lowBitsIndex`):** proving
    `isUniformIndex_lowBitsIndex` for every power-of-2 table size `2 ^ k ≤ 2 ^ w` via
    `Cslib.BitString.equivFin`.
 2. **Domain-separated `ROMix` oracle (`fillChainDAG`, `ROMixOracle`, `romixFillLabel`,
-   `romixMixLabel`, `romixEval`):** an independent `N`-vertex sequential fill-chain oracle `H.fill`
-   (with random initial seed `V[0] = H.fill (0, ![])`) and domain-separated mixing oracle `H.mix`
-   computing `Y_0 = H.mix (0, V[N - 1])` and `Y_{i+1} = H.mix (i + 1, Y_i + V[idx Y_i])` (using
-   canonical `Cslib.BitString` bitwise XOR `+`).
-3. **Adversaries and matching honest upper bound (`ROMixParallelROAdversary`, `romixEvalGame`,
-   `honestROMixPROMAdversary`):** proving the honest evaluator succeeds with probability `1` in
-   `2 * N + 1` rounds, `2 * N + 1` queries, and cumulative state at most `(2 * N² + 3 * N + 1) * w`.
-   Every `ROMixParallelROAdversary` has a fixed round count and fixed non-adaptive per-round state
-   schedule `stateBits`.
+   `romixMixLabel`, `romixEval`):** `2 * N + 1` independent random-oracle slices consisting of
+   `1` nullary random initial seed `V[0] = H.fill (0, ![])`, `N - 1` per-vertex fill-chain random
+   oracles `H.fill (v, ![x])`, and `N + 1` per-step mixing random oracles `H.mix (t, z)` computing
+   `Y_0 = H.mix (0, V[N - 1])` and `Y_{i+1} = H.mix (i + 1, Y_i + V[idx Y_i])` (using canonical
+   `Cslib.BitString` bitwise XOR `+`), rather than a single untagged random oracle on an
+   adversary-chosen input block `B`.
+3. **Variable-length-state adversaries, honest upper bound, and early-aborting witness
+   (`ROMixParallelROAdversary`, `ROMixParallelROAdversary.cumulativeStateOn`, `romixEvalGame`,
+   `honestROMixPROMAdversary`, `halfHonestROMixPROMAdversary`):** each `ROMixParallelROAdversary`
+   executes over a finite round horizon `rounds` while retaining oracle-adaptive variable-length
+   states `List Bool` (`cumulativeStateOn A H = ∑ i, (A.stateAt H i.succ).length`). The honest
+   evaluator succeeds with probability `1` in `2 * N + 1` rounds, `2 * N + 1` queries, and
+   cumulative state at most `(2 * N² + 3 * N + 1) * w` on every oracle `H`, while
+   `halfHonestROMixPROMAdversary` wins with probability at least `1 / 2` and uses `0` cumulative
+   state bits on the `V[0]_0 = true` half of the oracle space.
 4. **Exact constant-fiber reparameterization (`ReparamSample`, `reparamOracle`,
    `prefixBaseOracle`):** decoupling each mixing output `Y_i` as an independent uniform `w`-bit
    string while preserving probabilities identically (`prob_reparamOracle_eq`,
@@ -47,8 +53,10 @@ locators not verified), together with:
   `Cslib.Crypto.Protocols.Scrypt.romixMixLabel`, `Cslib.Crypto.Protocols.Scrypt.romixMixQuery`,
   `Cslib.Crypto.Protocols.Scrypt.romixEval`
 * `Cslib.Crypto.Protocols.Scrypt.ROMixParallelROAdversary`,
+  `Cslib.Crypto.Protocols.Scrypt.ROMixParallelROAdversary.cumulativeStateOn`,
   `Cslib.Crypto.Protocols.Scrypt.romixEvalGame`,
-  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary`
+  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary`,
+  `Cslib.Crypto.Protocols.Scrypt.halfHonestROMixPROMAdversary`
 * `Cslib.Crypto.Protocols.Scrypt.ReparamSample`, `Cslib.Crypto.Protocols.Scrypt.reparamOracle`,
   `Cslib.Crypto.Protocols.Scrypt.prefixBaseOracle`
 
@@ -58,9 +66,11 @@ locators not verified), together with:
 * `Cslib.Crypto.Protocols.Scrypt.romixEvalGame_prob_eq`
 * `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_rounds`,
   `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_isQueryBounded`,
-  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_cumulativeState_le`,
+  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_cumulativeStateOn_le`,
   `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_succeeds`,
-  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_evalGame_prob`
+  `Cslib.Crypto.Protocols.Scrypt.honestROMixPROMAdversary_evalGame_prob`,
+  `Cslib.Crypto.Protocols.Scrypt.halfHonestROMixPROMAdversary_evalGame_prob_ge`,
+  `Cslib.Crypto.Protocols.Scrypt.halfHonestROMixPROMAdversary_cumulativeStateOn_of_true`
 * `Cslib.Crypto.Protocols.Scrypt.prob_reparamOracle_eq`,
   `Cslib.Crypto.Protocols.Scrypt.prob_prefixBaseOracle_eq`
 
@@ -238,45 +248,42 @@ theorem apply_romixMixQuery {N w : ℕ} (hN : 1 ≤ N)
   romixMixLabel hN idx H (Fin.last N)
 
 /-- A deterministic parallel random oracle adversary for `ROMix` at cost parameter `N` and label
-width `w`, with fixed round count and fixed per-round state schedule. -/
+width `w`, executing over `rounds` parallel query rounds with oracle-adaptive variable-length
+states (`List Bool`, starting from the empty state `[]`). -/
 structure ROMixParallelROAdversary (N w : ℕ) where
   /-- Number of parallel oracle query rounds. -/
   rounds : ℕ
-  /-- Bit-length `σ_i` of the state retained after round `i`. -/
-  stateBits : Fin rounds → ℕ
-  /-- Parallel query batch submitted in round `i`. -/
-  queries : (i : Fin rounds) →
-    Cslib.BitString (Fin.cases 0 stateBits i.castSucc) → List (ROMixQuery N w)
-  /-- State update at round `i` from incoming state and batch of oracle responses. -/
-  next : (i : Fin rounds) →
-    Cslib.BitString (Fin.cases 0 stateBits i.castSucc) → List (Cslib.BitString w) →
-      Cslib.BitString (stateBits i)
+  /-- Parallel query batch submitted in round `i` from the incoming variable-length state. -/
+  queries : (i : Fin rounds) → List Bool → List (ROMixQuery N w)
+  /-- Variable-length state update at round `i` from incoming state and oracle responses. -/
+  next : (i : Fin rounds) → List Bool → List (Cslib.BitString w) → List Bool
   /-- Final `w`-bit output extraction after the last round. -/
-  output : Cslib.BitString (Fin.cases 0 stateBits (Fin.last rounds)) → Cslib.BitString w
+  output : List Bool → Cslib.BitString w
 
 namespace ROMixParallelROAdversary
 
 variable {N w : ℕ}
 
-/-- Bit-length of the state entering round `r` (`0` at `r = 0`, `A.stateBits i` at `r = i.succ`). -/
-abbrev stateLen (A : ROMixParallelROAdversary N w) (r : Fin (A.rounds + 1)) : ℕ :=
-  Fin.cases 0 A.stateBits r
-
-/-- Cumulative state complexity `∑ i, A.stateBits i` in bits. -/
-@[expose] def cumulativeState (A : ROMixParallelROAdversary N w) : ℕ :=
-  ∑ i : Fin A.rounds, A.stateBits i
-
-/-- Adversary state after the first `r` rounds on oracle `H`. -/
+/-- Adversary state (`List Bool`) after the first `r` rounds on oracle `H` (`[]` at `r = 0`). -/
 @[expose] def stateAt (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w) :
-    (r : Fin (A.rounds + 1)) → Cslib.BitString (A.stateLen r) :=
-  Fin.induction Fin.elim0 fun i st =>
+    Fin (A.rounds + 1) → List Bool :=
+  Fin.induction [] fun i st =>
     A.next i st ((A.queries i st).map H.eval)
+
+@[simp] theorem stateAt_zero (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w) :
+    A.stateAt H 0 = [] :=
+  Fin.induction_zero _ _
 
 @[simp] theorem stateAt_succ (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w)
     (i : Fin A.rounds) :
     A.stateAt H i.succ =
       A.next i (A.stateAt H i.castSucc) ((A.queries i (A.stateAt H i.castSucc)).map H.eval) :=
   Fin.induction_succ _ _ i
+
+/-- Oracle-dependent cumulative state complexity `∑ i, (A.stateAt H i.succ).length` in bits on
+oracle `H`. -/
+@[expose] def cumulativeStateOn (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w) : ℕ :=
+  ∑ i : Fin A.rounds, (A.stateAt H i.succ).length
 
 /-- Query batch submitted by `A` in round `i` on oracle `H`. -/
 @[expose] def queryBatch (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w)
@@ -301,12 +308,12 @@ abbrev stateLen (A : ROMixParallelROAdversary N w) (r : Fin (A.rounds + 1)) : �
     (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) : Prop :=
   A.evalOutput H = romixEval hN idx H
 
-/-- Express `cumulativeState` as an indexed sum over `r ∈ Finset.Icc 1 A.rounds`. -/
-theorem cumulativeState_eq_sum_Icc (A : ROMixParallelROAdversary N w) :
-    A.cumulativeState =
+/-- Express `cumulativeStateOn` as an indexed sum over `r ∈ Finset.Icc 1 A.rounds`. -/
+theorem cumulativeStateOn_eq_sum_Icc (A : ROMixParallelROAdversary N w) (H : ROMixOracle N w) :
+    A.cumulativeStateOn H =
       ∑ r ∈ Finset.Icc 1 A.rounds,
-        if hr : r ≤ A.rounds then A.stateLen ⟨r, by omega⟩ else 0 := by
-  rw [cumulativeState]
+        if hr : r ≤ A.rounds then (A.stateAt H ⟨r, by omega⟩).length else 0 := by
+  rw [cumulativeStateOn]
   refine Finset.sum_nbij (fun i : Fin A.rounds => i.val + 1) ?_ ?_ ?_ ?_
   · intro i _; exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
   · intro i _ j _ h; dsimp only at h; exact Fin.ext (by omega)
@@ -367,12 +374,32 @@ private def honestBlockCount (N : ℕ) (i : Fin (2 * N + 1)) : ℕ :=
 private def honestInBlocks (N : ℕ) (r : Fin (2 * N + 2)) : ℕ :=
   Fin.cases 0 (fun i => honestBlockCount N i) r
 
-/-- Unpack the state entering step `r` of `honestROMixPROMAdversary` without dependent casts. -/
-private def honestUnpack {N w : ℕ} :
-    (r : Fin (2 * N + 2)) →
-      Cslib.BitString (Fin.cases 0 (fun i : Fin (2 * N + 1) => honestBlockCount N i * w) r) →
-      (Fin (honestInBlocks N r) → Cslib.BitString w) :=
-  Fin.cases (fun _ => Fin.elim0) (fun _ st => Cslib.BitString.block st)
+/-- Pack `k` `w`-bit blocks into a `List Bool` of exact length `k * w`. -/
+private def honestPack {w : ℕ} (k : ℕ) (vec : Fin k → Cslib.BitString w) : List Bool :=
+  List.ofFn (Cslib.BitString.blocksEquiv.symm vec)
+
+/-- Unpack the state entering step `r` of `honestROMixPROMAdversary` from `List Bool`. -/
+private def honestUnpack {N w : ℕ} (r : Fin (2 * N + 2)) (st : List Bool) :
+    Fin (honestInBlocks N r) → Cslib.BitString w :=
+  Cslib.BitString.block fun idx : Fin (honestInBlocks N r * w) => st.getD idx.val false
+
+private theorem length_honestPack {w : ℕ} (k : ℕ) (vec : Fin k → Cslib.BitString w) :
+    (honestPack k vec).length = k * w :=
+  List.length_ofFn
+
+private theorem honestUnpack_succ_honestPack {N w : ℕ} (i : Fin (2 * N + 1))
+    (vec : Fin (honestBlockCount N i) → Cslib.BitString w) :
+    honestUnpack i.succ (honestPack (honestBlockCount N i) vec) = vec := by
+  funext k
+  have hb : (fun idx : Fin (honestBlockCount N i * w) =>
+      (honestPack (honestBlockCount N i) vec).getD idx.val false) =
+      Cslib.BitString.blocksEquiv.symm vec := by
+    funext idx
+    simp only [honestPack, List.getD_eq_getElem?_getD, List.getElem?_ofFn, idx.isLt, ↓reduceDIte,
+      Option.getD_some]
+  change Cslib.BitString.block (fun idx : Fin (honestBlockCount N i * w) =>
+    (honestPack (honestBlockCount N i) vec).getD idx.val false) k = vec k
+  rw [hb, Cslib.BitString.block_blocksEquiv_symm]
 
 private theorem honestInBlocks_pred_lt {N : ℕ} {i : Fin (2 * N + 1)} (hi0 : i.val ≠ 0) :
     honestInBlocks N i.castSucc = honestBlockCount N ⟨i.val - 1, by omega⟩ := by
@@ -386,56 +413,45 @@ one transition round computing `Y_0 = H.mix (0, V[N - 1])`, and `N` mixing round
 def honestROMixPROMAdversary {N w : ℕ} (hN : 1 ≤ N)
     (idx : Cslib.BitString w → Fin N) : ROMixParallelROAdversary N w where
   rounds := 2 * N + 1
-  stateBits := fun i => honestBlockCount N i * w
   queries := fun i st =>
-    let vec := honestUnpack i.castSucc st
+    let vec := honestUnpack (N := N) (w := w) i.castSucc st
     if hi : i.val < N then
       [Sum.inl ⟨⟨i.val, hi⟩, fun _ =>
         if hi0 : i.val = 0 then fun _ => false
         else vec ⟨i.val - 1, by
-          have : i.castSucc = (⟨i.val - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
-            Fin.ext (by simp; omega)
-          rw [this]; change i.val - 1 < honestBlockCount N ⟨i.val - 1, by omega⟩
+          rw [honestInBlocks_pred_lt hi0]
           simp [honestBlockCount, show i.val - 1 < N by omega]⟩⟩]
     else if hi2 : i.val = N then
       [Sum.inr (0, vec ⟨N - 1, by
-        have : i.castSucc = (⟨N - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
-          Fin.ext (by simp [hi2]; omega)
-        rw [this]; change N - 1 < honestBlockCount N ⟨N - 1, by omega⟩
-        simp [honestBlockCount, show N - 1 < N by omega]⟩)]
+        rw [honestInBlocks_pred_lt (by omega)]
+        simp [honestBlockCount, hi2, show N - 1 < N by omega]⟩)]
     else
       have hprev : honestInBlocks N i.castSucc = N + 1 := by
-        have : i.castSucc = (⟨i.val - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
-          Fin.ext (by simp; omega)
-        rw [this]; change honestBlockCount N ⟨i.val - 1, by omega⟩ = N + 1
+        rw [honestInBlocks_pred_lt (by omega)]
         simp [honestBlockCount, show ¬ (i.val - 1 < N) by omega, show i.val - 1 < 2 * N by omega]
       let yCur := vec ⟨N, by omega⟩
       let vIdx := vec ⟨(idx yCur).val, by omega⟩
       [Sum.inr (⟨i.val - N, by omega⟩, yCur + vIdx)]
   next := fun i st ans =>
-    let vec := honestUnpack i.castSucc st
+    let vec := honestUnpack (N := N) (w := w) i.castSucc st
     let yNew := ans.headD (fun _ => false)
-    Cslib.BitString.blocksEquiv.symm fun k : Fin (honestBlockCount N i) =>
+    honestPack (honestBlockCount N i) fun k : Fin (honestBlockCount N i) =>
       if hi : i.val < N then
         if hk : k.val < i.val then
           vec ⟨k.val, by
-            have : i.castSucc = (⟨i.val - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
-              Fin.ext (by simp; omega)
-            rw [this]; change k.val < honestBlockCount N ⟨i.val - 1, by omega⟩
+            rw [honestInBlocks_pred_lt (by omega)]
             simp [honestBlockCount, show i.val - 1 < N by omega]; omega⟩
         else yNew
       else if hi2 : i.val < 2 * N then
         if hk : k.val < N then
           vec ⟨k.val, by
-            have : i.castSucc = (⟨i.val - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
-              Fin.ext (by simp; omega)
-            rw [this]; change k.val < honestBlockCount N ⟨i.val - 1, by omega⟩
+            rw [honestInBlocks_pred_lt (by omega)]
             have h2 : i.val - 1 < 2 * N := by omega
             by_cases h1 : i.val - 1 < N <;> simp [honestBlockCount, h1, h2] <;> omega⟩
         else yNew
       else yNew
   output := fun st =>
-    let vec := honestUnpack (Fin.last (2 * N + 1)) st
+    let vec := honestUnpack (N := N) (w := w) (Fin.last (2 * N + 1)) st
     vec ⟨0, by
       have : Fin.last (2 * N + 1) = (⟨2 * N, by omega⟩ : Fin (2 * N + 1)).succ := Fin.ext (by simp)
       rw [this]; change 0 < honestBlockCount N ⟨2 * N, by omega⟩
@@ -460,12 +476,23 @@ theorem honestROMixPROMAdversary_isQueryBounded {N w : ℕ} (hN : 1 ≤ N)
     split_ifs <;> rfl
   simp [h1]
 
-/-- The honest `ROMix` `pROM` evaluator uses cumulative state at most `(2 * N² + 3 * N + 1) * w`. -/
-theorem honestROMixPROMAdversary_cumulativeState_le {N w : ℕ} (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) :
-    (honestROMixPROMAdversary hN idx).cumulativeState ≤ (2 * N ^ 2 + 3 * N + 1) * w := by
-  rw [ROMixParallelROAdversary.cumulativeState]
-  change ∑ i : Fin (2 * N + 1), honestBlockCount N i * w ≤ (2 * N ^ 2 + 3 * N + 1) * w
+private theorem honestROMix_stateAt_succ_length {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) (i : Fin (2 * N + 1)) :
+    ((honestROMixPROMAdversary hN idx).stateAt H i.succ).length = honestBlockCount N i * w :=
+  (congrArg List.length
+    (ROMixParallelROAdversary.stateAt_succ (honestROMixPROMAdversary hN idx) H i)).trans
+    (length_honestPack _ _)
+
+/-- The honest `ROMix` `pROM` evaluator uses cumulative state at most `(2 * N² + 3 * N + 1) * w`
+on every oracle `H`. -/
+theorem honestROMixPROMAdversary_cumulativeStateOn_le {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) :
+    (honestROMixPROMAdversary hN idx).cumulativeStateOn H ≤ (2 * N ^ 2 + 3 * N + 1) * w := by
+  rw [ROMixParallelROAdversary.cumulativeStateOn]
+  change ∑ i : Fin (2 * N + 1),
+      ((honestROMixPROMAdversary hN idx).stateAt H i.succ).length ≤
+    (2 * N ^ 2 + 3 * N + 1) * w
+  simp_rw [honestROMix_stateAt_succ_length]
   rw [← Finset.sum_mul]
   refine Nat.mul_le_mul_right w ?_
   calc ∑ i : Fin (2 * N + 1), honestBlockCount N i
@@ -552,7 +579,7 @@ private theorem honestROMix_mix_ans {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitS
 
 private theorem honestROMix_state_inv {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N)
     (H : ROMixOracle N w) (r : Fin (2 * N + 2)) :
-    let vec := honestUnpack r ((honestROMixPROMAdversary hN idx).stateAt H r)
+    let vec := honestUnpack (N := N) (w := w) r ((honestROMixPROMAdversary hN idx).stateAt H r)
     (∀ (k : Fin (honestInBlocks N r)), r.val ≤ 2 * N → ∀ (hk : k.val < N),
         vec k = romixFillLabel H.fill ⟨k.val, hk⟩) ∧
     (∀ (hk : N < r.val) (h2 : r.val ≤ 2 * N) (hN_lt : N < honestInBlocks N r),
@@ -565,27 +592,24 @@ private theorem honestROMix_state_inv {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.Bi
     let A := honestROMixPROMAdversary hN idx
     have hst := ROMixParallelROAdversary.stateAt_succ A H i
     have hstep_unpack : ∀ k : Fin (honestBlockCount N i),
-        honestUnpack i.succ (A.stateAt H i.succ) k =
+        honestUnpack (N := N) (w := w) i.succ (A.stateAt H i.succ) k =
           (if hi : i.val < N then
             if hk : k.val < i.val then
-              honestUnpack i.castSucc (A.stateAt H i.castSucc) ⟨k.val, by
+              honestUnpack (N := N) (w := w) i.castSucc (A.stateAt H i.castSucc) ⟨k.val, by
                 rw [honestInBlocks_pred_lt (by omega)]
                 simp [honestBlockCount, show i.val - 1 < N by omega]
                 omega⟩
             else ((A.queries i (A.stateAt H i.castSucc)).map H.eval).headD (fun _ => false)
           else if hi2 : i.val < 2 * N then
             if hk : k.val < N then
-              honestUnpack i.castSucc (A.stateAt H i.castSucc) ⟨k.val, by
+              honestUnpack (N := N) (w := w) i.castSucc (A.stateAt H i.castSucc) ⟨k.val, by
                 rw [honestInBlocks_pred_lt (by omega)]
                 have h2 : i.val - 1 < 2 * N := by omega
                 by_cases h1 : i.val - 1 < N <;> simp [honestBlockCount, h1, h2] <;> omega⟩
             else ((A.queries i (A.stateAt H i.castSucc)).map H.eval).headD (fun _ => false)
           else ((A.queries i (A.stateAt H i.castSucc)).map H.eval).headD (fun _ => false)) :=
-      fun k => by
-        change Cslib.BitString.block (A.stateAt H i.succ) k = _
-        exact (congrArg (fun b => Cslib.BitString.block b k) hst).trans (by
-          dsimp only [A, honestROMixPROMAdversary]
-          rw [Cslib.BitString.block_blocksEquiv_symm])
+      fun k => (congrArg (fun b => honestUnpack (N := N) (w := w) i.succ b k) hst).trans
+        (congrFun (honestUnpack_succ_honestPack i _) k)
     refine ⟨?_, ?_, ?_⟩
     · intro k hle hkN
       refine (hstep_unpack k).trans ?_
@@ -641,6 +665,180 @@ theorem honestROMixPROMAdversary_evalGame_prob {N w : ℕ} (hN : 1 ≤ N)
         Fintype.card (ROMixOracle N w) := by
     simp [honestROMixPROMAdversary_succeeds]
   rw [hcard, div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+
+/-- Variable-length early-aborting `pROM` evaluator for `ROMix`: queries `V[0]` in round `0`, runs
+`honestROMixPROMAdversary` when bit `0` of `V[0]` is `false` (probability `1 / 2`), and otherwise
+immediately discards its state (`[]`, `0` bits) and makes `0` further queries across all remaining
+rounds. Demonstrates genuinely oracle-adaptive `List Bool` state lengths (`0` cumulative state bits
+on half of the oracle space). -/
+def halfHonestROMixPROMAdversary {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) : ROMixParallelROAdversary N w where
+  rounds := 2 * N + 1
+  queries := fun i st =>
+    if i.val = 0 then (honestROMixPROMAdversary hN idx).queries i st
+    else if st.isEmpty then []
+    else (honestROMixPROMAdversary hN idx).queries i st
+  next := fun i st ans =>
+    if i.val = 0 then
+      if (ans.headD (fun _ => false)) ⟨0, hw⟩ = false then
+        (honestROMixPROMAdversary hN idx).next i st ans
+      else []
+    else if st.isEmpty then []
+    else (honestROMixPROMAdversary hN idx).next i st ans
+  output := fun st =>
+    if st.isEmpty then fun _ => false else (honestROMixPROMAdversary hN idx).output st
+
+/-- `halfHonestROMixPROMAdversary` runs over a `(2 * N + 1)`-round horizon. -/
+@[simp] theorem halfHonestROMixPROMAdversary_rounds {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) :
+    (halfHonestROMixPROMAdversary hN hw idx).rounds = 2 * N + 1 := by rfl
+
+/-- `halfHonestROMixPROMAdversary` makes at most `2 * N + 1` total queries on every oracle `H`. -/
+theorem halfHonestROMixPROMAdversary_isQueryBounded {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) :
+    (halfHonestROMixPROMAdversary hN hw idx).IsQueryBounded (2 * N + 1) := by
+  intro H
+  rw [ROMixParallelROAdversary.totalQueries]
+  calc ∑ i : Fin (2 * N + 1), ((halfHonestROMixPROMAdversary hN hw idx).queryBatch H i).length
+      ≤ ∑ _ : Fin (2 * N + 1), 1 := Finset.sum_le_sum fun i _ => by
+          dsimp only [ROMixParallelROAdversary.queryBatch, halfHonestROMixPROMAdversary]
+          split_ifs <;> simp [honestROMixPROMAdversary] <;> split_ifs <;> simp
+    _ = 2 * N + 1 := by simp
+
+private theorem honestROMix_round0_headD {N w : ℕ} (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N)
+    (H : ROMixOracle N w) :
+    (((honestROMixPROMAdversary hN idx).queries (0 : Fin (2 * N + 1)) []).map H.eval).headD
+      (fun _ => false) = romixFillLabel H.fill ⟨0, hN⟩ :=
+  honestROMix_fill_ans hN idx H (0 : Fin (2 * N + 1)) hN (fun k => Fin.elim0 k)
+
+private theorem honestROMix_stateAt_succ_isEmpty {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) (i : Fin (2 * N + 1)) :
+    ((honestROMixPROMAdversary hN idx).stateAt H i.succ).isEmpty = false := by
+  rw [List.isEmpty_eq_false_iff, ← List.length_pos_iff, honestROMix_stateAt_succ_length]
+  have hbc : 1 ≤ honestBlockCount N i := by unfold honestBlockCount; split_ifs <;> omega
+  exact Nat.mul_pos hbc hw
+
+private theorem halfHonest_stateAt_of_false {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) {H : ROMixOracle N w}
+    (hbit : romixFillLabel H.fill ⟨0, hN⟩ ⟨0, hw⟩ = false) (r : Fin (2 * N + 2)) :
+    (halfHonestROMixPROMAdversary hN hw idx).stateAt H r =
+      (honestROMixPROMAdversary hN idx).stateAt H r := by
+  refine Fin.induction rfl (fun i ih => ?_) r
+  refine (ROMixParallelROAdversary.stateAt_succ
+    (halfHonestROMixPROMAdversary hN hw idx) H i).trans
+    (Eq.trans ?_ (ROMixParallelROAdversary.stateAt_succ
+      (honestROMixPROMAdversary hN idx) H i).symm)
+  refine (congrArg (fun st => (halfHonestROMixPROMAdversary hN hw idx).next i st
+    (((halfHonestROMixPROMAdversary hN hw idx).queries i st).map H.eval)) ih).trans ?_
+  dsimp only [halfHonestROMixPROMAdversary]
+  by_cases hi0 : i.val = 0
+  · have hi_eq : i = 0 := Fin.ext hi0
+    rw [hi_eq]
+    have hst0 : (honestROMixPROMAdversary hN idx).stateAt H (0 : Fin (2 * N + 1)).castSucc = [] :=
+      rfl
+    simp only [hst0, Fin.val_zero, ↓reduceIte, honestROMix_round0_headD, hbit]
+    rfl
+  · have hpred : i.castSucc = (⟨i.val - 1, by omega⟩ : Fin (2 * N + 1)).succ :=
+      Fin.ext (by simp; omega)
+    have hne : ((honestROMixPROMAdversary hN idx).stateAt H i.castSucc).isEmpty = false := by
+      rw [hpred]; exact honestROMix_stateAt_succ_isEmpty hN hw idx H _
+    simp only [hi0, hne, ↓reduceIte, Bool.false_eq_true]
+    rfl
+
+/-- When bit `0` of `V[0]` is `true`, `halfHonestROMixPROMAdversary` aborts after round `0` and
+incurs `0` cumulative state bits across the entire execution. -/
+theorem halfHonestROMixPROMAdversary_cumulativeStateOn_of_true {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) {H : ROMixOracle N w}
+    (hbit : romixFillLabel H.fill ⟨0, hN⟩ ⟨0, hw⟩ = true) :
+    (halfHonestROMixPROMAdversary hN hw idx).cumulativeStateOn H = 0 := by
+  have hst : ∀ r : Fin (2 * N + 2),
+      (halfHonestROMixPROMAdversary hN hw idx).stateAt H r = [] := by
+    intro r
+    refine Fin.induction rfl (fun i ih => ?_) r
+    refine (ROMixParallelROAdversary.stateAt_succ
+      (halfHonestROMixPROMAdversary hN hw idx) H i).trans ?_
+    refine (congrArg (fun st => (halfHonestROMixPROMAdversary hN hw idx).next i st
+      (((halfHonestROMixPROMAdversary hN hw idx).queries i st).map H.eval)) ih).trans ?_
+    dsimp only [halfHonestROMixPROMAdversary]
+    by_cases hi0 : i.val = 0
+    · have hi_eq : i = 0 := Fin.ext hi0
+      rw [hi_eq]
+      simp only [Fin.val_zero, ↓reduceIte, honestROMix_round0_headD, hbit, Bool.true_eq_false]
+    · simp only [hi0, ↓reduceIte]
+      rfl
+  rw [ROMixParallelROAdversary.cumulativeStateOn]
+  exact Finset.sum_eq_zero fun i _ => by
+    change ((halfHonestROMixPROMAdversary hN hw idx).stateAt H i.succ).length = 0
+    rw [hst i.succ]; rfl
+
+/-- `halfHonestROMixPROMAdversary` succeeds whenever bit `0` of `V[0]` is `false`. -/
+theorem halfHonestROMixPROMAdversary_succeeds_of_false {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) {H : ROMixOracle N w}
+    (hbit : romixFillLabel H.fill ⟨0, hN⟩ ⟨0, hw⟩ = false) :
+    (halfHonestROMixPROMAdversary hN hw idx).succeeds hN idx H := by
+  have hst := halfHonest_stateAt_of_false hN hw idx hbit (Fin.last (2 * N + 1))
+  change (halfHonestROMixPROMAdversary hN hw idx).output
+    ((halfHonestROMixPROMAdversary hN hw idx).stateAt H (Fin.last (2 * N + 1))) =
+    romixEval hN idx H
+  rw [hst]
+  have hlast : Fin.last (2 * N + 1) = (⟨2 * N, by omega⟩ : Fin (2 * N + 1)).succ :=
+    Fin.ext (by simp)
+  have hne : ((honestROMixPROMAdversary hN idx).stateAt H (Fin.last (2 * N + 1))).isEmpty =
+      false := by
+    rw [hlast]; exact honestROMix_stateAt_succ_isEmpty hN hw idx H _
+  dsimp only [halfHonestROMixPROMAdversary]
+  rw [hne]
+  exact honestROMixPROMAdversary_succeeds hN idx H
+
+/-- `halfHonestROMixPROMAdversary` wins `romixEvalGame` with probability at least `1 / 2`. -/
+theorem halfHonestROMixPROMAdversary_evalGame_prob_ge {N w : ℕ} (hN : 1 ≤ N) (hw : 1 ≤ w)
+    (idx : Cslib.BitString w → Fin N) :
+    (1 / 2 : ℝ) ≤ Pr[romixEvalGame hN idx (halfHonestROMixPROMAdversary hN hw idx)] := by
+  classical
+  rw [romixEvalGame_prob_eq]
+  let q₀ : NodeQuery (fillChainDAG N) w :=
+    ⟨⟨0, hN⟩, fun i => absurd i.isLt (by simp [fillChainDAG])⟩
+  have hlbl : ∀ H : ROMixOracle N w, romixFillLabel H.fill ⟨0, hN⟩ = H.fill q₀ := fun H => by
+    rw [romixFillLabel, graphLabel_eq]
+    congr 1; ext; · rfl
+    · exact heq_of_eq (funext fun i => absurd i.isLt (by simp [fillChainDAG]))
+  let flip (H : ROMixOracle N w) : ROMixOracle N w :=
+    ⟨Function.update H.fill q₀ (Function.update (H.fill q₀) ⟨0, hw⟩ (!(H.fill q₀ ⟨0, hw⟩))), H.mix⟩
+  have hflip_inv : Function.Involutive flip := fun H => by
+    refine ROMixOracle.ext (funext fun q => ?_) rfl
+    by_cases hq : q = q₀
+    · subst hq
+      simp only [flip, Function.update_self]
+      funext j
+      by_cases hj : j = ⟨0, hw⟩
+      · subst hj; simp
+      · simp [Function.update_of_ne hj]
+    · simp [flip, Function.update_of_ne hq]
+  let F := Finset.univ.filter fun H : ROMixOracle N w => H.fill q₀ ⟨0, hw⟩ = false
+  have hcover : (Finset.univ : Finset (ROMixOracle N w)) ⊆ F ∪ F.image flip := fun H _ => by
+    rw [Finset.mem_union]
+    cases h : H.fill q₀ ⟨0, hw⟩
+    · exact Or.inl (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    · refine Or.inr (Finset.mem_image.mpr ⟨flip H, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
+        hflip_inv H⟩)
+      simp [flip, h]
+  have hhalf : Fintype.card (ROMixOracle N w) ≤ 2 * F.card := by
+    have h1 := (Finset.card_le_card hcover).trans (Finset.card_union_le F (F.image flip))
+    have h2 : (F.image flip).card = F.card := Finset.card_image_of_injective F hflip_inv.injective
+    rw [Finset.card_univ, h2] at h1; omega
+  have hsub : F ⊆ Finset.univ.filter
+      ((halfHonestROMixPROMAdversary hN hw idx).succeeds hN idx) := fun H hH =>
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+      halfHonestROMixPROMAdversary_succeeds_of_false hN hw idx
+        (by rw [hlbl]; exact (Finset.mem_filter.mp hH).2)⟩
+  have hle : Fintype.card (ROMixOracle N w) ≤
+      2 * (Finset.univ.filter ((halfHonestROMixPROMAdversary hN hw idx).succeeds hN idx)).card :=
+    hhalf.trans (Nat.mul_le_mul_left 2 (Finset.card_le_card hsub))
+  rw [div_le_div_iff₀ (by norm_num) (Nat.cast_pos.mpr Fintype.card_pos)]
+  have hle' : 1 * Fintype.card (ROMixOracle N w) ≤
+      (Finset.univ.filter ((halfHonestROMixPROMAdversary hN hw idx).succeeds hN idx)).card * 2 := by
+    omega
+  exact_mod_cast hle'
 
 end HonestPROM
 
