@@ -348,7 +348,10 @@ theorem toWordKeySchedule_length_le (suite : HPKESuiteParams) (mode : HPKEMode)
       enc_len [h1, h2]
 
 /-- Lift `HPKESuiteParams.aead` from byte strings to bit strings using strict exact-byte decoding
-`bitsToBytesBE?` so non-byte-aligned ciphertexts or associated data are always rejected (`none`). -/
+`bitsToBytesBE?`: `decrypt` rejects non-byte-aligned inputs with `none`, while `encrypt` falls back
+to the empty bit string `[]` whenever any of `k`, `pt`, `aad`, or `n` is not byte-aligned
+(callers of word-level games instantiating `toWordAEAD` must therefore guard plaintext and
+associated-data admissibility and ensure `sampleKN` emits byte-aligned `(k, n)`). -/
 @[expose] def HPKESuiteParams.toWordAEAD (suite : HPKESuiteParams) :
     NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
   encrypt k pt aad n :=

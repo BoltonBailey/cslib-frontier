@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 # TLS Encrypted Client Hello (ECH, RFC 9849): Security Games and Defensive Counterexamples
 
 This module defines the canonical `ProbComp` / `OracleComp` / `Experiment` security games for TLS
-Encrypted Client Hello (RFC 9849, March 2026) and proves three minimal, machine-checked defensive
+Encrypted Client Hello (RFC 9849, March 2026) and proves two minimal, machine-checked defensive
 counterexample theorems showing what breaks when critical RFC 9849 checks are omitted:
 
 1. **SNI privacy / backend indistinguishability (`echSniPrivacyExperiment`):** active two-stage
@@ -27,18 +27,20 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
    `outerAAD`, receives `(enc*, ct*)` sealing `if bit then inner₁ else inner₀`, and continues
    querying the trial-decryption oracle on all tuples except `(enc*, outerAAD, ct*)`.
 2. **GREASE indistinguishability (`echGreaseExperiment`):** real ECH outer payload `(enc, ct)`
-   (RFC 9849 §6.1) versus GREASE ECH outer payload `(enc_grease, rand_payload)` (RFC 9849 §6.2.1),
-   together with the companion one-time AEAD ciphertext-pseudorandomness (`aeadIndDollarExperiment`)
-   and KEM encapsulation-distribution (`kemEncDistExperiment`) games.
+   (RFC 9849 §6.1) versus GREASE ECH outer payload `(enc_grease, rand_payload)` (RFC 9849 §6.2.1)
+   under an explicit `(inner, outerAAD)` admissibility predicate `valid` (required when
+   instantiating `HPKESuiteParams.toWordAEAD`, which falls back to `[]` on non-byte-aligned
+   inputs), together with the companion one-time AEAD ciphertext-pseudorandomness
+   (`aeadIndDollarExperiment`) and KEM encapsulation-distribution (`kemEncDistExperiment`) games.
+   Model boundaries: `outerAAD` is chosen before `E.encaps`; `config_id`, cipher suite, and
+   `ServerHello` are omitted.
 3. **Active-downgrade detection (`echDowngradeExperiment`, `echRejectDowngradeExperiment`):**
-   active MitM games modeling `accept_confirmation` verification over RFC 8446 framed
+   active MitM games modeling standalone `accept_confirmation` verification over RFC 8446 framed
    `ClientHelloInner || zeroed(ServerHello)` transcripts (RFC 9849 §§6.1.4, 7.2), both with an
    honest backend confirmation query (`shC ≠ shS`) and under ECH rejection / stripping (zero
-   honest backend queries).
+   honest backend queries). Both games omit `(enc, ct)` from `ClientHelloOuter` and do not model
+   `ech_required`, `retry_configs`, or TLS 1.3 `Finished` verification.
 4. **Paired defensive missing-check counterexample theorems:**
-   * `missing_acceptConf_check_silent_downgrade`: omitting RFC 9849 §6.1.4 `accept_confirmation`
-     verification lets a zero-knowledge active MitM silently downgrade an ECH client to a cleartext
-     / outer `ServerHello` with exact success probability `1`.
    * `missing_transcript_binding_downgrade_tamper`: omitting `transcript_ech_conf` from
      `accept_confirmation` lets an active MitM transplant a genuine 8-byte confirmation tag onto a
      tampered `ServerHello` (`shC ≠ shS`) with exact success probability `1`.
@@ -58,6 +60,7 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
   backend indistinguishability game.
 * `Cslib.Crypto.Protocols.Handshake.ECH.ECHGreaseChoice`,
   `Cslib.Crypto.Protocols.Handshake.ECH.ECHGreaseAdv`,
+  `Cslib.Crypto.Protocols.Handshake.ECH.echByteAlignedValid`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echGreaseExperiment`,
   `Cslib.Crypto.Protocols.Handshake.ECH.AEADIndDollarAdv`,
   `Cslib.Crypto.Protocols.Handshake.ECH.aeadIndDollarExperiment`,
@@ -71,9 +74,7 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
   `Cslib.Crypto.Protocols.Handshake.ECH.echDowngradeExperiment`,
   `Cslib.Crypto.Protocols.Handshake.ECH.echRejectDowngradeExperiment`: `accept_confirmation`
   active-downgrade detection games.
-* `Cslib.Crypto.Protocols.Handshake.ECH.echUncheckedDowngradeExperiment`,
-  `Cslib.Crypto.Protocols.Handshake.ECH.silentDowngradeMitm`,
-  `Cslib.Crypto.Protocols.Handshake.ECH.echUnboundDowngradeExperiment`,
+* `Cslib.Crypto.Protocols.Handshake.ECH.echUnboundDowngradeExperiment`,
   `Cslib.Crypto.Protocols.Handshake.ECH.replayConfTamperMitm`,
   `Cslib.Crypto.Protocols.Handshake.ECH.unpaddedLengthDistinguisher`: minimal broken-check
   experiments and explicit counterexample adversaries.
@@ -82,8 +83,6 @@ counterexample theorems showing what breaks when critical RFC 9849 checks are om
 
 * `Cslib.Crypto.Protocols.Handshake.ECH.ECHAcceptConfScheme.clientVerifyConf_backendConfirm`:
   honest backend `accept_confirmation` always passes client verification.
-* `Cslib.Crypto.Protocols.Handshake.ECH.missing_acceptConf_check_silent_downgrade`: exact
-  probability-`1` silent downgrade when `accept_confirmation` verification is omitted.
 * `Cslib.Crypto.Protocols.Handshake.ECH.missing_transcript_binding_downgrade_tamper`: exact
   probability-`1` `ServerHello` tampering downgrade when `transcript_ech_conf` binding is omitted.
 * `Cslib.Crypto.Protocols.Handshake.ECH.missing_padding_sni_distinguisher`: exact advantage-`1`
@@ -186,9 +185,12 @@ under fixed `echInfo`, checks `validInner choice.inner₀ choice.inner₁`, seal
 `ClientHello` using single-shot Base-mode HPKE, and runs Phase 2 of `A` against the punctured
 trial-decryption oracle.
 
-Model boundary: single-shot HPKE `SealBase` binds `choice.outerAAD` chosen prior to `E.encaps`
-(whereas RFC 9849 §6.1.1 includes `enc` inside the serialized `ClientHelloOuterAAD`); `enc` remains
-authenticated via the KEM context and the Phase-2 exclusion tuple `(enc*, outerAAD*, ct*)`. -/
+Model boundaries: single-shot HPKE `SealBase` binds `choice.outerAAD` chosen prior to `E.encaps`
+(whereas RFC 9849 §6.1.1 includes `enc` inside the serialized `ClientHelloOuterAAD`); `ServerHello`
+and `accept_confirmation` are omitted; and instantiating `ks` with
+`HPKESuiteParams.toWordKeySchedule` passes `bitsToBytesISO echInfo` (appending a `0x80` sentinel
+byte to byte-aligned `echInfo`, tracked in `#18314`). `enc` remains authenticated via the KEM
+context and the Phase-2 exclusion tuple `(enc*, outerAAD*, ct*)`. -/
 @[expose] noncomputable def echSniPrivacyExperiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
@@ -231,27 +233,43 @@ structure ECHGreaseAdv where
   /-- Phase 2: given `(state, enc, payload)`, output a distinguishing bit. -/
   guess : List Bool → List Bool → List Bool → ProbComp Bool
 
+/-- Byte-alignment admissibility predicate on `(inner, outerAAD)` for word-level AEAD games
+instantiated with `HPKESuiteParams.toWordAEAD` (whose `encrypt` returns `[]` on non-byte-aligned
+inputs). -/
+@[expose] def echByteAlignedValid (inner outerAAD : List Bool) : Bool :=
+  decide (inner.length % 8 = 0 ∧ outerAAD.length % 8 = 0)
+
 /-- **GREASE ECH indistinguishability experiment (RFC 9849 §§6.2.1, 10.10.4):**
-in world `grease = false`, outputs a real HPKE-encrypted ECH `(enc, ct)` for `choice.inner`;
-in world `grease = true`, outputs a GREASE ECH pair `(enc_grease, rand_payload)` drawn from
-`sampleGreaseEnc` and `BitString.sampleList (ctLen choice.inner.length)`. -/
+checks `valid choice.inner choice.outerAAD` (returning `false` in both worlds when invalid); when
+admissible, world `grease = false` outputs a real HPKE-encrypted ECH `(enc, ct)` for
+`choice.inner`, and world `grease = true` outputs a GREASE ECH pair `(enc_grease, rand_payload)`
+drawn from `sampleGreaseEnc` and `BitString.sampleList (ctLen choice.inner.length)`.
+
+Model boundaries: `choice.outerAAD` is chosen before `E.encaps` (unlike RFC 9849 §6.1.1, which
+embeds `enc` into `ClientHelloOuterAAD`); `config_id`, cipher suite, and `ServerHello` are
+omitted; and instantiating `ks` with `HPKESuiteParams.toWordKeySchedule` appends a `0x80` sentinel
+byte via `bitsToBytesISO` (`#18314`). -/
 @[expose] noncomputable def echGreaseExperiment
     (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
     (ks : List Bool → List Bool → List Bool × List Bool)
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (echInfo : List Bool) (sampleGreaseEnc : ProbComp (List Bool)) (ctLen : ℕ → ℕ)
+    (valid : List Bool → List Bool → Bool)
     (A : ECHGreaseAdv) (grease : Bool) : Experiment := do
   let keys ← E.keyGen
   let choice ← A.choose keys.1
-  if grease then
-    let encG ← sampleGreaseEnc
-    let payG ← BitString.sampleList (ctLen choice.inner.length)
-    A.guess choice.state encG payG
+  if valid choice.inner choice.outerAAD then
+    if grease then
+      let encG ← sampleGreaseEnc
+      let payG ← BitString.sampleList (ctLen choice.inner.length)
+      A.guess choice.state encG payG
+    else
+      let encOut ← E.encaps keys.1
+      let kn := ks encOut.2 echInfo
+      let ct := aead.encrypt kn.1 choice.inner choice.outerAAD kn.2
+      A.guess choice.state encOut.1 ct
   else
-    let encOut ← E.encaps keys.1
-    let kn := ks encOut.2 echInfo
-    let ct := aead.encrypt kn.1 choice.inner choice.outerAAD kn.2
-    A.guess choice.state encOut.1 ct
+    return false
 
 /-- Two-stage adversary for one-time nonce-based AEAD ciphertext pseudorandomness (`IND$-CPA`). -/
 structure AEADIndDollarAdv where
@@ -260,21 +278,26 @@ structure AEADIndDollarAdv where
   /-- Phase 2: given `(state, ct)`, distinguish real encryption from a uniform ciphertext string. -/
   guess : List Bool → List Bool → ProbComp Bool
 
-/-- **One-time nonce-based AEAD `IND$-CPA` benchmark game (not a reduction):** in world `false`,
-encrypts `choice.inner` under `(k, n) ← sampleKN`; in world `true`, draws a uniform bit string of
-length `ctLen choice.inner.length`. -/
+/-- **One-time nonce-based AEAD `IND$-CPA` benchmark game (not a reduction):** checks
+`valid choice.inner choice.outerAAD` (returning `false` in both worlds when invalid); when
+admissible, world `false` encrypts `choice.inner` under `(k, n) ← sampleKN`, and world `true`
+draws a uniform bit string of length `ctLen choice.inner.length`. -/
 @[expose] noncomputable def aeadIndDollarExperiment
     (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKN : ProbComp (List Bool × List Bool)) (ctLen : ℕ → ℕ)
+    (valid : List Bool → List Bool → Bool)
     (A : AEADIndDollarAdv) (ideal : Bool) : Experiment := do
   let choice ← A.choose
-  if ideal then
-    let ctRand ← BitString.sampleList (ctLen choice.inner.length)
-    A.guess choice.state ctRand
+  if valid choice.inner choice.outerAAD then
+    if ideal then
+      let ctRand ← BitString.sampleList (ctLen choice.inner.length)
+      A.guess choice.state ctRand
+    else
+      let kn ← sampleKN
+      let ct := aead.encrypt kn.1 choice.inner choice.outerAAD kn.2
+      A.guess choice.state ct
   else
-    let kn ← sampleKN
-    let ct := aead.encrypt kn.1 choice.inner choice.outerAAD kn.2
-    A.guess choice.state ct
+    return false
 
 /-- **KEM encapsulation-distribution benchmark game (not a reduction):** distinguishes a real
 encapsulation `enc ← Prod.fst <$> E.encaps pk` (`ideal = false`) from a GREASE encapsulation
@@ -388,7 +411,11 @@ structure ECHRejectMitm (Inner SHPre Tag : Type) where
 /-- **Active-downgrade tampering detection experiment (RFC 9849 §§6.1.4, 7.2, 10.1):**
 samples fresh `r ←$ R` (`ClientHelloInner.random`), runs `M.phase1`, lets the honest backend
 produce `shS := S.backendConfirm r inner shPreS`, runs `M.phase2`, and succeeds iff `M` delivers a
-modified `shC ≠ shS` that still passes `S.clientVerifyConf r inner shC`. -/
+modified `shC ≠ shS` that still passes `S.clientVerifyConf r inner shC`.
+
+Model boundary: omits `(enc, ct)` from `ClientHelloOuter` and models only standalone
+`accept_confirmation` verification (not `ech_required`, `retry_configs`, or TLS 1.3 `Finished`).
+-/
 @[expose] noncomputable def echDowngradeExperiment {R Inner SHPre K D Tag St : Type}
     [Fintype R] [Nonempty R] [DecidableEq SHPre] [DecidableEq Tag]
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
@@ -399,9 +426,13 @@ modified `shC ≠ shS` that still passes `S.clientVerifyConf r inner shC`. -/
   let shC ← M.phase2 st shS
   return decide (shC ≠ shS) && S.clientVerifyConf r inner shC
 
-/-- **Rejected-ECH / cleartext-fallback downgrade forgery experiment:**
+/-- **Rejected-ECH `accept_confirmation` forgery experiment:**
 samples fresh `r ←$ R` without issuing any honest backend confirmation, runs `M.forge`, and
-succeeds iff the client falsely accepts `shC` as ECH-confirmed. -/
+succeeds iff `M` forges a tag accepted by `S.clientVerifyConf r inner shC`.
+
+Model boundary: omits `(enc, ct)` from `ClientHelloOuter` and models only standalone
+`accept_confirmation` verification (not `ech_required`, `retry_configs`, or TLS 1.3 `Finished`).
+-/
 @[expose] noncomputable def echRejectDowngradeExperiment {R Inner SHPre K D Tag : Type}
     [Fintype R] [Nonempty R] [DecidableEq Tag]
     (S : ECHAcceptConfScheme R Inner SHPre K D Tag)
@@ -410,33 +441,7 @@ succeeds iff the client falsely accepts `shC` as ECH-confirmed. -/
   let (inner, shC) ← M.forge
   return S.clientVerifyConf r inner shC
 
-/-! ### 4. Minimal Defensive Counterexample Theorems (Missing RFC 9849 Checks) -/
-
-/-- Broken-client variant of `echRejectDowngradeExperiment` that **omits** RFC 9849 §6.1.4
-`accept_confirmation` verification (accepting any syntactically valid `ServerHello` as
-ECH-confirmed). -/
-@[expose] noncomputable def echUncheckedDowngradeExperiment {R Inner SHPre Tag : Type}
-    [Fintype R] [Nonempty R] (M : ECHRejectMitm Inner SHPre Tag) : Experiment := do
-  let _r ← $ᵗ R
-  let _ ← M.forge
-  return true
-
-/-- Minimal deterministic active MitM adversary that strips ECH and returns an arbitrary outer /
-cleartext `ServerHello` (`fallbackSH`) without knowing `ClientHelloInner.random`. -/
-@[expose] def silentDowngradeMitm {Inner SHPre Tag : Type}
-    (inner : Inner) (fallbackSH : ECHServerHello SHPre Tag) : ECHRejectMitm Inner SHPre Tag where
-  forge := pure (inner, fallbackSH)
-
-/-- **Defensive Counterexample 1 — Missing `accept_confirmation` verification:**
-when an ECH client omits RFC 9849 §6.1.4 `accept_confirmation` verification, the trivial
-zero-knowledge MitM `silentDowngradeMitm` silently downgrades the client to any attacker-chosen
-outer/cleartext `ServerHello` with exact probability `1`. -/
-theorem missing_acceptConf_check_silent_downgrade {R Inner SHPre Tag : Type}
-    [Fintype R] [Nonempty R] (inner : Inner) (fallbackSH : ECHServerHello SHPre Tag) :
-    Experiment.succProbability
-      (echUncheckedDowngradeExperiment (R := R) (silentDowngradeMitm inner fallbackSH)) = 1 := by
-  simp [Experiment.succProbability, echUncheckedDowngradeExperiment, silentDowngradeMitm,
-    Game.succProbability]
+/-! ### 4. Defensive Counterexamples -/
 
 /-- Broken-derivation variant of `echDowngradeExperiment` that **omits** `transcript_ech_conf`
 binding from `accept_confirmation` (computing `tag = expandUnbound (extract r)` from
@@ -460,7 +465,7 @@ prefix `shPre₁ ≠ shPre₀`, and delivers `⟨shPre₁, shS.tailTag⟩` to th
   phase1 := pure (inner, shPre₀, ())
   phase2 _ shS := pure ⟨shPre₁, shS.tailTag⟩
 
-/-- **Defensive Counterexample 2 — Omitted inner-transcript binding in `accept_confirmation`:**
+/-- **Defensive Counterexample 1 — Omitted inner-transcript binding in `accept_confirmation`:**
 if `accept_confirmation` depends only on `ClientHelloInner.random` and omits `transcript_ech_conf`,
 then for any two distinct `ServerHello` prefixes `shPre₀ ≠ shPre₁`, `replayConfTamperMitm`
 transplants the honest backend's confirmation tag onto the tampered `ServerHello` and wins with
@@ -483,7 +488,7 @@ theorem missing_transcript_binding_downgrade_tamper {R Inner SHPre K Tag : Type}
   choose _ := pure ⟨inner₀, inner₁, outerAAD, []⟩
   guess _ _ ctStar := pure (decide (ctStar.length = inner₁.length + overhead))
 
-/-- **Defensive Counterexample 3 — Omitted RFC 9849 §6.1.3 equal-length padding:**
+/-- **Defensive Counterexample 2 — Omitted RFC 9849 §6.1.3 equal-length padding:**
 when ECH omits equal-length inner padding (`validInner := fun _ _ => true`) and uses any
 length-consistent AEAD (`|encrypt k pt aad n| = |pt| + overhead`), two candidate backend
 `ClientHelloInner`s of distinct lengths (`inner₀.length ≠ inner₁.length`) are distinguished by the

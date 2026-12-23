@@ -10,6 +10,8 @@ module
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.Downgrade
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.SNIPrivacy
 import CslibFrontier.Crypto.Protocols.Handshake.ECH.Spec
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -20,7 +22,8 @@ specification and reduction layers:
 
 1. **L1 Kernel-checked RFC 9849 wire & cryptographic vectors (`decide +kernel`):**
    * `ECHConfig` / `ECHConfigContents` exact wire encoding, parsing round trip, mandatory extension
-     bit (`0x8000`) detection, and `"tls ech\0" || ECHConfig` HPKE `info` binding.
+     bit (`0x8000`) detection, and `"tls ech\0" || ECHConfig` HPKE `info` binding (plus the
+     `bitsToBytesISO` `0x80` sentinel boundary for `HPKESuiteParams.toWordKeySchedule`, `#18314`).
    * RFC 9849 §6.1.3 recommended padding vectors showing distinct SNI lengths (`"a.example"` vs
      `"long-backend.example"`) pad to the identical 32-byte-aligned length, and absent SNI adds
      `M + 9` before rounding.
@@ -28,16 +31,25 @@ specification and reduction layers:
      plus negative rejection vectors (missing extension, duplicate, out-of-order, forbidden `0xfe0d`
      self-reference, and non-zero trailing padding byte).
    * End-to-end byte-level `echSealClientHello` / `echOpenClientHello` round trip over a concrete
-     `ZMod 7` `DHKEMParams` / `HPKESuiteParams` instantiation.
+     `ZMod 7` `DHKEMParams` / `HPKESuiteParams` instantiation, negative rejection vectors (wrong
+     version, wrong `kem_id`, unadvertised or export-only `0xffff` cipher suite, mismatched
+     `config_id` or outer cipher suite, and mandatory extension `0x8001`), and wire-length parity
+     between an actual `echSealClientHello` outer extension and `greaseECHExtension`.
    * Real SHA-256 / HKDF-SHA-256 `accept_confirmation` and `hrr_accept_confirmation` vectors
      (`computeAcceptConfirmationSHA256`, `computeHrrAcceptConfirmationSHA256`,
      `overwriteServerRandomTail`, `verifyAcceptConfirmation`) cross-checked in the Lean kernel, plus
      1-bit tamper rejection on `ClientHelloInner`, `ServerHello`, and `accept_confirmation`.
-   * GREASE ECH wire encoding and length parity (`greaseECHExtension`).
-2. **L3 Concrete non-vacuity witnesses:** joint satisfiability of every hypothesis of
-   `ech_sniPrivacy_adv_le` (in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`),
-   `ech_grease_dhkem_adv_le`, `ech_downgrade_confirmPRF_adv_le_fixedBytes8` (`2⁻⁶⁴ < 1`),
-   `ech_downgrade_modular_adv_le_fixedBytes8`, and `ech_fullDowngrade_hpke_adv_le`.
+2. **L3 Concrete non-vacuity and negative/boundary witnesses:**
+   * `ech_sniPrivacy_adv_le` in the non-trivial regime `2 * q₁ * γ = 1/3 < 1`.
+   * `ech_grease_dhkem_adv_le` with `echByteAlignedValid` and a non-constant byte-aligned adversary,
+     plus the negative/boundary witness separating unguarded `valid := fun _ _ => true` (exact
+     advantage `1` on `outerAAD = [true]`) from `echByteAlignedValid` (exact advantage `0`) in both
+     `echGreaseExperiment` and `aeadIndDollarExperiment`.
+   * `ech_downgrade_confirmPRF_adv_le_fixedBytes8` (`2⁻⁶⁴ < 1`),
+     `ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled` alongside the negative witness proving
+     `toyAcceptConfScheme` violates `hDecoupled`, `ech_fullDowngrade_hpke_adv_le`, and uniform
+     growing-parameter positive/negative witnesses for `echWordConfirmDowngradeGame` and
+     `echWordKeyedDowngradeGame` (in the non-degenerate growing-tag regime).
 -/
 
 set_option linter.privateModule false
@@ -99,6 +111,33 @@ theorem echHpkeInfo_vector :
     echHpkeInfo sampleECHConfig =
       some ([0x74, 0x6c, 0x73, 0x20, 0x65, 0x63, 0x68, 0x00] ++ expectedECHConfigBytes) := by
   decide +kernel
+
+/-- Boundary witness (`#18314`): `bitsToBytesISO` (applied to `infoBits` by
+`HPKESuiteParams.toWordKeySchedule`) appends a `0x80` sentinel byte to byte-aligned `echHpkeInfo`.
+-/
+theorem ech_toWordKeySchedule_iso_sentinel_boundary :
+    ∃ info : List Byte,
+      echHpkeInfo sampleECHConfig = some info ∧
+        bitsToBytesISO (bytesToBitsBE info) = info ++ [0x80] ∧
+        bitsToBytesISO (bytesToBitsBE info) ≠ info := by
+  let info := [0x74, 0x6c, 0x73, 0x20, 0x65, 0x63, 0x68, 0x00] ++ expectedECHConfigBytes
+  have hEq : bitsToBytesISO (bytesToBitsBE info) = info ++ [0x80] := by
+    apply bytesToBitsBE_injective
+    unfold bitsToBytesISO
+    have hlen : (bytesToBitsBE info).length % 8 = 0 := by simp [length_bytesToBitsBE]
+    have hpad : (bytesToBitsBE info ++ [true] ++
+          List.replicate (7 - (bytesToBitsBE info).length % 8) false).length =
+        8 * ((bytesToBitsBE info ++ [true] ++
+          List.replicate (7 - (bytesToBitsBE info).length % 8) false).length / 8) := by
+      simp only [List.length_append, List.length_singleton, List.length_replicate, hlen]
+      omega
+    rw [bytesToBitsBE_bitsToFixedBytesBE _ _ hpad, hlen]
+    simp only [Nat.sub_zero, bytesToBitsBE_append, List.append_assoc]
+    rfl
+  refine ⟨info, echHpkeInfo_vector, hEq, fun h => ?_⟩
+  have hlen := congrArg List.length (hEq.symm.trans h)
+  simp only [List.length_append, List.length_singleton] at hlen
+  omega
 
 /-- RFC 9849 §6.1.3 padding hides SNI length: `"a.example"` (9 bytes) and `"long-backend.example"`
 (20 bytes) under `maximum_name_length = 32` pad to the exact same 32-byte-aligned total length, and
@@ -241,18 +280,6 @@ theorem ech_acceptConfirmation_verify_and_tamper_vectors :
         vecInnerRandom vecInnerBody tamperedWithSH finalRand = false) := by
   decide +kernel
 
-/-- RFC 9849 §6.2.1 GREASE ECH wire encoding matches real ECH extension byte length identically. -/
-theorem ech_grease_length_parity_vector :
-    (do
-      let realExt ← greaseECHExtension sampleCipherSuite 0x42
-        (byteRange 0x01 32) (byteRange 0x20 112)
-      let greaseExt ← greaseECHExtension sampleCipherSuite 0x99
-        (byteRange 0x50 32) (byteRange 0x70 112)
-      let b1 ← encodeTLSExtension realExt
-      let b2 ← encodeTLSExtension greaseExt
-      return decide (b1.length = b2.length ∧ b1.length = 158)) = some true := by
-  decide +kernel
-
 /-! ## 2. Concrete `ZMod 7` HPKE + Byte-Level `echSeal` / `echOpen` Round-Trip Vector -/
 
 private def testKDF : KDF.ByteKDF where
@@ -373,6 +400,97 @@ theorem ech_seal_open_roundtrip_vector :
     skRUnit skEUnit testSealConfig ⟨1, 1⟩ sampleOuterCH testPlainInner 8 0 rfl rfl
     hnoEch hnoComp houter
 
+/-- RFC 9849 §6.2.1 GREASE ECH wire-length parity: compares an actual `echSealClientHello`-produced
+outer `encrypted_client_hello` extension against a distinct `greaseECHExtension` of matching
+`enc` and `payload` lengths. -/
+theorem ech_grease_length_parity_vector :
+    (do
+      let outer ← echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit
+      let realExt ← outer.extensions.find? (fun e => decide (e.extType = echVersion))
+      match parseECHClientHello realExt.data with
+      | some (.outer _ _ enc pay) =>
+        let greaseExt ← greaseECHExtension ⟨1, 1⟩ 0x99
+          (byteRange 0x50 enc.length) (byteRange 0x70 pay.length)
+        let b1 ← encodeTLSExtension realExt
+        let b2 ← encodeTLSExtension greaseExt
+        return decide (b1.length = b2.length ∧ b1 ≠ b2)
+      | _ => none) = some true := by
+  decide +kernel
+
+private def forgeOuterWithHeader (suite : HPKESuiteParams) (cfg : ECHConfig)
+    (cs : HpkeSymmetricCipherSuite) (cid : Byte) : Option TLSClientHelloBody := do
+  let info ← echHpkeInfo cfg
+  let encodedInner ← encodeEncodedClientHelloInner testPlainInner 8
+  let (enc, ctx) ← setupBaseS testDHKEM suite cfg.contents.keyConfig.publicKey info skEUnit
+  let zeroPayload := List.replicate encodedInner.length (0x00 : Byte)
+  let echPl ← encodeECHClientHello (.outer cs cid enc zeroPayload)
+  let outerWithZero : TLSClientHelloBody :=
+    { sampleOuterCH with extensions := sampleOuterCH.extensions ++ [⟨echVersion, echPl⟩] }
+  let aad ← clientHelloOuterAAD outerWithZero
+  let (ct, _) ← ctx.seal suite aad encodedInner
+  let finalExts ← replaceOuterECHPayload outerWithZero.extensions ct
+  return { outerWithZero with extensions := finalExts }
+
+/-- RFC 9849 §§4, 4.2, 6.1, 7.1 negative rejection witnesses for `echSealClientHello` and
+`echOpenClientHello`: wrong version, wrong config/suite `kem_id`, unadvertised, suite-mismatched,
+or export-only (`0xffff`) cipher suite, mandatory extension (`0x8001`), and mismatched outer
+`config_id` or `cipher_suite` on validly constructed HPKE-sealed outer `ClientHello`s (asserted
+`.isSome = true`) all return `none`. -/
+theorem ech_seal_open_reject_vectors :
+    let badVerCfg := { testSealConfig with version := 0x0000 }
+    let badKemCfg := { testSealConfig with
+      contents := { testSealConfig.contents with
+        keyConfig := { testSealConfig.contents.keyConfig with kemId := 0x9999 } } }
+    let badSuite := { testSuite with kemId := 2, kemId_lt := by decide }
+    let exportSuite := { testSuite with aeadId := echExportOnlyAeadId, aeadId_lt := by decide }
+    let exportCfg := { testSealConfig with
+      contents := { testSealConfig.contents with
+        keyConfig := { testSealConfig.contents.keyConfig with
+          cipherSuites := [⟨1, echExportOnlyAeadId⟩] } } }
+    let multiSuiteCfg := { testSealConfig with
+      contents := { testSealConfig.contents with
+        keyConfig := { testSealConfig.contents.keyConfig with
+          cipherSuites := [⟨1, 1⟩, ⟨2, 2⟩] } } }
+    let mandExtCfg := { testSealConfig with
+      contents := { testSealConfig.contents with extensions := [⟨0x8001, []⟩] } }
+    (echSealClientHello testDHKEM testSuite badVerCfg ⟨1, 1⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM testSuite badKemCfg ⟨1, 1⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM badSuite testSealConfig ⟨1, 1⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM testSuite testSealConfig ⟨0xdead, 0xbeef⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM testSuite multiSuiteCfg ⟨2, 2⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      (echSealClientHello testDHKEM testSuite mandExtCfg ⟨1, 1⟩
+        sampleOuterCH testPlainInner 8 0 skEUnit = none) ∧
+      ((echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
+          sampleOuterCH testPlainInner 8 0 skEUnit).bind
+        (echOpenClientHello testDHKEM testSuite badVerCfg skRUnit) = none) ∧
+      ((echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
+          sampleOuterCH testPlainInner 8 0 skEUnit).bind
+        (echOpenClientHello testDHKEM testSuite badKemCfg skRUnit) = none) ∧
+      ((echSealClientHello testDHKEM testSuite testSealConfig ⟨1, 1⟩
+          sampleOuterCH testPlainInner 8 0 skEUnit).bind
+        (echOpenClientHello testDHKEM badSuite testSealConfig skRUnit) = none) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨1, 1⟩ 0xff).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨1, 1⟩ 0xff).bind
+        (echOpenClientHello testDHKEM testSuite testSealConfig skRUnit) = none) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨0xdead, 0xbeef⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite testSealConfig ⟨0xdead, 0xbeef⟩ 0x07).bind
+        (echOpenClientHello testDHKEM testSuite testSealConfig skRUnit) = none) ∧
+      ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader testSuite multiSuiteCfg ⟨2, 2⟩ 0x07).bind
+        (echOpenClientHello testDHKEM testSuite multiSuiteCfg skRUnit) = none) ∧
+      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).isSome = true) ∧
+      ((forgeOuterWithHeader exportSuite exportCfg ⟨1, echExportOnlyAeadId⟩ 0x07).bind
+        (echOpenClientHello testDHKEM exportSuite exportCfg skRUnit) = none) := by
+  decide +kernel
+
 /-! ## 3. L3 Concrete Non-Vacuity Witnesses Discharging All Reduction Hypotheses -/
 
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -455,8 +573,10 @@ theorem witness_ech_sniPrivacy_nonvacuous :
         guess := fun _ _ _ => pure false }
       (fun pk => (ProbOracleComp.IsQueryBounded.query _).bind fun _ => .pure _ 0)
 
-/-- Non-vacuity witness for `ech_grease_dhkem_adv_le`: discharges all hypotheses over `ZMod 7`,
-showing the RFC 9180 `DHKEM` encapsulation-distribution gap vanishes identically. -/
+/-- Positive non-vacuity witness for `ech_grease_dhkem_adv_le`: discharges all hypotheses over
+`ZMod 7` under `echByteAlignedValid` with a byte-aligned adversary whose guess bit varies on the
+8-bit ciphertext support, and verifies `computableInPolyTime_echByteAlignedValid` discharges
+`hValid` in `isPPTOn_echGreaseEncRed`. -/
 theorem witness_ech_grease_dhkem_nonvacuous :
     let E := testDHKEM.toWordKEM
     let ks := testSuite.toWordKeySchedule .modeBase
@@ -467,30 +587,125 @@ theorem witness_ech_grease_dhkem_nonvacuous :
     let echInfo := bytesToBitsBE (asciiBytes "tls ech")
     let sampleGreaseEnc := Prod.fst <$> E.keyGen
     let A : ECHGreaseAdv :=
-      { choose := fun _ => pure ⟨List.replicate 8 false, [], []⟩
-        guess := fun _ _ _ => pure false }
+      { choose := fun _ => pure ⟨List.replicate 8 false, List.replicate 8 false, []⟩
+        guess := fun _ _ ct => pure (ct.headD false) }
+    IsPPTOn (encProd encBits encBits) encBool
+        (fun p => echGreaseEncRed id echByteAlignedValid A p.1 p.2) ∧
+      Experiment.advantage
+          (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id echByteAlignedValid A false)
+          (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id echByteAlignedValid A true) ≤
+        Experiment.advantage
+            (kemIndCcaExperiment E sampleSS
+              (echGreaseKemRed ks aead echInfo echByteAlignedValid A) false)
+            (kemIndCcaExperiment E sampleSS
+              (echGreaseKemRed ks aead echInfo echByteAlignedValid A) true) +
+        Experiment.advantage
+            (kdfPrfExperiment ks sampleSS sampleKN
+              (echGreaseKdfRed E aead echInfo echByteAlignedValid 49 A) false)
+            (kdfPrfExperiment ks sampleSS sampleKN
+              (echGreaseKdfRed E aead echInfo echByteAlignedValid 49 A) true) +
+        Experiment.advantage
+            (aeadIndDollarExperiment aead sampleKN id echByteAlignedValid
+              (echGreaseAeadRed E A) false)
+            (aeadIndDollarExperiment aead sampleKN id echByteAlignedValid
+              (echGreaseAeadRed E A) true) :=
+  ⟨isPPTOn_echGreaseEncRed id echByteAlignedValid
+      ⟨fun _ => pure ⟨List.replicate 8 false, List.replicate 8 false, []⟩,
+        fun _ _ ct => pure (ct.headD false)⟩
+      ComputableInPolyTime.id' computableInPolyTime_echByteAlignedValid
+      (by realize_ppt) (by realize_ppt),
+    ech_grease_dhkem_adv_le testDHKEM (by decide)
+      (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
+      (testSuite.toWordKeySchedule .modeBase) testSuite.toWordAEAD
+      (bytesToBitsBE (asciiBytes "tls ech")) id echByteAlignedValid (knCap := 49)
+      (fun ss => by
+        simpa [testSuite] using toWordKeySchedule_length_le testSuite .modeBase ss
+          (bytesToBitsBE (asciiBytes "tls ech")))
+      (fun kn hkn => by supp_cases hkn; decide)
+      { choose := fun _ => pure ⟨List.replicate 8 false, List.replicate 8 false, []⟩
+        guess := fun _ _ ct => pure (ct.headD false) }⟩
+
+/-- Negative/boundary witness for `echGreaseExperiment` and `aeadIndDollarExperiment`:
+on `testSuite.toWordAEAD` with non-byte-aligned `outerAAD = [true]` and `ctLen = id`, the unguarded
+predicate `fun _ _ => true` admits a zero-query distinguisher with exact advantage `1` in both
+games, whereas `echByteAlignedValid` rejects the malformed choice and yields exact advantage `0`.
+-/
+theorem witness_ech_grease_byteAligned_boundary :
+    let E := testDHKEM.toWordKEM
+    let ks := testSuite.toWordKeySchedule .modeBase
+    let aead := testSuite.toWordAEAD
+    let sampleKN : ProbComp (List Bool × List Bool) :=
+      pure (List.replicate 16 false, List.replicate 16 false)
+    let echInfo := bytesToBitsBE (asciiBytes "tls ech")
+    let sampleGreaseEnc := Prod.fst <$> E.keyGen
+    let A : ECHGreaseAdv :=
+      { choose := fun _ => pure ⟨List.replicate 8 false, [true], []⟩
+        guess := fun _ _ ct => pure ct.isEmpty }
+    let AAead : AEADIndDollarAdv :=
+      { choose := pure ⟨List.replicate 8 false, [true], []⟩
+        guess := fun _ ct => pure ct.isEmpty }
     Experiment.advantage
-        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id A false)
-        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id A true) ≤
+        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id (fun _ _ => true) A false)
+        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id (fun _ _ => true) A true) = 1 ∧
       Experiment.advantage
-          (kemIndCcaExperiment E sampleSS (echGreaseKemRed ks aead echInfo A) false)
-          (kemIndCcaExperiment E sampleSS (echGreaseKemRed ks aead echInfo A) true) +
+        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id echByteAlignedValid A false)
+        (echGreaseExperiment E ks aead echInfo sampleGreaseEnc id echByteAlignedValid A true) = 0 ∧
       Experiment.advantage
-          (kdfPrfExperiment ks sampleSS sampleKN (echGreaseKdfRed E aead echInfo 49 A) false)
-          (kdfPrfExperiment ks sampleSS sampleKN (echGreaseKdfRed E aead echInfo 49 A) true) +
+        (aeadIndDollarExperiment aead sampleKN id (fun _ _ => true) AAead false)
+        (aeadIndDollarExperiment aead sampleKN id (fun _ _ => true) AAead true) = 1 ∧
       Experiment.advantage
-          (aeadIndDollarExperiment aead sampleKN id (echGreaseAeadRed E A) false)
-          (aeadIndDollarExperiment aead sampleKN id (echGreaseAeadRed E A) true) :=
-  ech_grease_dhkem_adv_le testDHKEM (by decide)
-    (pure (List.replicate 16 false)) (pure (List.replicate 16 false, List.replicate 16 false))
-    (testSuite.toWordKeySchedule .modeBase) testSuite.toWordAEAD
-    (bytesToBitsBE (asciiBytes "tls ech")) id (knCap := 49)
-    (fun ss => by
-      simpa [testSuite] using toWordKeySchedule_length_le testSuite .modeBase ss
-        (bytesToBitsBE (asciiBytes "tls ech")))
-    (fun kn hkn => by supp_cases hkn; decide)
-    { choose := fun _ => pure ⟨List.replicate 8 false, [], []⟩
-      guess := fun _ _ _ => pure false }
+        (aeadIndDollarExperiment aead sampleKN id echByteAlignedValid AAead false)
+        (aeadIndDollarExperiment aead sampleKN id echByteAlignedValid AAead true) = 0 := by
+  have hEncNil (k n : List Bool) :
+      testSuite.toWordAEAD.encrypt k (List.replicate 8 false) [true] n = [] := by
+    have hnone : bitsToBytesBE? [true] = none := by decide
+    simp [HPKESuiteParams.toWordAEAD, hnone]
+  have hSampleEmpty :
+      (ProbComp.eval (BitString.sampleList 8)).bind (fun ct => PMF.pure ct.isEmpty) =
+        PMF.pure false := by
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+        fun ct hct => ?_).trans
+      (PMF.bind_const _ _)
+    have hlen : ct.length = 8 :=
+      BitString.mem_support_uniformList_iff.mp (BitString.eval_sampleList 8 ▸ hct)
+    cases ct with
+    | nil => simp at hlen
+    | cons _ _ => rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h0 : ProbComp.eval (echGreaseExperiment testDHKEM.toWordKEM
+        (testSuite.toWordKeySchedule .modeBase) testSuite.toWordAEAD
+        (bytesToBitsBE (asciiBytes "tls ech")) (Prod.fst <$> testDHKEM.toWordKEM.keyGen) id
+        (fun _ _ => true)
+        ⟨fun _ => pure ⟨List.replicate 8 false, [true], []⟩, fun _ _ ct => pure ct.isEmpty⟩
+        false) = PMF.pure true := by
+      simp only [echGreaseExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind, hEncNil, List.isEmpty_nil, PMF.bind_const]
+    have h1 : ProbComp.eval (echGreaseExperiment testDHKEM.toWordKEM
+        (testSuite.toWordKeySchedule .modeBase) testSuite.toWordAEAD
+        (bytesToBitsBE (asciiBytes "tls ech")) (Prod.fst <$> testDHKEM.toWordKEM.keyGen) id
+        (fun _ _ => true)
+        ⟨fun _ => pure ⟨List.replicate 8 false, [true], []⟩, fun _ _ ct => pure ct.isEmpty⟩
+        true) = PMF.pure false := by
+      simp only [echGreaseExperiment, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, List.length_replicate, id_eq, hSampleEmpty, PMF.bind_const]
+    rw [Experiment.advantage, h0, h1, Game.advantage_pure_false]
+    simp [Game.succProbability]
+  · simp [Experiment.advantage, echGreaseExperiment, echByteAlignedValid]
+  · have h0 : ProbComp.eval (aeadIndDollarExperiment testSuite.toWordAEAD
+        (pure (List.replicate 16 false, List.replicate 16 false)) id (fun _ _ => true)
+        ⟨pure ⟨List.replicate 8 false, [true], []⟩, fun _ ct => pure ct.isEmpty⟩ false) =
+        PMF.pure true := by
+      simp only [aeadIndDollarExperiment, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
+        ProbComp.eval_pure, PMF.pure_bind, hEncNil, List.isEmpty_nil]
+    have h1 : ProbComp.eval (aeadIndDollarExperiment testSuite.toWordAEAD
+        (pure (List.replicate 16 false, List.replicate 16 false)) id (fun _ _ => true)
+        ⟨pure ⟨List.replicate 8 false, [true], []⟩, fun _ ct => pure ct.isEmpty⟩ true) =
+        PMF.pure false := by
+      simp only [aeadIndDollarExperiment, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.pure_bind, List.length_replicate, id_eq, hSampleEmpty]
+    rw [Experiment.advantage, h0, h1, Game.advantage_pure_false]
+    simp [Game.succProbability]
+  · simp [Experiment.advantage, aeadIndDollarExperiment, echByteAlignedValid]
 
 /-- Concrete `r`-embedded `ECHAcceptConfScheme` over `ZMod 7` with 8-byte `FixedBytes 8` tags. -/
 private def toyAcceptConfScheme :
@@ -511,7 +726,8 @@ private def toyAcceptConfScheme :
       simpa using h0
     exact ZMod.val_injective 7 hval
 
-/-- Concrete decoupled `ECHAcceptConfScheme` (for `ech_downgrade_modular_adv_le_fixedBytes8`). -/
+/-- Concrete decoupled `ECHAcceptConfScheme` (for
+`ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled`). -/
 private def toyDecoupledScheme :
     ECHAcceptConfScheme (ZMod 7) (ZMod 7) (ZMod 7) (ZMod 7) (ZMod 7) (FixedBytes 8) where
   hash := toyAcceptConfScheme.hash
@@ -537,8 +753,9 @@ theorem witness_ech_downgrade_confirmPRF_nonvacuous :
         ((2 : ℝ≥0) ^ 64)⁻¹ :=
   ⟨by norm_num, ech_downgrade_confirmPRF_adv_le_fixedBytes8 toyAcceptConfScheme toyDowngradeMitm⟩
 
-/-- Non-vacuity witness for `ech_downgrade_modular_adv_le_fixedBytes8`: discharges all hypotheses
-including `hDecoupled` in the non-trivial regime `2⁻⁶⁴ < 1`. -/
+/-- Positive non-vacuity witness for `ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled`:
+discharges all hypotheses including `hDecoupled` on `toyDecoupledScheme` in the non-trivial regime
+`2⁻⁶⁴ < 1`. -/
 theorem witness_ech_downgrade_modular_nonvacuous :
     (((2 : ℝ≥0) ^ 64)⁻¹ < 1) ∧
       Experiment.succProbability (echDowngradeExperiment toyDecoupledScheme toyDowngradeMitm) ≤
@@ -553,11 +770,19 @@ theorem witness_ech_downgrade_modular_nonvacuous :
           (echDowngradeToExpandPRF toyDecoupledScheme 0 toyDowngradeMitm) +
         ((2 : ℝ≥0) ^ 64)⁻¹ :=
   ⟨by norm_num,
-    ech_downgrade_modular_adv_le_fixedBytes8 toyDecoupledScheme 0 (fun _ _ _ => rfl)
+    ech_downgrade_modular_adv_le_fixedBytes8_of_decoupled toyDecoupledScheme 0 (fun _ _ _ => rfl)
       toyDowngradeMitm⟩
 
+/-- Negative witness (`hDecoupled` falsity): any `r`-embedded `ClientHelloInner` scheme such as
+`toyAcceptConfScheme` violates the decoupled-transcript hypothesis `hDecoupled`. -/
+theorem not_decoupled_toyAcceptConfScheme :
+    ¬ (∀ r₁ r₂ inner,
+      toyAcceptConfScheme.encodeInner r₁ inner = toyAcceptConfScheme.encodeInner r₂ inner) := by
+  intro h
+  exact absurd (h 0 1 0) (by decide)
+
 /-- Concrete `Byte`-indexed `r`-embedded `ECHAcceptConfScheme` with `FixedBytes 8` tags and
-`Decoder.byte` for end-to-end HPKE composition. -/
+`Decoder.byte` for scoped HPKE composition. -/
 private def toyByteAcceptConfScheme :
     ECHAcceptConfScheme Byte Byte Byte Byte Byte (FixedBytes 8) where
   hash bs := bs.foldl (fun a b => ⟨(a.val + b.val) % 256, Nat.mod_lt _ (by decide)⟩) 0
@@ -576,7 +801,7 @@ private def toyFullDowngradeMitm : ECHFullDowngradeMitm Byte Byte (FixedBytes 8)
   phase2 _ _ _ := pure (0, ())
   phase3 _ shS := pure ⟨1, shS.tailTag⟩
 
-/-- Non-vacuity witness for the end-to-end HPKE + `accept_confirmation` composition
+/-- Non-vacuity witness for the scoped HPKE + `accept_confirmation` composition
 `ech_fullDowngrade_hpke_adv_le` over `ZMod 7` `DHKEM` and `FixedBytes 8` confirmation tags
 (`2⁻⁶⁴ < 1`). -/
 theorem witness_ech_fullDowngrade_hpke_nonvacuous :
@@ -629,6 +854,78 @@ theorem witness_ech_fullDowngrade_hpke_nonvacuous :
       (fun kn hkn => by supp_cases hkn; decide)
       testSuite_toWordAEAD_ptLen
       Decoder.byte Decoder.byte toyFullDowngradeMitm
+
+/-! ## 4. Uniform Growing-Parameter Positive & Negative Witnesses -/
+
+private def growingWordMitm : ECHWordDowngradeMitm where
+  phase1 n pub := pure (List.replicate n false, List.replicate n false, pub)
+  phase2 n _ shS := pure ⟨true :: List.replicate (n - 1) false, shS.tailTag⟩
+
+/-- Positive growing-parameter witness: `growingWordMitm` reads `(1^n, pub)` and `shS.tailTag`
+uniformly across all `n`, satisfies `ECHWordDowngradeMitm.IsPPT`, and yields uniform `encUnary`
+PPT / oracle-PPT reductions with explicit `IsQueryBounded 2` budgets under a length-`hk.length`
+hash function matching `digestLen = id`. -/
+theorem witness_echWordDowngrade_uniform_ppt :
+    let H : List Bool → List Bool → List Bool := fun hk m => List.take hk.length (m ++ hk)
+    (∀ hk m, (H hk m).length = hk.length) ∧
+      growingWordMitm.IsPPT ∧
+      IsOraclePPT encBool (echWordConfirmDowngradeToPRF H growingWordMitm) ∧
+      (∀ n aux, (echWordConfirmDowngradeToPRF H growingWordMitm n aux).IsQueryBounded 2) ∧
+      IsPPT (encProd encBits encBits)
+        (echWordKeyedToCRHF H (fun _ q => q) growingWordMitm) ∧
+      KeyDerivation.Distinguisher.IsPPT encUnit encBits
+        (echWordKeyedToExtractKDF H (fun _ q => q) growingWordMitm) ∧
+      IsOraclePPT encBool
+        (echWordKeyedToExpandPRF H id growingWordMitm) ∧
+      (∀ n aux,
+        (echWordKeyedToExpandPRF H id growingWordMitm n aux).IsQueryBounded 2) := by
+  have hM : growingWordMitm.IsPPT := by
+    refine ⟨?_, ?_⟩
+    · unfold growingWordMitm
+      realize_ppt
+    · unfold growingWordMitm
+      realize_ppt
+  have hH : ComputableInPolyTime
+      (fun p : List Bool × List Bool => List.take p.1.length (p.2 ++ p.1))
+      (encProd encBits encBits) encBits := by
+    realize_ppt
+  exact ⟨fun hk m => by simp, hM,
+    isOraclePPT_echWordConfirmDowngradeToPRF hH hM,
+    isQueryBounded_echWordConfirmDowngradeToPRF (fun hk m => List.take hk.length (m ++ hk))
+      growingWordMitm,
+    isPPT_echWordKeyedToCRHF hH (by realize_ppt) hM,
+    isPPT_echWordKeyedToExtractKDF hH (by realize_ppt) hM,
+    isOraclePPT_echWordKeyedToExpandPRF hH ComputableInPolyTime.id' hM,
+    isQueryBounded_echWordKeyedToExpandPRF (fun hk m => List.take hk.length (m ++ hk)) id
+      growingWordMitm⟩
+
+/-- Negative witness for `echWordConfirmDowngradeGame`: in the non-degenerate growing-tag regime
+(`tagLen = id`, matching `hTagNeg`), a query-independent constant-tag `confirmPRF` lets the
+uniform strict-PPT adversary `growingWordMitm` (replaying `shS.tailTag`) win at every positive
+security parameter `n + 1` with exact probability `1`, isolating `hPRF`. -/
+theorem echWordConfirmDowngradeGame_constTag_succProbability_eq_one (n : ℕ) :
+    Experiment.succProbability
+      (echWordConfirmDowngradeGame id id (fun k _ => List.replicate k.length false)
+        growingWordMitm (n + 1)) = 1 := by
+  have hne : true :: List.replicate n false ≠ List.replicate (n + 1) false := by
+    simp [List.replicate_succ]
+  simp [Experiment.succProbability, echWordConfirmDowngradeGame, growingWordMitm, hne,
+    Game.succProbability]
+
+/-- Negative witness for `echWordKeyedDowngradeGame`: in the growing-digest/growing-tag regime
+(`digestLen = id`), a constant-output keyed hash `H hk _ = 0^|hk|` lets the uniform strict-PPT
+adversary `growingWordMitm` (replaying `shS.tailTag`) win for arbitrary `extract` and `expandConf`
+at every positive security parameter `n + 1` with exact probability `1`, isolating `hCR`. -/
+theorem echWordKeyedDowngradeGame_constHash_succProbability_eq_one
+    (extract : List Bool → List Bool)
+    (expandConf : List Bool → List Bool → List Bool) (n : ℕ) :
+    Experiment.succProbability
+      (echWordKeyedDowngradeGame (fun hk _ => List.replicate hk.length false)
+        extract expandConf growingWordMitm (n + 1)) = 1 := by
+  have hne : true :: List.replicate n false ≠ List.replicate (n + 1) false := by
+    simp [List.replicate_succ]
+  simp [Experiment.succProbability, echWordKeyedDowngradeGame, growingWordMitm, hne,
+    PMF.bind_const, Game.succProbability]
 
 end ConcreteNonVacuity
 
