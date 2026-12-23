@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Order.Concept
 
 public import CslibFrontier.Computability.Languages.ContextualGrammar
+import Mathlib.Data.Set.Finite.Basic
 
 /-!
 # The string–context Galois connection and the Sestier closure
@@ -25,7 +26,7 @@ antitone maps form a Galois connection. Their composite `X ↦ strings L (contex
 We also formalize the linguistic categories that Marcus compares with the Sestier closure:
 
 * Dobrushin's *domination*: `x` dominates `y` when every context accepting `x` also accepts `y`.
-* Marcus's *grammatical category* `G(X)`: `X` together with the strings dominated by some string
+* Marcus's *grammatical category* `G(X)`: `X` together with the strings dominated by every string
   of `X`.
 * Kunze's *category* `K(X)`: `X` together with every set `Y` such that each context accepting
   all of `X` also accepts all of `Y`.
@@ -50,14 +51,15 @@ We also formalize the linguistic categories that Marcus compares with the Sestie
   Sestier closure is extensive, monotone and idempotent by the generic
   `ClosureOperator.le_closure`, `ClosureOperator.monotone` and `ClosureOperator.idempotent`.
 * `Cslib.Language.kunzeCategory_eq_sestierClosure`: `K(X) = φ(X)`.
-* `Cslib.Language.grammaticalCategory_subset_sestierClosure`: `G(X) ⊆ K(X)`.
+* `Cslib.Language.grammaticalCategory_subset_sestierClosure`: `G(X) ⊆ K(X)` for nonempty `X`.
 * `Cslib.Language.grammaticalCategory_distributionalClass`: `G(X) = K(X)` when `X` is a
   distributional class.
 * `Cslib.Language.grammaticalCategory_idem`, `Cslib.Language.exists_eq_grammaticalCategory_iff`:
   `G(G(X)) = G(X)`, so `X` is a grammatical category iff `G(X) = X`.
-* `Cslib.Language.grammaticalCategory_sestierClosure`: every Sestier closure is a grammatical
-  category.
-* `Cslib.Language.exists_grammaticalCategory_not_closed`: the converse fails.
+* `Cslib.Language.grammaticalCategory_sestierClosure`: every nonempty Sestier closure is a
+  grammatical category.
+* `Cslib.Language.exists_grammaticalCategory_not_closed`: the converse fails even for a nonempty
+  set `X` with nonempty `contexts L X` in a finite language `L`.
 
 ## References
 
@@ -147,10 +149,12 @@ theorem Dominates.trans {x y z : List α} (hxy : Dominates L x y) (hyz : Dominat
     Dominates L x z :=
   fun c h => hyz c (hxy c h)
 
-/-- Marcus's grammatical category `G(X)`: `X` together with all strings dominated by some string
-of `X`. -/
+/-- Marcus's grammatical category `G(X)` [Marcus1997, pp. 220–221]: `X` together with all strings
+dominated by every string of `X`. Here `∀ x ∈ X` formalizes the universal reading of the definition
+on p. 220 ("dominated by any string in `X`"), supported by the graph formulation on p. 221 ("each
+string in `X` dominates each string in `Y`"). -/
 @[expose] def grammaticalCategory (L : Language α) (X : Set (List α)) : Set (List α) :=
-  X ∪ {y | ∃ x ∈ X, Dominates L x y}
+  X ∪ {y | ∀ x ∈ X, Dominates L x y}
 
 /-- Kunze's category `K(X)`: `X` together with every set `Y` of strings such that every context
 accepting all strings of `X` also accepts all strings of `Y`. -/
@@ -160,12 +164,6 @@ accepting all strings of `X` also accepts all strings of `Y`. -/
 /-- The distributional class of `x`: strings accepted by exactly the same contexts as `x`. -/
 @[expose] def distributionalClass (L : Language α) (x : List α) : Set (List α) :=
   {y | contexts L {y} = contexts L {x}}
-
-theorem grammaticalCategory_eq (X : Set (List α)) :
-    grammaticalCategory L X = {y | ∃ x ∈ X, Dominates L x y} := by
-  ext y
-  simp only [grammaticalCategory, Set.mem_union, Set.mem_ofPred_eq]
-  exact ⟨fun h => h.elim (fun hy => ⟨y, hy, .refl y⟩) id, Or.inr⟩
 
 /-- **Kunze categories are Sestier closures** [Marcus1997, p. 221]: `K(X) = φ(X)`. -/
 theorem kunzeCategory_eq_sestierClosure (X : Set (List α)) :
@@ -178,26 +176,28 @@ theorem kunzeCategory_eq_sestierClosure (X : Set (List α)) :
     · exact lowerPolar_anti _ hY (subset_lowerPolar_upperPolar _ Y hy)
   · exact fun hy => Or.inr ⟨{y}, mem_sestierClosure_iff.mp hy, rfl⟩
 
-/-- **The grammatical category is contained in the Kunze category** [Marcus1997, p. 221]:
-`G(X) ⊆ K(X) = φ(X)`. -/
-theorem grammaticalCategory_subset_sestierClosure (X : Set (List α)) :
-    grammaticalCategory L X ⊆ sestierClosure L X := by
-  rw [grammaticalCategory_eq]
-  rintro y ⟨x, hx, hxy⟩
-  refine mem_sestierClosure_iff.mpr ?_
-  exact (upperPolar_anti _ (Set.singleton_subset_iff.mpr hx)).trans
-    (dominates_iff_contexts_subset.mp hxy)
-
 theorem subset_grammaticalCategory (X : Set (List α)) : X ⊆ grammaticalCategory L X :=
   Set.subset_union_left
 
+/-- **The grammatical category of a nonempty set is contained in its Kunze category**
+[Marcus1997, p. 221]: `G(X) ⊆ K(X) = φ(X)` when `X` is nonempty (at `X = ∅`,
+`G(∅) = Set.univ` whereas `φ(∅) = ∅` when `L = ∅`). -/
+theorem grammaticalCategory_subset_sestierClosure {X : Set (List α)} (hX : X.Nonempty) :
+    grammaticalCategory L X ⊆ sestierClosure L X := by
+  rintro y (hy | hy)
+  · exact (sestierClosure L).le_closure X hy
+  · obtain ⟨x, hx⟩ := hX
+    exact mem_sestierClosure_iff.mpr <|
+      (upperPolar_anti _ (Set.singleton_subset_iff.mpr hx)).trans
+        (dominates_iff_contexts_subset.mp (hy x hx))
+
 /-- `G(G(X)) = G(X)` [Marcus1997, p. 221]. -/
 theorem grammaticalCategory_idem (X : Set (List α)) :
-    grammaticalCategory L (grammaticalCategory L X) = grammaticalCategory L X := by
-  refine (Set.Subset.antisymm ?_ (subset_grammaticalCategory _))
-  rw [grammaticalCategory_eq, grammaticalCategory_eq]
-  rintro z ⟨y, ⟨x, hx, hxy⟩, hyz⟩
-  exact ⟨x, hx, hxy.trans hyz⟩
+    grammaticalCategory L (grammaticalCategory L X) = grammaticalCategory L X :=
+  Set.Subset.antisymm
+    (Set.union_subset Set.Subset.rfl fun _ hz =>
+      Or.inr fun x hx => hz x (subset_grammaticalCategory X hx))
+    (subset_grammaticalCategory _)
 
 /-- `X` is a grammatical category of some set iff `G(X) = X` [Marcus1997, p. 221]. -/
 theorem exists_eq_grammaticalCategory_iff {X : Set (List α)} :
@@ -206,12 +206,14 @@ theorem exists_eq_grammaticalCategory_iff {X : Set (List α)} :
   rintro ⟨U, rfl⟩
   exact grammaticalCategory_idem U
 
-/-- **Every Sestier closure is a grammatical category** [Marcus1997, p. 221]:
-`G(φ(X)) = φ(X)`. -/
-theorem grammaticalCategory_sestierClosure (X : Set (List α)) :
+/-- **Every nonempty Sestier closure is a grammatical category** [Marcus1997, p. 221]:
+`G(φ(X)) = φ(X)` whenever `φ(X)` is nonempty (in particular whenever `X` is nonempty, since
+`X ⊆ φ(X)`). -/
+theorem grammaticalCategory_sestierClosure {X : Set (List α)}
+    (hX : (sestierClosure L X).Nonempty) :
     grammaticalCategory L (sestierClosure L X) = sestierClosure L X :=
   Set.Subset.antisymm
-    ((grammaticalCategory_subset_sestierClosure _).trans ((sestierClosure L).idempotent X).le)
+    ((grammaticalCategory_subset_sestierClosure hX).trans ((sestierClosure L).idempotent X).le)
     (subset_grammaticalCategory _)
 
 /-- **On distributional classes, grammatical and Kunze categories agree** [Marcus1997,
@@ -220,15 +222,19 @@ theorem grammaticalCategory_distributionalClass (x : List α) :
     grammaticalCategory L (distributionalClass L x) =
       kunzeCategory L (distributionalClass L x) := by
   rw [kunzeCategory_eq_sestierClosure]
-  refine Set.Subset.antisymm (grammaticalCategory_subset_sestierClosure _) ?_
-  intro y hy
   have hx : x ∈ distributionalClass L x := rfl
-  rw [grammaticalCategory_eq]
-  refine ⟨x, hx, dominates_iff_contexts_subset.mpr ?_⟩
-  refine subset_trans (fun c hc => ?_) (mem_sestierClosure_iff.mp hy)
-  intro z hz
-  have hzc : c ∈ contexts L {z} := by rw [hz]; exact hc
-  exact hzc rfl
+  refine Set.Subset.antisymm (grammaticalCategory_subset_sestierClosure ⟨x, hx⟩) ?_
+  intro y hy
+  refine Or.inr fun z hz => dominates_iff_contexts_subset.mpr ?_
+  refine Set.Subset.trans (fun c hc => ?_) (mem_sestierClosure_iff.mp hy)
+  rw [mem_contexts]
+  intro w hw
+  have hwc : c ∈ contexts L {w} := by
+    change contexts L {w} = contexts L {x} at hw
+    change contexts L {z} = contexts L {x} at hz
+    rw [hw, ← hz]
+    exact hc
+  exact mem_contexts.mp hwc w rfl
 
 /-! ### A grammatical category that is not closed -/
 
@@ -250,43 +256,140 @@ private theorem eq_of_append_singleton_mem {y : List Char} {c : Char}
     simp only [List.cons_append, List.cons.injEq, List.append_eq_nil_iff, reduceCtorEq,
       and_false, or_self] at h
 
-/-- **Not every grammatical category is closed** [Marcus1997, p. 221]: in the language
-`{ap, aq, bq, br, zq}`, the set `{a, b}` is a grammatical category (no other string is dominated
-by `a` or `b`), but its Sestier closure also contains `z`, which is accepted by the only context
-`(ε, q)` shared by `a` and `b`. -/
+private theorem adjoin_singleton_eq_pair_iff {c : WordContext α} {x a b : α} :
+    c.adjoin [x] = [a, b] ↔ (x = a ∧ c = ⟨[], [b]⟩) ∨ (x = b ∧ c = ⟨[a], []⟩) := by
+  rcases c with ⟨_ | ⟨l₁, _ | ⟨l₂, ls⟩⟩, r⟩
+  · simp only [WordContext.adjoin, List.nil_append, List.cons_append, List.cons.injEq,
+      WordContext.mk.injEq, true_and, reduceCtorEq, false_and, and_false, or_false]
+  · simp only [WordContext.adjoin, List.cons_append, List.nil_append, List.cons.injEq,
+      WordContext.mk.injEq, reduceCtorEq, false_and, and_false, false_or]
+    tauto
+  · simp only [WordContext.adjoin, List.cons_append, List.cons.injEq, List.append_eq_nil_iff,
+      WordContext.mk.injEq, reduceCtorEq, false_and, and_false, or_self]
+
+/-- **Not every nonempty grammatical category is closed** [Marcus1997, p. 221]: in the finite
+language `{ap, aq, bq, br, zq}`, the nonempty set `{a, b}` (with nonempty shared contexts
+`contexts L X`, containing `(ε, q)`) is a grammatical category (no string is dominated by both `a`
+and `b`), but its Sestier closure also contains `z`, which is accepted by the sole context `(ε, q)`
+shared by `a` and `b`. -/
 theorem exists_grammaticalCategory_not_closed :
     ∃ (L : Language Char) (X : Set (List Char)),
-      grammaticalCategory L X = X ∧ sestierClosure L X ≠ X := by
-  refine ⟨exampleLanguage, {['a'], ['b']}, ?_, ?_⟩
-  · refine Set.Subset.antisymm ?_ (subset_grammaticalCategory _)
-    rw [grammaticalCategory_eq]
-    rintro y ⟨x, hx, hxy⟩
-    rcases hx with rfl | rfl
-    · have h₁ := hxy ⟨[], ['p']⟩ (by simp [WordContext.adjoin, mem_exampleLanguage_iff])
-      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa [WordContext.adjoin] using h₁)
-      simp only [WordContext.adjoin, List.nil_append, ↓Char.isValue, List.cons_append,
-        mem_exampleLanguage_iff, List.cons.injEq, and_true, Char.reduceEq, and_false, or_self,
-        or_false] at h₁
-      simp [h₁]
-    · have h₁ := hxy ⟨[], ['r']⟩ (by simp [WordContext.adjoin, mem_exampleLanguage_iff])
-      obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem (by simpa [WordContext.adjoin] using h₁)
-      simp only [WordContext.adjoin, List.nil_append, ↓Char.isValue, List.cons_append,
-        mem_exampleLanguage_iff, List.cons.injEq, Char.reduceEq, and_true, and_false, or_false,
-        false_or] at h₁
-      simp [h₁]
+      X.Nonempty ∧ (L : Set (List Char)).Finite ∧ (contexts L X).Nonempty ∧
+        grammaticalCategory L X = X ∧ sestierClosure L X ≠ X := by
+  refine ⟨exampleLanguage, {['a'], ['b']}, ⟨['a'], Or.inl rfl⟩,
+    ((((Set.finite_singleton _).insert _).insert _).insert _).insert _,
+    ⟨⟨[], ['q']⟩, ?_⟩, ?_, ?_⟩
+  · rw [mem_contexts]
+    rintro x (rfl | rfl)
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr (Or.inl rfl))
+  · refine Set.Subset.antisymm (Set.union_subset Set.Subset.rfl fun y hy => ?_)
+      (subset_grammaticalCategory _)
+    have h₁ : (⟨[], ['p']⟩ : WordContext Char).adjoin y ∈ exampleLanguage :=
+      hy ['a'] (Or.inl rfl) ⟨[], ['p']⟩ (Or.inl rfl)
+    obtain ⟨d, rfl⟩ := eq_of_append_singleton_mem h₁
+    simp only [WordContext.adjoin, List.nil_append, List.cons_append, mem_exampleLanguage_iff,
+      List.cons.injEq, and_true, Char.reduceEq, and_false, or_self, or_false] at h₁
+    exact Or.inl (congrArg (· :: []) h₁)
   · intro h
     have hz : ['z'] ∈ sestierClosure exampleLanguage {['a'], ['b']} := by
       rw [mem_sestierClosure_iff]
-      rintro ⟨u, v⟩ hc z rfl
-      have ha := hc (a := ['a']) (by simp)
-      have hb := hc (a := ['b']) (by simp)
-      simp only [WordContext.adjoin] at ha hb ⊢
-      rcases u with _ | ⟨d, _ | ⟨d', u⟩⟩
-      · simp only [mem_exampleLanguage_iff, List.nil_append, List.cons_append, List.cons.injEq,
-          true_and, Char.reduceEq, false_and, false_or, or_false] at ha hb ⊢
-        rcases ha with rfl | rfl <;> simp_all
-      all_goals simp_all [mem_exampleLanguage_iff]
+      intro c hc
+      rw [mem_contexts] at hc ⊢
+      intro z hz'
+      rw [Set.mem_singleton_iff.mp hz']
+      have ha : c.adjoin ['a'] ∈ exampleLanguage := hc ['a'] (Or.inl rfl)
+      have hb : c.adjoin ['b'] ∈ exampleLanguage := hc ['b'] (Or.inr rfl)
+      simp only [mem_exampleLanguage_iff, adjoin_singleton_eq_pair_iff, Char.reduceEq, true_and,
+        false_and, or_false, false_or] at ha hb
+      rcases ha with rfl | rfl
+      · simp only [WordContext.mk.injEq, List.cons.injEq, and_true, true_and, Char.reduceEq,
+          or_self] at hb
+      · exact Or.inr (Or.inr (Or.inr (Or.inr rfl)))
     rw [h] at hz
-    simp at hz
+    rcases hz with hza | hzb
+    · injection hza with hza'
+      exact absurd hza' (by decide)
+    · injection hzb with hzb'
+      exact absurd hzb' (by decide)
+
+/-! ### Non-vacuity, non-monotonicity, and empty-set boundary witnesses -/
+
+-- Positive universal-domination witness: in `{ap, bq, dp, dq}`, `d` is dominated by both `a` and
+-- `b` and therefore lies in `grammaticalCategory L' {a, b} \ {a, b}`.
+private example :
+    let L' : Language Char := {['a', 'p'], ['b', 'q'], ['d', 'p'], ['d', 'q']}
+    let X : Set (List Char) := {['a'], ['b']}
+    ['d'] ∈ grammaticalCategory L' X ∧ ['d'] ∉ X := by
+  refine ⟨Or.inr ?_, ?_⟩
+  · rintro x (rfl | rfl) c hc
+    · change c.adjoin ['a'] ∈ ({['a', 'p'], ['b', 'q'], ['d', 'p'], ['d', 'q']} : Set _) at hc
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff, adjoin_singleton_eq_pair_iff,
+        Char.reduceEq, true_and, false_and, or_false] at hc
+      subst hc
+      exact Or.inr (Or.inr (Or.inl rfl))
+    · change c.adjoin ['b'] ∈ ({['a', 'p'], ['b', 'q'], ['d', 'p'], ['d', 'q']} : Set _) at hc
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff, adjoin_singleton_eq_pair_iff,
+        Char.reduceEq, true_and, false_and, or_false, false_or] at hc
+      subst hc
+      exact Or.inr (Or.inr (Or.inr rfl))
+  · rintro (hda | hdb)
+    · injection hda with hda'
+      exact absurd hda' (by decide)
+    · injection hdb with hdb'
+      exact absurd hdb' (by decide)
+
+-- Negative & non-monotonicity witness: in `L = {ap, bq, cp, cr}`, `c ∈ G(L, {a})` whereas
+-- `c ∉ G(L, {a, b})` (since `(ε, q)` accepts `b` in `L` but rejects `c`), proving `{a} ⊆ {a, b}`
+-- yet `G(L, {a}) ⊈ G(L, {a, b})`.
+private example :
+    let L : Language Char := {['a', 'p'], ['b', 'q'], ['c', 'p'], ['c', 'r']}
+    let X : Set (List Char) := {['a'], ['b']}
+    ['c'] ∈ grammaticalCategory L {['a']} ∧
+      ['c'] ∉ grammaticalCategory L X ∧
+      ¬ grammaticalCategory L {['a']} ⊆ grammaticalCategory L X := by
+  let L : Language Char := {['a', 'p'], ['b', 'q'], ['c', 'p'], ['c', 'r']}
+  let X : Set (List Char) := {['a'], ['b']}
+  have hmem : ['c'] ∈ grammaticalCategory L {['a']} := by
+    refine Or.inr ?_
+    rintro x rfl c hc
+    change c.adjoin ['a'] ∈ ({['a', 'p'], ['b', 'q'], ['c', 'p'], ['c', 'r']} : Set _) at hc
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff, adjoin_singleton_eq_pair_iff,
+      Char.reduceEq, true_and, false_and, or_false] at hc
+    subst hc
+    exact Or.inr (Or.inr (Or.inl rfl))
+  have hnot : ['c'] ∉ grammaticalCategory L X := by
+    rintro ((hca | hcb) | hdom)
+    · injection hca with hca'
+      exact absurd hca' (by decide)
+    · injection hcb with hcb'
+      exact absurd hcb' (by decide)
+    · have hcq : (⟨[], ['q']⟩ : WordContext Char).adjoin ['c'] ∈ L :=
+        hdom ['b'] (Or.inr rfl) ⟨[], ['q']⟩ (Or.inr (Or.inl rfl))
+      change ['c', 'q'] ∈ ({['a', 'p'], ['b', 'q'], ['c', 'p'], ['c', 'r']} : Set (List Char))
+        at hcq
+      simp only [Set.mem_insert_iff, Set.mem_singleton_iff, List.cons.injEq, and_true,
+        Char.reduceEq, and_false, or_self] at hcq
+  exact ⟨hmem, hnot, fun hsub => hnot (hsub hmem)⟩
+
+-- Empty-set boundary witness (`L = ∅, X = ∅`): `G(∅, ∅) = Set.univ` whereas `φ(∅, ∅) = ∅`,
+-- confirming that the nonemptiness guards in `grammaticalCategory_subset_sestierClosure` and
+-- `grammaticalCategory_sestierClosure` are sharp.
+private example :
+    let L : Language Char := (∅ : Set (List Char))
+    grammaticalCategory L ∅ = Set.univ ∧
+      sestierClosure L ∅ = ∅ ∧
+      ¬ grammaticalCategory L ∅ ⊆ sestierClosure L ∅ ∧
+      grammaticalCategory L (sestierClosure L ∅) ≠ sestierClosure L ∅ := by
+  let L : Language Char := (∅ : Set (List Char))
+  have hG : grammaticalCategory L ∅ = Set.univ :=
+    Set.eq_univ_of_forall fun _ => Or.inr fun _ hx => hx.elim
+  have hS : sestierClosure L ∅ = ∅ :=
+    Set.eq_empty_of_forall_notMem fun _ hy =>
+      mem_strings.mp hy ⟨[], []⟩ (mem_contexts.mpr fun _ hx => hx.elim)
+  refine ⟨hG, hS, fun hsub => ?_, fun heq => ?_⟩
+  · exact Set.notMem_empty ([] : List Char) (hS ▸ hsub (hG.symm ▸ Set.mem_univ []))
+  · rw [hS, hG] at heq
+    exact Set.notMem_empty ([] : List Char) (heq ▸ Set.mem_univ [])
 
 end Cslib.Language
