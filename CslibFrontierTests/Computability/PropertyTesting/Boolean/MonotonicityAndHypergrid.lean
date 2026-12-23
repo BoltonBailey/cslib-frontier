@@ -19,9 +19,11 @@ Concrete non-vacuous witnesses for:
   `Fin 3 → Bool`.
 - `BitString`: sharp factor-`1` GGLRS attainment on anti-dictators `x ↦ !x i` (`Fin 3`, `Fin 4`)
   and `⌈n / ε⌉₊`-trial edge-tester soundness at `n = 4, ε = 1 / 2, k = 8`.
-- `HypergridMonotonicity`: binary-search pivot separation (`m = 8`), 1D `ℕ`-valued line bound,
-  computable `Decidable` acceptance on `hypergridMonoTest`, and concrete completeness + soundness on
-  `[4] ^ 2` (`k = 32`, `ε = 1 / 2`) with explicit matching-certified distance `relDistMonotoneGrid`.
+- `HypergridMonotonicity`: binary-search pivot separation (`m = 8`), 1D `ℕ`-valued, non-linear
+  partial-order (`Fin 2 → Bool`, exercising incomparable violations), and empty-codomain (`PEmpty`)
+  line bounds, linear-order equivalence with strict reversal, computable `Decidable` acceptance on
+  `hypergridMonoTest`, and concrete completeness + soundness on `[4] ^ 2` (`k = 32`, `ε = 1 / 2`)
+  with explicit matching-certified distance `relDistMonotoneGrid`.
 -/
 
 set_option linter.privateModule false
@@ -112,6 +114,52 @@ example :
     distMonotonePoset (![3, 1, 4, 0] : Fin 4 → ℕ) ≤
       #{x : Fin 4 | BinSearchViol (![3, 1, 4, 0] : Fin 4 → ℕ) x} :=
   distMonotoneLine_le_card_binSearchViol (![3, 1, 4, 0] : Fin 4 → ℕ)
+
+-- Non-linear partial-order witness (`Fin 2 → Bool`): incomparable outputs `![true, false]` and
+-- `![false, true]` have no strict reversal (`¬ h 1 < h 0`), yet `BinSearchViol` detects the
+-- violation at `x = 1` and `distMonotoneLine_le_card_binSearchViol` gives exact distance `1`.
+private def incompLine : Fin 2 → (Fin 2 → Bool) :=
+  ![![true, false], ![false, true]]
+
+example :
+    (¬ incompLine 0 ≤ incompLine 1) ∧
+    (¬ incompLine 1 < incompLine 0) ∧
+    BinSearchViol incompLine 1 ∧
+    #{x : Fin 2 | BinSearchViol incompLine x} = 1 ∧
+    distMonotonePoset incompLine = 1 := by
+  have hnotle : ¬ incompLine 0 ≤ incompLine 1 := by decide
+  have hnotlt : ¬ incompLine 1 < incompLine 0 :=
+    fun h => (by decide : ¬ incompLine 1 ≤ incompLine 0) h.le
+  have hviol : BinSearchViol incompLine 1 := by decide
+  have hcard : #{x : Fin 2 | BinSearchViol incompLine x} = 1 := by decide
+  have hle : distMonotonePoset incompLine ≤ 1 :=
+    (distMonotoneLine_le_card_binSearchViol incompLine).trans_eq hcard
+  have hge : 1 ≤ distMonotonePoset incompLine := by
+    by_contra hlt
+    have hzero : distMonotonePoset incompLine = 0 := by omega
+    have hmem : 0 ∈ (fun g : Fin 2 → (Fin 2 → Bool) =>
+        @hammingDist (Fin 2) (fun _ => Fin 2 → Bool) _ (fun _ => Classical.decEq _)
+          incompLine g) '' {g | Monotone g} := by
+      rw [← hzero]
+      exact Nat.sInf_mem ⟨_, fun _ => incompLine 0, monotone_const, rfl⟩
+    obtain ⟨g, hg_mono, hdist⟩ := hmem
+    have heq : incompLine = g :=
+      (@hammingDist_eq_zero (Fin 2) (fun _ => Fin 2 → Bool) _ (fun _ => Classical.decEq _)
+        incompLine g).1 hdist
+    exact hnotle (heq ▸ hg_mono (by decide : (0 : Fin 2) ≤ 1))
+  exact ⟨hnotle, hnotlt, hviol, hcard, by omega⟩
+
+-- Under `[LinearOrder α]`, `BinSearchViol` agrees with strict-reversal violation.
+example {m : ℕ} {α : Type*} [LinearOrder α] (h : Fin m → α) (x : Fin m) :
+    BinSearchViol h x ↔
+      ∃ p ∈ binSearchPivots m x, (x < p ∧ h p < h x) ∨ (p < x ∧ h x < h p) := by
+  simp only [BinSearchViol, not_le]
+
+-- Empty codomain (`m = 0`, `α = PEmpty`): `distMonotoneLine_le_card_binSearchViol` needs no
+-- `[Nonempty α]` hypothesis.
+example (h : Fin 0 → PEmpty) :
+    distMonotonePoset h ≤ #{x : Fin 0 | BinSearchViol h x} :=
+  distMonotoneLine_le_card_binSearchViol h
 
 -- Computable `Decidable` acceptance on `hypergridMonoTest`.
 example (r : Fin 2 × (Fin 2 → Fin 4) × Fin (Nat.clog 2 4)) :
