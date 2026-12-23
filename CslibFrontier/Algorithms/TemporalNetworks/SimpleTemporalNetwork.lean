@@ -61,6 +61,8 @@ established survive.
 * `Cslib.Algorithms.TemporalNetworks.le_add_of_close_eq_inr`,
   `Cslib.Algorithms.TemporalNetworks.le_of_close_eq_inr`: a closed matrix satisfies the triangle
   inequality through every pivot and lies below the original.
+* `Cslib.Algorithms.TemporalNetworks.exists_isWalk_walkWeight_eq_of_close_eq_inr`: a finite entry
+  of a closed matrix is the weight of a walk of the original distance graph.
 * `Cslib.Algorithms.TemporalNetworks.isFeasiblePotential_schedule`: the times read off a closed
   matrix are a schedule.
 * `Cslib.Algorithms.TemporalNetworks.exists_isFeasiblePotential_iff_close_eq_inr`: path
@@ -186,21 +188,20 @@ theorem schedule_eq_zero_or_exists [Fintype V] (D : V → V → WithTop G) (j : 
 
 /-! ### What a round keeps -/
 
-/-- Every finite entry is at least the weight of some walk of `D₀`'s distance graph. -/
+/-- Every finite entry is the weight of some walk of `D₀`'s distance graph. -/
 private def Sound (D₀ D : V → V → WithTop G) : Prop :=
   ∀ i j (w : G), D i j = w → ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) i j arcs ∧
-    (distanceGraph D₀).walkWeight arcs ≤ w
+    (distanceGraph D₀).walkWeight arcs = w
 
 /-- The triangle inequality through `k`. -/
 private def Through (D : V → V → WithTop G) (k : V) : Prop :=
   ∀ i j, D i j ≤ D i k + D k j
 
+omit [LinearOrder G] in
 private theorem sound_self (D : V → V → WithTop G) : Sound D D := by
   intro i j w h
   refine ⟨[⟨(i, j), by simp [h]⟩], ⟨rfl, trivial, rfl⟩, ?_⟩
   simp [distanceGraph, ArcGraph.walkWeight, h]
-
-variable [IsOrderedAddMonoid G]
 
 private theorem sound_relax {D₀ D : V → V → WithTop G} (h : Sound D₀ D) (k : V) :
     Sound D₀ (relax D k) := by
@@ -212,8 +213,9 @@ private theorem sound_relax {D₀ D : V → V → WithTop G} (h : Sound D₀ D) 
     obtain ⟨as, has, haw⟩ := h i k a ha.symm
     obtain ⟨bs, hbs, hbw⟩ := h k j b hb.symm
     refine ⟨as ++ bs, has.append hbs, ?_⟩
-    rw [ArcGraph.walkWeight_append, ← hab]
-    exact add_le_add haw hbw
+    rw [ArcGraph.walkWeight_append, ← hab, haw, hbw]
+
+variable [IsOrderedAddMonoid G]
 
 private theorem relax_row {D : V → V → WithTop G} {k : V} (hk : 0 ≤ D k k) (j : V) :
     relax D k k j = D k j :=
@@ -255,8 +257,8 @@ private theorem close_spec (D₀ : V → V → WithTop G) :
         match close D ks with
         | .inl k => ∃ arcs, (distanceGraph D₀).IsWalk (fun _ => True) k k arcs ∧
             (distanceGraph D₀).walkWeight arcs < 0
-        | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ ∀ k ∈ done ++ ks, Through D' k
-  | [], D, done, _, hle, hdone => by simpa [close, closeWith] using ⟨hle, hdone⟩
+        | .inr D' => (∀ i j, D' i j ≤ D₀ i j) ∧ (∀ k ∈ done ++ ks, Through D' k) ∧ Sound D₀ D'
+  | [], D, done, hs, hle, hdone => by simpa [close, closeWith] using ⟨hle, hdone, hs⟩
   | k :: ks, D, done, hs, hle, hdone => by
     by_cases hneg : D k k < 0
     · simp only [close, closeWith, hneg, ↓reduceIte]
@@ -293,7 +295,17 @@ theorem le_add_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
     (h : close D ks = .inr D') {k : V} (hk : k ∈ ks) (i j : V) : D' i j ≤ D' i k + D' k j := by
   have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
   rw [h] at this
-  exact this.2 k (by simpa using hk) i j
+  exact this.2.1 k (by simpa using hk) i j
+
+/-- **Closed entries are walk weights**: a finite entry of a closed matrix is the weight of a walk
+in the original distance graph. The pivots need not include every time-point. -/
+theorem exists_isWalk_walkWeight_eq_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}
+    (h : close D ks = .inr D') {i j : V} {w : G} (hw : D' i j = w) :
+    ∃ arcs, (distanceGraph D).IsWalk (fun _ => True) i j arcs ∧
+      (distanceGraph D).walkWeight arcs = w := by
+  have := close_spec D ks D [] (sound_self D) (fun _ _ => le_rfl) (by simp)
+  rw [h] at this
+  exact this.2.2 i j w hw
 
 /-- **A closed matrix** lies below the original. -/
 theorem le_of_close_eq_inr {D D' : V → V → WithTop G} {ks : List V}

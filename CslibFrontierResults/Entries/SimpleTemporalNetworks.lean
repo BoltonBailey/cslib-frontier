@@ -7,10 +7,11 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 
-/-! # Simple temporal networks: consistency and the minimal network -/
+/-! # Simple temporal networks: consistency, the minimal network and dispatchability -/
 
 register_result "dechter-meiri-pearl-stp-consistency" where
   title := "A simple temporal network is consistent iff path consistency closes its matrix \
@@ -92,3 +93,32 @@ register_result "dechter-meiri-pearl-stp-minimal-network" where
     schedules include the original's, not only equivalent ones, and needs a nontrivial G for \
     infinite entries; a matrix gives each pair of time-points one interval, where the source's \
     networks may give several. No running-time claim."
+
+register_result "morris-stn-dispatchability" where
+  title := "A simple temporal network is dispatchable iff joined time-points have vee-paths \
+    (after Morris 2016)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Morris2016,
+      theorem := "Theorem 2, equivalence of (i) and (iv)",
+      locator := "Definitions 1-3, p. 246; Definitions 4 and 6, p. 247; Definition 8, p. 248; \
+        Definitions 10 and 12, p. 249; Theorem 2, pp. 249-251" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.isDispatchable_iff_hasVeePaths
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-23, at commit 1d906f70b86224cb17d3de29d9a0fc232aaac705, recorded \
+    on #21195 \
+    (https://github.com/cslib-community/cslib-frontier/pull/21195#issuecomment-7979220895). It \
+    read pp. 244-251 and the top of p. 252, with pp. 246-251 as page images, and compared the \
+    definitions, the theorem and the example about condition (iii) with the source. It did not \
+    build the code."
+  scope := "Distance matrices over WithTop G for a linearly ordered commutative group G and \
+    finitely many time-points (the source uses the reals). Consistency is not assumed: an \
+    inconsistent network has neither property. Conditions (ii) and (iii) of Theorem 2 are not \
+    covered. The source's proof goes through (iii), which need not imply the other conditions \
+    when there is a cycle of zero-weight arcs; the module has an example, and its proof goes \
+    from (i) to (iv) directly. No running-time claim, and nothing about making a network \
+    dispatchable."
