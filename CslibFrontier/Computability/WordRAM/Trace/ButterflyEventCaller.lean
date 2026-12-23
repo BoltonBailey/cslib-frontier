@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalEv
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalDatapath
 import CslibFrontier.Computability.WordRAM.CopyBankArgs
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
 
@@ -96,12 +97,8 @@ private theorem locate_exec {m w start : ℕ} (x : Data s)
       inj.ne (show commandLength ≠ commandEnd by decide)]
     simp [Data.set_set, stop]
   convert run using 1
-  refine Data.ext (funext <| Fin.addCases (fun i => ?_) (fun i => ?_)) rfl
-  · simp only [Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd i commandEnd),
-      Function.update_of_ne (Fin.castAdd_ne_natAdd i probeAt), input, Data.banks, Fin.addCases_left]
-  · simp only [a, template, Data.set_regs, Function.update_apply, inj.eq_iff,
-      Data.banks, Fin.addCases_right]
-    fin_cases i <;> rfl
+  simp only [a, template, Data.banks_set_update]
+  exact congrArg (Data.banks x) (funext fun i => by fin_cases i <;> rfl)
 
 private theorem frame (w start status : ℕ) (p : PublicControl.Packet) (mem : ℕ → ℕ)
     (j : Fin 41) (h : ∀ i, argument i ≠ j) :

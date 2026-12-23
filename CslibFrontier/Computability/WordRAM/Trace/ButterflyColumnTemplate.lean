@@ -59,14 +59,9 @@ theorem template_set_column {r s : ℕ} (k w : ℕ) (c d : Column r) (x : Data s
       ((d.index + 1) * k)).set (columnRegister s 2) (ColumnInput.FromRow.registerIndex d)).set
       (columnRegister s 3) (ColumnInput.FromRow.registerIndex d) = template k w d x := by
   have hf : Function.update (Function.update (columnFields k c) 0 d.index) 1
-      ((d.index + 1) * k) = columnFields k d := by
-    funext i
-    fin_cases i <;> rfl
-  change ((((template k w c x).set (Fin.castAdd 31 (Fin.castAdd 30 (Fin.natAdd s (0 : Fin 2))))
-      d.index).set (Fin.castAdd 31 (Fin.castAdd 30 (Fin.natAdd s (1 : Fin 2))))
-      ((d.index + 1) * k)).set (Fin.castAdd 31 (Fin.natAdd (s + 2) ColumnInput.FromRow.readerIndex))
-      (ColumnInput.FromRow.registerIndex d)).set (Fin.castAdd 31 (Fin.natAdd (s + 2)
-      ColumnInput.FromRow.selectionIndex)) (ColumnInput.FromRow.registerIndex d) = _
+      ((d.index + 1) * k) = columnFields k d :=
+    funext fun i => by fin_cases i <;> rfl
+  simp only [columnRegister, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
   simp only [template, initial, Data.banks_set_left, Data.banks_set_right,
     ColumnInput.FromRow.initial_set_selector]
   simp only [Data.banks_set_update, hf]

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalNo
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalHeader
 import CslibFrontier.Computability.WordRAM.CopyBankArgs
+import CslibFrontier.Computability.WordRAM.BankUpdates
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic.FinCases
 
@@ -62,15 +63,9 @@ private theorem locate_exec {m s r k atWord : ℕ} (row endOffset : Fin s)
   have run : ExecWithin m (locate row endOffset) a
       (a.set (Fin.natAdd s wordEnd) (atWord + k)) 1 := by
     wram_exec [locate, a, Data.banks, Fin.addCases_left, hEnd, address]
-  have eq : a.set (Fin.natAdd s wordEnd) (atWord + k) =
-      x.banks (initial r k atWord (fun _ => 0) x.mem).regs := by
-    refine Data.ext (funext <| Fin.addCases (fun i => ?_) (fun i => ?_)) rfl
-    · simp only [a, Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd i wordEnd),
-        Data.banks, Fin.addCases_left]
-    · simp only [a, Data.set_regs, Function.update_apply, (Fin.natAdd_injective 31 s).eq_iff,
-        Data.banks, Fin.addCases_right]
-      fin_cases i <;> rfl
-  exact eq ▸ run
+  convert run using 1
+  simp only [a, Data.banks_set_update]
+  exact congrArg (Data.banks x) (funext fun i => by fin_cases i <;> rfl)
 
 private theorem column_read {h low r k w base : ℕ}
     (column : Column r) (v : Position h) (o : Offset low) (fixedAt pre ticks : ℕ)
