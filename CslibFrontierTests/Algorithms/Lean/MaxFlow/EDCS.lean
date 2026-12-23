@@ -75,8 +75,9 @@ theorem truncated_hk_witness :
 /-- Concrete lazy-epoch witness: starting from a tight `3/2`-approximate matching `M₀` of size `4`
 on a `6`-edge matching graph `G₀` (`Fin 7 × Fin 7`), applying either `d = 1` edge insertion
 (`G_ins`, inserting `(6, 6)`) or `d = 1` edge deletion (`G_del`, deleting `(3, 3)` so
-`M₀ ∩ edgeSet G_del = M_del` has size `3`) with `epochR = 4` certifies both
-`IsMatching G_curr (M₀ ∩ edgeSet G_curr)` and `6 * |M'| ≤ 14 * |M₀ ∩ edgeSet G_curr|`. -/
+`M₀ ∩ edgeSet G_del = M_del` has size `3`) with `p = 1, q = 4` certifies both
+`IsMatching G_curr (M₀ ∩ edgeSet G_curr)` and the tight Gupta–Peng bound
+`6 * |M'| ≤ 12 * |M₀ ∩ edgeSet G_curr|`. -/
 theorem epoch_approx_witness :
     let G₀ : Fin 7 × Fin 7 → Bool := fun ⟨u, v⟩ => decide (u = v ∧ u.val < 6)
     let M₀ : Finset (Fin 7 × Fin 7) := {(0, 0), (1, 1), (2, 2), (3, 3)}
@@ -87,12 +88,12 @@ theorem epoch_approx_witness :
       IsMatching G_ins (M₀ ∩ edgeSet G_ins) ∧
       (edgeSet G_ins \ edgeSet G₀).card = 1 ∧ (edgeSet G₀ \ edgeSet G_ins).card = 0 ∧
       (∀ M' : Finset (Fin 7 × Fin 7), IsMatching G_ins M' →
-        2 * (4 - 1) * M'.card ≤ (4 * 3 + 2) * M₀.card) ∧
+        2 * (4 - 1) * M'.card ≤ 4 * 3 * M₀.card) ∧
     M₀ ∩ edgeSet G_del = M_del ∧
       IsMatching G_del (M₀ ∩ edgeSet G_del) ∧
       (edgeSet G_del \ edgeSet G₀).card = 0 ∧ (edgeSet G₀ \ edgeSet G_del).card = 1 ∧
       (∀ M' : Finset (Fin 7 × Fin 7), IsMatching G_del M' →
-        2 * (4 - 1) * M'.card ≤ (4 * 3 + 2) * M_del.card) := by
+        2 * (4 - 1) * M'.card ≤ 4 * 3 * M_del.card) := by
   intro G₀ M₀ G_ins G_del M_del
   have hM0 : IsMatching G₀ M₀ := by decide
   have hM0_card : M₀.card = 4 := by decide
@@ -110,9 +111,9 @@ theorem epoch_approx_witness :
     have hle := Finset.card_le_card hsub
     omega
   obtain ⟨hMins, hAins⟩ := epoch_approx_preserved (G₀ := G₀) (G_curr := G_ins) (M₀ := M₀)
-    (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) hM0 (by omega) (by omega) (by omega) hEp0
+    (A := 2) (B := 3) (p := 1) (q := 4) (d := 1) (by decide) hM0 (by omega) (by omega) hEp0
   obtain ⟨hMdel, hAdel⟩ := epoch_approx_preserved (G₀ := G₀) (G_curr := G_del) (M₀ := M₀)
-    (A := 2) (B := 3) (epochR := 4) (d := 1) (by decide) hM0 (by omega) (by omega) (by omega) hEp0
+    (A := 2) (B := 3) (p := 1) (q := 4) (d := 1) (by decide) hM0 (by omega) (by omega) hEp0
   exact ⟨hIns_eq, hMins, hIns_add, hIns_del, fun M' hM' => hIns_eq ▸ hAins M' hM',
     hDel_eq, hMdel, hDel_add, hDel_del, fun M' hM' => hDel_eq ▸ hAdel M' hM'⟩
 
@@ -120,9 +121,10 @@ theorem epoch_approx_witness :
 `epoch_approx_preserved_of_subset`: after lazily deleting `(0, 0)` from `M₀` and re-inserting
 `(0, 0)` into the graph (`G_reins = G₀`), the lazily maintained matching `M_curr = M₀ \ {(0, 0)}`
 is a strict subset of `M₀ ∩ edgeSet G_reins` (`M_curr ≠ M₀ ∩ edgeSet G_reins`), yet satisfies the
-subset-inclusion invariant (`M_curr ⊆ M₀ ∩ edgeSet G_reins`, `|M₀| ≤ |M_curr| + 2`,
-`|E(G_reins) \ E(G₀)| = 0 ≤ 2`) and certifies both `IsMatching G_reins M_curr` and the preserved
-approximation inequality at `d = 2`, `epochR = 2`. -/
+combined update budget (`M_curr ⊆ M₀ ∩ edgeSet G_reins`,
+`|M₀| + |E(G_reins) \ E(G₀)| = 4 ≤ 3 + 2 = |M_curr| + d`) and certifies both
+`IsMatching G_reins M_curr` and the tight factor-`2` Gupta–Peng bound at `d = 2`, `p = 1`,
+`q = 2`. -/
 theorem epoch_approx_reinsert_witness :
     let G₀ : Fin 4 × Fin 4 → Bool := fun ⟨u, v⟩ => decide (u = v)
     let M₀ : Finset (Fin 4 × Fin 4) := {(0, 0), (1, 1), (2, 2), (3, 3)}
@@ -133,7 +135,7 @@ theorem epoch_approx_reinsert_witness :
       M_curr ≠ M₀ ∩ edgeSet G_reins ∧
       IsMatching G_reins M_curr ∧
       (∀ M' : Finset (Fin 4 × Fin 4), IsMatching G_reins M' →
-        1 * (2 - 1) * M'.card ≤ (2 * 1 + 1) * M_curr.card) := by
+        1 * (2 - 1) * M'.card ≤ 2 * 1 * M_curr.card) := by
   intro G₀ M₀ G_del G_reins M_curr
   have hM0 : IsMatching G₀ M₀ := by decide
   have hsub : M_curr ⊆ M₀ ∩ edgeSet G_reins := by decide
@@ -148,12 +150,12 @@ theorem epoch_approx_reinsert_witness :
     omega
   obtain ⟨hMcurr, hApprox⟩ := epoch_approx_preserved_of_subset
     (G₀ := G₀) (G_curr := G_reins) (M₀ := M₀) (M_curr := M_curr)
-    (A := 1) (B := 1) (epochR := 2) (d := 2)
-    (by decide) hM0 hsub (by omega) (by omega) (by omega) hEp0
+    (A := 1) (B := 1) (p := 1) (q := 2) (d := 2)
+    (by decide) hM0 hsub (by omega) (by omega) hEp0
   exact ⟨hsub, hne, hMcurr, hApprox⟩
 
 /-- Hypothesis-tightness witness for `hM₀ : IsMatching G₀ M₀` in `epoch_approx_preserved` at
-`d = 0`, `epochR = 2`:
+`d = 0`, `p = 1`, `q = 2`:
 1. Without vertex-disjointness (`M_bad ⊆ edgeSet G₁` sharing left vertex `0`), lazy pruning
    `M_bad ∩ edgeSet G₁` fails `IsMatching G₁`.
 2. Without graph membership (`IsMatching (fun _ => true) M_off` vertex-disjoint of size `2` outside
@@ -171,7 +173,7 @@ theorem not_epoch_approx_without_isMatching :
     (IsMatching (fun _ => true) M_off ∧
        (∀ M'' : Finset (Fin 3 × Fin 3), IsMatching G₂ M'' → 2 * M''.card ≤ 1 * M_off.card) ∧
        IsMatching G₂ M' ∧
-       ¬ (2 * (2 - 1) * M'.card ≤ (2 * 1 + 2) * (M_off ∩ edgeSet G₂).card)) := by
+       ¬ (2 * (2 - 1) * M'.card ≤ 2 * 1 * (M_off ∩ edgeSet G₂).card)) := by
   intro G₁ M_bad G₂ M_off M'
   refine ⟨⟨by decide, fun M'' hM'' => ?_, by decide⟩,
     ⟨by decide, fun M'' hM'' => ?_, by decide, by decide⟩⟩

@@ -393,7 +393,7 @@ private theorem zero_mem_quiescent {P : Params} {base : ℕ} {mem : ℕ → ℕ}
      ⟨fun _ => false, ∅, by simp [hs0 sEpochTau], (initState P).isMatching,
       fun M' hM' => by
         simp [Finset.eq_empty_iff_forall_notMem.mpr fun e he => by simpa using hM'.1 e he],
-      by simp [hmt_empty], by simp, by simp [hgr_empty]⟩⟩
+      by simp [hmt_empty], by simp [hgr_empty]⟩⟩
   have hpot0 : memPot P base mem = 0 := by
     unfold memPot memPotMaint memPotEpoch
     simp [hs0 sNumG, hs0 sNumH, hs0 sOvLLen, hs0 sOvRLen, hs0 sScLLen, hs0 sScRLen, hs0 sEpochTau,

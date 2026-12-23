@@ -67,18 +67,21 @@ register_result "lazy-epoch-matching-stability" where
     (https://arxiv.org/pdf/1304.0378v2.pdf, SHA-256 d21f5ef7): Section 3.2 Lemma 3.1 (p. 5), \
     and split the entry from truncated_hk_approx so it is tracked independently of paywalled \
     HopcroftKarp1973 (FOCS 2013 proceedings pagination was not inspected). That audit predates \
-    the strengthened IsMatching and lazy-pruned subset-inclusion statement \
-    (epoch_approx_preserved_of_subset) and two-graph snapshot corollary (epoch_approx_preserved), \
-    so review status is reset to .recorded pending fresh verification."
+    the strengthened combined-budget rational (p / q) and tight (1 + ε)/(1 - ε') statements \
+    (epoch_approx_preserved_of_subset and epoch_approx_preserved), so review status remains \
+    .recorded pending fresh verification."
   scope := "Pure combinatorial matching-approximation stability bound over arbitrary finite \
     bipartite graphs: starting from a matching M₀ of G₀ with A * |M'| ≤ B * |M₀| for every \
-    matching M' of G₀, any lazily pruned subset M_curr ⊆ M₀ ∩ edgeSet G_curr losing at most \
-    d ≤ |M₀| / R edges (|M₀| ≤ |M_curr| + d, R ≥ 2) across insertions |E(G_curr) \\ E(G₀)| ≤ d \
-    is a valid matching IsMatching G_curr M_curr preserving A * (R - 1) * |M'| ≤ \
-    (R * B + A) * |M_curr| for every matching M' of G_curr (epoch_approx_preserved_of_subset), \
-    with the two-graph snapshot M_curr := M₀ ∩ edgeSet G_curr under |E(G₀) \\ E(G_curr)| ≤ d \
-    derived as a corollary (epoch_approx_preserved). Does not formalize core-subgraph trimming or \
-    a dynamic maintenance data structure."
+    matching M' of G₀, any lazily pruned subset M_curr ⊆ M₀ ∩ edgeSet G_curr satisfying the \
+    combined update budget |M₀| + |E(G_curr) \\ E(G₀)| ≤ |M_curr| + d with d * q ≤ p * |M₀| \
+    (p < q, representing arbitrary rational ε' = p / q ∈ [0, 1)) is a valid matching \
+    IsMatching G_curr M_curr preserving the tight (1 + ε) / (1 - ε') bound \
+    A * (q - p) * |M'| ≤ q * B * |M_curr| for every matching M' of G_curr \
+    (epoch_approx_preserved_of_subset; implying the Gupta–Peng 1 + 2ε + 2ε' bound for \
+    2 * p ≤ q), with the two-graph snapshot M_curr := M₀ ∩ edgeSet G_curr under \
+    |E(G₀) \\ E(G_curr)| + |E(G_curr) \\ E(G₀)| ≤ d derived as a corollary \
+    (epoch_approx_preserved). Does not formalize non-bipartite undirected graphs, core-subgraph \
+    trimming, or a dynamic maintenance data structure."
 
 register_result "truncated-hopcroft-karp-matching-approx" where
   title := "Truncated Hopcroft–Karp (K + 1)/K bipartite matching approximation"

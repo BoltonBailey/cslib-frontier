@@ -48,8 +48,9 @@ Section 3.2, Lemma 3.1).
 * `Cslib.Algorithms.Lean.MaxFlow.EDCS.isMatching_inter_edgeSet`,
   `Cslib.Algorithms.Lean.MaxFlow.EDCS.epoch_approx_preserved_of_subset`,
   `Cslib.Algorithms.Lean.MaxFlow.EDCS.epoch_approx_preserved`: lazy matching restriction and
-  preservation of both `IsMatching` and the matching approximation ratio across `d ≤ ⌊|M₀| / R⌋`
-  updates (`R ≥ 2`), both for any lazily pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` and for the
+  preservation of both `IsMatching` and the tight `(1 + ε) / (1 - ε')` matching approximation ratio
+  `A * (q - p) * |M'| ≤ q * B * |M_curr|` across a combined update budget `d * q ≤ p * |M₀|`
+  (`p < q`), both for any lazily pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` and for the
   two-graph snapshot `M₀ ∩ edgeSet G_curr`.
 
 ## References
@@ -545,71 +546,169 @@ theorem isMatching_inter_edgeSet {L R : Type*} [Fintype L] [Fintype R]
 
 /-- Dynamic lazy-epoch preservation lemma ([GuptaPeng2013], Section 3.2, Lemma 3.1): if `M₀` is a
 matching of `G₀` satisfying `A * |M'| ≤ B * |M₀|` for all matchings `M'` of `G₀`, and a lazily
-pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` loses at most `d ≤ |M₀| / epochR` (`epochR ≥ 2`)
-edges (`|M₀| ≤ |M_curr| + d`) while `|E(G_curr) \ E(G₀)| ≤ d`, then `M_curr` is a valid matching
-of `G_curr` and every matching `M'` of `G_curr` satisfies
-`A * (epochR - 1) * |M'| ≤ (epochR * B + A) * |M_curr|`. -/
+pruned subset `M_curr ⊆ M₀ ∩ edgeSet G_curr` satisfies the combined update budget
+`|M₀| + |E(G_curr) \ E(G₀)| ≤ |M_curr| + d` (equivalently
+`(|M₀| - |M_curr|) + |E(G_curr) \ E(G₀)| ≤ d`) with `d * q ≤ p * |M₀|` and `p < q`
+(`ε' = p / q ∈ [0, 1)`), then `M_curr` is a valid matching of `G_curr` and every matching `M'` of
+`G_curr` satisfies the tight `(1 + ε) / (1 - ε')` ratio bound
+`A * (q - p) * |M'| ≤ q * B * |M_curr|`. For `2 * p ≤ q` (`ε' ≤ 1/2`), this directly implies the
+Gupta–Peng `(1 + 2ε + 2ε')` approximation bound. -/
 theorem epoch_approx_preserved_of_subset {L R : Type*} [Fintype L] [Fintype R]
     [DecidableEq L] [DecidableEq R]
-    {G₀ G_curr : L × R → Bool} {M₀ M_curr : Finset (L × R)} {A B epochR d : ℕ}
-    (hR : 2 ≤ epochR)
+    {G₀ G_curr : L × R → Bool} {M₀ M_curr : Finset (L × R)} {A B p q d : ℕ}
+    (hpq : p < q)
     (hM₀ : IsMatching G₀ M₀)
     (hM_sub : M_curr ⊆ M₀ ∩ edgeSet G_curr)
-    (hd_le : d * epochR ≤ M₀.card)
-    (hM_loss : M₀.card ≤ M_curr.card + d)
-    (hG_add : (edgeSet G_curr \ edgeSet G₀).card ≤ d)
+    (hd_le : d * q ≤ p * M₀.card)
+    (hUpdate : M₀.card + (edgeSet G_curr \ edgeSet G₀).card ≤ M_curr.card + d)
     (hEpoch0 : ∀ M' : Finset (L × R), IsMatching G₀ M' → A * M'.card ≤ B * M₀.card) :
     IsMatching G_curr M_curr ∧
       ∀ M' : Finset (L × R), IsMatching G_curr M' →
-        A * (epochR - 1) * M'.card ≤ (epochR * B + A) * M_curr.card := by
+        A * (q - p) * M'.card ≤ q * B * M_curr.card := by
   have hM_curr : IsMatching G_curr M_curr :=
     ⟨fun _ he => (Finset.mem_filter.mp (Finset.mem_inter.mp (hM_sub he)).2).2,
      fun u v₁ v₂ h₁ h₂ => hM₀.2.1 u v₁ v₂
        (Finset.mem_inter.mp (hM_sub h₁)).1 (Finset.mem_inter.mp (hM_sub h₂)).1,
      fun u₁ u₂ v h₁ h₂ => hM₀.2.2 u₁ u₂ v
        (Finset.mem_inter.mp (hM_sub h₁)).1 (Finset.mem_inter.mp (hM_sub h₂)).1⟩
-  have hM0_curr : (epochR - 1) * M₀.card ≤ epochR * M_curr.card := by
-    have := (Nat.mul_le_mul_left epochR hM_loss).trans_eq
-      (by rw [Nat.mul_add, Nat.mul_comm epochR d])
-    have := (Nat.add_one_mul (epochR - 1) M₀.card).symm.trans
-      (by rw [Nat.sub_add_cancel (by omega)])
-    omega
   refine ⟨hM_curr, fun M' hM' => ?_⟩
   obtain ⟨hM'_old, hsplit'⟩ := isMatching_inter_edgeSet G₀ hM'
-  refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < epochR)
-  calc epochR * (A * (epochR - 1) * M'.card)
-      ≤ epochR * (A * (epochR - 1) * ((M' ∩ edgeSet G₀).card + d)) :=
-        Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _
-          (hsplit'.trans (Nat.add_le_add_left hG_add _)))
-    _ = epochR * (epochR - 1) * (A * (M' ∩ edgeSet G₀).card) +
-          A * (epochR - 1) * (d * epochR) := by ring
-    _ ≤ epochR * (epochR - 1) * (B * M₀.card) + A * (epochR - 1) * M₀.card :=
-        Nat.add_le_add (Nat.mul_le_mul_left _ (hEpoch0 _ hM'_old))
-          (Nat.mul_le_mul_left _ hd_le)
-    _ = (epochR * B + A) * ((epochR - 1) * M₀.card) := by ring
-    _ ≤ (epochR * B + A) * (epochR * M_curr.card) := Nat.mul_le_mul_left _ hM0_curr
-    _ = epochR * ((epochR * B + A) * M_curr.card) := by ring
+  by_cases hM0 : M₀.card = 0
+  · have hcurr0 : M_curr.card = 0 :=
+      Nat.eq_zero_of_le_zero
+        ((Finset.card_le_card (hM_sub.trans Finset.inter_subset_left)).trans hM0.le)
+    have hd0 : d = 0 := by
+      have : d * q = 0 := Nat.eq_zero_of_le_zero (by simpa only [hM0, Nat.mul_zero] using hd_le)
+      exact (Nat.mul_eq_zero.mp this).resolve_right (by omega)
+    have hA0 : A * (M' ∩ edgeSet G₀).card = 0 :=
+      Nat.eq_zero_of_le_zero (by simpa only [hM0, Nat.mul_zero] using hEpoch0 _ hM'_old)
+    have hsplit0 : M'.card ≤ (M' ∩ edgeSet G₀).card := by omega
+    have hAM0 : A * M'.card = 0 :=
+      Nat.eq_zero_of_le_zero ((Nat.mul_le_mul_left A hsplit0).trans hA0.le)
+    calc A * (q - p) * M'.card
+        = (q - p) * (A * M'.card) := by ring
+      _ = 0 := by rw [hAM0, Nat.mul_zero]
+      _ ≤ q * B * M_curr.card := Nat.zero_le _
+  · have hAB : A ≤ B :=
+      Nat.le_of_mul_le_mul_right (hEpoch0 M₀ hM₀) (Nat.pos_of_ne_zero hM0)
+    set kIns := (edgeSet G_curr \ edgeSet G₀).card
+    have hbudget : (q - p) * M₀.card + q * kIns ≤ q * M_curr.card := by
+      have h1 : q * M₀.card + q * kIns ≤ q * M_curr.card + d * q := by
+        simpa only [Nat.mul_add, Nat.mul_comm q d] using Nat.mul_le_mul_left q hUpdate
+      have h2 : (q - p) * M₀.card + p * M₀.card = q * M₀.card := by
+        rw [← Nat.add_mul, Nat.sub_add_cancel hpq.le]
+      omega
+    calc A * (q - p) * M'.card
+        ≤ A * (q - p) * ((M' ∩ edgeSet G₀).card + kIns) := Nat.mul_le_mul_left _ hsplit'
+      _ = (q - p) * (A * (M' ∩ edgeSet G₀).card) + (q - p) * (A * kIns) := by ring
+      _ ≤ (q - p) * (B * M₀.card) + q * (B * kIns) :=
+          Nat.add_le_add (Nat.mul_le_mul_left _ (hEpoch0 _ hM'_old))
+            (Nat.mul_le_mul (Nat.sub_le q p) (Nat.mul_le_mul_right _ hAB))
+      _ = B * ((q - p) * M₀.card + q * kIns) := by ring
+      _ ≤ B * (q * M_curr.card) := Nat.mul_le_mul_left _ hbudget
+      _ = q * B * M_curr.card := by ring
 
 /-- Two-graph snapshot lazy-epoch preservation corollary ([GuptaPeng2013], Section 3.2,
 Lemma 3.1): specializing `epoch_approx_preserved_of_subset` to `M_curr := M₀ ∩ edgeSet G_curr`
-under `|E(G₀) \ E(G_curr)| ≤ d` and `|E(G_curr) \ E(G₀)| ≤ d` (`d ≤ |M₀| / epochR`, `epochR ≥ 2`)
-certifies both `IsMatching G_curr M_curr` and
-`A * (epochR - 1) * |M'| ≤ (epochR * B + A) * |M_curr|` for every matching `M'` of `G_curr`. -/
+under the combined symmetric-difference update budget
+`|E(G₀) \ E(G_curr)| + |E(G_curr) \ E(G₀)| ≤ d` (`d * q ≤ p * |M₀|`, `p < q`) certifies both
+`IsMatching G_curr M_curr` and the tight `(1 + ε) / (1 - ε')` ratio bound
+`A * (q - p) * |M'| ≤ q * B * |M_curr|` for every matching `M'` of `G_curr`. -/
 theorem epoch_approx_preserved {L R : Type*} [Fintype L] [Fintype R] [DecidableEq L] [DecidableEq R]
-    {G₀ G_curr : L × R → Bool} {M₀ : Finset (L × R)} {A B epochR d : ℕ}
-    (hR : 2 ≤ epochR)
+    {G₀ G_curr : L × R → Bool} {M₀ : Finset (L × R)} {A B p q d : ℕ}
+    (hpq : p < q)
     (hM₀ : IsMatching G₀ M₀)
-    (hd_le : d * epochR ≤ M₀.card)
-    (hG_del : (edgeSet G₀ \ edgeSet G_curr).card ≤ d)
-    (hG_add : (edgeSet G_curr \ edgeSet G₀).card ≤ d)
+    (hd_le : d * q ≤ p * M₀.card)
+    (hUpdate : (edgeSet G₀ \ edgeSet G_curr).card + (edgeSet G_curr \ edgeSet G₀).card ≤ d)
     (hEpoch0 : ∀ M' : Finset (L × R), IsMatching G₀ M' → A * M'.card ≤ B * M₀.card) :
     let M_curr := M₀ ∩ edgeSet G_curr
     IsMatching G_curr M_curr ∧
       ∀ M' : Finset (L × R), IsMatching G_curr M' →
-        A * (epochR - 1) * M'.card ≤ (epochR * B + A) * M_curr.card :=
-  epoch_approx_preserved_of_subset hR hM₀ Finset.Subset.rfl hd_le
-    ((isMatching_inter_edgeSet G_curr hM₀).2.trans (Nat.add_le_add_left hG_del _))
-    hG_add hEpoch0
+        A * (q - p) * M'.card ≤ q * B * M_curr.card :=
+  epoch_approx_preserved_of_subset hpq hM₀ Finset.Subset.rfl hd_le
+    (by
+      have hloss := (isMatching_inter_edgeSet G_curr hM₀).2
+      omega)
+    hEpoch0
+
+/-! ### Inline Gupta–Peng Lemma 3.1 Tightness and Boundary Witnesses -/
+
+/-- Exact factor-`2` sharpness on `K_{2,2} - (0, 0)` (`ε = 0, ε' = 1/2`, attained by
+`{(0, 1), (1, 0)}`) and non-unit-fraction `ε' = 2/5` mixed delete+insert witness
+(`3 * |M'| ≤ 5 * |M_curr|`). -/
+private example :
+    (let G₁ : Fin 2 × Fin 2 → Bool := fun e => decide (e ≠ (0, 0))
+     let M₀ : Finset (Fin 2 × Fin 2) := {(0, 0), (1, 1)}
+     IsMatching G₁ (M₀ ∩ edgeSet G₁) ∧
+       IsMatching G₁ {(0, 1), (1, 0)} ∧
+       ({(0, 1), (1, 0)} : Finset (Fin 2 × Fin 2)).card = 2 * (M₀ ∩ edgeSet G₁).card ∧
+       ∀ M' : Finset (Fin 2 × Fin 2), IsMatching G₁ M' →
+         M'.card ≤ 2 * (M₀ ∩ edgeSet G₁).card) ∧
+    (let G₁ : Fin 6 × Fin 6 → Bool := fun ⟨u, v⟩ => decide (u = v ∧ (u.val < 4 ∨ u.val = 5))
+     let M₀ : Finset (Fin 6 × Fin 6) := {(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)}
+     IsMatching G₁ (M₀ ∩ edgeSet G₁) ∧
+       ∀ M' : Finset (Fin 6 × Fin 6), IsMatching G₁ M' →
+         3 * M'.card ≤ 5 * (M₀ ∩ edgeSet G₁).card) := by
+  refine ⟨?_, ?_⟩
+  · have hEp0 : ∀ M' : Finset (Fin 2 × Fin 2), IsMatching (fun _ => true) M' →
+        1 * M'.card ≤ 1 * ({(0, 0), (1, 1)} : Finset (Fin 2 × Fin 2)).card := fun M' hM' => by
+      have hle := hM'.card_le_card_left
+      have hcard : ({(0, 0), (1, 1)} : Finset (Fin 2 × Fin 2)).card = 2 := by decide
+      have hfin : Fintype.card (Fin 2) = 2 := by decide
+      omega
+    obtain ⟨hM, hB⟩ := epoch_approx_preserved (G₀ := fun _ : Fin 2 × Fin 2 => true)
+      (G_curr := fun e : Fin 2 × Fin 2 => decide (e ≠ (0, 0)))
+      (M₀ := {(0, 0), (1, 1)}) (A := 1) (B := 1) (p := 1) (q := 2) (d := 1)
+      (by decide) (by decide) (by decide) (by decide) hEp0
+    exact ⟨hM, by decide, by decide, fun M' hM' => by
+      simpa only [Nat.reduceSub, Nat.one_mul, Nat.mul_one] using hB M' hM'⟩
+  · let G₀ : Fin 6 × Fin 6 → Bool := fun ⟨u, v⟩ => decide (u = v ∧ u.val < 5)
+    let M₀ : Finset (Fin 6 × Fin 6) := {(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)}
+    have hEp0 : ∀ M' : Finset (Fin 6 × Fin 6), IsMatching G₀ M' → 1 * M'.card ≤ 1 * M₀.card :=
+      fun M' hM' => by
+        have hle := Finset.card_le_card (s := M') (t := edgeSet G₀) fun e he =>
+          Finset.mem_filter.mpr ⟨Finset.mem_univ _, hM'.1 e he⟩
+        have hG0 : (edgeSet G₀).card = 5 := by decide
+        have hM0 : M₀.card = 5 := by decide
+        omega
+    obtain ⟨hM, hB⟩ := epoch_approx_preserved (G₀ := G₀)
+      (G_curr := fun ⟨u, v⟩ => decide (u = v ∧ (u.val < 4 ∨ u.val = 5)))
+      (M₀ := M₀) (A := 1) (B := 1) (p := 2) (q := 5) (d := 2)
+      (by decide) (by decide) (by decide) (by decide) hEp0
+    exact ⟨hM, fun M' hM' => by
+      simpa only [Nat.reduceSub, Nat.one_mul, Nat.mul_one] using hB M' hM'⟩
+
+/-- Empty-matching boundary (`M₀ = ∅, d = 0, p = 0, q = 1` with `A > B`) and the pure-`ℕ`
+Gupta–Peng `(1 + 2ε + 2ε')` consequence for `2 * p ≤ q` (`0 < q`) and `A ≤ B`. -/
+private example :
+    (let G₀ : Fin 1 × Fin 1 → Bool := fun _ => false
+     IsMatching G₀ ((∅ : Finset (Fin 1 × Fin 1)) ∩ edgeSet G₀) ∧
+       ∀ M' : Finset (Fin 1 × Fin 1), IsMatching G₀ M' →
+         3 * (1 - 0) * M'.card ≤ 1 * 1 * ((∅ : Finset (Fin 1 × Fin 1)) ∩ edgeSet G₀).card) ∧
+    (∀ (A B p q m m' : ℕ), 0 < q → 2 * p ≤ q → A ≤ B →
+      A * (q - p) * m' ≤ q * B * m → q * A * m' ≤ (q * (2 * B - A) + 2 * p * A) * m) := by
+  refine ⟨epoch_approx_preserved (G₀ := fun _ : Fin 1 × Fin 1 => false)
+    (G_curr := fun _ : Fin 1 × Fin 1 => false) (M₀ := ∅) (A := 3) (B := 1) (p := 0) (q := 1)
+    (d := 0) (by decide) (by decide) (by decide) (by decide) fun M' hM' => by
+      have h0 : M' = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun e he =>
+        Bool.false_ne_true (hM'.1 e he)
+      simp only [h0, Finset.card_empty, Nat.mul_zero, le_rfl], ?_⟩
+  intro A B p q m m' hq h2p hAB hbound
+  obtain ⟨e, rfl⟩ : ∃ e, B = A + e := ⟨B - A, by omega⟩
+  obtain ⟨r, rfl⟩ : ∃ r, q = 2 * p + r := ⟨q - 2 * p, by omega⟩
+  have hsub1 : 2 * p + r - p = p + r := by omega
+  have hsub2 : 2 * (A + e) - A = A + 2 * e := by omega
+  rw [hsub1] at hbound
+  rw [hsub2]
+  refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < p + r)
+  calc (p + r) * ((2 * p + r) * A * m')
+      = (2 * p + r) * (A * (p + r) * m') := by ring
+    _ ≤ (2 * p + r) * ((2 * p + r) * (A + e) * m) := Nat.mul_le_mul_left _ hbound
+    _ ≤ (p + r) * (((2 * p + r) * (A + 2 * e) + 2 * p * A) * m) := by
+        have hgap : (p + r) * (((2 * p + r) * (A + 2 * e) + 2 * p * A) * m) =
+            (2 * p + r) * ((2 * p + r) * (A + e) * m) +
+            r * ((2 * p + r) * e + p * A) * m := by ring
+        omega
 
 end Cslib.Algorithms.Lean.MaxFlow.EDCS
 

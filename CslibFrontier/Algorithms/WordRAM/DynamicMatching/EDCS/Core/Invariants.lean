@@ -312,8 +312,8 @@ structure EpochInv (P : Params) (base : ℕ) (mem : ℕ → ℕ) : Prop where
       2 * P.phasesK * P.betaLo * M'.card ≤
         (P.phasesK + 1) * (2 * P.beta + P.betaLo) * M₀.card) ∧
     memMatching P base mem ⊆ M₀ ∩ edgeSet (memGraph P base mem) ∧
-    M₀.card ≤ (memMatching P base mem).card + d ∧
-    (edgeSet (memGraph P base mem) \ edgeSet G₀).card ≤ d
+    M₀.card + (edgeSet (memGraph P base mem) \ edgeSet G₀).card ≤
+      (memMatching P base mem).card + d
 
 /-- Exact integer maintenance potential `K_flip * Φ_EDCS + Φ_scan + Φ_ovQ + Φ_scQ`. -/
 @[expose] def memPotMaint (P : Params) (base : ℕ) (mem : ℕ → ℕ) : ℕ :=
@@ -638,11 +638,15 @@ theorem QuiescentInv.approx_bound (hq : QuiescentInv P base mem) :
       IsMatching (memGraph P base mem) M' →
       P.approxNum * M'.card ≤ P.approxDen * (memMatching P base mem).card := by
   intro M' hM'
-  obtain ⟨G₀, M₀, htau, hM₀, hEp0, hMsub, hloss, hadd⟩ := hq.epoch.witness
-  have hd_le : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤ M₀.card :=
-    (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans (htau.symm ▸ Nat.div_mul_le_self _ _)
-  simpa only [Params.approxNum, Params.approxDen] using
-    (epoch_approx_preserved_of_subset P.hR hM₀ hMsub hd_le hloss hadd hEp0).2 M' hM'
+  obtain ⟨G₀, M₀, htau, hM₀, hEp0, hMsub, hupd⟩ := hq.epoch.witness
+  have hd_le : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤ 1 * M₀.card := by
+    rw [Nat.one_mul]
+    exact (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans (htau.symm ▸ Nat.div_mul_le_self _ _)
+  have htight :=
+    (epoch_approx_preserved_of_subset (Nat.lt_of_succ_le P.hR)
+      hM₀ hMsub hd_le hupd hEp0).2 M' hM'
+  unfold Params.approxNum Params.approxDen
+  exact htight.trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))
 
 /-- Extract the certified `AbstractState P` represented by a quiescent memory state. -/
 @[expose] def QuiescentInv.abstractState (hq : QuiescentInv P base mem) : AbstractState P where
