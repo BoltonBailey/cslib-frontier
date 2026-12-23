@@ -290,6 +290,13 @@ private theorem val_equivFin_polyvalKeyToGhashKey (H : FixedBytes 16) :
   change GF2Pow128.reduceGf128Code (clmul (BitString.equivFin 128 (bf128 _)).val 2) = _
   rw [AddEquiv.apply_symm_apply, val_equivFin_bitrev128, val_equivFin_fixedBytes16EquivBits]
 
+private theorem polyvalStep_eq_clmul {hRevX : ℕ} (hlt : hRevX < 2 ^ 128) (accRev : ℕ)
+    (blk : FixedBytes 16) :
+    polyvalStep hRevX accRev blk =
+      GF2Pow128.reduceGf128Code
+        (clmul (accRev ^^^ bitrev128Nat (fixedBytesToNatLE blk)) hRevX) :=
+  congrArg GF2Pow128.reduceGf128Code (clmulFuel_eq_clmul 128 _ _ hlt)
+
 private theorem foldl_polyvalStep_eq_ghash128 (H : FixedBytes 16)
     (blocks : List (FixedBytes 16)) :
     blocks.foldl
@@ -307,10 +314,10 @@ private theorem foldl_polyvalStep_eq_ghash128 (H : FixedBytes 16)
   | append_singleton xs a ih =>
     have hlt : GF2Pow128.reduceGf128Code (clmul (bitrev128Nat (fixedBytesToNatLE H)) 2) < 2 ^ 128 :=
       val_equivFin_polyvalKeyToGhashKey H ▸ (BitString.equivFin 128 _).isLt
-    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, ih, List.map_append,
-      List.map_singleton, val_equivFin_ghash128_concat, polyvalStep,
-      clmulFuel_eq_clmul 128 _ _ hlt, val_equivFin_polyvalKeyToGhashKey,
-      val_equivFin_bitrev128, val_equivFin_fixedBytes16EquivBits]
+    rw [List.foldl_append, List.foldl_cons, List.foldl_nil, ih, polyvalStep_eq_clmul hlt,
+      List.map_append, List.map_singleton, val_equivFin_ghash128_concat,
+      val_equivFin_polyvalKeyToGhashKey, val_equivFin_bitrev128,
+      val_equivFin_fixedBytes16EquivBits]
 
 /-- **RFC 8452 Appendix A Theorem**: `polyval H blocks` equals `ghash128` evaluated on bit-reversed
 blocks with key `polyvalKeyToGhashKey (fixedBytes16EquivBits H)`, bit-reversed back into
