@@ -21,7 +21,7 @@ register_result "qubit-stabilizer-projective-3-design" where
       theorem := "Corollary 1(2), Theorem 3, and Proposition 2 Eq. (25) (qubit stabilizer states \
         are complex projective 3-designs)",
       locator := "arXiv:1510.02767v1 (SHA-256 c2485a15), §I.B–C Definition 1, Theorem 1, \
-        Theorem 2, Corollary 1(2) p. 2, §II.B Theorem 3 pp. 5–6, and §III Proposition 2 Eq. (25) \
+        Theorem 2, Corollary 1(2) p. 2, §II.C Theorem 3 pp. 5–6, and §III Proposition 2 Eq. (25) \
         p. 9" }
   ]
   theorems := [
@@ -39,7 +39,7 @@ register_result "qubit-stabilizer-projective-3-design" where
   ]
   review := .recorded
   reviewNote := "Primary source KuengGross2015 arXiv:1510.02767v1 (SHA-256 c2485a15, §I.B–C \
-    Definition 1, Theorem 1, Theorem 2, Corollary 1(2) p. 2; §II.B Theorem 3 pp. 5–6; §III \
+    Definition 1, Theorem 1, Theorem 2, Corollary 1(2) p. 2; §II.C Theorem 3 pp. 5–6; §III \
     Proposition 2 Eq. (25) and Proof of Theorem 2 & Corollary 1 pp. 9–10) inspected for locator \
     recording; awaits independent non-author six-point source check."
   scope := "Proves for every n : ℕ (including the trivial 1-state n = 0 case) that the uniform \

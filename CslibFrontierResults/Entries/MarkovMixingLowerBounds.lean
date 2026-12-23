@@ -28,7 +28,14 @@ register_result "markov-bottleneck-ratio-mixing-lower-bound" where
     Cslib.Probability.MarkovChain.IsStationary.div_conductance_le_mixingTime,
     Cslib.Probability.MarkovChain.IsStationary.mixingTime_eq_top_of_conductance_eq_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §7.2 Theorem 7.4 printed p. \
+    90 / PDF p. 106). Checked IsStationary.one_div_four_mul_conductance_le_mixingTime and \
+    conductance/mixingTime definitions in CslibFrontier.Probability.MarkovChain.MixingLowerBound \
+    (1 / (4 * Φ_*) at ε = 1/4, with general-ε corollary (1/2 - ε) / Φ_*)."
   scope := "Any finite discrete-time Markov chain P : MarkovChain S with stationary distribution \
     π : PMF S (P.IsStationary π), without requiring reversibility or strict positivity of π. Uses \
     Cslib.Probability.MarkovChain.conductance Φ_* (infimum of Q(A, Aᶜ) / π(A) over cuts with \
@@ -45,7 +52,8 @@ register_result "distinguishing-statistic-sharpened-tv-bound" where
   topic := "probability"
   sources := [
     { paper := LevinPeres2017, theorem := "Proposition 7.12*",
-      locator := "2nd ed., Section 7.3, printed p. 94 / PDF p. 110" }
+      locator := "2nd ed., Section 7.3, statement printed p. 94 / PDF p. 110 (proof printed \
+        pp. 94–95 / PDF pp. 110–111)" }
   ]
   theorems := [
     Cslib.Probability.PMF.one_sub_four_div_four_add_sq_le_dist
@@ -53,7 +61,15 @@ register_result "distinguishing-statistic-sharpened-tv-bound" where
   corollaries := [
     Cslib.Probability.PMF.one_sub_dist_mul_sq_sub_expect_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §7.3 Proposition 7.12* \
+    statement printed p. 94 / PDF p. 110, proof printed pp. 94–95 / PDF pp. 110–111; Proposition \
+    7.9, Lemma 7.10, and Remark 7.11 printed p. 93 / PDF p. 109). Checked \
+    one_sub_four_div_four_add_sq_le_dist in \
+    CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic."
   scope := "Any two distributions μ ν : PMF α on a finite type α, any real statistic f : α → ℝ, \
     and parameters σ > 0, r ≥ 0 satisfying (Var_μ(f) + Var_ν(f)) / 2 ≤ σ² and \
     |E_μ[f] - E_ν[f]| ≥ r σ (replacing equality on σ² by an upper bound strictly generalizes the \

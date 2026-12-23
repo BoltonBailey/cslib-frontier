@@ -35,7 +35,15 @@ register_result "markov-matthews-cover-time-bounds" where
     Cslib.Probability.MarkovChain.visitTime_le_harmonic_card_erase_mul_maxHittingTime,
     Cslib.Probability.MarkovChain.harmonic_mul_le_visitTime
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §10.2 eq. (10.6) printed p. \
+    129 / PDF p. 145; §11.1 eq. (11.1) printed p. 150 / PDF p. 166; §11.2 Theorem 11.2 printed p. \
+    151 / PDF p. 167 and Proposition 11.4 statement printed p. 151 / PDF p. 167, proof printed p. \
+    152 / PDF p. 168). Checked all four Matthews cover-time upper and subset lower bound theorems \
+    in CslibFrontier.Probability.MarkovChain.Matthews."
   scope := "Arbitrary finite Markov chain P : MarkovChain V ([Fintype V] [DecidableEq V]) with \
     exact ℝ≥0∞-valued tail-sum hitting, visit, and cover times (hittingTime, visitTime, \
     coverTime, maxHittingTime, maxCoverTime) and Mathlib's harmonic. Generalizes Theorem 11.2 \

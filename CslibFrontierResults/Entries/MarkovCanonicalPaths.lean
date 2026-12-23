@@ -21,9 +21,10 @@ register_result "markov-dirichlet-comparison-canonical-paths" where
     { paper := LevinPeres2017,
       theorem := "Lemma 13.18, Remark 13.19, Theorem 13.20, Corollary 13.21, Corollary 13.23, and \
         Theorem 12.4",
-      locator := "2nd ed., Section 12.2 Theorem 12.4 p. 163 / PDF p. 179; Sections 13.3–13.4 \
-        Lemma 13.18 and Remark 13.19 p. 187 / PDF p. 203, Theorem 13.20 and Corollary 13.21 \
-        p. 188 / PDF p. 204, Corollary 13.23 p. 190 / PDF p. 206" }
+      locator := "2nd ed., Section 12.2 Theorem 12.4 printed p. 163 / PDF p. 179; Section 13.3 \
+        Lemma 13.18 and Remark 13.19 printed p. 187 / PDF p. 203; Section 13.4 Theorem 13.20 \
+        and Corollary 13.21 printed p. 188 / PDF p. 204, Corollary 13.23 printed p. 190 / PDF \
+        p. 206" }
   ]
   theorems := [
     Cslib.Probability.MarkovChain.spectralGap_le_mul_of_dirichletForm_le,
@@ -43,7 +44,15 @@ register_result "markov-dirichlet-comparison-canonical-paths" where
     Cslib.Probability.MarkovChain.dirichletForm_le_of_weighted_paths,
     Cslib.Probability.MarkovChain.variance_le_congestion_mul_dirichletForm
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §12.2 Theorem 12.4 printed \
+    p. 163 / PDF p. 179; §13.3 Lemma 13.18 & Remark 13.19 printed p. 187 / PDF p. 203; §13.4 \
+    Theorem 13.20 & Corollary 13.21 printed p. 188 / PDF p. 204, Corollary 13.23 printed p. 190 / \
+    PDF p. 206). Checked all ten Dirichlet comparison, canonical-path, flow congestion, and lazy \
+    mixing-time theorems in CslibFrontier.Probability.MarkovChain.CanonicalPaths."
   scope := "Any finite discrete-time Markov chains P, P' : MarkovChain S with reference \
     distributions π, π' : PMF S allowing zero-mass states (requiring only π.support.Nontrivial \
     for spectral-gap comparisons and positive edge weights/conductances only on traversed edges; \

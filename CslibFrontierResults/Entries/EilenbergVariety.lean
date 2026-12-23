@@ -19,7 +19,7 @@ register_result "eilenberg-variety-finite-semigroups" where
       theorem := "Propositions 4.4–4.5, Theorems 4.6–4.7, and Corollary 4.8 (Eilenberg's variety \
         theorem for finite ordered semigroups and finite semigroups)",
       locator := "Author PDF (https://www.irif.fr/~jep/PDF/HandBook.pdf, SHA-256 f56fdcdf), \
-        §4.2, pp. 18–19" }
+        §4.2, printed = PDF pp. 18–19" }
   ]
   theorems := [
     Cslib.Language.OrderedPseudovariety.toPosPlusVariety_le_iff,
@@ -36,7 +36,14 @@ register_result "eilenberg-variety-finite-semigroups" where
     Cslib.Language.PlusLanguage.isRecognizable_iff_isRegular_toLanguage,
     Cslib.Language.PlusLanguage.syntacticSemigroupToSyntacticMonoid_injective
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against Pin1997 \
+    (https://www.irif.fr/~jep/PDF/HandBook.pdf, 77 pp., printed = PDF pp. 1–77, SHA-256 \
+    f56fdcdf4676a3f2e12ca1f9c0e660b07c0f87c39d17560ace669bf40fefa771: §4.2 Propositions 4.4–4.5 & \
+    Theorem 4.6 p. 18, Theorem 4.7 & Corollary 4.8 p. 19; published Springer Handbook Vol. 1 Ch. \
+    10 pagination not directly inspected). Checked all six ordered and unordered variety bijection \
+    theorems in CslibFrontier.Computability.Languages.EilenbergVariety."
   scope := "Universe-polymorphic formalization over finite alphabets A and nonempty-word \
     languages A+ (FreeSemigroup A). Proves both Pin's ordered variety correspondence \
     (Theorem 4.7: order isomorphism eilenbergOrderedVarietyEquiv and bijection \

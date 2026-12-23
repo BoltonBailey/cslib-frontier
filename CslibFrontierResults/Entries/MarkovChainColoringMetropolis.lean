@@ -33,7 +33,14 @@ register_result "metropolis-coloring-rapid-mixing" where
   corollaries := [
     Cslib.Probability.MarkovChain.isStationary_metropolisColoring
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: Example 3.5 printed p. 43 / \
+    PDF p. 59; §5.4.1 Theorem 5.8 eq. (5.18) printed pp. 70–72 / PDF pp. 86–88; §14.2 Theorem 14.6 \
+    printed p. 203 / PDF p. 219 and Corollary 14.8 printed p. 204 / PDF p. 220). Checked all four \
+    Metropolis q-coloring theorems in CslibFrontier.Probability.MarkovChain.Coloring.Metropolis."
   scope := "Any finite nonempty simple graph G : SimpleGraph V with n = |V| vertices, maximum \
     degree Δ = G.maxDegree, and q ≥ 1 colors ([NeZero q]) admitting at least one proper \
     q-coloring ((G.properColorings q).Nonempty). The chain metropolisColoring G q is defined on \

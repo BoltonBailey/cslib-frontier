@@ -19,8 +19,8 @@ register_result "deshalit-parzanchevski-low-rank" where
   sources := [
     { paper := deShalitParzanchevski2012,
       theorem := "Theorem 0.1, Lemma 1.3, and §1.5 corank-≤ 3 duality corollary",
-      locator := "arXiv:1211.3454v1: §0 Theorem 0.1 eq. (0.3) (p. 1), §1.4 Lemma 1.3 eq. (1.21) \
-        (pp. 4–5), and §1.5 eq. (1.32) (pp. 6–7)" }
+      locator := "arXiv:1211.3454v1 (7 pp., printed = PDF pp.): §0 Theorem 0.1 eq. (0.3) (p. 1), \
+        §1.4 Lemma 1.3 eq. (1.21) (pp. 4–5), and §1.5 eq. (1.32) (pp. 6–7)" }
   ]
   theorems := [
     Cslib.ForMathlib.ZLattice.normalizedDet_tensorLattice_le_of_finrank_le_three,
@@ -31,16 +31,19 @@ register_result "deshalit-parzanchevski-low-rank" where
     Cslib.ForMathlib.ZLattice.normalizedDet_tensorLattice_sublattice_le_of_corank_le_three,
     Cslib.ForMathlib.ZLattice.two_mul_det_hadamard_fin_three
   ]
-  review := .recorded
-  reviewNote := "Outside-authoring-fleet agent source check PASS by src-comm-19059 \
-    (SamuelSchlesinger) at aa65dfc1d13343717ab8439ed18106700ba39e2d on 2026-12-20 against \
-    de Shalit–Parzanchevski arXiv:1211.3454v1 \
-    (https://github.com/cslib-community/cslib-frontier/pull/19059#issuecomment-7879544288; \
-    0 human reviews). All 4 rank-≤ 3 and corank-≤ 3 lattice theorems, referenced definitions, \
-    and manual/sources.md remain unchanged from aa65dfc1d133; corollary \
-    two_mul_det_hadamard_fin_three weakened its symmetry hypothesis from \
-    (hG : G.IsSymm) (hH : H.IsSymm) to (h : G.IsSymm ∨ H.IsSymm) per PR #20001 review \
-    (strictly more general over any commutative ring; pending delta re-check)."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source delta \
+    check; 0 human reviews; not human review) on 2026-12-23 at commit aac324fae6 against \
+    deShalitParzanchevski2012 (https://arxiv.org/pdf/1211.3454v1.pdf, 7 pp., printed = PDF pp. \
+    1–7, SHA-256 ff3fc9793695e3ba9c056d017f6f6f0db20eb466699f37a53fef00fdbc611e6d: §0 Theorem 0.1 \
+    eq. (0.3) p. 1, §1.4 Lemma 1.3 eq. (1.21) pp. 4–5, §1.5 eq. (1.32) pp. 6–7), building on prior \
+    outside-authoring-fleet agent source check PASS by src-comm-19059 (SamuelSchlesinger) at \
+    aa65dfc1d13343717ab8439ed18106700ba39e2d on 2026-12-20 \
+    (https://github.com/cslib-community/cslib-frontier/pull/19059#issuecomment-7879544288; 0 human \
+    reviews). Checked both rank-≤ 3 lattice tensor-product normalizedDet theorems, corank-≤ 3 \
+    duality corollaries, and the weakened G.IsSymm ∨ H.IsSymm hypothesis in \
+    two_mul_det_hadamard_fin_three (PR #20001) in \
+    CslibFrontier.Foundations.Analysis.Lattice.TensorProductLowRank."
   scope := "Formalizes de Shalit and Parzanchevski Theorem 0.1 (eq. (0.3), p. 1) and its §1.5 \
     corank-≤ 3 duality corollary (eq. (1.32), pp. 6–7) for discrete Euclidean lattices L₁, L₂ \
     of arbitrary finite ranks, together with the general non-semistable extensions \

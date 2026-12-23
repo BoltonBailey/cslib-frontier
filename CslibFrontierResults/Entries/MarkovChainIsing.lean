@@ -37,7 +37,16 @@ register_result "markov-ising-glauber-high-temp-mixing" where
     Cslib.Probability.MarkovChain.tanh_sub_tanh_le_two_mul_tanh,
     Cslib.Probability.MarkovChain.tanh_sub_tanh_le_tanh_two_mul
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §3.3.5 printed pp. 44–45 / \
+    PDF pp. 60–61; §14.2 Theorem 14.6 printed p. 203 / PDF p. 219 and Corollary 14.8 printed p. \
+    204 / PDF p. 220; Ch. 15 Theorem 15.1(i)–(ii) & Lemma 15.3 printed pp. 215–217 / PDF pp. \
+    231–233). Checked all five Ising Glauber dynamics theorems in \
+    CslibFrontier.Probability.MarkovChain.Ising; scope discloses omitted relaxation-time bounds \
+    (15.2) and (15.5)."
   scope := "Single-site heat-bath Glauber dynamics (glauberIsing) for the Ising model Gibbs \
     distribution (isingGibbs) on any nonempty finite SimpleGraph V with n = |V| vertices and \
     maximum degree Δ. Uses the positive alignment sum isingEnergy G σ = ∑_{{u, v} ∈ E} σ(u) σ(v) \

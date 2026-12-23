@@ -26,15 +26,22 @@ register_result "pringsheim" where
   sources := [
     { paper := FlajoletSedgewick2009,
       theorem := "Theorem IV.6 (Pringsheim's Theorem)",
-      locator := "Section IV.3, printed p. 240 (proof in Note IV.13, pp. 240, 242)" }
+      locator := "Section IV.3, printed p. 240 / AC.pdf PDF p. 254 (proof in Note IV.13, \
+        printed pp. 240, 242 / PDF pp. 254, 256)" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.pringsheim_no_analytic_continuation,
     Cslib.Combinatorics.Analytic.pringsheim_not_analyticAt
   ]
-  review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (AC.pdf, Section IV.3, \
-    pp. 240, 242); independent source review pending."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against \
+    FlajoletSedgewick2009 (https://ac.cs.princeton.edu/home/AC.pdf, 824 PDF pp., SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584, offset +14: Section IV.3 \
+    Theorem IV.6 printed p. 240 / PDF p. 254, Note IV.13 proof printed pp. 240, 242 / PDF pp. 254, \
+    256). Checked pringsheim_no_analytic_continuation and pringsheim_not_analyticAt in \
+    CslibFrontier.Foundations.Combinatorics.Analytic.Pringsheim: nonnegative real coefficients and \
+    finite positive radius R match Theorem IV.6."
   scope := "For a nonnegative real sequence `a : ℕ → ℝ` (`∀ n, 0 ≤ a n`) whose complex scalar \
     power series `p = FormalMultilinearSeries.ofScalars ℂ (fun n => (a n : ℂ))` represents `f` on \
     `Metric.ball 0 R` with finite positive radius of convergence `p.radius = ENNReal.ofReal R` \
@@ -50,8 +57,9 @@ register_result "exponential-growth-formula" where
   sources := [
     { paper := FlajoletSedgewick2009,
       theorem := "Theorem IV.7 (Exponential Growth Formula)",
-      locator := "Section IV.3, printed p. 244 (Eq. (17) & Note IV.14, p. 244; Cauchy bound: \
-        Proposition IV.1 Eq. (18), p. 246)" }
+      locator := "Section IV.3, printed p. 244 / AC.pdf PDF p. 258 (Eq. (17) & Note IV.14, \
+        printed p. 244 / PDF p. 258; Cauchy bound: Proposition IV.1 Eq. (18), printed p. 246 / \
+        PDF p. 260)" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.exponential_growth_formula,
@@ -62,9 +70,15 @@ register_result "exponential-growth-formula" where
     Cslib.Combinatorics.Analytic.norm_coeff_le_div_pow,
     Cslib.Combinatorics.Analytic.isBigO_coeff_inv_pow
   ]
-  review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (AC.pdf, Section IV.3, \
-    pp. 240, 244, and 246); independent source review pending."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against \
+    FlajoletSedgewick2009 (https://ac.cs.princeton.edu/home/AC.pdf, 824 PDF pp., SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584, offset +14: Section IV.3 \
+    Theorem IV.7, Eq. (17), and Note IV.14 printed p. 244 / PDF p. 258; Proposition IV.1 Eq. (18) \
+    printed p. 246 / PDF p. 260). Checked exponential_growth_formula, \
+    exponential_growth_formula_of_nonneg, and Cauchy coefficient corollaries in \
+    CslibFrontier.Foundations.Combinatorics.Analytic.Pringsheim."
   scope := "`exponential_growth_formula` formalizes Theorem IV.7 for any function `f : ℂ → ℂ` \
     with Taylor series `p` at `0`: equating `p.radius` to the supremum radius `R > 0` of open \
     disks `Metric.eball 0 r` on which `f` admits an analytic continuation `g =ᶠ[𝓝 0] f`, it \
@@ -88,9 +102,11 @@ register_result "supercritical-sequence-asymptotics" where
   sources := [
     { paper := FlajoletSedgewick2009,
       theorem := "Theorem V.1 (Asymptotics of supercritical sequence), univariate coefficient part",
-      locator := "Section V.2.2, Definition V.1 & Theorem V.1, printed pp. 294–295 (contrast \
-        Daffodil Lemma: Section IV.6, Definition IV.5 & Lemma IV.1, pp. 266–267; surjections \
-        application: Example IV.7 Eq. (32), pp. 259–260 & Example V.1, p. 296)" }
+      locator := "Section V.2.2, Definition V.1 & Theorem V.1, printed pp. 294–295 / AC.pdf PDF \
+        pp. 308–309 (contrast Daffodil Lemma: Section IV.6, Definition IV.5 & Lemma IV.1, \
+        printed pp. 266–267 / PDF pp. 280–281; surjections application: Example IV.7 Eq. (32), \
+        printed pp. 259–260 / PDF pp. 273–274 & Section V.2.3 Example V.1, printed p. 296 / \
+        PDF p. 310)" }
   ]
   theorems := [
     Cslib.Combinatorics.Analytic.supercritical_seq_isBigO,
@@ -101,10 +117,16 @@ register_result "supercritical-sequence-asymptotics" where
     Cslib.Combinatorics.Analytic.orderedBell_div_factorial_isBigO,
     Cslib.Combinatorics.Analytic.orderedBell_div_factorial_isEquivalent
   ]
-  review := .recorded
-  reviewNote := "Locators verified against the CUP 2009 printed text (AC.pdf, Section IV.6, \
-    pp. 266–267; Section V.2.2, pp. 294–295; Examples IV.7 & V.1, pp. 259–260, 296); independent \
-    source review pending."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against \
+    FlajoletSedgewick2009 (https://ac.cs.princeton.edu/home/AC.pdf, 824 PDF pp., SHA-256 \
+    0ea919997c052b567fad61407092f79d6ce9dd17934c7e9f124dcde3390d5584, offset +14: Section V.2.2 \
+    Definition V.1 & Theorem V.1 printed pp. 294–295 / PDF pp. 308–309; Section IV.6 Definition \
+    IV.5 & Lemma IV.1 printed pp. 266–267 / PDF pp. 280–281; Example IV.7 printed pp. 259–260 / \
+    PDF pp. 273–274; Section V.2.3 Example V.1 printed p. 296 / PDF p. 310). Checked \
+    supercritical_seq_isBigO and supercritical_seq_isEquivalent; scope discloses omitted bivariate \
+    mean/variance and positive-root hypothesis."
   scope := "`supercritical_seq_isBigO` and `supercritical_seq_isEquivalent` formalize the \
     univariate coefficient expansion of Theorem V.1 (p. 294): for a power series `G` with \
     nonnegative real coefficients `g n ≥ 0` on `Metric.ball 0 R'`, a positive root `0 < ρ < R'` \

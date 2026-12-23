@@ -18,13 +18,25 @@ register_result "yao-next-bit" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorems 3.4 and 3.6",
-      locator := "Version 0.6, Section 3.5, printed pp. 64 and 67. Attack Game 3.2 and \
-        Definition 3.3, p. 64." }
+      locator := "Version 0.6, Section 3.5, printed pp. 64–67 (PDF pp. 80–83): Attack Game 3.2, \
+        Definition 3.3, and Theorem 3.4 statement printed p. 64 (PDF p. 80; proof pp. 65–66 / \
+        PDF pp. 81–82), Lemma 3.5 printed p. 66 (PDF p. 82), and Theorem 3.6 printed p. 67 \
+        (PDF p. 83)" }
   ]
   theorems := [
     Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictable,
     Cslib.Crypto.pseudorandomGenerator_iff_nextBitUnpredictableRandomIndex
   ]
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, Version 0.6, 1130 PDF pp., Ch. 3 offset +16, SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: §3.5 Attack Game 3.2, \
+    Definition 3.3, and Theorem 3.4 printed pp. 64–66 / PDF pp. 80–82; Lemma 3.5 printed p. 66 / \
+    PDF p. 82; Theorem 3.6 printed p. 67 / PDF p. 83). Checked both \
+    pseudorandomGenerator_iff_nextBitUnpredictable* theorems in \
+    CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit; scope discloses binary index \
+    encoding and dyadicSize (L(n) - 1) reduction factor."
   scope := "A deterministic polynomial-time generator maps each n-bit seed to L(n) bits, \
     with L(n) > n. Seeds are uniform and adversaries are uniform strict PPT with unary security \
     parameter. In Attack Game 3.2 the predictor chooses a binary position before seeing the \

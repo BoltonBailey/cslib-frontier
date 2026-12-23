@@ -20,9 +20,10 @@ register_result "e8-theta-shell-counts" where
       theorem := "§3.2 (Λ₈ = E₈, Θ_{Λ₈} = E₄, and r_{E₈}(2n) = 240 σ₃(n) for n ≥ 1); \
         with §1.3 Prop. 2 Cor. 1 eq. (7), §2.1 Prop. 4 Cor., §2.2 Prop. 5 eq. (13), and \
         §3.1 eq. (32)",
-      locator := "In The 1-2-3 of Modular Forms (2008), §3.2 pp. 31–34 (E₈, Θ_{Λ₈} = E₄, and \
-        240 σ₃(n) on p. 34; zero vector on p. 33); dim M₄(Γ₁) = 1 on pp. 10, 15, 18; E₄ \
-        expansion on pp. 16–17; θ₃, θ₄, θ₂ on pp. 27–28" }
+      locator := "In The 1-2-3 of Modular Forms (2008), author PDF fulltext.pdf (printed = PDF \
+        pp. 1–103), §3.2 pp. 31–34 (E₈, Θ_{Λ₈} = E₄, and 240 σ₃(n) on p. 34; zero vector on \
+        p. 33); dim M₄(Γ₁) = 1 on pp. 10, 15, 18; E₄ expansion on pp. 16–17; θ₃, θ₄, θ₂ on \
+        pp. 27–28" }
   ]
   theorems := [
     Cslib.ForMathlib.ZLattice.e8ThetaForm_eq_E4,
@@ -35,14 +36,16 @@ register_result "e8-theta-shell-counts" where
     Cslib.ForMathlib.ZLattice.hasSum_e8ThetaForm,
     Cslib.ForMathlib.ZLattice.e8ThetaForm_hasSum_qExpansion
   ]
-  review := .recorded
-  reviewNote := "Locators inspected visually against Zagier (2008) author-hosted PDF \
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against Zagier2008 \
     (https://people.mpim-bonn.mpg.de/zagier/files/doi/10.1007/978-3-540-74119-0_1/fulltext.pdf, \
-    103 pp., printed pp. 1–103, SHA-256 \
-    95a76c0978676f85833317a553aaa0df91f4dd3545139bf89647b272fe83e33b): §1.3 Prop. 2 Cor. 1 \
-    eq. (7) (p. 10), §2.1 Prop. 4 Cor. (p. 15; recalled p. 18), §2.2 Prop. 5 eq. (13) \
-    (pp. 16–17), §3.1 eq. (32) (pp. 27–28), and §3.2 eq. (36) and E₈ discussion (pp. 31–34). \
-    Awaits independent outside-authoring-fleet six-point source comparison."
+    103 pp., printed = PDF pp. 1–103, SHA-256 \
+    95a76c0978676f85833317a553aaa0df91f4dd3545139bf89647b272fe83e33b: §1.3 Prop. 2 Cor. 1 eq. (7) \
+    p. 10, §2.1 Prop. 4 Cor. p. 15 / p. 18, §2.2 Prop. 5 eq. (13) pp. 16–17, §3.1 eq. (32) pp. \
+    27–28, and §3.2 eq. (36) & E₈ shell counts pp. 31–34). Checked e8ThetaForm_eq_E4, \
+    e8Lattice_shell_ncard_pos, e8Lattice_shell_ncard, and e8Lattice_shell_zero in \
+    CslibFrontier.Foundations.Analysis.Lattice.E8Theta."
   scope := "Covers the concrete even unimodular lattice e8Lattice = D₈⁺ in EuclideanSpace ℝ \
     (Fin 8) (reusing SiegelWeilEisenstein.lean), its self-duality dualSubmodule_e8Lattice_eq, \
     the weight-4 level-1 modular form e8ThetaForm = (θ₃⁸ + θ₄⁸ + θ₂⁸) / 2, its unconditional \

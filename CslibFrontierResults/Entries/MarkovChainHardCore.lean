@@ -31,7 +31,16 @@ register_result "markov-hardcore-glauber-mixing" where
     Cslib.Probability.MarkovChain.isStationary_glauberHardCore,
     Cslib.Probability.MarkovChain.hardCorePartitionFn_one_eq_indepSetCount
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against LevinPeres2017 \
+    (https://pages.uoregon.edu/dlevin/MARKOV/mcmt2e.pdf, 2nd ed., 461 PDF pp., offset +16, SHA-256 \
+    9ef39f9467d9647ff3f5e8747b9ce24b7a90d13be2f8156fbd827b95b661a772: §3.3.4 printed pp. 43–44 / \
+    PDF pp. 59–60, Exercise 3.2 printed p. 45 / PDF p. 61, §5.4.2 Theorem 5.9 printed pp. 72–73 / \
+    PDF pp. 88–89, §14.2 Theorem 14.6 printed p. 203 / PDF p. 219 and Corollary 14.8 printed p. \
+    204 / PDF p. 220). Checked all three hard-core Glauber dynamics theorems in \
+    CslibFrontier.Probability.MarkovChain.HardCore (Δ * lam < 1 + lam, i.e., lam < (Δ - 1)⁻¹ for Δ \
+    ≥ 2)."
   scope := "Any finite nonempty simple graph G on V with n = |V| vertices and maximum degree \
     Δ = G.maxDegree, and any fugacity lam ≥ 0 (including lam = 0). Defines hardCoreWeight, \
     hardCorePartitionFn, hardCoreGibbs, hardCoreUpdate, and glauberHardCore on the ambient space \

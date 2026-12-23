@@ -82,7 +82,14 @@ register_result "beaver-squaring-triples-spdz-lifting-and-randbits" where
     soundness (≤ 2 / q over prime ZMod q, without MACCheck composition or opening privacy), and \
     uniform random-bit generation from random nonzero squares (r ≠ 0) over odd prime fields \
     ZMod q (omitting the r = 0 abort/restart step)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) Beaver squaring, authenticated online squaring, \
+    pair-sacrifice soundness (≤ 2 / q), and odd-prime random-bit theorems (all five registered \
+    theorems) in CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring. Title and scope accurately \
+    disclose proper coalitions (I ≠ Finset.univ), unrestricted ProbComp simulation, and omitted r \
+    = 0 restart."
 
 register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
   title := "Active 2-out-of-3 replicated secret-sharing opening and batched multiplication verify"
@@ -107,7 +114,14 @@ register_result "replicated-3pc-active-opening-and-batch-mul-verify" where
     r : Fin M → F (not derived from coin-flipping or a PRG), achieving perfect completeness, \
     active-opening soundness ≤ 1 / |F|, and perfect transcript privacy. Standalone 1-corrupted \
     active simulation with abort lives in Replicated3PC.Malicious."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) 2-out-of-3 replicated secret-sharing active opening \
+    detection, error extraction, and batched multiplication verification theorems (all seven \
+    registered theorems) in CslibFrontier.Crypto.Protocols.MPC.Replicated3PC.BatchVerify. Title \
+    and scope accurately disclose explicit uniform challenge vector r and ≤ 1 / |F| active-opening \
+    soundness."
 
 register_result "fkn-private-simultaneous-messages-and-barrington-nc1" where
   title := "Feige–Kilian–Naor private simultaneous messages and Kilian-randomized NC¹ PSM"
@@ -198,7 +212,13 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
     fair-coin slack; full malicious-receiver simulation for arbitrary chosen messages is not \
     proved). Primary asymptotic security theorems live in BellareMicaliOT.Security \
     (DDH.bmOTSemiHonestSenderSecure and CDH.bmOTMaliciousBothRandomMessagesSecure)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) concrete finite-control Bellare–Micali 1-out-of-2 \
+    OT security reductions and fixed-group tightness refutations (all eleven registered theorems) \
+    in CslibFrontier.Crypto.Computational.BellareMicaliOT.Concrete. Title and scope accurately \
+    disclose finite-control resource profiles, fair-coin slacks, and random-message scope."
 
 end
 
@@ -247,7 +267,13 @@ register_result "freexor-garbling-prv-sim-from-ccr" where
     phiXor (with explicit universal PPT simulator simWord hash), distinct from \
     Choi–Katz–Kumaresan–Zhou (2012) Theorem 3 (dual-key Definition 4 with 2PC) and \
     Kolesnikov–Schneider (2008) in the ROM (obliviousness and validity are not treated here)."
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) Free-XOR circuit-garbling prv.sim \
+    simulation-privacy theorems (negligible_prvSimAdvantage_freeXOR, prvSim_freeXOR) in \
+    CslibFrontier.Crypto.Primitives.Garbling.FreeXOR.PrvSim. Title and scope accurately state \
+    uniform strict-PPT prv.sim security over phiXor from CircularCorrelationRobust."
 
 section
 open Cslib.Crypto.Protocols.SecretSharing.Shamir
@@ -351,7 +377,8 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
   review := .recorded
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
-  title := "Semi-honest Circuit-PSI correctness and privacy in the (F_OPPRF, F_EQ)-hybrid model"
+  title := "Concrete semi-honest Circuit-PSI correctness and simulation bounds in the \
+    seed-leaking (F_OPPRF, F_EQ)-hybrid model (unrestricted simulators)"
   topic := "cryptography"
   original := true
   sources := []
@@ -394,7 +421,8 @@ register_result "dh-oprf-rom-pseudorandomness-from-cdh" where
   review := .recorded
 
 register_result "okvs-opprf-table-layer-ideal-oprf-hybrid" where
-  title := "Programmed-query OKVS-based OPPRF table correctness and sender privacy"
+  title := "Concrete programmed-query OKVS-based OPPRF table-layer correctness and key-leaking \
+    simulation in the ideal-OPRF hybrid model (unrestricted simulator)"
   topic := "cryptography"
   original := true
   sources := []

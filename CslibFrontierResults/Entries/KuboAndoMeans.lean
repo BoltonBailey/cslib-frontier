@@ -40,11 +40,16 @@ register_result "kubo-ando-parallel-sum" where
     Cslib.ForMathlib.Matrix.le_parallelSum_iff,
     Cslib.ForMathlib.Matrix.parallelSum_conj_le_add_smul_one
   ]
-  review := .recorded
-  reviewNote := "Author checked the local GDZ PDF scan KuboAndo1980.pdf (Math. Ann. 246, 1980, \
-    pp. 205–224 / GDZ LOG_0041 PDF pp. 2–21, SHA-256 \
-    09f25962a8979d84c0d65bec637901b83cc09b0420667de7850499bb2d943aea) directly against the Lean \
-    definitions and theorem statements; awaiting independent post-edit check."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against KuboAndo1980 \
+    (https://gdz.sub.uni-goettingen.de/download/pdf/PPN235181684_0246/LOG_0041.pdf, Math. Ann. \
+    246, 1980, 21 PDF pp. = GDZ cover + printed pp. 205–224, offset -203, SHA-256 \
+    09f25962a8979d84c0d65bec637901b83cc09b0420667de7850499bb2d943aea; visually inspected rendered \
+    scan pages: §2 (I) printed p. 206 / PDF p. 3, (II)₀ & Eq. (2.4) printed p. 207 / PDF p. 4, §3 \
+    Theorem 3.5 (I')–(II') printed p. 211 / PDF p. 8). Checked all five parallelSum theorems in \
+    CslibFrontier.Foundations.LinearAlgebra.Matrix.KuboAndoMeans; scope discloses \
+    finite-dimensional PosDef domain and omission of semidefinite limit axiom (III)."
   scope := "Finite-dimensional matrix parallel addition parallelSum A B := (A⁻¹ + B⁻¹)⁻¹ on \
     Matrix n n 𝕜 over any [RCLike 𝕜] under the Loewner partial order (MatrixOrder). \
     [KuboAndo1980] §2 defines Eq. (2.4) for invertible operators and cites Anderson–Trapp for \
@@ -109,11 +114,17 @@ register_result "kubo-ando-geometric-mean" where
     Cslib.ForMathlib.Matrix.geomMeanWeighted_conj_eq,
     Cslib.ForMathlib.Matrix.operator_weighted_hm_gm_am_ineq
   ]
-  review := .recorded
-  reviewNote := "Author checked the local GDZ PDF scan KuboAndo1980.pdf (Math. Ann. 246, 1980, \
-    pp. 205–224 / GDZ LOG_0041 PDF pp. 2–21, SHA-256 \
-    09f25962a8979d84c0d65bec637901b83cc09b0420667de7850499bb2d943aea) directly against the Lean \
-    definitions and theorem statements; awaiting independent post-edit check."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against KuboAndo1980 \
+    (https://gdz.sub.uni-goettingen.de/download/pdf/PPN235181684_0246/LOG_0041.pdf, Math. Ann. \
+    246, 1980, 21 PDF pp. = GDZ cover + printed pp. 205–224, offset -203, SHA-256 \
+    09f25962a8979d84c0d65bec637901b83cc09b0420667de7850499bb2d943aea; visually inspected rendered \
+    scan pages: §2 (I) printed p. 206 / PDF p. 3, (II)₀ & Eq. (2.5)–(2.6) printed p. 207 / PDF p. \
+    4, §3 Eq. (3.8) printed p. 210 / PDF p. 7 & Thms. 3.3, 3.5 printed p. 211 / PDF p. 8, §4 Cor. \
+    4.2 & Eq. (4.1)–(4.2) printed p. 213 / PDF p. 10, Cor. 4.3 & Thm. 4.5 printed p. 214 / PDF p. \
+    11, Thm. 4.8 (I'') printed p. 215 / PDF p. 12). Checked all eleven geomMean and \
+    geomMeanWeighted theorems; scope discloses PosDef domain and t = 1/2 bounds."
   scope := "Finite-dimensional operator geometric mean geomMean A B := S * CFC.sqrt (S⁻¹ * B * \
     S⁻¹) * S (S := CFC.sqrt A) and weighted geometric mean geomMeanWeighted t A B := S * \
     CFC.rpow (S⁻¹ * B * S⁻¹) t * S on Matrix n n 𝕜 over [RCLike 𝕜]. Proves symmetry A # B = B # A, \

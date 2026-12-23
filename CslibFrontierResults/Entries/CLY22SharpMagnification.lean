@@ -23,8 +23,8 @@ register_result "cly22-polylog-seed-b2-hash" where
     { paper := ChenLiYang2022,
       theorem := "Construction 5 and Theorem 3.9 (explicit polylogarithmic-seed almost-universal \
         B₂ hash family); Construction 4 and Lemma 3.5 (expander-walk B₂ hash)",
-      locator := "CCC 2022 (LIPIcs Vol. 234, DOI 10.4230/LIPIcs.CCC.2022.23), §3.3, \
-        pp. 23:20–23:22; ECCC TR22-086 (2022, SHA-256 19636165), §3.3, pp. 21–26" }
+      locator := "CCC 2022 (LIPIcs Vol. 234, Art. 23, DOI 10.4230/LIPIcs.CCC.2022.23), §3.3, \
+        printed pp. 23:20–23:22 (PDF pp. 20–22)" }
   ]
   theorems := [
     Cslib.MCSP.SharpMagnification.clyFinalHashB2_asymptotic_step,
@@ -34,11 +34,17 @@ register_result "cly22-polylog-seed-b2-hash" where
   corollaries := [
     Cslib.MCSP.SharpMagnification.explicitExpanderWalkHashB2_asymptotic_step
   ]
-  review := .recorded
-  reviewNote := "Primary open-access ECCC TR22-086 PDF (41 pages, SHA-256 \
-    19636165c27fd72e658a64bba4c45b8786ca45b7ae6d22be09f41ac7a4e76350) inspected by author for \
-    locator recording; published CCC 2022 LIPIcs Vol. 234 locators aligned via separate-context \
-    check; awaits independent outside-authoring-fleet primary-source check."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against ChenLiYang2022 \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol234-ccc2022/LIPIcs.CCC.2022.23/\
+    LIPIcs.CCC.2022.23.pdf, LIPIcs Vol. 234 Art. 23, 37 pp., printed p. 23:k = PDF p. k, SHA-256 \
+    160f471faa3d451081fab41d73e16fb56cad059bd978ab7f1d8e49d73b5d4992: §3.3 Construction 4 & Lemma \
+    3.5 printed p. 23:20 / PDF p. 20, Construction 5 & Theorem 3.9 printed pp. 23:21–23:22 / PDF \
+    pp. 21–22; secondary ECCC TR22-086 mirror was anti-bot-gated and not re-fetched). Checked \
+    clyFinalHashB2_asymptotic_step, clyFinalSeedLen_isLittleO_log_pow_five, and \
+    computableInPolyTime_clyFinalHashEval; scope discloses β = 2 specialization, omitted CC⁰[2] \
+    depth/wire bounds, and internal substitutes."
   scope := "Constructs a uniform polynomial-time computable (ComputableInPolyTime) binary-seeded \
     almost-universal B₂ hash family clyFinalHashB2 / clyFinalHashEval for every output-length \
     schedule ℓ eventually satisfying 1 ≤ ℓ n ≤ (Nat.log 2 n) ^ 2 / \
@@ -65,9 +71,9 @@ register_result "cly22-asymptotic-hardness-magnification" where
   sources := [
     { paper := ChenLiYang2022,
       theorem := "Theorems 4.1, 4.5, 1.2, and 1.3; Lemma 4.2; Definition 4.4",
-      locator := "CCC 2022 (LIPIcs Vol. 234, DOI 10.4230/LIPIcs.CCC.2022.23), §1.2 \
-        pp. 23:5–23:7, §4.1 pp. 23:24–23:26, §4.3 pp. 23:27–23:28; ECCC TR22-086 (2022, \
-        SHA-256 19636165), §1.2 pp. 6–7 and §§4.1, 4.3 pp. 26–30" }
+      locator := "CCC 2022 (LIPIcs Vol. 234, Art. 23, DOI 10.4230/LIPIcs.CCC.2022.23), §1.2 \
+        printed pp. 23:5–23:7 (PDF pp. 5–7), §4.1 printed pp. 23:24–23:26 (PDF pp. 24–26), and \
+        §4.3 printed pp. 23:27–23:28 (PDF pp. 27–28)" }
   ]
   theorems := [
     Cslib.MCSP.SharpMagnification.exists_probB2_of_hashedSlice_complexity_le,
@@ -79,11 +85,17 @@ register_result "cly22-asymptotic-hardness-magnification" where
     Cslib.MCSP.SharpMagnification.asymptotic_polyTime_explicitObstruction_magnification,
     Cslib.MCSP.SharpMagnification.asymptotic_quasipoly_explicitObstruction_not_EXP_subset_PPoly
   ]
-  review := .recorded
-  reviewNote := "Primary open-access ECCC TR22-086 PDF (41 pages, SHA-256 \
-    19636165c27fd72e658a64bba4c45b8786ca45b7ae6d22be09f41ac7a4e76350) inspected by author for \
-    locator recording; published CCC 2022 LIPIcs Vol. 234 locators aligned via separate-context \
-    check; awaits independent outside-authoring-fleet primary-source check."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against ChenLiYang2022 \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol234-ccc2022/LIPIcs.CCC.2022.23/\
+    LIPIcs.CCC.2022.23.pdf, LIPIcs Vol. 234 Art. 23, 37 pp., printed p. 23:k = PDF p. k, SHA-256 \
+    160f471faa3d451081fab41d73e16fb56cad059bd978ab7f1d8e49d73b5d4992: §1.2 Theorems 1.2–1.3 \
+    printed pp. 23:5–23:7 / PDF pp. 5–7, §4.1 Theorem 4.1 & Lemma 4.2 printed pp. 23:24–23:26 / \
+    PDF pp. 24–26, §4.3 Definition 4.4 & Theorem 4.5 printed pp. 23:27–23:28 / PDF pp. 27–28; \
+    secondary ECCC TR22-086 mirror was anti-bot-gated and not re-fetched). Checked all eight \
+    magnification theorems in AsymptoticMagnification.lean; scope discloses concrete library \
+    constants, β = 2, and padding/monotonicity hypotheses."
   scope := "Formalizes CLY22 Lemma 4.2, Theorem 4.1, Theorem 1.2, Theorem 1.3, Definition 4.4 \
     (ExplicitObstruction), and Theorem 4.5 with its P and EXP corollaries over multi-tape Turing \
     machines (DTIME, NTIME, P, NP, EXP, NEXP over encBits) and fan-in-2 circuits (B₂ circuits \

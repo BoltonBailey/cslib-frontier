@@ -97,9 +97,9 @@ register_result "schoenebeck-grigoriev-three-xor-ns-pc-vs-sos-separation" where
   sources := [
     { paper := Schoenebeck2008,
       theorem := "Theorem 11, Theorem 12 (3-XOR / 3-CNF), and Lemma 13",
-      locator := "Author PDF LasserreNew.pdf (Dec. 6, 2008), §2–3, pp. 7–10" },
+      locator := "Author PDF LasserreNew.pdf (Dec. 6, 2008), §2–3, printed = PDF pp. 7–10" },
     { paper := Grigoriev2001,
-      theorem := "Theorem (p. 9) and Corollaries 1–2",
+      theorem := "Theorem (printed p. 8 / PDF p. 9) and Corollaries 1-2",
       locator := "HAL hal-03047203v1 (TCS 259, 2001), PDF pp. 9, 12–13 (printed pp. 8, 11–12)" }
   ]
   theorems := [
@@ -114,12 +114,17 @@ register_result "schoenebeck-grigoriev-three-xor-ns-pc-vs-sos-separation" where
     Cslib.Logic.PL.exists_unsat_rhs_of_lt,
     Cslib.Logic.PL.not_derives_xorParitySystem_empty_true
   ]
-  review := .recorded
-  reviewNote := "Checked against Schoenebeck2008 author PDF LasserreNew.pdf (SHA-256 b9094493, \
-    Dec. 6, 2008: Definition 10 and Theorem 11 p. 7, Theorem 12 and Lemma 13 p. 8, Claim 14 \
-    p. 10) and Grigoriev2001 HAL hal-03047203v1 (SHA-256 b2b1aebd, TCS 259, 2001: Theorem PDF \
-    p. 9, Lemma 8 and Corollary 1 PDF p. 12, Corollary 2 PDF p. 13). Awaits independent PR \
-    review; not human review."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against Schoenebeck2008 \
+    (https://schoeneb.people.si.umich.edu/papers/LasserreNew.pdf, Dec. 6, 2008, 19 pp., printed = \
+    PDF pp., SHA-256 b909449375ade807c55f4992b08ea9c4c57e412605edf947b56a199226c15413: Definition \
+    10 & Theorem 11 p. 7, Theorem 12 & Lemma 13 p. 8, Claim 14 p. 10) and Grigoriev2001 \
+    (https://hal.science/hal-03047203v1/document, HAL hal-03047203v1, 15 PDF pp., offset +1 for \
+    cover, SHA-256 b2b1aebdffc3c502a0cf894b21b4b62f7cc2ed7a7052c572a875c4883a3c6d85: §2 Theorem \
+    printed p. 8 / PDF p. 9, §3 Lemma 8 & Corollary 1 printed p. 11 / PDF p. 12, Corollary 2 \
+    printed p. 12 / PDF p. 13). Checked all five 3-XOR boundary-expander SOS/Psatz vs. NS/PC(char \
+    2) theorems in CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparation."
   scope := "For every n ≥ 2^48, establishes the existence of an unsatisfiable 3-uniform 3-XOR \
     boundary-expander system (H, b) of n + 1 equations on Fin n whose 4 * (n + 1)-clause 3-CNF \
     expansion xorCNF H b simultaneously has: (1) over every commutative ring R of characteristic \
@@ -140,13 +145,15 @@ register_result "toran-worz-colored-gi-resolution-linear-width" where
     { paper := ToranWorz2022,
       theorem := "Definition 10, Theorem 17, Observation 18, Theorem 23, Corollary 24, \
         Corollary 34, and Theorem 35",
-      locator := "LIPIcs vol. 216 (CSL 2022), Art. 36, pp. 36:7, 36:9, 36:11–36:13, 36:15" },
+      locator := "LIPIcs vol. 216 (CSL 2022), Art. 36, printed pp. 36:7, 36:9, 36:11–36:13, \
+        36:15 (PDF pp. 7, 9, 11–13, 15)" },
     { paper := AtseriasDalmau2008,
       theorem := "Definition 2, Lemma 3, Theorem 2, and Theorem 3",
-      locator := "UPC submitted preprint (Sept. 2, 2005, submitted.pdf), §3–4, pp. 5–7" },
+      locator := "UPC submitted preprint (Sept. 2, 2005, submitted.pdf), §3–4, printed = PDF \
+        pp. 5–7" },
     { paper := CaiFurerImmerman1992,
       theorem := "Theorem 6.4 and Corollary 6.5",
-      locator := "Section 6, pp. 17–18 (authors' copy opt.pdf)" }
+      locator := "Section 6, printed = PDF pp. 17–18 (authors' copy opt.pdf)" }
   ]
   theorems := [
     Cslib.Logic.PL.CNF.not_refutableInWidth_coloredIsoCNF_of_pebbleWinsForever,
@@ -161,13 +168,20 @@ register_result "toran-worz-colored-gi-resolution-linear-width" where
     Cslib.Logic.PL.CNF.card_vars_coloredIsoCNF_le,
     Cslib.Logic.PL.CNF.satisfiable_coloredIsoCNF_iff
   ]
-  review := .recorded
-  reviewNote := "Checked against ToranWorz2022 LIPIcs CSL 2022 Art. 36 (SHA-256 2ec98f94, \
-    pp. 36:7–36:15; journal version ToranWorz2023 ACM TOCL 24(3) not inspected locally), \
-    AtseriasDalmau2008 UPC submitted preprint (SHA-256 67608688, §3–4 pp. 5–7), and \
-    CaiFurerImmerman1992 opt.pdf (SHA-256 8ec3a622, §6 pp. 17–18); BenSassonWigderson2001 (used \
-    via SizeWidth.lean for the size lower bound) was not re-inspected locally in this pass. \
-    Awaits independent PR review; not human review."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context primary-source check; 0 \
+    human reviews; not human review) on 2026-12-23 at commit aac324fae6 against ToranWorz2022 \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol216-csl2022/LIPIcs.CSL.2022.36/\
+    LIPIcs.CSL.2022.36.pdf, 18 pp., printed 36:k = PDF p. k, SHA-256 \
+    2ec98f94009c765437cf44e3250ed7472bff5265f7ee04376770bfd6bde52110: Def. 10 p. 36:7, Thm. 17 p. \
+    36:9, Obs. 18 p. 36:11, Thm. 23 p. 36:12, Cor. 24 p. 36:13, Cor. 34 & Thm. 35 p. 36:15), \
+    AtseriasDalmau2008 (https://www.cs.upc.edu/~atserias/papers/width/submitted.pdf, 15 pp., \
+    printed = PDF pp., SHA-256 676086888f85c8c0f2a8279225e3569b764961a4302d1c9dbd0c5464264b5777: \
+    §3–4 Def. 2, Lem. 3, Thms. 2–3 pp. 5–7), and CaiFurerImmerman1992 \
+    (https://people.cs.umass.edu/~immerman/pub/opt.pdf, 22 pp., printed = PDF pp., SHA-256 \
+    8ec3a622cfdfdda54ca8b2d501fb42a569b656ec7fe5404a5c4c23487e0e611f: §6 Thm. 6.4 p. 17 & Cor. 6.5 \
+    p. 18). Checked all six colored-GI resolution width, space, and size theorems in \
+    CslibFrontier.Logics.Propositional.Resolution.GraphIsomorphism."
   scope := "Formalizes the color-restricted graph isomorphism CNF coloredIsoCNF G H colG colH \
     (axiom width ≤ max 2 cMax, variable count ≤ cMax * |V|), bridges finite-variable FO pebble \
     and bijective pebble strategies to Atserias–Dalmau Boolean existential pebble strategies for \

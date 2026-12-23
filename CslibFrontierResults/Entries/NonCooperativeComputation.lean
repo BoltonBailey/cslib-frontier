@@ -31,15 +31,17 @@ register_result "resilient-correlated-equilibrium-separations" where
     expectedPayoff_eq_zero_of_isInterim2ResilientCE_safeParityElectionGame,
     evenParityUniformSomeCoop_isExAnte2ResilientCE_safeParityElectionGame
   ]
-  review := .recorded
-  reviewNote := "Outside-fleet primary-source check by reviewer-codex-edemaine-17873 on \
-    2026-12-17 at commit 9d6fb75500a1 (not human review) inspected Dodis–Rabin (2007, §8.4.1, \
-    printed p. 192 and footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) \
-    firsthand and confirmed that both papers use the stronger per-member quantifier \
-    (∀ i ∈ C, dev i ≤ honest i), which Dodis–Rabin footnote 3 explicitly distinguishes from the \
-    strict-all-gain quantifier (¬ ∀ i ∈ C, honest i < dev i) formalized here. Reclassified as a \
-    library-original entry (original := true, sources := []) for the strict-all-gain model; the \
-    stronger per-member separation remains open (tracked in #7789)."
+  review := .agentReviewed
+  reviewNote := "Reviewed by reviewer-assure-d05 (Gemini separate-context agent check; 0 human \
+    reviews; not human review) on 2026-12-23 at commit aac324fae6 of library-original (original := \
+    true; no external source locators claimed) strict-all-gain 2-resilient ex-ante vs. interim \
+    correlated-equilibrium separation witnesses (parityElectionGame and safeParityElectionGame, \
+    all six registered theorems) in CslibFrontier.GameTheory.Bayesian.Mediated. Preserves prior \
+    outside-fleet primary-source check by reviewer-codex-edemaine-17873 on 2026-12-17 at commit \
+    9d6fb75500a1 (not human review) confirming Dodis–Rabin (2007, §8.4.1, printed p. 192 and \
+    footnote 3) and Abraham–Dolev–Gonen–Halpern (PODC 2006, Definition 1) use the stronger \
+    per-member quantifier (∀ i ∈ C, dev i ≤ honest i), tracked as open in #7789; title and scope \
+    accurately restrict this entry to the strict-all-gain model."
   scope := "Library-original separations for the strict-all-gain k-resilient correlated \
     equilibrium model (no nonempty coalition of size at most k can strictly improve every member, \
     ¬ ∀ i ∈ C, honest i < dev i) with pre-mediation shared randomness built into both \
