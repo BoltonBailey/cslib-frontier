@@ -311,6 +311,7 @@ structure EpochInv (P : Params) (base : ℕ) (mem : ℕ → ℕ) : Prop where
     (∀ M' : Finset (Fin P.nL × Fin P.nR), IsMatching G₀ M' →
       2 * P.phasesK * P.betaLo * M'.card ≤
         (P.phasesK + 1) * (2 * P.beta + P.betaLo) * M₀.card) ∧
+    memMatching P base mem ⊆ M₀ ∩ edgeSet (memGraph P base mem) ∧
     M₀.card ≤ (memMatching P base mem).card + d ∧
     (edgeSet (memGraph P base mem) \ edgeSet G₀).card ≤ d
 
@@ -637,12 +638,11 @@ theorem QuiescentInv.approx_bound (hq : QuiescentInv P base mem) :
       IsMatching (memGraph P base mem) M' →
       P.approxNum * M'.card ≤ P.approxDen * (memMatching P base mem).card := by
   intro M' hM'
-  obtain ⟨G₀, M₀, htau, hrest⟩ := hq.epoch.witness
-  obtain ⟨_, hEp0, hloss, hadd⟩ := hrest
+  obtain ⟨G₀, M₀, htau, hM₀, hEp0, hMsub, hloss, hadd⟩ := hq.epoch.witness
   have hd_le : (mem (base + sEpochTau) - mem (base + sEpochRem)) * P.epochR ≤ M₀.card :=
     (Nat.mul_le_mul_right _ (Nat.sub_le _ _)).trans (htau.symm ▸ Nat.div_mul_le_self _ _)
   simpa only [Params.approxNum, Params.approxDen] using
-    epoch_approx_preserved P.hR hd_le hloss hadd hEp0 hM'
+    (epoch_approx_preserved_of_subset P.hR hM₀ hMsub hd_le hloss hadd hEp0).2 M' hM'
 
 /-- Extract the certified `AbstractState P` represented by a quiescent memory state. -/
 @[expose] def QuiescentInv.abstractState (hq : QuiescentInv P base mem) : AbstractState P where
@@ -670,7 +670,8 @@ theorem QuiescentInv.numH_le_of_epoch_step
   obtain ⟨⟨hMH_sub, hMH_match⟩, _⟩ := hMH
   have hMH_G : IsMatching (memGraph P base mem) M_H :=
     ⟨fun e he => hEDCS.sub e (hMH_sub e he), hMH_match⟩
-  obtain ⟨M_old, hMold_M, hsplit⟩ := exists_matching_split_old (G₀ := G₀) hMH_G
+  set M_old := M_H ∩ edgeSet G₀
+  obtain ⟨hMold_M, hsplit⟩ := isMatching_inter_edgeSet G₀ hMH_G
   have hMH_split : M_H.card ≤ M_old.card + (mem (base + sEpochTau) + 1) :=
     hsplit.trans (Nat.add_le_add_left hG_add _)
   have hK := P.hK
