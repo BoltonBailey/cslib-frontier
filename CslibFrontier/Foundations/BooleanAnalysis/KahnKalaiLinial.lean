@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
+import CslibFrontier.Foundations.BooleanAnalysis.MaxInfluence
 import CslibFrontier.Foundations.BooleanAnalysis.Monotone
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import Mathlib.Algebra.BigOperators.Field
@@ -231,8 +232,7 @@ theorem exists_expect_sub_expect_sq_mul_log_card_div_le_influence [Nonempty ι]
   · rw [← hV, zero_mul]
     exact mul_nonneg (influence_nonneg i F) (by positivity)
   rcases le_or_gt (V * L) (4 * I) with h | h
-  · have hIM : I ≤ n * M :=
-      (sum_le_sum fun j _ => hi j).trans_eq (by rw [sum_const, card_univ, nsmul_eq_mul])
+  · have hIM : I ≤ n * M := totalInfluence_le_card_mul_of_forall_influence_le hi
     nlinarith
   · obtain ⟨j, hj⟩ := exists_nine_div_sq_mul_one_ninth_rpow_le_influence f hV
     set T := I / V
