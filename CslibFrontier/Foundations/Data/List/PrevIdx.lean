@@ -107,6 +107,15 @@ theorem exists_mem_listPrevIdx?_append_iff {l r : List α} {P : α → Bool} {k 
 @[simp] theorem listPrevIdx?_zero (l : List α) (P : α → Bool) : listPrevIdx? l P 0 = none := by
   simp [listPrevIdx?]
 
+/-- Raising the cutoff by one inspects position `k`: a match there is the new last hit. -/
+theorem listPrevIdx?_succ (l : List α) (P : α → Bool) (k : ℕ) :
+    listPrevIdx? l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx? l P k := by
+  rw [listPrevIdx?, listPrevIdx?, List.take_add_one]
+  rcases h : l[k]? with _ | x
+  · simp
+  · rw [Option.toList_some, Cslib.ForMathlib.List.findLastMatchIdx?_append_singleton,
+      List.length_take, Nat.min_eq_left (List.getElem?_eq_some_iff.mp h).1.le, Option.any_some]
+
 /-- A miss is certified by the predicate failing on the whole list. -/
 theorem listPrevIdx?_eq_none_of_forall {l : List α} {P : α → Bool} {k : ℕ}
     (h : ∀ x ∈ l, P x = false) : listPrevIdx? l P k = none :=
