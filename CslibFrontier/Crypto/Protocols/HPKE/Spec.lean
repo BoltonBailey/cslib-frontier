@@ -19,12 +19,12 @@ public import Mathlib.Algebra.Module.Defs
 # RFC 9180 Hybrid Public Key Encryption (HPKE): Specification and Functional Correctness
 
 This module formalizes the core RFC 9180 (*Hybrid Public Key Encryption*, Barnes, Bhargavan, Lipp,
-and Wood, February 2022; locator not verified) specification over `List Cslib.Crypto.Byte`, reusing
+and Wood, February 2022) specification over `List Cslib.Crypto.Byte`, reusing
 big-endian `I2OSP` (`Cslib.Crypto.i2osp`, [RFC8017]), byte-wise XOR (`Cslib.Crypto.xorBytes`),
 ASCII octet encoding (`Cslib.Crypto.asciiBytes`), and deterministic nonce-based AEAD syntax
 (`Cslib.Crypto.NonceCipher`, [BonehShoup2023]):
 
-1. **KDF domain separation (RFC 9180, Sections 4 and 5.3):** reuses
+1. **KDF domain separation (RFC 9180, Sections 4, 4.1, 5.1, 5.3, and 9.6):** reuses
    `Cslib.Crypto.KDF.ByteKDF` (`Extract`, `Expand`, extract length `Nh = digestLen`, and
    KDF-specific maximum expand output length `maxExpandLen`, which is `255 * Nh` for HKDF suites
    and KDF-specified for future non-HKDF KDFs per RFC 9180 Section 5.3), together with the version
@@ -33,14 +33,14 @@ ASCII octet encoding (`Cslib.Crypto.asciiBytes`), and deterministic nonce-based 
    `labeledExtract`, and `labeledExpand`, with prefix-free suite/label domain-separation injectivity
    (`hpkeSuiteTag_append_inj`, `hpkeLabel_append_inj`, `labeledExtract_input_injective`,
    `labeledExpand_input_injective`).
-2. **`DHKEM` over a prime-order group (RFC 9180, Section 4.1, locator not verified):**
+2. **`DHKEM` over a prime-order group (RFC 9180, Sections 4.1 and 7.1.4):**
    `DHKEMParams` over an additive `ZMod q`-module `G` with validating public-key deserialization
    and neutral-element rejection, `extractAndExpand`, Base-mode `encap`/`decap`, and Auth-mode
    `authEncap`/`authDecap` (`dh = DH(skE, pkR) || DH(skS, pkR)`,
    `kem_context = enc || pkRm || pkSm`), proving exact honest-run correctness (`dhkem_decap_encap`,
    `dhkem_authDecap_authEncap`).
-3. **Key schedule, nonce schedule, and context/single-shot API (RFC 9180, Sections 5–6, locator
-   not verified):** `HPKEMode`, `verifyPSKInputs`, `HPKESuiteParams`, `keyScheduleContext`,
+3. **Key schedule, nonce schedule, and context/single-shot API (RFC 9180, Sections 5, 5.1, 5.2,
+   and 6.1):** `HPKEMode`, `verifyPSKInputs`, `HPKESuiteParams`, `keyScheduleContext`,
    `keySchedule`, `HPKEContext`, `computeNonce` (`xor(base_nonce, I2OSP(seq, Nn))`) with strict
    nonce injectivity (`computeNonce_injective`) and sequence-exhaustion guards
    (`seq < 2^(8 * Nn) - 1`), multi-message `HPKEContext.seal`/`HPKEContext.open`
@@ -53,8 +53,7 @@ This module covers deterministic byte-level RFC 9180 syntax, domain-separation i
 functional decryption correctness for Base and Auth modes. PSK/AuthPSK single-shot APIs,
 end-to-end byte-level equivalence between `openBase`/`openAuth` and the word-level single-shot
 reductions in `CslibFrontier.Crypto.Protocols.HPKE.Security`, multi-message/adaptive asymptotic
-security, and independent primary-source verification against RFC 9180 with
-`CslibFrontierResults/` registration remain open and are tracked in `#18314`.
+security, and `CslibFrontierResults/` registration remain open and are tracked in `#18314`.
 
 ## Main definitions
 
@@ -63,12 +62,11 @@ security, and independent primary-source verification against RFC 9180 with
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteTag`, `Cslib.Crypto.Protocols.HPKE.HPKELabel`,
   `Cslib.Crypto.Protocols.HPKE.labeledExtractInput`, `Cslib.Crypto.Protocols.HPKE.labeledExtract`,
   `Cslib.Crypto.Protocols.HPKE.labeledExpandInput`, `Cslib.Crypto.Protocols.HPKE.labeledExpand`:
-  RFC 9180 Section 4 labeled extract/expand interface over `KDF.ByteKDF`.
+  RFC 9180 Sections 4, 4.1, 5.1, and 5.3 labeled extract/expand interface over `KDF.ByteKDF`.
 * `Cslib.Crypto.Protocols.HPKE.DHKEMParams`, `Cslib.Crypto.Protocols.HPKE.DHKEMEncapOutput`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.encap`, `Cslib.Crypto.Protocols.HPKE.DHKEMParams.decap`,
   `Cslib.Crypto.Protocols.HPKE.DHKEMParams.authEncap`,
-  `Cslib.Crypto.Protocols.HPKE.DHKEMParams.authDecap`: RFC 9180 Section 4.1 (locator not verified)
-  Base and Auth `DHKEM`.
+  `Cslib.Crypto.Protocols.HPKE.DHKEMParams.authDecap`: RFC 9180 Section 4.1 Base and Auth `DHKEM`.
 * `Cslib.Crypto.Protocols.HPKE.HPKEMode`, `Cslib.Crypto.Protocols.HPKE.verifyPSKInputs`,
   `Cslib.Crypto.Protocols.HPKE.HPKESuiteParams`, `Cslib.Crypto.Protocols.HPKE.KeyScheduleOutput`,
   `Cslib.Crypto.Protocols.HPKE.keyScheduleContext`, `Cslib.Crypto.Protocols.HPKE.keySchedule`,
@@ -76,7 +74,7 @@ security, and independent primary-source verification against RFC 9180 with
   `Cslib.Crypto.Protocols.HPKE.HPKEContext.seal`, `Cslib.Crypto.Protocols.HPKE.HPKEContext.open`,
   `Cslib.Crypto.Protocols.HPKE.sealBase`, `Cslib.Crypto.Protocols.HPKE.openBase`,
   `Cslib.Crypto.Protocols.HPKE.sealAuth`, `Cslib.Crypto.Protocols.HPKE.openAuth`:
-  RFC 9180 Sections 5–6 (locator not verified) key schedule, context encryption, and single-shot
+  RFC 9180 Sections 5, 5.1, 5.2, and 6.1 key schedule, context encryption, and single-shot
   Base/Auth APIs.
 
 ## Main results
@@ -100,8 +98,9 @@ security, and independent primary-source verification against RFC 9180 with
 
 ## References
 
-* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022, Sections 4, 4.1, 5, 5.1, 5.2, 6.1, and 6.2 (locator not verified).
+* R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Sections 4, 4.1, 5 (Table 1), 5.1 (5.1.1, 5.1.3), 5.2, 5.3, 6.1, 7.1 (Table 2,
+  7.1.1, 7.1.4), 7.2 (Table 3), 7.3 (Table 5), and 9.6.
 * [K. Moriarty, B. Kaliski, J. Jonsson, and A. Rusch, *PKCS #1: RSA Cryptography Specifications
   Version 2.2*, RFC 8017, November 2016][RFC8017], Section 4.1 (`I2OSP`).
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -114,20 +113,20 @@ namespace Cslib.Crypto.Protocols.HPKE
 
 open Cslib.Crypto
 
-/-! ### RFC 9180 Section 4 (locator not verified): KDF and labeled extract/expand -/
+/-! ### RFC 9180 Section 4: KDF and labeled extract/expand -/
 
-/-- RFC 9180 Section 4 (locator not verified) version identifier `"HPKE-v1"` (7 ASCII octets). -/
+/-- RFC 9180 Section 4 version identifier `"HPKE-v1"` (7 ASCII octets). -/
 @[expose] def hpkeVersion : List Byte :=
   asciiBytes "HPKE-v1"
 
-/-- KEM ciphersuite identifier `concat("KEM", I2OSP(kem_id, 2))` (RFC 9180, Section 4.1, locator
-not verified), returning `none` when `65536 ≤ kemId`. -/
+/-- KEM ciphersuite identifier `concat("KEM", I2OSP(kem_id, 2))` (RFC 9180, Section 4.1),
+returning `none` when `65536 ≤ kemId`. -/
 @[expose] def kemSuiteId (kemId : ℕ) : Option (List Byte) :=
   (i2osp 2 kemId).map (asciiBytes "KEM" ++ ·)
 
 /-- HPKE ciphersuite identifier `concat("HPKE", I2OSP(kem_id, 2), I2OSP(kdf_id, 2),
-I2OSP(aead_id, 2))` (RFC 9180, Section 5.1, locator not verified), returning `none` if any
-identifier is at least `65536`. -/
+I2OSP(aead_id, 2))` (RFC 9180, Section 5.1), returning `none` if any identifier is at least
+`65536`. -/
 @[expose] def hpkeSuiteId (kemId kdfId aeadId : ℕ) : Option (List Byte) := do
   let k ← i2osp 2 kemId
   let d ← i2osp 2 kdfId
@@ -228,7 +227,7 @@ theorem hpkeSuiteTag_append_inj {tag₁ tag₂ : HPKESuiteTag} {s₁ s₂ t₁ t
         rfl, rfl⟩
 
 /-- Standard RFC 9180 domain-separation labels used by `DHKEM` and `KeySchedule` (Sections 4.1 and
-5.1, locator not verified). -/
+5.1). -/
 inductive HPKELabel where
   /-- `"eae_prk"` (`ExtractAndExpand` extract stage). -/
   | eaePrk
@@ -268,11 +267,11 @@ theorem hpkeLabel_append_inj {l₁ l₂ : HPKELabel} {t₁ t₂ : List Byte}
     | simp [HPKELabel.toBytes, asciiBytes] at h
 
 /-- Input `labeled_ikm = concat("HPKE-v1", suite_id, label, ikm)` passed to `Extract` by
-`LabeledExtract` (RFC 9180, Section 4, locator not verified). -/
+`LabeledExtract` (RFC 9180, Section 4). -/
 @[expose] def labeledExtractInput (suiteId label ikm : List Byte) : List Byte :=
   hpkeVersion ++ suiteId ++ label ++ ikm
 
-/-- `LabeledExtract(salt, label, ikm)` (RFC 9180, Section 4, locator not verified). -/
+/-- `LabeledExtract(salt, label, ikm)` (RFC 9180, Section 4). -/
 @[expose] def labeledExtract (kdf : KDF.ByteKDF) (suiteId salt label ikm : List Byte) : List Byte :=
   kdf.extract salt (labeledExtractInput suiteId label ikm)
 
@@ -283,8 +282,7 @@ theorem hpkeLabel_append_inj {l₁ l₂ : HPKELabel} {t₁ t₂ : List Byte}
   kdf.extract_length _ _
 
 /-- Input `labeled_info = concat(I2OSP(L, 2), "HPKE-v1", suite_id, label, info)` passed to `Expand`
-by `LabeledExpand` (RFC 9180, Section 4, locator not verified), returning `none` when `65536 ≤ L`.
--/
+by `LabeledExpand` (RFC 9180, Section 4), returning `none` when `65536 ≤ L`. -/
 @[expose] def labeledExpandInput (suiteId label info : List Byte) (L : ℕ) : Option (List Byte) :=
   (i2osp 2 L).map fun lenBytes => lenBytes ++ hpkeVersion ++ suiteId ++ label ++ info
 
@@ -323,9 +321,9 @@ private example (kdf : KDF.ByteKDF) (suiteId salt prk label ikm info : List Byte
     (labeledExpand kdf suiteId prk label info L).isSome := by
   grind
 
-/-- **Suite/label domain-separation injectivity for `LabeledExtract` (RFC 9180, Section 4, locator
-not verified):** for any prefix-compatible suite identifiers and prefix-compatible labels (in
-particular, any RFC 9180 `HPKESuiteTag`s via `hpkeSuiteTag_append_inj` and any `HPKELabel`s via
+/-- **Suite/label domain-separation injectivity for `LabeledExtract` (RFC 9180, Sections 4 and
+9.6):** for any prefix-compatible suite identifiers and prefix-compatible labels (in particular,
+any RFC 9180 `HPKESuiteTag`s via `hpkeSuiteTag_append_inj` and any `HPKELabel`s via
 `hpkeLabel_append_inj`), equal `labeledExtractInput` octet strings force identical
 `(suiteId, label, ikm)`. -/
 theorem labeledExtract_input_injective {s₁ s₂ l₁ l₂ ikm₁ ikm₂ : List Byte}
@@ -339,10 +337,10 @@ theorem labeledExtract_input_injective {s₁ s₂ l₁ l₂ ikm₁ ikm₂ : List
   obtain ⟨rfl, rfl⟩ := hl _ _ h2
   exact ⟨rfl, rfl, rfl⟩
 
-/-- **Suite/label/length domain-separation injectivity for `LabeledExpand` (RFC 9180, Section 4,
-locator not verified):** equal successful `labeledExpandInput` octet strings unconditionally force
-`L₁ = L₂` (via the 2-byte `I2OSP(L, 2)` prefix), and under prefix-compatible suite identifiers and
-labels force identical `(suiteId, label, info, L)`. -/
+/-- **Suite/label/length domain-separation injectivity for `LabeledExpand` (RFC 9180, Sections 4 and
+9.6):** equal successful `labeledExpandInput` octet strings unconditionally force `L₁ = L₂` (via
+the 2-byte `I2OSP(L, 2)` prefix), and under prefix-compatible suite identifiers and labels force
+identical `(suiteId, label, info, L)`. -/
 theorem labeledExpand_input_injective {s₁ s₂ l₁ l₂ info₁ info₂ out : List Byte} {L₁ L₂ : ℕ}
     (hs : ∀ t₁ t₂, s₁ ++ t₁ = s₂ ++ t₂ → s₁ = s₂ ∧ t₁ = t₂)
     (hl : ∀ t₁ t₂, l₁ ++ t₁ = l₂ ++ t₂ → l₁ = l₂ ∧ t₁ = t₂)
@@ -362,14 +360,14 @@ theorem labeledExpand_input_injective {s₁ s₂ l₁ l₂ info₁ info₂ out :
   obtain ⟨rfl, rfl⟩ := hl _ _ hrem
   exact ⟨rfl, rfl, rfl, hL⟩
 
-/-! ### RFC 9180 Section 4.1 (locator not verified): `DHKEM` over a prime-order `ZMod q`-module -/
+/-! ### RFC 9180 Section 4.1: `DHKEM` over a prime-order `ZMod q`-module -/
 
-/-- Prime-order Diffie–Hellman KEM parameters (RFC 9180, Section 4.1, locator not verified). The
-group carrier `G` is an additive `ZMod q`-module with base generator `g`, public-key serialization
-`encode`, validating deserialization `decode`, and DH shared-secret serialization `encodeShared`
-(supporting both full-point and x-coordinate-only encodings). -/
+/-- Prime-order Diffie–Hellman KEM parameters (RFC 9180, Section 4.1). The group carrier `G` is an
+additive `ZMod q`-module with base generator `g`, public-key serialization `encode`, validating
+deserialization `decode`, and DH shared-secret serialization `encodeShared` (supporting both
+full-point and x-coordinate-only encodings). -/
 structure DHKEMParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMod q) G] where
-  /-- 16-bit KEM identifier `kem_id` (RFC 9180, Section 7.1, locator not verified). -/
+  /-- 16-bit KEM identifier `kem_id` (RFC 9180, Section 7.1, Table 2). -/
   kemId : ℕ
   /-- `kemId` fits in `I2OSP(kem_id, 2)`. -/
   kemId_lt : kemId < 65536
@@ -392,8 +390,8 @@ structure DHKEMParams (q : ℕ) (G : Type*) [AddCommGroup G] [Module (ZMod q) G]
   /-- Shared-secret octet encoding of a DH group element. -/
   encodeShared : G → List Byte
 
-/-- Output `(shared_secret, enc)` of `DHKEM.Encap` or `DHKEM.AuthEncap` (RFC 9180, Section 4.1,
-locator not verified). -/
+/-- Output `(shared_secret, enc)` of `DHKEM.Encap` or `DHKEM.AuthEncap` (RFC 9180,
+Section 4.1). -/
 structure DHKEMEncapOutput where
   /-- Derived KEM shared secret `shared_secret` of length `nSecret`. -/
   sharedSecret : List Byte
@@ -414,10 +412,9 @@ variable {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
 @[expose] def pkOfSk (p : DHKEMParams q G) (sk : (ZMod q)ˣ) : List Byte :=
   p.encode (sk • p.g)
 
-/-- Validated Diffie–Hellman operation `DH(sk, pkBytes)` (RFC 9180, Sections 4.1 and 7.1.3–7.1.4,
-locator not verified): decodes `pkBytes` and rejects invalid encodings, the neutral element `0`, or
-a neutral product `sk • pk = 0` with `none`; otherwise returns `some (p.encodeShared (sk • pk))`.
--/
+/-- Validated Diffie–Hellman operation `DH(sk, pkBytes)` (RFC 9180, Sections 4.1, 7.1.1, and 7.1.4):
+decodes `pkBytes` and rejects invalid encodings, the neutral element `0`, or a neutral product
+`sk • pk = 0` with `none`; otherwise returns `some (p.encodeShared (sk • pk))`. -/
 @[expose] def dh [DecidableEq G] (p : DHKEMParams q G) (sk : (ZMod q)ˣ) (pkBytes : List Byte) :
     Option (List Byte) :=
   match p.decode pkBytes with
@@ -426,7 +423,7 @@ a neutral product `sk • pk = 0` with `none`; otherwise returns `some (p.encode
     let shared := sk • pk
     if pk = 0 ∨ shared = 0 then none else some (p.encodeShared shared)
 
-/-- `ExtractAndExpand(dh, kem_context)` (RFC 9180, Section 4.1, locator not verified). -/
+/-- `ExtractAndExpand(dh, kem_context)` (RFC 9180, Section 4.1). -/
 @[expose] def extractAndExpand (p : DHKEMParams q G) (dhBytes kemContext : List Byte) :
     List Byte :=
   let eaePrk := labeledExtract p.kdf p.suiteId [] HPKELabel.eaePrk.toBytes dhBytes
@@ -448,7 +445,7 @@ private theorem dh_pkOfSk_of_g_ne_zero [DecidableEq G] (p : DHKEMParams q G) (hg
   simp only [dh, pkOfSk, p.decode_encode, hpk, hsh, or_self, ↓reduceIte, mul_smul]
 
 /-- Base-mode `DHKEM.Encap(pkR)` parameterized by ephemeral scalar `skE : (ZMod q)ˣ`
-(RFC 9180, Section 4.1, locator not verified). -/
+(RFC 9180, Section 4.1). -/
 @[expose] def encap [DecidableEq G] (p : DHKEMParams q G) (pkR : List Byte) (skE : (ZMod q)ˣ) :
     Option DHKEMEncapOutput :=
   (p.dh skE pkR).map fun dhBytes =>
@@ -456,7 +453,7 @@ private theorem dh_pkOfSk_of_g_ne_zero [DecidableEq G] (p : DHKEMParams q G) (hg
     let kemContext := enc ++ pkR
     ⟨p.extractAndExpand dhBytes kemContext, enc⟩
 
-/-- Base-mode `DHKEM.Decap(enc, skR)` (RFC 9180, Section 4.1, locator not verified). -/
+/-- Base-mode `DHKEM.Decap(enc, skR)` (RFC 9180, Section 4.1). -/
 @[expose] def decap [DecidableEq G] (p : DHKEMParams q G) (enc : List Byte) (skR : (ZMod q)ˣ) :
     Option (List Byte) :=
   (p.dh skR enc).map fun dhBytes =>
@@ -464,7 +461,7 @@ private theorem dh_pkOfSk_of_g_ne_zero [DecidableEq G] (p : DHKEMParams q G) (hg
     p.extractAndExpand dhBytes kemContext
 
 /-- Auth-mode `DHKEM.AuthEncap(pkR, skS)` parameterized by ephemeral scalar `skE : (ZMod q)ˣ`
-(RFC 9180, Section 4.1, locator not verified): computes `dh = DH(skE, pkR) || DH(skS, pkR)` and
+(RFC 9180, Section 4.1): computes `dh = DH(skE, pkR) || DH(skS, pkR)` and
 `kem_context = enc || pkRm || pkSm`. -/
 @[expose] def authEncap [DecidableEq G] (p : DHKEMParams q G) (pkR : List Byte)
     (skS skE : (ZMod q)ˣ) : Option DHKEMEncapOutput := do
@@ -475,8 +472,8 @@ private theorem dh_pkOfSk_of_g_ne_zero [DecidableEq G] (p : DHKEMParams q G) (hg
   let kemContext := enc ++ pkR ++ pkSm
   return ⟨p.extractAndExpand (dh1 ++ dh2) kemContext, enc⟩
 
-/-- Auth-mode `DHKEM.AuthDecap(enc, skR, pkS)` (RFC 9180, Section 4.1, locator not verified):
-computes `dh = DH(skR, enc) || DH(skR, pkS)` and `kem_context = enc || pkRm || pkS`. -/
+/-- Auth-mode `DHKEM.AuthDecap(enc, skR, pkS)` (RFC 9180, Section 4.1): computes
+`dh = DH(skR, enc) || DH(skR, pkS)` and `kem_context = enc || pkRm || pkS`. -/
 @[expose] def authDecap [DecidableEq G] (p : DHKEMParams q G) (enc : List Byte)
     (skR : (ZMod q)ˣ) (pkS : List Byte) : Option (List Byte) := do
   let dh1 ← p.dh skR enc
@@ -487,9 +484,9 @@ computes `dh = DH(skR, enc) || DH(skR, pkS)` and `kem_context = enc || pkRm || p
 
 end DHKEMParams
 
-/-- **Base-mode `DHKEM` correctness (RFC 9180, Section 4.1, locator not verified):** for any nonzero
-generator `p.g ≠ 0` and unit scalars `skR, skE : (ZMod q)ˣ`, `p.encap (p.pkOfSk skR) skE` succeeds
-with some `out` and `p.decap out.enc skR` recovers `some out.sharedSecret`. -/
+/-- **Base-mode `DHKEM` correctness (RFC 9180, Section 4.1):** for any nonzero generator
+`p.g ≠ 0` and unit scalars `skR, skE : (ZMod q)ˣ`, `p.encap (p.pkOfSk skR) skE` succeeds with some
+`out` and `p.decap out.enc skR` recovers `some out.sharedSecret`. -/
 theorem dhkem_decap_encap {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (p : DHKEMParams q G) (hg : p.g ≠ 0) (skR skE : (ZMod q)ˣ) :
     ∃ out : DHKEMEncapOutput,
@@ -501,10 +498,10 @@ theorem dhkem_decap_encap {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q
   · simp only [DHKEMParams.decap, DHKEMParams.dh_pkOfSk_of_g_ne_zero p hg skR skE, Option.map_some,
       mul_comm skR skE]
 
-/-- **Auth-mode `DHKEM` correctness (RFC 9180, Section 4.1, locator not verified):** for any nonzero
-generator `p.g ≠ 0` and unit scalars `skR, skS, skE : (ZMod q)ˣ`,
-`p.authEncap (p.pkOfSk skR) skS skE` succeeds with some `out` and
-`p.authDecap out.enc skR (p.pkOfSk skS)` recovers `some out.sharedSecret`. -/
+/-- **Auth-mode `DHKEM` correctness (RFC 9180, Section 4.1):** for any nonzero generator
+`p.g ≠ 0` and unit scalars `skR, skS, skE : (ZMod q)ˣ`, `p.authEncap (p.pkOfSk skR) skS skE`
+succeeds with some `out` and `p.authDecap out.enc skR (p.pkOfSk skS)` recovers
+`some out.sharedSecret`. -/
 theorem dhkem_authDecap_authEncap {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (p : DHKEMParams q G) (hg : p.g ≠ 0) (skR skS skE : (ZMod q)ˣ) :
     ∃ out : DHKEMEncapOutput,
@@ -521,9 +518,9 @@ theorem dhkem_authDecap_authEncap {q : ℕ} {G : Type*} [AddCommGroup G] [Module
       DHKEMParams.dh_pkOfSk_of_g_ne_zero p hg skR skS, Option.bind_some,
       mul_comm skR skE, mul_comm skR skS]
 
-/-! ### RFC 9180 Section 5 (locator not verified): Modes, KeySchedule, and Context -/
+/-! ### RFC 9180 Section 5: Modes, KeySchedule, and Context -/
 
-/-- RFC 9180 Section 5.1 (locator not verified) HPKE modes. -/
+/-- RFC 9180 Section 5 (Table 1) HPKE modes. -/
 inductive HPKEMode where
   /-- Base mode (`0x00`). -/
   | modeBase
@@ -535,7 +532,7 @@ inductive HPKEMode where
   | modeAuthPSK
   deriving DecidableEq
 
-/-- 1-byte mode identifier `I2OSP(mode, 1)` (RFC 9180, Table 1, locator not verified). -/
+/-- 1-byte mode identifier `I2OSP(mode, 1)` (RFC 9180, Section 5, Table 1). -/
 @[expose] def HPKEMode.toByte : HPKEMode → Byte
   | .modeBase => 0x00
   | .modePSK => 0x01
@@ -547,8 +544,8 @@ theorem HPKEMode.toByte_injective : Function.Injective HPKEMode.toByte := by
   intro m₁ m₂ h
   cases m₁ <;> cases m₂ <;> first | rfl | exact absurd h (by decide)
 
-/-- `VerifyPSKInputs(mode, psk, psk_id)` (RFC 9180, Section 5.1, locator not verified): PSK modes
-require both `psk` and `pskId` to be nonempty, while non-PSK modes require both to be empty. -/
+/-- `VerifyPSKInputs(mode, psk, psk_id)` (RFC 9180, Section 5.1): PSK modes require both `psk`
+and `pskId` to be nonempty, while non-PSK modes require both to be empty. -/
 @[expose] def verifyPSKInputs (mode : HPKEMode) (psk pskId : List Byte) : Bool :=
   let gotPsk := !psk.isEmpty
   let gotPskId := !pskId.isEmpty
@@ -557,8 +554,8 @@ require both `psk` and `pskId` to be nonempty, while non-PSK modes require both 
     | .modeBase | .modeAuth => !gotPsk
     | .modePSK | .modeAuthPSK => gotPsk
 
-/-- RFC 9180 Section 5 (locator not verified) HPKE ciphersuite parameters combining KDF, AEAD
-key/nonce lengths, and a deterministic nonce-based AEAD (`Cslib.Crypto.NonceCipher`). -/
+/-- RFC 9180 Sections 4, 5.1, and 7 (Tables 2, 3, and 5) HPKE ciphersuite parameters combining
+KDF, AEAD key/nonce lengths, and a deterministic nonce-based AEAD (`Cslib.Crypto.NonceCipher`). -/
 structure HPKESuiteParams where
   /-- 16-bit KEM identifier `kem_id`. -/
   kemId : ℕ
@@ -599,8 +596,7 @@ structure HPKESuiteParams where
   (hpkeSuiteId s.kemId s.kdfId s.aeadId).get
     (hpkeSuiteId_isSome_iff.mpr ⟨s.kemId_lt, s.kdfId_lt, s.aeadId_lt⟩)
 
-/-- Output `(key, base_nonce, exporter_secret)` of RFC 9180 `KeySchedule` (Section 5.1, locator not
-verified). -/
+/-- Output `(key, base_nonce, exporter_secret)` of RFC 9180 `KeySchedule` (Section 5.1). -/
 structure KeyScheduleOutput where
   /-- AEAD symmetric key `key` of length `Nk`. -/
   key : List Byte
@@ -610,8 +606,7 @@ structure KeyScheduleOutput where
   exporterSecret : List Byte
   deriving DecidableEq
 
-/-- `key_schedule_context = concat(mode, psk_id_hash, info_hash)` (RFC 9180, Section 5.1, locator
-not verified). -/
+/-- `key_schedule_context = concat(mode, psk_id_hash, info_hash)` (RFC 9180, Section 5.1). -/
 @[expose] def keyScheduleContext (suite : HPKESuiteParams) (mode : HPKEMode)
     (info pskId : List Byte) : List Byte :=
   let pskIdHash := labeledExtract suite.kdf suite.suiteId [] HPKELabel.pskIdHash.toBytes pskId
@@ -638,8 +633,7 @@ theorem keyScheduleContext_injective (suite : HPKESuiteParams) {m₁ m₂ : HPKE
   exact ⟨HPKEMode.toByte_injective hm, hpsk, hinfo⟩
 
 /-- Derive `(key, base_nonce, exporter_secret)` from `(mode, shared_secret, info, psk, psk_id)`
-following RFC 9180 Section 5.1 (`KeySchedule`, locator not verified), returning `none` if
-`verifyPSKInputs` rejects. -/
+following RFC 9180 Section 5.1 (`KeySchedule`), returning `none` if `verifyPSKInputs` rejects. -/
 @[expose] def keySchedule (suite : HPKESuiteParams) (mode : HPKEMode)
     (sharedSecret info psk pskId : List Byte) : Option KeyScheduleOutput :=
   if verifyPSKInputs mode psk pskId then
@@ -669,7 +663,7 @@ theorem keySchedule_lengths {suite : HPKESuiteParams} {mode : HPKEMode}
       labeledExpand_length (Option.some_get _).symm⟩
   · cases h
 
-/-- Stateful HPKE encryption/decryption context (RFC 9180, Section 5.2, locator not verified). -/
+/-- Stateful HPKE encryption/decryption context (RFC 9180, Section 5.2). -/
 structure HPKEContext where
   /-- AEAD symmetric key `key`. -/
   key : List Byte
@@ -685,8 +679,8 @@ structure HPKEContext where
 @[expose] def HPKEContext.ofKeySchedule (ks : KeyScheduleOutput) : HPKEContext :=
   ⟨ks.key, ks.baseNonce, ks.exporterSecret, 0⟩
 
-/-- `ComputeNonce(seq) = xor(base_nonce, I2OSP(seq, Nn))` (RFC 9180, Section 5.2, locator not
-verified), returning `none` when `2^(8 * nN) ≤ seq`. -/
+/-- `ComputeNonce(seq) = xor(base_nonce, I2OSP(seq, Nn))` (RFC 9180, Section 5.2), returning
+`none` when `2^(8 * nN) ≤ seq`. -/
 @[expose] def computeNonce (nN : ℕ) (baseNonce : List Byte) (seq : ℕ) : Option (List Byte) :=
   (i2osp nN seq).map (xorBytes baseNonce)
 
@@ -720,9 +714,9 @@ theorem computeNonce_zero {nN : ℕ} {baseNonce : List Byte} (hlen : baseNonce.l
   simp only [computeNonce, hzero, Option.map_some, Option.some.injEq]
   exact hxor baseNonce nN hlen
 
-/-- **Strict nonce injectivity / zero nonce reuse (RFC 9180, Section 5.2, locator not verified):**
-for any `baseNonce` with `nN ≤ baseNonce.length` (in particular, `baseNonce.length = nN`),
-distinct sequence numbers `seq₁ ≠ seq₂` below `2 ^ (8 * nN)` produce strictly distinct nonces. -/
+/-- **Strict nonce injectivity / zero nonce reuse (RFC 9180, Section 5.2):** for any `baseNonce`
+with `nN ≤ baseNonce.length` (in particular, `baseNonce.length = nN`), distinct sequence numbers
+`seq₁ ≠ seq₂` below `2 ^ (8 * nN)` produce strictly distinct nonces. -/
 theorem computeNonce_injective {nN : ℕ} {baseNonce : List Byte} (hlen : nN ≤ baseNonce.length)
     {seq₁ seq₂ : ℕ} (h₁ : seq₁ < 2 ^ (8 * nN)) (h₂ : seq₂ < 2 ^ (8 * nN))
     (heq : computeNonce nN baseNonce seq₁ = computeNonce nN baseNonce seq₂) :
@@ -741,10 +735,9 @@ theorem computeNonce_injective {nN : ℕ} {baseNonce : List Byte} (hlen : nN ≤
     xorBytes_cancel_left (by rw [i2osp_length hb₂]; exact hlen)] at hcancel
   exact i2osp_injective hb₁ (hcancel ▸ hb₂)
 
-/-- Multi-message context encryption `ContextS.Seal(aad, pt)` (RFC 9180, Section 5.2, locator not
-verified): checks the sequence exhaustion bound `ctx.seq < 2 ^ (8 * suite.nN) - 1`, computes the
-per-sequence nonce, seals with `suite.aead.encrypt`, and returns the ciphertext with the
-incremented context. -/
+/-- Multi-message context encryption `ContextS.Seal(aad, pt)` (RFC 9180, Section 5.2): checks the
+sequence exhaustion bound `ctx.seq < 2 ^ (8 * suite.nN) - 1`, computes the per-sequence nonce,
+seals with `suite.aead.encrypt`, and returns the ciphertext with the incremented context. -/
 @[expose] def HPKEContext.seal (suite : HPKESuiteParams) (ctx : HPKEContext)
     (aad pt : List Byte) : Option (List Byte × HPKEContext) :=
   if ctx.seq < 2 ^ (8 * suite.nN) - 1 then
@@ -753,9 +746,9 @@ incremented context. -/
   else
     none
 
-/-- Multi-message context decryption `ContextR.Open(aad, ct)` (RFC 9180, Section 5.2, locator not
-verified): checks the sequence exhaustion bound `ctx.seq < 2 ^ (8 * suite.nN) - 1`, computes the
-per-sequence nonce, opens with `suite.aead.decrypt`, and advances `ctx.seq` on success. -/
+/-- Multi-message context decryption `ContextR.Open(aad, ct)` (RFC 9180, Section 5.2): checks the
+sequence exhaustion bound `ctx.seq < 2 ^ (8 * suite.nN) - 1`, computes the per-sequence nonce,
+opens with `suite.aead.decrypt`, and advances `ctx.seq` on success. -/
 @[expose] def HPKEContext.open (suite : HPKESuiteParams) (ctx : HPKEContext)
     (aad ct : List Byte) : Option (List Byte × HPKEContext) :=
   if ctx.seq < 2 ^ (8 * suite.nN) - 1 then do
@@ -765,17 +758,16 @@ per-sequence nonce, opens with `suite.aead.decrypt`, and advances `ctx.seq` on s
   else
     none
 
-/-- Once `ctx.seq` reaches the RFC 9180 message limit `2 ^ (8 * suite.nN) - 1`, `HPKEContext.seal`
-rejects with `none`. -/
+/-- Once `ctx.seq` reaches the RFC 9180 Section 5.2 message limit `2 ^ (8 * suite.nN) - 1`,
+`HPKEContext.seal` rejects with `none`. -/
 @[simp, scoped grind =] theorem hpkeContext_seal_exhausted (suite : HPKESuiteParams)
     (ctx : HPKEContext) (aad pt : List Byte) (h : 2 ^ (8 * suite.nN) - 1 ≤ ctx.seq) :
     ctx.seal suite aad pt = none := by
   simp [HPKEContext.seal, Nat.not_lt.mpr h]
 
-/-- **Multi-message context decryption correctness (RFC 9180, Section 5.2, locator not verified):**
-whenever `suite.aead.Correct` and `ctx.seq < 2 ^ (8 * suite.nN) - 1`, sealing returns
-`some (ct, ctx')` and opening recovers `some (pt, ctx')` with the identical incremented context
-`ctx'`. -/
+/-- **Multi-message context decryption correctness (RFC 9180, Section 5.2):** whenever
+`suite.aead.Correct` and `ctx.seq < 2 ^ (8 * suite.nN) - 1`, sealing returns `some (ct, ctx')` and
+opening recovers `some (pt, ctx')` with the identical incremented context `ctx'`. -/
 theorem hpkeContext_open_seal (suite : HPKESuiteParams) (hAead : suite.aead.Correct)
     (ctx : HPKEContext) (aad pt : List Byte) (hseq : ctx.seq < 2 ^ (8 * suite.nN) - 1) :
     ∃ ct ctx',
@@ -789,10 +781,9 @@ theorem hpkeContext_open_seal (suite : HPKESuiteParams) (hAead : suite.aead.Corr
   · simp only [HPKEContext.open, hseq, ↓reduceIte, Option.bind_eq_bind, Option.pure_def, hnonce,
       Option.bind_some, hAead ctx.key pt aad nonce]
 
-/-! ### RFC 9180 Sections 5.1 & 6 (locator not verified): Setup and Single-Shot `Seal` / `Open` -/
+/-! ### RFC 9180 Sections 5.1 and 6.1: Setup and Single-Shot `Seal` / `Open` -/
 
-/-- `SetupBaseS(pkR, info)` (RFC 9180, Section 5.1.1, locator not verified) parameterized by
-ephemeral scalar `skE`. -/
+/-- `SetupBaseS(pkR, info)` (RFC 9180, Section 5.1.1) parameterized by ephemeral scalar `skE`. -/
 @[expose] def setupBaseS {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (pkR info : List Byte) (skE : (ZMod q)ˣ) :
     Option (List Byte × HPKEContext) := do
@@ -800,7 +791,7 @@ ephemeral scalar `skE`. -/
   let ks ← keySchedule suite .modeBase out.sharedSecret info [] []
   return (out.enc, HPKEContext.ofKeySchedule ks)
 
-/-- `SetupBaseR(enc, skR, info)` (RFC 9180, Section 5.1.1, locator not verified). -/
+/-- `SetupBaseR(enc, skR, info)` (RFC 9180, Section 5.1.1). -/
 @[expose] def setupBaseR {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (enc : List Byte) (skR : (ZMod q)ˣ)
     (info : List Byte) : Option HPKEContext := do
@@ -808,8 +799,7 @@ ephemeral scalar `skE`. -/
   let ks ← keySchedule suite .modeBase ss info [] []
   return HPKEContext.ofKeySchedule ks
 
-/-- Single-shot Base-mode `SealBase(pkR, info, aad, pt)` (RFC 9180, Section 6.1, locator not
-verified). -/
+/-- Single-shot Base-mode `SealBase(pkR, info, aad, pt)` (RFC 9180, Section 6.1). -/
 @[expose] def sealBase {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (pkR info aad pt : List Byte)
     (skE : (ZMod q)ˣ) : Option (List Byte × List Byte) := do
@@ -817,8 +807,7 @@ verified). -/
   let (ct, _) ← ctx.seal suite aad pt
   return (enc, ct)
 
-/-- Single-shot Base-mode `OpenBase(enc, skR, info, aad, ct)` (RFC 9180, Section 6.1, locator not
-verified). -/
+/-- Single-shot Base-mode `OpenBase(enc, skR, info, aad, ct)` (RFC 9180, Section 6.1). -/
 @[expose] def openBase {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (enc : List Byte) (skR : (ZMod q)ˣ)
     (info aad ct : List Byte) : Option (List Byte) := do
@@ -826,8 +815,8 @@ verified). -/
   let (pt, _) ← ctx.open suite aad ct
   return pt
 
-/-- `SetupAuthS(pkR, info, skS)` (RFC 9180, Section 5.1.3, locator not verified) parameterized by
-ephemeral scalar `skE`. -/
+/-- `SetupAuthS(pkR, info, skS)` (RFC 9180, Section 5.1.3) parameterized by ephemeral scalar
+`skE`. -/
 @[expose] def setupAuthS {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (pkR info : List Byte)
     (skS skE : (ZMod q)ˣ) : Option (List Byte × HPKEContext) := do
@@ -835,7 +824,7 @@ ephemeral scalar `skE`. -/
   let ks ← keySchedule suite .modeAuth out.sharedSecret info [] []
   return (out.enc, HPKEContext.ofKeySchedule ks)
 
-/-- `SetupAuthR(enc, skR, info, pkS)` (RFC 9180, Section 5.1.3, locator not verified). -/
+/-- `SetupAuthR(enc, skR, info, pkS)` (RFC 9180, Section 5.1.3). -/
 @[expose] def setupAuthR {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (enc : List Byte) (skR : (ZMod q)ˣ)
     (info pkS : List Byte) : Option HPKEContext := do
@@ -843,8 +832,7 @@ ephemeral scalar `skE`. -/
   let ks ← keySchedule suite .modeAuth ss info [] []
   return HPKEContext.ofKeySchedule ks
 
-/-- Single-shot Auth-mode `SealAuth(pkR, info, aad, pt, skS)` (RFC 9180, Section 6.2, locator not
-verified). -/
+/-- Single-shot Auth-mode `SealAuth(pkR, info, aad, pt, skS)` (RFC 9180, Section 6.1). -/
 @[expose] def sealAuth {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (pkR info aad pt : List Byte)
     (skS skE : (ZMod q)ˣ) : Option (List Byte × List Byte) := do
@@ -852,8 +840,7 @@ verified). -/
   let (ct, _) ← ctx.seal suite aad pt
   return (enc, ct)
 
-/-- Single-shot Auth-mode `OpenAuth(enc, skR, info, aad, ct, pkS)` (RFC 9180, Section 6.2, locator
-not verified). -/
+/-- Single-shot Auth-mode `OpenAuth(enc, skR, info, aad, ct, pkS)` (RFC 9180, Section 6.1). -/
 @[expose] def openAuth {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams) (enc : List Byte) (skR : (ZMod q)ˣ)
     (info aad ct pkS : List Byte) : Option (List Byte) := do
@@ -867,9 +854,9 @@ private theorem zero_lt_seq_limit {nN : ℕ} (hnN : 0 < nN) : 0 < 2 ^ (8 * nN) -
       _ ≤ 2 ^ (8 * nN) := Nat.pow_le_pow_right (by decide) (by omega)
   omega
 
-/-- **End-to-end Base-mode HPKE decryption correctness (RFC 9180, Section 6.1, locator not
-verified):** whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, and `0 < suite.nN`, `sealBase` succeeds
-with `some (enc, ct)` and `openBase` recovers `some pt`. -/
+/-- **End-to-end Base-mode HPKE decryption correctness (RFC 9180, Section 6.1):** whenever
+`dhkem.g ≠ 0`, `suite.aead.Correct`, and `0 < suite.nN`, `sealBase` succeeds with `some (enc, ct)`
+and `openBase` recovers `some pt`. -/
 theorem hpke_openBase_sealBase {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
@@ -889,9 +876,9 @@ theorem hpke_openBase_sealBase {q : ℕ} {G : Type*} [AddCommGroup G] [Module (Z
   · simp only [openBase, setupBaseR, Option.bind_eq_bind, Option.pure_def, hdec, hks, hopen,
       Option.bind_some]
 
-/-- **End-to-end Auth-mode HPKE decryption correctness (RFC 9180, Section 6.2, locator not
-verified):** whenever `dhkem.g ≠ 0`, `suite.aead.Correct`, and `0 < suite.nN`, `sealAuth` succeeds
-with `some (enc, ct)` and `openAuth` recovers `some pt`. -/
+/-- **End-to-end Auth-mode HPKE decryption correctness (RFC 9180, Section 6.1):** whenever
+`dhkem.g ≠ 0`, `suite.aead.Correct`, and `0 < suite.nN`, `sealAuth` succeeds with `some (enc, ct)`
+and `openAuth` recovers `some pt`. -/
 theorem hpke_openAuth_sealAuth {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (hg : dhkem.g ≠ 0) (hAead : suite.aead.Correct) (hnN : 0 < suite.nN)
