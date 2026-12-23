@@ -13,18 +13,19 @@ public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
 public import CslibFrontier.Init
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Mastic VIDPF Tree-Consistency and Malformed-Input Robustness Reductions
+# Mastic VIDPF Local Consistency and Level-0/Conservation Robustness Reductions
 
 Concrete and uniform strict-PPT L3 security reductions for Mastic VIDPF (`draft-mouris-cfrg-mastic`,
 background context; locator not verified; tracking issue `#18410`):
 
-1. **VIDPF Tree-Consistency from Standard CRHF (`CollisionResistant`):**
+1. **VIDPF Local Per-Node Proof and Same-Control-Bit Pad Consistency from Standard CRHF
+   (`CollisionResistant`):**
    - `vidpfProofHashCollisionRed` extracts a colliding pair of encoded per-node proof lists for
      `hProof` whenever a well-formed VIDPF submission passes `H_proof` tag equality (`tag₀ = tag₁`)
      while disagreeing on at least one per-node proof `π₀(q) ≠ π₁(q)`.
@@ -33,9 +34,15 @@ background context; locator not verified; tracking issue `#18410`):
      proofPad₁`), extracting a direct collision in `hNode` via fixed-length XOR cancellation.
    - Both reductions carry direct uniform strict-PPT efficiency certificates
      (`isPPT_vidpfProofHashCollisionRed`, `isPPT_vidpfNodeHashCollisionRed`), yielding the concrete
-     bound (`vidpf_treeConsistency_succProbability_le`) and the asymptotic theorem
-     (`vidpf_treeConsistency_negligible_of_crhf`) assuming only standard `CollisionResistant hProof`
-     and `CollisionResistant hNode`.
+     bound (`vidpf_sameCtrlPadConsistency_succProbability_le`) and the asymptotic theorem
+     (`vidpf_sameCtrlPadConsistency_negligible_of_crhf`) assuming only standard
+     `CollisionResistant hProof` and `CollisionResistant hNode`.
+   - **Scope gap (falls short of full VIDPF tree consistency/verifiability, open under `#18410`):**
+     this reduction covers **only** per-node proof agreement and same-control-bit `(outPad,
+     proofPad)` consistency over `vidpfSameCtrlPadConsistencyGame` (bridged to typed `DAP.VIDPF`
+     via `vidpfWordSameCtrlPadInconsistent_false_typed` in `DAP.Games`). It does **not** prove
+     same-depth one-hotness (two active siblings with `ctrl₀ ≠ ctrl₁`), off-path seed equality when
+     pads collide, or cross-level / `outCW` consistency (`VIDPFWordLevelCW.outCW` is unused).
 2. **Mastic (`VIDPF + FLP`) Level-`0` + Conservation Robustness
    (`mastic_rootConservation_robustness_le`):**
    - Composes `masticVDAF`'s library-specific parent-child additive weight-conservation check
@@ -66,13 +73,14 @@ background context; locator not verified; tracking issue `#18410`):
 ## Scope
 
 This module proves:
-- the CRHF tree-consistency reduction on the separate word-level `VIDPFWordSubmission` game
-  (`vidpf_treeConsistency_negligible_of_crhf`, not yet bridged to typed `masticVDAF` /
-  `vidpfClosureQueries`, tracked under `#18410`); and
+- the CRHF per-node proof and same-control-bit pad-consistency reduction on
+  `vidpfSameCtrlPadConsistencyGame` (`vidpf_sameCtrlPadConsistency_negligible_of_crhf`, bridged to
+  typed `DAP.VIDPF` via `vidpfWordSameCtrlPadInconsistent_false_typed`, omitting one-hotness,
+  off-path seed equality, and cross-level/`outCW` consistency; tracked under `#18410`); and
 - single-report non-adaptive robustness of `masticVDAF` with respect to the information-theoretic
   predicate `masticRootConservationValid` (`mastic_rootConservation_robustness_le`, unconditional in
-  `nodeHash`/`proofHash` — it does not consume `tagOk = true` — with full Mastic robustness tracked
-  under `#18410`).
+  `nodeHash`/`proofHash`, without consuming `tagOk = true`; full Mastic robustness is tracked under
+  `#18410`).
 
 A restricted bijective-node-hash single-server PRG privacy step for VIDPF lives in
 `DAP.VIDPFPrivacy` (full Mastic VIDPF privacy remains open under `#18410`), and fixed-instance
@@ -102,9 +110,11 @@ produces four pairwise-distinct `nodeHash` inputs (`(L, false)`, `(L, true)`, `(
 * `Cslib.Crypto.Protocols.DAP.isPPT_vidpfProofHashCollisionRed`,
   `Cslib.Crypto.Protocols.DAP.isPPT_vidpfNodeHashCollisionRed`: uniform strict-PPT certificates
   for both CRHF reductions.
-* `Cslib.Crypto.Protocols.DAP.vidpf_treeConsistency_succProbability_le`,
-  `Cslib.Crypto.Protocols.DAP.vidpf_treeConsistency_negligible_of_crhf`: concrete and asymptotic
-  word-level VIDPF tree-consistency reductions from standard `CollisionResistant`.
+* `Cslib.Crypto.Protocols.DAP.vidpf_sameCtrlPadConsistency_succProbability_le`,
+  `Cslib.Crypto.Protocols.DAP.vidpf_sameCtrlPadConsistency_negligible_of_crhf`: concrete and
+  asymptotic word-level VIDPF per-node proof and same-control-bit pad-consistency reductions from
+  standard `CollisionResistant` (not full VIDPF one-hotness or verifiability; tracked under
+  `#18410`).
 * `Cslib.Crypto.Protocols.DAP.mastic_rootConservation_robustness_le`: information-theoretic
   level-`0` FLP + parent-child conservation preparation robustness (`VDAF.IsSingleReportPrepRobust`
   against `masticRootConservationValid`, unconditional in `nodeHash`/`proofHash`; full Mastic
@@ -131,10 +141,10 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.HPKE
 open Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.VDAF Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Explicit CRHF Collision Reductions for VIDPF Tree Consistency -/
+/-! ### 1. Explicit CRHF Collision Reductions for Local Same-Control-Bit Pad Consistency -/
 
 /-- Explicit CRHF reduction extracting a colliding pair of encoded per-node proof lists for
-`hProof` from a VIDPF tree-consistency adversary `A`. -/
+`hProof` from a local same-control-bit pad-consistency adversary `A`. -/
 noncomputable def vidpfProofHashCollisionRed
     (gen : List Bool → List Bool) (hNode : List Bool → List Bool → List Bool) (κ : ℕ → ℕ)
     (A : ℕ → List Bool → List Bool → ProbComp VIDPFWordSubmission) : CollisionFinder :=
@@ -172,8 +182,8 @@ private def findNodeHashCollisionPair (gen : List Bool → List Bool) (κ : ℕ)
      encTripleBits (pref ++ [st₁.ctrl], vidpfWordOutPad gen κ st₁.seed,
        vidpfWordProofPad gen κ st₁.seed))
 
-/-- Explicit CRHF reduction extracting a colliding pair of framed `H_node` inputs from a VIDPF
-tree-consistency adversary `A`. -/
+/-- Explicit CRHF reduction extracting a colliding pair of framed `H_node` inputs from a local
+same-control-bit pad-consistency adversary `A`. -/
 noncomputable def vidpfNodeHashCollisionRed
     (gen : List Bool → List Bool) (κ : ℕ → ℕ)
     (A : ℕ → List Bool → List Bool → ProbComp VIDPFWordSubmission) : CollisionFinder :=
@@ -264,7 +274,7 @@ private theorem vidpfWordNodeProofList_polyTime {gen : List Bool → List Bool}
   have _ := vidpfWordNodeProof_polyTime hgen hHNode b
   realize_ppt [vidpfWordNodeProofList]
 
-/-- Framed bit-string encoding of a VIDPF tree-consistency adversary's input
+/-- Framed bit-string encoding of a local VIDPF same-control-bit pad-consistency adversary's input
 `(n, kProof, kNode)`. -/
 abbrev encVIDPFAdvInput : (ℕ × List Bool × List Bool) ↪ List Bool :=
   encProd encUnary (encProd encBits encBits)
@@ -311,7 +321,7 @@ theorem isPPT_vidpfNodeHashCollisionRed
   unfold vidpfNodeHashCollisionRed
   realize_ppt
 
-/-! ### 3. Concrete and Asymptotic CRHF Tree-Consistency Reduction Theorems -/
+/-! ### 3. Concrete and Asymptotic CRHF Same-Control-Bit Pad-Consistency Reductions -/
 
 private theorem zipWith_xor_eq_of_eq_length {a b c : List Bool}
     (ha : a.length = c.length) (hb : b.length = c.length)
@@ -320,11 +330,14 @@ private theorem zipWith_xor_eq_of_eq_length {a b c : List Bool}
   simpa only [BitString.zipWith_xor_self_right a c ha,
     BitString.zipWith_xor_self_right b c hb] using h1
 
-private theorem vidpfWordTreeInconsistent_implies_collision
+/-- Deterministic collision-extraction soundness: any well-formed submission flagged by
+`vidpfWordSameCtrlPadInconsistent` yields either an `hProof` collision between the two parties'
+encoded node-proof lists or an `hNode` collision extracted by `findNodeHashCollisionPair`. -/
+private theorem vidpfWordSameCtrlPadInconsistent_implies_collision
     (gen : List Bool → List Bool) (hNode hProof : List Bool → List Bool → List Bool)
     {κ ν n : ℕ} (kNode kProof : List Bool) (hNodeLen : ∀ m, (hNode kNode m).length = ν)
     (sub : VIDPFWordSubmission)
-    (hinc : vidpfWordTreeInconsistent gen hNode hProof ν kNode kProof κ sub = true) :
+    (hinc : vidpfWordSameCtrlPadInconsistent gen hNode hProof ν kNode kProof κ sub = true) :
     isCollision hProof (fun _ _ => true) n kProof
         (encList encBits (vidpfWordNodeProofList gen hNode kNode κ false sub.seed₀
           sub.levels sub.queries))
@@ -333,127 +346,94 @@ private theorem vidpfWordTreeInconsistent_implies_collision
       isCollision hNode (fun _ _ => true) n kNode
         (findNodeHashCollisionPair gen κ sub).1
         (findNodeHashCollisionPair gen κ sub).2 = true := by
-  simp only [vidpfWordTreeInconsistent, vidpfWordSubmissionWellFormed, Bool.and_eq_true,
+  simp only [vidpfWordSameCtrlPadInconsistent, vidpfWordSubmissionWellFormed, Bool.and_eq_true,
     beq_iff_eq, List.any_eq_true, List.all_eq_true, decide_eq_true_eq] at hinc
-  obtain ⟨⟨⟨hwfCW, hwfQ⟩, htagEq⟩, q0, hq0Mem, hq0Inc⟩ := hinc
+  obtain ⟨⟨⟨⟨⟨_, _⟩, hwfCW⟩, hwfQ⟩, htagEq⟩, q0, hq0Mem, hq0Inc⟩ := hinc
   by_cases hproofDiff :
       vidpfWordNodeProofList gen hNode kNode κ false sub.seed₀ sub.levels sub.queries ≠
         vidpfWordNodeProofList gen hNode kNode κ true sub.seed₁ sub.levels sub.queries
-  · left
-    rw [isCollision_eq_true_iff]
-    exact ⟨rfl, rfl, fun heq => hproofDiff ((encList encBits).injective heq), htagEq⟩
+  · exact Or.inl (isCollision_eq_true_iff.mpr
+      ⟨rfl, rfl, fun heq => hproofDiff ((encList encBits).injective heq), htagEq⟩)
   · right
-    push Not at hproofDiff
-    have hpiEq := List.map_eq_map_iff.mp hproofDiff
+    have hpiEq := List.map_eq_map_iff.mp (not_ne_iff.mp hproofDiff)
     have hdiv0 : isNodePadDivergent gen κ sub q0 = true := by
-      simp only [vidpfWordQueryInconsistent, Bool.or_eq_true, bne_iff_ne] at hq0Inc
+      simp only [vidpfWordSameCtrlPadQueryInconsistent, Bool.or_eq_true, bne_iff_ne] at hq0Inc
       simpa only [isNodePadDivergent, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
         bne_iff_ne] using hq0Inc.resolve_left (not_not.mpr (hpiEq q0 hq0Mem))
     obtain ⟨q, hfind⟩ := Option.isSome_iff_exists.mp
       (List.find?_isSome.mpr ⟨q0, hq0Mem, hdiv0⟩)
-    have hqMem := List.mem_of_find?_eq_some hfind
     have hqDiv := List.find?_some hfind
     simp only [isNodePadDivergent, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true,
       bne_iff_ne] at hqDiv
     obtain ⟨hctrlEq, hpadDiff⟩ := hqDiv
-    have hpi := hpiEq q hqMem
+    have hpi := hpiEq q (List.mem_of_find?_eq_some hfind)
     simp only [vidpfWordNodeProof, hctrlEq] at hpi
-    have hlt : q.depth - 1 < sub.levels.length :=
-      Nat.sub_lt_left_of_lt_add (hwfQ q hqMem).1
-        (Nat.add_comm sub.levels.length 1 ▸ Nat.lt_succ_of_le (hwfQ q hqMem).2)
+    have hlt : q.depth - 1 < sub.levels.length := by
+      have := hwfQ q (List.mem_of_find?_eq_some hfind); omega
     have hcwLen : (sub.levels.getD (q.depth - 1) defaultVIDPFWordLevelCW).proofCW.length = ν := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-      exact hwfCW _ (List.getElem_mem hlt)
-    set in0 := encTripleBits (q.path.take q.depth ++
-        [(vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl],
-      vidpfWordOutPad gen κ (vidpfWordEvalNode gen κ false sub.seed₀ sub.levels q).seed,
-      vidpfWordProofPad gen κ (vidpfWordEvalNode gen κ false sub.seed₀ sub.levels q).seed)
-    set in1 := encTripleBits (q.path.take q.depth ++
-        [(vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl],
-      vidpfWordOutPad gen κ (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).seed,
-      vidpfWordProofPad gen κ (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).seed)
-    have hhashEq : hNode kNode in0 = hNode kNode in1 := by
-      cases hct : (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl
-      · simpa only [hct, Bool.false_eq_true, ↓reduceIte] using hpi
-      · simp only [hct, ↓reduceIte] at hpi
-        exact zipWith_xor_eq_of_eq_length ((hNodeLen _).trans hcwLen.symm)
-          ((hNodeLen _).trans hcwLen.symm) hpi
-    have hinNe : in0 ≠ in1 := fun heq =>
-      let hpair := encTripleBits.injective heq
-      hpadDiff.elim (fun h1 => h1 (congrArg (fun x => x.2.1) hpair))
-        (fun h2 => h2 (congrArg (fun x => x.2.2) hpair))
+      simpa [List.getD_eq_getElem?_getD, hlt] using (hwfCW _ (List.getElem_mem hlt)).2
     simp only [findNodeHashCollisionPair, hfind, hctrlEq, isCollision_eq_true_iff]
-    exact ⟨trivial, trivial, hinNe, hhashEq⟩
+    refine ⟨trivial, trivial, fun heq =>
+      let hp := encTripleBits.injective heq
+      hpadDiff.elim (fun h1 => h1 (congrArg (·.2.1) hp)) (fun h2 => h2 (congrArg (·.2.2) hp)), ?_⟩
+    cases hct : (vidpfWordEvalNode gen κ true sub.seed₁ sub.levels q).ctrl
+    · simpa only [hct, Bool.false_eq_true, ↓reduceIte] using hpi
+    · simp only [hct, ↓reduceIte] at hpi
+      exact zipWith_xor_eq_of_eq_length ((hNodeLen _).trans hcwLen.symm)
+        ((hNodeLen _).trans hcwLen.symm) hpi
 
-/-- **Concrete CRHF reduction bound for VIDPF tree consistency:** for every adversary `A` and
+/-- **Concrete CRHF reduction bound for local VIDPF per-node proof and same-control-bit pad
+consistency (step of VIDPF verifiability, `#18410`):** this lemma proves **only** local per-node
+proof agreement and same-control-bit `(outPad, proofPad)` consistency over
+`vidpfSameCtrlPadConsistencyGame` and does **not** establish same-depth one-hotness, off-path seed
+equality, cross-level/`outCW` consistency, or full VIDPF verifiability. For every adversary `A` and
 security parameter `n`, whenever `hNode` has digest length `ν n` on `n`-bit keys, the probability
-that `A` breaks VIDPF tree consistency is bounded by the sum of the collision-finding probabilities
-of `vidpfProofHashCollisionRed` (against `hProof`) and `vidpfNodeHashCollisionRed` (against
-`hNode`). -/
-theorem vidpf_treeConsistency_succProbability_le
+that `A` wins `vidpfSameCtrlPadConsistencyGame` is bounded by the sum of the collision-finding
+probabilities of `vidpfProofHashCollisionRed` (against `hProof`) and `vidpfNodeHashCollisionRed`
+(against `hNode`). -/
+theorem vidpf_sameCtrlPadConsistency_succProbability_le
     (gen : List Bool → List Bool) (hNode hProof : List Bool → List Bool → List Bool)
     (κ ν : ℕ → ℕ) (A : ℕ → List Bool → List Bool → ProbComp VIDPFWordSubmission) (n : ℕ)
     (hNodeLen : ∀ k m, k.length = n → (hNode k m).length = ν n) :
-    Game.succProbability (vidpfTreeConsistencyGame gen hNode hProof κ ν A n) ≤
+    Game.succProbability (vidpfSameCtrlPadConsistencyGame gen hNode hProof κ ν A n) ≤
       Game.succProbability (ProbComp.eval (collisionGame hProof (fun _ _ => true)
         (vidpfProofHashCollisionRed gen hNode κ A) n)) +
       Game.succProbability (ProbComp.eval (collisionGame hNode (fun _ _ => true)
         (vidpfNodeHashCollisionRed gen κ A) n)) := by
-  let μ : PMF (List Bool × List Bool × VIDPFWordSubmission) :=
-    ProbComp.eval do
-      let kProof ← BitString.sampleList n
-      let kNode ← BitString.sampleList n
-      let sub ← A n kProof kNode
-      pure (kProof, kNode, sub)
-  let eInc (t : List Bool × List Bool × VIDPFWordSubmission) : Bool :=
-    vidpfWordTreeInconsistent gen hNode hProof (ν n) t.2.1 t.1 (κ n) t.2.2
-  let eProof (t : List Bool × List Bool × VIDPFWordSubmission) : Bool :=
-    let f b sd := encList encBits
-      (vidpfWordNodeProofList gen hNode t.2.1 (κ n) b sd t.2.2.levels t.2.2.queries)
-    isCollision hProof (fun _ _ => true) n t.1 (f false t.2.2.seed₀) (f true t.2.2.seed₁)
-  let eNode (t : List Bool × List Bool × VIDPFWordSubmission) : Bool :=
-    let p := findNodeHashCollisionPair gen (κ n) t.2.2
-    isCollision hNode (fun _ _ => true) n t.2.1 p.1 p.2
-  have hG0 : vidpfTreeConsistencyGame gen hNode hProof κ ν A n =
-      μ.bind (fun t => PMF.pure (eInc t)) := by
-    simp only [vidpfTreeConsistencyGame, μ, eInc, pmf_norm, PMF.bind_bind, PMF.pure_bind]
-  have hG1 : ProbComp.eval (collisionGame hProof (fun _ _ => true)
-      (vidpfProofHashCollisionRed gen hNode κ A) n) = μ.bind (fun t => PMF.pure (eProof t)) := by
-    simp only [collisionGame, vidpfProofHashCollisionRed, μ, eProof, pmf_norm, PMF.bind_bind,
-      PMF.pure_bind]
-  have hG2 : ProbComp.eval (collisionGame hNode (fun _ _ => true)
-      (vidpfNodeHashCollisionRed gen κ A) n) = μ.bind (fun t => PMF.pure (eNode t)) := by
-    simp only [collisionGame, vidpfNodeHashCollisionRed, μ, eNode, pmf_norm, PMF.bind_bind,
-      PMF.pure_bind]
-    rw [PMF.bind_comm]
-  have henn : (μ.bind (fun t => PMF.pure (eInc t))) true ≤
-      (μ.bind (fun t => PMF.pure (eProof t))) true +
-      (μ.bind (fun t => PMF.pure (eNode t))) true := by
-    simp only [PMF.bind_apply, ← tsum_add]
-    refine tsum_le_tsum fun t => ?_
-    by_cases hμ0 : μ t = 0
-    · simp [hμ0]
-    · have hkLen : t.2.1.length = n := by
-        have hsupp := (PMF.mem_support_iff μ t).mpr hμ0
-        supp_cases hsupp [μ] with ⟨_, _, kNode, hkNode, _, _, rfl⟩
-        exact BitString.length_of_mem_support_uniformList (BitString.eval_sampleList n ▸ hkNode)
-      rw [← mul_add]
-      gcongr
-      cases h : eInc t
-      · simp
-      · exact (vidpfWordTreeInconsistent_implies_collision (n := n) gen hNode hProof t.2.1 t.1
-          (fun m => hNodeLen t.2.1 m hkLen) t.2.2 h).elim
-          (fun hp => by simp [eProof, hp]) (fun hn => by simp [eNode, hn])
-  rw [hG0, hG1, hG2, ← NNReal.coe_le_coe, NNReal.coe_add]
-  simp only [Game.coe_succProbability]
-  ennreal_to_real using henn
+  suffices henn : (vidpfSameCtrlPadConsistencyGame gen hNode hProof κ ν A n) true ≤
+      (ProbComp.eval (collisionGame hProof (fun _ _ => true)
+        (vidpfProofHashCollisionRed gen hNode κ A) n)) true +
+      (ProbComp.eval (collisionGame hNode (fun _ _ => true)
+        (vidpfNodeHashCollisionRed gen κ A) n)) true by
+    rw [← NNReal.coe_le_coe, NNReal.coe_add]
+    simp only [Game.coe_succProbability]
+    ennreal_to_real using henn
+  simp only [vidpfSameCtrlPadConsistencyGame, collisionGame, vidpfProofHashCollisionRed,
+    vidpfNodeHashCollisionRed, pmf_norm, PMF.bind_bind, PMF.pure_bind]
+  conv_rhs => enter [2]; rw [PMF.bind_comm]
+  simp only [PMF.bind_apply, ← tsum_add, ← mul_add]
+  refine tsum_le_tsum fun kProof => mul_le_mul' le_rfl (tsum_le_tsum fun kNode => ?_)
+  by_cases hk0 : BitString.uniformList n kNode = 0
+  · simp [hk0]
+  · have hkLen : kNode.length = n := BitString.length_of_mem_support_uniformList
+      ((PMF.mem_support_iff _ kNode).mpr hk0)
+    refine mul_le_mul' le_rfl (tsum_le_tsum fun sub => mul_le_mul' le_rfl ?_)
+    cases h : vidpfWordSameCtrlPadInconsistent gen hNode hProof (ν n) kNode kProof (κ n) sub
+    · simp
+    · exact (vidpfWordSameCtrlPadInconsistent_implies_collision (n := n) gen hNode hProof kNode
+        kProof (fun m => hNodeLen kNode m hkLen) sub h).elim
+        (fun hp => by simp [hp]) (fun hn => by simp [hn])
 
-/-- **Asymptotic VIDPF Tree-Consistency Theorem (from standard `CollisionResistant`):**
-if `hProof` and `hNode` are collision-resistant hash families (`CollisionResistant`), `gen`,
-`hNode`, and `κ` are computable in polynomial time, and `hNode` has digest length `ν n` on `n`-bit
-keys, then every uniform strict-PPT adversary `A` has negligible probability of producing a
-tree-inconsistent Mastic VIDPF submission that passes `H_proof` verification. -/
-theorem vidpf_treeConsistency_negligible_of_crhf
+/-- **Asymptotic local VIDPF per-node proof and same-control-bit pad-consistency step (from
+standard `CollisionResistant`; open under `#18410`):** falls short of full VIDPF tree consistency
+and verifiability because `vidpfSameCtrlPadConsistencyGame` checks **only** per-node proof equality
+and same-control-bit `(outPad, proofPad)` equality (omitting same-depth one-hotness, off-path seed
+equality under colliding pads, and cross-level/`outCW` consistency; bridged to typed `DAP.VIDPF`
+via `vidpfWordSameCtrlPadInconsistent_false_typed`). If `hProof` and `hNode` are
+collision-resistant hash families (`CollisionResistant`), `gen`, `hNode`, and `κ` are computable
+in polynomial time, and `hNode` has digest length `ν n` on `n`-bit keys, then every uniform
+strict-PPT adversary `A` wins `vidpfSameCtrlPadConsistencyGame` with negligible probability. -/
+theorem vidpf_sameCtrlPadConsistency_negligible_of_crhf
     {gen : List Bool → List Bool} {hNode hProof : List Bool → List Bool → List Bool}
     {κ ν : ℕ → ℕ} (hCRProof : CollisionResistant hProof) (hCRNode : CollisionResistant hNode)
     (hgen : ComputableInPolyTime gen encBits encBits)
@@ -465,15 +445,15 @@ theorem vidpf_treeConsistency_negligible_of_crhf
     (hA : IsPPTOn encVIDPFAdvInput encVIDPFWordSubmission
       (fun p => A p.1 p.2.1 p.2.2)) :
     Negligible (fun n =>
-      Game.succProbability (vidpfTreeConsistencyGame gen hNode hProof κ ν A n)) := by
+      Game.succProbability (vidpfSameCtrlPadConsistencyGame gen hNode hProof κ ν A n)) := by
   have hneg1 := hCRProof.negligible (vidpfProofHashCollisionRed gen hNode κ A)
     (isPPT_vidpfProofHashCollisionRed hgen hHNode hκ hA)
   have hneg2 := hCRNode.negligible (vidpfNodeHashCollisionRed gen κ A)
     (isPPT_vidpfNodeHashCollisionRed hgen hκ hA)
   negligible using fun n =>
-    vidpf_treeConsistency_succProbability_le gen hNode hProof κ ν A n (hNodeLen n)
+    vidpf_sameCtrlPadConsistency_succProbability_le gen hNode hProof κ ν A n (hNodeLen n)
 
-/-! ### 4. Mastic (`VIDPF + FLP`) Single-Report Malformed-Input Robustness -/
+/-! ### 4. Mastic (`VIDPF + FLP`) Level-0 FLP + Conservation Robustness -/
 
 section MasticValidity
 
@@ -513,7 +493,7 @@ Specifically, it requires:
 explicit off-path cancellation hypotheses forcing at least one child to evaluate to `0` at level `0`
 (`hroot`) and at every checked sibling pair along `queries` (`hsingle`), every queried output at
 every depth `0..n` is either `0` or equal to the FLP-valid level-`0` root weight `w`. This is a
-purely algebraic step — not an unqualified robustness theorem — since `hroot` and `hsingle` are
+purely algebraic step (not an unqualified robustness theorem), since `hroot` and `hsingle` are
 supplied externally (full computational Mastic robustness is tracked in `#18410`). -/
 theorem mastic_outputs_of_rootConservation_and_singleActivePath
     (prg : VIDPFPRG κ) (convert : BitString κ → (Fin inputLen → F))
@@ -854,25 +834,116 @@ theorem level0OnlyMastic_higherLevel_invalid_accept_prob_one
 
 end MasticRobustness
 
-/-! ### 5. Inline Non-Vacuity Witnesses -/
+/-! ### 5. Inline Non-Vacuity and Boundary Witnesses -/
 
-/-- Non-vacuity witness for `vidpf_treeConsistency_negligible_of_crhf`: a polynomial-time hash
-family whose digest length `ν n = n` genuinely grows with key length `k.length = n` satisfies
-`hHNode` and `hNodeLen` simultaneously. -/
-private example {hProof : List Bool → List Bool → List Bool}
-    (hCRProof : CollisionResistant hProof)
-    (hCRNode : CollisionResistant fun k m =>
-      List.zipWith xor k (m.take k.length ++ List.replicate (k.length - m.length) false)) :
+-- Positive witness for `vidpf_sameCtrlPadConsistency_negligible_of_crhf`: abstract collision-
+-- resistant `{hNode, hProof}` instantiated with a concrete input-reading strict-PPT adversary
+-- emitting a well-formed non-empty submission.
+private example {hNode hProof : List Bool → List Bool → List Bool}
+    (hCRProof : CollisionResistant hProof) (hCRNode : CollisionResistant hNode)
+    (hHNode : ComputableInPolyTime (fun p : List Bool × List Bool => hNode p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (hNodeLen : ∀ n k m, k.length = n → (hNode k m).length = n) :
+    let A : ℕ → List Bool → List Bool → ProbComp VIDPFWordSubmission :=
+      fun n kProof kNode =>
+        pure ⟨kProof.take n, kNode.take n,
+          [⟨List.replicate n false, false, false, [], List.replicate n false⟩],
+          [⟨1, [false]⟩]⟩
+    (∀ (n : ℕ) (kProof kNode : List Bool), kProof.length = n → kNode.length = n →
+      vidpfWordSubmissionWellFormed n n
+        ⟨kProof.take n, kNode.take n,
+          [⟨List.replicate n false, false, false, [], List.replicate n false⟩],
+          [⟨1, [false]⟩]⟩ = true) ∧
     Negligible (fun n => Game.succProbability
-      (vidpfTreeConsistencyGame (fun w => w ++ w ++ w ++ w ++ [false, false])
-        (fun k m =>
-          List.zipWith xor k (m.take k.length ++ List.replicate (k.length - m.length) false))
-        hProof (fun n => n) (fun n => n)
-        (fun _ _ _ => pure ⟨[], [], [], []⟩) n)) :=
-  vidpf_treeConsistency_negligible_of_crhf hCRProof hCRNode
-    (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (fun n k m hk => by simp [hk]; omega)
-    (fun _ _ _ => pure ⟨[], [], [], []⟩) (by realize_ppt)
+      (vidpfSameCtrlPadConsistencyGame (fun w => w ++ w ++ w ++ w ++ [false, false])
+        hNode hProof (fun n => n) (fun n => n) A n)) := by
+  intro A
+  refine ⟨fun n kProof kNode hP hN => by
+    simp [vidpfWordSubmissionWellFormed, hP, hN], ?_⟩
+  exact vidpf_sameCtrlPadConsistency_negligible_of_crhf hCRProof hCRNode
+    (by realize_ppt) hHNode (by realize_ppt) hNodeLen A (by realize_ppt [A])
+
+-- Non-vacuity check that a poly-time hash family with `ν n = n` satisfies `hHNode ∧ hNodeLen`,
+-- paired with a negative witness refuting `CollisionResistant` on this toy XOR-pad-truncate
+-- function (since `[]` and `[false]` collide on every key).
+private example :
+    let toyH : List Bool → List Bool → List Bool := fun k m =>
+      List.zipWith xor k (m.take k.length ++ List.replicate (k.length - m.length) false)
+    ComputableInPolyTime (fun p : List Bool × List Bool => toyH p.1 p.2)
+      (encProd encBits encBits) encBits ∧
+    (∀ n k m, k.length = n → (toyH k m).length = n) ∧
+    ¬ CollisionResistant toyH := by
+  intro toyH
+  refine ⟨by realize_ppt [toyH], fun n k m hk => by simp [toyH, hk]; omega, ?_⟩
+  let A : CollisionFinder := fun _ _ => pure ([], [false])
+  have hcoll : ∀ n (k : List Bool), k.length = n → toyH k [] = toyH k [false] := by
+    intro n k hk
+    cases n with
+    | zero => simp [toyH, List.eq_nil_of_length_eq_zero hk]
+    | succ m =>
+      simp only [toyH, hk, List.take_nil, List.length_nil, Nat.sub_zero, List.nil_append,
+        List.take_succ_cons, List.length_cons, Nat.add_sub_cancel,
+        List.singleton_append, List.replicate_succ]
+  refine not_collisionResistantForOn_of_le_succProbability (c := 1) one_ne_zero A
+    (by realize_ppt [A]) fun n => ?_
+  have hEq : collisionGameFor BitString.uniformList toyH
+      (fun _ _ _ => true) A n = PMF.pure true := by
+    simp only [collisionGameFor, Game.withSetup, collisionExperiment, A, pmf_norm]
+    refine PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
+    have hlen : k.length = n := BitString.length_of_mem_support_uniformList hk
+    simp only [isCollisionFor, hcoll n k hlen, Bool.and_true, Bool.true_and]
+    rfl
+  simp [hEq, Game.succProbability]
+
+-- Negative boundary witness for `masticRootConservationValid`: a 2-hot level-0 split over
+-- `ZMod 17` (`prio3CountCircuit`) produces two invalid level-0 outputs `![9]` and `![9]` summing
+-- to the valid root weight `![1]`, satisfying `masticRootConservationValid` and illustrating that
+-- single-active-path enforcement remains outside `masticRootConservationValid` (`#18410`).
+private example :
+    let flp : FLP (ZMod 17) 1 1 :=
+      { circuit := prio3CountCircuit (ZMod 17)
+        pts := Fin.cases 0 (fun _ => 1)
+        pts_injective := by decide }
+    let prg : VIDPFPRG 1 :=
+      { tree := ⟨fun _ => ((0, true), (0, true))⟩, outPad := id, proofPad := id }
+    let convert : BitString 1 → (Fin 1 → ZMod 17) := fun _ _ => 0
+    let pub : MasticPublicShare (ZMod 17) 1 1 1 1 :=
+      ⟨⟨fun _ => ⟨⟨0, true, true⟩, fun _ => 9, 0⟩⟩⟩
+    let inShares : Fin 2 → MasticInputShare (ZMod 17) 1 1 := fun _ => ⟨0, 0⟩
+    let k₀ : VIDPFKey 1 1 (Fin 1 → ZMod 17) 1 := ⟨0, pub.vidpfPub⟩
+    let k₁ : VIDPFKey 1 1 (Fin 1 → ZMod 17) 1 := ⟨0, pub.vidpfPub⟩
+    masticRootConservationValid prg convert flp
+      [⟨0, fun _ => false⟩, ⟨0, fun _ => true⟩] () pub inShares ∧
+    vidpfEvalLevel prg convert false k₀ (fun _ => false) 0 +
+      vidpfEvalLevel prg convert true k₁ (fun _ => false) 0 = (fun _ => (9 : ZMod 17)) ∧
+    vidpfEvalLevel prg convert false k₀ (fun _ => true) 0 +
+      vidpfEvalLevel prg convert true k₁ (fun _ => true) 0 = (fun _ => (9 : ZMod 17)) ∧
+    ¬ flp.circuit.Valid (fun _ => (9 : ZMod 17)) := by
+  intro flp prg convert pub inShares k₀ k₁
+  have h9 : ∀ b : Bool,
+      vidpfEvalLevel prg convert false k₀ (fun _ => b) 0 +
+        vidpfEvalLevel prg convert true k₁ (fun _ => b) 0 = (fun _ => (9 : ZMod 17)) := by
+    intro b
+    ext i
+    fin_cases i
+    cases b <;>
+      dsimp only [prg, convert, pub, inShares, k₀, k₁, vidpfEvalLevel, vidpfEvalNode,
+        dpfEvalPrefix, dpfStep, dpfStepOut, dpfLeafShare, VIDPFPublicShare.dpfCWs, Pi.add_apply] <;>
+      decide
+  have hsum : vidpfRootWeightShare prg convert false k₀ +
+      vidpfRootWeightShare prg convert true k₁ = (fun _ => (1 : ZMod 17)) := by
+    ext i
+    fin_cases i
+    dsimp only [prg, convert, pub, inShares, k₀, k₁, vidpfRootWeightShare, vidpfEvalLevel,
+      vidpfEvalNode, dpfEvalPrefix, dpfStep, dpfStepOut, dpfLeafShare, VIDPFPublicShare.dpfCWs,
+      Pi.add_apply]
+    decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  refine ⟨⟨?_, fun q _ j => Fin.elim0 (j.cast (by omega))⟩, h9 false, h9 true, ?_⟩
+  · rw [hsum]
+    exact (prio3CountCircuit_valid_iff _).mpr (Or.inr rfl)
+  · rw [prio3CountCircuit_valid_iff]
+    decide
 
 /-- Concrete non-vacuity witness for `masticVDAF`, `mastic_correct`,
 `mastic_rootConservation_robustness_le`, and `level0OnlyMastic_higherLevel_invalid_accept_prob_one`

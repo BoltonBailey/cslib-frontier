@@ -37,29 +37,50 @@ protocol-level security reductions for the Distributed Aggregation Protocol
    (`eval_dapReportConfExperiment_eq_hpkeBase`), yielding the fixed-instance concrete bound
    `dap_reportConf_adv_le` via `HPKE.hpkeBase_indCca2_adv_le` together with strict oracle-PPT
    certificates for `dapToHpkeBaseAdv`, `dapKemRed`, `dapKdfRed`, and `dapAeadRed`.
+   Note on `Spec.lean` bridge (`#18410`, `#18314`): `dapReportConfExperiment` and
+   `dapEncryptOnePayload` operate over abstract word-level `(E, ks, aead)` with `dapWordInfo`
+   (matching `Spec.dapInputShareInfo` via `bytesToBitsBE_dapInputShareInfo`) and bit-level
+   `dapWordAAD` (`encTripleBits`), rather than byte-level `Spec.InputShareAad.encode`,
+   `uploadReport`, `openLeaderShare`, `openHelperShare`, or `runDAPBatch`.
 2. **Multi-report HPKE share-encryption hybrid with a certified 0-query reduction:**
    `dapMultiReportHpkeRed` replaces every honest-aggregator encrypted input share across `N`
    reports with an HPKE encryption of a fixed dummy share (`dap_multiReport_hpke_hybrid_le`),
    with strict oracle-PPT certificates (`isOraclePPTOn_dapMultiReportHpkeRed_choose`,
    `isOraclePPTOn_dapMultiReportHpkeRed_guess`) and zero Phase-1 oracle queries (`q₁ = 0`).
-3. **End-to-end single-upload DAP single-corrupt-aggregator privacy & anti-replay batch isolation:**
+3. **End-to-end single-upload fresh-per-batch-`verifyKey` DAP single-corrupt-aggregator privacy
+   & anti-replay batch isolation:**
    Clients in a shared upload pool `uploads` shard each measurement **once**
-   (`dapSingleUploadMultiBatchTranscript`), and each batch in `batchPlan` prepares the
-   already-uploaded shares selected by its `reportId` list. Whenever `batchPlan` satisfies
-   `BatchCollectionValid minBatchSize` (preventing within-batch Sybil replay and cross-batch
-   overlap, `dap_batchCollectionValid_no_cross_batch_overlap`), `List.nodup_flatten` implies every
-   selected report is consumed at most once, so `eval_dapSingleUploadMultiBatchTranscript_eq_real`
-   equates the single-upload distribution with independent per-batch sharding
-   (`dapRealMultiBatchTranscript`). For any 2-aggregator VDAF `v` satisfying
-   `v.IsTPrivate 1 valid aggFn` and any static corrupt coalition `I : Finset (Fin 2)` with an honest
-   aggregator `j₀ ∉ I`, `dap_endToEnd_privacy_le` produces a single ideal simulator `sim`
-   (independent of HPKE primitives, encodings, upload pool `uploads`, batch plan `batchPlan`, and
-   passive static-batch distinguisher `D`) satisfying a fixed-instance concrete privacy bound for
-   all valid single-upload inputs and distinguishers (concrete bound lemma matching
-   `HPKE.BaseSecurity`; not an asymptotic `Negligible` theorem). `dap_prio3_endToEnd_privacy_le`
-   instantiates this concrete bound lemma for `VDAF.prio3SingleChallengeCore` + `HPKE.BaseSecurity`
-   with `sim`
-   likewise quantified before the HPKE primitives, upload pool, batch plan, and distinguisher.
+   (`dapSingleUploadMultiBatchTranscript`), each batch in `batchPlan` samples a fresh per-batch
+   `vk ← v.sampleVerifyKey` and prepares the already-uploaded shares selected by its `reportId`
+   list, and every uncollected report in `dapUncollectedReports uploads batchPlan` also exposes its
+   upload-time view (`DAPUploadView`: `publicShare` and corrupt share `I.restrict inputShares`) and
+   its HPKE-encrypted honest-aggregator share (`j₀`) so all `uploads.length` uploaded reports remain
+   in the adversary view and hybrid sum.
+   - **Fresh-per-batch `verifyKey` scope (`#18410`):** `dapSingleUploadMultiBatchTranscript` and
+     `dapRealMultiBatchTranscript` sample an independent `vk ← v.sampleVerifyKey` per batch in
+     `batchPlan`, matching single-batch `VDAF.Basic.IsTPrivate` and `VDAF.Prio3`'s per-batch
+     `query_rand` rather than a single task-wide `verifyKey` shared across batches (noting the gap
+     with `VDAF.BatchCoalitionView.verifyKey`'s task-wide docstring; task-wide shared-`vk`
+     multi-batch privacy remains open under `#18410` and is separated below by an explicit negative
+     witness).
+   - **Exact single-corrupt-aggregator coalition (`I = Finset.univ.erase j₀`):** `I` contains the
+     single corrupted aggregator `1 - j₀` (whose shares appear in plaintext in the VDAF views) and
+     `j₀` is the unique honest aggregator (whose shares are HPKE-encrypted under `pkHon`), ruling
+     out the `I = ∅` passive-wire case where the second honest aggregator's ciphertexts would be
+     omitted.
+   - Whenever `batchPlan` satisfies `BatchCollectionValid minBatchSize` (preventing within-batch
+     Sybil replay and cross-batch overlap, `dap_batchCollectionValid_no_cross_batch_overlap`),
+     `List.nodup_flatten` implies collected and uncollected reports partition `uploads` disjointly,
+     so `eval_dapSingleUploadMultiBatchTranscript_eq_real` equates the single-upload distribution
+     with independent sharding (`dapRealMultiBatchTranscript`). For any 2-aggregator VDAF `v`
+     satisfying `v.IsTPrivate 1 valid aggFn` and single-report upload shard privacy,
+     `dap_endToEnd_privacy_le` produces ideal simulators `(sim, simUpload)` (independent of HPKE
+     primitives, encodings, upload pool `uploads`, batch plan `batchPlan`, and passive distinguisher
+     `D`) bounding the advantage by a sum over all `uploads.length` reports (fixed-instance concrete
+     bound lemma matching `HPKE.BaseSecurity`; not an asymptotic `Negligible` theorem).
+     `dap_prio3_endToEnd_privacy_le` discharges upload shard privacy directly via
+     `ProbComp.eval_restrict_sampleAdditiveShares` and instantiates the bound for
+     `VDAF.prio3SingleChallengeCore` + `HPKE.BaseSecurity`.
 
 ## Main definitions and theorems
 
@@ -72,11 +93,13 @@ protocol-level security reductions for the Distributed Aggregation Protocol
   `dapMultiReportHpkeRed`, `isOraclePPTOn_dapMultiReportHpkeRed_choose`,
   `isOraclePPTOn_dapMultiReportHpkeRed_guess`, `dap_multiReport_hpke_hybrid_le`: certified
   multi-report HPKE share-encryption hybrid.
-* `DAPBatchReport`, `dapResolveBatch`, `dap_batchCollectionValid_no_cross_batch_overlap`,
-  `dapSingleUploadMultiBatchTranscript`, `dapRealMultiBatchTranscript`,
-  `dapIdealMultiBatchTranscript`, `eval_dapSingleUploadMultiBatchTranscript_eq_real`,
-  `dap_endToEnd_privacy_le`, `dap_prio3_endToEnd_privacy_le`: fixed-instance concrete end-to-end
-  single-upload DAP privacy and anti-replay batch isolation.
+* `DAPBatchReport`, `DAPUploadView`, `dapResolveBatch`, `dapUncollectedReports`,
+  `dap_batchCollectionValid_no_cross_batch_overlap`, `dapSingleUploadMultiBatchTranscript`,
+  `dapRealMultiBatchTranscript`, `dapIdealMultiBatchTranscript`,
+  `eval_dapSingleUploadMultiBatchTranscript_eq_real`, `dap_endToEnd_privacy_le`,
+  `dap_prio3_endToEnd_privacy_le`: fixed-instance concrete end-to-end single-upload
+  fresh-per-batch-`verifyKey` single-corrupt-aggregator DAP privacy and anti-replay batch
+  isolation (including uncollected uploads).
 -/
 
 public section
@@ -848,6 +871,23 @@ private def toVdafReport {Measurement Nonce : Type}
     List (DAPBatchReport Measurement Nonce) :=
   ids.filterMap fun rid => uploads.find? fun r => r.reportId == rid
 
+/-- Filter `uploads` to those reports whose `reportId` is not selected by any batch in `batchPlan`.
+-/
+@[expose] def dapUncollectedReports {Measurement Nonce AggParam : Type}
+    (uploads : List (DAPBatchReport Measurement Nonce))
+    (batchPlan : List (AggParam × List (List Byte))) :
+    List (DAPBatchReport Measurement Nonce) :=
+  let collectedIds := (batchPlan.map Prod.snd).flatten
+  uploads.filter fun r => !collectedIds.contains r.reportId
+
+/-- Coalition `I`'s upload-time view of an uncollected DAP report (broadcast public share and the
+corrupted aggregators' plaintext input shares, without preparation rounds or aggregate shares). -/
+structure DAPUploadView (PublicShare InputShare : Type) (I : Finset (Fin 2)) where
+  /-- Broadcast VDAF public share of the uploaded report. -/
+  publicShare : PublicShare
+  /-- Private input shares received by the corrupted aggregators in `I`. -/
+  inputShares : (j : I) → InputShare
+
 /-- **Anti-Replay Batch-Isolation Property:** when a collection of DAP batches satisfies
 `BatchCollectionValid minBatchSize` (as enforced by `acceptBatch_implies_valid` and
 `acceptBatch_preserves_valid` in `DAP.Spec`), (1) every batch has at least `minBatchSize`
@@ -924,6 +964,38 @@ public report metadata (independent of any honest-aggregator input share). -/
   (batch.zip rv).map fun p =>
     ⟨taskId, p.1.metaBits, encodePub p.2.publicShare, dummyShare⟩
 
+/-- Build dummy `DAPEncryptedPayload`s solely from uncollected upload views and public report
+metadata (independent of any honest-aggregator input share). -/
+@[expose] def dapDummyPayloadsOfUploadViews {I : Finset (Fin 2)}
+    (taskId : List Bool) (encodePub : PublicShare → List Bool) (dummyShare : List Bool)
+    (uncollected : List (DAPBatchReport Measurement Nonce))
+    (uvs : List (DAPUploadView PublicShare InputShare I)) :
+    List DAPEncryptedPayload :=
+  (uncollected.zip uvs).map fun p =>
+    ⟨taskId, p.1.metaBits, encodePub p.2.publicShare, dummyShare⟩
+
+/-- Shard a list of uncollected DAP reports under a 2-aggregator VDAF `v`, simultaneously recording
+the coalition `I`'s upload-time `DAPUploadView`s and each report's `DAPEncryptedPayload` carrying
+honest aggregator `j₀`'s serialized input share. -/
+@[expose] def dapShardUncollectedWithHonest
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool) :
+    List (DAPBatchReport Measurement Nonce) →
+      ProbComp (List (DAPUploadView PublicShare InputShare I) × List DAPEncryptedPayload)
+  | [] => pure ([], [])
+  | rep :: rest => do
+      let sh ← v.shard rep.measurement rep.nonce
+      let (tailViews, tailPayloads) ←
+        dapShardUncollectedWithHonest v I j₀ taskId encodePub encodeShare rest
+      let uv : DAPUploadView PublicShare InputShare I :=
+        ⟨sh.publicShare, I.restrict sh.inputShares⟩
+      let pay : DAPEncryptedPayload :=
+        ⟨taskId, rep.metaBits, encodePub sh.publicShare, encodeShare (sh.inputShares j₀)⟩
+      pure (uv :: tailViews, pay :: tailPayloads)
+
 private def dapPrepShardedBatch
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
@@ -950,18 +1022,34 @@ private def dapPrepShardedBatch
       (⟨rv :: tailTrace.reportViews, outs, tr.allAccepted && tailTrace.allReportsAccepted⟩,
         pay :: tailPayloads)
 
-/-- Real **single-upload** multi-batch 2-aggregator DAP transcript sampler: every client in the
-shared upload pool `uploads` shards its measurement **once** into `tbl`, and each batch `(aggParam,
-batchIds)` in `batchPlan` prepares the already-uploaded shares selected by `batchIds`. -/
+private def dapUncollectedOfSharded (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool)
+    (sharded :
+      List (DAPBatchReport Measurement Nonce × VDAF.ShardOutput PublicShare InputShare 2)) :
+    List (DAPUploadView PublicShare InputShare I) × List DAPEncryptedPayload :=
+  (sharded.map fun p => ⟨p.2.publicShare, I.restrict p.2.inputShares⟩,
+   sharded.map fun p =>
+     ⟨taskId, p.1.metaBits, encodePub p.2.publicShare, encodeShare (p.2.inputShares j₀)⟩)
+
+/-- Real **single-upload**, fresh-per-batch-`verifyKey` multi-batch 2-aggregator DAP transcript
+sampler: every client in `uploads` shards its measurement **once** into `tbl`; each batch
+`(aggParam, batchIds)` in `batchPlan` samples a fresh per-batch `vk ← v.sampleVerifyKey` (matching
+`VDAF.Basic.IsTPrivate` / `VDAF.Prio3`'s per-batch `query_rand`, rather than a task-wide
+`verifyKey` shared across batches; gap with `VDAF.BatchCoalitionView.verifyKey` tracked in
+`#18410`) and prepares the already-uploaded shares selected by `batchIds`; and every uncollected
+report in `dapUncollectedReports uploads batchPlan` exposes its `DAPUploadView` (`publicShare` and
+`I.restrict inputShares`) together with its encrypted honest-aggregator share (`j₀`). -/
 def dapSingleUploadMultiBatchTranscript
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (I : Finset (Fin 2)) (j₀ : Fin 2)
     (taskId : List Bool) (encodePub : PublicShare → List Bool)
     (encodeShare : InputShare → List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
     (uploads : List (DAPBatchReport Measurement Nonce))
     (batchPlan : List (AggParam × List (List Byte))) :
     ProbComp (List Bool × List DAPEncryptedPayload) := do
@@ -977,21 +1065,28 @@ def dapSingleUploadMultiBatchTranscript
         PrepShare PrepMessage AggShare 2 I :=
       ⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩
     pure (bv, payloads)
-  pure (encodeBatchViews (res.map Prod.fst), (res.map Prod.snd).flatten)
+  let uncollectedIds := (dapUncollectedReports uploads batchPlan).map DAPBatchReport.reportId
+  let (uViews, uPayloads) := dapUncollectedOfSharded I j₀ taskId encodePub encodeShare
+    (uncollectedIds.filterMap fun rid => tbl.lookup rid)
+  pure (encodeView (res.map Prod.fst) uViews, (res.map Prod.snd).flatten ++ uPayloads)
 
-/-- Real multi-batch 2-aggregator VDAF transcript sampler producing the encoded list of per-batch
-`BatchCoalitionView`s together with the flattened list of honest-aggregator `DAPEncryptedPayload`s
-across all batches in `batchPlan` (with fresh independent sharding per entry). -/
+/-- Real fresh-per-batch-`verifyKey` multi-batch 2-aggregator VDAF transcript sampler producing
+the encoded per-batch `BatchCoalitionView`s and uncollected `DAPUploadView`s together with the
+honest-aggregator `DAPEncryptedPayload`s across all collected batches and uncollected uploads (with
+fresh independent sharding per entry and fresh per-batch `vk ← v.sampleVerifyKey`; task-wide
+shared-`vk` multi-batch privacy is tracked under `#18410`). -/
 @[expose] def dapRealMultiBatchTranscript
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (I : Finset (Fin 2)) (j₀ : Fin 2)
     (taskId : List Bool) (encodePub : PublicShare → List Bool)
     (encodeShare : InputShare → List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
-    (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce))) :
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
+    (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
+    (uncollected : List (DAPBatchReport Measurement Nonce)) :
     ProbComp (List Bool × List DAPEncryptedPayload) := do
   let res ← batchPlan.mapM fun bp => do
     let vk ← v.sampleVerifyKey
@@ -1001,28 +1096,36 @@ across all batches in `batchPlan` (with fresh independent sharding per entry). -
         PrepShare PrepMessage AggShare 2 I :=
       ⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩
     pure (bv, payloads)
-  pure (encodeBatchViews (res.map Prod.fst), (res.map Prod.snd).flatten)
+  let (uViews, uPayloads) ←
+    dapShardUncollectedWithHonest v I j₀ taskId encodePub encodeShare uncollected
+  pure (encodeView (res.map Prod.fst) uViews, (res.map Prod.snd).flatten ++ uPayloads)
 
-/-- Ideal multi-batch simulator transcript sampler using ONLY per-batch ideal aggregates
-`aggFn bp.1 (bp.2.map measurement)`, per-report nonces, and public metadata — never any individual
-client measurement. -/
+/-- Ideal fresh-per-batch-`verifyKey` multi-batch simulator transcript sampler using ONLY per-batch
+ideal aggregates `aggFn bp.1 (bp.2.map measurement)`, per-report nonces (via `sim` for collected
+batches and `simUpload` for uncollected uploads), and public metadata, never any individual client
+measurement. -/
 @[expose] def dapIdealMultiBatchTranscript
     (I : Finset (Fin 2))
     (aggFn : AggParam → List Measurement → Aggregate)
     (sim : AggParam → List Nonce → Aggregate →
       ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
         PrepShare PrepMessage AggShare 2 I))
+    (simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I))
     (taskId : List Bool) (encodePub : PublicShare → List Bool) (dummyShare : List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
-    (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce))) :
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
+    (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
+    (uncollected : List (DAPBatchReport Measurement Nonce)) :
     ProbComp (List Bool × List DAPEncryptedPayload) := do
   let res ← batchPlan.mapM fun bp => do
     let bv ← sim bp.1 (bp.2.map DAPBatchReport.nonce)
       (aggFn bp.1 (bp.2.map DAPBatchReport.measurement))
     pure (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare bp.2 bv.reportViews)
-  pure (encodeBatchViews (res.map Prod.fst), (res.map Prod.snd).flatten)
+  let uViews ← uncollected.mapM fun r => simUpload r.nonce
+  let uPayloads := dapDummyPayloadsOfUploadViews taskId encodePub dummyShare uncollected uViews
+  pure (encodeView (res.map Prod.fst) uViews, (res.map Prod.snd).flatten ++ uPayloads)
 
 private lemma lookup_append_cons_of_not_mem {κ α : Type} [BEq κ] [LawfulBEq κ] {k : κ} {v : α} :
     ∀ (l₁ l₂ : List (κ × α)), k ∉ l₁.map Prod.fst → (l₁ ++ (k, v) :: l₂).lookup k = some v
@@ -1265,21 +1368,168 @@ private lemma eval_zip_sampleVK_mapM
     simp only [List.zip_cons_cons, List.mapM_cons, pmf_norm]
     pmf_swap
 
+private lemma dapUncollectedReports_ids_nodup {Measurement Nonce AggParam : Type}
+    (uploads : List (DAPBatchReport Measurement Nonce))
+    (batchPlan : List (AggParam × List (List Byte)))
+    (hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup) :
+    ((dapUncollectedReports uploads batchPlan).map DAPBatchReport.reportId).Nodup :=
+  hPoolNodup.sublist (List.Sublist.map _ List.filter_sublist)
+
+private lemma dapUncollectedReports_ids_disjoint {Measurement Nonce AggParam : Type}
+    (uploads : List (DAPBatchReport Measurement Nonce))
+    (batchPlan : List (AggParam × List (List Byte))) :
+    ∀ a ∈ (batchPlan.map Prod.snd).flatten,
+      ∀ b ∈ (dapUncollectedReports uploads batchPlan).map DAPBatchReport.reportId, a ≠ b := by
+  intro a ha b hb heq
+  subst heq
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hb
+  have hnot := (List.mem_filter.mp hr).2
+  have hmem : (batchPlan.map Prod.snd).flatten.contains r.reportId = true :=
+    List.contains_iff_mem.mpr ha
+  simp only [hmem, Bool.not_true, Bool.false_eq_true] at hnot
+
+private lemma dapResolveBatch_of_sublist {Measurement Nonce : Type}
+    (uploads : List (DAPBatchReport Measurement Nonce))
+    (hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup) :
+    ∀ (sub : List (DAPBatchReport Measurement Nonce)),
+      (∀ r ∈ sub, r ∈ uploads) →
+      dapResolveBatch uploads (sub.map DAPBatchReport.reportId) = sub
+  | [], _ => rfl
+  | r :: rs, hsub => by
+    have hmem : r ∈ uploads := hsub r List.mem_cons_self
+    obtain ⟨pre, post, hEq⟩ := List.append_of_mem hmem
+    have hnd := hEq ▸ hPoolNodup
+    rw [List.map_append, List.map_cons, List.nodup_append] at hnd
+    have hpreNot : r.reportId ∉ pre.map DAPBatchReport.reportId := fun hm =>
+      hnd.2.2 r.reportId hm r.reportId List.mem_cons_self rfl
+    have hfind : uploads.find? (fun z => z.reportId == r.reportId) = some r := by
+      rw [hEq]
+      exact find?_append_cons_of_not_mem DAPBatchReport.reportId rfl pre post hpreNot
+    simp only [dapResolveBatch, List.map_cons, List.filterMap_cons, hfind]
+    exact congrArg (List.cons r)
+      (dapResolveBatch_of_sublist uploads hPoolNodup rs fun x hx =>
+        hsub x (List.mem_cons_of_mem r hx))
+
+private lemma collected_append_uncollected_ids_perm {Measurement Nonce AggParam : Type}
+    (minBatchSize : ℕ) (uploads : List (DAPBatchReport Measurement Nonce))
+    (hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
+    (batchPlan : List (AggParam × List (List Byte)))
+    (hInPool : ∀ bp ∈ batchPlan, ∀ rid ∈ bp.2, rid ∈ uploads.map DAPBatchReport.reportId)
+    (hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)) :
+    let ids := (dapUncollectedReports uploads batchPlan).map DAPBatchReport.reportId ++
+      (batchPlan.map Prod.snd).flatten
+    ids.Nodup ∧ ids.Perm (uploads.map DAPBatchReport.reportId) := by
+  intro ids
+  have hAllNodup : ids.Nodup := List.nodup_append.mpr
+    ⟨dapUncollectedReports_ids_nodup uploads batchPlan hPoolNodup,
+      List.nodup_flatten.mpr ⟨fun b hb => (hDisjoint.1 b hb).2, hDisjoint.2⟩,
+      fun a ha b hb => (dapUncollectedReports_ids_disjoint uploads batchPlan b hb a ha).symm⟩
+  refine ⟨hAllNodup, (List.perm_ext_iff_of_nodup hAllNodup hPoolNodup).mpr fun rid => ?_⟩
+  simp only [ids, List.mem_append, dapUncollectedReports, List.mem_map, List.mem_filter,
+    Bool.not_eq_true']
+  constructor
+  · rintro (⟨r, ⟨hr, _⟩, rfl⟩ | hcol)
+    · exact ⟨r, hr, rfl⟩
+    · obtain ⟨_, hb, hrb⟩ := List.mem_flatten.mp hcol
+      obtain ⟨bp, hbp, rfl⟩ := List.mem_map.mp hb
+      exact List.mem_map.mp (hInPool bp hbp rid hrb)
+  · rintro ⟨r, hr, rfl⟩
+    by_cases hmem : r.reportId ∈ (batchPlan.map Prod.snd).flatten
+    · exact Or.inr hmem
+    · exact Or.inl ⟨r, ⟨hr, Bool.eq_false_iff.mpr fun hc =>
+        hmem (List.contains_iff_mem.mp hc)⟩, rfl⟩
+
+private lemma eval_dapShardUncollectedWithHonest_eq_sharded
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool) :
+    ∀ (uncollected : List (DAPBatchReport Measurement Nonce)),
+      ProbComp.eval (dapShardUncollectedWithHonest v I j₀ taskId encodePub encodeShare
+          uncollected) =
+        (ProbComp.eval (uncollected.mapM fun rep => do
+          let sh ← v.shard rep.measurement rep.nonce; pure (rep, sh))).map
+            (dapUncollectedOfSharded I j₀ taskId encodePub encodeShare)
+  | [] => by simp [dapShardUncollectedWithHonest, dapUncollectedOfSharded, pmf_norm]
+  | rep :: rest => by
+    simp only [dapShardUncollectedWithHonest, List.mapM_cons, pmf_norm, PMF.map_bind, PMF.pure_map]
+    congr 1; funext sh
+    rw [eval_dapShardUncollectedWithHonest_eq_sharded v I j₀ taskId encodePub encodeShare rest]
+    simp only [PMF.bind_map, Function.comp_def, dapUncollectedOfSharded, List.map_cons]
+
+private theorem eval_singleUpload_split_batches_uncollected
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (minBatchSize : ℕ) (uploads : List (DAPBatchReport Measurement Nonce))
+    (hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
+    (batchPlan : List (AggParam × List (List Byte)))
+    (hInPool : ∀ bp ∈ batchPlan, ∀ rid ∈ bp.2, rid ∈ uploads.map DAPBatchReport.reportId)
+    (hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)) :
+    let resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
+    let uncollected := dapUncollectedReports uploads batchPlan
+    let uIds := uncollected.map DAPBatchReport.reportId
+    let shardPair (r : DAPBatchReport Measurement Nonce) := do
+      let sh ← v.shard r.measurement r.nonce; pure (r, sh)
+    (ProbComp.eval (uploads.mapM fun r => do
+        let sh ← v.shard r.measurement r.nonce; pure (r.reportId, (r, sh)))).map
+      (fun tbl => (uIds :: batchPlan.map Prod.snd).map fun ks =>
+        ks.filterMap fun rid => tbl.lookup rid) =
+      ProbComp.eval ((uncollected :: resolvedPlan.map Prod.snd).mapM (List.mapM shardPair)) := by
+  intro resolvedPlan uncollected uIds shardPair
+  let idLists := uIds :: batchPlan.map Prod.snd
+  let resLists := uncollected :: resolvedPlan.map Prod.snd
+  obtain ⟨hIdsNodup, hIdsPerm⟩ := collected_append_uncollected_ids_perm minBatchSize uploads
+    hPoolNodup batchPlan hInPool hDisjoint
+  have hMapLen : idLists.map List.length = resLists.map List.length := by
+    simp only [idLists, resLists, uIds, resolvedPlan, List.map_cons, List.length_map, List.map_map,
+      Function.comp_def]
+    exact congrArg (List.cons _) (List.map_congr_left fun bp h =>
+      (length_dapResolveBatch uploads bp.2 (hInPool bp h)).symm)
+  have hFlat : (idLists.flatten.filterMap fun k => uploads.find? fun x => x.reportId == k) =
+      resLists.flatten := by
+    rw [show idLists.flatten = uIds ++ (batchPlan.map Prod.snd).flatten from rfl,
+      List.filterMap_append,
+      show uIds.filterMap (fun k => uploads.find? fun x => x.reportId == k) = uncollected from
+        dapResolveBatch_of_sublist uploads hPoolNodup uncollected fun _ h =>
+          (List.mem_filter.mp h).1]
+    simp [resLists, resolvedPlan, dapResolveBatch, List.filterMap_flatten, List.map_map,
+      Function.comp_def]
+  trans ((ProbComp.eval (uploads.mapM fun r => do
+      let sh ← v.shard r.measurement r.nonce; pure (r.reportId, (r, sh)))).map
+      (fun tbl => idLists.flatten.filterMap fun rid => tbl.lookup rid)).map
+      (splitByLengths (idLists.map List.length))
+  · rw [PMF.map_comp]
+    refine PMF.bind_congr_on_support _ _ _ fun tbl htbl => ?_
+    have hk := map_fst_of_mem_support_mapM_key DAPBatchReport.reportId
+      (fun r => v.shard r.measurement r.nonce) uploads tbl htbl
+    have hlen : idLists.map List.length =
+        (idLists.map fun ks => ks.filterMap fun rid => tbl.lookup rid).map List.length := by
+      simp only [List.map_map, Function.comp_def]
+      exact List.map_congr_left fun ks hks => (length_filterMap_lookup tbl ks fun rid hrid =>
+        hk.symm ▸ hIdsPerm.subset (List.mem_flatten.mpr ⟨ks, hks, hrid⟩)).symm
+    simp only [idLists, Function.comp_def, List.filterMap_flatten, hlen, splitByLengths_flatten]
+  · rw [eval_mapM_lookup_eq_mapM DAPBatchReport.reportId (fun r => v.shard r.measurement r.nonce)
+      idLists.flatten uploads hPoolNodup hIdsNodup hIdsPerm.subset, hFlat, hMapLen,
+      eval_mapM_splitByLengths]
+
 /-- **Single-Upload Disjoint-Batch Reduction:** when every client in `uploads` (distinct
 `reportId`s) uploads and shards once, and the collected `batchPlan` satisfies
 `BatchCollectionValid minBatchSize` (both within-batch anti-replay `Nodup` and cross-batch
-`Pairwise List.Disjoint`), every selected report is consumed at most once (`List.nodup_flatten`),
-so `dapSingleUploadMultiBatchTranscript` has the exact same distribution as independent per-batch
-sharding (`dapRealMultiBatchTranscript`) over the resolved batches. -/
+`Pairwise List.Disjoint`), the collected batches and uncollected uploads partition `uploads`
+disjointly (`List.nodup_flatten`), so `dapSingleUploadMultiBatchTranscript` has the exact same
+distribution as independent sharding (`dapRealMultiBatchTranscript`) over the resolved batches and
+`dapUncollectedReports uploads batchPlan` (sampling fresh per-batch `verifyKey` per batch). -/
 theorem eval_dapSingleUploadMultiBatchTranscript_eq_real
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (I : Finset (Fin 2)) (j₀ : Fin 2)
     (taskId : List Bool) (encodePub : PublicShare → List Bool)
     (encodeShare : InputShare → List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
     (minBatchSize : ℕ)
     (uploads : List (DAPBatchReport Measurement Nonce))
     (hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
@@ -1287,96 +1537,66 @@ theorem eval_dapSingleUploadMultiBatchTranscript_eq_real
     (hInPool : ∀ bp ∈ batchPlan, ∀ rid ∈ bp.2, rid ∈ uploads.map DAPBatchReport.reportId)
     (hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)) :
     ProbComp.eval (dapSingleUploadMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-        encodeBatchViews uploads batchPlan) =
-      ProbComp.eval (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-        encodeBatchViews (batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2))) := by
-  let resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
-  let mkBatch : (AggParam × List (DAPBatchReport Measurement Nonce)) ×
-      List (DAPBatchReport Measurement Nonce × VDAF.ShardOutput PublicShare InputShare 2) →
-      ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I × List DAPEncryptedPayload) := fun p => do
-    let vk ← v.sampleVerifyKey
-    let (trace, payloads) :=
-      dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk p.1.1 p.2
-    pure (⟨vk, trace.reportViews, fun j => v.aggregate p.1.1 (trace.outShares j)⟩, payloads)
-  have hFlatNodup : (batchPlan.map Prod.snd).flatten.Nodup :=
-    List.nodup_flatten.mpr ⟨fun b hb => (hDisjoint.1 b hb).2, hDisjoint.2⟩
-  have hFlatInPool : ∀ rid ∈ (batchPlan.map Prod.snd).flatten,
-      rid ∈ uploads.map DAPBatchReport.reportId := by
-    intro rid hrid
-    obtain ⟨b, hb, hridb⟩ := List.mem_flatten.mp hrid
-    obtain ⟨bp, hbp, rfl⟩ := List.mem_map.mp hb
-    exact hInPool bp hbp rid hridb
-  have hLookup := eval_mapM_lookup_eq_mapM DAPBatchReport.reportId
-    (fun r => v.shard r.measurement r.nonce) (batchPlan.map Prod.snd).flatten uploads
-    hPoolNodup hFlatNodup hFlatInPool
-  have hLens :
-      (resolvedPlan.map fun bp => bp.2.length) = (batchPlan.map fun bp => bp.2.length) := by
-    simp only [resolvedPlan, List.map_map, Function.comp_def]
-    exact List.map_congr_left fun bp hbp => length_dapResolveBatch uploads bp.2 (hInPool bp hbp)
-  have hBatches :
-      (ProbComp.eval (uploads.mapM fun r => do
-        let sh ← v.shard r.measurement r.nonce; pure (r.reportId, (r, sh)))).map
-          (fun tbl => batchPlan.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid) =
-        ProbComp.eval (resolvedPlan.mapM fun bp => bp.2.mapM fun r => do
-          let sh ← v.shard r.measurement r.nonce; pure (r, sh)) := by
-    have hL : (ProbComp.eval (uploads.mapM fun r => do
-        let sh ← v.shard r.measurement r.nonce; pure (r.reportId, (r, sh)))).map
-          (fun tbl => batchPlan.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid) =
-        ((ProbComp.eval (uploads.mapM fun r => do
-          let sh ← v.shard r.measurement r.nonce; pure (r.reportId, (r, sh)))).map
-            (fun tbl => (batchPlan.map Prod.snd).flatten.filterMap fun rid => tbl.lookup rid)).map
-            (splitByLengths ((batchPlan.map Prod.snd).map List.length)) := by
-      rw [PMF.map_comp]
-      refine PMF.bind_congr_on_support _ _ _ fun tbl htbl => ?_
-      have hkeys := map_fst_of_mem_support_mapM_key DAPBatchReport.reportId
-        (fun r => v.shard r.measurement r.nonce) uploads tbl htbl
-      have hlenEq : (batchPlan.map Prod.snd).map List.length =
-          (batchPlan.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid).map List.length := by
-        simp only [List.map_map, Function.comp_def]
-        exact List.map_congr_left fun bp hbp => (length_filterMap_lookup tbl bp.2 fun rid hrid =>
-          hkeys.symm ▸ hInPool bp hbp rid hrid).symm
-      dsimp only [Function.comp_def]
-      rw [hlenEq, List.filterMap_flatten]
-      simpa only [List.map_map, Function.comp_def] using congrArg PMF.pure
-        (splitByLengths_flatten
-          (batchPlan.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid)).symm
-    rw [hL, hLookup, show ((batchPlan.map Prod.snd).map List.length) =
-        ((resolvedPlan.map Prod.snd).map List.length) by
-          simpa only [List.map_map, Function.comp_def] using hLens.symm,
-      show ((batchPlan.map Prod.snd).flatten.filterMap fun rid =>
-          uploads.find? fun r => r.reportId == rid) =
-        (resolvedPlan.map Prod.snd).flatten by
-          simp [resolvedPlan, dapResolveBatch, List.filterMap_flatten, List.map_map,
-            Function.comp_def],
-      eval_mapM_splitByLengths]
-    simp only [List.mapM_map, Function.comp_def]
-  have hzipEq : ∀ (tbl : List (List Byte × (DAPBatchReport Measurement Nonce ×
-      VDAF.ShardOutput PublicShare InputShare 2))),
-      (batchPlan.mapM fun bp => do
-        let vk ← v.sampleVerifyKey
-        let (trace, payloads) := dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk bp.1
-          (bp.2.filterMap fun rid => tbl.lookup rid)
-        pure (⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩, payloads)) =
-      (resolvedPlan.zip (batchPlan.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid)).mapM
-        mkBatch := by
-    intro tbl
-    have haux : ∀ (ps : List (AggParam × List (List Byte))),
-        (ps.mapM fun bp => do
+        encodeView uploads batchPlan) =
+      ProbComp.eval (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare encodeView
+        (batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2))
+        (dapUncollectedReports uploads batchPlan)) := by
+  let rp := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
+  have hzip : ∀ {α β γ : Type} (l : List α) (f : α → β) (g : α → γ),
+      (l.map f).zip (l.map g) = l.map fun x => (f x, g x) :=
+    fun _ _ _ => List.ext_getElem (by simp) fun _ _ _ => by simp
+  have hSplit := congrArg (·.bind fun
+      | us :: bs =>
+        (ProbComp.eval ((rp.zip bs).mapM fun q => do
           let vk ← v.sampleVerifyKey
-          let (trace, payloads) := dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk bp.1
-            (bp.2.filterMap fun rid => tbl.lookup rid)
-          pure (⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩, payloads)) =
-        ((ps.map fun bp => (bp.1, dapResolveBatch uploads bp.2)).zip
-          (ps.map fun bp => bp.2.filterMap fun rid => tbl.lookup rid)).mapM mkBatch := fun ps => by
-      induction ps with
-      | nil => rfl
-      | cons bp ps ih => simp only [List.map_cons, List.zip_cons_cons, List.mapM_cons, ih, mkBatch]
-    exact haux batchPlan
-  simp only [dapSingleUploadMultiBatchTranscript, dapRealMultiBatchTranscript, pmf_norm]
-  simp_rw [hzipEq]
-  rw [← eval_zip_sampleVK_mapM v I j₀ taskId encodePub encodeShare resolvedPlan, ← hBatches]
-  simp only [pmf_norm, Function.comp_def, mkBatch]
+          let (tr, ps) := dapPrepShardedBatch v I j₀ taskId encodePub encodeShare vk q.1.1 q.2
+          pure ((⟨vk, tr.reportViews, fun j => v.aggregate q.1.1 (tr.outShares j)⟩ :
+            VDAF.BatchCoalitionView _ _ _ _ _ _ _ _), ps))).bind fun rs =>
+          let up := dapUncollectedOfSharded I j₀ taskId encodePub encodeShare us
+          PMF.pure (encodeView (rs.map Prod.fst) up.1, (rs.map Prod.snd).flatten ++ up.2)
+      | [] => PMF.pure ([], []))
+    (eval_singleUpload_split_batches_uncollected v minBatchSize uploads hPoolNodup batchPlan
+      hInPool hDisjoint)
+  simp only [rp, List.map_cons, List.map_map, List.mapM_cons, List.mapM_map, PMF.bind_map,
+    Function.comp_def, hzip, pmf_norm] at hSplit
+  simp only [dapSingleUploadMultiBatchTranscript, dapRealMultiBatchTranscript, pmf_norm,
+    eval_dapShardUncollectedWithHonest_eq_sharded, PMF.bind_map, Function.comp_def]
+  rw [← eval_zip_sampleVK_mapM v I j₀ taskId encodePub encodeShare rp]
+  simp only [rp, List.mapM_map, Function.comp_def]
+  refine hSplit.trans ?_
+  pmf_swap
+
+private theorem dapShardUncollectedWithHonest_map_strip
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2) (validUpload : Measurement → Prop)
+    (simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I))
+    (hSimUpload : ∀ (m : Measurement) (nonce : Nonce), validUpload m →
+      (ProbComp.eval (v.shard m nonce)).map
+        (fun sh => (⟨sh.publicShare, I.restrict sh.inputShares⟩ :
+          DAPUploadView PublicShare InputShare I)) =
+        ProbComp.eval (simUpload nonce))
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool) (dummyShare : List Bool) :
+    ∀ (uncollected : List (DAPBatchReport Measurement Nonce)),
+      (∀ r ∈ uncollected, validUpload r.measurement) →
+      (ProbComp.eval (dapShardUncollectedWithHonest v I j₀ taskId encodePub encodeShare
+          uncollected)).map
+        (fun x => (x.1, x.2.map fun p =>
+          (⟨p.taskId, p.metaBits, p.pubShareBits, dummyShare⟩ : DAPEncryptedPayload))) =
+        (ProbComp.eval (uncollected.mapM fun r => simUpload r.nonce)).map fun uViews =>
+          (uViews, dapDummyPayloadsOfUploadViews taskId encodePub dummyShare uncollected uViews)
+  | [], _ => by simp [dapShardUncollectedWithHonest, dapDummyPayloadsOfUploadViews, pmf_norm]
+  | rep :: rest, hval => by
+    simp only [dapShardUncollectedWithHonest, List.mapM_cons, pmf_norm, PMF.map_bind, PMF.pure_map]
+    rw [← hSimUpload rep.measurement rep.nonce (hval rep List.mem_cons_self), PMF.bind_map]
+    congr 1; funext sh
+    have hTail := dapShardUncollectedWithHonest_map_strip v I j₀ validUpload simUpload hSimUpload
+      taskId encodePub encodeShare dummyShare rest fun r hr => hval r (List.mem_cons_of_mem rep hr)
+    simpa only [PMF.bind_map, Function.comp_def, dapDummyPayloadsOfUploadViews,
+      List.zip_cons_cons, List.map_cons] using congrArg (·.bind fun a => PMF.pure
+        (⟨sh.publicShare, I.restrict sh.inputShares⟩ :: a.1,
+          ⟨taskId, rep.metaBits, encodePub sh.publicShare, dummyShare⟩ :: a.2)) hTail
 
 private theorem dapVdafBatchPrepWithHonest_support
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
@@ -1446,20 +1666,23 @@ private theorem dapEncryptPayloadsDummy_map_dummy
     rw [ih]
     rfl
 
-/-- **VDAF simulation hop for dummy-encrypted multi-batch DAP transcripts:** once all honest
-aggregator shares are replaced by `dummyShare` under HPKE encryption, any `1`-private VDAF
-simulator `sim` induces the exact same `dapMultiReportDummyView` distribution on valid batches
-as the real multi-batch transcript `dapRealMultiBatchTranscript`. -/
-theorem eval_dapMultiReportDummyView_real_eq_ideal
-    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
-    (ks : List Bool → List Bool → List Bool × List Bool)
-    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
-    (labelBits : List Bool) (targetRole : Role) (dummyShare : List Bool)
+private lemma eval_mapM_map_eq_mapM {α β γ : Type} (f : α → ProbComp β) (g : β → γ)
+    (h : α → ProbComp γ) :
+    ∀ (l : List α),
+      (∀ x ∈ l, (ProbComp.eval (f x)).map g = ProbComp.eval (h x)) →
+      (ProbComp.eval (l.mapM f)).map (List.map g) = ProbComp.eval (l.mapM h)
+  | [], _ => by simp [pmf_norm]
+  | x :: xs, hx => by
+    simp only [List.mapM_cons, pmf_norm, PMF.map_bind, PMF.pure_map, List.map_cons]
+    rw [← hx x List.mem_cons_self, ← eval_mapM_map_eq_mapM f g h xs fun y hy =>
+      hx y (List.mem_cons_of_mem x hy)]
+    simp only [PMF.bind_map, Function.comp_def]
+
+private theorem eval_mapM_realBatch_strip_eq_ideal
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
     (I : Finset (Fin 2)) (j₀ : Fin 2)
-    (valid : AggParam → Measurement → Prop)
-    (aggFn : AggParam → List Measurement → Aggregate)
+    (valid : AggParam → Measurement → Prop) (aggFn : AggParam → List Measurement → Aggregate)
     (sim : AggParam → List Nonce → Aggregate →
       ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
         PrepShare PrepMessage AggShare 2 I))
@@ -1469,71 +1692,102 @@ theorem eval_dapMultiReportDummyView_real_eq_ideal
         ProbComp.eval (sim aggParam (reports.map VDAF.Report.nonce)
           (aggFn aggParam (reports.map VDAF.Report.measurement))))
     (taskId : List Bool) (encodePub : PublicShare → List Bool)
+    (encodeShare : InputShare → List Bool) (dummyShare : List Bool)
+    (plan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
+    (hValid : ∀ bp ∈ plan, ∀ r ∈ bp.2, valid bp.1 r.measurement) :
+    (ProbComp.eval (plan.mapM fun bp => do
+      let vk ← v.sampleVerifyKey
+      let (trace, payloads) ←
+        dapVdafBatchPrepWithHonest v I j₀ taskId encodePub encodeShare vk bp.1 bp.2
+      let bv : VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
+          PrepShare PrepMessage AggShare 2 I :=
+        ⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩
+      pure (bv, payloads))).map (List.map fun x =>
+        (x.1, x.2.map fun p =>
+          (⟨p.taskId, p.metaBits, p.pubShareBits, dummyShare⟩ : DAPEncryptedPayload))) =
+      ProbComp.eval (plan.mapM fun bp => do
+        let bv ← sim bp.1 (bp.2.map DAPBatchReport.nonce)
+          (aggFn bp.1 (bp.2.map DAPBatchReport.measurement))
+        pure (bv,
+          dapDummyPayloadsOfBatchView taskId encodePub dummyShare bp.2 bv.reportViews)) := by
+  refine eval_mapM_map_eq_mapM _ _ _ plan fun bp hbp => ?_
+  trans ((ProbComp.eval (v.realBatchView I bp.1 (bp.2.map toVdafReport))).map fun bv =>
+    (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare bp.2 bv.reportViews))
+  · simp only [VDAF.realBatchView, pmf_norm, PMF.map_bind, PMF.pure_map]
+    congr 1; funext vk
+    rw [← dapVdafBatchPrepWithHonest_map_fst v I j₀ taskId encodePub encodeShare vk bp.1 bp.2]
+    simp only [PMF.map, pmf_norm, Function.comp_def]
+    refine PMF.bind_congr_on_support _ _ _ fun res hres => ?_
+    simp only [(dapVdafBatchPrepWithHonest_support v I j₀ taskId encodePub encodeShare
+      dummyShare vk bp.1 bp.2 res hres).2.1]
+  · rw [hSim bp.1 (bp.2.map toVdafReport) fun r hr =>
+      let ⟨rep, hrep, heq⟩ := List.mem_map.mp hr
+      heq ▸ hValid bp hbp rep hrep]
+    simp only [List.map_map, Function.comp_def, toVdafReport, pmf_norm, PMF.map]
+
+/-- **VDAF simulation hop for dummy-encrypted multi-batch DAP transcripts (including uncollected
+uploads):** once all honest aggregator shares are replaced by `dummyShare` under HPKE encryption,
+a VDAF batch simulator `sim` (for coalition `I`) and upload-shard simulator `simUpload` induce the
+exact same `dapMultiReportDummyView` distribution on valid batches and uncollected uploads as the
+real multi-batch transcript `dapRealMultiBatchTranscript`. -/
+theorem eval_dapMultiReportDummyView_real_eq_ideal
+    (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
+    (ks : List Bool → List Bool → List Bool × List Bool)
+    (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
+    (labelBits : List Bool) (targetRole : Role) (dummyShare : List Bool)
+    (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
+      PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
+    (I : Finset (Fin 2)) (j₀ : Fin 2)
+    (valid : AggParam → Measurement → Prop) (validUpload : Measurement → Prop)
+    (aggFn : AggParam → List Measurement → Aggregate)
+    (sim : AggParam → List Nonce → Aggregate →
+      ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
+        PrepShare PrepMessage AggShare 2 I))
+    (hSim : ∀ (aggParam : AggParam) (reports : List (VDAF.Report Measurement Nonce)),
+      (∀ r ∈ reports, valid aggParam r.measurement) →
+      ProbComp.eval (v.realBatchView I aggParam reports) =
+        ProbComp.eval (sim aggParam (reports.map VDAF.Report.nonce)
+          (aggFn aggParam (reports.map VDAF.Report.measurement))))
+    (simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I))
+    (hSimUpload : ∀ (m : Measurement) (nonce : Nonce), validUpload m →
+      (ProbComp.eval (v.shard m nonce)).map
+        (fun sh => (⟨sh.publicShare, I.restrict sh.inputShares⟩ :
+          DAPUploadView PublicShare InputShare I)) =
+        ProbComp.eval (simUpload nonce))
+    (taskId : List Bool) (encodePub : PublicShare → List Bool)
     (encodeShare : InputShare → List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
     (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
-    (hValid : ∀ bp ∈ batchPlan, ∀ r ∈ bp.2, valid bp.1 r.measurement) :
+    (uncollected : List (DAPBatchReport Measurement Nonce))
+    (hValid : ∀ bp ∈ batchPlan, ∀ r ∈ bp.2, valid bp.1 r.measurement)
+    (hValidUncollected : ∀ r ∈ uncollected, validUpload r.measurement) :
     ProbComp.eval (dapMultiReportDummyView E ks aead labelBits targetRole dummyShare
-        (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare encodeBatchViews
-          batchPlan)) =
+        (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare encodeView
+          batchPlan uncollected)) =
       ProbComp.eval (dapMultiReportDummyView E ks aead labelBits targetRole dummyShare
-        (dapIdealMultiBatchTranscript I aggFn sim taskId encodePub dummyShare encodeBatchViews
-          batchPlan)) := by
-  let strip := fun p : DAPEncryptedPayload =>
-    (⟨p.taskId, p.metaBits, p.pubShareBits, dummyShare⟩ : DAPEncryptedPayload)
-  let realOne : (AggParam × List (DAPBatchReport Measurement Nonce)) →
-      ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I × List DAPEncryptedPayload) := fun bp => do
-    let vk ← v.sampleVerifyKey
-    let (trace, payloads) ←
-      dapVdafBatchPrepWithHonest v I j₀ taskId encodePub encodeShare vk bp.1 bp.2
-    pure (⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩, payloads)
-  let idealOne : (AggParam × List (DAPBatchReport Measurement Nonce)) →
-      ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I × List DAPEncryptedPayload) := fun bp => do
-    let bv ← sim bp.1 (bp.2.map DAPBatchReport.nonce)
-      (aggFn bp.1 (bp.2.map DAPBatchReport.measurement))
-    pure (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare bp.2 bv.reportViews)
-  have hOne (bp : AggParam × List (DAPBatchReport Measurement Nonce))
-      (hbp : ∀ r ∈ bp.2, valid bp.1 r.measurement) :
-      (ProbComp.eval (realOne bp)).map (fun x => (x.1, x.2.map strip)) =
-        ProbComp.eval (idealOne bp) := by
-    have h1 : (ProbComp.eval (realOne bp)).map (fun x => (x.1, x.2.map strip)) =
-        (ProbComp.eval (v.realBatchView I bp.1 (bp.2.map toVdafReport))).map fun bv =>
-          (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare bp.2 bv.reportViews) := by
-      simp only [realOne, VDAF.realBatchView, pmf_norm, PMF.map_bind, PMF.pure_map]
-      congr 1; funext vk
-      rw [← dapVdafBatchPrepWithHonest_map_fst v I j₀ taskId encodePub encodeShare vk bp.1 bp.2]
-      simp only [PMF.map, pmf_norm, Function.comp_def]
-      refine PMF.bind_congr_on_support _ _ _ fun res hres => ?_
-      simp only [(dapVdafBatchPrepWithHonest_support v I j₀ taskId encodePub encodeShare
-        dummyShare vk bp.1 bp.2 res hres).2.1, strip]
-    rw [h1, hSim bp.1 (bp.2.map toVdafReport) (fun r hr =>
-      let ⟨rep, hrep, heq⟩ := List.mem_map.mp hr; heq ▸ hbp rep hrep)]
-    simp only [idealOne, List.map_map, Function.comp_def, toVdafReport, pmf_norm, PMF.map]
-  have hmapM : ∀ (plan : List (AggParam × List (DAPBatchReport Measurement Nonce))),
-      (∀ bp ∈ plan, ∀ r ∈ bp.2, valid bp.1 r.measurement) →
-      (ProbComp.eval (plan.mapM realOne)).map (List.map fun x => (x.1, x.2.map strip)) =
-        ProbComp.eval (plan.mapM idealOne) := fun plan => by
-    induction plan with
-    | nil => intro _; simp [pmf_norm]
-    | cons bp rest ih =>
-      intro hvp
-      simp only [List.mapM_cons, pmf_norm, PMF.map_bind, PMF.pure_map, List.map_cons]
-      rw [← hOne bp (hvp bp List.mem_cons_self),
-        ← ih fun bp' hbp' => hvp bp' (List.mem_cons_of_mem bp hbp')]
-      simp only [PMF.bind_map, Function.comp_def]
+        (dapIdealMultiBatchTranscript I aggFn sim simUpload taskId encodePub dummyShare encodeView
+          batchPlan uncollected)) := by
   simp only [dapMultiReportDummyView, dapRealMultiBatchTranscript, dapIdealMultiBatchTranscript,
     pmf_norm]
   congr 1; funext keys
-  change (ProbComp.eval (batchPlan.mapM realOne)).bind _ =
-    (ProbComp.eval (batchPlan.mapM idealOne)).bind _
-  rw [← hmapM batchPlan hValid, PMF.bind_map]
+  rw [← eval_mapM_realBatch_strip_eq_ideal v I j₀ valid aggFn sim hSim taskId encodePub
+    encodeShare dummyShare batchPlan hValid, PMF.bind_map]
   congr 1; funext rs
-  simp only [Function.comp_def, List.map_map]
-  rw [dapEncryptPayloadsDummy_map_dummy, List.map_flatten, List.map_map]
+  let strip : DAPEncryptedPayload → DAPEncryptedPayload :=
+    fun p => ⟨p.taskId, p.metaBits, p.pubShareBits, dummyShare⟩
+  have hUn := congrArg (·.bind fun up =>
+      (ProbComp.eval (dapEncryptPayloadsDummy E ks aead labelBits targetRole dummyShare keys.1
+        ((rs.map fun x => x.2.map strip).flatten ++ up.2))).bind fun cts =>
+        PMF.pure (keys.1, encodeView (rs.map Prod.fst) up.1, cts))
+    (dapShardUncollectedWithHonest_map_strip v I j₀ validUpload simUpload hSimUpload taskId
+      encodePub encodeShare dummyShare uncollected hValidUncollected)
+  simp only [PMF.bind_map, Function.comp_def, List.map_map] at hUn ⊢
+  refine (congrArg (PMF.bind _) (funext fun up => ?_)).trans hUn
+  rw [dapEncryptPayloadsDummy_map_dummy E ks aead labelBits targetRole dummyShare keys.1
+    ((rs.map Prod.snd).flatten ++ up.2), List.map_append, List.map_flatten, List.map_map]
   rfl
 
 private theorem dapRealMultiBatchTranscript_support
@@ -1542,70 +1796,70 @@ private theorem dapRealMultiBatchTranscript_support
     (I : Finset (Fin 2)) (j₀ : Fin 2)
     (taskId : List Bool) (encodePub : PublicShare → List Bool)
     (encodeShare : InputShare → List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
     (batchPlan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
+    (uncollected : List (DAPBatchReport Measurement Nonce))
     (tr : List Bool × List DAPEncryptedPayload)
     (htr : tr ∈ (ProbComp.eval (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-      encodeBatchViews batchPlan)).support) :
-    tr.2.length = (batchPlan.map fun bp => bp.2.length).sum ∧
+      encodeView batchPlan uncollected)).support) :
+    tr.2.length = (batchPlan.map fun bp => bp.2.length).sum + uncollected.length ∧
     ∀ p ∈ tr.2, ∃ sh, p.honestShareBits = encodeShare sh := by
-  have haux : ∀ (plan : List (AggParam × List (DAPBatchReport Measurement Nonce)))
-      (rs : List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I × List DAPEncryptedPayload)),
-      rs ∈ (ProbComp.eval (plan.mapM fun bp => do
-        let vk ← v.sampleVerifyKey
-        let (trace, payloads) ←
-          dapVdafBatchPrepWithHonest v I j₀ taskId encodePub encodeShare vk bp.1 bp.2
-        let bv : VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-            PrepShare PrepMessage AggShare 2 I :=
-          ⟨vk, trace.reportViews, fun j => v.aggregate bp.1 (trace.outShares j)⟩
-        pure (bv, payloads))).support →
-      (rs.map Prod.snd).flatten.length = (plan.map fun bp => bp.2.length).sum ∧
-      ∀ p ∈ (rs.map Prod.snd).flatten, ∃ sh, p.honestShareBits = encodeShare sh := fun plan => by
-    induction plan with
-    | nil =>
-      intro rs hrs
-      simp only [List.mapM_nil, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hrs
-      subst hrs; exact ⟨rfl, fun _ h => nomatch h⟩
-    | cons bp rest ih =>
-      intro rs hrs
-      simp only [List.mapM_cons, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.support_pure, Set.mem_singleton_iff] at hrs
-      rcases hrs with ⟨hd, ⟨vk, _, res, hres, rfl⟩, tl, htl, rfl⟩
-      obtain ⟨hlenHd, _, hshHd⟩ := dapVdafBatchPrepWithHonest_support v I j₀ taskId encodePub
-        encodeShare [] vk bp.1 bp.2 res hres
-      obtain ⟨hlenTl, hshTl⟩ := ih tl htl
-      exact ⟨by simp [hlenHd, hlenTl], fun p hp =>
-        (List.mem_append.mp (by simpa using hp)).elim (hshHd p) (hshTl p)⟩
-  simp only [dapRealMultiBatchTranscript, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at htr
-  rcases htr with ⟨rs, hrs, rfl⟩
-  exact haux batchPlan rs hrs
+  simp only [dapRealMultiBatchTranscript, pmf_norm, PMF.mem_support_bind_iff, PMF.support_pure,
+    Set.mem_singleton_iff] at htr
+  rcases htr with ⟨rs, hrs, up, hup, rfl⟩
+  replace hrs := (ProbComp.mem_support_mapM_iff _ batchPlan rs).mp hrs
+  have hB : (rs.map Prod.snd).flatten.length = (batchPlan.map fun bp => bp.2.length).sum ∧
+      ∀ p ∈ (rs.map Prod.snd).flatten, ∃ sh, p.honestShareBits = encodeShare sh := by
+    induction hrs with
+    | nil => exact ⟨rfl, fun _ h => nomatch h⟩
+    | cons hhd _ ih =>
+      simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hhd
+      rcases hhd with ⟨vk, _, res, hres, rfl⟩
+      obtain ⟨hl, _, hs⟩ := dapVdafBatchPrepWithHonest_support v I j₀ taskId encodePub
+        encodeShare [] vk _ _ res hres
+      exact ⟨by simp [hl, ih.1], fun p hp =>
+        (List.mem_append.mp (by simpa using hp)).elim (hs p) (ih.2 p)⟩
+  rw [eval_dapShardUncollectedWithHonest_eq_sharded, PMF.mem_support_map_iff] at hup
+  rcases hup with ⟨shs, hshs, rfl⟩
+  have hlenU := ((ProbComp.mem_support_mapM_iff _ uncollected shs).mp hshs).length_eq
+  refine ⟨by simp [hB.1, dapUncollectedOfSharded, hlenU], fun p hp =>
+    (List.mem_append.mp hp).elim (hB.2 p) fun hu => ?_⟩
+  obtain ⟨q, _, rfl⟩ := List.mem_map.mp hu
+  exact ⟨q.2.inputShares j₀, rfl⟩
 
-/-- **Fixed-instance concrete end-to-end single-upload DAP privacy and anti-replay batch isolation
-bound (lemma):** given any 2-aggregator `1`-private VDAF `v` (`hPriv`) and static corrupt coalition
-`I` with honest aggregator `j₀ ∉ I`, there exists a single ideal simulator `sim` (receiving only
-per-batch aggregation parameters, nonces, and ideal aggregates, and independent of the HPKE
-primitives, encodings, upload pool `uploads`, batch plan `batchPlan`, and distinguisher `D`) such
-that for every choice of HPKE components, encodings, distinct-`reportId` upload pool `uploads`,
-static disjoint `batchPlan` satisfying `BatchCollectionValid minBatchSize` (`hDisjoint`), and
-passive static-batch distinguisher `D`, the distinguishing advantage between the real single-upload
-DAP multi-batch view and the ideal multi-batch view is bounded by the sum over all `N` selected
-reports of the single-report DAP confidentiality advantages of the 0-query reduction
-`dapMultiReportHpkeRed`. (Fixed-instance concrete bound lemma, not an asymptotic `Negligible`
-security theorem.) -/
+/-- **Fixed-instance concrete end-to-end single-upload fresh-per-batch-`verifyKey` DAP
+single-corrupt-aggregator privacy and anti-replay batch isolation bound (lemma):**
+given any 2-aggregator `1`-private VDAF `v` (`hPriv`) with single-report upload shard privacy
+(`hUploadPriv`), and the exact single-corrupt-aggregator coalition `I = Finset.univ.erase j₀`
+(so `I = {1 - j₀}` and `j₀` is the unique honest aggregator whose shares are HPKE-encrypted), there
+exist simulators `(sim, simUpload)` (independent of HPKE primitives, encodings, `uploads`,
+`batchPlan`, and `D`) bounding the advantage between the real single-upload transcript (including
+all uncollected uploads' `DAPUploadView`s and ciphertexts) and the ideal transcript by the sum over
+all `uploads.length` uploaded reports of the single-report DAP confidentiality advantages of the
+0-query reduction `dapMultiReportHpkeRed`. Note: this models fresh per-batch `verifyKey`
+(`query_rand`) matching `VDAF.Basic.IsTPrivate`, not task-wide shared-`verifyKey` multi-batch
+privacy (tracked under `#18410`), and is a fixed-instance concrete bound lemma (not an asymptotic
+`Negligible` security theorem). -/
 theorem dap_endToEnd_privacy_le
     (v : VDAF 2 Measurement AggParam VerifyKey Nonce PublicShare InputShare
       PrepState PrepShare PrepMessage OutShare AggShare Aggregate)
-    (valid : AggParam → Measurement → Prop)
+    (valid : AggParam → Measurement → Prop) (validUpload : Measurement → Prop)
     (aggFn : AggParam → List Measurement → Aggregate)
     (hPriv : v.IsTPrivate 1 valid aggFn)
-    (I : Finset (Fin 2)) (j₀ : Fin 2) (hj₀ : j₀ ∉ I) :
-    ∃ sim : AggParam → List Nonce → Aggregate →
+    (I : Finset (Fin 2)) (j₀ : Fin 2) (hI : I = Finset.univ.erase j₀)
+    (hUploadPriv : ∃ simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I),
+      ∀ (m : Measurement) (nonce : Nonce), validUpload m →
+        (ProbComp.eval (v.shard m nonce)).map
+          (fun sh => (⟨sh.publicShare, I.restrict sh.inputShares⟩ :
+            DAPUploadView PublicShare InputShare I)) =
+          ProbComp.eval (simUpload nonce)) :
+    ∃ (sim : AggParam → List Nonce → Aggregate →
         ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-          PrepShare PrepMessage AggShare 2 I),
+          PrepShare PrepMessage AggShare 2 I))
+      (simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I)),
       ∀ (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
         (ks : List Bool → List Bool → List Bool × List Bool)
         (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
@@ -1614,9 +1868,10 @@ theorem dap_endToEnd_privacy_le
         (taskId : List Bool) (encodePub : PublicShare → List Bool)
         (encodeShare : InputShare → List Bool)
         (_hValidShare : ∀ sh : InputShare, validShare (encodeShare sh) dummyShare = true)
-        (encodeBatchViews :
+        (encodeView :
           List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-            PrepShare PrepMessage AggShare 2 I) → List Bool)
+            PrepShare PrepMessage AggShare 2 I) →
+          List (DAPUploadView PublicShare InputShare I) → List Bool)
         (minBatchSize : ℕ)
         (uploads : List (DAPBatchReport Measurement Nonce))
         (_hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
@@ -1625,17 +1880,19 @@ theorem dap_endToEnd_privacy_le
         (_hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd))
         (_hValidMeas : ∀ bp ∈ batchPlan, ∀ r ∈ uploads, r.reportId ∈ bp.2 →
           valid bp.1 r.measurement)
+        (_hValidUpload : ∀ r ∈ uploads, validUpload r.measurement)
         (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool),
       let realTr := dapSingleUploadMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-        encodeBatchViews uploads batchPlan
+        encodeView uploads batchPlan
       let resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
-      let idealTr := dapIdealMultiBatchTranscript I aggFn sim taskId encodePub dummyShare
-        encodeBatchViews resolvedPlan
+      let uncollected := dapUncollectedReports uploads batchPlan
+      let idealTr := dapIdealMultiBatchTranscript I aggFn sim simUpload taskId encodePub dummyShare
+        encodeView resolvedPlan uncollected
       Game.advantage
           (ProbComp.eval (dapMultiReportView E ks aead labelBits (Role.ofAggIndex j₀) realTr >>= D))
           (ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
             dummyShare idealTr >>= D)) ≤
-        ∑ idx : Fin (batchPlan.map fun bp => bp.2.length).sum,
+        ∑ idx : Fin uploads.length,
           Experiment.advantage
             (dapReportConfExperiment E ks aead labelBits (Role.ofAggIndex j₀) validShare
               (dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex j₀) dummyShare realTr
@@ -1643,76 +1900,96 @@ theorem dap_endToEnd_privacy_le
             (dapReportConfExperiment E ks aead labelBits (Role.ofAggIndex j₀) validShare
               (dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex j₀) dummyShare realTr
                 idx.val D) true) := by
-  have hI : I.card ≤ 1 := by
-    have hsub : I ⊆ Finset.univ.erase j₀ := fun x hx =>
-      Finset.mem_erase.mpr ⟨fun h => hj₀ (h ▸ hx), Finset.mem_univ x⟩
-    simpa [Finset.card_erase_of_mem (Finset.mem_univ j₀)] using Finset.card_le_card hsub
-  obtain ⟨sim, hSim⟩ := hPriv I hI
-  refine ⟨sim, fun E ks aead labelBits dummyShare validShare taskId encodePub encodeShare
-    hValidShare encodeBatchViews minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
-    hValidMeas D => ?_⟩
-  dsimp only
-  set singleTr := dapSingleUploadMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-    encodeBatchViews uploads batchPlan
-  set resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
+  obtain ⟨sim, hSim⟩ := hPriv I (by rw [hI, Finset.card_erase_of_mem (Finset.mem_univ j₀)]; decide)
+  obtain ⟨simUpload, hSimUpload⟩ := hUploadPriv
+  refine ⟨sim, simUpload, fun E ks aead labelBits dummyShare validShare taskId encodePub encodeShare
+    hValidShare encodeView minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
+    hValidMeas hValidUpload D => ?_⟩
+  intro realTr resolvedPlan uncollected idealTr
   have hSingleEq := eval_dapSingleUploadMultiBatchTranscript_eq_real v I j₀ taskId encodePub
-    encodeShare encodeBatchViews minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
-  have hSumEq : (resolvedPlan.map fun bp => bp.2.length).sum =
-      (batchPlan.map fun bp => bp.2.length).sum :=
-    congrArg List.sum (by
-      simp only [resolvedPlan, List.map_map, Function.comp_def]
-      exact List.map_congr_left fun bp hbp => length_dapResolveBatch uploads bp.2 (hInPool bp hbp))
+    encodeShare encodeView minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
+  have hSumEq : (resolvedPlan.map fun bp => bp.2.length).sum + uncollected.length =
+      uploads.length := by
+    have hlen := (collected_append_uncollected_ids_perm minBatchSize uploads hPoolNodup batchPlan
+      hInPool hDisjoint).2.length_eq
+    have h1 : (resolvedPlan.map fun bp => bp.2.length) = batchPlan.map fun bp => bp.2.length := by
+      simpa only [resolvedPlan, List.map_map, Function.comp_def] using
+        List.map_congr_left fun bp hbp => length_dapResolveBatch uploads bp.2 (hInPool bp hbp)
+    simpa only [h1, List.length_append, List.length_flatten, List.map_map, Function.comp_def,
+      List.length_map, Nat.add_comm] using hlen
   have hSupp := fun tr htr => dapRealMultiBatchTranscript_support v I j₀ taskId encodePub
-    encodeShare encodeBatchViews resolvedPlan tr (hSingleEq ▸ htr)
-  have hHop1 := dap_multiReport_hpke_hybrid_le E ks aead labelBits (Role.ofAggIndex j₀)
-    dummyShare validShare singleTr D _ (fun tr htr => (hSupp tr htr).1.trans hSumEq)
-    (fun tr htr p hp => let ⟨sh, hsh⟩ := (hSupp tr htr).2 p hp; hsh ▸ hValidShare sh)
-  have hValidRes : ∀ bp ∈ resolvedPlan, ∀ r ∈ bp.2, valid bp.1 r.measurement := by
-    intro bp hbp r hr
-    obtain ⟨bp₀, hbp₀, rfl⟩ := List.mem_map.mp hbp
-    obtain ⟨rid, hrid, hfind⟩ := List.mem_filterMap.mp hr
-    have hbeq := List.find?_some hfind
-    exact hValidMeas bp₀ hbp₀ r (List.mem_of_find?_eq_some hfind) (beq_iff_eq.mp hbeq ▸ hrid)
-  have hHop2Eq :
-      ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
-          dummyShare singleTr >>= D) =
-        ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
-          dummyShare (dapIdealMultiBatchTranscript I aggFn sim taskId encodePub dummyShare
-            encodeBatchViews resolvedPlan) >>= D) := by
-    have hD1 : ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
-        dummyShare singleTr) =
-      ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
-        dummyShare (dapRealMultiBatchTranscript v I j₀ taskId encodePub encodeShare
-          encodeBatchViews resolvedPlan)) := by
-      simp only [dapMultiReportDummyView, ProbComp.eval_bind, singleTr, resolvedPlan, hSingleEq]
-    simpa only [ProbComp.eval_bind, hD1] using
-      congrArg (·.bind fun x => ProbComp.eval (D x))
-        (eval_dapMultiReportDummyView_real_eq_ideal E ks aead labelBits (Role.ofAggIndex j₀)
-          dummyShare v I j₀ valid aggFn sim hSim taskId encodePub encodeShare encodeBatchViews
-          resolvedPlan hValidRes)
-  simpa only [hHop2Eq] using hHop1
+    encodeShare encodeView resolvedPlan uncollected tr (hSingleEq ▸ htr)
+  have hValidRes : ∀ bp ∈ resolvedPlan, ∀ r ∈ bp.2, valid bp.1 r.measurement := fun _ hbp r hr =>
+    let ⟨bp₀, hbp₀, hEq⟩ := List.mem_map.mp hbp
+    let ⟨_, hrid, hfind⟩ := List.mem_filterMap.mp (hEq ▸ hr)
+    let hbeq := List.find?_some hfind
+    hEq ▸ hValidMeas bp₀ hbp₀ r (List.mem_of_find?_eq_some hfind) (beq_iff_eq.mp hbeq ▸ hrid)
+  rw [ProbComp.eval_bind (dapMultiReportDummyView _ _ _ _ _ _ idealTr),
+    ← eval_dapMultiReportDummyView_real_eq_ideal E ks aead labelBits (Role.ofAggIndex j₀)
+      dummyShare v I j₀ valid validUpload aggFn sim hSim simUpload hSimUpload taskId encodePub
+      encodeShare encodeView resolvedPlan uncollected hValidRes fun r hr =>
+        hValidUpload r (List.mem_filter.mp hr).1]
+  simpa only [dapMultiReportDummyView, ProbComp.eval_bind, realTr, resolvedPlan, uncollected,
+    hSingleEq] using dap_multiReport_hpke_hybrid_le E ks aead labelBits (Role.ofAggIndex j₀)
+      dummyShare validShare realTr D uploads.length (fun tr htr => (hSupp tr htr).1.trans hSumEq)
+      (fun tr htr p hp => let ⟨sh, hsh⟩ := (hSupp tr htr).2 p hp; hsh ▸ hValidShare sh)
+
+private theorem prio3_upload_privacy
+    {F Agg : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup Agg]
+    {inputLen numMul : ℕ} (flp : FLP F inputLen numMul) (truncate : (Fin inputLen → F) →+ Agg)
+    (I : Finset (Fin 2)) (j₀ : Fin 2) (hI : I = Finset.univ.erase j₀) :
+    ∃ simUpload : Unit → ProbComp (DAPUploadView Unit (Prio3InputShare F inputLen numMul) I),
+      ∀ (m : Fin inputLen → F) (nonce : Unit),
+        (ProbComp.eval ((prio3SingleChallengeCore flp truncate 2).shard m nonce)).map
+            (fun sh => (⟨sh.publicShare, I.restrict sh.inputShares⟩ :
+              DAPUploadView Unit (Prio3InputShare F inputLen numMul) I)) =
+          ProbComp.eval (simUpload nonce) := by
+  refine ⟨fun _ => (fun s => ⟨(), s⟩) <$>
+    ProbComp.uniform ((j : I) → Prio3InputShare F inputLen numMul), fun m _ => ?_⟩
+  have hne : I ≠ Finset.univ := fun h => by
+    have hj : j₀ ∈ I := h ▸ Finset.mem_univ j₀
+    rw [hI] at hj
+    exact (Finset.mem_erase.mp hj).1 rfl
+  simp only [prio3SingleChallengeCore, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
+    PMF.pure_map, ProbComp.eval_map, ProbComp.eval_uniform]
+  have hinner : ∀ π : FLPProof F numMul,
+      (ProbComp.eval (ProbComp.sampleAdditiveShares 2
+          (⟨m, π⟩ : Prio3InputShare F inputLen numMul))).bind
+        (fun shares => PMF.pure (⟨(), I.restrict shares⟩ :
+          DAPUploadView Unit (Prio3InputShare F inputLen numMul) I)) =
+      (PMF.uniformOfFintype ((j : I) → Prio3InputShare F inputLen numMul)).map
+        (fun s => ⟨(), s⟩) := fun π => by
+    let mk : ((j : I) → Prio3InputShare F inputLen numMul) →
+        DAPUploadView Unit (Prio3InputShare F inputLen numMul) I := fun s => ⟨(), s⟩
+    change (ProbComp.eval (ProbComp.sampleAdditiveShares 2
+      (⟨m, π⟩ : Prio3InputShare F inputLen numMul))).map (mk ∘ I.restrict) = _
+    rw [← PMF.map_comp, ProbComp.eval_restrict_sampleAdditiveShares I hne]
+  simp only [hinner, PMF.bind_const]
 
 /-- **Fixed-instance concrete end-to-end single-challenge `Prio3` IT core + `HPKE` single-upload
-DAP privacy bound (lemma):** composes `VDAF.prio3SingleChallengeCore_semiHonest_privacy`
-(`VDAF.Prio3`, intermediate single-challenge IT core under `#18077`, not full computational CFRG
-`Prio3`) and `dap_reportConf_adv_le` (`HPKE.BaseSecurity`) via
-`dap_endToEnd_privacy_le` on the single-upload pool model (`dapSingleUploadMultiBatchTranscript`),
-genuinely consuming `hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)`.
-The simulator `sim` is quantified immediately after `(flp, truncate, I, j₀, hj₀)` and is independent
-of the HPKE primitives, encodings, upload pool `uploads`, batch plan `batchPlan`, and distinguisher
-`D`. Because `dapMultiReportHpkeRed` makes `0` Phase-1 decryption queries (`q₁ = 0`), the Phase-1
-ciphertext-guessing term vanishes (`2 * 0 * γ = 0`), bounding the fixed-instance advantage for every
-passive static-batch distinguisher `D` by the sum over all `N` selected reports of
-`2 * Adv_KEM + 2 * Adv_KDF + Adv_AEAD`. (Fixed-instance concrete bound lemma, not an asymptotic
-`Negligible` security theorem.) -/
+fresh-per-batch-`verifyKey` single-corrupt-aggregator DAP privacy bound (lemma):**
+composes `VDAF.prio3SingleChallengeCore_semiHonest_privacy` (`VDAF.Prio3`, intermediate
+single-challenge IT core under `#18077`, not full computational CFRG `Prio3`),
+`ProbComp.eval_restrict_sampleAdditiveShares` (for uncollected uploads), and `dap_reportConf_adv_le`
+(`HPKE.BaseSecurity`) via `dap_endToEnd_privacy_le` on the single-upload pool model
+(`dapSingleUploadMultiBatchTranscript`) with exact single-corrupt-aggregator coalition
+`I = Finset.univ.erase j₀`, genuinely consuming
+`hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd)`. The simulators
+`(sim, simUpload)` are quantified immediately after `(flp, truncate, I, j₀, hI)` and are
+independent of the HPKE primitives, encodings, `uploads`, `batchPlan`, and `D`. The bound sums over
+all `uploads.length` uploaded reports (collected and uncollected), with `q₁ = 0` so `2 * 0 * γ = 0`.
+Note: models fresh per-batch `verifyKey` (`query_rand`) matching `VDAF.Prio3`, not task-wide
+shared-`verifyKey` multi-batch privacy (`#18410`), and is a fixed-instance concrete bound lemma
+(not an asymptotic `Negligible` security theorem). -/
 theorem dap_prio3_endToEnd_privacy_le
     {F Agg : Type} [Field F] [Fintype F] [DecidableEq F] [AddCommGroup Agg]
     {inputLen numMul : ℕ}
     (flp : FLP F inputLen numMul) (truncate : (Fin inputLen → F) →+ Agg)
-    (I : Finset (Fin 2)) (j₀ : Fin 2) (hj₀ : j₀ ∉ I) :
-    ∃ sim : Unit → List Unit → Agg →
+    (I : Finset (Fin 2)) (j₀ : Fin 2) (hI : I = Finset.univ.erase j₀) :
+    ∃ (sim : Unit → List Unit → Agg →
         ProbComp (VDAF.BatchCoalitionView flp.Challenge Unit (Prio3InputShare F inputLen numMul)
-          (FLPVerifierMsg F) (FLPVerifierMsg F) Agg 2 I),
+          (FLPVerifierMsg F) (FLPVerifierMsg F) Agg 2 I))
+      (simUpload : Unit → ProbComp (DAPUploadView Unit (Prio3InputShare F inputLen numMul) I)),
       ∀ (E : KEM (List Bool) (List Bool) (List Bool) (List Bool)) (_hCorr : E.Correct)
         (sampleSS : ProbComp (List Bool)) (sampleKN : ProbComp (List Bool × List Bool))
         (ks : List Bool → List Bool → List Bool × List Bool)
@@ -1728,9 +2005,10 @@ theorem dap_prio3_endToEnd_privacy_le
         (taskId : List Bool)
         (encodeShare : Prio3InputShare F inputLen numMul → List Bool)
         (_hValidShare : ∀ sh, validShare (encodeShare sh) dummyShare = true)
-        (encodeBatchViews :
+        (encodeView :
           List (VDAF.BatchCoalitionView flp.Challenge Unit (Prio3InputShare F inputLen numMul)
-            (FLPVerifierMsg F) (FLPVerifierMsg F) Agg 2 I) → List Bool)
+            (FLPVerifierMsg F) (FLPVerifierMsg F) Agg 2 I) →
+          List (DAPUploadView Unit (Prio3InputShare F inputLen numMul) I) → List Bool)
         (minBatchSize : ℕ)
         (uploads : List (DAPBatchReport (Fin inputLen → F) Unit))
         (_hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
@@ -1741,16 +2019,16 @@ theorem dap_prio3_endToEnd_privacy_le
           flp.circuit.Valid r.measurement)
         (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool),
       let realTr := dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp truncate 2)
-        I j₀ taskId
-        (fun _ => []) encodeShare encodeBatchViews uploads batchPlan
+        I j₀ taskId (fun _ => []) encodeShare encodeView uploads batchPlan
       let resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
-      let idealTr := dapIdealMultiBatchTranscript I (fun _ ms => (ms.map truncate).sum) sim taskId
-        (fun _ => []) dummyShare encodeBatchViews resolvedPlan
+      let uncollected := dapUncollectedReports uploads batchPlan
+      let idealTr := dapIdealMultiBatchTranscript I (fun _ ms => (ms.map truncate).sum) sim
+        simUpload taskId (fun _ => []) dummyShare encodeView resolvedPlan uncollected
       Game.advantage
           (ProbComp.eval (dapMultiReportView E ks aead labelBits (Role.ofAggIndex j₀) realTr >>= D))
           (ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex j₀)
             dummyShare idealTr >>= D)) ≤
-        ∑ idx : Fin (batchPlan.map fun bp => bp.2.length).sum,
+        ∑ idx : Fin uploads.length,
           let A := dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex j₀) dummyShare
             realTr idx.val D
           (2 * Experiment.advantage
@@ -1768,17 +2046,18 @@ theorem dap_prio3_endToEnd_privacy_le
                 (dapAeadRed E ks sampleKN aead labelBits (Role.ofAggIndex j₀) pad A) false)
               (aeadIndCcaExperiment aead sampleKN validShare
                 (dapAeadRed E ks sampleKN aead labelBits (Role.ofAggIndex j₀) pad A) true)) := by
-  obtain ⟨sim, hE2E⟩ := dap_endToEnd_privacy_le
-    (prio3SingleChallengeCore flp truncate 2) (fun _ x => flp.circuit.Valid x)
-    (fun _ ms => (ms.map truncate).sum)
-    (prio3SingleChallengeCore_semiHonest_privacy flp truncate 2) I j₀ hj₀
-  refine ⟨sim, fun E hCorr sampleSS sampleKN ks aead labelBits dummyShare validShare
+  obtain ⟨su, hsu⟩ := prio3_upload_privacy flp truncate I j₀ hI
+  obtain ⟨sim, simUpload, hE2E⟩ := dap_endToEnd_privacy_le
+    (prio3SingleChallengeCore flp truncate 2) (fun _ x => flp.circuit.Valid x) (fun _ => True)
+    (fun _ ms => (ms.map truncate).sum) (prio3SingleChallengeCore_semiHonest_privacy flp truncate 2)
+    I j₀ hI ⟨su, fun m n _ => hsu m n⟩
+  refine ⟨sim, simUpload, fun E hCorr sampleSS sampleKN ks aead labelBits dummyShare validShare
     {ssLen knCap pad} hSSLen hKnCap hKnSupp hPtLen taskId encodeShare hValidShare
-    encodeBatchViews minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
+    encodeView minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
     hValidMeas D => ?_⟩
   refine (hE2E E ks aead labelBits dummyShare validShare taskId (fun _ => []) encodeShare
-    hValidShare encodeBatchViews minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
-    hValidMeas D).trans (Finset.sum_le_sum fun idx _ => ?_)
+    hValidShare encodeView minBatchSize uploads hPoolNodup batchPlan hInPool hDisjoint
+    hValidMeas (fun _ _ => trivial) D).trans (Finset.sum_le_sum fun idx _ => ?_)
   have hEncGuess : ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ c,
       Pr[(fun p => decide (p.1 = c)) <$> E.encaps keys.1] ≤ ((1 : ℝ≥0) : ℝ) :=
     fun _ _ _ => Game.succProbability_le_one _
@@ -1786,8 +2065,7 @@ theorem dap_prio3_endToEnd_privacy_le
     (Role.ofAggIndex j₀) validShare
     (dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex j₀) dummyShare
       (dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp truncate 2) I j₀ taskId
-        (fun _ => [])
-        encodeShare encodeBatchViews uploads batchPlan) idx.val D)
+        (fun _ => []) encodeShare encodeView uploads batchPlan) idx.val D)
     (isQueryBounded_dapMultiReportHpkeRed_choose E ks aead labelBits (Role.ofAggIndex j₀)
       dummyShare _ idx.val D)
     hEncGuess hSSLen hKnCap hKnSupp hPtLen
@@ -1891,44 +2169,40 @@ private theorem dapIdealMultiBatchTranscript_eq_of_public_eq
     (sim : AggParam → List Nonce → Aggregate →
       ProbComp (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
         PrepShare PrepMessage AggShare 2 I))
+    (simUpload : Nonce → ProbComp (DAPUploadView PublicShare InputShare I))
     (taskId : List Bool) (encodePub : PublicShare → List Bool) (dummyShare : List Bool)
-    (encodeBatchViews :
+    (encodeView :
       List (VDAF.BatchCoalitionView VerifyKey PublicShare InputShare
-        PrepShare PrepMessage AggShare 2 I) → List Bool)
+        PrepShare PrepMessage AggShare 2 I) →
+      List (DAPUploadView PublicShare InputShare I) → List Bool)
     {plan₀ plan₁ : List (AggParam × List (DAPBatchReport Measurement Nonce))}
+    {un₀ un₁ : List (DAPBatchReport Measurement Nonce)}
     (h : List.Forall₂ (fun b₀ b₁ =>
       b₀.1 = b₁.1 ∧
       b₀.2.map DAPBatchReport.nonce = b₁.2.map DAPBatchReport.nonce ∧
       b₀.2.map DAPBatchReport.metaBits = b₁.2.map DAPBatchReport.metaBits ∧
       aggFn b₀.1 (b₀.2.map DAPBatchReport.measurement) =
-        aggFn b₁.1 (b₁.2.map DAPBatchReport.measurement)) plan₀ plan₁) :
-    dapIdealMultiBatchTranscript I aggFn sim taskId encodePub dummyShare encodeBatchViews plan₀ =
-      dapIdealMultiBatchTranscript I aggFn sim taskId encodePub dummyShare encodeBatchViews
-        plan₁ := by
-  have hDummy :
-      ∀ (l₀ l₁ : List (DAPBatchReport Measurement Nonce))
-        (rv : List (VDAF.ReportCoalitionView PublicShare InputShare PrepShare PrepMessage 2 I)),
-        l₀.map DAPBatchReport.metaBits = l₁.map DAPBatchReport.metaBits →
-        dapDummyPayloadsOfBatchView taskId encodePub dummyShare l₀ rv =
-          dapDummyPayloadsOfBatchView taskId encodePub dummyShare l₁ rv := by
-    intro l₀
-    induction l₀ with
-    | nil =>
-      intro l₁ rv hm
-      cases l₁ with
-      | nil => rfl
-      | cons _ _ => simp at hm
-    | cons a as ih =>
-      intro l₁ rv hm
-      cases l₁ with
-      | nil => simp at hm
-      | cons b bs =>
-        simp only [List.map_cons, List.cons.injEq] at hm
-        cases rv with
-        | nil => rfl
-        | cons r rs =>
-          simp only [dapDummyPayloadsOfBatchView, List.zip_cons_cons, List.map_cons, hm.1]
-          exact congrArg (List.cons _) (ih bs rs hm.2)
+        aggFn b₁.1 (b₁.2.map DAPBatchReport.measurement)) plan₀ plan₁)
+    (hunNonce : un₀.map DAPBatchReport.nonce = un₁.map DAPBatchReport.nonce)
+    (hunMeta : un₀.map DAPBatchReport.metaBits = un₁.map DAPBatchReport.metaBits) :
+    dapIdealMultiBatchTranscript I aggFn sim simUpload taskId encodePub dummyShare encodeView
+        plan₀ un₀ =
+      dapIdealMultiBatchTranscript I aggFn sim simUpload taskId encodePub dummyShare encodeView
+        plan₁ un₁ := by
+  have hDummy {α : Type} (getPub : α → PublicShare)
+      (l₀ l₁ : List (DAPBatchReport Measurement Nonce)) (vs : List α)
+      (hm : l₀.map DAPBatchReport.metaBits = l₁.map DAPBatchReport.metaBits) :
+      ((l₀.zip vs).map fun p => (⟨taskId, p.1.metaBits, encodePub (getPub p.2), dummyShare⟩ :
+          DAPEncryptedPayload)) =
+        ((l₁.zip vs).map fun p => ⟨taskId, p.1.metaBits, encodePub (getPub p.2), dummyShare⟩) := by
+    have h (l : List (DAPBatchReport Measurement Nonce)) :
+        ((l.zip vs).map fun p => (⟨taskId, p.1.metaBits, encodePub (getPub p.2), dummyShare⟩ :
+            DAPEncryptedPayload)) =
+          ((l.map DAPBatchReport.metaBits).zip vs).map fun p =>
+            ⟨taskId, p.1, encodePub (getPub p.2), dummyShare⟩ := by
+      rw [List.zip_map_left, List.map_map]
+      rfl
+    rw [h l₀, h l₁, hm]
   have hMapM :
       plan₀.mapM (fun bp => do
         let bv ← sim bp.1 (bp.2.map DAPBatchReport.nonce)
@@ -1943,28 +2217,31 @@ private theorem dapIdealMultiBatchTranscript_eq_of_public_eq
     | nil => rfl
     | @cons b₀ b₁ t₀ t₁ hhead _ ih =>
       obtain ⟨hap, hnonce, hmeta, hagg⟩ := hhead
-      have hStep :
-          (do
-            let bv ← sim b₀.1 (b₀.2.map DAPBatchReport.nonce)
-              (aggFn b₀.1 (b₀.2.map DAPBatchReport.measurement))
-            pure (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare b₀.2
-              bv.reportViews)) =
-          (do
-            let bv ← sim b₁.1 (b₁.2.map DAPBatchReport.nonce)
-              (aggFn b₁.1 (b₁.2.map DAPBatchReport.measurement))
-            pure (bv, dapDummyPayloadsOfBatchView taskId encodePub dummyShare b₁.2
-              bv.reportViews)) := by
-        rw [hagg, hap, hnonce]
-        congr 1
-        funext bv
-        rw [hDummy b₀.2 b₁.2 bv.reportViews hmeta]
-      simp only [List.mapM_cons, hStep, ih]
-  simp only [dapIdealMultiBatchTranscript, hMapM]
+      simp only [List.mapM_cons, ih]
+      congr 1
+      rw [hagg, hap, hnonce]
+      congr 1
+      funext bv
+      exact congrArg (fun ps => pure (bv, ps))
+        (hDummy VDAF.ReportCoalitionView.publicShare b₀.2 b₁.2 bv.reportViews hmeta)
+  have hUnMapM : (un₀.mapM fun r => simUpload r.nonce) = (un₁.mapM fun r => simUpload r.nonce) := by
+    change un₀.mapM (simUpload ∘ DAPBatchReport.nonce) =
+      un₁.mapM (simUpload ∘ DAPBatchReport.nonce)
+    rw [← List.mapM_map, ← List.mapM_map, hunNonce]
+  simp only [dapIdealMultiBatchTranscript, hMapM, hUnMapM]
+  congr 1
+  funext res
+  congr 1
+  funext uViews
+  rw [show dapDummyPayloadsOfUploadViews taskId encodePub dummyShare un₀ uViews =
+      dapDummyPayloadsOfUploadViews taskId encodePub dummyShare un₁ uViews from
+    hDummy DAPUploadView.publicShare un₀ un₁ uViews hunMeta]
 
--- Positive two-pool witness for hoisted `dap_prio3_endToEnd_privacy_le` over `ZMod 17`
--- (`prio3CountCircuit`): two distinct 4-report pools `uploads₀ ≠ uploads₁` with identical
--- per-batch aggregates, nonces, and metadata are bounded directly against each other via one
--- shared `sim` and `Game.advantage_triangle`.
+-- Positive two-pool witness WITH an uncollected upload for hoisted `dap_prio3_endToEnd_privacy_le`
+-- over `ZMod 17` (`prio3CountCircuit`): two distinct 5-report pools `uploads₀ ≠ uploads₁` (4
+-- collected reports across 2 batches plus 1 uncollected report `[4]` whose measurement also differs
+-- between `0` and `1`) are bounded directly against each other via one shared `(sim, simUpload)`
+-- and `Game.advantage_triangle` over all `5` uploaded reports.
 private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
     (hcirc : flp.circuit = prio3CountCircuit (ZMod 17)) :
     let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
@@ -1981,14 +2258,19 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
       fun sh => [decide (sh.measurementShare 0 = 0), decide (sh.measurementShare 0 = 1)]
     let encViews :
         List (VDAF.BatchCoalitionView flp.Challenge Unit (Prio3InputShare (ZMod 17) 1 1)
-          (FLPVerifierMsg (ZMod 17)) (FLPVerifierMsg (ZMod 17)) (ZMod 17) 2 {0}) → List Bool :=
-      fun bvs => bvs.map fun bv => decide (bv.aggShares ⟨0, by simp⟩ = 0)
+          (FLPVerifierMsg (ZMod 17)) (FLPVerifierMsg (ZMod 17)) (ZMod 17) 2 {0}) →
+        List (DAPUploadView Unit (Prio3InputShare (ZMod 17) 1 1) {0}) → List Bool :=
+      fun bvs uvs =>
+        (bvs.map fun bv => decide (bv.aggShares ⟨0, by simp⟩ = 0)) ++
+        (uvs.map fun uv => decide ((uv.inputShares ⟨0, by simp⟩).measurementShare 0 = 0))
     let uploads₀ : List (DAPBatchReport (Fin 1 → ZMod 17) Unit) :=
       [⟨[0], 1, [false], fun _ => 0, ()⟩, ⟨[1], 2, [true], fun _ => 1, ()⟩,
-       ⟨[2], 3, [false, true], fun _ => 1, ()⟩, ⟨[3], 4, [true, false], fun _ => 0, ()⟩]
+       ⟨[2], 3, [false, true], fun _ => 1, ()⟩, ⟨[3], 4, [true, false], fun _ => 0, ()⟩,
+       ⟨[4], 5, [true, true], fun _ => 0, ()⟩]
     let uploads₁ : List (DAPBatchReport (Fin 1 → ZMod 17) Unit) :=
       [⟨[0], 1, [false], fun _ => 1, ()⟩, ⟨[1], 2, [true], fun _ => 0, ()⟩,
-       ⟨[2], 3, [false, true], fun _ => 0, ()⟩, ⟨[3], 4, [true, false], fun _ => 1, ()⟩]
+       ⟨[2], 3, [false, true], fun _ => 0, ()⟩, ⟨[3], 4, [true, false], fun _ => 1, ()⟩,
+       ⟨[4], 5, [true, true], fun _ => 1, ()⟩]
     let plan : List (Unit × List (List Byte)) := [((), [[0], [1]]), ((), [[2], [3]])]
     let D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool :=
       fun v => pure (xor (v.2.1.headD false) (((v.2.2.headD ([], [])).2).headD false))
@@ -1996,7 +2278,7 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
       dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp trunc 2) {0} 1 [true]
         (fun _ => []) encSh encViews u plan
     let bound (u : List (DAPBatchReport (Fin 1 → ZMod 17) Unit)) : ℝ≥0 :=
-      ∑ idx : Fin (plan.map fun bp => bp.2.length).sum,
+      ∑ idx : Fin u.length,
         let A := dapMultiReportHpkeRed E ks aead [true] (Role.ofAggIndex 1) [false, false]
           (realTr u) idx.val D
         (2 * Experiment.advantage
@@ -2023,6 +2305,7 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
               (dapAeadRed E ks (pure ([false, true], [false])) aead [true] (Role.ofAggIndex 1)
                 2 A) true))
     uploads₀ ≠ uploads₁ ∧
+      (dapUncollectedReports uploads₀ plan).length = 1 ∧
       Game.advantage
         (ProbComp.eval (dapMultiReportView E ks aead [true] (Role.ofAggIndex 1)
           (realTr uploads₀) >>= D))
@@ -2036,15 +2319,13 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
       simp [prio3CountCircuit, ValidityCircuit.Valid, ValidityCircuit.leftWire,
         ValidityCircuit.rightWire, ValidityCircuit.targetWire, ValidityCircuit.leftLin,
         ValidityCircuit.rightLin, ValidityCircuit.targetLin]
-  obtain ⟨sim, hSim⟩ := dap_prio3_endToEnd_privacy_le flp trunc {0} 1 (by decide)
+  obtain ⟨sim, simUpload, hSim⟩ := dap_prio3_endToEnd_privacy_le flp trunc {0} 1 (by decide)
   have hInst := fun (u : List (DAPBatchReport (Fin 1 → ZMod 17) Unit)) hnd hin hvm =>
     hSim E (fun _ _ _ he => congrArg some (congrArg Prod.snd (by simpa [E] using he)).symm)
       (pure [false, true]) (pure ([false, true], [false])) ks aead [true] [false, false]
       (fun a b => a.length == b.length) (ssLen := 2) (knCap := 16) (pad := 2)
       (fun _ _ _ h => (Option.some.inj h) ▸ by decide)
-      (fun ss _ => by
-        simp [ks, encProd, encBits]
-        omega)
+      (fun ss _ => by simp [ks, encProd, encBits]; omega)
       (fun _ hkn => (by simpa using hkn : _ = ([false, true], [false])) ▸ by decide)
       (fun _ _ _ _ _ h => (Option.some.inj h) ▸ by simp)
       [true] encSh (fun _ => rfl) encViews 2 u hnd plan hin
@@ -2052,20 +2333,24 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
   have h0 := hInst uploads₀ (by simp [uploads₀]) (by simp [plan, uploads₀])
     (fun _ _ r hr _ => by
       simp only [uploads₀, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl | rfl <;>
+      rcases hr with rfl | rfl | rfl | rfl | rfl <;>
         first | exact hval 0 (Or.inl rfl) | exact hval 1 (Or.inr rfl))
   have h1 := hInst uploads₁ (by simp [uploads₁]) (by simp [plan, uploads₁])
     (fun _ _ r hr _ => by
       simp only [uploads₁, List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl | rfl | rfl <;>
+      rcases hr with rfl | rfl | rfl | rfl | rfl <;>
         first | exact hval 0 (Or.inl rfl) | exact hval 1 (Or.inr rfl))
   have hIdealEq := dapIdealMultiBatchTranscript_eq_of_public_eq
-    {0} (fun _ ms => (ms.map trunc).sum) sim [true] (fun _ => []) [false, false] encViews
+    {0} (fun _ ms => (ms.map trunc).sum) sim simUpload [true] (fun _ => []) [false, false] encViews
     (plan₀ := plan.map fun bp => (bp.1, dapResolveBatch uploads₀ bp.2))
     (plan₁ := plan.map fun bp => (bp.1, dapResolveBatch uploads₁ bp.2))
+    (un₀ := dapUncollectedReports uploads₀ plan)
+    (un₁ := dapUncollectedReports uploads₁ plan)
     (by simp [plan, uploads₀, uploads₁, dapResolveBatch, trunc, add_comm])
+    (by simp [dapUncollectedReports, plan, uploads₀, uploads₁])
+    (by simp [dapUncollectedReports, plan, uploads₀, uploads₁])
   dsimp only at h0 h1
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, by simp [dapUncollectedReports, plan, uploads₀], ?_⟩
   · intro heq
     have hhead := congrArg (fun l : List (DAPBatchReport (Fin 1 → ZMod 17) Unit) =>
       (l.headD ⟨[], 0, [], fun _ => 0, ()⟩).measurement 0) heq
@@ -2075,7 +2360,7 @@ private example [Fact (Nat.Prime 17)] (flp : FLP (ZMod 17) 1 1)
 
 -- Negative witness for hoisted `dap_endToEnd_privacy_le`: a non-private 2-aggregator VDAF
 -- `v_leak` placing the plaintext measurement `m : Bool` in `publicShare` cannot satisfy the
--- hoisted single-batch conclusion for any simulator `sim`.
+-- hoisted single-batch conclusion for any simulators `(sim, simUpload)`.
 private example :
     let v_leak : VDAF 2 Bool Unit Unit Unit Bool Unit Unit Unit Unit Unit Unit Unit :=
       { prepRounds := 0
@@ -2086,33 +2371,37 @@ private example :
         prepNext := fun _ _ => .finish ()
         aggregate := fun _ _ => ()
         unshard := fun _ _ _ => some () }
-    ¬ ∃ sim : Unit → List Unit → Unit →
-        ProbComp (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}),
+    ¬ ∃ (sim : Unit → List Unit → Unit →
+          ProbComp (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}))
+        (simUpload : Unit → ProbComp (DAPUploadView Bool Unit {0})),
       ∀ (E : KEM (List Bool) (List Bool) (List Bool) (List Bool))
         (ks : List Bool → List Bool → List Bool × List Bool)
         (aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
         (labelBits dummyShare : List Bool) (validShare : List Bool → List Bool → Bool)
         (taskId : List Bool) (encodePub : Bool → List Bool) (encodeShare : Unit → List Bool)
         (_hValidShare : ∀ sh : Unit, validShare (encodeShare sh) dummyShare = true)
-        (encodeBatchViews :
-          List (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}) → List Bool)
+        (encodeView :
+          List (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}) →
+          List (DAPUploadView Bool Unit {0}) → List Bool)
         (minBatchSize : ℕ) (uploads : List (DAPBatchReport Bool Unit))
         (_hPoolNodup : (uploads.map DAPBatchReport.reportId).Nodup)
         (batchPlan : List (Unit × List (List Byte)))
         (_hInPool : ∀ bp ∈ batchPlan, ∀ rid ∈ bp.2, rid ∈ uploads.map DAPBatchReport.reportId)
         (_hDisjoint : BatchCollectionValid minBatchSize (batchPlan.map Prod.snd))
         (_hValidMeas : ∀ bp ∈ batchPlan, ∀ r ∈ uploads, r.reportId ∈ bp.2 → True)
+        (_hValidUpload : ∀ r ∈ uploads, True)
         (D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool),
       let realTr := dapSingleUploadMultiBatchTranscript v_leak {0} 1 taskId encodePub encodeShare
-        encodeBatchViews uploads batchPlan
+        encodeView uploads batchPlan
       let resolvedPlan := batchPlan.map fun bp => (bp.1, dapResolveBatch uploads bp.2)
-      let idealTr := dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim taskId encodePub
-        dummyShare encodeBatchViews resolvedPlan
+      let uncollected := dapUncollectedReports uploads batchPlan
+      let idealTr := dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim simUpload taskId
+        encodePub dummyShare encodeView resolvedPlan uncollected
       Game.advantage
           (ProbComp.eval (dapMultiReportView E ks aead labelBits (Role.ofAggIndex 1) realTr >>= D))
           (ProbComp.eval (dapMultiReportDummyView E ks aead labelBits (Role.ofAggIndex 1)
             dummyShare idealTr >>= D)) ≤
-        ∑ idx : Fin (batchPlan.map fun bp => bp.2.length).sum,
+        ∑ idx : Fin uploads.length,
           Experiment.advantage
             (dapReportConfExperiment E ks aead labelBits (Role.ofAggIndex 1) validShare
               (dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex 1) dummyShare realTr
@@ -2120,22 +2409,24 @@ private example :
             (dapReportConfExperiment E ks aead labelBits (Role.ofAggIndex 1) validShare
               (dapMultiReportHpkeRed E ks aead labelBits (Role.ofAggIndex 1) dummyShare realTr
                 idx.val D) true) := by
-  intro v_leak ⟨sim, hSim⟩
+  intro v_leak ⟨sim, simUpload, hSim⟩
   let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
     { keyGen := pure ([], []), encaps := fun _ => pure ([], []), decaps := fun _ _ => some [] }
   let ks : List Bool → List Bool → List Bool × List Bool := fun _ _ => ([], [])
   let aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
     { encrypt := fun _ _ _ _ => [], decrypt := fun _ _ _ _ => some [] }
-  let encViews : List (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}) → List Bool :=
-    fun bvs => match bvs with | bv :: _ => (bv.reportViews.map (·.publicShare)) | [] => []
+  let encViews :
+      List (VDAF.BatchCoalitionView Unit Bool Unit Unit Unit Unit 2 {0}) →
+      List (DAPUploadView Bool Unit {0}) → List Bool :=
+    fun bvs _ => match bvs with | bv :: _ => (bv.reportViews.map (·.publicShare)) | [] => []
   let D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool :=
     fun v => pure (v.2.1.headD false)
   let mkUp (m : Bool) : List (DAPBatchReport Bool Unit) := [⟨[0], 0, [], m, ()⟩]
   have hInst (m : Bool) := hSim E ks aead [] [] (fun _ _ => true) [] (fun b => [b]) (fun _ => [])
     (fun _ => rfl) encViews 1 (mkUp m) (by simp [mkUp]) [((), [[0]])] (by simp [mkUp])
-    ⟨by simp, by simp⟩ (fun _ _ _ _ _ => trivial) D
+    ⟨by simp, by simp⟩ (fun _ _ _ _ _ => trivial) (fun _ _ => trivial) D
   have hRHS (m : Bool) :
-      (∑ idx : Fin ([((), [([0] : List Byte)])].map fun bp => bp.2.length).sum,
+      (∑ idx : Fin (mkUp m).length,
         Experiment.advantage
           (dapReportConfExperiment E ks aead [] (Role.ofAggIndex 1) (fun _ _ => true)
             (dapMultiReportHpkeRed E ks aead [] (Role.ofAggIndex 1) []
@@ -2151,15 +2442,18 @@ private example :
         (dapSingleUploadMultiBatchTranscript v_leak {0} 1 [] (fun b => [b]) (fun _ => [])
           encViews (mkUp m) [((), [[0]])]) >>= D) = PMF.pure m := by
     simp [dapMultiReportView, dapSingleUploadMultiBatchTranscript, dapEncryptPayloads,
-      dapEncryptOnePayload, dapPrepShardedBatch, List.mapM_cons, List.mapM_nil,
-      v_leak, E, ks, aead, encViews, D, mkUp, pmf_norm]
+      dapEncryptOnePayload, dapPrepShardedBatch, dapUncollectedReports, dapUncollectedOfSharded,
+      List.mapM_cons, List.mapM_nil, v_leak, E, ks, aead, encViews, D, mkUp, pmf_norm]
   have hIdealEq :
-      dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim [] (fun b => [b]) [] encViews
-        ([((), [[0]])].map fun bp => (bp.1, dapResolveBatch (mkUp false) bp.2)) =
-      dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim [] (fun b => [b]) [] encViews
-        ([((), [[0]])].map fun bp => (bp.1, dapResolveBatch (mkUp true) bp.2)) :=
-    dapIdealMultiBatchTranscript_eq_of_public_eq {0} (fun _ _ => ()) sim [] (fun b => [b]) []
-      encViews (by simp [dapResolveBatch, mkUp])
+      dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim simUpload [] (fun b => [b]) [] encViews
+        ([((), [[0]])].map fun bp => (bp.1, dapResolveBatch (mkUp false) bp.2))
+        (dapUncollectedReports (mkUp false) [((), [[0]])]) =
+      dapIdealMultiBatchTranscript {0} (fun _ _ => ()) sim simUpload [] (fun b => [b]) [] encViews
+        ([((), [[0]])].map fun bp => (bp.1, dapResolveBatch (mkUp true) bp.2))
+        (dapUncollectedReports (mkUp true) [((), [[0]])]) :=
+    dapIdealMultiBatchTranscript_eq_of_public_eq {0} (fun _ _ => ()) sim simUpload []
+      (fun b => [b]) [] encViews (by simp [dapResolveBatch, mkUp])
+      (by simp [dapUncollectedReports, mkUp]) (by simp [dapUncollectedReports, mkUp])
   have h0 := hInst false
   have h1 := hInst true
   dsimp only at h0 h1
@@ -2171,5 +2465,150 @@ private example :
     simp [Game.advantage, Game.succProbability]
   rw [hone] at hle
   norm_num at hle
+
+-- Negative boundary witness 1 (shared-`vk` vs. independent per-batch `vk` marginal): on
+-- `flp.Challenge` for `prio3CountCircuit` over `ZMod 17` (`|flp.Challenge| ≥ 2`), no independent
+-- per-batch distribution `sim : ProbComp flp.Challenge` can match the diagonal shared-`vk`
+-- marginal `(vk, vk)` with advantage `0` across distinguishers inspecting `p.1` and `p.1 == p.2`.
+private example [Fact (Nat.Prime 17)] :
+    let flp : FLP (ZMod 17) 1 1 :=
+      { circuit := prio3CountCircuit (ZMod 17)
+        pts := ![0, 1]
+        pts_injective := by
+          intro i j h
+          fin_cases i <;> fin_cases j <;> simp_all }
+    let shared2 : ProbComp (flp.Challenge × flp.Challenge) := do
+      let vk ← $ᵗ flp.Challenge
+      pure (vk, vk)
+    ¬ ∃ sim : ProbComp flp.Challenge,
+      ∀ D : (flp.Challenge × flp.Challenge) → Bool,
+        Game.advantage
+          (ProbComp.eval (shared2 >>= fun p => pure (D p)))
+          (ProbComp.eval ((do
+            let v₁ ← sim
+            let v₂ ← sim
+            pure (v₁, v₂)) >>= fun p => pure (D p))) = 0 := by
+  intro flp shared2 ⟨sim, hZero⟩
+  let indep2 : ProbComp (flp.Challenge × flp.Challenge) := do
+    let v₁ ← sim
+    let v₂ ← sim
+    pure (v₁, v₂)
+  have hEqProb : ∀ D : (flp.Challenge × flp.Challenge) → Bool,
+      ProbComp.eval (shared2 >>= fun p => pure (D p)) true =
+        ProbComp.eval (indep2 >>= fun p => pure (D p)) true := fun D => by
+    have h1 := congrArg (fun x : ℝ≥0 => (x : ENNReal)) (nnDist_eq_zero.mp (hZero D))
+    simpa only [Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using h1
+  have hne {a b : ℕ} (hab : a % 17 ≠ b % 17) : (a : ZMod 17) ≠ (b : ZMod 17) := fun e =>
+    hab (by simpa only [ZMod.val_natCast] using congrArg ZMod.val e)
+  let c₀ : flp.Challenge := ⟨(2 : ℕ), fun k => by
+    fin_cases k
+    simpa [flp, FLP.gatePts] using hne (a := 2) (b := 1) (by decide)⟩
+  let c₁ : flp.Challenge := ⟨(3 : ℕ), fun k => by
+    fin_cases k
+    simpa [flp, FLP.gatePts] using hne (a := 3) (b := 1) (by decide)⟩
+  have hcNe : c₀ ≠ c₁ := fun h => hne (a := 2) (b := 3) (by decide) (congrArg Subtype.val h)
+  have hMem (c : flp.Challenge) : c ∈ (ProbComp.eval sim).support := by
+    have hD := hEqProb fun p => decide (p.1 = c)
+    have hL : ProbComp.eval (shared2 >>= fun p => pure (decide (p.1 = c))) true =
+        (PMF.uniformOfFintype flp.Challenge) c := by
+      simp [shared2, pmf_norm]
+    have hR : ProbComp.eval (indep2 >>= fun p => pure (decide (p.1 = c))) true =
+        ProbComp.eval sim c := by
+      simp only [indep2, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+      change ((ProbComp.eval sim).bind fun v₁ =>
+        (ProbComp.eval sim).bind fun _ => PMF.pure (decide (v₁ = c))) true = _
+      simp only [PMF.bind_const]
+      simp [pmf_norm]
+    rw [hL, hR] at hD
+    rw [PMF.mem_support_iff, ← hD]
+    simp [PMF.uniformOfFintype_apply]
+  have hEq1 : ProbComp.eval (shared2 >>= fun p => pure (decide (p.1 = p.2))) true = 1 := by
+    have : Nonempty flp.Challenge := ⟨c₀⟩
+    have hne : (Fintype.card flp.Challenge : ENNReal) ≠ 0 := by
+      exact_mod_cast Fintype.card_ne_zero
+    simp [shared2, ENNReal.mul_inv_cancel hne (ENNReal.natCast_ne_top _)]
+  have hInd1 : ProbComp.eval (indep2 >>= fun p => pure (decide (p.1 = p.2))) true = 1 :=
+    (hEqProb fun p => decide (p.1 = p.2)).symm.trans hEq1
+  have hFalseZero :
+      ProbComp.eval (indep2 >>= fun p => pure (decide (p.1 = p.2))) false = 0 := by
+    have hsum := PMF.tsum_coe
+      (ProbComp.eval (indep2 >>= fun p => pure (decide (p.1 = p.2))))
+    rw [tsum_bool, hInd1] at hsum
+    exact (ENNReal.add_right_inj ENNReal.one_ne_top).mp (by simpa using hsum)
+  have hFalseMem :
+      false ∈ (ProbComp.eval (indep2 >>= fun p => pure (decide (p.1 = p.2)))).support := by
+    simp only [indep2, pmf_norm, PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff]
+    exact ⟨c₀, hMem c₀, c₁, hMem c₁, by simp [hcNe]⟩
+  exact (PMF.mem_support_iff _ _).mp hFalseMem hFalseZero
+
+-- Negative boundary witness 2 (uncollected upload exposed under plaintext AEAD): even when
+-- `batchPlan = []` (satisfying `BatchCollectionValid 2 []`), `dapSingleUploadMultiBatchTranscript`
+-- includes uncollected uploads' views and ciphertexts, so a plaintext AEAD lets a distinguisher
+-- recover the uncollected measurement with exact advantage `1`.
+private example [Fact (Nat.Prime 17)] :
+    let flp : FLP (ZMod 17) 1 1 :=
+      { circuit := prio3CountCircuit (ZMod 17)
+        pts := ![0, 1]
+        pts_injective := by intro i j h; fin_cases i <;> fin_cases j <;> simp_all }
+    let trunc : (Fin 1 → ZMod 17) →+ ZMod 17 :=
+      { toFun := fun v => v 0, map_zero' := rfl, map_add' := fun _ _ => rfl }
+    let E : KEM (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { keyGen := pure ([], []), encaps := fun _ => pure ([], []), decaps := fun _ _ => some [] }
+    let ks : List Bool → List Bool → List Bool × List Bool := fun _ _ => ([], [])
+    let aead : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) :=
+      { encrypt := fun _ pt _ _ => pt, decrypt := fun _ ct _ _ => some ct }
+    let encSh : Prio3InputShare (ZMod 17) 1 1 → List Bool :=
+      fun sh => List.replicate (sh.measurementShare 0).val true
+    let encView :
+        List (VDAF.BatchCoalitionView flp.Challenge Unit (Prio3InputShare (ZMod 17) 1 1)
+          (FLPVerifierMsg (ZMod 17)) (FLPVerifierMsg (ZMod 17)) (ZMod 17) 2 {0}) →
+        List (DAPUploadView Unit (Prio3InputShare (ZMod 17) 1 1) {0}) → List Bool :=
+      fun _ uvs => match uvs with
+        | uv :: _ => encSh (uv.inputShares ⟨0, by simp⟩)
+        | [] => []
+    let mkUp (x : ZMod 17) : List (DAPBatchReport (Fin 1 → ZMod 17) Unit) :=
+      [⟨[0], 0, [], fun _ => x, ()⟩]
+    let D : (List Bool × List Bool × List (List Bool × List Bool)) → ProbComp Bool :=
+      fun v => pure (decide (((v.2.1.length + (v.2.2.headD ([], [])).2.length : ℕ) : ZMod 17) = 1))
+    BatchCollectionValid 2 ([] : List (List (List Byte))) ∧
+    Game.advantage
+      (ProbComp.eval (dapMultiReportView E ks aead [] (Role.ofAggIndex 1)
+        (dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp trunc 2) {0} 1 []
+          (fun _ => []) encSh encView (mkUp 0) []) >>= D))
+      (ProbComp.eval (dapMultiReportView E ks aead [] (Role.ofAggIndex 1)
+        (dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp trunc 2) {0} 1 []
+          (fun _ => []) encSh encView (mkUp 1) []) >>= D)) = 1 := by
+  intro flp trunc E ks aead encSh encView mkUp D
+  have hEval (x : ZMod 17) :
+      ProbComp.eval (dapMultiReportView E ks aead [] (Role.ofAggIndex 1)
+        (dapSingleUploadMultiBatchTranscript (prio3SingleChallengeCore flp trunc 2) {0} 1 []
+          (fun _ => []) encSh encView (mkUp x) []) >>= D) = PMF.pure (decide (x = 1)) := by
+    simp only [dapMultiReportView, dapSingleUploadMultiBatchTranscript, dapUncollectedReports,
+      dapUncollectedOfSharded, dapEncryptPayloads, dapEncryptOnePayload, prio3SingleChallengeCore,
+      mkUp, E, ks,
+      aead, encView, D, List.mapM_cons, List.mapM_nil, List.map_cons, List.map_nil,
+      List.flatten_nil, List.filter_cons, List.filter_nil, List.contains_nil, Bool.not_false,
+      ↓reduceIte, List.filterMap_cons, List.filterMap_nil, List.lookup, beq_self_eq_true,
+      List.nil_append, List.headD_cons, encSh, List.length_replicate, pmf_norm]
+    trans ((ProbComp.eval (flp.prove (fun _ => x))).bind fun _ => PMF.pure (decide (x = 1)))
+    · refine PMF.bind_congr_on_support _ _ _ fun π _ => ?_
+      trans ((ProbComp.eval (ProbComp.sampleAdditiveShares 2
+          (⟨fun _ => x, π⟩ : Prio3InputShare (ZMod 17) 1 1))).bind fun _ =>
+            PMF.pure (decide (x = 1)))
+      · refine PMF.bind_congr_on_support _ _ _ fun shares hsh => ?_
+        have hsum := congrFun (congrArg Prio3InputShare.measurementShare
+          (ProbComp.sum_sampleAdditiveShares (⟨fun _ => x, π⟩ : Prio3InputShare (ZMod 17) 1 1)
+            hsh)) 0
+        simp only [Fin.sum_univ_two, Prio3InputShare.add_measurementShare, Pi.add_apply] at hsum
+        simp only [Bool.false_eq_true, ↓reduceIte, List.length_replicate, Nat.cast_add,
+          ZMod.natCast_zmod_val]
+        change PMF.pure (decide ((shares 0).measurementShare 0 +
+          (shares 1).measurementShare 0 = 1)) = PMF.pure (decide (x = 1))
+        rw [hsum]
+      · exact PMF.bind_const _ _
+    · exact PMF.bind_const _ _
+  refine ⟨⟨(fun _ h => nomatch h), List.Pairwise.nil⟩, ?_⟩
+  rw [hEval 0, hEval 1]
+  simp [Game.advantage, Game.succProbability]
 
 end Cslib.Crypto.Protocols.DAP

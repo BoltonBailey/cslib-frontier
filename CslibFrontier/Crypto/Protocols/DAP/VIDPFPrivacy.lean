@@ -40,8 +40,8 @@ per-`(pref, o)` bijection on `BitString κ`, which excludes standard cryptograph
 XOFs, fixed random-oracle realizations, and Davies-Meyer constructions. In addition, `hNode` is
 unkeyed and fixes `ν = κ` (ruling out `ν = 2κ` birthday-bound CRHF digests), `Out = BitString κ`,
 and `convert = id`, so this step does not jointly instantiate with the keyed `CollisionResistant`
-tree-consistency reduction in `CslibFrontier.Crypto.Protocols.DAP.VIDPFSecurity` or with
-`masticVDAF` over `Fin inputLen → F`.
+same-control-bit pad-consistency reduction in `CslibFrontier.Crypto.Protocols.DAP.VIDPFSecurity` or
+with `masticVDAF` over `Fin inputLen → F`.
 
 ## Reduction structure
 

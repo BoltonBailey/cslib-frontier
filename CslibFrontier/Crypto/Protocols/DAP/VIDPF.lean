@@ -74,9 +74,11 @@ library-specific additions to `masticVDAF` rather than verified `draft-mouris-cf
 fields.
 
 **Scope & computational boundary (`#18410`):**
-`DAP.VIDPFSecurity.vidpf_treeConsistency_negligible_of_crhf` is proved on the separate word-level
-`VIDPFWordSubmission` game and is not yet bridged to typed `masticVDAF` / `vidpfClosureQueries`,
-while `DAP.VIDPFSecurity.mastic_rootConservation_robustness_le` is unconditional in
+`DAP.VIDPFSecurity.vidpf_sameCtrlPadConsistency_negligible_of_crhf` is proved on the word-level
+`vidpfSameCtrlPadConsistencyGame` (`VIDPFWordSubmission`), bridged to typed `DAP.VIDPF` evaluation
+and `vidpfVerify` via `DAP.Games.vidpfWordSameCtrlPadInconsistent_false_typed` (while full
+composition into typed `masticVDAF` / `vidpfClosureQueries` remains open under `#18410`),
+whereas `DAP.VIDPFSecurity.mastic_rootConservation_robustness_le` is unconditional in
 `nodeHash`/`proofHash` (it enforces level-`0` FLP validity plus additive parent-child conservation
 without consuming `tagOk = true`). Conditionally on same-control-bit `outPad` consistency over
 `vidpfClosureQueries queries` and at-most-one-active-sibling control bits,
