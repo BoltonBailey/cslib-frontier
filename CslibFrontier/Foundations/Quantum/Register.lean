@@ -27,6 +27,8 @@ Symmetrically, a unitary `U` on the second register acts on the whole system as 
 * `Cslib.Quantum.onSecond`: the unitary `I ⊗ U` on `ι × κ`.
 * `Cslib.Quantum.kronUnitary`: the Kronecker product `U ⊗ V` of two unitaries.
 * `Cslib.Quantum.reindexUnitary`: basis-reindexing of a unitary along an equivalence `ι ≃ κ`.
+* `Cslib.Quantum.embedBlockUnitary`: a unitary on `ι` acting on `κ ≃ ι ⊕ τ` as the identity on
+  the complement `τ`.
 * `Cslib.Quantum.projSubset`: diagonal orthogonal projector onto a subset of basis states.
 
 ## Main results
@@ -104,6 +106,21 @@ theorem kronUnitary_one : kronUnitary (1 : unitaryGroup ι ℂ) (1 : unitaryGrou
 @[simp] theorem reindexUnitary_coe (e : ι ≃ κ) (U : unitaryGroup ι ℂ) :
     ((reindexUnitary e U : unitaryGroup κ ℂ) : Matrix κ κ ℂ) =
       (U : Matrix ι ι ℂ).submatrix e.symm e.symm := rfl
+
+/-- Embed a unitary `U` on `ι` into `κ` along a splitting `e : ι ⊕ τ ≃ κ`: the block-diagonal
+unitary `U ⊕ I`, which acts as `U` on `ι` and as the identity on the complement `τ`. -/
+@[expose] noncomputable def embedBlockUnitary {τ : Type*} [Fintype τ] [DecidableEq τ]
+    (e : ι ⊕ τ ≃ κ) (U : unitaryGroup ι ℂ) : unitaryGroup κ ℂ :=
+  reindexUnitary e ⟨fromBlocks (U : Matrix ι ι ℂ) 0 0 1, by
+    rw [mem_unitaryGroup_iff', star_eq_conjTranspose]
+    have hU : (U : Matrix ι ι ℂ)ᴴ * (U : Matrix ι ι ℂ) = 1 := mem_unitaryGroup_iff'.mp U.property
+    simp only [fromBlocks_conjTranspose, conjTranspose_zero, conjTranspose_one, fromBlocks_multiply,
+      hU, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add, Matrix.one_mul, fromBlocks_one]⟩
+
+@[simp] theorem embedBlockUnitary_coe {τ : Type*} [Fintype τ] [DecidableEq τ]
+    (e : ι ⊕ τ ≃ κ) (U : unitaryGroup ι ℂ) :
+    ((embedBlockUnitary e U : unitaryGroup κ ℂ) : Matrix κ κ ℂ) =
+      (fromBlocks (U : Matrix ι ι ℂ) 0 0 1).submatrix e.symm e.symm := rfl
 
 omit [Fintype ι] in
 /-- Orthogonal projection matrix onto a subset `S` of basis states. -/

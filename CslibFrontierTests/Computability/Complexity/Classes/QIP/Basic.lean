@@ -16,6 +16,8 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.MMWUGapSolver
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
+import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
+import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
@@ -23,10 +25,11 @@ import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
-# QIP Basic, Amplification, Parallelization, and Purification Concrete Tests
+# QIP Basic, Amplification, Parallelization, Purification, and Uniform Bridge Concrete Tests
 
 Consolidated concrete 2-qubit Hadamard-coin and swap verifier tests across QIP basic,
-amplification, parallelization, and purification.
+amplification, parallelization, and purification, and concrete uniform verifiers exercising the
+bridge to finite-dimensional verifiers.
 -/
 
 set_option linter.privateModule false
@@ -788,6 +791,441 @@ example :
   · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hS]
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
+
+namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.UniformBridge
+
+open Cslib Cslib.Quantum Cslib.Complexity Finset Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+open Cslib.Quantum.Parallelization.Internal (permUnitary unitaryEquiv_permUnitary_apply)
+open scoped Kronecker
+
+/-- A `0`-exchange uniform verifier with `n + 1` private qubits, `0` message qubits, and empty
+final circuit: it accepts iff the first bit of the input word is `true`. -/
+def firstBitVerifier : UniformInteractiveVerifier where
+  privateWidth n := n + 1
+  messageWidth _ := 0
+  exchangeTurns _ := []
+  finalTurn _ := []
+  computableInPolyTime_privateWidth := by polytime
+  computableInPolyTime_messageWidth := .const 0
+  computableInPolyTime_exchangeTurns := .const []
+  computableInPolyTime_finalTurn := .const []
+  le_privateWidth n := Nat.le_succ n
+  privateWidth_pos n := Nat.succ_pos n
+  wellFormed _ gates hgates _ hg := by
+    simp only [List.nil_append, List.mem_singleton] at hgates
+    subst hgates
+    cases hg
+
+private theorem firstBitVerifier_qipUnitaryValue (x : List Bool) :
+    qipUnitaryValue (firstBitVerifier.toQIPVerifier x) = if x.headD false then 1 else 0 := by
+  have hacc (p : ℕ) (s : firstBitVerifier.Strategy x.length p) :
+      firstBitVerifier.acceptProb x s = if x.headD false then 1 else 0 := by
+    have hinter : firstBitVerifier.interaction x.length s = [] := rfl
+    unfold UniformInteractiveVerifier.acceptProb
+    rw [hinter, Circuit.run, Circuit.eval_nil]
+    change measureProb (ket (inputState (x.length + 1 + 0 + p) x))
+      (accepting (x.length + 1 + 0 + p)) = _
+    rw [measureProb_ket]
+    refine if_congr ?_ rfl rfl
+    rw [mem_accepting (by omega)]
+    cases x <;> simp [inputState]
+  refine le_antisymm ((firstBitVerifier.qipUnitaryValue_toQIPVerifier_le_iff x).mpr
+    fun p s => (hacc p s).le) ?_
+  rw [← hacc 0 fun i => Fin.elim0 i]
+  exact firstBitVerifier.acceptProb_le_qipUnitaryValue_toQIPVerifier x _
+
+/-- The `0`-exchange `firstBitVerifier` has optimal unitary and channel values `1` on `[true]` and
+`0` on `[false]` and `[]`, and puts the language of words starting with `true` in `QIP` and
+`PromiseQIP`. -/
+example :
+    qipUnitaryValue (firstBitVerifier.toQIPVerifier [true]) = 1 ∧
+    qipChannelValue (firstBitVerifier.toQIPVerifier [false]) = 0 ∧
+    qipUnitaryValue (firstBitVerifier.toQIPVerifier []) = 0 ∧
+    {x : List Bool | x.headD false} ∈ QIP (Function.Embedding.refl (List Bool)) ∧
+    PromiseProblem.ofSet {x : List Bool | x.headD false} ∈
+      PromiseQIP (Function.Embedding.refl (List Bool)) := by
+  have hqip : {x : List Bool | x.headD false} ∈ QIP (Function.Embedding.refl (List Bool)) := by
+    rw [mem_QIP_iff_qipUnitaryValue]
+    refine ⟨firstBitVerifier, fun x hx => ?_, fun x hx => ?_⟩ <;>
+      simp only [Function.Embedding.refl_apply, firstBitVerifier_qipUnitaryValue] <;>
+      split_ifs with h <;> first | exact absurd hx h | exact absurd h hx | norm_num
+  refine ⟨?_, ?_, ?_, hqip,
+    mem_PromiseQIP_iff_qipChannelValue.mpr (mem_QIP_iff_qipChannelValue.mp hqip)⟩ <;>
+    simp only [qipValue_channel_eq_unitary, firstBitVerifier_qipUnitaryValue] <;> norm_num
+
+/-- A `1`-exchange (`2`-message) uniform verifier with `n + 1` private qubits and `1` message qubit.
+Its exchange turn is empty, and its final turn applies CNOT from the message qubit `n + 1` into
+decision qubit `0`. -/
+def messageCopyVerifier : UniformInteractiveVerifier where
+  privateWidth n := n + 1
+  messageWidth _ := 1
+  exchangeTurns _ := [[]]
+  finalTurn n := [⟨false, ⟨false, 0, [n + 1]⟩⟩]
+  computableInPolyTime_privateWidth := by polytime
+  computableInPolyTime_messageWidth := .const 1
+  computableInPolyTime_exchangeTurns := .const [[]]
+  computableInPolyTime_finalTurn := by polytime
+  le_privateWidth n := Nat.le_succ n
+  privateWidth_pos n := Nat.succ_pos n
+  wellFormed n gates hgates g hg := by
+    simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+      or_false] at hgates
+    rcases hgates with rfl | rfl
+    · cases hg
+    · rw [List.mem_singleton.mp hg]
+      exact GateCode.wellFormed_cnot (by omega) (by omega) (by omega)
+
+private theorem messageCopyVerifier_step0 :
+    (messageCopyVerifier.toQIPVerifier []).step ⟨0, by decide⟩ = 1 := by
+  rw [messageCopyVerifier.toQIPVerifier_step_lt [] ⟨0, by decide⟩ (by decide)]
+  apply Subtype.ext
+  ext a b
+  rw [reindexUnitary_coe]
+  change (1 : Matrix (Fin 2 → Bool) (Fin 2 → Bool) ℂ)
+      (Fin.appendEquiv 1 1 a) (Fin.appendEquiv 1 1 b) = if a = b then 1 else 0
+  simp only [Matrix.one_apply]
+  exact if_congr ((Fin.appendEquiv 1 1).apply_eq_iff_eq) rfl rfl
+
+private theorem messageCopyVerifier_step1_ket (a b : Fin 1 → Bool) :
+    unitaryEquiv ((messageCopyVerifier.toQIPVerifier []).step ⟨1, by decide⟩) (ket (a, b)) =
+      ket ((fun _ => a 0 ^^ b 0), b) := by
+  have hstep := messageCopyVerifier.toQIPVerifier_step_last []
+  have hlt : (messageCopyVerifier.exchangeTurns ([] : List Bool).length).length <
+      2 * (messageCopyVerifier.exchangeTurns ([] : List Bool).length).length / 2 + 1 := by
+    rw [Nat.mul_div_right _ two_pos]
+    exact lt_add_one _
+  change unitaryEquiv ((messageCopyVerifier.toQIPVerifier []).step
+    ⟨(messageCopyVerifier.exchangeTurns [].length).length, hlt⟩) (ket (a, b)) = _
+  rw [hstep, unitaryEquiv_reindexUnitary]
+  have hre : (reindexVec (Fin.appendEquiv 1 1).symm).symm (ket (a, b)) = ket (Fin.append a b) :=
+    (LinearIsometryEquiv.symm_apply_eq _).mpr ((reindexVec_ket _ _).trans
+      (congrArg ket ((Fin.appendEquiv 1 1).symm_apply_apply (a, b)))).symm
+  rw [show (reindexVec (Fin.appendEquiv (messageCopyVerifier.privateWidth [].length)
+      (messageCopyVerifier.messageWidth [].length)).symm).symm (ket (a, b)) =
+      ket (Fin.append a b) from hre]
+  have hcnot : GateCode.toPlacedGate? 2 ⟨false, 0, [1]⟩ =
+      some ⟨2, Gate.cnot, ⟨![⟨1, by omega⟩, ⟨0, by omega⟩], by
+        intro i j hij
+        fin_cases i <;> fin_cases j <;> first | rfl | (simp at hij)⟩⟩ := by
+    simp [GateCode.toPlacedGate?]
+  have hcirc : Circuit.ofPhaseCodes 2 (messageCopyVerifier.finalTurn 0) =
+      [⟨2, Gate.cnot, ⟨![⟨1, by omega⟩, ⟨0, by omega⟩], by
+        intro i j hij
+        fin_cases i <;> fin_cases j <;> first | rfl | (simp at hij)⟩⟩] := by
+    simp [Circuit.ofPhaseCodes, messageCopyVerifier, PhaseGateCode.toPlacedGate?, hcnot]
+  have hbit1 : (List.ofFn (Fin.append a b)).getD 1 false = b 0 := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+    simp only [Nat.lt_add_one, ↓reduceDIte, Option.getD_some]
+    exact Fin.append_right a b 0
+  have heval :
+      unitaryEquiv (Circuit.ofPhaseCodes 2 (messageCopyVerifier.finalTurn 0)).matrix
+          (ket (Fin.append a b)) =
+        ket (Fin.append (fun _ => a 0 ^^ b 0) b) := by
+    rw [← Circuit.eval, hcirc, Circuit.eval_cons, Circuit.eval_nil]
+    have hket := GateCode.eval_toPlacedGate_ket hcnot (by omega) (Fin.append a b)
+    have hupd : Function.update (Fin.append a b) ⟨0, by omega⟩
+        (Fin.append a b ⟨0, by omega⟩ ^^
+          [1].all fun c => (List.ofFn (Fin.append a b)).getD c false) =
+        Fin.append (fun _ => a 0 ^^ b 0) b := by
+      funext i
+      fin_cases i
+      · change (Fin.append a b 0 ^^ ((List.ofFn (Fin.append a b)).getD 1 false && true)) =
+          Fin.append (fun _ => a 0 ^^ b 0) b 0
+        rw [hbit1, Bool.and_true, show Fin.append a b 0 = a 0 from Fin.append_left a b 0]
+        exact (Fin.append_left (fun _ => a 0 ^^ b 0) b 0).symm
+      · change Fin.append a b 1 = Fin.append (fun _ => a 0 ^^ b 0) b 1
+        rw [show Fin.append a b 1 = b 0 from Fin.append_right a b 0]
+        exact (Fin.append_right (fun _ => a 0 ^^ b 0) b 0).symm
+    exact hket.trans (congrArg ket hupd)
+  change reindexVec (Fin.appendEquiv 1 1).symm
+    (unitaryEquiv (Circuit.ofPhaseCodes 2 (messageCopyVerifier.finalTurn 0)).matrix
+      (ket (Fin.append a b))) = _
+  rw [heval, reindexVec_ket]
+  exact congrArg ket ((Fin.appendEquiv 1 1).symm_apply_apply ((fun _ => a 0 ^^ b 0), b))
+
+private theorem unitaryEquiv_kronUnitary_one_ket {ι τ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype τ] [DecidableEq τ] (U : unitaryGroup ι ℂ) {i j : ι} (p : τ)
+    (hU : unitaryEquiv U (ket i) = ket j) :
+    unitaryEquiv (kronUnitary U (1 : unitaryGroup τ ℂ)) (ket (i, p)) = ket (j, p) := by
+  rw [← prodState_ket, unitaryEquiv_kronUnitary_prodState, hU, unitaryEquiv_one, prodState_ket]
+
+private theorem unitaryEquiv_unitaryRight_ket {ι κ τ : Type*} [Fintype ι] [DecidableEq ι]
+    [Fintype κ] [DecidableEq κ] [Fintype τ] [DecidableEq τ] (W : unitaryGroup (κ × τ) ℂ) (v : ι)
+    {k₀ k₁ : κ} {p₀ p₁ : τ} (hW : unitaryEquiv W (ket (k₀, p₀)) = ket (k₁, p₁)) :
+    unitaryEquiv (unitaryRight (ι := ι) W) (ket ((v, k₀), p₀)) = ket ((v, k₁), p₁) := by
+  have h : (reindexVec (Equiv.prodAssoc ι κ τ).symm).symm (ket ((v, k₀), p₀)) =
+      ket (v, k₀, p₀) :=
+    (LinearIsometryEquiv.symm_apply_eq _).mpr
+      (reindexVec_ket (Equiv.prodAssoc ι κ τ).symm (v, k₀, p₀)).symm
+  rw [unitaryRight, unitaryEquiv_reindexUnitary, h, ← prodState_ket v (k₀, p₀),
+    unitaryEquiv_kronUnitary_prodState, unitaryEquiv_one, hW, prodState_ket, reindexVec_ket]
+  rfl
+
+/-- Against `messageCopyVerifier`, a prover whose every turn `W` maps `|0, p0⟩` to `|b, p₁⟩` ends
+in the final state `|b, b, p₁⟩`. -/
+private theorem messageCopyVerifier_finalState {PReg : Type*} [Fintype PReg] [DecidableEq PReg]
+    (P : UnitaryProver (messageCopyVerifier.toQIPVerifier []) PReg)
+    (W : unitaryGroup ((Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool) ×
+      PReg) ℂ) {b : Bool} {p₁ : PReg} (hturn : ∀ t, P.turn t = W)
+    (hW : unitaryEquiv W (ket (fun _ => false, P.p0)) = ket (fun _ => b, p₁)) :
+    P.finalState = ket (((fun _ => b), (fun _ => b)), p₁) := by
+  have h0 : P.stateAfter 0 (Nat.zero_le _) = ket (((fun _ => false), (fun _ => false)), P.p0) := by
+    rw [UnitaryProver.stateAfter.eq_1, UnitaryProver.initVec, ite_eq_right (by decide),
+      messageCopyVerifier_step0, unitaryLeft_one, unitaryEquiv_one,
+      UniformInteractiveVerifier.toQIPVerifier_v0, UniformInteractiveVerifier.toQIPVerifier_m0]
+    rfl
+  have hr : 1 ≤ 2 * (messageCopyVerifier.exchangeTurns ([] : List Bool).length).length / 2 :=
+    le_rfl
+  change P.stateAfter 1 hr = _
+  rw [UnitaryProver.stateAfter.eq_2, h0, hturn, unitaryEquiv_unitaryRight_ket W _ hW]
+  have h1 := messageCopyVerifier_step1_ket (fun _ => false) (fun _ => b)
+  simp only [Bool.false_xor] at h1
+  exact unitaryEquiv_kronUnitary_one_ket _ p₁ h1
+
+private theorem acceptProbVec_ket_bit {PReg : Type*} [Fintype PReg] [DecidableEq PReg] (b : Bool)
+    (p : PReg) :
+    acceptProbVec (messageCopyVerifier.toQIPVerifier []).acc
+        (ket (ι := ((Fin (messageCopyVerifier.privateWidth ([] : List Bool).length) → Bool) ×
+          (Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool)) × PReg)
+          (((fun _ => b), fun _ => b), p)) =
+      if b then 1 else 0 := by
+  rw [acceptProbVec, measureProb_ket, UniformInteractiveVerifier.toQIPVerifier_acc]
+  exact if_congr (by simp [mem_accepting (messageCopyVerifier.privateWidth_pos _)]) rfl rfl
+
+private theorem messageCopyVerifier_acceptProb_of_gate (U : Gate 1) (b : Bool)
+    (hU : unitaryEquiv U (ket (fun _ : Fin 1 => false)) = ket (fun _ : Fin 1 => b)) :
+    messageCopyVerifier.acceptProb [] (p := 0) (fun _ => U) = if b then 1 else 0 := by
+  let s : messageCopyVerifier.Strategy ([] : List Bool).length 0 := fun _ => U
+  rw [← messageCopyVerifier.acceptProb_toUnitaryProver [] s, UnitaryProver.acceptProb,
+    messageCopyVerifier_finalState _ (kronUnitary U 1) (fun t => ?_)
+      (unitaryEquiv_kronUnitary_one_ket U _ hU), acceptProbVec_ket_bit]
+  · apply Subtype.ext
+    ext ⟨m₁, q₁⟩ ⟨m₂, q₂⟩
+    obtain rfl := Subsingleton.elim q₁ q₂
+    have happ (m : Fin 1 → Bool) : Fin.append m q₁ = m := funext fun i => Fin.append_left m q₁ i
+    rw [UniformInteractiveVerifier.toUnitaryProver_turn]
+    change (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (Fin.append m₁ q₁) (Fin.append m₂ q₁) =
+      (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) m₁ m₂ * (1 : Matrix (Fin 0 → Bool) _ ℂ) q₁ q₁
+    rw [Matrix.one_apply_eq, mul_one]
+    exact congrArg₂ (U : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ) (happ m₁) (happ m₂)
+
+private theorem unitaryEquiv_not_ket_false :
+    unitaryEquiv Gate.not (ket (fun _ : Fin 1 => false)) = ket (fun _ : Fin 1 => true) := by
+  ext y
+  simp only [unitaryEquiv_apply, Matrix.mulVec, dotProduct, Gate.not, Gate.ofInvolutive,
+    Gate.ofPerm_apply, ket_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', mem_univ,
+    ↓reduceIte]
+  rfl
+
+/-- On the `1`-exchange `messageCopyVerifier`, the passive strategy is accepted with probability
+`0`, the bit-flip strategy with probability `1`, and the optimal unitary and channel values are
+`1`. -/
+example :
+    messageCopyVerifier.acceptProb [] (p := 0) (fun _ => (1 : Gate 1)) = 0 ∧
+    messageCopyVerifier.acceptProb [] (p := 0) (fun _ => Gate.not) = 1 ∧
+    qipUnitaryValue (messageCopyVerifier.toQIPVerifier []) = 1 ∧
+    qipChannelValue (messageCopyVerifier.toQIPVerifier []) = 1 := by
+  have hact : messageCopyVerifier.acceptProb [] (p := 0) (fun _ => Gate.not) = 1 := by
+    simpa using messageCopyVerifier_acceptProb_of_gate Gate.not true unitaryEquiv_not_ket_false
+  have hval : qipUnitaryValue (messageCopyVerifier.toQIPVerifier []) = 1 :=
+    le_antisymm (qipUnitaryValue_le_one _)
+      (hact ▸ messageCopyVerifier.acceptProb_le_qipUnitaryValue_toQIPVerifier [] (p := 0) _)
+  exact ⟨by simpa using messageCopyVerifier_acceptProb_of_gate 1 false (unitaryEquiv_one _), hact,
+    hval, (qipValue_channel_eq_unitary _).trans hval⟩
+
+/-- Controlled bit flip on `(Fin 1 → Bool) × Fin 3`: flips the message qubit iff the private
+`Fin 3` register is `1`. -/
+private def ctrlFlip :
+    Equiv.Perm ((Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool) × Fin 3) :=
+  Function.Involutive.toPerm (fun x => (fun i => x.1 i ^^ decide (x.2 = 1), x.2))
+    fun x => Prod.ext (funext fun i => by simp) rfl
+
+/-- The `Fin 3`-register unitary prover with private basis state `p0 = q` and controlled turn
+`permUnitary ctrlFlip` is accepted with probability `1` iff `q = 1`, and the non-power-of-two
+register with `p0 = 1` is simulated by a `2`-qubit strategy (`3 ≤ 2 ^ 2`). -/
+example :
+    (∀ q : Fin 3, (UnitaryProver.mk (V := messageCopyVerifier.toQIPVerifier []) q
+      (ket (fun _ => false, q)) (norm_ket _) fun _ => permUnitary ctrlFlip).acceptProb =
+        if q = 1 then 1 else 0) ∧
+    ∃ strategy : messageCopyVerifier.Strategy 0 2,
+      messageCopyVerifier.acceptProb [] strategy = 1 := by
+  let P (q : Fin 3) : UnitaryProver (messageCopyVerifier.toQIPVerifier []) (Fin 3) :=
+    ⟨q, ket (fun _ => false, q), norm_ket _, fun _ => permUnitary ctrlFlip⟩
+  have hP (q : Fin 3) : (P q).acceptProb = if q = 1 then 1 else 0 := by
+    have hW : unitaryEquiv (permUnitary ctrlFlip) (ket (fun _ => false, q)) =
+        ket (fun _ => decide (q = 1), q) := by
+      ext y
+      rw [unitaryEquiv_permUnitary_apply, ket_apply, ket_apply]
+      exact if_congr (ctrlFlip.symm_apply_eq.trans (by simp [ctrlFlip])) rfl rfl
+    rw [UnitaryProver.acceptProb, messageCopyVerifier_finalState (P q) _ (fun _ => rfl) hW,
+      acceptProbVec_ket_bit]
+    simp
+  obtain ⟨strategy, hs⟩ :=
+    messageCopyVerifier.exists_strategy_of_unitaryProver [] (P 1) (p := 2) (by decide)
+  exact ⟨hP, strategy, hs.trans ((hP 1).trans (by simp))⟩
+
+/-- Half-identity, half-bit-flip 2-Kraus CPTP channel on the `messageCopyVerifier` message
+register paired with `Unit`. -/
+private noncomputable def halfFlipChannel :
+    CPTPChannel ((Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool) × Unit)
+      ((Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool) × Unit) where
+  krausCount := 2
+  kraus j :=
+    let MReg := Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool
+    let c : ℂ := ((Real.sqrt 2 : ℝ)⁻¹ : ℂ)
+    let Xm : unitaryGroup MReg ℂ := Gate.not
+    let U : unitaryGroup (MReg × Unit) ℂ := kronUnitary Xm 1
+    if j.val = 0 then c • (1 : Matrix _ _ ℂ) else c • U.val
+  isTracePreserving := by
+    let MReg := Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool
+    let Xm : unitaryGroup MReg ℂ := Gate.not
+    let U : unitaryGroup (MReg × Unit) ℂ := kronUnitary Xm 1
+    have hc2 : ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * star (((Real.sqrt 2 : ℝ)⁻¹ : ℂ)) = (2 : ℂ)⁻¹ := by
+      simpa [Complex.star_def] using inv_sqrt_two_mul_self
+    have hXunit : U.valᴴ * U.val = 1 := by
+      simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U.property
+    rw [Fin.sum_univ_two]
+    change (((Real.sqrt 2 : ℝ)⁻¹ : ℂ) • (1 : Matrix (MReg × Unit) _ ℂ))ᴴ *
+        (((Real.sqrt 2 : ℝ)⁻¹ : ℂ) • (1 : Matrix _ _ ℂ)) +
+      (((Real.sqrt 2 : ℝ)⁻¹ : ℂ) • U.val)ᴴ * (((Real.sqrt 2 : ℝ)⁻¹ : ℂ) • U.val) = 1
+    simp only [conjTranspose_smul, conjTranspose_one, smul_mul_assoc, mul_smul_comm, smul_smul,
+      hc2, Matrix.one_mul, hXunit]
+    ext i j
+    simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+    ring
+
+private theorem halfFlipChannel_liftRight_krausCount :
+    let VReg := Fin (messageCopyVerifier.privateWidth ([] : List Bool).length) → Bool
+    let MReg := Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool
+    (CPTPChannel.liftRight VReg MReg Unit halfFlipChannel).krausCount = 2 := rfl
+
+private theorem halfFlipChannel_liftRight_kraus :
+    let VReg := Fin (messageCopyVerifier.privateWidth ([] : List Bool).length) → Bool
+    let MReg := Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool
+    let c : ℂ := ((Real.sqrt 2 : ℝ)⁻¹ : ℂ)
+    let Xm : unitaryGroup MReg ℂ := Gate.not
+    (CPTPChannel.liftRight VReg MReg Unit halfFlipChannel).kraus
+        (finCongr halfFlipChannel_liftRight_krausCount.symm 0) =
+      c • (unitaryRight (ι := VReg)
+        (kronUnitary (1 : unitaryGroup MReg ℂ) (1 : unitaryGroup Unit ℂ))).val ∧
+    (CPTPChannel.liftRight VReg MReg Unit halfFlipChannel).kraus
+        (finCongr halfFlipChannel_liftRight_krausCount.symm 1) =
+      c • (unitaryRight (ι := VReg)
+        (kronUnitary Xm (1 : unitaryGroup Unit ℂ))).val := by
+  intro VReg MReg c Xm
+  refine ⟨?_, ?_⟩
+  · change (Matrix.kroneckerMap (· * ·) (1 : Matrix VReg VReg ℂ)
+        (c • (1 : Matrix (MReg × Unit) (MReg × Unit) ℂ))).submatrix
+        (Equiv.prodAssoc VReg MReg Unit) (Equiv.prodAssoc VReg MReg Unit) = _
+    ext ⟨⟨v₁, m₁⟩, u₁⟩ ⟨⟨v₂, m₂⟩, u₂⟩
+    rcases u₁ with ⟨⟩
+    rcases u₂ with ⟨⟩
+    simp [c, unitaryRight, reindexUnitary_coe, kronUnitary_coe, kroneckerMap_apply,
+      Matrix.one_apply]
+    by_cases hv : v₁ = v₂ <;> by_cases hm : m₁ = m₂ <;> simp [hv, hm]
+  · change (Matrix.kroneckerMap (· * ·) (1 : Matrix VReg VReg ℂ)
+        (c • (kronUnitary Xm (1 : unitaryGroup Unit ℂ)).val)).submatrix
+        (Equiv.prodAssoc VReg MReg Unit) (Equiv.prodAssoc VReg MReg Unit) = _
+    ext ⟨⟨v₁, m₁⟩, u₁⟩ ⟨⟨v₂, m₂⟩, u₂⟩
+    rcases u₁ with ⟨⟩
+    rcases u₂ with ⟨⟩
+    simp [c, Xm, unitaryRight, reindexUnitary_coe, kronUnitary_coe, kroneckerMap_apply,
+      Matrix.one_apply]
+
+private theorem halfFlipChannel_finalDensity :
+    let C : ChannelProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+      ⟨(), pureState (ket (fun _ => false, ())), isDensityMatrix_pureState (norm_ket _),
+        fun _ => halfFlipChannel⟩
+    let P₀ : UnitaryProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+      ⟨(), ket (fun _ => false, ()), norm_ket _, fun _ => kronUnitary 1 1⟩
+    let P₁ : UnitaryProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+      ⟨(), ket (fun _ => false, ()), norm_ket _, fun _ => kronUnitary Gate.not 1⟩
+    C.finalDensity = (2 : ℂ)⁻¹ • pureState P₀.finalState + (2 : ℂ)⁻¹ • pureState P₁.finalState := by
+  intro C P₀ P₁
+  let VReg := Fin (messageCopyVerifier.privateWidth ([] : List Bool).length) → Bool
+  let MReg := Fin (messageCopyVerifier.messageWidth ([] : List Bool).length) → Bool
+  let c : ℂ := ((Real.sqrt 2 : ℝ)⁻¹ : ℂ)
+  have hc2 : c * star c = (2 : ℂ)⁻¹ := by
+    simpa [c, Complex.star_def] using inv_sqrt_two_mul_self
+  have hmod : (2 * (messageCopyVerifier.exchangeTurns ([] : List Bool).length).length) % 2 ≠ 1 := by
+    decide
+  have hinit_tup : ((messageCopyVerifier.toQIPVerifier []).v0,
+      (messageCopyVerifier.toQIPVerifier []).m0) = ((fun _ => false), (fun _ => false)) := by
+    simp only [UniformInteractiveVerifier.toQIPVerifier_v0,
+      UniformInteractiveVerifier.toQIPVerifier_m0]
+    rfl
+  have h0 : C.densityAfter 0 (Nat.zero_le _) =
+      pureState (ket (ι := (VReg × MReg) × Unit) (((fun _ => false), (fun _ => false)), ())) := by
+    rw [ChannelProver.densityAfter, ChannelProver.initMatrix, ite_eq_right hmod,
+      messageCopyVerifier_step0, unitaryLeft_one, OneMemClass.coe_one, Matrix.one_mul,
+      conjTranspose_one, Matrix.mul_one, hinit_tup]
+  have hP_0 (P : UnitaryProver (messageCopyVerifier.toQIPVerifier []) Unit) :
+      P.stateAfter 0 (Nat.zero_le _) =
+        ket (ι := (VReg × MReg) × Unit) (((fun _ => false), (fun _ => false)), ()) := by
+    rw [UnitaryProver.stateAfter, UnitaryProver.initVec, ite_eq_right hmod,
+      messageCopyVerifier_step0, unitaryLeft_one, unitaryEquiv_one, hinit_tup]
+  obtain ⟨hK0, hK1⟩ := halfFlipChannel_liftRight_kraus
+  have hmul (U : unitaryGroup ((VReg × MReg) × Unit) ℂ)
+      (ψ : EuclideanSpace ℂ ((VReg × MReg) × Unit)) :
+      (c • (U : Matrix _ _ ℂ)) * pureState ψ * (c • (U : Matrix _ _ ℂ))ᴴ =
+        (2 : ℂ)⁻¹ • pureState (unitaryEquiv U ψ) := by
+    rw [conjTranspose_smul, smul_mul_assoc, mul_smul_comm, smul_mul_assoc, smul_smul,
+      mul_comm (star c), hc2, ← unitaryEquiv_pureState]
+  have hr : 1 ≤ 2 * (messageCopyVerifier.exchangeTurns ([] : List Bool).length).length / 2 :=
+    le_rfl
+  change C.densityAfter 1 hr =
+    (2 : ℂ)⁻¹ • pureState (P₀.stateAfter 1 hr) + (2 : ℂ)⁻¹ • pureState (P₁.stateAfter 1 hr)
+  rw [ChannelProver.densityAfter.eq_2, h0]
+  change ((unitaryLeft (τ := Unit) ((messageCopyVerifier.toQIPVerifier []).step ⟨1, _⟩) :
+        unitaryGroup ((VReg × MReg) × Unit) ℂ) : Matrix _ _ ℂ) *
+      ((CPTPChannel.liftRight VReg MReg Unit halfFlipChannel).apply
+        (pureState (ket (((fun _ => false), (fun _ => false)), ())))) *
+      ((unitaryLeft (τ := Unit) ((messageCopyVerifier.toQIPVerifier []).step ⟨1, _⟩) :
+        unitaryGroup ((VReg × MReg) × Unit) ℂ) : Matrix _ _ ℂ)ᴴ = _
+  rw [CPTPChannel.apply,
+    ← Equiv.sum_comp (finCongr halfFlipChannel_liftRight_krausCount.symm), Fin.sum_univ_two,
+    hK0, hK1, hmul, hmul, Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul,
+    Matrix.mul_smul, Matrix.smul_mul, ← unitaryEquiv_pureState, ← unitaryEquiv_pureState,
+    UnitaryProver.stateAfter.eq_2, UnitaryProver.stateAfter.eq_2, hP_0 P₀, hP_0 P₁]
+
+/-- A genuinely mixed 2-Kraus CPTP-channel prover (applying `I` or `X` each with probability `1/2`
+to the message qubit) achieves exact acceptance probability `1 / 2` and is simulated on the
+bounded `5`-qubit workspace `messageCopyVerifier.boundedProverQubits 0`. -/
+example :
+    messageCopyVerifier.boundedProverQubits 0 = 5 ∧
+    ∃ strategy : messageCopyVerifier.Strategy 0 (messageCopyVerifier.boundedProverQubits 0),
+      messageCopyVerifier.acceptProb [] strategy = 1 / 2 := by
+  let C : ChannelProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+    ⟨(), pureState (ket (fun _ => false, ())), isDensityMatrix_pureState (norm_ket _),
+      fun _ => halfFlipChannel⟩
+  let P₀ : UnitaryProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+    ⟨(), ket (fun _ => false, ()), norm_ket _, fun _ => kronUnitary 1 1⟩
+  let P₁ : UnitaryProver (messageCopyVerifier.toQIPVerifier []) Unit :=
+    ⟨(), ket (fun _ => false, ()), norm_ket _, fun _ => kronUnitary Gate.not 1⟩
+  have hA0 : acceptProbVec (messageCopyVerifier.toQIPVerifier []).acc P₀.finalState = 0 := by
+    rw [messageCopyVerifier_finalState P₀ (kronUnitary 1 1) (fun _ => rfl)
+        (unitaryEquiv_kronUnitary_one_ket 1 () (unitaryEquiv_one _)), acceptProbVec_ket_bit]
+    simp
+  have hA1 : acceptProbVec (messageCopyVerifier.toQIPVerifier []).acc P₁.finalState = 1 := by
+    rw [messageCopyVerifier_finalState P₁ (kronUnitary Gate.not 1) (fun _ => rfl)
+        (unitaryEquiv_kronUnitary_one_ket Gate.not () unitaryEquiv_not_ket_false),
+      acceptProbVec_ket_bit]
+    simp
+  have hC : C.acceptProb = 1 / 2 := by
+    unfold ChannelProver.acceptProb acceptProbDensity
+    rw [halfFlipChannel_finalDensity, Matrix.mul_add, Matrix.mul_smul, Matrix.mul_smul,
+      Matrix.trace_add, Matrix.trace_smul, Matrix.trace_smul, Complex.add_re, smul_eq_mul,
+      smul_eq_mul, show (2 : ℂ)⁻¹ = ((1 / 2 : ℝ) : ℂ) by norm_num, Complex.re_ofReal_mul,
+      Complex.re_ofReal_mul]
+    change 1 / 2 * acceptProbDensity _ (pureState P₀.finalState) +
+      1 / 2 * acceptProbDensity _ (pureState P₁.finalState) = 1 / 2
+    rw [acceptProbDensity_pureState, acceptProbDensity_pureState, hA0, hA1]
+    norm_num
+  obtain ⟨strategy, hs⟩ := messageCopyVerifier.exists_bounded_strategy_of_channelProver [] C
+  exact ⟨by decide, strategy, hs.trans hC⟩
+
+end CslibFrontierTests.Computability.Complexity.Classes.QIP.UniformBridge
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
 

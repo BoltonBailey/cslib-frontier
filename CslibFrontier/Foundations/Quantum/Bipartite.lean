@@ -38,6 +38,8 @@ A pure state of a bipartite system with computational bases `ι` and `κ` is a v
 
 * `Cslib.Quantum.inner_prodState`, `Cslib.Quantum.norm_prodState`: inner products and norms of
   product states factor.
+* `Cslib.Quantum.reindexVec_ket`, `Cslib.Quantum.measureProb_reindexVec`: reindexing maps basis
+  states to basis states and pulls measurement predicates back along the bijection.
 * `Cslib.Quantum.kronecker_mulVec_prodState`: `(A ⊗ₖ B)(ψ ⊗ φ) = Aψ ⊗ Bφ`.
 * `Cslib.Quantum.measure_map_fst_apply`: the probability of outcome `i` on the first system is
   `‖condState i Ψ‖²`.
@@ -116,6 +118,22 @@ theorem norm_prodState [Fintype ι] [Fintype κ] (ψ : EuclideanSpace ℂ ι)
 @[simp] theorem reindexVec_apply [Fintype ι] [Fintype κ] (e : ι ≃ κ)
     (ψ : EuclideanSpace ℂ ι) (k : κ) :
     (reindexVec e ψ).ofLp k = ψ.ofLp (e.symm k) := rfl
+
+/-- Reindexing maps the basis state `|i⟩` to `|e i⟩`. -/
+theorem reindexVec_ket [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ)
+    (i : ι) : reindexVec e (ket i) = ket (e i) := by
+  ext k
+  simp [Equiv.symm_apply_eq]
+
+/-- Measuring a reindexed state against a predicate pulls the predicate back along the bijection. -/
+theorem measureProb_reindexVec [Fintype ι] [Fintype κ] (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι)
+    (P : κ → Prop) [DecidablePred P] :
+    measureProb (reindexVec e ψ) (univ.filter P) =
+      measureProb ψ (univ.filter fun i => P (e i)) := by
+  unfold measureProb
+  rw [Finset.sum_filter, Finset.sum_filter]
+  exact (e.sum_comp fun k => if P k then ‖(reindexVec e ψ).ofLp k‖ ^ 2 else 0).symm.trans
+    (sum_congr rfl fun i _ => by simp [reindexVec_apply])
 
 /-! ### Kronecker products -/
 

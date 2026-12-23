@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.PoorMansCat.Registers
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Quantum.Fourier
+import CslibFrontier.Foundations.Quantum.Register
 import Mathlib.Tactic.Ring
 
 /-!
@@ -147,17 +148,7 @@ private noncomputable def gateOfSubBlock {k p : ℕ} [NeZero p] (hp : p ≤ 2 ^ 
             bitsToNat_natToBits (lt_of_lt_of_le c.val_lt hp)
           simp [hc, c.val_lt]
         · simp [hv] }
-  let B : Matrix (ZMod p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p})
-      (ZMod p ⊕ {v : Fin k → Bool // ¬ bitsToNat v < p}) ℂ :=
-    Matrix.fromBlocks (U : Matrix (ZMod p) (ZMod p) ℂ) 0 0 1
-  have hB : B ∈ Matrix.unitaryGroup _ ℂ := by
-    rw [Matrix.mem_unitaryGroup_iff, Matrix.star_eq_conjTranspose]
-    dsimp only [B]
-    rw [Matrix.fromBlocks_conjTranspose, Matrix.fromBlocks_multiply]
-    simp only [Matrix.conjTranspose_zero, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add,
-      Matrix.one_mul, ← Matrix.star_eq_conjTranspose, star_one,
-      Matrix.mem_unitaryGroup_iff.mp U.property, Matrix.fromBlocks_one]
-  ⟨B.submatrix e e, Matrix.submatrix_equiv_mem_unitary.mpr hB⟩
+  embedBlockUnitary e.symm U
 
 /-- The `p`-point Quantum Fourier Transform gate embedded in `Nat.clog 2 p` qubits: acts as the
 exact `p`-point QFT on computational basis states `< p` and as the identity on states `≥ p`. -/
@@ -171,7 +162,8 @@ theorem pQftGate_apply (p : ℕ) (hp : 2 ≤ p) (y x : Fin (Nat.clog 2 p) → Bo
         ((Real.sqrt p : ℂ)⁻¹) * pRoot p ((bitsToNat y * bitsToNat x : ℕ) : ℤ)
       else if y = x then 1 else 0 := by
   let : NeZero p := ⟨by omega⟩
-  dsimp only [pQftGate, gateOfSubBlock, Matrix.submatrix_apply, Equiv.coe_fn_mk]
+  dsimp only [pQftGate, gateOfSubBlock, embedBlockUnitary_coe, Equiv.symm_symm,
+    Matrix.submatrix_apply, Equiv.coe_fn_mk]
   by_cases hy : bitsToNat y < p <;> by_cases hx : bitsToNat x < p
   · simp only [hy, hx, ↓reduceDIte, and_self, ↓reduceIte, Matrix.fromBlocks_apply₁₁,
       qft_apply_eq_exp, ZMod.val_natCast_of_lt hy, ZMod.val_natCast_of_lt hx, pRoot]
