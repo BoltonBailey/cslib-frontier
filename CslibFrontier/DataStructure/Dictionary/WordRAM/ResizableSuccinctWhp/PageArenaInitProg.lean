@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaBaseProg
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageSnapBand
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.ValidProg
 
@@ -340,10 +341,10 @@ private theorem pageInitTailResSub_framed {L : PageArenaLayout} {s : Memory.Stat
   · exact Memory.FramedTriple.pure
       ⟨rfl, hwf, rfl, fun _ _ _ _ => rfl, fun h => absurd h hc, fun _ _ => ⟨rfl, rfl⟩⟩
 
-/-- Initial ring-buffer residue `q₀ * B mod (8 * B)` aligning the tail metadata table to `n₀`. -/
+/-- Initial ring-buffer residue `snapFullPages L.pgB n₀ * L.pgB mod (8 * L.pgB)` aligning the tail
+metadata table to `n₀`. -/
 @[expose] def pageInitTailQbMod (L : PageArenaLayout) (n₀ : ℕ) : ℕ :=
-  (((if n₀ < L.pgB + (L.pgB + L.pgB / 2) then 0
-    else (n₀ - (L.pgB + L.pgB / 2)) / L.pgB) * L.pgB) % (8 * L.pgB))
+  (snapFullPages L.pgB n₀ * L.pgB) % (8 * L.pgB)
 
 private theorem pageInitTailQbMod_lt {L : PageArenaLayout} {w : ℕ} (hv : L.Valid w) (n₀ : ℕ) :
     pageInitTailQbMod L n₀ < 8 * L.pgB :=
@@ -357,14 +358,14 @@ private theorem realizesBounded_pageInitTailQbMod :
       (WordEncoding.encode (α := PageArenaLayout × ℕ))
       (WordEncoding.encode (α := ℕ))
       (fun w (L, n₀) _ => L.Valid w ∧ n₀ ≤ L.nCap) (fun _ _ => 0) := by
-  realize rewriting [pageInitTailQbModProg, pageInitTailQbMod] cases ⟨L, n₀⟩
+  realize rewriting [pageInitTailQbModProg, pageInitTailQbMod, snapFullPages] cases ⟨L, n₀⟩
   all_goals
     obtain ⟨hv, hn₀⟩ := h
     have := hv.tailBounds
     have := hv.hnCapFit
     have := Nat.div_mul_le_self (n₀ - (L.pgB + L.pgB / 2)) L.pgB
     have := pageInitTailQbMod_lt hv n₀
-    dsimp only [Fits, pageInitTailQbMod] at *
+    dsimp only [Fits, pageInitTailQbMod, snapFullPages] at *
     split_ifs at * <;> omega
 
 private def pageInitTailStepProg : (PageArenaLayout × ℕ) × ℕ → Memory.Prog ℕ
