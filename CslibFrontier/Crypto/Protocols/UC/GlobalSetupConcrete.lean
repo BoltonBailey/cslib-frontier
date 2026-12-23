@@ -338,7 +338,7 @@ no simulator `S` (even computationally and call-unbounded) can make
 `(indepCoinFunc.toGlobalProtocol, S)` with
 concrete error strictly below `1 / 2` at call budget `qZ = 2`. -/
 theorem not_gIndistinguishableWithin_coinSetup
-    (S : GlobalExecAdversary 1 Unit Bool Unit Unit
+    (S : GlobalExecAdversary 1 Unit Bool Unit Bool
       (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (netSpec Unit Bool))
     {ε : ℕ → ℕ → ℝ≥0} (κ : ℕ) (hε : ε κ 2 < 1 / 2) :
     ¬ Game.IndistinguishableWithin

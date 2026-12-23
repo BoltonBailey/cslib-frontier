@@ -7,7 +7,6 @@ Authors: Karn Seth, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 import CslibFrontierTests.Crypto.UCDHKeyExchange
@@ -830,19 +829,24 @@ example (S : ExecAdversary 2 (SubSessionInput Bool KeGroupInput) (twoSchnorrGrou
 -- Concrete `WithinStageEnvControlTime` non-vacuity and concrete `twoSchnorrGroups` runtime
 -- extraction on `dhMultiKeyCheckEnv` (no universal quantification over `WithinRuntime`).
 example (κ : ℕ) :
-    (∃ (X Y : Protocol 1 Bool Bool Unit Unit)
-      (party : WordPort (Fin 1 × Bool) (Option Bool))
-      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-      (budget : ℕ → Computational.RuntimeBudget)
+    (∃ (budget : ℕ → Computational.RuntimeBudget)
       (Z' : ℕ → Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
       Computational.RuntimeBudget.IsPolynomial budget ∧
       (∀ n, 3 ≤ (budget n).replyCap) ∧
-      (∀ n, Computational.WithinStageEnvControlTime party net n (budget n).replyCap
+      (∀ n, n + 1 ≤ (budget n).auxLen) ∧
+      (∀ n, Computational.WithinStageEnvControlTime Computational.UCSharpnessInternal.bitPartyPort
+        Computational.UCSharpnessInternal.bitNetPort n (budget n).replyCap
         (budget n).auxLen (budget n).env (Z' n)) ∧
       (∀ n, Game.advantage
-        (exec X (dummyAdversary 1 _ _) ∅ (Z' n) n (true :: List.replicate n true)).eval
-        (exec Y (dummyAdversary 1 _ _) ∅ (Z' n) n (true :: List.replicate n true)).eval =
-          (1 : ℝ≥0) / 2)) ∧
+        (exec Computational.UCSharpnessInternal.silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' n) n
+          (true :: List.replicate n true)).eval
+        (exec (Computational.UCSharpnessInternal.dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅
+          (Z' n) n (true :: List.replicate n true)).eval = (1 : ℝ≥0) / 2) ∧
+      (∀ n, Game.advantage
+        (exec Computational.UCSharpnessInternal.silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' n) n
+          (false :: List.replicate n true)).eval
+        (exec (Computational.UCSharpnessInternal.dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅
+          (Z' n) n (false :: List.replicate n true)).eval = 0)) ∧
     (∃ (replyCap auxLen : ℕ) (b : StageControlBudget)
       (Z' : Environment 2 (SubSessionInput Bool KeGroupInput) (twoSchnorrGroups.Desc ⊕ List Bool)
         (DhMultiRealQ Bool) (DhMultiRealR twoSchnorrGroups)),
@@ -868,9 +872,9 @@ example (κ : ℕ) :
               (sampleTwoGen κ).eval d * (twoSchnorrGroups.order d : ℝ≥0∞)⁻¹).toNNReal +
             (10 * (b.steps + 1) : ℝ≥0) / 2 ^ κ) := by
   refine ⟨?_, ?_⟩
-  · obtain ⟨X, Y, party, net, budget, Z', hpoly, hcap, _, _, hTM, hadv⟩ :=
+  · obtain ⟨budget, Z', hpoly, hcap, haux, _, _, hTM, hadv, hzero⟩ :=
       Computational.exists_withinStageEnvControlTime_witness
-    exact ⟨X, Y, party, net, budget, Z', hpoly, hcap, hTM, hadv⟩
+    exact ⟨budget, Z', hpoly, hcap, haux, hTM, hadv, hzero⟩
   · have hfin (d : twoSchnorrGroups.Desc) : Finite (twoSchnorrGroups.Carrier d) :=
       Nat.finite_of_card_ne_zero (by
         rw [twoSchnorrGroups.card_carrier]

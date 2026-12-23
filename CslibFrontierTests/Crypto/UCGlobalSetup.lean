@@ -141,12 +141,13 @@ theorem eval_gExec_xorWithCoin_coinReader (κ : ℕ) (z : List Bool) :
   simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind, PMF.map, Function.comp_def]
   conv_rhs => rw [← PMF.bind_const (ProbComp.unifFin 1).eval (PMF.pure true)]
-  congr 1; funext rG
+  congr 1
+  funext rG
   erw [hrunFrom (decide (rG.val = 1)), map_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
 
 private theorem eval_gExec_xorWithCoin_indepCoin_eq {AdvQ AdvR : Type}
     (S : GlobalExecAdversary 1 Unit Bool
-      (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+      (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Bool)
       AdvQ AdvR (netSpec Unit Bool))
     (κ : ℕ) (z : List Bool) :
     (GlobalExec coinSetup (gCompose xorWithCoin indepCoinFunc.toGlobalProtocol)
@@ -199,7 +200,7 @@ private theorem eval_gExec_xorWithCoin_indepCoin_eq {AdvQ AdvR : Type}
 `coinSetup` bit only with probability `1 / 2`, regardless of the adversary `S`. -/
 theorem eval_gExec_xorWithCoin_indepCoin {AdvQ AdvR : Type}
     (S : GlobalExecAdversary 1 Unit Bool
-      (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Unit)
+      (Unit ⊕ RoutedNetQ 1 Unit Unit) (Unit ⊕ RoutedNetR Bool Bool)
       AdvQ AdvR (netSpec Unit Bool))
     (κ : ℕ) (z : List Bool) (b : Bool) :
     (GlobalExec coinSetup (gCompose xorWithCoin indepCoinFunc.toGlobalProtocol)
@@ -288,6 +289,236 @@ example (g : Polynomial ℕ) :
     ¬ GRealizesWithin coinSetup coinReaderProto indepCoinFunc g (fun _ _ _ => (1 / 4 : ℝ≥0)) :=
   not_gRealizesWithin_coinSetup g (fun _ _ _ => (1 / 4 : ℝ≥0)) 0 (by norm_num)
 
+private def privateCoinFunc : IdealFunctionality 1 Unit Bool Unit Unit where
+  State := Bool
+  init _ _ := (fun r => decide (r.val = 1)) <$> ProbComp.unifFin 1
+  onInput _ _ s := pure (some s, s)
+  onBackdoor _ s := pure ((), s)
+
+private def localCoinDistinguisherEnv :
+    Environment 1 Unit Bool
+      (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Bool)) := fun _ _ => do
+  let pOut ← queryParty (0 : Fin 1) ()
+  let aOut ← queryAdv (Sum.inr (Sum.inr (Sum.inr ())))
+  let cBit := match aOut with
+    | .inr (.inr (.inr b)) => b
+    | _ => false
+  return decide (pOut = some cBit)
+
+private theorem localCoinDistinguisherEnv_polyBounded :
+    localCoinDistinguisherEnv.PolyBounded 2 := fun _ _ => by
+  rw [Polynomial.eval_ofNat]
+  refine ((OracleComp.IsCostBounded.query _).bind fun _ =>
+    ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      OracleComp.IsCostBounded.pure _ 0)).mono (by omega)
+
+private theorem eval_exec_localCoinProto_distinguisher (κ : ℕ) (z : List Bool) :
+    (exec localCoinProto (dummyAdversary 1 _ _) ∅ localCoinDistinguisherEnv κ z).eval =
+      PMF.pure true := by
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  dsimp only [corruptRouter, localCoinProto, compose, hybridWrap, hybridWrapWith,
+    coinReaderHybrid, localCoinCRS, HybridFunctionality.close, HybridFunctionality.toMachine,
+    coinSetup, Machine.comp]
+  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind, PMF.map, Function.comp_def]
+  conv_rhs => rw [← PMF.bind_const (ProbComp.unifFin 1).eval (PMF.pure true)]
+  congr 1
+  funext r
+  dsimp only [localCoinDistinguisherEnv, queryParty, queryAdv]
+  rw [Machine.runFrom_bind, Machine.runFrom_query]
+  have h1 : ((corruptRouter ∅ (localCoinProto κ ∅)).handle (.inl ((0 : Fin 1), ()))).run
+      ((), ((), decide (r.val = 1))) =
+      pure (some (decide (r.val = 1)), ((), ((), decide (r.val = 1)))) := by
+    uc_norm [corruptRouter, localCoinProto, compose, hybridWrap, hybridWrapWith,
+      coinReaderHybrid, localCoinCRS, HybridFunctionality.close, HybridFunctionality.toMachine,
+      coinSetup, Machine.comp, Finset.notMem_empty, ↓reduceIte, StateT.run, StateT.lift,
+      StateT.pure, StateT.map, queryParty, bind_pure_comp, Equiv.prodAssoc_apply]
+  erw [h1]
+  simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
+  have h2 : ((corruptRouter ∅ (localCoinProto κ ∅)).handle
+      (.inr (.inr (.inr (.inr ()))))).run ((), ((), decide (r.val = 1))) =
+      pure (.inr (.inr (.inr (decide (r.val = 1)))), ((), ((), decide (r.val = 1)))) := by
+    uc_norm [corruptRouter, routeNet, localCoinProto, compose, hybridWrap, hybridWrapWith,
+      coinReaderHybrid, localCoinCRS, HybridFunctionality.close, HybridFunctionality.toMachine,
+      coinSetup, Machine.comp, StateT.run, StateT.lift, StateT.pure, StateT.map, queryAdv,
+      bind_pure_comp, Equiv.prodAssoc_apply]
+  erw [h2]
+  simp only [pure_bind, Machine.runFrom_pure, decide_true, Machine.closeEval_pure, PMF.pure_bind]
+
+private theorem eval_exec_indepCoin_localCoinSim_distinguisher (κ : ℕ) (z : List Bool) :
+    (exec indepCoinFunc.toProtocol localCoinSim ∅ localCoinDistinguisherEnv κ z).eval =
+      PMF.pure true := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  dsimp only [execMachine, Machine.comp, corruptRouter, indepCoinFunc,
+    IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, localCoinSim]
+  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
+    PMF.pure_bind, PMF.map, Function.comp_def]
+  conv_rhs => rw [← PMF.bind_const (ProbComp.unifFin 1).eval (PMF.pure true)]
+  congr 1
+  funext r
+  dsimp only [localCoinDistinguisherEnv, queryParty, queryAdv]
+  rw [Machine.runFrom_bind, Machine.runFrom_query]
+  have h1 : ((execMachine indepCoinFunc.toProtocol localCoinSim κ ∅).handle
+      (.inl ((0 : Fin 1), ()))).run ((), decide (r.val = 1)) =
+      pure (some (decide (r.val = 1)), ((), decide (r.val = 1))) := by
+    uc_norm [execMachine, Machine.comp, corruptRouter, indepCoinFunc,
+      IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, Finset.notMem_empty,
+      ↓reduceIte, StateT.run, StateT.lift, StateT.pure, StateT.map, bind_pure_comp,
+      Equiv.prodAssoc_apply]
+  erw [h1]
+  simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
+  have h2 : ((execMachine indepCoinFunc.toProtocol localCoinSim κ ∅).handle
+      (.inr (.inr (.inr (.inr ()))))).run ((), decide (r.val = 1)) =
+      pure (.inr (.inr (.inr (decide (r.val = 1)))), ((), decide (r.val = 1))) := by
+    uc_norm [execMachine, Machine.comp, corruptRouter, routeNet, indepCoinFunc,
+      IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, localCoinSim,
+      StateT.run, StateT.lift, StateT.pure, StateT.map, bind_pure_comp, Equiv.prodAssoc_apply]
+  erw [h2]
+  simp only [pure_bind, Machine.runFrom_pure, decide_true, Machine.closeEval_pure, PMF.pure_bind]
+
+private theorem runFrom_liftRight_privateCoinFunc_const {α : Type} (m : ℕ)
+    (p : ProbOracleComp (netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)) α)
+    (b : (corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)).State) :
+    (corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)).runFrom
+        (Machine.liftRightProgram (partySpec 1 Unit Bool) p) b =
+      (fun x => (x.1, b)) <$>
+        (corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)).runFrom
+          (Machine.liftRightProgram (partySpec 1 Unit Bool) p)
+          (false : (corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)).State) := by
+  let R := corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)
+  let sFalse : R.State := false
+  change R.runFrom (Machine.liftRightProgram (partySpec 1 Unit Bool) p) b =
+    (fun x => (x.1, b)) <$> R.runFrom (Machine.liftRightProgram (partySpec 1 Unit Bool) p) sFalse
+  induction p using OracleComp.induction with
+  | pure a => uc_norm
+  | query_bind q k ih =>
+    simp only [PFunctor.FreeM.bind_eq_bind]
+    rcases q with n | nq
+    · have hsample : OracleComp.query (spec := probOracleSpec
+          (netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))) (Sum.inl n) =
+          ProbOracleComp.sample (ProbComp.unifFin n) := rfl
+      rw [hsample]
+      uc_norm
+      congr 1
+      funext x
+      exact ih x
+    · have hq : OracleComp.query (spec := probOracleSpec
+          (netSpec (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit))) (Sum.inr nq) =
+          ProbOracleComp.query nq := rfl
+      rw [hq]
+      rcases nq with ⟨i, _⟩ | ⟨_⟩
+      · uc_norm [R, corruptRouter, routeNet, privateCoinFunc, IdealFunctionality.toProtocol,
+          Finset.notMem_empty, ↓reduceIte, StateT.run, StateT.pure, StateT.map]
+        exact ih (.inl none)
+      · uc_norm [R, corruptRouter, routeNet, privateCoinFunc, IdealFunctionality.toProtocol,
+          StateT.run, StateT.pure, StateT.map]
+        exact ih (.inr ())
+
+private theorem eval_exec_privateCoinFunc_distinguisher_false
+    (S : ExecAdversary 1 Unit Bool Unit Unit
+      (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Bool))) (m : ℕ) :
+    (exec privateCoinFunc.toProtocol S ∅ localCoinDistinguisherEnv m []).eval false =
+      (1 / 2 : ℝ≥0∞) := by
+  let R := corruptRouter ∅ (privateCoinFunc.toProtocol m ∅)
+  let sFalse : R.State := false
+  let extractBit : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Bool) → Bool
+    | .inr (.inr (.inr c)) => c
+    | _ => false
+  let μ : PMF Bool :=
+    (S m ∅).init.eval.bind fun sS =>
+      (Machine.closeEval (R.runFrom
+        (Machine.liftRightProgram (partySpec 1 Unit Bool)
+          (((S m ∅).handle (.inr (.inr (.inr ())))).run sS)) sFalse)).map
+        fun x => extractBit x.1.1
+  have hI : (exec privateCoinFunc.toProtocol S ∅ localCoinDistinguisherEnv m []).eval =
+      (ProbComp.unifFin 1).eval.bind fun r =>
+        μ.map fun c => decide (decide (r.val = 1) = c) := by
+    rw [exec, Machine.eval_run_eq_bind_closeEval]
+    dsimp only [execMachine, Machine.comp, corruptRouter, privateCoinFunc,
+      IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight]
+    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind,
+      PMF.pure_bind, PMF.map, Function.comp_def, μ]
+    congr 1
+    funext r
+    congr 1
+    funext sS
+    dsimp only [localCoinDistinguisherEnv, queryParty, queryAdv]
+    rw [Machine.runFrom_bind, Machine.runFrom_query]
+    have h1 : ((execMachine privateCoinFunc.toProtocol S m ∅).handle
+        (.inl ((0 : Fin 1), ()))).run (sS, decide (r.val = 1)) =
+        pure (some (decide (r.val = 1)), (sS, decide (r.val = 1))) := by
+      uc_norm [execMachine, Machine.comp, corruptRouter, privateCoinFunc,
+        IdealFunctionality.toProtocol, liftAdversary, Machine.liftRight, Finset.notMem_empty,
+        ↓reduceIte, StateT.run, StateT.lift, StateT.pure, StateT.map, bind_pure_comp,
+        Equiv.prodAssoc_apply]
+    erw [h1]
+    simp only [pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
+    have h2 : ((execMachine privateCoinFunc.toProtocol S m ∅).handle
+        (.inr (.inr (.inr (.inr ()))))).run (sS, decide (r.val = 1)) =
+        (fun x => (x.1.1, (x.1.2, decide (r.val = 1)))) <$>
+          R.runFrom
+            (Machine.liftRightProgram (partySpec 1 Unit Bool)
+              (((S m ∅).handle (.inr (.inr (.inr ())))).run sS)) sFalse := by
+      let sR : R.State := decide (r.val = 1)
+      change Equiv.prodAssoc _ _ _ <$>
+        R.runFrom
+          (Machine.liftRightProgram (partySpec 1 Unit Bool)
+            (((S m ∅).handle (.inr (.inr (.inr ())))).run sS)) sR = _
+      rw [runFrom_liftRight_privateCoinFunc_const m _ sR, Functor.map_map]
+      rfl
+    erw [h2]
+    simp only [bind_map_left, Machine.runFrom_pure, Machine.closeEval_bind, Machine.closeEval_pure,
+      Option.some.injEq, PMF.bind_bind, PMF.pure_bind, extractBit]
+  rw [hI, PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
+  simp only [ProbComp.eval_unifFin, Probability.PMF.uniformOfFintype_apply, Fintype.card_fin,
+    PMF.map_apply, tsum_bool]
+  simp only [Fin.val_zero, zero_ne_one, decide_false, Bool.false_eq, Fin.val_one, decide_true,
+    Bool.true_eq_false, ↓reduceIte, zero_add, add_zero]
+  have hsum : μ true + μ false = 1 := by
+    have h := μ.tsum_coe
+    rw [tsum_bool, add_comm] at h
+    exact h
+  calc (2 : ℝ≥0∞)⁻¹ * μ true + (2 : ℝ≥0∞)⁻¹ * μ false
+      = (2 : ℝ≥0∞)⁻¹ * (μ true + μ false) := by ring
+    _ = (2 : ℝ≥0∞)⁻¹ * 1 := by rw [hsum]
+    _ = 1 / 2 := by rw [mul_one, one_div]
+
+private theorem not_realizes_localCoinProto_privateCoinFunc :
+    ¬ Realizes localCoinProto privateCoinFunc := by
+  intro hReal
+  obtain ⟨S, _, _, hadv⟩ := hReal _ _ (dummyAdversary 1 _ _) 1 (dummyAdversary_polyBounded 1 _ _)
+  obtain ⟨ν, hν, hbound⟩ := hadv 2
+  obtain ⟨m, hm⟩ := (negligible_iff ν).mp hν 0 (1 / 2 : ℝ≥0) (by norm_num)
+  have hlt := hm m le_rfl
+  simp only [pow_zero, one_mul] at hlt
+  have hle := hbound ∅ localCoinDistinguisherEnv localCoinDistinguisherEnv_polyBounded m []
+  have hadv_eq : advantage localCoinProto privateCoinFunc.toProtocol (dummyAdversary 1 _ _) S ∅
+      localCoinDistinguisherEnv m [] = (1 / 2 : ℝ≥0) := by
+    rw [advantage, eval_exec_localCoinProto_distinguisher, Game.advantage_pure_true_left,
+      Game.failProbability, eval_exec_privateCoinFunc_distinguisher_false, ← ENNReal.coe_inj,
+      ENNReal.coe_toNNReal (by norm_num)]
+    norm_num
+  rw [hadv_eq] at hle
+  exact not_lt_of_ge hle hlt
+
+/-- Local-CRS programmability boundary witness: `localCoinDistinguisherEnv` (querying party `0` and
+the local CRS backdoor via `dummyAdversary`) outputs `true` with probability `1` in both
+`localCoinProto` and `(indepCoinFunc, localCoinSim)` (`0` advantage via simulator programming), yet
+no simulator can realize `localCoinProto` against `privateCoinFunc` (which hides the coin on
+`onBackdoor`). -/
+example :
+    (∀ κ z,
+      (exec localCoinProto (dummyAdversary 1 _ _) ∅ localCoinDistinguisherEnv κ z).eval =
+        PMF.pure true ∧
+      (exec indepCoinFunc.toProtocol localCoinSim ∅ localCoinDistinguisherEnv κ z).eval =
+        PMF.pure true) ∧
+    ¬ Realizes localCoinProto privateCoinFunc :=
+  ⟨fun κ z => ⟨eval_exec_localCoinProto_distinguisher κ z,
+      eval_exec_indepCoin_localCoinSim_distinguisher κ z⟩,
+    not_realizes_localCoinProto_privateCoinFunc⟩
+
 -- A noninjective global view may collapse the two Boolean requests. The private
 -- sample and the adaptive call on the other port still reach their original targets.
 open GlobalPort in
@@ -363,12 +594,14 @@ example (k a p : ℕ) (z : List Bool) :
       pure (true, (a + 1, p + 1), 4, [.environment, .component (), .adversary, .environment]) := by
   rfl
 
-example (A : ExecAdversary 1 Unit Bool Unit Unit Bool Bool) (C : Finset (Fin 1))
+example (A : ExecAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
+      (Unit ⊕ RoutedNetR Bool Bool) Bool Bool)
+    (S : ExecAdversary 1 Unit Bool Unit Bool Bool Bool) (C : Finset (Fin 1))
     (Z : Environment 1 Unit Bool Bool Bool) (k : ℕ) (z : List Bool) :
     gAdvantage Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
-      (Ambient.adversary OracleSpec.empty A) (Ambient.adversary OracleSpec.empty A) C
+      (Ambient.adversary OracleSpec.empty A) (Ambient.adversary OracleSpec.empty S) C
       (Ambient.environment OracleSpec.empty Z) k z =
-      advantage localCoinProto indepCoinFunc.toProtocol A A C Z k z := by
+      advantage localCoinProto indepCoinFunc.toProtocol A S C Z k z := by
   rw [gAdvantage, Ambient.globalExec_empty, Ambient.globalExec_empty]
   rfl
 
@@ -378,7 +611,7 @@ example (a : ℕ) : Ambient.simBound Empty 0 a = a ∧ Ambient.simBound Unit 0 a
 -- The port preserves both the independent coin's zero-error realization and the
 -- impossibility of simulating two network calls with a one-call budget at κ = 0.
 example : GEmulatesWithin Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
-    Polynomial.X (fun _ _ _ => 0) :=
+    (compSimPoly 1) (fun _ _ _ => 0) :=
   (Ambient.gEmulatesWithin_empty_iff _ _ _ _).mpr localCoinProto_realizesWithin_indepCoinFunc
 
 example : ¬ GEmulatesWithin Ambient.emptySetup (netThreshProto 1) (netThreshProto 2)
@@ -459,13 +692,14 @@ private theorem advantage_constTrue_constFalse_eq_one {AdvQ AdvR : Type}
 -- Empty-setup Layer 1 equivalences: positive (`.mpr`) witnesses on `localCoinProto`/`indepCoinFunc`
 -- and impossibility reflection (`.mp`) witnesses on `constTrueProto`/`constFalseFunc`.
 example :
-    GRealizesWithin Ambient.emptySetup localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) ∧
+    GRealizesWithin Ambient.emptySetup localCoinProto indepCoinFunc (compSimPoly 1)
+        (fun _ _ _ => 0) ∧
       GRealizes Ambient.emptySetup localCoinProto indepCoinFunc ∧
       GEmulates Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol ∧
       GEmulatesDummy Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol ∧
       GEmulatesDummyWithin Ambient.emptySetup localCoinProto indepCoinFunc.toProtocol
-        (Polynomial.X.comp (Polynomial.X + 1)) (fun _ _ => 0) := by
-  have hrealW : RealizesWithin localCoinProto indepCoinFunc Polynomial.X (fun _ _ _ => 0) :=
+        ((compSimPoly 1).comp (Polynomial.X + 1)) (fun _ _ => 0) := by
+  have hrealW : RealizesWithin localCoinProto indepCoinFunc (compSimPoly 1) (fun _ _ _ => 0) :=
     localCoinProto_realizesWithin_indepCoinFunc
   have hreal : Realizes localCoinProto indepCoinFunc := localCoinProto_realizes_indepCoinFunc
   refine ⟨(Ambient.gRealizesWithin_empty_iff _ _ _ _).mpr hrealW,
@@ -513,7 +747,9 @@ example (g pD : Polynomial ℕ) :
 -- Non-empty setup embedding (`↔` call budgets and dummy-adversary preservation) and localization
 -- budget/execution/advantage/security bridges on `coinSetup`.
 example {AdvQ AdvR : Type}
-    (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR) (C : Finset (Fin 1))
+    (A : ExecAdversary 1 Unit Bool Unit Unit AdvQ AdvR)
+    (A_ideal : ExecAdversary 1 Unit Bool Unit Bool AdvQ AdvR)
+    (C : Finset (Fin 1))
     (Z : Environment 1 Unit Bool AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     Ambient.adversary (netSpec Unit Bool) (dummyAdversary 1 Unit Unit) =
         gDummyAdversary 1 Unit Unit (netSpec Unit Bool) ∧
@@ -527,22 +763,24 @@ example {AdvQ AdvR : Type}
         (1 * (1 + 1) + 1) ∧
       GlobalExec coinSetup coinReaderProto (Ambient.adversary (netSpec Unit Bool) A) C
           (Ambient.environment (netSpec Unit Bool) Z) κ z =
-        exec localCoinProto A C Z κ z ∧
+        exec (localizeSetup coinSetup coinReaderProto) A C Z κ z ∧
       (GlobalExec coinSetup (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
-          (Ambient.adversary (netSpec Unit Bool) A) C
+          (Ambient.adversary (netSpec Unit Bool) A_ideal) C
           (Ambient.environment (netSpec Unit Bool) Z) κ z).eval =
         (exec indepCoinFunc.toProtocol
-          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z).eval ∧
-      (GlobalExec coinSetup indepCoinFunc.toGlobalProtocol (Ambient.adversary (netSpec Unit Bool) A)
-          C (Ambient.environment (netSpec Unit Bool) Z) κ z).eval =
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A_ideal)) C Z κ z).eval ∧
+      (GlobalExec coinSetup indepCoinFunc.toGlobalProtocol
+          (Ambient.adversary (netSpec Unit Bool) A_ideal) C
+          (Ambient.environment (netSpec Unit Bool) Z) κ z).eval =
         (exec indepCoinFunc.toProtocol
-          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z).eval ∧
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A_ideal)) C Z κ z).eval ∧
       gAdvantage coinSetup coinReaderProto
           (indepCoinFunc.toProtocol.toGlobalProtocol (GSpec := netSpec Unit Bool))
-          (Ambient.adversary (netSpec Unit Bool) A) (Ambient.adversary (netSpec Unit Bool) A) C
+          (Ambient.adversary (netSpec Unit Bool) A)
+          (Ambient.adversary (netSpec Unit Bool) A_ideal) C
           (Ambient.environment (netSpec Unit Bool) Z) κ z =
-        advantage localCoinProto indepCoinFunc.toProtocol A
-          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A)) C Z κ z := by
+        advantage (localizeSetup coinSetup coinReaderProto) indepCoinFunc.toProtocol A
+          (localizeAdv coinSetup (Ambient.adversary (netSpec Unit Bool) A_ideal)) C Z κ z := by
   have hreader : coinReaderProto.PolyBounded 1 := fun _ _ => by
     rw [Polynomial.eval_one]
     refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
@@ -552,20 +790,16 @@ example {AdvQ AdvR : Type}
       rw [StateT.run_lift, bind_pure_comp, Functor.map_map]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
     · exact OracleComp.IsCostBounded.pure _ 1
-  refine ⟨Ambient.adversary_dummyAdversary (netSpec Unit Bool),
+  exact ⟨Ambient.adversary_dummyAdversary (netSpec Unit Bool),
     Ambient.adversary_polyBounded (netSpec Unit Bool) _ 1,
     Ambient.environment_polyBounded (netSpec Unit Bool) _ 1,
     localizeSetup_polyBounded coinSetup_polyBounded hreader,
     localizeAdv_polyBounded coinSetup_polyBounded (gDummyAdversary_polyBounded 1 _ _ _),
-    ?_,
+    globalExec_extend coinSetup coinReaderProto A C Z κ z,
     eval_globalExec_toGlobalProtocol_extendEnv coinSetup indepCoinFunc.toProtocol _ C Z κ z,
     eval_globalExec_ideal_extendEnv coinSetup indepCoinFunc _ C Z κ z,
-    ?_⟩
-  · rw [← localizeSetup_coinReaderProto_eq]
-    exact globalExec_extend coinSetup coinReaderProto A C Z κ z
-  · rw [← localizeSetup_coinReaderProto_eq]
-    exact gAdvantage_extend_toGlobalProtocol coinSetup coinReaderProto indepCoinFunc.toProtocol
-      A _ C Z κ z
+    gAdvantage_extend_toGlobalProtocol coinSetup coinReaderProto indepCoinFunc.toProtocol
+      A _ C Z κ z⟩
 
 example :
     EmulatesWithin (localizeSetup coinSetup indepCoinFunc.toGlobalProtocol)

@@ -457,7 +457,7 @@ strictly below `1 / 2` at call budget `qZ = 2`. Reduces directly through
 theorem not_authIndistinguishableWithin_stampedCoinSetup {D : Set I} (i : D)
     (owner : I → Option (Fin 1))
     (S : GlobalAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
-      (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (Stamped I (netSpec Unit Bool)))
+      (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Bool) (Stamped I (netSpec Unit Bool)))
     {ε : ℕ → ℕ → ℝ≥0} (κ : ℕ) (hε : ε κ 2 < 1 / 2) :
     ¬ Game.IndistinguishableWithin
       (authDummyGame owner (ignoreStamp I coinSetup) (atPosition i coinReaderProto))

@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Protocols.UC.RuntimeCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.UniformNat
 
 set_option linter.privateModule false
 
@@ -191,31 +190,61 @@ example :
     fun h => not_withinSamplerControlTime_zero_states h.2.1⟩
 
 example :
-    ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
-      (party : WordPort (Fin 1 × Bool) (Option Bool))
-      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
-      let A := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
-      let p := ConcreteProfile.ofRuntime party net (Profile.all net) (fun _ => 3)
-      ConcreteWitness p p X Y A A (fun _ r => r)
-        (fun _ r => (r.env.steps : ℝ≥0) * ((1 : ℝ≥0) / 4)) ∧
-      ∃ (Z : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-        (draw : Sampler) (budget : ℕ → RuntimeBudget),
-        Z.IsPPT party net ∧
-        IsPPTOn encUnary encBits draw ∧
-        RuntimeBudget.IsPolynomial budget ∧
-        (∀ κ, WithinRuntime party net κ (budget κ) Z draw) ∧
-        (∀ S κ, Game.advantage (sampled (exec X A ∅ Z) draw κ)
-          (sampled (exec Y S ∅ Z) draw κ) = (1 : ℝ≥0) / 4) ∧
-        (∀ Φ, ¬ ConcreteEmulates p p X Y Φ (fun _ _ => (1 : ℝ≥0) / 5)) ∧
-        ¬ EmulatesOn party net (Profile.all net) (Profile.all net) X Y := by
-  obtain ⟨X, Y, party, net, hW, Z, draw, budget, hZ, hdraw, hpoly, _, hrun, hadv, _, _, hnotCE,
-    _, hnotE⟩ := exists_runtime_concreteWitness_sharpness 2 1 (by decide) (by decide)
+    let A := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
+    let p := ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3)
+    let draw : Sampler := fun κ => pure (true :: List.replicate κ true)
+    ∃ budget : ℕ → RuntimeBudget,
+      headTriggerEnv.IsPPT bitPartyPort bitNetPort ∧
+      IsPPTOn encUnary encBits draw ∧
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      (∀ κ, κ + 1 ≤ (budget κ).auxLen) ∧
+      (∀ κ, WithinRuntime bitPartyPort bitNetPort κ (budget κ) headTriggerEnv draw) ∧
+      ConcreteWitness p p silentCoinProto (latchedDyadicCoinProto 2 1) A A (fun _ r => r)
+        (fun _ _ => (1 : ℝ≥0) / 4) ∧
+      ((1 : ℝ≥0) / 4 < 1) ∧
+      (∀ S κ, Game.advantage (sampled (exec silentCoinProto A ∅ headTriggerEnv) draw κ)
+        (sampled (exec (latchedDyadicCoinProto 2 1) S ∅ headTriggerEnv) draw κ) =
+          (1 : ℝ≥0) / 4) ∧
+      (∀ S κ, Game.advantage
+        (exec silentCoinProto A ∅ headTriggerEnv κ (false :: List.replicate κ true)).eval
+        (exec (latchedDyadicCoinProto 2 1) S ∅ headTriggerEnv κ
+          (false :: List.replicate κ true)).eval = 0) ∧
+      (∀ Φ, ¬ ConcreteEmulates p p silentCoinProto (latchedDyadicCoinProto 2 1) Φ
+        (fun _ _ => (1 : ℝ≥0) / 5)) ∧
+      ¬ EmulatesOn bitPartyPort bitNetPort (Profile.all bitNetPort) (Profile.all bitNetPort)
+        silentCoinProto (latchedDyadicCoinProto 2 1) ∧
+      (∃ b : ℕ, 1 < 2 ^ b ∧
+        ((budget 0).env.steps : ℝ≥0) * ((1 : ℝ≥0) / (2 : ℝ≥0) ^ b) < 1 ∧
+        ConcreteWitness p p silentCoinProto (latchedDyadicCoinProto b 1) A A (fun _ r => r)
+          (fun _ _ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ b) ∧
+        ∀ Φ, ¬ ConcreteEmulates p p silentCoinProto (latchedDyadicCoinProto b 1) Φ
+          (fun _ _ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ (b + 1))) := by
+  obtain ⟨budget, hZ, hdraw, hpoly, hcap, haux, hrun, hsharp⟩ :=
+    exists_runtime_concreteWitness_sharpness
+  obtain ⟨hW, _, hadv, hzero, _, hnotCE, _, hnotE⟩ := hsharp 2 1 (by decide) (by decide)
   have hquarter : ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 = (1 : ℝ≥0) / 4 := by norm_num
   have hlt : ((1 : ℝ≥0) / 5) < ((1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ 2 := by norm_num
-  refine ⟨X, Y, party, net, ?_, Z, draw, budget, hZ, hdraw, hpoly, hrun,
-    fun S κ => (hadv S κ).trans hquarter, fun Φ => hnotCE Φ (fun _ _ => (1 : ℝ≥0) / 5) ⟨0, hlt⟩,
-    hnotE⟩
-  simpa only [hquarter] using hW
+  let b : ℕ := (budget 0).env.steps + 1
+  have hltb : 1 < 2 ^ b := by
+    have h1 : 1 < 2 ^ 1 := by decide
+    exact lt_of_lt_of_le h1 (Nat.pow_le_pow_right (by decide) (by omega))
+  obtain ⟨hWb, _, _, _, _, hnotCEb, _, _⟩ := hsharp b 1 (by decide) hltb
+  refine ⟨budget, hZ, hdraw, hpoly, hcap, haux, hrun, by simpa only [hquarter] using hW,
+    by norm_num, fun S κ => (hadv S κ).trans hquarter, hzero,
+    fun Φ => hnotCE Φ (fun _ _ => (1 : ℝ≥0) / 5) ⟨0, hlt⟩, hnotE, b, hltb, ?_,
+    by simpa only [Nat.cast_one] using hWb, fun Φ => hnotCEb Φ _ ⟨0, ?_⟩⟩
+  · have hstep_lt : (budget 0).env.steps < 2 ^ b :=
+      lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_of_lt (Nat.lt_two_pow_self))
+    have hpow : (0 : ℝ≥0) < (2 : ℝ≥0) ^ b := pow_pos two_pos _
+    rw [mul_one_div, div_lt_one hpow]
+    exact_mod_cast hstep_lt
+  · have hpow : (0 : ℝ≥0) < (2 : ℝ≥0) ^ b := pow_pos two_pos _
+    have hpow_lt : (2 : ℝ≥0) ^ b < (2 : ℝ≥0) ^ (b + 1) := by
+      rw [pow_succ]
+      exact lt_mul_of_one_lt_right hpow one_lt_two
+    rw [Nat.cast_one, one_div, one_div]
+    exact inv_strictAnti₀ hpow hpow_lt
 
 example :
     roCommitConcreteDummyError id id 10 (2 * 4) < 1 ∧

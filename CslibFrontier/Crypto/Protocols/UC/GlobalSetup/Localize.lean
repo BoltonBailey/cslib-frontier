@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.LocalSecurity
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
@@ -85,7 +86,6 @@ static-corruption port model:
   `Cslib.Crypto.Protocols.UC.GRealizes.localize`: global-setup emulation/realization implies
   local-setup plain UC emulation/realization under `G.PolyBounded pG`.
 * `Cslib.Crypto.Protocols.UC.coinSetup_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.localizeSetup_coinReaderProto_eq`,
   `Cslib.Crypto.Protocols.UC.strict_hierarchy_coinSetup`: concrete `coinSetup` localization and
   strict hierarchy between global-setup and local-setup UC realization.
 -/
@@ -483,12 +483,72 @@ theorem coinSetup_polyBounded : coinSetup.PolyBounded 1 := fun _ =>
     ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _),
       fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩
 
-/-- Localizing `coinReaderProto` against `coinSetup` produces `localCoinProto`. -/
-theorem localizeSetup_coinReaderProto_eq :
-    localizeSetup coinSetup coinReaderProto = localCoinProto :=
-  funext fun κ => funext fun _ => congrArg (Machine.comp · (coinSetup κ))
-    (congrArg (Machine.mk Unit (pure ())) (funext fun
-      | .inl (_, _) | .inr _ => funext fun _ => rfl))
+private def localizeCoinSim :
+    Adversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
+      (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Bool) :=
+  fun _ C => {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl (i, _) =>
+        if i ∈ C then
+          StateT.lift ((fun
+            | .inr b => .inl (some b)
+            | .inl o => .inl o) <$>
+            ProbOracleComp.query (spec := netSpec (RoutedNetQ 1 Unit Unit)
+              (RoutedNetR Bool Bool)) (.inr ()))
+        else pure (.inl none)
+      | .inr _ => pure (.inr ()) }
+
+private theorem localizeCoinSim_polyBounded : localizeCoinSim.PolyBounded 1 := fun _ C => by
+  rw [Polynomial.eval_one]
+  refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q s => ?_⟩
+  rcases q with ⟨i, _⟩ | ⟨_⟩
+  · dsimp only [localizeCoinSim]
+    split_ifs
+    · exact ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s
+    · exact OracleComp.IsCostBounded.pure _ 1
+  · exact OracleComp.IsCostBounded.pure _ 1
+
+/-- Localizing `coinReaderProto` against `coinSetup` UC-realizes `indepCoinFunc` (obtained via
+zero-error dummy emulation). -/
+private theorem localizeSetup_coinReaderProto_realizes_indepCoinFunc :
+    Realizes (localizeSetup coinSetup coinReaderProto) indepCoinFunc := by
+  refine (EmulatesDummyWithin.emulatesWithin
+      (π := localizeSetup coinSetup coinReaderProto) (φ := indepCoinFunc.toProtocol)
+      (ε := fun _ _ => 0)
+      ⟨localizeCoinSim, localizeCoinSim_polyBounded, fun C Z _ _ κ z => ?_⟩).emulates
+    fun _ _ => negligible_zero
+  rw [advantage, exec_dummyAdversary, exec]
+  let M₁ := corruptRouter C (localizeSetup coinSetup coinReaderProto κ C)
+  let M₂ := execMachine indepCoinFunc.toProtocol localizeCoinSim κ C
+  let f : M₂.State → M₁.State := fun s => (PUnit.unit, s.2)
+  have hinit : f <$> M₂.init = M₁.init := by
+    dsimp only [f, M₁, M₂, execMachine, Machine.comp, corruptRouter, localizeSetup,
+      coinReaderProto, coinSetup, indepCoinFunc, IdealFunctionality.toProtocol, liftAdversary,
+      Machine.liftRight, localizeCoinSim]
+    simp only [map_bind, bind_map_left, pure_bind]
+    rfl
+  have hstep : ∀ q s, (M₁.handle q).run (f s) = Prod.map _root_.id f <$> (M₂.handle q).run s := by
+    intro q ⟨sA, b⟩
+    rcases q with ⟨i, _⟩ | (⟨i, _⟩ | ⟨_⟩)
+    · obtain rfl : i = 0 := Subsingleton.elim i 0
+      by_cases h0 : (0 : Fin 1) ∈ C <;>
+        uc_norm [f, M₁, M₂, corruptRouter, execMachine, Machine.comp, liftAdversary,
+          Machine.liftRight, localizeSetup, coinReaderProto, coinSetup, indepCoinFunc,
+          IdealFunctionality.toProtocol, h0, ↓reduceIte, StateT.run, StateT.lift, StateT.pure,
+          StateT.map, bind_pure_comp, Equiv.prodAssoc_apply]
+    · obtain rfl : i = 0 := Subsingleton.elim i 0
+      by_cases h0 : (0 : Fin 1) ∈ C <;>
+        uc_norm [f, M₁, M₂, corruptRouter, routeNet, execMachine, Machine.comp, liftAdversary,
+          Machine.liftRight, localizeSetup, coinReaderProto, coinSetup, indepCoinFunc,
+          IdealFunctionality.toProtocol, localizeCoinSim, h0, ↓reduceIte, StateT.run, StateT.lift,
+          StateT.pure, StateT.map, bind_pure_comp, Equiv.prodAssoc_apply]
+    · uc_norm [f, M₁, M₂, corruptRouter, routeNet, execMachine, Machine.comp, liftAdversary,
+        Machine.liftRight, localizeSetup, coinReaderProto, localizeCoinSim, StateT.run,
+        StateT.lift, StateT.pure, StateT.map, Equiv.prodAssoc_apply]
+  rw [Machine.eval_run_map_state M₁ M₂ f (by rw [← hinit, ProbComp.eval_map]) hstep (Z κ z),
+    Game.advantage_self]
 
 /-- Strict hierarchy between global-setup and local-setup UC realization in this library's
 call-bounded static-corruption port model: every `coinSetup`-global realization localizes to a
@@ -502,7 +562,7 @@ theorem strict_hierarchy_coinSetup :
       Realizes (localizeSetup coinSetup coinReaderProto) indepCoinFunc ∧
       ¬ GRealizes coinSetup coinReaderProto indepCoinFunc :=
   ⟨fun h => h.localize coinSetup_polyBounded,
-    localizeSetup_coinReaderProto_eq ▸ localCoinProto_realizes_indepCoinFunc,
+    localizeSetup_coinReaderProto_realizes_indepCoinFunc,
     not_gRealizes_coinSetup⟩
 
 end Cslib.Crypto.Protocols.UC

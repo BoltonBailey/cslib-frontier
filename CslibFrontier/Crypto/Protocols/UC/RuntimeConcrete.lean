@@ -39,9 +39,10 @@ multi-tape probabilistic Turing-machine runtime budgets (`RuntimeBudget`):
   environment.
 * `ConcreteProfile.ofRuntime`, `ConcreteWitness.toWitness_runtime`,
   `ConcreteEmulates.toEmulatesOn_runtime`: runtime-indexed profiles and asymptotic recovery.
-* `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` sharpness and input-reading
-  non-vacuity witness refuting tighter `ConcreteWitness`/`ConcreteEmulates` bounds and asymptotic
-  `Witness`/`EmulatesOn` for every simulator.
+* `exists_runtime_concreteWitness_sharpness`: parameterized `< 1` exact-sharpness and input-reading
+  non-vacuity witness (with `budget` uniform over `(b, num)`) matching upper bound
+  `(num : ℝ≥0) / 2 ^ b < 1` against refutations of every strictly tighter `ConcreteWitness` /
+  `ConcreteEmulates` bound and asymptotic `Witness` / `EmulatesOn` for every simulator.
 
 ## Model and scope
 
@@ -81,11 +82,14 @@ machine dimensions (`#5285`), while asymptotic recovery quantifies over uniform
   `Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates.toEmulatesOn_runtime`: concrete
   runtime-to-asymptotic recovery to `UC.Computational.Witness` and `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_runtime_concreteWitness_sharpness`: parameterized
-  `< 1` sharpness and input-reading non-vacuity witness refuting tighter `ConcreteWitness` /
-  `ConcreteEmulates` bounds and asymptotic `Witness` / `EmulatesOn`.
+  `< 1` exact-sharpness and input-reading non-vacuity witness matching upper bound
+  `(num : ℝ≥0) / 2 ^ b < 1` against refutations of every strictly tighter `ConcreteWitness` /
+  `ConcreteEmulates` bound and asymptotic `Witness` / `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.exists_withinStageEnvControlTime_witness`: concrete
   non-vacuity witness exhibiting a non-constant extracted environment satisfying
-  `WithinStageEnvControlTime` along a `RuntimeBudget.IsPolynomial` schedule.
+  `WithinStageEnvControlTime` along a `RuntimeBudget.IsPolynomial` schedule with
+  `κ + 1 ≤ (budget κ).auxLen`, attaining advantage `1 / 2` on `true :: List.replicate κ true` and
+  `0` on `false :: List.replicate κ true`.
 
 ## References
 
@@ -647,8 +651,6 @@ private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit U
     (C : Finset (Fin 1)) (κ : ℕ) (z : List Bool)
     {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
     (rc : ℕ) (hrc : 3 ≤ rc)
-    (s₀ : (corruptRouter C (π κ C)).State)
-    (hinit : (corruptRouter C (π κ C)).init.eval = PMF.pure s₀)
     (hEq : ∀ {σ : Type}
       (oracle : (q : (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool Unit) →
         StateT σ PMF (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q))
@@ -661,10 +663,12 @@ private theorem eval_exec_bitProto_eq_of_runEq (π : Protocol 1 Bool Bool Unit U
     (exec π (dummyAdversary 1 _ _) C Z κ z).eval =
       (exec π (dummyAdversary 1 _ _) C Z' κ z).eval := by
   rw [exec_dummyAdversary, exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval,
-    Machine.eval_run_eq_bind_closeEval, hinit, PMF.pure_bind, PMF.pure_bind,
-    Machine.closeEval_runFrom, Machine.closeEval_runFrom]
+    Machine.eval_run_eq_bind_closeEval]
+  congr 1
+  funext s
+  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom]
   exact hEq _ (fun _ => True)
-    (fun q _ _ x _ => ⟨(length_bitExecReply_le q x.1).trans hrc, trivial⟩) s₀ trivial
+    (fun q _ _ x _ => ⟨(length_bitExecReply_le q x.1).trans hrc, trivial⟩) s trivial
 
 /-- Any environment `Z` equivalent up to `rc ≥ 3`-bit replies to a `Q`-query environment `Z'`
 distinguishes `silentCoinProto` from `dyadicCoinProto b num` under `dummyAdversary` with advantage
@@ -686,8 +690,8 @@ theorem advantage_exec_silent_dyadic_le (b num κ Q : ℕ) (hlt : num < 2 ^ b)
       (exec (dyadicCoinProto b num) (dummyAdversary 1 _ _) C Z κ z).eval ≤
       (Q : ℝ≥0) * ((num : ℝ≥0) / (2 : ℝ≥0) ^ b) := by
   obtain ⟨f, s₀, hinitS, hinitD, hhandle⟩ := exists_stateEquiv_silent_dyadic hlt κ C
-  rw [eval_exec_bitProto_eq_of_runEq silentCoinProto C κ z rc hrc s₀ hinitS hEq,
-    eval_exec_bitProto_eq_of_runEq (dyadicCoinProto b num) C κ z rc hrc (f s₀) hinitD hEq,
+  rw [eval_exec_bitProto_eq_of_runEq silentCoinProto C κ z rc hrc hEq,
+    eval_exec_bitProto_eq_of_runEq (dyadicCoinProto b num) C κ z rc hrc hEq,
     exec_dummyAdversary, exec_dummyAdversary]
   have hclos := Machine.closeTo_eval_run_of_isQueryBounded
     (corruptRouter C (silentCoinProto κ C)) (corruptRouter C (dyadicCoinProto b num κ C)) f
@@ -699,20 +703,130 @@ theorem advantage_exec_silent_dyadic_le (b num κ Q : ℕ) (hlt : num < 2 ^ b)
   exact Game.closeTo_iff_advantage_le.mp (by
     simpa only [zero_add, ENNReal.coe_mul, ENNReal.coe_natCast] using hclos)
 
+/-- One-party protocol that latches a single `num / 2 ^ b`-biased dyadic coin at initialization,
+returning `some c` on party trigger `true` and `some false` on `false`, while ignoring network
+queries. Latching the coin once in `init` yields an exact query-independent concrete upper bound
+`(num : ℝ≥0) / 2 ^ b` matching the single-query lower bound of `headTriggerEnv`. -/
+noncomputable def latchedDyadicCoinProto (b num : ℕ) : Protocol 1 Bool Bool Unit Unit :=
+  fun _ _ => {
+    State := Bool
+    init := dyadicCoin b num
+    handle := fun q c => match q with
+      | .inl (_, trigger) => pure (some (trigger && c), c)
+      | .inr _ => pure ((), c)
+  }
+
+private theorem eval_exec_latchedDyadicCoinProto (b num : ℕ)
+    (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
+    (k : ℕ) (z : List Bool) :
+    (exec (latchedDyadicCoinProto b num) A ∅ headTriggerEnv k z).eval =
+      match z with
+      | [] => PMF.pure false
+      | bit :: _ => if bit then (dyadicCoin b num).eval else PMF.pure false := by
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  let pair : Bool → (liftAdversary (A k ∅)).State →
+      (execMachine (latchedDyadicCoinProto b num) A k ∅).State := fun c sA => (sA, c)
+  have hMinit : (execMachine (latchedDyadicCoinProto b num) A k ∅).init.eval =
+      (dyadicCoin b num).eval.bind fun c =>
+        ((liftAdversary (A k ∅)).init.eval).map (pair c) := by
+    change ((dyadicCoin b num) >>= fun c =>
+      (liftAdversary (A k ∅)).init >>= fun sA => pure (sA, c)).eval = _
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, pair]
+    rfl
+  rw [hMinit, PMF.bind_bind]
+  have hbody : ∀ (c : Bool) (sA : (liftAdversary (A k ∅)).State),
+      (Machine.closeEval ((execMachine (latchedDyadicCoinProto b num) A k ∅).runFrom
+        (headTriggerEnv k z) (pair c sA))).map Prod.fst =
+        match z with
+        | [] => PMF.pure false
+        | bit :: _ => PMF.pure (bit && c) := fun c sA => by
+    cases z with
+    | nil =>
+      dsimp only [headTriggerEnv]
+      simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+    | cons bit _ =>
+      dsimp only [headTriggerEnv, queryParty]
+      rw [Machine.runFrom_bind, Machine.runFrom_query,
+        execMachine_handle_inl_of_notMem (latchedDyadicCoinProto b num) A k ∅ (by decide),
+        Machine.closeEval_bind, PMF.map_bind]
+      dsimp only [latchedDyadicCoinProto, Machine.closeEval, StateT.run]
+      simp only [map_pure, Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure,
+        PMF.pure_bind, PMF.pure_map, Option.getD_some, pair]
+  cases z with
+  | nil =>
+    simp only [PMF.bind_map, Function.comp_def, hbody, PMF.bind_const]
+  | cons bit _ =>
+    cases bit
+    · simp only [PMF.bind_map, Function.comp_def, hbody, Bool.false_and, PMF.bind_const,
+        Bool.false_eq_true, ↓reduceIte]
+    · simp only [PMF.bind_map, Function.comp_def, hbody, Bool.true_and, PMF.bind_const,
+        PMF.bind_pure, ↓reduceIte]
+
+private theorem advantage_exec_silent_latchedDyadic_le (b num κ Q : ℕ) (hlt : num < 2 ^ b)
+    (C : Finset (Fin 1)) (z : List Bool)
+    {Z Z' : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)}
+    (rc : ℕ) (hrc : 3 ≤ rc) (hZQ : ProbOracleComp.IsQueryBounded (Z' κ z) Q)
+    (hEq : ∀ {σ : Type}
+      (oracle : (q : (Fin 1 × Bool) ⊕ RoutedNetQ 1 Bool Unit) →
+        StateT σ PMF (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit) q))
+      (inv : σ → Prop),
+      (∀ q s, inv s → ∀ x ∈ (oracle q s).support,
+        ((WordInterface.exec bitPartyPort bitNetPort).reply q x.1).length ≤ rc ∧ inv x.2) →
+      ∀ s, inv s →
+        (ProbOracleComp.runWith oracle (Z κ z) s).map Prod.fst =
+          (ProbOracleComp.runWith oracle (Z' κ z) s).map Prod.fst) :
+    Game.advantage (exec silentCoinProto (dummyAdversary 1 _ _) C Z κ z).eval
+      (exec (latchedDyadicCoinProto b num) (dummyAdversary 1 _ _) C Z κ z).eval ≤
+      (num : ℝ≥0) / (2 : ℝ≥0) ^ b := by
+  rw [eval_exec_bitProto_eq_of_runEq silentCoinProto C κ z rc hrc hEq,
+    eval_exec_bitProto_eq_of_runEq (latchedDyadicCoinProto b num) C κ z rc hrc hEq,
+    exec_dummyAdversary, exec_dummyAdversary]
+  let rep : (silentCoinProto κ C).State → (latchedDyadicCoinProto b num κ C).State := fun _ => false
+  let s₀ : (silentCoinProto κ C).State := ()
+  have hinit : CloseTo ((corruptRouter C (silentCoinProto κ C)).init.eval.map rep)
+      (corruptRouter C (latchedDyadicCoinProto b num κ C)).init.eval
+      (((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0) : ℝ≥0∞) := by
+    change CloseTo ((PMF.pure s₀).map rep) (dyadicCoin b num).eval _
+    rw [PMF.pure_map]
+    exact Game.closeTo_iff_advantage_le.mpr (advantage_dyadicCoinProto_lt hlt).le
+  have hhandle : ∀ q s,
+      CloseTo
+        ((Machine.closeEval (((silentCoinProto κ C).handle q).run s)).map (Prod.map id rep))
+        (Machine.closeEval (((latchedDyadicCoinProto b num κ C).handle q).run (rep s))) 0 := by
+    intro q s
+    rcases q with ⟨_, trigger⟩ | ⟨⟩
+    · change CloseTo ((Machine.closeEval (pure (some false, s))).map (Prod.map id rep))
+        (Machine.closeEval (pure (some (trigger && false), false))) 0
+      simp only [Bool.and_false, Machine.closeEval, Machine.closeProgram_pure, ProbComp.eval_pure,
+        PMF.pure_map, rep]
+      exact CloseTo.refl _
+    · change CloseTo ((Machine.closeEval (pure ((), s))).map (Prod.map id rep))
+        (Machine.closeEval (pure ((), false))) 0
+      simp only [Machine.closeEval, Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_map,
+        rep]
+      exact CloseTo.refl _
+  have hclos := Machine.closeTo_eval_run_of_isQueryBounded
+    (corruptRouter C (silentCoinProto κ C)) (corruptRouter C (latchedDyadicCoinProto b num κ C)) rep
+    (δ := ((num : ℝ≥0) / (2 : ℝ≥0) ^ b : ℝ≥0)) (ε := 0) hinit
+    (closeTo_closeEval_corruptRouter_handle C (silentCoinProto κ C)
+      (latchedDyadicCoinProto b num κ C) rep hhandle)
+    hZQ
+  exact Game.closeTo_iff_advantage_le.mp (by simpa only [mul_zero, add_zero] using hclos)
+
 end UCSharpnessInternal
 
 open UCSharpnessInternal in
-private theorem concreteWitness_silent_dyadic (b num : ℕ) (hlt : num < 2 ^ b) :
+private theorem concreteWitness_silent_latchedDyadic (b num : ℕ) (hlt : num < 2 ^ b) :
     let A := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
     let p := ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3)
-    ConcreteWitness p p silentCoinProto (dyadicCoinProto b num) A A (fun _ r => r)
-      (fun _ r => (r.env.steps : ℝ≥0) * ((num : ℝ≥0) / (2 : ℝ≥0) ^ b)) := by
+    ConcreteWitness p p silentCoinProto (latchedDyadicCoinProto b num) A A (fun _ r => r)
+      (fun _ _ => (num : ℝ≥0) / (2 : ℝ≥0) ^ b) := by
   refine ⟨⟨Adversary.isPPT_dummyAdversary 1 bitNetPort, trivial⟩, fun _ _ _ _ _ h => h,
     fun κ r C Z draw h => ?_⟩
   obtain ⟨_, hcap, hEnv, _, hAux⟩ := h
   obtain ⟨Z', _, hExt, hEq⟩ := exists_queryBounded_equiv_of_withinEnvControlTime hEnv hcap
   refine Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z hz => ?_
-  exact advantage_exec_silent_dyadic_le b num κ r.env.steps hlt C z 3 le_rfl (hExt κ z)
+  exact advantage_exec_silent_latchedDyadic_le b num κ r.env.steps hlt C z 3 le_rfl (hExt κ z)
     (hEq z (hAux z hz))
 
 open UCSharpnessInternal in
@@ -722,6 +836,7 @@ private theorem exists_headTrigger_schedule :
       IsPPTOn encUnary encBits draw ∧
       RuntimeBudget.IsPolynomial budget ∧
       (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      (∀ κ, κ + 1 ≤ (budget κ).auxLen) ∧
       ∀ κ, WithinRuntime bitPartyPort bitNetPort κ (budget κ) headTriggerEnv draw := by
   let draw : Sampler := fun κ => pure (true :: List.replicate κ true)
   have hdraw : IsPPTOn encUnary encBits draw :=
@@ -730,43 +845,55 @@ private theorem exists_headTrigger_schedule :
         simp only [encUnary_apply, encBits_apply, List.replicate_succ]).isPPTOn
   obtain ⟨budget, hpoly, hcap, hrun⟩ :=
     exists_polyRuntimeSchedule isPPT_headTriggerEnv hdraw (fun _ => 3) (.const 3)
-  exact ⟨draw, budget, rfl, hdraw, hpoly, hcap, hrun⟩
+  have haux : ∀ κ, κ + 1 ≤ (budget κ).auxLen := fun κ => by
+    have hz := (hrun κ).2.2 (true :: List.replicate κ true)
+      (by simp only [draw, ProbComp.eval_pure, PMF.mem_support_pure_iff])
+    simpa only [List.length_cons, List.length_replicate] using hz
+  exact ⟨draw, budget, rfl, hdraw, hpoly, hcap, haux, hrun⟩
 
 open UCSharpnessInternal in
-/-- **Parameterized `< 1` sharpness and input-reading non-vacuity witness for concrete runtime UC:**
-for every binary precision `b` and `0 < num < 2 ^ b`, there exist protocols `X, Y`, word ports
-`party, net`, and an unrestricted `RuntimeBudget` concrete profile `p = ConcreteProfile.ofRuntime
-party net (Profile.all net) (fun _ => 3)` such that:
-1. `(X, Y)` admits a genuine concrete runtime `ConcreteWitness` with error
-   `(r.env.steps : ℝ≥0) * ((num : ℝ≥0) / 2 ^ b)` across all static corruption sets and all
+/-- **Parameterized `< 1` exact-sharpness and input-reading non-vacuity witness for concrete
+runtime UC:** there exists a single `RuntimeBudget.IsPolynomial` schedule `budget` (uniform over
+all `(b, num)`, with `3 ≤ (budget κ).replyCap` and `κ + 1 ≤ (budget κ).auxLen`) certifying
+`WithinRuntime` for the explicit input-reading strict-PPT environment `headTriggerEnv` and
+length-`κ + 1` sampler `draw κ = pure (true :: List.replicate κ true)` over
+`(bitPartyPort, bitNetPort)` such that, for every binary precision `b` and `0 < num < 2 ^ b`
+and `p = ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3)`:
+1. `(silentCoinProto, latchedDyadicCoinProto b num)` admits a concrete runtime `ConcreteWitness`
+   with exact `< 1` error `(num : ℝ≥0) / 2 ^ b` across all static corruption sets and all
    `WithinRuntime` environments and samplers;
-2. an explicit input-reading strict-PPT environment `Z` and input-reading strict-PPT sampler
-   `draw` satisfy `WithinRuntime` along a `RuntimeBudget.IsPolynomial` schedule `budget` (with
-   `3 ≤ (budget κ).replyCap`), attaining exact distinguishing advantage `(num : ℝ≥0) / 2 ^ b < 1`
-   at every `κ` against every simulator `S`;
-3. this refutes every tighter `ConcreteWitness` (for every `S`), every tighter `ConcreteEmulates`,
-   every asymptotic `UC.Computational.Witness` (for every `S`), and asymptotic
-   `UC.Computational.EmulatesOn`. -/
-theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) (hlt : num < 2 ^ b) :
-    ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
-      (party : WordPort (Fin 1 × Bool) (Option Bool))
-      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
-      let A := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
-      let p := ConcreteProfile.ofRuntime party net (Profile.all net) (fun _ => 3)
-      ConcreteWitness p p X Y A A (fun _ r => r)
-        (fun _ r => (r.env.steps : ℝ≥0) * ((num : ℝ≥0) / (2 : ℝ≥0) ^ b)) ∧
-      ∃ (Z : Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-        (draw : Sampler) (budget : ℕ → RuntimeBudget),
-        Z.IsPPT party net ∧
-        IsPPTOn encUnary encBits draw ∧
-        RuntimeBudget.IsPolynomial budget ∧
-        (∀ κ, 3 ≤ (budget κ).replyCap) ∧
-        (∀ κ, WithinRuntime party net κ (budget κ) Z draw) ∧
+2. `headTriggerEnv` attains exact distinguishing advantage `(num : ℝ≥0) / 2 ^ b < 1` on `draw κ`
+   against every simulator `S`, and contrasting advantage `0` on `false :: List.replicate κ true`
+   (of the same length `κ + 1 ≤ (budget κ).auxLen`);
+3. every strictly tighter `ConcreteWitness` (`∃ κ, ε κ (budget κ) < (num : ℝ≥0) / 2 ^ b`, for every
+   simulator `S` and transformer `Φ`), every strictly tighter `ConcreteEmulates`, every asymptotic
+   `UC.Computational.Witness` (for every `S`), and asymptotic `UC.Computational.EmulatesOn` are
+   refuted. -/
+theorem exists_runtime_concreteWitness_sharpness :
+    let A := dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)
+    let p := ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3)
+    let draw : Sampler := fun κ => pure (true :: List.replicate κ true)
+    ∃ budget : ℕ → RuntimeBudget,
+      headTriggerEnv.IsPPT bitPartyPort bitNetPort ∧
+      IsPPTOn encUnary encBits draw ∧
+      RuntimeBudget.IsPolynomial budget ∧
+      (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      (∀ κ, κ + 1 ≤ (budget κ).auxLen) ∧
+      (∀ κ, WithinRuntime bitPartyPort bitNetPort κ (budget κ) headTriggerEnv draw) ∧
+      ∀ (b num : ℕ), 0 < num → num < 2 ^ b →
+        let X := silentCoinProto
+        let Y := latchedDyadicCoinProto b num
+        ConcreteWitness p p X Y A A (fun _ r => r) (fun _ _ => (num : ℝ≥0) / (2 : ℝ≥0) ^ b) ∧
+        ((num : ℝ≥0) / (2 : ℝ≥0) ^ b < 1) ∧
         (∀ (S : ExecAdversary 1 Bool Bool Unit Unit
           (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) (κ : ℕ),
-          Game.advantage (sampled (exec X A ∅ Z) draw κ)
-            (sampled (exec Y S ∅ Z) draw κ) = (num : ℝ≥0) / (2 : ℝ≥0) ^ b) ∧
-        ((num : ℝ≥0) / (2 : ℝ≥0) ^ b < 1) ∧
+          Game.advantage (sampled (exec X A ∅ headTriggerEnv) draw κ)
+            (sampled (exec Y S ∅ headTriggerEnv) draw κ) = (num : ℝ≥0) / (2 : ℝ≥0) ^ b) ∧
+        (∀ (S : ExecAdversary 1 Bool Bool Unit Unit
+          (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) (κ : ℕ),
+          Game.advantage
+            (exec X A ∅ headTriggerEnv κ (false :: List.replicate κ true)).eval
+            (exec Y S ∅ headTriggerEnv κ (false :: List.replicate κ true)).eval = 0) ∧
         (∀ (S : ExecAdversary 1 Bool Bool Unit Unit
           (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
           (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
@@ -777,20 +904,33 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
           ¬ ConcreteEmulates p p X Y Φ ε) ∧
         (∀ (S : ExecAdversary 1 Bool Bool Unit Unit
           (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
-          ¬ Witness party net (Profile.all net) (Profile.all net) X Y A S) ∧
-        ¬ EmulatesOn party net (Profile.all net) (Profile.all net) X Y := by
-  refine ⟨silentCoinProto, dyadicCoinProto b num, bitPartyPort, bitNetPort,
-    concreteWitness_silent_dyadic b num hlt, ?_⟩
-  obtain ⟨draw, budget, hdraw_eq, hdraw, hpoly, hcap, hrun⟩ := exists_headTrigger_schedule
+          ¬ Witness bitPartyPort bitNetPort (Profile.all bitNetPort) (Profile.all bitNetPort)
+            X Y A S) ∧
+        ¬ EmulatesOn bitPartyPort bitNetPort (Profile.all bitNetPort) (Profile.all bitNetPort)
+          X Y := by
+  obtain ⟨draw, budget, hdraw_eq, hdraw, hpoly, hcap, haux, hrun⟩ := exists_headTrigger_schedule
+  subst hdraw_eq
+  refine ⟨budget, isPPT_headTriggerEnv, hdraw, hpoly, hcap, haux, hrun, fun b num hpos hlt => ?_⟩
   have hadv : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
       (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) (κ : ℕ),
       Game.advantage
-        (sampled (exec silentCoinProto (dummyAdversary 1 _ _) ∅ headTriggerEnv) draw κ)
-        (sampled (exec (dyadicCoinProto b num) S ∅ headTriggerEnv) draw κ) =
+        (sampled (exec silentCoinProto (dummyAdversary 1 _ _) ∅ headTriggerEnv)
+          (fun κ => pure (true :: List.replicate κ true)) κ)
+        (sampled (exec (latchedDyadicCoinProto b num) S ∅ headTriggerEnv)
+          (fun κ => pure (true :: List.replicate κ true)) κ) =
         (num : ℝ≥0) / (2 : ℝ≥0) ^ b := fun S κ => by
-    simp only [hdraw_eq, sampled, ProbComp.eval_pure, PMF.pure_bind,
-      eval_exec_silentCoinProto, eval_exec_dyadicCoinProto, ↓reduceIte,
+    simp only [sampled, ProbComp.eval_pure, PMF.pure_bind,
+      eval_exec_silentCoinProto, eval_exec_latchedDyadicCoinProto, ↓reduceIte,
       advantage_dyadicCoinProto_lt hlt]
+  have hzero : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
+      (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) (κ : ℕ),
+      Game.advantage
+        (exec silentCoinProto (dummyAdversary 1 _ _) ∅ headTriggerEnv κ
+          (false :: List.replicate κ true)).eval
+        (exec (latchedDyadicCoinProto b num) S ∅ headTriggerEnv κ
+          (false :: List.replicate κ true)).eval = 0 := fun S κ => by
+    simp only [eval_exec_silentCoinProto, eval_exec_latchedDyadicCoinProto, Bool.false_eq_true,
+      ↓reduceIte, Game.advantage_self]
   have hnotCW : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
       (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
       (Φ : ℕ → RuntimeBudget → RuntimeBudget) (ε : ℕ → RuntimeBudget → ℝ≥0),
@@ -798,15 +938,15 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
       ¬ ConcreteWitness
         (ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3))
         (ConcreteProfile.ofRuntime bitPartyPort bitNetPort (Profile.all bitNetPort) (fun _ => 3))
-        silentCoinProto (dyadicCoinProto b num) (dummyAdversary 1 _ _) S Φ ε := by
+        silentCoinProto (latchedDyadicCoinProto b num) (dummyAdversary 1 _ _) S Φ ε := by
     rintro S Φ ε ⟨κ, hκ⟩
-    exact ConcreteWitness.not_of_lt κ (budget κ) ∅ headTriggerEnv draw
+    exact ConcreteWitness.not_of_lt κ (budget κ) ∅ headTriggerEnv _
       ⟨trivial, hcap κ, hrun κ⟩ (by simpa only [hadv S κ] using hκ)
   have hnotW : ∀ (S : ExecAdversary 1 Bool Bool Unit Unit
       (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
       ¬ Witness bitPartyPort bitNetPort (Profile.all bitNetPort) (Profile.all bitNetPort)
-        silentCoinProto (dyadicCoinProto b num) (dummyAdversary 1 _ _) S := fun S hW => by
-    have hlim := hW.close ∅ headTriggerEnv ⟨isPPT_headTriggerEnv, trivial⟩ draw hdraw 0
+        silentCoinProto (latchedDyadicCoinProto b num) (dummyAdversary 1 _ _) S := fun S hW => by
+    have hlim := hW.close ∅ headTriggerEnv ⟨isPPT_headTriggerEnv, trivial⟩ _ hdraw 0
     simp only [hadv S, pow_zero, one_mul, tendsto_const_nhds_iff] at hlim
     have hpos_frac : (0 : ℝ≥0) < (num : ℝ≥0) / (2 : ℝ≥0) ^ b :=
       div_pos (Nat.cast_pos.mpr hpos) (pow_pos two_pos _)
@@ -814,8 +954,7 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
   have hA_elig : (Profile.all bitNetPort).Eligible bitNetPort
       (dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) :=
     ⟨Adversary.isPPT_dummyAdversary 1 bitNetPort, trivial⟩
-  refine ⟨headTriggerEnv, draw, budget, isPPT_headTriggerEnv, hdraw, hpoly, hcap, hrun, hadv,
-    ?_, hnotCW, ?_, hnotW, ?_⟩
+  refine ⟨concreteWitness_silent_latchedDyadic b num hlt, ?_, hadv, hzero, hnotCW, ?_, hnotW, ?_⟩
   · have hpow : (0 : ℝ≥0) < (2 : ℝ≥0) ^ b := pow_pos two_pos _
     rw [div_lt_one hpow]
     exact_mod_cast hlt
@@ -828,40 +967,54 @@ theorem exists_runtime_concreteWitness_sharpness (b num : ℕ) (hpos : 0 < num) 
 
 open UCSharpnessInternal in
 /-- **Concrete non-vacuity witness for `WithinStageEnvControlTime`:** the input-reading strict-PPT
-environment `headTriggerEnv` extracts along a `RuntimeBudget.IsPolynomial` schedule `budget` to a
-bounded-step family `Z'` satisfying `WithinStageEnvControlTime` at every `κ`, while retaining
-exact distinguishing advantage `1 / 2` between `silentCoinProto` and `dyadicCoinProto 1 1` on
-`true :: List.replicate κ true`. -/
+environment `headTriggerEnv` extracts along a `RuntimeBudget.IsPolynomial` schedule `budget` (with
+`3 ≤ (budget κ).replyCap` and `κ + 1 ≤ (budget κ).auxLen`) to a bounded-step family `Z'`
+satisfying `WithinStageEnvControlTime` over `(bitPartyPort, bitNetPort)` at every `κ`, while
+distinguishing `silentCoinProto` from `dyadicCoinProto 1 1` with exact advantage `1 / 2` on
+`true :: List.replicate κ true` and `0` on `false :: List.replicate κ true` (both of length
+`κ + 1 ≤ (budget κ).auxLen`). -/
 theorem exists_withinStageEnvControlTime_witness :
-    ∃ (X Y : Protocol 1 Bool Bool Unit Unit)
-      (party : WordPort (Fin 1 × Bool) (Option Bool))
-      (net : WordPort (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-      (budget : ℕ → RuntimeBudget)
+    ∃ (budget : ℕ → RuntimeBudget)
       (Z' : ℕ → Environment 1 Bool Bool (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)),
       RuntimeBudget.IsPolynomial budget ∧
       (∀ κ, 3 ≤ (budget κ).replyCap) ∧
+      (∀ κ, κ + 1 ≤ (budget κ).auxLen) ∧
       (∀ κ κ' z', OracleComp.IsQueryBounded (Z' κ κ' z') (2 * (budget κ).env.steps)) ∧
       (∀ κ κ' z', ProbOracleComp.IsQueryBounded (Z' κ κ' z') (budget κ).env.steps) ∧
-      (∀ κ, WithinStageEnvControlTime party net κ (budget κ).replyCap (budget κ).auxLen
-        (budget κ).env (Z' κ)) ∧
+      (∀ κ, WithinStageEnvControlTime bitPartyPort bitNetPort κ (budget κ).replyCap
+        (budget κ).auxLen (budget κ).env (Z' κ)) ∧
       (∀ κ, Game.advantage
-        (exec X (dummyAdversary 1 _ _) ∅ (Z' κ) κ (true :: List.replicate κ true)).eval
-        (exec Y (dummyAdversary 1 _ _) ∅ (Z' κ) κ (true :: List.replicate κ true)).eval =
-          (1 : ℝ≥0) / 2) := by
-  obtain ⟨draw, budget, hdraw_eq, _, hpoly, hcap, hrun⟩ := exists_headTrigger_schedule
+        (exec silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (true :: List.replicate κ true)).eval
+        (exec (dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (true :: List.replicate κ true)).eval = (1 : ℝ≥0) / 2) ∧
+      (∀ κ, Game.advantage
+        (exec silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (false :: List.replicate κ true)).eval
+        (exec (dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (false :: List.replicate κ true)).eval = 0) := by
+  obtain ⟨_, budget, _, _, hpoly, hcap, haux, hrun⟩ := exists_headTrigger_schedule
   choose Z' hQtot hQ hTM hEq using fun κ =>
     exists_queryBounded_stageControl_of_withinEnv (hrun κ).1 le_rfl
-  refine ⟨silentCoinProto, dyadicCoinProto 1 1, bitPartyPort, bitNetPort, budget, Z',
-    hpoly, hcap, hQtot, hQ, hTM, fun κ => ?_⟩
-  have hz : (true :: List.replicate κ true).length ≤ (budget κ).auxLen :=
-    (hrun κ).2.2 _ (by simp [hdraw_eq, ProbComp.eval_pure])
-  obtain ⟨f, s₀, hinitS, hinitD, _⟩ :=
-    exists_stateEquiv_silent_dyadic (b := 1) (num := 1) (by omega) κ ∅
-  have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto ∅ κ _ (budget κ).replyCap (hcap κ)
-    s₀ hinitS (hEq κ _ hz)
-  have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto 1 1) ∅ κ _ (budget κ).replyCap
-    (hcap κ) (f s₀) hinitD (hEq κ _ hz)
-  rw [← hR, ← hI, eval_exec_silentCoinProto, eval_exec_dyadicCoinProto]
-  simpa using advantage_dyadicCoinProto_lt (b := 1) (num := 1) (by omega)
+  have hadv (κ : ℕ) (bit : Bool) :
+      Game.advantage
+        (exec silentCoinProto (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (bit :: List.replicate κ true)).eval
+        (exec (dyadicCoinProto 1 1) (dummyAdversary 1 _ _) ∅ (Z' κ) κ
+          (bit :: List.replicate κ true)).eval =
+        if bit then (1 : ℝ≥0) / 2 else 0 := by
+    have hz : (bit :: List.replicate κ true).length ≤ (budget κ).auxLen := by
+      simpa only [List.length_cons, List.length_replicate] using haux κ
+    have hR := eval_exec_bitProto_eq_of_runEq silentCoinProto ∅ κ _ (budget κ).replyCap (hcap κ)
+      (hEq κ _ hz)
+    have hI := eval_exec_bitProto_eq_of_runEq (dyadicCoinProto 1 1) ∅ κ _ (budget κ).replyCap
+      (hcap κ) (hEq κ _ hz)
+    rw [← hR, ← hI, eval_exec_silentCoinProto, eval_exec_dyadicCoinProto]
+    cases bit
+    · simp only [Bool.false_eq_true, ↓reduceIte, Game.advantage_self]
+    · simpa only [↓reduceIte, Nat.cast_one, pow_one] using
+        advantage_dyadicCoinProto_lt (b := 1) (num := 1) (by omega)
+  exact ⟨budget, Z', hpoly, hcap, haux, hQtot, hQ, hTM,
+    fun κ => hadv κ true, fun κ => hadv κ false⟩
 
 end Cslib.Crypto.Protocols.UC.Computational

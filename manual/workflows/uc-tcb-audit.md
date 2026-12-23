@@ -265,7 +265,7 @@ Lean source, docstrings, and `scripts/check_hardness_assumptions.py --list` for 
 | `foprf` | [OPRF.lean](../../CslibFrontier/Crypto/Protocols/UC/Functionality/OPRF.lean) | 2 | Ticket-counted two-party OPRF (`0` server, `1` client) with lazy evaluation table and ticket-conservation invariant (`foprf_ticket_conservation`). |
 | `fsyncSig` | [SyncSig.lean](../../CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig.lean) | `n` | Synchronous authenticated-round and ideal-PKI signature-chain hybrid functionality used by `DolevStrong`. |
 | `fvss`, `fvssHiding`, `fvssCommitted` | [VSS.lean](../../CslibFrontier/Crypto/Protocols/UC/Functionality/VSS.lean) | `n` | Single-dealer verifiable secret sharing with deal consistency, agreement, binding, validity, and deal-phase privacy. |
-| `indepCoinFunc` | [GlobalSetup.lean](../../CslibFrontier/Crypto/Protocols/UC/GlobalSetup.lean) | 1 | Separation target for `localCoinProto_realizes_indepCoinFunc` vs. `not_gRealizes_coinSetup`. |
+| `indepCoinFunc` | [GlobalSetup.lean](../../CslibFrontier/Crypto/Protocols/UC/GlobalSetup.lean) | 1 | Separation target (revealing its uniform coin on `onBackdoor`) for `localCoinProto_realizes_indepCoinFunc` vs. `not_gRealizes_coinSetup`. |
 
 ### Protocol constructions (snapshot)
 
@@ -313,10 +313,11 @@ separations, and supporting protocol infrastructure.
   asymptotic `not_realizes_fot_of_plainSenderOT` rules out `Realizes` against `fot Bool` when that
   sum is eventually at least `3 / 2 + c` for some `c > 0`.
 - **Local vs. global setup separation** ([GlobalSetup.lean](../../CslibFrontier/Crypto/Protocols/UC/GlobalSetup.lean)):
-  `localCoinProto_realizesWithin_indepCoinFunc` (explicit `0`-error realization, with asymptotic
-  corollary `localCoinProto_realizes_indepCoinFunc`) contrasts with `gAdvantage_coinSetup_eq_half`
-  (exact advantage `= 1 / 2` under shared `coinSetup`, yielding `not_gRealizesWithin_coinSetup` and
-  `not_gRealizes_coinSetup`).
+  `localCoinProto_realizesWithin_indepCoinFunc` (explicit `0`-error realization in the local public
+  1-bit CRS hybrid model `localCoinCRS`, via the programming simulator `localCoinSim` reading
+  `indepCoinFunc.onBackdoor`, with asymptotic corollary `localCoinProto_realizes_indepCoinFunc`)
+  contrasts with `gAdvantage_coinSetup_eq_half` (exact advantage `= 1 / 2` under shared
+  `coinSetup`, yielding `not_gRealizesWithin_coinSetup` and `not_gRealizes_coinSetup`).
 - **Adaptive erasing vs. non-erasing separation** ([UCAdaptiveDummy.lean](../../CslibFrontierTests/Crypto/UCAdaptiveDummy.lean),
   [UCAdaptiveSeparation.lean](../../CslibFrontierTests/Crypto/UCAdaptiveSeparation.lean)):
   `erasing_adaptiveEmulates` proves emulation with erasures, while `not_adaptiveEmulates_nonErasing`

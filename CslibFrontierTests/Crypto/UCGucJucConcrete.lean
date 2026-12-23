@@ -142,7 +142,7 @@ theorem xorWithCoin_gConcrete_compose :
 /-- Concrete `1 / 2` global-setup non-programmability separation against `coinSetup` (valid for
 every simulator `S` at call budget `2`). -/
 theorem coinSetup_nonprogrammable_concrete
-    (S : GlobalExecAdversary 1 Unit Bool Unit Unit
+    (S : GlobalExecAdversary 1 Unit Bool Unit Bool
       (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (netSpec Unit Bool)) :
     ¬ Game.IndistinguishableWithin (gDummyGame coinSetup coinReaderProto)
         (gGame coinSetup indepCoinFunc.toGlobalProtocol S) gWithinCalls
@@ -154,7 +154,7 @@ theorem coinSetup_nonprogrammable_concrete
 exact advantage `1 / 2 > 1 / 4` at `qZ = 1` for every simulator `S`. -/
 theorem not_gCompose_xorWithCoin_indepCoin_quarter
     (S : GlobalExecAdversary 1 Unit Bool (Unit ⊕ RoutedNetQ 1 Unit Unit)
-      (Unit ⊕ RoutedNetR Bool Unit) (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
+      (Unit ⊕ RoutedNetR Bool Bool) (RoutedNetQ 1 Unit (Unit ⊕ RoutedNetQ 1 Unit Unit))
       (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) (netSpec Unit Bool)) :
     ¬ Game.IndistinguishableWithin
       (gDummyGame coinSetup (gCompose xorWithCoin coinReaderProto))

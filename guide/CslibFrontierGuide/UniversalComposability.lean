@@ -902,7 +902,9 @@ static, single-session layer exposing a shared setup oracle directly to _all_ pa
 adversary/simulator, and the environment `Z` simultaneously. Shared-setup composition
 {name}`GRealizes.compose` still holds under {name}`GRealizes`, but non-programmability strictly
 separates global from local setup: {name}`localCoinProto` UC-realizes {name}`indepCoinFunc` with
-zero error when `coinSetup` is private, whereas {name}`coinReaderProto` _cannot_ GUC-realize
+zero error when `coinSetup` is exposed as a local CRS ({name}`localCoinCRS`, where
+{name}`localCoinSim` reads `r` from `indepCoinFunc.onBackdoor` and programs the simulated local
+CRS), whereas {name}`coinReaderProto` _cannot_ GUC-realize
 {name}`indepCoinFunc` when `coinSetup` is global ({name}`not_gRealizes_coinSetup`), because `Z`
 queries `coinSetup` directly and checks equality with party `0`'s output:
 
