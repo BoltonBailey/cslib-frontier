@@ -66,10 +66,10 @@ polynomial time over Hadamard, NOT, CNOT and Toffoli. -/
 /-- Nondeterministic quantum polynomial time is the union of the polynomial time-uniform classes
 `NQTIME[n ^ k]`. -/
 theorem NQP_eq_iUnion_NQTIME : NQP enc = ⋃ k : ℕ, NQTIME enc fun n => n ^ k := by
-  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_) (Set.iUnion_subset fun _ _ ⟨F, _, hF⟩ =>
-    ⟨F, hF⟩)
+  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_)
+    (Set.iUnion_subset fun _ _ ⟨F, hU, hF⟩ => ⟨hU.toUniformCircuitFamily (by fun_prop), hF⟩)
   obtain ⟨d, hd⟩ := F.exists_polynomial_timeUniform
-  exact Set.mem_iUnion.mpr ⟨d, F, hd, hF⟩
+  exact Set.mem_iUnion.mpr ⟨d, F.toCircuitFamily, hd, hF⟩
 
 /-- The nonzero acceptance probability of an elementary circuit detects a nonzero GapP
 numerator in the exact path sum. -/

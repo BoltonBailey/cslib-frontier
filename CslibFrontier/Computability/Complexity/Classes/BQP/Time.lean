@@ -10,37 +10,37 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BQP
 public import CslibFrontier.Computability.Complexity.Classes.FunctionTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
 # Quantum time classes
 
 `BQTIME enc t` (`Cslib.Complexity.BQTIME`) is the class of problems decided with bounded error by
-the polynomial-time uniform families of quantum circuits of `Cslib.Complexity.BQP` that are
-`t`-time uniform (`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`): given the input length `n`
-in unary, both the ancilla count `F.width n - n` (in unary; exact since `n ≤ F.width n`) and the
-gate-code list `F.gates n` (encoded via `encList encGateCode`) are computable by a deterministic
-multi-tape Turing machine in time `c₁ * t n + c₂`, for constants `c₁` and `c₂`
+a `t`-time uniform (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits
+(`Cslib.Quantum.CircuitFamily`) over the Hadamard, NOT, CNOT and Toffoli gates: given the input
+length `n` in unary, both the ancilla count `F.width n - n` (in unary; exact since `n ≤ F.width n`)
+and the gate-code list `F.gates n` (encoded via `encList encGateCode`) are computable by a
+deterministic multi-tape Turing machine in time `c₁ * t n + c₂`, for constants `c₁` and `c₂`
 (`Cslib.Complexity.FTIME`).
 
 Because each gate contributes at least one bit to `encList encGateCode (F.gates n)` and a machine
 running in time `c₁ * t n + c₂` writes at most that many output bits, `t`-time uniformity implies
 a gate-count bound `(F.gates n).length ≤ c₁ * t n + c₂`
-(`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform.exists_gate_bound`), while preventing the
-classical generator from executing an arbitrary polynomial-time computation on `1 ^ n` and
-hardcoding the answer into a small circuit. Because `encGateCode` writes wire indices in unary,
-producing `m` gates touching wires up to `w` pays for their unary serialization (up to `O(m * w)`
-bits); this shifts polynomial time bounds by at most a polynomial factor (for instance, `n` gates
-spanning `n` wires sit at `t n = n ^ 2` rather than `t n = n`), and sublinear bounds `t n = o(n)`
-collapse the generator to constant time on unary inputs (compare
-`Cslib.Complexity.DTIME_eq_const_of_isLittleO`).
+(`Cslib.Quantum.CircuitFamily.IsTimeUniform.exists_gate_bound`), while preventing the classical
+generator from executing an arbitrary polynomial-time computation on `1 ^ n` and hardcoding the
+answer into a small circuit. Because `encGateCode` writes wire indices in unary, producing `m` gates
+touching wires up to `w` pays for their unary serialization (up to `O(m * w)` bits); this shifts
+polynomial time bounds by at most a polynomial factor (for instance, `n` gates spanning `n` wires
+sit at `t n = n ^ 2` rather than `t n = n`), and sublinear bounds `t n = o(n)` collapse the
+generator to constant time on unary inputs (compare `Cslib.Complexity.DTIME_eq_const_of_isLittleO`).
 
-The families remain polynomial-time uniform (`Cslib.Quantum.UniformCircuitFamily`), so every
-circuit has polynomially many gates anyway, and `BQTIME enc t` is only meaningful for polynomially
-bounded `t`: it always lies in `BQP` (`Cslib.Complexity.BQTIME_subset_BQP`), and the `t`-time
-uniformity condition no longer constrains the family once `t` dominates every polynomial. `BQP` is
-the union of the classes `BQTIME[n ^ k]` (`Cslib.Complexity.BQP_eq_iUnion_BQTIME`).
+Unlike `UniformCircuitFamily`, a `CircuitFamily` imposes no polynomial-time ceiling on the
+generator, so `BQTIME enc t` is genuinely meaningful for super-polynomial bounds `t` (such as
+exponential quantum time `BQTIME enc (2 ^ ·)`). When `t` is polynomially bounded, `t`-time
+uniformity implies polynomial-time uniformity
+(`Cslib.Quantum.CircuitFamily.IsTimeUniform.toUniformCircuitFamily`), so `BQTIME enc t ⊆ BQP enc`
+(`Cslib.Complexity.BQTIME_subset_BQP`), and `BQP` is the union of the classes `BQTIME[n ^ k]`
+(`Cslib.Complexity.BQP_eq_iUnion_BQTIME`).
 
 The same `t`-time uniform families define three more classes, by other acceptance conditions:
 
@@ -65,13 +65,17 @@ The same `t`-time uniform families define three more classes, by other acceptanc
 
 ## Main definitions
 
-* `Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`: `t`-time uniformity of a circuit family.
+* `Cslib.Quantum.CircuitFamily`: families of well-formed quantum circuits without a polynomial-time
+  uniformity ceiling.
+* `Cslib.Quantum.CircuitFamily.IsTimeUniform`: `t`-time uniformity of a circuit family.
 * `Cslib.Complexity.BQTIME`, `Cslib.Complexity.NQTIME`, `Cslib.Complexity.EQTIME`,
   `Cslib.Complexity.PostBQTIME`.
 
 ## Main results
 
-* `Cslib.Complexity.BQTIME_subset_BQP`: every `BQTIME` class lies in `BQP`.
+* `Cslib.Quantum.CircuitFamily.IsTimeUniform.toUniformCircuitFamily`: a `t`-time uniform circuit
+  family for polynomially bounded `t` is polynomial-time uniform.
+* `Cslib.Complexity.BQTIME_subset_BQP`: every polynomial-time `BQTIME` class lies in `BQP`.
 * `Cslib.Complexity.BQP_eq_iUnion_BQTIME`: `BQP = ⋃ k, BQTIME[n ^ k]`.
 * `Cslib.Complexity.EQTIME_subset_NQTIME`, `Cslib.Complexity.EQTIME_subset_BQTIME`: exact quantum
   time is nondeterministic and bounded-error quantum time.
@@ -86,60 +90,177 @@ The same `t`-time uniform families define three more classes, by other acceptanc
 -/
 @[expose] public section
 
+namespace Cslib.Quantum
+
+open Turing.MultiTapeTM Cslib.Complexity
+
+/-- A **family of quantum circuits** over the Hadamard, NOT, CNOT and Toffoli gates, with no
+built-in polynomial-time uniformity restriction. On inputs of length `n`, it uses a register of
+`width n` qubits, at least `n` and at least one, and the well-formed gate codes `gates n`. -/
+structure CircuitFamily where
+  /-- The number of qubits used on inputs of length `n`. -/
+  width : ℕ → ℕ
+  /-- The gate codes of the circuit used on inputs of length `n`, applied first to last. -/
+  gates : ℕ → List GateCode
+  le_width : ∀ n, n ≤ width n
+  width_pos : ∀ n, 0 < width n
+  wellFormed : ∀ n, ∀ g ∈ gates n, g.WellFormed (width n)
+
+namespace CircuitFamily
+
+/-- The **acceptance probability** of the family on the input word `x`: its circuit for inputs of
+length `|x|`, started in `|x 0^{m - |x|}⟩`, ends with qubit `0` measured in state `1`. -/
+noncomputable def acceptProb (F : CircuitFamily) (x : List Bool) : ℝ :=
+  Quantum.acceptProb (F.width x.length) (F.gates x.length) x
+
+/-- The probability that the final measurement of the family's circuit on the input word `x` finds
+every qubit of `S` in state `1`. -/
+noncomputable def onesProb (F : CircuitFamily) (S : List ℕ) (x : List Bool) : ℝ :=
+  Quantum.onesProb (F.width x.length) (F.gates x.length) S x
+
+/-- Acceptance probability is the probability that qubit `0` reads `1`. -/
+theorem acceptProb_eq_onesProb (F : CircuitFamily) (x : List Bool) :
+    F.acceptProb x = F.onesProb [0] x :=
+  rfl
+
+/-- The **postselected acceptance probability** of the family on the input word `x`: the probability
+that qubit `0` reads `1` conditioned on qubit `1` reading `1`. It is `0` when qubit `1` never reads
+`1`. -/
+noncomputable def postselectedAcceptProb (F : CircuitFamily) (x : List Bool) : ℝ :=
+  F.onesProb [0, 1] x / F.onesProb [1] x
+
+/-- A quantum circuit family is **`t`-time uniform** when, given the input length `n` in unary,
+both its ancilla count `F.width n - n` (in unary; exact since `F.le_width n` gives `n ≤ F.width n`)
+and its gate-code list `F.gates n` (in `encList encGateCode`) are computable in deterministic time
+`O(t n)` (`Cslib.Complexity.FTIME`). -/
+def IsTimeUniform (F : CircuitFamily) (t : ℕ → ℕ) : Prop :=
+  (fun n => F.width n - n) ∈ FTIME encUnary encUnary t ∧
+    F.gates ∈ FTIME encUnary (encList encGateCode) t
+
+/-- Increasing the time bound preserves `t`-time uniformity. -/
+theorem IsTimeUniform.mono {F : CircuitFamily} {t₁ t₂ : ℕ → ℕ} (ht : ∀ n, t₁ n ≤ t₂ n)
+    (h : F.IsTimeUniform t₁) : F.IsTimeUniform t₂ :=
+  ⟨FTIME_mono ht h.1, FTIME_mono ht h.2⟩
+
+/-- The gate count of a `t`-time uniform circuit family is bounded by `c₁ * t n + c₂` for constants
+`c₁` and `c₂`, since each gate contributes at least one bit to `encList encGateCode (F.gates n)`. -/
+theorem IsTimeUniform.exists_gate_bound {F : CircuitFamily} {t : ℕ → ℕ} (h : F.IsTimeUniform t) :
+    ∃ c₁ c₂ : ℕ, ∀ n, (F.gates n).length ≤ c₁ * t n + c₂ := by
+  obtain ⟨c₁, c₂, _, hg⟩ := h.2
+  refine ⟨c₁, c₂, fun n => (length_le_length_encList encGateCode (F.gates n)).trans ?_⟩
+  simpa [encUnary_apply] using hg.length_le n
+
+private theorem computableInPolyTime_of_mem_FTIME {β : Type} {encOut : β ↪ List Bool}
+    {f : ℕ → β} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) (hf : f ∈ FTIME encUnary encOut t) :
+    ComputableInPolyTime f encUnary encOut := by
+  obtain ⟨c₁, c₂, _, hcomp⟩ := hf
+  exact hcomp.computableInPolyTime (t := fun n => c₁ * t n + c₂) (by fun_prop)
+
+/-- A `t`-time uniform circuit family for a polynomially bounded time bound `t` is polynomial-time
+uniform (`Cslib.Quantum.UniformCircuitFamily`). -/
+def IsTimeUniform.toUniformCircuitFamily {F : CircuitFamily} {t : ℕ → ℕ}
+    (ht : PolynomiallyBounded t) (h : F.IsTimeUniform t) : UniformCircuitFamily where
+  width := F.width
+  gates := F.gates
+  computableInPolyTime_width := by
+    have hanc := computableInPolyTime_of_mem_FTIME ht h.1
+    have hadd : ComputableInPolyTime (fun n => n + (F.width n - n)) encUnary encUnary :=
+      ComputableInPolyTime.id'.unary_add' hanc
+    have heq : (fun n => n + (F.width n - n)) = F.width :=
+      funext fun n => Nat.add_sub_of_le (F.le_width n)
+    exact heq ▸ hadd
+  computableInPolyTime_gates := by exact computableInPolyTime_of_mem_FTIME ht h.2
+  le_width := F.le_width
+  width_pos := F.width_pos
+  wellFormed := F.wellFormed
+
+@[simp] theorem IsTimeUniform.toUniformCircuitFamily_acceptProb {F : CircuitFamily} {t : ℕ → ℕ}
+    (ht : PolynomiallyBounded t) (h : F.IsTimeUniform t) (x : List Bool) :
+    (h.toUniformCircuitFamily ht).acceptProb x = F.acceptProb x :=
+  rfl
+
+@[simp] theorem IsTimeUniform.toUniformCircuitFamily_onesProb {F : CircuitFamily} {t : ℕ → ℕ}
+    (ht : PolynomiallyBounded t) (h : F.IsTimeUniform t) (S : List ℕ) (x : List Bool) :
+    (h.toUniformCircuitFamily ht).onesProb S x = F.onesProb S x :=
+  rfl
+
+@[simp] theorem IsTimeUniform.toUniformCircuitFamily_postselectedAcceptProb {F : CircuitFamily}
+    {t : ℕ → ℕ} (ht : PolynomiallyBounded t) (h : F.IsTimeUniform t) (x : List Bool) :
+    (h.toUniformCircuitFamily ht).postselectedAcceptProb x = F.postselectedAcceptProb x :=
+  rfl
+
+end CircuitFamily
+
+/-- Forget the polynomial-time uniformity certificate of a `UniformCircuitFamily`. -/
+def UniformCircuitFamily.toCircuitFamily (F : UniformCircuitFamily) : CircuitFamily where
+  width := F.width
+  gates := F.gates
+  le_width := F.le_width
+  width_pos := F.width_pos
+  wellFormed := F.wellFormed
+
+@[simp] theorem UniformCircuitFamily.toCircuitFamily_width (F : UniformCircuitFamily) :
+    F.toCircuitFamily.width = F.width :=
+  rfl
+
+@[simp] theorem UniformCircuitFamily.toCircuitFamily_gates (F : UniformCircuitFamily) :
+    F.toCircuitFamily.gates = F.gates :=
+  rfl
+
+@[simp] theorem UniformCircuitFamily.toCircuitFamily_acceptProb (F : UniformCircuitFamily)
+    (x : List Bool) : F.toCircuitFamily.acceptProb x = F.acceptProb x :=
+  rfl
+
+@[simp] theorem UniformCircuitFamily.toCircuitFamily_onesProb (F : UniformCircuitFamily)
+    (S : List ℕ) (x : List Bool) : F.toCircuitFamily.onesProb S x = F.onesProb S x :=
+  rfl
+
+@[simp] theorem UniformCircuitFamily.toCircuitFamily_postselectedAcceptProb
+    (F : UniformCircuitFamily) (x : List Bool) :
+    F.toCircuitFamily.postselectedAcceptProb x = F.postselectedAcceptProb x :=
+  rfl
+
+end Cslib.Quantum
+
 namespace Cslib.Complexity
 
 open Quantum Turing.MultiTapeTM
 
 variable {α : Type}
 
-/-- A polynomial-time uniform quantum circuit family is **`t`-time uniform** when, given the input
-length `n` in unary, both its ancilla count `F.width n - n` (in unary; exact since `F.le_width n`
-gives `n ≤ F.width n`) and its gate-code list `F.gates n` (in `encList encGateCode`) are computable
-in deterministic time `O(t n)` (`Cslib.Complexity.FTIME`). -/
-def _root_.Cslib.Quantum.UniformCircuitFamily.IsTimeUniform (F : UniformCircuitFamily)
-    (t : ℕ → ℕ) : Prop :=
-  (fun n => F.width n - n) ∈ FTIME encUnary encUnary t ∧
-    F.gates ∈ FTIME encUnary (encList encGateCode) t
-
 /-- **Bounded-error quantum time** `t`: the problems decided with bounded error, with respect to
 the encoding `enc` of instances, by a `t`-time uniform
-(`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`) polynomial-time uniform family of quantum
-circuits over the Hadamard, NOT, CNOT and Toffoli gates (`Cslib.Quantum.UniformCircuitFamily`).
-Members are accepted with probability at least `2 / 3` and other instances with probability at most
-`1 / 3`.
-
-Since the families remain polynomial-time uniform, their circuits have polynomially many gates in
-any case, so the class is only meaningful for polynomially bounded `t`. -/
+(`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard, NOT,
+CNOT and Toffoli gates (`Cslib.Quantum.CircuitFamily`). Members are accepted with probability at
+least `2 / 3` and other instances with probability at most `1 / 3`. -/
 def BQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ F : UniformCircuitFamily, F.IsTimeUniform t ∧
+  {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, (a ∈ A → 2 / 3 ≤ F.acceptProb (enc a)) ∧ (a ∉ A → F.acceptProb (enc a) ≤ 1 / 3)}
 
 /-- **Nondeterministic quantum time** `t`: the problems whose members, with respect to the encoding
 `enc` of instances, are exactly the instances accepted with nonzero probability by a `t`-time
-uniform (`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`) polynomial-time uniform family of
-quantum circuits over the Hadamard, NOT, CNOT and Toffoli gates
-(`Cslib.Quantum.UniformCircuitFamily`). -/
+uniform (`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard,
+NOT, CNOT and Toffoli gates (`Cslib.Quantum.CircuitFamily`). -/
 def NQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ F : UniformCircuitFamily, F.IsTimeUniform t ∧
+  {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, a ∈ A ↔ 0 < F.acceptProb (enc a)}
 
 /-- **Exact quantum time** `t` over the Hadamard, NOT, CNOT and Toffoli gates: the problems decided
 without error, with respect to the encoding `enc` of instances, by a `t`-time uniform
-(`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`) polynomial-time uniform family of quantum
-circuits. Members are accepted with probability `1` and other instances with probability `0`. -/
+(`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits. Members are accepted with
+probability `1` and other instances with probability `0`. -/
 def EQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ F : UniformCircuitFamily, F.IsTimeUniform t ∧
+  {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, (a ∈ A → F.acceptProb (enc a) = 1) ∧ (a ∉ A → F.acceptProb (enc a) = 0)}
 
 /-- **Postselected bounded-error quantum time** `t`: the problems decided with bounded error after
 postselection, with respect to the encoding `enc` of instances, by a `t`-time uniform
-(`Cslib.Quantum.UniformCircuitFamily.IsTimeUniform`) polynomial-time uniform family of quantum
-circuits over the Hadamard, NOT, CNOT and Toffoli gates. On every instance qubit `1` reads `1` with
-nonzero probability, and conditioned on that
-(`Cslib.Quantum.UniformCircuitFamily.postselectedAcceptProb`) members are accepted with probability
-at least `2 / 3` and other instances with probability at most `1 / 3`. -/
+(`Cslib.Quantum.CircuitFamily.IsTimeUniform`) family of quantum circuits over the Hadamard, NOT,
+CNOT and Toffoli gates. On every instance qubit `1` reads `1` with nonzero probability, and
+conditioned on that (`Cslib.Quantum.CircuitFamily.postselectedAcceptProb`) members are accepted
+with probability at least `2 / 3` and other instances with probability at most `1 / 3`. -/
 def PostBQTIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
-  {A | ∃ F : UniformCircuitFamily, F.IsTimeUniform t ∧
+  {A | ∃ F : CircuitFamily, F.IsTimeUniform t ∧
     ∀ a, 0 < F.onesProb [1] (enc a) ∧ (a ∈ A → 2 / 3 ≤ F.postselectedAcceptProb (enc a)) ∧
       (a ∉ A → F.postselectedAcceptProb (enc a) ≤ 1 / 3)}
 
@@ -157,18 +278,9 @@ theorem EQTIME_subset_BQTIME (t : ℕ → ℕ) : EQTIME enc t ⊆ BQTIME enc t :
   fun _ ⟨F, hF, hacc⟩ => ⟨F, hF, fun a =>
     ⟨fun ha => (hacc a).1 ha ▸ by norm_num, fun ha => (hacc a).2 ha ▸ by norm_num⟩⟩
 
-/-- Every `BQTIME` class lies in `BQP`. -/
-theorem BQTIME_subset_BQP (t : ℕ → ℕ) : BQTIME enc t ⊆ BQP enc :=
-  fun _ ⟨F, _, hacc⟩ => ⟨F, hacc⟩
-
-/-- The gate count of a `t`-time uniform circuit family is bounded by `c₁ * t n + c₂` for constants
-`c₁` and `c₂`, since each gate contributes at least one bit to `encList encGateCode (F.gates n)`. -/
-theorem _root_.Cslib.Quantum.UniformCircuitFamily.IsTimeUniform.exists_gate_bound
-    {F : UniformCircuitFamily} {t : ℕ → ℕ} (h : F.IsTimeUniform t) :
-    ∃ c₁ c₂ : ℕ, ∀ n, (F.gates n).length ≤ c₁ * t n + c₂ := by
-  obtain ⟨c₁, c₂, _, hg⟩ := h.2
-  refine ⟨c₁, c₂, fun n => (length_le_length_encList encGateCode (F.gates n)).trans ?_⟩
-  simpa [encUnary_apply] using hg.length_le n
+/-- Every polynomial-time `BQTIME` class lies in `BQP`. -/
+theorem BQTIME_subset_BQP {t : ℕ → ℕ} (ht : PolynomiallyBounded t) : BQTIME enc t ⊆ BQP enc :=
+  fun _ ⟨_, hF, hacc⟩ => ⟨hF.toUniformCircuitFamily ht, hacc⟩
 
 private theorem exists_pow_mem_FTIME {β : Type} {encOut : β ↪ List Bool} {f : ℕ → β}
     (hf : ComputableInPolyTime f encUnary encOut) :
@@ -191,7 +303,7 @@ private theorem exists_pow_mem_FTIME {β : Type} {encOut : β ↪ List Bool} {f 
 
 /-- Every polynomial-time uniform circuit family is `n ^ d`-time uniform for some degree `d`. -/
 theorem _root_.Cslib.Quantum.UniformCircuitFamily.exists_polynomial_timeUniform
-    (F : UniformCircuitFamily) : ∃ d : ℕ, F.IsTimeUniform fun n => n ^ d := by
+    (F : UniformCircuitFamily) : ∃ d : ℕ, F.toCircuitFamily.IsTimeUniform fun n => n ^ d := by
   have hanc : ComputableInPolyTime (fun n => F.width n - n) encUnary encUnary :=
     F.computableInPolyTime_width.unary_sub' .id'
   obtain ⟨d₁, h₁⟩ := exists_pow_mem_FTIME hanc
@@ -206,10 +318,12 @@ theorem _root_.Cslib.Quantum.UniformCircuitFamily.exists_polynomial_gate_bound
   ⟨d, hd.exists_gate_bound⟩
 
 /-- **`BQP` is the union of the polynomial quantum time classes** `BQTIME[n ^ k]`: every
-polynomial-time uniform family is `n ^ d`-time uniform for some `d`. -/
+polynomial-time uniform family is `n ^ d`-time uniform for some `d`, and conversely every
+`n ^ k`-time uniform family is polynomial-time uniform. -/
 theorem BQP_eq_iUnion_BQTIME : BQP enc = ⋃ k : ℕ, BQTIME enc fun n => n ^ k := by
-  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_) (Set.iUnion_subset fun _ => BQTIME_subset_BQP _)
+  refine Set.Subset.antisymm (fun A ⟨F, hF⟩ => ?_)
+    (Set.iUnion_subset fun _ => BQTIME_subset_BQP (by fun_prop))
   obtain ⟨d, hd⟩ := F.exists_polynomial_timeUniform
-  exact Set.mem_iUnion.mpr ⟨d, F, hd, hF⟩
+  exact Set.mem_iUnion.mpr ⟨d, F.toCircuitFamily, hd, hF⟩
 
 end Cslib.Complexity

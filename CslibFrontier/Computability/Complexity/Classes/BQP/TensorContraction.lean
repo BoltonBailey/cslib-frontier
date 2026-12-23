@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.GenericRAM.Native.ExpTimePolySpace
 import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.ContractionCall
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.BitString
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.Linear
 
 /-!
@@ -39,8 +39,8 @@ So the projected gaps of polynomial-time computed circuits are computed by one m
 `2 ^ (A (L + 1) / √⌊log₂ (L + 2)⌋)` times a polynomial in the input length, and in polynomial space
 (`QuantumContraction.exists_computableInO_gapValue`), and so is any polynomial-time rule applied to
 two of them (`QuantumContraction.exists_computableInO_rule`). The gaps are exact, so a rule can
-test a probability for zero or compare two probabilities. For a uniform family with `O(T)` gates
-and `max n 2 ≤ T n`, a problem decided by such a rule lies in `⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`,
+test a probability for zero or compare two probabilities. For a `T`-time uniform family with
+`max n 2 ≤ T n`, a problem decided by such a rule lies in `⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`,
 with a joint polynomial space bound `T ^ d`
 (`QuantumContraction.exists_decidableInTimeAndSpace_of_onesProb`):
 
@@ -287,13 +287,40 @@ theorem onesProb_eq_gapValue {m : ℕ} {gs : List GateCode} (hgs : ∀ g ∈ gs,
 
 variable {α : Type} {enc : α ↪ List Bool} {T : ℕ → ℕ}
 
+private theorem computableInOWithOutput_of_mem_FTIME {β : Type} {encOut : β ↪ List Bool}
+    {f : ℕ → β} {t : ℕ → ℕ} (hf : f ∈ FTIME encUnary encOut t) :
+    ComputableInOWithOutput f encUnary encOut t t := by
+  obtain ⟨c₁, c₂, _, hcomp⟩ := hf
+  obtain ⟨c, hc⟩ := hcomp.exists_space_linear
+  refine ⟨max (c₁ + c₂) (c * (c₁ + c₂) + c), hc.mono (fun n => ?_) (fun n => ?_), fun n => ?_⟩
+  · simp only [encUnary_apply, List.length_replicate]
+    have hle : c₁ + c₂ ≤ max (c₁ + c₂) (c * (c₁ + c₂) + c) := le_max_left _ _
+    nlinarith
+  · simp only [encUnary_apply, List.length_replicate]
+    have hle : c * (c₁ + c₂) + c ≤ max (c₁ + c₂) (c * (c₁ + c₂) + c) := le_max_right _ _
+    have hmul : c * (c₁ * t n + c₂) + c ≤ (c * (c₁ + c₂) + c) * (t n + 1) := by
+      have : c * (c₁ * t n + c₂) ≤ c * ((c₁ + c₂) * (t n + 1)) :=
+        Nat.mul_le_mul_left c (by nlinarith)
+      nlinarith
+    exact hmul.trans (Nat.mul_le_mul_right _ hle)
+  · have hlen := hcomp.length_le n
+    simp only [encUnary_apply, List.length_replicate] at hlen
+    have hle : c₁ + c₂ ≤ max (c₁ + c₂) (c * (c₁ + c₂) + c) := le_max_left _ _
+    nlinarith
+
+private abbrev WfCircuit :=
+  {p : List GateCode × List Bool // ∀ g ∈ p.1, g.WellFormed p.2.length}
+
+private def encWfCircuit : WfCircuit ↪ List Bool :=
+  (Function.Embedding.subtype _).trans (encProd (encList encGateCode) encBits)
+
 /-- **Deciding by two projected gaps in time `2 ^ O(T / √log T)` and space `T ^ O(1)`.** For `T`
-with `max n 2 ≤ T n`, a uniform family with `O(T)` gates and lists `S` and `P` of measured qubits,
-a problem is decided by one deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and
+with `max n 2 ≤ T n`, a `T`-time uniform family and lists `S` and `P` of measured qubits, a
+problem is decided by one deterministic machine within time `2 ^ (C T n / √⌊log₂ (T n)⌋)` and
 workspace `T n ^ d` when a polynomial-time `rule` decides it from any two numerators `g` and `g'`
 over a common power of two of the probabilities that the qubits of `S` and of `P` read `1`. -/
 theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n)
-    {F : UniformCircuitFamily} {c₁ c₂ : ℕ} (hgates : ∀ n, (F.gates n).length ≤ c₁ * T n + c₂)
+    {F : CircuitFamily} (hF : F.IsTimeUniform T)
     (S P : List ℕ) {rule : ℕ × ℕ → Bool}
     (hrule : ComputableInPolyTime rule (encProd encNat encNat) encBool) {L : Set α}
     (hL : ∀ a (g g' r : ℕ), F.onesProb S (enc a) = g / 2 ^ r →
@@ -301,68 +328,103 @@ theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n
     ∃ C d : ℕ, DecidableInTimeAndSpace L enc
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
-  have hgates' := F.computableInPolyTime_gates
-  have hwidth := F.computableInPolyTime_width
+  obtain ⟨c₁, c₂, hgates⟩ := hF.exists_gate_bound
   let gs : α → List GateCode := fun a => F.gates (enc a).length
   let X : α → List Bool := fun a =>
     enc a ++ List.replicate (F.width (enc a).length - (enc a).length) false
-  have hgs : ComputableInPolyTime gs enc (encList encGateCode) := by dsimp only [gs]; fun_prop
-  have henc : ComputableInPolyTime (fun a => enc a) enc encBits := of_eq fun _ => rfl
-  have hX : ComputableInPolyTime X enc encBits := by dsimp only [X]; fun_prop
-  have hwf (a : α) : ∀ g ∈ gs a, g.WellFormed (X a).length := by
-    have : (X a).length = F.width (enc a).length := by
-      have := F.le_width (enc a).length
-      simp only [X, List.length_append, List.length_replicate]
-      omega
-    rw [this]
-    exact F.wellFormed _
-  obtain ⟨A, e, hc⟩ := exists_computableInO_rule (const S) (const P) hgs hX hwf hrule
-  obtain ⟨K, hK, -⟩ := hc
-  -- correctness
+  have hwf (a : α) : ∀ g ∈ gs a, g.WellFormed (X a).length :=
+    (by simp only [X, List.length_append, List.length_replicate,
+      Nat.add_sub_of_le (F.le_width _)] : (X a).length = F.width (enc a).length) ▸ F.wellFormed _
+  let prep : α → WfCircuit := fun a => ⟨(gs a, X a), hwf a⟩
+  have hadd_le (a : α) : (enc a).length + T (enc a).length ≤ 2 * (T (enc a).length + 1) := by
+    have := (le_max_left _ _).trans (hTn (enc a).length)
+    omega
+  have hlenO : ComputableInOWithOutput (fun a : α => (enc a).length) enc encUnary
+      (fun a => (enc a).length) (fun a => (enc a).length) :=
+    (ComputableInOWithOutput.lengthUnary.comp (ComputableInOWithOutput.of_eq
+      (f := enc) (encMid := encBits) fun _ => rfl)).mono 2
+        (fun _ => by omega) (fun _ => by omega)
+  have hgsO : ComputableInOWithOutput gs enc (encList encGateCode)
+      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
+    ((computableInOWithOutput_of_mem_FTIME hF.2).comp hlenO).mono 2 hadd_le hadd_le
+  have hpadO := (ComputableInOWithOutput.of_linear (ComputableInDegree.bitsReplicate false)
+    ).comp_linear (((computableInOWithOutput_of_mem_FTIME hF.1).comp hlenO).mono 2 hadd_le hadd_le)
+  have hXO : ComputableInOWithOutput X enc encBits
+      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
+    ((ComputableInOWithOutput.of_eq (f := enc) (encMid := encBits) fun _ => rfl).append hpadO
+      fun _ => rfl).mono 2 hadd_le hadd_le
+  have hprepO : ComputableInOWithOutput prep enc encWfCircuit
+      (fun a => T (enc a).length) (fun a => T (enc a).length) :=
+    ((hgsO.prod hXO).of_enc_eq (encC := encWfCircuit) (g := prep) fun _ => rfl).mono 2
+      (fun _ => by omega) (fun _ => by omega)
+  obtain ⟨A, e, hsim⟩ := exists_computableInO_rule (enc := encWfCircuit) (const S) (const P)
+    ((ComputableInPolyTime.fst (encList encGateCode) encBits).comp
+      (ComputableInPolyTime.of_eq fun _ => rfl))
+    ((ComputableInPolyTime.snd (encList encGateCode) encBits).comp
+      (ComputableInPolyTime.of_eq fun _ => rfl))
+    (fun p => p.property) hrule
+  obtain ⟨M, hM⟩ := hprepO.length_le
+  obtain ⟨K, hK, -⟩ := hsim.comp hprepO
   have hcorrect (a : α) :
       a ∈ L ↔ rule (gapValue S (gs a) (X a), gapValue P (gs a) (X a)) = true :=
     hL a _ _ _ (onesProb_eq_gapValue (F.wellFormed _) S (F.le_width _))
       (onesProb_eq_gapValue (F.wellFormed _) P (F.le_width _))
-  -- the bounds
-  set C₀ := 2 * A * (c₁ + c₂ + 2) + 2 * e
+  set e' := max e 1
+  set B₀ := (M + 1) ^ e'
+  set C₀ := 2 * A * (c₁ + c₂ + 2) + 2 * e'
   set D₀ := 2 * A * (c₁ + c₂ + 2) + 3 * A
-  refine ⟨(K * 2 ^ D₀ + K + 1) * (C₀ + 1), K + K + 2 * e,
+  refine ⟨(K * (B₀ + 1) * 2 ^ D₀ + K + 1) * (C₀ + 1), K * (B₀ + 1) + K + 2 * e',
     decidableInTimeAndSpace_iff.mpr ⟨_, hK.mono (fun a => ?_) (fun a => ?_), hcorrect⟩⟩
   all_goals
     have hT2 : 2 ≤ T (enc a).length := (le_max_right _ _).trans (hTn _)
-    have hnT : (enc a).length ≤ T (enc a).length := (le_max_left _ _).trans (hTn _)
-  · -- time
-    set Q := T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))
+    have hT_le_pow : T (enc a).length ≤ (T (enc a).length + 1) ^ e' :=
+      (Nat.le_succ _).trans (Nat.le_self_pow (by omega : e' ≠ 0) _)
+    have hlen_le : (encWfCircuit (prep a)).length + 1 ≤ (M + 1) * (T (enc a).length + 1) := by
+      have := hM a
+      nlinarith
+    have hpow_le : ((encWfCircuit (prep a)).length + 1) ^ e ≤ B₀ * (T (enc a).length + 1) ^ e' :=
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left e 1)).trans
+        ((Nat.pow_le_pow_left hlen_le e').trans_eq (mul_pow _ _ _))
+  · set Q := T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))
     have hE := mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
-    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e hT2 hnT
-    have hZ : 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
-        ((enc a).length + 1) ^ e ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) := by
-      calc _ ≤ 2 ^ (2 * A * (c₁ + c₂ + 2) * Q + D₀) * 2 ^ (2 * e * Q) := by gcongr
-        _ = 2 ^ D₀ * 2 ^ (C₀ * Q) := by
-            rw [← pow_add, ← pow_add]
-            congr 1
-            simp only [C₀]
-            ring
-    have hCQ : C₀ * Q ≤ C₀ * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length)) :=
-      Nat.mul_div_le_mul_div_assoc _ _ _
-    have hfinal := Nat.mul_two_pow_div_sqrt_log_two_add_le (a := K * 2 ^ D₀) (b := K) (C := C₀)
-      hT2
-    calc K * (2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
-          ((enc a).length + 1) ^ e + 1)
-        ≤ K * (2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
+    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e' hT2 le_rfl
+    have h1 : T (enc a).length ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) :=
+      ((hT_le_pow.trans hY).trans (Nat.pow_le_pow_right (by norm_num)
+        (Nat.mul_le_mul_right Q (by omega)))).trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _))
+    have h2 : 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
+        ((encWfCircuit (prep a)).length + 1) ^ e ≤ B₀ * 2 ^ D₀ * 2 ^ (C₀ * Q) :=
+      (Nat.mul_le_mul (Nat.pow_le_pow_right (by norm_num) hE)
+        (hpow_le.trans (Nat.mul_le_mul_left B₀ hY))).trans_eq (by
+          rw [mul_left_comm, ← pow_add, mul_assoc B₀, ← pow_add]
+          congr 2
+          simp only [C₀]
+          ring)
+    have hZ : T (enc a).length +
+        2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
+          ((encWfCircuit (prep a)).length + 1) ^ e ≤ (B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * Q) :=
+      (Nat.add_le_add h1 h2).trans_eq (by ring)
+    calc K * (T (enc a).length +
+          2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
+            ((encWfCircuit (prep a)).length + 1) ^ e + 1)
+        ≤ K * ((B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
             Nat.sqrt (Nat.log 2 (T (enc a).length))) + 1) :=
           Nat.mul_le_mul_left _ (Nat.add_le_add_right (hZ.trans (Nat.mul_le_mul_left _
-            (Nat.pow_le_pow_right (by norm_num) hCQ))) _)
-      _ = K * 2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
+            (Nat.pow_le_pow_right (by norm_num) (Nat.mul_div_le_mul_div_assoc _ _ _)))) _)
+      _ = K * (B₀ + 1) * 2 ^ D₀ * 2 ^ (C₀ * T (enc a).length /
             Nat.sqrt (Nat.log 2 (T (enc a).length))) + K := by ring
-      _ ≤ _ := hfinal
-  · -- space
-    have hpow : ((enc a).length + 1) ^ e ≤ (T (enc a).length + 1) ^ e := by gcongr
-    have := Nat.mul_add_one_pow_add_le_pow (a := K) (b := K) (d := e) hT2
-    calc K * (((enc a).length + 1) ^ e + 1) ≤ K * (T (enc a).length + 1) ^ e + K := by
-          rw [Nat.mul_add, Nat.mul_one]
-          exact Nat.add_le_add_right (Nat.mul_le_mul_left _ hpow) _
-      _ ≤ _ := this
+      _ ≤ _ := Nat.mul_two_pow_div_sqrt_log_two_add_le
+          (a := K * (B₀ + 1) * 2 ^ D₀) (b := K) (C := C₀) hT2
+  · have hsum : T (enc a).length + ((encWfCircuit (prep a)).length + 1) ^ e ≤
+        (B₀ + 1) * (T (enc a).length + 1) ^ e' :=
+      (Nat.add_le_add_left hpow_le _).trans (by
+        rw [Nat.add_mul, one_mul, Nat.add_comm]
+        exact Nat.add_le_add_left hT_le_pow _)
+    calc K * (T (enc a).length + ((encWfCircuit (prep a)).length + 1) ^ e + 1)
+        ≤ K * ((B₀ + 1) * (T (enc a).length + 1) ^ e' + 1) :=
+          Nat.mul_le_mul_left _ (Nat.add_le_add_right hsum 1)
+      _ = K * (B₀ + 1) * (T (enc a).length + 1) ^ e' + K := by ring
+      _ ≤ T (enc a).length ^ (K * (B₀ + 1) + K + 2 * e') :=
+        Nat.mul_add_one_pow_add_le_pow (a := K * (B₀ + 1)) (b := K) (d := e') hT2
 
 /-- **The bounded-error rule**: when `g / g'` is at least `2 / 3` on members and at most `1 / 3`
 otherwise, for `g' > 0`, membership is `g' < 2 g`. -/
@@ -392,10 +454,9 @@ theorem exists_decidableInTimeAndSpace_of_mem_BQTIME (hTn : ∀ n, max n 2 ≤ T
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
   obtain ⟨F, hunif, hF⟩ := hL
-  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0] []
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
-  rw [UniformCircuitFamily.onesProb, onesProb_nil] at h'
+  rw [CircuitFamily.onesProb, onesProb_nil] at h'
   have hg' : (g' : ℝ) = 2 ^ r := by
     rw [eq_div_iff (by positivity), one_mul] at h'
     exact h'.symm
@@ -420,10 +481,9 @@ theorem exists_decidableInTimeAndSpace_of_mem_NQTIME (hTn : ∀ n, max n 2 ≤ T
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
   obtain ⟨F, hunif, hF⟩ := hL
-  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0] []
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0] []
     (rule := fun p => decide (0 < p.1)) (by fun_prop) fun a g g' r h _ => ?_
-  rw [hF a, decide_eq_true_iff, UniformCircuitFamily.acceptProb_eq_onesProb, h]
+  rw [hF a, decide_eq_true_iff, CircuitFamily.acceptProb_eq_onesProb, h]
   constructor
   · intro hpos
     exact_mod_cast (div_pos_iff_of_pos_right (by positivity : (0 : ℝ) < 2 ^ r)).mp hpos
@@ -455,8 +515,7 @@ theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 �
       (fun a => 2 ^ (C * T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))))
       (fun a => T (enc a).length ^ d) := by
   obtain ⟨F, hunif, hF⟩ := hL
-  obtain ⟨c₁, c₂, hgates⟩ := hunif.exists_gate_bound
-  refine exists_decidableInTimeAndSpace_of_onesProb hTn hgates [0, 1] [1]
+  refine exists_decidableInTimeAndSpace_of_onesProb hTn hunif [0, 1] [1]
     (rule := fun p => decide (p.2 < 2 * p.1)) (by fun_prop) fun a g g' r h h' => ?_
   obtain ⟨hpost, h₁, h₂⟩ := hF a
   have hr : (0 : ℝ) < 2 ^ r := by positivity
@@ -464,7 +523,7 @@ theorem exists_decidableInTimeAndSpace_of_mem_PostBQTIME (hTn : ∀ n, max n 2 �
     rw [h'] at hpost
     exact_mod_cast (div_pos_iff_of_pos_right hr).mp hpost
   have hp : F.postselectedAcceptProb (enc a) = g / g' := by
-    rw [UniformCircuitFamily.postselectedAcceptProb, h, h', div_div_div_cancel_right₀ hr.ne']
+    rw [CircuitFamily.postselectedAcceptProb, h, h', div_div_div_cancel_right₀ hr.ne']
   exact iff_lt_two_mul hg' (fun ha => hp ▸ h₁ ha) fun ha => hp ▸ h₂ ha
 
 /-- **`PostBQTIME[T] ⊆ ⋃ C, DTIME[2 ^ (C T / √⌊log₂ T⌋)]`** for `T` with `max n 2 ≤ T n`. -/

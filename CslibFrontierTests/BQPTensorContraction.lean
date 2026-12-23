@@ -96,23 +96,25 @@ theorem const_mem_FTIME {β : Type} {encOut : β ↪ List Bool} (b : β) (t : �
 
 /-- `readFirst` is `t`-time uniform for every `t`: both its single ancilla and its empty gate list
 are constant. -/
-theorem isTimeUniform_readFirst (t : ℕ → ℕ) : readFirst.IsTimeUniform t :=
-  ⟨by simpa only [readFirst, Nat.add_sub_cancel_left] using
+theorem isTimeUniform_readFirst (t : ℕ → ℕ) : readFirst.toCircuitFamily.IsTimeUniform t :=
+  ⟨by simpa only [UniformCircuitFamily.toCircuitFamily, readFirst, Nat.add_sub_cancel_left] using
       const_mem_FTIME (encOut := encUnary) 1 t,
     const_mem_FTIME (encOut := encList encGateCode) [] t⟩
 
 /-- Deciding the first bit takes no gates. -/
 theorem firstBit_mem_BQTIME (t : ℕ → ℕ) : FirstBit ∈ BQTIME encBits t := by
-  refine ⟨readFirst, isTimeUniform_readFirst t, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
-  · rw [encBits_apply, acceptProb_readFirst]
+  refine ⟨readFirst.toCircuitFamily, isTimeUniform_readFirst t,
+    fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  · rw [UniformCircuitFamily.toCircuitFamily_acceptProb, encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = true from hx, ite_true]
     norm_num
-  · rw [encBits_apply, acceptProb_readFirst]
+  · rw [UniformCircuitFamily.toCircuitFamily_acceptProb, encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = false from Bool.eq_false_iff.mpr hx, Bool.false_eq_true,
       ite_false]
     norm_num
 
-example : FirstBit ∈ BQP encBits := BQTIME_subset_BQP _ (firstBit_mem_BQTIME fun _ => 0)
+example : FirstBit ∈ BQP encBits :=
+  BQTIME_subset_BQP (by fun_prop) (firstBit_mem_BQTIME fun _ => 0)
 
 example : FirstBit ∈ BQP encBits :=
   BQP_eq_iUnion_BQTIME ▸ Set.mem_iUnion.mpr ⟨1, firstBit_mem_BQTIME _⟩

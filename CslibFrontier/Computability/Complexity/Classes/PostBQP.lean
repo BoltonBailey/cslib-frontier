@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Circuit.Quantum.RandomTag
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.SignWeights
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
-import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 
 /-!
@@ -68,7 +67,8 @@ gate set. The positivity of the postselection probability makes the comparison o
 strict on yes-instances. -/
 theorem PostBQP_subset_PP : PostBQP enc ⊆ PP enc := by
   intro A hA
-  obtain ⟨k, F, _, hF⟩ := Set.mem_iUnion.mp hA
+  obtain ⟨k, F₀, hU, hF⟩ := Set.mem_iUnion.mp hA
+  let F := hU.toUniformCircuitFamily (by fun_prop)
   let gap (S : List ℕ) (a : α) := onesGap S (F.gates (enc a).length)
     (List.ofFn (inputState (F.width (enc a).length) (enc a)))
   have hg (S : List ℕ) : gap S ∈ GapP enc := onesGap_mem_GapP F S
@@ -80,6 +80,9 @@ theorem PostBQP_subset_PP : PostBQP enc ⊆ PP enc := by
   have heq (S : List ℕ) : F.onesProb S (enc a) = (gap S a : ℝ) / d :=
     onesProb_eq_onesGap _ (F.wellFormed _) S _
   obtain ⟨hpos, hyes, hno⟩ := hF a
+  change 0 < F.onesProb [1] (enc a) at hpos
+  change a ∈ A → 2 / 3 ≤ F.postselectedAcceptProb (enc a) at hyes
+  change a ∉ A → F.postselectedAcceptProb (enc a) ≤ 1 / 3 at hno
   rw [heq] at hpos
   have hden := (div_pos_iff_of_pos_right hd).mp hpos
   have hp : F.postselectedAcceptProb (enc a) = (gap [0, 1] a : ℝ) / gap [1] a := by
@@ -108,7 +111,7 @@ theorem PostBQP_eq_PP : PostBQP enc = PP enc := by
   obtain ⟨g, hg, hsep⟩ := exists_gapP_separation_of_mem_PP hA
   obtain ⟨F, p, hF⟩ := exists_uniformCircuitFamily_acceptProb_sq_of_mem_GapP hg
   obtain ⟨k, hunif⟩ := F.randomTag.exists_polynomial_timeUniform
-  refine Set.mem_iUnion.mpr ⟨k, F.randomTag, hunif, fun a => ?_⟩
+  refine Set.mem_iUnion.mpr ⟨k, F.randomTag.toCircuitFamily, hunif, fun a => ?_⟩
   let y : ℝ := (g (.inr a) : ℝ) ^ 2
   let n : ℝ := (g (.inl a) : ℝ) ^ 2
   let d : ℝ := (2 ^ p.eval ((enc a).length + 1)) ^ 2
@@ -131,7 +134,8 @@ theorem PostBQP_eq_PP : PostBQP enc = PP enc := by
     rw [UniformCircuitFamily.postselectedAcceptProb, UniformCircuitFamily.jointProb_randomTag,
       hyes, hp, div_div_div_cancel_right₀ (by norm_num : (2 : ℝ) ≠ 0),
       div_div_div_cancel_right₀ hd.ne']
-  rw [hp, hcond]
+  simp only [UniformCircuitFamily.toCircuitFamily_onesProb,
+    UniformCircuitFamily.toCircuitFamily_postselectedAcceptProb, hp, hcond]
   refine ⟨by positivity, fun ha => (le_div_iff₀ ht).mpr ?_, fun ha => (div_le_iff₀ ht).mpr ?_⟩
   · have h : 2 * n ≤ y := two_mul_sq_le ((hsep a).1 ha).2
     linarith

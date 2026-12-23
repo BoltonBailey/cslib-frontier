@@ -4,16 +4,18 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Circuit.Quantum.Output
 import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
+import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
-import CslibFrontier.Computability.Complexity.Classes.BQP.TensorContraction
-import CslibFrontier.Computability.Complexity.Classes.P
+import CslibFrontier.Computability.Complexity.Classes.Constructible.TwoPow
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
+import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
 import CslibFrontier.Computability.Complexity.Classes.PostBQP
 import CslibFrontier.Computability.Circuit.Quantum.RandomTag
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputPrefix
 import CslibFrontierTests.BQPTensorContraction
 
@@ -45,8 +47,8 @@ def constFamily (k : ℕ) (hk : 0 < k) (gs : List GateCode)
 are constant. -/
 private theorem constFamily_isTimeUniform (k : ℕ) (hk : 0 < k) (gs : List GateCode)
     (hgs : ∀ g ∈ gs, ∀ n, g.WellFormed (n + k)) (t : ℕ → ℕ) :
-    (constFamily k hk gs hgs).IsTimeUniform t :=
-  ⟨by simpa only [constFamily, Nat.add_sub_cancel_left] using
+    (constFamily k hk gs hgs).toCircuitFamily.IsTimeUniform t :=
+  ⟨by simpa only [UniformCircuitFamily.toCircuitFamily, constFamily, Nat.add_sub_cancel_left] using
       const_mem_FTIME (encOut := encUnary) k t,
     const_mem_FTIME (encOut := encList encGateCode) gs t⟩
 
@@ -79,7 +81,7 @@ example : (Circuit.run (Circuit.ofCodes 1 (GateCode.phaseOracleCodes [⟨true, 0
 
 /-- The coin puts the instance into `NQTIME`. -/
 theorem univ_mem_NQTIME : (Set.univ : Set Unit) ∈ NQTIME encUnit fun _ => 1 :=
-  ⟨coin, constFamily_isTimeUniform .., fun _ => by
+  ⟨coin.toCircuitFamily, constFamily_isTimeUniform .., fun _ => by
     change _ ↔ 0 < coin.acceptProb []
     rw [acceptProb_coin]
     norm_num⟩
@@ -93,7 +95,7 @@ example : (Set.univ : Set Unit) ∈ ⋃ C, DTIME encUnit fun n =>
   NQTIME_subset_iUnion_DTIME_two_pow_div_sqrt_log_two (T := fun n => n + 2)
     (fun n => max_le (by omega) (by omega))
     (show (Set.univ : Set Unit) ∈ NQTIME encUnit fun n => n + 2 from
-      ⟨coin, constFamily_isTimeUniform .., fun _ => by
+      ⟨coin.toCircuitFamily, constFamily_isTimeUniform .., fun _ => by
         change _ ↔ 0 < coin.acceptProb []
         rw [acceptProb_coin]
         norm_num⟩)
@@ -123,19 +125,20 @@ theorem acceptProb_twice_true : (twice true).acceptProb [] = 1 := by
   norm_num [hadamardCount]
 
 example : (∅ : Set Unit) ∈ EQTIME encUnit fun _ => 1 :=
-  ⟨twice false, constFamily_isTimeUniform .., fun _ =>
+  ⟨(twice false).toCircuitFamily, constFamily_isTimeUniform .., fun _ =>
     ⟨fun h => absurd h (Set.notMem_empty _), fun _ => acceptProb_twice_false⟩⟩
 
 example : (Set.univ : Set Unit) ∈ EQTIME encUnit fun _ => 1 :=
-  ⟨twice true, constFamily_isTimeUniform .., fun _ =>
+  ⟨(twice true).toCircuitFamily, constFamily_isTimeUniform .., fun _ =>
     ⟨fun _ => acceptProb_twice_true, fun h => absurd (Set.mem_univ _) h⟩⟩
 
 /-- Deciding the first bit takes no gates, exactly. -/
 theorem firstBit_mem_EQTIME (t : ℕ → ℕ) : FirstBit ∈ EQTIME encBits t := by
-  refine ⟨readFirst, isTimeUniform_readFirst t, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
-  · rw [encBits_apply, acceptProb_readFirst]
+  refine ⟨readFirst.toCircuitFamily, isTimeUniform_readFirst t,
+    fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
+  · rw [UniformCircuitFamily.toCircuitFamily_acceptProb, encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = true from hx, ite_true]
-  · rw [encBits_apply, acceptProb_readFirst]
+  · rw [UniformCircuitFamily.toCircuitFamily_acceptProb, encBits_apply, acceptProb_readFirst]
     simp only [show x.headD false = false from Bool.eq_false_iff.mpr hx, Bool.false_eq_true,
       ite_false]
 
@@ -208,7 +211,7 @@ example : gapValue [1] postselectCodes [false, false, false, false] = 1 := by
 
 /-- Postselection puts the instance into `PostBQTIME`. -/
 theorem univ_mem_PostBQTIME (t : ℕ → ℕ) : (Set.univ : Set Unit) ∈ PostBQTIME encUnit t := by
-  refine ⟨postselect, constFamily_isTimeUniform ..,
+  refine ⟨postselect.toCircuitFamily, constFamily_isTimeUniform ..,
     fun _ => ⟨?_, fun _ => ?_, fun h => absurd (Set.mem_univ _) h⟩⟩
   · change 0 < postselect.onesProb [1] []
     rw [onesProb_postselect_one]
@@ -298,17 +301,23 @@ private theorem postselectedAcceptProb_postselectBit_false :
 and NO (`false`) inputs. -/
 private theorem singletonTrue_mem_PostBQTIME (t : ℕ → ℕ) :
     ({true} : Set Bool) ∈ PostBQTIME encBool t := by
-  refine ⟨postselectBit, constFamily_isTimeUniform ..,
+  refine ⟨postselectBit.toCircuitFamily, constFamily_isTimeUniform ..,
     fun b => ?_⟩
   cases b with
   | false =>
     refine ⟨?_, fun h => by simp at h, fun _ => ?_⟩
-    · rw [encBool_apply, onesProb_postselectBit_one]; norm_num
-    · rw [encBool_apply, postselectedAcceptProb_postselectBit_false]; norm_num
+    · rw [UniformCircuitFamily.toCircuitFamily_onesProb, encBool_apply, onesProb_postselectBit_one]
+      norm_num
+    · rw [UniformCircuitFamily.toCircuitFamily_postselectedAcceptProb, encBool_apply,
+        postselectedAcceptProb_postselectBit_false]
+      norm_num
   | true =>
     refine ⟨?_, fun _ => ?_, fun h => by simp at h⟩
-    · rw [encBool_apply, onesProb_postselectBit_one]; norm_num
-    · rw [encBool_apply, postselectedAcceptProb_postselectBit_true]; norm_num
+    · rw [UniformCircuitFamily.toCircuitFamily_onesProb, encBool_apply, onesProb_postselectBit_one]
+      norm_num
+    · rw [UniformCircuitFamily.toCircuitFamily_postselectedAcceptProb, encBool_apply,
+        postselectedAcceptProb_postselectBit_true]
+      norm_num
 
 -- Non-constant 1-input-bit witnesses for `PostBQTIME`, `PostBQP`, `PP`, `NQP`, and the DTIME
 -- simulation, exercising both YES (`true`) and NO (`false`) inputs.
@@ -368,7 +377,7 @@ private theorem onesProb_of_width_le {w₁ w₂ : ℕ} (hle : w₁ ≤ w₂) {gs
   rw [embedState_apply, if_congr (hmem y) rfl rfl]
   split_ifs <;> simp
 
-private theorem exists_const_onesProb_of_isTimeUniform_zero {F : UniformCircuitFamily}
+private theorem exists_const_onesProb_of_isTimeUniform_zero {F : CircuitFamily}
     (hF : F.IsTimeUniform fun _ => 0) :
     ∃ N, ∀ n, N ≤ n → ∀ S : List ℕ, (∀ j ∈ S, j < 2) →
       F.onesProb S (encUnary n) = F.onesProb S (encUnary N) := by
@@ -396,7 +405,7 @@ private theorem exists_const_onesProb_of_isTimeUniform_zero {F : UniformCircuitF
       F.onesProb S (encUnary r) = onesProb m (F.gates c₂) S (List.replicate m true) := by
     intro r hr
     have hmr : m ≤ F.width r := (le_max_right c₂ m |>.trans hr).trans (F.le_width r)
-    rw [UniformCircuitFamily.onesProb, encUnary_apply, List.length_replicate,
+    rw [CircuitFamily.onesProb, encUnary_apply, List.length_replicate,
       hgates r ((le_max_left c₂ m).trans hr),
       onesProb_of_width_le hmr (fun g hg => (F.wellFormed c₂ g hg).mono (le_max_left _ _))
         (fun j hj => (hS j hj).trans_le (le_max_right _ _)),
@@ -431,7 +440,7 @@ example :
     have h1 := hN (2 * N + 1) (by omega) [0] (by simp)
     have he := (hacc (2 * N)).1 ⟨N, by omega⟩
     have ho := (hacc (2 * N + 1)).2 (by simp [Nat.even_iff])
-    rw [UniformCircuitFamily.acceptProb_eq_onesProb] at he ho
+    rw [CircuitFamily.acceptProb_eq_onesProb] at he ho
     linarith
   refine ⟨fun h => not_BQ (h even_mem_P_encUnary), ?_,
     fun h => not_BQ (EQTIME_subset_BQTIME _ (h even_mem_P_encUnary)), ?_⟩
@@ -443,19 +452,262 @@ example :
     have he : 0 < F.acceptProb (encUnary (2 * N)) := (hacc (2 * N)).mp ⟨N, by omega⟩
     have ho : ¬ 0 < F.acceptProb (encUnary (2 * N + 1)) :=
       mt (hacc (2 * N + 1)).mpr (by simp [Nat.even_iff])
-    rw [UniformCircuitFamily.acceptProb_eq_onesProb] at he ho
+    rw [CircuitFamily.acceptProb_eq_onesProb] at he ho
     exact ho (by linarith)
   · intro h
     obtain ⟨F, hF, hacc⟩ := h even_mem_P_encUnary
     obtain ⟨N, hN⟩ := exists_const_onesProb_of_isTimeUniform_zero hF
     have hp (r : ℕ) (hr : N ≤ r) :
         F.postselectedAcceptProb (encUnary r) = F.postselectedAcceptProb (encUnary N) := by
-      rw [UniformCircuitFamily.postselectedAcceptProb, UniformCircuitFamily.postselectedAcceptProb,
+      rw [CircuitFamily.postselectedAcceptProb, CircuitFamily.postselectedAcceptProb,
         hN r hr [0, 1] (by simp), hN r hr [1] (by simp)]
     have he := (hacc (2 * N)).2.1 ⟨N, by omega⟩
     have ho := (hacc (2 * N + 1)).2.2 (by simp [Nat.even_iff])
     rw [hp (2 * N) (by omega)] at he
     rw [hp (2 * N + 1) (by omega)] at ho
     linarith
+
+/-! ### Super-polynomial uniformity and non-collapse of `BQTIME` into `BQP` -/
+
+/-- A circuit family whose width grows exponentially (`n + 2 ^ n`) with an empty gate list. -/
+private def expWidthFamily : CircuitFamily where
+  width n := n + 2 ^ n
+  gates _ := []
+  le_width n := Nat.le_add_right n (2 ^ n)
+  width_pos n := by positivity
+  wellFormed _ _ h := nomatch h
+
+-- `expWidthFamily` is `((n + 1) * 2 ^ n)`-time uniform, yet its width function is not
+-- polynomial-time computable, so `IsTimeUniform` genuinely exceeds `UniformCircuitFamily`.
+example :
+    expWidthFamily.IsTimeUniform (fun n => (n + 1) * 2 ^ n) ∧
+    ¬ ComputableInPolyTime expWidthFamily.width encUnary encUnary := by
+  constructor
+  · refine ⟨?_, const_mem_FTIME (encOut := encList encGateCode) [] _⟩
+    obtain ⟨c, hcomp, -⟩ := ComputableInOWithOutput.unary_two_pow
+    refine ⟨c, c, fun n => c * (2 ^ n + 1), ?_⟩
+    have heq : (fun n : ℕ => expWidthFamily.width n - n) = (2 ^ ·) :=
+      funext fun n => Nat.add_sub_cancel_left n (2 ^ n)
+    rw [heq]
+    exact hcomp.mono (fun n => by simp [encUnary_apply, Nat.mul_add])
+      (fun n => by simp [encUnary_apply])
+  · rintro ⟨t, _, ht, -, hcomp⟩
+    obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp (PolynomiallyBounded.eventually_lt_two_pow ht)
+    have hlen := hcomp.length_le N
+    simp only [expWidthFamily, encUnary_apply, List.length_replicate] at hlen
+    have hlt := hN N le_rfl
+    omega
+
+private theorem acceptProb_flipBit (n : ℕ) (flip : Bool) :
+    acceptProb (n + 1) (if flip then [⟨false, 0, []⟩] else []) (encUnary n) =
+      if (flip != decide (0 < n)) then 1 else 0 := by
+  rw [acceptProb_eq_onesProb]
+  have hwf : ∀ g ∈ (if flip then ([⟨false, 0, []⟩] : List GateCode) else []),
+      g.WellFormed 1 := by
+    cases flip <;> simp [GateCode.WellFormed]
+  rw [onesProb_of_width_le (w₁ := 1) (w₂ := n + 1) (by omega) hwf (by simp)]
+  have hin : List.ofFn (inputState 1 (encUnary n)) = [decide (0 < n)] := by
+    cases n with
+    | zero => decide
+    | succ m =>
+      simp only [List.ofFn_succ, List.ofFn_zero, inputState, encUnary_apply, Fin.val_zero,
+        List.getD_eq_getElem?_getD, List.replicate_succ, List.getElem?_cons_zero, Option.getD_some,
+        Nat.succ_pos, decide_true]
+  rw [onesProb_eq_onesGap _ hwf, hin]
+  cases flip <;> cases decide (0 < n) <;>
+    simp only [Bool.false_eq_true, ite_true, ite_false, bne_self_eq_false, bne_iff_ne, ne_eq,
+      not_false_eq_true]
+  · rw [show onesGap [0] [] [false] = 0 by decide]; norm_num [hadamardCount]
+  · rw [show onesGap [0] [] [true] = 1 by decide]; norm_num [hadamardCount]
+  · rw [show onesGap [0] [⟨false, 0, []⟩] [false] = 1 by decide]; norm_num [hadamardCount]
+  · rw [show onesGap [0] [⟨false, 0, []⟩] [true] = 0 by decide]; norm_num [hadamardCount]
+
+private theorem DTIME_encUnary_subset_EQTIME {t : ℕ → ℕ}
+    (ht : ∀ d, ∀ᶠ n in Filter.atTop, (n + 1) ^ d ≤ t n) :
+    DTIME encUnary t ⊆ EQTIME encUnary t := by
+  intro A hA
+  have hind := computableInO_indicator_of_mem_DTIME hA
+  have hpos_poly : ComputableInPolyTime (fun n : ℕ => decide (0 < n)) encUnary encBool := by
+    have hhead : ComputableInPolyTime (fun l : List Bool => l.headD false) encBits encBool := by
+      fun_prop
+    have henc : ComputableInPolyTime encUnary encUnary encBits :=
+      ComputableInPolyTime.of_eq fun _ => rfl
+    have heq : (fun n : ℕ => (encUnary n).headD false) = (fun n => decide (0 < n)) := by
+      funext n
+      cases n <;> simp [encUnary_apply, List.headD, List.replicate_succ]
+    exact heq ▸ hhead.comp henc
+  obtain ⟨Tpos, Spos, hTpos, hSpos, hposO⟩ := hpos_poly.exists_computableInO
+  obtain ⟨c₁, d₁, h₁⟩ := hTpos.exists_le
+  obtain ⟨c₂, d₂, h₂⟩ := hSpos.exists_le
+  have hpos_le : ∀ᶠ n in Filter.atTop, max (Tpos n) (Spos n) ≤ (c₁ + c₂ + 1) * t n := by
+    filter_upwards [ht (max d₁ d₂)] with n hn
+    have hp1 : (n + 1) ^ d₁ ≤ (n + 1) ^ max d₁ d₂ :=
+      Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_left _ _)
+    have hp2 : (n + 1) ^ d₂ ≤ (n + 1) ^ max d₁ d₂ :=
+      Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_right _ _)
+    have h1' : Tpos n ≤ c₁ * t n :=
+      (by simpa [encUnary_apply] using h₁ n : Tpos n ≤ c₁ * (n + 1) ^ d₁).trans
+        (Nat.mul_le_mul_left c₁ (hp1.trans hn))
+    have h2' : Spos n ≤ c₂ * t n :=
+      (by simpa [encUnary_apply] using h₂ n : Spos n ≤ c₂ * (n + 1) ^ d₂).trans
+        (Nat.mul_le_mul_left c₂ (hp2.trans hn))
+    rw [max_le_iff]
+    constructor <;> nlinarith
+  obtain ⟨Kpos, hKpos⟩ := Nat.exists_le_mul_add_of_eventually_le hpos_le
+  have hpos_t : ComputableInOWithOutput (fun n : ℕ => decide (0 < n)) encUnary encBool t t :=
+    hposO.mono (Kpos * (c₁ + c₂ + 1) + Kpos + 1)
+      (fun n => by have := (le_max_left _ _).trans (hKpos n); nlinarith)
+      (fun n => by have := (le_max_right _ _).trans (hKpos n); nlinarith)
+  have hpair : ComputableInOWithOutput (fun n : ℕ => (indicator A n, decide (0 < n)))
+      encUnary (encProd encBool encBool) t t :=
+    (hind.prod hpos_t).mono 2
+      (fun n => by simp only [encUnary_apply, List.length_replicate]; omega)
+      (fun n => by simp only [encUnary_apply, List.length_replicate]; omega)
+  let gateMap : Bool × Bool → List GateCode :=
+    fun p => if (p.1 != p.2) then [⟨false, 0, []⟩] else []
+  have hmap_poly :
+      ComputableInPolyTime gateMap (encProd encBool encBool) (encList encGateCode) := by
+    have h1 : ComputableInPolyTime (fun p : Bool × Bool => p.1 != p.2)
+        (encProd encBool encBool) encBool := by fun_prop
+    exact ComputableInPolyTime.ite h1 (ComputableInPolyTime.const _) (ComputableInPolyTime.const _)
+  obtain ⟨Tm, Sm, _, _, hmO⟩ := hmap_poly.exists_computableInO
+  let M := max (max (Tm (false, false)) (Tm (false, true)))
+      (max (Tm (true, false)) (Tm (true, true))) +
+    max (max (Sm (false, false)) (Sm (false, true)))
+      (max (Sm (true, false)) (Sm (true, true)))
+  have hgatesO : ComputableInOWithOutput (gateMap ∘ fun n => (indicator A n, decide (0 < n)))
+      encUnary (encList encGateCode) t t := by
+    refine (hmO.comp hpair).mono (M + 1) (fun n => ?_) (fun n => ?_)
+    · have hle : Tm (indicator A n, decide (0 < n)) ≤ M := by
+        cases indicator A n <;> cases decide (0 < n) <;> dsimp only [M] <;> omega
+      nlinarith
+    · have hle : Sm (indicator A n, decide (0 < n)) ≤ M := by
+        cases indicator A n <;> cases decide (0 < n) <;> dsimp only [M] <;> omega
+      nlinarith
+  let F : CircuitFamily :=
+    { width := fun n => n + 1
+      gates := fun n => gateMap (indicator A n, decide (0 < n))
+      le_width := fun n => Nat.le_add_right n 1
+      width_pos := fun n => Nat.succ_pos n
+      wellFormed := fun n g hg => by
+        dsimp only [gateMap] at hg
+        split_ifs at hg
+        · obtain rfl := List.mem_singleton.mp hg
+          simp [GateCode.WellFormed]
+        · exact nomatch hg }
+  refine ⟨F, ⟨?_, ?_⟩, fun n => ?_⟩
+  · simpa only [F, Nat.add_sub_cancel_left] using const_mem_FTIME (encOut := encUnary) 1 t
+  · obtain ⟨c, hc, -⟩ := hgatesO
+    refine ⟨c, c, fun n => c * (t n + 1), ?_⟩
+    exact hc.mono (fun n => by simp [encUnary_apply, Nat.mul_add])
+      (fun n => by simp [encUnary_apply])
+  · rw [CircuitFamily.acceptProb, encUnary_apply, List.length_replicate]
+    dsimp only [F, gateMap]
+    rw [← encUnary_apply, acceptProb_flipBit]
+    have hxor : ((indicator A n != decide (0 < n)) != decide (0 < n)) = indicator A n := by
+      cases indicator A n <;> cases decide (0 < n) <;> rfl
+    rw [hxor]
+    constructor <;> intro hn <;> simp [indicator, hn]
+
+-- Genuine class-level non-collapse: for `t n = (n + 1) ^ 5 * (2 ^ (2 ^ (2 ^ n)) + 1) ^ 3`,
+-- neither `EQTIME encUnary t` nor `BQTIME encUnary t` is contained in `BQP encUnary`.
+theorem eqtime_and_bqtime_not_subset_BQP :
+    ∃ t : ℕ → ℕ,
+      ¬ EQTIME encUnary t ⊆ BQP encUnary ∧
+      ¬ BQTIME encUnary t ⊆ BQP encUnary := by
+  let J : ℕ → ℕ := fun n => 2 ^ (2 ^ (2 ^ n))
+  let t : ℕ → ℕ := fun n => (n + 1) ^ 5 * (J n + 1) ^ 3
+  have hJ : TimeConstructible J := by
+    simpa [J] using timeConstructible_two_pow_two_pow.two_pow_div (k := 1) one_pos
+  let B : Set (List Bool) := {x | timeDiagonal J x = true}
+  let A : Set ℕ := {n | n.bits.dropLast ∈ B}
+  have hpoly_t (d : ℕ) : ∀ᶠ n in Filter.atTop, (n + 1) ^ d ≤ t n := by
+    filter_upwards [PolynomiallyBounded.eventually_lt_two_pow
+      (f := fun n => (n + 1) ^ d) (by fun_prop)] with n hn
+    have h2 : 2 ^ n ≤ J n := (Nat.le_of_lt Nat.lt_two_pow_self).trans
+      (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_lt Nat.lt_two_pow_self))
+    have hJle : J n ≤ t n := (Nat.le_succ _).trans ((Nat.le_self_pow (by norm_num) _).trans
+      (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos n))))
+    omega
+  have hA_EQ : A ∈ EQTIME encUnary t := by
+    refine DTIME_encUnary_subset_EQTIME hpoly_t ?_
+    have hdrop : ComputableInPolyTime (fun n : ℕ => n.bits.dropLast) encUnary encBits := by
+      have _ : ComputableInPolyTime Nat.bits encUnary encBits :=
+        (ComputableInPolyTime.of_eq (f := encNat) (encIn := encNat) (encOut := encBits)
+          fun _ => rfl).comp ComputableInPolyTime.unary_to_binary
+      exact (funext fun n => by simp only [List.tail_reverse, List.reverse_reverse] :
+        (fun n : ℕ => n.bits.reverse.tail.reverse) = fun n => n.bits.dropLast) ▸ (by fun_prop)
+    obtain ⟨Td, _, hTd, _, hdO⟩ := hdrop.exists_computableInO
+    obtain ⟨cd, dd, hdd⟩ := hTd.exists_le
+    have hTd_le : ∀ᶠ n in Filter.atTop, Td n + t n.bits.dropLast.length ≤ (cd + 1) * t n := by
+      filter_upwards [hpoly_t dd] with n hn
+      have hlen : n.bits.dropLast.length ≤ n := by
+        have h1 : n.bits.length ≤ n := Nat.size_eq_bits_len n ▸ Nat.size_le_self n
+        have h2 : n.bits.dropLast.length ≤ n.bits.length := by simp
+        omega
+      have ht_mono : t n.bits.dropLast.length ≤ t n := by
+        dsimp only [t, J]
+        gcongr
+      have hTd_n : Td n ≤ cd * t n := (by simpa [encUnary_apply] using hdd n :
+        Td n ≤ cd * (n + 1) ^ dd).trans (Nat.mul_le_mul_left cd hn)
+      nlinarith
+    obtain ⟨C, hC⟩ := Nat.exists_le_mul_add_of_eventually_le hTd_le
+    refine preimage_mem_DTIME (C := C * (cd + 1) + C) (setOf_timeDiagonal_mem_DTIME hJ) hdO
+      fun n => ?_
+    have := hC n
+    simp only [encBits_apply, encUnary_apply, List.length_replicate]
+    change Td n + t n.bits.dropLast.length ≤ _
+    nlinarith
+  have hA_not_BQP : A ∉ BQP encUnary := by
+    intro hBQP
+    obtain ⟨k, hk⟩ := mem_EXP_iff.mp (PSPACE_subset_EXP (BQP_subset_PSPACE hBQP))
+    have hcode_unary : ComputableInOWithOutput tallyCode encBits encUnary
+        (fun u => 2 ^ (u.length + 1)) (fun u => 2 ^ (u.length + 1)) := by
+      have hcode_nat : ComputableInOWithOutput tallyCode encBits encNat
+          (fun u => u.length) (fun u => u.length) :=
+        ((((ComputableInOWithOutput.of_eq (f := id) (encIn := encBits) (encMid := encBits)
+            fun _ => rfl).append (ComputableInOWithOutput.const (encIn := encBits)
+              (encMid := encBits) [true]) (encOut := encBits) (g := fun u => u ++ [true])
+            fun _ => rfl).of_enc_eq (encC := encNat) (g := tallyCode) fun u => by
+              simpa [encNat_apply, encBits_apply] using bits_tallyCode u)).mono 2
+          (fun _ => by simp only [encBits_apply]; omega)
+          (fun _ => by simp only [encBits_apply]; omega)
+      refine (ComputableInOWithOutput.natToUnary.comp hcode_nat).mono 2 (fun u => ?_) (fun u => ?_)
+      all_goals
+        have h1 := tallyCode_lt u
+        have h2 : u.length ≤ 2 ^ (u.length + 1) := (Nat.le_of_lt u.length.lt_two_pow_self).trans
+          (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _))
+        omega
+    have hB_exp : B ∈ DTIME encBits (fun m => 2 ^ (2 ^ (m + 1)) ^ (k + 1)) := by
+      rw [show B = tallyCode ⁻¹' A from Set.ext fun u => by simp [A, bits_tallyCode]]
+      refine preimage_mem_DTIME (C := 2) (DTIME_mono_of_eventually_le (Filter.eventually_atTop.mpr
+        ⟨1, fun n hn => Nat.pow_le_pow_right (by norm_num)
+          (Nat.pow_le_pow_right hn (by omega : k ≤ k + 1))⟩) hk) hcode_unary fun u => ?_
+      simp only [encUnary_apply, encBits_apply, List.length_replicate]
+      have hpow := Nat.pow_le_pow_right (by norm_num : 0 < 2)
+        (Nat.pow_le_pow_left (tallyCode_lt u).le (k + 1))
+      have hbase : 2 ^ (u.length + 1) ≤ 2 ^ (2 ^ (u.length + 1)) ^ (k + 1) :=
+        (Nat.le_of_lt Nat.lt_two_pow_self).trans
+          (Nat.pow_le_pow_right (by norm_num) (Nat.le_self_pow (Nat.succ_ne_zero k) _))
+      omega
+    refine setOf_timeDiagonal_notMem_DTIME (f := fun m => 2 ^ (2 ^ (m + 1)) ^ (k + 1)) (J := J)
+      (fun c => ?_) hB_exp
+    filter_upwards [PolynomiallyBounded.eventually_lt_two_pow
+      (f := fun m => (m + 1) * (k + 1) + (2 * c + 1)) (by fun_prop)] with m hm
+    set X := (m + 1) * (k + 1)
+    have hpow_eq : (2 ^ (m + 1)) ^ (k + 1) = 2 ^ X := (pow_mul 2 (m + 1) (k + 1)).symm
+    have hexp : 2 ^ X + 2 * c ≤ 2 ^ (2 ^ m) :=
+      ((Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos X)) _).trans_eq
+        (by ring : 2 ^ X + 2 ^ X * (2 * c) = 2 ^ X * (2 * c + 1))).trans
+        (((Nat.mul_le_mul_left _ (Nat.le_of_lt Nat.lt_two_pow_self)).trans_eq
+          (pow_add 2 X (2 * c + 1)).symm).trans (Nat.pow_le_pow_right (by norm_num) hm.le))
+    calc c * 2 ^ (2 ^ (m + 1)) ^ (k + 1) + c
+        ≤ c * 2 ^ (2 ^ X) + c * 2 ^ (2 ^ X) :=
+          hpow_eq ▸ Nat.add_le_add_left (Nat.le_mul_of_pos_right c (Nat.two_pow_pos _)) _
+      _ = (2 * c) * 2 ^ (2 ^ X) := by ring
+      _ ≤ 2 ^ (2 * c) * 2 ^ (2 ^ X) := Nat.mul_le_mul_right _ (Nat.le_of_lt Nat.lt_two_pow_self)
+      _ = 2 ^ (2 ^ X + 2 * c) := by rw [← pow_add, Nat.add_comm]
+      _ ≤ 2 ^ (2 ^ (2 ^ m)) := Nat.pow_le_pow_right (by norm_num) hexp
+  exact ⟨t, fun h => hA_not_BQP (h hA_EQ), fun h => hA_not_BQP (h (EQTIME_subset_BQTIME t hA_EQ))⟩
 
 end CslibFrontierTests.QuantumTimeClasses
