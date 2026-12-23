@@ -23,7 +23,9 @@ Every edge that the rules generate states a constraint that a viable dynamic str
 (`Plays.holds_of_rule`), so a loop without lower-case edges has nonnegative length. The rules are
 sound because the agent cannot tell apart two situations that differ only in links that it does not
 know to have ended (`Plays.agree`). One proof covers both values of `Reaction` and causal
-strategies, whose times also carry an order within an instant.
+strategies, whose times also carry an order within an instant. If least durations are positive, it
+only changes one duration at a time to the least or the greatest value. So it also covers strategies
+for a restricted set of situations.
 
 An upper-case edge `D → A` of length `w` for the link from `A` to `C` with bounds `x` and `y` is
 usually read as a wait: `D` comes at least `-w` after `A`, or after `C`. It is read here as the
@@ -36,6 +38,8 @@ one inequality.
   dynamic controllability.
 * `STNU.IsDynamic.le_of_generates`, `STNU.IsDynamic.wait_of_generates`: every viable dynamic
   strategy respects the generated ordinary edges and waits.
+* `STNU.not_isDynamicallyControllableOn_of_hasSRNLoop`: such a loop also rules it out if the
+  durations are known to form a situation in a nonempty extremal-closed set.
 * `STNU.not_isDynamicallyControllable_of_hasSRNLoop_of_dense`: for instantaneous reaction and
   densely ordered times, also when least durations may be `0`.
 * `STNU.not_isCausallyControllable_of_hasSRNLoop`: it also rules out causal controllability.
@@ -44,6 +48,8 @@ one inequality.
 
 * [Hunsberger, *Efficient execution of dynamically controllable simple temporal networks with
   uncertainty*][Hunsberger2016], Section 3, Theorems 3 and 4, for delayed reaction.
+* [Cairo and Rizzi, *Dynamic Controllability Made Simple*][CairoRizzi2017], Definition 2 and
+  Lemma 6, for extremal-closed sets of situations.
 -/
 
 public section
@@ -54,31 +60,28 @@ open Cslib.Algorithms.ShortestPaths
 
 variable {V K G T : Type*} [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G]
 variable [AddCommGroup T] [LinearOrder T] [IsOrderedAddMonoid T]
-variable {N : STNU V K G} {P : G → Prop} {π : T →+ G} {dur : G → T} {σ : (K → G) → V → T}
-variable {r r' : Reaction}
-
-/-- A situation all of whose durations satisfy `P`. -/
-private def Allowed (N : STNU V K G) (P : G → Prop) (ω : K → G) : Prop :=
-  N.IsSituation ω ∧ ∀ k, P (ω k)
+variable {N : STNU V K G} {Ω : Set (K → G)} {π : T →+ G} {dur : G → T} {σ : (K → G) → V → T}
+variable {r r' : Reaction} [DecidableEq K]
 
 /-- What the soundness of the rules for `r` uses of a strategy. Its times are in `T`, and `π` gives
 the time that the requirements see. A link of duration `d` takes `dur d` in `T`. The agent sees what
-`r'` lets it see, in the order of `T`. Only situations with durations in `P` are used. The least
-duration of a link need not be in `P`, but must be a limit of durations that are. -/
-private structure Plays (N : STNU V K G) (P : G → Prop) (π : T →+ G) (dur : G → T)
+`r'` lets it see, in the order of `T`. Only the situations in `Ω` are used. Any duration in them can
+be replaced by the greatest one of its link, and by others arbitrarily close to the least one. -/
+private structure Plays (N : STNU V K G) (Ω : Set (K → G)) (π : T →+ G) (dur : G → T)
     (σ : (K → G) → V → T) (r r' : Reaction) : Prop where
-  lower_le_upper : ∀ k, N.lower k ≤ N.upper k
-  upper_mem : ∀ k, P (N.upper k)
-  le_lower : ∀ {k d u}, N.lower k ≤ d → P d →
-    (∀ v, N.lower k ≤ v → v ≤ d → P v → u ≤ v) → u ≤ N.lower k
+  isSituation : ∀ {ω}, ω ∈ Ω → N.IsSituation ω
+  upper_mem : N.upper ∈ Ω
+  update_upper : ∀ {ω}, ω ∈ Ω → ∀ k, Function.update ω k (N.upper k) ∈ Ω
+  le_lower : ∀ {ω}, ω ∈ Ω → ∀ {k u},
+    (∀ v ≤ ω k, Function.update ω k v ∈ Ω → u ≤ v) → u ≤ N.lower k
   mono : Monotone π
   dur_mono : Monotone dur
-  dur_pos : ∀ {d k}, N.lower k ≤ d → P d → 0 < dur d
+  dur_pos : ∀ {ω}, ω ∈ Ω → ∀ k, 0 < dur (ω k)
   map_dur : ∀ d, π (dur d) = d
   not_seen : ∀ {s t : T} {w : G}, r.Guard w → π t ≤ π s + w → ¬ r'.Seen s t
-  follows : ∀ {ω}, N.IsSituation ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + dur (ω k)
-  meets : ∀ {ω}, N.IsSituation ω → ∀ i j, (π (σ ω j) : WithTop G) ≤ π (σ ω i) + N.req i j
-  dynamic : ∀ {ω₁ ω₂}, N.IsSituation ω₁ → N.IsSituation ω₂ → ∀ {x}, ¬ N.IsContingent x →
+  follows : ∀ {ω}, ω ∈ Ω → ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + dur (ω k)
+  meets : ∀ {ω}, ω ∈ Ω → ∀ i j, (π (σ ω j) : WithTop G) ≤ π (σ ω i) + N.req i j
+  dynamic : ∀ {ω₁ ω₂}, ω₁ ∈ Ω → ω₂ ∈ Ω → ∀ {x}, ¬ N.IsContingent x →
     (∀ k, r'.Seen (σ ω₁ (N.tgt k)) (σ ω₁ x) ∨ r'.Seen (σ ω₂ (N.tgt k)) (σ ω₁ x) →
       ω₁ k = ω₂ k ∧ σ ω₁ (N.tgt k) = σ ω₂ (N.tgt k)) → σ ω₁ x = σ ω₂ x
 
@@ -100,7 +103,7 @@ private theorem Reaction.Guard.not_seen {s t w : G} (hw : r.Guard w) (h : t ≤ 
   cases r <;> simp only [Guard, Seen, not_lt, not_le] at hw ⊢ <;> grind
 
 omit [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] [AddCommGroup T]
-  [IsOrderedAddMonoid T] in
+  [IsOrderedAddMonoid T] [DecidableEq K] in
 /-- Two situations are known alike at `t` if the links known to have ended in either agree. -/
 private theorem setOf_seen_eq {ω₁ ω₂ : K → G} {s₁ s₂ : K → T} {t : T}
     (h : ∀ k, r.Seen (s₁ k) t ∨ r.Seen (s₂ k) t → ω₁ k = ω₂ k ∧ s₁ k = s₂ k) :
@@ -115,14 +118,16 @@ private theorem setOf_seen_eq {ω₁ ω₂ : K → G} {s₁ s₂ : K → T} {t :
     obtain ⟨c, e⟩ := h j (.inr a)
     exact ⟨e ▸ a, c ▸ b⟩
 
-/-- A viable dynamic strategy in the sense of `IsDynamicallyControllable`. -/
-private theorem IsDynamic.plays {σ : (K → G) → V → G} {P : G → Prop} (hd : N.IsDynamic σ r)
-    (hv : N.IsViable σ) (hu : ∀ k, N.lower k ≤ N.upper k) (hP : ∀ k, P (N.upper k))
-    (hl : ∀ {k d u}, N.lower k ≤ d → P d →
-      (∀ v, N.lower k ≤ v → v ≤ d → P v → u ≤ v) → u ≤ N.lower k)
-    (hpos : ∀ {d k}, N.lower k ≤ d → P d → 0 < d) : N.Plays P (.id G) id σ r r where
-  lower_le_upper := hu
-  upper_mem := hP
+/-- A strategy that is viable and dynamic on `Ω`. -/
+private theorem IsDynamicOn.plays {σ : (K → G) → V → G} (hd : N.IsDynamicOn Ω σ r)
+    (hv : N.IsViableOn Ω σ) (hΩ : ∀ {ω}, ω ∈ Ω → N.IsSituation ω) (hu : N.upper ∈ Ω)
+    (hu' : ∀ {ω}, ω ∈ Ω → ∀ k, Function.update ω k (N.upper k) ∈ Ω)
+    (hl : ∀ {ω}, ω ∈ Ω → ∀ {k u},
+      (∀ v ≤ ω k, Function.update ω k v ∈ Ω → u ≤ v) → u ≤ N.lower k)
+    (hpos : ∀ {ω}, ω ∈ Ω → ∀ k, 0 < ω k) : N.Plays Ω (.id G) id σ r r where
+  isSituation := hΩ
+  upper_mem := hu
+  update_upper := hu'
   le_lower := hl
   mono := monotone_id
   dur_mono := monotone_id
@@ -131,25 +136,50 @@ private theorem IsDynamic.plays {σ : (K → G) → V → G} {P : G → Prop} (h
   not_seen := Reaction.Guard.not_seen
   follows {ω} h := hv.follows ω h
   meets {ω} h := hv.meets ω h
-  dynamic {ω₁ ω₂} h₁ h₂ x hx h := hd ω₁ ω₂ h₁ h₂ x hx <|
-    (Set.ext fun _ => hv.mem_history h₁).trans <|
-      (setOf_seen_eq h).trans (Set.ext fun _ => hv.mem_history h₂).symm
+  dynamic {ω₁ ω₂} h₁ h₂ x hx h := hd ω₁ h₁ ω₂ h₂ x hx <| by
+    simpa [history, hv.follows ω₁ h₁, hv.follows ω₂ h₂] using setOf_seen_eq h
 
-private theorem IsDynamic.plays_of_wellFormed {σ : (K → G) → V → G} (hd : N.IsDynamic σ r)
-    (hN : N.WellFormed) (hv : N.IsViable σ) : N.Plays (fun _ => True) (.id G) id σ r r :=
-  hd.plays hv hN.lower_le_upper (fun _ => trivial)
-    (fun {_ _ _} hd _ h => h _ le_rfl hd trivial) fun {_ k} h _ => (hN.lower_pos k).trans_le h
+omit [AddCommGroup G] [IsOrderedAddMonoid G] in
+/-- An extremal-closed set that is not empty has the situation with all greatest durations. -/
+private theorem IsExtremalClosed.upper_mem [Finite K]
+    (h : N.IsExtremalClosed Ω) (hne : Ω.Nonempty) : N.upper ∈ Ω := by
+  have := Fintype.ofFinite K
+  obtain ⟨ω, hω⟩ := hne
+  suffices H : ∀ s : Finset K, s.piecewise N.upper ω ∈ Ω by simpa using H Finset.univ
+  intro s
+  induction s using Finset.induction_on with
+  | empty => simpa using hω
+  | insert k s _ ih => simpa [Finset.piecewise_insert] using h.update_upper _ ih k
+
+private theorem IsDynamicOn.plays_of_isExtremalClosed [Finite V]
+    {σ : (K → G) → V → G} (hd : N.IsDynamicOn Ω σ r) (hN : N.WellFormed)
+    (hv : N.IsViableOn Ω σ) (hΩ : N.IsExtremalClosed Ω) (hne : Ω.Nonempty) :
+    N.Plays Ω (.id G) id σ r r := by
+  have := Finite.of_injective N.tgt hN.tgt_injective
+  refine hd.plays hv (hΩ.isSituation _) (hΩ.upper_mem hne) (hΩ.update_upper _)
+    (fun {ω} h {k u} hu => hu _ (hΩ.isSituation ω h k).1 (hΩ.update_lower ω h k))
+    fun {ω} h k => (hN.lower_pos k).trans_le (hΩ.isSituation ω h k).1
+
+private theorem IsDynamic.plays_of_wellFormed [Finite V] {σ : (K → G) → V → G}
+    (hd : N.IsDynamic σ r) (hN : N.WellFormed) (hv : N.IsViable σ) :
+    N.Plays {ω | N.IsSituation ω} (.id G) id σ r r := by
+  classical
+  exact IsDynamicOn.plays_of_isExtremalClosed (fun ω₁ h₁ ω₂ h₂ => hd ω₁ ω₂ h₁ h₂) hN
+    ⟨hv.follows, hv.meets⟩ isExtremalClosed_setOf_isSituation
+    ⟨N.upper, fun k => ⟨hN.lower_le_upper k, le_rfl⟩⟩
 
 private theorem IsCausal.plays {σ : (K → G) → V → G ×ₗ ℤ} (hσ : N.IsCausal σ)
     (hl : ∀ k, 0 ≤ N.lower k) (hu : ∀ k, N.lower k ≤ N.upper k) :
-    N.Plays (fun _ => True) (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G) rankedDuration σ
+    N.Plays {ω | N.IsSituation ω} (OrderAddMonoidHom.fstₗ G ℤ : G ×ₗ ℤ →+ G) rankedDuration σ
       .instantaneous .delayed where
-  lower_le_upper := hu
-  upper_mem _ := trivial
-  le_lower hd _ h := h _ le_rfl hd trivial
+  isSituation h := h
+  upper_mem k := ⟨hu k, le_rfl⟩
+  update_upper := isExtremalClosed_setOf_isSituation.update_upper _
+  le_lower {ω} h {k _} hv :=
+    hv _ (h k).1 (isExtremalClosed_setOf_isSituation.update_lower ω h k)
   mono := Prod.Lex.monotone_fst
   dur_mono := rankedDuration_mono
-  dur_pos {_ k} hd _ := rankedDuration_pos ((hl k).trans hd)
+  dur_pos h k := rankedDuration_pos ((hl k).trans (h k).1)
   map_dur _ := rfl
   not_seen {s t w} hw h hs := by
     have := Prod.Lex.monotone_fst _ _ (le_of_lt hs)
@@ -161,32 +191,22 @@ private theorem IsCausal.plays {σ : (K → G) → V → G ×ₗ ℤ} (hσ : N.I
   dynamic {ω₁ ω₂} h₁ h₂ x hx h := hσ.dynamic ω₁ ω₂ h₁ h₂ x hx (setOf_seen_eq h)
 
 omit [IsOrderedAddMonoid G] in
-private theorem Plays.lt_tgt (hp : N.Plays P π dur σ r r') {ω : K → G} (h : N.Allowed P ω)
+private theorem Plays.lt_tgt (hp : N.Plays Ω π dur σ r r') {ω : K → G} (h : ω ∈ Ω)
     (k : K) : σ ω (N.act k) < σ ω (N.tgt k) := by
-  rw [hp.follows h.1]; exact lt_add_of_pos_right _ (hp.dur_pos (h.1 k).1 (h.2 k))
+  rw [hp.follows h]; exact lt_add_of_pos_right _ (hp.dur_pos h k)
 
 omit [IsOrderedAddMonoid G] [IsOrderedAddMonoid T] in
 /-- The end of a link, as the requirements see it. -/
-private theorem Plays.map_tgt (hp : N.Plays P π dur σ r r') {ω : K → G} (h : N.Allowed P ω)
+private theorem Plays.map_tgt (hp : N.Plays Ω π dur σ r r') {ω : K → G} (h : ω ∈ Ω)
     (k : K) : π (σ ω (N.tgt k)) = π (σ ω (N.act k)) + ω k := by
-  rw [hp.follows h.1, map_add, hp.map_dur]
-
-omit [AddCommGroup G] [IsOrderedAddMonoid G] in
-private theorem allowed_update [DecidableEq K] {ω : K → G} (h : N.Allowed P ω) (k : K)
-    {v : G} (hv : N.lower k ≤ v ∧ v ≤ N.upper k ∧ P v) :
-    N.Allowed P (Function.update ω k v) := by
-  refine ⟨fun j => ?_, fun j => ?_⟩ <;> by_cases hjk : j = k
-  · subst hjk; simpa using ⟨hv.1, hv.2.1⟩
-  · simpa [Function.update_of_ne hjk] using h.1 j
-  · subst hjk; simpa using hv.2.2
-  · simpa [Function.update_of_ne hjk] using h.2 j
+  rw [hp.follows h, map_add, hp.map_dur]
 
 omit [IsOrderedAddMonoid G] in
 /-- **Agreement.** If no link on which two situations differ is known to have ended at `t`, a
 time-point executed by `t` in one of them, other than the end of such a link, is executed at the
 same time in both. -/
-private theorem Plays.agree [Finite V] (hp : N.Plays P π dur σ r r') {ω₁ ω₂ : K → G}
-    (h₁ : N.Allowed P ω₁) (h₂ : N.Allowed P ω₂) {t : T}
+private theorem Plays.agree [Finite V] (hp : N.Plays Ω π dur σ r r') {ω₁ ω₂ : K → G}
+    (h₁ : ω₁ ∈ Ω) (h₂ : ω₂ ∈ Ω) {t : T}
     (hdiff : ∀ j, ω₁ j ≠ ω₂ j →
       ¬ r'.Seen (σ ω₁ (N.tgt j)) t ∧ ¬ r'.Seen (σ ω₂ (N.tgt j)) t)
     {x : V} (hx : min (σ ω₁ x) (σ ω₂ x) ≤ t) (hx' : ∀ j, N.tgt j = x → ω₁ j = ω₂ j) :
@@ -214,7 +234,7 @@ private theorem Plays.agree [Finite V] (hp : N.Plays P π dur σ r r') {ω₁ ω
   by_cases hc : N.IsContingent z
   · obtain ⟨j, rfl⟩ := hc
     have hA := hbefore (N.act j) (min_lt_min (hp.lt_tgt h₁ j) (hp.lt_tgt h₂ j))
-    exact hzne (by rw [hp.follows h₁.1, hp.follows h₂.1, hA, hzj j rfl])
+    exact hzne (by rw [hp.follows h₁, hp.follows h₂, hA, hzj j rfl])
   · have key : ∀ j, r'.Seen (σ ω₁ (N.tgt j)) (min (σ ω₁ z) (σ ω₂ z)) ∨
         r'.Seen (σ ω₂ (N.tgt j)) (min (σ ω₁ z) (σ ω₂ z)) → ω₁ j = ω₂ j ∧
           σ ω₁ (N.tgt j) = σ ω₂ (N.tgt j) := by
@@ -226,23 +246,22 @@ private theorem Plays.agree [Finite V] (hp : N.Plays P π dur σ r r') {ω₁ ω
         · exact a1 (hj.mono le_rfl hzt)
         · exact a2 (hj.mono le_rfl hzt)
       suffices h : σ ω₁ (N.act j) = σ ω₂ (N.act j) from
-        ⟨hj', by rw [hp.follows h₁.1, hp.follows h₂.1, hj', h]⟩
+        ⟨hj', by rw [hp.follows h₁, hp.follows h₂, hj', h]⟩
       refine hbefore _ (min_lt_iff.mpr ?_)
       rcases hj with hj | hj
       · exact .inl ((hp.lt_tgt h₁ j).trans_le hj.le)
       · exact .inr ((hp.lt_tgt h₂ j).trans_le hj.le)
     rcases min_choice (σ ω₁ z) (σ ω₂ z) with hm | hm
     · rw [hm] at key
-      exact hzne (hp.dynamic h₁.1 h₂.1 hc key)
+      exact hzne (hp.dynamic h₁ h₂ hc key)
     · rw [hm] at key
-      exact hzne (hp.dynamic h₂.1 h₁.1 hc fun k hk => (key k hk.symm).imp .symm .symm).symm
+      exact hzne (hp.dynamic h₂ h₁ hc fun k hk => (key k hk.symm).imp .symm .symm).symm
 
 omit [IsOrderedAddMonoid G] in
 /-- Changing the duration of one link does not move its activation. -/
-private theorem Plays.act_update [Finite V] [DecidableEq K] (hp : N.Plays P π dur σ r r')
-    {ω : K → G} (h : N.Allowed P ω) (k : K) {v : G} (hv : N.lower k ≤ v ∧ v ≤ N.upper k ∧ P v) :
+private theorem Plays.act_update [Finite V] (hp : N.Plays Ω π dur σ r r')
+    {ω : K → G} (h : ω ∈ Ω) (k : K) {v : G} (h' : Function.update ω k v ∈ Ω) :
     σ (Function.update ω k v) (N.act k) = σ ω (N.act k) := by
-  have h' := allowed_update h k hv
   refine (hp.agree h h' (t := min (σ ω (N.act k)) (σ (Function.update ω k v) (N.act k)))
     ?_ le_rfl ?_).symm
   · intro j hj
@@ -260,84 +279,81 @@ private theorem Plays.act_update [Finite V] [DecidableEq K] (hp : N.Plays P π d
 omit [IsOrderedAddMonoid G] in
 /-- A time-point executed before the end of a link is known does not move when only the duration of
 that link changes. -/
-private theorem Plays.agree_update [Finite V] [DecidableEq K] (hp : N.Plays P π dur σ r r')
-    {ω : K → G} (h : N.Allowed P ω) (k : K) {v : G} (hv : N.lower k ≤ v ∧ v ≤ N.upper k ∧ P v)
+private theorem Plays.agree_update [Finite V] (hp : N.Plays Ω π dur σ r r')
+    {ω : K → G} (h : ω ∈ Ω) (k : K) {v : G} (h' : Function.update ω k v ∈ Ω)
     {t : T} (ht : ¬ r'.Seen (σ ω (N.act k) + dur (ω k)) t)
     (ht' : ¬ r'.Seen (σ ω (N.act k) + dur v) t)
     {x : V} (hx : min (σ ω x) (σ (Function.update ω k v) x) ≤ t) (hne : N.tgt k ≠ x) :
     σ (Function.update ω k v) x = σ ω x := by
-  have h' := allowed_update h k hv
   refine (hp.agree h h' ?_ hx ?_).symm
   · intro j hj
     obtain rfl : j = k := by
       by_contra hjk
       exact hj (Function.update_of_ne hjk _ _).symm
-    refine ⟨by rw [hp.follows h.1 j]; exact ht, ?_⟩
-    rw [hp.follows h'.1 j, hp.act_update h j hv, Function.update_self]
+    refine ⟨by rw [hp.follows h j]; exact ht, ?_⟩
+    rw [hp.follows h' j, hp.act_update h j h', Function.update_self]
     exact ht'
   · rintro j rfl
     exact (Function.update_of_ne (fun e => hne (congrArg N.tgt e.symm)) _ _).symm
 
 omit [IsOrderedAddMonoid G] in
 /-- The same when the duration becomes shorter: it is enough that the earlier end is not known. -/
-private theorem Plays.agree_shorten [Finite V] [DecidableEq K] (hp : N.Plays P π dur σ r r')
-    {ω : K → G} (h : N.Allowed P ω) (k : K) {v : G} (hv : N.lower k ≤ v ∧ v ≤ N.upper k ∧ P v)
+private theorem Plays.agree_shorten [Finite V] (hp : N.Plays Ω π dur σ r r')
+    {ω : K → G} (h : ω ∈ Ω) (k : K) {v : G} (h' : Function.update ω k v ∈ Ω)
     (hle : v ≤ ω k) {x : V}
     (hs : ¬ r'.Seen (σ ω (N.act k) + dur v) (σ (Function.update ω k v) x)) (hne : N.tgt k ≠ x) :
     σ (Function.update ω k v) x = σ ω x :=
-  hp.agree_update h k hv
+  hp.agree_update h k h'
     (fun h' => hs (h'.mono (by have := hp.dur_mono hle; gcongr) le_rfl)) hs (min_le_right _ _) hne
 
 /-- **The wait.** If the end of a link is always within `u` of `d`, then `d` waits for
 `upper - u` after the activation or for the end of the link. -/
-private theorem Plays.wait [Finite V] (hp : N.Plays P π dur σ r r') (k : K) {d : V} {u : G}
-    (hord : ∀ ω, N.Allowed P ω → π (σ ω (N.tgt k)) ≤ π (σ ω d) + u)
-    {ω : K → G} (h : N.Allowed P ω) :
+private theorem Plays.wait [Finite V] (hp : N.Plays Ω π dur σ r r') (k : K) {d : V} {u : G}
+    (hord : ∀ ω ∈ Ω, π (σ ω (N.tgt k)) ≤ π (σ ω d) + u)
+    {ω : K → G} (h : ω ∈ Ω) :
     π (σ ω (N.act k)) ≤ π (σ ω d) + u - N.upper k ∨ σ ω (N.tgt k) ≤ σ ω d := by
   classical
   by_contra hcon
   push Not at hcon
   obtain ⟨hfar, hlt⟩ := hcon
-  have hv : N.lower k ≤ N.upper k ∧ N.upper k ≤ N.upper k ∧ P (N.upper k) :=
-    ⟨hp.lower_le_upper k, le_rfl, hp.upper_mem k⟩
-  have h' := allowed_update h k hv
-  have e := hp.follows h.1 k
+  have h' := hp.update_upper h k
+  have e := hp.follows h k
   have hd : σ (Function.update ω k (N.upper k)) d = σ ω d :=
-    hp.agree_update h k hv (t := σ ω d) (fun hs => absurd hs.le (e ▸ hlt).not_ge)
-      (fun hs => absurd (hs.mono (by have := hp.dur_mono (h.1 k).2; gcongr) le_rfl).le
+    hp.agree_update h k h' (t := σ ω d) (fun hs => absurd hs.le (e ▸ hlt).not_ge)
+      (fun hs => absurd (hs.mono (by have := hp.dur_mono (hp.isSituation h k).2; gcongr) le_rfl).le
         (e ▸ hlt).not_ge)
       (min_le_left _ _)
       (fun hc => absurd (hc ▸ hlt) (lt_irrefl _))
   have := hord _ h'
-  rw [hp.map_tgt h' k, hp.act_update h k hv, Function.update_self, hd] at this
+  rw [hp.map_tgt h' k, hp.act_update h k h', Function.update_self, hd] at this
   grind
 
 /-- What an edge says of a strategy. An upper-case edge `d → A` of length `w` for the link from
 `A` to `C` with upper bound `y` is read as `C ≤ d + w + y`; the wait follows by `Plays.wait`. -/
-private def Holds (N : STNU V K G) (P : G → Prop) (π : T →+ G) (σ : (K → G) → V → T)
+private def Holds (N : STNU V K G) (Ω : Set (K → G)) (π : T →+ G) (σ : (K → G) → V → T)
     (e : Edge V K G) : Prop :=
   match e.label with
-  | .ordinary => ∀ ω, N.Allowed P ω → π (σ ω e.dst) ≤ π (σ ω e.src) + e.weight
+  | .ordinary => ∀ ω ∈ Ω, π (σ ω e.dst) ≤ π (σ ω e.src) + e.weight
   | .lower k => e.src = N.act k ∧ e.dst = N.tgt k ∧ e.weight = N.lower k
-  | .upper k => e.dst = N.act k ∧ ∀ ω, N.Allowed P ω →
+  | .upper k => e.dst = N.act k ∧ ∀ ω ∈ Ω,
       π (σ ω (N.tgt k)) ≤ π (σ ω e.src) + e.weight + N.upper k
 
 omit [IsOrderedAddMonoid G] [IsOrderedAddMonoid T] in
-private theorem Plays.holds_of_hasEdge (hp : N.Plays P π dur σ r r') {e : Edge V K G}
-    (h : N.HasEdge e) : N.Holds P π σ e := by
+private theorem Plays.holds_of_hasEdge (hp : N.Plays Ω π dur σ r r') {e : Edge V K G}
+    (h : N.HasEdge e) : N.Holds Ω π σ e := by
   cases h with
   | @requirement i j w h =>
     intro ω hω
-    have := hp.meets hω.1 i j
+    have := hp.meets hω i j
     rw [h] at this
     exact_mod_cast this
   | lower k => exact ⟨rfl, rfl, rfl⟩
   | upper k => exact ⟨rfl, fun ω _ => by simp⟩
 
 /-- **Every rule is sound.** -/
-private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
+private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays Ω π dur σ r r')
     {es : List (Edge V K G)} {e : Edge V K G} (h : N.Rule r es e)
-    (hes : ∀ e ∈ es, N.Holds P π σ e) : N.Holds P π σ e := by
+    (hes : ∀ e ∈ es, N.Holds Ω π σ e) : N.Holds Ω π σ e := by
   classical
   cases h with
   | noCase d e f v w =>
@@ -363,14 +379,12 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
     subst ha hc hx
     intro ω h
     suffices hs : π (σ ω f) - π (σ ω (N.act k)) - w ≤ N.lower k by simp only; grind
-    refine hp.le_lower (h.1 k).1 (h.2 k) fun u hu hu' hP => ?_
-    have hv : N.lower k ≤ u ∧ u ≤ N.upper k ∧ P u := ⟨hu, hu'.trans (h.1 k).2, hP⟩
-    have h' := allowed_update h k hv
+    refine hp.le_lower h fun u hu' h' => ?_
     have := h2 _ h'
     simp only at this ⊢
     have hs := hp.not_seen hw this
-    rw [hp.follows h'.1 k, hp.act_update h k hv, Function.update_self] at hs
-    rw [hp.map_tgt h' k, hp.act_update h k hv, Function.update_self] at this
+    rw [hp.follows h' k, hp.act_update h k h', Function.update_self] at hs
+    rw [hp.map_tgt h' k, hp.act_update h k h', Function.update_self] at this
     have hne : N.tgt k ≠ f := by
       rintro rfl
       cases r with
@@ -379,7 +393,7 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
         have := h2 _ h'
         simp only [Reaction.Guard] at this hw
         grind
-    rw [hp.agree_shorten h k hv hu' hs hne] at this
+    rw [hp.agree_shorten h k h' hu' hs hne] at this
     grind
   | crossCase a c f v w k j hw hj hf =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq] at hes
@@ -390,11 +404,9 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
     have hjk : j ≠ k := fun e => hj (e ▸ rfl)
     suffices hs : π (σ ω (N.tgt j)) - π (σ ω (N.act k)) - w - N.upper j ≤ N.lower k by
       simp only; grind
-    refine hp.le_lower (h.1 k).1 (h.2 k) fun u hu hu' hP => ?_
-    have hv : N.lower k ≤ u ∧ u ≤ N.upper k ∧ P u := ⟨hu, hu'.trans (h.1 k).2, hP⟩
-    have h' := allowed_update h k hv
-    have hC := hp.follows h'.1 k
-    rw [hp.act_update h k hv, Function.update_self] at hC
+    refine hp.le_lower h fun u hu' h' => ?_
+    have hC := hp.follows h' k
+    rw [hp.act_update h k h', Function.update_self] at hC
     have e := hp.map_tgt h j
     have e' := hp.map_tgt h' j
     rw [Function.update_of_ne hjk] at e'
@@ -407,7 +419,7 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
         rcases hwait with hwait | hwait
         · exact hp.not_seen hw (by grind)
         · exact fun hs => ((hp.lt_tgt h' j).trans_le (hwait.trans hs.le)).false
-      refine hp.agree_shorten h k hv hu' hs fun hc => ?_
+      refine hp.agree_shorten h k h' hu' hs fun hc => ?_
       cases r with
       | delayed => exact hf rfl hc
       | instantaneous =>
@@ -418,7 +430,7 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
         · exact ((hp.lt_tgt h' j).trans_le hwait).false
     have := h2 _ h'
     simp only at this ⊢
-    rw [hp.map_tgt h' k, hp.act_update h k hv, Function.update_self] at this
+    rw [hp.map_tgt h' k, hp.act_update h k h', Function.update_self] at this
     grind
   | labelRemoval d a z k hz =>
     simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq] at hes
@@ -427,7 +439,7 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
     subst ha
     intro ω h
     have e := hp.map_tgt h k
-    have := (h.1 k).1
+    have := (hp.isSituation h k).1
     simp only
     rcases hp.wait k (d := d) (u := z + N.upper k)
       (fun ω hω => by have := h2 ω hω; simp only at this; grind) h with hw | hw
@@ -438,16 +450,15 @@ private theorem Plays.holds_of_rule [Finite V] (hp : N.Plays P π dur σ r r')
 omit [IsOrderedAddMonoid T] in
 /-- A path all of whose edges hold, none of them lower-case, bounds the schedule in which every
 link takes its greatest duration. -/
-private theorem Plays.le_of_isWalk (hp : N.Plays P π dur σ r r') {v : V} :
+private theorem Plays.le_of_isWalk (hp : N.Plays Ω π dur σ r r') {v : V} :
     ∀ {es : List (Edge V K G)} {u : V},
-    (edgeGraph V K G).IsWalk (fun e => N.Holds P π σ e ∧ ∀ k, e.label ≠ .lower k) u v es →
+    (edgeGraph V K G).IsWalk (fun e => N.Holds Ω π σ e ∧ ∀ k, e.label ≠ .lower k) u v es →
       π (σ N.upper v) ≤ π (σ N.upper u) + (edgeGraph V K G).walkWeight es
   | [], u, h => by
     obtain rfl : u = v := h
     simp
   | ⟨s, l, w, d⟩ :: es, u, ⟨hs, ⟨he, hl⟩, h⟩ => by
-    have hω : N.Allowed P N.upper :=
-      ⟨fun k => ⟨hp.lower_le_upper k, le_rfl⟩, hp.upper_mem⟩
+    have hω := hp.upper_mem
     have ih := hp.le_of_isWalk h
     obtain rfl : s = u := hs
     have hd : π (σ N.upper d) ≤ π (σ N.upper s) + w := by
@@ -465,7 +476,7 @@ private theorem Plays.le_of_isWalk (hp : N.Plays P π dur σ r r') {v : V} :
     simp only [edgeGraph] at ih ⊢
     grind
 
-private theorem Plays.not_hasSRNLoop [Finite V] (hp : N.Plays P π dur σ r r') :
+private theorem Plays.not_hasSRNLoop [Finite V] (hp : N.Plays Ω π dur σ r r') :
     ¬ N.HasSRNLoop r := by
   rintro ⟨u, es, hw, ⟨es', hes', hl⟩, hneg⟩
   have key := isWalk_of_reflTransGen_transforms hp.holds_of_rule hes'
@@ -474,13 +485,16 @@ private theorem Plays.not_hasSRNLoop [Finite V] (hp : N.Plays P π dur σ r r') 
   rw [key.2.1] at this
   exact absurd this (not_le.mpr (add_lt_of_neg_right _ hneg))
 
+omit [DecidableEq K] in
 /-- **Generated ordinary edges are sound**: every viable dynamic strategy meets them. -/
 theorem IsDynamic.le_of_generates [Finite V] {σ : (K → G) → V → G} (hd : N.IsDynamic σ r)
     (hN : N.WellFormed) (hv : N.IsViable σ) {u v : V} {w : G} (h : N.Generates r none u v w)
-    {ω : K → G} (hω : N.IsSituation ω) : σ ω v ≤ σ ω u + w :=
+    {ω : K → G} (hω : N.IsSituation ω) : σ ω v ≤ σ ω u + w := by
+  classical
   have hp := hd.plays_of_wellFormed hN hv
-  h.of_rules (fun _ => hp.holds_of_hasEdge) hp.holds_of_rule ω ⟨hω, fun _ => trivial⟩
+  exact h.of_rules (fun _ => hp.holds_of_hasEdge) hp.holds_of_rule ω hω
 
+omit [DecidableEq K] in
 /-- **Generated upper-case edges are waits**: in every viable dynamic strategy, an upper-case edge
 of length `w` from `d` makes `d` come at least `-w` after the activation of the link, or not before
 the link ends. -/
@@ -488,20 +502,32 @@ theorem IsDynamic.wait_of_generates [Finite V] {σ : (K → G) → V → G} (hd 
     (hN : N.WellFormed) (hv : N.IsViable σ) {k : K} {d a : V} {w : G}
     (h : N.Generates r (some k) d a w) {ω : K → G} (hω : N.IsSituation ω) :
     σ ω (N.act k) ≤ σ ω d + w ∨ σ ω (N.tgt k) ≤ σ ω d := by
+  classical
   have hp := hd.plays_of_wellFormed hN hv
   obtain ⟨-, h⟩ := h.of_rules (fun _ => hp.holds_of_hasEdge) hp.holds_of_rule
   have := hp.wait k (d := d) (u := w + N.upper k) (fun ω hω => by
     have := h ω hω
-    rwa [add_assoc] at this) ⟨hω, fun _ => trivial⟩
+    rwa [add_assoc] at this) hω
   refine this.imp_left fun h => h.trans_eq ?_
   simp [← add_assoc]
 
+omit [DecidableEq K] in
 /-- **A semi-reducible negative loop rules out dynamic controllability**
 ([Hunsberger2016][Hunsberger2016], Theorem 4, for delayed reaction). -/
 theorem not_isDynamicallyControllable_of_hasSRNLoop [Finite V] (hN : N.WellFormed)
-    (h : N.HasSRNLoop r) : ¬ N.IsDynamicallyControllable r :=
-  fun ⟨_, hv, hd⟩ => (hd.plays_of_wellFormed hN hv).not_hasSRNLoop h
+    (h : N.HasSRNLoop r) : ¬ N.IsDynamicallyControllable r := by
+  classical
+  exact fun ⟨_, hv, hd⟩ => (hd.plays_of_wellFormed hN hv).not_hasSRNLoop h
 
+/-- **A semi-reducible negative loop rules out dynamic controllability** also if the durations are
+known to form a situation in a set that is extremal-closed and not empty. Lemma 6 of
+[CairoRizzi2017][CairoRizzi2017] is the corresponding statement for the rules used there. -/
+theorem not_isDynamicallyControllableOn_of_hasSRNLoop [Finite V]
+    (hN : N.WellFormed) (hΩ : N.IsExtremalClosed Ω) (hne : Ω.Nonempty) (h : N.HasSRNLoop r) :
+    ¬ N.IsDynamicallyControllableOn Ω r :=
+  fun ⟨_, hv, hd⟩ => (hd.plays_of_isExtremalClosed hN hv hΩ hne).not_hasSRNLoop h
+
+omit [DecidableEq K] in
 /-- **A semi-reducible negative loop rules out dynamic controllability with instantaneous reaction**
 also when least durations may be `0`, if times are densely ordered and greatest durations are
 positive. The proof uses only the situations with positive durations. -/
@@ -509,33 +535,50 @@ theorem not_isDynamicallyControllable_of_hasSRNLoop_of_dense [Finite V] [Densely
     (hl : ∀ k, 0 ≤ N.lower k) (hu : ∀ k, N.lower k ≤ N.upper k) (hpos : ∀ k, 0 < N.upper k)
     (h : N.HasSRNLoop .instantaneous) : ¬ N.IsDynamicallyControllable .instantaneous := by
   rintro ⟨σ, hv, hd⟩
-  refine (hd.plays (P := (0 < ·)) hv hu hpos (fun {k d u} hk hd h => ?_)
-    fun _ h => h).not_hasSRNLoop h
+  classical
+  have hup : ∀ {ω} {k : K} {v}, (∀ k, N.lower k ≤ ω k ∧ ω k ≤ N.upper k ∧ 0 < ω k) →
+      N.lower k ≤ v ∧ v ≤ N.upper k ∧ 0 < v → ∀ j, N.lower j ≤ Function.update ω k v j ∧
+        Function.update ω k v j ≤ N.upper j ∧ 0 < Function.update ω k v j := fun {ω k v} h hv =>
+    (Function.forall_update_iff ω fun j d => N.lower j ≤ d ∧ d ≤ N.upper j ∧ 0 < d).mpr
+      ⟨hv, fun j _ => h j⟩
+  have hs : ∀ {ω : K → G}, (∀ k, N.lower k ≤ ω k ∧ ω k ≤ N.upper k ∧ 0 < ω k) → N.IsSituation ω :=
+    fun h k => ⟨(h k).1, (h k).2.1⟩
+  refine (IsDynamicOn.plays (Ω := {ω | ∀ k, N.lower k ≤ ω k ∧ ω k ≤ N.upper k ∧ 0 < ω k})
+    (fun ω₁ h₁ ω₂ h₂ => hd ω₁ ω₂ (hs h₁) (hs h₂))
+    ⟨fun ω h => hv.follows ω (hs h), fun ω h => hv.meets ω (hs h)⟩ hs
+    (fun k => ⟨hu k, le_rfl, hpos k⟩) (fun h k => hup h ⟨hu k, le_rfl, hpos k⟩)
+    (fun {ω} h {k u} hle => ?_) fun h k => (h k).2.2).not_hasSRNLoop h
+  obtain ⟨hk, hk', hd⟩ := h k
   rcases (hl k).lt_or_eq with h0 | h0
-  · exact h _ le_rfl hk h0
+  · exact hle _ hk (hup h ⟨le_rfl, hu k, h0⟩)
   · by_contra hu
     obtain ⟨v, hv, hv'⟩ := exists_between (lt_min (h0 ▸ not_le.mp hu : 0 < u) hd)
-    exact (h v (h0 ▸ hv.le) (hv'.le.trans (min_le_right _ _)) hv).not_gt
+    have hv'' := hv'.le.trans (min_le_right _ _)
+    exact (hle v hv'' (hup h ⟨h0 ▸ hv.le, hv''.trans hk', hv⟩)).not_gt
       (hv'.trans_le (min_le_left _ _))
 
+omit [DecidableEq K] in
 /-- **A semi-reducible negative loop rules out causal controllability**, for the rules of
 instantaneous reaction. Durations may be `0`. -/
 theorem not_isCausallyControllable_of_hasSRNLoop [Finite V] (hl : ∀ k, 0 ≤ N.lower k)
     (hu : ∀ k, N.lower k ≤ N.upper k) (h : N.HasSRNLoop .instantaneous) :
-    ¬ N.IsCausallyControllable :=
-  fun ⟨_, hσ⟩ => (hσ.plays hl hu).not_hasSRNLoop h
+    ¬ N.IsCausallyControllable := by
+  classical
+  exact fun ⟨_, hσ⟩ => (hσ.plays hl hu).not_hasSRNLoop h
 
+omit [DecidableEq K] in
 /-- **Forgetting the order within an instant**: a causally controllable network is dynamically
 controllable with instantaneous reaction. The example `overlap` in `BackPropagation` refutes the
 converse. -/
 theorem IsCausallyControllable.isDynamicallyControllable [Finite V] (hl : ∀ k, 0 ≤ N.lower k)
     (h : N.IsCausallyControllable) : N.IsDynamicallyControllable .instantaneous := by
+  classical
   obtain ⟨σ, hσ⟩ := h
   by_cases hu : ∀ k, N.lower k ≤ N.upper k
   · have hv : N.IsViable fun ω v => (ofLex (σ ω v)).1 :=
       ⟨fun ω h k => congrArg (fun p => (ofLex p).1) (hσ.follows ω h k), hσ.meets⟩
     refine ⟨_, hv, fun ω₁ ω₂ h₁ h₂ x hx hist => congrArg (fun p => (ofLex p).1)
-      ((hσ.plays hl hu).agree ⟨h₁, fun _ => trivial⟩ ⟨h₂, fun _ => trivial⟩ (t := σ ω₁ x)
+      ((hσ.plays hl hu).agree h₁ h₂ (t := σ ω₁ x)
         (fun j hj => ⟨fun hs => hj ?_, fun hs => hj ?_⟩) (min_le_left _ _)
         fun j hj => absurd ⟨j, hj⟩ hx)⟩
     · have := hist ▸ (hv.mem_history (r := .instantaneous) h₁).mpr

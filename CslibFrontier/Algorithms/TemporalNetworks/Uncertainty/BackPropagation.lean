@@ -24,6 +24,7 @@ public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.FinCases
+import Mathlib.Tactic.NormNum
 
 /-!
 # Morris's back-propagation algorithm for dynamic controllability
@@ -1025,53 +1026,63 @@ private theorem weaklyWellFormed_overlap (G : Type*) [Ring G] [LinearOrder G]
     [IsStrictOrderedRing G] : (overlap G).WeaklyWellFormed :=
   ⟨fun _ => le_rfl, fun _ => zero_le_one, fun _ => zero_lt_one, by simp [overlap]⟩
 
-/-- **In discrete time the two definitions of instantaneous reaction differ when a least duration is
-`0`**, even if all greatest durations are positive. The network is not causally controllable. But
-the other definition accepts a strategy that executes `0` at time `0` if both durations are `0`, and
-at time `1` otherwise. The second link then ends with `0`, and this makes the situations differ in
-what is known at time `0`. -/
-private example : (overlap ℤ).IsDynamicallyControllable .instantaneous ∧
-    ¬ (overlap ℤ).IsCausallyControllable := by
-  constructor
-  · have hω {ω} (h : (overlap ℤ).IsSituation ω) : (ω 0 = 0 ∨ ω 0 = 1) ∧ (ω 1 = 0 ∨ ω 1 = 1) := by
-      have h₀ := h 0
-      have h₁ := h 1
-      simp only [overlap] at h₀ h₁
-      omega
-    let start (ω : Fin 2 → ℤ) : ℤ := if ω 0 = 0 ∧ ω 1 = 0 then 0 else 1
-    have hv : (overlap ℤ).IsViable fun ω =>
-        ![start ω, 1 + ω 1, 1 + ω 1 + ω 0, start ω + ω 1] := by
-      refine ⟨fun ω h k => by fin_cases k <;> simp [overlap], fun ω h i j => ?_⟩
-      have h := hω h
-      by_cases h₂ : i = 2 ∧ j = 0
-      · obtain ⟨rfl, rfl⟩ := h₂
-        have : start ω ≤ 1 + ω 1 + ω 0 + -1 := by simp only [start]; split <;> omega
-        exact WithTop.coe_le_coe.mpr this
-      by_cases h₃ : i = 3 ∧ j = 2
-      · obtain ⟨rfl, rfl⟩ := h₃
-        have : 1 + ω 1 + ω 0 ≤ start ω + ω 1 + 1 := by simp only [start]; split <;> omega
-        exact WithTop.coe_le_coe.mpr this
-      · simp [overlap, h₂, h₃]
-    refine ⟨_, hv, fun ω₁ ω₂ h₁ h₂ x hx hist => ?_⟩
-    have key (k : Fin 2) (d : ℤ) := Set.ext_iff.mp hist (k, d)
-    simp only [hv.mem_history h₁, hv.mem_history h₂] at key
+/-- If both durations can only be `0` or `1`, a strategy can execute `0` at time `0` if both are
+`0`, and at time `1` otherwise. The second link then ends with `0`, and this makes the situations
+differ in what is known at time `0`. -/
+private theorem isDynamicallyControllableOn_overlap (G : Type*) [Ring G] [LinearOrder G]
+    [IsStrictOrderedRing G] :
+    (overlap G).IsDynamicallyControllableOn {ω | ∀ k, ω k = 0 ∨ ω k = 1} .instantaneous := by
+  let start (ω : Fin 2 → G) : G := if ω 0 = 0 ∧ ω 1 = 0 then 0 else 1
+  refine ⟨fun ω => ![start ω, 1 + ω 1, 1 + ω 1 + ω 0, start ω + ω 1],
+    ⟨fun ω h k => by fin_cases k <;> simp [overlap], fun ω h i j => ?_⟩,
+    fun ω₁ h₁ ω₂ h₂ x hx hist => ?_⟩
+  · by_cases h₂ : i = 2 ∧ j = 0
+    · obtain ⟨rfl, rfl⟩ := h₂
+      have : start ω ≤ 1 + ω 1 + ω 0 + -1 := by
+        rcases h 0 with a | a <;> rcases h 1 with b | b <;> norm_num [start, a, b]
+      exact WithTop.coe_le_coe.mpr this
+    by_cases h₃ : i = 3 ∧ j = 2
+    · obtain ⟨rfl, rfl⟩ := h₃
+      have : 1 + ω 1 + ω 0 ≤ start ω + ω 1 + 1 := by
+        rcases h 0 with a | a <;> rcases h 1 with b | b <;> norm_num [start, a, b]
+      exact WithTop.coe_le_coe.mpr this
+    · simp [overlap, h₂, h₃]
+  · have key (k : Fin 2) (d : G) := Set.ext_iff.mp hist (k, d)
+    simp only [history, Set.mem_ofPred_eq, Reaction.seen_instantaneous] at key
     have k₀ := key 0 0
     have k₁ := key 1 0
     have k₂ := key 1 1
-    obtain ⟨a₀ | a₀, a₁ | a₁⟩ := hω h₁ <;> obtain ⟨b₀ | b₀, b₁ | b₁⟩ := hω h₂ <;> fin_cases x <;>
+    obtain a₀ | a₀ := h₁ 0 <;> obtain a₁ | a₁ := h₁ 1 <;> obtain b₀ | b₀ := h₂ 0 <;>
+      obtain b₁ | b₁ := h₂ 1 <;> fin_cases x <;>
       first
       | exact absurd ⟨0, rfl⟩ hx
       | exact absurd ⟨1, rfl⟩ hx
       | simp_all [overlap, start]
-  · exact fun h => absurd ((backPropagate_iff_isCausallyControllable
-      (weaklyWellFormed_overlap ℤ)).mpr h) (by decide +kernel)
 
-/-- In dense time the same network is not controllable under either definition. -/
+/-- **In discrete time the two definitions of instantaneous reaction differ when a least duration is
+`0`**, even if all greatest durations are positive. The network is not causally controllable. But
+the other definition accepts the strategy above. -/
+private example : (overlap ℤ).IsDynamicallyControllable .instantaneous ∧
+    ¬ (overlap ℤ).IsCausallyControllable := by
+  refine ⟨isDynamicallyControllableOn_setOf_isSituation.mp
+    ((isDynamicallyControllableOn_overlap ℤ).mono fun ω h k => ?_), fun h => absurd
+      ((backPropagate_iff_isCausallyControllable (weaklyWellFormed_overlap ℤ)).mpr h)
+      (by decide +kernel)⟩
+  have := h k
+  simp only [overlap] at this
+  omega
+
+/-- In dense time the same network is not controllable under either definition. But it is if
+durations between the least and the greatest one cannot occur. So the theorem of `ExtremeDurations`
+needs positive least durations if reaction is instantaneous. -/
 private example : ¬ (overlap ℚ).IsDynamicallyControllable .instantaneous ∧
-    ¬ (overlap ℚ).IsCausallyControllable := by
+    ¬ (overlap ℚ).IsCausallyControllable ∧
+    (overlap ℚ).IsDynamicallyControllableOn
+      {ω | ∀ k, ω k = (overlap ℚ).lower k ∨ ω k = (overlap ℚ).upper k} .instantaneous := by
   have h : ¬ (overlap ℚ).IsDynamicallyControllable .instantaneous := fun h =>
     absurd ((backPropagate_iff_of_dense (weaklyWellFormed_overlap ℚ)).mpr h) (by decide +kernel)
-  exact ⟨h, fun h' => h (h'.isDynamicallyControllable fun _ => le_rfl)⟩
+  exact ⟨h, fun h' => h (h'.isDynamicallyControllable fun _ => le_rfl),
+    isDynamicallyControllableOn_overlap ℚ⟩
 
 /-- There may be no time-points. -/
 private example : (unlinked 0 0).backPropagate = true := by decide +kernel

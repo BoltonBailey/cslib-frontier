@@ -58,6 +58,10 @@ effect. `STNU.IsCausallyControllable` avoids this by an order of the events at o
 [CairoCominRizzi2016][CairoCominRizzi2016] do for conditional networks. `InstantaneousReaction`
 says when it makes a difference.
 
+`STNU.IsDynamicallyControllableOn` restricts the situations that can occur, as in
+[CairoRizzi2017][CairoRizzi2017], Section 2. `ExtremeDurations` shows that this makes no difference
+for the sets of their Definition 2 (`STNU.IsExtremalClosed`), if they are not empty.
+
 ## References
 
 * [Hunsberger, *Efficient execution of dynamically controllable simple temporal networks with
@@ -69,6 +73,8 @@ says when it makes a difference.
 * [Cairo, Comin and Rizzi, *Instantaneous Reaction-Time in Dynamic-Consistency Checking of
   Conditional Simple Temporal Networks*][CairoCominRizzi2016], Definitions 14-16 of the extended
   version, on the order within an instant.
+* [Cairo and Rizzi, *Dynamic Controllability Made Simple*][CairoRizzi2017], Definition 2, on
+  restricted sets of situations.
 -/
 
 @[expose] public section
@@ -167,6 +173,64 @@ def IsDynamic [Sub G] [LE G] [LT G] (N : STNU V K G) (σ : (K → G) → V → G
 def IsDynamicallyControllable [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G)
     (r : Reaction := .delayed) : Prop :=
   ∃ σ, N.IsViable σ ∧ N.IsDynamic σ r
+
+/-! ### Restricted durations -/
+
+/-- A strategy is viable on a set `Ω` of situations: `IsViable`, but only the situations in `Ω`
+count. -/
+structure IsViableOn [Add G] [LE G] (N : STNU V K G) (Ω : Set (K → G)) (σ : (K → G) → V → G) :
+    Prop where
+  follows : ∀ ω ∈ Ω, ∀ k, σ ω (N.tgt k) = σ ω (N.act k) + ω k
+  meets : ∀ ω ∈ Ω, ∀ i j, (σ ω j : WithTop G) ≤ σ ω i + N.req i j
+
+/-- A strategy is dynamic on a set `Ω` of situations: `IsDynamic`, but only the situations in `Ω`
+count. -/
+def IsDynamicOn [Sub G] [LE G] [LT G] (N : STNU V K G) (Ω : Set (K → G)) (σ : (K → G) → V → G)
+    (r : Reaction := .delayed) : Prop :=
+  ∀ ω₁ ∈ Ω, ∀ ω₂ ∈ Ω, ∀ x, ¬ N.IsContingent x →
+    N.history (σ ω₁) (σ ω₁ x) r = N.history (σ ω₂) (σ ω₁ x) r → σ ω₁ x = σ ω₂ x
+
+/-- A network is dynamically controllable on a set `Ω` of situations if it has a strategy that is
+viable and dynamic when the durations are known to form a situation in `Ω`. -/
+def IsDynamicallyControllableOn [Add G] [Sub G] [LE G] [LT G] (N : STNU V K G) (Ω : Set (K → G))
+    (r : Reaction := .delayed) : Prop :=
+  ∃ σ, N.IsViableOn Ω σ ∧ N.IsDynamicOn Ω σ r
+
+/-- A set of situations is *extremal-closed* if in each of them any one duration can be replaced by
+the least or the greatest duration of its link ([CairoRizzi2017][CairoRizzi2017],
+Definition 2). -/
+structure IsExtremalClosed [LE G] [DecidableEq K] (N : STNU V K G) (Ω : Set (K → G)) : Prop where
+  isSituation : ∀ ω ∈ Ω, N.IsSituation ω
+  update_lower : ∀ ω ∈ Ω, ∀ k, Function.update ω k (N.lower k) ∈ Ω
+  update_upper : ∀ ω ∈ Ω, ∀ k, Function.update ω k (N.upper k) ∈ Ω
+
+/-- The set of all situations is extremal-closed. -/
+theorem isExtremalClosed_setOf_isSituation [Preorder G] [DecidableEq K] {N : STNU V K G} :
+    N.IsExtremalClosed {ω | N.IsSituation ω} where
+  isSituation _ hω := hω
+  update_lower ω hω k :=
+    (Function.forall_update_iff ω fun k d => N.lower k ≤ d ∧ d ≤ N.upper k).mpr
+      ⟨⟨le_rfl, (hω k).1.trans (hω k).2⟩, fun j _ => hω j⟩
+  update_upper ω hω k :=
+    (Function.forall_update_iff ω fun k d => N.lower k ≤ d ∧ d ≤ N.upper k).mpr
+      ⟨⟨(hω k).1.trans (hω k).2, le_rfl⟩, fun j _ => hω j⟩
+
+/-- Fewer situations are easier. -/
+theorem IsDynamicallyControllableOn.mono [Add G] [Sub G] [LE G] [LT G] {N : STNU V K G}
+    {Ω Ω' : Set (K → G)} {r : Reaction} (h : N.IsDynamicallyControllableOn Ω r) (hΩ : Ω' ⊆ Ω) :
+    N.IsDynamicallyControllableOn Ω' r :=
+  let ⟨σ, hv, hd⟩ := h
+  ⟨σ, ⟨fun ω hω => hv.follows ω (hΩ hω), fun ω hω => hv.meets ω (hΩ hω)⟩,
+    fun ω₁ h₁ ω₂ h₂ => hd ω₁ (hΩ h₁) ω₂ (hΩ h₂)⟩
+
+/-- On the set of all situations this is dynamic controllability. -/
+theorem isDynamicallyControllableOn_setOf_isSituation [Add G] [Sub G] [LE G] [LT G]
+    {N : STNU V K G} {r : Reaction} :
+    N.IsDynamicallyControllableOn {ω | N.IsSituation ω} r ↔ N.IsDynamicallyControllable r :=
+  exists_congr fun _ => and_congr ⟨fun h => ⟨h.follows, h.meets⟩, fun h => ⟨h.follows, h.meets⟩⟩
+    ⟨fun h ω₁ ω₂ h₁ h₂ => h ω₁ h₁ ω₂ h₂, fun h ω₁ h₁ ω₂ h₂ => h ω₁ ω₂ h₁ h₂⟩
+
+/-! ### Causal controllability -/
 
 /-- A duration in ranked time, where the events of one instant have ranks: a duration of `0` takes
 one rank. -/
