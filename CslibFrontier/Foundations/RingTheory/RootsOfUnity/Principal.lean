@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
+import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Nat.Factorization.Basic
 
@@ -36,6 +37,8 @@ principal `2 ^ (k + 1)`-th root of unity in every commutative ring
 ## Main results
 
 * `IsPrincipalRoot.geom_sum_pow`: `∑ i < n, (ω ^ l) ^ i` is `n` if `n ∣ l` and `0` otherwise.
+* `Cslib.ForMathlib.IsPrimitiveRoot.geom_sum_zpow`: the same for integer powers of a primitive root
+  in a field.
 * `IsPrimitiveRoot.isPrincipalRoot`: in a domain, primitive roots are principal.
 * `IsPrincipalRoot.isPrimitiveRoot`: principal roots are primitive when `(n : R) ≠ 0`.
 * `IsPrincipalRoot.of_pow_two_pow_eq_neg_one`: `ω ^ (2 ^ k) = -1` makes `ω` a principal
@@ -62,6 +65,17 @@ structure IsPrincipalRoot (ω : R) (n : ℕ) : Prop where
   pow_eq_one : ω ^ n = 1
   /-- The geometric sums of the nontrivial powers `ω ^ l`, `0 < l < n`, vanish. -/
   geom_sum_eq_zero : ∀ l, 0 < l → l < n → ∑ i ∈ range n, (ω ^ l) ^ i = 0
+
+/-- The geometric sum of an integer power of a primitive `n`-th root of unity in a field: it is `n`
+when `n ∣ d` and `0` otherwise. -/
+theorem Cslib.ForMathlib.IsPrimitiveRoot.geom_sum_zpow {K : Type*} [Field K] {ω : K} {n : ℕ}
+    (h : _root_.IsPrimitiveRoot ω n) (d : ℤ) :
+    ∑ i ∈ range n, (ω ^ d) ^ i = if (n : ℤ) ∣ d then (n : K) else 0 := by
+  split_ifs with hd
+  · simp [(h.zpow_eq_one_iff_dvd d).mpr hd]
+  · have period : (ω ^ d) ^ n = 1 := by
+      rw [← zpow_natCast, zpow_comm, zpow_natCast, h.pow_eq_one, one_zpow]
+    rw [geom_sum_eq (mt (h.zpow_eq_one_iff_dvd d).mp hd), period, sub_self, zero_div]
 
 namespace IsPrincipalRoot
 

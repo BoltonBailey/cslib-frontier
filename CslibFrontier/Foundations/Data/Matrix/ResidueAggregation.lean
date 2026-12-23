@@ -11,8 +11,7 @@ public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 public import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Field.GeomSum
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import Mathlib.Data.Int.GCD
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.RingTheory.RootsOfUnity.Complex
@@ -127,15 +126,8 @@ theorem omegaRoot_zpow_eq_one_iff {N : ℕ} (hN : 0 < N) (k : ℤ) :
 theorem root_power_sum {N : ℕ} (hN : 0 < N) (d : ℤ) :
     ((N : ℂ)⁻¹) * ∑ k ∈ Finset.range N, (omegaRoot N ^ d) ^ k =
       if (N : ℤ) ∣ d then 1 else 0 := by
-  have hN0 : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
-  split_ifs with hd
-  · have h1 : omegaRoot N ^ d = 1 := (omegaRoot_zpow_eq_one_iff hN d).mpr hd
-    simp [h1, hN0]
-  · have hne : omegaRoot N ^ d ≠ 1 := fun h1 => hd ((omegaRoot_zpow_eq_one_iff hN d).mp h1)
-    have hpow : (omegaRoot N ^ d) ^ N = 1 := by
-      rw [← zpow_natCast, ← zpow_mul, mul_comm, zpow_mul, zpow_natCast, omegaRoot_pow_self hN,
-        one_zpow]
-    rw [geom_sum_eq hne, hpow, sub_self, zero_div, mul_zero]
+  rw [omegaRoot, ForMathlib.IsPrimitiveRoot.geom_sum_zpow (Complex.isPrimitiveRoot_exp N hN.ne'),
+    mul_ite, mul_zero, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr hN.ne')]
 
 /-- Block-diagonal factor `U` of the complex decomposition `A = U * V`. -/
 noncomputable def complexU (ps : List ℕ) : _root_.Matrix (BandIdx ps) (BandIdx ps) ℂ :=
