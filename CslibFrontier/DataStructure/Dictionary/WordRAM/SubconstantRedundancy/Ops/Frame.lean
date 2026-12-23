@@ -331,7 +331,7 @@ theorem canonical_leafSub_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     (u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
-    leafSubBitOff tl u.val + tl.mmRep.subBits ≤ workTmpHdrOffOf P := by
+    leafSubBitOff tl.leafStageEnv u.val + tl.mmRep.subBits ≤ workTmpHdrOffOf P := by
   intro P tl
   by_cases h3 : 3 ≤ P.depth
   · have htot := numNodes_div_eq_two_pow_cumBranchFrom P h3 ▸
@@ -349,16 +349,17 @@ theorem canonical_leafSub_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
     have hl2_le := (le_workTmpHdrOff P).2.1
     simp only [sub3NodeBits, TreeSchedule.nodeHashSeedBits, ite_eq_right (by omega : P.depth ≠ 0),
       ite_eq_right (Nat.lt_irrefl _), zero_add] at hmul htot
-    dsimp only [cumBranchFrom, leafSubBitOff, leafSub2BaseOffOf, sub3RegionBitsOf, P, tl,
-      canonicalTreeLayout, canonicalMinimapReplaceLayout,
+    dsimp only [cumBranchFrom, leafSubBitOff, TreeLayout.leafStageEnv, leafSub2BaseOffOf,
+      sub3RegionBitsOf, P, tl, canonicalTreeLayout, canonicalMinimapReplaceLayout,
       mkCanonicalDfsEnv] at h3 htot hmul hu3 hl2_le ⊢
     simp only [ite_eq_right (by omega : ¬(canonicalSchedule h).depth < 3),
       ite_eq_left h3] at hl2_le ⊢
     omega
   · have hmul := StrideOmega.mul_add_le_of_lt (s := leafSubBitsOf P) u.isLt
     have hsh_le := (le_workTmpHdrOff P).1
-    dsimp only [leafSubBitOff, leafSpillHdrBaseOffOf, leafSub2BitsOf, P, tl, canonicalTreeLayout,
-      canonicalMinimapReplaceLayout, mkCanonicalDfsEnv] at h3 hmul hsh_le ⊢
+    dsimp only [leafSubBitOff, TreeLayout.leafStageEnv, leafSpillHdrBaseOffOf, leafSub2BitsOf, P,
+      tl, canonicalTreeLayout, canonicalMinimapReplaceLayout,
+      mkCanonicalDfsEnv] at h3 hmul hsh_le ⊢
     rw [ite_eq_left (by omega : (canonicalSchedule h).depth < 3)] at hsh_le ⊢
     omega
 
@@ -399,7 +400,8 @@ private theorem congrTreeMemRep_leaf {U V n R p_min q_min p_max q_max w base : �
       (canonicalSchedule h).LeafNode}
     {mem mem' : ℕ → ℕ}
     (hle : ∀ u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth),
-      SplitLeafRep (canonicalTreeLayout h w base) ((canonicalSchedule h).quotUniv
+      let tl := canonicalTreeLayout h w base
+      SplitLeafRep tl.leafStageEnv tl.sp.memBits ((canonicalSchedule h).quotUniv
         (canonicalSchedule h).depth) (canonicalSchedule h).valBound scheme u.val
         (leaves u).toFixedEncoded mem)
     (hrba_pre : ∀ off width, off + width ≤ workTmpHdrOffOf (canonicalSchedule h) →
@@ -410,32 +412,38 @@ private theorem congrTreeMemRep_leaf {U V n R p_min q_min p_max q_max w base : �
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w mem' =
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w mem) :
     ∀ u : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth),
-      SplitLeafRep (canonicalTreeLayout h w base) ((canonicalSchedule h).quotUniv
+      let tl := canonicalTreeLayout h w base
+      SplitLeafRep tl.leafStageEnv tl.sp.memBits ((canonicalSchedule h).quotUniv
         (canonicalSchedule h).depth) (canonicalSchedule h).valBound scheme u.val
         (leaves u).toFixedEncoded mem' := by
   intro u
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w base
-  have hsub : readBitsAt tl.mm.streamBase (leafSubBitOff tl u.val) tl.mmRep.subBits w mem' =
-      readBitsAt tl.mm.streamBase (leafSubBitOff tl u.val) tl.mmRep.subBits w mem :=
-    hrba_pre _ _ (canonical_leafSub_bounds (w := w) (base := base) h u)
-  have hsp : readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl u.val) tl.dl.leafSpillHdrBits w
+  have hsub : readBitsAt tl.mm.streamBase (leafSubBitOff tl.leafStageEnv u.val) tl.mmRep.subBits w
         mem' =
-      readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl u.val) tl.dl.leafSpillHdrBits w mem :=
+      readBitsAt tl.mm.streamBase (leafSubBitOff tl.leafStageEnv u.val) tl.mmRep.subBits w mem :=
+    hrba_pre _ _ (canonical_leafSub_bounds (w := w) (base := base) h u)
+  have hsp : readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl.leafStageEnv u.val)
+        tl.dl.leafSpillHdrBits w mem' =
+      readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl.leafStageEnv u.val)
+        tl.dl.leafSpillHdrBits w mem :=
     read_slot (fun o wd _ => hrba_pre o wd) u.isLt (Nat.zero_le _) le_rfl
   have hsl (b : Fin tl.mm.nLeaf) :
-      readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u.val + b.val * tl.sp.memBits)
+      readLeafSlotVal tl.mm.streamBase
+        (leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val + b.val * tl.sp.memBits)
         tl.sp.memBits tl.mm.w mem' =
-      readLeafSlotVal tl.mm.streamBase (leafSlotsBitOff tl u.val + b.val * tl.sp.memBits)
+      readLeafSlotVal tl.mm.streamBase
+        (leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val + b.val * tl.sp.memBits)
         tl.sp.memBits tl.mm.w mem := by
     have hmul := StrideOmega.mul_add_le_of_lt (s := Spillover.memBits (leafX P) (leafN P))
       (Nat.mul_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt u.isLt b.isLt)
     rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_assoc] at hmul
-    set sOff := leafSlotsBitOff tl u.val + b.val * tl.sp.memBits
+    set sOff := leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u.val + b.val * tl.sp.memBits
     have hbd : forestBitOffOf (canonicalSchedule h) ≤ sOff ∧
         sOff + tl.sp.memBits ≤ layoutTotalBits h := by
-      dsimp only [sOff, leafSlotsBitOff, leafSlotsBaseOffOf, payloadBaseOffOf, layoutTotalBits,
-        P, tl, canonicalTreeLayout, canonicalMinimapEnv] at hmul ⊢
+      dsimp only [sOff, leafSlotsBitOff, TreeLayout.leafStageEnv, leafSlotsBaseOffOf,
+        payloadBaseOffOf, layoutTotalBits, P, tl, canonicalTreeLayout,
+        canonicalMinimapEnv] at hmul ⊢
       omega
     rw [show tl.mm.w = w from rfl]
     dsimp only [readLeafSlotVal, readLeafSlot]
