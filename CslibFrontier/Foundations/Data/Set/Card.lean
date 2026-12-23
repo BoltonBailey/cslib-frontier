@@ -27,6 +27,10 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
   finset `t` counts `{a | f a ∈ t}`, and summing over all values counts `Nat.card α`.
 * `Set.ncard_le_mul_ncard_image`: a finite set whose fibers under `f` have at most `n` elements
   has at most `n` times as many elements as its image (`Finset.card_le_mul_card_image`).
+* `Cslib.ForMathlib.Set.ncard_preimage_le_of_card_fiber_le`: if every fiber of `f` has at most
+  `k` elements, the preimage of a set `U` has at most `k * U.ncard` elements.
+* `Cslib.ForMathlib.Set.ncard_setOf_fst_mem_le`: along `e : α ≃ β × γ`, the elements whose first
+  coordinate lies in `R` number at most `Nat.card γ * R.ncard`.
 * `Set.ncard_image_le_ncard_image_of_factorsThrough`: if `f` factors through `g` on `s`, then
   `f` takes at most as many values on `s` as `g`.
 * `Set.encard_lt_coe_iff_finite_ncard_lt`: `encard` and `ncard` agree below a natural number
@@ -212,3 +216,26 @@ theorem mul_ncard_setOf_le_ncard_fiber_le {s : Set α} (hs : s.Finite) (f : α �
   exact ⟨fun ⟨ha, hab⟩ => ⟨⟨ha, hab.symm ▸ hbB⟩, hab⟩, fun ⟨⟨ha, _⟩, hab⟩ => ⟨ha, hab⟩⟩
 
 end Set
+
+namespace Cslib.ForMathlib.Set
+
+variable {α β γ : Type*}
+
+/-- If every fiber of `f` has at most `k` elements, the preimage of a set `U` has at most `k`
+times as many elements as `U`. -/
+theorem ncard_preimage_le_of_card_fiber_le [Finite α] [Finite β] {f : α → β} {k : ℕ}
+    (hf : ∀ b, Nat.card {a // f a = b} ≤ k) (U : Set β) : (f ⁻¹' U).ncard ≤ k * U.ncard :=
+  (Set.ncard_le_mul_ncard_image (Set.toFinite _) f k fun b _ =>
+    (Set.ncard_le_ncard (t := {a | f a = b}) fun _ => And.right).trans
+      ((Nat.card_coe_set_eq _).symm.trans_le (hf b))).trans
+    (Nat.mul_le_mul_left _ (Set.ncard_le_ncard (Set.image_preimage_subset f U)))
+
+/-- Along `e : α ≃ β × γ`, the elements whose first coordinate lies in `R` number at most
+`Nat.card γ` per element of `R`. -/
+theorem ncard_setOf_fst_mem_le [Finite β] [Finite γ] (e : α ≃ β × γ) (R : Set β) :
+    {a | (e a).1 ∈ R}.ncard ≤ Nat.card γ * R.ncard := by
+  have h : {a | (e a).1 ∈ R}.ncard ≤ (R ×ˢ (Set.univ : Set γ)).ncard :=
+    Set.ncard_le_ncard_of_injOn e (fun _ ha => ⟨ha, Set.mem_univ _⟩) e.injective.injOn
+  rwa [Set.ncard_prod, Set.ncard_univ, Nat.mul_comm] at h
+
+end Cslib.ForMathlib.Set

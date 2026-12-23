@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Data.Set.Card
 A selected position reads all three roles at that position.
 A selected dart can require one further motif if it is a real slot.
 The bound counts their union, so shared rows need only be read once.
+The counts are stated with `fiberCount j`, the number of old positions owned by a position.
 -/
 
 @[expose] public section
@@ -24,8 +25,11 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open Geometry
 
+/-- Old positions owned by a position after a shrinking level of degree `2 ^ j`. -/
+abbrev fiberCount (j : ℕ) := 2 ^ (2 * 2 ^ j + 1) * 2 ^ j
+
 /-- Motifs with a given site at a given position of a shrinking level of degree `2 ^ j`. -/
-abbrev roleCount (j : ℕ) := 2 ^ j * (3 * (2 ^ (2 * 2 ^ j + 1) * 2 ^ j / 4))
+abbrev roleCount (j : ℕ) := 2 ^ j * (3 * (fiberCount j / 4))
 
 namespace ShrinkVertexStep
 
@@ -52,15 +56,10 @@ theorem ncard_needMotif (W : Set (Arc (n * 2 ^ tagBits (2 ^ j)) out r))
     {m | step.NeedMotif W X m}.ncard ≤ 3 * roleCount j * X.ncard + W.ncard := by
   let atSite (s : SixPartyLayout.Site) :=
     (fun m => step.outputNumbering.nodes (step.geometry.roleSite step.layout m s)) ⁻¹' X
-  have hsite (s) : (atSite s).ncard ≤ roleCount j * X.ncard := by
-    let f := fun m => step.outputNumbering.nodes (step.geometry.roleSite step.layout m s)
-    have fiber (y) : (f ⁻¹' {y}).ncard = roleCount j := by
-      rw [← Nat.card_coe_set_eq]
-      exact (Nat.card_congr (Equiv.subtypeEquivRight fun _ =>
-        (Equiv.eq_symm_apply _).symm)).trans (step.geometry.card_roleSite step.layout s _)
-    exact (Set.ncard_le_mul_ncard_image (Set.toFinite _) f _ fun b _ =>
-      (Set.ncard_le_ncard fun _ => And.right).trans_eq (fiber b)).trans
-      (Nat.mul_le_mul_left _ (Set.ncard_le_ncard (Set.image_preimage_subset f X)))
+  have hsite (s) : (atSite s).ncard ≤ roleCount j * X.ncard :=
+    Cslib.ForMathlib.Set.ncard_preimage_le_of_card_fiber_le (fun _ =>
+      ((Nat.card_congr (Equiv.subtypeEquivRight fun _ => (Equiv.eq_symm_apply _).symm)).trans
+        (step.geometry.card_roleSite step.layout s _)).le) X
   have hslot : (some ⁻¹' (step.slotMotif '' W)).ncard ≤ W.ncard :=
     (Set.ncard_le_ncard_of_injOn some (fun _ h => h) (Option.some_injective _).injOn).trans
       Set.ncard_image_le

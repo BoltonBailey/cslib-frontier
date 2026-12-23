@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefreshNumbering
+import CslibFrontier.Foundations.Data.Set.Card
 
 /-!
 # Old arcs incident to selected refresh regions
@@ -36,13 +37,6 @@ theorem incidentArcs_mono {n p r : ℕ} (L : Level n (2 ^ p) (p + r))
     incidentArcs L R ⊆ incidentArcs L S :=
   fun _ ha => ha.imp (@h _) (@h _)
 
-private theorem ncard_first_le {α β γ : Type*} [Finite β] [Finite γ]
-    (e : α ≃ β × γ) (R : Set β) :
-    {a | (e a).1 ∈ R}.ncard ≤ Nat.card γ * R.ncard := by
-  have h : {a | (e a).1 ∈ R}.ncard ≤ (R ×ˢ (Set.univ : Set γ)).ncard :=
-    Set.ncard_le_ncard_of_injOn e (fun _ ha => ⟨ha, Set.mem_univ _⟩) e.injective.injOn
-  rwa [Set.ncard_prod, Set.ncard_univ, Nat.mul_comm] at h
-
 /-- In either direction the old dart numbering has two port coordinates per region. -/
 theorem ncard_incidentArcs {n p r : ℕ} (L : Level n (2 ^ p) (p + r))
     (R : Set (Fin n × BitString r)) :
@@ -51,7 +45,7 @@ theorem ncard_incidentArcs {n p r : ℕ} (L : Level n (2 ^ p) (p + r))
   let base := RefreshNumbering.base L
   have bound (σ : Equiv.Perm ((Fin n × BitString r) × Fin (2 ^ p))) :
       {a | (σ (input.edges a).1).1 ∈ R}.ncard ≤ (2 ^ p) ^ 2 * R.ncard := by
-    have h := ncard_first_le
+    have h := Cslib.ForMathlib.Set.ncard_setOf_fst_mem_le
       (input.edges.trans ((σ.prodCongr (Equiv.refl _)).trans (Equiv.prodAssoc _ _ _))) R
     rwa [Nat.card_prod, Nat.card_fin, ← sq] at h
   refine (Set.ncard_union_le _ _).trans
