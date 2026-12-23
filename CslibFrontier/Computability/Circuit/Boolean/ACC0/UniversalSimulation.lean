@@ -16,30 +16,37 @@ public import CslibFrontier.Computability.Circuit.FanIn
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Circuit.Boolean.Simps
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Bits
-import Mathlib.Data.Nat.Size
 
 /-!
-# Universal circuit simulation from circuits for `P`
+# Universal circuit simulation from circuits for `CircuitEval`
 
-Folklore universal simulation ([Williams2014], Lemma 5.1, Section 5, p. 18 of the July 31, 2012
-version): if every language in `P` admits small circuits over a Boolean basis containing the
-unbounded fan-in basis `AC⁰`, then every unrestricted fan-in-two De Morgan circuit `C` of size `T`
-on `n` inputs has an equivalent circuit over that basis obtained by hardwiring the encoding of `C`
-into the circuit for `CircuitEval` at input length `n + O((T + 1) log(n + T + 2))`.
+Pointwise hardwiring step of the folklore universal simulation ([Williams2014], Section 5,
+Lemma 5.1 and following remark, pp. 18–19 of the July 31, 2012 version): given one evaluator
+circuit family for `circuitEvalLanguage` (which belongs to `P` by `circuitEvalLanguage_mem_P`) with
+explicit depth and size functions `d, S : ℕ → ℕ` over a Boolean basis containing the unbounded
+fan-in basis `AC⁰`, every single-output fan-in-two De Morgan circuit `C` on `n` inputs has an
+equivalent circuit over that basis obtained by hardwiring the framed encoding `evalPrefix C` into
+the evaluator at input length `N = (evalPrefix C).length + n`.
 
 Concretely, `circuitEvalLanguage` encodes a De Morgan gate list and output wire number as a framed
 prefix (`evalPrefix C`) followed by the raw input bit string `x`. Evaluating the gate list is in
-`P` (`circuitEvalLanguage_mem_P`), and `evalPrefix C` has length
-`O((C.size + 1) * (log₂(n + C.size + 1) + 1))` (`length_evalPrefix_le`). Hardwiring `evalPrefix C`
-via `Unbounded.substituteCircuit` costs two constant gates and at most one layer of depth
-(`exists_circuit_of_P_circuits`), yielding in particular that `P ⊆ ACC⁰` implies all of `P/poly`
-has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulus `m ≥ 2`
-(`exists_uniform_depth_ACC0_of_P_subset_ACC0`).
+`P` (`circuitEvalLanguage_mem_P`), and `evalPrefix C` satisfies the local framed-encoding bound
+`(evalPrefix C).length ≤ 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)`
+(`length_evalPrefix_le`), where the input width `n` appears inside the logarithm because wire
+indices address both input and gate wires. Hardwiring `evalPrefix C` via
+`Unbounded.substituteCircuit` costs two constant gates and at most one layer of depth
+(`exists_circuit_of_circuitEval_circuits`), yielding depth at most `d N + 1` and size at most
+`S N + 2`. The `AC⁰[m]` family specialization (`exists_circuits_of_circuitEval_circuits`) applies
+this step for a monotone size bound `S` and uniform depth `d` via the coarse polynomial prefix
+bound `length_evalPrefix_le_of_le`. Deriving Williams's full Lemma 5.1 family bound
+`S(n + O(T(n) log T(n)))^c` from nonuniform `S(n)^O(1)`-size circuits for every language in `P`
+additionally requires instantiating that premise on `circuitEvalLanguage`, eliminating `n` from
+the logarithm (e.g. under `n ≤ O(T(n))` or by pruning unused inputs), and using monotonicity plus
+polynomial closure to absorb the additive `+ 2` gates into the exponent `c`. Following the remark
+on p. 19 of [Williams2014], instantiating the family specialization when `P ⊆ ACC⁰` gives the
+fixed-depth `P/poly` corollary: all of `P/poly` has polynomial-size `AC⁰[m]` circuits of a single
+uniform depth `d` and modulus `m ≥ 2` (`exists_uniform_depth_ACC0_of_P_subset_ACC0`).
 
 ## Main definitions
 
@@ -56,18 +63,22 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
 ## Main results
 
 * `Cslib.Circuits.Boolean.circuitEvalLanguage_mem_P`: `circuitEvalLanguage ∈ P encBits`.
-* `Cslib.Circuits.Boolean.length_evalPrefix_le`: `(evalPrefix C).length` is
-  `O((C.size + 1) * (log₂(n + C.size + 1) + 1))`; `length_evalPrefix_le_of_le` bounds it for at
-  most `M` inputs and `R` gates.
-* `Cslib.Circuits.Boolean.exists_circuit_of_P_circuits`: [Williams2014], Lemma 5.1 — circuits for
-  `P` over any basis containing `AC⁰` simulate arbitrary De Morgan circuits with input length
-  `n + O((C.size + 1) * log₂(n + C.size + 2))`, additive depth `+ 1`, and additive size `+ 2`.
-* `Cslib.Circuits.Boolean.exists_circuits_of_circuitEval_circuits`: the same remark for any size
-  bound: `AC⁰[m]` circuits for `circuitEvalLanguage` give `AC⁰[m]` circuits, one layer deeper, for
-  every language with De Morgan circuits.
-* `Cslib.Circuits.Boolean.exists_uniform_depth_ACC0_of_P_subset_ACC0`: [Williams2014], remark
-  after Lemma 5.1, p. 19 — if `P ⊆ ACC⁰`, then there exist fixed `d` and `m ≥ 2` such that every
-  language in `P/poly` has polynomial-size depth-`d` `AC⁰[m]` circuits.
+* `Cslib.Circuits.Boolean.length_evalPrefix_le`: exact local framed-encoding bound
+  `(evalPrefix C).length ≤ 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)` (retaining `n`
+  in the logarithm); `length_evalPrefix_le_of_le` gives a coarse polynomial bound for at most `M`
+  inputs and `R` gates.
+* `Cslib.Circuits.Boolean.exists_circuit_of_circuitEval_circuits`: pointwise hardwiring step of
+  [Williams2014], Lemma 5.1 (p. 18); one evaluator family for `circuitEvalLanguage` with depth `d`
+  and size `S` over any basis containing `AC⁰` simulates a single De Morgan circuit `C` on `n`
+  inputs at exact input length `N = (evalPrefix C).length + n` with depth `≤ d N + 1`, size
+  `≤ S N + 2`, and `N ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)`.
+* `Cslib.Circuits.Boolean.exists_circuits_of_circuitEval_circuits`: `AC⁰[m]` family specialization
+  of the pointwise hardwiring step for a uniform depth `d` and monotone size bound `S`, using
+  `length_evalPrefix_le_of_le` to bound `N` by `n + 124 * (p n + 1) * (n + p n + 2)`.
+* `Cslib.Circuits.Boolean.exists_uniform_depth_ACC0_of_P_subset_ACC0`: fixed-depth `P/poly`
+  corollary following the remark after Lemma 5.1 in [Williams2014], p. 19; if `P ⊆ ACC⁰`, then
+  there exist fixed `d` and `m ≥ 2` such that every language in `P/poly` has polynomial-size
+  depth-`d` `AC⁰[m]` circuits.
 
 ## References
 
@@ -133,10 +144,13 @@ theorem eval_evalPrefix_iff {L : Language Bool} {m : ℕ} (C : Circuit signature
   rw [Cslib.BitString.ofFn_ofList hy] at h
   rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
 
-/-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/
+/-! ### Local `O((T + 1) log(n + T + 2))` prefix length bound -/
 
-/-- The framed circuit prefix `evalPrefix C` has length `O((C.size + 1) * log₂(n + C.size + 2))`,
-matching the `O(T log T)` description length in [Williams2014], Lemma 5.1. -/
+/-- Local framed-encoding length bound for `evalPrefix C`:
+`124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)`. Unlike the `O(T log T)` description
+length in [Williams2014], Lemma 5.1 (p. 18), this bound retains the input width `n` inside the
+logarithm because wire indices address both the `n` inputs and the `C.size` gates without assuming
+`n ≤ O(C.size)` or pruning unused inputs. -/
 theorem length_evalPrefix_le {n : ℕ} (C : Circuit signature n 1) :
     (evalPrefix C).length ≤ 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) := by
   set L := Nat.log 2 (n + C.size + 1) + 1 with hLdef
@@ -163,7 +177,7 @@ theorem length_evalPrefix_le_of_le {m R M : ℕ} (hm : m ≤ M) (C : Circuit sig
   have hlog := Nat.log_le_self 2 (m + C.size + 1)
   exact Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
 
-/-! ### Prefix hardwiring and Williams Lemma 5.1 -/
+/-! ### Prefix hardwiring step of Williams Lemma 5.1 -/
 
 /-- Hardwire the first `p.length` input wires of `U` to the fixed bits of `p`, leaving the last
 `n` wires as live inputs: `U` composed with the projection circuit of the substitution
@@ -231,40 +245,47 @@ private theorem hardwirePrefix_computes_eval {σ : Signature} {φ : Unbounded.si
     congrFun (hUc (BitString.ofList _ (evalPrefix C ++ List.ofFn x))) 0]
   simp [single, Language.slice, BitString.ofFn_ofList, mem_circuitEvalLanguage_evalPrefix]
 
-/-- **Universal circuit simulation from circuits for `P`** ([Williams2014], Lemma 5.1, Section 5,
-p. 18 of the July 31, 2012 version): if `circuitEvalLanguage` (in particular every language in `P`)
-has circuits over a basis `I` containing the unbounded fan-in basis `AC⁰` of depth at most `d N`
-and size at most `S N` at input length `N`, then every single-output De Morgan circuit `C` on `n`
-inputs has an equivalent circuit `C'` over `I` of depth at most `d N + 1` and size at most
-`S N + 2`, where `N = (evalPrefix C).length + n` satisfies
-`N ≤ n + 124 * (C.size + 1) * (log₂(n + C.size + 1) + 1)`.
-The two additive constant gates and `+ 1` depth come from hardwiring `evalPrefix C` via
-`Unbounded.substituteCircuit`. -/
-theorem exists_circuit_of_P_circuits {σ : Signature} (φ : Unbounded.signature.Hom σ)
+/-- **Pointwise hardwiring step of universal circuit simulation** (the hardwiring step of
+[Williams2014], Lemma 5.1, Section 5, p. 18 of the July 31, 2012 version): given one evaluator
+circuit family for `circuitEvalLanguage` (which belongs to `P` by `circuitEvalLanguage_mem_P`) over
+a basis `I` containing `AC⁰` with explicit depth bound `d N` and size bound `S N` at input length
+`N`, hardwiring `evalPrefix C` via `Unbounded.substituteCircuit` turns a single De Morgan circuit
+`C` on `n` inputs into an equivalent circuit `C'` over `I` of depth at most
+`d ((evalPrefix C).length + n) + 1` and size at most `S ((evalPrefix C).length + n) + 2`, with the
+local framed-encoding bound
+`(evalPrefix C).length + n ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1)` (retaining
+`n` inside the logarithm). Deriving the paper's full `S(n + O(T(n) log T(n)))^c` family bound from
+nonuniform `S(n)^O(1)`-size circuits for every language in `P` additionally requires instantiating
+that premise on `circuitEvalLanguage`, eliminating `n` from the logarithm (e.g. under
+`n ≤ O(T(n))` or by pruning unused inputs), and using monotonicity plus polynomial closure to
+absorb the additive `+ 2` gates into the exponent `c`. -/
+theorem exists_circuit_of_circuitEval_circuits {σ : Signature} (φ : Unbounded.signature.Hom σ)
     {I : Interpretation σ Bool} [φ.Preserves Unbounded.interpretation I]
     {d S : ℕ → ℕ}
-    (hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits →
-      ∀ N, ∃ U : Circuit σ N 1,
-        U.Computes I (single (L.slice N)) ∧ U.depth ≤ d N ∧ U.size ≤ S N)
+    (hU : ∀ N, ∃ U : Circuit σ N 1,
+      U.Computes I (single (circuitEvalLanguage.slice N)) ∧ U.depth ≤ d N ∧ U.size ≤ S N)
     {n : ℕ} (C : Circuit signature n 1) :
-    ∃ (N : ℕ) (C' : Circuit σ n 1),
-      N ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) ∧
+    ∃ C' : Circuit σ n 1,
       C'.Computes I (C.eval interpretation) ∧
-      C'.depth ≤ d N + 1 ∧
-      C'.size ≤ S N + 2 := by
-  obtain ⟨U, hUc, hUd, hUs⟩ := hP circuitEvalLanguage circuitEvalLanguage_mem_P
-    ((evalPrefix C).length + n)
-  refine ⟨_, hardwirePrefix φ (evalPrefix C) U, ?_, hardwirePrefix_computes_eval C U hUc,
+      C'.depth ≤ d ((evalPrefix C).length + n) + 1 ∧
+      C'.size ≤ S ((evalPrefix C).length + n) + 2 ∧
+      (evalPrefix C).length + n ≤ n + 124 * (C.size + 1) * (Nat.log 2 (n + C.size + 1) + 1) := by
+  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix C).length + n)
+  refine ⟨hardwirePrefix φ (evalPrefix C) U, hardwirePrefix_computes_eval C U hUc,
     (depth_hardwirePrefix_le φ _ U).trans (Nat.add_le_add_right hUd 1),
-    (size_hardwirePrefix φ _ U).trans_le (Nat.add_le_add_right hUs 2)⟩
+    (size_hardwirePrefix φ _ U).trans_le (Nat.add_le_add_right hUs 2), ?_⟩
   have := length_evalPrefix_le C
   omega
 
-/-- **Universal simulation from `AC⁰[m]` circuits for circuit evaluation** ([Williams2014], remark
-after Lemma 5.1, for an arbitrary size bound). Suppose that `circuitEvalLanguage` has `AC⁰[m]`
-circuits of depth at most `d` and size at most `S N` at input length `N`, with `S` monotone. Then
-every language with De Morgan circuits of size at most `p n` has `AC⁰[m]` circuits of depth at most
-`d + 1` and size at most `S (n + 124 (p n + 1) (n + p n + 2)) + 2`. -/
+/-- **`AC⁰[m]` family specialization of the pointwise hardwiring step** (for the hardwiring step of
+[Williams2014], Lemma 5.1, p. 18, at uniform depth `d`). Given one `AC⁰[m]` evaluator family for
+`circuitEvalLanguage` of depth at most `d` and monotone size bound `S`, every language with
+De Morgan circuits of size at most `p n` has `AC⁰[m]` circuits of depth at most `d + 1` and size at
+most `S (n + 124 * (p n + 1) * (n + p n + 2)) + 2`, using `length_evalPrefix_le_of_le` in place of
+the exact prefix length. Compared to the full `S(n + O(T(n) log T(n)))^c` family bound of
+[Williams2014], Lemma 5.1, this specialization takes an explicit monotone size function `S` for
+`circuitEvalLanguage` directly, uses the coarse polynomial prefix bound with `n`, and leaves the
+additive `+ 2` gates explicit. -/
 theorem exists_circuits_of_circuitEval_circuits {d m : ℕ} {S p : ℕ → ℕ} (hS : Monotone S)
     (hU : ∀ N, ∃ U : Circuit Unbounded.extSignature N 1,
       U.Computes (Unbounded.extInterpretation (modGate m)) (single (circuitEvalLanguage.slice N)) ∧
@@ -277,24 +298,17 @@ theorem exists_circuits_of_circuitEval_circuits {d m : ℕ} {S p : ℕ → ℕ} 
       C.Computes (Unbounded.extInterpretation (modGate m)) (single (L.slice n)) ∧
       C.depth ≤ d + 1 ∧ C.size ≤ S (n + 124 * (p n + 1) * (n + p n + 2)) + 2 := by
   obtain ⟨D, hDs, hDc⟩ := hL n
-  obtain ⟨U, hUc, hUd, hUs⟩ := hU ((evalPrefix D).length + n)
-  refine ⟨hardwirePrefix Unbounded.toExt (evalPrefix D) U,
-    fun x => (hardwirePrefix_computes_eval D U hUc x).trans (hDc x),
-    (depth_hardwirePrefix_le _ _ U).trans (Nat.add_le_add_right hUd 1), ?_⟩
-  have hNle : (evalPrefix D).length + n ≤ n + 124 * (p n + 1) * (n + p n + 2) := by
-    have := length_evalPrefix_le D
-    have hlog : Nat.log 2 (n + D.size + 1) + 1 ≤ n + p n + 2 :=
-      Nat.add_le_add_right ((Nat.log_le_self 2 _).trans (by omega)) 1
-    have := Nat.mul_le_mul (Nat.mul_le_mul_left 124 (Nat.add_le_add_right hDs 1)) hlog
-    omega
-  rw [size_hardwirePrefix]
-  exact Nat.add_le_add_right (hUs.trans (hS hNle)) 2
+  obtain ⟨C', hC'c, hC'd, hC's, -⟩ :=
+    exists_circuit_of_circuitEval_circuits (d := fun _ => d) Unbounded.toExt hU D
+  refine ⟨C', fun x => (hC'c x).trans (hDc x), hC'd, hC's.trans (Nat.add_le_add_right (hS ?_) 2)⟩
+  exact (Nat.add_le_add_right (length_evalPrefix_le_of_le le_rfl D hDs) n).trans_eq
+    (Nat.add_comm _ _)
 
-/-- **Uniform-depth `ACC⁰` collapse of `P/poly` when `P ⊆ ACC⁰`** ([Williams2014], remark after
-Lemma 5.1, Section 5, p. 19 of the July 31, 2012 version): if `P ⊆ ACC⁰`, then there exist a single
-fixed depth `d` and modulus `m ≥ 2` (from the `ACC⁰` circuits for `circuitEvalLanguage`) such that
-every language in `P/poly` is decided by polynomial-size, depth-`≤ d` `AC⁰[m]` circuits. In
-particular `P/poly ⊆ AC⁰[m] ⊆ ACC⁰`. -/
+/-- **Fixed-depth `ACC⁰` collapse of `P/poly` when `P ⊆ ACC⁰`** (following the remark after
+Lemma 5.1 in [Williams2014], Section 5, p. 19 of the July 31, 2012 version): if `P ⊆ ACC⁰`, then
+instantiating the hypothesis on `circuitEvalLanguage` fixes a single depth `d` and modulus `m ≥ 2`
+such that every language in `P/poly` is decided by polynomial-size, depth-`≤ d` `AC⁰[m]` circuits.
+In particular `P/poly ⊆ AC⁰[m] ⊆ ACC⁰`. -/
 theorem exists_uniform_depth_ACC0_of_P_subset_ACC0
     (hP : ∀ L : Language Bool, (L : Set (List Bool)) ∈ P encBits → L ∈ ACC0) :
     ∃ (d m : ℕ), 2 ≤ m ∧ ∀ L ∈ PPoly, ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧ ∀ n,
