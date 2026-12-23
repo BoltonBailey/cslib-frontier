@@ -56,7 +56,8 @@ and RFC 8032 Ed25519 `keygen`, `sign`, and cofactored `verify` with honest verif
 * [S. Josefsson and I. Liusvaara, *Edwards-Curve Digital Signature Algorithm (EdDSA)*, RFC 8032,
   January 2017][JosefssonLiusvaara2017], Sections 3 and 5.1.
 * [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
-  January 2016][LangleyHamburgTurner2016], Section 4.1.
+  January 2016][LangleyHamburgTurner2016], Section 4.1 (with
+  [Errata ID 4730](https://www.rfc-editor.org/errata/eid4730)).
 -/
 
 public section
@@ -172,7 +173,9 @@ theorem basePoint_ne_zero : basePoint ≠ 0 := by
   have hmod := Nat.mod_eq_zero_of_dvd ((ZMod.natCast_eq_zero_iff basePointXNat p25519).mp hx)
   exact absurd hmod (by decide)
 
-/-- The birational isomorphism sends `Ed25519.basePoint` to `Curve25519.basePointWeierstrass`. -/
+/-- The birational isomorphism sends `Ed25519.basePoint` to `Curve25519.basePointWeierstrass`
+([LangleyHamburgTurner2016], Section 4.1, as corrected by
+[RFC 7748 Errata ID 4730](https://www.rfc-editor.org/errata/eid4730)). -/
 theorem toWeierstrass_basePoint :
     toWeierstrassAddEquiv basePoint = Curve25519.basePointWeierstrass := by
   change toWeierstrass basePoint = Curve25519.basePointWeierstrass
@@ -204,6 +207,16 @@ theorem toWeierstrass_basePoint :
       ((basePointV * basePointXNat : ℕ) : Fp25519) :=
     (natCast_fp25519_eq_iff _ _).mpr hmod
   simpa [birationalC] using hcast
+
+-- Regression check for RFC 7748 Errata ID 4730 post-erratum `basePointV` and `birationalCNat`.
+private example :
+    basePointV =
+      43114425171068552920764898935933967039370386198203806730763910166200978582548 ∧
+    birationalCNat =
+      6853475219497561581579357271197624642482790079785650197046958215289687604742 ∧
+    basePointV < p25519 ∧ birationalCNat < p25519 ∧ birationalCNat % 2 = 0 ∧
+    (birationalCNat * basePointU) % p25519 = (basePointV * basePointXNat) % p25519 := by
+  decide +kernel
 
 /-- Kernel-checked base-point order equation `ell25519 • basePoint = 0`. -/
 theorem ell25519_smul_basePoint : ell25519 • basePoint = 0 := by

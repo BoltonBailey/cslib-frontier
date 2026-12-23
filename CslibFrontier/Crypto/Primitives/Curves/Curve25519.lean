@@ -82,7 +82,8 @@ commutativity (`x25519_dh_comm`).
 ## References
 
 * [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
-  January 2016][LangleyHamburgTurner2016], Sections 4.1, 5, and 6.1.
+  January 2016][LangleyHamburgTurner2016], Sections 4.1 (with
+  [Errata ID 4730](https://www.rfc-editor.org/errata/eid4730)), 5, and 6.1.
 -/
 
 public section
@@ -351,10 +352,10 @@ theorem four_mul_a24_add_two : 4 * a24 + 2 = montgomeryA := by decide
 ([LangleyHamburgTurner2016], Section 4.1). -/
 @[expose] def basePointU : ℕ := 9
 
-/-- The `v`-coordinate of the Curve25519 base point
-([LangleyHamburgTurner2016], Section 4.1). -/
+/-- The `v`-coordinate of the Curve25519 base point ([LangleyHamburgTurner2016], Section 4.1,
+as corrected by [RFC 7748 Errata ID 4730](https://www.rfc-editor.org/errata/eid4730)). -/
 @[expose] def basePointV : ℕ :=
-  14781619447589544791020593568409986887264606134616475288964881837755586237401
+  43114425171068552920764898935933967039370386198203806730763910166200978582548
 
 /-- `(basePointU, basePointV)` lies on `curve25519`. -/
 theorem basePoint_equation : curve25519.Equation (basePointU : Fp25519) (basePointV : Fp25519) := by
