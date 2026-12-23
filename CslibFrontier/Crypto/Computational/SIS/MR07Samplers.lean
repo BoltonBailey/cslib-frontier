@@ -100,13 +100,17 @@ list samplers directly to `idealGridSample` on `GridRep B q × intLattice B` (vi
   `Cslib.Crypto.SIS.MR07.quotientReduceInt_spec`: exact `IntTable` / `WellFormed`
   specifications connecting executable list reductions to `MR07Core` lattice geometry.
 * `Cslib.Crypto.SIS.MR07.gridPairToLists_fst`,
+  `Cslib.Crypto.SIS.MR07.gridPairToLists_snd`,
   `Cslib.Crypto.SIS.MR07.gridPairToLists_fst_getD_div`,
   `Cslib.Crypto.SIS.MR07.gridPairToLists_snd_getD`: coordinate specifications of
   `gridPairToLists`.
 * `Cslib.Crypto.SIS.MR07.piFin_discreteGaussianInt_map_gridEmbed`,
   `Cslib.Crypto.SIS.MR07.map_gridReduceInt_piFin_eq_map_idealGridSample`,
+  `Cslib.Crypto.SIS.MR07.map_gridPairToLists_idealGridSample_eq`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample`,
   `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le`,
+  `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_lists`,
+  `Cslib.Crypto.SIS.MR07.closeTo_eval_sampleGridGaussian_lists_of_smoothingParameter_le`,
   `Cslib.Crypto.SIS.MR07.sampleGridGaussian_hprec_ok`,
   `Cslib.Crypto.SIS.MR07.sampleGridGaussian_threeTermErr_le`,
   `Cslib.Crypto.SIS.MR07.mem_support_sampleGridGaussian_exists_gridRep`: typed-law bridge,
@@ -862,6 +866,13 @@ theorem gridPairToLists_fst {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (gridPairToLists gy).1 = List.ofFn gy.1.val := by
   rfl
 
+/-- The second list of `gridPairToLists gy` is the integer coordinate list of `gy.2`. -/
+theorem gridPairToLists_snd {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
+    (gy : GridRep B q × intLattice B) :
+    (gridPairToLists gy).2 =
+      List.ofFn fun i => Int.floor ((gy.2 : EuclideanSpace ℝ (Fin n)) i) := by
+  rfl
+
 /-- The `i`-th entry of `(gridPairToLists gy).1` divided by `q` equals `gy.1.toVec i`. -/
 theorem gridPairToLists_fst_getD_div {n q : ℕ} {B : Matrix (Fin n) (Fin n) ℤ}
     (gy : GridRep B q × intLattice B) (i : Fin n) :
@@ -1104,6 +1115,67 @@ theorem closeTo_eval_sampleGridGaussian_idealGridSample_of_smoothingParameter_le
           + (8 * inp.tail + 24 : ℝ) / (2 : ℝ) ^ inp.prec
           + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2))))) :=
   closeTo_eval_sampleGridGaussian_idealGridSample inp B hrows hcols hmat hB hsSq hq hqs1 ht
+    hε.le hε_le ((ZLattice.smoothingParameter_le_iff intLatticeReal (by positivity) hε).mp hη) hprec
+
+/-- Pushforward of `idealGridSample` through `gridPairToLists` expressed directly as a map of
+`ZLattice.discreteGaussian (gridLattice n q) s hs t` via `gridSplit`. -/
+theorem map_gridPairToLists_idealGridSample_eq {n : ℕ}
+    (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0) (q : ℕ) (hq : 0 < q)
+    (s : ℝ) (hs : 0 < s) (t : EuclideanSpace ℝ (Fin n)) :
+    (idealGridSample B hB q hq s hs t).map gridPairToLists =
+      (ZLattice.discreteGaussian (gridLattice n q) s hs t).map
+        (gridPairToLists ∘ gridSplit B hB q hq) := by
+  rw [idealGridSample_eq_map B hB q hq s hs t (gridSplit B hB q hq)
+    (gridSplit_fst_toVec B hB q hq) (gridSplit_snd_val B hB q hq), PMF.map_comp]
+
+/-- Direct list-pair `CloseTo` guarantee for `sampleGridGaussian` against
+`(idealGridSample ...).map gridPairToLists` (without decoding via `decodeGridPair`). -/
+theorem closeTo_eval_sampleGridGaussian_lists
+    (inp : GridSampleInput) (B : Matrix (Fin inp.dim) (Fin inp.dim) ℤ)
+    (hrows : inp.basis.numRows = inp.dim) (hcols : inp.basis.numCols = inp.dim)
+    (hmat : ∀ (i j : Fin inp.dim), inp.basis.entry i.val j.val = B i j)
+    (hB : B.det ≠ 0) (hsSq : 0 < inp.sSq) (hq : 0 < inp.modulus)
+    (hqs1 : 1 ≤ (inp.modulus : ℝ) * Real.sqrt (inp.sSq : ℝ)) (ht : 1 ≤ inp.tail)
+    {ε : ℝ} (hε0 : 0 ≤ ε) (hε : ε ≤ 1 / 2)
+    (hdual : ZLattice.gaussianMass
+      (LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal)
+      (1 / ((inp.modulus : ℝ) * Real.sqrt (inp.sSq : ℝ))) 0 - 1 ≤ ε)
+    (hprec : 8 * (2 * inp.tail + 6) ≤ 2 ^ inp.prec) :
+    let tVec : EuclideanSpace ℝ (Fin inp.dim) :=
+      WithLp.toLp 2 fun i : Fin inp.dim => (inp.target.getD i.val 0 : ℝ)
+    CloseTo (ProbComp.eval (sampleGridGaussian inp))
+      ((idealGridSample B hB inp.modulus hq (Real.sqrt (inp.sSq : ℝ)) (by positivity) tVec).map
+        gridPairToLists)
+      (ENNReal.ofReal ((inp.dim : ℝ) *
+        ((1 - 1 / (16 * (2 * inp.tail + 6 : ℝ))) ^ inp.maxTrials
+          + (8 * inp.tail + 24 : ℝ) / (2 : ℝ) ^ inp.prec
+          + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2))))) := by
+  have h := closeTo_eval_sampleGridGaussian_pi inp hsSq hq hqs1 ht hε0 hε hdual hprec
+  rwa [map_gridReduceInt_piFin_eq_map_idealGridSample inp.basis B hrows hcols hmat hB hq
+    (Real.sqrt (inp.sSq : ℝ)) (by positivity)
+    (WithLp.toLp 2 fun i : Fin inp.dim => (inp.target.getD i.val 0 : ℝ))] at h
+
+/-- Smoothing-parameter (`η_ε(ℤ) ≤ q · √sSq`) form of `closeTo_eval_sampleGridGaussian_lists`. -/
+theorem closeTo_eval_sampleGridGaussian_lists_of_smoothingParameter_le
+    (inp : GridSampleInput) (B : Matrix (Fin inp.dim) (Fin inp.dim) ℤ)
+    (hrows : inp.basis.numRows = inp.dim) (hcols : inp.basis.numCols = inp.dim)
+    (hmat : ∀ (i j : Fin inp.dim), inp.basis.entry i.val j.val = B i j)
+    (hB : B.det ≠ 0) (hsSq : 0 < inp.sSq) (hq : 0 < inp.modulus)
+    (hqs1 : 1 ≤ (inp.modulus : ℝ) * Real.sqrt (inp.sSq : ℝ)) (ht : 1 ≤ inp.tail)
+    {ε : ℝ} (hε : 0 < ε) (hε_le : ε ≤ 1 / 2)
+    (hη : ZLattice.smoothingParameter intLatticeReal ε ≤
+      (inp.modulus : ℝ) * Real.sqrt (inp.sSq : ℝ))
+    (hprec : 8 * (2 * inp.tail + 6) ≤ 2 ^ inp.prec) :
+    let tVec : EuclideanSpace ℝ (Fin inp.dim) :=
+      WithLp.toLp 2 fun i : Fin inp.dim => (inp.target.getD i.val 0 : ℝ)
+    CloseTo (ProbComp.eval (sampleGridGaussian inp))
+      ((idealGridSample B hB inp.modulus hq (Real.sqrt (inp.sSq : ℝ)) (by positivity) tVec).map
+        gridPairToLists)
+      (ENNReal.ofReal ((inp.dim : ℝ) *
+        ((1 - 1 / (16 * (2 * inp.tail + 6 : ℝ))) ^ inp.maxTrials
+          + (8 * inp.tail + 24 : ℝ) / (2 : ℝ) ^ inp.prec
+          + (1 + ε) / (1 - ε) * (2 * Real.exp (-Real.pi * (inp.tail : ℝ) ^ 2))))) :=
+  closeTo_eval_sampleGridGaussian_lists inp B hrows hcols hmat hB hsSq hq hqs1 ht
     hε.le hε_le ((ZLattice.smoothingParameter_le_iff intLatticeReal (by positivity) hε).mp hη) hprec
 
 /-- Dyadic-precision side condition `8 * (2 * tail + 6) ≤ 2 ^ prec` for the standard

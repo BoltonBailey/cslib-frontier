@@ -22,12 +22,12 @@ public import CslibFrontier.Foundations.Data.Matrix.RowTable
 
 import Mathlib.Data.List.GetD
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Strict-PPT Basis Shortening Helpers for the Micciancio–Regev Reduction
@@ -36,8 +36,11 @@ Executable polynomial-time implementations on row-major `IntTable`s of the deter
 shortening primitives in `CslibFrontier.Crypto.Computational.Lattice.MR07Shorten` (supporting
 the finite-parameter reduction step toward `[MicciancioRegev2007]` Lemma 5.10, p. 24):
 
-* Row-major `IntTable` column helpers (`intTableCol`, `intTableColSqNorm`, `intTableMaxColSqNorm`,
-  `intTableMaxSqNormIdx`) matching `MR07Shorten.maxSqNormIndex`.
+* Row-major `IntTable` column helpers (`intTableCol`, `intTableCol_getD`,
+  `computableInPolyTime_intTableCol`, `intTableColSqNorm`, `intTableMaxColSqNorm`,
+  `intTableMaxSqNormIdx`) matching `MR07Shorten.maxSqNormIndex`, plus the square well-formedness
+  predicate `intTableIsSquareWF` (`intTableIsSquareWF_eq_true_iff`,
+  `computableInPolyTime_intTableIsSquareWF`).
 * Strict-PPT rational orthogonal target `ratOrthoTargetIntTable` matching
   `MR07Shorten.ratOrthoTarget`, reusing `RationalElimination.{rowDenomProd_computableInPolyTime,
   clearRow_computableInPolyTime}`.
@@ -79,6 +82,13 @@ theorem intTable_eq_ofMatrix_of_wellFormed {n : ℕ} (T : IntTable)
 def intTableCol (T : IntTable) (j : ℕ) : List ℤ :=
   (List.range T.numRows).map fun i => T.entry i j
 
+/-- Entry `i < T.numRows` of `intTableCol T j` equals `T.entry i j`. -/
+theorem intTableCol_getD (T : IntTable) {i : ℕ} (j : ℕ) (hi : i < T.numRows) :
+    (intTableCol T j).getD i 0 = T.entry i j := by
+  have hlen : i < (intTableCol T j).length := by simp [intTableCol, hi]
+  rw [List.getD_eq_getElem _ _ hlen]
+  simp [intTableCol]
+
 /-- Exact squared Euclidean norm of column `j` of `T` (as `ℕ`). -/
 def intTableColSqNorm (T : IntTable) (j : ℕ) : ℕ :=
   let c := intTableCol T j
@@ -98,16 +108,12 @@ theorem intTableColSqNorm_eq_sum_sq (T : IntTable) (j : ℕ) :
     intTableColSqNorm T j = ((List.range T.numRows).map fun i => (T.entry i j).natAbs ^ 2).sum := by
   dsimp only [intTableColSqNorm]
   rw [ListMatrix.dotProduct_eq_sum_map_range]
-  have hget : ∀ i < T.numRows, (intTableCol T j).getD i 0 = T.entry i j := fun i hi => by
-    have hlen : i < (intTableCol T j).length := by simp [intTableCol, hi]
-    rw [List.getD_eq_getElem _ _ hlen]
-    simp [intTableCol]
   have hmap_eq :
       ((List.range T.numRows).map fun i =>
         (intTableCol T j).getD i 0 * (intTableCol T j).getD i 0) =
       ((List.range T.numRows).map fun i => (((T.entry i j).natAbs ^ 2 : ℕ) : ℤ)) := by
     refine List.map_congr_left fun i hi => ?_
-    rw [hget i (List.mem_range.mp hi), Nat.cast_pow, sq, Int.natAbs_mul_self']
+    rw [intTableCol_getD T j (List.mem_range.mp hi), Nat.cast_pow, sq, Int.natAbs_mul_self']
   rw [hmap_eq]
   have hsum_cast :
       (((List.range T.numRows).map fun i => (((T.entry i j).natAbs ^ 2 : ℕ) : ℤ)).sum) =
@@ -151,7 +157,7 @@ theorem intTableMaxSqNormIdx_lt (T : IntTable) (hpos : 0 < T.numCols) :
   · exact hbest
 
 /-- Polynomial-time certificate for extracting column `j` of a row-major `IntTable`. -/
-private theorem computableInPolyTime_intTableCol :
+theorem computableInPolyTime_intTableCol :
     ComputableInPolyTime (fun p : IntTable × ℕ => intTableCol p.fst p.snd)
       (encProd IntTable.enc encUnary) (encList encIntBin) := by
   let encP := encProd IntTable.enc encUnary
@@ -514,12 +520,12 @@ private def replaceColIntTable (T : IntTable) (iStar : ℕ) (u : List ℤ) : Int
       if j = iStar then u.getD i 0 else T.entry i j⟩
 
 /-- Computable Boolean check for `T.numRows = n ∧ T.numCols = n ∧ T.WellFormed`. -/
-private def intTableIsSquareWF (n : ℕ) (T : IntTable) : Bool :=
+def intTableIsSquareWF (n : ℕ) (T : IntTable) : Bool :=
   decide (T.numRows = n) && decide (T.numCols = n) && decide (T.rows.length = n) &&
     T.rows.all fun row => decide (row.length = n)
 
 /-- Equivalence between `intTableIsSquareWF n T = true` and well-formed `n × n` shape. -/
-private theorem intTableIsSquareWF_eq_true_iff (n : ℕ) (T : IntTable) :
+theorem intTableIsSquareWF_eq_true_iff (n : ℕ) (T : IntTable) :
     intTableIsSquareWF n T = true ↔ (T.numRows = n ∧ T.numCols = n ∧ T.WellFormed) := by
   unfold intTableIsSquareWF RowTable.WellFormed
   simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
@@ -528,6 +534,12 @@ private theorem intTableIsSquareWF_eq_true_iff (n : ℕ) (T : IntTable) :
     exact ⟨h1, h2, h1.symm ▸ h3, fun row hrow => h2.symm ▸ h4 row hrow⟩
   · rintro ⟨h1, h2, h3, h4⟩
     exact ⟨⟨⟨h1, h2⟩, h1 ▸ h3⟩, fun row hrow => h2 ▸ h4 row hrow⟩
+
+/-- Polynomial-time certificate for `intTableIsSquareWF`. -/
+theorem computableInPolyTime_intTableIsSquareWF :
+    ComputableInPolyTime (fun p : ℕ × IntTable => intTableIsSquareWF p.1 p.2)
+      (encProd encUnary IntTable.enc) encBool := by
+  polytime [intTableIsSquareWF]
 
 /-- Pure-integer squared Euclidean norm of `u : List ℤ` (first `n` entries). -/
 private def vecSqNormNat (n : ℕ) (u : List ℤ) : ℕ :=
@@ -571,35 +583,20 @@ theorem computableInPolyTime_guardedUpdateIntTable :
       (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => guardedUpdateIntTable p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd (encProd encUnary IntTable.enc) (encProd encUnary (encList encIntBin)))
       IntTable.enc := by
-  let encL := encProd encUnary IntTable.enc
-  let encR := encProd encUnary (encList encIntBin)
-  let encP := encProd encL encR
-  have hn : ComputableInPolyTime (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => p.1.1) encP encUnary :=
-    (fst _ _).comp (fst _ _)
-  have hT : ComputableInPolyTime (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => p.1.2)
-      encP IntTable.enc :=
-    (snd _ _).comp (fst _ _)
-  have hiS := (fst encUnary (encList encIntBin)).comp (snd encL encR)
-  have hu := (snd encUnary (encList encIntBin)).comp (snd encL encR)
-  have hrows := IntTable.enc_rows_polyTime hT
-  have hwf : ComputableInPolyTime
-      (fun p : (ℕ × IntTable) × (ℕ × List ℤ) => intTableIsSquareWF p.1.1 p.1.2) encP encBool :=
-    bool_and' (bool_and' (bool_and'
-        (decide_eq' (IntTable.enc_numRows_polyTime hT) hn)
-        (decide_eq' (IntTable.enc_numCols_polyTime hT) hn))
-      (decide_eq' (length_list' hrows) hn))
-      (allWithInput (test := fun p row => decide (row.length = p.1.1)) hrows
-        (decide_eq' (length_list' (snd encP (encList encIntBin)))
-          (hn.comp (fst encP (encList encIntBin)))))
-  have hcand := computableInPolyTime_replaceColIntTable.comp ((hT.prod hiS).prod hu)
-  exact ComputableInPolyTime.ite
-    (bool_and' (bool_and' hwf (unary_lt' hiS hn)) (decide_eq' (length_list' hu) hn))
-    (ComputableInPolyTime.ite (bool_and'
-        (binary_lt' (intBin_natAbs.comp (listDotProduct.comp (hn.prod (hu.prod hu))))
-          (computableInPolyTime_intTableColSqNorm.comp (hT.prod hiS)))
-        (bool_not.comp (intBin_isZero.comp
-          (Cslib.Circuits.Rational.detRows_polytime.comp (IntTable.enc_rows_polyTime hcand)))))
-      hcand hT) hT
+  have _ := computableInPolyTime_intTableIsSquareWF
+  have _ := computableInPolyTime_replaceColIntTable
+  have _ : ComputableInPolyTime (fun p : ℕ × List ℤ => vecSqNormNat p.1 p.2)
+      (encProd encUnary (encList encIntBin)) encNat :=
+    intBin_natAbs.comp (listDotProduct.comp ((fst _ _).prod ((snd _ _).prod (snd _ _))))
+  unfold guardedUpdateIntTable
+  refine ComputableInPolyTime.ite (encC := encBool) ?_
+    (ComputableInPolyTime.ite (encC := encBool) ?_ (by polytime) (by polytime)) (by polytime)
+  · have _ : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2))
+        (encProd encUnary encUnary) encBool := unary_lt' (fst _ _) (snd _ _)
+    polytime
+  · exact bool_and' (binary_lt' (by polytime) (by polytime))
+      (bool_not.comp (intBin_isZero.comp
+        (Cslib.Circuits.Rational.detRows_polytime.comp (IntTable.enc_rows_polyTime (by polytime)))))
 
 private theorem replaceColIntTable_entry {T : IntTable} {iStar i j : ℕ} {u : List ℤ}
     (hi : i < T.numRows) (hj : j < T.numCols) :

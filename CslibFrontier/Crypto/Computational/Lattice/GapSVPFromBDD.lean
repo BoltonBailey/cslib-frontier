@@ -380,7 +380,7 @@ private theorem closeTo_eval_gapSVPOfBDDTrial_ideal
   have htail1 : 1 ≤ gsInp.tail := by
     dsimp only [gsInp, gapSVPTail]
     omega
-  have hgs_close := closeTo_eval_sampleGridGaussian_idealGridSample gsInp B rfl rfl
+  have hgs_close := closeTo_eval_sampleGridGaussian_lists gsInp B rfl rfl
     (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB
     (show (0 : ℚ) < 64 * dSq by positivity) hM
     (le_trans (by norm_num) (gapSVP_grid_scale_ge_eight hdSq))
@@ -394,17 +394,7 @@ private theorem closeTo_eval_gapSVPOfBDDTrial_ideal
   have hclose_lists : CloseTo (ProbComp.eval (sampleGridGaussian gsInp))
       ((idealGridSample B hB M hM s hs 0).map gridPairToLists)
       (ENNReal.ofReal (gapSVPGridErr n k)) := by
-    have hmap := hgs_close.map (gridPairToLists (B := B) (q := M))
-    have hlhs : ((ProbComp.eval (sampleGridGaussian gsInp)).map (decodeGridPair B M)).map
-        gridPairToLists = ProbComp.eval (sampleGridGaussian gsInp) := by
-      rw [PMF.map_comp]
-      conv_rhs => rw [← PMF.map_id (ProbComp.eval (sampleGridGaussian gsInp))]
-      refine PMF.map_congr_on_support _ _ _ fun p hp => ?_
-      obtain ⟨gy, hlist, hdec⟩ := mem_support_sampleGridGaussian_exists_gridRep gsInp B rfl rfl
-        (fun i j => RowTable.entry_ofMatrix_of_lt B i.isLt j.isLt) hB hM hp
-      rw [Function.comp_apply, id_eq, hdec, hlist]
-    rw [hlhs] at hmap
-    simpa only [gsInp, htVec0, gapSVPGridErr] using hmap
+    simpa only [gsInp, htVec0, gapSVPGridErr] using hgs_close
   have heval_trial : ProbComp.eval (gapSVPOfBDDTrial A k ⟨κ, RowTable.ofMatrix B, dSq⟩) =
       (ProbComp.eval (sampleGridGaussian gsInp)).bind
         (trialCont A κ n M (RowTable.ofMatrix B) dSq) := by
@@ -413,15 +403,7 @@ private theorem closeTo_eval_gapSVPOfBDDTrial_ideal
     rfl
   rw [heval_trial]
   have hbind := hclose_lists.bind_left (trialCont A κ n M (RowTable.ofMatrix B) dSq)
-  have hideal_eq : ((idealGridSample B hB M hM s hs 0).map gridPairToLists).bind
-      (trialCont A κ n M (RowTable.ofMatrix B) dSq) =
-      (ZLattice.discreteGaussian (gridLattice n M) s hs 0).bind fun r =>
-        trialCont A κ n M (RowTable.ofMatrix B) dSq
-          (gridPairToLists (gridSplit B hB M hM r)) := by
-    rw [idealGridSample_eq_map B hB M hM s hs 0 (gridSplit B hB M hM)
-      (gridSplit_fst_toVec B hB M hM) (gridSplit_snd_val B hB M hM), PMF.map_comp, PMF.bind_map]
-    rfl
-  rwa [hideal_eq] at hbind
+  rwa [map_gridPairToLists_idealGridSample_eq B hB M hM s hs 0, PMF.bind_map] at hbind
 
 private theorem eval_gapSVPOfBDD_false (A : BDDInput → ProbComp (List ℤ)) (k : ℕ)
     (inp : GapSVPInput) :
