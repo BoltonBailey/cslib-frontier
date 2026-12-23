@@ -10,16 +10,24 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorCheck
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyComparatorAddress
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
+import CslibFrontier.Computability.WordRAM.BankConjunction
+import CslibFrontier.Computability.WordRAM.Trace.ButterflyStationaryCheck
 import CslibFrontier.Computability.WordRAM.Trace.ButterflyPacketBounds
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 
 /-!
-# Verify a scheduled physical comparator suffix
+# Verify a scheduled physical comparator row
+
+## Main definitions
+
+* `rowCode` checks the scheduled memory suffix and the unchanged chronological field.
 
 ## Main results
 
 * `physical_exec` checks the memory portion of the next outgoing word against
   the Batcher update on the current word and its selected incoming partner.
+* `row_exec` identifies the joint verdict with equality of the entire emitted word
+  and the scheduled update.
 
 ## References
 
@@ -166,5 +174,66 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h)
   rw [Fin.append_right]
   dsimp only [Batcher.schedule, Schedule.update]
   convert congrFun (Update.choose_eq (Memory.sortKey d (w + 1) w) d layer.val time u z) i
+
+/-- Check the suffix and the stationary field in disjoint register banks. -/
+def rowCode : Code .exact 31 :=
+  code.both RepeatedWordCheck.code verdict RepeatedWordCheck.verdict
+
+/-- The full row verdict is stored in the second bank. -/
+abbrev rowVerdict : Fin 31 := Fin.natAdd 22 RepeatedWordCheck.verdict
+
+/-- A physical row passes precisely when its entire output agrees with the
+scheduled update, including the stationary field on idle layers. -/
+theorem row_exec {h low r k w m base : ℕ} (v : Position h)
+    (layer : Fin ((h + low) * (h + low))) (o : Offset low) (mem : ℕ → ℕ)
+    (out inc : Bool → Clock.Port h low r k w → Bool) :
+    let p := Clock.physicalSchedule h low r k w
+    let length := Clock.memoryWidth h low w
+    let c := Clock.tickWidth r k w
+    let width := c + length
+    let P := RelayScan.physical v.1 low width base
+    let own := wordBase p v.1 P.outBase layer.castSucc o + c
+    let other := wordBase p ((finRotate _).symm v.1) P.incBase layer.castSucc (p.offset layer o) + c
+    let dst := wordBase p v.1 P.outBase layer.succ o + c
+    let keyWidth := w + 1 + (h + low)
+    let d := h + low
+    let s := layer.val / d
+    let sub := layer.val % d
+    let time := (Batcher.row v.2 o).val
+    let high := time.testBit (s - sub)
+    let run := decide (sub ≤ s ∧ s < d)
+    let up := BitonicSort.dirFn d true (s + 1) (BitonicSort.low (s - sub) time)
+    let cmp := Update.initial (if high then own else other) (if high then other else own)
+      keyWidth own other run up mem
+    let stationary := RepeatedWordCheck.initial c c (wordBase p v.1 P.outBase layer.succ o)
+      (wordBase p v.1 P.outBase layer.castSucc o) mem
+    let outBits := Butterfly.selected (Neighbors.mask p) v.1 out
+    let inBits := Butterfly.selected (Neighbors.mask p) ((finRotate _).symm v.1) inc
+    let ownWord := fun b => outBits (.inl (layer.castSucc, o, b))
+    let otherWord := fun b => inBits (.inl (layer.castSucc, p.offset layer o, b))
+    let emitted := fun b => outBits (.inl (layer.succ, o, b))
+    Fits m (base + 4 * P.slots) →
+      (∀ b s, mem (P.outBase b + SlotDirection.ordinal s) = (out b s).toNat) →
+      (∀ b s, mem (P.incBase b + SlotDirection.ordinal s) = (inc b s).toNat) →
+      ∃ y, ExecWithin m rowCode ((initial cmp dst length).banks stationary.regs) y
+          (14 * keyWidth + 11 * width + 14) ∧ y.mem = mem ∧ y.regs rowVerdict ≤ 1 ∧
+        (y.regs rowVerdict = 1 ↔ emitted = p.update layer v.2 o ownWord otherWord) := by
+  intro p length c width P own other dst keyWidth d s sub time high run up cmp stationary
+    outBits inBits ownWord otherWord emitted room ho hi
+  have cap (l : Fin (d * d + 1)) (i : ℕ) (hi : i < c) :
+      Fits m (wordBase p v.1 P.outBase l o + i) :=
+    (ends p v.1 v.1 l o room).1.of_le
+      ((Nat.add_le_add_left hi.le _).trans (Nat.le_add_right ..))
+  have one : Fits m 1 := ((ends p v.1 v.1 layer.succ o room).1).of_le (by
+    unfold Clock.tickWidth
+    omega)
+  obtain ⟨x, hx, hxm, hxb, _, full⟩ := stationary_exec (m := m) (side := c)
+    (Batcher.schedule (Memory.sortKey d (w + 1) w) h low) v layer o mem out P.outBase
+    (cap layer.succ) (cap layer.castSucc) ho
+  obtain ⟨y, hy, hym, hyb, suffix⟩ := physical_exec (base := base) v layer o mem out inc room ho hi
+  obtain ⟨z, hz, hm, hb, hv⟩ :=
+    hy.both hx verdict RepeatedWordCheck.verdict one rfl hym hxm hyb hxb
+  refine ⟨z, hz.mono (by unfold width; omega), hm, hb, hv.trans (and_comm.trans ?_)⟩
+  exact (and_congr Iff.rfl suffix).trans (full otherWord).symm
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketCompare.Check
