@@ -160,11 +160,9 @@ def domainTagBits (alg : Algorithm) (ctx : List Byte) : List Bool :=
 theorem domainTagBits_append_digest_eq {alg : Algorithm} {ctx digest m' : List Byte}
     (h : messageRepresentativeFromDigest alg ctx digest = some m') :
     domainTagBits alg ctx ++ bytesToBitsBE digest = bytesToBitsBE m' := by
-  unfold messageRepresentativeFromDigest at h
-  split_ifs at h with hctx
-  · injection h with hm'
-    subst hm'
-    rw [domainTagBits, ← bytesToBitsBE_append]
+  simp only [messageRepresentativeFromDigest, Option.ite_none_right_eq_some,
+    Option.some.injEq] at h
+  rw [← h.2, domainTagBits, ← bytesToBitsBE_append]
 
 /-- **Cross-algorithm bit-level domain-separation injectivity:** for any valid contexts
 (`ctx₁.length ≤ 255`, `ctx₂.length ≤ 255`) and arbitrary digest bit strings `d₁, d₂`, equal
@@ -173,47 +171,24 @@ theorem domainTagBits_append_inj {alg₁ alg₂ : Algorithm} {ctx₁ ctx₂ : Li
     {d₁ d₂ : List Bool} (hc₁ : ctx₁.length ≤ 255) (hc₂ : ctx₂.length ≤ 255)
     (h : domainTagBits alg₁ ctx₁ ++ d₁ = domainTagBits alg₂ ctx₂ ++ d₂) :
     alg₁ = alg₂ ∧ ctx₁ = ctx₂ ∧ d₁ = d₂ := by
-  have hsplitTag (alg : Algorithm) (ctx : List Byte) (d : List Bool) :
-      domainTagBits alg ctx ++ d =
-        bytesToBitsBE compositePrefix ++
-          (bytesToBitsBE alg.label ++
-            (bytesToBitsBE [Fin.ofNat 256 ctx.length] ++ (bytesToBitsBE ctx ++ d))) := by
-    simp only [domainTagBits, bytesToBitsBE_append, List.append_assoc]
-  rw [hsplitTag, hsplitTag] at h
-  have h1 : bytesToBitsBE alg₁.label ++
-      (bytesToBitsBE [Fin.ofNat 256 ctx₁.length] ++ (bytesToBitsBE ctx₁ ++ d₁)) =
-      bytesToBitsBE alg₂.label ++
-      (bytesToBitsBE [Fin.ofNat 256 ctx₂.length] ++ (bytesToBitsBE ctx₂ ++ d₂)) :=
-    List.append_cancel_left h
+  simp only [domainTagBits, bytesToBitsBE_append, List.append_assoc] at h
+  have h1 := List.append_cancel_left h
   have halg : alg₁ = alg₂ := by
+    wlog hle : alg₁.label.length ≤ alg₂.label.length generalizing alg₁ alg₂ ctx₁ ctx₂ d₁ d₂
+    · exact (this hc₂ hc₁ h.symm h1.symm (le_of_not_ge hle)).symm
     by_contra hne
-    have hnot (a b : Algorithm) (r₁ r₂ : List Bool) (hab : a ≠ b)
-        (hle : a.label.length ≤ b.label.length)
-        (heq : bytesToBitsBE a.label ++ r₁ = bytesToBitsBE b.label ++ r₂) : False := by
-      have htake := congrArg (List.take (8 * a.label.length)) heq
-      have htake₂ : List.take (8 * a.label.length) (bytesToBitsBE b.label) =
-          bytesToBitsBE (b.label.take a.label.length) := by
-        conv_lhs => rw [← List.take_append_drop a.label.length b.label, bytesToBitsBE_append]
-        rw [List.take_left' (by simp [Nat.min_eq_left hle])]
-      rw [List.take_left' (length_bytesToBitsBE _),
-        List.take_append_of_le_length (by simp [hle]), htake₂] at htake
-      exact Algorithm.label_not_prefix_of_ne hab
-        (bytesToBitsBE_injective htake ▸ List.take_prefix _ _)
-    rcases le_total alg₁.label.length alg₂.label.length with hle | hle
-    · exact hnot alg₁ alg₂ _ _ hne hle h1
-    · exact hnot alg₂ alg₁ _ _ (Ne.symm hne) hle h1.symm
+    have htake := congrArg (List.take (8 * alg₁.label.length)) h1
+    rw [List.take_left' (length_bytesToBitsBE _), List.take_append_of_le_length (by simp [hle]),
+      ← List.take_append_drop alg₁.label.length alg₂.label, bytesToBitsBE_append,
+      List.take_left' (by simp [Nat.min_eq_left hle])] at htake
+    exact Algorithm.label_not_prefix_of_ne hne
+      (bytesToBitsBE_injective htake ▸ List.take_prefix _ _)
   subst halg
-  have h2 : bytesToBitsBE [Fin.ofNat 256 ctx₁.length] ++ (bytesToBitsBE ctx₁ ++ d₁) =
-      bytesToBitsBE [Fin.ofNat 256 ctx₂.length] ++ (bytesToBitsBE ctx₂ ++ d₂) :=
-    List.append_cancel_left h1
-  obtain ⟨hbyteBits, hrest⟩ := List.append_inj h2 (by simp)
-  have hbyte : [Fin.ofNat 256 ctx₁.length] = [Fin.ofNat 256 ctx₂.length] :=
-    bytesToBitsBE_injective hbyteBits
+  obtain ⟨hbyteBits, hrest⟩ := List.append_inj (List.append_cancel_left h1) (by simp)
   have hlen : ctx₁.length = ctx₂.length := by
-    have hv := congrArg Fin.val (List.cons.inj hbyte).1
-    simp only [Fin.val_ofNat, Nat.mod_eq_of_lt (by omega : ctx₁.length < 256),
-      Nat.mod_eq_of_lt (by omega : ctx₂.length < 256)] at hv
-    exact hv
+    simpa [Nat.mod_eq_of_lt (by omega : ctx₁.length < 256),
+      Nat.mod_eq_of_lt (by omega : ctx₂.length < 256)] using
+      congrArg Fin.val (List.cons.inj (bytesToBitsBE_injective hbyteBits)).1
   obtain ⟨hctxBits, hd⟩ := List.append_inj hrest (by simp [hlen])
   exact ⟨rfl, bytesToBitsBE_injective hctxBits, hd⟩
 
@@ -284,9 +259,7 @@ def compositeVerify (pk msg sig : List Bool) : Bool :=
         (encCompositeSig ⟨σ₁, σ₂⟩) =
       (S₁.verify pk₁ (framedRep tag H hk msg) σ₁ &&
         S₂.verify pk₂ (framedRep tag H hk msg) σ₂) := by
-  unfold compositeVerify
-  rw [compositePKDecoder.decode_enc, compositeSigDecoder.decode_enc]
-  simp
+  simp only [compositeVerify_enc, compositeSigDecoder.decode_enc, beq_self_eq_true, Bool.true_and]
 
 /-- Support characterization for `compositeKeyGen`. -/
 theorem mem_support_compositeKeyGen {n : ℕ} {keys : List Bool × List Bool}
@@ -330,11 +303,9 @@ theorem verify_sign_composite (n : ℕ) (pk sk : List Bool)
   rcases mem_support_compositeKeyGen S₁ S₂ hkeys with
     ⟨pk₁, sk₁, pk₂, sk₂, hk, h₁, h₂, _, hpair⟩
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair
-  rw [compositeSign_enc] at hsig
-  supp_cases hsig with ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
-  rw [compositeVerify_enc_sig, S₁.verify_sign n pk₁ sk₁ h₁ _ σ₁ hσ₁,
-    S₂.verify_sign n pk₂ sk₂ h₂ _ σ₂ hσ₂]
-  rfl
+  supp_cases hsig [compositeSign_enc] with ⟨σ₁, hσ₁, σ₂, hσ₂, rfl⟩
+  simp only [compositeVerify_enc_sig, S₁.verify_sign n pk₁ sk₁ h₁ _ σ₁ hσ₁,
+    S₂.verify_sign n pk₂ sk₂ h₂ _ σ₂ hσ₂, Bool.and_self]
 
 @[program_certificate]
 theorem isPPTOn_compositeKeyGen :
@@ -478,43 +449,13 @@ noncomputable def eufCollisionFinder
 
 /-! ### Uniform strict (oracle-)PPT efficiency witnesses -/
 
-private theorem isOraclePPTOn_leftSigningHandler
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    {bound : ℕ → ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encProd encUnary encUnary) encUnary) :
-    IsOraclePPTOn (Operation := Unit)
-      (encProd encSimCaller (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encProd encBits (encFinEnum Unit))
-      (fun ⟨c, req, st⟩ =>
-        leftSigningHandler S₂ H tag c.simSK c.hashKey c.secParam bound req st) := by
-  have _ := S₂.sign_ppt
-  realize_ppt [leftSigningHandler, framedRep]
-
-private theorem isOraclePPTOn_rightSigningHandler
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    {bound : ℕ → ℕ → ℕ}
-    (hbound : ComputableInPolyTime (fun p : ℕ × ℕ => bound p.1 p.2)
-      (encProd encUnary encUnary) encUnary) :
-    IsOraclePPTOn (Operation := Unit)
-      (encProd encSimCaller (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
-      (encProd encBits (encFinEnum Unit))
-      (fun ⟨c, req, st⟩ =>
-        rightSigningHandler S₁ H tag c.simSK c.hashKey c.secParam bound req st) := by
-  have _ := S₁.sign_ppt
-  realize_ppt [rightSigningHandler, framedRep]
-
 /-- Encoding for the caller tuple `((n, extPK), ((simPK, simSK), hk))` passed to `runLeftSim`
 and `runRightSim`. -/
 abbrev encSimRunInput :=
   encProd (encProd encUnary encBits) (encProd (encProd encBits encBits) encBits)
 
-private theorem isOraclePPTOn_runUnitHandler_sim
-    {prepare : SimCaller → ℕ × List Bool}
-    (hprep : ComputableInPolyTime prepare encSimCaller (encProd encUnary encBits))
-    {handler : SimCaller → Unit × List Bool → StateT Unit (FunctionOracleComp Unit) (List Bool)}
+private theorem isOraclePPTOn_runUnitHandler_sim (isLeft : Bool)
+    (handler : SimCaller → Unit × List Bool → StateT Unit (FunctionOracleComp Unit) (List Bool))
     (hhandler : IsOraclePPTOn (Operation := Unit)
       (encProd encSimCaller (encProd (encProd (encFinEnum Unit) encBits) (encFinEnum Unit)))
       (encProd encBits (encFinEnum Unit))
@@ -525,20 +466,17 @@ private theorem isOraclePPTOn_runUnitHandler_sim
       (encProd (encProd encBits encBits) (encFinEnum Unit))
       (fun ⟨⟨n, extPK⟩, ⟨simPK, simSK⟩, hk⟩ =>
         let c : SimCaller := ⟨n, extPK, simPK, simSK, hk⟩
-        runUnitHandler (handler c) (adversary (prepare c).1 (prepare c).2)) := by
-  have hrun := hadversary.run_interpret_preprocess_open_of_finite
-    (input := encSimCaller)
-    (operationEncoding := encFinEnum Unit)
-    (stateEncoding := encFinEnum Unit)
-    (prepare := prepare)
-    (handler := handler)
-    (initial := fun _ => ())
-    hprep hhandler (.const ())
-  exact hrun.preprocess
-    (input := encSimRunInput)
+        runUnitHandler (handler c) (adversary n
+          (encCompositePK (if isLeft then ⟨extPK, simPK, hk⟩ else ⟨simPK, extPK, hk⟩)))) := by
+  have hrun := hadversary.run_interpret_preprocess_open_of_finite (input := encSimCaller)
+    (operationEncoding := encFinEnum Unit) (stateEncoding := encFinEnum Unit)
+    (prepare := fun c : SimCaller => (c.secParam, encCompositePK
+      (if isLeft then ⟨c.extPK, c.simPK, c.hashKey⟩ else ⟨c.simPK, c.extPK, c.hashKey⟩)))
+    (by cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> realize_ppt)
+    hhandler (.const ())
+  exact hrun.preprocess (input := encSimRunInput)
     (prepare := fun (⟨⟨n, extPK⟩, ⟨simPK, simSK⟩, hk⟩ :
-        (ℕ × List Bool) × ((List Bool × List Bool) × List Bool)) =>
-      ⟨n, extPK, simPK, simSK, hk⟩)
+      (ℕ × List Bool) × ((List Bool × List Bool) × List Bool)) => ⟨n, extPK, simPK, simSK, hk⟩)
     (by realize_ppt)
 
 /-- `runLeftSim` preserves uniform strict oracle-PPT when applied to an oracle-PPT adversary. -/
@@ -553,11 +491,11 @@ theorem isOraclePPTOn_runLeftSim
     IsOraclePPTOn (Operation := Unit) encSimRunInput
       (encProd (encProd encBits encBits) (encFinEnum Unit))
       (fun ⟨⟨n, pk₁⟩, ⟨pk₂, sk₂⟩, hk⟩ =>
-        runLeftSim S₂ H tag sk₂ hk n bound (adversary n (encCompositePK ⟨pk₁, pk₂, hk⟩))) :=
-  isOraclePPTOn_runUnitHandler_sim
-    (prepare := fun c : SimCaller => (c.secParam, encCompositePK ⟨c.extPK, c.simPK, c.hashKey⟩))
-    (handler := fun c => leftSigningHandler S₂ H tag c.simSK c.hashKey c.secParam bound)
-    (by realize_ppt) (isOraclePPTOn_leftSigningHandler S₂ H tag hH hbound) hadversary
+        runLeftSim S₂ H tag sk₂ hk n bound (adversary n (encCompositePK ⟨pk₁, pk₂, hk⟩))) := by
+  have _ := S₂.sign_ppt
+  exact isOraclePPTOn_runUnitHandler_sim true
+    (fun c => leftSigningHandler S₂ H tag c.simSK c.hashKey c.secParam bound)
+    (by realize_ppt [leftSigningHandler, framedRep]) hadversary
 
 /-- `runRightSim` preserves uniform strict oracle-PPT when applied to an oracle-PPT adversary. -/
 theorem isOraclePPTOn_runRightSim
@@ -571,11 +509,11 @@ theorem isOraclePPTOn_runRightSim
     IsOraclePPTOn (Operation := Unit) encSimRunInput
       (encProd (encProd encBits encBits) (encFinEnum Unit))
       (fun ⟨⟨n, pk₂⟩, ⟨pk₁, sk₁⟩, hk⟩ =>
-        runRightSim S₁ H tag sk₁ hk n bound (adversary n (encCompositePK ⟨pk₁, pk₂, hk⟩))) :=
-  isOraclePPTOn_runUnitHandler_sim
-    (prepare := fun c : SimCaller => (c.secParam, encCompositePK ⟨c.simPK, c.extPK, c.hashKey⟩))
-    (handler := fun c => rightSigningHandler S₁ H tag c.simSK c.hashKey c.secParam bound)
-    (by realize_ppt) (isOraclePPTOn_rightSigningHandler S₁ H tag hH hbound) hadversary
+        runRightSim S₁ H tag sk₁ hk n bound (adversary n (encCompositePK ⟨pk₁, pk₂, hk⟩))) := by
+  have _ := S₁.sign_ppt
+  exact isOraclePPTOn_runUnitHandler_sim false
+    (fun c => rightSigningHandler S₁ H tag c.simSK c.hashKey c.secParam bound)
+    (by realize_ppt [rightSigningHandler, framedRep]) hadversary
 
 /-- `leftForger` is uniformly strict oracle-PPT whenever `adversary` is oracle-PPT and `H`,
 `bound` are polynomial-time. -/
@@ -642,18 +580,46 @@ theorem eval_run_unitHandler_sim {SComp SExt α : Type}
         (fun r => ((r.1, ()), f r.2)) := by
   rw [ProbOracleComp.runWith_eq_run_interpret, runUnitHandler, ProbOracleComp.runState]
   change _ = PMF.map _ (ProbComp.eval (StateT.run (OracleComp.interpret _ _) s₀))
-  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.run_interpret_run_interpret]
-  have hsim := ProbOracleComp.run_interpret_map_state
-    (oracle := fun q st => ProbComp.eval (compOracle q st))
-    (oracle' := fun q (state : Unit × SExt) =>
-      (ProbOracleComp.runWith (fun q' s => ProbComp.eval (extOracle q' s))
-        ((handler q).run state.1) state.2).map fun ⟨⟨a, b⟩, c⟩ => (a, b, c))
-    (represent := fun st => ((), f st))
-    (step := fun ⟨⟨⟩, msg⟩ st => hstep msg st)
-    program s₀
-  simp only [ProbOracleComp.runWith_eq_run_interpret] at hsim
-  rw [← hsim, PMF.map_comp]
+  rw [ProbOracleComp.eval_run_interpret, ProbOracleComp.run_interpret_run_interpret,
+    ← ProbOracleComp.run_interpret_map_state
+      (oracle := fun q st => ProbComp.eval (compOracle q st)) (oracle' := _)
+      (represent := fun st => ((), f st))
+      (step := fun ⟨⟨⟩, msg⟩ st => by
+        simpa only [ProbOracleComp.runWith_eq_run_interpret, StateT.run] using hstep msg st)
+      program s₀, PMF.map_comp]
   rfl
+
+private theorem eval_run_sideSigningHandler
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (isLeft : Bool) {n : ℕ} {sk₁ sk₂ hk : List Bool} {bound : ℕ → ℕ → ℕ}
+    (hbound : ∀ msg sig,
+      sig ∈ (ProbComp.eval
+        ((if isLeft then S₁ else S₂).sign (if isLeft then sk₁ else sk₂) msg)).support →
+      sig.length ≤ bound n msg.length)
+    {α : Type} (program : FunctionOracleComp Unit α) :
+    ProbOracleComp.runWith
+      (fun q state => ProbComp.eval
+        ((if isLeft then S₁ else S₂).signingOracle (if isLeft then sk₁ else sk₂) q state))
+      (if isLeft then runLeftSim S₂ H tag sk₂ hk n bound program
+       else runRightSim S₁ H tag sk₁ hk n bound program) [] =
+      (ProbComp.eval (ProbOracleComp.runState program
+        ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩))
+        [])).map (fun r => ((r.1, ()), r.2.map (framedRep tag H hk))) := by
+  cases isLeft <;> (
+    refine eval_run_unitHandler_sim _ _ _ (List.map (framedRep tag H hk)) []
+      (fun msg queried => ?_) program
+    simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_eq_run_interpret,
+      leftSigningHandler, rightSigningHandler, OracleComp.interpret_bind, OracleComp.interpret_map,
+      ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind, StateT.run_map,
+      StateT.run_pure, ProbOracleComp.run_interpret_sample]
+    simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+      SignatureScheme.signingOracleOn, compositeScheme, compositeSign_enc, ↓reduceIte,
+      List.map_cons, pmf_norm])
+  · exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_congr_on_support _ _ _ fun σ₂ hσ₂ =>
+      by rw [List.take_of_length_le (hbound _ σ₂ hσ₂)]
+  · exact PMF.bind_congr_on_support _ _ _ fun σ₁ hσ₁ =>
+      by rw [List.take_of_length_le (hbound _ σ₁ hσ₁)]
 
 /-- Interpreting `leftSigningHandler` against `S₁.signingOracle sk₁` has the exact same joint
 distribution as running `compositeScheme.signingOracle` while mapping the logged messages along
@@ -669,18 +635,8 @@ theorem eval_run_leftSigningHandler
       (runLeftSim S₂ H tag sk₂ hk n bound program) [] =
       (ProbComp.eval (ProbOracleComp.runState program
         ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩))
-        [])).map (fun r => ((r.1, ()), r.2.map (framedRep tag H hk))) := by
-  refine eval_run_unitHandler_sim _ _ _ (List.map (framedRep tag H hk)) [] (fun msg queried => ?_)
-    program
-  simp only [ProbOracleComp.runWith_eq_run_interpret, leftSigningHandler,
-    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-    OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
-    ProbOracleComp.run_interpret_sample]
-  simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-    SignatureScheme.signingOracleOn, compositeScheme, compositeSign_enc, ↓reduceIte,
-    List.map_cons, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun σ₁ hσ₁ => ?_
-  rw [List.take_of_length_le (hbound _ σ₁ hσ₁)]
+        [])).map (fun r => ((r.1, ()), r.2.map (framedRep tag H hk))) :=
+  eval_run_sideSigningHandler S₁ S₂ H tag hH true hbound program
 
 /-- Symmetric simulation lemma for `rightSigningHandler` against `S₂.signingOracle sk₂`. -/
 theorem eval_run_rightSigningHandler
@@ -694,19 +650,8 @@ theorem eval_run_rightSigningHandler
       (runRightSim S₁ H tag sk₁ hk n bound program) [] =
       (ProbComp.eval (ProbOracleComp.runState program
         ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨sk₁, sk₂, hk⟩))
-        [])).map (fun r => ((r.1, ()), r.2.map (framedRep tag H hk))) := by
-  refine eval_run_unitHandler_sim _ _ _ (List.map (framedRep tag H hk)) [] (fun msg queried => ?_)
-    program
-  simp only [ProbOracleComp.runWith_eq_run_interpret, rightSigningHandler,
-    OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-    OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure,
-    ProbOracleComp.run_interpret_sample]
-  simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-    SignatureScheme.signingOracleOn, compositeScheme, compositeSign_enc, ↓reduceIte,
-    List.map_cons, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun σ₁ _ =>
-    PMF.bind_congr_on_support _ _ _ fun σ₂ hσ₂ => ?_
-  rw [List.take_of_length_le (hbound _ σ₂ hσ₂)]
+        [])).map (fun r => ((r.1, ()), r.2.map (framedRep tag H hk))) :=
+  eval_run_sideSigningHandler S₁ S₂ H tag hH false hbound program
 
 /-- Pointwise case-split helper shared by the EUF-CMA and fresh-extraction reduction bounds. -/
 theorem euf_pointwise_le (ver₁ ver₂ : Bool) {n : ℕ} {hk mStar sig : List Bool}
@@ -719,20 +664,17 @@ theorem euf_pointwise_le (ver₁ ver₂ : Bool) {n : ℕ} {hk mStar sig : List B
         (HashAndSign.collisionOf H hk ((mStar, sig), queried)).2)) := by
   cases hwin : (!queried.contains mStar && (ver₁ && ver₂))
   · simp [Game.succProbability]
-  · obtain ⟨hfresh, hver⟩ := Bool.and_eq_true_iff.mp hwin
-    obtain ⟨hv₁, _⟩ := Bool.and_eq_true_iff.mp hver
+  · obtain ⟨hfresh, hv₁, _⟩ := by simpa only [Bool.and_eq_true] using hwin
     cases hfind : (queried.find? fun m => H hk m == H hk mStar).isSome
     · have hnotmem : (queried.map (framedRep tag H hk)).contains
           (framedRep tag H hk mStar) = false :=
-        Bool.eq_false_iff.mpr fun hmem => by
-          obtain ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
-          have hH : H hk m = H hk mStar := (framedRep_eq_iff tag H hk m mStar).mp hcoll
-          exact Bool.false_ne_true
-            (hfind.symm.trans (List.find?_isSome.mpr ⟨m, hm, beq_iff_eq.mpr hH⟩))
-      simp only [hnotmem, hv₁, Bool.not_false, Bool.and_self]
-      exact le_add_right le_rfl
-    · rw [HashAndSign.isCollision_collisionOf_of_isSome H hfresh hfind]
-      exact le_add_left le_rfl
+        Bool.eq_false_iff.mpr fun hmem =>
+          let ⟨m, hm, hcoll⟩ := List.mem_map.mp (List.contains_iff_mem.mp hmem)
+          Bool.false_ne_true (hfind.symm.trans (List.find?_isSome.mpr
+            ⟨m, hm, beq_iff_eq.mpr ((framedRep_eq_iff tag H hk m mStar).mp hcoll)⟩))
+      simpa only [hnotmem, hv₁, Bool.not_false, Bool.and_self] using le_add_right le_rfl
+    · simpa only [HashAndSign.isCollision_collisionOf_of_isSome H hfresh hfind] using
+        le_add_left le_rfl
 
 /-- Shared evaluation of `eufCollisionFinder` against `collisionGame` in the canonical
 `(k₁, k₂, hk, runComposite)` sampling order. -/
@@ -754,8 +696,50 @@ theorem eval_eufCollisionFinder
   simp only [collisionGame, eufCollisionFinder, ProbOracleComp.runState, StateT.run,
     BitString.eval_sampleList, pmf_norm]
   rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun k₁ _ => ?_
-  rw [PMF.bind_comm]
+  exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm _ _ _
+
+private theorem eval_eufCmaGame_sideSim
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (isLeft : Bool) {bound : ℕ → ℕ → ℕ} (adversary : Forger)
+    (post : List Bool → List Bool × List Bool → List Bool × List Bool) (n : ℕ)
+    (hbound : ∀ keys ∈ (ProbComp.eval ((if isLeft then S₁ else S₂).keyGen n)).support,
+      ∀ msg sig, sig ∈ (ProbComp.eval ((if isLeft then S₁ else S₂).sign keys.2 msg)).support →
+        sig.length ≤ bound n msg.length) :
+    ProbComp.eval ((if isLeft then S₁ else S₂).eufCmaGame (fun n pkExt => do
+        let (pkSim, skSim) ← ProbOracleComp.sample ((if isLeft then S₂ else S₁).keyGen n)
+        let hk ← ProbOracleComp.sample (BitString.sampleList n)
+        let (out, _) ←
+          if isLeft then
+            runLeftSim S₂ H tag skSim hk n bound (adversary n (encCompositePK ⟨pkExt, pkSim, hk⟩))
+          else
+            runRightSim S₁ H tag skSim hk n bound (adversary n (encCompositePK ⟨pkSim, pkExt, hk⟩))
+        return post hk out) n) =
+      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
+        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
+          (BitString.uniformList n).bind fun hk =>
+            (ProbComp.eval (ProbOracleComp.runState
+              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
+              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
+              [])).bind fun ⟨out, queried⟩ =>
+              PMF.pure (!(queried.map (framedRep tag H hk)).contains (post hk out).1 &&
+                (if isLeft then S₁.verify k₁.1 else S₂.verify k₂.1)
+                  (post hk out).1 (post hk out).2) := by
+  cases isLeft <;> simp only [Bool.false_eq_true, ↓reduceIte, WordSignatureScheme.eufCmaGame,
+    ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, StateT.run_bind,
+    ProbOracleComp.run_interpret_sample, OracleComp.interpret_pure, StateT.run_pure,
+    BitString.eval_sampleList, pmf_norm]
+  · rw [PMF.bind_comm]
+    exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ =>
+      PMF.bind_congr_on_support _ _ _ fun _ _ => by
+        rw [← ProbOracleComp.runWith_eq_run_interpret,
+          eval_run_rightSigningHandler S₁ S₂ H tag hH (hbound k₂ hk₂), PMF.bind_map]
+        rfl
+  · exact PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ => PMF.bind_congr_on_support _ _ _ fun _ _ =>
+      PMF.bind_congr_on_support _ _ _ fun _ _ => by
+        rw [← ProbOracleComp.runWith_eq_run_interpret,
+          eval_run_leftSigningHandler S₁ S₂ H tag hH (hbound k₁ hk₁), PMF.bind_map]
+        rfl
 
 /-- Shared evaluation of `S₁.eufCmaGame` for any reduction that samples `(pk₂, sk₂)` and `hk`, runs
 `runLeftSim`, and post-processes `(mStar, sig)` via `post hk`. -/
@@ -781,18 +765,8 @@ theorem eval_eufCmaGame_leftSim
               ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
               [])).bind fun ⟨out, queried⟩ =>
               PMF.pure (!(queried.map (framedRep tag H hk)).contains (post hk out).1 &&
-                S₁.verify k₁.1 (post hk out).1 (post hk out).2) := by
-  simp only [WordSignatureScheme.eufCmaGame, ProbOracleComp.eval_run_interpret,
-    OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_sample,
-    OracleComp.interpret_pure, StateT.run_pure, BitString.eval_sampleList, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun k₁ hk₁ =>
-    PMF.bind_congr_on_support _ _ _ fun k₂ _ =>
-      PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-  have hsim := eval_run_leftSigningHandler S₁ S₂ H tag hH (sk₂ := k₂.2) (hk := hk)
-    (hbound k₁ hk₁) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hsim
-  rw [hsim, PMF.bind_map]
-  rfl
+                S₁.verify k₁.1 (post hk out).1 (post hk out).2) :=
+  eval_eufCmaGame_sideSim S₁ S₂ H tag hH true adversary post n hbound
 
 /-- Symmetric shared evaluation of `S₂.eufCmaGame` for any `runRightSim` reduction. -/
 theorem eval_eufCmaGame_rightSim
@@ -817,53 +791,44 @@ theorem eval_eufCmaGame_rightSim
               ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
               [])).bind fun ⟨out, queried⟩ =>
               PMF.pure (!(queried.map (framedRep tag H hk)).contains (post hk out).1 &&
-                S₂.verify k₂.1 (post hk out).1 (post hk out).2) := by
-  simp only [WordSignatureScheme.eufCmaGame, ProbOracleComp.eval_run_interpret,
-    OracleComp.interpret_bind, StateT.run_bind, ProbOracleComp.run_interpret_sample,
-    OracleComp.interpret_pure, StateT.run_pure, BitString.eval_sampleList, pmf_norm]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun k₁ _ =>
-    PMF.bind_congr_on_support _ _ _ fun k₂ hk₂ =>
-      PMF.bind_congr_on_support _ _ _ fun hk _ => ?_
-  have hsim := eval_run_rightSigningHandler S₁ S₂ H tag hH (sk₁ := k₁.2) (hk := hk)
-    (hbound k₂ hk₂) (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hsim
-  rw [hsim, PMF.bind_map]
-  rfl
+                S₂.verify k₂.1 (post hk out).1 (post hk out).2) :=
+  eval_eufCmaGame_sideSim S₁ S₂ H tag hH false adversary post n hbound
 
-/-- Shared evaluation of `(compositeScheme ...).eufCmaGame` with an arbitrary reassociation of the
-conjunction `ver₁ && ver₂`. -/
-private theorem eval_composite_eufCmaGame
+private theorem succProbability_eufCmaGame_le_side
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
-    (adversary : Forger) (n : ℕ) (isLeft : Bool) :
-    ProbComp.eval ((compositeScheme S₁ S₂ H tag hH).eufCmaGame adversary n) =
-      (ProbComp.eval (S₁.keyGen n)).bind fun k₁ =>
-        (ProbComp.eval (S₂.keyGen n)).bind fun k₂ =>
-          (BitString.uniformList n).bind fun hk =>
-            (ProbComp.eval (ProbOracleComp.runState
-              (adversary n (encCompositePK ⟨k₁.1, k₂.1, hk⟩))
-              ((compositeScheme S₁ S₂ H tag hH).signingOracle (encCompositeSK ⟨k₁.2, k₂.2, hk⟩))
-              [])).bind fun ⟨⟨mStar, sig⟩, queried⟩ =>
-              let v₁ := S₁.verify k₁.1 (framedRep tag H hk mStar)
-                (compositeSigDecoder.decode sig).pqSig
-              let v₂ := S₂.verify k₂.1 (framedRep tag H hk mStar)
-                (compositeSigDecoder.decode sig).tradSig
-              let can := sig == encCompositeSig (compositeSigDecoder.decode sig)
-              PMF.pure (!queried.contains mStar &&
-                (if isLeft then v₁ && (can && v₂) else v₂ && (can && v₁))) := by
-  simp only [WordSignatureScheme.eufCmaGame, compositeScheme, compositeKeyGen,
-    compositeVerify_enc, ProbOracleComp.runState, BitString.eval_sampleList, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun k₁ _ =>
-    PMF.bind_congr_on_support _ _ _ fun k₂ _ =>
-      PMF.bind_congr_on_support _ _ _ fun hk _ =>
-        PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sig⟩, queried⟩ _ => ?_
-  congr 1
-  cases isLeft <;>
-    cases sig == encCompositeSig (compositeSigDecoder.decode sig) <;>
-    cases S₁.verify k₁.1 (framedRep tag H hk mStar) (compositeSigDecoder.decode sig).pqSig <;>
-    cases S₂.verify k₂.1 (framedRep tag H hk mStar) (compositeSigDecoder.decode sig).tradSig <;>
-    simp
+    (isLeft : Bool) {bound : ℕ → ℕ → ℕ} (adversary : Forger) (n : ℕ)
+    (hbound : ∀ keys ∈ (ProbComp.eval ((if isLeft then S₁ else S₂).keyGen n)).support,
+      ∀ msg sig, sig ∈ (ProbComp.eval ((if isLeft then S₁ else S₂).sign keys.2 msg)).support →
+        sig.length ≤ bound n msg.length) :
+    Game.succProbability (ProbComp.eval
+        ((compositeScheme S₁ S₂ H tag hH).eufCmaGame adversary n)) ≤
+      Game.succProbability (ProbComp.eval
+        (if isLeft then S₁.eufCmaGame (leftForger S₂ H tag bound adversary) n
+         else S₂.eufCmaGame (rightForger S₁ H tag bound adversary) n)) +
+      Game.succProbability (ProbComp.eval
+        (collisionGame H (fun _ _ => true)
+          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
+  unfold leftForger rightForger
+  rw [eval_eufCollisionFinder S₁ S₂ H tag hH adversary n]
+  conv_lhs =>
+    simp only [WordSignatureScheme.eufCmaGame, compositeScheme, compositeKeyGen,
+      compositeVerify_enc, ProbOracleComp.runState, BitString.eval_sampleList, pmf_norm]
+  let post (proj : CompositeSigVal → List Bool) hk (out : List Bool × List Bool) :=
+    (framedRep tag H hk out.1, proj (compositeSigDecoder.decode out.2))
+  cases isLeft <;> (
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    first
+    | rw [eval_eufCmaGame_rightSim S₁ S₂ H tag hH adversary (post CompositeSigVal.tradSig) n hbound]
+    | rw [eval_eufCmaGame_leftSim S₁ S₂ H tag hH adversary (post CompositeSigVal.pqSig) n hbound]
+    refine Game.succProbability_bind_le_add_on_support _ fun _ _ =>
+      Game.succProbability_bind_le_add_on_support _ fun _ _ =>
+        Game.succProbability_bind_le_add_on_support _ fun _ _ =>
+          Game.succProbability_bind_le_add_on_support _ fun ⟨⟨_, _⟩, _⟩ _ => ?_)
+  · rw [Bool.and_comm (_ && _)]
+    exact euf_pointwise_le H tag _ _
+  · rw [Bool.and_comm (_ == _), Bool.and_assoc]
+    exact euf_pointwise_le H tag _ _
 
 /-- **Concrete EUF-CMA reduction to `S₁` (left/PQ component):** forging against `compositeScheme`
 succeeds at most as often as `leftForger` forging against `S₁` plus `eufCollisionFinder` finding a
@@ -881,17 +846,8 @@ theorem succProbability_eufCmaGame_le_left
         (S₁.eufCmaGame (leftForger S₂ H tag bound adversary) n)) +
       Game.succProbability (ProbComp.eval
         (collisionGame H (fun _ _ => true)
-          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-  unfold leftForger
-  rw [eval_composite_eufCmaGame S₁ S₂ H tag hH adversary n true,
-    eval_eufCmaGame_leftSim S₁ S₂ H tag hH adversary
-      (fun hk out => (framedRep tag H hk out.1, (compositeSigDecoder.decode out.2).pqSig)) n hbound,
-    eval_eufCollisionFinder S₁ S₂ H tag hH adversary n]
-  refine Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
-    Game.succProbability_bind_le_add_on_support _ fun k₂ _ =>
-      Game.succProbability_bind_le_add_on_support _ fun hk _ =>
-        Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, sig⟩, queried⟩ _ =>
-          euf_pointwise_le H tag _ _
+          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+  succProbability_eufCmaGame_le_side S₁ S₂ H tag hH true adversary n hbound
 
 /-- **Concrete EUF-CMA reduction to `S₂` (right/traditional component):** symmetric to
 `succProbability_eufCmaGame_le_left`. -/
@@ -908,20 +864,29 @@ theorem succProbability_eufCmaGame_le_right
         (S₂.eufCmaGame (rightForger S₁ H tag bound adversary) n)) +
       Game.succProbability (ProbComp.eval
         (collisionGame H (fun _ _ => true)
-          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) := by
-  unfold rightForger
-  rw [eval_composite_eufCmaGame S₁ S₂ H tag hH adversary n false,
-    eval_eufCmaGame_rightSim S₁ S₂ H tag hH adversary
-      (fun hk out => (framedRep tag H hk out.1, (compositeSigDecoder.decode out.2).tradSig)) n
-      hbound,
-    eval_eufCollisionFinder S₁ S₂ H tag hH adversary n]
-  refine Game.succProbability_bind_le_add_on_support _ fun k₁ _ =>
-    Game.succProbability_bind_le_add_on_support _ fun k₂ _ =>
-      Game.succProbability_bind_le_add_on_support _ fun hk _ =>
-        Game.succProbability_bind_le_add_on_support _ fun ⟨⟨mStar, sig⟩, queried⟩ _ =>
-          euf_pointwise_le H tag _ _
+          (eufCollisionFinder S₁ S₂ H tag hH adversary) n)) :=
+  succProbability_eufCmaGame_le_side S₁ S₂ H tag hH false adversary n hbound
 
 /-! ### Asymptotic hybrid EUF-CMA security theorems (RFC 10073 Section 9.2.1) -/
+
+private theorem eufCma_of_side
+    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
+      (encProd encBits encBits) encBits)
+    (isLeft : Bool)
+    (hS : if isLeft then S₁.EUFCMA else S₂.EUFCMA) (hCR : CollisionResistant H) :
+    (compositeScheme S₁ S₂ H tag hH).EUFCMA := by
+  obtain ⟨bound, hboundPoly, hbound⟩ :=
+    (if isLeft then S₁ else S₂).toSignatureScheme.exists_sign_length_bound
+  refine WordSignatureScheme.EUFCMA.of_negligible fun adversary hadversary => ?_
+  have hcol := hCR.negligible _ (isPPT_eufCollisionFinder S₁ S₂ H tag hH hadversary)
+  have hside : Negligible fun n => Game.succProbability (ProbComp.eval
+      (if isLeft then S₁.eufCmaGame (leftForger S₂ H tag bound adversary) n
+       else S₂.eufCmaGame (rightForger S₁ H tag bound adversary) n)) := by
+    cases isLeft
+    · exact hS.negligible _ (isOraclePPT_rightForger S₁ H tag hH hboundPoly hadversary)
+    · exact hS.negligible _ (isOraclePPT_leftForger S₂ H tag hH hboundPoly hadversary)
+  negligible using fun n =>
+    succProbability_eufCmaGame_le_side S₁ S₂ H tag hH isLeft adversary n (hbound n)
 
 /-- **Hybrid EUF-CMA from the PQ/left component** (RFC 10073, Section 9.2.1): if `S₁` is `EUFCMA`
 and `H` is collision-resistant, then `compositeScheme S₁ S₂ H tag hH` is `EUFCMA` regardless of
@@ -930,16 +895,8 @@ theorem eufCma_of_left
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hS₁ : S₁.EUFCMA) (hCR : CollisionResistant H) :
-    (compositeScheme S₁ S₂ H tag hH).EUFCMA := by
-  obtain ⟨bound, hboundPoly, hbound⟩ := S₁.toSignatureScheme.exists_sign_length_bound
-  apply WordSignatureScheme.EUFCMA.of_negligible
-  intro adversary hadversary
-  have h₁ := hS₁.negligible (leftForger S₂ H tag bound adversary)
-    (isOraclePPT_leftForger S₂ H tag hH hboundPoly hadversary)
-  have hcol := hCR.negligible (eufCollisionFinder S₁ S₂ H tag hH adversary)
-    (isPPT_eufCollisionFinder S₁ S₂ H tag hH hadversary)
-  negligible using fun n =>
-    succProbability_eufCmaGame_le_left S₁ S₂ H tag hH adversary n (hbound n)
+    (compositeScheme S₁ S₂ H tag hH).EUFCMA :=
+  eufCma_of_side S₁ S₂ H tag hH true hS₁ hCR
 
 /-- **Hybrid EUF-CMA from the traditional/right component** (RFC 10073, Section 9.2.1): if `S₂` is
 `EUFCMA` and `H` is collision-resistant, then `compositeScheme S₁ S₂ H tag hH` is `EUFCMA`
@@ -948,16 +905,8 @@ theorem eufCma_of_right
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hS₂ : S₂.EUFCMA) (hCR : CollisionResistant H) :
-    (compositeScheme S₁ S₂ H tag hH).EUFCMA := by
-  obtain ⟨bound, hboundPoly, hbound⟩ := S₂.toSignatureScheme.exists_sign_length_bound
-  apply WordSignatureScheme.EUFCMA.of_negligible
-  intro adversary hadversary
-  have h₂ := hS₂.negligible (rightForger S₁ H tag bound adversary)
-    (isOraclePPT_rightForger S₁ H tag hH hboundPoly hadversary)
-  have hcol := hCR.negligible (eufCollisionFinder S₁ S₂ H tag hH adversary)
-    (isPPT_eufCollisionFinder S₁ S₂ H tag hH hadversary)
-  negligible using fun n =>
-    succProbability_eufCmaGame_le_right S₁ S₂ H tag hH adversary n (hbound n)
+    (compositeScheme S₁ S₂ H tag hH).EUFCMA :=
+  eufCma_of_side S₁ S₂ H tag hH false hS₂ hCR
 
 /-- **Hybrid EUF-CMA OR-combiner theorem** (RFC 10073, Section 9.2.1): `compositeScheme` is
 `EUFCMA` if *either* `S₁` *or* `S₂` is `EUFCMA` and `H` is collision-resistant. -/
@@ -1032,21 +981,15 @@ private theorem lookup_filterCache {Q Q' D : Type} [DecidableEq Q] [DecidableEq 
     simp only [filterCache, List.lookup]
     cases hp : proj q' with
     | none =>
-      have hne : inj q ≠ q' := fun h => by
-        have := (hproj q' q).mpr h.symm
-        rw [hp] at this
-        cases this
-      simp [BEq.beq, hne, ih]
+      simp only [BEq.beq, decide_eq_false (show inj q ≠ q' from
+        fun h => by simpa [hp] using (hproj q' q).mpr h.symm), ih]
     | some q₀ =>
-      have hq' : q' = inj q₀ := (hproj q' q₀).mp hp
-      subst hq'
-      simp only [List.lookup]
-      by_cases h : q = q₀
-      · subst h
-        simp [BEq.beq]
-      · have hne : inj q ≠ inj q₀ := fun heq =>
-          h (Option.some.inj ((hproj (inj q₀) q).mpr heq.symm ▸ hp))
-        simp [BEq.beq, h, hne, ih]
+      obtain rfl : q' = inj q₀ := (hproj q' q₀).mp hp
+      rcases eq_or_ne q q₀ with rfl | h
+      · simp [List.lookup, BEq.beq]
+      · simp only [List.lookup, BEq.beq, decide_eq_false h, ih,
+          decide_eq_false (show inj q ≠ inj q₀ from
+            fun heq => h (Option.some.inj ((hproj _ q).mpr heq.symm ▸ hp)))]
 
 private theorem mem_support_mapOracleQuery {Q Q' QOther D α : Type}
     [DecidableEq Q] [DecidableEq Q'] [Fintype D] [Nonempty D]
@@ -1061,42 +1004,29 @@ private theorem mem_support_mapOracleQuery {Q Q' QOther D α : Type}
       (res.1, filterCache proj res.2) ∈
         ((OracleComp.interpret (ROMSignature.oracle D) prog).run (filterCache proj cache)).support ∧
       filterCache other res.2 = filterCache other cache := by
-  induction prog with
+  intro cache res hres
+  induction prog generalizing cache with
   | pure a =>
-    intro cache res hres
-    change res ∈ ((OracleComp.interpret (ROMSignature.oracle D)
-      (OracleComp.interpret
-        (fun q => OracleComp.query (spec := fun _ : Q' => D) (inj q)) (pure a))).run
-        cache).support at hres
-    change (res.1, filterCache proj res.2) ∈
-      ((OracleComp.interpret (ROMSignature.oracle D) (pure a)).run
-        (filterCache proj cache)).support ∧
-      filterCache other res.2 = filterCache other cache
-    simp only [OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
+    simp only [show PFunctor.FreeM.pure a = (pure a : OracleComp _ _) from rfl,
+      OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
       PMF.mem_support_pure_iff] at hres ⊢
-    subst hres
-    exact ⟨rfl, rfl⟩
+    exact hres ▸ ⟨rfl, rfl⟩
   | liftBind q cont ih =>
-    intro cache res hres
-    have heq : PFunctor.FreeM.liftBind q cont =
-        OracleComp.query (spec := fun _ : Q => D) q >>= cont := rfl
-    rw [heq] at hres ⊢
-    simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+    simp only [show PFunctor.FreeM.liftBind q cont =
+      OracleComp.query (spec := fun _ : Q => D) q >>= cont from rfl,
+      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
       PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hres ⊢
     obtain ⟨⟨d, cache₁⟩, hq, hcont⟩ := hres
-    simp only [ROMSignature.oracle, StateT.run,
-      Cslib.RandomOracle.mem_support_memoize_iff] at hq
-    have hstep : (d, filterCache proj cache₁) ∈
-        (ROMSignature.oracle D q (filterCache proj cache)).support ∧
-        filterCache other cache₁ = filterCache other cache := by
-      simp only [ROMSignature.oracle, Cslib.RandomOracle.mem_support_memoize_iff,
-        lookup_filterCache inj proj hproj]
-      rcases hq with ⟨hlook, rfl⟩ | ⟨hlook, hd, rfl⟩
-      · exact ⟨Or.inl ⟨hlook, rfl⟩, rfl⟩
-      · exact ⟨Or.inr ⟨hlook, hd, by simp [filterCache, (hproj (inj q) q).mpr rfl]⟩,
-          by simp [filterCache, hother q]⟩
-    obtain ⟨hcont', hkeep⟩ := ih d cache₁ res hcont
-    exact ⟨⟨(d, filterCache proj cache₁), hstep.1, hcont'⟩, hkeep.trans hstep.2⟩
+    simp only [ROMSignature.oracle, StateT.run, Cslib.RandomOracle.mem_support_memoize_iff] at hq
+    obtain ⟨hcont', hkeep⟩ := ih d cache₁ hcont
+    rcases hq with ⟨hlook, rfl⟩ | ⟨hlook, hd, rfl⟩
+    · exact ⟨⟨(d, filterCache proj cache₁), by
+        simpa only [ROMSignature.oracle, StateT.run, Cslib.RandomOracle.mem_support_memoize_iff,
+          lookup_filterCache inj proj hproj] using Or.inl ⟨hlook, trivial⟩, hcont'⟩, hkeep⟩
+    · exact ⟨⟨(d, filterCache proj ((inj q, d) :: cache)), by
+        simpa only [ROMSignature.oracle, StateT.run, Cslib.RandomOracle.mem_support_memoize_iff,
+          lookup_filterCache inj proj hproj, filterCache, (hproj (inj q) q).mpr rfl] using
+          Or.inr ⟨hlook, hd, trivial⟩, hcont'⟩, hkeep.trans (by simp [filterCache, hother q])⟩
 
 /-- Completeness of `compositeROMScheme`: if both component ROM schemes are correct, every honest
 composite ROM signature verifies under the domain-separated sum random oracle. -/
@@ -1110,35 +1040,22 @@ theorem compositeROMScheme_correct
     (compositeROMScheme frame S₁ S₂).Correct := by
   intro keys hkeys m coins hcoins cache signed hsigned verified hverified
   supp_cases hkeys [compositeROMScheme] with ⟨⟨pk₁, sk₁⟩, hk₁, ⟨pk₂, sk₂⟩, hk₂, rfl⟩
-  rcases coins with ⟨c₁, c₂⟩
-  change (c₁, c₂) ∈ ((S₁.signCoins sk₁ (frame m)).bind fun c₁₀ =>
-    (S₂.signCoins sk₂ (frame m)).bind fun c₂₀ => PMF.pure (c₁₀, c₂₀)).support at hcoins
-  supp_cases hcoins with ⟨c₁₀, hc₁, c₂₀, hc₂, hce⟩
-  obtain ⟨rfl, rfl⟩ := hce
+  supp_cases hcoins [compositeROMScheme, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure] with
+    ⟨c₁, hc₁, c₂, hc₂, rfl⟩
   simp only [compositeROMScheme, OracleComp.interpret_bind, OracleComp.interpret_pure,
     StateT.run_bind, StateT.run_pure, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure] at hsigned hverified
   supp_cases hsigned with ⟨⟨σ₁, cache₁⟩, hs₁, ⟨σ₂, cache₂⟩, hs₂, rfl⟩
   supp_cases hverified with ⟨⟨b₁, cache₃⟩, hv₁, ⟨b₂, cache₄⟩, hv₂, rfl⟩
-  have hL : ∀ (q' : Query₁ ⊕ Query₂) q, q'.getLeft? = some q ↔ q' = Sum.inl q := by
-    rintro (a | b) q <;> simp
-  have hR : ∀ (q' : Query₁ ⊕ Query₂) q, q'.getRight? = some q ↔ q' = Sum.inr q := by
-    rintro (a | b) q <;> simp
-  obtain ⟨hs₁L, _⟩ := mem_support_mapOracleQuery Sum.inl Sum.getLeft? Sum.getRight? hL
-    (fun _ => rfl) _ cache _ hs₁
-  obtain ⟨hs₂R, hcache₂L⟩ := mem_support_mapOracleQuery Sum.inr Sum.getRight? Sum.getLeft? hR
-    (fun _ => rfl) _ cache₁ _ hs₂
-  obtain ⟨hv₁L, hcache₃R⟩ := mem_support_mapOracleQuery Sum.inl Sum.getLeft? Sum.getRight? hL
-    (fun _ => rfl) _ cache₂ _ hv₁
-  obtain ⟨hv₂R, _⟩ := mem_support_mapOracleQuery Sum.inr Sum.getRight? Sum.getLeft? hR
-    (fun _ => rfl) _ cache₃ _ hv₂
-  rw [hcache₂L] at hv₁L
-  rw [hcache₃R] at hv₂R
-  have hb₁ : b₁ = true := h₁ (pk₁, sk₁) hk₁ (frame m) c₁ hc₁ (filterCache Sum.getLeft? cache)
-    (σ₁, filterCache Sum.getLeft? cache₁) hs₁L (b₁, filterCache Sum.getLeft? cache₃) hv₁L
-  have hb₂ : b₂ = true := h₂ (pk₂, sk₂) hk₂ (frame m) c₂ hc₂ (filterCache Sum.getRight? cache₁)
-    (σ₂, filterCache Sum.getRight? cache₂) hs₂R (b₂, filterCache Sum.getRight? cache₄) hv₂R
-  simp [hb₁, hb₂]
+  have hmapL {α} := @mem_support_mapOracleQuery Query₁ (Query₁ ⊕ Query₂) Query₂ Digest α _ _ _ _
+    Sum.inl Sum.getLeft? Sum.getRight? (by rintro (a | b) q <;> simp) (fun _ => rfl)
+  have hmapR {α} := @mem_support_mapOracleQuery Query₂ (Query₁ ⊕ Query₂) Query₁ Digest α _ _ _ _
+    Sum.inr Sum.getRight? Sum.getLeft? (by rintro (a | b) q <;> simp) (fun _ => rfl)
+  obtain ⟨hs₂R, hcache₂L⟩ := hmapR _ cache₁ _ hs₂
+  obtain ⟨hv₁L, hcache₃R⟩ := hmapL _ cache₂ _ hv₁
+  exact Bool.and_eq_true_iff.mpr
+    ⟨h₁ _ hk₁ (frame m) c₁ hc₁ _ _ (hmapL _ cache _ hs₁).1 _ (hcache₂L ▸ hv₁L),
+     h₂ _ hk₂ (frame m) c₂ hc₂ _ _ hs₂R _ (hcache₃R ▸ (hmapR _ cache₃ _ hv₂).1)⟩
 
 end ROMBridge
 
