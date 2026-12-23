@@ -396,7 +396,7 @@ theorem joinSize_multiplicative_space_lower_bound {σ α : Type*} [Fintype α] [
       fun m i => decide (1 / C ≤ p.2 m [e i]))) fun x i => ?_
   have hu := length_indexRelation_le [] e 1 x
   have hjoin : joinSize (indexRelation [] e 1 x) [e i] = if x i then 1 else 0 := by
-    simpa [joinSize] using joinSize_indexRelation (w := []) (z := []) (e := e) (by simp) (by simp)
+    simpa using joinSize_indexRelation (w := []) (z := []) (e := e) (by simp) (by simp)
       (by simp) 1 1 x i
   have hpos : 0 < 1 / C := by positivity
   refine toOuterMeasure_map_le_of_good

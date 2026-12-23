@@ -11,11 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Lattice.Fold
 public import Mathlib.Data.List.Count
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.ProdSigma
 
 /-!
 # Frequency statistics of streams
@@ -25,7 +21,10 @@ moment** is `F_k = ∑ₐ (count a s) ^ k` (`Cslib.Streaming.freqMoment`), and t
 frequency** is `F∞ = maxₐ count a s` (`Cslib.Streaming.maxFreq`), the statistics studied by Alon,
 Matias and Szegedy [AlonMatiasSzegedy1999]. `F₀` is the number of distinct items, `F₁` the length
 of the stream, and the items of a stream are distinct exactly when `F∞ ≤ 1`
-(`Cslib.Streaming.maxFreq_le_one_iff`).
+(`Cslib.Streaming.maxFreq_le_one_iff`). On empty streams all three statistics vanish
+(`Cslib.Streaming.freqMoment_nil`, `Cslib.Streaming.maxFreq_nil`,
+`Cslib.Streaming.joinSize_nil_left`, `Cslib.Streaming.joinSize_nil_right`, registered as `@[simp]`
+lemmas).
 
 The **join size** of two streams `u` and `v` is the inner product of their frequency vectors,
 `Cslib.Streaming.joinSize u v = ∑ₐ count a u · count a v`. Read as lists of the join attribute
@@ -46,7 +45,8 @@ SQL `NULL` keys are, a pair matches only on a common present key, and the pairs 
 
 ## Main results
 
-* `Cslib.Streaming.freqMoment_zero`: `F₀` is the number of distinct items.
+* `Cslib.Streaming.freqMoment_zero`, `Cslib.Streaming.freqMoment_one`: `F₀` is the number of
+  distinct items, and `F₁` is the length of the stream.
 * `Cslib.Streaming.freqMoment_map`: renaming the items injectively keeps the frequency moments.
 * `Cslib.Streaming.freqMoment_eq_sum_of_subset`, `Cslib.Streaming.freqMoment_cons_add`,
   `Cslib.Streaming.freqMoment_pos`: for `k ≠ 0`, `F_k` sums over any set containing the items, and
@@ -81,8 +81,15 @@ variable {α : Type*} [DecidableEq α]
 @[expose] def freqMoment (k : ℕ) (s : List α) : ℕ :=
   ∑ a ∈ s.toFinset, s.count a ^ k
 
+/-- The empty stream has zero `k`-th frequency moment. -/
+@[simp] theorem freqMoment_nil (k : ℕ) : freqMoment k ([] : List α) = 0 := rfl
+
 /-- `F₀` is the number of distinct items of the stream. -/
-theorem freqMoment_zero (s : List α) : freqMoment 0 s = s.toFinset.card := by
+@[simp] theorem freqMoment_zero (s : List α) : freqMoment 0 s = s.toFinset.card := by
+  simp [freqMoment]
+
+/-- `F₁` is the length of the stream. -/
+@[simp] theorem freqMoment_one (s : List α) : freqMoment 1 s = s.length := by
   simp [freqMoment]
 
 /-- Renaming the items of a stream injectively keeps its frequency moments. -/
@@ -95,8 +102,8 @@ theorem freqMoment_map {α' : Type*} [DecidableEq α'] {f : α → α'} (hf : Fu
 /-- For `k ≠ 0`, `F_k` is the sum of `(count a s) ^ k` over any set of items containing those of
 `s`. -/
 theorem freqMoment_eq_sum_of_subset {k : ℕ} (hk : k ≠ 0) {s : List α} {T : Finset α}
-    (hT : s.toFinset ⊆ T) : freqMoment k s = ∑ a ∈ T, s.count a ^ k := by
-  exact Finset.sum_subset hT fun _ _ ha => by
+    (hT : s.toFinset ⊆ T) : freqMoment k s = ∑ a ∈ T, s.count a ^ k :=
+  Finset.sum_subset hT fun _ _ ha => by
     rw [List.count_eq_zero.2 (mt List.mem_toFinset.2 ha), Nat.zero_pow (Nat.pos_of_ne_zero hk)]
 
 /-- Prepending an item `a` to the stream replaces the term `(count a s) ^ k` of `F_k` by
@@ -123,14 +130,20 @@ stream). -/
 @[expose] def maxFreq (s : List α) : ℕ :=
   s.toFinset.sup fun a => s.count a
 
+/-- The empty stream has maximum frequency `0`. -/
+@[simp] theorem maxFreq_nil : maxFreq ([] : List α) = 0 := rfl
+
+/-- A stream of distinct items has maximum frequency at most `1`. -/
 theorem maxFreq_le_one_of_nodup {s : List α} (hs : s.Nodup) : maxFreq s ≤ 1 :=
   Finset.sup_le fun a _ => List.nodup_iff_count_le_one.1 hs a
 
+/-- Every nonempty stream has maximum frequency at least `1`. -/
 theorem one_le_maxFreq {s : List α} (hs : s ≠ []) : 1 ≤ maxFreq s := by
   obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil s hs
   exact (List.count_pos_iff.2 ha).trans_le (Finset.le_sup (f := fun a => s.count a)
     (List.mem_toFinset.2 ha))
 
+/-- A stream with a repeated item has maximum frequency at least `2`. -/
 theorem two_le_maxFreq_of_not_nodup {s : List α} (hs : ¬s.Nodup) : 2 ≤ maxFreq s := by
   simp only [List.nodup_iff_count_le_one, not_forall, not_le] at hs
   obtain ⟨a, ha⟩ := hs
@@ -149,11 +162,18 @@ values are listed by the streams `u` and `v`: the inner product of their frequen
 @[expose] def joinSize (u v : List α) : ℕ :=
   ∑ a ∈ u.toFinset, u.count a * v.count a
 
+/-- Joining with an empty left stream gives join size `0`. -/
+@[simp] theorem joinSize_nil_left (v : List α) : joinSize ([] : List α) v = 0 := rfl
+
+/-- Joining with an empty right stream gives join size `0`. -/
+@[simp] theorem joinSize_nil_right (u : List α) : joinSize u ([] : List α) = 0 := by
+  simp [joinSize]
+
 /-- The join size is the sum of `count a u · count a v` over any set of values containing those
 of `u`. -/
 theorem joinSize_eq_sum_of_subset {u v : List α} {T : Finset α} (hT : u.toFinset ⊆ T) :
-    joinSize u v = ∑ a ∈ T, u.count a * v.count a := by
-  exact Finset.sum_subset hT fun _ _ ha =>
+    joinSize u v = ∑ a ∈ T, u.count a * v.count a :=
+  Finset.sum_subset hT fun _ _ ha =>
     mul_eq_zero_of_left (List.count_eq_zero.2 (mt List.mem_toFinset.2 ha)) _
 
 /-- The join size is symmetric: `|F ⋈ G| = |G ⋈ F|`. -/
@@ -163,9 +183,8 @@ theorem joinSize_comm (u v : List α) : joinSize u v = joinSize v u := by
   exact Finset.sum_congr rfl fun a _ => mul_comm _ _
 
 /-- The self-join size of a relation is its second frequency moment. -/
-theorem joinSize_self (u : List α) : joinSize u u = freqMoment 2 u := by
-  unfold joinSize freqMoment
-  exact Finset.sum_congr rfl fun a _ => (sq _).symm
+theorem joinSize_self (u : List α) : joinSize u u = freqMoment 2 u :=
+  Finset.sum_congr rfl fun _ _ => (sq _).symm
 
 /-- **Join sizes are bounded by self-join sizes**: `|F ⋈ G|² ≤ F₂(F) F₂(G)`, by the
 Cauchy–Schwarz inequality. -/

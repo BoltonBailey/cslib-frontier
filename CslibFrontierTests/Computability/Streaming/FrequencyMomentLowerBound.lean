@@ -9,8 +9,6 @@ module
 
 import CslibFrontier.Computability.Communication.InformationDisjointness
 import CslibFrontier.Computability.Streaming.FrequencyMomentLowerBound
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -128,19 +126,10 @@ example :
     | nil => rfl
     | cons x _ => exact x.elim0
   subst hs
-  have hrel : |A.run 1 [] - (freqMoment 3 ([] : List (Fin 0)) : ℝ)| ≤
-      (-1 : ℝ) * (freqMoment 3 ([] : List (Fin 0)) : ℝ) := by
-    have hrun : A.run 1 [] = 0 := rfl
-    have hfm : freqMoment 3 ([] : List (Fin 0)) = 0 := by decide
-    rw [hrun, hfm]
-    norm_num
+  have hrun : A.run 1 [] = 0 := rfl
   have hprob : μ.errorProb 1
       (fun s y => |y - freqMoment 3 s| ≤ (-1 : ℝ) * freqMoment 3 s) [] = 0 := by
-    unfold MultiPass.Randomized.errorProb
-    have hnot : ¬ (-(freqMoment 3 ([] : List (Fin 0)) : ℝ) <
-        |A.run 1 [] - (freqMoment 3 ([] : List (Fin 0)) : ℝ)|) := by
-      linarith
-    simp [μ, PMF.toOuterMeasure_pure_apply, hnot]
+    simp [MultiPass.Randomized.errorProb, μ, PMF.toOuterMeasure_pure_apply, hrun]
   linarith
 
 /-- At `δ = -1`, no randomized multi-pass streaming algorithm can satisfy `Solves`. -/
