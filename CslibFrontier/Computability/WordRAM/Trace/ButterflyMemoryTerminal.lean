@@ -60,7 +60,7 @@ theorem exec {h low t r k w base m : ℕ} (v : Position h)
     let atWord := if t = 0 then fixedAt else BucketCompare.wordBase p v.1 P.outBase 0 q.2
     let x := SortedMemoryBucket.initial L h low r k w mem scratch
     let z := BucketTerminal.initial atWord k (decide (v.2 = q.1)) mem
-    h + low ≤ m → Fits m (base + 4 * P.slots) → w + 1 ≤ m → k ≤ m →
+    h + low ≤ m → Fits m (base + 4 * P.slots) → w + 1 ≤ m → (v.2 = q.1 → k ≤ m) →
     (∀ b i, mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
     (∀ b i, mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
     (v.2 = q.1 → t = 0 → Fits m (fixedAt + k + k) ∧ ∀ j : Fin ((r + 2) * k),
@@ -75,7 +75,7 @@ theorem exec {h low t r k w base m : ℕ} (v : Position h)
   intro L P q p src weight atWord x z time packet hw hk ho hi fixed
   have one : Fits m 1 := Nat.one_lt_two_pow (by omega)
   have room (last : v.2 = q.1) : Fits m (atWord + k + k) ∧ k ≤ m := by
-    refine ⟨?_, hk⟩
+    refine ⟨?_, hk last⟩
     dsimp only [atWord]
     split
     · exact (fixed last (by assumption)).1
