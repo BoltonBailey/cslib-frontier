@@ -78,7 +78,8 @@ register_result "gronlund-pettie-linear-decision-tree-3sum" where
   sources := [
     { paper := GronlundPettie2018,
       theorem := "Theorem 1.1 (decision tree)",
-      locator := "arXiv:1404.0799v3, §1 p. 5, §4 pp. 8–9" }
+      locator := "arXiv:1404.0799v3, §1.3 printed p. 5 (PDF p. 5), §4 printed pp. 8–9 (PDF \
+        pp. 8–9)" }
   ]
   theorems := [
     Cslib.Query.ThreeSum.eval_realThreeSetSum4Linear,
@@ -90,10 +91,16 @@ register_result "gronlund-pettie-linear-decision-tree-3sum" where
   corollaries := [
     Cslib.Query.ThreeSum.hasSolution_iff_hasDistinctThreeSum_real
   ]
-  review := .recorded
-  reviewNote := "Checked GronlundPettie2018 arXiv:1404.0799v3 (SHA-256 ff52ba97, June 2, 2014: \
-    Theorem 1.1 p. 5 and §4 pp. 8–9 for 4-linear 3SUM); published JACM 65(4) Art. 22 pagination \
-    uninspected on disk. Awaits independent PR review; not human review."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against GronlundPettie2018 \
+    (https://arxiv.org/pdf/1404.0799v3.pdf, June 2, 2014, 24 pp., SHA-256 \
+    ff52ba97124b2502670287372bbe4c1bc9e89251d8ead1d1a5f1e3bec54333a3: Section 1.3 Theorem 1.1 \
+    printed p. 5 / PDF p. 5 and Section 4 printed pp. 8–9 / PDF pp. 8–9; published JACM 65(4) \
+    Art. 22 pagination not inspected). Checked all five 4-linear 3SUM theorems and \
+    hasSolution_iff_hasDistinctThreeSum_real."
   scope := "Deterministic ternary linear sign decision trees in FreeM (LinearSignQuery _ 4) with \
     certified L1 integer weight norm ≤ 4 for 3-set and distinct-position Real and \
     unrestricted-integer 3SUM in ≤ 24 * n^(3/2) * √(log₂(n + 2)) queries. Randomized decision \
@@ -105,7 +112,7 @@ register_result "gronlund-pettie-linear-decision-tree-conv3sum" where
   sources := [
     { paper := GronlundPettie2018,
       theorem := "Theorem 1.5 (deterministic decision tree)",
-      locator := "arXiv:1404.0799v3, §1 p. 5, §7 p. 20" }
+      locator := "arXiv:1404.0799v3, §1.3 printed p. 5 (PDF p. 5), §7 printed p. 20 (PDF p. 20)" }
   ]
   theorems := [
     Cslib.Query.ThreeSum.eval_realThreeArrayConv3Sum4Linear,
@@ -117,10 +124,16 @@ register_result "gronlund-pettie-linear-decision-tree-conv3sum" where
   corollaries := [
     Cslib.Query.ThreeSum.convolution_iff_hasRealConvolution
   ]
-  review := .recorded
-  reviewNote := "Checked GronlundPettie2018 arXiv:1404.0799v3 (SHA-256 ff52ba97, June 2, 2014: \
-    Theorem 1.5 p. 5 and §7 p. 20 for deterministic Convolution-3SUM); published JACM 65(4) \
-    Art. 22 pagination uninspected on disk. Awaits independent PR review; not human review."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against GronlundPettie2018 \
+    (https://arxiv.org/pdf/1404.0799v3.pdf, June 2, 2014, 24 pp., SHA-256 \
+    ff52ba97124b2502670287372bbe4c1bc9e89251d8ead1d1a5f1e3bec54333a3: Section 1.3 Theorem 1.5 \
+    printed p. 5 / PDF p. 5 and Section 7 printed p. 20 / PDF p. 20; published JACM 65(4) Art. 22 \
+    pagination not inspected). Checked all five 4-linear Convolution-3SUM theorems and \
+    convolution_iff_hasRealConvolution."
   scope := "Deterministic ternary linear sign decision trees in FreeM (LinearSignQuery _ 4) with \
     certified L1 integer weight norm ≤ 4 for 3-array and one-array Real and unrestricted-integer \
     Convolution-3SUM in ≤ 20 * n^(3/2) * √(log₂(n + 2)) queries. Randomized decision trees and \

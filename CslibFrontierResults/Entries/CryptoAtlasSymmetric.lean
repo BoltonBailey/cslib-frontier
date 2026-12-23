@@ -48,7 +48,16 @@ register_result "mac-then-encrypt-cca-counterexample" where
     Cslib.Crypto.macThenEncrypt_extendCipher_counterexample,
     Cslib.Crypto.PseudorandomFunction.prfMacThenEncryptExtend_counterexample
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, v0.6, 1130 pp., SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: Section 9.4.2 printed \
+    pp. 369–371 / PDF pp. 385–387 and Section 9.13 Exercise 9.15(a) printed p. 395 / PDF \
+    p. 411). Checked indcpa_macThenEncrypt and the redundant-bit extendCipher CI/IND-CCA \
+    counterexample theorems; scope discloses the extendCipher witness."
   scope := "Given a SymmetricCipher E, a MACScheme M with M.msgLen n = n, and a strictly monotone \
     polytime length schedule ptLen matching encoded (msg, tag) pairs, macThenEncrypt preserves \
     INDCPA (indcpa_macThenEncrypt, covering the CPA half of Boneh–Shoup Exercise 9.15(a); its \
@@ -78,7 +87,15 @@ register_result "ggm-prf-from-prg" where
     Cslib.Crypto.PseudorandomGenerator.ggm,
     Cslib.Crypto.PseudorandomGenerator.exists_pseudorandomFunction
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, v0.6, 1130 pp., SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: Section 4.6 Theorem \
+    4.10, printed pp. 147–151 / PDF pp. 163–167). Checked all three GGM PRF theorems for \
+    length-doubling n → 2n tree evaluation against adaptive oracle-PPT distinguishers."
   scope := "Asymptotic specialization of Boneh–Shoup Theorem 4.10 to S = {0,1}^n and input length \
     ℓ = n (originally due to Goldreich–Goldwasser–Micali, JACM 1986, Theorem 3, paywalled/\
     uninspected): for any efficiently computable length-doubling generator (or any uniform \
@@ -92,29 +109,42 @@ register_result "ggm-prf-from-prg" where
 register_result "weak-prf-separation" where
   title := "Weak PRFs from adaptive PRFs and zero-patching separation"
   topic := "cryptography"
+  original := true
   sources := [
     { paper := BonehShoup2023,
-      theorem := "Definition 4.3, Exercise 4.1(e), and Exercise 4.2(a) (zero-patching witness)",
-      locator := "v0.6, Section 4.4.1, printed p. 133 (PDF p. 149); \
-        Section 4.10, printed p. 167 (PDF p. 183)" }
+      theorem := "Definition 4.3 (weakly secure PRF; background)",
+      locator := "v0.6, Section 4.4.1, printed p. 133 (PDF p. 149)" }
   ]
   theorems := [
     Cslib.Crypto.PseudorandomFunction.weakPseudorandomFunction,
     Cslib.Crypto.WeakPseudorandomFunction.zeroPatch,
     Cslib.Crypto.PseudorandomFunction.exists_weak_not_pseudorandom
   ]
-  review := .recorded
-  scope := "Uniform WeakPseudorandomFunction over K = X = Y = {0,1}^n against uniform strict \
-    oracle-PPT distinguishers, matching Boneh–Shoup v0.6 Section 4.4.1 Definition 4.3 (printed \
-    p. 133 / PDF p. 149): each weakSample oracle call draws a fresh uniform n-bit input and \
-    pairs it with the keyed family's evaluation (real game) or a uniform random function's \
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495). Reclassified as \
+    library-original (original := true, keeping the registry slug stable and keeping \
+    BonehShoup2023 Definition 4.3 as background) because WeakPRF.lean proves the separation \
+    via zeroPatch rather than Exercise 4.2's F₅((k₁, k₂), (x₁, x₂)) := F(k₁, x₁) ⊕ F(k₂, x₂) \
+    (matching results/boneh-shoup-2023.md, which marks Exercise 4.2 Not located and Exercise \
+    4.1 Not reusable). Verified BonehShoup2023 (https://toc.cryptobook.us/book.pdf, v0.6, \
+    1130 pp., SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: \
+    Section 4.4.1 Definition 4.3 printed p. 133 / PDF p. 149; Section 4.10 Exercises 4.1(e) \
+    and 4.2(a) printed p. 167 / PDF p. 183) and checked all three registered theorems."
+  scope := "Library-original weak-PRF separation via zeroPatch (without a claim of novelty; \
+    background: Boneh–Shoup v0.6 Section 4.4.1 Definition 4.3, printed p. 133 / PDF p. 149). \
+    Uniform WeakPseudorandomFunction over K = X = Y = {0,1}^n against uniform strict \
+    oracle-PPT distinguishers: each weakSample oracle call draws a fresh uniform n-bit input \
+    and pairs it with the keyed family's evaluation (real game) or a uniform random function's \
     evaluation (ideal game). Every uniform PseudorandomFunction is a WeakPseudorandomFunction \
     (weakPseudorandomFunction), and patching a family on the all-zero input (zeroPatch) \
     preserves WeakPseudorandomFunction (with concrete weak-game loss Q / 2 ^ n in companion \
     lemma advantage_weakPrfRealGame_zeroPatch_le) while refuting adaptive PseudorandomFunction. \
-    Thus exists_weak_not_pseudorandom witnesses the same existential weak-vs.-adaptive PRF \
-    separation as Boneh–Shoup Exercises 4.1(e) and 4.2(a) (printed p. 167 / PDF p. 183, which \
-    use F₅((k₁, k₂), (x₁, x₂)) := F(k₁, x₁) ⊕ F(k₂, x₂) rather than zeroPatch; see also \
+    Thus exists_weak_not_pseudorandom proves the existential weak-vs.-adaptive PRF separation \
+    via zeroPatch rather than formalizing Boneh–Shoup Exercises 4.1(e) and 4.2(a) (printed \
+    p. 167 / PDF p. 183, which use F₅((k₁, k₂), (x₁, x₂)) := F(k₁, x₁) ⊕ F(k₂, x₂); see also \
     Katz–Lindell 3rd ed. Exercise 3.28, paywalled/uninspected). The companion \
     exists_weak_not_eufCma_prfMAC separation is deferred pending firsthand inspection of \
     Katz–Lindell 3rd ed. Exercise 4.9."
@@ -133,7 +163,16 @@ register_result "even-mansour-word-prp-security" where
     Cslib.Crypto.indistinguishable_evenMansourWordRealGame_evenMansourWordIdealGame,
     Cslib.Crypto.indistinguishable_singleKeyEvenMansourWordRealGame_evenMansourWordIdealGame
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, v0.6, 1130 pp., SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: Section 4.7.3 \
+    eqs. (4.35)–(4.36) printed p. 158 / PDF p. 174 and Section 4.7.4 Theorem 4.14 printed \
+    p. 159 / PDF p. 175). Checked all four two-key and single-key Even–Mansour \
+    ideal-permutation PRP bounds."
   scope := "Word-level two-key E_{k1,k2}(x) = P(x ⊕ k1) ⊕ k2 (Even–Mansour 1997) and single-key \
     E_k(x) = P(x ⊕ k) ⊕ k (Dunkelman–Keller–Shamir 2012) block ciphers over n-bit strings in the \
     bidirectional ideal-permutation model, answering malformed queries of length ≠ n with []. \
@@ -157,7 +196,15 @@ register_result "even-mansour-whitening-key-necessity" where
     Cslib.Crypto.EvenMansour.advantage_preWhitenKeyRecoveryGame_eq,
     Cslib.Crypto.EvenMansour.advantage_postWhitenKeyRecoveryGame_eq
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) 2-query key-recovery attacks on \
+    single-whitened Even–Mansour over finite groups in \
+    CslibFrontier.Crypto.Protocols.Cipher.EvenMansour; scope explicitly distinguishes key \
+    recovery from Exercise 4.20 distinguishing insecurity."
   scope := "Library-original ideal-permutation key-recovery game analysis over any finite additive \
     group G ([AddGroup G] [Fintype G] [DecidableEq G], not necessarily abelian, hence \
     [Nonempty G]; motivated by Boneh–Shoup v0.6 Section 4.7.3 and Exercise 4.20, printed p. 173 / \
@@ -182,7 +229,15 @@ register_result "collision-resistant-implies-tcr" where
   theorems := [
     Cslib.Crypto.CollisionResistantOn.targetCollisionResistantOn
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, v0.6, 1130 pp., SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: Section 8.11.2 Attack \
+    Game 8.5, Definition 8.7, and CR ⇒ TCR, printed pp. 337–338 / PDF pp. 353–354). Checked \
+    CollisionResistantOn.targetCollisionResistantOn and reduction tcrToCollisionFinder."
   scope := "Two-stage uniform strict-PPT TargetCollisionResistantOn (UOWHF; matching Boneh–Shoup \
     v0.6 Section 8.11.2 Attack Game 8.5 and Definition 8.7, printed pp. 337–338 / PDF \
     pp. 353–354): CollisionResistantOn.targetCollisionResistantOn proves the zero-loss \
@@ -209,7 +264,15 @@ register_result "collision-resistant-generic-ppt-attacks" where
     Cslib.Crypto.not_collisionResistantOn_of_bruteForce,
     Cslib.Crypto.not_collisionResistant_of_two_pow_polyTime
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against BonehShoup2023 \
+    (https://toc.cryptobook.us/book.pdf, v0.6, 1130 pp., SHA-256 \
+    67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd: Section 8.3 Lemma 8.2, \
+    printed pp. 293–295 / PDF pp. 309–311). Checked all five brute-force and birthday \
+    collision-finder theorems."
   scope := "Word-level certified strict-PPT CollisionFinder implementations (complementing the \
     oracle-query entry birthday-collision-finder) for brute force (success probability 1 on a \
     list of > 2 ^ ℓ(n) distinct valid messages) and the birthday attack (success probability \
@@ -237,7 +300,14 @@ register_result "chameleon-hash-fair-coin-collision-resistance" where
     succProbability_collisionGameFor_dlChameleonWordHash_le_discreteLogGame,
     DiscreteLog.collisionResistantForOn_dlChameleonWordHash
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) fair-coin discrete-log chameleon \
+    hash trapdoor indistinguishability and collision-resistance reduction theorems in \
+    CslibFrontier.Crypto.Primitives.ChameleonHash.ProbComp."
   scope := "Library-original fair-coin ProbComp word-level discrete-log chameleon hash analysis \
     over any PrimeOrderGroupFamily F and arbitrary setup : ℕ → PMF F.Desc (motivated by \
     Krawczyk–Rabin NDSS 2000 and Pedersen's algebraic representation). Fair-coin nonzero-key and \
@@ -261,7 +331,15 @@ register_result "carter-wegman-issued-counter-delta-uhf-mac" where
     Cslib.Crypto.Protocols.CarterWegman.counterGame_le,
     Cslib.Crypto.Protocols.CarterWegman.counterStrongGame_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) unconditional multi-query \
+    issued-counter Carter–Wegman MAC bounds (counterSlotGame_le, counterGame_le, \
+    counterStrongGame_le) from Δ-universal hashing in \
+    CslibFrontier.Crypto.Protocols.MAC.CarterWegman."
   scope := "Library-original information-theoretic multi-query issued-counter unforgeability \
     bounds (≤ ε with zero query degradation) for Carter–Wegman MACs built from any \
     IsDeltaUniversalHash seed hash ε into a finite additive group Y masked by fresh uniform \
@@ -281,7 +359,13 @@ register_result "strong-prp-bidirectional-forgetful-switching" where
     Cslib.Crypto.PRP.eval_strongIdealExperiment_eq_forgetful_of_subsingleton,
     Cslib.Crypto.PRP.advantage_strongAdaptiveInverseHitTest
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) bidirectional strong-PRP switching \
+    bound and 2-query tightness witness in CslibFrontier.Crypto.Primitives.PRP.StrongSwitching."
   scope := "Library-original information-theoretic bidirectional switching bound (analogous to \
     Boneh–Shoup v0.6 Theorem 4.6, printed p. 135 / PDF p. 151, registered as prp-prf-switching, \
     comparing against the lazy forgetfulAnswer sampler rather than a random function): any \
@@ -298,14 +382,22 @@ register_result "yao-weak-to-strong-owf-amplification" where
   sources := [
     { paper := LiuPass2020,
       theorem := "Theorem 2.3",
-      locator := "arXiv:2009.11514v1, Section 2.1, p. 8" }
+      locator := "arXiv:2009.11514v1, Section 2.1, printed p. 8 (PDF p. 9)" }
   ]
   theorems := [
     Cslib.Crypto.WeakOneWay.exists_oneWay,
     Cslib.Crypto.exists_oneWay_of_exists_weakOneWay,
     Cslib.Crypto.exists_oneWay_iff_exists_weakOneWay
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against LiuPass2020 \
+    (https://arxiv.org/pdf/2009.11514v1.pdf, 24 pp., SHA-256 \
+    22fd253c7f5720739d07771b4c9a6c9639a29350abdab7192a57ee0fd3039919: Section 2.1 Definitions \
+    2.1–2.2 printed p. 7 / PDF p. 8 and Theorem 2.3 printed p. 8 / PDF p. 9). Checked all three \
+    amplification theorems and opened WeakOneWay and OneWay definitions."
   scope := "Equivalence between the existence of a uniform WeakOneWay function and a uniform \
     strong OneWay function (both against uniform strict-PPT inverters, matching Liu–Pass \
     arXiv:2009.11514v1 Definitions 2.1–2.2, p. 7, and Theorem 2.3, p. 8; originally due to Yao, \
@@ -328,7 +420,15 @@ register_result "owf-implies-p-ne-np" where
     Cslib.Crypto.OneWay.P_ne_NP,
     Cslib.Crypto.OneWay.SAT_notMem_P
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against AroraBarak07 \
+    (https://theory.cs.princeton.edu/complexity/book.pdf, Web draft 2007-01-08, 489 pp., \
+    SHA-256 da0881782a35bde6a0779a2eb1a8d480f39fbddf70bbb92824d1dc5550a033b2: Section 10.1 \
+    printed pp. 189–190 / PDF pp. 205–206 and Chapter 10 Exercise 1 printed p. 204 / PDF \
+    p. 220). Checked preimagePrefix_notMem_P, P_ne_NP, and SAT_notMem_P."
   scope := "Covers the one-way-function half of Arora–Barak Chapter 10, Exercise 1 (the \
     pseudorandom-generator half is not included here; see also Goldreich 2001 Vol. 1 Chapter 2 \
     and Katz–Lindell 3rd ed. Exercise 8.11, paywalled/uninspected). For any uniform strict-PPT \

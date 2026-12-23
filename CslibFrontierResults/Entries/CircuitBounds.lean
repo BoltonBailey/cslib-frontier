@@ -480,7 +480,7 @@ register_result "alman-chattopadhyay-williams-and-sparsity-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 3 and 16",
-      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, pp. 3:4, 3:9" }
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, printed pp. 3:4, 3:9 (PDF pp. 4, 9)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_andBool
@@ -489,7 +489,19 @@ register_result "alman-chattopadhyay-williams-and-sparsity-lower-bound" where
     Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_sparsity_degree_error_tradeoff,
     Cslib.Circuits.Boolean.ProbabilisticPoly.andBool_degree_error_lb
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against \
+    AlmanChattopadhyayWilliams2025 \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol325-itcs2025/LIPIcs.ITCS.2025.3/\
+    LIPIcs.ITCS.2025.3.pdf, LIPIcs ITCS 2025 vol. 325 Art. 3, 25 pp., SHA-256 \
+    ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87: Theorem 3 printed p. 3:4 \
+    / PDF p. 4 and Theorem 16 printed p. 3:9 / PDF p. 9). Checked not_exists_probPoly_andBool, \
+    registered corollaries andBool_sparsity_degree_error_tradeoff and andBool_degree_error_lb, \
+    and opened ProbPoly and andBool definitions: universal ring R, distinct basis elements a ≠ b, \
+    sparsity 2^(d * m / c), degree m / c, and error 2^(-e * m / c) match the primary source."
   scope := "Over every commutative ring R and every distinct Boolean basis a ≠ b : R (encoding \
     false ↦ a, true ↦ b), for every real d and every e > 0, there exists c ≥ 1 such that for all \
     sufficiently large m, andBool m has no R-probabilistic polynomial simultaneously achieving \
@@ -501,7 +513,7 @@ register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" w
   topic := "circuit complexity"
   sources := [
     { paper := AlmanChattopadhyayWilliams2025, theorem := "Theorems 4 and 5",
-      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, p. 3:4" }
+      locator := "LIPIcs ITCS 2025 vol. 325, Art. 3, printed p. 3:4 (PDF p. 4)" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.ProbabilisticPoly.not_exists_probPoly_disjBool,
@@ -510,7 +522,20 @@ register_result "alman-chattopadhyay-williams-disj-comp-sparsity-lower-bounds" w
   corollaries := [
     Cslib.Circuits.Boolean.ProbabilisticPoly.disjBool_sparsity_error_tradeoff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against \
+    AlmanChattopadhyayWilliams2025 \
+    (https://drops.dagstuhl.de/storage/00lipics/lipics-vol325-itcs2025/LIPIcs.ITCS.2025.3/\
+    LIPIcs.ITCS.2025.3.pdf, LIPIcs ITCS 2025 vol. 325 Art. 3, 25 pp., SHA-256 \
+    ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87: Theorems 4 and 5 printed \
+    p. 3:4 / PDF p. 4; proofs printed p. 3:9 / PDF p. 9). Checked not_exists_probPoly_disjBool, \
+    not_exists_probPoly_compBool, registered corollary disjBool_sparsity_error_tradeoff, and \
+    opened ProbPoly, disjBool, and compBool definitions: degree-free sparsity \
+    f c * 2^(d * n / c) and error f c / 2^(e * n / c) lower bounds over commutative rings with \
+    false encoded as 0 match the primary source."
   scope := "Over every commutative ring R with Boolean basis {0, b} (0 representing false and \
     any nonzero b ≠ 0 representing true), for every scaling function f : ℝ → ℝ, every real d, and \
     every e > 0, there exists c ≥ 1 such that for all sufficiently large n, neither disjBool n nor \

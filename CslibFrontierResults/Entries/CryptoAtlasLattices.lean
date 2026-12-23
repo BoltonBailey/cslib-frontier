@@ -138,11 +138,13 @@ register_result "regev-pke-ind-cpa-and-lor-cpa-from-lwe" where
   topic := "cryptography"
   sources := [
     { paper := Regev2009,
-      theorem := unverified,
-      locator := "Section 5" },
+      theorem := "Section 5 encryption scheme, Claim 5.3, and Lemma 5.4 (power-of-two modulus \
+        2^w, composite for w ≥ 2, and centered-binomial noise variant)",
+      locator := "May 2, 2009 author PDF, Section 5, printed pp. 31–35 (PDF pp. 31–35)" },
     { paper := Peikert2016,
-      theorem := unverified,
-      locator := "Section 5.2.1" }
+      theorem := "Section 5.2.1 (Regev's LWE cryptosystem IND-CPA hybrid proof; power-of-two \
+        modulus 2^w and centered-binomial noise specialization)",
+      locator := "Feb. 17, 2016 author PDF, Section 5.2.1, printed pp. 35–37 (PDF pp. 37–39)" }
   ]
   theorems := [
     Cslib.Crypto.Regev.advantage_game_le,
@@ -151,12 +153,28 @@ register_result "regev-pke-ind-cpa-and-lor-cpa-from-lwe" where
     Cslib.Crypto.Regev.lorGameSerialized_advantage_le_two_mul,
     Cslib.Crypto.Regev.lorIndCPA_of_decisionLWE
   ]
-  review := .recorded
-  scope := "For the serialized binary Regev encryption algorithms over modulus 2^w with leftover-\
-    hash margin (n + 1) * w + 2 * λ ≤ m, proves concrete and asymptotic single-challenge IND-CPA \
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Regev2009 \
+    (https://cims.nyu.edu/~regev/papers/qcrypto.pdf, May 2, 2009 author PDF, 37 pp., SHA-256 \
+    15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656: Section 5 scheme pp. \
+    31–32, Claim 5.3 p. 33, Lemma 5.4 pp. 34–35; printed = PDF pp.) and Peikert2016 \
+    (https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf, Feb. 17, 2016 author PDF, \
+    90 pp., SHA-256 1a9802b66031a2b863fd498a5de4a71cdb1bd46ac1d47dc1f4a67ae341357488: Section \
+    5.2.1 printed pp. 35–37 / PDF pp. 37–39). Checked all five Regev IND-CPA and adaptive \
+    LoR-CPA theorems; sources and scope explicitly disclose composite power-of-two modulus 2^w \
+    (for w ≥ 2) and centered-binomial noise LWE.noiseLaw (w k) (η k)."
+  scope := "For the serialized binary Regev encryption algorithms over power-of-two modulus 2^w \
+    (composite for w ≥ 2, vs. Regev 2009 Section 5's prime p) with centered-binomial noise \
+    LWE.noiseLaw (w k) (η k) (rather than Regev 2009's rounded Gaussian Ψ̄_α or Peikert 2016's \
+    arbitrary error law χ; matching dual-regev-pke-ind-cpa-from-lwe below) and leftover-hash \
+    margin (n + 1) * w + 2 * λ ≤ m, proves concrete and asymptotic single-challenge IND-CPA \
     (loss 2 plus hidingError = √(2^((n+1)*w) / 2^m)) and adaptive Q-query left-or-right IND-CPA \
-    from DecisionLWE via certified uniform strict-PPT reductions: lorGameSerialized_advantage_le \
-    bounds by the sum of the false and true distinguisher advantages plus Q * hidingError, while \
+    from DecisionLWE with centered-binomial noise LWE.noiseLaw (w k) (η k) via certified uniform \
+    strict-PPT reductions: lorGameSerialized_advantage_le bounds by the sum of the false and \
+    true distinguisher advantages plus Q * hidingError, while \
     lorGameSerialized_advantage_le_two_mul gives the single-distinguisher factor-2 bound."
 
 register_result "dual-regev-pke-ind-cpa-from-lwe" where
@@ -186,14 +204,23 @@ register_result "prime-lwe-normal-form-reduction-step" where
   sources := [
     { paper := Peikert2016,
       theorem := "Normal-form reduction (prime-modulus fixed-batch step)",
-      locator := "Feb. 17, 2016 author PDF, Section 4.2.1, printed p. 23" }
+      locator := "Feb. 17, 2016 author PDF, Section 4.2.1, printed p. 23 (PDF p. 25)" }
   ]
   theorems := [
     Cslib.Crypto.PrimeLWE.advantage_errorSecret_le_four_mul_normalDecisionReduction,
     Cslib.Crypto.PrimeLWE.decisionNormalForm_of_primeDecisionLWE,
     Cslib.Crypto.PrimeLWE.succProbability_searchGameErrorSecret_le_four_mul_normalSearchReduction
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Peikert2016 \
+    (https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf, Feb. 17, 2016 author PDF, \
+    90 pp., SHA-256 1a9802b66031a2b863fd498a5de4a71cdb1bd46ac1d47dc1f4a67ae341357488: Section \
+    4.2.1 Normal form, printed p. 23 / PDF p. 25, with syntactic note on printed p. 24 / PDF \
+    p. 26). Checked all three PrimeLWE normal-form theorems; title and scope explicitly disclose \
+    the prime-modulus fixed-batch factor-4 abort step."
   scope := "Intermediate step after Peikert (2016) Section 4.2.1 using certified uniform strict-\
     PPT leading-block Gauss–Jordan reductions on encMatrix-framed binary words. Material \
     deviations: (1) prime modulus q computable in binary polynomial time rather than arbitrary \
@@ -210,7 +237,7 @@ register_result "prime-lwe-worst-case-search-to-decision-step" where
   sources := [
     { paper := Regev2009,
       theorem := "Lemmas 4.1 and 4.2 (classical prime-modulus step)",
-      locator := "May 2, 2009 author PDF, Section 4, pp. 30–31" }
+      locator := "May 2, 2009 author PDF, Section 4, printed pp. 30–31 (PDF pp. 30–31)" }
   ]
   theorems := [
     Cslib.Crypto.PrimeLWE.goodSecretFraction_ge_of_advantage,
@@ -218,7 +245,16 @@ register_result "prime-lwe-worst-case-search-to-decision-step" where
     Cslib.Crypto.PrimeLWE.exists_worstCaseSearchSolver_of_not_primeDecisionLWE,
     Cslib.Crypto.PrimeLWE.primeDecisionLWE_of_worstCaseSearch
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; 6-point check on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) against Regev2009 \
+    (https://cims.nyu.edu/~regev/papers/qcrypto.pdf, May 2, 2009 author PDF, 37 pp., SHA-256 \
+    15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656: Section 4 Lemmas 4.1 and \
+    4.2, printed pp. 30–31 / PDF pp. 30–31). Checked all four PrimeLWE search-to-decision \
+    theorems; title and scope explicitly disclose unary poly-time prime q and exclusion of the \
+    quantum GapSVP/SIVP reduction."
   scope := "Classical prime-modulus search-to-decision intermediate step for unary polynomial-time \
     n, m, q, t (prime q) against uniform strict-PPT word adversaries with approximate modular \
     sampling: goodSecretFraction_ge_of_advantage proves Markov good-secret density (Lemma 4.1 \
@@ -456,7 +492,8 @@ register_result "threshold-fhe-one-round-smudging-simulation" where
     distributed key generation (DKG) are outside scope."
 
 register_result "bdlop-commitment-relaxed-binding-msis" where
-  title := "BDLOP lattice commitment relaxed-opening binding reduction to Hermite Module-SIS"
+  title := "BDLOP lattice commitment relaxed-opening binding concrete reduction step to Hermite \
+    Module-SIS"
   topic := "cryptography"
   sources := [
     { paper := BaumDLOP2018,
@@ -508,7 +545,17 @@ register_result "labrador-one-round-coordinate-star-extraction" where
     Cslib.Crypto.Protocols.Labrador.finalizeJL_sound,
     Cslib.Crypto.Protocols.Labrador.jlFailure_prob_le
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true; no external source locators claimed) 1-round LaBRADOR coordinate-star \
+    relaxed extraction and JL soundness theorems (extractCRound_sound, \
+    collideFoldBundles_sound, omega_bad_fraction_le, psi_bad_fraction_le, finalizeJL_sound, \
+    jlFailure_prob_le) and opened definitions in \
+    CslibFrontier.Crypto.Protocols.Labrador.Protocol. Title and scope accurately restrict to \
+    generic 1-round non-ZK coordinate-star extraction."
   scope := "Library-original explicit-constant 1-round relaxed extraction for the non-ZK LaBRADOR \
     folding step over any SplittingRingSpec (motivated by Beullens–Seiler, CRYPTO 2023; no \
     external theorem locators claimed): extracts r relaxed openings with r-independent norm \
@@ -537,7 +584,8 @@ register_result "lwe-block-matrix-growing-single-server-cpir" where
     efficiency (IsEfficient)."
 
 register_result "simplepir-offline-hint-multi-query-cpir" where
-  title := "Offline-hint SimplePIR fixed-shape multi-query adaptive computational PIR"
+  title := "Fixed-database offline-hint SimplePIR correctness and deterministic-adaptive \
+    multi-query LWE privacy (non-sublinear, uncertified runtime)"
   topic := "cryptography"
   original := true
   sources := []
@@ -559,6 +607,6 @@ register_result "simplepir-offline-hint-multi-query-cpir" where
     (isStatCorrectFor_simplePIROfflineOnline, a library-original Hoeffding bound, not the \
     source's noise analysis), and concrete plus asymptotic \
     uniform strict-PPT Q-query adaptive honest-but-curious privacy under standard DecisionLWE. \
-    Database dimensions (r, c, B), database D, and query count Q are fixed outside κ, adaptive \
-    strategies are deterministic, and honest-party machine runtime certificates remain open \
-    (#12909)."
+    Database dimensions (r, c, B), database D, and query count Q are fixed outside κ (so online \
+    communication (c + r) * w κ is not asymptotically sublinear in |D|), adaptive strategies are \
+    deterministic, and honest-party machine runtime certificates remain open (#12909)."

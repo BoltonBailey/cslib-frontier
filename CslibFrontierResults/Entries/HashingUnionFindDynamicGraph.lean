@@ -218,7 +218,7 @@ register_result "neiman-solomon-dynamic-matching-wordram" where
     { paper := NeimanSolomon2016,
       theorem := "§2 (no augmenting paths of length ≤ 3 ⇒ 3/2-approximate MCM, citing \
         Hopcroft–Karp 1973 [13]; background)",
-      locator := "arXiv:1207.1277v2 (2013-02-18), §2 p. 3 [PDF p. 4]" }
+      locator := "arXiv:1207.1277v2 (2013-02-18), §2, printed p. 3 (PDF p. 4)" }
   ]
   theorems := [
     Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug,
@@ -226,14 +226,16 @@ register_result "neiman-solomon-dynamic-matching-wordram" where
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase
   ]
-  review := .recorded
-  reviewNote := "Compared by the author's agent on 2026-12-16 with NeimanSolomon2016 \
-    arXiv:1207.1277v2 (https://arxiv.org/pdf/1207.1277v2, 14 pp., SHA-256 752e5e6d5602a132); not \
-    an independent source check. The entry does not state Theorem 3.2 (§3), which maintains a \
-    3/2-approximate matching in worst-case O(√(n + m)) time per update, or Theorem 5.1 (§5), \
-    which maintains a maximal matching in amortized O(√m) time with O(n + m) space for the \
-    current edge count m. §1.1 of the paper credits a 3/2-approximation with amortized O(√m) \
-    updates to A. Anand (personal communication)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent audit at commit ae3f2055fa on 2026-12-23 by \
+    Gemini (separate-context audit, reviewer-gemini-pr21495, @SamuelSchlesinger; 0 human \
+    reviews, not human review; audit record on \
+    https://github.com/cslib-community/cslib-frontier/pull/21495) of library-original \
+    (original := true) amortized O(√|E|) Word-RAM dynamic (3/2)-approximate matching theorems \
+    against background NeimanSolomon2016 (https://arxiv.org/pdf/1207.1277v2.pdf, 14 pp., \
+    SHA-256 752e5e6d5602a132392b34973705fac2ef7b81f0c4034dd1fb6c6c05705327a0: Section 2 \
+    printed p. 3 / PDF p. 4). Title and scope explicitly distinguish this amortized variant \
+    from Theorem 3.2 (worst-case O(√(n + m)) update time) and Theorem 5.1 (O(n + m) space)."
   scope := "Library variant, without a claim of novelty. neimanSolomon_runsOps_amortized: from \
     zeroed memory and the empty graph on n vertices, any valid sequence of handle-addressed edge \
     insertions, deletions and queries runs, after at most 38 initialization instructions, within \
