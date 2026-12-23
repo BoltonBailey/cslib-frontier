@@ -14,8 +14,7 @@ public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import Mathlib.NumberTheory.Bertrand
 
 /-!
 # Almost-Additive Pairwise-Independent Linear Hashing
@@ -685,6 +684,8 @@ structure LinearHashFamily (U m : ℕ) where
   four_mul_lt : 4 * U < prime
   /-- Range clearance `m ≤ prime`. -/
   range_le : m ≤ prime
+  /-- Bertrand upper bound `prime ≤ 2 * max (4 * U + 1) m`, bounding seed size. -/
+  prime_le : prime ≤ 2 * max (4 * U + 1) m
 
 instance LinearHashFamily.instNeZero {U m : ℕ} (F : LinearHashFamily U m) :
     NeZero F.prime :=
@@ -697,15 +698,17 @@ instance LinearHashFamily.instNeZero {U m : ℕ} (F : LinearHashFamily U m) :
 
 /-- **Existence of an almost-additive pairwise-independent linear hash family**
 ([FischerPolakSchmidt2026], Lemma 3.11, p. 19; [Dietzfelbinger1996]):
-for every universe bound `U : ℕ` and target range `m : ℕ`, there exists a prime
-modulus `p` yielding a `LinearHashFamily U m`. -/
+for every universe bound `U : ℕ` and target range `m : ℕ`, Bertrand's postulate yields a prime
+modulus `p ≤ 2 * max (4 * U + 1) m` forming a `LinearHashFamily U m`. -/
 theorem exists_linearHashFamily (U m : ℕ) : Nonempty (LinearHashFamily U m) := by
-  obtain ⟨p, hp_ge, hp_prime⟩ := Nat.exists_infinite_primes (max (4 * U + 1) m)
+  obtain ⟨p, hp_prime, hp_gt, hp_le⟩ :=
+    Nat.exists_prime_lt_and_le_two_mul (max (4 * U + 1) m) (by omega)
   exact ⟨{
     prime := p
     prime_isPrime := hp_prime
-    four_mul_lt := by have := le_trans (le_max_left _ _) hp_ge; omega
-    range_le := le_trans (le_max_right _ _) hp_ge
+    four_mul_lt := (Nat.lt_succ_self (4 * U)).trans ((le_max_left _ _).trans_lt hp_gt)
+    range_le := (le_max_right _ _).trans hp_gt.le
+    prime_le := hp_le
   }⟩
 
 /-! ### Inline Non-Vacuity Examples -/

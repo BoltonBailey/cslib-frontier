@@ -26,13 +26,16 @@ machine decider or certified running time):
   (`HasThreeArrayConvolution`), and canonical one-array convolution (`HasRealConvolution`).
 * `CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ScaleSeparation`: Definition 4.2
   modeled instances (`RealModeling`), greedy width-`Δ` covers (`densePts`, `denseCoverSet`,
-  `greedyStarts`, `card_greedyStarts_mul_le`), minimum-width windows (`exists_minWidth_window`),
-  and Lemma 4.3 scale separation (`ModeledInstance`, `ModeledDecomp`, `exists_modeled_decomp`).
+  `greedyStarts`, `card_greedyStarts_mul_le`), minimum-width windows (`minWidthWindow`,
+  `minWidthWindow_spec`), and a step of Lemma 4.3 scale separation
+  (`ModeledInstance`, `greedyModeling`, `case1Candidates`, `goodScaleLevel`, `ModeledDecomp`,
+  `modeledDecomp`, `modeledDecomp_spec`).
 * `CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ComposedPopHash`: composed popular +
   linear hash (`ComposedPopHash`, shared with §5 Lemmas 5.7–5.8), range, `1 / (27 * 25 ^ 3)`
   completeness, `≤ 50 / m` false-positive bound, and expected bucket load bound.
-* `CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ModeledReduction`: Lemma 4.4 modeled
-  hashing (`ModeledConvReduction`, `exists_modeled_conv_reduction`), good-bucket lowering
+* `CslibFrontier.Algorithms.ThreeSum.RealToInt.RealToConv.ModeledReduction`: a step of Lemma 4.4
+  modeled hashing (`unpopPairsOf`, `popSetOf`, `modeledPopHashBound`, `ModeledConvReduction`,
+  `exists_modeled_conv_reduction_of_pop`, `exists_modeled_conv_reduction`), good-bucket lowering
   (`goodBucketSeq`, `goodBuckets_to_realConv`), and supporting §4 exponent inequalities
   (`realToConv_exponent_transfer`).
 
