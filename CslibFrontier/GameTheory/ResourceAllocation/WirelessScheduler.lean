@@ -818,9 +818,9 @@ theorem wirelessDualIter_lyapunov_le [Fintype R] [Fintype L] [Fintype S]
             W.utility r (xStar r) - W.routePrice pStar r * xStar r :=
           NetworkUtilityModel.IsKKT.priceTaking_optimal
             (M := { W.toNetworkUtilityModel with capacity := W.scheduledCapacity fStar })
-            ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.price_nonneg, hkkt.comp_slack,
-              hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩
-            (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn) r (hrate_mem k r).1
+            ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.differentiableWithinAt, hkkt.price_nonneg,
+              hkkt.comp_slack, hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩
+            (fun r => (hU r).concaveOn) r (hrate_mem k r).1
         nlinarith
       have hcs_np : ∑ l, (p k l - pStar l) * (W.linkLoad xStar l - W.scheduledCapacity fStar l) ≤
           0 := Finset.sum_nonpos fun l _ => by

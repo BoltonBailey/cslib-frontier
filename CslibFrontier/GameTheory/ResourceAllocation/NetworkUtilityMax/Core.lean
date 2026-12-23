@@ -96,12 +96,16 @@ feasible rate vectors ([OzdaglarSrikant2007], Eq. (22.1), p. 573). -/
   M.IsFeasible x ∧ ∀ y, M.IsFeasible y → M.welfare y ≤ M.welfare x
 
 /-- Karush–Kuhn–Tucker (KKT) optimality conditions for multi-link network utility maximization
-([OzdaglarSrikant2007], §22.1, Eqs. (22.2)–(22.5), p. 573). For general utilities on `[0, ∞)` with
-finite right derivative at `0`, stationarity at `x r = 0` is `U'_r(0) ≤ q_r`, reducing to Eq. (22.2)
-`U'_r(x r) = q_r` at all strictly positive rates `0 < x r`. -/
+([OzdaglarSrikant2007], §22.1, Eqs. (22.2)–(22.5), p. 573). Each source's utility is required to be
+differentiable within `[0, ∞)` at `x r`, so totalized `derivWithin = 0` values at non-differentiable
+points cannot satisfy stationarity. For general utilities on `[0, ∞)` with finite right derivative
+at `0`, stationarity at `x r = 0` is `U'_r(0) ≤ q_r`, reducing to Eq. (22.2) `U'_r(x r) = q_r` at
+all strictly positive rates `0 < x r`. -/
 structure IsKKT [Fintype R] [DecidableEq L] (x : R → ℝ) (p : L → ℝ) : Prop where
   /-- Primal feasibility: `x ≥ 0` and `R x ≤ c` (Eqs. (22.4)–(22.5)). -/
   feasible : M.IsFeasible x
+  /-- Differentiability within `[0, ∞)` at `x_r` for every source `r`. -/
+  differentiableWithinAt : ∀ r, DifferentiableWithinAt ℝ (M.utility r) (Ici 0) (x r)
   /-- Dual nonnegativity: `p ≥ 0` (Eq. (22.5)). -/
   price_nonneg : ∀ l, 0 ≤ p l
   /-- Complementary slackness: `p_l (y_l - c_l) = 0` for every link `l` (Eq. (22.3)). -/
@@ -212,32 +216,30 @@ theorem isSocialOptimum_of_priceTaking [Fintype R] [Finite L] [DecidableEq L]
   linarith
 
 /-- **Price-taking decentralization** ([OzdaglarSrikant2007], §22.1, Eqs. (22.6)–(22.7),
-pp. 573–574): at any KKT pair `(x, p)` for concave utilities differentiable on `[0, ∞)`, each
-source `r` maximizes its price-taking net utility `U_r(t) - q_r t` over `t ≥ 0` at `t = x_r`. -/
+pp. 573–574): at any KKT pair `(x, p)` for concave utilities on `[0, ∞)`, each source `r` maximizes
+its price-taking net utility `U_r(t) - q_r t` over `t ≥ 0` at `t = x_r`. -/
 theorem IsKKT.priceTaking_optimal [Fintype R] [DecidableEq L] {M : NetworkUtilityModel R L}
     {x : R → ℝ} {p : L → ℝ} (hkkt : M.IsKKT x p)
     (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
-    (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0))
     (r : R) {t : ℝ} (ht : 0 ≤ t) :
     M.utility r t - M.routePrice p r * t ≤ M.utility r (x r) - M.routePrice p r * x r := by
   have hφ : ConcaveOn ℝ (Ici 0) (fun s => M.utility r s - M.routePrice p r * s) :=
     ((hconc r).sub ((convexOn_id (convex_Ici 0)).smul
       (Finset.sum_nonneg fun l _ => hkkt.price_nonneg l))).congr fun _ _ => rfl
   exact (hφ.isMaxOn_Ici_iff (hkkt.feasible.1 r)
-    ((hdiff r (x r) (hkkt.feasible.1 r)).hasDerivWithinAt.sub
+    ((hkkt.differentiableWithinAt r).hasDerivWithinAt.sub
       (by simpa only [mul_one] using
         ((hasDerivAt_id' (x r)).const_mul (M.routePrice p r)).hasDerivWithinAt))).2
     ⟨sub_nonpos.2 (hkkt.deriv_le r), fun hx => sub_eq_zero.2 (hkkt.deriv_eq_of_pos r hx)⟩ ht
 
 /-- **KKT sufficiency** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5), p. 573): every KKT pair
-`(x, p)` for concave differentiable utilities is socially optimal. -/
+`(x, p)` for concave utilities on `[0, ∞)` is socially optimal. -/
 theorem IsKKT.isSocialOptimum [Fintype R] [Finite L] [DecidableEq L] {M : NetworkUtilityModel R L}
     {x : R → ℝ} {p : L → ℝ} (hkkt : M.IsKKT x p)
-    (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
-    (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) :
+    (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r)) :
     M.IsSocialOptimum x :=
   M.isSocialOptimum_of_priceTaking hkkt.feasible hkkt.price_nonneg hkkt.comp_slack
-    fun r _ ht => hkkt.priceTaking_optimal hconc hdiff r ht
+    fun r _ ht => hkkt.priceTaking_optimal hconc r ht
 
 private theorem hasDerivWithinAt_comp_add_mul {u : ℝ → ℝ} {x d : ℝ}
     (hu : HasDerivWithinAt u (derivWithin u (Ici 0) x) (Ici 0) x)
@@ -324,7 +326,7 @@ theorem IsSocialOptimum.exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
   obtain ⟨p, hp0, hcs, hle, heq⟩ := M.exists_prices_of_forall_eventually_le hopt.1 fun d hd =>
     M.derivWithin_dotProduct_nonpos (fun r => hdiff r (x r) (hopt.1.1 r))
       (hd.mono fun _ ht => ⟨ht.1, hopt.2 _ ht⟩)
-  exact ⟨p, hopt.1, hp0, hcs, hle, heq⟩
+  exact ⟨p, hopt.1, fun r => hdiff r (x r) (hopt.1.1 r), hp0, hcs, hle, heq⟩
 
 /-- **KKT characterization of multi-link NUM** ([OzdaglarSrikant2007], §22.1, Eqs. (22.1)–(22.5),
 p. 573): for concave utilities differentiable on `[0, ∞)`, a rate vector `x` is socially optimal
@@ -333,7 +335,7 @@ theorem isSocialOptimum_iff_exists_isKKT [Fintype R] [Finite L] [DecidableEq L]
     (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (M.utility r))
     (hdiff : ∀ r, DifferentiableOn ℝ (M.utility r) (Ici 0)) {x : R → ℝ} :
     M.IsSocialOptimum x ↔ ∃ p : L → ℝ, M.IsKKT x p :=
-  ⟨fun hopt => hopt.exists_isKKT hdiff, fun ⟨_, hkkt⟩ => hkkt.isSocialOptimum hconc hdiff⟩
+  ⟨fun hopt => hopt.exists_isKKT hdiff, fun ⟨_, hkkt⟩ => hkkt.isSocialOptimum hconc⟩
 
 /-- On nonempty routes with nonnegative capacities, a nonnegative rate vector within the link
 capacities sends at most `∑_{l ∈ r} c_l` on each route `r`. -/

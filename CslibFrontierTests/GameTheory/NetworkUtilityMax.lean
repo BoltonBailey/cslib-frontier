@@ -8,20 +8,9 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.ResourceAllocation.NetworkUtilityMax
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Data.Fin.VecNotation
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests and concrete witnesses for NRTV §22.1 Network Utility Maximization and Wireless Max-Weight
@@ -61,6 +50,12 @@ client without exposing internals:
    `2 p₀ = 4 p₁` at `p(0) = ![4, 3 / 2]`, switching at `t₀ = log (6 / 5)` from pure schedule
    `![1, 0]` to sliding-mode `![1 / 2, 1 / 2]` with an explicit corner (`¬ DifferentiableAt`)
    while satisfying `IsWirelessDualTrajectory`, Lyapunov monotonicity, and global convergence.
+5. **Non-differentiable kinked utility KKT regression (`u(t) = min (2 * t) (t + 1)` at `x = 1`)**:
+   continuous, strictly increasing, concave piecewise-linear utility with `u(0) = 0` and
+   `derivWithin u (Ici 0) 1 = 0`, verifying that `IsKKT` and `IsWirelessKKT` reject the kinked
+   suboptimal allocation `x = 1` for every multiplier `p` (and schedule `f`), while accepting the
+   smooth optimum `x = 2` at capacity `C = 2` and deducing `IsSocialOptimum` without global
+   differentiability.
 -/
 
 set_option linter.privateModule false
@@ -395,6 +390,8 @@ private theorem wirelineNet_isKKT : wirelineNet.IsKKT ![2, 2] ![1, 1] := by
   refine ⟨⟨Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
     Fin.forall_fin_two.2 ⟨by rw [wirelineNet_linkLoad_zero]; simp [wirelineNet],
       by rw [wirelineNet_linkLoad_one]; simp [wirelineNet]; norm_num⟩⟩,
+    fun r => (wirelineNet_admissible_and_strict.1 r).differentiableOn _
+      (by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num),
     Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
     Fin.forall_fin_two.2 ⟨by rw [wirelineNet_linkLoad_zero]; simp [wirelineNet],
       by rw [wirelineNet_linkLoad_one]; simp [wirelineNet]; norm_num⟩,
@@ -423,7 +420,7 @@ example :
   obtain ⟨hU, hstrict⟩ := wirelineNet_admissible_and_strict
   have hkkt : wirelineNet.IsKKT xStar pStar := wirelineNet_isKKT
   have hopt : wirelineNet.IsSocialOptimum xStar :=
-    hkkt.isSocialOptimum (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn)
+    hkkt.isSocialOptimum (fun r => (hU r).concaveOn)
   have hxpos : ∀ r : Fin 2, 0 < xStar r :=
     Fin.forall_fin_two.2 ⟨by norm_num [xStar], by norm_num [xStar]⟩
   have hmyopic := hkkt.isWeightedPropFairKKT_of_myopicBids hxpos fun r =>
@@ -581,6 +578,7 @@ example :
   have hkkt : M.IsKKT xStar pStar :=
     ⟨⟨fun r => by simp [Subsingleton.elim r 0, xStar],
       Fin.forall_fin_two.2 ⟨by simp [hload, M, xStar], by simp [hload, M, xStar]⟩⟩,
+     fun r => Subsingleton.elim r 0 ▸ hU0.1.differentiableOn _ (by simp [xStar]),
      Fin.forall_fin_two.2 ⟨by norm_num [pStar], by norm_num [pStar]⟩,
      Fin.forall_fin_two.2 ⟨by simp [hload, M, xStar, pStar], by simp [hload, M, xStar, pStar]⟩,
      fun r => Subsingleton.elim r 0 ▸ hderiv_star.le,
@@ -814,9 +812,18 @@ example :
     have hfun : M.utility 1 = fun z => z := by ext z; simp [M]
     rw [hfun]
     exact (hasDerivAt_id' x).hasDerivWithinAt.derivWithin (uniqueDiffOn_Ici 0 x hx)
+  have hU : ∀ r : Fin 2, IsAdmissibleUtility (M.utility r) := fun r => by
+    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
+    · simpa only [M, ↓reduceIte] using
+        KellyGame.isAdmissibleUtility_linear (by norm_num : (0 : ℝ) < 2)
+    · have hfun : M.utility 1 = fun x => 1 * x := by ext x; simp [M]
+      rw [hfun]
+      exact KellyGame.isAdmissibleUtility_linear zero_lt_one
   have hkkt : M.IsKKT ![1, 0] ![2] := by
     refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num,
       fun l => ?_⟩,
+      fun r => (hU r).differentiableOn _
+        (by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num),
       fun l => by rw [Subsingleton.elim l 0]; norm_num, fun l => ?_, fun r => ?_, fun r hr => ?_⟩
     · rw [Subsingleton.elim l 0, hload]
     · rw [Subsingleton.elim l 0, hload]; change (2 : ℝ) * (1 - 1) = 0; ring
@@ -826,15 +833,7 @@ example :
     · rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
       · rw [hq 0]; change derivWithin (M.utility 0) (Ici 0) 1 = 2; exact hd0 1 zero_le_one
       · simp at hr
-  have hU : ∀ r : Fin 2, IsAdmissibleUtility (M.utility r) := fun r => by
-    rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl
-    · simpa only [M, ↓reduceIte] using
-        KellyGame.isAdmissibleUtility_linear (by norm_num : (0 : ℝ) < 2)
-    · have hfun : M.utility 1 = fun x => 1 * x := by ext x; simp [M]
-      rw [hfun]
-      exact KellyGame.isAdmissibleUtility_linear zero_lt_one
-  refine ⟨hkkt, hkkt.isSocialOptimum (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn),
-    ?_⟩
+  refine ⟨hkkt, hkkt.isSocialOptimum (fun r => (hU r).concaveOn), ?_⟩
   rw [hq 1]
   change derivWithin (M.utility 1) (Ici 0) 0 < 2
   rw [hd1 0 le_rfl]
@@ -878,6 +877,8 @@ example :
   have hkkt : M.IsKKT xStar pStar := by
     refine ⟨⟨fun r => by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar],
       fun l => by rw [Subsingleton.elim l 0, hload]; simp [xStar, M]⟩,
+      fun r => (hU r).differentiableOn _
+        (by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> simp [xStar]),
       fun l => by rw [Subsingleton.elim l 0]; simp [pStar],
       fun l => by rw [Subsingleton.elim l 0, hload]; simp [xStar, pStar, M],
       fun r => ?_, fun r hr => ?_⟩
@@ -1064,6 +1065,8 @@ private theorem wirelessNet_isWirelessKKT :
          rw [wirelessNet_linkLoad, wirelessNet_scheduledCapacity]
          simp [wirelessNet]
          norm_num⟩⟩,
+    fun r => (wirelessNet_admissible_and_strict.1 r).differentiableOn _
+      (by rcases Fin.exists_fin_two.mp ⟨r, rfl⟩ with rfl | rfl <;> norm_num),
     Fin.forall_fin_two.2 ⟨by norm_num, by norm_num⟩,
     Fin.forall_fin_two.2
       ⟨by
@@ -1103,7 +1106,7 @@ example :
   obtain ⟨hU, hstrict⟩ := wirelessNet_admissible_and_strict
   have hkkt : wirelessNet.IsWirelessKKT xStar fStar pStar := wirelessNet_isWirelessKKT
   have hopt : wirelessNet.IsWirelessOptimum xStar fStar :=
-    hkkt.isWirelessOptimum (fun r => (hU r).concaveOn) (fun r => (hU r).differentiableOn)
+    hkkt.isWirelessOptimum (fun r => (hU r).concaveOn)
   have hexp_le : ∀ t ∈ Ici (0 : ℝ), Real.exp (-t) ≤ 1 := fun t ht =>
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr (mem_Ici.mp ht))
   have hx0 : ∀ t ∈ Ici (0 : ℝ), ∀ r : Fin 2, 0 ≤ x t r := fun t ht =>
@@ -1361,5 +1364,122 @@ example :
       wirelessNet_injective_routePrice⟩
 
 end WirelessNetwork
+
+/-! ### 4. Non-differentiable kinked utility regression (`IsKKT` and `IsWirelessKKT`) -/
+
+section KinkedUtilityRegression
+
+/-- Continuous, strictly increasing, concave piecewise-linear utility `u(t) = min (2t, t + 1)`
+with `u(0) = 0` and a non-differentiable kink at `t = 1` where `derivWithin u (Ici 0) 1 = 0`. -/
+private def kinkUtility (t : ℝ) : ℝ := min (2 * t) (t + 1)
+
+private theorem not_differentiableWithinAt_kinkUtility_one :
+    ¬ DifferentiableWithinAt ℝ kinkUtility (Ici (0 : ℝ)) 1 := fun h =>
+  not_differentiableAt_piecewise zero_lt_one
+    (by simpa only [mul_one] using (hasDerivAt_id' (1 : ℝ)).const_mul (2 : ℝ))
+    ((hasDerivAt_id' (1 : ℝ)).add_const (1 : ℝ)) (by norm_num)
+    (fun _ ht => min_eq_left (by linarith [ht.2]))
+    (fun _ ht => min_eq_right (by linarith [mem_Ici.mp ht]))
+    (h.differentiableAt (Ici_mem_nhds zero_lt_one))
+
+/-- Wireline KKT regression on `u(t) = min (2 * t) (t + 1)`: although `u` is continuous, strictly
+increasing, and concave on `[0, ∞)` with `u 0 = 0` and totalized `derivWithin u (Ici 0) 1 = 0`,
+`IsKKT` rejects `x = 1` for every capacity `C` and price `p` (blocking the suboptimal `(x = 1,
+p = 0)` allocation for `C > 1`), while accepting the smooth optimum `(x = 2, p = 1)` at `C = 2`
+and proving `IsSocialOptimum` via `IsKKT.isSocialOptimum`. -/
+example (C : ℝ) (hC : 1 < C) :
+    let M (c : ℝ) : NetworkUtilityModel Unit Unit :=
+      { route := fun _ => {()}
+        capacity := fun _ => c
+        utility := fun _ => kinkUtility }
+    kinkUtility 0 = 0 ∧
+    Continuous kinkUtility ∧
+    StrictMono kinkUtility ∧
+    ConcaveOn ℝ (Ici (0 : ℝ)) kinkUtility ∧
+    derivWithin kinkUtility (Ici (0 : ℝ)) 1 = 0 ∧
+    (M C).IsFeasible (fun _ => 1) ∧
+    ¬ (M C).IsSocialOptimum (fun _ => 1) ∧
+    (∀ p : Unit → ℝ, ¬ (M C).IsKKT (fun _ => 1) p) ∧
+    (M 2).IsKKT (fun _ => 2) (fun _ => 1) ∧
+    (M 2).IsSocialOptimum (fun _ => 2) := by
+  intro M
+  have hconc : ConcaveOn ℝ (Ici (0 : ℝ)) kinkUtility :=
+    ⟨convex_Ici 0, fun x _ y _ a b ha hb _ => by
+      dsimp only [kinkUtility, smul_eq_mul]
+      exact le_min (by nlinarith [min_le_left (2 * x) (x + 1), min_le_left (2 * y) (y + 1)])
+        (by nlinarith [min_le_right (2 * x) (x + 1), min_le_right (2 * y) (y + 1)])⟩
+  have hload : ∀ (c : ℝ) (x : Unit → ℝ), (M c).linkLoad x () = x () := fun c x => by
+    simp only [NetworkUtilityModel.linkLoad, M, Finset.mem_singleton, Finset.filter_true,
+      Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton]
+  have hfeas1 : (M C).IsFeasible (fun _ => 1) :=
+    ⟨fun _ => zero_le_one, fun l => by cases l; rw [hload]; exact hC.le⟩
+  have hfeasC : (M C).IsFeasible (fun _ => C) :=
+    ⟨fun _ => by linarith, fun l => by cases l; rw [hload]⟩
+  have hnotOpt : ¬ (M C).IsSocialOptimum (fun _ => 1) := fun hopt => by
+    have hle := hopt.2 (fun _ => C) hfeasC
+    simp only [NetworkUtilityModel.welfare, M, Finset.univ_unique, PUnit.default_eq_unit,
+      Finset.sum_singleton, kinkUtility] at hle
+    rw [show min (2 * (1 : ℝ)) (1 + 1) = 2 by norm_num, min_eq_right (by linarith)] at hle
+    linarith
+  have hd2 : HasDerivWithinAt kinkUtility 1 (Ici (0 : ℝ)) 2 := by
+    have hEq : kinkUtility =ᶠ[𝓝 (2 : ℝ)] fun t : ℝ => t + 1 := by
+      filter_upwards [Ioi_mem_nhds (by norm_num : (1 : ℝ) < 2)] with t ht
+      exact min_eq_right (by linarith [mem_Ioi.mp ht])
+    exact (((hasDerivAt_id' (2 : ℝ)).add_const (1 : ℝ)).congr_of_eventuallyEq
+      hEq).hasDerivWithinAt
+  have hkkt2 : (M 2).IsKKT (fun _ => 2) (fun _ => 1) :=
+    { feasible := ⟨fun _ => by norm_num, fun l => by cases l; rw [hload]⟩
+      differentiableWithinAt := fun _ => hd2.differentiableWithinAt
+      price_nonneg := fun _ => zero_le_one
+      comp_slack := fun l => by cases l; rw [hload]; simp only [M, sub_self, mul_zero]
+      deriv_le := fun _ => by
+        simp only [NetworkUtilityModel.routePrice, M, Finset.sum_singleton,
+          hd2.derivWithin (uniqueDiffOn_Ici 0 2 (by norm_num)), le_rfl]
+      deriv_eq_of_pos := fun _ _ => by
+        simp only [NetworkUtilityModel.routePrice, M, Finset.sum_singleton,
+          hd2.derivWithin (uniqueDiffOn_Ici 0 2 (by norm_num))] }
+  refine ⟨by norm_num [kinkUtility], by unfold kinkUtility; fun_prop,
+    fun _ _ hab => lt_min (min_lt_of_left_lt (by linarith)) (min_lt_of_right_lt (by linarith)),
+    hconc,
+    derivWithin_zero_of_not_differentiableWithinAt not_differentiableWithinAt_kinkUtility_one,
+    hfeas1, hnotOpt, fun _ hkkt => not_differentiableWithinAt_kinkUtility_one
+      (hkkt.differentiableWithinAt ()),
+    hkkt2, hkkt2.isSocialOptimum fun _ => hconc⟩
+
+/-- Wireless KKT regression on `u(t) = min (2 * t) (t + 1)`: `IsWirelessKKT` rejects the kinked
+allocation `x = 1` for every capacity `C`, schedule distribution `f`, and price vector `p`,
+blocking the suboptimal `(x = 1, f = 1, p = 0)` triple for every `C > 1`. -/
+example (C : ℝ) (hC : 1 < C) :
+    let W : WirelessNetworkModel Unit Unit Unit :=
+      { route := fun _ => {()}
+        capacity := fun _ => C
+        utility := fun _ => kinkUtility
+        schedule := fun _ => {()} }
+    W.IsWirelessFeasible (fun _ => 1) (fun _ => 1) ∧
+    ¬ W.IsWirelessOptimum (fun _ => 1) (fun _ => 1) ∧
+    (∀ (f p : Unit → ℝ), ¬ W.IsWirelessKKT (fun _ => 1) f p) := by
+  intro W
+  have hsched : IsScheduleDist (fun _ : Unit => (1 : ℝ)) :=
+    ⟨fun _ => zero_le_one, by simp⟩
+  have hload : ∀ x : Unit → ℝ, W.linkLoad x () = x () := fun x => by
+    simp only [NetworkUtilityModel.linkLoad, W, Finset.mem_singleton, Finset.filter_true,
+      Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton]
+  have hsvc : W.scheduledCapacity (fun _ => 1) () = C := by
+    simp only [WirelessNetworkModel.scheduledCapacity, W, Finset.mem_singleton, Finset.filter_true,
+      Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton, one_mul]
+  have hfeas1 : W.IsWirelessFeasible (fun _ => 1) (fun _ => 1) :=
+    ⟨fun _ => zero_le_one, hsched, fun l => by cases l; rw [hload, hsvc]; exact hC.le⟩
+  have hfeasC : W.IsWirelessFeasible (fun _ => C) (fun _ => 1) :=
+    ⟨fun _ => by linarith, hsched, fun l => by cases l; rw [hload, hsvc]⟩
+  have hnotOpt : ¬ W.IsWirelessOptimum (fun _ => 1) (fun _ => 1) := fun hopt => by
+    have hle := hopt.2 (fun _ => C) (fun _ => 1) hfeasC
+    simp only [NetworkUtilityModel.welfare, W, Finset.univ_unique, PUnit.default_eq_unit,
+      Finset.sum_singleton, kinkUtility] at hle
+    rw [show min (2 * (1 : ℝ)) (1 + 1) = 2 by norm_num, min_eq_right (by linarith)] at hle
+    linarith
+  exact ⟨hfeas1, hnotOpt, fun _ _ hkkt =>
+    not_differentiableWithinAt_kinkUtility_one (hkkt.differentiableWithinAt ())⟩
+
+end KinkedUtilityRegression
 
 end CslibFrontierTests.GameTheory.NetworkUtilityMax

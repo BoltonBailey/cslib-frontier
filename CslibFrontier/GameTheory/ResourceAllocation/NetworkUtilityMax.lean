@@ -108,11 +108,15 @@ fractions `f : S → ℝ` ([OzdaglarSrikant2007], Eq. (22.16), p. 577). -/
   W.IsWirelessFeasible x f ∧ ∀ x' f', W.IsWirelessFeasible x' f' → W.welfare x' ≤ W.welfare x
 
 /-- Wireless KKT optimality conditions for joint rate control and scheduling
-([OzdaglarSrikant2007], §22.1, Eqs. (22.16)–(22.20), pp. 577–578). -/
+([OzdaglarSrikant2007], §22.1, Eqs. (22.16)–(22.20), pp. 577–578). Each source's utility is
+required to be differentiable within `[0, ∞)` at `x r`, so totalized `derivWithin = 0` values at
+non-differentiable points cannot satisfy rate-control stationarity. -/
 structure IsWirelessKKT [Fintype R] [Fintype L] [Fintype S] [DecidableEq L]
     (x : R → ℝ) (f : S → ℝ) (p : L → ℝ) : Prop where
   /-- Primal feasibility (Eqs. (22.16)–(22.18)). -/
   feasible : W.IsWirelessFeasible x f
+  /-- Differentiability within `[0, ∞)` at `x_r` for every source `r`. -/
+  differentiableWithinAt : ∀ r, DifferentiableWithinAt ℝ (W.utility r) (Ici 0) (x r)
   /-- Dual nonnegativity of link congestion prices. -/
   price_nonneg : ∀ l, 0 ≤ p l
   /-- Complementary slackness between link prices and scheduled capacity slack. -/
@@ -262,21 +266,20 @@ theorem exists_maxWeight_corner [Fintype L] [Fintype S] [DecidableEq L] [Decidab
   exact W.sum_price_mul_scheduledCapacity_le_maxWeight hp hcap hf
 
 /-- **Wireless KKT sufficiency and dual decomposition** ([OzdaglarSrikant2007], §22.1,
-Eqs. (22.16)–(22.20), pp. 577–578): every wireless KKT triple `(x, f, p)` for concave
-differentiable utilities maximizes aggregate utility over all wireless-feasible `(x', f')`. -/
+Eqs. (22.16)–(22.20), pp. 577–578): every wireless KKT triple `(x, f, p)` for concave utilities on
+`[0, ∞)` maximizes aggregate utility over all wireless-feasible `(x', f')`. -/
 theorem IsWirelessKKT.isWirelessOptimum [Fintype R] [Fintype L] [Fintype S] [DecidableEq L]
     {W : WirelessNetworkModel R L S} {x : R → ℝ} {f : S → ℝ} {p : L → ℝ}
     (hkkt : W.IsWirelessKKT x f p)
-    (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (W.utility r))
-    (hdiff : ∀ r, DifferentiableOn ℝ (W.utility r) (Ici 0)) :
+    (hconc : ∀ r, ConcaveOn ℝ (Ici 0) (W.utility r)) :
     W.IsWirelessOptimum x f := by
   refine ⟨hkkt.feasible, fun x' f' hfeas' => ?_⟩
   have hpt : ∀ r, W.utility r (x' r) - W.routePrice p r * x' r ≤
       W.utility r (x r) - W.routePrice p r * x r := fun r =>
     NetworkUtilityModel.IsKKT.priceTaking_optimal
       (M := { W.toNetworkUtilityModel with capacity := W.scheduledCapacity f })
-      ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.price_nonneg, hkkt.comp_slack,
-        hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩ hconc hdiff r (hfeas'.1 r)
+      ⟨⟨hkkt.feasible.1, hkkt.feasible.2.2⟩, hkkt.differentiableWithinAt, hkkt.price_nonneg,
+        hkkt.comp_slack, hkkt.deriv_le, hkkt.deriv_eq_of_pos⟩ hconc r (hfeas'.1 r)
   have hsum := Finset.sum_le_sum fun r (_ : r ∈ Finset.univ) => hpt r
   simp only [Finset.sum_sub_distrib] at hsum
   rw [W.toNetworkUtilityModel.sum_routePrice_mul_eq_sum_price_mul_linkLoad p x',
@@ -348,7 +351,7 @@ theorem IsWirelessOptimum.exists_isWirelessKKT [Fintype R] [Fintype L] [Fintype 
     (fun r => by simpa [constraintMap] using hcs (.inr (.inr (.inl r)))) fun dx => by
       simpa [constraintMap, dotProduct, Fintype.sum_sum_type, scheduledCapacity, sub_eq_add_neg]
         using hμ (Sum.elim dx 0)
-  refine ⟨fun l => μ (.inl l), hopt.1, fun l => hμ0 _,
+  refine ⟨fun l => μ (.inl l), hopt.1, fun r => hdiff r (x r) (hopt.1.1 r), fun l => hμ0 _,
     fun l => by simpa [constraintMap] using hcs (.inl l), hle, heq,
     fun f' hf' => ?_⟩
   have hν : 0 ≤ ∑ s, μ (.inr (.inr (.inr s))) * f' s :=

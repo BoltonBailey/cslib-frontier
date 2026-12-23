@@ -42,12 +42,13 @@ register_result "nrtv-num-kkt-shadow-price-decentralization" where
     NetworkUtilityModel.IsKKT.price_eq_of_injective_routePrice
   ]
   scope := "Finite multi-link network NetworkUtilityModel R L with route incidence, link \
-    capacities, and utilities on [0, ∞). IsKKT states the general nonnegative KKT conditions \
-    U'_r(x_r) ≤ q_r with equality at 0 < x_r (matching Eq. (22.2) at interior rates) plus \
-    Eqs. (22.3)–(22.5). Necessity (IsSocialOptimum.exists_isKKT) is proved via Farkas' lemma \
-    without requiring Slater's condition. Existence (exists_isKKT) assumes nonempty routes, \
-    nonnegative capacities, and utilities differentiable on [0, ∞); uniqueness of rates assumes \
-    strict concavity on [0, ∞), and uniqueness of link prices assumes 0 < x and full row rank \
+    capacities, and utilities on [0, ∞). IsKKT requires DifferentiableWithinAt ℝ (M.utility r) \
+    (Ici 0) (x r) alongside the general nonnegative KKT conditions U'_r(x_r) ≤ q_r with equality \
+    at 0 < x_r (matching Eq. (22.2) at interior rates) plus Eqs. (22.3)–(22.5). Necessity \
+    (IsSocialOptimum.exists_isKKT) is proved via Farkas' lemma without requiring Slater's \
+    condition. Existence (exists_isKKT) assumes nonempty routes, nonnegative capacities, and \
+    utilities differentiable on [0, ∞); uniqueness of rates assumes strict concavity on [0, ∞), \
+    and uniqueness of link prices assumes 0 < x and full row rank \
     (Function.Injective M.routePrice)."
 
 register_result "nrtv-weighted-proportional-fairness-myopic-alignment" where
@@ -137,8 +138,9 @@ register_result "nrtv-wireless-max-weight-dual-decomposition-lyapunov" where
   scope := "Finite wireless network WirelessNetworkModel R L S extending NetworkUtilityModel with \
     interference-free link schedules schedule : S → Finset L. Proves the exact Max-Weight linear \
     program corner-point identity (Eq. (22.20)), wireless KKT sufficiency and Farkas-based \
-    necessity and existence (Eqs. (22.16)–(22.20)), and—for the Carathéodory integral model with \
-    relaxed Max-Weight scheduling \
+    necessity and existence (Eqs. (22.16)–(22.20), with IsWirelessKKT requiring \
+    DifferentiableWithinAt ℝ (W.utility r) (Ici 0) (x r)), and—for the Carathéodory integral \
+    model with relaxed Max-Weight scheduling \
     p_l(t) = p_l(0) + ∫_0^t (y_l(s) - ∑_{s' : l ∈ M_{s'}} f_{s'}(s) c_l)^+_{p_l(s)} ds \
     (Eq. (22.21))—the integral quadratic Lyapunov drift bound (for locally integrable rates), \
     Lyapunov monotonicity, and global convergence under myopic price-taking rate control \

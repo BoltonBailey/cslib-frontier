@@ -177,7 +177,8 @@ example :
       change derivWithin (scaledLog 3) (Ici 0) 2 = 1
       rw [derivWithin_scaledLog (by norm_num)]; norm_num
   have hkkt : wirelineLogNet.IsKKT xStar pStar :=
-    ⟨hwpf.feasible, hwpf.price_nonneg, hwpf.comp_slack, fun r => (hderiv_star r).le,
+    ⟨hwpf.feasible, fun r => (hU r).differentiableOn _ (hwpf.feasible.1 r),
+      hwpf.price_nonneg, hwpf.comp_slack, fun r => (hderiv_star r).le,
       fun r _ => hderiv_star r⟩
   have hmyopic := wirelineLogNet.exists_isDualPriceTrajectory_tendsto_of_myopic
     (fun l => (hcap_pos l).le) hU hstrict hkkt (p₀ := ![4, 3])
@@ -280,6 +281,7 @@ example :
           by
             simp only [Fin.sum_univ_two, fStar]
             norm_num⟩, fun l => ?_⟩,
+      fun r => (hU r).differentiableOn _ (by fin_cases r <;> norm_num [xStar]),
       fun l => by fin_cases l <;> norm_num [pStar],
       fun l => ?_, fun r => (hderiv_star r).le, fun r _ => hderiv_star r, fun f' hf' => ?_⟩
     · rw [wirelessLogNet_linkLoad, wirelessLogNet_scheduledCapacity]
