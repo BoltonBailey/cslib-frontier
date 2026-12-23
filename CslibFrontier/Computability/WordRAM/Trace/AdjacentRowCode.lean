@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.EqualityCode
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
+import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 -- The gate numbering proof unfolds the private pin arithmetic of the row formula.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 
@@ -24,6 +25,8 @@ The plan `row` computes the corresponding list and output by arithmetic on indic
 
 * `shiftCode_eq_compile` identifies the shifted code, including its singleton output list.
 * `row_exact` computes the fragment of the adjacent-row predicate at any offset.
+* `Probe.adjacentCheck_toCircuit_eq` compiles the full check to a balanced conjunction of the
+  row circuits.
 -/
 
 public section
@@ -251,3 +254,18 @@ theorem row_exact {n : ℕ} (a w : ℕ) (i : Fin n) (off : ℕ) :
     exact bin_plan .or rfl ht hf off
 
 end Cslib.WordRAM.Probe.AdjacentCode
+
+namespace Cslib.WordRAM.Probe
+
+open Circuits Circuits.Boolean
+
+/-- The adjacency check compiles to a balanced tree of binary AND gates over the row circuits,
+with the constant true circuit for zero rows. -/
+theorem adjacentCheck_toCircuit_eq (n a w : ℕ) :
+    (adjacentCheck n a w).toCircuit =
+      Circuit.balanced (Circuit.oneGate (σ := signature) .and id) (Formula.const true).toCircuit
+        (List.ofFn fun i : Fin n => (rowCheck a w i).toCircuit) := by
+  rw [adjacentCheck, andList_toCircuit_eq, List.map_ofFn]
+  rfl
+
+end Cslib.WordRAM.Probe
