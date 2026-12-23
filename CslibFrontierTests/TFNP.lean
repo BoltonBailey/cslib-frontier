@@ -5,10 +5,9 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.TFNP.SearchToDecision
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PPADS
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Complexity.Reduction.BitHard
 
 /-! Concrete clients for `FNP`, `FPSearch`, `TFNP`, `PLS`, `PPP`, `PPAD`, `PPA`, disjoint sums,
 and search reductions. -/
@@ -241,5 +240,48 @@ example : emptyRel ∈ PPA encBits :=
 example : ∃ n : _ → ℕ, ComputableInPolyTime n encEndOfLine encUnary := by
   obtain ⟨-, n, -, -, hn, -⟩ := mem_PPAD.mp EndOfLine_mem_PPAD
   exact ⟨n, hn⟩
+
+/-! ### Bit-string search completeness and promise-subtype boundary -/
+
+/-- `emptyRel` is unconditionally bit-string complete for `TFNP ∩ FPSearch`, and any `TFNP`
+problem on `encBool` whose pullback is in `TFNP ∩ FPSearch` reduces to it via `Decoder.bool`. -/
+example : BitSearchComplete (fun {α : Type} (enc : α ↪ List Bool) => TFNP enc ∩ FPSearch enc)
+    encBits emptyRel ∧
+    SearchReducible encBool encBits (fun (_ : Bool) (w : List Bool) => w = []) emptyRel := by
+  have hcomp : BitSearchComplete (fun {α : Type} (enc : α ↪ List Bool) => TFNP enc ∩ FPSearch enc)
+      encBits emptyRel := by
+    refine ⟨⟨emptyRel_mem_TFNP, emptyRel_mem_FPSearch⟩, fun R ⟨hR, hR'⟩ => ?_⟩
+    obtain ⟨g, hg, hgR⟩ := exists_total_of_mem_FPSearch hR' hR.2
+    exact .of_isTotalSearch emptyRel_mem_TFNP.2 (ComputableInPolyTime.const [])
+      (hg.comp (ComputableInPolyTime.fst encBits encBits)) fun a _ _ => hgR a
+  have hred : SearchReducible encBool encBits (fun (_ : Bool) (w : List Bool) => w = []) emptyRel :=
+    BitSearchHard.searchReducible_of_decoder hcomp.2 Decoder.bool
+      ⟨emptyRel_mem_TFNP, emptyRel_mem_FPSearch⟩
+  exact ⟨hcomp, hred⟩
+
+/-- Exercising `BitSearchComplete.TFNP_subset_FPSearch_iff` with `Decoder.bits` (the existence of a
+`TFNP`-complete problem is open, so `hT` is parameterized). -/
+example {T : List Bool → List Bool → Prop} (hT : BitSearchComplete @TFNP encBits T) :
+    T ∈ FPSearch encBits ↔ TFNP encBits ⊆ FPSearch encBits :=
+  hT.TFNP_subset_FPSearch_iff Decoder.bits
+
+/-- Promise-subtype boundary witness: `copyRel` is not in `TFNP encBits` (and thus not
+`BitSearchComplete @TFNP encBits`), yet restricting `copyRel` to its domain subtype
+`{x // x ∈ searchDomain copyRel}` lies in `TFNP` for the subtype encoding. -/
+example : copyRel ∉ TFNP encBits ∧ ¬ BitSearchComplete @TFNP encBits copyRel ∧
+    (fun (a : {x : List Bool // x ∈ searchDomain copyRel}) (w : List Bool) => copyRel a.val w) ∈
+      TFNP ⟨Subtype.val, Subtype.val_injective⟩ := by
+  have hnot : copyRel ∉ TFNP encBits := fun h => by
+    obtain ⟨w, hw, -⟩ := h.2 []
+    simp at hw
+  refine ⟨hnot, fun h => hnot h.1, ?_, fun a => a.property⟩
+  obtain ⟨⟨p, hp⟩, V, hV, hRV⟩ := mem_FNP.mp copyRel_mem_FNP
+  have hval : ComputableInPolyTime
+      (Subtype.val : {x : List Bool // x ∈ searchDomain copyRel} → List Bool)
+      ⟨Subtype.val, Subtype.val_injective⟩ encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  exact mem_FNP.mpr ⟨⟨p, fun a w h => hp a.val w h⟩, fun x => V (x.1.val, x.2),
+    hV.comp ((hval.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _)),
+    fun a w => hRV a.val w⟩
 
 end CslibFrontierTests.TFNP

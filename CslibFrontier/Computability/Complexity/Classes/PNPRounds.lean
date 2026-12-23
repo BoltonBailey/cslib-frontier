@@ -14,6 +14,7 @@ public import Mathlib.Algebra.Field.ZMod
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.Code.IndividualDegreeSoundness
@@ -31,19 +32,21 @@ import CslibFrontier.Tactic.SumRing
 # Bounded-round `P^{NP}` (`PNPRounds`) and single-prime `H^m` encoded history verification
 
 This module formalizes the fine-grained bounded-adaptive `P^{NP}` oracle hierarchy
-`P^{NP}[#rounds = r, length = s]` (`Cslib.Complexity.PNPRounds`, after Ren–Williams,
+`P^{NP}[#rounds = r, witnessLength = s]` (`Cslib.Complexity.PNPRounds`, after Ren-Williams,
 ECCC TR26-118, non-peer-reviewed preprint; exact locator not verified offline), together with the
 algebraic encoded-computational-history engine used by the iterative win-win tower in
 `CslibFrontier/Computability/Complexity/Classes/O2P/RenWilliams/EncodedHistory.lean` and
 `CslibFrontier/Computability/Complexity/Classes/O2P/RenWilliams/CanonicalTower.lean`:
 
-1. **`PNPRounds` (`P^{NP}[#rounds = r, length = s]`):**
-   polynomial-time machines executing `r(|enc a|)` adaptive rounds of parallel queries to an `NP`
-   verifier whose witnesses have length `s(|enc a|)` with polynomial bounds on rounds, batch sizes,
-   query lengths, and active witness length, with inclusions `P ⊆ PNPRounds 0 s`,
-   `P^{NP||} ⊆ PNPRounds 1 s`, and `PNPRounds r s ⊆ P^{NP}` (`PNPRounds_subset_PNP`), general
-   multi-round Buss–Hay census uniqueness (`unique_roundHistory_of_census`), and the single-table
-   lex-first preimage census theorem (`lexFirstPreimage_unique_of_census`).
+1. **`PNPRounds` (`P^{NP}[#rounds = r, witnessLength = s]`):**
+   polynomial-time machines executing `r'(|enc a|) ≤ r(|enc a|)` adaptive rounds of parallel
+   queries to an `NP` verifier whose witnesses have length `s'(|enc a|) ≤ s(|enc a|)` whenever
+   `0 < r'(|enc a|)`, using unary-polytime computable schedules `r'`, `s'` with polynomial bounds
+   on batch sizes and query lengths, with monotonicity (`PNPRounds_mono`) and inclusions
+   `P ⊆ PNPRounds r s` (`P_subset_PNPRounds`), `P^{NP||} ⊆ PNPRounds 1 s`, and
+   `PNPRounds r s ⊆ P^{NP}` (`PNPRounds_subset_PNP`), general multi-round Buss-Hay census
+   uniqueness (`unique_roundHistory_of_census`), and the single-table lex-first preimage census
+   theorem (`lexFirstPreimage_unique_of_census`).
 2. **`H^m` radix bijection, `ltBoundPoly`, and exact binary-carry sum tree (`CarrySumTree`):**
    for grid `H^m = Fin m → Fin h` and a single prime `p > 4 * h + 2`, the `B_bits`-bit binary
    carry-sum tree certifies exact integer sums `∑_{k ∈ H^m} (a k).toNat` over `ZMod p` without
@@ -63,7 +66,7 @@ algebraic encoded-computational-history engine used by the iterative win-win tow
 
 ## Main definitions
 
-* `Cslib.Complexity.PNPRounds`: `P^{NP}[#rounds = r, length = s]`.
+* `Cslib.Complexity.PNPRounds`: `P^{NP}[#rounds = r, witnessLength = s]`.
 * `Cslib.Complexity.RenWilliams.radixVal`, `Cslib.Complexity.RenWilliams.radixDigits`,
   `Cslib.Complexity.RenWilliams.radixEquiv`: base-`h` bijection `(Fin m → Fin h) ≃ Fin (h ^ m)`.
 * `Cslib.Complexity.RenWilliams.ltBoundPoly`: individual-degree-`(h - 1)` indicator of
@@ -74,8 +77,8 @@ algebraic encoded-computational-history engine used by the iterative win-win tow
 
 ## Main results
 
-* `Cslib.Complexity.P_subset_PNPRounds_zero`, `Cslib.Complexity.PNPParallel_subset_PNPRounds_one`,
-  `Cslib.Complexity.PNPRounds_subset_PNP`.
+* `Cslib.Complexity.PNPRounds_mono`, `Cslib.Complexity.P_subset_PNPRounds`,
+  `Cslib.Complexity.PNPParallel_subset_PNPRounds_one`, `Cslib.Complexity.PNPRounds_subset_PNP`.
 * `Cslib.Complexity.unique_roundHistory_of_census`,
   `Cslib.Complexity.lexFirstPreimage_unique_of_census`.
 * `Cslib.Complexity.RenWilliams.carrySumTree_complete`,
@@ -99,7 +102,7 @@ open Finset MvPolynomial Turing.MultiTapeTM Cslib.Code Cslib.Probability
 open Cslib.ForMathlib.MvPolynomial (degreeOf_toMvPolynomial_le)
 open Cslib.ForMathlib.Nat (sum_injective_lt_two_pow testBit_sum_injective)
 
-/-! ### Section 1: Bounded-round `P^{NP}[#rounds = r, length = s]` and census uniqueness -/
+/-! ### Section 1: Bounded-round `P^{NP}[#rounds = r, witnessLength = s]` and census uniqueness -/
 
 /-- The `NP` oracle language defined by a verifier `V` at fixed witness length `s`. -/
 @[expose] def npOracleAtLen (V : List Bool × List Bool → Bool) (s : ℕ) : Set (List Bool) :=
@@ -115,37 +118,50 @@ accumulating the list of Boolean answer vectors. -/
     let ans := (gen (a, hist)).map fun q => @decide (q ∈ A) (Classical.propDecidable _)
     hist ++ [ans]
 
-/-- **`P^{NP}[#rounds = r, length = s]`** (after Ren–Williams, ECCC TR26-118, non-peer-reviewed
-preprint; exact locator not verified offline):
-problems decided in polynomial time using `r(|enc a|)` adaptive rounds of parallel queries to an
-`NP` verifier `V` whose witnesses have length `s(|enc a|)`. Both `r` and the active witness length
-`if r n = 0 then 0 else s n` are unary-polytime computable, and executed rounds, batch sizes,
-generated query lengths, and active witness lengths are all polynomially bounded in `|enc a|`,
-ensuring `PNPRounds r s enc ⊆ P^{NP}` (`PNPRounds_subset_PNP`). -/
+/-- **`P^{NP}[#rounds = r, witnessLength = s]`** (after Ren-Williams, ECCC TR26-118,
+non-peer-reviewed preprint; exact locator not verified offline):
+problems decided in polynomial time using `r'(|enc a|) ≤ r(|enc a|)` adaptive rounds of parallel
+queries to an `NP` verifier `V` whose witnesses have length `s'(|enc a|) ≤ s(|enc a|)` whenever
+`0 < r'(|enc a|)`. The machine supplies its own unary-polytime computable schedules `r'` and `s'`,
+with batch sizes and generated query lengths polynomially bounded in `|enc a|`, ensuring
+`PNPRounds r s enc ⊆ P^{NP}` (`PNPRounds_subset_PNP`) without collapsing the class to `∅` when
+`r` or `s` is super-polynomial or non-constructible. -/
 @[expose] def PNPRounds {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List Bool) : Set (Set α) :=
-  {L | ∃ (V : List Bool × List Bool → Bool) (gen : α × List (List Bool) → List (List Bool))
+  {L | ∃ (r' s' : ℕ → ℕ) (V : List Bool × List Bool → Bool)
+      (gen : α × List (List Bool) → List (List Bool))
       (dec : α × List (List Bool) → Bool)
-      (pRounds pBatch pQuery pSize : Polynomial ℕ),
-    ComputableInPolyTime r encUnary encUnary ∧
-    ComputableInPolyTime (fun n => if r n = 0 then 0 else s n) encUnary encUnary ∧
+      (pBatch pQuery : Polynomial ℕ),
+    ComputableInPolyTime r' encUnary encUnary ∧
+    ComputableInPolyTime s' encUnary encUnary ∧
     ComputableInPolyTime V (encProd encBits encBits) encBool ∧
     ComputableInPolyTime gen (encProd enc (encList encBits)) (encList encBits) ∧
     ComputableInPolyTime dec (encProd enc (encList encBits)) encBool ∧
-    (∀ a, r (enc a).length ≤ pRounds.eval (enc a).length) ∧
-    (∀ a, 0 < r (enc a).length → s (enc a).length ≤ pSize.eval (enc a).length) ∧
-    (∀ a, ∀ t < r (enc a).length,
-      let hist := runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a t
+    (∀ a, r' (enc a).length ≤ r (enc a).length) ∧
+    (∀ a, 0 < r' (enc a).length → s' (enc a).length ≤ s (enc a).length) ∧
+    (∀ a, ∀ t < r' (enc a).length,
+      let hist := runParallelRounds (npOracleAtLen V (s' (enc a).length)) gen a t
       (gen (a, hist)).length ≤ pBatch.eval (enc a).length ∧
       ∀ q ∈ gen (a, hist), q.length ≤ pQuery.eval (enc a).length) ∧
     ∀ a, a ∈ L ↔
-      dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a (r (enc a).length)) =
+      dec (a, runParallelRounds (npOracleAtLen V (s' (enc a).length)) gen a (r' (enc a).length)) =
         true}
 
-/-- Zero rounds of `NP` queries contain all of `P`. -/
-theorem P_subset_PNPRounds_zero {α : Type} (s : ℕ → ℕ) (enc : α ↪ List Bool) :
-    P enc ⊆ PNPRounds (fun _ => 0) s enc := by
+/-- `PNPRounds` is monotone in both the round bound `r` and the witness-length bound `s`. -/
+theorem PNPRounds_mono {α : Type} {r₁ r₂ s₁ s₂ : ℕ → ℕ} {enc : α ↪ List Bool}
+    (hr : ∀ n, r₁ n ≤ r₂ n) (hs : ∀ n, s₁ n ≤ s₂ n) :
+    PNPRounds r₁ s₁ enc ⊆ PNPRounds r₂ s₂ enc := by
+  rintro L ⟨r', s', V, gen, dec, pBatch, pQuery, hr', hs', hV, hgen, hdec,
+    hble, hsle, hBatchQuery, hL_spec⟩
+  exact ⟨r', s', V, gen, dec, pBatch, pQuery, hr', hs', hV, hgen, hdec,
+    fun a => (hble a).trans (hr _),
+    fun a hpos => (hsle a hpos).trans (hs _), hBatchQuery, hL_spec⟩
+
+/-- Every language in `P` lies in `PNPRounds r s enc` for arbitrary bounds `r` and `s`
+(using zero rounds of `NP` queries). -/
+theorem P_subset_PNPRounds {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List Bool) :
+    P enc ⊆ PNPRounds r s enc := by
   rintro L ⟨f, hf, hL⟩
-  refine ⟨fun _ => false, fun _ => [], fun p => f p.1, 0, 0, 0, 0,
+  refine ⟨fun _ => 0, fun _ => 0, fun _ => false, fun _ => [], fun p => f p.1, 0, 0,
     by polytime, by polytime, by polytime, by polytime, by polytime,
     fun _ => Nat.zero_le _, fun _ h => absurd h (Nat.lt_irrefl 0),
     fun _ _ h => absurd h (Nat.not_lt_zero _), fun a => ?_⟩
@@ -167,9 +183,9 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
   have hQ_eval (a : α) : (encList encBits (gen a)).length ≤ Q.eval (enc a).length := by
     simpa only [Q, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
       Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one] using hgen_len a
-  refine ⟨s, V, fun p => gen p.1, fun p => dec (p.1, p.2.headD []), 1, Q, Q, s,
-    by polytime, by polytime, by polytime [V], by polytime, by polytime,
-    fun _ => by simp, fun _ _ => le_rfl,
+  refine ⟨s, fun _ => 1, fun n => s.eval n, V, fun p => gen p.1, fun p => dec (p.1, p.2.headD []),
+    Q, Q, by polytime, by polytime, by polytime [V], by polytime, by polytime,
+    fun _ => le_rfl, fun _ _ => le_rfl,
     fun a _ _ =>
       ⟨(SizedListEncoding.length_le (encA := encBits) (encL := encList encBits) (gen a)).trans
           (hQ_eval a),
@@ -198,8 +214,8 @@ theorem PNPParallel_subset_PNPRounds_one {α : Type} {enc : α ↪ List Bool} {L
 theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List Bool) :
     PNPRounds r s enc ⊆ ⋃ A ∈ NP encBits, PWithOracle A enc := by
   classical
-  rintro L ⟨V, gen, dec, pRounds, pBatch, pQuery, pSize, hr, hs, hV, hgen, hdec,
-    _hRounds, _hSize, hBatchQuery, hL_spec⟩
+  rintro L ⟨r', s', V, gen, dec, pBatch, pQuery, hr, hs, hV, hgen, hdec,
+    _hble, _hsle, hBatchQuery, hL_spec⟩
   -- Build the `NP` oracle language `A = encProd encBits encUnary '' B` for fixed-length witnesses.
   let B : Set (List Bool × ℕ) :=
     {qm | ∃ w : List Bool, w.length = qm.2 ∧ V (qm.1, w) = true}
@@ -215,17 +231,17 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
         ⟨w.take qm.2, by rw [List.length_take, hw, Nat.min_eq_left hm_le], hVw⟩⟩
   let A : Set (List Bool) := encProd encBits encUnary '' B
   refine Set.mem_iUnion₂.mpr ⟨A, mem_NP_image (.pair .bits .unary) hB_NP, ?_⟩
-  let sEff (a : α) : ℕ := if r (enc a).length = 0 then 0 else s (enc a).length
-  have _ : ComputableInPolyTime sEff enc encUnary := hs.comp (by polytime)
-  -- Deterministic word-query program simulating `r(|enc a|)` rounds against `A`.
+  have _ : ComputableInPolyTime (fun a : α => s' (enc a).length) enc encUnary :=
+    hs.comp (by polytime)
+  -- Deterministic word-query program simulating `r'(|enc a|)` rounds against `A`.
   let roundReqs (pair : α × List (List Bool)) : List (List Bool) :=
     ((gen pair).take (pBatch.eval (enc pair.1).length)).map fun q =>
-      encProd encBits encUnary (q, sEff pair.1)
+      encProd encBits encUnary (q, s' (enc pair.1).length)
   let roundStep (a : α) (hist : List (List Bool)) : WordQueryComp Unit (List (List Bool)) :=
     (fun replies => hist ++ [replies.map (List.headD · false)]) <$>
       (roundReqs (a, hist)).mapM fun req => List.take 1 <$> OracleComp.query ((), req)
   let program (a : α) : WordQueryComp Unit Bool :=
-    (fun hist => dec (a, hist)) <$> OracleComp.iterate (r (enc a).length) (roundStep a) []
+    (fun hist => dec (a, hist)) <$> OracleComp.iterate (r' (enc a).length) (roundStep a) []
   have hroundStep_ppt : IsOraclePPTOn (encProd enc (encList encBits)) (encList encBits)
       (fun pair => (fun replies => pair.2 ++ [replies.map (List.headD · false)]) <$>
         (roundReqs pair).mapM fun req => List.take 1 <$> ProbOracleComp.query ((), req)) :=
@@ -235,7 +251,7 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
       (by polytime)).map_with (by polytime)
   have _ : ComputableInPolyTime (fun a => pBatch.eval (enc a).length) enc encUnary := by polytime
   have hiter_ppt : IsOraclePPTOn enc (encList encBits)
-      (fun a => OracleComp.iterate (r (enc a).length)
+      (fun a => OracleComp.iterate (r' (enc a).length)
         (fun hist => (fun replies => hist ++ [replies.map (List.headD · false)]) <$>
           (roundReqs (a, hist)).mapM fun req => List.take 1 <$> ProbOracleComp.query ((), req))
         []) :=
@@ -256,9 +272,9 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
     simp only [program, OracleComp.interpret_map, OracleComp.interpret_iterate, roundStep,
       hhom.map_listMapM, Function.comp_def, OracleComp.interpret_query]
   -- Evaluate `program a` deterministically against `languageOracle A`.
-  have hiter_eval (a : α) (t : ℕ) (ht : t ≤ r (enc a).length) :
+  have hiter_eval (a : α) (t : ℕ) (ht : t ≤ r' (enc a).length) :
       OracleComp.evalPure (languageOracle A) (OracleComp.iterate t (roundStep a) []) =
-      runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a t := by
+      runParallelRounds (npOracleAtLen V (s' (enc a).length)) gen a t := by
     induction t with
     | zero => rfl
     | succ t ih =>
@@ -266,20 +282,75 @@ theorem PNPRounds_subset_PNP {α : Type} (r s : ℕ → ℕ) (enc : α ↪ List 
       simp only [roundStep, OracleComp.evalPure_map, OracleComp.evalPure_mapM,
         OracleComp.evalPure_query, languageOracle_apply, List.map_map, Function.comp_def,
         runParallelRounds]
-      have hpos : r (enc a).length ≠ 0 := by omega
       congr 2
       simp only [roundReqs, List.take_of_length_le (hBatchQuery a t ht).1, List.map_map,
-        Function.comp_def, sEff, hpos, ↓reduceIte, List.take_succ_cons, List.take_zero,
-        List.headD_cons]
+        Function.comp_def, List.take_succ_cons, List.take_zero, List.headD_cons]
       refine List.map_congr_left fun q _ => decide_eq_decide.mpr ?_
       simp only [A, Set.mem_image, (encProd encBits encUnary).injective.eq_iff, exists_eq_right,
         B, Set.mem_ofPred_eq, npOracleAtLen]
-  exact ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s (enc a).length)) gen a
-      (r (enc a).length)),
+  exact ⟨fun a => dec (a, runParallelRounds (npOracleAtLen V (s' (enc a).length)) gen a
+      (r' (enc a).length)),
     .of_program hprog_ppt.isOraclePolyTimeOn fun a => by
       change OracleComp.evalPure (languageOracle A) (program a) = _
-      rw [OracleComp.evalPure_map, hiter_eval a (r (enc a).length) le_rfl],
+      rw [OracleComp.evalPure_map, hiter_eval a (r' (enc a).length) le_rfl],
     hL_spec⟩
+
+-- Non-collapse witness: super-polynomial `r` or `s` does not collapse `PNPRounds` to `∅`.
+private example :
+    ∅ ∈ PNPRounds (fun _ => 1) (fun n => 2 ^ n) encBits ∧
+    ∅ ∈ PNPRounds (fun n => 2 ^ n) (fun n => 2 ^ n) encBits :=
+  ⟨P_subset_PNPRounds _ _ encBits ⟨fun _ => false, by polytime, fun _ => by simp⟩,
+   P_subset_PNPRounds _ _ encBits ⟨fun _ => false, by polytime, fun _ => by simp⟩⟩
+
+-- Positive input-reading 1-round `NP`-oracle witness and monotonicity to super-polynomial `s`.
+private example :
+    let L : Set (List Bool) := {w | w.headD false = true}
+    [true] ∈ L ∧ [false] ∉ L ∧
+      L ∈ PNPRounds (fun _ => 1) (fun n => n) encBits ∧
+      L ∈ PNPRounds (fun _ => 1) (fun n => 2 ^ n) encBits := by
+  classical
+  dsimp only
+  have hmem : {w : List Bool | w.headD false = true} ∈
+      PNPRounds (fun _ => 1) (fun n => n) encBits := by
+    refine ⟨fun _ => 1, id, fun p => decide (p.2 = p.1) && p.1.headD false,
+      fun p => [p.1], fun p => (p.2.headD []).headD false, 1, Polynomial.X,
+      by polytime, by polytime, by polytime, by polytime, by polytime,
+      fun _ => le_rfl, fun _ _ => le_rfl,
+      fun a _ _ => ⟨by simp, fun q hq => by
+        simp only [List.mem_singleton] at hq
+        simp [hq]⟩,
+      fun a => ?_⟩
+    simp only [runParallelRounds, List.nil_append, List.map_cons, List.map_nil, List.headD_cons,
+      decide_eq_true_eq, npOracleAtLen, Set.mem_ofPred_eq, Bool.and_eq_true, encBits_apply, id_eq]
+    exact ⟨fun ha => ⟨a, rfl, rfl, ha⟩, fun ⟨_, _, _, ha⟩ => ha⟩
+  exact ⟨rfl, by decide, hmem,
+    PNPRounds_mono (fun _ => le_rfl) (fun n => Nat.lt_two_pow_self.le) hmem⟩
+
+-- Witness-length boundary on `npOracleAtLen` and negative non-universality witness on `PNPRounds`.
+private example :
+    let V : List Bool × List Bool → Bool := fun p => decide (p.2 = p.1)
+    [true] ∈ npOracleAtLen V 1 ∧ [true] ∉ npOracleAtLen V 0 ∧ [true] ∉ npOracleAtLen V 2 ∧
+      ∃ L : Set (List Bool), L ∉ PNPRounds (fun _ => 0) (fun n => 2 ^ n) encBits := by
+  refine ⟨⟨[true], rfl, rfl⟩,
+    fun ⟨w, hw, hV⟩ => by simp [List.eq_nil_of_length_eq_zero hw] at hV,
+    fun ⟨w, hw, hV⟩ => by
+      simp only [decide_eq_true_eq] at hV
+      subst hV
+      simp at hw,
+    ?_⟩
+  obtain ⟨f, hf⟩ := (countable_P encBits).exists_eq_range ⟨∅, ⟨fun _ => false, by polytime,
+    fun _ => by simp⟩⟩
+  refine ⟨{w | w ∉ f w.length}, fun hL => ?_⟩
+  obtain ⟨r', _, _, _, dec, _, _, _, _, _, _, hdec, hble, _, _, hspec⟩ := hL
+  have hP : {w : List Bool | w ∉ f w.length} ∈ P encBits := by
+    refine ⟨fun a => dec (a, []), by polytime, fun a => ?_⟩
+    have hr0 : r' (encBits a).length = 0 := Nat.le_zero.mp (hble a)
+    simpa only [hr0, runParallelRounds] using hspec a
+  rw [hf] at hP
+  obtain ⟨n, hn⟩ := hP
+  have hmem : List.replicate n true ∈ f n ↔ List.replicate n true ∉ f n := by
+    simpa [List.length_replicate] using congrArg (List.replicate n true ∈ ·) hn
+  tauto
 
 /-- **Multi-round Buss–Hay census uniqueness**: in `r` adaptive rounds of parallel `NP` queries,
 any sound answer history achieving at least the true YES-count `c*_t` in every round `t < r`

@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 
 /-!
 # Bit-string hardness and completeness for semantic complexity classes
@@ -57,8 +56,10 @@ equipped with a polynomial-time `Turing.MultiTapeTM.Decoder` by pulling problems
 * `Cslib.Complexity.BitPromiseHard.polyTimeReducible_of_decoder`: decoder-pullback transfer for
   promise classes.
 * `Cslib.Complexity.preimage_mem_TFNP`,
-  `Cslib.Complexity.BitSearchHard.searchReducible_of_decoder`: pullback closure of `TFNP` and
-  decoder-pullback transfer for search classes.
+  `Cslib.Complexity.BitSearchHard.searchReducible_of_decoder`,
+  `Cslib.Complexity.BitSearchComplete.TFNP_subset_FPSearch_iff`: pullback closure of `TFNP`,
+  decoder-pullback transfer for search classes, and the `TFNP ⊆ FPSearch` characterization for a
+  bit-string `TFNP`-complete problem on a `Decoder`-equipped encoding.
 
 ## References
 
@@ -229,7 +230,11 @@ reductions: every bit-string search problem in `𝒞 encBits` reduces to `T`. -/
   BitHardUnder (fun enc => SearchReducible enc encB) @𝒞 T
 
 /-- `T` is **bit-string complete** for the search-problem class `𝒞` under polynomial-time search
-reductions: it belongs to `𝒞 encB` and is bit-string hard for `𝒞`. -/
+reductions: it belongs to `𝒞 encB` and is bit-string hard for `𝒞`.
+
+For semantic classes such as `TFNP`, classical membership also requires `encB = encBits`, a
+polynomial-time `Decoder encB`, or `Set.range encB ∈ P encBits`, so that totality is not hidden
+inside an uncheckable promise subtype `encB` (see `BitSearchComplete.TFNP_subset_FPSearch_iff`). -/
 @[expose] def BitSearchComplete (𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (α → List Bool → Prop))
     (encB : β ↪ List Bool) (T : β → List Bool → Prop) : Prop :=
   BitCompleteUnder (fun enc => SearchReducible enc encB) @𝒞 encB T
@@ -278,6 +283,16 @@ theorem BitSearchHard.searchReducible_of_decoder
     (hpull : (fun u w => S (D.decode u) w) ∈ 𝒞 encBits) :
     SearchReducible encA encB S T :=
   (searchReducible_to_preimage_decode D S).trans (hT (fun u w => S (D.decode u) w) hpull)
+
+/-- A bit-string `TFNP`-complete problem on a `Decoder`-equipped encoding is in `FPSearch`
+exactly when all of `TFNP encBits` is. Requiring a `Decoder encB` rules out promise-subtype
+encodings whose totality is hidden in an uncheckable range. -/
+theorem BitSearchComplete.TFNP_subset_FPSearch_iff {β : Type} {encB : β ↪ List Bool}
+    {T : β → List Bool → Prop} (hT : BitSearchComplete @TFNP encB T) (D : Decoder encB) :
+    T ∈ FPSearch encB ↔ TFNP encBits ⊆ FPSearch encBits :=
+  ⟨fun hTFP _ hR => (hT.2 _ hR).mem_FPSearch hR.1 hTFP,
+    fun hsub => (searchReducible_to_preimage_decode D T).mem_FPSearch hT.1.1
+      (hsub (preimage_mem_TFNP D.computableInPolyTime hT.1))⟩
 
 end Search
 

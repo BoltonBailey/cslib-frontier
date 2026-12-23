@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Computability.Complexity.Classes.MaxNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -43,22 +42,24 @@ private def constantProblem {L : Language} (v : Vocabulary L) :
 private def trueMatrix (L : Language) : MaxNPFormula L where
   relationCount := 0
   arity := Fin.elim0
-  counted := 0
-  witnesses := 0
-  matrix := ⊤
-  matrix_isQF := BoundedFormula.IsQF.top
+  blocks :=
+    [{ counted := 0
+       witnesses := 0
+       matrix := ⊤
+       matrix_isQF := BoundedFormula.IsQF.top }]
 
 private theorem constant_mem_MaxSNP0 {L : Language} [L.IsRelational] (v : Vocabulary L) :
     MaxSNP0 (constantProblem v) := by
-  refine ⟨trueMatrix L, rfl, rfl, ?_, ?_⟩
+  refine ⟨trueMatrix L, fun b hb => by rcases List.mem_singleton.mp hb with rfl; rfl, rfl, ?_, ?_⟩
   · intro a tables
     change tables = [] ↔ (trueMatrix L).solutionVocabulary.WellFormed ⟨a.val.card, tables⟩
     simp [Vocabulary.WellFormed, trueMatrix, ESO.varLanguage.vocabulary]
   · intro a tables _
     change 1 = (trueMatrix L).score v a.val tables
     let _ := v.decode a.val
-    let _ := (trueMatrix L).solutionVocabulary.decode ⟨a.val.card, tables⟩
-    rw [MaxNPFormula.score]
+    let _ := (ESO.varLanguage.vocabulary Fin.elim0 (Equiv.refl _)).decode ⟨a.val.card, tables⟩
+    simp only [MaxNPFormula.score, MaxNPBlock.score, trueMatrix, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero]
     symm
     apply Nat.card_eq_one_iff_unique.mpr
     refine ⟨⟨fun x y => Subtype.ext (funext fun i => i.elim0)⟩, ?_⟩
@@ -66,8 +67,9 @@ private theorem constant_mem_MaxSNP0 {L : Language} [L.IsRelational] (v : Vocabu
     exact Formula.realize_top.mpr trivial
 
 example {L : Language} [L.IsRelational] (v : Vocabulary L) :
-    MaxNP (constantProblem v) ∧ MaxSNP (constantProblem v) :=
-  ⟨(constant_mem_MaxSNP0 v).maxNP, (constant_mem_MaxSNP0 v).maxSNP⟩
+    MaxNP0 (constantProblem v) ∧ MaxNP (constantProblem v) ∧ MaxSNP (constantProblem v) :=
+  ⟨(constant_mem_MaxSNP0 v).maxNP0, (constant_mem_MaxSNP0 v).maxSNP.maxNP,
+    (constant_mem_MaxSNP0 v).maxSNP⟩
 
 /-! ### Nonempty counted block and selected unary relation in `MaxSNP0` -/
 
@@ -91,9 +93,7 @@ private abbrev unaryVocab : Vocabulary unaryLang where
 
 /-- Count elements satisfying both the input unary relation `P` and the selected unary
 relation `S`: `P(x₀) ∧ S(x₀)`. -/
-private abbrev intersectUnaryFormula : MaxNPFormula unaryLang where
-  relationCount := 1
-  arity := fun _ => 1
+private abbrev intersectUnaryBlock : MaxNPBlock unaryLang (fun _ : Fin 1 => 1) where
   counted := 1
   witnesses := 0
   matrix :=
@@ -106,6 +106,11 @@ private abbrev intersectUnaryFormula : MaxNPFormula unaryLang where
   matrix_isQF := BoundedFormula.IsQF.inf
     (BoundedFormula.IsQF.of_isAtomic (BoundedFormula.IsAtomic.rel _ _))
     (BoundedFormula.IsQF.of_isAtomic (BoundedFormula.IsAtomic.rel _ _))
+
+private abbrev intersectUnaryFormula : MaxNPFormula unaryLang where
+  relationCount := 1
+  arity := fun _ => 1
+  blocks := [intersectUnaryBlock]
 
 private theorem list_count_true_eq_card (l : List Bool) (n : ℕ) (hl : l.length = n) :
     l.count true = Nat.card {i : Fin n // l.getD i false = true} := by
@@ -145,11 +150,13 @@ private theorem score_intersectUnary (a : {a : EncodedStructure // unaryVocab.We
   have hlen :
       ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).length = a.val.card := by
     simp only [List.length_zipWith, hp, hs, min_self]
-  rw [list_count_true_eq_card _ a.val.card hlen, MaxNPFormula.score]
+  rw [list_count_true_eq_card _ a.val.card hlen]
+  simp only [MaxNPFormula.score, MaxNPBlock.score, intersectUnaryFormula, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
   let _ := unaryVocab.decode a.val
   let _ := intersectUnaryFormula.solutionVocabulary.decode ⟨a.val.card, tables⟩
   have hrel (x : Fin 1 → Fin a.val.card) :
-      (∃ y : Fin 0 → Fin a.val.card, intersectUnaryFormula.matrix.Realize (Sum.elim x y)) ↔
+      (∃ y : Fin 0 → Fin a.val.card, intersectUnaryBlock.matrix.Realize (Sum.elim x y)) ↔
         ((a.val.tables.getD 0 []).zipWith (· && ·) (tables.getD 0 [])).getD (x 0) false = true := by
     have hidx : tupleIndex (fun _ : Fin 1 => x 0) = (x 0 : ℕ) := by
       simp [tupleIndex_apply]
@@ -162,7 +169,7 @@ private theorem score_intersectUnary (a : {a : EncodedStructure // unaryVocab.We
       rw [List.getD_eq_getElem _ _ hi3, List.getD_eq_getElem _ _ hi1,
         List.getD_eq_getElem _ _ hi2, List.getElem_zipWith]
     have hmat (y : Fin 0 → Fin a.val.card) :
-        intersectUnaryFormula.matrix.Realize (Sum.elim x y) ↔
+        intersectUnaryBlock.matrix.Realize (Sum.elim x y) ↔
           ((a.val.tables.getD 0 []).getD (x 0) false = true ∧
             (tables.getD 0 []).getD (x 0) false = true) := by
       rw [Formula.Realize, BoundedFormula.realize_inf]
@@ -244,11 +251,12 @@ private def intersectUnaryProblem : MaxNPFormula.OptimizationProblem unaryVocab 
   goal := .maximize
 
 private theorem intersectUnary_mem_MaxSNP0 : MaxSNP0 intersectUnaryProblem :=
-  ⟨intersectUnaryFormula, rfl, rfl, fun _ _ => Iff.rfl, fun a tables h =>
-    (score_intersectUnary a tables h).symm⟩
+  ⟨intersectUnaryFormula, by simp [intersectUnaryFormula, intersectUnaryBlock], rfl,
+    fun _ _ => Iff.rfl, fun a tables h => (score_intersectUnary a tables h).symm⟩
 
-example : MaxNP intersectUnaryProblem ∧ MaxSNP intersectUnaryProblem :=
-  ⟨intersectUnary_mem_MaxSNP0.maxNP,
+example : MaxNP0 intersectUnaryProblem ∧ MaxNP intersectUnaryProblem ∧
+    MaxSNP intersectUnaryProblem :=
+  ⟨intersectUnary_mem_MaxSNP0.maxNP0, intersectUnary_mem_MaxSNP0.maxNP0.maxNP,
     MaxSNP.of_lReduction (LReduction.refl _) intersectUnary_mem_MaxSNP0.maxSNP⟩
 
 /-- A 3-element input structure with `P = {0, 2}`. -/
@@ -281,8 +289,10 @@ example :
   have hs2 : intersectUnaryFormula.score unaryVocab sampleUnary sampleUnaryTableTwo = 2 := by
     rw [score_intersectUnary ⟨sampleUnary, sampleUnary_wellFormed⟩ sampleUnaryTableTwo h2]
     decide
-  exact ⟨h1, h2, hs1, hs2,
-    intersectUnaryFormula.score_le_pow unaryVocab sampleUnary sampleUnaryTableTwo⟩
+  exact ⟨h1, h2, hs1, hs2, by
+    simpa only [intersectUnaryFormula, intersectUnaryBlock, List.map_cons, List.map_nil,
+      List.sum_cons, List.sum_nil, Nat.add_zero] using
+      intersectUnaryFormula.score_le_sum_pow unaryVocab sampleUnary sampleUnaryTableTwo⟩
 
 /-! ### Nonempty existential-witness score witness (`witnesses = 1`) -/
 
@@ -306,9 +316,7 @@ private abbrev digraphVocab : Vocabulary digraphLang where
 
 /-- Count vertices `x` having at least one out-neighbor `y` in the selected unary relation `S`:
 `∃ y, E(x, y) ∧ S(y)`. -/
-private abbrev hasEdgeToSelectedFormula : MaxNPFormula digraphLang where
-  relationCount := 1
-  arity := fun _ => 1
+private abbrev hasEdgeToSelectedBlock : MaxNPBlock digraphLang (fun _ : Fin 1 => 1) where
   counted := 1
   witnesses := 1
   matrix :=
@@ -321,6 +329,11 @@ private abbrev hasEdgeToSelectedFormula : MaxNPFormula digraphLang where
   matrix_isQF := BoundedFormula.IsQF.inf
     (BoundedFormula.IsQF.of_isAtomic (BoundedFormula.IsAtomic.rel _ _))
     (BoundedFormula.IsQF.of_isAtomic (BoundedFormula.IsAtomic.rel _ _))
+
+private abbrev hasEdgeToSelectedFormula : MaxNPFormula digraphLang where
+  relationCount := 1
+  arity := fun _ => 1
+  blocks := [hasEdgeToSelectedBlock]
 
 /-- A 3-vertex directed graph with edges `0 → 1` (index 3), `0 → 2` (index 6), and
 `1 → 2` (index 7) under `tupleIndex`. -/
@@ -336,18 +349,19 @@ private theorem score_hasEdgeToSelected (tables : List (List Bool)) :
         ∃ y : Fin 3,
           (sampleDigraph.tables.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y : ℕ) false = true).card := by
-  rw [MaxNPFormula.score]
+  simp only [MaxNPFormula.score, MaxNPBlock.score, hasEdgeToSelectedFormula, List.map_cons,
+    List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
   let _ := digraphVocab.decode sampleDigraph
   let _ := hasEdgeToSelectedFormula.solutionVocabulary.decode ⟨sampleDigraph.card, tables⟩
   have hiff (x : Fin 1 → Fin 3) :
-      (∃ y : Fin 1 → Fin 3, hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y)) ↔
+      (∃ y : Fin 1 → Fin 3, hasEdgeToSelectedBlock.matrix.Realize (Sum.elim x y)) ↔
         ∃ y : Fin 3,
           (sampleDigraph.tables.getD 0 []).getD ((x 0 : ℕ) + (y : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y : ℕ) false = true := by
     have htuple (u v : Fin 3) : tupleIndex ![u, v] = (u : ℕ) + (v : ℕ) * 3 := by
       simp [tupleIndex_apply, Fin.sum_univ_two]
     have hmat (y : Fin 1 → Fin 3) :
-        hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y) ↔
+        hasEdgeToSelectedBlock.matrix.Realize (Sum.elim x y) ↔
           (sampleDigraph.tables.getD 0 []).getD ((x 0 : ℕ) + (y 0 : ℕ) * 3) false = true ∧
           (tables.getD 0 []).getD (y 0 : ℕ) false = true := by
       rw [Formula.Realize, BoundedFormula.realize_inf]
@@ -364,7 +378,7 @@ private theorem score_hasEdgeToSelected (tables : List (List Bool)) :
       fun ⟨y, hy⟩ => ⟨fun _ => y, (hmat (fun _ => y)).mpr hy⟩⟩
   have hcongr :
       Nat.card {x : Fin 1 → Fin 3 //
-        ∃ y : Fin 1 → Fin 3, hasEdgeToSelectedFormula.matrix.Realize (Sum.elim x y)} =
+        ∃ y : Fin 1 → Fin 3, hasEdgeToSelectedBlock.matrix.Realize (Sum.elim x y)} =
       Nat.card {x : Fin 3 //
         ∃ y : Fin 3,
           (sampleDigraph.tables.getD 0 []).getD ((x : ℕ) + (y : ℕ) * 3) false = true ∧
@@ -392,5 +406,233 @@ example :
     rfl
   · rw [score_hasEdgeToSelected]; decide
   · rw [score_hasEdgeToSelected]; decide
+
+/-! ### L-reduction closure gap between `MaxNP0` and `MaxNP` -/
+
+private def minConstantProblem : MaxNPFormula.OptimizationProblem unaryVocab :=
+  { constantProblem unaryVocab with goal := .minimize }
+
+private theorem extraFeasConstantProblem_feasible_mem_P :
+    {p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) |
+      p.2 = [] ∨ p.2 = [ [] ]} ∈
+      P (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) := by
+  refine mem_P.mpr ⟨fun p => p.2.tail.isEmpty && (p.2.getD 0 []).isEmpty, ?_, fun p => ?_⟩
+  · have htail : ComputableInPolyTime
+        (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
+          p.2.tail.isEmpty)
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBool :=
+      (ComputableInPolyTime.listIsEmpty (encA := encBits)).comp
+        ((ComputableInPolyTime.listTail (enc := encBits)).comp (ComputableInPolyTime.snd _ _))
+    have hhead : ComputableInPolyTime
+        (fun p : {a : EncodedStructure // unaryVocab.WellFormed a} × List (List Bool) =>
+          (p.2.getD 0 []).isEmpty)
+        (encProd (MaxNPFormula.encInput unaryVocab) (encList encBits)) encBool :=
+      ComputableInPolyTime.bitsIsEmpty.comp
+        (ComputableInPolyTime.listGetDWithInput (ComputableInPolyTime.snd _ _)
+          (ComputableInPolyTime.const 0) [])
+    exact ComputableInPolyTime.bool_and.comp (htail.prod hhead)
+  · rcases p with ⟨_, l⟩
+    rcases l with _ | ⟨t, ts⟩
+    · simp
+    · cases ts <;> cases t <;> simp
+
+private def extraFeasConstantProblem : MaxNPFormula.OptimizationProblem unaryVocab where
+  solutionDecoder := PartialDecoder.ofDecoder (Decoder.list Decoder.bits)
+  Feasible _ tables := tables = [] ∨ tables = [ [] ]
+  exists_feasible _ := ⟨[], Or.inl rfl⟩
+  feasible_mem_P := extraFeasConstantProblem_feasible_mem_P
+  solution_length_bound := ⟨Polynomial.C ((encList encBits) [ [] ]).length, by
+    intro a b h
+    rcases h with rfl | rfl
+    · simp only [Polynomial.eval_C]
+      decide
+    · simp⟩
+  value _ := 1
+  computableInPolyTime_value := ComputableInPolyTime.const 1
+  goal := .maximize
+
+private def lReduction_to_constant {A : MaxNPFormula.OptimizationProblem unaryVocab}
+    (hfeas : ∀ a, A.Feasible a []) (hval : ∀ p, A.value p = 1) :
+    LReduction A (constantProblem unaryVocab) where
+  mapInstance := id
+  recover := Prod.snd
+  computableInPolyTime_mapInstance := ComputableInPolyTime.id'
+  computableInPolyTime_recover := ComputableInPolyTime.snd _ _
+  optimumFactor := 1
+  optimumFactor_pos := Nat.one_pos
+  errorFactor := 1
+  errorFactor_pos := Nat.one_pos
+  feasible_recover a b hb := by rw [hb]; exact hfeas a
+  optimum_bound a := by
+    obtain ⟨b₁, _, hb₁⟩ := A.exists_optimum a
+    obtain ⟨b₂, _, hb₂⟩ := (constantProblem unaryVocab).exists_optimum a
+    change (constantProblem unaryVocab).optimum a ≤ 1 * A.optimum a
+    rw [← hb₁, ← hb₂, hval]
+    exact le_rfl
+  error_bound a b _ := by
+    obtain ⟨b₁, _, hb₁⟩ := A.exists_optimum a
+    rw [← hb₁, hval, hval, Nat.dist_self]
+    exact Nat.zero_le _
+
+/-- Both `minConstantProblem` (minimizing) and `extraFeasConstantProblem` (maximizing with an
+extra feasible solution) belong to `MaxSNP` and `MaxNP` via L-reduction to `constantProblem`,
+while neither belongs to the unclosed syntactic class `MaxNP0`. -/
+example : MaxSNP minConstantProblem ∧ MaxNP minConstantProblem ∧
+    MaxSNP extraFeasConstantProblem ∧ MaxNP extraFeasConstantProblem ∧
+    ¬ MaxNP0 minConstantProblem ∧ ¬ MaxNP0 extraFeasConstantProblem := by
+  have hmin : MaxSNP minConstantProblem :=
+    MaxSNP.of_lReduction (lReduction_to_constant (fun _ => rfl) fun _ => rfl)
+      (constant_mem_MaxSNP0 unaryVocab).maxSNP
+  have hfeas : MaxSNP extraFeasConstantProblem :=
+    MaxSNP.of_lReduction (lReduction_to_constant (fun _ => Or.inl rfl) fun _ => rfl)
+      (constant_mem_MaxSNP0 unaryVocab).maxSNP
+  refine ⟨hmin, hmin.maxNP, hfeas, hfeas.maxNP, (fun ⟨_, hgoal, _, _⟩ => by cases hgoal), ?_⟩
+  rintro ⟨φ, _, hφf, _⟩
+  have h0 := (hφf ⟨sampleUnary, sampleUnary_wellFormed⟩ []).mp (Or.inl rfl)
+  have h1 := (hφf ⟨sampleUnary, sampleUnary_wellFormed⟩ [ [] ]).mp (Or.inr rfl)
+  have hc0 : 0 = φ.solutionVocabulary.count := h0.1
+  have hc1 : 1 = φ.solutionVocabulary.count := h1.1
+  omega
+
+/-! ### Multi-block `MaxNPFormula` positive witness and single-block separation -/
+
+private inductive TwoUnaryRel : ℕ → Type
+  | p : TwoUnaryRel 1
+  | q : TwoUnaryRel 1
+
+private abbrev twoUnaryLang : Language.{0, 0} where
+  Functions _ := Empty
+  Relations := TwoUnaryRel
+
+private instance : twoUnaryLang.IsRelational :=
+  fun _ => inferInstanceAs (IsEmpty Empty)
+
+private abbrev twoUnaryVocab : Vocabulary twoUnaryLang where
+  count := 2
+  symbol :=
+    { toFun := fun i => if i.val = 0 then ⟨1, .p⟩ else ⟨1, .q⟩
+      invFun := fun r => match r with
+        | ⟨_, .p⟩ => ⟨0, by decide⟩
+        | ⟨_, .q⟩ => ⟨1, by decide⟩
+      left_inv := fun i => by fin_cases i <;> rfl
+      right_inv := fun r => match r with
+        | ⟨_, .p⟩ => rfl
+        | ⟨_, .q⟩ => rfl }
+
+private abbrev twoUnaryBlock (r : TwoUnaryRel 1) : MaxNPBlock twoUnaryLang Fin.elim0 where
+  counted := 1
+  witnesses := 0
+  matrix :=
+    Relations.formula
+      (Sum.inl r : (twoUnaryLang.sum (ESO.varLanguage Fin.elim0)).Relations 1)
+      (fun _ => Term.var (.inl 0))
+  matrix_isQF := BoundedFormula.IsQF.of_isAtomic (BoundedFormula.IsAtomic.rel _ _)
+
+/-- Two-block formula summing `|{x : P(x)}| + |{x : Q(x)}|`. -/
+private abbrev sumTwoUnaryFormula : MaxNPFormula twoUnaryLang where
+  relationCount := 0
+  arity := Fin.elim0
+  blocks := [twoUnaryBlock .p, twoUnaryBlock .q]
+
+private theorem score_twoUnaryBlock (a : {a : EncodedStructure // twoUnaryVocab.WellFormed a})
+    (tables : List (List Bool)) (idx : Fin 2) (r : TwoUnaryRel 1)
+    (hidx : twoUnaryVocab.symbol idx = ⟨1, r⟩) :
+    (twoUnaryBlock r).score twoUnaryVocab a.val tables =
+      (a.val.tables.getD idx.val []).count true := by
+  have hlen : (a.val.tables.getD idx.val []).length = a.val.card := by
+    have h := a.property.2 idx
+    rw [Vocabulary.arity, hidx] at h
+    simpa using h
+  rw [list_count_true_eq_card _ a.val.card hlen, MaxNPBlock.score]
+  let _ := twoUnaryVocab.decode a.val
+  let _ := (ESO.varLanguage.vocabulary Fin.elim0 (Equiv.refl _)).decode ⟨a.val.card, tables⟩
+  have hinv : twoUnaryVocab.symbol.symm ⟨1, r⟩ = idx :=
+    twoUnaryVocab.symbol.symm_apply_eq.mpr hidx.symm
+  have hrel (x : Fin 1 → Fin a.val.card) :
+      (∃ y : Fin 0 → Fin a.val.card, (twoUnaryBlock r).matrix.Realize (Sum.elim x y)) ↔
+        (a.val.tables.getD idx.val []).getD (x 0) false = true := by
+    have hidx0 : tupleIndex (fun _ : Fin 1 => x 0) = (x 0 : ℕ) := by simp [tupleIndex_apply]
+    have hmat (y : Fin 0 → Fin a.val.card) :
+        (twoUnaryBlock r).matrix.Realize (Sum.elim x y) ↔
+          (a.val.tables.getD idx.val []).getD (x 0) false = true := by
+      change (a.val.tables.getD (twoUnaryVocab.symbol.symm ⟨1, r⟩).val []).getD
+        (tupleIndex fun _ : Fin 1 => x 0) false = true ↔ _
+      rw [hinv, hidx0]
+    exact ⟨fun ⟨y, hy⟩ => (hmat y).mp hy, fun h => ⟨Fin.elim0, (hmat Fin.elim0).mpr h⟩⟩
+  refine Nat.card_congr
+    { toFun := fun x => ⟨x.val 0, (hrel x.val).mp x.property⟩
+      invFun := fun i => ⟨fun _ => i.val, (hrel (fun _ => i.val)).mpr i.property⟩
+      left_inv := fun x => Subtype.ext (funext fun j => by rw [Fin.eq_zero j])
+      right_inv := fun _ => rfl }
+
+private theorem sumTwoUnaryProblem_value_polytime :
+    ComputableInPolyTime
+      (fun p : {a : EncodedStructure // twoUnaryVocab.WellFormed a} × List (List Bool) =>
+        (p.1.val.tables.getD 0 []).count true + (p.1.val.tables.getD 1 []).count true)
+      (encProd (MaxNPFormula.encInput twoUnaryVocab) (encList encBits)) encNat := by
+  have hval : ComputableInPolyTime
+      (fun a : {a : EncodedStructure // twoUnaryVocab.WellFormed a} => a.val)
+      (MaxNPFormula.encInput twoUnaryVocab) encStructure :=
+    ComputableInPolyTime.of_eq fun _ => rfl
+  have htabs := encStructure_tables_polyTime
+    (hval.comp (ComputableInPolyTime.fst (MaxNPFormula.encInput twoUnaryVocab) (encList encBits)))
+  have ht0 := ComputableInPolyTime.bitsCountWithInput
+    (ComputableInPolyTime.listGetDWithInput htabs (ComputableInPolyTime.const 0) [])
+    (ComputableInPolyTime.const true)
+  have ht1 := ComputableInPolyTime.bitsCountWithInput
+    (ComputableInPolyTime.listGetDWithInput htabs (ComputableInPolyTime.const 1) [])
+    (ComputableInPolyTime.const true)
+  exact ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_add' ht0 ht1)
+
+private def sumTwoUnaryProblem : MaxNPFormula.OptimizationProblem twoUnaryVocab where
+  solutionDecoder := PartialDecoder.ofDecoder (Decoder.list Decoder.bits)
+  Feasible _ tables := tables = []
+  exists_feasible _ := ⟨[], rfl⟩
+  feasible_mem_P := mem_P.mpr ⟨fun p => p.2.isEmpty,
+    (ComputableInPolyTime.listIsEmpty (encA := encBits)).comp (ComputableInPolyTime.snd _ _),
+    fun _ => List.isEmpty_iff.symm⟩
+  solution_length_bound := ⟨Polynomial.C ((encList encBits) []).length, by
+    intro a b h; subst b; simp⟩
+  value p := (p.1.val.tables.getD 0 []).count true + (p.1.val.tables.getD 1 []).count true
+  computableInPolyTime_value := sumTwoUnaryProblem_value_polytime
+  goal := .maximize
+
+/-- Positive 2-block witness (`|{x : P(x)}| + |{x : Q(x)}|` attains `2` on a 1-element domain)
+and negative single-block witness (no formula with at most one block can describe it). -/
+example :
+    let a₁ : EncodedStructure := ⟨1, [ [true], [true] ]⟩
+    MaxSNP0 sumTwoUnaryProblem ∧
+    sumTwoUnaryFormula.score twoUnaryVocab a₁ [] = 2 ∧
+    ¬ ∃ φ : MaxNPFormula twoUnaryLang, φ.blocks.length ≤ 1 ∧
+      φ.Describes sumTwoUnaryProblem := by
+  intro a₁
+  have ha₁ : twoUnaryVocab.WellFormed a₁ := ⟨rfl, fun i => by fin_cases i <;> rfl⟩
+  have hdesc : sumTwoUnaryFormula.Describes sumTwoUnaryProblem := by
+    refine ⟨rfl, fun a tables => ?_, fun a tables _ => ?_⟩
+    · change tables = [] ↔ sumTwoUnaryFormula.solutionVocabulary.WellFormed ⟨a.val.card, tables⟩
+      simp [Vocabulary.WellFormed, sumTwoUnaryFormula, ESO.varLanguage.vocabulary]
+    · simp only [MaxNPFormula.score, sumTwoUnaryFormula, List.map_cons, List.map_nil,
+        List.sum_cons, List.sum_nil, Nat.add_zero]
+      rw [score_twoUnaryBlock a tables ⟨0, by decide⟩ .p rfl,
+        score_twoUnaryBlock a tables ⟨1, by decide⟩ .q rfl]
+      rfl
+  refine ⟨⟨sumTwoUnaryFormula, by simp [sumTwoUnaryFormula, twoUnaryBlock], hdesc⟩, ?_, ?_⟩
+  · have h := hdesc.2.2 ⟨a₁, ha₁⟩ [] rfl
+    exact h.symm.trans rfl
+  · rintro ⟨φ, hlen, _, _, hval⟩
+    have hsc : 2 = φ.score twoUnaryVocab a₁ [] := hval ⟨a₁, ha₁⟩ [] rfl
+    have hle := φ.score_le_sum_pow twoUnaryVocab a₁ []
+    cases hbl : φ.blocks with
+    | nil =>
+      rw [MaxNPFormula.score, hbl] at hsc
+      simp at hsc
+    | cons b bs =>
+      rw [hbl] at hlen hle
+      have hbs : bs = [] := List.eq_nil_of_length_eq_zero (by
+        simp only [List.length_cons] at hlen; omega)
+      subst hbs
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero] at hle
+      rw [show a₁.card = 1 from rfl, one_pow] at hle
+      omega
 
 end CslibFrontierTests.MaxNP

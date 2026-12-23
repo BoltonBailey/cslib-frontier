@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option -- shake: keep
 
 /-!
 # Search problems relative to an oracle
@@ -83,7 +83,9 @@ def FPSearchWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     ComputableInPolyTimeWithOracle A f enc (encSilentOption encBits) ∧ SolvesSearch R f}
 
 /-- The total search problems in `FNPWithOracle A enc`: `Cslib.Complexity.TFNP` relative to the
-oracle language `A`. -/
+oracle language `A`. This matches classical `TFNP^A` when `Set.range enc ∈ PWithOracle A encBits`
+(in particular for `encBits` or a `Turing.MultiTapeTM.Decoder`-equipped encoding); on an arbitrary
+promise subtype, `IsTotalSearch` enforces totality only over `α`. -/
 def TFNPWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
   {R | R ∈ FNPWithOracle A enc ∧ IsTotalSearch R}
 
