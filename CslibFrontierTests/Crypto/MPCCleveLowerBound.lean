@@ -852,7 +852,7 @@ private noncomputable def seqXorScheme : BitSelectionScheme where
   partyB := seqXorParty
 
 private theorem isPPT_seqXorParty : seqXorParty.IsPPT := by
-  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ⟨0, fun _ => 1, by fun_prop, ?_, ?_, ?_⟩⟩
   · dsimp only [seqXorParty]
     realize_ppt
   · dsimp only [seqXorParty]
@@ -863,11 +863,13 @@ private theorem isPPT_seqXorParty : seqXorParty.IsPPT := by
     realize_ppt
   · intro _ _ st
     exact Nat.le_add_right _ _
-  · intro _ _ ⟨a, b⟩
+  · intro _ _ _
+    simp [seqXorParty]
+  · intro _ _ ⟨a, b⟩ msg
     change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-      (a, false)).length ≤
+      (a, msg.getD 0 false)).length ≤
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-        (a, b)).length + 0
+        (a, b)).length + 0 * msg.length + 1
     simp [Turing.MultiTapeTM.encBool_apply]
 
 private theorem isPPT_seqXorScheme : seqXorScheme.IsPPT := by
@@ -918,7 +920,7 @@ private noncomputable def indepFairScheme : BitSelectionScheme where
   partyB := indepFairParty
 
 private theorem isPPT_indepFairParty : indepFairParty.IsPPT := by
-  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ⟨0, fun _ => 0, by fun_prop, ?_, ?_, ?_⟩⟩
   · dsimp only [indepFairParty]
     realize_ppt
   · dsimp only [indepFairParty]
@@ -930,7 +932,9 @@ private theorem isPPT_indepFairParty : indepFairParty.IsPPT := by
   · intro _ _ _
     exact Nat.le_add_right _ _
   · intro _ _ _
-    exact Nat.le_add_right _ _
+    simp [indepFairParty]
+  · intro _ _ _ _
+    simp [indepFairParty]
 
 /-- Concrete `0`-round independent fair-coin `BitSelectionScheme` witness: proves `IsPPT` and
 `IsSecure` (with identically zero bias against every `FaultyParty`), demonstrating that `IsSecure`
@@ -991,7 +995,7 @@ private theorem length_encBoolPair_eq (a b c d : Bool) :
 
 private theorem isPPT_multiXor4Scheme : multiXor4Scheme.IsPPT := by
   have hparty : multiXor4Party.IsPPT := by
-    refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, ?_, ?_⟩⟩
+    refine ⟨?_, ?_, ?_, ?_, ⟨0, fun _ => 1, by fun_prop, ?_, ?_, ?_⟩⟩
     · dsimp only [multiXor4Party]
       realize_ppt
     · dsimp only [multiXor4Party]
@@ -1005,28 +1009,21 @@ private theorem isPPT_multiXor4Scheme : multiXor4Scheme.IsPPT := by
       change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
         (multiXor4Party.send n j (a, b)).1).length ≤
         (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-          (a, b)).length + 0
+          (a, b)).length + 1
       rw [h, length_encBoolPair_eq x y a b]
-      exact Nat.le_add_right _ _
-    · intro _ _ ⟨a, b⟩
+      omega
+    · intro _ _ _
+      simp [multiXor4Party]
+    · intro _ _ ⟨a, b⟩ msg
       change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
         (a, _)).length ≤
         (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-          (a, b)).length + 0
+          (a, b)).length + 0 * msg.length + 1
       rw [length_encBoolPair_eq a _ a b]
-      exact Nat.le_add_right _ _
-  refine ⟨?_, fun _ => hparty, ⟨fun _ => 1, by fun_prop, ?_, ?_⟩⟩
-  · dsimp only [multiXor4Scheme]
-    realize_ppt
-  · intro _ _ _ _
-    simp [multiXor4Scheme, multiXor4Party]
-  · intro _ _ _ ⟨a, b⟩ msg
-    change (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-      (a, _)).length ≤
-      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBool Turing.MultiTapeTM.encBool
-        (a, b)).length + msg.length + 1
-    rw [length_encBoolPair_eq a _ a b]
-    omega
+      omega
+  refine ⟨?_, fun _ => hparty⟩
+  dsimp only [multiXor4Scheme]
+  realize_ppt
 
 private theorem agreeProb_multiXor4Scheme (m : ℕ) (i j : Fin 4) :
     multiXor4Scheme.agreeProb i j m = 1 := by
@@ -1127,12 +1124,86 @@ private noncomputable def zeroBiasedOrScheme : BitSelectionScheme where
   partyB := zeroBiasedOrParty
 
 private theorem isPPT_zeroBiasedOrParty : zeroBiasedOrParty.IsPPT := by
-  refine ⟨?_, ?_, ?_, ?_, ⟨fun _ => 0, by fun_prop, fun _ _ _ => Nat.le_add_right _ _,
-    fun _ _ _ => Nat.le_add_right _ _⟩⟩
+  refine ⟨?_, ?_, ?_, ?_, ⟨0, fun _ => 0, by fun_prop, fun _ _ _ => Nat.le_add_right _ _,
+    fun _ _ _ => by simp [zeroBiasedOrParty], fun _ _ _ _ => by simp [zeroBiasedOrParty]⟩⟩
   · dsimp only [zeroBiasedOrParty]; realize_ppt
   · dsimp only [zeroBiasedOrParty]; realize_ppt
   · dsimp only [zeroBiasedOrParty]; realize_ppt
   · dsimp only [zeroBiasedOrParty]; realize_ppt
+
+/-- Soundness and non-vacuity witnesses for the strengthened `InteractiveParty.IsPPT` resource
+class:
+1. A party doubling its state on non-empty incoming messages (`st ++ st`) is rejected.
+2. A party echoing its entire state as an outgoing message (`(st, st)`) is rejected.
+3. A non-trivial transcript-recording party reading parameter `n` and appending arbitrary incoming
+   messages satisfies `InteractiveParty.IsPPT` and `execRounds_encState_length_le`. -/
+private noncomputable def doublingRecvParty : InteractiveParty where
+  State := List Bool
+  encState := Turing.MultiTapeTM.encBits
+  init _ := pure [true]
+  send _ _ st := (st, [true])
+  recv _ _ st msg := if msg.isEmpty then st else st ++ st
+  output _ st := st.headD false
+
+private noncomputable def echoStateMsgParty : InteractiveParty where
+  State := List Bool
+  encState := Turing.MultiTapeTM.encBits
+  init _ := pure [true]
+  send _ _ st := (st, st)
+  recv _ _ st msg := st ++ msg
+  output _ st := st.headD false
+
+private noncomputable def transcriptParty : InteractiveParty where
+  State := List Bool
+  encState := Turing.MultiTapeTM.encBits
+  init n := Cslib.BitString.sampleList (n + 1)
+  send n _ st :=
+    (st, if st.headD false then List.replicate (n + 1) true else List.replicate (n + 1) false)
+  recv _ _ st msg := st ++ msg
+  output _ st := st.headD false
+
+private theorem not_isPPT_doublingRecvParty : ¬ doublingRecvParty.IsPPT := by
+  intro h
+  obtain ⟨C, g, _, _, _, hrecv⟩ := h.state_growth
+  have hbad := hrecv 0 0 (List.replicate (C + g 0 + 1) true) [true]
+  change (List.replicate (C + g 0 + 1) true ++ List.replicate (C + g 0 + 1) true).length ≤
+    (List.replicate (C + g 0 + 1) true).length + C * [true].length + g 0 at hbad
+  simp only [List.length_append, List.length_replicate, List.length_singleton] at hbad
+  omega
+
+private theorem not_isPPT_echoStateMsgParty : ¬ echoStateMsgParty.IsPPT := by
+  intro h
+  obtain ⟨_, g, _, _, hmsg, _⟩ := h.state_growth
+  have hbad := hmsg 0 0 (List.replicate (g 0 + 1) true)
+  simp [echoStateMsgParty] at hbad
+
+private theorem isPPT_transcriptParty : transcriptParty.IsPPT := by
+  refine ⟨?_, ?_, ?_, ?_, ⟨1, fun n => n + 1, by fun_prop, ?_, ?_, ?_⟩⟩
+  · realize_ppt [transcriptParty]
+  · realize_ppt [transcriptParty]
+  · realize_ppt [transcriptParty]
+  · realize_ppt [transcriptParty]
+  · intro _ _ _
+    exact Nat.le_add_right _ _
+  · intro n _ st
+    dsimp only [transcriptParty]
+    split_ifs <;> simp
+  · intro n _ (st : List Bool) msg
+    change (st ++ msg).length ≤ st.length + 1 * msg.length + (n + 1)
+    simp only [List.length_append, one_mul]
+    omega
+
+example :
+    ¬ doublingRecvParty.IsPPT ∧ ¬ echoStateMsgParty.IsPPT ∧ transcriptParty.IsPPT ∧
+      ∃ h : ℕ → ℕ, Cslib.PolynomiallyBounded h ∧ ∀ n start rem stA stB,
+        (transcriptParty.encState
+            (execRounds transcriptParty transcriptParty n start rem stA stB).1).length ≤
+          (transcriptParty.encState stA).length + rem * h n ∧
+        (transcriptParty.encState
+            (execRounds transcriptParty transcriptParty n start rem stA stB).2).length ≤
+          (transcriptParty.encState stB).length + rem * h n :=
+  ⟨not_isPPT_doublingRecvParty, not_isPPT_echoStateMsgParty, isPPT_transcriptParty,
+    execRounds_encState_length_le isPPT_transcriptParty isPPT_transcriptParty⟩
 
 private theorem isPPT_zeroBiasedOrScheme : zeroBiasedOrScheme.IsPPT :=
   ⟨by dsimp only [zeroBiasedOrScheme]; realize_ppt,

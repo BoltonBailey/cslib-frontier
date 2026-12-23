@@ -662,19 +662,13 @@ structure MultiBitSelectionScheme (m : ℕ) where
   party : Fin m → InteractiveParty
 
 /-- Uniform strict PPT certificate for a `MultiBitSelectionScheme m`: `rounds` is unary
-polynomial-time, each party is uniform strict PPT, and outgoing message lengths together with
-additive-in-message receive state growth are polynomially bounded across all parties. -/
+polynomial-time and every party `i : Fin m` is uniform strict PPT (which already provides
+polynomially bounded outgoing message length and additive-in-message `recv` state growth). -/
 structure MultiBitSelectionScheme.IsPPT {m : ℕ} (M : MultiBitSelectionScheme m) : Prop where
   /-- Round count `r(n)` is computable in polynomial time in unary. -/
   rounds_poly : ComputableInPolyTime M.rounds encUnary encUnary
   /-- Every party `i : Fin m` is uniform strict PPT. -/
   party_ppt : ∀ i, (M.party i).IsPPT
-  /-- Shared polynomial bound on outgoing message length and additive-in-message `recv` growth. -/
-  comm_growth : ∃ g : ℕ → ℕ, PolynomiallyBounded g ∧
-    (∀ i n j st, ((M.party i).send n j st).2.length ≤ g n) ∧
-    (∀ i n j st msg,
-      ((M.party i).encState ((M.party i).recv n j st msg)).length ≤
-        ((M.party i).encState st).length + msg.length + g n)
 
 /-- Execute a single multiparty communication step `k` at security parameter `n`. -/
 @[expose] def execMultiStep {m : ℕ} (M : MultiBitSelectionScheme m) (n k : ℕ)
@@ -925,12 +919,13 @@ private theorem coalitionParty_recv_poly {m : ℕ} (M : MultiBitSelectionScheme 
 private theorem coalitionParty_state_growth {m : ℕ} (M : MultiBitSelectionScheme m) (hPPT : M.IsPPT)
     (side : Fin m → Fin 2) (c : Fin 2) (rep : Fin m) (hrep : side rep = c) :
     let P := coalitionParty M side c rep hrep
-    ∃ g : ℕ → ℕ, PolynomiallyBounded g ∧
+    ∃ (C : ℕ) (g : ℕ → ℕ), PolynomiallyBounded g ∧
       (∀ n j st, (P.encState (P.send n j st).1).length ≤ (P.encState st).length + g n) ∧
-      (∀ n j st, (P.encState (P.recv n j st [])).length ≤ (P.encState st).length + g n) := by
+      (∀ n j st, (P.send n j st).2.length ≤ g n) ∧
+      (∀ n j st msg, (P.encState (P.recv n j st msg)).length ≤
+        (P.encState st).length + C * msg.length + g n) := by
   let Idx := {i : Fin m // side i = c}
-  obtain ⟨gC, hgC, hmsg, hrecv_len⟩ := hPPT.comm_growth
-  choose gI hgI hgs _ using fun i => (hPPT.party_ppt i).state_growth
+  choose cI gI hgI hgs hgm hgr using fun i => (hPPT.party_ppt i).state_growth
   have hgS : PolynomiallyBounded (fun n => ∑ i : Fin m, gI i n) := by
     suffices ∀ s : Finset (Fin m), PolynomiallyBounded (fun n => ∑ i ∈ s, gI i n) from this _
     intro s
@@ -939,55 +934,87 @@ private theorem coalitionParty_state_growth {m : ℕ} (M : MultiBitSelectionSche
     | cons a s _ ih =>
       have := hgI a
       simpa only [Finset.sum_cons] using (by fun_prop : PolynomiallyBounded _)
+  let cMax : ℕ := ∑ i : Fin m, cI i
   let gS : ℕ → ℕ := fun n => ∑ i : Fin m, gI i n
-  have hbound_dpi (n : ℕ) (st st' : ∀ i : Idx, (M.party i.val).State)
+  have hcI_le (i : Fin m) : cI i ≤ cMax :=
+    Finset.single_le_sum (f := cI) (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+  have hgI_le (i : Fin m) (n : ℕ) : gI i n ≤ gS n :=
+    Finset.single_le_sum (f := fun j => gI j n) (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
+  have hbound_dpi (n : ℕ) (st st' : ∀ i : Idx, (M.party i.val).State) (B : ℕ)
       (hstep : ∀ i : Idx, ((M.party i.val).encState (st' i)).length ≤
-        ((M.party i.val).encState (st i)).length + (gS n + 2 * gC n)) :
+        ((M.party i.val).encState (st i)).length + B) :
       (encDPi (fun i : Idx => (M.party i.val).encState) st').length ≤
-        (encDPi (fun i : Idx => (M.party i.val).encState) st).length +
-          2 * m * (gS n + 2 * gC n) := by
+        (encDPi (fun i : Idx => (M.party i.val).encState) st).length + 2 * m * B := by
     rw [length_encDPi, length_encDPi]
     have hsum : ∑ i : Idx, (2 * ((M.party i.val).encState (st' i)).length + 1) ≤
         (∑ i : Idx, (2 * ((M.party i.val).encState (st i)).length + 1)) +
-          Fintype.card Idx * (2 * (gS n + 2 * gC n)) := by
+          Fintype.card Idx * (2 * B) := by
       rw [← smul_eq_mul, ← Finset.card_univ, ← Finset.sum_const, ← Finset.sum_add_distrib]
       exact Finset.sum_le_sum fun i _ => by linarith [hstep i]
     have hcard : Fintype.card Idx ≤ m := by simpa using Fintype.card_subtype_le fun i => side i = c
-    linarith [Nat.mul_le_mul_right (2 * (gS n + 2 * gC n)) hcard]
-  refine ⟨fun n => 2 * m * (gS n + 2 * gC n), by fun_prop, ?_, ?_⟩
+    linarith [Nat.mul_le_mul_right (2 * B) hcard]
+  refine ⟨2 * m * cMax, fun n => (2 * m * (cMax + 1) + 1) * gS n, by fun_prop, ?_, ?_, ?_⟩
   · dsimp only [coalitionParty]
     intro n k st
     by_cases hlen : 0 < M.roundSteps.length
     · simp only [hlen, ↓reduceDIte]
       by_cases hs : side (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1 = c
       · simp only [hs, ↓reduceDIte]
-        refine hbound_dpi n st _ fun i => ?_
-        by_cases hi : i.val = (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1
-        · rcases i with ⟨i, hi_side⟩
-          dsimp only at hi ⊢
-          subst hi
-          simpa only [↓reduceDIte] using (hgs _ n k (st ⟨_, hi_side⟩)).trans
-            (Nat.add_le_add_left ((Finset.single_le_sum (f := fun j => gI j n)
-              (fun _ _ => Nat.zero_le _) (Finset.mem_univ _)).trans (Nat.le_add_right _ _)) _)
-        · simp only [hi, ↓reduceDIte]
-          split_ifs
-          · exact (hrecv_len i.val n k (st i) _).trans
-              ((Nat.add_le_add_right (Nat.add_le_add_left (hmsg _ n k (st ⟨_, hs⟩)) _) _).trans
-                (by omega))
-          · omega
+        refine (hbound_dpi n st _ ((cMax + 1) * gS n) fun i => ?_).trans ?_
+        · by_cases hi : i.val = (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1
+          · rcases i with ⟨i, hi_side⟩
+            dsimp only at hi ⊢
+            have h2 := hgI_le i n
+            subst hi
+            simp only [↓reduceDIte]
+            have h1 := hgs _ n k (st ⟨_, hi_side⟩)
+            exact (h1.trans (Nat.add_le_add_left h2 _)).trans
+              (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos cMax)) _)
+          · simp only [hi, ↓reduceDIte]
+            split_ifs
+            · have h1 := hgr i.val n k (st i)
+                ((M.party (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1).send
+                  n k (st ⟨_, hs⟩)).2
+              have h2 := hgm _ n k (st ⟨_, hs⟩)
+              have h3 := hcI_le i.val
+              have h4 := hgI_le i.val n
+              have h5 := hgI_le (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1 n
+              have hmul : cI i.val *
+                  ((M.party (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1).send
+                    n k (st ⟨_, hs⟩)).2.length ≤ cMax * gS n :=
+                Nat.mul_le_mul h3 (h2.trans h5)
+              nlinarith
+            · omega
+        · exact Nat.add_le_add_left
+            (Nat.mul_assoc _ _ _ ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)) _
       · simpa only [hs, ↓reduceDIte] using Nat.le_add_right _ _
     · simpa only [hlen, ↓reduceDIte] using Nat.le_add_right _ _
   · dsimp only [coalitionParty]
     intro n k st
     split_ifs with hlen hs
-    · exact Nat.le_add_right _ _
-    · refine hbound_dpi n st _ fun i => ?_
-      split_ifs
-      · have h1 := hrecv_len i.val n k (st i) []
-        rw [List.length_nil] at h1
-        omega
-      · omega
-    · exact Nat.le_add_right _ _
+    · dsimp only
+      have h1 := hgm _ n k (st ⟨_, hs⟩)
+      have h2 := hgI_le (M.roundSteps.get ⟨k % M.roundSteps.length, Nat.mod_lt _ hlen⟩).1 n
+      exact (h1.trans h2).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+  · dsimp only [coalitionParty]
+    intro n k st msg
+    split_ifs with hlen hs
+    · omega
+    · refine (hbound_dpi n st _ (cMax * msg.length + gS n) fun i => ?_).trans ?_
+      · split_ifs
+        · have h1 := hgr i.val n k (st i) msg
+          have h2 := hcI_le i.val
+          have h3 := hgI_le i.val n
+          have hmul : cI i.val * msg.length ≤ cMax * msg.length := Nat.mul_le_mul_right _ h2
+          omega
+        · omega
+      · rw [Nat.mul_add, ← Nat.mul_assoc (2 * m) cMax msg.length, ← Nat.add_assoc]
+        exact Nat.add_le_add_left
+          (Nat.mul_le_mul_right (gS n) (by nlinarith)) _
+    · omega
 
 /-- Uniform strict PPT certificate for `twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁`, derived
 directly from `M.IsPPT`. -/

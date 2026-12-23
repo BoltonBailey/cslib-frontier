@@ -101,8 +101,10 @@ register_result "cleve-computational-coin-flip-impossibility" where
     the explicit fail-stop strategies cleveFaultyA and cleveFaultyB. Simplifications relative to \
     Cleve (STOC '86, cleve1986.pdf, pp. 364–369): (a) honest parties (BitSelectionScheme.IsPPT, \
     MultiBitSelectionScheme.IsPPT) and faulty parties are uniform strict PPT interactive \
-    machines, with honest parties additionally satisfying polynomially bounded additive per-step \
-    state and message growth (state_growth, comm_growth), and faulty parties receive \
+    machines satisfying polynomially bounded per-round state growth and outgoing message lengths \
+    across all incoming messages (state_growth: send state growth and message length ≤ g(n), \
+    and recv state growth ≤ C·|msg| + g(n), certifying polynomial multi-round state via \
+    execRounds_encState_length_le), and faulty parties receive \
     polynomial-length non-uniform advice (realizing the non-uniform step/trigger choice of \
     Cleve's proof via AbortAdvice of encoded length 2·target + 5), whereas Cleve models both \
     honest and faulty processors as non-uniform poly(n)-size circuit families (pp. 365, 367); \

@@ -30,12 +30,13 @@ with no new `CslibFrontierResults` registry entry):
 1. **Finite-control faulty-party resource models (`FaultyControlProfile`, `WithinFaultyControl`):**
    * `FaultyControlProfile` bundles `ControlTime.ControlProfile` `(tapes, states, profile)` budgets
      for `init` (`WithinControlProfile`) and deterministic `(send, recv, output)`
-     (`Turing.MultiTapeTM.ComputesFunInControlTime`), together with per-parameter `stateGrowth` and
-     `adviceLen` (`WithinFaultyMachine`, `WithinFaultyControl`). Keeping machine dimensions
-     `(tapes, states)` fixed independently of `n` rules out `#5285` non-uniform control-state
-     inflation (while `WithinFaultyMachine.pos_states` verifies that `states = 0` rejects every
-     machine). As in `FaultyParty.IsPPT`, `stateGrowth` bounds only `send` and empty/quit-message
-     `recv _ _ _ []` (`recv` on non-empty messages is unconstrained by `stateGrowth`).
+     (`Turing.MultiTapeTM.ComputesFunInControlTime`), together with per-parameter `stateGrowth`,
+     constant `recvMsgFactor`, and `adviceLen` (`WithinFaultyMachine`, `WithinFaultyControl`).
+     Keeping machine dimensions `(tapes, states)` fixed independently of `n` rules out `#5285`
+     non-uniform control-state inflation (while `WithinFaultyMachine.pos_states` verifies that
+     `states = 0` rejects every machine). Matching `FaultyParty.IsPPT`, `stateGrowth n` bounds
+     `send` state growth and outgoing message length, and `recvMsgFactor * msg.length +
+     stateGrowth n` bounds `recv` state growth across all incoming messages `msg`.
    * `WithinFaultyMachine.isPPT` and `exists_faultyControlProfile_of_isPPT` give a bidirectional
      bridge between uniform `FaultyParty.IsPPT` and polynomial `FaultyControlProfile`s.
 2. **Concrete `Game.Concrete` interface and asymptotic recovery:**
@@ -127,9 +128,9 @@ open scoped ENNReal NNReal unitInterval
 
 /-- Concrete finite-control resource profile for a `FaultyParty` and its advice string at security
 parameter `n`, reusing `ControlProfile` `(tapes, states, profile)` budgets across `init`, `send`,
-`recv`, and `output`. Note: `stateGrowth n` bounds additive state-length growth only on `send` and
-quit-message `recv _ _ _ []` (matching `FaultyParty.IsPPT`); `recv` on non-empty messages is
-unconstrained by `stateGrowth`. -/
+`recv`, and `output`. Matching `FaultyParty.IsPPT`, `stateGrowth n` bounds `send` state growth and
+outgoing message length, and `recvMsgFactor * msg.length + stateGrowth n` bounds `recv` state growth
+across all incoming messages `msg`. -/
 structure FaultyControlProfile where
   /-- Finite-control profile for the randomized `init` stage. -/
   init : ControlProfile
@@ -139,7 +140,9 @@ structure FaultyControlProfile where
   recv : ControlProfile
   /-- Finite-control profile for deterministic `output`. -/
   output : ControlProfile
-  /-- Additive state-length growth budget on `send` and quit-message `recv _ _ _ []`. -/
+  /-- Fixed linear multiplier on incoming message length for `recv` state growth. -/
+  recvMsgFactor : ℕ
+  /-- Additive per-round state-length growth and outgoing message-length budget. -/
   stateGrowth : ℕ → ℕ
   /-- Encoded advice-length cap indexed by security parameter `n`. -/
   adviceLen : ℕ → ℕ
@@ -156,10 +159,12 @@ namespace FaultyControlProfile
     (∀ m, P₁.recv.profile m ≤ P₂.recv.profile m) ∧
     P₁.output.tapes ≤ P₂.output.tapes ∧ P₁.output.states ≤ P₂.output.states ∧
     (∀ m, P₁.output.profile m ≤ P₂.output.profile m) ∧
+    P₁.recvMsgFactor ≤ P₂.recvMsgFactor ∧
     (∀ n, P₁.stateGrowth n ≤ P₂.stateGrowth n) ∧ (∀ n, P₁.adviceLen n ≤ P₂.adviceLen n)
 
 /-- A `FaultyControlProfile` is polynomial when all four stage step schedules, `stateGrowth`, and
-`adviceLen` are polynomially bounded (while tape counts and state cardinalities are fixed). -/
+`adviceLen` are polynomially bounded (while tape counts, state cardinalities, and `recvMsgFactor`
+are fixed). -/
 @[expose] def IsPolynomial (P : FaultyControlProfile) : Prop :=
   PolynomiallyBounded P.init.profile ∧ PolynomiallyBounded P.send.profile ∧
     PolynomiallyBounded P.recv.profile ∧ PolynomiallyBounded P.output.profile ∧
@@ -169,8 +174,8 @@ end FaultyControlProfile
 
 /-- Machine-level finite-control admissibility for a uniform `FaultyParty` under `P` (independent
 of the specific advice string `adv`). Fixing `(tapes, states)` independently of `n` prevents `#5285`
-control-state inflation; the `stateGrowth` conjuncts match `FaultyParty.IsPPT` (`send` and
-empty-message `recv _ _ _ []` only). -/
+control-state inflation; the growth conjuncts match `FaultyParty.IsPPT` across `send` state growth,
+outgoing message length, and `recv` state growth on every incoming message `msg`. -/
 @[expose] def WithinFaultyMachine (P : FaultyControlProfile) (F : FaultyParty) : Prop :=
   WithinControlProfile (Encoding.encProd encUnary F.encAdvice) F.encState 0 P.init
       (fun p => F.init p.1 p.2) ∧
@@ -186,7 +191,9 @@ empty-message `recv _ _ _ []` only). -/
       (fun x => P.output.profile (encPartyOutputInput F.State F.encState x).length)
       (fun x => F.output x.secParam x.state) ∧
     (∀ n j st, (F.encState (F.send n j st).1).length ≤ (F.encState st).length + P.stateGrowth n) ∧
-    (∀ n j st, (F.encState (F.recv n j st [])).length ≤ (F.encState st).length + P.stateGrowth n)
+    (∀ n j st, (F.send n j st).2.length ≤ P.stateGrowth n) ∧
+    (∀ n j st msg, (F.encState (F.recv n j st msg)).length ≤
+      (F.encState st).length + P.recvMsgFactor * msg.length + P.stateGrowth n)
 
 /-- Full finite-control admissibility at security parameter `n` for an adversary pair
 `⟨F, adv⟩ : Σ F : FaultyParty, F.Advice`. -/
@@ -200,18 +207,20 @@ namespace WithinFaultyMachine
 theorem mono {P₁ P₂ : FaultyControlProfile} {F : FaultyParty}
     (h : WithinFaultyMachine P₁ F) (hle : P₁.Le P₂) :
     WithinFaultyMachine P₂ F := by
-  rcases h with ⟨hinit, hsend, hrecv, hout, hgs, hgr⟩
-  rcases hle with ⟨hi1, hi2, hi3, hs1, hs2, hs3, hr1, hr2, hr3, ho1, ho2, ho3, hg, _⟩
+  rcases h with ⟨hinit, hsend, hrecv, hout, hgs, hgm, hgr⟩
+  rcases hle with ⟨hi1, hi2, hi3, hs1, hs2, hs3, hr1, hr2, hr3, ho1, ho2, ho3, hc, hg, _⟩
   refine ⟨hinit.mono hi1 hi2 fun _ => hi3 _, hsend.mono hs1 hs2 fun _ => hs3 _,
     hrecv.mono hr1 hr2 fun _ => hr3 _, hout.mono ho1 ho2 fun _ => ho3 _,
     fun n j st => (hgs n j st).trans (Nat.add_le_add_left (hg n) _),
-    fun n j st => (hgr n j st).trans (Nat.add_le_add_left (hg n) _)⟩
+    fun n j st => (hgm n j st).trans (hg n),
+    fun n j st msg => (hgr n j st msg).trans
+      (Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_right _ hc) _) (hg n))⟩
 
 /-- Every finite-control faulty party has strictly positive state-space bounds across all four
 machine components (`init`, `send`, `recv`, `output`). -/
 theorem pos_states {P : FaultyControlProfile} {F : FaultyParty} (h : WithinFaultyMachine P F) :
     0 < P.init.states ∧ 0 < P.send.states ∧ 0 < P.recv.states ∧ 0 < P.output.states := by
-  rcases h with ⟨hinit, hsend, hrecv, hout, _, _⟩
+  rcases h with ⟨hinit, hsend, hrecv, hout, _, _, _⟩
   refine ⟨?_, hsend.pos_states, hrecv.pos_states, hout.pos_states⟩
   by_contra hzero
   dsimp only [WithinControlProfile, WithinGlobalControlProfile] at hinit
@@ -223,10 +232,11 @@ theorem pos_states {P : FaultyControlProfile} {F : FaultyParty} (h : WithinFault
 `FaultyParty.IsPPT`. -/
 theorem isPPT {P : FaultyControlProfile} {F : FaultyParty}
     (hP : P.IsPolynomial) (h : WithinFaultyMachine P F) : F.IsPPT := by
-  rcases h with ⟨hinit, hsend, hrecv, hout, hgs, hgr⟩
+  rcases h with ⟨hinit, hsend, hrecv, hout, hgs, hgm, hgr⟩
   exact ⟨isPPTOn_of_withinControlProfile hP.1 hinit,
     hsend.computableInPolyTime hP.2.1, hrecv.computableInPolyTime hP.2.2.1,
-    hout.computableInPolyTime hP.2.2.2.1, ⟨P.stateGrowth, hP.2.2.2.2.1, hgs, hgr⟩⟩
+    hout.computableInPolyTime hP.2.2.2.1,
+    ⟨P.recvMsgFactor, P.stateGrowth, hP.2.2.2.2.1, hgs, hgm, hgr⟩⟩
 
 end WithinFaultyMachine
 
@@ -234,7 +244,7 @@ end WithinFaultyMachine
 theorem WithinFaultyControl.mono {n : ℕ} {P₁ P₂ : FaultyControlProfile}
     {A : Σ F : FaultyParty, F.Advice} (h : WithinFaultyControl n P₁ A) (hle : P₁.Le P₂) :
     WithinFaultyControl n P₂ A :=
-  ⟨h.1.mono hle, h.2.trans (hle.2.2.2.2.2.2.2.2.2.2.2.2.2 n)⟩
+  ⟨h.1.mono hle, h.2.trans (hle.2.2.2.2.2.2.2.2.2.2.2.2.2.2 n)⟩
 
 /-- Every uniform PPT faulty party `F.IsPPT` together with any polynomial advice-length bound `B`
 admits a polynomial `FaultyControlProfile` satisfying `WithinFaultyMachine`. -/
@@ -248,10 +258,10 @@ theorem exists_faultyControlProfile_of_isPPT (F : FaultyParty) (hF : F.IsPPT)
     exists_computesFunInControlTime_of_computableInPolyTime hF.recv_poly
   obtain ⟨kOut, sOut, tOut, htOut, hwOut⟩ :=
     exists_computesFunInControlTime_of_computableInPolyTime hF.output_poly
-  obtain ⟨g, hg, hgs, hgr⟩ := hF.state_growth
-  exact ⟨⟨bInit, ⟨kSend, sSend, tSend⟩, ⟨kRecv, sRecv, tRecv⟩, ⟨kOut, sOut, tOut⟩, g, B⟩,
+  obtain ⟨C, g, hg, hgs, hgm, hgr⟩ := hF.state_growth
+  exact ⟨⟨bInit, ⟨kSend, sSend, tSend⟩, ⟨kRecv, sRecv, tRecv⟩, ⟨kOut, sOut, tOut⟩, C, g, B⟩,
     ⟨hbInit, htSend, htRecv, htOut, hg, hB⟩, rfl,
-    hwInit 0, hwSend, hwRecv, hwOut, hgs, hgr⟩
+    hwInit 0, hwSend, hwRecv, hwOut, hgs, hgm, hgr⟩
 
 /-! ### 2. `Game.Concrete` interface and asymptotic recovery -/
 

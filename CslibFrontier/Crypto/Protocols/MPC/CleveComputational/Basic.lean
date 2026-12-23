@@ -36,8 +36,11 @@ then `partyB → partyA`). Quitting sends the canonical empty word `[]` in all s
 
 `InteractiveParty.IsPPT` requires `IsPPTOn encUnary encState init`, uniform `ComputableInPolyTime`
 for `send`, `recv`, and `output` on the `enc_structure`-encoded record inputs, and a polynomially
-bounded per-round additive state-growth bound `g n` on `send` and on `recv _ _ _ []` (matching an
-interactive Turing machine whose total work per round is polynomially bounded in `n`).
+bounded per-round state/message growth bound `(C, g)`: `send` increases encoded state length by at
+most `g n` and emits messages of length at most `g n`, while `recv` on any incoming message `msg`
+increases encoded state length by at most `C * msg.length + g n` (matching an interactive Turing
+machine whose total state and work per round remain polynomially bounded across all rounds,
+certified by `execRounds_encState_length_le`).
 
 A `FaultyParty` is a uniform interactive party parameterized by typed advice `adv : Advice` with
 encoding `encAdvice : Advice ↪ List Bool`. `BitSelectionScheme.IsSecure` requires that for every
@@ -67,6 +70,8 @@ advice words of length `≤ B n` (capturing the polynomial-time non-uniform faul
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.execRounds_encState_length_le`: polynomial
+  per-round encoded state-size bound across interactive executions of two `IsPPT` parties.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.length_encAbortAdvice`: exact encoded advice length
   `2 * adv.target + 5`.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.isPPT_cleveFaultyA`, `.isPPT_cleveFaultyB`:
@@ -193,8 +198,10 @@ structure InteractiveParty where
   output : ℕ → State → Bool
 
 /-- Uniform strict PPT certificate for an `InteractiveParty`: `init` is `IsPPTOn`, `send`/`recv`/
-`output` are uniformly `ComputableInPolyTime`, and `send` / quit-message `recv _ _ _ []` increase
-encoded state length by at most a polynomial `g n` per step. -/
+`output` are uniformly `ComputableInPolyTime`, `send` increases encoded state length by at most
+`g n` and outputs messages of length at most `g n`, and `recv` on any incoming message `msg`
+increases encoded state length by at most `C * msg.length + g n` for a fixed constant `C` and
+polynomially bounded `g`. -/
 structure InteractiveParty.IsPPT (P : InteractiveParty) : Prop where
   /-- Initialization is uniform strict PPT in unary `n`. -/
   init_ppt : IsPPTOn encUnary P.encState P.init
@@ -207,10 +214,12 @@ structure InteractiveParty.IsPPT (P : InteractiveParty) : Prop where
   /-- Output extraction is uniformly polynomial-time. -/
   output_poly : ComputableInPolyTime (fun x => P.output x.secParam x.state)
     (encPartyOutputInput P.State P.encState) encBool
-  /-- Per-round additive state-size growth bound on `send` and quit-message `recv _ _ _ []`. -/
-  state_growth : ∃ g : ℕ → ℕ, PolynomiallyBounded g ∧
+  /-- Per-round state-size and outgoing message-length bounds across all incoming messages `msg`. -/
+  state_growth : ∃ (C : ℕ) (g : ℕ → ℕ), PolynomiallyBounded g ∧
     (∀ n j st, (P.encState (P.send n j st).1).length ≤ (P.encState st).length + g n) ∧
-    (∀ n j st, (P.encState (P.recv n j st [])).length ≤ (P.encState st).length + g n)
+    (∀ n j st, (P.send n j st).2.length ≤ g n) ∧
+    (∀ n j st msg, (P.encState (P.recv n j st msg)).length ≤
+      (P.encState st).length + C * msg.length + g n)
 
 /-- A uniform faulty-party family parameterized by typed advice `adv : Advice`. -/
 structure FaultyParty where
@@ -241,7 +250,8 @@ structure FaultyParty where
   output := F.output
 
 /-- Uniform strict PPT certificate for a `FaultyParty`: one uniform machine handles every `n` and
-every advice word `adv`, with polynomially bounded additive state growth per step. -/
+every advice word `adv`, with polynomially bounded per-round state growth and outgoing message
+length across all incoming messages `msg`. -/
 structure FaultyParty.IsPPT (F : FaultyParty) : Prop where
   /-- Initialization is uniform strict PPT in `(1ⁿ, encAdvice adv)`. -/
   init_ppt : IsPPTOn (encProd encUnary F.encAdvice) F.encState (fun p => F.init p.1 p.2)
@@ -254,10 +264,12 @@ structure FaultyParty.IsPPT (F : FaultyParty) : Prop where
   /-- Output extraction is uniformly polynomial-time. -/
   output_poly : ComputableInPolyTime (fun x => F.output x.secParam x.state)
     (encPartyOutputInput F.State F.encState) encBool
-  /-- Per-round additive state-size growth bound on `send` and quit-message `recv _ _ _ []`. -/
-  state_growth : ∃ g : ℕ → ℕ, PolynomiallyBounded g ∧
+  /-- Per-round state-size and outgoing message-length bounds across all incoming messages `msg`. -/
+  state_growth : ∃ (C : ℕ) (g : ℕ → ℕ), PolynomiallyBounded g ∧
     (∀ n j st, (F.encState (F.send n j st).1).length ≤ (F.encState st).length + g n) ∧
-    (∀ n j st, (F.encState (F.recv n j st [])).length ≤ (F.encState st).length + g n)
+    (∀ n j st, (F.send n j st).2.length ≤ g n) ∧
+    (∀ n j st msg, (F.encState (F.recv n j st msg)).length ≤
+      (F.encState st).length + C * msg.length + g n)
 
 /-- A two-party computational bit-selection scheme ([Cleve1986], Section 2.1, pp. 364–365). -/
 structure BitSelectionScheme where
@@ -299,6 +311,51 @@ returning `(outA, outB)`. -/
   let stB ← B.init n
   let (finA, finB) := execRounds A B n 0 r stA stB
   pure (A.output n finA, B.output n finB)
+
+/-- **Polynomial interactive state-size bound:** when both `A` and `B` satisfy
+`InteractiveParty.IsPPT`, there is a single polynomially bounded per-round growth rate `h` such that
+`rem` full rounds of `execRounds A B` increase each party's encoded state length by at most
+`rem * h n`. This rules out super-polynomial state blowup across multi-round executions. -/
+theorem execRounds_encState_length_le {A B : InteractiveParty} (hA : A.IsPPT) (hB : B.IsPPT) :
+    ∃ h : ℕ → ℕ, PolynomiallyBounded h ∧ ∀ n start rem stA stB,
+      (A.encState (execRounds A B n start rem stA stB).1).length ≤
+        (A.encState stA).length + rem * h n ∧
+      (B.encState (execRounds A B n start rem stA stB).2).length ≤
+        (B.encState stB).length + rem * h n := by
+  obtain ⟨cA, gA, hgA, hAs, hAm, hAr⟩ := hA.state_growth
+  obtain ⟨cB, gB, hgB, hBs, hBm, hBr⟩ := hB.state_growth
+  let h : ℕ → ℕ := fun n => (cA + 2) * gB n + (cB + 2) * gA n
+  refine ⟨h, by dsimp [h]; fun_prop, fun n start rem => ?_⟩
+  induction rem generalizing start with
+  | zero =>
+    intro stA stB
+    simp [execRounds]
+  | succ rem ih =>
+    intro stA stB
+    simp only [execRounds]
+    set stA₁ := (A.send n start stA).1
+    set msgAB := (A.send n start stA).2
+    set stB₁ := B.recv n start stB msgAB
+    set stB₂ := (B.send n start stB₁).1
+    set msgBA := (B.send n start stB₁).2
+    set stA₂ := A.recv n start stA₁ msgBA
+    have h1 := hAs n start stA
+    have h2 := hAm n start stA
+    have h3 := hBr n start stB msgAB
+    have h4 := hBs n start stB₁
+    have h5 := hBm n start stB₁
+    have h6 := hAr n start stA₁ msgBA
+    have hstepA : (A.encState stA₂).length ≤ (A.encState stA).length + h n := by
+      have hm : cA * msgBA.length ≤ cA * gB n := Nat.mul_le_mul_left cA h5
+      dsimp only [h]
+      nlinarith
+    have hstepB : (B.encState stB₂).length ≤ (B.encState stB).length + h n := by
+      have hm : cB * msgAB.length ≤ cB * gA n := Nat.mul_le_mul_left cB h2
+      dsimp only [h]
+      nlinarith
+    obtain ⟨ihA, ihB⟩ := ih (start + 1) stA₂ stB₂
+    have hmul : (rem + 1) * h n = h n + rem * h n := by ring
+    exact ⟨by omega, by omega⟩
 
 /-- Honest execution of `S` at security parameter `n`. -/
 @[expose] def BitSelectionScheme.honestRun (S : BitSelectionScheme) (n : ℕ) :
@@ -570,8 +627,8 @@ private theorem isPPT_cleveFaultyWith (P : InteractiveParty) (hP : P.IsPPT)
       (encPartySendInput P.State P.encState) encBool) :
     (cleveFaultyWith P dec).IsPPT := by
   have hinitP := hP.init_ppt
-  obtain ⟨g, hg, hgsend, hgrecv⟩ := hP.state_growth
-  refine ⟨?_, ?_, ?_, ?_, ⟨g, hg, ?_, ?_⟩⟩
+  obtain ⟨C, g, hg, hgsend, hgmsg, hgrecv⟩ := hP.state_growth
+  refine ⟨?_, ?_, ?_, ?_, ⟨C, g, hg, ?_, ?_, ?_⟩⟩
   · dsimp only [cleveFaultyWith]
     realize_ppt
   · dsimp only [cleveFaultyWith]
@@ -621,11 +678,22 @@ private theorem isPPT_cleveFaultyWith (P : InteractiveParty) (hP : P.IsPPT)
     · exact length_encFaultyState_le P.encState st false _ (g n) (hgsend n j st.honestState)
   · intro n j st
     dsimp only [cleveFaultyWith]
+    split_ifs
+    · exact Nat.zero_le _
+    · exact Nat.zero_le _
+    · exact hgmsg n j st.honestState
+    · exact hgmsg n j st.honestState
+  · intro n j st msg
+    dsimp only [cleveFaultyWith]
     cases hq : st.quit
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact length_encFaultyState_le P.encState st false _ (g n) (hgrecv n j st.honestState)
+      have h := length_encFaultyState_le P.encState st false (P.recv n j st.honestState msg)
+        (C * msg.length + g n) (by
+          have := hgrecv n j st.honestState msg
+          omega)
+      omega
     · simp only [↓reduceIte]
-      exact Nat.le_add_right _ _
+      omega
 
 /-- Uniform strict PPT certificate for `cleveFaultyA S`, proved directly from `S.IsPPT`. -/
 theorem isPPT_cleveFaultyA (S : BitSelectionScheme) (hPPT : S.IsPPT) :
@@ -634,7 +702,7 @@ theorem isPPT_cleveFaultyA (S : BitSelectionScheme) (hPPT : S.IsPPT) :
   have hsend := hPPT.partyA_ppt.send_poly
   have hrecv := hPPT.partyA_ppt.recv_poly
   have hout := hPPT.partyA_ppt.output_poly
-  obtain ⟨g, hg, hgsend, hgrecv⟩ := hPPT.partyA_ppt.state_growth
+  obtain ⟨_, g, hg, hgsend, _, hgrecv⟩ := hPPT.partyA_ppt.state_growth
   have hstep : ComputableInPolyTime
       (fun p : ℕ × LoopState S.partyA.State =>
         S.partyA.recv p.1 p.2.round (S.partyA.send p.1 p.2.round p.2.state).1 [])
@@ -664,7 +732,8 @@ theorem isPPT_cleveFaultyA (S : BitSelectionScheme) (hPPT : S.IsPPT) :
       hrounds.polynomiallyBounded hg hstep
       (fun n j st => by
         have h1 := hgsend n j st
-        have h2 := hgrecv n j (S.partyA.send n j st).1
+        have h2 := hgrecv n j (S.partyA.send n j st).1 []
+        simp only [List.length_nil, mul_zero, add_zero] at h2
         omega)
       (startFn := fun x => x.round) (countFn := fun x => S.rounds x.secParam - x.round)
       (initFn := fun x => x.state) (by realize_ppt) (by realize_ppt) (by realize_ppt)
@@ -688,7 +757,7 @@ theorem isPPT_cleveFaultyB (S : BitSelectionScheme) (hPPT : S.IsPPT) :
   have hsend := hPPT.partyB_ppt.send_poly
   have hrecv := hPPT.partyB_ppt.recv_poly
   have hout := hPPT.partyB_ppt.output_poly
-  obtain ⟨g, hg, hgsend, hgrecv⟩ := hPPT.partyB_ppt.state_growth
+  obtain ⟨_, g, hg, hgsend, _, hgrecv⟩ := hPPT.partyB_ppt.state_growth
   have hstep : ComputableInPolyTime
       (fun p : ℕ × LoopState S.partyB.State =>
         (S.partyB.send p.1 p.2.round (S.partyB.recv p.1 p.2.round p.2.state [])).1)
@@ -722,7 +791,8 @@ theorem isPPT_cleveFaultyB (S : BitSelectionScheme) (hPPT : S.IsPPT) :
       (fun n j st => (S.partyB.send n j (S.partyB.recv n j st [])).1) S.rounds g
       hrounds.polynomiallyBounded hg hstep
       (fun n j st => by
-        have h1 := hgrecv n j st
+        have h1 := hgrecv n j st []
+        simp only [List.length_nil, mul_zero, add_zero] at h1
         have h2 := hgsend n j (S.partyB.recv n j st [])
         omega)
       (startFn := fun x => x.round + 1) (countFn := fun x => S.rounds x.secParam - (x.round + 1))
