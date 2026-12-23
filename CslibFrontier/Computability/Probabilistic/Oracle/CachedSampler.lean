@@ -47,8 +47,9 @@ queries with `[]` without modifying the cache.
 * `Cslib.Probability.valid_of_mem_runState_cachedSamplerOracle`: every key stored in the final
   cache of a run from `[]` satisfies `valid`.
 * `Cslib.Probability.isPPTOn_cachedSamplerOracle`,
+  `Cslib.Probability.isPPTOn_runState_cachedSamplerOracle_from`,
   `Cslib.Probability.isPPTOn_runState_cachedSamplerOracle`: per-call (`@[fun_prop]`) and whole-run
-  uniform strict-PPT certificates for `cachedSamplerOracle`.
+  uniform strict-PPT certificates for `cachedSamplerOracle` (from arbitrary or empty initial cache).
 * `Cslib.Probability.closeTo_cachedDistOracle`: per-call statistical distance preservation for
   `cachedDistOracle`.
 -/
@@ -174,26 +175,28 @@ theorem isPPTOn_cachedSamplerOracle {α : Type} {input : α ↪ List Bool}
     (IsPPTOn.memoize (compute := fun a _ => sampleReply a) hsample hquery hcache)
     (((ComputableInPolyTime.const ([] : List Bool)).prod hcache).isPPTOn)
 
-/-- Running a strict oracle-PPT word program against `cachedSamplerOracle` from `[]` is uniform
-strict PPT when `prepare` and `valid` are computable in polynomial time and `sampleReply` is
-uniform strict PPT. -/
-theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
+/-- Running a strict oracle-PPT word program against `cachedSamplerOracle` from an arbitrary
+polynomial-time initial cache is uniform strict PPT when `prepare`, `valid`, and `initial` are
+computable in polynomial time and `sampleReply` is uniform strict PPT. -/
+theorem isPPTOn_runState_cachedSamplerOracle_from {Caller α β : Type}
     {input : Caller ↪ List Bool} {source : α ↪ List Bool} {output : β ↪ List Bool}
     {program : α → FunctionOracleComp Unit β} {prepare : Caller → α}
     {valid : Caller → List Bool → Bool} {sampleReply : Caller → ProbComp (List Bool)}
+    {initial : Caller → List (List Bool × List Bool)}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hvalid : ComputableInPolyTime (fun p : Caller × List Bool => valid p.1 p.2)
       (encProd input encBits) encBool)
-    (hsample : IsPPTOn input encBits sampleReply) :
+    (hsample : IsPPTOn input encBits sampleReply)
+    (hinitial : ComputableInPolyTime initial input (encMemoCache encBits encBits)) :
     IsPPTOn input (encProd output (encMemoCache encBits encBits)) (fun a =>
       ((program (prepare a)).runState fun req =>
-        cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) := by
+        cachedSamplerOracle (valid a) (sampleReply a) req.2).run (initial a)) := by
   obtain ⟨cS, dS, hlenS⟩ := hsample.length_le
   refine hprogram.run_interpret_preprocess_of_cons_le (operationEncoding := encFinEnum Unit)
     (entryEncoding := encProd encBits encBits)
     (entryBound := fun a query => 2 * query.length + cS * ((input a).length + 1) ^ dS + 1)
-    hprepare ?_ (.const []) (by growth_poly) ?_
+    hprepare ?_ hinitial (by growth_poly) ?_
   · exact isPPTOn_cachedSamplerOracle
       (valid := fun p : Caller × (Unit × List Bool) × List (List Bool × List Bool) => valid p.1)
       (sampleReply := fun p => sampleReply p.1)
@@ -212,6 +215,23 @@ theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
     · simp only [cachedSamplerOracle, ite_eq_right hquery, ProbComp.eval_pure,
         PMF.mem_support_pure_iff] at hresult
       exact Or.inl (congrArg Prod.snd hresult)
+
+/-- Running a strict oracle-PPT word program against `cachedSamplerOracle` from `[]` is uniform
+strict PPT when `prepare` and `valid` are computable in polynomial time and `sampleReply` is
+uniform strict PPT. -/
+theorem isPPTOn_runState_cachedSamplerOracle {Caller α β : Type}
+    {input : Caller ↪ List Bool} {source : α ↪ List Bool} {output : β ↪ List Bool}
+    {program : α → FunctionOracleComp Unit β} {prepare : Caller → α}
+    {valid : Caller → List Bool → Bool} {sampleReply : Caller → ProbComp (List Bool)}
+    (hprogram : IsOraclePPTOn source output program)
+    (hprepare : ComputableInPolyTime prepare input source)
+    (hvalid : ComputableInPolyTime (fun p : Caller × List Bool => valid p.1 p.2)
+      (encProd input encBits) encBool)
+    (hsample : IsPPTOn input encBits sampleReply) :
+    IsPPTOn input (encProd output (encMemoCache encBits encBits)) (fun a =>
+      ((program (prepare a)).runState fun req =>
+        cachedSamplerOracle (valid a) (sampleReply a) req.2).run []) :=
+  isPPTOn_runState_cachedSamplerOracle_from hprogram hprepare hvalid hsample (.const [])
 
 /-- If `CloseTo μ ν ε`, one call to `cachedDistOracle` preserves `CloseTo` with error `ε`. -/
 theorem closeTo_cachedDistOracle (valid : List Bool → Bool) {μ ν : PMF (List Bool)}
