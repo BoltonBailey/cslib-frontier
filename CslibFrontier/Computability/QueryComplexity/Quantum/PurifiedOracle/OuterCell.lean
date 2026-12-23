@@ -166,25 +166,26 @@ theorem sum_mul_norm_sq_slice_le_of_outerCell (hinj : Injective c)
       exact (Real.sq_sqrt hε).symm.le.trans
         (pow_le_pow_left₀ (Real.sqrt_nonneg _) (le_add_of_nonneg_right (Real.sqrt_nonneg _)) 2)
     have hc : ∀ y, c y ≠ z := not_exists.mp hc
-    let η := selectSlice z (fun y => (uniformAt V D (c y)).toEuclideanLin ξ)
-    let ρ := selectSlice z (fun y => (occupiedAt V D (c y)).toEuclideanLin ξ)
-    have he : η + ρ = ξ := by
+    have he : selectSlice z (fun y => (uniformAt V D (c y)).toEuclideanLin ξ) +
+        selectSlice z (fun y => (occupiedAt V D (c y)).toEuclideanLin ξ) = ξ := by
       ext ⟨d, T⟩
-      change (((uniformAt V D (c (T z))).toEuclideanLin ξ) +
-        (occupiedAt V D (c (T z))).toEuclideanLin ξ).ofLp (d,T) = _
-      rw [← LinearMap.add_apply, ← map_add, uniformAt_add_occupiedAt, Matrix.toLpLin_one,
-        LinearMap.id_apply]
-    have hη : ‖(scoreOp Γ).toEuclideanLin η‖ ≤ √ε * ‖ξ‖ := by
+      simp only [PiLp.add_apply, selectSlice]
+      rw [← PiLp.add_apply, ← LinearMap.add_apply, ← map_add, uniformAt_add_occupiedAt,
+        Matrix.toLpLin_one, LinearMap.id_apply]
+    have hη : ‖(scoreOp Γ).toEuclideanLin
+        (selectSlice z (fun y => (uniformAt V D (c y)).toEuclideanLin ξ))‖ ≤ √ε * ‖ξ‖ := by
       apply norm_le_sqrt_mul (norm_nonneg _) (norm_nonneg _)
       rw [norm_sq_scoreOp _ hΓ₀]
       refine (uniform_score_bound hc hΓ ?_).trans (mul_le_mul_of_nonneg_left
         (uniform_bound (c := c) hz) hε)
       intro U v
-      simp only [η, slice_selectSlice, update_of_ne (hc (U z)).symm]
+      rw [slice_selectSlice, slice_selectSlice, update_of_ne (hc (U z)).symm]
       apply slice_update_of_uniformAt
       rw [← toEuclideanLin_mul_apply, uniformAt_mul_self]
     have hρ := norm_le_sqrt_mul (norm_nonneg _) (norm_nonneg _)
-      ((score_contraction hΓ₀ hΓ₁ ρ).trans (occupied_bound hinj hz hk))
+      ((score_contraction hΓ₀ hΓ₁ _).trans (occupied_bound hinj hz hk))
+    generalize selectSlice z (fun y => (uniformAt V D (c y)).toEuclideanLin ξ) = η at he hη
+    generalize selectSlice z (fun y => (occupiedAt V D (c y)).toEuclideanLin ξ) = ρ at he hρ
     rw [← norm_sq_scoreOp Γ hΓ₀, ← mul_pow]
     refine pow_le_pow_left₀ (norm_nonneg _) ?_ 2
     rw [← he, map_add, add_mul, he]
