@@ -64,7 +64,7 @@ theorem exec {h low t r k w base m : ℕ} (v : Position h)
     (∀ b i, mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
     (∀ b i, mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
     (v.2 = q.1 → t = 0 → Fits m (fixedAt + k + k) ∧ ∀ j : Fin ((r + 2) * k),
-      mem (fixedAt + j.val) = (packedRow start j).toNat) →
+      j.val < 2 * k → mem (fixedAt + j.val) = (packedRow start j).toNat) →
     ∃ y, ExecWithin m code (x.banks z.regs) y
         (2 ^ low * (22 * (w + 1) + 33 * w + 157) + 22 * k + 12) ∧
       y.mem = mem ∧ y.regs verdict ≤ 1 ∧

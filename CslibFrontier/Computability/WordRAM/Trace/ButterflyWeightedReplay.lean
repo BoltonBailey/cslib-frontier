@@ -63,7 +63,7 @@ theorem weightedReplay {h low t r k w base m s T : ℕ}
     (∀ b i, x.mem (P.outBase b + SlotDirection.ordinal i) = (out b i).toNat) →
     (∀ b i, x.mem (P.incBase b + SlotDirection.ordinal i) = (inc b i).toNat) →
     (v.2 = q.1 → t = 0 → Fits m (fixedAt + k + k) ∧ ∀ j : Fin ((r + 2) * k),
-      x.mem (fixedAt + j.val) = (packedRow start j).toNat) →
+      j.val < 2 * k → x.mem (fixedAt + j.val) = (packedRow start j).toNat) →
     (∃ y, ExecWithin m replay x y T ∧ y.mem = x.mem ∧ y.regs ok ≤ 1 ∧
       (y.regs ok = 1 ↔ Butterfly.checks mask (fun _ _ => true) v out inc ∧
         (localRows pre cap.le start v.2 literal (recoverTicks pre cap.le v.2 src) = src ∧

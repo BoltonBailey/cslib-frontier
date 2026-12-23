@@ -21,6 +21,7 @@ The header uses the decoded values and does not check the binary-cell verdict.
 ## Main results
 
 * `exec` decodes both fields and preserves memory.
+* `read_pair` recovers both fields using only the first two words of the row.
 * `exec_row` identifies the two registers with the corresponding tick columns.
 
 ## References
@@ -68,36 +69,59 @@ theorem exec {m k : ℕ} (base : ℕ) (mem : ℕ → ℕ)
     simpa only [Data.banks, Fin.addCases_left] using hs
   · exact (Data.extend_regs_of_eq (Fin.natAdd_injective 8 8) c _ _ _ rfl).trans hv
 
+private theorem block_read_at {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
+    (j : Fin (r + 2)) (image : ∀ b : Fin k,
+      PackedFieldScan.bits mem base ((r + 2) * k) (finProdFinEquiv (j, b)) =
+        before (Fin.castAdd (EventOutput.outputWidth w)
+          (Fin.castAdd (w + 1) (finProdFinEquiv (j, b))))) :
+    PackedFieldScan.bits mem (base + j.val * k) k =
+      BitString.block
+        (before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) j := by
+  funext b
+  simpa only [PackedFieldScan.bits, BitString.block_apply, finProdFinEquiv_apply_val,
+    Function.comp_apply, Nat.mul_comm k j.val, Nat.add_comm b.val (j.val * k),
+    Nat.add_assoc] using image b
+
 /-- A column of the chronological prefix is the corresponding addressed physical word. -/
 theorem block_read {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
     (image : PackedFieldScan.bits mem base ((r + 2) * k) =
       before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) (j : Fin (r + 2)) :
     PackedFieldScan.bits mem (base + j.val * k) k =
       BitString.block
-        (before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) j := by
-  funext b
-  have hb := congrFun image (finProdFinEquiv (j, b))
-  simpa only [PackedFieldScan.bits, BitString.block_apply, finProdFinEquiv_apply_val,
-    Nat.mul_comm k j.val, Nat.add_comm b.val (j.val * k), Nat.add_assoc] using hb
+        (before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) j :=
+  block_read_at mem before j (fun b => congrFun image (finProdFinEquiv (j, b)))
+
+/-- No image of the register file is needed to recover the status and value words. -/
+theorem read_pair {r k w base : ℕ} (mem : ℕ → ℕ) (before : BitString (tickWidth r k w))
+    (image : ∀ j : Fin ((r + 2) * k), j.val < 2 * k →
+      PackedFieldScan.bits mem base ((r + 2) * k) j =
+        before (Fin.castAdd (EventOutput.outputWidth w) (Fin.castAdd (w + 1) j))) :
+    BitString.equivFin k (PackedFieldScan.bits mem base k) = rowPart before .status ∧
+    BitString.equivFin k (PackedFieldScan.bits mem (base + k) k) = rowPart before .value := by
+  have h₀ := block_read_at mem before (0 : Fin (r + 2)) (fun b => image _ (by
+    simp only [finProdFinEquiv_apply_val, Fin.val_zero, Nat.mul_zero]
+    omega))
+  have h₁ := block_read_at mem before (0 : Fin (r + 1)).succ (fun b => image _ (by
+    simp only [finProdFinEquiv_apply_val, Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.mul_one]
+    omega))
+  simp only [Fin.val_zero, Nat.zero_mul, Nat.add_zero] at h₀
+  simp only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul] at h₁
+  rw [h₀, h₁]
+  exact ⟨rfl, rfl⟩
 
 /-- The native header is exactly the header used by the chronological transition. -/
 theorem exec_row {m r k w : ℕ} (base : ℕ) (mem : ℕ → ℕ)
     (before : BitString (tickWidth r k w))
     (room : Fits m (base + k + k)) (width : k ≤ m)
-    (image : PackedFieldScan.bits mem base ((r + 2) * k) =
-      before ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)) :
+    (image : ∀ j : Fin ((r + 2) * k), j.val < 2 * k →
+      PackedFieldScan.bits mem base ((r + 2) * k) j =
+        before (Fin.castAdd (EventOutput.outputWidth w) (Fin.castAdd (w + 1) j))) :
     ∃ y, ExecWithin m code (initial base k mem) y (22 * k + 4) ∧ y.mem = mem ∧
       y.regs status = (rowPart before .status).val ∧
       y.regs value = (rowPart before .value).val := by
   obtain ⟨y, hy, hm, hs, hv⟩ := exec base mem room width
-  have h₀ := block_read mem before image (0 : Fin (r + 2))
-  have h₁ := block_read mem before image (0 : Fin (r + 1)).succ
-  simp only [Fin.val_zero, Nat.zero_mul, Nat.add_zero] at h₀
-  simp only [Fin.val_succ, Fin.val_zero, Nat.zero_add, Nat.one_mul] at h₁
-  refine ⟨y, hy, hm, ?_, ?_⟩
-  · rw [hs, h₀]
-    rfl
-  · rw [hv, h₁]
-    rfl
+  obtain ⟨statusEq, valueEq⟩ :=
+    read_pair mem before image
+  exact ⟨y, hy, hm, hs.trans (congrArg Fin.val statusEq), hv.trans (congrArg Fin.val valueEq)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Header

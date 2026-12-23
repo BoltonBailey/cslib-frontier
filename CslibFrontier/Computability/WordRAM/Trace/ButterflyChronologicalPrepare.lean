@@ -118,7 +118,8 @@ theorem physical_exec {h low r k w base m : ℕ} (tape : Fetch.ProgramTape.Layou
     rw [Nat.add_mul, Nat.two_mul]
     omega)
   obtain ⟨_, hp⟩ := fields_read (base := base) v fixedAt pre ticks start mem out inc ho hi hf o
-  obtain ⟨d, hd, hdm, hds, hdv⟩ := Header.exec_row prev mem before hHeader hk hp
+  obtain ⟨d, hd, hdm, hds, hdv⟩ := Header.exec_row prev mem before hHeader hk
+    (fun j _ => congrFun hp j)
   obtain ⟨a, ha, ham, hav, hao, hai⟩ :=
     Operand.Fetched.exec_readback tape p 0 before mem hPrev hk (by omega) image hp
       (indexFit _) pcRoom
