@@ -111,7 +111,8 @@ register_result "regular-invariant-predicate-decidability" where
     `1` iff a letter followed by an element of the transition monoid of `D.minimize` does; \
     instance `instDecidableHomSyntacticMonoidAcceptsNonErasing`). \
     The source assumes an alphabet with |X| > 1 (p. 522); the result holds for every finite \
-    alphabet. Theorem 9.2 (p. 577), which builds on this, is not formalized."
+    alphabet. Theorem 9.2 (p. 577), which builds on this, is in \
+    `regular-dependence-invariant-predicate-decidability`."
 
 register_result "invariant-implicational-conditions-of-code-classes" where
   title := "Invariance of the implicational conditions of shuffle, p-/s-infix, solid and \
