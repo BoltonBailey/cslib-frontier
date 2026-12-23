@@ -238,7 +238,9 @@ theorem advantage_run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
   rw [← div_eq_mul_inv] at hadv
   exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_natCast] using hadv)
 
-private theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bool)
+/-- Running a stateless oracle via `runStatelessOracle` equals running `prog` directly against
+`fun req => pure (o req.2)` and binding the continuation `next`. -/
+theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bool)
     (prog : FunctionOracleComp Unit α) (next : α → Game) :
     runStatelessOracle o prog next =
       (ProbComp.eval (prog.run fun req => pure (o req.2))).bind next := by
