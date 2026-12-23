@@ -442,11 +442,12 @@ variable (c : ℕ)
 @[simp] theorem symCvpProgram_registers : (symCvpProgram c).registers = 30 := by rfl
 
 theorem symCvpProgram_code_length : (symCvpProgram c).code.length = lblCodeLen := by
-  dsimp only [symCvpProgram]
-  rw [List.length_flatten]
-  simp [hdrBlock, setupBlock, valDepthBlock, valLeafBlock, valCABlock, kSetupBlock,
+  simp only [symCvpProgram, List.length_flatten, List.map_cons, List.map_nil, List.sum_cons,
+    List.sum_nil, hdrBlock, setupBlock, valDepthBlock, valLeafBlock, valCABlock, kSetupBlock,
     driverBlock, dispatchBlock, applyLeavesBlock, bumpTblBlock, addChildSumsBlock,
-    accumLookupBlock, readCellBlock, addCellBlock, symRippleBlock]
+    accumLookupBlock, readCellBlock, symRippleBlock, addCellBlock, List.length_append,
+    List.length_cons, List.length_nil]
+  rfl
 
 theorem codeAt_sym_hdr : (symCvpProgram c).CodeAt lblHdr (hdrBlock lblHdr lblRej) :=
   CatalyticCounterProgram.codeAt_of_prefix ⟨_, rfl⟩
@@ -579,10 +580,11 @@ theorem decodeBanks_tbl_eq (d s k : ℕ) (cat : List Bool) (ℓ : Fin (d + 1)) (
     (y : ZMod (2 ^ k)) :
     (decodeBanks d s k cat).tbl ℓ g y = ofBits (cellBits s k cat ℓ.val g.val (2 + y.val)) := rfl
 
-private theorem bankAddrExpr_eval {ℓE gE slotE bE : Expr} {rg : List ℕ} {s k ℓ g slot b : ℕ}
-    (hℓ : ℓE.eval rg = ℓ) (hg : gE.eval rg = g) (hs : slotE.eval rg = slot) (hb : bE.eval rg = b)
-    (h1 : rg.getD 1 0 = s) (h11 : rg.getD 11 0 = k) (h12 : rg.getD 12 0 = 2 ^ k) :
-    (bankAddrExpr ℓE gE slotE bE).eval rg = bankBitAddr s k ℓ g slot b := by
+private theorem bankAddrExpr_eval {ℓE gE slotE : Expr} {bReg : ℕ} {rg : List ℕ}
+    {s k ℓ g slot b : ℕ} (hℓ : ℓE.eval rg = ℓ) (hg : gE.eval rg = g) (hs : slotE.eval rg = slot)
+    (hb : rg.getD bReg 0 = b) (h1 : rg.getD 1 0 = s) (h11 : rg.getD 11 0 = k)
+    (h12 : rg.getD 12 0 = 2 ^ k) :
+    (bankAddrExpr ℓE gE slotE (reg bReg)).eval rg = bankBitAddr s k ℓ g slot b := by
   simp only [bankAddrExpr, bankBitAddr, eval_add, eval_mul, eval_reg, eval_const,
     hℓ, hg, hs, hb, h1, h11, h12]
 
@@ -617,24 +619,19 @@ theorem decodeBanks_update_cell {d s k ℓ g slot : ℕ} {ct ct' : List Bool}
   have hcell : ∀ (ℓ' : Fin (d + 1)) (g' : Fin s) (slot' : ℕ), slot' < 2 ^ k + 2 →
       ofBits (cellBits s k ct' ℓ'.val g'.val slot') =
         ofBits (cellBits s k ct ℓ'.val g'.val slot') +
-          if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = slot' then δ else 0 := by
-    intro ℓ' g' slot' hslot'
+          if ℓ'.val = ℓ ∧ g'.val = g ∧ slot = slot' then δ else 0 := fun ℓ' g' slot' hslot' => by
     by_cases h : ℓ'.val = ℓ ∧ g'.val = g ∧ slot = slot'
     · rcases h with ⟨h1, h2, h3⟩
       simp only [h1, h2, ← h3, and_self, ↓reduceIte, hof]
     · simp only [h, ↓reduceIte, add_zero]
-      congr 1
-      funext b
-      exact hoth _ fun b' hb' heq => by
-        obtain ⟨h1, h2, h3, _⟩ := bankBitAddr_inj g'.isLt hslot' b.isLt hg hslot hb' heq
-        exact h ⟨h1, h2, h3.symm⟩
+      refine congrArg ofBits (funext fun b => hoth _ fun b' hb' heq => ?_)
+      obtain ⟨h1, h2, h3, _⟩ := bankBitAddr_inj g'.isLt hslot' b.isLt hg hslot hb' heq
+      exact h ⟨h1, h2, h3.symm⟩
+  have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
   exact
     { out_eq := fun ℓ' g' => hcell ℓ' g' 0 (Nat.zero_lt_succ _)
       sum_eq := fun ℓ' g' => hcell ℓ' g' 1 (Nat.succ_lt_succ (Nat.zero_lt_succ _))
-      tbl_eq := fun ℓ' g' y => by
-        have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-        have hy : y.val < 2 ^ k := ZMod.val_lt y
-        exact hcell ℓ' g' (2 + y.val) (by omega)
+      tbl_eq := fun ℓ' g' y => hcell ℓ' g' (2 + y.val) (by have := ZMod.val_lt y; omega)
       tail_eq := fun idx hidx => hoth idx fun b hb heq =>
         absurd (heq ▸ bankBitAddr_lt (d := d) hℓ hg hslot hb) (not_lt_of_ge hidx) }
 
@@ -647,52 +644,27 @@ theorem cat_eq_of_decodeBanks_eq {d s k : ℕ} {cat₁ cat₂ : List Bool}
   refine List.ext_getElem hlen fun idx h1 h2 => ?_
   have hgetD : cat₁.getD idx false = cat₂.getD idx false := by
     by_cases hlt : idx < flatBitCount d s k
-    · have hk : 0 < k := by
-        by_contra h0
-        have hk0 : k = 0 := by omega
-        simp [flatBitCount, hk0] at hlt
-      have hs : 0 < s := by
-        by_contra h0
-        have hs0 : s = 0 := by omega
-        simp [flatBitCount, bankCellCount, hs0] at hlt
-      let b := idx % k
-      let q1 := idx / k
-      let slot := q1 % (2 ^ k + 2)
-      let q2 := q1 / (2 ^ k + 2)
-      let g := q2 % s
-      let ℓ := q2 / s
-      have hb : b < k := Nat.mod_lt _ hk
-      have hq1 : q1 < (d + 1) * s * (2 ^ k + 2) :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hlt (Nat.mul_comm _ _))
-      have hslot : slot < 2 ^ k + 2 := Nat.mod_lt _ (Nat.zero_lt_succ _)
-      have hq2 : q2 < (d + 1) * s :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq1 (Nat.mul_comm _ _))
-      have hg : g < s := Nat.mod_lt _ hs
-      have hℓ : ℓ < d + 1 :=
-        Nat.div_lt_of_lt_mul (lt_of_lt_of_eq hq2 (Nat.mul_comm _ _))
-      have hidx : bankBitAddr s k ℓ g slot b = idx := by
-        unfold bankBitAddr
-        have hdm1 : k * q1 + b = idx := Nat.div_add_mod idx k
-        have hdm2 : (2 ^ k + 2) * q2 + slot = q1 := Nat.div_add_mod q1 (2 ^ k + 2)
-        have hdm3 : s * ℓ + g = q2 := Nat.div_add_mod q2 s
-        rw [Nat.mul_comm ℓ s, hdm3, Nat.mul_comm q2 (2 ^ k + 2), hdm2, Nat.mul_comm q1 k, hdm1]
-      have hcell : cellBits s k cat₁ ℓ g slot = cellBits s k cat₂ ℓ g slot := by
+    · obtain ⟨hℓ, hg, hslot, hb⟩ := unpackBankBitAddr_lt hlt
+      set c := unpackBankBitAddr s k idx
+      have hidx : bankBitAddr s k c.level c.gate c.slot c.bit = idx :=
+        bankBitAddr_unpackBankBitAddr s k idx
+      have hcell : cellBits s k cat₁ c.level c.gate c.slot =
+          cellBits s k cat₂ c.level c.gate c.slot := by
         refine ofBits_injective ?_
-        by_cases hs0 : slot = 0
-        · rw [hs0]
-          exact congrFun (congrFun (congrArg LayerBankState.out hdec) ⟨ℓ, hℓ⟩) ⟨g, hg⟩
-        · by_cases hs1 : slot = 1
-          · rw [hs1]
-            exact congrFun (congrFun (congrArg LayerBankState.sum hdec) ⟨ℓ, hℓ⟩) ⟨g, hg⟩
-          · have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-            let y : ZMod (2 ^ k) := ((slot - 2 : ℕ) : ZMod (2 ^ k))
-            have hy : y.val = slot - 2 := ZMod.val_natCast_of_lt (by omega)
-            have ht := congrFun (congrFun (congrFun (congrArg LayerBankState.tbl hdec) ⟨ℓ, hℓ⟩)
-              ⟨g, hg⟩) y
-            simpa only [decodeBanks_tbl_eq, hy, show 2 + (slot - 2) = slot by omega] using ht
-      have := congrFun hcell ⟨b, hb⟩
-      simpa only [cellBits, hidx] using this
-    · exact htail idx (by omega)
+        match hs : c.slot with
+        | 0 =>
+          exact congrFun (congrFun (congrArg LayerBankState.out hdec) ⟨c.level, hℓ⟩) ⟨c.gate, hg⟩
+        | 1 =>
+          exact congrFun (congrFun (congrArg LayerBankState.sum hdec) ⟨c.level, hℓ⟩) ⟨c.gate, hg⟩
+        | t + 2 =>
+          have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
+          let y : ZMod (2 ^ k) := (t : ZMod (2 ^ k))
+          have hy : y.val = t := ZMod.val_natCast_of_lt (by omega)
+          have ht := congrFun (congrFun (congrFun (congrArg LayerBankState.tbl hdec)
+            ⟨c.level, hℓ⟩) ⟨c.gate, hg⟩) y
+          simpa only [decodeBanks_tbl_eq, hy, Nat.add_comm 2 t] using ht
+      simpa only [cellBits, hidx] using congrFun hcell ⟨c.bit, hb⟩
+    · exact htail idx (Nat.le_of_not_lt hlt)
   simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1,
     List.getElem?_eq_getElem h2, Option.getD_some] using hgetD
 
@@ -706,10 +678,14 @@ private theorem cellBits_flip_self {s k : ℕ} {cat : List Bool} {ℓ g slot p :
   by_cases hb : b.val = p
   · obtain rfl : b = ⟨p, hp⟩ := Fin.ext hb
     simp
-  · have hne : bankBitAddr s k ℓ g slot b.val ≠ bankBitAddr s k ℓ g slot p := fun heq =>
-      hb (Nat.add_left_cancel heq)
+  · have hne : bankBitAddr s k ℓ g slot b.val ≠ bankBitAddr s k ℓ g slot p :=
+      fun heq => hb (Nat.add_left_cancel heq)
     have hbe : b ≠ ⟨p, hp⟩ := fun h => hb (congrArg Fin.val h)
     simp [cellBits, hne, hbe, -List.getD_eq_getElem?_getD]
+
+private theorem ripple_ite_eq (k p : ℕ) (sgn : Bool) (bits : Fin k → Bool) :
+    (if sgn then rippleAddBit k p else rippleSubBit k p) bits = rippleBit k sgn p bits := by
+  cases sgn <;> rfl
 
 section LowLevelBlocks
 
@@ -741,87 +717,62 @@ theorem reaches_symRippleBlock {B base ret d s k ℓ g slot : ℕ} {ℓE gE slot
           (if sgn then rippleAddBit k p else rippleSubBit k p) (cellBits s k cat ℓ g slot) ∧
         (∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
           cat'.getD idx false = cat.getD idx false) := by
-  have hi0 : P.instr base = .lt (reg 29) (reg 11) (base + 1) ret :=
-    hcode 0 (by simp [symRippleBlock])
-  have hi1 : P.instr (base + 1) =
-      .catRead (bankAddrExpr ℓE gE slotE (reg 29)) (base + 2) (base + 4) ret :=
-    hcode 1 (by simp [symRippleBlock])
-  have hi2 : P.instr (base + 2) =
-      .catFlip (bankAddrExpr ℓE gE slotE (reg 29)) (base + 3) :=
-    hcode 2 (by simp [symRippleBlock])
-  have hi3 : P.instr (base + 3) = .lt (const 0) (reg 20) (base + 6) ret :=
-    hcode 3 (by simp [symRippleBlock])
-  have hi4 : P.instr (base + 4) =
-      .catFlip (bankAddrExpr ℓE gE slotE (reg 29)) (base + 5) :=
-    hcode 4 (by simp [symRippleBlock])
-  have hi5 : P.instr (base + 5) = .lt (const 0) (reg 20) ret (base + 6) :=
-    hcode 5 (by simp [symRippleBlock])
-  have hi6 : P.instr (base + 6) = .assign 29 (add (reg 29) (const 1)) base :=
-    hcode 6 (by simp [symRippleBlock])
   intro rem
   induction rem with
   | zero =>
     intro p regs cat hp hB hlen _ h11 _ _ h29 _ _
     have hpk : p = k := by omega
     subst hpk
-    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) hi0
+    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) (hcode 0 (by decide : 0 < 7))
     simp only [eval_reg, h29, h11, Nat.lt_irrefl, ↓reduceIte] at hs0
-    refine ⟨regs, cat, hs0, hB, hlen, fun _ _ => rfl, rfl, ?_, fun _ _ => rfl⟩
-    cases sgn
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [rippleSubBit_eq]
-      simp
-    · simp only [↓reduceIte]
-      rw [rippleAddBit_eq]
-      simp
+    exact ⟨regs, cat, hs0, hB, hlen, fun _ _ => rfl, rfl,
+      by rw [ripple_ite_eq, rippleBit]; simp, fun _ _ => rfl⟩
   | succ rem ih =>
     intro p regs cat hp hB hlen h1 h11 h12 h20 h29 hCtx hclen
-    have hkB : k ≤ B := by
-      rw [← h11, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-      exact hB _ (List.getElem_mem _)
-    -- Phase 1: read and flip bit `p` of cell `(ℓ, g, slot)`.
+    have hkB : k ≤ B := h11 ▸ List.getD_le_of_forall_le hB 11
     have hpk : p < k := by omega
     have haddr_lt : bankBitAddr s k ℓ g slot p < cat.length :=
       (bankBitAddr_lt hℓ hg hslot hpk).trans_le hclen
     have ha_eval : (bankAddrExpr ℓE gE slotE (reg 29)).eval regs = bankBitAddr s k ℓ g slot p :=
       bankAddrExpr_eval (hEvalL regs hCtx) (hEvalG regs hCtx) (hEvalS regs hCtx) h29 h1 h11 h12
-    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) hi0
+    have hs0 := Reaches.lt (w := w) (cat := cat) hB (hregLen ▸ hlen) (hcode 0 (by decide : 0 < 7))
     simp only [eval_reg, h29, h11, hpk, ↓reduceIte] at hs0
     let oldBit := cat.getD (bankBitAddr s k ℓ g slot p) false
-    have hcat_get : cat[bankBitAddr s k ℓ g slot p]? = some oldBit := by
-      simp [oldBit, List.getD_eq_getElem?_getD, haddr_lt]
     let cat1 := flipBitList cat (bankBitAddr s k ℓ g slot p)
-    have hcat1_len : cat1.length = cat.length := length_flipBitList _ _
     have hcat1_other : ∀ idx, (∀ b < k, idx ≠ bankBitAddr s k ℓ g slot b) →
         cat1.getD idx false = cat.getD idx false := fun idx hidx => by
       simp [cat1, -List.getD_eq_getElem?_getD, getD_flipBitList haddr_lt, hidx p hpk]
     have hcat1_cell : cellBits s k cat1 ℓ g slot =
         Function.update (cellBits s k cat ℓ g slot) ⟨p, hpk⟩ (!oldBit) :=
       cellBits_flip_self hpk haddr_lt
-    have hs1 := Reaches.catRead (w := w) (cat := cat) hB (hregLen ▸ hlen) hi1
-    rw [ha_eval, hcat_get] at hs1
+    have hs1 := Reaches.catRead (w := w) (cat := cat) hB (hregLen ▸ hlen)
+      (hcode 1 (by decide : 1 < 7))
+    rw [ha_eval, show cat[bankBitAddr s k ℓ g slot p]? = some oldBit by
+      simp [oldBit, List.getD_eq_getElem?_getD, haddr_lt]] at hs1
     have hstep : P.Reaches w (P.Running B) ⟨base, regs, cat⟩
         ⟨if oldBit = sgn then base + 6 else ret, regs, cat1⟩ := by
       cases hold : oldBit
       · simp only [hold] at hs1
-        have hs4 := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) hi4
-        rw [ha_eval] at hs4
-        have hs5 := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) hi5
-        cases sgn <;>
-          simpa only [eval_const, eval_reg, h20, Bool.false_eq_true, ↓reduceIte,
-            Nat.lt_irrefl, Nat.zero_lt_one] using ((hs0.trans hs1).trans hs4).trans hs5
+        have hf := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen)
+          (hcode 4 (by decide : 4 < 7))
+        rw [ha_eval] at hf
+        have hl := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen)
+          (hcode 5 (by decide : 5 < 7))
+        cases sgn <;> simpa only [Nat.add_zero, eval_const, eval_reg, h20, Bool.false_eq_true,
+          ↓reduceIte, Nat.lt_irrefl, Nat.zero_lt_one] using ((hs0.trans hs1).trans hf).trans hl
       · simp only [hold] at hs1
-        have hs2 := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen) hi2
-        rw [ha_eval] at hs2
-        have hs3 := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen) hi3
-        cases sgn <;>
-          simpa only [eval_const, eval_reg, h20, Bool.false_eq_true, Bool.true_eq_false,
-            ↓reduceIte, Nat.lt_irrefl, Nat.zero_lt_one] using ((hs0.trans hs1).trans hs2).trans hs3
-    -- Phase 2: either propagate carry/borrow to `p + 1` or exit immediately.
+        have hf := Reaches.catFlip (w := w) (cat := cat) hB (hregLen ▸ hlen)
+          (hcode 2 (by decide : 2 < 7))
+        rw [ha_eval] at hf
+        have hl := Reaches.lt (w := w) (cat := cat1) hB (hregLen ▸ hlen)
+          (hcode 3 (by decide : 3 < 7))
+        cases sgn <;> simpa only [Nat.add_zero, eval_const, eval_reg, h20, Bool.false_eq_true,
+          Bool.true_eq_false, ↓reduceIte, Nat.lt_irrefl, Nat.zero_lt_one] using
+            ((hs0.trans hs1).trans hf).trans hl
     by_cases hcont : oldBit = sgn
     · simp only [hcont, ↓reduceIte] at hstep
       obtain ⟨hs6, hB1, hlen1, hne1, hself1⟩ := Reaches.assign_bound (w := w) (cat := cat1)
-        (v := p + 1) hB (hregLen ▸ hlen) hi6
+        (v := p + 1) hB (hregLen ▸ hlen) (hcode 6 (by decide : 6 < 7))
         (by simp only [eval_add, eval_reg, eval_const, h29]) (by omega)
       have hlt29 : ∀ i < 29, (regs.set 29 (p + 1)).getD i 0 = regs.getD i 0 :=
         fun i hi => hne1 i (by omega)
@@ -829,33 +780,19 @@ theorem reaches_symRippleBlock {B base ret d s k ℓ g slot : ℕ} {ℓE gE slot
         ih (p + 1) (regs.set 29 (p + 1)) cat1 (by omega) hB1 (hregLen ▸ hlen1)
           ((hlt29 1 (by omega)).trans h1) ((hlt29 11 (by omega)).trans h11)
           ((hlt29 12 (by omega)).trans h12) ((hlt29 20 (by omega)).trans h20)
-          (hself1 (by omega)) (hCtxPres regs _ hlt29 hCtx) (by omega)
+          (hself1 (by omega)) (hCtxPres regs _ hlt29 hCtx) (by simpa [cat1] using hclen)
       refine ⟨regs', cat', (hstep.trans hs6).trans hrest, hB', hlen',
-        fun i hi => (hreg' i hi).trans (hlt29 i hi), hclen'.trans hcat1_len, ?_,
+        fun i hi => (hreg' i hi).trans (hlt29 i hi), hclen'.trans (length_flipBitList _ _), ?_,
         fun idx hidx => (hoth' idx hidx).trans (hcat1_other idx hidx)⟩
-      have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = sgn := hcont
-      cases sgn
-      · simp only [Bool.false_eq_true, ↓reduceIte] at hcell' hob hcont ⊢
-        rw [hcell', hcat1_cell, hcont]
-        conv_rhs => rw [rippleSubBit_eq]
-        simp only [hpk, ↓reduceDIte, hob, Bool.false_eq_true, ↓reduceIte]
-      · simp only [↓reduceIte] at hcell' hob hcont ⊢
-        rw [hcell', hcat1_cell, hcont]
-        conv_rhs => rw [rippleAddBit_eq]
-        simp only [hpk, ↓reduceDIte, hob, ↓reduceIte]
+      rw [ripple_ite_eq] at hcell' ⊢
+      rw [hcell', hcat1_cell]
+      conv_rhs => rw [rippleBit]
+      simp [hpk, show cellBits s k cat ℓ g slot ⟨p, hpk⟩ = oldBit from rfl, hcont]
     · simp only [hcont, ↓reduceIte] at hstep
-      refine ⟨regs, cat1, hstep, hB, hlen, fun _ _ => rfl, hcat1_len, ?_, hcat1_other⟩
-      have hob : cellBits s k cat ℓ g slot ⟨p, hpk⟩ = !sgn := by
-        cases h : oldBit <;> cases sgn <;> simp_all [oldBit, cellBits]
-      cases sgn
-      · simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [hcat1_cell]
-        conv_rhs => rw [rippleSubBit_eq]
-        simp [hpk, hob, show oldBit = true from hob]
-      · simp only [↓reduceIte]
-        rw [hcat1_cell]
-        conv_rhs => rw [rippleAddBit_eq]
-        simp [hpk, hob, show oldBit = false from hob]
+      refine ⟨regs, cat1, hstep, hB, hlen, fun _ _ => rfl, length_flipBitList _ _, ?_, hcat1_other⟩
+      rw [ripple_ite_eq, hcat1_cell]
+      conv_rhs => rw [rippleBit]
+      simp [hpk, show cellBits s k cat ℓ g slot ⟨p, hpk⟩ = oldBit from rfl, hcont]
 
 /-- Specification of `readCellBlock base ret ℓE gE slotE`: reads `(ofBits (cellBits ...)).val`
 into `r25`, leaving `r0..r24` and `cat` untouched. -/
@@ -877,129 +814,84 @@ theorem reaches_readCellBlock {B base ret d s k ℓ g slot : ℕ} {ℓE gE slotE
       (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
       (∀ i < 25, regs'.getD i 0 = regs.getD i 0) ∧
       regs'.getD 25 0 = (ofBits (cellBits s k cat ℓ g slot)).val := by
-  have hkB : k ≤ B := by
-    rw [← h11, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-    exact hB _ (List.getElem_mem _)
-  have h2kB : 2 ^ k ≤ B := by
-    rw [← h12, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-    exact hB _ (List.getElem_mem _)
-  have hi0 : P.instr base = .assign 25 (const 0) (base + 1) := hcode 0 (by simp [readCellBlock])
-  have hi1 : P.instr (base + 1) = .assign 26 (const 1) (base + 2) :=
-    hcode 1 (by simp [readCellBlock])
-  have hi2 : P.instr (base + 2) = .assign 27 (const 0) (base + 3) :=
-    hcode 2 (by simp [readCellBlock])
-  have hi3 : P.instr (base + 3) = .lt (reg 27) (reg 11) (base + 4) ret :=
-    hcode 3 (by simp [readCellBlock])
-  have hi4 : P.instr (base + 4) =
-      .catRead (bankAddrExpr ℓE gE slotE (reg 27)) (base + 5) (base + 6) (base + 6) :=
-    hcode 4 (by simp [readCellBlock])
-  have hi5 : P.instr (base + 5) = .assign 25 (add (reg 25) (reg 26)) (base + 6) :=
-    hcode 5 (by simp [readCellBlock])
-  have hi6 : P.instr (base + 6) = .assign 26 (mul (const 2) (reg 26)) (base + 7) :=
-    hcode 6 (by simp [readCellBlock])
-  have hi7 : P.instr (base + 7) = .assign 27 (add (reg 27) (const 1)) (base + 3) :=
-    hcode 7 (by simp [readCellBlock])
-  -- Phase 1: relate prefix bit-weighted sum to `(ofBits bits).val`.
+  have hkB : k ≤ B := h11 ▸ List.getD_le_of_forall_le hB 11
+  have h2kB : 2 ^ k ≤ B := h12 ▸ List.getD_le_of_forall_le hB 12
   let bits := cellBits s k cat ℓ g slot
   let pfxSum (b : ℕ) : ℕ :=
     ∑ i ∈ Finset.range b, if h : i < k then (if bits ⟨i, h⟩ then 2 ^ i else 0) else 0
-  have hpfx_lt : ∀ b ≤ k, pfxSum b < 2 ^ b := by
-    intro b hb
+  have hpfx_lt : ∀ b ≤ k, pfxSum b < 2 ^ b := fun b => by
     induction b with
-    | zero => simp [pfxSum]
+    | zero => intro _; simp [pfxSum]
     | succ b ih =>
-      have h1' : pfxSum b < 2 ^ b := ih (by omega)
-      simp only [pfxSum] at h1' ⊢
-      rw [Finset.sum_range_succ, pow_succ]
+      intro hb
+      have := ih (by omega)
+      simp only [pfxSum, Finset.sum_range_succ, pow_succ] at this ⊢
       split_ifs <;> omega
   have hpfx_k : pfxSum k = (ofBits bits).val := by
     have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
     have hcast : ((pfxSum k : ℕ) : ZMod (2 ^ k)) = ofBits bits := by
-      simp only [pfxSum, ofBits, Nat.cast_sum]
-      rw [← Fin.sum_univ_eq_sum_range]
+      simp only [pfxSum, ofBits, Nat.cast_sum, ← Fin.sum_univ_eq_sum_range]
       refine Finset.sum_congr rfl fun i _ => ?_
       simp only [i.isLt, ↓reduceDIte]
       cases bits i <;> simp
     rw [← hcast, ZMod.val_natCast_of_lt (hpfx_lt k le_rfl)]
-  -- Phase 2: run the bit-accumulation loop for `b = 0 .. k - 1`.
   obtain ⟨hs01, hB2, hlen2, h2_ne, h2_25, h2_26⟩ := Reaches.assign_pair (w := w) (cat := cat)
-    (v₁ := 0) (v₂ := 1) hB (hregLen ▸ hlen) hi0 hi1 rfl (Nat.zero_le _) rfl
-    (Nat.one_le_two_pow.trans h2kB)
+    (v₁ := 0) (v₂ := 1) hB (hregLen ▸ hlen) (hcode 0 (by decide : 0 < 8))
+    (hcode 1 (by decide : 1 < 8)) rfl (Nat.zero_le _) rfl (Nat.one_le_two_pow.trans h2kB)
   let Inv (b : ℕ) (rg : List ℕ) (ct : List Bool) : Prop :=
     (∀ i < 25, rg.getD i 0 = regs.getD i 0) ∧
       rg.getD 25 0 = pfxSum b ∧ rg.getD 26 0 = 2 ^ b ∧ ct = cat
   obtain ⟨rg', ct', hloop, hB', hlen', hlt25', h25', _, hct'⟩ :=
     Reaches.forLoop_init (P := P) (w := w) (B := B) (lInit := base + 2) (lHead := base + 3)
       (lBody := base + 4) (lInc := base + 7) (lExit := ret) (idxReg := 27) (bound := k)
-      (boundE := reg 11) hi2 hi3 hi7 (by omega) hkB Inv
-      (fun _ _ rg ct ⟨hlt, h25, h26, hct⟩ =>
+      (boundE := reg 11) (hcode 2 (by decide : 2 < 8)) (hcode 3 (by decide : 3 < 8))
+      (hcode 7 (by decide : 7 < 8)) (by omega) hkB Inv
+      (fun _ _ _ _ ⟨hlt, h25, h26, hct⟩ =>
         ⟨fun i hi => (getD_set_ne (by omega)).trans (hlt i hi),
-         (getD_set_ne (by decide)).trans h25,
-         (getD_set_ne (by decide)).trans h26, hct⟩)
-      (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
+         (getD_set_ne (by decide)).trans h25, (getD_set_ne (by decide)).trans h26, hct⟩)
+      (fun _ _ _ _ hI => (hI.1 11 (by omega)).trans h11)
       (fun b hbk rg ct hBg hlg h27 ⟨hlt25, h25, h26, hct⟩ => by
         subst ct
         have hCtxG := hCtxPres regs rg hlt25 hCtx
         have haddr_lt : bankBitAddr s k ℓ g slot b < cat.length :=
           (bankBitAddr_lt hℓ hg hslot hbk).trans_le hclen
-        have hs4 := Reaches.catRead (w := w) (cat := cat) hBg hlg hi4
-        have ha_eval : (bankAddrExpr ℓE gE slotE (reg 27)).eval rg =
-            bankBitAddr s k ℓ g slot b :=
-          bankAddrExpr_eval (hEvalL rg hCtxG) (hEvalG rg hCtxG) (hEvalS rg hCtxG) h27
-            ((hlt25 1 (by omega)).trans h1) ((hlt25 11 (by omega)).trans h11)
-            ((hlt25 12 (by omega)).trans h12)
-        have hget : cat[bankBitAddr s k ℓ g slot b]? = some (bits ⟨b, hbk⟩) := by
-          simp [bits, cellBits, List.getD_eq_getElem?_getD, haddr_lt]
-        rw [ha_eval, hget] at hs4
+        have hs4 := Reaches.catRead (w := w) (cat := cat) hBg hlg (hcode 4 (by decide : 4 < 8))
+        rw [bankAddrExpr_eval (hEvalL rg hCtxG) (hEvalG rg hCtxG) (hEvalS rg hCtxG) h27
+              ((hlt25 1 (by omega)).trans h1) ((hlt25 11 (by omega)).trans h11)
+              ((hlt25 12 (by omega)).trans h12),
+            show cat[bankBitAddr s k ℓ g slot b]? = some (bits ⟨b, hbk⟩) by
+              simp [bits, cellBits, List.getD_eq_getElem?_getD, haddr_lt]] at hs4
         have hvNext : pfxSum (b + 1) = pfxSum b + if bits ⟨b, hbk⟩ then 2 ^ b else 0 := by
           simp [pfxSum, Finset.sum_range_succ, hbk]
         have h2b1_B : 2 ^ (b + 1) ≤ B :=
           (Nat.pow_le_pow_right (by decide) (by omega)).trans h2kB
-        have hvNext_B : pfxSum (b + 1) ≤ B := (hpfx_lt (b + 1) (by omega)).le.trans h2b1_B
-        let rg6 := if bits ⟨b, hbk⟩ then rg.set 25 (pfxSum (b + 1)) else rg
-        have hto6 : P.Reaches w (P.Running B) ⟨base + 4, rg, cat⟩ ⟨base + 6, rg6, cat⟩ := by
-          cases hbb : bits ⟨b, hbk⟩
-          · simp only [hbb, rg6, Bool.false_eq_true, ↓reduceIte] at hs4 ⊢
-            exact hs4
-          · simp only [hbb] at hs4
-            have hs5 := Reaches.assign (w := w) (cat := cat) hBg hlg hi5
-            simp only [eval_add, eval_reg, h25, h26,
-              show pfxSum b + 2 ^ b = pfxSum (b + 1) by simp [hvNext, hbb]] at hs5
-            simpa only [rg6, hbb, ↓reduceIte] using hs4.trans hs5
-        have hB6 : ∀ x ∈ rg6, x ≤ B := by
-          dsimp only [rg6]
-          split_ifs
-          · exact List.forall_mem_set_of_forall_mem hBg hvNext_B
-          · exact hBg
-        have hlen6 : rg6.length = P.registers := by
-          dsimp only [rg6]
-          split_ifs <;> simp [hlg]
-        have h6_lt25 : ∀ i < 25, rg6.getD i 0 = regs.getD i 0 := fun i hi => by
-          dsimp only [rg6]
-          split_ifs
-          · exact (getD_set_ne (by omega)).trans (hlt25 i hi)
-          · exact hlt25 i hi
-        have h6_25 : rg6.getD 25 0 = pfxSum (b + 1) := by
-          cases hbb : bits ⟨b, hbk⟩
-          · simp only [rg6, hbb, Bool.false_eq_true, ↓reduceIte, hvNext, add_zero, h25]
-          · simp only [rg6, hbb, ↓reduceIte, getD_set_self (show 25 < rg.length by omega)]
-        have h6_26 : rg6.getD 26 0 = 2 ^ b := by
-          dsimp only [rg6]
-          split_ifs
-          · exact (getD_set_ne (by decide)).trans h26
-          · exact h26
-        have h6_27 : rg6.getD 27 0 = b := by
-          dsimp only [rg6]
-          split_ifs
-          · exact (getD_set_ne (by decide)).trans h27
-          · exact h27
-        obtain ⟨hs6, hB7, hlen7, h7_ne, h7_26⟩ := Reaches.assign_bound (w := w) (cat := cat)
-          (v := 2 ^ (b + 1)) hB6 hlen6 hi6
-          (by simp only [eval_mul, eval_const, eval_reg, h6_26, ← pow_succ']) h2b1_B
-        exact ⟨rg6.set 26 (2 ^ (b + 1)), cat, hto6.trans hs6, hB7, hlen7,
-          (h7_ne 27 (by decide)).trans h6_27,
-          fun i hi => (h7_ne i (by omega)).trans (h6_lt25 i hi),
-          (h7_ne 25 (by decide)).trans h6_25, h7_26 (by omega), rfl⟩)
+        have finish {rg6 : List ℕ}
+            (hto6 : P.Reaches w (P.Running B) ⟨base + 4, rg, cat⟩ ⟨base + 6, rg6, cat⟩)
+            (hB6 : ∀ x ∈ rg6, x ≤ B) (hlen6 : rg6.length = P.registers)
+            (h6lt : ∀ i < 25, rg6.getD i 0 = regs.getD i 0)
+            (h625 : rg6.getD 25 0 = pfxSum (b + 1)) (h626 : rg6.getD 26 0 = 2 ^ b)
+            (h627 : rg6.getD 27 0 = b) :
+            ∃ rg1 ct1, P.Reaches w (P.Running B) ⟨base + 4, rg, cat⟩ ⟨base + 7, rg1, ct1⟩ ∧
+              (∀ x ∈ rg1, x ≤ B) ∧ rg1.length = P.registers ∧ rg1.getD 27 0 = b ∧
+              Inv (b + 1) rg1 ct1 := by
+          obtain ⟨hs6, hB7, hlen7, h7_ne, h7_26⟩ := Reaches.assign_bound (w := w) (cat := cat)
+            (v := 2 ^ (b + 1)) hB6 hlen6 (hcode 6 (by decide : 6 < 8))
+            (by simp only [eval_mul, eval_const, eval_reg, h626, ← pow_succ']) h2b1_B
+          exact ⟨_, cat, hto6.trans hs6, hB7, hlen7, (h7_ne 27 (by decide)).trans h627,
+            fun i hi => (h7_ne i (by omega)).trans (h6lt i hi),
+            (h7_ne 25 (by decide)).trans h625, h7_26 (by omega), rfl⟩
+        cases hbb : bits ⟨b, hbk⟩
+        · simp only [hbb] at hs4
+          exact finish hs4 hBg hlg hlt25 (by simpa [hvNext, hbb] using h25) h26 h27
+        · simp only [hbb] at hs4
+          obtain ⟨hs5, hB5, hlen5, h5_ne, h5_25⟩ := Reaches.assign_bound (w := w) (cat := cat)
+            (v := pfxSum (b + 1)) hBg hlg (hcode 5 (by decide : 5 < 8))
+            (by simp only [eval_add, eval_reg, h25, h26, hvNext, hbb, ↓reduceIte])
+            ((hpfx_lt (b + 1) (by omega)).le.trans h2b1_B)
+          exact finish (hs4.trans hs5) hB5 hlen5
+            (fun i hi => (h5_ne i (by omega)).trans (hlt25 i hi))
+            (h5_25 (by omega)) ((h5_ne 26 (by decide)).trans h26)
+            ((h5_ne 27 (by decide)).trans h27))
       ((regs.set 25 0).set 26 1) cat hB2 hlen2
       ⟨fun i hi => h2_ne i (by omega) (by omega),
        by simpa [pfxSum] using h2_25 (by decide) (by omega),
@@ -1039,20 +931,7 @@ theorem reaches_addCellBlock {B base ret d s k sℓ sg ss dℓ dg ds : ℕ}
         ofBits (cellBits s k cat dℓ dg ds) + signedOne sgn * ofBits (cellBits s k cat sℓ sg ss) ∧
       (∀ idx, (∀ b < k, idx ≠ bankBitAddr s k dℓ dg ds b) →
         cat'.getD idx false = cat.getD idx false) := by
-  have hkB : k ≤ B := by
-    rw [← h11, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-    exact hB _ (List.getElem_mem _)
-  have hi0 : P.instr base = .assign 28 (const 0) (base + 1) :=
-    hcode 0 (by simp [addCellBlock, symRippleBlock])
-  have hi1 : P.instr (base + 1) = .lt (reg 28) (reg 11) (base + 2) ret :=
-    hcode 1 (by simp [addCellBlock, symRippleBlock])
-  have hi2 : P.instr (base + 2) =
-      .catRead (bankAddrExpr sL sG sSlot (reg 28)) (base + 3) (base + 4) (base + 4) :=
-    hcode 2 (by simp [addCellBlock, symRippleBlock])
-  have hi3 : P.instr (base + 3) = .assign 29 (reg 28) (base + 5) :=
-    hcode 3 (by simp [addCellBlock, symRippleBlock])
-  have hi4 : P.instr (base + 4) = .assign 28 (add (reg 28) (const 1)) (base + 1) :=
-    hcode 4 (by simp [addCellBlock, symRippleBlock])
+  have hkB : k ≤ B := h11 ▸ List.getD_le_of_forall_le hB 11
   have hrip : P.CodeAt (base + 5) (symRippleBlock (base + 5) (base + 4) dL dG dSlot) :=
     (CatalyticCounterProgram.codeAt_append.mp hcode).2
   let srcBits := cellBits s k cat sℓ sg ss
@@ -1072,56 +951,49 @@ theorem reaches_addCellBlock {B base ret d s k sℓ sg ss dℓ dg ds : ℕ}
   obtain ⟨regs', cat', hrun, hB', hlen', hreg', hcl', hof', hoth'⟩ :=
     Reaches.forLoop_init (P := P) (w := w) (B := B) (lInit := base) (lHead := base + 1)
       (lBody := base + 2) (lInc := base + 4) (lExit := ret) (idxReg := 28) (bound := k)
-      (boundE := reg 11) hi0 hi1 hi4 (by omega) hkB Inv
-      (fun _ _ rg ct ⟨hreg, hcl, hof, hoth⟩ =>
+      (boundE := reg 11) (hcode 0 (by decide : 0 < 12)) (hcode 1 (by decide : 1 < 12))
+      (hcode 4 (by decide : 4 < 12)) (by omega) hkB Inv
+      (fun _ _ _ _ ⟨hreg, hcl, hof, hoth⟩ =>
         ⟨fun i hi => (getD_set_ne (by omega)).trans (hreg i hi), hcl, hof, hoth⟩)
-      (fun _ _ rg _ hI => (hI.1 11 (by omega)).trans h11)
+      (fun _ _ _ _ hI => (hI.1 11 (by omega)).trans h11)
       (fun b hbk rg ct hBg hlg h28 ⟨hreg, hcl, hof, hoth⟩ => by
         have hCtxG := hCtxPres regs rg hreg hCtx
-        have h1_ : rg.getD 1 0 = s := (hreg 1 (by omega)).trans h1
-        have h11_ : rg.getD 11 0 = k := (hreg 11 (by omega)).trans h11
-        have h12_ : rg.getD 12 0 = 2 ^ k := (hreg 12 (by omega)).trans h12
-        have h20_ : rg.getD 20 0 = if sgn then 1 else 0 := (hreg 20 (by omega)).trans h20
-        have hs2 := Reaches.catRead (w := w) (cat := ct) hBg hlg hi2
-        have hsa : (bankAddrExpr sL sG sSlot (reg 28)).eval rg = bankBitAddr s k sℓ sg ss b :=
-          bankAddrExpr_eval (hSrcL rg hCtxG) (hSrcG rg hCtxG) (hSrcS rg hCtxG) h28 h1_ h11_ h12_
+        have hs2 := Reaches.catRead (w := w) (cat := ct) hBg hlg (hcode 2 (by decide : 2 < 12))
         have hslt : bankBitAddr s k sℓ sg ss b < ct.length :=
           (bankBitAddr_lt hsℓ hsg hss hbk).trans_le (hcl.symm ▸ hclen)
-        have hget : ct[bankBitAddr s k sℓ sg ss b]? = some (srcBits ⟨b, hbk⟩) := by
-          have hsrc := hoth _ (hsrc_ne_dst b hbk)
-          simpa only [srcBits, cellBits, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hslt,
-            Option.getD_some] using congrArg some hsrc
-        rw [hsa, hget] at hs2
+        rw [bankAddrExpr_eval (hSrcL rg hCtxG) (hSrcG rg hCtxG) (hSrcS rg hCtxG) h28
+              ((hreg 1 (by omega)).trans h1) ((hreg 11 (by omega)).trans h11)
+              ((hreg 12 (by omega)).trans h12),
+            show ct[bankBitAddr s k sℓ sg ss b]? = some (srcBits ⟨b, hbk⟩) by
+              simpa only [srcBits, cellBits, List.getD_eq_getElem?_getD,
+                List.getElem?_eq_getElem hslt, Option.getD_some] using
+                congrArg some (hoth _ (hsrc_ne_dst b hbk))] at hs2
         cases hsb : srcBits ⟨b, hbk⟩
         · simp only [hsb] at hs2
-          refine ⟨rg, ct, hs2, hBg, hlg, h28, hreg, hcl, ?_, hoth⟩
-          rw [hof, Finset.sum_range_succ]
-          simp [hbk, hsb]
+          exact ⟨rg, ct, hs2, hBg, hlg, h28, hreg, hcl,
+            by rw [hof, Finset.sum_range_succ]; simp [hbk, hsb], hoth⟩
         · simp only [hsb] at hs2
           obtain ⟨hs3, hB3, hlen3, h3_ne, h3_29⟩ := Reaches.assign_bound (w := w) (cat := ct)
-            (v := b) hBg hlg hi3 (by simp only [eval_reg, h28]) (by omega)
-          have h3_lt29 : ∀ i < 29, (rg.set 29 b).getD i 0 = rg.getD i 0 :=
+            (v := b) hBg hlg (hcode 3 (by decide : 3 < 12)) (by simp only [eval_reg, h28])
+            (by omega)
+          have h3lt : ∀ i < 29, (rg.set 29 b).getD i 0 = rg.getD i 0 :=
             fun i hi => h3_ne i (by omega)
           obtain ⟨rg1, ct1, hripRun, hB1, hlen1, hreg1, hcl1, hcell1, hoth1⟩ :=
             reaches_symRippleBlock hrip hregLen hdℓ hdg hds sgn RegCtx
               (fun a b heq h => hCtxPres a b (fun i hi => heq i (by omega)) h)
-              hDstL hDstG hDstS
-              (k - b) b (rg.set 29 b) ct (by omega) hB3 (hregLen ▸ hlen3)
-              ((h3_lt29 1 (by omega)).trans h1_) ((h3_lt29 11 (by omega)).trans h11_)
-              ((h3_lt29 12 (by omega)).trans h12_) ((h3_lt29 20 (by omega)).trans h20_)
-              (h3_29 (by omega)) (hCtxPres regs _ (fun i hi => (h3_lt29 i (by omega)).trans
-                (hreg i hi)) hCtx) (hcl.symm ▸ hclen)
-          have hof1 : ofBits (cellBits s k ct1 dℓ dg ds) =
-              ofBits (cellBits s k ct dℓ dg ds) + signedOne sgn * (2 ^ b : ZMod (2 ^ k)) := by
-            rw [hcell1]
-            cases sgn
-            · simp [ofBits_rippleSubBit, sub_eq_add_neg]
-            · simp [ofBits_rippleAddBit]
+              hDstL hDstG hDstS (k - b) b (rg.set 29 b) ct (by omega) hB3 (hregLen ▸ hlen3)
+              ((h3lt 1 (by omega)).trans ((hreg 1 (by omega)).trans h1))
+              ((h3lt 11 (by omega)).trans ((hreg 11 (by omega)).trans h11))
+              ((h3lt 12 (by omega)).trans ((hreg 12 (by omega)).trans h12))
+              ((h3lt 20 (by omega)).trans ((hreg 20 (by omega)).trans h20))
+              (h3_29 (by omega))
+              (hCtxPres regs _ (fun i hi => (h3lt i (by omega)).trans (hreg i hi)) hCtx)
+              (hcl.symm ▸ hclen)
           refine ⟨rg1, ct1, (hs2.trans hs3).trans hripRun, hB1, hregLen.symm ▸ hlen1,
-            (hreg1 28 (by omega)).trans ((h3_lt29 28 (by omega)).trans h28),
-            fun i hi => (hreg1 i (by omega)).trans ((h3_lt29 i (by omega)).trans (hreg i hi)),
+            (hreg1 28 (by omega)).trans ((h3lt 28 (by omega)).trans h28),
+            fun i hi => (hreg1 i (by omega)).trans ((h3lt i (by omega)).trans (hreg i hi)),
             hcl1.trans hcl, ?_, fun idx hidx => (hoth1 idx hidx).trans (hoth idx hidx)⟩
-          rw [hof1, hof, Finset.sum_range_succ, add_assoc]
+          rw [hcell1, ripple_ite_eq, ofBits_rippleBit, hof, Finset.sum_range_succ, add_assoc]
           simp [hbk, hsb])
       regs cat hB (hregLen ▸ hlen) ⟨fun _ _ => rfl, rfl, by simp, fun _ _ => rfl⟩
   refine ⟨regs', cat', hrun, hB', hregLen ▸ hlen', hreg', hcl', ?_, hoth'⟩
@@ -1163,29 +1035,25 @@ theorem reaches_pow2_loop (c : ℕ) {w : List Bool}
           ⟨lHead, rgJ, cat⟩ ⟨lExit, rg', cat⟩ ∧
         (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
         (∀ i, i ≠ cntReg → i ≠ powReg → rg'.getD i 0 = rg.getD i 0) ∧
-        rg'.getD cntReg 0 = baseCnt + steps ∧ rg'.getD powReg 0 = 2 ^ (steps + 1) := by
-    intro rem
+        rg'.getD cntReg 0 = baseCnt + steps ∧ rg'.getD powReg 0 = 2 ^ (steps + 1) := fun rem => by
     induction rem with
     | zero =>
       intro j rgJ hj hBJ hlenJ hpres hc hp
-      have hjs : j = steps := by omega
-      rw [hjs] at hc hp
+      obtain rfl : j = steps := by omega
       have hsH := Reaches.lt (w := w) (cat := cat) hBJ hlenJ hiH
       simp only [eval_reg, (hpres targetReg hne_tc hne_tp).trans htgt, hp, hstep_lt,
         ↓reduceIte] at hsH
       exact ⟨rgJ, hsH, hBJ, hlenJ, hpres, hc, hp⟩
     | succ rem ih =>
       intro j rgJ hj hBJ hlenJ hpres hc hp
-      have hnlt : ¬ val < 2 ^ (j + 1) := not_lt_of_ge (hstep_le j (by omega))
       have hsH := Reaches.lt (w := w) (cat := cat) hBJ hlenJ hiH
-      simp only [eval_reg, (hpres targetReg hne_tc hne_tp).trans htgt, hp, hnlt, ↓reduceIte] at hsH
-      have h2j2B : 2 ^ (j + 2) ≤ B :=
-        (Nat.pow_le_pow_right (by decide) (by omega : j + 2 ≤ steps + 1)).trans hpowB
+      simp only [eval_reg, (hpres targetReg hne_tc hne_tp).trans htgt, hp,
+        not_lt_of_ge (hstep_le j (by omega)), ↓reduceIte] at hsH
       obtain ⟨hs12, hB2, hlen2, h2_ne, h2_c, h2_p⟩ := Reaches.assign_pair (w := w) (cat := cat)
         (v₁ := baseCnt + (j + 1)) (v₂ := 2 ^ (j + 2)) hBJ hlenJ hi1 hi2
         (by simp only [eval_add, eval_reg, eval_const, hc]; omega) (by omega)
         (by simp only [eval_mul, eval_const, eval_reg, getD_set_ne hne_cp, hp, ← pow_succ'])
-        h2j2B
+        ((Nat.pow_le_pow_right (by decide) (by omega : j + 2 ≤ steps + 1)).trans hpowB)
       obtain ⟨rg', htail, hB', hlen', hpres', hc', hp'⟩ :=
         ih (j + 1) _ (by omega) hB2 hlen2
           (fun i h1 h2 => (h2_ne i h1 h2).trans (hpres i h1 h2))

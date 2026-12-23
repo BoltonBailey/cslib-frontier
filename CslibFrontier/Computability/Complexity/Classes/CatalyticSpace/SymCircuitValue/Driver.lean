@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.SymC
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Tactic.Linarith
 
 /-!
 # Iterative stack machine, top-level catalytic driver, and valid-word execution
@@ -39,14 +38,11 @@ This module proves reachability for the evaluation half of
 
 ## Implementation notes
 
-The seven register-ceiling bounds (`numGates`, `maxFanIn + 1`, `numInputs + 1`, `maxDepth`,
-`bitWidth`, `2 ^ bitWidth + 2`, and `19 ^ (maxDepth + 1)`) are collected into a private
-`EvalBounds` record so the internal simulation stages (`reaches_symIter_oneStep`,
-`reaches_symPass`, `reaches_driver`) stay concise, and all catalytic bank states use the reducible
-abbreviations `I.bitWidth`, `I.decodeBanks`, and `I.flatBitCount`.
+The seven register-ceiling bounds are bundled in `EvalBounds`, the per-configuration invariant
+(`regs ≤ B`, `regs.length = 30`, `EvalRegs I`, `I.flatBitCount ≤ cat.length`) is bundled in
+`EvalState`, and all internal stack-machine and driver stages compose through the framed catalytic
+run contract `DRun`.
 -/
-
-open Cslib.ForMathlib.List (getD_set_self getD_set_ne)
 
 public section
 
@@ -58,27 +54,104 @@ open Cslib.Catalytic
 open SymCircuitValueInstance
 open CatalyticCounterProgram (Reaches)
 
-/-! ### Register-bound bundle and frame-encoding helpers -/
+/-! ### Register-bound bundle, state invariant, and framed run contract `DRun` -/
 
 private structure EvalBounds (I : SymCircuitValueInstance) (B : ℕ) : Prop where
-  /-- Number of gates fits in `B`. -/
   hsB : I.circuit.numGates ≤ B
-  /-- `maxFanIn + 1` fits in `B`. -/
   hm1B : I.circuit.maxFanIn + 1 ≤ B
-  /-- `numInputs + 1` fits in `B`. -/
   hn1B : I.circuit.numInputs + 1 ≤ B
-  /-- `maxDepth` fits in `B`. -/
   hdB : I.circuit.maxDepth ≤ B
-  /-- Cell bit-width `I.bitWidth` fits in `B`. -/
   hkB : I.bitWidth ≤ B
-  /-- Cell-slot ceiling `2 ^ I.bitWidth + 2` fits in `B`. -/
   h2k2B : 2 ^ I.bitWidth + 2 ≤ B
-  /-- Base-19 stack ceiling `19 ^ (maxDepth + 1)` fits in `B`. -/
   h19B : 19 ^ (I.circuit.maxDepth + 1) ≤ B
 
 private theorem EvalBounds.h19_ge {I : SymCircuitValueInstance} {B : ℕ} (h : EvalBounds I B) :
     19 ≤ B :=
   (by nat_log : 19 ≤ 19 ^ (I.circuit.maxDepth + 1)).trans h.h19B
+
+private structure EvalState (I : SymCircuitValueInstance) (B : ℕ)
+    (rg : List ℕ) (ct : List Bool) : Prop where
+  regs_le : ∀ x ∈ rg, x ≤ B
+  regs_len : rg.length = 30
+  evalRegs : EvalRegs I rg
+  cat_len : I.flatBitCount ≤ ct.length
+
+private theorem EvalState.of_step {I : SymCircuitValueInstance} {B k : ℕ}
+    {rg rg' : List ℕ} {ct ct' : List Bool} (h : EvalState I B rg ct) (hk : 13 ≤ k)
+    (hB' : ∀ x ∈ rg', x ≤ B) (hlen' : rg'.length = 30)
+    (hlt : ∀ i < k, rg'.getD i 0 = rg.getD i 0) (hcl : ct'.length = ct.length) :
+    EvalState I B rg' ct' :=
+  ⟨hB', hlen', h.evalRegs.of_eq hk hlt, hcl.symm ▸ h.cat_len⟩
+
+/-- Framed catalytic execution contract preserving `EvalState`, registers `< k`, catalytic tape
+length, and all catalytic bits at indices `≥ I.flatBitCount`. -/
+private abbrev DRun (c : ℕ) (I : SymCircuitValueInstance) (B l₀ l₁ : ℕ)
+    (rg : List ℕ) (cat : List Bool) (k : ℕ) (Post : List ℕ → List Bool → Prop) : Prop :=
+  ∃ rg' cat',
+    (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
+      ⟨l₀, rg, cat⟩ ⟨l₁, rg', cat'⟩ ∧
+    EvalState I B rg' cat' ∧
+    (∀ i < k, rg'.getD i 0 = rg.getD i 0) ∧
+    cat'.length = cat.length ∧
+    (∀ idx, I.flatBitCount ≤ idx → cat'.getD idx false = cat.getD idx false) ∧
+    Post rg' cat'
+
+private theorem DRun.refl {c B l k : ℕ} {I : SymCircuitValueInstance}
+    {rg : List ℕ} {cat : List Bool} {Post : List ℕ → List Bool → Prop}
+    (hS : EvalState I B rg cat) (hP : Post rg cat) :
+    DRun c I B l l rg cat k Post :=
+  ⟨rg, cat, .refl _, hS, fun _ _ => rfl, rfl, fun _ _ => rfl, hP⟩
+
+private theorem DRun.trans {c B l₀ l₁ l₂ k k₁ k₂ : ℕ} {I : SymCircuitValueInstance}
+    {rg : List ℕ} {cat : List Bool} {P₁ P₂ : List ℕ → List Bool → Prop}
+    (hk₁ : k ≤ k₁) (hk₂ : k ≤ k₂) (h₁ : DRun c I B l₀ l₁ rg cat k₁ P₁)
+    (h₂ : ∀ rg₁ ct₁, EvalState I B rg₁ ct₁ →
+      (∀ i < k₁, rg₁.getD i 0 = rg.getD i 0) → ct₁.length = cat.length →
+      (∀ idx, I.flatBitCount ≤ idx → ct₁.getD idx false = cat.getD idx false) →
+      P₁ rg₁ ct₁ → DRun c I B l₁ l₂ rg₁ ct₁ k₂ P₂) :
+    DRun c I B l₀ l₂ rg cat k P₂ := by
+  obtain ⟨rg₁, ct₁, hr₁, hS₁, hlt₁, hcl₁, hoth₁, hp₁⟩ := h₁
+  obtain ⟨rg₂, ct₂, hr₂, hS₂, hlt₂, hcl₂, hoth₂, hp₂⟩ := h₂ rg₁ ct₁ hS₁ hlt₁ hcl₁ hoth₁ hp₁
+  exact ⟨rg₂, ct₂, hr₁.trans hr₂, hS₂,
+    fun i hi => (hlt₂ i (lt_of_lt_of_le hi hk₂)).trans (hlt₁ i (lt_of_lt_of_le hi hk₁)),
+    hcl₂.trans hcl₁, fun idx hidx => (hoth₂ idx hidx).trans (hoth₁ idx hidx), hp₂⟩
+
+private theorem DRun.step_lt_true {c B l lt lf lEnd k : ℕ} {I : SymCircuitValueInstance}
+    {lhsE rhsE : Expr} {rg : List ℕ} {cat : List Bool} {Post : List ℕ → List Bool → Prop}
+    (hS : EvalState I B rg cat) (hi : (symCvpProgram c).instr l = .lt lhsE rhsE lt lf)
+    (hq : lhsE.eval rg < rhsE.eval rg) (hnext : DRun c I B lt lEnd rg cat k Post) :
+    DRun c I B l lEnd rg cat k Post := by
+  have hs := Reaches.lt (w := I.encode) (cat := cat) hS.regs_le hS.regs_len hi
+  simp only [hq, ↓reduceIte] at hs
+  obtain ⟨rg', cat', hr, hrest⟩ := hnext
+  exact ⟨rg', cat', hs.trans hr, hrest⟩
+
+private theorem DRun.step_lt_false {c B l lt lf lEnd k : ℕ} {I : SymCircuitValueInstance}
+    {lhsE rhsE : Expr} {rg : List ℕ} {cat : List Bool} {Post : List ℕ → List Bool → Prop}
+    (hS : EvalState I B rg cat) (hi : (symCvpProgram c).instr l = .lt lhsE rhsE lt lf)
+    (hq : ¬ lhsE.eval rg < rhsE.eval rg) (hnext : DRun c I B lf lEnd rg cat k Post) :
+    DRun c I B l lEnd rg cat k Post := by
+  have hs := Reaches.lt (w := I.encode) (cat := cat) hS.regs_le hS.regs_len hi
+  simp only [hq, ↓reduceIte] at hs
+  obtain ⟨rg', cat', hr, hrest⟩ := hnext
+  exact ⟨rg', cat', hs.trans hr, hrest⟩
+
+private theorem DRun.step_assign {c B l r v l' lEnd k : ℕ} {I : SymCircuitValueInstance}
+    {e : Expr} {rg : List ℕ} {cat : List Bool} {Post : List ℕ → List Bool → Prop}
+    (hS : EvalState I B rg cat) (hi : (symCvpProgram c).instr l = .assign r e l')
+    (he : e.eval rg = v) (hvB : v ≤ B) (hkr : k ≤ r) (h13 : 13 ≤ r)
+    (hnext : EvalState I B (rg.set r v) cat →
+      (∀ i ≠ r, (rg.set r v).getD i 0 = rg.getD i 0) →
+      (r < 30 → (rg.set r v).getD r 0 = v) →
+      DRun c I B l' lEnd (rg.set r v) cat k Post) :
+    DRun c I B l lEnd rg cat k Post := by
+  obtain ⟨hs, hB1, hlen1, hne1, hr1⟩ :=
+    Reaches.assign_bound (w := I.encode) (cat := cat) (v := v) hS.regs_le hS.regs_len hi he hvB
+  have hS1 : EvalState I B (rg.set r v) cat :=
+    hS.of_step h13 hB1 hlen1 (fun i hi => hne1 i (by omega)) rfl
+  obtain ⟨rg', cat', hr, hS', hlt', hcl', hoth', hP'⟩ := hnext hS1 hne1 fun hrlt => hr1 hrlt
+  exact ⟨rg', cat', hs.trans hr, hS',
+    fun i hi => (hlt' i hi).trans (hne1 i (by omega)), hcl', hoth', hP'⟩
 
 private def symIterMidOp (I : SymCircuitValueInstance) {k' : ℕ}
     (hLle : k' + 1 ≤ I.circuit.maxDepth) (dir : Bool) (ph : ℕ) :
@@ -104,241 +177,152 @@ private theorem encodeSymStack_push_next {d B ph : ℕ} (h19B : 19 ^ (d + 1) ≤
     encodeSymStack rest * 19 + (encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩ + 2) =
       encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
     encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ≤ B := by
-  refine ⟨?_, ?_⟩
-  · cases dir
-    · simp only [encodeSymStack, encodeStackBase, encodeSymFrame, Bool.false_eq_true, ↓reduceIte]
-      omega
-    · simp only [encodeSymStack, encodeStackBase, encodeSymFrame, ↓reduceIte]
-      omega
-  · exact ((encodeSymStack_lt_pow _).le.trans
-      (Nat.pow_le_pow_right (by decide) (by simp; omega))).trans h19B
+  refine ⟨?_, ((encodeSymStack_lt_pow _).le.trans
+      (Nat.pow_le_pow_right (by decide) (by simp; omega))).trans h19B⟩
+  cases dir <;>
+    simp only [encodeSymStack, encodeStackBase, encodeSymFrame, Bool.false_eq_true, ↓reduceIte] <;>
+    omega
 
 /-! ### Phase handlers and single-step stack simulation -/
 
 section StackSimulation
 
+attribute [-simp] List.getD_eq_getElem?_getD
+
 variable (c : ℕ) (I : SymCircuitValueInstance)
+
+private theorem dRun_applyLeaves {B L : ℕ} (hL : L ≤ I.circuit.maxDepth)
+    (hn1B : I.circuit.numInputs + 1 ≤ B) (sgn : Bool) {rg : List ℕ} {cat : List Bool}
+    (hS : EvalState I B rg cat) (h19 : rg.getD 19 0 = L)
+    (h20 : rg.getD 20 0 = if sgn then 1 else 0) :
+    DRun c I B lblApply lblApplyExit rg cat 22 (fun _ ct =>
+      I.decodeBanks ct = applyLeaves I.circuit I.input ⟨L, Nat.lt_succ_of_le hL⟩ sgn
+        (I.decodeBanks cat)) := by
+  obtain ⟨rg', ct', hr, hB', hlen', hreg', hcl', hdec', hoth'⟩ :=
+    reaches_applyLeaves c I hL hn1B sgn rg cat hS.regs_le hS.regs_len hS.evalRegs h19 h20 hS.cat_len
+  exact ⟨rg', ct', hr, hS.of_step (by decide) hB' hlen' hreg' hcl', hreg', hcl', hoth', hdec'⟩
+
+private theorem dRun_bumpTbl {B L : ℕ} (hLpos : 1 ≤ L) (hLle : L ≤ I.circuit.maxDepth)
+    (sgn : Bool) {rg : List ℕ} {cat : List Bool} (hS : EvalState I B rg cat)
+    (h19 : rg.getD 19 0 = L) (h20 : rg.getD 20 0 = if sgn then 1 else 0) :
+    DRun c I B lblBump lblAfterMid rg cat 22 (fun _ ct =>
+      I.decodeBanks ct =
+        bumpTbl I.circuit ⟨L, Nat.lt_succ_of_le hLle⟩ sgn (I.decodeBanks cat)) := by
+  obtain ⟨rg', ct', hr, hB', hlen', hreg', hcl', hdec', hoth'⟩ :=
+    reaches_bumpTbl c I hLpos hLle sgn rg cat hS.regs_le hS.regs_len hS.evalRegs h19 h20 hS.cat_len
+  exact ⟨rg', ct', hr, hS.of_step (by decide) hB' hlen' hreg' hcl', hreg', hcl', hoth', hdec'⟩
+
+private theorem dRun_accumLookup {B L : ℕ} (hLpos : 1 ≤ L) (hLle : L ≤ I.circuit.maxDepth)
+    (hm1B : I.circuit.maxFanIn + 1 ≤ B) (h2k2B : 2 ^ I.bitWidth + 2 ≤ B) (sgn : Bool)
+    {rg : List ℕ} {cat : List Bool} (hS : EvalState I B rg cat)
+    (h19 : rg.getD 19 0 = L) (h20 : rg.getD 20 0 = if sgn then 1 else 0) :
+    DRun c I B lblAccum lblAfterMid rg cat 22 (fun _ ct =>
+      I.decodeBanks ct = accumLookup I.circuit ⟨L, Nat.lt_succ_of_le hLle⟩ sgn
+        (I.decodeBanks cat)) := by
+  obtain ⟨rg', ct', hr, hB', hlen', hreg', hcl', hdec', hoth'⟩ :=
+    reaches_accumLookup c I hLpos hLle hm1B h2k2B sgn rg cat hS.regs_le hS.regs_len hS.evalRegs
+      h19 h20 hS.cat_len
+  exact ⟨rg', ct', hr, hS.of_step (by decide) hB' hlen' hreg' hcl', hreg', hcl', hoth', hdec'⟩
 
 private theorem symCvp_addChildSums_call {B k' l₁ l₂ tag : ℕ} {e₁ e₂ : Expr}
     (hLle : k' + 1 ≤ I.circuit.maxDepth) (sgn : Bool)
     (hi₁ : (symCvpProgram c).instr l₁ = .assign 20 e₁ l₂)
     (hi₂ : (symCvpProgram c).instr l₂ = .assign 21 e₂ lblAddCh)
-    (rg : List ℕ) (ct : List Bool) (hB : ∀ x ∈ rg, x ≤ B) (hlen : rg.length = 30)
-    (hE : EvalRegs I rg) (h19 : rg.getD 19 0 = k' + 1)
+    {rg : List ℕ} {ct : List Bool} (hS : EvalState I B rg ct) (h19 : rg.getD 19 0 = k' + 1)
     (he₁ : e₁.eval rg = if sgn then 1 else 0) (hsgnB : (if sgn then 1 else 0) ≤ B)
-    (he₂ : e₂.eval (rg.set 20 (if sgn then 1 else 0)) = tag) (htagB : tag ≤ B)
-    (hclen : I.flatBitCount ≤ ct.length) :
-    ∃ rgX ct1,
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨l₁, rg, ct⟩ ⟨lblAddChExit, rgX, ct1⟩ ∧
-      (∀ x ∈ rgX, x ≤ B) ∧ rgX.length = 30 ∧
-      (∀ i < 20, rgX.getD i 0 = rg.getD i 0) ∧ rgX.getD 21 0 = tag ∧
-      ct1.length = ct.length ∧
+    (he₂ : e₂.eval (rg.set 20 (if sgn then 1 else 0)) = tag) (htagB : tag ≤ B) :
+    DRun c I B l₁ lblAddChExit rg ct 20 (fun rgX ct1 =>
+      rgX.getD 21 0 = tag ∧
       I.decodeBanks ct1 =
         addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ sgn
-          (I.decodeBanks ct) ∧
-      (∀ idx, I.flatBitCount ≤ idx → ct1.getD idx false = ct.getD idx false) := by
-  obtain ⟨hs12, hBC, hlenC, hC_ne, hC_20, hC_21⟩ := Reaches.assign_pair (w := I.encode) (cat := ct)
-    (v₁ := if sgn then 1 else 0) (v₂ := tag) hB hlen hi₁ hi₂ he₁ hsgnB he₂ htagB
-  have hC_lt20 : ∀ i < 20, ((rg.set 20 (if sgn then 1 else 0)).set 21 tag).getD i 0 = rg.getD i 0 :=
-    fun i hi => hC_ne i (by omega) (by omega)
+          (I.decodeBanks ct)) := by
+  refine DRun.step_assign hS hi₁ he₁ hsgnB le_rfl (by decide) fun hS1 hne1 h20_1 => ?_
+  refine DRun.step_assign hS1 hi₂ he₂ htagB (by decide) (by decide) fun hS2 hne2 h21_2 => ?_
   obtain ⟨rgX, ct1, hadd, hBX, hlenX, hregX, hcl1, hdec1, hoth1⟩ :=
-    reaches_addChildSums c I (by omega) hLle sgn _ ct hBC hlenC
-      (hE.of_eq (k := 13) le_rfl fun i hi => hC_lt20 i (by omega))
-      ((hC_lt20 19 (by omega)).trans h19) (hC_20 (by decide) (by simp)) hclen
-  exact ⟨rgX, ct1, hs12.trans hadd, hBX, hlenX,
-    fun i hi => (hregX i (by omega)).trans (hC_lt20 i hi),
-    (hregX 21 (by omega)).trans (hC_21 (by simp)),
-    hcl1, by simpa only [Nat.add_sub_cancel] using hdec1, hoth1⟩
+    reaches_addChildSums c I (by omega) hLle sgn _ ct hS2.regs_le hS2.regs_len hS2.evalRegs
+      ((hne2 19 (by decide)).trans ((hne1 19 (by decide)).trans h19))
+      ((hne2 20 (by decide)).trans (h20_1 (by decide))) hS2.cat_len
+  exact ⟨rgX, ct1, hadd, hS2.of_step (by decide) hBX hlenX hregX hcl1,
+    fun i hi => hregX i (by omega), hcl1, hoth1, (hregX 21 (by decide)).trans (h21_2 (by decide)),
+    by simpa only [Nat.add_sub_cancel] using hdec1⟩
 
 private theorem reaches_symIter_mid {B k' ph : ℕ}
-    (hLle : k' + 1 ≤ I.circuit.maxDepth)
-    (hm1B : I.circuit.maxFanIn + 1 ≤ B)
-    (h2k2B : 2 ^ I.bitWidth + 2 ≤ B) (h19_ge : 19 ≤ B)
+    (hLle : k' + 1 ≤ I.circuit.maxDepth) (hBnd : EvalBounds I B)
     (dir : Bool) (hph : ph < 9) (hph8 : ph < 8) (heven : ph % 2 = 0) (hphpos : 0 < ph)
-    (r4 : List ℕ) (cat : List Bool)
-    (hB4 : ∀ x ∈ r4, x ≤ B) (hlen4 : r4.length = 30) (hE4 : EvalRegs I r4)
-    (h4_18 : r4.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩)
-    (h4_19 : r4.getD 19 0 = k' + 1)
-    (hclen : I.flatBitCount ≤ cat.length) :
-    ∃ rgM ct2,
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch + 7, r4, cat⟩ ⟨lblAfterMid, rgM, ct2⟩ ∧
-      (∀ x ∈ rgM, x ≤ B) ∧ rgM.length = 30 ∧
-      (∀ i < 20, rgM.getD i 0 = r4.getD i 0) ∧
-      ct2.length = cat.length ∧
+    {r4 : List ℕ} {cat : List Bool} (hS4 : EvalState I B r4 cat)
+    (h4_18 : r4.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩) (h4_19 : r4.getD 19 0 = k' + 1) :
+    DRun c I B (lblDispatch + 7) lblAfterMid r4 cat 20 (fun _ ct2 =>
       I.decodeBanks ct2 =
         symIterMidOp I hLle dir ph
           (addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ true
-            (I.decodeBanks cat)) ∧
-      (∀ idx, I.flatBitCount ≤ idx → ct2.getD idx false = cat.getD idx false) := by
-  have hLpos : 1 ≤ k' + 1 := by omega
+            (I.decodeBanks cat))) := by
+  have h19_ge : 19 ≤ B := hBnd.h19_ge
   have hdir_div := encodeSymFrame_div9 dir hph
   have hph_mod := encodeSymFrame_mod9 dir hph
-  -- Phase 1: enter `addChildSums(+)` with return tag `ph / 2 ∈ {1, 2, 3}`.
-  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 7 (by decide))
-  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, hph8, ↓reduceIte] at hs7
-  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 10 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, heven, Nat.lt_irrefl,
-    ↓reduceIte] at hs10
-  have hs11 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 11 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, hphpos, ↓reduceIte] at hs11
-  obtain ⟨rgX, ct1, hadd1, hBX, hlenX, hX_lt20, hX21, hcl1, hdec1', hoth1⟩ :=
-    symCvp_addChildSums_call c I (tag := ph / 2) hLle true
-      (codeAt_sym_dispatch c 14 (by decide)) (codeAt_sym_dispatch c 15 (by decide)) r4 cat hB4
-      hlen4 hE4 h4_19 rfl (by simp only [↓reduceIte]; omega)
+  refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 7 (by decide))
+    (by simp [h4_18, hph_mod, hph8]) ?_
+  refine DRun.step_lt_false hS4 (codeAt_sym_dispatch c 10 (by decide))
+    (by simp [h4_18, hph_mod, heven]) ?_
+  refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 11 (by decide))
+    (by simp [h4_18, hph_mod, hphpos]) ?_
+  refine DRun.trans le_rfl le_rfl (symCvp_addChildSums_call c I (tag := ph / 2) hLle true
+      (codeAt_sym_dispatch c 14 (by decide)) (codeAt_sym_dispatch c 15 (by decide)) hS4 h4_19 rfl
+      (by simp only [↓reduceIte]; omega)
       (by simp only [eval_div, eval_mod, eval_reg, eval_const,
-            getD_set_ne (show 20 ≠ 18 by decide), h4_18, hph_mod])
-      (by omega) hclen
-  have hpreX := ((hs7.trans hs10).trans hs11).trans hadd1
-  -- Phase 2: dispatch on `r21 = ph / 2` to `accumLookup(dir)`, `bumpTbl(-)`, or
-  -- `accumLookup(!dir)`.
-  have hs25 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 25 (by decide))
-  simp only [eval_const, eval_reg, hX21, show 0 < ph / 2 by omega, ↓reduceIte] at hs25
-  have hs26 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 26 (by decide))
-  simp only [eval_reg, eval_const, hX21] at hs26
-  have hdiv3 : ph / 2 = 1 ∨ ph / 2 = 2 ∨ ph / 2 = 3 := by omega
-  rcases hdiv3 with h1 | h2 | h3
-  · simp only [h1, show 1 < 2 by decide, ↓reduceIte] at hs26
-    obtain ⟨hs29, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
-      (v := if dir then 1 else 0) hBX hlenX (codeAt_sym_addCh c 29 (by decide))
-      (by simp only [eval_div, eval_reg, eval_const, hX_lt20 18 (by omega), h4_18, hdir_div])
-      (by split_ifs <;> omega)
-    have hM_lt20 : ∀ i < 20, (rgX.set 20 (if dir then 1 else 0)).getD i 0 = r4.getD i 0 :=
-      fun i hi => (hM_ne i (by omega)).trans (hX_lt20 i hi)
-    obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
-      reaches_accumLookup c I hLpos hLle hm1B h2k2B dir _ ct1 hBM0 hlenM0
-        (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp)) (hcl1.symm ▸ hclen)
-    refine ⟨rgM, ct2, (((hpreX.trans hs25).trans hs26).trans hs29).trans hmid, hBM, hlenM,
-      fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
-      fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
-    rw [hdec2, hdec1']
-    simp only [symIterMidOp, h1, ↓reduceIte]
-  · simp only [h2, show ¬ 2 < 2 by decide, ↓reduceIte] at hs26
-    have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
-      (codeAt_sym_addCh c 27 (by decide))
-    simp only [eval_reg, eval_const, hX21, h2, show 2 < 3 by decide, ↓reduceIte] at hs27
-    obtain ⟨hs30, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
-      (v := 0) hBX hlenX (codeAt_sym_addCh c 30 (by decide)) rfl (Nat.zero_le _)
-    have hM_lt20 : ∀ i < 20, (rgX.set 20 0).getD i 0 = r4.getD i 0 :=
-      fun i hi => (hM_ne i (by omega)).trans (hX_lt20 i hi)
-    obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
-      reaches_bumpTbl c I hLpos hLle false _ ct1 hBM0 hlenM0
-        (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp)) (hcl1.symm ▸ hclen)
-    refine ⟨rgM, ct2, ((((hpreX.trans hs25).trans hs26).trans hs27).trans hs30).trans hmid, hBM,
-      hlenM, fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
-      fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
-    rw [hdec2, hdec1']
-    simp only [symIterMidOp, h2, show ¬ (2 = 1) by decide, ↓reduceIte]
-  · simp only [h3, show ¬ 3 < 2 by decide, ↓reduceIte] at hs26
-    have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
-      (codeAt_sym_addCh c 27 (by decide))
-    simp only [eval_reg, eval_const, hX21, h3, show ¬ 3 < 3 by decide, ↓reduceIte] at hs27
-    have hs28 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX
-      (codeAt_sym_addCh c 28 (by decide))
-    simp only [eval_reg, eval_const, hX21, h3, show 3 < 4 by decide, ↓reduceIte] at hs28
+            Cslib.ForMathlib.List.getD_set_ne (show 20 ≠ 18 by decide), h4_18, hph_mod])
+      (by omega))
+    fun rgX ct1 hSX hX_lt20 _ _ ⟨hX21, hdec1⟩ => ?_
+  have hX18 : rgX.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩ := (hX_lt20 18 (by omega)).trans h4_18
+  have hX19 : rgX.getD 19 0 = k' + 1 := (hX_lt20 19 (by omega)).trans h4_19
+  refine DRun.step_lt_true hSX (codeAt_sym_addCh c 25 (by decide))
+    (by
+      rw [eval_const, eval_reg, hX21]
+      omega) ?_
+  rcases (by omega : ph / 2 = 1 ∨ ph / 2 = 2 ∨ ph / 2 = 3) with h1 | h2 | h3
+  · refine DRun.step_lt_true hSX (codeAt_sym_addCh c 26 (by decide)) (by simp [hX21, h1]) ?_
+    refine DRun.step_assign hSX (codeAt_sym_addCh c 29 (by decide)) (v := if dir then 1 else 0)
+      (by simp [hX18, hdir_div]) (by split_ifs <;> omega) le_rfl (by decide)
+      fun hSM0 hM_ne hM_20 => ?_
+    refine DRun.trans (by decide) le_rfl (dRun_accumLookup c I (by omega) hLle hBnd.hm1B hBnd.h2k2B
+        dir hSM0 ((hM_ne 19 (by decide)).trans hX19) (hM_20 (by decide)))
+      fun _ _ hSM _ _ _ hdec2 => DRun.refl hSM (by
+        rw [hdec2, hdec1]
+        simp only [symIterMidOp, h1, ↓reduceIte])
+  · refine DRun.step_lt_false hSX (codeAt_sym_addCh c 26 (by decide)) (by simp [hX21, h2]) ?_
+    refine DRun.step_lt_true hSX (codeAt_sym_addCh c 27 (by decide)) (by simp [hX21, h2]) ?_
+    refine DRun.step_assign hSX (codeAt_sym_addCh c 30 (by decide)) (v := 0) rfl
+      (Nat.zero_le _) le_rfl (by decide) fun hSM0 hM_ne hM_20 => ?_
+    refine DRun.trans (by decide) le_rfl (dRun_bumpTbl c I (by omega) hLle false hSM0
+        ((hM_ne 19 (by decide)).trans hX19) (hM_20 (by decide)))
+      fun _ _ hSM _ _ _ hdec2 => DRun.refl hSM (by
+        rw [hdec2, hdec1]
+        simp only [symIterMidOp, h2, show ¬ (2 = 1) by decide, ↓reduceIte])
+  · refine DRun.step_lt_false hSX (codeAt_sym_addCh c 26 (by decide)) (by simp [hX21, h3]) ?_
+    refine DRun.step_lt_false hSX (codeAt_sym_addCh c 27 (by decide)) (by simp [hX21, h3]) ?_
+    refine DRun.step_lt_true hSX (codeAt_sym_addCh c 28 (by decide)) (by simp [hX21, h3]) ?_
     have hnotd : 1 - (if dir then 1 else 0) = if !dir then 1 else 0 := by cases dir <;> rfl
-    obtain ⟨hs31, hBM0, hlenM0, hM_ne, hM_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
-      (v := if !dir then 1 else 0) hBX hlenX (codeAt_sym_addCh c 31 (by decide))
-      (by simp only [eval_sub, eval_const, eval_div, eval_reg, hX_lt20 18 (by omega), h4_18,
-            hdir_div, hnotd])
-      (by split_ifs <;> omega)
-    have hM_lt20 : ∀ i < 20, (rgX.set 20 (if !dir then 1 else 0)).getD i 0 = r4.getD i 0 :=
-      fun i hi => (hM_ne i (by omega)).trans (hX_lt20 i hi)
-    obtain ⟨rgM, ct2, hmid, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
-      reaches_accumLookup c I hLpos hLle hm1B h2k2B (!dir) _ ct1 hBM0 hlenM0
-        (hE4.of_eq (k := 13) le_rfl fun i hi => hM_lt20 i (by omega))
-        ((hM_lt20 19 (by omega)).trans h4_19) (hM_20 (by simp)) (hcl1.symm ▸ hclen)
-    refine ⟨rgM, ct2,
-      (((((hpreX.trans hs25).trans hs26).trans hs27).trans hs28).trans hs31).trans hmid, hBM, hlenM,
-      fun i hi => (hregM i (by omega)).trans (hM_lt20 i hi), hcl2.trans hcl1, ?_,
-      fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
-    rw [hdec2, hdec1']
-    simp only [symIterMidOp, h3, show ¬ (3 = 1) by decide, show ¬ (3 = 2) by decide, ↓reduceIte]
+    refine DRun.step_assign hSX (codeAt_sym_addCh c 31 (by decide)) (v := if !dir then 1 else 0)
+      (by simp [hX18, hdir_div, hnotd]) (by split_ifs <;> omega) le_rfl (by decide)
+      fun hSM0 hM_ne hM_20 => ?_
+    refine DRun.trans (by decide) le_rfl (dRun_accumLookup c I (by omega) hLle hBnd.hm1B hBnd.h2k2B
+        (!dir) hSM0 ((hM_ne 19 (by decide)).trans hX19) (hM_20 (by decide)))
+      fun _ _ hSM _ _ _ hdec2 => DRun.refl hSM (by
+        rw [hdec2, hdec1]
+        simp only [symIterMidOp, h3, show ¬ (3 = 1) by decide, show ¬ (3 = 2) by decide,
+          ↓reduceIte])
 
-private theorem reaches_symIter_phase0 {B k' : ℕ}
-    (hLle : k' + 1 ≤ I.circuit.maxDepth)
-    (hn1B : I.circuit.numInputs + 1 ≤ B) (h19_ge : 19 ≤ B)
-    (dir : Bool) (r4 : List ℕ) (cat : List Bool)
-    (hB4 : ∀ x ∈ r4, x ≤ B) (hlen4 : r4.length = 30) (hE4 : EvalRegs I r4)
-    (h4_18 : r4.getD 18 0 = encodeSymFrame ⟨dir, ⟨0, by decide⟩⟩)
-    (h4_19 : r4.getD 19 0 = k' + 1)
-    (hclen : I.flatBitCount ≤ cat.length) :
-    ∃ rgM ct2,
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch + 7, r4, cat⟩ ⟨lblAfterMid, rgM, ct2⟩ ∧
-      (∀ x ∈ rgM, x ≤ B) ∧ rgM.length = 30 ∧
-      (∀ i < 20, rgM.getD i 0 = r4.getD i 0) ∧
-      ct2.length = cat.length ∧
-      I.decodeBanks ct2 =
-        bumpTbl I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ true
-          (applyLeaves I.circuit I.input ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ dir
-            (I.decodeBanks cat)) ∧
-      (∀ idx, I.flatBitCount ≤ idx → ct2.getD idx false = cat.getD idx false) := by
-  have hLpos : 1 ≤ k' + 1 := by omega
-  have hdir_div := encodeSymFrame_div9 dir (by decide : 0 < 9)
-  have hph_mod := encodeSymFrame_mod9 dir (by decide : 0 < 9)
-  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 7 (by decide))
-  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, show 0 < 8 by decide,
-    ↓reduceIte] at hs7
-  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 10 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, show ¬ 0 < 0 % 2 by decide,
-    ↓reduceIte] at hs10
-  have hs11 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 11 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, Nat.lt_irrefl, ↓reduceIte] at hs11
-  obtain ⟨hs123, hBA, hlenA, hA_ne, hA_20, hA_21⟩ :=
-    Reaches.assign_pair (w := I.encode) (cat := cat)
-    (v₁ := if dir then 1 else 0) (v₂ := 1) hB4 hlen4 (codeAt_sym_dispatch c 12 (by decide))
-    (codeAt_sym_dispatch c 13 (by decide))
-    (by simp only [eval_div, eval_reg, eval_const, h4_18, hdir_div])
-    (by split_ifs <;> omega) rfl (by omega)
-  have hA_lt20 : ∀ i < 20, ((r4.set 20 (if dir then 1 else 0)).set 21 1).getD i 0 = r4.getD i 0 :=
-    fun i hi => hA_ne i (by omega) (by omega)
-  obtain ⟨rgE, ct1, happ, hBE, hlenE, hregE, hcl1, hdec1, hoth1⟩ :=
-    reaches_applyLeaves c I hLle hn1B dir _ cat hBA hlenA
-      (hE4.of_eq (k := 13) le_rfl fun i hi => hA_lt20 i (by omega))
-      ((hA_lt20 19 (by omega)).trans h4_19) (hA_20 (by decide) (by simp)) hclen
-  have hE21 : rgE.getD 21 0 = 1 := (hregE 21 (by omega)).trans (hA_21 (by simp))
-  have hsE20 := Reaches.lt (w := I.encode) (cat := ct1) hBE hlenE
-    (codeAt_sym_apply c 20 (by decide))
-  simp only [eval_const, eval_reg, hE21, Nat.zero_lt_one, ↓reduceIte] at hsE20
-  obtain ⟨hsE21, hBB, hlenB, hB_ne, hB_20⟩ := Reaches.assign_bound (w := I.encode) (cat := ct1)
-    (v := 1) hBE hlenE (codeAt_sym_apply c 21 (by decide)) rfl (by omega)
-  have hB_lt20 : ∀ i < 20, (rgE.set 20 1).getD i 0 = r4.getD i 0 :=
-    fun i hi => (hB_ne i (by omega)).trans ((hregE i (by omega)).trans (hA_lt20 i hi))
-  obtain ⟨rgM, ct2, hbmp, hBM, hlenM, hregM, hcl2, hdec2, hoth2⟩ :=
-    reaches_bumpTbl c I hLpos hLle true _ ct1 hBB hlenB
-      (hE4.of_eq (k := 13) le_rfl fun i hi => hB_lt20 i (by omega))
-      ((hB_lt20 19 (by omega)).trans h4_19) (hB_20 (by simp)) (hcl1.symm ▸ hclen)
-  exact ⟨rgM, ct2,
-    ((((((hs7.trans hs10).trans hs11).trans hs123).trans happ).trans hsE20).trans hsE21).trans hbmp,
-    hBM, hlenM, fun i hi => (hregM i (by omega)).trans (hB_lt20 i hi), hcl2.trans hcl1,
-    by rw [hdec2, hdec1], fun idx hidx => (hoth2 idx hidx).trans (hoth1 idx hidx)⟩
-
-private theorem reaches_symIter_odd {B ph : ℕ}
-    (h19B : 19 ^ (I.circuit.maxDepth + 1) ≤ B)
+private theorem reaches_symIter_odd {B ph : ℕ} (h19B : 19 ^ (I.circuit.maxDepth + 1) ≤ B)
     (dir : Bool) (hph : ph < 9) (hph8 : ph < 8) (hodd : ph % 2 = 1)
     (rest : List SymLayerFrame) (hrest_lt : rest.length < I.circuit.maxDepth)
-    (r4 : List ℕ) (cat : List Bool)
-    (hB4 : ∀ x ∈ r4, x ≤ B) (hlen4 : r4.length = 30)
+    {r4 : List ℕ} {cat : List Bool} (hS4 : EvalState I B r4 cat)
     (h4_16 : r4.getD 16 0 = encodeSymStack rest) (h4_17 : r4.getD 17 0 = rest.length)
     (h4_18 : r4.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩) :
-    ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch + 7, r4, cat⟩ ⟨lblDispatch, rg', cat⟩ ∧
-      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-      (∀ i < 16, rg'.getD i 0 = r4.getD i 0) ∧
+    DRun c I B (lblDispatch + 7) lblDispatch r4 cat 16 (fun rg' ct' =>
+      ct' = cat ∧
       rg'.getD 16 0 =
         encodeSymStack (⟨decide (ph / 2 % 2 = 0), ⟨0, by decide⟩⟩ ::
           ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
-      rg'.getD 17 0 = rest.length + 1 := by
+      rg'.getD 17 0 = rest.length + 1) := by
   let cd : Bool := decide (ph / 2 % 2 = 0)
   have hph_mod := encodeSymFrame_mod9 dir hph
   obtain ⟨hnext_enc, hpush1_B⟩ := encodeSymStack_push_next h19B dir hph hph8 rest hrest_lt
@@ -346,416 +330,280 @@ private theorem reaches_symIter_odd {B ph : ℕ}
       encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ≤ B :=
     ((encodeSymStack_lt_pow _).le.trans
       (Nat.pow_le_pow_right (by decide) (by simp; omega))).trans h19B
-  have hlen_B : rest.length + 1 ≤ B := by
-    have h1 : rest.length + 1 ≤ 19 ^ (I.circuit.maxDepth + 1) := by
-      have := Nat.lt_pow_self (a := 19) (by decide) (n := I.circuit.maxDepth + 1)
-      omega
-    exact h1.trans h19B
-  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 7 (by decide))
-  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, hph8, ↓reduceIte] at hs7
-  have hs10 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 10 (by decide))
-  simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod, hodd, Nat.zero_lt_one,
-    ↓reduceIte] at hs10
+  have hlen_B : rest.length + 1 ≤ B :=
+    (lt_of_lt_of_le (by omega : rest.length + 1 < I.circuit.maxDepth + 1)
+      (Nat.lt_pow_self (a := 19) (by decide) (n := I.circuit.maxDepth + 1)).le).le.trans h19B
+  refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 7 (by decide))
+    (by simp [h4_18, hph_mod, hph8]) ?_
+  refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 10 (by decide))
+    (by simp [h4_18, hph_mod, hodd]) ?_
   let s1 := encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest)
-  obtain ⟨hs16, hB17, hlen17, h17_ne, h17_16'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
-    (v := s1) hB4 hlen4 (codeAt_sym_dispatch c 16 (by decide))
-    (by simp only [eval_add, eval_mul, eval_reg, eval_const, h4_16, h4_18, hnext_enc, s1]) hpush1_B
+  let s2 := encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest)
+  refine DRun.step_assign hS4 (codeAt_sym_dispatch c 16 (by decide)) (v := s1)
+    (by simp [h4_16, h4_18, hnext_enc, s1]) hpush1_B le_rfl (by decide) fun hS17 h17_ne h17_16 => ?_
   have h17_18 : (r4.set 16 s1).getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩ :=
     (h17_ne 18 (by decide)).trans h4_18
-  have h17_16 : (r4.set 16 s1).getD 16 0 = s1 := h17_16' (by simp)
-  have hs17 := Reaches.lt (w := I.encode) (cat := cat) hB17 hlen17
-    (codeAt_sym_dispatch c 17 (by decide))
-  simp only [eval_const, eval_mod, eval_div, eval_reg, h17_18, hph_mod] at hs17
-  let s2 := encodeSymStack (⟨cd, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest)
-  let r20 := (r4.set 16 s1).set 16 s2
-  have hto20 : (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-      ⟨lblDispatch + 17, r4.set 16 s1, cat⟩ ⟨lblDispatch + 20, r20, cat⟩ := by
-    have hpush_step : ∀ {l δ : ℕ},
-        (symCvpProgram c).instr l = .assign 16 (add (mul (reg 16) (const 19)) (const δ))
-          (lblDispatch + 20) →
-        s1 * 19 + δ = s2 →
-        (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨l, r4.set 16 s1, cat⟩ ⟨lblDispatch + 20, r20, cat⟩ := fun hi hδ =>
-      (Reaches.assign_bound (w := I.encode) (cat := cat) (v := s2) hB17 hlen17 hi
-        (by simp only [eval_add, eval_mul, eval_reg, eval_const, h17_16, hδ]) hpush2_B).1
-    by_cases hdiv0 : ph / 2 % 2 = 0
-    · simp only [hdiv0, Nat.lt_irrefl, ↓reduceIte] at hs17
-      exact hs17.trans (hpush_step (codeAt_sym_dispatch c 18 (by decide))
+  have h17_17 : (r4.set 16 s1).getD 17 0 = rest.length := (h17_ne 17 (by decide)).trans h4_17
+  have hfinish : ∀ {l δ : ℕ},
+      (symCvpProgram c).instr l = .assign 16 (add (mul (reg 16) (const 19)) (const δ))
+        (lblDispatch + 20) →
+      s1 * 19 + δ = s2 →
+      DRun c I B l lblDispatch (r4.set 16 s1) cat 16 (fun rg' ct' =>
+        ct' = cat ∧ rg'.getD 16 0 = s2 ∧ rg'.getD 17 0 = rest.length + 1) := by
+    intro l δ hi hδ
+    refine DRun.step_assign hS17 hi (v := s2) (by simp [h17_16 (by decide), hδ])
+      hpush2_B le_rfl (by decide) fun hS20 h20_ne h20_16 => ?_
+    refine DRun.step_assign hS20 (codeAt_sym_dispatch c 20 (by decide)) (v := rest.length + 1)
+      (by simp only [eval_add, eval_reg, eval_const, h20_ne 17 (by decide), h17_17])
+      hlen_B (by decide) (by decide)
+      fun hS' h21_ne h21_17 =>
+        DRun.refl hS' ⟨rfl, (h21_ne 16 (by decide)).trans (h20_16 (by decide)), h21_17 (by decide)⟩
+  by_cases hdiv0 : ph / 2 % 2 = 0
+  · exact DRun.step_lt_false hS17 (codeAt_sym_dispatch c 17 (by decide))
+      (by simp [h17_18, hph_mod, hdiv0])
+      (hfinish (codeAt_sym_dispatch c 18 (by decide))
         (by simp [s2, s1, cd, hdiv0, encodeStackBase, encodeSymFrame]))
-    · simp only [show 0 < ph / 2 % 2 by omega, ↓reduceIte] at hs17
-      exact hs17.trans (hpush_step (codeAt_sym_dispatch c 19 (by decide))
+  · exact DRun.step_lt_true hS17 (codeAt_sym_dispatch c 17 (by decide))
+      (by
+        simp only [eval_const, eval_mod, eval_div, eval_reg, h17_18, hph_mod]
+        omega)
+      (hfinish (codeAt_sym_dispatch c 19 (by decide))
         (by simp [s2, s1, cd, hdiv0, encodeStackBase, encodeSymFrame]))
-  have hB20 : ∀ x ∈ r20, x ≤ B := List.forall_mem_set_of_forall_mem hB17 hpush2_B
-  have hlen20 : r20.length = 30 := by simpa [r20] using hlen17
-  obtain ⟨hs20, hB', hlen', h20_ne, h20_17'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
-    (v := rest.length + 1) hB20 hlen20 (codeAt_sym_dispatch c 20 (by decide))
-    (by simp only [eval_add, eval_reg, eval_const, r20, getD_set_ne (show 16 ≠ 17 by decide),
-          h4_17]) hlen_B
-  exact ⟨r20.set 17 (rest.length + 1), (((hs7.trans hs10).trans hs16).trans hto20).trans hs20,
-    hB', hlen', fun i hi => (h20_ne i (by omega)).trans
-      ((getD_set_ne (show 16 ≠ i by omega)).trans (h17_ne i (by omega))),
-    (h20_ne 16 (by decide)).trans
-      (getD_set_self (show 16 < (r4.set 16 s1).length by simp [hlen4])),
-    h20_17' (by simp)⟩
-
-private theorem reaches_symIter_phase8 {B k' : ℕ}
-    (hLle : k' + 1 ≤ I.circuit.maxDepth) (h19_ge : 19 ≤ B)
-    (dir : Bool) (r4 : List ℕ) (cat : List Bool)
-    (hB4 : ∀ x ∈ r4, x ≤ B) (hlen4 : r4.length = 30) (hE4 : EvalRegs I r4)
-    (h4_18 : r4.getD 18 0 = encodeSymFrame ⟨dir, ⟨8, by decide⟩⟩)
-    (h4_19 : r4.getD 19 0 = k' + 1)
-    (hclen : I.flatBitCount ≤ cat.length) :
-    ∃ rgX ct1,
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch + 7, r4, cat⟩ ⟨lblPopRest, rgX, ct1⟩ ∧
-      (∀ x ∈ rgX, x ≤ B) ∧ rgX.length = 30 ∧
-      (∀ i < 20, rgX.getD i 0 = r4.getD i 0) ∧
-      ct1.length = cat.length ∧
-      I.decodeBanks ct1 =
-        addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ true
-          (I.decodeBanks cat) ∧
-      (∀ idx, I.flatBitCount ≤ idx → ct1.getD idx false = cat.getD idx false) := by
-  have hph_mod := encodeSymFrame_mod9 dir (by decide : 8 < 9)
-  have hs7 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 7 (by decide))
-  simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod, Nat.lt_irrefl, ↓reduceIte] at hs7
-  obtain ⟨rgX, ct1, hadd, hBX, hlenX, hX_lt20, hX21, hcl1, hdec1, hoth1⟩ :=
-    symCvp_addChildSums_call c I (tag := 4) hLle true
-      (codeAt_sym_dispatch c 8 (by decide)) (codeAt_sym_dispatch c 9 (by decide)) r4 cat hB4 hlen4
-      hE4 h4_19 rfl (by simp only [↓reduceIte]; omega) rfl (by omega) hclen
-  have hs25 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 25 (by decide))
-  simp only [eval_const, eval_reg, hX21, show 0 < 4 by decide, ↓reduceIte] at hs25
-  have hs26 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 26 (by decide))
-  simp only [eval_reg, eval_const, hX21, show ¬ 4 < 2 by decide, ↓reduceIte] at hs26
-  have hs27 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 27 (by decide))
-  simp only [eval_reg, eval_const, hX21, show ¬ 4 < 3 by decide, ↓reduceIte] at hs27
-  have hs28 := Reaches.lt (w := I.encode) (cat := ct1) hBX hlenX (codeAt_sym_addCh c 28 (by decide))
-  simp only [eval_reg, eval_const, hX21, Nat.lt_irrefl, ↓reduceIte] at hs28
-  exact ⟨rgX, ct1, ((((hs7.trans hadd).trans hs25).trans hs26).trans hs27).trans hs28,
-    hBX, hlenX, hX_lt20, hcl1, hdec1, hoth1⟩
 
 private theorem reaches_symIter_finishEven {B k' ph : ℕ}
-    (hLle : k' + 1 ≤ I.circuit.maxDepth)
-    (h19B : 19 ^ (I.circuit.maxDepth + 1) ≤ B)
+    (hLle : k' + 1 ≤ I.circuit.maxDepth) (h19B : 19 ^ (I.circuit.maxDepth + 1) ≤ B)
     (dir : Bool) (hph : ph < 9) (hph8 : ph < 8)
     (rest : List SymLayerFrame) (hrest_lt : rest.length < I.circuit.maxDepth)
-    (rgM : List ℕ) (ctM : List Bool)
-    (hBM : ∀ x ∈ rgM, x ≤ B) (hlenM : rgM.length = 30) (hEM : EvalRegs I rgM)
+    {rgM : List ℕ} {ctM : List Bool} (hSM : EvalState I B rgM ctM)
     (hM16 : rgM.getD 16 0 = encodeSymStack rest) (hM17 : rgM.getD 17 0 = rest.length)
-    (hM18 : rgM.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩) (hM19 : rgM.getD 19 0 = k' + 1)
-    (hCM : I.flatBitCount ≤ ctM.length) :
-    ∃ rg' ct',
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblAfterMid, rgM, ctM⟩ ⟨lblDispatch, rg', ct'⟩ ∧
-      (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-      (∀ i < 16, rg'.getD i 0 = rgM.getD i 0) ∧
+    (hM18 : rgM.getD 18 0 = encodeSymFrame ⟨dir, ⟨ph, hph⟩⟩) (hM19 : rgM.getD 19 0 = k' + 1) :
+    DRun c I B lblAfterMid lblDispatch rgM ctM 16 (fun rg' ct' =>
       rg'.getD 16 0 = encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
       rg'.getD 17 0 = rest.length ∧
-      ct'.length = ctM.length ∧
       I.decodeBanks ct' =
         addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false
-          (I.decodeBanks ctM) ∧
-      (∀ idx, I.flatBitCount ≤ idx → ct'.getD idx false = ctM.getD idx false) := by
+          (I.decodeBanks ctM)) := by
   obtain ⟨hnext_enc, hpush1_B⟩ := encodeSymStack_push_next h19B dir hph hph8 rest hrest_lt
-  obtain ⟨rgX, ct', hadd, hBX, hlenX, hX_lt20, hX21, hcl', hdec', hoth'⟩ :=
-    symCvp_addChildSums_call c I hLle false
-      (codeAt_sym_accum c 31 (by decide)) (codeAt_sym_accum c 32 (by decide)) rgM ctM hBM hlenM
-      hEM hM19 rfl (Nat.zero_le _) rfl (Nat.zero_le _) hCM
-  have hsX := Reaches.lt (w := I.encode) (cat := ct') hBX hlenX (codeAt_sym_addCh c 25 (by decide))
-  simp only [eval_const, eval_reg, hX21, Nat.lt_irrefl, ↓reduceIte] at hsX
-  obtain ⟨hsP, hB', hlen', hne', hself'⟩ := Reaches.assign_bound (w := I.encode) (cat := ct') hBX
-    hlenX (codeAt_sym_dispatch c 21 (by decide))
-    (by simp only [eval_add, eval_mul, eval_reg, eval_const, (hX_lt20 16 (by omega)).trans hM16,
-          (hX_lt20 18 (by omega)).trans hM18, hnext_enc]) hpush1_B
-  exact ⟨_, ct', (hadd.trans hsX).trans hsP, hB', hlen',
-    fun i hi => (hne' i (by omega)).trans (hX_lt20 i (by omega)),
-    hself' (by simp),
-    (hne' 17 (by decide)).trans ((hX_lt20 17 (by omega)).trans hM17), hcl', hdec', hoth'⟩
+  refine DRun.trans (by decide) le_rfl (symCvp_addChildSums_call c I hLle false
+      (codeAt_sym_accum c 31 (by decide)) (codeAt_sym_accum c 32 (by decide)) hSM hM19 rfl
+      (Nat.zero_le _) rfl (Nat.zero_le _))
+    fun rgX ct' hSX hX_lt20 _ _ ⟨hX21, hdec'⟩ => ?_
+  refine DRun.step_lt_false hSX (codeAt_sym_addCh c 25 (by decide)) (by simp [hX21]) ?_
+  refine DRun.step_assign hSX (codeAt_sym_dispatch c 21 (by decide))
+    (by simp [(hX_lt20 16 (by omega)).trans hM16, (hX_lt20 18 (by omega)).trans hM18, hnext_enc])
+    hpush1_B le_rfl (by decide) fun hS' hne' h16' =>
+    DRun.refl hS'
+      ⟨h16' (by decide), (hne' 17 (by decide)).trans ((hX_lt20 17 (by omega)).trans hM17), hdec'⟩
 
 private theorem reaches_symIter_oneStep {B : ℕ} (hBnd : EvalBounds I B)
     (f : SymLayerFrame) (rest : List SymLayerFrame) (hrest : rest.length ≤ I.circuit.maxDepth)
-    (regs : List ℕ) (cat : List Bool)
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30) (hE : EvalRegs I regs)
-    (h16 : regs.getD 16 0 = encodeSymStack (f :: rest))
-    (h17 : regs.getD 17 0 = rest.length)
-    (hclen : I.flatBitCount ≤ cat.length) :
-    ∃ regs' cat',
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch, regs, cat⟩ ⟨lblDispatch, regs', cat'⟩ ∧
-      (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-      (∀ i < 16, regs'.getD i 0 = regs.getD i 0) ∧
-      regs'.getD 16 0 =
-        encodeSymStack (symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)).1 ∧
-      ((symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)).1 ≠ [] →
-        regs'.getD 17 0 =
-          (symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)).1.length - 1) ∧
-      cat'.length = cat.length ∧
-      I.decodeBanks cat' = (symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)).2 ∧
-      (∀ idx, I.flatBitCount ≤ idx → cat'.getD idx false = cat.getD idx false) := by
+    {regs : List ℕ} {cat : List Bool} (hS : EvalState I B regs cat)
+    (h16 : regs.getD 16 0 = encodeSymStack (f :: rest)) (h17 : regs.getD 17 0 = rest.length) :
+    DRun c I B lblDispatch lblDispatch regs cat 16 (fun regs' cat' =>
+      let res := symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)
+      regs'.getD 16 0 = encodeSymStack res.1 ∧
+      (res.1 ≠ [] → regs'.getD 17 0 = res.1.length - 1) ∧
+      I.decodeBanks cat' = res.2) := by
   let d := I.circuit.maxDepth
-  let res := symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat)
   have hpos : 0 < encodeSymStack (f :: rest) := encodeStackBase_cons_pos 19 encodeSymFrame f rest
   have hflt : encodeSymFrame f < 18 := encodeSymFrame_lt f
   have h19_ge : 19 ≤ B := hBnd.h19_ge
   have hrest_B : encodeSymStack rest ≤ B :=
     ((encodeSymStack_lt_pow rest).le.trans (by nat_log)).trans hBnd.h19B
-  -- Phase 1: pop frame `f` into `r18`, rest stack into `r16`, and compute `curL = d - restLen`.
-  have hs0 := Reaches.lt (w := I.encode) (cat := cat) hB hlen (codeAt_sym_dispatch c 0 (by decide))
-  simp only [eval_const, eval_reg, h16, hpos, ↓reduceIte] at hs0
-  obtain ⟨hs12, hB3, hlen3, h3_ne, h3_18, h3_16⟩ := Reaches.assign_pair (w := I.encode) (cat := cat)
-    (v₁ := encodeSymFrame f) (v₂ := encodeSymStack rest) hB hlen
-    (codeAt_sym_dispatch c 1 (by decide)) (codeAt_sym_dispatch c 2 (by decide))
-    (by simp only [eval_sub, eval_mod, eval_reg, eval_const, h16, encodeSymStack,
-          encodeStackBase_cons_mod (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
-    (by omega)
-    (by simp only [eval_div, eval_reg, eval_const, getD_set_ne (show 18 ≠ 16 by decide), h16,
-          encodeSymStack,
-          encodeStackBase_cons_div (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
-    hrest_B
-  obtain ⟨hs3, hB4, hlen4, h4_ne, h4_19'⟩ := Reaches.assign_bound (w := I.encode) (cat := cat)
-    (v := d - rest.length) hB3 hlen3 (codeAt_sym_dispatch c 3 (by decide))
-    (by simp only [eval_sub, eval_reg, h3_ne 0 (by decide) (by decide), hE.setup.r0,
-          h3_ne 17 (by decide) (by decide), h17, d])
-    (by have := hBnd.hdB; omega)
+  refine DRun.step_lt_true hS (codeAt_sym_dispatch c 0 (by decide)) (by simp [h16, hpos]) ?_
+  refine DRun.step_assign hS (codeAt_sym_dispatch c 1 (by decide)) (v := encodeSymFrame f)
+    (by simp [h16, encodeSymStack,
+      encodeStackBase_cons_mod (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
+    (by omega) (by decide) (by decide) fun hS1 h1_ne h1_18 => ?_
+  refine DRun.step_assign hS1 (codeAt_sym_dispatch c 2 (by decide)) (v := encodeSymStack rest)
+    (by simp [h1_ne 16 (by decide), h16, encodeSymStack,
+      encodeStackBase_cons_div (B := 19) (enc := encodeSymFrame) (f := f) (by omega) rest])
+    hrest_B le_rfl (by decide) fun hS2 h2_ne h2_16 => ?_
+  refine DRun.step_assign hS2 (codeAt_sym_dispatch c 3 (by decide)) (v := d - rest.length)
+    (by simp [h2_ne 0 (by decide), h1_ne 0 (by decide), hS.evalRegs.setup.r0,
+      h2_ne 17 (by decide), h1_ne 17 (by decide), h17, d])
+    (Nat.sub_le_of_le_add (hBnd.hdB.trans (Nat.le_add_right _ _))) (by decide) (by decide)
+    fun hS4 h4_ne h4_19' => ?_
   set r4 := ((regs.set 18 (encodeSymFrame f)).set 16 (encodeSymStack rest)).set 19 (d - rest.length)
-  have h4_lt16 : ∀ i < 16, r4.getD i 0 = regs.getD i 0 :=
-    fun i hi => (h4_ne i (by omega)).trans (h3_ne i (by omega) (by omega))
   have h4_16 : r4.getD 16 0 = encodeSymStack rest :=
-    (h4_ne 16 (by decide)).trans (h3_16 (by simp))
+    (h4_ne 16 (by decide)).trans (h2_16 (by decide))
   have h4_17 : r4.getD 17 0 = rest.length :=
-    (h4_ne 17 (by decide)).trans ((h3_ne 17 (by decide) (by decide)).trans h17)
+    (h4_ne 17 (by decide)).trans ((h2_ne 17 (by decide)).trans ((h1_ne 17 (by decide)).trans h17))
   have h4_18 : r4.getD 18 0 = encodeSymFrame f :=
-    (h4_ne 18 (by decide)).trans (h3_18 (by decide) (by simp))
-  have h4_19 : r4.getD 19 0 = d - rest.length := h4_19' (by simp)
-  have hpre4 := (hs0.trans hs12).trans hs3
-  have hs4 := Reaches.lt (w := I.encode) (cat := cat) hB4 hlen4
-    (codeAt_sym_dispatch c 4 (by decide))
-  simp only [eval_const, eval_reg, h4_19] at hs4
-  have hdoPop : ∀ (rgP : List ℕ) (ctP : List Bool),
-      (∀ x ∈ rgP, x ≤ B) → rgP.length = 30 → (∀ i < 16, rgP.getD i 0 = regs.getD i 0) →
+    (h4_ne 18 (by decide)).trans ((h2_ne 18 (by decide)).trans (h1_18 (by decide)))
+  have h4_19 : r4.getD 19 0 = d - rest.length := h4_19' (by decide)
+  have hdoPop : ∀ {rgP : List ℕ} {ctP : List Bool}, EvalState I B rgP ctP →
       rgP.getD 16 0 = encodeSymStack rest → rgP.getD 17 0 = rest.length →
-      ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨lblPopRest, rgP, ctP⟩ ⟨lblDispatch, rg', ctP⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
-        rg'.getD 16 0 = encodeSymStack rest ∧ (rest ≠ [] → rg'.getD 17 0 = rest.length - 1) := by
-    intro rgP ctP hBP hlenP hPlt hP16 hP17
-    obtain ⟨hsP, hB', hlen', hne', h17'⟩ := Reaches.assign_bound (w := I.encode) (cat := ctP)
-      (v := rest.length - 1) hBP hlenP (codeAt_sym_dispatch c 22 (by decide))
-      (by simp only [eval_sub, eval_reg, eval_const, hP17]) (by have := hBnd.hdB; omega)
-    exact ⟨rgP.set 17 (rest.length - 1), hsP, hB', hlen',
-      fun i hi => (hne' i (by omega)).trans (hPlt i hi), (hne' 16 (by decide)).trans hP16,
-      fun _ => h17' (by simp)⟩
-  -- Phase 2: dispatch on `curL = 0` vs. `curL = k' + 1`.
+      DRun c I B lblPopRest lblDispatch rgP ctP 16 (fun rg' ct' =>
+        ct' = ctP ∧ rg'.getD 16 0 = encodeSymStack rest ∧
+        (rest ≠ [] → rg'.getD 17 0 = rest.length - 1)) := fun hSP hP16 hP17 =>
+    DRun.step_assign hSP (codeAt_sym_dispatch c 22 (by decide)) (v := rest.length - 1)
+      (by simp [hP17]) (Nat.sub_le_of_le_add ((hrest.trans hBnd.hdB).trans (Nat.le_add_right _ _)))
+      (by decide) (by decide) fun hS' hne' h17' =>
+        DRun.refl hS' ⟨rfl, (hne' 16 (by decide)).trans hP16, fun _ => h17' (by decide)⟩
   cases hk : d - rest.length with
   | zero =>
-    have hres_eq : res = (rest, applyLeaves I.circuit I.input ⟨0, Nat.zero_lt_succ _⟩ f.dir
-        (I.decodeBanks cat)) := by
-      dsimp only [res, symLayerIterStep]
+    have hres_eq : symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks cat) =
+        (rest, applyLeaves I.circuit I.input ⟨0, Nat.zero_lt_succ _⟩ f.dir
+          (I.decodeBanks cat)) := by
+      dsimp only [symLayerIterStep]
       split
       · rfl
       · omega
-    simp only [hk, Nat.lt_irrefl, ↓reduceIte] at hs4
-    obtain ⟨hs56, hBA, hlenA, hA_ne, hA_20, hA_21⟩ :=
-      Reaches.assign_pair (w := I.encode) (cat := cat)
-      (v₁ := if f.dir then 1 else 0) (v₂ := 0) hB4 hlen4 (codeAt_sym_dispatch c 5 (by decide))
-      (codeAt_sym_dispatch c 6 (by decide))
-      (by simp only [eval_div, eval_reg, eval_const, h4_18, encodeSymFrame_div9 f.dir f.phase.isLt])
-      (by split_ifs <;> omega) rfl (Nat.zero_le _)
-    have hA_lt20 : ∀ i < 20,
-        ((r4.set 20 (if f.dir then 1 else 0)).set 21 0).getD i 0 = r4.getD i 0 :=
-      fun i hi => hA_ne i (by omega) (by omega)
-    obtain ⟨rgE, cat1, happ, hBE, hlenE, hregE, hcl1, hdec1, hoth1⟩ :=
-      reaches_applyLeaves c I (Nat.zero_le d) hBnd.hn1B f.dir _ cat hBA hlenA
-        (hE.of_eq (k := 13) le_rfl fun i hi => (hA_lt20 i (by omega)).trans (h4_lt16 i (by omega)))
-        (by rw [hA_lt20 19 (by omega), h4_19, hk]) (hA_20 (by decide) (by simp))
-        hclen
-    have hE21 : rgE.getD 21 0 = 0 := (hregE 21 (by omega)).trans (hA_21 (by simp))
-    have hsE := Reaches.lt (w := I.encode) (cat := cat1) hBE hlenE
-      (codeAt_sym_apply c 20 (by decide))
-    simp only [eval_const, eval_reg, hE21, Nat.lt_irrefl, ↓reduceIte] at hsE
-    obtain ⟨rg', hpop, hB', hlen', hlt16', h16', h17'⟩ :=
-      hdoPop rgE cat1 hBE hlenE
-        (fun i hi => (hregE i (by omega)).trans ((hA_lt20 i (by omega)).trans (h4_lt16 i hi)))
-        ((hregE 16 (by omega)).trans ((hA_lt20 16 (by omega)).trans h4_16))
-        ((hregE 17 (by omega)).trans ((hA_lt20 17 (by omega)).trans h4_17))
-    change ∃ regs' cat',
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch, regs, cat⟩ ⟨lblDispatch, regs', cat'⟩ ∧
-      (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-      (∀ i < 16, regs'.getD i 0 = regs.getD i 0) ∧
-      regs'.getD 16 0 = encodeSymStack res.1 ∧
-      (res.1 ≠ [] → regs'.getD 17 0 = res.1.length - 1) ∧
-      cat'.length = cat.length ∧
-      I.decodeBanks cat' = res.2 ∧
-      (∀ idx, I.flatBitCount ≤ idx → cat'.getD idx false = cat.getD idx false)
-    rw [hres_eq]
-    exact ⟨rg', cat1, ((((hpre4.trans hs4).trans hs56).trans happ).trans hsE).trans hpop,
-      hB', hlen', hlt16', h16', h17', hcl1, hdec1, hoth1⟩
+    refine DRun.step_lt_false hS4 (codeAt_sym_dispatch c 4 (by decide)) (by simp [h4_19, hk]) ?_
+    refine DRun.step_assign hS4 (codeAt_sym_dispatch c 5 (by decide)) (v := if f.dir then 1 else 0)
+      (by simp [h4_18, encodeSymFrame_div9 f.dir f.phase.isLt]) (by split_ifs <;> omega)
+      (by decide) (by decide) fun hSA1 hA1_ne hA1_20 => ?_
+    refine DRun.step_assign hSA1 (codeAt_sym_dispatch c 6 (by decide)) (v := 0) rfl
+      (Nat.zero_le _) (by decide) (by decide) fun hSA hA2_ne hA2_21 => ?_
+    refine DRun.trans (by decide) le_rfl (dRun_applyLeaves c I (Nat.zero_le d) hBnd.hn1B f.dir hSA
+        ((hA2_ne 19 (by decide)).trans ((hA1_ne 19 (by decide)).trans (h4_19.trans hk)))
+        ((hA2_ne 20 (by decide)).trans (hA1_20 (by decide))))
+      fun rgE cat1 hSE hregE _ _ hdec1 => ?_
+    refine DRun.step_lt_false hSE (codeAt_sym_apply c 20 (by decide))
+      (by simp [hregE 21 (by decide), hA2_21 (by decide)]) ?_
+    refine DRun.trans le_rfl le_rfl (hdoPop hSE
+        ((hregE 16 (by decide)).trans ((hA2_ne 16 (by decide)).trans
+          ((hA1_ne 16 (by decide)).trans h4_16)))
+        ((hregE 17 (by decide)).trans ((hA2_ne 17 (by decide)).trans
+          ((hA1_ne 17 (by decide)).trans h4_17))))
+      fun _ _ hS' _ _ _ ⟨hct, h16', h17'⟩ =>
+      DRun.refl hS' (by
+        rw [hres_eq, hct]
+        exact ⟨h16', h17', hdec1⟩)
   | succ k' =>
     have hLle : k' + 1 ≤ d := by omega
-    simp only [hk, Nat.zero_lt_succ, ↓reduceIte] at hs4
-    have hpre7 := hpre4.trans hs4
+    refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 4 (by decide)) (by simp [h4_19, hk]) ?_
     rcases f with ⟨dir, ⟨ph, hph⟩⟩
-    have hE4 : EvalRegs I r4 := hE.of_eq (k := 13) le_rfl fun i hi => h4_lt16 i (by omega)
     have h4_19s : r4.getD 19 0 = k' + 1 := h4_19.trans hk
-    have hres_succ : res =
-        let L : Fin (d + 1) := ⟨k' + 1, Nat.lt_succ_of_le hLle⟩
-        let Lprev : Fin (d + 1) := ⟨k', by omega⟩
-        match (⟨ph, hph⟩ : Fin 9) with
-        | ⟨0, _⟩ => (⟨dir, ⟨1, by decide⟩⟩ :: rest,
-            addChildSums I.circuit L Lprev false
-              (bumpTbl I.circuit L true
-                (applyLeaves I.circuit I.input L dir (I.decodeBanks cat))))
-        | ⟨1, _⟩ => (⟨true, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨2, by decide⟩⟩ :: rest, I.decodeBanks cat)
-        | ⟨2, _⟩ => (⟨dir, ⟨3, by decide⟩⟩ :: rest,
-            addChildSums I.circuit L Lprev false
-              (accumLookup I.circuit L dir
-                (addChildSums I.circuit L Lprev true (I.decodeBanks cat))))
-        | ⟨3, _⟩ =>
-            (⟨false, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨4, by decide⟩⟩ :: rest, I.decodeBanks cat)
-        | ⟨4, _⟩ => (⟨dir, ⟨5, by decide⟩⟩ :: rest,
-            addChildSums I.circuit L Lprev false
-              (bumpTbl I.circuit L false
-                (addChildSums I.circuit L Lprev true (I.decodeBanks cat))))
-        | ⟨5, _⟩ => (⟨true, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨6, by decide⟩⟩ :: rest, I.decodeBanks cat)
-        | ⟨6, _⟩ => (⟨dir, ⟨7, by decide⟩⟩ :: rest,
-            addChildSums I.circuit L Lprev false
-              (accumLookup I.circuit L (!dir)
-                (addChildSums I.circuit L Lprev true (I.decodeBanks cat))))
-        | ⟨7, _⟩ =>
-            (⟨false, ⟨0, by decide⟩⟩ :: ⟨dir, ⟨8, by decide⟩⟩ :: rest, I.decodeBanks cat)
-        | ⟨8, _⟩ => (rest, addChildSums I.circuit L Lprev true (I.decodeBanks cat)) := by
-      dsimp only [res, symLayerIterStep]
+    have hres_succ :
+        symLayerIterStep I.circuit I.input (⟨dir, ⟨ph, hph⟩⟩ :: rest, I.decodeBanks cat) =
+          symLayerIterStepCore I.circuit I.input k' hLle ⟨dir, ⟨ph, hph⟩⟩ rest
+            (I.decodeBanks cat) := by
+      dsimp only [symLayerIterStep]
       split
       · omega
       · rename_i k'' _
-        have hk'' : k'' = k' := by omega
-        subst hk''
+        obtain rfl : k'' = k' := by omega
         rfl
-    have hfinishEven : ∀ (hph8 : ph < 8) (rgM : List ℕ) (ctM : List Bool),
-        (∀ x ∈ rgM, x ≤ B) → rgM.length = 30 → (∀ i < 20, rgM.getD i 0 = r4.getD i 0) →
-        ctM.length = cat.length →
-        (∀ idx, I.flatBitCount ≤ idx → ctM.getD idx false = cat.getD idx false) →
-        (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨lblDispatch + 7, r4, cat⟩ ⟨lblAfterMid, rgM, ctM⟩ →
-        ∃ rg' ct',
-          (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-            ⟨lblDispatch, regs, cat⟩ ⟨lblDispatch, rg', ct'⟩ ∧
-          (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 16, rg'.getD i 0 = regs.getD i 0) ∧
+    have hfinishEven : ∀ (hph8 : ph < 8)
+        {stM : LayerBankState I.circuit.maxDepth I.circuit.numGates (2 ^ I.bitWidth)},
+        DRun c I B (lblDispatch + 7) lblAfterMid r4 cat 20 (fun _ ctM => I.decodeBanks ctM = stM) →
+        DRun c I B (lblDispatch + 7) lblDispatch r4 cat 16 (fun rg' ct' =>
           rg'.getD 16 0 = encodeSymStack (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest) ∧
           (⟨dir, ⟨ph + 1, by omega⟩⟩ :: rest ≠ [] → rg'.getD 17 0 = rest.length) ∧
-          ct'.length = cat.length ∧
           I.decodeBanks ct' =
-            addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false
-              (I.decodeBanks ctM) ∧
-          (∀ idx, I.flatBitCount ≤ idx → ct'.getD idx false = cat.getD idx false) := by
-      intro hph8 rgM ctM hBM hlenM hMlt hclM hothM htoM
-      obtain ⟨rg', ct', hfin, hB', hlen', hlt16', h16', h17', hcl', hdec', hoth'⟩ :=
-        reaches_symIter_finishEven c I hLle hBnd.h19B dir hph hph8
-          rest (by omega) rgM ctM hBM hlenM
-          (hE4.of_eq (k := 13) le_rfl fun i hi => hMlt i (by omega))
-          ((hMlt 16 (by omega)).trans h4_16) ((hMlt 17 (by omega)).trans h4_17)
-          ((hMlt 18 (by omega)).trans h4_18) ((hMlt 19 (by omega)).trans h4_19s)
-          (hclM.symm ▸ hclen)
-      exact ⟨rg', ct', (hpre7.trans htoM).trans hfin, hB', hlen',
-        fun i hi => (hlt16' i hi).trans ((hMlt i (by omega)).trans (h4_lt16 i hi)),
-        h16', fun _ => h17', hcl'.trans hclM, hdec',
-        fun idx hidx => (hoth' idx hidx).trans (hothM idx hidx)⟩
-    clear hs0 hs12 hs3 hs4 hpre4 hpos hflt hrest_B
-    change ∃ regs' cat',
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch, regs, cat⟩ ⟨lblDispatch, regs', cat'⟩ ∧
-      (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-      (∀ i < 16, regs'.getD i 0 = regs.getD i 0) ∧
-      regs'.getD 16 0 = encodeSymStack res.1 ∧
-      (res.1 ≠ [] → regs'.getD 17 0 = res.1.length - 1) ∧
-      cat'.length = cat.length ∧
-      I.decodeBanks cat' = res.2 ∧
-      (∀ idx, I.flatBitCount ≤ idx → cat'.getD idx false = cat.getD idx false)
+            addChildSums I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ ⟨k', by omega⟩ false stM) :=
+      fun hph8 {_} hmid =>
+        DRun.trans (by decide) le_rfl hmid fun rgM ctM hSM hMlt _ _ hdecM =>
+          DRun.trans le_rfl le_rfl (reaches_symIter_finishEven c I hLle hBnd.h19B dir hph hph8
+              rest (by omega) hSM ((hMlt 16 (by omega)).trans h4_16)
+              ((hMlt 17 (by omega)).trans h4_17) ((hMlt 18 (by omega)).trans h4_18)
+              ((hMlt 19 (by omega)).trans h4_19s))
+            fun _ _ hS' _ _ _ ⟨h16', h17', hdec'⟩ =>
+            DRun.refl hS' ⟨h16', fun _ => h17', hdec'.trans (congrArg _ hdecM)⟩
     rcases (by omega : ph = 0 ∨ (ph = 1 ∨ ph = 3 ∨ ph = 5 ∨ ph = 7) ∨
-        (ph = 2 ∨ ph = 4 ∨ ph = 6) ∨ ph = 8) with h0 | hodd | hmid | h8
-    · subst h0
-      obtain ⟨rgM, ct2, hp0, hBM, hlenM, hM_lt20, hcl2, hdec2, hoth2⟩ :=
-        reaches_symIter_phase0 c I hLle hBnd.hn1B h19_ge dir r4 cat
-          hB4 hlen4 hE4 h4_18 h4_19s hclen
-      obtain ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec', hoth'⟩ :=
-        hfinishEven (by decide) rgM ct2 hBM hlenM hM_lt20 hcl2 hoth2 hp0
+        (ph = 2 ∨ ph = 4 ∨ ph = 6) ∨ ph = 8) with rfl | hodd | hmid | rfl
+    · have hp0 : DRun c I B (lblDispatch + 7) lblAfterMid r4 cat 20 (fun _ ct2 =>
+          I.decodeBanks ct2 = bumpTbl I.circuit ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ true
+            (applyLeaves I.circuit I.input ⟨k' + 1, Nat.lt_succ_of_le hLle⟩ dir
+              (I.decodeBanks cat))) := by
+        have hph_mod := encodeSymFrame_mod9 dir (by decide : 0 < 9)
+        refine DRun.step_lt_true hS4 (codeAt_sym_dispatch c 7 (by decide))
+          (by
+            simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod]
+            decide) ?_
+        refine DRun.step_lt_false hS4 (codeAt_sym_dispatch c 10 (by decide))
+          (by
+            simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod]
+            decide) ?_
+        refine DRun.step_lt_false hS4 (codeAt_sym_dispatch c 11 (by decide))
+          (by
+            simp only [eval_const, eval_mod, eval_reg, h4_18, hph_mod]
+            decide) ?_
+        refine DRun.step_assign hS4 (codeAt_sym_dispatch c 12 (by decide))
+          (v := if dir then 1 else 0)
+          (by simp only [eval_div, eval_reg, eval_const, h4_18,
+            encodeSymFrame_div9 dir (ph := 0) (by decide)])
+          (by split_ifs <;> omega) le_rfl (by decide) fun hSA1 hA1_ne hA1_20 => ?_
+        refine DRun.step_assign hSA1 (codeAt_sym_dispatch c 13 (by decide)) (v := 1) rfl
+          (by omega) (by decide) (by decide) fun hSA hA2_ne hA2_21 => ?_
+        refine DRun.trans (by decide) le_rfl (dRun_applyLeaves c I hLle hBnd.hn1B dir hSA
+            ((hA2_ne 19 (by decide)).trans ((hA1_ne 19 (by decide)).trans h4_19s))
+            ((hA2_ne 20 (by decide)).trans (hA1_20 (by decide))))
+          fun rgE ct1 hSE hregE _ _ hdec1 => ?_
+        refine DRun.step_lt_true hSE (codeAt_sym_apply c 20 (by decide))
+          (by simp [hregE 21 (by decide), hA2_21 (by decide)]) ?_
+        refine DRun.step_assign hSE (codeAt_sym_apply c 21 (by decide)) (v := 1) rfl
+          (by omega) le_rfl (by decide) fun hSB hB_ne hB_20 => ?_
+        refine DRun.trans (by decide) le_rfl (dRun_bumpTbl c I (by omega) hLle true hSB
+            ((hB_ne 19 (by decide)).trans ((hregE 19 (by decide)).trans
+              ((hA2_ne 19 (by decide)).trans ((hA1_ne 19 (by decide)).trans h4_19s))))
+            (hB_20 (by decide)))
+          fun _ _ hSM _ _ _ hdec2 => DRun.refl hSM (by rw [hdec2, hdec1])
+      have h := hfinishEven (by decide) hp0
       rw [hres_succ]
-      dsimp only
-      exact ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec'.trans (congrArg _ hdec2),
-        hoth'⟩
+      dsimp only [symLayerIterStepCore]
+      exact h
     · rcases hodd with rfl | rfl | rfl | rfl <;>
-      · obtain ⟨rg', hrun, hB', hlen', hlt, h16', h17'⟩ :=
-          reaches_symIter_odd c I hBnd.h19B dir (by decide) (by decide) rfl rest (by omega) r4 cat
-            hB4 hlen4 h4_16 h4_17 h4_18
-        rw [hres_succ]
-        dsimp only
-        exact ⟨rg', cat, hpre7.trans hrun, hB', hlen', fun i hi => (hlt i hi).trans (h4_lt16 i hi),
-          h16', fun _ => h17', rfl, rfl, fun _ _ => rfl⟩
+        exact DRun.trans le_rfl le_rfl (reaches_symIter_odd c I hBnd.h19B dir (by decide)
+          (by decide) rfl rest (by omega) hS4 h4_16 h4_17 h4_18)
+          fun _ _ hS' _ _ _ ⟨hct, h16', h17'⟩ =>
+            DRun.refl hS' (by
+              rw [hres_succ, hct]
+              dsimp only [symLayerIterStepCore]
+              exact ⟨h16', fun _ => h17', rfl⟩)
     · rcases hmid with rfl | rfl | rfl <;>
-      · obtain ⟨rgM, ct2, hmidR, hBM, hlenM, hM_lt20, hcl2, hdec2, hoth2⟩ :=
-          reaches_symIter_mid c I hLle hBnd.hm1B hBnd.h2k2B h19_ge dir
-            (by decide) (by decide) rfl (by decide) r4 cat hB4 hlen4 hE4 h4_18 h4_19s hclen
-        obtain ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec', hoth'⟩ :=
-          hfinishEven (by decide) rgM ct2 hBM hlenM hM_lt20 hcl2 hoth2 hmidR
+      · have h := hfinishEven (by decide) (reaches_symIter_mid c I hLle hBnd dir (by decide)
+          (by decide) rfl (by decide) hS4 h4_18 h4_19s)
         rw [hres_succ]
-        dsimp only
-        exact ⟨rg', ct', hr, hB', hlen', hlt, h16', h17', hcl', hdec'.trans (congrArg _ hdec2),
-          hoth'⟩
-    · subst h8
-      obtain ⟨rgX, ct1, hp8, hBX, hlenX, hX_lt20, hcl1, hdec1, hoth1⟩ :=
-        reaches_symIter_phase8 c I hLle h19_ge dir r4 cat hB4 hlen4
-          hE4 h4_18 h4_19s hclen
-      obtain ⟨rg', hpop, hB', hlen', hlt16', h16', h17'⟩ :=
-        hdoPop rgX ct1 hBX hlenX (fun i hi => (hX_lt20 i (by omega)).trans (h4_lt16 i hi))
-          ((hX_lt20 16 (by omega)).trans h4_16) ((hX_lt20 17 (by omega)).trans h4_17)
-      rw [hres_succ]
-      dsimp only
-      exact ⟨rg', ct1, (hpre7.trans hp8).trans hpop, hB', hlen', hlt16', h16', h17', hcl1, hdec1,
-        hoth1⟩
+        dsimp only [symLayerIterStepCore]
+        exact h
+    · have hph_mod := encodeSymFrame_mod9 dir (by decide : 8 < 9)
+      refine DRun.step_lt_false hS4 (codeAt_sym_dispatch c 7 (by decide))
+        (by
+          simp only [eval_mod, eval_reg, eval_const, h4_18, hph_mod]
+          decide) ?_
+      refine DRun.trans (by decide) le_rfl (symCvp_addChildSums_call c I (tag := 4) hLle true
+          (codeAt_sym_dispatch c 8 (by decide)) (codeAt_sym_dispatch c 9 (by decide)) hS4 h4_19s rfl
+          (Nat.le_trans (by decide : 1 ≤ 19) h19_ge) rfl (by omega))
+        fun rgX ct1 hSX hX_lt20 _ _ ⟨hX21, hdec1⟩ => ?_
+      refine DRun.step_lt_true hSX (codeAt_sym_addCh c 25 (by decide)) (by simp [hX21]) ?_
+      refine DRun.step_lt_false hSX (codeAt_sym_addCh c 26 (by decide)) (by simp [hX21]) ?_
+      refine DRun.step_lt_false hSX (codeAt_sym_addCh c 27 (by decide)) (by simp [hX21]) ?_
+      refine DRun.step_lt_false hSX (codeAt_sym_addCh c 28 (by decide)) (by simp [hX21]) ?_
+      refine DRun.trans le_rfl le_rfl (hdoPop hSX ((hX_lt20 16 (by decide)).trans h4_16)
+          ((hX_lt20 17 (by decide)).trans h4_17))
+        fun _ _ hS' _ _ _ ⟨hct, h16', h17'⟩ =>
+          DRun.refl hS' (by
+            rw [hres_succ, hct]
+            dsimp only [symLayerIterStepCore]
+            exact ⟨h16', h17', hdec1⟩)
 
 /-! ### Full pass and top-level catalytic driver -/
 
-private theorem reaches_symPass {B : ℕ} (hBnd : EvalBounds I B)
-    (dir : Bool) (regs : List ℕ) (cat : List Bool)
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30) (hE : EvalRegs I regs)
-    (h16 : regs.getD 16 0 = encodeSymStack [⟨dir, ⟨0, by decide⟩⟩])
-    (h17 : regs.getD 17 0 = 0)
-    (hclen : I.flatBitCount ≤ cat.length) :
-    ∃ regs' cat',
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨lblDispatch, regs, cat⟩ ⟨lblDriverRet, regs', cat'⟩ ∧
-      (∀ x ∈ regs', x ≤ B) ∧ regs'.length = 30 ∧
-      (∀ i < 16, regs'.getD i 0 = regs.getD i 0) ∧
-      cat'.length = cat.length ∧
+private theorem reaches_symPass {B : ℕ} (hBnd : EvalBounds I B) (dir : Bool)
+    {regs : List ℕ} {cat : List Bool} (hS : EvalState I B regs cat)
+    (h16 : regs.getD 16 0 = encodeSymStack [⟨dir, ⟨0, by decide⟩⟩]) (h17 : regs.getD 17 0 = 0) :
+    DRun c I B lblDispatch lblDriverRet regs cat 16 (fun _ cat' =>
       I.decodeBanks cat' = layerExec I.circuit I.input I.circuit.maxDepth le_rfl dir
-        (I.decodeBanks cat) ∧
-      (∀ idx, I.flatBitCount ≤ idx → cat'.getD idx false = cat.getD idx false) := by
+        (I.decodeBanks cat)) := by
   let d := I.circuit.maxDepth
   have hsteps : ∀ (t : ℕ) (stk : List SymLayerFrame) (rg : List ℕ) (ct : List Bool),
-      stk.length ≤ d + 1 →
-      (∀ x ∈ rg, x ≤ B) → rg.length = 30 → EvalRegs I rg →
+      stk.length ≤ d + 1 → EvalState I B rg ct →
       rg.getD 16 0 = encodeSymStack stk → (stk ≠ [] → rg.getD 17 0 = stk.length - 1) →
-      I.flatBitCount ≤ ct.length →
-      let res := (symLayerIterStep I.circuit I.input)^[t] (stk, I.decodeBanks ct)
-      ∃ rg' ct',
-        (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨lblDispatch, rg, ct⟩ ⟨lblDispatch, rg', ct'⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧
-        (∀ i < 16, rg'.getD i 0 = rg.getD i 0) ∧
+      DRun c I B lblDispatch lblDispatch rg ct 16 (fun rg' ct' =>
+        let res := (symLayerIterStep I.circuit I.input)^[t] (stk, I.decodeBanks ct)
         rg'.getD 16 0 = encodeSymStack res.1 ∧
         (res.1 ≠ [] → rg'.getD 17 0 = res.1.length - 1) ∧
-        ct'.length = ct.length ∧ I.decodeBanks ct' = res.2 ∧
-        (∀ idx, I.flatBitCount ≤ idx → ct'.getD idx false = ct.getD idx false) := by
+        I.decodeBanks ct' = res.2) := by
     intro t
     induction t with
     | zero =>
-      intro stk rg ct _ hBg hlg _ h16g h17g _
-      exact ⟨rg, ct, .refl _, hBg, hlg, fun _ _ => rfl, h16g, h17g, rfl, rfl, fun _ _ => rfl⟩
+      intro stk rg ct _ hSg h16g h17g
+      exact DRun.refl hSg ⟨h16g, h17g, rfl⟩
     | succ t ih =>
-      intro stk rg ct hstk hBg hlg hEg h16g h17g hct
+      intro stk rg ct hstk hSg h16g h17g
       cases stk with
       | nil =>
         have hnil : (symLayerIterStep I.circuit I.input)^[t + 1] ([], I.decodeBanks ct) =
@@ -766,256 +614,188 @@ private theorem reaches_symPass {B : ℕ} (hBnd : EvalBounds I B)
           | succ t' ih' =>
             rw [Function.iterate_succ_apply, symLayerIterStep]
             exact ih'
-        simp only [hnil]
-        exact ⟨rg, ct, .refl _, hBg, hlg, fun _ _ => rfl, h16g, fun h => absurd rfl h, rfl, rfl,
-          fun _ _ => rfl⟩
+        exact DRun.refl hSg (by
+          dsimp only
+          rw [hnil]
+          exact ⟨h16g, fun h => absurd rfl h, rfl⟩)
       | cons f rest =>
         have hrest : rest.length ≤ d := by
           simp only [List.length_cons] at hstk
           omega
-        have h17_eq : rg.getD 17 0 = rest.length := by
-          simpa using h17g (List.cons_ne_nil f rest)
-        obtain ⟨rg1, ct1, h1, hB1, hlen1, hlt1, h16_1, h17_1, hcl1, hdec1, hoth1⟩ :=
-          reaches_symIter_oneStep c I hBnd f rest hrest rg ct hBg hlg hEg h16g h17_eq hct
+        refine DRun.trans le_rfl le_rfl (reaches_symIter_oneStep c I hBnd f rest hrest hSg h16g
+            (by simpa using h17g (List.cons_ne_nil f rest)))
+          fun rg1 ct1 hS1 _ _ _ ⟨h16_1, h17_1, hdec1⟩ => ?_
         let st1 := symLayerIterStep I.circuit I.input (f :: rest, I.decodeBanks ct)
         have hstk1 : st1.1.length ≤ d + 1 := by
-          have := symLayerIterStep_stack_le I.circuit I.input 1 (f :: rest) hstk (I.decodeBanks ct)
-          simpa [st1] using this
-        obtain ⟨rg', ct', htail, hB', hlen', hlt', h16', h17', hcl', hdec', hoth'⟩ :=
-          ih st1.1 rg1 ct1 hstk1 hB1 hlen1 (hEg.of_eq (by omega) hlt1) h16_1 h17_1 (hcl1.symm ▸ hct)
+          simpa [st1] using
+            symLayerIterStep_stack_le I.circuit I.input 1 (f :: rest) hstk (I.decodeBanks ct)
         have hiter : (symLayerIterStep I.circuit I.input)^[t + 1]
             (f :: rest, I.decodeBanks ct) =
             (symLayerIterStep I.circuit I.input)^[t] (st1.1, I.decodeBanks ct1) := by
           rw [Function.iterate_succ_apply, hdec1]
-        rw [hiter]
-        exact ⟨rg', ct', h1.trans htail, hB', hlen', fun i hi => (hlt' i hi).trans (hlt1 i hi),
-          h16', h17', hcl'.trans hcl1, hdec',
-          fun idx hidx => (hoth' idx hidx).trans (hoth1 idx hidx)⟩
-  obtain ⟨rg1, ct1, hrun, hB1, hlen1, hlt1, h16_1, _, hcl1, hdec1, hoth1⟩ :=
-    hsteps (matPowIterSteps d) [⟨dir, ⟨0, by decide⟩⟩] regs cat (by simp) hB hlen hE h16
-      (fun _ => h17) hclen
+        simpa only [hiter] using ih st1.1 rg1 ct1 hstk1 hS1 h16_1 h17_1
+  refine DRun.trans le_rfl le_rfl
+    (hsteps (matPowIterSteps d) [⟨dir, ⟨0, by decide⟩⟩] regs cat (by simp) hS h16 fun _ => h17)
+    fun rg1 ct1 hS1 _ _ _ ⟨h16_1, _, hdec1⟩ => ?_
   have hspec := symLayerIterStep_run_level (N := 2 ^ I.bitWidth) I.circuit I.input d le_rfl []
     (Nat.zero_le _) (Nat.sub_zero _) dir (I.decodeBanks cat)
   rw [hspec] at h16_1 hdec1
-  have hs0 := Reaches.lt (w := I.encode) (cat := ct1) hB1 hlen1
-    (codeAt_sym_dispatch c 0 (by decide))
-  simp only [eval_const, eval_reg, h16_1, encodeStackBase, Nat.lt_irrefl, ↓reduceIte] at hs0
-  exact ⟨rg1, ct1, hrun.trans hs0, hB1, hlen1, hlt1, hcl1, hdec1, hoth1⟩
+  exact DRun.step_lt_false hS1 (codeAt_sym_dispatch c 0 (by decide))
+    (by simp [h16_1, encodeStackBase]) (DRun.refl hS1 hdec1)
 
 private theorem reaches_driver {B : ℕ} (hBnd : EvalBounds I B)
-    (regs : List ℕ) (τ : List Bool)
-    (hB : ∀ x ∈ regs, x ≤ B) (hlen : regs.length = 30) (hE : EvalRegs I regs)
-    (hclen : I.flatBitCount ≤ τ.length) :
+    {regs : List ℕ} {τ : List Bool} (hS : EvalState I B regs τ) :
     ∃ cEnd, (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
         ⟨lblDriver, regs, τ⟩ cEnd ∧
       ValidHaltCfg c B τ I.eval cEnd := by
   let d := I.circuit.maxDepth
-  let s := I.circuit.numGates
   let m := I.circuit.maxFanIn
   let k := I.bitWidth
   have h19_ge : 19 ≤ B := hBnd.h19_ge
-  have hreadOut : ∀ {l₀ lExit : ℕ} (rg0 : List ℕ) (ct0 : List Bool),
+  let st0 := I.decodeBanks τ
+  let top : Fin (d + 1) := ⟨d, Nat.lt_succ_self d⟩
+  let rho := st0.out top I.outGate
+  have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
+  have hrho_B : rho.val ≤ B := by
+    have := ZMod.val_lt rho
+    have := hBnd.h2k2B
+    omega
+  have hreadOut : ∀ {l₀ lExit : ℕ} {rg0 : List ℕ} {ct0 : List Bool},
       (symCvpProgram c).CodeAt l₀ (readCellBlock l₀ lExit (reg 0) (reg 4) (const 0)) →
-      (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 → EvalRegs I rg0 →
-      I.flatBitCount ≤ ct0.length →
-      ∃ rg', (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-          ⟨l₀, rg0, ct0⟩ ⟨lExit, rg', ct0⟩ ∧
-        (∀ x ∈ rg', x ≤ B) ∧ rg'.length = 30 ∧ (∀ i < 25, rg'.getD i 0 = rg0.getD i 0) ∧
-        rg'.getD 25 0 = ((I.decodeBanks ct0).out ⟨d, Nat.lt_succ_self d⟩ I.outGate).val :=
-    fun rg0 ct0 hcode hB0 hlen0 hE0 hcl0 =>
+      EvalState I B rg0 ct0 →
+      DRun c I B l₀ lExit rg0 ct0 25 (fun rg' ct' =>
+        ct' = ct0 ∧ rg'.getD 25 0 = ((I.decodeBanks ct0).out top I.outGate).val) := by
+    intro l₀ lExit rg0 ct0 hcode hS0
+    obtain ⟨rg', hr, hB', hlen', hlt', h25'⟩ :=
       reaches_readCellBlock hcode rfl (slot := 0) (Nat.lt_succ_self d) I.outGate.isLt
         (Nat.zero_lt_succ _)
         (fun a => a.getD 0 0 = d ∧ a.getD 4 0 = I.outGate.val)
         (fun _ _ heq ⟨h1, h2⟩ => ⟨(heq 0 (by omega)).trans h1, (heq 4 (by omega)).trans h2⟩)
         (fun _ h => h.1) (fun _ h => h.2) (fun _ _ => rfl)
-        rg0 ct0 hB0 hlen0 hE0.setup.r1 hE0.r11 hE0.r12 ⟨hE0.setup.r0, hE0.setup.r4⟩ hcl0
-  -- Phase 1: read initial output cell `rho = (out d outGate).val`.
-  obtain ⟨rg8, hread0, hB8, hlen8, h8_lt25, h8_25⟩ :=
-    hreadOut regs τ (codeAt_sym_driver_read0 c) hB hlen hE hclen
-  let st0 := I.decodeBanks τ
-  let top : Fin (d + 1) := ⟨d, Nat.lt_succ_self d⟩
-  let rho := st0.out top I.outGate
-  have hrho_eq : rg8.getD 25 0 = rho.val := h8_25
-  have : NeZero (2 ^ k) := ⟨(Nat.two_pow_pos k).ne'⟩
-  have hrho_B : rho.val ≤ B := by
-    have hlt : rho.val < 2 ^ I.bitWidth := ZMod.val_lt rho
-    have := hBnd.h2k2B
-    omega
-  have hsetPass : ∀ {l₀ pVal stkVal : ℕ} (rg0 : List ℕ) (ct0 : List Bool),
+        rg0 ct0 hS0.regs_le hS0.regs_len hS0.evalRegs.setup.r1 hS0.evalRegs.r11 hS0.evalRegs.r12
+        ⟨hS0.evalRegs.setup.r0, hS0.evalRegs.setup.r4⟩ hS0.cat_len
+    exact ⟨rg', ct0, hr, hS0.of_step (by decide) hB' hlen' hlt' rfl, hlt', rfl,
+      fun _ _ => rfl, rfl, h25'⟩
+  have hsetPass : ∀ {l₀ pVal stkVal : ℕ} {rg0 : List ℕ} {ct0 : List Bool},
       (symCvpProgram c).instr l₀ = .assign 15 (const pVal) (l₀ + 1) →
       (symCvpProgram c).instr (l₀ + 1) = .assign 16 (const stkVal) (l₀ + 2) →
       (symCvpProgram c).instr (l₀ + 2) = .assign 17 (const 0) lblDispatch →
-      (∀ x ∈ rg0, x ≤ B) → rg0.length = 30 → pVal ≤ B → stkVal ≤ B →
-      let rg3 := ((rg0.set 15 pVal).set 16 stkVal).set 17 0
-      (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-        ⟨l₀, rg0, ct0⟩ ⟨lblDispatch, rg3, ct0⟩ ∧
-      (∀ x ∈ rg3, x ≤ B) ∧ rg3.length = 30 ∧
-      (∀ i < 15, rg3.getD i 0 = rg0.getD i 0) ∧
-      rg3.getD 15 0 = pVal ∧ rg3.getD 16 0 = stkVal ∧ rg3.getD 17 0 = 0 := by
-    intro l₀ pVal stkVal rg0 ct0 hi0 hi1 hi2 hB0 hlen0 hpB hsB'
-    obtain ⟨h01, hB2, hlen2, h2_ne, h2_15, h2_16⟩ := Reaches.assign_pair (w := I.encode)
-      (cat := ct0) (v₁ := pVal) (v₂ := stkVal) hB0 hlen0 hi0 hi1 rfl hpB rfl hsB'
-    obtain ⟨h2, hB3, hlen3, h3_ne, h3_17⟩ :=
-      Reaches.assign_bound (w := I.encode) (cat := ct0) (v := 0) hB2 hlen2 hi2 rfl (Nat.zero_le _)
-    exact ⟨h01.trans h2, hB3, hlen3,
-      fun i hi => (h3_ne i (by omega)).trans (h2_ne i (by omega) (by omega)),
-      (h3_ne 15 (by decide)).trans (h2_15 (by decide) (by simp)),
-      (h3_ne 16 (by decide)).trans (h2_16 (by simp)),
-      h3_17 (by simp)⟩
-  -- Phase 2: launch forward pass (`pass := 0`, `stk := 10`, `restLen := 0`).
-  obtain ⟨hs89, hB10, hlen10, h10_ne, h10_13, h10_14⟩ := Reaches.assign_pair (w := I.encode)
-    (cat := τ) (v₁ := rho.val) (v₂ := 0) hB8 hlen8 (codeAt_sym_driver c 8 (by decide))
-    (codeAt_sym_driver c 9 (by decide)) (by simp only [eval_reg, hrho_eq]) hrho_B rfl
-    (Nat.zero_le _)
-  obtain ⟨hs1012, hBF0, hlenF0, hF0_lt15, hF0_15, hF0_16, hF0_17⟩ :=
-    hsetPass ((rg8.set 13 rho.val).set 14 0) τ (l₀ := lblDriver + 10)
-      (codeAt_sym_driver c 10 (by decide)) (codeAt_sym_driver c 11 (by decide))
-      (codeAt_sym_driver c 12 (by decide)) hB10 hlen10 (Nat.zero_le _) (by omega)
-  have hF_lt13 : ∀ i < 13,
-      (((((rg8.set 13 rho.val).set 14 0).set 15 0).set 16 10).set 17 0).getD i 0 =
-        regs.getD i 0 :=
-    fun i hi => (hF0_lt15 i (by omega)).trans ((h10_ne i (by omega) (by omega)).trans
-      (h8_lt25 i (by omega)))
-  obtain ⟨rgF, catPlus, hpassF, hBF, hlenF, hFlt16, hclPlus, hdecPlus, hothPlus⟩ :=
-    reaches_symPass c I hBnd true _ τ hBF0 hlenF0
-      (hE.of_eq le_rfl hF_lt13) (by simpa [encodeStackBase, encodeSymFrame] using hF0_16)
-      hF0_17 hclen
-  have hF13 : rgF.getD 13 0 = rho.val :=
-    (hFlt16 13 (by omega)).trans ((hF0_lt15 13 (by omega)).trans (h10_13 (by decide) (by simp)))
-  have hF14 : rgF.getD 14 0 = 0 :=
-    (hFlt16 14 (by omega)).trans ((hF0_lt15 14 (by omega)).trans (h10_14 (by simp)))
-  have hF15 : rgF.getD 15 0 = 0 := (hFlt16 15 (by omega)).trans hF0_15
-  -- Phase 3: read `rho'`, compare with `rho`, and record `ans := I.eval` in `r14`.
-  have hs13 := Reaches.lt (w := I.encode) (cat := catPlus) hBF hlenF
-    (codeAt_sym_driver c 13 (by decide))
-  simp only [eval_const, eval_reg, hF15, Nat.lt_irrefl, ↓reduceIte] at hs13
-  have hEF : EvalRegs I rgF :=
-    hE.of_eq le_rfl fun i hi => (hFlt16 i (by omega)).trans (hF_lt13 i hi)
-  obtain ⟨rg22, hread1, hB22, hlen22, h22_lt25, h22_25⟩ :=
-    hreadOut rgF catPlus (codeAt_sym_driver_read1 c) hBF hlenF hEF (hclPlus.symm ▸ hclen)
-  let rho' := (I.decodeBanks catPlus).out top I.outGate
-  have hrho'_eq : rg22.getD 25 0 = rho'.val := h22_25
-  have h22_13 : rg22.getD 13 0 = rho.val := (h22_lt25 13 (by omega)).trans hF13
-  have h22_14 : rg22.getD 14 0 = 0 := (h22_lt25 14 (by omega)).trans hF14
-  have hdiff_iff : rho'.val ≠ rho.val ↔ I.eval = true := by
-    have h2 : 2 ≤ 2 ^ k := by
-      dsimp only [k, bitWidth]
-      nat_log
-    have hm : I.circuit.maxFanIn < 2 ^ k := Nat.lt_pow_succ_log_self (b := 2) (by decide) m
-    have htop :=
-      congrArg Prod.fst (evalTopBank_eq (N := 2 ^ k) I.circuit h2 hm I.input I.outGate st0)
-    have hne_iff : rho'.val ≠ rho.val ↔ rho' ≠ rho :=
-      not_congr ⟨fun h => ZMod.val_injective _ h, fun h => congrArg ZMod.val h⟩
-    have hrp : rho' = (layerExec I.circuit I.input d le_rfl true st0).out top I.outGate := by
-      dsimp only [rho', st0]
-      rw [hdecPlus]
-    have htop' : decide ((layerExec I.circuit I.input d le_rfl true st0).out top I.outGate ≠ rho) =
-        I.eval := by
-      simpa only [evalTopBank, SymCircuitValueInstance.eval, rho, top, d] using htop
-    rw [hne_iff, hrp, ← htop', decide_eq_true_eq]
-  let rg25 := if rho'.val ≠ rho.val then rg22.set 14 1 else rg22
-  have hto25 : (symCvpProgram c).Reaches I.encode ((symCvpProgram c).Running B)
-      ⟨lblDriver + 22, rg22, catPlus⟩ ⟨lblDriver + 25, rg25, catPlus⟩ := by
-    have hs22 := Reaches.lt (w := I.encode) (cat := catPlus) hB22 hlen22
-      (codeAt_sym_driver c 22 (by decide))
-    have hs24 := (Reaches.assign_bound (w := I.encode) (cat := catPlus) (v := 1) hB22 hlen22
-      (codeAt_sym_driver c 24 (by decide)) rfl (by omega)).1
-    simp only [eval_reg, hrho'_eq, h22_13] at hs22
-    by_cases hlt1 : rho'.val < rho.val
-    · simp only [hlt1, ↓reduceIte] at hs22
-      dsimp only [rg25]
-      rw [ite_eq_left (by omega)]
-      exact hs22.trans hs24
-    · simp only [hlt1, ↓reduceIte] at hs22
-      have hs23 := Reaches.lt (w := I.encode) (cat := catPlus) hB22 hlen22
-        (codeAt_sym_driver c 23 (by decide))
-      simp only [eval_reg, h22_13, hrho'_eq] at hs23
-      by_cases hlt2 : rho.val < rho'.val
-      · simp only [hlt2, ↓reduceIte] at hs23
-        dsimp only [rg25]
-        rw [ite_eq_left (by omega)]
-        exact (hs22.trans hs23).trans hs24
-      · simp only [hlt2, ↓reduceIte] at hs23
-        dsimp only [rg25]
-        rw [ite_eq_right (by omega)]
-        exact hs22.trans hs23
-  have hB25 : ∀ x ∈ rg25, x ≤ B := by
-    dsimp only [rg25]
-    split_ifs
-    · exact List.forall_mem_set_of_forall_mem hB22 (by omega)
-    · exact hB22
-  have hlen25 : rg25.length = 30 := by
-    dsimp only [rg25]
-    split_ifs <;> simp [hlen22]
-  have h25_lt13 : ∀ i < 13, rg25.getD i 0 = regs.getD i 0 := fun i hi => by
-    dsimp only [rg25]
-    split_ifs
-    · exact (getD_set_ne (by omega)).trans ((h22_lt25 i (by omega)).trans
-        ((hFlt16 i (by omega)).trans (hF_lt13 i hi)))
-    · exact (h22_lt25 i (by omega)).trans ((hFlt16 i (by omega)).trans (hF_lt13 i hi))
-  have h25_14 : rg25.getD 14 0 = if I.eval then 1 else 0 := by
-    cases hev : I.eval with
-    | true =>
-      dsimp only [rg25]
-      rw [ite_eq_left (hdiff_iff.mpr hev)]
-      simp only [↓reduceIte]
-      exact getD_set_self (show 14 < rg22.length by omega)
-    | false =>
-      have hne : ¬ rho'.val ≠ rho.val := fun h => by
-        have := hdiff_iff.mp h
-        rw [hev] at this
-        cases this
-      dsimp only [rg25]
-      rw [ite_eq_right hne]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact h22_14
-  -- Phase 4: backward pass (`pass := 1`, `stk := 1`, `restLen := 0`) restoring `τ` bit-for-bit.
-  obtain ⟨hs2527, hBB0, hlenB0, hB0_lt15, hB0_15, hB0_16, hB0_17⟩ :=
-    hsetPass rg25 catPlus (l₀ := lblDriver + 25) (codeAt_sym_driver c 25 (by decide))
-      (codeAt_sym_driver c 26 (by decide)) (codeAt_sym_driver c 27 (by decide)) hB25 hlen25
-      (by omega) (by omega)
-  obtain ⟨rgB, catRest, hpassB, hBB, hlenB, hBlt16, hclRest, hdecRest, hothRest⟩ :=
-    reaches_symPass c I hBnd false _ catPlus hBB0 hlenB0
-      (hE.of_eq le_rfl fun i hi => (hB0_lt15 i (by omega)).trans (h25_lt13 i hi))
-      (by simpa [encodeStackBase, encodeSymFrame] using hB0_16) hB0_17 (hclPlus.symm ▸ hclen)
-  have hcat_eq : catRest = τ := by
-    refine cat_eq_of_decodeBanks_eq (hclRest.trans hclPlus) ?_
-      fun idx hidx => (hothRest idx hidx).trans (hothPlus idx hidx)
-    change I.decodeBanks catRest = I.decodeBanks τ
-    rw [hdecRest, hdecPlus]
-    exact layerExec_inv I.circuit (Nat.lt_pow_succ_log_self (b := 2) (by decide) m) I.input d le_rfl
-      true (I.decodeBanks τ)
+      EvalState I B rg0 ct0 → pVal ≤ B → stkVal ≤ B →
+      DRun c I B l₀ lblDispatch rg0 ct0 15 (fun rg' ct' =>
+        ct' = ct0 ∧ rg'.getD 15 0 = pVal ∧ rg'.getD 16 0 = stkVal ∧ rg'.getD 17 0 = 0) := by
+    intro l₀ pVal stkVal rg0 ct0 hi0 hi1 hi2 hS0 hpB hsB'
+    refine DRun.step_assign hS0 hi0 rfl hpB le_rfl (by decide) fun hS1 _ h15 => ?_
+    refine DRun.step_assign hS1 hi1 rfl hsB' (by decide) (by decide) fun hS2 h2_ne h16 => ?_
+    refine DRun.step_assign hS2 hi2 rfl (Nat.zero_le _) (by decide) (by decide) fun hS3 h3_ne h17 =>
+      DRun.refl hS3 ⟨rfl, (h3_ne 15 (by decide)).trans ((h2_ne 15 (by decide)).trans
+        (h15 (by decide))), (h3_ne 16 (by decide)).trans (h16 (by decide)), h17 (by decide)⟩
+  have hto28 : DRun c I B lblDriver (lblDriver + 28) regs τ 13 (fun rgB ctB =>
+      ctB = τ ∧ rgB.getD 14 0 = if I.eval then 1 else 0) := by
+    refine DRun.trans (by decide) le_rfl (hreadOut (codeAt_sym_driver_read0 c) hS)
+      fun rg8 ct0 hS8 _ _ _ ⟨hct0, h8_25⟩ => ?_
+    rw [hct0] at hS8 ⊢
+    refine DRun.step_assign hS8 (codeAt_sym_driver c 8 (by decide)) (v := rho.val)
+      (by simp [h8_25, rho, st0]) hrho_B le_rfl le_rfl fun hS9 _ h9_13 => ?_
+    refine DRun.step_assign hS9 (codeAt_sym_driver c 9 (by decide)) (v := 0) rfl
+      (Nat.zero_le _) (by decide) (by decide) fun hS10 h10_ne h10_14 => ?_
+    refine DRun.trans (by decide) le_rfl (hsetPass (l₀ := lblDriver + 10)
+        (codeAt_sym_driver c 10 (by decide)) (codeAt_sym_driver c 11 (by decide))
+        (codeAt_sym_driver c 12 (by decide)) hS10 (Nat.zero_le _) (by omega))
+      fun rgF0 ct0' hSF0 hF0_lt15 _ _ ⟨hct0', hF0_15, hF0_16, hF0_17⟩ => ?_
+    rw [hct0'] at hSF0 ⊢
+    refine DRun.trans (by decide) le_rfl (reaches_symPass c I hBnd true hSF0
+        (by simpa [encodeStackBase, encodeSymFrame] using hF0_16) hF0_17)
+      fun rgF catPlus hSF hF_lt16 hclPlus hothPlus hdecPlus => ?_
+    have hF13 : rgF.getD 13 0 = rho.val :=
+      (hF_lt16 13 (by decide)).trans ((hF0_lt15 13 (by decide)).trans
+        ((h10_ne 13 (by decide)).trans (h9_13 (by decide))))
+    have hF14 : rgF.getD 14 0 = 0 :=
+      (hF_lt16 14 (by decide)).trans ((hF0_lt15 14 (by decide)).trans (h10_14 (by decide)))
+    refine DRun.step_lt_false hSF (codeAt_sym_driver c 13 (by decide))
+      (by simp [(hF_lt16 15 (by decide)).trans hF0_15]) ?_
+    refine DRun.trans (by decide) le_rfl (hreadOut (codeAt_sym_driver_read1 c) hSF)
+      fun rg22 ctP hS22 h22_lt25 _ _ ⟨hctP, h22_25⟩ => ?_
+    rw [hctP] at hS22 ⊢
+    let rho' := (I.decodeBanks catPlus).out top I.outGate
+    have h22_13 : rg22.getD 13 0 = rho.val := (h22_lt25 13 (by decide)).trans hF13
+    have h22_14 : rg22.getD 14 0 = 0 := (h22_lt25 14 (by decide)).trans hF14
+    have hdiff_iff : rho'.val ≠ rho.val ↔ I.eval = true := by
+      have h2 : 2 ≤ 2 ^ k := by
+        dsimp only [k, bitWidth]
+        nat_log
+      have hm : I.circuit.maxFanIn < 2 ^ k := Nat.lt_pow_succ_log_self (b := 2) (by decide) m
+      have htop :=
+        congrArg Prod.fst (evalTopBank_eq (N := 2 ^ k) I.circuit h2 hm I.input I.outGate st0)
+      have hne_iff : rho'.val ≠ rho.val ↔ rho' ≠ rho :=
+        not_congr ⟨fun h => ZMod.val_injective _ h, fun h => congrArg ZMod.val h⟩
+      have hrp : rho' = (layerExec I.circuit I.input d le_rfl true st0).out top I.outGate := by
+        dsimp only [rho', st0]
+        rw [hdecPlus]
+      have htop' :
+          decide ((layerExec I.circuit I.input d le_rfl true st0).out top I.outGate ≠ rho) =
+            I.eval := by
+        simpa only [evalTopBank, SymCircuitValueInstance.eval, rho, top, d] using htop
+      rw [hne_iff, hrp, ← htop', decide_eq_true_eq]
+    have hcmp : DRun c I B (lblDriver + 22) (lblDriver + 25) rg22 catPlus 14
+        (fun rg25 ct25 => ct25 = catPlus ∧ rg25.getD 14 0 = if I.eval then 1 else 0) := by
+      have hset1 (hev : I.eval = true) :
+          DRun c I B (lblDriver + 24) (lblDriver + 25) rg22 catPlus 14
+            (fun rg25 ct25 => ct25 = catPlus ∧ rg25.getD 14 0 = if I.eval then 1 else 0) :=
+        DRun.step_assign hS22 (codeAt_sym_driver c 24 (by decide)) (v := 1) rfl (by omega)
+          le_rfl (by decide) fun hS' _ h14' =>
+            DRun.refl hS' ⟨rfl, (h14' (by decide)).trans (by simp [hev])⟩
+      rcases lt_trichotomy rho'.val rho.val with hlt | heq | hgt
+      · exact DRun.step_lt_true hS22 (codeAt_sym_driver c 22 (by decide))
+          (by simpa [h22_25, h22_13] using hlt) (hset1 (hdiff_iff.mp (ne_of_lt hlt)))
+      · have hev : I.eval = false := Bool.eq_false_iff.mpr fun ht => (hdiff_iff.mpr ht) heq
+        refine DRun.step_lt_false hS22 (codeAt_sym_driver c 22 (by decide))
+          (by simp [h22_25, h22_13, ← heq, rho']) ?_
+        refine DRun.step_lt_false hS22 (codeAt_sym_driver c 23 (by decide))
+          (by simp [h22_25, h22_13, heq, rho']) ?_
+        exact DRun.refl hS22 ⟨rfl, h22_14.trans (by simp [hev])⟩
+      · refine DRun.step_lt_false hS22 (codeAt_sym_driver c 22 (by decide))
+          (by simpa [h22_25, h22_13, rho'] using hgt.le) ?_
+        exact DRun.step_lt_true hS22 (codeAt_sym_driver c 23 (by decide))
+          (by simpa [h22_25, h22_13] using hgt) (hset1 (hdiff_iff.mp (ne_of_gt hgt)))
+    refine DRun.trans (by decide) le_rfl hcmp fun rg25 ct25 hS25 _ _ _ ⟨hct25, h25_14⟩ => ?_
+    rw [hct25] at hS25 ⊢
+    refine DRun.trans (by decide) le_rfl (hsetPass (l₀ := lblDriver + 25)
+        (codeAt_sym_driver c 25 (by decide)) (codeAt_sym_driver c 26 (by decide))
+        (codeAt_sym_driver c 27 (by decide)) hS25 (by omega) (by omega))
+      fun rgB0 ctP' hSB0 hB0_lt15 _ _ ⟨hctP', hB0_15, hB0_16, hB0_17⟩ => ?_
+    rw [hctP'] at hSB0 ⊢
+    refine DRun.trans (by decide) le_rfl (reaches_symPass c I hBnd false hSB0
+        (by simpa [encodeStackBase, encodeSymFrame] using hB0_16) hB0_17)
+      fun rgB catRest hSB hB_lt16 hclRest hothRest hdecRest => ?_
+    have hcat_eq : catRest = τ := by
+      refine cat_eq_of_decodeBanks_eq (hclRest.trans hclPlus) ?_
+        fun idx hidx => (hothRest idx hidx).trans (hothPlus idx hidx)
+      change I.decodeBanks catRest = I.decodeBanks τ
+      rw [hdecRest, hdecPlus]
+      exact layerExec_inv I.circuit (Nat.lt_pow_succ_log_self (b := 2) (by decide) m) I.input d
+        le_rfl true (I.decodeBanks τ)
+    exact DRun.step_lt_true hSB (codeAt_sym_driver c 13 (by decide))
+      (by simp [(hB_lt16 15 (by decide)).trans hB0_15])
+      (DRun.refl hSB
+        ⟨hcat_eq, (hB_lt16 14 (by decide)).trans ((hB0_lt15 14 (by decide)).trans h25_14)⟩)
+  obtain ⟨rgB, ctB, hpre28, hSB, _, _, _, hcat_eq, hB14⟩ := hto28
   subst hcat_eq
-  -- Phase 5: branch on `r14 = I.eval` to halt at `lblAcc` or `lblRej`.
-  have hB14 : rgB.getD 14 0 = if I.eval then 1 else 0 :=
-    (hBlt16 14 (by omega)).trans ((hB0_lt15 14 (by omega)).trans h25_14)
-  have hB15 : rgB.getD 15 0 = 1 := (hBlt16 15 (by omega)).trans hB0_15
-  have hs13b := Reaches.lt (w := I.encode) (cat := catRest) hBB hlenB
-    (codeAt_sym_driver c 13 (by decide))
-  simp only [eval_const, eval_reg, hB15, Nat.zero_lt_one, ↓reduceIte] at hs13b
-  have hs28 := Reaches.lt (w := I.encode) (cat := catRest) hBB hlenB
+  have hs28 := Reaches.lt (w := I.encode) (cat := ctB) hSB.regs_le hSB.regs_len
     (codeAt_sym_driver c 28 (by decide))
   simp only [eval_const, eval_reg, hB14] at hs28
-  have hpre28 :=
-    (((((((hread0.trans hs89).trans hs1012).trans hpassF).trans hs13).trans hread1).trans
-      hto25).trans hs2527).trans (hpassB.trans hs13b)
   cases hev : I.eval with
   | true =>
     simp only [hev, ↓reduceIte, Nat.zero_lt_one] at hs28
-    exact ⟨⟨lblAcc, rgB, catRest⟩, hpre28.trans hs28,
-      { regs_le := hBB
-        regs_length := hlenB
-        label_le := by dsimp only; decide
-        cat_eq := rfl
-        instr_halt := sym_instr_acc c }⟩
+    exact ⟨⟨lblAcc, rgB, ctB⟩, hpre28.trans hs28,
+      { regs_le := hSB.regs_le, regs_length := hSB.regs_len,
+        label_le := (by decide : lblAcc ≤ lblCodeLen),
+        cat_eq := rfl, instr_halt := sym_instr_acc c }⟩
   | false =>
     simp only [hev, Bool.false_eq_true, ↓reduceIte, Nat.lt_irrefl] at hs28
-    exact ⟨⟨lblRej, rgB, catRest⟩, hpre28.trans hs28,
-      { regs_le := hBB
-        regs_length := hlenB
-        label_le := by dsimp only; decide
-        cat_eq := rfl
-        instr_halt := sym_instr_rej c }⟩
+    exact ⟨⟨lblRej, rgB, ctB⟩, hpre28.trans hs28,
+      { regs_le := hSB.regs_le, regs_length := hSB.regs_len,
+        label_le := (by decide : lblRej ≤ lblCodeLen),
+        cat_eq := rfl, instr_halt := sym_instr_rej c }⟩
 
 end StackSimulation
 
@@ -1037,82 +817,56 @@ theorem symCircuitValue_valid_run (c : ℕ) {w τ : List Bool} {d s m n out : �
         (open scoped Classical in decide (w ∈ symCircuitValueLang c)) cEnd := by
   set B := symCvpBound c w.length
   let L := w.length
-  -- Phase 1: reconstruct `I` from `hVW` and match its dimensions to `(d, s, m, n, out)`.
-  have hhdr_le : depthOffset d s m n out ≤ L := by
+  have hhdr_le : d + s + m + n + out + 5 ≤ L := by
     have := hVW.len_eq
-    simp only [encodedLength, inputOffset, acceptOffset, childOffset, leafOffset] at this
+    simp only [encodedLength, inputOffset, acceptOffset, childOffset, leafOffset,
+      depthOffset] at this
     omega
-  have hL5 : 5 ≤ L := by
-    simp only [depthOffset] at hhdr_le
-    omega
-  obtain ⟨hB2, hL2, hL1⟩ := symCvp_poly_bounds (c := c) (L := w.length)
-  have hdB : d ≤ B := by
-    simp only [depthOffset] at hhdr_le
-    omega
-  have hsB : s ≤ B := by
-    simp only [depthOffset] at hhdr_le
-    omega
-  have hm1B : m + 1 ≤ B := by
-    simp only [depthOffset] at hhdr_le
-    omega
+  obtain ⟨_, hL2, hL1⟩ := symCvp_poly_bounds (c := c) (L := w.length)
   obtain ⟨I, hIw, hIdcap⟩ := exists_instance_of_validWord hVW
   have hIw' : I.encode = w := hIw
-  have hparams := validWord_header_unique hVW.hdr_eq
-    (hIw' ▸ validWord_of_instance I (hIw' ▸ hIdcap))
-  rcases hparams with ⟨hdEq, hsEq, hmEq, hnEq, houtEq⟩
-  -- Phase 2: establish numeric register bounds (`EvalBounds`) and catalytic-tape capacity.
+  rcases validWord_header_unique hVW.hdr_eq (hIw' ▸ validWord_of_instance I (hIw' ▸ hIdcap)) with
+    ⟨hdEq, hsEq, hmEq, hnEq, houtEq⟩
   have hk_le : Nat.log 2 m + 1 ≤ L + 1 := by
-    have : Nat.log 2 m ≤ m := Nat.log_le_self 2 m
-    simp only [depthOffset] at hhdr_le
+    have := Nat.log_le_self 2 m
     omega
-  have h2k_le : 2 ^ (Nat.log 2 m + 1) ≤ 2 * L + 2 := by
+  have h2m : 2 ^ (Nat.log 2 m + 1) ≤ 2 * m + 2 := by
     rcases eq_or_ne m 0 with rfl | hne
-    · simp only [Nat.log_zero_right, zero_add, pow_one]
-      omega
-    · have hle := Nat.pow_log_le_self 2 hne
-      rw [pow_succ']
-      simp only [depthOffset] at hhdr_le
+    · decide
+    · rw [pow_succ']
+      have := Nat.pow_log_le_self 2 hne
       omega
   have h5L : 5 * (w.length + 1) ≤ (w.length + 1) * (w.length + 1) :=
     Nat.mul_le_mul_right _ (by omega)
-  have hkB : Nat.log 2 m + 1 ≤ B := by omega
-  have h2k2B : 2 ^ (Nat.log 2 m + 1) + 2 ≤ B := by omega
   have h19B : 19 ^ (d + 1) ≤ B := by
     have h1 : 19 ^ (d + 1) ≤ 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) := by
-      have : 5 * d ≤ (Nat.log2 L + 1) * (5 * c) := by nlinarith [hVW.depth_cap]
+      have : 5 * d ≤ (Nat.log2 L + 1) * (5 * c) :=
+        (Nat.mul_le_mul_left 5 hVW.depth_cap).trans_eq (by ring)
       nat_log
     have h2log : 2 ^ (Nat.log2 L + 1) ≤ (L + 1) ^ 2 := by
-      have := Nat.two_pow_log2_succ_le L
-      nlinarith
-    have h32 : 32 ≤ (L + 1) ^ 2 := by nlinarith
-    have h2 : 32 * (2 ^ (Nat.log2 L + 1)) ^ (5 * c) ≤ B := by
+      have h := Nat.two_pow_log2_succ_le L
+      have hsq : 2 * (L + 1) ≤ (L + 1) ^ 2 := by
+        rw [sq]
+        exact Nat.mul_le_mul_right _ (by omega)
+      omega
+    have h32 : 32 ≤ (L + 1) ^ 2 := by
+      rw [sq]
+      exact (show 32 ≤ 6 * 6 by decide).trans (Nat.mul_le_mul (by omega) (by omega))
+    exact h1.trans (by
       dsimp only [B, symCvpBound]
-      nat_log
-    exact h1.trans h2
+      nat_log)
   have hcat_fits : Cslib.Catalytic.flatBitCount d s (Nat.log 2 m + 1) ≤ τ.length := by
     rw [hτ, Turing.MultiTapeTM.encBits_apply, symCatPoly_eval]
     have h1 : Cslib.Catalytic.flatBitCount d s (Nat.log 2 m + 1) ≤
         (d + 1) * s * (2 * m + 4) * (Nat.log 2 m + 1) := by
       unfold Cslib.Catalytic.flatBitCount bankCellCount
-      have h2m : 2 ^ (Nat.log 2 m + 1) ≤ 2 * m + 2 := by
-        rcases eq_or_ne m 0 with rfl | hne
-        · decide
-        · have hle := Nat.pow_log_le_self 2 hne
-          rw [pow_succ']
-          omega
       exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
-    simp only [depthOffset] at hhdr_le
-    have hmul1 : (d + 1) * s ≤ (L + 1) * L := Nat.mul_le_mul (by omega) (by omega)
-    have hmul2 : (d + 1) * s * (2 * m + 4) ≤ (L + 1) * L * (2 * L + 4) :=
-      Nat.mul_le_mul hmul1 (by omega)
-    exact h1.trans (Nat.mul_le_mul hmul2 hk_le)
-  -- Phase 3: run `kSetupBlock` and the top-level driver.
+    exact h1.trans (Nat.mul_le_mul
+      (Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by omega)) (by omega)) hk_le)
   obtain ⟨rgD, hrunK, hBD, hlenD, hSD, h11D, h12D⟩ :=
     reaches_kSetup c (by omega) rgK τ hBK hlenK hSK
   have hED : EvalRegs I rgD :=
-    { setup := by
-        rw [houtEq, hdEq, hsEq, hmEq, hnEq]
-        exact hSD
+    { setup := houtEq ▸ hdEq ▸ hsEq ▸ hmEq ▸ hnEq ▸ hSD
       r11 := by
         rw [bitWidth, hmEq]
         exact h11D
@@ -1120,30 +874,25 @@ theorem symCircuitValue_valid_run (c : ℕ) {w τ : List Bool} {d s m n out : �
         rw [bitWidth, hmEq]
         exact h12D }
   have hBnd : EvalBounds I B :=
-    { hsB := hsEq.symm ▸ hsB
-      hm1B := hmEq.symm ▸ hm1B
-      hn1B := by
-        rw [hnEq]
-        simp only [depthOffset] at hhdr_le
-        omega
-      hdB := hdEq.symm ▸ hdB
+    { hsB := by omega
+      hm1B := by omega
+      hn1B := by omega
+      hdB := by omega
       hkB := by
         rw [bitWidth, hmEq]
-        exact hkB
+        omega
       h2k2B := by
         rw [bitWidth, hmEq]
-        exact h2k2B
+        omega
       h19B := hdEq.symm ▸ h19B }
   have hcat_I : I.flatBitCount ≤ τ.length := by
     rw [SymCircuitValueInstance.flatBitCount, bitWidth, hdEq, hsEq, hmEq]
     exact hcat_fits
-  obtain ⟨cEnd, hdrv, hHalt⟩ := reaches_driver c I hBnd rgD τ hBD hlenD hED hcat_I
+  obtain ⟨cEnd, hdrv, hHalt⟩ := reaches_driver c I hBnd ⟨hBD, hlenD, hED, hcat_I⟩
   have hdec_eq : (open scoped Classical in decide (w ∈ symCircuitValueLang c)) = I.eval := by
     open scoped Classical in
     rw [← hIw, encSymCircuitValue_mem_symCircuitValueLang_iff c I (hIw ▸ hIdcap)]
     cases I.eval <;> simp
-  refine ⟨cEnd, hrunK.trans (hIw' ▸ hdrv), ?_⟩
-  rw [hdec_eq]
-  exact hHalt
+  exact ⟨cEnd, hrunK.trans (hIw' ▸ hdrv), hdec_eq ▸ hHalt⟩
 
 end Cslib.Complexity.SymCircuitValue
