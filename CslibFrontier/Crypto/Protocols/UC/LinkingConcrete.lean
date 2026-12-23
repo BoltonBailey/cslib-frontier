@@ -443,16 +443,11 @@ theorem eval_run_eq_of_probQueryBounded_one (M₁ M₂ : Machine OracleSpec.empt
     | liftBind q cont m hcont ih =>
       rcases q with k | qE
       · simp only [Sum.elim_inl, Nat.add_zero] at hle
-        erw [runFrom_bind, runFrom_query_inl, bind_map_left, runFrom_bind,
-          runFrom_query_inl, bind_map_left]
-        simp only [closeEval_bind, closeEval_sample, PMF.map_bind]
-        congr 1 with a : 1
-        exact ih a hle
+        uc_norm! [runFrom_query_inl]
+        exact congrArg (PMF.bind _) (funext fun a => ih a hle)
       · simp only [Sum.elim_inr] at hle
-        have hm : m = 0 := by omega
-        subst hm
-        erw [runFrom_bind, runFrom_query, runFrom_bind, runFrom_query]
-        simp only [closeEval_bind, PMF.map_bind]
+        obtain rfl : m = 0 := by omega
+        uc_norm
         have hf : ∀ (M : Machine OracleSpec.empty E) (s₀ : M.State),
             ((closeEval ((M.handle qE).run s₀)).bind fun y =>
               (closeEval (M.runFrom (cont y.1) y.2)).map Prod.fst) =

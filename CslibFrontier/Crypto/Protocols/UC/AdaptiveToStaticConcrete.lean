@@ -624,8 +624,7 @@ private theorem eval_adaptiveExec_adaptLeak_ideal
   rw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
   drop_uniform with p
   rcases p with ⟨_, sS, rs⟩
-  uc_norm
-  erw [adaptiveExecMachine_handle_inl_party]
+  uc_norm! [adaptiveExecMachine_handle_inl_party]
   by_cases h1 : (1 : Fin 2) ∈ rs.corrupted <;>
     uc_norm [adaptLeakIdeal, StateT.run, h1, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte,
       Machine.closeEval_pure, PMF.pure_bind]

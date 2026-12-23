@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.SFE
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Concrete SFE Privacy and Output-Distinguishing Laws for `fsfe`
@@ -190,29 +191,27 @@ private theorem sfeNetworkGame_outputDist_eval {n : ℕ} {In Out : Type} [Decida
         { inputs := fun i => some (x i), delivered := delivered, aborted := false } z
         (sfeOutputDistNetProg iC expectedOut) κ =
       PMF.pure (decide (f x iC = expectedOut)) := by
-  let s0 : SFEState n In := { inputs := fun i => some (x i), delivered := delivered }
+  set s0 : SFEState n In := { inputs := fun i => some (x i), delivered := delivered }
   let s1 : SFEState n In := { s0 with delivered := Function.update delivered iC true }
-  let R := corruptRouter C ((fsfe f).toProtocol κ C)
-  dsimp only [sfeNetworkGame, sfeOutputDistNetProg]
-  have hstep1 : R.runFrom (liftNet (queryNet (.inr (.deliver iC)))) s0 = pure (.inr .ack, s1) := by
-    rw [liftNet, queryNet, Machine.liftRightProgram_query]
-    erw [Machine.runFrom_query]
+  have h1 :
+      ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inr (.deliver iC)))).run s0 =
+        pure (.inr .ack, s1) := by
     rw [corruptRouter_fsfe_handle_inr_run]
-    simp only [SFEState.backdoor, SFEState.allSubmitted, s0, s1, Option.isSome_some,
-      implies_true, Bool.not_false]
+    simp only [SFEState.backdoor, SFEState.allSubmitted, s0, s1, Option.isSome_some, implies_true,
+      Bool.not_false, decide_true, Bool.and_self, ↓reduceIte]
     rfl
-  have hstep2 : R.runFrom (liftNet (queryNet (.inl (iC, .query)))) s1 =
+  have h2 : ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inl (iC, .query)))).run s1 =
       pure (.inl (some (.output (f x iC))), s1) := by
-    rw [liftNet, queryNet, Machine.liftRightProgram_query]
-    erw [Machine.runFrom_query]
     rw [corruptRouter_fsfe_handle_inl_run f κ hiC]
-    simp only [SFEState.input, SFEState.partyOutput, SFEState.eval?, s1, s0, Function.update_self,
+    simp only [SFEState.input, SFEState.partyOutput, SFEState.eval?, s0, s1, Function.update_self,
       Option.isSome_some, implies_true, ↓reduceIte, ↓reduceDIte, Option.get_some, Option.map_some]
     rfl
-  erw [runFrom_liftNet_bind_of_pure R _ hstep1, runFrom_liftNet_bind_of_pure R _ hstep2]
-  dsimp only [liftNet]
-  erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeProgram_pure,
-    ProbComp.eval_pure]
+  dsimp only [sfeNetworkGame, sfeOutputDistNetProg, liftNet, queryNet]
+  uc_norm
+  rw [h1]
+  uc_norm
+  rw [h2]
+  uc_norm
 
 /-- When `f x₁ iC ≠ f x₂ iC` for some corrupted `iC ∈ C` (before abort), `sfeOutputDistNetProg`
 achieves distinguishing advantage `1` on `sfeNetworkGame`. -/

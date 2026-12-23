@@ -724,8 +724,7 @@ theorem sample_adaptiveExecMachine_init (mode : CorruptionMode)
         ProbOracleComp.sample (A.machine κ).init >>= fun sA =>
           let s₁ := P.applyInitialCorruptions κ (A.initial κ) s₀
           f (sA, { inner := s₁, corrupted := A.initial κ, trace := fun i => [P.view κ i s₁] }) := by
-  erw [Machine.sample_comp_init]
-  uc_norm [adaptiveRouter]
+  uc_norm! [Machine.sample_comp_init, adaptiveRouter]
 
 private theorem sample_execMachine_init (P : AdaptiveProtocol n In Out NetQ NetR View)
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (C : ℕ → Finset (Fin n)) (κ : ℕ)
@@ -734,8 +733,7 @@ private theorem sample_execMachine_init (P : AdaptiveProtocol n In Out NetQ NetR
       ProbOracleComp.sample (P.machine κ).init >>= fun s₀ =>
         ProbOracleComp.sample (A κ (C κ)).init >>= fun sA =>
           f (sA, P.applyInitialCorruptions κ (C κ) s₀) := by
-  erw [Machine.sample_comp_init]
-  uc_norm [corruptRouter, AdaptiveProtocol.toStatic]
+  uc_norm! [Machine.sample_comp_init, corruptRouter, AdaptiveProtocol.toStatic]
 
 /-- Left-port party query step of `adaptiveExecMachine`. -/
 theorem adaptiveExecMachine_handle_inl_party (mode : CorruptionMode)
@@ -831,14 +829,12 @@ theorem runFrom_adaptiveExecMachine_intertwine {α : Type} (mode₁ mode₂ : Co
     (sA₁, rs) (sA₂, rs) ⟨hsA, rfl, hrs⟩ (fun x => pure x.1) (fun x => pure x.1)
     (fun _ _ _ _ => rfl) fun q ⟨sA₁', rs₁⟩ ⟨sA₂', rs₂⟩ k₁ k₂ _ ⟨hA, hrsEq, hrs₁⟩ hcont => ?_
   dsimp only at hrsEq; subst hrsEq; rcases q with (⟨i, x⟩ | _) | a
-  · erw [adaptiveExecMachine_handle_inl_party, adaptiveExecMachine_handle_inl_party]
-    by_cases hi : i ∈ rs₁.corrupted
-    · uc_norm [hi, ↓reduceIte]
+  · by_cases hi : i ∈ rs₁.corrupted
+    · uc_norm! [adaptiveExecMachine_handle_inl_party, hi, ↓reduceIte]
       exact hcont none _ _ ⟨hA, rfl, hrs₁⟩
-    · uc_norm [hi, ↓reduceIte]
+    · uc_norm! [adaptiveExecMachine_handle_inl_party, hi, ↓reduceIte]
       exact bind_congr fun ⟨out, _⟩ => hcont out _ _ ⟨hA, rfl, hrs₁⟩
-  · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status]
-    uc_norm
+  · uc_norm! [adaptiveExecMachine_handle_inl_status]
     exact hcont rs₁.corrupted _ _ ⟨hA, rfl, hrs₁⟩
   · uc_norm [adaptiveExecMachine, Machine.comp, liftAdaptiveAdversary, Machine.liftRight,
       StateT.run, Equiv.prodAssoc_apply]
@@ -855,7 +851,7 @@ theorem adaptiveExec_static_eq_adaptive_of_noCorrupt
     adaptiveExec .static P A Z κ z = adaptiveExec .adaptive P A Z κ z := by
   simp only [adaptiveExec, Machine.run, Machine.link]
   refine congrArg Machine.closeProgram ?_
-  erw [sample_adaptiveExecMachine_init, sample_adaptiveExecMachine_init]
+  uc_norm! [sample_adaptiveExecMachine_init]
   refine bind_congr fun s₀ => bind_congr fun sA =>
     runFrom_adaptiveExecMachine_intertwine .static .adaptive P A A κ Eq
       (fun a sA₁ _ rs _ _ hA hrs hcont => by
@@ -934,10 +930,10 @@ private theorem runFrom_adaptiveExecMachine_ofStatic {α β : Type}
       subst hsA; subst hsP; exact hfg a sA₁ _ hrs₁)
     fun q ⟨sA₁, rs₁⟩ ⟨_, _⟩ k₁ k₂ _ ⟨hsA, hrs₁, hsP⟩ hcont => by
       subst hsA; subst hsP; rcases q with ⟨i, x⟩ | a
-      · erw [Machine.runFrom_query, Machine.runFrom_query, adaptiveExecMachine_handle_inl_party]
-        by_cases hi : i ∈ C κ <;>
-          (uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-             AdaptiveProtocol.toStatic, hi, hrs₁ ▸ hi, ↓reduceIte]
+      · by_cases hi : i ∈ C κ <;>
+          (uc_norm! [adaptiveExecMachine_handle_inl_party, execMachine, Machine.comp,
+             liftAdversary, Machine.liftRight, corruptRouter, AdaptiveProtocol.toStatic, hi,
+             hrs₁ ▸ hi, ↓reduceIte]
            uc_norm [StateT.run, Equiv.prodAssoc_apply])
         · exact hcont none _ _ ⟨rfl, hrs₁, rfl⟩
         · exact bind_congr fun p => hcont p.1 _ _ ⟨rfl, hrs₁, rfl⟩
@@ -957,9 +953,8 @@ theorem adaptiveExec_static_ofStatic (P : AdaptiveProtocol n In Out NetQ NetR Vi
       exec P.toStatic A (C κ) Z κ z := by
   simp only [adaptiveExec, exec, Machine.run, Machine.link, Environment.toAdaptive]
   refine congrArg Machine.closeProgram ?_
-  erw [sample_adaptiveExecMachine_init, sample_execMachine_init]
+  uc_norm! [sample_adaptiveExecMachine_init, sample_execMachine_init, map_eq_pure_bind]
   refine bind_congr fun s₀ => bind_congr fun sA => ?_
-  erw [← bind_pure_comp, ← bind_pure_comp]
   exact runFrom_adaptiveExecMachine_ofStatic P A C κ (Z κ z) sA _ rfl
     (fun x => pure x.1) (fun x => pure x.1) fun a _ _ _ => rfl
 

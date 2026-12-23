@@ -223,8 +223,8 @@ head bit of `z` without querying the adversary. -/
 
 private theorem eval_exec_headTriggerEnv (π : Protocol 1 Bool Bool Unit Unit)
     (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
-    (k : ℕ) (s₀ : (corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).State)
-    (hinit : (corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).init.eval = PMF.pure s₀)
+    (k : ℕ) (s₀ : (π k ∅).State)
+    (hinit : (π k ∅).init.eval = PMF.pure s₀)
     (outDist : Bool → ProbComp Bool)
     (hstep : ∀ (bit : Bool) (s : (π k ∅).State),
       Machine.closeEval (((π k ∅).handle (.inl (0, bit))).run s) =
@@ -237,7 +237,7 @@ private theorem eval_exec_headTriggerEnv (π : Protocol 1 Bool Bool Unit Unit)
   rw [exec, Machine.eval_run_eq_bind_closeEval]
   let pair : (liftAdversary (A k ∅)).State → (execMachine π A k ∅).State := fun sA => (sA, s₀)
   have hMinit : (execMachine π A k ∅).init.eval = ((liftAdversary (A k ∅)).init.eval).map pair := by
-    change ((corruptRouter (∅ : Finset (Fin 1)) (π k ∅)).init >>= fun sP =>
+    change ((π k ∅).init >>= fun sP =>
       (liftAdversary (A k ∅)).init >>= fun sA => pure (sA, sP)).eval = _
     rw [ProbComp.eval_bind, hinit, PMF.pure_bind]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, pair]
@@ -260,7 +260,7 @@ private theorem eval_exec_headTriggerEnv (π : Protocol 1 Bool Bool Unit Unit)
         Machine.closeEval_bind, PMF.map_bind]
       simp only [Machine.closeEval_map, Machine.runFrom_pure, Machine.closeEval_pure,
         PMF.pure_map, PMF.bind_map]
-      erw [hstep bit s₀, PMF.bind_map]
+      rw [hstep bit s₀, PMF.bind_map]
       exact PMF.bind_pure _
   simp only [Function.comp_def, hbody]
   exact PMF.bind_const _ _
@@ -271,8 +271,7 @@ theorem eval_exec_silentCoinProto
     (A : ExecAdversary 1 Bool Bool Unit Unit (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit))
     (k : ℕ) (z : List Bool) :
     (exec silentCoinProto A ∅ headTriggerEnv k z).eval = PMF.pure false := by
-  let s₀ : (silentCoinProto k ∅).State := ()
-  have heq := eval_exec_headTriggerEnv silentCoinProto A k s₀ rfl (fun _ => pure false)
+  have heq := eval_exec_headTriggerEnv silentCoinProto A k () rfl (fun _ => pure false)
     (fun _ s => by
       dsimp only [silentCoinProto, Machine.closeEval, StateT.run]
       simp only [Machine.closeProgram_pure, ProbComp.eval_pure, PMF.pure_map]) z
@@ -287,10 +286,9 @@ theorem eval_exec_dyadicCoinProto (b num : ℕ)
       match z with
       | [] => PMF.pure false
       | bit :: _ => if bit then (dyadicCoin b num).eval else PMF.pure false := by
-  let s₀ : (dyadicCoinProto b num k ∅).State := ()
   let outDist : Bool → ProbComp Bool := fun bit =>
     if bit then dyadicCoin b num else pure false
-  have heq := eval_exec_headTriggerEnv (dyadicCoinProto b num) A k s₀ rfl outDist
+  have heq := eval_exec_headTriggerEnv (dyadicCoinProto b num) A k () rfl outDist
     (fun bit s => by
       cases bit <;> dsimp only [dyadicCoinProto, Machine.closeEval, StateT.run, outDist]
       · simp only [Bool.false_eq_true, ↓reduceIte, Machine.closeProgram_pure, ProbComp.eval_pure,

@@ -149,14 +149,14 @@ private theorem adaptiveExec_static_dummy_eq (C₀ : ℕ → Finset (Fin 1))
     (fun _ _ _ _ => rfl) fun q rs₁ ⟨flag, rs₂⟩ k₁ k₂ _ ⟨hc1, hc2, hfl⟩ hcont => ?_
   rcases q with (⟨i, x⟩ | _) | a
   · obtain rfl := Fin.eq_zero i
-    erw [adaptiveExecMachine_handle_inl_party]
+    uc_norm! [adaptiveExecMachine_handle_inl_party]
     by_cases h0 : (0 : Fin 1) ∈ C₀ κ <;>
       uc_norm [adaptiveRouter, staticVsAdaptReal, staticVsAdaptIdeal, StateT.run, hc1 ▸ h0,
         hc2 ▸ h0, ↓reduceIte]
     · exact hcont none _ _ ⟨hc1, hc2, hfl⟩
     · exact hcont none _ _ ⟨hc1, hc2, fun hc => absurd hc h0⟩
-  · erw [adaptiveExecMachine_handle_inl_status]
-    dsimp only at hc2
+  · dsimp only at hc2
+    uc_norm! [adaptiveExecMachine_handle_inl_status]
     uc_norm [adaptiveRouter, StateT.run, hc1, hc2]
     exact hcont (C₀ κ) _ _ ⟨hc1, hc2, hfl⟩
   · cases a with
@@ -294,8 +294,7 @@ private theorem sepAdapt_ideal_party0_noop
     Prod.fst <$> (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ).runFrom
         (ProbOracleComp.query (.inl (.party 0 ())) >>= fun _ => k) (sA, rs) =
       Prod.fst <$> (adaptiveExecMachine .adaptive staticVsAdaptIdeal S κ).runFrom k (sA, rs) := by
-  uc_norm
-  erw [adaptiveExecMachine_handle_inl_party]
+  uc_norm! [adaptiveExecMachine_handle_inl_party]
   by_cases h0 : (0 : Fin 1) ∈ rs.corrupted
   · uc_norm [h0, ↓reduceIte]
   · uc_norm [h0, ↓reduceIte, staticVsAdaptIdeal, StateT.run]
@@ -311,12 +310,11 @@ private theorem sepAdapt_ideal_party0_noop
     dsimp only at hA hC
     subst hA
     rcases q with (⟨i, x⟩ | _) | a
-    · erw [adaptiveExecMachine_handle_inl_party, adaptiveExecMachine_handle_inl_party]
+    · uc_norm! [adaptiveExecMachine_handle_inl_party]
       by_cases hi : i ∈ rs₁.corrupted <;>
         uc_norm [hi, hC ▸ hi, ↓reduceIte, staticVsAdaptIdeal, StateT.run] <;>
-        exact hcont none _ _ ⟨rfl, by simpa [AdaptiveProtocol.recordSnapshot] using hC⟩
-    · erw [adaptiveExecMachine_handle_inl_status, adaptiveExecMachine_handle_inl_status]
-      uc_norm [hC]
+        exact hcont none _ _ ⟨rfl, by simp [AdaptiveProtocol.recordSnapshot, hC]⟩
+    · uc_norm! [adaptiveExecMachine_handle_inl_status, hC]
       exact hcont rs₂.corrupted _ _ ⟨rfl, hC⟩
     · uc_norm [adaptiveExecMachine, liftAdaptiveAdversary, Machine.comp, Machine.liftRight,
         StateT.run]

@@ -554,7 +554,7 @@ private theorem runFrom_gLiftAdversary_liftNetWithG
             (passRight_handle_inr S g s))).trans (liftNetWithG_map _ _)).symm
     simp only [PFunctor.FreeM.bind_eq_bind]
     rw [liftNetWithG_bind]
-    erw [Machine.runFrom_bind (gLiftAdversary S), Machine.runFrom_bind (passRight S)]
+    uc_norm
     rw [liftNetWithG_bind, hq]
     exact bind_congr fun (a, s') => ih a s'
 
@@ -568,19 +568,15 @@ private theorem gLiftAdversary_comp
   rcases q with ⟨p | q⟩ | g
   · refine (gLiftAdversary_handle_inl_inl (A.comp (passRight S)) p (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inl_inl A p sA]
-    uc_norm [gLiftAdversary_handle_inl_inl S p sS]
+    uc_norm! [gLiftAdversary_handle_inl_inl A p sA, gLiftAdversary_handle_inl_inl S p sS]
   · change liftNetWithG (Equiv.prodAssoc _ _ _ <$>
         (passRight S).runFrom ((A.handle q).run sA) sS) =
       Equiv.prodAssoc _ _ _ <$> (gLiftAdversary S).runFrom
         (liftNetWithG ((A.handle q).run sA)) sS
-    rw [liftNetWithG_map]
-    erw [runFrom_gLiftAdversary_liftNetWithG]
-    rfl
+    uc_norm! [liftNetWithG_map, runFrom_gLiftAdversary_liftNetWithG]
   · refine (gLiftAdversary_handle_inr (A.comp (passRight S)) g (sA, sS)).trans (Eq.symm ?_)
     dsimp only [Machine.comp]
-    erw [gLiftAdversary_handle_inr A g sA]
-    uc_norm [gLiftAdversary_handle_inr S g sS]
+    uc_norm! [gLiftAdversary_handle_inr A g sA, gLiftAdversary_handle_inr S g sS]
 
 /-- Running the black-box simulator `gCompSim S_D A` equals running `S_D` against the absorbed
 environment `gAbsorbAdversary C A Z`. -/
@@ -1040,36 +1036,33 @@ private theorem handle_swap_g
           (((passRight (routeCorrupt C (gHybridWrap
             (NQ := RoutedNetQ n SubIn NQ₁) (NR := RoutedNetR SubOut NR₁) M))).handle q).run sρ)
           sS) := by
-  -- The outer wrapper types differ syntactically between LHS and RHS, so `erw` unfolds them.
   rcases q with (⟨i, x⟩ | ⟨i, x⟩ | q | q) | g
-  · erw [gLiftAdversary_handle_inl_inl, Machine.runFrom_map, Machine.runFrom_query,
-      routeCorrupt_handle_inl, routeCorrupt_handle_inl]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · rfl
-    · erw [runFrom_gLiftAdversary_liftPartyWithG S]
-      uc_norm
-  · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
-      Machine.runFrom_query, routeCorrupt_handle_inr_inl, routeCorrupt_handle_inr_inl]
-    by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-    · erw [Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
-      uc_norm
-    · rfl
-  · erw [gLiftAdversary_handle_inl_inr, StateT.run_lift_map, liftNetWithG_map, Machine.runFrom_map,
-      Machine.runFrom_query, routeCorrupt_handle_inr_inr C, routeCorrupt_handle_inr_inr C,
+  · dsimp only [passRight, gHybridWrap, hybridWrapWith]
+    uc_norm! [gLiftAdversary_handle_inl_inl, routeCorrupt_handle_inl]
+    by_cases hi : i ∈ C <;>
+      uc_norm! [hi, ↓reduceIte, StateT.run, runFrom_gLiftAdversary_liftPartyWithG S]
+  · uc_norm! [gLiftAdversary_handle_inl_inr]
+    dsimp only [gHybridSimMachine, liftNetWithG, passRight, gHybridWrap, hybridWrapWith]
+    uc_norm! [StateT.run_lift_map, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+      routeCorrupt_handle_inr_inl]
+    by_cases hi : i ∈ C <;>
+      uc_norm! [hi, ↓reduceIte, StateT.run, runFrom_gLiftAdversary_liftPartyWithG S]
+  · uc_norm! [gLiftAdversary_handle_inl_inr]
+    dsimp only [gHybridSimMachine, liftNetWithG, passRight, gHybridWrap]
+    uc_norm! [StateT.run_lift_map, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+      routeCorrupt_handle_inr_inr C,
       hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
-        (OracleComp.interpret_map _ _ _),
-      hybridWrapWith_handle_inr_inl (lift := liftPartyWithG) (splitNet := fun x => x) rfl sρ
-        (OracleComp.interpret_map _ _ _),
-      Machine.runFrom_map, Machine.runFrom_map, runFrom_gLiftAdversary_liftPartyWithG S]
-    uc_norm
-  · erw [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
-      Machine.runFrom_map, runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C,
-      routeCorrupt_handle_inr_inr C, StateT.run_lift_map, Machine.runFrom_map, Machine.runFrom_map,
-      Machine.runFrom_query, gLiftAdversary_handle_inl_inr]
-    uc_norm
-  · dsimp only [gLiftAdversary, gHybridSimMachine, passRight, StateT.run, StateT.lift,
-      MonadLift.monadLift]
-    uc_norm [bind_pure_comp, StateT.run, StateT.lift]
+        (OracleComp.interpret_map _ _ _)]
+    uc_norm! [StateT.run, runFrom_gLiftAdversary_liftPartyWithG S]
+    dsimp only [outerReply, liftPartyWithG]
+    uc_norm! [OracleComp.interpret_map]
+  · uc_norm! [gLiftAdversary_handle_inl_inr, gHybridSimMachine_handle_inr_inr, liftNetWithG_map,
+      runFrom_passRight_routeCorrupt_liftNet_gLiftSubNet C]
+    dsimp only [passRight]
+    uc_norm! [routeCorrupt_handle_inr_inr C, gHybridWrap, hybridWrapWith, StateT.run_lift,
+      bind_pure_comp, gLiftAdversary_handle_inl_inr]
+  · dsimp only [gLiftAdversary, gHybridSimMachine, passRight, StateT.run, StateT.lift]
+    uc_norm [bind_pure_comp, StateT.run, StateT.lift, MonadLift.monadLift]
 
 end ComposeSwap
 
@@ -1183,6 +1176,7 @@ theorem gHybridSim_isBounded_at
       (qS + 1) := fun C => by
   refine ⟨(hS C).1.mono (by omega), fun q s => ?_⟩
   dsimp only [gHybridSim] at s ⊢
+  dsimp only [gHybridSimMachine] at s
   rcases q with p | q | q
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query
         (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
@@ -1192,7 +1186,7 @@ theorem gHybridSim_isBounded_at
         (E := netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
           (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ GSpec)
         (Sum.inl (Sum.inr (Sum.inl q))) outerReply s).mono (by omega)
-  · erw [gHybridSimMachine_handle_inr_inr]
+  · rw [gHybridSimMachine_handle_inr_inr]
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
       ((isQueryBounded_gLiftSubNet ((hS C).2 q s)).mono (by omega))
 
@@ -1524,50 +1518,28 @@ private theorem eval_gExec_coinReader_dummy (κ : ℕ) (z : List Bool) :
     (GlobalExec coinSetup coinReaderProto
       (gDummyAdversary 1 (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit) (netSpec Unit Bool))
       ∅ coinDistinguisherEnv κ z).eval = PMF.pure true := by
-  rw [gExec_dummyAdversary, Machine.run, Machine.link, Machine.link]
-  dsimp only [coinDistinguisherEnv]
-  simp only [coinSetup, shareRight, routeCorrupt, coinReaderProto, StateT.run, StateT.lift,
-    Finset.notMem_empty, ↓reduceIte, Machine.runFrom_bind, ProbOracleComp.sample_pure,
-    bind_map_left, pure_bind, Machine.runFrom_map, Machine.runFrom_query, bind_pure_comp,
-    map_bind, Functor.map_map, Machine.closeProgram_bind, Machine.closeProgram_sample,
-    Machine.closeProgram_map, Machine.closeProgram_pure, ProbComp.eval_bind, ProbComp.eval_map,
-    ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.pure_bind, Prod.map_apply, id_eq,
-    decide_true, PMF.bind_const]
+  rw [gExec_dummyAdversary, Machine.eval_run_eq_bind_closeEval, Machine.link]
+  uc_norm [coinDistinguisherEnv, coinSetup, shareRight, routeCorrupt, coinReaderProto, StateT.run,
+    StateT.lift, bind_pure_comp, Finset.notMem_empty, ↓reduceIte, decide_true, PMF.bind_const]
 
 private theorem eval_gExec_indepCoin_any
     (S : GlobalExecAdversary 1 Unit Bool Unit Bool (RoutedNetQ 1 Unit Unit) (RoutedNetR Bool Unit)
       (netSpec Unit Bool)) (κ : ℕ) (z : List Bool) :
     (GlobalExec coinSetup (indepCoinFunc.toGlobalProtocol) S ∅ coinDistinguisherEnv κ z).eval =
       uniformCoinBool.bind (fun c => uniformCoinBool.map (fun r => decide (r = c))) := by
-  have hrunFrom : ∀ (sS : (S κ ∅).State) (r c : Bool),
+  have hrunFrom (sS : (S κ ∅).State) (r c : Bool) :
       (gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom
         (coinDistinguisherEnv κ z) ((sS, r), c) =
-      pure (decide (r = c), ((sS, r), c)) := fun sS r c => by
-    dsimp only [coinDistinguisherEnv]
-    erw [Machine.runFrom_bind, Machine.runFrom_query]
-    have hq1 :
-        ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
-          (Sum.inl (Sum.inl ((0 : Fin 1), ())))).run ((sS, r), c) =
-        pure (some r, ((sS, r), c)) := by
-      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
-        IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        bind_pure_comp, Finset.notMem_empty, ↓reduceIte]
-    erw [hq1]
-    uc_norm
-    have hq2 :
-        ((gExecMachine coinSetup (indepCoinFunc.toGlobalProtocol) S κ ∅).handle
-          (Sum.inr ())).run ((sS, r), c) =
-        pure (c, ((sS, r), c)) := by
-      uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, routeCorrupt,
-        IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run, StateT.lift,
-        bind_pure_comp]
-    erw [hq2]
-    uc_norm [Option.some.injEq]
+      pure (decide (r = c), ((sS, r), c)) := by
+    cases r <;> cases c <;>
+      uc_norm [coinDistinguisherEnv, gExecMachine, Machine.comp, gLiftAdversary, shareRight,
+        routeCorrupt, IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup, StateT.run,
+        StateT.lift, bind_pure_comp, Finset.notMem_empty, ↓reduceIte]
   rw [GlobalExec, Machine.eval_run_eq_bind_closeEval]
   dsimp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
     IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup]
   simp only [uniformCoinBool, pmf_norm]
-  congr 1; funext rG
+  refine congrArg _ (funext fun rG => ?_)
   have hrP :
       ((ProbComp.unifFin 1).eval.bind fun rP =>
         (S κ ∅).init.eval.bind fun sS =>
@@ -1576,14 +1548,13 @@ private theorem eval_gExec_indepCoin_any
             ((sS, decide (rP.val = 1)), decide (rG.val = 1))))) =
       (ProbComp.unifFin 1).eval.bind fun rP =>
         PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := by
-    congr 1; funext rP
-    have hstep : ∀ (sS : (S κ ∅).State),
+    refine congrArg _ (funext fun rP => ?_)
+    have hstep (sS : (S κ ∅).State) :
         PMF.map Prod.fst (Machine.closeEval ((gExecMachine coinSetup
           (indepCoinFunc.toGlobalProtocol) S κ ∅).runFrom (coinDistinguisherEnv κ z)
           ((sS, decide (rP.val = 1)), decide (rG.val = 1)))) =
-        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := fun sS => by
-      erw [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1))]
-      uc_norm
+        PMF.pure (decide (decide (rP.val = 1) = decide (rG.val = 1))) := by
+      uc_norm! [hrunFrom sS (decide (rP.val = 1)) (decide (rG.val = 1))]
     simp only [gExecMachine, Machine.comp, shareRight, routeCorrupt, gLiftAdversary,
       IdealFunctionality.toGlobalProtocol, indepCoinFunc, coinSetup] at hstep ⊢
     simp only [hstep, PMF.bind_const]
