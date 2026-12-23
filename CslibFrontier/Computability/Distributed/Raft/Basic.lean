@@ -26,14 +26,15 @@ simulation and stratified inductive invariant (`LogLemmas`, `Shadow`, `TermInvar
 `LogReplInvariant`, `CoreInvariant`) internal.
 
 **Model scope and conventions (`#18797`):** Fixed-cluster, non-recovery intermediate formalization
-steps toward [OngaroOusterhout2014] (Figures 2, 3, and 8; §§5.2–5.4.3; locators not verified) over
+steps toward [OngaroOusterhout2014] (Figure 2, p. 308; Figure 3, p. 309; Figure 8, p. 312;
+§§5.2-5.4.3, pp. 309-313) over
 a fixed finite cluster `P` reusing strict-majority quorum intersection directly from
 `CslibFrontier.Computability.Distributed.Paxos.Quorums` (`Paxos.majorityQuorums`). The asynchronous
 `Cslib.LTS` allows arbitrary message reordering, duplication, packet loss (`.drop`), and stuttering
 (`.stutter`), enables `.startElection` in all roles including `.leader`, and includes an explicit
 `matchIdx` field in `RaftMsg.appendEntriesReply`. Universal fair-execution / timed post-GST
-liveness, dynamic cluster membership changes (§6, locator not verified), log compaction /
-snapshotting (§7, locator not verified), and volatile-memory crash-recovery restarts remain open
+liveness, dynamic cluster membership changes (§6, pp. 314-315), log compaction /
+snapshotting (§7, p. 315), and volatile-memory crash-recovery restarts remain open
 under `#18797`.
 
 ## Main definitions
@@ -50,27 +51,26 @@ under `#18797`.
 
 ## Main results
 
-* `Cslib.Distributed.Raft.raft_electionSafety`: **Election Safety** (Figure 3, §5.2, locator not
-  verified).
-* `Cslib.Distributed.Raft.raft_leaderAppendOnly`: **Leader Append-Only** (Figure 3, §5.3, locator
-  not verified).
-* `Cslib.Distributed.Raft.raft_logMatching`: **Log Matching** (Figure 3, §5.3, locator not
-  verified).
-* `Cslib.Distributed.Raft.raft_leaderCompleteness`: **Leader Completeness** (Figure 3, §5.4.3,
-  locator not verified).
-* `Cslib.Distributed.Raft.raft_stateMachineSafety`: **State Machine Safety** (Figure 3, §5.4.3,
-  locator not verified).
+* `Cslib.Distributed.Raft.raft_electionSafety`: **Election Safety** (Figure 3, p. 309; §5.2,
+  pp. 309-310).
+* `Cslib.Distributed.Raft.raft_leaderAppendOnly`: **Leader Append-Only** (Figure 3, p. 309; §5.3,
+  pp. 310-311).
+* `Cslib.Distributed.Raft.raft_logMatching`: **Log Matching** (Figure 3, p. 309; §5.3, p. 311).
+* `Cslib.Distributed.Raft.raft_leaderCompleteness`: **Leader Completeness** (Figure 3, p. 309;
+  §5.4.3, p. 313).
+* `Cslib.Distributed.Raft.raft_stateMachineSafety`: **State Machine Safety** (Figure 3, p. 309;
+  §5.4.3, p. 313).
 * `Cslib.Distributed.Raft.exists_raft_figure8_safety_violation`: explicit `Fin 5` Figure-8
   counterexample showing State Machine Safety fails without the current-term commit guard (§5.4.2,
-  locator not verified).
+  Figure 8, p. 312).
 * `Cslib.Distributed.Raft.raft_sole_candidate_elects_and_commits`: constructive sole-candidate
-  election-and-commit finite reachability witness across a majority quorum (§§5.2–5.3, locator not
-  verified; intermediate progress witness, not universal fair-execution or timed post-GST
+  election-and-commit finite reachability witness across a majority quorum (§§5.2-5.3, pp. 309-311;
+  intermediate progress witness, not universal fair-execution or timed post-GST
   liveness, which remains open under `#18797`).
 
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014] (internal section/figure locators not verified against
-  primary text)
+  USENIX ATC 2014][OngaroOusterhout2014], pp. 305-319 (Figure 2, p. 308; Figure 3, p. 309;
+  §§5.2-5.4.3, pp. 309-313; Figure 8, p. 312; §6, pp. 314-315; §7, p. 315)
 -/

@@ -23,8 +23,8 @@ import Mathlib.Tactic.Ring
 # Archer–Tardos Characterization and Truthful Scheduling on Related Machines
 
 This module formalizes the single-parameter cost-minimization (reverse auction) characterization of
-Archer and Tardos ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
-Definition 12.1, Theorem 12.2, and Exercise 12.1, locators not verified against primary PDF),
+Archer and Tardos ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2,
+Definition 12.1, p. 304; Theorem 12.2, p. 305; Exercise 12.1, p. 328),
 together with its application to truthful makespan minimization on uniformly related machines.
 
 Each agent `i : ι` has a private unit cost `cᵢ > 0` (for related machines of speed `sᵢ > 0`,
@@ -57,8 +57,7 @@ makespan-minimization mechanism (`lexOptMechanism_isDSIC`, `lexOptMechanism_isIR
 
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.CostMechanism.IsDSIC.isAntitoneWork`: DSIC
   cost mechanisms have antitone work rules ([ArcherTardos2001];
-  [NisanRoughgardenTardosVazirani2007], Chapter 12, Theorem 12.2, locator not verified against
-  primary PDF).
+  [NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305).
 * `Cslib.GameTheory.Mechanism.RelatedScheduling.hasIntegrableTail_of_antitone_of_eventually_zero`,
   `archerTardosMechanism_isDSIC`, `archerTardosMechanism_isIR`, `archerTardosPayment_nonneg`:
   antitone work rules with integrable (e.g., eventually vanishing) tails are DSIC and individually
@@ -69,15 +68,14 @@ makespan-minimization mechanism (`lexOptMechanism_isDSIC`, `lexOptMechanism_isIR
   `lexOptMechanism_isDSIC`, `lexOptMechanism_isIR`, `lexOptAlloc_isOptimal`: exact makespan
   minimization on related machines with fixed tie-breaking is antitone in unit costs and
   implementable as a DSIC, individually rational mechanism ([ArcherTardos2001];
-  [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1, locator not verified against
-  primary PDF).
+  [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1, p. 328).
 
 ## References
 
 * [A. Archer and É. Tardos, *Truthful Mechanisms for One-Parameter Agents*][ArcherTardos2001]
 * [N. Nisan, T. Roughgarden, É. Tardos, and V. V. Vazirani (eds.),
-  *Algorithmic Game Theory*, Chapter 12, §12.1 and Exercise 12.1]
-  [NisanRoughgardenTardosVazirani2007]
+  *Algorithmic Game Theory*, Chapter 12, §12.2 (pp. 303-305: Definition 12.1, p. 304;
+  Theorem 12.2, p. 305) and Exercise 12.1 (p. 328)][NisanRoughgardenTardosVazirani2007]
 -/
 
 open MeasureTheory Filter Topology
@@ -157,8 +155,8 @@ theorem hasIntegrableTail_of_antitone_of_eventually_zero [DecidableEq ι]
       (fun x hx => (hC x ((le_max_right a C).trans_lt hx)).symm) measurableSet_Ioi)
 
 /-- **Archer–Tardos payment formula** ([ArcherTardos2001];
-[NisanRoughgardenTardosVazirani2007], Chapter 12, Theorem 12.2, locator not verified against
-primary PDF): `pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. -/
+[NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305):
+`pᵢ(c) = cᵢ * qᵢ(c) + ∫ x in Ioi (cᵢ), qᵢ(update c i x)`. -/
 @[expose] noncomputable def archerTardosPayment [DecidableEq ι] (q : (ι → ℝ) → ι → ℝ)
     (c : ι → ℝ) (i : ι) : ℝ :=
   c i * q c i + ∫ x in Set.Ioi (c i), q (Function.update c i x) i
@@ -191,7 +189,7 @@ private theorem setIntegral_Ioi_split {f : ℝ → ℝ} {a b : ℝ} (hab : a ≤
       (hint.mono_set Set.Ioc_subset_Ioi_self) (hint.mono_set (Set.Ioi_subset_Ioi hab))]
 
 /-- **Archer–Tardos sufficiency** ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007],
-Chapter 12, Theorem 12.2, locator not verified against primary PDF): an antitone work rule with
+Chapter 12, §12.2, Theorem 12.2, p. 305): an antitone work rule with
 integrable tails is DSIC under `archerTardosPayment`. -/
 theorem archerTardosMechanism_isDSIC [DecidableEq ι] {q : (ι → ℝ) → ι → ℝ}
     (hq : IsAntitoneWork q) (hint : HasIntegrableTail q) :
@@ -280,8 +278,8 @@ private theorem tendsto_mul_zero_of_antitoneOn_integrableOn {f : ℝ → ℝ} {a
     linarith
 
 /-- **Archer–Tardos payment uniqueness** ([ArcherTardos2001];
-[NisanRoughgardenTardosVazirani2007], Chapter 12, Theorem 12.2, locator not verified against
-primary PDF): for any DSIC cost mechanism with nonnegative work, integrable tail, and vanishing
+[NisanRoughgardenTardosVazirani2007], Chapter 12, §12.2, Theorem 12.2, p. 305): for any DSIC cost
+mechanism with nonnegative work, integrable tail, and vanishing
 asymptotic payment `lim_{x → ∞} pᵢ(update c i x) = 0`, the payment equals `archerTardosPayment`. -/
 theorem CostMechanism.IsDSIC.payment_eq_archerTardosPayment [DecidableEq ι] {M : CostMechanism ι}
     (hM : M.IsDSIC) (hq0 : ∀ c ∈ posCosts, ∀ i, 0 ≤ M.work c i)
@@ -374,7 +372,7 @@ private theorem optSchedules_nonempty (w : J → ℝ) (c : M → ℝ) :
 
 /-- Exact makespan minimization with fixed cost-independent tie-breaking given by a `LinearOrder`
 on `J → M` ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1,
-locator not verified against primary PDF). -/
+p. 328). -/
 noncomputable def lexOptAlloc [LinearOrder (J → M)] (w : J → ℝ) (c : M → ℝ) : J → M :=
   (optSchedules w c).min' (optSchedules_nonempty w c)
 
@@ -388,8 +386,8 @@ theorem lexOptAlloc_le_of_optimal [LinearOrder (J → M)] (w : J → ℝ) (c : M
   Finset.min'_le _ _ (Finset.mem_filter.2 ⟨Finset.mem_univ a, ha⟩)
 
 /-- **Monotonicity of lexicographically tie-broken exact makespan minimization**
-([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1, locator not
-verified against primary PDF): for any fixed cost-independent linear order on schedules, the work
+([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12, Exercise 12.1, p. 328):
+for any fixed cost-independent linear order on schedules, the work
 assigned to each machine is antitone in its unit cost (equivalently, monotone in its speed). -/
 theorem lexOptWork_isAntitoneWork [LinearOrder (J → M)] {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) :
     IsAntitoneWork (fun c : M → ℝ => work w (lexOptAlloc w c)) := by
@@ -460,7 +458,7 @@ theorem lexOptWork_isAntitoneWork [LinearOrder (J → M)] {w : J → ℝ} (hw : 
 
 /-- The **Archer–Tardos exact related-machine scheduling mechanism** combining `lexOptAlloc`
 with `archerTardosPayment` ([ArcherTardos2001]; [NisanRoughgardenTardosVazirani2007], Chapter 12,
-Exercise 12.1, locator not verified against primary PDF). -/
+Exercise 12.1, p. 328). -/
 @[expose] noncomputable def lexOptMechanism [LinearOrder (J → M)] (w : J → ℝ) :
     CostMechanism M :=
   archerTardosMechanism fun c => work w (lexOptAlloc w c)

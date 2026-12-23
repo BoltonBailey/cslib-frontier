@@ -16,8 +16,8 @@ import Mathlib.Tactic.Linarith
 /-!
 # Online mechanism design: model, monotonicity, and critical values
 
-In an *online mechanism design* environment ([Parkes2007], §16.2–§16.3.1, locators not verified
-against primary PDF), each agent `i : ι` has a single-valued online type
+In an *online mechanism design* environment ([Parkes2007], §16.2-§16.3.1, pp. 413-420), each agent
+`i : ι` has a single-valued online type
 `θᵢ = ⟨arrival, departure, value⟩` over a linearly ordered time domain `τ`, representing arrival
 period `aᵢ`, departure period `dᵢ` (`aᵢ ≤ dᵢ`), and nonnegative value `vᵢ ≥ 0` for receiving an
 allocation at some period `t ∈ [aᵢ, dᵢ]`. A deterministic direct-revelation online policy `π`
@@ -27,15 +27,15 @@ whose reported arrival is at most `t`.
 
 Unlike static single-parameter auctions (`Cslib.GameTheory.SingleParameter`), agents can misreport
 arrival and departure times as well as values, subject to physical misreport constraints
-([Parkes2007], Def. 16.4, locator not verified against primary PDF):
+([Parkes2007], §16.2, Definition 16.4, p. 415):
 
 * **No early arrival and no late departure** (`AgentType.IsValidMisreport`): `aᵢ ≤ a'ᵢ` and
   `d'ᵢ ≤ dᵢ`, i.e., `[a'ᵢ, d'ᵢ] ⊆ [aᵢ, dᵢ]`.
 * **No early arrival with arbitrary departure** (`AgentType.NoEarlyArrival`): `aᵢ ≤ a'ᵢ`, with
   `d'ᵢ` unrestricted (an allocation at `t > dᵢ` yields zero value to the agent).
 
-The online *critical value* `π.criticalValue θ i a d had : ℝ≥0∞` ([Parkes2007], Def. 16.10,
-locator not verified against primary PDF) is the infimum of values `r ≥ 0` at which agent `i` wins
+The online *critical value* `π.criticalValue θ i a d had : ℝ≥0∞` ([Parkes2007], §16.3.1,
+Definition 16.10, p. 418) is the infimum of values `r ≥ 0` at which agent `i` wins
 on interval `[a, d]` given others' reports `θ₋ᵢ` (with `⊤` when `i` never wins). A deterministic
 policy is *online-monotone* (`Policy.IsMonotone`, Def. 16.11) if winning is preserved under
 earlier arrival, later departure, and strictly higher value (`a₂ ≤ a₁`, `d₁ ≤ d₂`, `v₁ < v₂`).
@@ -61,22 +61,21 @@ earlier arrival, later departure, and strictly higher value (`a₂ ≤ a₁`, `d
 
 * `Policy.criticalValue_update`, `Policy.criticalValue_antitone`: for a monotone policy, the
   critical value is independent of agent `i`'s report and nonincreasing as the interval `[a, d]`
-  widens ([Parkes2007], Lemma 16.12, locator not verified against primary PDF).
+  widens ([Parkes2007], §16.3.1, Lemma 16.12, p. 419).
 * `Policy.criticalMechanism_isDSIC`, `Policy.criticalMechanism_isIR`,
   `Policy.criticalMechanism_isNPT`, `Policy.criticalMechanism_isLoserZero`: pairing any monotone
   deterministic online policy with critical-value payments yields a DSIC, individually rational,
   no-positive-transfer mechanism with zero loser payments under no-early-arrival and
-  no-late-departure misreports ([Parkes2007], Theorem 16.13, locator not verified against primary
-  PDF).
+  no-late-departure misreports ([Parkes2007], §16.3.1, Theorem 16.13, p. 419).
 * `Policy.criticalMechanism_isDSICNoEarlyArrival`: if a monotone policy also allocates winners at
-  their reported departure (`IsLateAllocating`, "monotonic-late"), its critical mechanism is DSIC
-  even under arbitrary departure misreports ([Parkes2007], §16.3.1, p. 420, locator not verified
-  against primary PDF).
+  their reported departure (`IsLateAllocating`, a strictly stronger sufficient condition than the
+  "monotonic-late" condition of [Parkes2007], §16.3.1, p. 420, which only forbids interesting
+  decisions before the critical departure `dᶜ ≤ dᵢ`), its critical mechanism is DSIC even under
+  arbitrary departure misreports.
 * `Mechanism.IsDSIC.payment_eq_criticalPayment`: critical payments are the unique DSIC, IR, NPT,
-  loser-zero payment rule ([Parkes2007], Lemma 16.14, locator not verified against primary PDF).
+  loser-zero payment rule ([Parkes2007], §16.3.1, Lemma 16.14, pp. 419-420).
 * `Mechanism.IsDSIC.isMonotone`: every deterministic online policy implemented by a DSIC, IR,
-  loser-zero mechanism is monotone ([Parkes2007], Theorem 16.15, locator not verified against
-  primary PDF).
+  loser-zero mechanism is monotone ([Parkes2007], §16.3.1, Theorem 16.15, p. 420).
 * `Policy.isImplementable_iff_isMonotone`: exact equivalence between online implementability and
   monotonicity.
 
@@ -98,7 +97,7 @@ namespace Cslib.GameTheory.OnlineMechanism
 /-- A single-valued online agent type `(aᵢ, dᵢ, vᵢ)` over a preordered time domain `τ`:
 arrival time `arrival`, departure time `departure` with `arrival ≤ departure`, and nonnegative
 valuation `value` for receiving an allocation during `[arrival, departure]`
-([Parkes2007], §16.2, Def. 16.8, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Definition 16.8, p. 417). -/
 structure AgentType (τ : Type*) [Preorder τ] where
   /-- The agent's arrival period `aᵢ`. -/
   arrival : τ
@@ -121,12 +120,12 @@ variable {τ : Type*} [Preorder τ]
 
 /-- Limited misreport under *no early arrival* and *no late departure*: a reported type `θ_rep`
 is a valid misreport for true type `θ_true` when `[a', d'] ⊆ [a, d]`
-([Parkes2007], Def. 16.4, locator not verified against primary PDF). -/
+([Parkes2007], §16.2, Definition 16.4, p. 415). -/
 @[expose] def IsValidMisreport (θ_true θ_rep : AgentType τ) : Prop :=
   θ_true.arrival ≤ θ_rep.arrival ∧ θ_rep.departure ≤ θ_true.departure
 
 /-- Limited misreport under *no early arrival* with *arbitrary departure*: `a ≤ a'`
-([Parkes2007], Def. 16.4, locator not verified against primary PDF). -/
+([Parkes2007], §16.2, Definition 16.4, p. 415). -/
 @[expose] def NoEarlyArrival (θ_true θ_rep : AgentType τ) : Prop :=
   θ_true.arrival ≤ θ_rep.arrival
 
@@ -171,8 +170,7 @@ end AgentType
 
 /-- A deterministic direct-revelation online allocation policy for agents `ι` over time domain `τ`.
 On reported profile `θ`, agent `i` is either unallocated (`none`) or allocated at a period
-`some t` inside its reported window `[aᵢ, dᵢ]` ([Parkes2007], Def. 16.2, locator not verified
-against primary PDF). -/
+`some t` inside its reported window `[aᵢ, dᵢ]` ([Parkes2007], §16.2, Definition 16.2, p. 414). -/
 structure Policy (ι τ : Type*) [Preorder τ] where
   /-- Allocation outcome for each agent: `some t` if allocated at period `t`, `none` otherwise. -/
   alloc : (ι → AgentType τ) → ι → Option τ
@@ -180,7 +178,7 @@ structure Policy (ι τ : Type*) [Preorder τ] where
   alloc_in_window : ∀ θ i t, alloc θ i = some t → (θ i).InWindow t
 
 /-- A deterministic direct-revelation online mechanism pairs an online allocation policy with a
-real-valued payment rule ([Parkes2007], Def. 16.2, locator not verified against primary PDF). -/
+real-valued payment rule ([Parkes2007], §16.2, Definition 16.2, p. 414). -/
 structure Mechanism (ι τ : Type*) [Preorder τ] where
   /-- The underlying deterministic online allocation policy. -/
   policy : Policy ι τ
@@ -192,8 +190,7 @@ namespace Policy
 variable {ι τ : Type*} [Preorder τ]
 
 /-- Online causality: whether agent `i` is allocated at period `t` depends only on the reports of
-agents who have arrived by period `t` ([Parkes2007], §16.2, Def. 16.2, locator not verified
-against primary PDF). -/
+agents who have arrived by period `t` ([Parkes2007], §16.2, Definition 16.2, p. 414). -/
 @[expose] def IsCausal (π : Policy ι τ) : Prop :=
   ∀ (t : τ) (θ θ' : ι → AgentType τ),
     (∀ j, (θ j).arrival ≤ t ∨ (θ' j).arrival ≤ t → θ j = θ' j) →
@@ -201,7 +198,7 @@ against primary PDF). -/
 
 /-- Online monotonicity of a deterministic policy: winning is preserved by reporting an earlier
 (or equal) arrival, a later (or equal) departure, and a strictly higher value
-([Parkes2007], Def. 16.11, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Definition 16.11, p. 418). -/
 @[expose] def IsMonotone [DecidableEq ι] (π : Policy ι τ) : Prop :=
   ∀ (i : ι) (θ : ι → AgentType τ) (θ₁ θ₂ : AgentType τ),
     θ₂.arrival ≤ θ₁.arrival → θ₁.departure ≤ θ₂.departure → θ₁.value < θ₂.value →
@@ -209,16 +206,15 @@ against primary PDF). -/
     (π.alloc (Function.update θ i θ₂) i).isSome
 
 /-- A deterministic policy is *late-allocating* if every allocated agent receives its allocation
-at its reported departure period (`t = dᵢ`). Together with `IsMonotone`, this yields the
-*monotonic-late* condition of [Parkes2007], §16.3.1, p. 420 (locator not verified against primary
-PDF). -/
+at its reported departure period (`t = dᵢ`). Together with `IsMonotone`, this is a strictly
+stronger sufficient condition than the *monotonic-late* condition of [Parkes2007], §16.3.1,
+p. 420, which only forbids interesting decisions before the critical departure `dᶜ ≤ dᵢ`. -/
 @[expose] def IsLateAllocating (π : Policy ι τ) : Prop :=
   ∀ θ i t, π.alloc θ i = some t → t = (θ i).departure
 
 /-- The online critical value `vᶜ_{(a, d)}(θ₋ᵢ) ∈ ℝ≥0∞` of policy `π` for agent `i` on reported
 window `[a, d]` given others' reports `θ₋ᵢ`: the infimum of nonnegative values `r` at which `i`
-wins, or `⊤` if `i` never wins on `[a, d]` ([Parkes2007], Def. 16.10, locator not verified against
-primary PDF). -/
+wins, or `⊤` if `i` never wins on `[a, d]` ([Parkes2007], §16.3.1, Definition 16.10, p. 418). -/
 @[expose] noncomputable def criticalValue [DecidableEq ι] (π : Policy ι τ)
     (θ : ι → AgentType τ) (i : ι) (a d : τ) (had : a ≤ d) : ℝ≥0∞ :=
   sInf {v : ℝ≥0∞ | ∃ (r : ℝ) (hr : 0 ≤ r), ENNReal.ofReal r = v ∧
@@ -270,7 +266,7 @@ private theorem IsMonotone.cv {π : Policy ι τ} (hmono : π.IsMonotone)
     hmono i θ (mkAgent q₁ v₁ hv₁) (mkAgent q₂ v₂ (hv₁.trans hlt.le)) ha hd hlt hwin⟩
 
 /-- The critical value of agent `i` on `[a, d]` is independent of agent `i`'s reported type
-([Parkes2007], Lemma 16.12, part 1, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Lemma 16.12, p. 419). -/
 theorem criticalValue_update (π : Policy ι τ) (θ : ι → AgentType τ) (i : ι)
     (θ' : AgentType τ) (a d : τ) (had : a ≤ d) :
     π.criticalValue (Function.update θ i θ') i a d had = π.criticalValue θ i a d had := by
@@ -302,7 +298,7 @@ theorem isSome_of_criticalValue_lt {π : Policy ι τ} (hmono : π.IsMonotone)
     (criticalValue_eq_ecriticalVal π θ i a d had ▸ hlt)).2
 
 /-- For a monotone policy, widening the reported window `[a₁, d₁] ⊆ [a₂, d₂]` cannot increase the
-critical value ([Parkes2007], Lemma 16.12, part 2, locator not verified against primary PDF). -/
+critical value ([Parkes2007], §16.3.1, Lemma 16.12, p. 419). -/
 theorem criticalValue_antitone {π : Policy ι τ} (hmono : π.IsMonotone)
     {θ : ι → AgentType τ} {i : ι} {a₁ d₁ a₂ d₂ : τ}
     (had₁ : a₁ ≤ d₁) (had₂ : a₂ ≤ d₂) (ha : a₂ ≤ a₁) (hd : d₁ ≤ d₂) :
@@ -340,7 +336,7 @@ variable {ι τ : Type*} [Preorder τ]
 /-- Online dominant-strategy incentive compatibility (strong truthfulness) under *no early arrival*
 and *no late departure* misreports: for every agent `i`, report profile `θ`, and true type
 `θ_true` with `[a', d'] ⊆ [a, d]`, truthful reporting maximizes utility
-([Parkes2007], Def. 16.5, locator not verified against primary PDF). -/
+([Parkes2007], §16.2, Definition 16.5, p. 415). -/
 @[expose] def IsDSIC [DecidableEq ι] (M : Mechanism ι τ) : Prop :=
   ∀ (i : ι) (θ : ι → AgentType τ) (θ_true : AgentType τ),
     θ_true.IsValidMisreport (θ i) →
@@ -348,7 +344,7 @@ and *no late departure* misreports: for every agent `i`, report profile `θ`, an
 
 /-- Online dominant-strategy incentive compatibility under *no early arrival* and *arbitrary
 departure* misreports: `a ≤ a'`, with `d'` unrestricted
-([Parkes2007], Def. 16.5 & §16.3.1, locator not verified against primary PDF). -/
+([Parkes2007], §16.2, Definition 16.5, p. 415 & §16.3.1, p. 420). -/
 @[expose] def IsDSICNoEarlyArrival [DecidableEq ι] (M : Mechanism ι τ) : Prop :=
   ∀ (i : ι) (θ : ι → AgentType τ) (θ_true : AgentType τ),
     θ_true.NoEarlyArrival (θ i) →
@@ -453,7 +449,7 @@ theorem criticalMechanism_isLoserZero (π : Policy ι τ) : π.criticalMechanism
   simp_all [criticalMechanism, criticalPayment]
 
 /-- The critical-value mechanism of any deterministic online policy is individually rational
-([Parkes2007], Theorem 16.13, IR part, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Theorem 16.13, p. 419). -/
 theorem criticalMechanism_isIR (π : Policy ι τ) : π.criticalMechanism.IsIR := fun i θ => by
   have hu : π.criticalMechanism.utility i (θ i) (Function.update θ i (θ i)) = _ :=
     Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf (θ i))
@@ -463,8 +459,8 @@ theorem criticalMechanism_isIR (π : Policy ι τ) : π.criticalMechanism.IsIR :
     (π.criticalMechanism_hasCriticalPay θ i) (windowOf (θ i)) (θ i).value_nonneg
 
 /-- Any monotone deterministic online policy paired with critical-value payments is DSIC under
-no-early-arrival and no-late-departure misreports ([Parkes2007], Theorem 16.13, locator not
-verified against primary PDF). -/
+no-early-arrival and no-late-departure misreports ([Parkes2007], §16.3.1, Theorem 16.13, p. 419).
+-/
 theorem criticalMechanism_isDSIC {π : Policy ι τ} (hmono : π.IsMonotone) :
     π.criticalMechanism.IsDSIC := fun i θ θ_true hmis => by
   conv_lhs => rw [← Function.update_eq_self i θ]
@@ -476,10 +472,11 @@ theorem criticalMechanism_isDSIC {π : Policy ι τ} (hmono : π.IsMonotone) :
     (Mechanism.utility_eq_cv π.criticalMechanism θ i (q_true := windowOf θ_true)
       (q_rep := windowOf θ_true) θ_true.value_nonneg θ_true.value_nonneg le_rfl).symm
 
-/-- A *monotonic-late* deterministic online policy (`IsMonotone` and `IsLateAllocating`,
-allocating winners at their reported departure) paired with critical-value payments is DSIC even
-under *arbitrary departure* misreports (`IsDSICNoEarlyArrival`)
-([Parkes2007], §16.3.1, p. 420, locator not verified against primary PDF). -/
+/-- A monotone, late-allocating deterministic online policy (`IsMonotone` and `IsLateAllocating`,
+allocating winners at their reported departure `t = dᵢ`; a strictly stronger sufficient condition
+than Parkes's *monotonic-late* condition in [Parkes2007], §16.3.1, p. 420, which only forbids
+interesting decisions before the critical departure `dᶜ ≤ dᵢ`) paired with critical-value payments
+is DSIC even under *arbitrary departure* misreports (`IsDSICNoEarlyArrival`). -/
 theorem criticalMechanism_isDSICNoEarlyArrival {τ : Type*} [LinearOrder τ]
     {π : Policy ι τ} (hmono : π.IsMonotone) (hlate : π.IsLateAllocating) :
     π.criticalMechanism.IsDSICNoEarlyArrival := by
@@ -525,7 +522,7 @@ private theorem IsIR.cv {M : Mechanism ι τ} (hir : M.IsIR) (θ : ι → AgentT
 /-- Necessity of online monotonicity: any deterministic online mechanism that is DSIC (under
 no-early-arrival and no-late-departure misreports), individually rational, and charges unallocated
 agents `0` must have an online-monotone allocation policy
-([Parkes2007], Theorem 16.15, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Theorem 16.15, p. 420). -/
 theorem IsDSIC.isMonotone {M : Mechanism ι τ} (hdsic : M.IsDSIC) (hir : M.IsIR)
     (hlz : M.IsLoserZero) : M.policy.IsMonotone := fun i θ θ₁ θ₂ ha hd hv hwin₁ =>
   (CriticalValue.isMonotone_of_isDSIC (hdsic.cv θ i) (hir.cv θ i) (hlz.cv θ i)
@@ -534,7 +531,7 @@ theorem IsDSIC.isMonotone {M : Mechanism ι τ} (hdsic : M.IsDSIC) (hir : M.IsIR
 
 /-- Uniqueness of critical-value payments: every DSIC, IR, NPT, loser-zero deterministic online
 mechanism must charge each agent `M.policy.criticalPayment`
-([Parkes2007], Lemma 16.14, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Lemma 16.14, pp. 419-420). -/
 theorem IsDSIC.payment_eq_criticalPayment {M : Mechanism ι τ} (hdsic : M.IsDSIC)
     (hir : M.IsIR) (hnpt : M.IsNPT) (hlz : M.IsLoserZero) (θ : ι → AgentType τ) (i : ι) :
     M.payment θ i = M.policy.criticalPayment θ i := by
@@ -564,7 +561,7 @@ variable {ι τ : Type*} [Preorder τ] [DecidableEq ι]
 /-- Exact characterization of deterministic online implementability under no-early-arrival and
 no-late-departure misreports: a deterministic online policy admits a DSIC, IR, NPT, loser-zero
 payment rule if and only if it is online-monotone
-([Parkes2007], Theorems 16.13 and 16.15, locators not verified against primary PDF). -/
+([Parkes2007], §16.3.1, Theorems 16.13, p. 419 and 16.15, p. 420). -/
 theorem isImplementable_iff_isMonotone {π : Policy ι τ} :
     π.IsImplementable ↔ π.IsMonotone :=
   ⟨fun ⟨_, hdsic, hir, _, hlz⟩ => hdsic.isMonotone hir hlz, fun hmono =>

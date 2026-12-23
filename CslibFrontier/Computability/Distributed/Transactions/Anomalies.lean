@@ -15,8 +15,8 @@ import CslibFrontier.Foundations.Relation.Acyclic
 
 This module constructs explicit finite well-formed multi-version histories establishing strict
 separations across the item-level transactional isolation hierarchy as an intermediate
-formalization step pending primary-source verification ([BerensonEtAl1995], locator not verified;
-[Adya1999], locator not verified; [FeketeEtAl2005], locator not verified):
+formalization step ([BerensonEtAl1995], §4.1-§4.2 pp. 6-9, Table 4 p. 10; [Adya1999],
+§3.2 pp. 46-53 & §4.1 p. 69; [FeketeEtAl2005], locator not verified):
 
 1. **Lost Update (`P4` / `G-single`):** `lostUpdateHistory` satisfies `IsReadCommitted` yet
    exhibits a direct `G-single` cycle (`0 —ww→ 1 —rw→ 0`), refuting `IsSnapshotIsolation`
@@ -244,7 +244,7 @@ theorem lostUpdateHistory_hasGSingle : HasGSingle lostUpdateHistory := by
 
 /-- **Strict separation (`Read Committed ⊄ Snapshot Isolation`):** there exists a finite
 well-formed history satisfying `IsReadCommitted` that violates `IsSnapshotIsolation` (intermediate
-step toward [BerensonEtAl1995] and [Adya1999], locators not verified). -/
+step toward [BerensonEtAl1995], §4.1-§4.2, pp. 6-8; [Adya1999], §3.2.2, pp. 47-49). -/
 theorem exists_readCommitted_not_snapshotIsolation :
     ∃ H : TxnHistory (Fin 2) (Fin 1) ℕ,
       H.WellFormed ∧ IsReadCommitted H ∧ ¬ IsSnapshotIsolation H :=
@@ -253,10 +253,10 @@ theorem exists_readCommitted_not_snapshotIsolation :
 
 /-! ### 2. Write-Skew (`A5B`): Snapshot Isolation but not Serializable -/
 
-/-- Write-Skew history (intermediate step toward [BerensonEtAl1995], locator not verified) on 2
-transactions and 2 keys: `0` reads `x=1, y=1` and writes `x=0`; `1` reads `x=1, y=1` and writes
-`y=0`. Their write sets are disjoint, so Snapshot Isolation admits the execution, yet
-`0 —rw→ 1 —rw→ 0` forms a direct DSG cycle. -/
+/-- Write-Skew history (intermediate step toward [BerensonEtAl1995], §4.2, A5B Write Skew, p. 8;
+Table 4, p. 10) on 2 transactions and 2 keys: `0` reads `x=1, y=1` and writes `x=0`; `1` reads
+`x=1, y=1` and writes `y=0`. Their write sets are disjoint, so Snapshot Isolation admits the
+execution, yet `0 —rw→ 1 —rw→ 0` forms a direct DSG cycle. -/
 @[expose] def writeSkewHistory : TxnHistory (Fin 2) (Fin 2) ℕ where
   events :=
     [ .read 0 0 .init 1,
@@ -308,9 +308,10 @@ theorem writeSkewHistory_rw_cycle :
         immediateNextVersion_fin_succ rfl⟩⟩
 
 /-- **Strict separation (`Snapshot Isolation ⊄ item-level Serializability` via Write-Skew)**
-(intermediate step toward [BerensonEtAl1995], locator not verified): there exists a finite
-well-formed 2-transaction, 2-key history with disjoint write sets satisfying `IsSnapshotIsolation`
-while exhibiting a direct 2-cycle `0 —rw→ 1 —rw→ 0`, refuting `IsSerializable`. -/
+(intermediate step toward [BerensonEtAl1995], §4.2, A5B Write Skew, p. 8; Table 4, p. 10): there
+exists a finite well-formed 2-transaction, 2-key history with disjoint write sets satisfying
+`IsSnapshotIsolation` while exhibiting a direct 2-cycle `0 —rw→ 1 —rw→ 0`, refuting
+`IsSerializable`. -/
 theorem exists_snapshotIsolation_not_serializable_writeSkew :
     ∃ H : TxnHistory (Fin 2) (Fin 2) ℕ,
       H.WellFormed ∧ IsSnapshotIsolation H ∧

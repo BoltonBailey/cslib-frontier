@@ -30,7 +30,7 @@ This original shared infrastructure unifies three mechanism-design models in thi
   ordered by reverse bundle inclusion `S₂ ⊆ S₁` ([BlumrosenNisan2007], Lemma 11.9).
 * **Online mechanisms** (`CslibFrontier.GameTheory.Mechanism.Online.Basic`): `Q` is the preorder of
   valid time windows `[a, d]` ordered by interval inclusion `[a₁, d₁] ⊆ [a₂, d₂]`
-  ([Parkes2007], §16.3.1, locator not verified against primary PDF).
+  ([Parkes2007], §16.3.1, pp. 417-420).
 
 The real critical value `criticalVal served q : ℝ` is the infimum of nonnegative winning values
 (defaulting to `0` when empty), while `ecriticalVal served q : ℝ≥0∞` is the extended critical value

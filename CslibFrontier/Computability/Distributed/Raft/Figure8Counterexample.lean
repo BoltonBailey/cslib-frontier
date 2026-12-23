@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Distributed.Raft.Defs
 /-!
 # Raft Figure-8 Counterexample (Omitting the Current-Term Commit Rule)
 
-Reproduces the counterexample of [OngaroOusterhout2014] (§5.4.2, Figure 8 (a)→(b)→(c)→(d);
-locators not verified) on `Fin 5` servers (`0..4` corresponding to `S1..S5`) within the
+Reproduces the counterexample of [OngaroOusterhout2014] (§5.4.2, Figure 8 (a)→(b)→(c)→(d),
+p. 312) on `Fin 5` servers (`0..4` corresponding to `S1..S5`) within the
 fixed-cluster, non-recovery Raft model toward `#18797`, demonstrating that Raft's current-term
 commit guard (`logTerm st.log k = st.currentTerm`) is **necessary** for both Leader Completeness
 and State Machine Safety.
@@ -35,7 +35,7 @@ crash-recovery restarts.
 ## Main results
 
 * `Cslib.Distributed.Raft.exists_raft_figure8_safety_violation`: explicit reachable execution on
-  `Fin 5` servers reproducing Figure 8 (a)→(b)→(c)→(d) (locator not verified) in
+  `Fin 5` servers reproducing Figure 8 (a)→(b)→(c)→(d) (p. 312) in
   `RaftNoCurrentTermCommit`, where:
   1. `S1` (`0`) replicates a term-2 entry `⟨2, 20⟩` at index `2` to a majority `{S1, S2, S3}` in
      term `4` and commits it under the buggy rule (`AppliedAt s₁ 0 2 ⟨2, 20⟩`), while the exact
@@ -48,8 +48,7 @@ crash-recovery restarts.
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014], §5.4.2, Figure 8 (locator not verified against primary
-  text)
+  USENIX ATC 2014][OngaroOusterhout2014], §5.4.2, Figure 8, p. 312
 -/
 
 public section
@@ -61,8 +60,8 @@ open Cslib
 /-! ### Buggy Raft LTS omitting the current-term commit check -/
 
 /-- Buggy Raft transition system identical to `raftLts` except that `advanceCommitIndex` omits
-the current-term check (`requireCurrentTerm = false`; [OngaroOusterhout2014], Figure 2 / §5.4.2,
-locator not verified). -/
+the current-term check (`requireCurrentTerm = false`; [OngaroOusterhout2014], Figure 2, p. 308 /
+§5.4.2, p. 312). -/
 @[expose] def RaftNoCurrentTermCommit {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V] :
     LTS (RaftState P V) (RaftAction P V) where
   Tr s act s' := raftEnabledCore false s act ∧ s' = raftStep s act
@@ -324,7 +323,7 @@ private lemma fig8_valid_preC : validBuggyTrace fig8StateB fig8PhaseCActions = t
 private lemma fig8_valid_D1 : validBuggyTrace fig8StateCVal fig8PhaseD1Actions = true := by decide
 private lemma fig8_valid_D2 : validBuggyTrace fig8StateD1 fig8PhaseD2Actions = true := by decide
 
-/-- **Figure-8 Counterexample** ([OngaroOusterhout2014], §5.4.2, Figure 8, locator not verified):
+/-- **Figure-8 Counterexample** ([OngaroOusterhout2014], §5.4.2, Figure 8, p. 312):
 in the fixed-cluster, non-recovery model, omitting the current-term commit check
 (`RaftNoCurrentTermCommit`) admits a reachable execution on `Fin 5` servers
 (`raftInitState ⟶* sPre ⟶ s₁ ⟶* s₂`, using `.startElection` on `.leader` to model leader

@@ -25,8 +25,8 @@ import Mathlib.Tactic.Positivity
 /-!
 # Expiring-items online auctions: Greedy `Auction 2` and competitive lower bounds
 
-In the *expiring-items* online environment ([Parkes2007], Example 16.3 & §16.3.2, locators not
-verified against primary PDF), there are `T` discrete periods `Fin T` with `cap t : ℕ` identical
+In the *expiring-items* online environment ([Parkes2007], Example 16.3, p. 415 & §16.3.2,
+pp. 420-424), there are `T` discrete periods `Fin T` with `cap t : ℕ` identical
 units available in period `t` that expire at the end of period `t` (the canonical single-unit case
 has `cap = fun _ => 1`). Each agent `i : ι` wants at most one unit during `[aᵢ, dᵢ]` and derives
 value `vᵢ ≥ 0`.
@@ -49,16 +49,15 @@ value `vᵢ ≥ 0`.
 * `greedyMechanism_isDSIC`, `greedyMechanism_isIR`, `greedyMechanism_isNPT`,
   `greedyMechanism_isLoserZero`, `optWelfare_le_two_mul_welfare_greedy`: `Auction 2` is strongly
   truthful (under no-early-arrival and no-late-departure misreports), IR, NPT, loser-zero, and
-  `2`-competitive for social welfare ([Parkes2007], Theorem 16.17; [LaviNisan2000], locators not
-  verified against primary PDF).
+  `2`-competitive for social welfare ([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423;
+  [LaviNisan2000], locator not verified).
 * `no_lt_two_competitive_truthful_expiring`: no deterministic causal, DSIC, IR, loser-zero
   expiring-items mechanism achieves competitive ratio `c < 2` for social welfare, even with `2`
-  periods and `3` agents ([Parkes2007], Theorem 16.18, locator not verified against primary PDF).
+  periods and `3` agents ([Parkes2007], §16.3.2, Theorem 16.18, p. 423).
 * `no_competitive_arbitrary_departure_expiring`: when late-departure misreports are allowed
   (`IsDSICNoEarlyArrival`), no deterministic causal, truthful, IR, loser-zero expiring-items
-  mechanism achieves *any* bounded competitive ratio ([Parkes2007], Theorem 16.19, locator not
-  verified against primary PDF; the source also assumes no positive transfers, which the proof
-  does not need).
+  mechanism achieves *any* bounded competitive ratio ([Parkes2007], §16.3.2, Theorem 16.19, p. 424;
+  using the loser-zero assumption of Theorem 16.15, p. 420).
 
 ## References
 
@@ -284,7 +283,7 @@ open Classical in
 /-- The Lavi–Nisan / Parkes greedy expiring-items online allocation policy (`Auction 2`):
 at each period `t`, allocates up to `cap t` expiring units to the highest-value active unallocated
 agents, breaking ties by smallest index
-([Parkes2007], §16.3.2, Theorem 16.17; [LaviNisan2000], locators not verified against primary PDF).
+([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423; [LaviNisan2000], locator not verified).
 -/
 noncomputable def greedyPolicy (cap : Fin T → ℕ) : Policy ι (Fin T) where
   alloc θ i :=
@@ -384,7 +383,7 @@ theorem greedyPolicy_isCausal (cap : Fin T → ℕ) : (greedyPolicy (ι := ι) c
     · simp only [greedyAllocatedBefore, hk, ↓reduceDIte, hprev]
 
 /-- Greedy `Auction 2` is online-monotone for arbitrary period capacities `cap : Fin T → ℕ`
-([Parkes2007], §16.3.2, Theorem 16.17, monotonicity step, locator not verified against primary PDF).
+([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423).
 -/
 theorem greedyPolicy_isMonotone (cap : Fin T → ℕ) : (greedyPolicy (ι := ι) cap).IsMonotone := by
   classical
@@ -457,13 +456,12 @@ theorem greedyPolicy_isMonotone (cap : Fin T → ℕ) : (greedyPolicy (ι := ι)
 
 /-- The Lavi–Nisan / Parkes greedy expiring-items mechanism (`Auction 2`): `greedyPolicy` paired
 with its online critical-value payments
-([Parkes2007], Theorem 16.17; [LaviNisan2000], locators not verified against primary PDF). -/
+([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423; [LaviNisan2000], locator not verified). -/
 @[expose] noncomputable def greedyMechanism (cap : Fin T → ℕ) : Mechanism ι (Fin T) :=
   (greedyPolicy cap).criticalMechanism
 
 /-- `Auction 2` is strongly truthful (DSIC) under no-early-arrival and no-late-departure
-misreports ([Parkes2007], Theorem 16.17, truthfulness part, locator not verified against primary
-PDF). -/
+misreports ([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423). -/
 theorem greedyMechanism_isDSIC (cap : Fin T → ℕ) : (greedyMechanism (ι := ι) cap).IsDSIC :=
   Policy.criticalMechanism_isDSIC (greedyPolicy_isMonotone (ι := ι) cap)
 
@@ -482,7 +480,7 @@ theorem greedyMechanism_isLoserZero (cap : Fin T → ℕ) :
 
 /-- `Auction 2` is `2`-competitive for social welfare with arbitrary per-period capacities
 `cap : Fin T → ℕ`: `optWelfare cap θ ≤ 2 * welfare θ ((greedyPolicy cap).alloc θ)`
-([Parkes2007], Theorem 16.17; [LaviNisan2000], locators not verified against primary PDF). -/
+([Parkes2007], §16.3.2, Theorem 16.17, pp. 422-423; [LaviNisan2000], locator not verified). -/
 theorem optWelfare_le_two_mul_welfare_greedy (cap : Fin T → ℕ) (θ : ι → AgentType (Fin T)) :
     optWelfare cap θ ≤ 2 * welfare θ ((greedyPolicy cap).alloc θ) := by
   classical
@@ -679,7 +677,7 @@ private theorem add_le_optWelfare_of_pair {ι : Type*} [Fintype ι] {T : ℕ}
 /-- Lower bound for deterministic truthful expiring-items auctions: no deterministic, causal,
 DSIC, IR, loser-zero unit-capacity expiring-items mechanism achieves competitive ratio `c < 2` for
 social welfare, even with `2` periods and `3` agents
-([Parkes2007], Theorem 16.18, locator not verified against primary PDF). -/
+([Parkes2007], §16.3.2, Theorem 16.18, p. 423). -/
 theorem no_lt_two_competitive_truthful_expiring
     (M : Mechanism (Fin 3) (Fin 2))
     (hfeas : M.policy.IsExpiringFeasible (fun _ => 1))
@@ -804,8 +802,8 @@ theorem no_lt_two_competitive_truthful_expiring
 horizon `T` and agent count `n` such that no deterministic, causal, unit-capacity expiring-items
 mechanism that is DSIC under no-early-arrival and arbitrary departure misreports
 (`IsDSICNoEarlyArrival`), IR, and loser-zero can be `c`-competitive for social welfare
-([Parkes2007], Theorem 16.19, locator not verified against primary PDF; the source also assumes
-no positive transfers, which this proof does not need). -/
+([Parkes2007], §16.3.2, Theorem 16.19, p. 424; using the loser-zero assumption of Theorem 16.15,
+p. 420). -/
 theorem no_competitive_arbitrary_departure_expiring (c : ℝ) :
     ∃ (n T : ℕ), ∀ (M : Mechanism (Fin n) (Fin T)),
       M.policy.IsExpiringFeasible (fun _ => 1) →

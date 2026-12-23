@@ -15,7 +15,8 @@ import Mathlib.Data.Finset.Max
 
 This module defines the finite multi-version transactional history model used as an intermediate
 formalization step toward Adya's generalized dependency-graph theory of isolation levels
-([Adya1999], locator not verified; [AdyaLiskovONeil2000], locator not verified).
+([Adya1999], §3.1.2, pp. 35-36 and §3.1.4, pp. 40-43; [AdyaLiskovONeil2000], locator not
+verified).
 
 A `TxnHistory T K V` pairs:
 * `events : List (TxnEvent T K V)`: a finite real-time trace of `read`, `write`, `commit`, and
@@ -400,7 +401,7 @@ theorem commitRank_lt_of_realTimeOrder [DecidableEq T] {H : TxnHistory T K V} {t
 /-! ### Well-formed multi-version histories -/
 
 /-- Well-formedness of a multi-version transactional history (intermediate step toward [Adya1999],
-locator not verified):
+§3.1.2, pp. 35-36):
 1. No transaction emits any event strictly after committing or aborting (which entails at most one
    commit/abort per transaction and disjointness of committed and aborted transactions).
 2. Every read of `.written w` references a value written earlier by `w` to the same key.

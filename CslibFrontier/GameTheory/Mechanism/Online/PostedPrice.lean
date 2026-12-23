@@ -17,15 +17,15 @@ import Mathlib.Tactic.Positivity
 /-!
 # Agent-independent posted-price schedules and geometric threshold online auctions
 
-This module formalizes two online pricing constructions from [Parkes2007] (§16.3, Exercise 16.3,
-and §16.3.3, locators not verified against primary PDF):
+This module formalizes two online pricing constructions from [Parkes2007] (§16.3, pp. 417-431;
+§16.3.3, pp. 424-427; §16.3.4, p. 428; Exercise 16.3, p. 439):
 
 1. **Agent-independent price schedules** (`PriceSchedule`): each agent `i` faces nonnegative
    per-period prices `qᵢᵗ(θ₋ᵢ)` independent of `θᵢ`. Allocating agent `i` to the earliest active
    period `t ∈ [aᵢ, dᵢ]` with `qᵢᵗ(θ₋ᵢ) ≤ vᵢ` yields an online-monotone policy whose online
    critical value equals `⨅ t ∈ [aᵢ, dᵢ], ENNReal.ofReal (qᵢᵗ(θ₋ᵢ))`, so pairing it with critical
    payments is DSIC, IR, NPT, and loser-zero under no-early-arrival and no-late-departure
-   misreports ([Parkes2007], Exercise 16.3, locator not verified against primary PDF). When the
+   misreports ([Parkes2007], Exercise 16.3, p. 439). When the
    price schedule is nondecreasing in `t`, immediate posted-price charging at arrival `aᵢ` equals
    the critical payment and is DSIC even under *arbitrary departure* misreports
    (`IsDSICNoEarlyArrival`).
@@ -48,8 +48,7 @@ and §16.3.3, locators not verified against primary PDF):
 ## Main results
 
 * `PriceSchedule.policy_isMonotone`, `PriceSchedule.criticalValue_eq_iInf`,
-  `PriceSchedule.criticalMechanism_isDSIC` ([Parkes2007], Exercise 16.3, locator not verified
-  against primary PDF).
+  `PriceSchedule.criticalMechanism_isDSIC` ([Parkes2007], Exercise 16.3, p. 439).
 * `PriceSchedule.arrivalMechanism_isDSICNoEarlyArrival`: nondecreasing agent-independent prices
   are truthful at arrival even under arbitrary departure misreports.
 * `thresholdSingleItemPolicy_isCausal`, `thresholdSingleItemPolicy_atMostOne`,
@@ -76,7 +75,7 @@ namespace Cslib.GameTheory.OnlineMechanism
 /-! ### Agent-Independent Price Schedules -/
 
 /-- An agent-independent nonnegative online price schedule `qᵢᵗ(θ₋ᵢ)` over finite horizon `Fin T`
-([Parkes2007], Exercise 16.3, locator not verified against primary PDF). -/
+([Parkes2007], Exercise 16.3, p. 439). -/
 structure PriceSchedule (ι : Type*) [DecidableEq ι] (T : ℕ) where
   /-- Price offered to agent `i` at period `t` given others' reports `θ₋ᵢ`. -/
   price : ι → Fin T → (ι → AgentType (Fin T)) → ℝ
@@ -119,7 +118,7 @@ theorem policy_isMonotone (q : PriceSchedule ι T) : q.policy.IsMonotone := by
   exact ⟨t, ⟨ha.trans hwin₁.1, hwin₁.2.trans hd⟩, hle₁.trans hv.le⟩
 
 /-- The online critical value of `q.policy` on window `[a, d]` equals the minimum posted price
-over `t ∈ [a, d]` ([Parkes2007], Exercise 16.3, locator not verified against primary PDF). -/
+over `t ∈ [a, d]` ([Parkes2007], Exercise 16.3, p. 439). -/
 theorem criticalValue_eq_iInf (q : PriceSchedule ι T) (θ : ι → AgentType (Fin T)) (i : ι)
     (a d : Fin T) (had : a ≤ d) :
     q.policy.criticalValue θ i a d had =
@@ -134,8 +133,7 @@ theorem criticalValue_eq_iInf (q : PriceSchedule ι T) (θ : ι → AgentType (F
     exact iInf₂_le_of_le t ht (ENNReal.ofReal_le_ofReal hle)
 
 /-- Pairing an agent-independent price schedule with its critical payment is DSIC under
-no-early-arrival and no-late-departure misreports ([Parkes2007], Exercise 16.3, locator not
-verified against primary PDF). -/
+no-early-arrival and no-late-departure misreports ([Parkes2007], Exercise 16.3, p. 439). -/
 theorem criticalMechanism_isDSIC (q : PriceSchedule ι T) :
     q.policy.criticalMechanism.IsDSIC :=
   Policy.criticalMechanism_isDSIC q.policy_isMonotone

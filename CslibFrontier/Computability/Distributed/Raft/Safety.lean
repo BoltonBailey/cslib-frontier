@@ -13,8 +13,9 @@ import CslibFrontier.Computability.Distributed.Raft.CoreInvariant
 /-!
 # Raft Safety Properties (Fixed-Cluster, Non-Recovery Model)
 
-Proves all five Raft safety properties (Figure 3, §§5.2–5.4.3 of [OngaroOusterhout2014]; locators
-not verified) as fixed-cluster, non-recovery intermediate formalization steps over the ghost-free
+Proves all five Raft safety properties (Figure 3, p. 309; §§5.2-5.4.3, pp. 309-313 of
+[OngaroOusterhout2014]) as fixed-cluster, non-recovery intermediate formalization steps over the
+ghost-free
 operational Raft LTS (`CslibFrontier.Computability.Distributed.Raft.Defs`), keeping the
 non-dropping shadow simulation and four-layer stratified inductive invariant (`LogLemmas`, `Shadow`,
 `TermInvariant`, `LogReplInvariant`, `CoreInvariant`) internal.
@@ -32,25 +33,25 @@ these safety theorems.
   by its log length in every reachable state.
 * `Cslib.Distributed.Raft.raft_logEntry_term_le_currentTerm`: every log entry's term is bounded by
   its server's `currentTerm` in every reachable state.
-* `Cslib.Distributed.Raft.raft_electionSafety`: **Election Safety** (Figure 3, locator not
-  verified) — at most one leader can be elected in any given term along an execution.
-* `Cslib.Distributed.Raft.raft_leaderAppendOnly`: **Leader Append-Only** (Figure 3, locator not
-  verified) — a leader never overwrites or deletes entries in its own log while leading in a term.
-* `Cslib.Distributed.Raft.raft_logMatching`: **Log Matching** (Figure 3, locator not verified) —
+* `Cslib.Distributed.Raft.raft_electionSafety`: **Election Safety** (Figure 3, p. 309; §5.2,
+  pp. 309-310) — at most one leader can be elected in any given term along an execution.
+* `Cslib.Distributed.Raft.raft_leaderAppendOnly`: **Leader Append-Only** (Figure 3, p. 309; §5.3,
+  pp. 310-311) — a leader never overwrites or deletes entries in its own log while leading in a
+  term.
+* `Cslib.Distributed.Raft.raft_logMatching`: **Log Matching** (Figure 3, p. 309; §5.3, p. 311) —
   if two logs along an execution contain an entry with the same index and term, then they are
   identical up through that index.
-* `Cslib.Distributed.Raft.raft_leaderCompleteness`: **Leader Completeness** (Figure 3, locator not
-  verified) — if an entry is committed in term `t`, it is present in the log of every leader for
-  all terms `t' > t`.
-* `Cslib.Distributed.Raft.raft_stateMachineSafety`: **State Machine Safety** (Figure 3, locator
-  not verified) — if a server has committed/applied a log entry at index `i`, no server ever
+* `Cslib.Distributed.Raft.raft_leaderCompleteness`: **Leader Completeness** (Figure 3, p. 309;
+  §5.4.3, p. 313) — if an entry is committed in term `t`, it is present in the log of every leader
+  for all terms `t' > t`.
+* `Cslib.Distributed.Raft.raft_stateMachineSafety`: **State Machine Safety** (Figure 3, p. 309;
+  §5.4.3, p. 313) — if a server has committed/applied a log entry at index `i`, no server ever
   commits/applies a different log entry at index `i`.
 
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014] (internal section/figure locators not verified against
-  primary text)
+  USENIX ATC 2014][OngaroOusterhout2014], Figure 3 (p. 309) and §§5.2-5.4.3 (pp. 309-313)
 -/
 
 public section
@@ -87,7 +88,7 @@ theorem raft_logEntry_term_le_currentTerm {s : RaftState P V} (hr : RaftReachabl
   rw [hs] at he ⊢
   exact (hinv.log.server_goodLog p).2 i e he
 
-/-- **Election Safety** ([OngaroOusterhout2014], Figure 3, §5.2, locator not verified): in the
+/-- **Election Safety** ([OngaroOusterhout2014], Figure 3, p. 309; §5.2, pp. 309-310): in the
 fixed-cluster, non-recovery Raft LTS, at most one leader can be elected in any given term `t` along
 any execution (holding across any two states `s₁ ⟶* s₂`, and in particular within a single
 reachable state via `LTS.CanReach.refl`). -/
@@ -104,7 +105,7 @@ theorem raft_electionSafety {s₁ s₂ : RaftState P V}
   have hq_el : sh₂.elected t = some q := hq.2 ▸ hinv₂.term.leader_elected hq.1
   exact Option.some.inj ((hel_mono t p hp_el).symm.trans hq_el)
 
-/-- **Leader Append-Only** ([OngaroOusterhout2014], Figure 3, §5.3, locator not verified): in the
+/-- **Leader Append-Only** ([OngaroOusterhout2014], Figure 3, p. 309; §5.3, pp. 310-311): in the
 fixed-cluster, non-recovery Raft LTS, a leader never overwrites or deletes entries in its log;
 while server `p` leads in term `t` across any execution segment `s₁ ⟶* s₂`, its earlier log is a
 prefix of its later log. -/
@@ -125,7 +126,7 @@ theorem raft_leaderAppendOnly {s₁ s₂ : RaftState P V}
   have hEq : L' = (sh₂.state.servers p).log := Option.some.inj (hL'.symm.trans hL₂)
   exact hEq ▸ hpref
 
-/-- **Log Matching** ([OngaroOusterhout2014], Figure 3, §5.3, locator not verified): in the
+/-- **Log Matching** ([OngaroOusterhout2014], Figure 3, p. 309; §5.3, p. 311): in the
 fixed-cluster, non-recovery Raft LTS, if two logs (in any two states `s₁ ⟶* s₂` along a reachable
 execution) contain an entry with the same 1-based index `i` and term, then the two logs are
 identical in all entries up through index `i`. -/
@@ -143,7 +144,7 @@ theorem raft_logMatching {s₁ s₂ : RaftState P V}
     (hinv₁.log.server_goodLog p).1.mono_leaderLog hL_mono
   exact hg₁.logMatching (hinv₂.log.server_goodLog q).1 h₁ h₂ hterm
 
-/-- **Leader Completeness** ([OngaroOusterhout2014], Figure 3, §5.4.3, locator not verified): in
+/-- **Leader Completeness** ([OngaroOusterhout2014], Figure 3, p. 309; §5.4.3, p. 313): in
 the fixed-cluster, non-recovery Raft LTS, if a log entry `e` at 1-based index `i` is committed in
 term `t` (`CommittedAt`), then `e` is present at index `i` in the log of every leader elected in
 every higher-numbered term `t' > t`. -/
@@ -189,7 +190,7 @@ theorem raft_leaderCompleteness {xl₁ xl₂ : List (RaftAction P V)} {s₁ s₂
   have hiL : i ≤ (sh₁.state.servers L).log.length := le_trans hik hkL
   rw [← logEntry?_take_of_le hik, hp.2, logEntry?_take_of_le hik, logEntry?_append_left hiL, he_i]
 
-/-- **State Machine Safety** ([OngaroOusterhout2014], Figure 3, §5.4.3, locator not verified): in
+/-- **State Machine Safety** ([OngaroOusterhout2014], Figure 3, p. 309; §5.4.3, p. 313): in
 the fixed-cluster, non-recovery Raft LTS, if server `p` has committed/applied entry `e₁` at
 1-based index `i` in `s₁` (`AppliedAt`) and server `q` has committed/applied entry `e₂` at the same
 index `i` in `s₂` along an execution `s₁ ⟶* s₂`, then `e₁ = e₂`. -/

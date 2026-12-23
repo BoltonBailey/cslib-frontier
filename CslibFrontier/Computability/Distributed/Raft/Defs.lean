@@ -17,8 +17,7 @@ import CslibFrontier.Computability.Distributed.Paxos.Quorums
 # Ongaro–Ousterhout Raft Operational State Machine
 
 Ghost-free operational state machine, RPC guards, and `Cslib.LTS` semantics for the Raft consensus
-algorithm ([OngaroOusterhout2014], Figure 2, §§5.2–5.4.2; locators not verified against primary
-text).
+algorithm ([OngaroOusterhout2014], Figure 2, p. 308; §§5.2-5.4.2, pp. 309-312).
 
 Strict-majority quorum intersection is reused directly from
 `CslibFrontier.Computability.Distributed.Paxos.Quorums` (`Paxos.majorityQuorums`) with no
@@ -38,8 +37,8 @@ Two deliberate modeling conventions relative to the paper text are noted explici
    entries.length`), representing the standard asynchronous reply-matching convention in place of
    blocking RPC request/reply correlation.
 
-Dynamic cluster membership changes (§6, locator not verified), log compaction/snapshots (§7,
-locator not verified), and volatile-memory crash-recovery restarts remain open under `#18797`.
+Dynamic cluster membership changes (§6, pp. 314-315), log compaction/snapshots (§7, p. 315), and
+volatile-memory crash-recovery restarts remain open under `#18797`.
 The commit advance predicate `CanAdvanceCommitCore` is parameterized by `requireCurrentTerm : Bool`
 so that `requireCurrentTerm = true` gives Raft (`CanAdvanceCommit` / `raftLts`) while
 `requireCurrentTerm = false` gives the paired unsafe variant omitting the current-term commit guard
@@ -76,8 +75,8 @@ in `CslibFrontier.Computability.Distributed.Raft.Figure8Counterexample`.
 ## References
 
 * [D. Ongaro and J. Ousterhout, *In Search of an Understandable Consensus Algorithm*,
-  USENIX ATC 2014][OngaroOusterhout2014] (internal section/figure locators not verified against
-  primary text)
+  USENIX ATC 2014][OngaroOusterhout2014], pp. 305-319 (Figure 2, p. 308; §§5.2-5.4.2, pp. 309-312;
+  §6, pp. 314-315; §7, p. 315)
 -/
 
 public section
@@ -738,7 +737,7 @@ theorem RaftReachable.trans {P V : Type*} [Fintype P] [DecidableEq P] [Decidable
 `msgs` and state `s` when some leader `L` of term `t` in `s` holds an entry at index `k ≥ i` of
 term `t` replicated across a strict majority of servers in term `t`, and `L`'s log has `e` at
 index `i` (covering both direct current-term majority replication `k = i` and indirect prefix
-commitment `i < k`; [OngaroOusterhout2014] §§5.3, 5.4.2, locator not verified). -/
+commitment `i < k`; [OngaroOusterhout2014], §5.3, pp. 310-311 and §5.4.2, p. 312). -/
 @[expose] def CommittedAt {P V : Type*} [Fintype P]
     (msgs : Finset (RaftMsg P V)) (s : RaftState P V) (t i : ℕ) (e : LogEntry V) : Prop :=
   ∃ L : P, (s.servers L).role = .leader ∧ (s.servers L).currentTerm = t ∧

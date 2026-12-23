@@ -22,20 +22,21 @@ import Mathlib.Tactic.NormNum
 /-!
 # Online mechanism design tests and boundary witnesses
 
-Concrete non-vacuous witnesses and negative boundary cases for `Cslib.GameTheory.OnlineMechanism`
-(Parkes example/lemma locators below are not verified against primary PDF):
+Concrete non-vacuous witnesses and negative boundary cases for `Cslib.GameTheory.OnlineMechanism`:
 
-* **Example 16.1 (`Auction 1` delayed-arrival attack)**: naive per-period Vickrey auction fails
-  online truthfulness when Agent 0 delays its arrival from `t = 0` to `t = 1`, raising utility from
-  `1` to `2`.
+* **`Auction 1` delayed-arrival attack** (cf. [Parkes2007], §16.1, Example 16.1, p. 412): naive
+  per-period Vickrey auction fails online truthfulness when Agent 0 delays its arrival from `t = 0`
+  to `t = 1`, raising utility from `1` to `2`.
 * **Greedy `Auction 2` trace & late-departure attack**: checked allocations and welfare on the
   3-agent instance, plus an explicit counterexample proving `Auction 2` fails
   `IsDSICNoEarlyArrival` when late departures are allowed (`criticalValue` drops from `1` to `0`).
 * **Non-monotone policies in departure and arrival dimensions**: policies monotone in value yet
   violating departure or arrival monotonicity are provably non-implementable.
-* **Lemma 16.14 `IsNPT` boundary**: dropping `IsNPT` breaks critical-payment uniqueness.
-* **Dynamic Pivot 2-period Markovian private-type ice-cream witness ([Parkes2007], Example 16.27;
-  [BergemannValimaki2010])**: multi-type private valuations (`{0, 5, 9}`, `{0, 4}`, `{2, 10}`),
+* **Lemma 16.14 `IsNPT` boundary** ([Parkes2007], §16.3.1, pp. 419-420): dropping `IsNPT` breaks
+  critical-payment uniqueness.
+* **Dynamic Pivot 2-period Markovian private-type ice-cream witness** ([Parkes2007], §16.4.1,
+  Example 16.27, p. 432; [BergemannValimaki2010], Cowles DP 1672-R §2 & §4, pp. 4-8, 15-16):
+  multi-type private valuations (`{0, 5, 9}`, `{0, 4}`, `{2, 10}`),
   stochastic Markovian private-type transition, exact Bellman values (`11.5`, `10`, `11`),
   mechanism actions and marginal-externality payments (`3.5` for Agent 1, `4` when Agent 0
   overbids), truthful expected utilities (`1.5` and `0.5`), strict utility loss from private-type
@@ -59,8 +60,8 @@ private abbrev mkType {T : ℕ} (a d : Fin T) (had : a ≤ d) (v : ℝ) (hv : 0 
 section ExpiringWitnesses
 
 open Classical in
-/-- Naive per-period Vickrey auction (`Auction 1`, [Parkes2007] Example 16.1, locator not verified
-against primary PDF): uses greedy unit-capacity allocation, but charges each period's winner the
+/-- Naive per-period Vickrey auction (`Auction 1`, [Parkes2007], §16.1, Example 16.1, p. 412):
+uses greedy unit-capacity allocation, but charges each period's winner the
 highest bid among other active unallocated agents in that period. -/
 private noncomputable def auction1 : Mechanism (Fin 3) (Fin 2) where
   policy := greedyPolicy (fun _ => 1)
@@ -106,12 +107,14 @@ private lemma none_of_window_zero {θ : Fin 3 → AgentType (Fin 2)} {i : Fin 3}
       (hd ▸ ((greedyPolicy (fun _ => 1)).alloc_in_window θ i t h).2) (Fin.zero_le t)
     exact absurd (ht0 ▸ h) h0
 
-/-- Checked trace of `greedyPolicy` on [Parkes2007] Example 16.1 / 16.16 (locator not verified
-against primary PDF): on Agent 0 `(0, 1, 5)`, Agent 1 `(0, 0, 4)`, Agent 2 `(1, 1, 3)`, greedy
-allocates Agent 0 at `0`, leaves Agent 1 unallocated, and allocates Agent 2 at `1` (welfare `8`,
-while offline optimal welfare is `9 ≤ 2 * 8`). Under naive per-period Vickrey (`auction1`),
-Agent 0's truthful utility is `1`, whereas delaying arrival to `(1, 1, 5)` raises Agent 0's utility
-to `2`, proving `¬ auction1.IsDSIC`. -/
+/-- Checked 3-agent trace of `greedyPolicy` and delayed-arrival attack on `auction1` (cf.
+[Parkes2007], §16.1, Example 16.1, p. 412 and §16.3.2, Example 16.16, p. 422, which use buyers
+`(1, 2, 100)`, `(1, 2, 80)`, `(2, 2, 60)` where greedy attains optimal welfare `180`; here we test
+a smaller suboptimal-greedy instance): on Agent 0 `(0, 1, 5)`, Agent 1 `(0, 0, 4)`, Agent 2
+`(1, 1, 3)`, greedy allocates Agent 0 at `0`, leaves Agent 1 unallocated, and allocates Agent 2 at
+`1` (welfare `8`, while offline optimal welfare is `9 ≤ 2 * 8`). Under naive per-period Vickrey
+(`auction1`), Agent 0's truthful utility is `1`, whereas delaying arrival to `(1, 1, 5)` raises
+Agent 0's utility to `2`, proving `¬ auction1.IsDSIC`. -/
 theorem auction1_not_isDSIC_and_greedy_trace :
     let h01 : (0 : Fin 2) ≤ 1 := by decide
     let θ_true : Fin 3 → AgentType (Fin 2) :=
@@ -517,8 +520,8 @@ end NonMonotoneCounterexamples
 
 section DynamicVCGWitness
 
-/-- Private Markovian agent types for the 2-period ice-cream environment ([Parkes2007],
-Example 16.27; [BergemannValimaki2010], locators not verified against primary PDF):
+/-- Private Markovian agent types for the 2-period ice-cream environment ([Parkes2007], §16.4.1,
+Example 16.27, p. 432; [BergemannValimaki2010], Cowles DP 1672-R §2 & §4, pp. 4-8, 15-16):
 * Agent `0`: persistent private valuation tier `Fin 3` (`0 ↦ 0`, `1 ↦ 5`, `2 ↦ 9`) for receiving at
   most one unit across `t ∈ {0, 1}`.
 * Agent `1`: period-`0` private demand `Bool` (`false ↦ 0`, `true ↦ 4`).
@@ -641,8 +644,8 @@ private lemma iceCream_val_nonneg (i : Fin 3) (t : ℕ) (served : Bool) (θᵢ :
 
 /-- Checked Bellman values, Dynamic Pivot Mechanism actions, marginal-externality payments,
 expected utilities, private-type misreports (`θRep₀ ≠ θ₀`), and arrival-delay witnesses on the
-2-period Markovian private-type ice-cream environment ([Parkes2007], Example 16.27;
-[BergemannValimaki2010], locators not verified against primary PDF):
+2-period Markovian private-type ice-cream environment ([Parkes2007], §16.4.1, Example 16.27,
+p. 432; [BergemannValimaki2010], Cowles DP 1672-R §2 & §4, pp. 4-8, 15-16):
 * On true profile `θ_true = (1 [val 5], true [val 4], false)`, optimal welfare is `23 / 2` (`11.5`),
   without Agent `0` is `10`, and without Agent `1` is `11`.
 * Under truthful reports, `dynamicPivotMechanism` selects `k = 2` at `t = 0`, charging Agent `1`
