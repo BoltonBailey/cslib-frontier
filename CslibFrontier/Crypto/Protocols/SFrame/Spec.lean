@@ -109,8 +109,11 @@ companion modules under `CslibFrontier/Crypto/Protocols/SFrame/`.
   `Cslib.Crypto.Protocols.SFrame.frameAAD_injective`: salt-XOR counter-to-nonce injectivity and
   unambiguous header+metadata AAD binding.
 * `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_ctrHmacEncrypt`,
+  `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_sound`,
+  `Cslib.Crypto.Protocols.SFrame.ctrHmacDecrypt_eq_none_of_tag_ne`,
   `Cslib.Crypto.Protocols.SFrame.sframeDecryptWith_encryptWith`,
-  `Cslib.Crypto.Protocols.SFrame.sframeCtrHmacDecrypt_encrypt`: exact decryption correctness.
+  `Cslib.Crypto.Protocols.SFrame.sframeCtrHmacDecrypt_encrypt`: exact decryption correctness and
+  full-tag authentication soundness.
 * `Cslib.Crypto.Protocols.SFrame.length_ratchetBaseKey`,
   `Cslib.Crypto.Protocols.SFrame.senderKeysKid_extract`,
   `Cslib.Crypto.Protocols.SFrame.mlsKid_extract`: ratchet length invariant and `KID` field
@@ -1034,6 +1037,47 @@ theorem ctrHmacDecrypt_ctrHmacEncrypt {tagLen : ℕ} {key nonce aad pt ct : List
   rw [htag]
   simp only [beq_self_eq_true, ↓reduceIte]
   exact congrArg some (aes128CtrCrypt_involutive encKey nonce pt)
+
+/-- **RFC 9605 Section 4.5.1 authentication soundness**: `ctrHmacDecrypt` returns `some pt` only
+when the key, nonce, and tag length bounds hold, `computeCtrHmacTag` succeeds on the inner
+ciphertext `ct.take (ct.length - tagLen)`, the full trailing `tagLen`-byte tag
+`ct.drop (ct.length - tagLen)` matches `expectedTag` byte-for-byte, and `pt` is the AES-128-CTR
+decryption of the inner ciphertext. -/
+theorem ctrHmacDecrypt_sound {tagLen : ℕ} {key nonce aad ct pt : List Byte}
+    (hdec : ctrHmacDecrypt tagLen key nonce aad ct = some pt) :
+    key.length = 48 ∧ nonce.length = 12 ∧ tagLen ≤ 32 ∧ tagLen ≤ ct.length ∧
+      ∃ expectedTag,
+        computeCtrHmacTag tagLen (deriveCtrHmacSubkeys key).2 nonce aad
+          (ct.take (ct.length - tagLen)) = some expectedTag ∧
+        ct.drop (ct.length - tagLen) = expectedTag ∧
+        pt = aes128CtrCrypt (fun i => (deriveCtrHmacSubkeys key).1.getD i.val 0) nonce
+          (ct.take (ct.length - tagLen)) := by
+  unfold ctrHmacDecrypt at hdec
+  split_ifs at hdec with hkey hpar
+  cases htag : computeCtrHmacTag tagLen (deriveCtrHmacSubkeys key).2 nonce aad
+      (ct.take (ct.length - tagLen)) with
+  | none =>
+    simp only [htag, reduceCtorEq] at hdec
+  | some expectedTag =>
+    simp only [htag] at hdec
+    split_ifs at hdec with heq
+    exact ⟨hkey, hpar.1, hpar.2.1, hpar.2.2, expectedTag, rfl, beq_iff_eq.mp heq,
+      (Option.some.inj hdec).symm⟩
+
+/-- **RFC 9605 Section 4.5.1 tag-mismatch rejection**: if the trailing `tagLen` bytes of `ct`
+differ from the expected truncated HMAC tag at any byte (including byte `0`), `ctrHmacDecrypt`
+returns `none`. -/
+theorem ctrHmacDecrypt_eq_none_of_tag_ne {tagLen : ℕ} {key nonce aad ct expectedTag : List Byte}
+    (htag : computeCtrHmacTag tagLen (deriveCtrHmacSubkeys key).2 nonce aad
+      (ct.take (ct.length - tagLen)) = some expectedTag)
+    (hne : ct.drop (ct.length - tagLen) ≠ expectedTag) :
+    ctrHmacDecrypt tagLen key nonce aad ct = none := by
+  cases h : ctrHmacDecrypt tagLen key nonce aad ct with
+  | none => rfl
+  | some pt =>
+    obtain ⟨-, -, -, -, tag', htag', heq, -⟩ := ctrHmacDecrypt_sound h
+    rw [htag] at htag'
+    exact absurd (heq.trans (Option.some.inj htag').symm) hne
 
 /-- Generic RFC 9605 Section 4.4.3 SFrame encryption parameterized by any deterministic
 `NonceCipher` over byte lists. -/

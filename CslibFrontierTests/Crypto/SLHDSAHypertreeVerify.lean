@@ -17,7 +17,9 @@ set_option linter.privateModule false
 
 These ordinary-import clients check:
 - exact Section 7.1 Figure 13 signature byte sizes `(h + d * len) * n` across all six standardized
-  FIPS 205 parameter sets;
+  FIPS 205 parameter sets and exact concrete byte ordering (layer `0` WOTS+ blocks at byte `0`,
+  layer `0` authentication nodes at `len * n`, layer `1` WOTS+ blocks at `(len + h') * n`, and
+  top-layer `d - 1` final authentication byte at `(h + d * len) * n - 1`);
 - maximal `(h - h')`-bit tree-index slicing (including the 64-bit boundary of `SLH-DSA-256f`) and
   top-layer tree address `0` across all six parameter sets;
 - XMSS abstract Algorithm 9 tree-root recovery at leaf `5 = 0b101` in height `h' = 3`;
@@ -55,6 +57,59 @@ example :
       ParameterShape.layers .bytes32 .fast * WOTS.len .bytes32) *
       SecurityBytes.bytes32.count = 38624 := by
   decide
+
+/-! ### Concrete FIPS 205 Section 7.1 Figure 13 byte-order serialization check -/
+
+/-- A tagged `SLH-DSA-128f` (`n = 16`, `len = 35`, `h' = 3`, `d = 22`) hypertree signature where
+every WOTS+ block byte and authentication-node byte carries a distinct tag identifying its layer,
+kind (WOTS+ vs auth), block index, and byte offset. -/
+private def taggedSig128f : Signature .bytes16 .fast := fun j =>
+  { wots := fun i b => ⟨(j.val * 3 + i.val + b.val) % 128, by omega⟩
+    authentication := fun k b => ⟨128 + (j.val * 3 + k.val + b.val) % 128, by omega⟩ }
+
+/-- Direct kernel evaluation (`decide`) pinning FIPS 205 Section 7.1 Figure 13 byte layout on
+`SLH-DSA-128f` (`(h + d * len) * n = 13376`, `len = 35`, `h' = 3`, `n = 16`):
+- offset `0`: layer `0`, WOTS+ block `0`, byte `0` (`0x00`);
+- offset `1`: layer `0`, WOTS+ block `0`, byte `1` (`0x01`);
+- offset `35 * 16 = 560`: layer `0`, authentication node `0`, byte `0` (`0x80`);
+- offset `38 * 16 = 608`: layer `1`, WOTS+ block `0`, byte `0` (`0x03`);
+- offset `(21 * 38 + 37) * 16 + 15 = 13375`: layer `21`, authentication node `2`, byte `15`
+  (`0xd0`). -/
+example :
+    signatureBytesEquiv .bytes16 .fast taggedSig128f ⟨0, by decide⟩ = ⟨0, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast taggedSig128f ⟨1, by decide⟩ = ⟨1, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast taggedSig128f ⟨560, by decide⟩ = ⟨128, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast taggedSig128f ⟨608, by decide⟩ = ⟨3, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast taggedSig128f ⟨13375, by decide⟩ = ⟨208, by decide⟩ := by
+  decide
+
+/-- Client check exercising the symbolic FIPS 205 Figure 13 byte-offset theorems
+(`signatureBytesEquiv_apply_wots`, `signatureBytesEquiv_apply_authentication`,
+`signatureBytesEquiv_symm_wots`, and `signatureBytesEquiv_symm_authentication`) on
+`SLH-DSA-128f`. -/
+example (sig : Signature .bytes16 .fast)
+    (bytes : FixedBytes ((ParameterShape.totalHeight .bytes16 .fast +
+      ParameterShape.layers .bytes16 .fast * WOTS.len .bytes16) * SecurityBytes.bytes16.count)) :
+    signatureBytesEquiv .bytes16 .fast sig ⟨0, by decide⟩ =
+      (sig ⟨0, by decide⟩).wots ⟨0, by decide⟩ ⟨0, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast sig ⟨560, by decide⟩ =
+      (sig ⟨0, by decide⟩).authentication ⟨0, by decide⟩ ⟨0, by decide⟩ ∧
+    signatureBytesEquiv .bytes16 .fast sig ⟨608, by decide⟩ =
+      (sig ⟨1, by decide⟩).wots ⟨0, by decide⟩ ⟨0, by decide⟩ ∧
+    ((signatureBytesEquiv .bytes16 .fast).symm bytes ⟨0, by decide⟩).wots
+      ⟨0, by decide⟩ ⟨0, by decide⟩ = bytes ⟨0, by decide⟩ ∧
+    ((signatureBytesEquiv .bytes16 .fast).symm bytes ⟨21, by decide⟩).authentication
+      ⟨2, by decide⟩ ⟨15, by decide⟩ = bytes ⟨13375, by decide⟩ :=
+  ⟨signatureBytesEquiv_apply_wots sig ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨0, by decide⟩
+      ⟨0, by decide⟩ (by decide),
+    signatureBytesEquiv_apply_authentication sig ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨0, by decide⟩
+      ⟨560, by decide⟩ (by decide),
+    signatureBytesEquiv_apply_wots sig ⟨1, by decide⟩ ⟨0, by decide⟩ ⟨0, by decide⟩
+      ⟨608, by decide⟩ (by decide),
+    signatureBytesEquiv_symm_wots bytes ⟨0, by decide⟩ ⟨0, by decide⟩ ⟨0, by decide⟩
+      ⟨0, by decide⟩ (by decide),
+    signatureBytesEquiv_symm_authentication bytes ⟨21, by decide⟩ ⟨2, by decide⟩ ⟨15, by decide⟩
+      ⟨13375, by decide⟩ (by decide)⟩
 
 /-- The maximal `(h - h')`-bit tree index `2^(h - h') - 1` for each parameter set. -/
 private def maxTreeIndex (p : SecurityBytes) (shape : ParameterShape) : TreeIndex p shape :=

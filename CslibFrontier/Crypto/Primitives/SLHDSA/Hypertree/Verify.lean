@@ -50,6 +50,11 @@ the scope decision on #5623.
 
 ## Main results
 
+* `Cslib.Crypto.SLHDSA.Hypertree.signatureBytesEquiv_apply_wots`,
+  `Cslib.Crypto.SLHDSA.Hypertree.signatureBytesEquiv_apply_authentication`,
+  `Cslib.Crypto.SLHDSA.Hypertree.signatureBytesEquiv_symm_wots`,
+  `Cslib.Crypto.SLHDSA.Hypertree.signatureBytesEquiv_symm_authentication`: exact FIPS 205
+  Section 7.1 Figure 13 byte offsets for every layer's WOTS+ blocks and authentication nodes.
 * `Cslib.Crypto.SLHDSA.Hypertree.layerTreeIndex_eq`,
   `Cslib.Crypto.SLHDSA.Hypertree.layerTreeIndex_top`: exact quotient evolution and top-layer tree
   index zero.
@@ -79,7 +84,7 @@ abbrev Signature (p : SecurityBytes) (shape : ParameterShape) :=
 
 /-- One XMSS signature is equivalent to `len + h'` consecutive `n`-byte blocks: the WOTS+
 signature followed by the `h'` authentication-path nodes (FIPS 205, Figure 11). -/
-private def xmssSignatureBlocksEquiv (p : SecurityBytes) (shape : ParameterShape) :
+@[expose] def xmssSignatureBlocksEquiv (p : SecurityBytes) (shape : ParameterShape) :
     XMSS.Signature p shape ≃
       (Fin (WOTS.len p + ParameterShape.xmssHeight p shape) → NBytes p) where
   toFun sig k := (finSumFinEquiv.symm k).elim sig.wots sig.authentication
@@ -98,7 +103,8 @@ private def xmssSignatureBlocksEquiv (p : SecurityBytes) (shape : ParameterShape
     · have hk' : k = finSumFinEquiv (Sum.inr j) := (finSumFinEquiv.symm_apply_eq).mp hk
       simp [hk']
 
-private theorem htSignature_blocks_eq (p : SecurityBytes) (shape : ParameterShape) :
+/-- Total number of `n`-byte blocks across all `d` XMSS layers of a hypertree signature. -/
+theorem htSignature_blocks_eq (p : SecurityBytes) (shape : ParameterShape) :
     ParameterShape.layers p shape * (WOTS.len p + ParameterShape.xmssHeight p shape) =
       ParameterShape.totalHeight p shape + ParameterShape.layers p shape * WOTS.len p := by
   rw [Nat.mul_add, Nat.add_comm, ParameterShape.totalHeight_eq_layers_mul_xmssHeight]
@@ -106,7 +112,7 @@ private theorem htSignature_blocks_eq (p : SecurityBytes) (shape : ParameterShap
 /-- Canonical Section 7.1 Figure 13 byte representation of a hypertree signature: exactly
 `(h + d * len) * n` bytes, concatenating layers `0, ..., d - 1` in order, with each layer storing
 its `len` WOTS+ blocks followed by its `h'` authentication nodes. -/
-def signatureBytesEquiv (p : SecurityBytes) (shape : ParameterShape) :
+@[expose] def signatureBytesEquiv (p : SecurityBytes) (shape : ParameterShape) :
     Signature p shape ≃
       FixedBytes ((ParameterShape.totalHeight p shape +
         ParameterShape.layers p shape * WOTS.len p) * p.count) :=
@@ -115,6 +121,93 @@ def signatureBytesEquiv (p : SecurityBytes) (shape : ParameterShape) :
     |>.trans (Equiv.arrowCongr finProdFinEquiv (Equiv.refl _))
     |>.trans (Equiv.arrowCongr (finCongr (htSignature_blocks_eq p shape)) (Equiv.refl _))
     |>.trans blocksEquiv.symm
+
+private theorem signatureBytesEquiv_apply_block {p : SecurityBytes} {shape : ParameterShape}
+    (sig : Signature p shape)
+    (j : Fin (ParameterShape.layers p shape))
+    (u : Fin (WOTS.len p + ParameterShape.xmssHeight p shape)) (b : Fin p.count)
+    (idx : Fin ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (hidx : idx.val =
+      (j.val * (WOTS.len p + ParameterShape.xmssHeight p shape) + u.val) * p.count + b.val) :
+    signatureBytesEquiv p shape sig idx = xmssSignatureBlocksEquiv p shape (sig j) u b := by
+  let blk : Fin (ParameterShape.totalHeight p shape + ParameterShape.layers p shape * WOTS.len p) :=
+    finCongr (htSignature_blocks_eq p shape) (finProdFinEquiv (j, u))
+  have hpos : idx = finProdFinEquiv (blk, b) := by
+    apply Fin.ext
+    rw [hidx]
+    simp only [blk, finProdFinEquiv_apply_val, finCongr_apply, Fin.val_cast]
+    ring
+  rw [hpos]
+  simp only [signatureBytesEquiv, Equiv.trans_apply, blocksEquiv_symm_apply,
+    Equiv.symm_apply_apply, Equiv.arrowCongr_apply, Function.comp_apply, Equiv.refl_apply, blk,
+    Equiv.curry_symm_apply, Function.uncurry_apply_pair, Equiv.piCongrRight_apply, Pi.map_apply]
+
+/-- **FIPS 205 Section 7.1 Figure 13 WOTS+ byte offset**: byte `b` of layer `j`'s WOTS+ block `i`
+appears at exact byte offset `(j * (len + h') + i) * n + b` in `signatureBytesEquiv p shape sig`. -/
+theorem signatureBytesEquiv_apply_wots {p : SecurityBytes} {shape : ParameterShape}
+    (sig : Signature p shape)
+    (j : Fin (ParameterShape.layers p shape))
+    (i : Fin (WOTS.len p)) (b : Fin p.count)
+    (idx : Fin ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (hidx : idx.val =
+      (j.val * (WOTS.len p + ParameterShape.xmssHeight p shape) + i.val) * p.count + b.val) :
+    signatureBytesEquiv p shape sig idx = (sig j).wots i b := by
+  have hblk := signatureBytesEquiv_apply_block sig j (finSumFinEquiv (Sum.inl i)) b idx (by
+    simpa only [finSumFinEquiv_apply_left, Fin.val_castAdd] using hidx)
+  simpa only [xmssSignatureBlocksEquiv, Equiv.coe_fn_mk, Equiv.symm_apply_apply,
+    Sum.elim_inl] using hblk
+
+/-- **FIPS 205 Section 7.1 Figure 13 authentication-path byte offset**: byte `b` of layer `j`'s
+authentication node `k` appears at exact byte offset `(j * (len + h') + len + k) * n + b` in
+`signatureBytesEquiv p shape sig`. -/
+theorem signatureBytesEquiv_apply_authentication {p : SecurityBytes} {shape : ParameterShape}
+    (sig : Signature p shape)
+    (j : Fin (ParameterShape.layers p shape))
+    (k : Fin (ParameterShape.xmssHeight p shape)) (b : Fin p.count)
+    (idx : Fin ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (hidx : idx.val =
+      (j.val * (WOTS.len p + ParameterShape.xmssHeight p shape) + WOTS.len p + k.val) * p.count +
+        b.val) :
+    signatureBytesEquiv p shape sig idx = (sig j).authentication k b := by
+  have hblk := signatureBytesEquiv_apply_block sig j (finSumFinEquiv (Sum.inr k)) b idx (by
+    simpa only [finSumFinEquiv_apply_right, Fin.val_natAdd, Nat.add_assoc] using hidx)
+  simpa only [xmssSignatureBlocksEquiv, Equiv.coe_fn_mk, Equiv.symm_apply_apply,
+    Sum.elim_inr] using hblk
+
+/-- Inverse FIPS 205 Figure 13 WOTS+ decoding: decoding `bytes` recovers byte `b` of layer `j`'s
+WOTS+ block `i` from exact byte offset `(j * (len + h') + i) * n + b`. -/
+theorem signatureBytesEquiv_symm_wots {p : SecurityBytes} {shape : ParameterShape}
+    (bytes : FixedBytes ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (j : Fin (ParameterShape.layers p shape))
+    (i : Fin (WOTS.len p)) (b : Fin p.count)
+    (idx : Fin ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (hidx : idx.val =
+      (j.val * (WOTS.len p + ParameterShape.xmssHeight p shape) + i.val) * p.count + b.val) :
+    ((signatureBytesEquiv p shape).symm bytes j).wots i b = bytes idx := by
+  have h := signatureBytesEquiv_apply_wots ((signatureBytesEquiv p shape).symm bytes) j i b idx hidx
+  simpa only [Equiv.apply_symm_apply] using h.symm
+
+/-- Inverse FIPS 205 Figure 13 authentication-path decoding: decoding `bytes` recovers byte `b` of
+layer `j`'s authentication node `k` from exact byte offset `(j * (len + h') + len + k) * n + b`. -/
+theorem signatureBytesEquiv_symm_authentication {p : SecurityBytes} {shape : ParameterShape}
+    (bytes : FixedBytes ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (j : Fin (ParameterShape.layers p shape))
+    (k : Fin (ParameterShape.xmssHeight p shape)) (b : Fin p.count)
+    (idx : Fin ((ParameterShape.totalHeight p shape +
+      ParameterShape.layers p shape * WOTS.len p) * p.count))
+    (hidx : idx.val =
+      (j.val * (WOTS.len p + ParameterShape.xmssHeight p shape) + WOTS.len p + k.val) * p.count +
+        b.val) :
+    ((signatureBytesEquiv p shape).symm bytes j).authentication k b = bytes idx := by
+  have h := signatureBytesEquiv_apply_authentication
+    ((signatureBytesEquiv p shape).symm bytes) j k b idx hidx
+  simpa only [Equiv.apply_symm_apply] using h.symm
 
 /-- The `(h - h')`-bit index of the bottom-layer XMSS tree (`idx_tree` in FIPS 205 Section 7.2).
 The lowest layer contains `2^(h - h')` XMSS trees. -/
