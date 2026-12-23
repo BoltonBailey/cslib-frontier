@@ -53,7 +53,8 @@ After *First Steps*, the chapters follow four threads:
   Price of Anarchy, VC dimension and the Fundamental Theorem of PAC Learning).
 * *Logic and programming languages:* *First-Order Logic with Operators* (FO(LFP), FO(TC) and the
   Immerman–Vardi theorem), *SQL Query Semantics* (three-valued bag semantics, equijoins and
-  verified query rewrites) and *Finite Relational Queries* (natural joins and semijoins).
+  verified query rewrites) and *Finite Relational Queries* (joins, semijoins and Yannakakis'
+  algorithm on join trees).
 
 Names in the examples link to the [API documentation][api], which lists every declaration with its
 type, docstring and source. Other entry points:

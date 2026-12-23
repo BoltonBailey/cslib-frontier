@@ -95,20 +95,6 @@ theorem disjoint_subtreeSide (hT : T.IsTree) {S : Finset ι} {c u u' : ι} (hu :
     Set.disjoint_left.mp (hT.disjoint_treeSide_of_adj hu hu' hne)
       ((mem_subtreeSide_iff hT).mp hwu).2 ((mem_subtreeSide_iff hT).mp hwu').2
 
-/-- Any walk in `T.induce S` crossing from `hT.treeSide u c` to its complement witnesses
-`u, c ∈ S`. -/
-private theorem mem_of_induce_walk_crosses_treeSide (hT : T.IsTree) {S : Set ι} {u c : ι}
-    (huc : T.Adj u c) {a b : S} (p : (T.induce S).Walk a b)
-    (ha : a.val ∈ hT.treeSide u c) (hb : b.val ∉ hT.treeSide u c) :
-    u ∈ S ∧ c ∈ S := by
-  induction p with
-  | nil => exact absurd ha hb
-  | @cons x y _ hxy _ ih =>
-    by_cases hy : y.val ∈ hT.treeSide u c
-    · exact ih hy hb
-    · obtain ⟨hxu, hyc⟩ := hT.eq_of_mem_treeSide_of_adj_notMem huc ha hy hxy
-      exact ⟨hxu ▸ x.property, hyc ▸ y.property⟩
-
 /-- For a connected vertex subset `S`, every `w ∈ S` with `w ≠ c ∈ S` lies in
 `subtreeSide hT S u c` for some neighbor `u ∈ S` of `c`. -/
 theorem exists_adj_mem_subtreeSide (hT : T.IsTree) {S : Finset ι}

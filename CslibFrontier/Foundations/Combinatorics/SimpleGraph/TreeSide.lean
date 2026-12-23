@@ -37,6 +37,8 @@ child subtrees `hT.treeSide c t` over all neighbours `c ≠ p` of `t`
   `hT.treeSide c t ⊂ hT.treeSide t p`.
 * `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`: along an edge `T.Adj v p`, `(v, p)` is the
   unique edge of `T` crossing from `hT.treeSide v p` to its complement.
+* `Cslib.ForMathlib.SimpleGraph.mem_of_induce_walk_crosses_treeSide`: a walk within a vertex
+  set `S` that crosses the edge `T.Adj u v` witnesses `u ∈ S` and `v ∈ S`.
 -/
 
 public section
@@ -139,3 +141,21 @@ theorem eq_of_mem_treeSide_of_adj_notMem {v p z y : ι} (hadj : T.Adj v p)
     exact (hy (hT.self_mem_treeSide_of_adj hadj)).elim
 
 end SimpleGraph.IsTree
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+/-- Any walk in `T.induce S` crossing from `hT.treeSide u v` to its complement witnesses
+`u, v ∈ S`. -/
+theorem mem_of_induce_walk_crosses_treeSide {ι : Type*} {T : SimpleGraph ι} (hT : T.IsTree)
+    {S : Set ι} {u v : ι} (huv : T.Adj u v) {a b : S} (p : (T.induce S).Walk a b)
+    (ha : a.val ∈ hT.treeSide u v) (hb : b.val ∉ hT.treeSide u v) :
+    u ∈ S ∧ v ∈ S := by
+  induction p with
+  | nil => exact absurd ha hb
+  | @cons x y _ hxy _ ih =>
+    by_cases hy : y.val ∈ hT.treeSide u v
+    · exact ih hy hb
+    · obtain ⟨hxu, hyv⟩ := hT.eq_of_mem_treeSide_of_adj_notMem huv ha hy hxy
+      exact ⟨hxu ▸ x.property, hyv ▸ y.property⟩
+
+end Cslib.ForMathlib.SimpleGraph
