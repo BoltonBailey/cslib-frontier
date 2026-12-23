@@ -7,11 +7,11 @@ Authors: Chris Wood, Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.SeedExpansion
 public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.SharedSeed
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM
 public import CslibFrontier.Crypto.Protocols.KEM.MLKEM.ByteEncoding
-import CslibFrontier.Crypto.Computational.SIS.MLKEM.Native
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -309,6 +309,56 @@ theorem fipsMLKEMByteOracles_deriveKeyCoins (P : Params) (h : P.IsStandard)
     (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) :
     (fipsMLKEMByteOracles P h expandMatrix).expandMatrix = expandMatrix := by
   unfold fipsMLKEMByteOracles
+  rfl
+
+/-- `fipsMLKEMByteOracles.expandKeyNoise` derives `(s, e)` from `σ` via `Native.cbdResidues` and
+`SeedExpansion.prf` at counters `0..k-1` and `k..2k-1` ([NISTFIPS203], Algorithm 13). -/
+theorem fipsMLKEMByteOracles_expandKeyNoise (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) (σ : Seed32) :
+    (fipsMLKEMByteOracles P h expandMatrix).expandKeyNoise σ =
+      (fun i coeff =>
+          ((cbdResidues P.n P.q P.η₁ (Keccak.bytesToBitsLE
+            (prf ⟨P.η₁, by rcases h with rfl | rfl | rfl <;> decide⟩ σ
+              ⟨i.val, by
+                rcases h with rfl | rfl | rfl <;>
+                  exact lt_trans i.isLt (by decide)⟩))).getD coeff.val 0 : ZMod P.q),
+       fun i coeff =>
+          ((cbdResidues P.n P.q P.η₁ (Keccak.bytesToBitsLE
+            (prf ⟨P.η₁, by rcases h with rfl | rfl | rfl <;> decide⟩ σ
+              ⟨P.k + i.val, by
+                have hi := i.isLt
+                rcases h with rfl | rfl | rfl <;>
+                  simp only [mlkem512, mlkem768, mlkem1024] at hi ⊢ <;> omega⟩))).getD coeff.val 0 :
+            ZMod P.q)) := by
+  unfold fipsMLKEMByteOracles cbdPolyFromPRF eta1NoiseWidth
+  rfl
+
+/-- `fipsMLKEMByteOracles.expandEncNoise` derives `(r, e₁, e₂)` from `rSeed` via
+`Native.cbdResidues` and `SeedExpansion.prf` at counters `0..k-1`, `k..2k-1`, and `2k`
+([NISTFIPS203], Algorithm 14). -/
+theorem fipsMLKEMByteOracles_expandEncNoise (P : Params) (h : P.IsStandard)
+    (expandMatrix : Seed32 → Matrix (Fin P.k) (Fin P.k) (Fin P.n → ZMod P.q)) (rSeed : Seed32) :
+    (fipsMLKEMByteOracles P h expandMatrix).expandEncNoise rSeed =
+      (fun i coeff =>
+          ((cbdResidues P.n P.q P.η₁ (Keccak.bytesToBitsLE
+            (prf ⟨P.η₁, by rcases h with rfl | rfl | rfl <;> decide⟩ rSeed
+              ⟨i.val, by
+                rcases h with rfl | rfl | rfl <;>
+                  exact lt_trans i.isLt (by decide)⟩))).getD coeff.val 0 : ZMod P.q),
+       fun i coeff =>
+          ((cbdResidues P.n P.q P.η₂ (Keccak.bytesToBitsLE
+            (prf ⟨P.η₂, by rcases h with rfl | rfl | rfl <;> decide⟩ rSeed
+              ⟨P.k + i.val, by
+                have hi := i.isLt
+                rcases h with rfl | rfl | rfl <;>
+                  simp only [mlkem512, mlkem768, mlkem1024] at hi ⊢ <;> omega⟩))).getD coeff.val 0 :
+            ZMod P.q),
+       fun coeff =>
+          ((cbdResidues P.n P.q P.η₂ (Keccak.bytesToBitsLE
+            (prf ⟨P.η₂, by rcases h with rfl | rfl | rfl <;> decide⟩ rSeed
+              ⟨2 * P.k, by rcases h with rfl | rfl | rfl <;> decide⟩))).getD coeff.val 0 :
+            ZMod P.q)) := by
+  unfold fipsMLKEMByteOracles cbdPolyFromPRF eta1NoiseWidth eta2NoiseWidth
   rfl
 
 /-! ### Byte-Level FIPS 203 Algorithms and `ComponentKEM` Instances -/

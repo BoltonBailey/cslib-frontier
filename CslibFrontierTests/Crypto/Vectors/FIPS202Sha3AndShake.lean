@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.SHAKE128
 
 /-!
@@ -51,9 +52,6 @@ This suite complements existing Keccak tests with zero duplicated kernel proofs:
     `[true, true, true, true]`) and 1-bit input tamper avalanche on `SHA3-256`.
 -/
 
--- This test module verifies concrete FIPS 202 vectors and exports no library declarations.
-set_option linter.privateModule false
-
 namespace CslibFrontierTests.Crypto.Vectors.FIPS202Sha3AndShake
 
 open Cslib Cslib.Crypto Cslib.Crypto.Keccak
@@ -66,41 +64,47 @@ private def sha3384Layout : SpongeLayout := ⟨13, 12, by decide, by decide⟩
 
 /-! ### Proved-equivalent fast lane-level kernel evaluator for canonical `Keccak.byteSponge` -/
 
-private def m64 : ℕ := 18446744073709551615
-private def p64 : ℕ := 18446744073709551616
+/-- 64-bit all-ones lane mask (`2 ^ 64 - 1`). -/
+@[expose] public def m64 : ℕ := 18446744073709551615
 
-private def rot64 (x r : ℕ) : ℕ :=
+/-- 64-bit lane modulus (`2 ^ 64`). -/
+@[expose] public def p64 : ℕ := 18446744073709551616
+
+/-- 64-bit cyclic left rotation on `Nat` lanes `< 2 ^ 64`. -/
+@[expose] public def rot64 (x r : ℕ) : ℕ :=
   ((x <<< r) % p64) ||| (x >>> (64 - r))
 
-private structure KState where
-  a00 : ℕ
-  a10 : ℕ
-  a20 : ℕ
-  a30 : ℕ
-  a40 : ℕ
-  a01 : ℕ
-  a11 : ℕ
-  a21 : ℕ
-  a31 : ℕ
-  a41 : ℕ
-  a02 : ℕ
-  a12 : ℕ
-  a22 : ℕ
-  a32 : ℕ
-  a42 : ℕ
-  a03 : ℕ
-  a13 : ℕ
-  a23 : ℕ
-  a33 : ℕ
-  a43 : ℕ
-  a04 : ℕ
-  a14 : ℕ
-  a24 : ℕ
-  a34 : ℕ
-  a44 : ℕ
+/-- Unboxed 25-lane `Nat` representation of a `Keccak-f[1600]` state for fast kernel reduction. -/
+public structure KState where
+  /-- Lane `(0, 0)`. -/ a00 : ℕ
+  /-- Lane `(1, 0)`. -/ a10 : ℕ
+  /-- Lane `(2, 0)`. -/ a20 : ℕ
+  /-- Lane `(3, 0)`. -/ a30 : ℕ
+  /-- Lane `(4, 0)`. -/ a40 : ℕ
+  /-- Lane `(0, 1)`. -/ a01 : ℕ
+  /-- Lane `(1, 1)`. -/ a11 : ℕ
+  /-- Lane `(2, 1)`. -/ a21 : ℕ
+  /-- Lane `(3, 1)`. -/ a31 : ℕ
+  /-- Lane `(4, 1)`. -/ a41 : ℕ
+  /-- Lane `(0, 2)`. -/ a02 : ℕ
+  /-- Lane `(1, 2)`. -/ a12 : ℕ
+  /-- Lane `(2, 2)`. -/ a22 : ℕ
+  /-- Lane `(3, 2)`. -/ a32 : ℕ
+  /-- Lane `(4, 2)`. -/ a42 : ℕ
+  /-- Lane `(0, 3)`. -/ a03 : ℕ
+  /-- Lane `(1, 3)`. -/ a13 : ℕ
+  /-- Lane `(2, 3)`. -/ a23 : ℕ
+  /-- Lane `(3, 3)`. -/ a33 : ℕ
+  /-- Lane `(4, 3)`. -/ a43 : ℕ
+  /-- Lane `(0, 4)`. -/ a04 : ℕ
+  /-- Lane `(1, 4)`. -/ a14 : ℕ
+  /-- Lane `(2, 4)`. -/ a24 : ℕ
+  /-- Lane `(3, 4)`. -/ a34 : ℕ
+  /-- Lane `(4, 4)`. -/ a44 : ℕ
   deriving DecidableEq
 
-private def kZero : KState :=
+/-- All-zero `KState`. -/
+@[expose] public def kZero : KState :=
   ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
 
 private def toKState (A : Keccak.State) : KState :=
@@ -115,7 +119,8 @@ private def toKState (A : Keccak.State) : KState :=
    (getLane A 0 4).toNat, (getLane A 1 4).toNat, (getLane A 2 4).toNat,
    (getLane A 3 4).toNat, (getLane A 4 4).toNat⟩
 
-private def kGet (s : KState) (idx : ℕ) : ℕ :=
+/-- Index a lane `0..24` out of `KState`. -/
+@[expose] public def kGet (s : KState) (idx : ℕ) : ℕ :=
   match idx with
   | 0 => s.a00 | 1 => s.a10 | 2 => s.a20 | 3 => s.a30 | 4 => s.a40
   | 5 => s.a01 | 6 => s.a11 | 7 => s.a21 | 8 => s.a31 | 9 => s.a41
@@ -124,7 +129,8 @@ private def kGet (s : KState) (idx : ℕ) : ℕ :=
   | 20 => s.a04 | 21 => s.a14 | 22 => s.a24 | 23 => s.a34 | 24 => s.a44
   | _ => 0
 
-private def kTheta (s : KState) : KState :=
+/-- Fast `Nat`-lane Keccak `θ` step. -/
+@[expose] public def kTheta (s : KState) : KState :=
   let c0 := s.a00 ^^^ s.a01 ^^^ s.a02 ^^^ s.a03 ^^^ s.a04
   let c1 := s.a10 ^^^ s.a11 ^^^ s.a12 ^^^ s.a13 ^^^ s.a14
   let c2 := s.a20 ^^^ s.a21 ^^^ s.a22 ^^^ s.a23 ^^^ s.a24
@@ -141,7 +147,8 @@ private def kTheta (s : KState) : KState :=
    s.a03 ^^^ d0, s.a13 ^^^ d1, s.a23 ^^^ d2, s.a33 ^^^ d3, s.a43 ^^^ d4,
    s.a04 ^^^ d0, s.a14 ^^^ d1, s.a24 ^^^ d2, s.a34 ^^^ d3, s.a44 ^^^ d4⟩
 
-private def kRhoPi (s : KState) : KState :=
+/-- Fast `Nat`-lane fused Keccak `ρ ∘ π` step. -/
+@[expose] public def kRhoPi (s : KState) : KState :=
   ⟨s.a00, rot64 s.a11 44, rot64 s.a22 43, rot64 s.a33 21,
    rot64 s.a44 14, rot64 s.a30 28, rot64 s.a41 20, rot64 s.a02 3,
    rot64 s.a13 45, rot64 s.a24 61, rot64 s.a10 1, rot64 s.a21 6,
@@ -150,7 +157,8 @@ private def kRhoPi (s : KState) : KState :=
    rot64 s.a20 62, rot64 s.a31 55, rot64 s.a42 39, rot64 s.a03 41,
    rot64 s.a14 2⟩
 
-private def kChiIota (rc : ℕ) (s : KState) : KState :=
+/-- Fast `Nat`-lane fused Keccak `χ ∘ ι` step. -/
+@[expose] public def kChiIota (rc : ℕ) (s : KState) : KState :=
   ⟨(s.a00 ^^^ ((m64 - s.a10) &&& s.a20)) ^^^ rc, s.a10 ^^^ ((m64 - s.a20) &&& s.a30),
    s.a20 ^^^ ((m64 - s.a30) &&& s.a40), s.a30 ^^^ ((m64 - s.a40) &&& s.a00),
    s.a40 ^^^ ((m64 - s.a00) &&& s.a10), s.a01 ^^^ ((m64 - s.a11) &&& s.a21),
@@ -165,10 +173,12 @@ private def kChiIota (rc : ℕ) (s : KState) : KState :=
    s.a24 ^^^ ((m64 - s.a34) &&& s.a44), s.a34 ^^^ ((m64 - s.a44) &&& s.a04),
    s.a44 ^^^ ((m64 - s.a04) &&& s.a14)⟩
 
-private def kRound (rc : ℕ) (s : KState) : KState :=
+/-- Single fast `Nat`-lane `Keccak-f[1600]` round. -/
+@[expose] public def kRound (rc : ℕ) (s : KState) : KState :=
   kChiIota rc (kRhoPi (kTheta s))
 
-private def kRoundConstants : List ℕ :=
+/-- The 24 standard `Keccak-f[1600]` round constants as 64-bit `Nat`s. -/
+@[expose] public def kRoundConstants : List ℕ :=
   [0x0000000000000001, 0x0000000000008082, 0x800000000000808a, 0x8000000080008000,
    0x000000000000808b, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
    0x000000000000008a, 0x0000000000000088, 0x0000000080008009, 0x000000008000000a,
@@ -176,10 +186,12 @@ private def kRoundConstants : List ℕ :=
    0x8000000000008002, 0x8000000000000080, 0x000000000000800a, 0x800000008000000a,
    0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
 
-private def kPerm (s : KState) : KState :=
+/-- Full 24-round `Keccak-f[1600]` permutation on `KState`. -/
+@[expose] public def kPerm (s : KState) : KState :=
   kRoundConstants.foldl (fun st rc => kRound rc st) s
 
-private def kXorRate (r : ℕ) (s : KState) (blk : List ℕ) : KState :=
+/-- XOR the first `r` rate lanes of `s` with `blk`. -/
+@[expose] public def kXorRate (r : ℕ) (s : KState) (blk : List ℕ) : KState :=
   let x (i v : ℕ) : ℕ := if i < r then v ^^^ blk.getD i 0 else v
   ⟨x 0 s.a00, x 1 s.a10, x 2 s.a20, x 3 s.a30, x 4 s.a40,
    x 5 s.a01, x 6 s.a11, x 7 s.a21, x 8 s.a31, x 9 s.a41,
@@ -187,18 +199,22 @@ private def kXorRate (r : ℕ) (s : KState) (blk : List ℕ) : KState :=
    x 15 s.a03, x 16 s.a13, x 17 s.a23, x 18 s.a33, x 19 s.a43,
    x 20 s.a04, x 21 s.a14, x 22 s.a24, x 23 s.a34, x 24 s.a44⟩
 
-private def packBytesLE : List (Fin 256) → ℕ
+/-- Pack a little-endian byte list into a `Nat`. -/
+@[expose] public def packBytesLE : List (Fin 256) → ℕ
   | [] => 0
   | b :: bs => b.val + 256 * packBytesLE bs
 
-private def bytesToNatLanes (r : ℕ) (bs : List (Fin 256)) : List ℕ :=
+/-- Convert `8 * r` bytes into `r` little-endian 64-bit `Nat` lanes. -/
+@[expose] public def bytesToNatLanes (r : ℕ) (bs : List (Fin 256)) : List ℕ :=
   (List.range r).map fun j => packBytesLE ((bs.drop (8 * j)).take 8)
 
-private def bytesToNatLaneBlocks (r : ℕ) (bs : List (Fin 256)) : List (List ℕ) :=
+/-- Partition a padded byte string into `r`-lane rate blocks. -/
+@[expose] public def bytesToNatLaneBlocks (r : ℕ) (bs : List (Fin 256)) : List (List ℕ) :=
   (List.range (bs.length / (8 * r))).map fun blk =>
     bytesToNatLanes r ((bs.drop (blk * (8 * r))).take (8 * r))
 
-private def padBytesFIPS202 (rateBytes : ℕ) (domainByte : Fin 256)
+/-- Byte-level FIPS 202 `domainByte || pad10*1` padding to a multiple of `rateBytes`. -/
+@[expose] public def padBytesFIPS202 (rateBytes : ℕ) (domainByte : Fin 256)
     (input : List (Fin 256)) : List (Fin 256) :=
   let rem := rateBytes - input.length % rateBytes
   if rem = 1 then
@@ -206,18 +222,22 @@ private def padBytesFIPS202 (rateBytes : ℕ) (domainByte : Fin 256)
   else
     input ++ [domainByte] ++ List.replicate (rem - 2) 0 ++ [0x80]
 
-private def kAbsorb (r : ℕ) (blocks : List (List ℕ)) : KState :=
+/-- Absorb a list of `r`-lane rate blocks into the all-zero `KState`. -/
+@[expose] public def kAbsorb (r : ℕ) (blocks : List (List ℕ)) : KState :=
   blocks.foldl (fun st blk => kPerm (kXorRate r st blk)) kZero
 
-private def kStateRateBytes (r : ℕ) (s : KState) : List (Fin 256) :=
+/-- Extract `8 * r` little-endian rate bytes from `s`. -/
+@[expose] public def kStateRateBytes (r : ℕ) (s : KState) : List (Fin 256) :=
   List.ofFn fun byte : Fin (8 * r) =>
     ⟨(kGet s (byte.val / 8) >>> (8 * (byte.val % 8))) % 256, Nat.mod_lt _ (by decide)⟩
 
-private def kSqueeze (r : ℕ) : ℕ → KState → List (Fin 256)
+/-- Squeeze `count` rate blocks of `8 * r` bytes from `s`. -/
+@[expose] public def kSqueeze (r : ℕ) : ℕ → KState → List (Fin 256)
   | 0, _ => []
   | count + 1, s => kStateRateBytes r s ++ kSqueeze r count (kPerm s)
 
-private def evalByteSpongeFast (layout : SpongeLayout) (domainByte : Fin 256)
+/-- Fast proved-equivalent `Nat`-lane kernel evaluator for `Keccak.byteSponge`. -/
+@[expose] public def evalByteSpongeFast (layout : SpongeLayout) (domainByte : Fin 256)
     (input : List (Fin 256)) (outputBytes : ℕ) : List (Fin 256) :=
   let rateBytes := 8 * layout.rateLanes
   let padded := padBytesFIPS202 rateBytes domainByte input
@@ -610,7 +630,9 @@ private theorem map_rateNatLanesToBits_bytesToNatLaneBlocks (layout : SpongeLayo
       List.getElem?_eq_none (by rw [List.length_range]; exact Nat.le_of_not_lt hblk)
     simp only [bytesToNatLaneBlocks, List.getElem?_map, hnone, Option.map_none, hblk, ↓reduceIte]
 
-private theorem byteSponge_eq_evalByteSpongeFast (layout : SpongeLayout) (suffix : List Bool)
+/-- Canonical `Keccak.byteSponge` agrees identically with the fast lane-level kernel evaluator
+`evalByteSpongeFast`. -/
+public theorem byteSponge_eq_evalByteSpongeFast (layout : SpongeLayout) (suffix : List Bool)
     (domainByte : Fin 256) (input : List (Fin 256)) (outputBytes : ℕ)
     (hsuf : suffix.length ≤ 6)
     (hdom : byteBitsLE domainByte = suffix ++ [true] ++ List.replicate (7 - suffix.length) false)
@@ -667,6 +689,24 @@ private theorem byteSponge_eq_evalByteSpongeFast (layout : SpongeLayout) (suffix
   rw [← hpadBits, ← map_rateNatLanesToBits_bytesToNatLaneBlocks layout padded, hzero, hB1,
     squeeze_eq_kSqueeze, hB2, toKState_zero]
   rfl
+
+/-- Fast kernel-evaluation equation for canonical `Keccak.sha3256`. -/
+public theorem sha3256_eq_evalByteSpongeFast (input : List (Fin 256)) :
+    Keccak.sha3256 input = evalByteSpongeFast shake256Layout 0x06 input 32 :=
+  byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 input 32
+    (by decide) (by decide) (by decide)
+
+/-- Fast kernel-evaluation equation for canonical `Keccak.sha3512`. -/
+public theorem sha3512_eq_evalByteSpongeFast (input : List (Fin 256)) :
+    Keccak.sha3512 input = evalByteSpongeFast sha3512Layout 0x06 input 64 :=
+  byteSponge_eq_evalByteSpongeFast sha3512Layout [false, true] 0x06 input 64
+    (by decide) (by decide) (by decide)
+
+/-- Fast kernel-evaluation equation for canonical `Keccak.shake256`. -/
+public theorem shake256_eq_evalByteSpongeFast (input : List (Fin 256)) (outputBytes : ℕ) :
+    Keccak.shake256 input outputBytes = evalByteSpongeFast shake256Layout 0x1f input outputBytes :=
+  byteSponge_eq_evalByteSpongeFast shake256Layout [true, true, true, true] 0x1f input outputBytes
+    (by decide) (by decide) (by decide)
 
 /-! ### Common test messages -/
 
@@ -725,12 +765,7 @@ kernel. -/
 theorem fips202_sha3_256_empty_and_abc :
     Keccak.sha3256 [] = sha3256EmptyExpected ∧
     Keccak.sha3256 msgABC = sha3256ABCExpected := by
-  change Keccak.byteSponge shake256Layout [false, true] [] 32 = _ ∧
-    Keccak.byteSponge shake256Layout [false, true] msgABC 32 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 [] 32
-      (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABC 32
-      (by decide) (by decide) (by decide)]
+  rw [sha3256_eq_evalByteSpongeFast, sha3256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-- Spec-derived `SHA3-256` exact rate-boundary vectors (rate = 136 bytes):
@@ -741,12 +776,7 @@ theorem fips202_sha3_256_empty_and_abc :
 theorem fips202_sha3_256_rate_boundary_135_and_136 :
     Keccak.sha3256 (List.replicate 135 0x61) = sha3256Len135Expected ∧
     Keccak.sha3256 (List.replicate 136 0x61) = sha3256Len136Expected := by
-  change Keccak.byteSponge shake256Layout [false, true] (List.replicate 135 0x61) 32 = _ ∧
-    Keccak.byteSponge shake256Layout [false, true] (List.replicate 136 0x61) 32 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
-      (List.replicate 135 0x61) 32 (by decide) (by decide) (by decide),
-    byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06
-      (List.replicate 136 0x61) 32 (by decide) (by decide) (by decide)]
+  rw [sha3256_eq_evalByteSpongeFast, sha3256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-! ### 3. Official NIST FIPS 202 `SHA3-384` vectors (`""` and `"abc"`) -/
@@ -838,9 +868,7 @@ squeezing permutation of canonical `Keccak.shake256`, distinct from the 1-block 
 check in `CslibFrontierTests.Crypto.Vectors.SymmetricAndHash`). -/
 theorem fips202_shake256_abc_multiblock_144 :
     Keccak.shake256 msgABC 144 = shake256ABC144Expected := by
-  change Keccak.byteSponge shake256Layout [true, true, true, true] msgABC 144 = _
-  rw [byteSponge_eq_evalByteSpongeFast shake256Layout [true, true, true, true] 0x1f msgABC 144
-    (by decide) (by decide) (by decide)]
+  rw [shake256_eq_evalByteSpongeFast]
   decide +kernel
 
 /-! ### 6. FIPS 202 domain-separation (`SHA3-256` vs. `SHAKE256`) and 1-bit tamper check -/
@@ -862,9 +890,7 @@ theorem fips202_domain_separation_and_tamper :
   have hshake32 : Keccak.shake256 msgABC 32 = shake256ABC144Expected.take 32 := by
     rw [← take_shake256 msgABC (by decide : 32 ≤ 144), fips202_shake256_abc_multiblock_144]
   have hflip : Keccak.sha3256 msgABCFlipped = sha3256ABCFlippedExpected := by
-    change Keccak.byteSponge shake256Layout [false, true] msgABCFlipped 32 = _
-    rw [byteSponge_eq_evalByteSpongeFast shake256Layout [false, true] 0x06 msgABCFlipped 32
-      (by decide) (by decide) (by decide)]
+    rw [sha3256_eq_evalByteSpongeFast]
     decide +kernel
   refine ⟨?_, hflip, ?_⟩
   · rw [fips202_sha3_256_empty_and_abc.2, hshake32]

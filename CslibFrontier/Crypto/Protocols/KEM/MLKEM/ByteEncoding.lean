@@ -367,6 +367,38 @@ theorem decodeEncapsKeyBytes_eq_none_of_raw_ge {P : Params} {h : P.IsStandard}
   simp only [decodeEncapsKeyBytes, hlen, ↓reduceDIte]
   exact byteDecodeEncapsKeyFixed_eq_none_iff.mpr ⟨i, j, hge⟩
 
+/-- Exact raw-coefficient characterization of `decodeEncapsKeyBytes h bytes = some ek`:
+`bytes` decodes to `ek` when it has length `ekByteLength P h`, every raw 12-bit coefficient of
+each `ekPolySlice` equals `(ek.t i _).val` (automatically `< 3329`), and `ekRhoSlice` equals
+`ek.rho`. -/
+theorem decodeEncapsKeyBytes_eq_some_of_slices {P : Params} {h : P.IsStandard}
+    {bytes : List Byte} (hlen : bytes.length = ekByteLength P h) {ek : EncapsKey P}
+    (hRaw : ∀ (i : Fin P.k) (j : Fin 256),
+      rawCoefficient width12 (ekPolySlice h (FixedBytes.ofListExact bytes hlen) i) j =
+        (ek.t i (j.cast h.bounds.1.symm)).val)
+    (hRho : ekRhoSlice h (FixedBytes.ofListExact bytes hlen) = ek.rho) :
+    decodeEncapsKeyBytes h bytes = some ek := by
+  have hq : P.q = 3329 := h.bounds.2.1
+  have : NeZero P.q := ⟨by omega⟩
+  have hVal : IsValidEncapsKeyFixed h (FixedBytes.ofListExact bytes hlen) :=
+    (isValidEncapsKeyFixed_iff_raw_lt h _).mpr fun i j => by
+      rw [hRaw i j]
+      have hlt : (ek.t i (j.cast h.bounds.1.symm)).val < P.q := ZMod.val_lt _
+      omega
+  simp only [decodeEncapsKeyBytes, hlen, ↓reduceDIte, byteDecodeEncapsKeyFixed, hVal, ↓reduceIte,
+    Option.some.injEq]
+  cases ek with | mk t rho =>
+  congr 1
+  funext i l
+  simp only [keyPolyEquiv, Equiv.arrowCongr_symm, Equiv.arrowCongr_apply, Function.comp_apply,
+    Equiv.symm_symm, byteDecode, finCongr_apply]
+  change (ZMod.ringEquivCongr (show P.q = codecModulus width12 from h.bounds.2.1)).symm
+      (rawCoefficient width12 (ekPolySlice h (FixedBytes.ofListExact bytes hlen) i)
+        (l.cast h.bounds.1) : ZMod (codecModulus width12)) = t i l
+  rw [map_natCast, hRaw i (l.cast h.bounds.1), Fin.cast_cast, Fin.cast_refl,
+    ZMod.natCast_zmod_val]
+  rfl
+
 /-- `checkEncapsKeyBytes h bytes = true` if and only if `bytes` is the canonical wire encoding of
 some `EncapsKey P`. -/
 theorem checkEncapsKeyBytes_eq_true_iff {P : Params} {h : P.IsStandard} {bytes : List Byte} :
