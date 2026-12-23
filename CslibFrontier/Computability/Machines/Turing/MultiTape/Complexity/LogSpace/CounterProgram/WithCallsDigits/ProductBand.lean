@@ -141,23 +141,23 @@ namespace Frame
 @[expose] def regs (f : Frame) : List ℕ :=
   [f.r0, f.c1, f.c2, f.T, f.m, f.e, f.A, f.M, f.P, f.h, f.E, f.be, f.kk, f.aux]
 
-/-! Stated with `List.getD` for `simp [-List.getD_eq_getElem?_getD]` and `frame_norm`, which the
-register proofs use; the `getElem?_regs_*` versions are in simp-normal form. -/
+/-! Stated with `List.getD` for `frame_norm`; the `getElem?_regs_*` versions are in
+simp-normal form. -/
 
-@[simp, nolint simpNF] theorem getD_regs_0 (f : Frame) : f.regs.getD 0 0 = f.r0 := rfl
-@[simp, nolint simpNF] theorem getD_regs_1 (f : Frame) : f.regs.getD 1 0 = f.c1 := rfl
-@[simp, nolint simpNF] theorem getD_regs_2 (f : Frame) : f.regs.getD 2 0 = f.c2 := rfl
-@[simp, nolint simpNF] theorem getD_regs_3 (f : Frame) : f.regs.getD 3 0 = f.T := rfl
-@[simp, nolint simpNF] theorem getD_regs_4 (f : Frame) : f.regs.getD 4 0 = f.m := rfl
-@[simp, nolint simpNF] theorem getD_regs_5 (f : Frame) : f.regs.getD 5 0 = f.e := rfl
-@[simp, nolint simpNF] theorem getD_regs_6 (f : Frame) : f.regs.getD 6 0 = f.A := rfl
-@[simp, nolint simpNF] theorem getD_regs_7 (f : Frame) : f.regs.getD 7 0 = f.M := rfl
-@[simp, nolint simpNF] theorem getD_regs_8 (f : Frame) : f.regs.getD 8 0 = f.P := rfl
-@[simp, nolint simpNF] theorem getD_regs_9 (f : Frame) : f.regs.getD 9 0 = f.h := rfl
-@[simp, nolint simpNF] theorem getD_regs_10 (f : Frame) : f.regs.getD 10 0 = f.E := rfl
-@[simp, nolint simpNF] theorem getD_regs_11 (f : Frame) : f.regs.getD 11 0 = f.be := rfl
-@[simp, nolint simpNF] theorem getD_regs_12 (f : Frame) : f.regs.getD 12 0 = f.kk := rfl
-@[simp, nolint simpNF] theorem getD_regs_13 (f : Frame) : f.regs.getD 13 0 = f.aux := rfl
+theorem getD_regs_0 (f : Frame) : f.regs.getD 0 0 = f.r0 := rfl
+theorem getD_regs_1 (f : Frame) : f.regs.getD 1 0 = f.c1 := rfl
+theorem getD_regs_2 (f : Frame) : f.regs.getD 2 0 = f.c2 := rfl
+theorem getD_regs_3 (f : Frame) : f.regs.getD 3 0 = f.T := rfl
+theorem getD_regs_4 (f : Frame) : f.regs.getD 4 0 = f.m := rfl
+theorem getD_regs_5 (f : Frame) : f.regs.getD 5 0 = f.e := rfl
+theorem getD_regs_6 (f : Frame) : f.regs.getD 6 0 = f.A := rfl
+theorem getD_regs_7 (f : Frame) : f.regs.getD 7 0 = f.M := rfl
+theorem getD_regs_8 (f : Frame) : f.regs.getD 8 0 = f.P := rfl
+theorem getD_regs_9 (f : Frame) : f.regs.getD 9 0 = f.h := rfl
+theorem getD_regs_10 (f : Frame) : f.regs.getD 10 0 = f.E := rfl
+theorem getD_regs_11 (f : Frame) : f.regs.getD 11 0 = f.be := rfl
+theorem getD_regs_12 (f : Frame) : f.regs.getD 12 0 = f.kk := rfl
+theorem getD_regs_13 (f : Frame) : f.regs.getD 13 0 = f.aux := rfl
 
 @[simp] theorem getElem?_regs_0 (f : Frame) : f.regs[0]? = some f.r0 := rfl
 @[simp] theorem getElem?_regs_1 (f : Frame) : f.regs[1]? = some f.c1 := rfl
@@ -208,6 +208,7 @@ register proofs use; the `getElem?_regs_*` versions are in simp-normal form. -/
 @[simp] theorem eval_decodeExpr (f : Frame) : decodeExpr.eval f.regs = decodeCode f.c1 f.c2 f.r0 :=
   rfl
 
+/-- Every register of `f.regs` satisfies `p` iff each field of `f` does. -/
 theorem forall_mem_regs {p : ℕ → Prop} (f : Frame) :
     (∀ v ∈ f.regs, p v) ↔ p f.r0 ∧ p f.c1 ∧ p f.c2 ∧ p f.T ∧ p f.m ∧ p f.e ∧ p f.A ∧ p f.M ∧
       p f.P ∧ p f.h ∧ p f.E ∧ p f.be ∧ p f.kk ∧ p f.aux := by
@@ -344,18 +345,16 @@ theorem dblLoop_m_runs {g : List ℕ} {B N : ℕ} {f : Frame}
   have h := runs_loop_count (P := P) (w := w) (W := W) (G := G) (a := .const 0) (b := .reg 5)
     (s := .seq (.assign 4 (.mul (.const 2) (.reg 4))) (.assign 5 (.sub (.reg 5) (.const 1))))
     (N := N) (n := f.e) (fun j => (g, { f with m := f.m * 2 ^ j, e := f.e - j }.regs))
-    (fun j hj => by simp [-List.getD_eq_getElem?_getD]; omega)
-    (by simp [-List.getD_eq_getElem?_getD])
+    (fun j hj => by
+      frame_norm
+      omega)
+    (by simp)
     (hF _ (by have := hle f.e le_rfl; frame_bound))
     (fun j hj => by
       have h₁ := hle j hj.le
       have h₂ := hle (j + 1) hj
-      exact .seq (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with m := f.m * 2 ^ (j + 1), e := f.e - j } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, pow_succ, mul_comm, mul_left_comm]))
-        (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with m := f.m * 2 ^ (j + 1), e := f.e - (j + 1) } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, Nat.sub_sub])))
+      have heq : 2 * (f.m * 2 ^ j) = f.m * 2 ^ (j + 1) := by ring
+      frame_steps [heq, Nat.sub_sub])
   simpa [dblLoop] using h
 
 theorem dblLoop_M_runs {g : List ℕ} {B N : ℕ} {f : Frame}
@@ -368,18 +367,16 @@ theorem dblLoop_M_runs {g : List ℕ} {B N : ℕ} {f : Frame}
   have h := runs_loop_count (P := P) (w := w) (W := W) (G := G) (a := .const 0) (b := .reg 5)
     (s := .seq (.assign 7 (.mul (.const 2) (.reg 7))) (.assign 5 (.sub (.reg 5) (.const 1))))
     (N := N) (n := f.e) (fun j => (g, { f with M := f.M * 2 ^ j, e := f.e - j }.regs))
-    (fun j hj => by simp [-List.getD_eq_getElem?_getD]; omega)
-    (by simp [-List.getD_eq_getElem?_getD])
+    (fun j hj => by
+      frame_norm
+      omega)
+    (by simp)
     (hF _ (by have := hle f.e le_rfl; frame_bound))
     (fun j hj => by
       have h₁ := hle j hj.le
       have h₂ := hle (j + 1) hj
-      exact .seq (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with M := f.M * 2 ^ (j + 1), e := f.e - j } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, pow_succ, mul_comm, mul_left_comm]))
-        (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with M := f.M * 2 ^ (j + 1), e := f.e - (j + 1) } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, Nat.sub_sub])))
+      have heq : 2 * (f.M * 2 ^ j) = f.M * 2 ^ (j + 1) := by ring
+      frame_steps [heq, Nat.sub_sub])
   simpa [dblLoop] using h
 
 /-! ### One term -/
@@ -588,8 +585,8 @@ theorem eLoop_runs {pl dx dy J D b N B t m a : ℕ} {Ok : List ℕ → Prop}
     (fun i => (write g pl t, { f with
       r0 := 0, m := m, e := i, P := 2 ^ i,
       A := addMod a (∑ e ∈ range i, pairVal (x g) (y g) (t + f.h - e) m e) f.M }.regs))
-    (fun i hi => by simpa [-List.getD_eq_getElem?_getD] using hi)
-    (by simp [-List.getD_eq_getElem?_getD])
+    (fun i hi => by simpa using hi)
+    (by simp)
     (hR.frame ht _ (by
       have := addMod_lt hM0 a (∑ e ∈ range f.E, pairVal (x g) (y g) (t + f.h - e) m e)
       simp only [Frame.forall_mem_regs] at hf ⊢
@@ -638,8 +635,8 @@ theorem bandLoop_runs {pl dx dy J D b N B t a : ℕ} {Ok : List ℕ → Prop}
       r0 := 0, m := f.m + i, e := 0, P := 1,
       A := addMod a (∑ m ∈ Ico f.m (f.m + i), ∑ e ∈ range f.E,
         pairVal (x g) (y g) (t + f.h - e) m e) f.M }.regs))
-    (fun i hi => by simp [-List.getD_eq_getElem?_getD]; omega)
-    (by simp [-List.getD_eq_getElem?_getD]; omega)
+    (fun i hi => by simpa [Expr.eval, Nat.add_comm] using Nat.add_lt_of_lt_sub hi)
+    (by simpa [Expr.eval] using le_add_tsub)
     (hR.frame ht _ (by
       have := addMod_lt hM0 a (∑ m ∈ Ico f.m (f.m + (f.be - f.m)), ∑ e ∈ range f.E,
         pairVal (x g) (y g) (t + f.h - e) m e)
@@ -705,12 +702,11 @@ theorem bandNeed_of {f : Frame} {t D b : ℕ} (hD : 8 ≤ D) (hc2 : f.c2 = 0) (h
     (hM : f.M ≤ 2 ^ (f.h + 4)) (hkk : f.kk ≤ f.m + 64) (haux : f.aux ≤ f.m + 64) :
     BandNeed f t D b (D * t + (b + 16 * D + 2000)) := by
   intro m e A c hm hmbe he hs hA hc
-  have hlen : ∀ v : ℕ, ∀ L, v < 2 ^ L → (encNat v).length ≤ L :=
-    fun v L h => length_encNat_le_of_lt_two_pow h
   have hP : 2 ^ e < 2 ^ (f.h + 4) := Nat.pow_lt_pow_right (by norm_num) (by omega)
-  have lA := hlen A (f.h + 4) (by omega)
-  have lM := hlen f.M (f.h + 5) (hM.trans_lt (Nat.pow_lt_pow_right (by norm_num) (by omega)))
-  have lP := hlen (2 ^ e) (f.h + 4) hP
+  have lA := length_encNat_le_of_lt_two_pow (a := A) (p := f.h + 4) (by omega)
+  have lM := length_encNat_le_of_lt_two_pow (a := f.M) (p := f.h + 5)
+    (hM.trans_lt (Nat.pow_lt_pow_right (by norm_num) (by omega)))
+  have lP := length_encNat_le_of_lt_two_pow hP
   have lsmall : ∀ v, v ≤ 4 * f.m + 64 → (encNat v).length ≤ f.m / 8 + 8 := fun v hv =>
     (length_encNat_le_div v).trans (by omega)
   have l0 := lsmall 0 (by omega)
@@ -726,30 +722,20 @@ theorem bandNeed_of {f : Frame} {t D b : ℕ} (hD : 8 ≤ D) (hc2 : f.c2 = 0) (h
   -- the widths of the two frames
   have w₁ : width { f with r0 := 0, c1 := 0, m := m, e := e, A := A, P := 2 ^ e }.regs ≤
       6 * f.h + 33 + 11 * (2 * (f.m / 8 + 8) + 1) := by
-    rw [width_regs]
-    dsimp only
-    rw [hc2, hT]
+    simp only [width_regs, hc2, hT]
     omega
   have w₂ : width { f with r0 := 0, c1 := c, T := t, m := m, e := e, A := A, P := 2 ^ e }.regs ≤
       6 * f.h + 33 + 10 * (2 * (f.m / 8 + 8) + 1) + 2 * (t / 32 + 6) + 1 := by
-    rw [width_regs]
-    dsimp only
-    rw [hc2]
+    simp only [width_regs, hc2]
     omega
   have hm2 : 7 * m ≤ 4 * t + 64 := by omega
-  have h₁ : D * (t + f.h - e - m) + 8 * (t + 16 - (t + f.h - e - m)) ≤ D * (t + 16) := by
-    have : 8 * (t + 16 - (t + f.h - e - m)) ≤ D * (t + 16 - (t + f.h - e - m)) :=
-      Nat.mul_le_mul_right _ hD
-    calc D * (t + f.h - e - m) + 8 * (t + 16 - (t + f.h - e - m))
-        ≤ D * (t + f.h - e - m) + D * (t + 16 - (t + f.h - e - m)) := by omega
-      _ = D * (t + 16) := by rw [← Nat.mul_add]; congr 1; omega
-  have h₂ : D * m + 8 * (t - m) ≤ D * (t + 16) := by
-    have : 8 * (t - m) ≤ D * (t - m) := Nat.mul_le_mul_right _ hD
-    calc D * m + 8 * (t - m) ≤ D * m + D * (t - m) := by omega
-      _ ≤ D * (t + 16) := by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ (by omega)
+  have h₁ : D * (t + f.h - e - m) + 8 * (t + 16 - (t + f.h - e - m)) ≤ D * (t + 16) :=
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hD) _).trans_eq
+      (by rw [← Nat.mul_add]; exact congrArg (D * ·) (by omega))
+  have h₂ : D * m + 8 * (t - m) ≤ D * (t + 16) :=
+    (Nat.add_le_add_left (Nat.mul_le_mul_right _ hD) _).trans
+      (by rw [← Nat.mul_add]; exact Nat.mul_le_mul_left _ (by omega))
   have h₃ : D * (t + 16) = D * t + 16 * D := by ring
-  constructor
-  · omega
-  · omega
+  exact ⟨by omega, by omega⟩
 
 end Turing.CounterProgram.WithCalls.Digits

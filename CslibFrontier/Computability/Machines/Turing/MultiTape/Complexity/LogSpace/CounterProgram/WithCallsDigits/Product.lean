@@ -54,18 +54,16 @@ private theorem halfLoop_runs {g : List ℕ} {B N : ℕ} {f : Frame}
   have h := runs_loop_count (P := P) (w := w) (W := W) (G := G) (a := .const 0) (b := .reg 5)
     (s := .seq (.assign 6 (.div (.reg 6) (.const 2))) (.assign 5 (.sub (.reg 5) (.const 1))))
     (N := N) (n := f.e) (fun j => (g, { f with A := f.A / 2 ^ j, e := f.e - j }.regs))
-    (fun j hj => by simp [-List.getD_eq_getElem?_getD]; omega)
-    (by simp [-List.getD_eq_getElem?_getD])
+    (fun j hj => by
+      frame_norm
+      omega)
+    (by simp)
     (hF _ (by have := hle f.e; frame_bound))
     (fun j hj => by
       have h₁ := hle j
       have h₂ := hle (j + 1)
-      exact .seq (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with A := f.A / 2 ^ (j + 1), e := f.e - j } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, pow_succ, Nat.div_div_eq_div_mul]))
-        (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with A := f.A / 2 ^ (j + 1), e := f.e - (j + 1) } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, Nat.sub_sub])))
+      have heq : f.A / 2 ^ j / 2 = f.A / 2 ^ (j + 1) := by rw [Nat.div_div_eq_div_mul, ← pow_succ]
+      frame_steps [heq, Nat.sub_sub])
   simpa [halfLoop] using h
 
 /-! ### One band -/
@@ -263,8 +261,8 @@ theorem bandsLoop_runs {pl dx dy J D b B t : ℕ} {Ok : List ℕ → Prop}
     (s := bandBody pl dx dy) (N := D * t + (b + 16 * D + 2000)) (n := maxBand t)
     (fun i => (write g pl t, (fr i).regs))
     (fun i hi => by
-      rcases i with _ | i <;> simp [-List.getD_eq_getElem?_getD, fr, hkk, bandFrame] <;> omega)
-    (by simp [-List.getD_eq_getElem?_getD, fr, bandFrame, hn])
+      rcases i with _ | i <;> simp [fr, hkk, bandFrame] <;> omega)
+    (by simp [fr, bandFrame, hn])
     (hR.frame (by omega) _ (by rw [hn]; exact hfr n (by omega)))
     (fun i hi => by
       set k := maxBand t - (i + 1) with hk
@@ -322,19 +320,18 @@ private theorem logLoop_runs {g : List ℕ} {B N t : ℕ} {f : Frame}
     (N := N) (n := L) (fun j => (g, { f with r0 := t, M := 2 ^ j, kk := j }.regs))
     (fun j hj => by
       have := hle (j + 1) hj
-      simp [-List.getD_eq_getElem?_getD, pow_succ] at this ⊢; omega)
-    (by simp [-List.getD_eq_getElem?_getD, pow_succ] at hL2 ⊢; omega)
+      simp [pow_succ] at this ⊢
+      omega)
+    (by
+      simp [pow_succ] at hL2 ⊢
+      omega)
     (hF _ (by have := hjL L le_rfl; frame_bound))
     (fun j hj => by
       have h₁ := hle j hj.le
       have h₂ := hle (j + 1) hj
       have h₃ := hjL j hj.le
-      exact .seq (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with r0 := t, M := 2 ^ (j + 1), kk := j } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD, pow_succ, mul_comm]))
-        (runs_assign_eq (hF _ (by frame_bound))
-        (hF { f with r0 := t, M := 2 ^ (j + 1), kk := j + 1 } (by frame_bound))
-        (by simp [-List.getD_eq_getElem?_getD])))
+      have heq : 2 * 2 ^ j = 2 ^ (j + 1) := by rw [pow_succ']
+      frame_steps [heq])
   simpa [logLoop] using h
 
 /-- The residue `bandFoldMod` of all bands of the product at the place in the place register
