@@ -45,7 +45,10 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
    and exploit the last-element identity `insert eₙ X = Y`, `Y.erase eₙ = X` so the final element
    needs no new oracle calls. Both `doubleGreedyDetQuery` and `doubleGreedyRandQuery` make
    **exactly** `2 * xs.toFinset.card` value-oracle queries on every oracle and every sample path
-   (with `doubleGreedyRandQuery` charging `xs.toFinset.card` coin flips separately via `SumQuery`).
+   (with `doubleGreedyRandQuery` charging `xs.toFinset.card` element-indexed independent coin flips
+   `CoinQuery α` separately via `SumQuery`, so sample-path evaluation and query counts quantify over
+   arbitrary independent per-element Bernoulli outcomes even when distinct steps share the same
+   bias).
    *Scope note:* [BuchbinderFeldmanNaorSchwartz2015] Theorems 1.1–1.2 define linear time on p. 1386
    as `O(n)` value-oracle queries and `O(n)` other operations; this module formalizes the
    approximation guarantees (under the weaker boundary nonnegativity hypotheses `0 ≤ f ∅` and
@@ -58,8 +61,9 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
   deterministic Double Greedy algorithms (Algorithm 1).
 * `Cslib.Algorithms.Lean.Submodular.doubleGreedyRandM`, `doubleGreedyRand`: monadic randomized
   Double Greedy and its `PMF (Finset α)` law (Algorithm 2).
-* `Cslib.Query.doubleGreedyDetQuery`, `Cslib.Query.CoinQuery`, `Cslib.Query.doubleGreedyRandQuery`,
-  `Cslib.Query.doubleGreedyRandHandler`: `FreeM` oracle programs and `PMF` interpreter for exact
+* `Cslib.Query.doubleGreedyDetQuery`, `Cslib.Query.CoinQuery`, `Cslib.Query.CoinQuery.oracleOf`,
+  `Cslib.Query.doubleGreedyRandQuery`, `Cslib.Query.doubleGreedyRandHandler`: `FreeM` oracle
+  programs (with element-indexed coin flips `CoinQuery α`) and `PMF` interpreter for exact
   value-query and coin-flip counting.
 
 ## Main results
@@ -68,16 +72,18 @@ the `n = xs.toFinset.card` distinct ground elements `e₁, …, eₙ`:
   `le_three_nsmul_doubleGreedyDet`, `div_three_le_doubleGreedyDet`: deterministic `1/3`
   approximation (`f OPT + f ∅ + f U ≤ 3 • f (doubleGreedyDet f xs)` without monotonicity;
   [BuchbinderFeldmanNaorSchwartz2015], §2 Lemma 2.2 and Proof of Theorem 1.1, pp. 1387–1388).
-* `doubleGreedyRand_support_subset`, `two_mul_add_add_le_four_mul_expected_doubleGreedyRand`,
-  `div_two_le_expected_doubleGreedyRand`: randomized `1/2` approximation in expectation
-  (`2 * f OPT + f ∅ + f U ≤ 4 * E[f(S)]` without monotonicity;
-  [BuchbinderFeldmanNaorSchwartz2015], §3 Lemma 3.1 and Proof of Theorem 1.2, pp. 1389–1392).
+* `doubleGreedyRand_support_subset`, `doubleGreedyRand_apply_toReal`,
+  `two_mul_add_add_le_four_mul_expected_doubleGreedyRand`, `div_two_le_expected_doubleGreedyRand`:
+  randomized `1/2` approximation in expectation (`2 * f OPT + f ∅ + f U ≤ 4 * E[f(S)]` without
+  monotonicity; [BuchbinderFeldmanNaorSchwartz2015], §3 Lemma 3.1 and Proof of Theorem 1.2,
+  pp. 1389–1392) and exact conditional-Bernoulli product formula for the distribution law.
 * `eval_doubleGreedyDetQuery`, `countQueries_doubleGreedyDetQuery_eq`,
   `doubleGreedyDetQuery_upperBound`: exact `2 * xs.toFinset.card` deterministic value-query count.
-* `liftM_doubleGreedyRandQuery`, `countInl_doubleGreedyRandQuery_eq`,
-  `countInr_doubleGreedyRandQuery_eq`: distributional soundness and exact `2 * xs.toFinset.card`
-  per-sample-path value-query count (and `xs.toFinset.card` coin flips) for randomized Double
-  Greedy.
+* `liftM_doubleGreedyRandQuery`, `eval_doubleGreedyRandQuery_combine`,
+  `countInl_doubleGreedyRandQuery_eq`, `countInr_doubleGreedyRandQuery_eq`: distributional
+  soundness, arbitrary per-element sample-path realization, and exact `2 * xs.toFinset.card`
+  per-sample-path value-query count (and `xs.toFinset.card` indexed coin flips) for randomized
+  Double Greedy.
 * `exists_tight_doubleGreedyDet`, `exists_doubleGreedyRand_beats_det_and_third`: asymptotic
   `1/3` tightness of deterministic Double Greedy ([BuchbinderFeldmanNaorSchwartz2015], §2.1
   Theorem 2.3, pp. 1388–1389, realized by a 3-vertex weighted digraph) and a concrete non-monotone
@@ -187,19 +193,19 @@ end Invariants
 section GenericLoop
 
 /-- Monadic cached Double Greedy loop parameterized by value-oracle callback `evalSet` and
-step-decision callback `choose a b`, issuing `2` oracle calls per non-final element and `0` on the
+step-decision callback `choose e a b`, issuing `2` oracle calls per non-final element and `0` on the
 final element via `insert e X = Y`, `Y.erase e = X`. -/
 private def doubleGreedyLoopM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq α] [Sub β]
-    (evalSet : Finset α → m β) (choose : β → β → m Bool)
+    (evalSet : Finset α → m β) (choose : α → β → β → m Bool)
     (X Y : Finset α) (valX valY : β) : List α → m (Finset α)
   | [] => return X
   | [e] => do
-    let take ← choose (valY - valX) (valX - valY)
+    let take ← choose e (valY - valX) (valX - valY)
     return if take then insert e X else X
   | e :: e' :: es => do
     let vX' ← evalSet (insert e X)
     let vY' ← evalSet (Y.erase e)
-    let take ← choose (vX' - valX) (vY' - valY)
+    let take ← choose e (vX' - valX) (vY' - valY)
     if take then
       doubleGreedyLoopM evalSet choose (insert e X) Y vX' valY (e' :: es)
     else
@@ -207,7 +213,7 @@ private def doubleGreedyLoopM {α β : Type} {m : Type → Type*} [Monad m] [Dec
 
 /-- Generic cached monadic Double Greedy entry point on `xs.eraseDups`. -/
 private def doubleGreedyRunM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq α] [Sub β]
-    (evalSet : Finset α → m β) (choose : β → β → m Bool) (xs : List α) : m (Finset α) :=
+    (evalSet : Finset α → m β) (choose : α → β → β → m Bool) (xs : List α) : m (Finset α) :=
   match xs.eraseDups with
   | [] => return ∅
   | e :: es => do
@@ -218,11 +224,11 @@ private def doubleGreedyRunM {α β : Type} {m : Type → Type*} [Monad m] [Deci
 
 /-- Uncached monadic Double Greedy loop used as the analysis specification. -/
 private def doubleGreedyRawM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq α] [Sub β]
-    (f : Finset α → β) (choose : β → β → m Bool) :
+    (f : Finset α → β) (choose : α → β → β → m Bool) :
     Finset α → Finset α → List α → m (Finset α)
   | X, _, [] => return X
   | X, Y, e :: es => do
-    let take ← choose (f (insert e X) - f X) (f (Y.erase e) - f Y)
+    let take ← choose e (f (insert e X) - f X) (f (Y.erase e) - f Y)
     if take then
       doubleGreedyRawM f choose (insert e X) Y es
     else
@@ -231,10 +237,11 @@ private def doubleGreedyRawM {α β : Type} {m : Type → Type*} [Monad m] [Deci
 variable {α β : Type} [DecidableEq α] [Sub β] {m n : Type → Type*} [Monad m] [Monad n]
 
 private theorem map_doubleGreedyLoopM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (evalSet : Finset α → m β) (choose : β → β → m Bool)
+    (evalSet : Finset α → m β) (choose : α → β → β → m Bool)
     (X Y : Finset α) (valX valY : β) (es : List α) :
     φ (doubleGreedyLoopM evalSet choose X Y valX valY es) =
-      doubleGreedyLoopM (fun T => φ (evalSet T)) (fun a b => φ (choose a b)) X Y valX valY es := by
+      doubleGreedyLoopM (fun T => φ (evalSet T)) (fun e a b => φ (choose e a b))
+        X Y valX valY es := by
   match es with
   | [] => exact hφ.map_pure _
   | [e] => simp [doubleGreedyLoopM, hφ.map_pure, hφ.map_bind]
@@ -243,14 +250,14 @@ private theorem map_doubleGreedyLoopM {φ : {γ : Type} → m γ → n γ} (hφ 
       map_doubleGreedyLoopM hφ evalSet choose _ _ _ _ (e' :: es)]
 
 private theorem map_doubleGreedyRunM {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (evalSet : Finset α → m β) (choose : β → β → m Bool) (xs : List α) :
+    (evalSet : Finset α → m β) (choose : α → β → β → m Bool) (xs : List α) :
     φ (doubleGreedyRunM evalSet choose xs) =
-      doubleGreedyRunM (fun T => φ (evalSet T)) (fun a b => φ (choose a b)) xs := by
+      doubleGreedyRunM (fun T => φ (evalSet T)) (fun e a b => φ (choose e a b)) xs := by
   unfold doubleGreedyRunM
   cases xs.eraseDups <;> simp [hφ.map_pure, hφ.map_bind, map_doubleGreedyLoopM hφ]
 
 private theorem doubleGreedyLoopM_eq_raw [LawfulMonad m] (f : Finset α → β)
-    (choose : β → β → m Bool) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
+    (choose : α → β → β → m Bool) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
     doubleGreedyLoopM (fun S => pure (f S)) choose X Y (f X) (f Y) es =
       doubleGreedyRawM f choose X Y es := by
   match es with
@@ -265,7 +272,7 @@ private theorem doubleGreedyLoopM_eq_raw [LawfulMonad m] (f : Finset α → β)
       | true => doubleGreedyLoopM_eq_raw f choose (insert e X) Y (e' :: rest) h.step_insert)
 
 private theorem doubleGreedyRunM_eq_raw [LawfulMonad m] (f : Finset α → β)
-    (choose : β → β → m Bool) (xs : List α) :
+    (choose : α → β → β → m Bool) (xs : List α) :
     doubleGreedyRunM (fun S => pure (f S)) choose xs =
       doubleGreedyRawM f choose ∅ xs.toFinset xs.eraseDups := by
   unfold doubleGreedyRunM
@@ -306,7 +313,7 @@ def doubleGreedyDet {α β : Type*} [DecidableEq α] [Sub β] [LE β] [Decidable
 def doubleGreedyDetM {α β : Type} {m : Type → Type*} [Monad m] [DecidableEq α]
     [Sub β] [LE β] [DecidableLE β]
     (evalSet : Finset α → m β) (xs : List α) : m (Finset α) :=
-  doubleGreedyRunM evalSet (fun a b => return decide (b ≤ a)) xs
+  doubleGreedyRunM evalSet (fun _ a b => return decide (b ≤ a)) xs
 
 /-! ### Monad homomorphism and `pure`/`Id.run` bridges -/
 
@@ -317,7 +324,7 @@ variable {α β : Type} [DecidableEq α] [Sub β] [LE β] [DecidableLE β]
 
 private theorem doubleGreedyRawM_det [LawfulMonad m] (f : Finset α → β)
     (X Y : Finset α) (es : List α) :
-    doubleGreedyRawM f (fun a b => (pure (decide (b ≤ a)) : m Bool)) X Y es =
+    doubleGreedyRawM f (fun _ a b => (pure (decide (b ≤ a)) : m Bool)) X Y es =
       pure (doubleGreedyDetRaw f X Y es) := by
   induction es generalizing X Y <;>
     simp [doubleGreedyRawM, doubleGreedyDetRaw, apply_ite pure, *]
@@ -338,7 +345,7 @@ theorem _root_.Cslib.IsMonadHom.map_doubleGreedyDetM
     φ (doubleGreedyDetM evalSet xs) =
       doubleGreedyDetM (fun T => φ (evalSet T)) xs := by
   simpa only [doubleGreedyDetM, hφ.map_pure] using
-    map_doubleGreedyRunM hφ evalSet (fun a b => return decide (b ≤ a)) xs
+    map_doubleGreedyRunM hφ evalSet (fun _ a b => return decide (b ≤ a)) xs
 
 end DetBridges
 
@@ -429,7 +436,7 @@ section Randomized
 /-- Branch probability `a' / (a' + b')` (`1` when `a' + b' = 0`, matching footnote `*` of
 Algorithm 2 in [BuchbinderFeldmanNaorSchwartz2015], p. 1390) where `a' = max a 0`, `b' = max b 0`.
 -/
-private noncomputable def doubleGreedyProb (a b : ℝ) : unitInterval :=
+@[expose] noncomputable def doubleGreedyProb (a b : ℝ) : unitInterval :=
   let a' := max a 0
   let b' := max b 0
   if a' + b' = 0 then 1
@@ -453,18 +460,18 @@ private theorem doubleGreedyProb_one_step {a b : ℝ} (hab : 0 ≤ a + b) :
       rcases le_total a 0 with ha | ha <;> rcases le_total b 0 with hb | hb <;>
       simp only [max_eq_right, max_eq_left, ha, hb] <;> nlinarith [sq_nonneg (a - b)]
 
-/-- Monadic randomized Double Greedy algorithm with value-oracle callback `evalSet` and coin-flip
-callback `flip`. -/
+/-- Monadic randomized Double Greedy algorithm with value-oracle callback `evalSet` and
+element-indexed coin-flip callback `flip e p`. -/
 noncomputable def doubleGreedyRandM {α : Type} {m : Type → Type*} [Monad m]
-    [DecidableEq α] (evalSet : Finset α → m ℝ) (flip : unitInterval → m Bool)
+    [DecidableEq α] (evalSet : Finset α → m ℝ) (flip : α → unitInterval → m Bool)
     (xs : List α) : m (Finset α) :=
-  doubleGreedyRunM evalSet (fun a b => flip (doubleGreedyProb a b)) xs
+  doubleGreedyRunM evalSet (fun e a b => flip e (doubleGreedyProb a b)) xs
 
 /-- Randomized Double Greedy algorithm ([BuchbinderFeldmanNaorSchwartz2015]) as a `PMF (Finset α)`
 distribution over subsets of `xs.toFinset`. -/
 @[expose] noncomputable def doubleGreedyRand {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (xs : List α) : PMF (Finset α) :=
-  doubleGreedyRandM (fun S => PMF.pure (f S)) coin xs
+  doubleGreedyRandM (fun S => PMF.pure (f S)) (fun _ p => coin p) xs
 
 @[simp] theorem doubleGreedyRand_nil {α : Type} [DecidableEq α] (f : Finset α → ℝ) :
     doubleGreedyRand f [] = PMF.pure ∅ := by
@@ -473,21 +480,41 @@ distribution over subsets of `xs.toFinset`. -/
 @[grind .]
 theorem _root_.Cslib.IsMonadHom.map_doubleGreedyRandM {α : Type} {m n : Type → Type*}
     [Monad m] [Monad n] [DecidableEq α] {φ : {γ : Type} → m γ → n γ} (hφ : IsMonadHom m n φ)
-    (evalSet : Finset α → m ℝ) (flip : unitInterval → m Bool) (xs : List α) :
+    (evalSet : Finset α → m ℝ) (flip : α → unitInterval → m Bool) (xs : List α) :
     φ (doubleGreedyRandM evalSet flip xs) =
-      doubleGreedyRandM (fun T => φ (evalSet T)) (fun p => φ (flip p)) xs :=
-  map_doubleGreedyRunM hφ evalSet (fun a b => flip (doubleGreedyProb a b)) xs
+      doubleGreedyRandM (fun T => φ (evalSet T)) (fun e p => φ (flip e p)) xs :=
+  map_doubleGreedyRunM hφ evalSet (fun e a b => flip e (doubleGreedyProb a b)) xs
+
+private theorem doubleGreedyRawM_coins {α β : Type} {m : Type → Type*} [Monad m] [LawfulMonad m]
+    [DecidableEq α] [Sub β] (f : Finset α → β) (coins : α → Bool)
+    (X Y : Finset α) (es : List α) :
+    doubleGreedyRawM f (fun e _ _ => (pure (coins e) : m Bool)) X Y es =
+      pure (X ∪ es.toFinset.filter (fun e => coins e = true)) := by
+  induction es generalizing X Y with
+  | nil => simp [doubleGreedyRawM]
+  | cons e es ih =>
+    simp only [doubleGreedyRawM, pure_bind]
+    cases hc : coins e <;>
+      simp [ih, hc, Finset.filter_insert, Finset.insert_union, Finset.union_insert]
+
+@[simp] theorem doubleGreedyRandM_pure_coins {α : Type} {m : Type → Type*}
+    [Monad m] [LawfulMonad m] [DecidableEq α]
+    (f : Finset α → ℝ) (coins : α → Bool) (xs : List α) :
+    doubleGreedyRandM (fun T => (pure (f T) : m ℝ)) (fun e _ => pure (coins e)) xs =
+      pure (xs.toFinset.filter (fun e => coins e = true)) := by
+  rw [doubleGreedyRandM, doubleGreedyRunM_eq_raw, doubleGreedyRawM_coins]
+  simp [List.toFinset_eraseDups]
 
 /-! ### Uncached `PMF` specification, support finiteness, and `1/2` approximation -/
 
 private noncomputable abbrev doubleGreedyRandRaw {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) : Finset α → Finset α → List α → PMF (Finset α) :=
-  doubleGreedyRawM f (fun a b => coin (doubleGreedyProb a b))
+  doubleGreedyRawM f (fun _ a b => coin (doubleGreedyProb a b))
 
 private theorem doubleGreedyRand_eq_raw {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (xs : List α) :
     doubleGreedyRand f xs = doubleGreedyRandRaw f ∅ xs.toFinset xs.eraseDups :=
-  doubleGreedyRunM_eq_raw (m := PMF) f (fun a b => coin (doubleGreedyProb a b)) xs
+  doubleGreedyRunM_eq_raw (m := PMF) f (fun _ a b => coin (doubleGreedyProb a b)) xs
 
 private theorem doubleGreedyRandRaw_support_subset {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
@@ -508,6 +535,64 @@ theorem doubleGreedyRand_support_subset {α : Type} [DecidableEq α]
     S ⊆ xs.toFinset :=
   doubleGreedyRandRaw_support_subset f ∅ xs.toFinset xs.eraseDups (LoopInv.init xs) S
     (doubleGreedyRand_eq_raw f xs ▸ hS)
+
+private theorem doubleGreedyRandRaw_subset_support {α : Type} [DecidableEq α]
+    (f : Finset α → ℝ) (X Y : Finset α) (es : List α) :
+    ∀ S ∈ (doubleGreedyRandRaw f X Y es).support, X ⊆ S := by
+  induction es generalizing X Y with
+  | nil => simp [doubleGreedyRandRaw, doubleGreedyRawM, monad_pure_eq_pure]
+  | cons e es ih =>
+    intro S hS
+    rw [doubleGreedyRandRaw, doubleGreedyRawM, monad_bind_eq_bind, PMF.mem_support_bind_iff] at hS
+    exact hS.elim fun
+      | false, ⟨_, hSb⟩ => ih _ _ S hSb
+      | true, ⟨_, hSb⟩ => (Finset.subset_insert e X).trans (ih _ _ S hSb)
+
+/-- Product of independent conditional Bernoulli step probabilities along the unique sample path of
+`doubleGreedyRand` producing subset `S`. -/
+@[expose] noncomputable def doubleGreedyPathProb {α : Type} [DecidableEq α]
+    (f : Finset α → ℝ) (S : Finset α) : Finset α → Finset α → List α → ℝ
+  | _, _, [] => 1
+  | X, Y, e :: es =>
+    let p : ℝ := doubleGreedyProb (f (insert e X) - f X) (f (Y.erase e) - f Y)
+    if e ∈ S then p * doubleGreedyPathProb f S (insert e X) Y es
+    else (1 - p) * doubleGreedyPathProb f S X (Y.erase e) es
+
+private theorem doubleGreedyRandRaw_apply_toReal {α : Type} [DecidableEq α]
+    (f : Finset α → ℝ) (X Y : Finset α) (es : List α) (h : LoopInv X Y es)
+    {S : Finset α} (hXS : X ⊆ S) (hSY : S ⊆ Y) :
+    (doubleGreedyRandRaw f X Y es S).toReal = doubleGreedyPathProb f S X Y es := by
+  induction es generalizing X Y with
+  | nil =>
+    have hSX : S = X := Finset.Subset.antisymm (h.eq_of_nil ▸ hSY) hXS
+    simp [doubleGreedyRandRaw, doubleGreedyRawM, doubleGreedyPathProb, monad_pure_eq_pure, hSX]
+  | cons e es ih =>
+    rw [doubleGreedyRandRaw, doubleGreedyRawM, monad_bind_eq_bind,
+      Cslib.Probability.PMF.bind_apply_toReal, Fintype.sum_bool]
+    simp only [coin_apply_toReal, ↓reduceIte, Bool.false_eq_true, doubleGreedyPathProb]
+    by_cases heS : e ∈ S
+    · have h0 : doubleGreedyRandRaw f X (Y.erase e) es S = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
+          (Finset.notMem_erase e Y)
+            (doubleGreedyRandRaw_support_subset f X _ es h.step_erase S hmem heS)
+      simp only [heS, ↓reduceIte, h0, ENNReal.toReal_zero, mul_zero, add_zero]
+      rw [ih _ _ h.step_insert (Finset.insert_subset heS hXS) hSY]
+    · have h0 : doubleGreedyRandRaw f (insert e X) Y es S = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
+          heS (doubleGreedyRandRaw_subset_support f _ Y es S hmem (Finset.mem_insert_self e X))
+      simp only [heS, ↓reduceIte, h0, ENNReal.toReal_zero, mul_zero, zero_add]
+      rw [ih _ _ h.step_erase hXS (Finset.subset_erase.mpr ⟨hSY, heS⟩)]
+
+/-- Exact probability mass of any subset `S ⊆ xs.toFinset` under `doubleGreedyRand f xs`: equals
+the product of the independent per-element conditional Bernoulli probabilities along the unique
+sample path producing `S`. -/
+theorem doubleGreedyRand_apply_toReal {α : Type} [DecidableEq α]
+    (f : Finset α → ℝ) (xs : List α) {S : Finset α} (hS : S ⊆ xs.toFinset) :
+    (doubleGreedyRand f xs S).toReal =
+      doubleGreedyPathProb f S ∅ xs.toFinset xs.eraseDups := by
+  rw [doubleGreedyRand_eq_raw]
+  exact doubleGreedyRandRaw_apply_toReal f ∅ xs.toFinset xs.eraseDups (LoopInv.init xs)
+    (Finset.empty_subset S) hS
 
 private theorem doubleGreedyRandRaw_support_finite {α : Type} [DecidableEq α]
     (f : Finset α → ℝ) (X Y : Finset α) (es : List α) (h : LoopInv X Y es) :
@@ -662,27 +747,39 @@ namespace Cslib.Query
 
 open Cslib.Algorithms.Lean.Submodular
 
-/-- Query signature for a biased coin flip returning `Bool` for probability `p ∈ [0, 1]`. -/
-inductive CoinQuery : Type → Type where
-  | flip (p : unitInterval) : CoinQuery Bool
+/-- Indexed query signature for independent biased coin flips: `.flip idx p` draws a `Bool`
+coin of bias `p ∈ [0, 1]` at draw index `idx : ι`, so a deterministic sample-path oracle can
+assign independent outcomes to equal-bias flips at distinct indices. -/
+inductive CoinQuery (ι : Type) : Type → Type where
+  | flip (idx : ι) (p : unitInterval) : CoinQuery ι Bool
+
+/-- Turn a per-index coin realization `coins : ι → Bool` into a sample-path `CoinQuery ι` oracle. -/
+@[expose] def CoinQuery.oracleOf {ι : Type} (coins : ι → Bool) :
+    {γ : Type} → CoinQuery ι γ → γ
+  | _, .flip idx _ => coins idx
+
+@[simp] theorem CoinQuery.oracleOf_flip {ι : Type} (coins : ι → Bool) (idx : ι)
+    (p : unitInterval) :
+    CoinQuery.oracleOf coins (.flip idx p) = coins idx := rfl
 
 /-- Deterministic Double Greedy as a `FreeM (ValueQuery α β)` query program. -/
 @[expose] def doubleGreedyDetQuery {α β : Type} [DecidableEq α] [Sub β] [LE β] [DecidableLE β]
     (xs : List α) : FreeM (ValueQuery α β) (Finset α) :=
   doubleGreedyDetM ValueQuery.ask xs
 
-/-- Randomized Double Greedy as a `FreeM (SumQuery (ValueQuery α ℝ) CoinQuery)` query program
-charging value-oracle queries (`.inl`) and biased coin flips (`.inr`) separately. -/
+/-- Randomized Double Greedy as a `FreeM (SumQuery (ValueQuery α ℝ) (CoinQuery α))` query program
+charging value-oracle queries (`.inl`) and per-element indexed coin flips (`.inr`) separately. -/
 @[expose] noncomputable def doubleGreedyRandQuery {α : Type} [DecidableEq α]
-    (xs : List α) : FreeM (SumQuery (ValueQuery α ℝ) CoinQuery) (Finset α) :=
-  doubleGreedyRandM (fun S => SumQuery.liftInl (.value S)) (fun p => SumQuery.liftInr (.flip p)) xs
+    (xs : List α) : FreeM (SumQuery (ValueQuery α ℝ) (CoinQuery α)) (Finset α) :=
+  doubleGreedyRandM (fun S => SumQuery.liftInl (.value S))
+    (fun e p => SumQuery.liftInr (.flip e p)) xs
 
 private theorem cost_doubleGreedyLoopM {α β : Type} {F : Type → Type} [DecidableEq α] [Sub β]
     (oracle : {ι : Type} → F ι → ι) (weight : {ι : Type} → F ι → ℕ)
-    (evalSet : Finset α → FreeM F β) (choose : β → β → FreeM F Bool)
+    (evalSet : Finset α → FreeM F β) (choose : α → β → β → FreeM F Bool)
     {cEval cChoose : ℕ}
     (hEval : ∀ S, (evalSet S).cost oracle weight = cEval)
-    (hChoose : ∀ a b, (choose a b).cost oracle weight = cChoose)
+    (hChoose : ∀ e a b, (choose e a b).cost oracle weight = cChoose)
     (X Y : Finset α) (valX valY : β) (es : List α) :
     (doubleGreedyLoopM evalSet choose X Y valX valY es).cost oracle weight =
       2 * cEval * (es.length - 1) + cChoose * es.length := by
@@ -698,10 +795,10 @@ private theorem cost_doubleGreedyLoopM {α β : Type} {F : Type → Type} [Decid
 
 private theorem cost_doubleGreedyRunM {α β : Type} {F : Type → Type} [DecidableEq α] [Sub β]
     (oracle : {ι : Type} → F ι → ι) (weight : {ι : Type} → F ι → ℕ)
-    (evalSet : Finset α → FreeM F β) (choose : β → β → FreeM F Bool)
+    (evalSet : Finset α → FreeM F β) (choose : α → β → β → FreeM F Bool)
     {cEval cChoose : ℕ}
     (hEval : ∀ S, (evalSet S).cost oracle weight = cEval)
-    (hChoose : ∀ a b, (choose a b).cost oracle weight = cChoose)
+    (hChoose : ∀ e a b, (choose e a b).cost oracle weight = cChoose)
     (xs : List α) :
     (doubleGreedyRunM evalSet choose xs).cost oracle weight =
       (2 * cEval + cChoose) * xs.toFinset.card := by
@@ -734,8 +831,8 @@ against every oracle (no Word-RAM/TM bound is claimed for non-oracle operations)
 theorem countQueries_doubleGreedyDetQuery_eq
     (oracle : {ι : Type} → ValueQuery α β ι → ι) (xs : List α) :
     (doubleGreedyDetQuery xs).countQueries oracle = 2 * xs.toFinset.card :=
-  cost_doubleGreedyRunM oracle (fun _ => 1) ValueQuery.ask (fun a b => return decide (b ≤ a))
-    (ValueQuery.countQueries_ask oracle) (fun _ _ => rfl) xs
+  cost_doubleGreedyRunM oracle (fun _ => 1) ValueQuery.ask (fun _ a b => return decide (b ≤ a))
+    (ValueQuery.countQueries_ask oracle) (fun _ _ _ => rfl) xs
 
 /-- Uniform `Cslib.Query.UpperBound`: `doubleGreedyDetQuery` uses at most `2 * n` value queries
 on inputs of length at most `n`. -/
@@ -751,40 +848,55 @@ section RandQuery
 
 variable {α : Type} [DecidableEq α]
 
-/-- Distributional interpreter of `SumQuery (ValueQuery α ℝ) CoinQuery` into `PMF`: answers
-value queries deterministically with `f` and coin queries with `Cslib.Probability.PMF.coin`. -/
+/-- Distributional interpreter of `SumQuery (ValueQuery α ℝ) (CoinQuery α)` into `PMF`: answers
+value queries deterministically with `f` and each indexed coin query with an independent
+`Cslib.Probability.PMF.coin`. -/
 @[expose] noncomputable def doubleGreedyRandHandler (f : Finset α → ℝ) :
-    {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → PMF ι
+    {ι : Type} → SumQuery (ValueQuery α ℝ) (CoinQuery α) ι → PMF ι
   | _, .inl (.value S) => PMF.pure (f S)
-  | _, .inr (.flip p) => coin p
+  | _, .inr (.flip _ p) => coin p
 
 /-- Interpreting `doubleGreedyRandQuery xs` into `PMF` recovers `doubleGreedyRand f xs`. -/
 theorem liftM_doubleGreedyRandQuery (f : Finset α → ℝ) (xs : List α) :
     (doubleGreedyRandQuery xs).liftM (doubleGreedyRandHandler f) = doubleGreedyRand f xs := by
   simpa [doubleGreedyRandQuery, doubleGreedyRand, doubleGreedyRandHandler] using
     (FreeM.isMonadHom_liftM (m := PMF) (doubleGreedyRandHandler f)).map_doubleGreedyRandM
-      (fun S => SumQuery.liftInl (.value S)) (fun p => SumQuery.liftInr (.flip p)) xs
+      (fun S => SumQuery.liftInl (.value S)) (fun e p => SumQuery.liftInr (.flip e p)) xs
+
+/-- Evaluating `doubleGreedyRandQuery xs` along an arbitrary per-element coin realization
+`coins : α → Bool` selects exactly the elements with `coins e = true` (even when distinct elements
+share the same flip bias). -/
+@[simp] theorem eval_doubleGreedyRandQuery_combine
+    (f : Finset α → ℝ) (coins : α → Bool) (xs : List α) :
+    (doubleGreedyRandQuery xs).eval
+        (SumQuery.combine (ValueQuery.oracleOf f) (CoinQuery.oracleOf coins)) =
+      xs.toFinset.filter (fun e => coins e = true) :=
+  Id.pure_injective <| by
+    simpa [doubleGreedyRandQuery, SumQuery.combine, ValueQuery.oracleOf, CoinQuery.oracleOf] using
+      (FreeM.isMonadHom_pure_eval
+        (SumQuery.combine (ValueQuery.oracleOf f) (CoinQuery.oracleOf coins))).map_doubleGreedyRandM
+        (fun S => SumQuery.liftInl (.value S)) (fun e p => SumQuery.liftInr (.flip e p)) xs
 
 /-- **Exact `2n` per-sample-path value-oracle query count** ([BuchbinderFeldmanNaorSchwartz2015],
 §1.1, p. 1386; Algorithm 2, p. 1390): along every sample path (for every value oracle and every
-sequence of coin outcomes), `doubleGreedyRandQuery xs` makes **exact** value-query count
-`2 * xs.toFinset.card` (no Word-RAM/TM bound is claimed for non-oracle operations). -/
+independent per-element coin assignment), `doubleGreedyRandQuery xs` makes **exact** value-query
+count `2 * xs.toFinset.card` (no Word-RAM/TM bound is claimed for non-oracle operations). -/
 theorem countInl_doubleGreedyRandQuery_eq
-    (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → ι) (xs : List α) :
+    (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) (CoinQuery α) ι → ι) (xs : List α) :
     SumQuery.countInl oracle (doubleGreedyRandQuery xs) = 2 * xs.toFinset.card :=
   cost_doubleGreedyRunM oracle SumQuery.weightInl _ _
     (fun S => SumQuery.countInl_liftInl oracle (.value S))
-    (fun a b => SumQuery.countInl_liftInr oracle (.flip (doubleGreedyProb a b))) xs
+    (fun e a b => SumQuery.countInl_liftInr oracle (.flip e (doubleGreedyProb a b))) xs
 
-/-- Along every sample path, `doubleGreedyRandQuery xs` performs **exact** coin-flip count
-`xs.toFinset.card`. -/
+/-- Along every sample path (for every independent per-element coin assignment),
+`doubleGreedyRandQuery xs` performs **exact** coin-flip count `xs.toFinset.card`. -/
 theorem countInr_doubleGreedyRandQuery_eq
-    (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) CoinQuery ι → ι) (xs : List α) :
+    (oracle : {ι : Type} → SumQuery (ValueQuery α ℝ) (CoinQuery α) ι → ι) (xs : List α) :
     SumQuery.countInr oracle (doubleGreedyRandQuery xs) = xs.toFinset.card := by
   simpa [doubleGreedyRandQuery, doubleGreedyRandM, SumQuery.countInr] using
     cost_doubleGreedyRunM oracle SumQuery.weightInr _ _
       (fun S => SumQuery.countInr_liftInl oracle (.value S))
-      (fun a b => SumQuery.countInr_liftInr oracle (.flip (doubleGreedyProb a b))) xs
+      (fun e a b => SumQuery.countInr_liftInr oracle (.flip e (doubleGreedyProb a b))) xs
 
 end RandQuery
 

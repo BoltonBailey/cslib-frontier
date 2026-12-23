@@ -66,20 +66,30 @@ register_result "double-greedy-randomized-unconstrained-submodular" where
     Cslib.Query.countInl_doubleGreedyRandQuery_eq,
     Cslib.Query.countInr_doubleGreedyRandQuery_eq
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent reviewer-9795-source-b373d02a checked the author-hosted \
+  corollaries := [
+    Cslib.Algorithms.Lean.Submodular.doubleGreedyRand_apply_toReal,
+    Cslib.Query.eval_doubleGreedyRandQuery_combine
+  ]
+  review := .recorded
+  reviewNote := "Prior independent agent reviewer-9795-source-b373d02a checked the author-hosted \
     published SICOMP 2015 PDF (pp. 1384–1386, 1389–1392; SHA-256 93eb8edc5f919db4919f59348effe1f4\
-    39a7bb58514394d1cbce4c2296fda0cb) against all statements and opened definitions at 7db9bc2e2a \
-    in https://github.com/cslib-community/cslib-frontier/pull/9795#issuecomment-7305163086."
+    39a7bb58514394d1cbce4c2296fda0cb) against all statements and opened definitions at commit \
+    7db9bc2e2a in \
+    https://github.com/cslib-community/cslib-frontier/pull/9795#issuecomment-7305163086; reset \
+    to .recorded awaiting fresh non-author source review after element-indexing CoinQuery α and \
+    adding doubleGreedyRand_apply_toReal and eval_doubleGreedyRandQuery_combine."
   scope := "Over any finite ground list xs : List α (α : Type) and real-valued submodular \
     f : Finset α → ℝ, doubleGreedyRand samples each step with exact real-valued \
     Cslib.Probability.PMF.coin (with a' = b' = 0 ⇒ p = 1, matching Algorithm 2 footnote * on \
     p. 1390) and proves 2 * f OPT + f ∅ + f xs.toFinset ≤ 4 * E[f S] without monotonicity, \
     yielding expected 1/2-approximation under boundary nonnegativity (0 ≤ f ∅, 0 ≤ f xs.toFinset; \
-    strictly weaker than global f ≥ 0). Query-only complexity scope: doubleGreedyRandQuery proves \
-    exact per-sample-path counts of 2 * xs.toFinset.card value-oracle queries and \
-    xs.toFinset.card coin flips in Cslib.FreeM (SumQuery (ValueQuery α ℝ) CoinQuery), without \
-    claiming a Word-RAM or Turing-machine bound for the O(n) non-oracle operations of §1.1 p. 1386."
+    strictly weaker than global f ≥ 0). Query-only complexity scope: doubleGreedyRandQuery uses \
+    element-indexed coin flips CoinQuery α (so sample-path evaluation \
+    eval_doubleGreedyRandQuery_combine and query counts quantify over arbitrary independent \
+    per-element coin realizations even when distinct steps share the same bias) and proves exact \
+    per-sample-path counts of 2 * xs.toFinset.card value-oracle queries and xs.toFinset.card coin \
+    flips in Cslib.FreeM (SumQuery (ValueQuery α ℝ) (CoinQuery α)), without claiming a Word-RAM \
+    or Turing-machine bound for the O(n) non-oracle operations of §1.1 p. 1386."
 
 register_result "knapsack-modified-greedy-submodular" where
   title := "Monotone submodular generalization of Khuller–Moss–Naor (1/2)(1 - 1/e) knapsack greedy"

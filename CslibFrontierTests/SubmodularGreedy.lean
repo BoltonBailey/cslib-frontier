@@ -208,6 +208,70 @@ set_option linter.hashCommand false
 #guard SumQuery.countInr boundaryOracle (sviridenkoGreedyQuery [0, 1, 2, 3, 4] 4) == 5
 end Checks
 
+/-- Sample-path and distributional independence witness for element-indexed `CoinQuery (Fin 4)` on
+two disjoint undirected `K₂` edges `0 — 2` and `1 — 3` (`Fin 4`), where steps `0` and `1` both face
+exact flip bias `1/2`:
+1. Sample-path independence: `CoinQuery.oracleOf` realizes all four combinations of `(b₀, b₁)` —
+   including opposite outcomes `(true, false)` yielding `{0, 3}` and `(false, true)` yielding
+   `{1, 2}` at identical flip bias `1/2` — with exact `8` value queries and `4` coin flips along
+   every path.
+2. Distributional independence: interpreting `doubleGreedyRandQuery [0, 1, 2, 3]` into `PMF` via
+   `doubleGreedyRandHandler` draws independent Bernoulli coins at indices `0` and `1`, assigning
+   exact probability `1/4 = (1/2) * (1/2)` to each of `{0, 1}`, `{0, 3}`, `{1, 2}`, and `{2, 3}`. -/
+example :
+    let twoEdgeCut : Finset (Fin 4) → ℝ := fun S =>
+      (if ((0 : Fin 4) ∈ S ↔ (2 : Fin 4) ∉ S) then 1 else 0) +
+      (if ((1 : Fin 4) ∈ S ↔ (3 : Fin 4) ∉ S) then 1 else 0)
+    let xs : List (Fin 4) := [0, 1, 2, 3]
+    let oTT : {ι : Type} → SumQuery (ValueQuery (Fin 4) ℝ) (CoinQuery (Fin 4)) ι → ι :=
+      SumQuery.combine (ValueQuery.oracleOf twoEdgeCut)
+        (CoinQuery.oracleOf (![true, true, false, false] : Fin 4 → Bool))
+    let oTF : {ι : Type} → SumQuery (ValueQuery (Fin 4) ℝ) (CoinQuery (Fin 4)) ι → ι :=
+      SumQuery.combine (ValueQuery.oracleOf twoEdgeCut)
+        (CoinQuery.oracleOf (![true, false, false, true] : Fin 4 → Bool))
+    let oFT : {ι : Type} → SumQuery (ValueQuery (Fin 4) ℝ) (CoinQuery (Fin 4)) ι → ι :=
+      SumQuery.combine (ValueQuery.oracleOf twoEdgeCut)
+        (CoinQuery.oracleOf (![false, true, true, false] : Fin 4 → Bool))
+    let oFF : {ι : Type} → SumQuery (ValueQuery (Fin 4) ℝ) (CoinQuery (Fin 4)) ι → ι :=
+      SumQuery.combine (ValueQuery.oracleOf twoEdgeCut)
+        (CoinQuery.oracleOf (![false, false, true, true] : Fin 4 → Bool))
+    let μ := (doubleGreedyRandQuery xs).liftM (doubleGreedyRandHandler twoEdgeCut)
+    (doubleGreedyRandQuery xs).eval oTT = {0, 1} ∧
+    (doubleGreedyRandQuery xs).eval oTF = {0, 3} ∧
+    (doubleGreedyRandQuery xs).eval oFT = {1, 2} ∧
+    (doubleGreedyRandQuery xs).eval oFF = {2, 3} ∧
+    SumQuery.countInl oTF (doubleGreedyRandQuery xs) = 8 ∧
+    SumQuery.countInr oTF (doubleGreedyRandQuery xs) = 4 ∧
+    (μ {0, 1}).toReal = 1 / 4 ∧
+    (μ {0, 3}).toReal = 1 / 4 ∧
+    (μ {1, 2}).toReal = 1 / 4 ∧
+    (μ {2, 3}).toReal = 1 / 4 := by
+  intro twoEdgeCut xs oTT oTF oFT oFF μ
+  have hμ : μ = doubleGreedyRand twoEdgeCut xs := liftM_doubleGreedyRandQuery twoEdgeCut xs
+  have hto : xs.toFinset = {0, 1, 2, 3} := by decide
+  have hed : xs.eraseDups = [0, 1, 2, 3] := by decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [eval_doubleGreedyRandQuery_combine]
+    decide
+  · rw [eval_doubleGreedyRandQuery_combine]
+    decide
+  · rw [eval_doubleGreedyRandQuery_combine]
+    decide
+  · rw [eval_doubleGreedyRandQuery_combine]
+    decide
+  · rw [countInl_doubleGreedyRandQuery_eq]
+    decide
+  · rw [countInr_doubleGreedyRandQuery_eq]
+    decide
+  · rw [hμ, doubleGreedyRand_apply_toReal twoEdgeCut xs (by decide), hto, hed]
+    norm_num [doubleGreedyPathProb, doubleGreedyProb, twoEdgeCut]
+  · rw [hμ, doubleGreedyRand_apply_toReal twoEdgeCut xs (by decide), hto, hed]
+    norm_num [doubleGreedyPathProb, doubleGreedyProb, twoEdgeCut]
+  · rw [hμ, doubleGreedyRand_apply_toReal twoEdgeCut xs (by decide), hto, hed]
+    norm_num [doubleGreedyPathProb, doubleGreedyProb, twoEdgeCut]
+  · rw [hμ, doubleGreedyRand_apply_toReal twoEdgeCut xs (by decide), hto, hed]
+    norm_num [doubleGreedyPathProb, doubleGreedyProb, twoEdgeCut]
+
 end NonMonotoneAndKnapsack
 
 section ContinuousGreedy
