@@ -772,6 +772,141 @@ example :
       _ = (((1 : ℝ≥0) / 5 : ℝ≥0) : ℝ≥0∞) := by simp
   exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
 
+-- Positive boundary witness: honest full-vector KZG subvector opening at `d = 2, q = 2` accepts.
+example (τ : ZMod 5) :
+    let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
+    let ω : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
+    let vc := kzgSubvectorVC Pairing.primePairing desc5 2 (PMF.pure τ) ω
+    let srs := KZGSRS.setup Pairing.primePairing desc5 2 τ
+    let m : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := ![3, 1]
+    vc.verifySubvector srs (vc.commit srs m) Finset.univ m
+      (vc.openSubvector srs m Finset.univ) = true := by
+  intro desc5 ω vc srs m
+  have hω : Function.Injective ω := by decide
+  exact kzgSubvectorVC_subvectorCorrect (PMF.pure τ) hω le_rfl srs ⟨τ, rfl⟩ m
+    (fun _ => trivial) Finset.univ
+
+-- Negative in-regime witness: at `d = 2, q = 2` (`τ = 2`), a false subvector opening `![0, 1]`
+-- with proof `0` against commitment `0` is rejected.
+example :
+    let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
+    let ω : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
+    let vc := kzgSubvectorVC Pairing.primePairing desc5 2 (PMF.pure 2) ω
+    let srs := KZGSRS.setup Pairing.primePairing desc5 2 2
+    vc.verifySubvector srs 0 Finset.univ ![0, 1] 0 = false := by
+  intro desc5 ω vc srs
+  have h2ne : (2 : ZMod 5) ≠ 0 := by decide
+  have : Fact (Nat.Prime 5) := ⟨desc5.property⟩
+  have hω : Function.Injective ω := by decide
+  have hinterp : _root_.Lagrange.interpolate (Finset.univ.image ω) id
+      (Function.extend ω (![0, 1] : Fin 2 → ZMod 5) (fun _ => 0)) = Polynomial.X := by
+    have hdeg : (Polynomial.X : Polynomial (ZMod 5)).degree < (Finset.univ.image ω).card := by
+      rw [Polynomial.degree_X, Finset.card_image_of_injective _ hω, Finset.card_univ,
+        Fintype.card_fin]
+      exact_mod_cast (by decide : 1 < 2)
+    have heq := (_root_.Lagrange.eq_interpolate (f := (Polynomial.X : Polynomial (ZMod 5)))
+      (s := Finset.univ.image ω) (v := id) Function.injective_id.injOn hdeg).symm
+    refine (_root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun z hz => ?_).trans heq
+    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz
+    rw [hω.extend_apply, Polynomial.eval_X]
+    rcases i with ⟨_ | _ | _, hi⟩
+    · rfl
+    · rfl
+    · omega
+  rw [Bool.eq_false_iff]
+  intro hv
+  dsimp only [vc, kzgSubvectorVC] at hv
+  rw [kzgVerifyMulti_eq_true_iff, hinterp,
+    kzgCommit_setup (P := Pairing.primePairing) (desc := desc5) (d := 2)
+      (by simp : (Polynomial.X : Polynomial (ZMod 5)).natDegree ≤ 2)] at hv
+  have hpair := hv.2
+  rw [Polynomial.eval_X, zero_sub, map_neg, LinearMap.neg_apply, map_zero, LinearMap.zero_apply,
+    ← one_smul (ZMod (Pairing.primePairing.G₀.order desc5))
+      (Pairing.primePairing.G₁.generator desc5),
+    Pairing.primePairing.pair_smul_generator_smul_generator, mul_one, neg_eq_zero] at hpair
+  have hgt : Pairing.primePairing.GT.generator desc5 = (1 : ZMod 5) := rfl
+  rw [hgt, smul_eq_mul, mul_one] at hpair
+  exact h2ne hpair
+
+-- Negative boundary witness: the forged `q = d + 1` subvector equivocation
+-- `⟨0, univ, ![0, 0], ![0, 1], 0, g₀⟩` is rejected for every `τ` and wins with probability `0`.
+example (τDist : PMF (ZMod 5)) (τ : ZMod 5) :
+    let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
+    let ω : Fin 2 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
+    let vc := kzgSubvectorVC Pairing.primePairing desc5 1 τDist ω
+    let srs := KZGSRS.setup Pairing.primePairing desc5 1 τ
+    let eqv : SubvectorEquivocation 2 (ZMod (Pairing.primePairing.G₀.order desc5))
+        (Pairing.primePairing.G₀.Carrier desc5) (Pairing.primePairing.G₀.Carrier desc5) :=
+      ⟨0, Finset.univ, ![0, 0], ![0, 1], 0, Pairing.primePairing.G₀.generator desc5⟩
+    vc.verifySubvector srs 0 Finset.univ ![0, 1] (Pairing.primePairing.G₀.generator desc5) = false ∧
+      Game.succProbability (vc.subvectorBindingGame (fun _ => pure eqv)) = 0 := by
+  intro desc5 ω vc srs eqv
+  have hcard : ¬ (Finset.univ.image ω).card ≤ 1 := by
+    have hω : Function.Injective ω := by decide
+    rw [Finset.card_image_of_injective _ hω, Finset.card_univ, Fintype.card_fin]
+    omega
+  have hrej (τ' : ZMod 5) :
+      vc.verifySubvector (KZGSRS.setup Pairing.primePairing desc5 1 τ') 0 Finset.univ ![0, 1]
+        (Pairing.primePairing.G₀.generator desc5) = false := by
+    rw [Bool.eq_false_iff]
+    intro hv
+    dsimp only [vc, kzgSubvectorVC] at hv
+    exact hcard ((kzgVerifyMulti_eq_true_iff ..).mp hv).1
+  refine ⟨hrej τ, ?_⟩
+  have hgame : vc.subvectorBindingGame (fun _ => pure eqv) = PMF.pure false := by
+    have hfalse (τ' : ZMod 5) :
+        vc.isSubvectorEquivocation (KZGSRS.setup Pairing.primePairing desc5 1 τ') eqv = false := by
+      rw [Bool.eq_false_iff]
+      intro h
+      rw [vc.isSubvectorEquivocation_eq_true_iff] at h
+      exact Bool.false_ne_true ((hrej τ').symm.trans h.2.2)
+    simp only [SubvectorCommitment.subvectorBindingGame, Game.witnessSearch, Game.withSetup,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    rw [show vc.setup = τDist.map (KZGSRS.setup Pairing.primePairing desc5 1) from rfl,
+      PMF.bind_map]
+    simp only [Function.comp_def, hfalse, PMF.bind_const]
+  simp [hgame, Game.succProbability]
+
+-- Negative boundary witness: at `|S| = d + 2` (`d = 1, q = 3` over `ZMod 5`), `m = ![0, 1, 4]`
+-- (interpolating `X ^ 2`) commits to `0`, yet `verifySubvector` rejects `(C = 0, π = 0)`.
+example (τ : ZMod 5) :
+    let desc5 : PrimeFieldGroups.PrimeDesc := ⟨5, by norm_num⟩
+    let ω : Fin 3 → ZMod (Pairing.primePairing.G₀.order desc5) := fun i => (i : ZMod 5)
+    let vc := kzgSubvectorVC Pairing.primePairing desc5 1 (PMF.pure τ) ω
+    let srs := KZGSRS.setup Pairing.primePairing desc5 1 τ
+    let m : Fin 3 → ZMod (Pairing.primePairing.G₀.order desc5) := ![0, 1, 4]
+    vc.commit srs m = 0 ∧ vc.verifySubvector srs 0 Finset.univ m 0 = false := by
+  intro desc5 ω vc srs m
+  have : Fact (Nat.Prime 5) := ⟨desc5.property⟩
+  have hω : Function.Injective ω := by decide
+  have hinterp : _root_.Lagrange.interpolate Finset.univ ω m = Polynomial.X ^ 2 := by
+    have hdeg : (Polynomial.X ^ 2 : Polynomial (ZMod 5)).degree <
+        (Finset.univ : Finset (Fin 3)).card := by
+      rw [Polynomial.degree_X_pow, Finset.card_univ, Fintype.card_fin]
+      exact_mod_cast (by decide : 2 < 3)
+    have heq := (_root_.Lagrange.eq_interpolate (f := (Polynomial.X ^ 2 : Polynomial (ZMod 5)))
+      (s := Finset.univ) (v := ω) hω.injOn hdeg).symm
+    refine (_root_.Lagrange.interpolate_eq_of_values_eq_on _ _ fun i _ => ?_).trans heq
+    rw [Polynomial.eval_pow, Polynomial.eval_X]
+    rcases i with ⟨_ | _ | _ | _, hi⟩
+    · rfl
+    · rfl
+    · change (4 : ZMod 5) = (2 : ZMod 5) ^ 2
+      norm_num
+    · omega
+  have hcomm : vc.commit srs m = 0 := by
+    dsimp only [vc, kzgSubvectorVC]
+    rw [hinterp]
+    refine Finset.sum_eq_zero fun i _ => ?_
+    have hi : i.val ≠ 2 := by omega
+    simp [Polynomial.coeff_X_pow, hi]
+  refine ⟨hcomm, Bool.eq_false_iff.mpr fun hv => ?_⟩
+  dsimp only [vc, kzgSubvectorVC] at hv
+  have hcard : (Finset.univ.image ω).card = 3 := by
+    rw [Finset.card_image_of_injective _ hω, Finset.card_univ, Fintype.card_fin]
+  have hle := ((kzgVerifyMulti_eq_true_iff ..).mp hv).1
+  omega
+
 end CslibFrontierTests.Crypto.AccumulatorConcrete
 
 end
