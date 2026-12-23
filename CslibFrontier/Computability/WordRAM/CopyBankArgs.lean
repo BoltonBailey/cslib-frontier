@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.RegisterBanks
 public import CslibFrontier.Computability.WordRAM.RegisterCopy
-import Cslib.Foundations.Data.Fin.Tuple
+import CslibFrontier.Computability.WordRAM.BankUpdates
 
 /-!
 # Copying arguments between disjoint register banks
@@ -44,11 +44,8 @@ theorem copyBank_exec_banks {B : Basis} {w s r k : ℕ} {src : Fin k → Fin s} 
     let next := Function.update before (dst 0) (after (dst 0))
     have step : (x.banks before).set (Fin.natAdd s (dst 0))
         ((x.banks before).regs (Fin.castAdd r (src 0))) = x.banks next := by
-      refine Data.ext (funext <| Fin.addCases (fun j => ?_) fun j => ?_) rfl
-      · simp only [Data.set_regs, Function.update_of_ne (Fin.castAdd_ne_natAdd j (dst 0)),
-          Data.banks, Fin.addCases_left]
-      · simp only [Data.set_regs, Function.update_apply, (Fin.natAdd_injective r s).eq_iff,
-          Data.banks, Fin.addCases_right, Fin.addCases_left, next, hz]
+      rw [Data.banks_set_update]
+      simp only [Data.banks, Fin.addCases_left, next, hz]
     have rest := ih (src := fun i => src i.succ) (dst := fun i => dst i.succ)
       next (fun i => hz i.succ) (fun j hj => by
         by_cases he : j = dst 0

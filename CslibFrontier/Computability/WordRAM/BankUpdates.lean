@@ -15,6 +15,7 @@ import Cslib.Foundations.Data.Fin.Tuple
 
 ## Main results
 
+* `banks_set_update` writes into a register vector without supplying a memory.
 * `banks_set_left` and `banks_set_right` move a register write into its own bank.
 -/
 
@@ -33,13 +34,18 @@ theorem banks_set_left {r s : ℕ} (x : Data r) (b : Fin s → ℕ) (i : Fin r) 
   · simp [Data.banks, (Fin.castAdd_ne_natAdd i j).symm]
 
 /-- A write to an appended register leaves the caller and its memory alone. -/
-theorem banks_set_right {r s : ℕ} (x : Data r) (b : Data s) (i : Fin s) (o : ℕ) :
-    (x.banks b.regs).set (Fin.natAdd r i) o = x.banks (b.set i o).regs := by
+theorem banks_set_update {r s : ℕ} (x : Data r) (b : Fin s → ℕ) (i : Fin s) (o : ℕ) :
+    (x.banks b).set (Fin.natAdd r i) o = x.banks (Function.update b i o) := by
   refine Data.ext (funext <| Fin.addCases (fun j => ?_) (fun j => ?_)) rfl
   · simp [Data.banks, Fin.castAdd_ne_natAdd]
   · by_cases he : j = i
     · subst j
       simp [Data.banks]
     · simp [Data.banks, he, (Fin.natAdd_injective s r).ne he]
+
+/-- Specialize the vector update to a second machine state. -/
+theorem banks_set_right {r s : ℕ} (x : Data r) (b : Data s) (i : Fin s) (o : ℕ) :
+    (x.banks b.regs).set (Fin.natAdd r i) o = x.banks (b.set i o).regs :=
+  banks_set_update x b.regs i o
 
 end Cslib.WordRAM.Data
