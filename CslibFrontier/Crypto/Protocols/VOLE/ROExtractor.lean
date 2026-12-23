@@ -13,27 +13,18 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Sum
-import CslibFrontier.Foundations.Control.Monad.Memoize
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Card
 
 /-!
 # Straight-line ROM VOLE-in-the-head leaf extraction
@@ -624,24 +615,22 @@ private theorem honestCommitLeaves_trace_invariant {d sdLen comLen rowLen : ℕ}
         rcases hbound₀ _ (mem_of_lookup_eq_some hv) with ⟨_, hlt⟩ | hmem₁₀
         · simp at hlt
         · exact hiv₁₀ _ hmem₁₀ rfl
-    rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmem_out with
-      ⟨hsome, _⟩ | ⟨_, _, htr_cons⟩
-    · simp [hnone] at hsome
-    · rw [show tr₁ = _ from htr_cons]
-      refine ⟨fun idx hlt => ?_, fun e he => ?_⟩
-      · by_cases hik : idx = ⟨k, hk⟩
-        · subst hik
-          refine ⟨out, by simp, ?_, ?_⟩ <;> simp
-        · obtain ⟨out', hlook', hcom', hrow'⟩ := hlook₀ idx
-            ((Nat.lt_succ_iff.mp hlt).lt_of_ne (Fin.val_ne_of_ne hik))
-          have hqne : ((⟨keys idx, iv, idx⟩ : LeafQuery d Seed IV) ==
-              ⟨keys ⟨k, hk⟩, iv, ⟨k, hk⟩⟩) = false :=
-            beq_false_of_ne fun heq => hik (congrArg LeafQuery.index heq)
-          exact ⟨out', by simp [List.lookup_cons, hqne, hlook'],
-            by simp [Function.update, hik, hcom'], by simp [Function.update, hik, hrow']⟩
-      · rcases List.mem_cons.mp he with rfl | he₀
-        · exact Or.inl ⟨rfl, Nat.lt_succ_self k⟩
-        · exact (hbound₀ e he₀).imp (fun ⟨hiv, hlt⟩ => ⟨hiv, Nat.lt_succ_of_lt hlt⟩) id
+    change (out, tr₁) ∈ PMF.support (Cslib.memoize _ _ tr₀) at hmem_out
+    rw [Cslib.memoize_of_none _ _ _ hnone] at hmem_out
+    supp_cases hmem_out
+    refine ⟨fun idx hlt => ?_, fun e he => ?_⟩
+    · by_cases hik : idx = ⟨k, hk⟩
+      · subst hik
+        exact ⟨out, by simp, by simp, by simp⟩
+      · obtain ⟨out', hlook', hcom', hrow'⟩ := hlook₀ idx
+          ((Nat.lt_succ_iff.mp hlt).lt_of_ne (Fin.val_ne_of_ne hik))
+        have hne : (⟨keys idx, iv, idx⟩ : LeafQuery d Seed IV) ≠ ⟨keys ⟨k, hk⟩, iv, ⟨k, hk⟩⟩ :=
+          fun heq => hik (congrArg LeafQuery.index heq)
+        exact ⟨out', by simp [List.lookup_cons, hlook', beq_false_of_ne hne],
+          by simp [Function.update, hik, hcom'], by simp [Function.update, hik, hrow']⟩
+    · rcases List.mem_cons.mp he with rfl | he₀
+      · exact Or.inl ⟨rfl, Nat.lt_succ_self k⟩
+      · exact (hbound₀ e he₀).imp (fun ⟨hiv, hlt⟩ => ⟨hiv, Nat.lt_succ_of_lt hlt⟩) id
 
 /-- Generalized completeness of `voleithProveLeafFS` followed by `voleithVerifyROM` from any ROM
 trace `st₀` free of prior queries tagged with `iv`. Every generated proof verifies to `true`
@@ -695,36 +684,28 @@ theorem voleithProveLeafFS_verify_of_fresh {d sdLen comLen rowLen : ℕ}
         (encWit w + (FAEST.convertExpandedRows d rows).u)⟩
   have hnone₂ : tr₂₀.lookup q_fs = none :=
     Option.eq_none_iff_forall_ne_some.mpr fun _ hv => hiv₂ _ (mem_of_lookup_eq_some hv) rfl
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmemo_fs with
-    ⟨hsome, _⟩ | ⟨_, _, htr₂_eq⟩
-  · simp [hnone₂, q_fs] at hsome
-  · rw [show tr₂_inner = (q_fs, delta) :: tr₂₀ from htr₂_eq]
-    refine ⟨?_, fun e he => (hbound₁ e he).imp And.left id,
-      fun e he => (List.mem_cons.mp he).imp (fun h => by subst h; rfl) id⟩
-    have hopen : ∀ idx : Fin (2 ^ d), idx ≠ chalToIdx delta →
-        ∃ out, tr₁.lookup
-          ⟨(fun i => if i = chalToIdx delta then defaultSeed else keys i) idx, iv, idx⟩ =
-            some out ∧ out.com = coms idx ∧ expand out.seedOut = rows idx :=
-      fun idx hne => by simpa only [hne, ↓reduceIte] using hlook₁ idx idx.isLt
-    have hcollect := collectOpenRows_of_trace (Stmt := Stmt) (PreMsg := PreMsg) (Chal := Chal)
-      expand iv _ coms rows (chalToIdx delta) tr₁ ((q_fs, delta) :: tr₂₀) hopen (2 ^ d) le_rfl
-    have hfs_hit : ((q_fs, delta) :: tr₂₀).lookup q_fs = some delta := by simp
-    simp only [voleithVerifyROM, VOLEITHProof.fsQuery, runWith_norm]
-    simp only [OracleComp.liftRight_query, OracleComp.runWith_eq_run_interpret,
-      OracleComp.run_interpret_query, voleithMemoize, RandomOracle.memoizeSum_inr, pmf_norm]
-    rw [Cslib.memoize_of_some _ _ _ delta hfs_hit, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    rw [show (OracleComp.interpret
-        (RandomOracle.memoizeSum
-          (fun _ : LeafQuery d Seed IV => PMF.uniformOfFintype (LeafOutput sdLen comLen))
-          (fun _ : FSQuery d comLen rowLen Stmt IV PreMsg => PMF.uniformOfFintype Chal))
-        (OracleComp.liftLeft _)).run _ = _ from hcollect, PMF.pure_bind]
-    have hv_eq : (fun i : Fin (2 ^ d) =>
-        if (i : ℕ) < 2 ^ d then FAEST.verifierRows rows (chalToIdx delta) i else 0) =
-        FAEST.verifierRows rows (chalToIdx delta) :=
-      funext fun i => ite_eq_left i.isLt
-    simp only [hv_eq, runWith_norm, pmf_norm,
-      funext (FAEST.convertExpandedRows_correlation rows (chalToIdx delta)),
-      hRel (FAEST.convertExpandedRows d rows).columns (FAEST.convertExpandedRows d rows).u delta]
+  rw [Cslib.memoize_of_none _ _ _ hnone₂] at hmemo_fs
+  supp_cases hmemo_fs
+  refine ⟨?_, fun e he => (hbound₁ e he).imp And.left id,
+    fun e he => (List.mem_cons.mp he).imp (fun h => by subst h; rfl) id⟩
+  have hcollect := collectOpenRows_of_trace (Stmt := Stmt) (PreMsg := PreMsg) (Chal := Chal)
+    expand iv (fun idx => if idx = chalToIdx delta then defaultSeed else keys idx) coms rows
+    (chalToIdx delta) tr₁ ((q_fs, delta) :: tr₂₀)
+    (fun idx hne => by simpa only [hne, ↓reduceIte] using hlook₁ idx idx.isLt) (2 ^ d) le_rfl
+  have hfs_hit :
+      voleithMemoize (d := d) (sdLen := sdLen) (comLen := comLen) (rowLen := rowLen)
+        (Stmt := Stmt) (Seed := Seed) (IV := IV) (PreMsg := PreMsg) (Chal := Chal)
+        (.inr q_fs) (tr₁, (q_fs, delta) :: tr₂₀) =
+        PMF.pure (delta, (tr₁, (q_fs, delta) :: tr₂₀)) := by
+    simp [voleithMemoize, RandomOracle.memoizeSum_inr, Cslib.memoize]
+  dsimp only
+  simp only [voleithVerifyROM, VOLEITHProof.fsQuery, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_liftRight, OracleComp.runWith_eq_run_interpret]
+  simp only [OracleComp.run_interpret_query, OracleComp.liftRight_query]
+  rw [hfs_hit, PMF.pure_bind, hcollect, PMF.pure_bind]
+  simp only [Fin.isLt, ↓reduceIte, ProbOracleComp.runWith_pure,
+    funext (FAEST.convertExpandedRows_correlation rows (chalToIdx delta)),
+    hRel (FAEST.convertExpandedRows d rows).columns (FAEST.convertExpandedRows d rows).u delta]
 
 /-- Exact completeness of the `leaf_hash::shake` VOLEitH protocol in the two-channel lazy ROM:
 running the honest prover and verifier against `voleithMemoize` from an empty trace accepts with
@@ -823,22 +804,6 @@ private theorem voleithKSBound_coe {Q_leaf Q_FS : ℕ} {ε_rel : ℝ≥0} :
   push_cast
   ring
 
-private theorem runWith_measure_le_of_isCostBounded {Query State α : Type} {spec : Query → Type}
-    (oracle : (q : Query) → StateT State PMF (spec q)) (cost : Query → ℕ)
-    (measure : State → ℕ)
-    (hstep : ∀ q s, ∀ x ∈ (oracle q s).support, measure x.2 ≤ measure s + cost q)
-    {prog : ProbOracleComp spec α} {k : ℕ}
-    (hk : IsCostBounded (Sum.elim (fun _ => 0) cost) prog k)
-    {s : State} {x : α × State}
-    (hx : x ∈ (ProbOracleComp.runWith oracle prog s).support) :
-    measure x.2 ≤ measure s + k := by
-  rcases x with ⟨res, s'⟩
-  rw [ProbOracleComp.runWith_eq_run_interpret] at hx
-  refine hk.measure_le _ measure (fun q t a t' ht => ?_) hx
-  cases q with
-  | inl _ => simp [show t' = t from Probability.PMF.snd_eq_of_mem_support_lift ht]
-  | inr q => exact hstep q t (a, t') ht
-
 /-- Bad event on a fresh `H_FS` query `(stmt, iv, coms, dCorr, preMsg) ↦ Δ`: the witness already
 determined in `tr₁` fails `Rel`, yet `checkRel` accepts `Δ` on `FAEST.verifierRows`. -/
 private def fsLuckyBad [DecidableEq IV]
@@ -885,23 +850,15 @@ private theorem extractLeafFromTrace_eq_of_mem_pairwise [DecidableEq IV]
     {iv : IV} {coms : Fin (2 ^ d) → BitString comLen} {idx : Fin (2 ^ d)}
     (hiv : q.iv = iv) (hidx : q.index = idx) (hcom : out.com = coms idx) :
     extractLeafFromTrace tr iv coms idx = some (q.seed, out.seedOut) := by
-  unfold extractLeafFromTrace
-  suffices h : tr.find? (fun e => decide (e.1.iv = iv ∧ e.1.index = idx ∧ e.2.com = coms idx)) =
-      some (q, out) by
-    rw [h]; rfl
   induction tr with
   | nil => simp at hmem
   | cons hd tl ih =>
     obtain ⟨hhead, htl⟩ := List.pairwise_cons.mp hpw
-    by_cases hp : decide (hd.1.iv = iv ∧ hd.1.index = idx ∧ hd.2.com = coms idx) = true
-    · simp only [List.find?_cons, hp]
-      rcases List.mem_cons.mp hmem with rfl | hmem_tl
-      · rfl
-      · exact absurd ((of_decide_eq_true hp).2.2.trans hcom.symm) (hhead _ hmem_tl)
-    · simp only [List.find?_cons, Bool.eq_false_iff.mpr hp]
-      rcases List.mem_cons.mp hmem with rfl | hmem_tl
-      · exact absurd (decide_eq_true ⟨hiv, hidx, hcom⟩) hp
-      · exact ih htl hmem_tl
+    rcases List.mem_cons.mp hmem with rfl | hmem_tl
+    · simp [extractLeafFromTrace, hiv, hidx, hcom]
+    · rw [extractLeafFromTrace_cons_of_ne _ _ _ _ _ _
+        fun h => hhead _ hmem_tl (h.trans hcom.symm)]
+      exact ih htl hmem_tl
 
 private theorem extractRowsFromTrace_of_not_mem_seenComList [DecidableEq IV]
     (expand : BitString sdLen → BitString rowLen)
@@ -1021,12 +978,8 @@ private theorem voleithStickyMemoize_preserves_goodInv
         supp_cases hsupp [voleithStepKernel, hlook] with ⟨delta, rfl, rfl⟩
         refine ⟨hpw, fun e he => ?_⟩
         rcases List.mem_cons.mp he with rfl | he_tl
-        · dsimp only [fsLuckyBad] at hclean
-          by_cases hrel :
-              Rel qf.stmt (decWit (qf.dCorr + (FAEST.convertExpandedRows d
-                (extractRowsFromTrace expand tr₁ qf.iv qf.coms)).u)) = true
-          · exact Or.inl hrel
-          · exact Or.inr (by simpa [hrel] using hclean)
+        · exact or_iff_not_imp_left.mpr fun h => by
+            simpa [fsLuckyBad, Bool.eq_false_iff.mpr h] using hclean
         · exact hfsInv e he_tl
   · exact absurd (hclean.symm.trans
       (OracleComp.isFlagMonotone_withBadFlag _ q (tr₁, tr₂) (a, st') hsupp)) Bool.false_ne_true
@@ -1051,11 +1004,13 @@ private theorem toOuterMeasure_voleithStickyMemoize_step_le {ε_rel : ℝ≥0}
     (hSound : VOLEITHSoundnessError decWit chalToIdx Rel checkRel ε_rel)
     (q : LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg)
     (st : VOLEITHStickyState d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-    (hst : ¬ OracleComp.FlagBad st) :
+    (hst : ¬ OracleComp.FlagBad st) {Q₁ Q₂ : ℕ}
+    (hQ₁ : st.1.1.length ≤ Q₁) (hQ₂ : st.1.2.length ≤ Q₂) :
     (voleithStickyMemoize expand decWit chalToIdx Rel checkRel q st).toOuterMeasure
         {x | OracleComp.FlagBad x.2} ≤
       (voleithLeafCost q : ℝ≥0∞) *
-          (((st.1.1.length + 2 ^ d * st.1.2.length : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞)) +
+          ((Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
+            (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen)) +
         (voleithFSCost q : ℝ≥0∞) * (ε_rel : ℝ≥0∞) := by
   rcases st with ⟨⟨tr₁, tr₂⟩, b⟩
   obtain rfl : b = false := Bool.eq_false_iff.mpr hst
@@ -1066,21 +1021,28 @@ private theorem toOuterMeasure_voleithStickyMemoize_step_le {ε_rel : ℝ≥0}
     cases hlook : tr₁.lookup ql with
     | some out => simp [PMF.toOuterMeasure_pure_apply, OracleComp.FlagBad]
     | none =>
-      rw [PMF.toOuterMeasure_map_apply]
-      have hset :
-          (fun out : LeafOutput sdLen comLen =>
-              (out, (((ql, out) :: tr₁, tr₂), decide (out.com ∈ seenComList (tr₁, tr₂))))) ⁻¹'
-            {x | OracleComp.FlagBad x.2} =
-            {out : LeafOutput sdLen comLen |
-              (leafOutputEquiv sdLen comLen out).1 ∈ seenComList (tr₁, tr₂)} := by
-        ext out; simp [OracleComp.FlagBad, leafOutputEquiv]
-      rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst
-        (leafOutputEquiv sdLen comLen)]
-      refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le
-        (seenComList (tr₁, tr₂))).trans ?_
-      rw [seenComList_length]
-      simp only [BitString, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
-        one_div, ← div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat, le_refl]
+      rw [PMF.toOuterMeasure_map_apply, show (fun out : LeafOutput sdLen comLen =>
+          (out, (((ql, out) :: tr₁, tr₂), decide (out.com ∈ seenComList (tr₁, tr₂))))) ⁻¹'
+          {x | OracleComp.FlagBad x.2} =
+          {out | (leafOutputEquiv sdLen comLen out).1 ∈ seenComList (tr₁, tr₂)} from
+        Set.ext fun out => by simp [OracleComp.FlagBad, leafOutputEquiv],
+        Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst (leafOutputEquiv sdLen comLen)]
+      refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le _).trans ?_
+      have hlen : ((seenComList (tr₁, tr₂)).length : ℝ≥0∞) ≤
+          ((Q₁ + 2 ^ d * Q₂ : ℕ) : ℝ≥0∞) := by
+        rw [seenComList_length]
+        exact_mod_cast Nat.add_le_add hQ₁ (Nat.mul_le_mul_left (2 ^ d) hQ₂)
+      calc ((seenComList (tr₁, tr₂)).length : ℝ≥0∞) *
+            ((1 : ℝ≥0∞) / Fintype.card (BitString comLen))
+          ≤ ((Q₁ + 2 ^ d * Q₂ : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) := by
+            simp only [BitString, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool,
+              Nat.cast_pow, Nat.cast_ofNat]
+            gcongr
+        _ = (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
+              (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen) := by
+            simp only [div_eq_mul_inv]
+            push_cast
+            ring
   · simp only [voleithStepKernel, voleithLeafCost, voleithFSCost, Nat.cast_zero, zero_mul,
       Nat.cast_one, one_mul, zero_add]
     cases hlook : tr₂.lookup qf with
@@ -1090,34 +1052,12 @@ private theorem toOuterMeasure_voleithStickyMemoize_step_le {ε_rel : ℝ≥0}
       let rows := extractRowsFromTrace expand tr₁ qf.iv qf.coms
       cases hrel : Rel qf.stmt (decWit (qf.dCorr + (FAEST.convertExpandedRows d rows).u)) with
       | false =>
-        have hsub :
-            (fun delta : Chal =>
-                (delta, ((tr₁, (qf, delta) :: tr₂),
-                  fsLuckyBad expand decWit chalToIdx Rel checkRel tr₁ qf delta))) ⁻¹'
-              {x | OracleComp.FlagBad x.2} ⊆
-              {delta : Chal |
-                checkRel qf.stmt
-                  (FAEST.convertExpandedRows d (FAEST.verifierRows rows (chalToIdx delta))).columns
-                  qf.dCorr qf.preMsg delta = true} := fun delta hdelta => by
-          simpa [OracleComp.FlagBad, fsLuckyBad, rows, hrel] using hdelta
-        exact ((PMF.uniformOfFintype Chal).toOuterMeasure.mono hsub).trans
+        exact ((PMF.uniformOfFintype Chal).toOuterMeasure.mono fun delta hdelta => by
+          simpa [OracleComp.FlagBad, fsLuckyBad, rows, hrel] using hdelta).trans
           (hSound qf.stmt rows qf.dCorr qf.preMsg hrel)
       | true =>
-        exact (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun delta _ hpre =>
-          by simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre).trans_le zero_le
-
-private theorem traceBudget_le {a b Q₁ Q₂ : ℕ} (ha : a ≤ Q₁) (hb : b ≤ Q₂) :
-    ((a + 2 ^ d * b : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞) ≤
-      (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
-        (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen) := by
-  have hle : ((a + 2 ^ d * b : ℕ) : ℝ≥0∞) ≤ ((Q₁ + 2 ^ d * Q₂ : ℕ) : ℝ≥0∞) := by
-    exact_mod_cast Nat.add_le_add ha (Nat.mul_le_mul_left (2 ^ d) hb)
-  calc
-    ((a + 2 ^ d * b : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞)
-      ≤ ((Q₁ + 2 ^ d * Q₂ : ℕ) : ℝ≥0∞) / (2 ^ comLen : ℝ≥0∞) := by gcongr
-    _ = (Q₁ : ℝ≥0∞) * ((1 : ℝ≥0∞) / 2 ^ comLen) +
-          (Q₂ : ℝ≥0∞) * ((2 ^ d : ℝ≥0∞) / 2 ^ comLen) := by
-        simp only [div_eq_mul_inv]; push_cast; ring
+        exact (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun delta _
+          hpre => by simp [OracleComp.FlagBad, fsLuckyBad, rows, hrel] at hpre).trans_le zero_le
 
 /-- Residual-budget bad-state bound for any `VOLEITHROSpec` program starting at `(st, false)`. -/
 private theorem toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state {α : Type}
@@ -1142,13 +1082,11 @@ private theorem toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state {α 
     (fun s => ¬OracleComp.FlagBad s) {x | OracleComp.FlagBad x.2} ∅
     voleithLeafCost voleithFSCost (fun s => s.1.1.length) (fun s => s.1.2.length)
     Q₁ Q₂ δ₁ (ε_rel : ℝ≥0∞)
-    (fun _ hgood hbad => (hgood hbad).elim)
-    (fun _ _ _ _ _ => le_rfl)
+    (fun _ hgood hbad => (hgood hbad).elim) (fun _ _ _ _ _ => le_rfl)
     (fun q s hs h1 h2 => by
-      simpa only [not_not] using (toOuterMeasure_voleithStickyMemoize_step_le expand decWit
-        chalToIdx Rel checkRel hSound q s hs).trans (add_le_add
-          (mul_le_mul_of_nonneg_left (traceBudget_le (d := d) (comLen := comLen)
-            (Nat.le_of_add_right_le h1) (Nat.le_of_add_right_le h2)) zero_le) le_rfl))
+      simpa only [not_not] using toOuterMeasure_voleithStickyMemoize_step_le expand decWit
+        chalToIdx Rel checkRel hSound q s hs (Nat.le_of_add_right_le h1)
+        (Nat.le_of_add_right_le h2))
     (fun q s _ r hr _ => voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel q s r hr)
     hleaf hfs (s := (st, false)) Bool.false_ne_true hQ₁ hQ₂
   simpa only [MeasureTheory.measure_empty, zero_add] using h
@@ -1217,41 +1155,34 @@ private theorem collectOpenRows_sound_of_clean
     exact ⟨hinv, rfl, fun _ => rfl, fun i hlt => absurd hlt (Nat.not_lt_zero _)⟩
   | succ k ih =>
     intro hk st st' openedRows hclean hinv hfsMem hsupp hclean'
-    unfold collectOpenRows at hsupp
-    supp_cases hsupp [OracleComp.liftLeft_bind, OracleComp.liftRight_bind,
-      ProbOracleComp.runWith_bind] with ⟨⟨rest, st_mid⟩, hrest, hstep⟩
-    have hclean_mid : st_mid.2 = false :=
-      runWith_sticky_flagBad_false expand decWit chalToIdx Rel checkRel hstep hclean'
-    cases rest with
-    | none =>
-      by_cases hk0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
-      · simp [hk0, runWith_norm] at hstep
-      · simp only [hk0, ↓reduceIte, OracleComp.liftLeft_bind, OracleComp.liftLeft_query,
-          OracleComp.liftRight_bind, OracleComp.liftRight_query] at hstep
+    by_cases hk0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
+    · obtain rfl : k = 0 := congrArg Fin.val hk0
+      supp_cases hsupp [collectOpenRows, hk0, OracleComp.liftLeft_pure, OracleComp.liftRight_pure,
+        OracleComp.liftLeft_bind, OracleComp.liftRight_bind, runWith_norm]
+      refine ⟨hinv, rfl, fun _ => rfl, fun i hi => ?_⟩
+      obtain rfl : i = 0 := Fin.ext (Nat.lt_one_iff.mp hi)
+      simp [FAEST.verifierRows]
+    · unfold collectOpenRows at hsupp
+      supp_cases hsupp [OracleComp.liftLeft_bind, OracleComp.liftRight_bind,
+        ProbOracleComp.runWith_bind] with ⟨⟨rest, st_mid⟩, hrest, hstep⟩
+      have hclean_mid : st_mid.2 = false :=
+        runWith_sticky_flagBad_false expand decWit chalToIdx Rel checkRel hstep hclean'
+      simp only [hk0, ↓reduceIte, OracleComp.liftLeft_bind, OracleComp.liftLeft_query,
+        OracleComp.liftRight_bind, OracleComp.liftRight_query] at hstep
+      cases rest with
+      | none =>
         supp_cases hstep [runWith_norm] with ⟨⟨out, st₁⟩, _, hite⟩
         split_ifs at hite <;> simp [runWith_norm] at hite
-    | some prevRows =>
-      obtain ⟨hinv_mid, htr2_mid, hleaf_mid, hprev⟩ :=
-        ih (Nat.le_of_lt hk) st st_mid prevRows hclean hinv hfsMem hrest hclean_mid
-      by_cases hk0 : (⟨k, hk⟩ : Fin (2 ^ d)) = 0
-      · obtain rfl : k = 0 := congrArg Fin.val hk0
-        supp_cases hrest [collectOpenRows, OracleComp.liftLeft_pure, OracleComp.liftRight_pure,
-          runWith_norm]
-        supp_cases hstep [hk0, OracleComp.liftLeft_pure, OracleComp.liftRight_pure, runWith_norm]
-        refine ⟨hinv_mid, htr2_mid, hleaf_mid, fun i hi => ?_⟩
-        obtain rfl : i = 0 := Fin.ext (Nat.lt_one_iff.mp hi)
-        simp [FAEST.verifierRows]
-      · simp only [hk0, ↓reduceIte, OracleComp.liftLeft_bind, OracleComp.liftLeft_query,
-          OracleComp.liftRight_bind, OracleComp.liftRight_query] at hstep
+      | some prevRows =>
+        obtain ⟨hinv_mid, htr2_mid, hleaf_mid, hprev⟩ :=
+          ih (Nat.le_of_lt hk) st st_mid prevRows hclean hinv hfsMem hrest hclean_mid
         supp_cases hstep [runWith_norm] with ⟨⟨out, st_after⟩, hq_supp, hite⟩
         split_ifs at hite with hcom
         · supp_cases hite [OracleComp.liftLeft_pure, OracleComp.liftRight_pure, runWith_norm]
           rcases st_mid with ⟨⟨tr₁_m, tr₂_m⟩, bm⟩
-          dsimp only at hclean_mid
-          subst hclean_mid
-          rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.run_interpret_query,
-            OracleComp.sumHandler_inr] at hq_supp
-          simp only [voleithStickyMemoize, OracleComp.withBadFlag_false] at hq_supp
+          obtain rfl : bm = false := hclean_mid
+          simp only [ProbOracleComp.runWith_eq_run_interpret, OracleComp.run_interpret_query,
+            voleithStickyMemoize, OracleComp.withBadFlag_false] at hq_supp
           cases hlook_q : tr₁_m.lookup ⟨openKeys (FAEST.xorIndex ⟨k, hk⟩ hidden), iv,
               FAEST.xorIndex ⟨k, hk⟩ hidden⟩ with
           | some cached =>
@@ -1262,19 +1193,17 @@ private theorem collectOpenRows_sound_of_clean
             by_cases hik : i = ⟨k, hk⟩
             · subst hik
               simp [FAEST.verifierRows, hk0, extractRowsFromTrace, ← hleaf_mid _, hleaf_pIdx]
-            · have hi_lt : (i : ℕ) < k :=
-                (Nat.lt_succ_iff.mp hi).lt_of_ne (Fin.val_ne_of_ne hik)
-              simp [Function.update, hik, hprev i hi_lt]
+            · simp [Function.update, hik,
+                hprev i ((Nat.lt_succ_iff.mp hi).lt_of_ne (Fin.val_ne_of_ne hik))]
           | none =>
             exfalso
             supp_cases hq_supp [voleithStepKernel, hlook_q] with ⟨out₀, rfl, rfl⟩
-            have hnot : out.com ∉ seenComList (tr₁_m, tr₂_m) := by
-              simpa only [decide_eq_false_iff_not] using hclean'
             obtain ⟨efs, hefs, _, hcoms_fs⟩ := hfsMem
-            apply hnot
-            simp only [seenComList, List.mem_append, List.mem_flatMap, List.mem_ofFn]
-            exact Or.inr ⟨efs, by dsimp only at htr2_mid; rwa [htr2_mid],
-              ⟨FAEST.xorIndex ⟨k, hk⟩ hidden, by rw [hcoms_fs, ← hcom]⟩⟩
+            exact (decide_eq_false_iff_not.mp hclean') (by
+              change tr₂_m = st.1.2 at htr2_mid
+              simp only [seenComList, List.mem_append, List.mem_flatMap, List.mem_ofFn]
+              exact .inr ⟨efs, by rw [htr2_mid]; exact hefs, FAEST.xorIndex ⟨k, hk⟩ hidden,
+                by rw [hcoms_fs, ← hcom]⟩)
         · simp [OracleComp.liftLeft_pure, runWith_norm] at hite
 
 /-- Straight-line extraction soundness along a single clean execution of `voleithVerifyROM`:
@@ -1298,22 +1227,18 @@ private theorem voleithVerifyROM_sound_of_clean
   obtain ⟨⟨delta, st_mid⟩, hfs_supp, hrest⟩ := hsupp
   have hclean_mid : st_mid.2 = false :=
     runWith_sticky_flagBad_false expand decWit chalToIdx Rel checkRel hrest hclean'
-  simp only [OracleComp.liftRight_query] at hfs_supp
-  rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.run_interpret_query,
-    OracleComp.sumHandler_inr] at hfs_supp
+  simp only [OracleComp.liftRight_query, ProbOracleComp.runWith_eq_run_interpret,
+    OracleComp.run_interpret_query] at hfs_supp
   have hinv_mid : VOLEITHGoodInv expand decWit chalToIdx Rel checkRel st_mid.1 :=
     voleithStickyMemoize_preserves_goodInv expand decWit chalToIdx Rel checkRel
       (.inr _) (roSt, false) (fun _ => hinv) delta st_mid hfs_supp hclean_mid
   rcases roSt with ⟨tr₁, tr₂⟩
   have ⟨hst_mid_tr1, hfs_in_mid⟩ : st_mid.1.1 = tr₁ ∧ (prf.fsQuery stmt, delta) ∈ st_mid.1.2 := by
     simp only [voleithStickyMemoize, OracleComp.withBadFlag_false] at hfs_supp
-    cases hlook : tr₂.lookup (prf.fsQuery stmt) with
-    | some d0 =>
+    cases hlook : tr₂.lookup (prf.fsQuery stmt) <;>
       supp_cases hfs_supp [voleithStepKernel, hlook]
-      exact ⟨rfl, mem_of_lookup_eq_some hlook⟩
-    | none =>
-      supp_cases hfs_supp [voleithStepKernel, hlook]
-      exact ⟨rfl, List.mem_cons_self ..⟩
+    · exact ⟨rfl, List.mem_cons_self ..⟩
+    · exact ⟨rfl, mem_of_lookup_eq_some hlook⟩
   supp_cases hrest [ProbOracleComp.runWith_bind] with ⟨⟨vRows, st_open⟩, hopen_supp, hcheck⟩
   cases vRows with
   | none => simp [runWith_norm] at hcheck
@@ -1331,12 +1256,10 @@ private theorem voleithVerifyROM_sound_of_clean
     have hopened_same :
         openedRows =
           FAEST.verifierRows (extractRowsFromTrace expand tr₁ prf.iv prf.coms) (chalToIdx delta) :=
-      funext fun i => by simpa only [hst_mid_tr1] using hrows_eq i i.isLt
-    dsimp only [VOLEITHProof.fsQuery, extractWitnessFromTrace, extractVOLEFromTrace]
-      at hinv_fs ⊢
+      funext fun i => hst_mid_tr1 ▸ hrows_eq i i.isLt
+    dsimp only [VOLEITHProof.fsQuery, extractWitnessFromTrace, extractVOLEFromTrace] at hinv_fs ⊢
     rw [hrows_same] at hinv_fs
-    rw [hopened_same] at hcheck_eq
-    exact hinv_fs.resolve_right fun hcheck_false => by simp [hcheck_false] at hcheck_eq
+    exact hinv_fs.resolve_right fun h => by simp [hopened_same, h] at hcheck_eq
 
 end StickyCore
 
@@ -1582,25 +1505,22 @@ private theorem verifyGatedHandler_transfer
     · simp only [sticky, verifyGatedStickyHandler]
       rcases hgate : gate req log with _ | ⟨stmt, prf⟩
       · exact le_rfl
-      · refine le_of_eq ?_
-        simp only [PMF.bind_apply]
-        refine tsum_congr fun ⟨ok, ro_end, b⟩ => ?_
-        by_cases hmem : (ok, ro_end, b) ∈ (ProbOracleComp.runWith
-            (voleithStickyMemoize expand decWit chalToIdx Rel checkRel)
-            (voleithVerifyROM (Chal := Chal) expand chalToIdx checkRel stmt prf)
-            (roSt, false)).support
-        · cases ok
-          · rfl
-          · cases b
-            · rw [hAgree roSt.1 req log stmt prf hgate
+      · have hmul {γ : Type} {p : PMF γ} {z : γ} {x y : ℝ≥0∞}
+            (h : z ∈ p.support → x = y) : p z * x = p z * y := by
+          by_cases hz : z ∈ p.support
+          · rw [h hz]
+          · simp [(PMF.apply_eq_zero_iff _ _).mpr hz]
+        refine le_of_eq (by
+          simp only [PMF.bind_apply]
+          refine tsum_congr fun ⟨ok, ro_end, b⟩ => ?_
+          cases b
+          · cases ok
+            · rfl
+            · refine hmul fun hmem => ?_
+              rw [hAgree roSt.1 req log stmt prf hgate
                 (voleithVerifyROM_sound_of_clean expand decWit chalToIdx Rel checkRel
                   stmt prf roSt (ro_end, false) hinv hmem rfl)]
-            · have hz (c : ProbComp (Resp req × Log)) :
-                  ((ProbComp.eval c).map fun x => (x.1, ((ro_end, x.2), true)))
-                    (a, ((roSt', log'), false)) = 0 :=
-                (PMF.apply_eq_zero_iff _ _).mpr fun hm => by supp_cases hm
-              simp [hz]
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hmem]
+          · cases ok <;> simp [PMF.map_apply])
     · exact le_rfl
   · rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, hinv⟩ h1 h2
     · simp only [sticky, verifyGatedStickyHandler, Sum.elim_inl]
@@ -1611,31 +1531,30 @@ private theorem verifyGatedHandler_transfer
             exact hng ⟨rfl, hinv⟩) zero_le
       · have h1c : 1 ≤ reqCost req := hCost req log (stmt, prf) hgate
         refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ {y | OracleComp.FlagBad y.2} _ 0
-          ?_).trans ?_
-        · rintro ⟨ok, st_res⟩ hmem hnot
-          have hc : st_res.2 = false := Bool.eq_false_iff.mpr hnot
-          rw [nonpos_iff_eq_zero]
-          exact Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
-            cases ok <;> supp_cases hx
-            all_goals exact hng ⟨hc, runWith_sticky_preserves_goodInv expand decWit chalToIdx Rel
-              checkRel (fun _ => hinv) hmem hc⟩
-        · rw [add_zero]
-          exact (toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit
-            chalToIdx Rel checkRel hSound (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf)
-            (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) roSt
-            (le_trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ h1c) _) h1)
-            (le_trans (Nat.add_le_add_left h1c _) h2)).trans (add_le_add
-              (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_mul_of_pos_left _ h1c) zero_le)
-              (mul_le_mul_of_nonneg_right (by exact_mod_cast h1c) zero_le))
+          fun ⟨ok, st_res⟩ hmem hnot => ?_).trans ((add_le_add
+            (toOuterMeasure_runWith_voleithStickyMemoize_bad_le_of_state expand decWit chalToIdx
+              Rel checkRel hSound (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf)
+              (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) roSt
+              (le_trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ h1c) _) h1)
+              (le_trans (Nat.add_le_add_left h1c _) h2))
+            le_rfl).trans (by
+            rw [add_zero]
+            gcongr
+            exact_mod_cast Nat.le_mul_of_pos_left _ h1c))
+        have hc : st_res.2 = false := Bool.eq_false_iff.mpr hnot
+        have hgi := runWith_sticky_preserves_goodInv expand decWit chalToIdx Rel checkRel
+          (fun _ => hinv) hmem hc
+        exact (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun x hx hng => by
+          cases ok <;> supp_cases hx
+          all_goals exact hng ⟨hc, hgi⟩).le
     · simp only [sticky, verifyGatedStickyHandler, Sum.elim_inr, PMF.toOuterMeasure_map_apply]
       refine (PMF.toOuterMeasure_mono _ (t := {y | OracleComp.FlagBad y.2})
         fun ⟨ans, st_res⟩ ⟨hng, hmem⟩ => Bool.eq_true_of_not_eq_false fun hc =>
           hng ⟨hc, voleithStickyMemoize_preserves_goodInv expand decWit chalToIdx Rel checkRel
             qRO (roSt, false) (fun _ => hinv) ans st_res hmem hc⟩).trans ?_
-      exact (toOuterMeasure_voleithStickyMemoize_step_le expand decWit chalToIdx Rel checkRel hSound
-        qRO (roSt, false) Bool.false_ne_true).trans (add_le_add
-          (mul_le_mul_of_nonneg_left (traceBudget_le (d := d) (comLen := comLen)
-            (Nat.le_of_add_right_le h1) (Nat.le_of_add_right_le h2)) zero_le) le_rfl)
+      exact toOuterMeasure_voleithStickyMemoize_step_le expand decWit chalToIdx Rel checkRel hSound
+        qRO (roSt, false) Bool.false_ne_true (Nat.le_of_add_right_le h1)
+        (Nat.le_of_add_right_le h2)
   · rintro (req | qRO) ⟨⟨roSt, log⟩, _⟩ ⟨rfl, _⟩ r hr _
     · simp only [sticky, verifyGatedStickyHandler, Sum.elim_inl] at hr ⊢
       rcases hgate : gate req log with _ | ⟨stmt, prf⟩ <;> simp only [hgate] at hr
@@ -1644,13 +1563,15 @@ private theorem verifyGatedHandler_transfer
       · supp_cases hr with ⟨⟨ok, st_res⟩, hst_mem, htail⟩
         have h1c : 1 ≤ reqCost req := hCost req log (stmt, prf) hgate
         have hro : r.2.1.1 = st_res.1 := by rcases htail with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> rfl
-        refine ⟨hro ▸ (runWith_measure_le_of_isCostBounded _ voleithLeafCost (fun s => s.1.1.length)
-            (fun q s x hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel q s x
-              hx).1) (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf) hst_mem).trans
+        refine ⟨hro ▸ (ProbOracleComp.IsCostBounded.measure_runWith_le
+            (isCostBounded_leaf_voleithVerifyROM _ _ _ stmt prf) _ (fun s => s.1.1.length)
+            (fun q s a s' hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel
+              q s _ hx).1) hst_mem).trans
             (Nat.add_le_add_left (Nat.le_mul_of_pos_left _ h1c) _),
-          hro ▸ (runWith_measure_le_of_isCostBounded _ voleithFSCost (fun s => s.1.2.length)
-            (fun q s x hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel q s x
-              hx).2) (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) hst_mem).trans
+          hro ▸ (ProbOracleComp.IsCostBounded.measure_runWith_le
+            (isCostBounded_fs_voleithVerifyROM _ _ _ stmt prf) _ (fun s => s.1.2.length)
+            (fun q s a s' hx => (voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel
+              q s _ hx).2) hst_mem).trans
             (Nat.add_le_add_left h1c _)⟩
     · supp_cases hr [sticky, verifyGatedStickyHandler] with ⟨⟨ans, st_res⟩, hst_mem, rfl, rfl⟩
       exact voleithStickyMemoize_grow expand decWit chalToIdx Rel checkRel qRO (roSt, false)
@@ -1865,61 +1786,40 @@ theorem voleithKnowledgeSoundness_bound {d sdLen comLen rowLen : ℕ}
     (hfs : IsCostBounded (Sum.elim (fun _ => 0) voleithFSCost) P Q_FS) :
     (voleithKSFailurePMF expand decWit chalToIdx Rel checkRel P) true ≤
       (voleithKSBound d comLen (Q_leaf + (2 ^ d - 1)) (Q_FS + 1) ε_rel : ℝ≥0∞) := by
-  let liftRO : (q : LeafQuery d Seed IV ⊕ FSQuery d comLen rowLen Stmt IV PreMsg) →
-      ProbOracleComp (VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        (VOLEITHROSpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal q) :=
-    fun q => ProbOracleComp.query
-      (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) (Sum.inr q)
   let A : ProbOracleComp (VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
       Bool := do
-    let sp ← ProbOracleComp.simulate liftRO P
-    ProbOracleComp.query
-      (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal) (Sum.inl sp)
-  have hm : IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) A 1 :=
+    let sp ← ProbOracleComp.simulate (fun q => ProbOracleComp.query (Sum.inr q)) P
+    ProbOracleComp.query (Sum.inl sp)
+  have hcost (c₁ : _ → ℕ) (c₂ : _ → ℕ) {n₁ n₂ : ℕ}
+      (hP : IsCostBounded (Sum.elim (fun _ => 0) c₂) P n₁) (hQ : ∀ sp, c₁ sp ≤ n₂) :
+      IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim c₁ c₂)) A (n₁ + n₂) :=
     (ProbOracleComp.isCostBounded_simulate (fun q =>
-      ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inr q))
-      (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) P)).bind_zero_left
-      fun sp => ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inl sp)
-  have hleafA : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithLeafCost)) A Q_leaf :=
-    (ProbOracleComp.isCostBounded_simulate (fun q =>
-      ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inr q)) hleaf).bind_zero_right fun sp =>
-      ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inl sp)
-  have hfsA : IsCostBounded
-      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) voleithFSCost)) A Q_FS :=
-    (ProbOracleComp.isCostBounded_simulate (fun q =>
-      ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inr q)) hfs).bind_zero_right fun sp =>
-      ProbOracleComp.isCostBounded_query
-        (spec := VOLEITHMultiVerifySpec d sdLen comLen rowLen Stmt Seed IV PreMsg Chal)
-        _ (Sum.inl sp)
-  have hP_lift :
-      ProbOracleComp.runWith (voleithMultiVerifyHandler expand decWit chalToIdx Rel checkRel)
-          (ProbOracleComp.simulate liftRO P) (([], []), false) =
-        (ProbOracleComp.runWith voleithMemoize P ([], [])).map fun (a, roSt') =>
-          (a, (roSt', false)) := by
-    simp only [liftRO, runWith_norm]
-    exact (ProbOracleComp.runWith_map_state voleithMemoize _ (·, false)
-      (fun _ _ => rfl) P ([], [])).symm
+      ProbOracleComp.isCostBounded_query _ (Sum.inr q)) hP).bind fun sp =>
+      (ProbOracleComp.isCostBounded_query _ (Sum.inl sp)).mono (hQ sp)
+  have hm := hcost _ _ (IsCostBounded.of_forall_cost_eq_zero (fun q => by cases q <;> rfl) P)
+    (fun _ => le_rfl : ∀ _, 1 ≤ 1)
+  have hleafA := hcost _ _ hleaf (fun _ => le_rfl : ∀ _, 0 ≤ 0)
+  have hfsA := hcost _ _ hfs (fun _ => le_rfl : ∀ _, 0 ≤ 0)
   have heq :
       ((ProbOracleComp.runWith (voleithMultiVerifyHandler expand decWit chalToIdx Rel checkRel)
           A (([], []), false)).map fun (_, _, bad) => bad) =
         voleithKSFailurePMF expand decWit chalToIdx Rel checkRel P := by
+    have hP_lift :
+        ProbOracleComp.runWith (voleithMultiVerifyHandler expand decWit chalToIdx Rel checkRel)
+            (ProbOracleComp.simulate (fun q => ProbOracleComp.query (Sum.inr q)) P)
+            (([], []), false) =
+          (ProbOracleComp.runWith voleithMemoize P ([], [])).map fun (a, roSt') =>
+            (a, (roSt', false)) := by
+      simp only [runWith_norm]
+      exact (ProbOracleComp.runWith_map_state voleithMemoize _ (·, false)
+        (fun _ _ => rfl) P ([], [])).symm
     simp only [A, voleithKSFailurePMF, runWith_norm, hP_lift, pmf_norm]
-    congr 1; funext ⟨⟨stmt, prf⟩, st_mid⟩
+    congr 1
+    funext ⟨⟨stmt, prf⟩, st_mid⟩
     simp only [voleithMultiVerifyHandler, pmf_norm, Bool.false_or]
   rw [← heq]
-  simpa only [one_mul] using voleithMultiVerifyROM_sound_bound expand decWit chalToIdx Rel checkRel
-    hSound A hm hleafA hfsA
+  simpa only [add_zero, zero_add, one_mul] using voleithMultiVerifyROM_sound_bound expand decWit
+    chalToIdx Rel checkRel hSound A hm hleafA hfsA
 
 end VerifyGatedBridge
 
