@@ -1270,10 +1270,11 @@ private theorem identicalUntilBad_realHandler_prefetchHandler
       (S.prefetchHandler pk sk challenge) (fun st => ¬S.GoodCache pk sk st) where
   agree q st _ answer st' hst' := by
     rcases q with input | input | ciphertext
-    · exact S.realJoint_apply_eq_simJoint pk sk input st (answer, st') (of_not_not hst')
-    · rfl
+    · simp only [realHandler, prefetchHandler, Query.dispatch]
+      exact S.realJoint_apply_eq_simJoint pk sk input st (answer, st') (of_not_not hst')
+    · simp only [realHandler, prefetchHandler, Query.dispatch]
     · by_cases hc : ciphertext = challenge
-      · simp [realHandler, prefetchHandler, Query.dispatch, hc]
+      · simp only [realHandler, prefetchHandler, Query.dispatch, hc, ↓reduceIte]
       · simpa only [realHandler, prefetchHandler, Query.dispatch, hc, ↓reduceIte] using
           S.realDecaps_apply_eq_prefetchDecaps pk sk ciphertext st (answer, st')
             (of_not_not hst')
