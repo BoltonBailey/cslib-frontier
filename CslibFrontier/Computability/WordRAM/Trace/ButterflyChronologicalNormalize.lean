@@ -39,7 +39,8 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.Chronological.Normalize
 open RowAdjacency Circuits Circuits.Boolean
 
 private abbrev modulus : Fin 31 := Fin.last 30
-private abbrev dst (i : Fin 9) : Fin 31 :=
+/-- Register shared by a live input bus and its reduced value. -/
+abbrev dst (i : Fin 9) : Fin 31 :=
   Fin.castAdd 1 (Fin.natAdd 8 (Fin.castAdd 12 (Fin.castAdd 1 i)))
 
 private def reduce (i : Fin 9) : Code .exact 31 := .op (.exactBin .mod (dst i) (dst i) modulus)
