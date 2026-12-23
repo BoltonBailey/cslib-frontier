@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinT
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -166,21 +167,6 @@ def tableRep (d : F.Desc) {m : ℕ}
 
 /-! ### Query-by-query and table simulation -/
 
-private theorem eval_run_findSomeM?_eq_find? (d : F.Desc) (y : ZMod (F.order d))
-    (select : DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool)))
-    (pred : DHKEMSimEntry → Bool) (extract : DHKEMSimEntry → List Bool)
-    (hsel : ∀ e, ProbComp.eval ((select e).run fun req => pure (F.ddhFunctionOracle d y req.2)) =
-      PMF.pure (if pred e then some (extract e) else none))
-    (t : List DHKEMSimEntry) :
-    ProbComp.eval ((t.findSomeM? select).run fun req => pure (F.ddhFunctionOracle d y req.2)) =
-      PMF.pure ((t.find? pred).map extract) := by
-  induction t with
-  | nil => simp [List.findSomeM?_nil]
-  | cons e rest ih =>
-    simp only [List.findSomeM?_cons, ProbOracleComp.run_bind, ProbComp.eval_bind, hsel e,
-      PMF.pure_bind]
-    cases h : pred e <;> simp [h, ih]
-
 private theorem interpret_routeToTypedQuery_dhKEMAnswer (d : F.Desc) {m : ℕ}
     (H : F.Carrier d → BitString m) (x y : ZMod (F.order d)) (op : DHKEMOp) (w : List Bool) :
     OracleComp.interpret
@@ -311,7 +297,7 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
           PMF.pure (if (if e.isDecaps then F.ddhOraclePred d y e.elem (F.encode d z)
             else e.elem == F.encode d z) then some e.key else none) := by
         by_cases hd : e.isDecaps <;> simp [hashSelectWord, hd]
-      rw [F.eval_run_findSomeM?_eq_find? d y _ _ DHKEMSimEntry.key hsel,
+      rw [ProbOracleComp.eval_run_findSomeM?_eq_find? _ _ _ DHKEMSimEntry.key _ (fun e _ => hsel e),
         F.find?_tableRep_hash d y z table, PMF.pure_bind]
       cases hfind : (table.find? fun e =>
           F.toPrimeOrderGroupFamily.hashMatches d y z e.1).map Prod.snd with
@@ -339,7 +325,8 @@ private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
             PMF.pure (if (if e.isDecaps then e.elem == F.encode d C
               else F.ddhOraclePred d y (F.encode d C) e.elem) then some e.key else none) := by
           by_cases hd : e.isDecaps <;> simp [decapsSelectWord, hd]
-        rw [F.eval_run_findSomeM?_eq_find? d y _ _ DHKEMSimEntry.key hsel,
+        rw [ProbOracleComp.eval_run_findSomeM?_eq_find? _ _ _ DHKEMSimEntry.key _
+            (fun e _ => hsel e),
           F.find?_tableRep_decaps d y C table, PMF.pure_bind]
         cases hfind : (table.find? fun e =>
             F.toPrimeOrderGroupFamily.decapsMatches d y C e.1).map Prod.snd with

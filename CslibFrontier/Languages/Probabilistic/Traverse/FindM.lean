@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 
@@ -40,6 +41,8 @@ returning an `Option` via `List.findSomeM?`, `Cslib.OracleComp.evalPure_findSome
 * `Cslib.OracleComp.QueriesSatisfy.findM?`: a search makes only calls that its tests make.
 * `Cslib.OracleComp.mem_of_some_mem_supportWith_findM?`: any element returned as `some a` by
   `findM?` belongs to the searched list.
+* `Cslib.ProbOracleComp.eval_run_findSomeM?_eq_find?`: evaluate `(t.findSomeM? select).run O` to
+  `PMF.pure ((t.find? pred).map extract)` when every element of `t` evaluates deterministically.
 -/
 
 public section
@@ -135,3 +138,26 @@ theorem mem_of_some_mem_supportWith_findM? {possible : (q : ι) → Set (spec q)
       exact hax ▸ List.mem_cons_self
 
 end Cslib.OracleComp
+
+namespace Cslib.ProbOracleComp
+
+/-- Running `t.findSomeM? select` against an oracle `O` returns
+`PMF.pure ((t.find? pred).map extract)` whenever every element `e ∈ t` evaluates `(select e).run O`
+to `PMF.pure (if pred e then some (extract e) else none)`. -/
+theorem eval_run_findSomeM?_eq_find? {Query Item Result : Type} {spec : Query → Type}
+    (O : (q : Query) → ProbComp (spec q))
+    (select : Item → ProbOracleComp spec (Option Result))
+    (pred : Item → Bool) (extract : Item → Result) (t : List Item)
+    (hsel : ∀ e ∈ t,
+      ProbComp.eval ((select e).run O) =
+        PMF.pure (if pred e then some (extract e) else none)) :
+    ProbComp.eval ((t.findSomeM? select).run O) =
+      PMF.pure ((t.find? pred).map extract) := by
+  induction t with
+  | nil => simp [List.findSomeM?_nil]
+  | cons e rest ih =>
+    simp only [List.findSomeM?_cons, ProbOracleComp.run_bind, ProbComp.eval_bind,
+      hsel e List.mem_cons_self, PMF.pure_bind]
+    cases h : pred e <;> simp [h, ih fun e' he' => hsel e' (List.mem_cons_of_mem e he')]
+
+end Cslib.ProbOracleComp

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -23,6 +24,8 @@ separated from the adversary's view.
 
 * `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype_decide_eq`: exact success probability
   `(Fintype.card α)⁻¹` of guessing a uniform secret from an independent view.
+* `Cslib.Crypto.Game.succProbability_bind_uniform_le_inv_add`: split out an exceptional point `a₀`
+  from a uniform `Fintype` game mixture at cost `(Fintype.card α)⁻¹`.
 * `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist`,
   `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq`: exact distinguishing advantage
   between a single-draw equality test and an independent two-draw equality test on `α`.
@@ -99,5 +102,21 @@ theorem advantage_uniformOfFintype_single_vs_pair_eq {α : Type*} [Fintype α] [
     abs_of_nonneg (sub_nonneg.mpr hle)]
   simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, Nat.cast_sub hc, Nat.cast_one]
   field_simp [hc0]
+
+/-- Split a uniform `Fintype` game-success expectation into an exceptional point `a₀`
+(contributing at most `(Fintype.card α)⁻¹`) plus a pointwise `ℝ≥0` bound on all other elements. -/
+theorem succProbability_bind_uniform_le_inv_add {α : Type*} [Fintype α] [Nonempty α] (a₀ : α)
+    (g : α → Game) (bound : α → ℝ≥0)
+    (hrest : ∀ b : α, b ≠ a₀ → succProbability (g b) ≤ bound b) :
+    succProbability ((PMF.uniformOfFintype α).bind g) ≤
+      (Fintype.card α : ℝ≥0)⁻¹ + (Fintype.card α : ℝ≥0)⁻¹ * ∑ b : α, bound b := by
+  classical
+  rw [succProbability_uniform, div_eq_inv_mul, ← mul_one_add,
+    ← Finset.sum_erase_add _ _ (Finset.mem_univ a₀)]
+  refine mul_le_mul_of_nonneg_left ?_ zero_le
+  rw [add_comm]
+  exact add_le_add (succProbability_le_one _)
+    ((Finset.sum_le_sum fun b hb => hrest b (Finset.ne_of_mem_erase hb)).trans
+      (Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le))
 
 end Cslib.Crypto.Game

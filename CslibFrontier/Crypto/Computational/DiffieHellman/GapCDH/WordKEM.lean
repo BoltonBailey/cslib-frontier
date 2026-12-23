@@ -15,6 +15,7 @@ public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
+import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizeOraclePPT
@@ -456,87 +457,6 @@ noncomputable def dhKEMToGapCDHWord (keyLen : ℕ → ℕ)
 
 /-! ### Uniform strict oracle-PPT certificate for `dhKEMToGapCDHWord` -/
 
-end DecodablePrimeOrderGroupFamily
-
-private structure SearchState where
-  remaining : List DHKEMSimEntry
-  found : Option (List Bool)
-
-private enc_structure encSearchState : SearchState where
-  remaining : (encList encDHKEMSimEntry), found : (encSilentOption encBits)
-
-private def searchStep {α : Type}
-    (select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
-    (s : SearchState) : FunctionOracleComp Unit SearchState :=
-  if s.found.isSome || s.remaining.isEmpty then
-    pure ⟨[], s.found⟩
-  else
-    let e := s.remaining.headD ⟨false, [], []⟩
-    (fun r => if r.isSome then SearchState.mk [] r else ⟨s.remaining.tail, none⟩) <$> select a e
-
-private theorem iterate_searchStep_eq_findSomeM? {α : Type}
-    (select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))) (a : α)
-    (t : List DHKEMSimEntry) :
-    SearchState.found <$> OracleComp.iterate t.length (searchStep select a) ⟨t, none⟩ =
-      t.findSomeM? (select a) := by
-  induction t with
-  | nil => simp [List.findSomeM?_nil]
-  | cons e rest ih =>
-    rw [List.length_cons, OracleComp.iterate_succ_bind]
-    simp only [searchStep, Option.isSome_none, List.isEmpty_cons, Bool.or_false, Bool.false_eq_true,
-      ↓reduceIte, List.headD_cons, List.tail_cons, List.findSomeM?_cons, map_bind, bind_map_left]
-    refine congrArg (Bind.bind (select a e)) (funext fun r => ?_)
-    cases r with
-    | none => simpa using ih
-    | some v =>
-      have hpure : searchStep select a ⟨[], some v⟩ = pure ⟨[], some v⟩ := by simp [searchStep]
-      simp [OracleComp.iterate_eq_pure rest.length _ _ hpure]
-
--- Dedicated bounded-iteration certificate rather than `IsOraclePPTOn.foldlM_of_bounded_growth`,
--- which requires constant step growth whereas `Option (List Bool)` grows by up to `keyLen n` bits.
-private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
-    {table : α → List DHKEMSimEntry}
-    {select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
-    (htable : ComputableInPolyTime table input (encList encDHKEMSimEntry))
-    (hselect : IsOraclePPTOn (encProd input encDHKEMSimEntry) (encSilentOption encBits)
-      (fun p => select p.1 p.2))
-    (hval : ∀ a e v, some v ∈ OracleComp.support (select a e) →
-      v.length ≤ e.elem.length + e.key.length) :
-    IsOraclePPTOn input (encSilentOption encBits)
-      (fun a => (table a).findSomeM? (select a)) := by
-  have hstep : IsOraclePPTOn (encProd input encSearchState) encSearchState
-      (fun p => searchStep select p.1 p.2) := by
-    realize_ppt [searchStep]
-  have hloop : IsOraclePPTOn input encSearchState
-      (fun a => OracleComp.iterate (table a).length (searchStep select a) ⟨table a, none⟩) := by
-    refine IsOraclePPTOn.iterateWith_of_bounded_growth
-      (hcount := by realize_ppt) (hinitial := by realize_ppt) hstep (PolyBounded.const 0) ?_
-    intro a s next hnext
-    by_cases hc : (s.found.isSome || s.remaining.isEmpty) = true
-    · supp_cases hnext [searchStep, hc]
-      enc_len [encSearchState_apply]
-    · supp_cases hnext [searchStep, hc, Bool.false_eq_true] with ⟨r, hr, rfl⟩
-      obtain ⟨hf, hne⟩ : s.found = none ∧ s.remaining ≠ [] := by
-        cases h1 : s.found <;> cases h2 : s.remaining <;> simp_all
-      cases hrem : s.remaining with
-      | nil => exact absurd hrem hne
-      | cons e rest =>
-        cases r with
-        | none =>
-          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, List.tail_cons]
-          enc_len [encSearchState_apply, hrem, hf]
-        | some v =>
-          have hv := hval a e v (by simpa [OracleComp.support, hrem] using hr)
-          simp only [Option.isSome_some, ↓reduceIte]
-          enc_len [encSearchState_apply, encDHKEMSimEntry_apply, hrem, hf]
-  refine (IsOraclePPTOn.map hloop (f := SearchState.found) (by realize_ppt)).congr
-    fun a State oracle s => ?_
-  rw [iterate_searchStep_eq_findSomeM?]
-
-namespace DecodablePrimeOrderGroupFamily
-
-variable (F : DecodablePrimeOrderGroupFamily)
-
 private theorem isOraclePPTOn_simLookup {α : Type} {input : α ↪ List Bool}
     {m : α → ℕ} {elem : α → List Bool} {table : α → List DHKEMSimEntry}
     {select : α → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool))}
@@ -545,36 +465,11 @@ private theorem isOraclePPTOn_simLookup {α : Type} {input : α ↪ List Bool}
     (htable : ComputableInPolyTime table input (encList encDHKEMSimEntry))
     (isDecaps : Bool)
     (hselect : IsOraclePPTOn (encProd input encDHKEMSimEntry) (encSilentOption encBits)
-      (fun p => select p.1 p.2))
-    (hval : ∀ c e v, some v ∈ OracleComp.support (select c e) →
-      v.length ≤ e.elem.length + e.key.length) :
+      (fun p => select p.1 p.2)) :
     IsOraclePPTOn input (encProd encBits (encList encDHKEMSimEntry))
       (fun c => simLookupWord (m c) (select c) isDecaps (elem c) (table c)) := by
-  have hfind := isOraclePPTOn_findSomeM? htable hselect hval
+  have hfind := IsOraclePPTOn.findSomeM?With htable hselect
   realize_ppt [simLookupWord]
-
-private theorem dhkem_eq_key_of_mem_support_select {w : List Bool} {e : DHKEMSimEntry}
-    {v : List Bool}
-    (h : some v ∈ OracleComp.support (hashSelectWord w e) ∨
-      some v ∈ OracleComp.support (decapsSelectWord w e)) : v = e.key := by
-  have hpure {b : Bool} (hv : some v ∈ OracleComp.support
-      (pure (if b then some e.key else none) : FunctionOracleComp Unit (Option (List Bool)))) :
-      v = e.key := by
-    supp_cases hv with hv
-    split_ifs at hv
-    exact Option.some.inj hv
-  have hmap {q : FunctionOracleComp Unit Bool}
-      (hv : some v ∈ OracleComp.support ((fun b => if b then some e.key else none) <$> q)) :
-      v = e.key := by
-    supp_cases hv with ⟨(_ | _), _, hb⟩
-    · simp at hb
-    · exact Option.some.inj hb.symm
-  rcases h with h | h <;> by_cases hd : e.isDecaps <;>
-    simp only [hashSelectWord, decapsSelectWord, hd, Bool.false_eq_true, ↓reduceIte] at h
-  · exact hmap h
-  · exact hpure h
-  · exact hpure h
-  · exact hmap h
 
 /-- Query context for `simWordHandler`, bundling the Gap-CDH challenge instance, oracle operation,
 query word, and current query table (omitting the unused challenge-key word). -/
@@ -603,17 +498,13 @@ private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
   have hlookup (isDec : Bool)
       (sel : List Bool → DHKEMSimEntry → FunctionOracleComp Unit (Option (List Bool)))
       (hsel : IsOraclePPTOn (encProd (encSimCall F) encDHKEMSimEntry) (encSilentOption encBits)
-        (fun p => sel p.1.arg p.2))
-      (hval : ∀ w e v, some v ∈ OracleComp.support (sel w e) → v = e.key) :=
+        (fun p => sel p.1.arg p.2)) :=
     isOraclePPTOn_simLookup (input := encSimCall F)
       (m := fun call => keyLen call.input.secParam) (elem := fun call => call.arg)
       (table := fun call => call.table) (select := fun call e => sel call.arg e)
       (by realize_ppt) (by realize_ppt) (by realize_ppt) isDec hsel
-      fun c e v hv => hval c.arg e v hv ▸ Nat.le_add_left _ _
   have _ := hlookup false hashSelectWord (by realize_ppt [hashSelectWord])
-    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inl hv)
   have _ := hlookup true decapsSelectWord (by realize_ppt [decapsSelectWord])
-    fun _ _ _ hv => dhkem_eq_key_of_mem_support_select (.inr hv)
   realize_oracle_ppt [simWordHandler]
 
 private theorem simLookupWord_step {keyLen : ℕ} {isDec : Bool}
@@ -642,13 +533,8 @@ private theorem isOraclePPTOn_extractDHWord {α : Type} {input : α ↪ List Boo
   have hextSel : IsOraclePPTOn (encProd input encDHKEMSimEntry) (encSilentOption encBits)
       (fun p => extractSelectWord (cStar p.1) p.2) := by
     realize_ppt [extractSelectWord]
-  have hextFind := isOraclePPTOn_findSomeM? (select := fun a e => extractSelectWord (cStar a) e)
-    htable hextSel fun _ e v hv => by
-    by_cases hd : e.isDecaps
-    · simp [extractSelectWord, hd, OracleComp.support] at hv
-    · supp_cases hv [extractSelectWord, hd, Bool.false_eq_true] with ⟨b, _, hb⟩
-      cases b <;> simp only [↓reduceIte, reduceCtorEq, Option.some.injEq] at hb
-      exact hb ▸ Nat.le_add_right _ _
+  have hextFind := IsOraclePPTOn.findSomeM?With (select := fun a e => extractSelectWord (cStar a) e)
+    htable hextSel
   realize_ppt [extractDHWord]
 
 /-- **Uniform strict oracle-PPT certificate** for `dhKEMToGapCDHWord`, derived solely from
