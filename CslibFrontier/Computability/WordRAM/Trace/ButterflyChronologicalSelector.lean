@@ -89,6 +89,9 @@ def code : Code .exact 13 :=
     .branch (.lt absolute first) idle <|
       .branch (.lt absolute stop) (.seq (.op (.const active 1)) addresses) idle
 
+/-- The caller can reuse the offset and layout after selection. -/
+theorem preserves_inputs : ∀ i : Fin 13, i.val ≤ 8 → code.Preserves i := by decide
+
 /-- Immutable geometry, the current offset, and an arbitrary common memory. -/
 @[expose] def initial (L : Layout) (o : ℕ) (mem : ℕ → ℕ) : Data 13 :=
   ⟨![o, L.origin, L.stride, L.terminal, L.edge, L.start, L.first, L.stop,
