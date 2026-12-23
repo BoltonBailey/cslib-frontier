@@ -7,17 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO.Model
 import CslibFrontier.Crypto.Protocols.Scrypt.ParallelRO.Compression
 import CslibFrontier.Crypto.Protocols.Scrypt.PebblingCMC
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tight `Ω(N² w)` Parallel-ROM Cumulative Memory-Hardness of RFC 7914 `ROMix`
@@ -91,10 +85,9 @@ private noncomputable def firstMixRound {N w : ℕ} (A : ROMixParallelROAdversar
     (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w)
     (t : Fin (N + 1)) : ℕ :=
   open Classical in
-  if h : ∃ j : Fin A.rounds, Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H j then
-    Nat.find (⟨h.choose.val, h.choose.isLt, h.choose_spec⟩ :
-      ∃ r : ℕ, ∃ hr : r < A.rounds,
-        Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H ⟨r, hr⟩)
+  if h : ∃ r : ℕ, ∃ hr : r < A.rounds,
+      Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H ⟨r, hr⟩ then
+    Nat.find h
   else A.rounds
 
 /-- `firstMixRound` is always bounded above by `A.rounds`. -/
@@ -102,11 +95,9 @@ private theorem firstMixRound_le {N w : ℕ} (A : ROMixParallelROAdversary N w)
     (hN : 1 ≤ N) (idx : Cslib.BitString w → Fin N) (H : ROMixOracle N w) (t : Fin (N + 1)) :
     firstMixRound A hN idx H t ≤ A.rounds := by
   classical
-  unfold firstMixRound
+  dsimp only [firstMixRound]
   split_ifs with h
-  · exact le_of_lt (Nat.find_spec (⟨h.choose.val, h.choose.isLt, h.choose_spec⟩ :
-      ∃ r : ℕ, ∃ hr : r < A.rounds,
-        Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H ⟨r, hr⟩)).1
+  · exact (Nat.find_spec h).1.le
   · exact le_rfl
 
 /-- `A` never submits `romixMixQuery hN idx H t` strictly before `firstMixRound A hN idx H t`. -/
@@ -115,13 +106,10 @@ private theorem not_mem_before_firstMixRound {N w : ℕ} (A : ROMixParallelROAdv
     {j : Fin A.rounds} (hj : j.val < firstMixRound A hN idx H t) :
     Sum.inr (romixMixQuery hN idx H t) ∉ A.queryBatch H j := by
   classical
-  unfold firstMixRound at hj
+  dsimp only [firstMixRound] at hj
   split_ifs at hj with h
-  · intro hmem
-    exact Nat.find_min (⟨h.choose.val, h.choose.isLt, h.choose_spec⟩ :
-      ∃ r : ℕ, ∃ hr : r < A.rounds,
-        Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H ⟨r, hr⟩) hj ⟨j.isLt, hmem⟩
-  · intro hmem; exact h ⟨j, hmem⟩
+  · exact fun hmem => Nat.find_min h hj ⟨j.isLt, hmem⟩
+  · exact fun hmem => h ⟨j.val, j.isLt, hmem⟩
 
 /-- Whenever `firstMixRound A hN idx H t < A.rounds`, the query is submitted at that round. -/
 private theorem mem_firstMixRound_of_lt {N w : ℕ} (A : ROMixParallelROAdversary N w) (hN : 1 ≤ N)
@@ -130,11 +118,9 @@ private theorem mem_firstMixRound_of_lt {N w : ℕ} (A : ROMixParallelROAdversar
     Sum.inr (romixMixQuery hN idx H t) ∈
       A.queryBatch H ⟨firstMixRound A hN idx H t, hlt⟩ := by
   classical
-  unfold firstMixRound at hlt ⊢
+  dsimp only [firstMixRound] at hlt ⊢
   split_ifs with h
-  · exact (Nat.find_spec (⟨h.choose.val, h.choose.isLt, h.choose_spec⟩ :
-      ∃ r : ℕ, ∃ hr : r < A.rounds,
-        Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H ⟨r, hr⟩)).2
+  · exact (Nat.find_spec h).2
   · simp [h] at hlt
 
 /-- Submitting `romixMixQuery hN idx H t` in round `j` implies `firstMixRound ≤ j.val`. -/
@@ -143,75 +129,6 @@ private theorem firstMixRound_le_of_mem {N w : ℕ} (A : ROMixParallelROAdversar
     {j : Fin A.rounds} (hmem : Sum.inr (romixMixQuery hN idx H t) ∈ A.queryBatch H j) :
     firstMixRound A hN idx H t ≤ j.val :=
   le_of_not_gt fun hlt => not_mem_before_firstMixRound A hN idx H t hlt hmem
-
-/-- Under `A.succeeds hN idx H ∧ ¬ BadSingleGuess A hN idx h H`, every mixing spine query
-`t : Fin (N + 1)` is submitted strictly before `A.rounds`, at a round `≥ N + t.val`, and
-strictly after all earlier mixing queries
-(`firstMixRound ... i.castSucc < firstMixRound ... i.succ`). -/
-private theorem firstMixRound_spec_of_not_badSingleGuess {N w : ℕ} (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {h : ℕ} (hh : 1 ≤ h)
-    {H : ROMixOracle N w} (hsuc : A.succeeds hN idx H)
-    (hsg : ¬ BadSingleGuess A hN idx h H) :
-    (∀ t : Fin (N + 1), firstMixRound A hN idx H t < A.rounds ∧
-      N + t.val ≤ firstMixRound A hN idx H t) ∧
-    ∀ i : Fin N, firstMixRound A hN idx H i.castSucc < firstMixRound A hN idx H i.succ := by
-  have hst0 : A.stateLen 0 < h := by change 0 < h; omega
-  have hstep : ∀ i : Fin N, firstMixRound A hN idx H i.succ < A.rounds →
-      firstMixRound A hN idx H i.castSucc < firstMixRound A hN idx H i.succ := fun i hi => by
-    by_contra hge
-    apply hsg
-    refine ⟨0, hst0, .mix i.castSucc, ?_⟩
-    simp only [SingleGuess, Fin.val_castSucc, i.isLt, ↓reduceDIte, Fin.val_zero, Nat.zero_le,
-      true_and]
-    refine ⟨⟨firstMixRound A hN idx H i.succ, hi⟩, ?_, fun j' _ hj' =>
-      not_mem_before_firstMixRound A hN idx H i.castSucc (by dsimp only at hj'; omega)⟩
-    have heq : (⟨i.val + 1, by omega⟩ : Fin (N + 1)) = i.succ := Fin.ext rfl
-    rw [heq]; exact mem_firstMixRound_of_lt A hN idx H i.succ hi
-  have hlast : firstMixRound A hN idx H (Fin.last N) < A.rounds := by
-    by_contra hge
-    have hle := firstMixRound_le A hN idx H (Fin.last N)
-    apply hsg
-    refine ⟨0, hst0, .mix (Fin.last N), ?_⟩
-    simp only [SingleGuess, Fin.val_last, lt_irrefl N, ↓reduceDIte]
-    exact ⟨hsuc, fun j _ => not_mem_before_firstMixRound A hN idx H (Fin.last N) (by omega)⟩
-  have hlt_all : ∀ k ≤ N, firstMixRound A hN idx H ⟨N - k, by omega⟩ < A.rounds := fun k => by
-    induction k with
-    | zero => intro _; simpa [Fin.last] using hlast
-    | succ m ih =>
-      intro hm
-      let i : Fin N := ⟨N - (m + 1), by omega⟩
-      have hsucc_eq : i.succ = ⟨N - m, by omega⟩ := Fin.ext (by simp only [Fin.val_succ, i]; omega)
-      have hlt_s := hstep i (by rw [hsucc_eq]; exact ih (by omega))
-      exact lt_trans hlt_s (by rw [hsucc_eq]; exact ih (by omega))
-  have hlt : ∀ t : Fin (N + 1), firstMixRound A hN idx H t < A.rounds := fun t => by
-    have heq : (⟨N - (N - t.val), by omega⟩ : Fin (N + 1)) = t := Fin.ext (by dsimp only; omega)
-    simpa [heq] using hlt_all (N - t.val) (by omega)
-  refine ⟨fun t => ⟨hlt t, ?_⟩, fun i => hstep i (hlt i.succ)⟩
-  by_contra hshort
-  have heq : (ChainNode.equivFin N).symm ⟨N + t.val, by omega⟩ = .mix t := by
-    simp [ChainNode.equivFin, show ¬ (N + t.val < N) by omega]
-  have hmem : chainNodeQuery hN idx H ((ChainNode.equivFin N).symm ⟨N + t.val, by omega⟩) ∈
-      A.queryBatch H ⟨firstMixRound A hN idx H t, hlt t⟩ := by
-    rw [heq]; exact mem_firstMixRound_of_lt A hN idx H t (hlt t)
-  obtain ⟨u, hu⟩ := exists_singleGuess_of_short_delay hN idx A H 0 (N + t.val) (by omega)
-    ⟨firstMixRound A hN idx H t, hlt t⟩ (Nat.zero_le _) (by dsimp only; omega) hmem
-  exact hsg ⟨0, hst0, u, hu⟩
-
-/-- Monotonicity of `firstMixRound` along the mixing spine when `¬ BadSingleGuess`. -/
-private theorem firstMixRound_mono_of_not_badSingleGuess {N w : ℕ} (hN : 1 ≤ N)
-    (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {h : ℕ} (hh : 1 ≤ h)
-    {H : ROMixOracle N w} (hsuc : A.succeeds hN idx H)
-    (hsg : ¬ BadSingleGuess A hN idx h H) {a b : Fin (N + 1)} (hab : a ≤ b) :
-    firstMixRound A hN idx H a ≤ firstMixRound A hN idx H b := by
-  have hstep := (firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg).2
-  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Fin.le_iff_val_le_val.mp hab)
-  induction d generalizing b with
-  | zero => exact (Fin.ext (by omega) : a = b) ▸ le_rfl
-  | succ m ih =>
-    let j : Fin N := ⟨a.val + m, by omega⟩
-    have hprev := ih (b := j.castSucc) (Fin.le_iff_val_le_val.mpr (by simp [j])) (by simp [j])
-    have hb_eq : j.succ = b := Fin.ext (by simp [j]; omega)
-    rw [← hb_eq]; exact le_trans hprev (le_of_lt (hstep j))
 
 /-- State-floor bound near any mixing spine query: if `r ≤ firstMixRound ... t` and
 `firstMixRound ... t - r < N + t.val`, then `¬ BadSingleGuess` forces `h ≤ A.stateLen r`. -/
@@ -228,10 +145,76 @@ private theorem stateLen_ge_of_near_mixRound {N w : ℕ} (hN : 1 ≤ N)
     simp [ChainNode.equivFin, show ¬ (N + t.val < N) by omega]
   have hmem : chainNodeQuery hN idx H ((ChainNode.equivFin N).symm ⟨N + t.val, by omega⟩) ∈
       A.queryBatch H ⟨firstMixRound A hN idx H t, hlt⟩ := by
-    rw [heq]; exact mem_firstMixRound_of_lt A hN idx H t hlt
+    rw [heq]
+    exact mem_firstMixRound_of_lt A hN idx H t hlt
   obtain ⟨u, hu⟩ := exists_singleGuess_of_short_delay hN idx A H r (N + t.val) (by omega)
     ⟨firstMixRound A hN idx H t, hlt⟩ hle hnear hmem
   exact hsg ⟨r, by omega, u, hu⟩
+
+/-- Under `A.succeeds hN idx H ∧ ¬ BadSingleGuess A hN idx h H`, every mixing spine query
+`t : Fin (N + 1)` is submitted strictly before `A.rounds`, at a round `≥ N + t.val`, and
+strictly after all earlier mixing queries
+(`firstMixRound ... i.castSucc < firstMixRound ... i.succ`). -/
+private theorem firstMixRound_spec_of_not_badSingleGuess {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {h : ℕ} (hh : 1 ≤ h)
+    {H : ROMixOracle N w} (hsuc : A.succeeds hN idx H)
+    (hsg : ¬ BadSingleGuess A hN idx h H) :
+    (∀ t : Fin (N + 1), firstMixRound A hN idx H t < A.rounds ∧
+      N + t.val ≤ firstMixRound A hN idx H t) ∧
+    ∀ i : Fin N, firstMixRound A hN idx H i.castSucc < firstMixRound A hN idx H i.succ := by
+  have hst0 : A.stateLen 0 < h := hh
+  have hstep : ∀ i : Fin N, firstMixRound A hN idx H i.succ < A.rounds →
+      firstMixRound A hN idx H i.castSucc < firstMixRound A hN idx H i.succ := fun i hi => by
+    by_contra hge
+    apply hsg
+    refine ⟨0, hst0, .mix i.castSucc, ?_⟩
+    simp only [SingleGuess, Fin.val_castSucc, i.isLt, ↓reduceDIte, Fin.val_zero, Nat.zero_le,
+      true_and]
+    refine ⟨⟨firstMixRound A hN idx H i.succ, hi⟩, ?_, fun j' _ hj' =>
+      not_mem_before_firstMixRound A hN idx H i.castSucc (by grind)⟩
+    have heq : (⟨i.val + 1, by omega⟩ : Fin (N + 1)) = i.succ := Fin.ext rfl
+    rw [heq]
+    exact mem_firstMixRound_of_lt A hN idx H i.succ hi
+  have hlast : firstMixRound A hN idx H (Fin.last N) < A.rounds := by
+    by_contra hge
+    have hle := firstMixRound_le A hN idx H (Fin.last N)
+    apply hsg
+    refine ⟨0, hst0, .mix (Fin.last N), ?_⟩
+    simp only [SingleGuess, Fin.val_last, lt_irrefl N, ↓reduceDIte]
+    exact ⟨hsuc, fun j _ => not_mem_before_firstMixRound A hN idx H (Fin.last N) (by omega)⟩
+  have hlt_all : ∀ k ≤ N, firstMixRound A hN idx H ⟨N - k, by omega⟩ < A.rounds := fun k => by
+    induction k with
+    | zero => exact fun _ => hlast
+    | succ m ih =>
+      intro hm
+      let i : Fin N := ⟨N - (m + 1), by omega⟩
+      have hsucc_eq : i.succ = ⟨N - m, by omega⟩ := Fin.ext (by grind)
+      have hih : firstMixRound A hN idx H i.succ < A.rounds := hsucc_eq ▸ ih (by omega)
+      exact lt_trans (hstep i hih) hih
+  have hlt : ∀ t : Fin (N + 1), firstMixRound A hN idx H t < A.rounds := fun t => by
+    have heq : (⟨N - (N - t.val), by omega⟩ : Fin (N + 1)) = t := Fin.ext (by grind)
+    simpa [heq] using hlt_all (N - t.val) (by omega)
+  refine ⟨fun t => ⟨hlt t, ?_⟩, fun i => hstep i (hlt i.succ)⟩
+  by_contra hshort
+  have := stateLen_ge_of_near_mixRound hN idx A hsg t (hlt t) 0 (Nat.zero_le _) (by omega)
+  omega
+
+/-- Monotonicity of `firstMixRound` along the mixing spine when `¬ BadSingleGuess`. -/
+private theorem firstMixRound_mono_of_not_badSingleGuess {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {h : ℕ} (hh : 1 ≤ h)
+    {H : ROMixOracle N w} (hsuc : A.succeeds hN idx H)
+    (hsg : ¬ BadSingleGuess A hN idx h H) {a b : Fin (N + 1)} (hab : a ≤ b) :
+    firstMixRound A hN idx H a ≤ firstMixRound A hN idx H b := by
+  have hstep := (firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg).2
+  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le (Fin.le_iff_val_le_val.mp hab)
+  induction d generalizing b with
+  | zero => exact (Fin.ext (by omega) : a = b) ▸ le_rfl
+  | succ m ih =>
+    let j : Fin N := ⟨a.val + m, by omega⟩
+    have hprev := ih (b := j.castSucc) (Fin.le_iff_val_le_val.mpr (by simp [j])) (by simp [j])
+    have hb_eq : j.succ = b := Fin.ext (by grind)
+    rw [← hb_eq]
+    exact le_trans hprev (le_of_lt (hstep j))
 
 end MixRounds
 
@@ -247,9 +230,9 @@ private theorem stateAt_eq_of_agree_before {N w : ℕ} (A : ROMixParallelROAdver
     (hagree : ∀ j : Fin A.rounds, j.val < k →
       ∀ mq : MixQuery N w, Sum.inr mq ∈ A.queryBatch H₁ j → H₁.mix mq = H₂.mix mq) :
     A.stateAt H₁ ⟨k, by omega⟩ = A.stateAt H₂ ⟨k, by omega⟩ := by
-  have heq : (⟨(0 : Fin (A.rounds + 1)).val + k, by simp; omega⟩ : Fin (A.rounds + 1)) =
+  have heq : (⟨(0 : Fin (A.rounds + 1)).val + k, by grind⟩ : Fin (A.rounds + 1)) =
       ⟨k, by omega⟩ := Fin.ext (Nat.zero_add k)
-  exact heq ▸ stateAt_eq_of_agree_window A (H₁ := H₁) (H₂ := H₂) (r := 0) rfl k (by simp; omega)
+  exact heq ▸ stateAt_eq_of_agree_window A (H₁ := H₁) (H₂ := H₂) (r := 0) rfl k (by grind)
     fun j _ hj qry hqry => by
       cases qry with
       | inl fq => exact congrFun hfill fq
@@ -274,39 +257,34 @@ private theorem prefixBaseOracle_firstMixRound_and_solvable {N w : ℕ} (hN : 1 
       (∀ Δ : ℕ, r_next < r_i + Δ →
         SolvableWithin A hN idx H_base i r_i Δ (s.mixOut i.castSucc)) := by
   intro H H_base r_i r_next
-  have hspec := firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg
-  have hri_lt : r_i < A.rounds := (hspec.1 i.castSucc).1
-  have hrn_lt : r_next < A.rounds := (hspec.1 i.succ).1
-  have hstep_lt : r_i < r_next := hspec.2 i
+  obtain ⟨hspec1, hspec2⟩ := firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg
+  have hri_lt : r_i < A.rounds := (hspec1 i.castSucc).1
+  have hrn_lt : r_next < A.rounds := (hspec1 i.succ).1
   have hqi_eq : romixMixQuery hN idx H i.castSucc = romixMixQuery hN idx H_base i.castSucc :=
     (romixMixQuery_reparamOracle hN idx s i.castSucc).trans
       (romixMixQuery_prefixBaseOracle_eq hN idx s i).symm
   have hne_ge : ∀ (t : Fin (N + 1)) (j : Fin A.rounds) (mq : MixQuery N w),
       j.val < firstMixRound A hN idx H t → t ≤ mq.1 → Sum.inr mq ∈ A.queryBatch H j →
       mq.2 ≠ mixInputFromY hN idx s.fill s.mixOut mq.1 := fun t j mq hj hle hmem heq => by
-    have hmq_eq : mq = romixMixQuery hN idx H mq.1 := by
-      rw [romixMixQuery_reparamOracle]; exact Prod.ext rfl heq
+    have hmq_eq : mq = romixMixQuery hN idx H mq.1 :=
+      (romixMixQuery_reparamOracle hN idx s mq.1).symm ▸ Prod.ext rfl heq
     have hmono := firstMixRound_mono_of_not_badSingleGuess hN idx A hh hsuc hsg hle
     exact not_mem_before_firstMixRound A hN idx H mq.1 (lt_of_lt_of_le hj hmono) (hmq_eq ▸ hmem)
-  have hst_base : ∀ (k : ℕ) (hk : k ≤ r_i),
-      A.stateAt H ⟨k, by omega⟩ = A.stateAt H_base ⟨k, by omega⟩ := fun k hk =>
-    stateAt_eq_of_agree_before A (H₁ := H) (H₂ := H_base) rfl k (by omega) fun j hj mq hqry => by
-      dsimp only [H, H_base, reparamOracle, prefixBaseOracle]
-      by_cases hlt : mq.1.val < i.val
-      · simp [hlt]
-      · have hne := hne_ge i.castSucc j mq (by omega)
-          (Fin.le_iff_val_le_val.mpr (by simp; omega)) hqry
-        simp [hlt, hne]
   have hbatch_base : ∀ j : Fin A.rounds, j.val ≤ r_i → A.queryBatch H j = A.queryBatch H_base j :=
-    fun j hj => congrArg (A.queries j) (hst_base j.val hj)
+    fun j hj => congrArg (A.queries j) <|
+      stateAt_eq_of_agree_before A (H₁ := H) (H₂ := H_base) rfl j.val j.isLt.le
+        fun j' hj' mq hqry => by
+          dsimp only [H, H_base, reparamOracle, prefixBaseOracle]
+          by_cases hlt : mq.1.val < i.val
+          · simp only [hlt, ↓reduceIte]
+          · simp only [hlt, ↓reduceIte, hne_ge i.castSucc j' mq (by omega)
+              (Fin.le_iff_val_le_val.mpr (by grind)) hqry]
   have hr_eq : firstMixRound A hN idx H_base i.castSucc = r_i := by
-    refine le_antisymm ?_ ?_
+    refine le_antisymm ?_ (le_of_not_gt fun hlt => ?_)
     · refine firstMixRound_le_of_mem A hN idx H_base i.castSucc (j := ⟨r_i, hri_lt⟩) ?_
       rw [← hbatch_base ⟨r_i, hri_lt⟩ le_rfl, ← hqi_eq]
       exact mem_firstMixRound_of_lt A hN idx H i.castSucc hri_lt
-    · refine le_of_not_gt fun hlt => ?_
-      have hlt_a : firstMixRound A hN idx H_base i.castSucc < A.rounds := lt_trans hlt hri_lt
-      have hmem := mem_firstMixRound_of_lt A hN idx H_base i.castSucc hlt_a
+    · have hmem := mem_firstMixRound_of_lt A hN idx H_base i.castSucc (lt_trans hlt hri_lt)
       rw [← hbatch_base _ (le_of_lt hlt), ← hqi_eq] at hmem
       exact not_mem_before_firstMixRound A hN idx H i.castSucc hlt hmem
   refine ⟨hr_eq, fun Δ hΔ => ?_⟩
@@ -314,38 +292,30 @@ private theorem prefixBaseOracle_firstMixRound_and_solvable {N w : ℕ} (hN : 1 
     ⟨H_base.fill, Function.update H_base.mix (romixMixQuery hN idx H_base i.castSucc)
       (s.mixOut i.castSucc)⟩
   have hst_pat : A.stateAt H ⟨r_next, by omega⟩ = A.stateAt H_pat ⟨r_next, by omega⟩ :=
-    stateAt_eq_of_agree_before A (H₁ := H) (H₂ := H_pat) rfl r_next (by omega)
+    stateAt_eq_of_agree_before A (H₁ := H) (H₂ := H_pat) rfl r_next hrn_lt.le
       fun j hj mq hqry => by
       dsimp only [H_pat]
       rw [romixMixQuery_prefixBaseOracle_eq]
       dsimp only [H, H_base, reparamOracle, prefixBaseOracle]
-      by_cases hlt : mq.1.val < i.val
-      · have hne : mq ≠ (i.castSucc, mixInputFromY hN idx s.fill s.mixOut i.castSucc) :=
-          fun heq => by
-            have h1v := congrArg (fun x : MixQuery N w => x.1.val) heq
-            simp only [Fin.val_castSucc] at h1v; omega
-        rw [Function.update_of_ne hne]; simp [hlt]
-      · by_cases heqi : mq.1 = i.castSucc
-        · by_cases hmq : mq = (i.castSucc, mixInputFromY hN idx s.fill s.mixOut i.castSucc)
-          · subst hmq; simp
-          · rw [Function.update_of_ne hmq]
-            have hne2 : mq.2 ≠ mixInputFromY hN idx s.fill s.mixOut mq.1 := fun h2 =>
-              hmq (Prod.ext heqi (heqi ▸ h2))
-            simp [hlt, hne2]
-        · have hge : i.succ ≤ mq.1 := Fin.le_iff_val_le_val.mpr (by
-            have : mq.1.val ≠ i.val := fun h1 => heqi (Fin.ext h1)
-            simp; omega)
-          have hne2 := hne_ge i.succ j mq hj hge hqry
-          have hne : mq ≠ (i.castSucc, mixInputFromY hN idx s.fill s.mixOut i.castSucc) :=
-            fun heq => heqi (congrArg Prod.fst heq)
-          rw [Function.update_of_ne hne]; simp [hlt, hne2]
+      by_cases hmq : mq = (i.castSucc, mixInputFromY hN idx s.fill s.mixOut i.castSucc)
+      · simp [hmq]
+      · rw [Function.update_of_ne hmq]
+        by_cases hlt : mq.1.val < i.val
+        · simp [hlt]
+        · have hne2 : mq.2 ≠ mixInputFromY hN idx s.fill s.mixOut mq.1 := by
+            by_cases heqi : mq.1 = i.castSucc
+            · exact fun h2 => hmq (Prod.ext heqi (heqi ▸ h2))
+            · exact hne_ge i.succ j mq hj (Fin.le_iff_val_le_val.mpr
+                (Nat.succ_le_of_lt (lt_of_le_of_ne (not_lt.mp hlt) fun h1 =>
+                  heqi (Fin.ext h1.symm)))) hqry
+          simp [hlt, hne2]
   have hmem_rn : Sum.inr (romixMixQuery hN idx H i.succ) ∈
       A.queryBatch H_pat ⟨r_next, hrn_lt⟩ := by
     rw [show A.queryBatch H_pat ⟨r_next, hrn_lt⟩ = A.queryBatch H ⟨r_next, hrn_lt⟩ from
       (congrArg (A.queries ⟨r_next, hrn_lt⟩) hst_pat).symm]
     exact mem_firstMixRound_of_lt A hN idx H i.succ hrn_lt
-  rw [romixMixQuery_reparamOracle] at hmem_rn
-  exact ⟨⟨r_next, hrn_lt⟩, le_of_lt hstep_lt, hΔ, hmem_rn⟩
+  exact ⟨⟨r_next, hrn_lt⟩, (hspec2 i).le, hΔ,
+    romixMixQuery_reparamOracle hN idx s i.succ ▸ hmem_rn⟩
 
 end Coupling
 
@@ -374,21 +344,17 @@ private theorem promDyadicScale_spec {N w : ℕ} (A : ROMixParallelROAdversary N
   classical
   let S := (Finset.range (N + 1)).filter fun k =>
     2 * (FastAt A hN idx H_base i r (2 ^ k)).card ≤ N
-  have h0 : 0 ∈ S :=
-    Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.succ_pos N), by simpa using hlow⟩
-  have hne : S.Nonempty := ⟨0, h0⟩
+  have hne : S.Nonempty :=
+    ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.succ_pos N), by simpa using hlow⟩⟩
   have hmax_mem : S.max' hne ∈ S := Finset.max'_mem S hne
-  have hsup_eq : promDyadicScale A hN idx H_base i r = S.max' hne := by
-    refine le_antisymm ?_ ?_
-    · exact Finset.sup_le fun a ha => Finset.le_max' S a ha
-    · exact Finset.le_sup (f := id) hmax_mem
+  have hsup_eq : promDyadicScale A hN idx H_base i r = S.max' hne :=
+    le_antisymm (Finset.sup_le fun a ha => Finset.le_max' S a ha) (Finset.le_sup (f := id) hmax_mem)
   rw [hsup_eq]
-  have hmem := Finset.mem_filter.mp hmax_mem
-  refine ⟨Nat.lt_succ_iff.mp (Finset.mem_range.mp hmem.1), hmem.2, fun hlt => ?_⟩
+  obtain ⟨hrng, hcard⟩ := Finset.mem_filter.mp hmax_mem
+  refine ⟨Nat.lt_succ_iff.mp (Finset.mem_range.mp hrng), hcard, fun hlt => ?_⟩
   by_contra hle
-  have hsucc_mem : S.max' hne + 1 ∈ S :=
-    Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), not_lt.mp hle⟩
-  have := Finset.le_max' S _ hsucc_mem
+  have := Finset.le_max' S (S.max' hne + 1)
+    (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega), not_lt.mp hle⟩)
   omega
 
 /-- Mixing step `i` is *good* for `s : ReparamSample N w` when either `A` never submits `q_i` on
@@ -414,62 +380,57 @@ private theorem card_nonSolvable_ge {N w : ℕ} (hN : 1 ≤ N) {idx : Cslib.BitS
   classical
   let F := FastAt A hN idx H_base i r Δ
   let M := 2 ^ w / N
+  let P (x : Cslib.BitString w) := SolvableWithin A hN idx H_base i r Δ x
   have hNM : N * M = 2 ^ w := Nat.mul_div_cancel' ⟨_, (hidx ⟨0, by omega⟩).symm⟩
-  have hsolv_part : (Finset.univ.filter fun x : Cslib.BitString w =>
-        SolvableWithin A hN idx H_base i r Δ x).card =
-      ∑ v : Fin N, (Finset.univ.filter fun x : Cslib.BitString w =>
-        idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x).card := by
+  have hsolv_part : (Finset.univ.filter P).card =
+      ∑ v : Fin N, (Finset.univ.filter fun x => idx x = v ∧ P x).card := by
     rw [Finset.card_eq_sum_card_fiberwise (f := idx) (t := Finset.univ)
       (fun _ _ => Finset.mem_univ _)]
-    refine Finset.sum_congr rfl fun v _ => congrArg Finset.card (by ext x; simp [and_comm])
-  have h4solv : 4 * (Finset.univ.filter fun x : Cslib.BitString w =>
-      SolvableWithin A hN idx H_base i r Δ x).card ≤ (3 * F.card + N) * M := by
+    refine Finset.sum_congr rfl fun v _ => congrArg Finset.card ?_
+    ext x
+    simp [P, and_comm]
+  have h4solv : 4 * (Finset.univ.filter P).card ≤ (3 * F.card + N) * M := by
     rw [hsolv_part, Finset.mul_sum, ← Finset.sum_filter_add_sum_filter_not (s := Finset.univ)
       (p := (· ∈ F))]
     have hF_le : ∑ v ∈ Finset.univ.filter (· ∈ F),
-        4 * (Finset.univ.filter fun x : Cslib.BitString w =>
-          idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x).card ≤ F.card * (4 * M) := by
+        4 * (Finset.univ.filter fun x => idx x = v ∧ P x).card ≤ F.card * (4 * M) := by
       calc _ ≤ ∑ _ ∈ Finset.univ.filter (· ∈ F), 4 * M := Finset.sum_le_sum fun v _ => by
-            have hsub := Finset.card_le_card (show (Finset.univ.filter fun x =>
-                idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x) ⊆
-              Finset.univ.filter fun x => idx x = v from fun x hx =>
-                Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hx).2.1⟩)
-            rw [card_fiber_of_isUniformIndex hidx v] at hsub; omega
+            have hsub : (Finset.univ.filter fun x => idx x = v ∧ P x).card ≤
+                (Finset.univ.filter fun x => idx x = v).card :=
+              Finset.card_le_card fun x hx => by
+                obtain ⟨_, hxv, _⟩ := Finset.mem_filter.mp hx
+                exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hxv⟩
+            have hfib : (Finset.univ.filter fun x => idx x = v).card = M :=
+              card_fiber_of_isUniformIndex hidx v
+            omega
         _ = F.card * (4 * M) := by simp
     have hNF_le : ∑ v ∈ Finset.univ.filter (· ∉ F),
-        4 * (Finset.univ.filter fun x : Cslib.BitString w =>
-          idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x).card ≤ (N - F.card) * M := by
+        4 * (Finset.univ.filter fun x => idx x = v ∧ P x).card ≤ (N - F.card) * M := by
       calc _ ≤ ∑ _ ∈ Finset.univ.filter (· ∉ F), M := Finset.sum_le_sum fun v hv => by
             have hv_not : v ∉ F := (Finset.mem_filter.mp hv).2
-            have hlt : 4 * (Finset.univ.filter fun x : Cslib.BitString w =>
-                idx x = v ∧ SolvableWithin A hN idx H_base i r Δ x).card < M := by
-              have hfib := card_fiber_of_isUniformIndex hidx v
-              simpa [F, FastAt, hfib] using hv_not
+            have hlt : 4 * (Finset.univ.filter fun x => idx x = v ∧ P x).card < M := by
+              simpa [F, FastAt, P, card_fiber_of_isUniformIndex hidx v] using hv_not
             omega
         _ = (Finset.univ.filter (· ∉ F)).card * M := by simp
         _ = (N - F.card) * M := by
             congr 1
-            have : (Finset.univ.filter (· ∉ F)).card + F.card = N := by
-              have hcardN : (Finset.univ : Finset (Fin N)).card = N := Fintype.card_fin N
-              rw [show (Finset.univ.filter (· ∉ F)) = Finset.univ \ F by ext x; simp,
-                Finset.card_sdiff_add_card_eq_card (Finset.subset_univ F), hcardN]
-            omega
+            have hcompl : Finset.univ.filter (· ∉ F) = Fᶜ := by
+              ext x
+              simp
+            rw [hcompl, Finset.card_compl, Fintype.card_fin]
     have hFleN : F.card ≤ N := (Finset.card_le_univ F).trans_eq (Fintype.card_fin N)
-    calc _ ≤ F.card * (4 * M) + (N - F.card) * M := Nat.add_le_add hF_le hNF_le
-      _ = (3 * F.card + N) * M := by
-          have : 3 * F.card + N = 4 * F.card + (N - F.card) := by omega
-          rw [this, Nat.add_mul]; ring
-  have h8solv : 8 * (Finset.univ.filter fun x : Cslib.BitString w =>
-      SolvableWithin A hN idx H_base i r Δ x).card ≤ 5 * 2 ^ w := by
-    calc 8 * (Finset.univ.filter fun x : Cslib.BitString w =>
-            SolvableWithin A hN idx H_base i r Δ x).card
-        = 2 * (4 * (Finset.univ.filter fun x : Cslib.BitString w =>
-            SolvableWithin A hN idx H_base i r Δ x).card) := by ring
-      _ ≤ 2 * ((3 * F.card + N) * M) := Nat.mul_le_mul_left 2 h4solv
-      _ = (6 * F.card + 2 * N) * M := by ring
-      _ ≤ (3 * N + 2 * N) * M := Nat.mul_le_mul_right M (by dsimp only [F]; omega)
-      _ = 5 * (N * M) := by ring
-      _ = 5 * 2 ^ w := by rw [hNM]
+    have hlin : F.card * (4 * M) + (N - F.card) * M = (3 * F.card + N) * M := by
+      have : 3 * F.card + N = 4 * F.card + (N - F.card) := by omega
+      rw [this, Nat.add_mul]
+      ring
+    exact (Nat.add_le_add hF_le hNF_le).trans_eq hlin
+  have h8solv : 8 * (Finset.univ.filter P).card ≤ 5 * 2 ^ w := by
+    have : 2 * ((3 * F.card + N) * M) ≤ 5 * (N * M) := by
+      have : 2 * (3 * F.card + N) ≤ 5 * N := by grind
+      calc 2 * ((3 * F.card + N) * M) = (2 * (3 * F.card + N)) * M := by ring
+        _ ≤ (5 * N) * M := Nat.mul_le_mul_right M this
+        _ = 5 * (N * M) := by ring
+    omega
   have hcardW : (Finset.univ : Finset (Cslib.BitString w)).card = 2 ^ w := by
     rw [Finset.card_univ, Cslib.BitString.card]
   finset_card [h8solv, hcardW]
@@ -493,9 +454,9 @@ private theorem prob_lowGoodSteps_fixedPrefix_le {N w : ℕ} (hN : 1 ≤ N)
       have hbase : prefixBaseOracle hN idx (mkS y₁) j = prefixBaseOracle hN idx (mkS y₂) j :=
         prefixBaseOracle_congr hN idx j rfl rfl fun t ht => by
           let l : Fin N := ⟨t.val, by omega⟩
-          have ht_eq : t = l.castSucc := Fin.ext rfl
-          rw [ht_eq]
-          simp [mkS, hag l (Fin.lt_def.mpr (by dsimp only [l]; omega))]
+          rw [show t = l.castSucc from Fin.ext rfl]
+          have hli : l < i := Fin.lt_def.mpr (by grind)
+          simp [mkS, hag l hli]
       have hyj : (mkS y₁).mixOut j.castSucc = (mkS y₂).mixOut j.castSucc := by
         simpa [mkS] using hag j hji
       simp [StepGood, hbase, hyj])
@@ -505,8 +466,7 @@ private theorem prob_lowGoodSteps_fixedPrefix_le {N w : ℕ} (hN : 1 ≤ N)
             prefixBaseOracle hN idx (mkS y) i := fun x =>
         prefixBaseOracle_congr hN idx i rfl rfl fun t ht => by
           let l : Fin N := ⟨t.val, by omega⟩
-          have ht_eq : t = l.castSucc := Fin.ext rfl
-          rw [ht_eq]
+          rw [show t = l.castSucc from Fin.ext rfl]
           simp [mkS, Function.update_of_ne (show l ≠ i from Fin.ne_of_lt ht)]
       let H_base := prefixBaseOracle hN idx (mkS y) i
       let r_i := firstMixRound A hN idx H_base i.castSucc
@@ -516,32 +476,26 @@ private theorem prob_lowGoodSteps_fixedPrefix_le {N w : ℕ} (hN : 1 ≤ N)
             StepGood A hN idx (mkS (Function.update y i x)) i) = Finset.univ := by
           ext x
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, iff_true, StepGood, hbase_eq]
-          rcases htriv with h1 | h2
-          · exact Or.inl h1
-          · exact Or.inr (Or.inl h2)
+          exact htriv.imp id Or.inl
         rw [hall, Finset.card_univ]
         linarith [Nat.cast_nonneg (α := ℝ) (Fintype.card (Cslib.BitString w))]
       · push Not at htriv
-        have hks := promDyadicScale_spec A hN idx H_base i r_i htriv.2
-        have hns := card_nonSolvable_ge hN hidx A H_base i r_i (2 ^ k_i) hks.2.1
+        obtain ⟨_, hfast_k, _⟩ := promDyadicScale_spec A hN idx H_base i r_i htriv.2
+        have hns := card_nonSolvable_ge hN hidx A H_base i r_i (2 ^ k_i) hfast_k
         have hsub : (Finset.univ.filter fun x : Cslib.BitString w =>
               ¬ SolvableWithin A hN idx H_base i r_i (2 ^ k_i) x) ⊆
             Finset.univ.filter fun x : Cslib.BitString w =>
               StepGood A hN idx (mkS (Function.update y i x)) i := fun x hx => by
           simp only [Finset.mem_filter, Finset.mem_univ, true_and, StepGood, hbase_eq] at hx ⊢
           exact Or.inr (Or.inr (by simpa [mkS] using hx))
-        have hnat : 3 * Fintype.card (Cslib.BitString w) ≤
-            8 * (Finset.univ.filter fun x : Cslib.BitString w =>
-              StepGood A hN idx (mkS (Function.update y i x)) i).card := by
-          rw [Cslib.BitString.card]
-          exact hns.trans (Nat.mul_le_mul_left 8 (Finset.card_le_card hsub))
         have hreal : (3 : ℝ) * (Fintype.card (Cslib.BitString w) : ℝ) ≤
             8 * ((Finset.univ.filter fun x : Cslib.BitString w =>
               StepGood A hN idx (mkS (Function.update y i x)) i).card : ℝ) := by
-          exact_mod_cast hnat
+          exact_mod_cast (by
+            rw [Cslib.BitString.card]
+            exact hns.trans (Nat.mul_le_mul_left 8 (Finset.card_le_card hsub)))
         linarith)
-  have h1316 : (1 : ℝ) - (3 / 8 : ℝ) / 2 = 13 / 16 := by norm_num
-  rw [h1316] at hmart
+  rw [show (1 : ℝ) - (3 / 8 : ℝ) / 2 = 13 / 16 by norm_num] at hmart
   exact card_low_of_half_sum_le
     (fun y => (Finset.univ.filter (StepGood A hN idx (mkS y))).card)
     hmart (by norm_num) (by norm_num) (by norm_num)
@@ -559,18 +513,17 @@ private theorem prob_lowGoodSteps_prom_le {N w : ℕ} (hN : 1 ≤ N)
       (9 / 10 : ℝ) ^ N := by
   classical
   let PrefixSpace := Oracle (fillChainDAG N) w × MixOracle N w × Cslib.BitString w
-  let mkS (p : PrefixSpace) (y : Fin N → Cslib.BitString w) : ReparamSample N w :=
-    ⟨p.1, p.2.1, Fin.snoc y p.2.2⟩
+  let mkS : PrefixSpace → (Fin N → Cslib.BitString w) → ReparamSample N w
+    | (f, b, yL), y => ⟨f, b, Fin.snoc y yL⟩
   let eS : ReparamSample N w ≃ PrefixSpace × (Fin N → Cslib.BitString w) :=
     { toFun := fun s => ((s.fill, s.bg, s.mixOut (Fin.last N)), fun i => s.mixOut i.castSucc)
-      invFun := fun q => mkS q.1 q.2
+      invFun := fun (p, y) => mkS p y
       left_inv := fun s => by
         refine ReparamSample.ext rfl rfl (funext fun t => ?_)
         refine Fin.lastCases ?_ ?_ t <;> simp [mkS]
-      right_inv := fun ⟨⟨f, b, yL⟩, y⟩ => by
-        ext1
-        · simp [mkS]
-        · funext i; simp [mkS] }
+      right_inv := fun ⟨⟨f, b, yL⟩, y⟩ =>
+        Prod.ext (Prod.ext rfl (Prod.ext rfl (by simp [mkS])))
+          (funext fun i => by simp [mkS]) }
   have hcard_eq : (Finset.univ.filter fun s : ReparamSample N w =>
         8 * (Finset.univ.filter (StepGood A hN idx s)).card < N).card =
       ∑ p : PrefixSpace, (Finset.univ.filter fun y : Fin N → Cslib.BitString w =>
@@ -585,18 +538,17 @@ private theorem prob_lowGoodSteps_prom_le {N w : ℕ} (hN : 1 ≤ N)
       show (Finset.univ : Finset (PrefixSpace × (Fin N → Cslib.BitString w))) =
         Finset.univ ×ˢ Finset.univ from rfl, Finset.sum_product]
     exact Finset.sum_congr rfl fun p _ => by rw [Finset.card_eq_sum_ones, Finset.sum_filter]
-  have htot : Fintype.card (ReparamSample N w) =
-      Fintype.card PrefixSpace * Fintype.card (Fin N → Cslib.BitString w) := by
-    rw [Fintype.card_congr eS, Fintype.card_prod]
-  rw [div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos), hcard_eq, Nat.cast_sum, htot, Nat.cast_mul]
+  rw [div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos), hcard_eq, Nat.cast_sum,
+    Fintype.card_congr eS, Fintype.card_prod, Nat.cast_mul]
   calc ∑ p : PrefixSpace, ((Finset.univ.filter fun y : Fin N → Cslib.BitString w =>
           8 * (Finset.univ.filter (StepGood A hN idx (mkS p y))).card < N).card : ℝ)
       ≤ ∑ _ : PrefixSpace,
           (9 / 10 : ℝ) ^ N * (Fintype.card (Fin N → Cslib.BitString w) : ℝ) :=
-          Finset.sum_le_sum fun p _ => prob_lowGoodSteps_fixedPrefix_le hN hidx A p.1 p.2.1 p.2.2
+          Finset.sum_le_sum fun ⟨f, b, yL⟩ _ => prob_lowGoodSteps_fixedPrefix_le hN hidx A f b yL
     _ = (9 / 10 : ℝ) ^ N * ((Fintype.card PrefixSpace : ℝ) *
           (Fintype.card (Fin N → Cslib.BitString w) : ℝ)) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+          ring
 
 end GoodSteps
 
@@ -624,9 +576,9 @@ private theorem prob_badCompress_le {N w : ℕ} (hN : 1 ≤ N)
   classical
   let Idx := Fin N × Fin (A.rounds + 1) × Option (Fin N)
   let scaleOf : Option (Fin N) → ℕ := fun o => o.elim 1 (fun k => 3 * 2 ^ k.val)
-  let Ev (p : Idx) : Finset (ReparamSample N w) :=
-    Finset.univ.filter fun s =>
-      BadCompressAt A hN idx h p.2.1 p.1 (scaleOf p.2.2) (prefixBaseOracle hN idx s p.1)
+  let Ev : Idx → Finset (ReparamSample N w)
+    | (i, r, o) => Finset.univ.filter fun s =>
+        BadCompressAt A hN idx h r i (scaleOf o) (prefixBaseOracle hN idx s i)
   have hsub : Finset.univ.filter (BadCompress A hN idx h) ⊆
       (Finset.univ : Finset Idx).biUnion Ev := by
     intro s hs
@@ -645,10 +597,9 @@ private theorem prob_badCompress_le {N w : ℕ} (hN : 1 ≤ N)
     _ = ∑ p : Idx, ((Ev p).card : ℝ) / (Fintype.card (ReparamSample N w) : ℝ) := by
           rw [Nat.cast_sum, Finset.sum_div]
     _ ≤ ∑ _ : Idx, (q : ℝ) / (2 : ℝ) ^ r_sec := by
-          refine Finset.sum_le_sum fun p _ => ?_
-          rw [prob_prefixBaseOracle_eq hN idx p.1
-            (BadCompressAt A hN idx h p.2.1 p.1 (scaleOf p.2.2))]
-          exact prob_badCompressAt_le hN hidx A hh hq hb hw p.2.1 p.1 (scaleOf p.2.2)
+          refine Finset.sum_le_sum fun ⟨i, r, o⟩ _ => ?_
+          rw [prob_prefixBaseOracle_eq hN idx i (BadCompressAt A hN idx h r i (scaleOf o))]
+          exact prob_badCompressAt_le hN hidx A hh hq hb hw r i (scaleOf o)
     _ = ((A.rounds + 1 : ℕ) * N * (N + 1) * q : ℝ) / (2 : ℝ) ^ r_sec := by
           rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
           simp only [Idx, Fintype.card_prod, Fintype.card_fin, Fintype.card_option, Nat.cast_mul,
@@ -660,6 +611,31 @@ end CompressionUnion
 /-! ## Deterministic `pROM` cumulative-memory lower bound -/
 
 section DeterministicCMC
+
+/-- A good low-fast mixing step `i` incurs delay at least `2 ^ k_i` rounds before step `i + 1`. -/
+private theorem goodStep_delay_ge_pow_scale {N w : ℕ} (hN : 1 ≤ N)
+    (idx : Cslib.BitString w → Fin N) (A : ROMixParallelROAdversary N w) {h : ℕ} (hh : 1 ≤ h)
+    {s : ReparamSample N w} (hsuc : A.succeeds hN idx (reparamOracle hN idx s))
+    (hsg : ¬ BadSingleGuess A hN idx h (reparamOracle hN idx s)) {i : Fin N}
+    (hgood : StepGood A hN idx s i)
+    (hlow : 2 * (FastAt A hN idx (prefixBaseOracle hN idx s i) i
+        (firstMixRound A hN idx (reparamOracle hN idx s) i.castSucc) 1).card ≤ N) :
+    let H := reparamOracle hN idx s
+    2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
+        (firstMixRound A hN idx H i.castSucc) ≤
+      firstMixRound A hN idx H i.succ - firstMixRound A hN idx H i.castSucc := by
+  intro H
+  have hri_lt := ((firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg).1 i.castSucc).1
+  obtain ⟨hr_eq, hsolv⟩ := prefixBaseOracle_firstMixRound_and_solvable hN idx A hh s hsuc hsg i
+  have hnot_solv : ¬ SolvableWithin A hN idx (prefixBaseOracle hN idx s i) i
+      (firstMixRound A hN idx H i.castSucc)
+      (2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
+        (firstMixRound A hN idx H i.castSucc))
+      (s.mixOut i.castSucc) := by
+    simp only [StepGood, hr_eq] at hgood
+    exact (hgood.resolve_left (ne_of_lt hri_lt)).resolve_left (not_lt.mpr hlow)
+  by_contra hlt
+  exact hnot_solv (hsolv _ (by grind))
 
 /-- Per-step direct-interval CMC bound for a high-fast or large-scale good mixing step `i`:
 `h * N ≤ 16 * ∑ r ∈ [r_i, r_{i+1}), stateLen r`. -/
@@ -679,86 +655,56 @@ private theorem direct_step_cmc_ge_prom {N w : ℕ} (hN : 1 ≤ N)
       if hr : r ≤ A.rounds then A.stateLen ⟨r, by omega⟩ else 0 := by
   classical
   intro H
-  let I := Finset.Ico (firstMixRound A hN idx H i.castSucc) (firstMixRound A hN idx H i.succ)
+  set H_base := prefixBaseOracle hN idx s i
+  set r_i := firstMixRound A hN idx H i.castSucc
+  set r_next := firstMixRound A hN idx H i.succ
+  let I := Finset.Ico r_i r_next
   let stAt (r : ℕ) := if hr : r ≤ A.rounds then A.stateLen ⟨r, by omega⟩ else 0
   change h * N ≤ 16 * ∑ r ∈ I, stAt r
-  have hspec := firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg
-  let H_base := prefixBaseOracle hN idx s i
-  obtain ⟨hr_eq, hsolv⟩ := prefixBaseOracle_firstMixRound_and_solvable hN idx A hh s hsuc hsg i
-  have hri_lt : firstMixRound A hN idx H i.castSucc < A.rounds := (hspec.1 i.castSucc).1
-  have hrn_lt : firstMixRound A hN idx H i.succ < A.rounds := (hspec.1 i.succ).1
-  by_cases hhigh : N < 2 * (FastAt A hN idx H_base i (firstMixRound A hN idx H i.castSucc) 1).card
-  · let r0 : Fin (A.rounds + 1) := ⟨firstMixRound A hN idx H i.castSucc, by omega⟩
-    have hst_ge : h ≤ A.stateLen r0 := stateLen_ge_of_near_mixRound hN idx A hsg i.castSucc
-      hri_lt r0 le_rfl (by dsimp only [r0, H]; omega)
-    have hfast_lt :
-        (FastAt A hN idx H_base i r0.val 1).card < (A.stateLen r0 / h + 1) * 2 + 1 := by
+  obtain ⟨hspec1, hspec2⟩ := firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg
+  obtain ⟨hr_eq, _⟩ := prefixBaseOracle_firstMixRound_and_solvable hN idx A hh s hsuc hsg i
+  have hri_lt : r_i < A.rounds := (hspec1 i.castSucc).1
+  have hrn_lt : r_next < A.rounds := (hspec1 i.succ).1
+  by_cases hhigh : N < 2 * (FastAt A hN idx H_base i r_i 1).card
+  · let r0 : Fin (A.rounds + 1) := ⟨r_i, by omega⟩
+    have hst_ge : h ≤ A.stateLen r0 :=
+      stateLen_ge_of_near_mixRound hN idx A hsg i.castSucc hri_lt r0 le_rfl (by grind)
+    have hfast_lt : (FastAt A hN idx H_base i r0.val 1).card < (A.stateLen r0 / h + 1) * 2 + 1 := by
       by_contra hge
-      obtain ⟨S, hSsub, hScard, hSsep⟩ :=
-        exists_separated_subset (FastAt A hN idx H_base i r0.val 1) 1 (A.stateLen r0 / h + 1)
-          (not_lt.mp hge)
-      have hmin1 : min 1 (A.rounds - r0.val) = 1 := by
-        dsimp only [r0]
-        omega
-      refine hbc ⟨i, r0, Or.inl ⟨?_, ?_, S, hScard, hSsep, by rwa [hmin1]⟩⟩
-      · intro j hj
-        exact not_mem_before_firstMixRound A hN idx H_base i.castSucc (by
-          dsimp only [r0, H_base, H] at hj ⊢
-          omega)
-      · refine ⟨⟨r0.val, hri_lt⟩, le_rfl, by dsimp only [r0]; omega, ?_⟩
-        have hr0_eq : r0.val = firstMixRound A hN idx H_base i.castSucc := hr_eq.symm
-        simpa [hr0_eq] using mem_firstMixRound_of_lt A hN idx H_base i.castSucc (by
-          dsimp only [H_base, H] at *
-          omega)
-    have hdiv_ge : 1 ≤ A.stateLen r0 / h := Nat.div_pos hst_ge (by omega)
-    have hmul_le : (A.stateLen r0 / h) * h ≤ A.stateLen r0 := Nat.div_mul_le_self _ _
+      obtain ⟨S, hSsub, hScard, hSsep⟩ := exists_separated_subset
+        (FastAt A hN idx H_base i r0.val 1) 1 (A.stateLen r0 / h + 1) (not_lt.mp hge)
+      refine hbc ⟨i, r0, Or.inl ⟨fun j hj => not_mem_before_firstMixRound A hN idx H_base
+        i.castSucc (by grind), ⟨⟨r_i, hri_lt⟩, le_rfl, by grind, ?_⟩,
+        S, hScard, hSsep, by rwa [show min 1 (A.rounds - r0.val) = 1 by grind]⟩⟩
+      exact (Fin.ext hr_eq.symm : (⟨r_i, hri_lt⟩ : Fin A.rounds) =
+        ⟨firstMixRound A hN idx H_base i.castSucc, by grind⟩) ▸
+        mem_firstMixRound_of_lt A hN idx H_base i.castSucc (by grind)
+    have hdiv_ge : 1 ≤ A.stateLen r0 / h := Nat.div_pos hst_ge hh
     have hsing : A.stateLen r0 ≤ ∑ r ∈ I, stAt r := by
       simpa [stAt, show r0.val ≤ A.rounds by omega] using
         Finset.single_le_sum (f := stAt) (fun _ _ => Nat.zero_le _)
-          (Finset.mem_Ico.mpr ⟨le_rfl, hspec.2 i⟩ : r0.val ∈ I)
-    have hN_le : N ≤ 8 * (A.stateLen r0 / h) := by
-      dsimp only [r0] at hfast_lt hdiv_ge ⊢
-      omega
-    nlinarith
-  · have hlarge : N < 16 * 2 ^ promDyadicScale A hN idx H_base i
-        (firstMixRound A hN idx H i.castSucc) := hcase.resolve_left hhigh
-    have hnot_solv : ¬ SolvableWithin A hN idx H_base i (firstMixRound A hN idx H i.castSucc)
-        (2 ^ promDyadicScale A hN idx H_base i (firstMixRound A hN idx H i.castSucc))
-        (s.mixOut i.castSucc) := by
-      simp only [StepGood, hr_eq] at hgood
-      exact (hgood.resolve_left (ne_of_lt hri_lt)).resolve_left hhigh
-    have hdelay : 2 ^ promDyadicScale A hN idx H_base i (firstMixRound A hN idx H i.castSucc) ≤
-        firstMixRound A hN idx H i.succ - firstMixRound A hN idx H i.castSucc := by
-      by_contra hlt
-      exact hnot_solv (hsolv _ (by
-        dsimp only [H] at hlt ⊢
-        omega))
-    let L := min (firstMixRound A hN idx H i.succ - firstMixRound A hN idx H i.castSucc) N
-    let Tail := Finset.Ico (firstMixRound A hN idx H i.succ - L) (firstMixRound A hN idx H i.succ)
-    have hTail_sub : Tail ⊆ I := fun r hr => by
-      rcases Finset.mem_Ico.mp hr with ⟨h1, h2⟩
-      exact Finset.mem_Ico.mpr ⟨by
-        dsimp only [L] at h1
-        omega, h2⟩
+          (Finset.mem_Ico.mpr ⟨le_rfl, hspec2 i⟩ : r0.val ∈ I)
+    have hN_le : N ≤ 8 * (A.stateLen r0 / h) := by grind
+    nlinarith [Nat.div_mul_le_self (A.stateLen r0) h]
+  · have hlarge := hcase.resolve_left hhigh
+    have hdelay := goodStep_delay_ge_pow_scale hN idx A hh hsuc hsg hgood (not_lt.mp hhigh)
+    let L := min (r_next - r_i) N
+    let Tail := Finset.Ico (r_next - L) r_next
+    have hTail_sub : Tail ⊆ I := Finset.Ico_subset_Ico (by grind) le_rfl
     have hTail_sum : h * L ≤ ∑ r ∈ Tail, stAt r := by
       calc h * L = ∑ _ ∈ Tail, h := by
             rw [Finset.sum_const, Nat.card_Ico, smul_eq_mul, mul_comm]
             congr 1
-            dsimp only [L]
-            omega
+            grind
         _ ≤ ∑ r ∈ Tail, stAt r := Finset.sum_le_sum fun r hr => by
-            rcases Finset.mem_Ico.mp hr with ⟨h1, h2⟩
+            obtain ⟨h1, h2⟩ := Finset.mem_Ico.mp hr
             have hleA : r ≤ A.rounds := by omega
             simp only [stAt, hleA, ↓reduceDIte]
             exact stateLen_ge_of_near_mixRound hN idx A hsg i.succ hrn_lt ⟨r, by omega⟩
-              (le_of_lt h2) (by
-                simp only [Fin.val_succ, H, L] at h1 h2 ⊢
-                omega)
+              h2.le (by grind)
     have hNL : N ≤ 16 * L := by
-      rcases min_cases (firstMixRound A hN idx H i.succ - firstMixRound A hN idx H i.castSucc) N
-        with ⟨hL, _⟩ | ⟨hL, _⟩ <;> omega
-    have hsum_le : ∑ r ∈ Tail, stAt r ≤ ∑ r ∈ I, stAt r :=
-      Finset.sum_le_sum_of_subset hTail_sub
+      rcases min_cases (r_next - r_i) N with ⟨hL, _⟩ | ⟨hL, _⟩ <;> grind
+    have hsum_le : ∑ r ∈ Tail, stAt r ≤ ∑ r ∈ I, stAt r := Finset.sum_le_sum_of_subset hTail_sub
     nlinarith
 
 /-- Direct-interval CMC bound for high-fast or large-scale good steps (`Gdir`) in the `pROM`:
@@ -790,24 +736,21 @@ private theorem cmc_ge_direct_goodSteps_prom {N w : ℕ} (hN : 1 ≤ N)
     change Disjoint (I a) (I b)
     rw [Finset.disjoint_left]
     intro r hra hrb
-    rcases Finset.mem_Ico.mp hra with ⟨ha1, ha2⟩
-    rcases Finset.mem_Ico.mp hrb with ⟨hb1, hb2⟩
+    obtain ⟨ha1, ha2⟩ := Finset.mem_Ico.mp hra
+    obtain ⟨hb1, hb2⟩ := Finset.mem_Ico.mp hrb
     rcases lt_or_gt_of_ne hne with hlt | hgt
     · have := firstMixRound_mono_of_not_badSingleGuess hN idx A hh hsuc hsg
         (show a.succ ≤ b.castSucc from Fin.le_iff_val_le_val.mpr hlt)
-      dsimp only [H] at ha1 ha2 hb1 hb2
-      omega
+      grind
     · have := firstMixRound_mono_of_not_badSingleGuess hN idx A hh hsuc hsg
         (show b.succ ≤ a.castSucc from Fin.le_iff_val_le_val.mpr hgt)
-      dsimp only [H] at ha1 ha2 hb1 hb2
-      omega
+      grind
   have hsub : Gdir.biUnion I ⊆ Finset.Icc 1 A.rounds := fun r hr => by
-    rcases Finset.mem_biUnion.mp hr with ⟨i, -, hri⟩
-    rcases Finset.mem_Ico.mp hri with ⟨h1, h2⟩
+    obtain ⟨i, -, hri⟩ := Finset.mem_biUnion.mp hr
+    obtain ⟨h1, h2⟩ := Finset.mem_Ico.mp hri
     have := hspec.1 i.castSucc
     have := hspec.1 i.succ
-    dsimp only [H] at h1 h2
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+    exact Finset.mem_Icc.mpr ⟨by grind, by grind⟩
   calc h * N * Gdir.card
       = ∑ _ ∈ Gdir, h * N := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
     _ ≤ ∑ i ∈ Gdir, 16 * ∑ r ∈ I i, stAt r := Finset.sum_le_sum hstep_bound
@@ -838,7 +781,7 @@ private theorem backward_window_stateLen_gt {N w : ℕ} (hN : 1 ≤ N)
       2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
         (firstMixRound A hN idx (reparamOracle hN idx s) i.castSucc) := by
   classical
-  have hspec := firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg
+  have hri_lt := ((firstMixRound_spec_of_not_badSingleGuess hN idx A hh hsuc hsg).1 i.castSucc).1
   obtain ⟨hr_eq, _⟩ := prefixBaseOracle_firstMixRound_and_solvable hN idx A hh s hsuc hsg i
   let H_base := prefixBaseOracle hN idx s i
   set r0 := firstMixRound A hN idx (reparamOracle hN idx s) i.castSucc
@@ -848,17 +791,16 @@ private theorem backward_window_stateLen_gt {N w : ℕ} (hN : 1 ≤ N)
     have : N < 2 ^ N := Nat.lt_two_pow_self
     have : 2 ^ N ≤ 2 ^ ki := Nat.pow_le_pow_right (by decide) (not_lt.mp hge)
     omega
-  have hfast_big : N < 2 * (FastAt A hN idx H_base i r0 (2 ^ (ki + 1))).card :=
-    (promDyadicScale_spec A hN idx H_base i r0 hlow).2.2 hki_lt
+  obtain ⟨_, _, hfast_succ⟩ := promDyadicScale_spec A hN idx H_base i r0 hlow
+  have hfast_big : N < 2 * (FastAt A hN idx H_base i r0 (2 ^ (ki + 1))).card := hfast_succ hki_lt
   let rFin : Fin (A.rounds + 1) := ⟨r, by omega⟩
   set Δ := 3 * 2 ^ ki
   set Δ' := min Δ (A.rounds - r)
   have hfast_sub : FastAt A hN idx H_base i r0 (2 ^ (ki + 1)) ⊆
       FastAt A hN idx H_base i r Δ' := by
+    have hpow : 2 ^ (ki + 1) = 2 ^ ki * 2 := pow_succ 2 ki
     have h1 := fastAt_subset_of_window_le A hN idx H_base i (r₁ := r0) (Δ₁ := 2 ^ (ki + 1))
-      (r₂ := r) (Δ₂ := Δ) hri2 (by
-        rw [pow_succ]
-        omega)
+      (r₂ := r) (Δ₂ := Δ) hri2 (by omega)
     refine h1.trans fun v hv => ?_
     simp only [FastAt, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
     refine hv.trans (Nat.mul_le_mul_left 4 (Finset.card_le_card fun y hy => ?_))
@@ -870,21 +812,12 @@ private theorem backward_window_stateLen_gt {N w : ℕ} (hN : 1 ≤ N)
     by_contra hge
     obtain ⟨S, hSsub, hScard, hSsep⟩ := exists_separated_subset
       (FastAt A hN idx H_base i r Δ') Δ (A.stateLen rFin / h + 1) (not_lt.mp hge)
-    apply hbc
-    refine ⟨i, rFin, Or.inr ⟨⟨ki, hki_lt⟩, ?_, ?_, S, hScard, hSsep, hSsub⟩⟩
-    · intro j hj
-      exact not_mem_before_firstMixRound A hN idx H_base i.castSucc (by
-        dsimp only [rFin, H_base] at hj ⊢
-        omega)
-    · refine ⟨⟨r0, (hspec.1 i.castSucc).1⟩, hri2, ?_, ?_⟩
-      · dsimp only [rFin]
-        have := (hspec.1 i.castSucc).1
-        omega
-      · have hr0_eq : r0 = firstMixRound A hN idx H_base i.castSucc := hr_eq.symm
-        simpa [hr0_eq] using mem_firstMixRound_of_lt A hN idx H_base i.castSucc (by
-          have := (hspec.1 i.castSucc).1
-          dsimp only [H_base]
-          omega)
+    refine hbc ⟨i, rFin, Or.inr ⟨⟨ki, hki_lt⟩, fun j hj =>
+      not_mem_before_firstMixRound A hN idx H_base i.castSucc (by grind),
+      ⟨⟨r0, hri_lt⟩, hri2, by grind, ?_⟩, S, hScard, hSsep, hSsub⟩⟩
+    exact (Fin.ext hr_eq.symm : (⟨r0, hri_lt⟩ : Fin A.rounds) =
+      ⟨firstMixRound A hN idx H_base i.castSucc, by grind⟩) ▸
+      mem_firstMixRound_of_lt A hN idx H_base i.castSucc (by grind)
   have hcard_big : N < 2 * (FastAt A hN idx H_base i r Δ').card :=
     lt_of_lt_of_le hfast_big (Nat.mul_le_mul_left 2 (Finset.card_le_card hfast_sub))
   set m := A.stateLen rFin / h
@@ -896,7 +829,7 @@ private theorem backward_window_stateLen_gt {N w : ℕ} (hN : 1 ≤ N)
     rw [hm0', hΔ_eq] at hcard_lt
     nlinarith
   have hN_lt : N < 32 * m * 2 ^ ki := by
-    have hstep1 : (m + 1) * (Δ + 1) + Δ ≤ 16 * m * 2 ^ ki := by
+    have : (m + 1) * (Δ + 1) + Δ ≤ 16 * m * 2 ^ ki := by
       rw [hΔ_eq]
       nlinarith
     linarith
@@ -927,81 +860,56 @@ private theorem cmc_ge_backward_goodSteps_prom {N w : ℕ} (hN : 1 ≤ N)
   let W (i : Fin N) :=
     Finset.Ioc (firstMixRound A hN idx H i.castSucc - 2 ^ k i) (firstMixRound A hN idx H i.castSucc)
   let stAt (r : ℕ) := if hr : r ≤ A.rounds then A.stateLen ⟨r, by omega⟩ else 0
-  have hW_sub : ∀ i ∈ Gbw, W i ⊆ Finset.Icc 1 A.rounds := fun i hi r hr => by
-    have hsmall := (Finset.mem_filter.mp hi).2.2.2
+  have hW_sub : ∀ i ∈ Gbw, W i ⊆ Finset.Icc 1 A.rounds := fun i _ r hr => by
     have hri := hspec.1 i.castSucc
-    rcases Finset.mem_Ioc.mp hr with ⟨h1, h2⟩
-    dsimp only [k, H] at h1 h2
-    exact Finset.mem_Icc.mpr ⟨by omega, by omega⟩
+    obtain ⟨h1, h2⟩ := Finset.mem_Ioc.mp hr
+    exact Finset.mem_Icc.mpr ⟨by omega, by grind⟩
   have hround : ∀ r ∈ Finset.Icc 1 A.rounds,
       ∑ i ∈ Gbw.filter (fun i => r ∈ W i), ((h * N : ℕ) : ℝ) / (32 * (2 : ℝ) ^ (k i)) ≤
-        2 * (stAt r : ℝ) := fun r hr => by
+        2 * (stAt r : ℝ) := by
+    intro r hr
     have hr_le : r ≤ A.rounds := (Finset.mem_Icc.mp hr).2
     refine geometric_doubling_sum_le (Gbw.filter fun i => r ∈ W i) k
       (by norm_num) (Nat.cast_nonneg _) ?_ ?_
     · intro i hi j hj hij
       obtain ⟨hi1, hri⟩ := Finset.mem_filter.mp hi
-      obtain ⟨_, hrj⟩ := Finset.mem_filter.mp hj
       obtain ⟨hgood, hlow, _⟩ := (Finset.mem_filter.mp hi1).2
-      obtain ⟨hr_eq, hsolv⟩ := prefixBaseOracle_firstMixRound_and_solvable hN idx A hh s hsuc hsg i
-      have hri_lt : firstMixRound A hN idx H i.castSucc < A.rounds := (hspec.1 i.castSucc).1
-      have hnot_solv : ¬ SolvableWithin A hN idx (prefixBaseOracle hN idx s i) i
-          (firstMixRound A hN idx H i.castSucc) (2 ^ k i) (s.mixOut i.castSucc) := by
-        dsimp only [StepGood] at hgood
-        rw [hr_eq] at hgood
-        exact (hgood.resolve_left (ne_of_lt hri_lt)).resolve_left (not_lt.mpr hlow)
-      have hdelay : 2 ^ k i ≤
-          firstMixRound A hN idx H i.succ - firstMixRound A hN idx H i.castSucc := by
-        by_contra hlt
-        exact hnot_solv (hsolv _ (by
-          dsimp only [k, H] at hlt ⊢
-          omega))
+      have hdelay := goodStep_delay_ge_pow_scale hN idx A hh hsuc hsg hgood hlow
       have hmono := firstMixRound_mono_of_not_badSingleGuess hN idx A hh hsuc hsg
         (show i.succ ≤ j.castSucc from Fin.le_iff_val_le_val.mpr hij)
-      have hpow_lt : 2 ^ k i < 2 ^ k j := by
-        simp only [W, k, H, Finset.mem_Ioc] at hri hrj hdelay ⊢
-        omega
-      exact (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp hpow_lt
+      have hrj := (Finset.mem_filter.mp hj).2
+      rw [← Nat.pow_lt_pow_iff_right (by decide : 1 < 2)]
+      simp only [W, k, H, Finset.mem_Ioc] at hri hrj hdelay ⊢
+      omega
     · intro i hi
       obtain ⟨hi1, hri⟩ := Finset.mem_filter.mp hi
       obtain ⟨_, hlow, hsmall⟩ := (Finset.mem_filter.mp hi1).2
       obtain ⟨hri1, hri2⟩ := Finset.mem_Ioc.mp hri
-      have hnat := backward_window_stateLen_gt hN idx A hh hsuc hsg hbc hlow hsmall hr_le hri1 hri2
-      have hst_eq : stAt r = A.stateLen ⟨r, by omega⟩ := by simp [stAt, hr_le]
-      rw [div_le_iff₀ (by positivity), hst_eq]
       have hreal : ((h * N : ℕ) : ℝ) < 32 * (A.stateLen ⟨r, by omega⟩ : ℝ) * (2 : ℝ) ^ (k i) := by
-        exact_mod_cast hnat
+        exact_mod_cast backward_window_stateLen_gt hN idx A hh hsuc hsg hbc hlow hsmall hr_le
+          hri1 hri2
+      rw [div_le_iff₀ (by positivity), show stAt r = A.stateLen ⟨r, by omega⟩ by simp [stAt, hr_le]]
       linarith
-  have hreal_bound : ((h * N : ℕ) : ℝ) * (Gbw.card : ℝ) ≤ 64 * (A.cumulativeState : ℝ) := by
-    have hsum1 : ∑ r ∈ Finset.Icc 1 A.rounds,
-        ∑ i ∈ Gbw.filter (fun i => r ∈ W i), ((h * N : ℕ) : ℝ) / (32 * (2 : ℝ) ^ (k i)) ≤
-        2 * (A.cumulativeState : ℝ) := by
-      calc _ ≤ ∑ r ∈ Finset.Icc 1 A.rounds, 2 * (stAt r : ℝ) := Finset.sum_le_sum hround
-        _ = 2 * ∑ r ∈ Finset.Icc 1 A.rounds, (stAt r : ℝ) := (Finset.mul_sum _ _ _).symm
-        _ = 2 * (A.cumulativeState : ℝ) := by
-            rw [ROMixParallelROAdversary.cumulativeState_eq_sum_Icc, Nat.cast_sum]
-    have hswap : ∑ r ∈ Finset.Icc 1 A.rounds,
-        ∑ i ∈ Gbw.filter (fun i => r ∈ W i), ((h * N : ℕ) : ℝ) / (32 * (2 : ℝ) ^ (k i)) =
-        ∑ _ ∈ Gbw, ((h * N : ℕ) : ℝ) / 32 := by
-      simp_rw [Finset.sum_filter]
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun i hi => ?_
-      rw [← Finset.sum_filter]
-      have hfilt' : (Finset.Icc 1 A.rounds).filter (fun r => r ∈ W i) = W i := by
-        ext r
-        simp only [Finset.mem_filter, and_iff_right_iff_imp]
-        exact fun hr => hW_sub i hi hr
-      have hcardW : (W i).card = 2 ^ k i := by
-        have hsmall := (Finset.mem_filter.mp hi).2.2.2
-        have hri := hspec.1 i.castSucc
-        rw [Nat.card_Ioc]
-        dsimp only [k, H] at hsmall ⊢
-        omega
-      rw [hfilt', Finset.sum_const, nsmul_eq_mul, hcardW, Nat.cast_pow, Nat.cast_ofNat]
-      field_simp
-    rw [hswap, Finset.sum_const, nsmul_eq_mul] at hsum1
-    linarith
-  exact_mod_cast hreal_bound
+  have hsum1 : ∑ r ∈ Finset.Icc 1 A.rounds,
+      ∑ i ∈ Gbw.filter (fun i => r ∈ W i), ((h * N : ℕ) : ℝ) / (32 * (2 : ℝ) ^ (k i)) ≤
+      2 * (A.cumulativeState : ℝ) :=
+    (Finset.sum_le_sum hround).trans_eq <| by
+      rw [← Finset.mul_sum, ROMixParallelROAdversary.cumulativeState_eq_sum_Icc, Nat.cast_sum]
+  have hswap : ∑ r ∈ Finset.Icc 1 A.rounds,
+      ∑ i ∈ Gbw.filter (fun i => r ∈ W i), ((h * N : ℕ) : ℝ) / (32 * (2 : ℝ) ^ (k i)) =
+      (Gbw.card : ℝ) * (((h * N : ℕ) : ℝ) / 32) := by
+    simp_rw [Finset.sum_filter]
+    rw [Finset.sum_comm, ← nsmul_eq_mul, ← Finset.sum_const]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    obtain ⟨_, _, _, hsmall⟩ := Finset.mem_filter.mp hi
+    have hri := hspec.1 i.castSucc
+    have hcardW : (W i).card = 2 ^ k i := by
+      rw [Nat.card_Ioc]
+      grind
+    rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.inter_eq_right.mpr (hW_sub i hi),
+      Finset.sum_const, nsmul_eq_mul, hcardW, Nat.cast_pow, Nat.cast_ofNat]
+    field_simp
+  exact_mod_cast (by linarith : ((h * N : ℕ) : ℝ) * (Gbw.card : ℝ) ≤ 64 * (A.cumulativeState : ℝ))
 
 /-- **Tight `Ω(N² w)` Parallel-ROM Cumulative Memory-Hardness Lower Bound for `ROMix`**
 (Alwen–Chen–Pietrzak–Reyzin–Tessaro, EUROCRYPT 2017):
@@ -1021,9 +929,7 @@ theorem romix_prom_evalGame_prob_le {N w : ℕ} (hN : 1 ≤ N)
       (9 / 10 : ℝ) ^ N +
         ((A.rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
   classical
-  have hh : 1 ≤ h := by
-    by_contra h0
-    simp [Nat.eq_zero_of_not_pos h0] at hcmc
+  have hh : 1 ≤ h := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hcmc
   rw [romixEvalGame_prob_eq, ← prob_reparamOracle_eq hN idx (A.succeeds hN idx)]
   let GoodS := Finset.univ.filter fun s : ReparamSample N w =>
     A.succeeds hN idx (reparamOracle hN idx s)
@@ -1032,55 +938,28 @@ theorem romix_prom_evalGame_prob_le {N w : ℕ} (hN : 1 ≤ N)
   let BadSG := Finset.univ.filter fun s : ReparamSample N w =>
     BadSingleGuess A hN idx h (reparamOracle hN idx s)
   let BadC := Finset.univ.filter (BadCompress A hN idx h)
-  have hcover : GoodS ⊆ LowG ∪ BadSG ∪ BadC := by
-    intro s hs
+  have hcover : GoodS ⊆ LowG ∪ BadSG ∪ BadC := fun s hs => by
+    simp only [GoodS, LowG, BadSG, BadC, Finset.mem_union, Finset.mem_filter, Finset.mem_univ,
+      true_and] at hs ⊢
     by_cases hsg : BadSingleGuess A hN idx h (reparamOracle hN idx s)
-    · exact Finset.mem_union_left _ (Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hsg⟩))
+    · exact Or.inl (Or.inr hsg)
     · by_cases hbc : BadCompress A hN idx h s
-      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbc⟩)
-      · refine Finset.mem_union_left _ (Finset.mem_union_left _
-          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩))
-        have hsuc : A.succeeds hN idx (reparamOracle hN idx s) := (Finset.mem_filter.mp hs).2
-        have hdir := cmc_ge_direct_goodSteps_prom hN idx A hh hsuc hsg hbc
-        have hbw := cmc_ge_backward_goodSteps_prom hN idx A hh hsuc hsg hbc
-        let H := reparamOracle hN idx s
-        let G := Finset.univ.filter (StepGood A hN idx s)
-        let Gdir := Finset.univ.filter fun i : Fin N =>
-          StepGood A hN idx s i ∧
-            (N < 2 * (FastAt A hN idx (prefixBaseOracle hN idx s i) i
-                (firstMixRound A hN idx H i.castSucc) 1).card ∨
-              N < 16 * 2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
-                (firstMixRound A hN idx H i.castSucc))
-        let Gbw := Finset.univ.filter fun i : Fin N =>
-          StepGood A hN idx s i ∧
-            2 * (FastAt A hN idx (prefixBaseOracle hN idx s i) i
-                (firstMixRound A hN idx H i.castSucc) 1).card ≤ N ∧
-            16 * 2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
-                (firstMixRound A hN idx H i.castSucc) ≤ N
-        have hGsub : G ⊆ Gdir ∪ Gbw := fun i hi => by
-          have hg := (Finset.mem_filter.mp hi).2
-          by_cases h1 : N < 2 * (FastAt A hN idx (prefixBaseOracle hN idx s i) i
-              (firstMixRound A hN idx H i.castSucc) 1).card
-          · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hg, Or.inl h1⟩)
-          · by_cases h2 : N < 16 * 2 ^ promDyadicScale A hN idx (prefixBaseOracle hN idx s i) i
-                (firstMixRound A hN idx H i.castSucc)
-            · exact Finset.mem_union_left _
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hg, Or.inr h2⟩)
-            · exact Finset.mem_union_right _
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hg, not_lt.mp h1, not_lt.mp h2⟩)
-        have hGcard : G.card ≤ Gdir.card + Gbw.card :=
-          (Finset.card_le_card hGsub).trans (Finset.card_union_le _ _)
-        change h * N * Gdir.card ≤ 16 * A.cumulativeState at hdir
-        change h * N * Gbw.card ≤ 64 * A.cumulativeState at hbw
-        have h80 : h * N * G.card ≤ 80 * A.cumulativeState := by nlinarith
-        have hmul_lt : 8 * G.card * (h * N) < N * (h * N) := by nlinarith [sq N]
-        exact Nat.lt_of_mul_lt_mul_right hmul_lt
+      · exact Or.inr hbc
+      · refine Or.inl (Or.inl ?_)
+        have hadd := Nat.add_le_add
+          (cmc_ge_direct_goodSteps_prom hN idx A hh hs hsg hbc)
+          (cmc_ge_backward_goodSteps_prom hN idx A hh hs hsg hbc)
+        rw [← Nat.mul_add] at hadd
+        have h80 : h * N * (Finset.univ.filter (StepGood A hN idx s)).card ≤
+            80 * A.cumulativeState := by
+          refine le_trans (Nat.mul_le_mul_left _ ((Finset.card_le_card fun i hi => ?_).trans
+            (Finset.card_union_le _ _))) (hadd.trans (by omega))
+          simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+          grind
+        exact Nat.lt_of_mul_lt_mul_right (show 8 * _ * (h * N) < N * (h * N) by nlinarith [sq N])
   have hcard_le : GoodS.card ≤ LowG.card + BadSG.card + BadC.card :=
     (Finset.card_le_card hcover).trans ((Finset.card_union_le _ _).trans
       (Nat.add_le_add_right (Finset.card_union_le _ _) _))
-  have hSpos : (0 : ℝ) < (Fintype.card (ReparamSample N w) : ℝ) :=
-    Nat.cast_pos.mpr Fintype.card_pos
   have h1 := prob_lowGoodSteps_prom_le hN hidx A
   have h2 : (BadSG.card : ℝ) / (Fintype.card (ReparamSample N w) : ℝ) ≤
       ((A.rounds + 1 : ℕ) : ℝ) / (2 : ℝ) ^ r_sec := by
@@ -1097,7 +976,10 @@ theorem romix_prom_evalGame_prob_le {N w : ℕ} (hN : 1 ≤ N)
   have hrhs : ((A.rounds + 1 : ℕ) : ℝ) / (2 : ℝ) ^ r_sec +
       ((A.rounds + 1 : ℕ) * N * (N + 1) * q : ℝ) / (2 : ℝ) ^ r_sec =
       ((A.rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
-    rw [← add_div]; congr 1; push_cast; ring
+    rw [← add_div]
+    congr 1
+    push_cast
+    ring
   linarith
 
 end DeterministicCMC
@@ -1136,6 +1018,24 @@ theorem randomizedRomixEvalGame_prob_eq {N w : ℕ} {Ω : Type} [Fintype Ω] [No
   Cslib.Probability.PMF.uniformOfFintype_bind_apply_toReal
     (fun ω => romixEvalGame hN idx (R.adv ω)) true
 
+/-- Per-coin deterministic success bound lifted to a uniform round cap `R_max`. -/
+private theorem romix_prom_evalGame_prob_le_of_rounds_le {N w : ℕ} (hN : 1 ≤ N)
+    {idx : Cslib.BitString w → Fin N} (hidx : IsUniformIndex idx)
+    (A : ROMixParallelROAdversary N w) {R_max q b h r_sec : ℕ}
+    (hrounds : A.rounds ≤ R_max) (hq : A.IsQueryBounded q)
+    (hb : 4 * N ^ 2 * (q + 1) * (N * q + 1) ^ 2 ≤ 2 ^ b) (hw : h + r_sec + b ≤ w)
+    (hcmc : 640 * A.cumulativeState < h * N ^ 2) :
+    Pr[romixEvalGame hN idx A] ≤
+      (9 / 10 : ℝ) ^ N +
+        ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
+  have hA := romix_prom_evalGame_prob_le hN hidx A hq hb hw hcmc
+  have hr : ((A.rounds + 1 : ℕ) : ℝ) ≤ ((R_max + 1 : ℕ) : ℝ) := by
+    exact_mod_cast Nat.add_le_add_right hrounds 1
+  have hstep : ((A.rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec ≤
+      ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
+    gcongr
+  linarith
+
 /-- **Randomized `pROM` Tail Bound for `ROMix`**: averaging `romix_prom_evalGame_prob_le` over
 uniform coins `Ω` for the domain-separated `ROMixOracle` (with random seed `V[0] = H.fill (0, ![])`)
 and coin-fixed adversaries `R.adv ω` having fixed non-adaptive `stateBits` schedules and uniform
@@ -1155,15 +1055,10 @@ theorem randomized_romix_prom_evalGame_prob_le {N w : ℕ} {Ω : Type} [Fintype 
     div_le_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)]
   calc ∑ ω : Ω, Pr[romixEvalGame hN idx (R.adv ω)]
       ≤ ∑ _ : Ω, ((9 / 10 : ℝ) ^ N +
-          ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec) := by
-        refine Finset.sum_le_sum fun ω _ => ?_
-        have hω := romix_prom_evalGame_prob_le hN hidx (R.adv ω) (hq ω) hb hw (hcmc ω)
-        have hr : (((R.adv ω).rounds + 1 : ℕ) : ℝ) ≤ ((R_max + 1 : ℕ) : ℝ) := by
-          exact_mod_cast Nat.add_le_add_right (hrounds ω) 1
-        have hstep : (((R.adv ω).rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec ≤
-            ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by
-          gcongr
-        linarith
+          ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec) :=
+        Finset.sum_le_sum fun ω _ =>
+          romix_prom_evalGame_prob_le_of_rounds_le hN hidx (R.adv ω) (hrounds ω) (hq ω) hb hw
+            (hcmc ω)
     _ = ((9 / 10 : ℝ) ^ N +
           ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec) *
           (Fintype.card Ω : ℝ) := by
@@ -1188,11 +1083,11 @@ theorem randomized_romix_prom_expected_cmc_ge {N w : ℕ} {Ω : Type} [Fintype �
     (hwin : ε ≤ Pr[randomizedRomixEvalGame hN idx R]) :
     ε * (h : ℝ) * (N : ℝ) ^ 2 / 1280 ≤ R.expectedCumulativeState := by
   classical
+  have hΩ_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hε : 0 ≤ ε := by
-    have hpos : (0 : ℝ) ≤ (9 / 10 : ℝ) ^ N +
+    have : (0 : ℝ) ≤ (9 / 10 : ℝ) ^ N +
         ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by positivity
     linarith
-  have hΩ_pos : (0 : ℝ) < (Fintype.card Ω : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   let High := Finset.univ.filter fun ω : Ω => h * N ^ 2 ≤ 640 * (R.adv ω).cumulativeState
   let Low := Finset.univ.filter fun ω : Ω => ¬ h * N ^ 2 ≤ 640 * (R.adv ω).cumulativeState
   have hsum_win : ε * (Fintype.card Ω : ℝ) ≤ ∑ ω : Ω, Pr[romixEvalGame hN idx (R.adv ω)] := by
@@ -1202,28 +1097,19 @@ theorem randomized_romix_prom_expected_cmc_ge {N w : ℕ} {Ω : Type} [Fintype �
       ∑ ω ∈ Low, Pr[romixEvalGame hN idx (R.adv ω)] :=
     (Finset.sum_filter_add_sum_filter_not Finset.univ _ _).symm
   have hHigh_le : ∑ ω ∈ High, Pr[romixEvalGame hN idx (R.adv ω)] ≤ (High.card : ℝ) := by
-    calc _ ≤ ∑ _ ∈ High, (1 : ℝ) := Finset.sum_le_sum fun ω _ => by
-            change (romixEvalGame hN idx (R.adv ω) true).toReal ≤ 1
-            exact ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ _)
+    calc _ ≤ ∑ _ ∈ High, (1 : ℝ) := Finset.sum_le_sum fun ω _ =>
+            ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ _)
       _ = (High.card : ℝ) := by simp
   have hLow_le :
       ∑ ω ∈ Low, Pr[romixEvalGame hN idx (R.adv ω)] ≤ (Fintype.card Ω : ℝ) * (ε / 2) := by
-    calc _ ≤ ∑ _ ∈ Low, (ε / 2) := Finset.sum_le_sum fun ω hω => by
-            have hlt : 640 * (R.adv ω).cumulativeState < h * N ^ 2 :=
-              not_le.mp (Finset.mem_filter.mp hω).2
-            have hωb := romix_prom_evalGame_prob_le hN hidx (R.adv ω) (hq ω) hb hw hlt
-            have hr : (((R.adv ω).rounds + 1 : ℕ) : ℝ) ≤ ((R_max + 1 : ℕ) : ℝ) := by
-              exact_mod_cast Nat.add_le_add_right (hrounds ω) 1
-            have hstep :
-                (((R.adv ω).rounds + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec ≤
-                  ((R_max + 1 : ℕ) * (N * (N + 1) * q + 1) : ℝ) / (2 : ℝ) ^ r_sec := by gcongr
-            linarith
+    calc _ ≤ ∑ _ ∈ Low, (ε / 2) := Finset.sum_le_sum fun ω hω =>
+            (romix_prom_evalGame_prob_le_of_rounds_le hN hidx (R.adv ω) (hrounds ω) (hq ω) hb hw
+              (not_le.mp (Finset.mem_filter.mp hω).2)).trans herr
       _ = (Low.card : ℝ) * (ε / 2) := by rw [Finset.sum_const, nsmul_eq_mul]
       _ ≤ (Fintype.card Ω : ℝ) * (ε / 2) := by
             have hle : (Low.card : ℝ) ≤ (Fintype.card Ω : ℝ) := by
-              exact_mod_cast (Finset.card_le_univ Low)
+              exact_mod_cast Finset.card_le_univ Low
             gcongr
-  have hHigh_ge : (ε / 2) * (Fintype.card Ω : ℝ) ≤ (High.card : ℝ) := by linarith
   have hcmc_sum : (High.card : ℝ) * ((h : ℝ) * (N : ℝ) ^ 2) ≤
       640 * ∑ ω : Ω, ((R.adv ω).cumulativeState : ℝ) := by
     calc (High.card : ℝ) * ((h : ℝ) * (N : ℝ) ^ 2)
@@ -1236,7 +1122,7 @@ theorem randomized_romix_prom_expected_cmc_ge {N w : ℕ} {Ω : Type} [Fintype �
       _ = 640 * ∑ ω : Ω, ((R.adv ω).cumulativeState : ℝ) := (Finset.mul_sum _ _ _).symm
   have hprod_ge : ((ε / 2) * (Fintype.card Ω : ℝ)) * ((h : ℝ) * (N : ℝ) ^ 2) ≤
       (High.card : ℝ) * ((h : ℝ) * (N : ℝ) ^ 2) :=
-    mul_le_mul_of_nonneg_right hHigh_ge (by positivity)
+    mul_le_mul_of_nonneg_right (by linarith) (by positivity)
   rw [RandomizedROMixParallelROAdversary.expectedCumulativeState, le_div_iff₀ hΩ_pos]
   linarith
 
