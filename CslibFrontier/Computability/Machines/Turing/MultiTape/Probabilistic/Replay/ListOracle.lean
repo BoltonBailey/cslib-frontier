@@ -40,6 +40,9 @@ oracle language on short words can replace it
 * `Turing.MultiTapePTM.iterate_listReplyStep`: iterating the step builds the transcript of the
   list oracle.
 * `Turing.MultiTapePTM.computableInPolyTime_listReplyStep`: the step is polynomial-time.
+* `Turing.MultiTapePTM.computableInPolyTime_oracleReplies`: the transcript against an oracle that
+  is itself polynomial-time computable is polynomial-time computable, uniformly in a parameter on
+  which the oracle and the clock may depend.
 
 ## References
 
@@ -136,6 +139,42 @@ theorem computableInPolyTime_listReplyStep :
   have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control)) (encFinite _) encBool :=
     .of_finite _
   polytime [listReplyStep]
+
+/-- **The canonical transcript against a polynomial-time oracle is polynomial-time computable**,
+uniformly in a parameter `a` the oracle `g a` and the clock `T a` may depend on. -/
+theorem computableInPolyTime_oracleReplies {α : Type} {enc : α ↪ List Bool}
+    {g : α → List Bool → Bool} {T : α → ℕ} {input : α → List Bool}
+    (hg : ComputableInPolyTime (fun p : α × List Bool => g p.1 p.2) (encProd enc encBits) encBool)
+    (hin : ComputableInPolyTime input enc encBits) (hT : ComputableInPolyTime T enc encUnary) :
+    ComputableInPolyTime (fun a => machine.oracleReplies (g a) (T a) (input a)) enc encBits := by
+  let _ := Fintype.ofFinite Operation
+  have _ := machine.pendingQuery_pt
+  have _ := machine.pendingRequest_pt
+  have _ : ComputableInPolyTime (Option.isSome (α := Operation × Control)) (encFinite _) encBool :=
+    .of_finite _
+  have hstep : ComputableInPolyTime
+      (fun p : α × List Bool => p.2 ++ [if (machine.pendingQuery
+          (machine.replayConfig (input p.1) p.2)).isSome then
+        g p.1 (machine.pendingRequest (machine.replayConfig (input p.1) p.2)) else false])
+      (encProd enc encBits) encBits := by
+    have := hg
+    have := hin
+    polytime
+  have hit := ComputableInPolyTime.iterateWithInput_of_bounded_growth
+    (step := fun a s => s ++ [if (machine.pendingQuery (machine.replayConfig (input a) s)).isSome
+      then g a (machine.pendingRequest (machine.replayConfig (input a) s)) else false]) hT
+    (ComputableInPolyTime.const []) hstep (growth := fun _ => 1)
+    ⟨PolyBounded.of_forall_le 1 0 fun _ => by simp, fun a s => by simp⟩
+  have heq : ∀ a (n : ℕ),
+      (fun s : List Bool => s ++ [if (machine.pendingQuery
+          (machine.replayConfig (input a) s)).isSome then
+        g a (machine.pendingRequest (machine.replayConfig (input a) s)) else false])^[n] [] =
+        machine.oracleReplies (g a) n (input a) := by
+    intro a n
+    induction n with
+    | zero => rfl
+    | succ n ih => rw [Function.iterate_succ_apply', ih, machine.oracleReplies_succ]
+  simpa only [heq] using hit
 
 end PolyTime
 
