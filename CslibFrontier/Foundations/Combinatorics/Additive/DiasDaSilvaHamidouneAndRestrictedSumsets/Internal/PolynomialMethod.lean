@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.LinearAlgebra.Vandermonde
 
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Nat.Choose.Dvd
@@ -136,13 +137,9 @@ theorem vandermondeMvPoly_eq_sum_perm (R : Type*) [CommRing R] (k : ℕ) :
   rw [vandermondeMvPoly, ← Matrix.det_vandermonde, ← Matrix.det_transpose, Matrix.det_apply]
   rfl
 
-/-- Sum of `i.val` over `Fin k` is `k.choose 2`. -/
-theorem sum_fin_val_eq_choose_two (k : ℕ) : (∑ i : Fin k, i.val) = k.choose 2 := by
-  rw [Fin.sum_univ_eq_sum_range (fun n => n), Finset.sum_range_id, Nat.choose_two_right]
-
 private theorem sum_perm_val_eq_choose_two {k : ℕ} (σ : Equiv.Perm (Fin k)) :
     (∑ i : Fin k, (σ i).val) = k.choose 2 := by
-  rw [Equiv.sum_comp σ (fun i : Fin k => i.val), sum_fin_val_eq_choose_two]
+  rw [Equiv.sum_comp σ (fun i : Fin k => i.val), Cslib.ForMathlib.Fin.sum_val_eq_choose_two]
 
 /-- General Vandermonde–multinomial determinant identity:
 `(∏ d_i!) [X^d]((∑ α_i X_i)^N Vand(X)) = N! det(d_i^{↓j} α_i^{d_i - j})`. -/
@@ -217,7 +214,8 @@ private theorem prod_Ioi_sub_swap {R : Type*} [CommRing R] {k : ℕ} (α : Fin k
       (-1 : R) ^ k.choose 2 * ∏ i : Fin k, ∏ j ∈ Finset.Ioi i, (α i - α j) := by
   have hcard : ∑ i : Fin k, (Finset.Ioi i).card = k.choose 2 := by
     simpa [Fin.card_Ioi, Fin.val_rev, Nat.sub_sub, Nat.add_comm] using
-      (Equiv.sum_comp Fin.revPerm (fun i : Fin k => i.val)).trans (sum_fin_val_eq_choose_two k)
+      (Equiv.sum_comp Fin.revPerm (fun i : Fin k => i.val)).trans
+        (Cslib.ForMathlib.Fin.sum_val_eq_choose_two k)
   rw [Finset.prod_congr rfl fun i _ => Finset.prod_congr rfl fun j _ =>
     show α j - α i = (-1 : R) * (α i - α j) by ring]
   simp_rw [Finset.prod_mul_distrib, Finset.prod_const]
@@ -266,7 +264,7 @@ theorem totalDegree_vandermondeMvPoly_le (R : Type*) [CommRing R] (k : ℕ) :
 theorem totalDegree_vandermondeMvPoly (R : Type*) [CommRing R] [Nontrivial R] (k : ℕ) :
     (vandermondeMvPoly R k).totalDegree = k.choose 2 := by
   refine le_antisymm (totalDegree_vandermondeMvPoly_le R k) <|
-    (by simp [Finsupp.degree_eq_sum, sum_fin_val_eq_choose_two] :
+    (by simp [Finsupp.degree_eq_sum, Cslib.ForMathlib.Fin.sum_val_eq_choose_two] :
       k.choose 2 = (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val).degree) ▸
     (MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr ?_) :
       (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val).degree ≤ _)

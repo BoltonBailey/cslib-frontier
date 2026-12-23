@@ -17,13 +17,12 @@ import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndR
 import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.RestrictedSumsets
 import CslibFrontier.Foundations.Combinatorics.Additive.DiasDaSilvaHamidouneAndRestrictedSumsets.Internal.ZModExtremals
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Int.Interval
-import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
 # Restricted sumsets: Alon–Nathanson–Ruzsa, Dias da Silva–Hamidoune, Snevily, and Olson
@@ -180,7 +179,7 @@ theorem card_restrictedKSumset_ge_charZero {K : Type*} [Field K] [DecidableEq K]
     k * A.card - k ^ 2 + 1 ≤ (restrictedKSumset k A).card := by
   let d : Fin k → ℕ := fun i => A.card - k + i.val
   have hsum : ∑ i : Fin k, d i = k * (A.card - k) + k.choose 2 := by
-    simp [d, Finset.sum_add_distrib, sum_fin_val_eq_choose_two]
+    simp [d, Finset.sum_add_distrib, Cslib.ForMathlib.Fin.sum_val_eq_choose_two]
   rw [show k * A.card - k ^ 2 = k * (A.card - k) by rw [Nat.mul_sub_left_distrib, sq]]
   exact card_restrictedKSumset_ge_of_coeff_ne_zero d (fun i => by dsimp only [d]; omega) hsum
     (coeff_sum_pow_mul_vandermonde_ne_zero_charZero d hsum.symm

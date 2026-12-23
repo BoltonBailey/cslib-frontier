@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic.TopoDAG
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
@@ -224,7 +225,8 @@ private theorem greedyDegSeq_spec {t E : ℕ} (hE : E ≤ Nat.choose t 2) :
       have htot := Finset.sum_filter_add_sum_filter_not Finset.univ (fun i : Fin t => i.val < q)
         (fun i : Fin t => i.val)
       rw [Fin.sum_filter_lt_eq_sum_fin hqt (fun i : Fin t => i.val),
-        TopoDAG.sum_fin_val_eq_choose_two, TopoDAG.sum_fin_val_eq_choose_two] at htot
+        Cslib.ForMathlib.Fin.sum_val_eq_choose_two,
+        Cslib.ForMathlib.Fin.sum_val_eq_choose_two] at htot
       have hqle := Nat.choose_le_choose 2 hqt
       dsimp only [q, r, mMiss] at hcomp htot hq1 hq2 hqle ⊢
       simp only [id_eq, mul_zero, zero_add] at hcomp
@@ -292,7 +294,7 @@ private theorem one_add_sum_two_pow_eq_phiDegStar_of_noGap {t : ℕ} (u : Fin t 
     1 + ∑ i : Fin t, 2 ^ u i = phiDegStar t (∑ i : Fin t, u i) := by
   set E := ∑ i : Fin t, u i
   have hE : E ≤ Nat.choose t 2 :=
-    (TopoDAG.sum_fin_val_eq_choose_two t) ▸ Finset.sum_le_sum fun i _ => hu_bd i
+    (Cslib.ForMathlib.Fin.sum_val_eq_choose_two t) ▸ Finset.sum_le_sum fun i _ => hu_bd i
   have hgre := greedyDegSeq_spec hE
   have hfeq : ∀ k : Fin t, u k = greedyDegSeq t E k := fun k =>
     le_antisymm

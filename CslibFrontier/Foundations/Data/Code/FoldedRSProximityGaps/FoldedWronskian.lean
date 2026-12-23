@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Tactic.SumRing
 
 /-!
@@ -76,55 +77,41 @@ private theorem qbinom_prod_coeff_ne_zero {F : Type*} [Field F] {s : ℕ} (hs : 
     ∀ m ≤ s, Ps.coeff (s - m) ≠ 0 := by
   intro Ps
   obtain ⟨hPs_monic, hPs_deg⟩ := monic_and_natDegree_prod_X_sub_C s (fun j => γ ^ j)
-  have hpow_split : Polynomial.C (γ ^ s) = Polynomial.C (γ ^ (s - 1)) * Polynomial.C γ := by
+  have hpow_split : C (γ ^ s) = C (γ ^ (s - 1)) * C γ := by
     rw [← map_mul, ← pow_succ, Nat.sub_add_cancel hs]
-  have hid : (Polynomial.X - Polynomial.C (γ ^ (s - 1))) * Ps.comp (Polynomial.C γ * Polynomial.X) =
-      Polynomial.C (γ ^ (s - 1)) * (Polynomial.C γ * Polynomial.X - 1) * Ps := by
-    refine mul_left_cancel₀ (Polynomial.C_ne_zero.mpr hγ) ?_
-    calc Polynomial.C γ *
-          ((Polynomial.X - Polynomial.C (γ ^ (s - 1))) * Ps.comp (Polynomial.C γ * Polynomial.X))
-        = (Polynomial.C γ * Polynomial.X - Polynomial.C (γ ^ s)) *
-            ∏ j ∈ Finset.range s, (Polynomial.C γ * Polynomial.X - Polynomial.C (γ ^ j)) := by
-          simp only [Ps, Polynomial.prod_comp, Polynomial.sub_comp, Polynomial.X_comp,
-            Polynomial.C_comp, ← mul_assoc]
+  have hid : (X - C (γ ^ (s - 1))) * Ps.comp (C γ * X) =
+      C (γ ^ (s - 1)) * (C γ * X - 1) * Ps := mul_left_cancel₀ (C_ne_zero.2 hγ) <| by
+    have hprod_shift : ∏ j ∈ range s, (C γ * X - C (γ ^ (j + 1))) = C (γ ^ s) * Ps := by
+      rw [show C (γ ^ s) = ∏ _j ∈ range s, C γ by simp, ← prod_mul_distrib]
+      exact prod_congr rfl fun j _ => by
+        rw [pow_succ, map_mul]
+        ring
+    calc C γ * ((X - C (γ ^ (s - 1))) * Ps.comp (C γ * X))
+        = (C γ * X - C (γ ^ s)) * ∏ j ∈ range s, (C γ * X - C (γ ^ j)) := by
+          simp only [Ps, Polynomial.prod_comp, sub_comp, X_comp, C_comp, ← mul_assoc]
           rw [hpow_split]
           ring
-      _ = (∏ j ∈ Finset.range s, (Polynomial.C γ * Polynomial.X - Polynomial.C (γ ^ (j + 1)))) *
-            (Polynomial.C γ * Polynomial.X - 1) := by
-          rw [mul_comm, ← Finset.prod_range_succ, Finset.prod_range_succ', pow_zero, map_one]
-      _ = Polynomial.C γ *
-            (Polynomial.C (γ ^ (s - 1)) * (Polynomial.C γ * Polynomial.X - 1) * Ps) := by
-          have hfact : ∏ j ∈ Finset.range s,
-              (Polynomial.C γ * Polynomial.X - Polynomial.C (γ ^ (j + 1))) =
-              Polynomial.C (γ ^ s) * Ps := by
-            rw [show Polynomial.C (γ ^ s) = ∏ _j ∈ Finset.range s, Polynomial.C γ by
-                simp only [Finset.prod_const, Finset.card_range, map_pow],
-              ← Finset.prod_mul_distrib]
-            exact Finset.prod_congr rfl fun j _ => by rw [pow_succ, map_mul]; ring
-          rw [hfact, hpow_split]
+      _ = (C (γ ^ s) * Ps) * (C γ * X - 1) := by
+          rw [mul_comm, ← prod_range_succ, prod_range_succ', pow_zero, map_one, hprod_shift]
+      _ = C γ * (C (γ ^ (s - 1)) * (C γ * X - 1) * Ps) := by
+          rw [hpow_split]
           ring
   intro m
   induction m with
-  | zero =>
-    intro _
-    rw [Nat.sub_zero, ← hPs_deg, Polynomial.coeff_natDegree, hPs_monic.leadingCoeff]
-    exact one_ne_zero
+  | zero => exact fun _ => (Nat.sub_zero s).symm ▸ hPs_deg ▸ hPs_monic.coeff_natDegree ▸ one_ne_zero
   | succ m ih =>
     intro hms hc0
     have hpos : s - m = (s - (m + 1)) + 1 := by omega
-    have hcoeff := congrArg (fun p : F[X] => p.coeff (s - m)) hid
-    rw [show Polynomial.C (γ ^ (s - 1)) * (Polynomial.C γ * Polynomial.X - 1) * Ps =
-        Polynomial.C (γ ^ s) * (Polynomial.X * Ps) - Polynomial.C (γ ^ (s - 1)) * Ps by
+    have hcoeff := congrArg (·.coeff (s - m)) hid
+    rw [show C (γ ^ (s - 1)) * (C γ * X - 1) * Ps = C (γ ^ s) * (X * Ps) - C (γ ^ (s - 1)) * Ps by
         rw [hpow_split]
         ring,
-      sub_mul, Polynomial.coeff_sub, Polynomial.coeff_sub, Polynomial.coeff_C_mul,
-      Polynomial.coeff_C_mul, Polynomial.coeff_C_mul, hpos, Polynomial.coeff_X_mul,
-      Polynomial.coeff_X_mul, ← hpos, coeff_comp_C_mul_X, coeff_comp_C_mul_X, hc0] at hcoeff
-    have hdiff_ne : 1 - γ ^ (s - m) ≠ 0 := fun h0 => Nat.sub_ne_zero_of_lt hms <|
+      sub_mul, coeff_sub, coeff_sub, coeff_C_mul, coeff_C_mul, coeff_C_mul, hpos, coeff_X_mul,
+      coeff_X_mul, ← hpos, coeff_comp_C_mul_X, coeff_comp_C_mul_X, hc0] at hcoeff
+    exact mul_ne_zero (mul_ne_zero (pow_ne_zero (s - 1) hγ) fun h0 => Nat.sub_ne_zero_of_lt hms <|
       congrArg Fin.val <| hpow (a₁ := ⟨s - m, by omega⟩) (a₂ := ⟨0, by omega⟩)
-        (by simpa only [pow_zero] using (sub_eq_zero.mp h0).symm)
-    exact mul_ne_zero (mul_ne_zero (pow_ne_zero (s - 1) hγ) hdiff_ne) (ih (by omega))
-      (by linear_combination hcoeff)
+        (by simpa only [pow_zero] using (sub_eq_zero.mp h0).symm))
+      (ih (by omega)) (by linear_combination hcoeff)
 
 /-! ### Orbit Injectivity and Folded-Wronskian Nullity Bound -/
 
@@ -152,65 +139,56 @@ theorem folded_wronskian_nullity_bound {F : Type*} [Field F] (P : FRSParams F)
       (foldedWronskianMat P.γ v).det.coeff E =
         (Matrix.vandermonde (fun u : Fin d => P.γ ^ e u)).det := by
     rw [← Matrix.det_transpose (Matrix.vandermonde _)]
-    refine natDegree_det_le_and_coeff_eq (foldedWronskianMat P.γ v)
-      (Matrix.vandermonde (fun u : Fin d => P.γ ^ e u))ᵀ E fun π => ?_
-    have hprod := Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum Finset.univ
+    refine natDegree_det_le_and_coeff_eq _ _ E fun π => ?_
+    have hprod := Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum univ
       (fun u : Fin d => foldedWronskianMat P.γ v (π u) u) e
       (fun u _ => (natDegree_comp_C_mul_X_le _ _).trans (le_of_eq (hv_deg u)))
-    refine ⟨hprod.1, hprod.2.trans (Finset.prod_congr rfl fun u _ => ?_)⟩
-    simp only [foldedWronskianMat, compScaleLinearMap, Matrix.of_apply, LinearMap.coe_mk,
-      AddHom.coe_mk, coeff_comp_C_mul_X, ← hv_deg u, Polynomial.coeff_natDegree,
-      (hv_monic u).leadingCoeff, one_mul, Matrix.transpose_apply, Matrix.vandermonde_apply,
-      ← pow_mul]
-    rw [mul_comm]
+    exact ⟨hprod.1, hprod.2.trans (prod_congr rfl fun u _ => by
+      simp only [foldedWronskianMat, compScaleLinearMap, Matrix.of_apply, LinearMap.coe_mk,
+        AddHom.coe_mk, coeff_comp_C_mul_X, ← hv_deg u, coeff_natDegree, (hv_monic u).leadingCoeff,
+        one_mul, Matrix.transpose_apply, Matrix.vandermonde_apply, ← pow_mul]
+      rw [mul_comm])⟩
   have hW_ne : (foldedWronskianMat P.γ v).det ≠ 0 := fun h0 =>
     Matrix.det_vandermonde_ne_zero_iff.2 (fun _ _ hij => he_mono.injective <| congrArg Fin.val <|
       P.hpow (a₁ := ⟨e _, he_lt _⟩) (a₂ := ⟨e _, he_lt _⟩) hij)
-      (by rw [← hW_deg_coeff.2, h0, Polynomial.coeff_zero])
-  have hX_dvd : Polynomial.X ^ (d.choose 2) ∣ (foldedWronskianMat P.γ v).det := by
+      (by rw [← hW_deg_coeff.2, h0, coeff_zero])
+  have hX_dvd : X ^ (d.choose 2) ∣ (foldedWronskianMat P.γ v).det := by
     obtain ⟨w, b, hb_mono, hwV, _, hw_tdeg, hw_li⟩ := exists_echelon_basis_asc d P.k V hV hd
-    have hdvd_w : (∏ u : Fin d, Polynomial.X ^ (b u)) ∣ (foldedWronskianMat P.γ w).det :=
-      prod_dvd_det_of_col_dvd _ _ fun j u => by
-        obtain ⟨q, hq⟩ := (Polynomial.X_pow_dvd_iff (f := w u) (n := b u)).2 fun n hn =>
-          Polynomial.coeff_eq_zero_of_lt_natTrailingDegree (hw_tdeg u ▸ hn)
-        exact ⟨Polynomial.C (P.γ ^ (j : ℕ)) ^ b u *
-          q.comp (Polynomial.C (P.γ ^ (j : ℕ)) * Polynomial.X), by
-          simp only [foldedWronskianMat, compScaleLinearMap, Matrix.of_apply, LinearMap.coe_mk,
-            AddHom.coe_mk, hq, Polynomial.mul_comp, Polynomial.pow_comp, Polynomial.X_comp, mul_pow]
-          ring⟩
     exact dvd_det_linearMap_matrix_of_basis L V hd v w hvV hwV hv_li hw_li <|
-      (pow_dvd_pow Polynomial.X <| sum_fin_val_eq_choose_two d ▸ Finset.sum_le_sum fun u _ =>
-        strictMono_ge_val b hb_mono u).trans
-        (Finset.prod_pow_eq_pow_sum Finset.univ b (Polynomial.X : F[X]) ▸ hdvd_w)
-  let Ppoly : P.D → F[X] := fun α =>
-    ∏ m ∈ Finset.range (P.s - d + 1), (Polynomial.X - Polynomial.C (P.γ ^ m * (α : F)))
-  have hPpoly_md α := monic_and_natDegree_prod_X_sub_C (P.s - d + 1) (fun m => P.γ ^ m * (α : F))
+      (pow_dvd_pow X <| Cslib.ForMathlib.Fin.sum_val_eq_choose_two d ▸ sum_le_sum fun u _ =>
+        strictMono_ge_val b hb_mono u).trans <| prod_pow_eq_pow_sum univ b (X : F[X]) ▸
+        prod_dvd_det_of_col_dvd (foldedWronskianMat P.γ w) (fun u => X ^ (b u)) fun j u => by
+          obtain ⟨q, hq⟩ := (X_pow_dvd_iff (f := w u) (n := b u)).2 fun n hn =>
+            coeff_eq_zero_of_lt_natTrailingDegree (hw_tdeg u ▸ hn)
+          exact ⟨C (P.γ ^ (j : ℕ)) ^ b u * q.comp (C (P.γ ^ (j : ℕ)) * X), by
+            simp only [foldedWronskianMat, compScaleLinearMap, Matrix.of_apply, LinearMap.coe_mk,
+              AddHom.coe_mk, hq, mul_comp, pow_comp, X_comp, mul_pow]
+            ring⟩
   have hdeg_le := sum_mul_le_natDegree_of_coprime_pow_dvd
-    (foldedWronskianMat P.γ v).det (Polynomial.X ^ (d.choose 2)) hW_ne (Polynomial.monic_X_pow _)
-    Ppoly (fun α => Module.finrank F (frsLocalKer P.s P.γ (α : F) V)) (P.s - d + 1)
-    (fun α => (hPpoly_md α).1) (fun α => (hPpoly_md α).2)
+    (foldedWronskianMat P.γ v).det (X ^ (d.choose 2)) hW_ne (monic_X_pow _)
+    (fun α : P.D => ∏ m ∈ range (P.s - d + 1), (X - C (P.γ ^ m * (α : F))))
+    (fun α => Module.finrank F (frsLocalKer P.s P.γ (α : F) V)) (P.s - d + 1)
+    (fun α => (monic_and_natDegree_prod_X_sub_C (P.s - d + 1) (fun m => P.γ ^ m * (α : F))).1)
+    (fun α => (monic_and_natDegree_prod_X_sub_C (P.s - d + 1) (fun m => P.γ ^ m * (α : F))).2)
     (fun α β hne => IsCoprime.prod_left fun m1 hm1 => IsCoprime.prod_right fun m2 hm2 =>
       isCoprime_X_sub_C_of_ne fun heq => hne <| congrArg Prod.fst <| P.horb
-        (a₁ := (α, ⟨m1, by rw [Finset.mem_range] at hm1; omega⟩))
-        (a₂ := (β, ⟨m2, by rw [Finset.mem_range] at hm2; omega⟩)) heq)
+        (a₁ := (α, ⟨m1, by rw [mem_range] at hm1; omega⟩))
+        (a₂ := (β, ⟨m2, by rw [mem_range] at hm2; omega⟩)) heq)
     (fun α => IsCoprime.pow_left <| IsCoprime.prod_right fun m _ => by
       simpa only [map_zero, sub_zero] using isCoprime_X_sub_C_of_ne
         (mul_ne_zero (pow_ne_zero m P.hγ) fun h0 => P.hzero (h0 ▸ α.property)).symm)
-    hX_dvd
-    (fun α => pow_finrank_dvd_det_of_forall_mem_dvd L V hd v hvV hv_li
-      (frsLocalKer P.s P.γ (α : F) V) (Ppoly α) fun x hxK j =>
-      Finset.prod_dvd_of_coprime
+    hX_dvd fun α => pow_finrank_dvd_det_of_forall_mem_dvd L V hd v hvV hv_li
+      (frsLocalKer P.s P.γ (α : F) V) _ fun x hxK j => prod_dvd_of_coprime
         (fun m1 hm1 m2 hm2 hne => isCoprime_X_sub_C_of_ne fun heq => hne <|
           congrArg (fun p : P.D × Fin P.s => (p.snd : ℕ)) <| P.horb
-            (a₁ := (α, ⟨m1, by rw [Finset.mem_coe, Finset.mem_range] at hm1; omega⟩))
-            (a₂ := (α, ⟨m2, by rw [Finset.mem_coe, Finset.mem_range] at hm2; omega⟩)) heq)
-        (fun m hm => Polynomial.dvd_iff_isRoot.2 <| by
-          simpa only [Polynomial.IsRoot.def, L, compScaleLinearMap, LinearMap.coe_mk, AddHom.coe_mk,
-            Polynomial.eval_comp, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
-            ← mul_assoc, ← pow_add, frsEval, Pi.zero_apply] using
-              congrFun hxK ⟨(j : ℕ) + m, by rw [Finset.mem_range] at hm; omega⟩))
-  rw [Polynomial.natDegree_X_pow] at hdeg_le
-  have hfinal := hdeg_le.trans (hW_deg_coeff.1.trans (sum_strictMono_lt_le e he_mono he_lt hdk))
+            (a₁ := (α, ⟨m1, by rw [mem_coe, mem_range] at hm1; omega⟩))
+            (a₂ := (α, ⟨m2, by rw [mem_coe, mem_range] at hm2; omega⟩)) heq)
+        fun m hm => dvd_iff_isRoot.2 <| by
+          simpa only [IsRoot.def, L, compScaleLinearMap, LinearMap.coe_mk, AddHom.coe_mk,
+            eval_comp, eval_mul, eval_C, eval_X, ← mul_assoc, ← pow_add, frsEval, Pi.zero_apply]
+            using congrFun hxK ⟨(j : ℕ) + m, by rw [mem_range] at hm; omega⟩
+  rw [natDegree_X_pow] at hdeg_le
+  have := hdeg_le.trans (hW_deg_coeff.1.trans (sum_strictMono_lt_le e he_mono he_lt hdk))
   omega
 
 /-! ### Exact Tightness at `k = s + 1` -/
@@ -224,50 +202,40 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
       (∀ i, v i ∈ Polynomial.degreeLT F P.k) ∧
       (∀ i, (v i).Monic) ∧ (∀ i, (v i).natDegree = P.s) ∧
       LinearIndependent F v := by
-  have hpow' : Function.Injective (fun i : Fin (P.s + 1) => P.γ ^ (i : ℕ)) := fun i j hij =>
+  let Ps : F[X] := ∏ j ∈ range P.s, (X - C (P.γ ^ j))
+  have hc_ne := qbinom_prod_coeff_ne_zero (hd1.trans hds) P.γ P.hγ fun i j hij =>
     Fin.ext <| congrArg (Fin.val (n := P.k)) <|
       P.hpow (a₁ := ⟨i, by omega⟩) (a₂ := ⟨j, by omega⟩) hij
-  let Ps : F[X] := ∏ j ∈ Finset.range P.s, (Polynomial.X - Polynomial.C (P.γ ^ j))
-  have hc_ne := qbinom_prod_coeff_ne_zero (hd1.trans hds) P.γ P.hγ hpow'
-  obtain ⟨S, hS_sub, hS_card⟩ := Finset.exists_subset_card_eq hdn
-  let eS : Fin d ≃ S := (S.equivFin.trans (finCongr hS_card)).symm
-  let α : Fin d → P.D := fun i => ⟨(eS i).val, hS_sub (eS i).property⟩
-  have hα_inj : Function.Injective α := fun _ _ hij =>
-    eS.injective (Subtype.ext (by simpa only [α] using congrArg Subtype.val hij))
-  have hα_ne0 (i : Fin d) : (α i : F) ≠ 0 := fun h0 => P.hzero (h0 ▸ (α i).property)
-  let v : Fin d → F[X] := fun i =>
-    ∏ j ∈ Finset.range P.s, (Polynomial.X - Polynomial.C (P.γ ^ j * (α i : F)))
+  obtain ⟨α⟩ := Function.Embedding.nonempty_of_card_le (α := Fin d) (β := P.D) (by simpa using hdn)
+  let v : Fin d → F[X] := fun i => ∏ j ∈ range P.s, (X - C (P.γ ^ j * (α i : F)))
   have hv_md (i : Fin d) := monic_and_natDegree_prod_X_sub_C P.s (fun j => P.γ ^ j * (α i : F))
   have hv_coeff (i : Fin d) (m : ℕ) (hm : m ≤ P.s) :
       (v i).coeff (P.s - m) = Ps.coeff (P.s - m) * (α i : F) ^ m := by
-    have hv_eq : v i = Polynomial.C ((α i : F) ^ P.s) *
-        Ps.comp (Polynomial.C ((α i : F)⁻¹) * Polynomial.X) := by
-      rw [show Polynomial.C ((α i : F) ^ P.s) = ∏ _j ∈ Finset.range P.s, Polynomial.C (α i : F) by
-          simp only [Finset.prod_const, Finset.card_range, map_pow]]
-      simp only [v, Ps, Polynomial.prod_comp, Polynomial.sub_comp, Polynomial.C_comp,
-        Polynomial.X_comp, ← Finset.prod_mul_distrib]
-      exact Finset.prod_congr rfl fun j _ => by
-        rw [mul_sub, ← mul_assoc, ← map_mul, mul_inv_cancel₀ (hα_ne0 i), map_one, one_mul,
-          ← map_mul, mul_comm (α i : F)]
-    rw [hv_eq, Polynomial.coeff_C_mul, coeff_comp_C_mul_X, mul_left_comm]
+    have hα0 : (α i : F) ≠ 0 := fun h0 => P.hzero (h0 ▸ (α i).property)
+    rw [show v i = C ((α i : F) ^ P.s) * Ps.comp (C ((α i : F)⁻¹) * X) from by
+        rw [show C ((α i : F) ^ P.s) = ∏ _j ∈ range P.s, C (α i : F) by simp]
+        simp only [v, Ps, Polynomial.prod_comp, sub_comp, C_comp, X_comp, ← prod_mul_distrib]
+        exact prod_congr rfl fun j _ => by
+          rw [mul_sub, ← mul_assoc, ← map_mul, mul_inv_cancel₀ hα0, map_one, one_mul, ← map_mul,
+            mul_comm (α i : F)],
+      coeff_C_mul, coeff_comp_C_mul_X, mul_left_comm]
     congr 1
-    rw [inv_pow, mul_inv_eq_iff_eq_mul₀ (pow_ne_zero _ (hα_ne0 i)), ← pow_add,
-      Nat.add_sub_cancel' hm]
+    rw [inv_pow, mul_inv_eq_iff_eq_mul₀ (pow_ne_zero _ hα0), ← pow_add, Nat.add_sub_cancel' hm]
   have hv_li : LinearIndependent F v := Fintype.linearIndependent_iff.2 fun c hc =>
     congrFun <| Matrix.eq_zero_of_mulVec_eq_zero
-      (by rw [Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
-          exact fun _ _ hij => hα_inj (Subtype.ext hij)) <| funext fun m => by
-      have hcm := congrArg (fun p : F[X] => p.coeff (P.s - (m : ℕ))) hc
-      rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero,
+      ((Matrix.det_transpose (Matrix.vandermonde fun i : Fin d => (α i : F))).symm ▸
+        Matrix.det_vandermonde_ne_zero_iff.2 fun _ _ hij =>
+          α.injective (Subtype.ext hij)) <| funext fun m => by
+      have hcm := congrArg (·.coeff (P.s - (m : ℕ))) hc
+      rw [finsetSum_coeff, coeff_zero,
         show ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
             Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i by
-          sum_ring [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul,
-            fun i => hv_coeff i m (by omega)]] at hcm
+          sum_ring [smul_eq_C_mul, coeff_C_mul, fun i => hv_coeff i m (by omega)]] at hcm
       simpa only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.vandermonde_apply,
         Pi.zero_apply] using (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
-  exact ⟨α, v, hα_inj, fun _ => rfl, fun i => Polynomial.mem_degreeLT.2 <| by
-      rw [Polynomial.degree_eq_natDegree (hv_md i).1.ne_zero, (hv_md i).2, hk]
-      exact_mod_cast Nat.lt_succ_self P.s,
+  exact ⟨α, v, α.injective, fun _ => rfl, fun i => mem_degreeLT.2 <|
+      (degree_eq_natDegree (hv_md i).1.ne_zero).trans_lt <|
+        (hv_md i).2.symm ▸ hk.symm ▸ Nat.cast_lt.2 (Nat.lt_succ_self P.s),
     fun i => (hv_md i).1, fun i => (hv_md i).2, hv_li⟩
 
 /-- Exact tightness of the folded-Wronskian bound at `k = s + 1`. -/
@@ -278,27 +246,23 @@ theorem folded_wronskian_nullity_tight {F : Type*} [Field F] (P : FRSParams F)
   classical
   obtain ⟨α, v, hα_inj, hv_def, hv_lt, hv_monic, _, hv_li⟩ :=
     exists_tight_frs_polys P hk hd1 hds hdn
-  let V : Submodule F F[X] := Submodule.span F (Set.range v)
-  have hV_le : V ≤ Polynomial.degreeLT F P.k :=
-    Submodule.span_le.2 (by rintro _ ⟨i, rfl⟩; exact hv_lt i)
+  let V := Submodule.span F (Set.range v)
+  have hV_le : V ≤ degreeLT F P.k := Submodule.span_le.2 (by rintro _ ⟨i, rfl⟩; exact hv_lt i)
   have hV_dim : Module.finrank F V = d := by rw [finrank_span_eq_card hv_li, Fintype.card_fin]
   have : FiniteDimensional F V := FiniteDimensional.of_finrank_pos (by omega)
-  have hge : d ≤ ∑ β : P.D, Module.finrank F (frsLocalKer P.s P.γ (β : F) V) :=
+  have hle_bnd := folded_wronskian_nullity_bound P V hV_le hV_dim hd1 (by omega) hds
+  refine ⟨V, hV_le, hV_dim, le_antisymm (Nat.le_of_mul_le_mul_left
+    (by rwa [show P.k - d = P.s - d + 1 by omega, mul_comm d] at hle_bnd) (by omega)) <|
     (show d = ∑ _i : Fin d, 1 by simp).trans_le <|
-      (Finset.sum_le_sum (g := fun i => Module.finrank F (frsLocalKer P.s P.γ (α i : F) V))
-        fun i _ => one_le_finrank_of_exists_ne_zero
-          (x := ⟨v i, Submodule.subset_span ⟨i, rfl⟩⟩)
+      (sum_le_sum (g := fun i => Module.finrank F (frsLocalKer P.s P.γ (α i : F) V)) fun i _ =>
+        one_le_finrank_of_exists_ne_zero (x := ⟨v i, Submodule.subset_span ⟨i, rfl⟩⟩)
           (funext fun j => by
-            simp only [frsEval, Pi.zero_apply, hv_def i, Polynomial.eval_prod]
-            exact Finset.prod_eq_zero (Finset.mem_range.mpr j.isLt) (by simp))
+            simp only [frsEval, Pi.zero_apply, hv_def i, eval_prod]
+            exact prod_eq_zero (mem_range.2 j.isLt) (by simp))
           fun h0 => (hv_monic i).ne_zero (congrArg Subtype.val h0)).trans <|
-        (Finset.sum_image (s := Finset.univ)
+        (sum_image (s := univ)
             (f := fun β : P.D => Module.finrank F (frsLocalKer P.s P.γ (β : F) V))
             fun _ _ _ _ h => hα_inj h).symm.trans_le
-          (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
-  have hle_bnd := folded_wronskian_nullity_bound P V hV_le hV_dim hd1 (by omega) hds
-  exact ⟨V, hV_le, hV_dim, le_antisymm
-    (Nat.le_of_mul_le_mul_left
-      (by rwa [show P.k - d = P.s - d + 1 by omega, mul_comm d] at hle_bnd) (by omega)) hge⟩
+          (sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)⟩
 
 end Cslib.Code.FoldedRSProximityGaps

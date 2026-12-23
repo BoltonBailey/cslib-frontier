@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Data.Fin.SumChooseTwo
 import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Data.Nat.Choose.Sum
@@ -152,21 +153,17 @@ theorem inDeg_completeDAG (i : Fin t) : (completeDAG t).inDeg i = i.val := by
 theorem edgeCount_eq_sum_inDeg (G : TopoDAG t) : G.edgeCount = ∑ i : Fin t, G.inDeg i :=
   (Fin.sum_univ_def G.inDeg).symm
 
-/-- Identity `∑ i : Fin t, i.1 = Nat.choose t 2`. -/
-theorem sum_fin_val_eq_choose_two (n : ℕ) : (∑ i : Fin n, i.val) = Nat.choose n 2 := by
-  simp only [Fin.sum_univ_eq_sum_range (fun k => k) n, Finset.sum_range_id, Nat.choose_two_right]
-
 @[simp]
 theorem edgeCount_completeDAG (n : ℕ) : (completeDAG n).edgeCount = Nat.choose n 2 := by
-  simp only [edgeCount_eq_sum_inDeg, inDeg_completeDAG, sum_fin_val_eq_choose_two]
+  simp only [edgeCount_eq_sum_inDeg, inDeg_completeDAG, Cslib.ForMathlib.Fin.sum_val_eq_choose_two]
 
 theorem edgeCount_le_choose (G : TopoDAG t) : G.edgeCount ≤ Nat.choose t 2 := by
-  rw [edgeCount_eq_sum_inDeg, ← sum_fin_val_eq_choose_two]
+  rw [edgeCount_eq_sum_inDeg, ← Cslib.ForMathlib.Fin.sum_val_eq_choose_two]
   exact Finset.sum_le_sum fun i _ => G.inDeg_le i
 
 theorem eq_completeDAG_of_edgeCount_eq (G : TopoDAG t) (h : G.edgeCount = Nat.choose t 2) :
     G = completeDAG t := by
-  rw [edgeCount_eq_sum_inDeg, ← sum_fin_val_eq_choose_two] at h
+  rw [edgeCount_eq_sum_inDeg, ← Cslib.ForMathlib.Fin.sum_val_eq_choose_two] at h
   have hall : ∀ i : Fin t, G.inDeg i = i.val := fun i =>
     (Finset.sum_eq_sum_iff_of_le (fun k _ => G.inDeg_le k)).mp h i (Finset.mem_univ i)
   ext j i

@@ -136,32 +136,22 @@ structure FRSParams (F : Type*) [Field F] where
 @[expose] def frsLocalKer {F : Type*} [Field F] (s : ℕ) (γ α : F) (V : Submodule F F[X]) :
     Submodule F V where
   carrier := {v | frsEval s γ α v.val = 0}
-  zero_mem' := by ext j; simp [frsEval]
-  add_mem' {a b} ha hb := by
-    ext j
-    have h1 : (a.val).eval (γ ^ (j : ℕ) * α) = 0 := congr_fun ha j
-    have h2 : (b.val).eval (γ ^ (j : ℕ) * α) = 0 := congr_fun hb j
-    simp [frsEval, h1, h2]
-  smul_mem' c a ha := by
-    ext j
-    have h1 : (a.val).eval (γ ^ (j : ℕ) * α) = 0 := congr_fun ha j
-    simp [frsEval, h1]
+  zero_mem' := funext fun _ => by simp [frsEval]
+  add_mem' ha hb := funext fun j => by
+    simpa [frsEval, Pi.zero_apply] using congrArg₂ (· + ·) (congrFun ha j) (congrFun hb j)
+  smul_mem' c _ ha := funext fun j => by
+    simpa [frsEval, Pi.zero_apply] using congrArg (c * ·) (congrFun ha j)
 
 /-- Local kernel of canonical univariate multiplicity evaluation `Cslib.Code.hasseJet` restricted
 to a subspace `V ≤ F[X]`. -/
 @[expose] noncomputable def multLocalKer {F : Type*} [Field F] (s : ℕ) (α : F)
     (V : Submodule F F[X]) : Submodule F V where
   carrier := {v | hasseJet s α v.val = 0}
-  zero_mem' := by ext j; simp [hasseJet]
-  add_mem' {a b} ha hb := by
-    ext j
-    have h1 : (Polynomial.hasseDeriv (j : ℕ) a.val).eval α = 0 := congr_fun ha j
-    have h2 : (Polynomial.hasseDeriv (j : ℕ) b.val).eval α = 0 := congr_fun hb j
-    simp [hasseJet, map_add, h1, h2]
-  smul_mem' c a ha := by
-    ext j
-    have h1 : (Polynomial.hasseDeriv (j : ℕ) a.val).eval α = 0 := congr_fun ha j
-    simp [hasseJet, map_smul, h1]
+  zero_mem' := funext fun _ => by simp [hasseJet]
+  add_mem' ha hb := funext fun j => by
+    simpa [hasseJet, map_add, Pi.zero_apply] using congrArg₂ (· + ·) (congrFun ha j) (congrFun hb j)
+  smul_mem' c _ ha := funext fun j => by
+    simpa [hasseJet, map_smul, Pi.zero_apply] using congrArg (c * ·) (congrFun ha j)
 
 /-- Agreement set of `f` with a univariate multiplicity received word `w`, using canonical
 `Cslib.Code.hasseJet`. -/
@@ -223,18 +213,18 @@ structure PolyFamily (F : Type*) [Field F] (ℓ p Δ : ℕ) where
   (n * (s - r + 1) + 1 - k) / (r + 1) + 1
 
 /-- Guruswami–Wang degree parameter `D₀ = D₁ + k - 1`. -/
-@[expose] def gwD0 (n k s r : ℕ) : ℕ :=
+@[expose, scoped grind =] def gwD0 (n k s r : ℕ) : ℕ :=
   gwD1 n k s r + k - 1
 
 /-- Maximum residual subspace dimension `d_max = min (r - 1) k`. -/
-@[expose] def gwDMax (k r : ℕ) : ℕ := min (r - 1) k
+@[expose, scoped grind =] def gwDMax (k r : ℕ) : ℕ := min (r - 1) k
 
 /-- Symbolic interpolation `Z`-degree bound `d_Z`. -/
 @[expose] def gwDZ (n k s r Δ : ℕ) : ℕ :=
   Δ * min (n * (s - r + 1)) (r * gwD1 n k s r)
 
 /-- Single `k × k` Cramer system degree bound `B_Z = k * d_Z + Δ`. -/
-@[expose] def gwBZ (n k s r Δ : ℕ) : ℕ :=
+@[expose, scoped grind =] def gwBZ (n k s r Δ : ℕ) : ℕ :=
   k * gwDZ n k s r Δ + Δ
 
 /-- Iterated-kernel-shrinkage density `σ_IKS(m)`. -/
@@ -280,18 +270,14 @@ theorem card_frsAgreeSet_add_hammingDist {F : Type*} [Field F] [DecidableEq F] (
     (w : P.D → Fin P.s → F) (f : F[X]) :
     (frsAgreeSet P w f).card + hammingDist (fun α : P.D => frsEval P.s P.γ (α : F) f) w =
       P.D.card := by
-  have h := card_filter_eq_add_hammingDist (fun α : P.D => frsEval P.s P.γ (α : F) f) w
-  simpa only [frsAgreeSet, Fintype.card_coe] using h
+  simpa only [frsAgreeSet, Fintype.card_coe] using
+    card_filter_eq_add_hammingDist (fun α : P.D => frsEval P.s P.γ (α : F) f) w
 
 /-- Membership in `foldedRS P` characterizes folded evaluations of degree-`< P.k` polynomials. -/
 theorem mem_foldedRS_iff {F : Type*} [Field F] (P : FRSParams F) (w : P.D → Fin P.s → F) :
     w ∈ foldedRS P ↔ ∃ f ∈ Polynomial.degreeLT F P.k,
-      (fun α : P.D => frsEval P.s P.γ (α : F) f) = w := by
-  constructor
-  · rintro ⟨⟨f, hf⟩, rfl⟩
-    exact ⟨f, hf, rfl⟩
-  · rintro ⟨f, hf, rfl⟩
-    exact ⟨⟨f, hf⟩, rfl⟩
+      (fun α : P.D => frsEval P.s P.γ (α : F) f) = w :=
+  ⟨fun ⟨⟨f, hf⟩, h⟩ => ⟨f, hf, h⟩, fun ⟨f, hf, h⟩ => ⟨⟨f, hf⟩, h⟩⟩
 
 /-- At folding parameter `s = 1`, `foldedRS P` coincides with canonical `Cslib.Code.reedSolomon`
 evaluated on `P.D`. -/
@@ -300,41 +286,32 @@ theorem mem_foldedRS_one_iff_reedSolomon {F : Type*} [Field F] (P : FRSParams F)
     w ∈ foldedRS P ↔
       (fun α : P.D => w α ⟨0, by omega⟩) ∈ reedSolomon (fun α : P.D => (α : F)) P.k := by
   rw [mem_foldedRS_iff, mem_reedSolomon]
-  constructor
-  · rintro ⟨f, hf, rfl⟩
-    refine ⟨f, Polynomial.mem_degreeLT.mp hf, ?_⟩
-    funext α
-    simp [frsEval]
-  · rintro ⟨f, hf, hw⟩
-    refine ⟨f, Polynomial.mem_degreeLT.mpr hf, ?_⟩
-    funext α j
-    have hj : j = ⟨0, by omega⟩ := Fin.ext (by omega)
-    subst hj
-    simpa [frsEval] using congrFun hw α
+  refine ⟨fun ⟨f, hf, h⟩ => ⟨f, Polynomial.mem_degreeLT.1 hf, funext fun α => by
+      simpa [frsEval] using congrFun (congrFun h α) ⟨0, by omega⟩⟩,
+    fun ⟨f, hf, hw⟩ => ⟨f, Polynomial.mem_degreeLT.2 hf, funext fun α => funext fun j => ?_⟩⟩
+  rw [show j = ⟨0, by omega⟩ from Fin.ext (by omega)]
+  simpa [frsEval] using congrFun hw α
 
 /-! ### Shared Elementary Lemmas -/
 
 /-- `posSub a b` is always nonnegative. -/
 theorem posSub_nonneg (a b : ℕ) : 0 ≤ posSub a b := le_max_right _ _
 
+scoped grind_pattern posSub_nonneg => posSub a b
+
 /-- `posSub a b = 0` when `a ≤ b`. -/
-theorem posSub_eq_zero_of_le {a b : ℕ} (h : a ≤ b) : posSub a b = 0 := by
-  unfold posSub
-  rw [max_eq_right]
-  have : (a : ℝ) ≤ (b : ℝ) := Nat.cast_le.mpr h
-  linarith
+@[simp, scoped grind =]
+theorem posSub_eq_zero_of_le {a b : ℕ} (h : a ≤ b) : posSub a b = 0 :=
+  max_eq_right (sub_nonpos.2 (Nat.cast_le.2 h))
 
 /-- `posSub a b = a - b` when `b ≤ a`. -/
-theorem posSub_eq_sub_of_ge {a b : ℕ} (h : b ≤ a) : posSub a b = (a : ℝ) - (b : ℝ) := by
-  unfold posSub
-  rw [max_eq_left]
-  have : (b : ℝ) ≤ (a : ℝ) := Nat.cast_le.mpr h
-  linarith
+@[simp, scoped grind =]
+theorem posSub_eq_sub_of_ge {a b : ℕ} (h : b ≤ a) : posSub a b = (a : ℝ) - (b : ℝ) :=
+  max_eq_left (sub_nonneg.2 (Nat.cast_le.2 h))
 
 /-- Monotonicity of `posSub` in its first argument. -/
-theorem posSub_le_posSub {a a' b : ℕ} (h : a ≤ a') : posSub a b ≤ posSub a' b := by
-  unfold posSub
-  exact max_le_max_right 0 (by have : (a : ℝ) ≤ a' := Nat.cast_le.mpr h; linarith)
+theorem posSub_le_posSub {a a' b : ℕ} (h : a ≤ a') : posSub a b ≤ posSub a' b :=
+  max_le_max_right 0 (sub_le_sub_right (Nat.cast_le.2 h) _)
 
 /-- Nonnegativity of `MStar k s d` for `1 ≤ s`. -/
 theorem MStar_nonneg {k s d : ℕ} (hs : 1 ≤ s) :
@@ -342,48 +319,35 @@ theorem MStar_nonneg {k s d : ℕ} (hs : 1 ≤ s) :
   unfold MStar
   split_ifs with h
   · exact le_rfl
-  · push Not at h
-    apply le_max_of_le_left
-    have hk1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast (show 1 ≤ k by omega)
-    have hs0 : (0 : ℝ) < (s : ℝ) := by exact_mod_cast (show 0 < s by omega)
-    exact div_nonneg (by linarith) (le_of_lt hs0)
+  · exact le_max_of_le_left <|
+      div_nonneg (sub_nonneg.2 (Nat.one_le_cast.2 (by omega))) (Nat.cast_pos.2 hs).le
+
+scoped grind_pattern MStar_nonneg => MStar k s d
 
 /-- The per-dimension ratio `(k - u) / (s - u + 1)` is bounded by `MStar k s d` for `1 ≤ u ≤ d`. -/
 theorem psi_le_MStar {k s u d : ℕ} (hs : 1 ≤ s) (hu1 : 1 ≤ u) (hud : u ≤ d)
     (hdk : d ≤ k) (hds : d ≤ s) :
     ((k : ℝ) - (u : ℝ)) / ((s : ℝ) - (u : ℝ) + 1) ≤ MStar k s d := by
-  unfold MStar
-  have hne : ¬ (d = 0 ∨ k = 0) := by omega
-  simp only [hne, ↓reduceIte]
-  have hsu : (0 : ℝ) < (s : ℝ) - (u : ℝ) + 1 := by
-    have : (u : ℝ) ≤ s := Nat.cast_le.mpr (hud.trans hds); linarith
-  have hsd : (0 : ℝ) < (s : ℝ) - (d : ℝ) + 1 := by
-    have : (d : ℝ) ≤ s := Nat.cast_le.mpr hds; linarith
-  have hs0 : (0 : ℝ) < (s : ℝ) := by exact_mod_cast (show 0 < s by omega)
+  rw [MStar, ite_eq_right (by omega)]
+  have hsu : (0 : ℝ) < (s : ℝ) - u + 1 := by linarith [(Nat.cast_le (α := ℝ)).2 (hud.trans hds)]
   by_cases hks : k ≤ s
-  · apply le_max_of_le_left
-    rw [div_le_div_iff₀ hsu hs0]
-    have h1 : (1 : ℝ) ≤ u := by exact_mod_cast hu1
-    have h2 : (k : ℝ) ≤ s := Nat.cast_le.mpr hks
-    nlinarith
-  · apply le_max_of_le_right
-    rw [div_le_div_iff₀ hsu hsd]
-    have h1 : (u : ℝ) ≤ d := Nat.cast_le.mpr hud
-    have h2 : (s : ℝ) + 1 ≤ k := by exact_mod_cast (show s + 1 ≤ k by omega)
-    nlinarith
+  · refine le_max_of_le_left ((div_le_div_iff₀ hsu (Nat.cast_pos.2 hs)).2 ?_)
+    nlinarith [show (1 : ℝ) ≤ u by exact_mod_cast hu1, (Nat.cast_le (α := ℝ)).2 hks]
+  · refine le_max_of_le_right ((div_le_div_iff₀ hsu
+      (by linarith [(Nat.cast_le (α := ℝ)).2 hds])).2 ?_)
+    nlinarith [(Nat.cast_le (α := ℝ)).2 hud,
+      show (s : ℝ) + 1 ≤ k by exact_mod_cast (show s + 1 ≤ k by omega)]
 
 /-- Monotonicity of `MStar k s d` in `d`. -/
 theorem MStar_mono {k s d1 d2 : ℕ} (hs : 1 ≤ s) (hd12 : d1 ≤ d2)
     (hd2k : d2 ≤ k) (hd2s : d2 ≤ s) :
     MStar k s d1 ≤ MStar k s d2 := by
   by_cases h1 : d1 = 0 ∨ k = 0
-  · simp only [MStar, h1, ↓reduceIte]
-    exact MStar_nonneg hs
-  · have h2 : ¬ (d2 = 0 ∨ k = 0) := by omega
-    conv_lhs => unfold MStar; simp only [h1, ↓reduceIte]
-    apply max_le
-    · unfold MStar; simp only [h2, ↓reduceIte]; exact le_max_left _ _
-    · exact psi_le_MStar hs (by omega) hd12 hd2k hd2s
+  · simpa only [MStar, h1, ↓reduceIte] using MStar_nonneg hs
+  · rw [MStar, ite_eq_right h1]
+    refine max_le ?_ (psi_le_MStar hs (by omega) hd12 hd2k hd2s)
+    rw [MStar, ite_eq_right (by omega)]
+    exact le_max_left _ _
 
 /-- `Polynomial.degreeLT F k` is finite-dimensional of `finrank = k`. -/
 theorem degreeLT_finiteDimensional (F : Type*) [Field F] (k : ℕ) :
