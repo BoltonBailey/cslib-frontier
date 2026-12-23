@@ -8,34 +8,45 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.ProblemBridge
+public import CslibFrontier.DataStructure.Online.Behavioral
 public import CslibFrontier.DataStructure.Online.Randomized
+import CslibFrontier.DataStructure.Online.KuhnAndYao
 import CslibFrontier.Foundations.Data.List.SumBounds
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Randomized Yao-Minimax and Two-Phase Lower Bounds for Online Bin Packing
 
-Unifies the Yao-minimax lift from linear deterministic weighted lower bounds to randomized
-strategies (`Cslib.DataStructure.Online.RandStrategy`), proves the sharp 2-phase `(1, C - 1)`
-deterministic and randomized non-`1`-competitiveness for every bin capacity `C ≥ 3`, and derives
+Unifies the Yao-minimax lift from linear deterministic weighted lower bounds both to countably
+supported mixed strategies (`Cslib.DataStructure.Online.RandStrategy`, i.e., `PMF (DetStrategy _)`)
+and to general behavioural randomized strategies (`Cslib.DataStructure.Online.BehavioralStrategy`,
+which may draw fresh independent coins at every step, via finite-horizon Kuhn realization
+`exists_randStrategy_expectedCost_eq`), proves the sharp 2-phase `(1, C - 1)` deterministic,
+mixed-strategy, and behavioural non-`1`-competitiveness for every bin capacity `C ≥ 3`, and derives
 the parametric and concrete Sylvester / Brown–Liang / van Vliet randomized lower bounds.
 
 ## Main results
 
 - `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_sylvester`,
-  `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_sylvester_of_ge_cap`:
-  parametric `k`-phase Sylvester randomized lower bounds.
+  `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_sylvester_of_ge_cap`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_of_lt_sylvester`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_sylvester_of_ge_cap`:
+  parametric `k`-phase Sylvester lower bounds for mixed and behavioural strategies.
 - `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_of_lt_twoPhase`,
   `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_one_of_ge_three`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_of_lt_twoPhase`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_one_of_ge_three`,
   `Cslib.Algorithms.Lean.BinPacking.DetStrategy.not_isCompetitive_one_of_ge_three`,
-  `Cslib.Algorithms.Lean.BinPacking.DetStrategy.not_isCompetitive_one`: sharp 2-phase randomized
-  and deterministic non-`1`-competitiveness for all `C ≥ 3`.
+  `Cslib.Algorithms.Lean.BinPacking.DetStrategy.not_isCompetitive_one`: sharp 2-phase mixed,
+  behavioural, and deterministic non-`1`-competitiveness for all `C ≥ 3`.
 - `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_1536`,
   `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401`,
   `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401474`,
-  `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401_of_ge`: concrete
-  randomized Brown–Liang and van Vliet lower bounds.
+  `Cslib.Algorithms.Lean.BinPacking.RandStrategy.not_isCompetitive_gt_15401_of_ge`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_gt_1536`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_gt_15401`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_gt_15401474`,
+  `Cslib.Algorithms.Lean.BinPacking.BehavioralStrategy.not_isCompetitive_gt_15401_of_ge`: concrete
+  mixed and behavioural Brown–Liang and van Vliet lower bounds.
 -/
 
 set_option autoImplicit false
@@ -66,6 +77,16 @@ private theorem le_sum_mul_expectedCost_of_det {P : Problem} {ι : Type*} (s : F
     Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)] at htsum
   exact le_trans htsum (le_of_eq (Finset.sum_congr rfl fun _ _ => ENNReal.tsum_mul_left))
 
+private theorem BehavioralStrategy.le_sum_mul_expectedCost_of_det {P : Problem} {ι : Type*}
+    (s : Finset ι) (w : ι → ℕ) {s₀ : P.State} (hs₀ : P.ValidInit s₀) (reqs : ι → List P.Req)
+    (N : ℕ) (hdet : ∀ S : DetStrategy P, N ≤ ∑ i ∈ s, w i * S.cost s₀ (reqs i))
+    (B : BehavioralStrategy P) :
+    (N : ENNReal) ≤ ∑ i ∈ s, (w i : ENNReal) * B.expectedCost s₀ (reqs i) := by
+  classical
+  obtain ⟨μ, hμ⟩ := exists_randStrategy_expectedCost_eq B hs₀ (s.image reqs)
+  exact (BinPacking.le_sum_mul_expectedCost_of_det s w s₀ reqs N hdet μ).trans_eq
+    (Finset.sum_congr rfl fun i hi => by rw [hμ (reqs i) (Finset.mem_image_of_mem reqs hi)])
+
 private theorem not_le_div_mul_add_of_lt {N D a b W r : ℕ} {c_add : ENNReal}
     (hab : D * a < N * b) (hr : ((b * W : ℕ) : ENNReal) * c_add < (r : ENNReal))
     (hcomb : ((N * r : ℕ) : ENNReal) ≤
@@ -95,30 +116,32 @@ private theorem not_le_div_mul_add_of_lt {N D a b W r : ℕ} {c_add : ENNReal}
   have := Nat.mul_le_mul_right r (show D * a + 1 ≤ N * b from hab)
   linarith
 
-private theorem not_isCompetitive_of_weighted_lb {P : Problem} {ι : Type*} (s : Finset ι)
-    (w : ι → ℕ) {s₀ : P.State} (hs₀ : P.ValidInit s₀) (N D : ℕ)
+private theorem not_forall_le_of_weighted_lb {P : Problem} {ι : Type*} (s : Finset ι)
+    (w : ι → ℕ) {s₀ : P.State} (N D : ℕ)
     (reqs : ℕ → ι → List P.Req) (opt : ℕ → ι → ℕ)
     (hopt : ∀ r, ∀ i ∈ s, ∃ offStates,
       P.ValidSchedule s₀ (reqs r i) offStates ∧ P.scheduleCost s₀ (reqs r i) offStates ≤ opt r i)
     (hden : ∀ r, ∑ i ∈ s, w i * opt r i = D * r)
-    (hdet : ∀ r (S : DetStrategy P), N * r ≤ ∑ i ∈ s, w i * S.cost s₀ (reqs r i))
-    (μ : RandStrategy P) {a b : ℕ} (hab : D * a < N * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
-    ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
-  intro hcomp
+    (expectedCost : List P.Req → ENNReal)
+    (hlb : ∀ r, ((N * r : ℕ) : ENNReal) ≤ ∑ i ∈ s, (w i : ENNReal) * expectedCost (reqs r i))
+    {a b : ℕ} (hab : D * a < N * b) {c_add : ENNReal} (hc : c_add ≠ ⊤)
+    (hcomp : ∀ reqs' offStates, P.ValidSchedule s₀ reqs' offStates →
+      expectedCost reqs' ≤
+        ((a : ENNReal) / (b : ENNReal)) * (P.scheduleCost s₀ reqs' offStates : ENNReal) + c_add) :
+    False := by
   let W : ℕ := ∑ i ∈ s, w i
   obtain ⟨r, hr⟩ := ENNReal.exists_nat_gt
     (ENNReal.mul_ne_top (ENNReal.natCast_ne_top (b * W)) hc)
-  have hexp := le_sum_mul_expectedCost_of_det s w s₀ (reqs r) (N * r) (hdet r) μ
   have hsum_ub :
-      ∑ i ∈ s, (w i : ENNReal) * μ.expectedCost s₀ (reqs r i) ≤
+      ∑ i ∈ s, (w i : ENNReal) * expectedCost (reqs r i) ≤
         ((a : ENNReal) / (b : ENNReal)) * ((D * r : ℕ) : ENNReal) + (W : ENNReal) * c_add := by
     calc
-      ∑ i ∈ s, (w i : ENNReal) * μ.expectedCost s₀ (reqs r i)
+      ∑ i ∈ s, (w i : ENNReal) * expectedCost (reqs r i)
           ≤ ∑ i ∈ s, (w i : ENNReal) *
               (((a : ENNReal) / (b : ENNReal)) * (opt r i : ENNReal) + c_add) :=
             Finset.sum_le_sum fun i hi => mul_le_mul_right (by
               rcases hopt r i hi with ⟨off, hv, hle⟩
-              exact le_trans (hcomp s₀ hs₀ _ off hv)
+              exact le_trans (hcomp _ off hv)
                 (add_le_add_left (mul_le_mul_right ((Nat.cast_le (α := ENNReal)).mpr hle) _) _)) _
       _ = ((a : ENNReal) / (b : ENNReal)) *
             (∑ i ∈ s, (w i : ENNReal) * (opt r i : ENNReal)) + (W : ENNReal) * c_add := by
@@ -132,22 +155,45 @@ private theorem not_isCompetitive_of_weighted_lb {P : Problem} {ι : Type*} (s :
           congr 1
           rw [← hden r, Nat.cast_sum]
           exact Finset.sum_congr rfl fun _ _ => (Nat.cast_mul _ _).symm
-  exact not_le_div_mul_add_of_lt hab hr (le_trans hexp hsum_ub)
+  exact not_le_div_mul_add_of_lt hab hr (le_trans (hlb r) hsum_ub)
+
+private theorem not_isCompetitive_of_weighted_lb {P : Problem} {ι : Type*} (s : Finset ι)
+    (w : ι → ℕ) {s₀ : P.State} (hs₀ : P.ValidInit s₀) (N D : ℕ)
+    (reqs : ℕ → ι → List P.Req) (opt : ℕ → ι → ℕ)
+    (hopt : ∀ r, ∀ i ∈ s, ∃ offStates,
+      P.ValidSchedule s₀ (reqs r i) offStates ∧ P.scheduleCost s₀ (reqs r i) offStates ≤ opt r i)
+    (hden : ∀ r, ∑ i ∈ s, w i * opt r i = D * r)
+    (hdet : ∀ r (S : DetStrategy P), N * r ≤ ∑ i ∈ s, w i * S.cost s₀ (reqs r i))
+    {a b : ℕ} (hab : D * a < N * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    (∀ μ : RandStrategy P, ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) ∧
+    (∀ B : BehavioralStrategy P, ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) :=
+  ⟨fun μ hcomp => not_forall_le_of_weighted_lb s w N D reqs opt hopt hden
+      (μ.expectedCost s₀)
+      (fun r => le_sum_mul_expectedCost_of_det s w s₀ (reqs r) (N * r) (hdet r) μ)
+      hab hc (hcomp s₀ hs₀),
+   fun B hcomp => not_forall_le_of_weighted_lb s w N D reqs opt hopt hden
+      (B.expectedCost s₀)
+      (fun r => BehavioralStrategy.le_sum_mul_expectedCost_of_det s w hs₀ (reqs r) (N * r)
+        (hdet r) B)
+      hab hc (hcomp s₀ hs₀)⟩
 
 /-! ### 2. Sylvester Randomized Lower Bounds -/
 
-private theorem profile_rand_not_isCompetitive {k C : ℕ} {sz : ℕ → ℕ}
-    (hk : 1 ≤ k) (P : SylvesterProfile k C sz) (μ : RandStrategy (binPackingProblem C))
+private theorem profile_not_isCompetitive {k C : ℕ} {sz : ℕ → ℕ}
+    (hk : 1 ≤ k) (P : SylvesterProfile k C sz)
     {a b : ℕ} (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal}
     (hc : c_add ≠ ⊤) :
-    ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+    (∀ μ : RandStrategy (binPackingProblem C),
+      ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) ∧
+    (∀ B : BehavioralStrategy (binPackingProblem C),
+      ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) := by
   let reqs : ℕ → ℕ → List (binPackingProblem C).Req := fun r p =>
     (SylvesterProfile.prefix k sz r p).attach.map fun ⟨x, hx⟩ => ⟨x, P.le_cap_of_mem_prefix hx⟩
   have hmap : ∀ r p, (reqs r p).map Subtype.val = SylvesterProfile.prefix k sz r p :=
     fun _ _ => by simp [reqs]
   refine not_isCompetitive_of_weighted_lb (Finset.range k) (sylvesterPhaseMult k)
     (rfl : (binPackingProblem C).ValidInit []) (sylvesterNum k) (sylvesterDen k)
-    reqs (fun r p => sylvesterOptCount k r p) ?_ (sum_sylvesterPhaseMult_mul_optCount k) ?_ μ hab hc
+    reqs (fun r p => sylvesterOptCount k r p) ?_ (sum_sylvesterPhaseMult_mul_optCount k) ?_ hab hc
   · intro r p hp
     rcases exists_validSchedule_of_isPacking
         ((hmap r p).symm ▸ P.isPacking_optPacking (Finset.mem_range.mp hp)) with ⟨off, hv, hc'⟩
@@ -162,23 +208,44 @@ private theorem profile_rand_not_isCompetitive {k C : ℕ} {sz : ℕ → ℕ}
     exact le_trans hlin (le_of_eq (Finset.sum_congr rfl fun p _ => by
       rw [← hmap r p, DetStrategy.toOnlinePacker_run_length S (reqs r p)]))
 
-/-- Randomized Yao-minimax `k`-phase Sylvester lower bound at minimal capacity `sylvesterCap k`:
-no randomized strategy `μ : RandStrategy (binPackingProblem (sylvesterCap k))` is
+/-- Mixed-strategy Yao-minimax `k`-phase Sylvester lower bound at minimal capacity
+`sylvesterCap k`: no countably supported mixed strategy
+`μ : RandStrategy (binPackingProblem (sylvesterCap k))` (`PMF (DetStrategy _)`) is
 `(a / b)`-competitive against an oblivious adversary for `a / b < sylvesterNum k / sylvesterDen k`
-and finite additive constant `c_add ≠ ⊤`. -/
+and finite additive constant `c_add ≠ ⊤`. See `BehavioralStrategy.not_isCompetitive_of_lt_sylvester`
+for the general behavioural-strategy bound. -/
 theorem RandStrategy.not_isCompetitive_of_lt_sylvester {k : ℕ} (hk : 1 ≤ k)
     (μ : RandStrategy (binPackingProblem (sylvesterCap k))) {a b : ℕ}
     (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
-  profile_rand_not_isCompetitive hk SylvesterProfile.minimal μ hab hc
+  (profile_not_isCompetitive hk SylvesterProfile.minimal hab hc).1 μ
 
-/-- Randomized Yao-minimax `k`-phase Sylvester lower bound for arbitrary large capacity
-`C ≥ k * sylvesterPred k`. -/
+/-- Behavioural-strategy Yao-minimax `k`-phase Sylvester lower bound at minimal capacity
+`sylvesterCap k`: no behavioural randomized strategy
+`B : BehavioralStrategy (binPackingProblem (sylvesterCap k))` (including algorithms drawing fresh
+independent coins at every step) is `(a / b)`-competitive against an oblivious adversary for
+`a / b < sylvesterNum k / sylvesterDen k` and finite additive constant `c_add ≠ ⊤`. -/
+theorem BehavioralStrategy.not_isCompetitive_of_lt_sylvester {k : ℕ} (hk : 1 ≤ k)
+    (B : BehavioralStrategy (binPackingProblem (sylvesterCap k))) {a b : ℕ}
+    (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
+  (profile_not_isCompetitive hk SylvesterProfile.minimal hab hc).2 B
+
+/-- Mixed-strategy Yao-minimax `k`-phase Sylvester lower bound for arbitrary large capacity
+`C ≥ k * sylvesterPred k` over countably supported mixed strategies `PMF (DetStrategy _)`. -/
 theorem RandStrategy.not_isCompetitive_sylvester_of_ge_cap {k C : ℕ} (hk : 1 ≤ k)
     (hC : k * sylvesterPred k ≤ C) (μ : RandStrategy (binPackingProblem C)) {a b : ℕ}
     (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
-  profile_rand_not_isCompetitive hk (SylvesterProfile.largeCap hC) μ hab hc
+  (profile_not_isCompetitive hk (SylvesterProfile.largeCap hC) hab hc).1 μ
+
+/-- Behavioural-strategy Yao-minimax `k`-phase Sylvester lower bound for arbitrary large capacity
+`C ≥ k * sylvesterPred k`. -/
+theorem BehavioralStrategy.not_isCompetitive_sylvester_of_ge_cap {k C : ℕ} (hk : 1 ≤ k)
+    (hC : k * sylvesterPred k ≤ C) (B : BehavioralStrategy (binPackingProblem C)) {a b : ℕ}
+    (hab : sylvesterDen k * a < sylvesterNum k * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
+  (profile_not_isCompetitive hk (SylvesterProfile.largeCap hC) hab hc).2 B
 
 /-! ### 3. Sharp Two-Phase `(1, C - 1)` Lower Bounds for Every `C ≥ 3` -/
 
@@ -254,14 +321,12 @@ private theorem twoPhase_packings {C : ℕ} (hC : 3 ≤ C) (r : ℕ) :
         beq_iff_eq]
       split_ifs <;> omega⟩
 
-/-- Randomized 2-phase `(1, C - 1)` Yao-minimax lower bound for every bin capacity `C ≥ 3`:
-no randomized strategy `μ : RandStrategy (binPackingProblem C)` is `(a / b)`-competitive against
-an oblivious adversary for any `a / b < C² / (C * (C - 1) + 1)` and finite additive constant
-`c_add ≠ ⊤`. -/
-theorem RandStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
-    (μ : RandStrategy (binPackingProblem C)) {a b : ℕ}
+private theorem twoPhase_not_isCompetitive {C : ℕ} (hC : 3 ≤ C) {a b : ℕ}
     (hab : (C * (C - 1) + 1) * a < C * C * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
-    ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+    (∀ μ : RandStrategy (binPackingProblem C),
+      ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) ∧
+    (∀ B : BehavioralStrategy (binPackingProblem C),
+      ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add) := by
   let stream : ℕ → Bool → List ℕ := fun r phase =>
     if phase then List.replicate (C * r) 1
     else List.replicate (C * r) 1 ++ List.replicate (C * r) (C - 1)
@@ -277,7 +342,7 @@ theorem RandStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
   refine not_isCompetitive_of_weighted_lb Finset.univ
     (fun phase : Bool => if phase then 1 else C - 1)
     (rfl : (binPackingProblem C).ValidInit []) (C * C) (C * (C - 1) + 1)
-    reqs (fun r phase => if phase then r else C * r) ?_ ?_ ?_ μ hab hc
+    reqs (fun r phase => if phase then r else C * r) ?_ ?_ ?_ hab hc
   · intro r phase _
     rcases twoPhase_packings hC r with ⟨hpack₁, hpack₂⟩
     cases phase
@@ -302,9 +367,30 @@ theorem RandStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
     rw [h1, h2] at hwt
     exact hwt
 
-/-- Sharp randomized non-1-competitiveness: for every bin capacity `C ≥ 3` and every finite
-additive constant `c_add ≠ ⊤`, no randomized strategy `μ : RandStrategy (binPackingProblem C)` is
-`1`-competitive against an oblivious adversary. -/
+/-- Mixed-strategy 2-phase `(1, C - 1)` Yao-minimax lower bound for every bin capacity `C ≥ 3`:
+no countably supported mixed strategy `μ : RandStrategy (binPackingProblem C)`
+(`PMF (DetStrategy _)`) is `(a / b)`-competitive against an oblivious adversary for any
+`a / b < C² / (C * (C - 1) + 1)` and finite additive constant `c_add ≠ ⊤`. -/
+theorem RandStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
+    (μ : RandStrategy (binPackingProblem C)) {a b : ℕ}
+    (hab : (C * (C - 1) + 1) * a < C * C * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
+  (twoPhase_not_isCompetitive hC hab hc).1 μ
+
+/-- Behavioural-strategy 2-phase `(1, C - 1)` Yao-minimax lower bound for every bin capacity
+`C ≥ 3`: no behavioural randomized strategy `B : BehavioralStrategy (binPackingProblem C)` is
+`(a / b)`-competitive against an oblivious adversary for any `a / b < C² / (C * (C - 1) + 1)` and
+finite additive constant `c_add ≠ ⊤`. -/
+theorem BehavioralStrategy.not_isCompetitive_of_lt_twoPhase {C : ℕ} (hC : 3 ≤ C)
+    (B : BehavioralStrategy (binPackingProblem C)) {a b : ℕ}
+    (hab : (C * (C - 1) + 1) * a < C * C * b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add :=
+  (twoPhase_not_isCompetitive hC hab hc).2 B
+
+/-- Sharp mixed-strategy non-1-competitiveness: for every bin capacity `C ≥ 3` and every finite
+additive constant `c_add ≠ ⊤`, no countably supported mixed strategy
+`μ : RandStrategy (binPackingProblem C)` (`PMF (DetStrategy _)`) is `1`-competitive against an
+oblivious adversary. -/
 theorem RandStrategy.not_isCompetitive_one_of_ge_three {C : ℕ} (hC : 3 ≤ C)
     (μ : RandStrategy (binPackingProblem C)) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive 1 c_add := by
@@ -312,6 +398,17 @@ theorem RandStrategy.not_isCompetitive_one_of_ge_three {C : ℕ} (hC : 3 ≤ C)
     have : (C - 1) + 1 = C := by omega
     nlinarith
   simpa using RandStrategy.not_isCompetitive_of_lt_twoPhase hC μ hlt hc
+
+/-- Sharp behavioural-strategy non-1-competitiveness: for every bin capacity `C ≥ 3` and every
+finite additive constant `c_add ≠ ⊤`, no behavioural randomized strategy
+`B : BehavioralStrategy (binPackingProblem C)` is `1`-competitive against an oblivious adversary. -/
+theorem BehavioralStrategy.not_isCompetitive_one_of_ge_three {C : ℕ} (hC : 3 ≤ C)
+    (B : BehavioralStrategy (binPackingProblem C)) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive 1 c_add := by
+  have hlt : (C * (C - 1) + 1) * 1 < C * C * 1 := by
+    have : (C - 1) + 1 = C := by omega
+    nlinarith
+  simpa using BehavioralStrategy.not_isCompetitive_of_lt_twoPhase hC B hlt hc
 
 /-- Sharp deterministic non-1-competitiveness: for every bin capacity `C ≥ 3` and every additive
 constant `b`, no deterministic online bin-packing strategy `S : DetStrategy (binPackingProblem C)`
@@ -331,8 +428,9 @@ theorem DetStrategy.not_isCompetitive_one {C : ℕ} (hC : 3 ≤ C)
 
 /-! ### 4. Concrete Randomized Brown–Liang and van Vliet Lower Bounds -/
 
-/-- Randomized Brown–Liang (`> 1.536`) lower bound at capacity `1805`: no randomized strategy
-achieves competitive ratio `a / b ≤ 1.536` with any finite additive constant. -/
+/-- Mixed-strategy Brown–Liang (`> 1.536`) lower bound at capacity `1805`: no countably supported
+mixed strategy (`PMF (DetStrategy _)`) achieves competitive ratio `a / b ≤ 1.536` with any finite
+additive constant. -/
 theorem RandStrategy.not_isCompetitive_gt_1536
     (μ : RandStrategy (binPackingProblem 1805)) {a b : ℕ}
     (hab : 1000 * a ≤ 1536 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
@@ -341,8 +439,20 @@ theorem RandStrategy.not_isCompetitive_gt_1536
   rw [sylvesterNum_four, sylvesterDen_four]
   omega
 
-/-- Randomized van Vliet (`> 1.5401`) lower bound at capacity `3263441`: no randomized strategy
-achieves competitive ratio `a / b ≤ 1.5401` with any finite additive constant. -/
+/-- Behavioural-strategy Brown–Liang (`> 1.536`) lower bound at capacity `1805`: no behavioural
+randomized strategy achieves competitive ratio `a / b ≤ 1.536` with any finite additive
+constant. -/
+theorem BehavioralStrategy.not_isCompetitive_gt_1536
+    (B : BehavioralStrategy (binPackingProblem 1805)) {a b : ℕ}
+    (hab : 1000 * a ≤ 1536 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+  refine BehavioralStrategy.not_isCompetitive_of_lt_sylvester (k := 4) (by decide) B ?_ hc
+  rw [sylvesterNum_four, sylvesterDen_four]
+  omega
+
+/-- Mixed-strategy van Vliet (`> 1.5401`) lower bound at capacity `3263441`: no countably
+supported mixed strategy (`PMF (DetStrategy _)`) achieves competitive ratio `a / b ≤ 1.5401` with
+any finite additive constant. -/
 theorem RandStrategy.not_isCompetitive_gt_15401
     (μ : RandStrategy (binPackingProblem 3263441)) {a b : ℕ}
     (hab : 10000 * a ≤ 15401 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
@@ -351,22 +461,56 @@ theorem RandStrategy.not_isCompetitive_gt_15401
   rw [sylvesterNum_five, sylvesterDen_five]
   omega
 
-/-- Randomized six-phase van Vliet (`> 1.5401474`) lower bound at capacity `10650056950805`. -/
+/-- Behavioural-strategy van Vliet (`> 1.5401`) lower bound at capacity `3263441`: no behavioural
+randomized strategy achieves competitive ratio `a / b ≤ 1.5401` with any finite additive
+constant. -/
+theorem BehavioralStrategy.not_isCompetitive_gt_15401
+    (B : BehavioralStrategy (binPackingProblem 3263441)) {a b : ℕ}
+    (hab : 10000 * a ≤ 15401 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+  refine BehavioralStrategy.not_isCompetitive_of_lt_sylvester (k := 5) (by decide) B ?_ hc
+  rw [sylvesterNum_five, sylvesterDen_five]
+  omega
+
+/-- Mixed-strategy six-phase van Vliet (`> 1.5401474`) lower bound at capacity `10650056950805`
+over countably supported mixed strategies `PMF (DetStrategy _)`. -/
 theorem RandStrategy.not_isCompetitive_gt_15401474
     (μ : RandStrategy (binPackingProblem 10650056950805)) {a b : ℕ}
     (hab : 10000000 * a ≤ 15401474 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
-  refine profile_rand_not_isCompetitive (by decide)
-    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) μ ?_ hc
+  refine (profile_not_isCompetitive (by decide)
+    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) ?_ hc).1 μ
   rw [sylvesterNum_six, sylvesterDen_six]
   omega
 
-/-- Arbitrary-capacity randomized van Vliet (`> 1.5401`) lower bound for every `C ≥ 16317210`. -/
+/-- Behavioural-strategy six-phase van Vliet (`> 1.5401474`) lower bound at capacity
+`10650056950805`. -/
+theorem BehavioralStrategy.not_isCompetitive_gt_15401474
+    (B : BehavioralStrategy (binPackingProblem 10650056950805)) {a b : ℕ}
+    (hab : 10000000 * a ≤ 15401474 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+  refine (profile_not_isCompetitive (by decide)
+    (sylvesterCap_six ▸ SylvesterProfile.minimal (k := 6)) ?_ hc).2 B
+  rw [sylvesterNum_six, sylvesterDen_six]
+  omega
+
+/-- Arbitrary-capacity mixed-strategy van Vliet (`> 1.5401`) lower bound for every
+`C ≥ 16317210` over countably supported mixed strategies `PMF (DetStrategy _)`. -/
 theorem RandStrategy.not_isCompetitive_gt_15401_of_ge {C : ℕ} (hC : 16317210 ≤ C)
     (μ : RandStrategy (binPackingProblem C)) {a b : ℕ}
     (hab : 10000 * a ≤ 15401 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
     ¬ μ.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
   refine RandStrategy.not_isCompetitive_sylvester_of_ge_cap (by decide : 1 ≤ 5) hC μ ?_ hc
+  rw [sylvesterNum_five, sylvesterDen_five]
+  omega
+
+/-- Arbitrary-capacity behavioural-strategy van Vliet (`> 1.5401`) lower bound for every
+`C ≥ 16317210`. -/
+theorem BehavioralStrategy.not_isCompetitive_gt_15401_of_ge {C : ℕ} (hC : 16317210 ≤ C)
+    (B : BehavioralStrategy (binPackingProblem C)) {a b : ℕ}
+    (hab : 10000 * a ≤ 15401 * b) (hb : 0 < b) {c_add : ENNReal} (hc : c_add ≠ ⊤) :
+    ¬ B.IsCompetitive ((a : ENNReal) / (b : ENNReal)) c_add := by
+  refine BehavioralStrategy.not_isCompetitive_sylvester_of_ge_cap (by decide : 1 ≤ 5) hC B ?_ hc
   rw [sylvesterNum_five, sylvesterDen_five]
   omega
 

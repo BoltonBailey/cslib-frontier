@@ -21,7 +21,10 @@ prefix-stopping Sylvester-sequence LP-dual lower bound for online bin packing (`
 Vliet's Sylvester prefix-stopping bound rather than the later Balogh–Békési–Galambos 2012
 construction), arbitrary large integer capacities (`C ≥ k * sylvesterPred k`), the canonical
 `Cslib.DataStructure.Online.Problem` bridge, a sharp 2-phase `(1, C - 1)` lower bound for every
-capacity `C ≥ 3`, and the Yao-minimax lift to randomized strategies against an oblivious adversary:
+capacity `C ≥ 3`, and the Yao-minimax lift to both countably supported mixed strategies
+(`RandStrategy`, i.e., `PMF (DetStrategy _)`) and general behavioural randomized strategies
+(`BehavioralStrategy`, admitting fresh independent coins at every step) against an oblivious
+adversary:
 
 - `VanVlietLowerBound.Sylvester`: Sylvester sequence arithmetic (`sylvester`, `sylvesterPred`,
   `sylvesterCap`, `sylvesterSize`, `sylvesterCapSize`), dual weights and phase multipliers
@@ -36,9 +39,11 @@ capacity `C ≥ 3`, and the Yao-minimax lift to randomized strategies against an
   packing equivalence, computable bidirectional fidelity bridge
   `OnlinePacker C ↔ DetStrategy (binPackingProblem C)`, First Fit `2`-competitiveness witness, and
   `DetStrategy` ratio-violation corollaries.
-- `VanVlietLowerBound.Randomized`: unified linear-weighted Yao-minimax lower-bound lift, sharp
-  2-phase `(1, C - 1)` deterministic and randomized non-`1`-competitiveness for every `C ≥ 3`, and
-  concrete randomized Brown–Liang and van Vliet lower bounds.
+- `VanVlietLowerBound.Randomized`: unified linear-weighted Yao-minimax lower-bound lift for both
+  countably supported mixed strategies (`RandStrategy`, i.e., `PMF (DetStrategy _)`) and general
+  behavioural randomized strategies (`BehavioralStrategy`), sharp 2-phase `(1, C - 1)`
+  deterministic, mixed, and behavioural non-`1`-competitiveness for every `C ≥ 3`, and concrete
+  mixed and behavioural Brown–Liang and van Vliet lower bounds.
 
 ## References
 
