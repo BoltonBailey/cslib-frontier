@@ -8,7 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.Cooperative.Core
-import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
+import CslibFrontier.GameTheory.Cooperative.NashBargaining
 import CslibFrontier.GameTheory.Cooperative.ShapleyValue
 
 /-!

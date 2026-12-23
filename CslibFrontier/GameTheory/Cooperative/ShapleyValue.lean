@@ -9,24 +9,17 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
-public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Factorial.Basic
-public import Mathlib.Topology.Compactness.Compact
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
-import Mathlib.Analysis.Normed.Lp.ProdLp
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
-# The Shapley value and the Nash bargaining solution
+# The Shapley value
 
-This module formalizes the axiomatic characterizations of the **Shapley value** and the **Nash
-bargaining solution** ([TardosVazirani2007], Example 1.14; [JainMahdian2007], Section 15.6 and
-Exercise 15.2; Shapley 1953; Nash 1950):
+This module formalizes the axiomatic characterization and submodular core properties of the
+**Shapley value** ([TardosVazirani2007], Example 1.14; [JainMahdian2007], Sections 15.6.1–15.6.2
+and Exercise 15.2; Shapley 1953):
 
 1. **Shapley value** (`shapleyValue`): both the subset-size weight formula
    `∑_{S ⊆ A \ {i}} (|S|! (n - 1 - |S|)! / n!) (c(S ∪ {i}) - c(S))` ([JainMahdian2007], Section
@@ -56,13 +49,9 @@ Exercise 15.2; Shapley 1953; Nash 1950):
    `shapleyValue` lies in the core (Section 15.6.1, p. 403), and `moulinMechanism` on
    `shapleyScheme` is group-strategyproof and `1`-budget-balanced by composing with
    `moulinMechanism_isGroupStrategyproof` and `moulinMechanism_isBudgetBalanced`.
-5. **Nash bargaining solution** (`BargainingProblem`, `nashBargainingSolution`,
-   `eq_nashBargainingSolution_of_axioms`, `existsUnique_nashBargainingSolution`,
-   [JainMahdian2007], Definition 15.27 and **Theorem 15.28**; Nash 1950): on compact convex
-   2-player feasible utility sets `X ⊆ ℝ × ℝ` with disagreement point `d ∈ X` and at least one
-   strictly individually rational outcome `x > d`, maximizing `(x₁ - d₁)(x₂ - d₂)` over `{x ∈ X |
-   x ≥ d}` is the *unique* bargaining solution satisfying Pareto optimality, symmetry, positive
-   affine scale invariance, and independence of irrelevant alternatives.
+
+For the two-player **Nash bargaining solution** ([JainMahdian2007], Section 15.6.3, Definition
+15.27 and Theorem 15.28; Nash 1950), see `CslibFrontier.GameTheory.Cooperative.NashBargaining`.
 
 ## Main definitions
 
@@ -78,15 +67,6 @@ Exercise 15.2; Shapley 1953; Nash 1950):
   `Cslib.GameTheory.unanimityGame`: symmetry, dummy agents, and the unanimity-game basis.
 * `Cslib.GameTheory.CostSharingGame.shapleyScheme`: coalition-restricted Shapley cost-sharing
   scheme ([JainMahdian2007], Exercise 15.2).
-* `Cslib.GameTheory.BargainingProblem`,
-  `Cslib.GameTheory.BargainingProblem.individuallyRational`,
-  `Cslib.GameTheory.BargainingProblem.nashProduct`,
-  `Cslib.GameTheory.nashBargainingSolution`: 2-player Nash bargaining problem and Nash product
-  maximizer ([JainMahdian2007], Section 15.6.3).
-* `Cslib.GameTheory.IsBargainingSolution`, `Cslib.GameTheory.IsParetoOptimal`,
-  `Cslib.GameTheory.IsWeaklyParetoOptimal`, `Cslib.GameTheory.IsSymmetricBargaining`,
-  `Cslib.GameTheory.IsScaleInvariant`, `Cslib.GameTheory.SatisfiesIIA`: Nash bargaining axioms
-  ([JainMahdian2007], Definition 15.27).
 
 ## Main results
 
@@ -108,11 +88,6 @@ Exercise 15.2; Shapley 1953; Nash 1950):
 * `Cslib.GameTheory.CostSharingGame.IsSubmodular.shapleyScheme_isCrossMonotone`,
   `Cslib.GameTheory.CostSharingGame.IsSubmodular.shapleyValue_inCore`:
   **Exercise 15.2** (p. 410) and **Section 15.6.1** (p. 403) of [JainMahdian2007].
-* `Cslib.GameTheory.isGreatest_nashBargainingSolution`,
-  `Cslib.GameTheory.nashBargainingSolution_unique_maximizer`,
-  `Cslib.GameTheory.eq_nashBargainingSolution_of_axioms`,
-  `Cslib.GameTheory.existsUnique_nashBargainingSolution`: **Theorem 15.28 (Nash's bargaining
-  theorem)** of [JainMahdian2007].
 
 ## References
 
@@ -137,7 +112,7 @@ theorem shapleyWeight_eq (n s : ℕ) :
   rfl
 
 theorem shapleyWeight_nonneg (n s : ℕ) : 0 ≤ shapleyWeight n s := by
-  unfold shapleyWeight
+  rw [shapleyWeight_eq]
   positivity
 
 /-- The **Shapley value** `shapleyValue G i` of agent `i` in a TU cost-sharing game `G`
@@ -241,12 +216,11 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   let Φ (p : ({k : K // k.val < iPos} ≃ {x : B // x.val ∈ S}) ×
       ({k : K // ¬ k.val < iPos} ≃ {x : B // x.val ∉ S})) : Fin n ≃ A :=
     eIdx.symm.trans ((p.1.sumCongr p.2).optionCongr.trans eVal)
-  have hΦ_inj : Function.Injective Φ := fun ⟨_, _⟩ ⟨_, _⟩ h =>
-    Prod.ext
-      (Equiv.ext fun k => by
-        simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inl k))))) h)
-      (Equiv.ext fun k => by
-        simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inr k))))) h)
+  have hΦ_inj : Function.Injective Φ := fun ⟨_, _⟩ ⟨_, _⟩ h => Prod.ext
+    (Equiv.ext fun k =>
+      by simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (.inl k))))) h)
+    (Equiv.ext fun k =>
+      by simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (.inr k))))) h)
   have himg : Finset.univ.filter (fun σ : Fin n ≃ A => orderPredecessors σ i = S) =
       Finset.univ.image Φ := by
     ext σ
@@ -262,13 +236,12 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
         Equiv.ext fun k => ?_⟩
       obtain ⟨z, rfl⟩ := eIdx.surjective k
       simp only [Φ, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.optionCongr_apply]
-      rcases z with _ | (a | b)
+      rcases z with _ | (_ | _)
       · exact (σ.apply_symm_apply i).symm.trans (congrArg σ hpos)
-      · rfl
-      · rfl
+      all_goals rfl
     · rintro ⟨⟨eL, eG⟩, rfl⟩
+      have h1 : eVal.symm i = none := eVal.symm_apply_eq.mpr rfl
       have hσi : (Φ (eL, eG)).symm i = iPos := by
-        have h1 : eVal.symm i = none := eVal.symm_apply_eq.mpr rfl
         simp only [Φ, Equiv.symm_trans_apply, Equiv.symm_symm, h1]
         rfl
       ext x
@@ -334,28 +307,26 @@ theorem example15_24_shapleyValue :
   obtain ⟨h0, h1, h2, h01, h12, h02, huniv⟩ := FacilityLocationInstance.example15_2_cost
   have heval (i j k : Fin 3) (hjk : j ≠ k)
       (hpow : (Finset.univ.erase i).powerset = {∅, {j}, {k}, {j, k}})
-      (h3 : insert i ({j, k} : Finset (Fin 3)) = Finset.univ) :
+      (h3 : insert i ({j, k} : Finset (Fin 3)) = Finset.univ)
+      (hd1 : ∅ ∉ ({ {j}, {k}, {j, k} } : Finset (Finset (Fin 3))))
+      (hd2 : {j} ∉ ({ {k}, {j, k} } : Finset (Finset (Fin 3))))
+      (hd3 : {k} ∉ ({{j, k}} : Finset (Finset (Fin 3)))) :
       shapleyValue G i = 1 / 3 * (G.cost {i} + G.cost Finset.univ - G.cost {j, k}) +
         1 / 6 * (G.cost {i, j} - G.cost {j} + G.cost {i, k} - G.cost {k}) := by
-    rw [shapleyValue, Fintype.card_fin, hpow]
-    have h12' : ({j} : Finset (Fin 3)) ≠ {k} := fun h => hjk (Finset.singleton_injective h)
-    have h13 : ({j} : Finset (Fin 3)) ≠ {j, k} := fun h =>
-      hjk.symm (Finset.mem_singleton.1 (h ▸ Finset.mem_insert_of_mem (Finset.mem_singleton_self k)))
-    have h23 : ({k} : Finset (Fin 3)) ≠ {j, k} := fun h =>
-      hjk (Finset.mem_singleton.1 (h ▸ Finset.mem_insert_self j {k}))
-    rw [Finset.sum_insert (by simp), Finset.sum_insert (by simp [h12', h13]),
-      Finset.sum_insert (by simp [h23]), Finset.sum_singleton, Finset.insert_empty, h3]
-    simp only [Finset.card_empty, Finset.card_singleton, Finset.card_pair hjk,
-      shapleyWeight, Nat.factorial, G.cost_empty]
+    rw [shapleyValue, Fintype.card_fin, hpow, Finset.sum_insert hd1, Finset.sum_insert hd2,
+      Finset.sum_insert hd3, Finset.sum_singleton, Finset.insert_empty, h3]
+    norm_num [shapleyWeight, Finset.card_pair hjk, Nat.factorial, G.cost_empty]
     ring
   refine ⟨?_, ?_, ?_⟩
-  · rw [heval 0 1 2 (by decide) (by decide) (by decide), h0, h1, h2, h01, h12, h02, huniv]
-    norm_num
-  · rw [heval 1 0 2 (by decide) (by decide) (by decide), Finset.pair_comm (1 : Fin 3) 0,
+  · rw [heval 0 1 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
       h0, h1, h2, h01, h12, h02, huniv]
     norm_num
-  · rw [heval 2 0 1 (by decide) (by decide) (by decide), Finset.pair_comm (2 : Fin 3) 0,
-      Finset.pair_comm (2 : Fin 3) 1, h0, h1, h2, h01, h12, h02, huniv]
+  · rw [heval 1 0 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+      Finset.pair_comm (1 : Fin 3) 0, h0, h1, h2, h01, h12, h02, huniv]
+    norm_num
+  · rw [heval 2 0 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+      Finset.pair_comm (2 : Fin 3) 0, Finset.pair_comm (2 : Fin 3) 1, h0, h1, h2, h01, h12, h02,
+      huniv]
     norm_num
 
 /-- **Example 15.24** ([JainMahdian2007], p. 403): the Shapley value `(23 / 6, 11 / 6, 7 / 3)` of
@@ -366,7 +337,7 @@ theorem example15_24_not_inCore :
         (shapleyValue FacilityLocationInstance.example15_2.toCostSharingGame) := by
   rintro ⟨_, hfeas⟩
   obtain ⟨_, hb, hc⟩ := example15_24_shapleyValue
-  have h12 := FacilityLocationInstance.example15_2_cost.2.2.2.2.1
+  obtain ⟨_, _, _, _, h12, _, _⟩ := FacilityLocationInstance.example15_2_cost
   have hbc := hfeas {1, 2}
   rw [Finset.sum_pair (by decide), hb, hc, h12] at hbc
   linarith
@@ -466,9 +437,10 @@ theorem shapleyValue_isEfficient : IsEfficientValue (shapleyValue (A := A)) := b
       rw [hins, hpred]
     rw [Finset.sum_congr rfl fun k _ => hstep k,
       Fin.sum_univ_eq_sum_range (fun m => G.cost (pref (m + 1)) - G.cost (pref m)),
-      Finset.sum_range_sub (fun m => G.cost (pref m)),
-      show pref (Fintype.card A) = Finset.univ by ext j; simp [pref],
-      show pref 0 = ∅ by ext j; simp [pref], G.cost_empty, sub_zero]
+      Finset.sum_range_sub (fun m => G.cost (pref m))]
+    dsimp only [pref]
+    rw [Finset.filter_true_of_mem fun j _ => (σ.symm j).isLt,
+      Finset.filter_false_of_mem fun _ _ => Nat.not_lt_zero _, G.cost_empty, sub_zero]
   rw [Finset.sum_congr rfl fun σ _ => htelescope σ, Finset.sum_const, Finset.card_univ,
     Fintype.card_equiv (Fintype.equivFin A).symm, Fintype.card_fin, nsmul_eq_mul,
     inv_mul_cancel_left₀ (by positivity)]
@@ -483,9 +455,11 @@ theorem shapleyValue_isAnonymous : IsAnonymousValue (shapleyValue (A := A)) := b
   rw [her, sum_powerset_map]
   refine Finset.sum_congr rfl fun S _ => ?_
   have hmap_symm : (S.map π.toEmbedding).map π.symm.toEmbedding = S := by
-    ext x; simp [Finset.mem_map_equiv]
+    ext x
+    simp [Finset.mem_map_equiv]
   have hins_symm : (insert (π i) (S.map π.toEmbedding)).map π.symm.toEmbedding = insert i S := by
-    ext x; simp [Finset.mem_map_equiv]
+    rw [Finset.map_insert, hmap_symm]
+    simp
   simp only [CostSharingGame.perm_cost, Finset.card_map, hmap_symm, hins_symm]
 
 /-- `shapleyValue` satisfies **Symmetry**. -/
@@ -557,8 +531,8 @@ private theorem value_unanimityGame_of_axioms {φ : CostSharingGame A → A → 
   have hsym_in (j : A) (hjT : j ∈ T) (k : A) (hkT : k ∈ T) :
       φ (unanimityGame T hT w) j = φ (unanimityGame T hT w) k :=
     hsym _ j k fun S hjS hkS => by
-      by_cases hjk : j = k
-      · subst hjk; rfl
+      obtain rfl | hjk := eq_or_ne j k
+      · rfl
       · have hnj : ¬ T ⊆ insert j S := fun h =>
           hkS ((Finset.mem_insert.1 (h hkT)).resolve_left (Ne.symm hjk))
         have hnk : ¬ T ⊆ insert k S := fun h =>
@@ -690,15 +664,9 @@ theorem shapleyScheme_isBudgetBalanced (G : CostSharingGame A) :
 
 private theorem shapleyWeight_split {t s : ℕ} (hs : s ≤ t) :
     shapleyWeight (t + 2) s + shapleyWeight (t + 2) (s + 1) = shapleyWeight (t + 1) s := by
-  have hsub₁ : t + 2 - 1 - s = (t - s) + 1 := by omega
-  have hsub₂ : t + 2 - 1 - (s + 1) = t - s := by omega
-  have hsub₃ : t + 1 - 1 - s = t - s := by omega
-  simp only [shapleyWeight, hsub₁, hsub₂, hsub₃]
-  have hf1 : ((t - s) + 1).factorial = ((t - s) + 1) * (t - s).factorial :=
-    Nat.factorial_succ (t - s)
-  have hf2 : (s + 1).factorial = (s + 1) * s.factorial := Nat.factorial_succ s
-  have hf3 : (t + 2).factorial = (t + 2) * (t + 1).factorial := Nat.factorial_succ (t + 1)
-  rw [hf1, hf2, hf3]
+  simp only [shapleyWeight, show t + 2 - 1 - s = (t - s) + 1 by omega,
+    show t + 2 - 1 - (s + 1) = t - s by omega, show t + 1 - 1 - s = t - s by omega,
+    Nat.factorial_succ (t - s), Nat.factorial_succ s, Nat.factorial_succ (t + 1)]
   push_cast
   have hne1 : ((t + 1).factorial : ℝ) ≠ 0 := by exact_mod_cast Nat.factorial_ne_zero (t + 1)
   have hne2 : ((t : ℝ) + 2) ≠ 0 := by positivity
@@ -745,465 +713,5 @@ theorem IsSubmodular.shapleyValue_inCore [Fintype A] {G : CostSharingGame A}
 end ShapleyScheme
 
 end CostSharingGame
-
-/-! ## The Nash bargaining solution (Definition 15.27 & Theorem 15.28) -/
-
-/-- A 2-player **Nash bargaining problem** ([JainMahdian2007], Section 15.6.3, pp. 404–405; Nash
-1950): a compact, convex feasible utility set `feasible : Set (ℝ × ℝ)` containing a disagreement
-outcome `disagreement ∈ feasible` and at least one strictly individually rational outcome `x` with
-`disagreement.1 < x.1` and `disagreement.2 < x.2`. -/
-structure BargainingProblem where
-  /-- Set of feasible utility pairs `(u₁, u₂)`. -/
-  feasible : Set (ℝ × ℝ)
-  /-- Disagreement outcome `(d₁, d₂)` if negotiations break down. -/
-  disagreement : ℝ × ℝ
-  /-- The disagreement outcome is feasible. -/
-  disagreement_mem : disagreement ∈ feasible
-  /-- The feasible set is convex (e.g. closed under lotteries). -/
-  convex : Convex ℝ feasible
-  /-- The feasible set is compact. -/
-  isCompact : IsCompact feasible
-  /-- Both players can strictly gain over disagreement. -/
-  exists_strictlyIR : ∃ x ∈ feasible, disagreement.1 < x.1 ∧ disagreement.2 < x.2
-
-namespace BargainingProblem
-
-/-- Individually rational feasible subset `{x ∈ feasible | d₁ ≤ x₁ ∧ d₂ ≤ x₂}`. -/
-def individuallyRational (B : BargainingProblem) : Set (ℝ × ℝ) :=
-  B.feasible ∩ {x : ℝ × ℝ | B.disagreement.1 ≤ x.1 ∧ B.disagreement.2 ≤ x.2}
-
-@[simp]
-theorem mem_individuallyRational (B : BargainingProblem) {x : ℝ × ℝ} :
-    x ∈ B.individuallyRational ↔
-      x ∈ B.feasible ∧ B.disagreement.1 ≤ x.1 ∧ B.disagreement.2 ≤ x.2 := by
-  rfl
-
-/-- Nash product `(x₁ - d₁) * (x₂ - d₂)` ([JainMahdian2007], Theorem 15.28). -/
-def nashProduct (B : BargainingProblem) (x : ℝ × ℝ) : ℝ :=
-  (x.1 - B.disagreement.1) * (x.2 - B.disagreement.2)
-
-@[simp]
-theorem nashProduct_apply (B : BargainingProblem) (x : ℝ × ℝ) :
-    B.nashProduct x = (x.1 - B.disagreement.1) * (x.2 - B.disagreement.2) := by
-  rfl
-
-theorem isCompact_individuallyRational (B : BargainingProblem) :
-    IsCompact B.individuallyRational :=
-  B.isCompact.inter_right ((isClosed_le continuous_const continuous_fst).inter
-    (isClosed_le continuous_const continuous_snd))
-
-theorem convex_individuallyRational (B : BargainingProblem) :
-    Convex ℝ B.individuallyRational :=
-  B.convex.inter ((convex_Ici B.disagreement.1).prod (convex_Ici B.disagreement.2))
-
-theorem individuallyRational_nonempty (B : BargainingProblem) :
-    B.individuallyRational.Nonempty :=
-  ⟨B.disagreement, B.disagreement_mem, le_rfl, le_rfl⟩
-
-/-- Apply an independent positive affine rescaling `(x₁, x₂) ↦ (a₁ x₁ + b₁, a₂ x₂ + b₂)` (`a₁, a₂
-> 0`) to a bargaining problem ([JainMahdian2007], Section 15.6.3, pp. 404–405). -/
-def mapAffine (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha₂ : 0 < a₂)
-    (b₁ b₂ : ℝ) : BargainingProblem where
-  feasible := (fun x : ℝ × ℝ => (a₁ * x.1 + b₁, a₂ * x.2 + b₂)) '' B.feasible
-  disagreement := (a₁ * B.disagreement.1 + b₁, a₂ * B.disagreement.2 + b₂)
-  disagreement_mem := ⟨B.disagreement, B.disagreement_mem, rfl⟩
-  convex := by
-    let L : ℝ × ℝ →ᵃ[ℝ] ℝ × ℝ :=
-      { toFun := fun x => (a₁ * x.1 + b₁, a₂ * x.2 + b₂)
-        linear :=
-          { toFun := fun x => (a₁ * x.1, a₂ * x.2)
-            map_add' := fun x y => by ext <;> dsimp <;> ring
-            map_smul' := fun r x => by ext <;> dsimp <;> ring }
-        map_vadd' := fun p v => by
-          ext <;> change _ = _ + _ <;> dsimp <;> ring }
-    exact B.convex.affine_image L
-  isCompact := B.isCompact.image <|
-    ((continuous_const.mul continuous_fst).add continuous_const).prodMk
-      ((continuous_const.mul continuous_snd).add continuous_const)
-  exists_strictlyIR := by
-    obtain ⟨x, hx, hx₁, hx₂⟩ := B.exists_strictlyIR
-    exact ⟨(a₁ * x.1 + b₁, a₂ * x.2 + b₂), ⟨x, hx, rfl⟩,
-      by linarith [mul_lt_mul_of_pos_left hx₁ ha₁],
-      by linarith [mul_lt_mul_of_pos_left hx₂ ha₂]⟩
-
-@[simp]
-theorem mapAffine_feasible (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha₂ : 0 < a₂)
-    (b₁ b₂ : ℝ) :
-    (B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂).feasible =
-      (fun x : ℝ × ℝ => (a₁ * x.1 + b₁, a₂ * x.2 + b₂)) '' B.feasible := by
-  rfl
-
-@[simp]
-theorem mapAffine_disagreement (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha₂ : 0 < a₂)
-    (b₁ b₂ : ℝ) :
-    (B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂).disagreement =
-      (a₁ * B.disagreement.1 + b₁, a₂ * B.disagreement.2 + b₂) := by
-  rfl
-
-/-- A bargaining problem is **symmetric** ([JainMahdian2007], Definition 15.27) if
-`d₁ = d₂` and `(x₁, x₂) ∈ feasible ↔ (x₂, x₁) ∈ feasible`. -/
-@[expose] def IsSymmetric (B : BargainingProblem) : Prop :=
-  B.disagreement.1 = B.disagreement.2 ∧ ∀ x : ℝ × ℝ, x ∈ B.feasible ↔ x.swap ∈ B.feasible
-
-end BargainingProblem
-
-section NashBargaining
-
-private theorem exists_nashMaximizer (B : BargainingProblem) :
-    ∃ xStar ∈ B.individuallyRational,
-      ∀ y ∈ B.individuallyRational, B.nashProduct y ≤ B.nashProduct xStar := by
-  have hcont : ContinuousOn B.nashProduct B.individuallyRational :=
-    ((continuous_fst.sub continuous_const).mul (continuous_snd.sub continuous_const)).continuousOn
-  obtain ⟨xStar, hxStar, hmax⟩ :=
-    B.isCompact_individuallyRational.exists_isMaxOn B.individuallyRational_nonempty hcont
-  exact ⟨xStar, hxStar, fun y hy => isMaxOn_iff.1 hmax y hy⟩
-
-/-- The **Nash bargaining solution** `nashBargainingSolution B` ([JainMahdian2007], Theorem 15.28;
-Nash 1950): the unique point in `B.individuallyRational` maximizing `(x₁ - d₁)(x₂ - d₂)`. -/
-noncomputable def nashBargainingSolution (B : BargainingProblem) : ℝ × ℝ :=
-  (exists_nashMaximizer B).choose
-
-theorem nashBargainingSolution_mem_individuallyRational (B : BargainingProblem) :
-    nashBargainingSolution B ∈ B.individuallyRational :=
-  (exists_nashMaximizer B).choose_spec.1
-
-theorem nashBargainingSolution_mem (B : BargainingProblem) :
-    nashBargainingSolution B ∈ B.feasible :=
-  (nashBargainingSolution_mem_individuallyRational B).1
-
-theorem le_nashProduct_nashBargainingSolution (B : BargainingProblem) {y : ℝ × ℝ}
-    (hy : y ∈ B.individuallyRational) :
-    B.nashProduct y ≤ B.nashProduct (nashBargainingSolution B) :=
-  (exists_nashMaximizer B).choose_spec.2 y hy
-
-/-- `nashBargainingSolution B` achieves the maximum of `B.nashProduct` over
-`B.individuallyRational`. -/
-theorem isGreatest_nashBargainingSolution (B : BargainingProblem) :
-    IsGreatest (B.nashProduct '' B.individuallyRational)
-      (B.nashProduct (nashBargainingSolution B)) :=
-  ⟨⟨nashBargainingSolution B, nashBargainingSolution_mem_individuallyRational B, rfl⟩,
-   by rintro _ ⟨y, hy, rfl⟩; exact le_nashProduct_nashBargainingSolution B hy⟩
-
-theorem nashProduct_nashBargainingSolution_pos (B : BargainingProblem) :
-    0 < B.nashProduct (nashBargainingSolution B) := by
-  obtain ⟨x, hx, hx₁, hx₂⟩ := B.exists_strictlyIR
-  have hxIR : x ∈ B.individuallyRational := ⟨hx, hx₁.le, hx₂.le⟩
-  have hpos : 0 < B.nashProduct x := mul_pos (sub_pos.2 hx₁) (sub_pos.2 hx₂)
-  exact hpos.trans_le (le_nashProduct_nashBargainingSolution B hxIR)
-
-theorem disagreement_lt_nashBargainingSolution (B : BargainingProblem) :
-    B.disagreement.1 < (nashBargainingSolution B).1 ∧
-      B.disagreement.2 < (nashBargainingSolution B).2 := by
-  obtain ⟨_, h₁, h₂⟩ := nashBargainingSolution_mem_individuallyRational B
-  have hpos := nashProduct_nashBargainingSolution_pos B
-  unfold BargainingProblem.nashProduct at hpos
-  refine ⟨lt_of_le_of_ne h₁ fun heq => ?_, lt_of_le_of_ne h₂ fun heq => ?_⟩
-  · rw [← heq, sub_self, zero_mul] at hpos; exact lt_irrefl 0 hpos
-  · rw [← heq, sub_self, mul_zero] at hpos; exact lt_irrefl 0 hpos
-
-/-- Strict concavity / AM-GM uniqueness: `nashBargainingSolution B` is the *unique* point in
-`B.individuallyRational` attaining the maximum Nash product. -/
-theorem nashBargainingSolution_unique_maximizer (B : BargainingProblem) {y : ℝ × ℝ}
-    (hy : y ∈ B.individuallyRational)
-    (hge : B.nashProduct (nashBargainingSolution B) ≤ B.nashProduct y) :
-    y = nashBargainingSolution B := by
-  set x := nashBargainingSolution B
-  have hxIR := nashBargainingSolution_mem_individuallyRational B
-  have hprod : (y.1 - B.disagreement.1) * (y.2 - B.disagreement.2) =
-      (x.1 - B.disagreement.1) * (x.2 - B.disagreement.2) :=
-    le_antisymm (le_nashProduct_nashBargainingSolution B hy) hge
-  obtain ⟨hx₁, hx₂⟩ := disagreement_lt_nashBargainingSolution B
-  set u₁ := x.1 - B.disagreement.1
-  set u₂ := x.2 - B.disagreement.2
-  set v₁ := y.1 - B.disagreement.1
-  set v₂ := y.2 - B.disagreement.2
-  have hu₁ : 0 < u₁ := sub_pos.2 hx₁
-  have hu₂ : 0 < u₂ := sub_pos.2 hx₂
-  let m : ℝ × ℝ := (1 / 2 : ℝ) • x + (1 / 2 : ℝ) • y
-  have hm_le : B.nashProduct m ≤ B.nashProduct x :=
-    le_nashProduct_nashBargainingSolution B
-      (B.convex_individuallyRational hxIR hy (by norm_num) (by norm_num) (by norm_num))
-  have hm_prod : 4 * B.nashProduct m = (u₁ + v₁) * (u₂ + v₂) := by
-    simp only [BargainingProblem.nashProduct, m, Prod.fst_add, Prod.snd_add, Prod.smul_fst,
-      Prod.smul_snd, smul_eq_mul, u₁, u₂, v₁, v₂]
-    ring
-  have hsum : u₁ * v₂ + v₁ * u₂ - 2 * (u₁ * u₂) ≤ 0 := by
-    have : (u₁ + v₁) * (u₂ + v₂) - (u₁ * u₂ + v₁ * v₂) = u₁ * v₂ + v₁ * u₂ := by ring
-    change B.nashProduct m ≤ u₁ * u₂ at hm_le
-    linarith
-  have hid : u₁ * (v₂ - u₂) ^ 2 =
-      v₂ * (u₁ * v₂ + v₁ * u₂ - 2 * (u₁ * u₂)) + u₂ * (u₁ * u₂ - v₁ * v₂) := by ring
-  have hsq_nonpos : u₁ * (v₂ - u₂) ^ 2 ≤ 0 := by
-    rw [hid, hprod, sub_self, mul_zero, add_zero]
-    exact mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.2 hy.2.2) hsum
-  have hv₂_eq : v₂ = u₂ := sub_eq_zero.1 <| sq_eq_zero_iff.1 <|
-    le_antisymm (nonpos_of_mul_nonpos_right hsq_nonpos hu₁) (sq_nonneg _)
-  have hv₁_eq : v₁ = u₁ := mul_right_cancel₀ hu₂.ne' (hv₂_eq ▸ hprod)
-  ext <;> dsimp only [u₁, u₂, v₁, v₂] at hv₁_eq hv₂_eq <;> linarith
-
-/-- A **bargaining solution** selects a feasible outcome `φ B ∈ B.feasible` for every bargaining
-problem `B` ([JainMahdian2007], Definition 15.27). -/
-@[expose] def IsBargainingSolution (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ B : BargainingProblem, φ B ∈ B.feasible
-
-/-- **Strong Pareto Optimality**: no feasible outcome weakly improves both players and strictly
-improves at least one. -/
-@[expose] def IsParetoOptimal (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ B : BargainingProblem,
-    ¬ ∃ p ∈ B.feasible, (φ B).1 ≤ p.1 ∧ (φ B).2 ≤ p.2 ∧ p ≠ φ B
-
-/-- **Weak Pareto Optimality** ([JainMahdian2007], Definition 15.27 verbatim: "there is no point
-`p ∈ X` with `p > φ(X)`, coordinate-wise"): no feasible outcome strictly improves both players. -/
-@[expose] def IsWeaklyParetoOptimal (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ B : BargainingProblem,
-    ¬ ∃ p ∈ B.feasible, (φ B).1 < p.1 ∧ (φ B).2 < p.2
-
-theorem IsParetoOptimal.isWeaklyParetoOptimal {φ : BargainingProblem → ℝ × ℝ}
-    (hpo : IsParetoOptimal φ) : IsWeaklyParetoOptimal φ :=
-  fun B ⟨p, hp, h₁, h₂⟩ => hpo B ⟨p, hp, h₁.le, h₂.le, fun heq => h₁.ne' (congr_arg Prod.fst heq)⟩
-
-/-- **Symmetry** ([JainMahdian2007], Definition 15.27): on a symmetric bargaining problem, both
-players receive equal utility `(φ B).1 = (φ B).2`. -/
-@[expose] def IsSymmetricBargaining (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ B : BargainingProblem, B.IsSymmetric → (φ B).1 = (φ B).2
-
-/-- **Positive Affine Scale Invariance** ([JainMahdian2007], Section 15.6.3, pp. 404–405, combining
-translation to `d = (0, 0)` and Definition 15.27 Scale Independence): independently rescaling each
-player's utility by `u_i ↦ a_i u_i + b_i` (`a_i > 0`) transforms the chosen outcome identically. -/
-@[expose] def IsScaleInvariant (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ (B : BargainingProblem) (a₁ a₂ : ℝ) (ha₁ : 0 < a₁) (ha₂ : 0 < a₂) (b₁ b₂ : ℝ),
-    φ (B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂) = (a₁ * (φ B).1 + b₁, a₂ * (φ B).2 + b₂)
-
-/-- **Independence of Irrelevant Alternatives (IIA)** ([JainMahdian2007], Definition 15.27): if
-`B₁` and `B₂` share the same disagreement point, `B₁.feasible ⊆ B₂.feasible`, and `φ B₂ ∈
-B₁.feasible`, then `φ B₁ = φ B₂`. -/
-@[expose] def SatisfiesIIA (φ : BargainingProblem → ℝ × ℝ) : Prop :=
-  ∀ B₁ B₂ : BargainingProblem,
-    B₁.disagreement = B₂.disagreement →
-    B₁.feasible ⊆ B₂.feasible →
-    φ B₂ ∈ B₁.feasible →
-    φ B₁ = φ B₂
-
-theorem nashBargainingSolution_isBargainingSolution :
-    IsBargainingSolution nashBargainingSolution :=
-  nashBargainingSolution_mem
-
-theorem nashBargainingSolution_isParetoOptimal :
-    IsParetoOptimal nashBargainingSolution := by
-  rintro B ⟨p, hp, h₁, h₂, hne⟩
-  obtain ⟨hd₁, hd₂⟩ := disagreement_lt_nashBargainingSolution B
-  have hpIR : p ∈ B.individuallyRational := ⟨hp, (hd₁.le).trans h₁, (hd₂.le).trans h₂⟩
-  have hge : B.nashProduct (nashBargainingSolution B) ≤ B.nashProduct p :=
-    mul_le_mul (sub_le_sub_right h₁ _) (sub_le_sub_right h₂ _)
-      (sub_nonneg.2 hd₂.le) (sub_nonneg.2 (hd₁.le.trans h₁))
-  exact hne (nashBargainingSolution_unique_maximizer B hpIR hge)
-
-theorem nashBargainingSolution_isSymmetric :
-    IsSymmetricBargaining nashBargainingSolution := by
-  intro B ⟨hd, hswap⟩
-  set x := nashBargainingSolution B
-  have hxIR := nashBargainingSolution_mem_individuallyRational B
-  have hswapIR : x.swap ∈ B.individuallyRational :=
-    ⟨(hswap x).1 hxIR.1, hd ▸ hxIR.2.2, hd.symm ▸ hxIR.2.1⟩
-  have hprod_eq : B.nashProduct x ≤ B.nashProduct x.swap := by
-    simp only [BargainingProblem.nashProduct, Prod.fst_swap, Prod.snd_swap, hd]
-    exact (mul_comm _ _).le
-  have heq := nashBargainingSolution_unique_maximizer B hswapIR hprod_eq
-  exact (congr_arg Prod.fst heq).symm
-
-theorem nashBargainingSolution_isScaleInvariant :
-    IsScaleInvariant nashBargainingSolution := by
-  intro B a₁ a₂ ha₁ ha₂ b₁ b₂
-  set B' := B.mapAffine a₁ a₂ ha₁ ha₂ b₁ b₂
-  set x := nashBargainingSolution B
-  have hxIR := nashBargainingSolution_mem_individuallyRational B
-  have hTxIR : (a₁ * x.1 + b₁, a₂ * x.2 + b₂) ∈ B'.individuallyRational :=
-    ⟨⟨x, hxIR.1, rfl⟩,
-      by simp only [B', BargainingProblem.mapAffine_disagreement]
-         linarith [mul_le_mul_of_nonneg_left hxIR.2.1 ha₁.le],
-      by simp only [B', BargainingProblem.mapAffine_disagreement]
-         linarith [mul_le_mul_of_nonneg_left hxIR.2.2 ha₂.le]⟩
-  refine (nashBargainingSolution_unique_maximizer B' hTxIR ?_).symm
-  obtain ⟨⟨y, hy, hy_eq⟩, hy₁, hy₂⟩ := nashBargainingSolution_mem_individuallyRational B'
-  rw [← hy_eq] at hy₁ hy₂ ⊢
-  have hyIR : y ∈ B.individuallyRational :=
-    ⟨hy, le_of_mul_le_mul_left (le_of_add_le_add_right hy₁) ha₁,
-      le_of_mul_le_mul_left (le_of_add_le_add_right hy₂) ha₂⟩
-  have hscale (z : ℝ × ℝ) :
-      B'.nashProduct (a₁ * z.1 + b₁, a₂ * z.2 + b₂) = (a₁ * a₂) * B.nashProduct z := by
-    simp only [BargainingProblem.nashProduct, B', BargainingProblem.mapAffine_disagreement]
-    ring
-  rw [hscale y, hscale x]
-  exact mul_le_mul_of_nonneg_left
-    (le_nashProduct_nashBargainingSolution B hyIR) (mul_pos ha₁ ha₂).le
-
-theorem nashBargainingSolution_satisfiesIIA :
-    SatisfiesIIA nashBargainingSolution := by
-  intro B₁ B₂ hd hsub hmem
-  have hx₂IR := nashBargainingSolution_mem_individuallyRational B₂
-  have hx₁IR : nashBargainingSolution B₂ ∈ B₁.individuallyRational :=
-    ⟨hmem, hd.symm ▸ hx₂IR.2.1, hd.symm ▸ hx₂IR.2.2⟩
-  refine (nashBargainingSolution_unique_maximizer B₁ hx₁IR ?_).symm
-  have hy₁IR := nashBargainingSolution_mem_individuallyRational B₁
-  have hy₂IR : nashBargainingSolution B₁ ∈ B₂.individuallyRational :=
-    ⟨hsub hy₁IR.1, hd ▸ hy₁IR.2.1, hd ▸ hy₁IR.2.2⟩
-  have hle := le_nashProduct_nashBargainingSolution B₂ hy₂IR
-  simpa only [BargainingProblem.nashProduct, hd] using hle
-
-/-- Supporting-hyperplane tangent inequality at normalized `(1, 1)`: if `(1, 1)` maximizes `y₁ y₂`
-on `{y ∈ X | y₁, y₂ ≥ 0}` for a convex set `X`, then `y₁ + y₂ ≤ 2` for *every* `y ∈ X`. -/
-private theorem sum_le_two_of_unit_nashMax {B : BargainingProblem} (hd : B.disagreement = (0, 0))
-    (hx : nashBargainingSolution B = (1, 1)) {y : ℝ × ℝ} (hy : y ∈ B.feasible) :
-    y.1 + y.2 ≤ 2 := by
-  by_contra hgt
-  set a : ℝ := y.1 - 1
-  set b : ℝ := y.2 - 1
-  have hab : 0 < a + b := by dsimp only [a, b]; linarith
-  set D₁ : ℝ := |a| + |b| + 1
-  set D₂ : ℝ := |a * b| + 1
-  have hD₁ : 1 ≤ D₁ := by dsimp only [D₁]; linarith [abs_nonneg a, abs_nonneg b]
-  have hD₂ : 0 < D₂ := by positivity
-  let t : ℝ := min (1 / D₁) ((a + b) / (2 * D₂))
-  have ht_pos : 0 < t := lt_min (by positivity) (by positivity)
-  have htD₁ : t * D₁ ≤ 1 := (le_div_iff₀ (by positivity)).1 (min_le_left _ _)
-  have ht_le1 : t ≤ 1 := by linarith [mul_le_mul_of_nonneg_left hD₁ ht_pos.le]
-  have htD₂ : t * (2 * D₂) ≤ a + b := (le_div_iff₀ (by positivity)).1 (min_le_right _ _)
-  let z : ℝ × ℝ := (1 - t) • ((1 : ℝ), (1 : ℝ)) + t • y
-  have hz_eq : z = (1 + t * a, 1 + t * b) := by
-    ext <;> simp only [z, a, b, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
-      smul_eq_mul] <;> ring
-  have hcoord (r : ℝ) (hr : |r| ≤ D₁) : 0 ≤ 1 + t * r := by
-    have h1 := mul_le_mul_of_nonneg_left (neg_abs_le r) ht_pos.le
-    have h2 := mul_le_mul_of_nonneg_left hr ht_pos.le
-    linarith
-  have hzIR : z ∈ B.individuallyRational :=
-    ⟨B.convex (hx ▸ nashBargainingSolution_mem B) hy (by linarith) ht_pos.le (by ring),
-      hd ▸ hz_eq ▸ hcoord a (by dsimp only [D₁]; linarith [abs_nonneg b]),
-      hd ▸ hz_eq ▸ hcoord b (by dsimp only [D₁]; linarith [abs_nonneg a])⟩
-  have hle_max : B.nashProduct z ≤ 1 := by
-    simpa [hx, BargainingProblem.nashProduct, hd] using le_nashProduct_nashBargainingSolution B hzIR
-  have hlin : 0 < a + b + t * (a * b) := by
-    have h1 := mul_le_mul_of_nonneg_left (neg_abs_le (a * b)) ht_pos.le
-    have h2 := mul_le_mul_of_nonneg_left (by dsimp only [D₂]; linarith : |a * b| ≤ D₂) ht_pos.le
-    linarith
-  have hz_prod : B.nashProduct z = 1 + t * (a + b + t * (a * b)) := by
-    rw [BargainingProblem.nashProduct, hz_eq, hd]; ring
-  linarith [mul_pos ht_pos hlin]
-
-/-- **Theorem 15.28 (Nash's bargaining uniqueness theorem)** (Nash 1950; [JainMahdian2007],
-Definition 15.27 & Theorem 15.28, pp. 404–405): any bargaining solution satisfying Weak Pareto
-Optimality, Symmetry, Positive Affine Scale Invariance, and Independence of Irrelevant Alternatives
-equals `nashBargainingSolution`. -/
-theorem eq_nashBargainingSolution_of_axioms {φ : BargainingProblem → ℝ × ℝ}
-    (hsol : IsBargainingSolution φ)
-    (hwpo : IsWeaklyParetoOptimal φ)
-    (hsym : IsSymmetricBargaining φ)
-    (hscale : IsScaleInvariant φ)
-    (hiia : SatisfiesIIA φ) :
-    φ = nashBargainingSolution := by
-  funext B
-  set d := B.disagreement
-  set x := nashBargainingSolution B
-  obtain ⟨hd₁, hd₂⟩ := disagreement_lt_nashBargainingSolution B
-  set u₁ : ℝ := x.1 - d.1
-  set u₂ : ℝ := x.2 - d.2
-  have hu₁ : 0 < u₁ := sub_pos.2 hd₁
-  have hu₂ : 0 < u₂ := sub_pos.2 hd₂
-  have ha₁ : 0 < u₁⁻¹ := inv_pos.2 hu₁
-  have ha₂ : 0 < u₂⁻¹ := inv_pos.2 hu₂
-  set B' := B.mapAffine u₁⁻¹ u₂⁻¹ ha₁ ha₂ (-(u₁⁻¹ * d.1)) (-(u₂⁻¹ * d.2))
-  have hd' : B'.disagreement = (0, 0) := by
-    ext <;> simp only [B', BargainingProblem.mapAffine_disagreement] <;> ring
-  have hx' : nashBargainingSolution B' = (1, 1) := by
-    rw [nashBargainingSolution_isScaleInvariant]
-    ext
-    · change u₁⁻¹ * x.1 + -(u₁⁻¹ * d.1) = 1
-      rw [← sub_eq_add_neg, ← mul_sub]
-      exact inv_mul_cancel₀ hu₁.ne'
-    · change u₂⁻¹ * x.2 + -(u₂⁻¹ * d.2) = 1
-      rw [← sub_eq_add_neg, ← mul_sub]
-      exact inv_mul_cancel₀ hu₂.ne'
-  obtain ⟨y₀, _, hy₀_max⟩ := B'.isCompact.exists_isMaxOn ⟨B'.disagreement, B'.disagreement_mem⟩
-    ((continuous_fst.neg.max continuous_snd.neg).continuousOn :
-      ContinuousOn (fun y : ℝ × ℝ => max (-y.1) (-y.2)) B'.feasible)
-  let R : ℝ := max 1 (max (-y₀.1) (-y₀.2))
-  have hR_one : 1 ≤ R := le_max_left _ _
-  let H : Set (ℝ × ℝ) := {y : ℝ × ℝ | -R ≤ y.1 ∧ -R ≤ y.2 ∧ y.1 + y.2 ≤ 2}
-  have h1_mem_H : ((1 : ℝ), (1 : ℝ)) ∈ H := ⟨by linarith, by linarith, by norm_num⟩
-  have hsub_H : B'.feasible ⊆ H := fun y hy => by
-    have hmax : max (-y.1) (-y.2) ≤ R := (isMaxOn_iff.1 hy₀_max y hy).trans (le_max_right 1 _)
-    exact ⟨by linarith [le_max_left (-y.1) (-y.2)], by linarith [le_max_right (-y.1) (-y.2)],
-      sum_le_two_of_unit_nashMax hd' hx' hy⟩
-  have hH_convex : Convex ℝ H := fun p hp q hq u v hu hv huv => by
-    simp only [H, Set.mem_ofPred_eq, Prod.fst_add, Prod.snd_add, Prod.smul_fst, Prod.smul_snd,
-      smul_eq_mul] at hp hq ⊢
-    have hR : u * (-R) + v * (-R) = -R := by linear_combination -R * huv
-    have h2 : u * 2 + v * 2 = 2 := by linear_combination 2 * huv
-    exact ⟨by linarith [mul_le_mul_of_nonneg_left hp.1 hu, mul_le_mul_of_nonneg_left hq.1 hv],
-      by linarith [mul_le_mul_of_nonneg_left hp.2.1 hu, mul_le_mul_of_nonneg_left hq.2.1 hv],
-      by linarith [mul_le_mul_of_nonneg_left hp.2.2 hu, mul_le_mul_of_nonneg_left hq.2.2 hv]⟩
-  have hH_compact : IsCompact H := by
-    have hH_eq : H = (Set.Icc (-R) (2 + R) ×ˢ Set.Icc (-R) (2 + R)) ∩
-        {y : ℝ × ℝ | y.1 + y.2 ≤ 2} := by
-      ext y
-      simp only [H, Set.mem_inter_iff, Set.mem_prod, Set.mem_Icc, Set.mem_ofPred_eq]
-      exact ⟨fun ⟨h₁, h₂, hs⟩ => ⟨⟨⟨h₁, by linarith⟩, ⟨h₂, by linarith⟩⟩, hs⟩,
-        fun ⟨⟨⟨h₁, _⟩, ⟨h₂, _⟩⟩, hs⟩ => ⟨h₁, h₂, hs⟩⟩
-    rw [hH_eq]
-    exact (isCompact_Icc.prod isCompact_Icc).inter_right
-      (isClosed_le (continuous_fst.add continuous_snd) continuous_const)
-  let B'' : BargainingProblem :=
-    ⟨H, (0, 0), ⟨by linarith, by linarith, by norm_num⟩, hH_convex, hH_compact,
-      ⟨(1, 1), h1_mem_H, by norm_num, by norm_num⟩⟩
-  have hB''_sym : B''.IsSymmetric := ⟨rfl, fun y => by
-    simp only [B'', H, Set.mem_ofPred_eq, Prod.fst_swap, Prod.snd_swap]
-    exact ⟨fun ⟨h₁, h₂, hs⟩ => ⟨h₂, h₁, by linarith⟩, fun ⟨h₂, h₁, hs⟩ => ⟨h₁, h₂, by linarith⟩⟩⟩
-  have hφB'' : φ B'' = (1, 1) := by
-    have hmem : -R ≤ (φ B'').1 ∧ -R ≤ (φ B'').2 ∧ (φ B'').1 + (φ B'').2 ≤ 2 := hsol B''
-    have hsym_eq : (φ B'').1 = (φ B'').2 := hsym B'' hB''_sym
-    have h1 : (φ B'').1 = 1 := le_antisymm (by linarith [hmem.2.2])
-      (not_lt.1 fun hlt => hwpo B'' ⟨(1, 1), h1_mem_H, hlt, hsym_eq ▸ hlt⟩)
-    exact Prod.ext h1 (hsym_eq.symm.trans h1)
-  have hφB_scale : (u₁⁻¹ * (φ B).1 + -(u₁⁻¹ * d.1), u₂⁻¹ * (φ B).2 + -(u₂⁻¹ * d.2)) = (1, 1) :=
-    (hscale B u₁⁻¹ u₂⁻¹ ha₁ ha₂ _ _).symm.trans <|
-      (hiia B' B'' hd' hsub_H (hφB''.symm ▸ hx' ▸ nashBargainingSolution_mem B')).trans hφB''
-  have h₁ := (inv_mul_eq_one₀ hu₁.ne').1 (by
-    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.fst hφB_scale)
-  have h₂ := (inv_mul_eq_one₀ hu₂.ne').1 (by
-    rw [mul_sub, sub_eq_add_neg]; exact congr_arg Prod.snd hφB_scale)
-  dsimp only [u₁, u₂] at h₁ h₂
-  ext <;> linarith
-
-/-- **Theorem 15.28 (Nash's bargaining theorem, existence and uniqueness)** ([JainMahdian2007],
-Definition 15.27 & Theorem 15.28, pp. 404–405): `nashBargainingSolution` is the unique bargaining
-solution satisfying Weak Pareto Optimality, Symmetry, Positive Affine Scale Invariance, and
-Independence of Irrelevant Alternatives (and likewise under Strong Pareto Optimality). -/
-theorem existsUnique_nashBargainingSolution :
-    ∃! φ : BargainingProblem → ℝ × ℝ,
-      IsBargainingSolution φ ∧ IsWeaklyParetoOptimal φ ∧ IsSymmetricBargaining φ ∧
-        IsScaleInvariant φ ∧ SatisfiesIIA φ :=
-  ⟨nashBargainingSolution,
-    ⟨nashBargainingSolution_isBargainingSolution,
-      nashBargainingSolution_isParetoOptimal.isWeaklyParetoOptimal,
-      nashBargainingSolution_isSymmetric,
-      nashBargainingSolution_isScaleInvariant,
-      nashBargainingSolution_satisfiesIIA⟩,
-    fun _ ⟨hsol, hwpo, hsym, hscale, hiia⟩ =>
-      eq_nashBargainingSolution_of_axioms hsol hwpo hsym hscale hiia⟩
-
-theorem existsUnique_nashBargainingSolution_paretoOptimal :
-    ∃! φ : BargainingProblem → ℝ × ℝ,
-      IsBargainingSolution φ ∧ IsParetoOptimal φ ∧ IsSymmetricBargaining φ ∧
-        IsScaleInvariant φ ∧ SatisfiesIIA φ :=
-  ⟨nashBargainingSolution,
-    ⟨nashBargainingSolution_isBargainingSolution,
-      nashBargainingSolution_isParetoOptimal,
-      nashBargainingSolution_isSymmetric,
-      nashBargainingSolution_isScaleInvariant,
-      nashBargainingSolution_satisfiesIIA⟩,
-    fun _ ⟨hsol, hpo, hsym, hscale, hiia⟩ =>
-      eq_nashBargainingSolution_of_axioms hsol hpo.isWeaklyParetoOptimal hsym hscale hiia⟩
-
-end NashBargaining
 
 end Cslib.GameTheory

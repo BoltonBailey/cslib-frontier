@@ -8,14 +8,9 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.Cooperative.Core
-public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
+public import CslibFrontier.GameTheory.Cooperative.NashBargaining
 public import CslibFrontier.GameTheory.Cooperative.ShapleyValue
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.Normed.Lp.ProdLp
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Cooperative games, cost sharing, Shapley value, and Nash bargaining
@@ -36,7 +31,7 @@ Checked examples exercising the cooperative game theory and cost-sharing modules
   `CostSharingMechanism.IsBudgetBalanced`.
 * **Shapley value** (`ShapleyValue.lean`): Example 15.24 (`(23 / 6, 11 / 6, 7 / 3)` outside a
   nonempty core), unanimity game, and the 3-player glove game (`(2 / 3, 1 / 6, 1 / 6)`).
-* **Nash bargaining** (`ShapleyValue.lean`): asymmetric linear frontier `{x ≥ 0 | x₁ + 2 x₂ ≤ 4}`
+* **Nash bargaining** (`NashBargaining.lean`): asymmetric linear frontier `{x ≥ 0 | x₁ + 2 x₂ ≤ 4}`
   with disagreement `(0, 0)` uniquely selecting `(2, 1)`.
 -/
 
