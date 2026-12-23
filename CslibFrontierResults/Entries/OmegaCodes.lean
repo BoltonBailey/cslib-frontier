@@ -242,3 +242,50 @@ register_result "circular-codes-uniformly-synchronous" where
     IsCircularCode K`); the results that need a code assume `[] ∉ K` or unique decodability \
     separately. The source cites [107] for the corollary and [4] for a proof; Theorem 6.3 \
     (self-correcting decoding automata) is not formalized."
+
+register_result "zeta-codes" where
+  title := "ζ-codes of bi-infinite words: every ζ-code is an ω-code and a (−ω)-code, properly"
+  topic := "formal languages"
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Definition 2.1 (bi-infinite case), Definitions 3.4–3.5 (η = ζ), Proposition 3.1 \
+        (𝒦_ζ ⊊ 𝒦_ω, 𝒦_ζ ⊊ 𝒦_−ω), Example 3.1(2) ({01, 10} is not a ζ-code) and (3) \
+        ({101, 01} is a ζ-code), and the remarks that prefix, suffix and bifix codes need not \
+        be ζ-codes",
+      locator := "Section 2, pp. 517–519, Section 3, pp. 525–527, and Section 6, pp. 550–551" }
+  ]
+  theorems := [
+    Cslib.Language.IsZetaCode.isOmegaCode,
+    Cslib.Language.IsZetaCode.isNegOmegaCode,
+    Cslib.Language.exists_isBiprefix_not_isZetaCode,
+    Cslib.Language.isZetaCode_oneZeroOne_zeroOne
+  ]
+  corollaries := [
+    Cslib.Language.not_isZetaCode_zeroOne_oneZero
+  ]
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-21042 at commit \
+    22167599ec against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516–522, 525–527 and 550–551 from rendered page images; scan SHA-256 \
+    10c9ada5…a83bab); it matched `zetaFlatten`, `zetaFactorizations` and `IsZetaCode` to \
+    p. 519, Definition 2.1 with the p. 517 shift equivalence and Definitions 3.4–3.5, and \
+    accepted the inhabited alphabet and the unreachable junk values of `zetaFlatten`: \
+    https://github.com/cslib-community/cslib-frontier/pull/21042#issuecomment-7972491928; \
+    agent review, not human review."
+  scope := "Bi-infinite word schemata over an inhabited alphabet are maps `ℤ → α`. \
+    `zetaFlatten φ` is the source's word schema `[φ]` for a bi-infinite sequence `φ` of words \
+    (p. 519), with `φ(0)` starting at position `0`; `zetaFactorizations K y` is the set of \
+    factorizations of `y` over `K` (Definition 2.1): sequences of words of `K` whose \
+    concatenation equals `y` up to a shift of the positions (the equivalence of word schemata, \
+    p. 517). `IsZetaCode K` (Definitions 3.4–3.5) requires `[] ∉ K` and that any two \
+    factorizations of the same bi-infinite word over `K` are equivalent, that is, differ by a \
+    shift of the indices (Definition 2.1); as in the source, equivalence of factorizations \
+    compares the sequences of words, not the positions of the cuts. Proves both inclusions of \
+    Proposition 3.1 for ζ (the ω case by the source's padding argument, the (−ω) case by \
+    reversal), that `{01, 10}` over `Bool` is a bifix code, an ω-code and a (−ω)-code but not a \
+    ζ-code (Example 3.1(2); p. 551; properness of both inclusions; and, since bifix codes are \
+    prefix and suffix codes, the p. 550 remark that prefix and suffix codes need not be \
+    ζ-codes), and that `{101, 01}` is a ζ-code (Example 3.1(3)). The alphabet is any inhabited \
+    type rather than the finite alphabet with at least two letters fixed on p. 522. Not covered: \
+    the bounded index sets ≤ζ, noisy channels, Theorem 3.2 for η = ζ, and the other ζ items of \
+    the chapter (Theorem 4.6, Theorem 7.1, Corollary 11.1, Theorem 11.2 for η = ζ)."
