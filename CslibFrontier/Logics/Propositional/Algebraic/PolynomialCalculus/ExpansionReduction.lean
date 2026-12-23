@@ -47,6 +47,8 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
 * `Cslib.Logic.PL.PC.ClusteredAxioms`: a clustered representation of a set of axioms.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.support`: the `s`-support `Sup_s(A)`.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.IsBoundaryExpander`: `(s, c)`-boundary expansion.
+* `Cslib.Logic.PL.PC.ClusteredAxioms.IsSlackExpander`: `(s, c, ξ)`-boundary expansion with
+  additive slack `ξ`, as in Definition 4.8 of [MiksaNordstrom2024].
 * `Cslib.Logic.PL.PC.ClusteredAxioms.IsRespectful`: the respectful condition of Section 5.1.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.expansionOperator`: the operator of Definition 5.2.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.reduction`: the underlying linear map sending each monomial
@@ -72,6 +74,11 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   refutation of degree at most `K` modulo the background.
 * `Cslib.Logic.PL.PC.ClusteredAxioms.reduction_mul_reduction_monomial`: Lemma 3.27 of
   [MiksaNordstrom2024] on monomials.
+* The additive-slack forms, with `ℓ (K + 1) + ξ ≤ c s / 2` in place of `ℓ (K + 1) ≤ c s / 2` (the
+  forms above are their case `ξ = 0`): `card_support_le_slack` and `support_subset_support_slack`
+  (Proposition 5.1 and equation (3.5)), `reduction_mul_reduction_monomial_slack` (Lemma 3.27),
+  `isPseudoReduction_expansionOperator_slack` (Lemma 5.3), all in
+  `Cslib.Logic.PL.PC.ClusteredAxioms`.
 
 ## Implementation notes
 
@@ -92,6 +99,18 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   has to be defined on, and the support bound has to hold for, degree `K + 1`. The source's
   operator only needs degree `K`. Closing the gap through `cubeDerivableModulo` would mean
   changing it and `IsPseudoReduction`, which the Σ Π Σ Π results also use.
+* **Slack.** Definition 4.8 of [MiksaNordstrom2024] allows an additive slack `ξ ≥ 0` in the
+  expansion, `|∂(J)| ≥ c |J| - ξ` (`IsSlackExpander`), used for Theorem 4.11 and its application
+  Theorem 5.4. The support lemmas, the multiplication lemma and the pseudo-reduction theorem have a
+  `_slack` form, with `ℓ (K + 1) + ξ ≤ c s / 2` replacing `ℓ (K + 1) ≤ c s / 2`; the forms without
+  slack are their special case `ξ = 0`. With slack a set of at most `s` left vertices may have an
+  empty boundary, so the support of the empty set need not be empty (`support_empty` shows it is
+  empty without slack), and the operator need not fix `1`. Definition 4.8 counts the *respectful*
+  boundary of `J` and separately requires every right variable set to respect the background
+  (Definition 4.4). Here `IsSlackExpander` counts the ordinary boundary, and respectfulness is the
+  separate hypothesis `IsRespectful`, that every edge has a respectful assignment; that hypothesis
+  makes the ordinary boundary the respectful one, which is the equality the graph applications
+  use.
 * The coefficients lie in any field, as in [MiksaNordstrom2024]; the report works over `𝔽₂`. The
   admissible order is arbitrary (`Cslib.BitString.AdmissibleOrder`).
 * The graph is given, and each axiom of `F_u` depends only on variables all of whose clusters are
@@ -120,8 +139,9 @@ The proof follows Lemmas 3.23–3.27 and the proof of Theorem 3.8 in [MiksaNords
   AC⁰[2]-Frege*][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], Section 5.1
 * [M. Mikša, J. Nordström, *A generalized method for proving polynomial calculus degree lower
   bounds*][MiksaNordstrom2024], Section 3 (numbering of the arXiv version 1505.01358) and, for the
-  overlap, Section 4 (Definition 4.9, Corollary 4.14, Definition 4.26 and Lemmas 4.31 and 4.33,
-  J. ACM 71(6), 2024)
+  overlap, Section 4 (Definition 4.9, Corollary 4.14, Definition 4.26 and Lemmas 4.31 and 4.33) and,
+  for the additive slack, Definitions 4.4 and 4.8, Theorem 4.11 and its application Theorem 5.4
+  (J. ACM 71(6), 2024)
 -/
 
 public section
@@ -210,10 +230,26 @@ instance (u : L) (v : R) : Decidable (C.Adj u v) := inferInstanceAs (Decidable (
 @[expose] def IsBoundaryExpander (s c : ℝ) : Prop :=
   ∀ J : Finset L, (#J : ℝ) ≤ s → c * #J ≤ #(C.boundary J)
 
+/-- **`(s, c, ξ)`-boundary expansion with additive slack**, the ordinary-boundary form of
+[Mikša and Nordström, Definition 4.8][MiksaNordstrom2024]: every set `J` of at most `s` left
+vertices has at least `c |J| - ξ` boundary vertices. The definition of the source counts the
+respectful boundary, which `IsRespectful` makes equal to this one. With `ξ = 0` this is
+`IsBoundaryExpander`. -/
+@[expose] def IsSlackExpander (s c ξ : ℝ) : Prop :=
+  ∀ J : Finset L, (#J : ℝ) ≤ s → c * #J ≤ #(C.boundary J) + ξ
+
 /-- The variables `V_v` of the right cluster `v`. -/
 @[expose] def vars [Fintype V] (v : R) : Finset V := {i | v ∈ C.clusters i}
 
 variable {C}
+
+/-- Boundary expansion is boundary expansion with slack `0`. -/
+theorem IsBoundaryExpander.isSlackExpander {s c : ℝ} (h : C.IsBoundaryExpander s c) :
+    C.IsSlackExpander s c 0 := fun J hJ => by simpa using h J hJ
+
+/-- The slack is nonnegative when `s ≥ 0`: for `J = ∅` the expansion reads `0 ≤ ξ`. -/
+theorem IsSlackExpander.nonneg {s c ξ : ℝ} (h : C.IsSlackExpander s c ξ) (hs : 0 ≤ s) : 0 ≤ ξ := by
+  simpa [boundary] using h ∅ (by simpa using hs)
 
 omit [Fintype R] [DecidableEq R] in
 @[simp] theorem adj_iff {u : L} {v : R} : C.Adj u v ↔ v ∈ C.nbrs u :=
@@ -312,24 +348,26 @@ theorem support_biUnion_clusters (s : ℝ) (S : Finset V) :
     simp only [mem_filter, mem_univ, true_and, subset_inter_iff]
     simp [boundary, (uniqueNeighbors_subset_neighbors J).trans (neighbors_mono (subset_univ J))]
 
-variable {s c : ℝ}
+variable {s c ξ : ℝ}
 
-private theorem pos_of_card_le {K ℓ : ℕ} (hℓ : 1 ≤ ℓ) (hs : 1 ≤ s)
-    (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) : 0 < c := by
+private theorem pos_of_card_le {K ℓ : ℕ} (hℓ : 1 ≤ ℓ) (hs : 1 ≤ s) (hξ : 0 ≤ ξ)
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) : 0 < c := by
   cast_nlinarith [Nat.cast_nonneg (α := ℝ) K, hℓ]
 
 omit [Fintype L] [DecidableEq L] in
 /-- The sets in the union defining a support have at most `s / 2` vertices. -/
-private theorem card_le_half (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset R}
-    (hA : (#A : ℝ) ≤ c * s / 2) {J : Finset L} (hJ : (#J : ℝ) ≤ s) (h : C.boundary J ⊆ A) :
-    c * #J ≤ #A ∧ (#J : ℝ) ≤ s / 2 :=
-  have h₁ : c * #J ≤ #A := (hexp J hJ).trans (by exact_mod_cast card_le_card h)
+private theorem card_le_half (hexp : C.IsSlackExpander s c ξ) (hc : 0 < c) {A : Finset R}
+    (hA : (#A : ℝ) + ξ ≤ c * s / 2) {J : Finset L} (hJ : (#J : ℝ) ≤ s) (h : C.boundary J ⊆ A) :
+    c * #J ≤ #A + ξ ∧ (#J : ℝ) ≤ s / 2 :=
+  have h₁ : c * #J ≤ #A + ξ :=
+    (hexp J hJ).trans (add_le_add_left (by exact_mod_cast card_le_card h) ξ)
   ⟨h₁, by nlinarith⟩
 
 /-- **Proposition 5.1**, first part: the support of a small set `A` is a set of at most `s`
 vertices whose boundary lies in `A`. -/
-private theorem support_spec (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset R}
-    (hA : (#A : ℝ) ≤ c * s / 2) : (#(C.support s A) : ℝ) ≤ s ∧ C.boundary (C.support s A) ⊆ A :=
+private theorem support_spec (hexp : C.IsSlackExpander s c ξ) (hc : 0 < c) (hξ : 0 ≤ ξ)
+    {A : Finset R} (hA : (#A : ℝ) + ξ ≤ c * s / 2) :
+    (#(C.support s A) : ℝ) ≤ s ∧ C.boundary (C.support s A) ⊆ A :=
   sup_induction (p := fun J => (#J : ℝ) ≤ s ∧ C.boundary J ⊆ A)
     ⟨by nlinarith [Nat.cast_nonneg (α := ℝ) #A, show (#(⊥ : Finset L) : ℝ) = 0 by simp],
      by simp [boundary]⟩
@@ -345,10 +383,17 @@ theorem boundary_support_subset {A : Finset R} : C.boundary (C.support s A) ⊆ 
     (fun J₁ h₁ J₂ h₂ => (uniqueNeighbors_union_subset J₁ J₂).trans (union_subset h₁ h₂))
     fun J hJ => (mem_filter.1 hJ).2.2
 
+/-- **Proposition 5.1** with slack: the support of a set `A` with `|A| + ξ ≤ c s / 2` has at most
+`(|A| + ξ) / c ≤ s / 2` vertices. -/
+theorem card_support_le_slack (hexp : C.IsSlackExpander s c ξ) (hc : 0 < c) (hξ : 0 ≤ ξ)
+    {A : Finset R} (hA : (#A : ℝ) + ξ ≤ c * s / 2) :
+    c * #(C.support s A) ≤ #A + ξ ∧ (#(C.support s A) : ℝ) ≤ s / 2 :=
+  card_le_half hexp hc hA (support_spec hexp hc hξ hA).1 (support_spec hexp hc hξ hA).2
+
 /-- **Proposition 5.1**: the support of a small set `A` has at most `|A| / c ≤ s / 2` vertices. -/
 theorem card_support_le (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A : Finset R}
-    (hA : (#A : ℝ) ≤ c * s / 2) : c * #(C.support s A) ≤ #A ∧ (#(C.support s A) : ℝ) ≤ s / 2 :=
-  card_le_half hexp hc hA (support_spec hexp hc hA).1 (support_spec hexp hc hA).2
+    (hA : (#A : ℝ) ≤ c * s / 2) : c * #(C.support s A) ≤ #A ∧ (#(C.support s A) : ℝ) ≤ s / 2 := by
+  simpa using card_support_le_slack hexp.isSlackExpander hc le_rfl (by simpa using hA)
 
 /-- On a boundary expander with `c > 0`, the empty set has empty support. -/
 theorem support_empty (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) : C.support s ∅ = ∅ :=
@@ -357,15 +402,34 @@ theorem support_empty (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) : C.support
       simpa [subset_empty.1 (mem_filter.1 hJ).2.2] using hexp J (mem_filter.1 hJ).2.1
     exact_mod_cast le_antisymm (by nlinarith : (#J : ℝ) ≤ 0) (Nat.cast_nonneg _)
 
-/-- On an `(s, c)`-boundary expander with `c > 0`, for `|A|, |B| ≤ c s / 2`: if `A` lies in `B`
-together with the neighbours of the support of `B`, the support of `A` lies in that of `B`. The size
-bounds give the union of the two supports at most `s` vertices, and its boundary lies in `B`
-(equation (3.5) of [MiksaNordstrom2024]). -/
-theorem support_subset_support (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A B : Finset R}
-    (hA : (#A : ℝ) ≤ c * s / 2) (hB : (#B : ℝ) ≤ c * s / 2)
-    (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B :=
-  subset_union_left.trans <| subset_support
-    (by cast_linarith [(card_support_le hexp hc hA).2, (card_support_le hexp hc hB).2,
+/-- For `s < 0` no set of left vertices has at most `s` vertices, so every support is empty. -/
+private theorem support_eq_empty_of_neg (hs : s < 0) (A : Finset R) : C.support s A = ∅ :=
+  (Finset.sup_eq_bot_iff _ _).2 fun _ hJ =>
+    absurd (mem_filter.1 hJ).2.1 (not_le.2 (hs.trans_le (Nat.cast_nonneg _)))
+
+/-- On an `(s, c, ξ)`-boundary expander, for `|A| + ξ, |B| + ξ ≤ c s / 2`: if `A` lies in `B`
+together with the neighbours of the support of `B`, the support of `A` lies in that of `B`. The
+size bounds give the union of the two supports at most `s` vertices, and its boundary lies in `B`
+(equation (3.5) of [MiksaNordstrom2024]). For `0 ≤ s` and `c ≤ 0` the size bounds force
+`A = B = ∅`. -/
+theorem support_subset_support_slack (hexp : C.IsSlackExpander s c ξ)
+    {A B : Finset R} (hA : (#A : ℝ) + ξ ≤ c * s / 2) (hB : (#B : ℝ) + ξ ≤ c * s / 2)
+    (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B := by
+  rcases lt_or_ge s 0 with hs | hs
+  · rw [support_eq_empty_of_neg hs]
+    exact empty_subset _
+  have hξ := hexp.nonneg hs
+  rcases le_or_gt c 0 with hc | hc
+  · have hcs : c * s ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hc hs
+    have h0 : ∀ {X : Finset R}, (#X : ℝ) + ξ ≤ c * s / 2 → X = ∅ := fun {X} h =>
+      card_eq_zero.1 <| (Nat.cast_eq_zero (R := ℝ)).1 <|
+        le_antisymm (by linarith) (Nat.cast_nonneg _)
+    obtain rfl := h0 hA
+    obtain rfl := h0 hB
+    exact subset_rfl
+  exact subset_union_left.trans <| subset_support
+    (by cast_linarith [(card_support_le_slack hexp hc hξ hA).2,
+      (card_support_le_slack hexp hc hξ hB).2,
       card_union_le (C.support s A) (C.support s B)]) fun v hv =>
     let ⟨w, hw, hadj, huniq⟩ := mem_uniqueNeighbors_iff.1 hv
     (em (w ∈ C.support s B)).elim
@@ -376,6 +440,15 @@ theorem support_subset_support (hexp : C.IsBoundaryExpander s c) (hc : 0 < c) {A
           ((mem_union.1 hw).resolve_right hw₂) hadj huniq)))).resolve_right fun hvN =>
         let ⟨w', hw', hadj'⟩ := mem_neighbors.1 hvN
         hw₂ (huniq w' (mem_union_right _ hw') hadj' ▸ hw')
+
+/-- On an `(s, c)`-boundary expander, for `|A|, |B| ≤ c s / 2`: if `A` lies in `B` together with
+the neighbours of the support of `B`, the support of `A` lies in that of `B` (equation (3.5) of
+[MiksaNordstrom2024]). -/
+theorem support_subset_support (hexp : C.IsBoundaryExpander s c) {A B : Finset R}
+    (hA : (#A : ℝ) ≤ c * s / 2) (hB : (#B : ℝ) ≤ c * s / 2)
+    (hAB : A ⊆ B ∪ neighbors C.Adj (C.support s B)) : C.support s A ⊆ C.support s B :=
+  support_subset_support_slack hexp.isSlackExpander (by simpa using hA)
+    (by simpa using hB) hAB
 
 end Supports
 
@@ -442,7 +515,7 @@ noncomputable def expansionOperator (o : AdmissibleOrder V) (s : ℝ) (K : ℕ) 
     lowDegree 𝕜 V K →ₗ[𝕜] ((V → Bool) → 𝕜) :=
   C.reduction o s ∘ₗ normalForm o (Ideal.span C.background) ∘ₗ (lowDegree 𝕜 V K).subtype
 
-variable {C} {K : ℕ} {s c : ℝ} (o : AdmissibleOrder V)
+variable {C} {K : ℕ} {s c ξ : ℝ} (o : AdmissibleOrder V)
 
 omit [DecidableEq L] in
 /-- **Lemma 3.24** of [MiksaNordstrom2024]: the monomials of the normal form of `g` modulo the
@@ -534,11 +607,11 @@ private theorem touched_subset_of_repr_monomial {S T : Finset V}
   exact Finset.subset_of_eq (congrArg C.touched (by_contra fun hTS => h (ite_eq_right hTS)))
 
 omit [Field 𝕜] [Fintype V] [DecidableEq V] [DecidableEq L] in
-/-- Monomials of degree at most `K + 1` touch at most `c s / 2` clusters, when every variable lies
-in at most `ℓ` right clusters and `ℓ (K + 1) ≤ c s / 2`. -/
+/-- Monomials of degree at most `K + 1` touch at most `c s / 2 - ξ` clusters, when every variable
+lies in at most `ℓ` right clusters and `ℓ (K + 1) + ξ ≤ c s / 2`. -/
 private theorem card_touched_le_of_card_le {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
-    (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) {S : Finset V} (hS : #S ≤ K + 1) :
-    (#(C.touched S) : ℝ) ≤ c * s / 2 := by
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) {S : Finset V} (hS : #S ≤ K + 1) :
+    (#(C.touched S) : ℝ) + ξ ≤ c * s / 2 := by
   cast_linarith [(card_touched_le hℓ S).trans (Nat.mul_le_mul_right ℓ hS)]
 
 /-- **The operator as one normal form**: if the support of the clusters touched by each monomial
@@ -559,8 +632,9 @@ private theorem reduction_eq_normalForm (hcomp : C.IsCompatible) (hresp : C.IsRe
 most `K + 1`: the monomials of the normal form of a monomial touch only its clusters
 (Lemma 3.24), so their supports lie in its support. -/
 private theorem reduction_normalForm {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
-    (hexp : C.IsBoundaryExpander s c) (hc : 0 < c)
-    (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2)
+    (hexp : C.IsSlackExpander s c ξ) (hc : 0 < c) (hξ : 0 ≤ ξ)
+    (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2)
     {g : (V → Bool) → 𝕜} (hg : g ∈ lowDegree 𝕜 V (K + 1)) :
     C.reduction o s (normalForm o (Ideal.span C.background) g) = C.reduction o s g :=
   eq_on_lowDegree (f := C.reduction o s ∘ₗ normalForm o (Ideal.span C.background))
@@ -568,7 +642,7 @@ private theorem reduction_normalForm {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) 
       simpa only [LinearMap.comp_apply, normalForm_normalForm_of_le (span_background_le _),
         ← reduction_monomial] using
         reduction_eq_normalForm (o := o) hcomp hresp
-          (support_spec hexp hc (card_touched_le_of_card_le (C := C) hℓ hK hS)).1
+          (support_spec hexp hc hξ (card_touched_le_of_card_le (C := C) hℓ hK hS)).1
           fun _ hT => support_mono (touched_subset_of_repr_normalForm_background (o := o)
             hcomp hresp (fun _ => touched_subset_of_repr_monomial) hT)) hg
 
@@ -579,12 +653,14 @@ the leading monomial of a function in the background ideal that vanishes), so `u
 `ℓ K` neighbours, and `r` lies in the ideal of `u` together with the support of its neighbours, a
 set of at most `s` left vertices. -/
 private theorem reduction_axiom {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ) (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
-    (hexp : C.IsBoundaryExpander s c) (hs : 1 ≤ s)
-    (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2)
+    (hexp : C.IsSlackExpander s c ξ) (hs : 1 ≤ s)
+    (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2)
     {u : L} {f : (V → Bool) → 𝕜} (hf : f ∈ C.axioms u)
     (hdeg : normalForm o (Ideal.span C.background) f ∈ lowDegree 𝕜 V K) :
     C.reduction o s (normalForm o (Ideal.span C.background) f) = 0 := by
-  have hc := pos_of_card_le hℓ1 hs hK
+  have hξ := hexp.nonneg (zero_le_one.trans hs)
+  have hc := pos_of_card_le hℓ1 hs hξ hK
   by_cases hr0 : normalForm o (Ideal.span C.background) f = 0
   · rw [hr0, map_zero]
   obtain ⟨S, hS⟩ := exists_isLeading (o := o) hr0
@@ -599,11 +675,11 @@ private theorem reduction_axiom {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ) (hℓ : ∀ i, #
               (ideal_empty (C := C).symm ▸
                 sub_normalForm_mem (o := o) (I := Ideal.span C.background) f)]
   have hU : (#(insert u (C.support s (C.nbrs u))) : ℝ) ≤ s := by
-    have hJ₀ := (card_support_le hexp hc (by
+    have hJ₀ := (card_support_le_slack hexp hc hξ (by
       cast_linarith [((card_le_card hnbrs).trans
         (card_biUnion_le_card_mul _ _ _ fun i _ => hℓ i)).trans
           (Nat.mul_le_mul_right ℓ (mem_lowDegree_iff_repr.1 hdeg S hS.1)),
-        Nat.zero_le ℓ] : (#(C.nbrs u) : ℝ) ≤ c * s / 2)).2
+        Nat.zero_le ℓ] : (#(C.nbrs u) : ℝ) + ξ ≤ c * s / 2)).2
     rcases Nat.eq_zero_or_pos #(C.support s (C.nbrs u)) with h₀ | h₀ <;>
       cast_linarith [card_insert_le u (C.support s (C.nbrs u))]
   exact (reduction_eq_normalForm hcomp hresp hU fun _ hT =>
@@ -616,26 +692,51 @@ private theorem reduction_axiom {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ) (hℓ : ∀ i, #
       sub_mem (axiom_mem_ideal (mem_insert_self _ _) hf)
         (span_background_le _ (sub_normalForm_mem (o := o) f))
 
-/-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): on an `(s, c)`-boundary
-expander with `c > 0` and `ℓ (K + 1) ≤ c s / 2`, for a compatible and respectful representation
-in which every variable lies in at most `ℓ` clusters, and a monomial `t` of degree at most `K`,
-`R(x R(t)) = R(x t)`. The monomials of `R(t)` touch only
-clusters of `t` and neighbours of its support, so the supports of the monomials of `x R(t)` lie in
-that of `x t`. -/
-theorem reduction_mul_reduction_monomial {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
-    (hexp : C.IsBoundaryExpander s c) (hc : 0 < c)
-    (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) (i : V)
+/-- **With no variable in any cluster, the reduction is a normal form**: every monomial touches no
+cluster, so the reduction is the normal form modulo the ideal of `Sup_s(∅)`. -/
+private theorem reduction_eq_normalForm_of_clusters_empty (hempty : ∀ i, C.clusters i = ∅) :
+    C.reduction o s = normalForm o (C.ideal (C.support s ∅)) :=
+  (monomialBasis 𝕜 V).ext fun S => by
+    have ht : C.touched S = ∅ := subset_empty.1 <| inter_subset_left.trans fun v hv => by
+      obtain ⟨i, -, hi⟩ := mem_biUnion.1 hv
+      simp [hempty] at hi
+    rw [monomialBasis_apply, reduction_monomial, ht]
+
+/-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]): on an
+`(s, c, ξ)`-boundary expander with `ℓ (K + 1) + ξ ≤ c s / 2`, for a compatible and respectful
+representation in which every variable lies in at most `ℓ` clusters, and a monomial `t` of degree
+at most `K`, `R(x R(t)) = R(x t)`. The monomials of `R(t)` touch only clusters of `t` and
+neighbours of its support, so the supports of the monomials of `x R(t)` lie in that of `x t`. For
+`0 ≤ s` and `c ≤ 0` the hypothesis on `K` forces `ℓ = 0`, so no variable lies in a cluster. -/
+theorem reduction_mul_reduction_monomial_slack {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
+    (hexp : C.IsSlackExpander s c ξ)
+    (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) (i : V)
     {T : Finset V} (hT : #T ≤ K) :
     C.reduction o s (monomial 𝕜 {i} * C.reduction o s (monomial 𝕜 T)) =
       C.reduction o s (monomial 𝕜 {i} * monomial 𝕜 T) := by
+  rcases lt_or_ge s 0 with hs | hs
+  · have hR : C.reduction o s = normalForm o (C.ideal ∅) :=
+      (monomialBasis 𝕜 V).ext fun S => by
+        rw [monomialBasis_apply, reduction_monomial, support_eq_empty_of_neg hs]
+    rw [hR]
+    exact normalForm_mul_normalForm le_rfl _ _
+  have hξ := hexp.nonneg hs
+  rcases le_or_gt c 0 with hc | hc
+  · have hcs : c * s ≤ 0 := mul_nonpos_of_nonpos_of_nonneg hc hs
+    have hℓ0 : (ℓ : ℝ) ≤ 0 := by
+      nlinarith [mul_nonneg (Nat.cast_nonneg (α := ℝ) ℓ) (Nat.cast_nonneg (α := ℝ) K)]
+    rw [reduction_eq_normalForm_of_clusters_empty fun i =>
+      card_eq_zero.1 (Nat.le_zero.1 ((hℓ i).trans (by exact_mod_cast hℓ0)))]
+    exact normalForm_mul_normalForm le_rfl _ _
   have hA' := card_touched_le_of_card_le (C := C) hℓ hK (show #({i} ∪ T) ≤ K + 1 from
     singleton_union i T ▸ (card_insert_le i T).trans (Nat.add_le_add_right hT 1))
   have hJJ' : C.support s (C.touched T) ⊆ C.support s (C.touched ({i} ∪ T)) :=
     support_mono (touched_mono subset_union_right)
-  rw [reduction_monomial, reduction_eq_normalForm hcomp hresp (support_spec hexp hc hA').1
+  rw [reduction_monomial, reduction_eq_normalForm hcomp hresp (support_spec hexp hc hξ hA').1
       (fun U hU => by
         obtain ⟨U', hU', rfl⟩ := exists_of_repr_monomial_mul_ne_zero hU
-        refine support_subset_support hexp hc
+        refine support_subset_support_slack hexp
           (card_touched_le_of_card_le (C := C) hℓ hK (singleton_union i U' ▸
             (card_insert_le i U').trans (Nat.add_le_add_right
               ((o.card_le_of_key_le (repr_normalForm_monomial hU').2).trans hT) 1)))
@@ -645,6 +746,17 @@ theorem reduction_mul_reduction_monomial {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters
                 (fun _ => touched_subset_of_repr_monomial) hU').trans
                 (union_subset_union (touched_mono subset_union_right) (neighbors_mono hJJ')))),
     normalForm_mul_normalForm (ideal_mono hJJ'), monomial_mul, reduction_monomial]
+
+/-- **Multiplication by a variable** (Lemma 3.27 of [MiksaNordstrom2024]) on an `(s, c)`-boundary
+expander: the case `ξ = 0` of `reduction_mul_reduction_monomial_slack`. -/
+theorem reduction_mul_reduction_monomial {ℓ : ℕ} (hℓ : ∀ i, #(C.clusters i) ≤ ℓ)
+    (hexp : C.IsBoundaryExpander s c)
+    (hcomp : C.IsCompatible) (hresp : C.IsRespectful) (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) (i : V)
+    {T : Finset V} (hT : #T ≤ K) :
+    C.reduction o s (monomial 𝕜 {i} * C.reduction o s (monomial 𝕜 T)) =
+      C.reduction o s (monomial 𝕜 {i} * monomial 𝕜 T) :=
+  reduction_mul_reduction_monomial_slack hℓ hexp.isSlackExpander hcomp hresp
+    (by simpa using hK) i hT
 
 /-! ### Lemma 5.3 -/
 
@@ -658,14 +770,8 @@ private theorem expansionOperator_eq_normalForm_of_clusters_empty
     (hempty : ∀ i, C.clusters i = ∅) (p : lowDegree 𝕜 V K) :
     C.expansionOperator o s K p =
       normalForm o (C.ideal (C.support s ∅)) (p : (V → Bool) → 𝕜) := by
-  have ht : ∀ S : Finset V, C.touched S = ∅ := fun S => subset_empty.1 <|
-    inter_subset_left.trans fun v hv => by
-      obtain ⟨i, -, hi⟩ := mem_biUnion.1 hv
-      simp [hempty] at hi
-  have hred : ∀ g, C.reduction o s g = normalForm o (C.ideal (C.support s ∅)) g := fun g => by
-    nth_rw 1 2 [eq_sum_repr_smul_monomial g]
-    simp only [map_sum, map_smul, reduction_monomial, ht]
-  rw [expansionOperator_apply, hred, normalForm_normalForm_of_le (span_background_le _)]
+  rw [expansionOperator_apply, reduction_eq_normalForm_of_clusters_empty hempty,
+    normalForm_normalForm_of_le (span_background_le _)]
 
 /-- **With no variable in any cluster, every axiom lies in the ideal of `Sup_s(∅)`**: an axiom of
 `F_u` with a neighbour `v` is set to zero by a respectful assignment to the empty cluster `V_v`, so
@@ -720,32 +826,42 @@ private theorem isPseudoReduction_expansionOperator_of_clusters_empty
     simpa using
       add_mem (span_background_le _ hq) (Ideal.mul_mem_left _ (fun x => bitVal 𝕜 (x i)) hp')
 
-/-- **Lemma 5.3 when some variable may lie in a cluster** (`ℓ ≥ 1`), where `ℓ (K + 1) ≤ c s / 2`
-gives `0 < c`. -/
-private theorem isPseudoReduction_expansionOperator_of_one_le {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ)
-    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsBoundaryExpander s c)
+/-- **Lemma 5.3 with slack** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026],
+after [Mikša, Nordström, Theorem 3.8 and Definition 4.8][MiksaNordstrom2024]: on an
+`(s, c, ξ)`-boundary expander with `s ≥ 1` (so `ξ ≥ 0`, `IsSlackExpander.nonneg`) and
+`ℓ (K + 1) + ξ ≤ c s / 2`, for a compatible and respectful representation in which every variable
+lies in at most `ℓ` right clusters, the expansion operator is a degree-`K` pseudo-reduction
+operator for all the axioms, background and clusters, modulo the background. For `ℓ = 0`, no
+variable lies in a cluster, and `c` need not be positive. -/
+theorem isPseudoReduction_expansionOperator_slack {ℓ : ℕ}
+    (hℓ : ∀ i, #(C.clusters i) ≤ ℓ) (hexp : C.IsSlackExpander s c ξ)
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
-    (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
+    (hK : (ℓ : ℝ) * (K + 1) + ξ ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
-      (C.expansionOperator o s K) where
-  map_axiom f hf q hq := by
+      (C.expansionOperator o s K) := by
+  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
+  · exact isPseudoReduction_expansionOperator_of_clusters_empty
+      (fun i => card_eq_zero.1 (Nat.le_zero.1 (hℓ i))) hs hresp
+  have hξ := hexp.nonneg (zero_le_one.trans hs)
+  constructor
+  · intro f hf q hq
     rw [expansionOperator_apply, normalForm_congr hq]
     rcases hf with rfl | hf | hf
     · simp
     · simp [normalForm_eq_zero_of_mem (Ideal.subset_span hf)]
-    exact reduction_axiom hℓ1 hℓ hexp hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
-      (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
-  map_bitVal_mul p q i hq hp := by
-    have hc := pos_of_card_le hℓ1 hs hK
+    · exact reduction_axiom hℓ1 hℓ hexp hs hcomp hresp hK (Set.mem_iUnion.1 hf).choose_spec
+        (normalForm_congr hq ▸ normalForm_mem_lowDegree q.property)
+  · intro p q i hq hp
+    have hc := pos_of_card_le hℓ1 hs hξ hK
     rw [expansionOperator_apply] at hp ⊢
     rw [normalForm_congr (monomial_singleton (R := 𝕜) i ▸ hq), ← normalForm_mul_normalForm le_rfl,
-      reduction_normalForm hℓ hexp hc hcomp hresp hK
+      reduction_normalForm hℓ hexp hc hξ hcomp hresp hK
         (add_comm K 1 ▸ mul_mem_lowDegree (monomial_mem_lowDegree (D := 1) (by simp))
           (normalForm_mem_lowDegree p.property))]
     simpa [hp] using (eq_on_lowDegree
       (f := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}) ∘ₗ C.reduction o s)
       (g := C.reduction o s ∘ₗ LinearMap.mulLeft 𝕜 (monomial 𝕜 {i}))
-      (fun _ => reduction_mul_reduction_monomial hℓ hexp hc hcomp hresp hK i)
+      (fun _ => reduction_mul_reduction_monomial_slack hℓ hexp hcomp hresp hK i)
       (normalForm_mem_lowDegree (o := o) (I := Ideal.span C.background) p.property)).symm
 
 /-- **Lemma 5.3** [Alekseev et al.][AlekseevGryaznovItsyksonPitassiRobereTzameret2026], after
@@ -761,11 +877,9 @@ theorem isPseudoReduction_expansionOperator {ℓ : ℕ}
     (hs : 1 ≤ s) (hcomp : C.IsCompatible) (hresp : C.IsRespectful)
     (hK : (ℓ : ℝ) * (K + 1) ≤ c * s / 2) :
     IsPseudoReduction (Ideal.span C.background) (C.background ∪ ⋃ u, C.axioms u)
-      (C.expansionOperator o s K) := by
-  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ1
-  · exact isPseudoReduction_expansionOperator_of_clusters_empty
-      (fun i => card_eq_zero.1 (Nat.le_zero.1 (hℓ i))) hs hresp
-  · exact isPseudoReduction_expansionOperator_of_one_le hℓ1 hℓ hexp hs hcomp hresp hK
+      (C.expansionOperator o s K) :=
+  isPseudoReduction_expansionOperator_slack hℓ hexp.isSlackExpander hs hcomp hresp
+    (by simpa using hK)
 
 /-- **The operator does not increase degree** modulo the background (Lemma 5.3): if `p` is
 congruent modulo the background to a function of degree at most `D`, its image has degree at most
@@ -821,8 +935,8 @@ theorem one_notMem_cubeDerivableModulo [Finite L] {ℓ : ℕ} (hℓ1 : 1 ≤ ℓ
   letI := Classical.decEq L
   (isPseudoReduction_expansionOperator (o := AdmissibleOrder.graded V) hℓ hexp hs hcomp
     hresp hK).one_notMem_cubeDerivableModulo fun h => one_ne_zero <|
-      (expansionOperator_one hexp (pos_of_card_le hℓ1 hs hK) K h1).symm.trans
-        (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
+      (expansionOperator_one hexp (pos_of_card_le hℓ1 hs le_rfl (by simpa using hK)) K
+        h1).symm.trans (LinearMap.congr_fun h ⟨1, one_mem_lowDegree K⟩)
 
 /-! ### Non-vacuity witness: a single clause -/
 
@@ -905,6 +1019,55 @@ example : clause.expansionOperator (AdmissibleOrder.graded (Fin 2)) 3 2
   (clause.isPseudoReduction_expansionOperator clause_clusters_card clause_expander
     (by norm_num) clause_isCompatible clause_isRespectful (by norm_num)).map_axiom _
     (Set.mem_insert_of_mem _ (Or.inr (Set.mem_iUnion.2 ⟨0, Set.mem_singleton _⟩))) _ (by simp)
+
+/-! ### Non-vacuity witness with positive slack: two twin clauses
+
+Two left vertices with the same two right neighbours have an empty boundary together, so the
+expansion holds only with slack `ξ = 2` and fails with slack `0`, and the support of the empty set
+is all of `L`. -/
+
+private def twin : ClusteredAxioms ℚ (Fin 2) (Fin 2) (Fin 2) where
+  axioms _ := {monomial ℚ univ}
+  background := ∅
+  clusters i := {i}
+  nbrs _ := univ
+
+private theorem twin_boundary_univ : twin.boundary univ = ∅ :=
+  eq_empty_of_forall_notMem fun v hv => by
+    obtain ⟨w, -, -, hw⟩ := mem_uniqueNeighbors_iff.1 hv
+    exact absurd ((hw 0 (mem_univ _) (by simp [twin])).trans
+      (hw 1 (mem_univ _) (by simp [twin])).symm) (by decide)
+
+private theorem twin_expander : twin.IsSlackExpander 10 1 2 := fun J _ => by
+  have h : #J ≤ 2 := (card_le_univ J).trans (by simp)
+  cast_linarith [Nat.zero_le #(twin.boundary J)]
+
+example : ¬ twin.IsBoundaryExpander 10 1 := fun h => by
+  have := h univ (by norm_num)
+  norm_num [twin_boundary_univ] at this
+
+example : twin.support 10 ∅ = univ :=
+  subset_antisymm (subset_univ _)
+    (subset_support (by norm_num) (twin_boundary_univ ▸ subset_rfl))
+
+private theorem twin_clusters_card (i : Fin 2) : #(twin.clusters i) ≤ 1 := by
+  simp [twin]
+
+private theorem twin_isCompatible : twin.IsCompatible := fun _ _ _ _ _ hxy =>
+  congrArg _ (funext fun i => hxy i (subset_univ _))
+
+private theorem twin_isRespectful : twin.IsRespectful := fun _ v _ =>
+  ⟨fun _ => false, fun _ hf => by
+    rw [Set.mem_singleton_iff.1 hf, restrictOn_monomial, ite_eq_right]
+    exact fun h => Bool.false_ne_true
+      (h v (mem_inter.2 ⟨mem_univ _, mem_vars.2 (by simp [twin])⟩)),
+    fun g hg => absurd hg (Set.notMem_empty g)⟩
+
+example : IsPseudoReduction (Ideal.span twin.background)
+    (twin.background ∪ ⋃ u, twin.axioms u)
+    (twin.expansionOperator (AdmissibleOrder.graded (Fin 2)) 10 2) :=
+  twin.isPseudoReduction_expansionOperator_slack twin_clusters_card twin_expander
+    (by norm_num) twin_isCompatible twin_isRespectful (by norm_num)
 
 end ClauseWitness
 
