@@ -49,7 +49,8 @@ The proof has two steps.
 * `Cslib.RotationMap.visits_eq`: the defining count of `visits`.
 * `Cslib.RotationMap.exists_abs_sum_walk_pow_le`: uniform Cesàro convergence.
 * `Cslib.RotationMap.eventually_visits_mem_Icc`: Arora and Barak, Exercise 7.9(b)(ii), for all
-  large `t`; `Cslib.RotationMap.exists_visits_mem_Icc` is the existential form of the source.
+  large `t`; `Cslib.RotationMap.exists_visits_mem_Icc` is the existential form of the source with
+  positive walk length `t > 0`.
 
 ## References
 
@@ -233,13 +234,83 @@ theorem eventually_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε
     exact ⟨by linarith, by linarith⟩
   cast_linarith
 
-/-- **Arora–Barak, Exercise 7.9(b)(ii)**, in the source's form: for every `u`, `v` and `ε > 0`
-there is `t` such that, with probability at least `1 - ε` over the `d ^ t` label sequences, the
-number of visits to `v` of the `t`-step walk from `u` lies in `[(1 - ε) t / n, (1 + ε) t / n]`. -/
+/-- **Arora–Barak, Exercise 7.9(b)(ii)**, in the source's existential form with positive walk
+length `t > 0` (excluding the degenerate `t = 0` witness, where `visits = 0 ∈ Set.Icc 0 0` holds
+tautologically for every `ε > 0` without using connectivity): for every `u`, `v` and `ε > 0`
+there is `t > 0` such that, with probability at least `1 - ε` over the `d ^ t` label sequences,
+the number of visits to `v` of the `t`-step walk from `u` lies in
+`[(1 - ε) t / n, (1 + ε) t / n]`. -/
 theorem exists_visits_mem_Icc (hG : G.toSimpleGraph.Connected) (u v : V) {ε : ℝ} (hε : 0 < ε) :
-    ∃ t, (1 - ε) * (Fintype.card D : ℝ) ^ t ≤
+    ∃ t > 0, (1 - ε) * (Fintype.card D : ℝ) ^ t ≤
       #{k : Fin t → D | (G.visits u v k : ℝ) ∈
         Set.Icc ((1 - ε) * t / Fintype.card V) ((1 + ε) * t / Fintype.card V)} :=
-  (eventually_visits_mem_Icc hG u v hε).exists
+  ((eventually_gt_atTop 0).and (eventually_visits_mem_Icc hG u v hε)).exists
+
+-- Connected 2-vertex `1`-regular positive witness (`Equiv.swap 0 1`, `u = 0`, `v = 1`,
+-- `ε = 1 / 2`): instantiates `exists_visits_mem_Icc` to produce a positive walk length `t > 0`.
+private example :
+    let G₂ : RotationMap (Fin 2) Unit := ofInvolutive (Equiv.swap (0 : Fin 2) 1)
+      (by decide : ∀ x : Fin 2, Equiv.swap (0 : Fin 2) 1 (Equiv.swap (0 : Fin 2) 1 x) = x)
+    ∃ t > 0, (1 - (1 / 2 : ℝ)) * (Fintype.card Unit : ℝ) ^ t ≤
+      #{k : Fin t → Unit | (G₂.visits 0 1 k : ℝ) ∈
+        Set.Icc ((1 - (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))
+          ((1 + (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))} := by
+  let G₂ : RotationMap (Fin 2) Unit := ofInvolutive (Equiv.swap (0 : Fin 2) 1)
+    (by decide : ∀ x : Fin 2, Equiv.swap (0 : Fin 2) 1 (Equiv.swap (0 : Fin 2) 1 x) = x)
+  have hconn : G₂.toSimpleGraph.Connected :=
+    { preconnected := fun u v =>
+        if huv : u = v then huv ▸ SimpleGraph.Reachable.refl u
+        else SimpleGraph.Adj.reachable ⟨huv, (),
+          (by decide : ∀ a b : Fin 2, a ≠ b → Equiv.swap (0 : Fin 2) 1 a = b) u v huv⟩ }
+  exact exists_visits_mem_Icc hconn 0 1 (by norm_num : (0 : ℝ) < 1 / 2)
+
+-- Disconnected boundary witness (`Fin 2` with two isolated self-loops, `u = 0`, `v = 1`,
+-- `ε = 1 / 2`): `t = 0` satisfies the unguarded concentration inequality tautologically, whereas
+-- no `t > 0` satisfies it because every walk from `0` remains at `0` (`visits 0 1 k = 0`).
+private example :
+    let G₀ : RotationMap (Fin 2) Unit := ofInvolutive (id : Fin 2 → Fin 2) fun _ => rfl
+    ((1 - (1 / 2 : ℝ)) * (Fintype.card Unit : ℝ) ^ (0 : ℕ) ≤
+      #{k : Fin 0 → Unit | (G₀.visits 0 1 k : ℝ) ∈
+        Set.Icc ((1 - (1 / 2 : ℝ)) * (0 : ℕ) / Fintype.card (Fin 2))
+          ((1 + (1 / 2 : ℝ)) * (0 : ℕ) / Fintype.card (Fin 2))}) ∧
+    ¬ ∃ t > 0, (1 - (1 / 2 : ℝ)) * (Fintype.card Unit : ℝ) ^ t ≤
+      #{k : Fin t → Unit | (G₀.visits 0 1 k : ℝ) ∈
+        Set.Icc ((1 - (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))
+          ((1 + (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))} := by
+  let G₀ : RotationMap (Fin 2) Unit := ofInvolutive (id : Fin 2 → Fin 2) fun _ => rfl
+  have hunit : Fintype.card Unit = 1 := by decide
+  have hfin2 : Fintype.card (Fin 2) = 2 := by decide
+  refine ⟨?_, ?_⟩
+  · have hcard : #{k : Fin 0 → Unit | (G₀.visits 0 1 k : ℝ) ∈
+        Set.Icc ((1 - (1 / 2 : ℝ)) * (0 : ℕ) / Fintype.card (Fin 2))
+          ((1 + (1 / 2 : ℝ)) * (0 : ℕ) / Fintype.card (Fin 2))} = 1 := by
+      rw [Finset.filter_true_of_mem fun k _ => ?_]
+      · exact card_univ.trans (Fintype.card_fun.trans (by decide))
+      · simp only [visits, range_zero, filter_empty, card_empty, Nat.cast_zero, mul_zero,
+          zero_div, Set.mem_Icc, le_refl, and_self]
+    rw [hcard, hunit]
+    norm_num
+  · rintro ⟨t, ht, hle⟩
+    have hwalk (k : Fin t → Unit) : ∀ i, G₀.walkAt (0, k) i = 0 := by
+      intro i
+      induction i with
+      | zero => rfl
+      | succ i ih =>
+        by_cases hi : i < t
+        · rw [G₀.walkAt_succ_of_lt (0, k) hi, ih]
+          rfl
+        · rw [G₀.walkAt_succ_of_le (0, k) (Nat.not_lt.mp hi), ih]
+    have hemp : ({k : Fin t → Unit | (G₀.visits 0 1 k : ℝ) ∈
+        Set.Icc ((1 - (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))
+          ((1 + (1 / 2 : ℝ)) * t / Fintype.card (Fin 2))} : Finset (Fin t → Unit)) = ∅ := by
+      refine Finset.filter_eq_empty_iff.mpr fun k _ hmem => ?_
+      have hvis : G₀.visits 0 1 k = 0 :=
+        Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun i _ h1 =>
+          absurd ((hwalk k (i + 1)).symm.trans h1) (by decide))
+      rw [hvis, Nat.cast_zero, hfin2] at hmem
+      have ht0 : (0 : ℝ) < t := Nat.cast_pos.mpr ht
+      linarith [hmem.1]
+    rw [hemp, card_empty, Nat.cast_zero, hunit] at hle
+    norm_num at hle
 
 end Cslib.RotationMap
