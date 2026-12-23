@@ -13,14 +13,11 @@ import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Sign
 import CslibFrontier.Probability.Conditioning.Observation
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.Event
-import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.SumRing
 
 /-!
 # The Chattopadhyay–Zuckerman reduction from resilient functions to two-source extractors
@@ -104,7 +101,7 @@ theorem isAdviceNonMalleableExtractor_zero_iff {X Seed Adv : Type*} [Fintype See
     { toFun := fun rb => (rb.1, rb.2, Fin.elim0)
       invFun := fun rbv => (rbv.1, rbv.2.1)
       left_inv := fun ⟨_, _⟩ => rfl
-      right_inv := fun ⟨r, b, v⟩ => Prod.ext rfl (Prod.ext rfl (funext fun j => Fin.elim0 j)) }
+      right_inv := fun ⟨_, _, _⟩ => Prod.ext rfl (Prod.ext rfl (Subsingleton.elim _ _)) }
   have he (source : PMF X) (a₀ : Adv) (f : Fin 0 → Seed → Seed × Adv) :
       dist
         (source.bind fun x => (PMF.uniformOfFintype Seed).map fun r =>
@@ -115,33 +112,19 @@ theorem isAdviceNonMalleableExtractor_zero_iff {X Seed Adv : Type*} [Fintype See
       dist
         (source.bind fun x => (PMF.uniformOfFintype Seed).map fun r => (r, nmExt x r a₀))
         (PMF.uniformOfFintype (Seed × Bool)) := by
-    have hv (x : X) (r : Seed) : (r, nmExt x r a₀, fun j => nmExt x (f j r).1 (f j r).2) =
-        e (r, nmExt x r a₀) := Prod.ext rfl (Prod.ext rfl (funext fun j => j.elim0))
-    have hL :
-        (source.bind fun x => (PMF.uniformOfFintype Seed).map fun r =>
-          (r, nmExt x r a₀, fun j => nmExt x (f j r).1 (f j r).2)) =
-        (source.bind fun x => (PMF.uniformOfFintype Seed).map fun r =>
-          (r, nmExt x r a₀)).map e := by
-      simp only [hv, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    have hR :
-        (source.bind fun x => (PMF.uniformOfFintype Seed).bind fun r =>
-          (PMF.uniformOfFintype Bool).map fun b =>
-            (r, b, fun j => nmExt x (f j r).1 (f j r).2)) =
-        (PMF.uniformOfFintype (Seed × Bool)).map e := by
-      have hb (x : X) (r : Seed) (b : Bool) :
-          (r, b, fun j => nmExt x (f j r).1 (f j r).2) = e (r, b) :=
-        Prod.ext rfl (Prod.ext rfl (funext fun j => j.elim0))
-      simp only [hb, ← uniformOfFintype_prod, PMF.map_bind, PMF.map_comp, Function.comp_def,
+    have hpt (r : Seed) (b : Bool) (v : Fin 0 → Bool) : (r, b, v) = e (r, b) :=
+      Prod.ext rfl (Prod.ext rfl (Subsingleton.elim _ _))
+    rw [← dist_map_of_injective _ _ e.injective]
+    congr 1 <;>
+      simp only [hpt, ← uniformOfFintype_prod, PMF.map_bind, PMF.map_comp, Function.comp_def,
         PMF.bind_const]
-    rw [hL, hR, dist_map_of_injective _ _ e.injective]
-  constructor
-  · intro hnm a₀ source hsource
-    rw [← he source a₀ (fun j => Fin.elim0 j)]
-    exact hnm source hsource a₀ 0 le_rfl (fun j => Fin.elim0 j) (fun j => Fin.elim0 j)
-  · intro hs source hsource a₀ m hm f _
-    obtain rfl : m = 0 := Nat.le_zero.mp hm
-    rw [he source a₀ f]
-    exact hs a₀ source hsource
+  exact ⟨fun hnm a₀ source hsource => by
+      rw [← he source a₀ Fin.elim0]
+      exact hnm source hsource a₀ 0 le_rfl Fin.elim0 fun j => j.elim0,
+    fun hs source hsource a₀ m hm f _ => by
+      obtain rfl := Nat.le_zero.mp hm
+      rw [he source a₀ f]
+      exact hs a₀ source hsource⟩
 
 /-! ### Seeded correlation and strong-extractor Markov bounds -/
 
@@ -159,20 +142,13 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
   let inner (r : Seed) : ℝ := ∑ x : X, (p x).toReal *
     (BitString.signVal (nmExt x r a₀) *
       ∏ j : Fin m, BitString.signVal (nmExt x (f j r).1 (f j r).2))
-  change ∑ r, |inner r| ≤ _
-  let s (r : Seed) : ℝ := if 0 ≤ inner r then 1 else -1
-  have hs (r : Seed) : |inner r| = s r * inner r := by
-    by_cases h : 0 ≤ inner r
-    · simp [s, h, abs_of_nonneg h]
-    · simp [s, h, abs_of_neg (not_le.mp h)]
+  let s (r : Seed) : ℝ := BitString.signVal (decide (inner r < 0))
   -- Test the two distributions against `s r * signVal b * χ v`, which averages to `0` under the
   -- uniform bit and to `(∑ r, |inner r|) / |Seed|` under the extractor output.
   let φ (z : Seed × Bool × (Fin m → Bool)) : ℝ :=
     s z.1 * (BitString.signVal z.2.1 * ∏ j, BitString.signVal (z.2.2 j))
-  have hφ (z : Seed × Bool × (Fin m → Bool)) : |φ z| ≤ 1 := by
-    have : |s z.1| = 1 := by by_cases h : 0 ≤ inner z.1 <;> simp [s, h]
-    simp [φ, abs_mul, this, Finset.abs_prod]
-  have h := (abs_sum_mul_sub_le _ _ φ hφ).trans
+  have h := (abs_sum_mul_sub_le _ _ φ (bound := 1) fun z => by
+    simp only [φ, s, abs_mul, abs_prod, abs_signVal, prod_const_one, mul_one, le_refl]).trans
     (mul_le_mul_of_nonneg_left (hnm p hp a₀ m hm f hf) (by norm_num))
   simp only [sum_bind_mul, sum_map_mul, Fintype.sum_bool, φ, BitString.signVal_true,
     BitString.signVal_false, PMF.uniformOfFintype_apply_toReal] at h
@@ -181,7 +157,14 @@ private theorem sum_abs_signVal_mul_prod_le {X Seed Adv : Type*} [Fintype X] [Fi
     Nat.abs_cast] at h
   rw [inv_mul_le_iff₀ (by positivity)] at h
   convert (le_abs_self _).trans h using 1
-  · sum_ring [hs, inner]
+  · simp_rw [mul_sum, mul_left_comm (p _).toReal (s _)]
+    rw [sum_comm]
+    refine sum_congr rfl fun r _ => ?_
+    rw [← mul_sum]
+    change |inner r| = s r * inner r
+    rcases lt_or_ge (inner r) 0 with h0 | h0
+    · simp [s, h0, abs_of_neg h0]
+    · simp [s, not_lt.mpr h0, abs_of_nonneg h0]
   · ring
 
 /-- **Markov lemma for strong extractors**: if `cond : Y → Fin D → Seed₂` is a strong
@@ -198,19 +181,17 @@ theorem exists_badSet_isSource_of_isStrongExtractor {Y Seed₂ : Type*} {D : ℕ
   have hstrong := hcond q hq
   have hpairL : (q.bind fun y => (PMF.uniformOfFintype (Fin D)).map fun i => (i, cond y i)) =
       (PMF.uniformOfFintype (Fin D)).bind fun i => (q.map fun y => cond y i).map (i, ·) := by
-    pmf_swap
-  rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair] at hstrong
-  rw [PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
+    simp only [PMF.map_comp, Function.comp_def]
+    exact PMF.bind_comm q (PMF.uniformOfFintype (Fin D)) fun y i => PMF.pure (i, cond y i)
+  rw [hpairL, ← uniformOfFintype_prod, dist_bind_pair,
+    PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin,
     div_le_iff₀ (Nat.cast_pos.mpr (NeZero.pos D))] at hstrong
   let B : Finset (Fin D) := univ.filter fun i =>
     (δ : ℝ) < dist (q.map fun y => cond y i) (PMF.uniformOfFintype Seed₂)
   refine ⟨B, Nat.le_floor ?_, fun i hiB => ⟨_, minEntropy_uniformOfFintype.ge, ?_⟩⟩
-  · rw [le_div_iff₀ (NNReal.coe_pos.mpr hδ)]
-    calc (#B : ℝ) * δ
-        ≤ ∑ i ∈ B, dist (q.map fun y => cond y i) (PMF.uniformOfFintype Seed₂) := by
-          simpa using B.card_nsmul_le_sum _ (δ : ℝ) fun i hi => (mem_filter.mp hi).2.le
-      _ ≤ _ := sum_le_sum_of_subset_of_nonneg (subset_univ B) fun _ _ _ => dist_nonneg
-      _ ≤ _ := hstrong
+  · rw [le_div_iff₀ (NNReal.coe_pos.mpr hδ), ← nsmul_eq_mul]
+    exact (B.card_nsmul_le_sum _ (δ : ℝ) fun i hi => (mem_filter.mp hi).2.le).trans
+      ((sum_le_sum_of_subset_of_nonneg (subset_univ B) fun _ _ _ => dist_nonneg).trans hstrong)
   · simpa [B, StatisticallyClose] using hiB
 
 /-! ### Conditional small-bias and the two-source extractor reduction -/
@@ -232,127 +213,76 @@ theorem isKWiseSmallBias_map_restrict_of_condenser
   classical
   cases nonempty_fintype X
   cases nonempty_fintype Y
-  let Z : PMF (BitString D) := p.bind fun x => q.map fun y => fun i => nmExt x (cond y i) i
   intro S hS hSt
   rw [bias_map_restrict]
-  let S' : Finset (Fin D) := S.map (Function.Embedding.subtype (· ∈ Bᶜ))
-  change |bias Z S'| ≤ 2 * (γ : ℝ) + 2 ^ (Δ + 1) * ε_nm
-  have hS'_ne : S'.Nonempty := hS.map
-  have hS'_le : #S' ≤ t + 1 := by simpa [S', card_map] using hSt
-  have hS'_good : ∀ i ∈ S', i ∉ B := fun i hi => by
-    obtain ⟨⟨j, hj⟩, _, rfl⟩ := mem_map.mp hi
-    exact mem_compl.mp hj
-  obtain ⟨a₀, ha₀S'⟩ := hS'_ne
+  set Z : PMF (BitString D) := p.bind fun x => q.map fun y => fun i => nmExt x (cond y i) i
+  set S' : Finset (Fin D) := S.map (Function.Embedding.subtype (· ∈ Bᶜ))
+  obtain ⟨⟨a₀, ha₀B⟩, ha₀S⟩ := hS
+  have ha₀S' : a₀ ∈ S' := mem_map.mpr ⟨⟨a₀, ha₀B⟩, ha₀S, rfl⟩
   let T : Finset (Fin D) := S'.erase a₀
-  let m : ℕ := #T
-  have hm : m ≤ t := by
-    have hcard : #T + 1 = #S' := card_erase_add_one ha₀S'
-    omega
-  let e : Fin m ≃ T := T.equivFin.symm
-  obtain ⟨R', hR'_ent, hR'_close⟩ := hB a₀ (hS'_good a₀ ha₀S')
-  let joint : PMF (Seed₂ × Y) := q.map fun y => (cond y a₀, y)
+  have hm : #T ≤ t :=
+    Nat.le_of_add_le_add_right ((card_erase_add_one ha₀S').trans_le (by simpa [S'] using hSt))
+  let e : Fin #T ≃ T := T.equivFin.symm
+  obtain ⟨R', hR'_ent, hR'_close⟩ := hB a₀ (mem_compl.mp ha₀B)
   let R : PMF Seed₂ := q.map fun y => cond y a₀
-  have hjoint_fst : joint.map Prod.fst = R := map_fst_map_prodMk q _
-  have hjoint_snd : joint.map Prod.snd = q := by pmf_swap
-  let τ : Seed₂ → PMF Y := conditionalSnd joint
+  let τ : Seed₂ → PMF Y := conditionalSnd (q.map fun y => (cond y a₀, y))
   have hbind_τ : R.bind τ = q := by
-    rw [← hjoint_snd, ← bind_conditionalSnd joint, hjoint_fst]
-    pmf_swap
-  have hτ_cond {r : Seed₂} {y : Y} (hr : r ∈ R.support) (hy : y ∈ (τ r).support) :
-      cond y a₀ = r := eq_of_mem_support_conditionalSnd_map q (fun y => cond y a₀) hr hy
-  let evalCond (r : Seed₂) : ℝ :=
-    if r ∈ R.support then
-      ∑ x : X, (p x).toReal *
-        ∑ y : Y, (τ r y).toReal * chi ℝ S' (fun i => nmExt x (cond y i) i)
-    else 0
+    simpa only [PMF.bind_pure, PMF.map_id, id_eq] using
+      (bind_pure_eq_bind_conditionalSnd_map q (fun y => cond y a₀) fun _ => id).symm
+  let condChi (r : Seed₂) (y : Y) : ℝ :=
+    if r ∈ R.support then ∑ x : X, (p x).toReal * chi ℝ S' (fun i => nmExt x (cond y i) i) else 0
+  let evalCond (r : Seed₂) : ℝ := ∑ y : Y, (τ r y).toReal * condChi r y
   have hbias_Z : bias Z S' = ∑ r : Seed₂, (R r).toReal * evalCond r := by
-    simp only [bias, Z, sum_bind_mul, sum_map_mul]
-    conv_lhs => rw [← hbind_τ]
-    simp only [sum_bind_mul, mul_sum]
-    rw [sum_comm]
+    have hZ : Z = R.bind fun r => (τ r).bind fun y => p.map fun x =>
+        fun i => nmExt x (cond y i) i := by
+      rw [← PMF.bind_bind, hbind_τ]
+      exact PMF.bind_comm p q fun x y => PMF.pure fun i => nmExt x (cond y i) i
+    rw [hZ, bias, sum_bind_mul]
     refine sum_congr rfl fun r _ => ?_
     by_cases hr : r ∈ R.support
-    · sum_ring [evalCond, hr, ↓reduceIte]
-    · simp [(R.apply_eq_zero_iff r).mpr hr]
-  have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 := by
-    unfold evalCond
-    split_ifs
-    · exact abs_sum_toReal_mul_le_of_support p fun x _ =>
-        abs_sum_toReal_mul_le_of_support (τ r) fun y _ => (abs_chi ..).le
-    · simp
-  have hswap_R : |bias Z S' - ∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 * (γ : ℝ) := by
-    rw [hbias_Z]
-    linarith [abs_sum_mul_sub_le R R' evalCond heval_abs, show dist R R' ≤ γ from hR'_close]
-  let μ : PMF (Seed₂ → Y) := Probability.PMF.pi τ
-  have hμ_exp (x : X) (r : Seed₂) :
-      ∑ y : Y, (τ r y).toReal * chi ℝ S' (fun i => nmExt x (cond y i) i) =
-        ∑ g : Seed₂ → Y, (μ g).toReal * chi ℝ S' (fun i => nmExt x (cond (g r) i) i) := by
-    rw [← pi_map_eval τ r,
-      sum_map_mul μ (fun g => g r) fun y => chi ℝ S' (fun i => nmExt x (cond y i) i)]
-  have hR'_eq :
-      ∑ r : Seed₂, (R' r).toReal * evalCond r =
-        ∑ g : Seed₂ → Y, (μ g).toReal *
-          ∑ r : Seed₂, (R' r).toReal *
-            if r ∈ R.support then
-              ∑ x : X, (p x).toReal * chi ℝ S' (fun i => nmExt x (cond (g r) i) i)
-            else 0 := by
-    simp_rw [mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun r _ => ?_
-    by_cases hr : r ∈ R.support
-    · sum_ring [evalCond, hr, ↓reduceIte, hμ_exp]
-    · simp only [evalCond, hr, ↓reduceIte, mul_zero, sum_const_zero]
-  have hg_le (g : Seed₂ → Y) (hg : g ∈ μ.support) :
-      |∑ r : Seed₂, (R' r).toReal *
-          if r ∈ R.support then
-            ∑ x : X, (p x).toReal * chi ℝ S' (fun i => nmExt x (cond (g r) i) i)
-          else 0| ≤ 2 ^ (Δ + 1) * ε_nm := by
-    let f : Fin m → Seed₂ → Seed₂ × Fin D := fun j r => (cond (g r) (e j : Fin D), (e j : Fin D))
+    · simp only [evalCond, condChi, hr, ↓reduceIte, sum_bind_mul, sum_map_mul]
+    · simp only [(R.apply_eq_zero_iff r).mpr hr, ENNReal.toReal_zero, zero_mul]
+  have heval_abs (r : Seed₂) : |evalCond r| ≤ 1 :=
+    abs_sum_toReal_mul_le_of_support (τ r) fun y _ => by
+      by_cases hr : r ∈ R.support
+      · simpa only [condChi, hr, ↓reduceIte] using
+          abs_sum_toReal_mul_le_of_support p fun x _ => (abs_chi ..).le
+      · simp only [condChi, hr, ↓reduceIte, abs_zero, zero_le_one]
+  have hR'_mass (r : Seed₂) : (R' r).toReal ≤ 2 ^ Δ / (Fintype.card Seed₂ : ℝ) := by
+    refine ((le_minEntropy_iff R').mp hR'_ent r).trans_eq ?_
+    rw [neg_sub, sub_eq_add_neg, Real.rpow_add two_pos, Real.rpow_neg zero_le_two,
+      Real.rpow_logb two_pos (by norm_num) (Nat.cast_pos.mpr Fintype.card_pos), div_eq_mul_inv]
+  have hR'_le : |∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 ^ (Δ + 1) * ε_nm := by
+    simp_rw [evalCond, mul_sum, mul_left_comm (R' _).toReal]
+    rw [← sum_pi_mul_sum τ (fun r y => (R' r).toReal * condChi r y)]
+    refine abs_sum_toReal_mul_le_of_support (Probability.PMF.pi τ) fun g hg => ?_
+    let f : Fin #T → Seed₂ → Seed₂ × Fin D := fun j r => (cond (g r) (e j : Fin D), (e j : Fin D))
     have hf : ∀ j r, f j r ≠ (r, a₀) := fun j r h =>
       (ne_of_mem_erase (e j).property) (congrArg Prod.snd h)
-    have hχ (x : X) {r : Seed₂} (hr : r ∈ R.support) :
-        chi ℝ S' (fun i => nmExt x (cond (g r) i) i) =
-          BitString.signVal (nmExt x r a₀) *
-            ∏ j : Fin m, BitString.signVal (nmExt x (f j r).1 (f j r).2) := by
-      have hr_eq : cond (g r) a₀ = r :=
-        hτ_cond hr ((mem_support_pi_iff τ g).mp hg r)
-      have ha₀T : a₀ ∉ T := notMem_erase a₀ S'
-      have hS'_eq : S' = insert a₀ T := (insert_erase ha₀S').symm
-      rw [chi_eq_prod_signVal, hS'_eq, prod_insert ha₀T, hr_eq]
-      congr 1
-      rw [← prod_coe_sort T]
-      exact (Fintype.prod_equiv e (fun j => BitString.signVal (nmExt x (f j r).1 (f j r).2))
-        (fun i : T => BitString.signVal (nmExt x (cond (g r) i.val) i.val)) fun j => rfl).symm
-    have hR'_mass (r : Seed₂) : (R' r).toReal ≤ 2 ^ Δ / (Fintype.card Seed₂ : ℝ) := by
-      have hle := (le_minEntropy_iff R').mp hR'_ent r
-      have hpow : (2 : ℝ) ^ (-(Real.logb 2 (Fintype.card Seed₂) - Δ)) =
-          2 ^ Δ / (Fintype.card Seed₂ : ℝ) := by
-        have hpos : (0 : ℝ) < Fintype.card Seed₂ := Nat.cast_pos.mpr Fintype.card_pos
-        rw [neg_sub, sub_eq_add_neg, Real.rpow_add two_pos,
-          Real.rpow_neg zero_le_two (Real.logb 2 (Fintype.card Seed₂)),
-          Real.rpow_logb two_pos (by norm_num) hpos, div_eq_mul_inv]
-      exact hle.trans_eq hpow
     have hcoef : 0 ≤ (2 : ℝ) ^ Δ / Fintype.card Seed₂ := by positivity
     calc _ ≤ ∑ r : Seed₂, (2 ^ Δ / (Fintype.card Seed₂ : ℝ)) *
-            |∑ x : X, (p x).toReal *
-              (BitString.signVal (nmExt x r a₀) *
-                ∏ j : Fin m, BitString.signVal (nmExt x (f j r).1 (f j r).2))| := by
+            |∑ x : X, (p x).toReal * (BitString.signVal (nmExt x r a₀) *
+              ∏ j : Fin #T, BitString.signVal (nmExt x (f j r).1 (f j r).2))| := by
           refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun r _ => ?_)
           rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-          split_ifs with hr
-          · rw [sum_congr rfl fun x _ => congrArg (_ * ·) (hχ x hr)]
-            exact mul_le_mul_of_nonneg_right (hR'_mass r) (abs_nonneg _)
-          · simpa using mul_nonneg hcoef (abs_nonneg _)
-      _ ≤ (2 ^ Δ / (Fintype.card Seed₂ : ℝ)) * (2 * (Fintype.card Seed₂ : ℝ) * ε_nm) := by
-          rw [← mul_sum]
-          exact mul_le_mul_of_nonneg_left (sum_abs_signVal_mul_prod_le hnm hp a₀ hm f hf) hcoef
+          by_cases hr : r ∈ R.support
+          · simp only [condChi, hr, ↓reduceIte]
+            refine (mul_le_mul_of_nonneg_right (hR'_mass r) (abs_nonneg _)).trans_eq ?_
+            congr 2
+            refine sum_congr rfl fun x _ => congrArg (_ * ·) ?_
+            rw [chi_eq_prod_signVal, ← insert_erase ha₀S', prod_insert (notMem_erase a₀ S'),
+              eq_of_mem_support_conditionalSnd_map q _ hr ((mem_support_pi_iff τ g).mp hg r),
+              ← prod_coe_sort T, ← Fintype.prod_equiv e _ _ fun _ => rfl]
+          · simp only [condChi, hr, ↓reduceIte, abs_zero, mul_zero]
+            exact mul_nonneg hcoef (abs_nonneg _)
+      _ ≤ (2 ^ Δ / (Fintype.card Seed₂ : ℝ)) * (2 * (Fintype.card Seed₂ : ℝ) * ε_nm) :=
+          (mul_sum ..).symm.trans_le
+            (mul_le_mul_of_nonneg_left (sum_abs_signVal_mul_prod_le hnm hp a₀ hm f hf) hcoef)
       _ = 2 ^ (Δ + 1) * ε_nm := by
           rw [Real.rpow_add two_pos, Real.rpow_one]
           field_simp
-  have hR'_le : |∑ r : Seed₂, (R' r).toReal * evalCond r| ≤ 2 ^ (Δ + 1) * ε_nm := by
-    rw [hR'_eq]
-    exact abs_sum_toReal_mul_le_of_support μ hg_le
-  linarith [abs_sub_abs_le_abs_sub (bias Z S') (∑ r : Seed₂, (R' r).toReal * evalCond r)]
+  linarith [abs_sub_abs_le_abs_sub (bias Z S') (∑ r : Seed₂, (R' r).toReal * evalCond r),
+    hbias_Z ▸ abs_sum_mul_sub_le R R' evalCond heval_abs, show dist R R' ≤ γ from hR'_close]
 
 /-- **Chattopadhyay–Zuckerman two-source extractor reduction**: combining a strong seeded
 condenser `cond` (missing at most `q_bad` bad seeds, with min-entropy deficiency `Δ` and error
