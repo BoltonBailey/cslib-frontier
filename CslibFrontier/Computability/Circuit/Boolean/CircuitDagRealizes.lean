@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDag
 public import CslibFrontier.Computability.Circuit.Boolean.Propagation
+public import CslibFrontier.Computability.Circuit.Boolean.Substitution
+import CslibFrontier.Computability.Circuit.Boolean.CodeSubstitution
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -27,6 +29,8 @@ does not certify all nodes of the DAG.
 
 * `Dag.realizes_wiring`, `Dag.realizes_pi` and `Dag.realizes_balanced` use pointwise
   agreement of wire maps or family members.
+* `Dag.realizes_subst` uses pointwise agreement of a substitution with the inputs and constants
+  of `substituteCircuit`.
 * `Dag.realizes_comp`, `Dag.realizes_append`, `Dag.realizes_replicate` and
   `Dag.realizes_parallel` compose the certificates of earlier nodes.
 * `Dag.realizes_propagate` identifies both the propagation gates and their output indices.
@@ -116,6 +120,19 @@ theorem realizes_wiring {n m : ℕ} {f : W} (g : Fin m → Fin n)
     D.Realizes i (Circuit.wiring signature g) := by
   refine realizes_of_getElem? h rfl (by simp [DagNode.children]) ?_
   rw [DagNode.eval, Circuit.code_wiring_eq_map (fun j => (hf j).symm)]
+
+/-- A substitution node whose map agrees with `ρ` realizes `substituteCircuit ρ`. The node's two
+shared constant gates are those of the typed circuit. -/
+theorem realizes_subst {n m : ℕ} {σ : S} (ρ : Fin m → Fin n ⊕ Bool)
+    (h : D.nodes[i]? = some (.subst n m σ))
+    (hρ : ∀ j : Fin m, DagSubstMap.subst σ j = (ρ j).map Fin.val id) :
+    D.Realizes i (substituteCircuit ρ) := by
+  refine realizes_of_getElem? h rfl (by simp [DagNode.children]) ?_
+  rw [DagNode.eval]
+  refine Prod.ext rfl (List.ext_getElem (by simp [Circuit.code]) fun j h₁ _ => ?_)
+  simp only [List.getElem_map, List.getElem_range, Circuit.code, List.getElem_ofFn]
+  rw [toNat_outputs_substituteCircuit, hρ ⟨j, by simpa using h₁⟩]
+  rcases ρ ⟨j, _⟩ with x | b <;> rfl
 
 /-- A family node whose members have the codes of `cs` realizes `Circuit.pi cs`. -/
 theorem realizes_pi {n k : ℕ} {fam : F} (cs : Fin k → Circuit signature n 1)

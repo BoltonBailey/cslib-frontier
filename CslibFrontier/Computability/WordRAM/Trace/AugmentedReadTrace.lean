@@ -32,18 +32,19 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs
 
 open Circuits Circuits.Boolean Probe BitString
 
-/-- One probe row reads a fixed address and takes its low bit from the appended claims. -/
-private def readRowPins {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a)) (i : Fin n) :
-    Fin ((a + (w + 1)) + 1) → Fin (u * ((a + (w + 1)) + 1) + n) ⊕ Bool :=
-  Fin.cons (.inr false) (Fin.append (fun j => .inr (highBits a (addr i) j))
-    (fun j => if j = Fin.last w then .inl (Fin.natAdd _ i) else .inr false))
+/-- One probe row with tag `tag` at the fixed address `addr`: its value is zero except for the
+low bit, which is the input `claim`. -/
+@[expose] def claimRowPins {a w m : ℕ} (tag : Bool) (addr : Fin (2 ^ a)) (claim : Fin m) :
+    Fin ((a + (w + 1)) + 1) → Fin m ⊕ Bool :=
+  Fin.cons (.inr tag) (Fin.append (fun j => .inr (highBits a addr j))
+    (fun j => if j = Fin.last w then .inl claim else .inr false))
 
 /-- Keep the chronological rows and append one read row per fixed address. -/
-private def readTracePins {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a)) :
+@[expose] def readTracePins {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a)) :
     Fin ((u + n) * ((a + (w + 1)) + 1)) → Fin (u * ((a + (w + 1)) + 1) + n) ⊕ Bool :=
   blocksEquiv.symm
     (Fin.append (fun i j => .inl (Fin.castAdd n (finProdFinEquiv (i, j))))
-      (readRowPins addr))
+      (fun i => claimRowPins false (addr i) (Fin.natAdd _ i)))
 
 /-- Keep the writer's chronological probes, append one read at each reserved address,
 and test the entire sequence from the same fixed advice memory. The last inputs
@@ -55,7 +56,8 @@ def augmentedReadCheck (a w u n : ℕ) (advice : List (Fin (2 ^ a) × Fin (2 ^ (
 
 private theorem readRow_value {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a))
     (i : Fin n) (x : BitString (u * ((a + (w + 1)) + 1) + n)) :
-    readProbe a (w + 1) (substitute (readRowPins addr i) x) =
+    readProbe a (w + 1)
+        (substitute (claimRowPins (w := w) false (addr i) (Fin.natAdd _ i)) x) =
       .read (addr i) (x (Fin.natAdd _ i)).toNat := by
   have ha : (readHigh (highBits a (addr i)) : ℕ) = addr i :=
     congrArg Fin.val (readHigh_highBits (addr i))
@@ -64,7 +66,7 @@ private theorem readRow_value {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a))
       fun j => if j = Fin.last w then x (Fin.natAdd _ i) else false := by
     funext j
     split <;> rfl
-  simp only [readProbe, substitute, readRowPins, Fin.cons_zero, Fin.cons_succ,
+  simp only [readProbe, substitute, claimRowPins, Fin.cons_zero, Fin.cons_succ,
     Fin.append_left, Fin.append_right, Sum.elim_inr, id_eq, Bool.false_eq_true, ↓reduceIte, ha]
   rw [hb, readHigh_eq_bit]
 
@@ -86,7 +88,8 @@ private theorem readTrace_probes {a w u n : ℕ} (addr : Fin n → Fin (2 ^ a))
   · rw [Function.comp_apply, Fin.append_right]
     have hrow :
         block (substitute (readTracePins addr) (Fin.append xs ys)) (Fin.natAdd u j) =
-          substitute (readRowPins (u := u) (w := w) addr j) (Fin.append xs ys) := by
+          substitute (claimRowPins (w := w) false (addr j) (Fin.natAdd _ j))
+            (Fin.append xs ys) := by
       funext k
       simp only [block, substitute, readTracePins, blocksEquiv_symm_apply,
         Equiv.symm_apply_apply, Fin.append_right]

@@ -35,7 +35,8 @@ open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring
 private def headerPins (r k : ℕ) : Fin (2 * k) → Fin ((r + 2) * k) :=
   Fin.castLE (Nat.mul_le_mul_right k (by omega))
 
-private def regPins (r w k : ℕ) (h : w ≤ k) : Fin (r * w) → Fin ((r + 2) * k) := fun u =>
+/-- Read the low `w` bits of each register column, after the two header columns. -/
+@[expose] def regPins (r w k : ℕ) (h : w ≤ k) : Fin (r * w) → Fin ((r + 2) * k) := fun u =>
   let pair := finProdFinEquiv.symm u
   finProdFinEquiv (pair.1.succ.succ,Fin.castLE h pair.2)
 
