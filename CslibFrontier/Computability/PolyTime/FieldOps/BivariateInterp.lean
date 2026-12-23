@@ -28,9 +28,8 @@ interpolation step of #13700 ([Sudan1997], [GuruswamiSudan1999],
 ## Scope and limitations
 
 * Interpolation outputs a row-major `Y`-then-`X` coefficient grid `List (List α)` decoded by
-  `Cslib.FieldOps.bivariateOfCoeffs` (`FieldOps.BivariateCoeffs`). Bivariate root finding
-  (`RothRuckenstein.rrRoots` / `Polynomial.roots`) and full end-to-end list decoding are out of
-  scope for this module and deferred to the root-finding follow-up in #13700.
+  `Cslib.FieldOps.bivariateOfCoeffs` (`FieldOps.BivariateCoeffs`). The decoder in
+  `FieldOps.ListDecoding` passes this grid directly to `FieldOps.rrRoots`.
 * Running-time certificates (`Cslib.FieldOps.IsPolyTime.gsWeightedInterpolant`, `.gsInterpolant`)
   certify `Turing.MultiTapeTM.ComputableInPolyTime` for unary parameters `(d, D, mult_i)` and
   arbitrary field parameter encoding `encπ`, yielding polynomial time in binary `log p` (`encNat p`)

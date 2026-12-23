@@ -39,7 +39,7 @@ More generally, for any finite system of homogeneous linear constraints `entry :
 the monomials of `(1, d)`-weighted degree at most `D`, this module gives a `noncomputable`
 mathematical specification of a least-`Y`-degree solution via `Cslib.LinearAlgebra.kernelVec`
 (noncomputable due to `Fintype.equivFin`, `Finset.equivFin`, and Mathlib's `Polynomial`
-representation; executable interpolation and running-time bounds are open in #13700): for
+representation): for
 `j = 0, 1, …, D / d` it forms a kernel vector of the constraint matrix restricted to the monomials
 of `Y`-degree at most `j` (`Cslib.Code.Sudan.minDegKernelVecUpTo`) and selects the first nonzero
 one (`Cslib.Code.Sudan.minDegPoly`), returning `0` if every kernel vector vanishes. When `d ≥ 1`
@@ -60,6 +60,8 @@ so `Q = (Y - P) * S` where `S(X, P(X))` is a nonzero polynomial of degree at mos
 (`Cslib.Code.Sudan.exists_eq_mul_eval_ne_zero`). Simplicity is what lets the root `P` be lifted
 from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
 
+For the represented-field implementation, see `FieldOps.BivariateInterp`.
+
 ## Main definitions
 
 * `Cslib.Code.Sudan.monomials`: the monomials of bounded weighted degree.
@@ -73,8 +75,7 @@ from a single known value by Newton iteration (`Cslib.Code.henselValue_eq`).
 * `Cslib.Code.Sudan.monomialMatrix`, `Cslib.Code.Sudan.minDegKernelVecUpTo`,
   `Cslib.Code.Sudan.minDegCoeffs`, `Cslib.Code.Sudan.minDegPoly`: `noncomputable` mathematical
   specification selecting a bounded-weighted-degree bivariate solution of least `Y`-degree via
-  `Cslib.LinearAlgebra.kernelVec` (executable interpolation and running-time bounds are open in
-  #13700).
+  `Cslib.LinearAlgebra.kernelVec`.
 * `Cslib.Code.Sudan.IsInterpolant`: the bivariate interpolants of a received word.
 * `Cslib.Code.Sudan.interpMatrix`, `Cslib.Code.Sudan.kernelVecUpTo`,
   `Cslib.Code.Sudan.interpolantCoeffs`, `Cslib.Code.Sudan.interpolant`: `noncomputable`
@@ -335,8 +336,7 @@ noncomputable abbrev minDegCoeffs (entry : κ → ℕ × ℕ → F) (d D : ℕ) 
 `entry` on `monomials d D`: specifies the bivariate polynomial from the first nonzero kernel
 vector (`Cslib.LinearAlgebra.kernelVec`) among `Y`-degree bounds `j = 0, 1, …, D / d`, and `0` if
 every kernel vector vanishes. This is a `noncomputable` mathematical specification (using
-`Fintype.equivFin`, `Finset.equivFin`, and `bivariateOf`); executable interpolation and
-running-time bounds are open in #13700. -/
+`Fintype.equivFin`, `Finset.equivFin`, and `bivariateOf`). -/
 noncomputable def minDegPoly (entry : κ → ℕ × ℕ → F) (d D : ℕ) : F[X][Y] :=
   bivariateOf (monomials d D) (minDegCoeffs entry d D)
 
@@ -548,8 +548,8 @@ noncomputable def kernelVecUpTo (α w : ι → F) (d D j : ℕ) : Fin #(monomial
 noncomputable def interpolantCoeffs (α w : ι → F) (d D : ℕ) : ℕ × ℕ → F :=
   minDegCoeffs (fun i ab => α i ^ ab.1 * w i ^ ab.2) d D
 
-/-- **`noncomputable` least-`Y`-degree Sudan interpolant specification**, defined via `minDegPoly`
-(executable interpolation and running-time bounds are open in #13700). -/
+/-- **`noncomputable` least-`Y`-degree Sudan interpolant specification**, defined via
+`minDegPoly`. -/
 noncomputable def interpolant (α w : ι → F) (d D : ℕ) : F[X][Y] :=
   minDegPoly (fun i ab => α i ^ ab.1 * w i ^ ab.2) d D
 

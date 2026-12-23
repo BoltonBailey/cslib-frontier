@@ -28,8 +28,8 @@ All algorithmic definitions (`rrRootsCompute`, `Sudan.interpolantCompute`,
 `GuruswamiSudan.interpolantCompute`, `sudanDecodeCoeffs`, `sudanDecodeEval`,
 `guruswamiSudanDecodeCoeffs`, and `guruswamiSudanDecodeEval`) are computable and free of
 `Classical.choose`; only the semantic interpretation map `toBivPoly` lifting `List (List R)` to
-`R[X][Y]` is `noncomputable` (matching `Polynomial.ofCoeffList`). Machine-model running-time
-certificates (`ComputableInPolyTime`) remain open under #13700.
+`R[X][Y]` is `noncomputable` (matching `Polynomial.ofCoeffList`). For a represented-field
+implementation with a multi-tape polynomial-time certificate, see `FieldOps.ListDecoding`.
 
 1. **Bivariate `CoeffList` algebra and computable Roth–Ruckenstein (`rrRootsCompute`):** represents
    `Q(X, Y) = ∑ b, ofCoeffList (Q.getD b []) * Y ^ b` via `toBivPoly`, implements computable

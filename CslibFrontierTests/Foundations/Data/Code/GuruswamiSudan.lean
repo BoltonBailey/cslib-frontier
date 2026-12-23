@@ -7,7 +7,8 @@ Authors: Mayank Rathee, Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PolyTime.FieldOps.BivariateInterp
+import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
+meta import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
 import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
@@ -726,5 +727,30 @@ example : points5 ∈ reedSolomon points5 (2 - (0 : (ZMod 5)[X]).natDegree) := b
   simp only [eval_zero, zero_mul, hammingDist_self, natDegree_zero, Nat.add_zero,
     Nat.zero_add, Fintype.card_fin]
   decide
+
+-- At radius two the two lines y = 0 and y = x each meet the received word three times.
+-- A third line can meet their union in at most two points. Check both messages without
+-- prescribing root order, and count rows so a duplicate cannot hide a missing answer.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rows := (FieldOps.zmodBinOps 5).gsDecode 5 2 2 [(0, 0), (1, 0), (2, 0), (3, 3), (4, 4)]
+  rows.length == 2 && rows.contains [0, 0] && rows.contains [0, 1]
+
+-- One error on the line y = x + 1. The first received symbol is noncanonical.
+/-- info: [[1, 1]] -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 5).rsDecode 5 2 1 1
+  [(0, 6), (1, 2), (2, 3), (3, 4), (4, 1)]
+
+-- No line agrees with y = x² at four of these five distinct points.
+/-- info: [] -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 5).gsDecode 5 2 1 [(0, 0), (1, 1), (2, 4), (3, 4), (4, 1)]
+
+-- A repetition code uses the constant branch, including equal residues with different words.
+/-- info: [[1]] -/
+#guard_msgs in
+#eval (FieldOps.zmodBinOps 3).gsDecode 3 1 1 [(0, 1), (1, 4), (2, 0)]
 
 end CslibFrontierTests.Code
