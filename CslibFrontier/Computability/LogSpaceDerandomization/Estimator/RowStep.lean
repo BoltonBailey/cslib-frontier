@@ -150,6 +150,42 @@ theorem groups_slack (M : ℕ) : M < 2 * dyadicSlack (groups M) 0 := by
   have h := Nat.lt_pow_succ_log_self (b := 2) (by norm_num) M
   simpa [dyadicSlack, groups, pow_succ, mul_comm] using h
 
+/-- Every group slack is at most the budget plus one, including at a zero budget. -/
+theorem dyadicSlack_groups_le (M j : ℕ) : dyadicSlack (groups M) j ≤ M + 1 := by
+  unfold dyadicSlack groups
+  refine (Nat.pow_le_pow_right (by decide : 0 < 2)
+    (show Nat.log 2 M + 1 - (j + 1) ≤ Nat.log 2 M by omega)).trans ?_
+  by_cases h : M = 0
+  · simp [h]
+  · exact (Nat.pow_log_le_self 2 h).trans (Nat.le_succ _)
+
+/-- **The increments of the groups telescope**: summed over the groups, the differences between
+the slacks `d` and `2 * d` of each group are the difference between slack one and twice the slack
+of the first group. -/
+theorem sum_dyadic_slack_differences {A : Type*} [AddCommGroup A] (M : ℕ) (valueAt : ℕ → A) :
+    (∑ j ∈ range (groups M),
+      (valueAt (dyadicSlack (groups M) j) - valueAt (2 * dyadicSlack (groups M) j))) =
+      valueAt 1 - valueAt (2 * dyadicSlack (groups M) 0) := by
+  let boundary j :=
+    valueAt (if j = 0 then 2 * dyadicSlack (groups M) 0 else dyadicSlack (groups M) (j - 1))
+  have hend : boundary (groups M) = valueAt 1 := by
+    simp [boundary, groups, dyadicSlack]
+  have hprev (j : ℕ) (hj : j < groups M) :
+      boundary j = valueAt (2 * dyadicSlack (groups M) j) := by
+    cases j with
+    | zero => rfl
+    | succ j =>
+      simp only [boundary, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+      rw [dyadicSlack_succ hj]
+  calc
+    _ = ∑ j ∈ range (groups M), (boundary (j + 1) - boundary j) := by
+      refine sum_congr rfl fun j hj => ?_
+      rw [hprev j (mem_range.mp hj)]
+      simp [boundary]
+    _ = _ := by
+      rw [sum_range_sub, hend]
+      rfl
+
 /-- The powers `2 ^ (3 * dyadicSlack m i)` of the groups after `j` sum to at most the power of
 the group `j`. -/
 theorem sum_slack_le {m : ℕ} (j : ℕ) : ∑ i ∈ Ico (j + 1) m, (2 : ℝ) ^ (3 * dyadicSlack m i) ≤

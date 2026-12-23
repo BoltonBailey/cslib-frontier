@@ -96,8 +96,8 @@ private theorem ready_score {v : VecTask P} (h : v.Ready p B Hz M) {i : ℕ}
 omit [Fact P.Prime] in
 private theorem rank_score (v : VecTask P) {i : ℕ} (hi : v.kind = .detector i) :
     (v.score i : RowTask P HP).rank + 1 ≤ v.rank HP.k := by
-  simp only [RowTask.rank, VecTask.rank, VecTask.score, RowKind.depth, hi, Bool.false_eq_true,
-    ↓reduceIte]
+  simp only [RowTask.rank, VecTask.rank, VecKind.rank, VecTask.score, RowKind.depth, hi,
+    Bool.false_eq_true, ↓reduceIte]
   omega
 
 variable (HP) in

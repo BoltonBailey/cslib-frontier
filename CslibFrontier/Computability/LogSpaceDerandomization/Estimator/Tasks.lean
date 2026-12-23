@@ -21,7 +21,8 @@ smaller budgets. No task asks for a matrix of the hierarchy itself.
 ## Main definitions
 
 * `RowTask`, `VecTask`: the tasks.
-* `RowTask.rank`, `VecTask.rank`: their ranks, which decrease along every line.
+* `RowTask.rank`, `VecTask.rank`: their ranks, which decrease along every line; `VecKind.rank`
+  is the vector rank by kind and stage.
 * `RowTask.truth`, `VecTask.truth`: the true tables and vectors.
 
 ## References
@@ -180,11 +181,15 @@ These are also the tasks with a preparation: every task but a score or a prepara
 @[expose] def RowTask.rank (τ : RowTask P HP) : ℕ :=
   1 + stageLag HP.k * τ.stage + τ.kind.depth HP.k + if τ.prep then 0 else 1
 
-/-- The rank of a vector task. -/
-@[expose] def VecTask.rank (T : ℕ) (v : VecTask P) : ℕ :=
-  1 + stageLag T * v.stage + match v.kind with
+/-- The rank of a vector task of kind `k` at stage `stage`, with `T` rounds. -/
+@[expose] def VecKind.rank (T stage : ℕ) (k : VecKind) : ℕ :=
+  1 + stageLag T * stage + match k with
     | .detector i => 12 + 6 * i
     | .reward => 0
+
+/-- The rank of a vector task. -/
+@[expose] def VecTask.rank (T : ℕ) (v : VecTask P) : ℕ :=
+  v.kind.rank T v.stage
 
 /-! ### Truth -/
 

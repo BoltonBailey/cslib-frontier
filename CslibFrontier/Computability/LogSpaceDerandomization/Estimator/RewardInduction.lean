@@ -347,7 +347,7 @@ private theorem rank_reward (hk : v.kind = .reward) (hl : v.stage = l + 1) (i : 
   have hl' : v.stage - 1 = l := by omega
   have h : stageLag HP.k * (l + 1) = stageLag HP.k * l + stageLag HP.k := Nat.mul_succ _ _
   refine ⟨?_, ?_, ?_, fun i' hi' => ?_⟩ <;>
-    simp only [RowTask.rank, VecTask.rank, VecTask.corr, VecTask.same, VecTask.next,
+    simp only [RowTask.rank, VecTask.rank, VecKind.rank, VecTask.corr, VecTask.same, VecTask.next,
       sourceDetector, RowKind.depth, hk, hl, Nat.add_sub_cancel, h, Bool.false_eq_true,
       ↓reduceIte] <;> unfold stageLag <;> omega
 

@@ -28,6 +28,7 @@ remain model obligations. This does not construct the recursive estimator or its
 
 ## Main results
 
+* `Cslib.conditionalWalk_smul`: a common scalar commutes with the walk.
 * `Cslib.expect_conditionalWalk_sub_mean_pow_four_le`: actual conditional graph contraction.
 * `Cslib.rowNormPow_conditionalWalk_le_sum`: nonuniform gaps retain exact densities.
 * `Cslib.rowNormPow_conditionalWalk_le_raw`: uniform contraction from raw input moments.
@@ -87,6 +88,16 @@ theorem conditionalWalk_coe [Fintype D]
     conditionalWalk X Y G t F σ.val x y =
       ((G x y).walk ^ (2 * t x y)) (fun τ => F τ.val x y) σ := by
   simp only [conditionalWalk, dite_eq_left σ.property, Subtype.coe_eta]
+
+/-- A common scalar commutes with the walk on the retained-pair slice. -/
+theorem conditionalWalk_smul [Fintype D]
+    (G : ∀ x y, RotationMap (RetainedPairSlice X Y x y) D) (t : V → V → ℕ)
+    (F : Ω → V → V → ℝ) (r : ℝ) (σ : Ω) (x y : V) :
+    conditionalWalk X Y G t (r • F) σ x y = r * conditionalWalk X Y G t F σ x y := by
+  unfold conditionalWalk
+  split_ifs
+  · exact congrFun (map_smul ((G x y).walk ^ (2 * t x y)) r (fun τ => F τ.val x y)) _
+  · rw [mul_zero]
 
 /-- The graph's uniform vertex average is precisely the conditional finite-set average. -/
 theorem expect_retainedPairSlice (x y : V) (f : Ω → ℝ) :

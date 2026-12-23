@@ -20,6 +20,8 @@ in bin zero or bin one. A preparation, direct or negative line reads one earlier
 reads its right row at the midpoint reached by its left row, and multiplies by the midpoint
 factor. A copy reads its row and the source detectors at the parent of the cursor, and multiplies
 by the copy weight.
+The midpoint factor times two normalized operands, without the change of unit, also gives the
+terms of the midpoint lines of rewards.
 
 ## Main definitions
 
@@ -27,11 +29,13 @@ by the copy weight.
   row port positions, and the digits of row ports and vectors.
 * `DescriptorRead.Agrees`: the answers agree with a port system and its estimates below a budget.
 * `Desc.portDigits`: the digits of the value operand of a descriptor.
+* `midpointProductDigits`: the digits of the midpoint factor times two normalized operands.
 
 ## Main results
 
 * `Desc.portDigits_value`: the digits represent the value of the term, in the unit `2 ^ c`, at
   every descriptor with an endpoint.
+* `midpointProductDigits_value`: the digits of a midpoint product represent it.
 -/
 
 public section
@@ -74,10 +78,14 @@ theorem exactBinDigit_value (HP : FourthRootHierarchyParams 16 1 16 32 8) {c k n
 /-! ### Products -/
 
 /-- The product of the midpoint factor `P ^ 4 / (2 ^ l * side P l) ^ 4` with the two operands, in
-the unit `2 ^ c` of the operands. -/
+their unit. -/
+@[expose] def midpointProductExpr (P l : ℕ) : NumExpr Bool :=
+  .mul (.const (P ^ 4) ((2 ^ l * sideData P l) ^ 4)) (.mul (.leaf false) (.leaf true))
+
+/-- The product of the midpoint factor with the two operands, in the unit `2 ^ c` of the
+operands. -/
 @[expose] def productExpr (c P l : ℕ) : NumExpr Bool :=
-  .add (c + 1) 1 (.mul (.const (P ^ 4) ((2 ^ l * sideData P l) ^ 4))
-    (.mul (.leaf false) (.leaf true))) (.const 0 1)
+  .add (c + 1) 1 (midpointProductExpr P l) (.const 0 1)
 
 private theorem midScale_eq (P l : ℕ) [Fact P.Prime] :
     ((P ^ 4 : ℕ) : ℝ) / (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) = midScale P l := by
@@ -86,6 +94,24 @@ private theorem midScale_eq (P l : ℕ) [Fact P.Prime] :
   rw [midScale, rate, gridMass, sideData_eq_side]
   push_cast
   field_simp
+
+/-- The midpoint product is normalized for normalized operands, with the value of the midpoint
+factor times their product. -/
+private theorem midpointProductExpr_spec (P l : ℕ) [Fact P.Prime] {f : Bool → ℝ}
+    (hl : |f false| ≤ 1) (hr : |f true| ≤ 1) :
+    (midpointProductExpr P l).Valid f ∧
+      (midpointProductExpr P l).eval f = midScale P l * (f false * f true) := by
+  have hs : 0 < sideData P l := by
+    rw [sideData_eq_side]
+    exact side_pos P l (Fact.out : P.Prime).pos
+  have hden' : 0 < (2 ^ l * sideData P l) ^ 4 := by positivity
+  have hden : (0 : ℝ) < (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) := by exact_mod_cast hden'
+  have hmid : ((P ^ 4 : ℕ) : ℝ) ≤ (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) := by
+    rw [← div_le_one hden, midScale_eq]
+    exact (midScale_mem (P := P) l).2
+  refine ⟨⟨⟨by exact_mod_cast hmid, hden'⟩, hl, hr⟩, ?_⟩
+  change ((P ^ 4 : ℕ) : ℝ) / (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) * (f false * f true) = _
+  rw [midScale_eq]
 
 /-- The digits of the product of a product line. -/
 @[expose] def productDigits (c P l : ℕ) (left right : ℕ → Dig) : ℕ → Dig :=
@@ -107,36 +133,41 @@ theorem productDigits_value (c P l : ℕ) [Fact P.Prime] {left right : ℕ → D
   have hn {z : ℝ} (hz : |z| ≤ 2 ^ c) : |z / 2 ^ c| ≤ 1 := by
     rw [abs_div, abs_of_pos hU, div_le_one hU]
     exact hz
-  have hs : 0 < sideData P l := by
-    rw [sideData_eq_side]
-    exact side_pos P l (Fact.out : P.Prime).pos
-  have hden' : 0 < (2 ^ l * sideData P l) ^ 4 := by positivity
-  have hden : (0 : ℝ) < (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) := by exact_mod_cast hden'
-  have hmid : ((P ^ 4 : ℕ) : ℝ) ≤ (((2 ^ l * sideData P l) ^ 4 : ℕ) : ℝ) := by
-    rw [← div_le_one hden, midScale_eq]
-    exact (midScale_mem (P := P) l).2
+  obtain ⟨hmv, hme⟩ := midpointProductExpr_spec P l (f := f) (hf.1 ▸ hn ha')
+    (hf.2 ▸ hn hb')
   have heval : (productExpr c P l).eval f = midScale P l * (a * b) / 2 ^ c := by
-    simp only [productExpr, NumExpr.eval, Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat, hf.1, hf.2]
-    rw [← midScale_eq P l]
-    push_cast
+    simp only [productExpr, NumExpr.eval, hme, hf.1, hf.2, Nat.cast_zero, Nat.cast_one,
+      zero_div, add_zero]
     field_simp
     ring
   have hvalid : (productExpr c P l).Valid f := by
-    have hl : |f false| ≤ 1 := by
-      rw [hf.1]
-      exact hn ha'
-    have hr : |f true| ≤ 1 := by
-      rw [hf.2]
-      exact hn hb'
-    refine ⟨⟨⟨by exact_mod_cast hmid, hden'⟩, hl, hr⟩, ⟨zero_le_one, one_pos⟩, le_rfl, ?_⟩
-    · change |(productExpr c P l).eval f| ≤ 1
-      rw [heval]
-      exact hn hab
+    refine ⟨hmv, ⟨zero_le_one, one_pos⟩, le_rfl, ?_⟩
+    change |(productExpr c P l).eval f| ≤ 1
+    rw [heval]
+    exact hn hab
   unfold productDigits
   rw [NumExpr.streamVal_digits _ hvalid]
   change (2 : ℝ) ^ c * (productExpr c P l).eval f = _
   rw [heval]
   field_simp
+
+/-- The digits of the product of the midpoint factor with two operands, in their unit. -/
+@[expose] def midpointProductDigits (P l : ℕ) (left right : ℕ → Dig) : ℕ → Dig :=
+  (midpointProductExpr P l).digits fun b => if b then right else left
+
+/-- The digits of a midpoint product represent the midpoint factor times the product of the two
+operands, when the operands are normalized. -/
+theorem midpointProductDigits_value (P l : ℕ) [Fact P.Prime] {left right : ℕ → Dig} {a b : ℝ}
+    (ha : streamVal (fun t => (left t).val) = a) (hb : streamVal (fun t => (right t).val) = b)
+    (ha' : |a| ≤ 1) (hb' : |b| ≤ 1) :
+    streamVal (fun t => (midpointProductDigits P l left right t).val) =
+      midScale P l * (a * b) := by
+  let f : Bool → ℝ := fun o => streamVal fun t => ((if o then right else left) t).val
+  have hl : f false = a := ha
+  have hr : f true = b := hb
+  obtain ⟨hvalid, heval⟩ := midpointProductExpr_spec P l (f := f) (hl ▸ ha') (hr ▸ hb')
+  unfold midpointProductDigits
+  rw [NumExpr.streamVal_digits _ hvalid, heval, hl, hr]
 
 /-! ### Copies -/
 

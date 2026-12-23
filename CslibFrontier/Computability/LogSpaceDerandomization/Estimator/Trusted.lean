@@ -356,7 +356,7 @@ theorem rank_weight (hs : τ.stage ≠ 0) {i : ℕ} (hi : i < HP.k) (F : RowFram
   have h : stageLag HP.k * τ.stage = stageLag HP.k * l + stageLag HP.k := by
     rw [hl, Nat.mul_succ]
   have h' : τ.stage - 1 = l := by omega
-  simp only [RowTask.rank, VecTask.rank, sourceDetector, h, h']
+  simp only [RowTask.rank, VecTask.rank, VecKind.rank, sourceDetector, h, h']
   unfold stageLag
   omega
 
@@ -370,13 +370,13 @@ theorem rank_multiplier {n : ℕ} (hn : τ.detectors = some n) {i : ℕ} (hi : i
   | pilotCorr j =>
     obtain rfl : j + 1 = n := by simpa [RowTask.detectors] using hn
     have hj : j < HP.k := hv
-    simp only [RowTask.rank, VecTask.rank, terminalDetector, RowKind.depth, Bool.false_eq_true,
-      ↓reduceIte]
+    simp only [RowTask.rank, VecTask.rank, VecKind.rank, terminalDetector, RowKind.depth,
+      Bool.false_eq_true, ↓reduceIte]
     omega
   | corr j =>
     obtain rfl : HP.k = n := by simpa [RowTask.detectors] using hn
-    simp only [RowTask.rank, VecTask.rank, terminalDetector, RowKind.depth, Bool.false_eq_true,
-      ↓reduceIte]
+    simp only [RowTask.rank, VecTask.rank, VecKind.rank, terminalDetector, RowKind.depth,
+      Bool.false_eq_true, ↓reduceIte]
     omega
   | bin => simp [RowTask.detectors] at hn
   | copyBin j => simp [RowTask.detectors] at hn

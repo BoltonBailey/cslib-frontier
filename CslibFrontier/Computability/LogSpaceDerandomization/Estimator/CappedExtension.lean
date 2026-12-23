@@ -37,7 +37,7 @@ preserves coverage.
 
 ## Main results
 
-* `DescriptorRead.Agrees.mono`: agreement at a larger slack.
+* `DescriptorRead.Agrees.mono`: agreement below a lower budget at a larger slack.
 * `encodedStreams_value`: the streams represent the final clamped row and its default.
 * `encodedStreams_inputs`: the final positions list the clamped row, and the streams are
   normalised.
@@ -126,8 +126,10 @@ variable {P N : ℕ} [Fact P.Prime] {HP : FourthRootHierarchyParams 16 1 16 32 8
   {B : HierarchyBase HP} {E : ℕ → Estimates P HP} {read : DescriptorRead HP.m}
   {Q : PortSystem P B N} {c M d : ℕ}
 
-/-- Agreement at a slack gives agreement at every larger slack. -/
-theorem mono {d' : ℕ} (h : read.Agrees Q E c M d) (hd : d ≤ d') : read.Agrees Q E c M d' where
+/-- Agreement below a budget at a slack gives agreement below every lower budget at every larger
+slack. -/
+theorem mono {M' d' : ℕ} (h : read.Agrees Q E c M d) (hM : M' ≤ M) (hd : d ≤ d') :
+    read.Agrees Q E c M' d' where
   basePort := h.basePort
   baseCount_le := h.baseCount_le
   stage := h.stage
@@ -148,7 +150,7 @@ private theorem encodedCandidateRow_term (Q : PortSystem P B N) (p : EstimatorPa
     (hread : read.Agrees Q E c M 1) :
     (encodedCandidateRow read p N τ M σ x).term = descPos Q p τ M σ x := by
   funext j e
-  have agree := hread.mono (dyadicSlack_pos (groups M) j)
+  have agree := hread.mono le_rfl (dyadicSlack_pos (groups M) j)
   change Option.map Nat.cast (Desc.encodedEndpoint _ read.basePort p _ _ N M _ P _
     read.position x.val) = descPos Q p τ M σ x j e
   have hid : (Nat.cast ∘ ZMod.val : ZMod P → ZMod P) = id := funext ZMod.natCast_zmod_val
@@ -207,7 +209,7 @@ theorem encodedStreams_value (Q : PortSystem P B N) (p : EstimatorParams)
   have hΔ k (hk : k < groups M) y ν := abs_taskRowIncrement_le_clampRange
     (B := B) (E := E) (p := p) (M := M) hb hζ0.le hζ1 hE τ σ x y hk ν
   have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk
-    hline hb hζ hE (hread.mono (dyadicSlack_pos _ k))
+    hline hb hζ hE (hread.mono le_rfl (dyadicSlack_pos _ k))
   obtain ⟨-, -, hdefault, hentry⟩ := ClampedRowDigits.iterate_spec X concreteParams.K _ ηBits M
     inc (NormalizedRow.rank_pos concreteParams) hΔ hinc (groups M) le_rfl
   have hunit : clampRange (c + 4 + margin) M (groups M - 1) = U := clampRange_last _ M
@@ -258,7 +260,7 @@ private theorem encodedPos_eq (Q : PortSystem P B N) (p : EstimatorParams)
     have hΔ k (hk : k < groups M) y ν := abs_taskRowIncrement_le_clampRange
       (B := B) (E := E) (p := p) (M := M) hb hζ0.le hζ1 hE τ σ x y hk ν
     have hinc k (hk : k < groups M) y ν := descriptorDigits_increment Q p τ σ x y ν hcover hk
-      hline hb hζ hE (hread.mono (dyadicSlack_pos _ k))
+      hline hb hζ hE (hread.mono le_rfl (dyadicSlack_pos _ k))
     exact (ClampedRowDigits.iterate_spec X concreteParams.K _ ηBits M inc
       (NormalizedRow.rank_pos concreteParams) hΔ hinc (groups M) le_rfl).1 j hj
   · unfold encodedPos
