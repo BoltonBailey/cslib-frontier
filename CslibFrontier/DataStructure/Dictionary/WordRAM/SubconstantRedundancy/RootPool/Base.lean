@@ -53,8 +53,10 @@ subsequent `RootPool` layers.
 * `RootPoolRep.congr`, `poolSlotOf_spec`: bitstream-slice congruence and slot-resolution injectivity
   for `RootPoolRep`.
 * `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`, `rootPool_two_lt_pow`,
-  `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`: word-encoding, tail-directory injectivity,
-  and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
+  `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`, `dirRootSlabIdx_lt_slabOwnerRootOff`,
+  `dirRootSlabIdx_lt_poolDirFields`, `dirRootTailPosIdx_lt_tailOwnerRootOff`,
+  `dirRootTailPosIdx_lt_poolDirFields`, `poolLocate_aux_bounds`: word-encoding, tail-directory
+  injectivity, and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
 * `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
   `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
   `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple` and
@@ -285,6 +287,29 @@ theorem dir_slabCnt_lt_poolDirFields {e : RootPoolEnv} {u : ℕ} (hu : u < e.num
     dirSlabCntIdx u < poolDirFields e := by
   wram_omega
 
+/-- For `u < e.numRoots` and `j < maxRootSlabs e`, `dirRootSlabIdx e u j` lies strictly below the
+slab-owner region `dirSlabOwnerRootOff e`. -/
+theorem dirRootSlabIdx_lt_slabOwnerRootOff {e : RootPoolEnv} {u j : ℕ} (hu : u < e.numRoots)
+    (hj : j < maxRootSlabs e) : dirRootSlabIdx e u j < dirSlabOwnerRootOff e := by
+  wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := maxRootSlabs e) hu]
+
+/-- For `u < e.numRoots` and `j < maxRootSlabs e`, `dirRootSlabIdx e u j < poolDirFields e`. -/
+theorem dirRootSlabIdx_lt_poolDirFields {e : RootPoolEnv} {u j : ℕ} (hu : u < e.numRoots)
+    (hj : j < maxRootSlabs e) : dirRootSlabIdx e u j < poolDirFields e := by
+  wram_omega [dirRootSlabIdx_lt_slabOwnerRootOff hu hj]
+
+/-- For `u < e.numRoots` and `ord < 2 * e.slabSize`, `dirRootTailPosIdx e u ord` lies strictly
+below the tail-owner region `dirTailOwnerRootOff e`. -/
+theorem dirRootTailPosIdx_lt_tailOwnerRootOff {e : RootPoolEnv} {u ord : ℕ} (hu : u < e.numRoots)
+    (hord : ord < 2 * e.slabSize) : dirRootTailPosIdx e u ord < dirTailOwnerRootOff e := by
+  wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * e.slabSize) hu]
+
+/-- For `u < e.numRoots` and `ord < 2 * e.slabSize`,
+`dirRootTailPosIdx e u ord < poolDirFields e`. -/
+theorem dirRootTailPosIdx_lt_poolDirFields {e : RootPoolEnv} {u ord : ℕ} (hu : u < e.numRoots)
+    (hord : ord < 2 * e.slabSize) : dirRootTailPosIdx e u ord < poolDirFields e := by
+  wram_omega [dirRootTailPosIdx_lt_tailOwnerRootOff hu hord]
+
 private theorem rootPool_w_pos {w totalBits V : ℕ} {e : RootPoolEnv}
     (hv : RootPoolEnvValid w totalBits V e) : 0 < w :=
   lt_of_lt_of_le hv.hptr_pos hv.hptr_w
@@ -413,16 +438,13 @@ private theorem rootPoolRep_of_dir_congr {V : ℕ} {e : RootPoolEnv} {counts : �
   have hd1 := hdir dirTUsedIdx (by wram_omega)
   have hq {u₁} (hu : u₁ < e.numRoots) := hdir _ (dir_slabCnt_lt_poolDirFields hu)
   have hrslab {u₁ j} (hu : u₁ < e.numRoots) (hj : j < readDirField e mem (dirSlabCntIdx u₁)) :=
-    hdir (dirRootSlabIdx e u₁ j)
-      (by wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := maxRootSlabs e) hu,
-        rootPool_j_lt_maxRootSlabs hrep hu hj])
+    hdir _ (dirRootSlabIdx_lt_poolDirFields hu (rootPool_j_lt_maxRootSlabs hrep hu hj))
   have hsor {s} (hs : s < readDirField e mem dirSUsedIdx) :=
     hdir (dirSlabOwnerRootIdx e s) (by wram_omega [rootPool_s_lt_maxPoolSlabs hrep hs])
   have hsoo {s} (hs : s < readDirField e mem dirSUsedIdx) :=
     hdir (dirSlabOwnerOrdIdx e s) (by wram_omega [rootPool_s_lt_maxPoolSlabs hrep hs])
   have hrtail {u₁ ord} (hu : u₁ < e.numRoots) (hord : ord < 2 * e.slabSize) :=
-    hdir (dirRootTailPosIdx e u₁ ord)
-      (by wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * e.slabSize) hu])
+    hdir _ (dirRootTailPosIdx_lt_poolDirFields hu hord)
   have htor {t} (ht : t < readDirField e mem dirTUsedIdx) :=
     hdir (dirTailOwnerRootIdx e t) (by wram_omega [htu])
   have htoo {t} (ht : t < readDirField e mem dirTUsedIdx) :=
@@ -840,13 +862,12 @@ private theorem poolLocateSlot_bounds {w totalBits V : ℕ} {e : RootPoolEnv}
         (dirRootTailPosIdx e u₁ (idx - readDirField e mem (dirSlabCntIdx u₁) * e.slabSize)) <
         e.poolCap) := by
   have hst := hrep.st_eq.trans_le hrep.sum_le
-  refine ⟨fun hlt => by
-      wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := maxRootSlabs e) hu,
-        rootPool_j_lt_maxRootSlabs hrep hu ((Nat.div_lt_iff_lt_mul hv.hslab).mpr hlt)],
+  refine ⟨fun hlt => dirRootSlabIdx_lt_poolDirFields hu
+      (rootPool_j_lt_maxRootSlabs hrep hu ((Nat.div_lt_iff_lt_mul hv.hslab).mpr hlt)),
     fun hlt => (poolSlotOf_slab_lt_slabUsed hv.hslab hrep hu hlt).trans_le (by omega),
     fun hnlt => by
       have h2K := (hrep.root_bounds u₁ hu).2.2.1
-      wram_omega [Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * e.slabSize) hu],
+      exact dirRootTailPosIdx_lt_poolDirFields hu (by omega),
     fun hnlt => by
       have ht := (hrep.tail_fwd u₁ hu
         (idx - readDirField e mem (dirSlabCntIdx u₁) * e.slabSize) (by omega)).1
@@ -874,7 +895,10 @@ private theorem poolLocateSlot_framedTriple {w totalBits V : ℕ} {e : RootPoolE
       fun t t₂ ⟨htp, ht₂⟩ => ?_).bind_same (c₂ := 0)
     exact FramedTriple.pure ⟨by rw [htp, ite_eq_right hlt], ht₂⟩
 
-private theorem poolLocate_aux_bounds {e : RootPoolEnv} (hu_pos : 0 < e.numRoots)
+/-- Auxiliary directory-offset bounds (`tableCap1 / slabSize + 1`, `poolCap / slabSize + 1`,
+expanded `dirRootTailPosOff`, and `2 * slabSize`) strictly below `poolDirFields e` when
+`0 < e.numRoots` and `1 ≤ e.slabSize`. -/
+theorem poolLocate_aux_bounds {e : RootPoolEnv} (hu_pos : 0 < e.numRoots)
     (hK : 1 ≤ e.slabSize) :
     e.tableCap1 / e.slabSize + 1 < poolDirFields e ∧
     e.poolCap / e.slabSize + 1 < poolDirFields e ∧

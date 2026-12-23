@@ -257,10 +257,6 @@ def poolPushBackGenProg : RootPoolEnv × (ℕ × (ℕ × ℕ)) → Memory.Prog U
       (∑ u ∈ range e.numRoots, counts u) + 1 ≤ e.poolCap ∧
       val < V
 
-private theorem dirRootSlabIdx_lt_sor {e : RootPoolEnv} {u j : ℕ} (hu : u < e.numRoots)
-    (hj : j < maxRootSlabs e) : dirRootSlabIdx e u j < dirSlabOwnerRootOff e := by
-  wram_omega [(Nat.add_lt_add_left hj _).trans_le (Nat.add_one_mul u _ ▸ Nat.mul_le_mul_right _ hu)]
-
 private theorem tailInsert_val_eq {u₁ count_b val K : ℕ} {q : ℕ → ℕ} {vals : ℕ → ℕ → ℕ}
     (hqK : q u₁ * K ≤ count_b) (u o : ℕ) :
     Function.update (fun u o => vals u (q u * K + o)) u₁
@@ -390,7 +386,7 @@ theorem RootPoolRep.preserveSlabs_of_tailOp {V : ℕ} {e : RootPoolEnv}
     have h_slabs := hrep.preserveOldSlabs (vals' := vals') rfl
       (fun u hu j hj => hd1_q u hu ▸ hj) hsu1.symm.le
       (fun u hu j hj =>
-        have := dirRootSlabIdx_lt_sor hu (lt_div_max_succ hj.le hslab
+        have := dirRootSlabIdx_lt_slabOwnerRootOff hu (lt_div_max_succ hj.le hslab
           ((hrep.root_bounds u hu).2.1.trans (hrep.root_bounds u hu).1))
         hd1_oth _ (by wram_omega) (by wram_omega))
       (fun _ _ => hd1_oth _ (by wram_omega) (by wram_omega))
@@ -551,7 +547,8 @@ private theorem promote_old_dir_eq {V u₁ : ℕ} {e : RootPoolEnv}
   have hd {x} (hx : _) :=
     let ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ne6_of_chain Nat.zero_lt_one
       (Nat.lt_add_right u₁ Nat.one_lt_two) (Nat.add_lt_add_left hu 2)
-      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) (dirRootSlabIdx_lt_sor hu hq_lt)
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _))
+      (dirRootSlabIdx_lt_slabOwnerRootOff hu hq_lt)
       (Nat.le_add_right _ _) (Nat.add_lt_add_left hs_lt _)
       (Nat.le_add_right _ _) (Nat.add_lt_add_left hs_lt _) (x := x) hx
     (hd2_oth x h1 h2 h3 h4 h5 h6 h7).trans (hd1_oth x h7 h2)
@@ -564,7 +561,7 @@ private theorem promote_old_dir_eq {V u₁ : ℕ} {e : RootPoolEnv}
   have hjm := lt_div_max_succ hj.le hv_hslab
     ((hrep.root_bounds u hu_lt).2.1.trans (hrep.root_bounds u hu_lt).1)
   refine hd (Or.inr (Or.inl ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
-    dirRootSlabIdx_lt_sor hu_lt hjm, fun heq => ?_⟩))
+    dirRootSlabIdx_lt_slabOwnerRootOff hu_lt hjm, fun heq => ?_⟩))
   have heq' : u * maxRootSlabs e + j =
       u₁ * maxRootSlabs e + readDirField e mem₀ (dirSlabCntIdx u₁) :=
     Nat.add_left_cancel ((Nat.add_assoc _ _ _).symm.trans (heq.trans (Nat.add_assoc _ _ _)))

@@ -260,7 +260,7 @@ private theorem demote_slab_dir_range {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) 
     dirRootSlabOff e ≤ dirSlabOwnerOrdIdx e sb ∧ dirSlabOwnerOrdIdx e sb < dirRootTailPosOff e := by
   have hsbm : sb < maxPoolSlabs e := lt_div_max_succ (Nat.le_succ sb) hs hsb
   have hjm : j < maxRootSlabs e := lt_div_max_succ (Nat.le_succ j) hs hj
-  wram_omega [slab_slot_lt (Nat.mul_le_mul_right (maxRootSlabs e) hu) hjm]
+  wram_omega [dirRootSlabIdx_lt_slabOwnerRootOff hu hjm]
 
 private theorem demote_hdr_dir_bounds {e : RootPoolEnv} {u : ℕ} (hu : u < e.numRoots) :
     dirSUsedIdx < dirRootSlabOff e ∧ dirTUsedIdx < dirRootSlabOff e ∧

@@ -107,7 +107,7 @@ private theorem dir_hdr_bounds {e : RootPoolEnv} {u₁ q s : ℕ} (hK : 1 ≤ e.
     (slab_caps_eq hK).1 ▸ Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hK).mpr hqK)
   have hs : s + 1 < maxPoolSlabs e :=
     (slab_caps_eq hK).2 ▸ Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hK).mpr hsK)
-  wram_omega [Nat.add_one_mul u₁ (maxRootSlabs e) ▸ Nat.mul_le_mul_right (maxRootSlabs e) hu]
+  wram_omega [dirRootSlabIdx_lt_slabOwnerRootOff hu (Nat.lt_of_succ_lt hq)]
 
 private theorem dir_tail_bounds {e : RootPoolEnv} {u₁ ord t : ℕ} (hu : u₁ < e.numRoots)
     (hord : ord < 2 * e.slabSize) (ht : t < tailDirCap e) :
@@ -116,7 +116,7 @@ private theorem dir_tail_bounds {e : RootPoolEnv} {u₁ ord t : ℕ} (hu : u₁ 
     dirRootTailPosOff e ≤ dirRootTailPosIdx e u₁ ord ∧
     dirRootTailPosIdx e u₁ ord < dirTailOwnerRootOff e ∧
     dirRootTailPosIdx e u₁ ord < dirTailOwnerOrdIdx e t := by
-  wram_omega [Nat.add_one_mul u₁ (2 * e.slabSize) ▸ Nat.mul_le_mul_right (2 * e.slabSize) hu]
+  wram_omega [dirRootTailPosIdx_lt_tailOwnerRootOff hu hord]
 
 private theorem rootPool_ptr_bounds {e : RootPoolEnv} (hK : 1 ≤ e.slabSize)
     (hptr : RootPoolPtrBounds e) {u₁ : ℕ} (hu : u₁ < e.numRoots) :

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Base
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -160,8 +159,7 @@ theorem PoolRawTailRep.congr {V : ℕ} {e : RootPoolEnv} {lowBound : ℕ}
   refine ⟨hd1.symm ▸ hraw.low_le, hraw.active_bounds, fun u ord hao => ?_, fun t ht => ?_⟩
   · obtain ⟨hu, hord, _⟩ := hraw.active_bounds u ord hao
     obtain ⟨ht_lt, htor, htoo, hpv⟩ := hraw.tail_fwd u ord hao
-    have hm : u * (2 * e.slabSize) + ord < e.numRoots * (2 * e.slabSize) := by stride_omega
-    rw [hdir _ (by wram_omega) (by wram_omega [hm]), hd1,
+    rw [hdir _ (by wram_omega) (dirRootTailPosIdx_lt_poolDirFields hu hord), hd1,
       hdir _ (by wram_omega) (by wram_omega [hraw.tUsed_lt]),
       hdir _ (by wram_omega) (by wram_omega [hraw.tUsed_lt]),
       hval _ (by wram_omega [hraw.low_le]) (by wram_omega [hraw.low_le])]
@@ -169,12 +167,9 @@ theorem PoolRawTailRep.congr {V : ℕ} {e : RootPoolEnv} {lowBound : ℕ}
   · rw [hd1] at ht
     obtain ⟨hao, htp⟩ := hraw.tail_bwd t ht
     obtain ⟨hu, hord, _⟩ := hraw.active_bounds _ _ hao
-    have hm : readDirField e mem (dirTailOwnerRootIdx e t) * (2 * e.slabSize) +
-        readDirField e mem (dirTailOwnerOrdIdx e t) < e.numRoots * (2 * e.slabSize) := by
-      stride_omega
     rw [hdir _ (by wram_omega) (by wram_omega [hraw.tUsed_lt]),
       hdir _ (by wram_omega) (by wram_omega [hraw.tUsed_lt]),
-      hdir _ (by wram_omega) (by wram_omega [hm])]
+      hdir _ (by wram_omega) (dirRootTailPosIdx_lt_poolDirFields hu hord)]
     exact ⟨hao, htp⟩
 
 /-- Transfer `PoolRawTailRep` across a weaker lower bound `lowBound' ≤ lowBound` and equivalent
@@ -343,7 +338,7 @@ private theorem writeTailEntry_framedTriple {w totalBits V : ℕ} {e : RootPoolE
         readBitsAt e.streamBase off width w t.mem =
           readBitsAt e.streamBase off width w s.mem) := by
   obtain ⟨_, hm2, hm3, _, hmul, _, _, _, _, _, _⟩ := rootPool_tail_valid_bounds hv (by omega)
-  have hm : u * (2 * e.slabSize) + ord < e.numRoots * (2 * e.slabSize) := by stride_omega
+  have hrt := dirRootTailPosIdx_lt_tailOwnerRootOff hu hord
   dsimp only [writeTailEntryProg]
   rw [pure_bind, pure_bind, pure_bind, pure_bind, pure_bind, dirRootTailPosOff_eq hv.hslab]
   change Memory.FramedTriple w s (writePoolSlotGenProg (e, (e.poolCap - 1 - tSlot, val)) >>=
@@ -353,8 +348,8 @@ private theorem writeTailEntry_framedTriple {w totalBits V : ℕ} {e : RootPoolE
     fun _ => writeDirFieldGenProg (e, (dirTUsedIdx, newTUsed))) (4 + (4 + (4 + (4 + 4)))) _ _
   refine (((writePoolSlot_framedTriple hv hwf hfr (by omega) hval).wellFormed hwf).mono le_rfl
     fun _ t₁ ⟨⟨hfr1, hp0, hp_oth, hd_0, hdis0⟩, hwf1⟩ => ?_).bind_same
-  refine framed_writeDir hv hwf1 (hfr1 ▸ hfr) (by wram_omega) (by wram_omega)
-    fun t₂ hwf2 hfr2 htp2 hd_2 hp_2 hdis2 => ?_
+  refine framed_writeDir hv hwf1 (hfr1 ▸ hfr) (dirRootTailPosIdx_lt_poolDirFields hu hord)
+    (by wram_omega) fun t₂ hwf2 hfr2 htp2 hd_2 hp_2 hdis2 => ?_
   refine framed_writeDir hv hwf2 (hfr2 ▸ hfr1 ▸ hfr) (by wram_omega) (by wram_omega)
     fun t₃ hwf3 hfr3 htr3 hd_3 hp_3 hdis3 => ?_
   refine framed_writeDir hv hwf3 (hfr3 ▸ hfr2 ▸ hfr1 ▸ hfr) (by wram_omega) (by wram_omega)
@@ -372,8 +367,9 @@ private theorem writeTailEntry_framedTriple {w totalBits V : ℕ} {e : RootPoolE
     by rw [hd_5 _ (by wram_omega), hd_4 _ (by wram_omega), htr3],
     by rw [hd_5 _ (by wram_omega), hto4], htu5,
     fun u' hu' o' ho' hne =>
-      have hm' : u' * (2 * e.slabSize) + o' < e.numRoots * (2 * e.slabSize) := by stride_omega
-      hd_oth _ (by wram_omega) (fun h => hne (dirRootTailPosIdx_inj ho' hord h))
+      have := dirRootTailPosIdx_lt_tailOwnerRootOff hu' ho'
+      hd_oth _ (dirRootTailPosIdx_lt_poolDirFields hu' ho')
+        (fun h => hne (dirRootTailPosIdx_inj ho' hord h))
         (by wram_omega) (by wram_omega) (by wram_omega),
     fun t' ht' hne =>
       ⟨hd_oth _ (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega) (by wram_omega),
@@ -480,7 +476,7 @@ theorem realizes_poolRawTailInsertGen :
     have hpc_w : e.poolCap < 2 ^ w := by
       have h6 := rootPool_coord_fit hwords 6
       rwa [encRootPoolEnv_coord_6] at h6
-    have hm_t : u₁ * (2 * e.slabSize) + ord < e.numRoots * (2 * e.slabSize) := by stride_omega
+    have hrt := dirRootTailPosIdx_lt_tailOwnerRootOff hu hord
     try rw [dirRootTailPosOff_eq hv.hslab] at *
     simp only [← hm1, ← hm2] at *
     try simp only [ReadDirFieldPre, WritePoolSlotPre, WriteDirFieldPre,
@@ -613,9 +609,7 @@ private theorem realizes_rawTailSwapTopGen :
     have hpc_w : e.poolCap < 2 ^ w := by
       have h6 : Fits w (encRawTailSwapArgs ⟨e, vRem, tRem, tTop⟩ 6) := hwords 6
       rwa [encRawTailSwapArgs_coord_6] at h6
-    have hm_top : readDirField e s.mem (dirTailOwnerRootIdx e tTop) * (2 * e.slabSize) +
-        readDirField e s.mem (dirTailOwnerOrdIdx e tTop) < e.numRoots * (2 * e.slabSize) := by
-      stride_omega
+    have hrt_top := dirRootTailPosIdx_lt_tailOwnerRootOff hu_top ho_top
     have hvTop_lt : readPoolSlot e s.mem (e.poolCap - 1 - tTop) < V := htp_top ▸ hpv_top ▸ hval_top
     try rw [dirRootTailPosOff_eq hv.hslab] at *
     simp only [← hm1, ← hm2] at *
@@ -684,7 +678,6 @@ theorem poolRawTailRemove_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
   obtain ⟨ht_rem, _, _, hpv_rem⟩ := hraw.tail_fwd u₁ ord hact
   have hlow := hraw.low_le
   have htu_lt_cap := hraw.tUsed_lt
-  have hm : u₁ * (2 * e.slabSize) + ord < e.numRoots * (2 * e.slabSize) := by stride_omega
   dsimp only [poolRawTailRemoveGenProg]
   rw [pure_bind, pure_bind, pure_bind, dirRootTailPosOff_eq hv.hslab,
     show readDirFieldGenProg (e, 1) = readDirFieldGenProg (e, dirTUsedIdx) from rfl,
@@ -692,7 +685,8 @@ theorem poolRawTailRemove_framedTriple {w totalBits V lowBound : ℕ} {e : RootP
     show (32 : ℕ) = 2 + (2 + (2 + 26)) from rfl]
   refine framed_readDir hv hfr (by wram_omega) ?_
   rw [pure_bind]
-  refine framed_readDir hv hfr (by wram_omega) (framed_readPool hv hfr (by omega) ?_)
+  refine framed_readDir hv hfr (dirRootTailPosIdx_lt_poolDirFields hu hord)
+    (framed_readPool hv hfr (by omega) ?_)
   rw [hpv_rem]
   refine Memory.FramedTriple.ite
     (fun hlt => rawTailSwapTop_framedTriple hv hwf hfr htd_ptr hraw hact rfl hlt (by omega))
@@ -734,7 +728,7 @@ theorem realizes_poolRawTailRemoveGen :
     have hpc_w : e.poolCap < 2 ^ w := by
       have h6 := rootPool_coord_fit hwords 6
       rwa [encRootPoolEnv_coord_6] at h6
-    have hm_t : u₁ * (2 * e.slabSize) + ord < e.numRoots * (2 * e.slabSize) := by stride_omega
+    have hrt := dirRootTailPosIdx_lt_tailOwnerRootOff hu hord
     try rw [dirRootTailPosOff_eq hv.hslab] at *
     simp only [← hm1, ← hm2] at *
     try simp only [ReadDirFieldPre, ReadPoolSlotPre, RawTailSwapTopPre, WriteDirFieldPre,

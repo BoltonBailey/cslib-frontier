@@ -90,9 +90,8 @@ private theorem demote_dir_bounds {e : RootPoolEnv} (hs : 1 ≤ e.slabSize) {u :
   obtain ⟨hmrs, hmps, _, _, _⟩ := demote_dir_eq hs
   have hjm : j < maxRootSlabs e := hmrs ▸ (show j < e.tableCap1 / e.slabSize + 1 by stride_omega)
   have hsm : s < maxPoolSlabs e := hmps ▸ (show s < e.poolCap / e.slabSize + 1 by stride_omega)
-  have : u * maxRootSlabs e + j < e.numRoots * maxRootSlabs e := by stride_omega
   have : maxRootSlabs e ≤ e.numRoots * maxRootSlabs e := Nat.le_mul_of_pos_left _ (by omega)
-  exact ⟨hjm, hsm, by wram_omega, by wram_omega⟩
+  exact ⟨hjm, hsm, dirRootSlabIdx_lt_slabOwnerRootOff hu hjm, by wram_omega⟩
 
 private theorem demote_swap_rs_old {V u₁ qPrev sRem sTop u j : ℕ} {e : RootPoolEnv}
     {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem₀ mem' : ℕ → ℕ} (hs : 1 ≤ e.slabSize)

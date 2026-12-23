@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool.Base
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Subtree Slot-Code Packing and Runtime Bit-Offset Decoding (`decodeSlotProg`)
@@ -334,40 +333,6 @@ private theorem dirRootTailPosIdx_eq {p : RootPoolEnv} (hss : 1 ≤ p.slabSize) 
   rw [max_eq_left hss]
   omega
 
-private theorem dirRootSlabIdx_lt {p : RootPoolEnv} {u1 j : ℕ}
-    (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hj : j < p.tableCap1 / p.slabSize + 1) :
-    dirRootSlabIdx p u1 j < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
-  dsimp only [dirRootSlabIdx, dirRootSlabOff, poolDirFields, dirTailOwnerOrdOff,
-    dirTailOwnerRootOff, dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff,
-    maxRootSlabs, tailDirCap]
-  rw [hmax]
-  stride_omega
-
-private theorem dirRootTailIdx_lt {p : RootPoolEnv} {u1 ord : ℕ}
-    (hss : 1 ≤ p.slabSize) (hru : u1 < p.numRoots) (hord : ord < 2 * p.slabSize) :
-    dirRootTailPosIdx p u1 ord < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hss
-  dsimp only [dirRootTailPosIdx, poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff,
-    dirRootTailPosOff, dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff,
-    maxRootSlabs, maxPoolSlabs, tailDirCap]
-  rw [hmax]
-  stride_omega
-
-private theorem poolDir_aux_lt {p : RootPoolEnv} (hu_pos : 0 < p.numRoots) (hK : 1 ≤ p.slabSize) :
-    p.tableCap1 / p.slabSize + 1 < poolDirFields p ∧
-    p.poolCap / p.slabSize + 1 < poolDirFields p ∧
-    2 + p.numRoots + p.numRoots * (p.tableCap1 / p.slabSize + 1) +
-      2 * (p.poolCap / p.slabSize + 1) < poolDirFields p ∧
-    2 * p.slabSize < poolDirFields p := by
-  have hmax : max p.slabSize 1 = p.slabSize := max_eq_left hK
-  dsimp only [poolDirFields, dirTailOwnerOrdOff, dirTailOwnerRootOff, dirRootTailPosOff,
-    dirSlabOwnerOrdOff, dirSlabOwnerRootOff, dirRootSlabOff, maxRootSlabs, maxPoolSlabs,
-    tailDirCap]
-  rw [hmax, Nat.add_assoc (2 + p.numRoots + p.numRoots * (p.tableCap1 / p.slabSize + 1)),
-    ← Nat.two_mul]
-  refine ⟨?_, by omega, by stride_omega, ?_⟩ <;> stride_omega
-
 /-- Decode logical slot `s` of root `u1` in `p` into its physical bit offset (`4` memory ops). -/
 @[irreducible] def decodePoolSlotProg : (RootPoolEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((p, u1), s) => do
@@ -428,7 +393,7 @@ theorem realizes_decodePoolSlot : Realizes .exact decodePoolSlotProg
     obtain ⟨h3, h4, htc_w, hpc_w, h7, h9, hu_w⟩ := poolSlot_coord_fits hwords
     have hcnt := dir_slabCnt_lt_poolDirFields hru
     obtain ⟨hmrs_lt, hmps_lt, hoffTail_lt, htw_lt⟩ :=
-      poolDir_aux_lt (Nat.lt_of_le_of_lt (Nat.zero_le u1) hru) hv.hslab
+      poolLocate_aux_bounds (Nat.lt_of_le_of_lt (Nat.zero_le u1) hru) hv.hslab
     repeat rw [clientState_readDirFieldGenProg] at *
     repeat rw [clientResult_readDirFieldGenProg] at *
     dsimp only [ReadDirFieldPre, dirSlabCntIdx, dirSlabCntOff] at *
@@ -443,8 +408,9 @@ theorem realizes_decodePoolSlot : Realizes .exact decodePoolSlotProg
     · first
       | exact absurd hlt_sl (by assumption)
       | (have hsl_ok := hslab hlt_sl
-         have hidx_lt := dirRootSlabIdx_lt hv.hslab hru
-           (Nat.lt_succ_of_le (Nat.div_le_div_right hs_tc))
+         have hidx_lt := dirRootSlabIdx_lt_poolDirFields hru
+           ((Nat.lt_succ_of_le (Nat.div_le_div_right (c := p.slabSize) hs_tc)).trans_eq
+             (congrArg (fun k => p.tableCap1 / k + 1) (max_eq_left hv.hslab).symm))
          rw [dirRootSlabIdx_eq hv.hslab] at hidx_lt hsl_ok
          have hsl_le : readDirField p s.mem (2 + p.numRoots +
              u1 * (p.tableCap1 / p.slabSize + 1) + sl_s / p.slabSize) < p.poolCap :=
@@ -456,7 +422,7 @@ theorem realizes_decodePoolSlot : Realizes .exact decodePoolSlotProg
     · first
       | exact absurd (by assumption) hlt_sl
       | (obtain ⟨hord, ht_lt⟩ := htail hlt_sl
-         have hidx_lt := dirRootTailIdx_lt hv.hslab hru hord
+         have hidx_lt := dirRootTailPosIdx_lt_poolDirFields hru hord
          rw [dirRootTailPosIdx_eq hv.hslab] at hidx_lt ht_lt
          have hsub_lt : p.poolCap - 1 - readDirField p s.mem (2 + p.numRoots +
              p.numRoots * (p.tableCap1 / p.slabSize + 1) + 2 * (p.poolCap / p.slabSize + 1) +
@@ -481,12 +447,14 @@ theorem decodePoolSlot_framedTriple {w totalBits V : ℕ} {p : RootPoolEnv} {u1 
   unfold decodePoolSlotProg
   dsimp only [decodePoolSlotOff, poolSlotOf] at *
   by_cases hlt : sl_s < readDirField p s.mem (dirSlabCntIdx u1) * p.slabSize
-  · have hidx := dirRootSlabIdx_lt hv.hslab hru (Nat.lt_succ_of_le (Nat.div_le_div_right hpv_lim))
+  · have hidx := dirRootSlabIdx_lt_poolDirFields hru
+      ((Nat.lt_succ_of_le (Nat.div_le_div_right (c := p.slabSize) hpv_lim)).trans_eq
+        (congrArg (fun k => p.tableCap1 / k + 1) (max_eq_left hv.hslab).symm))
     rw [dirRootSlabIdx_eq hv.hslab] at hidx ⊢
     have h2 := readDirField_framedTriple hv hfr hidx
     rw [ite_eq_left hlt]
     framed_triple [ite_eq_left hlt]
-  · have hidx := dirRootTailIdx_lt hv.hslab hru (hpv_tail hlt).1
+  · have hidx := dirRootTailPosIdx_lt_poolDirFields hru (hpv_tail hlt).1
     have h2 := readDirField_framedTriple hv hfr hidx
     rw [dirRootTailPosIdx_eq hv.hslab] at h2 ⊢
     rw [ite_eq_right hlt]
@@ -552,24 +520,12 @@ private theorem slotCode_mask_eqs (qB code : ℕ) :
 
 private theorem desc_w_pos {w totalBits : ℕ} {dec : SlotDecodeCfg} {s : Memory.State}
     (hdl : SlotDecodeLayout w totalBits dec s) :
-    0 < w ∧ 2 < 2 ^ w ∧ w < 2 ^ w ∧ 2 ^ dec.shiftBits < 2 ^ w := by
-  have h24 : 24 ≤ totalBits := by
-    have hm := Nat.mul_le_mul_left (dec.depth + 1)
-      (Nat.mul_le_mul_left 24 hdl.descFieldBits_pos)
-    have := Nat.le_mul_of_pos_left (24 * 1) (Nat.succ_pos dec.depth)
-    have := hdl.desc_bd
-    omega
-  have hlt : 24 < 2 ^ w := h24.trans_lt hdl.fit_totalBits
-  have hw5 : 5 ≤ w := by
-    by_contra h5
-    have hle4 : w ≤ 4 := by omega
-    have hpow := (Nat.pow_le_pow_right Nat.two_pos hle4).trans_eq (by decide : 2 ^ 4 = 16)
-    omega
+    0 < w ∧ w < 2 ^ w ∧ 2 ^ dec.shiftBits < 2 ^ w := by
+  have hw : 0 < w := lt_of_lt_of_le hdl.descFieldBits_pos hdl.descFieldBits_le
   have hqB : dec.shiftBits < w := by
     have := hdl.three_shiftBits_le
     omega
-  exact ⟨by omega, lt_of_lt_of_le (by decide : 2 < 2 ^ 5) (Nat.pow_le_pow_right Nat.two_pos hw5),
-    Nat.lt_two_pow_self, Nat.pow_lt_pow_right Nat.one_lt_two hqB⟩
+  exact ⟨hw, Nat.lt_two_pow_self, Nat.pow_lt_pow_right Nat.one_lt_two hqB⟩
 
 private theorem slotCfg_field_fits {w : ℕ} {dec : SlotDecodeCfg} {code : ℕ}
     (hwords : ∀ i, Fits w (WordEncoding.encode (dec, code) i)) :
@@ -687,7 +643,7 @@ theorem realizes_decodeSlot : Realizes .exact decodeSlotProg
     obtain ⟨hf_sr, hf_cb1, hf_pb, hf_lb, hf_ln, hf_ms, hf_vf, hcode_w⟩ :=
       slotCfg_field_fits hwords
     obtain ⟨tb, hdl, hvc⟩ := h
-    obtain ⟨hw, -, hw_lt, h2_sh⟩ := desc_w_pos hdl
+    obtain ⟨hw, hw_lt, h2_sh⟩ := desc_w_pos hdl
     obtain ⟨-, -, hl_eq, hs_eq2, hr_eq2⟩ := slotCode_mask_eqs dec.shiftBits code
     try simp only [Nat.shiftLeft_eq, Nat.one_mul] at *
     simp only [hs_eq2, hr_eq2, hl_eq, clientState_readBitsAtGenProg,
