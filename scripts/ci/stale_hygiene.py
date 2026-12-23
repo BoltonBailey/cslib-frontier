@@ -243,6 +243,48 @@ def _is_any_hygiene_notice(
   return sn.is_notice(post, HYGIENE_MARKER) or sn.is_notice(post, sn.MARKER)
 
 
+def _post_from_node(
+    node: dict[str, Any],
+    *,
+    when: datetime,
+    kind: str,
+    state: str = "",
+    commit: str = "",
+    allow_trusted_notice: bool = True,
+) -> tuple[gr.Post, bool]:
+  author_obj = node.get("author")
+  login, _ = _author_login_and_bot(author_obj)
+  assoc = str(node.get("authorAssociation") or "").upper()
+  post = gr.Post(
+      when=when, author=login, body=str(node.get("body") or ""),
+      url=str(node.get("url") or ""), kind=kind, state=state, commit=commit,
+      author_association=assoc, writer=_is_writer(author_obj, assoc),
+  )
+  return post, (_is_trusted_notice_author(author_obj, assoc) if allow_trusted_notice else False)
+
+
+def _comment_posts(comments_conn: dict[str, Any]) -> list[tuple[gr.Post, bool]]:
+  found: list[tuple[gr.Post, bool]] = []
+  for node in comments_conn.get("nodes") or []:
+    if isinstance(node, dict) and (when := parse_iso(node.get("createdAt"))) is not None:
+      found.append(_post_from_node(node, when=when, kind="comment"))
+  return found
+
+
+def _index_posts(found: list[tuple[gr.Post, bool]]) -> tuple[list[gr.Post], set[int]]:
+  found.sort(key=lambda pair: pair[0].when)
+  ordered: list[gr.Post] = []
+  trusted_notice_seqs: set[int] = set()
+  for idx, (p, trusted) in enumerate(found):
+    ordered.append(gr.Post(
+        p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
+        p.author_association, p.writer,
+    ))
+    if trusted:
+      trusted_notice_seqs.add(idx)
+  return ordered, trusted_notice_seqs
+
+
 def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], set[int], bool]:
   """Build chronological `gh_records.Post` list and trusted-notice seqs from a GraphQL PR node."""
   comments_conn = pr.get("comments") or {}
@@ -252,127 +294,26 @@ def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], set[int], bool]:
     return [], set(), True
 
   found: list[tuple[gr.Post, bool]] = []
-  created_dt = parse_iso(pr.get("createdAt"))
-  if created_dt is not None:
-    author_obj = pr.get("author")
-    login, _ = _author_login_and_bot(author_obj)
-    assoc = str(pr.get("authorAssociation") or "").upper()
-    found.append((
-        gr.Post(
-            when=created_dt,
-            author=login,
-            body=str(pr.get("body") or ""),
-            url=str(pr.get("url") or ""),
-            kind="body",
-            author_association=assoc,
-            writer=_is_writer(author_obj, assoc),
-        ),
-        False,
-    ))
-
-  for node in comments_conn.get("nodes") or []:
-    if not isinstance(node, dict):
-      continue
-    when = parse_iso(node.get("createdAt"))
-    if when is None:
-      continue
-    author_obj = node.get("author")
-    login, _ = _author_login_and_bot(author_obj)
-    assoc = str(node.get("authorAssociation") or "").upper()
-    found.append((
-        gr.Post(
-            when=when,
-            author=login,
-            body=str(node.get("body") or ""),
-            url=str(node.get("url") or ""),
-            kind="comment",
-            author_association=assoc,
-            writer=_is_writer(author_obj, assoc),
-        ),
-        _is_trusted_notice_author(author_obj, assoc),
-    ))
-
+  if (created_dt := parse_iso(pr.get("createdAt"))) is not None:
+    found.append(_post_from_node(pr, when=created_dt, kind="body", allow_trusted_notice=False))
+  found.extend(_comment_posts(comments_conn))
   for node in reviews_conn.get("nodes") or []:
     if not isinstance(node, dict):
       continue
     state_raw = str(node.get("state") or "")
-    if state_raw.upper() == "PENDING":
+    if state_raw.upper() == "PENDING" or (when := parse_iso(node.get("submittedAt"))) is None:
       continue
-    when = parse_iso(node.get("submittedAt"))
-    if when is None:
-      continue
-    author_obj = node.get("author")
-    login, _ = _author_login_and_bot(author_obj)
-    assoc = str(node.get("authorAssociation") or "").upper()
     commit_oid = str(((node.get("commit") or {}).get("oid")) or "")
-    found.append((
-        gr.Post(
-            when=when,
-            author=login,
-            body=str(node.get("body") or ""),
-            url=str(node.get("url") or ""),
-            kind="review",
-            state=state_raw.lower(),
-            commit=commit_oid,
-            author_association=assoc,
-            writer=_is_writer(author_obj, assoc),
-        ),
-        _is_trusted_notice_author(author_obj, assoc),
+    found.append(_post_from_node(
+        node, when=when, kind="review", state=state_raw.lower(), commit=commit_oid,
     ))
-
-  found.sort(key=lambda pair: pair[0].when)
-  ordered: list[gr.Post] = []
-  trusted_notice_seqs: set[int] = set()
-  for idx, (p, trusted) in enumerate(found):
-    ordered.append(
-        gr.Post(
-            p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
-            p.author_association, p.writer,
-        )
-    )
-    if trusted:
-      trusted_notice_seqs.add(idx)
+  ordered, trusted_notice_seqs = _index_posts(found)
   return ordered, trusted_notice_seqs, False
 
 
 def _build_issue_comment_posts(issue: dict[str, Any]) -> tuple[list[gr.Post], set[int]]:
   """Build chronological `gh_records.Post` list and trusted-notice seqs for an issue's comments."""
-  found: list[tuple[gr.Post, bool]] = []
-  comments_conn = issue.get("comments") or {}
-  for node in comments_conn.get("nodes") or []:
-    if not isinstance(node, dict):
-      continue
-    when = parse_iso(node.get("createdAt"))
-    if when is None:
-      continue
-    author_obj = node.get("author")
-    login, _ = _author_login_and_bot(author_obj)
-    assoc = str(node.get("authorAssociation") or "").upper()
-    found.append((
-        gr.Post(
-            when=when,
-            author=login,
-            body=str(node.get("body") or ""),
-            url=str(node.get("url") or ""),
-            kind="comment",
-            author_association=assoc,
-            writer=_is_writer(author_obj, assoc),
-        ),
-        _is_trusted_notice_author(author_obj, assoc),
-    ))
-  found.sort(key=lambda pair: pair[0].when)
-  ordered: list[gr.Post] = []
-  trusted_notice_seqs: set[int] = set()
-  for idx, (p, trusted) in enumerate(found):
-    ordered.append(
-        gr.Post(
-            p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
-            p.author_association, p.writer,
-        )
-    )
-    if trusted:
-      trusted_notice_seqs.add(idx)
-  return ordered, trusted_notice_seqs
+  return _index_posts(_comment_posts(issue.get("comments") or {}))
 
 
 def _authorized_takeover_posts(items: list[gr.Post], pr_author: str) -> list[gr.Post]:
@@ -994,95 +935,72 @@ def _graphql_paginate(
   return items
 
 
-def _post_comment(repo: str, num: int, body: str, *, runner: Any = subprocess.run) -> bool:
+def _run_gh_write(
+    cmd: list[str],
+    *,
+    failure_label: str,
+    runner: Any = subprocess.run,
+    payload: dict[str, Any] | None = None,
+    allow_404: bool = False,
+) -> subprocess.CompletedProcess[str] | None:
+  kwargs: dict[str, Any] = {
+      "capture_output": True,
+      "text": True,
+      "timeout": GH_WRITE_TIMEOUT_SEC,
+      "check": not allow_404,
+  }
+  if payload is not None:
+    kwargs["input"] = json.dumps(payload)
   try:
-    proc = runner(
-        ["gh", "api", "-X", "POST", f"repos/{repo}/issues/{num}/comments", "--input", "-"],
-        input=json.dumps({"body": body}),
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=True,
-    )
+    proc = runner(cmd, **kwargs)
   except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
     detail = getattr(exc, "stderr", None) or str(exc)
-    print(f"stale_hygiene: failed to post comment on #{num}: {str(detail).strip()[:200]}", file=sys.stderr)
-    return False
-  if proc.returncode != 0:
+    print(f"stale_hygiene: {failure_label}: {str(detail).strip()[:200]}", file=sys.stderr)
+    return None
+  if proc.returncode != 0 and not (allow_404 and "404" in (proc.stderr or "")):
     print(
-        f"stale_hygiene: failed to post comment on #{num} (rc={proc.returncode}): "
+        f"stale_hygiene: {failure_label} (rc={proc.returncode}): "
         f"{(proc.stderr or proc.stdout).strip()[:200]}",
         file=sys.stderr,
     )
-    return False
-  return True
+    return None
+  return proc
+
+
+def _post_comment(repo: str, num: int, body: str, *, runner: Any = subprocess.run) -> bool:
+  return _run_gh_write(
+      ["gh", "api", "-X", "POST", f"repos/{repo}/issues/{num}/comments", "--input", "-"],
+      failure_label=f"failed to post comment on #{num}",
+      runner=runner,
+      payload={"body": body},
+  ) is not None
 
 
 def _add_label(repo: str, num: int, label: str, *, runner: Any = subprocess.run) -> bool:
-  try:
-    proc = runner(
-        ["gh", "api", "-X", "POST", f"repos/{repo}/issues/{num}/labels", "--input", "-"],
-        input=json.dumps({"labels": [label]}),
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=True,
-    )
-  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-    detail = getattr(exc, "stderr", None) or str(exc)
-    print(f"stale_hygiene: failed to add label {label!r} on #{num}: {str(detail).strip()[:200]}", file=sys.stderr)
-    return False
-  if proc.returncode != 0:
-    print(
-        f"stale_hygiene: failed to add label {label!r} on #{num} (rc={proc.returncode}): "
-        f"{(proc.stderr or proc.stdout).strip()[:200]}",
-        file=sys.stderr,
-    )
-    return False
-  return True
+  return _run_gh_write(
+      ["gh", "api", "-X", "POST", f"repos/{repo}/issues/{num}/labels", "--input", "-"],
+      failure_label=f"failed to add label {label!r} on #{num}",
+      runner=runner,
+      payload={"labels": [label]},
+  ) is not None
 
 
 def _remove_label(repo: str, num: int, label: str, *, runner: Any = subprocess.run) -> bool:
-  try:
-    proc = runner(
-        ["gh", "api", "-X", "DELETE", f"repos/{repo}/issues/{num}/labels/{label}"],
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=False,
-    )
-  except subprocess.TimeoutExpired as exc:
-    print(f"stale_hygiene: timed out removing label {label!r} on #{num}: {exc}", file=sys.stderr)
-    return False
-  if proc.returncode != 0 and "404" not in (proc.stderr or ""):
-    print(
-        f"stale_hygiene: failed to remove label {label!r} on #{num} (rc={proc.returncode}): "
-        f"{(proc.stderr or proc.stdout).strip()[:200]}",
-        file=sys.stderr,
-    )
-    return False
-  return True
+  return _run_gh_write(
+      ["gh", "api", "-X", "DELETE", f"repos/{repo}/issues/{num}/labels/{label}"],
+      failure_label=f"failed to remove label {label!r} on #{num}",
+      runner=runner,
+      allow_404=True,
+  ) is not None
 
 
 def _convert_pr_to_draft(node_id: str, *, runner: Any = subprocess.run) -> bool:
-  try:
-    proc = runner(
-        ["gh", "api", "graphql", "-f", f"query={sn.DRAFT_MUTATION}", "-f", f"id={node_id}"],
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=True,
-    )
-  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-    detail = getattr(exc, "stderr", None) or str(exc)
-    print(f"stale_hygiene: convertPullRequestToDraft failed: {str(detail).strip()[:200]}", file=sys.stderr)
-    return False
-  if proc.returncode != 0:
-    print(
-        f"stale_hygiene: convertPullRequestToDraft failed (rc={proc.returncode}): "
-        f"{(proc.stderr or proc.stdout).strip()[:200]}",
-        file=sys.stderr,
-    )
+  proc = _run_gh_write(
+      ["gh", "api", "graphql", "-f", f"query={sn.DRAFT_MUTATION}", "-f", f"id={node_id}"],
+      failure_label="convertPullRequestToDraft failed",
+      runner=runner,
+  )
+  if proc is None:
     return False
   try:
     payload = json.loads(proc.stdout)
@@ -1102,51 +1020,21 @@ def _convert_pr_to_draft(node_id: str, *, runner: Any = subprocess.run) -> bool:
 
 
 def _close_pr(repo: str, num: int, *, runner: Any = subprocess.run) -> bool:
-  try:
-    proc = runner(
-        ["gh", "api", "-X", "PATCH", f"repos/{repo}/pulls/{num}", "--input", "-"],
-        input=json.dumps({"state": "closed"}),
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=True,
-    )
-  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-    detail = getattr(exc, "stderr", None) or str(exc)
-    print(f"stale_hygiene: failed to close PR #{num}: {str(detail).strip()[:200]}", file=sys.stderr)
-    return False
-  if proc.returncode != 0:
-    print(
-        f"stale_hygiene: failed to close PR #{num} (rc={proc.returncode}): "
-        f"{(proc.stderr or proc.stdout).strip()[:200]}",
-        file=sys.stderr,
-    )
-    return False
-  return True
+  return _run_gh_write(
+      ["gh", "api", "-X", "PATCH", f"repos/{repo}/pulls/{num}", "--input", "-"],
+      failure_label=f"failed to close PR #{num}",
+      runner=runner,
+      payload={"state": "closed"},
+  ) is not None
 
 
 def _close_issue(repo: str, num: int, *, runner: Any = subprocess.run) -> bool:
-  try:
-    proc = runner(
-        ["gh", "api", "-X", "PATCH", f"repos/{repo}/issues/{num}", "--input", "-"],
-        input=json.dumps({"state": "closed", "state_reason": "not_planned"}),
-        capture_output=True,
-        text=True,
-        timeout=GH_WRITE_TIMEOUT_SEC,
-        check=True,
-    )
-  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-    detail = getattr(exc, "stderr", None) or str(exc)
-    print(f"stale_hygiene: failed to close issue #{num}: {str(detail).strip()[:200]}", file=sys.stderr)
-    return False
-  if proc.returncode != 0:
-    print(
-        f"stale_hygiene: failed to close issue #{num} (rc={proc.returncode}): "
-        f"{(proc.stderr or proc.stdout).strip()[:200]}",
-        file=sys.stderr,
-    )
-    return False
-  return True
+  return _run_gh_write(
+      ["gh", "api", "-X", "PATCH", f"repos/{repo}/issues/{num}", "--input", "-"],
+      failure_label=f"failed to close issue #{num}",
+      runner=runner,
+      payload={"state": "closed", "state_reason": "not_planned"},
+  ) is not None
 
 
 def apply_actions(

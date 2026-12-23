@@ -1021,6 +1021,21 @@ class TestStaleHygiene(unittest.TestCase):
         [f"repos/{REPO}/issues/13/labels/stale", f"repos/{REPO}/issues/23/labels/stale"],
     )
 
+    # _remove_label treats HTTP 404 as idempotent success, but fails closed on 500 or timeout.
+    self.assertTrue(stale_hygiene._remove_label(
+        REPO, 13, "stale",
+        runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="HTTP 404"),
+    ))
+    with contextlib.redirect_stderr(io.StringIO()):
+      self.assertFalse(stale_hygiene._remove_label(
+          REPO, 13, "stale",
+          runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="HTTP 500"),
+      ))
+      self.assertFalse(stale_hygiene._remove_label(
+          REPO, 13, "stale",
+          runner=lambda cmd, **kw: (_ for _ in ()).throw(subprocess.TimeoutExpired(cmd, 30)),
+      ))
+
   def test_graphql_paginate_fails_closed_on_errors_and_cursor_loops(self) -> None:
     def err_runner(cmd, **kwargs):
       return subprocess.CompletedProcess(
