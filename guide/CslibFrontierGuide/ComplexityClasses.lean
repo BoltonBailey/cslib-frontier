@@ -5,12 +5,14 @@ Authors: Samuel Schlesinger
 -/
 import VersoManual
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Complexity.Classes.ZPP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.PCP.Completeness
@@ -34,12 +36,14 @@ checkable proofs compose in one chain of inclusions and separations, without bri
 
 ```
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicSpace
+import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 import CslibFrontier.Computability.Complexity.Classes.PH.SipserLautemann
 import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.Savitch
+import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Complexity.Classes.ZPP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.PCP.Completeness

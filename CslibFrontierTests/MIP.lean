@@ -14,12 +14,11 @@ import CslibFrontier.Computability.Complexity.Classes.MIP.AxisSoundness
 import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 meta import CslibFrontier.Computability.Complexity.Classes.MIP.ConstraintCheck
 import CslibFrontier.Computability.Complexity.Classes.MIP.Correction
-import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 import CslibFrontier.Computability.Complexity.Classes.MIPStar.RE
+import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
-import CslibFrontier.Languages.Probabilistic.UniformNat
 
 /-! # Tests for MIP, axis soundness, and constraint checking -/
 

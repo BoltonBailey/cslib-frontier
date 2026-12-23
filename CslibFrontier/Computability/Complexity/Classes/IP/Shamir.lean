@@ -7,17 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Inclusions
-public import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
-public import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 public import CslibFrontier.Computability.Complexity.Classes.PH
-public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 import CslibFrontier.Computability.Complexity.Classes.Counting.Space
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
+import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
+import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
+import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!
@@ -154,20 +152,18 @@ theorem exists_statelessInteractiveProof_one_pow_of_mem_PSPACE {A : Set α} (hA 
       (∀ a ∉ A, ∀ P : Prover Unit, acceptProb (verifier a) P ≤ (1 / 3 : ENNReal) ^ k a) := by
   obtain ⟨f, hf, hfA⟩ := TQBF_pspaceHard enc A hA
   open QBFProtocol in
-  refine ⟨fun a => sequentialRepeat (k a) (verifier (f a)), fun a => honestWord (f a),
+  have hp := Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf)
+  open QBFProtocol in
+  exact ⟨fun a => sequentialRepeat (k a) (verifier (f a)), fun a => honestWord (f a),
     fun a => replyLimit (loopInput (f a)).modulus (loopInput (f a)).degree,
-    (isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk, ?_,
-    fun a => length_honestWord_le (f a), fun a ha =>
-      acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a),
+    (isOraclePPTOn_verifier.preprocess hf).sequentialRepeat_count hk,
+    computableInPolyTime_replyLimit
+      (ComputableInPolyTime.unary_succ.comp (Machine.encParams_modulusPred_polyTime hp))
+      (Machine.encParams_degree_polyTime hp),
+    fun a => length_honestWord_le (f a),
+    fun a ha => acceptProb_sequentialRepeat_verifier_honestProver ((hfA a).1 ha) (k a),
     fun a ha P => acceptProb_sequentialRepeat_le
       (isInteractiveProof_verifier.sound (f a) fun h => ha ((hfA a).2 h)) (k a) P⟩
-  open QBFProtocol in
-  apply computableInPolyTime_replyLimit
-  · exact ComputableInPolyTime.unary_succ.comp
-      (Machine.encParams_modulusPred_polyTime
-        (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf)))
-  · exact Machine.encParams_degree_polyTime
-      (Machine.encLoopInput_toParams_polyTime (computableInPolyTime_loopInput hf))
 
 /-- Reduce a polynomial-space language to TQBF and repeat its perfectly complete word verifier
 a polynomial-time computable number of times. -/
@@ -221,25 +217,20 @@ theorem IP_eq_setOf_isInteractiveProof_one :
 
 private theorem one_div_three_pow_le_two_pow_inv (n : ℕ) :
     (1 / 3 : ENNReal) ^ n ≤ (2 ^ n : ENNReal)⁻¹ := by
-  rw [ENNReal.inv_pow]
-  refine pow_le_pow_left ?_ n
-  rw [one_div, ENNReal.inv_le_inv]
-  norm_num
+  rw [ENNReal.inv_pow, one_div]
+  exact pow_le_pow_left (ENNReal.inv_le_inv.2 (by norm_num)) n
 
 private theorem two_pow_inv_le_one_div_three {n : ℕ} (hn : 2 ≤ n) :
     (2 ^ n : ENNReal)⁻¹ ≤ 1 / 3 := by
   rw [one_div, ENNReal.inv_le_inv]
-  calc (3 : ENNReal) ≤ 2 ^ 2 := by norm_num
-    _ ≤ 2 ^ n := pow_le_pow_right (by norm_num) hn
+  exact (by norm_num : (3 : ENNReal) ≤ 2 ^ 2).trans (pow_le_pow_right (by norm_num) hn)
 
 private theorem two_div_three_le_one_sub_two_pow_inv {n : ℕ} (hn : 2 ≤ n) :
     (2 / 3 : ENNReal) ≤ 1 - (2 ^ n : ENNReal)⁻¹ := by
-  refine ENNReal.le_sub_of_add_le_right (by simp) ?_
-  calc (2 / 3 : ENNReal) + (2 ^ n : ENNReal)⁻¹
-      ≤ 2 / 3 + 1 / 3 := add_le_add le_rfl (two_pow_inv_le_one_div_three hn)
-    _ = 1 := by
-      rw [← ENNReal.add_div, (by norm_num : (2 : ENNReal) + 1 = 3),
-        ENNReal.div_self (by norm_num) (by norm_num)]
+  refine ENNReal.le_sub_of_add_le_right (by simp)
+    ((add_le_add le_rfl (two_pow_inv_le_one_div_three hn)).trans_eq ?_)
+  rw [← ENNReal.add_div, (by norm_num : (2 : ENNReal) + 1 = 3),
+    ENNReal.div_self (by norm_num) (by norm_num)]
 
 open Classical in
 /-- Override `verifier` on the single encoded word `w` with the exact membership of `w` in the
@@ -264,10 +255,8 @@ private noncomputable def patchWords (A : Set α) (enc : α ↪ List Bool) :
 
 private theorem isOraclePPTOn_patchWords {A : Set α} (ws : List (List Bool))
     {verifier : α → FunctionOracleComp Unit Bool} (hV : IsOraclePPTOn enc encBool verifier) :
-    IsOraclePPTOn enc encBool (patchWords A enc ws verifier) := by
-  induction ws with
-  | nil => exact hV
-  | cons _ _ ih => exact isOraclePPTOn_patchWord enc ih
+    IsOraclePPTOn enc encBool (patchWords A enc ws verifier) :=
+  ws.rec hV fun _ _ => isOraclePPTOn_patchWord enc
 
 open Classical in
 private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
@@ -276,13 +265,11 @@ private theorem patchWords_apply_of_mem {A : Set α} {ws : List (List Bool)}
   induction ws with
   | nil => contradiction
   | cons w ws ih =>
-    simp only [patchWords, patchWord]
     by_cases heq : enc a = w
-    · simp only [decide_eq_true heq, ↓reduceIte]
+    · simp only [patchWords, patchWord, decide_eq_true heq, ↓reduceIte]
       exact congrArg pure (decide_eq_decide.2
         ⟨fun ⟨_, hxA, hx⟩ => enc.injective (hx.trans heq.symm) ▸ hxA, fun ha => ⟨a, ha, heq⟩⟩)
-    · simpa only [decide_eq_false heq, Bool.false_eq_true, ↓reduceIte] using
-        ih (List.mem_of_ne_of_mem heq h)
+    · simpa [patchWords, patchWord, heq] using ih (List.mem_of_ne_of_mem heq h)
 
 open Classical in
 private theorem patchWords_apply_of_notMem {A : Set α} {ws : List (List Bool)}
@@ -292,8 +279,7 @@ private theorem patchWords_apply_of_notMem {A : Set α} {ws : List (List Bool)}
   | nil => rfl
   | cons w ws ih =>
     rw [List.mem_cons, not_or] at h
-    simpa only [patchWords, patchWord, decide_eq_false h.1, ↓reduceIte, Bool.false_eq_true] using
-      ih h.2
+    simpa [patchWords, patchWord, h.1] using ih h.2
 
 private theorem two_le_length_of_notMem_shortWords {w : List Bool}
     (h : w ∉ ([[], [false], [true]] : List (List Bool))) : 2 ≤ w.length := by
@@ -318,20 +304,17 @@ theorem mem_IP_iff_exists_acceptProb_two_pow_length {A : Set α} :
   · let ws : List (List Bool) := [[], [false], [true]]
     refine ⟨patchWords A enc ws verifier, isOraclePPTOn_patchWords enc ws hV,
       fun a ha => ?_, fun a ha P => ?_⟩
-    · if hmem : enc a ∈ ws then
-        refine ⟨Prover.const [], ?_⟩
+    · by_cases hmem : enc a ∈ ws
+      · refine ⟨Prover.const [], ?_⟩
         rw [patchWords_apply_of_mem enc hmem]
         simpa [acceptProb, ha] using ENNReal.div_le_of_le_mul (by norm_num)
-      else
-        exact (hcomp a ha).imp fun _ hP => by
-          rw [patchWords_apply_of_notMem enc hmem]
-          exact (two_div_three_le_one_sub_two_pow_inv
-            (two_le_length_of_notMem_shortWords hmem)).trans hP
-    · if hmem : enc a ∈ ws then
-        simp [patchWords_apply_of_mem enc hmem, acceptProb, ha]
-      else
-        rw [patchWords_apply_of_notMem enc hmem]
-        exact (hsound a ha P).trans
+      · exact (hcomp a ha).imp fun _ hP => by
+          simpa [patchWords_apply_of_notMem enc hmem] using
+            (two_div_three_le_one_sub_two_pow_inv
+              (two_le_length_of_notMem_shortWords hmem)).trans hP
+    · by_cases hmem : enc a ∈ ws
+      · simp [patchWords_apply_of_mem enc hmem, acceptProb, ha]
+      · simpa [patchWords_apply_of_notMem enc hmem] using (hsound a ha P).trans
           (two_pow_inv_le_one_div_three (two_le_length_of_notMem_shortWords hmem))
 
 /-- **`IP` with exponential completeness and soundness**

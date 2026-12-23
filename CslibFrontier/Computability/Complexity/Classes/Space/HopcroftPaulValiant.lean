@@ -7,27 +7,23 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Parameters
-public import CslibFrontier.Computability.Pebbling.Descending
-public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
+public import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Parameters
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverCorrect
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
+public import CslibFrontier.Computability.Pebbling.Descending
 import
   CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
 import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.Evaluator
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverComputable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Pebbling.HopcroftPaulValiant
 import CslibFrontier.Foundations.Data.Nat.Log2
 import CslibFrontier.Tactic.Space
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Time-versus-space via Hopcroft–Paul–Valiant pebbling (`DTIME(t) ⊆ DSPACE(t / log₂ t)`)
@@ -101,24 +97,18 @@ theorem blackPebblable_descending_hpvPebbleBudget {d N : ℕ} (hd1 : 1 ≤ d) (h
   have ⟨hfin, hreal⟩ := blackPebblingPrice_hopcroftPaulValiant hG hd1
     (Descending.ncard_graph_adj_le child) (by simpa only [Fintype.card_fin] using hN) v
   rw [Fintype.card_fin] at hreal
-  have hcap : (blackPebblingPrice (Descending.graph child) v).toNat ≤ N :=
-    ENat.toNat_le_of_le_natCast
-      (by simpa only [Fintype.card_fin] using blackPebblingPrice_le_fintypeCard hG v)
   have hlog_pos : 1 ≤ Nat.log2 N := Nat.log2_mono_le hN
+  have hlog_rpos : (0 : ℝ) < Nat.log2 N := by exact_mod_cast hlog_pos
   have hlog_le : (Nat.log2 N : ℝ) ≤ Real.logb 2 (N : ℝ) := by
     rw [Real.le_logb_iff_rpow_le (by norm_num) (by exact_mod_cast (by omega : 0 < N)),
       Real.rpow_natCast]
     exact_mod_cast Nat.log2_self_le (by omega : N ≠ 0)
-  have hlog_rpos : (0 : ℝ) < Nat.log2 N := by exact_mod_cast hlog_pos
-  have hdiv_le := div_le_div_of_nonneg_left (a := ((d * (2 * d + 10) * N : ℕ) : ℝ))
-    (by exact_mod_cast Nat.zero_le _) hlog_rpos hlog_le
-  have hnat_div : (blackPebblingPrice (Descending.graph child) v).toNat ≤
-      d * (2 * d + 10) * N / Nat.log2 N :=
-    (Nat.le_div_iff_mul_le hlog_pos).mpr (Nat.cast_le (α := ℝ).mp (by
-      push_cast at hdiv_le ⊢
-      exact (le_div_iff₀ hlog_rpos).mp (hreal.trans hdiv_le)))
+  have hdiv_le := hreal.trans (div_le_div_of_nonneg_left
+    (by exact_mod_cast Nat.zero_le _) hlog_rpos hlog_le)
   rw [hpvPebbleBudget_eq]
-  exact (blackPebblable_blackPebblingPrice hfin).mono (le_min hcap hnat_div)
+  refine (blackPebblable_blackPebblingPrice hfin).mono (le_min
+    (ENat.toNat_le_of_le_natCast (by simpa using blackPebblingPrice_le_fintypeCard hG v))
+    ((Nat.le_div_iff_mul_le hlog_pos).mpr (by exact_mod_cast (le_div_iff₀ hlog_rpos).mp hdiv_le)))
 
 /-- Generic Hopcroft–Paul–Valiant native evaluation of a descending in-degree-`≤ d` DAG
 with source at `0`, gates at positive indices `i < N p`, values of bit-width at most `B p`,
@@ -234,21 +224,16 @@ private theorem hpvAllowance_guess_le (k K N g : ℕ) :
     (natLog2_add_one_eq_size (Nat.succ_pos q)).symm ▸ Nat.size_le_self _
   have hmix : ((q + 1) / (Nat.log2 (q + 1) + 1)) * b ≤ 9 * G :=
     (hpvHorizon_div_log2_mul_blockWidth_le g).trans (by omega)
-  have hdiv_le : ((q + 1) / (Nat.log2 (q + 1) + 1)) * (Nat.log2 (q + 1) + 1) ≤ (q + 1) ^ 2 :=
-    (Nat.div_mul_le_self _ _).trans hq_le
+  have h2 : ((q + 1) / (Nat.log2 (q + 1) + 1)) * (b + Nat.log2 (q + 1) + 1) ≤ 57 * G := by
+    rw [Nat.add_assoc, mul_add]
+    linarith only [hmix, (Nat.div_mul_le_self (q + 1) (Nat.log2 (q + 1) + 1)).trans hq_le, hq_sq]
   have hpeb_tot : hpvPebbleBudget d (q + 1) * (b + Nat.log2 (q + 1) + 1) ≤ 165 * c_peb * G := by
-    have h1 :=
-      Nat.mul_le_mul_right (b + Nat.log2 (q + 1) + 1) (hpvPebbleBudget_le_mul_div d (q + 1))
-    have h2 : ((q + 1) / (Nat.log2 (q + 1) + 1)) * (b + Nat.log2 (q + 1) + 1) ≤ 57 * G := by
-      have : ((q + 1) / (Nat.log2 (q + 1) + 1)) * (b + Nat.log2 (q + 1) + 1) =
-          ((q + 1) / (Nat.log2 (q + 1) + 1)) * b +
-            ((q + 1) / (Nat.log2 (q + 1) + 1)) * (Nat.log2 (q + 1) + 1) := by ring
-      omega
-    have h5 : hpvPebbleBudget d (q + 1) * (b + Nat.log2 (q + 1) + 1) ≤
-        2 * c_peb * (((q + 1) / (Nat.log2 (q + 1) + 1)) * (b + Nat.log2 (q + 1) + 1)) +
-          c_peb * (b + Nat.log2 (q + 1) + 1) :=
-      (by simpa only [c_peb, Nat.mul_assoc] using h1 : _ ≤ _).trans_eq (by ring)
-    nlinarith only [h5, h2, hb_div, hq_sq, hq_le, hlog_q, Nat.zero_le c_peb]
+    have h1 : hpvPebbleBudget d (q + 1) * (b + Nat.log2 (q + 1) + 1) ≤
+        (2 * c_peb * ((q + 1) / (Nat.log2 (q + 1) + 1)) + c_peb) * (b + Nat.log2 (q + 1) + 1) :=
+      by simpa only [c_peb, Nat.mul_assoc] using
+        Nat.mul_le_mul_right (b + Nat.log2 (q + 1) + 1) (hpvPebbleBudget_le_mul_div d (q + 1))
+    rw [add_mul, mul_assoc] at h1
+    nlinarith only [h1, h2, hb_div, hq_sq, hq_le, hlog_q, Nat.zero_le c_peb]
   rw [hpvParameters_blockWidth, hpvParameters_horizon, hpvAllowance_eq, Nat.add_assoc]
   have hbq : b.size + q ≤ (K + 1) * (60 * G) :=
     ((Nat.add_le_add_right (Nat.size_le_self b) q).trans (by omega)).trans
@@ -270,23 +255,20 @@ theorem hpvDriver_space_le_div_log (k K c₁ c₂ : ℕ) :
   let A_coef := 64 * (k + 2) * (K + 1) * (165 * c_peb + 148)
   refine ⟨A_coef * (2 * (c₁ + 1) + 2 * (c₂ + 1) + 4), fun N x hNx => ?_⟩
   let Y := 2 * (c₁ + 1) * (x / (Nat.log2 x + 1)) + (2 * (c₁ + 1) + 2 * (c₂ + 1) + 4)
-  have hmax : max (N + 1) (c₁ * x + c₂) ≤ (c₁ + 1) * x + (c₂ + 1) :=
+  set Mv := max (N + 1) (c₁ * x + c₂)
+  have hmax : Mv ≤ (c₁ + 1) * x + (c₂ + 1) :=
     max_le (by nlinarith only [hNx, Nat.zero_le c₁, Nat.zero_le c₂])
       (by nlinarith only [Nat.zero_le x])
-  have hguess_Y (g : ℕ) (hg : g ≤ max (N + 1) (c₁ * x + c₂)) :
-      g / (Nat.log2 g + 1) + 1 ≤ Y := by
-    have hg1 := div_log2_le_of_le (hg.trans hmax)
-    have hg2 := div_log2_affine_le (c₁ + 1) (c₂ + 1) x
+  have hguess_Y (g : ℕ) (hg : g ≤ Mv) : g / (Nat.log2 g + 1) + 1 ≤ Y := by
     dsimp only [Y]
-    linarith only [hg1, hg2]
+    linarith only [div_log2_le_of_le (hg.trans hmax), div_log2_affine_le (c₁ + 1) (c₂ + 1) x]
   have hN_Y : Nat.log2 N + 1 ≤ 8 * Y := by
     dsimp only [Y]
     nlinarith only [natLog2_add_one_le_div_log2 N, div_log2_le_of_le hNx,
       Nat.zero_le c₁, Nat.zero_le c₂, Nat.zero_le (x / (Nat.log2 x + 1))]
   have hN_sz_Y : N.size ≤ 8 * Y :=
     (length_encNat_eq_size N ▸ length_encNat_le_log2 le_rfl).trans hN_Y
-  have hmax_Y : (max (N + 1) (c₁ * x + c₂)).size + 1 ≤ 5 * Y := by
-    set Mv := max (N + 1) (c₁ * x + c₂)
+  have hmax_Y : Mv.size + 1 ≤ 5 * Y := by
     rw [← natLog2_add_one_eq_size (lt_of_lt_of_le (Nat.succ_pos N) (le_max_left _ _))]
     linarith only [natLog2_add_one_le_div_log2 Mv, hguess_Y Mv le_rfl,
       (Nat.le_add_left 1 _ : 1 ≤ Y)]
@@ -295,17 +277,14 @@ theorem hpvDriver_space_le_div_log (k K c₁ c₂ : ℕ) :
     hpvParameters N (c₁ * x + c₂) X_g fun g hg => by
       have h1 := hpvAllowance_guess_le k K N g
       have h2 := Nat.mul_le_mul_left ((K + 1) * (165 * c_peb + 120)) (hguess_Y g hg)
-      have h3 := Nat.mul_le_mul_left (K + 1) hN_Y
       dsimp only [X_g, c_peb] at h1 h2 ⊢
-      linarith only [h1, h2, h3]
+      linarith only [h1, h2, Nat.mul_le_mul_left (K + 1) hN_Y]
   have hY_le : Y ≤ (2 * (c₁ + 1) + 2 * (c₂ + 1) + 4) * (x / (Nat.log2 x + 1) + 1) := by
     dsimp only [Y]
     nlinarith only [Nat.zero_le (x / (Nat.log2 x + 1)), Nat.zero_le c₂]
-  have hsum : X_g + N.size + (max (N + 1) (c₁ * x + c₂)).size + 1 ≤
-      (K + 1) * (165 * c_peb + 148) * Y := by
-    have h20 : 20 * Y ≤ (K + 1) * (20 * Y) := Nat.le_mul_of_pos_left (20 * Y) (Nat.succ_pos K)
+  have hsum : X_g + N.size + Mv.size + 1 ≤ (K + 1) * (165 * c_peb + 148) * Y := by
     dsimp only [X_g]
-    linarith only [hN_sz_Y, hmax_Y, h20]
+    linarith only [hN_sz_Y, hmax_Y, Nat.le_mul_of_pos_left (20 * Y) (Nat.succ_pos K)]
   have hA : 64 * (k + 2) * ((K + 1) * (165 * c_peb + 148) * Y) = A_coef * Y := by
     dsimp only [A_coef, c_peb]
     ring
@@ -339,10 +318,8 @@ theorem DTIME_subset_DSPACE_div_log_via_pebbling {α : Type*} (enc : α ↪ List
     rw [show (M.runFrom (Cfg.init M.q₀ (enc a)) (c₁ * t (enc a).length + c₂)).output =
         [indicator A a] from ((hM a).runFrom_of_le le_rfl).2]
     cases indicator A a <;> rfl
-  refine ⟨by
-    change sim.Computes (enc a) [indicator A a]
-    rwa [← hbit], htime, hspace.mono ?_⟩
-  have hle := Nat.mul_le_mul_left simFactor (hC (enc a).length (t (enc a).length) (ht _))
-  simpa only [Function.Embedding.coeFn_mk, Nat.mul_add, ← Nat.mul_assoc] using hle
+  exact ⟨show sim.Computes (enc a) [indicator A a] from hbit ▸ hcomp, htime, hspace.mono <| by
+    simpa only [Function.Embedding.coeFn_mk, Nat.mul_add, ← Nat.mul_assoc] using
+      Nat.mul_le_mul_left simFactor (hC (enc a).length (t (enc a).length) (ht _))⟩
 
 end Cslib.Complexity
