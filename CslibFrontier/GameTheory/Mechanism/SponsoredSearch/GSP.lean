@@ -11,8 +11,6 @@ public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Max
-import Mathlib.Logic.Embedding.Set
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Linarith
 
@@ -126,9 +124,22 @@ theorem gspUtility_of_not_mem_range [Fintype ι] [DecidableEq ι]
 private theorem gspPerClickPrice_nonneg [Fintype ι] [DecidableEq ι]
     {b : ι → ℝ} (hb : ∀ j, 0 ≤ b j) (σ : Fin k ↪ ι) (i : Fin k) :
     0 ≤ gspPerClickPrice b σ i := by
-  unfold gspPerClickPrice nextSlotValue
+  simp only [gspPerClickPrice, nextSlotValue]
   split_ifs
   exacts [hb _, maxUnassignedValue_nonneg hb σ]
+
+private theorem bid_le_gspPerClickPrice_of_lt [Fintype ι] [DecidableEq ι] {b : ι → ℝ}
+    {σ : Fin k ↪ ι} (hσ : IsAssortative b σ) {s r : Fin k} (hsr : s < r) :
+    b (σ r) ≤ gspPerClickPrice b σ s := by
+  simp only [gspPerClickPrice, nextSlotValue, lt_of_le_of_lt hsr r.isLt, ↓reduceDIte]
+  exact hσ.antitone hsr
+
+private theorem unassigned_le_gspPerClickPrice [Fintype ι] [DecidableEq ι] {b : ι → ℝ}
+    {σ : Fin k ↪ ι} (hσ : IsAssortative b σ) (s : Fin k) {y : ι} (hy : y ∉ Set.range σ) :
+    b y ≤ gspPerClickPrice b σ s := by
+  simp only [gspPerClickPrice, nextSlotValue]
+  split_ifs with hlt
+  exacts [hσ.unassigned_le ⟨s.val + 1, hlt⟩ y hy, le_maxUnassignedValue b σ hy]
 
 /-- Pigeonhole lower bound on the per-click price of slot `s` in any GSP outcome `σ'` of `b'`:
 if `x` sits in slot `s` and there is a set `T` of at least `s + 1` *other* bidders each bidding
@@ -138,30 +149,23 @@ theorem le_gspPerClickPrice_of_card_le [Fintype ι] [DecidableEq ι]
     (hsx : σ' s = x) {T : Finset ι} (hxT : x ∉ T) (hcard : s.val + 1 ≤ T.card)
     {c : ℝ} (hbid : ∀ y ∈ T, c ≤ b' y) :
     c ≤ gspPerClickPrice b' σ' s := by
-  let U : Finset ι := (Finset.Iio s).map σ'
-  have hU_card : U.card < T.card := by rw [Finset.card_map, Fin.card_Iio]; omega
-  obtain ⟨y, hyT, hyU⟩ : ∃ y ∈ T, y ∉ U :=
+  have hU_card : ((Finset.Iio s).map σ').card < T.card := by
+    rw [Finset.card_map, Fin.card_Iio]
+    omega
+  obtain ⟨y, hyT, hyU⟩ : ∃ y ∈ T, y ∉ (Finset.Iio s).map σ' :=
     Finset.not_subset.mp fun hsub => hU_card.not_ge (Finset.card_le_card hsub)
-  have hyx : y ≠ x := fun h => hxT (h ▸ hyT)
-  have hcb : c ≤ b' y := hbid y hyT
   by_cases hyrange : y ∈ Set.range σ'
   · obtain ⟨r, rfl⟩ := hyrange
-    have hrs : s < r := lt_of_le_of_ne
+    exact (hbid _ hyT).trans (bid_le_gspPerClickPrice_of_lt hσ' (lt_of_le_of_ne
       (not_lt.mp fun hlt => hyU (Finset.mem_map.mpr ⟨r, Finset.mem_Iio.mpr hlt, rfl⟩))
-      (Ne.symm fun h => hyx (by rw [h, hsx]))
-    have hlt : s.val + 1 < k := lt_of_le_of_lt hrs r.isLt
-    simp only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte]
-    exact hcb.trans (hσ'.antitone hrs)
-  · unfold gspPerClickPrice nextSlotValue
-    split_ifs with hlt
-    exacts [hcb.trans (hσ'.unassigned_le ⟨s.val + 1, hlt⟩ y hyrange),
-      hcb.trans (le_maxUnassignedValue b' σ' hyrange)]
+      (Ne.symm fun h => hxT (hsx ▸ h ▸ hyT))))
+  · exact (hbid _ hyT).trans (unassigned_le_gspPerClickPrice hσ' s hyrange)
 
 /-- In a GSP outcome, the bidder in slot `i` pays at most its own (nonnegative) bid per click. -/
 private theorem gspPerClickPrice_le_of_isAssortative [Fintype ι] [DecidableEq ι] {b : ι → ℝ}
     {σ : Fin k ↪ ι} (hσ : IsAssortative b σ) {i : Fin k} (hi : 0 ≤ b (σ i)) :
     gspPerClickPrice b σ i ≤ b (σ i) := by
-  unfold gspPerClickPrice nextSlotValue
+  simp only [gspPerClickPrice, nextSlotValue]
   split_ifs
   exacts [hσ.antitone (Fin.le_def.mpr (Nat.le_succ _)),
     maxUnassignedValue_le (fun _ y hy => hσ.unassigned_le i y hy) fun _ => hi]
@@ -193,30 +197,30 @@ private theorem gspPerClickPrice_le_update_of_le [Fintype ι] [DecidableEq ι] {
     have hxmem : x ∈ (Finset.Iic s1).map σ :=
       Finset.mem_map.mpr ⟨t, Finset.mem_Iic.mpr (Nat.le_succ_of_le hts), htx⟩
     simpa only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte] using
-      le_gspPerClickPrice_of_card_le hσ' hsx (Finset.notMem_erase x _)
-        (by rw [Finset.card_erase_of_mem hxmem, Finset.card_map, Fin.card_Iic]; dsimp [s1]; omega)
+      le_gspPerClickPrice_of_card_le hσ' hsx (Finset.notMem_erase x ((Finset.Iic s1).map σ))
+        (by simp [Finset.card_erase_of_mem hxmem, s1])
         fun y hy => by
           obtain ⟨r, hr, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy)
           update_simp [Finset.ne_of_mem_erase hy] using hσ.antitone (Finset.mem_Iic.mp hr)
-  rw [show gspPerClickPrice b σ s = maxUnassignedValue b σ by
-    simp only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte], maxUnassignedValue]
-  by_cases hne : (Finset.univ \ Finset.univ.map σ).Nonempty
-  · obtain ⟨jstar, hjmem, hjval⟩ := Finset.exists_mem_eq_sup' hne b
-    have hjnot : jstar ∉ Finset.univ.map σ := (Finset.mem_sdiff.mp hjmem).2
-    have hjrange : jstar ∉ Set.range σ := by simpa [Set.mem_range] using hjnot
-    have hjx : jstar ≠ x := fun h => hjrange ⟨t, htx.trans h.symm⟩
-    rw [dite_eq_left hne, hjval]
-    refine le_gspPerClickPrice_of_card_le hσ' hsx (T := insert jstar ((Finset.univ.map σ).erase x))
-      (mt Finset.mem_insert.mp (not_or.mpr ⟨hjx.symm, Finset.notMem_erase _ _⟩)) ?_ fun y hy => ?_
-    · have hx : x ∈ Finset.univ.map σ := Finset.mem_map.mpr ⟨t, Finset.mem_univ t, htx⟩
-      finset_card
-    · rcases Finset.mem_insert.mp hy with rfl | hy'
-      · rw [Function.update_of_ne hjx]
-      · obtain ⟨r, -, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy')
-        update_simp [Finset.ne_of_mem_erase hy'] using hσ.unassigned_le r jstar hjrange
-  · rw [dite_eq_right hne]
-    exact gspPerClickPrice_nonneg
-      ((Function.forall_update_iff b fun _ y => 0 ≤ y).mpr ⟨hz, fun l _ => hb l⟩) σ' s
+  · rw [show gspPerClickPrice b σ s = maxUnassignedValue b σ by
+      simp only [gspPerClickPrice, nextSlotValue, hlt, ↓reduceDIte], maxUnassignedValue]
+    split_ifs with hne
+    · obtain ⟨jstar, hjmem, hjval⟩ := Finset.exists_mem_eq_sup' hne b
+      have hjrange : jstar ∉ Set.range σ := by
+        simpa [Set.mem_range] using (Finset.mem_sdiff.mp hjmem).2
+      have hjx : jstar ≠ x := fun h => hjrange ⟨t, htx.trans h.symm⟩
+      rw [hjval]
+      refine le_gspPerClickPrice_of_card_le hσ' hsx
+        (T := insert jstar ((Finset.univ.map σ).erase x))
+        (mt Finset.mem_insert.mp (not_or.mpr ⟨hjx.symm, Finset.notMem_erase _ _⟩)) ?_ fun y hy => ?_
+      · have hx : x ∈ Finset.univ.map σ := Finset.mem_map.mpr ⟨t, Finset.mem_univ t, htx⟩
+        finset_card
+      · rcases Finset.mem_insert.mp hy with rfl | hy'
+        · rw [Function.update_of_ne hjx]
+        · obtain ⟨r, -, rfl⟩ := Finset.mem_map.mp (Finset.mem_of_mem_erase hy')
+          update_simp [Finset.ne_of_mem_erase hy'] using hσ.unassigned_le r jstar hjrange
+    · exact gspPerClickPrice_nonneg
+        ((Function.forall_update_iff b fun _ y => 0 ≤ y).mpr ⟨hz, fun l _ => hb l⟩) σ' s
 
 /-- A bid profile `b : ι → ℝ` and assignment `σ : Fin k ↪ ι` form a **tie-robust full-information
 (Nash) equilibrium** of the unit-weight GSP auction ([LahaiePennockSaberiVohra2007], §28.3.2,
@@ -266,8 +270,8 @@ variable {n : ℕ} {r : Fin (n + 1)} {x : ι} {τ : Fin n ↪ ι} {hx : x ∉ Se
 private theorem castSucc_le_succAbove (i : Fin (n + 1)) (p : Fin n) :
     p.castSucc ≤ i.succAbove p ∧ i.succAbove p ≤ p.succ := by
   rcases lt_or_ge p.castSucc i with h | h
-  · rw [Fin.succAbove_of_castSucc_lt _ _ h]; exact ⟨le_rfl, Fin.castSucc_le_succ p⟩
-  · rw [Fin.succAbove_of_le_castSucc _ _ h]; exact ⟨Fin.castSucc_le_succ p, le_rfl⟩
+  · simpa [Fin.succAbove_of_castSucc_lt _ _ h] using Fin.castSucc_le_succ p
+  · simpa [Fin.succAbove_of_le_castSucc _ _ h] using Fin.castSucc_le_succ p
 
 private theorem notMem_range_insertEmb {y : ι} :
     y ∉ Set.range (insertEmb r x τ hx) ↔ y ≠ x ∧ y ∉ Set.range τ := by
@@ -341,121 +345,95 @@ theorem isGSPEquilibrium_iff {μ : Fin k → ℝ} (hμ_nonneg : ∀ i, 0 ≤ μ 
     rcases k with _ | n
     · exact ⟨heq.nonneg, hσ, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0,
         fun _ _ r => r.elim0⟩
-    -- A bidder `x` deviating to `z ≥ 0` and landing in slot `r` of a GSP outcome `σ'` pays at
-    -- most `z` per click, so the deviation yields at least `μ r * (v x - z)`.
-    have hdev {x : ι} {z : ℝ} (hz : 0 ≤ z) {r : Fin (n + 1)} {σ' : Fin (n + 1) ↪ ι}
-        (hr : σ' r = x) (hσ' : IsAssortative (Function.update b x z) σ') :
+    have hdev {x : ι} {z : ℝ} (hz : 0 ≤ z) {r : Fin (n + 1)} {τ' : Fin n ↪ ι}
+        (hx : x ∉ Set.range τ') (hτ' : Antitone (b ∘ τ'))
+        (hlt : ∀ p, p.castSucc < r → z ≤ b (τ' p)) (hgt : ∀ p, r ≤ p.castSucc → b (τ' p) ≤ z)
+        (hun : ∀ y, y ≠ x → y ∉ Set.range τ' → b y ≤ z ∧ ∀ p, b y ≤ b (τ' p)) :
         μ r * (v x - z) ≤ gspUtility μ v b σ x := by
-      have h := heq.noDeviation x z hz σ' hσ'
-      rw [← hr, gspUtility_apply_slot, hr] at h
-      have hp := gspPerClickPrice_le_of_isAssortative hσ' (i := r) (by simpa [hr] using hz)
-      rw [hr, Function.update_self] at hp
-      exact (mul_le_mul_of_nonneg_left (by linarith) (hμ_nonneg r)).trans h
-    -- `σ` with slot `i` removed.
-    let τ (i : Fin (n + 1)) : Fin n ↪ ι := (Fin.succAboveEmb i).trans σ
-    have hτ (i : Fin (n + 1)) : Antitone (b ∘ τ i) :=
+      have hσ' := isAssortative_update_insertEmb (hx := hx) hτ' hlt hgt hun
+      have hp : gspPerClickPrice (Function.update b x z) (insertEmb r x τ' hx) r ≤ z := by
+        simpa only [insertEmb_self, Function.update_self] using
+          gspPerClickPrice_le_of_isAssortative hσ' (i := r) (by simp [hz])
+      exact (mul_le_mul_of_nonneg_left (sub_le_sub_left hp _) (hμ_nonneg r)).trans
+        ((insertEmb_self (r := r) (x := x) (τ := τ') (hx := hx) ▸
+          gspUtility_apply_slot μ v (Function.update b x z) (insertEmb r x τ' hx) r) ▸
+          heq.noDeviation x z hz _ hσ')
+    let τ (i : Fin (n + 1)) := (Fin.succAboveEmb i).trans σ
+    have hτ i : Antitone (b ∘ τ i) :=
       hσ.antitone.comp_monotone (Fin.strictMono_succAbove i).monotone
-    have hστ (i : Fin (n + 1)) : σ i ∉ Set.range (τ i) := fun ⟨p, hp⟩ =>
-      Fin.succAbove_ne i p (σ.injective hp)
-    have hτσ {i : Fin (n + 1)} {y : ι} (hy : y ≠ σ i) (hyτ : y ∉ Set.range (τ i)) :
-        y ∉ Set.range σ := by
-      rintro ⟨s, rfl⟩
-      obtain ⟨p, rfl⟩ := Fin.exists_succAbove_eq fun h => hy (congrArg σ h)
-      exact hyτ ⟨p, rfl⟩
+    have hστ i : σ i ∉ Set.range (τ i) := fun ⟨p, hp⟩ => Fin.succAbove_ne i p (σ.injective hp)
+    have hτσ {i y} (hy : y ≠ σ i) (hyτ : y ∉ Set.range (τ i)) : y ∉ Set.range σ := fun ⟨s, hs⟩ =>
+      let ⟨p, hp⟩ := Fin.exists_succAbove_eq fun h => hy (hs ▸ congrArg σ h)
+      hyτ ⟨p, by simpa [τ, hp] using hs⟩
     refine ⟨heq.nonneg, hσ, fun i r hri => ?_, fun i r hir => ?_, fun i ⟨j0, hj0⟩ => ?_,
       fun j hj r => ?_⟩
     · -- Move up: `σ i` bids `b (σ r)` and takes slot `r < i`.
-      refine (hdev (heq.nonneg _) (insertEmb_self (hx := hστ i))
-        (isAssortative_update_insertEmb (hτ i) (fun p hp => hσ.antitone ?_)
-          (fun p hp => hσ.antitone ?_) fun y hy hyτ => ⟨hσ.unassigned_le r y (hτσ hy hyτ),
-            fun _ => hσ.unassigned_le _ y (hτσ hy hyτ)⟩)).trans_eq
-        (gspUtility_apply_slot μ v b σ i)
-      · exact (Fin.succAbove_of_castSucc_lt _ _ (hp.trans hri)).trans_le hp.le
-      · exact hp.trans (castSucc_le_succAbove i p).1
-    · -- Move down: `σ i` bids the price `z` of slot `r > i` and takes that slot.
-      set z := gspPerClickPrice b σ r
-      have hz_le (s : Fin (n + 1)) (hs : s ≤ r) : z ≤ b (σ s) :=
-        (gspPerClickPrice_le_of_isAssortative hσ (heq.nonneg _)).trans (hσ.antitone hs)
-      have hge_z (s : Fin (n + 1)) (hs : r < s) : b (σ s) ≤ z := by
-        simp only [z, gspPerClickPrice, nextSlotValue, lt_of_le_of_lt hs s.isLt, ↓reduceDIte]
-        exact hσ.antitone hs
-      have hun_z (y : ι) (hy : y ∉ Set.range σ) : b y ≤ z := by
-        unfold z gspPerClickPrice nextSlotValue
-        split_ifs
-        exacts [hσ.unassigned_le _ y hy, le_maxUnassignedValue b σ hy]
-      refine (hdev (gspPerClickPrice_nonneg heq.nonneg σ r) (insertEmb_self (hx := hστ i))
-        (isAssortative_update_insertEmb (hτ i) (fun p hp => hz_le _ ?_) (fun p hp => hge_z _ ?_)
-          fun y hy hyτ => ⟨hun_z y (hτσ hy hyτ),
-            fun _ => hσ.unassigned_le _ y (hτσ hy hyτ)⟩)).trans_eq
-        (gspUtility_apply_slot μ v b σ i)
-      · exact (castSucc_le_succAbove i p).2.trans (Fin.castSucc_lt_iff_succ_le.mp hp)
-      · change r < i.succAbove p
-        rw [Fin.succAbove_of_le_castSucc _ _ (hir.le.trans hp)]
-        exact hp.trans_lt Fin.castSucc_lt_succ
+      exact (hdev (heq.nonneg _) (hστ i) (hτ i)
+        (fun p hp => hσ.antitone ((Fin.succAbove_of_castSucc_lt _ _ (hp.trans hri)).trans_le hp.le))
+        (fun p hp => hσ.antitone (hp.trans (castSucc_le_succAbove i p).1))
+        fun y hy hyτ => ⟨hσ.unassigned_le r y (hτσ hy hyτ),
+          fun _ => hσ.unassigned_le _ y (hτσ hy hyτ)⟩).trans_eq (gspUtility_apply_slot μ v b σ i)
+    · -- Move down: `σ i` bids the price of slot `r > i` and takes that slot.
+      exact (hdev (gspPerClickPrice_nonneg heq.nonneg σ r) (hστ i) (hτ i)
+        (fun p hp => (gspPerClickPrice_le_of_isAssortative hσ (heq.nonneg _)).trans
+          (hσ.antitone ((castSucc_le_succAbove i p).2.trans (Fin.castSucc_lt_iff_succ_le.mp hp))))
+        (fun p hp => bid_le_gspPerClickPrice_of_lt hσ
+          ((hp.trans_lt Fin.castSucc_lt_succ).trans_eq
+            (Fin.succAbove_of_le_castSucc _ _ (hir.le.trans hp)).symm))
+        fun y hy hyτ => ⟨unassigned_le_gspPerClickPrice hσ r (hτσ hy hyτ),
+          fun _ => hσ.unassigned_le _ y (hτσ hy hyτ)⟩).trans_eq (gspUtility_apply_slot μ v b σ i)
     · -- Drop out: `σ i` bids `0`; the highest unassigned bidder `jstar` takes the last slot.
       obtain ⟨jstar, hj, hjmax⟩ : ∃ jstar ∉ Set.range σ, ∀ y ∉ Set.range σ, b y ≤ b jstar := by
         simpa [Set.mem_range] using
           Finset.exists_max_image (Finset.univ.map σ)ᶜ b ⟨j0, by simpa [Set.mem_range] using hj0⟩
-      have hb' (y : ι) (hy : y ≠ σ i) : Function.update b (σ i) 0 y = b y :=
-        Function.update_of_ne hy _ _
-      have hb'0 : ∀ y, 0 ≤ Function.update b (σ i) 0 y :=
-        (Function.forall_update_iff b fun _ y => 0 ≤ y).mpr ⟨le_rfl, fun l _ => heq.nonneg l⟩
       have hjσ : jstar ≠ σ i := fun h => hj ⟨i, h.symm⟩
       have hτi (p : Fin n) : τ i p ≠ σ i := fun h => hστ i ⟨p, h⟩
       let σ' := insertEmb (Fin.last n) jstar (τ i) fun ⟨p, hp⟩ => hj ⟨_, hp⟩
       have hσ' : IsAssortative (Function.update b (σ i) 0) σ' := isAssortative_insertEmb
-        (by rw [Function.update_comp_eq_of_notMem_range _ _ (hστ i)]; exact hτ i)
-        (fun p _ => by rw [hb' _ hjσ, hb' _ (hτi p)]; exact hσ.unassigned_le _ _ hj)
-        (fun p hp => absurd hp (Fin.castSucc_lt_last p).not_ge) fun y hy hyτ => by
+        (by simpa [Function.update_comp_eq_of_notMem_range _ _ (hστ i)] using hτ i)
+        (fun p _ => by update_simp [hjσ, hτi p] using hσ.unassigned_le _ _ hj)
+        (fun p hp => absurd hp (Fin.castSucc_lt_last p).not_ge) fun y _ hyτ => by
           rcases eq_or_ne y (σ i) with rfl | hyi
-          · rw [Function.update_self]; exact ⟨hb'0 _, fun _ => hb'0 _⟩
-          · rw [hb' y hyi, hb' _ hjσ]
-            exact ⟨hjmax y (hτσ hyi hyτ), fun p => by
-              rw [hb' _ (hτi p)]; exact hσ.unassigned_le _ y (hτσ hyi hyτ)⟩
+          · exact ⟨by update_simp [hjσ] using heq.nonneg jstar, fun p => by
+              update_simp [hτi p] using heq.nonneg _⟩
+          · exact ⟨by update_simp [hyi, hjσ] using hjmax y (hτσ hyi hyτ), fun p => by
+              update_simp [hyi, hτi p] using hσ.unassigned_le _ y (hτσ hyi hyτ)⟩
       have h := heq.noDeviation (σ i) 0 le_rfl σ' hσ'
       rwa [gspUtility_of_not_mem_range μ v _ σ' (notMem_range_insertEmb.mpr ⟨hjσ.symm, hστ i⟩),
         gspUtility_apply_slot] at h
     · -- Entry: unassigned `j` bids `b (σ r)` and takes slot `r`, pushing `σ (last n)` out.
-      have hle {y : ι} (hy : y ∉ Set.range (Fin.castSuccEmb.trans σ)) (s : Fin (n + 1)) :
+      have hle {y} (hy : y ∉ Set.range (Fin.castSuccEmb.trans σ)) (s : Fin (n + 1)) :
           b y ≤ b (σ s) := by
-        by_cases hyσ : y ∈ Set.range σ
-        · obtain ⟨t, rfl⟩ := hyσ
-          obtain rfl : t = Fin.last n := by_contra fun ht => hy ⟨t.castPred ht, by simp⟩
-          exact hσ.antitone (Fin.le_last s)
+        rcases em (y ∈ Set.range σ) with ⟨t, rfl⟩ | hyσ
+        · exact (by_contra fun ht => hy ⟨t.castPred ht, by simp⟩ : t = Fin.last n) ▸
+            hσ.antitone (Fin.le_last s)
         · exact hσ.unassigned_le s y hyσ
-      exact (hdev (heq.nonneg _)
-        (insertEmb_self (τ := Fin.castSuccEmb.trans σ) (hx := fun ⟨p, hp⟩ => hj ⟨_, hp⟩))
-        (isAssortative_update_insertEmb (hσ.antitone.comp_monotone Fin.strictMono_castSucc.monotone)
-          (fun p hp => hσ.antitone hp.le) (fun p hp => hσ.antitone hp)
-          fun y _ hy => ⟨hle hy r, fun _ => hle hy _⟩)).trans_eq
+      exact (hdev (heq.nonneg _) (τ' := Fin.castSuccEmb.trans σ) (fun ⟨p, hp⟩ => hj ⟨_, hp⟩)
+        (hσ.antitone.comp_monotone Fin.strictMono_castSucc.monotone)
+        (fun p hp => hσ.antitone hp.le) (fun p hp => hσ.antitone hp)
+        fun y _ hy => ⟨hle hy r, fun _ => hle hy _⟩).trans_eq
         (gspUtility_of_not_mem_range μ v b σ hj)
   · -- Sufficiency (`←`): pigeonhole lower bounds on the price `x` pays after deviating.
     rintro ⟨hb0, hσ, hup, hdown, hdrop, hunass⟩
     refine ⟨hb0, hσ, fun x z hz σ' hσ' => ?_⟩
-    by_cases hx' : x ∈ Set.range σ'
-    · obtain ⟨s, hsx⟩ := hx'
-      rw [← hsx, gspUtility_apply_slot, hsx]
-      -- Paying at least `c` per click in slot `s` caps the deviation utility at `μ s * (v x - c)`.
-      have hcap {c : ℝ} (hc : c ≤ gspPerClickPrice (Function.update b x z) σ' s) :
-          μ s * (v x - gspPerClickPrice (Function.update b x z) σ' s) ≤ μ s * (v x - c) :=
-        mul_le_mul_of_nonneg_left (by linarith) (hμ_nonneg s)
-      by_cases hx : x ∈ Set.range σ
-      · obtain ⟨t, htx⟩ := hx
-        rw [← htx, gspUtility_apply_slot, htx]
-        rcases lt_or_ge s t with hst | hts
-        · exact (hcap (le_gspPerClickPrice_update_of_forall_ne hσ hσ' hsx fun r hr h =>
+    rcases em (x ∈ Set.range σ') with ⟨s, rfl⟩ | hx'
+    · rw [gspUtility_apply_slot]
+      have hcap {c : ℝ} (hc : c ≤ gspPerClickPrice (Function.update b (σ' s) z) σ' s) :=
+        mul_le_mul_of_nonneg_left (sub_le_sub_left hc (v (σ' s))) (hμ_nonneg s)
+      rcases em (σ' s ∈ Set.range σ) with ⟨t, htx⟩ | hx
+      · rw [← htx, gspUtility_apply_slot, htx]
+        rcases lt_trichotomy s t with hst | rfl | hts
+        · exact (hcap (le_gspPerClickPrice_update_of_forall_ne hσ hσ' rfl fun r hr h =>
             (σ.injective (h.trans htx.symm) ▸ hr).not_gt hst)).trans (htx ▸ hup t s hst)
-        · refine (hcap (gspPerClickPrice_le_update_of_le hb0 hz hσ hσ' htx hsx hts)).trans ?_
-          rcases eq_or_lt_of_le hts with rfl | hlt
-          exacts [le_rfl, htx ▸ hdown t s hlt]
+        · exact hcap (gspPerClickPrice_le_update_of_le hb0 hz hσ hσ' htx rfl le_rfl)
+        · exact (hcap (gspPerClickPrice_le_update_of_le hb0 hz hσ hσ' htx rfl hts.le)).trans
+            (htx ▸ hdown t s hts)
       · rw [gspUtility_of_not_mem_range μ v b σ hx]
-        exact (hcap (le_gspPerClickPrice_update_of_forall_ne hσ hσ' hsx fun r _ h =>
-          hx ⟨r, h⟩)).trans (hunass x hx s)
+        exact (hcap (le_gspPerClickPrice_update_of_forall_ne hσ hσ' rfl fun r _ h =>
+          hx ⟨r, h⟩)).trans (hunass _ hx s)
     · rw [gspUtility_of_not_mem_range μ v _ σ' hx']
-      by_cases hx : x ∈ Set.range σ
-      · -- Dropping out: if every bidder were assigned under `σ`, `σ'` would be onto as well.
-        obtain ⟨t, rfl⟩ := hx
-        rw [gspUtility_apply_slot]
+      rcases em (x ∈ Set.range σ) with ⟨t, rfl⟩ | hx
+      · rw [gspUtility_apply_slot]
         exact hdrop t (not_forall.mp fun h => hx'
           (((Fintype.bijective_iff_injective_and_card σ').mpr
             ⟨σ'.injective, Fintype.card_of_bijective ⟨σ.injective, h⟩⟩).2 (σ t)))
@@ -523,11 +501,10 @@ theorem minEnvyFreeBid_of_not_mem_range [Fintype ι] [DecidableEq ι] (μ : Fin 
 theorem gspPerClickPrice_minEnvyFreeBid [Fintype ι] [DecidableEq ι] {μ : Fin k → ℝ} {v : ι → ℝ}
     {σ : Fin k ↪ ι} (hμ_pos : ∀ i, 0 < μ i) (i : Fin k) :
     gspPerClickPrice (minEnvyFreeBid μ v σ) σ i = minEnvyFreePrice μ v σ i / μ i := by
-  unfold gspPerClickPrice nextSlotValue
+  simp only [gspPerClickPrice, nextSlotValue]
   split_ifs with hlt
   · exact minEnvyFreeBid_slot_succ μ v σ i.val hlt
-  · have heq : i = ⟨k - 1, by omega⟩ :=
-      Fin.ext (by dsimp; omega)
+  · have heq : i = ⟨k - 1, by omega⟩ := Fin.ext (show i.val = k - 1 by omega)
     rw [heq, minEnvyFreePrice_last μ v σ (Fin.pos i),
       maxUnassignedValue_congr fun j hj => minEnvyFreeBid_of_not_mem_range μ v σ hj,
       mul_div_cancel_left₀ _ (hμ_pos ⟨k - 1, by omega⟩).ne']
@@ -569,20 +546,20 @@ private theorem isAssortative_minEnvyFreeBid [Fintype ι] [DecidableEq ι] {μ :
         exact price_div_ctr_antitone hlef hμ hμ_pos m _
   refine ⟨hanti, fun i j hj => ?_⟩
   rw [minEnvyFreeBid_of_not_mem_range μ v σ hj]
-  have hk : 0 < k := Fin.pos i
-  let k_last : Fin k := ⟨k - 1, by omega⟩
-  have hlast : v j ≤ minEnvyFreeBid μ v σ (σ k_last) := by
-    rcases eq_or_ne k 1 with hk1 | hk1
-    · have h0 : k_last = ⟨0, hk⟩ := Fin.ext (by dsimp [k_last]; omega)
-      simpa only [h0, minEnvyFreeBid_slot_zero μ v σ hk] using hσ.unassigned_le ⟨0, hk⟩ j hj
-    · have hfin : k_last = ⟨k - 2 + 1, by omega⟩ :=
-        Fin.ext (by dsimp [k_last]; omega)
-      rw [hfin, minEnvyFreeBid_slot_succ μ v σ (k - 2) (by omega)]
-      refine (?_ : v j ≤ _).trans (price_div_ctr_antitone hlef hμ hμ_pos (k - 2) (by omega))
-      rw [← hfin, minEnvyFreePrice_last μ v σ hk,
-        mul_div_cancel_left₀ _ (hμ_pos k_last).ne']
+  rcases k with _ | _ | k
+  · exact i.elim0
+  · simpa only [Fin.eq_zero i, show (0 : Fin 1) = ⟨0, Nat.zero_lt_one⟩ from rfl,
+      minEnvyFreeBid_slot_zero μ v σ Nat.zero_lt_one] using hσ.unassigned_le 0 j hj
+  · have hlast : v j ≤ minEnvyFreeBid μ v σ (σ (Fin.last (k + 1))) := by
+      rw [show Fin.last (k + 1) = ⟨k + 1, Nat.lt_succ_self _⟩ from rfl,
+        minEnvyFreeBid_slot_succ μ v σ k (Nat.lt_succ_self _)]
+      refine (?_ : v j ≤ _).trans (price_div_ctr_antitone hlef hμ hμ_pos k (Nat.lt_succ_self _))
+      have hplast : minEnvyFreePrice μ v σ ⟨k + 1, Nat.lt_succ_self _⟩ =
+          μ ⟨k + 1, Nat.lt_succ_self _⟩ * maxUnassignedValue v σ :=
+        minEnvyFreePrice_last μ v σ (Nat.succ_pos (k + 1))
+      rw [hplast, mul_div_cancel_left₀ _ (hμ_pos _).ne']
       exact le_maxUnassignedValue v σ hj
-  exact hlast.trans (hanti (Nat.le_sub_one_of_lt i.isLt))
+    exact hlast.trans (hanti (Fin.le_last i))
 
 /-- For any assortative assignment `σ`, the bid profile `minEnvyFreeBid μ v σ` together with `σ`
 is a tie-robust full-information Nash equilibrium of the unit-weight GSP auction. -/
@@ -596,10 +573,10 @@ theorem isGSPEquilibrium_minEnvyFreeBid [Fintype ι] [DecidableEq ι] {μ : Fin 
       | exact div_nonneg (minEnvyFreePrice_nonneg hμ.antitone (fun i => (hμ_pos i).le) hv σ _)
           (hμ_pos _).le
       | exact hv _
-  refine isGSPEquilibrium_of_isLocallyEnvyFree hμ hμ_pos hb_nonneg
-    (isAssortative_minEnvyFreeBid hσ hμ hμ_pos hv) ?_
-  rw [gspSlotPrice_minEnvyFreeBid hμ_pos]
-  exact isLocallyEnvyFree_minEnvyFreePrice hσ hμ.antitone (fun i => (hμ_pos i).le) hv
+  have hprice := gspSlotPrice_minEnvyFreeBid (v := v) (σ := σ) hμ_pos
+  exact isGSPEquilibrium_of_isLocallyEnvyFree hμ hμ_pos hb_nonneg
+    (isAssortative_minEnvyFreeBid hσ hμ hμ_pos hv)
+    (hprice.symm ▸ isLocallyEnvyFree_minEnvyFreePrice hσ hμ.antitone (fun i => (hμ_pos i).le) hv)
 
 /-- **Theorem 28.2** ([LahaiePennockSaberiVohra2007], §28.3.2, pp. 706–707): under strictly
 decreasing positive click-through rates `μ` and nonnegative bidder values `v` with at least `k`
