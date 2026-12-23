@@ -47,5 +47,5 @@ register_result "solid-codes-omega-error-decompositions" where
     (bi-infinite words); the Lean statements are its analogues for ω-codes, proved from \
     Theorem 11.2 as in the source, and for (−ω)-codes, via suffix codes (IsNegOmegaCode is \
     defined by reversal). The cases η = −ω (left-infinite words) and η = ζ (bi-infinite words, \
-    with decompositions up to shift) of Theorem 11.2, and ζ-codes, are not formalized: the \
-    library has no type of bi-infinite words or error decompositions of left-infinite words."
+    with decompositions up to shift) of Theorem 11.2, and the ζ part of Corollary 11.1, are \
+    in entry solid-codes-zeta-error-decompositions."
