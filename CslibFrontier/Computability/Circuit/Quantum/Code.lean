@@ -289,6 +289,23 @@ theorem Circuit.ofCodes_append (gs hs : List GateCode) :
 first qubits (truncated when `x` is longer than `m`). -/
 def inputState (m : ℕ) (x : List Bool) : Fin m → Bool := fun i => x.getD i false
 
+/-- Distinct lists of equal length that fit in the register yield distinct input basis strings. -/
+theorem inputState_inj {W : ℕ} {l l' : List Bool} (hl : l.length = l'.length)
+    (hW : l.length ≤ W) (h : inputState W l = inputState W l') : l = l' := by
+  refine List.ext_getElem hl fun i hi _ => ?_
+  have hi' := congrFun h ⟨i, Nat.lt_of_lt_of_le hi hW⟩
+  simpa [inputState, List.getD_eq_getElem?_getD, hi, hl ▸ hi] using hi'
+
+/-- Appending trailing `false` bits does not change an input state. -/
+theorem inputState_append_replicate_false {m n : ℕ} (l : List Bool) :
+    inputState m (l ++ List.replicate n false) = inputState m l := by
+  funext i
+  simp only [inputState, List.getD_eq_getElem?_getD, List.getElem?_append]
+  split_ifs with h
+  · rfl
+  · rw [List.getElem?_eq_none (not_lt.mp h), List.getElem?_replicate]
+    split_ifs <;> rfl
+
 /-- The outcomes in which every qubit of `S` reads `1`. -/
 def onesAt (m : ℕ) (S : List ℕ) : Finset (Fin m → Bool) :=
   univ.filter fun y => ∀ j ∈ S, ∃ h : j < m, y ⟨j, h⟩ = true

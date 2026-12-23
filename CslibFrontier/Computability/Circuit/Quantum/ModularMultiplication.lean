@@ -18,7 +18,6 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -160,15 +159,6 @@ theorem classicalRun_blockSwapCodes_inputState {n W : ℕ} (hW : 2 * n ≤ W) (y
   · rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
     simp [show ¬ p < n by omega, show ¬ p < n + n by omega]
 
-/-- Trailing zeros do not change an input state. -/
-private theorem inputState_append_zero {W n : ℕ} (l : List Bool) :
-    inputState W (l ++ List.ofFn (0 : BitString n)) = inputState W l := by
-  funext i
-  unfold inputState
-  exact (congrArg (fun t => (l ++ t).getD i.val false) (List.ofFn_const n false)).trans
-    (List.getD_append_replicate l false n i.val)
-
-
 /-- The swapped-register form of `Cslib.Quantum.exists_reversibleXorFamily_param`: a
 polynomial-time function family `G` compiles into uniform classical circuits mapping
 `|u⟩|v⟩|0…0⟩` to `|u ⊕ G(v)⟩|v⟩|0…0⟩`. -/
@@ -262,8 +252,10 @@ theorem exists_inPlaceFamily_param {α : Type} {enc : α ↪ List Bool}
     fun a W hW x => ?_⟩
   dsimp only at hW ⊢
   have h2n : 2 * n a ≤ W := by have := hleF a; omega
+  have hz : List.ofFn (0 : BitString (n a)) = List.replicate (n a) false :=
+    List.ofFn_const (n a) false
   rw [Circuit.ofCodes_append, Circuit.ofCodes_append, Circuit.eval_append,
-    ← inputState_append_zero (n := n a) (List.ofFn x),
+    ← inputState_append_replicate_false (n := n a) (List.ofFn x), ← hz,
     eval_uncompute_of_inverse (fun x y => hketF a W (by omega) x y)
       (fun u v => hketG a W (by omega) u v) (hinv a x),
     Circuit.eval_ofCodes_ket (isClassical_blockSwapCodes h2n),

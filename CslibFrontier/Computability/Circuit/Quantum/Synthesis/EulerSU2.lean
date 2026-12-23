@@ -630,6 +630,14 @@ theorem phaseS_conj_rotX (θ : ℝ) :
   funext i
   fin_cases i <;> simp
 
+/-- `X · R_y(-θ) · X = R_y(θ)` (after `[NielsenChuang2010]`). -/
+theorem not_mul_rotY_neg_mul_not (θ : ℝ) :
+    Gate.not * rotY (-θ) * Gate.not = rotY θ := by
+  apply Subtype.ext
+  rw [Submonoid.coe_mul, Submonoid.coe_mul]
+  apply ext_fin1_bool <;>
+    simp [matrix_mul_apply_fin1, not_apply_bit, rotY_apply, bit1, neg_div]
+
 /-- `S† = S Z` (so `S†` is a length-2 product in Clifford+T). -/
 theorem star_phaseS_eq :
     star Gate.phaseS = Gate.phaseS * Gate.pauliZ := by

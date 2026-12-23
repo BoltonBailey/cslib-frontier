@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Fourier.ZMod
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Algorithms.Quantum.HadamardTest
 import CslibFrontier.Computability.Circuit.Quantum.ModularMultiplication
-import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Quantum.PhaseWalsh
 import Mathlib.Data.List.GetD
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -152,12 +151,6 @@ private theorem prod_map_filter_range {M : Type*} [CommMonoid M] (t : ℕ) (p : 
   congr 1
   ext j
   simp
-
-private theorem inputState_inj {l l' : List Bool} (hl : l.length = l'.length) (hW : l.length ≤ W)
-    (h : inputState W l = inputState W l') : l = l' := by
-  have := congrArg List.ofFn h
-  rw [ofFn_inputState hW, ofFn_inputState (hl ▸ hW), hl] at this
-  exact List.append_cancel_right this
 
 /-- The final state of Kitaev's circuit, before the measurement. -/
 private theorem run_kitaevCodes {t : ℕ} (mask : List Bool) {C : List GateCode} (hW : t ≤ W)

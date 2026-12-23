@@ -183,11 +183,8 @@ private theorem inputState_append_inj {ℓ m W : ℕ} (hW : ℓ + m ≤ W)
     (h : inputState W (List.ofFn x₁ ++ List.ofFn y₁) =
       inputState W (List.ofFn x₂ ++ List.ofFn y₂)) :
     x₁ = x₂ ∧ y₁ = y₂ := by
-  have hbit (p : ℕ) := congrArg (fun z => readBit z p) h
-  refine ⟨funext fun i => ?_, funext fun i => ?_⟩
-  · simpa [readBit_inputState_append hW, i.isLt] using hbit i.val
-  · simpa [readBit_inputState_append hW, show ¬ ℓ + i.val < ℓ by omega,
-      show ℓ + i.val < ℓ + m by omega] using hbit (ℓ + i.val)
+  have hlist := List.append_inj (inputState_inj (by simp) (by simp [hW]) h) (by simp)
+  exact ⟨List.ofFn_injective hlist.1, List.ofFn_injective hlist.2⟩
 
 /-- Swapping the first `ℓ` and next `m` wires of `|x⟩|y⟩|0...0⟩` gives `|y⟩|x⟩|0...0⟩`. -/
 private theorem inputState_append_comp_swapFirstTwoEmb {ℓ m W : ℕ} (hW : m + ℓ ≤ W)
@@ -539,7 +536,7 @@ theorem eval_uncompute_of_inverse {ℓ m w : ℕ} {F G : Circuit w}
   rw [eval_compose_reversibleXor_ket hF hG x, hinv, BitString.add_self]
 
 /-- Euclidean norm of a linear combination of kets indexed by a map injective on `S`. -/
-private theorem norm_sum_smul_ket_of_injOn {ι : Type*} {w : ℕ}
+theorem norm_sum_smul_ket_of_injOn {ι : Type*} {w : ℕ}
     {S : Finset ι} {b : ι → BitString w} (hb : Set.InjOn b S) (α : ι → ℂ) :
     ‖∑ x ∈ S, α x • ket (b x)‖ = Real.sqrt (∑ x ∈ S, ‖α x‖ ^ 2) := by
   have horth : Orthonormal ℂ (fun x : S => ket (b x.val)) :=
