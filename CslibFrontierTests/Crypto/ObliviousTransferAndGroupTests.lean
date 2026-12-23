@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.BitString.List -- shake: keep
 import CslibFrontier.Probability.PMF.Bind -- shake: keep
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum.Prime
@@ -177,8 +178,9 @@ example :
   simp only [bmOTValidQuery, schnorrDecodableGroups_isElem]
   decide
 
--- Concrete end-to-end encryption and decryption recover `m₀ = 2` for `σ = false` and
--- `m₁ = 16` for `σ = true`, while `accepted = false` yields `[]`.
+-- Concrete end-to-end encryption and decryption with independent nonces `r₀ = 5`, `r₁ = 7`
+-- recover `m₀ = 2` for `σ = false` and `m₁ = 16` for `σ = true`, while `accepted = false`
+-- yields `[]` and cross-branch ephemeral reuse fails to decrypt `m₁`.
 example :
     let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
     let cWord := (8 : ℕ).bits
@@ -186,13 +188,57 @@ example :
     let m₁ := (16 : ℕ).bits
     let mkResp (σ : Bool) : BMOTSenderResp :=
       let msg := bmOTReceiverMsgOf F d23 cWord σ 2
-      ⟨true, F.encodeElGamalPublicKey (d23, 5),
+      ⟨true, F.encodeElGamalPublicKey (d23, 5), F.encodeElGamalPublicKey (d23, 7),
         (F.encodeElGamalEncrypt (d23, msg.pk₀, m₀, 5)).2,
-        (F.encodeElGamalEncrypt (d23, msg.pk₁, m₁, 5)).2⟩
+        (F.encodeElGamalEncrypt (d23, msg.pk₁, m₁, 7)).2⟩
     bmOTReceiverDecrypt F d23 false 2 (mkResp false) = m₀ ∧
     bmOTReceiverDecrypt F d23 true 2 (mkResp true) = m₁ ∧
-    bmOTReceiverDecrypt F d23 false 2 ⟨false, [], [], []⟩ = [] := by
+    bmOTReceiverDecrypt F d23 false 2 ⟨false, [], [], [], []⟩ = [] ∧
+    F.decodeElGamal (d23, 2, (mkResp true).ephemeral₀, (mkResp true).body₁) ≠ m₁ := by
   decide
+
+-- Independent per-branch nonces defeat the shared-nonce equal-key attack (`pk₀ = pk₁ = 2⁻¹ • C`):
+-- on `d23` (`C = 8 = 13 * 13 mod 23`), `⟨13, 13⟩` passes `bmOTValidQuery`, shared nonces
+-- `(5, 5)` leak `body₀ - body₁ = m₀ - m₁`, while independent nonces `(5, 7)` do not.
+example :
+    let F := schnorrDecodableGroups.toPrimeOrderGroupFamily
+    let cWord := (8 : ℕ).bits
+    let hWord := (13 : ℕ).bits
+    let m₀ := (2 : ℕ).bits
+    let m₁ := (16 : ℕ).bits
+    let diff (r₀ r₁ : ℕ) :=
+      F.decodeElGamal (d23, 1, (F.encodeElGamalEncrypt (d23, hWord, m₁, r₁)).2,
+        (F.encodeElGamalEncrypt (d23, hWord, m₀, r₀)).2)
+    bmOTValidQuery schnorrDecodableGroups d23 cWord ⟨hWord, hWord⟩ = true ∧
+    diff 5 5 = F.decodeElGamal (d23, 1, m₁, m₀) ∧
+    diff 5 7 ≠ F.decodeElGamal (d23, 1, m₁, m₀) := by
+  simp only [bmOTValidQuery, schnorrDecodableGroups_isElem]
+  decide
+
+-- Under independent uniform exponents `(r₀, r₁)`, the equal-key difference `body₀ - body₁` is
+-- exact uniform over the group for every nonzero `C = 2 • h`, independent of `(m₀, m₁)`.
+example (F : PrimeOrderGroupFamily) (d : F.Desc) (h m₀ m₁ : F.Carrier d) (hh : h ≠ 0) :
+    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r₀ =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).map fun r₁ =>
+        (r₀ • h + m₀) - (r₁ • h + m₁)) =
+      (PMF.uniformOfFintype (ZMod (F.order d))).map fun u => u • F.generator d := by
+  obtain ⟨α, hαeq⟩ := F.smul_generator_surjective d h
+  dsimp only at hαeq
+  have hα : α ≠ 0 := fun h0 => hh (by rw [← hαeq, h0, zero_smul])
+  have hsub (r₁ : ZMod (F.order d)) :
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun r₀ =>
+        PMF.pure ((r₀ • h + m₀) - (r₁ • h + m₁))) =
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun u => PMF.pure (u • F.generator d) := by
+    have hrw : (fun r₀ : ZMod (F.order d) => PMF.pure ((r₀ • h + m₀) - (r₁ • h + m₁))) =
+        fun r₀ => PMF.pure ((r₀ * α) • F.generator d + (m₀ - m₁ - r₁ • h)) := funext fun r₀ => by
+      congr 1; rw [← hαeq, smul_smul]; abel
+    rw [hrw]
+    have hmul := Probability.PMF.uniformOfFintype_bind_equiv
+      (Equiv.mulRight₀ α hα) (fun u => PMF.pure (u • F.generator d + (m₀ - m₁ - r₁ • h)))
+    exact hmul.trans (F.uniform_smul_generator_add d (m₀ - m₁ - r₁ • h) PMF.pure)
+  simp only [PMF.map, Function.comp_def]
+  rw [PMF.bind_comm]
+  simp only [hsub, PMF.bind_const]
 
 -- Malformed-query rejection boundaries:
 -- 1. Valid subgroup keys whose product `2 * 2 = 4 ≠ 8` fails the CRS sum check.
@@ -212,7 +258,7 @@ example :
 /-! ### Non-vacuity of malicious-receiver CDH security on a fixed group -/
 
 /-- **Malicious-receiver simultaneous-recovery security fails on any fixed group**: the `CDH`
-hypothesis in `CDH.bmOTMaliciousBothMessagesSecure` is load-bearing. -/
+hypothesis in `CDH.bmOTMaliciousBothRandomMessagesSecure` is load-bearing. -/
 theorem not_bmOTMaliciousBothMessages_const (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) :
     ∃ R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily, R.IsPPT ∧
       ¬ Negligible fun n =>
@@ -248,13 +294,118 @@ theorem not_bmOTSemiHonestSender_const (F : DecodablePrimeOrderGroupFamily) (d :
 /-! ### Concrete regime, length-capped `UpTo` non-vacuity, and `d23` refutation checks -/
 
 example (ε : ℝ≥0) (hε : ε ≤ 1 / 2) :
-    (2 : ℝ≥0) / 2 ^ 2 < 1 ∧ (5 : ℝ≥0) / 2 ^ 3 < 1 ∧ (6 : ℝ≥0) / 2 ^ 3 < 1 ∧
-      ε + (5 : ℝ≥0) / 2 ^ 4 < 1 ∧ ε + (6 : ℝ≥0) / 2 ^ 4 < 1 := by
+    (2 : ℝ≥0) / 2 ^ 2 < 1 ∧ (5 : ℝ≥0) / 2 ^ 3 < 1 ∧ (8 : ℝ≥0) / 2 ^ 4 < 1 ∧
+      ε + (5 : ℝ≥0) / 2 ^ 4 < 1 ∧ ε + (11 : ℝ≥0)⁻¹ + (8 : ℝ≥0) / 2 ^ 5 < 1 := by
   refine ⟨by norm_num, by norm_num, by norm_num, ?_, ?_⟩
   · exact (add_lt_add_of_le_of_lt hε (by norm_num : (5 : ℝ≥0) / 2 ^ 4 < 1 / 2)).trans_eq
       (by norm_num)
-  · exact (add_lt_add_of_le_of_lt hε (by norm_num : (6 : ℝ≥0) / 2 ^ 4 < 1 / 2)).trans_eq
-      (by norm_num)
+  · rw [add_assoc]
+    exact (add_lt_add_of_le_of_lt hε
+      (by norm_num : (11 : ℝ≥0)⁻¹ + (8 : ℝ≥0) / 2 ^ 5 < 1 / 2)).trans_eq (by norm_num)
+
+-- Positive hoisted-quantifier witness for semi-honest DDH security: one `F`-only overhead tuple
+-- `(kGlue, sGlue, c, d)` extracted before `(setup, n, B, δ)` yields a polynomially bounded wrapper
+-- profile `W` for every polynomially bounded `B`, and gating `εT` on `(k = n, b.tapes, b.states,
+-- b.profile)` recovers `≤ δ + 5 / 2 ^ n < 1` whenever `4 ≤ n` and `δ ≤ 1 / 2`.
+open scoped Classical in
+example (F : DecodablePrimeOrderGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (setup : ℕ → PMF F.Desc) (n : ℕ) (B : Encryption.StageControlProfile) (δ : ℝ≥0),
+        4 ≤ n →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δ ≤ 1 / 2 →
+        let W := Encryption.twoStageWrapperControlProfile kGlue sGlue c d B
+        let εT : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+          fun k b =>
+            if k = n ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+                ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.IndistinguishableWithin
+          (F.toPrimeOrderGroupFamily.ddhRealGame setup)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup)
+          (PrimeOrderGroupFamily.WithinDDHControl F.toPrimeOrderGroupFamily) εT →
+        PolynomiallyBounded W.profile ∧
+          ∀ env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily,
+            WithinBMSemiHonestControl F.toPrimeOrderGroupFamily n B env →
+            Game.advantage (bmOTSemiHonestSenderRealGame F setup env n)
+              (bmOTSemiHonestSenderIdealGame F setup env n) ≤ δ + 5 / 2 ^ n ∧
+            Game.advantage (bmOTSemiHonestSenderRealGame F setup env n)
+              (bmOTSemiHonestSenderIdealGame F setup env n) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ :=
+    bmOTSemiHonestSender_indistinguishableWithin_of_ddh F
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro setup n B δ hn hBc hBg hδ W εT hDDH
+  refine ⟨Encryption.polynomiallyBounded_twoStageWrapperSteps hBc hBg, fun env hw => ?_⟩
+  have hle := hconc setup hDDH n B env hw
+  have hε : εT n W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.advantage _ _ ≤ εT n W + 5 / 2 ^ n at hle
+  rw [hε] at hle
+  have hpow : (5 : ℝ≥0) / 2 ^ n ≤ (5 : ℝ≥0) / 2 ^ 4 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  refine ⟨hle, hle.trans_lt ?_⟩
+  exact (add_lt_add_of_le_of_lt hδ
+    (hpow.trans_lt (by norm_num : (5 : ℝ≥0) / 2 ^ 4 < 1 / 2))).trans_eq (by norm_num)
+
+-- Positive hoisted-quantifier witness for malicious-receiver WordCDH security: one `F`-only
+-- overhead tuple `(kGlue, sGlue, c, d)` extracted before `(setup, n, B, δ)` yields a polynomially
+-- bounded wrapper profile `W` for every polynomially bounded `B`, and gating `εT` on `(k = n,
+-- b.tapes, b.states, b.profile)` over any setup with group orders `≥ 11` recovers
+-- `≤ δ + 11⁻¹ + 8 / 2 ^ n < 1` whenever `5 ≤ n` and `δ ≤ 1 / 2`.
+open scoped Classical in
+example (F : DecodablePrimeOrderGroupFamily) :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (setup : ℕ → PMF F.Desc) (n : ℕ) (B : Encryption.StageControlProfile) (δ : ℝ≥0),
+        5 ≤ n →
+        (∀ desc ∈ (setup n).support, 11 ≤ F.order desc) →
+        PolynomiallyBounded B.choose.profile →
+        PolynomiallyBounded B.guess.profile →
+        δ ≤ 1 / 2 →
+        let W := Encryption.twoStageWrapperControlProfile kGlue sGlue c d B
+        let εT : ℕ → ControlTime.ControlProfile → ℝ≥0 :=
+          fun k b =>
+            if k = n ∧ b.tapes ≤ W.tapes ∧ b.states ≤ W.states ∧
+                ∀ m, b.profile m ≤ W.profile m then δ else 1
+        Game.SuccWithin (F.toPrimeOrderGroupFamily.cdhWordGame setup)
+          (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily) εT →
+        PolynomiallyBounded W.profile ∧
+          ∀ R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily,
+            WithinBMMaliciousControl F.toPrimeOrderGroupFamily n B R →
+            Game.succProbability (bmOTMaliciousBothMessagesGame F setup R n) ≤
+              δ + (11 : ℝ≥0)⁻¹ + 8 / 2 ^ n ∧
+            Game.succProbability (bmOTMaliciousBothMessagesGame F setup R n) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hconc⟩ :=
+    bmOTMaliciousBothMessages_succWithin_of_wordCDH F
+  refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
+  intro setup n B δ hn hord hBc hBg hδ W εT hCDH
+  refine ⟨Encryption.polynomiallyBounded_twoStageWrapperSteps hBc hBg, fun R hw => ?_⟩
+  have hle := hconc setup hCDH n B R hw
+  have hε : εT n W = δ :=
+    ite_eq_left_iff.mpr fun h => absurd ⟨rfl, le_rfl, le_rfl, fun _ => le_rfl⟩ h
+  change Game.succProbability _ ≤
+    εT n W + (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal + 8 / 2 ^ n at hle
+  rw [hε] at hle
+  have hinv_enn : ∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹ ≤ (11 : ℝ≥0∞)⁻¹ := by
+    calc ∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹
+        ≤ ∑' desc, setup n desc * (11 : ℝ≥0∞)⁻¹ := tsum_le_tsum fun desc => by
+          by_cases hs : setup n desc = 0
+          · simp [hs]
+          · exact mul_le_mul_of_nonneg_left (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr
+              (hord desc ((PMF.mem_support_iff _ _).mpr hs)))) zero_le
+      _ = (∑' desc, setup n desc) * (11 : ℝ≥0∞)⁻¹ := ENNReal.tsum_mul_right
+      _ = (11 : ℝ≥0∞)⁻¹ := by rw [PMF.tsum_coe, one_mul]
+  have hinv : (∑' desc, setup n desc * (F.order desc : ℝ≥0∞)⁻¹).toNNReal ≤ (11 : ℝ≥0)⁻¹ := by
+    simpa only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using
+      ENNReal.toNNReal_mono (by norm_num) hinv_enn
+  have hbound : Game.succProbability (bmOTMaliciousBothMessagesGame F setup R n) ≤
+      δ + (11 : ℝ≥0)⁻¹ + 8 / 2 ^ n :=
+    hle.trans (add_le_add (add_le_add le_rfl hinv) le_rfl)
+  have hpow : (8 : ℝ≥0) / 2 ^ n ≤ (8 : ℝ≥0) / 2 ^ 5 :=
+    div_le_div_of_nonneg_left (by norm_num) (by positivity) (pow_le_pow_right₀ (by norm_num) hn)
+  refine ⟨hbound, hbound.trans_lt ?_⟩
+  rw [add_assoc]
+  exact (add_lt_add_of_le_of_lt hδ ((add_le_add le_rfl hpow).trans_lt
+    (by norm_num : (11 : ℝ≥0)⁻¹ + (8 : ℝ≥0) / 2 ^ 5 < 1 / 2))).trans_eq (by norm_num)
 
 example (F : DecodablePrimeOrderGroupFamily) (chooseLen : ℕ → ℕ) (guessLen : ℕ → ℕ → ℕ)
     (n : ℕ) :

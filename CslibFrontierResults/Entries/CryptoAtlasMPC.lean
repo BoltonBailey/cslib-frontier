@@ -171,21 +171,33 @@ register_result "bellare-micali-ot-concrete-finite-control-bounds" where
   sources := []
   theorems := [
     bmOTSemiHonestSender_indistinguishableWithin_of_ddh,
+    bmOTSemiHonestSender_indistinguishableWithinUpTo_of_ddh,
     bmOTSemiHonestSenderSecure_of_ddhControlWithin,
     bmOTMaliciousBothMessages_succWithin_of_wordCDH,
     bmOTMaliciousBothMessages_succWithin_of_cdh,
+    bmOTMaliciousBothMessages_succWithinUpTo_of_wordCDH,
+    bmOTMaliciousBothMessages_succWithinUpTo_of_cdh,
     bmOTMaliciousBothMessagesSecure_of_wordCDHControlWithin,
     bmOTMaliciousBothMessagesSecure_of_cdhControlWithin,
     not_bmOTMaliciousBothMessages_succWithin_const,
     not_bmOTSemiHonestSender_indistinguishableWithin_const
   ]
+  corollaries := [
+    exists_withinDDHControl_bmOTSemiHonestToDDHDistinguisher,
+    exists_withinWordCDHControl_bmOTMaliciousToWordCDHAdversary,
+    exists_withinCDHControl_bmOTMalicious
+  ]
   scope := "Library-original standalone concrete finite-control (ControlProfile / \
-    StageControlBudgets) security reductions, asymptotic recoveries, and fixed-group \
-    zero-key/zero-CRS tightness refutations for word-level CRS Bellare–Micali 1-out-of-2 OT \
-    (inspired by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with \
-    5 / 2 ^ n fair-coin slack) and malicious-receiver simultaneous-recovery security from \
-    CDH/WordCDH (with 6 / 2 ^ n fair-coin slack). Primary asymptotic security theorems live in \
-    BellareMicaliOT.Security."
+    StageControlBudgets) security reductions with explicit wrapper resource formulas and F-only \
+    existential glue constants in Prop (hoisted before setup, maxLen, and ε), asymptotic \
+    recoveries, and fixed-group zero-key/zero-CRS tightness refutations for word-level CRS \
+    Bellare–Micali 1-out-of-2 OT with independent per-branch sender exponents (r₀, r₁) (inspired \
+    by Bellare–Micali CRYPTO 1989): semi-honest sender privacy from DDH (with 5 / 2 ^ n fair-coin \
+    slack) and malicious-receiver simultaneous-recovery security for independent uniform random \
+    group-element messages from CDH/WordCDH (with expected inverse-order slack plus 8 / 2 ^ n \
+    fair-coin slack; full malicious-receiver simulation for arbitrary chosen messages is not \
+    proved). Primary asymptotic security theorems live in BellareMicaliOT.Security \
+    (DDH.bmOTSemiHonestSenderSecure and CDH.bmOTMaliciousBothRandomMessagesSecure)."
   review := .recorded
 
 end

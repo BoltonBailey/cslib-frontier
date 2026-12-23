@@ -29,16 +29,19 @@ operations (`encodeElGamalPublicKey`, `encodeElGamalEncrypt`, `decodeElGamal`) f
    compute `v = b • g` and `other = C - v` (via `decodeElGamal` with exponent `1`), and output
    `pk_σ = v`, `pk_{1-σ} = C - v` (`BMOTReceiverMsg`) together with secret exponent `b`.
 3. **Sender response (`bmOTSenderRespond`):** verify `bmOTValidQuery` (`F.isElem (d, pk₀)`,
-   `F.isElem (d, pk₁)`, and `pk₀ + pk₁ = C`). If valid, sample one shared exponent
-   `r ← F.sampleExp n d` and return `⟨true, r • g, r • pk₀ + m₀, r • pk₁ + m₁⟩`
-   (`BMOTSenderResp`); otherwise abort with `⟨false, [], [], []⟩`.
+   `F.isElem (d, pk₁)`, and `pk₀ + pk₁ = C`). If valid, sample two independent exponents
+   `r₀, r₁ ← F.sampleExp n d` and return
+   `⟨true, r₀ • g, r₁ • g, r₀ • pk₀ + m₀, r₁ • pk₁ + m₁⟩` (`BMOTSenderResp`); otherwise abort
+   with `⟨false, [], [], [], []⟩`.
 4. **Receiver decryption (`bmOTReceiverDecrypt`):** if `resp.accepted`, recover
-   `body_σ - b • ephemeral` via `decodeElGamal`.
+   `body_σ - b • ephemeral_σ` via `decodeElGamal`.
 
 Unlike `CslibFrontier/Crypto/Protocols/MPC/DDHOT.lean` (a three-message interactive protocol where
 the sender samples and knows the discrete logarithm of its first message `u = a • g` and uses
-independent per-branch coins `(rᵢ, sᵢ)`), here the CRS `C` has an unknown discrete logarithm and
-the sender encrypts both branches under one shared ElGamal exponent `r`.
+independent per-branch coins `(rᵢ, sᵢ)`), here the CRS `C` has an unknown discrete logarithm.
+Each branch is encrypted under its own fresh ElGamal exponent `(r₀, r₁)` (preventing the
+shared-exponent linear-combination attack where a malicious receiver sends `pk₀ = pk₁ = 2⁻¹ • C`
+and subtracts the two bodies to recover `m₀ - m₁`).
 
 ## Main definitions
 
@@ -98,13 +101,15 @@ enc_structure encBMOTReceiverMsg : BMOTReceiverMsg where
   pk₀ : encBits,
   pk₁ : encBits
 
-/-- Sender's Round 2 response: an acceptance flag, shared ElGamal ephemeral `r • g`, and masked
-branch bodies `(r • pk₀ + m₀, r • pk₁ + m₁)`. -/
+/-- Sender's Round 2 response: an acceptance flag, independent per-branch ElGamal ephemerals
+`(r₀ • g, r₁ • g)`, and masked branch bodies `(r₀ • pk₀ + m₀, r₁ • pk₁ + m₁)`. -/
 @[ext] structure BMOTSenderResp where
   /-- Whether the sender accepted the receiver's public-key pair as valid. -/
   accepted : Bool
-  /-- Shared ephemeral group element `r • g` (empty when `accepted = false`). -/
-  ephemeral : List Bool
+  /-- Ephemeral group element `r₀ • g` for branch `false` (empty when `accepted = false`). -/
+  ephemeral₀ : List Bool
+  /-- Ephemeral group element `r₁ • g` for branch `true` (empty when `accepted = false`). -/
+  ephemeral₁ : List Bool
   /-- Masked ciphertext body for branch `false` (empty when `accepted = false`). -/
   body₀ : List Bool
   /-- Masked ciphertext body for branch `true` (empty when `accepted = false`). -/
@@ -114,7 +119,8 @@ deriving DecidableEq
 /-- Canonical encoding for `BMOTSenderResp` (fields framed in declaration order except `body₁`). -/
 enc_structure encBMOTSenderResp : BMOTSenderResp where
   accepted : encBool,
-  ephemeral : encBits,
+  ephemeral₀ : encBits,
+  ephemeral₁ : encBits,
   body₀ : encBits,
   body₁ : encBits
 
@@ -244,19 +250,21 @@ and sum to the CRS word `cWord`. -/
     ComputableInPolyTime (fun a => bmOTValidQuery F (d a) (cWord a) (msg a)) enc encBool := by
   polytime [bmOTValidQuery]
 
-/-- Sender Round 2 response algorithm: checks `bmOTValidQuery` and, when valid, samples a shared
-exponent `r ← F.sampleExp n d` and ElGamal-encrypts `(m₀Word, m₁Word)` under `(pk₀, pk₁)`. -/
+/-- Sender Round 2 response algorithm: checks `bmOTValidQuery` and, when valid, samples independent
+exponents `r₀, r₁ ← F.sampleExp n d` and ElGamal-encrypts `(m₀Word, m₁Word)` under `(pk₀, pk₁)`. -/
 @[expose] noncomputable def bmOTSenderRespond (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (cWord m₀Word m₁Word : List Bool) (msg : BMOTReceiverMsg) :
     ProbComp BMOTSenderResp :=
   if bmOTValidQuery F d cWord msg then do
-    let r ← F.sampleExp n d
-    let eph := F.encodeElGamalPublicKey (d, r)
-    let body₀ := (F.encodeElGamalEncrypt (d, msg.pk₀, m₀Word, r)).2
-    let body₁ := (F.encodeElGamalEncrypt (d, msg.pk₁, m₁Word, r)).2
-    return ⟨true, eph, body₀, body₁⟩
+    let r₀ ← F.sampleExp n d
+    let r₁ ← F.sampleExp n d
+    let eph₀ := F.encodeElGamalPublicKey (d, r₀)
+    let eph₁ := F.encodeElGamalPublicKey (d, r₁)
+    let body₀ := (F.encodeElGamalEncrypt (d, msg.pk₀, m₀Word, r₀)).2
+    let body₁ := (F.encodeElGamalEncrypt (d, msg.pk₁, m₁Word, r₁)).2
+    return ⟨true, eph₀, eph₁, body₀, body₁⟩
   else
-    pure ⟨false, [], [], []⟩
+    pure ⟨false, [], [], [], []⟩
 
 /-- Uniform strict-PPT certificate for `bmOTSenderRespond`. -/
 @[program_certificate] theorem isPPTOn_bmOTSenderRespond (F : DecodablePrimeOrderGroupFamily) :
@@ -270,7 +278,8 @@ ciphertext with secret exponent `b`; otherwise return `[]`. -/
 @[expose] def bmOTReceiverDecrypt (F : PrimeOrderGroupFamily) (d : F.Desc) (σ : Bool) (b : ℕ)
     (resp : BMOTSenderResp) : List Bool :=
   if resp.accepted then
-    F.decodeElGamal (d, b, resp.ephemeral, if σ then resp.body₁ else resp.body₀)
+    F.decodeElGamal (d, b, if σ then resp.ephemeral₁ else resp.ephemeral₀,
+      if σ then resp.body₁ else resp.body₀)
   else
     []
 
@@ -338,7 +347,7 @@ theorem bmOT_correct (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
         F.encode d (if σ then m₁ else m₀) := by
   supp_cases hq [bmOTReceiverQuery] with ⟨b', _, rfl, rfl⟩
   have hvalid := bmOTValidQuery_bmOTReceiverMsgOf F d C σ b
-  supp_cases hs [bmOTSenderRespond, hvalid] with ⟨r, _, rfl⟩
+  supp_cases hs [bmOTSenderRespond, hvalid] with ⟨r₀, _, r₁, _, rfl⟩
   refine ⟨rfl, ?_⟩
   simp only [bmOTReceiverDecrypt, ↓reduceIte, bmOTReceiverMsgOf_encode]
   cases σ <;>
