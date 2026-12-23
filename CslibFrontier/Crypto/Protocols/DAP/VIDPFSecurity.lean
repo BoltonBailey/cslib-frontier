@@ -73,8 +73,10 @@ This module proves:
   `nodeHash`/`proofHash` — it does not consume `tagOk = true` — with full Mastic robustness tracked
   under `#18410`).
 
-Single-server PRG privacy for VIDPF lives in `DAP.VIDPFPrivacy`, and end-to-end DAP confidentiality
-and anti-replay batch privacy live in `DAP.Security`.
+A restricted bijective-node-hash single-server PRG privacy step for VIDPF lives in
+`DAP.VIDPFPrivacy` (full Mastic VIDPF privacy remains open under `#18410`), and fixed-instance
+concrete end-to-end DAP confidentiality and anti-replay batch privacy bounds live in
+`DAP.Security`.
 
 **Computational boundary (two-active-sibling splits, `#18410`):** both `vidpfNodeProof` and
 `vidpfWordNodeProof` bind `st.ctrl` into the `nodeHash` domain (`prefix ++ [st.ctrl]`), so

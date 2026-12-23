@@ -24,12 +24,24 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
-# Mastic VIDPF Single-Server Privacy from Pseudorandom Generators
+# Restricted Bijective-Node-Hash Step for Mastic VIDPF Single-Server Privacy
 
-This module proves single-server key indistinguishability for the Mastic Verifiable Incremental
-Distributed Point Function (VIDPF, `draft-mouris-cfrg-mastic`, locator not verified) defined in
-`CslibFrontier.Crypto.Protocols.DAP.VIDPF`, reducing directly to standard uniform
-`PseudorandomGenerator generator (fun κ => 4 * κ + 2)`.
+This module proves a restricted step of single-server key indistinguishability for the Mastic
+Verifiable Incremental Distributed Point Function (VIDPF, `draft-mouris-cfrg-mastic`, locator not
+verified; tracking issue `#18410`) defined in `CslibFrontier.Crypto.Protocols.DAP.VIDPF`, reducing
+to standard uniform `PseudorandomGenerator generator (fun κ => 4 * κ + 2)`.
+
+**Scope gap (falls short of full Mastic VIDPF privacy, open under `#18410`):**
+The reduction assumes the unregistered uniformity premise `hNodeUnif`:
+`(PMF.uniformOfFintype (BitString κ)).map (wordVIDPFNodeHash hNode κ pref o)` equals
+`PMF.uniformOfFintype (BitString κ)` for every `(κ, pref, o)`. On the finite type `BitString κ`,
+`hNodeUnif` holds if and only if `p ↦ wordVIDPFNodeHash hNode κ pref o p` is an exact
+per-`(pref, o)` bijection on `BitString κ`, which excludes standard cryptographic hash functions,
+XOFs, fixed random-oracle realizations, and Davies-Meyer constructions. In addition, `hNode` is
+unkeyed and fixes `ν = κ` (ruling out `ν = 2κ` birthday-bound CRHF digests), `Out = BitString κ`,
+and `convert = id`, so this step does not jointly instantiate with the keyed `CollisionResistant`
+tree-consistency reduction in `CslibFrontier.Crypto.Protocols.DAP.VIDPFSecurity` or with
+`masticVDAF` over `Fin inputLen → F`.
 
 ## Reduction structure
 
@@ -47,24 +59,25 @@ expanded once by the `(4 * κ + 2)`-bit PRG:
 3. `G(sOther_d)` determines `(outCW_{d-1}, proofCW_{d-1})` (from `outPad` and `proofPad`).
 
 Factoring the key into `(cw₀, ShiftedTail)` makes all `d + 1` hybrid hops structurally uniform.
-Assuming `hNode pref outPad ·` preserves uniformity over `BitString κ` (e.g., XOR-masked or
-permutation-based node hashing), replacing `G(sOther_k)` with a uniform `(4 * κ + 2)`-bit word
-makes each hop's emitted correction words and next other-party seed jointly uniform and
-independent, yielding an explicit uniform strict-PPT PRG distinguisher `vidpfWordPRGReduction`
-(`isPPT_vidpfWordPRGReduction`) and asymptotic key indistinguishability
-(`vidpf_word_indistinguishable_of_prg`).
+Under the per-`(pref, o)` bijectivity premise `hNodeUnif`, replacing `G(sOther_k)` with a uniform
+`(4 * κ + 2)`-bit word makes each hop's emitted correction words and next other-party seed jointly
+uniform and independent, yielding an explicit uniform strict-PPT PRG distinguisher
+`vidpfWordPRGReduction` (`isPPT_vidpfWordPRGReduction`) and the restricted asymptotic step
+`vidpf_word_indistinguishable_of_prg_of_bijectiveNodeHash`.
 
 ## Main definitions and theorems
 
 * `vidpfPRGOutEquiv`, `wordVIDPFPRG`, `wordVIDPFNodeHash`: bridge between flat `(4 * κ + 2)`-bit
-  PRG words / word-level node hashes and typed `VIDPFPRG κ` / `VIDPFNodeHash κ κ`.
+  PRG words / unkeyed word-level node hashes and typed `VIDPFPRG κ` / `VIDPFNodeHash κ κ`.
 * `encodeVIDPFLevelCW`, `encodeVIDPFKey`: flat bit-list encodings of `VIDPFLevelCW` and `VIDPFKey`.
 * `vidpfKeyWord`: uniform word-level single-server VIDPF key sampler matching `vidpfGen`
-  (`eval_vidpfKeyWord`).
+  (`eval_vidpfKeyWord`) for `Out = BitString κ`, `convert = id`, and `ν = κ`.
 * `vidpfWordPRGReduction`, `isPPT_vidpfWordPRGReduction`: explicit uniform strict-PPT PRG
   distinguisher with padded dyadic hop index `ω ← ProbComp.sampleDyadicIndex (depth κ + 1)`.
-* `vidpf_word_gap`, `vidpf_word_advantage_eq`, `vidpf_word_indistinguishable_of_prg`: concrete
-  hybrid identities and asymptotic single-server VIDPF privacy from `PseudorandomGenerator`.
+* `vidpf_word_gap_of_bijectiveNodeHash`, `vidpf_word_advantage_eq_of_bijectiveNodeHash`,
+  `vidpf_word_indistinguishable_of_prg_of_bijectiveNodeHash`: concrete hybrid identities and
+  restricted bijective-node-hash asymptotic step from `PseudorandomGenerator` (full Mastic VIDPF
+  privacy remains open under `#18410`).
 -/
 
 public section
@@ -273,8 +286,9 @@ private def vidpfAssembleWord (generator : List Bool → List Bool)
     else
       sB ++ prefixBits ++ payloads
 
-/-- Word-level single-server Mastic VIDPF key sampler for party `b` at security parameter `κ`,
-matching `encodeVIDPFKey` of `vidpfGen` (`eval_vidpfKeyWord`). -/
+/-- Word-level single-server VIDPF key sampler for party `b` at security parameter `κ`
+(`Out = BitString κ`, `convert = id`, `ν = κ`, unkeyed `hNode`), matching `encodeVIDPFKey` of
+`vidpfGen` (`eval_vidpfKeyWord`). -/
 noncomputable def vidpfKeyWord (generator : List Bool → List Bool)
     (hNode : List Bool → List Bool → List Bool → List Bool) (b : Bool)
     (α βFlat : ℕ → List Bool) (κ : ℕ) : ProbComp (List Bool) := do
@@ -284,9 +298,9 @@ noncomputable def vidpfKeyWord (generator : List Bool → List Bool)
   let sO := if b then s₀ else s₁
   pure (sB ++ vidpfGenTailFromWord generator hNode κ (sB, b) (sO, !b) (α κ) (βFlat κ) 0)
 
-/-- Uniform strict-PPT PRG distinguisher implementing the `(depth κ + 1)`-hop Mastic VIDPF
-single-server privacy reduction with padded dyadic hop index
-`ω ← ProbComp.sampleDyadicIndex (depth κ + 1)`. -/
+/-- Uniform strict-PPT PRG distinguisher implementing the `(depth κ + 1)`-hop bijective-node-hash
+VIDPF privacy reduction step (`Out = BitString κ`, `convert = id`, `ν = κ`, unkeyed `hNode`) with
+padded dyadic hop index `ω ← ProbComp.sampleDyadicIndex (depth κ + 1)`. -/
 noncomputable def vidpfWordPRGReduction (generator : List Bool → List Bool)
     (hNode : List Bool → List Bool → List Bool → List Bool) (b : Bool)
     (depth : ℕ → ℕ) (α βFlat : ℕ → List Bool) (D : Distinguisher) : Distinguisher :=
@@ -1653,12 +1667,16 @@ private theorem eval_vidpfWordPRGReduction_on_map {γ : Type} {m : ℕ} (μ : PM
 
 end WordBridge
 
-/-- **Concrete signed Mastic VIDPF privacy gap identity:** the distinguishing gap of `D` between
-party `b`'s real VIDPF key (`vidpfKeyWord`) and a uniform bitstring of length
-`κ + depth κ * (3 * κ + 2)` equals `dyadicSize (depth κ + 1)` times the PRG distinguishing gap of
-`vidpfWordPRGReduction` between `generatorEnsemble generator κ` and
-`BitString.uniformList (4 * κ + 2)`. -/
-theorem vidpf_word_gap (generator : List Bool → List Bool)
+/-- **Restricted step of Mastic VIDPF single-server privacy (signed hybrid gap identity):** falls
+short of full Mastic VIDPF privacy (open under `#18410`) because `hNodeUnif` forces
+`p ↦ wordVIDPFNodeHash hNode κ pref o p` to be a per-`(pref, o)` bijection on `BitString κ`
+(excluding standard hashes, XOFs, fixed random-oracle realizations, and Davies-Meyer), uses an
+unkeyed `hNode` with `ν = κ`, `Out = BitString κ`, and `convert = id`, and does not jointly
+instantiate with `VIDPFSecurity`'s keyed `CollisionResistant` reduction or `masticVDAF`. Under
+these restrictions, the signed distinguishing gap of `D` between `vidpfKeyWord` and a uniform
+`(κ + depth κ * (3 * κ + 2))`-bit string equals `dyadicSize (depth κ + 1)` times the PRG
+distinguishing gap of `vidpfWordPRGReduction`. -/
+theorem vidpf_word_gap_of_bijectiveNodeHash (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 4 * w.length + 2)
     (hNode : List Bool → List Bool → List Bool → List Bool)
     (hNodeLen : ∀ κ pref o p, o.length = κ → p.length = κ → (hNode pref o p).length = κ)
@@ -1732,10 +1750,15 @@ theorem vidpf_word_gap (generator : List Bool → List Bool)
     push_cast
     ring
 
-/-- **Concrete unsigned Mastic VIDPF privacy identity:** the distinguishing advantage of `D`
-between party `b`'s real VIDPF key and a uniform `(κ + depth κ * (3 * κ + 2))`-bit word equals
-`dyadicSize (depth κ + 1)` times the PRG distinguishing advantage of `vidpfWordPRGReduction`. -/
-theorem vidpf_word_advantage_eq (generator : List Bool → List Bool)
+/-- **Restricted step of Mastic VIDPF single-server privacy (unsigned hybrid advantage identity):**
+falls short of full Mastic VIDPF privacy (open under `#18410`) because `hNodeUnif` forces a
+per-`(pref, o)` bijection on `BitString κ` (excluding standard hashes, XOFs, and fixed random
+oracles), uses an unkeyed `hNode` with `ν = κ`, `Out = BitString κ`, and `convert = id`, and does
+not jointly instantiate with `VIDPFSecurity`'s keyed `CollisionResistant` reduction or
+`masticVDAF`. Under these restrictions, the distinguishing advantage of `D` between `vidpfKeyWord`
+and a uniform `(κ + depth κ * (3 * κ + 2))`-bit word equals `dyadicSize (depth κ + 1)` times the
+PRG distinguishing advantage of `vidpfWordPRGReduction`. -/
+theorem vidpf_word_advantage_eq_of_bijectiveNodeHash (generator : List Bool → List Bool)
     (hlen : ∀ w, (generator w).length = 4 * w.length + 2)
     (hNode : List Bool → List Bool → List Bool → List Bool)
     (hNodeLen : ∀ κ pref o p, o.length = κ → p.length = κ → (hNode pref o p).length = κ)
@@ -1754,15 +1777,21 @@ theorem vidpf_word_advantage_eq (generator : List Bool → List Bool)
           (distinguishingGame (BitString.uniformList (4 * κ + 2))
             (vidpfWordPRGReduction generator hNode b depth α βFlat D κ)) :=
   Game.advantage_eq_mul_of_sub_eq
-    (vidpf_word_gap generator hlen hNode hNodeLen hNodeUnif b depth α βFlat D κ hα hβ)
+    (vidpf_word_gap_of_bijectiveNodeHash generator hlen hNode hNodeLen hNodeUnif b depth α βFlat D κ
+      hα hβ)
 
-/-- **Asymptotic Mastic VIDPF Single-Server Privacy (from standard `PseudorandomGenerator`):**
-given any uniform `PseudorandomGenerator generator (fun κ => 4 * κ + 2)`, a polynomial-time
-length-preserving node hash `hNode` whose `proofPad` slice preserves uniformity over `BitString κ`,
-and deterministic polynomial-time `(depth, α, βFlat)`, party `b`'s encoded Mastic VIDPF key
-(`vidpfKeyWord`) is computationally indistinguishable from a uniform bit string of length
-`κ + depth κ * (3 * κ + 2)`. -/
-theorem vidpf_word_indistinguishable_of_prg {generator : List Bool → List Bool}
+/-- **Restricted step of Mastic VIDPF single-server privacy (bijective-node-hash PRG reduction):**
+falls short of full Mastic VIDPF privacy (open under `#18410`) because `hNodeUnif` requires
+`p ↦ wordVIDPFNodeHash hNode κ pref o p` to preserve uniformity on the finite type `BitString κ`,
+which holds iff it is a per-`(pref, o)` bijection (excluding standard hashes, XOFs, fixed
+random-oracle realizations, and Davies-Meyer); moreover `hNode` is unkeyed and fixes `ν = κ`
+(ruling out `ν = 2κ` CRHF digests), `Out = BitString κ`, and `convert = id`, so it does not jointly
+instantiate with `VIDPFSecurity`'s keyed `CollisionResistant` reduction or with `masticVDAF`.
+Given a uniform `PseudorandomGenerator generator (fun κ => 4 * κ + 2)`, a polynomial-time
+length-preserving node hash satisfying `hNodeUnif`, and deterministic polynomial-time
+`(depth, α, βFlat)`, party `b`'s encoded key (`vidpfKeyWord`) is computationally indistinguishable
+from a uniform `(κ + depth κ * (3 * κ + 2))`-bit string. -/
+theorem vidpf_word_indistinguishable_of_prg_of_bijectiveNodeHash {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun κ => 4 * κ + 2))
     {hNode : List Bool → List Bool → List Bool → List Bool} (b : Bool)
     {depth : ℕ → ℕ} {α βFlat : ℕ → List Bool}
@@ -1785,11 +1814,11 @@ theorem vidpf_word_indistinguishable_of_prg {generator : List Bool → List Bool
     (vidpfWordPRGReduction generator hNode b depth α βFlat D)
     (isPPT_vidpfWordPRGReduction b hprg.polyTime hHNode hdepth hα hβFlat hD)
   negligible using fun κ =>
-    (vidpf_word_advantage_eq generator hprg.length_eq hNode hNodeLen hNodeUnif b depth α βFlat D
-      κ (hα_len κ) (hβ_len κ)).le
+    (vidpf_word_advantage_eq_of_bijectiveNodeHash generator hprg.length_eq hNode hNodeLen hNodeUnif
+      b depth α βFlat D κ (hα_len κ) (hβ_len κ)).le
 
--- Concrete non-vacuity check: XOR-masked `hNode` satisfies `hHNode`, `hNodeLen`, and `hNodeUnif`,
--- discharging every non-hardness premise of `vidpf_word_indistinguishable_of_prg`.
+-- Positive witness for the renamed bijective-node-hash step only: XOR-masked `hNode` discharges
+-- `hHNode`, `hNodeLen`, and `hNodeUnif`, though it is not collision-resistant (see below).
 private example {generator : List Bool → List Bool}
     (hprg : PseudorandomGenerator generator (fun κ => 4 * κ + 2)) (b : Bool) :
     let hNode : List Bool → List Bool → List Bool → List Bool := fun _ o p => List.zipWith xor o p
@@ -1798,7 +1827,7 @@ private example {generator : List Bool → List Bool}
         (fun _ => [true, false]) (fun κ => List.replicate (2 * κ) false) κ))
       (fun κ => BitString.uniformList (κ + 2 * (3 * κ + 2))) := by
   intro hNode
-  refine vidpf_word_indistinguishable_of_prg hprg b (depth := fun _ => 2)
+  refine vidpf_word_indistinguishable_of_prg_of_bijectiveNodeHash hprg b (depth := fun _ => 2)
     (by realize_ppt [hNode])
     (fun κ _ o p ho hp => by simp [hNode, ho, hp])
     (fun κ pref o => by
@@ -1810,5 +1839,36 @@ private example {generator : List Bool → List Bool}
       rw [hfn]; relabel_uniform (Equiv.addLeft o))
     (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (fun _ => rfl) (fun _ => List.length_replicate)
+
+-- Negative witness for `hNodeUnif` and the XOR-masked witness:
+-- (1) a non-bijective hash (`fun _ _ _ => List.replicate 1 false`) fails `hNodeUnif` at `κ = 1`;
+-- (2) the bijective XOR-masked hash `fun _ o p => List.zipWith xor o p` admits an explicit
+--     collision on distinct 1-bit `(o, p)` pairs (`([false], [false]) ≠ ([true], [true])`).
+private example :
+    let hConst : List Bool → List Bool → List Bool → List Bool :=
+      fun _ _ _ => List.replicate 1 false
+    let hXor : List Bool → List Bool → List Bool → List Bool := fun _ o p => List.zipWith xor o p
+    (¬ ∀ pref (o : BitString 1),
+      (PMF.uniformOfFintype (BitString 1)).map (wordVIDPFNodeHash hConst 1 pref o) =
+        PMF.uniformOfFintype (BitString 1)) ∧
+    (([false], [false]) ≠ ([true], [true]) ∧
+      hXor [] [false] [false] = hXor [] [true] [true]) := by
+  intro hConst hXor
+  refine ⟨fun h => ?_, by decide⟩
+  have hAt := congrArg (fun μ : PMF (BitString 1) => μ (fun _ => true)) (h [] (fun _ => false))
+  have hzero :
+      ((PMF.uniformOfFintype (BitString 1)).map (wordVIDPFNodeHash hConst 1 [] (fun _ => false)))
+        (fun _ => true) = 0 := by
+    rw [PMF.map_apply]
+    refine tsum_eq_zero_iff.mpr fun p => ?_
+    have hne : (fun _ : Fin 1 => true) ≠ wordVIDPFNodeHash hConst 1 [] (fun _ => false) p := by
+      intro heq
+      have h0 := congrArg (fun f : BitString 1 => f 0) heq
+      simp [wordVIDPFNodeHash, hConst, BitString.ofList] at h0
+    simp [hne]
+  rw [hzero, PMF.uniformOfFintype_apply] at hAt
+  simp only [Fintype.card_pi, Fintype.card_bool, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin, pow_one, Nat.cast_ofNat] at hAt
+  exact ENNReal.inv_ne_zero.mpr (by norm_num) hAt.symm
 
 end Cslib.Crypto.Protocols.DAP
