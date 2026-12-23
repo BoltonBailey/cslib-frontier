@@ -944,21 +944,7 @@ jobs:
           command -v lake
           command -v lean
           test -d .lake/packages
-          python3 -B -m unittest scripts/test_check_tidy_surface.py
-          python3 -B -m unittest scripts/test_check_security_premises.py
-          python3 -B -m unittest scripts/test_check_reduction_witnesses.py
-          python3 -B -m unittest scripts/test_check_hardness_assumptions.py
-          python3 -B -m unittest scripts/test_parallel_defs.py
-          python3 -B -m unittest scripts/test_check_init_imports.py
-          python3 -B -m unittest scripts/test_check_axioms.py
-          python3 -B -m unittest scripts/test_barrel_gen.py
-          python3 -B -m unittest scripts/test_run_linter.py
-          python3 -B -m unittest scripts/test_frontier_lint.py
-          python3 -B -m unittest scripts/test_lint_style.py
-          python3 -B -m unittest scripts/test_lean_outputs.py
-          TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
-          python3 -B -m unittest scripts/test_check_sig_unchanged.py
-          python3 -B -m unittest scripts/test_sig_fastlane.py
+          TIDY_USAGE_NATIVE=1 python3 -B scripts/ci/run_python_tests.py --workers 4 --modules scripts/test_check_tidy_surface.py scripts/test_check_security_premises.py scripts/test_check_reduction_witnesses.py scripts/test_check_hardness_assumptions.py scripts/test_parallel_defs.py scripts/test_check_init_imports.py scripts/test_check_axioms.py scripts/test_barrel_gen.py scripts/test_run_linter.py scripts/test_frontier_lint.py scripts/test_lint_style.py scripts/test_lean_outputs.py scripts/test_tidy_usage.py scripts/test_check_sig_unchanged.py scripts/test_sig_fastlane.py
       # The source-only job skips live tests without binaries. Require all five before unittest.
       - name: Test command-line tools
         if: needs.select-checks.outputs.tooling == 'true'
